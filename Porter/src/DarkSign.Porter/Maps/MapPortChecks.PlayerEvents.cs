@@ -14,6 +14,7 @@ public static partial class MapPortChecks
         yield return ("player event animations: DS3's graph gives each state's end behaviour, clip mode and hand-over (kneel 90250 -> kneeling loop 90270)", PlayerEventDs3Graph);
         yield return ("player event animations: the plan follows DS3's hand-overs and leaves alone what Elden Ring has a state for", PlayerEventPlan);
         yield return ("player event animations: DS3's events come over where both games read them alike; SpEffects move to their ported rows; sounds stay out", PlayerEventEvents);
+        yield return ("player event animations: new events are added at the end of the game's event name list, the rest left byte for byte (unlisted events never start their state, 1.0.739 no kneel)", PlayerEventNameList);
         yield return ("player event animations: each animation gets a state cloned from the Elden Ring state that runs DS3's script, with DS3's ending and hand-over", PlayerEventStates);
     }
 
@@ -263,6 +264,26 @@ public static partial class MapPortChecks
         foreach (var c in constants)
             f.Constants.Add(new BehaviourScript.Constant(4, [], c));
         return f;
+    }
+
+    private static void PlayerEventNameList()
+    {
+        // The layout HkbEditor reads and writes: "Num  = N", index = "name" lines, four zero bytes.
+        string original = "Num  = 3\r\n1    = \"W_Idle\"\r\n2    = \"W_Event60000\"\r\n3    = \"W_Event60010\"\r\n\0\0\0\0";
+        var list = Encoding.Latin1.GetBytes(original);
+        var output = BehaviourNameIds.Add(list, ["W_Event60000", "W_Event90250", "Event90250_to_Event90270", "W_Event90250", "W_Event90270"], out var added);
+        string text = Encoding.Latin1.GetString(output);
+        Expect(added.SequenceEqual(["W_Event90250", "Event90250_to_Event90270", "W_Event90270"]), $"the three new names are added once each ({string.Join(", ", added)})");
+        Expect(text == "Num  = 6\r\n1    = \"W_Idle\"\r\n2    = \"W_Event60000\"\r\n3    = \"W_Event60010\"\r\n4    = \"W_Event90250\"\r\n5    = \"Event90250_to_Event90270\"\r\n6    = \"W_Event90270\"\r\n\0\0\0\0",
+            "old lines stay, new ones follow with the next numbers, the count and the closing zero bytes are kept");
+        Expect(BehaviourNameIds.Names(output).Count == 6, "six names read back");
+        Expect(ReferenceEquals(BehaviourNameIds.Add(output, ["W_Idle", "W_Event90270"], out var none), output) && none.Count == 0, "nothing to add leaves the list as it is");
+        // A list counted from 0 with Unix line ends keeps both.
+        var zero = BehaviourNameIds.Add(Encoding.Latin1.GetBytes("Num = 2\n0 = \"A\"\n1 = \"B\"\n"), ["C"], out _);
+        Expect(Encoding.Latin1.GetString(zero) == "Num = 3\n0 = \"A\"\n1 = \"B\"\n2 = \"C\"\n", "a list counted from 0 goes on from its last number");
+        bool threw = false;
+        try { BehaviourNameIds.Add(Encoding.Latin1.GetBytes("hello"), ["C"], out _); } catch (InvalidDataException) { threw = true; }
+        Expect(threw, "text that isn't a name list is refused, not rewritten");
     }
 
     private static void PlayerEventStates()
