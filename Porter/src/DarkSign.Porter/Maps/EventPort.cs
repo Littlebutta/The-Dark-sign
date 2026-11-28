@@ -968,6 +968,8 @@ public sealed class EventPort
             return ClientCheck(ins, parameterized);
         if (ins.Bank == 3 && SoloConditions.Contains(ins.ID))
             return SoloCondition(ins, parameterized);
+        if (SoloFlagCheck(ins, parameterized) is { } soloFlag)
+            return (soloFlag, null);
         if (ins.Bank == 4 && ins.ID == 5 && PlayerPose(ins, paramBytes) is { } held)
             return (held, null);
         if (ins.Bank == 2003 && ins.ID == PlayerSceneWeapons.PairedAnimId && PairedPlayerAnimation(ins, parameterized) is { } paired)
@@ -1277,6 +1279,47 @@ public sealed class EventPort
     /// </para>
     /// </summary>
     private static readonly HashSet<int> SoloConditions = [21, 29, 39];
+
+    /// <summary>
+    /// DS3 event flags its engine keeps from the online session, with the state a single-player world has. No DS3
+    /// script or talk script turns one on, so a ported world never had it on.
+    /// <para>
+    /// 2100: "no player answers as the Spear of the Church". DS3's scripts only ever turn it off (m51 15105848, when
+    /// online and matched) and read it in six places, all in the Ringed City's Halflight fight: 15105812 brings
+    /// Halflight in only while it is on, 15105800 ends the fight on his death only while it is on, 15105813/15105814
+    /// pick the summoned player's side while it is off. With the flag never on, Judicator Argo spoke, the first
+    /// Painting Guardian came, Argo died as DS3 has him do, and Halflight never arrived (1.0.739 playtest,
+    /// 2026-11-28).
+    /// </para>
+    /// </summary>
+    public static readonly IReadOnlyDictionary<long, bool> SoloFlags = new Dictionary<long, bool> { [2100] = true };
+
+    /// <summary>How many flag checks of <see cref="SoloFlags"/> got their single-player answer.</summary>
+    public int SoloFlagChecks { get; private set; }
+
+    /// <summary>
+    /// A check of one of <see cref="SoloFlags"/> with its answer fixed: "IF Event Flag" (3[00]: group, state, flag
+    /// type, flag) as <see cref="Constant"/>, and SKIP / END / GOTO IF Event Flag (1003[01], [02], [101]: lines, end
+    /// type or label first) as the unconditional form or a no-op. Null for any other line, and for one whose flag or
+    /// state is passed into the event.
+    /// </summary>
+    private EMEVD.Instruction? SoloFlagCheck(EMEVD.Instruction ins, bool parameterized)
+    {
+        bool condition = ins.Bank == 3 && ins.ID == 0;
+        if (!condition && !(ins.Bank == 1003 && ins.ID is 1 or 2 or 101))
+            return null;
+        // Flag type 0: a plain event flag (1 and 2 name an event's own slot flag).
+        if (parameterized || ins.ArgData.Length < 8 || ins.ArgData[2] != 0 || ins.ArgData[1] > 1
+            || !SoloFlags.TryGetValue(BitConverter.ToUInt32(ins.ArgData, 4), out bool on))
+            return null;
+        bool holds = (ins.ArgData[1] != 0) == on;
+        var line = condition ? Constant((sbyte)ins.ArgData[0], holds)
+            : !holds ? NoOp()
+            : RunEvents.Make(1000, ins.ID switch { 1 => 3, 2 => 4, _ => 103 }, ins.ArgData[0]);
+        if (line is not null)
+            SoloFlagChecks++;
+        return line;
+    }
 
     /// <summary>How many friendly phantoms a ported world has: none (Elden Ring's co-op is not DS3's summon signs).</summary>
     public const int SoloPhantoms = 0;

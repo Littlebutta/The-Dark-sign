@@ -919,7 +919,13 @@ public sealed class TalkPort
     private const string Ds3Menu = "/msg/engus/menu_dlc2.msgbnd.dcx", Ds3MenuBase = "/msg/engus/menu.msgbnd.dcx";
 
     /// <summary>DS3's text by number: the files whose name has one of <paramref name="first"/> win, then any other file.</summary>
-    public static Dictionary<int, string> LoadDs3Text(GameArchives ds3, params string[] first)
+    public static Dictionary<int, string> LoadDs3Text(GameArchives ds3, params string[] first) => LoadDs3Text(ds3, null, first);
+
+    /// <summary>
+    /// <see cref="LoadDs3Text(GameArchives, string[])"/>, also collecting in <paramref name="wordless"/> the numbers
+    /// the <paramref name="first"/> files give a blank text (DS3 writes one space) and no file gives words.
+    /// </summary>
+    public static Dictionary<int, string> LoadDs3Text(GameArchives ds3, ISet<int>? wordless, params string[] first)
     {
         var all = new Dictionary<int, string>();
         foreach (var pass in new[] { true, false })
@@ -929,8 +935,31 @@ public sealed class TalkPort
                     foreach (var e in FMG.Read(f.Bytes).Entries)
                         if (!string.IsNullOrWhiteSpace(e.Text))
                             all.TryAdd(e.ID, e.Text);
+                        else if (pass && e.Text is not null)
+                            wordless?.Add(e.ID);
+        wordless?.ExceptWith(all.Keys);
         return all;
     }
+
+    /// <summary>
+    /// The words of a DS3 line, or null when the line is left out. A line DS3 gives a blank text is a voice with no
+    /// subtitle: a cry, a grunt, a laugh, a death rattle (Judicator Argo's summoning cry 78000600 and his hurt and
+    /// death sounds 78000400-78000500, the first row of two of his speeches). Up to 1.0.739 every such line was left
+    /// out as "without DS3 text" (314 of them), and a talk script that names one named a row that wasn't there: no
+    /// sound, and the rest of that speech lost with it. It keeps DS3's blank subtitle and gets its voice like any
+    /// other line.
+    /// </summary>
+    public static string? WordsOf(int message, IReadOnlyDictionary<int, string> text, IReadOnlySet<int> wordless) =>
+        message <= 0 ? null : text.TryGetValue(message, out var words) ? words : wordless.Contains(message) ? Wordless : null;
+
+    /// <summary>The subtitle of a line that is only a voice: DS3's own blank text.</summary>
+    public const string Wordless = " ";
+
+    /// <summary>How long a line with no DS3 voice stays: its reading time, or a moment for a line with no words.</summary>
+    public static float SilenceFor(string words) => string.IsNullOrWhiteSpace(words) ? WordlessSilence : ReadingTime(words);
+
+    /// <summary>A voice-only line DS3 has no voice file for holds its speech up no longer than this (seconds).</summary>
+    public const float WordlessSilence = 0.5f;
 
     private static IEnumerable<string> WriteLines(PorterContext ctx, GameArchives ds3, GameArchives er, ParamStore regulation, ParamStore? ds3Params, Needs needs,
         IReadOnlyDictionary<int, int> lineBank)
@@ -951,7 +980,8 @@ public sealed class TalkPort
         eventText.Entries.RemoveAll(e => e.ID >= TextBase && !CutsceneSubtitles.IsOurs(e.ID));
 
         // DS3 names its text files in Japanese: 会話 = conversation, イベントテキスト = event text.
-        var ds3Talk = LoadDs3Text(ds3, "会話", "Conversation", "TalkMsg");
+        var wordless = new HashSet<int>();
+        var ds3Talk = LoadDs3Text(ds3, wordless, "会話", "Conversation", "TalkMsg");
         var ds3Event = LoadDs3Text(ds3, "イベントテキスト", "EventText");
         int texts = 0, noText = 0;
         foreach (var id in needs.Texts)
@@ -969,11 +999,11 @@ public sealed class TalkPort
         // The row to copy: one of Elden Ring's with a line and, if there is one, no voice.
         var template = talkParam.Rows.Where(r => PeopleArmour.Cell(r, "msgId") > 0).OrderBy(r => PeopleArmour.Cell(r, "voiceId") > 0 ? 1 : 0).ThenBy(r => r.ID).FirstOrDefault()
                        ?? throw new InvalidDataException("Elden Ring's TalkParam has no row with a line");
-        int rows = 0, noRow = 0, noWords = 0;
+        int rows = 0, noRow = 0, noWords = 0, voiceOnly = 0;
         // Each bank's lines: (row, voiceId, DS3 line number, reading time).
         var banks = new SortedDictionary<int, List<(PARAM.Row Row, int Voice, int Ds3Line, float Seconds)>>();
         // The rows each named line goes on through (Chains); without DS3's params, its text numbers stand for them.
-        var speech = Chains(needs.Lines, ds3TalkParam is not null ? r => ds3TalkParam[r] is not null : ds3Talk.ContainsKey);
+        var speech = Chains(needs.Lines, ds3TalkParam is not null ? r => ds3TalkParam[r] is not null : r => ds3Talk.ContainsKey(r) || wordless.Contains(r));
         int following = speech.Count - needs.Lines.Count;
         foreach (var (id, head) in speech)
         {
@@ -990,11 +1020,13 @@ public sealed class TalkPort
                 if (message <= 0)
                     message = PeopleArmour.Cell(source, "PcGenderFemale1");
             }
-            if (message <= 0 || !ds3Talk.TryGetValue(message, out var words))
+            if (WordsOf(message, ds3Talk, wordless) is not { } words)
             {
                 noWords++;
                 continue;
             }
+            if (ReferenceEquals(words, Wordless))
+                voiceOnly++;
             var row = new PARAM.Row(TextBase + id, "", talkParam.AppliedParamdef);
             for (int i = 0; i < row.Cells.Count; i++)
                 row.Cells[i].Value = template.Cells[i].Value is byte[] b ? b.Clone() : template.Cells[i].Value;
@@ -1006,14 +1038,14 @@ public sealed class TalkPort
             PeopleArmour.SetCell(row, "disableParam_NT", 0);
             PeopleArmour.SetCell(row, "isForceDisp", 1);
             if (row.Cells.FirstOrDefault(c => c.Def.InternalName == "timeout") is { } timeout)
-                timeout.Value = ReadingTime(words);
+                timeout.Value = SilenceFor(words);
             talkParam.Rows.Add(row);
             talkMsg.Entries.Add(new FMG.Entry(TextBase + id, words));
             rows++;
             if (lineBank.TryGetValue(head, out var prefix))
             {
                 var list = banks.TryGetValue(prefix, out var l) ? l : banks[prefix] = [];
-                list.Add((row, prefix * 1_000_000 + list.Count + 1, id, ReadingTime(words)));
+                list.Add((row, prefix * 1_000_000 + list.Count + 1, id, SilenceFor(words)));
             }
         }
         voiceLog.AddRange(WriteVoices(ctx, ds3, er, banks));
@@ -1023,7 +1055,7 @@ public sealed class TalkPort
         Directory.CreateDirectory(Path.GetDirectoryName(modMenuPath)!);
         File.WriteAllBytes(modMenuPath, DCX.Compress(menu.Write(), compression));
         yield return $"people talk: {rows} dialogue lines (TalkParam {TextBase}+; {needs.Lines.Count} named by scripts, {following} following on in their speeches){(noRow > 0 ? $", {noRow} without a DS3 row" : "")}"
-               + $"{(noWords > 0 ? $", {noWords} without DS3 text" : "")}{(ds3TalkParam is null ? " (DS3's TalkParam unreadable: line numbers used as text numbers)" : "")}; "
+               + $"{(voiceOnly > 0 ? $", {voiceOnly} of them a voice with no subtitle (cries, grunts: DS3's blank text)" : "")}{(noWords > 0 ? $", {noWords} without DS3 text" : "")}{(ds3TalkParam is null ? " (DS3's TalkParam unreadable: line numbers used as text numbers)" : "")}; "
                + $"{texts} menu and dialog texts{(noText > 0 ? $", {noText} without DS3 text" : "")}";
         foreach (var v in voiceLog)
             yield return v;

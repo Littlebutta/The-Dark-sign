@@ -13,6 +13,7 @@ public static partial class MapPortChecks
         yield return ("enemies: boss entities come from boss health bars, given directly or passed to the event", EnemyBosses);
         yield return ("people: the people pools: DS3 talkers get silent Elden Ring people, DS3 hostile humans get hostile ones, the same person every time; only DS3's own people stand", PeoplePlacement);
         yield return ("people: people without body armour stay out of the pools; DS3 summons and invaders aren't placed", PeopleLooks);
+        yield return ("people: a hostile DS3 human stands on an Elden Ring human whose own fighting fits DS3's weapons (1.0.739: Painting Guardians on Gideon's AI kept sheathing their sword)", PeopleFitWeapons);
         yield return ("enemies, objects, map effects: another state of the map (off DS3's layer bit 0, m40's Untended Graves, the High Wall's eclipse fog) is left out", OtherStateLeftOut);
         yield return ("people: those DS3 parks at a holding spot stand where its scripts warp them, parameterised events included", PeopleSeated);
         yield return ("people: one version of each DS3 person stands (the first quest state), as DS3's scripts show one", PeopleOneVersion);
@@ -149,6 +150,82 @@ public static partial class MapPortChecks
             Expect(EnemyPort.People.IsPhantom(name) == phantom, $"{name}: phantom {EnemyPort.People.IsPhantom(name)}");
         // No CharaInitParam to look in: nothing rejected (no data, no guess).
         Expect(EnemyPort.PersonLooksWrong(null, 23420) is null, "no params, nothing rejected");
+    }
+
+    private static void PeopleFitWeapons()
+    {
+        const int E = EnemyPort.People.Empty, W = EnemyPort.People.Weapon, Staff = EnemyPort.People.Staff, Seal = EnemyPort.People.Seal;
+        static EnemyPort.People.Kit Kit(params int[] hands) => new(hands);
+        static EnemyPort.ErEnemy Human(int npc, string name, int look) => new("c0000", npc, npc + 1, name, false, "m11_05_00_00",
+            new MSBE.Part.Enemy { Name = $"c0000_{npc}", ModelName = "c0000", NPCParamID = npc, ThinkParamID = npc + 1, CharaInitID = look });
+        // Elden Ring's own rows, read off the 1.0.739 regulation: Gideon (scepter, a second right-hand weapon, a staff),
+        // Vargram (a greatsword), Wilhelm (a staff), a Finger Maiden (nothing).
+        var gideon = Kit(W, W, Staff, E, E, E);
+        var vargram = Kit(W, E, E, E, E, E);
+        var wilhelm = Kit(Staff, E, E, E, E, E);
+        var maiden = Kit(E, E, E, E, E, E);
+        // DS3's Painting Guardian (CharaInit 21700: curved sword, talisman) and Halflight (21800: sword, shield, bow).
+        var guardian = Kit(W, E, Seal, E);
+        var halflight = Kit(W, E, W, W);
+        Expect(EnemyPort.People.Misfit(gideon, guardian) == 5, $"Gideon for a Guardian: his second weapon's hand is emptied and his staff is a talisman ({EnemyPort.People.Misfit(gideon, guardian)})");
+        Expect(EnemyPort.People.Misfit(vargram, guardian) == 0 && EnemyPort.People.Misfit(vargram, halflight) == 0, "a one-weapon fighter fits both");
+        Expect(EnemyPort.People.Misfit(wilhelm, halflight) == 4, "a sorcerer's staff replaced by a sword");
+        Expect(EnemyPort.People.Misfit(maiden, guardian) == 2 && EnemyPort.People.Misfit(maiden, maiden) == 0, "someone who holds nothing doesn't fit an armed person");
+        Expect(EnemyPort.People.Misfit(Kit(W, E, Seal, E, E, E), guardian) == 0, "a seal where DS3 gives a talisman fits");
+
+        var hostile = new[] { Human(523240070, "Gideon", 23241), Human(523240070, "Gideon", 23242), Human(523600034, "Vargram", 23600), Human(523800034, "Wilhelm", 23800), Human(523380016, "Finger Maiden", 23380) };
+        var people = new EnemyPort.People([], hostile)
+        {
+            Kits = new Dictionary<int, EnemyPort.People.Kit> { [23241] = gideon, [23242] = gideon, [23600] = vargram, [23800] = wilhelm, [23380] = maiden },
+        };
+        var picks = Enumerable.Range(0, 60).Select(i => people.Choose(new("c0000", 21700 + i * 10, "Painting Guardian", false, true), false, guardian)!.Name).Distinct().ToList();
+        Expect(picks.SequenceEqual(["Vargram"]), "every Guardian stands on the one who fits: " + string.Join(", ", picks));
+        var unknown = Enumerable.Range(0, 60).Select(i => people.Choose(new("c0000", 21700 + i * 10, "x", false, true), false)!.Name).Distinct().Count();
+        Expect(unknown >= 3, $"with DS3's hands not known the whole pool is used ({unknown} people)");
+        Expect(people.MisfitOf(hostile[0], guardian) == 5 && people.MisfitOf(hostile[2], guardian) == 0 && people.MisfitOf(hostile[0], null) == 0, "a pick's misfit is reported");
+        // No one fits a staff in the left hand fully: the nearest is taken, not nobody.
+        var caster = Kit(E, E, Staff, E);
+        Expect(people.Choose(new("c0000", 5, "Sorcerer", false, true), false, caster) is not null, "the nearest fit stands when none fits fully");
+
+        // Reading a row: a custom weapon row names its base weapon; an upgrade level sits on the weapon's ID.
+        var weapons = WeaponRows((33000000, 1, 0), (34000000, 0, 1), (11170000, 0, 0), (EnemyPort.People.Unarmed, 0, 0));
+        var custom = CustomRows((3241, 33000000));
+        Expect(EnemyPort.People.KindOf(weapons, custom, 3241, 1) == Staff && EnemyPort.People.KindOf(weapons, custom, 34000003) == Seal
+               && EnemyPort.People.KindOf(weapons, custom, 11170000) == W && EnemyPort.People.KindOf(weapons, custom, -1) == E
+               && EnemyPort.People.KindOf(weapons, custom, EnemyPort.People.Unarmed) == E && EnemyPort.People.KindOf(null, null, 5) == W,
+            "hands read as staff, seal, weapon and empty (fists are empty)");
+    }
+
+    private static PARAM WeaponRows(params (int Id, int Magic, int Miracle)[] rows)
+    {
+        var def = new PARAMDEF { ParamType = "EQUIP_PARAM_WEAPON_ST" };
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, "enableMagic"));
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, "enableMiracle"));
+        var param = new PARAM { ParamType = def.ParamType, Rows = [] };
+        param.ApplyParamdef(def);
+        foreach (var (id, magic, miracle) in rows)
+        {
+            var row = new PARAM.Row(id, "", def);
+            row["enableMagic"].Value = (byte)magic;
+            row["enableMiracle"].Value = (byte)miracle;
+            param.Rows.Add(row);
+        }
+        return param;
+    }
+
+    private static PARAM CustomRows(params (int Id, int Base)[] rows)
+    {
+        var def = new PARAMDEF { ParamType = "EQUIP_PARAM_CUSTOM_WEAPON_ST" };
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s32, "baseWepId"));
+        var param = new PARAM { ParamType = def.ParamType, Rows = [] };
+        param.ApplyParamdef(def);
+        foreach (var (id, baseId) in rows)
+        {
+            var row = new PARAM.Row(id, "", def);
+            row["baseWepId"].Value = baseId;
+            param.Rows.Add(row);
+        }
+        return param;
     }
 
     private static void PeoplePlacement()
