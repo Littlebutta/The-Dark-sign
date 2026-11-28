@@ -219,7 +219,7 @@ public sealed class PeopleArmour
     public string WriteModels(PorterContext ctx, GameArchives ds3, GameArchives er, List<Enemies.ChrMaterial> materials)
     {
         var pieces = _looks.Values.SelectMany(l => l.Pieces).OfType<Piece>().DistinctBy(p => p.Ds3Protector).ToList();
-        int written = 0, failed = 0;
+        int written = 0, failed = 0, shared = 0;
         foreach (var group in pieces.GroupBy(p => (p.Category, p.Ds3Model)))
         {
             var (category, ds3Model) = group.Key;
@@ -237,8 +237,22 @@ public sealed class PeopleArmour
                         throw new FileNotFoundException($"DS3 has no {PartsPath(prefix, 'm', ds3Model, lod)} (or _f_)");
                     foreach (var g in "mf")
                     {
-                        var source = sources[g] ?? sources[g == 'm' ? 'f' : 'm']!;
-                        var bnd = ConvertBinder(BND4.Read(ds3.Read(source)), BND4.Read(templateBytes), prefix, g, ds3Model, newModel, lod, materials);
+                        // DS3 ships an empty shell for the sex that shares the other's model (the Sunless Veil's and
+                        // Gauntlets' female files are 3.8 KB with nothing to draw, the Maiden Hood's and Gloves' hold
+                        // no model: Irina stood bare-handed and bare-headed on the stand-in's skin, 1.0.737). So a
+                        // file that can't be converted hands over to the other sex's, as a missing one does.
+                        var own = sources[g];
+                        var other = sources[g == 'm' ? 'f' : 'm'];
+                        BND4 bnd;
+                        try
+                        {
+                            bnd = ConvertBinder(BND4.Read(ds3.Read(own ?? other!)), BND4.Read(templateBytes), prefix, g, ds3Model, newModel, lod, materials);
+                        }
+                        catch (InvalidDataException) when (own is not null && other is not null)
+                        {
+                            bnd = ConvertBinder(BND4.Read(ds3.Read(other)), BND4.Read(templateBytes), prefix, g, ds3Model, newModel, lod, materials);
+                            shared++;
+                        }
                         File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(PartsPath(prefix, g, newModel, lod))), DCX.Compress(bnd.Write(), compression));
                         written++;
                     }
@@ -252,7 +266,7 @@ public sealed class PeopleArmour
                 Notes.Add($"armour {prefix}_{ds3Model:D4} ({string.Join(", ", group.Select(p => p.Name).Distinct())}): not converted ({e.GetType().Name}: {e.Message}); people wearing it go without that piece");
             }
         }
-        return $"people armour: {written} armour binders written for {pieces.Count} DS3 armour pieces ({_converted.Count} converted, {failed} DS3 models failed)";
+        return $"people armour: {written} armour binders written for {pieces.Count} DS3 armour pieces ({_converted.Count} converted, {failed} DS3 models failed; {shared} taken from the other sex's file because DS3's own holds no model)";
     }
 
     /// <summary>DS3's hide flags of a protector row (Mask00-95), or null when the row has none.</summary>

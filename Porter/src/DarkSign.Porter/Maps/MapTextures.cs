@@ -36,6 +36,55 @@ public sealed class MapTextures
         }
     }
 
+    // Every texture some ported material reads as its normal map. Texture names are one space for all areas.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> NormalNames = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Notes that a ported material reads this texture as its normal map (see <see cref="OpaqueNormal"/>).</summary>
+    public static void NoteNormal(string name) => NormalNames.TryAdd(name, 0);
+
+    /// <summary>Whether a ported material reads this texture as its normal map.</summary>
+    public static bool IsNormal(string name) => NormalNames.ContainsKey(name);
+
+    /// <summary>
+    /// A DS3 normal map with its alpha made solid, or null when it already is (or can't be read).
+    /// <para>
+    /// DS3's layered materials (MultiBlend walls and ground, and the plain materials that share their textures) keep
+    /// a height in the normal map's alpha, which the DS3 shader uses to shape the edge between layers: 25 of m40's
+    /// 247 normal maps have a mean alpha under 250 (m40_00_wall_011_n 142, wall_012_n 59, ground_001_n 124; report
+    /// textures-m40_00_00_00.tsv, 2026-11-12). Elden Ring's map normal maps carry no alpha at all (the opaque
+    /// template's AET210_040_n is DXT1), and every surface in the port that reads one of those 25 drew as a flat,
+    /// glossy sheet with no texture: the earth walls and ceilings of Firelink Shrine's lower halls (wall_011/012/013;
+    /// Devin, 2026-11-28, 0.4 of 255 left of the picture on screen) and the ground of Gundyr's arena (ground_001/011),
+    /// while the stone blocks beside them, whose normal maps are solid, drew right. So a ported normal map is written
+    /// the way Elden Ring's are: alpha 255 everywhere, same size and format.
+    /// </para>
+    /// </summary>
+    public static byte[]? OpaqueNormal(byte[] dds)
+    {
+        // Written back in the format DS3 gave it, so the TPF's own format byte stays true. DXT1 holds no height.
+        if (dds.Length < 148 || WeaponTextures.AlbedoFormat(dds) is not { Format: BCnEncoder.Shared.CompressionFormat.Bc3 or BCnEncoder.Shared.CompressionFormat.Bc7 } fmt)
+            return null;
+        try
+        {
+            var (pixels, width, height) = WeaponTextures.Decode(dds);
+            if (width <= 0 || height <= 0 || pixels.Length < width * height)
+                return null;
+            bool any = false;
+            var rgba = new byte[width * height * 4];
+            for (int i = 0; i < width * height; i++)
+            {
+                var p = pixels[i];
+                any |= p.a < 250;
+                rgba[i * 4] = p.r; rgba[i * 4 + 1] = p.g; rgba[i * 4 + 2] = p.b; rgba[i * 4 + 3] = 255;
+            }
+            return any ? WeaponTextures.Encode(rgba, width, height, fmt.Format, fmt.Dxgi) : null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return null;   // a format the decoder doesn't know stays as DS3 made it
+        }
+    }
+
     private readonly Dictionary<string, TPF.Texture> _provided = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -167,6 +216,20 @@ public sealed class MapTextures
             kept.Remove(name);
             added++;
         }
+        // Normal maps the way Elden Ring's are: no height in alpha (OpaqueNormal).
+        int opaqued = 0;
+        {
+            var normals = textures.Where(kv => IsNormal(kv.Key) && !kept.Contains(kv.Key)).Select(kv => kv.Value).ToList();
+            Parallel.ForEach(normals, Parallelism.Options, t =>
+            {
+                if (OpaqueNormal(t.Bytes) is not { } solid)
+                    return;
+                t.Bytes = solid;
+                if (t.Mipmaps != 0 && DdsMips.Read(solid) is { } info)
+                    t.Mipmaps = (byte)info.Mips;
+                Interlocked.Increment(ref opaqued);
+            });
+        }
         // The flat metallic map every ported map material points at (Elden Ring reads metallic, DS3 had none).
         textures[MapModelPort.BlackMetallic] = new TPF.Texture(MapModelPort.BlackMetallic, 103, 0, ModelPort.BlackBc4Dds(), TPF.TPFPlatform.PC);
         textures[MapModelPort.FlatNormal] = new TPF.Texture(MapModelPort.FlatNormal, 0, 0, ModelPort.FlatNormalDds(), TPF.TPFPlatform.PC);
@@ -180,6 +243,7 @@ public sealed class MapTextures
         if (baked > 0 || bakeFailed.Count > 0)
             summary += $"; {baked} sky layer textures with DS3's fade baked in"
                        + (bakeFailed.Count > 0 ? $" ({bakeFailed.Count} whose DS3 albedo wasn't found, written see-through: {string.Join(", ", bakeFailed.Take(20))})" : "");
+        summary += $"; {opaqued} normal maps with a DS3 layer height in alpha written solid, as Elden Ring's are";
         if (missing.Count > 0)
             summary += $"; {missing.Count} not found in DS3 and given a grey stand-in ({string.Join(", ", missing.Take(60))}{(missing.Count > 60 ? ", ..." : "")})";
         // What the textures take in graphics memory, per DS3 map: the low detail copy of every texture the map's

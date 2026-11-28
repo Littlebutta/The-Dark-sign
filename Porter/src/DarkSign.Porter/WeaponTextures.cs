@@ -124,7 +124,7 @@ public static class WeaponTextures
     }
 
     /// <summary>The block format to write a rewritten albedo in, and its DXGI number, from the original.</summary>
-    private static (CompressionFormat Format, int Dxgi)? AlbedoFormat(byte[] dds)
+    internal static (CompressionFormat Format, int Dxgi)? AlbedoFormat(byte[] dds)
     {
         if (dds.Length < 128)
             return null;
