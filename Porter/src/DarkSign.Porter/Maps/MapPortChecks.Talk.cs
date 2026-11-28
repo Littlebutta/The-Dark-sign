@@ -10,6 +10,7 @@ public static partial class MapPortChecks
         yield return ("talk: a DS3 talk script's flags, lines and shops move (through state group arguments too), commands and functions Elden Ring lacks go", TalkConvert);
         yield return ("talk: a talk pose DS3's people animations cast reads as on; any other SpEffect asked of the speaker moves to the ported effects", TalkPoses);
         yield return ("talk: a named line brings the rows of its speech that follow it (12000000 -> 12000001...), up to the first gap", TalkChains);
+        yield return ("talk: a DS3 line with a blank text is a voice with no subtitle and is kept (1.0.739: Judicator Argo's cry, 314 lines left out)", TalkWordlessLines);
         yield return ("talk: each converted script has a prefix (voice bank vc900-vc998) of its own, never Elden Ring's vc999; speech is halved to 22 kHz", TalkVoices);
     }
 
@@ -77,6 +78,20 @@ public static partial class MapPortChecks
         foreach (var k in kids)
             foreach (var d in Walk(k))
                 yield return d;
+    }
+
+    private static void TalkWordlessLines()
+    {
+        // Judicator Argo, DS3 text 78000600 (blank: his cry) and 78000601 ("Spear of the Church, make haste...").
+        var text = new Dictionary<int, string> { [78000601] = "Spear of the Church, make haste..." };
+        var wordless = new HashSet<int> { 78000600 };
+        Expect(TalkPort.WordsOf(78000601, text, wordless) == "Spear of the Church, make haste...", "a line with words keeps them");
+        Expect(ReferenceEquals(TalkPort.WordsOf(78000600, text, wordless), TalkPort.Wordless) && string.IsNullOrWhiteSpace(TalkPort.Wordless) && TalkPort.Wordless.Length > 0,
+            "a blank DS3 text is a line of its own with DS3's blank subtitle");
+        Expect(TalkPort.WordsOf(78000999, text, wordless) is null && TalkPort.WordsOf(-1, text, wordless) is null, "a number DS3 has no text entry for is still left out");
+        Expect(TalkPort.SilenceFor(TalkPort.Wordless) == TalkPort.WordlessSilence && TalkPort.WordlessSilence < 1f,
+            "a voice-only line with no DS3 voice file holds its speech up for a moment, not a reading time");
+        Expect(TalkPort.SilenceFor("Make haste!") == TalkPort.ReadingTime("Make haste!"), "a line with words keeps its reading time");
     }
 
     private static void TalkChains()

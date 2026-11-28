@@ -118,6 +118,8 @@ public static class MapEvents
         summary.Add($"flags: {flags.Flags.Count} DS3 global flags and {flags.Events.Count} common events have Elden Ring numbers; "
                     + $"{flags.LocalUsed} map flags and map event IDs of slots whose blocks the game doesn't keep are in saved ranges"
                     + (flags.LocalOverflow > 0 ? $"; WARN {flags.LocalOverflow} found no room and stay in blocks the game doesn't keep" : ""));
+        if (ports.Sum(p => p.SoloFlagChecks) is var soloChecks and > 0)
+            summary.Add($"online-session flags: {soloChecks} checks of a flag only DS3's engine sets ({string.Join(" ", EventPort.SoloFlags.Select(f => $"{f.Key} {(f.Value ? "on" : "off")}"))}) answered as a single-player world has it");
         if (playerPoses is not null)
             summary.Add($"player poses: {ports.Sum(p => p.PlayerPoseChecks)} checks of the player holding a DS3 event pose (SpEffects {string.Join(" ", playerPoses.Order().Take(12))}) answered as held "
                         + "(Elden Ring's player has no DS3 event animations)");

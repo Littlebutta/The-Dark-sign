@@ -158,11 +158,108 @@ public static class EnemyPort
         public static bool IsPhantom(string name) =>
             name.Contains("Phantom", StringComparison.OrdinalIgnoreCase) || name.Contains("Dark Spirit", StringComparison.OrdinalIgnoreCase);
 
-        public ErEnemy? Choose(Ds3Enemy ds3, bool talks)
+        /// <summary>Empty hand, a weapon or shield, a sorcery staff, an incantation seal (DS3: talisman, chime, flame).</summary>
+        public const int Empty = 0, Weapon = 1, Staff = 2, Seal = 3;
+
+        /// <summary>Both games' "no weapon" row (fists).</summary>
+        public const int Unarmed = 110000;
+
+        /// <summary>
+        /// What a human holds, by hand slot: right 1, right 2, left 1, left 2, right 3, left 3 (DS3 has no third),
+        /// each <see cref="Empty"/>, <see cref="Weapon"/>, <see cref="Staff"/> or <see cref="Seal"/>.
+        /// </summary>
+        public sealed record Kit(IReadOnlyList<int> Hands)
+        {
+            public int Hand(int i) => i < Hands.Count ? Hands[i] : Empty;
+            public bool Armed => Hands.Any(h => h != Empty);
+        }
+
+        /// <summary>CharaInitParam's hand slots in <see cref="Kit"/>'s order, with Elden Ring's slot type field.</summary>
+        public static readonly (string Field, string Type)[] HandFields =
+        [
+            ("equip_Wep_Right", "wepParamType_Right1"), ("equip_Subwep_Right", "wepParamType_Right2"),
+            ("equip_Wep_Left", "wepParamType_Left1"), ("equip_Subwep_Left", "wepParamType_Left2"),
+            ("equip_Subwep_Right3", "wepParamType_Right3"), ("equip_Subwep_Left3", "wepParamType_Left3"),
+        ];
+
+        /// <summary>
+        /// The kind of what a CharaInitParam hand slot names. Slot type 1 (Elden Ring) names an EquipParamCustomWeapon
+        /// row, whose baseWepId is the weapon; a weapon ID may carry an upgrade level or an affinity on its row's ID.
+        /// A weapon that casts sorceries is a staff (enableMagic), one that casts anything else a seal.
+        /// </summary>
+        public static int KindOf(PARAM? weapons, PARAM? custom, int value, int slotType = 0)
+        {
+            if (value <= 0)
+                return Empty;
+            if (slotType == 1)
+            {
+                if (custom?[value] is not { } made)
+                    return Weapon;
+                value = PeopleArmour.Cell(made, "baseWepId");
+                if (value <= 0)
+                    return Weapon;
+            }
+            if (value / 10000 * 10000 == Unarmed)
+                return Empty;
+            var row = weapons?[value] ?? weapons?[value - value % 100] ?? weapons?[value - value % 10000];
+            if (row is null)
+                return Weapon;
+            if (PeopleArmour.Cell(row, "enableMagic") == 1)
+                return Staff;
+            return new[] { "enableMiracle", "enableVowMagic", "enableSorcery", "enablePyromancy" }.Any(f => PeopleArmour.Cell(row, f) == 1) ? Seal : Weapon;
+        }
+
+        /// <summary>What a CharaInitParam row of either game holds (DS3's rows have no third slots and no slot types).</summary>
+        public static Kit KitOf(PARAM.Row charaInit, PARAM? weapons, PARAM? custom) =>
+            new(HandFields.Select(h => KindOf(weapons, custom, PeopleArmour.Cell(charaInit, h.Field), PeopleArmour.Cell(charaInit, h.Type))).ToList());
+
+        /// <summary>
+        /// How badly an Elden Ring human's own fighting fits what DS3 puts in a person's hands (0: fits). The stand-in
+        /// keeps its own AI and spells, but its hands hold DS3's weapons, and a hand DS3 leaves empty is emptied
+        /// (<see cref="PeopleArmour.Arm"/>). So an AI that draws the weapon of a hand that is now empty, or casts
+        /// with a staff or seal that is now a sword, does nothing useful: the Ringed City's Painting Guardians
+        /// (curved sword, talisman) stood on Sir Gideon Ofnir, whose AI swaps to his second right-hand weapon and
+        /// casts seven spells through a staff, and they put their sword away and drew it again without end (1.0.739,
+        /// 2026-11-28; 7 of the 20 hostile humans in the pool were Gideon's placements).
+        /// <list type="bullet">
+        /// <item>4 for each staff or seal of the stand-in whose hand DS3 doesn't fill with the same kind.</item>
+        /// <item>1 for each other hand the stand-in arms that DS3 leaves empty.</item>
+        /// <item>2 for a stand-in with nothing in any hand when DS3's person is armed (its AI has no weapon moves).</item>
+        /// </list>
+        /// </summary>
+        public static int Misfit(Kit standIn, Kit ds3)
+        {
+            int n = !standIn.Armed && ds3.Armed ? 2 : 0;
+            for (int i = 0; i < HandFields.Length; i++)
+            {
+                int own = standIn.Hand(i), given = ds3.Hand(i);
+                if (own is Staff or Seal && given != own)
+                    n += 4;
+                else if (own != Empty && given == Empty)
+                    n += 1;
+            }
+            return n;
+        }
+
+        /// <summary>What each hostile stand-in holds on its own row, by its CharaInitParam ID; null: not read.</summary>
+        public IReadOnlyDictionary<int, Kit>? Kits { get; set; }
+
+        /// <summary>The <see cref="Misfit"/> of a stand-in for a DS3 person holding <paramref name="holds"/>; 0 when either isn't known.</summary>
+        public int MisfitOf(ErEnemy who, Kit? holds) =>
+            holds is not null && Kits is not null && who.Part is MSBE.Part.Enemy part && Kits.TryGetValue(part.CharaInitID, out var own) ? Misfit(own, holds) : 0;
+
+        /// <param name="holds">What DS3 puts in a hostile person's hands: the stand-in is picked among those who
+        /// fit it best (<see cref="Misfit"/>). Null, or for someone who talks: among them all.</param>
+        public ErEnemy? Choose(Ds3Enemy ds3, bool talks, Kit? holds = null)
         {
             var pool = talks ? Friendly : Hostile;
             if (pool.Count == 0 || !IsHuman(ds3.Model))
                 return null;
+            if (!talks && holds is not null && Kits is not null)
+            {
+                int least = pool.Min(p => MisfitOf(p, holds));
+                pool = pool.Where(p => MisfitOf(p, holds) == least).ToList();
+            }
             // Not string.GetHashCode: the pick has to be the same on every run.
             var hash = (uint)ds3.NpcParam * 2654435761u;
             return pool[(int)((hash >> 8) % (uint)pool.Count)];
@@ -265,9 +362,9 @@ public static class EnemyPort
         Func<MSB3.Part.Enemy, Ds3Enemy> describe, MSBE.Part.Enemy? fallbackTemplate = null, List<string>? table = null,
         Dictionary<string, string>? partNames = null, People? people = null, IReadOnlyDictionary<string, Seat>? seats = null,
         PeopleArmour? armour = null, TalkPort? talk = null, QuietStandIns? quiet = null, Func<int, int>? ds3Team = null,
-        IReadOnlySet<int>? scriptToggled = null)
+        IReadOnlySet<int>? scriptToggled = null, Func<int, People.Kit?>? ds3Kit = null)
     {
-        int talking = 0, quieted = 0, onDs3Team = 0;
+        int talking = 0, quieted = 0, onDs3Team = 0, fitted = 0, misfits = 0;
         int dressed = 0, borrowedBefore = chooser.BorrowedThinks;
         int placed = 0, ported = 0, standIns = 0, npcs = 0, skipped = 0, peoplePlaced = 0, seated = 0, sameSeat = 0;
         var takenSeats = new List<Vector3>();
@@ -318,8 +415,16 @@ public static class EnemyPort
                 // DS3's own people at Firelink or nobody (1.0.353), so no Elden Ring person stands in for one. c1000 is
                 // DS3's invisible talk dummy (bonfires, menus): nobody. A DS3 human (c0000) with a DS3 look
                 // (PeopleArmour) is an Elden Ring person wearing DS3's armour.
-                who = People.IsHuman(what.Model) ? (armour?.LookFor(src.CharaInitID) is not null ? people?.Choose(what, src.TalkID > 0) : null)
+                // A hostile one is someone whose own fighting fits the weapons DS3 puts in their hands (People.Misfit).
+                var holds = src.TalkID > 0 ? null : ds3Kit?.Invoke(src.CharaInitID);
+                who = People.IsHuman(what.Model) ? (armour?.LookFor(src.CharaInitID) is not null ? people?.Choose(what, src.TalkID > 0, holds) : null)
                     : chooser.PortedPerson(what);
+                if (who is not null && holds is not null && people?.Kits is not null)
+                {
+                    fitted++;
+                    if (people.MisfitOf(who, holds) > 0)
+                        misfits++;
+                }
                 if (who is null)
                 {
                     npcs++;
@@ -467,6 +572,9 @@ public static class EnemyPort
                       + (sameSeat > 0 ? $"; {sameSeat} other versions of a seated person left out (DS3 shows one by quest state)" : ""));
         if (peopleUse.Count > 0)
             notes.Add("people: " + string.Join("; ", peopleUse.OrderBy(s => s.Key, StringComparer.Ordinal).Take(30).Select(s => $"{s.Key} x{s.Value}")));
+        if (fitted > 0)
+            notes.Add($"people: {fitted} hostile DS3 humans stand on an Elden Ring human picked for the weapons DS3 puts in their hands (no staff or seal DS3 doesn't give them, no weapon in a hand DS3 leaves empty)"
+                      + (misfits > 0 ? $"; {misfits} of them on the nearest fit, none fits fully" : ""));
         if (dressed > 0)
             notes.Add($"people: {dressed} DS3 people wear their DS3 armour (CharaInit {PeopleArmour.CharaInitBase}+, on an Elden Ring person's face and AI)");
         if (talking > 0)
@@ -747,7 +855,10 @@ public static class EnemyPort
         return body is null or byte[] || System.Convert.ToInt32(body) <= 0 ? "no body armour" : null;
     }
 
-    public static List<ErEnemy> BuildCatalog(GameArchives er, PARAM? npcParam, List<string> notes, out People people, PARAM? charaInit = null)
+    /// <param name="kitOf">What an Elden Ring CharaInitParam row holds (<see cref="People.KitOf"/>); null: not read,
+    /// hostile stand-ins are picked without regard to weapons.</param>
+    public static List<ErEnemy> BuildCatalog(GameArchives er, PARAM? npcParam, List<string> notes, out People people, PARAM? charaInit = null,
+        Func<PARAM.Row, People.Kit>? kitOf = null)
     {
         var catalog = new List<ErEnemy>();
         var humans = new List<(ErEnemy, bool)>();
@@ -802,6 +913,16 @@ public static class EnemyPort
             notes.Add($"catalog: {bystanders} wildlife and helper placements left out (deer, eagles, dummies, bonfires)");
         people = SortPeople(humans, catalog.Where(c => !c.Boss), id => TeamOf(npcParam, id), notes,
             who => PersonLooksWrong(charaInit, who.Part?.CharaInitID ?? -1));
+        if (kitOf is not null && charaInit is not null)
+        {
+            var kits = new Dictionary<int, People.Kit>();
+            foreach (var h in people.Hostile)
+                if (h.Part is MSBE.Part.Enemy part && charaInit[part.CharaInitID] is { } row)
+                    kits.TryAdd(part.CharaInitID, kitOf(row));
+            people.Kits = kits;
+            notes.Add($"people: hostile humans' own hands read ({kits.Count} rows: {kits.Values.Count(k => k.Hands.Any(x => x is People.Staff or People.Seal))} cast through a staff or seal, "
+                      + $"{kits.Values.Count(k => !k.Armed)} hold nothing)");
+        }
         return catalog;
     }
 

@@ -21,6 +21,7 @@ public static partial class MapPortChecks
         yield return ("event port: DS3 action buttons become IF Action Button in Area with one ActionButtonParam row per prompt", EventActionButtons);
         yield return ("event port: DS3's online checks become Elden Ring's single-player forms (world type, co-op clients, the host check as Elden Ring's own)", EventOnlineChecks);
         yield return ("event port: phantom-count, DLC and network-penalty conditions become fixed single-player answers, not a dropped event (1.0.640 Demon Prince never died)", EventSoloConditions);
+        yield return ("event port: a flag only DS3's engine sets from the online session reads as its single-player state (1.0.739 Halflight never arrived: flag 2100)", EventSoloFlags);
         yield return ("event port: the player counts as holding DS3's event poses, so the level-up kneel isn't cancelled (1.0.667 no level-up window)", EventPlayerPoses);
     }
 
@@ -699,6 +700,33 @@ public static partial class MapPortChecks
         Fixed(3, 4, true);
         Fixed(4, 5, true);
         Expect(EventPort.Compare(0, 4, 2) == false && EventPort.Compare(0, 5, 0) && EventPort.Compare(0, 1, 3), "comparison types");
+    }
+
+    private static void EventSoloFlags()
+    {
+        var er = Emedf.Parse(ErDefs);
+        // DS3 m51 15105812 (Halflight arrives), 15105800 (the fight ends), 15105813 and 15105814, shortened: every form
+        // DS3 reads flag 2100 in, then the same forms on an ordinary flag and with the flag passed in.
+        var script = OneEvent(15105812,
+            Ins(3, 0, (sbyte)1, (byte)1, (byte)0, (byte)0, 2100u),      // IF 2100 on: always
+            Ins(3, 0, (sbyte)2, (byte)0, (byte)0, (byte)0, 2100u),      // IF 2100 off: never
+            Ins(1003, 2, (byte)0, (byte)1, (byte)0, (byte)0, 2100u),    // END IF 2100 on: end
+            Ins(1003, 1, (byte)2, (byte)1, (byte)0, (byte)0, 2100u),    // SKIP 2 IF 2100 on: skip 2
+            Ins(1003, 101, (byte)3, (byte)0, (byte)0, (byte)0, 2100u),  // GOTO 3 IF 2100 off: nothing
+            Ins(3, 0, (sbyte)1, (byte)1, (byte)0, (byte)0, 15104811u),  // an ordinary flag: still asked
+            Ins(3, 0, (sbyte)1, (byte)1, (byte)0, (byte)0, 2100u));     // the flag passed in: still asked
+        script.Events[0].Parameters.Add(new EMEVD.Parameter(6, 4, 0, 4));
+        var port = NewEventPort();
+        var result = port.Convert(script, EMEVD.Game.Sekiro, MoveToSlot);
+        Expect(result.Events.Count == 1 && result.Events[0].Instructions.Count == 7, "one line per DS3 line");
+        var ins = result.Events[0].Instructions;
+        Expect(port.SoloFlagChecks == 5, $"{port.SoloFlagChecks} checks answered, want 5");
+        Expect(ins[0] is { Bank: 3, ID: 17 } && Arg(ins[0], "Result Condition Group", er) == 1 && Arg(ins[0], "Comparison Type", er) == 4, "IF on -> always, same group");
+        Expect(ins[1] is { Bank: 3, ID: 17 } && Arg(ins[1], "Result Condition Group", er) == 2 && Arg(ins[1], "Comparison Type", er) == 3, "IF off -> never, same group");
+        Expect(ins[2] is { Bank: 1000, ID: 4 } && ins[2].ArgData[0] == 0, "END IF on -> END Unconditionally, same end type");
+        Expect(ins[3] is { Bank: 1000, ID: 3 } && ins[3].ArgData[0] == 2, "SKIP IF on -> SKIP Unconditionally, same line count");
+        Expect(IsNoOp(ins[4]), "GOTO IF off -> nothing");
+        Expect(ins[5] is { Bank: 3, ID: 0 } && ins[6] is { Bank: 3, ID: 0 }, "an ordinary flag and a flag passed in are still asked");
     }
 
     // EventPort's no-op: WAIT 0 seconds.

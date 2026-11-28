@@ -869,7 +869,7 @@ public static class MapPorter
                 var placed = EnemyPort.Place(ds3Msb, layout.Msb, ds3Id, erId,
                     enemies.Chooser, e => enemies.Describe(e, bosses), EnemyPort.AnyEnemyPart(enemies.Catalog), _placedEnemies, partNames,
                     enemies.People, seats, armour: _armour, talk: _talk, quiet: _quiet, ds3Team: id => EnemyPort.TeamOf(enemies.Ds3Npc, id),
-                    scriptToggled: EnemyPort.ScriptToggled(scripts));
+                    scriptToggled: EnemyPort.ScriptToggled(scripts), ds3Kit: _ds3Kits);
                 enemiesPlaced = placed;
                 report.AppendLine($"  enemies: {placed.Placed} placed ({placed.Ported} ported DS3 characters, {placed.StandIns} Elden Ring stand-ins, "
                                   + $"{placed.People} people{(_armour is null ? ", DS3's own people only" : ", DS3's own people and DS3 humans in their DS3 armour")}), {placed.Npcs} people left out, {placed.Skipped} with nothing to stand in; {bosses.Count} DS3 boss entities");
@@ -1392,6 +1392,7 @@ public static class MapPorter
     private static EnemyContext? _enemies;
     /// <summary>DS3's humans in their DS3 armour (null: off, or not planned).</summary>
     private static PeopleArmour? _armour;
+    private static Func<int, EnemyPort.People.Kit?>? _ds3Kits;
     private static QuietStandIns? _quiet;
     private static TalkPort? _talk;
     /// <summary>darksign_enemies.tsv rows for this run: every DS3 enemy placed, for the randomizer.</summary>
@@ -1509,17 +1510,29 @@ public static class MapPorter
         if (_enemies is not null)
             return _enemies;
         var notes = new List<string>();
-        PARAM? erNpc = null, ds3Npc = null, erCharaInit = null;
+        PARAM? erNpc = null, ds3Npc = null, erCharaInit = null, erWeapons = null, erCustomWeapons = null;
         try
         {
             var erParams = ctx.LoadParams(PorterGame.EldenRing);
             erNpc = erParams.Get("NpcParam");
             erCharaInit = erParams.Get("CharaInitParam");
+            erWeapons = erParams.Get("EquipParamWeapon");
+            erCustomWeapons = erParams.Get("EquipParamCustomWeapon");
         }
         catch (Exception ex) { notes.Add($"Elden Ring NpcParam names unavailable ({ex.Message}); stand-ins picked by model only"); }
         try { ds3Npc = ctx.LoadParams(PorterGame.DarkSouls3).Get("NpcParam"); }
         catch (Exception ex) { notes.Add($"DS3 NpcParam names unavailable ({ex.Message}); every DS3 enemy gets the most common stand-in"); }
-        var catalog = EnemyPort.BuildCatalog(er, erNpc, notes, out var people, erCharaInit);
+        var catalog = EnemyPort.BuildCatalog(er, erNpc, notes, out var people, erCharaInit,
+            erWeapons is null ? null : row => EnemyPort.People.KitOf(row, erWeapons, erCustomWeapons));
+        // What DS3 puts in each of its humans' hands, to pick a hostile one's stand-in by (EnemyPort.People.Misfit).
+        _ds3Kits = null;
+        try
+        {
+            var ds3Params = ctx.LoadParams(PorterGame.DarkSouls3);
+            if (ds3Params.Get("CharaInitParam") is { } ds3CharaInit && ds3Params.Get("EquipParamWeapon") is { } ds3Weapons)
+                _ds3Kits = id => ds3CharaInit[id] is { } row ? EnemyPort.People.KitOf(row, ds3Weapons, null) : null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"people: DS3's weapons unreadable ({ex.Message}); hostile humans' stand-ins are picked without regard to weapons"); }
         _quiet = QuietStandIns.Create(erNpc);
         if (_quiet is not null)
             try { _quiet.Ds3Think = ctx.LoadParams(PorterGame.DarkSouls3).Get("NpcThinkParam"); }
