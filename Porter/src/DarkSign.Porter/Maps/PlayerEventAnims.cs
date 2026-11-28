@@ -33,6 +33,10 @@ namespace DarkSign.Porter.Maps;
 /// The clone keeps the donor's state name: Elden Ring's script is found by state name (Event60750_onUpdate), and a
 /// state under a new name would run no script, so the player could not be hit or moved out of it.</item>
 /// </list>
+/// <para>
+/// The new events are also listed in the game's event name list (<see cref="BehaviourNameIds"/>): the game fires an
+/// event by its place there, and unlisted ones never start their state.
+/// </para>
 /// An animation Elden Ring's graph has a state for keeps Elden Ring's own version (its doors, ladders, item pick-up
 /// and fog gate walk carry Elden Ring's script logic). Community method (RULE 3): cloning a state, its selector and
 /// its wildcard event is how new player animations are registered in Elden Ring (The12thAvenger's ERClipGeneratorTool;
@@ -507,6 +511,10 @@ public static partial class PlayerEventAnims
         File.WriteAllBytes(animPath, DCX.Compress(anims.Write(), animCompression));
         File.WriteAllBytes(mainPath, DCX.Compress(main.Write(), mainCompression));
         File.WriteAllBytes(behPath, DCX.Compress(behbnd.Write(), behCompression));
+        // The game fires an event by its place in its one name list for all characters: without a line there the
+        // new "W_Event" + N never starts its state (BehaviourNameIds; no scripted DS3 animation played, 1.0.669-1.0.739).
+        lines.Insert(0, "  " + BehaviourNameIds.Register(ctx, er, BehaviourNameIds.Events, strings.m_eventNames.OfType<string>()));
+        lines.Insert(1, "  " + BehaviourNameIds.Register(ctx, er, BehaviourNameIds.States, machine.m_states.Select(s => s!.m_name).OfType<string>()));
         return summary + $"; {states} DS3 animation(s) ported with a state each ({files.Count} clip file(s) in section a{section}, {anims.Files.Count} of {ClipBudget.AnimFileLimit} files in the binder)"
                + (dropped.Count > 0 ? $"; DS3 events left out: {string.Join(", ", dropped.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => $"{d.Value} {d.Key}"))}" : "")
                + Tail(lines);
