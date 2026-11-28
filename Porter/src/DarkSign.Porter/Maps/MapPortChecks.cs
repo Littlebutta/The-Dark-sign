@@ -632,6 +632,17 @@ public static partial class MapPortChecks
         Expect(inner.All(t => t.Format == 103 && t.Bytes.AsSpan().SequenceEqual(ModelPort.BlackBc4Dds())), "texture binder TPF keeps the format and pixels");
         Expect(MapTextures.EntryCompression.Type == DCX.Type.DCX_KRAK, "the game's builds compress the entries with Kraken");
         Expect(MapTextures.CommonBinder("m45") == "/map/m45/common/m45_0000.tpfbhd", "texture binder path");
+        // A normal map with a DS3 layer height in alpha is written solid; one that is solid already is left alone.
+        {
+            var px = new byte[16 * 16 * 4];
+            for (int i = 0; i < 16 * 16; i++) { px[i * 4] = 128; px[i * 4 + 1] = 128; px[i * 4 + 2] = 30; px[i * 4 + 3] = (byte)(i % 2 == 0 ? 90 : 200); }
+            var high = WeaponTextures.Encode(px, 16, 16, BCnEncoder.Shared.CompressionFormat.Bc7, 98);
+            var solid = MapTextures.OpaqueNormal(high);
+            Expect(solid is not null && WeaponTextures.Decode(solid).Item1.All(c => c.a == 255), "a normal map with a height in alpha is written solid");
+            Expect(solid is not null && BitConverter.ToInt32(solid, 128) == 98 && DdsMips.Read(solid)?.Mips == DdsMips.Read(high)?.Mips, "and keeps its format and mip count");
+            Expect(solid is not null && MapTextures.OpaqueNormal(solid) is null, "a solid normal map is left as it is");
+            Expect(MapTextures.OpaqueNormal(ModelPort.BlackBc4Dds()) is null, "a texture with no alpha is left as it is");
+        }
     }
 
     private static void ValidateLayout()

@@ -1142,6 +1142,8 @@ public sealed class MapModelPort
                 foreach (var t in new[] { albedo, normal })
                     if (t is not null)
                         Textures.Add(t);
+            if (!TemplateTextures && normal is not null)
+                MapTextures.NoteNormal(normal);
 
             // The unlit kinds share one template MATBIN; a cut-out card is its own material even on a shared texture.
             var key = string.Join("|", template.Kind is "nolight-edge" ? template.Matbin + "#edge"
