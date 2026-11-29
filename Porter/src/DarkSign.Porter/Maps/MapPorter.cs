@@ -378,7 +378,8 @@ public static class MapPorter
             Step(report, "cutscenes", () =>
             {
                 var (done, summary) = CutscenePort.Port(ctx, ds3, er,
-                    ported.Select(p => new CutscenePort.MapInput(p.Slot, _partNames.GetValueOrDefault(p.Slot.Er) ?? new())).ToList(), out var infos);
+                    ported.Select(p => new CutscenePort.MapInput(p.Slot, _partNames.GetValueOrDefault(p.Slot.Er) ?? new())
+                        { Collisions = _collisionNames.GetValueOrDefault(p.Slot.Er) }).ToList(), out var infos);
                 cutscenes = done;
                 cutsceneInfo = infos;
                 return summary;
@@ -1246,6 +1247,9 @@ public static class MapPorter
                                                    || msb.Parts.Collisions.All(c => c.Name != p.CollisionName));
         msb.Models.Collisions.RemoveAll(m => missingCollisions.Contains(m.Name));
         var keptCollisions = msb.Parts.Collisions.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // The cutscene port names the collision each cut is drawn from (CutsceneHitParts).
+        lock (_collisionNames)
+            _collisionNames[erId] = keptCollisions;
         foreach (var enemy in msb.Parts.Enemies.Where(e => !string.IsNullOrEmpty(e.CollisionPartName) && !keptCollisions.Contains(e.CollisionPartName)))
             enemy.CollisionPartName = "";
         // Light: ambient from the host's environment map, lamps from DS3's light file. A failure leaves the map
@@ -1402,6 +1406,7 @@ public static class MapPorter
     private static readonly List<BossArenas.Arena> _arenas = [];
     /// <summary>Each ported map's DS3 -> Elden Ring part names, for the cutscene port (cutscenes name the parts they move).</summary>
     private static readonly Dictionary<MapId, Dictionary<string, string>> _partNames = [];
+    private static readonly Dictionary<MapId, HashSet<string>> _collisionNames = [];
     /// <summary>Each ported map's coverage row, for the side-by-side summary at the end of the run (<see cref="MapCoverage"/>).</summary>
     private static readonly List<MapCoverage.Row> _coverage = [];
 

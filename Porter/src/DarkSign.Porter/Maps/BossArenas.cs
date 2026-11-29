@@ -70,6 +70,9 @@ public static class BossArenas
 
         /// <summary>The map's own flags the fight's events turn on (<see cref="FightFlags"/>), reset with the events.</summary>
         public IReadOnlyList<uint> StateFlags { get; init; } = [];
+
+        /// <summary>The intro cutscene the fight's own first-encounter event plays in the fight's area (<see cref="OwnIntro"/>), or 0.</summary>
+        public int OwnIntro { get; init; }
     }
 
     /// <summary>A fight placed in an Elden Ring map: its IDs moved to the slot and its arrival point.</summary>
@@ -111,6 +114,12 @@ public static class BossArenas
         /// (1.0.632). So the warp now turns the entry flag on only while the player stands in the area.
         /// </summary>
         public bool ArrivesInArea { get; init; }
+
+        /// <summary>
+        /// The fight's own event plays its intro cutscene and turns the first encounter on once the entry flag is on
+        /// (<see cref="BossArenas.OwnIntro"/>), so the warp leaves the first-encounter flag off.
+        /// </summary>
+        public bool PlaysOwnIntro { get; init; }
     }
 
     /// <summary>The event that stands in for a fight's unported talk (1500+i in the run's block).</summary>
@@ -191,6 +200,7 @@ public static class BossArenas
                 TalkEntity = talkEntity > 0 ? talkEntity : boss,
                 IntroArea = introId,
                 ArrivesInArea = Contains(introId > 0 && intro is not null ? intro : region, point),
+                OwnIntro = introId > 0 || talkFlags.Count > 0 ? 0 : OwnIntro(mapScript, first, entry),
             });
         }
         return fights;
@@ -229,6 +239,44 @@ public static class BossArenas
             }
             if (area > 0 && FlagsTurnedOn(e.Instructions).Contains(firstEncounter))
                 return area;
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// The intro cutscene a fight's own event plays before it turns the first-encounter flag on, or 0. The Abyss
+    /// Watchers' 13305810 waits for the entry flag (13305805) and the player in the fight's area (3302800), plays
+    /// cutscene 33000010 when the first-encounter flag (13300801) is off, and then turns that flag on. The warp turned
+    /// the first-encounter flag on itself once the player had arrived, as it must for fights whose first encounter
+    /// waits for something the warp skips, so the event took its "seen before" branch and the F1 warp began the fight
+    /// with no intro (1.0.737). Counted: an event that turns the flag on, plays a cutscene (bank 2002) and waits for no
+    /// flag to be on other than the fight's entry flag, which the warp turns on. A fight with an intro area (Vordt,
+    /// the Twin Princes: <see cref="IntroArea"/>) or a talk (Friede: <see cref="TalkGate"/>) is handled there.
+    /// </summary>
+    public static int OwnIntro(EMEVD mapScript, int firstEncounter, int entry)
+    {
+        if (firstEncounter <= 0)
+            return 0;
+        foreach (var e in mapScript.Events)
+        {
+            if (!FlagsTurnedOn(e.Instructions.Where(i => i.Bank == 2003)).Contains(firstEncounter))
+                continue;
+            int cutscene = 0;
+            bool otherFlag = false;
+            for (int i = 0; i < e.Instructions.Count; i++)
+            {
+                var ins = e.Instructions[i];
+                bool passedIn = e.Parameters.Any(p => p.InstructionIndex == i);
+                // Play Cutscene forms (2002[01..]): the cutscene is the first argument.
+                if (ins.Bank == 2002 && ins.ArgData.Length >= 4 && !passedIn && BitConverter.ToInt32(ins.ArgData, 0) > 0 && cutscene == 0)
+                    cutscene = BitConverter.ToInt32(ins.ArgData, 0);
+                // IF Event Flag (3[00]): group, state, flag type, flag. A flag passed in is not known here.
+                if (ins.Bank == 3 && ins.ID == 0 && ins.ArgData.Length >= 8 && ins.ArgData[1] == 1
+                    && (passedIn || BitConverter.ToInt32(ins.ArgData, 4) != entry))
+                    otherFlag = true;
+            }
+            if (cutscene > 0 && !otherFlag)
+                return cutscene;
         }
         return 0;
     }
@@ -526,7 +574,10 @@ public static class BossArenas
                 LandsAtIntro = f.IntroArea > 0,
                 AreaEntity = f.Area > 0 ? (uint)ds3.MoveEntity(f.Area, er) : 0,
                 ArrivesInArea = f.ArrivesInArea && f.IntroArea <= 0,
+                PlaysOwnIntro = f.OwnIntro > 0,
             });
+            if (f.OwnIntro > 0)
+                notes.Add($"boss arenas: {f.Name}'s own event plays its intro (cutscene {f.OwnIntro}) once the entry flag is on: the warp leaves the first encounter off");
             if (f.TalkFlags.Count > 0)
                 notes.Add($"boss arenas: {f.Name}'s first encounter waits for {string.Join(", ", f.TalkFlags)}, which only a talk sets: "
                           + $"turned on within {TalkReach} m of {f.TalkEntity}");
@@ -614,7 +665,9 @@ public static class BossArenas
                 // (ArrivesInArea): wait for that (at once when the player hasn't moved; else when they step back in).
                 if (a.ArrivesInArea && a.AreaEntity > 0)
                     arrive.Instructions.Add(RunEvents.Make(3, 2, (sbyte)0, On, 10000u, a.AreaEntity, 1));
-                if (a.FirstEncounter > 0)
+                // A fight whose own event plays the intro and then turns the first encounter on (OwnIntro) only needs
+                // the entry flag; turning the first encounter on here would skip the intro.
+                if (a.FirstEncounter > 0 && !a.PlaysOwnIntro)
                     arrive.Instructions.Add(SetFlag(a.FirstEncounter, On));
                 arrive.Instructions.Add(SetFlag(a.Entry, On));
                 arrive.Instructions.Add(RunEvents.Make(1000, 4, (byte)1));
