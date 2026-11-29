@@ -233,13 +233,13 @@ public static class Commands
         }
         var iconEntries = plans.Where(p => p.Status == "port")
             .Select(p => new IconPort.Entry(Convert.ToInt32(ds3[p.Ds3Id]!["iconId"].Value), WeaponPort.NewIconId(p))).ToList();
+        var holds = WeaponHold.Plan(erArchives, ds3Archives, erStore, ds3Store, plans);
         using (Timing.Stage("models"))
-            PortWeaponModels(ctx, erArchives, ds3Archives, plans, ds3, erWeapons,
-                WeaponHold.Plan(erArchives, ds3Archives, erStore, ds3Store, plans));
+            PortWeaponModels(ctx, erArchives, ds3Archives, plans, ds3, erWeapons, holds);
         try
         {
             using var _ = Timing.Stage("model positions");
-            AbsorpPort.Apply(erArchives, ds3Archives, erStore, ds3Store, plans);
+            AbsorpPort.Apply(erArchives, ds3Archives, erStore, ds3Store, plans, holds);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
