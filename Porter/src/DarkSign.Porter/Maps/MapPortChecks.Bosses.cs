@@ -227,6 +227,23 @@ public static partial class MapPortChecks
         withBad.Events.Add(bad);
         Expect(RunEvents.StepsAfterWarp(withBad).SequenceEqual([(long)bad.ID]), "a flag set after a warp is caught");
 
+        // A fight whose own event plays the intro and turns the first encounter on (the Abyss Watchers' 13305810).
+        var watchers = new EMEVD.Event(13305810, EMEVD.Event.RestBehaviorType.Restart);
+        watchers.Instructions.Add(RunEvents.Make(3, 0, (sbyte)1, (byte)1, (byte)0, 13305805));
+        watchers.Instructions.Add(RunEvents.Make(3, 2, (sbyte)1, (byte)1, 10000, 3302800, 1));
+        watchers.Instructions.Add(RunEvents.Make(2002, 3, 33000010, 0, 10000));
+        watchers.Instructions.Add(RunEvents.Make(2003, 62, 13300801, (byte)1));
+        var introScript = new EMEVD(EMEVD.Game.DarkSouls3);
+        introScript.Events.Add(watchers);
+        Expect(BossArenas.OwnIntro(introScript, 13300801, 13305805) == 33000010, "an event that waits for the entry flag, plays a cutscene and turns the first encounter on is the fight's own intro");
+        Expect(BossArenas.OwnIntro(introScript, 13300801, 13305806) == 0, "not when it waits for another flag (a talk's)");
+        Expect(BossArenas.OwnIntro(introScript, 13300802, 13305805) == 0, "nor for another fight's first encounter");
+        var own = EMEVD.Read(SyntheticCommon().Write());
+        BossArenas.AddWarps(own, [arena with { PlaysOwnIntro = true }]);
+        var ownArrive = own.Events.Single(e => e.ID == BossArenas.ArriveEventId(2)).Instructions;
+        int OwnFlag(uint flag, byte state) => ownArrive.FindIndex(i => i.Bank == 2003 && i.ID == 66 && BitConverter.ToUInt32(i.ArgData, 4) == flag && i.ArgData[8] == state);
+        Expect(OwnFlag(45005805, 1) > 0 && OwnFlag(45000801, 1) < 0, "its arrive event turns the entry flag on and leaves the first encounter to the fight's own event");
+
         var arr = common.Events.Single(e => e.ID == BossArenas.ArriveEventId(2)).Instructions;
         int inMap = arr.FindIndex(i => i.Bank == 3 && i.ID == 8), loaded = arr.FindIndex(i => i.Bank == 3 && i.ID == 30);
         Expect(arr[0].Bank == 1003 && arr[0].ID == 0 && U(arr[0], 4) == BossArenas.PendingFlag(2), "the arrive event waits for the pending flag");
