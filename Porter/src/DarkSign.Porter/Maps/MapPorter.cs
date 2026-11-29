@@ -1010,6 +1010,20 @@ public static class MapPorter
                 report.AppendLine("  " + judged.Summary);
                 foreach (var line in judged.Lines)
                     report.AppendLine("    " + line);
+                // The box test over-reaches for skyline pieces: measure each left-out stand-in on its surface, keep what
+                // is the only geometry there and cut the rest from its model (MapStandInTrim).
+                try
+                {
+                    var trimmed = MapStandInTrim.Apply(ds3, ds3Id, ds3Msb, judged, standIns,
+                        model => ctx.ModPath(ModParts(ErMapBndPath(erId, ModelNumber(model)))));
+                    report.AppendLine($"  stand-ins measured on their surface: {trimmed.Count}; still left out: {standIns.Count(n => !farViews.Contains(n))}");
+                    foreach (var line in trimmed)
+                        report.AppendLine("    " + line);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    report.AppendLine($"  stand-ins measured on their surface: FAILED ({ex.Message}); the box test's verdicts stand");
+                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {

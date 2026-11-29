@@ -72,5 +72,9 @@ public static class MapStandInsDiag
         line(result.Summary);
         foreach (var l in result.Lines)
             line("  " + l);
+        var trims = MapStandInTrim.Find(msb, result, model => MapStandInTrim.ReadDs3(ds3, map, model));
+        line($"stand-ins measured on their surface: {trims.Count} ({trims.Count(t => t.Measure.LeftOut)} left out, {trims.Count(t => t.Measure.Cut)} kept and cut, {trims.Count(t => !t.Measure.LeftOut && !t.Measure.Cut)} kept whole)");
+        foreach (var t in trims)
+            line("  " + t.Measure.Line);
     }
 }
