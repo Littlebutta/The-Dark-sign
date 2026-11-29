@@ -1,0 +1,26 @@
+watchers w2 2026-11-28T21:42:49
+9:42:58 PM warp clicked
+9:43:52 PM intro-done flag after 54 s: True
+9:44:11 PM player 3.8 -7.6 -6.9 dist 31 | boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b 1065353216
+9:44:50 PM after 30 s more: boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b 1065353216
+9:45:13 PM calibrated: player 6.1 -7.7 -5.1 dist 29.2 | boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b 1065353216
+9:45:30 PM step 1 player 8.2 -7.7 -5.6 dist 27 | boss hp 1660/1660	pos 8.9 -7.7 -6.5	anim a 1003008 b 1065353216
+9:45:30 PM BOSS ACTIVE at step 1
+9:45:43 PM end: boss hp 1660/1660	pos 8.9 -7.7 -6.5	anim a 1003008 b 1065353216
+LOG 21:42:52 ds3 run: request flag 1039292407 cleared by the event after 567609 ms
+LOG 21:42:57 bosses: warp to Abyss Watcher in Road of Sacrifices / Farron Keep (m33_00_00_00 as m45_04_00_00), request flag 1039292407
+LOG 21:42:57 ds3 run: set request flag 1039292407
+LOG 21:42:57 people: 700.6 s, flag 1030297532 ON -> off (DS3 13300801 first encounter seen)
+LOG 21:42:57 people: 700.6 s, flag 1030297585 ON -> off (DS3 13304810 intro done (adds may rise))
+LOG 21:42:57 people: 700.6 s, flag 1030297531 ON -> off (DS3 13305805 player went through the fog)
+LOG 21:42:57 people: 700.6 s, flag 1039290407 off -> ON (F1 boss warp done (1039290407))
+LOG 21:42:57 people: 700.6 s, flag 1039290101 ON -> off (arrive event done)
+LOG 21:42:59 people: 702.8 s, flag 1039295019 ON -> off (music switch Watchers)
+LOG 21:42:59 people: 702.8 s, flag 1039295072 ON -> off (music playing Watchers)
+LOG 21:43:03 people: 706.6 s, flag 1039290101 off -> ON (arrive event done)
+LOG 21:43:04 people: 707.3 s, flag 1030297531 off -> ON (DS3 13305805 player went through the fog)
+LOG 21:43:04 people: 707.3 s, flag 1039290407 ON -> off (F1 boss warp done (1039290407))
+LOG 21:43:51 people: 754.7 s, flag 1030297532 off -> ON (DS3 13300801 first encounter seen)
+LOG 21:43:51 people: 754.7 s, flag 1030297585 off -> ON (DS3 13304810 intro done (adds may rise))
+LOG 21:43:51 people: 754.7 s, flag 1039295019 off -> ON (music switch Watchers)
+LOG 21:43:51 people: 754.7 s, flag 1039295072 off -> ON (music playing Watchers)

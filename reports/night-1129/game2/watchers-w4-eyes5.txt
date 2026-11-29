@@ -1,0 +1,21 @@
+watchers w4-eyes5 2026-11-28T21:56:03
+9:56:12 PM warp clicked
+9:57:07 PM intro-done flag after 54 s: True
+9:57:26 PM player 3.9 -7.6 -6.7 dist 31 | boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b 6815776
+9:58:11 PM after 20 s more: boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b 6815776
+9:58:35 PM calibrated: player 6.2 -7.7 -5 dist 29.1 | boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b 6815776
+9:58:51 PM step 1 player 8.4 -7.7 -5.3 dist 26.9 | boss hp 1660/1660	pos 8.9 -7.7 -6.2	anim a 1003008 b 6815776
+9:58:51 PM BOSS ACTIVE at step 1
+9:59:05 PM end: boss hp 1660/1660	pos 8.9 -7.7 -6.2	anim a 1003008 b 6815776
+LOG 21:56:12 bosses: warp to Abyss Watcher in Road of Sacrifices / Farron Keep (m33_00_00_00 as m45_04_00_00), request flag 1039292407
+LOG 21:56:12 ds3 run: set request flag 1039292407
+LOG 21:56:12 people: 70.7 s, flag 1030297532 ON -> off (DS3 13300801 first encounter seen)
+LOG 21:56:12 people: 70.7 s, flag 1039290407 off -> ON (F1 boss warp done (1039290407))
+LOG 21:56:12 people: 70.7 s, flag 1039290101 ON -> off (arrive event done)
+LOG 21:56:18 people: 76.4 s, flag 1039290101 off -> ON (arrive event done)
+LOG 21:56:18 people: 77.2 s, flag 1030297531 off -> ON (DS3 13305805 player went through the fog)
+LOG 21:56:18 people: 77.2 s, flag 1039290407 ON -> off (F1 boss warp done (1039290407))
+LOG 21:57:06 people: 124.3 s, flag 1030297532 off -> ON (DS3 13300801 first encounter seen)
+LOG 21:57:06 people: 124.3 s, flag 1030297585 off -> ON (DS3 13304810 intro done (adds may rise))
+LOG 21:57:06 people: 124.3 s, flag 1039295019 off -> ON (music switch Watchers)
+LOG 21:57:06 people: 124.3 s, flag 1039295072 off -> ON (music playing Watchers)

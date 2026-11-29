@@ -1,0 +1,139 @@
+﻿1038291052	#0	1003[2]	END IF Event Flag	Execution End Type=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+1038291052	#1	1000[105]	GOTO IF Comparison	Label=0, Comparison Type=0, Left-hand Side=0, Right-hand Side=0	X24_4->@4
+1038291052	#2	1003[101]	GOTO IF Event Flag	Label=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X24_4->@4
+1038291052	#3	1000[5]	SKIP IF Comparison	Number Of Skipped Lines=1, Comparison Type=0, Left-hand Side=0, Right-hand Side=0	X28_4->@4
+1038291052	#4	3[2]	IF In/Outside Area	Result Condition Group=-1, Desired State=1, Target Entity ID=10000, Area Entity ID=0, Number of Target Characters=1	X28_4->@8
+1038291052	#5	3[0]	IF Event Flag	Result Condition Group=-1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X24_4->@4
+1038291052	#6	0[0]	IF Condition Group	Result Condition Group=1, Desired Condition Group State=1, Target Condition Group=-1	
+1038291052	#7	3[26]	IF Player Is In World Type	Result Condition Group=1, World Type=0	
+1038291052	#8	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=1	
+1038291052	#9	1000[103]	GOTO Unconditionally	Label=1	
+1038291052	#10	1014[0]	Label 0		
+1038291052	#11	1003[13]	GOTO IF Player Is In World Type	Label=3, World Type=1	
+1038291052	#12	3[26]	IF Player Is In World Type	Result Condition Group=1, World Type=0	
+1038291052	#13	3[0]	IF Event Flag	Result Condition Group=1, Desired Flag State=0, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+1038291052	#14	3[24]	IF Action Button in Area	Result Condition Group=1, Action Button Parameter ID=-1, Target Entity ID=4294967295	X4_4->@8,X16_4->@4
+1038291052	#15	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=1	
+1038291052	#16	1003[13]	GOTO IF Player Is In World Type	Label=2, World Type=1	
+1038291052	#17	2004[14]	Rotate Character	Entity ID=10000, Relative Entity ID=0, Animation ID=60060, Should Wait For Completion=1	X8_4->@4
+1038291052	#18	1014[3]	Label 3		
+1038291052	#19	1003[101]	GOTO IF Event Flag	Label=1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X12_4->@4
+1038291052	#20	3[26]	IF Player Is In World Type	Result Condition Group=2, World Type=0	
+1038291052	#21	3[0]	IF Event Flag	Result Condition Group=2, Desired Flag State=0, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+1038291052	#22	3[2]	IF In/Outside Area	Result Condition Group=-2, Desired State=1, Target Entity ID=10000, Area Entity ID=0, Number of Target Characters=1	X8_4->@8
+1038291052	#23	1[0]	IF Elapsed Seconds	Result Condition Group=-3, Target Time (Seconds)=3f	
+1038291052	#24	0[0]	IF Condition Group	Result Condition Group=-2, Desired Condition Group State=1, Target Condition Group=-3	
+1038291052	#25	0[0]	IF Condition Group	Result Condition Group=2, Desired Condition Group State=1, Target Condition Group=-2	
+1038291052	#26	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=2	
+1038291052	#27	1000[8]	END IF Condition Group State (Compiled)	Execution End Type=1, Desired Condition Group State=1, Target Condition Group=-3	
+1038291052	#28	1014[1]	Label 1		
+1038291052	#29	1003[13]	GOTO IF Player Is In World Type	Label=2, World Type=1	
+1038291052	#30	2009[6]	Issue Boss Room Entry Notification	Dummy=0	
+1038291052	#31	2004[28]	Set Network Update Authority	Entity ID=0, Authority Level=4095	X20_4->@0
+1038291052	#32	1014[2]	Label 2		
+1038291052	#33	2009[4]	Activate Multiplayer-dependant Buffs	Entity ID=0	X20_4->@0
+1038291052	#34	2003[69]	Set Network-Connected Event Flag	Target Event Flag Type=0, Target Event Flag ID=0, Desired Flag State=1	X12_4->@4
+1038291052	#35	1003[14]	END IF Player Is In World Type	Execution End Type=0, World Type=1	
+1038291052	#36	1000[4]	END Unconditionally	Execution End Type=1	
+1038291057	#0	2000[2]	Set Network Sync State	Disabled/Enabled=0	
+1038291057	#1	1003[14]	END IF Player Is In World Type	Execution End Type=0, World Type=1	
+1038291057	#2	3[26]	IF Player Is In World Type	Result Condition Group=1, World Type=0	
+1038291057	#3	3[0]	IF Event Flag	Result Condition Group=1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+1038291057	#4	3[6]	IF Multiplayer State	Result Condition Group=-1, Desired Multiplayer State=2	
+1038291057	#5	3[6]	IF Multiplayer State	Result Condition Group=-1, Desired Multiplayer State=3	
+1038291057	#6	0[0]	IF Condition Group	Result Condition Group=1, Desired Condition Group State=1, Target Condition Group=-1	
+1038291057	#7	3[24]	IF Action Button in Area	Result Condition Group=1, Action Button Parameter ID=-1, Target Entity ID=4294967295	X4_4->@8,X12_4->@4
+1038291057	#8	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=1	
+1038291057	#9	2004[14]	Rotate Character	Entity ID=10000, Relative Entity ID=0, Animation ID=60060, Should Wait For Completion=1	X8_4->@4
+1038291057	#10	2009[11]	Send All Phantoms Home	Dummy=0	
+1038291057	#11	1000[4]	END Unconditionally	Execution End Type=1	
+1038291053	#0	2000[2]	Set Network Sync State	Disabled/Enabled=0	
+1038291053	#1	1003[2]	END IF Event Flag	Execution End Type=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+1038291053	#2	1003[203]	SKIP IF Map Has Permission To Update	Number Of Skipped Lines=1, Has Permission=0, Unknown=0, Area ID=0, Block ID=0, Region ID=0, Index ID=0	
+1038291053	#3	2003[66]	Set Event Flag	Target Event Flag Type=0, Target Event Flag ID=0, Desired Flag State=0	X12_4->@4
+1038291053	#4	3[0]	IF Event Flag	Result Condition Group=1, Desired Flag State=0, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+1038291053	#5	3[0]	IF Event Flag	Result Condition Group=1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X12_4->@4
+1038291053	#6	4[3]	IF Character Type	Result Condition Group=1, Target Entity ID=10000, Target Type=1, Comparison Type=0, Number of Target Characters=1f	
+1038291053	#7	3[24]	IF Action Button in Area	Result Condition Group=1, Action Button Parameter ID=-1, Target Entity ID=4294967295	X4_4->@8,X16_4->@4
+1038291053	#8	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=1	
+1038291053	#9	2004[14]	Rotate Character	Entity ID=10000, Relative Entity ID=0, Animation ID=60060, Should Wait For Completion=1	X8_4->@4
+1038291053	#10	4[3]	IF Character Type	Result Condition Group=2, Target Entity ID=10000, Target Type=1, Comparison Type=0, Number of Target Characters=1f	
+1038291053	#11	3[2]	IF In/Outside Area	Result Condition Group=-2, Desired State=1, Target Entity ID=10000, Area Entity ID=0, Number of Target Characters=1	X8_4->@8
+1038291053	#12	1[0]	IF Elapsed Seconds	Result Condition Group=-1, Target Time (Seconds)=3f	
+1038291053	#13	0[0]	IF Condition Group	Result Condition Group=-2, Desired Condition Group State=1, Target Condition Group=-1	
+1038291053	#14	0[0]	IF Condition Group	Result Condition Group=2, Desired Condition Group State=1, Target Condition Group=-2	
+1038291053	#15	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=2	
+1038291053	#16	1000[8]	END IF Condition Group State (Compiled)	Execution End Type=1, Desired Condition Group State=1, Target Condition Group=-1	
+1038291053	#17	2003[66]	Set Event Flag	Target Event Flag Type=0, Target Event Flag ID=0, Desired Flag State=1	X20_4->@4
+1038291053	#18	1000[4]	END Unconditionally	Execution End Type=1	
+1038291054	#0	2000[2]	Set Network Sync State	Disabled/Enabled=0	
+1038291054	#1	2005[3]	Change Asset Enable State	Target Asset Entity ID=0, State=0	X4_4->@0
+1038291054	#2	2006[5]	Delete Asset-following SFX	Asset Entity ID=0, Should Delete Root=1	X4_4->@0
+1038291054	#3	3[26]	IF Player Is In World Type	Result Condition Group=-1, World Type=1	
+1038291054	#4	3[0]	IF Event Flag	Result Condition Group=-2, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X12_4->@4
+1038291054	#5	0[1]	IF Parameter Comparison	Result Condition Group=-2, Comparison Type=0, Left-hand Side=0, Right-hand Side=0	X12_4->@4
+1038291054	#6	0[0]	IF Condition Group	Result Condition Group=1, Desired Condition Group State=1, Target Condition Group=-2	
+1038291054	#7	3[0]	IF Event Flag	Result Condition Group=1, Desired Flag State=0, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+1038291054	#8	3[6]	IF Multiplayer State	Result Condition Group=-3, Desired Multiplayer State=2	
+1038291054	#9	3[6]	IF Multiplayer State	Result Condition Group=-3, Desired Multiplayer State=3	
+1038291054	#10	0[0]	IF Condition Group	Result Condition Group=2, Desired Condition Group State=1, Target Condition Group=-3	
+1038291054	#11	3[0]	IF Event Flag	Result Condition Group=2, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+1038291054	#12	0[0]	IF Condition Group	Result Condition Group=-4, Desired Condition Group State=1, Target Condition Group=-1	
+1038291054	#13	0[0]	IF Condition Group	Result Condition Group=-4, Desired Condition Group State=1, Target Condition Group=1	
+1038291054	#14	0[0]	IF Condition Group	Result Condition Group=-4, Desired Condition Group State=1, Target Condition Group=2	
+1038291054	#15	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=-4	
+1038291054	#16	2005[3]	Change Asset Enable State	Target Asset Entity ID=0, State=1	X4_4->@0
+1038291054	#17	2006[5]	Delete Asset-following SFX	Asset Entity ID=0, Should Delete Root=1	X4_4->@0
+1038291054	#18	2006[4]	Create Asset-following SFX	Asset Entity ID=0, Dummypoly ID=101, SFX ID=0	X4_4->@0,X8_4->@8
+1038291054	#19	3[26]	IF Player Is In World Type	Result Condition Group=-5, World Type=1	
+1038291054	#20	3[0]	IF Event Flag	Result Condition Group=-6, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X12_4->@4
+1038291054	#21	0[1]	IF Parameter Comparison	Result Condition Group=-6, Comparison Type=0, Left-hand Side=0, Right-hand Side=0	X12_4->@4
+1038291054	#22	0[0]	IF Condition Group	Result Condition Group=3, Desired Condition Group State=1, Target Condition Group=-6	
+1038291054	#23	3[0]	IF Event Flag	Result Condition Group=3, Desired Flag State=0, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+1038291054	#24	3[6]	IF Multiplayer State	Result Condition Group=-7, Desired Multiplayer State=2	
+1038291054	#25	3[6]	IF Multiplayer State	Result Condition Group=-7, Desired Multiplayer State=3	
+1038291054	#26	0[0]	IF Condition Group	Result Condition Group=4, Desired Condition Group State=1, Target Condition Group=-7	
+1038291054	#27	3[0]	IF Event Flag	Result Condition Group=4, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+1038291054	#28	0[0]	IF Condition Group	Result Condition Group=5, Desired Condition Group State=0, Target Condition Group=-5	
+1038291054	#29	0[0]	IF Condition Group	Result Condition Group=5, Desired Condition Group State=0, Target Condition Group=3	
+1038291054	#30	0[0]	IF Condition Group	Result Condition Group=5, Desired Condition Group State=0, Target Condition Group=4	
+1038291054	#31	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=5	
+1038291054	#32	1000[4]	END Unconditionally	Execution End Type=1	
+1038291055	#0	2000[2]	Set Network Sync State	Disabled/Enabled=0	
+1038291055	#1	2003[66]	Set Event Flag	Target Event Flag Type=0, Target Event Flag ID=1039295998, Desired Flag State=0	X16_4->@4
+1038291055	#2	2003[66]	Set Event Flag	Target Event Flag Type=0, Target Event Flag ID=1039295998, Desired Flag State=0	X20_4->@4
+1038291055	#3	1003[2]	END IF Event Flag	Execution End Type=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+1038291055	#4	3[0]	IF Event Flag	Result Condition Group=1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X4_4->@4
+1038291055	#5	1003[9]	SKIP IF Number of Co-op Clients	Number Of Skipped Lines=1, Comparison Type=0, Target Number of Clients=0	
+1038291055	#6	3[0]	IF Event Flag	Result Condition Group=1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X8_4->@4
+1038291055	#7	3[2]	IF In/Outside Area	Result Condition Group=1, Desired State=1, Target Entity ID=10000, Area Entity ID=0, Number of Target Characters=1	X12_4->@8
+1038291055	#8	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=1	
+1038291055	#9	2003[66]	Set Event Flag	Target Event Flag Type=0, Target Event Flag ID=1039295998, Desired Flag State=1	X16_4->@4
+1038291055	#10	1001[0]	WAIT Fixed Time (Seconds)	Time (Seconds)=0f	
+1038291055	#11	3[0]	IF Event Flag	Result Condition Group=-1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X24_4->@4
+1038291055	#12	3[0]	IF Event Flag	Result Condition Group=-1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+1038291055	#13	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=-1	
+1038291055	#14	1003[101]	GOTO IF Event Flag	Label=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+1038291055	#15	2003[66]	Set Event Flag	Target Event Flag Type=0, Target Event Flag ID=1039295998, Desired Flag State=1	X20_4->@4
+1038291055	#16	3[0]	IF Event Flag	Result Condition Group=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+1038291055	#17	1014[0]	Label 0		
+1038291055	#18	2003[22]	Batch Set Event Flags	Event Flag ID Start=1039295000, Event Flag ID End=1039295046, Flag State=0	
+1038291056	#0	2000[2]	Set Network Sync State	Disabled/Enabled=0	
+1038291056	#1	2003[66]	Set Event Flag	Target Event Flag Type=0, Target Event Flag ID=1039295998, Desired Flag State=0	X16_4->@4
+1038291056	#2	2003[66]	Set Event Flag	Target Event Flag Type=0, Target Event Flag ID=1039295998, Desired Flag State=0	X20_4->@4
+1038291056	#3	1003[2]	END IF Event Flag	Execution End Type=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+1038291056	#4	3[0]	IF Event Flag	Result Condition Group=1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X4_4->@4
+1038291056	#5	1003[9]	SKIP IF Number of Co-op Clients	Number Of Skipped Lines=1, Comparison Type=0, Target Number of Clients=0	
+1038291056	#6	3[0]	IF Event Flag	Result Condition Group=1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X8_4->@4
+1038291056	#7	3[0]	IF Event Flag	Result Condition Group=1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X12_4->@4
+1038291056	#8	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=1	
+1038291056	#9	2003[66]	Set Event Flag	Target Event Flag Type=0, Target Event Flag ID=1039295998, Desired Flag State=1	X16_4->@4
+1038291056	#10	1001[0]	WAIT Fixed Time (Seconds)	Time (Seconds)=0f	
+1038291056	#11	3[0]	IF Event Flag	Result Condition Group=-1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X24_4->@4
+1038291056	#12	3[0]	IF Event Flag	Result Condition Group=-1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+1038291056	#13	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=-1	
+1038291056	#14	1003[101]	GOTO IF Event Flag	Label=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+1038291056	#15	2003[66]	Set Event Flag	Target Event Flag Type=0, Target Event Flag ID=1039295998, Desired Flag State=1	X20_4->@4
+1038291056	#16	3[0]	IF Event Flag	Result Condition Group=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+1038291056	#17	1014[0]	Label 0		
+1038291056	#18	2003[22]	Batch Set Event Flags	Event Flag ID Start=1039295000, Event Flag ID End=1039295046, Flag State=0	

@@ -1,0 +1,299 @@
+﻿# 1400 textures in the map's tpfbnds, 26937 matbins in the mod
+== m45_01_00_00_901000.mapbnd.dcx: 14 meshes
+mesh 0	box x 2400..4800 y -404..-88 z -1726..674	v1104	material DKS_30_00_00_00_52A8673D	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_52A8673D.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_52A8673D.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_mountain_60_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_mountain_60_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 1	box x -2400..1136 y -404..-378 z -1637..674	v5286	material DKS_30_00_00_00_5B5A6F4E	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_5B5A6F4E.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_5B5A6F4E.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_mountain_60_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_enkei_50_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 2	box x -2400..1142 y -404..-363 z -1682..674	v4284	material DKS_30_00_00_00_7597E83A	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_7597E83A.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_7597E83A.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_water_50_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_water_53_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 3	box x -2400..2872 y -441..-291 z -1726..674	v4548	material DKS_30_00_00_00_5B5A6F4E	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_5B5A6F4E.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_5B5A6F4E.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_mountain_60_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_enkei_50_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 4	box x -2059..2755 y -450..-311 z -1726..674	v2670	material DKS_30_00_00_00_52A8673D	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_52A8673D.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_52A8673D.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_mountain_60_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_mountain_60_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 5	box x -2119..2686 y -461..-325 z -1666..674	v3736	material DKS_30_00_00_00_5B5A6F4E	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_5B5A6F4E.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_5B5A6F4E.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_mountain_60_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_enkei_50_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 6	box x -2133..2720 y -475..-315 z -1685..674	v1075	material DKS_30_00_00_00_AF9F1BE5	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_AF9F1BE5.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_AF9F1BE5.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_enkei_51_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_enkei_51_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 7	box x -1847..2400 y -523..-353 z -1726..330	v2401	material DKS_30_00_00_00_5B5A6F4E	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_5B5A6F4E.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_5B5A6F4E.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_mountain_60_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_enkei_50_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 8	box x -1974..2384 y -522..-347 z -1726..334	v972	material DKS_30_00_00_00_45093C40	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_45093C40.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_45093C40.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_mountain_60_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_enkei_52_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 9	box x -2400..-728 y -404..-400 z -1391..-377	v3161	material DKS_30_00_00_00_5B5A6F4E	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_5B5A6F4E.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_5B5A6F4E.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_mountain_60_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_enkei_50_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 10	box x -2380..-716 y -404..-399 z -1394..-378	v1203	material DKS_30_00_00_00_9C845A6C	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_9C845A6C.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_9C845A6C.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_enkei_53_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_water_53_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 11	box x -2400..-850 y -404..-404 z -1260..-285	v3353	material DKS_30_00_00_00_7597E83A	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_7597E83A.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_7597E83A.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_water_50_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_water_53_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 12	box x -2138..-990 y -404..-404 z -908..-344	v684	material DKS_30_00_00_00_9C845A6C	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_9C845A6C.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_9C845A6C.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_enkei_53_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_water_53_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 13	box x -2400..-764 y -404..-404 z -1006..674	v294	material DKS_30_00_00_00_7597E83A	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_7597E83A.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_7597E83A.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_water_50_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_water_53_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+== m45_01_00_00_901001.mapbnd.dcx: 11 meshes
+mesh 0	box x -2400..2400 y -610..44 z -4244..-1726	v13346	material DKS_30_00_00_00_52A8673D	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_52A8673D.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_52A8673D.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_mountain_60_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_mountain_60_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 1	box x -1115..1325 y -487..-392 z -2717..-1726	v6853	material DKS_30_00_00_00_5B5A6F4E	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_5B5A6F4E.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_5B5A6F4E.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_mountain_60_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_enkei_50_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 2	box x -1090..1238 y -489..-394 z -2638..-1736	v3062	material DKS_30_00_00_00_52A8673D	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_52A8673D.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_52A8673D.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_mountain_60_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_mountain_60_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 3	box x -1021..1560 y -523..-397 z -2433..-1726	v3733	material DKS_30_00_00_00_5B5A6F4E	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_5B5A6F4E.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_5B5A6F4E.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_mountain_60_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_enkei_50_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 4	box x -1089..1239 y -519..-395 z -2601..-1736	v2769	material DKS_30_00_00_00_45093C40	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_45093C40.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_45093C40.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_mountain_60_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_enkei_52_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 5	box x -1982..-981 y -408..-203 z -4241..-3408	v6153	material DKS_30_00_00_00_68AF515F	mtd N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_68AF515F.matxml
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V]_Edge.spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_68AF515F.matxml
+	sampler M_AMSN_V__Edge_snp_Texture2D_2_AlbedoMap_0 = m30_00_enkei_54_a  [NOT in map tpf]
+	sampler M_AMSN_V__Edge_snp_Texture2D_1_NormalMap_0 = DKS_flat_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 6	box x -1458..-948 y -291..-208 z -4093..-3557	v696	material DKS_30_00_00_00_B8E821FB	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_B8E821FB.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_B8E821FB.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_m31_00_enkei_00_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = SYSTEX_DummyNormal  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 7	box x -2124..-763 y -902..-220 z -5109..-3284	v3871	material DKS_30_00_00_00_F1C93469	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_F1C93469.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_F1C93469.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_m31_00_rockwall_04_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_m31_00_rockwall_04_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 8	box x -1471..-932 y -301..-199 z -4100..-3499	v9812	material DKS_30_00_00_00_F6DD13FA	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_F6DD13FA.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_F6DD13FA.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_m31_00_roof_01_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_m31_00_roof_01_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 9	box x -1471..-934 y -301..-214 z -4095..-3499	v14200	material DKS_30_00_00_00_CB159EBD	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_CB159EBD.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_CB159EBD.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_m31_00_brickwall_03_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_m31_00_brickwall_03_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 10	box x -1995..-857 y -492..-220 z -4815..-3346	v846	material DKS_30_00_00_00_F2698529	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_F2698529.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_F2698529.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_m31_00_groundgrass_00_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_m31_00_groundgrass_00_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+== m45_01_00_00_901002.mapbnd.dcx: 2 meshes
+mesh 0	box x -4800..4800 y -780..456 z -8558..-4126	v23647	material DKS_30_00_00_00_52A8673D	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_52A8673D.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_52A8673D.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_mountain_60_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_mountain_60_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 1	box x -4078..4156 y -612..-142 z -8742..-7890	v36	material DKS_30_00_00_00_F7AC245D	mtd N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_F7AC245D.matxml
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V]_Alpha.spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_F7AC245D.matxml
+	sampler M_AMSN_V__Alpha_snp_Texture2D_2_AlbedoMap_0 = m30_00_mountain_60_a  [NOT in map tpf]
+	sampler M_AMSN_V__Alpha_snp_Texture2D_1_NormalMap_0 = m30_00_mountain_60_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+== m45_01_00_00_901003.mapbnd.dcx: 4 meshes
+mesh 0	box x -7200..-2400 y -404..-326 z -1726..674	v5756	material DKS_30_00_00_00_5B5A6F4E	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_5B5A6F4E.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_5B5A6F4E.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_mountain_60_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_enkei_50_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 1	box x -7085..-2400 y -404..-291 z -1726..-866	v1056	material DKS_30_00_00_00_7597E83A	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_7597E83A.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_7597E83A.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_water_50_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_water_53_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 2	box x -7200..-0 y -404..-404 z 674..4509	v223	material DKS_30_00_00_00_7597E83A	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_7597E83A.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_7597E83A.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_water_50_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_water_53_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 3	box x -8612..-7200 y -404..-253 z -4126..5474	v21	material DKS_30_00_00_00_C22C82B2	mtd N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_C22C82B2.matxml
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V]_Alpha.spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_C22C82B2.matxml
+	sampler M_AMSN_V__Alpha_snp_Texture2D_2_AlbedoMap_0 = m30_00_water_50_a  [NOT in map tpf]
+	sampler M_AMSN_V__Alpha_snp_Texture2D_1_NormalMap_0 = m30_00_water_53_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+== m45_01_00_00_901005.mapbnd.dcx: 1 meshes
+mesh 0	box x -1200..1200 y -158..158 z -1200..1200	v1135	material DKS_30_00_00_00_52A8673D	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_52A8673D.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_52A8673D.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_mountain_60_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_mountain_60_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+== m45_01_00_00_903100.mapbnd.dcx: 2 meshes
+mesh 0	box x 269..809 y -387..-119 z -1274..-958	v31142	material DKS_30_00_00_00_8C9B2F5A	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_8C9B2F5A.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_8C9B2F5A.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_low_o009050_00_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = SYSTEX_DummyNormal  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 1	box x 293..740 y -359..-85 z -1231..-1043	v40019	material DKS_30_00_00_00_F167C062	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_F167C062.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_F167C062.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_low_o009050_01_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = SYSTEX_DummyNormal  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+== m45_01_00_00_903200.mapbnd.dcx: 11 meshes
+mesh 0	box x -741..-135 y -657..-290 z -846..-315	v3081	material DKS_30_00_00_00_F1C93469	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_F1C93469.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_F1C93469.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_m31_00_rockwall_04_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_m31_00_rockwall_04_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 1	box x -596..-145 y -473..-295 z -690..-343	v544	material DKS_30_00_00_00_F2698529	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_F2698529.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_F2698529.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_m31_00_groundgrass_00_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_m31_00_groundgrass_00_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 2	box x -535..793 y -568..-267 z -2340..-333	v10887	material DKS_30_00_00_00_68AF515F	mtd N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_68AF515F.matxml
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V]_Edge.spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_68AF515F.matxml
+	sampler M_AMSN_V__Edge_snp_Texture2D_2_AlbedoMap_0 = m30_00_enkei_54_a  [NOT in map tpf]
+	sampler M_AMSN_V__Edge_snp_Texture2D_1_NormalMap_0 = DKS_flat_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 3	box x 260..552 y -480..-416 z -2262..-1959	v688	material DKS_30_00_00_00_B8E821FB	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_B8E821FB.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_B8E821FB.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_m31_00_enkei_00_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = SYSTEX_DummyNormal  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 4	box x 200..807 y -954..-425 z -2434..-1398	v3874	material DKS_30_00_00_00_F1C93469	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_F1C93469.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_F1C93469.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_m31_00_rockwall_04_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_m31_00_rockwall_04_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 5	box x 245..565 y -488..-409 z -2294..-1955	v9867	material DKS_30_00_00_00_F6DD13FA	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_F6DD13FA.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_F6DD13FA.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_m31_00_roof_01_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_m31_00_roof_01_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 6	box x 246..565 y -488..-420 z -2294..-1956	v14156	material DKS_30_00_00_00_CB159EBD	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_CB159EBD.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_CB159EBD.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_m31_00_brickwall_03_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_m31_00_brickwall_03_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 7	box x 213..798 y -636..-425 z -2412..-1635	v846	material DKS_30_00_00_00_F2698529	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_F2698529.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_F2698529.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_m31_00_groundgrass_00_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_m31_00_groundgrass_00_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 8	box x -548..-232 y -347..-215 z -682..-432	v14412	material DKS_30_00_00_00_F1546CFA	mtd N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_F1546CFA.matxml
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V]_Edge.spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_F1546CFA.matxml
+	sampler M_AMSN_V__Edge_snp_Texture2D_2_AlbedoMap_0 = m30_00_low_o009055_01_a  [NOT in map tpf]
+	sampler M_AMSN_V__Edge_snp_Texture2D_1_NormalMap_0 = SYSTEX_DummyNormal  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 9	box x -386..-249 y -335..-287 z -699..-459	v533	material DKS_30_00_00_00_89C76FEF	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_89C76FEF.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_89C76FEF.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_low_o009055_02_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = SYSTEX_DummyNormal  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 10	box x -547..-259 y -316..-208 z -715..-448	v4596	material DKS_30_00_00_00_99869B89	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_99869B89.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_99869B89.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_low_o009055_03_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = SYSTEX_DummyNormal  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+== m45_01_00_00_903300.mapbnd.dcx: 13 meshes
+mesh 0	box x 265..992 y -524..-322 z -1728..-357	v2520	material DKS_30_00_00_00_D6FCB8A5	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_D6FCB8A5.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_D6FCB8A5.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_m37_00_tree_06_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_m37_00_tree_06_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 1	box x 283..781 y -473..-327 z -1744..-454	v171	material DKS_30_00_00_00_2A38753D	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_2A38753D.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_2A38753D.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_m37_00_enkei_70_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_m37_00_enkei_70_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 2	box x 258..996 y -527..-312 z -1746..-344	v1862	material DKS_30_00_00_00_EA105D44	mtd N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_EA105D44.matxml
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V]_Edge.spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_EA105D44.matxml
+	sampler M_AMSN_V__Edge_snp_Texture2D_2_AlbedoMap_0 = m30_00_m37_00_enkei_70_a  [NOT in map tpf]
+	sampler M_AMSN_V__Edge_snp_Texture2D_1_NormalMap_0 = m30_00_m37_00_enkei_70_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 3	box x -403..914 y -487..-316 z -1693..-57	v12067	material DKS_30_00_00_00_68AF515F	mtd N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_68AF515F.matxml
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V]_Edge.spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_68AF515F.matxml
+	sampler M_AMSN_V__Edge_snp_Texture2D_2_AlbedoMap_0 = m30_00_enkei_54_a  [NOT in map tpf]
+	sampler M_AMSN_V__Edge_snp_Texture2D_1_NormalMap_0 = DKS_flat_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 4	box x 219..342 y -355..-315 z -541..-448	v367	material DKS_30_00_00_00_E96396C3	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_E96396C3.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_E96396C3.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_low_o319810_01_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = SYSTEX_DummyNormal  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 5	box x -355..312 y -426..-322 z -549..-86	v406	material DKS_30_00_00_00_26217366	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_26217366.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_26217366.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_low_o319810_05_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = SYSTEX_DummyNormal  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 6	box x -375..307 y -426..-330 z -548..-77	v3180	material DKS_30_00_00_00_E8784F62	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_E8784F62.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_E8784F62.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_low_o319810_06_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = SYSTEX_DummyNormal  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 7	box x -87..-5 y -393..-347 z -459..-409	v162	material DKS_30_00_00_00_6A68A325	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_6A68A325.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_6A68A325.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_low_o319810_08_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = SYSTEX_DummyNormal  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 8	box x -11..114 y -393..-355 z -481..-451	v102	material DKS_30_00_00_00_6BD11605	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_6BD11605.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_6BD11605.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_low_o319810_09_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = SYSTEX_DummyNormal  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 9	box x -377..241 y -438..-324 z -513..-141	v53588	material DKS_30_00_00_00_D86BEE76	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_D86BEE76.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_D86BEE76.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_low_o319810_10_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = SYSTEX_DummyNormal  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 10	box x -485..1185 y -752..-346 z -1823..-28	v1766	material DKS_30_00_00_00_F1C93469	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_F1C93469.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_F1C93469.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_m31_00_rockwall_04_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_m31_00_rockwall_04_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 11	box x 138..364 y -363..-288 z -568..-434	v28499	material DKS_30_00_00_00_F596DE34	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_F596DE34.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_F596DE34.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_m31_00_tree_00_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_m31_00_tree_00_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1
+mesh 12	box x -489..1049 y -631..-346 z -1767..132	v1066	material DKS_30_00_00_00_F2698529	mtd N:\GR\data\Material\mtd\Map_m10_00\DKS_30_00_00_00_F2698529.mtd
+	matbin shader N:\GR\data\Material\sat\OutputData\SPX\M[AMSN_V].spx source N:\GR\data\Material\mtd\Map_m10_00\matxml\DKS_30_00_00_00_F2698529.matxml
+	sampler M_AMSN_V__snp_Texture2D_2_AlbedoMap_0 = m30_00_m31_00_groundgrass_00_a  [NOT in map tpf]
+	sampler M_AMSN_V__snp_Texture2D_1_NormalMap_0 = m30_00_m31_00_groundgrass_00_n  [NOT in map tpf]
+	param g_DiffuseMapColor = 1,1,1

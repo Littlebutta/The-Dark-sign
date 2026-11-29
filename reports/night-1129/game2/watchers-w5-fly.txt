@@ -1,0 +1,35 @@
+watchers w5-fly 2026-11-28T22:01:52
+10:02:02 PM warp clicked
+10:02:56 PM intro-done flag after 54 s: True
+10:03:15 PM player 3.9 -7.6 -6.7 dist 31 | boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b -1
+10:03:50 PM after 10 s more: boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b -1
+10:04:04 PM no-clip on, lifted: boss hp 0/1	pos 0.0 0.0 -0.0	anim a -2147483648 b -2147483648
+10:04:27 PM calibrated: player 4.4 -3.1 -6.4 dist 30.6 | boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b -1
+10:04:43 PM step 1 player 4.4 -3.1 -6.4 dist 30.6 | boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b -1
+10:04:58 PM step 2 player 4.4 -3.1 -6.4 dist 30.6 | boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b -1
+10:05:14 PM step 3 player 4.4 -3.1 -6.4 dist 30.6 | boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b -1
+10:05:30 PM step 4 player 4.4 -3.1 -6.4 dist 30.6 | boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b -1
+10:05:46 PM step 5 player 4.5 -3.1 -6.3 dist 30.5 | boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b -1
+10:06:02 PM step 6 player 4.5 -3.1 -6.3 dist 30.5 | boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b -1
+10:06:17 PM step 7 player 4.6 -3.1 -6.4 dist 30.4 | boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b -1
+10:06:33 PM step 8 player 4.6 -3.1 -6.4 dist 30.4 | boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b -1
+10:06:49 PM step 9 player 4.6 -3.1 -6.4 dist 30.4 | boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b -1
+10:07:19 PM landed: player 4.6 -4.2 -6.4 dist 30.4 | boss hp 1660/1660	pos 314.3 -40.3 179.3	anim a -1 b -1
+10:07:36 PM 8 s after landing: boss hp 1660/1660	pos 314.3 -40.3 179.3	anim a -1 b -1
+10:07:50 PM end: boss hp 1660/1660	pos 314.3 -40.3 179.3	anim a -1 b -1
+LOG 22:02:01 bosses: warp to Abyss Watcher in Road of Sacrifices / Farron Keep (m33_00_00_00 as m45_04_00_00), request flag 1039292407
+LOG 22:02:01 ds3 run: set request flag 1039292407
+LOG 22:02:01 people: 70.4 s, flag 1030297532 ON -> off (DS3 13300801 first encounter seen)
+LOG 22:02:01 people: 70.4 s, flag 1039290407 off -> ON (F1 boss warp done (1039290407))
+LOG 22:02:01 people: 70.4 s, flag 1039290101 ON -> off (arrive event done)
+LOG 22:02:07 people: 76.2 s, flag 1039290101 off -> ON (arrive event done)
+LOG 22:02:08 people: 77.2 s, flag 1030297531 off -> ON (DS3 13305805 player went through the fog)
+LOG 22:02:08 people: 77.2 s, flag 1039290407 ON -> off (F1 boss warp done (1039290407))
+LOG 22:02:55 people: 124.3 s, flag 1030297532 off -> ON (DS3 13300801 first encounter seen)
+LOG 22:02:55 people: 124.3 s, flag 1030297585 off -> ON (DS3 13304810 intro done (adds may rise))
+LOG 22:02:55 people: 124.3 s, flag 1039295019 off -> ON (music switch Watchers)
+LOG 22:02:55 people: 124.3 s, flag 1039295072 off -> ON (music playing Watchers)
+LOG 22:07:00 people: 369.0 s, flag 1039295072 ON -> off (music playing Watchers)
+LOG 22:07:10 people: 379.5 s, flag 1039295019 ON -> off (music switch Watchers)
+LOG 22:07:13 people: 382.0 s, flag 1030297585 ON -> off (DS3 13304810 intro done (adds may rise))
+LOG 22:07:13 people: 382.0 s, flag 1030297531 ON -> off (DS3 13305805 player went through the fog)

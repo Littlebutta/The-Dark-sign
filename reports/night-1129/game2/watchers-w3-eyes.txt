@@ -1,0 +1,25 @@
+watchers w3-eyes 2026-11-28T21:49:51
+9:50:00 PM warp clicked
+9:50:54 PM intro-done flag after 54 s: True
+9:51:13 PM player 3.9 -7.6 -6.7 dist 31 | boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b 0
+9:51:42 PM after 20 s more: boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b 0
+9:52:06 PM calibrated: player 6.3 -7.7 -4.9 dist 29.1 | boss hp 1660/1660	pos 34.3 -8.3 -12.7	anim a -1 b 0
+9:52:22 PM step 1 player 8.3 -7.7 -5.6 dist 27 | boss hp 1660/1660	pos 8.7 -7.7 -6.8	anim a 1003008 b 0
+9:52:22 PM BOSS ACTIVE at step 1
+9:52:36 PM end: boss hp 1660/1660	pos 8.7 -7.7 -6.8	anim a 1003008 b 0
+LOG 21:49:59 bosses: warp to Abyss Watcher in Road of Sacrifices / Farron Keep (m33_00_00_00 as m45_04_00_00), request flag 1039292407
+LOG 21:49:59 ds3 run: set request flag 1039292407
+LOG 21:49:59 people: 108.8 s, flag 1030297532 ON -> off (DS3 13300801 first encounter seen)
+LOG 21:49:59 people: 108.8 s, flag 1030297585 ON -> off (DS3 13304810 intro done (adds may rise))
+LOG 21:49:59 people: 108.8 s, flag 1030297531 ON -> off (DS3 13305805 player went through the fog)
+LOG 21:49:59 people: 108.8 s, flag 1039290407 off -> ON (F1 boss warp done (1039290407))
+LOG 21:49:59 people: 108.8 s, flag 1039290101 ON -> off (arrive event done)
+LOG 21:50:02 people: 111.0 s, flag 1039295019 ON -> off (music switch Watchers)
+LOG 21:50:02 people: 111.0 s, flag 1039295072 ON -> off (music playing Watchers)
+LOG 21:50:05 people: 114.8 s, flag 1039290101 off -> ON (arrive event done)
+LOG 21:50:06 people: 115.5 s, flag 1030297531 off -> ON (DS3 13305805 player went through the fog)
+LOG 21:50:06 people: 115.5 s, flag 1039290407 ON -> off (F1 boss warp done (1039290407))
+LOG 21:50:54 people: 162.9 s, flag 1030297532 off -> ON (DS3 13300801 first encounter seen)
+LOG 21:50:54 people: 162.9 s, flag 1030297585 off -> ON (DS3 13304810 intro done (adds may rise))
+LOG 21:50:54 people: 162.9 s, flag 1039295019 off -> ON (music switch Watchers)
+LOG 21:50:54 people: 162.9 s, flag 1039295072 off -> ON (music playing Watchers)

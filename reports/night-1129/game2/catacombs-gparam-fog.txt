@@ -1,0 +1,312 @@
+﻿== m38_10_0000.gparam.dcx
+group VolumetricFog ParamEditor/VolumetricFog: 45 params
+  VolumetricFog Enable/Enable: 0=True
+  VolumetricFog VolumeWidth/VolumeWidth: 0=96
+  VolumetricFog VolumeDepth/VolumeDepth: 0=32
+  VolumetricFog GameScale/GameScale: 0=1
+  VolumetricFog NearDepth/NearDepth: 0=0.1
+  VolumetricFog FarDepth/FarDepth: 0=70
+  VolumetricFog NearOffset/NearOffset: 0=1
+  VolumetricFog FogEndDepth/FogEndDepth: 0=70
+  VolumetricFog DrawTiming/DrawTiming: 0=1
+  VolumetricFog EnableAnalyticalFog/EnableAnalyticalFog: 0=False
+  VolumetricFog VolumeSliceSampleOffset/VolumeSliceSampleOffset: 0=0
+  VolumetricFog CullingBySceneDepth/[Deprecated]CullingBySceneDepth: 0=False
+  VolumetricFog CancelInScatteringRateFromSSR/CancelInScatteringRateFromSSR: 0=0
+  VolumetricFog Global FixedDensity/FixedDensity: 0=0
+  VolumetricFog Global ScatteringG/ScatteringG: 0=0.2
+  VolumetricFog Global LocalLightScale/LocalLightScale: 0=1
+  VolumetricFog Global LocalLightDistScale/LocalLightDistScale: 0=0.5
+  VolumetricFog Global HeightFogDistribution/HeightFogDistribution: 0=0.0135
+  VolumetricFog Global HeightFogOffset/HeightFogOffset: 0=-313.34
+  VolumetricFog Global HeightFogReferenceOffset/HeightFogReferenceOffset: 0=-313.34
+  VolumetricFog Global HeightFogReferenceModeRate/HeightFogReferenceModeRate: 0=1
+  VolumetricFog Global HeightFogDensity Scale/HeightFogDensity Scale: 0=0.0145
+  VolumetricFog Global AbsorptionScale/AbsorptionScale: 0=(0,0,0)
+  VolumetricFog SkyLight SkyColor/SkyColor: 0=(0.676,0.821,0.897,0.05)
+  VolumetricFog SkyLight HeightAtten/HeightAtten: 0=0
+  VolumetricFog SkyLight StartDist/StartDist: 0=3
+  VolumetricFog DirLight LightBankId/LightBankId: 0=160000000
+  VolumetricFog DirLight LightId/LightId: 0=0
+  VolumetricFog DirLight DirectColor/DirectColor: 0=(0.676,0.821,0.897,0.3)
+  VolumetricFog DirLight OppositeColor/OppositeColor: 0=(0.676,0.821,0.897,0.05)
+  VolumetricFog DirLight HeightAtten/HeightAtten: 0=0
+  VolumetricFog DirLight StartDist/StartDist: 0=170
+  VolumetricFog DirLight ShadowSampleCount/ShadowSampleCount: 0=8
+  VolumetricFog DirLight ShadowDither/ShadowDither: 0=0.4
+  VolumetricFog DirLight AngleClip/AngleClip: 0=0.2
+  VolumetricFog DirLight EnableReproj/EnableReproj: 0=True
+  VolumetricFog DirLight JitterCount/JitterCount: 0=4
+  VolumetricFog DirLight JitterXYSize/JitterXYSize: 0=1
+  VolumetricFog DirLight FeedbackWeight/FeedbackWeight: 0=0.8
+  VolumetricFog FogVolume InjectingSampleCount/InjectingSampleCount: 0=16
+  VolumetricFog FogVolume InjectingDither/InjectingDither: 0=0.4
+  VolumetricFog FogVolume InjectingReprojEnabled/InjectingReprojEnabled: 0=False
+  VolumetricFog FogVolume InjectingFeedbackWeight/InjectingFeedbackWeight: 0=0.8
+  VolumetricFog Config SampleCount/SampleCount: 0=8
+  VolumetricFog Config Dither/Dither: 0=0
+group FogVolume ParamEditor/FogVolume: 30 params
+  FogVolume DrawArea NearFadeMinDistance/NearFadeMinDistance: 110=0 111=0 112=0 113=0 114=0
+  FogVolume DrawArea NearFadeMaxDistance/NearFadeMaxDistance: 110=60 111=0 112=200 113=15 114=0
+  FogVolume DrawArea EdgeFadeDistance/EdgeFadeDistance: 110=10 111=50 112=10 113=10 114=5
+  FogVolume DrawArea EdgeFadeExponent/EdgeFadeExponent: 110=0.5 111=0.5 112=0.5 113=0.5 114=1
+  FogVolume DrawArea HeightFallOff/HeightFallOff: 110=3.5 111=1.5 112=1 113=1 114=0.6
+  FogVolume DrawArea FadeDistanceForHeightMap/FadeDistanceForHeightMap: 110=0 111=0 112=0 113=10 114=8
+  FogVolume DrawArea MaxInjectingDepth/MaxInjectingDepth: 110=2000 111=2000 112=2000 113=2000 114=2000
+  FogVolume RayMarching MaxSampleCount/MaxSampleCount: 110=16 111=16 112=16 113=16 114=16
+  FogVolume RayMarching SteppingDistance/SteppingDistance: 110=0.2 111=0.2 112=0.2 113=0.2 114=0.2
+  FogVolume RayMarching SuspendedTransmittance/SuspendedTransmittance: 110=0.01 111=0.01 112=0.01 113=0.01 114=0.01
+  FogVolume RayMarching LightProcessingInterval/LightProcessingInterval: 110=8 111=8 112=8 113=8 114=8
+  FogVolume RayMarching LightProcessingIntervalThreshold/LightProcessingIntervalThreshold: 110=0.75 111=0.75 112=0.75 113=0.75 114=0.75
+  FogVolume Light Overwrite/Overwrite: 110=False 111=False 112=False 113=False 114=False
+  FogVolume Light DirectionalLightAngle/DirectionalLightAngle: 110=(-0.785,1.571) 111=(-0.785,1.571) 112=(-0.785,1.571) 113=(-0.785,1.571) 114=(-0.785,1.571)
+  FogVolume Light DirectionalLightColor/DirectionalLightColor: 110=(1,1,1,1) 111=(1,1,1,1) 112=(1,1,1,1) 113=(1,1,1,1) 114=(1,1,1,1)
+  FogVolume Light DirectionalLightOppositeColor/DirectionalLightOppositeColor: 110=(1,1,1,1) 111=(1,1,1,1) 112=(1,1,1,1) 113=(1,1,1,1) 114=(1,1,1,1)
+  FogVolume Light AmbientColor/AmbientColor: 110=(0,0,0,1) 111=(0,0,0,1) 112=(0,0,0,1) 113=(0,0,0,1) 114=(0,0,0,1)
+  FogVolume Light ShadowingIntensity/ShadowingIntensity: 110=0 111=0 112=0 113=0 114=0
+  FogVolume Light AttenuationIntensity/AttenuationIntensity: 110=0 111=0 112=0 113=0 114=0
+  FogVolume Light AttenuationOffset/AttenuationOffset: 110=0.01 111=1.25 112=0.01 113=0.01 114=0.01
+  FogVolume Light OctaveNumPerlinNoise/OctaveNumOfPerlinNoise: 110=1 111=1 112=1 113=1 114=1
+  FogVolume Density Intensity/Intensity: 110=0.2 111=0.006 112=0.006 113=0.07 114=0.11
+  FogVolume PerlinNoise Frequency/Frequency: 110=0.01 111=0.03 112=0.005 113=0.02 114=0.2
+  FogVolume PerlinNoise Lacunarity/Lacunarity: 110=3.7333 111=3.3333 112=2.9 113=3.8857 114=3.8857
+  FogVolume PerlinNoise Gain/Gain: 110=0.9 111=0.1 112=0.5 113=0.3 114=0.4
+  FogVolume PerlinNoise Offset/Offset: 110=0.5 111=0.9 112=0.5 113=0.1 114=0.2
+  FogVolume Scroll Speed-x/Speed.x: 110=0.3 111=0.8 112=1 113=1.5 114=0.03
+  FogVolume Scroll Speed-y/Speed.y: 110=-0.1 111=-0.2 112=-0.1 113=-0.1 114=-0.1
+  FogVolume Scroll Speed-z/Speed.z: 110=-0.15 111=-0.15 112=-0.5 113=-0.5 114=-0.003
+  FogVolume Scroll DetailScale/DetailScale: 110=1 111=1 112=1 113=1 114=1
+== m38_10_0100.gparam.dcx
+group VolumetricFog ParamEditor/VolumetricFog: 45 params
+  VolumetricFog Enable/Enable: 0=True
+  VolumetricFog VolumeWidth/VolumeWidth: 0=96
+  VolumetricFog VolumeDepth/VolumeDepth: 0=32
+  VolumetricFog GameScale/GameScale: 0=1
+  VolumetricFog NearDepth/NearDepth: 0=0.1
+  VolumetricFog FarDepth/FarDepth: 0=2000
+  VolumetricFog NearOffset/NearOffset: 0=1
+  VolumetricFog FogEndDepth/FogEndDepth: 0=2000
+  VolumetricFog DrawTiming/DrawTiming: 0=1
+  VolumetricFog EnableAnalyticalFog/EnableAnalyticalFog: 0=False
+  VolumetricFog VolumeSliceSampleOffset/VolumeSliceSampleOffset: 0=0
+  VolumetricFog CullingBySceneDepth/[Deprecated]CullingBySceneDepth: 0=False
+  VolumetricFog CancelInScatteringRateFromSSR/CancelInScatteringRateFromSSR: 0=0
+  VolumetricFog Global FixedDensity/FixedDensity: 0=0
+  VolumetricFog Global ScatteringG/ScatteringG: 0=0.2
+  VolumetricFog Global LocalLightScale/LocalLightScale: 0=1
+  VolumetricFog Global LocalLightDistScale/LocalLightDistScale: 0=0.5
+  VolumetricFog Global HeightFogDistribution/HeightFogDistribution: 0=0.01
+  VolumetricFog Global HeightFogOffset/HeightFogOffset: 0=0
+  VolumetricFog Global HeightFogReferenceOffset/HeightFogReferenceOffset: 0=0
+  VolumetricFog Global HeightFogReferenceModeRate/HeightFogReferenceModeRate: 0=1
+  VolumetricFog Global HeightFogDensity Scale/HeightFogDensity Scale: 0=0.0015
+  VolumetricFog Global AbsorptionScale/AbsorptionScale: 0=(0,0,0)
+  VolumetricFog SkyLight SkyColor/SkyColor: 0=(0.235,0.227,0.196,0.3)
+  VolumetricFog SkyLight HeightAtten/HeightAtten: 0=0
+  VolumetricFog SkyLight StartDist/StartDist: 0=3
+  VolumetricFog DirLight LightBankId/LightBankId: 0=160000000
+  VolumetricFog DirLight LightId/LightId: 0=0
+  VolumetricFog DirLight DirectColor/DirectColor: 0=(0.825,0.793,0.602,1.6)
+  VolumetricFog DirLight OppositeColor/OppositeColor: 0=(0.565,0.565,0.565,0.8)
+  VolumetricFog DirLight HeightAtten/HeightAtten: 0=0
+  VolumetricFog DirLight StartDist/StartDist: 0=170
+  VolumetricFog DirLight ShadowSampleCount/ShadowSampleCount: 0=8
+  VolumetricFog DirLight ShadowDither/ShadowDither: 0=0.4
+  VolumetricFog DirLight AngleClip/AngleClip: 0=0.2
+  VolumetricFog DirLight EnableReproj/EnableReproj: 0=True
+  VolumetricFog DirLight JitterCount/JitterCount: 0=4
+  VolumetricFog DirLight JitterXYSize/JitterXYSize: 0=1
+  VolumetricFog DirLight FeedbackWeight/FeedbackWeight: 0=0.8
+  VolumetricFog FogVolume InjectingSampleCount/InjectingSampleCount: 0=16
+  VolumetricFog FogVolume InjectingDither/InjectingDither: 0=0.4
+  VolumetricFog FogVolume InjectingReprojEnabled/InjectingReprojEnabled: 0=False
+  VolumetricFog FogVolume InjectingFeedbackWeight/InjectingFeedbackWeight: 0=0.8
+  VolumetricFog Config SampleCount/SampleCount: 0=8
+  VolumetricFog Config Dither/Dither: 0=0
+group FogVolume ParamEditor/FogVolume: 30 params
+  FogVolume DrawArea NearFadeMinDistance/NearFadeMinDistance: 110=0 111=0 112=0 113=0 114=0
+  FogVolume DrawArea NearFadeMaxDistance/NearFadeMaxDistance: 110=60 111=0 112=200 113=15 114=0
+  FogVolume DrawArea EdgeFadeDistance/EdgeFadeDistance: 110=10 111=50 112=10 113=10 114=5
+  FogVolume DrawArea EdgeFadeExponent/EdgeFadeExponent: 110=0.5 111=0.5 112=0.5 113=0.5 114=1
+  FogVolume DrawArea HeightFallOff/HeightFallOff: 110=3.5 111=1.5 112=1 113=1 114=0.6
+  FogVolume DrawArea FadeDistanceForHeightMap/FadeDistanceForHeightMap: 110=0 111=0 112=0 113=10 114=8
+  FogVolume DrawArea MaxInjectingDepth/MaxInjectingDepth: 110=2000 111=2000 112=2000 113=2000 114=2000
+  FogVolume RayMarching MaxSampleCount/MaxSampleCount: 110=16 111=16 112=16 113=16 114=16
+  FogVolume RayMarching SteppingDistance/SteppingDistance: 110=0.2 111=0.2 112=0.2 113=0.2 114=0.2
+  FogVolume RayMarching SuspendedTransmittance/SuspendedTransmittance: 110=0.01 111=0.01 112=0.01 113=0.01 114=0.01
+  FogVolume RayMarching LightProcessingInterval/LightProcessingInterval: 110=8 111=8 112=8 113=8 114=8
+  FogVolume RayMarching LightProcessingIntervalThreshold/LightProcessingIntervalThreshold: 110=0.75 111=0.75 112=0.75 113=0.75 114=0.75
+  FogVolume Light Overwrite/Overwrite: 110=False 111=False 112=False 113=False 114=False
+  FogVolume Light DirectionalLightAngle/DirectionalLightAngle: 110=(-0.785,1.571) 111=(-0.785,1.571) 112=(-0.785,1.571) 113=(-0.785,1.571) 114=(-0.785,1.571)
+  FogVolume Light DirectionalLightColor/DirectionalLightColor: 110=(1,1,1,1) 111=(1,1,1,1) 112=(1,1,1,1) 113=(1,1,1,1) 114=(1,1,1,1)
+  FogVolume Light DirectionalLightOppositeColor/DirectionalLightOppositeColor: 110=(1,1,1,1) 111=(1,1,1,1) 112=(1,1,1,1) 113=(1,1,1,1) 114=(1,1,1,1)
+  FogVolume Light AmbientColor/AmbientColor: 110=(0,0,0,1) 111=(0,0,0,1) 112=(0,0,0,1) 113=(0,0,0,1) 114=(0,0,0,1)
+  FogVolume Light ShadowingIntensity/ShadowingIntensity: 110=0 111=0 112=0 113=0 114=0
+  FogVolume Light AttenuationIntensity/AttenuationIntensity: 110=0 111=0 112=0 113=0 114=0
+  FogVolume Light AttenuationOffset/AttenuationOffset: 110=0.01 111=1.25 112=0.01 113=0.01 114=0.01
+  FogVolume Light OctaveNumPerlinNoise/OctaveNumOfPerlinNoise: 110=1 111=1 112=1 113=1 114=1
+  FogVolume Density Intensity/Intensity: 110=0.2 111=0.006 112=0.006 113=0.07 114=0.11
+  FogVolume PerlinNoise Frequency/Frequency: 110=0.01 111=0.03 112=0.005 113=0.02 114=0.2
+  FogVolume PerlinNoise Lacunarity/Lacunarity: 110=3.7333 111=3.3333 112=2.9 113=3.8857 114=3.8857
+  FogVolume PerlinNoise Gain/Gain: 110=0.9 111=0.1 112=0.5 113=0.3 114=0.4
+  FogVolume PerlinNoise Offset/Offset: 110=0.5 111=0.9 112=0.5 113=0.1 114=0.2
+  FogVolume Scroll Speed-x/Speed.x: 110=0.3 111=0.8 112=1 113=1.5 114=0.03
+  FogVolume Scroll Speed-y/Speed.y: 110=-0.1 111=-0.2 112=-0.1 113=-0.1 114=-0.1
+  FogVolume Scroll Speed-z/Speed.z: 110=-0.15 111=-0.15 112=-0.5 113=-0.5 114=-0.003
+  FogVolume Scroll DetailScale/DetailScale: 110=1 111=1 112=1 113=1 114=1
+== m38_10_0200.gparam.dcx
+group VolumetricFog ParamEditor/VolumetricFog: 45 params
+  VolumetricFog Enable/Enable: 0=True
+  VolumetricFog VolumeWidth/VolumeWidth: 0=96
+  VolumetricFog VolumeDepth/VolumeDepth: 0=32
+  VolumetricFog GameScale/GameScale: 0=1
+  VolumetricFog NearDepth/NearDepth: 0=0.1
+  VolumetricFog FarDepth/FarDepth: 0=90
+  VolumetricFog NearOffset/NearOffset: 0=1
+  VolumetricFog FogEndDepth/FogEndDepth: 0=90
+  VolumetricFog DrawTiming/DrawTiming: 0=1
+  VolumetricFog EnableAnalyticalFog/EnableAnalyticalFog: 0=False
+  VolumetricFog VolumeSliceSampleOffset/VolumeSliceSampleOffset: 0=0
+  VolumetricFog CullingBySceneDepth/[Deprecated]CullingBySceneDepth: 0=False
+  VolumetricFog CancelInScatteringRateFromSSR/CancelInScatteringRateFromSSR: 0=0
+  VolumetricFog Global FixedDensity/FixedDensity: 0=0
+  VolumetricFog Global ScatteringG/ScatteringG: 0=0.2
+  VolumetricFog Global LocalLightScale/LocalLightScale: 0=1
+  VolumetricFog Global LocalLightDistScale/LocalLightDistScale: 0=0.5
+  VolumetricFog Global HeightFogDistribution/HeightFogDistribution: 0=0.0135
+  VolumetricFog Global HeightFogOffset/HeightFogOffset: 0=-313.34
+  VolumetricFog Global HeightFogReferenceOffset/HeightFogReferenceOffset: 0=-313.34
+  VolumetricFog Global HeightFogReferenceModeRate/HeightFogReferenceModeRate: 0=1
+  VolumetricFog Global HeightFogDensity Scale/HeightFogDensity Scale: 0=0.004
+  VolumetricFog Global AbsorptionScale/AbsorptionScale: 0=(0,0,0)
+  VolumetricFog SkyLight SkyColor/SkyColor: 0=(0.466,0.443,0.421,0.05)
+  VolumetricFog SkyLight HeightAtten/HeightAtten: 0=0
+  VolumetricFog SkyLight StartDist/StartDist: 0=3
+  VolumetricFog DirLight LightBankId/LightBankId: 0=160000000
+  VolumetricFog DirLight LightId/LightId: 0=0
+  VolumetricFog DirLight DirectColor/DirectColor: 0=(0.466,0.443,0.421,0.3)
+  VolumetricFog DirLight OppositeColor/OppositeColor: 0=(0.466,0.443,0.421,0.05)
+  VolumetricFog DirLight HeightAtten/HeightAtten: 0=0
+  VolumetricFog DirLight StartDist/StartDist: 0=170
+  VolumetricFog DirLight ShadowSampleCount/ShadowSampleCount: 0=8
+  VolumetricFog DirLight ShadowDither/ShadowDither: 0=0.4
+  VolumetricFog DirLight AngleClip/AngleClip: 0=0.2
+  VolumetricFog DirLight EnableReproj/EnableReproj: 0=True
+  VolumetricFog DirLight JitterCount/JitterCount: 0=4
+  VolumetricFog DirLight JitterXYSize/JitterXYSize: 0=1
+  VolumetricFog DirLight FeedbackWeight/FeedbackWeight: 0=0.8
+  VolumetricFog FogVolume InjectingSampleCount/InjectingSampleCount: 0=16
+  VolumetricFog FogVolume InjectingDither/InjectingDither: 0=0.4
+  VolumetricFog FogVolume InjectingReprojEnabled/InjectingReprojEnabled: 0=False
+  VolumetricFog FogVolume InjectingFeedbackWeight/InjectingFeedbackWeight: 0=0.8
+  VolumetricFog Config SampleCount/SampleCount: 0=8
+  VolumetricFog Config Dither/Dither: 0=0
+group FogVolume ParamEditor/FogVolume: 30 params
+  FogVolume DrawArea NearFadeMinDistance/NearFadeMinDistance: 110=0 111=0 112=0 113=0 114=0
+  FogVolume DrawArea NearFadeMaxDistance/NearFadeMaxDistance: 110=60 111=0 112=200 113=15 114=0
+  FogVolume DrawArea EdgeFadeDistance/EdgeFadeDistance: 110=10 111=50 112=10 113=10 114=5
+  FogVolume DrawArea EdgeFadeExponent/EdgeFadeExponent: 110=0.5 111=0.5 112=0.5 113=0.5 114=1
+  FogVolume DrawArea HeightFallOff/HeightFallOff: 110=3.5 111=1.5 112=1 113=1 114=0.6
+  FogVolume DrawArea FadeDistanceForHeightMap/FadeDistanceForHeightMap: 110=0 111=0 112=0 113=10 114=8
+  FogVolume DrawArea MaxInjectingDepth/MaxInjectingDepth: 110=2000 111=2000 112=2000 113=2000 114=2000
+  FogVolume RayMarching MaxSampleCount/MaxSampleCount: 110=16 111=16 112=16 113=16 114=16
+  FogVolume RayMarching SteppingDistance/SteppingDistance: 110=0.2 111=0.2 112=0.2 113=0.2 114=0.2
+  FogVolume RayMarching SuspendedTransmittance/SuspendedTransmittance: 110=0.01 111=0.01 112=0.01 113=0.01 114=0.01
+  FogVolume RayMarching LightProcessingInterval/LightProcessingInterval: 110=8 111=8 112=8 113=8 114=8
+  FogVolume RayMarching LightProcessingIntervalThreshold/LightProcessingIntervalThreshold: 110=0.75 111=0.75 112=0.75 113=0.75 114=0.75
+  FogVolume Light Overwrite/Overwrite: 110=False 111=False 112=False 113=False 114=False
+  FogVolume Light DirectionalLightAngle/DirectionalLightAngle: 110=(-0.785,1.571) 111=(-0.785,1.571) 112=(-0.785,1.571) 113=(-0.785,1.571) 114=(-0.785,1.571)
+  FogVolume Light DirectionalLightColor/DirectionalLightColor: 110=(1,1,1,1) 111=(1,1,1,1) 112=(1,1,1,1) 113=(1,1,1,1) 114=(1,1,1,1)
+  FogVolume Light DirectionalLightOppositeColor/DirectionalLightOppositeColor: 110=(1,1,1,1) 111=(1,1,1,1) 112=(1,1,1,1) 113=(1,1,1,1) 114=(1,1,1,1)
+  FogVolume Light AmbientColor/AmbientColor: 110=(0,0,0,1) 111=(0,0,0,1) 112=(0,0,0,1) 113=(0,0,0,1) 114=(0,0,0,1)
+  FogVolume Light ShadowingIntensity/ShadowingIntensity: 110=0 111=0 112=0 113=0 114=0
+  FogVolume Light AttenuationIntensity/AttenuationIntensity: 110=0 111=0 112=0 113=0 114=0
+  FogVolume Light AttenuationOffset/AttenuationOffset: 110=0.01 111=1.25 112=0.01 113=0.01 114=0.01
+  FogVolume Light OctaveNumPerlinNoise/OctaveNumOfPerlinNoise: 110=1 111=1 112=1 113=1 114=1
+  FogVolume Density Intensity/Intensity: 110=0.2 111=0.006 112=0.006 113=0.07 114=0.11
+  FogVolume PerlinNoise Frequency/Frequency: 110=0.01 111=0.03 112=0.005 113=0.02 114=0.2
+  FogVolume PerlinNoise Lacunarity/Lacunarity: 110=3.7333 111=3.3333 112=2.9 113=3.8857 114=3.8857
+  FogVolume PerlinNoise Gain/Gain: 110=0.9 111=0.1 112=0.5 113=0.3 114=0.4
+  FogVolume PerlinNoise Offset/Offset: 110=0.5 111=0.9 112=0.5 113=0.1 114=0.2
+  FogVolume Scroll Speed-x/Speed.x: 110=0.3 111=0.8 112=1 113=1.5 114=0.03
+  FogVolume Scroll Speed-y/Speed.y: 110=-0.1 111=-0.2 112=-0.1 113=-0.1 114=-0.1
+  FogVolume Scroll Speed-z/Speed.z: 110=-0.15 111=-0.15 112=-0.5 113=-0.5 114=-0.003
+  FogVolume Scroll DetailScale/DetailScale: 110=1 111=1 112=1 113=1 114=1
+== m38_10_0600.gparam.dcx
+group VolumetricFog ParamEditor/VolumetricFog: 45 params
+  VolumetricFog Enable/Enable: 0=True
+  VolumetricFog VolumeWidth/VolumeWidth: 0=96
+  VolumetricFog VolumeDepth/VolumeDepth: 0=32
+  VolumetricFog GameScale/GameScale: 0=1
+  VolumetricFog NearDepth/NearDepth: 0=0.1
+  VolumetricFog FarDepth/FarDepth: 0=2000
+  VolumetricFog NearOffset/NearOffset: 0=1
+  VolumetricFog FogEndDepth/FogEndDepth: 0=2000
+  VolumetricFog DrawTiming/DrawTiming: 0=1
+  VolumetricFog EnableAnalyticalFog/EnableAnalyticalFog: 0=False
+  VolumetricFog VolumeSliceSampleOffset/VolumeSliceSampleOffset: 0=0
+  VolumetricFog CullingBySceneDepth/[Deprecated]CullingBySceneDepth: 0=False
+  VolumetricFog CancelInScatteringRateFromSSR/CancelInScatteringRateFromSSR: 0=0
+  VolumetricFog Global FixedDensity/FixedDensity: 0=0
+  VolumetricFog Global ScatteringG/ScatteringG: 0=0.2
+  VolumetricFog Global LocalLightScale/LocalLightScale: 0=1
+  VolumetricFog Global LocalLightDistScale/LocalLightDistScale: 0=0.5
+  VolumetricFog Global HeightFogDistribution/HeightFogDistribution: 0=0.01
+  VolumetricFog Global HeightFogOffset/HeightFogOffset: 0=0
+  VolumetricFog Global HeightFogReferenceOffset/HeightFogReferenceOffset: 0=0
+  VolumetricFog Global HeightFogReferenceModeRate/HeightFogReferenceModeRate: 0=1
+  VolumetricFog Global HeightFogDensity Scale/HeightFogDensity Scale: 0=0.0015
+  VolumetricFog Global AbsorptionScale/AbsorptionScale: 0=(0,0,0)
+  VolumetricFog SkyLight SkyColor/SkyColor: 0=(0.235,0.227,0.196,0.3)
+  VolumetricFog SkyLight HeightAtten/HeightAtten: 0=0
+  VolumetricFog SkyLight StartDist/StartDist: 0=3
+  VolumetricFog DirLight LightBankId/LightBankId: 0=160000000
+  VolumetricFog DirLight LightId/LightId: 0=0
+  VolumetricFog DirLight DirectColor/DirectColor: 0=(0.825,0.793,0.602,1.6)
+  VolumetricFog DirLight OppositeColor/OppositeColor: 0=(0.565,0.565,0.565,0.8)
+  VolumetricFog DirLight HeightAtten/HeightAtten: 0=0
+  VolumetricFog DirLight StartDist/StartDist: 0=170
+  VolumetricFog DirLight ShadowSampleCount/ShadowSampleCount: 0=8
+  VolumetricFog DirLight ShadowDither/ShadowDither: 0=0.4
+  VolumetricFog DirLight AngleClip/AngleClip: 0=0.2
+  VolumetricFog DirLight EnableReproj/EnableReproj: 0=True
+  VolumetricFog DirLight JitterCount/JitterCount: 0=4
+  VolumetricFog DirLight JitterXYSize/JitterXYSize: 0=1
+  VolumetricFog DirLight FeedbackWeight/FeedbackWeight: 0=0.8
+  VolumetricFog FogVolume InjectingSampleCount/InjectingSampleCount: 0=16
+  VolumetricFog FogVolume InjectingDither/InjectingDither: 0=0.4
+  VolumetricFog FogVolume InjectingReprojEnabled/InjectingReprojEnabled: 0=False
+  VolumetricFog FogVolume InjectingFeedbackWeight/InjectingFeedbackWeight: 0=0.8
+  VolumetricFog Config SampleCount/SampleCount: 0=8
+  VolumetricFog Config Dither/Dither: 0=0
+group FogVolume ParamEditor/FogVolume: 30 params
+  FogVolume DrawArea NearFadeMinDistance/NearFadeMinDistance: 110=0 111=0 112=0 113=0 114=0
+  FogVolume DrawArea NearFadeMaxDistance/NearFadeMaxDistance: 110=60 111=0 112=200 113=15 114=0
+  FogVolume DrawArea EdgeFadeDistance/EdgeFadeDistance: 110=10 111=50 112=10 113=10 114=5
+  FogVolume DrawArea EdgeFadeExponent/EdgeFadeExponent: 110=0.5 111=0.5 112=0.5 113=0.5 114=1
+  FogVolume DrawArea HeightFallOff/HeightFallOff: 110=3.5 111=1.5 112=1 113=1 114=0.6
+  FogVolume DrawArea FadeDistanceForHeightMap/FadeDistanceForHeightMap: 110=0 111=0 112=0 113=10 114=8
+  FogVolume DrawArea MaxInjectingDepth/MaxInjectingDepth: 110=2000 111=2000 112=2000 113=2000 114=2000
+  FogVolume RayMarching MaxSampleCount/MaxSampleCount: 110=16 111=16 112=16 113=16 114=16
+  FogVolume RayMarching SteppingDistance/SteppingDistance: 110=0.2 111=0.2 112=0.2 113=0.2 114=0.2
+  FogVolume RayMarching SuspendedTransmittance/SuspendedTransmittance: 110=0.01 111=0.01 112=0.01 113=0.01 114=0.01
+  FogVolume RayMarching LightProcessingInterval/LightProcessingInterval: 110=8 111=8 112=8 113=8 114=8
+  FogVolume RayMarching LightProcessingIntervalThreshold/LightProcessingIntervalThreshold: 110=0.75 111=0.75 112=0.75 113=0.75 114=0.75
+  FogVolume Light Overwrite/Overwrite: 110=False 111=False 112=False 113=False 114=False
+  FogVolume Light DirectionalLightAngle/DirectionalLightAngle: 110=(-0.785,1.571) 111=(-0.785,1.571) 112=(-0.785,1.571) 113=(-0.785,1.571) 114=(-0.785,1.571)
+  FogVolume Light DirectionalLightColor/DirectionalLightColor: 110=(1,1,1,1) 111=(1,1,1,1) 112=(1,1,1,1) 113=(1,1,1,1) 114=(1,1,1,1)
+  FogVolume Light DirectionalLightOppositeColor/DirectionalLightOppositeColor: 110=(1,1,1,1) 111=(1,1,1,1) 112=(1,1,1,1) 113=(1,1,1,1) 114=(1,1,1,1)
+  FogVolume Light AmbientColor/AmbientColor: 110=(0,0,0,1) 111=(0,0,0,1) 112=(0,0,0,1) 113=(0,0,0,1) 114=(0,0,0,1)
+  FogVolume Light ShadowingIntensity/ShadowingIntensity: 110=0 111=0 112=0 113=0 114=0
+  FogVolume Light AttenuationIntensity/AttenuationIntensity: 110=0 111=0 112=0 113=0 114=0
+  FogVolume Light AttenuationOffset/AttenuationOffset: 110=0.01 111=1.25 112=0.01 113=0.01 114=0.01
+  FogVolume Light OctaveNumPerlinNoise/OctaveNumOfPerlinNoise: 110=1 111=1 112=1 113=1 114=1
+  FogVolume Density Intensity/Intensity: 110=0.2 111=0.006 112=0.006 113=0.07 114=0.11
+  FogVolume PerlinNoise Frequency/Frequency: 110=0.01 111=0.03 112=0.005 113=0.02 114=0.2
+  FogVolume PerlinNoise Lacunarity/Lacunarity: 110=3.7333 111=3.3333 112=2.9 113=3.8857 114=3.8857
+  FogVolume PerlinNoise Gain/Gain: 110=0.9 111=0.1 112=0.5 113=0.3 114=0.4
+  FogVolume PerlinNoise Offset/Offset: 110=0.5 111=0.9 112=0.5 113=0.1 114=0.2
+  FogVolume Scroll Speed-x/Speed.x: 110=0.3 111=0.8 112=1 113=1.5 114=0.03
+  FogVolume Scroll Speed-y/Speed.y: 110=-0.1 111=-0.2 112=-0.1 113=-0.1 114=-0.1
+  FogVolume Scroll Speed-z/Speed.z: 110=-0.15 111=-0.15 112=-0.5 113=-0.5 114=-0.003
+  FogVolume Scroll DetailScale/DetailScale: 110=1 111=1 112=1 113=1 114=1

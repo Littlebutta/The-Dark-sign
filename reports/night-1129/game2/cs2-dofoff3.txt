@@ -1,0 +1,3 @@
+﻿10:31:43 PM start: started (try 0) god=on
+10:32:16 PM intro s34_01_0010 y=470 notches=4 played  alive=True
+10:32:16 PM end

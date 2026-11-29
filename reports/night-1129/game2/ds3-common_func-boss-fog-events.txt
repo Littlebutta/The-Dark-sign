@@ -1,0 +1,117 @@
+﻿20005800	#0	1003[2]	END IF Event Flag	Execution End Type=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+20005800	#1	1000[105]	GOTO IF Comparison	Label=0, Comparison Type=0, Left-hand Side=0, Right-hand Side=0	X24_4->@4
+20005800	#2	1003[101]	GOTO IF Event Flag	Label=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X24_4->@4
+20005800	#3	1000[5]	SKIP IF Comparison	Number Of Skipped Lines=1, Comparison Type=0, Left-hand Side=0, Right-hand Side=0	X28_4->@4
+20005800	#4	3[2]	IF In/Outside Area	Result Condition Group=-1, Desired State=1, Target Entity ID=10000, Area Entity ID=0, Number of Target Characters=1	X28_4->@8
+20005800	#5	3[0]	IF Event Flag	Result Condition Group=-1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X24_4->@4
+20005800	#6	0[0]	IF Condition Group	Result Condition Group=1, Desired Condition Group State=1, Target Condition Group=-1	
+20005800	#7	3[26]	IF Player Is Not In Own World (Excludes Arena)	Result Condition Group=1, Is Not In=0	
+20005800	#8	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=1	
+20005800	#9	1000[103]	GOTO Unconditionally	Label=1	
+20005800	#10	1014[0]	Label 0		
+20005800	#11	1003[12]	GOTO IF Player Is Not In Own World (Excludes Arena)	Label=3, Is Not In=1	
+20005800	#12	3[26]	IF Player Is Not In Own World (Excludes Arena)	Result Condition Group=1, Is Not In=0	
+20005800	#13	3[0]	IF Event Flag	Result Condition Group=1, Desired Flag State=0, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+20005800	#14	3[24]	IF Action Button in Area	Result Condition Group=1, Action Button Parameter ID=-1, Starting Point Area Entity ID=-1	X4_4->@8,X16_4->@4
+20005800	#15	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=1	
+20005800	#16	1003[12]	GOTO IF Player Is Not In Own World (Excludes Arena)	Label=2, Is Not In=1	
+20005800	#17	2004[14]	Rotate Character	Entity ID=10000, Relative Entity ID=0, Play Animation ID=60060, Should Wait For Completion=1	X8_4->@4
+20005800	#18	1014[3]	Label 3		
+20005800	#19	1003[101]	GOTO IF Event Flag	Label=1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X12_4->@4
+20005800	#20	3[26]	IF Player Is Not In Own World (Excludes Arena)	Result Condition Group=2, Is Not In=0	
+20005800	#21	3[0]	IF Event Flag	Result Condition Group=2, Desired Flag State=0, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+20005800	#22	3[2]	IF In/Outside Area	Result Condition Group=-2, Desired State=1, Target Entity ID=10000, Area Entity ID=0, Number of Target Characters=1	X8_4->@8
+20005800	#23	1[0]	IF Elapsed Seconds	Result Condition Group=-3, Target Time (Seconds)=3f	
+20005800	#24	0[0]	IF Condition Group	Result Condition Group=-2, Desired Condition Group State=1, Target Condition Group=-3	
+20005800	#25	0[0]	IF Condition Group	Result Condition Group=2, Desired Condition Group State=1, Target Condition Group=-2	
+20005800	#26	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=2	
+20005800	#27	1000[8]	END IF Condition Group State (Compiled)	Execution End Type=1, Desired Condition Group State=1, Target Condition Group=-3	
+20005800	#28	1014[1]	Label 1		
+20005800	#29	1003[12]	GOTO IF Player Is Not In Own World (Excludes Arena)	Label=2, Is Not In=1	
+20005800	#30	2009[6]	Issue Boss Room Entry Notification	Dummy=0	
+20005800	#31	2004[28]	Set Network Update Authority	Entity ID=0, Authority Level=4095	X20_4->@0
+20005800	#32	1014[2]	Label 2		
+20005800	#33	2009[4]	Activate Multiplayer-dependant Buffs	Entity ID=0	X20_4->@0
+20005800	#34	2003[62]	Set Network-Connected Event Flag	Event Flag ID=0, Flag State=1	X12_4->@0
+20005800	#35	1003[13]	END IF Player Is Not In Own World (Excludes Arena)	Execution End Type=0, Is Not In=1	
+20005800	#36	1000[4]	END Unconditionally	Execution End Type=1	
+20005810	#0	2000[2]	Set Network Sync State	Disabled/Enabled=0	
+20005810	#1	1003[13]	END IF Player Is Not In Own World (Excludes Arena)	Execution End Type=0, Is Not In=1	
+20005810	#2	3[26]	IF Player Is Not In Own World (Excludes Arena)	Result Condition Group=1, Is Not In=0	
+20005810	#3	3[0]	IF Event Flag	Result Condition Group=1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+20005810	#4	3[6]	IF Multiplayer State	Result Condition Group=-1, Desired Multiplayer State=2	
+20005810	#5	3[6]	IF Multiplayer State	Result Condition Group=-1, Desired Multiplayer State=3	
+20005810	#6	0[0]	IF Condition Group	Result Condition Group=1, Desired Condition Group State=1, Target Condition Group=-1	
+20005810	#7	3[24]	IF Action Button in Area	Result Condition Group=1, Action Button Parameter ID=-1, Starting Point Area Entity ID=-1	X4_4->@8,X12_4->@4
+20005810	#8	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=1	
+20005810	#9	2004[14]	Rotate Character	Entity ID=10000, Relative Entity ID=0, Play Animation ID=60060, Should Wait For Completion=1	X8_4->@4
+20005810	#10	2009[11]	Send All Phantoms Home	Unknown=0	
+20005810	#11	1000[4]	END Unconditionally	Execution End Type=1	
+20005801	#0	2000[2]	Set Network Sync State	Disabled/Enabled=0	
+20005801	#1	1003[2]	END IF Event Flag	Execution End Type=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+20005801	#2	1003[14]	SKIP IF Number of Clients of Type	Number Of Skipped Lines=1, Client Type=1, Comparison Type=0, Target Number of Clients=0	
+20005801	#3	2003[2]	Set Event Flag	Event Flag ID=0, Flag State=0	X12_4->@0
+20005801	#4	3[0]	IF Event Flag	Result Condition Group=1, Desired Flag State=0, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+20005801	#5	3[0]	IF Event Flag	Result Condition Group=1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X12_4->@4
+20005801	#6	4[3]	IF Character Type	Result Condition Group=1, Target Entity ID=10000, Target Type=1, Comparison Type=0, Number of Target Characters=1f	
+20005801	#7	3[24]	IF Action Button in Area	Result Condition Group=1, Action Button Parameter ID=-1, Starting Point Area Entity ID=-1	X4_4->@8,X16_4->@4
+20005801	#8	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=1	
+20005801	#9	2004[14]	Rotate Character	Entity ID=10000, Relative Entity ID=0, Play Animation ID=60060, Should Wait For Completion=1	X8_4->@4
+20005801	#10	4[3]	IF Character Type	Result Condition Group=2, Target Entity ID=10000, Target Type=1, Comparison Type=0, Number of Target Characters=1f	
+20005801	#11	3[2]	IF In/Outside Area	Result Condition Group=-2, Desired State=1, Target Entity ID=10000, Area Entity ID=0, Number of Target Characters=1	X8_4->@8
+20005801	#12	1[0]	IF Elapsed Seconds	Result Condition Group=-1, Target Time (Seconds)=3f	
+20005801	#13	0[0]	IF Condition Group	Result Condition Group=-2, Desired Condition Group State=1, Target Condition Group=-1	
+20005801	#14	0[0]	IF Condition Group	Result Condition Group=2, Desired Condition Group State=1, Target Condition Group=-2	
+20005801	#15	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=2	
+20005801	#16	1000[8]	END IF Condition Group State (Compiled)	Execution End Type=1, Desired Condition Group State=1, Target Condition Group=-1	
+20005801	#17	2003[2]	Set Event Flag	Event Flag ID=0, Flag State=1	X20_4->@0
+20005801	#18	1000[4]	END Unconditionally	Execution End Type=1	
+20005802	#0	1003[101]	GOTO IF Event Flag	Label=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X4_4->@4
+20005802	#1	3[0]	IF Event Flag	Result Condition Group=1, Desired Flag State=0, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+20005802	#2	3[2]	IF In/Outside Area	Result Condition Group=1, Desired State=1, Target Entity ID=10000, Area Entity ID=0, Number of Target Characters=1	X8_4->@8
+20005802	#3	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=1	
+20005802	#4	1014[0]	Label 0		
+20005802	#5	1003[12]	GOTO IF Player Is Not In Own World (Excludes Arena)	Label=1, Is Not In=1	
+20005802	#6	2009[6]	Issue Boss Room Entry Notification	Dummy=0	
+20005802	#7	1014[1]	Label 1		
+20005802	#8	2009[4]	Activate Multiplayer-dependant Buffs	Entity ID=0	X12_4->@0
+20005802	#9	1000[5]	SKIP IF Comparison	Number Of Skipped Lines=1, Comparison Type=0, Left-hand Side=0, Right-hand Side=0	X16_4->@4
+20005802	#10	2009[4]	Activate Multiplayer-dependant Buffs	Entity ID=0	X16_4->@0
+20005802	#11	1000[5]	SKIP IF Comparison	Number Of Skipped Lines=1, Comparison Type=0, Left-hand Side=0, Right-hand Side=0	X20_4->@4
+20005802	#12	2009[4]	Activate Multiplayer-dependant Buffs	Entity ID=0	X20_4->@0
+20005802	#13	1000[5]	SKIP IF Comparison	Number Of Skipped Lines=1, Comparison Type=0, Left-hand Side=0, Right-hand Side=0	X24_4->@4
+20005802	#14	2009[4]	Activate Multiplayer-dependant Buffs	Entity ID=0	X24_4->@0
+20005802	#15	2003[2]	Set Event Flag	Event Flag ID=0, Flag State=1	X4_4->@0
+20005820	#0	2000[2]	Set Network Sync State	Disabled/Enabled=0	
+20005820	#1	2005[3]	(De)activate Object	Target Object Entity ID=0, State=0	X4_4->@0
+20005820	#2	2006[5]	Delete Object-following SFX	Object Entity ID=0, Should Delete Root=1	X4_4->@0
+20005820	#3	3[26]	IF Player Is Not In Own World (Excludes Arena)	Result Condition Group=-1, Is Not In=1	
+20005820	#4	3[0]	IF Event Flag	Result Condition Group=-2, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X12_4->@4
+20005820	#5	0[1]	IF Parameter Comparison	Result Condition Group=-2, Comparison Type=0, Left-hand Side=0, Right-hand Side=0	X12_4->@4
+20005820	#6	0[0]	IF Condition Group	Result Condition Group=1, Desired Condition Group State=1, Target Condition Group=-2	
+20005820	#7	3[0]	IF Event Flag	Result Condition Group=1, Desired Flag State=0, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+20005820	#8	3[6]	IF Multiplayer State	Result Condition Group=-3, Desired Multiplayer State=2	
+20005820	#9	3[6]	IF Multiplayer State	Result Condition Group=-3, Desired Multiplayer State=3	
+20005820	#10	0[0]	IF Condition Group	Result Condition Group=2, Desired Condition Group State=1, Target Condition Group=-3	
+20005820	#11	3[0]	IF Event Flag	Result Condition Group=2, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+20005820	#12	0[0]	IF Condition Group	Result Condition Group=-4, Desired Condition Group State=1, Target Condition Group=-1	
+20005820	#13	0[0]	IF Condition Group	Result Condition Group=-4, Desired Condition Group State=1, Target Condition Group=1	
+20005820	#14	0[0]	IF Condition Group	Result Condition Group=-4, Desired Condition Group State=1, Target Condition Group=2	
+20005820	#15	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=-4	
+20005820	#16	2005[3]	(De)activate Object	Target Object Entity ID=0, State=1	X4_4->@0
+20005820	#17	2006[5]	Delete Object-following SFX	Object Entity ID=0, Should Delete Root=1	X4_4->@0
+20005820	#18	2006[4]	Create Object-following SFX	Object Entity ID=0, Dummypoly ID=101, SFX ID=0	X4_4->@0,X8_4->@8
+20005820	#19	3[26]	IF Player Is Not In Own World (Excludes Arena)	Result Condition Group=-5, Is Not In=1	
+20005820	#20	3[0]	IF Event Flag	Result Condition Group=-6, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X12_4->@4
+20005820	#21	0[1]	IF Parameter Comparison	Result Condition Group=-6, Comparison Type=0, Left-hand Side=0, Right-hand Side=0	X12_4->@4
+20005820	#22	0[0]	IF Condition Group	Result Condition Group=3, Desired Condition Group State=1, Target Condition Group=-6	
+20005820	#23	3[0]	IF Event Flag	Result Condition Group=3, Desired Flag State=0, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+20005820	#24	3[6]	IF Multiplayer State	Result Condition Group=-7, Desired Multiplayer State=2	
+20005820	#25	3[6]	IF Multiplayer State	Result Condition Group=-7, Desired Multiplayer State=3	
+20005820	#26	0[0]	IF Condition Group	Result Condition Group=4, Desired Condition Group State=1, Target Condition Group=-7	
+20005820	#27	3[0]	IF Event Flag	Result Condition Group=4, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=0	X0_4->@4
+20005820	#28	0[0]	IF Condition Group	Result Condition Group=5, Desired Condition Group State=0, Target Condition Group=-5	
+20005820	#29	0[0]	IF Condition Group	Result Condition Group=5, Desired Condition Group State=0, Target Condition Group=3	
+20005820	#30	0[0]	IF Condition Group	Result Condition Group=5, Desired Condition Group State=0, Target Condition Group=4	
+20005820	#31	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=5	
+20005820	#32	1000[4]	END Unconditionally	Execution End Type=1	
