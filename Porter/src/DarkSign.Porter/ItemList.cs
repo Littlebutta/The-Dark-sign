@@ -21,8 +21,10 @@ public static class ItemList
         ("EquipParamGem", "GemName", "AshOfWar", 0x80000000),
     ];
 
-    public static void Write(PorterContext ctx, ParamStore er, GameArchives erArchives, IReadOnlyDictionary<int, string> newWeaponNames,
-        string newWeaponsGame = "DS3")
+    /// <param name="newNames">Names of the ported rows by list kind ("Weapon", "Armor", "Talisman", "Item"): the game's
+    /// own text doesn't have them, and they are listed as the new game's.</param>
+    public static void Write(PorterContext ctx, ParamStore er, GameArchives erArchives, IReadOnlyDictionary<string, Dictionary<int, string>> newNames,
+        string newGame = "DS3")
     {
         var reinforce = er.Get("ReinforceParamWeapon")!.Rows.Select(r => r.ID).ToHashSet();
         var lines = new List<string>();
@@ -30,9 +32,9 @@ public static class ItemList
         {
             var param = er.Get(paramName)!;
             var names = ItemText.Load(erArchives, textKind);
-            if (kind == "Weapon")
-                foreach (var (id, name) in newWeaponNames)
-                    names[id] = name;
+            var added = newNames.GetValueOrDefault(kind) ?? [];
+            foreach (var (id, name) in added)
+                names[id] = name;
             var ids = param.Rows.Select(r => r.ID).ToHashSet();
             var before = lines.Count;
             foreach (var row in param.Rows)
@@ -51,7 +53,7 @@ public static class ItemList
                         maxUpgrade++;
                     infusable = ids.Contains(row.ID + 100);
                 }
-                lines.Add($"{(uint)row.ID | category:X}\t{kind}\t{maxUpgrade}\t{(infusable ? 1 : 0)}\t{Clean(name)}\t{(kind == "Weapon" && newWeaponNames.ContainsKey(row.ID) ? newWeaponsGame : "ER")}");
+                lines.Add($"{(uint)row.ID | category:X}\t{kind}\t{maxUpgrade}\t{(infusable ? 1 : 0)}\t{Clean(name)}\t{(added.ContainsKey(row.ID) ? newGame : "ER")}");
             }
             Console.WriteLine($"item list: {lines.Count - before} {kind}");
         }
@@ -59,6 +61,15 @@ public static class ItemList
         File.WriteAllLines(path, lines, new UTF8Encoding(false));
         Console.WriteLine($"item list: {lines.Count} items -> {path}");
     }
+
+    /// <summary>The item list's kind for a ported item kind.</summary>
+    public static string ListKind(DarkSign.Porter.Enemies.DropPort.Kind kind) => kind switch
+    {
+        DarkSign.Porter.Enemies.DropPort.Kind.Weapon => "Weapon",
+        DarkSign.Porter.Enemies.DropPort.Kind.Armor => "Armor",
+        DarkSign.Porter.Enemies.DropPort.Kind.Ring => "Talisman",
+        _ => "Item",
+    };
 
     private static bool IsRealName(string name) =>
         !string.IsNullOrWhiteSpace(name) && !name.Contains("%null%") && !name.StartsWith("[ERROR]", StringComparison.Ordinal);

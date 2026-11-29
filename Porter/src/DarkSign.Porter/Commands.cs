@@ -207,13 +207,15 @@ public static class Commands
         paramsTime.Dispose();
         Console.WriteLine($"added {added} weapon rows ({plans.Count(p => p.Status == "port")} weapons with their affinities)");
 
+        // What the weapons and the other item ports (ItemPorts.Steps) add besides params, written once further down.
+        var items = new ItemPortRun { Ctx = ctx, Er = erStore, Ds3 = ds3Store, ErArchives = erArchives, Ds3Archives = ds3Archives };
         Dictionary<int, string> newNames;
         using (Timing.Stage("text and shop"))
         {
             // Neither may sink the whole build: without them the weapons are still in the regulation and the F1 menu.
             try
             {
-                newNames = WeaponText.Write(ctx, erArchives, ds3Archives, plans, erWeapons);
+                newNames = WeaponText.Write(items, plans, erWeapons);
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
@@ -229,15 +231,8 @@ public static class Commands
                 Console.WriteLine($"shop: failed, ported weapons are not sold ({e.GetType().Name}: {e.Message})");
             }
         }
-        // The icons only read the archives and write the menu files, which nothing else touches, so they are built on
-        // other cores while the models, model positions and movesets are ported here.
         var iconEntries = plans.Where(p => p.Status == "port")
             .Select(p => new IconPort.Entry(Convert.ToInt32(ds3[p.Ds3Id]!["iconId"].Value), WeaponPort.NewIconId(p))).ToList();
-        var icons = Task.Run(() =>
-        {
-            using var _ = Timing.Stage("icons (side by side)");
-            IconPort.Write(ctx, erArchives, ds3Archives, iconEntries);
-        });
         var holds = WeaponHold.Plan(erArchives, ds3Archives, erStore, ds3Store, plans);
         using (Timing.Stage("models"))
             PortWeaponModels(ctx, erArchives, ds3Archives, plans, ds3, erWeapons, holds);
@@ -267,10 +262,31 @@ public static class Commands
             Console.WriteLine($"weapon effects: failed, ported weapons have no DS3 status or equipped effects ({e.GetType().Name}: {e.Message})");
             spEffects = null;
         }
+        // The other DS3 items (goods, rings, armour, spells): after the weapon effects, whose port they share.
+        items.SpEffects = spEffects;
+        ItemPorts.Run(items);
+        try
+        {
+            using var _ = Timing.Stage("item text");
+            WeaponText.WriteMod(items);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Console.WriteLine($"text: failed, ported items have no in-game names ({e.GetType().Name}: {e.Message})");
+        }
+        // The icons only read the archives and write the menu files, which nothing else touches, so they are built on
+        // other cores while the movesets are ported here. One write for every kind: IconPort.Write starts from Elden
+        // Ring's own menus each time.
+        iconEntries.AddRange(items.Icons);
+        var icons = Task.Run(() =>
+        {
+            using var _ = Timing.Stage("icons (side by side)");
+            IconPort.Write(ctx, erArchives, ds3Archives, iconEntries);
+        });
         try
         {
             using var _ = Timing.Stage("movesets, effects and sounds");
-            MovesetPort.Apply(ctx, erArchives, ds3Archives, erStore, ds3Store, plans, spEffects);
+            MovesetPort.Apply(ctx, erArchives, ds3Archives, erStore, ds3Store, plans, spEffects, items);
         }
         catch (Exception e)
         {
@@ -318,7 +334,9 @@ public static class Commands
         using (Timing.Stage("regulation and item list"))
         {
             erStore.Save(path);
-            ItemList.Write(ctx, erStore, erArchives, newNames);
+            var listNames = items.Names.ToDictionary(n => ItemList.ListKind(n.Key), n => n.Value);
+            listNames[ItemList.ListKind(DarkSign.Porter.Enemies.DropPort.Kind.Weapon)] = newNames;
+            ItemList.Write(ctx, erStore, erArchives, listNames);
         }
         File.WriteAllText(ctx.ModPath("README.txt"), ModReadme);
         Console.WriteLine($"mod: {Path.GetDirectoryName(path)}");
@@ -358,7 +376,7 @@ public static class Commands
     public static int ItemListOnly(PorterContext ctx)
     {
         using var er = ctx.OpenArchives(PorterGame.EldenRing);
-        ItemList.Write(ctx, ctx.LoadParams(PorterGame.EldenRing), er, new Dictionary<int, string>());
+        ItemList.Write(ctx, ctx.LoadParams(PorterGame.EldenRing), er, new Dictionary<string, Dictionary<int, string>>());
         return 0;
     }
 
