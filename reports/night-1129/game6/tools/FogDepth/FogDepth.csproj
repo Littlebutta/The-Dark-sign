@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><RollForward>Major</RollForward><PlatformTarget>x64</PlatformTarget><ImplicitUsings>enable</ImplicitUsings><AllowUnsafeBlocks>true</AllowUnsafeBlocks><Optimize>true</Optimize></PropertyGroup>
+  <ItemGroup><Reference Include="D:\The Dark sign\TheDarkSign\Work\scratch\night-1128\repo\Porter\src\DarkSign.Porter\bin\Release\net8.0\SoulsFormats.dll" /></ItemGroup>
+</Project>
