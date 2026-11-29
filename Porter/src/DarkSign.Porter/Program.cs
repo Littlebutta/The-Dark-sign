@@ -131,7 +131,7 @@ try
     if (argList[0].Equals("object-diag", StringComparison.OrdinalIgnoreCase) && argList.Count >= 3 && argList[1].Equals("collision", StringComparison.OrdinalIgnoreCase))
         return DarkSign.Porter.Maps.ObjectCollisionDiag.Run(argList.Skip(2).ToList());
     if (argList[0].Equals("moveset-selftest", StringComparison.OrdinalIgnoreCase))
-        return ClipBudget.SelfTest();
+        return ClipBudget.SelfTest() + PlayerAnimBinders.SelfTest() == 0 ? 0 : 1;
     if (argList[0].Equals("spells-selftest", StringComparison.OrdinalIgnoreCase))
         return SpellPort.SelfTest() + MovesetPort.SpellSelfTest() == 0 ? 0 : 1;
     if (argList[0].Equals("arts-selftest", StringComparison.OrdinalIgnoreCase))

@@ -652,8 +652,8 @@ public static partial class MovesetPort
                                    ?? ErAnimFile(erArchives, "a000_000000")!;
                     var (hkx, _, erDuration) = AnimPort.ConvertTimed(ds3Bytes, ds3Skeleton, erSkeleton, template.Bytes, template.Compendium, true);
                     var newName = $"a{section:D3}_{erId:D6}";
-                    if (erAnims.Files.Count >= ClipBudget.AnimFileLimit)
-                        throw new InvalidOperationException($"the player's animation binder is full ({erAnims.Files.Count} files, the game takes {ClipBudget.AnimFileLimit})");
+                    if (_animFiles is { } pool ? !pool.Room(1) : erAnims.Files.Count >= ClipBudget.AnimFileLimit)
+                        throw new InvalidOperationException($"the player's animation binders are full ({_animFiles?.Added ?? erAnims.Files.Count} files added, c0000_a9x and {_animFiles?.OverflowNames})");
                     AddFile(erAnims, newName + ".hkx", hkx);
                     anim.MiniHeader = new TAE.Animation.AnimMiniHeader.Standard();
                     anim.AnimFileName = newName + ".hkt";

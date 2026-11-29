@@ -284,10 +284,19 @@ public static partial class ModValidate
             if (binder.Files.Zip(binder.Files.Skip(1)).FirstOrDefault(p => p.First.ID >= p.Second.ID) is { First: not null } bad)
                 r.Error($"{name}: binder IDs out of order at {bad.First.ID} >= {bad.Second.ID} (a binder entry out of ID order hung the game at load)");
 
-        if (anims is not null && anims.Files.Count > ClipBudget.AnimFileLimit)
-            r.Error($"chr\\c0000_a9x.anibnd.dcx holds {anims.Files.Count} files; Elden Ring closes at startup above {ClipBudget.AnimFileLimit} (see ClipBudget.AnimFileLimit)");
-        else if (anims is not null)
-            r.Info($"c0000_a9x: {anims.Files.Count} files of {ClipBudget.AnimFileLimit} the game takes");
+        // The ported animations spread over c0000_a9x and the base game's other player binders (PlayerAnimBinders):
+        // each is held to the limit, and an animation counts as present in any of them.
+        var overflow = PlayerAnimBinders.Overflow.Select(ItemText.Leaf).Select(leaf => (Leaf: leaf, Bnd: Binder("chr", leaf)))
+            .Where(o => o.Bnd is not null).ToList();
+        foreach (var (leaf, bnd) in (anims is null ? [] : new[] { (Leaf: "c0000_a9x.anibnd.dcx", Bnd: anims) }).Concat(overflow))
+        {
+            if (bnd!.Files.Count > ClipBudget.AnimFileLimit)
+                r.Error($"chr\\{leaf} holds {bnd.Files.Count} files; Elden Ring closes at startup above {ClipBudget.AnimFileLimit} per binder (see ClipBudget.AnimFileLimit)");
+            else
+                r.Info($"{leaf}: {bnd.Files.Count} files of {ClipBudget.AnimFileLimit} the game takes");
+            if (bnd != anims && bnd.Files.Zip(bnd.Files.Skip(1)).FirstOrDefault(p => p.First.ID >= p.Second.ID) is { First: not null } unordered)
+                r.Error($"{leaf}: binder IDs out of order at {unordered.First.ID} >= {unordered.Second.ID}");
+        }
 
         var portedSounds = new List<(int Section, int Animation, int Kind, int Id)>();
         var portedEffects = new List<(int Section, int Animation, int Id)>();
@@ -298,7 +307,7 @@ public static partial class ModValidate
                 .Select(f => (Leaf: ItemText.Leaf(f.Name), File: f))
                 .Where(x => int.TryParse(x.Leaf[1..^4], out _))
                 .GroupBy(x => int.Parse(x.Leaf[1..^4])).ToDictionary(g => g.Key, g => g.First().File);
-            var animIds = anims.Files.Select(f => f.ID).ToHashSet();
+            var animIds = anims.Files.Concat(overflow.SelectMany(o => o.Bnd!.Files)).Select(f => f.ID).ToHashSet();
             var taeCache = new Dictionary<int, TAE?>();
             TAE? Tae(int section) => taeCache.TryGetValue(section, out var t) ? t
                 : taeCache[section] = taes.TryGetValue(section, out var f) ? TAE.Read(f.Bytes) : null;
