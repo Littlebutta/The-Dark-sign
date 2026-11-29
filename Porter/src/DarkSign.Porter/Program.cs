@@ -64,6 +64,7 @@ const string Usage = """
       event-coverage <ds3.emedf.json> <er.emedf.json>  which DS3 event instructions convert to Elden Ring, and how
       armour-plan                  dry run of the DS3 armour port on the two regulations: Work\\reports\\armour-plan.tsv and armour-rows.tsv
       port-enemies                 port DS3's enemies only (port-maps does this too) and check what the game will load
+      rings-plan                   dry run of the DS3 ring port on the two regulations: every ring, its effect's fields, what reached Elden Ring
       drops-plan                   dry run of the DS3 enemy drops on the two regulations: every lot, mapping and unported item
       map-validate                 read back the ported maps in the mod folder and check them (port-maps runs this too)
       port-maps [map ids] [--ds3-culling|--no-groups] [--no-lod|--far-lod] [--plain-materials] [--vanilla-draw-param] [--host-lighting] [--host-sky] [--helper-pieces] [--ds3-hit-filters] [--stand-ins] [--host-atmosphere] [--host-env-light] [--flat-env-light] [--baked-light-flip x|y|z] [--colosseum-sky-light] [--baked-light-level <x>|--brighter-sky-light|--darker-sky-light] [--half-textures|--full-low-textures] [--no-piece-test] [--piece-test <er map id>=<vanilla-model|vanilla-material|ported-material|none>] [--xml-collision] [--simd] [--after-pid <port-weapons pid>] [--stop-after-maps]
@@ -161,6 +162,7 @@ try
         "port-maps" => DarkSign.Porter.Maps.MapPorter.Run(ctx, argList[1..]),
         "port-enemies" => DarkSign.Porter.Enemies.ChrPort.Run(ctx),
         "drops-plan" => DarkSign.Porter.Enemies.DropPort.Plan(ctx),
+        "rings-plan" => RingPlan.Run(ctx),
         "armour-plan" => ArmourPort.PlanCommand(ctx),
         "enemy-diag" => DarkSign.Porter.Enemies.EnemyDiag.Run(ctx, argList[1..]),
         "map-survey" => DarkSign.Porter.Maps.MapSurvey.Run(ctx, argList[1..]),
