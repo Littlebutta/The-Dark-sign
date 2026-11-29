@@ -70,6 +70,16 @@ public sealed class EventPort
     /// <summary>The DS3 map whose script is being converted (null: common_func), for the music lines that name a track by ID.</summary>
     public MapId? MusicMap { get; set; }
 
+    /// <summary>
+    /// The posed objects scripts move (<see cref="ScriptPoses"/>): DS3 entity and animation of a "Force Animation
+    /// Playback" or "Reproduce Object Animation" line -> the Elden Ring event that swaps in that pose's copy, or null
+    /// to convert the line as it is. Null delegate: every such line converts as it is.
+    /// </summary>
+    public Func<int, int, long?>? PoseSwap { get; set; }
+
+    /// <summary>Lines that start a pose swap (<see cref="PoseSwap"/>).</summary>
+    public int PoseSwaps { get; private set; }
+
     /// <summary>Where DS3 action button prompts get their ActionButtonParam rows; without it they don't convert.</summary>
     public ActionButtons? Buttons { get; init; }
 
@@ -969,6 +979,12 @@ public sealed class EventPort
                 }
             }
             return (new EMEVD.Instruction(2000, ins.ID, data), null);
+        }
+        if (PoseSwap is not null && ScriptPoses.IsPoseLine(ins) && !paramBytes.Any(b => b < 8)
+            && PoseSwap(BitConverter.ToInt32(ins.ArgData, 0), BitConverter.ToInt32(ins.ArgData, 4)) is { } swapEvent)
+        {
+            PoseSwaps++;
+            return (ScriptPoses.Start((int)swapEvent), null);
         }
         if (ins.Bank == 2010 && Music is not null && MusicLine(ins, paramBytes) is var (music, musicMap))
             return (music, musicMap);

@@ -97,6 +97,18 @@ public sealed class ObjectPort
         public int Meshes, Dummies, Placed;
         public float Radius;
         public bool Animated, Breakable, Ladder, ObjActTarget;
+        /// <summary>
+        /// It breaks in Elden Ring as in DS3 (<see cref="Breaks"/>): DS3's hit points and defence in its row, its
+        /// collision, and its broken pieces (DS3's oNNNNNN_1 model and collision) as the asset's _1 files.
+        /// </summary>
+        public bool Breaks;
+        public int Hp = -1, Defense;
+        public bool BreakByPlayerCollide;
+        /// <summary>Its broken pieces: how many piece nodes the _1 model has, whether they have collision, and what became of them.</summary>
+        public int Pieces, PieceBodies;
+        public string BreakNote = "";
+        /// <summary>DS3 drew none of its meshes in a way Elden Ring has a material for (a bridge's rope anchor): only its collision is placed.</summary>
+        public bool Invisible;
         /// <summary>It moves in Elden Ring: animations, nodes and moving collision were ported.</summary>
         public bool Moving;
         /// <summary>DS3's ObjectParam marks it as something the player rides (a lift).</summary>
@@ -132,6 +144,12 @@ public sealed class ObjectPort
     private readonly DCX.CompressionInfo _compression;
     private readonly Binder.FileFlags _fileFlags;
 
+    /// <summary>Object models DS3's map scripts register as ladders (<see cref="LadderModels"/>).</summary>
+    public IReadOnlySet<string> ScriptLadders { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The poses DS3's map scripts ask of posed objects, by DS3 map (<see cref="Maps.ScriptPoses"/>).</summary>
+    private readonly Dictionary<MapId, ScriptPoses.Plan> _scriptPoses = new();
+    public ScriptPoses.Plan ScriptPosesOf(MapId ds3) => _scriptPoses.GetValueOrDefault(ds3) ?? ScriptPoses.Plan.Empty;
+
     /// <summary>DS3's ObjActParam, for the rows ported ObjActs name (null: no ObjAct rows, so no ObjActs).</summary>
     public PARAM? Ds3ObjActParam { get; init; }
     private ObjectAnims.Template? _animTemplate;
@@ -150,7 +168,8 @@ public sealed class ObjectPort
     /// <param name="ds3Maps">Every DS3 map file of a map that has a slot (not only the ones being ported now), so
     /// asset numbers don't depend on which maps a run rebuilds.</param>
     public ObjectPort(PorterContext ctx, GameArchives ds3, GameArchives er, MapModelPort models, Method method,
-        IEnumerable<MSB3> ds3Maps, PARAM? ds3ObjectParam, ErCollisionTemplate? collisionTemplate)
+        IEnumerable<MSB3> ds3Maps, PARAM? ds3ObjectParam, ErCollisionTemplate? collisionTemplate,
+        IReadOnlyList<(MapId Ds3, MSB3 Msb, EMEVD Script)>? scripts = null)
     {
         _ctx = ctx;
         _ds3 = ds3;
@@ -168,6 +187,12 @@ public sealed class ObjectPort
         var names = Plan(maps.SelectMany(m => m.Parts.Objects).Select(o => o.ModelName));
         // Posed copies (corpses, ObjectPoses) after the plain models, so the plain models keep their numbers.
         var poses = PlanPoses(maps.SelectMany(m => m.Parts.Objects));
+        // Scripted ladders and the poses scripts ask of posed objects (the cut bridges).
+        ScriptLadders = LadderModels((scripts ?? []).Select(s => (s.Msb, s.Script)));
+        foreach (var (id, msb, script) in scripts ?? [])
+            _scriptPoses[id] = ScriptPoses.Make(msb, script, id);
+        poses = poses.Concat(_scriptPoses.Values.SelectMany(p => p.Copies).Select(c => (c.Model, Pose: c.Anim))).Distinct()
+            .OrderBy(p => p.Model, StringComparer.Ordinal).ThenBy(p => p.Pose).ToList();
         // Models only DS3's cutscenes use (objects and map pieces, CutsceneCast.CastModels) after those, so every
         // placed model keeps its number; built by ConvertCutsceneModels for the cutscene port to cast.
         var placed = names.Select(n => n.Model).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -240,6 +265,33 @@ public sealed class ObjectPort
         FirstGroup = FirstGroupWanted;
     }
 
+    /// <summary>
+    /// The object models DS3's map scripts register as ladders: the object part (or entity group) named by a
+    /// "Register Ladder" line (2009[00]: flag, flag, object entity) whose entity is written in the line. Lines that
+    /// take the entity from their event's parameters are not followed (DS3 has none for ladders).
+    /// </summary>
+    public static HashSet<string> LadderModels(IEnumerable<(MSB3 Msb, EMEVD Script)> maps)
+    {
+        var models = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (msb, script) in maps)
+        {
+            var entities = new HashSet<int>();
+            foreach (var e in script.Events)
+                for (int i = 0; i < e.Instructions.Count; i++)
+                {
+                    var ins = e.Instructions[i];
+                    if (ins.Bank == 2009 && ins.ID == 0 && ins.ArgData.Length >= 12
+                        && !e.Parameters.Any(p => p.InstructionIndex == i && p.TargetStartByte == 8)
+                        && BitConverter.ToInt32(ins.ArgData, 8) is var entity and > 0)
+                        entities.Add(entity);
+                }
+            foreach (var part in msb.Parts.Objects)
+                if (!string.IsNullOrWhiteSpace(part.ModelName) && (entities.Contains(part.EntityID) || part.EntityGroups.Any(g => g > 0 && entities.Contains(g))))
+                    models.Add(part.ModelName.ToLowerInvariant());
+        }
+        return models;
+    }
+
     /// <summary>Each distinct object model and its number, in name order.</summary>
     public static List<(string Model, int Index)> Plan(IEnumerable<string> models) =>
         models.Where(m => !string.IsNullOrWhiteSpace(m)).Select(m => m.ToLowerInvariant()).Distinct()
@@ -295,11 +347,12 @@ public sealed class ObjectPort
 
         var wanted = ds3.Parts.Objects.Select(o => o.ModelName)
             .Concat(ds3.Parts.Objects.Where(o => ObjectPoses.PoseOf(o) >= 0).Select(o => ObjectPoses.Key(o.ModelName, ObjectPoses.PoseOf(o))))
+            .Concat(ScriptPosesOf(ds3Id).Copies.Select(c => ObjectPoses.Key(c.Model, c.Anim)))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(m => _assets.GetValueOrDefault(m)).Where(a => a is not null && !a.Tried).Select(a => a!).ToList();
         ConvertAll(wanted);
 
-        var result = PlaceParts(ds3, msb, ds3Id, erId, m => _assets.GetValueOrDefault(m), objActs: Ds3ObjActParam is not null);
+        var result = PlaceParts(ds3, msb, ds3Id, erId, m => _assets.GetValueOrDefault(m), objActs: Ds3ObjActParam is not null, ScriptPosesOf(ds3Id));
         if (Ds3ObjActParam is null)
             return result with { Notes = [.. result.Notes, "no ObjActs placed: DS3's ObjActParam could not be read, so doors and levers can't be used"] };
         return result;
@@ -359,7 +412,8 @@ public sealed class ObjectPort
     /// Adds an asset part for every DS3 object part whose model <paramref name="lookup"/> has converted, and an ObjAct
     /// event for every DS3 ObjAct whose object moves (<paramref name="objActs"/>: off for the offline checks of parts).
     /// </summary>
-    public static Result PlaceParts(MSB3 ds3, MSBE msb, MapId ds3Id, MapId erId, Func<string, Asset?> lookup, bool objActs = true)
+    public static Result PlaceParts(MSB3 ds3, MSBE msb, MapId ds3Id, MapId erId, Func<string, Asset?> lookup, bool objActs = true,
+        ScriptPoses.Plan? scriptPoses = null)
     {
         var placedAssets = new Dictionary<string, Asset>(StringComparer.Ordinal);
         var partNames = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -419,6 +473,48 @@ public sealed class ObjectPort
             placed++;
             if (asset.Collision)
                 withCollision++;
+        }
+        // The poses scripts ask of posed parts (ScriptPoses): a copy beside the part, in its own entity and its part's group.
+        if (scriptPoses is { Copies.Count: > 0 })
+        {
+            int copies = 0, missing = 0;
+            foreach (var copy in scriptPoses.Copies)
+            {
+                var original = partNames.TryGetValue(copy.PartName, out var placedName) ? msb.Parts.Assets.FirstOrDefault(a => a.Name == placedName) : null;
+                if (original is null || lookup(ObjectPoses.Key(copy.Model, copy.Anim)) is not { Converted: true } posed)
+                {
+                    missing++;
+                    continue;
+                }
+                var part = (MSBE.Part.Asset)original.DeepCopy();
+                var model = posed.PlacedModel;
+                var instance = nextInstance.GetValueOrDefault(model, 9000);
+                while (names.Contains($"{model}_{instance:D4}"))
+                    instance++;
+                nextInstance[model] = instance + 1;
+                part.Name = $"{model}_{instance:D4}";
+                part.InstanceID = instance;
+                part.ModelName = model;
+                part.UnkT54PartName = part.Name;
+                part.UnkPartNames[4] = part.Name;
+                part.UnkPartNames[5] = part.Name;
+                part.EntityID = (uint)(erId.EntityBase + copy.Local);
+                Array.Clear(part.EntityGroupIDs);
+                part.EntityGroupIDs[0] = (uint)(erId.EntityBase + copy.GroupLocal);
+                names.Add(part.Name);
+                msb.Parts.Assets.Add(part);
+                if (msb.Models.Assets.All(m => m.Name != model))
+                    msb.Models.Assets.Add(new MSBE.Model.Asset
+                    {
+                        Name = model,
+                        SibPath = $@"N:\GR\data\Asset\Environment\geometry\{model[..6]}\{model}\sib\{model}.sib",
+                    });
+                posed.Placed++;
+                copies++;
+            }
+            notes.Add($"script poses: {copies} posed copies placed beside the parts DS3's scripts move ({string.Join(", ", scriptPoses.Copies.Select(c => $"{c.PartName} pose {c.Anim}").Distinct().Take(6))})"
+                      + (missing > 0 ? $"; {missing} not placed (part or posed model missing)" : ""));
+            notes.AddRange(scriptPoses.Notes);
         }
         foreach (var f in failures.OrderByDescending(f => f.Value).Take(8))
             notes.Add($"{f.Value} object parts left out: {f.Key}");
@@ -606,9 +702,20 @@ public sealed class ObjectPort
         if (_objectParam is not null && int.TryParse(asset.Ds3Model.AsSpan(1), out var objectId) && _objectParam[objectId] is { } row)
         {
             asset.Breakable = Number(row, "HP") >= 0 || Number(row, "isBreakByPlayerCollide") != 0 || Number(row, "isAnimBreak") != 0;
+            asset.Hp = (int)Number(row, "HP");
+            asset.Defense = (int)Number(row, "Defense");
+            asset.BreakByPlayerCollide = Number(row, "isBreakByPlayerCollide") != 0;
+            // Breaking into pieces (not by an animation, which needs the moving port): see Breaks.
+            asset.Breaks = asset.Breakable && asset.Hp > 0 && Number(row, "isAnimBreak") == 0;
             asset.Ladder = Number(row, "isLadder") != 0;
             asset.MoveObj = Number(row, "isMoveObj") != 0;
         }
+
+        // A model DS3's scripts register as a ladder ("Register Ladder" on one of its parts) is one, whatever its
+        // ObjectParam row says: Ariandel's and the Catacombs' cut bridges climb as o450740 and o381020, rows that
+        // don't set isLadder, and the asset row is what tells Elden Ring.
+        if (ScriptLadders.Contains(asset.Ds3Model))
+            asset.Ladder = true;
 
         // Objects that move: animations, nodes and moving collision (on the moving pass). Breaking objects stay
         // still (their animations are the breaking; ported, they would block the way while unbreakable).
@@ -653,7 +760,19 @@ public sealed class ObjectPort
                 asset.MovingNote = (asset.MovingNote.Length > 0 ? asset.MovingNote + "; " : "") + $"no bones for DS3's cutscenes: {ex.Message}";
             }
 
-        var result = ConvertBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags);
+        Converted result;
+        try
+        {
+            result = ConvertBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags);
+        }
+        catch (InvalidDataException ex) when (asset.Breaks && ex.Message.StartsWith("only effect", StringComparison.Ordinal))
+        {
+            // Something to hit, not to see (Ariandel's bridge anchors o459002): a model with no meshes, and its collision.
+            result = InvisibleBinder(bnd, asset.Ds3Model, asset.Name, _binderTemplate, _fileFlags);
+            asset.Invisible = true;
+        }
+        if (asset.Breaks)
+            AddPieces(asset, bnd, result.Binder);
         asset.Meshes = result.Flver.Meshes.Count;
         asset.Dummies = result.Flver.Dummies.Count;
         asset.Radius = Vector3.Distance(result.Flver.Header.BoundingBoxMin, result.Flver.Header.BoundingBoxMax) / 2;
@@ -670,12 +789,8 @@ public sealed class ObjectPort
             asset.CollisionNote = "none: only DS3's cutscenes use it";
         else if (asset.NeighbourCopy)
             asset.CollisionNote = "none: a low-detail copy of a neighbour map (its map's collision stays)";
-        else if (asset.Animated || asset.ObjActTarget)
-            asset.CollisionNote = "none: the object doesn't move here (see moves); it would block the way";
-        else if (asset.Breakable || asset.Ladder)
-            asset.CollisionNote = asset.Ladder ? "none: a ladder" : "none yet: the object breaks; it would block the way";
         else
-            ConvertCollision(asset, bnd, null);
+            StillCollision(asset, bnd);
         return true;
     }
 
@@ -751,12 +866,45 @@ public sealed class ObjectPort
     }
 
     /// <summary>
+    /// The collision of an object that stands still in Elden Ring. A ladder gets its own, as in DS3: up to 1.0.75x
+    /// every ladder was left without one ("so nothing blocks the way"), and the player walked through ladders they
+    /// could still climb (Devin, 2026-11-29). A ladder is thin and stands where DS3 stood it, in the pose its model
+    /// is drawn in, so its collision matches what is seen. Other animated objects that stand still, and ObjAct
+    /// targets, stay without (their collision would be in the wrong pose); so do breakables not yet ported.
+    /// </summary>
+    private void StillCollision(Asset asset, BND4 bnd)
+    {
+        if (asset.Ladder)
+        {
+            ConvertCollision(asset, bnd, null);
+            if (asset.Collision)
+                asset.CollisionNote = "a ladder: " + asset.CollisionNote;
+        }
+        else if (asset.Breaks)
+        {
+            ConvertCollision(asset, bnd, null);
+            if (asset.Collision)
+                asset.CollisionNote = "breaks: " + asset.CollisionNote;
+        }
+        else if (asset.Animated || asset.ObjActTarget)
+            asset.CollisionNote = "none: the object doesn't move here (see moves); it would block the way";
+        else if (asset.Breakable)
+            asset.CollisionNote = "none yet: the object breaks; it would block the way";
+        else
+            ConvertCollision(asset, bnd, null);
+    }
+
+    /// <summary>
     /// The object's collision from its first DS3 collision file that converts: compressed meshes and convex hulls.
     /// <paramref name="adjust"/> renames and sets up moving bodies (<see cref="ObjectAnims.MovingBodies"/>).
     /// </summary>
     private void ConvertCollision(Asset asset, BND4 bnd, Action<HKLib.hk2018.hkRootLevelContainer, List<string>>? adjust)
     {
         var hkxFiles = bnd.Files.Where(f => ItemText.Leaf(f.Name).EndsWith(".hkx", StringComparison.OrdinalIgnoreCase)).ToList();
+        // A breaking object's broken pieces (oNNNNNN_1.hkx) are its _1 collision, not the whole object's.
+        var piecesFile = asset.Breaks ? hkxFiles.FirstOrDefault(f => IsPieceFile(f, asset.Ds3Model, ".hkx")) : null;
+        if (piecesFile is not null)
+            hkxFiles.Remove(piecesFile);
         if (hkxFiles.Count == 0)
             asset.CollisionNote = "none in DS3";
         var errors = new List<string>();
@@ -771,7 +919,10 @@ public sealed class ObjectPort
                     errors.Add($"{ItemText.Leaf(file.Name)}: no mesh or convex shape" + (converted.Notes.Count > 0 ? $" ({string.Join("; ", converted.Notes.Distinct().Take(3))})" : ""));
                     continue;
                 }
-                Write(GeomHkxBndPath(asset.Name), DCX.Compress(CollisionBinder(asset.Name, converted.Bytes, _binderTemplate, _fileFlags).Write(), _compression));
+                var collisionBinder = CollisionBinder(asset.Name, converted.Bytes, _binderTemplate, _fileFlags);
+                if (piecesFile is not null)
+                    AddPieceCollision(asset, piecesFile, collisionBinder);
+                Write(GeomHkxBndPath(asset.Name), DCX.Compress(collisionBinder.Write(), _compression));
                 asset.Collision = true;
                 asset.CollisionNote = $"{converted.Triangles} triangles, {converted.Convex} convex bodies from {ItemText.Leaf(file.Name)}"
                                       + (converted.Notes.Count > 0 ? $" ({string.Join("; ", converted.Notes.Distinct().Take(5))})" : "");
@@ -855,12 +1006,7 @@ public sealed class ObjectPort
         else if (cutscenePose)
         {
             // As a still object's (Convert): the bodies stay where DS3 put them.
-            if (asset.Animated || asset.ObjActTarget)
-                asset.CollisionNote = "none: the object doesn't move here (see moves); it would block the way";
-            else if (asset.Breakable || asset.Ladder)
-                asset.CollisionNote = asset.Ladder ? "none: a ladder" : "none yet: the object breaks; it would block the way";
-            else
-                ConvertCollision(asset, bnd, null);
+            StillCollision(asset, bnd);
         }
         else
         {
@@ -894,9 +1040,7 @@ public sealed class ObjectPort
     public static Converted ConvertBinder(BND4 objbnd, string ds3Model, string assetName, MapModelPort models, BND4 template, Binder.FileFlags flags,
         IReadOnlyDictionary<string, string>? moving, out string? nodeNote, Action<FLVER2>? prepare = null)
     {
-        var file = objbnd.Files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals(ds3Model + ".flver", StringComparison.OrdinalIgnoreCase))
-                   ?? objbnd.Files.FirstOrDefault(f => FLVER2.Is(f.Bytes))
-                   ?? throw new InvalidDataException("the objbnd holds no model");
+        var file = MainModelFile(objbnd, ds3Model);
         var flver = FLVER2.Read(file.Bytes);
         prepare?.Invoke(flver);
         if (moving is not null)
@@ -936,6 +1080,126 @@ public sealed class ObjectPort
     }
 
     /// <summary>The collision binder JortPob writes next to an asset: one low-detail .hkx under file ID 300.</summary>
+    /// <summary>
+    /// A DS3 breaking object's broken-pieces file: binder ID 201 (model) or 301 (collision), as Elden Ring numbers
+    /// them too, usually named "o373016_1.flver" / "o373016_1.hkx". The Catacombs' bridge anchor o381015 names its
+    /// pieces "o381015.flver" (201) and its whole model "o380015.flver" (200), so the ID decides.
+    /// </summary>
+    public static bool IsPieceFile(BinderFile file, string ds3Model, string extension) =>
+        ItemText.Leaf(file.Name).EndsWith(extension, StringComparison.OrdinalIgnoreCase)
+        && (file.ID == (extension == ".flver" ? 201 : 301) || ItemText.Leaf(file.Name).Equals(ds3Model + "_1" + extension, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// The broken pieces of an object that breaks, as Elden Ring's own breakables carry theirs (the crate AEG099_200,
+    /// read 2026-11-29): file 201 of the asset binder, "AEGggg_nnn_1.flver", one node per piece with each vertex on its
+    /// piece. DS3 ships the same thing as oNNNNNN_1.flver (the chair o373016: the pieces skinned to one bone each), so
+    /// each vertex rides the bone it is weighted to, as a moving object's do (<see cref="MapModelPort.KeepNodes"/>).
+    /// No _1 model: the object breaks with no pieces.
+    /// </summary>
+    private void AddPieces(Asset asset, BND4 objbnd, BND4 assetBinder)
+    {
+        var file = objbnd.Files.FirstOrDefault(f => IsPieceFile(f, asset.Ds3Model, ".flver"));
+        if (file is null)
+        {
+            asset.BreakNote = "no broken pieces in DS3";
+            return;
+        }
+        try
+        {
+            var flver = FLVER2.Read(file.Bytes);
+            _models.ConvertObject(flver, MaterialId, keepNodes: true);
+            FlverMaterialNumbers.Apply(flver);
+            Enemies.ChrModel.OneVertexBuffer(flver);
+            var lower = asset.Name.ToLowerInvariant();
+            assetBinder.Files.Add(new BinderFile(_fileFlags, 201, $@"N:\GR\data\INTERROOT_win64\asset\aeg\{lower[..6]}\{lower}\sib\{lower}_1.flver", flver.Write()));
+            asset.Pieces = flver.Nodes.Count;
+            asset.BreakNote = $"{flver.Nodes.Count} piece nodes";
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            asset.BreakNote = $"broken pieces not converted ({ex.Message})";
+        }
+    }
+
+    /// <summary>
+    /// The pieces' collision, file 301 of the collision binder ("AEGggg_nnn_1_L.hkx"): every body falls freely, as in
+    /// Elden Ring's crate (motion type 2, mass 1, its own motion properties of gravity 1, the body named after its
+    /// piece's node, which DS3's file already is).
+    /// </summary>
+    private void AddPieceCollision(Asset asset, BinderFile file, BND4 collisionBinder)
+    {
+        try
+        {
+            var hkx = DCX.Is(file.Bytes) ? DCX.Decompress(file.Bytes) : file.Bytes;
+            int bodies = 0;
+            var converted = CollisionPort.Convert(hkx, _collisionTemplate, xml: false, keepSimdTree: false, (root, _) => bodies = FallingBodies(root), dropBroken: true);
+            var upper = asset.Name.ToUpperInvariant();
+            collisionBinder.Files.Add(new BinderFile(_fileFlags, 301, $@"N:\GR\data\INTERROOT_win64\asset\aeg\{upper[..6]}\{upper}\hkx_L\{upper}_1_L.hkx", converted.Bytes));
+            asset.PieceBodies = bodies;
+            asset.BreakNote += $", {bodies} falling piece bodies";
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            asset.BreakNote += $", piece collision not converted ({ex.Message})";
+        }
+    }
+
+    /// <summary>Makes every body of a converted collision file fall freely (Elden Ring's crate pieces' settings). Returns how many.</summary>
+    public static int FallingBodies(HKLib.hk2018.hkRootLevelContainer root)
+    {
+        int count = 0;
+        foreach (var system in root.m_namedVariants.Select(v => v.m_variant).OfType<HKLib.hk2018.hknpPhysicsSceneData>().SelectMany(s => s.m_systemDatas))
+        {
+            if (system is null)
+                continue;
+            foreach (var body in system.m_bodyCinfos)
+            {
+                if (body is null)
+                    continue;
+                system.m_motionProperties.Add(new HKLib.hk2018.hknpMotionProperties { m_gravityFactor = 1, m_timeFactor = 1, m_maxLinearSpeed = 200, m_maxAngularSpeed = 100 });
+                body.m_motionPropertiesId = (ushort)(system.m_motionProperties.Count - 1);
+                body.m_motionType = 2;
+                body.m_motionId = 0x7FFFFFFF;
+                body.m_qualityId = 255;
+                body.m_mass = 1;
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /// <summary>
+    /// An asset binder whose model has the DS3 model's nodes and dummy points but no meshes: an object DS3 drew with no
+    /// material Elden Ring has (only effect meshes) that is there to be hit.
+    /// </summary>
+    public static Converted InvisibleBinder(BND4 objbnd, string ds3Model, string assetName, BND4 template, Binder.FileFlags flags)
+    {
+        var flver = FLVER2.Read(MainModelFile(objbnd, ds3Model).Bytes);
+        flver.Meshes.Clear();
+        flver.Materials.Clear();
+        flver.GXLists.Clear();
+        flver.BufferLayouts.Clear();
+        MapModelPort.BakeNodes(flver);
+        if (flver.Nodes.Count > 0)
+            flver.Nodes[0].Name = assetName;
+        var lower = assetName.ToLowerInvariant();
+        var binder = NewBinder(template);
+        binder.Files.Add(new BinderFile(flags, 200, $@"N:\GR\data\INTERROOT_win64\asset\aeg\{lower[..6]}\{lower}\sib\{lower}.flver", flver.Write()));
+        return new Converted(binder, flver, new Dictionary<string, TPF.Texture>(StringComparer.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// The objbnd's whole model: the one named after the object, unless that is the broken pieces (ID 201) and a model
+    /// sits at 200 (o381015, see <see cref="IsPieceFile"/>); else the first model.
+    /// </summary>
+    public static BinderFile MainModelFile(BND4 objbnd, string ds3Model)
+    {
+        var named = objbnd.Files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals(ds3Model + ".flver", StringComparison.OrdinalIgnoreCase));
+        if (named is { ID: 201 } && objbnd.Files.FirstOrDefault(f => f.ID == 200 && FLVER2.Is(f.Bytes)) is { } whole)
+            return whole;
+        return named ?? objbnd.Files.FirstOrDefault(f => FLVER2.Is(f.Bytes)) ?? throw new InvalidDataException("the objbnd holds no model");
+    }
+
     public static BND4 CollisionBinder(string assetName, byte[] hkx, BND4 template, Binder.FileFlags flags)
     {
         var upper = assetName.ToUpperInvariant();
@@ -1044,6 +1308,19 @@ public sealed class ObjectPort
             // DS3's scripts register each ladder by its entity (Register Ladder, converted to Elden Ring's); the
             // asset row says the asset is one, as DS3's ObjectParam row did.
             Set(row, "isLadder", (byte)(asset.Ladder ? 1 : 0));
+            // An object that breaks (Breaks): DS3's hit points and defence (the same fields in both games), and the
+            // settings of Elden Ring's own crates (AEG099_200, AEG001_290: behaviorType 0, pieces fading 1.5 s after
+            // they land, over 3 s). Others keep the template's hp -1: they never break.
+            if (asset.Breaks && asset.Collision)
+            {
+                Set(row, "hp", (short)Math.Clamp(asset.Hp, 1, short.MaxValue));
+                Set(row, "defense", (ushort)Math.Clamp(asset.Defense, 0, ushort.MaxValue));
+                Set(row, "isBreakByPlayerCollide", (byte)(asset.BreakByPlayerCollide ? 1 : 0));
+                Set(row, "isAnimBreak", (byte)0);
+                Set(row, "behaviorType", (byte)0);
+                Set(row, "FragmentInvisibleWaitTime", 1.5f);
+                Set(row, "FragmentInvisibleTime", 3f);
+            }
             // Its own sound bank (aegGGG_NNN), loaded with it as Elden Ring's door and lift load theirs; the others
             // keep the template's.
             if (asset.SoundBankWritten)
@@ -1335,14 +1612,18 @@ public sealed class ObjectPort
         foreach (var a in tried)
             report.Append(string.Join('\t', a.Pose >= 0 ? $"{a.Ds3Model} pose {a.Pose}" : a.Ds3Model, a.PlacedModel, a.Placed, a.Converted ? "ok" : "FAILED: " + Clean(a.Failure), a.Meshes, a.Dummies,
                 a.Radius.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), Clean(a.CollisionNote), a.Animated ? 1 : 0,
-                a.Moving ? "yes: " + Clean(a.MovingNote) : Clean(a.MovingNote), a.MoveObj ? 1 : 0, a.Breakable ? 1 : 0,
+                a.Moving ? "yes: " + Clean(a.MovingNote) : Clean(a.MovingNote), a.MoveObj ? 1 : 0,
+                a.Breaks && a.Collision ? $"yes: hp {a.Hp}, defence {a.Defense}" + (a.Invisible ? ", invisible" : "") + (a.BreakNote.Length > 0 ? ", " + Clean(a.BreakNote) : "")
+                    : a.Breakable ? "1 (does not break here)" : "0",
                 a.Ladder ? 1 : 0, a.ObjActTarget ? 1 : 0, a.Textures.Count, Clean(a.Contents))).Append('\n');
         File.WriteAllText(_ctx.WorkPath("reports", ReportFile), report.ToString());
 
         var failed = tried.Where(a => !a.Converted).ToList();
         var summary = $"object port: {tried.Count(a => a.Converted)} of {tried.Count} DS3 object models are Elden Ring assets "
                       + $"{AssetName(FirstGroup, 0)} and up ({tried.Count(a => a.Collision)} with collision, "
-                      + $"{tried.Count(a => a.Converted && a.Breakable)} that break have none yet; "
+                      + $"{tried.Count(a => a.Converted && a.Breaks && a.Collision)} break as in DS3 ({tried.Count(a => a.Converted && a.Breaks && a.Pieces > 0)} into pieces, {tried.Count(a => a.Converted && a.Breaks && a.PieceBodies > 0)} with falling piece collision, {tried.Count(a => a.Converted && a.Invisible)} invisible), "
+                      + $"{tried.Count(a => a.Converted && a.Breakable && !(a.Breaks && a.Collision))} that break in DS3 don't here; "
+                      + $"{tried.Count(a => a.Converted && a.Ladder && a.Collision)} of {tried.Count(a => a.Converted && a.Ladder)} ladders with collision; "
                       + $"{tried.Count(a => a.Moving)} move: doors, levers, lifts ({tried.Count(a => a.Moving && a.MoveObj)} lifts, {tried.Count(a => a.Moving && a.MovingBodies > 0)} with moving collision), "
                       + $"{tried.Count(a => a.Converted && a.Animated && !a.Moving && a.Pose < 0)} animated ones stand still, "
                       + $"{tried.Count(a => a.CutscenePosed)} of {tried.Count(a => a.CutsceneBones)} that DS3's cutscenes move by their bones have bones for them without moving in play "

@@ -21,6 +21,9 @@ public static partial class MapPortChecks
         yield return ("objects: asset rows are copies of the template row with a draw distance by size", ObjectRows);
         yield return ("fog walls: DS3's mesh-less fog objects become Elden Ring's own fog assets of the same proportions, scaled to DS3's wall, with no rows or effects of ours", FogWallObjects);
         yield return ("objects: a corpse's DS3 pose (its part's first animation) is baked into a posed copy of its skinned model", ObjectPoseBake);
+        yield return ("objects: a model DS3's scripts register as a ladder (Register Ladder on its part or its entity group) is a ladder; parameterized lines are not followed", ScriptLadderModels);
+        yield return ("script poses: a pose a script asks of a posed part (a cut bridge's fall) gets a copy, a group, an event that swaps it in, and constructor lines that hide it", ScriptPoseSwaps);
+        yield return ("breakables: an object that breaks in pieces gets DS3's hit points and defence and Elden Ring's crate settings; its pieces are found by binder ID (201/301) and fall freely", ObjectBreakRows);
         yield return ("objects: a param def that differs from the game's only in its data version number still applies (1.0.326 lost every object to it)", DefVersionFit);
     }
 
@@ -466,6 +469,140 @@ public static partial class MapPortChecks
         Expect(ObjectPort.Strip(msb) == 2 && msb.Parts.Assets.Count == 0 && msb.Models.Assets.Count == 0, "Strip takes the assets out");
         Expect(msb.Regions.Others.Single(r => r.EntityID == 45002810).ActivationPartName is null, "and unties what named them");
         MSBE.Read(msb.Write());
+    }
+
+    private static void ScriptLadderModels()
+    {
+        var msb = new MSB3();
+        msb.Parts.Objects.Add(new MSB3.Part.Object { Name = "o450740_7500", ModelName = "o450740", EntityID = 4501502 });
+        msb.Parts.Objects.Add(new MSB3.Part.Object { Name = "o381020_7000", ModelName = "o381020", EntityID = 3801402 });
+        msb.Parts.Objects.Add(new MSB3.Part.Object { Name = "o300100_0000", ModelName = "o300100", EntityID = 3001000 });
+        var grouped = new MSB3.Part.Object { Name = "o300200_0000", ModelName = "o300200", EntityID = 3001001 };
+        grouped.EntityGroups[0] = 3006000;
+        msb.Parts.Objects.Add(grouped);
+        static EMEVD.Instruction Register(int entity) =>
+            new(2009, 0, [.. BitConverter.GetBytes(14500502), .. BitConverter.GetBytes(14500503), .. BitConverter.GetBytes(entity)]);
+        var script = new EMEVD(EMEVD.Game.DarkSouls3);
+        var plain = new EMEVD.Event(14505500);
+        plain.Instructions.Add(Register(4501502));
+        plain.Instructions.Add(Register(3006000));
+        var passed = new EMEVD.Event(14505501);
+        passed.Instructions.Add(Register(3801402));
+        passed.Parameters.Add(new EMEVD.Parameter(0, 8, 0, 4));
+        script.Events.Add(plain);
+        script.Events.Add(passed);
+        var models = ObjectPort.LadderModels([(msb, script)]);
+        Expect(models.SetEquals(["o450740", "o300200"]), $"the registered part and the group member are ladders, nothing else (got {string.Join(" ", models)})");
+    }
+
+    private static void ScriptPoseSwaps()
+    {
+        var ds3Id = MapId.Parse("m45_00_00_00");
+        var erId = MapId.Parse("m19_70_00_00");
+        var msb = new MSB3();
+        var bridge = new MSB3.Part.Object { Name = "o459001_7000", ModelName = "o459001", EntityID = 4501500, MapStudioLayer = 1 };
+        bridge.EntityGroups[0] = 4506500;
+        bridge.AnimIDs[0] = 0;
+        var still = new MSB3.Part.Object { Name = "o450740_7500", ModelName = "o450740", EntityID = 4501502, MapStudioLayer = 1 };
+        msb.Parts.Objects.Add(bridge);
+        msb.Parts.Objects.Add(still);
+        // Entity 9600 is taken, so the first new number is 9601.
+        msb.Regions.Events.Add(new MSB3.Region.Event { Name = "taken", EntityID = 4509600 });
+        static EMEVD.Instruction Line(int bank, int id, int entity, int anim) =>
+            new(bank, id, [.. BitConverter.GetBytes(entity), .. BitConverter.GetBytes(anim), 1, 0, 0, 0]);
+        var script = new EMEVD(EMEVD.Game.DarkSouls3);
+        var e = new EMEVD.Event(14505500);
+        e.Instructions.Add(Line(2003, 18, 4506500, 1));   // the fall, on the bridge's group
+        e.Instructions.Add(Line(2005, 7, 4501500, 2));    // hanging, on the part
+        e.Instructions.Add(Line(2003, 18, 4501502, 3));   // a part with no pose: untouched
+        e.Instructions.Add(Line(2003, 18, 4506500, 0));   // back to its own pose
+        script.Events.Add(e);
+        var passed = new EMEVD.Event(14505501);
+        passed.Instructions.Add(Line(2003, 18, 4501500, 5));
+        passed.Parameters.Add(new EMEVD.Parameter(0, 4, 0, 4));
+        script.Events.Add(passed);
+
+        var plan = ScriptPoses.Make(msb, script, ds3Id);
+        Expect(plan.Copies.Count == 2 && plan.Copies.All(c => c.PartName == "o459001_7000" && c.GroupLocal == 9601) && plan.Copies.Select(c => c.Anim).Order().SequenceEqual([1, 2]),
+            $"the bridge gets copies for poses 1 and 2 in one group (got {string.Join("; ", plan.Copies)})");
+        Expect(plan.Sites.Count == 3 && !plan.Sites.ContainsKey((4501502, 3)) && !plan.Sites.ContainsKey((4501500, 5)),
+            "a site for each pose asked of the posed part; none for an unposed part or a parameterized line");
+        Expect(plan.Sites[(4506500, 0)].Steps.Single() is { CopyLocal: null, Ds3PartEntity: 4501500 }, "its own pose turns the part back on");
+
+        var (events, ctor) = ScriptPoses.Build(plan, ds3Id, erId);
+        var fall = events.Single(x => x.ID == erId.EntityBase + plan.Sites[(4506500, 1)].EventLocal);
+        int copy1 = erId.EntityBase + plan.Copies.Single(c => c.Anim == 1).Local;
+        Expect(fall.Instructions.Count == 3 && fall.Instructions.All(i => i.Bank == 2005 && i.ID == 3)
+               && BitConverter.ToInt32(fall.Instructions[0].ArgData, 0) == erId.EntityBase + 9601 && fall.Instructions[0].ArgData[4] == 0
+               && BitConverter.ToInt32(fall.Instructions[1].ArgData, 0) == 19701500 && fall.Instructions[1].ArgData[4] == 0
+               && BitConverter.ToInt32(fall.Instructions[2].ArgData, 0) == copy1 && fall.Instructions[2].ArgData[4] == 1,
+            "the fall's event hides the copies' group and the bridge, then shows the fallen copy");
+        Expect(ctor.Count == 1 && BitConverter.ToInt32(ctor[0].ArgData, 0) == erId.EntityBase + 9601, "the constructor hides the copies' group");
+
+        var placedMsb = new MSBE();
+        var placed = ObjectPort.PlaceParts(msb, placedMsb, ds3Id, erId, key => key.Contains('@') || key == "o459001" || key == "o450740"
+            ? new ObjectPort.Asset { Ds3Model = key, Index = key.Contains("@1") ? 3 : key.Contains("@2") ? 4 : key.Contains("@0") ? 2 : key == "o459001" ? 0 : 1, Name = key.Contains("@1") ? "AEG920_003" : key.Contains("@2") ? "AEG920_004" : key.Contains("@0") ? "AEG920_002" : key == "o459001" ? "AEG920_000" : "AEG920_001", Converted = true }
+            : null, objActs: false, plan);
+        var copyPart = placedMsb.Parts.Assets.FirstOrDefault(a => a.EntityID == copy1);
+        Expect(copyPart is { ModelName: "AEG920_003" } && copyPart.EntityGroupIDs[0] == erId.EntityBase + 9601 && copyPart.EntityGroupIDs.Skip(1).All(g => g == 0),
+            $"the fallen copy is placed with its entity and only its group ({string.Join(" ", placed.Notes)})");
+
+        var defs = Emedf.Parse(Ds3Defs);
+        var erDefs = Emedf.Parse(ErDefs);
+        var port = new EventPort(defs, erDefs, [(ds3Id, erId)], new FlagMap())
+        {
+            PoseSwap = (t, a) => plan.Sites.TryGetValue((t, a), out var site) ? erId.EntityBase + site.EventLocal : null,
+        };
+        var converted = port.Convert(script, EMEVD.Game.Sekiro, id => id);
+        var lines = converted.Events.Single(x => x.ID == 14505500).Instructions;
+        Expect(lines[0] is { Bank: 2000, ID: 0 } && BitConverter.ToInt32(lines[0].ArgData, 4) == fall.ID && port.PoseSwaps == 3,
+            "the script's fall line starts the fall's event");
+    }
+
+    private static void ObjectBreakRows()
+    {
+        var def = new PARAMDEF { ParamType = "ASSET_GEOMETORY_PARAM_ST", DataVersion = 1 };
+        foreach (var (type, name) in new[] { (PARAMDEF.DefType.u8, "behaviorType"), (PARAMDEF.DefType.s16, "hp"), (PARAMDEF.DefType.u16, "defense"),
+                     (PARAMDEF.DefType.f32, "FragmentInvisibleWaitTime"), (PARAMDEF.DefType.f32, "FragmentInvisibleTime") })
+            def.Fields.Add(new PARAMDEF.Field(def, type, name) { Default = name == "hp" ? -1 : 0 });
+        foreach (var name in new[] { "isBreakByPlayerCollide", "isAnimBreak", "isLadder", "isMoveObj" })
+            def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, name) { BitSize = 1 });
+        var param = new PARAM { ParamType = def.ParamType, Rows = [new PARAM.Row(ObjectPort.TemplateRow, "stone ruin", def)] };
+        var port = ObjectPort.ForRows(
+        [
+            new ObjectPort.Asset { Ds3Model = "o373016", Index = 0, Name = "AEG920_000", Converted = true, Collision = true, Breaks = true, Breakable = true, Hp = 1, Defense = 0 },
+            new ObjectPort.Asset { Ds3Model = "o381034", Index = 1, Name = "AEG920_001", Converted = true, Collision = true, Breaks = true, Breakable = true, Hp = 1, Defense = 90, BreakByPlayerCollide = true },
+            new ObjectPort.Asset { Ds3Model = "o389041", Index = 2, Name = "AEG920_002", Converted = true, Breakable = true, Hp = 999 },
+            new ObjectPort.Asset { Ds3Model = "o302590", Index = 3, Name = "AEG920_003", Converted = true, Collision = true },
+        ]);
+        port.AddRows(param, null);
+        var chair = param[920000];
+        var wall = param[920001];
+        Expect((short)chair["hp"].Value == 1 && (ushort)wall["defense"].Value == 90 && (byte)wall["isBreakByPlayerCollide"].Value == 1 && (byte)chair["isBreakByPlayerCollide"].Value == 0,
+            "DS3's hit points, defence and break-by-collide");
+        Expect((byte)chair["behaviorType"].Value == 0 && (float)chair["FragmentInvisibleWaitTime"].Value == 1.5f && (float)chair["FragmentInvisibleTime"].Value == 3f,
+            "Elden Ring's crate settings (behaviorType 0, pieces fade)");
+        Expect((short)param[920002]["hp"].Value == -1 && (short)param[920003]["hp"].Value == -1 && (byte)param[920003]["behaviorType"].Value == 1,
+            "an object that breaks by animation, and a still one, never break");
+
+        var objbnd = new BND4();
+        objbnd.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 200, @"N:\o380015.flver", new FLVER2().Write()));
+        objbnd.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 201, @"N:\o381015.flver", new FLVER2().Write()));
+        objbnd.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 300, @"N:\o381015.hkx", []));
+        Expect(ObjectPort.MainModelFile(objbnd, "o381015").ID == 200 && ObjectPort.IsPieceFile(objbnd.Files[1], "o381015", ".flver")
+               && !ObjectPort.IsPieceFile(objbnd.Files[2], "o381015", ".hkx") && ObjectPort.IsPieceFile(new BinderFile(Binder.FileFlags.Flag1, 999, @"N:\o373016_1.hkx", []), "o373016", ".hkx"),
+            "the whole model is 200 when the object's name sits on the pieces (201); pieces by ID or by _1");
+
+        var root = new HKLib.hk2018.hkRootLevelContainer();
+        var system = new HKLib.hk2018.hknpPhysicsSystemData();
+        system.m_bodyCinfos.Add(new HKLib.hk2018.hknpPhysicsSystemData.bodyCinfoWithAttachment { m_name = "o373016_1_00" });
+        system.m_bodyCinfos.Add(new HKLib.hk2018.hknpPhysicsSystemData.bodyCinfoWithAttachment { m_name = "o373016_1_01" });
+        var scene = new HKLib.hk2018.hknpPhysicsSceneData();
+        scene.m_systemDatas.Add(system);
+        root.m_namedVariants.Add(new HKLib.hk2018.hkRootLevelContainer.NamedVariant { m_name = "Physics Scene Data", m_className = "hknpPhysicsSceneData", m_variant = scene });
+        Expect(ObjectPort.FallingBodies(root) == 2 && system.m_bodyCinfos.All(b => b.m_motionType == 2 && b.m_mass == 1 && b.m_motionId == 0x7FFFFFFF)
+               && system.m_motionProperties.Count == 2 && system.m_bodyCinfos[1].m_motionPropertiesId == 1 && system.m_motionProperties[1].m_gravityFactor == 1,
+            "every piece body falls freely with its own motion properties");
     }
 
     private static void DefVersionFit()
