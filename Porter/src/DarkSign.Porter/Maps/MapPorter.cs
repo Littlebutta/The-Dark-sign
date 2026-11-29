@@ -1937,6 +1937,8 @@ public static class MapPorter
         {
             setupNote = $"DS3 setup: FAILED ({ex.Message}); DS3's new-game flags stay off";
         }
+        // The Smithing Choice item's events (UpgradeChoice): pairs from port-weapons' goods port.
+        var upgradeNote = UpgradeChoice.AddTo(common, ctx);
         // The rest of DS3's common.emevd (Ds3Common): rewards, covenants, endings and the like, in a DS3 run only.
         string commonNote;
         try
@@ -1969,6 +1971,6 @@ public static class MapPorter
                + $"{arenas.Count} boss arena warps ({string.Join(", ", arenas.Select(a => $"{a.Name} flag {BossArenas.RequestFlag(a.Index)}"))}); "
                + $"{cutscenes.Count} F1 cutscene events ({string.Join(", ", cutscenes.Select(c => $"{c.ErName} {c.Label} flag {CutsceneMenu.RequestFlag(c.Index)}"))})"
                + $"; {respawnWarps} warps into ported maps clear the respawn flag {BonfireRespawn.FollowsFlag} first"
-               + "\n  " + setupNote + "\n  " + commonNote;
+               + "\n  " + setupNote + "\n  " + commonNote + "\n  " + upgradeNote;
     }
 }
