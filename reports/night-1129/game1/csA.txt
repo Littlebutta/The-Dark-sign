@@ -1,0 +1,5 @@
+﻿9:13:41 PM start: started (try 0) god=on
+9:14:54 PM intro s34_01_0010 y=469 notches=4 played  alive=True
+9:18:17 PM phase2 s34_01_0000 NOT PLAYED hit s34_01_0010 at 469; hit s34_01_0010 at 469; hit s34_01_0010 at 470; 
+9:19:30 PM abyss s33_00_0010 y=426 notches=15 played  alive=True
+9:19:36 PM end
