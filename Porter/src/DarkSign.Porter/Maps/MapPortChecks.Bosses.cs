@@ -102,10 +102,9 @@ public static partial class MapPortChecks
         e.Instructions.Add(new EMEVD.Instruction(2000, 0, new object[] { 0, 13805900u, 13800500, 3801830, 3802830, 13805835, 0, 0 }));
         script.Events.Add(e);
         var starts = BossArenas.OtherStarts(script, []);
-        Expect(starts.Count == 2, $"{starts.Count} starts");
+        Expect(starts.Count == 1, $"{starts.Count} starts (a fog wall and music alone, Wolnir, is not a start)");
         Expect(starts[0].SequenceEqual(new[] { 13800830, 3801830, 3802830, 13805835, 3801830, 3800830, 0, 0 }), "own start event: " + string.Join(",", starts[0]));
-        Expect(starts[1].SequenceEqual(new[] { 13800800, 3801800, 3802800, 13805805, 3801800, 0, 0, 0 }), "fog wall and music: " + string.Join(",", starts[1]));
-        Expect(BossArenas.OtherStarts(script, [[13800830, 0, 0, 0, 0, 0, 0, 0]]).Count == 1, "a fight the common event already starts is not found twice");
+        Expect(BossArenas.OtherStarts(script, [[13800830, 0, 0, 0, 0, 0, 0, 0]]).Count == 0, "a fight the common event already starts is not found twice");
     }
 
     private static void BossArenaFind()
