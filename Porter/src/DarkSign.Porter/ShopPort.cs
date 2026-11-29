@@ -13,7 +13,9 @@ public static class ShopPort
     private const int NewShopStart = 130000;
     private const int OpenShopBank = 1, OpenShopCommand = 22;
 
-    public static int Write(PorterContext ctx, GameArchives er, PARAM shop, PARAM ds3Weapons, IEnumerable<WeaponPlan> plans)
+    /// <param name="goods">Other ported items to sell after the weapons: (Elden Ring ID, ShopLineupParam equipType, price).</param>
+    public static int Write(PorterContext ctx, GameArchives er, PARAM shop, PARAM ds3Weapons, IEnumerable<WeaponPlan> plans,
+        IReadOnlyList<(int Id, byte EquipType, int Price)>? goods = null)
     {
         var byId = shop.Rows.ToDictionary(r => r.ID);
         var kale = Enumerable.Range(KaleShopStart, KaleShopEnd - KaleShopStart + 1)
@@ -26,7 +28,8 @@ public static class ShopPort
         var template = kale[0];
         // The talk scripts open one contiguous ID range, so the whole new lineup must be free of Elden Ring's rows
         // (a duplicate ID breaks the param): from 130000, the first free block of 1000 that holds it.
-        int count = kale.Count + plans.Count(p => p.Status == "port");
+        goods ??= [];
+        int count = kale.Count + plans.Count(p => p.Status == "port") + goods.Count;
         int start = NewShopStart;
         while (byId.Keys.Any(id => id >= start && id < start + count))
             start += 1000;
@@ -41,6 +44,17 @@ public static class ShopPort
             row["equipType"].Value = (byte)0; // weapon
             row["value"].Value = Price(ds3Weapons[plan.Ds3Id]!);
             row["sellQuantity"].Value = (short)-1; // unlimited
+            row["eventFlag_forStock"].Value = 0u;
+            row["eventFlag_forRelease"].Value = 0u;
+            shop.Rows.Add(row);
+        }
+        foreach (var (id, equipType, price) in goods)
+        {
+            var row = CopyRow(template, next++, shop);
+            row["equipId"].Value = id;
+            row["equipType"].Value = equipType;
+            row["value"].Value = price;
+            row["sellQuantity"].Value = (short)-1;
             row["eventFlag_forStock"].Value = 0u;
             row["eventFlag_forRelease"].Value = 0u;
             shop.Rows.Add(row);

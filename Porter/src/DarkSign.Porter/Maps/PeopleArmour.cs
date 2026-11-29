@@ -113,7 +113,7 @@ public sealed class PeopleArmour
     public static PeopleArmour Plan(PARAM ds3CharaInit, PARAM ds3Protector, IEnumerable<int> charaInits, Func<int, bool> takenModel)
     {
         var plan = new PeopleArmour();
-        int next = FirstModel;
+        var numbers = ModelNumbers(ds3Protector, takenModel);
         foreach (var id in charaInits.Where(i => i > 0).Distinct().Order())
         {
             if (ds3CharaInit[id] is not { } row)
@@ -136,18 +136,37 @@ public sealed class PeopleArmour
                     pieces.Add(null);
                     continue;
                 }
-                if (!plan._models.ContainsKey(model))
-                {
-                    while (takenModel(next))
-                        next++;
-                    plan._models[model] = next++;
-                }
+                plan._models[model] = numbers[model];
                 pieces.Add(new Piece(protector, category, model, p.Name ?? "", Ds3Hides(p)));
             }
             plan._looks[id] = new Look(id, row.Name ?? "", Cell(row, "NpcPlayerSex"), pieces, WeaponSlots.Select(w => Cell(row, w.Field)).ToList());
         }
         return plan;
     }
+
+    /// <summary>
+    /// The new model number of every DS3 armour model a body-slot row names: DS3's numbers in rising order from
+    /// <see cref="FirstModel"/>, stepping over the numbers Elden Ring ships (<paramref name="takenModel"/>). The same
+    /// for the people's looks (port-maps) and the armour the player wears (<see cref="ArmourPort"/>, port-weapons),
+    /// which run side by side and so can't hand each other a list. Up to 1.0.753 a set's number was its place among
+    /// the sets the placed people wear.
+    /// </summary>
+    public static Dictionary<int, int> ModelNumbers(PARAM ds3Protector, Func<int, bool> takenModel)
+    {
+        var numbers = new Dictionary<int, int>();
+        int next = FirstModel;
+        foreach (var model in ds3Protector.Rows.Where(r => Slots.Any(s => s.Category == Cell(r, "equipModelCategory")))
+                     .Select(r => Cell(r, "equipModelID")).Where(m => m > 0).Distinct().Order())
+        {
+            while (takenModel(next))
+                next++;
+            numbers[model] = next++;
+        }
+        return numbers;
+    }
+
+    /// <summary>Whether Elden Ring ships an armour model number in any slot (<paramref name="erHas"/>: an archive path exists).</summary>
+    public static Func<int, bool> TakenModel(Func<string, bool> erHas) => n => Slots.Any(slot => erHas(PartsPath(slot.Prefix, 'm', n, false)));
 
     /// <summary>A plan with only model numbers (checks and diagnostics).</summary>
     public static PeopleArmour WithModels(params (int Ds3, int Mine)[] models)
@@ -216,13 +235,21 @@ public sealed class PeopleArmour
     }
 
     /// <summary>Converts and writes every planned model (male and female, high and low detail); returns the report line.</summary>
-    public string WriteModels(PorterContext ctx, GameArchives ds3, GameArchives er, List<Enemies.ChrMaterial> materials)
+    /// <param name="built">A piece port-weapons already gave its model and row (<see cref="ArmourPort"/>): nothing is written for it.</param>
+    public string WriteModels(PorterContext ctx, GameArchives ds3, GameArchives er, List<Enemies.ChrMaterial> materials, Func<Piece, bool>? built = null)
     {
         var pieces = _looks.Values.SelectMany(l => l.Pieces).OfType<Piece>().DistinctBy(p => p.Ds3Protector).ToList();
-        int written = 0, failed = 0, shared = 0;
+        int written = 0, failed = 0, shared = 0, already = 0;
         foreach (var group in pieces.GroupBy(p => (p.Category, p.Ds3Model)))
         {
             var (category, ds3Model) = group.Key;
+            if (built is not null && group.All(built))
+            {
+                foreach (var p in group)
+                    _converted.Add(p.Ds3Protector);
+                already += group.Count();
+                continue;
+            }
             var prefix = Prefix(category);
             var newModel = _models[ds3Model];
             try
@@ -266,7 +293,7 @@ public sealed class PeopleArmour
                 Notes.Add($"armour {prefix}_{ds3Model:D4} ({string.Join(", ", group.Select(p => p.Name).Distinct())}): not converted ({e.GetType().Name}: {e.Message}); people wearing it go without that piece");
             }
         }
-        return $"people armour: {written} armour binders written for {pieces.Count} DS3 armour pieces ({_converted.Count} converted, {failed} DS3 models failed; {shared} taken from the other sex's file because DS3's own holds no model)";
+        return $"people armour: {written} armour binders written for {pieces.Count} DS3 armour pieces ({_converted.Count} converted, {failed} DS3 models failed; {shared} taken from the other sex's file because DS3's own holds no model; {already} pieces already ported with the player's armour)";
     }
 
     /// <summary>DS3's hide flags of a protector row (Mask00-95), or null when the row has none.</summary>

@@ -51,6 +51,8 @@ const string Usage = """
       enemy-selftest               offline checks of the enemy porter (templates, IDs, skin indices, chr map, TAE merge, effects, SpEffects, sound events)
       moveset-selftest             offline checks of how behaviour animation IDs are shared out among the ported movesets
       arts-selftest                offline checks of the weapon art port (hks patch, skill names)
+      spells-selftest              offline checks of the spell port (IDs, FP costs, cast events)
+      spells-plan                  dry run of the spell rows on the regulations only (no archives, no casts)
       anim-selftest                offline checks of the bone retargeting (rest-pose corrections) and spline rotation rewrite
       weapon-diag bones            how each shared player bone rests in both games and how its DS3 rotation is carried over
       effects-selftest             offline checks of the effect visual, bullet and resident effect ports
@@ -60,6 +62,7 @@ const string Usage = """
       cutscene-test [names]        convert DS3 cutscenes into Work\\scratch\\cutscenes (not the mod) and check every result
       cutscene-diag [names]        compare converted DS3 cutscenes with Elden Ring's own timelines (fields, parameters, cut lengths)
       event-coverage <ds3.emedf.json> <er.emedf.json>  which DS3 event instructions convert to Elden Ring, and how
+      armour-plan                  dry run of the DS3 armour port on the two regulations: Work\\reports\\armour-plan.tsv and armour-rows.tsv
       port-enemies                 port DS3's enemies only (port-maps does this too) and check what the game will load
       rings-plan                   dry run of the DS3 ring port on the two regulations: every ring, its effect's fields, what reached Elden Ring
       drops-plan                   dry run of the DS3 enemy drops on the two regulations: every lot, mapping and unported item
@@ -128,6 +131,8 @@ try
         return DarkSign.Porter.Maps.ObjectCollisionDiag.Run(argList.Skip(2).ToList());
     if (argList[0].Equals("moveset-selftest", StringComparison.OrdinalIgnoreCase))
         return ClipBudget.SelfTest();
+    if (argList[0].Equals("spells-selftest", StringComparison.OrdinalIgnoreCase))
+        return SpellPort.SelfTest() + MovesetPort.SpellSelfTest() == 0 ? 0 : 1;
     if (argList[0].Equals("arts-selftest", StringComparison.OrdinalIgnoreCase))
         return ArtSelfTest.Run();
     if (argList[0].Equals("anim-selftest", StringComparison.OrdinalIgnoreCase))
@@ -158,6 +163,7 @@ try
         "port-enemies" => DarkSign.Porter.Enemies.ChrPort.Run(ctx),
         "drops-plan" => DarkSign.Porter.Enemies.DropPort.Plan(ctx),
         "rings-plan" => RingPlan.Run(ctx),
+        "armour-plan" => ArmourPort.PlanCommand(ctx),
         "enemy-diag" => DarkSign.Porter.Enemies.EnemyDiag.Run(ctx, argList[1..]),
         "map-survey" => DarkSign.Porter.Maps.MapSurvey.Run(ctx, argList[1..]),
         "cutscene-survey" => DarkSign.Porter.Maps.CutsceneSurvey.Run(ctx, argList[1..]),
@@ -184,6 +190,7 @@ try
         "explore-fx-sound" => FxSoundExplore.Run(ctx),
         "effect-models" => EffectModelSurvey.Run(ctx, argList[1..]),
         "effect-refs" => EffectRefsReport.Run(ctx, argList[1..]),
+        "spells-plan" => SpellPort.DryRun(ctx),
         "check-sound-bank" => SoundBankCheck.Run(ctx),
         "sound-probe" => SoundProbe.Run(ctx, argList[1..]),
         "sound-limits" => SoundLimits.Run(ctx, argList[1..]),
