@@ -17,6 +17,12 @@ public static class ItemText
         ["ProtectorName"] = ["防具名", "ProtectorName"],
         ["AccessoryName"] = ["アクセサリ名", "AccessoryName"],
         ["GoodsName"] = ["アイテム名", "GoodsName"],
+        ["GoodsInfo"] = ["アイテム説明", "GoodsInfo"],
+        ["GoodsCaption"] = ["アイテムうんちく", "GoodsCaption"],
+        ["ProtectorInfo"] = ["防具説明", "ProtectorInfo"],
+        ["ProtectorCaption"] = ["防具うんちく", "ProtectorCaption"],
+        ["AccessoryInfo"] = ["アクセサリ説明", "AccessoryInfo"],
+        ["AccessoryCaption"] = ["アクセサリうんちく", "AccessoryCaption"],
         ["GemName"] = ["GemName"],
         // Elden Ring: Sites of Grace and region names (the randomizer's area lookup).
         ["PlaceName"] = ["PlaceName"],

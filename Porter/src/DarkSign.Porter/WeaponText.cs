@@ -11,23 +11,13 @@ public static class WeaponText
     private const string Binder = "/msg/engus/item_dlc02.msgbnd.dcx";
     private const int WeaponNameDlc02 = 410, WeaponCaptionDlc02 = 412;
 
-    /// <summary>Writes the text and returns the new names by weapon ID.</summary>
-    public static Dictionary<int, string> Write(PorterContext ctx, GameArchives er, GameArchives ds3, IEnumerable<WeaponPlan> plans,
-        PARAM erWeapons)
+    /// <summary>Adds the weapons' names and captions to <paramref name="run"/>'s text and returns the new names by weapon ID.</summary>
+    public static Dictionary<int, string> Write(ItemPortRun run, IEnumerable<WeaponPlan> plans, PARAM erWeapons)
     {
-        var erNames = ItemText.Load(er, "WeaponName");
-        var ds3Captions = ItemText.Load(ds3, "WeaponCaption");
+        var erNames = ItemText.Load(run.ErArchives, "WeaponName");
+        var ds3Captions = ItemText.Load(run.Ds3Archives, "WeaponCaption");
         var ids = erWeapons.Rows.Select(r => r.ID).ToHashSet();
-
-        var (bytes, compression) = er.ReadWithCompression(Binder);
-        var bnd = BND4.Read(bytes);
-        // By name first (WeaponName_dlc02.fmg, WeaponCaption_dlc02.fmg); the binder IDs are only a fallback, since a
-        // wrong ID put the names in another text file and the weapons showed none.
-        var nameFile = Fmg(bnd, "WeaponName_dlc02", WeaponNameDlc02);
-        var captionFile = Fmg(bnd, "WeaponCaption_dlc02", WeaponCaptionDlc02);
-        var names = FMG.Read(nameFile.Bytes);
         var added = new Dictionary<int, string>();
-        var captions = FMG.Read(captionFile.Bytes);
 
         foreach (var plan in plans.Where(p => p.Status == "port"))
         {
@@ -42,21 +32,48 @@ public static class WeaponText
                 var name = templateName.Length > 0 && pattern.Contains(templateName)
                     ? pattern.Replace(templateName, plan.Name)
                     : plan.Name;
-                names.Entries.Add(new FMG.Entry(plan.NewId.Value + offset, name));
+                run.AddText("WeaponName_dlc02", plan.NewId.Value + offset, name);
                 added[plan.NewId.Value + offset] = name;
-                if (caption is not null)
-                    captions.Entries.Add(new FMG.Entry(plan.NewId.Value + offset, caption));
+                run.AddText("WeaponCaption_dlc02", plan.NewId.Value + offset, caption);
             }
         }
-
-        nameFile.Bytes = names.Write();
-        captionFile.Bytes = captions.Write();
-        File.WriteAllBytes(ctx.ModPath("msg", "engus", "item_dlc02.msgbnd.dcx"), DCX.Compress(bnd.Write(), compression));
         return added;
     }
 
+    /// <summary>
+    /// Writes every item port's text into the DLC02 item binder's *_dlc02 files (which ship almost empty, so no Elden
+    /// Ring text is touched) as one file in the mod. Files are found by name (WeaponName_dlc02.fmg ...); the binder IDs
+    /// are only a fallback, since a wrong ID once put the names in another text file and the weapons showed none.
+    /// </summary>
+    public static void WriteMod(ItemPortRun run)
+    {
+        var (bytes, compression) = run.ErArchives.ReadWithCompression(Binder);
+        var bnd = BND4.Read(bytes);
+        int entries = 0;
+        foreach (var (stem, texts) in run.Text.OrderBy(t => t.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            var file = Fmg(bnd, stem, KnownIds.GetValueOrDefault(stem, -1));
+            var fmg = FMG.Read(file.Bytes);
+            foreach (var (id, text) in texts.OrderBy(t => t.Key))
+            {
+                fmg.Entries.RemoveAll(e => e.ID == id);
+                fmg.Entries.Add(new FMG.Entry(id, text));
+                entries++;
+            }
+            fmg.Entries.Sort((a, b) => a.ID.CompareTo(b.ID));
+            file.Bytes = fmg.Write();
+        }
+        File.WriteAllBytes(run.Ctx.ModPath("msg", "engus", "item_dlc02.msgbnd.dcx"), DCX.Compress(bnd.Write(), compression));
+        Console.WriteLine($"text: {entries} entries in {run.Text.Count} item text files");
+    }
+
+    private static readonly Dictionary<string, int> KnownIds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["WeaponName_dlc02"] = WeaponNameDlc02, ["WeaponCaption_dlc02"] = WeaponCaptionDlc02,
+    };
+
     private static BinderFile Fmg(BND4 bnd, string stem, int id) =>
         bnd.Files.FirstOrDefault(f => Path.GetFileNameWithoutExtension(ItemText.Leaf(f.Name)).Equals(stem, StringComparison.OrdinalIgnoreCase))
-        ?? bnd.Files.FirstOrDefault(f => f.ID == id)
+        ?? bnd.Files.FirstOrDefault(f => id >= 0 && f.ID == id)
         ?? throw new InvalidDataException($"{Binder} has no {stem}.fmg (ID {id})");
 }
