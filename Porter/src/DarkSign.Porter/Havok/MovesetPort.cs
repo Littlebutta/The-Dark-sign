@@ -152,7 +152,46 @@ public static partial class MovesetPort
         return true;
     }
 
-    private static int _taeEffectEvents, _bulletEvents;
+    private static int _taeEffectEvents, _bulletEvents, _guardWindows, _guardMoves, _guardUnmapped;
+
+    /// <summary>TAE JumpTable (type 0) ID both games open while a move guards; its argument (offset 8) is the guard's
+    /// behaviour judge.</summary>
+    internal const int GuardJumpTable = 3;
+
+    /// <summary>
+    /// DS3 guard judge -> Elden Ring's, read from the guard animations both games share (c0000 a00 19000: DS3 430,
+    /// Elden Ring 460; shield sections a10-a16 19000: DS3 440, Elden Ring 470). DS3's 600 (parry moves) has no proven
+    /// Elden Ring twin and is left out (counted in the build log).
+    /// </summary>
+    internal static readonly Dictionary<int, int> GuardJudges = new() { [430] = 460, [440] = 470 };
+
+    /// <summary>
+    /// The guard windows a ported move opens: DS3's own (JumpTable 3, judge mapped to Elden Ring's), else none. JumpTables
+    /// come from the Elden Ring template (BehaviourTypes), so a DS3 move that guards kept its template's guard window or,
+    /// when the template doesn't guard, none: the Giant Door Shield's Lockout (DS3 a250, guarding 0-4.8 s of its stance)
+    /// was built on Elden Ring's stance art a614, which never guards, so the stance blocked nothing ("the block doesn't
+    /// seem to work all that well", 2026-11-29). Null when the DS3 move has no guard window (the template's stays).
+    /// </summary>
+    internal static List<TAE.Event>? Ds3GuardWindows(IEnumerable<TAE.Event> ds3Events, TAE.Event? layout, TAE.EventGroup? group)
+    {
+        List<TAE.Event>? result = null;
+        foreach (var e in ds3Events.Where(e => e.Type == 0))
+        {
+            var bytes = e.GetParameterBytes(false);
+            if (bytes.Length < 12 || BitConverter.ToInt32(bytes, 0) != GuardJumpTable)
+                continue;
+            if (!GuardJudges.TryGetValue(BitConverter.ToInt32(bytes, 8), out var judge))
+            {
+                _guardUnmapped++;
+                continue;
+            }
+            var copy = layout?.GetParameterBytes(false) is { Length: >= 12 } l ? (byte[])l.Clone() : (byte[])bytes.Clone();
+            BitConverter.GetBytes(GuardJumpTable).CopyTo(copy, 0);
+            BitConverter.GetBytes(judge).CopyTo(copy, 8);
+            (result ??= []).Add(new TAE.Event(e.StartTime, e.EndTime, 0, e.Unk04, copy, false) { Group = group });
+        }
+        return result;
+    }
     private const int BulletEvent = 2;
     /// <summary>The parameter lengths of Elden Ring's own bullet events (empty: bullets off, DS3's are not copied).</summary>
     private static HashSet<int> ErBulletLengths = [];
@@ -226,7 +265,7 @@ public static partial class MovesetPort
         Console.WriteLine($"moveset: DS3 parry judges {string.Join(" ", Ds3ParryJudges.Order())} -> Elden Ring {ErParryJudge}");
         TaeEffects = spEffects;
         EngineEffects = HksEffectIds(spEffects is null ? null : LoadHks(ctx));
-        _taeEffectEvents = _bulletEvents = 0;
+        _taeEffectEvents = _bulletEvents = _guardWindows = _guardMoves = _guardUnmapped = 0;
         ErBulletLengths = [];
         // Param changes wait until every file is written, so a failure leaves the weapons on their template moveset.
         var pointWeapons = new List<Action>();
@@ -852,6 +891,8 @@ public static partial class MovesetPort
                 artResult = new ArtResult(0, 0, [], []);
             }
         }
+        Console.WriteLine($"moveset: guard windows: {_guardMoves} ported moves (movesets and arts) guard where DS3's do ({_guardWindows} windows, " +
+                          $"judges {string.Join(" ", GuardJudges.Select(g => $"{g.Key}->{g.Value}"))}); {_guardUnmapped} DS3 guard windows with another judge left out");
         ArtNames = artResult.Names;
         var timingReport = ctx.WorkPath("reports", "moveset-timing.tsv");
         Directory.CreateDirectory(Path.GetDirectoryName(timingReport)!);
@@ -1141,8 +1182,25 @@ public static partial class MovesetPort
         var ds3Charge = ds3Events.Where(e => e.Type == 67 && FirstInt(e) is not null).GroupBy(e => FirstInt(e)!.Value)
             .ToDictionary(g => g.Key, g => g.OrderBy(e => e.StartTime).ToList());
         var chargeUsed = new HashSet<int>();
+        var jumpLayout = erEvents.FirstOrDefault(e => e.Type == 0 && e.Group is not null && e.GetParameterBytes(false).Length >= 12);
+        TAE.EventGroup? jumpGroup = jumpLayout?.Group;
+        if (jumpGroup is null && !TryGroup(0, out jumpGroup))
+        {
+            jumpGroup = new TAE.EventGroup(0);
+            anim.EventGroups.Add(jumpGroup);
+            groupOf[0] = jumpGroup;
+        }
+        var guards = Ds3GuardWindows(ds3Events, jumpLayout, jumpGroup);
+        if (guards is not null)
+        {
+            merged.AddRange(guards);
+            _guardWindows += guards.Count;
+            _guardMoves++;
+        }
         foreach (var e in kept.Where(e => BehaviourTypes.Contains(e.Type)))
         {
+            if (guards is not null && e.Type == 0 && IsGuardWindow(e))
+                continue;
             if (e.Type == 67 && FirstInt(e) is { } charge && ds3Charge.TryGetValue(charge, out var own))
             {
                 if (chargeUsed.Add(charge))
@@ -1285,6 +1343,9 @@ public static partial class MovesetPort
         events.GroupBy(e => e.Type).ToDictionary(g => g.Key, g => g.Select(e => e.GetParameterBytes(false).Length).ToHashSet());
 
     private static bool ErOwned(int type) => EldenRingOnlyTypes.Contains(type);
+
+    private static bool IsGuardWindow(TAE.Event e) =>
+        e.Type == 0 && e.GetParameterBytes(false) is { Length: >= 4 } b && BitConverter.ToInt32(b, 0) == GuardJumpTable;
 
     private static TAE.Event Shifted(TAE.Event e, float shift) =>
         new(Math.Max(0, e.StartTime + shift), Math.Max(0, e.EndTime + shift), e.Type, e.Unk04,

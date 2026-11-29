@@ -238,13 +238,13 @@ public static class Commands
             using var _ = Timing.Stage("icons (side by side)");
             IconPort.Write(ctx, erArchives, ds3Archives, iconEntries);
         });
+        var holds = WeaponHold.Plan(erArchives, ds3Archives, erStore, ds3Store, plans);
         using (Timing.Stage("models"))
-            PortWeaponModels(ctx, erArchives, ds3Archives, plans, ds3, erWeapons,
-                WeaponHold.Plan(erArchives, ds3Archives, erStore, ds3Store, plans));
+            PortWeaponModels(ctx, erArchives, ds3Archives, plans, ds3, erWeapons, holds);
         try
         {
             using var _ = Timing.Stage("model positions");
-            AbsorpPort.Apply(erArchives, ds3Archives, erStore, ds3Store, plans);
+            AbsorpPort.Apply(erArchives, ds3Archives, erStore, ds3Store, plans, holds);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {

@@ -22,7 +22,8 @@ public static class AbsorpPort
     private const int LeftWeaponDummy = 21;
     // Friede's second scythe (see Apply): DS3's layout (second scythe on the back, two-handed too) plus the left hand
     // as model 1's hang slot, where the art moves it with the 712 move Elden Ring's own arts make (ChangeType 3).
-    public static void Apply(GameArchives erArchives, GameArchives ds3Archives, ParamStore er, ParamStore ds3, IReadOnlyList<WeaponPlan> plans)
+    public static void Apply(GameArchives erArchives, GameArchives ds3Archives, ParamStore er, ParamStore ds3, IReadOnlyList<WeaponPlan> plans,
+        IReadOnlyDictionary<WeaponPlan, WeaponHold.Hold>? holds = null)
     {
         var erWeapons = er.Get("EquipParamWeapon")!;
         var ds3Weapons = ds3.Get("EquipParamWeapon")!;
@@ -41,6 +42,12 @@ public static class AbsorpPort
         var erGrips = erWeapons.Rows.SelectMany(r => new[] { r["wepmotionOneHandId"], r["wepmotionBothHandId"] })
             .Where(c => c is not null).Select(c => Convert.ToInt32(c!.Value)).ToHashSet();
         var notes = new List<string>();
+        // A split shield's models are turned for the hand each is held in (WeaponHold): its slots elsewhere on the body
+        // take the Elden Ring dummy that holds the turned model closest to DS3's pose (FitToTurn).
+        var erFrames = holds is { Count: > 0 } ? WeaponHold.PlayerFrames(erArchives) : [];
+        var ds3Frames = holds is { Count: > 0 } ? WeaponHold.PlayerFrames(ds3Archives) : [];
+        var erSpots = holds is { Count: > 0 } ? PlayerDummies(erArchives) : [];
+        var refits = new List<string>();
         foreach (var plan in plans.Where(p => p.Status == "port"))
         {
             var ds3Row = ds3Weapons[plan.Ds3Id]!;
@@ -62,16 +69,20 @@ public static class AbsorpPort
             // Friede's scythe, paired swords, twinblades, fists); weapons with a plain sheath part keep the behaviour
             // that already worked (template bytes).
             bool ds3Display = HasDs3Display(source) && Convert.ToInt32(source["Unk23"]!.Value) == 2;
+            var hold = holds?.GetValueOrDefault(plan);
             for (int k = 0; k < Math.Min(models, 4); k++)
             {
+                Func<int, int, int>? fit = hold is { MatchShape: false } && hold.PartTurns.TryGetValue(k, out var turn)
+                    ? (d, e) => FitToTurn(turn, d, e, ds3Frames, erFrames, erSpots, $"{plan.Name} model {k}", refits)
+                    : null;
                 // Same struct in both games, field for field: Elden Ring's per-model block (right, left, both,
                 // leftHang, rightHang) is DS3's (OneHand 2k, OneHand 2k+1, BothHand k, Shealth 2k, Shealth 2k+1).
-                Set(row, $"right_{k}", Ds3(source, "OneHandDamipolyId", 2 * k), map, unmapped);
-                Set(row, $"left_{k}", Ds3(source, "OneHandDamipolyId", 2 * k + 1), map, unmapped);
-                Set(row, $"both_{k}", Ds3(source, "BothHandDamipolyId", k), map, unmapped);
-                Set(row, $"leftBoth_{k}", Ds3(source, "BothHandDamipolyId", 4 + k), map, unmapped);
-                Set(row, $"leftHang_{k}", Ds3(source, "ShealthDamipolyId", 2 * k), map, unmapped);
-                Set(row, $"rightHang_{k}", Ds3(source, "ShealthDamipolyId", 2 * k + 1), map, unmapped);
+                Set(row, $"right_{k}", Ds3(source, "OneHandDamipolyId", 2 * k), map, unmapped, fit);
+                Set(row, $"left_{k}", Ds3(source, "OneHandDamipolyId", 2 * k + 1), map, unmapped, fit);
+                Set(row, $"both_{k}", Ds3(source, "BothHandDamipolyId", k), map, unmapped, fit);
+                Set(row, $"leftBoth_{k}", Ds3(source, "BothHandDamipolyId", 4 + k), map, unmapped, fit);
+                Set(row, $"leftHang_{k}", Ds3(source, "ShealthDamipolyId", 2 * k), map, unmapped, fit);
+                Set(row, $"rightHang_{k}", Ds3(source, "ShealthDamipolyId", 2 * k + 1), map, unmapped, fit);
                 if (ds3Display)
                 {
                     // DS3's unnamed bytes Unk22-25 are wepInvisibleType_0-3 and Unk30-53 the 24 dispPosType bytes:
@@ -142,7 +153,7 @@ public static class AbsorpPort
             if (paired)
                 pairedCount++;
             added++;
-            if (plan.Ds3Id is 10180000 or 16160000 or 16000000 || added <= 3)
+            if (plan.Ds3Id is 10180000 or 16160000 or 16000000 or 16120000 || added <= 3)
                 notes.Add($"{plan.Name}: {models} models, row {row.ID} from DS3 {ds3AbsorpId} on template {templateAbsorpId}: " +
                           string.Join(" ", Enumerable.Range(0, Math.Min(models, 4)).Select(k =>
                               $"m{k} R{row[$"right_{k}"].Value} L{row[$"left_{k}"].Value} 2H{row[$"both_{k}"].Value} L2H{row[$"leftBoth_{k}"].Value}" +
@@ -155,6 +166,9 @@ public static class AbsorpPort
                           "left hand only in the art, as its hang slot: rightHang 21, dispPosType_rightHang 1)");
         foreach (var note in notes.Take(12))
             Console.WriteLine("  " + note);
+        var distinct = refits.Distinct().ToList();
+        Console.WriteLine($"absorp: {distinct.Count} slots of split shields moved to the dummy that holds the model as turned for its hand" +
+                          (distinct.Count > 0 ? ": " + string.Join("; ", distinct.Take(16)) : ""));
     }
 
     /// <summary>
@@ -192,7 +206,7 @@ public static class AbsorpPort
     private static int Ds3(PARAM.Row row, string field, int index) =>
         row[$"{field}{index}"] is { } cell ? Convert.ToInt32(cell.Value) : -1;
 
-    private static void Set(PARAM.Row row, string field, int ds3Dummy, Dictionary<int, int> map, SortedSet<int> unmapped)
+    private static void Set(PARAM.Row row, string field, int ds3Dummy, Dictionary<int, int> map, SortedSet<int> unmapped, Func<int, int, int>? fit = null)
     {
         if (ds3Dummy <= 0 || row[field] is not { } cell)
             return;
@@ -201,7 +215,38 @@ public static class AbsorpPort
             unmapped.Add(ds3Dummy);
             return;
         }
+        if (fit is not null)
+            erDummy = fit(ds3Dummy, erDummy);
         cell.Value = Convert.ChangeType(erDummy, cell.Value!.GetType());
+    }
+
+    /// <summary>Degrees a turned model may sit off DS3's pose on its matched dummy before another dummy is looked for.</summary>
+    internal const float FitTolerance = 30f;
+
+    /// <summary>
+    /// The Elden Ring dummy for a slot of a model baked with <paramref name="turn"/> (its hand hold, WeaponHold). DS3's
+    /// and Elden Ring's dummy frames differ by a different rotation on each dummy (c0000: 22 81°, 23 104°, 33 82°,
+    /// 34 105°, about different axes), so one baked turn holds a model right on one dummy only: the Giant Door Shield's
+    /// right door, turned for the back, was 160° off in the right hand. When the matched dummy leaves the model more than
+    /// <see cref="FitTolerance"/> off, the dummy on the same bone within <see cref="SameSpot"/> of it that holds the model
+    /// closest to DS3's pose is taken (the door on the back: 33 -> 113, 27° off, 4 cm away).
+    /// </summary>
+    internal static int FitToTurn(System.Numerics.Matrix4x4 turn, int ds3Dummy, int erDummy, IReadOnlyDictionary<int, WeaponHold.Frame> ds3Frames,
+        IReadOnlyDictionary<int, WeaponHold.Frame> erFrames, IReadOnlyDictionary<int, (string Bone, Vector3 Pos)> erSpots, string what, List<string> log)
+    {
+        if (!ds3Frames.TryGetValue(ds3Dummy, out var from) || !erFrames.TryGetValue(erDummy, out var onto) || !erSpots.TryGetValue(erDummy, out var spot))
+            return erDummy;
+        float now = WeaponHold.Residual(turn, from, onto);
+        if (now <= FitTolerance)
+            return erDummy;
+        var best = erFrames.Where(f => erSpots.TryGetValue(f.Key, out var s) && string.Equals(s.Bone, spot.Bone, StringComparison.OrdinalIgnoreCase)
+                                       && Vector3.Distance(s.Pos, spot.Pos) <= SameSpot)
+            .Select(f => (Id: f.Key, Off: WeaponHold.Residual(turn, from, f.Value), Dist: Vector3.Distance(erSpots[f.Key].Pos, spot.Pos)))
+            .OrderBy(c => c.Off).ThenBy(c => c.Dist).FirstOrDefault();
+        if (best.Off >= now - 1f)
+            return erDummy;
+        log.Add($"{what}: DS3 {ds3Dummy} -> {best.Id} instead of {erDummy} ({best.Off:0}° off DS3's pose instead of {now:0}°, {best.Dist * 100:0} cm apart)");
+        return best.Id;
     }
 
     /// <summary>How many models (FLVERs, not counting low-detail parts) a DS3 weapon part holds.</summary>
@@ -242,7 +287,7 @@ public static class AbsorpPort
         return map;
     }
 
-    private static Dictionary<int, (string Bone, Vector3 Pos)> PlayerDummies(GameArchives game)
+    internal static Dictionary<int, (string Bone, Vector3 Pos)> PlayerDummies(GameArchives game)
     {
         var result = new Dictionary<int, (string, Vector3)>();
         const string path = "/chr/c0000.chrbnd.dcx";

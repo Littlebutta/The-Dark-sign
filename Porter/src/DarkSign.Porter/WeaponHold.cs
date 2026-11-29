@@ -153,10 +153,15 @@ public static class WeaponHold
                 var parts = new List<string>();
                 for (int k = 0; k < Math.Min(models, 4); k++)
                 {
-                    int d = ds3Row[$"OneHandDamipolyId{2 * k + 1}"] is { } c ? Convert.ToInt32(c.Value) : -1;
+                    // The model is turned for the hand it is held in, not for its left-hand slot: a shield in the left
+                    // hand puts the Giant Door Shield's model 0 (the right door) on the back (DS3 dummy 33), and two-handing
+                    // or the art (Lockout) brings it to the right hand (dummy 22). Turned for the back, it sat 160° off in the
+                    // right hand ("one of the doors isn't oriented right", 2026-11-29). The slots on the body are then
+                    // matched to this turn by AbsorpPort (FitToTurn).
+                    var (d, slot) = HandSlot(ds3Row, k, ds3Frames);
                     // AbsorpPort leaves a slot it can't match at the template's value.
                     int e = d > 0 && placement.TryGetValue(d, out var m) ? m
-                        : templateRow[$"left_{k}"] is { } tc ? Convert.ToInt32(tc.Value) : -1;
+                        : templateRow[slot] is { } tc ? Convert.ToInt32(tc.Value) : -1;
                     var turn = d > 0 && ds3Frames.TryGetValue(d, out var from) && erFrames.TryGetValue(e, out var onto)
                                && Turn(from, onto) is { } t && Degrees(t) >= MinDegrees ? t : Matrix4x4.Identity;
                     turns[k] = turn;
@@ -192,11 +197,39 @@ public static class WeaponHold
         return result;
     }
 
+    /// <summary>
+    /// The DS3 dummy poly a split weapon's model k is held on in a hand, with the Elden Ring absorb field of that slot:
+    /// the left-hand slot first (a shield's own hand), then right hand, two-handed in the left, two-handed in the right.
+    /// A model no slot puts in a hand keeps its left-hand slot (the turn before 2026-11-29).
+    /// </summary>
+    internal static (int Dummy, string ErField) HandSlot(PARAM.Row ds3Absorp, int k, IReadOnlyDictionary<int, Frame> ds3Frames)
+    {
+        (string Ds3, string Er)[] slots =
+        [
+            ($"OneHandDamipolyId{2 * k + 1}", $"left_{k}"), ($"OneHandDamipolyId{2 * k}", $"right_{k}"),
+            ($"BothHandDamipolyId{4 + k}", $"leftBoth_{k}"), ($"BothHandDamipolyId{k}", $"both_{k}"),
+        ];
+        int Dummy(string field) => ds3Absorp[field] is { } c ? Convert.ToInt32(c.Value) : -1;
+        foreach (var (ds3Field, erField) in slots)
+            if (Dummy(ds3Field) is > 0 and var d && ds3Frames.TryGetValue(d, out var f) && HandBone(f.Bone))
+                return (d, erField);
+        return (Dummy(slots[0].Ds3), slots[0].Er);
+    }
+
+    /// <summary>
+    /// How far off a model turned by <paramref name="turn"/> sits on Elden Ring dummy frame <paramref name="er"/>, against
+    /// where DS3 holds it on <paramref name="ds3"/> (degrees). The model's world rotation is turn · R(er); DS3's is R(ds3).
+    /// </summary>
+    public static float Residual(Matrix4x4 turn, Frame ds3, Frame er) =>
+        Turn(ds3, er) is { } t ? Degrees(turn * Matrix4x4.Transpose(t)) : 0f;
+
     /// <summary>DS3 left-hand hold bones. The Giant Door Shield hangs on the body in DS3 (dummy 33 on Spine2): turning
     /// that pose onto Elden Ring's hand dummy left it 37°/70° off vanilla shields (fx20 part 3), so it starts from DS3's
     /// usual hand-held shield dummy instead (see Plan).</summary>
     internal static bool HandBone(string bone) => bone is not null && (bone.Equals("L_Weapon", StringComparison.OrdinalIgnoreCase)
-        || bone.Equals("L_Hand", StringComparison.OrdinalIgnoreCase) || bone.Equals("L_Shield", StringComparison.OrdinalIgnoreCase));
+        || bone.Equals("L_Hand", StringComparison.OrdinalIgnoreCase) || bone.Equals("L_Shield", StringComparison.OrdinalIgnoreCase)
+        || bone.Equals("R_Weapon", StringComparison.OrdinalIgnoreCase) || bone.Equals("R_Hand", StringComparison.OrdinalIgnoreCase)
+        || bone.Equals("R_Shield", StringComparison.OrdinalIgnoreCase));
 
     private static string Fmt(Vector3 v) => $"{v.X:0.##},{v.Y:0.##},{v.Z:0.##}";
 
@@ -271,6 +304,44 @@ public static class WeaponHold
         Check(Near(mesh.Vertices[0].Position, expected) && Near(flver.Dummies[0].Position, expected), "hold: vertices and dummy polys turn together");
         flver.Nodes[0].Rotation = new Vector3(0, 0, 1);
         Check(!Apply(flver, turn), "hold: a model whose nodes still turn it is left alone");
+        // Split shields (Giant Door Shield): model 0 sits on the back in the left-hand slot (33, Spine2) and in the right hand
+        // two-handed (22, R_Weapon): its turn is taken from the hand. Its back slot then takes the Elden Ring dummy on that
+        // bone near it that holds the turned model closest to DS3's pose.
+        {
+            var ds3F = new Dictionary<int, Frame>
+            {
+                [22] = new("R_Weapon", Vector3.UnitX, Vector3.UnitZ), [33] = new("Spine2", Vector3.UnitZ, Vector3.UnitY),
+            };
+            var erF = new Dictionary<int, Frame>
+            {
+                [22] = new("R_Shield", Vector3.UnitX, Vector3.UnitY), [33] = new("Spine1", -Vector3.UnitZ, Vector3.UnitX),
+                [113] = new("Spine1", Vector3.UnitY, -Vector3.UnitX), [37] = new("Spine1", Vector3.UnitY, -Vector3.UnitX),
+            };
+            var spots = new Dictionary<int, (string Bone, Vector3 Pos)>
+            {
+                [22] = ("R_Shield", Vector3.Zero), [33] = ("Spine1", Vector3.Zero), [113] = ("Spine1", new Vector3(0.04f, 0, 0)), [37] = ("Spine1", new Vector3(0.32f, 0, 0)),
+            };
+            var paramdef = new PARAMDEF { ParamType = "WEP_ABSORP_POS_PARAM_ST" };
+            foreach (var f in new[] { "OneHandDamipolyId0", "OneHandDamipolyId1", "BothHandDamipolyId0", "BothHandDamipolyId4" })
+                paramdef.Fields.Add(new PARAMDEF.Field(paramdef, PARAMDEF.DefType.s32, f));
+            var row = new PARAM.Row(147, "", paramdef);
+            row["OneHandDamipolyId0"].Value = 22; row["OneHandDamipolyId1"].Value = 33; row["BothHandDamipolyId0"].Value = 22; row["BothHandDamipolyId4"].Value = 22;
+            Check(HandSlot(row, 0, ds3F) == (22, "right_0"), "hold: a split shield's model on the back in the left-hand slot is turned for the hand it is held in (right, 22)");
+            row["OneHandDamipolyId1"].Value = 22;
+            Check(HandSlot(row, 0, ds3F) == (22, "left_0"), "hold: a model held in the left hand takes its left-hand slot first");
+            var handTurn = Turn(ds3F[22], erF[22])!.Value;
+            // Dummy 113: the frame that holds the hand-turned model exactly as DS3 holds it on 33 (R = turnᵀ · R(DS3 33));
+            // 37 has the same frame but sits farther away, 33 itself is far off.
+            var fit = Matrix4x4.Transpose(handTurn) * Rotation(ds3F[33])!.Value;
+            erF[113] = erF[37] = new Frame("Spine1", new Vector3(fit.M31, fit.M32, fit.M33), new Vector3(fit.M21, fit.M22, fit.M23));
+            Check(Residual(handTurn, ds3F[22], erF[22]) < 0.01f, "hold: the turned model sits exactly on the hand dummy it was turned for");
+            var log = new List<string>();
+            float before = Residual(handTurn, ds3F[33], erF[33]);
+            int picked = AbsorpPort.FitToTurn(handTurn, 33, 33, ds3F, erF, spots, "door", log);
+            Check(before > AbsorpPort.FitTolerance && picked == 113 && Residual(handTurn, ds3F[33], erF[113]) < before && log.Count == 1,
+                $"hold: the back slot moves to the nearest dummy that holds the hand-turned model closer to DS3's pose (got {picked}, {before:0}° before)");
+            Check(AbsorpPort.FitToTurn(handTurn, 22, 22, ds3F, erF, spots, "door", log) == 22 && log.Count == 1, "hold: a slot that already fits keeps its dummy");
+        }
         Console.WriteLine(failures == 0 ? "weapon-hold selftest: all checks passed" : $"weapon-hold selftest: {failures} failed");
         return failures == 0 ? 0 : 1;
     }
