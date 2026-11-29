@@ -623,10 +623,17 @@ public static class MapPorter
         try
         {
             var materials = new List<DarkSign.Porter.Enemies.ChrMaterial>();
-            lines.Add(armour.WriteModels(ctx, ds3, er, materials));
+            var regulation = ActionButtons.LoadRegulation(ctx);
+            // A piece port-weapons ported with the player's armour (ArmourPort): its row names this model number and
+            // the model is in the mod folder.
+            var protectors = regulation.Get("EquipParamProtector");
+            bool Built(PeopleArmour.Piece p) =>
+                protectors?[PeopleArmour.ProtectorBase + p.Ds3Protector] is { } row && armour.Models.TryGetValue(p.Ds3Model, out var model)
+                && PeopleArmour.Cell(row, "equipModelId") == model
+                && File.Exists(ctx.ModPath(ModParts(PeopleArmour.PartsPath(PeopleArmour.Prefix(p.Category), 'm', model, false))));
+            lines.Add(armour.WriteModels(ctx, ds3, er, materials, Built));
             if (materials.Count > 0)
                 DarkSign.Porter.Enemies.ChrMaterial.Write(ctx, er, materials);
-            var regulation = ActionButtons.LoadRegulation(ctx);
             lines.Add(armour.WriteParams(regulation, PeopleWeapons(ctx, regulation, lines)));
             regulation.Save(ctx.ModPath("regulation.bin"));
         }
@@ -1563,8 +1570,7 @@ public static class MapPorter
         {
             var ds3Params = ctx.LoadParams(PorterGame.DarkSouls3);
             var maps = MapSlots.All.Select(s => s.Ds3).Distinct().Where(id => ds3.Contains(MsbPath(id))).Select(id => MSB3.Read(ds3.Read(MsbPath(id))));
-            _armour = PeopleArmour.Plan(ds3Params.Get("CharaInitParam")!, ds3Params.Get("EquipParamProtector")!, PeopleArmour.PeopleIn(maps),
-                n => PeopleArmour.Slots.Any(slot => er.Contains(PeopleArmour.PartsPath(slot.Prefix, 'm', n, false))));
+            _armour = PeopleArmour.Plan(ds3Params.Get("CharaInitParam")!, ds3Params.Get("EquipParamProtector")!, PeopleArmour.PeopleIn(maps), PeopleArmour.TakenModel(er.Contains));
             notes.Add($"people armour: {_armour.Looks.Count} DS3 people's looks planned, {_armour.Models.Count} DS3 armour sets to convert");
             notes.AddRange(_armour.Notes);
         }
