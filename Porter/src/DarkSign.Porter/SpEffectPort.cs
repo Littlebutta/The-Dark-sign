@@ -111,14 +111,60 @@ public sealed class SpEffectPort
         ("registPoisonChangeRate", "registPoizonChangeRate"), ("registFrostChangeRate", "registFreezeChangeRate"),
         ("magicMpChangeRate", "magicConsumptionRate"), ("MiracleMpChangeRate", "miracleConsumptionRate"),
         ("swordArtMpChangeRate", "artsConsumptionRate"), ("dropRate", "itemDropRate"),
+        // Ring of Favor's stamina; the Estus rings' flask multipliers (DS3 subHp/MpRestoreRate 1.2, Elden Ring's
+        // "estus flask HP/MP amount multiplier", default 1).
+        ("maxStaminaCutRate", "maxStaminaRate"), ("subHpRestoreRate", "changeHpEstusFlaskCorrectRate"),
+        ("subMpRestoreRate", "changeMpEstusFlaskCorrectRate"),
+        // The stoneplate rings and Ring of Steel Protection: DS3 cuts damage taken from enemies (…DefCutRate2, 0.9 = 10%
+        // less) and from players (…DefCutRateMP) per element; Elden Ring's Dragoncrest-style talismans use the same
+        // multipliers under defEnemy/defPlayerDmgCorrectRate_<element> (rings-plan on DS3's regulation, 2026-11-29).
+        ("PhysDefCutRate2", "defEnemyDmgCorrectRate_Physics"), ("PhysDefCutRateMP", "defPlayerDmgCorrectRate_Physics"),
+        ("MagicDefCutRate2", "defEnemyDmgCorrectRate_Magic"), ("MagicDefCutRateMP", "defPlayerDmgCorrectRate_Magic"),
+        ("FireDefCutRate2", "defEnemyDmgCorrectRate_Fire"), ("FireDefCutRateMP", "defPlayerDmgCorrectRate_Fire"),
+        ("ThunderDefCutRate2", "defEnemyDmgCorrectRate_Thunder"), ("ThunderDefCutRateMP", "defPlayerDmgCorrectRate_Thunder"),
+        ("DarkDefCutRate2", "defEnemyDmgCorrectRate_Dark"), ("DarkDefCutRateMP", "defPlayerDmgCorrectRate_Dark"),
+        // The clutch and Red Tearstone rings: damage dealt to enemies (…DamageRate2) and to players (…UnkRate), per element.
+        ("physDamageRate2", "atkEnemyDmgCorrectRate_Physics"), ("physUnkRate", "atkPlayerDmgCorrectRate_Physics"),
+        ("magicDamageRate2", "atkEnemyDmgCorrectRate_Magic"), ("magicUnkRate", "atkPlayerDmgCorrectRate_Magic"),
+        ("fireDamageRate2", "atkEnemyDmgCorrectRate_Fire"), ("fireUnkRate", "atkPlayerDmgCorrectRate_Fire"),
+        ("thunderDamageRate2", "atkEnemyDmgCorrectRate_Thunder"), ("thunderUnkRate", "atkPlayerDmgCorrectRate_Thunder"),
+        ("darkDamageRate2", "atkEnemyDmgCorrectRate_Dark"), ("darkUnkRate", "atkPlayerDmgCorrectRate_Dark"),
+        // Sage Ring: dexterity for casting speed only (Elden Ring's Radagon Icon); Lingering Dragoncrest Ring: spell
+        // duration (Elden Ring's Old Lord's Talisman, the same state 193 and extendLifeRate 1.3).
+        ("fakeDexterity_castSpeed", "dexterityCancelSystemOnlyAddDexterity"), ("effectEnduranceRate", "extendLifeRate"),
     ];
+
+    /// <summary>
+    /// Elden Ring's own talisman effect for each special state (stateInfo) a talisman uses (Ring of Sacrifice 159 =
+    /// Sacrificial Twig, Chloranthy 75 = Green Turtle, Evil Eye 199 = Taker's Cameo, Hawk 168 = Arrow's Reach...: both
+    /// games number these states the same, regulation dump 2026-11-29). Set before ring effects are ported: an equipped
+    /// effect whose DS3 state is one of these starts from Elden Ring's row, so the state works the way the game expects,
+    /// with DS3's values on top.
+    /// </summary>
+    public IReadOnlyDictionary<int, int> TalismanStates { get; set; } = new Dictionary<int, int>();
+
+    /// <summary>stateInfo -> the lowest Elden Ring effect a talisman (EquipParamAccessory refId / residentSpEffectId) gives with it.</summary>
+    public static Dictionary<int, int> TalismanStatesOf(PARAM erAccessories, PARAM erEffects, int below)
+    {
+        var result = new Dictionary<int, int>();
+        foreach (var acc in erAccessories.Rows.Where(r => r.ID < below))
+            foreach (var field in new[] { "refId", "residentSpEffectId1", "residentSpEffectId2", "residentSpEffectId3", "residentSpEffectId4" })
+                if (ParamDefaults.Int(acc, field) is > 0 and var effect && erEffects[effect] is { } row && ParamDefaults.Int(row, "stateInfo") is > 0 and var state)
+                    if (!result.TryGetValue(state, out var have) || effect < have)
+                        result[state] = effect;
+        return result;
+    }
 
     // Of the fuller copy's same-name fields, the ones an equipped effect takes: not the stacking category (DS3's
     // numbers name other Elden Ring categories, so a ring could knock out an Elden Ring buff), not animation offsets
     // or covenant (vow) switches.
     private static readonly string[] EquipSharedFields =
         ["conditionHp", "lifeReductionRate", "lifeReductionType", "soulStealRate", "noDead", "bCurrHPIndependeMaxHP",
-         "enableLifeTime", "isExtendSpEffectLife", "disablePoison", "disableBlood", "disableCurse"];
+         "enableLifeTime", "isExtendSpEffectLife", "disablePoison", "disableBlood", "disableCurse",
+         // Saint's, Deep and Darkmoon Rings: extra spell slots (same field in both games).
+         "changeMagicSlot", "changeMiracleSlot",
+         // Hawk Ring's bow range, Skull Ring's pull on enemies' attention.
+         "bowDistRate", "targetPriority"];
 
     /// <summary>
     /// The Elden Ring ID for an effect a DS3 item gives while equipped (a ring's refId), porting it on first use as one
@@ -262,7 +308,7 @@ public sealed class SpEffectPort
             Note(ds3Id, source.Name, -1, "skipped", $"no Elden Ring weapon builds up {kind}");
             return -1;
         }
-        if (kind is null && !HasValues(source) && !HasVisuals(source) && ErBase(source.Name) < 0)
+        if (kind is null && !HasValues(source) && !HasVisuals(source) && ErBase(source) < 0)
         {
             // A marker the map scripts check (the Storm Ruler's Storm King hit puts 11421 on Yhorm, and his fight's
             // script waits for it): the weapon names the row the enemy port writes for the scripts' effects
@@ -296,9 +342,9 @@ public sealed class SpEffectPort
             _er.Rows.Add(row);
         }
         _er.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
-        Note(ds3Id, source.Name, baseId, kind is not null ? "status" : HasValues(source) || ErBase(source.Name) > 0 ? "values" : "visuals",
+        Note(ds3Id, source.Name, baseId, kind is not null ? "status" : HasValues(source) || ErBase(source) > 0 ? "values" : "visuals",
             kind is not null ? $"{kind} {Int(source, status[0].Ds3)} (copy of Elden Ring {_statusTemplates[kind]}), DS3 upgrade rows {offsets}"
-                : $"DS3 upgrade rows {offsets}{(_erBased.Contains(baseId) ? $", based on Elden Ring {ErBase(source.Name)}" : "")}");
+                : $"DS3 upgrade rows {offsets}{(_erBased.Contains(baseId) ? $", based on Elden Ring {ErBase(source)}" : "")}");
         // Chains point at their own ported rows (after the block is taken, so a loop ends).
         foreach (var k in Enumerable.Range(0, Rows))
         {
@@ -338,7 +384,27 @@ public sealed class SpEffectPort
         (["warcry", "war cry", "rage", "roar"], 1811, 1816),
     ];
 
-    private int ErBase(string? ds3Name)
+    private int ErBase(PARAM.Row ds3) =>
+        NameBase(ds3.Name) is > 0 and var named ? named
+        : _equip && Int(ds3, "stateInfo") is > 0 and var state && TalismanStates.TryGetValue(state, out var talisman) && _er[talisman] is not null ? talisman
+        : -1;
+
+    /// <summary>DS3 fields set on the row (not at their "no change" value) into Elden Ring's names.</summary>
+    private static void CopyEquipRenamed(PARAM.Row ds3, PARAM.Row row, (string Ds3, string Er)[] fields)
+    {
+        foreach (var (d, e) in fields)
+            if (ParamDefaults.Cell(ds3, d)?.Value is { } v and not byte[] && IsSet(d, Convert.ToDouble(v)))
+            {
+                // Paramdex types DS3's resistance changes as f32 but DS3 stores whole numbers there (Bloodbite Ring's
+                // 90 reads as 1.26E-43): such a value is the integer's bits.
+                if (v is float f && f != 0 && Math.Abs(f) < 1e-30f && ParamDefaults.Cell(row, e) is { Value: int })
+                    ParamDefaults.Set(row, e, BitConverter.SingleToInt32Bits(f));
+                else
+                    ParamDefaults.Copy(ds3, d, row, e);
+            }
+    }
+
+    private int NameBase(string? ds3Name)
     {
         var name = (ds3Name ?? "").ToLowerInvariant();
         if (!name.Contains("weapon art") && !name.Contains("skill"))
@@ -354,7 +420,7 @@ public sealed class SpEffectPort
 
     private PARAM.Row ValuesRow(int id, PARAM.Row ds3)
     {
-        int erBase = ErBase(ds3.Name);
+        int erBase = ErBase(ds3);
         if (erBase > 0)
         {
             // Elden Ring's buff, with DS3's values only where DS3 sets them.
@@ -366,6 +432,14 @@ public sealed class SpEffectPort
             foreach (var (d, e) in RenamedFields)
                 if (ds3[d]?.Value is { } v and not byte[] && IsSet(d, Convert.ToDouble(v)))
                     CopyField(ds3, d, based, e);
+            if (_equip)
+            {
+                foreach (var field in EquipSharedFields)
+                    if (ParamDefaults.Cell(ds3, field)?.Value is { } v and not byte[] && Convert.ToDouble(v) != 0)
+                        ParamDefaults.Copy(ds3, field, based, field);
+                CopyEquipRenamed(ds3, based, FullRenamedFields);
+                CopyEquipRenamed(ds3, based, EquipRenamedFields);
+            }
             return based;
         }
         var row = new PARAM.Row(id, ds3.Name ?? "", _er.AppliedParamdef);
@@ -398,9 +472,7 @@ public sealed class SpEffectPort
                 ParamDefaults.Copy(ds3, d, row, e);
         }
         if (_equip)
-            foreach (var (d, e) in EquipRenamedFields)
-                if (ParamDefaults.Cell(ds3, d)?.Value is { } v and not byte[] && IsSet(d, Convert.ToDouble(v)))
-                    ParamDefaults.Copy(ds3, d, row, e);
+            CopyEquipRenamed(ds3, row, EquipRenamedFields);
         foreach (var (d, e) in StatusFields)
             if (Int(ds3, d) > 0 && row[e] is { } cell)
                 Set(cell, Int(ds3, d));
@@ -451,7 +523,8 @@ public sealed class SpEffectPort
     public bool VisualsBound => Visuals is null || Visuals.IsBound;
 
     private bool HasValues(PARAM.Row ds3) =>
-        HasSharedValues(ds3) || (_equip && EquipRenamedFields.Concat(FullRenamedFields).Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))) || (_full && Int(ds3, "animIdOffset") > 0) || (_full && (FullRenamedFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
+        HasSharedValues(ds3) || (_equip && (EquipRenamedFields.Concat(FullRenamedFields).Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
+                                            || EquipSharedFields.Any(f => ParamDefaults.Cell(ds3, f)?.Value is { } v and not byte[] && Convert.ToDouble(v) != 0))) || (_full && Int(ds3, "animIdOffset") > 0) || (_full && (FullRenamedFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
                                            || (ParamDefaults.Cell(ds3, "lifeReductionRate")?.Value is { } drain && Convert.ToDouble(drain) != 0)));
 
     private static bool HasSharedValues(PARAM.Row ds3)

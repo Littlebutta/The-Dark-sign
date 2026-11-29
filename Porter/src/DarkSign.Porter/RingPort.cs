@@ -39,6 +39,8 @@ public static class RingPort
         if (names.Count == 0)
             names = DropPort.RowNames(ds3Acc);
         var (first, last) = ItemPorts.IconRanges["ring"];
+        if (run.SpEffects is { } port && run.Er.Get("SpEffectParam") is { } erEffects)
+            port.TalismanStates = SpEffectPort.TalismanStatesOf(erAcc, erEffects, FirstNewId);
         Func<int, int> effect = run.SpEffects is { } sp ? sp.PortEquipped : _ => -1;
         if (run.SpEffects is null)
             Console.WriteLine("rings: the weapons' effect port failed; rings are ported without their effects");
@@ -252,7 +254,7 @@ public static class RingPlan
         }
         if (names.Count == 0)
             names = Enemies.DropPort.RowNames(ds3Acc);
-        var sp = new SpEffectPort(er, ds3);
+        var sp = new SpEffectPort(er, ds3) { TalismanStates = SpEffectPort.TalismanStatesOf(erAcc, erSp, RingPort.FirstNewId) };
         var erCommon = ParamDefaults.Common(erSp, r => r.ID < SpEffectPort.FirstNewId);
         var rings = RingPort.Apply(ds3Acc, erAcc, names, sp.PortEquipped, 53000, 53499);
         var lines = new List<string> { "# rings-plan (dry run). " + RingPort.Summary(rings),
