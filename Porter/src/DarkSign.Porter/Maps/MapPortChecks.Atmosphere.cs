@@ -372,6 +372,19 @@ public static partial class MapPortChecks
         Expect(MapAtmosphere.Reach(G("Fog", P("Fog-Dist", GPARAM.ParamType.Float, 5f))) == MapAtmosphere.MinReach
                && MapAtmosphere.Reach(G("Fog", P("Fog-Dist", GPARAM.ParamType.Float, 2000f), P("Fog-DistOffset", GPARAM.ParamType.Float, 1600f))) == MapAtmosphere.MaxReach,
             "the reach is clamped");
+        // Far haze: the High Wall's fog 0 (0.12 at 140 m), far sea row 300 (0.3, to 3350 m) and far towers row 310 (0.5, to 1070 m).
+        var hwFog = G("Fog", P("Fog-Color", GPARAM.ParamType.Float4, new Vector4(1, 0.93f, 0.81f, 0.12f), new Vector4(0.5f, 0.5f, 0.5f, 0.9f),
+                new Vector4(0.5f, 0.5f, 0.5f, 0.9f), new Vector4(0.63f, 0.59f, 0.55f, 0.3f), new Vector4(0.59f, 0.55f, 0.51f, 0.5f)),
+            P("Fog-Dist", GPARAM.ParamType.Float, 120f, 50f, 60f, 1850f, 850f), P("Fog-DistOffset", GPARAM.ParamType.Float, 20f, 10f, 10f, 1500f, 220f));
+        hwFog.Params[0].ValueIDs[4] = 310;
+        hwFog.Params[1].ValueIDs[4] = 310;
+        hwFog.Params[2].ValueIDs[4] = 310;
+        var (hwDensity, _, _) = MapAtmosphere.DepthFog(0.12f, new MapAtmosphere.FogLayer(0, 100), 140);
+        var haze = MapAtmosphere.FarHaze(hwFog, hwDensity, 140);
+        Expect(haze is { Row: 300 } h && MathF.Abs(h.End - 390.6f) < 1 && h.Strength == 0.3f, $"the farthest far-scenery row sets the end depth: {haze}");
+        Expect(MapAtmosphere.FarHaze(pwFog, pwDensityOf(), 70) is null, "no far-scenery row, no far haze (near rows 100 and 200 don't count)");
+        Expect(MapAtmosphere.FarHaze(hwFog, hwDensity / 10, 140) is { End: MapAtmosphere.MaxFarHazeEnd }, "the end depth stops where the sky would dim");
+        static float pwDensityOf() => MapAtmosphere.DepthFog(0.5f, new MapAtmosphere.FogLayer(0, 100), 70).Density;
         var (pwDensity, _, _) = MapAtmosphere.DepthFog(0.5f, new MapAtmosphere.FogLayer(0, 100), 70);
         Expect(MathF.Abs(1 - MathF.Exp(-pwDensity * 70) - 0.5f) < 1e-4f, $"half the view hidden at 70 m: density {pwDensity}");
         var pwDs3 = new GPARAM();
