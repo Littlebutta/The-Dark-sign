@@ -26,7 +26,8 @@ public static class MapEvents
     public static Result Convert(Emedf ds3Defs, Emedf erDefs, FlagMap flags, IReadOnlyList<MapSlots.Slot> slots,
         IReadOnlyDictionary<MapId, EMEVD> ds3Scripts, EMEVD? ds3Common, Func<MapSlots.Slot, EMEVD> erTemplate, EMEVD erCommon,
         ActionButtons? buttons = null, Func<long, long?>? spEffects = null, Func<long, long?>? cutscenes = null, MapMusic.Plan? music = null,
-        MapText.Used? texts = null, EMEVD? ds3Events = null, IReadOnlySet<long>? playerPoses = null)
+        MapText.Used? texts = null, EMEVD? ds3Events = null, IReadOnlySet<long>? playerPoses = null,
+        Func<MapId, ScriptPoses.Plan>? scriptPoses = null)
     {
         var ports = new List<EventPort>();
         var main = slots.Where(s => !s.Probe).Select(s => (s.Ds3, s.Er)).ToList();
@@ -68,6 +69,9 @@ public static class MapEvents
                 commonPort ??= port;
             var template = erTemplate(slot);
             port.MusicMap = slot.Ds3;
+            var poses = scriptPoses?.Invoke(slot.Ds3) ?? ScriptPoses.Plan.Empty;
+            port.PoseSwap = poses.Sites.Count == 0 ? null
+                : (target, anim) => poses.Sites.TryGetValue((target, anim), out var site) ? slot.Er.EntityBase + site.EventLocal : null;
             // An event's ID is its run-once flag too, so it moves like that flag (MapFlags.MoveEvent): into the slot where
             // the game keeps the block, otherwise to a saved number.
             var script = port.Convert(ds3Script, template.Format, id => id is 0 or 50 || !slot.Ds3.OwnsDs3Id(id) ? id : port.Move(id, EventPort.Kind.Event));
@@ -77,10 +81,23 @@ public static class MapEvents
             foreach (var id in new long[] { 0, 50 })
                 if (script.Events.All(e => e.ID != id))
                     script.Events.Insert(id == 0 ? 0 : Math.Min(1, script.Events.Count), new EMEVD.Event(id, EMEVD.Event.RestBehaviorType.Default));
+            // The posed copies scripts swap in (ScriptPoses): off from the start, and an event per pose asked.
+            port.PoseSwap = null;
+            int poseEvents = 0;
+            if (poses.Sites.Count > 0)
+            {
+                var (swapEvents, constructorLines) = ScriptPoses.Build(poses, slot.Ds3, slot.Er);
+                script.Events.First(e => e.ID == 0).Instructions.InsertRange(0, constructorLines);
+                foreach (var p in script.Events.First(e => e.ID == 0).Parameters)
+                    p.InstructionIndex += constructorLines.Count;
+                script.Events.AddRange(swapEvents);
+                poseEvents = swapEvents.Count;
+            }
             // DS3's music: the events that start and stop each of the map's tracks (MapMusic).
             int musicEvents = slot.Probe || music is null ? 0 : music.AddTo(script, slot.Er);
             scripts[slot.Er] = script;
-            summary.Add($"{slot.Er} (from {slot.Ds3}): {port.Stats}" + (musicEvents > 0 ? $", {musicEvents} music events" : ""));
+            summary.Add($"{slot.Er} (from {slot.Ds3}): {port.Stats}" + (musicEvents > 0 ? $", {musicEvents} music events" : "")
+                        + (poseEvents > 0 ? $", {port.PoseSwaps} lines swap posed objects through {poseEvents} pose events ({poses.Copies.Count} copies)" : ""));
         }
 
         // The DS3 common events the maps start, and the ones those start.
@@ -220,7 +237,25 @@ public static class MapEvents
         {
             spNote += (spNote.Length > 0 ? "\n  " : "") + $"player poses: DS3's people animations not read ({ex.Message}); events that check the player's pose stay as DS3 wrote them";
         }
-        var result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, buttons, spEffects, playable, music, texts, ds3Events, playerPoses);
+        // The poses scripts ask of posed objects (the cut bridges), planned from the same files as the object port's.
+        var posePlans = new Dictionary<MapId, ScriptPoses.Plan>();
+        ScriptPoses.Plan PosesOf(MapId id)
+        {
+            if (posePlans.TryGetValue(id, out var plan))
+                return plan;
+            plan = ScriptPoses.Plan.Empty;
+            try
+            {
+                if (ds3Scripts.TryGetValue(id, out var script) && ds3.Contains(MapPorter.MsbPath(id)))
+                    plan = ScriptPoses.Make(MSB3.Read(ds3.Read(MapPorter.MsbPath(id))), script, id);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                plan = plan with { Notes = [$"script poses of {id}: not planned ({ex.Message})"] };
+            }
+            return posePlans[id] = plan;
+        }
+        var result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, buttons, spEffects, playable, music, texts, ds3Events, playerPoses, PosesOf);
         // Boss kits go through the same buttons, so their action button rows are written with the maps'.
         (EMEVD Common, DCX.CompressionInfo Compression, string Note)? kits = null;
         string KitNote(Exception ex) => $"boss kits: not added ({ex.Message}); bosses outside their DS3 map run no map scripts";
@@ -244,7 +279,7 @@ public static class MapEvents
                 // Scripts that point at rows which were never written must not ship: fall back to leaving them out.
                 buttonNote = $"action buttons: FAILED to write rows ({ex.Message}); converting again without them";
                 flags = FlagMap.Load(flagPath);
-                result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, null, spEffects, playable, music, texts, ds3Events, playerPoses);
+                result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, null, spEffects, playable, music, texts, ds3Events, playerPoses, PosesOf);
                 try
                 {
                     kits = PortKits(ctx, ds3, er, ds3Defs, erDefs, flags, null, spEffects);
