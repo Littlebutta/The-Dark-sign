@@ -166,6 +166,11 @@ public sealed class SpEffectPort
          // Hawk Ring's bow range, Skull Ring's pull on enemies' attention.
          "bowDistRate", "targetPriority"];
 
+    // Of those, the ones that do something on their own (switches like disablePoison or enableLifeTime only qualify an
+    // effect): rings-plan 1.0.753 data, a Wolf Ring ported on a switch alone was an empty talisman.
+    private static readonly string[] EquipEffectFields =
+        ["changeMagicSlot", "changeMiracleSlot", "bowDistRate", "targetPriority", "lifeReductionRate", "soulStealRate"];
+
     /// <summary>
     /// The Elden Ring ID for an effect a DS3 item gives while equipped (a ring's refId), porting it on first use as one
     /// row with the equipped fields (EquipRenamedFields); -1 when it can't be ported. An effect a weapon already ported
@@ -524,7 +529,7 @@ public sealed class SpEffectPort
 
     private bool HasValues(PARAM.Row ds3) =>
         HasSharedValues(ds3) || (_equip && (EquipRenamedFields.Concat(FullRenamedFields).Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
-                                            || EquipSharedFields.Any(f => ParamDefaults.Cell(ds3, f)?.Value is { } v and not byte[] && Convert.ToDouble(v) != 0))) || (_full && Int(ds3, "animIdOffset") > 0) || (_full && (FullRenamedFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
+                                            || EquipEffectFields.Any(f => ParamDefaults.Cell(ds3, f)?.Value is { } v and not byte[] && Convert.ToDouble(v) != 0))) || (_full && Int(ds3, "animIdOffset") > 0) || (_full && (FullRenamedFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
                                            || (ParamDefaults.Cell(ds3, "lifeReductionRate")?.Value is { } drain && Convert.ToDouble(drain) != 0)));
 
     private static bool HasSharedValues(PARAM.Row ds3)
