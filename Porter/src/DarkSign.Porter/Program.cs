@@ -62,6 +62,7 @@ const string Usage = """
       cutscene-test [names]        convert DS3 cutscenes into Work\\scratch\\cutscenes (not the mod) and check every result
       cutscene-diag [names]        compare converted DS3 cutscenes with Elden Ring's own timelines (fields, parameters, cut lengths)
       event-coverage <ds3.emedf.json> <er.emedf.json>  which DS3 event instructions convert to Elden Ring, and how
+      armour-plan                  dry run of the DS3 armour port on the two regulations: Work\\reports\\armour-plan.tsv and armour-rows.tsv
       port-enemies                 port DS3's enemies only (port-maps does this too) and check what the game will load
       drops-plan                   dry run of the DS3 enemy drops on the two regulations: every lot, mapping and unported item
       map-validate                 read back the ported maps in the mod folder and check them (port-maps runs this too)
@@ -160,6 +161,7 @@ try
         "port-maps" => DarkSign.Porter.Maps.MapPorter.Run(ctx, argList[1..]),
         "port-enemies" => DarkSign.Porter.Enemies.ChrPort.Run(ctx),
         "drops-plan" => DarkSign.Porter.Enemies.DropPort.Plan(ctx),
+        "armour-plan" => ArmourPort.PlanCommand(ctx),
         "enemy-diag" => DarkSign.Porter.Enemies.EnemyDiag.Run(ctx, argList[1..]),
         "map-survey" => DarkSign.Porter.Maps.MapSurvey.Run(ctx, argList[1..]),
         "cutscene-survey" => DarkSign.Porter.Maps.CutsceneSurvey.Run(ctx, argList[1..]),
