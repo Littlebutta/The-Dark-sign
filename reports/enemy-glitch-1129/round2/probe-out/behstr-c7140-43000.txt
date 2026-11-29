@@ -1,0 +1,17 @@
+c9997.hkx: ..\..\..\..\Model\chr\c9997\hkx\a004\a004_040203.hkx | ..\..\..\..\Model\chr\c9997\hkx\a005\a005_040203.hkx | ..\..\..\..\Model\chr\c9997\hkx\a000\a000_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a001\a001_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a002\a002_043000.hkx
+c9997.hkx: ..\..\..\..\Model\chr\c9997\hkx\a005\a005_040203.hkx | ..\..\..\..\Model\chr\c9997\hkx\a000\a000_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a001\a001_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a002\a002_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a003\a003_043000.hkx
+c9997.hkx: ..\..\..\..\Model\chr\c9997\hkx\a000\a000_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a001\a001_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a002\a002_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a003\a003_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a004\a004_043000.hkx
+c9997.hkx: ..\..\..\..\Model\chr\c9997\hkx\a001\a001_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a002\a002_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a003\a003_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a004\a004_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a005\a005_043000.hkx
+c9997.hkx: ..\..\..\..\Model\chr\c9997\hkx\a002\a002_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a003\a003_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a004\a004_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a005\a005_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a000\a000_000000.hkx
+c9997.hkx: ..\..\..\..\Model\chr\c9997\hkx\a003\a003_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a004\a004_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a005\a005_043000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a000\a000_000000.hkx | ..\..\..\..\Model\chr\c9997\hkx\a000\a000_000020.hkx
+c9997.hkx: a005_040203_hkx_AutoSet_00 | a005_040203 | a000_043000 | a001_043000_hkx_AutoSet_00 | a001_043000
+c9997.hkx: a005_040203 | a000_043000 | a001_043000_hkx_AutoSet_00 | a001_043000 | a002_043000_hkx_AutoSet_00
+c9997.hkx: a000_043000 | a001_043000_hkx_AutoSet_00 | a001_043000 | a002_043000_hkx_AutoSet_00 | a002_043000
+c9997.hkx: a001_043000_hkx_AutoSet_00 | a001_043000 | a002_043000_hkx_AutoSet_00 | a002_043000 | a003_043000_hkx_AutoSet_00
+c9997.hkx: a001_043000 | a002_043000_hkx_AutoSet_00 | a002_043000 | a003_043000_hkx_AutoSet_00 | a003_043000
+c9997.hkx: a002_043000_hkx_AutoSet_00 | a002_043000 | a003_043000_hkx_AutoSet_00 | a003_043000 | a004_043000_hkx_AutoSet_00
+c9997.hkx: a002_043000 | a003_043000_hkx_AutoSet_00 | a003_043000 | a004_043000_hkx_AutoSet_00 | a004_043000
+c9997.hkx: a003_043000_hkx_AutoSet_00 | a003_043000 | a004_043000_hkx_AutoSet_00 | a004_043000 | a005_043000_hkx_AutoSet_00
+c9997.hkx: a003_043000 | a004_043000_hkx_AutoSet_00 | a004_043000 | a005_043000_hkx_AutoSet_00 | a005_043000
+c9997.hkx: a004_043000_hkx_AutoSet_00 | a004_043000 | a005_043000_hkx_AutoSet_00 | a005_043000 | ????????
+c9997.hkx: a004_043000 | a005_043000_hkx_AutoSet_00 | a005_043000 | ???????? | ????????

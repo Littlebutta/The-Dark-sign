@@ -1,0 +1,14 @@
+# c7140: section-0 TAE c7140.anibnd.dcx/c7140.tae, 447 entries; 398 hkx files in anibnds; behbnd files 4
+c7140 anim 43000 (a000_043000): TAE entry MISSING; hkx file NONE; behbnd mentions a000_043000 in c7140.behbnd.dcx/c9997.hkx
+c7140 anim 43001 (a000_043001): TAE entry MISSING; hkx file NONE; behbnd has no 'a000_043001'
+c7140 anim 43010 (a000_043010): TAE entry MISSING; hkx file NONE; behbnd has no 'a000_043010'
+c7140 anim 0 (a000_000000): TAE entry yes, 5 events, Standard ImportsHKX=False ImportHKXSourceAnimID=-1 AllowDelayLoad=False IsLoopByDefault=False; hkx file in c7140_div00.anibnd.dcx(27456b); behbnd mentions a000_000000 in c7140.behbnd.dcx/c9997.hkx
+c7140 anim 3000 (a000_003000): TAE entry yes, 46 events, Standard ImportsHKX=False ImportHKXSourceAnimID=-1 AllowDelayLoad=False IsLoopByDefault=False; hkx file in c7140_div00.anibnd.dcx(47908b); behbnd mentions a000_003000 in c7140.behbnd.dcx/c9997.hkx
+# c7039: section-0 TAE c7039.anibnd.dcx/c7039.tae, 322 entries; 314 hkx files in anibnds; behbnd files 4
+c7039 anim 43000 (a000_043000): TAE entry MISSING; hkx file NONE; behbnd has no 'a000_043000'
+c7039 anim 2300 (a000_002300): TAE entry yes, 10 events, Standard ImportsHKX=False ImportHKXSourceAnimID=-1 AllowDelayLoad=False IsLoopByDefault=False; hkx file in c7039_div00.anibnd.dcx(26264b); behbnd mentions a000_002300 in c7039.behbnd.dcx/c9997.hkx
+c7039 anim 10001 (a000_010001): TAE entry yes, 5 events, Standard ImportsHKX=False ImportHKXSourceAnimID=-1 AllowDelayLoad=False IsLoopByDefault=False; hkx file in c7039_div01.anibnd.dcx(18360b); behbnd mentions a000_010001 in c7039.behbnd.dcx/c9997.hkx
+# c7040: section-0 TAE c7040.anibnd.dcx/c7040.tae, 162 entries; 161 hkx files in anibnds; behbnd files 4
+c7040 anim 1000020 (a000_1000020): TAE entry yes, 6 events, Standard ImportsHKX=False ImportHKXSourceAnimID=-1 AllowDelayLoad=False IsLoopByDefault=False; hkx file NONE; behbnd has no 'a000_1000020'
+c7040 anim 20 (a000_000020): TAE entry yes, 6 events, Standard ImportsHKX=False ImportHKXSourceAnimID=-1 AllowDelayLoad=False IsLoopByDefault=False; hkx file in c7040_div00.anibnd.dcx(51644b); behbnd mentions a000_000020 in c7040.behbnd.dcx/c9997.hkx
+c7040 anim 3004 (a000_003004): TAE entry yes, 84 events, Standard ImportsHKX=False ImportHKXSourceAnimID=-1 AllowDelayLoad=False IsLoopByDefault=False; hkx file in c7040_div00.anibnd.dcx(208264b); behbnd mentions a000_003004 in c7040.behbnd.dcx/c9997.hkx

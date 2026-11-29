@@ -1,0 +1,2 @@
+# 1 enemies, 1 target ids
+#   c1390_0001 c1390 id=3000651 groups=

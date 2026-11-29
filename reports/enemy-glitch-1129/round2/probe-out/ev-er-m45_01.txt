@@ -1,0 +1,2 @@
+# 1 enemies, 1 target ids
+#   c7039_9000 c7039 id=45010651 groups=
