@@ -1,0 +1,46 @@
+group | field	m45_01_0000	m45_02_0000	m38_10_0000	m38_10_0200	m38_11_0000	m19_70_0000	differs	note
+VolumetricFog | VolumetricFog Enable	0=True	0=True	0=True	0=True	0=True	0=True		
+VolumetricFog | VolumetricFog VolumeWidth	0=160	0=160	0=96	0=96	0=96	0=96	DIFFERS	
+VolumetricFog | VolumetricFog VolumeDepth	0=32	0=32	0=32	0=32	0=32	0=32		
+VolumetricFog | VolumetricFog GameScale	0=1	0=1	0=1	0=1	0=1	0=1		
+VolumetricFog | VolumetricFog NearDepth	0=0.1	0=0.1	0=0.1	0=0.1	0=0.1	0=0.1		
+VolumetricFog | VolumetricFog FarDepth	0=140	0=65	0=70	0=90	0=1000.5	0=70	DIFFERS	written by the porter per map
+VolumetricFog | VolumetricFog NearOffset	0=1	0=1	0=1	0=1	0=1	0=1		
+VolumetricFog | VolumetricFog FogEndDepth	0=500	0=450.5103	0=70	0=90	0=1000.5	0=165.3017	DIFFERS	written by the porter per map
+VolumetricFog | VolumetricFog DrawTiming	0=0	0=0	0=1	0=1	0=1	0=1	DIFFERS	
+VolumetricFog | VolumetricFog EnableAnalyticalFog	0=False	0=True	0=False	0=False	0=False	0=False	DIFFERS	
+VolumetricFog | VolumetricFog VolumeSliceSampleOffset	0=0	0=0	0=0	0=0	0=0	0=0		
+VolumetricFog | VolumetricFog CullingBySceneDepth	0=False	0=False	0=False	0=False	0=False	0=False		
+VolumetricFog | VolumetricFog CancelInScatteringRateFromSSR	0=0	0=0	0=0	0=0	0=0	0=0		
+VolumetricFog | VolumetricFog Global FixedDensity	0=0	0=0	0=0	0=0	0=0	0=0		set by the recipe
+VolumetricFog | VolumetricFog Global ScatteringG	0=0.2	0=0.2	0=0.2	0=0.2	0=0.2	0=0.2		
+VolumetricFog | VolumetricFog Global LocalLightScale	0=1	0=1	0=1	0=1	0=1	0=1		
+VolumetricFog | VolumetricFog Global LocalLightDistScale	0=0.5	0=0.5	0=0.5	0=0.5	0=0.5	0=0.5		
+VolumetricFog | VolumetricFog Global HeightFogDistribution	0=0.0163	0=0.0249	0=0.0135	0=0.0135	0=0.0076	0=0.0119	DIFFERS	written by the porter per map
+VolumetricFog | VolumetricFog Global HeightFogOffset	0=20.279	0=-179.574	0=-313.34	0=-313.34	0=-239.92	0=-9.323	DIFFERS	written by the porter per map
+VolumetricFog | VolumetricFog Global HeightFogReferenceOffset	0=20.279	0=-179.574	0=-313.34	0=-313.34	0=-239.92	0=-9.323	DIFFERS	written by the porter per map
+VolumetricFog | VolumetricFog Global HeightFogReferenceModeRate	0=1	0=1	0=1	0=1	0=1	0=1		
+VolumetricFog | VolumetricFog Global HeightFogDensity Scale	0=0.0009	0=0.0048	0=0.0145	0=0.004	0=0.0023	0=0.0099	DIFFERS	set by the recipe
+VolumetricFog | VolumetricFog Global AbsorptionScale	0=(0,0,0)	0=(0,0,0)	0=(0,0,0)	0=(0,0,0)	0=(0,0,0)	0=(0,0,0)		
+VolumetricFog | VolumetricFog SkyLight SkyColor	0=(0.462,0.43,0.376,0.05)	0=(0.386,0.444,0.457,0.05)	0=(0.676,0.821,0.897,0.05)	0=(0.466,0.443,0.421,0.05)	0=(0.588,0.863,1,0.05)	0=(0.514,0.62,0.749,0.05)	DIFFERS	set by the recipe
+VolumetricFog | VolumetricFog SkyLight HeightAtten	0=0	0=0	0=0	0=0	0=0	0=0		
+VolumetricFog | VolumetricFog SkyLight StartDist	0=0	0=20	0=3	0=3	0=3	0=3	DIFFERS	
+VolumetricFog | VolumetricFog DirLight LightBankId	0=160000000	0=160000000	0=160000000	0=160000000	0=160000000	0=160000000		
+VolumetricFog | VolumetricFog DirLight LightId	0=0	0=0	0=0	0=0	0=0	0=0		
+VolumetricFog | VolumetricFog DirLight DirectColor	0=(0.462,0.43,0.376,0.3)	0=(0.368,0.426,0.47,0.3)	0=(0.676,0.821,0.897,0.3)	0=(0.466,0.443,0.421,0.3)	0=(0.588,0.863,1,0.3)	0=(0.725,0.856,1,0.3)	DIFFERS	set by the recipe
+VolumetricFog | VolumetricFog DirLight OppositeColor	0=(0.462,0.43,0.376,0.05)	0=(0.386,0.444,0.457,0.05)	0=(0.676,0.821,0.897,0.05)	0=(0.466,0.443,0.421,0.05)	0=(0.588,0.863,1,0.05)	0=(0.514,0.62,0.749,0.05)	DIFFERS	set by the recipe
+VolumetricFog | VolumetricFog DirLight HeightAtten	0=0	0=0	0=0	0=0	0=0	0=0		
+VolumetricFog | VolumetricFog DirLight StartDist	0=0	0=0	0=170	0=170	0=170	0=170	DIFFERS	
+VolumetricFog | VolumetricFog DirLight ShadowSampleCount	0=8	0=8	0=8	0=8	0=8	0=8		
+VolumetricFog | VolumetricFog DirLight ShadowDither	0=0.4	0=0.4	0=0.4	0=0.4	0=0.4	0=0.4		
+VolumetricFog | VolumetricFog DirLight AngleClip	0=0.2	0=0.2	0=0.2	0=0.2	0=0.2	0=0.2		
+VolumetricFog | VolumetricFog DirLight EnableReproj	0=True	0=True	0=True	0=True	0=True	0=True		
+VolumetricFog | VolumetricFog DirLight JitterCount	0=4	0=4	0=4	0=4	0=4	0=4		
+VolumetricFog | VolumetricFog DirLight JitterXYSize	0=1	0=1	0=1	0=1	0=1	0=1		
+VolumetricFog | VolumetricFog DirLight FeedbackWeight	0=0.8	0=0.8	0=0.8	0=0.8	0=0.8	0=0.8		
+VolumetricFog | VolumetricFog FogVolume InjectingSampleCount	0=16	0=16	0=16	0=16	0=16	0=16		
+VolumetricFog | VolumetricFog FogVolume InjectingDither	0=0.4	0=0.4	0=0.4	0=0.4	0=0.4	0=0.4		
+VolumetricFog | VolumetricFog FogVolume InjectingReprojEnabled	0=False	0=False	0=False	0=False	0=False	0=False		
+VolumetricFog | VolumetricFog FogVolume InjectingFeedbackWeight	0=0.8	0=0.8	0=0.8	0=0.8	0=0.8	0=0.8		
+VolumetricFog | VolumetricFog Config SampleCount	0=8	0=8	0=8	0=8	0=8	0=8		
+VolumetricFog | VolumetricFog Config Dither	0=0	0=0	0=0	0=0	0=0	0=0		
