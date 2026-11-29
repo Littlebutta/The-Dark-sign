@@ -34,6 +34,15 @@ public sealed class ItemPortRun
     /// <summary>Every DS3 item a step gave an Elden Ring item, for the ported-items files lots, shops and scripts read.</summary>
     public List<(DropPort.Kind Kind, int Ds3, int Er, string Name)> PortedItems { get; } = [];
 
+    /// <summary>
+    /// DS3 effects (FXR IDs) the ported items show: their SpEffects' visuals, their bullets. The moveset port converts
+    /// every effect in one pass, so it adds these to what it converts and then calls <see cref="EffectsConverted"/>.
+    /// </summary>
+    public HashSet<int> WantedEffects { get; } = [];
+
+    /// <summary>Called with the converted effects once the moveset port has made them (bullets bind their visuals).</summary>
+    public List<Action<FxrPort.Result>> EffectsConverted { get; } = [];
+
     public void AddText(string fmg, int id, string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
