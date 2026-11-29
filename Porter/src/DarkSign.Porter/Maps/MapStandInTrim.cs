@@ -23,6 +23,11 @@ namespace DarkSign.Porter.Maps;
 /// over the detailed geometry (the slabs of the 1.0.307 playtest) is gone and the part that is the only geometry
 /// there (the skyline) shows.
 /// </para>
+/// <para>
+/// <b>Measured on all 15 maps</b> (reports/night-1129/standins, 30 pieces in 5 maps): true stand-ins score 98 to 100%
+/// (m900060 in m30_00, m900430 in m33_00, m910010-13 in m32_00) and three more 78 to 82%; skyline and far walls
+/// 0 to 46%. <see cref="AllCovered"/> sits between the two groups.
+/// </para>
 /// </summary>
 public static class MapStandInTrim
 {
@@ -30,7 +35,7 @@ public static class MapStandInTrim
     public const float Cell = 3f;
 
     /// <summary>Covered share of its surface from which a piece is a true stand-in and is left out whole.</summary>
-    public const double AllCovered = 0.85;
+    public const double AllCovered = 0.75;
 
     /// <summary>Covered share below which the model is left as it is (nothing worth cutting).</summary>
     public const double NoneCovered = 0.02;
