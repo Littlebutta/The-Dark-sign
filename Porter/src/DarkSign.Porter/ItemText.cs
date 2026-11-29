@@ -23,6 +23,10 @@ public static class ItemText
         ["ProtectorCaption"] = ["防具うんちく", "ProtectorCaption"],
         ["AccessoryInfo"] = ["アクセサリ説明", "AccessoryInfo"],
         ["AccessoryCaption"] = ["アクセサリうんちく", "AccessoryCaption"],
+        // DS3's spells have text of their own (Elden Ring files its spells as goods).
+        ["MagicName"] = ["魔法名", "MagicName"],
+        ["MagicInfo"] = ["魔法説明", "MagicInfo"],
+        ["MagicCaption"] = ["魔法うんちく", "MagicCaption"],
         ["GemName"] = ["GemName"],
         // Elden Ring: Sites of Grace and region names (the randomizer's area lookup).
         ["PlaceName"] = ["PlaceName"],

@@ -19,6 +19,10 @@ internal static class ClipBudget
     /// <summary>IDs kept back for the weapon arts, which are built after the movesets (a few clips per art).</summary>
     public const int ArtReserve = 2500;
 
+    /// <summary>IDs kept for DS3's spell casts (MovesetPort.Spells.cs): about 46 cast types, each copying its
+    /// template cast's clips under the right, left and upper-body cast selectors (8 per type for a401 / a434).</summary>
+    public const int SpellReserve = 500;
+
     /// <summary>
     /// The most files one animation binder may hold. At startup Elden Ring 2.7.2 lists a binder's files into a
     /// growing array of (index, ID) pairs (eldenring.exe+0x229890); the array grows by half each time it is full,

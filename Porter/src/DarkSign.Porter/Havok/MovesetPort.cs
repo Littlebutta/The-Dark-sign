@@ -350,7 +350,7 @@ public static partial class MovesetPort
                 && (Has(ds3Id) || paired && erId is >= 32000 and < 33000 && ds3Id is >= 34000 and < 35000 && Has(ds3Id - 1000)));
             return new(clipMoves.Count, lean);
         }
-        int clipIdsFree = Math.Max(0, ClipBudget.Limit - nextInternalId + 1 - ClipBudget.ArtReserve);
+        int clipIdsFree = Math.Max(0, ClipBudget.Limit - nextInternalId + 1 - ClipBudget.ArtReserve - (SpellPort.Planned.Count > 0 ? ClipBudget.SpellReserve : 0));
         // A class's moveset is only built for weapons that don't get their own; an own moveset left out sends its
         // weapons to their class's, which may then need building, so this repeats until nothing more is left out.
         var modes = new Dictionary<(int Ds3Section, int Ds3ArtSection, int TemplateSection), ClipBudget.Mode>();
@@ -385,6 +385,9 @@ public static partial class MovesetPort
         var artSections = ArtSections(ports, ds3Weapons).ToList();
         var ds3SectionEvents = groups.Where(g => order.Contains(g.Key)).SelectMany(g => new[] { g.Key.Ds3Section, g.Key.Ds3ArtSection })
             .Concat(artSections).Distinct().Where(s => s > 0).Select(Ds3Tae).Where(t => t is not null).SelectMany(t => t!.Animations.SelectMany(a => a.Events)).ToList();
+        // DS3's spells (SpellPort): their cast animations' events and their params' effects are converted with the rest.
+        var spells = SpellPort.Planned;
+        ds3SectionEvents.AddRange(SpellCastEvents(ds3Main, Ds3Tae, spells));
         var wantedEffects = effectEvents.Ids(ds3SectionEvents).ToHashSet();
         // The effects that aren't in a move's own effect events: what the weapons' SpEffects look like (worn, on hit,
         // cast by a move or a behaviour) and what their bullets show. These rows are ported as the moves convert, after
@@ -395,6 +398,8 @@ public static partial class MovesetPort
             weaponRefs.AddWeapon(ds3Weapons[p.Ds3Id]!);
         foreach (var id in TaeSpEffects(ds3SectionEvents))
             weaponRefs.AddSpEffect(id);
+        SpellPort.AddRefs(weaponRefs, ds3, spells);
+        wantedEffects.UnionWith(SpellPort.CastEffects(ds3, spells));
         if (spEffects?.Visuals is not null)
             wantedEffects.UnionWith(weaponRefs.VisualFxr);
         if (bullets is not null)
@@ -900,6 +905,37 @@ public static partial class MovesetPort
         Console.WriteLine($"moveset: guard windows: {_guardMoves} ported moves (movesets and arts) guard where DS3's do ({_guardWindows} windows, " +
                           $"judges {string.Join(" ", GuardJudges.Select(g => $"{g.Key}->{g.Value}"))}); {_guardUnmapped} DS3 guard windows with another judge left out");
         ArtNames = artResult.Names;
+        // DS3's spells: their cast animations as Elden Ring cast types of their own, then their Magic and goods rows.
+        int spellCasts = 0;
+        SpellPort.Applied = false;
+        if (spells.Count > 0)
+            using (Timing.Stage("spells"))
+            {
+                var castTypes = new Dictionary<int, int>();
+                try
+                {
+                    castTypes = PortSpellCasts(erArchives, er, spells, erMain, ds3Main, Ds3Tae, ds3Hkx, ds3Skeleton, erSkeleton, selectors, ref nextInternalId,
+                        effectEvents, effects, soundPort, timing, path =>
+                        {
+                            var (bytes, compression) = erArchives.ReadWithCompression(path);
+                            var bnd = BND4.Read(bytes);
+                            _spellBinderLeaf = ItemText.Leaf(path);
+                            return (bnd, () => File.WriteAllBytes(ctx.ModPath("chr", ItemText.Leaf(path)), DCX.Compress(bnd.Write(), compression)));
+                        });
+                }
+                catch (Exception e) when (e is not OutOfMemoryException)
+                {
+                    Console.WriteLine($"spells: cast animations failed, spells play Elden Ring casts ({e.GetType().Name}: {e.Message})");
+                    foreach (var line in (e.StackTrace ?? "").Split('\n').Take(8))
+                        Console.WriteLine("  " + line.Trim());
+                    _writeSpellBinder = null;
+                }
+                spellCasts = castTypes.Count;
+                var report = SpellPort.Apply(er, ds3, spells, t => castTypes.TryGetValue(t, out var m) ? m : null, attackPort.PortBehaviorTarget,
+                    id => bullets?.Port(id) ?? -1, id => spEffects?.Port(id) ?? -1, effects.Effects);
+                report.Write(ctx);
+                SpellPort.Applied = true;
+            }
         var timingReport = ctx.WorkPath("reports", "moveset-timing.tsv");
         Directory.CreateDirectory(Path.GetDirectoryName(timingReport)!);
         File.WriteAllLines(timingReport, timing);
@@ -932,7 +968,7 @@ public static partial class MovesetPort
                 .Concat(wideCategories.Select(e => $"{e.Key}\t{e.Value}")));
         else
             File.Delete(table);
-        if (portedGroups == 0 && artResult.Arts == 0)
+        if (portedGroups == 0 && artResult.Arts == 0 && spellCasts == 0)
             return;
         using var output = new MemoryStream();
         new HavokBinarySerializer().Write(behavior, output);
@@ -943,7 +979,8 @@ public static partial class MovesetPort
             Parallel.Invoke(
                 () => File.WriteAllBytes(ctx.ModPath("chr", "c0000.behbnd.dcx"), DCX.Compress(behbnd.Write(), behbndCompression)),
                 () => File.WriteAllBytes(ctx.ModPath("chr", "c0000.anibnd.dcx"), DCX.Compress(erMain.Write(), erMainCompression)),
-                () => File.WriteAllBytes(ctx.ModPath("chr", ItemText.Leaf(AnimBinder)), DCX.Compress(erAnims.Write(), erAnimsCompression)));
+                () => File.WriteAllBytes(ctx.ModPath("chr", ItemText.Leaf(AnimBinder)), DCX.Compress(erAnims.Write(), erAnimsCompression)),
+                () => _writeSpellBinder?.Invoke());
         }
     }
 
@@ -1000,11 +1037,14 @@ public static partial class MovesetPort
 
     /// <summary>The player files Apply writes; removed when a port fails so the game loads Elden Ring's own.</summary>
     public static IEnumerable<string> OutputFiles(PorterContext ctx) =>
-        new[] { "c0000.behbnd.dcx", "c0000.anibnd.dcx", ItemText.Leaf(AnimBinder) }.Select(f => ctx.ModPath("chr", f))
+        new[] { "c0000.behbnd.dcx", "c0000.anibnd.dcx", ItemText.Leaf(AnimBinder), _spellBinderLeaf }.OfType<string>().Select(f => ctx.ModPath("chr", f))
             .Append(ctx.ModPath(WideTable))
             // The ported effects and sounds name IDs only the ported moves play; a failed moveset drops them too, so a
             // binder or bank from an earlier build (or game patch) doesn't keep replacing Elden Ring's own.
             .Concat(FxrPort.StaleBinders(ctx)).Append(ctx.ModPath("sd", "enus", "cs_main.bnk"));
+
+    /// <summary>The animation binder the spell casts went into this build (OutputFiles removes it with the rest).</summary>
+    private static string? _spellBinderLeaf;
 
     private static bool IsWeaponSelector(CustomManualSelectorGenerator s) => s.m_offsetType is
         CustomManualSelectorGenerator.OffsetType.WeaponCategoryRight or CustomManualSelectorGenerator.OffsetType.WeaponCategoryLeft
@@ -1565,6 +1605,30 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
     }
 
     private readonly Dictionary<int, int> _scriptRows = new();
+    private PARAM.Row? _spellAttackBase;
+
+    /// <summary>
+    /// What a DS3 behaviour row names, ported: (Elden Ring reference category, ID) with 0 = attack, 1 = bullet,
+    /// 2 = SpEffect, the categories Elden Ring's Magic rows take directly (DS3's spells name a behaviour row where
+    /// Elden Ring's name the attack: Soul Greatsword 201374000 -> its AtkParam_Pc row). ID -1 when it can't be ported.
+    /// </summary>
+    public (int Category, int Id) PortBehaviorTarget(int ds3Row)
+    {
+        if (_ds3Behavior[ds3Row] is not { } source)
+            return (0, -1);
+        int refType = Convert.ToInt32(source["refType"].Value), refId = Convert.ToInt32(source["refId"].Value);
+        // Elden Ring-only attack fields start from the attack of Elden Ring's first spell that names one directly
+        // (Carian Greatsword's kind), as bullet attacks start from a bullet's.
+        _spellAttackBase ??= er.Get("Magic")?.Rows.Where(r => ParamDefaults.Int(r, "refCategory1") == 0 && ParamDefaults.Int(r, "refId1") > 0)
+            .Select(r => _erAttack[ParamDefaults.Int(r, "refId1")]).FirstOrDefault(a => a is not null);
+        return (refType, refId <= 0 ? -1 : refType switch
+        {
+            0 => _ds3Attack[refId] is null ? -1 : PortAttack(refId, _spellAttackBase),
+            1 => Bullets?.Port(refId) ?? -1,
+            2 => Effects?.Port(refId) ?? -1,
+            _ => -1,
+        });
+    }
 
     public int PortVariation(int ds3Variation, int templateVariation = 0, int? newVariation = null)
     {

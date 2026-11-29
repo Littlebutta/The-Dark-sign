@@ -123,6 +123,9 @@ jobs:
       # Offline checks of the weapon art port (hks patch, skill names; no game files needed).
       - if: steps.cache.outputs.cache-hit != 'true'
         run: porter-publish/DarkSignPorter.exe arts-selftest
+      # Offline checks of the spell port (IDs, FP costs, cast events; no game files needed).
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: porter-publish/DarkSignPorter.exe spells-selftest
       # Offline checks of how the behaviour's animation IDs are shared out among the ported movesets (no game files needed).
       - if: steps.cache.outputs.cache-hit != 'true'
         run: porter-publish/DarkSignPorter.exe moveset-selftest

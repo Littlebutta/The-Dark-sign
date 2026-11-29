@@ -67,6 +67,7 @@ public static class ItemPorts
     /// <summary>The item ports port-weapons runs, in order. A step that throws costs only its own items.</summary>
     public static readonly List<(string Name, Action<ItemPortRun> Run)> Steps =
     [
+        ("spells", SpellPort.Step),
     ];
 
     /// <summary>
