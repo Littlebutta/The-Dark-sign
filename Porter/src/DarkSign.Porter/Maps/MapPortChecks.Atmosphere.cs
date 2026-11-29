@@ -11,6 +11,7 @@ public static partial class MapPortChecks
 {
     private static IEnumerable<(string Name, Action Test)> AtmosphereChecks()
     {
+        yield return ("stand-ins: a skyline piece keeps the surface nothing else stands on, and the part over detail is cut from its model", StandInTrim);
         yield return ("stand-ins: a low-detail piece over detailed pieces it is never drawn with is left out; one with nothing under it stays", StandIns);
         yield return ("far views: a low-detail copy of an area with ordinary textures, drawn only from a lookout, is left out; the sky dome, a building shell and a piece drawn with most of what it covers stay", FarViews);
         yield return ("atmosphere: the slot's gparam takes DS3's sun and fog colours, Stormveil's fog amounts, no colour grading", Atmosphere);
@@ -105,6 +106,48 @@ public static partial class MapPortChecks
 
         var report = MapPorter.PieceReport(ds3, VisualPort().Port, new HashSet<string>(), result.LeftOut, result.FarViews);
         Expect(report.Split('\n').Any(l => l.StartsWith("m903400_9500\tm903400\tleft out: far view")), "the piece report names a far view");
+    }
+
+    private static void StandInTrim()
+    {
+        // A stand-in wall 80 m long (x 0..80), 8 quads of 10 m; a detailed wall 1 m in front of its first 40 m.
+        static FLVER2 Wall(float from, float to, float z, float step)
+        {
+            var mesh = new FLVER2.Mesh();
+            var faces = new FLVER2.FaceSet { Flags = FLVER2.FaceSet.FSFlags.None, TriangleStrip = false, Indices = [] };
+            var lod = new FLVER2.FaceSet { Flags = FLVER2.FaceSet.FSFlags.LodLevel1, TriangleStrip = false, Indices = [] };
+            for (float x = from; x < to; x += step)
+            {
+                int b = mesh.Vertices.Count;
+                foreach (var p in new[] { new Vector3(x, 0, z), new Vector3(x + step, 0, z), new Vector3(x + step, 10, z), new Vector3(x, 10, z) })
+                    { var v = new FLVER.Vertex(); v.Positions.Add(p); mesh.Vertices.Add(v); }
+                faces.Indices.AddRange([b, b + 1, b + 2, b, b + 2, b + 3]);
+                lod.Indices.AddRange([b, b + 1, b + 2]);
+            }
+            mesh.FaceSets.Add(faces);
+            mesh.FaceSets.Add(lod);
+            var f = new FLVER2();
+            f.Meshes.Add(mesh);
+            return f;
+        }
+        var standIn = Wall(0, 80, 0, 10);
+        var detail = Wall(0, 40, 1, 40);
+        var grid = new HashSet<long>();
+        foreach (var t in MapStandInTrim.Triangles(detail, Matrix4x4.Identity))
+            MapStandInTrim.Mark(grid, t, new Vector3(-10), new Vector3(100));
+        var m = MapStandInTrim.Judge("m900000_1000", MapStandInTrim.Triangles(standIn, Matrix4x4.Identity), grid, 1);
+        Expect(m.Triangles == 16 && m.CoveredTriangles == 8 && Math.Abs(m.Share - 0.5) < 0.01 && m.Cut && !m.LeftOut, m.Line);
+        int cut = MapStandInTrim.Trim(standIn, Matrix4x4.Identity, grid);
+        Expect(cut == 8 && standIn.Meshes[0].FaceSets[0].Indices.Count == 24 && standIn.Meshes[0].FaceSets[1].Indices.Count == 12,
+            $"cut {cut}, close-up {standIn.Meshes[0].FaceSets[0].Indices.Count}, far {standIn.Meshes[0].FaceSets[1].Indices.Count}");
+        Expect(standIn.Meshes[0].FaceSets[0].Indices.All(i => standIn.Meshes[0].Vertices[i].Position.X >= 40), "the part kept is the part with nothing in front of it");
+        // Wholly covered: a true stand-in, left out; nothing near: kept whole; a face set cut to nothing keeps one flat triangle.
+        var all = MapStandInTrim.Judge("a", MapStandInTrim.Triangles(Wall(0, 40, 0, 10), Matrix4x4.Identity), grid, 1);
+        var none = MapStandInTrim.Judge("b", MapStandInTrim.Triangles(Wall(200, 240, 0, 10), Matrix4x4.Identity), grid, 1);
+        Expect(all.LeftOut && !none.LeftOut && !none.Cut, all.Line + " | " + none.Line);
+        var gone = Wall(0, 40, 0, 10);
+        MapStandInTrim.Trim(gone, Matrix4x4.Identity, grid);
+        Expect(gone.Meshes[0].FaceSets.All(f => f.Indices.SequenceEqual([0, 0, 0])), "an emptied face set keeps one flat triangle");
     }
 
     private static void StandIns()
