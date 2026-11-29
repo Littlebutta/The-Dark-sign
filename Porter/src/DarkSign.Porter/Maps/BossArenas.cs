@@ -218,8 +218,9 @@ public static class BossArenas
     /// the common event (defeated 13800830, fog 3801830, area 3802830, entry 13805835, fog, boss 3800830). Counted: a
     /// map event started with a flag that a common boss event is also given first, followed by the fog and area of
     /// a boss fog wall (<see cref="Ds3BossFogWall"/>) and an entry flag;</item>
-    /// <item>High Lord Wolnir's is entered through the goblet, with no start event of that shape. Counted: a boss fog
-    /// wall whose defeated flag also starts boss music (<see cref="Ds3BossMusic"/>), which names the entry flag.</item>
+    /// <item>High Lord Wolnir's is entered through the goblet, with no start event of that shape. It is NOT counted:
+    /// found from its fog wall and boss music alone (1.0.753), the warp landed on rubble outside his room and no
+    /// fight began, so he has no warp until his goblet warp is ported.</item>
     /// </list>
     /// </summary>
     public static List<int[]> OtherStarts(EMEVD mapScript, IReadOnlyList<int[]> found)
@@ -229,7 +230,6 @@ public static class BossArenas
         var all = mapScript.Events.SelectMany(e => e.Instructions).ToList();
         var common = all.Where(i => i.Bank == 2000 && i.ID == 6 && i.ArgData.Length >= 12).Select(i => Ints(i, 0)).ToList();
         var walls = common.Where(c => c[0] == Ds3BossFogWall && c.Length >= 4).ToList();
-        var music = common.Where(c => c[0] == Ds3BossMusic && c.Length >= 3).ToList();
         var bossFlags = common.Where(c => c[0] is >= 20005800 and <= 20005839).Select(c => c[1]).ToHashSet();
         var known = found.Select(c => c[0]).ToHashSet();
         var starts = new List<int[]>();
@@ -241,13 +241,6 @@ public static class BossArenas
                 continue;
             known.Add(c[0]);
             starts.Add([c[0], c[1], c[2], c[3], c.ElementAtOrDefault(4), c.ElementAtOrDefault(5), 0, 0]);
-        }
-        foreach (var w in walls)
-        {
-            if (known.Contains(w[1]) || music.FirstOrDefault(m => m[1] == w[1] && m[2] > 0) is not { } m)
-                continue;
-            known.Add(w[1]);
-            starts.Add([w[1], w[2], w[3], m[2], w[2], 0, 0, 0]);
         }
         return starts;
     }

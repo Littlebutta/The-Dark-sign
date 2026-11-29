@@ -84,7 +84,7 @@ public static class MapAtmosphere
         var ds3Reference = MapLightScale.ReadDs3(ds3, MapLightScale.Ds3Reference);
         var wanted = layout is null ? null : MapLightSets.Wanted(layout);
         var characters = wanted is null ? null : MapLightSets.CharacterOnly(layout!);
-        var changes = Apply(gparam, ds3Draw, GroundHeight(ds3Msb), MapLighting.OffsetDegrees(ds3Msb), wanted, Layer(ds3Msb), characters, reference, ds3Reference);
+        var changes = Apply(gparam, ds3Draw, GroundHeight(ds3Msb), MapLighting.OffsetDegrees(ds3Msb), wanted, Layer(ds3Msb), characters, reference, ds3Reference, FarFogRows(ds3Msb));
         var target = ctx.ModPath(MapPorter.ModParts(GparamPath(erId)));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         File.WriteAllBytes(target, DCX.Compress(gparam.Write(), compression));
@@ -92,7 +92,7 @@ public static class MapAtmosphere
             lightSets.UnionWith(MapLightSets.Ids(written));
         if (layout is not null)
             changes.Add(WriteScenes(ctx, ds3, ds3Id, erId, ds3Msb, layout, hostBytes, compression,
-                (host, draw) => Apply(host, draw, GroundHeight(ds3Msb), MapLighting.OffsetDegrees(ds3Msb), wanted, Layer(ds3Msb), characters, reference, ds3Reference)));
+                (host, draw) => Apply(host, draw, GroundHeight(ds3Msb), MapLighting.OffsetDegrees(ds3Msb), wanted, Layer(ds3Msb), characters, reference, ds3Reference, FarFogRows(ds3Msb))));
         return "atmosphere: " + string.Join("; ", changes);
     }
 
@@ -346,7 +346,7 @@ public static class MapAtmosphere
     /// <param name="characterSets">The sets only characters name (<see cref="MapLightSets.CharacterOnly"/>).</param>
     public static List<string> Apply(GPARAM gparam, GPARAM ds3, float ground, float sunTurnDegrees = 0,
         IEnumerable<int>? lightSets = null, FogLayer? layer = null, IReadOnlySet<int>? characterSets = null, GPARAM? lightReference = null,
-        GPARAM? ds3Reference = null)
+        GPARAM? ds3Reference = null, IReadOnlySet<int>? farFogRows = null)
     {
         var inv = CultureInfo.InvariantCulture;
         string C(Vector4 v) => string.Create(inv, $"{v.X:F2} {v.Y:F2} {v.Z:F2}");
@@ -400,7 +400,7 @@ public static class MapAtmosphere
             var depth = layer is { } l ? DepthFog(ds3Colour.W, l, reach) : ((float Density, float Distribution, float Offset)?)null;
             var (density, distribution, offset) = depth ?? (FogDensity, FogDistribution, ground);
             // DS3's far scenery has fog rows of its own; Elden Ring's fog keeps thickening to its end depth instead.
-            var farHaze = depth is null ? null : FarHaze(ds3Fog, density, reach);
+            var farHaze = depth is null ? null : FarHaze(ds3Fog, density, reach, farFogRows);
             SetAll(fog, "VolumetricFog FogEndDepth", _ => farHaze?.End ?? reach);
             SetAll(fog, "VolumetricFog Global HeightFogDistribution", _ => distribution);
             SetAll(fog, "VolumetricFog Global HeightFogDensity Scale", _ => density);
@@ -460,6 +460,10 @@ public static class MapAtmosphere
         return (density, distribution, layer.Height);
     }
 
+    /// <summary>The fog rows the DS3 layout's map pieces name (other than 0 and -1): the rows DS3 really draws scenery with.</summary>
+    public static HashSet<int> FarFogRows(MSB3 ds3Msb) =>
+        ds3Msb.Parts.MapPieces.Select(p => p.Gparam.FogParamID).Where(id => id > 0).ToHashSet();
+
     /// <summary>A DS3 fog row counts as far scenery's when it reaches its strength this far out or farther.</summary>
     public const float FarRowDistance = 800;
 
@@ -484,12 +488,14 @@ public static class MapAtmosphere
     /// -ln(1 - strength) / density, no nearer than the reach and no farther than <see cref="MaxFarHazeEnd"/> (the
     /// sky). High Wall: 0.3 at density 0.000913 = 390 m. Scenery nearer than that gets less than its own row asks
     /// (the far towers about 0.2 of DS3's 0.5): fog by distance cannot give nearer pieces more than farther ones.
-    /// Null when the map has no far-scenery row.
+    /// Null when the map has no far-scenery row. Only rows the map's own pieces name count (<see cref="FarFogRows"/>):
+    /// the files hold rows no piece uses, and counting them gave nine maps a far haze where DS3 has three (1.0.753:
+    /// the High Wall took unused row 320 and 500 m; Firelink, the Painted World and others got one they never had).
     /// </para>
     /// </summary>
-    public static (int Row, float Strength, float Far, float End)? FarHaze(GPARAM.Group? ds3Fog, float density, float reach)
+    public static (int Row, float Strength, float Far, float End)? FarHaze(GPARAM.Group? ds3Fog, float density, float reach, IReadOnlySet<int>? usedRows)
     {
-        if (ds3Fog is null || density <= 0)
+        if (ds3Fog is null || density <= 0 || usedRows is null || usedRows.Count == 0)
             return null;
         var colour = ds3Fog.Params.FirstOrDefault(x => x.Name1 == "Fog-Color");
         var dist = ds3Fog.Params.FirstOrDefault(x => x.Name1 == "Fog-Dist");
@@ -499,7 +505,7 @@ public static class MapAtmosphere
         static T? At<T>(GPARAM.Param? p, int id) where T : struct =>
             p is not null && p.ValueIDs.IndexOf(id) is >= 0 and var i && i < p.Values.Count && p.Values[i] is T t ? t : null;
         (int Row, float Strength, float Far)? best = null;
-        foreach (int id in colour.ValueIDs.Where(id => id != 0).Distinct())
+        foreach (int id in colour.ValueIDs.Where(id => id != 0 && usedRows.Contains(id)).Distinct())
         {
             if (At<Vector4>(colour, id) is not { } c || At<float>(dist, id) is not { } d)
                 continue;

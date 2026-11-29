@@ -380,10 +380,12 @@ public static partial class MapPortChecks
         hwFog.Params[1].ValueIDs[4] = 310;
         hwFog.Params[2].ValueIDs[4] = 310;
         var (hwDensity, _, _) = MapAtmosphere.DepthFog(0.12f, new MapAtmosphere.FogLayer(0, 100), 140);
-        var haze = MapAtmosphere.FarHaze(hwFog, hwDensity, 140);
+        var haze = MapAtmosphere.FarHaze(hwFog, hwDensity, 140, new HashSet<int> { 300, 310 });
         Expect(haze is { Row: 300 } h && MathF.Abs(h.End - 390.6f) < 1 && h.Strength == 0.3f, $"the farthest far-scenery row sets the end depth: {haze}");
-        Expect(MapAtmosphere.FarHaze(pwFog, pwDensityOf(), 70) is null, "no far-scenery row, no far haze (near rows 100 and 200 don't count)");
-        Expect(MapAtmosphere.FarHaze(hwFog, hwDensity / 10, 140) is { End: MapAtmosphere.MaxFarHazeEnd }, "the end depth stops where the sky would dim");
+        Expect(MapAtmosphere.FarHaze(pwFog, pwDensityOf(), 70, new HashSet<int> { 100, 200 }) is null, "no far-scenery row, no far haze (near rows 100 and 200 don't count)");
+        Expect(MapAtmosphere.FarHaze(hwFog, hwDensity / 10, 140, new HashSet<int> { 300 }) is { End: MapAtmosphere.MaxFarHazeEnd }, "the end depth stops where the sky would dim");
+        Expect(MapAtmosphere.FarHaze(hwFog, hwDensity, 140, new HashSet<int> { 310 }) is { Row: 310 } && MapAtmosphere.FarHaze(hwFog, hwDensity, 140, new HashSet<int>()) is null
+               && MapAtmosphere.FarHaze(hwFog, hwDensity, 140, null) is null, "only rows the map's pieces name count");
         static float pwDensityOf() => MapAtmosphere.DepthFog(0.5f, new MapAtmosphere.FogLayer(0, 100), 70).Density;
         var (pwDensity, _, _) = MapAtmosphere.DepthFog(0.5f, new MapAtmosphere.FogLayer(0, 100), 70);
         Expect(MathF.Abs(1 - MathF.Exp(-pwDensity * 70) - 0.5f) < 1e-4f, $"half the view hidden at 70 m: density {pwDensity}");
