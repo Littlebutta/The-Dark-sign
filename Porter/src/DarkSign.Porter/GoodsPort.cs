@@ -84,7 +84,10 @@ public static class GoodsPort
     /// <summary>A DS3 goods row and what the port did with it.</summary>
     public sealed record Line(int Ds3Id, string Name, int ErId, string How, string Detail);
 
-    public static void Run(ItemPortRun run)
+    public static void Run(ItemPortRun run) => Run(run, writeMod: true);
+
+    /// <param name="writeMod">False for goods-plan: the modes table next to the mod is left alone.</param>
+    public static void Run(ItemPortRun run, bool writeMod)
     {
         var ds3Goods = run.Ds3.Get("EquipParamGoods") ?? throw new InvalidDataException("DS3 has no EquipParamGoods");
         var erGoods = run.Er.Get("EquipParamGoods") ?? throw new InvalidDataException("Elden Ring has no EquipParamGoods");
@@ -101,7 +104,10 @@ public static class GoodsPort
         var swaps = new List<(int Er, int Ds3, string Name)>();
         var lines = Port(ds3Goods, erGoods, spells, ds3Names.Count > 0 ? ds3Names : DropPort.RowNames(ds3Goods),
             erNames.Count > 0 ? erNames : DropPort.RowNames(erGoods), refs, run, text, swaps);
-        WriteModes(run.Ctx, swaps, run.Er.Get("ItemLotParam_map")?.AppliedParamdef, run.Er.Get("ShopLineupParam")?.AppliedParamdef);
+        if (writeMod)
+            WriteModes(run.Ctx, swaps, run.Er.Get("ItemLotParam_map")?.AppliedParamdef, run.Er.Get("ShopLineupParam")?.AppliedParamdef);
+        else
+            Console.WriteLine($"goods: {swaps.Count} upgrade materials would swap with DS3's in the Upgrades setting");
         // The DS3 effects the items show (their SpEffects' looks, their thrown bullets) are converted with the
         // movesets' and bound once they exist.
         var walk = new Ds3EffectRefs(run.Ds3);
@@ -488,7 +494,7 @@ public static class GoodsPort
         SpEffectPort? sp = null;
         try { sp = new SpEffectPort(erStore, ds3Store); } catch (Exception e) when (e is not OutOfMemoryException) { Console.WriteLine($"goods-plan: SpEffects off ({e.Message})"); }
         var run = new ItemPortRun { Ctx = ctx, Er = erStore, Ds3 = ds3Store, ErArchives = er, Ds3Archives = ds3, SpEffects = sp };
-        Run(run);
+        Run(run, writeMod: false);
         Console.WriteLine($"goods-plan: {run.Icons.Count} icons, {run.Text.Sum(t => t.Value.Count)} text entries, {run.WantedEffects.Count} effects wanted");
         Console.WriteLine($"report: {ctx.WorkPath("reports", ReportFile)}");
         return 0;
