@@ -1,0 +1,90 @@
+=== A (before) 23:26:23
+hw before: 7 files, VolumetricFog FogEndDepth/FogEndDepth: 0=140
+us before: 3 files, VolumetricFog FogEndDepth/FogEndDepth: 0=65
+cd before: 5 files, VolumetricFog FogEndDepth/FogEndDepth: 0=40
+started (try 0) god=on noclip=off
+after warp noclip=off god=on alive=True
+ground pos -0.5 1.2 -5.1
+lift: at -1.4 30.5 -1.1
+lift: at -1.4 2.6 -1.1
+g4-A-hw done alive=True end pos -3.3 1.4 -2.5
+after warp noclip=off god=on alive=True
+ground pos 0.2 -2.9 -1.9
+lift: at 0.2 27.5 -1.9
+lift: at 0.2 -1.8 -1.9
+g4-A-us done alive=True end pos 0.2 -2.9 -1.9
+after warp noclip=off god=on alive=True
+ground pos -4 -4.5 -4.7
+lift: at -4 25.7 -4.7
+lift: at -4 -3 -4.7
+g4-A-cd done alive=True end pos -4.0 -4.5 -4.7
+run A done in 541 s alive=True
+=== B (after) 23:51:20
+hw after: 7 files, VolumetricFog FogEndDepth/FogEndDepth: 0=390.6
+us after: 3 files, VolumetricFog FogEndDepth/FogEndDepth: 0=451.4
+cd after: 5 files, VolumetricFog FogEndDepth/FogEndDepth: 0=120.7
+started (try 0) god=on noclip=off
+after warp noclip=off god=on alive=True
+ground pos -0.5 1.2 -5.1
+lift: at 2.6 31.6 -10.2
+lift: at 2.9 2.4 -11.1
+g4-B-hw done alive=True end pos 2.9 1.2 -11.6
+after warp noclip=off god=on alive=True
+ground pos 0.2 -2.9 -1.9
+lift: at 0.2 27.6 -1.9
+lift: at 0.2 -1.8 -1.9
+g4-B-us done alive=True end pos 0.2 -2.9 -1.9
+after warp noclip=off god=on alive=True pos -3.9 -4.5 -4.7
+g4-B-cd done alive=True noclip=on
+run B done in 557 s alive=True
+=== C (half) 00:00:52
+hw half: 7 files, VolumetricFog FogEndDepth/FogEndDepth: 0=265.3
+us half: 3 files, VolumetricFog FogEndDepth/FogEndDepth: 0=258.2
+cd half: 5 files, VolumetricFog FogEndDepth/FogEndDepth: 0=80.4
+STOP: never reached the game god=on noclip=off
+after warp noclip=off god=on alive=False
+ground pos 
+=== A2 (before) 00:04:30
+started (try 0) god=on noclip=off
+after warp noclip=off god=on alive=True pos -0.5 1.2 -5.1
+lift: at -0.5 31.3 -5.1
+lift: at -0.5 2.5 -5.1
+g4-A2-hw done alive=True
+run A2 done in 203 s alive=True
+=== B2 (after) 00:07:53
+started (try 0) god=on noclip=off
+after warp noclip=off god=on alive=True pos -0.5 1.2 -5.1
+lift: at -0.5 31.4 -5.1
+lift: at -0.5 2.6 -5.1
+g4-B2-hw done alive=True
+run B2 done in 207 s alive=True
+=== C2 (half) 00:11:20
+started (try 0) god=on noclip=off
+after warp noclip=off god=on alive=True pos -0.5 1.2 -5.1
+lift: at -1.7 1.2 -6.4
+lift: at -1.3 1.2 -10.4
+g4-C2-hw done alive=True
+run C2 done in 291 s alive=True
+ALL HW DONE
+=== C2 (half) 00:16:31
+STOP: never reached the game god=on noclip=off
+boot try 1 failed: 
+started (try 0) god=on noclip=off
+after warp noclip=off god=on alive=True pos -0.5 1.2 -5.1
+lift: at -0.5 31.7 -5.1
+lift: at -0.5 2.4 -5.1
+g4-C2-hw done alive=True
+run C2 done in 399 s alive=True
+=== D (before) 00:23:10
+started (try 0) god=on noclip=off
+after warp noclip=off god=on alive=True pos 0.2 -2.9 -1.9
+g4-D-us low done alive=True
+after warp noclip=off god=on alive=True pos -4.3 -2.2 -2.6
+g4-D-cd done alive=True noclip=on
+run D done in 365 s alive=True
+=== E (after) 00:29:15
+started (try 0) god=on noclip=off
+after warp noclip=off god=on alive=True pos 0.2 -2.9 -1.9
+g4-E-us low done alive=True
+run E done in 199 s alive=True
+ALL LOW DONE

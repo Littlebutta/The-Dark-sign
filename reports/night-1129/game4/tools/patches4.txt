@@ -1,0 +1,67 @@
+# map	patch	tag	shot	x0 y0 x1 y1  (1280x707 shots, identical framing between the runs compared)
+hw	near round tower (30 m)	A2	hw-dn-4	470 290 880 560
+hw	town towers (50-150 m)	A2	hw-dn-3	60 130 600 330
+hw	castle (150-300 m)	A2	hw-up-2	150 200 1100 420
+hw	green far land (300-600 m)	A2	hw-dn-4	100 270 380 330
+hw	ruin on the far hill (500 m+)	A2	hw-dn-4	390 235 470 300
+hw	far towers, left (1 km)	A2	hw-dn-4	20 330 200 440
+hw	far pale town (1 km)	A2	hw-dn-4	900 330 1150 420
+hw	far sea	A2	hw-dn-1	460 310 590 400
+hw	sky just above the horizon	A2	hw-up-3	900 330 1270 450
+hw	sky, high	A2	hw-up-3	100 10 1200 120
+hw	near round tower (30 m)	B2	hw-dn-4	470 290 880 560
+hw	town towers (50-150 m)	B2	hw-dn-3	60 130 600 330
+hw	castle (150-300 m)	B2	hw-up-2	150 200 1100 420
+hw	green far land (300-600 m)	B2	hw-dn-4	100 270 380 330
+hw	ruin on the far hill (500 m+)	B2	hw-dn-4	390 235 470 300
+hw	far towers, left (1 km)	B2	hw-dn-4	20 330 200 440
+hw	far pale town (1 km)	B2	hw-dn-4	900 330 1150 420
+hw	far sea	B2	hw-dn-1	460 310 590 400
+hw	sky just above the horizon	B2	hw-up-3	900 330 1270 450
+hw	sky, high	B2	hw-up-3	100 10 1200 120
+hw	near round tower (30 m)	C2	hw-dn-4	470 290 880 560
+hw	town towers (50-150 m)	C2	hw-dn-3	60 130 600 330
+hw	castle (150-300 m)	C2	hw-up-2	150 200 1100 420
+hw	green far land (300-600 m)	C2	hw-dn-4	100 270 380 330
+hw	ruin on the far hill (500 m+)	C2	hw-dn-4	390 235 470 300
+hw	far towers, left (1 km)	C2	hw-dn-4	20 330 200 440
+hw	far pale town (1 km)	C2	hw-dn-4	900 330 1150 420
+hw	far sea	C2	hw-dn-1	460 310 590 400
+hw	sky just above the horizon	C2	hw-up-3	900 330 1270 450
+hw	sky, high	C2	hw-up-3	100 10 1200 120
+hw	lit tower, ground (40 m)	A	hw-gnd-1	880 260 1000 420
+hw	sky, ground view	A	hw-gnd-1	330 60 800 160
+us	near rock (10 m)	A	us-gnd-1	20 100 180 380
+us	mid tower (60-100 m)	A	us-up-2	430 110 500 300
+us	far village roofs (150-300 m)	A	us-up-2	640 310 1040 380
+us	Lothric castle landmark (300-500 m)	A	us-up-3	100 130 700 250
+us	sky at horizon	A	us-up-3	960 120 1260 230
+cd	arena wall, indoors (30 m)	A	cd-gnd-1	300 150 900 300
+cd	cathedral from outside (about 150 m)	A	cd-out-3	850 160 1250 420
+cd	aqueduct and trees (150-300 m)	A	cd-out-4	240 465 700 535
+cd	gate tower landmark (300-400 m)	A	cd-out-4	1030 380 1110 500
+cd	far pale terrain band (500 m+)	A	cd-out-4	180 390 1000 450
+cd	far mountains (500 m+)	A	cd-out-1	0 390 560 455
+cd	far sea	A	cd-out-2	720 430 1240 550
+cd	sky at horizon	A	cd-out-1	0 310 540 380
+hw	lit tower, ground (40 m)	B	hw-gnd-1	880 260 1000 420
+hw	sky, ground view	B	hw-gnd-1	330 60 800 160
+us	near rock (10 m)	B	us-gnd-1	20 100 180 380
+us	mid tower (60-100 m)	B	us-up-2	430 110 500 300
+us	far village roofs (150-300 m)	B	us-up-2	640 310 1040 380
+us	Lothric castle landmark (300-500 m)	B	us-up-3	100 130 700 250
+us	sky at horizon	B	us-up-3	960 120 1260 230
+cd	arena wall, indoors (30 m)	B	cd-gnd-1	300 150 900 300
+cd	cathedral from outside (about 150 m)	B	cd-out-3	850 160 1250 420
+cd	aqueduct and trees (150-300 m)	B	cd-out-4	240 465 700 535
+cd	gate tower landmark (300-400 m)	B	cd-out-4	1030 380 1110 500
+cd	far pale terrain band (500 m+)	B	cd-out-4	180 390 1000 450
+cd	far mountains (500 m+)	B	cd-out-1	0 390 560 455
+cd	far sea	B	cd-out-2	720 430 1240 550
+cd	sky at horizon	B	cd-out-1	0 310 540 380
+hw	far sea, left edge	A2	hw-dn-1	5 400 100 470
+hw	far pale ground beside the sea	A2	hw-dn-1	20 330 90 360
+hw	far sea, left edge	B2	hw-dn-1	5 400 100 470
+hw	far pale ground beside the sea	B2	hw-dn-1	20 330 90 360
+hw	far sea, left edge	C2	hw-dn-1	5 400 100 470
+hw	far pale ground beside the sea	C2	hw-dn-1	20 330 90 360
