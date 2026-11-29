@@ -49,6 +49,68 @@ public static partial class MovesetPort
     // Elden Ring stance arts with light and heavy follow-ups, the template for DS3's: Unsheathe, Square Off, ...
     private static readonly int[] StanceTemplates = [614, 615, 610, 611, 625];
 
+    /// <summary>A built one-shot art that other weapon classes' skills of the same kind can take a slot of.</summary>
+    private sealed record ArtHost(string Kind, int ArtId, HashSet<int> Slots, HashSet<int> Taken);
+
+    /// <summary>
+    /// Art slots: Elden Ring plays one Ash of War differently per weapon class from the same art section. c0000.hks
+    /// sets SwordArtsOneShotCategory (0-12) from the weapon's category, and the one-shot category selector picks
+    /// SwordArtsOneShot_CMSG (40000), _02_ (40200), _03_ (40300), _20_ (42000), _24_ (42400), _28_ (42800), _42_ (44200),
+    /// _47_ (44700), _48_ (44800), _58_ (45800), _59_ (45900); NoMP is +5, and SwordArtsOneShotComboCategory 0-2 picks
+    /// the R1 / R2 follow-ups 40010/40020, 40210/40220, 40310/40320 (the only ones every combo selector has). Read from
+    /// Elden Ring's c0000.behbnd (2026-11-29) and ividyon's EldenRingHKS (GetSwordArtsDiffCategory, the arts_idx table).
+    /// DS3 class skills outnumber the free art IDs, so a one-shot skill of a kind that already has an art (Warcry on an
+    /// axe, then on a halberd) plays as one of these slots of it, the hks choosing the slot by the weapon's category
+    /// (DarkSignArtSlots); slot 0 stays the art's own. A stance has no slots.
+    /// </summary>
+    internal static readonly int[] ArtSlotOffsets = [0, 200, 300, 2000, 2400, 2800, 4200, 4700, 4800, 5800, 5900];
+
+    internal static bool ArtSlotHasCombo(int slot) => slot <= 2;
+
+    /// <summary>The slot a skill takes in an art whose slots <paramref name="used"/> are taken, or 0 for none: one with
+    /// follow-ups wants 1-2, and only takes 3-10 (its skill without them) when no art ID is left.</summary>
+    internal static int ArtSlotPick(IReadOnlySet<int> used, bool followUps, bool idLeft)
+    {
+        foreach (int s in followUps ? new[] { 1, 2 } : Enumerable.Range(3, 8).Concat([1, 2]))
+            if (!used.Contains(s))
+                return s;
+        if (followUps && !idLeft)
+            foreach (int s in Enumerable.Range(3, 8))
+                if (!used.Contains(s))
+                    return s;
+        return 0;
+    }
+
+    private const string SlotFunction = "DarkSignArtSlot";
+
+    /// <summary>The hks side of art slots: a table art ID -> weapon category (env GetEquipWeaponCategory; both the
+    /// row's wepmotionCategory and spAtkcategory are listed) -> slot, consulted where the one-shot category and combo
+    /// category are set.</summary>
+    internal static string PatchArtSlots(string hks, IReadOnlyDictionary<int, SortedDictionary<int, int>> slots)
+    {
+        const string oneShot = "SetVariable(\"SwordArtsOneShotCategory\", arts_idx)";
+        const string combo = "SetVariable(\"SwordArtsOneShotComboCategory\", combo_idx)";
+        if (!hks.Contains(oneShot, StringComparison.Ordinal) || !hks.Contains(combo, StringComparison.Ordinal))
+            throw new InvalidDataException("c0000.hks sets no SwordArtsOneShotCategory / SwordArtsOneShotComboCategory from arts_idx / combo_idx");
+        hks = hks.Replace(oneShot, $"SetVariable(\"SwordArtsOneShotCategory\", {SlotFunction}(c_SwordArtsID, wep_cat, arts_idx))", StringComparison.Ordinal)
+                 .Replace(combo, $"SetVariable(\"SwordArtsOneShotComboCategory\", {SlotFunction}Combo(c_SwordArtsID, wep_cat, combo_idx))", StringComparison.Ordinal);
+        var sb = new System.Text.StringBuilder();
+        sb.Append("-- The Dark Sign: DS3 class skills on slots of one art, by weapon category (MovesetPort.ArtSlotOffsets)\n");
+        sb.Append("DarkSignArtSlots = {\n");
+        foreach (var (art, table) in slots.OrderBy(s => s.Key))
+            sb.Append($"    [{art}] = {{{string.Join(", ", table.Select(t => $"[{t.Key}] = {t.Value}"))}}},\n");
+        sb.Append("}\n\n");
+        sb.Append($"function {SlotFunction}(artID, wepCat, idx)\n    local t = DarkSignArtSlots[artID]\n    if t == nil then\n        return idx\n    end\n" +
+                  "    if t[wepCat] == nil then\n        return 0\n    end\n    return t[wepCat]\nend\n\n");
+        sb.Append($"function {SlotFunction}Combo(artID, wepCat, idx)\n    local t = DarkSignArtSlots[artID]\n    if t == nil then\n        return idx\n    end\n" +
+                  "    if t[wepCat] == nil or t[wepCat] > 2 then\n        return 0\n    end\n    return t[wepCat]\nend\n\n");
+        const string fn = "function IsStanceArts(arts_id)";
+        int at = hks.IndexOf(fn, StringComparison.Ordinal);
+        if (at < 0)
+            throw new InvalidDataException("c0000.hks has no IsStanceArts");
+        return hks[..at] + sb + hks[at..];
+    }
+
     private sealed record ArtJob(int Ds3Section, int ClassSection, bool Stance, int Ds3Start, List<WeaponPlan> Weapons, List<int> Skill, string Source);
 
     private sealed record ArtBuild(bool Stance, int Start, int? Light, int? Heavy, int TemplateSection, int Moves, int Clips, List<int> Chain, int ChainTemplate);
@@ -343,6 +405,13 @@ public static partial class MovesetPort
         // name ranked an own art with the class skills, so 27 of them took an Elden Ring ash.
         jobs = jobs.OrderByDescending(j => j.Weapons.Any(p => p.Ds3Id == 10180000)).ThenBy(j => j.Source == "own" ? 0 : 1)
                 .ThenBy(j => IsGenericArt(Kind(j.Weapons[0]).Name) ? 1 : 0).ThenByDescending(j => j.Weapons.Count).ThenBy(j => j.Ds3Section).ToList();
+        // Art slots (see ArtSlot): a one-shot skill of a kind that already has an art plays as another weapon class's
+        // variant of that art and takes no ID, so among the generic skills the first of each kind goes first (the
+        // host), then the stances (no variants: they need an ID of their own), then the rest.
+        var firstOfKind = jobs.Where(j => !j.Stance).GroupBy(j => (Kind(j.Weapons[0]).Name ?? "").Trim()).Select(g => g.First()).ToHashSet();
+        jobs = jobs.OrderByDescending(j => j.Weapons.Any(p => p.Ds3Id == 10180000)).ThenBy(j => j.Source == "own" ? 0 : 1)
+                .ThenBy(j => !IsGenericArt(Kind(j.Weapons[0]).Name) ? 0 : firstOfKind.Contains(j) ? 1 : j.Stance ? 2 : 3)
+                .ThenByDescending(j => j.Weapons.Count).ThenBy(j => j.Ds3Section).ToList();
         // Jobs whose DS3 moves are the same files with the same events (Golden Ritual Spear and Heysel Pick, the a48
         // shield arts) share one art ID (art pool): the second weapon gets the first's Ash of War row.
         string JobKey(ArtJob j)
@@ -361,6 +430,13 @@ public static partial class MovesetPort
             return sb.ToString();
         }
         var builtByKey = new Dictionary<string, (int Row, int ArtId)>();
+        // One-shot arts by kind, for slots: art ID, section, the weapon categories on each slot.
+        var hosts = new List<ArtHost>();
+        var slotTable = new SortedDictionary<int, SortedDictionary<int, int>>(); // art ID -> weapon category -> slot
+        int variants = 0;
+        IEnumerable<int> CategoryKeys(IEnumerable<WeaponPlan> weapons) => weapons.Where(p => p.NewId is not null && erWeapons[p.NewId.Value] is not null)
+            .SelectMany(p => new[] { "wepmotionCategory", "spAtkcategory" }.Select(f => Convert.ToInt32(erWeapons[p.NewId!.Value]![f].Value)))
+            .Where(k => k > 0).Distinct();
         Console.WriteLine($"arts: {jobs.Count} DS3 weapon arts with skill animations ({jobs.Count(j => j.Stance)} stances, " +
                           $"{jobs.Count(j => j.Source == "class")} class skills for {jobs.Where(j => j.Source == "class").Sum(j => j.Weapons.Count)} weapons), " +
                           $"{free.Count} free art IDs (+{stanceFree.Count} stance-only); {noClassSkill} weapons have no skill animations");
@@ -394,13 +470,32 @@ public static partial class MovesetPort
                     foreach (var w in erWeapons.Rows.Where(r => r.ID >= plan.NewId!.Value && r.ID < plan.NewId.Value + 10000))
                         SetCell(w, "swordArtsParamId", shared.Row);
                 weapons += job.Weapons.Count;
+                foreach (var sh in hosts.Where(x => x.ArtId == shared.ArtId))
+                    sh.Taken.UnionWith(CategoryKeys(job.Weapons));
                 Console.WriteLine($"arts: {label} (DS3 a{job.Ds3Section}, '{Kind(job.Weapons[0]).Name}') -> art {shared.ArtId} (SwordArtsParam {shared.Row} '{names.GetValueOrDefault(shared.Row)}'): " +
                                   "the same DS3 moves and events as that art, so it shares its ID");
                 continue;
             }
             // A stance takes a stance-only ID first, so a general one is left for a one-shot.
             bool stanceId = job.Stance && stanceFree.Count > 0;
-            if (free.Count == 0 && !stanceId)
+            // A one-shot of a kind that has an art already: a slot of that art (generic skills always try, others
+            // only when no ID is left). Slots 1-2 have R1/R2 follow-ups, 3-10 the skill alone.
+            var (fpS, fpLightS, fpHeavyS, _) = Ds3Art(ds3, ds3Weapons, job.Weapons[0].Ds3Id);
+            bool wantsFollowUps = fpLightS >= 0 || fpHeavyS >= 0;
+            var keys = CategoryKeys(job.Weapons).ToList();
+            ArtHost? host = null;
+            int slot = 0;
+            if (!job.Stance && keys.Count > 0 && (IsGenericArt(Kind(job.Weapons[0]).Name) || free.Count == 0))
+                foreach (var ho in hosts.Where(x => x.Kind == (Kind(job.Weapons[0]).Name ?? "").Trim() && !keys.Any(x.Taken.Contains)))
+                {
+                    int s0 = ArtSlotPick(ho.Slots, wantsFollowUps, free.Count > 0);
+                    if (s0 > 0)
+                    {
+                        (host, slot) = (ho, s0);
+                        break;
+                    }
+                }
+            if (host is null && free.Count == 0 && !stanceId)
             {
                 var kindName = Kind(job.Weapons[0]).Name;
                 gemNames ??= ItemText.Load(erArchives, "GemName");
@@ -421,7 +516,7 @@ public static partial class MovesetPort
             int templateRowId = Convert.ToInt32(templateWeapon["swordArtsParamId"].Value);
             var templateArtRow = artParam[templateRowId] ?? artParam.Rows.First(r => r.ID > 10);
             var (fp, fpLight, fpHeavy, ds3ArtName) = Ds3Art(ds3, ds3Weapons, job.Weapons[0].Ds3Id);
-            int artId = stanceId ? stanceFree.Peek() : free.Peek(), section = 600 + artId;
+            int artId = host is not null ? host.ArtId : stanceId ? stanceFree.Peek() : free.Peek(), section = 600 + artId;
             var ds3Taes = new List<(int Section, TAE? Tae)> { (job.Ds3Section, ds3Tae(job.Ds3Section)), (job.ClassSection, ds3Tae(job.ClassSection)) }
                 .Where(t => t.Tae is not null).DistinctBy(t => t.Section).ToList();
 
@@ -513,24 +608,39 @@ public static partial class MovesetPort
             foreach (var plan in job.Weapons)
                 foreach (var w in erWeapons.Rows.Where(r => r.ID >= plan.NewId!.Value && r.ID < plan.NewId.Value + 10000))
                     SetCell(w, "swordArtsParamId", nextRow);
-            if (built.Stance)
-                stanceIds.Add(artId);
-            if (built.Chain.Count > 0)
-                chainIds.Add(artId);
-            portedIds.Add(artId);
-            if (stanceId)
-                stanceFree.Dequeue();
+            if (host is not null)
+            {
+                // A slot of another art: no ID taken; the hks plays this slot for these weapon categories.
+                host.Slots.Add(slot);
+                host.Taken.UnionWith(keys);
+                var table = slotTable.TryGetValue(artId, out var t) ? t : slotTable[artId] = [];
+                foreach (var k in keys)
+                    table[k] = slot;
+                variants++;
+            }
             else
-                free.Dequeue();
-            if (jobKey is not null)
-                builtByKey[jobKey] = (nextRow, artId);
+            {
+                if (built.Stance)
+                    stanceIds.Add(artId);
+                if (built.Chain.Count > 0)
+                    chainIds.Add(artId);
+                portedIds.Add(artId);
+                if (stanceId)
+                    stanceFree.Dequeue();
+                else
+                    free.Dequeue();
+                if (!built.Stance)
+                    hosts.Add(new ArtHost((Kind(job.Weapons[0]).Name ?? "").Trim(), artId, [0], [.. keys]));
+                if (jobKey is not null)
+                    builtByKey[jobKey] = (nextRow, artId);
+            }
             arts++;
             weapons += job.Weapons.Count;
             if (built.Light is not null || built.Heavy is not null)
                 followUps++;
             var followText = (built.Light is { } l ? $", R1 follow-up {l}" : "") + (built.Heavy is { } h ? $", R2 follow-up {h}" : "")
                              + (built.Chain.Count > 0 ? $", stance light chain {string.Join(" -> ", built.Chain)} (on Elden Ring a{built.ChainTemplate})" : "");
-            Console.WriteLine($"arts: {label} -> art {artId} (a{section}, SwordArtsParam {nextRow} '{names[nextRow]}', FP {fp}/{fpLight}/{fpHeavy}) from DS3 a{job.Ds3Section} " +
+            Console.WriteLine($"arts: {label} -> art {artId}{(host is not null ? $" slot {slot} (weapon categories {string.Join("/", keys)}; the art's own weapons play slot 0)" : "")} (a{section}, SwordArtsParam {nextRow} '{names[nextRow]}', FP {fp}/{fpLight}/{fpHeavy}) from DS3 a{job.Ds3Section} " +
                               $"{(job.Source == "class" ? "class skill " : "")}{(built.Stance ? "stance" : $"one-shot {built.Start}")}{followText} on Elden Ring a{built.TemplateSection}: " +
                               $"{built.Moves} moves, {built.Clips} behaviour clips{(reasons.Count > 0 ? $" (after {string.Join("; ", reasons)})" : "")}");
             nextRow += 10;
@@ -543,8 +653,14 @@ public static partial class MovesetPort
                 var next = stance ? new List<int>() : OneShotFollowUps(job.Skill, start);
                 int? light = !stance && fpLight >= 0 && next.Count > 0 ? next[0] : null;
                 int? heavy = !stance && fpHeavy >= 0 && next.Count > (light is null ? 0 : 1) ? next[light is null ? 0 : 1] : null;
-                if (windowProto is null)
+                if (windowProto is null || !ArtSlotHasCombo(slot))
                     light = heavy = null;
+                int off = ArtSlotOffsets[slot];
+                if (stance && slot != 0)
+                {
+                    reason = "a stance has no slots";
+                    return null;
+                }
                 // The template art: an Elden Ring stance art for stances; for one-shots the template weapon's own art
                 // when it has every clip needed, else Lion's Claw's section (600), else any art that has them.
                 int templateSection = -1;
@@ -577,11 +693,11 @@ public static partial class MovesetPort
                     reason = "no Elden Ring art to start from";
                     return null;
                 }
-                var map = stance ? StanceMap.ToList() : new List<(int Er, int Ds3)> { (40000, start), (40005, start) };
+                var map = stance ? StanceMap.ToList() : new List<(int Er, int Ds3)> { (40000 + off, start), (40005 + off, start) };
                 if (light is { } li)
-                    map.AddRange([(40010, li), (40015, li)]);
+                    map.AddRange([(40010 + off, li), (40015 + off, li)]);
                 if (heavy is { } hi)
-                    map.AddRange([(40020, hi), (40025, hi)]);
+                    map.AddRange([(40020 + off, hi), (40025 + off, hi)]);
                 // A stance's further light attacks (DS3: R1 again after the stance attack) go through Elden Ring's own
                 // chain for Rellana's stance (hks art 318): stance light -> ComboEnd (40010) -> ComboEnd_2 (40020),
                 // opened by combo window SpEffects 100054 / 100055. The stance template (Unsheathe's a614) has no
@@ -623,13 +739,16 @@ public static partial class MovesetPort
                 var sources = new Dictionary<int, (List<TAE.Event> Events, float Duration)>();
                 foreach (var (erId, ds3Id) in map)
                 {
-                    var anim = tae.Animations.FirstOrDefault(a => a.ID == erId);
-                    if (anim is null || !templateIds.Contains(erId))
+                    // A slot's move is built on the template's slot-0 move (same clip, its own animation ID).
+                    int baseId = erId - off;
+                    var anim = tae.Animations.FirstOrDefault(a => a.ID == baseId);
+                    if (anim is null || !templateIds.Contains(baseId))
                     {
-                        if (erId is 40000 or 40010 or 40020 or 40050)
-                            why.Add($"a{templateSection} has no {erId}");
+                        if (baseId is 40000 or 40010 or 40020 or 40050)
+                            why.Add($"a{templateSection} has no {baseId}");
                         continue;
                     }
+                    anim.ID = erId;
                     if (FindDs3(ds3Taes, ds3Main, ds3Id) is not { } source)
                     {
                         why.Add($"DS3 {ds3Id} not in a{string.Join("/a", ds3Taes.Select(t => t.Section))}");
@@ -647,8 +766,8 @@ public static partial class MovesetPort
                         why.Add($"no DS3 file {source.HkxName}");
                         continue;
                     }
-                    var template = ErAnimFile(erArchives, $"a{SectionOf(erId):D3}_{erId:D6}")
-                                   ?? ErAnimFile(erArchives, AnimSourceName(anim, SectionOf(erId), erId))
+                    var template = ErAnimFile(erArchives, $"a{SectionOf(baseId):D3}_{baseId:D6}")
+                                   ?? ErAnimFile(erArchives, AnimSourceName(anim, SectionOf(baseId), baseId))
                                    ?? ErAnimFile(erArchives, "a000_000000")!;
                     var (hkx, _, erDuration) = AnimPort.ConvertTimed(ds3Bytes, ds3Skeleton, erSkeleton, template.Bytes, template.Compendium, true);
                     var newName = $"a{section:D3}_{erId:D6}";
@@ -664,20 +783,20 @@ public static partial class MovesetPort
                     timing.Add(TimingLine(section, label, erId, source, ds3Duration, erDuration, stretch));
                     kept.Add(anim);
                 }
-                if (kept.Count == 0 || (stance && !kept.Any(a => a.ID == 40050)) || (!stance && !kept.Any(a => a.ID == 40000)))
+                if (kept.Count == 0 || (stance && !kept.Any(a => a.ID == 40050)) || (!stance && !kept.Any(a => a.ID == 40000 + off)))
                 {
                     reason = why.Count > 0 ? string.Join(", ", why.Distinct().Take(3)) : $"Elden Ring a{templateSection} has none of its moves";
                     return null;
                 }
                 // A follow-up that didn't build isn't offered.
-                if (light is not null && !kept.Any(a => a.ID == 40010))
+                if (light is not null && !kept.Any(a => a.ID == 40010 + off))
                     light = null;
-                if (heavy is not null && !kept.Any(a => a.ID == 40020))
+                if (heavy is not null && !kept.Any(a => a.ID == 40020 + off))
                     heavy = null;
                 // The art's own combo windows: only the follow-ups this art has (a template's would lead to clips
                 // the new section doesn't have).
                 if (!stance && windowProto is not null)
-                    foreach (var a in kept.Where(a => a.ID is 40000 or 40005))
+                    foreach (var a in kept.Where(a => a.ID == 40000 + off || a.ID == 40005 + off))
                         SetComboWindows(a, windowProto, sources[(int)a.ID].Events, sources[(int)a.ID].Duration, light is not null, heavy is not null);
                 // The stance chain's windows: the stance light attack opens 100054 (-> 40010) when the second light
                 // attack built, 40010 opens 100055 (-> 40020) when the third did; the last move opens nothing. The
@@ -695,27 +814,46 @@ public static partial class MovesetPort
                     if (!second)
                         kept.RemoveAll(a => chainOf.ContainsKey((int)a.ID));
                 }
-                tae.Animations = kept;
-                AddFile(erMain, $"a{section}.tae", tae.Write(), templateTaeFile);
+                if (off == 0)
+                {
+                    tae.Animations = kept;
+                    AddFile(erMain, $"a{section}.tae", tae.Write(), templateTaeFile);
+                }
+                else
+                {
+                    // A slot joins the art's own section TAE.
+                    var ownFile = BinderLeaf(erMain, $"a{section}.tae") ?? throw new InvalidDataException($"a{section}.tae is missing for slot {slot}");
+                    var own = TAE.Read(ownFile.Bytes);
+                    own.Animations.RemoveAll(a => kept.Any(k => k.ID == a.ID));
+                    own.Animations.AddRange(kept);
+                    own.Animations.Sort((x, y) => x.ID.CompareTo(y.ID));
+                    ownFile.Bytes = own.Write();
+                }
 
                 // Behaviour: the template art's clip for each move, under the same selector, for the new section.
                 int registered = 0;
                 var internalIds = new Dictionary<string, short>();
                 foreach (var selector in artSelectors.Where(s => kept.Any(a => a.ID == s.m_animId)))
                 {
-                    foreach (var clip in selector.m_generators.OfType<hkbClipGenerator>().ToList())
+                    // A slot's selector has no clip of the template's section: the slot-0 selector's clip is copied.
+                    var sourceClips = off == 0 ? selector.m_generators.OfType<hkbClipGenerator>().ToList()
+                        : artSelectors.Where(s => s.m_animId == selector.m_animId - off).SelectMany(s => s.m_generators.OfType<hkbClipGenerator>())
+                            .Where(c => AnimName().Match(c.m_animationName ?? "") is { Success: true } cm && int.Parse(cm.Groups[1].Value) == SectionOf(int.Parse(cm.Groups[2].Value)))
+                            .GroupBy(c => c.m_animationName).Select(g => g.First()).ToList();
+                    foreach (var clip in sourceClips)
                     {
                         var m = AnimName().Match(clip.m_animationName ?? "");
                         if (!m.Success || int.Parse(m.Groups[1].Value) != SectionOf(int.Parse(m.Groups[2].Value)))
                             continue;
-                        var name = $"a{section:D3}_{m.Groups[2].Value}";
+                        int movedId = int.Parse(m.Groups[2].Value) + off;
+                        var name = $"a{section:D3}_{movedId:D6}";
                         if (!internalIds.TryGetValue(name, out var internalId))
                             internalIds[name] = internalId = checked((short)internalIdNext++);
                         var copy = HavokGraph.ShallowCopy(clip);
                         copy.m_animationName = name;
                         copy.m_name = clip.m_name?.Replace(clip.m_animationName!, name, StringComparison.Ordinal);
                         copy.m_animationInternalId = internalId;
-                        if (stretches.TryGetValue(int.Parse(m.Groups[2].Value), out var moveStretch))
+                        if (stretches.TryGetValue(movedId, out var moveStretch))
                             FitClip(copy, moveStretch);
                         selector.m_generators.Add(copy);
                         registered++;
@@ -736,12 +874,12 @@ public static partial class MovesetPort
         if (hks is not null && arts > 0)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(HksPath(ctx))!);
-            File.WriteAllText(HksPath(ctx), PatchHks(hks, stanceIds, portedIds.Where(id => id < 300).ToList(), chainIds), new System.Text.UTF8Encoding(false));
+            File.WriteAllText(HksPath(ctx), PatchHks(hks, stanceIds, portedIds.Where(id => id < 300).ToList(), chainIds, slotTable), new System.Text.UTF8Encoding(false));
             hksWritten = true;
         }
         else if (File.Exists(HksPath(ctx)))
             File.Delete(HksPath(ctx));
-        Console.WriteLine($"arts: {arts} DS3 weapon arts for {weapons} weapons ({stanceIds.Count} stances, {chainIds.Count} with a light chain{(hksWritten ? ", c0000.hks written" : ", no c0000.hks")})" +
+        Console.WriteLine($"arts: {arts} DS3 weapon arts for {weapons} weapons ({stanceIds.Count} stances, {chainIds.Count} with a light chain, {variants} on a slot of another art{(hksWritten ? ", c0000.hks written" : ", no c0000.hks")})" +
                           (erAshes > 0 ? $"; {erAshes} generic class skills use Elden Ring's own Ash of War of the same kind (no free art ID left)" : ""));
         return new ArtResult(arts, weapons, names, stanceIds);
     }
@@ -1037,8 +1175,11 @@ public static partial class MovesetPort
     /// names that state is widened to the ported arts in chainIds (a DarkSignIsStanceChain function added before
     /// IsStanceArts); the 318 tests about where the stance itself charges FP are left alone.
     /// </summary>
-    internal static string PatchHks(string hks, IReadOnlyList<int> stanceIds, IReadOnlyCollection<int>? defaultIds = null, IReadOnlyCollection<int>? chainIds = null)
+    internal static string PatchHks(string hks, IReadOnlyList<int> stanceIds, IReadOnlyCollection<int>? defaultIds = null, IReadOnlyCollection<int>? chainIds = null,
+        IReadOnlyDictionary<int, SortedDictionary<int, int>>? slots = null)
     {
+        if (slots is { Count: > 0 })
+            hks = PatchArtSlots(hks, slots);
         const string fn = "function IsStanceArts(arts_id)";
         int at = hks.IndexOf(fn, StringComparison.Ordinal);
         int list = at < 0 ? -1 : hks.IndexOf("local aow_list = {", at, StringComparison.Ordinal);
@@ -1131,6 +1272,19 @@ public static class ArtSelfTest
         var withDefault = MovesetPort.PatchHks("function IsStanceArts(arts_id)\n    local aow_list = {\n    }\nend\nfunction GetSwordArtsDiffCategory(artID, idleCat, wepCat)\n    return 1\nend\n", [], [26, 27]);
         Check(withDefault.Contains("function GetSwordArtsDiffCategory(artID, idleCat, wepCat)\n    if artID == 26 or artID == 27 then"), "hks: ported IDs below 300 get the default animations");
         Check(MovesetPort.SkillName("A great scythe.\n\nSkill: Spin Sweep\nSpin the scythe.") == "Spin Sweep", "skill name read from a DS3 description");
+        // Art slots: one art ID, a slot per weapon category (Elden Ring's one-shot / combo category selectors).
+        Check(MovesetPort.ArtSlotOffsets.Length == 11 && MovesetPort.ArtSlotOffsets[1] == 200 && MovesetPort.ArtSlotOffsets[2] == 300 && MovesetPort.ArtSlotOffsets[5] == 2800,
+            "slots: offsets follow the one-shot category selector (40000, 40200, 40300, ... 42800 for slot 5)");
+        Check(MovesetPort.ArtSlotPick(new HashSet<int> { 0 }, true, true) == 1 && MovesetPort.ArtSlotPick(new HashSet<int> { 0, 1, 2 }, true, true) == 0,
+            "slots: a skill with follow-ups takes slot 1-2, or an ID of its own while one is left");
+        Check(MovesetPort.ArtSlotPick(new HashSet<int> { 0, 1, 2 }, true, false) == 3, "slots: with no ID left it takes slot 3 (the skill without its follow-ups)");
+        Check(MovesetPort.ArtSlotPick(new HashSet<int> { 0 }, false, true) == 3, "slots: a skill without follow-ups leaves 1-2 for one with them");
+        var slotHks = MovesetPort.PatchHks("x\n        SetVariable(\"SwordArtsOneShotCategory\", arts_idx)\n        SetVariable(\"SwordArtsOneShotComboCategory\", combo_idx)\n" +
+                                           "function IsStanceArts(arts_id)\n    local aow_list = {\n    }\nend\n", [], null, null,
+            new Dictionary<int, SortedDictionary<int, int>> { [146] = new() { [28] = 1, [243] = 1, [35] = 3 } });
+        Check(slotHks.Contains("[146] = {[28] = 1, [35] = 3, [243] = 1}") && slotHks.Contains("DarkSignArtSlot(c_SwordArtsID, wep_cat, arts_idx)")
+              && slotHks.Contains("DarkSignArtSlotCombo(c_SwordArtsID, wep_cat, combo_idx)") && slotHks.IndexOf("DarkSignArtSlots =") < slotHks.IndexOf("function IsStanceArts"),
+            "slots: the hks gets the slot table and picks the slot where the one-shot and combo categories are set");
         Check(MovesetPort.SkillName("No skill here.") is null, "no skill name when the description names none");
         // Art IDs: unique arts (Ember, Elfriede's Stance) come before generic class skills; a generic one without an ID takes Elden Ring's.
         Check(!MovesetPort.IsGenericArt("Ember") && !MovesetPort.IsGenericArt("Elfriede's Stance") && MovesetPort.IsGenericArt("Stomp") && MovesetPort.IsGenericArt(" warcry "),
