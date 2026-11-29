@@ -9,6 +9,7 @@ public static partial class MapPortChecks
     {
         yield return ("event port: instructions match by name and renames, arguments by name, kind and shared words", EventArgMatching);
         yield return ("event port: map entities, map flags and global flags move; warps go to the DS3 map's slot", EventIdMoves);
+        yield return ("event port: DS3 names for instructions Elden Ring has under another name convert (enemy generators, collision switches, the backread wait), not no-ops or dropped events", EventSameInstructionRenames);
         yield return ("event port: unknown commands become no-ops, unknown conditions drop the event and its start", EventDrops);
         yield return ("event port: event parameters follow their argument and values passed in move by kind", EventParameters);
         yield return ("event port: a value first compared, then read as a flag, moves as a flag (20005800's first-encounter flag)", EventParameterComparedFirst);
@@ -124,12 +125,21 @@ public static partial class MapPortChecks
         { "name": "Warp Player", "index": 14, "args": [
           { "name": "Area ID", "type": 0 }, { "name": "Block ID", "type": 0 }, { "name": "Initial Area ID", "type": 5 } ] },
         { "name": "Hellkite Breath Control", "index": 36, "args": [ { "name": "Entity ID", "type": 5 } ] },
+        { "name": "Make Enemy Appear Event", "index": 54, "args": [ { "name": "Entity ID", "type": 5 } ] },
       ] },
       { "index": 2004, "instrs": [
         { "name": "Set SpEffect", "index": 8, "args": [ { "name": "Entity ID", "type": 5 }, { "name": "SpEffect ID", "type": 5 } ] },
       ] },
       { "index": 2005, "instrs": [
         { "name": "(De)activate Object", "index": 3, "args": [ { "name": "Object Entity ID", "type": 5 }, { "name": "State", "type": 3 } ] },
+      ] },
+      { "index": 2011, "instrs": [
+        { "name": "Activate Hit and Create Navimesh", "index": 4, "args": [ { "name": "Hit Entity ID", "type": 5 }, { "name": "State", "type": 0 } ] },
+      ] },
+      { "index": 5, "instrs": [
+        { "name": "IF Object Backread -- UNKNOWN 5[11]", "index": 11, "args": [
+          { "name": "Result Condition Group", "type": 3 }, { "name": "Target Entity ID", "type": 5 }, { "name": "Is Backread", "type": 0, "default": 1 },
+          { "name": "Comparison Type", "type": 3 }, { "name": "Number of Target Objects", "type": 6, "default": 1 } ] },
       ] },
     ] }
     """;
@@ -199,6 +209,7 @@ public static partial class MapPortChecks
           { "name": "Area ID", "type": 0 }, { "name": "Block ID", "type": 0 }, { "name": "Region ID", "type": 0 },
           { "name": "Index ID", "type": 0 }, { "name": "Initial Area Entity ID", "type": 2 },
           { "name": "Subarea Name Popup Message ID", "type": 5, "default": -1 } ] },
+        { "name": "Invoke Enemy Generator", "index": 54, "args": [ { "name": "Generator Entity ID", "type": 2 } ] },
       ] },
       { "index": 2004, "instrs": [
         { "name": "Set SpEffect", "index": 8, "args": [ { "name": "Entity ID", "type": 5 }, { "name": "SpEffect ID", "type": 5 } ] },
@@ -206,6 +217,14 @@ public static partial class MapPortChecks
       { "index": 2005, "instrs": [
         { "name": "Change Asset Enable State", "index": 3, "args": [
           { "name": "State", "type": 3, "default": 1 }, { "name": "Target Asset Entity ID", "type": 5 } ] },
+      ] },
+      { "index": 2011, "instrs": [
+        { "name": "Activate Hit", "index": 1, "args": [ { "name": "Hit Entity ID", "type": 2 }, { "name": "State", "type": 0 } ] },
+      ] },
+      { "index": 5, "instrs": [
+        { "name": "IF Asset Ratio Backread", "index": 11, "args": [
+          { "name": "Result Condition Group", "type": 3 }, { "name": "Target Entity ID", "type": 2 }, { "name": "Is Backread", "type": 0, "default": 1 },
+          { "name": "Comparison Type", "type": 3 }, { "name": "Target Ratio", "type": 6, "default": 1 } ] },
       ] },
     ] }
     """;
@@ -251,6 +270,24 @@ public static partial class MapPortChecks
         Expect(Arg(ins[1], "Desired Flag State", er) == 1, "Set Event Flag lost the DS3 flag state");
         Expect(result.Events[0].ID == 45000100, $"event ID {result.Events[0].ID}, expected 45000100");
         result.Write(); // writes in Elden Ring's format
+    }
+
+    private static void EventSameInstructionRenames()
+    {
+        var er = Emedf.Parse(ErDefs);
+        var ds3 = OneEvent(14000102,
+            Ins(5, 11, (sbyte)0, 4000100, (byte)1, (sbyte)0, 1f),  // IF Object Backread 5[11] -> IF Asset Ratio Backread
+            Ins(2003, 54, 4000200),                                 // Make Enemy Appear Event -> Invoke Enemy Generator
+            Ins(2011, 4, 4000300, (byte)0));                        // Activate Hit and Create Navimesh -> Activate Hit
+        var port = NewEventPort();
+        var result = port.Convert(ds3, EMEVD.Game.Sekiro, MoveToSlot);
+        Expect(result.Events.Count == 1 && port.Stats.EventsDropped == 0 && port.Stats.NoOps == 0, $"report: {port.Stats}");
+        var ins = result.Events[0].Instructions;
+        Expect(ins[0].Bank == 5 && ins[0].ID == 11 && Arg(ins[0], "Target Entity ID", er) == 45000100 && Arg(ins[0], "Is Backread", er) == 1
+               && BitConverter.ToSingle(ins[0].ArgData, 12) == 1f, "the backread wait lost its asset, state or count");
+        Expect(ins[1].Bank == 2003 && ins[1].ID == 54 && Arg(ins[1], "Generator Entity ID", er) == 45000200, $"generator line became {ins[1].Bank}[{ins[1].ID}]");
+        Expect(ins[2].Bank == 2011 && ins[2].ID == 1 && Arg(ins[2], "Hit Entity ID", er) == 45000300 && Arg(ins[2], "State", er) == 0,
+            $"collision switch became {ins[2].Bank}[{ins[2].ID}]");
     }
 
     private static void EventIdMoves()

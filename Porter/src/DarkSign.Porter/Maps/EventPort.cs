@@ -206,6 +206,16 @@ public sealed class EventPort
         // DS3 keeps both forms; Elden Ring only "IF Damage Type", whose Damage Type 0 (Unspecified, its default) is
         // any hit: what "Damaged By" asks. NPCs that turn hostile when hit and bosses woken by a hit wait on it.
         ["IF Character Damaged By"] = "IF Damage Type",
+        // The same instruction under the name each game's DarkScript3 definitions give it: same bank and number,
+        // same argument layout (compared 2026-11-29). Until then both were "not converted": 12 generator lines over
+        // Smouldering Lake, Archdragon Peak, the Dreg Heap and the Ringed City were no-ops (the enemies they bring in
+        // never came), and the 2 events that wait on the condition were left out whole.
+        ["Make Enemy Appear Event"] = "Invoke Enemy Generator",                    // 2003[54] in both
+        ["IF Object Backread -- UNKNOWN 5[11]"] = "IF Asset Ratio Backread",       // 5[11] in both
+        // DS3 has two forms that turn a collision on or off; this one also rebuilds the navmesh over it. Elden Ring
+        // kept only the plain form (2011[01], same two arguments). 24 lines in the Painted World and the Dreg Heap
+        // (floors and walls that give way) were no-ops, so those collisions stayed as the map file has them.
+        ["Activate Hit and Create Navimesh"] = "Activate Hit",
     };
 
     // DS3 "Number of Clients of Type" (SKIP 1003[14], GOTO 1003[15], END 1003[16]): Elden Ring only counts co-op
