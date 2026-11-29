@@ -51,6 +51,7 @@ static class P
         var ctx = new PorterContext(Root);
         var outDir = a[1];
         Directory.CreateDirectory(outDir);
+        if (a[0] == "sky") { Sky.Run(ctx, outDir); return 0; }
         using var er = ctx.OpenArchives(PorterGame.EldenRing);
         var what = a[0];
         foreach (var (key, run) in new (string, Action)[] { ("a", () => A(er, outDir)), ("b", () => B(ctx, outDir)), ("c", () => C(ctx, er, outDir)), ("d", () => D(outDir)) })

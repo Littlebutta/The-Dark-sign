@@ -1,0 +1,48 @@
+piece	model	minX	minY	minZ	maxX	maxY	maxZ	vertices	collisions DS3 draws it from	covered (own detailed inside, never drawn with it)	coveredVertices	insideVertices (own detailed inside, drawn with it or not)	verdict	reason	own inside by the neighbour test: pieces	own inside by the neighbour test: vertices	m30_01 detailed inside: pieces	m30_01 detailed inside: vertices	m34_01 detailed inside: pieces	m34_01 detailed inside: vertices	neighbour-copy test (3 maps only)
+m004030_5000	m004030	-108.8	-23.6	379.4	-59.2	63.9	428.0	6409	8	0	0	0	kept	no detailed piece stands for it, so it is the only geometry there	0	0	0	0	0	0	no
+m900060_6000	m900060	2.7	-10.5	129.9	51.6	15.7	179.3	12989	22	208	1974934	1974934	left out	DS3 shows it only where the detailed pieces are not drawn	208	1974934	2	62749	0	0	no
+m900065_4000	m900065	-20.7	-48.8	100.6	78.6	46.0	266.8	33741	22	596	4695561	7593866	left out	DS3 shows it only where the detailed pieces are not drawn	737	7593866	1170	12533457	0	0	copy of m30_01
+m900066_4000	m900066	-30.5	-25.8	113.9	-14.5	25.7	129.9	5196	22	0	0	77064	kept	no detailed piece stands for it, so it is the only geometry there	1	77064	0	0	0	0	no
+m900070_1000	m900070	-68.2	-47.3	121.7	1.0	25.1	180.8	25508	17	135	734245	1112323	left out	DS3 shows it only where the detailed pieces are not drawn	157	1112323	1	57507	0	0	no
+m900080_1000	m900080	-296.9	-51.8	237.1	138.3	48.7	639.1	9276	21	611	4505010	4505010	left out	DS3 shows it only where the detailed pieces are not drawn	611	4505010	142	1781696	15	176954	no
+m900085_5000	m900085	-278.3	-56.0	323.9	77.2	38.2	634.1	2564	11	0	0	2031556	kept	no detailed piece stands for it, so it is the only geometry there	337	2031556	0	0	0	0	no
+m900100_1000	m900100	-171.0	-35.9	79.9	-78.3	48.7	118.6	46974	44	0	0	42651	kept	no detailed piece stands for it, so it is the only geometry there	2	42651	1	30813	3	76528	copy of m34_01
+m900101_1000	m900101	49.6	-20.3	38.0	125.5	40.0	113.4	67414	48	0	0	210367	kept	no detailed piece stands for it, so it is the only geometry there	16	210367	21	488234	0	0	copy of m30_01
+m900102_1000	m900102	67.1	-16.7	12.4	152.8	37.5	80.0	54855	48	0	0	0	kept	no detailed piece stands for it, so it is the only geometry there	0	0	0	0	0	0	no
+m900103_1000	m900103	79.7	-5.2	82.3	151.2	48.6	139.6	36195	34	0	0	0	kept	no detailed piece stands for it, so it is the only geometry there	0	0	15	242617	0	0	copy of m30_01
+m900200_1000	m900200	-507.0	-147.1	-23.7	-115.7	58.3	458.4	105319	22	3	218747	1372456	left out	DS3 shows it only where the detailed pieces are not drawn	47	1372456	13	190768	64	1114528	no
+m900202_1000	m900202	61.4	-89.2	-44.2	267.1	85.4	354.6	76404	50	0	0	606432	kept	no detailed piece stands for it, so it is the only geometry there	16	606432	443	5495881	0	0	copy of m30_01
+m900203_1000	m900203	-173.6	-70.3	108.2	1.8	34.5	478.3	45595	17	1022	7608300	8389106	left out	DS3 shows it only where the detailed pieces are not drawn	1065	8389106	84	1090499	15	385609	no
+m900220_5000	m900220	-179.2	-18.9	4.9	-51.5	87.2	102.8	30346	11	122	3739155	3739155	left out	DS3 shows it only where the detailed pieces are not drawn	122	3739155	1	30813	1	22809	no
+m900225_5000	m900225	-63.7	-45.7	320.7	-22.1	-6.5	375.4	5608	8	0	0	142118	kept	no detailed piece stands for it, so it is the only geometry there	10	142118	0	0	0	0	no
+m900230_5000	m900230	-62.5	16.4	104.7	-52.5	54.0	114.9	1766	18	1	71655	71655	kept	too few detailed pieces stand for it	1	71655	0	0	0	0	no
+m900240	m900240	-39.3	-32.3	37.4	62.6	22.6	126.6	55865	22	241	4229632	7719481	left out	DS3 shows it only where the detailed pieces are not drawn	371	7719481	52	1005574	0	0	no
+m903100_9500	m903100	384.2	-457.2	-1231.3	957.7	-155.3	-852.3	71161	28	0	0	0	kept	no detailed piece stands for it, so it is the only geometry there	0	0	0	0	0	0	no
+m903300_9500	m903300	-488.7	-631.6	-1822.5	1185.4	-168.3	132.0	105756	28	0	0	197560	kept	no detailed piece stands for it, so it is the only geometry there	4	197560	1	3061	0	0	no
+m903410_9500	m903410	86.8	-198.8	-1059.8	225.6	-87.7	-815.0	88389	28	0	0	0	kept	no detailed piece stands for it, so it is the only geometry there	0	0	0	0	0	0	no
+m903420_9500	m903420	-30.5	-239.8	-781.2	40.7	-96.1	-677.5	89408	28	0	0	0	kept	no detailed piece stands for it, so it is the only geometry there	0	0	0	0	0	0	no
+m903600_9500	m903600	29.9	-302.0	-647.3	293.7	-132.8	-19.4	130234	22	0	0	0	kept	no detailed piece stands for it, so it is the only geometry there	0	0	0	0	0	0	no
+m903700_9500	m903700	442.2	-416.6	-3088.2	1433.3	-45.2	-2324.1	58388	28	0	0	0	kept	no detailed piece stands for it, so it is the only geometry there	0	0	0	0	0	0	no
+m904000_9500	m904000	-643.6	-481.4	-78.5	399.3	1.0	557.4	10478	8	1177	8070054	17448787	left out	DS3 shows it only where the detailed pieces are not drawn	1609	17448787	40	505405	14	32975	no
+m980000_9500	m980000	-2.0	117.7	303.6	94.6	299.8	386.5	30800	57	0	0	0	kept	no detailed piece stands for it, so it is the only geometry there	0	0	0	0	359	2713710	copy of m34_01
+m980001_9500	m980001	91.4	-11.8	187.6	266.5	152.7	360.9	80584	57	0	0	0	kept	no detailed piece stands for it, so it is the only geometry there	0	0	7	258518	0	0	copy of m30_01
+m980002_9500	m980002	-26.0	31.2	193.2	36.8	104.9	293.8	79054	57	0	0	17466	kept	no detailed piece stands for it, so it is the only geometry there	1	17466	695	7310580	5	116143	copy of m30_01
+m980003_9500	m980003	39.1	-40.5	101.3	200.3	158.9	382.6	55593	57	0	0	994812	kept	no detailed piece stands for it, so it is the only geometry there	83	994812	862	9888177	179	1062181	copy of m30_01
+m980004_9500	m980004	-11.7	18.1	138.7	76.4	68.1	254.7	65746	57	0	0	162831	kept	no detailed piece stands for it, so it is the only geometry there	15	162831	1053	11555639	0	0	copy of m30_01
+m980005_9500	m980005	-72.5	-82.3	281.9	103.8	124.7	504.4	67229	60	0	0	1666080	kept	no detailed piece stands for it, so it is the only geometry there	195	1666080	0	0	25	261460	no
+m980006_9500	m980006	-46.5	-61.9	141.0	25.3	51.9	328.5	16348	50	668	4746093	5546030	left out	DS3 shows it only where the detailed pieces are not drawn	750	5546030	549	5929363	0	0	copy of m30_01
+m980007_9500	m980007	-39.0	-23.0	273.5	106.7	197.9	365.2	35378	57	0	0	378407	kept	no detailed piece stands for it, so it is the only geometry there	15	378407	18	534017	484	4523271	copy of m34_01
+m980008_9500	m980008	30.6	33.0	198.6	103.9	107.6	286.8	57538	57	0	0	0	kept	no detailed piece stands for it, so it is the only geometry there	0	0	416	4498383	2	57108	copy of m30_01
+m980009_9500	m980009	52.4	15.0	121.2	115.5	58.8	205.3	66500	57	0	0	0	kept	no detailed piece stands for it, so it is the only geometry there	0	0	266	2999867	0	0	copy of m30_01
+m980010_9500	m980010	-160.5	24.1	138.9	-100.0	140.3	228.5	83323	60	0	0	0	kept	no detailed piece stands for it, so it is the only geometry there	0	0	15	162313	120	4510515	copy of m34_01
+m980011_9500	m980011	-251.3	20.0	211.0	-114.3	170.5	277.6	118888	60	0	0	0	kept	no detailed piece stands for it, so it is the only geometry there	0	0	11	85742	688	8816831	copy of m34_01
+m980012_9500	m980012	-120.8	7.8	137.9	-79.3	108.6	225.9	75931	60	0	0	73007	kept	no detailed piece stands for it, so it is the only geometry there	3	73007	18	238297	14	856648	copy of m34_01
+m980013_9500	m980013	-344.4	-63.0	70.7	-195.3	157.5	187.7	87391	60	0	0	15974	kept	no detailed piece stands for it, so it is the only geometry there	1	15974	1	30990	630	9957415	copy of m34_01
+m980014_9500	m980014	-200.3	13.0	101.6	-87.4	113.0	210.7	72915	61	0	0	39237	kept	no detailed piece stands for it, so it is the only geometry there	2	39237	0	0	459	8638630	copy of m34_01
+m980015_9500	m980015	-256.5	13.5	111.9	-144.0	152.6	225.7	122429	61	0	0	12684	kept	no detailed piece stands for it, so it is the only geometry there	1	12684	1	18312	1676	23826275	copy of m34_01
+m980016_9500	m980016	-200.5	-63.0	81.3	-53.9	75.3	186.1	45433	48	11	222671	561505	left out	DS3 shows it only where the detailed pieces are not drawn	21	561505	1	30813	60	1013867	copy of m34_01
+m980017_9500	m980017	-129.5	-8.9	247.7	-93.2	61.5	281.8	18788	60	0	0	26553	kept	no detailed piece stands for it, so it is the only geometry there	1	26553	0	0	3	54119	copy of m34_01
+m980018_9500	m980018	-219.4	113.2	172.2	-149.5	196.3	241.3	48458	60	0	0	0	kept	no detailed piece stands for it, so it is the only geometry there	0	0	0	0	239	4467971	copy of m34_01
+m980020_9500	m980020	-160.1	-45.9	255.9	-1.9	154.0	337.3	70079	61	0	0	2440041	kept	no detailed piece stands for it, so it is the only geometry there	247	2440041	74	1300712	303	2499838	copy of m34_01
+m980021_9500	m980021	-122.9	-8.9	209.9	2.5	91.5	253.5	69095	57	0	0	666422	kept	no detailed piece stands for it, so it is the only geometry there	117	666422	183	2333291	0	0	copy of m30_01
+m981000_5000	m981000	-29.4	24.6	182.2	13.8	43.5	310.5	59816	8	0	0	17466	kept	no detailed piece stands for it, so it is the only geometry there	1	17466	175	1640485	0	0	copy of m30_01
