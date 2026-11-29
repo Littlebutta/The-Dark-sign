@@ -1,0 +1,64 @@
+# N:\GR\data\INTERROOT_win64\action\c7140\Export\c7140.hkx: 6 objects, 0 clip generators, 0 state machines, 0 CMSGs,  events
+
+=== anim 43000: 0 clip generators ()
+
+=== anim 700: 0 clip generators ()
+
+=== anim 1700: 0 clip generators ()
+# N:\GR\data\INTERROOT_win64\action\c7140\Export\Characters\c7140.hkx: 92 objects, 0 clip generators, 0 state machines, 0 CMSGs,  events
+
+=== anim 43000: 0 clip generators ()
+
+=== anim 700: 0 clip generators ()
+
+=== anim 1700: 0 clip generators ()
+# N:\GR\data\INTERROOT_win64\action\c7140\Export\Behaviors\c7140.hkx: 59 objects, 0 clip generators, 1 state machines, 0 CMSGs, 0 events
+
+=== anim 43000: 0 clip generators ()
+
+=== anim 700: 0 clip generators ()
+
+=== anim 1700: 0 clip generators ()
+# N:\GR\data\INTERROOT_win64\action\c7140\Export\Behaviors\c9997.hkx: 28050 objects, 7086 clip generators, 119 state machines, 1186 CMSGs, 1366 events
+
+=== anim 43000: 6 clip generators (a000_043000, a001_043000, a002_043000, a003_043000, a004_043000, a005_043000)
+  CMSG 'BasisAnim_CMSG': m_offsetType=AnimIdOffset; m_animId=43000; m_animeEndEventType=None; m_enableScript=True; m_enableTae=True; m_changeTypeOfSelectedIndexAfterActivate=UPDATE; m_checkAnimEndSlotNo=1; m_replanningAI=Disable; m_rideSync=RideSync_Disable; m_userData=18546688; m_name=BasisAnim_CMSG
+    generators: a000_043000, a001_043000, a002_043000, a003_043000, a004_043000, a005_043000
+    path: StateInfo'BasisAnim'.m_generator <- hkbStateMachine'BasisAnim_SM'.m_states[0] <- hkbLayer.m_generator <- hkbLayerGenerator'Master_LG'.m_layers[0] <- hkbBlenderGeneratorChild.m_generator <- hkbBlenderGenerator'Master_Blend'.m_children[19] <- hkbModifierGenerator'ModifierGenerator'.m_generator <- hkbScriptGenerator'Modifier_Script'.m_child <- StateInfo'Master'.m_generator <- hkbStateMachine'CommonRoot'.m_states[0]
+      state 'BasisAnim' id 0 probability 1 enable True in SM 'BasisAnim_SM' (start state 0, mode START_STATE_MODE_DEFAULT, wrap False)
+        wildcard: event 1132 'W_BasisAnim' flags FLAG_ALLOW_SELF_TRANSITION_BY_TRANSITION_FROM_ANY_STATE, FLAG_IS_GLOBAL_WILDCARD, FLAG_IS_LOCAL_WILDCARD
+        leaving: 
+      state 'Master' id 2 probability 1 enable True in SM 'CommonRoot' (start state 2, mode START_STATE_MODE_DEFAULT, wrap False)
+        wildcard: event 137 'W_Master' flags FLAG_ALLOW_SELF_TRANSITION_BY_TRANSITION_FROM_ANY_STATE, FLAG_IS_GLOBAL_WILDCARD, FLAG_IS_LOCAL_WILDCARD
+        leaving: 
+  sample clip fields a005_043000: m_animationName=a005_043000; m_userPartitionMask=0; m_cropStartAmountLocalTime=0; m_cropEndAmountLocalTime=0; m_startTime=0; m_playbackSpeed=1; m_enforcedDuration=0; m_userControlledTimeFraction=0; m_mode=MODE_LOOPING; m_flags=0; m_animationInternalId=143; m_userData=0; m_name=a005_043000_hkx_AutoSet_00
+  sample clip fields a004_043000: m_animationName=a004_043000; m_userPartitionMask=0; m_cropStartAmountLocalTime=0; m_cropEndAmountLocalTime=0; m_startTime=0; m_playbackSpeed=1; m_enforcedDuration=0; m_userControlledTimeFraction=0; m_mode=MODE_LOOPING; m_flags=0; m_animationInternalId=142; m_userData=0; m_name=a004_043000_hkx_AutoSet_00
+
+=== anim 700: 6 clip generators (a000_000700, a001_000700, a002_000700, a003_000700, a004_000700, a005_000700)
+  CMSG 'IdleUnique700_CMSG': m_offsetType=AnimIdOffset; m_animId=700; m_animeEndEventType=None; m_enableScript=True; m_enableTae=True; m_changeTypeOfSelectedIndexAfterActivate=SELF_TRANSITION; m_checkAnimEndSlotNo=-1; m_replanningAI=Enable; m_rideSync=RideSync_Disable; m_userData=23003136; m_name=IdleUnique700_CMSG
+    generators: a000_000700, a001_000700, a002_000700, a003_000700, a004_000700, a005_000700
+    path: StateInfo'IdleUnique700'.m_generator <- hkbStateMachine'IdleUniques_SM'.m_states[0] <- StateInfo'IdleUniques'.m_generator <- hkbStateMachine'IdleUnique_SM'.m_states[1]
+      state 'IdleUnique700' id 0 probability 1 enable True in SM 'IdleUniques_SM' (start state 0, mode START_STATE_MODE_DEFAULT, wrap False)
+        wildcard: event 405 'W_IdleUnique700' flags FLAG_ALLOW_SELF_TRANSITION_BY_TRANSITION_FROM_ANY_STATE, FLAG_IS_GLOBAL_WILDCARD, FLAG_IS_LOCAL_WILDCARD
+        wildcard: event 438 'W_Event0700' flags FLAG_ALLOW_SELF_TRANSITION_BY_TRANSITION_FROM_ANY_STATE, FLAG_IS_GLOBAL_WILDCARD, FLAG_IS_LOCAL_WILDCARD
+        from state 'IdleToIdleUnique1750': event 609 'IdleToIdleUnique1750_to_IdleUnique700' flags 0
+        leaving: 
+      state 'IdleUniques' id 5 probability 1 enable True in SM 'IdleUnique_SM' (start state 5, mode START_STATE_MODE_DEFAULT, wrap False)
+        wildcard: event 226 'W_IdleUniques' flags FLAG_ALLOW_SELF_TRANSITION_BY_TRANSITION_FROM_ANY_STATE, FLAG_IS_GLOBAL_WILDCARD, FLAG_IS_LOCAL_WILDCARD
+        leaving: 
+  sample clip fields a005_000700: m_animationName=a005_000700; m_userPartitionMask=0; m_cropStartAmountLocalTime=0; m_cropEndAmountLocalTime=0; m_startTime=0; m_playbackSpeed=1; m_enforcedDuration=0; m_userControlledTimeFraction=0; m_mode=MODE_LOOPING; m_flags=0; m_animationInternalId=3107; m_userData=0; m_name=a005_000700_hkx_AutoSet_00
+  sample clip fields a004_000700: m_animationName=a004_000700; m_userPartitionMask=0; m_cropStartAmountLocalTime=0; m_cropEndAmountLocalTime=0; m_startTime=0; m_playbackSpeed=1; m_enforcedDuration=0; m_userControlledTimeFraction=0; m_mode=MODE_LOOPING; m_flags=0; m_animationInternalId=3106; m_userData=0; m_name=a004_000700
+
+=== anim 1700: 6 clip generators (a000_001700, a001_001700, a002_001700, a003_001700, a004_001700, a005_001700)
+  CMSG 'TransToIdles1700_CMSG': m_offsetType=AnimIdOffset; m_animId=1700; m_animeEndEventType=FireIdleEvent; m_enableScript=True; m_enableTae=True; m_changeTypeOfSelectedIndexAfterActivate=SELF_TRANSITION; m_checkAnimEndSlotNo=1; m_replanningAI=Enable; m_rideSync=RideSync_Disable; m_userData=22937600; m_name=TransToIdles1700_CMSG
+    generators: a000_001700, a001_001700, a002_001700, a003_001700, a004_001700, a005_001700
+    path: StateInfo'IdleUniqueToIdle1700'.m_generator <- hkbStateMachine'IdleUniqueToIdle_SM'.m_states[0] <- StateInfo'IdleUniqueToIdle'.m_generator <- hkbStateMachine'IdleUnique_SM'.m_states[0]
+      state 'IdleUniqueToIdle1700' id 0 probability 1 enable True in SM 'IdleUniqueToIdle_SM' (start state 0, mode START_STATE_MODE_DEFAULT, wrap False)
+        wildcard: event 415 'W_IdleUniqueToIdle1700' flags FLAG_ALLOW_SELF_TRANSITION_BY_TRANSITION_FROM_ANY_STATE, FLAG_IS_GLOBAL_WILDCARD, FLAG_IS_LOCAL_WILDCARD
+        wildcard: event 428 'W_Event1700' flags FLAG_ALLOW_SELF_TRANSITION_BY_TRANSITION_FROM_ANY_STATE, FLAG_IS_GLOBAL_WILDCARD, FLAG_IS_LOCAL_WILDCARD
+        leaving: 
+      state 'IdleUniqueToIdle' id 6 probability 1 enable True in SM 'IdleUnique_SM' (start state 5, mode START_STATE_MODE_DEFAULT, wrap False)
+        wildcard: event 435 'W_IdleUniqueToIdle' flags FLAG_ALLOW_SELF_TRANSITION_BY_TRANSITION_FROM_ANY_STATE, FLAG_IS_GLOBAL_WILDCARD, FLAG_IS_LOCAL_WILDCARD
+        leaving: 
+  sample clip fields a005_001700: m_animationName=a005_001700; m_userPartitionMask=0; m_cropStartAmountLocalTime=0; m_cropEndAmountLocalTime=0; m_startTime=0; m_playbackSpeed=1; m_enforcedDuration=0; m_userControlledTimeFraction=0; m_mode=MODE_SINGLE_PLAY; m_flags=0; m_animationInternalId=2927; m_userData=0; m_name=a005_001700_hkx_AutoSet_00
+  sample clip fields a004_001700: m_animationName=a004_001700; m_userPartitionMask=0; m_cropStartAmountLocalTime=0; m_cropEndAmountLocalTime=0; m_startTime=0; m_playbackSpeed=1; m_enforcedDuration=0; m_userControlledTimeFraction=0; m_mode=MODE_SINGLE_PLAY; m_flags=0; m_animationInternalId=2926; m_userData=0; m_name=a004_001700_hkx_AutoSet_00

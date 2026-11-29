@@ -1,0 +1,7 @@
+c4370.anibnd c4370.tae id 700: Standard ImportsHKX=True src=30010 loop=True, 8 events
+c4370.anibnd c4370.tae id 1700: Standard ImportsHKX=True src=20010 loop=False, 19 events
+# c4370.anibnd: 6 files, 1 tae
+# c4370_div00.anibnd: 124 files, 0 tae
+# c4370_div01.anibnd: 130 files, 0 tae
+# c4370_div02.anibnd: 117 files, 0 tae
+# c4373.anibnd: 1 files, 0 tae

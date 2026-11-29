@@ -1,0 +1,10 @@
+c7140.anibnd.dcx c7140.tae id 700: Standard ImportsHKX=False src=-1 loop=True, 8 events
+c7140.anibnd.dcx c7140.tae id 1700: Standard ImportsHKX=False src=-1 loop=False, 29 events
+c7140.anibnd.dcx c7140.tae id 1001700: Standard ImportsHKX=False src=0 loop=False, 18 events
+# c7140.anibnd.dcx: 6 files, 1 tae
+c7140_div00.anibnd.dcx hkx N:\GR\data\INTERROOT_win64\chr\c7140\hkx_div00_compendium\a000_000700.hkx 20968 bytes
+c7140_div00.anibnd.dcx hkx N:\GR\data\INTERROOT_win64\chr\c7140\hkx_div00_compendium\a000_001700.hkx 101108 bytes
+c7140_div00.anibnd.dcx hkx N:\GR\data\INTERROOT_win64\chr\c7140\hkx_div00_compendium\a001_001700.hkx 39076 bytes
+# c7140_div00.anibnd.dcx: 154 files, 0 tae
+# c7140_div01.anibnd.dcx: 133 files, 0 tae
+# c7140_div02.anibnd.dcx: 117 files, 0 tae

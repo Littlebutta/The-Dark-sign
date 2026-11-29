@@ -1,0 +1,28 @@
+# N:\GR\data\INTERROOT_win64\action\c4373\Export\c4373.hkx: 6 objects, 0 clip generators, 0 state machines, 0 CMSGs,  events
+
+=== anim 43000: 0 clip generators ()
+# N:\GR\data\INTERROOT_win64\action\c4373\Export\Characters\c4373.hkx: 92 objects, 0 clip generators, 0 state machines, 0 CMSGs,  events
+
+=== anim 43000: 0 clip generators ()
+# N:\GR\data\INTERROOT_win64\action\c4373\Export\Behaviors\c4373.hkx: 59 objects, 0 clip generators, 1 state machines, 0 CMSGs, 0 events
+
+=== anim 43000: 0 clip generators ()
+# N:\GR\data\INTERROOT_win64\action\c4373\Export\Behaviors\c9997.hkx: 28050 objects, 7086 clip generators, 119 state machines, 1186 CMSGs, 1366 events
+
+=== anim 43000: 6 clip generators (a000_043000, a001_043000, a002_043000, a003_043000, a004_043000, a005_043000)
+  CMSG 'BasisAnim_CMSG': m_offsetType=AnimIdOffset; m_animId=43000; m_animeEndEventType=None; m_enableScript=True; m_enableTae=True; m_changeTypeOfSelectedIndexAfterActivate=UPDATE; m_checkAnimEndSlotNo=1; m_replanningAI=Disable; m_rideSync=RideSync_Disable; m_userData=18546688; m_name=BasisAnim_CMSG
+    generators: a000_043000, a001_043000, a002_043000, a003_043000, a004_043000, a005_043000
+    path: StateInfo'BasisAnim'.m_generator <- hkbStateMachine'BasisAnim_SM'.m_states[0] <- hkbLayer.m_generator <- hkbLayerGenerator'Master_LG'.m_layers[0] <- hkbBlenderGeneratorChild.m_generator <- hkbBlenderGenerator'Master_Blend'.m_children[19] <- hkbModifierGenerator'ModifierGenerator'.m_generator <- hkbScriptGenerator'Modifier_Script'.m_child <- StateInfo'Master'.m_generator <- hkbStateMachine'CommonRoot'.m_states[0]
+      hkbLayer: m_useMotion=False; boneWeights 
+      hkbLayerGenerator'Master_LG': m_indexOfSyncMasterChild=-1; m_flags=0; m_userData=0; m_name=Master_LG
+      hkbBlenderGeneratorChild: m_weight=1; m_worldFromModelWeight=1; boneWeights 
+      hkbBlenderGenerator'Master_Blend': m_referencePoseWeightThreshold=0; m_blendParameter=1; m_minCyclicBlendParameter=0; m_maxCyclicBlendParameter=1; m_indexOfSyncMasterChild=-1; m_flags=0; m_subtractLastChild=False; m_userData=0; m_name=Master_Blend
+      hkbScriptGenerator'Modifier_Script': m_onActivateScript=; m_onPreUpdateScript=; m_onGenerateScript=Modifier_onGenerate(); m_onHandleEventScript=; m_onDeactivateScript=; m_userData=0; m_name=Modifier_Script
+      state 'BasisAnim' id 0 probability 1 enable True in SM 'BasisAnim_SM' (start state 0, mode START_STATE_MODE_DEFAULT, wrap False)
+        wildcard: event 1132 'W_BasisAnim' flags FLAG_ALLOW_SELF_TRANSITION_BY_TRANSITION_FROM_ANY_STATE, FLAG_IS_GLOBAL_WILDCARD, FLAG_IS_LOCAL_WILDCARD
+        leaving: 
+      state 'Master' id 2 probability 1 enable True in SM 'CommonRoot' (start state 2, mode START_STATE_MODE_DEFAULT, wrap False)
+        wildcard: event 137 'W_Master' flags FLAG_ALLOW_SELF_TRANSITION_BY_TRANSITION_FROM_ANY_STATE, FLAG_IS_GLOBAL_WILDCARD, FLAG_IS_LOCAL_WILDCARD
+        leaving: 
+  sample clip fields a005_043000: m_animationName=a005_043000; m_userPartitionMask=0; m_cropStartAmountLocalTime=0; m_cropEndAmountLocalTime=0; m_startTime=0; m_playbackSpeed=1; m_enforcedDuration=0; m_userControlledTimeFraction=0; m_mode=MODE_LOOPING; m_flags=0; m_animationInternalId=143; m_userData=0; m_name=a005_043000_hkx_AutoSet_00
+  sample clip fields a004_043000: m_animationName=a004_043000; m_userPartitionMask=0; m_cropStartAmountLocalTime=0; m_cropEndAmountLocalTime=0; m_startTime=0; m_playbackSpeed=1; m_enforcedDuration=0; m_userControlledTimeFraction=0; m_mode=MODE_LOOPING; m_flags=0; m_animationInternalId=142; m_userData=0; m_name=a004_043000_hkx_AutoSet_00

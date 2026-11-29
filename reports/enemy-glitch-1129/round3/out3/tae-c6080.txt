@@ -1,0 +1,7 @@
+c6080.anibnd c6080.tae id 700: Standard ImportsHKX=False src=-1 loop=False, 9 events
+c6080.anibnd c6080.tae id 1700: Standard ImportsHKX=False src=-1 loop=False, 35 events
+c6080.anibnd c6080.tae id 1001700: Standard ImportsHKX=False src=-1 loop=False, 21 events
+c6080.anibnd hkx N:\FDP\data\INTERROOT_win64\chr\c6080\hkx\a000_000700.hkx 11296 bytes
+c6080.anibnd hkx N:\FDP\data\INTERROOT_win64\chr\c6080\hkx\a000_001700.hkx 91264 bytes
+c6080.anibnd hkx N:\FDP\data\INTERROOT_win64\chr\c6080\hkx\a001_001700.hkx 29232 bytes
+# c6080.anibnd: 149 files, 1 tae
