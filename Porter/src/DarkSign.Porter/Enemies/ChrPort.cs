@@ -1893,6 +1893,36 @@ public static partial class ChrPort
                 }
             }
         }
+        // Clips the behaviour graph plays that the character has no animation for (ChrGraphClips): the template had
+        // them from another character's files, which a ported character no longer reads. Each borrows the file that
+        // holds the DS3 move chosen for it, so no state holds the rest pose.
+        if (stage == Stage.All && plan is not null && plan.Method == Method.Full && chosen.Count > 0
+            && binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var clipBehbnd))
+            try
+            {
+                var graphClips = ChrGraphClips.Clips(clipBehbnd.Bnd);
+                var files = anibnds.SelectMany(b => b.Value.Bnd.Files).Select(f => ItemText.Leaf(f.Name).ToLowerInvariant())
+                    .Where(l => AnimLeaf().IsMatch(l)).Select(LeafKey).ToHashSet();
+                var holders = chosen.GroupBy(c => c.Value)
+                    .ToDictionary(g => g.Key, g => g.Select(c => c.Key).OrderBy(k => k == g.Key ? 0 : 1).ThenBy(k => k.Item1).ThenBy(k => k.Item2).First());
+                var taeFile = anibnds.SelectMany(b => b.Value.Bnd.Files)
+                    .FirstOrDefault(f => f.Name.EndsWith(".tae", StringComparison.OrdinalIgnoreCase) && TaeSection(f.Name) == 0);
+                if (taeFile is not null)
+                {
+                    var tae = TAE.Read(taeFile.Bytes);
+                    var borrowed = ChrGraphClips.BorrowMissing(tae, graphClips, files,
+                        key => ChooseMove(key, wholeKeys) is { } pick && holders.TryGetValue(pick, out var holder) ? holder : null);
+                    if (borrowed.Count > 0)
+                    {
+                        taeFile.Bytes = tae.Write();
+                        notes.Add($"{borrowed.Count} clips the behaviour plays that the template had from another character's files borrow the nearest DS3 move: {ChrGraphClips.Summary(borrowed)}");
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                notes.Add($"behaviour clips with no animation: left as they were ({Describe(ex)})");
+            }
         // What the character shows, sounds like and casts (the full port only): its effect binder and sound bank are
         // made first, so each move's DS3 events can name what was converted. A failure leaves the template's.
         ChrEffects.Session? session = null;
