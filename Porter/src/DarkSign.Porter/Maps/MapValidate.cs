@@ -96,13 +96,19 @@ public static class MapValidate
             // The mod's copy of the base list (MapRegistry.Write) must stay inside the game's arrays: an open-world area
             // number past the six it has crashed every boot (1.0.238, eldenring.exe+0xAED000).
             var modRegistry = ctx.ModPath(MapPorter.ModParts(MapRegistry.ListPath));
-            foreach (var path in MapRegistry.Lists.Skip(1).Where(p => File.Exists(ctx.ModPath(MapPorter.ModParts(p)))))
-                report.Fail($"the mod overrides {Path.GetFileName(path)}; the porter only writes the base list. Rebuild the content");
-            if (File.Exists(modRegistry))
+            var modDlcRegistry = ctx.ModPath(MapPorter.ModParts(MapRegistry.Lists[MapRegistry.DlcListIndex]));
+            // The porter writes the base list, and the dlc02 list once the base list's 96 lines are full; never dlc01.
+            foreach (var path in MapRegistry.Lists.Skip(1).Take(MapRegistry.DlcListIndex - 1).Where(p => File.Exists(ctx.ModPath(MapPorter.ModParts(p)))))
+                report.Fail($"the mod overrides {Path.GetFileName(path)}; the porter never writes that list. Rebuild the content");
+            if (File.Exists(modRegistry) || File.Exists(modDlcRegistry))
             {
                 var vanilla = MapRegistry.ReadLists(er);
-                var modded = MapRegistry.Parse(MapRegistry.ReadModList(modRegistry));
-                var lists = new List<List<MapRegistry.Entry>> { modded }.Concat(vanilla.Skip(1)).ToList();
+                var lists = vanilla.Select((l, i) =>
+                {
+                    var mod = i == 0 ? modRegistry : i == MapRegistry.DlcListIndex ? modDlcRegistry : null;
+                    return mod is not null && File.Exists(mod) ? MapRegistry.Parse(MapRegistry.ReadModList(mod)) : l;
+                }).ToList();
+                var modded = lists[0];
                 var mapsAll = lists.SelectMany(l => l).Select(e => e.Map).ToHashSet();
                 var vanillaAll = vanilla.SelectMany(l => l).Select(e => e.Map).ToHashSet();
                 var grid = mapsAll.Where(MapRegistry.IsGridArea).Select(m => m.Area).Distinct().Count();

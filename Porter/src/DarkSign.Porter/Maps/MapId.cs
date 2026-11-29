@@ -136,7 +136,8 @@ public static class MapSlots
     /// beside the test maps), which <see cref="MapRegistry.Write"/> adds to the base list: 6 new lines fit (90 used).
     /// Neighbours sharing DS3's textures share an Elden Ring area (a texture binder per area): High Wall and Lothric
     /// Castle are both in m45. Every map is built from the first colosseum's formats and side files, as the Painted
-    /// World is. Filianore's Rest (m51_01) has no slot left. Untested in game as of 2026-11-19.
+    /// World is. Filianore's Rest (m51_01, 2026-11-29) takes m11_73, a block the base list has no room for: its line
+    /// goes in the Shadow of the Erdtree list (<see cref="MapRegistry.Placements"/>). Untested in game.
     /// </summary>
     public static IReadOnlyList<Slot> WorldSlots()
     {
@@ -155,6 +156,10 @@ public static class MapSlots
             S("m41_00_00_00", "m38_15_00_00", "Kiln of the First Flame"),
             S("m50_00_00_00", "m11_70_00_00", "The Dreg Heap"),
             S("m51_00_00_00", "m11_72_00_00", "The Ringed City"),
+            // Filianore's Rest (Gael), 2026-11-29: the base list's six free lines are used above, so its line goes in
+            // the Shadow of the Erdtree list (MapRegistry.Placements). Area 11 beside the Ringed City: the two share
+            // DS3's m51 textures, so they share one texture binder.
+            S("m51_01_00_00", "m11_73_00_00", "Filianore's Rest"),
         ];
     }
 

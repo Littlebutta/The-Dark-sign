@@ -18,12 +18,16 @@ public static partial class MapPortChecks
         { "name": "END IF Event Flag", "index": 2, "args": [
           { "name": "Execution End Type", "type": 0 }, { "name": "Desired Flag State", "type": 0 }, { "name": "Target Event Flag Type", "type": 0 }, { "name": "Target Event Flag ID", "type": 2 } ] } ] },
       { "index": 3, "instrs": [
+        { "name": "IF Event Flag", "index": 0, "args": [
+          { "name": "Result Condition Group", "type": 3 }, { "name": "Desired Flag State", "type": 0 }, { "name": "Target Event Flag Type", "type": 0 }, { "name": "Target Event Flag ID", "type": 2 } ] },
+        { "name": "IF Something Elden Ring Lacks", "index": 99, "args": [ { "name": "Result Condition Group", "type": 3 } ] },
         { "name": "IF Game Cycle", "index": 17, "args": [
           { "name": "Result Condition Group", "type": 3 }, { "name": "Comparison Type", "type": 0 }, { "name": "Completed Game Cycles Threshold", "type": 0 } ] } ] },
       { "index": 2000, "instrs": [
         { "name": "Initialize Event", "index": 0, "args": [ { "name": "Event Slot ID", "type": 5 }, { "name": "Event ID", "type": 2 }, { "name": "Parameters", "type": 2 } ] } ] },
       { "index": 2003, "instrs": [
-        { "name": "Set Event Flag", "index": 2, "args": [ { "name": "Event Flag ID", "type": 5 }, { "name": "Flag State", "type": 0 } ] } ] },
+        { "name": "Set Event Flag", "index": 2, "args": [ { "name": "Event Flag ID", "type": 5 }, { "name": "Flag State", "type": 0 } ] },
+        { "name": "Warp Player", "index": 14, "args": [ { "name": "Area ID", "type": 0 }, { "name": "Block ID", "type": 0 }, { "name": "Initial Area Entity ID", "type": 2 } ] } ] },
       { "index": 2004, "instrs": [
         { "name": "Set Character Remaining Yoel Levels", "index": 60, "args": [ { "name": "Level Count", "type": 0 } ] } ] }
     ] }
@@ -39,16 +43,22 @@ public static partial class MapPortChecks
         { "name": "END IF Event Flag", "index": 2, "args": [
           { "name": "Execution End Type", "type": 0 }, { "name": "Desired Flag State", "type": 0 }, { "name": "Target Event Flag Type", "type": 0 }, { "name": "Target Event Flag ID", "type": 2 } ] } ] },
       { "index": 3, "instrs": [
+        { "name": "IF Event Flag", "index": 0, "args": [
+          { "name": "Result Condition Group", "type": 3 }, { "name": "Desired Flag State", "type": 0 }, { "name": "Target Event Flag Type", "type": 0 }, { "name": "Target Event Flag ID", "type": 2 } ] },
         { "name": "IF Game Cycle", "index": 17, "args": [
           { "name": "Result Condition Group", "type": 3 }, { "name": "Comparison Type", "type": 0 }, { "name": "Completed Game Cycles Threshold", "type": 0 } ] } ] },
+      { "index": 2000, "instrs": [
+        { "name": "Initialize Event", "index": 0, "args": [ { "name": "Event Slot ID", "type": 5 }, { "name": "Event ID", "type": 2 }, { "name": "Parameters", "type": 2 } ] } ] },
       { "index": 2003, "instrs": [
         { "name": "Set Event Flag", "index": 66, "args": [
-          { "name": "Target Event Flag Type", "type": 0 }, { "name": "Target Event Flag ID", "type": 2 }, { "name": "Desired Flag State", "type": 0 } ] } ] }
+          { "name": "Target Event Flag Type", "type": 0 }, { "name": "Target Event Flag ID", "type": 2 }, { "name": "Desired Flag State", "type": 0 } ] },
+        { "name": "Warp Player", "index": 14, "args": [ { "name": "Area ID", "type": 0 }, { "name": "Block ID", "type": 0 }, { "name": "Initial Area Entity ID", "type": 2 } ] } ] }
     ] }
     """;
 
     private static IEnumerable<(string Name, Action Test)> SetupChecks()
     {
+        yield return ("common: the rest of DS3's common.emevd runs in a DS3 run, each event numbered as its own DS3 flag (slots as one saved range)", Ds3CommonEvents);
         yield return ("setup: DS3's new-game events (started by DS3's common event 50, flags only) run from Elden Ring's event 0, once per save on a saved flag", Ds3NewGameSetup);
     }
 
@@ -105,6 +115,67 @@ public static partial class MapPortChecks
         Expect(Preflight(Ds3Setup.FirstDoneFlag) == "saved" && Preflight(Ds3Setup.FirstDoneFlag + Ds3Setup.MaxEvents - 1) == "saved",
             "the once-per-save flags are in JortPob's saved range");
         Expect(Ds3Setup.FirstEventId + Ds3Setup.MaxEvents <= BonfireTravel.EventId(0), "setup events stop before the bonfire travel events");
+    }
+
+    private static void Ds3CommonEvents()
+    {
+        static EMEVD.Instruction M(int bank, int id, params object[] args) => new(bank, id, args);
+        static EMEVD.Instruction Init(int slot, uint id) => M(2000, 0, slot, id, 0u);
+        static EMEVD.Event Ev(long id, params EMEVD.Instruction[] lines)
+        {
+            var e = new EMEVD.Event(id, EMEVD.Event.RestBehaviorType.Default);
+            e.Instructions.AddRange(lines);
+            return e;
+        }
+        var ds3 = new EMEVD(EMEVD.Game.DarkSouls3);
+        ds3.Events.AddRange([
+            Ev(0, Init(0, 9000), Init(0, 9010), Init(1, 9010), Init(2, 9010), Init(0, 9020), Init(0, 9030)),
+            Ev(Ds3Setup.LoadEvent, Init(0, 701), Init(0, 700)),
+            // Once per save (own-flag guard), marks event 9010's slot 1 as run, starts 9040.
+            Ev(9000, M(1003, 2, (byte)0, (byte)1, (byte)2, 0u), M(2003, 2, 9011u, (byte)1), Init(0, 9040)),
+            Ev(9010, M(3, 0, (sbyte)0, (byte)1, (byte)0, 50001u), M(2003, 2, 50002u, (byte)1)),
+            Ev(9020, M(2003, 14, (byte)40, (byte)0, 4000990u), M(2003, 2, 50003u, (byte)1)),
+            Ev(9030, M(3, 99, (sbyte)0), M(2003, 2, 50004u, (byte)1)),
+            Ev(9040, M(2003, 2, 50005u, (byte)1)),
+            Ev(9999, M(2003, 2, 50006u, (byte)1)), // started by nothing
+            Ev(700, M(1003, 2, (byte)0, (byte)1, (byte)2, 0u), M(2003, 2, 50006020u, (byte)1)),
+            Ev(701, M(2003, 2, 6000u, (byte)0))]);
+
+        var common = new EMEVD(EMEVD.Game.Sekiro);
+        common.Events.Add(new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default));
+        var flags = new FlagMap();
+        flags.Flag(123); // the table already has numbers from the maps
+        EventPort Make(Func<long, EventPort.Kind, long?> over) =>
+            new(Emedf.Parse(Ds3SetupDefs), Emedf.Parse(ErSetupDefs), [(Ds3Id, ErId)], flags) { Override = over };
+        var rows = new List<string>();
+        var line = Ds3Common.AddTo(common, ds3, flags, Make, rows);
+        Ds3Common.AddTo(common, ds3, flags, Make); // a second build replaces, never doubles
+
+        long Id(long ds3Event) => flags.Flags[ds3Event];
+        Expect(Ds3Common.Reachable(ds3).SequenceEqual(new long[] { 700, 701, 9000, 9010, 9020, 9030, 9040 }),
+            "reachable: " + string.Join(",", Ds3Common.Reachable(ds3)));
+        Expect(Ds3Common.IsSavedRange(Id(9000)) && Preflight(Id(9000)) == "saved", $"9000 numbered {Id(9000)} in the saved range");
+        Expect(Id(9011) == Id(9010) + 1 && Id(9012) == Id(9010) + 2, "9010's three slots are one range");
+        var ids = common.Events.Select(e => e.ID).ToList();
+        Expect(ids.Count(i => i == Id(9000)) == 1 && ids.Contains(Id(9010)) && ids.Contains(Id(9040)), "ported once each: " + string.Join(",", ids));
+        Expect(!flags.Flags.ContainsKey(9999) || !ids.Contains(Id(9999)), "an event nothing starts stays out");
+        Expect(!ids.Contains(Id(9020)) && !ids.Contains(Id(9030)), "warp-then-steps and unconvertible events are left out");
+        var e9000 = common.Events.Single(e => e.ID == Id(9000));
+        Expect(e9000.Instructions[0] is { Bank: 1003, ID: 2 } && e9000.Instructions[0].ArgData[2] == 2, "the own-flag guard stays (its flag is saved now)");
+        Expect(BitConverter.ToUInt32(e9000.Instructions[1].ArgData, 4) == Id(9010) + 1, "flag 9011 = event 9010 slot 1's own flag");
+        Expect(BitConverter.ToUInt32(e9000.Instructions[2].ArgData, 4) == Id(9040), "starts 9040 under its new number");
+        var start = common.Events.Single(e => e.ID == Ds3Common.StartEventId);
+        Expect(start.Instructions[0] is { Bank: 3, ID: 0 } && BitConverter.ToUInt32(start.Instructions[0].ArgData, 4) == RunEvents.Ds3RunActive
+               && start.Instructions[0].ArgData[0] == 0, "DS3's event 0 waits for the DS3 run");
+        Expect(start.Instructions.Skip(5).Take(2).All(i => i is { Bank: 1001, ID: 0 }), "the calls of left-out events are no-ops");
+        var load = common.Events.Single(e => e.ID == Ds3Common.LoadEventId);
+        Expect(load.Instructions.Skip(1).All(i => i is { Bank: 1001, ID: 0 }), "the setup events (Ds3Setup starts them) aren't started twice");
+        var inits = common.Events[0].Instructions.Select(i => BitConverter.ToUInt32(i.ArgData, 4)).ToList();
+        Expect(inits.SequenceEqual(new[] { Ds3Common.StartEventId, Ds3Common.LoadEventId }), "event 0 starts each root once: " + string.Join(",", inits));
+        Expect(line.Contains("3 of 7 events") && line.Contains("(steps after a warp): 9020") && line.Contains("(9030)"), line);
+        Expect(rows.Count == 1 + 5 + 2, "report rows: " + rows.Count);
+        Expect(Ds3Common.LoadEventId < RunEvents.FlagBlock + 3100 && !Ds3Common.IsOurs(Ds3Setup.FirstEventId) && !Ds3Common.IsOurs(RunEvents.StartEventId),
+            "root IDs clear of the run block's other events");
     }
 
     private static string Preflight(long flag) => DarkSign.Core.Preflight.JortPobLayout(flag);

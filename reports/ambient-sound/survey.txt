@@ -1,0 +1,219 @@
+--- ER map-named banks
+  /cs_m10.bnk listed True
+  /cs_m11_005.bnk listed True
+  /cs_m11_010.bnk listed True
+  /cs_m11.bnk listed True
+  /cs_m12_003.bnk listed True
+  /cs_m12_005.bnk listed True
+  /cs_m12.bnk listed True
+  /cs_m13.bnk listed True
+  /cs_m14.bnk listed True
+  /cs_m15.bnk listed True
+  /cs_m16.bnk listed True
+  /cs_m18.bnk listed True
+  /cs_m19.bnk listed True
+  /cs_m20_010.bnk listed True
+  /cs_m20.bnk listed True
+  /cs_m21.bnk listed True
+  /cs_m28.bnk listed True
+  /cs_m30.bnk listed True
+  /cs_m31.bnk listed True
+  /cs_m32.bnk listed True
+  /cs_m34_010.bnk listed True
+  /cs_m34_011.bnk listed True
+  /cs_m34.bnk listed True
+  /cs_m35.bnk listed True
+  /cs_m39.bnk listed True
+  /cs_m40.bnk listed True
+  /cs_m42.bnk listed True
+  /cs_m43.bnk listed True
+  /cs_m45.bnk listed True
+  /cs_m60_000.bnk listed True
+  /cs_m60_010.bnk listed True
+  /cs_m60_011.bnk listed True
+  /cs_m60_020.bnk listed True
+  /cs_m60_030.bnk listed True
+  /cs_m60_040.bnk listed True
+  /cs_m60.bnk listed True
+  /cs_m61_010.bnk listed True
+  /cs_m61_020.bnk listed True
+  /cs_m61.bnk listed True
+  /cs_sm10.bnk listed True
+  /cs_sm60.bnk listed True
+  /enus/cs_m41.bnk listed True
+--- ER m10_00_00_00
+  12 Sound regions; by type: 0: 12 (5 ids, shapes Sphere 1/Box 11, children 0, T49 9)
+  other sound-ish regions: SoundRegion 4, EnvironmentMapEffectBox 129, WindArea 0
+  type 0 id 100002000 'エジンバラ城_穴ボコ風_01' Sphere r0.5 entity 0 -> a:/cs_m10.bnk loop
+  type 0 id 100001000 '旗_01' Box 6.2x6.5x12.3 entity 0 -> a:/cs_m10.bnk loop
+  type 0 id 100000000 '風_スタート地点' Box 75.3x12.2x37.6 entity 0 -> a:/cs_sm10.bnk loop, m:/cs_smain.bnk loop
+  type 0 id 100000001 '風_城壁上' Box 79x7x9 entity 0 -> a:/cs_sm10.bnk loop
+  type 0 id 100003000 '木の葉_01' Box 44.9x1x76.9 entity 0 -> a:/cs_m10.bnk loop
+  SoundRegion 'Runtime_SoundRegion_Box_190418_141950' Box 39.9x24.2x16.7
+  SoundRegion 'サウンド領域_BGM上書き_01' Box 299.6x230.1x158.2
+  SoundRegion 'サウンド領域_BGM上書き_02' Box 453x234.4x245.4
+--- ER m11_00_00_00
+  10 Sound regions; by type: 0: 10 (4 ids, shapes Box 9/Sphere 1, children 0, T49 10)
+  other sound-ish regions: SoundRegion 5, EnvironmentMapEffectBox 139, WindArea 9
+  type 0 id 110005020 'サウンド_海1' Box 66.4x1.3x109.1 entity 0 -> a:/cs_m11.bnk loop
+  type 0 id 110005001 '王都_下水_01_デカ水たまり' Box 24.5x0.4x38.5 entity 0 -> a:/cs_m11.bnk loop
+  type 0 id 110005100 '王都_滝(小)_噴水近く' Box 8x1.5x1 entity 0 -> a:/cs_m11.bnk loop
+  type 0 id 110006000 '環境音_落ち葉' Sphere r5 entity 0 -> a:/cs_m11.bnk loop
+  SoundRegion 'サウンド領域_BGM設定_王都地下1' Box 39.6x13.8x51.4
+  SoundRegion 'サウンド領域_BGM設定_王都地下2' Box 15.1x15.8x24.8
+  SoundRegion 'サウンド領域_汎用[23]_蛇霊_1' Box 95.1x39.3x194.5
+--- ER m11_05_00_00
+  1 Sound regions; by type: 0: 1 (1 ids, shapes Sphere 1, children 0, T49 0)
+  other sound-ish regions: SoundRegion 0, EnvironmentMapEffectBox 105, WindArea 1
+  type 0 id 110500000 '環境音_炎上世界樹' Sphere r5 entity 0 -> a:/cs_m11_005.bnk loop
+--- ER m11_10_00_00
+  1 Sound regions; by type: 0: 1 (1 ids, shapes Sphere 1, children 0, T49 0)
+  other sound-ish regions: SoundRegion 3, EnvironmentMapEffectBox 18, WindArea 0
+  type 0 id 110100000 'サウンド_拠点炎上' Sphere r1 entity 0 -> a:/cs_m11_010.bnk loop
+  SoundRegion 'サウンド汎用場所タイプ_[26] 鍛冶屋ミュート' Box 14.5x7x13.6
+  SoundRegion 'サウンド汎用場所タイプ_[26] 鍛冶屋ミュート {2}' Box 4.6x9.8x25
+  SoundRegion 'サウンド汎用場所タイプ_[26] 鍛冶屋ミュート {3}' Box 14.5x7x13.6
+--- ER m12_03_00_00
+  11 Sound regions; by type: 0: 11 (6 ids, shapes Sphere 1/Box 10, children 0, T49 10)
+  other sound-ish regions: SoundRegion 0, EnvironmentMapEffectBox 43, WindArea 0
+  type 0 id 120300000 'サウンド_環境音_[落ち葉]' Sphere r1 entity 0 -> a:/cs_m12_003.bnk loop
+  type 0 id 120005000 'デカ滝_01' Box 100.2x41.2x258.2 entity 0 -> a:/cs_m12.bnk loop
+  type 0 id 120005400 '死王子_ハエ溜まり' Box 108.5x49x47.1 entity 0 -> a:/cs_m12.bnk loop
+  type 0 id 120005001 '滝_01_中' Box 9.9x8.5x38.1 entity 0 -> a:/cs_m12.bnk loop
+  type 0 id 120005211 '滝_02_下_中' Box 3.7x1.7x24.7 entity 0 -> a:/cs_m12.bnk loop
+  type 0 id 120005200 '滝_02_上_中' Box 22.2x2.7x6.7 entity 0 -> a:/cs_m12.bnk loop
+--- ER m14_00_00_00
+  3 Sound regions; by type: 0: 3 (3 ids, shapes Box 3, children 0, T49 0)
+  other sound-ish regions: SoundRegion 1, EnvironmentMapEffectBox 113, WindArea 0
+  type 0 id 140000099 'カッコウ試し' Box 19.9x9.7x11.7 entity 0 -> a:/cs_m14.bnk loop
+  type 0 id 140001000 'モンサン水車_ボックス配置試し' Box 35.9x117.2x25.4 entity 0 -> a:/cs_m14.bnk loop
+  type 0 id 140002000 '吊り橋_01' Box 19.7x8.4x8.1 entity 0 -> a:/cs_m14.bnk loop
+  SoundRegion 'サウンド汎用場所タイプ[01]' Box 50x15x31
+--- ER m16_00_00_00
+  25 Sound regions; by type: 0: 25 (9 ids, shapes Box 23/Sphere 1/Point 1, children 0, T49 2)
+  other sound-ish regions: SoundRegion 10, EnvironmentMapEffectBox 123, WindArea 0
+  type 0 id 160005200 '配置サウンド_隠し_デカ水たまり_01' Box 17.7x0.3x35.6 entity 0 -> a:/cs_m16.bnk loop
+  type 0 id 160005001 '配置サウンド_隠し_マグマ川_01' Box 28.6x0.1x3.4 entity 0 -> a:/cs_m16.bnk loop
+  type 0 id 160005101 '配置サウンド_隠し_マグマ滝_01' Box 0.2x20.7x2.8 entity 0 -> a:/cs_m16.bnk loop
+  type 0 id 160005111 '配置サウンド_隠し_マグマ滝壺_01' Box 1.2x9.5x3.4 entity 0 -> a:/cs_m16.bnk loop
+  type 0 id 160000100 '配置サウンド_広場_キャンプファイヤー' Sphere r1 entity 0 -> p:/enus/s16_00_0010.bnk
+  type 0 id 160001000 '配置サウンド_溶岩_汎用[20]では鳴らさない' Point  entity 0 -> a:/cs_m16.bnk loop
+  SoundRegion 'サウンドBGM上書き_[161_火山館]' Box 27.4x8.6x15.6
+  SoundRegion 'サウンドBGM上書き_[161_火山館] {2}' Box 59.1x17.2x24.9
+  SoundRegion 'サウンドBGM上書き_[161_火山館] {3}' Box 48.1x17x66.7
+--- ER m34_10_00_00
+  4 Sound regions; by type: 0: 4 (2 ids, shapes Box 1/Sphere 3, children 0, T49 0)
+  other sound-ish regions: SoundRegion 1, EnvironmentMapEffectBox 7, WindArea 0
+  type 0 id 340100010 'サウンド_炎上世界樹' Box 289.6x990.5x241.5 entity 0 -> a:/cs_m34_010.bnk loop
+  type 0 id 600050000 'サウンド_出入り口環境音' Sphere r1 entity 0 -> a:/enus/cs_main.bnk loop
+  SoundRegion 'サウンド_屋外設定' Box 7x7x14
+--- ER m35_00_00_00
+  27 Sound regions; by type: 0: 27 (5 ids, shapes Box 27, children 0, T49 27)
+  other sound-ish regions: SoundRegion 0, EnvironmentMapEffectBox 24, WindArea 0
+  type 0 id 350005000 'サウンド_水溜まり3' Box 10x0.2x10.8 entity 0 -> a:/cs_m35.bnk loop, c:/cs_c3500.bnk
+  type 0 id 350005300 '下水管水(中)_00' Box 2x8.5x1.5 entity 0 -> no listed Play_ event
+  type 0 id 350005201 '下水大広間_00' Box 13.4x14.7x2.1 entity 0 -> a:/cs_m35.bnk loop
+  type 0 id 350005200 '下水大広間_01' Box 16.4x42.5x2.1 entity 0 -> a:/cs_m35.bnk loop
+  type 0 id 350005210 '下水大広間_04' Box 0.8x48.6x24.3 entity 0 -> a:/cs_m35.bnk loop
+--- ER m45_00_00_00
+  0 Sound regions; by type: 
+  other sound-ish regions: SoundRegion 0, EnvironmentMapEffectBox 1, WindArea 0
+--- ER m45_01_00_00
+  0 Sound regions; by type: 
+  other sound-ish regions: SoundRegion 0, EnvironmentMapEffectBox 1, WindArea 0
+--- ER m19_00_00_00
+  0 Sound regions; by type: 
+  other sound-ish regions: SoundRegion 0, EnvironmentMapEffectBox 24, WindArea 0
+--- ER m11_70_00_00
+  0 Sound regions; by type: 
+  other sound-ish regions: SoundRegion 0, EnvironmentMapEffectBox 39, WindArea 0
+--- ER m19_70_00_00
+  0 Sound regions; by type: 
+  other sound-ish regions: SoundRegion 0, EnvironmentMapEffectBox 24, WindArea 0
+--- ER m38_10_00_00
+  no /map/mapstudio/m38_10_00_00.msb.dcx
+--- DS3 m40_00_00_00 (Firelink Shrine / Cemetery of Ash) -> m45_00_00_00
+  19 Sound regions; by type: Environment: 8 (2 ids, shapes Box 8), BGM: 9 (8 ids, shapes Box 9), Voice: 2 (2 ids, shapes Cylinder 2)
+  a300000100 x7 '強風1' Box 33x30x10 children 0 -> fdp_sm30: 1 layers, loops True, max 15 m, waves a300000100
+  a000000000 x3 '弱風2' Box 2x12x6 children 0 -> no event
+--- DS3 m30_00_00_00 (High Wall of Lothric) -> m45_01_00_00
+  72 Sound regions; by type: Environment: 66 (11 ids, shapes Box 66), BGM: 6 (6 ids, shapes Box 6)
+  a300000200 x1 '環境音　ボス手前広場' Box 52.6x34x72 children 0 -> fdp_sm30: 1 layers, loops True, max 20 m, waves a300000200
+  a300000900 x5 '環境音　王城デブ周辺1' Box 15x15x25 children 4 -> fdp_sm30: 1 layers, loops True, max 5 m, waves dummy
+  a300000320 x6 '環境音　階段脇の谷' Box 2x3x8 children 0 -> fdp_sm30: 1 layers, loops True, max 10 m, waves a300000300
+  a300000300 x22 '環境音　階段脇の谷2' Box 2x3x3 children 0 -> fdp_sm30: 1 layers, loops True, max 10 m, waves a300000300
+  a300000100 x7 '環境音　狭間' Box 15x20x10 children 0 -> fdp_sm30: 1 layers, loops True, max 15 m, waves a300000100
+  a300000310 x5 '環境音　城壁上通路谷底音16' Box 23x7x14 children 2 -> fdp_sm30: 1 layers, loops True, max 12 m, waves a300000310
+  a000000000 x14 '環境音　城壁上通路谷底音16.1' Box 12x7x15 children 0 -> no event
+  a300000400 x3 '環境音　地下室1' Box 27x24x27 children 2 -> fdp_sm30: 1 layers, loops True, max 30 m, waves a930000005
+  a300000311 x1 '環境音　塔上部7' Box 28x3x23 children 0 -> fdp_sm30: 1 layers, loops True, max 12 m, waves a300000310
+  a300000350 x1 '環境音　飛出し部分谷底音1' Box 22x30x14 children 2 -> fdp_sm30: 1 layers, loops True, max 12 m, waves a300000350
+  a300000500 x1 '環境音　竜の下部屋' Box 5x4x19 children 0 -> fdp_sm30: 1 layers, loops True, max 30 m, waves a930000005
+--- DS3 m31_00_00_00 (Undead Settlement) -> m45_02_00_00
+  42 Sound regions; by type: Environment: 40 (6 ids, shapes Box 40), BGM: 2 (2 ids, shapes Box 2)
+  a310000100 x9 '環境音_スタート地点風1' Box 44x8x21 children 1 -> fdp_sm31: 1 layers, loops True, max 20 m, waves a310000100
+  a000000000 x16 '環境音_スタート地点風2' Box 30x9x70 children 0 -> no event
+  a930000003 x1 '環境音_龍の前風' Box 44x8x21 children 0 -> fdp_sm30: 1 layers, loops True, max 20 m, waves a930000003
+  a310000500 x1 '塔の周りのカラス群れ' Box 30x30x30 children 0 -> fdp_sm31: 2 layers, loops True, max 170 m, waves a310000500 a310000500b
+  a310001001 x5 '木に釣り下がった檻' Box 10x10x10 children 0 -> fdp_m31: 1 layers, loops True, max 20 m, waves a310001001
+  a310001000 x8 '揺れる木' Box 20x20x20 children 0 -> fdp_m31: 1 layers, loops True, max 40 m, waves a310001000
+--- DS3 m45_00_00_00 (Painted World of Ariandel) -> m19_70_00_00
+  14 Sound regions; by type: Environment: 10 (4 ids, shapes Box 10), BGM: 4 (4 ids, shapes Box 4)
+  a450000001 x2 'ボス父 鞭SE' Box 18.4x14x47 children 0 -> fdp_sm45: 1 layers, loops True, max 40 m, waves a450000001
+  a930000003 x7 '塔風音1' Box 10x5x1 children 0 -> fdp_sm30: 1 layers, loops True, max 20 m, waves a930000003
+  a450000010 x1 '燃やしたSE' Box 108.8x50x169.8 children 0 -> fdp_sm45: 2 layers, loops True, max 600 m, waves a450000010 a450000010b
+  a930000006 x1 '篝火風音' Box 12x1x2 children 0 -> fdp_sm30: 1 layers, loops True, max 10 m, waves a930000006
+--- DS3 m30_01_00_00 (Lothric Castle) -> m45_03_00_00
+  11 Sound regions; by type: Environment: 9 (3 ids, shapes Box 9), BGM: 2 (2 ids, shapes Box 2)
+  a300000311 x1 '環境音_スタート地点風1' Box 8x11.9x20 children 0 -> fdp_sm30: 1 layers, loops True, max 12 m, waves a300000310
+  a300000101 x2 '環境音_風1_1' Box 10x11.9x10 children 4 -> fdp_sm30: 1 layers, loops True, max 15 m, waves a300000100
+  a000000000 x6 '環境音_風1_2' Box 20x11.9x15 children 0 -> no event
+--- DS3 m33_00_00_00 (Road of Sacrifices / Farron Keep) -> m45_04_00_00
+  35 Sound regions; by type: Environment: 31 (5 ids, shapes Box 31), BGM: 4 (4 ids, shapes Box 4)
+  a331000001 x1 'ボス戦闘環境音（監視者）' Box 70x30x99 children 0 -> fdp_sm33: 1 layers, loops True, max 40 m, waves a331000001
+  a330000002 x11 '環境音2' Box 120x30x40 children 1 -> fdp_sm33: 1 layers, loops True, max 25 m, waves a330000002
+  a330000001 x3 '森環境音配置_1' Box 70x70x70 children 6 -> fdp_sm33: 1 layers, loops True, max 25 m, waves a330000001
+  a000000000 x14 '森環境音配置_2' Box 50x60x50 children 0 -> no event
+  a330000003 x5 '第2エリア環境音配置_1' Box 60x60x150 children 0 -> fdp_sm33: 1 layers, loops True, max 18 m, waves a330000003
+--- DS3 m35_00_00_00 (Cathedral of the Deep) -> m45_05_00_00
+  3 Sound regions; by type: BGM: 3 (3 ids, shapes Box 3)
+--- DS3 m38_00_00_00 (Catacombs of Carthus / Smouldering Lake) -> m38_10_00_00
+  18 Sound regions; by type: Environment: 14 (3 ids, shapes Box 14), BGM: 4 (4 ids, shapes Box 4)
+  a930000006 x2 '環境音 つり橋風1-1' Box 6.1x30x30 children 7 -> fdp_sm30: 1 layers, loops True, max 10 m, waves a930000006
+  a000000000 x10 '環境音 つり橋風1-2' Box 10x15x15 children 0 -> no event
+  a380000100 x2 '環境音:マグマ1-1' Box 7.5x2x7.5 children 1 -> fdp_sm38: 1 layers, loops True, max 10 m, waves a380000100
+--- DS3 m37_00_00_00 (Irithyll of the Boreal Valley) -> m38_11_00_00
+  18 Sound regions; by type: Environment: 14 (4 ids, shapes Box 14), BGM: 4 (4 ids, shapes Box 4)
+  a300000100 x1 '環境音_ボス前風' Box 150x60x150 children 0 -> fdp_sm30: 1 layers, loops True, max 15 m, waves a300000100
+  a370000002 x2 '水（室内）' Box 6x5x15 children 6 -> fdp_sm37: 1 layers, loops True, max 10 m, waves a370000002
+  a000000000 x11 '水（室内）b' Box 40x5x25 children 0 -> no event
+  a370000001 x2 '川' Box 70x5x15 children 5 -> fdp_sm37: 1 layers, loops True, max 40 m, waves a370000001
+--- DS3 m39_00_00_00 (Irithyll Dungeon) -> m38_12_00_00
+  20 Sound regions; by type: Environment: 18 (4 ids, shapes Box 18), BGM: 2 (2 ids, shapes Box 2)
+  a390000009 x1 'スタート環境音1_0' Box 100x80x18 children 3 -> fdp_sm39: 1 layers, loops True, max 10000 m, waves a390000009
+  a000000000 x15 'スタート環境音1_1' Box 15x80x17 children 0 -> no event
+  a930000006 x1 '環境音_外1-1' Box 20x60x80 children 10 -> fdp_sm30: 1 layers, loops True, max 10 m, waves a930000006
+  a390000010 x1 '用水路1_0' Box 20x7x4 children 2 -> fdp_sm39: 1 layers, loops True, max 9 m, waves a390000010
+--- DS3 m34_01_00_00 (Grand Archives) -> m38_13_00_00
+  16 Sound regions; by type: Environment: 14 (3 ids, shapes Box 14), BGM: 2 (2 ids, shapes Box 2)
+  a340000000 x1 '環境音_どんより' Box 30x16x10 children 2 -> fdp_sm34: 1 layers, loops True, max 10 m, waves a340000000
+  a000000000 x10 '環境音_どんより2' Box 15x16x15 children 0 -> no event
+  a300000100 x3 '環境音：ボス前橋1-1' Box 120x6.2x30 children 1 -> fdp_sm30: 1 layers, loops True, max 15 m, waves a300000100
+--- DS3 m32_00_00_00 (Archdragon Peak) -> m38_14_00_00
+  17 Sound regions; by type: Environment: 14 (4 ids, shapes Box 14), BGM: 3 (3 ids, shapes Box 3)
+  a320000201 x1 '雲海(雨)再生領域' Box 150x10x200 children 0 -> fdp_sm32: 1 layers, loops True, max 20 m, waves a320000201
+  a320000100 x7 '橋環境音_強風1' Box 8x20x5 children 0 -> fdp_sm32: 1 layers, loops True, max 40 m, waves a320000100
+  a320000101 x5 '橋環境音_強風3' Box 40x80x135 children 0 -> fdp_sm32: 1 layers, loops True, max 40 m, waves a320000101
+  a320000200 x1 '橋環境音_吹抜け風' Box 4x40x4 children 0 -> fdp_sm32: 1 layers, loops True, max 20 m, waves a320000200
+--- DS3 m41_00_00_00 (Kiln of the First Flame) -> m38_15_00_00
+  3 Sound regions; by type: BGM: 3 (3 ids, shapes Box 3)
+--- DS3 m50_00_00_00 (The Dreg Heap) -> m11_70_00_00
+  14 Sound regions; by type: Environment: 12 (5 ids, shapes Box 12), BGM: 2 (2 ids, shapes Box 2)
+  a300000100 x4 '環境風：ガラスに飛び降り' Box 30.1x60.3x35.7 children 0 -> fdp_sm30: 1 layers, loops True, max 15 m, waves a300000100
+  a930000003 x2 '環境風：ボス飛び込み' Box 50.9x120.1x50.8 children 1 -> fdp_sm30: 1 layers, loops True, max 20 m, waves a930000003
+  a300000300 x2 '環境風：ボス飛び込み2' Box 50.9x120.1x50.8 children 1 -> fdp_sm30: 1 layers, loops True, max 10 m, waves a300000300
+  a300000400 x1 '環境風：ボス飛び込み強風' Box 50.9x160x50.8 children 0 -> fdp_sm30: 1 layers, loops True, max 30 m, waves a930000005
+  a000000000 x3 '環境風：崖2' Box 30.1x20.3x35.7 children 0 -> no event
+--- DS3 m51_00_00_00 (The Ringed City) -> m11_72_00_00
+  8 Sound regions; by type: Environment: 4 (1 ids, shapes Box 4), BGM: 4 (4 ids, shapes Box 4)
+  a300000100 x4 '環境風：城壁上' Box 145.4x20x108.2 children 0 -> fdp_sm30: 1 layers, loops True, max 15 m, waves a300000100

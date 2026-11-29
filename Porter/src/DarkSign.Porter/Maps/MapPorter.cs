@@ -326,6 +326,9 @@ public static class MapPorter
         if (ported.Count > 0)
         {
             Step(report, "map effects", () => MapSfx.Apply(ctx, ds3, ported.Select(p => p.Slot)));
+            // DS3's ambient sounds (wind, water, creaks): a bank per slot and Sound regions (MapAmbientSound). After the
+            // object sounds, so both lists of banks end up in the sound index.
+            Step(report, "ambient sounds", () => MapAmbientSound.Apply(ctx, ds3, er, ported.Select(p => p.Slot).ToList()));
             // The effects DS3's objects carry (candle flames), on the asset rows written above.
             if (_objects is not null)
                 Step(report, "object effects", () => ObjectSfx.Apply(ctx, ds3, ported.Select(p => p.Slot), MapSfx.ReadTable(ctx),
@@ -597,8 +600,8 @@ public static class MapPorter
                          [$"/map/breakgeom/lod0/{slot.Host}_lod0.breakgeom.dcx", $"/map/onav/{slot.Host}.onav.dcx",
                           $"/param/drawparam/m{slot.Host.Area:D2}_{slot.Host.Block:D2}_0000.gparam.dcx"], slot.Host, slot.Er))
                 Delete(Local(path));
-        // MapRegistry.ListPath: rewritten by every full run that adds maps (MapRegistry.Write).
-        foreach (var path in new[] { "/event/common.emevd.dcx", MapEvents.CommonFunc, MaterialBinder, OldMaterialBinder, ActionButtons.ModMenu, FlagAlloc.LegacyList, MapRegistry.ListPath })
+        // MapRegistry.Lists (base and dlc02): rewritten by every full run that adds maps (MapRegistry.Write).
+        foreach (var path in new[] { "/event/common.emevd.dcx", MapEvents.CommonFunc, MaterialBinder, OldMaterialBinder, ActionButtons.ModMenu, FlagAlloc.LegacyList, MapRegistry.ListPath, MapRegistry.Lists[MapRegistry.DlcListIndex] })
             Delete(Local(path));
         var pictureFolder = Path.Combine(root, BonfireImages.Folder);
         if (Directory.Exists(pictureFolder))
@@ -623,10 +626,17 @@ public static class MapPorter
         try
         {
             var materials = new List<DarkSign.Porter.Enemies.ChrMaterial>();
-            lines.Add(armour.WriteModels(ctx, ds3, er, materials));
+            var regulation = ActionButtons.LoadRegulation(ctx);
+            // A piece port-weapons ported with the player's armour (ArmourPort): its row names this model number and
+            // the model is in the mod folder.
+            var protectors = regulation.Get("EquipParamProtector");
+            bool Built(PeopleArmour.Piece p) =>
+                protectors?[PeopleArmour.ProtectorBase + p.Ds3Protector] is { } row && armour.Models.TryGetValue(p.Ds3Model, out var model)
+                && PeopleArmour.Cell(row, "equipModelId") == model
+                && File.Exists(ctx.ModPath(ModParts(PeopleArmour.PartsPath(PeopleArmour.Prefix(p.Category), 'm', model, false))));
+            lines.Add(armour.WriteModels(ctx, ds3, er, materials, Built));
             if (materials.Count > 0)
                 DarkSign.Porter.Enemies.ChrMaterial.Write(ctx, er, materials);
-            var regulation = ActionButtons.LoadRegulation(ctx);
             lines.Add(armour.WriteParams(regulation, PeopleWeapons(ctx, regulation, lines)));
             regulation.Save(ctx.ModPath("regulation.bin"));
         }
@@ -707,7 +717,8 @@ public static class MapPorter
         try
         {
             var notes = new List<string>();
-            var items = new DarkSign.Porter.Enemies.DropPort.ItemMap(DarkSign.Porter.Enemies.DropPort.PortedWeapons(ctx, notes));
+            var items = new DarkSign.Porter.Enemies.DropPort.ItemMap(DarkSign.Porter.Enemies.DropPort.PortedWeapons(ctx, notes),
+                DarkSign.Porter.Enemies.DropPort.PortedItems(ctx, notes));
             var names = DarkSign.Porter.Enemies.DropPort.Names.Load(er, ds3, notes);
             var kinds = new[]
             {
@@ -1563,8 +1574,7 @@ public static class MapPorter
         {
             var ds3Params = ctx.LoadParams(PorterGame.DarkSouls3);
             var maps = MapSlots.All.Select(s => s.Ds3).Distinct().Where(id => ds3.Contains(MsbPath(id))).Select(id => MSB3.Read(ds3.Read(MsbPath(id))));
-            _armour = PeopleArmour.Plan(ds3Params.Get("CharaInitParam")!, ds3Params.Get("EquipParamProtector")!, PeopleArmour.PeopleIn(maps),
-                n => PeopleArmour.Slots.Any(slot => er.Contains(PeopleArmour.PartsPath(slot.Prefix, 'm', n, false))));
+            _armour = PeopleArmour.Plan(ds3Params.Get("CharaInitParam")!, ds3Params.Get("EquipParamProtector")!, PeopleArmour.PeopleIn(maps), PeopleArmour.TakenModel(er.Contains));
             notes.Add($"people armour: {_armour.Looks.Count} DS3 people's looks planned, {_armour.Models.Count} DS3 armour sets to convert");
             notes.AddRange(_armour.Notes);
         }
@@ -1916,6 +1926,29 @@ public static class MapPorter
         }
         // The Smithing Choice item's events (UpgradeChoice): pairs from port-weapons' goods port.
         var upgradeNote = UpgradeChoice.AddTo(common, ctx);
+        // The rest of DS3's common.emevd (Ds3Common): rewards, covenants, endings and the like, in a DS3 run only.
+        string commonNote;
+        try
+        {
+            if (!ds3.Contains(Ds3Setup.Ds3Common))
+                commonNote = "DS3 common: DS3 has no common.emevd";
+            else
+            {
+                var erDefs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("er-common")));
+                var maps = MapSlots.All.Where(s => !s.Probe).Select(s => (s.Ds3, s.Er)).Distinct().ToList();
+                var spEffects = MapEvents.SpEffectRows(ctx);
+                var rows = new List<string>();
+                commonNote = Ds3Common.AddTo(common, EMEVD.Read(ds3.Read(Ds3Setup.Ds3Common)), flags,
+                    over => new EventPort(defs, erDefs, maps, flags) { Override = over, SpEffects = spEffects }, rows);
+                var report = ctx.WorkPath("reports", Ds3Common.ReportFile);
+                Directory.CreateDirectory(Path.GetDirectoryName(report)!);
+                File.WriteAllLines(report, rows);
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            commonNote = $"DS3 common: FAILED ({ex.Message}); only the new-game setup events run";
+        }
         if (RunEvents.StepsAfterWarp(common) is { Count: > 0 } lost)
             throw new InvalidDataException($"common.emevd events with steps after their Warp Player, which the warp's load never runs: {string.Join(", ", lost)}");
         flags.Save(ctx.ModPath(MapEvents.FlagFile));
@@ -1925,6 +1958,6 @@ public static class MapPorter
                + $"{arenas.Count} boss arena warps ({string.Join(", ", arenas.Select(a => $"{a.Name} flag {BossArenas.RequestFlag(a.Index)}"))}); "
                + $"{cutscenes.Count} F1 cutscene events ({string.Join(", ", cutscenes.Select(c => $"{c.ErName} {c.Label} flag {CutsceneMenu.RequestFlag(c.Index)}"))})"
                + $"; {respawnWarps} warps into ported maps clear the respawn flag {BonfireRespawn.FollowsFlag} first"
-               + "\n  " + setupNote + "\n  " + upgradeNote;
+               + "\n  " + setupNote + "\n  " + commonNote + "\n  " + upgradeNote;
     }
 }

@@ -408,6 +408,13 @@ public static class MapEvents
         foreach (var s in scripts.Values)
             port.Learn(s);
         var ids = port.ScriptIds(common is null ? scripts.Values : scripts.Values.Append(common), kind);
+        // DS3's common.emevd runs in a DS3 run too (Ds3Common): the lots, effects and rows it names need theirs.
+        if (ds3.Contains(Ds3Setup.Ds3Common))
+        {
+            var global = EMEVD.Read(ds3.Read(Ds3Setup.Ds3Common));
+            port.Learn(global, common: true);
+            ids.UnionWith(port.ScriptIds([global], kind));
+        }
         // Boss kits run in every map, so their SpEffects (Pontiff's 10636 and 10637) need rows whichever maps ported.
         var kits = new EMEVD(EMEVD.Game.DarkSouls3);
         kits.Events.AddRange(Kits(ctx, ds3).SelectMany(k => k.Events));
