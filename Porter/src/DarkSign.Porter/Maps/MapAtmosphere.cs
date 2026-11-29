@@ -397,9 +397,11 @@ public static class MapAtmosphere
             SetAll(fog, "VolumetricFog SkyLight SkyColor", _ => new Vector4(rest.X, rest.Y, rest.Z, FogSkyStrength));
             var reach = Reach(ds3Fog);
             SetAll(fog, "VolumetricFog FarDepth", _ => reach);
-            SetAll(fog, "VolumetricFog FogEndDepth", _ => reach);
             var depth = layer is { } l ? DepthFog(ds3Colour.W, l, reach) : ((float Density, float Distribution, float Offset)?)null;
             var (density, distribution, offset) = depth ?? (FogDensity, FogDistribution, ground);
+            // DS3's far scenery has fog rows of its own; Elden Ring's fog keeps thickening to its end depth instead.
+            var farHaze = depth is null ? null : FarHaze(ds3Fog, density, reach);
+            SetAll(fog, "VolumetricFog FogEndDepth", _ => farHaze?.End ?? reach);
             SetAll(fog, "VolumetricFog Global HeightFogDistribution", _ => distribution);
             SetAll(fog, "VolumetricFog Global HeightFogDensity Scale", _ => density);
             SetAll(fog, "VolumetricFog Global HeightFogOffset", _ => offset);
@@ -407,6 +409,8 @@ public static class MapAtmosphere
             var thickness = depth is null
                 ? string.Create(inv, $"Stormveil's thickness (density {FogDensity}, out to {FogFarDepth} m) from height {ground:F0}")
                 : string.Create(inv, $"DS3's depth haze: {Math.Clamp(ds3Colour.W, MinHaze, MaxHaze):0.##} of the view hidden at {reach:0} m (density {density:0.#####}) through the height the map is played at ({layer!.Value.Height:F0}, halving every {MathF.Log(2) / distribution:F0} m up)");
+            if (farHaze is { } fh)
+                changes.Add(string.Create(inv, $"far haze: DS3 fog {fh.Row} hides {fh.Strength:0.##} of its far scenery (out to {fh.Far:0} m), so the fog keeps thickening to {fh.End:0} m instead of stopping at {reach:0} m"));
             changes.Add(string.Create(inv, $"fog colour {C(direct)} / {C(rest)} from DS3 fog 0 (its colours {C(ds3Colour)} at {ds3Colour.W:F2} and {C(heightColour ?? ds3Colour)} at {(heightColour ?? ds3Colour).W:F2}), ") + thickness);
         }
         else
@@ -454,6 +458,60 @@ public static class MapAtmosphere
         float density = -MathF.Log(1 - hidden) / reach;
         float distribution = MathF.Log(4) / Math.Max(MinFogSpan, layer.Span);
         return (density, distribution, layer.Height);
+    }
+
+    /// <summary>A DS3 fog row counts as far scenery's when it reaches its strength this far out or farther.</summary>
+    public const float FarRowDistance = 800;
+
+    /// <summary>The farthest the fog may keep thickening for far scenery (<see cref="FarHaze"/>).</summary>
+    public const float MaxFarHazeEnd = 500;
+
+    /// <summary>
+    /// The far haze. DS3 fogs its far scenery by fog rows of its own, set on those pieces: the High Wall's far sea
+    /// (m9010xx, fog 300) is hidden 0.3 towards grey and its far towers (fog 310) 0.5, while fog 0 hides 0.12 of what
+    /// is past 140 m. Elden Ring has no fog per piece, and the port ended the fog at fog 0's reach, so far scenery
+    /// got fog 0's share only: the sea below the High Wall showed as flat bright blue slabs (1.0.749).
+    /// <para>
+    /// Measured in game on the High Wall (reports/night-1129/game3, end depth changed in the built gparam): Elden
+    /// Ring's fog keeps thickening by distance out to FogEndDepth. With the port's density (0.12 at 140 m) the far
+    /// sea was 0% hidden at 140, 42% at 500, 85% at 1000 and all of it at 2000; near walls did not change at any
+    /// value; the sky at the horizon was untouched at 500 and dimmed from 1000 up. FarDepth, analytical fog and the
+    /// height density did not move the far view.
+    /// </para>
+    /// <para>
+    /// So the end depth is set where the fog, at its own density, hides the share DS3's farthest far-scenery row
+    /// hides (the row reaching its strength farthest out, at <see cref="FarRowDistance"/> or more): end =
+    /// -ln(1 - strength) / density, no nearer than the reach and no farther than <see cref="MaxFarHazeEnd"/> (the
+    /// sky). High Wall: 0.3 at density 0.000913 = 390 m. Scenery nearer than that gets less than its own row asks
+    /// (the far towers about 0.2 of DS3's 0.5): fog by distance cannot give nearer pieces more than farther ones.
+    /// Null when the map has no far-scenery row.
+    /// </para>
+    /// </summary>
+    public static (int Row, float Strength, float Far, float End)? FarHaze(GPARAM.Group? ds3Fog, float density, float reach)
+    {
+        if (ds3Fog is null || density <= 0)
+            return null;
+        var colour = ds3Fog.Params.FirstOrDefault(x => x.Name1 == "Fog-Color");
+        var dist = ds3Fog.Params.FirstOrDefault(x => x.Name1 == "Fog-Dist");
+        var offset = ds3Fog.Params.FirstOrDefault(x => x.Name1 == "Fog-DistOffset");
+        if (colour is null || dist is null)
+            return null;
+        static T? At<T>(GPARAM.Param? p, int id) where T : struct =>
+            p is not null && p.ValueIDs.IndexOf(id) is >= 0 and var i && i < p.Values.Count && p.Values[i] is T t ? t : null;
+        (int Row, float Strength, float Far)? best = null;
+        foreach (int id in colour.ValueIDs.Where(id => id != 0).Distinct())
+        {
+            if (At<Vector4>(colour, id) is not { } c || At<float>(dist, id) is not { } d)
+                continue;
+            float far = d + Math.Max(0, At<float>(offset, id) ?? 0);
+            if (far < FarRowDistance || c.W <= 0 || (best is { } b && b.Far >= far))
+                continue;
+            best = (id, c.W, far);
+        }
+        if (best is not { } row)
+            return null;
+        float end = Math.Clamp(-MathF.Log(1 - Math.Clamp(row.Strength, MinHaze, MaxHaze)) / density, reach, Math.Max(reach, MaxFarHazeEnd));
+        return end > reach ? (row.Row, row.Strength, row.Far, end) : null;
     }
 
     /// <summary>The nearest and farthest the fog's reach may be set (<see cref="Reach"/>).</summary>
