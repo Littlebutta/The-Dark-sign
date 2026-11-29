@@ -223,3 +223,73 @@ public static class RingPort
         check("rings: rows stay sorted by ID", er.Rows.Select(r => r.ID).SequenceEqual(er.Rows.Select(r => r.ID).Order()));
     }
 }
+
+/// <summary>
+/// rings-plan: the ring port as a dry run on DS3's regulation and the mod's (or Elden Ring's) regulation, nothing
+/// written to the mod: Work\reports\rings-plan.tsv lists every DS3 ring, what it became, the DS3 effect's set fields
+/// (and which reached the Elden Ring row), the DS3 ring fields Elden Ring has no place for, and the effect port's notes.
+/// </summary>
+public static class RingPlan
+{
+    public static int Run(PorterContext ctx)
+    {
+        var ds3 = ctx.LoadParams(PorterGame.DarkSouls3);
+        var er = Maps.ActionButtons.LoadRegulation(ctx);
+        var ds3Acc = ds3.Get("EquipParamAccessory") ?? throw new InvalidDataException("DS3 has no EquipParamAccessory");
+        var erAcc = er.Get("EquipParamAccessory") ?? throw new InvalidDataException("Elden Ring has no EquipParamAccessory");
+        var ds3Sp = ds3.Get("SpEffectParam")!;
+        var erSp = er.Get("SpEffectParam")!;
+        Dictionary<int, string> names;
+        try
+        {
+            using var archives = ctx.OpenArchives(PorterGame.DarkSouls3);
+            names = ItemText.Load(archives, "AccessoryName");
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Console.WriteLine($"rings-plan: DS3 text not read ({e.GetType().Name}: {e.Message}); Paramdex row names used");
+            names = [];
+        }
+        if (names.Count == 0)
+            names = Enemies.DropPort.RowNames(ds3Acc);
+        var sp = new SpEffectPort(er, ds3);
+        var erCommon = ParamDefaults.Common(erSp, r => r.ID < SpEffectPort.FirstNewId);
+        var rings = RingPort.Apply(ds3Acc, erAcc, names, sp.PortEquipped, 53000, 53499);
+        var lines = new List<string> { "# rings-plan (dry run). " + RingPort.Summary(rings),
+            "ring\tDS3\tname\tER\tstatus\tVowId\tRingCompatibilityId\trefId1-4\tDS3 effect\tER effect\tDS3 effect fields set\tER row fields off Elden Ring's usual" };
+        foreach (var r in rings)
+        {
+            var row = ds3Acc[r.Ds3Id]!;
+            string extras = string.Join(",", Enumerable.Range(1, 4).Select(k => ParamDefaults.Int(row, $"refId{k}")));
+            string ds3Fields = r.Ds3Effect > 0 && ds3Sp[r.Ds3Effect] is { } d ? SetFields(d) : "";
+            string erFields = r.Effect > 0 && erSp[r.Effect] is { } e ? OffUsual(e, erCommon) : "";
+            lines.Add(string.Join('\t', "ring", r.Ds3Id, r.Name, r.NewId, r.Status, ParamDefaults.Int(row, "VowId"), ParamDefaults.Int(row, "RingCompatibilityId"),
+                extras, r.Ds3Effect, r.Effect, ds3Fields, erFields));
+        }
+        lines.Add("");
+        lines.Add("# effect port notes");
+        var tmp = ctx.WorkPath("reports", "rings-plan-effects.tsv");
+        sp.WriteReport(ctx, "rings-plan-effects.tsv");
+        lines.AddRange(File.ReadLines(tmp).Select(l => "effect\t" + l));
+        var path = ctx.WorkPath("reports", "rings-plan.tsv");
+        File.WriteAllLines(path, lines, new System.Text.UTF8Encoding(false));
+        Console.WriteLine(RingPort.Summary(rings));
+        Console.WriteLine($"report: {path}");
+        return 0;
+    }
+
+    private static bool Usual(object? v) => v switch
+    {
+        null or byte[] => true,
+        float f => f == 0 || f == 1 || f == 100 || f == -1,
+        _ => Convert.ToDouble(v) is 0 or -1,
+    };
+
+    private static string SetFields(PARAM.Row row) =>
+        string.Join(" ", row.Cells.Where(c => !Usual(c.Value) && !c.Def.InternalName.StartsWith("pad", StringComparison.Ordinal))
+            .Select(c => $"{c.Def.InternalName}={c.Value}"));
+
+    private static string OffUsual(PARAM.Row row, object?[] common) =>
+        string.Join(" ", row.Cells.Select((c, i) => (c, i)).Where(t => t.c.Value is not byte[] && common[t.i] is { } u && !Equals(u, t.c.Value))
+            .Select(t => $"{t.c.Def.InternalName}={t.c.Value}"));
+}
