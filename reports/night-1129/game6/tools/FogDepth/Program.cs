@@ -256,7 +256,8 @@ void Curve()
         if (cnt[b] < 30) continue; string label = b == nb - 1 ? "sky" : $"{edges[b]:0}-{edges[b + 1]:0}";
         string line = $"{label}\t{cnt[b]}\t{(b == nb - 1 ? "-" : (sd[b] / cnt[b]).ToString("0", inv))}\t{Scr(col0[b, 0] / cnt[b])} {Scr(col0[b, 1] / cnt[b])} {Scr(col0[b, 2] / cnt[b])}\t{Scr(colf[b, 0] / cnt[b])} {Scr(colf[b, 1] / cnt[b])} {Scr(colf[b, 2] / cnt[b])}";
         for (int v = 0; v < vars.Length; v++) line += "\t" + (den[b] / cnt[b] < 1e-5 ? "n/a" : (num[v, b] / den[b]).ToString("0.000", inv)) + $"\t{Scr(colv[v, b, 0] / cnt[b])} {Scr(colv[v, b, 1] / cnt[b])} {Scr(colv[v, b, 2] / cnt[b])}";
-        Console.WriteLine(line);
+        if (!opt.ContainsKey("raw")) Console.WriteLine(line);
+        else { string rl = $"RAW\t{label}\t{cnt[b]}\t{(b == nb - 1 ? "inf" : (sd[b] / cnt[b]).ToString("0.0", inv))}\t{((col0[b, 0] + col0[b, 1] + col0[b, 2]) / (3 * cnt[b])).ToString("0.00000", inv)}"; for (int v = 0; v < vars.Length; v++) rl += "\t" + ((colv[v, b, 0] + colv[v, b, 1] + colv[v, b, 2]) / (3 * cnt[b])).ToString("0.00000", inv); Console.WriteLine(rl); }   // mean light per band: clear, then each variant
     }
 }
 
