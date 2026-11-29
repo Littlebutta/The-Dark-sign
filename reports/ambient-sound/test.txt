@@ -1,0 +1,20 @@
+﻿sounds: 235 DS3 event files (.fev) read: 18641 events under 12668 names, 0 records skipped
+template: cs_m10
+m40_00_00_00 -> m45_00_00_00 cs_m45_000: 7 regions (+1 children), 0 left out, other state 0; bank: cs_m45_000.bnk 5296 KB, 1 sounds (1 looping)
+m30_00_00_00 -> m45_01_00_00 cs_m45_001: 52 regions (+20 children), 0 left out, other state 0; bank: cs_m45_001.bnk 81391 KB, 10 sounds (10 looping)
+m31_00_00_00 -> m45_02_00_00 cs_m45_002: 24 regions (+16 children), 0 left out, other state 0; bank: cs_m45_002.bnk 21441 KB, 5 sounds (5 looping)
+m45_00_00_00 -> m19_70_00_00 cs_m19_070: 10 regions (+0 children), 0 left out, other state 0; bank: cs_m19_070.bnk 11828 KB, 4 sounds (4 looping)
+m30_01_00_00 -> m45_03_00_00 cs_m45_003: 3 regions (+6 children), 0 left out, other state 0; bank: cs_m45_003.bnk 17500 KB, 2 sounds (2 looping)
+m33_00_00_00 -> m45_04_00_00 cs_m45_004: 17 regions (+15 children), 0 left out, other state 0; bank: cs_m45_004.bnk 29498 KB, 4 sounds (4 looping)
+m35_00_00_00 -> m45_05_00_00 cs_m45_005: 0 regions (+0 children), 0 left out, other state 0; bank: no sounds
+m38_00_00_00 -> m38_10_00_00 cs_m38_010: 2 regions (+9 children), 2 left out, other state 0; bank: cs_m38_010.bnk 3416 KB, 1 sounds (1 looping), left out a380000100
+  left out a380000100: event in fdp_sm38, waves a380000100
+m37_00_00_00 -> m38_11_00_00 cs_m38_011: 3 regions (+11 children), 0 left out, other state 0; bank: cs_m38_011.bnk 19256 KB, 3 sounds (3 looping)
+m39_00_00_00 -> m38_12_00_00 cs_m38_012: 3 regions (+15 children), 0 left out, other state 0; bank: cs_m38_012.bnk 24663 KB, 3 sounds (3 looping)
+m34_01_00_00 -> m38_13_00_00 cs_m38_013: 4 regions (+10 children), 0 left out, other state 0; bank: cs_m38_013.bnk 7296 KB, 2 sounds (2 looping)
+m32_00_00_00 -> m38_14_00_00 cs_m38_014: 13 regions (+1 children), 0 left out, other state 1; bank: cs_m38_014.bnk 9627 KB, 3 sounds (3 looping)
+m41_00_00_00 -> m38_15_00_00 cs_m38_015: 0 regions (+0 children), 0 left out, other state 0; bank: no sounds
+m50_00_00_00 -> m11_70_00_00 cs_m11_070: 9 regions (+3 children), 0 left out, other state 0; bank: cs_m11_070.bnk 18069 KB, 4 sounds (4 looping)
+m51_00_00_00 -> m11_72_00_00 cs_m11_072: 4 regions (+0 children), 0 left out, other state 0; bank: cs_m11_072.bnk 5296 KB, 1 sounds (1 looping)
+ambient-sound-test: 151 regions, 43 sounds, 0 problem(s); banks in D:\The Dark sign\TheDarkSign\Work\scratch\ambient-sounds
+exit code: 0
