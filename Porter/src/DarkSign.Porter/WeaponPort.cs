@@ -103,6 +103,10 @@ public static class WeaponPort
         foreach (var rate in TemplateWeakRates)
             if (Field(er, rate) is { Value: float } cell)
                 cell.Value = 1f;
+        // A pyromancy flame (DS3 enableVowMagic) casts pyromancies, which the spell port makes incantations
+        // (SpellPort: Elden Ring has sorceries and incantations only), so it must cast incantations.
+        if (Field(ds3, "enableVowMagic")?.Value is { } vow and not byte[] && Convert.ToInt32(vow) != 0 && Field(er, "enableMiracle") is not null)
+            Set(er, "enableMiracle", 1);
         return copied;
     }
 
