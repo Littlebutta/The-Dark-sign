@@ -50,6 +50,8 @@ public static partial class MapPortChecks
             yield return check;
         foreach (var check in MusicChecks())
             yield return check;
+        foreach (var check in AmbientChecks())
+            yield return check;
         foreach (var check in SetupChecks())
             yield return check;
         foreach (var check in ReverbChecks())

@@ -168,6 +168,8 @@ try
         "map-survey" => DarkSign.Porter.Maps.MapSurvey.Run(ctx, argList[1..]),
         "cutscene-survey" => DarkSign.Porter.Maps.CutsceneSurvey.Run(ctx, argList[1..]),
         "cutscene-sound-survey" => DarkSign.Porter.Maps.CutsceneSoundSurvey.Run(ctx, argList[1..]),
+        "ambient-sound-survey" => DarkSign.Porter.Maps.AmbientSoundSurvey.Run(ctx, argList[1..]),
+        "ambient-sound-test" => DarkSign.Porter.Maps.MapAmbientSound.Test(ctx),
         "cutscene-test" => DarkSign.Porter.Maps.CutscenePort.Test(ctx, argList[1..]),
         "cutscene-diag" => DarkSign.Porter.Maps.CutsceneDiag.Run(ctx, argList[1..]),
         "map-validate" => DarkSign.Porter.Maps.MapValidate.Run(ctx),

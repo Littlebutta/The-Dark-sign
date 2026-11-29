@@ -172,12 +172,54 @@ public sealed class ObjectSoundBanks
     private readonly List<(uint BankId, List<uint> Events, HashSet<uint> Looping)> _written = [];
     private readonly List<string> _files = [];
 
+    private readonly string _manifest;
+
     private ObjectSoundBanks(PorterContext ctx, GameArchives ds3, Dictionary<string, (Fev.Event, string)> events, byte[] template,
-        string templatePath, uint play, uint stop, uint bankId)
+        string templatePath, uint play, uint stop, uint bankId, string manifest = ManifestFile)
     {
-        (_ctx, _ds3, _events, _template, _templatePath, _templatePlay, _templateStop, _templateBankId) =
-            (ctx, ds3, events, template, templatePath, play, stop, bankId);
+        (_ctx, _ds3, _events, _template, _templatePath, _templatePlay, _templateStop, _templateBankId, _manifest) =
+            (ctx, ds3, events, template, templatePath, play, stop, bankId, manifest);
     }
+
+    /// <summary>
+    /// A builder on another template bank: the first of <paramref name="templates"/> (archive path, the Play/Stop event
+    /// names of a sound in it to copy) that reads and builds a bank of our own. The map ambient sounds
+    /// (<see cref="MapAmbientSound"/>) use it with Elden Ring's map banks. Null, with the reason in notes, when none does.
+    /// </summary>
+    public static ObjectSoundBanks? CreateOn(PorterContext ctx, GameArchives ds3, GameArchives er, IEnumerable<(string Path, string Play, string Stop)> templates,
+        string manifest, List<string> notes, Dictionary<string, (Fev.Event, string)>? events = null)
+    {
+        var tried = new List<string>();
+        foreach (var (path, playName, stopName) in templates)
+        {
+            if (!er.Contains(path))
+                continue;
+            try
+            {
+                var bytes = er.Read(path);
+                var bank = WwiseBank.Read(bytes);
+                uint play = FxSoundExplore.Fnv1(playName);
+                if (bank.Chain(play) is not { } chain || WwiseNode.Read(chain.Sound) is null || !CutsceneSound.Builds(bytes, play))
+                {
+                    tried.Add($"{path}: {playName} can't be copied");
+                    continue;
+                }
+                return new ObjectSoundBanks(ctx, ds3, events ?? SoundPort.Ds3Events(ctx, ds3), bytes, path, play, FxSoundExplore.Fnv1(stopName), bank.BankId, manifest);
+            }
+            catch (Exception e) when (e is InvalidDataException or ArgumentException or IndexOutOfRangeException)
+            {
+                tried.Add($"{path}: {e.Message}");
+            }
+        }
+        notes.Add("no template bank" + (tried.Count > 0 ? $" ({string.Join("; ", tried.Take(6))})" : " in the game's archives"));
+        return null;
+    }
+
+    /// <summary>Whether DS3's event files have an event of this name (a300000100).</summary>
+    public bool KnownName(string ds3Name) => _events.ContainsKey(ds3Name);
+
+    /// <summary>DS3's event of this name and its event file, or null.</summary>
+    public (Fev.Event Event, string Fsb)? Event(string ds3Name) => _events.TryGetValue(ds3Name, out var e) ? e : null;
 
     public string TemplateName => Path.GetFileNameWithoutExtension(_templatePath);
 
@@ -187,9 +229,9 @@ public sealed class ObjectSoundBanks
     public string BankPath(string name) => Localized ? _ctx.ModPath("sd", "enus", name + ".bnk") : _ctx.ModPath("sd", name + ".bnk");
 
     /// <summary>Deletes the banks an earlier run wrote (listed in <see cref="ManifestFile"/>).</summary>
-    public static void Clean(PorterContext ctx)
+    public static void Clean(PorterContext ctx, string manifestFile = ManifestFile)
     {
-        var manifest = ctx.ModPath(ManifestFile);
+        var manifest = ctx.ModPath(manifestFile);
         if (!File.Exists(manifest))
             return;
         foreach (var line in File.ReadAllLines(manifest))
@@ -273,9 +315,15 @@ public sealed class ObjectSoundBanks
     /// whose samples don't decode, is left out; no bank is written when none is left.
     /// </summary>
     /// <param name="folder">Where the bank goes instead of the mod's sd folder (object-sound-test: Work\scratch); it is then not listed in the index.</param>
-    public BankResult Build(int bankNumber, IReadOnlyList<(int Ds3Id, int ErId)> sounds, string? folder = null)
+    public BankResult Build(int bankNumber, IReadOnlyList<(int Ds3Id, int ErId)> sounds, string? folder = null) =>
+        Build(ObjectSounds.BankName(bankNumber), sounds.Select(s => (s.Ds3Id, ObjectSounds.Ds3Name(s.Ds3Id), ObjectSounds.ErName(s.ErId))).ToList(), folder);
+
+    /// <summary>
+    /// Builds a bank named <paramref name="name"/> with these sounds (a key the result reports them by, DS3's event
+    /// name, the new sound's name: its events are Play_/Stop_ + that name) and writes it.
+    /// </summary>
+    public BankResult Build(string name, IReadOnlyList<(int Key, string Ds3Name, string ErName)> sounds, string? folder = null)
     {
-        var name = ObjectSounds.BankName(bankNumber);
         var path = folder is null ? BankPath(name) : Path.Combine(folder, name + ".bnk");
         var ported = new HashSet<int>();
         var looping = new HashSet<int>();
@@ -288,10 +336,8 @@ public sealed class ObjectSoundBanks
         var events = new List<uint>();
         var loopEvents = new HashSet<uint>();
         var missing = new List<string>();
-        foreach (var (ds3Id, erId) in sounds)
+        foreach (var (ds3Id, ds3Name, erName) in sounds)
         {
-            var ds3Name = ObjectSounds.Ds3Name(ds3Id);
-            var erName = ObjectSounds.ErName(erId);
             if (!_events.TryGetValue(ds3Name, out var found))
             {
                 missing.Add(ds3Name);
@@ -385,7 +431,7 @@ public sealed class ObjectSoundBanks
     /// </summary>
     public string Finish(GameArchives er)
     {
-        File.WriteAllLines(_ctx.ModPath(ManifestFile), _files.Order(StringComparer.OrdinalIgnoreCase));
+        File.WriteAllLines(_ctx.ModPath(_manifest), _files.Order(StringComparer.OrdinalIgnoreCase));
         if (_written.Count == 0)
             return "index: nothing to list";
         var path = SoundPort.IndexPath(_ctx);
@@ -396,7 +442,7 @@ public sealed class ObjectSoundBanks
         int added = _written.Sum(w => index.Register(w.BankId, w.Events, sectionOf: _templateBankId, looping: w.Looping));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(path, index.Write());
-        return $"index: {added} events of {_written.Count} object banks listed beside {TemplateName}";
+        return $"index: {added} events of {_written.Count} banks listed beside {TemplateName}";
     }
 
     /// <summary>

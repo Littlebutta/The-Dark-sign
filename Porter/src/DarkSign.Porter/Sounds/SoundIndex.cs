@@ -81,6 +81,10 @@ public sealed class SoundIndex
     public bool Lists(uint bankId, uint eventId) =>
         _sections.SelectMany(s => s.Banks).Where(b => b.Id == bankId).Any(b => b.Events.Any(e => (uint)e == eventId));
 
+    /// <summary>The banks that list this event, with whether it is flagged as looping there (for surveys).</summary>
+    public IEnumerable<(uint BankId, bool Loops)> BanksListing(uint eventId) =>
+        _sections.SelectMany(s => s.Banks).SelectMany(b => b.Events.Where(e => (uint)e == eventId).Select(e => (b.Id, (e >> 32) != 0)));
+
     public bool HasBank(uint bankId) => _sections.Any(s => s.Banks.Any(b => b.Id == bankId));
 
     /// <summary>For surveys: each section's bank count, and the banks holding <paramref name="bankId"/> with their events.</summary>
