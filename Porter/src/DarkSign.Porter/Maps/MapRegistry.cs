@@ -81,24 +81,36 @@ public static class MapRegistry
     public static List<List<Entry>> ReadLists(GameArchives er) =>
         Lists.Select(path => er.Contains(path) ? Parse(er.Read(path)) : []).ToList();
 
+    /// <summary>The Shadow of the Erdtree list (<c>worldmsblist_dlc02</c>), the last of <see cref="Lists"/>.</summary>
+    public const int DlcListIndex = 2;
+
+    public static string ListName(int list) => Path.GetFileName(Lists[list]).Replace(".worldloadlistlist.dcx", "");
+
     /// <summary>
-    /// Which of <paramref name="slots"/> can be added to the base list, and why the others can't: an open-world area
-    /// number, or no room left in the game's arrays. Slots the lists already name need no line.
+    /// Which of <paramref name="slots"/> can be added to the lists, to which list, and why the others can't: an
+    /// open-world area number, or no room left in the game's arrays. Slots the lists already name need no line.
+    /// A new line goes in the base list while it has room (96 dungeon lines, 90 used by the game); after that in the
+    /// Shadow of the Erdtree list, which Elden Ring 2.7.2 reads into the same area and block arrays but not into the
+    /// 96-entry base-map array (+0x66C4D0 counts the base list only; read 2026-11-19, see the constants above), so
+    /// its lines cost a block each and nothing else. Its maps count as DLC maps (Devin's game has the DLC: its
+    /// registry has the m61/m62 lines). Added for Filianore's Rest on 2026-11-29; untested in game.
     /// </summary>
-    public static (List<MapSlots.Slot> Added, List<(MapSlots.Slot Slot, string Reason)> Refused) Additions(
+    public static (List<(MapSlots.Slot Slot, int List)> Added, List<(MapSlots.Slot Slot, string Reason)> Refused) Placements(
         IReadOnlyList<List<Entry>> lists, IEnumerable<MapSlots.Slot> slots)
     {
         var all = lists.SelectMany(l => l).Select(e => e.Map).ToHashSet();
         var dungeon = all.Where(m => !IsGridArea(m)).ToHashSet();
         int baseLines = lists.Count == 0 ? 0 : lists[0].Count(e => !IsGridArea(e.Map));
+        bool hasDlcList = lists.Count > DlcListIndex && lists[DlcListIndex].Count > 0;
         var areas = dungeon.Select(m => m.Area).ToHashSet();
         int blocks = dungeon.Count;
-        var added = new List<MapSlots.Slot>();
+        var added = new List<(MapSlots.Slot, int)>();
         var refused = new List<(MapSlots.Slot, string)>();
         foreach (var slot in slots.Where(s => !all.Contains(s.Er)).DistinctBy(s => s.Er))
         {
+            int list = baseLines + 1 <= MaxBaseDungeonLines ? 0 : hasDlcList ? DlcListIndex : -1;
             string? why = IsGridArea(slot.Er) ? $"area {slot.Er.Area} is an open-world area number (50-88) and Elden Ring has room for no more of those (the 1.0.238 boot crash)"
-                : baseLines + 1 > MaxBaseDungeonLines ? $"the base list already names {baseLines} of the {MaxBaseDungeonLines} dungeon maps the game has room for"
+                : list < 0 ? $"the base list already names {baseLines} of the {MaxBaseDungeonLines} dungeon maps the game has room for, and the game has no {ListName(DlcListIndex)} list to take the line"
                 : blocks + 1 > MaxBlocks ? $"the game's {MaxBlocks} map blocks are all named"
                 : !areas.Contains(slot.Er.Area) && areas.Count + 1 > MaxDungeonAreas ? $"the game's {MaxDungeonAreas} dungeon areas are all in use; use an area number the game has"
                 : null;
@@ -107,12 +119,21 @@ public static class MapRegistry
                 refused.Add((slot, why));
                 continue;
             }
-            added.Add(slot);
-            baseLines++;
+            added.Add((slot, list));
+            if (list == 0)
+                baseLines++;
             blocks++;
             areas.Add(slot.Er.Area);
         }
         return (added, refused);
+    }
+
+    /// <summary>Which of <paramref name="slots"/> can be added to the lists (<see cref="Placements"/>), whichever list takes them.</summary>
+    public static (List<MapSlots.Slot> Added, List<(MapSlots.Slot Slot, string Reason)> Refused) Additions(
+        IReadOnlyList<List<Entry>> lists, IEnumerable<MapSlots.Slot> slots)
+    {
+        var (added, refused) = Placements(lists, slots);
+        return (added.Select(a => a.Slot).ToList(), refused);
     }
 
     /// <summary>The base list's text with a line for each added map after the last line of its area.</summary>
@@ -132,27 +153,34 @@ public static class MapRegistry
     }
 
     /// <summary>
-    /// port-maps step: writes the base list with a line for each slot it doesn't name yet (and that fits, see
-    /// <see cref="Additions"/>), compressed the way the game's own copy is. Writes nothing when every slot is named.
+    /// port-maps step: writes the base list (and, once the base list is full, the Shadow of the Erdtree list) with a
+    /// line for each slot they don't name yet (and that fits, see <see cref="Placements"/>), compressed the way the
+    /// game's own copy is. Writes nothing when every slot is named.
     /// </summary>
     public static string Write(PorterContext ctx, GameArchives er, IReadOnlyList<MapSlots.Slot> slots)
     {
-        var (added, refused) = Additions(ReadLists(er), slots);
+        var (added, refused) = Placements(ReadLists(er), slots);
         var notes = refused.Select(r => $"{r.Slot.Ds3} -> {r.Slot.Er}: not added ({r.Reason})").ToList();
         if (added.Count == 0)
             return "map registry: every slot is a map Elden Ring lists; the game's own list is used" + (notes.Count > 0 ? "; " + string.Join("; ", notes) : "");
-        var raw = er.ReadRaw(ListPath);
-        var compressed = DCX.Is(raw);
-        DCX.CompressionInfo? compression = null;
-        var bytes = compressed ? DCX.Decompress(raw, out compression).ToArray() : raw;
-        bool bom = bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE;
-        var text = WithLines(Text(bytes), added.Select(s => s.Er));
-        var encoded = bom ? [0xFF, 0xFE, .. Encoding.Unicode.GetBytes(text)] : Encoding.UTF8.GetBytes(text);
-        var output = compressed ? DCX.Compress(encoded, compression!).ToArray() : encoded;
-        var path = ctx.ModPath(MapPorter.ModParts(ListPath));
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllBytes(path, output);
-        return $"map registry: {added.Count} map(s) added to Elden Ring's base list ({string.Join(", ", added.Select(s => s.Er))})"
+        var written = new List<string>();
+        foreach (var group in added.GroupBy(a => a.List).OrderBy(g => g.Key))
+        {
+            var listPath = Lists[group.Key];
+            var raw = er.ReadRaw(listPath);
+            var compressed = DCX.Is(raw);
+            DCX.CompressionInfo? compression = null;
+            var bytes = compressed ? DCX.Decompress(raw, out compression).ToArray() : raw;
+            bool bom = bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE;
+            var text = WithLines(Text(bytes), group.Select(a => a.Slot.Er));
+            var encoded = bom ? [0xFF, 0xFE, .. Encoding.Unicode.GetBytes(text)] : Encoding.UTF8.GetBytes(text);
+            var output = compressed ? DCX.Compress(encoded, compression!).ToArray() : encoded;
+            var path = ctx.ModPath(MapPorter.ModParts(listPath));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, output);
+            written.Add($"{group.Count()} to {ListName(group.Key)} ({string.Join(", ", group.Select(a => a.Slot.Er))})");
+        }
+        return $"map registry: {added.Count} map(s) added: {string.Join("; ", written)}"
                + (notes.Count > 0 ? "; " + string.Join("; ", notes) : "");
     }
 

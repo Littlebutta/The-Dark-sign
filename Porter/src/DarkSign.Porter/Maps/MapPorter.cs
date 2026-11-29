@@ -597,8 +597,8 @@ public static class MapPorter
                          [$"/map/breakgeom/lod0/{slot.Host}_lod0.breakgeom.dcx", $"/map/onav/{slot.Host}.onav.dcx",
                           $"/param/drawparam/m{slot.Host.Area:D2}_{slot.Host.Block:D2}_0000.gparam.dcx"], slot.Host, slot.Er))
                 Delete(Local(path));
-        // MapRegistry.ListPath: rewritten by every full run that adds maps (MapRegistry.Write).
-        foreach (var path in new[] { "/event/common.emevd.dcx", MapEvents.CommonFunc, MaterialBinder, OldMaterialBinder, ActionButtons.ModMenu, FlagAlloc.LegacyList, MapRegistry.ListPath })
+        // MapRegistry.Lists (base and dlc02): rewritten by every full run that adds maps (MapRegistry.Write).
+        foreach (var path in new[] { "/event/common.emevd.dcx", MapEvents.CommonFunc, MaterialBinder, OldMaterialBinder, ActionButtons.ModMenu, FlagAlloc.LegacyList, MapRegistry.ListPath, MapRegistry.Lists[MapRegistry.DlcListIndex] })
             Delete(Local(path));
         var pictureFolder = Path.Combine(root, BonfireImages.Folder);
         if (Directory.Exists(pictureFolder))

@@ -191,10 +191,12 @@ So a new map needs an area number below 50 (or above 88), and the totals must st
 | m41_00 Kiln of the First Flame | m38_15 | added |
 | m50_00 The Dreg Heap | m11_70 | listed, never visited |
 | m51_00 The Ringed City | m11_72 | listed, never visited |
-| m51_01 Filianore's Rest | none | the six free base-list lines are used |
+| m51_01 Filianore's Rest | m11_73 | added to the **dlc02** list (2026-11-29): the six free base-list lines are used |
 
 All of them are built from m45_00's formats and side files, like the Painted World in m19_70. `MapRegistry.Write`
-writes the base list with the added lines, compressed like the game's copy; `map-validate` fails a mod list that
+writes the base list with the added lines (and, once its 96 dungeon lines are full, the Shadow of the Erdtree list
+`worldmsblist_dlc02`, which fills the same area and block arrays but not the 96-entry base-map array, so a line
+there costs one block of 192; its maps count as DLC maps), compressed like the game's copy; `map-validate` fails a mod list that
 names a new open-world area or goes past an array. Untested in game. What `testmap=1` changes for m38_10-12 is not
 known. If the boot crashes with this build, read the dump:
 a crash at +0xAED000 again means an array is fuller than counted here.
