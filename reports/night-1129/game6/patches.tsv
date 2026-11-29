@@ -1,0 +1,15 @@
+tag	spots	change (file in force at each spot)
+k05/k1/k2/k4	hall, US, HW	HeightFogDensity Scale 0; FixedDensity 0.5/1/2/4 x k (k: hall 0.01448, US 0.00479, HW 0.000913); SkyColor strength 1
+n	same	HeightFogDensity Scale 0, FixedDensity 0, SkyColor strength 1 (no fog)
+op	same	FixedDensity 0.05, FogEndDepth 2000, SkyColor strength 1
+g0_125..g4	same	FixedDensity 0.05, FogEndDepth 2000, SkyColor rgb 0.5 strength 0.125/0.25/0.5/1/2/4, Direct and Opposite strength 0
+col	same	as g0_25 with SkyColor rgb 0.2 0.4 0.8
+dir / opp	same	opaque fog, SkyColor strength 0; DirectColor (or OppositeColor) rgb 0.5 strength 1, the other 0
+fn fk1 fk2 fk4	same	as n k1 k2 k4 with tone map Enable AutoExposure 0
+fop	same	as op with auto exposure off; hall FixedDensity 0.3
+fg0 fg0_03 fg0_125 fg0_5 fg2	same	opaque grey fog (hall 0.3, others 0.05), strength 0/0.03/0.125/0.5/2, auto exposure off
+fdt	same	as fk2 with DrawTiming swapped (hall 0, US and HW 1)
+bb	8 places	as built
+ba	8 places	recipe on 42 fog files of 6 slots: FixedDensity = 1.5 x the file's HeightFogDensity Scale, HeightFogDensity Scale 0, SkyColor strength 0.15, Direct and Opposite strength 0
+bfn / bfa	8 places	no fog (HeightFogDensity Scale 0) / recipe, both with auto exposure off
+all	-	test map (m38_10_00_00.msb.dcx): warp points moved to the hall 262,-346.4,-783, the lake 242,-329.5,-764 and (Part B) the as-built map start on Wolnir's point; 25 enemies near the hall sunk (round 5's list)
