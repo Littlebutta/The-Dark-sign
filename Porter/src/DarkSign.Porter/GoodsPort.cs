@@ -426,6 +426,22 @@ public static class GoodsPort
         try { sp = new SpEffectPort(erStore, ds3Store); } catch (Exception e) when (e is not OutOfMemoryException) { Console.WriteLine($"goods-plan: SpEffects off ({e.Message})"); }
         var run = new ItemPortRun { Ctx = ctx, Er = erStore, Ds3 = ds3Store, ErArchives = er, Ds3Archives = ds3, SpEffects = sp };
         Run(run, writeMod: false);
+        // The ported weapons' DS3 titanite paths (WeaponUpgrades) on in-memory copies of the weapon rows.
+        try
+        {
+            var plans = Commands.WeaponsPlan(ctx, ds3Store, erStore, ds3, er);
+            var ds3Weapons = ds3Store.Get("EquipParamWeapon")!;
+            var erWeapons = erStore.Get("EquipParamWeapon")!;
+            WeaponPort.Apply(plans, ds3Weapons, erWeapons);
+            var goods = new Dictionary<int, int>();
+            foreach (var g in run.PortedItems.Where(g => g.Kind == DropPort.Kind.Goods))
+                goods.TryAdd(g.Ds3, g.Er);
+            Console.WriteLine(WeaponUpgrades.Apply(plans, ds3Weapons, erWeapons, ds3Store, erStore, goods));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Console.WriteLine($"goods-plan: weapon upgrades not checked ({e.GetType().Name}: {e.Message})");
+        }
         Console.WriteLine($"goods-plan: {run.Icons.Count} icons, {run.Text.Sum(t => t.Value.Count)} text entries, {run.WantedEffects.Count} effects wanted");
         Console.WriteLine($"report: {ctx.WorkPath("reports", ReportFile)}");
         return 0;
