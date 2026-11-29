@@ -62,6 +62,8 @@ public sealed class SpEffectPort
     [
         "effectEndurance", "motionInterval", "changeHpRate", "changeHpPoint", "changeMpRate", "changeMpPoint",
         "changeStaminaRate", "changeStaminaPoint", "maxHpRate", "maxMpRate", "haveSoulRate", "soulRate",
+        // soul: runes given on use (DS3's soul items, boss souls; Elden Ring's golden runes do the same).
+        "soul",
         "darkAttackPowerRate", "magicDamageCutRate", "fireDamageCutRate", "thunderDamageCutRate", "darkDamageCutRate",
         "slashDamageCutRate", "blowDamageCutRate", "thrustDamageCutRate", "neutralDamageCutRate", "guardStaminaCutRate",
         "staminaAttackRate", "hpRecoverRate", "staminaRecoverChangeSpeed", "mpRecoverChangeSpeed", "equipWeightChangeRate",

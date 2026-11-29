@@ -35,10 +35,11 @@ public static class GoodsPort
     /// (DS3 unique +1-4 of +5) ~ somber 4.
     /// </summary>
     /// <remarks>
-    /// Upgrade materials (Swappable) also get a DS3 row of their own, built on their Elden Ring equivalent, and a line
-    /// in <see cref="ModesFile"/>: the F1 menu's "Upgrades" setting swaps the equivalent for the DS3 row in the ported
-    /// lots and shops while the game runs, so a player picks Elden Ring or DS3 upgrades without a rebuild (Devin,
-    /// 2026-11-29). Estus and its shards stay Elden Ring's in both: Elden Ring refills and upgrades only its own flasks.
+    /// Upgrade materials (Swappable) get a DS3 row of their own, built on their Elden Ring equivalent, and the ported
+    /// lots and shops give that DS3 row (DS3 upgrades are the default, Devin 2026-11-29). The player can switch to
+    /// Elden Ring's stones in game with the "Smithing Choice" item (<see cref="UpgradeChoice"/>): while Elden Ring's
+    /// are chosen, a common event turns each DS3 titanite picked up into its equivalent. Estus and its shards stay
+    /// Elden Ring's in both: Elden Ring refills and upgrades only its own flasks.
     /// </remarks>
     public static readonly (string Ds3, string Er, bool Swappable)[] Equivalents =
     [
@@ -53,13 +54,6 @@ public static class GoodsPort
         ("Twinkling Titanite", "Somber Smithing Stone [4]", true),
         ("Titanite Scale", "Somber Smithing Stone [7]", true),
     ];
-
-    /// <summary>
-    /// File next to the mod for the F1 menu's mode settings: "mode, Elden Ring goods ID, DS3 goods ID, name" lines. In
-    /// the ported lots (ItemLotParam rows from <see cref="DropPort.FirstLot"/>) and the ported shops (ShopLineupParam
-    /// from TalkPort.ShopBase) the DLL swaps the first ID for the second when the mode is set to DS3.
-    /// </summary>
-    public const string ModesFile = "darksign_item_modes.tsv";
 
     // DS3 field -> Elden Ring field, same meaning (Paramdex DS3 EQUIP_PARAM_GOODS_ST vs Elden Ring EquipParamGoods).
     // Fields of the same name are found by name; these are the renamed ones.
@@ -86,7 +80,7 @@ public static class GoodsPort
 
     public static void Run(ItemPortRun run) => Run(run, writeMod: true);
 
-    /// <param name="writeMod">False for goods-plan: the modes table next to the mod is left alone.</param>
+    /// <param name="writeMod">False for goods-plan: the upgrade pairs port-maps reads are left alone.</param>
     public static void Run(ItemPortRun run, bool writeMod)
     {
         var ds3Goods = run.Ds3.Get("EquipParamGoods") ?? throw new InvalidDataException("DS3 has no EquipParamGoods");
@@ -104,10 +98,16 @@ public static class GoodsPort
         var swaps = new List<(int Er, int Ds3, string Name)>();
         var lines = Port(ds3Goods, erGoods, spells, ds3Names.Count > 0 ? ds3Names : DropPort.RowNames(ds3Goods),
             erNames.Count > 0 ? erNames : DropPort.RowNames(erGoods), refs, run, text, swaps);
-        if (writeMod)
-            WriteModes(run.Ctx, swaps, run.Er.Get("ItemLotParam_map")?.AppliedParamdef, run.Er.Get("ShopLineupParam")?.AppliedParamdef);
-        else
-            Console.WriteLine($"goods: {swaps.Count} upgrade materials would swap with DS3's in the Upgrades setting");
+        try
+        {
+            Console.WriteLine(UpgradeChoice.AddItems(run, erGoods, erNames.Count > 0 ? erNames : DropPort.RowNames(erGoods), swaps));
+            if (writeMod)
+                UpgradeChoice.WritePairs(run.Ctx, swaps);
+        }
+        catch (Exception e) when (e is InvalidDataException or KeyNotFoundException)
+        {
+            Console.WriteLine($"goods: no Smithing Choice item ({e.Message}); DS3 titanite only");
+        }
         // The DS3 effects the items show (their SpEffects' looks, their thrown bullets) are converted with the
         // movesets' and bound once they exist.
         var walk = new Ds3EffectRefs(run.Ds3);
@@ -217,12 +217,14 @@ public static class GoodsPort
                     continue;
                 }
                 lines.Add(new Line(ds3, name, equivalentId, "Elden Ring equivalent", erNames.GetValueOrDefault(equivalentId, eq.Er)));
-                run?.Ported(DropPort.Kind.Goods, ds3, equivalentId, name);
                 if (!eq.Swappable)
+                {
+                    run?.Ported(DropPort.Kind.Goods, ds3, equivalentId, name);
                     continue;
-                // The DS3 row for the DS3 mode: an upgrade material like its equivalent, under DS3's name and icon.
+                }
+                // The DS3 row the lots and shops give: an upgrade material like its equivalent, under DS3's name and icon.
                 template = erGoods[equivalentId];
-                why = "its Elden Ring equivalent, for the DS3 upgrades setting";
+                why = "its Elden Ring equivalent (the Smithing Choice item turns one into the other)";
             }
             int erId = FirstNewId + ds3;
             if (erIds.Contains(erId))
@@ -262,22 +264,11 @@ public static class GoodsPort
             }
             added.Add(row);
             erIds.Add(erId);
-            if (equivalentId < 0)
-                run?.Ported(DropPort.Kind.Goods, ds3, erId, name);
-            else
-            {
-                // Listed in the F1 menu, but not in ported-items: lots and shops name the Elden Ring equivalent.
-                if (run is not null)
-                {
-                    if (!run.Names.TryGetValue(DropPort.Kind.Goods, out var listed))
-                        run.Names[DropPort.Kind.Goods] = listed = [];
-                    listed.TryAdd(erId, name);
-                }
-            }
+            run?.Ported(DropPort.Kind.Goods, ds3, erId, name);
             run?.AddText("GoodsName_dlc02", erId, name);
             run?.AddText("GoodsInfo_dlc02", erId, text?.Info.GetValueOrDefault(ds3));
             run?.AddText("GoodsCaption_dlc02", erId, text?.Caption.GetValueOrDefault(ds3));
-            lines.Add(new Line(ds3, name, erId, equivalentId < 0 ? "new row" : "DS3 mode row", string.Join("; ", detail)));
+            lines.Add(new Line(ds3, name, erId, equivalentId < 0 ? "new row" : "DS3 upgrade row", string.Join("; ", detail)));
         }
         erGoods.Rows.AddRange(added);
         erGoods.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
@@ -285,69 +276,9 @@ public static class GoodsPort
         return lines;
     }
 
-    /// <summary>
-    /// Writes <see cref="ModesFile"/> (the upgrade materials' DS3 rows); the F1 menu reads it. The byte offsets of the
-    /// item fields in a lot row and a shop row come from the regulation's own defs, so the DLL needs no field layout of
-    /// its own: "layout" lines name the param's row type, the first ported row, and where the item IDs and their kinds
-    /// sit (lots: eight IDs and eight categories, goods = 1; shops: one ID and its equipType, goods = 3).
-    /// </summary>
-    public static void WriteModes(PorterContext ctx, List<(int Er, int Ds3, string Name)> swaps, PARAMDEF? lotDef = null, PARAMDEF? shopDef = null)
-    {
-        var lines = new List<string>
-        {
-            "# mode\tElden Ring goods\tDS3 goods\tname (written by DarkSignPorter port-weapons; the F1 menu's settings swap these in the ported lots and shops)",
-        };
-        if (lotDef is not null)
-            lines.Add(string.Join('\t', "layout", lotDef.ParamType, DropPort.FirstLot, 1, FieldOffset(lotDef, "lotItemId01"), FieldOffset(lotDef, "lotItemCategory01"), 8, 4));
-        if (shopDef is not null)
-            lines.Add(string.Join('\t', "layout", shopDef.ParamType, Maps.TalkPort.ShopBase, 3, FieldOffset(shopDef, "equipId"), FieldOffset(shopDef, "equipType"), 1, 1));
-        // One DS3 row per Elden Ring item: DS3 IDs can share an equivalent (none do today), the first one wins.
-        foreach (var g in swaps.GroupBy(s => s.Er).OrderBy(g => g.Key))
-            lines.Add(string.Join('\t', "upgrades", g.Key, g.First().Ds3, Clean(g.First().Name)));
-        File.WriteAllLines(ctx.ModPath(ModesFile), lines);
-        Console.WriteLine($"goods: {lines.Count(l => l.StartsWith("upgrades"))} upgrade materials swap with DS3's in the F1 menu's Upgrades setting ({ModesFile})");
-    }
-
-    /// <summary>
-    /// Byte offset of a field in a row of this def (-1 when it has none): fields in order, bit fields of one type
-    /// packed into one value of that type as the game lays them out (SoulsFormats' row writer does the same).
-    /// </summary>
-    public static int FieldOffset(PARAMDEF def, string name)
-    {
-        int offset = 0, bitsUsed = 0, bitUnit = 0;
-        PARAMDEF.DefType? bitType = null;
-        foreach (var field in def.Fields)
-        {
-            bool bits = field.BitSize > 0 && ParamUtil.IsBitType(field.DisplayType);
-            if (bits)
-            {
-                int size = ParamUtil.GetValueSize(field.DisplayType);
-                if (bitType != field.DisplayType || bitsUsed + field.BitSize > size * 8)
-                {
-                    offset += bitUnit;
-                    bitType = field.DisplayType;
-                    bitUnit = size;
-                    bitsUsed = 0;
-                }
-                if (field.InternalName == name)
-                    return -1; // a bit field has no byte of its own
-                bitsUsed += field.BitSize;
-                continue;
-            }
-            offset += bitUnit;
-            bitUnit = 0;
-            bitType = null;
-            bitsUsed = 0;
-            if (field.InternalName == name)
-                return offset;
-            offset += ParamUtil.GetValueSize(field.DisplayType) * Math.Max(1, field.ArrayLength);
-        }
-        return -1;
-    }
-
     public static string Summary(List<Line> lines) =>
         $"goods: {lines.Count(l => l.How == "new row")} DS3 goods ported as new rows, {lines.Count(l => l.How == "Elden Ring item")} are Elden Ring's item of the same name, " +
-        $"{lines.Count(l => l.How == "Elden Ring equivalent")} its equivalent (Estus, titanite...; {lines.Count(l => l.How == "DS3 mode row")} with a DS3 row for the Upgrades setting), {lines.Count(l => l.How == "spell")} spells left to the spell port" +
+        $"{lines.Count(l => l.How == "Elden Ring equivalent")} its equivalent (Estus, titanite...; {lines.Count(l => l.How == "DS3 upgrade row")} titanite as DS3 rows the lots and shops give), {lines.Count(l => l.How == "spell")} spells left to the spell port" +
         (lines.Count(l => l.How == "FAIL") is > 0 and var f ? $", {f} FAILED" : "") + $" (report: Work\\reports\\{ReportFile})";
 
     /// <summary>"estusflask3" -> "estusflask": DS3's flask upgrades are rows named "Estus Flask+3".</summary>
@@ -551,12 +482,12 @@ public static class GoodsPort
         var refs = new Refs(null, null, null);
         var swaps = new List<(int Er, int Ds3, string Name)>();
         var lines = Port(ds3, er, new HashSet<int> { 1300000 }, ds3Names, erNames, refs, null, null, swaps);
-        var byId = lines.Where(l => l.How != "DS3 mode row").ToDictionary(l => l.Ds3Id);
+        var byId = lines.Where(l => l.How != "DS3 upgrade row").ToDictionary(l => l.Ds3Id);
         PARAM.Row? key = er[FirstNewId + 2000], ember = er[FirstNewId + 240], knife = er[FirstNewId + 290];
-        check(lines.Count(l => l.How != "DS3 mode row") == 7 && !lines.Any(l => l.Ds3Id == 999), "goods: every named DS3 row has a line, the unnamed one none");
+        check(lines.Count(l => l.How != "DS3 upgrade row") == 7 && !lines.Any(l => l.Ds3Id == 999), "goods: every named DS3 row has a line, the unnamed one none");
         var shardRow = er[FirstNewId + 1000];
         check(swaps.Count == 1 && swaps[0] == (10100, FirstNewId + 1000, "Titanite Shard") && shardRow is not null && ParamDefaults.Int(shardRow, "iconId") > 0
-            && er[FirstNewId + 202] is null, "goods: a titanite shard also gets a DS3 row built on its smithing stone, swapped in by the Upgrades setting; Estus gets none");
+            && er[FirstNewId + 202] is null, "goods: a titanite shard gets a DS3 row built on its smithing stone (the Smithing Choice item turns one into the other); Estus gets none");
         check(byId[1300000].How == "spell" && er[FirstNewId + 1300000] is null, "goods: a DS3 goods row a Magic row shares is left to the spell port");
         check(byId[260].How == "Elden Ring item" && byId[260].ErId == 2000 && er[FirstNewId + 260] is null, "goods: an item Elden Ring has by name is that item, no new row");
         check(byId[202].How == "Elden Ring equivalent" && byId[202].ErId == 1000 && byId[1000].ErId == 10100,
@@ -574,15 +505,6 @@ public static class GoodsPort
         var (first, _) = ItemPorts.IconRanges["goods"];
         check(ember is not null && key is not null && knife is not null && ParamDefaults.Int(ember, "iconId") == first && ParamDefaults.Int(knife, "iconId") == first + 1
             && ParamDefaults.Int(key, "iconId") == first + 2, "goods: each DS3 icon gets one icon ID in the goods range, in DS3 ID order");
-        var lotDef = Param(("lotItemId01", S32), ("lotItemId02", S32), ("lotItemCategory01", S32)).AppliedParamdef;
-        var shopDef = new PARAMDEF();
-        foreach (var (n, t, bits) in new[] { ("equipId", S32, -1), ("value", S32, -1), ("mtrlId", S32, -1), ("eventFlag_forStock", PARAMDEF.DefType.u32, -1),
-                     ("eventFlag_forRelease", PARAMDEF.DefType.u32, -1), ("sellQuantity", S16, -1), ("pad3", PARAMDEF.DefType.dummy8, -1), ("equipType", U8, -1),
-                     ("flagA", U8, 1), ("flagB", U8, 3), ("costType", U8, -1) })
-            shopDef.Fields.Add(new PARAMDEF.Field(shopDef, t, n) { BitSize = bits });
-        check(FieldOffset(lotDef, "lotItemCategory01") == 8 && FieldOffset(shopDef, "equipType") == 0x17 && FieldOffset(shopDef, "costType") == 0x19
-            && FieldOffset(shopDef, "flagA") == -1 && FieldOffset(lotDef, "nothing") == -1,
-            "goods: item field byte offsets for the F1 menu's swap come from the def (Elden Ring's shop equipType at 0x17), bit fields packed");
         check(er.Rows.Select(r => r.ID).SequenceEqual(er.Rows.Select(r => r.ID).Order()) && BaseName("estusflask10") == "estusflask" && BaseName("ember") == "ember",
             "goods: rows sorted; upgrade numbers come off a name");
     }
