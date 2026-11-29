@@ -156,7 +156,16 @@ public static partial class MapPortChecks
         var (added, refused) = MapRegistry.Additions(lists, [real, newBlock, probe]);
         Expect(added.SequenceEqual([newBlock]) && refused.Single().Slot == probe, "a new block of area 45 is added, m50 refused");
         var full = Enumerable.Range(0, 96).Select(i => new MapRegistry.Entry(new MapId(10 + i / 90, i % 90, 0, 0), "")).ToList();
-        Expect(MapRegistry.Additions([full], [newBlock]).Refused.Count == 1, "the base list's 96 dungeon lines are the limit");
+        Expect(MapRegistry.Additions([full], [newBlock]).Refused.Count == 1, "the base list's 96 dungeon lines are the limit when there is no dlc02 list");
+        // A full base list sends the line to the Shadow of the Erdtree list, which the 96-entry base array doesn't count.
+        var dlc = new List<MapRegistry.Entry> { new(MapId.Parse("m20_00_00_00"), ""), new(MapId.Parse("m61_44_45_00"), "") };
+        var withDlc = new List<List<MapRegistry.Entry>> { full, new(), dlc };
+        var placed = MapRegistry.Placements(withDlc, [newBlock, newBlock with { Er = MapId.Parse("m45_04_00_00") }]);
+        Expect(placed.Refused.Count == 0 && placed.Added.All(a => a.List == MapRegistry.DlcListIndex), "a full base list puts new lines in the dlc02 list");
+        var almost = full.Take(95).ToList();
+        var split = MapRegistry.Placements(new List<List<MapRegistry.Entry>> { almost, new(), dlc }, [newBlock, newBlock with { Er = MapId.Parse("m45_04_00_00") }]).Added;
+        Expect(split.Select(a => a.List).SequenceEqual([0, MapRegistry.DlcListIndex]), "the base list is filled first: " + string.Join(" ", split.Select(a => a.List)));
+        Expect(MapRegistry.Placements(withDlc, [probe]).Refused.Count == 1, "an open-world area number is refused in the dlc02 list too");
         var manyAreas = Enumerable.Range(10, MapRegistry.MaxDungeonAreas).Select(a => new MapRegistry.Entry(new MapId(a, 0, 0, 0), "")).ToList();
         var newArea = newBlock with { Er = MapId.Parse("m47_00_00_00") };
         Expect(MapRegistry.Additions([manyAreas], [newArea]).Refused.Count == 1, "28 dungeon areas are the limit");
@@ -745,14 +754,23 @@ public static partial class MapPortChecks
 
         // The rest of DS3's world: every ID a dungeon area, inside the game's arrays, no ID shared.
         var world = MapSlots.All;
-        Expect(world.Count == 15, "Firelink, High Wall, Undead Settlement, the Painted World and 11 more: " + world.Count);
+        Expect(world.Count == 16, "Firelink, High Wall, Undead Settlement, the Painted World and 12 more: " + world.Count);
         Expect(world.Select(s => s.Er).Distinct().Count() == world.Count && world.Select(s => s.Ds3).Distinct().Count() == world.Count, "one slot per map");
         Expect(world.All(s => !MapRegistry.IsGridArea(s.Er)), "no open-world area numbers");
         Expect(MapSlots.WorldSlots().All(s => s.Template?.ToString() == "m45_00_00_00"), "built from the first colosseum");
         var registeredNow = RegisteredUnvisited.Concat(["m38_10_00_00", "m38_11_00_00", "m38_12_00_00"]).ToHashSet();
         var newLines = world.Where(s => s.Er.Area != 45 || s.Er.Block > 2).Count(s => !registeredNow.Contains(s.Er.ToString()));
-        Expect(newLines <= MapRegistry.MaxBaseDungeonLines - 90, $"new base-list lines fit the 6 free ones of 2.7.2: {newLines}");
-        Expect(MapSlots.Ds3Maps.Count(m => world.All(s => s.Ds3.ToString() != m.Id)) == 1, "only Filianore's Rest is left without a slot");
+        Expect(newLines == MapRegistry.MaxBaseDungeonLines - 90 + 1, $"six new lines fill the base list of 2.7.2 and one goes to the dlc02 list: {newLines}");
+        Expect(world.Where(s => !registeredNow.Contains(s.Er.ToString())).Select(s => s.Er.Area).All(a => a is 11 or 38 or 45), "new blocks only of areas the game has");
+        Expect(MapSlots.Ds3Maps.All(m => world.Any(s => s.Ds3.ToString() == m.Id)), "every DS3 map has a slot");
+        // With a base list of 90 dungeon lines (as the game's) and a dlc02 list, Filianore's Rest (last) takes the dlc02 list.
+        var shipped = registeredNow.Concat(MapSlots.Colosseums.Select(c => c.Er.ToString())).ToList();
+        var registeredDungeon = shipped.Select(MapId.Parse).Where(m => !MapRegistry.IsGridArea(m)).ToList();
+        var vanillaBaseLines = Enumerable.Range(0, 90 - registeredDungeon.Count).Select(i => new MapRegistry.Entry(new MapId(10, i, 0, 0), ""))
+            .Concat(shipped.Select(id => new MapRegistry.Entry(MapId.Parse(id), ""))).ToList();
+        var plan = MapRegistry.Placements(new List<List<MapRegistry.Entry>> { vanillaBaseLines, new(), new() { new(MapId.Parse("m20_00_00_00"), "") } }, world);
+        Expect(plan.Refused.Count == 0, "every slot fits: " + string.Join("; ", plan.Refused.Select(r => r.Reason)));
+        Expect(plan.Added.Single(a => a.List == MapRegistry.DlcListIndex).Slot.Ds3.ToString() == "m51_01_00_00", "Filianore's Rest goes to the dlc02 list");
     }
 
     private static void ConnectTargets()
