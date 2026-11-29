@@ -14,7 +14,7 @@ namespace DarkSign.Porter;
 /// row keeps DS3's offset.</para>
 /// <para>The strength per level stays Elden Ring's, spread over DS3's levels: DS3 +k uses the template reinforce row of
 /// level round(k * Elden Ring max / DS3 max), so a +10 DS3 weapon hits like its template at +25. One new reinforce type
-/// per template type and DS3 path (reinforceTypeId is s16: free 100-blocks from <see cref="FirstType"/>).</para>
+/// per template type and DS3 path (reinforceTypeId is s16: free 20-blocks from <see cref="FirstType"/>).</para>
 /// While the Smithing Choice item has Elden Ring's stones chosen, titanite turns into stones, so the ported weapons
 /// can't be upgraded until titanite is chosen again.
 /// </summary>
@@ -23,8 +23,9 @@ public static class WeaponUpgrades
     /// <summary>New EquipMtrlSetParam rows: this + DS3's set ID.</summary>
     public const int MtrlBase = 9_000_000;
 
-    /// <summary>New reinforce types: the first free 100-blocks from here (below s16's 32767).</summary>
-    public const int FirstType = 20000, LastType = 32700;
+    /// <summary>New reinforce types: free blocks of <see cref="TypeStep"/> rows from here (below s16's 32767). DS3's
+    /// paths have at most 11 levels; 100-blocks ran out after 128 types (goods-plan 2026-11-29, most shields left out).</summary>
+    public const int FirstType = 20000, LastType = 32740, TypeStep = 20;
 
     /// <summary>Applies DS3's paths to the ported weapons' rows; returns the report line.</summary>
     /// <param name="goods">DS3 goods ID -> Elden Ring goods ID (the goods port's pairs).</param>
@@ -81,7 +82,7 @@ public static class WeaponUpgrades
     internal sealed class Planner(PARAM ds3Reinforce, PARAM ds3Mtrl, PARAM erReinforce, PARAM erMtrl, IReadOnlyDictionary<int, int> goods)
     {
         private readonly Dictionary<(int, int), Ds3Path?> _paths = [];
-        private readonly Dictionary<(int ErType, int Ds3Type), int> _types = [];
+        private readonly Dictionary<(int ErType, string Levels), int> _types = [];
         private readonly HashSet<int> _mtrlDone = [];
         private int _nextType = FirstType;
         public List<PARAM.Row> NewReinforce { get; } = [];
@@ -164,7 +165,8 @@ public static class WeaponUpgrades
         public int Type(int erType, Ds3Path path, out string why)
         {
             why = "";
-            if (_types.TryGetValue((erType, path.Ds3Type), out var known))
+            var levelsKey = string.Join(',', path.Levels);
+            if (_types.TryGetValue((erType, levelsKey), out var known))
                 return known;
             if (erReinforce[erType] is not { } first)
             {
@@ -175,15 +177,20 @@ public static class WeaponUpgrades
             if (erMax <= 0)
                 for (erMax = 0; erReinforce[erType + erMax + 1] is not null && erMax < 99; erMax++) { }
             int ds3Max = path.Levels.Count - 1;
-            while (_nextType <= LastType && Enumerable.Range(_nextType, 100).Any(id => erReinforce[id] is not null))
-                _nextType += 100;
+            if (ds3Max >= TypeStep)
+            {
+                why = $"DS3 path of {ds3Max} levels";
+                return -1;
+            }
+            while (_nextType <= LastType && Enumerable.Range(_nextType, TypeStep).Any(id => erReinforce[id] is not null))
+                _nextType += TypeStep;
             if (_nextType > LastType)
             {
                 why = "no reinforce type number left";
                 return -1;
             }
             int type = _nextType;
-            _nextType += 100;
+            _nextType += TypeStep;
             for (int k = 0; k <= ds3Max; k++)
             {
                 int erLevel = (int)Math.Round((double)k * erMax / ds3Max, MidpointRounding.AwayFromZero);
@@ -195,7 +202,7 @@ public static class WeaponUpgrades
                 ParamDefaults.Set(row, "maxReinforceLevel", ds3Max);
                 NewReinforce.Add(row);
             }
-            _types[(erType, path.Ds3Type)] = type;
+            _types[(erType, levelsKey)] = type;
             return type;
         }
     }
@@ -232,11 +239,11 @@ public static class WeaponUpgrades
         Add(ds3M, 10001, ("MaterialId01", 1000), ("ItemNum01", 2));
         for (int k = 0; k <= 4; k++)
             Add(erR, k, ("physicsAtkRate", 1 + k), ("materialSetId", k), ("maxReinforceLevel", 4));
-        Add(erR, 20050, ("physicsAtkRate", 9)); // makes 20000 taken
+        Add(erR, 20005, ("physicsAtkRate", 9)); // makes 20000-20019 taken
         var p = new Planner(ds3R, ds3M, erR, erM, new Dictionary<int, int> { [1000] = 90_001_000 });
         var path = p.Path(0, 10000, out _);
         int type = path is null ? -1 : p.Type(0, path, out _);
-        check(path is not null && type == 20100 && p.NewReinforce.Count == 3, "weapon upgrades: a DS3 +2 path makes a new reinforce type in the first free block, one row per DS3 level");
+        check(path is not null && type == 20020 && p.NewReinforce.Count == 3, "weapon upgrades: a DS3 +2 path makes a new reinforce type in the first free block, one row per DS3 level");
         check(type > 0 && p.NewReinforce.Select(r => Convert.ToSingle(r["physicsAtkRate"].Value)).SequenceEqual([1f, 3f, 5f])
               && p.NewReinforce.All(r => ParamDefaults.Int(r, "maxReinforceLevel") == 2) && ParamDefaults.Int(p.NewReinforce[1], "materialSetId") == 1,
             "weapon upgrades: DS3 +1 of +2 hits like the template's +2 of +4 (+3 rounds up), keeps DS3's material offset, max level DS3's");
