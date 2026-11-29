@@ -1283,6 +1283,24 @@ public static class ArtSelfTest
         // FP charge (330): Elden Ring writes it at 16 and 24 bytes in one section; DS3's 16 must still be copied.
         var lengths = MovesetPort.EventLengths([new(0.4f, 0.5f, 330, 0, new byte[24], false), new(0.5f, 0.6f, 330, 0, new byte[16], false), new(0f, 1f, 67, 0, new byte[8], false)]);
         Check(lengths[330].SetEquals([16, 24]) && lengths[67].SetEquals([8]), "events: every length the template writes a type at is known (FP charge 330: 16 and 24 bytes)");
+        // Guard windows: DS3's JumpTable 3 (judge 430 one-handed, 440 two-handed) comes over with Elden Ring's judge
+        // (460 / 470) in the template's JumpTable layout and group; a DS3 judge without a twin (600) is left out.
+        {
+            byte[] Guard(int judge, byte flag) { var b = new byte[16]; BitConverter.GetBytes(3).CopyTo(b, 0); BitConverter.GetBytes(judge).CopyTo(b, 8); b[12] = 6; b[13] = flag; return b; }
+            var jg = new SoulsFormats.TAE.EventGroup(0);
+            var layout = new SoulsFormats.TAE.Event(0, 1, 0, 0, Jump(87), false) { Group = jg };
+            var lockout = new List<SoulsFormats.TAE.Event>
+            {
+                new(0f, 4.833f, 0, 0, Guard(430, 0), false), new(0.533f, 1.533f, 0, 0, Guard(440, 4), false),
+                new(0f, 0.4f, 0, 0, Guard(600, 0), false), new(0f, 4.833f, 0, 0, Jump(4), false),
+            };
+            var guards = MovesetPort.Ds3GuardWindows(lockout, layout, jg)!;
+            Check(guards.Count == 2 && guards.All(g => g.Group == jg && g.Type == 0 && BitConverter.ToInt32(g.GetParameterBytes(false), 0) == 3)
+                  && BitConverter.ToInt32(guards[0].GetParameterBytes(false), 8) == 460 && BitConverter.ToInt32(guards[1].GetParameterBytes(false), 8) == 470
+                  && guards[0].StartTime == 0f && guards[0].EndTime == 4.833f && guards[1].GetParameterBytes(false)[13] == 0,
+                $"guard: DS3 guard windows 430/440 become Elden Ring's 460/470 with DS3's timing, in the template's JumpTable layout; 600 left out (got {guards.Count})");
+            Check(MovesetPort.Ds3GuardWindows([new(0f, 1f, 0, 0, Jump(4), false)], layout, jg) is null, "guard: a DS3 move without a guard window keeps its template's");
+        }
         Console.WriteLine(failures == 0 ? "arts-selftest: all checks passed" : $"arts-selftest: {failures} failed");
         return failures == 0 ? 0 : 1;
     }

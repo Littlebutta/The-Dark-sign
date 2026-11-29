@@ -52,7 +52,17 @@ public static class WeaponText
         int entries = 0;
         foreach (var (stem, texts) in run.Text.OrderBy(t => t.Key, StringComparer.OrdinalIgnoreCase))
         {
-            var file = Fmg(bnd, stem, KnownIds.GetValueOrDefault(stem, -1));
+            BinderFile file;
+            try
+            {
+                file = Fmg(bnd, stem, KnownIds.GetValueOrDefault(stem, -1));
+            }
+            catch (InvalidDataException e)
+            {
+                // One kind's text missing costs that kind its names, not every item port's.
+                Console.WriteLine($"text: {e.Message}; {texts.Count} entries left out");
+                continue;
+            }
             var fmg = FMG.Read(file.Bytes);
             foreach (var (id, text) in texts.OrderBy(t => t.Key))
             {
