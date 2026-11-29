@@ -207,7 +207,7 @@ public static partial class MovesetPort
     private static partial Regex AnimName();
 
     public static void Apply(PorterContext ctx, GameArchives erArchives, GameArchives ds3Archives, ParamStore er, ParamStore ds3,
-        IReadOnlyList<WeaponPlan> plans, SpEffectPort? spEffects = null)
+        IReadOnlyList<WeaponPlan> plans, SpEffectPort? spEffects = null, ItemPortRun? items = null)
     {
         var ports = plans.Where(p => p.Status == "port" && (Only.Length == 0 || Only.Contains(p.Ds3Id))).ToList();
         if (ports.Count == 0)
@@ -405,6 +405,9 @@ public static partial class MovesetPort
         if (bullets is not null)
             wantedEffects.UnionWith(weaponRefs.BulletFxr);
         wantedEffects.UnionWith(weaponRefs.ResidentFxr);
+        // What the other ported items (goods, rings, armour, spells: ItemPorts) show.
+        if (items is not null)
+            wantedEffects.UnionWith(items.WantedEffects);
         Console.WriteLine($"effects: {wantedEffects.Count} DS3 effects wanted: move events, {weaponRefs.VisualFxr.Count} shown by {weaponRefs.SpEffects.Count} SpEffects" +
                           $"{(spEffects?.Visuals is null ? " (visuals off)" : "")}, {weaponRefs.BulletFxr.Count} by {weaponRefs.Bullets.Count} bullets{(bullets is null ? " (bullets off)" : "")}, " +
                           $"{weaponRefs.ResidentFxr.Count} on weapon models");
@@ -475,6 +478,9 @@ public static partial class MovesetPort
         // their converted effects.
         spEffects?.BindVisuals(effects);
         bullets?.Bind(effects);
+        foreach (var converted in items?.EffectsConverted ?? [])
+            try { converted(effects); }
+            catch (Exception e) when (e is not OutOfMemoryException) { Console.WriteLine($"items: effects not bound ({e.GetType().Name}: {e.Message})"); }
         // The effects a DS3 weapon plays on its own model while held (the Dancer's Enchanted Swords' fire and dark, the
         // Demon's Scar's flame blade), on the same dummy polys of the ported model.
         pointWeapons.Add(() => Console.WriteLine($"effects: {ResidentEffects(ports, ds3Weapons, erWeapons, effects)} weapons play DS3 effects on their model"));
