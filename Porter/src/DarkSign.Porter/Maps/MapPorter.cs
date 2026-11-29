@@ -1924,6 +1924,29 @@ public static class MapPorter
         {
             setupNote = $"DS3 setup: FAILED ({ex.Message}); DS3's new-game flags stay off";
         }
+        // The rest of DS3's common.emevd (Ds3Common): rewards, covenants, endings and the like, in a DS3 run only.
+        string commonNote;
+        try
+        {
+            if (!ds3.Contains(Ds3Setup.Ds3Common))
+                commonNote = "DS3 common: DS3 has no common.emevd";
+            else
+            {
+                var erDefs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("er-common")));
+                var maps = MapSlots.All.Where(s => !s.Probe).Select(s => (s.Ds3, s.Er)).Distinct().ToList();
+                var spEffects = MapEvents.SpEffectRows(ctx);
+                var rows = new List<string>();
+                commonNote = Ds3Common.AddTo(common, EMEVD.Read(ds3.Read(Ds3Setup.Ds3Common)), flags,
+                    over => new EventPort(defs, erDefs, maps, flags) { Override = over, SpEffects = spEffects }, rows);
+                var report = ctx.WorkPath("reports", Ds3Common.ReportFile);
+                Directory.CreateDirectory(Path.GetDirectoryName(report)!);
+                File.WriteAllLines(report, rows);
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            commonNote = $"DS3 common: FAILED ({ex.Message}); only the new-game setup events run";
+        }
         if (RunEvents.StepsAfterWarp(common) is { Count: > 0 } lost)
             throw new InvalidDataException($"common.emevd events with steps after their Warp Player, which the warp's load never runs: {string.Join(", ", lost)}");
         flags.Save(ctx.ModPath(MapEvents.FlagFile));
@@ -1933,6 +1956,6 @@ public static class MapPorter
                + $"{arenas.Count} boss arena warps ({string.Join(", ", arenas.Select(a => $"{a.Name} flag {BossArenas.RequestFlag(a.Index)}"))}); "
                + $"{cutscenes.Count} F1 cutscene events ({string.Join(", ", cutscenes.Select(c => $"{c.ErName} {c.Label} flag {CutsceneMenu.RequestFlag(c.Index)}"))})"
                + $"; {respawnWarps} warps into ported maps clear the respawn flag {BonfireRespawn.FollowsFlag} first"
-               + "\n  " + setupNote;
+               + "\n  " + setupNote + "\n  " + commonNote;
     }
 }
