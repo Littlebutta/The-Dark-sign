@@ -1,0 +1,157 @@
+The timeline's areaNo/blockNo/mapNo/altNo are -1 in almost every cutscene (= the cutscene's own map); the map is then taken from the cutscene's CutsceneMapIdParam row (PlayMapId).
+100 vanilla cutscenes in /cutscene/
+detailed below: s10_00_0010, s10_00_0030, s14_00_0000, s11_00_0040, s12_01_0000, s13_00_0010
+
+== s10_00_0010: MQB "s10_00_0010" 7 cuts, 107 resources
+  resource 66 "HitPartsSpecified_1" kind 237 parent -1: 
+  cut cut0010: timeline 21 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0020: timeline 18 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0030: timeline 19 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0040: timeline 25 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0050: timeline 17 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0060: timeline 17 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0070: timeline 19 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  CutsceneMapIdParam row: PlayMapId 10000000, RefCamPosHitPartsID 1200, HitParts_0 20000, HitParts_1 -1
+  CHECK RefCamPosHitPartsID 1200 -> m10_00_00_00: name h001200* -> 1; InstanceID==1200 -> 0; EntityID==1200 -> 0
+    by name: name h001200 model h001200 InstanceID -1 EntityID 0 pos (0,0,0) | Unk1.DisplayGroups 00107700 00000000 02000000 00000000 00000000 00000000 00000000 00000000 | Unk1.CollisionMask 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 | Unk2.Condition 12 Unk2.DispGroups 00001004 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+  CHECK HitParts 20000 (area -1 block -1 map -1 alt -1; in 7 places: cuts cut0010,cut0020,cut0030,cut0040,cut0050,cut0060,cut0070) -> m10_00_00_00: name h020000* -> 1; InstanceID==20000 -> 0; EntityID==20000 -> 0
+    by name: name h020000 model h020000 InstanceID -1 EntityID 0 pos (0,0,0) | Unk1.DisplayGroups 00001000 00000000 00000000 00000000 00000000 00000000 00000100 00000000 | Unk1.CollisionMask 00001000 00000000 00000000 00000000 00000000 00000000 00000100 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 | Unk2.Condition 200 Unk2.DispGroups 00000000 00000000 00000000 00000000 00000000 00000000 00000100 00000000
+
+== s10_00_0030: MQB "s10_00_0030" 8 cuts, 179 resources
+  resource 103 "HitPartsSpecified_2" kind 237 parent -1: 
+  resource 104 "HitPartsSpecified_3" kind 237 parent -1: 
+  resource 105 "HitPartsSpecified_4" kind 237 parent -1: 
+  resource 106 "HitPartsSpecified_5" kind 237 parent -1: 
+  resource 107 "HitPartsSpecified_6" kind 237 parent -1: 
+  resource 108 "HitPartsSpecified_7" kind 237 parent -1: 
+  resource 109 "HitPartsSpecified_8" kind 237 parent -1: 
+  resource 110 "HitPartsSpecified_9" kind 237 parent -1: 
+  cut cut0110: timeline 37 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=22000
+  cut cut0120: timeline 18 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=22000
+  cut cut0130: timeline 21 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=22000
+  cut cut0145: timeline 25 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=22000
+  cut cut0147: timeline 23 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=22000
+  cut cut0148: timeline 31 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=22000
+  cut cut0160: timeline 23 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=22000
+  cut cut0200: timeline 41 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=22000
+  CutsceneMapIdParam row: PlayMapId 10000000, RefCamPosHitPartsID 14000, HitParts_0 14000, HitParts_1 -1
+  CHECK RefCamPosHitPartsID 14000 -> m10_00_00_00: name h014000* -> 1; InstanceID==14000 -> 0; EntityID==14000 -> 0
+    by name: name h014000 model h014000 InstanceID -1 EntityID 10003840 pos (0,0,0) | Unk1.DisplayGroups 00000000 00000000 00000000 000002A0 00009000 00000000 00000000 00000000 | Unk1.CollisionMask 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 | Unk2.Condition 140 Unk2.DispGroups 00000000 00000000 00000000 00000000 00001000 00000000 00000000 00000000
+  CHECK HitParts 22000 (area -1 block -1 map -1 alt -1; in 8 places: cuts cut0110,cut0120,cut0130,cut0145,cut0147,cut0148,cut0160,cut0200) -> m10_00_00_00: name h022000* -> 1; InstanceID==22000 -> 0; EntityID==22000 -> 0
+    by name: name h022000 model h022000 InstanceID -1 EntityID 0 pos (0,0,0) | Unk1.DisplayGroups 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 | Unk1.CollisionMask 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 | Unk2.Condition 220 Unk2.DispGroups 00000000 00000000 00000000 00000000 00001000 00000000 00000000 00000000
+
+== s14_00_0000: MQB "s14_00_0000" 7 cuts, 302 resources
+  resource 286 "HitPartsSpecified_1" kind 237 parent -1: 
+  cut cut0010: timeline 24 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0020: timeline 22 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0030: timeline 28 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0040: timeline 168 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0060: timeline 31 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0070: timeline 35 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0071: timeline 4 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  CutsceneMapIdParam row: PlayMapId 14000000, RefCamPosHitPartsID 9100, HitParts_0 9100, HitParts_1 -1
+  CHECK RefCamPosHitPartsID 9100 -> m14_00_00_00: name h009100* -> 1; InstanceID==9100 -> 0; EntityID==9100 -> 0
+    by name: name h009100 model h009100 InstanceID -1 EntityID 0 pos (0,0,0) | Unk1.DisplayGroups 00000000 00000000 08000000 00000000 00000000 00000000 00000000 00000000 | Unk1.CollisionMask 00000000 00000000 08000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 | Unk2.Condition 91 Unk2.DispGroups 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+  CHECK HitParts 20000 (area -1 block -1 map -1 alt -1; in 7 places: cuts cut0010,cut0020,cut0030,cut0040,cut0060,cut0070,cut0071) -> m14_00_00_00: name h020000* -> 1; InstanceID==20000 -> 0; EntityID==20000 -> 0
+    by name: name h020000 model h020000 InstanceID -1 EntityID 0 pos (0,0,0) | Unk1.DisplayGroups 00000000 00000000 18000000 00000000 00000000 00000000 00000000 00000000 | Unk1.CollisionMask 00000000 00000000 18000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 | Unk2.Condition 200 Unk2.DispGroups 00000000 00000000 10000000 00000000 00000000 00000000 00000000 00000000
+
+== s11_00_0040: MQB "s11_00_0040" 11 cuts, 209 resources
+  resource 93 "HitPartsSpecified_1" kind 237 parent -1: 
+  cut cut0010: timeline 36 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=25100
+  cut cut0030: timeline 51 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=25100
+  cut cut0040: timeline 12 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=25100
+  cut cut0050: timeline 11 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=25100
+  cut cut0070: timeline 25 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=25100
+  cut cut0080: timeline 10 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=25100
+  cut cut0100: timeline 29 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=25100
+  cut cut0130: timeline 27 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=25100
+  cut cut0140: timeline 29 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=25100
+  cut cut0150: timeline 11 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=25100
+  cut cut0160: timeline 18 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=25100
+  CutsceneMapIdParam row: PlayMapId 11000000, RefCamPosHitPartsID 20100, HitParts_0 25100, HitParts_1 -1
+  CHECK RefCamPosHitPartsID 20100 -> m11_00_00_00: name h020100* -> 1; InstanceID==20100 -> 0; EntityID==20100 -> 0
+    by name: name h020100 model h020100 InstanceID -1 EntityID 11004821 pos (0,0,0) | Unk1.DisplayGroups 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 | Unk1.CollisionMask 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 | Unk2.Condition 201 Unk2.DispGroups 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+  CHECK HitParts 25100 (area -1 block -1 map -1 alt -1; in 11 places: cuts cut0010,cut0030,cut0040,cut0050,cut0070,cut0080,cut0100,cut0130,cut0140,cut0150,cut0160) -> m11_00_00_00: name h025100* -> 1; InstanceID==25100 -> 0; EntityID==25100 -> 0
+    by name: name h025100 model h025100 InstanceID -1 EntityID 0 pos (0,0,0) | Unk1.DisplayGroups 00000000 00000000 00000000 00000000 00000000 00000000 00000700 00000000 | Unk1.CollisionMask 00000000 00000000 00000000 00000000 00000000 00000000 00000700 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 | Unk2.Condition 201 Unk2.DispGroups 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+
+== s12_01_0000: MQB "s12_01_0000" 3 cuts, 80 resources
+  resource 4 "HitPartsSpecified_1" kind 237 parent -1: 
+  resource 23 "HitPartsSpecified_1" kind 237 parent -1: 
+  cut cut0010: timeline 37 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=16201
+  cut cut0015: timeline 22 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=16201
+  cut cut0030: timeline 45 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=16201
+  CutsceneMapIdParam row: PlayMapId 12010000, RefCamPosHitPartsID 16200, HitParts_0 16200, HitParts_1 -1
+  CHECK RefCamPosHitPartsID 16200 -> m12_01_00_00: name h016200* -> 1; InstanceID==16200 -> 0; EntityID==16200 -> 0
+    by name: name h016200 model h016200 InstanceID -1 EntityID 0 pos (0,0,0) | Unk1.DisplayGroups 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 | Unk1.CollisionMask 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 | Unk2.Condition 162 Unk2.DispGroups 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+  CHECK HitParts 16201 (area -1 block -1 map -1 alt -1; in 3 places: cuts cut0010,cut0015,cut0030) -> m12_01_00_00: name h016201* -> 1; InstanceID==16201 -> 0; EntityID==16201 -> 0
+    by name: name h016201 model h016201 InstanceID -1 EntityID 0 pos (0,0,0) | Unk1.DisplayGroups 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 | Unk1.CollisionMask 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 | Unk2.Condition 162 Unk2.DispGroups 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+
+== s13_00_0010: MQB "s13_00_0010" 9 cuts, 405 resources
+  resource 41 "HitPartsSpecified_1" kind 237 parent -1: 
+  cut cut0005: timeline 52 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0020: timeline 45 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0030: timeline 71 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0040: timeline 107 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0050: timeline 42 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0060: timeline 48 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0080: timeline 33 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0090: timeline 40 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  cut cut0110: timeline 52 (unk10 -1) parameters: areaNo:SByte=-1; blockNo:SByte=-1; mapNo:SByte=-1; altNo:SByte=-1; HitParts:UInt=20000
+  CutsceneMapIdParam row: PlayMapId 13000000, RefCamPosHitPartsID -1, HitParts_0 20000, HitParts_1 -1
+  CHECK HitParts 20000 (area -1 block -1 map -1 alt -1; in 9 places: cuts cut0005,cut0020,cut0030,cut0040,cut0050,cut0060,cut0080,cut0090,cut0110) -> m13_00_00_00: name h020000* -> 1; InstanceID==20000 -> 0; EntityID==20000 -> 0
+    by name: name h020000 model h020000 InstanceID -1 EntityID 0 pos (0,0,0) | Unk1.DisplayGroups 00000000 00000000 00000000 00000000 00404000 00000000 00000100 00000000 | Unk1.CollisionMask 00000000 00000000 00000000 00000000 00404000 00000000 00000100 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 | Unk2.Condition 200 Unk2.DispGroups 00000000 00000000 00000000 00000000 00404000 00000000 00000000 00000000
+
+== survey: every vanilla cutscene with a HitParts parameter
+49 of 100 cutscenes have one; 327 places; 0 cutscenes failed to read
+where the parameter sits: timeline # (unk# -#) parameters x327
+distinct (cutscene, map, HitParts) with a value > 0: matched by name h%06d: 50; by InstanceID: 0; by EntityID: 0; matched by nothing: 0; MSB not found: 0; value <= 0: 0
+  s10_00_0010: HitParts 20000 (x7; row HitParts_0 20000, HitParts_1 -1) -> m10_00_00_00: name h020000* -> 1; InstanceID==20000 -> 0; EntityID==20000 -> 0 [h020000 InstanceID -1 EntityID 0]
+  s10_00_0020: HitParts 21000 (x7; row HitParts_0 14000, HitParts_1 -1) -> m10_00_00_00: name h021000* -> 1; InstanceID==21000 -> 0; EntityID==21000 -> 0 [h021000 InstanceID -1 EntityID 0]
+  s10_00_0030: HitParts 22000 (x8; row HitParts_0 14000, HitParts_1 -1) -> m10_00_00_00: name h022000* -> 1; InstanceID==22000 -> 0; EntityID==22000 -> 0 [h022000 InstanceID -1 EntityID 0]
+  s10_00_0040: HitParts 20100 (x3; row HitParts_0 20100, HitParts_1 -1) -> m10_01_00_00: name h020100* -> 1; InstanceID==20100 -> 0; EntityID==20100 -> 0 [h020100 InstanceID -1 EntityID 0]
+  s11_00_0040: HitParts 25100 (x11; row HitParts_0 25100, HitParts_1 -1) -> m11_00_00_00: name h025100* -> 1; InstanceID==25100 -> 0; EntityID==25100 -> 0 [h025100 InstanceID -1 EntityID 0]
+  s11_05_0010: HitParts 25200 (x9; row HitParts_0 25200, HitParts_1 -1) -> m11_05_00_00: name h025200* -> 1; InstanceID==25200 -> 0; EntityID==25200 -> 0 [h025200 InstanceID -1 EntityID 0]
+  s11_05_0020: HitParts 25000 (x14; row HitParts_0 25000, HitParts_1 -1) -> m11_05_00_00: name h025000* -> 1; InstanceID==25000 -> 0; EntityID==25000 -> 0 [h025000 InstanceID -1 EntityID 0]
+  s12_01_0000: HitParts 16201 (x3; row HitParts_0 16200, HitParts_1 -1) -> m12_01_00_00: name h016201* -> 1; InstanceID==16201 -> 0; EntityID==16201 -> 0 [h016201 InstanceID -1 EntityID 0]
+  s12_01_0001: HitParts 25000 (x3; row HitParts_0 25000, HitParts_1 -1) -> m12_04_00_00: name h025000* -> 1; InstanceID==25000 -> 0; EntityID==25000 -> 0 [h025000 InstanceID -1 EntityID 0]
+  s12_02_0000: HitParts 25000 (x5; row HitParts_0 25000, HitParts_1 -1) -> m12_02_00_00: name h025000* -> 1; InstanceID==25000 -> 0; EntityID==25000 -> 0 [h025000 InstanceID -1 EntityID 0]
+  s12_02_0001: HitParts 20000 (x3; row HitParts_0 20000, HitParts_1 -1) -> m12_03_00_00: name h020000* -> 1; InstanceID==20000 -> 0; EntityID==20000 -> 0 [h020000 InstanceID -1 EntityID 0]
+  s12_03_0010: HitParts 7000 (x3; row HitParts_0 4800, HitParts_1 -1) -> m12_03_00_00: name h007000* -> 1; InstanceID==7000 -> 0; EntityID==7000 -> 0 [h007000 InstanceID -1 EntityID 0]
+  s12_03_0011: HitParts 25000 (x3; row HitParts_0 6000, HitParts_1 -1) -> m12_01_00_00: name h025000* -> 1; InstanceID==25000 -> 0; EntityID==25000 -> 0 [h025000 InstanceID -1 EntityID 0]
+  s12_05_0020: HitParts 20000 (x6; row HitParts_0 20000, HitParts_1 -1) -> m12_05_00_00: name h020000* -> 1; InstanceID==20000 -> 0; EntityID==20000 -> 0 [h020000 InstanceID -1 EntityID 0]
+  s13_00_0010: HitParts 20000 (x9; row HitParts_0 20000, HitParts_1 -1) -> m13_00_00_00: name h020000* -> 1; InstanceID==20000 -> 0; EntityID==20000 -> 0 [h020000 InstanceID -1 EntityID 0]
+  s13_00_0040: HitParts 20200 (x10; row HitParts_0 20200, HitParts_1 -1) -> m13_00_00_00: name h020200* -> 1; InstanceID==20200 -> 0; EntityID==20200 -> 0 [h020200 InstanceID -1 EntityID 0]
+  s14_00_0000: HitParts 20000 (x7; row HitParts_0 9100, HitParts_1 -1) -> m14_00_00_00: name h020000* -> 1; InstanceID==20000 -> 0; EntityID==20000 -> 0 [h020000 InstanceID -1 EntityID 0]
+  s14_00_0010: HitParts 20000 (x12; row HitParts_0 9100, HitParts_1 -1) -> m14_00_00_00: name h020000* -> 1; InstanceID==20000 -> 0; EntityID==20000 -> 0 [h020000 InstanceID -1 EntityID 0]
+  s15_00_0000: HitParts 25000 (x12; row HitParts_0 25000, HitParts_1 -1) -> m15_00_00_00: name h025000* -> 1; InstanceID==25000 -> 0; EntityID==25000 -> 0 [h025000 InstanceID -1 EntityID 0]
+  s15_00_0010: HitParts 25100 (x12; row HitParts_0 25100, HitParts_1 -1) -> m15_00_00_00: name h025100* -> 1; InstanceID==25100 -> 0; EntityID==25100 -> 0 [h025100 InstanceID -1 EntityID 0]
+  s16_00_0000: HitParts 19000 (x5; row HitParts_0 19000, HitParts_1 -1) -> m16_00_00_00: name h019000* -> 1; InstanceID==19000 -> 0; EntityID==19000 -> 0 [h019000 InstanceID -1 EntityID 0]
+  s16_00_0020: HitParts 18000 (x8; row HitParts_0 18000, HitParts_1 -1) -> m16_00_00_00: name h018000* -> 1; InstanceID==18000 -> 0; EntityID==18000 -> 0 [h018000 InstanceID -1 EntityID 0]
+  s19_00_0000: HitParts 20100 (x6; row HitParts_0 20100, HitParts_1 -1) -> m19_00_00_00: name h020100* -> 1; InstanceID==20100 -> 0; EntityID==20100 -> 0 [h020100 InstanceID -1 EntityID 0]
+  s19_00_0011: HitParts 100 (x2; row HitParts_0 100, HitParts_1 -1) -> m11_71_00_00: name h000100* -> 1; InstanceID==100 -> 0; EntityID==100 -> 0 [h000100 InstanceID -1 EntityID 0]
+  s19_00_0020: HitParts 20200 (x11; row HitParts_0 -1, HitParts_1 -1) -> m19_00_00_00: name h020200* -> 1; InstanceID==20200 -> 0; EntityID==20200 -> 0 [h020200 InstanceID -1 EntityID 0]
+  s19_00_0021: HitParts 20200 (x11; row HitParts_0 20200, HitParts_1 -1) -> m19_00_00_00: name h020200* -> 1; InstanceID==20200 -> 0; EntityID==20200 -> 0 [h020200 InstanceID -1 EntityID 0]
+  s19_00_0030: HitParts 20300 (x6; row HitParts_0 20300, HitParts_1 -1) -> m19_00_00_00: name h020300* -> 1; InstanceID==20300 -> 0; EntityID==20300 -> 0 [h020300 InstanceID -1 EntityID 0]
+  s19_00_0031: HitParts 20300 (x6; row HitParts_0 20300, HitParts_1 -1) -> m19_00_00_00: name h020300* -> 1; InstanceID==20300 -> 0; EntityID==20300 -> 0 [h020300 InstanceID -1 EntityID 0]
+  s19_00_0040: HitParts 25300 (x7; row HitParts_0 25300, HitParts_1 -1) -> m19_00_00_00: name h025300* -> 1; InstanceID==25300 -> 0; EntityID==25300 -> 0 [h025300 InstanceID -1 EntityID 0]
+  s19_00_0061: HitParts 100 (x2; row HitParts_0 100, HitParts_1 -1) -> m11_71_00_00: name h000100* -> 1; InstanceID==100 -> 0; EntityID==100 -> 0 [h000100 InstanceID -1 EntityID 0]
+  s19_00_0071: HitParts 300 (x2; row HitParts_0 300, HitParts_1 -1) -> m11_71_00_00: name h000300* -> 1; InstanceID==300 -> 0; EntityID==300 -> 0 [h000300 InstanceID -1 EntityID 0]
+  s19_00_0081: HitParts 100 (x2; row HitParts_0 100, HitParts_1 -1) -> m11_71_00_00: name h000100* -> 1; InstanceID==100 -> 0; EntityID==100 -> 0 [h000100 InstanceID -1 EntityID 0]
+  s20_00_0000: HitParts 20000 (x7; row HitParts_0 -1, HitParts_1 -1) -> m20_00_00_00: name h020000* -> 1; InstanceID==20000 -> 0; EntityID==20000 -> 0 [h020000 InstanceID -1 EntityID 0]
+  s20_00_0001: HitParts 20000 (x7; row HitParts_0 -1, HitParts_1 -1) -> m20_00_00_00: name h020000* -> 1; InstanceID==20000 -> 0; EntityID==20000 -> 0 [h020000 InstanceID -1 EntityID 0]
+  s20_01_0000: HitParts 20003 (x9; row HitParts_0 -1, HitParts_1 -1) -> m20_01_00_00: name h020003* -> 1; InstanceID==20003 -> 0; EntityID==20003 -> 0 [h020003 InstanceID -1 EntityID 0]
+  s20_01_0010: HitParts 20003 (x11; row HitParts_0 -1, HitParts_1 -1) -> m20_01_00_00: name h020003* -> 1; InstanceID==20003 -> 0; EntityID==20003 -> 0 [h020003 InstanceID -1 EntityID 0]
+  s21_00_0000: HitParts 20100 (x2; row HitParts_0 -1, HitParts_1 -1) -> m21_00_00_00: name h020100* -> 1; InstanceID==20100 -> 0; EntityID==20100 -> 0 [h020100 InstanceID -1 EntityID 0]
+  s21_00_0020: HitParts 20000 (x7; row HitParts_0 -1, HitParts_1 -1) -> m21_00_00_00: name h020000* -> 1; InstanceID==20000 -> 0; EntityID==20000 -> 0 [h020000 InstanceID -1 EntityID 0]
+  s21_01_0000: HitParts 20100 (x11; row HitParts_0 -1, HitParts_1 -1) -> m21_01_00_00: name h020100* -> 1; InstanceID==20100 -> 0; EntityID==20100 -> 0 [h020100 InstanceID -1 EntityID 0]
+  s21_01_0010: HitParts 20100 (x11; row HitParts_0 -1, HitParts_1 -1) -> m21_01_00_00: name h020100* -> 1; InstanceID==20100 -> 0; EntityID==20100 -> 0 [h020100 InstanceID -1 EntityID 0]
+  s28_00_0000: HitParts 20000 (x8; row HitParts_0 -1, HitParts_1 -1) -> m28_00_00_00: name h020000* -> 1; InstanceID==20000 -> 0; EntityID==20000 -> 0 [h020000 InstanceID -1 EntityID 0]
+  s34_11_0000: HitParts 1000 (x5; row HitParts_0 100, HitParts_1 -1) -> m34_11_00_00: name h001000* -> 1; InstanceID==1000 -> 0; EntityID==1000 -> 0 [h001000 InstanceID -1 EntityID 0]
+  s34_11_0001: HitParts 1000 (x2; row HitParts_0 100, HitParts_1 -1) -> m34_11_00_00: name h001000* -> 1; InstanceID==1000 -> 0; EntityID==1000 -> 0 [h001000 InstanceID -1 EntityID 0]
+  s34_11_0010: HitParts 900 (x2; row HitParts_0 900, HitParts_1 -1) -> m34_11_00_00: name h000900* -> 1; InstanceID==900 -> 0; EntityID==900 -> 0 [h000900 InstanceID -1 EntityID 0]
+  s35_00_0000: HitParts 9000 (x8; row HitParts_0 9000, HitParts_1 -1) -> m35_00_00_00: name h009000* -> 1; InstanceID==9000 -> 0; EntityID==9000 -> 0 [h009000 InstanceID -1 EntityID 0]
+  s60_43_0000: HitParts 20000 (x9; row HitParts_0 20000, HitParts_1 -1) -> m18_00_00_00: name h020000* -> 1; InstanceID==20000 -> 0; EntityID==20000 -> 0 [h020000 InstanceID -1 EntityID 0]
+  s60_54_0010: HitParts 20100 (x3; row HitParts_0 20100, HitParts_1 -1) -> m13_00_00_00: name h020100* -> 1; InstanceID==20100 -> 0; EntityID==20100 -> 0 [h020100 InstanceID -1 EntityID 0]
+  s60_54_0011: HitParts 20100 (x3; row HitParts_0 20100, HitParts_1 -1) -> m13_00_00_00: name h020100* -> 1; InstanceID==20100 -> 0; EntityID==20100 -> 0 [h020100 InstanceID -1 EntityID 0]
+  s61_44_0000: HitParts 20001 (x5; row HitParts_0 -1, HitParts_1 -1) -> m20_01_00_00: name h020001* -> 1; InstanceID==20001 -> 0; EntityID==20001 -> 0 [h020001 InstanceID -1 EntityID 0]
+  s61_44_0000: HitParts 20000 (x2; row HitParts_0 -1, HitParts_1 -1) -> m20_01_00_00: name h020000* -> 1; InstanceID==20000 -> 0; EntityID==20000 -> 0 [h020000 InstanceID -1 EntityID 0]

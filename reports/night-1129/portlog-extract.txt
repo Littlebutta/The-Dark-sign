@@ -1,0 +1,92 @@
+# from port-maps-20261128-064157.txt (2026-11-28 06:41); lines containing: "boss arenas:", "s34_01_0010", "s33_00_0010", "cut offsets moved", and lines starting with "cutscenes"
+119:   boss arenas: 1 of 2 DS3 boss fights get an F1 warp
+120:   boss arenas: Corrupted Gundyr lands at 139.4 -68.4 587.4 (8 m from the boss toward area 領域 グンダ ボス戦闘開始領域, on the boss's floor + 0.5 m), entity 45009970; flags: defeated 45000800, entry 45005805, first encounter 45000801; 7 fight events and 3 fight flags reset
+121:   boss arenas: Champion Gundyr (14000830) left out: its boss isn't in the layout
+263:   boss arenas: 2 of 2 DS3 boss fights get an F1 warp
+264:   boss arenas: Vordt of the Boreal Valley lands at 27.6 -24.5 -5.2 (intro area 領域_フルアーマー獣_初戦開始領域 at the boss's floor + 0.5 m), entity 45019970; flags: defeated 45010800, entry 45015805, first encounter 45010801; 8 fight events and 2 fight flags reset
+265:   boss arenas: Oceiros, the Consumed King lands at -78.4 -49.5 378.6 (area 領域_竜の御使い_白壁到達地点 at the boss's floor + 0.5 m), entity 45019971; flags: defeated 45010830, entry 45015855, first encounter 0; 9 fight events and 2 fight flags reset; entry set once the player stands in area 45012831
+375:   boss arenas: 1 of 1 DS3 boss fights get an F1 warp
+376:   boss arenas: Curse-rotted Greatwood lands at 153.1 -180.7 -931.4 (area ボスエリア at the boss's floor + 0.5 m), entity 45029970; flags: defeated 45020800, entry 45025805, first encounter 45020801; 12 fight events and 4 fight flags reset; entry set once the player stands in area 45022800
+479:   boss arenas: 2 of 2 DS3 boss fights get an F1 warp
+480:   boss arenas: Sister Friede's first encounter waits for 74500300, which only a talk sets: turned on within 8 m of 4500803
+481:   boss arenas: Sister Friede lands at -205.4 27.5 -230 (DS3 warp point 4502812), entity 19709970; flags: defeated 19700800, entry 19705805, first encounter 19700801; 12 fight events and 5 fight flags reset; entry set once the player stands in area 19702800
+482:   boss arenas: Gravetender's Greatwolf lands at -32.1 -99.2 -330.1 (player point c0000_0013), entity 19709971; flags: defeated 19700860, entry 19705865, first encounter 19705861; 9 fight events and 5 fight flags reset; entry set once the player stands in area 19702860
+626:   boss arenas: 1 of 1 DS3 boss fights get an F1 warp
+627:   boss arenas: Dragonslayer Armour lands at -46.2 62.1 223 (area 領域_竜の守護騎士_白壁抜けた後のポイント at the boss's floor + 0.5 m), entity 45039970; flags: defeated 45030800, entry 45035805, first encounter 0; 6 fight events and 0 fight flags reset
+756:   boss arenas: 2 of 2 DS3 boss fights get an F1 warp
+757:   boss arenas: Abyss Watcher lands at 283.9 -247.9 -486.7 (area 領域_ボス戦闘開始 at the boss's floor + 0.5 m), entity 45049970; flags: defeated 45040800, entry 45045805, first encounter 45040801; 8 fight events and 3 fight flags reset; entry set once the player stands in area 45042800
+758:   boss arenas: Crystal Sage lands at -198.2 -245.9 -424.8 (player point c0000_0004), entity 45049971; flags: defeated 45040850, entry 45045855, first encounter 45040852; 10 fight events and 25 fight flags reset; entry set once the player stands in area 45042850
+876:   boss arenas: 1 of 1 DS3 boss fights get an F1 warp
+877:   boss arenas: Deacons of the Deep lands at -457.3 -196.5 -621.6 (area 領域_ボス部屋侵入（枢機卿団） at the boss's floor + 0.5 m), entity 45059970; flags: defeated 45050800, entry 45055805, first encounter 0; 8 fight events and 35 fight flags reset; entry set once the player stands in area 45052800
+984:   boss arenas: 0 of 0 DS3 boss fights get an F1 warp
+1105:   boss arenas: 2 of 2 DS3 boss fights get an F1 warp
+1106:   boss arenas: Aldrich, Devourer of Gods lands at 692.4 -120.9 -1078.9 (area 【ボス】サリヴァーン_ボス戦開始領域 at the boss's floor + 0.5 m), entity 38119970; flags: defeated 38110800, entry 38115805, first encounter 0; 5 fight events and 2 fight flags reset; entry set once the player stands in area 38112800
+1107:   boss arenas: Pontiff Sulyvahn lands at 398.5 -223.3 -1123.5 (area 【ボス】蝕の老王_ボス戦開始領域 at the boss's floor + 0.5 m), entity 38119971; flags: defeated 38110850, entry 38115855, first encounter 0; 12 fight events and 3 fight flags reset; entry set once the player stands in area 38112850
+1204:   boss arenas: 1 of 1 DS3 boss fights get an F1 warp
+1205:   boss arenas: Yhorm the Giant lands at 130.8 -424.9 -556.4 (player point c0000_0002), entity 38129970; flags: defeated 38120800, entry 38125805, first encounter 0; 8 fight events and 5 fight flags reset; entry set once the player stands in area 38122800
+1320:   boss arenas: 1 of 1 DS3 boss fights get an F1 warp
+1321:   boss arenas: Lorian, Elder Prince lands at 23.4 146.3 332.1 (area 領域_闇の双皇子_白壁抜けた後のポイント at the boss's floor + 0.5 m), entity 38139970; flags: defeated 38130830, entry 38135835, first encounter 38130831; 8 fight events and 2 fight flags reset
+1431:   boss arenas: 2 of 2 DS3 boss fights get an F1 warp
+1432:   boss arenas: Ancient Wyvern lands at -60 29.5 200 (area 【ボス】ヘルカイト_起動領域 + 1.5 m), entity 38149970; flags: defeated 38140800, entry 38145805, first encounter 38140801; 3 fight events and 2 fight flags reset; entry set once the player stands in area 38142800
+1433:   boss arenas: King of the Storm lands at 57 81 309.5 (area 【ボス】嵐の王_起動領域 at the boss's floor + 0.5 m), entity 38149971; flags: defeated 38140850, entry 38145855, first encounter 0; 7 fight events and 4 fight flags reset; entry set once the player stands in area 38142850
+1657:   boss arenas: 1 of 1 DS3 boss fights get an F1 warp
+1658:   boss arenas: Soul of Cinder lands at -126.2 1582.6 86.7 (8 m from the boss toward area 領域 ボス部屋開始, on the boss's floor + 0.5 m), entity 38159970; flags: defeated 38150800, entry 38155805, first encounter 38150801; 4 fight events and 4 fight flags reset
+2467:   boss arenas: 1 of 1 DS3 boss fights get an F1 warp
+2468:   boss arenas: Demon in Pain lands at 176.8 -325 65.5 (player point c0000_0001), entity 11709970; flags: defeated 11700800, entry 11705805, first encounter 11705801; 10 fight events and 11 fight flags reset; entry set once the player stands in area 11702800
+2600:   boss arenas: 2 of 2 DS3 boss fights get an F1 warp
+2601:   boss arenas: Halflight lands at -382.2 -55.2 -313.7 (area イベント 黄衣 開始領域 at the boss's floor + 0.5 m), entity 11729970; flags: defeated 11720800, entry 11725805, first encounter 0; 16 fight events and 20 fight flags reset; entry set once the player stands in area 11722800
+2602:   boss arenas: Darkeater Midir lands at -482 -271.9 -393.6 (area イベント 闇龍 戦闘開始 at the boss's floor + 0.5 m), entity 11729971; flags: defeated 11720850, entry 11725855, first encounter 11725851; 8 fight events and 6 fight flags reset
+2917: cutscenes: 72 DS3 cutscenes converted
+2931:   s40_00_0020 -> s45_00_0020: 7 cut offsets moved by where DS3's map places the collision they are measured from (h40_00_00_00_009000 at -203.6 7.3 33.5)
+2938:   s40_00_0021 -> s45_00_0021: 7 cut offsets moved by where DS3's map places the collision they are measured from (h40_00_00_00_009000 at -203.6 7.3 33.5)
+2949:   s40_00_0040 -> s45_00_0040: 2 cut offsets moved by where DS3's map places the collision they are measured from (h40_00_00_00_009100 at -203.6 7.3 33.5)
+3004:   s31_00_0000 -> s45_02_0000: 6 cut offsets moved by where DS3's map places the collision they are measured from (h31_00_00_00_025100 at 50 -155 -580, h31_00_00_00_025200 at 50 -155 -580)
+3010:   s31_00_0010 -> s45_02_0010: 6 cut offsets moved by where DS3's map places the collision they are measured from (h31_00_00_00_000201 at 50 -155 -580, h31_00_00_00_023000 at 50 -155 -580)
+3057:   s33_00_0000 -> s45_04_0000: 4 cut offsets moved by where DS3's map places the collision they are measured from (h33_00_00_00_010400 at -241.1 -236.6 -311.4)
+3063:   s33_00_0010 -> s45_04_0010: 3 cut offsets moved by where DS3's map places the collision they are measured from (h33_00_00_00_010500 at -241.1 -236.6 -311.4)
+3064:   s33_00_0010 sound: 2 sounds (0 main audio events, 2 effect events, 0 spoken lines, 0 armour movements to seType 15); no sound decoded (p330000110 p330000120); 2 events of sounds not in the bank left out
+3065:   s33_00_0010 draw params -> s45_04_0010.gparam: light sets 0 10 100 1000 1100; 7 groups changed; fog from the map's row 0, the one DS3's scene names; 6 DS3 draw-setting events as Elden Ring's kind 197, 0 one-part light sets as its kind 199
+3066:   s33_00_0010 -> s45_04_0010: 3 cut files (67 animations, 6 renamed parts), timeline 88/88 resources, 139/139 events kept, 6 names renamed, 0 map numbers moved, 390 fields set to Elden Ring's shape; timeline links: 173 renumbered, 0 events on left-out timelines dropped
+3067:   s33_00_0010 -> s45_04_0010: cast 64 kept (6 under Elden Ring names), 1 left out with no Elden Ring model or not placed on the map (h33_00_00_00_010500); 0 DS3 draw settings left out; cut files: 0 renamed to a0000, 1 no cut plays left out; 3 Havok tracks of left-out parts dropped
+3068:   s33_00_0010 -> s45_04_0010: 6 character animations on their Elden Ring model's skeleton, 0 animations of assets with bones on the asset's; effects: 5 events play a converted DS3 effect, 0 left out
+3069:   s33_00_0020 -> s45_04_0020: 3 cut offsets moved by where DS3's map places the collision they are measured from (h33_00_00_00_010000 at -241.1 -236.6 -311.4, h33_00_00_00_010100 at -241.1 -236.6 -311.4)
+3075:   s33_00_0021 -> s45_04_0021: 3 cut offsets moved by where DS3's map places the collision they are measured from (h33_00_00_00_010000 at -241.1 -236.6 -311.4, h33_00_00_00_010100 at -241.1 -236.6 -311.4)
+3081:   s33_00_0022 -> s45_04_0022: 3 cut offsets moved by where DS3's map places the collision they are measured from (h33_00_00_00_010000 at -241.1 -236.6 -311.4, h33_00_00_00_010100 at -241.1 -236.6 -311.4, h33_00_00_00_010200 at -241.1 -236.6 -311.4)
+3087:   s33_00_0023 -> s45_04_0023: 4 cut offsets moved by where DS3's map places the collision they are measured from (h33_00_00_00_010300 at -241.1 -236.6 -311.4)
+3092:   s33_00_0030 -> s45_04_0030: 2 cut offsets moved by where DS3's map places the collision they are measured from (h33_00_00_00_010000 at -241.1 -236.6 -311.4, h33_00_00_00_010100 at -241.1 -236.6 -311.4)
+3098:   s33_00_0031 -> s45_04_0031: 2 cut offsets moved by where DS3's map places the collision they are measured from (h33_00_00_00_010000 at -241.1 -236.6 -311.4, h33_00_00_00_010100 at -241.1 -236.6 -311.4)
+3104:   s33_00_0032 -> s45_04_0032: 2 cut offsets moved by where DS3's map places the collision they are measured from (h33_00_00_00_010000 at -241.1 -236.6 -311.4, h33_00_00_00_010100 at -241.1 -236.6 -311.4)
+3110:   s33_00_0033 -> s45_04_0033: 3 cut offsets moved by where DS3's map places the collision they are measured from (h33_00_00_00_010000 at -241.1 -236.6 -311.4, h33_00_00_00_010300 at -241.1 -236.6 -311.4)
+3115:   s33_00_0040 -> s45_04_0040: 2 cut offsets moved by where DS3's map places the collision they are measured from (h33_00_00_00_010000 at -241.1 -236.6 -311.4, h33_00_00_00_010100 at -241.1 -236.6 -311.4)
+3121:   s33_00_0041 -> s45_04_0041: 2 cut offsets moved by where DS3's map places the collision they are measured from (h33_00_00_00_010000 at -241.1 -236.6 -311.4, h33_00_00_00_010100 at -241.1 -236.6 -311.4)
+3127:   s33_00_0042 -> s45_04_0042: 2 cut offsets moved by where DS3's map places the collision they are measured from (h33_00_00_00_010000 at -241.1 -236.6 -311.4, h33_00_00_00_010100 at -241.1 -236.6 -311.4)
+3133:   s33_00_0043 -> s45_04_0043: 5 cut offsets moved by where DS3's map places the collision they are measured from (h33_00_00_00_010000 at -241.1 -236.6 -311.4, h33_00_00_00_010300 at -241.1 -236.6 -311.4)
+3139:   s35_00_0000 -> s45_05_0000: 2 cut offsets moved by where DS3's map places the collision they are measured from (h35_00_00_00_001300 at -321.3 -198.6 -581.6)
+3146:   s35_00_0001 -> s45_05_0001: 2 cut offsets moved by where DS3's map places the collision they are measured from (h35_00_00_00_001300 at -321.3 -198.6 -581.6)
+3157:   s35_00_0050 -> s45_05_0050: 4 cut offsets moved by where DS3's map places the collision they are measured from (h35_00_00_00_000220 at -321.3 -198.6 -581.6)
+3164:   s35_00_0051 -> s45_05_0051: 2 cut offsets moved by where DS3's map places the collision they are measured from (h35_00_00_00_000220 at -321.3 -198.6 -581.6)
+3171:   s38_00_0000 -> s38_10_0000: 3 cut offsets moved by where DS3's map places the collision they are measured from (h38_00_00_00_020000 at 842.8 -340.4 -1406.2)
+3177:   s38_00_0010 -> s38_10_0010: 3 cut offsets moved by where DS3's map places the collision they are measured from (h38_00_00_00_020000 at 842.8 -340.4 -1406.2)
+3183:   s38_00_0020 -> s38_10_0020: 4 cut offsets moved by where DS3's map places the collision they are measured from (h38_00_00_00_020000 at 842.8 -340.4 -1406.2, h38_00_00_00_020001 at 842.8 -340.4 -1406.2)
+3198:   s37_00_0010 -> s38_11_0010: 1 cut offsets moved by where DS3's map places the collision they are measured from (h37_00_00_00_001000 at 423.2 -241.8 -925.1)
+3203:   s37_00_0020 -> s38_11_0020: 3 cut offsets moved by where DS3's map places the collision they are measured from (h37_00_00_00_900900 at 423.2 -241.8 -925.1)
+3209:   s37_00_0021 -> s38_11_0021: 3 cut offsets moved by where DS3's map places the collision they are measured from (h37_00_00_00_900900 at 423.2 -241.8 -925.1)
+3215:   s37_00_0030 -> s38_11_0030: 1 cut offsets moved by where DS3's map places the collision they are measured from (h37_00_00_00_900901 at 423.2 -241.8 -925.1)
+3222:   s39_00_0010 -> s38_12_0010: 1 cut offsets moved by where DS3's map places the collision they are measured from (h39_00_00_00_020010 at 135.9 -325.8 -874.4)
+3228:   s39_00_0020 -> s38_12_0020: 2 cut offsets moved by where DS3's map places the collision they are measured from (h39_00_00_00_021010 at 135.9 -325.8 -874.4)
+3235:   s39_00_0030 -> s38_12_0030: 1 cut offsets moved by where DS3's map places the collision they are measured from (h39_00_00_00_021010 at 135.9 -325.8 -874.4)
+3242:   s34_01_0000 -> s38_13_0000: 6 cut offsets moved by where DS3's map places the collision they are measured from (h34_01_00_00_995000 at -17.5 -3.6 -6.4)
+3249:   s34_01_0010 -> s38_13_0010: 5 cut offsets moved by where DS3's map places the collision they are measured from (h34_01_00_00_995000 at -17.5 -3.6 -6.4)
+3250:   s34_01_0010 sound: 6 sounds (1 main audio events, 0 effect events, 7 spoken lines, 0 armour movements to seType 15, 3 events left out: no DS3 sound p340100102 p340100103 p340100104); bank sd\s38_13_0010.bnk 3331 KB, 5 sounds, longest 9 s; not decoded: p340100105; 1 events of sounds not in the bank left out
+3251:   s34_01_0010 subtitles: 5 lines (5 with a DS3 voice)
+3252:   s34_01_0010 draw params -> s38_13_0010.gparam: light sets 0 100 1000 1001 1003 1004 1005 1100; 7 groups changed; fog from the map's row 0, the one DS3's scene names; 10 DS3 draw-setting events as Elden Ring's kind 197, 4 one-part light sets as its kind 199
+3253:   s34_01_0010 -> s38_13_0010: 5 cut files (32 animations, 11 renamed parts, player retargeted), timeline 55/56 resources, 80/81 events kept, 11 names renamed, 0 map numbers moved, 140 fields set to Elden Ring's shape; timeline links: 49 renumbered, 0 events on left-out timelines dropped (3 timelines emptied)
+3254:   s34_01_0010 -> s38_13_0010: cast 27 kept (11 under Elden Ring names), 1 left out with no Elden Ring model or not placed on the map (h34_01_00_00_995000); 1 DS3 draw settings left out; cut files: 0 renamed to a0000, 0 no cut plays left out; 5 Havok tracks of left-out parts dropped
+3255:   s34_01_0010 -> s38_13_0010: 4 character animations on their Elden Ring model's skeleton, 0 animations of assets with bones on the asset's (1 DS3 bone tracks the model has no bone for); effects: 4 events play a converted DS3 effect, 0 left out
+3282:   s41_00_0000 -> s38_15_0000: 2 cut offsets moved by where DS3's map places the collision they are measured from (h41_00_00_00_000200 at 0 1500 0)
+3296:   s41_00_0050 -> s38_15_0050: 3 cut offsets moved by where DS3's map places the collision they are measured from (h41_00_00_00_000200 at 0 1500 0)
+3303:   s41_00_0051 -> s38_15_0051: 3 cut offsets moved by where DS3's map places the collision they are measured from (h41_00_00_00_000200 at 0 1500 0)
+3310:   s41_00_0060 -> s38_15_0060: 3 cut offsets moved by where DS3's map places the collision they are measured from (h41_00_00_00_000031 at 0 1500 0, h41_00_00_00_000032 at 0 1500 0, h41_00_00_00_000200 at 0 1500 0)
+3317:   s41_00_0070 -> s38_15_0070: 2 cut offsets moved by where DS3's map places the collision they are measured from (h41_00_00_00_000200 at 0 1500 0)
+3325:   s51_00_0000 -> s11_72_0000: 1 cut offsets moved by where DS3's map places the collision they are measured from (h51_00_00_00_014500 at -500 0 -500)
+3331:   s51_00_0010 -> s11_72_0010: 4 cut offsets moved by where DS3's map places the collision they are measured from (h51_00_00_00_009600 at -500 0 -500)
