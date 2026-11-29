@@ -286,7 +286,7 @@ public static class Commands
         try
         {
             using var _ = Timing.Stage("movesets, effects and sounds");
-            MovesetPort.Apply(ctx, erArchives, ds3Archives, erStore, ds3Store, plans, spEffects);
+            MovesetPort.Apply(ctx, erArchives, ds3Archives, erStore, ds3Store, plans, spEffects, items);
         }
         catch (Exception e)
         {
