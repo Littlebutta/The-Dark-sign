@@ -147,6 +147,7 @@ public static class BossArenas
                 continue;
             calls.Add(Enumerable.Range(1, 8).Select(k => BitConverter.ToInt32(ins.ArgData, k * 4)).ToArray());
         }
+        calls.AddRange(OtherStarts(mapScript, calls));
         var defeatedLocals = calls.Select(c => Local(ds3, c[0])).Where(l => l >= 0).Distinct().Order().ToList();
         var healthBars = HealthBars(mapScript).ToList();
         var fights = new List<Fight>();
@@ -204,6 +205,51 @@ public static class BossArenas
             });
         }
         return fights;
+    }
+
+    /// <summary>DS3's common boss fog wall (defeated flag, fog, area, effect) and boss music (defeated flag, entry flag, ...) events.</summary>
+    public const int Ds3BossFogWall = 20005810, Ds3BossMusic = 20005831;
+
+    /// <summary>
+    /// Boss fights the map starts without <see cref="Ds3BossFight"/>, in that event's argument order (first encounter
+    /// and wait area 0). Smouldering Lake's two bosses had no F1 warp (1.0.749: no m38_00 row in the boss list):
+    /// <list type="bullet">
+    /// <item>the Old Demon King's fight is started by the map's own event 13805857, called with the same arguments as
+    /// the common event (defeated 13800830, fog 3801830, area 3802830, entry 13805835, fog, boss 3800830). Counted: a
+    /// map event started with a flag that a common boss event is also given first, followed by the fog and area of
+    /// a boss fog wall (<see cref="Ds3BossFogWall"/>) and an entry flag;</item>
+    /// <item>High Lord Wolnir's is entered through the goblet, with no start event of that shape. Counted: a boss fog
+    /// wall whose defeated flag also starts boss music (<see cref="Ds3BossMusic"/>), which names the entry flag.</item>
+    /// </list>
+    /// </summary>
+    public static List<int[]> OtherStarts(EMEVD mapScript, IReadOnlyList<int[]> found)
+    {
+        static int[] Ints(EMEVD.Instruction i, int from) =>
+            Enumerable.Range(0, Math.Max(0, (i.ArgData.Length - from) / 4)).Select(k => BitConverter.ToInt32(i.ArgData, from + k * 4)).ToArray();
+        var all = mapScript.Events.SelectMany(e => e.Instructions).ToList();
+        var common = all.Where(i => i.Bank == 2000 && i.ID == 6 && i.ArgData.Length >= 12).Select(i => Ints(i, 0)).ToList();
+        var walls = common.Where(c => c[0] == Ds3BossFogWall && c.Length >= 4).ToList();
+        var music = common.Where(c => c[0] == Ds3BossMusic && c.Length >= 3).ToList();
+        var bossFlags = common.Where(c => c[0] is >= 20005800 and <= 20005839).Select(c => c[1]).ToHashSet();
+        var known = found.Select(c => c[0]).ToHashSet();
+        var starts = new List<int[]>();
+        // The map's own start event: slot, event, then defeated, fog, area, entry, fog, boss.
+        foreach (var c in all.Where(i => i.Bank == 2000 && i.ID == 0 && i.ArgData.Length >= 24).Select(i => Ints(i, 8)))
+        {
+            if (c.Length < 4 || c[0] <= 0 || c[3] <= 0 || known.Contains(c[0]) || !bossFlags.Contains(c[0])
+                || !walls.Any(w => w[2] == c[1] && w[3] == c[2]))
+                continue;
+            known.Add(c[0]);
+            starts.Add([c[0], c[1], c[2], c[3], c.ElementAtOrDefault(4), c.ElementAtOrDefault(5), 0, 0]);
+        }
+        foreach (var w in walls)
+        {
+            if (known.Contains(w[1]) || music.FirstOrDefault(m => m[1] == w[1] && m[2] > 0) is not { } m)
+                continue;
+            known.Add(w[1]);
+            starts.Add([w[1], w[2], w[3], m[2], w[2], 0, 0, 0]);
+        }
+        return starts;
     }
 
     /// <summary>
