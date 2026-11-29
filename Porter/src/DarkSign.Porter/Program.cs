@@ -51,6 +51,8 @@ const string Usage = """
       enemy-selftest               offline checks of the enemy porter (templates, IDs, skin indices, chr map, TAE merge, effects, SpEffects, sound events)
       moveset-selftest             offline checks of how behaviour animation IDs are shared out among the ported movesets
       arts-selftest                offline checks of the weapon art port (hks patch, skill names)
+      spells-selftest              offline checks of the spell port (IDs, FP costs, cast events)
+      spells-plan                  dry run of the spell rows on the regulations only (no archives, no casts)
       anim-selftest                offline checks of the bone retargeting (rest-pose corrections) and spline rotation rewrite
       weapon-diag bones            how each shared player bone rests in both games and how its DS3 rotation is carried over
       effects-selftest             offline checks of the effect visual, bullet and resident effect ports
@@ -128,6 +130,8 @@ try
         return DarkSign.Porter.Maps.ObjectCollisionDiag.Run(argList.Skip(2).ToList());
     if (argList[0].Equals("moveset-selftest", StringComparison.OrdinalIgnoreCase))
         return ClipBudget.SelfTest();
+    if (argList[0].Equals("spells-selftest", StringComparison.OrdinalIgnoreCase))
+        return SpellPort.SelfTest() + MovesetPort.SpellSelfTest() == 0 ? 0 : 1;
     if (argList[0].Equals("arts-selftest", StringComparison.OrdinalIgnoreCase))
         return ArtSelfTest.Run();
     if (argList[0].Equals("anim-selftest", StringComparison.OrdinalIgnoreCase))
@@ -184,6 +188,7 @@ try
         "explore-fx-sound" => FxSoundExplore.Run(ctx),
         "effect-models" => EffectModelSurvey.Run(ctx, argList[1..]),
         "effect-refs" => EffectRefsReport.Run(ctx, argList[1..]),
+        "spells-plan" => SpellPort.DryRun(ctx),
         "check-sound-bank" => SoundBankCheck.Run(ctx),
         "sound-probe" => SoundProbe.Run(ctx, argList[1..]),
         "sound-limits" => SoundLimits.Run(ctx, argList[1..]),

@@ -222,14 +222,6 @@ public static class Commands
                 Console.WriteLine($"text: failed, ported weapons have no in-game names ({e.GetType().Name}: {e.Message})");
                 newNames = plans.Where(p => p.Status == "port").ToDictionary(p => p.NewId!.Value, p => p.Name);
             }
-            try
-            {
-                ShopPort.Write(ctx, erArchives, erStore.Get("ShopLineupParam")!, ds3, plans);
-            }
-            catch (Exception e) when (e is not OutOfMemoryException)
-            {
-                Console.WriteLine($"shop: failed, ported weapons are not sold ({e.GetType().Name}: {e.Message})");
-            }
         }
         var iconEntries = plans.Where(p => p.Status == "port")
             .Select(p => new IconPort.Entry(Convert.ToInt32(ds3[p.Ds3Id]!["iconId"].Value), WeaponPort.NewIconId(p))).ToList();
@@ -265,6 +257,15 @@ public static class Commands
         // The other DS3 items (goods, rings, armour, spells): after the weapon effects, whose port they share.
         items.SpEffects = spEffects;
         ItemPorts.Run(items);
+        // The shop after the item ports: Kalé's new lineup carries the ported weapons and spells.
+        try
+        {
+            ShopPort.Write(ctx, erArchives, erStore.Get("ShopLineupParam")!, ds3, plans, SpellPort.ShopEntries(ds3Store));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Console.WriteLine($"shop: failed, ported weapons and spells are not sold ({e.GetType().Name}: {e.Message})");
+        }
         try
         {
             using var _ = Timing.Stage("item text");
@@ -296,6 +297,23 @@ public static class Commands
             FxrPort.FinishWrites();
             foreach (var file in MovesetPort.OutputFiles(ctx).Where(File.Exists))
                 File.Delete(file);
+        }
+        // The spells' rows come with their cast animations in the moveset port; when that didn't run they are added
+        // here with Elden Ring's casts and without converted effects, so the items the text, icons and lots name exist.
+        if (!SpellPort.Applied && SpellPort.Planned.Count > 0)
+        {
+            try
+            {
+                var attackPort = new AttackParamPort(erStore, ds3Store) { Effects = spEffects };
+                var bullets = attackPort.Bullets = new BulletPort(erStore, ds3Store, spEffects, attackPort.PortBulletAttack);
+                SpellPort.Apply(erStore, ds3Store, SpellPort.Planned, _ => null, attackPort.PortBehaviorTarget, bullets.Port,
+                    id => spEffects?.Port(id) ?? -1, new Dictionary<int, int>()).Write(ctx);
+                SpellPort.Applied = true;
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                Console.WriteLine($"spells: rows not added ({e.GetType().Name}: {e.Message})");
+            }
         }
         // A build whose effect port never ran (the moveset port failed first) leaves the ported visual rows without
         // effects rather than waiting for IDs that never come.
@@ -363,6 +381,7 @@ public static class Commands
           regulation.bin                     Elden Ring params plus the ported DS3 weapons (IDs 80000000+)
                                              and a new shop lineup (130000+) for Merchant Kalé
           msg\engus\item_dlc02.msgbnd.dcx    names and descriptions of the ported weapons
+                                             and DS3's spells (Magic + goods 3000000 + DS3 ID/1000, also sold by Kalé)
           script\talk\*.talkesdbnd.dcx       Kalé's talk scripts, opening the new shop lineup
           parts\wp_a_9NNN(_l).partsbnd.dcx    ported weapon models (and low-detail versions)
           material\allmaterial_dlc02...       materials for the ported models

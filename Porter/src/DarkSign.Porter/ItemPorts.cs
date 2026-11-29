@@ -68,6 +68,7 @@ public static class ItemPorts
     public static readonly List<(string Name, Action<ItemPortRun> Run)> Steps =
     [
         ("armour", ArmourPort.Run),
+        ("spells", SpellPort.Step),
     ];
 
     /// <summary>
