@@ -9,6 +9,7 @@ public static partial class MapPortChecks
     public static IEnumerable<(string Name, Action Test)> BossChecks()
     {
         yield return ("bosses: a talking boss and its other stages in the boss group are bosses, the same body elsewhere is a person", BossTalkers);
+        yield return ("boss arenas: fights started by the map's own event or entered without one are found from the fog wall and music calls (Smouldering Lake)", BossOtherStarts);
         yield return ("boss arenas: found from DS3's boss fight calls, named, landing in the arena, with the fight's own events", BossArenaFind);
         yield return ("boss arenas: placed only where the boss was placed, with a fresh arrival point, IDs moved to the slot", BossArenaPlace);
         yield return ("boss arenas: flags the fight's events turn on are reset with them, literal or passed in (Deacons' phase flag)", BossFightFlags);
@@ -84,6 +85,27 @@ public static partial class MapPortChecks
         Expect(map.FindPerson(new("c6020", 602002, "Sister Friede", false, true)) is null, "the chapel Friede must not become the boss row");
         Expect(map.FindPerson(new("c6020", 602000, "Sister Friede", true, true))?.NpcParam == 61000010, "a boss stage finds its own row");
         Expect(map.FindPerson(new("c1400", 140000, "Fire Keeper", false, true))?.Model == "c7001", "a model-only row still serves a person");
+    }
+
+    private static void BossOtherStarts()
+    {
+        var script = new EMEVD();
+        var e = new EMEVD.Event(0);
+        // The Old Demon King: the map's own start event, a fog wall and music. Wolnir: a fog wall and music only.
+        e.Instructions.Add(new EMEVD.Instruction(2000, 0, new object[] { 0, 13805857u, 13800830, 3801830, 3802830, 13805835, 3801830, 3800830 }));
+        e.Instructions.Add(new EMEVD.Instruction(2000, 6, new object[] { 20005831, 13800830, 13805835, 13805836, 3802830, 3804831, 3804832, 13805832 }));
+        e.Instructions.Add(new EMEVD.Instruction(2000, 6, new object[] { 20005810, 13800830, 3801830, 3802830, 10000 }));
+        e.Instructions.Add(new EMEVD.Instruction(2000, 6, new object[] { 20005831, 13800800, 13805805, 13805806, 3802806, 3804801, 3804802, 13805802 }));
+        e.Instructions.Add(new EMEVD.Instruction(2000, 6, new object[] { 20005810, 13800800, 3801800, 3802800, 10000 }));
+        // A fog wall with no music (a side door) and an ordinary event call are not fights.
+        e.Instructions.Add(new EMEVD.Instruction(2000, 6, new object[] { 20005810, 13800825, 3801890, 3802896, 10000 }));
+        e.Instructions.Add(new EMEVD.Instruction(2000, 0, new object[] { 0, 13805900u, 13800500, 3801830, 3802830, 13805835, 0, 0 }));
+        script.Events.Add(e);
+        var starts = BossArenas.OtherStarts(script, []);
+        Expect(starts.Count == 2, $"{starts.Count} starts");
+        Expect(starts[0].SequenceEqual(new[] { 13800830, 3801830, 3802830, 13805835, 3801830, 3800830, 0, 0 }), "own start event: " + string.Join(",", starts[0]));
+        Expect(starts[1].SequenceEqual(new[] { 13800800, 3801800, 3802800, 13805805, 3801800, 0, 0, 0 }), "fog wall and music: " + string.Join(",", starts[1]));
+        Expect(BossArenas.OtherStarts(script, [[13800830, 0, 0, 0, 0, 0, 0, 0]]).Count == 1, "a fight the common event already starts is not found twice");
     }
 
     private static void BossArenaFind()
