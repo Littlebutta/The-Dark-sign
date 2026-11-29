@@ -834,6 +834,9 @@ public static partial class CutscenePort
         /// <summary>Cuts whose offset moved by the place of the DS3 collision it is measured from, and those collisions (<see cref="CutsceneAnchor"/>).</summary>
         public int AnchoredCuts;
         public SortedSet<string> Anchors { get; } = new(StringComparer.Ordinal);
+        /// <summary>Cuts, and those that name the collision they are drawn from, with those collisions (<see cref="CutsceneHitParts"/>).</summary>
+        public int Cuts, HitPartCuts;
+        public SortedSet<string> HitParts { get; } = new(StringComparer.Ordinal);
         /// <summary>Effect events pointed at a converted DS3 effect, and ones left out because theirs didn't convert.</summary>
         public int EffectsMapped, EffectsLeftOut;
         public SortedSet<int> EffectsMissing { get; } = [];
@@ -912,9 +915,11 @@ public static partial class CutscenePort
     /// <param name="cast">The map's <see cref="CutsceneCast.Resolver"/> (DS3 part name -> the Elden Ring name, null = no
     /// Elden Ring model). Given, it renames parts, leaves out what Elden Ring can't load and lays the cut files out as
     /// Elden Ring's (<see cref="CutsceneCast"/>); null converts without it.</param>
+    /// <param name="collisions">Whether the ported map has a collision part of this name ("h995000"): each cut then names
+    /// the collision DS3 cast in it as the one it is drawn from (<see cref="CutsceneHitParts"/>); null adds none.</param>
     public static (BND4 Binder, BinderStats Stats) ConvertBinder(BND4 ds3, string ds3Name, string erName, Func<string, string?> rename,
         MapId ds3Map, MapId erMap, ErSide side, Action<MQB>? sound = null, Func<string, string?>? cast = null, Func<int, int?>? effects = null,
-        Func<string, (Vector3 Position, Vector3 Rotation)?>? placed = null)
+        Func<string, (Vector3 Position, Vector3 Rotation)?>? placed = null, Func<string, bool>? collisions = null)
     {
         var stats = new BinderStats();
         var bnd = new BND4
@@ -941,10 +946,18 @@ public static partial class CutscenePort
             // is measured from (CutsceneAnchor).
             if (placed is not null)
                 stats.AnchoredCuts += CutsceneAnchor.Apply(mqb, CutsceneAnchor.PartsOfCuts(ds3, CutsceneCast.CutFiles(mqb)), placed, stats.Anchors);
+            // Before the cast leaves DS3's collisions out: which one each cut is drawn from (CutsceneHitParts).
+            var drawnFrom = collisions is null ? null : CutsceneHitParts.CastCollisions(mqb, ds3Map);
             if (cast is not null)
             {
                 cutFiles = CutsceneCast.CutFiles(mqb);
                 CutsceneCast.Remove(mqb, CutsceneCast.Unplayable(mqb, cast, stats.Cast, stats.Draw.ErResources));
+            }
+            // Before the timeline is conformed: Elden Ring's own event naming that collision, in every cut.
+            if (drawnFrom is not null)
+            {
+                stats.Cuts += mqb.Cuts.Count;
+                stats.HitPartCuts += CutsceneHitParts.Add(mqb, drawnFrom, ds3Map, collisions!, stats.HitParts);
             }
             stats.Mqb.Add(ConvertMqb(mqb, ds3Name, erName, names, ds3Map, erMap, side.Catalog, side.Shape));
             if (cast is not null)
@@ -989,7 +1002,11 @@ public static partial class CutscenePort
     // ---------------------------------------------------------------- the port
 
     /// <summary>One ported map: its slot and the map port's DS3 -> Elden Ring part names.</summary>
-    public sealed record MapInput(MapSlots.Slot Slot, IReadOnlyDictionary<string, string> PartNames);
+    public sealed record MapInput(MapSlots.Slot Slot, IReadOnlyDictionary<string, string> PartNames)
+    {
+        /// <summary>The names of the collision parts the ported map kept ("h995000"), or null when not known.</summary>
+        public IReadOnlySet<string>? Collisions { get; init; }
+    }
 
     /// <summary>
     /// A name lookup for one map: the map port's part names, and a renamed part's model where a name is only the
@@ -1131,6 +1148,7 @@ public static partial class CutscenePort
         lines.Add($"cast: parts resolved to Elden Ring models (map part names, {(chrMap is null ? "no enemy model list" : "the enemy port's model list")}, "
                   + $"{assets.Count} object port assets); DS3 draw settings and unplayed cut files left out");
         var ds3Msbs = new Dictionary<MapId, MSB3>();
+        int hitPartCuts = 0, allCuts = 0;
         foreach (var map in maps.Where(m => !m.Slot.Probe))
         {
             var rename = Renamer(map.PartNames);
@@ -1165,7 +1183,11 @@ public static partial class CutscenePort
                     if (!ds3Msbs.TryGetValue(map.Slot.Ds3, out var placedMsb))
                         ds3Msbs[map.Slot.Ds3] = placedMsb = MSB3.Read(ds3.Read(MapPorter.MsbPath(map.Slot.Ds3)));
                     var (bnd, stats) = ConvertBinder(source, name, erName, rename, map.Slot.Ds3, map.Slot.Er, side, prepare, cast, effects,
-                        CutsceneAnchor.Placed(placedMsb, map.Slot.Ds3));
+                        CutsceneAnchor.Placed(placedMsb, map.Slot.Ds3), map.Collisions is { } kept ? kept.Contains : null);
+                    hitPartCuts += stats.HitPartCuts;
+                    allCuts += stats.Cuts;
+                    if (stats.Cuts > stats.HitPartCuts && map.Collisions is not null)
+                        lines.Add($"{name} -> {erName}: {stats.Cuts - stats.HitPartCuts} of {stats.Cuts} cuts name no collision to be drawn from (DS3 casts none the ported map has)");
                     if (stats.AnchoredCuts > 0)
                         lines.Add($"{name} -> {erName}: {stats.AnchoredCuts} cut offsets moved by where DS3's map places the collision they are measured from ({string.Join(", ", stats.Anchors)})");
                     // The bank first: the timeline keeps only the sounds it holds.
@@ -1226,6 +1248,9 @@ public static partial class CutscenePort
             if (anchors.Count > 0)
                 lines.Add(PlaceAnchors(ctx, map.Slot.Er, anchors));
         }
+
+        if (allCuts > 0)
+            lines.Add($"drawn from: {hitPartCuts} of {allCuts} cuts name the collision DS3 cast in them (Elden Ring's HitPartsSpecified event)");
 
         // The map each cutscene is placed against. Without its row the cutscene isn't played; if the rows can't be
         // written, the scripts must not play the cutscenes either.

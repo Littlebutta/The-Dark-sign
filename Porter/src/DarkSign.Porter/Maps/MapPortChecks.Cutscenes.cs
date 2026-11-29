@@ -26,7 +26,54 @@ public static partial class MapPortChecks
         yield return ("cutscenes: a DS3 light set hung on one part (183/187) becomes Elden Ring's one-part light set (199) and stays off the scene", CutscenePartLights);
         yield return ("cutscenes: an object a DS3 cutscene animates by bones keeps a skeleton of its model nodes", CutsceneNodeSkeleton);
         yield return ("cutscenes: a cut's offset moves by where DS3's map places the collision it is measured from (Twin Princes' intro outside the hall, 1.0.735)", CutsceneAnchors);
+        yield return ("cutscenes: each cut names the collision DS3 cast in it as the one it is drawn from (Twin Princes' intro: no hall in its second cut, 1.0.739)", CutsceneHitPartEvents);
         yield return ("cutscenes: Clear played cutscenes lists each cutscene's seen flags (set and checked by its event, parameters followed) and its event's own flag", CutsceneReplayFlags);
+    }
+
+    private static void CutsceneHitPartEvents()
+    {
+        var mqb = new MQB { Version = MQB.MQBVersion.DarkSouls3, Name = "s34_01_0010", Framerate = 30, ResourceDirectory = "", Resources = [], Cuts = [] };
+        mqb.Resources.Add(new MQB.Resource { Name = "c5250_0000", ParentIndex = -1, Unk48 = 1, Path = "", Parameters = [] });
+        mqb.Resources.Add(new MQB.Resource { Name = "h34_01_00_00_995000", ParentIndex = -1, Unk48 = 1, Path = "", Parameters = [] });
+        mqb.Resources.Add(new MQB.Resource { Name = "h34_01_00_00_000100", ParentIndex = -1, Unk48 = 1, Path = "", Parameters = [] });
+        mqb.Resources.Add(new MQB.Resource { Name = "h30_00_00_00_995000", ParentIndex = -1, Unk48 = 1, Path = "", Parameters = [] });
+        MQB.Cut Cut(string name, int duration, params int[] resources)
+        {
+            var cut = new MQB.Cut { Name = name, Duration = duration, Timelines = [] };
+            foreach (var r in resources)
+            {
+                var tl = new MQB.Timeline { Unk10 = -1 };
+                tl.Events.Add(new MQB.Event { ID = cut.Timelines.Count + 1, ResourceIndex = r, Duration = duration, Unk08 = cut.Timelines.Count, Unk28 = -1 });
+                cut.Timelines.Add(tl);
+            }
+            return cut;
+        }
+        // The cutscene collision; one the ported map lacks; another map's collision; no collision.
+        mqb.Cuts.AddRange([Cut("cut0010", 279, 0, 1), Cut("cut0020", 216, 0, 2), Cut("cut0030", 209, 3), Cut("cut0040", 259, 0)]);
+        var map = new MapId(34, 1, 0, 0);
+        var cast = CutsceneHitParts.CastCollisions(mqb, map);
+        Expect(cast.Count == 2 && cast[mqb.Cuts[0]] == "h34_01_00_00_995000" && cast[mqb.Cuts[1]] == "h34_01_00_00_000100",
+            "each cut's cast collision of its own map is found; another map's collision and other parts are not one");
+        Expect(CutsceneHitParts.Number("h995000") == 995000 && CutsceneHitParts.Number("h020000") == 20000 && CutsceneHitParts.Number("c5250_0000") is null,
+            "a collision part's number is its name's digits (Elden Ring's h020000 is 20000)");
+        var links = CutsceneTimelineLinks.Take(mqb);
+        var named = new SortedSet<string>();
+        int added = CutsceneHitParts.Add(mqb, cast, map, new HashSet<string> { "h995000" }.Contains, named);
+        Expect(added == 1 && named.SetEquals(["h995000"]), $"only a collision the ported map has is named ({added})");
+        var resource = mqb.Resources.FindIndex(r => r.Unk48 == CutsceneHitParts.Kind);
+        Expect(resource == 4 && mqb.Resources[resource].Name == "HitPartsSpecified_1" && mqb.Resources[resource].ParentIndex == -1, "one resource of Elden Ring's kind 237");
+        var line = mqb.Cuts[0].Timelines[^1];
+        var ev = line.Events.Single();
+        Expect(mqb.Cuts[0].Timelines.Count == 3 && ev.ResourceIndex == resource && ev.StartFrame == 0 && ev.Duration == 279 && ev.Unk18 == 101 && ev.Unk1C == 101
+               && ev.Transforms.Count == 1 && ev.ID == 3, "its event runs the cut's whole length, shaped like Elden Ring's, under a new event number");
+        Expect(string.Join(",", line.Parameters.Select(p => p.Name)) == "areaNo,blockNo,mapNo,altNo,HitParts" && line.Parameters[^1].Value is uint n && n == 995000
+               && line.Parameters.Take(4).All(p => p.Value is sbyte v && v == -1), "its timeline names the cutscene's own map (-1) and the collision's number");
+        Expect(mqb.Cuts.Skip(1).All(c => c.Timelines.SelectMany(t => t.Events).All(e => e.ResourceIndex != resource)), "the other cuts get none");
+        CutsceneTimelineLinks.Relink(mqb, links);
+        Expect(ev.Unk08 == 2 && ev.Unk28 == -1 && line.Unk10 == -1, "it is numbered as its own timeline and hangs on nothing");
+        Expect(CutsceneHitParts.Add(mqb, cast, map, _ => true) == 1 && mqb.Cuts[0].Timelines.Count == 3, "a cut that names one keeps it; a rerun adds only what is missing");
+        var again = MQB.Read(mqb.Write());
+        Expect(again.Cuts[0].Timelines[^1].Parameters[^1].Value is uint back && back == 995000, "the timeline reads back with the collision's number");
     }
 
     private static void CutsceneAnchors()
