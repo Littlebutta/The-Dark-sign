@@ -1,0 +1,92 @@
+﻿map-diag stand-ins, every ported DS3 map; porter built from claude/project-thread-2zbwup 6b9e355; run 2026-11-28 17:58 local, 254.8 s in all (4.0 s opening DS3's archives), exit 0, no FAILED lines
+
+=== m40_00_00_00 -> m45_00_00_00   run time 18.2 s
+low-detail stand-ins: 0 left out, 9 kept; far views: 0 left out
+stand-ins measured on their surface: 0 (0 left out, 0 kept and cut, 0 kept whole)
+
+=== m30_00_00_00 -> m45_01_00_00   run time 22.7 s
+low-detail stand-ins: 11 left out, 36 kept (left out: m900060_6000, m900065_4000, m900070_1000, m900080_1000, m900200_1000, m900203_1000, m900220_5000, m900240, m904000_9500, m980006_9500, m980016_9500); far views: 0 left out
+stand-ins measured on their surface: 11 (1 left out, 7 kept and cut, 3 kept whole)
+  m900060_6000: 99% of its surface (6,446 of 6,458 triangles) lies on 268 detailed pieces DS3 never draws with it; a stand-in, left out
+  m900065_4000: 46% of its surface (3,468 of 18,537 triangles) lies on 674 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m900070_1000: 36% of its surface (5,415 of 12,515 triangles) lies on 200 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m900080_1000: 2% of its surface (745 of 4,669 triangles) lies on 685 detailed pieces DS3 never draws with it; kept whole
+  m900200_1000: 2% of its surface (3,910 of 55,898 triangles) lies on 8 detailed pieces DS3 never draws with it; kept whole
+  m900203_1000: 33% of its surface (11,752 of 24,388 triangles) lies on 1142 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m900220_5000: 26% of its surface (3,834 of 16,170 triangles) lies on 168 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m900240: 81% of its surface (23,915 of 28,967 triangles) lies on 289 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m904000_9500: 0% of its surface (7 of 19,887 triangles) lies on 1323 detailed pieces DS3 never draws with it; kept whole
+  m980006_9500: 44% of its surface (4,590 of 9,163 triangles) lies on 737 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m980016_9500: 27% of its surface (7,522 of 25,588 triangles) lies on 50 detailed pieces DS3 never draws with it; kept, that part cut from its model
+
+=== m31_00_00_00 -> m45_02_00_00   run time 27.0 s
+low-detail stand-ins: 2 left out, 2 kept (left out: m903300_9500, m903410_9500); far views: 0 left out; backdrops kept: 3 (m901000_9500 from h023000, m903200_9500 from h023000, m903400_9500 from h023000)
+stand-ins measured on their surface: 2 (0 left out, 2 kept and cut, 0 kept whole)
+  m903300_9500: 3% of its surface (8,827 of 62,064 triangles) lies on 3334 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m903410_9500: 78% of its surface (46,889 of 54,421 triangles) lies on 1119 detailed pieces DS3 never draws with it; kept, that part cut from its model
+
+=== m45_00_00_00 -> m19_70_00_00   run time 13.0 s
+low-detail stand-ins: 0 left out, 0 kept; far views: 0 left out
+stand-ins measured on their surface: 0 (0 left out, 0 kept and cut, 0 kept whole)
+
+=== m30_01_00_00 -> m45_03_00_00   run time 9.6 s
+low-detail stand-ins: 0 left out, 60 kept; far views: 0 left out
+stand-ins measured on their surface: 0 (0 left out, 0 kept and cut, 0 kept whole)
+
+=== m33_00_00_00 -> m45_04_00_00   run time 26.4 s
+low-detail stand-ins: 3 left out, 3 kept (left out: m900430_2000, m900470_2000, m903420_2000); far views: 15 left out (m331003_1096, m331003_1098, m331003_1104, m900110_2000, m900120_2000, m900130_2000, m900135_2000, m900140_2000, m900150_2000, m900330_2000, m900370_2000, m900440_2000, m900450_2000, m900460_2000, m903200_2000); backdrops kept: 1 (m900190_2000 from h002200_1000/h002300_1000/h002400_1000/h002900)
+stand-ins measured on their surface: 3 (1 left out, 2 kept and cut, 0 kept whole)
+  m900430_2000: 98% of its surface (6,562 of 7,344 triangles) lies on 13 detailed pieces DS3 never draws with it; a stand-in, left out
+  m900470_2000: 9% of its surface (15,737 of 59,388 triangles) lies on 104 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m903420_2000: 6% of its surface (6,552 of 49,425 triangles) lies on 24 detailed pieces DS3 never draws with it; kept, that part cut from its model
+
+=== m35_00_00_00 -> m45_05_00_00   run time 23.6 s
+low-detail stand-ins: 0 left out, 7 kept; far views: 3 left out (m000101_6000, m000621_5000, m008590_5000)
+stand-ins measured on their surface: 0 (0 left out, 0 kept and cut, 0 kept whole)
+
+=== m38_00_00_00 -> m38_10_00_00   run time 10.5 s
+low-detail stand-ins: 0 left out, 0 kept; far views: 3 left out (m002000_5000, m002019_5000, m002995_5000); backdrops kept: 1 (m002060_5000 from h001000/h001001/h001900/h009000/h014500/h016000/h016100/h016101/h016102/h016103/h016104/h016105/h016106/h016200/h016300/h016400/h016401/h016402/h018000/h018100/h018101/h018102)
+stand-ins measured on their surface: 0 (0 left out, 0 kept and cut, 0 kept whole)
+
+=== m37_00_00_00 -> m38_11_00_00   run time 8.6 s
+low-detail stand-ins: 0 left out, 1 kept; far views: 3 left out (m008511_6000, m012700_6000, m012710_6000)
+stand-ins measured on their surface: 0 (0 left out, 0 kept and cut, 0 kept whole)
+
+=== m39_00_00_00 -> m38_12_00_00   run time 12.0 s
+low-detail stand-ins: 0 left out, 0 kept; far views: 0 left out; backdrops kept: 2 (m008900_3000 from h000021/h000022/h000025/h020010, m012510_3000 from h000021/h000022/h000025/h020010)
+stand-ins measured on their surface: 0 (0 left out, 0 kept and cut, 0 kept whole)
+
+=== m34_01_00_00 -> m38_13_00_00   run time 17.0 s
+low-detail stand-ins: 4 left out, 11 kept (left out: m900285_9000, m980010_9000, m999700_9100, m999710_1000); far views: 2 left out (m102661_1007, m106200_1000)
+stand-ins measured on their surface: 4 (0 left out, 4 kept and cut, 0 kept whole)
+  m900285_9000: 31% of its surface (1,400 of 4,082 triangles) lies on 133 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m980010_9000: 63% of its surface (6,690 of 9,541 triangles) lies on 117 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m999700_9100: 13% of its surface (3 of 20 triangles) lies on 982 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m999710_1000: 70% of its surface (51 of 68 triangles) lies on 110 detailed pieces DS3 never draws with it; kept, that part cut from its model
+
+=== m32_00_00_00 -> m38_14_00_00   run time 27.0 s
+low-detail stand-ins: 10 left out, 0 kept (left out: m910000_1000, m910001_1000, m910002_1000, m910003_1000, m910004_1000, m910005_1000, m910010_3000, m910011_3000, m910012_3000, m910013_3000); far views: 1 left out (m910006_1000)
+stand-ins measured on their surface: 10 (4 left out, 6 kept and cut, 0 kept whole)
+  m910000_1000: 69% of its surface (6,438 of 8,499 triangles) lies on 273 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m910001_1000: 64% of its surface (17,021 of 22,057 triangles) lies on 479 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m910002_1000: 72% of its surface (17,511 of 22,396 triangles) lies on 229 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m910003_1000: 56% of its surface (4,406 of 15,203 triangles) lies on 622 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m910004_1000: 43% of its surface (19,102 of 24,476 triangles) lies on 718 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m910005_1000: 82% of its surface (20,782 of 35,180 triangles) lies on 418 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m910010_3000: 100% of its surface (34,844 of 34,844 triangles) lies on 57 detailed pieces DS3 never draws with it; a stand-in, left out
+  m910011_3000: 100% of its surface (32,069 of 32,069 triangles) lies on 90 detailed pieces DS3 never draws with it; a stand-in, left out
+  m910012_3000: 98% of its surface (39,112 of 39,420 triangles) lies on 112 detailed pieces DS3 never draws with it; a stand-in, left out
+  m910013_3000: 100% of its surface (62,982 of 62,982 triangles) lies on 101 detailed pieces DS3 never draws with it; a stand-in, left out
+
+=== m41_00_00_00 -> m38_15_00_00   run time 7.4 s
+low-detail stand-ins: 0 left out, 150 kept; far views: 1 left out (m903000_9000)
+stand-ins measured on their surface: 0 (0 left out, 0 kept and cut, 0 kept whole)
+
+=== m50_00_00_00 -> m11_70_00_00   run time 9.2 s
+low-detail stand-ins: 0 left out, 711 kept; far views: 0 left out; backdrops kept: 1 (m040001_3000 from h012100/h012200)
+stand-ins measured on their surface: 0 (0 left out, 0 kept and cut, 0 kept whole)
+
+=== m51_00_00_00 -> m11_72_00_00   run time 18.6 s
+low-detail stand-ins: 0 left out, 1 kept; far views: 20 left out (m000010_9092, m000010_9097, m040020_7147, m080300_9500, m080301_9500, m085000_3000, m085010_3000, m085020_3000, m085030_3000, m085040_3000, m086000_9000, m086010_9000, m090010_9500, m090020_9500, m090030_9500, m090040_9500, m090050_9500, m090051_9500, m090052_9500, m090053_9500); backdrops kept: 2 (m000014_9000 from h014500, m040001_7000 from h010200/h012100/h012101/h012102/h012103/h012104)
+stand-ins measured on their surface: 0 (0 left out, 0 kept and cut, 0 kept whole)
+

@@ -1,0 +1,32 @@
+=== m34_01_00_00 -> m38_13_00_00
+2848 map pieces, 430 models read, 0 not in the archives, 2 helper pieces not judged
+13,996 walkable floor cells (a far view standing around every collision that shows it is a room's backdrop)
+low-detail stand-ins: 4 left out, 11 kept (left out: m900285_9000, m980010_9000, m999700_9100, m999710_1000); far views: 2 left out (m102661_1007, m106200_1000)
+  far view m102450_1000: kept (149434 vertices, drawn from 14 collisions, 40 detailed pieces with 333399 vertices inside it never drawn with it, of 5753447 detailed vertices inside it; the detail it is never drawn with has less than 10 times its vertices, so it is not a stand-in for it)
+  far view m102490_1000: kept (53050 vertices, drawn from 12 collisions, 169 detailed pieces with 1107007 vertices inside it never drawn with it, of 3727067 detailed vertices inside it; DS3 draws it together with most of the detail inside it)
+  far view m102661_1007: left out (7662 vertices, drawn from 6 collisions, 24 detailed pieces with 149848 vertices inside it never drawn with it, of 157725 detailed vertices inside it; DS3 draws it only from where the detail it covers is not drawn)
+  far view m102662_1011: kept (2037 vertices, drawn from 2 collisions, 34 detailed pieces with 245336 vertices inside it never drawn with it, of 823774 detailed vertices inside it; DS3 draws it together with most of the detail inside it)
+  far view m103000_1000: kept (140 vertices, drawn from 18 collisions, 18 detailed pieces with 168369 vertices inside it never drawn with it, of 797004 detailed vertices inside it; DS3 draws it together with most of the detail inside it)
+  far view m103010_1000: kept (75749 vertices, drawn from 12 collisions, 16 detailed pieces with 152610 vertices inside it never drawn with it, of 2828463 detailed vertices inside it; the detail it is never drawn with has less than 10 times its vertices, so it is not a stand-in for it)
+  far view m103300_1018: kept (68651 vertices, drawn from 13 collisions, 21 detailed pieces with 230559 vertices inside it never drawn with it, of 283558 detailed vertices inside it; the detail it is never drawn with has less than 10 times its vertices, so it is not a stand-in for it)
+  far view m106200_1000: left out (1438 vertices, drawn from 5 collisions, 54 detailed pieces with 634885 vertices inside it never drawn with it, of 897509 detailed vertices inside it; DS3 draws it only from where the detail it covers is not drawn)
+  stand-in m900270_9000: kept (49886 vertices, drawn from 57 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  stand-in m900271_9000: kept (26830 vertices, drawn from 24 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  stand-in m900274_9000: kept (12224 vertices, drawn from 0 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no collision draws it, so nothing to compare)
+  stand-in m900281_9000: kept (11424 vertices, drawn from 53 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  stand-in m900282_9000: kept (62497 vertices, drawn from 57 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  stand-in m900283_9000: kept (56375 vertices, drawn from 57 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  stand-in m900285_9000: left out (6815 vertices, drawn from 33 collisions, 98 detailed pieces with 1007569 vertices inside it never drawn with it; DS3 shows it only where the detailed pieces are not drawn)
+  stand-in m980002_9000: kept (79054 vertices, drawn from 57 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  stand-in m980004_9000: kept (65513 vertices, drawn from 57 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  stand-in m980006_9000: kept (9010 vertices, drawn from 57 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  stand-in m980008_9000: kept (57538 vertices, drawn from 57 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  stand-in m980009_9000: kept (44004 vertices, drawn from 57 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  stand-in m980010_9000: left out (17008 vertices, drawn from 33 collisions, 48 detailed pieces with 682486 vertices inside it never drawn with it; DS3 shows it only where the detailed pieces are not drawn)
+  stand-in m999700_9100: left out (30 vertices, drawn from 7 collisions, 752 detailed pieces with 6673758 vertices inside it never drawn with it; DS3 shows it only where the detailed pieces are not drawn)
+  stand-in m999710_1000: left out (90 vertices, drawn from 11 collisions, 45 detailed pieces with 1445951 vertices inside it never drawn with it; DS3 shows it only where the detailed pieces are not drawn)
+stand-ins measured on their surface: 4 (0 left out, 4 kept and cut, 0 kept whole)
+  m900285_9000: 31% of its surface (1,400 of 4,082 triangles) lies on 133 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m980010_9000: 63% of its surface (6,690 of 9,541 triangles) lies on 117 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m999700_9100: 13% of its surface (3 of 20 triangles) lies on 982 detailed pieces DS3 never draws with it; kept, that part cut from its model
+  m999710_1000: 70% of its surface (51 of 68 triangles) lies on 110 detailed pieces DS3 never draws with it; kept, that part cut from its model

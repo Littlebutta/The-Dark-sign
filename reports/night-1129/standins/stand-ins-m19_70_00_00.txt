@@ -1,0 +1,7 @@
+=== m45_00_00_00 -> m19_70_00_00
+5891 map pieces, 458 models read, 0 not in the archives, 2 helper pieces not judged
+61,768 walkable floor cells (a far view standing around every collision that shows it is a room's backdrop)
+low-detail stand-ins: 0 left out, 0 kept; far views: 0 left out
+  far view m002110_6000: kept (45155 vertices, drawn from 61 collisions, 38 detailed pieces with 101445 vertices inside it never drawn with it, of 23843797 detailed vertices inside it; the detail it is never drawn with has less than 10 times its vertices, so it is not a stand-in for it)
+  far view m006200_6000: kept (5147 vertices, drawn from 61 collisions, 50 detailed pieces with 188953 vertices inside it never drawn with it, of 1546659 detailed vertices inside it; DS3 draws it together with most of the detail inside it)
+stand-ins measured on their surface: 0 (0 left out, 0 kept and cut, 0 kept whole)

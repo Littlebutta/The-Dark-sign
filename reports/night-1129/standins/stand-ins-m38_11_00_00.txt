@@ -1,0 +1,15 @@
+=== m37_00_00_00 -> m38_11_00_00
+6635 map pieces, 583 models read, 0 not in the archives, 3 helper pieces not judged
+48,038 walkable floor cells (a far view standing around every collision that shows it is a room's backdrop)
+low-detail stand-ins: 0 left out, 1 kept; far views: 3 left out (m008511_6000, m012700_6000, m012710_6000)
+  far view m000023_6000: kept (1660 vertices, drawn from 4 collisions, 20 detailed pieces with 109736 vertices inside it never drawn with it, of 602440 detailed vertices inside it; DS3 draws it together with most of the detail inside it)
+  far view m000741_6000: kept (18075 vertices, drawn from 17 collisions, 28 detailed pieces with 86466 vertices inside it never drawn with it, of 2182080 detailed vertices inside it; the detail it is never drawn with has less than 10 times its vertices, so it is not a stand-in for it)
+  far view m008511_6000: left out (67 vertices, drawn from 4 collisions, 1780 detailed pieces with 9136591 vertices inside it never drawn with it, of 11860374 detailed vertices inside it; DS3 draws it only from where the detail it covers is not drawn)
+  far view m008513_6000: kept (32 vertices, drawn from 10 collisions, 50 detailed pieces with 283970 vertices inside it never drawn with it, of 666071 detailed vertices inside it; DS3 draws it together with most of the detail inside it)
+  far view m008900_6000: kept (1200 vertices, drawn from 25 collisions, 1047 detailed pieces with 4311177 vertices inside it never drawn with it, of 35978889 detailed vertices inside it; DS3 draws it together with most of the detail inside it)
+  far view m008901_6000: kept (525 vertices, drawn from 20 collisions, 812 detailed pieces with 3387867 vertices inside it never drawn with it, of 28888060 detailed vertices inside it; DS3 draws it together with most of the detail inside it)
+  stand-in m011055_8000: kept (10280 vertices, drawn from 55 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  far view m012200_8000: kept (60380 vertices, drawn from 19 collisions, 20 detailed pieces with 51720 vertices inside it never drawn with it, of 164960 detailed vertices inside it; the detail it is never drawn with has less than 10 times its vertices, so it is not a stand-in for it)
+  far view m012700_6000: left out (31314 vertices, drawn from 30 collisions, 514 detailed pieces with 4922321 vertices inside it never drawn with it, of 7429585 detailed vertices inside it; DS3 draws it only from where the detail it covers is not drawn)
+  far view m012710_6000: left out (35028 vertices, drawn from 30 collisions, 166 detailed pieces with 1811905 vertices inside it never drawn with it, of 1876205 detailed vertices inside it; DS3 draws it only from where the detail it covers is not drawn)
+stand-ins measured on their surface: 0 (0 left out, 0 kept and cut, 0 kept whole)

@@ -1,0 +1,15 @@
+=== m40_00_00_00 -> m45_00_00_00
+4057 map pieces, 337 models read, 0 not in the archives, 2 helper pieces not judged
+16,136 walkable floor cells (a far view standing around every collision that shows it is a room's backdrop)
+low-detail stand-ins: 0 left out, 9 kept; far views: 0 left out
+  far view m004621_1000: kept (50680 vertices, drawn from 13 collisions, 20 detailed pieces with 136528 vertices inside it never drawn with it, of 1103146 detailed vertices inside it; the detail it is never drawn with has less than 10 times its vertices, so it is not a stand-in for it)
+  stand-in m900220_9001: kept (118234 vertices, drawn from 25 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  stand-in m900260_9000: kept (1673 vertices, drawn from 25 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  stand-in m900281_9000: kept (139053 vertices, drawn from 25 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  stand-in m900282_9000: kept (99489 vertices, drawn from 25 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  stand-in m900283_9000: kept (59935 vertices, drawn from 25 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  stand-in m900290_9000: kept (76184 vertices, drawn from 25 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  stand-in m902821_9000: kept (177792 vertices, drawn from 24 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  stand-in m902822_9000: kept (56611 vertices, drawn from 24 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+  stand-in m902822_9001: kept (56611 vertices, drawn from 24 collisions, 0 detailed pieces with 0 vertices inside it never drawn with it; no detailed piece stands for it, so it is the only geometry there)
+stand-ins measured on their surface: 0 (0 left out, 0 kept and cut, 0 kept whole)
