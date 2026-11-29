@@ -1,0 +1,184 @@
+== m38_00_0000.gparam.dcx: groups LightSet ParamEditor, FogParamEditor, LightScattering : ParamEditor, Env Map:Editor, SSAO Editor, Setting Info[Yebis], Tone Map[Yebis], Bloom[Yebis], LightShaft[Yebis], Dof[Yebis], Anti-Alias-Editor, MotionBlur-Editor[Yebis], FeedBackBlur-Editor[Yebis], ColorGrading[Yebis], ShadowParam ParamEditor, WaterInteraction-Editor, DominantLightMap:Editor, AOFields - Editor, AOFields Model - Editor, SeaWave:Editor, Snow:Editor, SnowModel:Editor, Glow Filter-Editor, ColorParaffin Filter-Editor, [GS]Lens Simulation, Cloud Shadow:Editor
+  FogParamEditor/Fog-Color: 0=(0.276,0.335,0.366,0.637) 1=(0.498,0.459,0.399,0.849) 2=(1.459,1.358,1.256,0.928) 3=(1.431,1.33,1.223,0.889) 4=(2.837,3.036,3.213,1) 10=(0.873,0.801,0.695,0.468) 11=(0,0,0,1) 15=(0.245,0.368,0.441,0.637) 50=(0.276,0.335,0.366,0.637) 51=(0.276,0.335,0.366,0.637) 300=(0,0,0,1)
+  FogParamEditor/Fog-heightColor: 0=(1,0.952,0.904,0) 1=(1,1,1,0) 2=(0,0,0,1) 3=(0,0,0,0) 4=(0,0,0,1) 10=(1,0.911,0.82,0.454) 11=(0.413,0.629,0.934,0) 15=(1,0.952,0.904,0) 50=(0.761,0.921,1,0.592) 51=(0.059,0.068,0.076,1) 300=(1,0.952,0.904,0)
+  FogParamEditor/Fog-Dist: 0=60 1=266.7 2=327.9 3=278.7 4=311.5 10=300 11=0 15=60 50=60 51=60 300=10
+  FogParamEditor/Fog-heightDist: 0=1 1=508.2 2=0 3=0 4=0 10=10 11=15 15=1 50=1 51=1 300=1
+  FogParamEditor/Fog-DistOffset: 0=10 1=-33.2999 2=-98.4 3=0 4=0 10=0 11=0 15=10 50=10 51=10 300=15
+  FogParamEditor/Fog-HeightOffset: 0=0 1=-23.8 2=0 3=0 4=0 10=-721.2999 11=2000 15=0 50=105 51=65 300=0
+  FogParamEditor/Fog-heightFogDensity: 0=0.1 1=0.1 2=100 3=49.2 4=100 10=5 11=100 15=0.1 50=68.4 51=34.2 300=0.1
+  FogParamEditor/Fog-heightFogIntencity: 0=-10 1=-10 2=0.01 3=0.0203 4=0.01 10=0.2 11=0.01 15=-10 50=0.0146 51=-0.0292 300=-10
+  FogParamEditor/Fog-ToUpper: 0=False 1=False 2=True 3=True 4=True 10=True 11=True 15=False 50=True 51=False 300=False
+  FogParamEditor/Fog-fogAlpha: 0=1 1=1 2=0.71 3=1 4=1 10=0.57 11=0.9 15=0.96 50=1 51=1 300=1
+  FogParamEditor/Fog-fogContrast: 0=0.31 1=0.38 2=0.02 3=0.26 4=0 10=0.6 11=0.2 15=0.77 50=0.31 51=0.35 300=0.2
+== m38_00_0002.gparam.dcx: groups LightSet ParamEditor, FogParamEditor, LightScattering : ParamEditor, Env Map:Editor, SSAO Editor, Setting Info[Yebis], Tone Map[Yebis], Bloom[Yebis], LightShaft[Yebis], Dof[Yebis], Anti-Alias-Editor, MotionBlur-Editor[Yebis], FeedBackBlur-Editor[Yebis], ColorGrading[Yebis], ShadowParam ParamEditor, WaterInteraction-Editor, DominantLightMap:Editor, AOFields - Editor, AOFields Model - Editor, SeaWave:Editor, Snow:Editor, SnowModel:Editor, Glow Filter-Editor, ColorParaffin Filter-Editor, [GS]Lens Simulation, Cloud Shadow:Editor
+  FogParamEditor/Fog-Color: 0=(0.279,0.304,0.324,0.22) 1=(1.352,1.279,1.177,0.936) 2=(1.459,1.358,1.256,0.928) 3=(1.431,1.33,1.223,0.889) 4=(2.837,3.036,3.213,1) 10=(0.873,0.801,0.695,0.468) 11=(0,0,0,1)
+  FogParamEditor/Fog-heightColor: 0=(1,0.952,0.904,0) 1=(1,1,1,0) 2=(0,0,0,1) 3=(0,0,0,0) 4=(0,0,0,1) 10=(1,0.911,0.82,0.454) 11=(0.413,0.629,0.934,0)
+  FogParamEditor/Fog-Dist: 0=60 1=229.5 2=327.9 3=278.7 4=311.5 10=300 11=0
+  FogParamEditor/Fog-heightDist: 0=866.7 1=508.2 2=0 3=0 4=0 10=10 11=15
+  FogParamEditor/Fog-DistOffset: 0=30 1=163.9001 2=-98.4 3=0 4=0 10=0 11=0
+  FogParamEditor/Fog-HeightOffset: 0=0 1=-23.8 2=0 3=0 4=0 10=-721.2999 11=2000
+  FogParamEditor/Fog-heightFogDensity: 0=0.1 1=0.1 2=100 3=49.2 4=100 10=5 11=100
+  FogParamEditor/Fog-heightFogIntencity: 0=-10 1=-10 2=0.01 3=0.0203 4=0.01 10=0.2 11=0.01
+  FogParamEditor/Fog-ToUpper: 0=False 1=False 2=True 3=True 4=True 10=True 11=True
+  FogParamEditor/Fog-fogAlpha: 0=1 1=1 2=0.71 3=1 4=1 10=0.57 11=0.9
+  FogParamEditor/Fog-fogContrast: 0=0.31 1=0.24 2=0.02 3=0.26 4=0 10=0.6 11=0.2
+== m38_00_0100.gparam.dcx: groups LightSet ParamEditor, FogParamEditor, LightScattering : ParamEditor, Env Map:Editor, SSAO Editor, Setting Info[Yebis], Tone Map[Yebis], Bloom[Yebis], LightShaft[Yebis], Dof[Yebis], Anti-Alias-Editor, MotionBlur-Editor[Yebis], FeedBackBlur-Editor[Yebis], ColorGrading[Yebis], ShadowParam ParamEditor, WaterInteraction-Editor, DominantLightMap:Editor, AOFields - Editor, AOFields Model - Editor, SeaWave:Editor, Snow:Editor, SnowModel:Editor, Glow Filter-Editor, ColorParaffin Filter-Editor, [GS]Lens Simulation, Cloud Shadow:Editor
+  FogParamEditor/Fog-Color: 
+  FogParamEditor/Fog-heightColor: 
+  FogParamEditor/Fog-Dist: 
+  FogParamEditor/Fog-heightDist: 
+  FogParamEditor/Fog-DistOffset: 
+  FogParamEditor/Fog-HeightOffset: 
+  FogParamEditor/Fog-heightFogDensity: 
+  FogParamEditor/Fog-heightFogIntencity: 
+  FogParamEditor/Fog-ToUpper: 
+  FogParamEditor/Fog-fogAlpha: 
+  FogParamEditor/Fog-fogContrast: 
+== m38_00_0200.gparam.dcx: groups LightSet ParamEditor, FogParamEditor, LightScattering : ParamEditor, Env Map:Editor, SSAO Editor, Setting Info[Yebis], Tone Map[Yebis], Bloom[Yebis], LightShaft[Yebis], Dof[Yebis], Anti-Alias-Editor, MotionBlur-Editor[Yebis], FeedBackBlur-Editor[Yebis], ColorGrading[Yebis], ShadowParam ParamEditor, WaterInteraction-Editor, DominantLightMap:Editor, AOFields - Editor, AOFields Model - Editor, SeaWave:Editor, Snow:Editor, SnowModel:Editor, Glow Filter-Editor, ColorParaffin Filter-Editor, [GS]Lens Simulation, Cloud Shadow:Editor
+  FogParamEditor/Fog-Color: 0=(0.404,0.384,0.365,0.3)
+  FogParamEditor/Fog-heightColor: 0=(1,0.953,0.906,0)
+  FogParamEditor/Fog-Dist: 0=80
+  FogParamEditor/Fog-heightDist: 0=1
+  FogParamEditor/Fog-DistOffset: 0=10
+  FogParamEditor/Fog-HeightOffset: 0=0
+  FogParamEditor/Fog-heightFogDensity: 0=0.1
+  FogParamEditor/Fog-heightFogIntencity: 0=-10
+  FogParamEditor/Fog-ToUpper: 0=False
+  FogParamEditor/Fog-fogAlpha: 0=1
+  FogParamEditor/Fog-fogContrast: 0=0.45
+== m38_00_0600.gparam.dcx: groups LightSet ParamEditor, FogParamEditor, LightScattering : ParamEditor, Env Map:Editor, SSAO Editor, Setting Info[Yebis], Tone Map[Yebis], Bloom[Yebis], LightShaft[Yebis], Dof[Yebis], Anti-Alias-Editor, MotionBlur-Editor[Yebis], FeedBackBlur-Editor[Yebis], ColorGrading[Yebis], ShadowParam ParamEditor, WaterInteraction-Editor, DominantLightMap:Editor, AOFields - Editor, AOFields Model - Editor, SeaWave:Editor, Snow:Editor, SnowModel:Editor, Glow Filter-Editor, ColorParaffin Filter-Editor, [GS]Lens Simulation, Cloud Shadow:Editor
+  FogParamEditor/Fog-Color: 
+  FogParamEditor/Fog-heightColor: 
+  FogParamEditor/Fog-Dist: 
+  FogParamEditor/Fog-heightDist: 
+  FogParamEditor/Fog-DistOffset: 
+  FogParamEditor/Fog-HeightOffset: 
+  FogParamEditor/Fog-heightFogDensity: 
+  FogParamEditor/Fog-heightFogIntencity: 
+  FogParamEditor/Fog-ToUpper: 
+  FogParamEditor/Fog-fogAlpha: 
+  FogParamEditor/Fog-fogContrast: 
+== m38_00_00_00 collisions: 123
+h001000	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h001001	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h001100	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h001200	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h001300	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h001400	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h001500	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h001600	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h001601	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h001700	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h001800	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h001900	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h002000	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h002100	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h002200	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h002300	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h002400	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h002500	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h002600	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h004000	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h004100	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h004200	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h004300	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h004400	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=01FFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h004500	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=01FFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h004600	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=01FFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h004601	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=01FFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h004700	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h004800	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h004900	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h005000	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h005100	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=01FFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h005200	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=01FFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h005300	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=01FFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h006000	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=0,EnvMapID=0}	SceneGparam{EventIDs=04FFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h006001	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=06FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h006002	Gparam{LightSetID=-1,FogParamID=-1,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h006100	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=0,EnvMapID=0}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h006200	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=0,EnvMapID=0}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h006300	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=0,EnvMapID=0}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h006400	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=0,EnvMapID=0}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h006500	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=0,EnvMapID=0}	SceneGparam{EventIDs=01FFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h006600	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=0,EnvMapID=0}	SceneGparam{EventIDs=01FFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h006700	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=0,EnvMapID=0}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h006800	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=0,EnvMapID=0}	SceneGparam{EventIDs=01FFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h006900	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=0,EnvMapID=0}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h007000	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h009000	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h009100	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h009200	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h009300	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h009400	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h009500	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h009600	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h009700	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h009800	Gparam{LightSetID=-1,FogParamID=-1,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h009900	Gparam{LightSetID=-1,FogParamID=-1,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h010000	Gparam{LightSetID=-1,FogParamID=-1,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h010300	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h010600	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h010700	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h010800	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h010900	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h011000	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h012000	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h012100	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h012200	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h012300	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h012400	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h012500	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h012600	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h012601	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h012700	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h012800	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h012900	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h013000	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h013100	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h013200	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h013300	Gparam{LightSetID=110,FogParamID=300,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h013400	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h013500	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h013600	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h014000	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h014100	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h014200	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h014300	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=01FFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h014400	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=01FFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h014500	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=01FFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h016000	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h016100	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h016101	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h016102	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h016103	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h016104	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h016105	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h016106	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h016200	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h016300	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h016400	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h016401	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h016402	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h018000	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h018100	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h018101	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h018102	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h019000	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h019100	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h019200	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h019300	Gparam{LightSetID=-1,FogParamID=-1,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h019400	Gparam{LightSetID=-1,FogParamID=-1,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h019401	Gparam{LightSetID=-1,FogParamID=-1,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h019600	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h019700	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h019800	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h020000	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h020001	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h020002	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h020003	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=02FFFFFF,Unk40=2}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h020004	Gparam{LightSetID=-1,FogParamID=-1,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h020005	Gparam{LightSetID=-1,FogParamID=-1,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h020006	Gparam{LightSetID=-1,FogParamID=-1,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h020100	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False
+h020101	Gparam{LightSetID=100,FogParamID=0,LightScatteringID=-1,EnvMapID=-1}	SceneGparam{EventIDs=FFFFFFFF,Unk40=-1}	EnvLightMapSpotIndex=-1	MapStudioLayer=4294967295	PointLightShadowSource=False	DisablePointLightEffect=False

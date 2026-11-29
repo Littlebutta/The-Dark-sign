@@ -1,0 +1,22 @@
+== far haze lines (DS3 map from the nearest 'baked light' line above each)
+m40_00_00_00	far haze: DS3 fog 11 hides 0.45 of its far scenery (out to 2633 m), so the fog keeps thickening to 150 m instead of stopping at 75 m
+m30_00_00_00	far haze: DS3 fog 320 hides 0.51 of its far scenery (out to 4000 m), so the fog keeps thickening to 500 m instead of stopping at 140 m
+m31_00_00_00	far haze: DS3 fog 11 hides 0.88 of its far scenery (out to 2000 m), so the fog keeps thickening to 451 m instead of stopping at 65 m
+m45_00_00_00	far haze: DS3 fog 8 hides 0.81 of its far scenery (out to 4000 m), so the fog keeps thickening to 165 m instead of stopping at 70 m
+m30_01_00_00	far haze: DS3 fog 11 hides 0.6 of its far scenery (out to 2300 m), so the fog keeps thickening to 239 m instead of stopping at 60 m
+m35_00_00_00	far haze: DS3 fog 300 hides 0.57 of its far scenery (out to 3533 m), so the fog keeps thickening to 121 m instead of stopping at 40 m
+m41_00_00_00	far haze: DS3 fog 8 hides 1 of its far scenery (out to 2600 m), so the fog keeps thickening to 500 m instead of stopping at 320 m
+m50_00_00_00	far haze: DS3 fog 8 hides 1 of its far scenery (out to 2600 m), so the fog keeps thickening to 500 m instead of stopping at 132 m
+m51_00_00_00	far haze: DS3 fog 8 hides 0.81 of its far scenery (out to 4000 m), so the fog keeps thickening to 500 m instead of stopping at 210 m
+== boss arena lines (m38_00)
+  boss arenas: Old Demon King lands at 303.5 -328.7 -952.1 (8 m from the boss toward area ??_?????? ????, on the boss's floor + 0.5 m), entity 38109970; flags: defeated 38100830, entry 38105835, first encounter 0; 7 fight events and 3 fight flags reset
+  boss arenas: High Lord Wolnir lands at 364.2 -276.9 -680.5 (area ??_????_????? + 1.5 m), entity 38109971; flags: defeated 38100800, entry 38105805, first encounter 0; 9 fight events and 8 fight flags reset; entry set once the player stands in area 38102800
+== darksign_bosses.tsv m38_00 rows
+m38_00_00_00	m38_10_00_00	Catacombs of Carthus / Smouldering Lake	Old Demon King	1039292410
+m38_00_00_00	m38_10_00_00	Catacombs of Carthus / Smouldering Lake	High Lord Wolnir	1039292411
+== FAIL lines
+map-validate: 0 FAIL, 53 WARN
+  FAIL 57 object models not converted: 33 x only effect, decal, water or shadow meshes, which have no Elden Ring material yet; 9 x the objbnd has no animation binder; 7 x not skinned: DS3 pose 0 is left to the plain model; 3 x not skinned: DS3 pose 1 is left to the plain model; 1 x the animation binder has no animation 0
+  music: 49/52 tracks decoded (1098 MB in Mods\ER\darksign_music), 49 lines in darksign_music.tsv; FAIL no DS3 audio for: m350000002, m400000010, m410000010
+validation: 0 FAIL, 53 WARN (Mods\ER\darksign_maps_check.txt)
+effects: left out (conversion failed): 2, e.g. 700014 738204

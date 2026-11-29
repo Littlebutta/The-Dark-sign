@@ -1,0 +1,9 @@
+m40_00_00_00	far haze: DS3 fog 11 hides 0.45 of its far scenery (out to 2633 m), so the fog keeps thickening to 150 m instead of stopping at 75 m
+m30_00_00_00	far haze: DS3 fog 320 hides 0.51 of its far scenery (out to 4000 m), so the fog keeps thickening to 500 m instead of stopping at 140 m
+m31_00_00_00	far haze: DS3 fog 11 hides 0.88 of its far scenery (out to 2000 m), so the fog keeps thickening to 451 m instead of stopping at 65 m
+m45_00_00_00	far haze: DS3 fog 8 hides 0.81 of its far scenery (out to 4000 m), so the fog keeps thickening to 165 m instead of stopping at 70 m
+m30_01_00_00	far haze: DS3 fog 11 hides 0.6 of its far scenery (out to 2300 m), so the fog keeps thickening to 239 m instead of stopping at 60 m
+m35_00_00_00	far haze: DS3 fog 300 hides 0.57 of its far scenery (out to 3533 m), so the fog keeps thickening to 121 m instead of stopping at 40 m
+m41_00_00_00	far haze: DS3 fog 8 hides 1 of its far scenery (out to 2600 m), so the fog keeps thickening to 500 m instead of stopping at 320 m
+m50_00_00_00	far haze: DS3 fog 8 hides 1 of its far scenery (out to 2600 m), so the fog keeps thickening to 500 m instead of stopping at 132 m
+m51_00_00_00	far haze: DS3 fog 8 hides 0.81 of its far scenery (out to 4000 m), so the fog keeps thickening to 500 m instead of stopping at 210 m
