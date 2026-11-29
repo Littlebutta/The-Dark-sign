@@ -1,0 +1,90 @@
+﻿=== F 23:06:42
+m45_01_0000.gparam.dcx: 2 values changed
+m45_01_0200.gparam.dcx: 2 values changed
+VolumetricFog FarDepth/FarDepth: 0=140
+VolumetricFog FogEndDepth/FogEndDepth: 0=2000
+VolumetricFog EnableAnalyticalFog/EnableAnalyticalFog: 0=False
+VolumetricFog Global HeightFogDensity Scale/HeightFogDensity Scale: 0=0.0009
+VolumetricFog FarDepth/FarDepth: 0=140
+VolumetricFog FogEndDepth/FogEndDepth: 0=2000
+VolumetricFog EnableAnalyticalFog/EnableAnalyticalFog: 0=False
+VolumetricFog Global HeightFogDensity Scale/HeightFogDensity Scale: 0=0.0009
+started (try 1) god=on noclip=off
+after warp noclip=off god=on alive=True
+ground pos -0.5 1.2 -5.1
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-F-gnd-1.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-F-gnd-2.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-F-gnd-3.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-F-gnd-4.png
+lift: at -1.7 30.5 -6.9
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-F-up-1.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-F-up-2.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-F-up-3.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-F-up-4.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-F-dn-1.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-F-dn-2.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-F-dn-3.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-F-dn-4.png
+end pos -1.7 30.5 -6.9
+run F done in 219 s alive=True
+=== G 23:10:22
+m45_01_0000.gparam.dcx: 1 values changed
+m45_01_0200.gparam.dcx: 1 values changed
+VolumetricFog FarDepth/FarDepth: 0=140
+VolumetricFog FogEndDepth/FogEndDepth: 0=500
+VolumetricFog EnableAnalyticalFog/EnableAnalyticalFog: 0=False
+VolumetricFog Global HeightFogDensity Scale/HeightFogDensity Scale: 0=0.0009
+VolumetricFog FarDepth/FarDepth: 0=140
+VolumetricFog FogEndDepth/FogEndDepth: 0=500
+VolumetricFog EnableAnalyticalFog/EnableAnalyticalFog: 0=False
+VolumetricFog Global HeightFogDensity Scale/HeightFogDensity Scale: 0=0.0009
+started (try 0) god=on noclip=off
+after warp noclip=off god=on alive=True
+ground pos -0.5 1.2 -5.1
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-G-gnd-1.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-G-gnd-2.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-G-gnd-3.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-G-gnd-4.png
+lift: at -1 31.3 -3.8
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-G-up-1.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-G-up-2.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-G-up-3.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-G-up-4.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-G-dn-1.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-G-dn-2.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-G-dn-3.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-G-dn-4.png
+end pos -1.0 31.3 -3.8
+run G done in 191 s alive=True
+=== H 23:13:38
+m45_01_0000.gparam.dcx: 1 values changed
+m45_01_0200.gparam.dcx: 1 values changed
+VolumetricFog FarDepth/FarDepth: 0=140
+VolumetricFog FogEndDepth/FogEndDepth: 0=1000
+VolumetricFog EnableAnalyticalFog/EnableAnalyticalFog: 0=False
+VolumetricFog Global HeightFogDensity Scale/HeightFogDensity Scale: 0=0.0009
+VolumetricFog FarDepth/FarDepth: 0=140
+VolumetricFog FogEndDepth/FogEndDepth: 0=1000
+VolumetricFog EnableAnalyticalFog/EnableAnalyticalFog: 0=False
+VolumetricFog Global HeightFogDensity Scale/HeightFogDensity Scale: 0=0.0009
+started (try 0) god=on noclip=off
+after warp noclip=off god=on alive=True
+ground pos -0.5 1.2 -5.1
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-H-gnd-1.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-H-gnd-2.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-H-gnd-3.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-H-gnd-4.png
+lift: at -1.1 31.5 -4.1
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-H-up-1.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-H-up-2.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-H-up-3.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-H-up-4.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-H-dn-1.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-H-dn-2.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-H-dn-3.png
+D:\The Dark sign\TheDarkSign\Work\reports\boot\g3-H-dn-4.png
+end pos -1.1 31.5 -4.1
+run H done in 191 s alive=True
+m45_01_0000.gparam.dcx hash OK
+m45_01_0200.gparam.dcx hash OK
+ALL DONE 23:17:00

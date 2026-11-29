@@ -1,0 +1,139 @@
+variant	patch	shot	r	g	b	lumaSd	lumaP10	lumaP90
+A	far ground (west view)	dn-4	135.9	144.2	137.9	6.9	134	148
+A	far towers pale (west view)	dn-4	122.8	132.7	128.6	34.8	77	171
+A	far towers dark (west view)	dn-4	39.1	38.3	33.3	28.7	23	72
+A	sea (north view)	dn-1	50.0	60.6	116.5	21.1	51	75
+A	sky near horizon (north view)	dn-1	230.5	224.3	200.1	9.0	211	233
+A	mid castle 150-300 m (north view)	dn-1	36.7	35.4	31.1	16.7	27	49
+A	sky (west view)	dn-4	219.9	211.8	181.5	19.4	183	232
+A	sea (west view)	dn-4	43.9	53.5	99.2	29.2	39	118
+A	near tower wall 30 m (west view)	dn-4	49.1	51.3	44.6	28.5	18	95
+A	near wall, ground level	gnd-1	20.0	20.9	18.2	15.1	9	42
+A	near lit tower, ground level	gnd-1	146.5	103.8	51.1	32.5	68	151
+A	mid tower roof, ground level	gnd-1	87.1	75.8	63.0	52.8	37	166
+A	sky, ground level	gnd-1	231.4	225.2	199.4	19.1	221	231
+A	far town whole (west view)	dn-4	108.3	116.2	112.3	53.0	25	174
+A2	far ground (west view)	dn-4	141.0	148.0	140.0	17.8	135	151
+A2	far towers pale (west view)	dn-4	134.2	144.7	140.8	32.8	93	181
+A2	far towers dark (west view)	dn-4	46.2	45.9	40.9	38.4	23	131
+A2	sea (north view)	dn-1	49.9	60.5	116.3	21.7	51	76
+A2	sky near horizon (north view)	dn-1	230.1	223.7	198.5	9.6	209	233
+A2	mid castle 150-300 m (north view)	dn-1	35.5	34.2	29.7	11.7	27	48
+A2	sky (west view)	dn-4	215.9	207.7	177.6	20.5	179	231
+A2	sea (west view)	dn-4	42.4	51.9	98.1	28.4	39	99
+A2	near tower wall 30 m (west view)	dn-4	34.9	36.7	32.9	24.7	12	72
+A2	near wall, ground level	gnd-1	21.1	22.0	19.1	14.9	10	43
+A2	near lit tower, ground level	gnd-1	150.2	106.9	52.9	32.5	70	154
+A2	mid tower roof, ground level	gnd-1	86.9	75.7	62.8	52.7	38	166
+A2	sky, ground level	gnd-1	231.7	225.5	199.8	19.0	221	231
+A2	far town whole (west view)	dn-4	110.8	118.8	115.0	53.4	25	176
+G	near wall, ground level	gnd-1	24.3	25.4	22.0	13.3	15	44
+G	near lit tower, ground level	gnd-1	146.9	104.0	51.1	32.0	68	151
+G	mid tower roof, ground level	gnd-1	86.5	75.3	62.2	52.6	37	166
+G	sky, ground level	gnd-1	228.4	221.8	194.3	19.4	218	228
+G	far ground (west view)	dn-4	135.9	140.4	130.5	21.1	127	148
+G	far towers pale (west view)	dn-4	125.6	132.8	127.0	30.9	84	170
+G	far towers dark (west view)	dn-4	66.1	63.1	54.9	24.2	50	121
+G	sea (north view)	dn-1	77.4	78.8	111.5	17.7	76	88
+G	sky near horizon (north view)	dn-1	221.6	213.8	185.6	11.3	198	226
+G	mid castle 150-300 m (north view)	dn-1	35.0	33.6	29.2	10.9	27	45
+G	sky (west view)	dn-4	209.5	200.1	167.2	21.7	169	224
+G	far town whole (west view)	dn-4	112.6	117.8	111.8	39.8	51	163
+G	sea (west view)	dn-4	66.4	67.9	93.8	19.9	60	95
+G	near tower wall 30 m (west view)	dn-4	35.5	37.6	33.9	26.2	12	77
+H	near wall, ground level	gnd-1	31.3	32.4	27.9	11.0	24	47
+H	near lit tower, ground level	gnd-1	148.6	105.6	51.9	32.3	69	153
+H	mid tower roof, ground level	gnd-1	87.3	76.4	63.4	51.4	39	165
+H	sky, ground level	gnd-1	226.0	218.7	190.3	19.9	215	226
+H	far ground (west view)	dn-4	141.4	140.2	124.7	26.9	122	193
+H	far towers pale (west view)	dn-4	119.2	124.2	117.0	27.2	85	158
+H	far towers dark (west view)	dn-4	76.5	71.7	60.8	17.5	62	97
+H	sea (north view)	dn-1	98.2	94.5	108.5	11.0	93	99
+H	sky near horizon (north view)	dn-1	205.0	195.4	166.2	11.3	182	211
+H	mid castle 150-300 m (north view)	dn-1	35.9	34.7	30.6	16.7	26	47
+H	sky (west view)	dn-4	210.5	199.1	160.7	17.6	168	216
+H	far town whole (west view)	dn-4	115.0	118.7	111.3	35.8	64	161
+H	sea (west view)	dn-4	89.7	86.2	94.2	12.3	82	116
+H	near tower wall 30 m (west view)	dn-4	40.7	43.1	38.6	28.4	14	87
+B	far ground (west view)	dn-4	130.1	126.6	112.4	16.4	118	160
+B	far towers pale (west view)	dn-4	127.0	132.3	124.9	26.9	91	164
+B	far towers dark (west view)	dn-4	77.3	71.7	60.3	11.4	66	86
+B	sea (north view)	dn-1	87.1	85.3	85.3	33.7	27	120
+B	sky near horizon (north view)	dn-1	187.6	176.7	147.4	12.2	163	193
+B	mid castle 150-300 m (north view)	dn-1	36.1	34.7	30.7	15.3	27	47
+B	sky (west view)	dn-4	193.2	179.8	141.2	14.1	156	195
+B	sea (west view)	dn-4	97.4	92.9	97.5	10.8	89	114
+B	near tower wall 30 m (west view)	dn-4	43.5	45.9	41.2	29.9	15	93
+B	near wall, ground level	gnd-1	24.8	25.8	22.5	13.4	14	45
+B	near lit tower, ground level	gnd-1	148.0	105.0	51.9	33.2	68	153
+B	mid tower roof, ground level	gnd-1	87.8	76.4	63.4	52.6	38	168
+B	sky, ground level	gnd-1	224.1	216.4	187.1	20.2	212	225
+B	far town whole (west view)	dn-4	120.2	123.8	116.3	36.6	67	166
+D	far ground (west view)	dn-4	110.5	109.0	96.3	7.2	97	115
+D	far towers pale (west view)	dn-4	131.4	138.3	132.3	18.6	110	159
+D	far towers dark (west view)	dn-4	72.6	67.5	56.9	11.8	61	81
+D	sea (north view)	dn-1	108.7	103.2	107.7	12.4	102	108
+D	sky near horizon (north view)	dn-1	187.0	175.2	142.9	12.7	159	194
+D	mid castle 150-300 m (north view)	dn-1	35.5	34.1	29.7	12.0	27	46
+D	sky (west view)	dn-4	191.8	176.6	133.7	10.3	163	188
+D	sea (west view)	dn-4	91.6	87.9	91.9	12.5	82	114
+D	near tower wall 30 m (west view)	dn-4	35.7	37.6	33.7	25.9	13	76
+D	near wall, ground level	gnd-1	18.5	19.8	17.6	15.5	8	42
+D	near lit tower, ground level	gnd-1	148.9	105.8	52.1	32.6	69	153
+D	mid tower roof, ground level	gnd-1	88.0	76.6	63.3	52.6	38	168
+D	sky, ground level	gnd-1	224.1	216.3	186.9	20.8	210	225
+D	far town whole (west view)	dn-4	111.2	114.3	106.8	37.4	62	157
+C	far towers pale (west view)	dn-4	148.0	155.5	149.8	21.9	122	177
+C	far towers dark (west view)	dn-4	84.3	79.6	68.5	22.8	64	127
+C	sea (north view)	dn-1	106.2	100.6	104.6	13.1	96	105
+C	sky near horizon (north view)	dn-1	173.4	161.8	132.0	13.0	146	181
+C	mid castle 150-300 m (north view)	dn-1	33.4	32.2	28.1	11.3	25	45
+C	sky (west view)	dn-4	208.8	195.6	153.6	14.0	177	209
+C	near tower wall 30 m (west view)	dn-4	47.2	50.2	47.9	32.4	16	98
+C	near wall, ground level	gnd-1	23.3	24.5	21.4	13.8	14	44
+C	near lit tower, ground level	gnd-1	148.8	105.8	52.5	32.4	69	153
+C	mid tower roof, ground level	gnd-1	88.5	77.0	64.1	52.7	38	169
+C	sky, ground level	gnd-1	224.0	216.3	187.4	20.7	209	226
+C	far town whole (west view)	dn-4	127.1	131.2	124.2	39.5	66	175
+E1	far ground (west view)	dn-4	133.2	129.7	115.0	17.8	120	167
+E1	far towers pale (west view)	dn-4	140.0	146.5	140.1	25.5	107	173
+E1	far towers dark (west view)	dn-4	81.0	75.4	63.6	15.1	67	96
+E1	sea (north view)	dn-1	100.8	95.9	100.9	17.5	96	103
+E1	sky near horizon (north view)	dn-1	173.9	162.5	132.3	12.0	147	181
+E1	mid castle 150-300 m (north view)	dn-1	36.1	34.9	30.9	18.4	26	48
+E1	sky (west view)	dn-4	199.9	186.0	144.8	10.8	170	198
+E1	sea (west view)	dn-4	98.7	94.1	99.1	9.6	91	97
+E1	near tower wall 30 m (west view)	dn-4	42.7	45.1	40.5	29.8	15	89
+E1	near wall, ground level	gnd-1	21.2	22.4	19.8	14.2	11	42
+E1	near lit tower, ground level	gnd-1	146.0	103.4	51.2	32.0	68	150
+E1	mid tower roof, ground level	gnd-1	88.5	77.0	64.2	52.6	38	169
+E1	sky, ground level	gnd-1	224.4	216.8	188.1	20.3	211	226
+E1	far town whole (west view)	dn-4	125.6	129.6	122.3	36.6	68	171
+E2	far ground (west view)	dn-4	121.8	130.2	120.4	17.0	99	140
+E2	far towers pale (west view)	dn-4	128.5	138.3	133.9	24.4	102	166
+E2	far towers dark (west view)	dn-4	46.5	45.0	39.4	26.1	32	74
+E2	sea (north view)	dn-1	60.8	67.8	118.9	17.7	61	79
+E2	sky near horizon (north view)	dn-1	226.3	219.1	190.3	10.6	204	231
+E2	mid castle 150-300 m (north view)	dn-1	46.0	43.5	37.2	9.6	38	54
+E2	sky (west view)	dn-4	231.1	222.0	184.0	9.3	209	228
+E2	sea (west view)	dn-4	53.1	59.4	95.7	29.1	45	122
+E2	near tower wall 30 m (west view)	dn-4	35.9	37.2	33.0	22.8	15	71
+E2	near wall, ground level	gnd-1	34.2	34.8	29.8	9.2	26	46
+E2	near lit tower, ground level	gnd-1	147.9	105.0	51.9	31.7	69	152
+E2	mid tower roof, ground level	gnd-1	85.2	74.6	62.0	51.2	39	162
+E2	sky, ground level	gnd-1	228.9	222.2	195.3	19.1	217	228
+E2	far town whole (west view)	dn-4	101.6	107.9	103.0	49.5	33	161
+F	near wall, ground level	gnd-1	22.7	24.0	21.2	14.6	13	45
+F	near lit tower, ground level	gnd-1	148.8	105.8	52.4	32.6	69	153
+F	mid tower roof, ground level	gnd-1	85.4	73.8	61.3	48.0	37	166
+F	sky, ground level	gnd-1	215.0	205.8	173.5	19.4	200	213
+F	far ground (west view)	dn-4	138.6	140.2	128.3	20.4	128	144
+F	far towers pale (west view)	dn-4	131.1	138.8	133.0	31.9	89	175
+F	far towers dark (west view)	dn-4	71.0	68.0	58.9	28.5	50	131
+F	sea (north view)	dn-1	81.9	80.9	100.0	23.2	40	94
+F	sky near horizon (north view)	dn-1	197.1	186.2	153.5	12.6	169	205
+F	mid castle 150-300 m (north view)	dn-1	31.9	31.1	27.7	16.5	22	45
+F	sky (west view)	dn-4	218.7	207.8	168.8	13.3	184	219
+F	far town whole (west view)	dn-4	118.2	123.7	117.8	45.6	51	175
+F	sea (west view)	dn-4	81.7	81.1	102.6	17.0	74	89
+F	near tower wall 30 m (west view)	dn-4	40.8	43.4	39.1	29.8	13	90

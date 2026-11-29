@@ -1,0 +1,103 @@
+# name	shot	x0 y0 x1 y1	variant (blank = all). Up-view patches are placed per shot by hand: the camera heading differed between runs.
+far ground (west view)	dn-4	980 295 1100 320	A2
+far ground (west view)	dn-4	1000 300 1100 328	A
+far ground (west view)	dn-4	1090 305 1200 335	B
+far ground (west view)	dn-4	900 300 1030 330	D
+far ground (west view)	dn-4	900 295 1020 320	E2
+far ground (west view)	dn-4	1140 310 1260 360	E1
+far towers pale (west view)	dn-4	700 320 800 385	A2
+far towers pale (west view)	dn-4	720 335 800 390	A
+far towers pale (west view)	dn-4	790 350 880 400	B
+far towers pale (west view)	dn-4	840 340 940 400	E1
+far towers pale (west view)	dn-4	960 350 1060 400	C
+far towers pale (west view)	dn-4	690 330 790 385	E2
+far towers pale (west view)	dn-4	700 330 780 380	D
+far towers dark (west view)	dn-4	900 300 950 370	A2
+far towers dark (west view)	dn-4	925 320 975 370	A
+far towers dark (west view)	dn-4	995 330 1045 385	B
+far towers dark (west view)	dn-4	1045 315 1095 385	E1
+far towers dark (west view)	dn-4	1180 345 1235 395	C
+far towers dark (west view)	dn-4	810 305 860 370	E2
+far towers dark (west view)	dn-4	812 310 860 370	D
+sea (north view)	dn-1	250 350 400 440	A2
+sea (north view)	dn-1	290 345 420 440	A
+sea (north view)	dn-1	180 360 330 440	B
+sea (north view)	dn-1	400 330 540 420	E1
+sea (north view)	dn-1	480 300 620 380	C
+sea (north view)	dn-1	120 360 280 430	E2
+sea (north view)	dn-1	120 360 280 430	D
+sky near horizon (north view)	dn-1	60 60 360 220	A2
+sky near horizon (north view)	dn-1	60 60 360 220	A
+sky near horizon (north view)	dn-1	60 60 360 220	B
+sky near horizon (north view)	dn-1	250 110 480 250	E1
+sky near horizon (north view)	dn-1	300 110 600 260	C
+sky near horizon (north view)	dn-1	60 60 300 220	E2
+sky near horizon (north view)	dn-1	60 60 300 220	D
+mid castle 150-300 m (north view)	dn-1	420 240 610 300	A2
+mid castle 150-300 m (north view)	dn-1	450 240 640 300	A
+mid castle 150-300 m (north view)	dn-1	490 240 680 300	B
+mid castle 150-300 m (north view)	dn-1	560 240 750 300	E1
+mid castle 150-300 m (north view)	dn-1	660 240 850 300	C
+mid castle 150-300 m (north view)	dn-1	300 250 500 310	E2
+mid castle 150-300 m (north view)	dn-1	300 250 500 310	D
+sky (west view)	dn-4	800 110 1200 200	A2
+sky (west view)	dn-4	800 110 1200 200	A
+sky (west view)	dn-4	800 110 1200 200	B
+sky (west view)	dn-4	800 110 1200 220	E1
+sky (west view)	dn-4	850 110 1200 220	C
+sky (west view)	dn-4	560 110 900 200	E2
+sky (west view)	dn-4	560 110 900 200	D
+sea (west view)	dn-4	1000 385 1160 435	A2
+sea (west view)	dn-4	1030 395 1180 445	A
+sea (west view)	dn-4	1100 400 1250 450	B
+sea (west view)	dn-4	900 375 1030 425	D
+sea (west view)	dn-4	900 370 1030 425	E2
+sea (west view)	dn-4	1150 405 1270 455	E1
+near tower wall 30 m (west view)	dn-4	220 440 400 520	A2
+near tower wall 30 m (west view)	dn-4	380 440 520 520	A
+near tower wall 30 m (west view)	dn-4	350 440 500 520	B
+near tower wall 30 m (west view)	dn-4	360 440 520 520	E1
+near tower wall 30 m (west view)	dn-4	470 440 600 520	C
+near tower wall 30 m (west view)	dn-4	130 440 330 520	E2
+near tower wall 30 m (west view)	dn-4	130 440 330 520	D
+near wall, ground level	gnd-1	20 350 120 420	
+near lit tower, ground level	gnd-1	900 250 1000 400	
+mid tower roof, ground level	gnd-1	130 100 250 230	
+sky, ground level	gnd-1	420 230 540 330	
+far town whole (west view)	dn-4	710 325 975 392	A
+far town whole (west view)	dn-4	690 315 950 385	A2
+far town whole (west view)	dn-4	780 340 1045 400	B
+far town whole (west view)	dn-4	950 345 1235 400	C
+far town whole (west view)	dn-4	690 325 860 380	D
+far town whole (west view)	dn-4	830 335 1095 400	E1
+far town whole (west view)	dn-4	680 325 860 385	E2
+far ground (west view)	dn-4	990 295 1110 320	G
+far towers pale (west view)	dn-4	700 325 790 385	G
+far towers dark (west view)	dn-4	905 300 960 370	G
+sea (north view)	dn-1	250 340 390 430	G
+sky near horizon (north view)	dn-1	60 60 360 220	G
+mid castle 150-300 m (north view)	dn-1	410 240 600 300	G
+sky (west view)	dn-4	800 110 1200 200	G
+far town whole (west view)	dn-4	690 320 960 385	G
+sea (west view)	dn-4	1010 385 1150 435	G
+near tower wall 30 m (west view)	dn-4	250 440 400 520	G
+far ground (west view)	dn-4	1110 310 1250 350	F
+far towers pale (west view)	dn-4	810 345 900 400	F
+far towers dark (west view)	dn-4	1025 320 1085 380	F
+sea (north view)	dn-1	400 330 530 420	F
+sky near horizon (north view)	dn-1	230 110 490 250	F
+mid castle 150-300 m (north view)	dn-1	530 240 720 300	F
+sky (west view)	dn-4	800 110 1200 220	F
+far town whole (west view)	dn-4	800 340 1085 400	F
+sea (west view)	dn-4	1120 400 1260 450	F
+near tower wall 30 m (west view)	dn-4	340 440 520 520	F
+far ground (west view)	dn-4	1080 300 1200 335	H
+far towers pale (west view)	dn-4	780 350 870 400	H
+far towers dark (west view)	dn-4	990 320 1045 385	H
+sea (north view)	dn-1	300 340 440 430	H
+sky near horizon (north view)	dn-1	60 60 360 220	H
+mid castle 150-300 m (north view)	dn-1	490 240 680 300	H
+sky (west view)	dn-4	800 110 1200 200	H
+far town whole (west view)	dn-4	770 340 1045 400	H
+sea (west view)	dn-4	1090 395 1240 445	H
+near tower wall 30 m (west view)	dn-4	340 440 500 520	H
