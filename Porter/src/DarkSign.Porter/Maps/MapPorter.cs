@@ -63,18 +63,18 @@ public static class MapPorter
     /// are easy to find with a filter.
     /// </summary>
     public static string PieceReport(MSB3 ds3, MapModelPort models, IReadOnlySet<string> missingModels,
-        IReadOnlySet<string>? standIns = null, IReadOnlySet<string>? farViews = null)
+        IReadOnlySet<string>? standIns = null, IReadOnlySet<string>? farViews = null, MapId? ds3Id = null)
     {
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         string V(Vector3 v) => string.Create(inv, $"{v.X:F0},{v.Y:F0},{v.Z:F0}");
         var sb = new StringBuilder();
         sb.AppendLine("part\tmodel\tstatus\tposition\trotation\tlod\tlayer\tshadow src/dest\treflect by/only\tdraw groups\tsize\tvertices\tmeshes");
-        bool layerOk = MsbPort.BaseLayerMeans(ds3);
+        uint layers = ds3Id is { } id ? MapStates.Layers(ds3, id) : MsbPort.BaseLayerMeans(ds3) ? 1u : 0xFFFFFFFF;
         foreach (var p in ds3.Parts.MapPieces)
         {
             var number = ModelNumber(p.ModelName);
             models.ModelMeshes.TryGetValue(number, out var meshes);
-            var status = MsbPort.HelperKind(p, layerOk) is { } helper ? "left out: " + helper
+            var status = MsbPort.HelperKind(p, layers) is { } helper ? "left out: " + helper
                 : missingModels.Contains(p.ModelName) ? "left out: no mesh the port can draw"
                 : farViews?.Contains(p.Name) == true ? "left out: far view (DS3 draws it only where the detail it covers is hidden)"
                 : standIns?.Contains(p.Name) == true ? "left out: low detail stand-in"
@@ -161,6 +161,8 @@ public static class MapPorter
         using var ds3 = ctx.OpenArchives(PorterGame.DarkSouls3);
         using var er = ctx.OpenArchives(PorterGame.EldenRing);
         var report = new StringBuilder();
+        // DS3's map states (MapStates): which ceremonies each map's scripts switch it to, read before any map is built.
+        report.AppendLine(MapStates.EnsureLoaded(ctx, ds3));
         var ported = new List<(MapSlots.Slot Slot, int StartEntity)>();
         var textures = new Dictionary<string, MapTextures>(); // by Elden Ring area folder
         var materials = new List<BinderFile>();
@@ -1002,9 +1004,9 @@ public static class MapPorter
         {
             try
             {
-                bool layerOk = MsbPort.BaseLayerMeans(ds3Msb);
+                uint layers = MapStates.Layers(ds3Msb, ds3Id);
                 var skip = ds3Msb.Parts.MapPieces
-                    .Where(p => missingModels.Contains(p.ModelName) || MsbPort.HelperKind(p, layerOk) is not null)
+                    .Where(p => missingModels.Contains(p.ModelName) || MsbPort.HelperKind(p, layers) is not null)
                     .Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
                 // The walkable floor tells a room's backdrop from a far view; the world step reuses it.
                 List<MapWorldFloor.Cell>? floor;
@@ -1045,7 +1047,7 @@ public static class MapPorter
         {
             var piecesReport = ctx.WorkPath("reports", $"map-pieces-{erId}.tsv");
             Directory.CreateDirectory(Path.GetDirectoryName(piecesReport)!);
-            File.WriteAllText(piecesReport, PieceReport(ds3Msb, models, missingModels, standIns, farViews));
+            File.WriteAllText(piecesReport, PieceReport(ds3Msb, models, missingModels, standIns, farViews, ds3Id));
             report.AppendLine($"  piece report: Work\\reports\\{Path.GetFileName(piecesReport)} (every DS3 map piece: where it is, how big, its materials, and why it was left out)");
         }
         catch (Exception ex)
@@ -1947,6 +1949,9 @@ public static class MapPorter
         {
             commonNote = $"DS3 common: FAILED ({ex.Message}); only the new-game setup events run";
         }
+        // DS3's map states (MapStates): one event per switching map turns its scripts' ceremony requests into its state.
+        MapStates.EnsureLoaded(ctx, ds3);
+        var statesNote = MapStates.AddManagers(common, MapStates.All().Where(m => MapSlots.ForDs3(m.Ds3) is not null));
         if (RunEvents.StepsAfterWarp(common) is { Count: > 0 } lost)
             throw new InvalidDataException($"common.emevd events with steps after their Warp Player, which the warp's load never runs: {string.Join(", ", lost)}");
         flags.Save(ctx.ModPath(MapEvents.FlagFile));
@@ -1956,6 +1961,6 @@ public static class MapPorter
                + $"{arenas.Count} boss arena warps ({string.Join(", ", arenas.Select(a => $"{a.Name} flag {BossArenas.RequestFlag(a.Index)}"))}); "
                + $"{cutscenes.Count} F1 cutscene events ({string.Join(", ", cutscenes.Select(c => $"{c.ErName} {c.Label} flag {CutsceneMenu.RequestFlag(c.Index)}"))})"
                + $"; {respawnWarps} warps into ported maps clear the respawn flag {BonfireRespawn.FollowsFlag} first"
-               + "\n  " + setupNote + "\n  " + commonNote;
+               + "\n  " + setupNote + "\n  " + commonNote + "\n  " + statesNote;
     }
 }

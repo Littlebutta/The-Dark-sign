@@ -49,10 +49,14 @@ public static class MsbPort
         // DS3's helper pieces are not scenery. Every ported piece is drawn as ordinary geometry (DrawNormally), so up
         // to 1.0.299 they stood in the map as untextured slabs and low detail doubles of the ground and rocks.
         var layerOk = BaseLayerMeans(ds3);
+        // Every state of the map DS3's scripts switch it to (MapStates): their parts are placed, and the parts that
+        // switch get an entity ID the map's state events turn them on and off by.
+        var layers = MapStates.Layers(ds3, ds3Id);
+        var states = MapStates.Plan(ds3, ds3Id, erId);
         var helpers = new Dictionary<string, List<string>>();
         foreach (var src in ds3.Parts.MapPieces)
         {
-            if (HelperKind(src, layerOk) is { } helper)
+            if (HelperKind(src, layers) is { } helper)
             {
                 if (!helpers.TryGetValue(helper, out var names))
                     helpers[helper] = names = [];
@@ -61,6 +65,7 @@ public static class MsbPort
             }
             var part = (MSBE.Part.MapPiece)mapPieceTemplate.DeepCopy();
             CopyCommon(src, part, ds3Id, erId);
+            part.EntityID = MapStates.EntityFor(states, MapStates.Kind.MapPiece, src.Name, part.EntityID);
             ApplyPieceGroups(part.Unk1);
             DrawNormally(part, MapDrawParams.FirstRow);
             msb.Parts.MapPieces.Add(part);
@@ -83,6 +88,7 @@ public static class MsbPort
             }
             var part = (MSBE.Part.Collision)collisionTemplate.DeepCopy();
             CopyCommon(src, part, ds3Id, erId);
+            part.EntityID = MapStates.EntityFor(states, MapStates.Kind.Collision, src.Name, part.EntityID);
             ApplyGroups(part.Unk1);
             if (part.Unk2 is { } unk2)
                 for (int i = 0; i < unk2.DispGroups.Length; i++)
@@ -246,6 +252,19 @@ public static class MsbPort
     /// Knights, Champion Gundyr and dark shrine are on layer bit 1 only, and DS3 shows one state at a time.
     /// </summary>
     public static bool OtherState(MSB3.Part part, bool layerOk) => layerOk && (part.MapStudioLayer & 1) == 0;
+
+    /// <summary>
+    /// A part none of the map's states the port shows has (<see cref="MapStates.Layers"/>: the layer bits of the
+    /// ceremonies DS3's scripts switch the map to, else bit 0).
+    /// </summary>
+    public static bool OtherState(MSB3.Part part, uint layers) => MapStates.LeftOut(part.MapStudioLayer, layers);
+
+    /// <summary><see cref="HelperKind(MSB3.Part.MapPiece, bool)"/> with the map's shown layers (<see cref="MapStates.Layers"/>).</summary>
+    public static string? HelperKind(MSB3.Part.MapPiece piece, uint layers) =>
+        piece.DrawOnlyReflectCam ? ReflectionOnly
+        : piece.IsShadowOnly ? ShadowOnly
+        : MapStates.LeftOut(piece.MapStudioLayer, layers) ? OffBaseLayer
+        : null;
 
     /// <summary>
     /// True when layer bit 0 can be read as "in the map's base state": nearly every piece has it (all but 0 of

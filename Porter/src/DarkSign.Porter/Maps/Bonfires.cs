@@ -131,7 +131,8 @@ public static class Bonfires
     /// </summary>
     public static List<Bonfire> Find(IEnumerable<Ds3Row> rows, MSB3 ds3, MapId ds3Id)
     {
-        var layerOk = MsbPort.BaseLayerMeans(ds3);
+        // Every state of the map DS3's scripts switch it to (MapStates): the Untended Graves' bonfire is a later state's.
+        var layers = MapStates.Layers(ds3, ds3Id);
         var found = new SortedDictionary<int, Bonfire>();
         var all = rows.ToList();
         Ds3Row listed(Ds3Row row) => all.Where(r => r.Entity == row.Entity && r.List != 99).OrderBy(r => r.Id).FirstOrDefault() ?? row;
@@ -141,10 +142,10 @@ public static class Bonfires
             if (n < 0 || n >= 20 || row.Flag <= 0 || found.ContainsKey(n))
                 continue;
             var talker = ds3.Parts.Enemies.FirstOrDefault(e => e.EntityID == ds3Id.Ds3EntityBase + TalkerNumber + n
-                && e.ModelName.Equals(TalkerModel, StringComparison.OrdinalIgnoreCase) && !MsbPort.OtherState(e, layerOk));
+                && e.ModelName.Equals(TalkerModel, StringComparison.OrdinalIgnoreCase) && !MsbPort.OtherState(e, layers));
             if (talker is null)
                 continue;
-            var sword = ds3.Parts.Objects.FirstOrDefault(o => o.EntityID == row.Entity && !MsbPort.OtherState(o, layerOk));
+            var sword = ds3.Parts.Objects.FirstOrDefault(o => o.EntityID == row.Entity && !MsbPort.OtherState(o, layers));
             found[n] = new Bonfire(n, row.Entity, row.Flag, row.NameId, NameOf(row.Name), sword?.Position ?? talker.Position,
                 sword?.Rotation.Y ?? talker.Rotation.Y, talker.Position, string.IsNullOrEmpty(talker.CollisionName) ? null : talker.CollisionName)
             {

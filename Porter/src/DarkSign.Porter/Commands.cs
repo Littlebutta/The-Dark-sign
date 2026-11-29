@@ -94,6 +94,38 @@ public static class Commands
     /// `cutscene-warp-points`: gives the cutscene warps of an already built mod Elden Ring style warp regions
     /// (<see cref="Maps.CutsceneWarpPoints"/>), for testing without a rebuild. Port runs do this as a step.
     /// </summary>
+    /// <summary>
+    /// `map-states`: DS3's map states (Maps.MapStates) as the port reads them: each map's ceremonies and layer bits,
+    /// and per ported slot the parts that switch, by kind, with the new entity IDs given out. Reads only; writes
+    /// Work\reports\map-states.txt.
+    /// </summary>
+    public static int MapStatesReport(PorterContext ctx)
+    {
+        using var ds3 = ctx.OpenArchives(PorterGame.DarkSouls3);
+        var lines = new List<string> { Maps.MapStates.Load(ctx, ds3) };
+        foreach (var info in Maps.MapStates.All())
+            lines.Add($"{info.Ds3}: CeremonyParam {string.Join(" ", info.Layers.OrderBy(l => l.Key).Select(l => $"c{l.Key}=bit{l.Value}"))}; scripts use {string.Join(" ", info.Reachable)}");
+        foreach (var slot in Maps.MapSlots.All.Where(s => !s.Probe))
+        {
+            var path = Maps.MapPorter.MsbPath(slot.Ds3);
+            if (Maps.MapStates.For(slot.Ds3) is not { Switches: true } info || !ds3.Contains(path))
+                continue;
+            var msb = MSB3.Read(ds3.Read(path));
+            var plan = Maps.MapStates.Plan(msb, slot.Ds3, slot.Er);
+            lines.Add($"{slot.Ds3} -> {slot.Er}: {plan.Count} parts switch ({string.Join(", ", plan.GroupBy(t => t.Kind).Select(g => $"{g.Key} {g.Count()}"))}); "
+                      + $"layers kept {Maps.MapStates.Layers(msb, slot.Ds3):X}; new entity IDs {plan.Count(t => t.Entity % 10_000 >= Maps.MapStates.FirstNewLocal)}");
+            foreach (var c in info.Reachable)
+                lines.Add($"  ceremony {c} (bit {info.LayerOf(c)}): hides {plan.Count(t => (t.Layer & 1u << info.LayerOf(c)) == 0)}: "
+                          + string.Join(" ", plan.Where(t => (t.Layer & 1u << info.LayerOf(c)) == 0).Take(40).Select(t => $"{t.Ds3Name}={t.Entity}")));
+        }
+        var report = ctx.WorkPath("reports", "map-states.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(report)!);
+        File.WriteAllLines(report, lines);
+        foreach (var l in lines)
+            Console.WriteLine(l);
+        return 0;
+    }
+
     public static int CutsceneWarpPoints(PorterContext ctx)
     {
         // Opening Elden Ring's archives puts the game's oo2core on the search path (KRAK files need it).

@@ -375,14 +375,19 @@ public static class EnemyPort
         var nextInstance = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var standInUse = new Dictionary<string, int>();
 
-        var layerOk = MsbPort.BaseLayerMeans(ds3);
+        // The states of the map DS3's scripts switch it to (MapStates): their enemies are placed, and the ones that
+        // switch carry an entity ID the map's state events turn them on and off by.
+        var layers = MapStates.Layers(ds3, ds3Id);
+        var states = MapStates.Plan(ds3, ds3Id, erId);
+        var stateSwitched = states.Where(t => t.Kind == MapStates.Kind.Enemy).Select(t => t.Ds3Name).ToHashSet(StringComparer.Ordinal);
         int otherState = 0, phantoms = 0, logic = 0;
         var otherStateNames = new Dictionary<string, int>();
         // A version DS3's scripts switch on and off stays: the scripts pick which version stands (quest state, or a dice
         // roll: Hawkwood sits in one of two spots), and leaving one out makes the person vanish when the script picks
         // it. Only versions no script touches, which would stand forever, are left out.
-        bool Scripted(MSB3.Part.Enemy e) => scriptToggled is not null && e.EntityID > 0 && scriptToggled.Contains(e.EntityID);
-        var laterVersions = LaterVersions(ds3.Parts.Enemies.Where(e => !MsbPort.OtherState(e, layerOk)), describe);
+        // A version of a person each state of the map shows (MapStates) is picked the same way, by the state events.
+        bool Scripted(MSB3.Part.Enemy e) => scriptToggled is not null && e.EntityID > 0 && scriptToggled.Contains(e.EntityID) || stateSwitched.Contains(e.Name);
+        var laterVersions = LaterVersions(ds3.Parts.Enemies.Where(e => !MsbPort.OtherState(e, layers)), describe);
         int scriptedVersions = laterVersions.Count(n => ds3.Parts.Enemies.FirstOrDefault(e => e.Name == n) is { } e && Scripted(e));
         laterVersions.RemoveWhere(n => ds3.Parts.Enemies.FirstOrDefault(e => e.Name == n) is { } e && Scripted(e));
         int scriptedSeats = 0;
@@ -390,7 +395,7 @@ public static class EnemyPort
         foreach (var src in ds3.Parts.Enemies)
         {
             var what = describe(src);
-            if (MsbPort.OtherState(src, layerOk))
+            if (MsbPort.OtherState(src, layers))
             {
                 otherState++;
                 otherStateNames[what.Name] = otherStateNames.GetValueOrDefault(what.Name) + 1;
@@ -463,6 +468,7 @@ public static class EnemyPort
             var template = who.Part as MSBE.Part.Enemy ?? fallbackTemplate ?? new MSBE.Part.Enemy();
             var part = (MSBE.Part.Enemy)template.DeepCopy();
             MsbPort.CopyCommon(src, part, ds3Id, erId);
+            part.EntityID = MapStates.EntityFor(states, MapStates.Kind.Enemy, src.Name, part.EntityID);
             MsbPort.ApplyGroups(part.Unk1);
             // Part names are model_instance, unique in the map.
             var instance = nextInstance.GetValueOrDefault(who.Model, 9000);
@@ -556,7 +562,7 @@ public static class EnemyPort
         if (standInUse.Count > 0)
             notes.Add("stand-ins: " + string.Join("; ", standInUse.OrderByDescending(s => s.Value).Take(15).Select(s => $"{s.Key} x{s.Value}")));
         if (otherState > 0)
-            notes.Add($"{otherState} left out that belong to another state of the map (off DS3's layer bit 0, e.g. the Untended Graves): "
+            notes.Add($"{otherState} left out that belong to another state of the map (on no layer of a state DS3's scripts put the map in): "
                       + string.Join("; ", otherStateNames.OrderByDescending(n => n.Value).Take(12).Select(n => $"{n.Key} x{n.Value}")));
         if (logic > 0)
             notes.Add($"{logic} DS3 logic characters left out (talk dummy c1000, platoon leader c0100, target dummies, models with nothing to draw): DS3 shows nothing there");
