@@ -96,11 +96,14 @@ public sealed class DropPort
         private readonly Dictionary<Kind, Dictionary<string, int>> _erByName = [];
         private readonly Dictionary<Kind, HashSet<int>> _erIds = [];
         private readonly Dictionary<int, int> _portedWeapons;
+        private readonly Dictionary<(Kind, int), int> _ported;
 
         /// <param name="portedWeapons">DS3 weapon ID to the ported weapon's Elden Ring ID (port-weapons' plan).</param>
-        public ItemMap(IReadOnlyDictionary<int, int> portedWeapons)
+        /// <param name="portedItems">Other ported DS3 items (rings, armour, goods, spells) to their Elden Ring rows (<see cref="PortedItems"/>).</param>
+        public ItemMap(IReadOnlyDictionary<int, int> portedWeapons, IReadOnlyDictionary<(Kind, int), int>? portedItems = null)
         {
             _portedWeapons = new Dictionary<int, int>(portedWeapons);
+            _ported = portedItems is null ? [] : new Dictionary<(Kind, int), int>(portedItems);
             foreach (var k in Kinds)
             {
                 _ds3Names[k.Kind] = [];
@@ -149,6 +152,10 @@ public sealed class DropPort
                     return new Item(ported, baseId == ds3Id ? "ported weapon" : "ported weapon (DS3's level or infusion left off)");
                 ds3Id = baseId;
             }
+            // A ported item (port-weapons' item steps) before Elden Ring's item of the same name: the ring, armour piece
+            // or good is DS3's own, with DS3's effect, look and text.
+            if (_ported.TryGetValue((kind, ds3Id), out var item) && _erIds[kind].Contains(item))
+                return new Item(item, $"ported {Label(kind)}");
             var key = ItemText.Normalize(Ds3Name(kind, ds3Id));
             if (key.Length > 0 && _erByName[kind].TryGetValue(key, out var same) && _erIds[kind].Contains(same))
                 return new Item(same, "Elden Ring item of the same name");
@@ -207,7 +214,7 @@ public sealed class DropPort
             var ds3Lots = ds3.Get("ItemLotParam") ?? throw new InvalidDataException("DS3 has no ItemLotParam");
             var enemy = er.Get("ItemLotParam_enemy") ?? throw new InvalidDataException("Elden Ring has no ItemLotParam_enemy");
             var map = er.Get("ItemLotParam_map") ?? throw new InvalidDataException("Elden Ring has no ItemLotParam_map");
-            var items = new ItemMap(PortedWeapons(ctx, notes));
+            var items = new ItemMap(PortedWeapons(ctx, notes), PortedItems(ctx, notes));
             foreach (var k in Kinds)
             {
                 PARAM? ds3Param = TryGet(ds3, k.Param, notes), erParam = TryGet(er, k.Param, notes);
@@ -275,6 +282,42 @@ public sealed class DropPort
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             return [];
+        }
+    }
+
+    /// <summary>
+    /// Every ported DS3 item other than weapons, from the Work\reports\ported-items-*.tsv files port-weapons' item steps
+    /// write (ItemPorts.WritePorted: a "#" header, then "kind, DS3 ID, Elden Ring ID, name" tab-separated, kind =
+    /// <see cref="Label"/>). Every file is read, whatever its name, so a port that writes its own file is found too.
+    /// Empty when there are none (no item step has run): items then map by name only, as before.
+    /// </summary>
+    public static Dictionary<(Kind, int), int> PortedItems(PorterContext ctx, List<string>? notes = null)
+    {
+        var dir = Path.GetDirectoryName(ctx.WorkPath("reports", "x"))!;
+        var result = new Dictionary<(Kind, int), int>();
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(dir, "ported-items-*.tsv").Order(StringComparer.Ordinal))
+                ReadPorted(File.ReadLines(file), result);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            notes?.Add($"drops: the ported-items lists (Work\\reports\\ported-items-*.tsv) were not read ({ex.GetType().Name}); rings, armour and goods map by name only");
+        }
+        return result;
+    }
+
+    /// <summary>One ported-items file's lines into the table; lines that don't parse are skipped.</summary>
+    public static void ReadPorted(IEnumerable<string> lines, Dictionary<(Kind, int), int> into)
+    {
+        foreach (var line in lines)
+        {
+            if (line.StartsWith('#') || line.Split('\t') is not [var label, var ds3, var er, ..])
+                continue;
+            var kind = Kinds.Where(k => k.Label.Equals(label.Trim(), StringComparison.OrdinalIgnoreCase)).Select(k => (Kind?)k.Kind).FirstOrDefault();
+            if (kind is { } k && int.TryParse(ds3, NumberStyles.Integer, CultureInfo.InvariantCulture, out var d)
+                && int.TryParse(er, NumberStyles.Integer, CultureInfo.InvariantCulture, out var e) && d > 0 && e > 0)
+                into[(k, d)] = e;
         }
     }
 
@@ -647,7 +690,7 @@ public sealed class DropPort
         var enemy = er.Get("ItemLotParam_enemy") ?? throw new InvalidDataException("Elden Ring has no ItemLotParam_enemy");
         var map = er.Get("ItemLotParam_map") ?? throw new InvalidDataException("Elden Ring has no ItemLotParam_map");
         var npcs = ds3.Get("NpcParam") ?? throw new InvalidDataException("DS3 has no NpcParam");
-        var items = new ItemMap(PortedWeapons(ctx, notes));
+        var items = new ItemMap(PortedWeapons(ctx, notes), PortedItems(ctx, notes));
         foreach (var k in Kinds)
         {
             var erParam = TryGet(er, k.Param, notes);
@@ -735,17 +778,25 @@ public sealed class DropPort
         TestRow(ds3Lots, 4000, ("ItemLotId1", 296), ("LotItemCategory01", goods), ("LotItemBasePoint01", 10), ("LotItemNum1", 1),
             ("LotItemCategory02", none), ("LotItemBasePoint02", 990), ("cumulateLotPoint01", 5), ("cumulateNumMax", 10), ("cumulateNumFlagId", 61000000));
 
-        var items = new ItemMap(new Dictionary<int, int> { [2000000] = 80010000, [2010000] = 80990000 });
+        var ported = new Dictionary<(Kind, int), int>();
+        ReadPorted(["# kind\tDS3 ID\tElden Ring ID\tname", "ring\t20000\t100020000\tLife Ring", "armour\t51000000\t151000000\tLothric Knight Helm",
+            "goods\t296\t90000296\tThrowing Knife", "ring\t20010\t100020010\tChloranthy Ring", "broken line", "ring\tx\t5\tbad"], ported);
+        check("items: the ported-items list is read by kind label, its header and broken lines skipped",
+            ported.Count == 4 && ported[(Kind.Ring, 20000)] == 100020000 && ported[(Kind.Armor, 51000000)] == 151000000 && ported[(Kind.Goods, 296)] == 90000296);
+        var items = new ItemMap(new Dictionary<int, int> { [2000000] = 80010000, [2010000] = 80990000 }, ported);
         items.Add(Kind.Weapon, new Dictionary<int, string> { [2000000] = "Lothric Knight Sword", [2010000] = "Unbuilt Sword", [100000] = "Dagger" },
             new Dictionary<int, string> { [1000000] = "Dagger", [1000100] = "Heavy Dagger", [80010000] = "Lothric Knight Sword", [50020000] = "Fire Arrow" },
             [1000000, 1000100, 80010000, 50020000]);
         items.Add(Kind.Weapon, new Dictionary<int, string> { [400000] = "Standard Arrow", [400100] = "Fire Arrow" }, new Dictionary<int, string>(), [1000000, 1000100, 80010000, 50020000]);
         items.Add(Kind.Armor, new Dictionary<int, string> { [51000000] = "Lothric Knight Helm" }, new Dictionary<int, string> { [10000] = "Iron Helmet" }, [10000]);
-        items.Add(Kind.Ring, new Dictionary<int, string>(), new Dictionary<int, string>(), []);
+        items.Add(Kind.Ring, new Dictionary<int, string> { [20000] = "Life Ring" }, new Dictionary<int, string> { [100020000] = "Life Ring" }, [100020000]);
         items.Add(Kind.Goods, new Dictionary<int, string> { [296] = "Throwing Knife" }, new Dictionary<int, string> { [1700] = "Throwing knife", [1701] = "Throwing Knife" }, [1700, 1701]);
         check("items: a ported weapon by the plan, a level or infusion left off, a weapon whose ported row is missing unmapped",
             items.Map(Kind.Weapon, 2000000) is { Id: 80010000 } && items.Map(Kind.Weapon, 2000003) is { Id: 80010000 } && items.Map(Kind.Weapon, 2000100) is { Id: 80010000 }
             && items.Map(Kind.Weapon, 2010000) is null);
+        check("items: a ported ring, armour piece or good is DS3's own row, before Elden Ring's item of the same name; a listed row the regulation lacks is not used",
+            items.Map(Kind.Ring, 20000) is { Id: 100020000, How: "ported ring" } && items.Map(Kind.Ring, 20010) is null
+            && items.Map(Kind.Goods, 296) is { Id: 1700 } && items.Map(Kind.Armor, 51000000) is null);
         check("items: arrows are a hundred apart and keep their own ID and name (Fire Arrow is not Standard Arrow)",
             ItemMap.BaseWeapon(400100) == 400100 && items.Ds3Name(Kind.Weapon, 400100) == "Fire Arrow" && items.Map(Kind.Weapon, 400100) is { Id: 50020000 }
             && items.Map(Kind.Weapon, 400000) is null);

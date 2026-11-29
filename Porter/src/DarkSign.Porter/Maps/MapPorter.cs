@@ -707,7 +707,8 @@ public static class MapPorter
         try
         {
             var notes = new List<string>();
-            var items = new DarkSign.Porter.Enemies.DropPort.ItemMap(DarkSign.Porter.Enemies.DropPort.PortedWeapons(ctx, notes));
+            var items = new DarkSign.Porter.Enemies.DropPort.ItemMap(DarkSign.Porter.Enemies.DropPort.PortedWeapons(ctx, notes),
+                DarkSign.Porter.Enemies.DropPort.PortedItems(ctx, notes));
             var names = DarkSign.Porter.Enemies.DropPort.Names.Load(er, ds3, notes);
             var kinds = new[]
             {

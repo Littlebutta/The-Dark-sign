@@ -94,6 +94,50 @@ public sealed class SpEffectPort
     private readonly Func<int, int>? _idOf;
     private readonly int _rows = 26;
     private readonly bool _full;
+
+    // Equipped effects (PortEquipped: rings, armour): one row per effect (no upgrade levels), DS3's defence rates and
+    // the fields below, which Elden Ring keeps under other names with the same meaning (Paramdex defs, both games:
+    // DS3 SP_EFFECT_PARAM_ST, ER SpEffect). DS3's toxic and pyromancy costs have no Elden Ring field and stay out.
+    private bool _equip;
+    private int Rows => _equip ? 1 : _rows;
+
+    private static readonly (string Ds3, string Er)[] EquipRenamedFields =
+    [
+        ("Vigor", "addLifeForceStatus"), ("Attunement", "addWillpowerStatus"), ("Endurance", "addEndureStatus"),
+        ("Vitality", "addVitalityStatus"), ("Strength", "addStrengthStatus"), ("Dexterity", "addDexterityStatus"),
+        ("Intelligence", "addMagicStatus"), ("Faith", "addFaithStatus"), ("Luck", "addLuckStatus"),
+        ("PoisonResistChange", "changePoisonResistPoint"), ("BleedResistChange", "changeBloodResistPoint"),
+        ("CurseResistChange", "changeCurseResistPoint"), ("FrostResistChange", "changeFreezeResistPoint"),
+        ("registPoisonChangeRate", "registPoizonChangeRate"), ("registFrostChangeRate", "registFreezeChangeRate"),
+        ("magicMpChangeRate", "magicConsumptionRate"), ("MiracleMpChangeRate", "miracleConsumptionRate"),
+        ("swordArtMpChangeRate", "artsConsumptionRate"), ("dropRate", "itemDropRate"),
+    ];
+
+    // Of the fuller copy's same-name fields, the ones an equipped effect takes: not the stacking category (DS3's
+    // numbers name other Elden Ring categories, so a ring could knock out an Elden Ring buff), not animation offsets
+    // or covenant (vow) switches.
+    private static readonly string[] EquipSharedFields =
+        ["conditionHp", "lifeReductionRate", "lifeReductionType", "soulStealRate", "noDead", "bCurrHPIndependeMaxHP",
+         "enableLifeTime", "isExtendSpEffectLife", "disablePoison", "disableBlood", "disableCurse"];
+
+    /// <summary>
+    /// The Elden Ring ID for an effect a DS3 item gives while equipped (a ring's refId), porting it on first use as one
+    /// row with the equipped fields (EquipRenamedFields); -1 when it can't be ported. An effect a weapon already ported
+    /// keeps that row.
+    /// </summary>
+    public int PortEquipped(int ds3Id)
+    {
+        bool was = _equip;
+        _equip = true;
+        try
+        {
+            return Port(ds3Id);
+        }
+        finally
+        {
+            _equip = was;
+        }
+    }
     private object?[]? _common;
 
     public SpEffectPort(ParamStore er, ParamStore ds3, Func<int, int> idOf, bool full)
@@ -242,10 +286,10 @@ public sealed class SpEffectPort
         }
         // DS3's own upgrade rows for this effect (base + 1, + 2, ...), as far as they go without a gap.
         int offsets = 1;
-        while (_rows > 1 && offsets < 100 && _ds3[ds3Id + offsets] is not null && SameEffect(_ds3[ds3Id]!, _ds3[ds3Id + offsets]!))
+        while (Rows > 1 && offsets < 100 && _ds3[ds3Id + offsets] is not null && SameEffect(_ds3[ds3Id]!, _ds3[ds3Id + offsets]!))
             offsets++;
         // Elden Ring upgrades add up to 25 to the ID; give every offset a row so no upgrade level finds nothing.
-        for (int k = 0; k < _rows; k++)
+        for (int k = 0; k < Rows; k++)
         {
             var from = _ds3[ds3Id + Math.Min(k, offsets - 1)]!;
             var row = kind is not null ? StatusRow(baseId + k, from, kind, k) : ValuesRow(baseId + k, from);
@@ -256,7 +300,7 @@ public sealed class SpEffectPort
             kind is not null ? $"{kind} {Int(source, status[0].Ds3)} (copy of Elden Ring {_statusTemplates[kind]}), DS3 upgrade rows {offsets}"
                 : $"DS3 upgrade rows {offsets}{(_erBased.Contains(baseId) ? $", based on Elden Ring {ErBase(source.Name)}" : "")}");
         // Chains point at their own ported rows (after the block is taken, so a loop ends).
-        foreach (var k in Enumerable.Range(0, _rows))
+        foreach (var k in Enumerable.Range(0, Rows))
         {
             var row = _er[baseId + k]!;
             var from = _ds3[ds3Id + Math.Min(k, offsets - 1)]!;
@@ -346,6 +390,17 @@ public sealed class SpEffectPort
             foreach (var (d, e) in FullRenamedFields)
                 ParamDefaults.Copy(ds3, d, row, e);
         }
+        else if (_equip)
+        {
+            foreach (var field in EquipSharedFields)
+                ParamDefaults.Copy(ds3, field, row, field);
+            foreach (var (d, e) in FullRenamedFields)
+                ParamDefaults.Copy(ds3, d, row, e);
+        }
+        if (_equip)
+            foreach (var (d, e) in EquipRenamedFields)
+                if (ParamDefaults.Cell(ds3, d)?.Value is { } v and not byte[] && IsSet(d, Convert.ToDouble(v)))
+                    ParamDefaults.Copy(ds3, d, row, e);
         foreach (var (d, e) in StatusFields)
             if (Int(ds3, d) > 0 && row[e] is { } cell)
                 Set(cell, Int(ds3, d));
@@ -396,7 +451,7 @@ public sealed class SpEffectPort
     public bool VisualsBound => Visuals is null || Visuals.IsBound;
 
     private bool HasValues(PARAM.Row ds3) =>
-        HasSharedValues(ds3) || (_full && Int(ds3, "animIdOffset") > 0) || (_full && (FullRenamedFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
+        HasSharedValues(ds3) || (_equip && EquipRenamedFields.Concat(FullRenamedFields).Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))) || (_full && Int(ds3, "animIdOffset") > 0) || (_full && (FullRenamedFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
                                            || (ParamDefaults.Cell(ds3, "lifeReductionRate")?.Value is { } drain && Convert.ToDouble(drain) != 0)));
 
     private static bool HasSharedValues(PARAM.Row ds3)
