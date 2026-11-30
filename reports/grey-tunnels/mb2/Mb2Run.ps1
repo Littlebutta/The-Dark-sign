@@ -62,16 +62,22 @@ function Fit-Ref([string]$src, [string]$dst, [int]$w, [int]$h, [string]$text) {
 }
 $Refs = "$MB\refs"
 foreach ($spot in 'irina', 'yoel') {
-  $k = if (Test-Path "$Refs\$spot.shot") { (Get-Content "$Refs\$spot.shot").Trim() } else { '1' }
-  $orig = "$GOut\mb2-live-$spot-$k.png"; if (-not (Test-Path $orig)) { continue }
-  $sz = [Drawing.Image]::FromFile($orig); $W = $sz.Width; $H = $sz.Height; $sz.Dispose()
-  $refImg = Get-ChildItem "$Refs\$spot.*" -Include *.jpg, *.png, *.webp -EA SilentlyContinue | Select-Object -First 1
-  $refFit = "$GOut\ref-$spot.png"; Fit-Ref $(if ($refImg) { $refImg.FullName } else { '' }) $refFit $W $H 'no DS3 reference image yet'
-  foreach ($v in $Variants | Where-Object { $_ -ne 'live' }) {
-    $imp = "$GOut\mb2-$v-$spot-$k.png"; if (-not (Test-Path $imp)) { continue }
-    & 'D:\The Dark sign\TheDarkSign\Work\scratch\night-1128\Sheet.ps1' -Out "$GOut\compare-$spot-$v.png" -Files $orig, $imp, $refFit -Cols 3 -Width 960 -Bar 64 `
-      -Labels "BEFORE - live build", "AFTER - Mb2 bake $v", "DS3 REFERENCE" -Title "Firelink tunnel, $spot spot, shot $k" | Out-Null
+  # Devin's own DS3 screenshot / video frame (refs\<spot>.jpg|png|webp, matched to the shot in refs\<spot>.shot) takes priority;
+  # otherwise the offline renders of DS3 data (refs\<spot>-render-<k>.jpg, one per in-game shot, same camera; DsRender).
+  $own = Get-ChildItem "$Refs\*" -Include "$spot.jpg", "$spot.png", "$spot.webp" -EA SilentlyContinue | Select-Object -First 1
+  $shots = if ($own) { @($(if (Test-Path "$Refs\$spot.shot") { (Get-Content "$Refs\$spot.shot").Trim() } else { '1' })) } else { 1..6 }
+  foreach ($k in $shots) {
+    $orig = "$GOut\mb2-live-$spot-$k.png"; if (-not (Test-Path $orig)) { continue }
+    $sz = [Drawing.Image]::FromFile($orig); $W = $sz.Width; $H = $sz.Height; $sz.Dispose()
+    $refSrc = if ($own) { $own.FullName } elseif (Test-Path "$Refs\$spot-render-$k.jpg") { "$Refs\$spot-render-$k.jpg" } else { '' }
+    $refLabel = if ($own) { 'DS3 REFERENCE - see refs\SOURCES.md' } else { 'DS3 DATA RENDER - not a game capture' }
+    $refFit = "$GOut\ref-$spot-$k.png"; Fit-Ref $refSrc $refFit $W $H 'no DS3 reference image yet'
+    foreach ($v in $Variants | Where-Object { $_ -ne 'live' }) {
+      $imp = "$GOut\mb2-$v-$spot-$k.png"; if (-not (Test-Path $imp)) { continue }
+      & 'D:\The Dark sign\TheDarkSign\Work\scratch\night-1128\Sheet.ps1' -Out "$GOut\compare-$spot-$v-$k.png" -Files $orig, $imp, $refFit -Cols 3 -Width 960 -Bar 64 `
+        -Labels "BEFORE - live build", "AFTER - Mb2 bake $v", $refLabel -Title "Firelink tunnel, $spot spot, shot $k" | Out-Null
+    }
   }
-}
-"done in $([int]((Get-Date) - $t0).TotalSeconds) s"
+}"done in $([int]((Get-Date) - $t0).TotalSeconds) s"
+
 
