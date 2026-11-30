@@ -25,6 +25,9 @@ public static class MapPorter
         /// alpha are drawn in solid colours (see <see cref="MapModelPort.Tints"/>).</summary>
         public bool TintMaterials { get; set; }
 
+        /// <summary>--tint-plain (diagnostic, with --tint-materials): every other DS3 material is drawn in the teal checker too.</summary>
+        public bool TintPlain { get; set; }
+
         /// <summary>
         /// --after-pid: the port-weapons process started alongside this one. The events step edits the regulation.bin
         /// port-weapons writes, so it waits for that process to finish; everything before it runs side by side.
@@ -48,6 +51,7 @@ public static class MapPorter
                     case "--piece-test" when i + 1 < list.Count && list[i + 1].Split('=') is [var map, var test]:
                         o.PieceTests[MapId.Parse(map).ToString()] = ParsePieceTest(test); i++; break;
                     case "--tint-materials": o.TintMaterials = true; break;
+                    case "--tint-plain": o.TintMaterials = o.TintPlain = true; break;
                     case "--stop-after-maps": o.StopAfterMaps = true; break;
                     case "--after-pid" when i + 1 < list.Count && int.TryParse(list[i + 1], out var pid): o.AfterPid = pid; i++; break;
                     default: o.Only.Add(MapId.Parse(list[i]).ToString()); break;
@@ -920,6 +924,7 @@ public static class MapPorter
         if (test == PieceTest.PortedMaterial)
             models = models.WithTemplateTextures();
         models.TintMaterials = options.TintMaterials;
+        models.TintPlain = options.TintPlain;
         {
             var masks = MapMasks.For(ds3);
             models.Masks = path => masks.Find(path, ds3Id);
@@ -1079,7 +1084,7 @@ public static class MapPorter
         {
             foreach (var (name, marks, rgb) in MapModelPort.Tints)
             {
-                textures.Provide(name, new TPF.Texture(name, 0, 0, ModelPort.SolidDxt1(rgb), TPF.TPFPlatform.PC));
+                textures.Provide(name, new TPF.Texture(name, 0, 0, ModelPort.CheckerDxt1(rgb), TPF.TPFPlatform.PC));
                 report.AppendLine($"  tint (diagnostic): {name[9..]} = {marks}");
             }
         }

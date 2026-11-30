@@ -202,17 +202,21 @@ public sealed class MapModelPort
 
     /// <summary>A new port with the same templates and none of this one's materials (one per map).</summary>
     public MapModelPort Fresh() => new(_templates, _templateFlver)
-        { VanillaMaterials = VanillaMaterials, TemplateTextures = TemplateTextures, TintMaterials = TintMaterials, Masks = Masks };
+        { VanillaMaterials = VanillaMaterials, TemplateTextures = TemplateTextures, TintMaterials = TintMaterials, TintPlain = TintPlain, Masks = Masks };
 
     /// <summary>Finds a DS3 blend mask by its texture path (<see cref="MapMasks.Find"/>), for two-layer materials.</summary>
     public Func<string, MapMasks.Mask?>? Masks { get; set; }
 
     /// <summary>
     /// Diagnostic "--tint-materials": the albedo of each DS3 material family that keeps something in vertex alpha is a
-    /// solid colour (<see cref="Tints"/>), so one screenshot tells which family a wrong surface belongs to. Every
-    /// other material keeps its real texture.
+    /// colour checkerboard (<see cref="Tints"/>, <see cref="ModelPort.CheckerDxt1"/>), so one screenshot tells which
+    /// family a wrong surface belongs to and whether its texture coordinates vary across it. Every other material keeps
+    /// its real texture, unless <see cref="TintPlain"/>.
     /// </summary>
     public bool TintMaterials { get; set; }
+
+    /// <summary>Diagnostic "--tint-plain" (with <see cref="TintMaterials"/>): every other DS3 material gets the teal checker too.</summary>
+    public bool TintPlain { get; set; }
 
     /// <summary>The tint textures: name, what they mark, colour (R5G6B5).</summary>
     public static readonly (string Name, string Marks, ushort Rgb565)[] Tints =
@@ -226,10 +230,13 @@ public sealed class MapModelPort
         ("DKS_tint_purple", "terrain blend, fourth layer", 0x801F),
         ("DKS_tint_cyan", "snow material", 0x07FF),
         ("DKS_tint_yellow", "one-layer material with vertex alpha the port ignores (grass, water, parallax...)", 0xFFE0),
+        ("DKS_tint_teal", "any other material (only with --tint-plain)", 0x0410),
     ];
 
     /// <summary>The tint a converted DS3 material gets under <see cref="TintMaterials"/>, or null to keep its texture.</summary>
-    public static string? TintFor(FLVER2.Material m)
+    public static string? TintFor(FLVER2.Material m, bool plain = false) => FamilyTint(m) ?? (plain ? "DKS_tint_teal" : null);
+
+    private static string? FamilyTint(FLVER2.Material m)
     {
         var mtd = Path.GetFileNameWithoutExtension(ItemText.Leaf(m.MTD ?? ""));
         if (MapOverlays.IsTwoLayerMtd(mtd))
@@ -1130,7 +1137,7 @@ public sealed class MapModelPort
             static string? NameOf(FLVER2.Texture? t) => t is null ? null : Path.GetFileNameWithoutExtension(ItemText.Leaf(t.Path));
             var albedoTexture = Ds3Texture(m, "albedo");
             var albedo = NameOf(albedoTexture);
-            if (TintMaterials && TintFor(m) is { } tint)
+            if (TintMaterials && TintFor(m, TintPlain) is { } tint)
                 albedo = tint;
             var normal = NameOf(Ds3Texture(m, "normal"));
             var scale = albedoTexture?.TilingScale ?? Vector2.One;

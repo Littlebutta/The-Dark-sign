@@ -223,6 +223,14 @@ public static partial class MapPortChecks
         var tints = t.Meshes.Select(m => tinted.Materials.Single(x => x.Name == t.Materials[m.MaterialIndex].Name).Albedo).ToList();
         Expect(tints.SequenceEqual(["m40_00_brick_001_a", "m40_00_brick_001_a", "DKS_tint_red", "DKS_tint_magenta", "m40_00_rock_a", "DKS_tint_yellow"]),
             $"tints {string.Join(", ", tints)}");
+        Expect(MapPorter.Options.Parse(["--tint-plain"]) is { TintMaterials: true, TintPlain: true }, "--tint-plain is read");
+        var (plainTinted, pbnd) = VisualPort();
+        plainTinted.TintMaterials = plainTinted.TintPlain = true;
+        var pt = ConvertOne(plainTinted, pbnd, OverlayFlver());
+        var ptints = pt.Meshes.Select(m => plainTinted.Materials.Single(x => x.Name == pt.Materials[m.MaterialIndex].Name).Albedo).ToList();
+        Expect(ptints.SequenceEqual(["DKS_tint_teal", "DKS_tint_teal", "DKS_tint_red", "DKS_tint_magenta", "DKS_tint_teal", "DKS_tint_yellow"]),
+            $"plain tints {string.Join(", ", ptints)}");
+        Expect(ModelPort.CheckerDxt1(0xF800).Length == 128 + 16 * 16 * 8, "checker texture size");
         Expect(MapModelPort.Tints.All(x => x.Name.StartsWith("DKS_tint_")) && ModelPort.SolidDxt1(0xF800).Length == ModelPort.FlatNormalDds().Length, "tint textures");
     }
 
