@@ -1,0 +1,7 @@
+14:55:27 people: 804.4 s, flag 1030290996 off -> ON (c7041_9000 (45000700), m45_00_00_00 event 1038291042 line 2 IF Event Flag: Target Event Flag ID (X4))
+14:55:27 people: 804.4 s, flag 1030290997 off -> ON (c7041_9000 (45000700), m45_00_00_00 event 1038291043 line 2 IF Event Flag: Target Event Flag ID (X4))
+14:55:27 people: 804.4 s, flag 1030290999 off -> ON (c7041_9000 (45000700), m45_00_00_00 event 1038291043 line 3 Set Event Flag: Target Event Flag ID (X8))
+14:55:27 people: 804.7 s, flag 1030290998 off -> ON (c7041_9000 (45000700), m45_00_00_00 event 1038291042 line 29 Set Event Flag: Target Event Flag ID (X8))
+14:55:27 people: 804.9 s, flag 1030290996 ON -> off (c7041_9000 (45000700), m45_00_00_00 event 1038291042 line 2 IF Event Flag: Target Event Flag ID (X4))
+14:55:27 people: 804.9 s, flag 1030290998 ON -> off (c7041_9000 (45000700), m45_00_00_00 event 1038291042 line 29 Set Event Flag: Target Event Flag ID (X8))
+14:55:27 people: 804.9 s, flag 1030290997 ON -> off (c7041_9000 (45000700), m45_00_00_00 event 1038291043 line 2 IF Event Flag: Target Event Flag ID (X4))
