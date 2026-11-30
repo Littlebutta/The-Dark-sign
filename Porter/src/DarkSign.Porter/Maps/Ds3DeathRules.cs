@@ -238,7 +238,9 @@ public sealed class Ds3DeathRules
                         e.Instructions.Add(new EMEVD.Instruction(2004, 4, part.EntityID, (byte)0));
                     }
                     script.Events.Add(e);
-                    constructor.Instructions.Add(new EMEVD.Instruction(2000, 0, 0, (uint)e.ID, 0u));
+                    // Initialize Event: slot, event, no arguments. Not new Instruction(2000, 0, 0, ...): a literal 0 third binds to
+                    // the layer-mask overload and the line starts event 0 itself, hanging the map's load (1.0.839 Dreg Heap).
+                    constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, (uint)e.ID, 0u));
                 }
         }
         return characters;
