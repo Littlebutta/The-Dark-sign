@@ -785,10 +785,13 @@ public static partial class MovesetPort
                     }
                     else if (lean)
                         continue;
-                    else if (anim.MiniHeader is TAE.Animation.AnimMiniHeader.Standard && ErAnimFile(erArchives, templateName) is { } original)
+                    else if (anim.MiniHeader is TAE.Animation.AnimMiniHeader.Standard)
                     {
                         // Elden Ring's own move: import the template's animation (motion and events), as Elden
                         // Ring's own categories do, instead of a copy. 4,087 copies made the binder 4 times vanilla.
+                        // Also when the template entry has no file of its own (it plays another section's file, or
+                        // none): kept as it was, the copy pointed at a file in the ported section that nothing adds
+                        // (validate: 3,247 "plays its own animation" / "plays the file of" errors in 1.0.792).
                         anim.MiniHeader = new TAE.Animation.AnimMiniHeader.ImportOtherAnim
                         {
                             ImportFromAnimID = templateSection * 1_000_000 + erId,
