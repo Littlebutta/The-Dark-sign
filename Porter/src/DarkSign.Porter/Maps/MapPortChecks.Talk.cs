@@ -11,7 +11,79 @@ public static partial class MapPortChecks
         yield return ("talk: a talk pose DS3's people animations cast reads as on; any other SpEffect asked of the speaker moves to the ported effects", TalkPoses);
         yield return ("talk: a named line brings the rows of its speech that follow it (12000000 -> 12000001...), up to the first gap", TalkChains);
         yield return ("talk: a DS3 line with a blank text is a voice with no subtitle and is kept (1.0.739: Judicator Argo's cry, 314 lines left out)", TalkWordlessLines);
+        yield return ("talk: a gift (1:104) gives its ported item lot, through state group arguments too; no ported lot gives nothing; Yoel's free level up (1:107) opens Elden Ring's level up (1:31, menu 10)", TalkGiftsAndMenus);
+        yield return ("talk: F1 'Show every DS3 person' shows one version of each person with a talk script, on their map", PeopleShowAllCheck);
         yield return ("talk: each converted script has a prefix (voice bank vc900-vc998) of its own, never Elden Ring's vc999; speech is halved to 22 kHz", TalkVoices);
+    }
+
+    private static void TalkGiftsAndMenus()
+    {
+        static TalkPort.Node MenuOpen(int menu) =>
+            new TalkPort.Op(0x95, [new TalkPort.Op(0xA6, [new TalkPort.Call(new TalkPort.Lit(59), [new TalkPort.Lit(menu), new TalkPort.Lit(0)])]), new TalkPort.Lit(1)]);
+        // Elden Ring's vocabulary: 1:104 (item lot), 1:31 (level up), f59; no 1:107.
+        var er = new ESD(true, 3) { StateGroups = new() { [1] = new() { [0] = new ESD.State() } } };
+        er.StateGroups[1][0].EntryCommands.Add(new ESD.CommandCall(1, 104, TalkInt(5)));
+        er.StateGroups[1][0].EntryCommands.Add(new ESD.CommandCall(1, 31));
+        er.StateGroups[1][0].Conditions.Add(new ESD.Condition(0, TalkPort.Emit([new TalkPort.Op(0xA1, [MenuOpen(10)])])));
+        var vocabulary = new TalkPort.Vocabulary();
+        vocabulary.Add(er);
+        ESD Script()
+        {
+            // top: give lot 4000 straight, and hand lot 4001 (and an unported 4002) to group 0x7FFFFFF0, which gives it;
+            // group 0x7FFFFFE1 state 1: DS3's "Draw out true strength", waiting on menu 17.
+            var esd = new ESD(false, 1) { StateGroups = new() { [0x7FFFFFFF] = new() { [0] = new ESD.State() }, [0x7FFFFFF0] = new() { [0] = new ESD.State() }, [0x7FFFFFE1] = new() { [1] = new ESD.State() } } };
+            var top = esd.StateGroups[0x7FFFFFFF][0];
+            top.EntryCommands.Add(new ESD.CommandCall(1, 104, TalkInt(4000)));
+            top.EntryCommands.Add(new ESD.CommandCall(6, 0x7FFFFFF0, TalkInt(4001)));
+            top.EntryCommands.Add(new ESD.CommandCall(6, 0x7FFFFFF0, TalkInt(4002)));
+            esd.StateGroups[0x7FFFFFF0][0].EntryCommands.Add(new ESD.CommandCall(1, 104, TalkPort.Emit([new TalkPort.Op(0xB8, [new TalkPort.Lit(0)]), new TalkPort.Op(0xA1, [])])));
+            var level = esd.StateGroups[0x7FFFFFE1][1];
+            level.EntryCommands.Add(new ESD.CommandCall(1, 107));
+            level.Conditions.Add(new ESD.Condition(3, TalkPort.Emit([new TalkPort.Op(0xA1, [MenuOpen(17)])])));
+            return esd;
+        }
+        var plan = TalkPort.GiftLots(Script());
+        Expect(plan.SetEquals([4000, 4001, 4002]), $"the gifts to port are found, given straight and handed on ({string.Join(" ", plan)})");
+        var esd = Script();
+        var stats = TalkPort.Convert(esd, vocabulary, f => f, _ => true, new TalkPort.Needs(), moveLot: lot => lot is 4000 or 4001 ? 900_000_000 + lot : null);
+        long Literal(byte[] arg) => TalkPort.Parse(arg).SelectMany(Walk).OfType<TalkPort.Lit>().First().Value;
+        var top = esd.StateGroups[0x7FFFFFFF][0].EntryCommands;
+        Expect(top[0].CommandID == 104 && Literal(top[0].Arguments[0]) == 900_004_000, "a gift given straight gives the ported lot");
+        Expect(Literal(top[1].Arguments[0]) == 900_004_001 && Literal(top[2].Arguments[0]) == 0, "a lot handed to the group that gives it moves; one with no ported lot is 0");
+        Expect(stats.Gifts == 2 && stats.GiftsLeftOut == 1 && esd.StateGroups[0x7FFFFFF0][0].EntryCommands.Count == 1, "the gift commands stay");
+        var level = esd.StateGroups[0x7FFFFFE1][1];
+        Expect(stats.MenusStoodIn == 1 && level.EntryCommands is [{ CommandBank: 1, CommandID: 31, Arguments.Count: 0 }], "1:107 becomes Elden Ring's level up 1:31");
+        Expect(TalkPort.Parse(level.Conditions[0].Evaluator).SelectMany(Walk).OfType<TalkPort.Call>().Any(c => c.Args is [TalkPort.Lit { Value: 10 }, _]),
+            "and the wait for DS3's menu 17 waits for Elden Ring's menu 10");
+        var old = Script();
+        TalkPort.Convert(old, vocabulary, f => f, _ => true, new TalkPort.Needs());
+        Expect(!old.StateGroups[0x7FFFFFFF][0].EntryCommands.Any(c => c.CommandID == 104), "with no lot table, gifts are left out as before");
+    }
+
+    private static void PeopleShowAllCheck()
+    {
+        var msb = new MSBE();
+        void Person(string name, int entity, int talk)
+        {
+            var e = new MSBE.Part.Enemy { Name = name, ModelName = "c0000", EntityID = (uint)entity, TalkID = talk };
+            msb.Parts.Enemies.Add(e);
+        }
+        Person("c0000_9000", 45000725, 922_400_260); // Irina, first version
+        Person("c0000_9001", 45000726, 923_400_261); // Irina, later versions
+        Person("c0000_9002", 45000727, 924_400_262);
+        Person("c2160_9000", 45000730, 925_400_150); // Yoel
+        Person("c0000_9003", 45000781, 0);           // a hostile version: no talk script
+        Person("c0000_9004", 0, 926_400_170);        // no entity: can't be switched on
+        var shown = PeopleShowAll.Entities(msb);
+        Expect(shown.SequenceEqual(new uint[] { 45000725, 45000730 }), $"one Irina (the first version) and Yoel ({string.Join(" ", shown)})");
+        var common = new EMEVD(EMEVD.Game.Sekiro);
+        common.Events.Add(new EMEVD.Event(0));
+        var note = PeopleShowAll.AddEvents(common, [(new MapId(45, 0, 0, 0), shown)]);
+        PeopleShowAll.AddEvents(common, [(new MapId(45, 0, 0, 0), shown)]);
+        var e = common.Events.Single(x => PeopleShowAll.IsShowEvent(x.ID));
+        Expect(common.Events[0].Instructions.Count(i => i.Bank == 2000) == 1, "built twice, the switch's event is started once");
+        Expect(e.Instructions.Count(i => i.Bank == 2004 && i.ID == 5) == 2 && e.Instructions[0].Bank == 3 && BitConverter.ToUInt32(e.Instructions[0].ArgData, 4) == PeopleShowAll.Flag,
+            $"it waits for the switch, then switches each person on ({note})");
     }
 
     private static void TalkVoices()

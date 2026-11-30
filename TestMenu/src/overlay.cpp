@@ -332,6 +332,20 @@ void draw_ds3_run()
     if (ImGui::Button("Leave DS3 run (back to Elden Ring)", ImVec2(-1, 0)))
         request_flag(DKS_FLAG_DS3_LEAVE_REQUEST, "Warping back to Elden Ring...");
     ImGui::EndDisabled();
+    // DS3 hides most people until their quest brings them (Firelink's Yoel, Irina, Cornyx...): for testing, show them all.
+    {
+        int on = dks_get_event_flag(DKS_FLAG_SHOW_ALL_PEOPLE);
+        bool show = on == 1;
+        ImGui::BeginDisabled(on < 0);
+        if (ImGui::Checkbox("Show every DS3 person (test: each person with a talk script stands at their seat)", &show)) {
+            DksResult r = dks_set_event_flag(DKS_FLAG_SHOW_ALL_PEOPLE, show ? 1 : 0);
+            g_run_status = r == DKS_OK || r == DKS_NOT_KEPT
+                ? (show ? "Show every DS3 person: on. They appear a few seconds after a map loads; needs content built after this switch was added."
+                        : "Show every DS3 person: off. Quit to the main menu and load again to hide the ones DS3's quests haven't brought yet.")
+                : "Show every DS3 person: needs a loaded character.";
+        }
+        ImGui::EndDisabled();
+    }
     // DS3 keeps a person hostile for good once hit (only Velka's statue clears it); a test save collects such flags.
     if (ImGui::Button("Reset DS3 people (hostile, dead, quest steps)", ImVec2(-1, 0))) {
         int n = dks_peopleflags_reset();
