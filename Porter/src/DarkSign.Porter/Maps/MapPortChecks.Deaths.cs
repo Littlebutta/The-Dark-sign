@@ -44,7 +44,17 @@ public static partial class MapPortChecks
         Expect(added.Count == 5, $"{added.Count} events, want 3 for the Demon in Pain and 2 for the Demon from Below");
         Expect(added.All(e => e.RestBehavior == EMEVD.Event.RestBehaviorType.Restart && e.ID >= map.Ds3FlagBase + 5960 && e.ID < map.Ds3FlagBase + 10000),
             "events restart and use the map's own free IDs");
-        Expect(constructor.Instructions.Count(i => i.Bank == 2000 && i.ID == 0) == 5, "event 0 starts every death event");
+        var inits = constructor.Instructions.Where(i => i.Bank == 2000 && i.ID == 0).ToList();
+        Expect(inits.Count == 5, "event 0 starts every death event");
+        // 1.0.839: the starts were built on the layer-mask overload and started event 0 itself (the Dreg Heap hung loading).
+        Expect(inits.All(i => i.Layer is null && i.ArgData.Length == 12 && BitConverter.ToInt32(i.ArgData, 0) == 0),
+            "each start is slot 0, the event, no arguments, on no layer");
+        Expect(inits.Select(i => (long)BitConverter.ToUInt32(i.ArgData, 4)).Order().SequenceEqual(added.Select(e => e.ID).Order()),
+            "event 0 starts exactly the added events, not itself");
+        Expect(MapValidate.ScriptStartIssues(script).Count == 0, $"the validator finds nothing: {string.Join("; ", MapValidate.ScriptStartIssues(script))}");
+        var broken = new EMEVD(EMEVD.Game.DarkSouls3);
+        broken.Events.Add(new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default) { Instructions = [new EMEVD.Instruction(2000, 0, 0, 15005960u, 0u)] });
+        Expect(MapValidate.ScriptStartIssues(broken).Any(m => m.Contains("starts event 0")), "the validator fails a script whose event 0 starts itself");
         static int Entity(EMEVD.Instruction i) => BitConverter.ToInt32(i.ArgData, i.Bank == 2003 || i.Bank == 2004 ? 0 : 4);
         EMEVD.Event Playing(int entity, int anim) => added.Single(e => e.Instructions.Any(i => i.Bank == 2003 && i.ID == 18 && Entity(i) == entity && BitConverter.ToInt32(i.ArgData, 4) == anim));
         var pain20002 = Playing(5000801, 20002);

@@ -548,6 +548,34 @@ public static class MapValidate
         }
     }
 
+    /// <summary>
+    /// Initialize Event (2000[00]) lines that can't be right: one that starts event 0 (the game restarts the constructor
+    /// for ever and the map never finishes loading: the 1.0.839 Dreg Heap) or an event the script doesn't have.
+    /// </summary>
+    public static List<string> ScriptStartIssues(EMEVD script)
+    {
+        var ids = script.Events.Select(e => e.ID).ToHashSet();
+        var self = new List<string>();
+        var missing = new SortedSet<long>();
+        foreach (var e in script.Events)
+            foreach (var ins in e.Instructions.Where(i => i.Bank == 2000 && i.ID == 0 && i.ArgData.Length >= 8))
+            {
+                long id = BitConverter.ToUInt32(ins.ArgData, 4);
+                if (e.Parameters.Any(p => p.InstructionIndex == e.Instructions.IndexOf(ins) && p.TargetStartByte == 4))
+                    continue;
+                if (id == 0)
+                    self.Add($"event {e.ID}");
+                else if (!ids.Contains(id))
+                    missing.Add(id);
+            }
+        var issues = new List<string>();
+        if (self.Count > 0)
+            issues.Add($"{self.Count} Initialize Event line(s) starts event 0 (the map would never finish loading): in {Sample(self)}");
+        if (missing.Count > 0)
+            issues.Add($"{missing.Count} event(s) started that the script doesn't have: {Sample(missing.Select(m => m.ToString()))}");
+        return issues;
+    }
+
     /// <summary>A slot's ported event script: reads back, has its constructors and keeps the link to common_func.</summary>
     public static void ValidateMapScript(PorterContext ctx, GameArchives er, Report report, MapId erId)
     {
@@ -566,6 +594,11 @@ public static class MapValidate
             var dupes = script.Events.GroupBy(e => e.ID).Where(g => g.Count() > 1).Select(g => g.Key.ToString()).ToList();
             if (dupes.Count > 0)
                 report.Fail($"{erId}: event script has duplicate event IDs: {Sample(dupes)}");
+            foreach (var issue in ScriptStartIssues(script))
+                if (issue.Contains("starts event 0"))
+                    report.Fail($"{erId}: {issue}");
+                else
+                    report.Warn($"{erId}: {issue}");
             var commonCalls = script.Events.SelectMany(e => e.Instructions).Count(i => i.Bank == 2000 && i.ID == 6);
             if (commonCalls > 0 && script.LinkedFileOffsets.Count == 0)
                 report.Fail($"{erId}: event script starts {commonCalls} common events but doesn't link common_func");
