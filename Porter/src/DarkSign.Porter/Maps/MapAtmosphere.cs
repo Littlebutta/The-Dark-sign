@@ -262,43 +262,28 @@ public static class MapAtmosphere
         catch (Exception e) when (e is not OutOfMemoryException) { return null; }
     }
 
-    /// <summary>m45_00's own exposure values (Leyndell colosseum, vanilla file), the set Firelink and the Cathedral ran
-    /// on up to 1.0.715: exposure 3.9 with auto exposure moving it between -0.6 and +0.5 steps.</summary>
-    public const float DarkSceneExposure = 3.9f, DarkSceneLift = 0.5f, DarkSceneDrop = -0.6f, DarkSceneMiddleGray = -6.2f,
-        DarkSceneAdaptSpeed = 0.25f, DarkSceneCenterWeight = 7f;
+    /// <summary>The exposure every slot draws at: m45_00's own 3.9, held fixed (<see cref="FixDs3Exposure"/>).</summary>
+    public const float FixedExposure = 3.9f;
 
     /// <summary>
-    /// Firelink and the Cathedral of the Deep dim since 1.0.715 (1.0.725 shots unchanged after #326). #318 gave every
-    /// slot m45_01's fixed exposure 3.15. Before it, Firelink and the Cathedral sat on m45_00's 3.9 with auto exposure
-    /// free to go 0.5 up in a dark view (up to 4.4), and the 1.0.681 audit measured the Cathedral with ray tracing off at
-    /// luma 35-45 against DS3's 42, and found Firelink right. ER's exposure is in steps (3.15 -> 5.6 more than doubled
-    /// the High Wall's luma), so 3.15 fixed is 0.75-1.25 steps (1.7-2.4 times) less light in those rooms. DS3 lights
-    /// its interiors with lightmaps the port can't draw, so the port's interiors need the lift ER's own dark places get
-    /// from auto exposure.
-    /// <para>
-    /// #329 first did this with values of its own (auto exposure on over 3.15, Adaption Min 0, Max 1.25); the build
-    /// after it drew a black frame. No vanilla file has an auto exposure window that starts at 0, so now the eight
-    /// exposure values are exactly m45_00's, a set the game ships and every build up to 1.0.715 drew 13 slots with:
-    /// 3.9, between 3.3 (bright views; the High Wall was 3.15) and 4.4 (dark views).
-    /// </para>
-    /// Returns how many values changed.
+    /// DS3 never moves the exposure: every base draw param file of the 16 ported maps has Yebis AutoExposure 0 (and GS
+    /// auto exposure 0), and almost no per-place file carries a Tone Map group, so a DS3 map draws at one exposure inside
+    /// and out (High Wall's m30_00_0100/0110 are the only DS3 files with it on). #332 gave every slot m45_00's auto
+    /// exposure (3.9, -0.6..+0.5), so a dark view lifted itself up to half a step: Firelink's shrine floor measured luma
+    /// 100 against DS3's 75-81 on 1.0.839, and 82 with auto exposure off at the same 3.9 (light1/L1). On 1.0.857 the same
+    /// switch brought the Dreg Heap bonfire room to DS3's level (37 vs 34) and the Painted World start closer (light6f).
+    /// The DS3 light scale (<see cref="MapLightScale"/>) already carries DS3's per-map exposure into the lamps, sky and
+    /// sun, so the ER exposure stays one value for every slot. Returns how many values changed.
     /// </summary>
-    public static int LiftDarkScenes(GPARAM gparam)
+    public static int FixDs3Exposure(GPARAM gparam)
     {
         if (Group(gparam, "Tone Map") is not { } tone)
             return 0;
         int n = SetAll(tone, "GS Presents - ToneMap-Enable AutoExposure", v => v switch
         {
-            byte => (byte)1, sbyte => (sbyte)1, int => 1, uint => 1u, bool => true, _ => v,
+            byte => (byte)0, sbyte => (sbyte)0, int => 0, uint => 0u, bool => false, _ => v,
         });
-        void F(string name, float value) => n += SetAll(tone, name, v => v is float ? value : v);
-        F("GS Presents - ToneMap-Exposure", DarkSceneExposure);
-        F("GS Presents - ToneMap-AutoExposure Adaption Min", DarkSceneDrop);
-        F("GS Presents - ToneMap-AutoExposure Adaption Max", DarkSceneLift);
-        F("GS Presents - ToneMap-AutoExposure Middle Gray", DarkSceneMiddleGray);
-        F("GS Presents - ToneMap-AutoExposure LightAdapt Speed", DarkSceneAdaptSpeed);
-        F("GS Presents - ToneMap-AutoExposure DarkAdapt Speed", DarkSceneAdaptSpeed);
-        F("GS Presents - ToneMap-AutoExposure Center Weight", DarkSceneCenterWeight);
+        n += SetAll(tone, "GS Presents - ToneMap-Exposure", v => v is float ? FixedExposure : v);
         return n;
     }
 
@@ -353,8 +338,8 @@ public static class MapAtmosphere
         var changes = new List<string>();
         if (lightReference is not null && UseReferenceLight(gparam, lightReference) is var copied && copied > 0)
             changes.Add($"light and exposure from {LightReference} (the High Wall slot's, the map that looks right): {copied} values");
-        if (lightReference is not null && LiftDarkScenes(gparam) is var lifted && lifted > 0)
-            changes.Add(string.Create(inv, $"exposure: m45_00's own values, {DarkSceneExposure} with auto exposure between {DarkSceneExposure + DarkSceneDrop:0.##} (bright views) and {DarkSceneExposure + DarkSceneLift:0.##} (dark views)"));
+        if (lightReference is not null && FixDs3Exposure(gparam) is var fixedExposure && fixedExposure > 0)
+            changes.Add(string.Create(inv, $"exposure: fixed at {FixedExposure}, auto exposure off (DS3 never moves its exposure)"));
         if (lightReference is not null)
         {
             // DS3's light values are on one scale across maps (MapLightScale): the sun is DS3's on that scale, before
