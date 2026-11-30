@@ -100,6 +100,8 @@ public sealed class AiPort
     private readonly HashSet<string> _erScratch = new(StringComparer.Ordinal) { "Goal" };
     private readonly HashSet<string> _erStrings = new(StringComparer.Ordinal);
     private readonly HashSet<string> _erLeaves = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Whole numbers Elden Ring's shared AI scripts name (aicommon files other than an enemy's own battle/logic).</summary>
+    private readonly HashSet<int> _erCommonNumbers = [];
     private readonly LUAINFO? _erInfo;
 
     // ---- DS3 ----
@@ -168,6 +170,8 @@ public sealed class AiPort
                 continue;
             var chunk = HksChunk.Read(f.Bytes);
             _erCommonGlobals.UnionWith(chunk.AssignedGlobals());
+            if (!Regex.IsMatch(ItemText.Leaf(f.Name), @"^\d{6}_(battle|logic)\.lua$"))
+                _erCommonNumbers.UnionWith(Numbers([chunk], 0, int.MaxValue));
             if (erGoalsInUse is not null && Regex.Match(ItemText.Leaf(f.Name), @"^(\d{6})_battle\.lua$") is { Success: true } unused
                 && !erGoalsInUse.Contains(int.Parse(unused.Groups[1].Value)))
                 continue;
@@ -259,8 +263,21 @@ public sealed class AiPort
     /// Every whole number from <paramref name="min"/> to <paramref name="max"/> that DS3's AI scripts name (a numeric
     /// constant of any function of any script): the animation IDs the AI may ask for, among other numbers.
     /// </summary>
-    public HashSet<int> NamedNumbers(int min, int max) =>
-        _ds3.SelectMany(s => s.Chunk.Main.All()).SelectMany(f => f.Constants)
+    public HashSet<int> NamedNumbers(int min, int max) => Numbers(_ds3.Select(s => s.Chunk), min, max);
+
+    /// <summary>
+    /// Every whole number from <paramref name="min"/> to <paramref name="max"/> that DS3's AI scripts or Elden Ring's
+    /// shared AI scripts name: the move IDs a ported enemy's AI may ask for (<see cref="ChrStandIns"/>).
+    /// </summary>
+    public HashSet<int> AskableNumbers(int min, int max)
+    {
+        var numbers = NamedNumbers(min, max);
+        numbers.UnionWith(_erCommonNumbers.Where(n => n >= min && n <= max));
+        return numbers;
+    }
+
+    private static HashSet<int> Numbers(IEnumerable<HksChunk> chunks, int min, int max) =>
+        chunks.SelectMany(c => c.Main.All()).SelectMany(f => f.Constants)
             .Where(k => k.AsNumber is double d && d >= min && d <= max && d == Math.Floor(d))
             .Select(k => (int)k.AsNumber!.Value).ToHashSet();
 

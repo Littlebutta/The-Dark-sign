@@ -129,6 +129,46 @@ public static class EnemySelfTest
         Check("moves: being hit from a side keeps the side (8031 -> 8021), a dodge plays a step (6001 -> 5001), a second death the first (11010 -> 10000)",
             ChrPort.ChooseMove((0, 8031), have) == (0, 8021) && ChrPort.ChooseMove((0, 6001), have) == (0, 5001) && ChrPort.ChooseMove((0, 11010), have) == (0, 10000));
         Check("moves: a kind DS3 has nothing of plays its idle (13000 -> 0)", ChrPort.ChooseMove((0, 13000), have) == (0, 0));
+
+        // Stand-ins (ChrStandIns): a clip whose state only number-named events enter is asked for; any other entry plays it.
+        {
+            static HKLib.hk2018.hkbClipGenerator Clip(string name) => new() { m_animationName = name };
+            static HKLib.hk2018.hkbStateMachine.StateInfo State(int id, params string[] clips) =>
+                new() { m_stateId = id, m_generator = new HKLib.hk2018.CustomManualSelectorGenerator { m_generators = [.. clips.Select(Clip)] } };
+            static HKLib.hk2018.hkbStateMachine.TransitionInfo To(int state, int ev) => new() { m_toStateId = state, m_eventId = ev };
+            var damage = State(1, "a000_008031");
+            damage.m_transitions = new() { m_transitions = [To(2, 2)] };
+            var inner = new HKLib.hk2018.hkbStateMachine { m_states = [State(0, "a000_000700")], m_wildcardTransitions = new() { m_transitions = [To(0, 4)] } };
+            var sm = new HKLib.hk2018.hkbStateMachine
+            {
+                m_states = [State(0, "a000_003016", "a001_003016"), damage, State(2, "a000_003000"), State(3, "a000_003999"), new() { m_stateId = 4, m_generator = inner }],
+                m_wildcardTransitions = new() { m_transitions = [To(0, 0), To(0, 1), To(1, 3), To(2, 5)] },
+            };
+            var graph = new HKLib.hk2018.hkbBehaviorGraph
+            {
+                m_rootGenerator = new HKLib.hk2018.CustomManualSelectorGenerator { m_generators = [sm, Clip("a000_043000")] },
+                m_data = new() { m_stringData = new() { m_eventNames = ["W_Attack3016", "W_Event3016", "W_DamageSmall", "W_Damage8031", "W_Event700", "W_Attack3000"] } },
+            };
+            var asked = ChrStandIns.AskedOnly(graph);
+            Check($"stand-ins: W_Attack3016/W_Event3016 only -> asked (3016); a blend from a damage state (3000), no entry (3999), W_Damage8031 (8031) and a layer clip (43000) -> played; a nested machine's state judged on its own (W_Event700) [{string.Join(",", asked.Order())}]",
+                asked.SetEquals([3016, 700]));
+            var entries = new List<((int, int) Key, (int, int)? File, (int, int)? Borrows)>
+            {
+                ((0, 3016), (0, 3016), null), ((1, 3016), (1, 3016), null),   // asked, unnamed: out
+                ((0, 3017), (0, 3017), null), ((0, 1700), null, (0, 3017)),   // 1700 is DS3's and plays 3017 whole: 3017 stays
+                ((0, 3018), (0, 3018), null), ((0, 702), (0, 3018), null),    // 702 (DS3's) borrows 3018's file: stays
+                ((0, 3019), (0, 3019), null),                                   // a script names it: stays
+                ((0, 8031), (0, 8031), null),                                   // the behaviour plays it: stays
+            };
+            var askedSet = new HashSet<int> { 3016, 3017, 3018, 3019 };
+            var ds3Has = new HashSet<int> { 1700, 702 };
+            var (dropFiles, dropEntries) = ChrStandIns.Drops(entries.Where(e => e.File is not null).Select(e => e.File!.Value).Distinct(), entries,
+                k => !ds3Has.Contains(k.Item2), askedSet, new HashSet<int> { 3019 });
+            Check($"stand-ins: unasked unnamed moves are left out with their entries, unless a move that stays borrows them [{string.Join(",", dropEntries.Order())}]",
+                dropFiles.SetEquals([(0, 3016), (1, 3016)]) && dropEntries.SetEquals([(0, 3016), (1, 3016)]));
+            Check("stand-ins: with the templates' AI nothing is left out",
+                ChrStandIns.Drops([(0, 3016)], entries, _ => true, askedSet, null).Files.Count == 0);
+        }
         var moveTae = new TAE { Format = TAE.TAEFormat.DS3, Animations = [] };
         var idleEvents = new List<TAE.Event> { new(0, 1, 16, 0, new byte[16], false) };
         moveTae.Animations.Add(new TAE.Animation(0, new TAE.Animation.AnimMiniHeader.Standard { ImportsHKX = true, ImportHKXSourceAnimID = 20 }, "a000_000000.hkt") { Events = idleEvents });
