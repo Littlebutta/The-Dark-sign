@@ -1,0 +1,19 @@
+interior: RMS of log2(game/ref) over floor, walls, throne, shadow, frame median (0 = match; 0.5 = half a stop off on average)
+variant  vs Fandom  vs Fextralife  vs both(mid)   floor walls throne shadow median
+A0       0.85       0.54          0.37         100 18 45 16 53
+A1       0.79       0.56          0.32         82 15 45 17 45
+A2       0.51       0.85          0.49         62 14 44 10 36
+A3       0.56       1.25          0.89         50 9 42 7 31
+A4       0.57       0.90          0.55         62 11 44 11 36
+A5       0.67       0.84          0.53         56 11 41 15 32
+A6       0.85       0.55          0.38         101 18 44 16 54
+refs Fandom {'floor': 81, 'walls': 15, 'throne': 38, 'shadow': 7, 'median': 20}
+refs Fextralife {'floor': 75, 'walls': 28, 'throne': 59, 'shadow': 28, 'median': 46}
+outside (courtyard, not the same spot as the reference): sky ref 224, frame ref 98
+A0 sky 217 frame 77 log2 sky/224 -0.05
+A1 sky 200 frame 67 log2 sky/224 -0.16
+A2 sky 173 frame 55 log2 sky/224 -0.37
+A3 sky 152 frame 46 log2 sky/224 -0.56
+A4 sky 173 frame 53 log2 sky/224 -0.37
+A5 sky 163 frame 50 log2 sky/224 -0.46
+A6 sky 217 frame 77 log2 sky/224 -0.05
