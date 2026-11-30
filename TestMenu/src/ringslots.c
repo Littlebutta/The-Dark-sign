@@ -39,11 +39,13 @@ static int write_byte(uintptr_t addr, uint8_t value)
     return addr && WriteProcessMemory(GetCurrentProcess(), (LPVOID)addr, &value, 1, &put) && put == 1;
 }
 
-/* The character's name (UTF-8) if PlayerGameData reads as the layout above, with the extra slot count; 0 if not. */
+/* 1 with the character's name (UTF-8) and extra slot count if PlayerGameData reads as the layout above; 0 when no
+   character is loaded (the title screen already has a blank PlayerGameData: empty name, level 9, 0 runes; seen on
+   1.0.824); -1 when a name is there but the fields around it don't fit the layout. */
 static int read_character(uintptr_t pgd, char *name, size_t cap, int *slots)
 {
     uint8_t raw[EXTRA_SLOTS + 1 - NAME_OFFSET];
-    if (!read_bytes(pgd + NAME_OFFSET, raw, sizeof raw))
+    if (!pgd || !read_bytes(pgd + NAME_OFFSET, raw, sizeof raw))
         return 0;
     wchar_t wide[17];
     memcpy(wide, raw, 32);
@@ -51,16 +53,18 @@ static int read_character(uintptr_t pgd, char *name, size_t cap, int *slots)
     uint16_t end, gender = raw[GENDER_OFFSET - NAME_OFFSET];
     memcpy(&end, raw + (NAME_END - NAME_OFFSET), 2);
     int len = (int)wcslen(wide);
-    if (len == 0 || end != 0 || gender > 1)
+    if (len == 0)
         return 0;
+    if (end != 0 || gender > 1)
+        return -1;
     for (int i = 0; i < len; i++)
         if (wide[i] < 0x20)
-            return 0;
+            return -1;
     *slots = raw[EXTRA_SLOTS - NAME_OFFSET];
     if (*slots > DKS_EXTRA_SLOTS_MAX)
-        return 0;
+        return -1;
     if (!WideCharToMultiByte(CP_UTF8, 0, wide, -1, name, (int)cap, NULL, NULL))
-        return 0;
+        return -1;
     for (char *c = name; *c; c++)
         if (*c == '\t')
             *c = ' ';
@@ -119,24 +123,28 @@ static DWORD WINAPI run(LPVOID unused)
     wcscat(g_path, L"\\darksign_talisman_slots.txt");
     load_kept();
     for (;;) {
-        while (!dks_player_game_data() || dks_get_runes() < 0)
-            Sleep(2000);
-        Sleep(3000); /* let the load finish: the save's flags and count arrive */
-        uintptr_t pgd = dks_player_game_data();
+        /* Wait for a loaded character: a name in PlayerGameData (the title screen's is blank) and the save's flags. */
+        uintptr_t pgd;
         char name[64];
-        int slots;
-        if (!read_character(pgd, name, sizeof name, &slots)) {
+        int slots, got;
+        while ((got = read_character(pgd = dks_player_game_data(), name, sizeof name, &slots)) == 0 || dks_get_runes() < 0)
+            Sleep(2000);
+        if (got < 0) {
             uint8_t seen[0x40] = {0};
             read_bytes(pgd + 0x90, seen, sizeof seen);
             dks_log("ring slots: PlayerGameData doesn't read as expected (name starts %02X %02X, gender %02X, slots %02X); "
                     "DS3 ring slots off for this session", seen[NAME_OFFSET - 0x90], seen[NAME_OFFSET + 1 - 0x90], seen[GENDER_OFFSET - 0x90], seen[EXTRA_SLOTS - 0x90]);
             return 0;
         }
-        dks_log("ring slots: character loaded, %d talisman slot(s)%s", slots + 1,
+        Sleep(3000); /* let the load finish: the save's flags and count arrive */
+        if (read_character(pgd = dks_player_game_data(), name, sizeof name, &slots) != 1)
+            continue;
+        dks_log("ring slots: %s loaded, %d talisman slot(s)%s", name, slots + 1,
                 find_kept(name) >= 0 ? ", own count remembered from a DS3 run" : "");
-        while (dks_player_game_data() == pgd && dks_get_runes() >= 0) {
+        /* Until the character is unloaded (back to the title screen: the name goes blank). */
+        while (dks_get_runes() >= 0 && read_character(pgd = dks_player_game_data(), name, sizeof name, &slots) == 1) {
             int in_ds3 = dks_get_event_flag(DKS_FLAG_DS3_RUN_ACTIVE);
-            if (in_ds3 >= 0 && read_character(pgd, name, sizeof name, &slots)) {
+            if (in_ds3 >= 0) {
                 int k = find_kept(name);
                 DksRingSlotsStep step = dks_ring_slots_step(in_ds3, slots, k >= 0 ? g_counts[k] : -1);
                 if (step.record >= 0) {
