@@ -152,7 +152,7 @@ public static partial class MovesetPort
         return true;
     }
 
-    private static int _taeEffectEvents, _bulletEvents, _guardWindows, _guardMoves, _guardUnmapped;
+    private static int _taeEffectEvents, _bulletEvents, _soundsDropped, _guardWindows, _guardMoves, _guardUnmapped;
 
     /// <summary>TAE JumpTable (type 0) ID both games open while a move guards; its argument (offset 8) is the guard's
     /// behaviour judge.</summary>
@@ -267,7 +267,7 @@ public static partial class MovesetPort
         Console.WriteLine($"moveset: DS3 parry judges {string.Join(" ", Ds3ParryJudges.Order())} -> Elden Ring {ErParryJudge}");
         TaeEffects = spEffects;
         EngineEffects = HksEffectIds(spEffects is null ? null : LoadHks(ctx));
-        _taeEffectEvents = _bulletEvents = _guardWindows = _guardMoves = _guardUnmapped = 0;
+        _taeEffectEvents = _bulletEvents = _soundsDropped = _guardWindows = _guardMoves = _guardUnmapped = 0;
         ErBulletLengths = [];
         // Param changes wait until every file is written, so a failure leaves the weapons on their template moveset.
         var pointWeapons = new List<Action>();
@@ -951,6 +951,7 @@ public static partial class MovesetPort
                           $"{sharedMovesets} movesets play {sharedMoves} moves from another moveset's file (no room for a file of their own)");
         Console.WriteLine($"moveset: {portedGroups} movesets ported, {skippedGroups} skipped; attacks: {attackPort.Summary}; {_taeEffectEvents} DS3 SpEffect events with ported effects; " +
                           $"{wideCategories.Count} weapons on categories above 255 (mod DLL)");
+        Console.WriteLine($"sounds: {_soundsDropped} DS3 sound events left out of the moves (no ported sound for their ID)");
         Console.WriteLine($"effects: {_effectGroupsAdded} moves got an effect event group their template section has none of (DS3 effects there were dropped before)");
         if (bullets is not null)
             Console.WriteLine($"bullets: {bullets.Summary}; {_bulletEvents} DS3 bullet events copied into the moves");
@@ -1208,6 +1209,15 @@ public static partial class MovesetPort
                 }
                 merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, BulletPort.ConvertEvent(bytes), false) { Group = bulletGroup });
                 _bulletEvents++;
+                continue;
+            }
+            // A DS3 sound event the sound port has no sound for (DS3's placeholder IDs such as c999999992, or a sound
+            // with no DS3 sample) is left out. Types 130/131 aren't Elden Ring-only, so the generic copy below used to
+            // carry them over with DS3's raw ID: 1.0.729's validate-mod.txt listed 256 moves posting Play_c999999992,
+            // and an ID under 900,000,000 would post whatever Elden Ring sound has that number.
+            if (SoundPort.Sound(e) is not null)
+            {
+                _soundsDropped++;
                 continue;
             }
             if (ErOwned(e.Type) || !erLengths.TryGetValue(e.Type, out var lengths) || !lengths.Contains(bytes.Length))

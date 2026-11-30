@@ -174,7 +174,7 @@ public static partial class ModValidate
         // DS3 attack rows with radius 0 and DS3 weapons hit nothing (enemies or walls).
         if (mod.Get("BehaviorParam_PC") is { } behaviours && mod.Get("AtkParam_Pc") is { } attacks)
         {
-            int checkedHits = 0, empty = 0, throws = 0;
+            int checkedHits = 0, empty = 0, throws = 0, markers = 0;
             foreach (var b in behaviours.Rows.Where(b => hitVariations.Contains(Field(b, "variationId")) && Field(b, "refType") == 0))
             {
                 if (attacks[Field(b, "refId")] is not { } atk)
@@ -187,6 +187,15 @@ public static partial class ModValidate
                     throws++;
                     continue;
                 }
+                // Rows that deal nothing (every attack value and motion value 0) aren't swings: guard 430/440, guard
+                // break and partial parry 460/470/480, parry 600/601, the claw's bleed marker 215/815. Both games give
+                // them no hitbox; on 1.0.640's regulation they were all 520 ported "swings without a hitbox", and
+                // vanilla Elden Ring weapons have 260 such rows.
+                if (!Damages(atk))
+                {
+                    markers++;
+                    continue;
+                }
                 checkedHits++;
                 bool hitbox = Enumerable.Range(0, 16).Any(i => atk[$"hit{i}_Radius"] is { } rad && Convert.ToSingle(rad.Value) > 0
                     && atk[$"hit{i}_DmyPoly1"] is { } dmy && Convert.ToInt32(dmy.Value) >= 0);
@@ -195,7 +204,7 @@ public static partial class ModValidate
             }
             if (empty > 20)
                 r.Error($"... {empty - 20} more ported swings without a hitbox");
-            Console.WriteLine($"validate: {checkedHits - empty}/{checkedHits} ported weapon hits have a hitbox ({throws} throw/critical rows not counted)");
+            Console.WriteLine($"validate: {checkedHits - empty}/{checkedHits} ported weapon hits have a hitbox ({throws} throw/critical rows and {markers} rows that deal no damage not counted)");
 
             // Node flags: Elden Ring marks the nodes dummy polys hang on (DummyOwner) and the mesh's node (Mesh, Bone);
             // DS3 models carry none, and a converted model that kept 0 gives the game no owner for its hit spheres.
@@ -416,6 +425,13 @@ public static partial class ModValidate
                     r.Error($"a{section:D3}_{core:D6}: in the TAE but no behaviour clip plays it");
         }
     }
+
+    private static readonly string[] AttackValues = ["atkPhys", "atkMag", "atkFire", "atkThun", "atkDark", "atkStam", "atkSuperArmor"];
+
+    /// <summary>Whether an attack row deals anything: a flat value (enemies, bullets) or a motion value (player swings
+    /// scale the weapon's damage by the *Correction fields).</summary>
+    private static bool Damages(PARAM.Row atk) =>
+        AttackValues.Any(n => atk[n] is { } flat && Convert.ToSingle(flat.Value) > 0 || atk[n + "Correction"] is { } motion && Convert.ToSingle(motion.Value) > 0);
 
     private static void CheckSounds(Report r, string modDir, List<(int Section, int Animation, int Kind, int Id)> sounds,
         Dictionary<int, int> offsets)
