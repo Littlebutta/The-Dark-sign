@@ -328,13 +328,13 @@ public static partial class ModValidate
                         case TAE.Animation.AnimMiniHeader.Standard { ImportsHKX: true } shared:
                             imports++;
                             if (!animIds.Contains(checked(1_000_000_000 + shared.ImportHKXSourceAnimID)))
-                                r.Error($"a{section:D3}_{anim.ID:D6}: plays the file of {shared.ImportHKXSourceAnimID}, which c0000_a9x doesn't have");
+                                r.Error($"a{section:D3}_{anim.ID:D6}: plays the file of {shared.ImportHKXSourceAnimID}, which no player animation binder in the mod has");
                             break;
                         case TAE.Animation.AnimMiniHeader.Standard:
                             own++;
                             int id = checked(1_000_000_000 + section * 1_000_000 + (int)anim.ID);
                             if (!animIds.Contains(id))
-                                r.Error($"a{section:D3}_{anim.ID:D6}: TAE plays its own animation but c0000_a9x has no file with ID {id}");
+                                r.Error($"a{section:D3}_{anim.ID:D6}: TAE plays its own animation but no player animation binder in the mod has a file with ID {id}");
                             break;
                         case TAE.Animation.AnimMiniHeader.ImportOtherAnim imp:
                             imports++;
