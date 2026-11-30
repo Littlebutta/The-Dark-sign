@@ -8,7 +8,7 @@
 
 ## Verification
 - **Weapons validator:** 298 errors, 0 warnings, the same as 1.0.857 (272 cs_main.bnk sound events, 12 + 11 player animation files, 3 bad event times).
-- **Rings and goods:** 100 ported rings now get IDs 8,380,000 + DS3 ID (port-weapons log: "rings: 100 DS3 rings ported as talismans (IDs 8380000 + DS3 ID)").
+- **Rings and goods:** "rings: 116 of 133 DS3 rings ported as talismans". In the item list the rings now have talisman IDs 1,000,000 + DS3 ID (Life Ring 0x0F9060 = 1,020,000, Chloranthy Ring 0x0F906A = 1,020,010), below 0x800000. Ported goods too: Titanite Shard 0x3D0CE8 = 4,001,000.
 - **Maps:** 16 maps, 0 ERROR, 59 WARN, the same kinds and counts as 1.0.857.
 - **#391 in place:** all 16 maps log `exposure: fixed at 3.9, auto exposure off (DS3 never moves its exposure)`.
 - **Mods\ER:** event 18, cutscene 75, darksign_bonfires 78, darksign_music 52, map 7637, as before.
