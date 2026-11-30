@@ -268,6 +268,8 @@ public sealed class SpEffectPort
 
     /// <summary>The Paramdex name of a DS3 / Elden Ring effect (null when the game has no such row).</summary>
     public string? Ds3Name(int id) => _ds3[id]?.Name;
+    /// <summary>DS3's own row of an effect, or null.</summary>
+    public PARAM.Row? Ds3Row(int id) => _ds3[id];
     public string? ErName(int id) => _er[id]?.Name;
 
     public int Count => _ported.Count(p => p.Value > 0);

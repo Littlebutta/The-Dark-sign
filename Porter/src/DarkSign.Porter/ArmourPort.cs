@@ -92,9 +92,15 @@ public sealed class ArmourPort
                 continue;
             }
             string? name = null;
-            bool wearable = ds3Names is not null
+            bool named = ds3Names is not null
                 ? ds3Names.TryGetValue(row.ID, out name) && !string.IsNullOrWhiteSpace(name)
-                : row.ID >= 1_000_000 && Num(row, "weight") > 0 && !string.IsNullOrWhiteSpace(row.Name);
+                : !string.IsNullOrWhiteSpace(row.Name);
+            // A piece the player can own has an icon and a weight in DS3. DS3's text also names the looks of its people
+            // and enemies (Kirk's Armor of Thorns 201000: model 1110, no icon, weight 0), and up to 1.0.792 those were
+            // listed too, beside the real piece under the same name: the F1 menu's first "Armor of Thorns" was Kirk's,
+            // with no icon, no stats and another model.
+            bool wearable = named && Num(row, "weight") > 0
+                && (PeopleArmour.Cell(row, "iconIdM") > 0 || PeopleArmour.Cell(row, "iconIdF") > 0);
             plan._pieces.Add(new Piece
             {
                 Ds3Id = row.ID, Category = category, Ds3Model = model, NewModel = plan._models[model],
@@ -328,8 +334,8 @@ public sealed class ArmourPort
     }
 
     /// <summary>
-    /// DS3's equipped effects (residentSpEffectId1-3: the Thorns set's roll damage, the Symbol of Avarice, the Crown
-    /// of Dusk ...) ported as the weapons' are and named by the rows; returns the report line.
+    /// DS3's equipped effects (residentSpEffectId1-3: the Symbol of Avarice, the Crown of Dusk ...) ported as
+    /// the rings' are (<see cref="SpEffectPort.PortEquipped"/>) and named by the rows; returns the report line.
     /// </summary>
     public string ApplyEffects(SpEffectPort effects, PARAM ds3Protector, PARAM erProtector)
     {
@@ -344,7 +350,17 @@ public sealed class ArmourPort
                 int ds3 = PeopleArmour.Cell(source, field);
                 if (ds3 <= 0)
                     continue;
-                int er = effects.Port(ds3);
+                // A flat attack power on an equipped DS3 effect is the damage of an attack DS3 starts itself (the Thorns
+                // set: stateInfo 123-126 and physAtkPower 18-25, dealt on a roll). Elden Ring has no such state, and the
+                // same field there adds to every hit the player lands: up to 1.0.792 the Thorns set gave +18-25 physical
+                // damage to every attack and nothing on a roll. Such an effect is left off.
+                if (TriggeredDamage(effects, ds3) is { } trigger)
+                {
+                    lost++;
+                    Notes.Add($"{piece.Name}: DS3 effect {ds3} ({effects.Ds3Name(ds3)}) is damage DS3 deals by itself ({trigger}); Elden Ring has no such effect, so the piece goes without it");
+                    continue;
+                }
+                int er = effects.PortEquipped(ds3);
                 if (er > 0)
                     ported.Add(er);
                 else
@@ -359,6 +375,18 @@ public sealed class ArmourPort
                     set++;
         }
         return $"armour effects: {set} equipped effects ported" + (lost > 0 ? $", {lost} not" : "");
+    }
+
+    /// <summary>DS3's flat attack powers: on an equipped effect, the damage of an attack DS3 starts by itself.</summary>
+    private static readonly string[] FlatAttack = ["physAtkPower", "magicAtkPower", "fireAtkPower", "thunderAtkPower", "darkAtkPower"];
+
+    /// <summary>The flat attack powers a DS3 effect sets ("physAtkPower 25"), or null when it sets none.</summary>
+    private static string? TriggeredDamage(SpEffectPort effects, int ds3Id)
+    {
+        if (effects.Ds3Row(ds3Id) is not { } row)
+            return null;
+        var set = FlatAttack.Where(f => Num(row, f) != 0).Select(f => $"{f} {Num(row, f)}").ToList();
+        return set.Count > 0 ? string.Join(", ", set) : null;
     }
 
     // ---- The step ----
@@ -460,6 +488,15 @@ public sealed class ArmourPort
             p.Written = true;
         }
         Console.WriteLine(plan.Apply(ds3, er));
+        try
+        {
+            var stores = (Er: ctx.LoadParams(PorterGame.EldenRing), Ds3: ctx.LoadParams(PorterGame.DarkSouls3));
+            Console.WriteLine(plan.ApplyEffects(new SpEffectPort(stores.Er, stores.Ds3), ds3, er));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Console.WriteLine($"armour effects: not tried ({e.GetType().Name}: {e.Message})");
+        }
         foreach (var note in plan.Notes)
             Console.WriteLine("armour: " + note);
         Console.WriteLine($"plan: {plan.WritePlan(ctx)}");
