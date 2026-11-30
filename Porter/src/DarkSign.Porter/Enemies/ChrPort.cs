@@ -627,6 +627,9 @@ public static partial class ChrPort
                 // The moves DS3's AI asks for outside 3000-3999 (phase changes) get behaviour states (ChrMoves).
                 var aiFamily = ChrMoves.Families.First(f => f.Name == ChrMoves.AiMoveFamily);
                 ChrMoves.AiNamed = ai.NamedNumbers(aiFamily.Min, aiFamily.Max);
+                // Template moves only the AI or a map script asks for by number get no stand-in unless a script names them.
+                ChrStandIns.Named = ai.AskableNumbers(0, 999_999);
+                ChrStandIns.Ds3Thinks = ds3Think.Rows.Select(r => r.ID / 100).ToHashSet();
                 // The scripts' SpEffect checks point at the rows the effect port adds (700,000,000 + DS3 ID).
                 if (fx is not null && ctx.LoadParams(PorterGame.DarkSouls3).Get("SpEffectParam") is { } ds3Sp)
                     ai.SpEffectPorted = id => ds3Sp[id] is { } r && !(r.Name ?? "").TrimStart().StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase);
@@ -1923,6 +1926,44 @@ public static partial class ChrPort
                 notes.Add($"behaviour clips with no animation: left as they were ({Describe(ex)})");
             }
 
+        // Template moves DS3 has no move of that nothing will ask for (ChrStandIns): left out instead of given a stand-in.
+        // They are taken out after the TAE merge, so the template's event layouts still count every entry.
+        var unasked = new HashSet<(int Section, int Id)>();
+        var unaskedEntries = new HashSet<(int Section, int Id)>();
+        if (stage == Stage.All && plan is not null && plan.Method == Method.Full && ChrStandIns.Named is { } named
+            && ChrStandIns.Ds3Thinks.Contains(x) && binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var standInBehbnd))
+            try
+            {
+                var askedOnly = ChrStandIns.AskedOnly(standInBehbnd.Bnd);
+                // DS3 has no move of the ID (in the slot's section or the base one): the file would hold a stand-in or the template's own move.
+                bool standIn((int Section, int Id) k) => !moveKeys.Contains(k) && !moveKeys.Contains((0, k.Id));
+                var taeFiles = anibnds.SelectMany(b => b.Value.Bnd.Files.Where(f => f.Name.EndsWith(".tae", StringComparison.OrdinalIgnoreCase)).Select(f => (b.Value.Bnd, File: f))).ToList();
+                var entries = new List<((int, int) Key, (int, int)? File, (int, int)? Borrows)>();
+                foreach (var (bnd, file) in taeFiles)
+                {
+                    TAE tae;
+                    try { tae = TAE.Read(file.Bytes); }
+                    catch (Exception) { continue; }
+                    int section = TaeSection(file.Name);
+                    foreach (var anim in tae.Animations)
+                        entries.Add((AnimKey(anim.ID, section), ErHkx(anim, section),
+                            anim.MiniHeader is TAE.Animation.AnimMiniHeader.ImportOtherAnim imp ? AnimKey(imp.ImportFromAnimID, section) : null));
+                }
+                var clipFiles = anibnds.SelectMany(b => b.Value.Bnd.Files.Select(f => (b.Value.Bnd, File: f, Leaf: ItemText.Leaf(f.Name).ToLowerInvariant())))
+                    .Where(p => AnimLeaf().IsMatch(p.Leaf)).Select(p => (p.Bnd, p.File, Key: LeafKey(p.Leaf))).ToList();
+                var (dropFiles, dropEntries) = ChrStandIns.Drops(clipFiles.Select(c => c.Key), entries, standIn, askedOnly, named);
+                unasked.UnionWith(dropFiles);
+                unaskedEntries.UnionWith(dropEntries);
+                int keptStandIns = clipFiles.Count(c => !dropFiles.Contains(c.Key) && standIn(c.Key));
+                notes.Add($"template moves DS3 has no move of: {dropEntries.Count} that only the AI or a map script asks for by number, and no script names, left out ({dropFiles.Count} files)"
+                          + (dropEntries.Count > 0 ? $": {ChrStandIns.Summary(dropEntries.Select(k => k.Id))}" : "")
+                          + $"; {keptStandIns} the behaviour plays itself (reactions, turns, deaths) or a script names keep the nearest DS3 move");
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                notes.Add($"template moves DS3 has no move of: all keep the nearest DS3 move ({Describe(ex)})");
+            }
+
         int replaced = 0, failed = 0, filled = 0, kept = 0, additive = 0;
         var durations = new Dictionary<(int, int), (float Ds3, float Er)>();
         var chosen = new Dictionary<(int, int), (int, int)>();
@@ -1935,6 +1976,8 @@ public static partial class ChrPort
                 if (!AnimLeaf().IsMatch(leaf))
                     continue;
                 var key = LeafKey(leaf);
+                if (unasked.Contains(key))
+                    continue;
                 bool isAdditive = TemplateAdditive.GetOrAdd((templateChr, leaf, file.Bytes.Length), _ =>
                 {
                     try { return AnimPort.IsAdditive(file.Bytes, bndCompendium); }
@@ -2028,6 +2071,20 @@ public static partial class ChrPort
                 }
                 if (changed)
                     file.Bytes = tae.Write();
+            }
+        if (unasked.Count > 0)
+            foreach (var (_, (bnd, _)) in anibnds)
+            {
+                bnd.Files.RemoveAll(f => AnimLeaf().IsMatch(ItemText.Leaf(f.Name).ToLowerInvariant()) && unasked.Contains(LeafKey(ItemText.Leaf(f.Name).ToLowerInvariant())));
+                foreach (var file in bnd.Files.Where(f => f.Name.EndsWith(".tae", StringComparison.OrdinalIgnoreCase)))
+                {
+                    TAE tae;
+                    try { tae = TAE.Read(file.Bytes); }
+                    catch (Exception) { continue; }
+                    int section = TaeSection(file.Name);
+                    if (tae.Animations.RemoveAll(a => unaskedEntries.Contains(AnimKey(a.ID, section))) > 0)
+                        file.Bytes = tae.Write();
+                }
             }
         notes.Add($"{replaced} DS3 animations ({failed} failed; {filled} are the nearest DS3 move in place of a template move DS3 has no match for, {kept} template animations kept; {additive} additive flinch files matched with DS3 additive clips only), {merged} moves with DS3 events"
                   + (signals.Count > 0 ? $"; DS3 events kept that the template has no event of (231 map-script signal, 233 display mask change): {string.Join(" ", signals.OrderBy(p => p.Key).Select(p => $"{p.Key}x{p.Value}"))}" : "")
