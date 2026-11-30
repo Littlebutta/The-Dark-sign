@@ -27,6 +27,16 @@
 #define EXTRA_SLOTS 0xC6   /* extra talisman slots, 0-3 */
 #define MAX_KEPT 64
 
+/* The worn talismans, slots 1-4 in order, as four int32 arrays (each right after the matching armour array; probe
+   on Devin's PC, 1.0.831, Work\reports\ring-slots\probe-equip.txt): inventory index, item handle (0xA0000000 | ID),
+   param ID, item ID (0x20000000 | ID). Taking a talisman off in the menu sets exactly these four to -1, 0, -1, -1,
+   and writing those values does the same (the effect goes at once). A slot that closes keeps its talisman worn and
+   working, hidden, so it is taken off first. */
+static const struct {
+    int offset;
+    int32_t empty;
+} WORN[] = {{0x2FC, -1}, {0x384, 0}, {0x3DC, -1}, {0x63C, -1}};
+
 static int read_bytes(uintptr_t addr, void *out, size_t n)
 {
     SIZE_T got = 0;
@@ -112,6 +122,28 @@ static int find_kept(const char *name)
     return -1;
 }
 
+static int write_i32(uintptr_t addr, int32_t value)
+{
+    SIZE_T put = 0;
+    return addr && WriteProcessMemory(GetCurrentProcess(), (LPVOID)addr, &value, 4, &put) && put == 4;
+}
+
+/* Takes off the talismans in slots after the first keep_slots (0-based slot >= keep_slots); returns how many. */
+static int take_off_above(uintptr_t pgd, int keep_slots)
+{
+    int taken = 0;
+    for (int slot = keep_slots; slot <= DKS_EXTRA_SLOTS_MAX; slot++) {
+        int32_t param = -1;
+        if (!read_bytes(pgd + WORN[2].offset + 4 * slot, &param, 4) || param == -1)
+            continue;
+        for (size_t f = 0; f < sizeof WORN / sizeof WORN[0]; f++)
+            write_i32(pgd + WORN[f].offset + 4 * slot, WORN[f].empty);
+        dks_log("ring slots: took talisman %d off slot %d (the slot closes)", (int)param, slot + 1);
+        taken++;
+    }
+    return taken;
+}
+
 static DWORD WINAPI run(LPVOID unused)
 {
     (void)unused;
@@ -167,6 +199,8 @@ static DWORD WINAPI run(LPVOID unused)
                         step.set_to = -1;
                     }
                 }
+                if (step.set_to >= 0 && step.set_to < slots)
+                    take_off_above(pgd, step.set_to + 1);
                 if (step.set_to >= 0 && write_byte(pgd + EXTRA_SLOTS, (uint8_t)step.set_to))
                     dks_log("ring slots: %s: %d -> %d talisman slots", in_ds3 ? "DS3 run" : "back in Elden Ring", slots + 1, step.set_to + 1);
                 if (step.record == DKS_RECORD_DROP && k >= 0) {
