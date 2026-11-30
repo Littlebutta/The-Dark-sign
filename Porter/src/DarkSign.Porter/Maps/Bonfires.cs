@@ -671,7 +671,8 @@ public static class Bonfires
         // Scripts: the common events the maps call are in the mod's common_func.
         var commonPath = ctx.ModPath(MapPorter.ModParts(MapEvents.CommonFunc));
         var common = File.Exists(commonPath) ? EMEVD.Read(DCX.Decompress(File.ReadAllBytes(commonPath))) : null;
-        int registered = 0, flames = 0, noScript = 0, respawnEvents = 0, respawnMaps = 0;
+        int registered = 0, flames = 0, noScript = 0, respawnEvents = 0, respawnMaps = 0, spawnRegions = 0, ds3Lines = 0, ds3Others = 0;
+        var spawnFails = new List<string>();
         var startOnly = StartPointRespawns(ctx, slots.Where(s => work.All(w => w.Slot != s)));
         foreach (var w in work)
         {
@@ -689,8 +690,21 @@ public static class Bonfires
             registered += r;
             flames += f;
             // A death here returns to the last DS3 bonfire rested at, or the one nearest to where the player came in.
-            respawnEvents += BonfireRespawn.AddEvents(script, w.Slot.Er, w.Placed.Select(p => p.Point).ToList());
-            respawnMaps++;
+            // Elden Ring respawns onto SpawnPoint regions only (BonfireRespawn.SpawnFor): one at each standing point.
+            var standing = w.Placed.Select(p => p.Point).ToList();
+            var spawnAt = standing.Select(id => w.Msb.Parts.Players.FirstOrDefault(p => p.EntityID == id) is { } part
+                ? BonfireRespawn.SpawnFor(w.Msb, w.Slot.Er, part) : 0u).ToList();
+            if (spawnAt.Any(s => s == 0))
+                spawnFails.Add(w.Slot.Er.ToString());
+            else
+            {
+                respawnEvents += BonfireRespawn.AddEvents(script, w.Slot.Er, standing, spawnAt);
+                respawnMaps++;
+                spawnRegions += spawnAt.Count;
+            }
+            var (ds3Moved, ds3Other) = BonfireRespawn.RetargetDs3Lines(script, w.Msb, w.Slot.Er);
+            ds3Lines += ds3Moved;
+            ds3Others += ds3Other;
             File.WriteAllBytes(scriptPath, DCX.Compress(script.Write(), scriptCompression));
             File.WriteAllBytes(w.MsbPath, DCX.Compress(w.Msb.Write(), w.MsbCompression));
         }
@@ -700,7 +714,9 @@ public static class Bonfires
                   + string.Join(", ", OwnEffects.Select(e => flameTable.TryGetValue(e, out var c) ? $"{e} -> {c}" : $"{e} not converted")) + ")"
                   + (noScript > 0 ? $"; {noScript} maps have no script and stay without bonfires" : ""));
         lines.Add($"bonfire respawn: {respawnMaps} maps send a death to their nearest bonfire until the player rests ({respawnEvents} events; "
-                  + $"flag {BonfireRespawn.FollowsFlag}, cleared by every warp in); " + startOnly);
+                  + $"flag {BonfireRespawn.FollowsFlag}, cleared by every warp in; respawn targets are {spawnRegions} SpawnPoint regions at the standing points)"
+                  + (spawnFails.Count > 0 ? $"; WARN no free SpawnPoint number in {string.Join(", ", spawnFails)}: no respawn events there" : "")
+                  + $"; DS3's own respawn lines: {ds3Lines} pointed at a SpawnPoint, {ds3Others} name another map's point and stay; " + startOnly);
         return string.Join(Environment.NewLine, lines);
     }
 
@@ -719,17 +735,22 @@ public static class Bonfires
             if (!File.Exists(msbPath) || !File.Exists(scriptPath))
                 continue;
             uint start = (uint)MsbPort.StartEntityId(slot.Er);
-            bool has;
-            try { has = MSBE.Read(DCX.Decompress(File.ReadAllBytes(msbPath))).Parts.Players.Any(p => p.EntityID == start); }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { has = false; _ = ex; }
-            if (!has)
+            MSBE? msb;
+            DCX.CompressionInfo msbCompression = null!;
+            try { msb = MSBE.Read(DCX.Decompress(File.ReadAllBytes(msbPath), out msbCompression)); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { msb = null; _ = ex; }
+            var startPart = msb?.Parts.Players.FirstOrDefault(p => p.EntityID == start);
+            uint spawn = msb is not null && startPart is not null ? BonfireRespawn.SpawnFor(msb, slot.Er, startPart) : 0;
+            if (spawn == 0)
             {
                 none.Add(slot.Er.ToString());
                 continue;
             }
             var script = EMEVD.Read(DCX.Decompress(File.ReadAllBytes(scriptPath), out var compression));
-            BonfireRespawn.AddEvents(script, slot.Er, [start]);
+            BonfireRespawn.AddEvents(script, slot.Er, [start], [spawn]);
+            BonfireRespawn.RetargetDs3Lines(script, msb!, slot.Er);
             File.WriteAllBytes(scriptPath, DCX.Compress(script.Write(), compression));
+            File.WriteAllBytes(msbPath, DCX.Compress(msb!.Write(), msbCompression));
             done.Add(slot.Er.ToString());
         }
         return $"{done.Count} maps without a bonfire use their start point ({string.Join(", ", done)})"

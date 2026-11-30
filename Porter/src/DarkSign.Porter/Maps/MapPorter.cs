@@ -1934,7 +1934,12 @@ public static class MapPorter
             scripts.Insert(0, EMEVD.Read(er.Read("/event/m11_10_00_00.emevd.dcx")));
         var back = RunEvents.FindReturnPoint(scripts)
                    ?? throw new InvalidDataException("no WarpPlayer target found in Elden Ring's event scripts to return to");
-        RunEvents.AddTo(common, host, startEntity, back, arrive);
+        // A death after leaving returns to the SpawnPoint region nearest the return point (Elden Ring respawns only onto those).
+        uint? backSpawn = null;
+        var backMsb = MsbPath(back.Map);
+        if (er.Contains(backMsb))
+            backSpawn = RunEvents.FindRespawnSpawn(MSBE.Read(er.Read(backMsb)), back.EntityId);
+        RunEvents.AddTo(common, host, startEntity, back, arrive, backSpawn);
         RunEvents.AddWarps(common, warps);
         // Talk flags move the way the converted scripts moved them (darksign_flags.tsv, written by the events step).
         var flags = FlagMap.Load(ctx.ModPath(MapEvents.FlagFile));
@@ -2005,7 +2010,7 @@ public static class MapPorter
             throw new InvalidDataException($"common.emevd events with steps after their Warp Player, which the warp's load never runs: {string.Join(", ", lost)}");
         flags.Save(ctx.ModPath(MapEvents.FlagFile));
         File.WriteAllBytes(modCommon, DCX.Compress(common.Write(), compression));
-        return $"run events: start warps to {host} entity {startEntity}; leave warps to {back.Map} entity {back.EntityId} and moves the respawn point there (flag {RunEvents.ReturnRespawnPending}); "
+        return $"run events: start warps to {host} entity {startEntity}; leave warps to {back.Map} entity {back.EntityId} and moves the respawn point there ({(backSpawn is { } bs ? $"SpawnPoint {bs}" : "WARN no SpawnPoint found, the return point itself")}, flag {RunEvents.ReturnRespawnPending}); "
                + $"{warps.Count} per-map warps ({string.Join(", ", warps.Select(w => $"{w.Map} flag {RunEvents.WarpRequestFlag(w.Index)}"))}); "
                + $"{arenas.Count} boss arena warps ({string.Join(", ", arenas.Select(a => $"{a.Name} flag {BossArenas.RequestFlag(a.Index)}"))}); "
                + $"{cutscenes.Count} F1 cutscene events ({string.Join(", ", cutscenes.Select(c => $"{c.ErName} {c.Label} flag {CutsceneMenu.RequestFlag(c.Index)}"))})"

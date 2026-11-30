@@ -69,7 +69,10 @@ public static class RunEvents
     /// <summary>
     /// Adds (or replaces) the run events in common.emevd and starts them from its constructor (event 0).
     /// </summary>
-    public static void AddTo(EMEVD common, MapId host, uint startEntity, ReturnPoint back, IReadOnlyList<EMEVD.Instruction>? arrive = null)
+    /// <param name="respawn">The SpawnPoint region a death after leaving returns to (<see cref="FindRespawnSpawn"/>);
+    /// null: the return point itself.</param>
+    public static void AddTo(EMEVD common, MapId host, uint startEntity, ReturnPoint back, IReadOnlyList<EMEVD.Instruction>? arrive = null,
+        uint? respawn = null)
     {
         common.Events.RemoveAll(e => e.ID is StartEventId or LeaveEventId or AutoStartEventId or ReturnRespawnEventId);
         foreach (var e in common.Events.Where(e => e.ID == 0))
@@ -103,7 +106,7 @@ public static class RunEvents
         returned.Instructions.Add(Make(3, 30, (sbyte)0, (byte)m.Area, (byte)m.Block, (byte)m.Region, (byte)m.Index));          // the map is loaded
         returned.Instructions.Add(Make(3, 8, (sbyte)0, On, (sbyte)m.Area, (sbyte)m.Block, (sbyte)m.Region, (sbyte)m.Index));   // the player is in it
         returned.Instructions.Add(WaitSeconds(1));
-        returned.Instructions.Add(Make(2003, 23, back.EntityId));
+        returned.Instructions.Add(Make(2003, 23, respawn ?? back.EntityId));
         returned.Instructions.Add(SetFlag(ReturnRespawnPending, Off));
 
         common.Events.Add(start);
@@ -192,6 +195,23 @@ public static class RunEvents
                 any ??= point;
             }
         return any;
+    }
+
+    /// <summary>
+    /// The SpawnPoint region of <paramref name="msb"/> a respawn near <paramref name="entity"/> uses: the entity itself
+    /// when it is one, else the SpawnPoint (with an entity ID) nearest to the part or region it names. Elden Ring's
+    /// "Set Player Respawn Point" only ever names SpawnPoint regions (BonfireRespawn). Null when there is none.
+    /// </summary>
+    public static uint? FindRespawnSpawn(MSBE msb, uint entity)
+    {
+        var spawns = msb.Regions.SpawnPoints.Where(r => r.EntityID > 0).ToList();
+        if (spawns.Any(r => r.EntityID == entity))
+            return entity;
+        System.Numerics.Vector3? at = msb.Parts.GetEntries().FirstOrDefault(p => p.EntityID == entity)?.Position
+                                      ?? msb.Regions.GetEntries().FirstOrDefault(r => r.EntityID == entity)?.Position;
+        if (at is null || spawns.Count == 0)
+            return null;
+        return spawns.MinBy(r => System.Numerics.Vector3.DistanceSquared(r.Position, at.Value))!.EntityID;
     }
 
     /// <summary>A map event script with only an empty constructor, so a host slot's own events never run.</summary>

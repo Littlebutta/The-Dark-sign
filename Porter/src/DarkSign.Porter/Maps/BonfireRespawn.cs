@@ -1,3 +1,4 @@
+using System.Numerics;
 using SoulsFormats;
 
 namespace DarkSign.Porter.Maps;
@@ -30,6 +31,13 @@ namespace DarkSign.Porter.Maps;
 /// grace rest) stays the respawn point through quits and reloads, as in DS3. DS3's own "Set Player Respawn Point"
 /// lines are converted with the rest of its scripts (<see cref="EventPort"/>).
 /// <para>
+/// <para>
+/// Respawn targets are SpawnPoint regions, never player parts (<see cref="SpawnFor"/>). Elden Ring's own scripts
+/// (34 "Set Player Respawn Point" lines in common.emevd and 588 map scripts, read 2026-11-30) always name a
+/// SpawnPoint region, 15 of them in another map. Up to 1.0.839 these events named the bonfires' standing points
+/// (c0000 player parts 980+n), and a death went to the last Elden Ring grace (sweep 2026-11-30: died to Champion
+/// Gundyr in m45_00, came back at a grace in the Lands Between). The distance checks still use the standing points.
+/// </para>
 /// EMEVD can't compare distances, so "nearest" is found in rings: the first standing point within
 /// <see cref="Rings"/>[0] metres of the player wins, then the next ring, and so on; past the last ring the map's first
 /// bonfire. A condition group can't be emptied once it holds a condition, so each event checks at most seven points
@@ -60,10 +68,16 @@ public static class BonfireRespawn
     /// <param name="points">The map's bonfire standing points in bonfire order (the first is the last resort), or its
     /// start point alone.</param>
     /// <returns>Events added (0 when there are no points).</returns>
-    public static int AddEvents(EMEVD script, MapId er, IReadOnlyList<uint> points)
+    /// <param name="spawns">The SpawnPoint region at each point (<see cref="SpawnFor"/>), in the same order: what the
+    /// respawn point is set to. Null: the points themselves (tests of the event shape only).</param>
+    public static int AddEvents(EMEVD script, MapId er, IReadOnlyList<uint> points, IReadOnlyList<uint>? spawns = null)
     {
         if (points.Count == 0)
             return 0;
+        if (spawns is not null && spawns.Count != points.Count)
+            throw new ArgumentException("one spawn point per standing point", nameof(spawns));
+        var order = points.ToList();
+        uint Spawn(uint point) => spawns is null ? point : spawns[order.IndexOf(point)];
         var constructor = script.Events.FirstOrDefault(e => e.ID == 0);
         if (constructor is null)
             script.Events.Insert(0, constructor = new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default));
@@ -95,14 +109,14 @@ public static class BonfireRespawn
                 var group = (sbyte)(i + 1);
                 e.Instructions.Add(RunEvents.Make(3, 3, group, Inside, Player, step.Points[i], step.Ring, 1)); // IF player within ring of the point
                 e.Instructions.Add(RunEvents.Make(1000, 1, (byte)3, Fail, group));                         // SKIP 3 IF not
-                e.Instructions.Add(SetRespawn(step.Points[i]));
+                e.Instructions.Add(SetRespawn(Spawn(step.Points[i])));
                 e.Instructions.Add(SetFlag(On));
                 e.Instructions.Add(RunEvents.Make(1000, 4, End));
             }
             events.Add(e);
             current = e;
         }
-        current.Instructions.Add(SetRespawn(points[0]));
+        current.Instructions.Add(SetRespawn(Spawn(points[0])));
         current.Instructions.Add(SetFlag(On));
         script.Events.AddRange(events);
         constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, (uint)arrival.ID, 0u));
@@ -138,6 +152,84 @@ public static class BonfireRespawn
                 at++;
             }
         return count;
+    }
+
+    /// <summary>Map-local numbers tried for SpawnPoint regions this step adds (none of DS3's maps use 9800-9899).</summary>
+    public const int FirstSpawnLocal = 9800, LastSpawnLocal = 9899;
+
+    /// <summary>
+    /// The SpawnPoint region a respawn at <paramref name="part"/> uses: one already standing there (within half a
+    /// metre, with an entity ID: DS3's own respawn regions, "復帰ポイント", come over as SpawnPoints), else a new one
+    /// at the part's place and facing, numbered from <see cref="FirstSpawnLocal"/>. 0 when no number is free.
+    /// </summary>
+    public static uint SpawnFor(MSBE msb, MapId er, MSBE.Part.Player part)
+    {
+        var there = msb.Regions.SpawnPoints.FirstOrDefault(r => r.EntityID > 0 && Vector3.Distance(r.Position, part.Position) < 0.5f);
+        if (there is not null)
+            return there.EntityID;
+        var taken = msb.Parts.GetEntries().Select(p => p.EntityID).Concat(msb.Regions.GetEntries().Select(r => r.EntityID))
+            .Concat(msb.Events.GetEntries().Select(e => e.EntityID)).Where(e => e > 0).ToHashSet();
+        var id = Enumerable.Range(FirstSpawnLocal, LastSpawnLocal - FirstSpawnLocal + 1).Select(n => (uint)(er.EntityBase + n))
+            .FirstOrDefault(n => !taken.Contains(n));
+        if (id == 0)
+            return 0;
+        var names = msb.Regions.GetEntries().Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
+        var name = $"復帰ポイント {part.Name}";
+        for (int k = 2; !names.Add(name); k++)
+            name = $"復帰ポイント {part.Name} {k}";
+        msb.Regions.SpawnPoints.Add(new MSBE.Region.SpawnPoint
+        {
+            Name = name,
+            Shape = new MSB.Shape.Point(),
+            Position = part.Position,
+            Rotation = new Vector3(0, part.Rotation.Y, 0),
+            RegionID = msb.Regions.GetEntries().Select(r => r.RegionID).DefaultIfEmpty(-1).Max() + 1,
+            MapStudioLayer = 0xFFFFFFFF,
+            MapID = -1,
+            UnkE08 = 255,
+            UnkS04 = 0,
+            UnkS0C = -1,
+            EntityID = id,
+        });
+        return id;
+    }
+
+    /// <summary>
+    /// DS3's own "Set Player Respawn Point" lines in a map's script (converted by <see cref="EventPort"/>) whose target
+    /// is a player part of this map: they get the SpawnPoint at that part (<see cref="SpawnFor"/>). DS3 respawned onto
+    /// regions; the port turns regions that warps land on into player parts (RegionPort), which Elden Ring's respawn
+    /// doesn't take. A target passed in as an event parameter, or in another map, stays.
+    /// </summary>
+    /// <returns>Lines pointed at a SpawnPoint, and lines whose target is no SpawnPoint of this map and stays.</returns>
+    public static (int Moved, int Other) RetargetDs3Lines(EMEVD script, MSBE msb, MapId er)
+    {
+        int moved = 0, other = 0;
+        var spawns = msb.Regions.SpawnPoints.Where(r => r.EntityID > 0).Select(r => r.EntityID).ToHashSet();
+        foreach (var e in script.Events)
+        {
+            if (e.ID >= er.EntityBase + FirstEvent && e.ID < er.EntityBase + FirstEvent + 100)
+                continue; // this step's own events
+            for (int at = 0; at < e.Instructions.Count; at++)
+            {
+                var i = e.Instructions[at];
+                if (i.Bank != 2003 || i.ID != 23 || i.ArgData.Length < 4 || e.Parameters.Any(p => p.InstructionIndex == at && p.TargetStartByte < 4))
+                    continue;
+                var target = BitConverter.ToUInt32(i.ArgData, 0);
+                if (spawns.Contains(target))
+                    continue;
+                var part = msb.Parts.Players.FirstOrDefault(p => p.EntityID == target);
+                uint spawn = part is null ? 0 : SpawnFor(msb, er, part);
+                if (spawn == 0)
+                {
+                    other++;
+                    continue;
+                }
+                spawns.Add(spawn);
+                e.Instructions[at] = SetRespawn(spawn);
+                moved++;
+            }
+        }
+        return (moved, other);
     }
 
     private static bool IsClear(EMEVD.Instruction i) =>
