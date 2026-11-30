@@ -595,6 +595,8 @@ public static class MapPorter
         {
             Delete(Local(MsbPath(id)));
             Delete(Local(MsbPath(MapDistantView.Of(id))));
+            foreach (var fvb in MapFogVolumes.OutputPaths(id))
+                Delete(Local(fvb));
             Delete(Local(MapAtmosphere.GparamPath(id)));
             Delete(Local(MapEvents.ScriptPath(id)));
             // Converted DS3 cutscenes (CutscenePort): sAA_BB_NNNN under the slot's area and block.
@@ -1349,6 +1351,15 @@ public static class MapPorter
         catch (Exception ex)
         {
             report.AppendLine($"  sky: FAILED: {ex.Message}");
+        }
+        // Fog: Elden Ring's fog volume boxes for the slot's ID (m19_70's stood over the Painted World as a grey slab).
+        try
+        {
+            report.AppendLine("  " + MapFogVolumes.Write(ctx, er, erId));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            report.AppendLine($"  fog volumes: FAILED: {ex.Message}");
         }
         // Colours of light and air: DS3's instead of the colosseum's. A failure leaves the host's.
         var lightSets = new HashSet<int>();

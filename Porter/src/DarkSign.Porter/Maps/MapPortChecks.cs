@@ -82,6 +82,7 @@ public static partial class MapPortChecks
         yield return ("map links: a pair of WorldMapLegacyConvParam rows for every two ported maps DS3 joins", MapLinkRows);
         yield return ("connect collisions: DS3's area-only map numbers ([31, 255, 255, 255]) name that area's map", ConnectTargets);
         yield return ("new map IDs: the template's per-map files are found, renamed and the port's own outputs skipped", NewIdFileSet);
+        yield return ("fog volumes: Elden Ring's fog boxes for a slot's ID are emptied, every other byte kept", FogVolumesEmptied);
         yield return ("flags: in-game probe flags are each block's last number, and map-flags B uses JortPob's saved ranges", FlagProbesAndLocalFlags);
     }
 
@@ -184,6 +185,24 @@ public static partial class MapPortChecks
         Expect(reparsed.Count == 7 && reparsed[5].Map.ToString() == "m45_03_00_00", "the new line follows its area's last line: " + string.Join(" ", reparsed.Select(e => e.Map)));
         Expect(written.Contains("map:/MapStudio/m45_03_00_00.msb \r\n"), "same line shape and line ends as the game's");
         Expect(entries.All(e => reparsed.Any(r => r.Map == e.Map && r.Options == e.Options)), "every line the game had is kept");
+    }
+
+    private static void FogVolumesEmptied()
+    {
+        // The vanilla m19_70_00_00_0000.fvb header: 1, 1, 5 boxes, table offset 0x134, 0, entry size 0x60.
+        var fvb = new byte[848];
+        int[] header = [1, 1, 5, 0x134, 0, 0x60];
+        for (int i = 0; i < header.Length; i++)
+            BitConverter.GetBytes(header[i]).CopyTo(fvb, i * 4);
+        fvb[0x200] = 0x42;
+        Expect(MapFogVolumes.Count(fvb) == 5, "reads the box count");
+        var empty = MapFogVolumes.Empty(fvb);
+        Expect(MapFogVolumes.Count(empty) == 0 && empty.Length == fvb.Length && empty[0x200] == 0x42 && MapFogVolumes.Count(fvb) == 5,
+            "the copy holds no boxes, keeps every other byte and leaves the original alone");
+        var other = (byte[])fvb.Clone();
+        BitConverter.GetBytes(0x40).CopyTo(other, 0x14);
+        Expect(MapFogVolumes.Count(other) is null, "a header with another entry size is not read");
+        Expect(MapFogVolumes.PathOf(MapId.Parse("m19_70_00_00"), 0) == "/map/m19/m19_70_00_00/m19_70_00_00_0000.fvb.dcx", "path: " + MapFogVolumes.PathOf(MapId.Parse("m19_70_00_00"), 0));
     }
 
     private static void NewIdFileSet()
