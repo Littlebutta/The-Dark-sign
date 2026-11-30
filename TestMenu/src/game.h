@@ -39,6 +39,9 @@ int dks_wait_for_game_window(unsigned long timeout_ms);
 /* Gives quantity x id (an ID from dks_item_give_id). */
 DksResult dks_give_item(uint32_t id, int quantity);
 
+/* The loaded character's PlayerGameData (GameDataMan +0x8), or 0 at the title screen or before the scan. */
+uintptr_t dks_player_game_data(void);
+
 /* Runes the character holds, or -1 when no character is loaded. */
 long long dks_get_runes(void);
 DksResult dks_set_runes(long long runes);
