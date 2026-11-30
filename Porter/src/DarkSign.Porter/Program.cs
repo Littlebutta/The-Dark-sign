@@ -167,6 +167,7 @@ try
         "drops-plan" => DarkSign.Porter.Enemies.DropPort.Plan(ctx),
         "goods-plan" => GoodsPort.Plan(ctx),
         "rings-plan" => RingPlan.Run(ctx),
+        "item-id-probe" => ItemIdProbe.Run(ctx),
         "armour-plan" => ArmourPort.PlanCommand(ctx),
         "enemy-diag" => DarkSign.Porter.Enemies.EnemyDiag.Run(ctx, argList[1..]),
         "map-survey" => DarkSign.Porter.Maps.MapSurvey.Run(ctx, argList[1..]),
