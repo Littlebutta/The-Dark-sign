@@ -367,6 +367,28 @@ public static partial class MapPortChecks
         // Every point guarded: the old choice stands.
         ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1100_0001", ModelName = "c1100", MapStudioLayer = 0xFFFFFFFF, Position = bonfire.Position });
         Expect(MsbPort.ChooseStart(ds3, m30) == dancerSpot, "with every point guarded the first with an entity is used");
+
+        // The Dreg Heap (1.0.851): the first point with an entity stands inside the Demon Prince fight's start box.
+        var dreg = new MSB3();
+        var bossFloor = new MSB3.Part.Player { Name = "c0000_0001", ModelName = "c0000", EntityID = 5000970, Position = new Vector3(176.75f, -325.02f, 65.52f) };
+        var top = new MSB3.Part.Player { Name = "c0000_0002", ModelName = "c0000", EntityID = 5000971, Position = new Vector3(64f, 214.6f, 257f) };
+        dreg.Parts.Players.Add(bossFloor);
+        dreg.Parts.Players.Add(top);
+        dreg.Regions.Add(new MSB3.Region.Other { Name = "fight start", EntityID = 5002800, Position = new Vector3(146.61f, -326.22f, 51.8f), Shape = new MSB.Shape.Box(180, 180, 5) });
+        var script = new EMEVD();
+        var start = new EMEVD.Event(15005810);
+        start.Instructions.Add(new EMEVD.Instruction(3, 3, [(sbyte)1, (byte)1, (short)0, 10000, 5002800, 1]));
+        start.Instructions.Add(new EMEVD.Instruction(2003, 11, [(byte)1, (byte)0, (short)0, 5000801, 0, 905020]));
+        script.Events.Add(start);
+        var calls = new EMEVD.Event(0);
+        calls.Instructions.Add(new EMEVD.Instruction(2000, 6, [BossArenas.Ds3BossFight, 13000800, 3001800, 3002800, 13005800, 3000800, 0, 3002801, 0]));
+        script.Events.Add(calls);
+        var m50 = MapId.Parse("m50_00_00_00");
+        var areas = MsbPort.FightAreas(script);
+        Expect(areas.SetEquals([5002800, 3002800, 3002801]), $"fight areas: a boss-bar event's player area and 20005800's arena/first-encounter areas ({string.Join(",", areas)})");
+        Expect(MsbPort.ChooseStart(dreg, m50) == bossFloor && MsbPort.ChooseStart(dreg, m50, areas) == top,
+            "a start point inside a boss fight's start area is passed over");
+        Expect(!MsbPort.Inside(dreg.Regions.GetEntries()[0], top.Position) && MsbPort.Inside(dreg.Regions.GetEntries()[0], bossFloor.Position), "box holds points above its base only within its height");
     }
 
     private static void LayoutGroups()

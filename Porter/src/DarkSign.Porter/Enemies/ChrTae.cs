@@ -45,6 +45,21 @@ public static class ChrTae
     /// </summary>
     public static readonly HashSet<int> LethalJumpTables = [12, 40, 46, 47, 69, 92];
 
+    /// <summary>
+    /// JumpTable (type 0) flags that say when a move may be broken off, named alike and laid out alike
+    /// (ChrActionFlag: s32 FlagType, f32 ArgA, s32 ArgB, u8 ArgC, u8 ArgD, s16 StateInfo) in both games' TAE templates
+    /// (DSAnimStudio TAE.Template.ER.xml / TAE.Template.DS3.xml): 23 Cancel - AI Combo Attack, 24 Super Armor / Hyper
+    /// Armor, 78 Cancel - AI Movement, 79 Cancel - AI Dodge/Step, 86 Cancel - AI Attack.
+    /// <para>These come from the DS3 move, never the template entry: the template's windows, stretched to DS3's clip,
+    /// say when the template's own move may be broken off, not DS3's. DS3's revival holds super armor 0-21 s and opens
+    /// the AI cancels at 21.9 s; the template entry had no super armor and cancels at 13.7 s. The Demon Prince's revival (DS3 20002/20003,
+    /// 22 s) heals the survivor (SpEffect 15037, changeHpRate -100), hardens it (15042) and gives it its second move set
+    /// (5404, +1,000,000) at 17.867 s; the template's AI cancels sat at 13.7-16.1 s of it, so the AI broke the revival
+    /// off first and the Demon Prince came back with 1 HP and died at the first hit (1.0.851, slot 6c). For every
+    /// enemy and every move.</para>
+    /// </summary>
+    public static readonly HashSet<int> AiCancelJumpTables = [23, 24, 78, 79, 86];
+
     /// <summary>The JumpTable ID of a type-0 event (-1 for another type or a short one).</summary>
     public static int JumpTableId(TAE.Event e) =>
         e.Type == 0 && e.GetParameterBytes(false) is { Length: >= 4 } p ? BitConverter.ToInt32(p, 0) : -1;
@@ -118,11 +133,25 @@ public static class ChrTae
                     lethalDropped[JumpTableId(e)] = lethalDropped.GetValueOrDefault(JumpTableId(e)) + 1;
                 continue;
             }
+            if (AiCancelJumpTables.Contains(JumpTableId(e)))
+                continue;
             merged.Add(new TAE.Event(e.StartTime * scale, e.EndTime * scale, e.Type, e.Unk04, (byte[])e.GetParameterBytes(false).Clone(), false)
                 { Group = e.Group });
         }
         foreach (var e in ds3Events)
         {
+            // DS3's own cancel and super armor windows (see AiCancelJumpTables), at the template's ChrActionFlag length.
+            if (AiCancelJumpTables.Contains(JumpTableId(e)))
+            {
+                if (erLengths.TryGetValue(0, out int jtLength) && jtLength >= 4 && Group(0) is { } jtGroup)
+                {
+                    var jt = (byte[])e.GetParameterBytes(false).Clone();
+                    if (jt.Length != jtLength)
+                        Array.Resize(ref jt, jtLength);
+                    merged.Add(new TAE.Event(e.StartTime, e.EndTime, 0, e.Unk04, jt, false) { Group = jtGroup });
+                }
+                continue;
+            }
             // DS3's effects, SpEffects, projectiles and own sounds, converted (ChrEffects); one that can't be is dropped.
             if (fx is not null && fx.Convert(e) is var (fate, type, converted) && fate != ChrEffects.Session.Fate.Other)
             {

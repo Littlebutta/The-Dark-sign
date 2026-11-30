@@ -130,6 +130,43 @@ public static class EnemySelfTest
             ChrPort.ChooseMove((0, 8031), have) == (0, 8021) && ChrPort.ChooseMove((0, 6001), have) == (0, 5001) && ChrPort.ChooseMove((0, 11010), have) == (0, 10000));
         Check("moves: a kind DS3 has nothing of plays its idle (13000 -> 0)", ChrPort.ChooseMove((0, 13000), have) == (0, 0));
 
+        // Section fallback (Demon in Pain, 1.0.851): a section entry borrowing another move's file plays DS3's same-ID move.
+        {
+            var ds3Files = new Dictionary<(int, int), (int, int)> { [(0, 20002)] = (0, 20002), [(0, 20003)] = (0, 20002), [(0, 3000)] = (0, 3000), [(1, 3000)] = (1, 3000) };
+            (int, int)? hkxOf((int, int) k) => ds3Files.TryGetValue(k, out var f) ? f : null;
+            // Template files: a000_020002 filled with DS3 20002, a000_003000 with 3000, a001_003000 with DS3 a001 3000, a000_020100 with 20002 too.
+            var chosenFiles = new Dictionary<(int, int), (int, int)> { [(0, 20100)] = (0, 20002), [(0, 20002)] = (0, 20002), [(0, 3000)] = (0, 3000), [(1, 3000)] = (1, 3000) };
+            var holders = ChrPort.SameIdHolders(chosenFiles, k => ds3Files[k]);
+            Check("section fallback: a DS3 animation is held by the file of its own ID first", holders[(0, 20002)] == (0, 20002));
+            Check("section fallback: 1020002 borrowing 3000's file plays 20002's (base) file",
+                ChrPort.SectionFallback((1, 20002), 0, (0, 3000), hkxOf, holders) == (0, 20002));
+            Check("section fallback: 20003 already on 20002's file (DS3 borrows it too) is left alone",
+                ChrPort.SectionFallback((0, 20003), 0, (0, 20002), hkxOf, holders) is null);
+            Check("section fallback: a section move DS3 has of its own wins over the base",
+                ChrPort.SectionFallback((1, 3000), 0, (0, 3000), hkxOf, holders) == (1, 3000));
+            Check("section fallback: an ID DS3 has no move of is left alone", ChrPort.SectionFallback((1, 9999), 0, (0, 3000), hkxOf, holders) is null);
+            Check("section fallback: no cross-section borrow from a section's own TAE file", ChrPort.SectionFallback((1, 20002), 1, (1, 3000), hkxOf, holders) is null);
+        }
+
+        // Cancel and super armor windows come from the DS3 move (ChrTae.AiCancelJumpTables), lethal ones as before.
+        {
+            static TAE.Event Flag(float a, float b, int id) => new(a, b, 0, 0, [.. BitConverter.GetBytes(id), 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 6, 0, 0, 0], false);
+            var template = new TAE.Animation(20003, new TAE.Animation.AnimMiniHeader.Standard(), "a000_020003.hkt");
+            var group = new TAE.EventGroup(0);
+            template.EventGroups = [group];
+            foreach (var e in new[] { Flag(0, 2, 28), Flag(2, 3.3f, 23), Flag(2.1f, 3.3f, 86), Flag(2.1f, 3.3f, 24) })
+            {
+                e.Group = group;
+                template.Events.Add(e);
+            }
+            var ds3 = new List<TAE.Event> { Flag(0, 21, 24), Flag(21.9f, 22, 23), Flag(21.9f, 22, 86) };
+            var revival = ChrTae.Merge(ds3, template, new Dictionary<int, int> { [0] = 16 }, new Dictionary<int, TAE.EventGroup>(), 22, 3.3f);
+            var jts = revival.Select(e => (ChrTae.JumpTableId(e), e.StartTime)).ToList();
+            Check("cancels: the template's AI cancels and super armor go, DS3's come at DS3's times; other template flags stay (scaled)",
+                jts.Count == 4 && jts.Contains((24, 0f)) && jts.Contains((23, 21.9f)) && jts.Contains((86, 21.9f))
+                && jts.Any(j => j.Item1 == 28) && revival.All(e => e.Group == group));
+        }
+
         // Stand-ins (ChrStandIns): a clip whose state only number-named events enter is asked for; any other entry plays it.
         {
             static HKLib.hk2018.hkbClipGenerator Clip(string name) => new() { m_animationName = name };
