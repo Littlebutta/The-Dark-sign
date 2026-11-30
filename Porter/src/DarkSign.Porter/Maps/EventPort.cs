@@ -955,6 +955,8 @@ public sealed class EventPort
     private (EMEVD.Instruction? Instruction, Mapping? Map) ConvertInstruction(EMEVD.Instruction ins, IReadOnlySet<long> paramBytes)
     {
         bool parameterized = paramBytes.Count > 0;
+        if (NoHeldWait(ins, paramBytes) is { } noWait)
+            ins = noWait;
         // Starting events: the event ID moves, and so does each value passed in, by what the event uses it for.
         // DS3's InitializeCommonEvent has no slot argument; Elden Ring's does, so its arguments shift by 4 bytes.
         if (ins.Bank == 2000 && (ins.ID == 0 && ins.ArgData.Length >= 8 || ins.ID == 6 && ins.ArgData.Length >= 4))
@@ -1401,6 +1403,54 @@ public sealed class EventPort
     /// </para>
     /// </summary>
     public IReadOnlySet<long>? PlayerPoses { get; init; }
+
+    /// <summary>
+    /// DS3 player animations that end in a held pose (<see cref="PlayerEventAnims.Held"/>): they never end by
+    /// themselves, so a line that plays one and waits for it to end waits for good.
+    /// <para>
+    /// DS3's level-up kneel (common_func 20006005 line 27) plays 90250 on the player with "wait for completion", then
+    /// turns "kneeling" (74000137) on and waits for the menu to close before the stand-up 90260. DS3 counts the
+    /// kneel as done when its own clip ends; the ported state hands over to the kneeling loop 90270 and the wait
+    /// never ended: the flag never came on and the stand-up never played (1.0.839, kneeling 60 s after the menu
+    /// closed). Such a line plays the animation without waiting.
+    /// </para>
+    /// </summary>
+    public IReadOnlySet<long>? HeldPlayerAnims { get; init; }
+
+    /// <summary>How many lines stopped waiting for a <see cref="HeldPlayerAnims"/> animation.</summary>
+    public int HeldWaits { get; private set; }
+
+    /// <summary>
+    /// "Rotate Character" (2004[14]: entity, relative entity, animation, wait) and "Force Animation Playback"
+    /// (2003[18]: entity, animation, loop, wait...) on the player with a <see cref="HeldPlayerAnims"/> animation and
+    /// "wait" on: the same line with "wait" off. The animation may be passed in when every start line passes a held
+    /// one (or none, 0 or -1). Null for any other line.
+    /// </summary>
+    private EMEVD.Instruction? NoHeldWait(EMEVD.Instruction ins, IReadOnlySet<long> paramBytes)
+    {
+        if (HeldPlayerAnims is not { Count: > 0 } || !(ins.Bank == 2004 && ins.ID == 14 || ins.Bank == 2003 && ins.ID == 18)
+            || _ds3.Get(ins.Bank, ins.ID) is not { } def)
+            return null;
+        var entity = def.Args.FirstOrDefault(a => a.Name.StartsWith("Entity ID", StringComparison.Ordinal));
+        var anim = def.Args.FirstOrDefault(a => a.Name.Contains("Animation ID", StringComparison.Ordinal));
+        var wait = def.Args.FirstOrDefault(a => a.Name.StartsWith("Should Wait For Completion", StringComparison.Ordinal));
+        if (entity is null || anim is null || wait is null || paramBytes.Contains(entity.Offset) || paramBytes.Contains(wait.Offset)
+            || Emedf.Read(ins.ArgData, entity) != Player || Emedf.Read(ins.ArgData, wait) == 0)
+            return null;
+        if (paramBytes.Contains(anim.Offset))
+        {
+            var source = _event?.Parameters.FirstOrDefault(p => p.InstructionIndex == _line && p.TargetStartByte == anim.Offset)?.SourceStartByte;
+            if (source is null || PassedValues(_event!.ID, source.Value) is not { Count: > 0 } passed
+                || !passed.Any(HeldPlayerAnims.Contains) || !passed.All(v => v <= 0 || HeldPlayerAnims.Contains(v)))
+                return null;
+        }
+        else if (!HeldPlayerAnims.Contains(Emedf.Read(ins.ArgData, anim)))
+            return null;
+        var data = (byte[])ins.ArgData.Clone();
+        Emedf.Write(data, wait, 0);
+        HeldWaits++;
+        return new EMEVD.Instruction(ins.Bank, ins.ID, data);
+    }
 
     /// <summary>The player's entity ID in both games' scripts.</summary>
     public const long Player = 10000;
