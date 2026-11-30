@@ -25,8 +25,9 @@ public static class MsbPort
 
     /// <param name="slots">Every ported DS3 map and its slot, so connect collisions can point at the right map.</param>
     /// <param name="connectTemplate">An Elden Ring connect collision to copy (the host map usually has none).</param>
+    /// <param name="fightAreas">DS3 regions that begin a boss fight, kept clear of the run's start (<see cref="ChooseStart"/>).</param>
     public static Result Convert(MSB3 ds3, MSBE host, MapId ds3Id, MapId erId,
-        IReadOnlyList<(MapId Ds3, MapId Er)>? slots = null, MSBE.Part.ConnectCollision? connectTemplate = null)
+        IReadOnlyList<(MapId Ds3, MapId Er)>? slots = null, MSBE.Part.ConnectCollision? connectTemplate = null, IReadOnlySet<int>? fightAreas = null)
     {
         var notes = new List<string>();
         var msb = new MSBE();
@@ -143,7 +144,7 @@ public static class MsbPort
                       + (connectTemplate is null ? ", or no Elden Ring connect collision to copy" : "") + ")");
 
         // Player parts are spawn points (warps, respawns). The run's start point gets a fixed entity ID.
-        var start = ChooseStart(ds3, ds3Id);
+        var start = ChooseStart(ds3, ds3Id, fightAreas);
         foreach (var src in ds3.Parts.Players)
         {
             var part = (MSBE.Part.Player)playerTemplate.DeepCopy();
@@ -165,6 +166,7 @@ public static class MsbPort
             var guarded = ds3.Parts.Players.Where(p => Guarded(ds3, p)).Select(p => $"{p.Name} ({p.EntityID})").ToList();
             notes.Add($"start: {start.Name} (DS3 entity {start.EntityID}) at {start.Position.X:F0} {start.Position.Y:F0} {start.Position.Z:F0}"
                       + (guarded.Count > 0 ? $"; passed over with an enemy within {StartClearance:F0} m: {string.Join(", ", guarded)}" : "")
+                      + (fightAreas is { Count: > 0 } ? $"; boss fight start areas kept clear: {string.Join(", ", fightAreas.Order())}" : "")
                       + (Guarded(ds3, start) ? "; every point has an enemy beside it" : ""));
         }
 
@@ -280,14 +282,66 @@ public static class MsbPort
     /// Dancer of the Boreal Valley, and starting there had the Dancer knock the player down on arrival (1.0.340 and
     /// 1.0.353). Such a point is used only when every point has someone beside it.
     /// </summary>
-    public static MSB3.Part.Player? ChooseStart(MSB3 ds3, MapId ds3Id)
+    /// <param name="fightAreas">
+    /// DS3 region entity IDs a map script waits for the player to enter to begin a boss fight (<see cref="FightAreas"/>).
+    /// A point inside one is passed over like a guarded one: the Dreg Heap's first point with an entity (5000970, by
+    /// the boss-floor bonfire) sits inside the Demon Prince fight's start box 5002800, 29 m from the Demon in Pain, so
+    /// every run arrival began the fight at once (1.0.851). DS3 itself only reaches that spot after the fight.
+    /// </param>
+    public static MSB3.Part.Player? ChooseStart(MSB3 ds3, MapId ds3Id, IReadOnlySet<int>? fightAreas = null)
     {
         var all = ds3.Parts.Players;
-        var quiet = all.Where(p => !Guarded(ds3, p)).ToList();
+        var areas = fightAreas is null ? [] : ds3.Regions.GetEntries().Where(r => r.EntityID > 0 && fightAreas.Contains(r.EntityID)).ToList();
+        var quiet = all.Where(p => !Guarded(ds3, p) && !areas.Any(r => Inside(r, p.Position))).ToList();
         bool Arrival(MSB3.Part.Player p) => ds3Id.OwnsDs3Id(p.EntityID) && (p.EntityID - ds3Id.Ds3EntityBase) is >= 990 and < 1000;
         return quiet.FirstOrDefault(Arrival) ?? quiet.FirstOrDefault(p => p.EntityID > 0)
             ?? all.FirstOrDefault(Arrival) ?? all.FirstOrDefault(p => p.EntityID > 0)
             ?? quiet.FirstOrDefault() ?? all.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// The DS3 regions a map script waits for the player to enter to begin a boss fight: every literal region of an
+    /// "IF In/outside Area" (3[03]) on the player (10000) in an event that shows a boss health bar (2003[11]), and the
+    /// arena and first-encounter areas of each call of the shared boss fight event 20005800 (<see cref="BossArenas"/>).
+    /// DS3 EMEDF (DarkScript3 ds3-common.emedf.json): 3[03] (s8 group, u8 state, s32 entity, s32 region, s32 count),
+    /// 2003[11] Display Boss Health Bar.
+    /// </summary>
+    public static HashSet<int> FightAreas(EMEVD mapScript)
+    {
+        var areas = new HashSet<int>();
+        foreach (var e in mapScript.Events)
+        {
+            bool bossBar = e.Instructions.Any(i => i.Bank == 2003 && i.ID == 11);
+            foreach (var i in e.Instructions)
+            {
+                if (bossBar && i.Bank == 3 && i.ID == 3 && i.ArgData.Length >= 12 && BitConverter.ToInt32(i.ArgData, 4) == 10000
+                    && BitConverter.ToInt32(i.ArgData, 8) is > 0 and var region)
+                    areas.Add(region);
+                if (i.Bank == 2000 && i.ID == 6 && i.ArgData.Length >= 32 && BitConverter.ToInt32(i.ArgData, 0) == BossArenas.Ds3BossFight)
+                    foreach (int k in new[] { 3, 7 })
+                        if (BitConverter.ToInt32(i.ArgData, k * 4) is > 0 and var area)
+                            areas.Add(area);
+            }
+        }
+        return areas;
+    }
+
+    /// <summary>
+    /// Whether a point lies in a region's shape: boxes and cylinders stand on their position (DS3's MSB places them by
+    /// the bottom centre) and turn about Y; spheres are centred on it. Other shapes hold no point.
+    /// </summary>
+    public static bool Inside(MSB3.Region r, Vector3 point)
+    {
+        var d = point - r.Position;
+        float yaw = -r.Rotation.Y * MathF.PI / 180f;
+        float lx = d.X * MathF.Cos(yaw) - d.Z * MathF.Sin(yaw), lz = d.X * MathF.Sin(yaw) + d.Z * MathF.Cos(yaw);
+        return r.Shape switch
+        {
+            MSB.Shape.Box b => Math.Abs(lx) <= b.Width / 2 && Math.Abs(lz) <= b.Depth / 2 && d.Y >= 0 && d.Y <= b.Height,
+            MSB.Shape.Cylinder c => d.X * d.X + d.Z * d.Z <= c.Radius * c.Radius && d.Y >= 0 && d.Y <= c.Height,
+            MSB.Shape.Sphere sp => d.LengthSquared() <= sp.Radius * sp.Radius,
+            _ => false,
+        };
     }
 
     /// <summary>How close an enemy may stand to a start point.</summary>
