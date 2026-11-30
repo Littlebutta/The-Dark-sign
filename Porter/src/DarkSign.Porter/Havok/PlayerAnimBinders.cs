@@ -94,6 +94,21 @@ internal sealed class PlayerAnimBinders
         return _byPath[path] = new Opened(path, bnd, compression, bnd.Files.Count);
     }
 
+    /// <summary>The overflow binder the spell casts go into when no binder besides c0000_a9x holds Elden Ring's own
+    /// casts: the first opened one with <see cref="SpellReserve"/> files free, opening the next base game binder if
+    /// none has. Null when every binder is full.</summary>
+    public string? SpellBinder()
+    {
+        while (true)
+        {
+            var roomy = _overflow.FirstOrDefault(o => ClipBudget.AnimFileLimit - o.Bnd.Files.Count >= SpellReserve);
+            if (roomy is not null)
+                return roomy.Path;
+            if (!OpenNext())
+                return null;
+        }
+    }
+
     /// <summary>Another player binder (the spell casts' one), shared with the overflow so each is written once.</summary>
     public BND4 OpenOther(string path) => Open(path).Bnd;
 
@@ -180,6 +195,7 @@ internal sealed class PlayerAnimBinders
         Check("moved files keep their IDs and land under a8x's folder", other.Files.Where(f => f.ID >= 1_300_000_000).All(f => f.Name.StartsWith(@"N:\a8x\")));
         Check("both binders stay in ID order", new[] { main, other }.All(b => b.Files.Zip(b.Files.Skip(1)).All(p => p.First.ID < p.Second.ID)));
         Check("no room past every binder", !pool.Room(10_000));
+        Check("spell casts take the overflow binder while it has their reserve free", pool.SpellBinder() == (ClipBudget.AnimFileLimit - other.Files.Count >= SpellReserve ? Overflow[0] : null));
         foreach (var l in lines)
             Console.WriteLine("    " + l);
         Console.WriteLine(failures == 0 ? "player animation binders self-test passed" : $"player animation binders self-test: {failures} FAILED");

@@ -49,7 +49,7 @@ public static partial class MovesetPort
     private static Dictionary<int, int> PortSpellCasts(GameArchives erArchives, ParamStore er, IReadOnlyList<SpellPlan> spells, BND4 erMain,
         BND4 ds3Main, Func<int, TAE?> ds3Tae, Ds3AnimFiles ds3Hkx, AnimPort.Ds3Skeleton ds3Skeleton, AnimPort.ErSkeleton erSkeleton,
         List<CustomManualSelectorGenerator> selectors, ref int nextInternalId, EffectEvents effectEvents, FxrPort.Result effects,
-        SoundEvents soundPort, List<string> timing, Func<string, (BND4 Bnd, Action Write)?> openBinder)
+        SoundEvents soundPort, List<string> timing, Func<string?, (BND4 Bnd, Action Write, string Path)?> openBinder)
     {
         var built = new Dictionary<int, int>();
         _writeSpellBinder = null;
@@ -81,11 +81,15 @@ public static partial class MovesetPort
         var templateFile = $"a{templates[true]:D3}_{SpellMoves[0].Er:D6}";
         var binderPath = erArchives.Entries.Select(e => e.Path).FirstOrDefault(p => p is not null && p.StartsWith("/chr/c0000_", StringComparison.OrdinalIgnoreCase)
             && p.EndsWith(".anibnd.dcx", StringComparison.OrdinalIgnoreCase) && p != AnimBinder && ErBinderHas(erArchives, p, templateFile + ".hkx"));
-        if (binderPath is null || openBinder(binderPath) is not { } target)
+        // Elden Ring keeps its own cast files in c0000_a9x, which the movesets fill. The binder a file sits in is not
+        // tied to its section (PlayerAnimBinders), so the casts then go into one of the player's overflow binders.
+        if (openBinder(binderPath) is not { } target)
         {
-            Console.WriteLine($"spells: no Elden Ring animation binder besides {ItemText.Leaf(AnimBinder)} holds {templateFile}; spells play Elden Ring casts");
+            Console.WriteLine($"spells: no player animation binder has room for the casts ({templateFile} is only in {ItemText.Leaf(AnimBinder)}); spells play Elden Ring casts");
             return built;
         }
+        binderPath = target.Path;
+        Console.WriteLine($"spells: DS3 cast animations go into {ItemText.Leaf(binderPath)}");
         var bnd = target.Bnd;
         var skipped = new List<string>();
         int internalIdNext = nextInternalId, files = 0, clipsAdded = 0, shared = 0;
