@@ -228,6 +228,8 @@ public static partial class MovesetPort
         var erMain = BND4.Read(erMainBytes);
         var (erAnimsBytes, erAnimsCompression) = erArchives.ReadWithCompression(AnimBinder);
         var erAnims = BND4.Read(erAnimsBytes);
+        // c0000_a9x first, then the base game's other player binders when it is full (PlayerAnimBinders).
+        var animFiles = _animFiles = new PlayerAnimBinders(erArchives, erAnims, erAnimsCompression);
         var hkxFiles = erAnims.Files.Where(f => AnimName().IsMatch(ItemText.Leaf(f.Name))).ToList();
         int byRule = hkxFiles.Count(f => AnimName().Match(ItemText.Leaf(f.Name)) is var m
             && f.ID == 1_000_000_000L + int.Parse(m.Groups[1].Value) * 1_000_000L + int.Parse(m.Groups[2].Value));
@@ -537,11 +539,11 @@ public static partial class MovesetPort
         var borrowed = new Dictionary<(int Art, int Judge), int>();
         int borrowedEvents = 0, borrowedRows = 0;
 
-        // The player's animation binder holds a limited number of files (ClipBudget.AnimFileLimit). Movesets keep
-        // their own converted files while there is room; after that a move whose DS3 animation an earlier moveset
-        // already converted on the same Elden Ring template plays that file (the TAE entry keeps its own events and
-        // names the other animation as its file, as Elden Ring's own sections do: Standard header, ImportsHKX).
-        int animFileBudget = ClipBudget.AnimFileLimit - ClipBudget.ArtFileReserve;
+        // Each animation binder holds a limited number of files (ClipBudget.AnimFileLimit); the files spread over
+        // c0000_a9x and the base game's other player binders (PlayerAnimBinders). Movesets keep their own converted
+        // files while there is room in any of them; after that a move whose DS3 animation an earlier moveset already
+        // converted on the same Elden Ring template plays that file (the TAE entry keeps its own events and names the
+        // other animation as its file, as Elden Ring's own sections do: Standard header, ImportsHKX).
         var convertedFiles = new Dictionary<(string Ds3File, string Template), (string Name, int AnimId, float ErDuration)>();
         // The same DS3 animation converted on another Elden Ring template: the motion is DS3's either way (the
         // template gives the file its layout and the pose of bones DS3 doesn't animate), used when the exact one isn't there.
@@ -714,7 +716,7 @@ public static partial class MovesetPort
                 // play that moveset's file.
                 int ownFiles = jobs.Count(j => j is { Source: not null, Ds3Bytes: not null });
                 int movesShared = 0;
-                if (erAnims.Files.Count + ownFiles > animFileBudget)
+                if (!animFiles.Room(ownFiles, ClipBudget.ArtFileReserve))
                     for (int i = 0; i < anims.Count; i++)
                         if (jobs[i] is { Source: { } src, Ds3Bytes: not null }
                             && (convertedFiles.TryGetValue((src.HkxName, templateNames[i]!), out var done) || convertedAnyTemplate.TryGetValue(src.HkxName, out done)))
@@ -723,9 +725,9 @@ public static partial class MovesetPort
                             jobs[i].Template = null; // no conversion
                             movesShared++;
                         }
-                if (erAnims.Files.Count + ownFiles - movesShared > animFileBudget)
-                    throw new InvalidOperationException($"the player's animation binder has no room for its {ownFiles - movesShared} animations " +
-                                                        $"({erAnims.Files.Count} files, {animFileBudget} allowed before the weapon arts)");
+                if (!animFiles.Room(ownFiles - movesShared, ClipBudget.ArtFileReserve))
+                    throw new InvalidOperationException($"the player's animation binders have no room for its {ownFiles - movesShared} animations " +
+                                                        $"({animFiles.Added} added of {animFiles.Capacity} in c0000_a9x and {animFiles.OverflowNames}, {ClipBudget.ArtFileReserve} kept for the weapon arts)");
                 // Second pass: the animation conversions, on every core. A failure is kept and thrown in order below,
                 // so a bad animation skips this moveset exactly as it did when the conversions ran one by one.
                 var convertedHkx = new (byte[]? Hkx, float ErDuration, Exception? Error)[anims.Count];
@@ -842,7 +844,7 @@ public static partial class MovesetPort
                                   $"{converted} DS3 animations, " +
                                   (lean ? $"lean (every other move plays from Elden Ring's {templateSection}), " : $"{copied} kept from Elden Ring (imported), ") +
                                   (movesShared > 0 ? $"{movesShared} of them play another moveset's file, " : "") +
-                                  $"{registered} behaviour clips, {nextInternalId - firstClipId} animation IDs, {erAnims.Files.Count} files in the binder, {(DateTime.UtcNow - started).TotalSeconds:0}s" +
+                                  $"{registered} behaviour clips, {nextInternalId - firstClipId} animation IDs, {animFiles.Added} files added to the binders, {(DateTime.UtcNow - started).TotalSeconds:0}s" +
                                   (pairedGroup ? $"; paired: {dualMoves} two-handed moves from DS3's dual-wield set (033xxx)" : "") +
                                   (namedFileMoves > 0 ? $"; {namedFileMoves} moves play the DS3 file their entry names" : "") +
                                   (missingFiles.Count > 0 ? $"; {missingFiles.Count} DS3 moves have no file (kept Elden Ring's): {string.Join(" ", missingFiles.Distinct().Take(6))}" : ""));
@@ -917,10 +919,10 @@ public static partial class MovesetPort
                     castTypes = PortSpellCasts(erArchives, er, spells, erMain, ds3Main, Ds3Tae, ds3Hkx, ds3Skeleton, erSkeleton, selectors, ref nextInternalId,
                         effectEvents, effects, soundPort, timing, path =>
                         {
-                            var (bytes, compression) = erArchives.ReadWithCompression(path);
-                            var bnd = BND4.Read(bytes);
+                            // Shared with the moveset overflow (PlayerAnimBinders writes it once, with both).
+                            var bnd = animFiles.OpenOther(path);
                             _spellBinderLeaf = ItemText.Leaf(path);
-                            return (bnd, () => File.WriteAllBytes(ctx.ModPath("chr", ItemText.Leaf(path)), DCX.Compress(bnd.Write(), compression)));
+                            return (bnd, () => { });
                         });
                 }
                 catch (Exception e) when (e is not OutOfMemoryException)
@@ -942,7 +944,7 @@ public static partial class MovesetPort
         int moves = timing.Count - 1, held = timing.Skip(1).Count(l => l.Split('\t')[9] != "0"), early = timing.Skip(1).Count(l => l.EndsWith("\tEARLY"));
         Console.WriteLine($"moveset: timing guard on: {moves} DS3 moves, {held} had windows held back to DS3's own recovery, " +
                           $"{clipFixes} behaviour clip limits fitted, {early} still exit before DS3 does; per move: {timingReport}");
-        Console.WriteLine($"moveset: animation files: {erAnims.Files.Count} in {ItemText.Leaf(AnimBinder)} of {ClipBudget.AnimFileLimit} the game takes; " +
+        Console.WriteLine($"moveset: animation files: {animFiles.Added} added over c0000_a9x and {animFiles.OverflowNames} (each binder takes {ClipBudget.AnimFileLimit}); " +
                           $"{sharedMovesets} movesets play {sharedMoves} moves from another moveset's file (no room for a file of their own)");
         Console.WriteLine($"moveset: {portedGroups} movesets ported, {skippedGroups} skipped; attacks: {attackPort.Summary}; {_taeEffectEvents} DS3 SpEffect events with ported effects; " +
                           $"{wideCategories.Count} weapons on categories above 255 (mod DLL)");
@@ -973,14 +975,18 @@ public static partial class MovesetPort
         using var output = new MemoryStream();
         new HavokBinarySerializer().Write(behavior, output);
         behaviorFile.Bytes = output.ToArray();
+        foreach (var line in animFiles.Distribute())
+            Console.WriteLine("moveset: animation binder " + line);
         using (Timing.Stage("moveset files"))
         {
             // Compressed side by side: each binder is independent.
-            Parallel.Invoke(
+            var writes = new List<Action>
+            {
                 () => File.WriteAllBytes(ctx.ModPath("chr", "c0000.behbnd.dcx"), DCX.Compress(behbnd.Write(), behbndCompression)),
                 () => File.WriteAllBytes(ctx.ModPath("chr", "c0000.anibnd.dcx"), DCX.Compress(erMain.Write(), erMainCompression)),
-                () => File.WriteAllBytes(ctx.ModPath("chr", ItemText.Leaf(AnimBinder)), DCX.Compress(erAnims.Write(), erAnimsCompression)),
-                () => _writeSpellBinder?.Invoke());
+            };
+            animFiles.Write(ctx, writes.Add);
+            Parallel.Invoke(writes.ToArray());
         }
     }
 
@@ -1037,7 +1043,8 @@ public static partial class MovesetPort
 
     /// <summary>The player files Apply writes; removed when a port fails so the game loads Elden Ring's own.</summary>
     public static IEnumerable<string> OutputFiles(PorterContext ctx) =>
-        new[] { "c0000.behbnd.dcx", "c0000.anibnd.dcx", ItemText.Leaf(AnimBinder), _spellBinderLeaf }.OfType<string>().Select(f => ctx.ModPath("chr", f))
+        new[] { "c0000.behbnd.dcx", "c0000.anibnd.dcx", ItemText.Leaf(AnimBinder), _spellBinderLeaf }.OfType<string>()
+            .Concat(PlayerAnimBinders.Overflow.Select(ItemText.Leaf)).Distinct().Select(f => ctx.ModPath("chr", f))
             .Append(ctx.ModPath(WideTable))
             // The ported effects and sounds name IDs only the ported moves play; a failed moveset drops them too, so a
             // binder or bank from an earlier build (or game patch) doesn't keep replacing Elden Ring's own.
@@ -1045,6 +1052,9 @@ public static partial class MovesetPort
 
     /// <summary>The animation binder the spell casts went into this build (OutputFiles removes it with the rest).</summary>
     private static string? _spellBinderLeaf;
+
+    /// <summary>The player animation binders of the current build (arts check their room through it).</summary>
+    private static PlayerAnimBinders? _animFiles;
 
     private static bool IsWeaponSelector(CustomManualSelectorGenerator s) => s.m_offsetType is
         CustomManualSelectorGenerator.OffsetType.WeaponCategoryRight or CustomManualSelectorGenerator.OffsetType.WeaponCategoryLeft
