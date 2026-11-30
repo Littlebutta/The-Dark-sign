@@ -73,7 +73,23 @@ public static class BossArenas
 
         /// <summary>The intro cutscene the fight's own first-encounter event plays in the fight's area (<see cref="OwnIntro"/>), or 0.</summary>
         public int OwnIntro { get; init; }
+
+        /// <summary>
+        /// A fight the map's own events start (<see cref="OwnStarts"/>): what its start event does once its conditions
+        /// pass, which the arrive event does itself. Null for fights 20005800 starts.
+        /// </summary>
+        public OwnStart? Direct { get; init; }
     }
+
+    /// <summary>
+    /// A boss fight found from its defeat (<see cref="OwnStarts"/>), in DS3's IDs: the defeat event's Handle Boss Defeat
+    /// entity and the flag it then turns on, the event(s) that show the boss's health bar, the characters those wake
+    /// (Change Character Enable State / Set Character AI State, Enabled), the bars (entity, slot, name), the map flags
+    /// they turn on after the bar (the first is the entry flag), the point a start event warps the player to (a
+    /// cutscene warp into the boss room) and the last area it waits for the player in.
+    /// </summary>
+    public sealed record OwnStart(int Defeated, int Boss, IReadOnlyList<int> StartEvents, IReadOnlyList<int> Wake,
+        IReadOnlyList<(int Entity, int Slot, int Name)> Bars, IReadOnlyList<int> Flags, int WarpPoint, int Area);
 
     /// <summary>A fight placed in an Elden Ring map: its IDs moved to the slot and its arrival point.</summary>
     public sealed record Arena(MapId Ds3, MapId Er, string MapName, string Name, uint Defeated, uint Entry, uint FirstEncounter,
@@ -120,6 +136,15 @@ public static class BossArenas
         /// (<see cref="BossArenas.OwnIntro"/>), so the warp leaves the first-encounter flag off.
         /// </summary>
         public bool PlaysOwnIntro { get; init; }
+
+        /// <summary>
+        /// A fight the map's own events start (<see cref="Fight.Direct"/>): once the player stands in the map the arrive
+        /// event wakes these characters (moved to the slot), shows these bars and turns these flags on (DS3's numbers,
+        /// moved like the scripts' flags), as the start event would once its own conditions passed.
+        /// </summary>
+        public IReadOnlyList<uint> Wake { get; init; } = [];
+        public IReadOnlyList<(uint Entity, short Slot, int Name)> Bars { get; init; } = [];
+        public IReadOnlyList<uint> Ds3StartFlags { get; init; } = [];
     }
 
     /// <summary>The event that stands in for a fight's unported talk (1500+i in the run's block).</summary>
@@ -148,7 +173,9 @@ public static class BossArenas
             calls.Add(Enumerable.Range(1, 8).Select(k => BitConverter.ToInt32(ins.ArgData, k * 4)).ToArray());
         }
         calls.AddRange(OtherStarts(mapScript, calls));
-        var defeatedLocals = calls.Select(c => Local(ds3, c[0])).Where(l => l >= 0).Distinct().Order().ToList();
+        var own = OwnStarts(mapScript, ds3, calls.Select(c => c[0]).ToHashSet());
+        var defeatedLocals = calls.Select(c => c[0]).Concat(own.Select(o => o.Defeated))
+            .Select(d => Local(ds3, d)).Where(l => l >= 0).Distinct().Order().ToList();
         var healthBars = HealthBars(mapScript).ToList();
         var fights = new List<Fight>();
         foreach (var c in calls)
@@ -204,7 +231,122 @@ public static class BossArenas
                 OwnIntro = introId > 0 || talkFlags.Count > 0 ? 0 : OwnIntro(mapScript, first, entry),
             });
         }
+        foreach (var o in own)
+        {
+            // Land where the start event warps the player (Wolnir's cutscene warp into his room, 3802802), else in the
+            // last area it waits for the player in (Dancer's 3002895), else the fight is left out.
+            var regions = msb.Regions.GetEntries();
+            var warp = o.WarpPoint > 0 ? regions.FirstOrDefault(r => r.EntityID == o.WarpPoint) : null;
+            var area = o.Area > 0 ? regions.FirstOrDefault(r => r.EntityID == o.Area) : null;
+            if (warp is null && area is null)
+                continue;
+            var members = Members(msb, o.Boss);
+            // A boss a found fight already holds (its defeat turns on another flag than the call's) is not a second fight.
+            if (!msb.Parts.Enemies.Any(e => members.Contains(e.EntityID)) || fights.Any(f => Members(msb, f.Boss).Contains(o.Boss)))
+                continue;
+            var (point, from) = warp is not null
+                ? (warp.Position + new Vector3(0, 0.1f, 0), $"the start event's player warp point {warp.EntityID}")
+                : ArrivalPoint(msb, area!, warpPoints, members);
+            var named = o.Bars.Select(b => msb.Parts.Enemies.FirstOrDefault(e => e.EntityID == b.Entity))
+                .Concat(msb.Parts.Enemies.Where(e => members.Contains(e.EntityID)).OrderBy(e => e.EntityID))
+                .Select(e => e is null ? null : name?.Invoke(e)).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
+            if (named is not null && named.IndexOf(" - ", StringComparison.Ordinal) is > 0 and var dash)
+                named = named[..dash];
+            var events = FightEvents(mapScript, ds3, o.Defeated, defeatedLocals);
+            foreach (var id in o.StartEvents)
+                if (!events.Contains((uint)id))
+                    events.Add((uint)id);
+            fights.Add(new Fight(named?.Trim() ?? $"Boss {o.Defeated}", (uint)o.Defeated, (uint)o.Flags[0], 0,
+                warp is null ? o.Area : 0, o.Boss, events, point, from)
+            {
+                StateFlags = FightFlags(mapScript, ds3, events, o.Defeated),
+                TalkEntity = o.Boss,
+                ArrivesInArea = warp is null && Contains(area!, point),
+                Direct = o,
+            });
+        }
         return fights;
+    }
+
+    /// <summary>
+    /// Boss fights the map's own events start without <see cref="Ds3BossFight"/> or a start event of its argument shape
+    /// (<see cref="OtherStarts"/>), found from the one thing every DS3 boss has: an event that calls Handle Boss Defeat
+    /// (2003[12], or 2003[74] with a banner) on the boss and then turns on the defeated flag. Dancer of the Boreal Valley
+    /// (13005890 starts her from the basin or the gate, 13005895 defeats her) and High Lord Wolnir (13805809 / 13805810
+    /// start him after the goblet's cutscene warp, 13800800 defeats him) had no F1 warp and no boss kit this way (port
+    /// audit 2026-11-29). The start events are the other events that show the boss's health bar (2003[11] / [80]).
+    /// Fights in <paramref name="known"/> (their defeated flags) are skipped, and so is a defeat with no start event or
+    /// no map flag turned on after its bar.
+    /// </summary>
+    public static List<OwnStart> OwnStarts(EMEVD mapScript, MapId ds3, IReadOnlySet<int> known)
+    {
+        bool Literal(EMEVD.Event e, int i, int at) => !e.Parameters.Any(p => p.InstructionIndex == i && p.TargetStartByte == at);
+        static int Int(EMEVD.Instruction ins, int at) => ins.ArgData.Length >= at + 4 ? BitConverter.ToInt32(ins.ArgData, at) : 0;
+        bool MapFlag(int f) => f >= ds3.Ds3FlagBase && f < ds3.Ds3FlagBase + 10_000;
+        // Set Event Flag (2003[02]) / Set Network-Connected Event Flag (2003[62]): flag, state. A literal flag turned on.
+        int FlagOn(EMEVD.Event e, int i) =>
+            e.Instructions[i] is { Bank: 2003, ID: 2 or 62 } ins && ins.ArgData.Length >= 5 && ins.ArgData[4] == 1 && Literal(e, i, 0) ? Int(ins, 0) : 0;
+        var found = new List<OwnStart>();
+        var seen = new HashSet<int>(known);
+        foreach (var d in mapScript.Events)
+        {
+            int boss = 0, defeated = 0;
+            for (int i = 0; i < d.Instructions.Count && defeated == 0; i++)
+            {
+                var ins = d.Instructions[i];
+                if (ins.Bank == 2003 && ins.ID is 12 or 74 && Literal(d, i, 0) && Int(ins, 0) is var b && ds3.OwnsDs3Id(b))
+                    boss = b;
+                else if (boss > 0 && FlagOn(d, i) is var f && MapFlag(f))
+                    defeated = f;
+            }
+            if (defeated == 0 || !seen.Add(defeated))
+                continue;
+            var starts = new List<int>();
+            var wake = new List<int> { boss };
+            var bars = new List<(int, int, int)>();
+            var flags = new List<int>();
+            int warpPoint = 0, area = 0;
+            foreach (var e in mapScript.Events.Where(e => e.ID != d.ID))
+            {
+                int bar = -1;
+                for (int i = 0; i < e.Instructions.Count && bar < 0; i++)
+                    if (e.Instructions[i] is { Bank: 2003, ID: 11 or 80 } ins && ins.ArgData.Length >= 12 && ins.ArgData[0] == 1
+                        && Literal(e, i, 4) && Int(ins, 4) == boss)
+                        bar = i;
+                // The "join the fight as a summon" variant (Dancer's 13005893) asks IF Character Type (4[03]: group,
+                // entity, type, comparison) "the player is a White Phantom" (type 1): not how the host's fight starts.
+                if (bar < 0 || e.Instructions.Any(ins => ins is { Bank: 4, ID: 3 } && ins.ArgData.Length >= 10 && Int(ins, 4) == 10000
+                                                         && ins.ArgData[8] == 1 && ins.ArgData[9] == 0))
+                    continue;
+                starts.Add((int)e.ID);
+                for (int i = 0; i < e.Instructions.Count; i++)
+                {
+                    var ins = e.Instructions[i];
+                    // Display Boss Health Bar: state, entity, slot (s16), name.
+                    if (ins.Bank == 2003 && ins.ID is 11 or 80 && ins.ArgData.Length >= 16 && ins.ArgData[0] == 1 && Literal(e, i, 4)
+                        && Int(ins, 4) is var be && ds3.OwnsDs3Id(be) && !bars.Any(x => x.Item1 == be))
+                        bars.Add((be, BitConverter.ToInt16(ins.ArgData, 8), Literal(e, i, 12) ? Int(ins, 12) : -1));
+                    // Change Character Enable State (2004[05]) / Set Character AI State (2004[01]): entity, state.
+                    else if (ins.Bank == 2004 && ins.ID is 1 or 5 && ins.ArgData.Length >= 5 && ins.ArgData[4] == 1 && Literal(e, i, 0)
+                             && Int(ins, 0) is var w && ds3.OwnsDs3Id(w) && !wake.Contains(w))
+                        wake.Add(w);
+                    // Play Cutscene and Warp (All) Player(s) forms: the point at byte 8 (2002[09]: byte 16).
+                    else if (ins.Bank == 2002 && warpPoint == 0 && (ins.ID is 2 or 4 or 6 or 11 or 12 ? 8 : ins.ID == 9 ? 16 : -1) is var at && at > 0
+                             && Literal(e, i, at) && Int(ins, at) is var wp && ds3.OwnsDs3Id(wp))
+                        warpPoint = wp;
+                    // IF In/Outside Area (3[02]): group, inside, target, area. The last area the player is waited for before the bar.
+                    else if (i < bar && ins.Bank == 3 && ins.ID == 2 && ins.ArgData.Length >= 12 && ins.ArgData[1] == 1
+                             && Int(ins, 4) == 10000 && Literal(e, i, 8) && Int(ins, 8) is var ar && ds3.OwnsDs3Id(ar))
+                        area = ar;
+                    if (i > bar && FlagOn(e, i) is var f && MapFlag(f) && f != defeated && !flags.Contains(f))
+                        flags.Add(f);
+                }
+            }
+            if (starts.Count == 0 || flags.Count == 0)
+                continue;
+            found.Add(new OwnStart(defeated, boss, starts, wake, bars, flags, warpPoint, area));
+        }
+        return found;
     }
 
     /// <summary>DS3's common boss fog wall (defeated flag, fog, area, effect) and boss music (defeated flag, entry flag, ...) events.</summary>
@@ -220,7 +362,8 @@ public static class BossArenas
     /// a boss fog wall (<see cref="Ds3BossFogWall"/>) and an entry flag;</item>
     /// <item>High Lord Wolnir's is entered through the goblet, with no start event of that shape. It is NOT counted:
     /// found from its fog wall and boss music alone (1.0.753), the warp landed on rubble outside his room and no
-    /// fight began, so he has no warp until his goblet warp is ported.</item>
+    /// fight began. His fight is found from his defeat instead (<see cref="OwnStarts"/>), landing on the goblet
+    /// cutscene's warp point inside his room.</item>
     /// </list>
     /// </summary>
     public static List<int[]> OtherStarts(EMEVD mapScript, IReadOnlyList<int[]> found)
@@ -614,7 +757,13 @@ public static class BossArenas
                 AreaEntity = f.Area > 0 ? (uint)ds3.MoveEntity(f.Area, er) : 0,
                 ArrivesInArea = f.ArrivesInArea && f.IntroArea <= 0,
                 PlaysOwnIntro = f.OwnIntro > 0,
+                Wake = f.Direct?.Wake.Select(w => Move((uint)w)).ToList() ?? [],
+                Bars = f.Direct?.Bars.Select(b => (Move((uint)b.Entity), (short)b.Slot, (int)MapText.Name(b.Name))).ToList() ?? [],
+                Ds3StartFlags = f.Direct?.Flags.Select(x => (uint)x).ToList() ?? [],
             });
+            if (f.Direct is { } d)
+                notes.Add($"boss arenas: {f.Name} is started by the map's own event(s) {string.Join(", ", d.StartEvents)} (no 20005800): "
+                          + $"the warp wakes {string.Join(", ", d.Wake)}, shows {d.Bars.Count} bar(s) and turns on {string.Join(", ", d.Flags)}");
             if (f.OwnIntro > 0)
                 notes.Add($"boss arenas: {f.Name}'s own event plays its intro (cutscene {f.OwnIntro}) once the entry flag is on: the warp leaves the first encounter off");
             if (f.TalkFlags.Count > 0)
@@ -709,6 +858,19 @@ public static class BossArenas
                 if (a.FirstEncounter > 0 && !a.PlaysOwnIntro)
                     arrive.Instructions.Add(SetFlag(a.FirstEncounter, On));
                 arrive.Instructions.Add(SetFlag(a.Entry, On));
+                // A fight the map's own events start: do what the start event does once its conditions pass (wake the
+                // boss and its party, show the bars, turn the fight's flags on). Elden Ring forms: 2004[05] Change
+                // Character Enable State and 2004[01] Set Character AI State (entity, state), 2003[11] Display Boss
+                // Health Bar (state, entity, slot, name).
+                foreach (var flag in a.Ds3StartFlags)
+                    arrive.Instructions.Add(SetFlag(moveFlag is not null ? (uint)moveFlag(flag) : (uint)a.Ds3.MoveEntity((int)flag, a.Er), On));
+                foreach (var w in a.Wake)
+                {
+                    arrive.Instructions.Add(RunEvents.Make(2004, 5, w, On));
+                    arrive.Instructions.Add(RunEvents.Make(2004, 1, w, On));
+                }
+                foreach (var (entity, slot, name) in a.Bars)
+                    arrive.Instructions.Add(RunEvents.Make(2003, 11, (sbyte)1, entity, slot, name));
                 arrive.Instructions.Add(RunEvents.Make(1000, 4, (byte)1));
                 common.Events.Add(arrive);
                 constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, ArriveEventId(a.Index), 0u));
