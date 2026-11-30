@@ -323,7 +323,8 @@ public static class MapPorter
             Step(report, "hit materials", () =>
             {
                 var regulation = ActionButtons.LoadRegulation(ctx);
-                var line = HitMaterials.AddRows(regulation.Get("HitMtrlParam") ?? throw new InvalidDataException("Elden Ring has no HitMtrlParam"));
+                var line = HitMaterials.AddRows(regulation.Get("HitMtrlParam") ?? throw new InvalidDataException("Elden Ring has no HitMtrlParam"),
+                    regulation.Get("SpEffectParam") ?? throw new InvalidDataException("Elden Ring has no SpEffectParam"));
                 regulation.Save(ctx.ModPath("regulation.bin"));
                 return line;
             });
