@@ -20,8 +20,14 @@ public static class RingPort
 {
     public const int FirstNewId = 100_000_000;
 
-    /// <summary>Elden Ring's accessoryGroup is 16-bit and its own groups stop below 10000: DS3's groups get their own numbers here.</summary>
-    public const int FirstGroup = 30000;
+    /// <summary>
+    /// DS3's groups' numbers in Elden Ring's: its own talisman groups run 1000-8230 (regulation 1.16), so ported ones
+    /// take 9000 up, inside the range Elden Ring uses (30000+ was outside it; rings there were not listed on 1.0.839).
+    /// </summary>
+    public const int FirstGroup = 9000;
+
+    /// <summary>Elden Ring's placeholder talismans' sortId; real ones sort below it.</summary>
+    public const int MaxSortId = 999_999;
 
     public const string ReportFile = "rings.tsv";
 
@@ -75,7 +81,11 @@ public static class RingPort
         var taken = erAcc.Rows.Select(r => r.ID).ToHashSet();
         var common = ParamDefaults.Common(erAcc, r => r.ID < FirstNewId);
         // Ported talismans sort after Elden Ring's own, in DS3's order.
-        int sortBase = erAcc.Rows.Where(r => r.ID < FirstNewId && r.ID != 999_999_999).Select(r => ParamDefaults.Int(r, "sortId")).DefaultIfEmpty(0).Max() + 1000;
+        // Elden Ring's own talismans sort 400000-407070; its placeholder rows carry 999999. Ported ones sorted after the
+        // placeholder (1000999+) were given but never listed (1.0.839, Chloranthy Ring in no list): armour, whose
+        // ported sortIds stay inside its slot's range, is listed. So they stay in the talismans' range.
+        int sortBase = erAcc.Rows.Where(r => r.ID < FirstNewId).Select(r => ParamDefaults.Int(r, "sortId"))
+            .Where(v => v < MaxSortId).DefaultIfEmpty(400_000).Max() / 1000 * 1000 + 2000;
         var groups = new Dictionary<int, int>();
         int nextGroup = FirstGroup;
         int icon = firstIcon;
@@ -202,6 +212,7 @@ public static class RingPort
         Add(er, 1000, ("refId", 310000), ("refCategory", 2), ("sortId", 400000), ("rarity", 2), ("sortGroupId", 10), ("accessoryGroup", 1000));
         Add(er, 1001, ("refId", 310010), ("refCategory", 2), ("sortId", 400010), ("rarity", 2), ("sortGroupId", 10), ("accessoryGroup", 1000));
         Add(er, 1002, ("refId", 310020), ("refCategory", 2), ("sortId", 400020), ("rarity", 3), ("sortGroupId", 10), ("accessoryGroup", 1000));
+        Add(er, 204000, ("refId", 310020), ("refCategory", 2), ("sortId", 999999), ("rarity", 2), ("sortGroupId", 255), ("accessoryGroup", 1000)); // placeholder
         Add(ds3, 10000, ("refId0", 4000), ("VowId", 1), ("iconId", 5000)); // covenant badge
         Add(ds3, 20000, ("refId0", 3000), ("weight", 0.8f), ("sellValue", 300), ("sortId", 2), ("iconId", 5100), ("RingCompatibilityId", 200));
         Add(ds3, 20001, ("refId0", 3001), ("weight", 0.8f), ("sortId", 3), ("iconId", 5101), ("RingCompatibilityId", 200), ("refId1", 3002));
@@ -224,7 +235,8 @@ public static class RingPort
         check("rings: DS3's extra effects go to the resident effect slots", plus is not null && (int)plus["residentSpEffectId1"].Value == 690_003_002);
         check("rings: icons follow DS3's order from the ring range, talismans sort after Elden Ring's own",
             R(20000).NewIconId == 53000 && R(20001).NewIconId == 53001 && R(20100).NewIconId == 53002
-            && life is not null && (int)life["sortId"].Value > 400020 && (int)plus!["sortId"].Value == (int)life["sortId"].Value + 1);
+            && life is not null && (int)life["sortId"].Value > 400020 && (int)life["sortId"].Value < MaxSortId
+            && (int)plus!["sortId"].Value == (int)life["sortId"].Value + 1);
         check("rings: an effect Elden Ring can't carry leaves the ring in, without an effect",
             er[100_020_100] is { } odd && (int)odd["refId"].Value == -1 && R(20100).Status.Contains("not carried"));
         check("rings: rows stay sorted by ID", er.Rows.Select(r => r.ID).SequenceEqual(er.Rows.Select(r => r.ID).Order()));
