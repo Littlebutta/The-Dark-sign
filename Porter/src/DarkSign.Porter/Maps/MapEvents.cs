@@ -167,7 +167,7 @@ public static class MapEvents
         var flagPath = ctx.ModPath(FlagFile);
         var flags = FlagMap.Load(flagPath);
         int flagsBefore = flags.Flags.Count + flags.Events.Count;
-        var (ds3Scripts, ds3Common) = ReadDs3(ds3, slots);
+        var (ds3Scripts, ds3Common) = ReadDs3(ds3, slots, ctx);
         var ds3Events = ds3.Contains(Ds3Setup.Ds3Common) ? EMEVD.Read(ds3.Read(Ds3Setup.Ds3Common)) : null;
 
         var templates = new Dictionary<MapId, (EMEVD Script, DCX.CompressionInfo Compression)>();
@@ -341,7 +341,7 @@ public static class MapEvents
         int flagsNew = flags.Flags.Count + flags.Events.Count - flagsBefore;
         var seedNote = "\n  flag numbers: " + (flags.Seeded > 0 ? $"{flags.Seeded} kept from the seed table ({FlagMap.SeedFile})" : $"{flagsBefore} kept from the mod's table")
             + $", {flagsNew} new" + (flagsBefore == 0 ? "; WARN no seed table found: these numbers can differ from other builds, and a save's DS3 progress won't match" : "");
-        return "events:\n  " + result.Summary + "\n  " + statesNote + seedNote + (buttonNote.Length > 0 ? "\n  " + buttonNote : "") + (spNote.Length > 0 ? "\n  " + spNote : "")
+        return "events:\n  " + result.Summary + "\n  " + statesNote + (DeathNote.Length > 0 ? "\n  " + DeathNote : "") + seedNote + (buttonNote.Length > 0 ? "\n  " + buttonNote : "") + (spNote.Length > 0 ? "\n  " + spNote : "")
                + (kitNote.Length > 0 ? "\n  " + kitNote : "")
                + (objActNote.Length > 0 ? "\n  " + objActNote : "")
                + (objActSpNote.Length > 0 ? "\n  " + objActSpNote : "")
@@ -372,13 +372,59 @@ public static class MapEvents
     }
 
     /// <summary>The DS3 scripts of these slots' maps, and DS3's common_func (null when missing).</summary>
-    public static (Dictionary<MapId, EMEVD> Maps, EMEVD? Common) ReadDs3(GameArchives ds3, IEnumerable<MapSlots.Slot> slots)
+    public static (Dictionary<MapId, EMEVD> Maps, EMEVD? Common) ReadDs3(GameArchives ds3, IEnumerable<MapSlots.Slot> slots, PorterContext? ctx = null)
     {
         var scripts = new Dictionary<MapId, EMEVD>();
         foreach (var id in slots.Select(s => s.Ds3).Distinct())
             if (ds3.Contains(ScriptPath(id)))
                 scripts[id] = EMEVD.Read(ds3.Read(ScriptPath(id)));
+        if (ctx is not null)
+            DeathNote = AddDeathRules(ctx, ds3, scripts);
         return (scripts, ds3.Contains(CommonFunc) ? EMEVD.Read(ds3.Read(CommonFunc)) : null);
+    }
+
+    /// <summary>What <see cref="AddDeathRules"/> did on the last read with a context.</summary>
+    public static string DeathNote { get; private set; } = "";
+
+    private static Dictionary<int, int[]>? _ds3NpcEffects;
+
+    /// <summary>
+    /// The deaths DS3's common behaviour script decides (<see cref="Ds3DeathRules"/>: the Demon Prince's revival and
+    /// its laser / orb moveset) as events in each DS3 map script, before the scripts are read for their IDs or converted.
+    /// </summary>
+    private static string AddDeathRules(PorterContext ctx, GameArchives ds3, Dictionary<MapId, EMEVD> scripts)
+    {
+        if (Ds3DeathRules.Load(ds3) is not { } rules)
+            return "death rules: DS3's common behaviour script not read; deaths it decides are not carried";
+        try
+        {
+            _ds3NpcEffects ??= ReadNpcEffects(ctx);
+            int characters = 0;
+            var maps = new List<string>();
+            foreach (var (id, script) in scripts)
+            {
+                var path = MapPorter.MsbPath(id);
+                if (!ds3.Contains(path))
+                    continue;
+                int n = rules.AddTo(script, MSB3.Read(ds3.Read(path)), id, row => _ds3NpcEffects.GetValueOrDefault(row) ?? []);
+                if (n > 0)
+                    maps.Add($"{id} {n}");
+                characters += n;
+            }
+            return $"death rules: {rules.Dies.Count} dies-at-1-HP and {rules.Deaths.Count} death-animation rules read from DS3's {Ds3DeathRules.Script}; "
+                   + $"{characters} immortal characters carry them ({string.Join(", ", maps)})";
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return $"death rules: not added ({ex.Message})";
+        }
+    }
+
+    private static Dictionary<int, int[]> ReadNpcEffects(PorterContext ctx)
+    {
+        var npc = ctx.LoadParams(PorterGame.DarkSouls3).Get("NpcParam") ?? throw new InvalidDataException("DS3 has no NpcParam");
+        return npc.Rows.ToDictionary(r => r.ID, r => Enumerable.Range(0, 32)
+            .Select(k => ParamDefaults.Cell(r, $"spEffectId{k}") is not null ? ParamDefaults.Int(r, $"spEffectId{k}") : 0).Where(v => v > 0).ToArray());
     }
 
     /// <summary>
@@ -453,7 +499,7 @@ public static class MapEvents
     public static SortedSet<int> ScriptIds(PorterContext ctx, GameArchives ds3, IReadOnlyList<MapSlots.Slot> slots, EventPort.Kind kind)
     {
         var defs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common")));
-        var (scripts, common) = ReadDs3(ds3, slots);
+        var (scripts, common) = ReadDs3(ds3, slots, ctx);
         var port = new EventPort(defs, defs, [], new FlagMap());
         if (common is not null)
             port.Learn(common, common: true);
