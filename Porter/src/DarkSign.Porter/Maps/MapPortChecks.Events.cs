@@ -23,6 +23,7 @@ public static partial class MapPortChecks
         yield return ("event port: DS3's online checks become Elden Ring's single-player forms (world type, co-op clients, the host check as Elden Ring's own)", EventOnlineChecks);
         yield return ("event port: phantom-count, DLC and network-penalty conditions become fixed single-player answers, not a dropped event (1.0.640 Demon Prince never died)", EventSoloConditions);
         yield return ("event port: a flag only DS3's engine sets from the online session reads as its single-player state (1.0.739 Halflight never arrived: flag 2100)", EventSoloFlags);
+        yield return ("death rules: DS3 behaviour-script deaths (the Demons die at 1 HP, the last one revives with its own moveset) become map events for immortal characters carrying the SpEffects (Demon Prince: the last demon killed revives with its own moveset)", EventDeathRules);
         yield return ("event port: the player counts as holding DS3's event poses, so the level-up kneel isn't cancelled (1.0.667 no level-up window)", EventPlayerPoses);
     }
 

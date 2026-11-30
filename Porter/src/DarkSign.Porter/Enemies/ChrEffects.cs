@@ -608,7 +608,9 @@ public sealed class ChrEffects
                         built.ScriptMarkers.Add(id);
                     continue;
                 }
-                if (!(shows || AiSpEffectIds.Contains(id)) || _sp.Port(id) is not (> 0 and var newId))
+                // The row's own effect a map script checks (Ds3DeathRules: CRIMSONBAT 15200 lets the Demons die at 1 HP).
+                bool scriptChecked = own.Contains(id) && ScriptSpEffectIds.Contains(id);
+                if (!(shows || scriptChecked || AiSpEffectIds.Contains(id)) || _sp.Port(id) is not (> 0 and var newId))
                 {
                     built.NpcEffectsSkipped++;
                     continue;
