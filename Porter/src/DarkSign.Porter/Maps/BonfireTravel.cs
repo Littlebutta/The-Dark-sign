@@ -84,24 +84,24 @@ public static class BonfireTravel
 
     // ---- Expressions, in the forms the grace script uses ----
 
-    private static byte[] End(Node n) => Emit([new Op(0xA1, [n])]);
-    private static byte[] Number(long v) => End(new Lit(v));
-    private static Node FlagOn(uint flag) => new Op(0x95, [new Call(new Lit(15), [new Lit(flag)]), new Lit(1)]);
-    private static Node AnyOn(IEnumerable<uint> flags) => flags.Select(FlagOn).Aggregate((a, b) => new Op(0x99, [a, b]));
-    private static readonly byte[] Always = Number(1);
+    internal static byte[] End(Node n) => Emit([new Op(0xA1, [n])]);
+    internal static byte[] Number(long v) => End(new Lit(v));
+    internal static Node FlagOn(uint flag) => new Op(0x95, [new Call(new Lit(15), [new Lit(flag)]), new Lit(1)]);
+    internal static Node AnyOn(IEnumerable<uint> flags) => flags.Select(FlagOn).Aggregate((a, b) => new Op(0x99, [a, b]));
+    internal static readonly byte[] Always = Number(1);
     /// <summary>The first branch on the picked entry stores it (function 23, kept by 0xA7); the rest read it back (0xAF).</summary>
-    private static byte[] PickedFirst(int entry) => End(new Op(0x95, [new Op(0xA7, [new Call(new Lit(23), [])]), new Lit(entry)]));
-    private static byte[] Picked(int entry) => End(new Op(0x95, [new Raw([0xAF]), new Lit(entry)]));
+    internal static byte[] PickedFirst(int entry) => End(new Op(0x95, [new Op(0xA7, [new Call(new Lit(23), [])]), new Lit(entry)]));
+    internal static byte[] Picked(int entry) => End(new Op(0x95, [new Raw([0xAF]), new Lit(entry)]));
     /// <summary>What a called state group returned (0xB9).</summary>
-    private static byte[] Returned(int value) => End(new Op(0x95, [new Raw([0xB9]), new Lit(value)]));
+    internal static byte[] Returned(int value) => End(new Op(0x95, [new Raw([0xB9]), new Lit(value)]));
 
-    private static ESD.CommandCall Add(int entry, int text) => new(1, 19, Number(entry), Number(text), Number(-1));
-    private static ESD.CommandCall AddIf(Node condition, int entry, int text) => new(5, 19, End(condition), Number(entry), Number(text), Number(-1));
-    private static ESD.CommandCall SetFlag(uint flag) => new(1, 11, Number(flag), Number(1));
-    private static ESD.CommandCall FlagOff(uint flag) => new(1, 11, Number(flag), Number(0));
-    private static ESD.CommandCall Call(long group) => new(6, (int)group);
+    internal static ESD.CommandCall Add(int entry, int text) => new(1, 19, Number(entry), Number(text), Number(-1));
+    internal static ESD.CommandCall AddIf(Node condition, int entry, int text) => new(5, 19, End(condition), Number(entry), Number(text), Number(-1));
+    internal static ESD.CommandCall SetFlag(uint flag) => new(1, 11, Number(flag), Number(1));
+    internal static ESD.CommandCall FlagOff(uint flag) => new(1, 11, Number(flag), Number(0));
+    internal static ESD.CommandCall Call(long group) => new(6, (int)group);
 
-    private static ESD.State Goto(long target, params ESD.CommandCall[] entry)
+    internal static ESD.State Goto(long target, params ESD.CommandCall[] entry)
     {
         var s = new ESD.State();
         s.EntryCommands.AddRange(entry);
@@ -109,7 +109,7 @@ public static class BonfireTravel
         return s;
     }
 
-    private static ESD.State Return(int value)
+    internal static ESD.State Return(int value)
     {
         var s = new ESD.State();
         var c = new ESD.Condition { Evaluator = Always };
@@ -118,20 +118,20 @@ public static class BonfireTravel
         return s;
     }
 
-    private static ESD.Condition After(byte[] evaluator, long target)
+    internal static ESD.Condition After(byte[] evaluator, long target)
     {
         var c = new ESD.Condition { Evaluator = evaluator };
         c.Subconditions.Add(new ESD.Condition(target, Always));
         return c;
     }
 
-    private static bool IsCommand(ESD.CommandCall c, int bank, int id) => c.CommandBank == bank && c.CommandID == id;
-    private static long? Literal(byte[] expression)
+    internal static bool IsCommand(ESD.CommandCall c, int bank, int id) => c.CommandBank == bank && c.CommandID == id;
+    internal static long? Literal(byte[] expression)
     {
         try { return Parse(expression) is [Op { Code: 0xA1, Kids: [Lit l] }] ? l.Value : null; }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or IndexOutOfRangeException) { return null; }
     }
-    private static bool Reads(byte[] expression, long function)
+    internal static bool Reads(byte[] expression, long function)
     {
         try { return Parse(expression).SelectMany(Flatten).Any(n => n is Call { Func: Lit f } && f.Value == function); }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or IndexOutOfRangeException) { return false; }
@@ -176,10 +176,10 @@ public static class BonfireTravel
         return g;
     }
 
-    private static ESD.CommandCall Copy(ESD.CommandCall c) => new(c.CommandBank, c.CommandID, [.. c.Arguments.Select(a => (byte[])a.Clone())]);
+    internal static ESD.CommandCall Copy(ESD.CommandCall c) => new(c.CommandBank, c.CommandID, [.. c.Arguments.Select(a => (byte[])a.Clone())]);
 
     /// <summary>The clear / show / wait pieces of one of the script's own sub-menus.</summary>
-    private sealed record SubMenu(List<ESD.CommandCall> Clear, List<ESD.CommandCall> Show, byte[] Wait);
+    public sealed record SubMenu(List<ESD.CommandCall> Clear, List<ESD.CommandCall> Show, byte[] Wait);
 
     /// <summary>
     /// The script's pieces: the main list (the state group whose list has "Leave", entry 99, and a state branching on
@@ -211,9 +211,37 @@ public static class BonfireTravel
     {
         var (mainId, leave, pick, like) = Pieces(esd);
         var main = esd.StateGroups[mainId];
+        var (travelGroup, added) = AddTravelLists(esd, like, sorted, texts);
+
+        // The main list: the two entries before "Leave", and their branches before the pick state's last one.
+        long menuStart = main.First(s => s.Value.EntryCommands.Count == 1 && IsCommand(s.Value.EntryCommands[0], 1, 20)).Key;
+        long away = pick.Conditions[^1].TargetState!.Value;   // where an entry that isn't a sub-menu goes: out of the menu
+        long travelState = main.Keys.Max() + 1, returnState = travelState + 1;
+        int at = leave.EntryCommands.FindIndex(c => IsCommand(c, 1, 19) && Literal(c.Arguments[0]) == BackEntry);
+        leave.EntryCommands.Insert(at, Add(ReturnEntry, texts.Return));
+        if (sorted.Count > 0)
+            leave.EntryCommands.Insert(at, Add(TravelEntry, texts.Travel));
+        var travel = new ESD.State();
+        travel.EntryCommands.Add(Call(travelGroup));
+        travel.Conditions.Add(After(Returned(1), away));
+        travel.Conditions.Add(After(Returned(0), menuStart));
+        main[travelState] = travel;
+        main[returnState] = Goto(away, SetFlag(leaveFlag));
+        pick.Conditions.Insert(pick.Conditions.Count - 1, new ESD.Condition(travelState, Picked(TravelEntry)));
+        pick.Conditions.Insert(pick.Conditions.Count - 1, new ESD.Condition(returnState, Picked(ReturnEntry)));
+        return added;
+    }
+
+    /// <summary>
+    /// Adds the travel lists to <paramref name="esd"/> (built from the pieces of <paramref name="like"/>, a sub-menu of
+    /// Elden Ring's grace script) and returns the group that shows the areas (it returns 1 once a bonfire was picked and
+    /// its warp asked for, 0 for back) and how many state groups were added. Also used by the Roundtable Hold's Fire
+    /// Keeper (<see cref="RoundtableKeeper"/>).
+    /// </summary>
+    public static (long Group, int Added) AddTravelLists(ESD esd, SubMenu like, IReadOnlyList<Destination> sorted, Texts texts)
+    {
         var areas = Areas(sorted);
         long nextGroup = esd.StateGroups.Keys.Where(k => k > 0x7000_0000).DefaultIfEmpty(0x7FFF_FFFF).Min() - 1;
-
         // "Travel here" / "Back": returns 1 for travel, 0 for back or a closed menu.
         long confirmGroup = nextGroup--;
         esd.StateGroups[confirmGroup] = Menu(like, [Add(1, texts.Confirm)], texts.Back,
@@ -256,24 +284,19 @@ public static class BonfireTravel
             esd.StateGroups[travelGroup] = Menu(like, entries, texts.Back, picks);
         }
 
-        // The main list: the two entries before "Leave", and their branches before the pick state's last one.
-        long menuStart = main.First(s => s.Value.EntryCommands.Count == 1 && IsCommand(s.Value.EntryCommands[0], 1, 20)).Key;
-        long away = pick.Conditions[^1].TargetState!.Value;   // where an entry that isn't a sub-menu goes: out of the menu
-        long travelState = main.Keys.Max() + 1, returnState = travelState + 1;
-        int at = leave.EntryCommands.FindIndex(c => IsCommand(c, 1, 19) && Literal(c.Arguments[0]) == BackEntry);
-        leave.EntryCommands.Insert(at, Add(ReturnEntry, texts.Return));
-        if (sorted.Count > 0)
-            leave.EntryCommands.Insert(at, Add(TravelEntry, texts.Travel));
-        var travel = new ESD.State();
-        travel.EntryCommands.Add(Call(travelGroup));
-        travel.Conditions.Add(After(Returned(1), away));
-        travel.Conditions.Add(After(Returned(0), menuStart));
-        main[travelState] = travel;
-        main[returnState] = Goto(away, SetFlag(leaveFlag));
-        pick.Conditions.Insert(pick.Conditions.Count - 1, new ESD.Condition(travelState, Picked(TravelEntry)));
-        pick.Conditions.Insert(pick.Conditions.Count - 1, new ESD.Condition(returnState, Picked(ReturnEntry)));
-        return areaGroups.Count + 2;
+        return (travelGroup, areaGroups.Count + 2);
     }
+
+    /// <summary>The clear / show / wait pieces of a sub-menu of Elden Ring's grace script (<see cref="GraceScript"/>).</summary>
+    public static SubMenu GraceMenu(GameArchives er)
+    {
+        var source = BND4.Read(er.Read(CommonTalk)).Files.FirstOrDefault(f => ItemText.Leaf(f.Name).StartsWith(GraceScript, StringComparison.OrdinalIgnoreCase))
+                     ?? throw new InvalidDataException($"{ItemText.Leaf(CommonTalk)} has no {GraceScript}");
+        return Pieces(ESD.Read(source.Bytes)).Like;
+    }
+
+    /// <summary>The destinations and texts the last <see cref="Write"/> used (null before one ran in this process).</summary>
+    public static (IReadOnlyList<Destination> Sorted, Texts Texts)? Last { get; private set; }
 
     // ---- Events ----
 
@@ -357,6 +380,7 @@ public static class BonfireTravel
 
         var esd = ESD.Read(source.Bytes);
         int groups = AddTo(esd, sorted, texts, RunEvents.LeaveDs3Request);
+        Last = (sorted, texts);
         esd.Name = $"t{TalkId}";
         var script = esd.Write();
         ESD.Read(script);

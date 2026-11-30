@@ -763,6 +763,28 @@ o300500, o300510 and o400340 against Elden Ring's door AEG219_000 in a cloud thr
   player only if they do). Report columns in `object-port.tsv`: "moves in Elden Ring" (animations, bones, or why the
   object stands still), "lift"; the collision column counts moving bodies.
 
+### Roundtable Hold Fire Keeper (the way in from Elden Ring, 2026-11-30)
+
+`Maps/RoundtableKeeper.cs`, port-maps step "roundtable fire keeper" (after people talk and bonfires).
+
+- DS3's Fire Keeper (the c1400 part the people port placed at Firelink, lowest TalkID) is copied into the Roundtable
+  Hold (`m11_10_00_00.msb`): the nearest talking Roundtable person is the template part (groups, light settings,
+  collision), with her body, NpcParam, NpcThinkParam, CharaInitParam, SpEffect sets and idle event animation. Entity
+  11100990 (or the next free below), no appearance condition, patrol or entity group. She stands 2.5 m ahead of the
+  return point (the first Roundtable Warp Player target in Elden Ring's scripts, where "Return to the Lands Between"
+  lands), facing it.
+- Her script is a copy of her converted DS3 script, t(prefix)999(last three digits), in the Roundtable's own talk
+  binder; the first three digits stay hers so her voice bank still plays. She keeps her level up and lines.
+- Her menu gets two entries before Leave (99), on the first two free numbers from 61: **Travel to Lothric** sets the
+  run start request 1039292100 (the F1 "Start DS3 run" event warps to the Cemetery of Ash) and **Travel to a bonfire**
+  (shown once any DS3 bonfire is lit) opens the bonfire menu's own Travel lists (`BonfireTravel.AddTravelLists`,
+  same request flags and warp events). The branches go first in her pick state and call function 23 themselves.
+- Coming back: any DS3 bonfire's "Return to the Lands Between" warps to the Roundtable Hold, in front of her.
+- **Where to look:** the `roundtable fire keeper:` port-log line (spot, template, script numbers, entries), or `NOT placed (...)`.
+- **Unproven in game:** that the spot ahead of the landing point is open floor; that her converted script's
+  Firelink-only checks (her state flags) let her talk in the Roundtable (if her saved hostile flag is on she refuses
+  there too; F1 "Reset DS3 people" clears it).
+
 ### People (stage 2)
 
 DS3's people are enemy parts like any other: the human body `c0000` dressed by DS3's CharaInitParam, or a character

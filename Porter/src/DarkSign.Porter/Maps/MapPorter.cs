@@ -452,6 +452,18 @@ public static class MapPorter
         if (_talk is { UsedCount: > 0 } talk && ported.Count > 0)
             Step(report, "people talk", () => PortTalk(ctx, ds3, er, talk, ported.Select(p => p.Slot).ToList()));
 
+        // The way in from Elden Ring (RoundtableKeeper): DS3's Fire Keeper in the Roundtable Hold, after the people talk
+        // (her converted script) and the bonfires (the travel lists her menu reuses).
+        if (_talk is { UsedCount: > 0 } keeperTalk && ported.FirstOrDefault(p => p.Slot.Ds3 == RoundtableKeeper.Firelink && !p.Slot.Probe).Slot is { } firelinkSlot)
+            Step(report, "roundtable fire keeper", () =>
+            {
+                try { return RoundtableKeeper.Write(ctx, ds3, er, keeperTalk, firelinkSlot); }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    return $"roundtable fire keeper: NOT placed ({ex.GetType().Name}: {ex.Message}); use the F1 menu's DS3 run tab to enter DS3";
+                }
+            });
+
         var warps = ported.Select((p, i) => new RunEvents.Warp(p.Slot.Er, (uint)p.StartEntity, i)).ToList();
         WriteMapList(ctx, ported.Select(p => p.Slot), warps);
         // Only arenas of maps that made it, numbered in port order.
