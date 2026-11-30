@@ -22,8 +22,9 @@ namespace DarkSign.Porter;
 /// </summary>
 public static class UpgradeChoice
 {
-    /// <summary>Goods IDs of the two choice items (below GoodsPort's 90,000,000 + DS3 ID rows).</summary>
-    public const int Ds3Item = 89_999_000, ErItem = 89_999_001;
+    /// <summary>Goods IDs of the two choice items: below GoodsPort's 4,000,000 + DS3 ID rows, above the spells'
+    /// 3,000,000 + Magic ID / 1000, and holdable (<see cref="ItemPorts.InlineHandleIdLimit"/>; 89,999,000 was not).</summary>
+    public const int Ds3Item = 3_999_000, ErItem = 3_999_001;
 
     /// <summary>The SpEffect both items apply (below SpEffectPort's 690,000,000+).</summary>
     public const int SpEffect = 689_990_000;

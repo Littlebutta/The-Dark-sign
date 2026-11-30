@@ -5,8 +5,8 @@ using SoulsFormats;
 namespace DarkSign.Porter;
 
 /// <summary>
-/// Ports every DS3 ring as an Elden Ring talisman: a new EquipParamAccessory row per DS3 ring (100,000,000 + the DS3
-/// ID), DS3's equipped effect ported to Elden Ring's SpEffect numbering and field names (SpEffectPort.PortEquipped),
+/// Ports every DS3 ring as an Elden Ring talisman: a new EquipParamAccessory row per DS3 ring (1,000,000 + the DS3
+/// ID, below <see cref="ItemPorts.InlineHandleIdLimit"/>), DS3's equipped effect ported to Elden Ring's SpEffect numbering and field names (SpEffectPort.PortEquipped),
 /// DS3's icon, name, effect line and description, and an entry in the ported-items list, so the DS3 item lots,
 /// treasures and shops that name the ring (DropPort.ItemMap) give it.
 ///
@@ -18,7 +18,12 @@ namespace DarkSign.Porter;
 /// </summary>
 public static class RingPort
 {
-    public const int FirstNewId = 100_000_000;
+    /// <summary>
+    /// Ported rings are 1,000,000 + the DS3 ID (DS3 rings run 20000-21000): above Elden Ring's own talismans (1000-8240,
+    /// 204000) and below the ID a talisman can still be held at (<see cref="ItemPorts.InlineHandleIdLimit"/>).
+    /// 100,000,000 + DS3 ID (through 1.0.851) was past it: the pickup message showed and the ring never entered the inventory.
+    /// </summary>
+    public const int FirstNewId = 1_000_000;
 
     /// <summary>
     /// DS3's groups' numbers in Elden Ring's: its own talisman groups run 1000-8230 (regulation 1.16), so ported ones
@@ -106,6 +111,11 @@ public static class RingPort
                 continue;
             }
             int id = FirstNewId + row.ID;
+            if (!ItemPorts.Holdable(id))
+            {
+                rings.Add(Skip($"row {id} is past the ID a talisman can be held at ({ItemPorts.InlineHandleIdLimit})"));
+                continue;
+            }
             if (taken.Contains(id))
             {
                 rings.Add(Skip($"row {id} already taken"));
@@ -221,24 +231,26 @@ public static class RingPort
         var names = new Dictionary<int, string> { [10000] = "Blade of the Darkmoon", [20000] = "Life Ring", [20001] = "Life Ring+1", [20100] = "Odd Ring" };
         var rings = Apply(ds3, er, names, e => e == 9999 ? -1 : 690_000_000 + e, 53000, 53499);
         Ring R(int id) => rings.First(r => r.Ds3Id == id);
-        check("rings: covenant badges and unnamed rows are left out", R(10000).NewId < 0 && R(29999).NewId < 0 && er[100_010_000] is null);
-        var life = er[100_020_000];
-        check("rings: a ring becomes talisman 100,000,000 + its DS3 ID with its effect in Elden Ring's numbering",
+        check("rings: covenant badges and unnamed rows are left out", R(10000).NewId < 0 && R(29999).NewId < 0 && er[FirstNewId + 10000] is null);
+        var life = er[FirstNewId + 20000];
+        check("rings: every ported talisman ID can be held (below the handle's instance bit, 0x800000) and stays clear of Elden Ring's own",
+            rings.Where(r => r.NewId > 0).All(r => ItemPorts.Holdable(r.NewId) && r.NewId > 204000) && life is not null && life.ID == 1_020_000);
+        check("rings: a ring becomes talisman 1,000,000 + its DS3 ID (holdable) with its effect in Elden Ring's numbering",
             life is not null && (int)life["refId"].Value == 690_003_000 && (byte)life["refCategory"].Value == 2 && R(20000).Status == "ported");
         check("rings: DS3's weight and sell value are kept, rarity and sort group are Elden Ring's usual",
             life is not null && Math.Abs((float)life["weight"].Value - 0.8f) < 1e-6 && (int)life["sellValue"].Value == 300
             && (byte)life["rarity"].Value == 2 && (byte)life["sortGroupId"].Value == 10);
-        var plus = er[100_020_001];
+        var plus = er[FirstNewId + 20001];
         check("rings: a DS3 group (Life Ring, Life Ring+1) is one Elden Ring group of its own; a ring in no group gets its own",
             life is not null && plus is not null && (short)life["accessoryGroup"].Value == FirstGroup && (short)plus["accessoryGroup"].Value == FirstGroup
-            && (short)er[100_020_100]!["accessoryGroup"].Value == FirstGroup + 1);
+            && (short)er[FirstNewId + 20100]!["accessoryGroup"].Value == FirstGroup + 1);
         check("rings: DS3's extra effects go to the resident effect slots", plus is not null && (int)plus["residentSpEffectId1"].Value == 690_003_002);
         check("rings: icons follow DS3's order from the ring range, talismans sort after Elden Ring's own",
             R(20000).NewIconId == 53000 && R(20001).NewIconId == 53001 && R(20100).NewIconId == 53002
             && life is not null && (int)life["sortId"].Value > 400020 && (int)life["sortId"].Value < MaxSortId
             && (int)plus!["sortId"].Value == (int)life["sortId"].Value + 1);
         check("rings: an effect Elden Ring can't carry leaves the ring in, without an effect",
-            er[100_020_100] is { } odd && (int)odd["refId"].Value == -1 && R(20100).Status.Contains("not carried"));
+            er[FirstNewId + 20100] is { } odd && (int)odd["refId"].Value == -1 && R(20100).Status.Contains("not carried"));
         check("rings: rows stay sorted by ID", er.Rows.Select(r => r.ID).SequenceEqual(er.Rows.Select(r => r.ID).Order()));
     }
 }
