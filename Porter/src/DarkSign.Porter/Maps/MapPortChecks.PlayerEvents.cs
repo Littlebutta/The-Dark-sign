@@ -15,6 +15,7 @@ public static partial class MapPortChecks
         yield return ("player event animations: the plan follows DS3's hand-overs and leaves alone what Elden Ring has a state for", PlayerEventPlan);
         yield return ("player event animations: DS3's events come over where both games read them alike; SpEffects move to their ported rows; sounds stay out", PlayerEventEvents);
         yield return ("player event animations: new events are added at the end of the game's event name list, the rest left byte for byte (unlisted events never start their state, 1.0.739 no kneel)", PlayerEventNameList);
+        yield return ("player event animations: a script line doesn't wait for an animation that ends in a held pose (the kneel 90250 -> loop 90270; 1.0.839 stayed kneeling)", PlayerEventHeldWaits);
         yield return ("player event animations: each animation gets a state cloned from the Elden Ring state that runs DS3's script, with DS3's ending and hand-over", PlayerEventStates);
     }
 
@@ -203,6 +204,59 @@ public static partial class MapPortChecks
         foreach (var (type, start, end, values) in events)
             entry.Events.Add(new TAE.Event(start, end, type, 0, values.SelectMany(BitConverter.GetBytes).ToArray(), false));
         return entry;
+    }
+
+    private static void PlayerEventHeldWaits()
+    {
+        Ds3BehaviorGraph.State S(int id, int end, bool looping, params int[] next) =>
+            new($"Event{id}", "LevelUp_SM", id, end, looping, next.Select(n => ($"Event{id}_to_Event{n}", n)).ToList());
+        PlayerEventAnims.Item I(Ds3BehaviorGraph.State st) => new(st.AnimId, st, Ds3Entry(st.AnimId), st.AnimId);
+        var plan = new[]
+        {
+            I(S(90250, 0, false, 90270)), I(S(90270, 3, true)), I(S(90260, 2, false)),
+            I(S(91010, 0, false, 91011)), I(S(91011, 2, true)),   // a loop that ends in idle is not held
+            I(S(69070, 3, true)), I(S(60430, 0, false, 99999)),   // a hand-over to a state that isn't here
+        };
+        var held = PlayerEventAnims.Held(plan);
+        Expect(held.SetEquals([90250, 90270, 69070]), $"held: {string.Join(" ", held.Order())}");
+
+        // 20006005 line 27: Rotate Character(player, X0, X20, wait) with X20 passed in (90250 or 90280); another
+        // event passes a one-shot; a literal held animation without wait stays as it is.
+        var defs = Emedf.Parse(Ds3RotateDefs);
+        var common = new EMEVD(EMEVD.Game.DarkSouls3);
+        var kneel = new EMEVD.Event(20006005, EMEVD.Event.RestBehaviorType.Default);
+        kneel.Instructions.Add(RunEvents.Make(2004, 14, 10000, 0, 0, (byte)1));
+        kneel.Parameters.Add(new EMEVD.Parameter(0, 4, 0, 4));
+        kneel.Parameters.Add(new EMEVD.Parameter(0, 8, 20, 4));
+        kneel.Instructions.Add(RunEvents.Make(2003, 18, 10000, 90270, (byte)1, (byte)1, (byte)0, (byte)0, 1f));
+        kneel.Instructions.Add(RunEvents.Make(2003, 18, 10000, 90260, (byte)0, (byte)1, (byte)0, (byte)0, 1f));
+        kneel.Instructions.Add(RunEvents.Make(2003, 18, 4000700, 90270, (byte)0, (byte)1, (byte)0, (byte)0, 1f));
+        common.Events.Add(kneel);
+        var mixed = new EMEVD.Event(20006009, EMEVD.Event.RestBehaviorType.Default);
+        mixed.Instructions.Add(RunEvents.Make(2004, 14, 10000, 0, 0, (byte)1));
+        mixed.Parameters.Add(new EMEVD.Parameter(0, 8, 0, 4));
+        common.Events.Add(mixed);
+        var map = new EMEVD(EMEVD.Game.DarkSouls3);
+        var start = new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default);
+        start.Instructions.Add(RunEvents.Make(2000, 6, 20006005, 4000700, 74000135, 74000137, 0, 1.2f, 90250, 90260, 155));
+        start.Instructions.Add(RunEvents.Make(2000, 6, 20006005, 4000725, 74000383, 74000384, 0, 1f, 90280, 90291, -1));
+        start.Instructions.Add(RunEvents.Make(2000, 6, 20006009, 90250));
+        start.Instructions.Add(RunEvents.Make(2000, 6, 20006009, 90260));
+        map.Events.Add(start);
+        var port = new EventPort(defs, defs, [(Ds3Id, ErId)], new FlagMap()) { HeldPlayerAnims = new HashSet<long> { 90250, 90270, 90280, 90290 } };
+        port.Learn(common, common: true);
+        port.Learn(map);
+        var events = port.Convert(common, EMEVD.Game.DarkSouls3, id => id).Events;
+        var rotate = defs.Get(2004, 14)!;
+        var play = defs.Get(2003, 18)!;
+        long Wait(EMEVD.Instruction ins, Emedf.Instr def) => Emedf.Read(ins.ArgData, def.Args.First(a => a.Name == "Should Wait For Completion"));
+        var k = events.First(e => e.ID == 20006005).Instructions;
+        Expect(Wait(k[0], rotate) == 0, "the kneel (passed in: 90250 or 90280, both held) is played without waiting, so the event goes on to \"kneeling\" and the stand-up");
+        Expect(Wait(k[1], play) == 0, "a held loop named in the line is played without waiting");
+        Expect(Wait(k[2], play) == 1, "the stand-up (ends in idle) still waits");
+        Expect(Wait(k[3], play) == 1, "another character's animation still waits");
+        Expect(Wait(events.First(e => e.ID == 20006009).Instructions[0], rotate) == 1, "an event also passed a one-shot keeps its wait");
+        Expect(port.HeldWaits == 2, $"{port.HeldWaits} waits dropped");
     }
 
     private static void PlayerEventPlan()

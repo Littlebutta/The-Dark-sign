@@ -373,6 +373,43 @@ public static partial class PlayerEventAnims
         return CastEffects(Plan(uses.Select(u => u.Anim), graph, tae, _ => false, []).Select(i => i.Entry));
     }
 
+    /// <summary>
+    /// The ported animations that never end by themselves: a looping state that stays until something else moves the
+    /// player on, and any state that hands over (DS3's own transitions) to one. DS3's level-up kneel 90250 is one: it
+    /// goes on to the kneeling loop 90270 and is held there until the stand-up 90260 is played.
+    /// </summary>
+    public static HashSet<long> Held(IEnumerable<Item> plan)
+    {
+        var byId = plan.ToDictionary(i => i.Id, i => i.State);
+        var held = new HashSet<long>();
+        bool Holds(int id, HashSet<int> seen) => byId.TryGetValue(id, out var state) && seen.Add(id)
+            && (state.Looping && state.EndType == Ds3BehaviorGraph.EndNothing
+                || state.EndType == Ds3BehaviorGraph.EndNextState && state.Next.Any(n => Holds(n.ToAnim, seen)));
+        foreach (var id in byId.Keys)
+            if (Holds(id, []))
+                held.Add(id);
+        return held;
+    }
+
+    /// <summary>
+    /// <see cref="Held"/> for the animations this port brings over (those Elden Ring's own player graph has no
+    /// "W_Event" + N for: its event names are plain strings in the file), for the event port before the scripts are
+    /// converted (<see cref="EventPort.HeldPlayerAnims"/>).
+    /// </summary>
+    public static HashSet<long> HeldScripted(PorterContext ctx, GameArchives ds3, GameArchives er, IReadOnlyList<MapSlots.Slot> slots)
+    {
+        if (!ds3.Contains(MainBinder) || !ds3.Contains(BehaviorBinder) || !er.Contains(BehaviorBinder))
+            return [];
+        var (tae, graph, uses, _) = ReadDs3(ctx, ds3, slots);
+        var erGraph = BND4.Read(er.Read(BehaviorBinder)).Files.Where(f => f.Name.EndsWith(".hkx", StringComparison.OrdinalIgnoreCase)).MaxBy(f => f.Bytes.Length)!.Bytes;
+        bool ErHas(string name)
+        {
+            var needle = System.Text.Encoding.ASCII.GetBytes(name + "\0");
+            return erGraph.AsSpan().IndexOf(needle) >= 0;
+        }
+        return Held(Plan(uses.Select(u => u.Anim), graph, tae, ErHas, []));
+    }
+
     /// <summary>The port-maps step, after port-weapons has written the player's files and before <see cref="PlayerSceneWeapons"/>.</summary>
     public static string Run(PorterContext ctx, GameArchives ds3, GameArchives er, IReadOnlyList<MapSlots.Slot> slots, Func<long, long?>? spEffect)
     {
