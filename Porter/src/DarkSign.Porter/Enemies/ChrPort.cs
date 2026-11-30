@@ -37,6 +37,16 @@ public static partial class ChrPort
     public enum Method { Full, Stats }
 
     public const int FirstNewChr = 7000, LastNewChr = 7999;
+
+    /// <summary>
+    /// The template of every DS3 character whose model has nothing to draw (<see cref="EnemyPort.ChrMap.Unseen"/>):
+    /// Elden Ring's invisible dummy c1000 on the row its grace talkers use (NpcParam 10000000, ThinkParam 1; see
+    /// <see cref="Maps.Bonfires"/>). Its row is copied and DS3's values put in it like any ported row (PortParams),
+    /// so the character has DS3's health and team and is seen by nobody. Up to 1.0.79x these were left out, or a boss's
+    /// kept a visible Elden Ring stand-in (the Twin Princes' helper c5251 stood as a Soldier of Godrick).
+    /// </summary>
+    public static readonly EnemyPort.ErEnemy UnseenTemplate = new(EnemyPort.InvisibleModel, Maps.Bonfires.GraceNpc, Maps.Bonfires.GraceThink,
+        "Elden Ring invisible dummy", false, "invisible dummy");
     public const string ManifestFile = "darksign_chr_files.txt";
     public const string ReportFile = "enemy-port.tsv";
 
@@ -398,7 +408,7 @@ public static partial class ChrPort
 
     public sealed class Result
     {
-        public int Characters, Full, Stats, Failed, Animations, NpcRows, Tests;
+        public int Characters, Full, Stats, Unseen, Failed, Animations, NpcRows, Tests;
         public List<string> Lines = [];
         public List<string> Notes = [];
         /// <summary>What the params step adds once port-weapons has written regulation.bin.</summary>
@@ -425,7 +435,7 @@ public static partial class ChrPort
         public string? Problem => FailureSummary(Failed, Full, Notes);
 
         public string Summary => $"{Characters} DS3 characters: {Full} with DS3 model and animations, " +
-                                 $"{Stats} on an Elden Ring body, {Failed} fell back; {Animations} DS3 animations, {NpcRows} NpcParam rows";
+                                 $"{Stats} on an Elden Ring body, {Unseen} unseen on Elden Ring's invisible dummy, {Failed} fell back; {Animations} DS3 animations, {NpcRows} NpcParam rows";
     }
 
     /// <summary>The marker of a "files failed" note (<see cref="Build"/> writes them, <see cref="FailureSummary"/> reads them).</summary>
@@ -524,7 +534,17 @@ public static partial class ChrPort
             {
                 // A model with nothing to draw: DS3 never shows this character (a boss's helper, a spell's source).
                 if (ds3Shapes.GetValueOrDefault(ds3Chr.Chr) is null && ds3Archives.Contains($"/chr/c{ds3Chr.Chr:D4}.chrbnd.dcx"))
+                {
                     unseen?.Invoke(ds3Chr);
+                    // Ported all the same, on Elden Ring's own invisible dummy (UnseenTemplate) with DS3's NpcParam rows:
+                    // DS3's scripts name these characters (the Twin Princes' helper holds Lothric's health and the fight
+                    // ends on it; dummies own the bullets traps fire), so they must exist, unseen as in DS3.
+                    if (ds3Chr.NpcParams.Count > 0 && ids.TryGetValue(ds3Chr.Chr, out var unseenChr))
+                    {
+                        plans.Add(new Plan(ds3Chr, UnseenTemplate, ChrId(UnseenTemplate.Model), 0, Method.Stats, unseenChr));
+                        continue;
+                    }
+                }
                 skipped?.Invoke(ds3Chr);
                 continue;
             }
@@ -588,7 +608,7 @@ public static partial class ChrPort
         var unseen = new List<Ds3Chr>();
         var plans = MakePlans(erArchives, ds3Archives, characters, catalog, method, notes,
             skipped => result.Lines.Add(Line(skipped, null, "skipped", unseen.Contains(skipped)
-                ? "DS3 never draws it (its model has no meshes): the maps place no Elden Ring enemy for it"
+                ? "DS3 never draws it (its model has no meshes) and it has no NpcParam row or no free character ID: the maps place nothing for it"
                 : "no Elden Ring template or no free character ID")), unseen: unseen.Add);
 
         // DS3's effects, sounds and abilities for every fully ported character (ChrEffects); null leaves the templates'.
@@ -695,7 +715,15 @@ public static partial class ChrPort
             switch (effective.Method)
             {
                 case Method.Full: result.Full++; break;
+                case Method.Stats when ReferenceEquals(plan.Template, UnseenTemplate): break;
                 default: result.Stats++; break;
+            }
+            if (ReferenceEquals(plan.Template, UnseenTemplate))
+            {
+                result.Unseen++;
+                result.Lines.Add(Line(plan.Ds3, effective, "unseen",
+                    $"DS3 never draws it (its model has no meshes): Elden Ring's invisible dummy {UnseenTemplate.Model} with DS3's NpcParam rows (health, team), no AI or moves"));
+                continue;
             }
             result.Lines.Add(Line(plan.Ds3, effective, effective.Method.ToString().ToLowerInvariant(),
                 (files is not null && effective.Method != Method.Stats && plan.BoneMatch < MinBoneMatch

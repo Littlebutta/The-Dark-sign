@@ -292,8 +292,42 @@ public static partial class MapPortChecks
         var layout8 = MsbPort.Convert(ds3, SyntheticHost(), Ds3Id, ErId);
         EnemyPort.Place(ds3, layout8.Msb, Ds3Id, ErId, new EnemyPort.Chooser(SyntheticCatalog(), unseenMap),
             e => new EnemyPort.Ds3Enemy(e.ModelName, e.NPCParamID, e.ModelName, e.ModelName == "c1240", e.ModelName == "c0000" || e.TalkID > 0));
-        Expect(layout8.Msb.Parts.Enemies.Any(e => e.EntityID == 45000100), "a boss's unseen helper keeps its stand-in (the fight ends on it)");
+        Expect(layout8.Msb.Parts.Enemies.Any(e => e.EntityID == 45000100), "a boss's unseen helper not ported on the dummy keeps its stand-in (the fight ends on it)");
+
+        // Ported on Elden Ring's invisible dummy (ChrPort.UnseenTemplate): placed unseen with DS3's row, the dummy's own
+        // think, not offered to the randomizer; the same for the platoon leader c0100 unless it walks a route.
+        var dummyMap = EnemyPort.ChrMap.Parse(["unseen\tc1240\t\t\t\tTwin Princes Helper", "chr\tc1240\tc1000\t70500000\t1\tTwin Princes Helper",
+            "npc\t124000\tc1000\t70500000\t1\tTwin Princes Helper", "think\t124000\tc7001\t70010000\tFire Keeper",
+            "unseen\tc0100\t\t\t\tPatrol Leader", "chr\tc0100\tc1000\t70510000\t1\tPatrol Leader", "chr\tc1400\tc7001\t70010000\t70010000\tFire Keeper"]);
+        var dummyChooser = new EnemyPort.Chooser(SyntheticCatalog(), dummyMap);
+        Expect(dummyChooser.PortedUnseen(new("c1240", 124000, "x", true, false)) is { NpcParam: 70500000 }
+               && dummyChooser.PortedUnseen(new("c1400", 140000, "Fire Keeper", false, false)) is null, "the dummy port is found only for invisible characters");
+        foreach (bool boss in new[] { false, true })
+        {
+            var layout9 = MsbPort.Convert(ds3, SyntheticHost(), Ds3Id, ErId);
+            var table9 = new List<string>();
+            var result9 = EnemyPort.Place(ds3, layout9.Msb, Ds3Id, ErId, dummyChooser,
+                e => new EnemyPort.Ds3Enemy(e.ModelName, e.NPCParamID, e.ModelName == "c0100" ? "Patrol Leader - Collective Patrol" : e.ModelName,
+                    boss && e.ModelName == "c1240", e.ModelName == "c0000" || e.TalkID > 0), table: table9);
+            var helper = layout9.Msb.Parts.Enemies.FirstOrDefault(e => e.EntityID == 45000100);
+            Expect(helper is { ModelName: EnemyPort.InvisibleModel, NPCParamID: 70500000, ThinkParamID: 1 } && layout9.Msb.Models.Enemies.Any(m => m.Name == EnemyPort.InvisibleModel),
+                $"an unseen character{(boss ? " (a boss's helper)" : "")} stands on the invisible dummy with its ported row (got {helper?.ModelName}/{helper?.NPCParamID}/{helper?.ThinkParamID})");
+            Expect(layout9.Msb.Parts.Enemies.Any(e => e.EntityID == 45000730 && e.ModelName == EnemyPort.InvisibleModel), "the platoon leader stands unseen too");
+            Expect(table9.All(t => !t.Contains("\t4000100\t") && !t.Contains("\t4000730\t")), "the randomizer is not offered the invisible characters' spots");
+            Expect(result9.Notes.Any(n => n.Contains("placed unseen")), "the map report counts them");
+        }
+        ds3.Parts.Enemies.Single(e => e.EntityID == 4000730).WalkRouteName = "route A";
+        var layout10 = MsbPort.Convert(ds3, SyntheticHost(), Ds3Id, ErId);
+        EnemyPort.Place(ds3, layout10.Msb, Ds3Id, ErId, dummyChooser,
+            e => new EnemyPort.Ds3Enemy(e.ModelName, e.NPCParamID, e.ModelName, false, e.ModelName == "c0000" || e.TalkID > 0));
+        Expect(layout10.Msb.Parts.Enemies.All(e => e.EntityID != 45000730), "an invisible character that walks a route is left out (the dummy can't walk)");
+        Expect(SpawnListHasNoDummy(), "the F1 spawn list offers no invisible character");
     }
+
+    private static bool SpawnListHasNoDummy() =>
+        Enemies.SpawnList.Lines(["chr\tc1240\tc1000\t70500000\t1\tTwin Princes Helper", "chr\tc1400\tc7001\t70010000\t70010000\tFire Keeper"], [],
+            new HashSet<string>(), new HashSet<string> { "c7001" }) is var lines
+        && lines.Count(l => l.StartsWith("DS3\t")) == 1 && lines.All(l => !l.Contains("\tc1000\t"));
 
     private static void OtherStateLeftOut()
     {
