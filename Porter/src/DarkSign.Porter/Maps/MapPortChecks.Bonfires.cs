@@ -12,6 +12,7 @@ public static partial class MapPortChecks
         yield return ("bonfires: the script registers what DS3's lines don't and lights the sword's flame from the lit flag", BonfireEvents);
         yield return ("bonfires: the rest camera passes through every bonfire object (collisionType ignore camera), Elden Ring's grace row stays vanilla", BonfireCamera);
         yield return ("bonfires: a death respawns at the nearest bonfire until the player rests, and every warp into a ported map clears the respawn flag first", BonfireRespawnEvents);
+        yield return ("bonfires: respawn points are SpawnPoint regions (Elden Ring's only respawn target), reused at a standing point or added; DS3's own respawn lines and Return follow", RespawnSpawnPoints);
     }
 
     private static readonly MapId BonfireDs3 = MapId.Parse("m30_00_00_00"), BonfireEr = MapId.Parse("m45_01_00_00");
@@ -239,5 +240,69 @@ public static partial class MapPortChecks
             "the grace row and other objects keep their collision");
         Expect(noRow.SequenceEqual(["AEG920_999"]), $"a model with no row is reported (got {string.Join(",", noRow)})");
         Expect(Bonfires.LetCameraThrough(param, ["AEG920_100"]).Changed == 0, "a second run changes nothing");
+    }
+
+    private static void RespawnSpawnPoints()
+    {
+        static uint U(EMEVD.Instruction i, int at) => BitConverter.ToUInt32(i.ArgData, at);
+        uint B(int n) => (uint)(BonfireEr.EntityBase + n);
+        var msb = new MSBE();
+        msb.Models.Players.Add(new MSBE.Model.Player { Name = "c0000" });
+        MSBE.Part.Player Point(string name, int local, Vector3 at)
+        {
+            var p = new MSBE.Part.Player { Name = name, ModelName = "c0000", EntityID = B(local), Position = at, Rotation = new Vector3(0, 30, 0) };
+            msb.Parts.Players.Add(p);
+            return p;
+        }
+        var withRegion = Point("c0000_9980", Bonfires.PointNumber, new Vector3(10, 0, 10));
+        var bare = Point("c0000_9981", Bonfires.PointNumber + 1, new Vector3(50, 2, 50));
+        var ds3Start = Point("c0000_2959", 2959, new Vector3(0, -58, 560));
+        // DS3's respawn region for the first bonfire, ported as a SpawnPoint a few centimetres off.
+        msb.Regions.SpawnPoints.Add(new MSBE.Region.SpawnPoint { Name = "復帰ポイント：拠点篝火", EntityID = B(2950), Position = new Vector3(10.2f, 0, 10.1f) });
+        msb.Regions.Others.Add(new MSBE.Region.Other { Name = "taken", EntityID = B(BonfireRespawn.FirstSpawnLocal) });
+
+        Expect(BonfireRespawn.SpawnFor(msb, BonfireEr, withRegion) == B(2950), "a SpawnPoint already at the standing point is used");
+        uint added = BonfireRespawn.SpawnFor(msb, BonfireEr, bare);
+        var region = msb.Regions.SpawnPoints.SingleOrDefault(r => r.EntityID == added);
+        Expect(added == B(BonfireRespawn.FirstSpawnLocal + 1) && region is not null && region.Position == bare.Position && region.Rotation.Y == 30
+               && region.Shape is MSB.Shape.Point, $"else a new SpawnPoint at the part, on a free number: {added}");
+        Expect(BonfireRespawn.SpawnFor(msb, BonfireEr, bare) == added, "asking again reuses it");
+        var back = MSBE.Read(msb.Write());
+        Expect(back.Regions.SpawnPoints.Count(r => r.EntityID == added) == 1, "the new SpawnPoint survives a write");
+
+        // The respawn events name the SpawnPoints; the distance checks keep the standing points.
+        var script = new EMEVD();
+        script.Events.Add(new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default));
+        var points = new List<uint> { withRegion.EntityID, bare.EntityID };
+        BonfireRespawn.AddEvents(script, BonfireEr, points, [B(2950), added]);
+        var lines = script.Events.SelectMany(e => e.Instructions).ToList();
+        var targets = lines.Where(i => i is { Bank: 2003, ID: 23 }).Select(i => U(i, 0)).ToHashSet();
+        Expect(targets.SetEquals([B(2950), added]), $"respawn lines name only the SpawnPoints: {string.Join(" ", targets)}");
+        Expect(lines.Where(i => i is { Bank: 3, ID: 3 }).All(i => points.Contains(U(i, 8))), "distance checks use the standing points");
+
+        // DS3's own line onto a player part (its region became a part) moves to a SpawnPoint there; another map's stays.
+        var ds3 = new EMEVD.Event(B(100), EMEVD.Event.RestBehaviorType.Default);
+        ds3.Instructions.Add(RunEvents.Make(2003, 23, ds3Start.EntityID));
+        ds3.Instructions.Add(RunEvents.Make(2003, 23, 38152100u));
+        ds3.Instructions.Add(RunEvents.Make(2003, 23, B(2950)));
+        script.Events.Add(ds3);
+        var (moved, other) = BonfireRespawn.RetargetDs3Lines(script, msb, BonfireEr);
+        uint startSpawn = U(ds3.Instructions[0], 0);
+        Expect(moved == 1 && other == 1 && startSpawn != ds3Start.EntityID
+               && msb.Regions.SpawnPoints.Any(r => r.EntityID == startSpawn && r.Position == ds3Start.Position)
+               && U(ds3.Instructions[1], 0) == 38152100u && U(ds3.Instructions[2], 0) == B(2950),
+            $"DS3 lines: {moved} moved, {other} kept; start -> {startSpawn}");
+
+        // Return to the Lands Between: the SpawnPoint nearest the return point.
+        var roundtable = new MSBE();
+        roundtable.Parts.Players.Add(new MSBE.Part.Player { Name = "c0000_0980", ModelName = "c0000", EntityID = 11100980, Position = new Vector3(5, 0, 5) });
+        roundtable.Regions.SpawnPoints.Add(new MSBE.Region.SpawnPoint { Name = "far", EntityID = 11102500, Position = new Vector3(90, 0, 90) });
+        roundtable.Regions.SpawnPoints.Add(new MSBE.Region.SpawnPoint { Name = "near", EntityID = 11102020, Position = new Vector3(6, 0, 4) });
+        Expect(RunEvents.FindRespawnSpawn(roundtable, 11100980) == 11102020 && RunEvents.FindRespawnSpawn(roundtable, 11102500) == 11102500
+               && RunEvents.FindRespawnSpawn(new MSBE(), 11100980) is null, "Return respawns at the SpawnPoint nearest the return point");
+        var common = new EMEVD();
+        RunEvents.AddTo(common, BonfireEr, 45010990, new RunEvents.ReturnPoint(MapId.Parse("m11_10_00_00"), 11100980), null, 11102020);
+        var returned = common.Events.Single(e => e.ID == RunEvents.ReturnRespawnEventId);
+        Expect(returned.Instructions.Any(i => i is { Bank: 2003, ID: 23 } && U(i, 0) == 11102020), "the return event names the SpawnPoint");
     }
 }
