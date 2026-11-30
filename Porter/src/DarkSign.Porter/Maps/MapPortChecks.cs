@@ -62,6 +62,8 @@ public static partial class MapPortChecks
             yield return check;
         foreach (var check in BonfireTravelChecks())
             yield return check;
+        foreach (var check in RoundtableChecks())
+            yield return check;
         foreach (var check in TextChecks())
             yield return check;
         foreach (var check in SceneWeaponChecks())
