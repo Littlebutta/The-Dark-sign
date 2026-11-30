@@ -1,4 +1,4 @@
-# Mb2Run.ps1 (2026-11-30): the in-game test of the Mb2 lightmap-bake variants, in ONE game start.
+﻿# Mb2Run.ps1 (2026-11-30): the in-game test of the Mb2 lightmap-bake variants, in ONE game start.
 # Only when the coordinator says the PC slot is ours. Order per variant (live control first): swap the 7 tunnel pieces,
 # move the warp landing point (MsbPlace c0000_9990 in the live msb), reload map 1 via map 2, 6 shots at Irina's spot, same at
 # Yoel's. At the end: game closed, msb and every swapped file restored and hash-checked, one contact sheet per variant.
@@ -51,4 +51,27 @@ foreach ($v in $Variants) {
   & "$root\Tools\Scripts\Montage.ps1" -Out "$GOut\sheet-$v-irina.png" -Glob "$GOut\mb2-$v-irina-*.png" | Out-Null
   & "$root\Tools\Scripts\Montage.ps1" -Out "$GOut\sheet-$v-yoel.png" -Glob "$GOut\mb2-$v-yoel-*.png" | Out-Null
 }
+# 3-panel sheets per spot per variant: ORIGINAL (live) | IMPROVED (variant) | DS3 REFERENCE (refs\<spot>.jpg, letterboxed to the
+# shot's size; source in refs\SOURCES.md). The shot used is the one the reference was matched to (refs\<spot>.shot, default 1).
+Add-Type -AssemblyName System.Drawing
+function Fit-Ref([string]$src, [string]$dst, [int]$w, [int]$h, [string]$text) {
+  $b = New-Object Drawing.Bitmap $w, $h; $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::FromArgb(24, 24, 24)); $g.InterpolationMode = 'HighQualityBicubic'
+  if ($src -and (Test-Path $src)) { $i = [Drawing.Image]::FromFile($src); $s = [Math]::Min($w / $i.Width, $h / $i.Height); $iw = [int]($i.Width * $s); $ih = [int]($i.Height * $s); $g.DrawImage($i, [int](($w - $iw) / 2), [int](($h - $ih) / 2), $iw, $ih); $i.Dispose() }
+  else { $g.DrawString($text, (New-Object Drawing.Font 'Segoe UI', 28), [Drawing.Brushes]::White, 40, [int]($h / 2 - 20)) }
+  $b.Save($dst, [Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $b.Dispose()
+}
+$Refs = "$MB\refs"
+foreach ($spot in 'irina', 'yoel') {
+  $k = if (Test-Path "$Refs\$spot.shot") { (Get-Content "$Refs\$spot.shot").Trim() } else { '1' }
+  $orig = "$GOut\mb2-live-$spot-$k.png"; if (-not (Test-Path $orig)) { continue }
+  $sz = [Drawing.Image]::FromFile($orig); $W = $sz.Width; $H = $sz.Height; $sz.Dispose()
+  $refImg = Get-ChildItem "$Refs\$spot.*" -Include *.jpg, *.png, *.webp -EA SilentlyContinue | Select-Object -First 1
+  $refFit = "$GOut\ref-$spot.png"; Fit-Ref $(if ($refImg) { $refImg.FullName } else { '' }) $refFit $W $H 'no DS3 reference image yet'
+  foreach ($v in $Variants | Where-Object { $_ -ne 'live' }) {
+    $imp = "$GOut\mb2-$v-$spot-$k.png"; if (-not (Test-Path $imp)) { continue }
+    & 'D:\The Dark sign\TheDarkSign\Work\scratch\night-1128\Sheet.ps1' -Out "$GOut\compare-$spot-$v.png" -Files $orig, $imp, $refFit -Cols 3 -Width 960 -Bar 64 `
+      -Labels "BEFORE - live build", "AFTER - Mb2 bake $v", "DS3 REFERENCE" -Title "Firelink tunnel, $spot spot, shot $k" | Out-Null
+  }
+}
 "done in $([int]((Get-Date) - $t0).TotalSeconds) s"
+

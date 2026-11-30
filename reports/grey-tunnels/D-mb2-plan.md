@@ -1,10 +1,10 @@
-# Grey tunnel walls: Mb2 lightmap-bake swap test, plan (built 2026-11-30, not run yet)
+﻿# Grey tunnel walls: Mb2 lightmap-bake swap test, plan (rebuilt 2026-11-30 from the queue-6b live files, not run yet)
 
 **Goal:** see in game whether DS3's baked lightmap can be carried by Elden Ring's two-layer blend shader
 (`M[AMSN_V][Mb2]`), and which vertex channel drives the mix. Background: B-materials.md (the walls lose DS3's lightmap) and
 C-er-shaders.md (no ER shader has a lightmap slot; only Mb2 varies a per-vertex weight).
 
-## What was built (offline, from the live 1.0.792 files, which were only read)
+## What was built (offline, from the live files of rebuild 6b (2026-11-30 11:18), which were only read)
 Folder: `Work\scratch\grey-tunnels\mb2` (tools mirrored in `mb2/` on this branch; build log `mb2/build.log`, manifest
 `mb2/manifest.tsv`).
 
@@ -13,7 +13,7 @@ Folder: `Work\scratch\grey-tunnels\mb2` (tools mirrored in `mb2/` on this branch
 - The GX list (2 items) and layout are copied exactly.
 - Samplers: AlbedoMap_0/1, NormalMap_0/1, `_BlendEdge`.
 
-**Walls baked:** 16 meshes in 7 pieces, every `wall_block_001/005/010` mesh of
+**Walls baked:** 15 meshes in 7 pieces, every `wall_block_001/005/010` mesh of
 m004200, m004511, m004530, m004540, m004550, m004555, m004560.
 - Each of these models is used by exactly one MSB part, so a per-vertex bake is exact.
 - DS3 meshes are matched to port meshes by vertex count + positions (the port inserts extra meshes for blend layers).
@@ -21,10 +21,10 @@ m004200, m004511, m004530, m004540, m004550, m004555, m004560.
 | setting | value |
 |---|---|
 | layer 0 | the wall's albedo and normal (unchanged names) |
-| layer 1 | `<albedo>_dk`: DS3's pixels × 0.15, BC1 sRGB 1024, + `_l` low copy; same normal |
-| blend edge | `dks_mb2_flat_edge`: 64×64 BC1, flat 128 |
+| layer 1 | `<albedo>_dk`: DS3's pixels Ã— 0.15, BC1 sRGB 1024, + `_l` low copy; same normal |
+| blend edge | `dks_mb2_flat_edge`: 64Ã—64 BC1, flat 128 |
 | matbins | `DKS_mb2_wall_block_001_a/005_a/010_a`, copies of `m10_00_201` with group UV params 1,1 and `g_DiffuseMapColor` 1,1,1, appended to a copy of the live allmaterial |
-| mix per vertex | clamp((lum(dol_00) + lum(dol_01)) / 255 × 2.0, 0, 1), bilinear at the vertex's DS3 lightmap UV (UV0 Short4 second pair). 1 = fully lit, 0 = dark. No btab atlas applies to these pieces. |
+| mix per vertex | clamp((lum(dol_00) + lum(dol_01)) / 255 Ã— 2.0, 0, 1), bilinear at the vertex's DS3 lightmap UV (UV0 Short4 second pair). 1 = fully lit, 0 = dark. No btab atlas applies to these pieces. |
 
 Mix values (per mesh, from the build log): mean 0.22-0.51, median 0.07-0.43, p90 0.68-1.
 Typically 10-30 % of vertices are at 1 and 5-24 % at 0. Same spread as DS3's own wall lighting (B-materials.md).
@@ -47,6 +47,7 @@ Why A first: across 148 vanilla `M[AMSN_V][Mb2]` meshes, VertexColor0 RGB is the
      reloads map 1 via map 2.
    - At each variant it takes 6 shots at Irina's spot (269,-59.5,631) and 6 at Yoel's (280,-59.5,580).
    - Shots go to `Work\reports\grey-tunnels\mb2\mb2-<v>-<spot>-<n>.png`, plus contact sheets `sheet-<v>-<spot>.png`.
+   - 3-panel sheets per spot per variant: `compare-<spot>-<v>.png` = BEFORE (live) | AFTER (variant) | DS3 REFERENCE (`refs\<spot>.jpg`, see `mb2/refs/SOURCES.md`; a placeholder panel while none is found).
    - At the end: game closed, msb restored (hash-checked), `Mb2Swap.ps1 -Restore` (all 10 live files hash-checked against
      the build manifest).
    - Expected about 15 min.
@@ -68,3 +69,4 @@ Why A first: across 148 vanilla `M[AMSN_V][Mb2]` meshes, VertexColor0 RGB is the
 
 ## Porter version
 See `mb2/PORTER-NOTE.md` (data sources, instanced/atlased parts, cost).
+
