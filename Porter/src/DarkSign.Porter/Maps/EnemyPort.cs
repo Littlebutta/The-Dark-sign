@@ -28,6 +28,12 @@ public static class EnemyPort
         public string Kind { get; } = KindOf(Name);
     }
 
+    /// <summary>
+    /// Elden Ring's invisible character (its grace talkers and script dummies are this model): what DS3's characters
+    /// with nothing to draw are ported on (Enemies.ChrPort.UnseenTemplate).
+    /// </summary>
+    public const string InvisibleModel = Bonfires.TalkerModel;
+
     /// <summary>One DS3 enemy as the port sees it.</summary>
     public sealed record Ds3Enemy(string Model, int NpcParam, string Name, bool Boss, bool Npc);
 
@@ -78,6 +84,10 @@ public static class EnemyPort
             return sameKind.FirstOrDefault() ?? _commonEnemy ?? _commonBoss;
         }
 
+        /// <summary>The DS3 character ported on Elden Ring's invisible dummy (<see cref="InvisibleModel"/>), if it was.</summary>
+        public ErEnemy? PortedUnseen(Ds3Enemy ds3) =>
+            _ported?.Find(ds3) is { } p && p.Model.Equals(InvisibleModel, StringComparison.OrdinalIgnoreCase) ? p : null;
+
         /// <summary>The ported DS3 character for this one, if the enemy porter made it.</summary>
         public ErEnemy? Ported(Ds3Enemy ds3) => _ported?.Find(ds3);
 
@@ -95,7 +105,8 @@ public static class EnemyPort
         /// </summary>
         public int ThinkFor(ErEnemy who, int ds3Think)
         {
-            if (who.Source != "ported DS3 character" || _ported is null)
+            // The invisible dummy keeps its own row: DS3's AI isn't ported for a character with no moves.
+            if (who.Source != "ported DS3 character" || _ported is null || who.Model.Equals(InvisibleModel, StringComparison.OrdinalIgnoreCase))
                 return who.ThinkParam;
             if (_ported.Think(ds3Think, who.Model) is { } own)
                 return own;
@@ -392,9 +403,15 @@ public static class EnemyPort
         laterVersions.RemoveWhere(n => ds3.Parts.Enemies.FirstOrDefault(e => e.Name == n) is { } e && Scripted(e));
         int scriptedSeats = 0;
         var laterNames = new Dictionary<string, int>();
+        // Who walks: a route of its own, or at the head of a platoon (the others follow it).
+        var walkers = ds3.Parts.Enemies.Where(e => !string.IsNullOrEmpty(e.WalkRouteName)).Select(e => e.Name)
+            .Concat(ds3.Events.PlatoonInfo.Select(p => p.GroupPartsNames.FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? ""))
+            .Where(n => n.Length > 0).ToHashSet(StringComparer.Ordinal);
+        int unseenPlaced = 0;
         foreach (var src in ds3.Parts.Enemies)
         {
             var what = describe(src);
+            bool invisible = false;
             if (MsbPort.OtherState(src, layers))
             {
                 otherState++;
@@ -424,6 +441,9 @@ public static class EnemyPort
                 var holds = src.TalkID > 0 ? null : ds3Kit?.Invoke(src.CharaInitID);
                 who = People.IsHuman(what.Model) ? (armour?.LookFor(src.CharaInitID) is not null ? people?.Choose(what, src.TalkID > 0, holds) : null)
                     : chooser.PortedPerson(what);
+                // DS3's talk dummies (bonfire and menu talkers) are not the invisible-dummy port's: bonfires place their own.
+                if (who is not null && who.Model.Equals(InvisibleModel, StringComparison.OrdinalIgnoreCase))
+                    who = null;
                 if (who is not null && holds is not null && people?.Kits is not null)
                 {
                     fitted++;
@@ -436,13 +456,26 @@ public static class EnemyPort
                     continue;
                 }
             }
-            // A character DS3 never draws gets no Elden Ring stand-in either. A boss's own (the Twin Princes' helper
-            // holds Lothric's health, and the fight ends on it) keeps its stand-in until unseen characters are ported.
-            else if (People.IsLogic(what.Model, what.Name) || chooser.Unseen(what) && !what.Boss)
+            // A character DS3 never draws (a model with nothing to draw, the dummy c1000, the platoon leader c0100) stands
+            // on Elden Ring's invisible dummy with DS3's rows, so the scripts that name it find it: the Twin Princes'
+            // helper holds Lothric's health and the fight ends on it, dummies own the bullets traps fire. Up to 1.0.79x
+            // they were left out (a boss's kept a visible Elden Ring stand-in). One that walks a route or leads a
+            // platoon is left out still: the dummy has no animations to walk with, and would hold its platoon in place.
+            else if (People.IsLogic(what.Model, what.Name) || chooser.Unseen(what))
             {
-                logic++;
-                skipped++;
-                continue;
+                if (chooser.PortedUnseen(what) is { } dummy && !walkers.Contains(src.Name))
+                {
+                    who = dummy;
+                    invisible = true;
+                }
+                else if (what.Boss && chooser.Unseen(what) && !People.IsLogic(what.Model, what.Name))
+                    who = chooser.Choose(what); // the fight ends on it: a stand-in rather than no fight (not ported on the dummy)
+                else
+                {
+                    logic++;
+                    skipped++;
+                    continue;
+                }
             }
             else
                 who = chooser.Choose(what);
@@ -535,7 +568,8 @@ public static class EnemyPort
             placed++;
             // One row of darksign_enemies.tsv (Randomizer EnemyTables.PlacedFile), so the randomizer knows this spot.
             // People aren't listed: the randomizer must not put a monster where someone stands.
-            if (!what.Npc)
+            // Nor the invisible ones: a monster put there would stand where DS3 shows nothing, and the scripts need them there.
+            if (!what.Npc && !invisible)
                 table?.Add(string.Join('\t', ds3Id, src.Name, src.EntityID, erId, part.Name, part.EntityID, src.ModelName, src.NPCParamID,
                     Clean(what.Name), what.Boss ? 1 : 0, who.Source == "ported DS3 character" ? "ported" : "stand-in", who.Model, who.NpcParam, who.ThinkParam));
             if (what.Npc)
@@ -544,6 +578,8 @@ public static class EnemyPort
                 var key = $"{what.Name} -> {who.Name}{(part.TalkID > 0 ? $" (talks, t{src.TalkID})" : src.TalkID > 0 ? " (silent)" : " (hostile)")}";
                 peopleUse[key] = peopleUse.GetValueOrDefault(key) + 1;
             }
+            else if (invisible)
+                unseenPlaced++;
             else if (who.Source == "ported DS3 character")
                 ported++;
             else
@@ -564,8 +600,10 @@ public static class EnemyPort
         if (otherState > 0)
             notes.Add($"{otherState} left out that belong to another state of the map (on no layer of a state DS3's scripts put the map in): "
                       + string.Join("; ", otherStateNames.OrderByDescending(n => n.Value).Take(12).Select(n => $"{n.Key} x{n.Value}")));
+        if (unseenPlaced > 0)
+            notes.Add($"{unseenPlaced} DS3 characters DS3 never draws placed unseen, on Elden Ring's invisible dummy {InvisibleModel} with DS3's NpcParam rows (boss health holders, dummies the scripts use)");
         if (logic > 0)
-            notes.Add($"{logic} DS3 logic characters left out (talk dummy c1000, platoon leader c0100, target dummies, models with nothing to draw): DS3 shows nothing there");
+            notes.Add($"{logic} DS3 logic characters left out (not ported on the invisible dummy, or walking a route / leading a platoon, or a target dummy on a body): DS3 shows nothing there");
         if (phantoms > 0)
             notes.Add($"people: {phantoms} DS3 summons and invaders (White/Mad Phantom, Dark Spirit) left out: they only appear when summoned or invading");
         if (scriptedVersions > 0 || scriptedSeats > 0)
