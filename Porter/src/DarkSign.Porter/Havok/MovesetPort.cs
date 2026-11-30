@@ -922,10 +922,14 @@ public static partial class MovesetPort
                     castTypes = PortSpellCasts(erArchives, er, spells, erMain, ds3Main, Ds3Tae, ds3Hkx, ds3Skeleton, erSkeleton, selectors, ref nextInternalId,
                         effectEvents, effects, soundPort, timing, path =>
                         {
-                            // Shared with the moveset overflow (PlayerAnimBinders writes it once, with both).
+                            // Shared with the moveset overflow (PlayerAnimBinders writes it once, with both). No
+                            // binder besides c0000_a9x holding Elden Ring's casts: an overflow binder takes them.
+                            path ??= animFiles.SpellBinder();
+                            if (path is null)
+                                return null;
                             var bnd = animFiles.OpenOther(path);
                             _spellBinderLeaf = ItemText.Leaf(path);
-                            return (bnd, () => { });
+                            return (bnd, () => { }, path);
                         });
                 }
                 catch (Exception e) when (e is not OutOfMemoryException)
