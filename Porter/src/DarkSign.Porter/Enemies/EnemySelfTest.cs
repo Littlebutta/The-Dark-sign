@@ -571,6 +571,22 @@ public static class EnemySelfTest
         var veilSolid = ChrModel.Convert(Model(@"N:\FDP\data\Material\mtd\character\c5270[Veil].mtd"), erTemplate, 5270, 7130, plainMaterials: true, erNodes: true, ds3Mtds: mtds);
         Check("without a see-through template it stays solid, and says so",
             veilSolid[0] is { BlendMode: 0, TemplateMatbin: ChrMaterial.PlainSource } && ChrModel.SeeThroughSolid == 2 && ChrModel.SeeThrough == 0);
+        // 1.0.792: the Fire Keeper's and Father Ariandel's hair drew as ribbons: a hair MTD with g_BlendMode 0 and no
+        // g_AlphaRef (DS3's hair shader cuts its cards out itself) was written solid. Hair now cuts out by alpha.
+        var hairMade = ChrModel.Convert(Model(@"N:\FDP\data\Material\mtd\character\C[ARSN]_Hair.mtd"), erTemplate, 1310, 7031, plainMaterials: true, erNodes: true, ds3Mtds: mtds);
+        int hairCount = ChrModel.HairCutOut;
+        var hairByTexture = Model(@"N:\FDP\data\Material\mtd\character\C[ARSN].mtd");
+        foreach (var m in hairByTexture.Materials)
+            m.Textures[0] = new FLVER2.Texture("g_DiffuseTexture", @"N:\FDP\parts\HR_F_1000_a.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0);
+        var hairTextureMade = ChrModel.Convert(hairByTexture, erTemplate, 1310, 7031, plainMaterials: true, erNodes: true);
+        int hairTextureCount = ChrModel.HairCutOut;
+        var plainMade = ChrModel.Convert(Model(@"N:\FDP\data\Material\mtd\character\C[ARSN].mtd"), erTemplate, 1310, 7031, plainMaterials: true, erNodes: true, ds3Mtds: mtds);
+        var hairMtd = new SoulsFormats.MTD { ShaderPath = @"N:\FDP\data\Material\mtd\Special\C[Hair]_FDP.spx" };
+        Check($"DS3 hair (MTD/shader/texture says hair, no g_AlphaRef) is cut out by alpha; a plain material stays solid ({hairCount} hair cut)",
+            hairMade.Single() is { AlphaTest: true, BlendMode: 0 } && hairCount == 2 && hairTextureMade.Single().AlphaTest && hairTextureCount == 2
+            && plainMade.Single() is { AlphaTest: false } && ChrModel.HairCutOut == 0
+            && ChrBlend.Read(hairMtd, "x.mtd") is { AlphaTested: true, Blended: false } && !ChrBlend.Read(new SoulsFormats.MTD { ShaderPath = "C[ARSN].spx" }, "C[ARSN].mtd").AlphaTested
+            && ChrBlend.CutsOut("P[ARSN]_e.mtd") && !ChrBlend.CutsOut("C[ARSN]_Cloth.mtd") && !ChrModel.IsHairTexture("c1310_a"));
         // DS3 keeps some meshes' vertices in two buffers (c1430's cape, chestpiece and tunic); Elden Ring's ray tracing
         // flickered over the whole scene with one such model on the map. Each mesh ends with one buffer.
         var split = Model(@"N:\FDP\data\Material\mtd\character\C[ARSN]_e_Decal.mtd");

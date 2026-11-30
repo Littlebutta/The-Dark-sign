@@ -35,6 +35,9 @@ public static class ChrModel
     [ThreadStatic] public static int SeeThrough;
     [ThreadStatic] public static int SeeThroughSolid;
 
+    /// <summary>From the last Convert on this thread: DS3 materials cut out by alpha only because their MTD, shader or colour texture is hair / an alpha-tested shader (<see cref="ChrBlend.CutsOut"/>).</summary>
+    [ThreadStatic] public static int HairCutOut;
+
     /// <param name="textureArea">Pixels of a texture by its new name (0 when unknown); picks the layer a two-layer material shows.</param>
     public static List<ChrMaterial> Convert(FLVER2 flver, FLVER2 template, int ds3Chr, int newChr, bool plainMaterials, bool erNodes,
         Func<string, long>? textureArea = null, bool erColours = true, ChrGlow.Template? glow = null, Func<string, string>? rename = null,
@@ -75,7 +78,7 @@ public static class ChrModel
         var materials = new List<ChrMaterial>();
         int secondLayers = 0;
         var plain = new Dictionary<(string?, string?, string?, bool, string?, System.Numerics.Vector2, int, int), string>();
-        int glowing = 0, glowGx = -1, seeThroughGx = -1, blended = 0, blendedSolid = 0;
+        int glowing = 0, glowGx = -1, seeThroughGx = -1, blended = 0, blendedSolid = 0, cutByShader = 0;
         for (int i = 0; i < flver.Materials.Count; i++)
         {
             var m = flver.Materials[i];
@@ -130,11 +133,17 @@ public static class ChrModel
                 blendedSolid++;
                 blend = false;
             }
-            bool alphaTest = IsAlphaTested(m.MTD) || fur || draw is { AlphaTested: true };
+            // Hair cuts out by alpha (ChrBlend.CutsOut): its MTD or shader says hair, or its colour texture is a hair
+            // atlas ("_hair_a", "HR_"): up to 1.0.792 hair cards whose MTD had no g_AlphaRef drew solid, as ribbons.
+            bool hairCut = !IsAlphaTested(m.MTD) && !fur && draw is not { AlphaTested: true }
+                && (ChrBlend.CutsOut(m.MTD) || IsHairTexture(albedo));
+            bool alphaTest = IsAlphaTested(m.MTD) || fur || draw is { AlphaTested: true } || hairCut;
             int blendMode = blend ? draw!.Value.ErBlendMode : 0;
             int alphaRef = blend ? Math.Max(1, draw!.Value.AlphaRef) : 0;
             if (blend)
                 alphaTest = false;
+            else if (hairCut || (draw is { AlphaTested: true } && !IsAlphaTested(m.MTD) && !fur))
+                cutByShader++;
             // "#01#": the display mask the mesh belongs to (NpcParam modelDispMask1), the same in both games.
             m.Name = $"{MaskPrefix(m.Name)}{newTag}_{i}";
             m.GXIndex = 0;
@@ -235,6 +244,7 @@ public static class ChrModel
         Glowing = glowing;
         SeeThrough = blended;
         SeeThroughSolid = blendedSolid;
+        HairCutOut = cutByShader;
         return materials;
     }
 
@@ -313,6 +323,11 @@ public static class ChrModel
     /// <summary>DS3's fur shader (C[Fur].mtd, Fur_FDP.spx): two layers on two UV sets, see <see cref="Convert"/>.</summary>
     public static bool IsFur(string mtd) =>
         Path.GetFileNameWithoutExtension(ItemText.Leaf(mtd)).StartsWith("C[Fur]", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A colour texture of hair strands: "c6040_Hair_01_a", "HR_F_1000_a" (DS3's hair parts), "..._hair_a".</summary>
+    public static bool IsHairTexture(string? albedo) =>
+        albedo is not null && (albedo.Contains("hair", StringComparison.OrdinalIgnoreCase)
+                               || System.Text.RegularExpressions.Regex.IsMatch(albedo, @"(^|_)HR_[MFA]_\d{4}", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
 
     public static bool IsAlphaTested(string mtd)
     {
