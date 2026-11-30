@@ -1375,6 +1375,39 @@ public static partial class ChrPort
         return (0, ids.Contains(0) ? 0 : ids.Min());
     }
 
+    /// <summary>
+    /// The template file holding each DS3 animation file: for every DS3 animation some template file was filled with,
+    /// the file filled with DS3's move of that file's own ID (or its base) first, then the lowest key.
+    /// </summary>
+    public static Dictionary<(int Section, int Id), (int Section, int Id)> SameIdHolders(
+        IReadOnlyDictionary<(int Section, int Id), (int Section, int Id)> chosen, Func<(int Section, int Id), (int Section, int Id)> hkxOf)
+    {
+        var holders = new Dictionary<(int, int), (int, int)>();
+        foreach (var (fileKey, pick) in chosen.OrderBy(p => p.Value == p.Key || p.Value == (0, p.Key.Id) ? 0 : 1).ThenBy(p => p.Key))
+            holders.TryAdd(hkxOf(pick), fileKey);
+        return holders;
+    }
+
+    /// <summary>
+    /// DS3's section fallback for a TAE entry. DS3 plays a section move it has no animation of as the base move
+    /// (the Lothric Knight's a001 spear set falls back to a000 for every move it lacks; see <see cref="ChrVariants"/>),
+    /// and its behaviour asks for event animations through selectors that list every section (c9997's
+    /// Event20002_CMSG: a000, a001, a005). A template entry of a section DS3 has no move of, which borrows another
+    /// move's file, played that other move: the Demon in Pain carries +1,000,000, and the template's 1020002 (a 3 s
+    /// clip with 14 events, no SpEffect 15202) stood where DS3 plays its 22 s revival 20002, so the map script's
+    /// revival never took (1.0.851). Returns the template file to borrow instead: the one holding DS3's move of the
+    /// entry's own ID (that section's, else the base), when the entry's file holds another animation. Only within the
+    /// entry's own TAE section or from section 0, where the borrowed ID reads the same in both games.
+    /// </summary>
+    public static (int Section, int Id)? SectionFallback((int Section, int Id) entry, int taeSection, (int Section, int Id) playing,
+        Func<(int Section, int Id), (int Section, int Id)?> ds3Hkx, IReadOnlyDictionary<(int Section, int Id), (int Section, int Id)> holders)
+    {
+        var own = ds3Hkx(entry) ?? ds3Hkx((0, entry.Id));
+        if (own is not { } hkx || hkx == playing || !holders.TryGetValue(hkx, out var holder))
+            return null;
+        return taeSection == 0 || holder.Section == taeSection ? holder : null;
+    }
+
     /// <summary>A DS3 move: its TAE events and the animation file it plays (its own, or the one its TAE entry borrows).</summary>
     public sealed record Ds3Move(List<TAE.Event> Events, (int Section, int Id) Hkx);
 
@@ -2045,6 +2078,9 @@ public static partial class ChrPort
                         && fx.Lengths.TryGetValue(type, out var erLengths) && erLengths.Contains(length))
                         pooledLengths[type] = length;
         }
+        // The template file that holds each DS3 animation (a file filled with DS3's move of its own ID first).
+        var holders = SameIdHolders(chosen, k => moves[k].Hkx);
+        int repointed = 0;
         foreach (var (_, (bnd, _)) in anibnds)
             foreach (var file in bnd.Files.Where(f => stage > Stage.Moves && f.Name.EndsWith(".tae", StringComparison.OrdinalIgnoreCase)))
             {
@@ -2063,6 +2099,17 @@ public static partial class ChrPort
                     // that plays the same DS3 animation, else the DS3 move the file was filled with.
                     if (ErHkx(anim, section) is not { } hkxKey || !durations.TryGetValue(hkxKey, out var d) || !chosen.TryGetValue(hkxKey, out var content))
                         continue;
+                    // DS3's fallback (SectionFallback): an entry DS3 plays a move of the same ID for, whose borrowed file
+                    // holds another DS3 move, plays that move's file instead.
+                    if (hkxKey != AnimKey(anim.ID, section) && SectionFallback(AnimKey(anim.ID, section), section, moves[content].Hkx, k => moves.TryGetValue(k, out var m) ? m.Hkx : null, holders) is { } fallback
+                        && durations.TryGetValue(fallback, out var fd) && chosen.TryGetValue(fallback, out var fc)
+                        && anim.MiniHeader is TAE.Animation.AnimMiniHeader.Standard std)
+                    {
+                        std.ImportsHKX = true;
+                        std.ImportHKXSourceAnimID = fallback.Section * ChrVariants.SectionStep + fallback.Id;
+                        (hkxKey, d, content) = (fallback, fd, fc);
+                        repointed++;
+                    }
                     var source = ChooseMove(AnimKey(anim.ID, section), ds3Additive.Contains(moves[content].Hkx) ? additiveKeys : wholeKeys) is { } own
                                  && moves[own].Hkx == moves[content].Hkx ? own : content;
                     anim.Events = ChrTae.Merge(moves[source].Events, anim, lengths, groups, d.Ds3, d.Er, session, fx?.Groups, signals, unlaid, ds3Lengths, lethal);
@@ -2086,6 +2133,8 @@ public static partial class ChrPort
                         file.Bytes = tae.Write();
                 }
             }
+        if (repointed > 0)
+            notes.Add($"section fallback: {repointed} template entries that borrowed another move's file now play DS3's move of their own ID (DS3 plays the base move for a section it has no move of)");
         notes.Add($"{replaced} DS3 animations ({failed} failed; {filled} are the nearest DS3 move in place of a template move DS3 has no match for, {kept} template animations kept; {additive} additive flinch files matched with DS3 additive clips only), {merged} moves with DS3 events"
                   + (signals.Count > 0 ? $"; DS3 events kept that the template has no event of (231 map-script signal, 233 display mask change): {string.Join(" ", signals.OrderBy(p => p.Key).Select(p => $"{p.Key}x{p.Value}"))}" : "")
                   + (unlaid.Count > 0 ? $"; DS3 event types the template lays out differently or lacks, dropped: {string.Join(" ", unlaid.OrderByDescending(p => p.Value).ThenBy(p => p.Key).Take(8).Select(p => $"{p.Key}x{p.Value}"))}" : "")
