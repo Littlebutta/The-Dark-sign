@@ -17,11 +17,12 @@ function L1-Verify { $bad = 0; $ls = Get-Content "$Bk\hashes.txt"; foreach ($l i
 # Devin's own graphics settings for every start (Boot29 of round 1 forced ray tracing off).
 function Boot29 { $st = Start-Night -Gfx "$Bk\GraphicsConfig.xml"; Start-Sleep 3; if ((God-State) -eq 'off') { [void](Fl-Focus); Fl-CS F5; Start-Sleep 3 }; if ((NoClip-State) -eq 'on') { [void](Fl-Focus); Fl-CS F7; Start-Sleep 2 }; "$st god=$(God-State) noclip=$(NoClip-State)" }
 # Variants: Tone Map assignments, plus LightSet ones (A4: the hemisphere "sky from above" ambient light, which DS3's m40_00 has at 0).
-$L1Tone = @{ A0 = @(); A1 = @('Enable AutoExposure=0'); A2 = @('Enable AutoExposure=0', 'Exposure=3.15'); A3 = @('Enable AutoExposure=0', 'Exposure=2.6'); A4 = @('Enable AutoExposure=0', 'Exposure=3.15') }
-$L1Light = @{ A4 = @('Hemi Color Up.w=0') }
-function Set-Grp([string]$file, [string]$group, [string[]]$assign) { $f = "$DP\$file"; $env:GP_GROUP = $group; try { $r = & $GSet5 $f "$f.tmp" @assign | Select-Object -Last 1; Move-Item "$f.tmp" $f -Force; $r } finally { $env:GP_GROUP = $null } }
+$L1Tone = @{ A0 = @(); A1 = @('Enable AutoExposure=0'); A2 = @('Enable AutoExposure=0', 'Exposure=3.15'); A3 = @('Enable AutoExposure=0', 'Exposure=2.6'); A4 = @('Enable AutoExposure=0', 'Exposure=3.15')
+  A5 = @('Enable AutoExposure=0', 'Exposure=3.15', 'ColorV=1', 'ColorS=0.8') }   # A5 = A4 + DS3's grade (ColorV 1.0, ColorS 0.8)
+$L1Light = @{ A4 = @('Hemi Color Up.w=0'); A5 = @('Hemi Color Up.w=0'); A6 = @('Hemi Color Up.w=0') }   # A6 = as built, only the hemisphere light off
+function Set-Grp([string]$file, [string]$group, [string[]]$assign) { $f = "$DP\$file"; $env:GP_GROUP = $group; try { $r = & $GSet5 $f "$f.tmp" @assign 2>&1 | Select-Object -Last 1; if ($LASTEXITCODE -eq 0 -and (Test-Path "$f.tmp")) { Move-Item "$f.tmp" $f -Force; $r } else { Remove-Item "$f.tmp" -EA SilentlyContinue; "FAILED $file $group : $r" } } finally { $env:GP_GROUP = $null } }
 function L1-Set([string]$v) { Reset-Gp; $n = 0
-  foreach ($f in L1-Files) { if ($L1Tone[$v]) { $null = Set-Grp $f 'Tone Map' $L1Tone[$v] }; if ($L1Light[$v]) { $null = Set-Grp $f 'LightSet' $L1Light[$v] }; if ($L1Tone[$v] -or $L1Light[$v]) { $n++ } }
+  foreach ($f in L1-Files) { if ($L1Tone[$v]) { Set-Grp $f 'Tone Map' $L1Tone[$v] | Where-Object { $_ -match '^FAILED' } }; if ($L1Light[$v]) { Set-Grp $f 'LightSet' $L1Light[$v] | Where-Object { $_ -match '^FAILED' } }; if ($L1Tone[$v] -or $L1Light[$v]) { $n++ } }
   "$v`: $n files changed; tone: $($L1Tone[$v] -join ' '); light: $($L1Light[$v] -join ' ')" }
 function L1-Boot([string]$v) { "=== boot $v $(Get-Date -Format HH:mm:ss)"; Stop-ER; L1-Set $v; F7-On; Boot5 | Select-Object -Last 3 }
 # Sweep with a settle wait per view, so auto exposure (A0, speed 0.25) has adapted before each shot.

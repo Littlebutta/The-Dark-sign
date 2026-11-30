@@ -1,7 +1,7 @@
 # Part L: Firelink too bright (light1) - work in progress
 
 Devin: "everything looks too bright like the global illumination is turned up". Goal: match DS3, not taste.
-Content 1.0.792. **Status: L0 and L2 done; the L1 game runs wait for the PC** (another test, then a rebuild to latest main).
+Content 1.0.792 for L0/L2; **content 1.0.824** (main a56bc81) installed 05:13Z for the L1 runs. **Status: L0 and L2 done; L1 waits for the PC** (other threads test first).
 
 ## L0 - DS3 references (`reference/`, `reference/SOURCES.md`)
 
@@ -30,7 +30,7 @@ The two sites differ about 2x in the dark parts (walls 13-17 vs 27-29; shadows 7
 
 ## Which draw param files are in force inside the shrine
 
-All 48 collisions of the built m45_00 map have scene gparam sub ID -1 (none) and light set 100, so **m45_00_0000** (value ID 100 of its LightSet) is the file in force everywhere in the map, inside and outside. The slot also has s45_00_0020, s45_00_0021 (identical to m45_00_0000) and s45_00_0040 (sun 0.17 instead of 0.325). L1 swaps all four, so whichever the game picks gets the variant. (Read from the installed files during another session's swap test; re-read after the rebuild.)
+All 48 collisions of the built m45_00 map have scene gparam sub ID -1 (none) and light set 100, so **m45_00_0000** (value ID 100 of its LightSet) is the file in force everywhere in the map, inside and outside. The slot also has s45_00_0020, s45_00_0021 (identical to m45_00_0000) and s45_00_0040 (sun 0.17 instead of 0.325). L1 swaps all four, so whichever the game picks gets the variant. **Re-read on 1.0.824:** the four m45_00 files dump identically to the ones read on 1.0.792 (all groups, all values), and the rebuilt map's 48 collisions still name no scene gparam and light set 100. All 20 files of m45_00, m45_01 and m45_05 have the Tone Map exposure, auto exposure, ColorV, ColorS and Hemi Color Up values the variants change.
 
 What m45_00_0000 holds against DS3's m40_00_0000 (value ID 100):
 
@@ -44,7 +44,7 @@ What m45_00_0000 holds against DS3's m40_00_0000 (value ID 100):
 | ColorV (brightness of the grade) | 1.2 | 1.0 |
 | ColorS (saturation) | 1.0 | 0.8 |
 
-The only ambient/GI-like term found in the gparam is **Hemi Color Up**: an even light from above on every surface, which DS3 has at 0 and the port inherits from the ER host. So variant A4 = A2 + Hemi Color Up strength 0 (DS3's value), instead of halving the fill light. ColorV 1.2 (20 % brighter grade) is the other host value DS3 lacks; it is not in the A variants and can be a follow-up.
+The only ambient/GI-like term found in the gparam is **Hemi Color Up**: an even light from above on every surface, which DS3 has at 0 and the port inherits from the ER host. So variant A4 = A2 + Hemi Color Up strength 0 (DS3's value), instead of halving the fill light. ColorV 1.2 (20 % brighter grade) and ColorS 1.0 are the other host values DS3 lacks (1.0 and 0.8); A5 tests them.
 
 ## L1 plan (`Light1.ps1`)
 
@@ -57,3 +57,7 @@ One game start per variant, Devin's own GraphicsConfig (ray tracing MAX), every 
 | A2 | auto exposure off, 3.15 | as built |
 | A3 | auto exposure off, 2.6 | as built |
 | A4 | auto exposure off, 3.15 | Hemi Color Up strength 0 |
+| A5 | A4 + DS3's grade: ColorV 1.0, ColorS 0.8 | Hemi Color Up strength 0 |
+| A6 | as built (3.9, auto exposure on) | Hemi Color Up strength 0 only (that term alone at the built exposure) |
+
+Fog round 7 (Part F) is prepared in `Fog7.ps1`: fresh backup, and round 6's test map made again from the installed m38_10 map (three warp points moved, 25 enemies sunk 5000 m, `sink-F7.txt`, `SinkArgs.py`); checked against 1.0.753 it reproduces round 6's test map exactly. Adds the DirLight StartDist variant (D).
