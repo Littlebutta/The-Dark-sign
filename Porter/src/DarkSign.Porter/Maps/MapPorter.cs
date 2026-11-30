@@ -465,7 +465,12 @@ public static class MapPorter
                 }
             });
 
-        var warps = ported.Select((p, i) => new RunEvents.Warp(p.Slot.Er, (uint)p.StartEntity, i)).ToList();
+        // A warp to a map's start enters it in the state of its first bonfire that names one (MapStates.Enter).
+        List<Bonfires.Ds3Row> bonfireRows;
+        try { bonfireRows = Bonfires.Rows(ctx.LoadParams(PorterGame.DarkSouls3).Get(Bonfires.ParamName) ?? throw new InvalidDataException("no BonfireWarpParam")); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { bonfireRows = []; report.AppendLine($"map states: DS3 bonfire rows not read ({ex.Message}); map warps keep the map's state"); }
+        IReadOnlyList<EMEVD.Instruction> Arrive(MapId ds3Map) => MapStates.Enter(ds3Map, MapStates.StartCeremony(bonfireRows, ds3Map));
+        var warps = ported.Select((p, i) => new RunEvents.Warp(p.Slot.Er, (uint)p.StartEntity, i, Arrive(p.Slot.Ds3))).ToList();
         WriteMapList(ctx, ported.Select(p => p.Slot), warps);
         // Only arenas of maps that made it, numbered in port order.
         // Their warp events go into common.emevd with the run events, so without the start map there are none.
@@ -486,7 +491,7 @@ public static class MapPorter
         Step(report, "enemy tables", () => WriteEnemyTables(ctx, ported.Select(p => p.Slot.Ds3.ToString()).ToHashSet()));
         var startMap = ported.FirstOrDefault(p => p.Slot.Ds3 == MapId.Parse("m40_00_00_00") && !p.Slot.Probe);
         if (startMap.Slot is not null)
-            Step(report, "run events", () => AddRunEvents(ctx, ds3, er, startMap.Slot.Er, (uint)startMap.StartEntity, warps, arenas, menuCutscenes));
+            Step(report, "run events", () => AddRunEvents(ctx, ds3, er, startMap.Slot.Er, (uint)startMap.StartEntity, warps, arenas, menuCutscenes, Arrive(startMap.Slot.Ds3)));
         else
             report.AppendLine("run events: not added (Firelink Shrine / Cemetery of Ash was not ported)");
         // Elden Ring warps the player to a region after a cutscene; DS3's scripts (and the F1 events) name a player part.
@@ -1917,7 +1922,7 @@ public static class MapPorter
     }
 
     private static string AddRunEvents(PorterContext ctx, GameArchives ds3, GameArchives er, MapId host, uint startEntity, IReadOnlyList<RunEvents.Warp> warps,
-        IReadOnlyList<BossArenas.Arena> arenas, IReadOnlyList<CutsceneMenu.Entry> cutscenes)
+        IReadOnlyList<BossArenas.Arena> arenas, IReadOnlyList<CutsceneMenu.Entry> cutscenes, IReadOnlyList<EMEVD.Instruction>? arrive = null)
     {
         const string Common = "/event/common.emevd.dcx";
         var modCommon = ctx.ModPath(ModParts(Common));
@@ -1929,7 +1934,7 @@ public static class MapPorter
             scripts.Insert(0, EMEVD.Read(er.Read("/event/m11_10_00_00.emevd.dcx")));
         var back = RunEvents.FindReturnPoint(scripts)
                    ?? throw new InvalidDataException("no WarpPlayer target found in Elden Ring's event scripts to return to");
-        RunEvents.AddTo(common, host, startEntity, back);
+        RunEvents.AddTo(common, host, startEntity, back, arrive);
         RunEvents.AddWarps(common, warps);
         // Talk flags move the way the converted scripts moved them (darksign_flags.tsv, written by the events step).
         var flags = FlagMap.Load(ctx.ModPath(MapEvents.FlagFile));

@@ -97,6 +97,9 @@ public static class BossArenas
     {
         public int Index { get; init; }
 
+        /// <summary>The map state the boss stands in (<see cref="MapStates.BossCeremony"/>; -1 = every state, keep the map's).</summary>
+        public int Ceremony { get; init; } = -1;
+
         /// <summary>
         /// The defeated, entry and first-encounter flags in DS3's numbering: <see cref="AddWarps"/> moves them the way the
         /// converted scripts did (<see cref="MapFlags.Move"/>: the Painted World's go to kept blocks, not m19_70's).
@@ -749,6 +752,7 @@ public static class BossArenas
             {
                 TalkFlags = f.TalkFlags,
                 TalkEntity = Move((uint)f.TalkEntity),
+                Ceremony = MapStates.BossCeremony(ds3Msb, ds3, Members(ds3Msb, f.Boss)),
                 Ds3Defeated = f.Defeated,
                 Ds3Entry = f.Entry,
                 Ds3FirstEncounter = f.FirstEncounter,
@@ -834,6 +838,8 @@ public static class BossArenas
             // (after its intro cutscene); turning it on here would begin the fight before the boss appears.
             if (!a.LandsAtIntro)
                 e.Instructions.Add(SetFlag(PendingFlag(a.Index), On));
+            // The map loads in the state the boss stands in (Champion Gundyr: the Untended Graves; Iudex: Firelink's).
+            e.Instructions.AddRange(MapStates.Enter(a.Ds3, a.Ceremony));
             e.Instructions.Add(RunEvents.Make(2003, 14, (byte)m.Area, (byte)m.Block, (byte)m.Region, (byte)m.Index, a.PointEntity, 0));
             e.Instructions.Add(RunEvents.Make(1000, 4, (byte)1));
             common.Events.Add(e);

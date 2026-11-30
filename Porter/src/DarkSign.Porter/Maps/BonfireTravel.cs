@@ -57,6 +57,9 @@ public static class BonfireTravel
         public int Index { get; init; }
         /// <summary>DS3's BonfireWarpParam PictureId, -1 for none.</summary>
         public int Picture { get; init; } = -1;
+        /// <summary>The DS3 map and the state (BonfireWarpParam CeremonyId, -1 = keep) Travel puts it in (<see cref="MapStates.Enter"/>).</summary>
+        public MapId? Ds3 { get; init; }
+        public int Ceremony { get; init; } = -1;
     }
 
     /// <summary>The text numbers of the menu: travel, return, back, then one per area and one per destination, and "Travel here".</summary>
@@ -318,6 +321,9 @@ public static class BonfireTravel
             e.Instructions.Add(RunEvents.Make(2003, 66, (byte)0, RequestFlag(d.Index), (byte)0));                // flag off
             e.Instructions.Add(RunEvents.Make(2003, 66, (byte)0, PreviewFlag(d.Index), (byte)0));                // picture off
             e.Instructions.Add(RunEvents.Make(2003, 66, (byte)0, RunEvents.Ds3RunActive, (byte)1));
+            // DS3's warp sets the map's state the bonfire stands in (Firelink Shrine 0, the Untended Graves 10).
+            if (d.Ds3 is { } ds3Map)
+                e.Instructions.AddRange(MapStates.Enter(ds3Map, d.Ceremony));
             e.Instructions.Add(RunEvents.Make(2003, 14, (byte)d.Er.Area, (byte)d.Er.Block, (byte)d.Er.Region, (byte)d.Er.Index, d.Point, 0));
             e.Instructions.Add(RunEvents.Make(1001, 0, 1f));
             e.Instructions.Add(RunEvents.Make(1000, 4, (byte)1));                                                // end and restart

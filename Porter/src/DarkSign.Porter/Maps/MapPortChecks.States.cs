@@ -11,7 +11,51 @@ public static partial class MapPortChecks
         yield return ("map states: m40's later state (Untended Graves: Champion Gundyr, Black Knights) is placed with the first visit's parts, and the switching parts get entity IDs", StateParts);
         yield return ("map states: the map script turns off what its ceremony doesn't show and switches on a change; common.emevd applies requests", StateEvents);
         yield return ("map states: DS3's Set Map Ceremony / IF Map Ceremony State become the request and state flags", StateLines);
+        yield return ("map states: warps enter a map in the state DS3's warp gives it (Firelink 0, Untended Graves 10, a boss's own state)", StateOnWarp);
     }
+
+    // 1.0.824 sweep: the Fire Keeper (and every Firelink person) loaded but invisible after any trip out of m40: common
+    // event 231 had put m40 in the Untended Graves state and no warp put it back, as DS3's bonfire warps do.
+    private static void StateOnWarp() => WithStates(() =>
+    {
+        var m = M40States();
+        var (first, last) = MapStates.StateFlags(m);
+        var (rFirst, rLast) = MapStates.RequestFlags(m);
+        bool Batch(EMEVD.Instruction i, uint a, uint b, byte state) => i.Bank == 2003 && i.ID == 22 && BitConverter.ToUInt32(i.ArgData, 0) == a
+            && BitConverter.ToUInt32(i.ArgData, 4) == b && i.ArgData[8] == state;
+        var home = MapStates.Enter(Ds3Id, 0);
+        Expect(home.Count == 2 && Batch(home[0], first, last, 0) && Batch(home[1], rFirst, rLast, 0), "entering in ceremony 0: every state flag and request off");
+        var graves = MapStates.Enter(Ds3Id, 10);
+        Expect(graves.Count == 3 && graves[1] is { Bank: 2003, ID: 66 } on && BitConverter.ToUInt32(on.ArgData, 4) == MapStates.StateFlag(m, 10) && on.ArgData[8] == 1,
+            "entering in ceremony 10 turns its state flag on");
+        Expect(MapStates.Enter(Ds3Id, -1).Count == 0 && MapStates.Enter(Ds3Id, 20).Count == 0 && MapStates.Enter(MapId.Parse("m41_00_00_00"), 0).Count == 0,
+            "-1 (DS3: keep), an unreachable ceremony and a map that doesn't switch add nothing");
+        // DS3's BonfireWarpParam (rows 0-5, vanilla): Firelink's rows come first and name 0; the Untended Graves' name 10.
+        var rows = new List<Bonfires.Ds3Row>
+        {
+            new(4001950, 14000000, 0, "Firelink", 0, 99, -1, 0), new(4001953, 14000003, 0, "Untended Graves", 4, 0, -1, 10),
+            new(3001950, 13000000, 0, "High Wall", 6, 1, -1, -1),
+        };
+        Expect(MapStates.StartCeremony(rows, Ds3Id) == 0 && MapStates.StartCeremony(rows, MapId.Parse("m30_00_00_00")) == -1,
+            "a map warp enters m40 as its first bonfire (Firelink, 0); High Wall keeps its state");
+        // Bosses: Iudex (FFFFFFFD) is in c0, Champion Gundyr (FFFFFFFE) in c10, at the same spot.
+        var msb = new MSB3();
+        msb.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c5110_0000", EntityID = 4000800, MapStudioLayer = 0xFFFFFFFD });
+        msb.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c5110_0001", EntityID = 4000830, MapStudioLayer = 0xFFFFFFFE });
+        msb.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1300_0000", EntityID = 4000300, MapStudioLayer = 0xFFFFFFFF });
+        Expect(MapStates.BossCeremony(msb, Ds3Id, [4000800]) == 0 && MapStates.BossCeremony(msb, Ds3Id, [4000830]) == 10 && MapStates.BossCeremony(msb, Ds3Id, [4000300]) == -1,
+            "a boss warp enters the state its boss stands in (Iudex 0, Champion Gundyr 10; in every state: keep)");
+        // The travel and map warp events carry the lines before their Warp Player.
+        var common = new EMEVD(EMEVD.Game.Sekiro);
+        BonfireTravel.AddEvents(common, [new BonfireTravel.Destination(ErId, 0, "Firelink Shrine", "Firelink", 0, 0, 1, 45000970) { Index = 0, Ds3 = Ds3Id, Ceremony = 0 }]);
+        var travel = common.Events.Single(e => e.ID != 0).Instructions;
+        int warp = travel.FindIndex(i => i.Bank == 2003 && i.ID == 14);
+        Expect(warp > 1 && Batch(travel[warp - 2], first, last, 0) && Batch(travel[warp - 1], rFirst, rLast, 0), "bonfire Travel resets the state before its warp");
+        RunEvents.AddWarps(common, [new RunEvents.Warp(ErId, 45000990, 0, MapStates.Enter(Ds3Id, 0))]);
+        var mapWarp = common.Events.Single(e => e.ID == RunEvents.WarpEventId(0)).Instructions;
+        int w2 = mapWarp.FindIndex(i => i.Bank == 2003 && i.ID == 14);
+        Expect(w2 > 1 && Batch(mapWarp[w2 - 2], first, last, 0), "the F1 map warp resets the state before its warp");
+    }, M40States());
 
     // DS3 CeremonyParam rows read from Devin's Data0.bdt on 2026-11-29 (row: nine s32; the second is the layer bit).
     private static readonly Dictionary<int, int[]> CeremonyRows = new()
