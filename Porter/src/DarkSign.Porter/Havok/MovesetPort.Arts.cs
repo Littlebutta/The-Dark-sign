@@ -342,6 +342,17 @@ public static partial class MovesetPort
             }
         Console.WriteLine("arts: swordArt_ActId -> block from weapons with their own section: " + string.Join(", ",
             blockByActId.OrderBy(k => k.Key).Select(k => $"{k.Key}:{string.Join("/", k.Value.Select(b => $"{b.Key * 100}x{b.Value}"))}")));
+        // A DS3 art nothing else teaches (its ActionId is its own: Storm King 25, Mad King's Folly 34) that charges FP
+        // for its R1 / R2 follow-ups (FPCostLight / FpCostStrong set: Storm King 0/20/20, Mad King's Folly -1/-1/17,
+        // like every DS3 stance: Stance 0/17/20, Lockout 0/17/20) plays the class's stance block, 362xx (start, loop,
+        // end, light, heavy); the weapon's own behaviour rows make it its own (Storm Ruler's storm).
+        int? StanceShaped(WeaponPlan p, List<int> blocks)
+        {
+            if (!blocks.Contains(362))
+                return null;
+            var (_, light, heavy, _) = Ds3Art(ds3, ds3Weapons, p.Ds3Id);
+            return light >= 0 || heavy >= 0 ? 362 : null;
+        }
         int noClassSkill = 0;
         var unknownBlocks = new List<string>();
         foreach (var g in classWeapons.GroupBy(p => Convert.ToInt32(ds3Weapons[p.Ds3Id]!["wepmotionCategory"].Value)))
@@ -353,26 +364,36 @@ public static partial class MovesetPort
                 continue;
             }
             var blocks = skill.Select(id => id / 100).Distinct().ToList();
+            // The class section's 38xxx moves aren't a class skill of their own (a20's 38020), but a DS3 art that a
+            // weapon with its own section keeps there is found there too: Unleash Dragon (Tailbone Short Sword a204
+            // 38400, Tailbone Spear's spear class a36 38400) and Sharpen (Butcher Knife, Great Machete's a32 38400,
+            // a file of a103). Up to 1.0.839 those weapons were "can't tell which of its class's skills it does".
+            var extSkill = SkillIds(g.Key, own: true);
+            var extBlocks = extSkill.Select(id => id / 100).Distinct().ToList();
             // One art per block and DS3 art (by name): weapons that share moves but not the art (Black Knight Sword's
             // and the Moonlight Greatsword's) keep their own name and FP cost. Name first: DS3 gives many unrelated arts
             // the same ActionId (22: Crescent Blade, Bloodlust, Unleash Dragon), so that is the last resort.
             foreach (var byBlock in g.GroupBy(p =>
                      {
                          var (name, action) = Kind(p);
+                         int? Pick<TK>(Dictionary<TK, Dictionary<int, int>> map, TK? key, List<int> among) where TK : notnull =>
+                             key is not null && map.TryGetValue(key, out var counts)
+                                 ? counts.Where(c => among.Contains(c.Key)).OrderByDescending(c => c.Value).Select(c => (int?)c.Key).FirstOrDefault()
+                                 : null;
                          if (blocks.Count == 1)
                              return (Block: blocks[0], Name: name);
-                         int? Pick<TK>(Dictionary<TK, Dictionary<int, int>> map, TK? key) where TK : notnull =>
-                             key is not null && map.TryGetValue(key, out var counts)
-                                 ? counts.Where(c => blocks.Contains(c.Key)).OrderByDescending(c => c.Value).Select(c => (int?)c.Key).FirstOrDefault()
-                                 : null;
                          int actId = ActId(p);
                          // Taught only when every weapon with that value used one block (a real motion ID, not noise).
                          int? byActId = actId >= 36000 && actId < 38000 && blocks.Contains(actId / 100) ? actId / 100
                              : actId > 0 && blockByActId.TryGetValue(actId, out var actCounts) && actCounts.Count == 1 && blocks.Contains(actCounts.Keys.First())
                                  ? actCounts.Keys.First() : null;
-                         return (Block: byActId ?? Pick(blockByName, name)
+                         return (Block: byActId ?? Pick(blockByName, name, blocks)
                                         ?? (name is not null && Kinds.TryGetValue(name, out var known) && blocks.Contains(known) ? known : (int?)null)
-                                        ?? (action >= 0 ? Pick(blockByAction, action) : null) ?? -1, Name: name);
+                                        ?? (action >= 0 ? Pick(blockByAction, action, blocks) : null)
+                                        // Last: a 38xxx block weapons with their own section use for this art (by name, then ActionId), then a stance.
+                                        ?? Pick(blockByName, name, extBlocks.Except(blocks).ToList())
+                                        ?? (action >= 0 ? Pick(blockByAction, action, extBlocks.Except(blocks).ToList()) : null)
+                                        ?? StanceShaped(p, blocks) ?? -1, Name: name);
                      }))
             {
                 if (byBlock.Key.Block < 0)
@@ -394,7 +415,7 @@ public static partial class MovesetPort
                     if (ownSection > 0 || !string.Equals(byBlock.Key.Name, Kinds.FirstOrDefault(k => k.Value == byBlock.Key.Block).Key, StringComparison.OrdinalIgnoreCase))
                         Console.WriteLine($"arts: {p.Name} does class a{g.Key}'s block {byBlock.Key.Block * 100} for its DS3 art '{byBlock.Key.Name}' ({own})");
                 }
-                jobs.Add(MakeJob(g.Key, g.Key, skill.Where(id => id / 100 == byBlock.Key.Block).ToList(), byBlock.ToList(), "class"));
+                jobs.Add(MakeJob(g.Key, g.Key, extSkill.Where(id => id / 100 == byBlock.Key.Block).ToList(), byBlock.ToList(), "class"));
             }
         }
         // Order: Friede's, then every unique art (its own skill, not a generic class skill: see GenericArts), then the

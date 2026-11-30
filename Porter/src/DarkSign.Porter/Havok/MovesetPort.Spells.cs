@@ -302,6 +302,20 @@ public static partial class MovesetPort
         Check(BitConverter.ToInt32(catalyst, 0) == 10100 && catalyst[8] == 1 && catalyst[12] == 0xFF, "catalyst cast: dummy 10180 -> 10100, slot kept, byte 12 FF");
         Check(BitConverter.ToInt32(converted[1].GetParameterBytes(false), 0) == 3, "body cast: takes Elden Ring's body dummy");
         Check(converted[2].StartTime == 0.1f && converted[2].GetParameterBytes(false)[6] == 0xB5, "cast effect: DS3 timing, Elden Ring bytes");
+        // DS3 a000 40022 (Heavy Soul Arrow's launch) has no file: it imports another entry outright.
+        var a00 = new TAE { Animations =
+        [
+            new TAE.Animation(40002, new TAE.Animation.AnimMiniHeader.Standard(), "a000_040002.hkt")
+                { Events = [new(0.5f, 0.6f, CastSpellEvent, 0, Cast(10180, 0), false), new(0f, 0.1f, 0, 0, new byte[16], false)] },
+            new TAE.Animation(40022, new TAE.Animation.AnimMiniHeader.ImportOtherAnim { ImportFromAnimID = 40002 }, "")
+                { Events = [new(0f, 0.1f, 0, 0, new byte[16], false), new(0.2f, 1.2f, 114, 0, new byte[32], false)] },
+            new TAE.Animation(40023, new TAE.Animation.AnimMiniHeader.ImportOtherAnim { ImportFromAnimID = 40023 }, "") { Events = [] },
+        ] };
+        var imported = FindDs3([(0, a00)], new BND4(), 40022);
+        Check(imported is { HkxName: "a000_040002.hkx" } && imported.Events.Count(e => e.Type == CastSpellEvent) == 1
+              && imported.Events.Count(e => e.Type == 0) == 1 && imported.Events.Any(e => e.Type == 114),
+            "cast import: an entry with no file plays the entry it imports, with its bullet and its own extra events");
+        Check(FindDs3([(0, a00)], new BND4(), 40023) is null, "cast import: an entry importing itself is not found");
         Check(SpellCastTypes.Distinct().Count() == SpellCastTypes.Length && SpellCastTypes.All(t => t is > 0 and < 200),
             "cast types: distinct and below the weapon arts' sections");
         return failures;
