@@ -132,6 +132,7 @@ public sealed class ArmourPort
     public string WriteModels(PorterContext ctx, GameArchives ds3, GameArchives er, List<ChrMaterial> materials)
     {
         var helper = PeopleArmour.WithModels(_models.Select(m => (m.Key, m.Value)).ToArray());
+        helper.UseDs3Materials(ds3, er);
         var templates = new Dictionary<(string, bool), (byte[] Bytes, DCX.CompressionInfo Compression)>();
         foreach (var slot in PeopleArmour.Slots)
             foreach (var lod in new[] { false, true })
@@ -209,7 +210,8 @@ public sealed class ArmourPort
         foreach (var group in groups.Where(g => g.First().Failure is not null))
             Notes.Add($"{PeopleArmour.Prefix(group.Key.Category)}_{group.Key.Ds3Model:D4} ({string.Join(", ", group.Select(p => p.Name).Where(n => n.Length > 0).Distinct().Take(3))}): not converted ({group.First().Failure}); no row is written for it");
         return $"armour models: {files} binders ({bytes / (1 << 20)} MB) written for {groups.Count(g => g.First().Written)} of {groups.Count} DS3 armour models "
-               + $"({groups.Count(g => g.First().Written && g.First().Gender == 3)} with a model per sex), {groups.Count(g => g.First().Failure is not null)} failed";
+               + $"({groups.Count(g => g.First().Written && g.First().Gender == 3)} with a model per sex), {groups.Count(g => g.First().Failure is not null)} failed; "
+               + $"{helper.MaterialCounts.HairCut} hair/edge materials cut out, {helper.MaterialCounts.SeeThrough} see-through as DS3's MTDs draw them";
     }
 
     // ---- Rows ----

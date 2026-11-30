@@ -705,6 +705,36 @@ public static partial class MapPortChecks
         Expect(ins[2].Bank == 4 && ins[2].ID == 5 && ins[3].Bank == 4 && ins[3].ID == 5, "a character's pose and the player's other effects are still asked");
         var plain = new EventPort(Emedf.Parse(Ds3Defs), er, [(Ds3Id, ErId)], new FlagMap());
         Expect(plain.Convert(script, EMEVD.Game.Sekiro, MoveToSlot).Events[0].Instructions.All(i => i.Bank == 4), "without the pose list nothing changes");
+
+        // The stand-up's wait (20006005 line 36): "player has X28", with X28 passed in. m40 passes 155 (three kneels)
+        // or -1 (two that skip the line); an event also passed a non-pose effect keeps its check.
+        var common = new EMEVD();
+        var kneel = new EMEVD.Event(20006005, EMEVD.Event.RestBehaviorType.Default);
+        kneel.Instructions.Add(Ins(4, 5, (sbyte)-4, 10000, 0, (byte)1, (sbyte)0, 1f));
+        kneel.Parameters.Add(new EMEVD.Parameter(0, 8, 28, 4));
+        common.Events.Add(kneel);
+        var other = new EMEVD.Event(20006007, EMEVD.Event.RestBehaviorType.Default);
+        other.Instructions.Add(Ins(4, 5, (sbyte)-4, 10000, 0, (byte)1, (sbyte)0, 1f));
+        other.Parameters.Add(new EMEVD.Parameter(0, 8, 0, 4));
+        common.Events.Add(other);
+        var map = new EMEVD();
+        var start = new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default);
+        start.Instructions.Add(Ins(2000, 6, 20006005, 4000700, 74000135, 74000137, 0, 1.2f, 90250, 90260, 155));
+        start.Instructions.Add(Ins(2000, 6, 20006005, 4000725, 74000383, 74000384, 0, 1f, 90280, 90291, -1));
+        start.Instructions.Add(Ins(2000, 6, 20006007, 155));
+        start.Instructions.Add(Ins(2000, 6, 20006007, 4800));
+        map.Events.Add(start);
+        var passed = new EventPort(Emedf.Parse(Ds3Defs), er, [(Ds3Id, ErId)], new FlagMap()) { PlayerPoses = new HashSet<long> { 150, 155 } };
+        passed.Learn(common, common: true);
+        passed.Learn(map);
+        Expect(passed.PassedValues(20006005, 28).SetEquals([155, -1]), $"values passed at X28: {string.Join(", ", passed.PassedValues(20006005, 28))}");
+        var converted = passed.Convert(common, EMEVD.Game.Sekiro, MoveToSlot).Events;
+        Expect(converted.Count == 2, $"both events survive ({converted.Count}: {string.Join("; ", converted.Select(e => $"{e.ID}: {string.Join(" ", e.Instructions.Select(i => $"{i.Bank}[{i.ID}]"))} p{e.Parameters.Count}"))})");
+        var stand = converted.Single(e => e.Instructions.Count == 1 && e.Instructions[0].Bank == 3);
+        Expect(stand.Instructions[0].Bank == 3 && stand.Instructions[0].ID == 17 && Arg(stand.Instructions[0], "Comparison Type", er) == 4,
+            "player has a passed-in pose effect (every caller passes 155 or -1) -> always, so the stand-up plays once the menu closes");
+        Expect(stand.Parameters.Count == 0, "the fixed answer takes no passed-in value (it would be written into the answer's bytes)");
+        Expect(converted.Count(e => e.Instructions.Any(i => i.Bank == 4 && i.ID == 5)) == 1, "an event also passed another effect still asks");
     }
 
     private static void EventSoloConditions()

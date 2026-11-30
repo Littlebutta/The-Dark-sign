@@ -26,8 +26,11 @@ public static class ChrBlend
     /// <summary>The plain see-through shader of Elden Ring's characters.</summary>
     public const string AlphaShader = "C[AMSN]_Alpha";
 
-    /// <summary>How DS3 draws one material: its MTD's g_BlendMode and the first value of its g_AlphaRef.</summary>
-    public readonly record struct Ds3Draw(int BlendMode, int AlphaRef)
+    /// <summary>
+    /// How DS3 draws one material: its MTD's g_BlendMode, the first value of its g_AlphaRef, and whether the MTD cuts
+    /// out by alpha some other way (<see cref="CutsOut"/>: a hair or edge shader, or an alpha-test switch).
+    /// </summary>
+    public readonly record struct Ds3Draw(int BlendMode, int AlphaRef, bool CutOut = false)
     {
         /// <summary>Drawn see-through (alpha, modulate or additive blending).</summary>
         public bool Blended => BlendMode is 2 or 3 or 4 or 5 or 6 or 7 or 8;
@@ -36,7 +39,7 @@ public static class ChrBlend
         public int ErBlendMode => BlendMode == 4 ? 4 : 2;
 
         /// <summary>Cut out by alpha while drawn solid.</summary>
-        public bool AlphaTested => !Blended && (BlendMode == 1 || AlphaRef > 0);
+        public bool AlphaTested => !Blended && (BlendMode == 1 || AlphaRef > 0 || CutOut);
     }
 
     /// <summary>The key both a FLVER's MTD path and an MTD binder entry are looked up by: leaf, no extension, no spaces, lower case.</summary>
@@ -63,9 +66,10 @@ public static class ChrBlend
                     MTD mtd;
                     try { mtd = MTD.Read(f.Bytes); }
                     catch (Exception e) when (e is not OutOfMemoryException) { continue; }
-                    table.TryAdd(Key(f.Name), Read(mtd));
+                    table.TryAdd(Key(f.Name), Read(mtd, f.Name));
                 }
-                Console.WriteLine($"enemies: {table.Count} DS3 MTDs read, {table.Values.Count(d => d.Blended)} of them blended");
+                Console.WriteLine($"enemies: {table.Count} DS3 MTDs read, {table.Values.Count(d => d.Blended)} of them blended, "
+                                  + $"{table.Values.Count(d => d.AlphaTested)} cut out by alpha ({table.Values.Count(d => d.AlphaTested && d.AlphaRef <= 0 && d.BlendMode != 1)} by their hair/edge shader or alpha-test switch alone)");
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
@@ -75,15 +79,32 @@ public static class ChrBlend
         }
     }
 
-    public static Ds3Draw Read(MTD mtd)
+    public static Ds3Draw Read(MTD mtd, string name = "")
     {
         int blend = 0, alphaRef = 0;
+        bool alphaSwitch = false;
         foreach (var p in mtd.Params)
             if (p.Name == "g_BlendMode" && p.Value is int b)
                 blend = b;
             else if (p.Name == "g_AlphaRef" && p.Value is int[] { Length: > 0 } r)
                 alphaRef = r[0];
-        return new Ds3Draw(blend, alphaRef);
+            else if (p.Name.Contains("AlphaTest", StringComparison.OrdinalIgnoreCase) && p.Value is true or int and > 0)
+                alphaSwitch = true;
+        return new Ds3Draw(blend, alphaRef, alphaSwitch || CutsOut(mtd.ShaderPath ?? "") || CutsOut(name));
+    }
+
+    /// <summary>
+    /// A DS3 shader or MTD name whose material cuts out by alpha although its g_BlendMode is 0 and it has no
+    /// g_AlphaRef: hair ("hair" anywhere: hair cards, beards, manes) and edge shaders ("_e" / "_Edge" / "_Alp" /
+    /// "_al" after the bracket, <see cref="ChrModel.IsAlphaTested"/>). DS3's hair shader cuts its strand cards out
+    /// itself, so its MTDs need no g_AlphaRef; Elden Ring's plain character shader only cuts out when g_AlphaRef is set.
+    /// Up to 1.0.792 such materials were written solid: every texel of a hair card drew, the Fire Keeper's and Father
+    /// Ariandel's hair showed as flat ribbons (2026-11-30).
+    /// </summary>
+    public static bool CutsOut(string mtdOrShader)
+    {
+        var leaf = Path.GetFileNameWithoutExtension(ItemText.Leaf(mtdOrShader.Replace('/', '\\')));
+        return leaf.Contains("hair", StringComparison.OrdinalIgnoreCase) || (leaf.Length > 0 && ChrModel.IsAlphaTested(leaf));
     }
 
     /// <summary>How a MATBIN ranks as the see-through template, or null when it isn't one the port can fill.</summary>

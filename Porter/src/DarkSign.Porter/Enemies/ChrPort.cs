@@ -1584,6 +1584,8 @@ public static partial class ChrPort
         bool seeThroughWanted = flver.Materials.Any(m => ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var draw) && draw.Blended);
         var made = ChrModel.Convert(flver, templateFlver, x, n, name => areas.GetValueOrDefault(name), glowing > 0 ? ChrGlow.Find(er) : null, rename,
             ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null);
+        if (ChrModel.HairCutOut > 0)
+            notes.Add($"{ChrModel.HairCutOut} hair/edge DS3 materials cut out by alpha (their MTD, shader or colour texture is hair, no g_AlphaRef)");
         if (ChrModel.SeeThrough > 0 || ChrModel.SeeThroughSolid > 0)
             notes.Add($"{ChrModel.SeeThrough} see-through DS3 materials blended as DS3 blends them"
                       + (ChrModel.SeeThroughSolid > 0 ? $", {ChrModel.SeeThroughSolid} drawn solid (no see-through Elden Ring material, or not convertible)" : ""));

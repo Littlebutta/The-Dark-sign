@@ -201,6 +201,18 @@ public static class EffectSelfTest
               && Convert.ToInt32(erCopy["guardLevel"].Value) == 1 && (float)erCopy["weakA_DamageRate"].Value == 1f && Convert.ToInt32(erCopy["wepmotionCategory"].Value) == 33,
             "weapons: DS3's poise damage, crit, parry window, guard and block sound replace the template's; its bonus rates go; its class stays");
 
+        // A DS3 pyromancy flame (enablePyromancy, no miracle bit) casts Elden Ring incantations (the spell port's pyromancies).
+        var ds3Catalyst = Param(("enableMagic", U8), ("enablePyromancy", U8), ("enableMiracle", U8));
+        var erCatalyst = Param(("enableMagic", U8), ("enableSorcery", U8), ("enableMiracle", U8));
+        var pyroFlame = Add(ds3Catalyst, 13400000, ("enableMagic", 0), ("enablePyromancy", 1), ("enableMiracle", 0));
+        var flameCopy = Add(erCatalyst, 81520000, ("enableMagic", 0), ("enableSorcery", 0), ("enableMiracle", 1));
+        WeaponPort.CopyShared(pyroFlame, flameCopy);
+        var staff = Add(ds3Catalyst, 13060000, ("enableMagic", 1), ("enablePyromancy", 0), ("enableMiracle", 0));
+        var staffCopy = Add(erCatalyst, 81300000, ("enableMagic", 1), ("enableSorcery", 0), ("enableMiracle", 0));
+        WeaponPort.CopyShared(staff, staffCopy);
+        Check(Convert.ToInt32(flameCopy["enableMiracle"].Value) == 1 && Convert.ToInt32(staffCopy["enableMiracle"].Value) == 0 && Convert.ToInt32(staffCopy["enableMagic"].Value) == 1,
+            "weapons: a DS3 pyromancy flame casts incantations (pyromancies), a staff stays a sorcery catalyst");
+
         // Effect models.
         var erModel = Model(0x2001A, true, (@"N:\GR\data\Material\mtd\sfx\matxml\S[A]_add_Soft.matxml", [("M_A__snp_Texture2D_0_AlbedoMap_0", @"N:\GR\data\Sfx\Tex\s00001_a.tif")]),
             (@"N:\GR\data\Material\mtd\sfx\matxml\S[ARSN]_em.matxml", [("S_ARSN__snp_Texture2D_2_AlbedoMap_0", ""), ("S_ARSN__snp_Texture2D_7_NormalMap_4", ""), ("S_ARSN__snp_Texture2D_1_EmissiveMap", "")]));

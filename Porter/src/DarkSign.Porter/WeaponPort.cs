@@ -103,12 +103,18 @@ public static class WeaponPort
         foreach (var rate in TemplateWeakRates)
             if (Field(er, rate) is { Value: float } cell)
                 cell.Value = 1f;
-        // A pyromancy flame (DS3 enableVowMagic) casts pyromancies, which the spell port makes incantations
-        // (SpellPort: Elden Ring has sorceries and incantations only), so it must cast incantations.
-        if (Field(ds3, "enableVowMagic")?.Value is { } vow and not byte[] && Convert.ToInt32(vow) != 0 && Field(er, "enableMiracle") is not null)
+        // A pyromancy flame casts pyromancies, which the spell port makes incantations (SpellPort: Elden Ring has
+        // sorceries and incantations only), so it must cast incantations. DS3 marks a flame with enablePyromancy
+        // (Pyromancy Flame 13400000: enablePyromancy 1, enableMiracle 0); Elden Ring's bit at that place,
+        // enableSorcery, is set on no vanilla catalyst. 1.0.792 ported the flame with enableMiracle 0 and no other
+        // catalyst bit (an earlier version of this rule read enableVowMagic, 0 on every DS3 flame), so it cast nothing.
+        if (IsPyromancyCatalyst(ds3) && Field(er, "enableMiracle") is not null)
             Set(er, "enableMiracle", 1);
         return copied;
     }
+
+    /// <summary>A DS3 pyromancy flame (or a catalyst that also casts pyromancies, the Sunless Talisman).</summary>
+    public static bool IsPyromancyCatalyst(PARAM.Row ds3) => Field(ds3, "enablePyromancy")?.Value is { } v and not byte[] && Convert.ToInt32(v) != 0;
 
     // A field the def may not have (Paramdex names differ between versions): null instead of the indexer's throw.
     private static PARAM.Cell? Field(PARAM.Row row, string name) => row.Cells.FirstOrDefault(c => c.Def.InternalName == name);
