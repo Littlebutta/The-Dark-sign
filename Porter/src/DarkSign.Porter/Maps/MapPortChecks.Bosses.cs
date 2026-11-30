@@ -10,6 +10,7 @@ public static partial class MapPortChecks
     {
         yield return ("bosses: a talking boss and its other stages in the boss group are bosses, the same body elsewhere is a person", BossTalkers);
         yield return ("boss arenas: fights started by the map's own event or entered without one are found from the fog wall and music calls (Smouldering Lake)", BossOtherStarts);
+        yield return ("boss arenas: fights the map's own events start (Wolnir, Dancer) are found from their defeat and start events, and the warp starts them", BossOwnStarts);
         yield return ("boss arenas: found from DS3's boss fight calls, named, landing in the arena, with the fight's own events", BossArenaFind);
         yield return ("boss arenas: placed only where the boss was placed, with a fresh arrival point, IDs moved to the slot", BossArenaPlace);
         yield return ("boss arenas: flags the fight's events turn on are reset with them, literal or passed in (Deacons' phase flag)", BossFightFlags);
@@ -105,6 +106,121 @@ public static partial class MapPortChecks
         Expect(starts.Count == 1, $"{starts.Count} starts (a fog wall and music alone, Wolnir, is not a start)");
         Expect(starts[0].SequenceEqual(new[] { 13800830, 3801830, 3802830, 13805835, 3801830, 3800830, 0, 0 }), "own start event: " + string.Join(",", starts[0]));
         Expect(BossArenas.OtherStarts(script, [[13800830, 0, 0, 0, 0, 0, 0, 0]]).Count == 0, "a fight the common event already starts is not found twice");
+    }
+
+    // High Lord Wolnir and Dancer of the Boreal Valley in miniature, renumbered into m40 (Wolnir 38008xx -> 40008xx,
+    // Dancer 30008xx -> 40008xx + 90). Neither is started by 20005800: Wolnir's 13805809 plays the goblet cutscene and warps
+    // the player into his room (3802802), then shows his bar and turns 13805805 on; Dancer's 13005890 waits for the
+    // player in 3002700 and 3002895, wakes her, shows her bar and turns 13005885 on; 13005893 is the summon's join.
+    private static (MSB3 Msb, EMEVD Script) OwnStartMap()
+    {
+        var ds3 = SyntheticDs3();
+        var collision = ds3.Parts.Collisions[0].Name;
+        foreach (var model in new[] { "c5160", "c1070", "c5270" })
+            ds3.Models.Enemies.Add(new MSB3.Model.Enemy { Name = model });
+        MSB3.Part.Enemy Enemy(string name, int entity, Vector3 at, params int[] groups)
+        {
+            var e = new MSB3.Part.Enemy { Name = name, ModelName = name[..5], EntityID = entity, NPCParamID = 516000, CollisionName = collision, Position = at };
+            for (int i = 0; i < groups.Length; i++)
+                e.EntityGroups[i] = groups[i];
+            return e;
+        }
+        ds3.Parts.Enemies.Add(Enemy("c5160_0000", 4000800, new Vector3(0, -100, 0)));
+        ds3.Parts.Enemies.Add(Enemy("c1070_0090", 4000810, new Vector3(5, -100, 0), 4005800));
+        ds3.Parts.Enemies.Add(Enemy("c5270_0001", 4000899, new Vector3(300, 10, 300)));
+        void Region(int entity, Vector3 at, MSB.Shape shape) => ds3.Regions.Add(new MSB3.Region.Event { Name = $"r{entity}", EntityID = entity, Position = at, Shape = shape });
+        Region(4002802, new Vector3(0, -100, 20), new MSB.Shape.Point());
+        Region(4002700, new Vector3(250, 0, 250), new MSB.Shape.Box(10, 10, 10));
+        Region(4002895, new Vector3(290, 10, 290), new MSB.Shape.Box(20, 10, 20));
+
+        var script = new EMEVD(EMEVD.Game.DarkSouls3);
+        EMEVD.Event Event(long id, params EMEVD.Instruction[] ins)
+        {
+            var e = new EMEVD.Event(id, EMEVD.Event.RestBehaviorType.Default);
+            e.Instructions.AddRange(ins);
+            script.Events.Add(e);
+            return e;
+        }
+        EMEVD.Instruction I(int bank, int id, params object[] args) => new(bank, id, args);
+        Event(0);
+        // Wolnir: start (cutscene warp, wake, bar, flag), defeat (Handle Boss Defeat, defeated flag), phase music.
+        Event(14005809,
+            I(2004, 1, 4005800, (byte)0),
+            I(2002, 4, 40000000, 0u, 4002802, (byte)40, (byte)0, 10000),
+            I(2004, 1, 4000800, (byte)1), I(2004, 1, 4005800, (byte)1),
+            I(2003, 11, (sbyte)1, 4000800, (short)0, 905160),
+            I(2003, 62, 14005805, (byte)1));
+        Event(14000800,
+            I(4, 0, (sbyte)0, 4000800, (byte)0, (byte)0, 1f),
+            I(2003, 12, 4000800),
+            I(2003, 2, 14000800, (byte)1), I(2003, 2, 9315, (byte)1));
+        Event(14005811, I(2003, 2, 14005802, (byte)1));
+        // Dancer: start (areas, wake, bar, flag), summon join (White Phantom, bar, other flags), defeat.
+        Event(14005890,
+            I(3, 2, (sbyte)1, (byte)1, 10000, 4002700, 1),
+            I(3, 2, (sbyte)0, (byte)1, 10000, 4002895, 1),
+            I(2004, 5, 4000899, (byte)1),
+            I(2003, 11, (sbyte)1, 4000899, (short)0, 905270),
+            I(2003, 62, 14005885, (byte)1));
+        Event(14005893,
+            I(4, 3, (sbyte)1, 10000, (sbyte)1, (sbyte)0, 1f),
+            I(2003, 11, (sbyte)1, 4000899, (short)0, 905270),
+            I(2003, 2, 14005886, (byte)1));
+        Event(14005895,
+            I(2003, 12, 4000899),
+            I(2003, 2, 14000890, (byte)1));
+        return (ds3, script);
+    }
+
+    private static void BossOwnStarts()
+    {
+        var (ds3, script) = OwnStartMap();
+        script = EMEVD.Read(script.Write());
+        var own = BossArenas.OwnStarts(script, Ds3Id, new HashSet<int>());
+        Expect(own.Count == 2, $"{own.Count} fights found from their defeat");
+        var wolnir = own.Single(o => o.Boss == 4000800);
+        Expect(wolnir.Defeated == 14000800 && wolnir.StartEvents.SequenceEqual([14005809]) && wolnir.WarpPoint == 4002802,
+            $"Wolnir: defeated {wolnir.Defeated}, start {string.Join(",", wolnir.StartEvents)}, warp {wolnir.WarpPoint}");
+        Expect(wolnir.Flags.SequenceEqual([14005805]) && wolnir.Wake.SequenceEqual([4000800, 4005800]), "Wolnir wakes himself and his skeleton group and turns the entry flag on");
+        Expect(wolnir.Bars.SequenceEqual([(4000800, 0, 905160)]), "Wolnir's bar");
+        var dancer = own.Single(o => o.Boss == 4000899);
+        Expect(dancer.Defeated == 14000890 && dancer.StartEvents.SequenceEqual([14005890]) && dancer.Area == 4002895 && dancer.WarpPoint == 0,
+            $"Dancer: start {string.Join(",", dancer.StartEvents)} (not the summon's join), area {dancer.Area} (the last before her bar)");
+        Expect(dancer.Flags.SequenceEqual([14005885]), "Dancer's entry flag, not the join's");
+        Expect(BossArenas.OwnStarts(script, Ds3Id, new HashSet<int> { 14000800 }).Single().Boss == 4000899, "a fight already found is not found twice");
+
+        var fights = BossArenas.Find(ds3, script, Ds3Id, e => e.ModelName == "c5160" ? "High Lord Wolnir" : e.ModelName == "c5270" ? "Dancer of the Boreal Valley" : null);
+        Expect(fights.Count == 2, $"{fights.Count} fights");
+        var w = fights.Single(f => f.Boss == 4000800);
+        Expect(w.Name == "High Lord Wolnir" && w.Entry == 14005805 && w.FirstEncounter == 0 && w.Direct is not null, "Wolnir's fight");
+        Expect(w.Point == new Vector3(0, -99.9f, 20) && !w.ArrivesInArea, $"Wolnir lands on the start event's warp point: {w.Point}");
+        Expect(w.Events.Contains(14005809u) && w.Events.Contains(14005811u) && !w.Events.Contains(14005890u), "Wolnir's events, not Dancer's: " + string.Join(" ", w.Events));
+        Expect(w.StateFlags.Contains(14005805u) && w.StateFlags.Contains(14005802u), "flags his events turn on are reset");
+        var d = fights.Single(f => f.Boss == 4000899);
+        Expect(d.Area == 4002895 && d.ArrivesInArea && BossArenas.Contains(ds3.Regions.GetEntries().First(r => r.EntityID == 4002895), d.Point),
+            $"Dancer lands in the area her start waits for: {d.Point}");
+
+        // Placed, and the arrive event wakes, shows the bar and turns the flags on after the entry flag.
+        var layout = MsbPort.Convert(ds3, SyntheticHost(), Ds3Id, ErId);
+        layout.Msb.Models.Enemies.Add(new MSBE.Model.Enemy { Name = "c5160" });
+        layout.Msb.Parts.Enemies.Add(new MSBE.Part.Enemy { Name = "c5160_0000", ModelName = "c5160", EntityID = (uint)(ErId.EntityBase + 800) });
+        var notes = new List<string>();
+        var arenas = BossArenas.Place(layout.Msb, ds3, fights, new MapSlots.Slot(Ds3Id, ErId, "Test map"), notes);
+        Expect(arenas.Count == 1 && notes.Any(n => n.Contains("left out")), "only the placed boss gets a warp");
+        var a = arenas[0] with { Index = 4 };
+        Expect(a.Wake.SequenceEqual([(uint)ErId.EntityBase + 800, (uint)ErId.EntityBase + 5800]) && a.Bars.Single() == ((uint)ErId.EntityBase + 800, (short)0, (int)MapText.Name(905160)),
+            "wake and bar entities move to the slot, the bar's name to DS3's own names");
+        var common = SyntheticCommon();
+        BossArenas.AddWarps(common, [a], f => f + 1);
+        common = EMEVD.Read(common.Write());
+        var arrive = common.Events.Single(e => e.ID == BossArenas.ArriveEventId(4)).Instructions;
+        int entry = arrive.FindIndex(i => i.Bank == 2003 && i.ID == 66 && BitConverter.ToUInt32(i.ArgData, 4) == 14005805 + 1 && i.ArgData[8] == 1);
+        int wake = arrive.FindIndex(i => i.Bank == 2004 && i.ID == 5 && BitConverter.ToUInt32(i.ArgData, 0) == ErId.EntityBase + 800 && i.ArgData[4] == 1);
+        int ai = arrive.FindIndex(i => i.Bank == 2004 && i.ID == 1 && BitConverter.ToUInt32(i.ArgData, 0) == ErId.EntityBase + 5800 && i.ArgData[4] == 1);
+        int bar = arrive.FindIndex(i => i.Bank == 2003 && i.ID == 11 && i.ArgData.Length == 16 && i.ArgData[0] == 1
+                                        && BitConverter.ToUInt32(i.ArgData, 4) == ErId.EntityBase + 800 && BitConverter.ToInt32(i.ArgData, 12) == MapText.Name(905160));
+        Expect(entry > 0 && wake > entry && ai > wake && bar > ai && bar < arrive.Count - 1, $"arrive: entry {entry}, wake {wake}, ai {ai}, bar {bar}");
+        Expect(!arrive.Any(i => i.Bank == 3 && i.ID == 2), "landing on a warp point, the arrive event doesn't wait for an area");
     }
 
     private static void BossArenaFind()
