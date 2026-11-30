@@ -36,6 +36,7 @@ const string Usage = """
       texture-check [weapon...]    check every ported weapon model's materials find their textures (grey models)
       texture-names [er:<path>]    textures/materials the mod adds under a name Elden Ring (or another mod file) uses
       item-list                    write the test menu's item list (Elden Ring items only)
+      goods-plan                   dry run of the DS3 goods port on the game files (Work\\reports\\goods-port.tsv; nothing written to the mod)
       chr-survey <DS3|ER> <chr id>...  report an enemy's files, binders, AI scripts and params (enemy port step 1)
       map-selftest                 offline checks of the map porter (no game files needed)
       map-states                   DS3 map states (ceremonies): which each map's scripts use, and the parts that switch (read only)
@@ -131,7 +132,7 @@ try
     if (argList[0].Equals("object-diag", StringComparison.OrdinalIgnoreCase) && argList.Count >= 3 && argList[1].Equals("collision", StringComparison.OrdinalIgnoreCase))
         return DarkSign.Porter.Maps.ObjectCollisionDiag.Run(argList.Skip(2).ToList());
     if (argList[0].Equals("moveset-selftest", StringComparison.OrdinalIgnoreCase))
-        return ClipBudget.SelfTest();
+        return ClipBudget.SelfTest() + PlayerAnimBinders.SelfTest() == 0 ? 0 : 1;
     if (argList[0].Equals("spells-selftest", StringComparison.OrdinalIgnoreCase))
         return SpellPort.SelfTest() + MovesetPort.SpellSelfTest() == 0 ? 0 : 1;
     if (argList[0].Equals("arts-selftest", StringComparison.OrdinalIgnoreCase))
@@ -164,6 +165,7 @@ try
         "port-maps" => DarkSign.Porter.Maps.MapPorter.Run(ctx, argList[1..]),
         "port-enemies" => DarkSign.Porter.Enemies.ChrPort.Run(ctx),
         "drops-plan" => DarkSign.Porter.Enemies.DropPort.Plan(ctx),
+        "goods-plan" => GoodsPort.Plan(ctx),
         "rings-plan" => RingPlan.Run(ctx),
         "armour-plan" => ArmourPort.PlanCommand(ctx),
         "enemy-diag" => DarkSign.Porter.Enemies.EnemyDiag.Run(ctx, argList[1..]),

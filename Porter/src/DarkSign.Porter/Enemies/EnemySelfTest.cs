@@ -143,6 +143,25 @@ public static class EnemySelfTest
         Check("an Elden Ring entry's file: its own, the one it borrows, none when it plays another entry",
             ChrPort.ErHkx(moveTae.Animations[1], 0) == (0, 20) && ChrPort.ErHkx(moveTae.Animations[0], 0) == (0, 20) && ChrPort.ErHkx(moveTae.Animations[2], 0) is null);
 
+        // Graph clips with no animation (the Giant Serpent-man's idle 0, 1.0.753): DS3's move of the same ID gets a file
+        // and an entry; a section clip plays DS3's base move of its ID; a clip DS3 has no move of stays empty (no stand-in).
+        var graphTae = new TAE { Format = TAE.TAEFormat.SDT, Animations = [] };
+        graphTae.Animations.Add(new TAE.Animation(3000, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003000.hkt") { Events = [] });
+        var graphBnd = new BND4();
+        var carrierFile = new BinderFile(Binder.FileFlags.Flag1, 3000, "N:\\GR\\data\\INTERROOT_win64\\chr\\c7000\\hkx\\a000_003000.hkx", [1, 2, 3]);
+        graphBnd.Files.Add(carrierFile);
+        var graphResult = ChrGraphClips.AddDs3Moves(graphTae, [(0, 0), (0, 3000), (2, 0), (0, 43000), (3, 3000)],
+            new HashSet<(int, int)> { (0, 3000) }, new HashSet<(int, int)> { (0, 0), (0, 3000), (0, 20) }, [(graphBnd, carrierFile, 3000)]);
+        var idleFile = graphBnd.Files.FirstOrDefault(f => f.Name.EndsWith("a000_000000.hkx"));
+        var sectionIdle = graphTae.Animations.FirstOrDefault(a => a.ID == 2_000_000);
+        var sectionAttack = graphTae.Animations.FirstOrDefault(a => a.ID == 3_003_000);
+        Check("graph clips with no animation: DS3's idle 0 gets its own file and entry, a002_000000 and a003_003000 play DS3's base move of their ID, 43000 (no DS3 move) stays empty",
+            graphResult.Files.SequenceEqual([(0, 0)]) && idleFile is { ID: 0 } && graphTae.Animations.Any(a => a.ID == 0 && a.MiniHeader is TAE.Animation.AnimMiniHeader.Standard { ImportsHKX: false })
+            && sectionIdle?.MiniHeader is TAE.Animation.AnimMiniHeader.Standard { ImportsHKX: true, ImportHKXSourceAnimID: 0 }
+            && sectionAttack?.MiniHeader is TAE.Animation.AnimMiniHeader.Standard { ImportsHKX: true, ImportHKXSourceAnimID: 3000 }
+            && graphResult.Unmatched.SequenceEqual([(0, 43000)]) && !graphTae.Animations.Any(a => a.ID == 43000)
+            && ChrPort.ErHkx(sectionIdle, 0) == (0, 0));
+
         // The body of a character whose model isn't ported: by kind, never wildlife (the Undead Settlement's
         // Overgrown Skeletons were deer on 1.0.271: the deer shared the most bone names with them).
         var deer = new EnemyPort.ErEnemy("c6010", 60100000, 60100000, "Deer", false, "test");

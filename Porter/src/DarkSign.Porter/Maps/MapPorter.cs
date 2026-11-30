@@ -1399,8 +1399,21 @@ public static class MapPorter
         try
         {
             var maps = new List<MSB3>();
+            var scripted = new List<(MapId, MSB3, EMEVD)>();
             foreach (var slot in MapSlots.All.Where(s => !s.Probe && ds3.Contains(MsbPath(s.Ds3))))
-                maps.Add(MSB3.Read(ds3.Read(MsbPath(slot.Ds3))));
+            {
+                var msb = MSB3.Read(ds3.Read(MsbPath(slot.Ds3)));
+                maps.Add(msb);
+                try
+                {
+                    if (ds3.Contains(MapEvents.ScriptPath(slot.Ds3)))
+                        scripted.Add((slot.Ds3, msb, EMEVD.Read(ds3.Read(MapEvents.ScriptPath(slot.Ds3)))));
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    report.AppendLine($"  note: DS3 script of {slot.Ds3} unreadable ({ex.Message}); its scripted ladders and bridges are not known to the object port");
+                }
+            }
             PARAM? objectParam = null;
             try { objectParam = ctx.LoadParams(PorterGame.DarkSouls3).Get("ObjectParam"); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { report.AppendLine($"  note: DS3 ObjectParam unavailable ({ex.Message}); no object gets collision"); }
@@ -1408,7 +1421,7 @@ public static class MapPorter
             PARAM? objActParam = null;
             try { objActParam = ctx.LoadParams(PorterGame.DarkSouls3).Get("ObjActParam"); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { report.AppendLine($"  note: DS3 ObjActParam unavailable ({ex.Message}); doors and levers move only by script"); }
-            return _objects = new ObjectPort(ctx, ds3, er, models.Fresh(), method, maps, objectParam, MapCollisions.LastTemplate)
+            return _objects = new ObjectPort(ctx, ds3, er, models.Fresh(), method, maps, objectParam, MapCollisions.LastTemplate, scripted)
             {
                 Ds3ObjActParam = objActParam,
             };
@@ -1926,6 +1939,8 @@ public static class MapPorter
         {
             setupNote = $"DS3 setup: FAILED ({ex.Message}); DS3's new-game flags stay off";
         }
+        // The Smithing Choice item's events (UpgradeChoice): pairs from port-weapons' goods port.
+        var upgradeNote = UpgradeChoice.AddTo(common, ctx);
         // The rest of DS3's common.emevd (Ds3Common): rewards, covenants, endings and the like, in a DS3 run only.
         string commonNote;
         try
@@ -1961,6 +1976,6 @@ public static class MapPorter
                + $"{arenas.Count} boss arena warps ({string.Join(", ", arenas.Select(a => $"{a.Name} flag {BossArenas.RequestFlag(a.Index)}"))}); "
                + $"{cutscenes.Count} F1 cutscene events ({string.Join(", ", cutscenes.Select(c => $"{c.ErName} {c.Label} flag {CutsceneMenu.RequestFlag(c.Index)}"))})"
                + $"; {respawnWarps} warps into ported maps clear the respawn flag {BonfireRespawn.FollowsFlag} first"
-               + "\n  " + setupNote + "\n  " + commonNote + "\n  " + statesNote;
+               + "\n  " + setupNote + "\n  " + commonNote + "\n  " + upgradeNote + "\n  " + statesNote;
     }
 }

@@ -254,8 +254,8 @@ public static class MapStates
     /// <summary>First map-local number tried for parts that need an entity ID DS3 didn't give them.</summary>
     public const int FirstNewLocal = 9000;
 
-    /// <summary>Where the new numbers stop: 9700+ are map sound zones, respawn and bonfire events and arena points.</summary>
-    public const int LastNewLocal = 9700;
+    /// <summary>Where the new numbers stop: 9600+ are script pose copies (ScriptPoses), map sound zones, respawn and bonfire events and arena points.</summary>
+    public const int LastNewLocal = 9600;
 
     /// <summary>
     /// The parts and effect regions of <paramref name="ds3"/> that switch with its ceremony, each with the Elden Ring

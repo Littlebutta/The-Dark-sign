@@ -85,6 +85,9 @@ public static class EffectSelfTest
                 failures++;
         }
         const PARAMDEF.DefType S32 = PARAMDEF.DefType.s32, U8 = PARAMDEF.DefType.u8, S8 = PARAMDEF.DefType.s8, F32 = PARAMDEF.DefType.f32, S16 = PARAMDEF.DefType.s16;
+        GoodsPort.SelfTest((ok, what) => Check(ok, what));
+        UpgradeChoice.SelfTest((ok, what) => Check(ok, what));
+        WeaponUpgrades.SelfTest((ok, what) => Check(ok, what));
 
         // Visual rows.
         var ds3Vfx = Param([("midstSfxId", S32), ("InitSfxId", S32), ("finishSfxId", S32), ("midstSeId", S32), ("midstDmyId", S16), ("effectType", U8),

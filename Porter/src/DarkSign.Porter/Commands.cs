@@ -289,6 +289,19 @@ public static class Commands
         // The other DS3 items (goods, rings, armour, spells): after the weapon effects, whose port they share.
         items.SpEffects = spEffects;
         ItemPorts.Run(items);
+        // DS3's titanite paths on the ported weapons, once the goods port has made the titanite rows.
+        try
+        {
+            using var _ = Timing.Stage("weapon upgrades");
+            var goods = new Dictionary<int, int>();
+            foreach (var g in items.PortedItems.Where(g => g.Kind == Enemies.DropPort.Kind.Goods))
+                goods.TryAdd(g.Ds3, g.Er);
+            Console.WriteLine(WeaponUpgrades.Apply(plans, ds3, erWeapons, ds3Store, erStore, goods));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Console.WriteLine($"weapon upgrades: failed, ported weapons keep their template's smithing stones ({e.GetType().Name}: {e.Message})");
+        }
         // The shop after the item ports: Kalé's new lineup carries the ported weapons and spells.
         try
         {

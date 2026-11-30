@@ -284,10 +284,19 @@ public static partial class ModValidate
             if (binder.Files.Zip(binder.Files.Skip(1)).FirstOrDefault(p => p.First.ID >= p.Second.ID) is { First: not null } bad)
                 r.Error($"{name}: binder IDs out of order at {bad.First.ID} >= {bad.Second.ID} (a binder entry out of ID order hung the game at load)");
 
-        if (anims is not null && anims.Files.Count > ClipBudget.AnimFileLimit)
-            r.Error($"chr\\c0000_a9x.anibnd.dcx holds {anims.Files.Count} files; Elden Ring closes at startup above {ClipBudget.AnimFileLimit} (see ClipBudget.AnimFileLimit)");
-        else if (anims is not null)
-            r.Info($"c0000_a9x: {anims.Files.Count} files of {ClipBudget.AnimFileLimit} the game takes");
+        // The ported animations spread over c0000_a9x and the base game's other player binders (PlayerAnimBinders):
+        // each is held to the limit, and an animation counts as present in any of them.
+        var overflow = PlayerAnimBinders.Overflow.Select(ItemText.Leaf).Select(leaf => (Leaf: leaf, Bnd: Binder("chr", leaf)))
+            .Where(o => o.Bnd is not null).ToList();
+        foreach (var (leaf, bnd) in (anims is null ? [] : new[] { (Leaf: "c0000_a9x.anibnd.dcx", Bnd: anims) }).Concat(overflow))
+        {
+            if (bnd!.Files.Count > ClipBudget.AnimFileLimit)
+                r.Error($"chr\\{leaf} holds {bnd.Files.Count} files; Elden Ring closes at startup above {ClipBudget.AnimFileLimit} per binder (see ClipBudget.AnimFileLimit)");
+            else
+                r.Info($"{leaf}: {bnd.Files.Count} files of {ClipBudget.AnimFileLimit} the game takes");
+            if (bnd != anims && bnd.Files.Zip(bnd.Files.Skip(1)).FirstOrDefault(p => p.First.ID >= p.Second.ID) is { First: not null } unordered)
+                r.Error($"{leaf}: binder IDs out of order at {unordered.First.ID} >= {unordered.Second.ID}");
+        }
 
         var portedSounds = new List<(int Section, int Animation, int Kind, int Id)>();
         var portedEffects = new List<(int Section, int Animation, int Id)>();
@@ -298,7 +307,7 @@ public static partial class ModValidate
                 .Select(f => (Leaf: ItemText.Leaf(f.Name), File: f))
                 .Where(x => int.TryParse(x.Leaf[1..^4], out _))
                 .GroupBy(x => int.Parse(x.Leaf[1..^4])).ToDictionary(g => g.Key, g => g.First().File);
-            var animIds = anims.Files.Select(f => f.ID).ToHashSet();
+            var animIds = anims.Files.Concat(overflow.SelectMany(o => o.Bnd!.Files)).Select(f => f.ID).ToHashSet();
             var taeCache = new Dictionary<int, TAE?>();
             TAE? Tae(int section) => taeCache.TryGetValue(section, out var t) ? t
                 : taeCache[section] = taes.TryGetValue(section, out var f) ? TAE.Read(f.Bytes) : null;
@@ -319,13 +328,13 @@ public static partial class ModValidate
                         case TAE.Animation.AnimMiniHeader.Standard { ImportsHKX: true } shared:
                             imports++;
                             if (!animIds.Contains(checked(1_000_000_000 + shared.ImportHKXSourceAnimID)))
-                                r.Error($"a{section:D3}_{anim.ID:D6}: plays the file of {shared.ImportHKXSourceAnimID}, which c0000_a9x doesn't have");
+                                r.Error($"a{section:D3}_{anim.ID:D6}: plays the file of {shared.ImportHKXSourceAnimID}, which no player animation binder in the mod has");
                             break;
                         case TAE.Animation.AnimMiniHeader.Standard:
                             own++;
                             int id = checked(1_000_000_000 + section * 1_000_000 + (int)anim.ID);
                             if (!animIds.Contains(id))
-                                r.Error($"a{section:D3}_{anim.ID:D6}: TAE plays its own animation but c0000_a9x has no file with ID {id}");
+                                r.Error($"a{section:D3}_{anim.ID:D6}: TAE plays its own animation but no player animation binder in the mod has a file with ID {id}");
                             break;
                         case TAE.Animation.AnimMiniHeader.ImportOtherAnim imp:
                             imports++;

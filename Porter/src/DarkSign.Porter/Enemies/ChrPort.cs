@@ -1852,6 +1852,47 @@ public static partial class ChrPort
                 variants.Clear();
             }
 
+        // Clips the behaviour graph plays that the character has no animation for (ChrGraphClips): the template had
+        // them from another character's files, which a ported character no longer reads. Where DS3 has the move under
+        // the same ID, it gets a file of its own (filled below with DS3's clip like every move) and a TAE entry; its
+        // other sections' clips play that file. A clip DS3 has no move of stays as it is: no stand-in move is played.
+        var graphMissing = new List<(int Section, int Id)>();
+        if (stage == Stage.All && plan is not null && plan.Method == Method.Full
+            && binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var clipBehbnd))
+            try
+            {
+                var graphClips = ChrGraphClips.Clips(clipBehbnd.Bnd);
+                var taeFile = anibnds.SelectMany(b => b.Value.Bnd.Files)
+                    .FirstOrDefault(f => f.Name.EndsWith(".tae", StringComparison.OrdinalIgnoreCase) && TaeSection(f.Name) == 0);
+                if (taeFile is not null)
+                {
+                    var tae = TAE.Read(taeFile.Bytes);
+                    var clipFiles = anibnds.SelectMany(b => b.Value.Bnd.Files.Select(f => (b.Value.Bnd, File: f, Leaf: ItemText.Leaf(f.Name).ToLowerInvariant())))
+                        .Where(p => AnimLeaf().IsMatch(p.Leaf)).Select(p => (p.Bnd, p.File, Key: LeafKey(p.Leaf))).ToList();
+                    var carriers = clipFiles.Where(p => p.Key.Item1 == 0 && !TemplateAdditive.GetOrAdd((templateChr, ItemText.Leaf(p.File.Name).ToLowerInvariant(), p.File.Bytes.Length), _ =>
+                    {
+                        try { return AnimPort.IsAdditive(p.File.Bytes, Compendium(p.Bnd) ?? compendium); }
+                        catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
+                    })).Select(p => (p.Bnd, p.File, p.Key.Item2)).ToList();
+                    var result = ChrGraphClips.AddDs3Moves(tae, graphClips, clipFiles.Select(p => p.Key).ToHashSet(), wholeKeys, carriers);
+                    graphMissing = result.Unmatched;
+                    if (result.Files.Count + result.Borrowed.Count > 0)
+                    {
+                        taeFile.Bytes = tae.Write();
+                        notes.Add($"clips the behaviour plays that the template had from another character's files: {result.Files.Count} DS3 moves of the same ID given their own file"
+                                  + (result.Files.Count > 0 ? $" ({ChrGraphClips.Summary(result.Files)})" : "")
+                                  + (result.Borrowed.Count > 0 ? $", {result.Borrowed.Count} section clips play DS3's base move of the same ID" : "")
+                                  + (graphMissing.Count > 0 ? $"; {graphMissing.Count} have no DS3 move of their ID and stay empty: {ChrGraphClips.Summary(graphMissing)}" : ""));
+                    }
+                    else if (graphMissing.Count > 0)
+                        notes.Add($"clips the behaviour plays that the template had from another character's files: {graphMissing.Count} have no DS3 move of their ID and stay empty: {ChrGraphClips.Summary(graphMissing)}");
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                notes.Add($"behaviour clips with no animation: left as they were ({Describe(ex)})");
+            }
+
         int replaced = 0, failed = 0, filled = 0, kept = 0, additive = 0;
         var durations = new Dictionary<(int, int), (float Ds3, float Er)>();
         var chosen = new Dictionary<(int, int), (int, int)>();
