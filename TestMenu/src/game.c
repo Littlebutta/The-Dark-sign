@@ -278,6 +278,12 @@ static uintptr_t player_game_data(void)
     return pgd;
 }
 
+uintptr_t dks_player_game_data(void)
+{
+    dks_scan_game();
+    return g_game_data_man_slot ? player_game_data() : 0;
+}
+
 DksResult dks_give_item(uint32_t id, int quantity)
 {
     dks_scan_game();
