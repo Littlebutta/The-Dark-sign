@@ -248,6 +248,12 @@ cut in 1.0.383) and the Painted World's Stone_Standard walls (103 pieces lost). 
 `--tint-materials` test showed them blue), not overlays. So one-layer meshes are drawn whole and solid by default;
 two-layer meshes are still split by layer.
 
+**The tints are checkerboards (`--tint-materials`, `--tint-plain`).** Each tint is a 64x64 checker of its colour and
+black (8 squares per texture repeat), so a screenshot shows both the family (colour: the texture is bound) and whether
+the surface's texture coordinates vary (squares; one flat colour means every pixel reads the same texel).
+`--tint-plain` also draws every other DS3 material in a teal checker, for surfaces like Firelink's side tunnel walls
+(m40_00_wall_012, plain `M[ARSN]_l`) that look flat grey while the floor on the same template looks right.
+
 **A shadow-only FLVER no longer takes its binder with it.** Many DS3 binders (Undead Settlement's m002050 trees, 354
 placements, m002610/m002620 hanging corpses, m003200 iron cages) hold a second FLVER with only an `M[Shadow]` caster.
 That FLVER converts to nothing, and up to 1.0.383 the "only effect, decal, water or shadow meshes" error dropped the

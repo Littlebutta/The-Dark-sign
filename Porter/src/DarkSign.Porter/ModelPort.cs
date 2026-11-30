@@ -437,15 +437,26 @@ public static class ModelPort
     public static byte[] FlatNormalDds() => SolidDxt1(0x8410);
 
     /// <summary>A 4x4 DXT1 texture of one colour (R5G6B5).</summary>
-    public static byte[] SolidDxt1(ushort rgb565)
+    public static byte[] SolidDxt1(ushort rgb565) => Dxt1(4, (_, _) => rgb565);
+
+    /// <summary>
+    /// A 64x64 DXT1 checkerboard: 8x8 squares of the colour and black (8 squares per texture repeat). Diagnostic: a
+    /// surface drawn with it shows its colour (the texture is bound) and squares (its texture coordinates vary); one
+    /// flat colour means every pixel reads the same texel.
+    /// </summary>
+    public static byte[] CheckerDxt1(ushort rgb565) => Dxt1(64, (bx, by) => ((bx / 2 + by / 2) & 1) == 0 ? rgb565 : (ushort)0);
+
+    /// <summary>A square DXT1 texture, one mip, each 4x4 block a single colour (R5G6B5) from block column/row.</summary>
+    private static byte[] Dxt1(int size, Func<int, int, ushort> block)
     {
         using var ms = new MemoryStream();
         using var w = new BinaryWriter(ms);
+        int blocks = size / 4;
         w.Write(Encoding.ASCII.GetBytes("DDS "));
         w.Write(124);                          // header size
         w.Write(0x1 | 0x2 | 0x4 | 0x1000 | 0x80000); // caps | height | width | pixelformat | linearsize
-        w.Write(4); w.Write(4);                // height, width
-        w.Write(8);                            // linear size: one DXT1 block
+        w.Write(size); w.Write(size);          // height, width
+        w.Write(blocks * blocks * 8);          // linear size: 8 bytes per DXT1 block
         w.Write(0); w.Write(1);                // depth, mip count
         for (int i = 0; i < 11; i++) w.Write(0);
         w.Write(32); w.Write(0x4);             // pixel format: size, FOURCC
@@ -453,8 +464,13 @@ public static class ModelPort
         for (int i = 0; i < 5; i++) w.Write(0);
         w.Write(0x1000);                       // caps: texture
         for (int i = 0; i < 4; i++) w.Write(0);
-        w.Write(rgb565); w.Write(rgb565);      // both endpoints the colour (0x8410 = R5G6B5 16, 32, 16)
-        w.Write(0);                            // every pixel the first endpoint
+        for (int by = 0; by < blocks; by++)
+            for (int bx = 0; bx < blocks; bx++)
+            {
+                var c = block(bx, by);
+                w.Write(c); w.Write(c);        // both endpoints the colour (0x8410 = R5G6B5 16, 32, 16)
+                w.Write(0);                    // every pixel the first endpoint
+            }
         return ms.ToArray();
     }
 
