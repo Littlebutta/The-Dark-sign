@@ -146,11 +146,19 @@ public sealed class SpEffectPort
     public IReadOnlyDictionary<int, int> TalismanStates { get; set; } = new Dictionary<int, int>();
 
     /// <summary>stateInfo -> the lowest Elden Ring effect a talisman (EquipParamAccessory refId / residentSpEffectId) gives with it.</summary>
-    public static Dictionary<int, int> TalismanStatesOf(PARAM erAccessories, PARAM erEffects, int below)
+    public static Dictionary<int, int> TalismanStatesOf(PARAM erAccessories, PARAM erEffects, int below) =>
+        EquipStatesOf(erAccessories, erEffects, below, "refId", "residentSpEffectId1", "residentSpEffectId2", "residentSpEffectId3", "residentSpEffectId4");
+
+    /// <summary>
+    /// stateInfo -> the lowest Elden Ring effect an equipment row below <paramref name="below"/> gives with it through
+    /// <paramref name="fields"/> (talismans: refId/residentSpEffectId1-4; armour: residentSpEffectId/2/3, where the
+    /// Briar set's 6021000-6021030 carry DS3's Thorns states 123-126).
+    /// </summary>
+    public static Dictionary<int, int> EquipStatesOf(PARAM erEquipment, PARAM erEffects, int below, params string[] fields)
     {
         var result = new Dictionary<int, int>();
-        foreach (var acc in erAccessories.Rows.Where(r => r.ID < below))
-            foreach (var field in new[] { "refId", "residentSpEffectId1", "residentSpEffectId2", "residentSpEffectId3", "residentSpEffectId4" })
+        foreach (var acc in erEquipment.Rows.Where(r => r.ID < below))
+            foreach (var field in fields)
                 if (ParamDefaults.Int(acc, field) is > 0 and var effect && erEffects[effect] is { } row && ParamDefaults.Int(row, "stateInfo") is > 0 and var state)
                     if (!result.TryGetValue(state, out var have) || effect < have)
                         result[state] = effect;

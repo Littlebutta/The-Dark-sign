@@ -92,9 +92,15 @@ public sealed class ArmourPort
                 continue;
             }
             string? name = null;
-            bool wearable = ds3Names is not null
+            bool named = ds3Names is not null
                 ? ds3Names.TryGetValue(row.ID, out name) && !string.IsNullOrWhiteSpace(name)
-                : row.ID >= 1_000_000 && Num(row, "weight") > 0 && !string.IsNullOrWhiteSpace(row.Name);
+                : !string.IsNullOrWhiteSpace(row.Name);
+            // A piece the player can own has an icon and a weight in DS3. DS3's text also names the looks of its people
+            // and enemies (Kirk's Armor of Thorns 201000: model 1110, no icon, weight 0), and up to 1.0.792 those were
+            // listed too, beside the real piece under the same name: the F1 menu's first "Armor of Thorns" was Kirk's,
+            // with no icon, no stats and another model.
+            bool wearable = named && Num(row, "weight") > 0
+                && (PeopleArmour.Cell(row, "iconIdM") > 0 || PeopleArmour.Cell(row, "iconIdF") > 0);
             plan._pieces.Add(new Piece
             {
                 Ds3Id = row.ID, Category = category, Ds3Model = model, NewModel = plan._models[model],
@@ -330,35 +336,56 @@ public sealed class ArmourPort
     }
 
     /// <summary>
-    /// DS3's equipped effects (residentSpEffectId1-3: the Thorns set's roll damage, the Symbol of Avarice, the Crown
-    /// of Dusk ...) ported as the weapons' are and named by the rows; returns the report line.
+    /// DS3's equipped effects (residentSpEffectId1-3: the Symbol of Avarice, the Crown of Dusk ...) ported as
+    /// the rings' are (<see cref="SpEffectPort.PortEquipped"/>) and named by the rows; returns the report line.
     /// </summary>
-    public string ApplyEffects(SpEffectPort effects, PARAM ds3Protector, PARAM erProtector)
+    public string ApplyEffects(SpEffectPort effects, PARAM ds3Protector, PARAM erProtector, PARAM? erEffects = null)
     {
         int set = 0, lost = 0;
-        foreach (var piece in _pieces.Where(p => p.Wearable && p.HasRow))
+        // A DS3 effect in a special state Elden Ring armour also uses starts from Elden Ring's armour row with that
+        // state, DS3's values on top (as the rings start from talismans). The Thorns set (DS3 6310-6313: stateInfo
+        // 123-126, physAtkPower 18/25/18/18) is Elden Ring's Briar set (6021000-6021030: the same states and
+        // physicsAttackPower), whose state makes the game deal that attack power on a roll or landing through the
+        // "Thorns" behaviours 400-442 both regulations keep (BehaviorParam_PC 404 -> AtkParam_Pc 204). Same for any
+        // other DS3 armour state Elden Ring armour shares.
+        var talismans = effects.TalismanStates;
+        if (erEffects is not null)
         {
-            var source = ds3Protector[piece.Ds3Id]!;
-            var row = erProtector[piece.NewId]!;
-            var ported = new List<int>();
-            foreach (var field in new[] { "residentSpEffectId1", "residentSpEffectId2", "residentSpEffectId3" })
+            var states = new Dictionary<int, int>(talismans);
+            foreach (var (state, er) in SpEffectPort.EquipStatesOf(erProtector, erEffects, PeopleArmour.ProtectorBase, "residentSpEffectId", "residentSpEffectId2", "residentSpEffectId3"))
+                states[state] = er;
+            effects.TalismanStates = states;
+        }
+        try
+        {
+            foreach (var piece in _pieces.Where(p => p.Wearable && p.HasRow))
             {
-                int ds3 = PeopleArmour.Cell(source, field);
-                if (ds3 <= 0)
-                    continue;
-                int er = effects.Port(ds3);
-                if (er > 0)
-                    ported.Add(er);
-                else
+                var source = ds3Protector[piece.Ds3Id]!;
+                var row = erProtector[piece.NewId]!;
+                var ported = new List<int>();
+                foreach (var field in new[] { "residentSpEffectId1", "residentSpEffectId2", "residentSpEffectId3" })
                 {
-                    lost++;
-                    Notes.Add($"{piece.Name}: DS3 effect {ds3} ({effects.Ds3Name(ds3)}) could not be ported; the piece goes without it");
+                    int ds3 = PeopleArmour.Cell(source, field);
+                    if (ds3 <= 0)
+                        continue;
+                    int er = effects.PortEquipped(ds3);
+                    if (er > 0)
+                        ported.Add(er);
+                    else
+                    {
+                        lost++;
+                        Notes.Add($"{piece.Name}: DS3 effect {ds3} ({effects.Ds3Name(ds3)}) could not be ported; the piece goes without it");
+                    }
                 }
+                var targets = new[] { "residentSpEffectId", "residentSpEffectId2", "residentSpEffectId3" };
+                for (int i = 0; i < ported.Count && i < targets.Length; i++)
+                    if (PeopleArmour.SetCell(row, targets[i], ported[i]))
+                        set++;
             }
-            var targets = new[] { "residentSpEffectId", "residentSpEffectId2", "residentSpEffectId3" };
-            for (int i = 0; i < ported.Count && i < targets.Length; i++)
-                if (PeopleArmour.SetCell(row, targets[i], ported[i]))
-                    set++;
+        }
+        finally
+        {
+            effects.TalismanStates = talismans;
         }
         return $"armour effects: {set} equipped effects ported" + (lost > 0 ? $", {lost} not" : "");
     }
@@ -390,7 +417,7 @@ public sealed class ArmourPort
             ChrMaterial.Write(run.Ctx, run.ErArchives, materials);
         Console.WriteLine(plan.Apply(ds3Protector, erProtector));
         if (run.SpEffects is { } effects)
-            try { Console.WriteLine(plan.ApplyEffects(effects, ds3Protector, erProtector)); }
+            try { Console.WriteLine(plan.ApplyEffects(effects, ds3Protector, erProtector, run.Er.Get("SpEffectParam"))); }
             catch (Exception e) when (e is not OutOfMemoryException) { Console.WriteLine($"armour effects: failed, ported armour has no equipped effects ({e.GetType().Name}: {e.Message})"); }
         else
             Console.WriteLine("armour effects: the weapon effects failed, ported armour has no equipped effects");
@@ -462,18 +489,33 @@ public sealed class ArmourPort
             p.Written = true;
         }
         Console.WriteLine(plan.Apply(ds3, er));
+        PARAM? erEffects = null;
+        try
+        {
+            var stores = (Er: ctx.LoadParams(PorterGame.EldenRing), Ds3: ctx.LoadParams(PorterGame.DarkSouls3));
+            erEffects = stores.Er.Get("SpEffectParam");
+            Console.WriteLine(plan.ApplyEffects(new SpEffectPort(stores.Er, stores.Ds3), ds3, er, erEffects));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Console.WriteLine($"armour effects: not tried ({e.GetType().Name}: {e.Message})");
+        }
         foreach (var note in plan.Notes)
             Console.WriteLine("armour: " + note);
         Console.WriteLine($"plan: {plan.WritePlan(ctx)}");
         string[] shown = ["weight", "neutralDamageCutRate", "slashDamageCutRate", "blowDamageCutRate", "thrustDamageCutRate", "magicDamageCutRate", "fireDamageCutRate",
             "thunderDamageCutRate", "darkDamageCutRate", "toughnessCorrectRate", "resistPoison", "resistBlood", "resistCurse", "resistSleep", "sellValue", "defenseMaterial1",
             "defenseMaterialSfx2", "defenseMaterial_Weak1", "equipModelId", "equipModelGender", "iconIdM", "iconIdF", "sortId", "sortGroupId", "useFaceScale", "headEquip", "rarity"];
-        var lines = new List<string> { "id\tname\thides as\tflags off\t" + string.Join('\t', shown) };
+        var lines = new List<string> { "id\tname\thides as\tflags off\t" + string.Join('\t', shown) + "\teffects" };
+        // An equipped effect as "id name (state N, physical attack N)".
+        string Effects(PARAM.Row row) => string.Join("; ", new[] { "residentSpEffectId", "residentSpEffectId2", "residentSpEffectId3" }
+            .Select(f => PeopleArmour.Cell(row, f)).Where(id => id > 0)
+            .Select(id => erEffects?[id] is { } e ? $"{id} {e.Name} (state {ParamDefaults.Int(e, "stateInfo")}, icon {ParamDefaults.Int(e, "iconId")}, physical attack {ParamDefaults.Cell(e, "physicsAttackPower")?.Value})" : $"{id}"));
         foreach (var p in plan._pieces.Where(p => p.Wearable && p.HasRow))
         {
             var row = er[p.NewId]!;
             var hides = PeopleArmour.ProtectorTemplate(er, p.Category, PeopleArmour.Ds3Hides(ds3[p.Ds3Id]!), out var distance);
-            lines.Add($"{p.NewId}\t{p.Name}\t{hides?.Name}\t{distance}\t" + string.Join('\t', shown.Select(f => ParamDefaults.Cell(row, f)?.Value)));
+            lines.Add($"{p.NewId}\t{p.Name}\t{hides?.Name}\t{distance}\t" + string.Join('\t', shown.Select(f => ParamDefaults.Cell(row, f)?.Value)) + "\t" + Effects(row));
         }
         var rowsPath = ctx.WorkPath("reports", "armour-rows.tsv");
         File.WriteAllLines(rowsPath, lines, new UTF8Encoding(false));
