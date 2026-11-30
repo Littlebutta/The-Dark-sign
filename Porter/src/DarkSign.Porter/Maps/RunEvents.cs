@@ -45,7 +45,8 @@ public static class RunEvents
     public static uint WarpEventId(int index) => FlagBlock + 1200 + (uint)index;
     private static bool IsWarpEvent(long id) => id >= FlagBlock + 1200 && id < FlagBlock + 1200 + MaxWarps;
 
-    public sealed record Warp(MapId Map, uint EntityId, int Index);
+    /// <param name="Arrive">Lines run just before the warp (<see cref="MapStates.Enter"/>: the state the map is entered in).</param>
+    public sealed record Warp(MapId Map, uint EntityId, int Index, IReadOnlyList<EMEVD.Instruction>? Arrive = null);
 
     private const byte On = 1, Off = 0, EventFlagType = 0, EndRestart = 1;
 
@@ -68,7 +69,7 @@ public static class RunEvents
     /// <summary>
     /// Adds (or replaces) the run events in common.emevd and starts them from its constructor (event 0).
     /// </summary>
-    public static void AddTo(EMEVD common, MapId host, uint startEntity, ReturnPoint back)
+    public static void AddTo(EMEVD common, MapId host, uint startEntity, ReturnPoint back, IReadOnlyList<EMEVD.Instruction>? arrive = null)
     {
         common.Events.RemoveAll(e => e.ID is StartEventId or LeaveEventId or AutoStartEventId or ReturnRespawnEventId);
         foreach (var e in common.Events.Where(e => e.ID == 0))
@@ -78,6 +79,7 @@ public static class RunEvents
         start.Instructions.Add(WaitForFlag(StartDs3Request));
         start.Instructions.Add(SetFlag(StartDs3Request, Off));
         start.Instructions.Add(SetFlag(Ds3RunActive, On));
+        start.Instructions.AddRange(arrive ?? []);
         start.Instructions.Add(WarpPlayer(host, startEntity));
         start.Instructions.Add(WaitSeconds(1));
         start.Instructions.Add(EndAndRestart());
@@ -157,6 +159,7 @@ public static class RunEvents
             e.Instructions.Add(WaitForFlag(WarpRequestFlag(w.Index)));
             e.Instructions.Add(SetFlag(WarpRequestFlag(w.Index), Off));
             e.Instructions.Add(SetFlag(Ds3RunActive, On));
+            e.Instructions.AddRange(w.Arrive ?? []);
             e.Instructions.Add(WarpPlayer(w.Map, w.EntityId));
             e.Instructions.Add(WaitSeconds(1));
             e.Instructions.Add(EndAndRestart());

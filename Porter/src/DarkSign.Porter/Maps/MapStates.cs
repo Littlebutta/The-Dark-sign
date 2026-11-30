@@ -428,6 +428,55 @@ public static class MapStates
         return added.Count == 0 ? "map states: no map switches state" : $"map states: {added.Count} state events in common.emevd: {string.Join("; ", added)}";
     }
 
+    // ---- entering a map ----
+
+    /// <summary>
+    /// The lines a warp into <paramref name="ds3"/> runs first so the map loads in <paramref name="ceremony"/>: every
+    /// state flag off, that ceremony's on (none for ceremony 0), no request left over. Empty when the ceremony is -1
+    /// ("keep the state", most of DS3's bonfires) or the map doesn't switch.
+    /// <para>DS3 sets a map's state on the way in: its bonfire warps carry one (BonfireWarpParam CeremonyId: Firelink
+    /// Shrine 0, the Untended Graves 10), and common event 231 puts m40 in ceremony 10 (the Untended Graves) whenever the
+    /// player loads outside it, so every way back to Firelink resets it. Up to 1.0.824 no warp did: after the first trip
+    /// out of m40 the map stayed in the Untended Graves state, whose load event turns off every part of Firelink's
+    /// state, so the Fire Keeper and every Firelink person stood there loaded but switched off (invisible), and the
+    /// Untended Graves' enemies stood in Firelink.</para>
+    /// </summary>
+    public static List<EMEVD.Instruction> Enter(MapId ds3, int ceremony)
+    {
+        if (ceremony < 0 || For(ds3) is not { Switches: true } info || !Fits(info) || !info.Reachable.Contains(ceremony))
+            return [];
+        var (sFirst, sLast) = StateFlags(info);
+        var (rFirst, rLast) = RequestFlags(info);
+        var lines = new List<EMEVD.Instruction> { BatchSet(sFirst, sLast, Off) };
+        if (ceremony != 0)
+            lines.Add(SetFlag(StateFlag(info, ceremony), On));
+        lines.Add(BatchSet(rFirst, rLast, Off));
+        return lines;
+    }
+
+    /// <summary>
+    /// The state a warp to the map's start point (F1 map warp, run start) enters it in: that of the map's first
+    /// bonfire row that names one (DS3's row order: m40's first is Firelink Shrine, 0), else -1 (keep).
+    /// </summary>
+    public static int StartCeremony(IEnumerable<Bonfires.Ds3Row> rows, MapId ds3) =>
+        rows.Where(r => r.Ceremony >= 0 && r.Entity > 0 && ds3.OwnsDs3Id(r.Entity)).OrderBy(r => r.Id).Select(r => r.Ceremony).DefaultIfEmpty(-1).First();
+
+    /// <summary>
+    /// The state a boss warp enters the map in: the first reachable ceremony that shows the boss's part, when some
+    /// don't (m40: Iudex Gundyr 0, Champion Gundyr 10); -1 when every state shows it or the map doesn't switch.
+    /// </summary>
+    public static int BossCeremony(MSB3 ds3Msb, MapId ds3, IEnumerable<int> bossEntities)
+    {
+        if (For(ds3) is not { Switches: true } info)
+            return -1;
+        var ids = bossEntities.ToHashSet();
+        var part = ds3Msb.Parts.Enemies.FirstOrDefault(e => ids.Contains(e.EntityID));
+        if (part is null)
+            return -1;
+        var shown = info.ShownIn(part.MapStudioLayer);
+        return shown.Count > 0 && shown.Count < info.Reachable.Count ? shown[0] : -1;
+    }
+
     // ---- converting DS3's ceremony lines (EventPort) ----
 
     /// <summary>
