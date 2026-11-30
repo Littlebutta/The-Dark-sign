@@ -33,6 +33,9 @@ public sealed class ParamStore
 
     public IEnumerable<string> ParamNames => _files.Keys;
 
+    /// <summary>The named param file as the regulation holds it (for params Paramdex has no def for), or null.</summary>
+    public byte[]? RawFile(string name) => _files.TryGetValue(name, out var file) ? file.Bytes.ToArray() : null;
+
     /// <summary>The named param (e.g. "EquipParamWeapon") with its def applied, or null if the game has none.</summary>
     public PARAM? Get(string name)
     {

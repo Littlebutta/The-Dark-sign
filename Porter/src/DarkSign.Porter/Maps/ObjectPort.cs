@@ -422,10 +422,12 @@ public sealed class ObjectPort
         var nextInstance = new Dictionary<string, int>();
         int placed = 0, leftOut = 0, withCollision = 0, otherState = 0;
         var failures = new Dictionary<string, int>();
-        var layerOk = MsbPort.BaseLayerMeans(ds3);
+        // Every state of the map DS3's scripts switch it to (MapStates); the parts that switch carry an entity ID.
+        var layers = MapStates.Layers(ds3, ds3Id);
+        var states = MapStates.Plan(ds3, ds3Id, erId);
         foreach (var src in ds3.Parts.Objects)
         {
-            if (MsbPort.OtherState(src, layerOk))
+            if (MsbPort.OtherState(src, layers))
             {
                 otherState++;
                 continue;
@@ -440,6 +442,7 @@ public sealed class ObjectPort
             }
             var part = NewPart();
             MsbPort.CopyCommon(src, part, ds3Id, erId);
+            part.EntityID = MapStates.EntityFor(states, MapStates.Kind.Asset, src.Name, part.EntityID);
             MsbPort.ApplyPieceGroups(part.Unk1);
             var model = asset.PlacedModel;
             var instance = nextInstance.GetValueOrDefault(model, 9000);
@@ -521,7 +524,7 @@ public sealed class ObjectPort
         if (objActs)
             notes.Add(PlaceObjActs(ds3, msb, ds3Id, erId, partNames, placedAssets));
         if (otherState > 0)
-            notes.Add($"{otherState} object parts left out: they belong to another state of the map (off DS3's layer bit 0, e.g. the Untended Graves)");
+            notes.Add($"{otherState} object parts left out: they belong to another state of the map, on no layer of a state DS3's scripts put the map in");
         if (placedAssets.Values.Count(a => a.Pose >= 0) is var posedParts and > 0)
             notes.Add($"{posedParts} object parts (corpses) in their DS3 pose, on {placedAssets.Values.Where(a => a.Pose >= 0).Select(a => a.Name).Distinct().Count()} posed models");
         return new Result(placed, ds3.Parts.Objects.Select(o => o.ModelName).Distinct(StringComparer.OrdinalIgnoreCase).Count(m => lookup(m)?.Converted == true),

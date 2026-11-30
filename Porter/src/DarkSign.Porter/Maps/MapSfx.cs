@@ -156,7 +156,8 @@ public static class MapSfx
     /// </summary>
     public static Result Convert(MSB3 ds3, MSBE msb, MapId ds3Id, MapId erId, IReadOnlyDictionary<int, int> converted)
     {
-        bool layerOk = MsbPort.BaseLayerMeans(ds3);
+        uint layers = MapStates.Layers(ds3, ds3Id);
+        var states = MapStates.Plan(ds3, ds3Id, erId);
         int otherState = 0;
         msb.Regions.SFX.RemoveAll(r => r.Name.StartsWith(NamePrefix, StringComparison.Ordinal));
         var taken = msb.Regions.GetEntries().Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
@@ -165,7 +166,7 @@ public static class MapSfx
         int added = 0;
         foreach (var src in Sources(ds3))
         {
-            if (layerOk && (src.MapStudioLayer & 1) == 0)
+            if (MapStates.LeftOut(src.MapStudioLayer, layers))
             {
                 otherState++;
                 continue;
@@ -191,7 +192,7 @@ public static class MapSfx
                 UnkE08 = 255,
                 UnkS04 = 0,
                 UnkS0C = -1,
-                EntityID = src.EntityID > 0 ? (uint)ds3Id.MoveEntity(src.EntityID, erId) : 0,
+                EntityID = MapStates.EntityFor(states, MapStates.Kind.Sfx, src.Name, src.EntityID > 0 ? (uint)ds3Id.MoveEntity(src.EntityID, erId) : 0),
                 EffectID = effect,
                 StartDisabled = src.StartDisabled ? 1 : 0,
             });
@@ -217,7 +218,7 @@ public static class MapSfx
             var result = Convert(ds3Msb, msb, slot.Ds3, slot.Er, converted);
             File.WriteAllBytes(path, DCX.Compress(msb.Write(), compression));
             lines.Add($"map effects: {slot.Ds3} -> {slot.Er}: {result.Added} SFX regions added" +
-                      (result.OtherState == 0 ? "" : $", {result.OtherState} of another state of the map left out (off DS3's layer bit 0)") +
+                      (result.OtherState == 0 ? "" : $", {result.OtherState} on no layer of a state DS3's scripts put the map in left out") +
                       (result.Missing == 0 ? "" : $", {result.Missing} left out (effects not converted: " +
                           string.Join(", ", result.MissingByEffect.OrderByDescending(k => k.Value).Take(12).Select(k => $"{k.Key} x{k.Value}")) + ")"));
         }

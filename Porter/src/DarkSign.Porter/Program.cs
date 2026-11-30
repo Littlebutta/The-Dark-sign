@@ -39,6 +39,7 @@ const string Usage = """
       goods-plan                   dry run of the DS3 goods port on the game files (Work\\reports\\goods-port.tsv; nothing written to the mod)
       chr-survey <DS3|ER> <chr id>...  report an enemy's files, binders, AI scripts and params (enemy port step 1)
       map-selftest                 offline checks of the map porter (no game files needed)
+      map-states                   DS3 map states (ceremonies): which each map's scripts use, and the parts that switch (read only)
       sound-selftest               offline checks of how ported sounds are added to a Wwise bank (no game files needed)
       texture-selftest             offline checks of the DS3 reflectance -> Elden Ring metallic texture conversion and hidden weapon parts
       timing-selftest              offline checks that ported moves' combo/cancel windows don't cut DS3 swings short
@@ -151,6 +152,7 @@ try
         "extract" when argList.Count >= 3 => Commands.Extract(ctx, PorterGame.Parse(argList[1]), argList[2..]),
         "unpack-mod" when argList.Count >= 2 => Commands.UnpackMod(ctx, argList[1..]),
         "cutscene-warp-points" => Commands.CutsceneWarpPoints(ctx),
+        "map-states" => Commands.MapStatesReport(ctx),
         "inventory" => Commands.Inventory(ctx),
         "dump-param" when argList.Count >= 3 =>
             Commands.DumpParam(ctx, PorterGame.Parse(argList[1]), argList[2], argList[3..]),

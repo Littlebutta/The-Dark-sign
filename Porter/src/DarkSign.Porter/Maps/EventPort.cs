@@ -70,6 +70,9 @@ public sealed class EventPort
     /// <summary>The DS3 map whose script is being converted (null: common_func), for the music lines that name a track by ID.</summary>
     public MapId? MusicMap { get; set; }
 
+    /// <summary>The DS3 map whose own script is being converted (null for common events): "Set Current Map Ceremony" names it.</summary>
+    public MapId? ScriptMap { get; set; }
+
     /// <summary>
     /// The posed objects scripts move (<see cref="ScriptPoses"/>): DS3 entity and animation of a "Force Animation
     /// Playback" or "Reproduce Object Animation" line -> the Elden Ring event that swaps in that pose's copy, or null
@@ -102,6 +105,8 @@ public sealed class EventPort
         public int SpEffectsMoved, SpEffectsKept;
         /// <summary>DS3 ActionButtonParam IDs pointed at their Elden Ring copies.</summary>
         public int ActionButtonsMoved;
+        /// <summary>DS3 map ceremony lines converted to the map state flags (MapStates).</summary>
+        public int CeremonyLines;
         /// <summary>Map events started in several slots whose run-once flags were placed together in the saved ranges.</summary>
         public int EventSlotRanges;
         /// <summary>
@@ -132,6 +137,7 @@ public sealed class EventPort
                 + (SpEffectsKeptIds.Count == 0 ? "" : $" ({string.Join(" ", SpEffectsKeptIds.Take(12))})"))
             + (CutscenesPlayed + CutscenesLeftOut == 0 ? "" : $", cutscenes: {CutscenesPlayed} lines play a ported cutscene, {CutscenesLeftOut} left out"
                 + (CutscenesLeftOutIds.Count == 0 ? "" : $" ({string.Join(" ", CutscenesLeftOutIds.Take(12))})"))
+            + (CeremonyLines == 0 ? "" : $", {CeremonyLines} map state (ceremony) lines")
             + (BrokenRanges == 0 ? "" : $", {BrokenRanges} flag range lines NOT consecutive")
             + (Unconverted.Count == 0 ? "" : "; not converted: " + string.Join(", ",
                 Unconverted.OrderByDescending(u => u.Value).Take(12).Select(u => $"{u.Key} x{u.Value}")));
@@ -1003,6 +1009,18 @@ public sealed class EventPort
         // "WAIT For Network Approval": nothing to wait for outside an online session.
         if (ins.Bank == 1000 && ins.ID == 9)
             return (NoOp(), null);
+        // DS3's map states (MapStates): Set (Current) Map Ceremony sets the map's request flag, IF Map Ceremony State
+        // reads its state flags. A Set line for a map or ceremony that doesn't switch here does nothing.
+        if (MapStates.IsCeremonyLine(ins.Bank, ins.ID) && ins.Bank != 2002 && _ds3.Get(ins.Bank, ins.ID) is { } ceremonyDef)
+        {
+            if (MapStates.Convert(ceremonyDef, ins, paramBytes, ScriptMap, m => SlotFor(m.Area, m.Block) is not null) is { } ceremonyLine)
+            {
+                Stats.CeremonyLines++;
+                return (ceremonyLine, null);
+            }
+            if (ins.Bank == 2003)
+                return (NoOp(), null);
+        }
         // Same layout in both games and nothing to move (waits, labels, condition groups, plain flow).
         Mapping? map;
         if (ins.Bank == 2002 && _ds3.Get(ins.Bank, ins.ID) is { } cutsceneDef && CutsceneForms.ContainsKey(cutsceneDef.Name))

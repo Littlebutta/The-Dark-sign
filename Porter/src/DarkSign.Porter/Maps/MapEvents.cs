@@ -27,6 +27,7 @@ public static class MapEvents
         IReadOnlyDictionary<MapId, EMEVD> ds3Scripts, EMEVD? ds3Common, Func<MapSlots.Slot, EMEVD> erTemplate, EMEVD erCommon,
         ActionButtons? buttons = null, Func<long, long?>? spEffects = null, Func<long, long?>? cutscenes = null, MapMusic.Plan? music = null,
         MapText.Used? texts = null, EMEVD? ds3Events = null, IReadOnlySet<long>? playerPoses = null,
+        Func<MapSlots.Slot, IReadOnlyList<MapStates.Toggle>>? stateParts = null,
         Func<MapId, ScriptPoses.Plan>? scriptPoses = null)
     {
         var ports = new List<EventPort>();
@@ -69,6 +70,7 @@ public static class MapEvents
                 commonPort ??= port;
             var template = erTemplate(slot);
             port.MusicMap = slot.Ds3;
+            port.ScriptMap = slot.Ds3;
             var poses = scriptPoses?.Invoke(slot.Ds3) ?? ScriptPoses.Plan.Empty;
             port.PoseSwap = poses.Sites.Count == 0 ? null
                 : (target, anim) => poses.Sites.TryGetValue((target, anim), out var site) ? slot.Er.EntityBase + site.EventLocal : null;
@@ -95,8 +97,11 @@ public static class MapEvents
             }
             // DS3's music: the events that start and stop each of the map's tracks (MapMusic).
             int musicEvents = slot.Probe || music is null ? 0 : music.AddTo(script, slot.Er);
+            // DS3's map states: turn off what the ceremony the map loads in doesn't show, switch on a change (MapStates).
+            int stateEvents = slot.Probe || stateParts is null || MapStates.For(slot.Ds3) is not { } states ? 0 : MapStates.AddTo(script, states, stateParts(slot));
             scripts[slot.Er] = script;
             summary.Add($"{slot.Er} (from {slot.Ds3}): {port.Stats}" + (musicEvents > 0 ? $", {musicEvents} music events" : "")
+                        + (stateEvents > 0 ? $", {stateEvents} map state events ({stateParts!(slot).Count} parts switch with the ceremony)" : "")
                         + (poseEvents > 0 ? $", {port.PoseSwaps} lines swap posed objects through {poseEvents} pose events ({poses.Copies.Count} copies)" : ""));
         }
 
@@ -120,6 +125,7 @@ public static class MapEvents
             source.Events.AddRange(ds3Common.Events.Where(e => needed.Contains(e.ID)));
             var before = commonPort.Stats.ToString();
             commonPort.MusicMap = null;
+            commonPort.ScriptMap = null;
             var converted = commonPort.Convert(source, erCommon.Format, flags.Event);
             erCommon.Events.AddRange(converted.Events);
 
@@ -237,6 +243,17 @@ public static class MapEvents
         {
             spNote += (spNote.Length > 0 ? "\n  " : "") + $"player poses: DS3's people animations not read ({ex.Message}); events that check the player's pose stay as DS3 wrote them";
         }
+        // The parts of each map that switch with its DS3 ceremony, numbered as the map step placed them (MapStates.Plan).
+        var statesNote = MapStates.EnsureLoaded(ctx, ds3);
+        var stateCache = new Dictionary<MapId, IReadOnlyList<MapStates.Toggle>>();
+        IReadOnlyList<MapStates.Toggle> StateParts(MapSlots.Slot slot)
+        {
+            if (stateCache.TryGetValue(slot.Er, out var plan))
+                return plan;
+            var path = MapPorter.MsbPath(slot.Ds3);
+            plan = MapStates.For(slot.Ds3) is { Switches: true } && ds3.Contains(path) ? MapStates.Plan(MSB3.Read(ds3.Read(path)), slot.Ds3, slot.Er) : [];
+            return stateCache[slot.Er] = plan;
+        }
         // The poses scripts ask of posed objects (the cut bridges), planned from the same files as the object port's.
         var posePlans = new Dictionary<MapId, ScriptPoses.Plan>();
         ScriptPoses.Plan PosesOf(MapId id)
@@ -255,7 +272,7 @@ public static class MapEvents
             }
             return posePlans[id] = plan;
         }
-        var result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, buttons, spEffects, playable, music, texts, ds3Events, playerPoses, PosesOf);
+        var result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, buttons, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf);
         // Boss kits go through the same buttons, so their action button rows are written with the maps'.
         (EMEVD Common, DCX.CompressionInfo Compression, string Note)? kits = null;
         string KitNote(Exception ex) => $"boss kits: not added ({ex.Message}); bosses outside their DS3 map run no map scripts";
@@ -279,7 +296,7 @@ public static class MapEvents
                 // Scripts that point at rows which were never written must not ship: fall back to leaving them out.
                 buttonNote = $"action buttons: FAILED to write rows ({ex.Message}); converting again without them";
                 flags = FlagMap.Load(flagPath);
-                result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, null, spEffects, playable, music, texts, ds3Events, playerPoses, PosesOf);
+                result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, null, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf);
                 try
                 {
                     kits = PortKits(ctx, ds3, er, ds3Defs, erDefs, flags, null, spEffects);
@@ -324,7 +341,7 @@ public static class MapEvents
         int flagsNew = flags.Flags.Count + flags.Events.Count - flagsBefore;
         var seedNote = "\n  flag numbers: " + (flags.Seeded > 0 ? $"{flags.Seeded} kept from the seed table ({FlagMap.SeedFile})" : $"{flagsBefore} kept from the mod's table")
             + $", {flagsNew} new" + (flagsBefore == 0 ? "; WARN no seed table found: these numbers can differ from other builds, and a save's DS3 progress won't match" : "");
-        return "events:\n  " + result.Summary + seedNote + (buttonNote.Length > 0 ? "\n  " + buttonNote : "") + (spNote.Length > 0 ? "\n  " + spNote : "")
+        return "events:\n  " + result.Summary + "\n  " + statesNote + seedNote + (buttonNote.Length > 0 ? "\n  " + buttonNote : "") + (spNote.Length > 0 ? "\n  " + spNote : "")
                + (kitNote.Length > 0 ? "\n  " + kitNote : "")
                + (objActNote.Length > 0 ? "\n  " + objActNote : "")
                + (objActSpNote.Length > 0 ? "\n  " + objActSpNote : "")
