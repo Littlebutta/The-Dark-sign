@@ -199,7 +199,12 @@ static DWORD WINAPI run(LPVOID unused)
                         step.set_to = -1;
                     }
                 }
-                if (step.set_to >= 0 && step.set_to < slots)
+                /* Slots that close are emptied first. On giving the count back that is every slot past the own count,
+                   even when the game already shows that count: it works the count out again from the pouches on every
+                   load (1.0.839), so a save quit in a run can come back with talismans hidden in closed slots. */
+                if (step.record == DKS_RECORD_DROP && k >= 0)
+                    take_off_above(pgd, g_counts[k] + 1);
+                else if (step.set_to >= 0 && step.set_to < slots)
                     take_off_above(pgd, step.set_to + 1);
                 if (step.set_to >= 0 && write_byte(pgd + EXTRA_SLOTS, (uint8_t)step.set_to))
                     dks_log("ring slots: %s: %d -> %d talisman slots", in_ds3 ? "DS3 run" : "back in Elden Ring", slots + 1, step.set_to + 1);
