@@ -1428,7 +1428,7 @@ public static partial class MovesetPort
     private sealed record Ds3Move(string HkxName, List<TAE.Event> Events, string? FileName = null);
 
     /// <summary>The DS3 animation for an ID, from the first section that has it, following imports to their file.</summary>
-    private static Ds3Move? FindDs3(List<(int Section, TAE? Tae)> taes, BND4 ds3Main, int id)
+    private static Ds3Move? FindDs3(List<(int Section, TAE? Tae)> taes, BND4 ds3Main, int id, int depth = 0)
     {
         foreach (var (section, tae) in taes)
         {
@@ -1437,6 +1437,24 @@ public static partial class MovesetPort
                 continue;
             if (anim.MiniHeader is TAE.Animation.AnimMiniHeader.ImportOtherAnim import)
             {
+                // An entry with no file name plays another entry outright (ImportFromAnimID = section * 1,000,000 +
+                // ID; DS3's a000 casts 40017 / 40020 / 40022 for Magic Shield, Cast Light and Heavy Soul Arrow are
+                // such entries). Up to 1.0.839 these were "not found", so those spells kept Elden Ring's cast.
+                if (string.IsNullOrEmpty(anim.AnimFileName) && depth < 4 && import.ImportFromAnimID > 0)
+                {
+                    int fromSection = import.ImportFromAnimID / 1_000_000, fromId = import.ImportFromAnimID % 1_000_000;
+                    var fromTae = taes.FirstOrDefault(t => t.Section == fromSection).Tae
+                                  ?? (BinderLeaf(ds3Main, $"a{fromSection:D2}.tae") is { } tf ? TAE.Read(tf.Bytes) : null);
+                    if (fromTae is null || (fromSection == section && fromId == id))
+                        return null;
+                    var target = FindDs3([(fromSection, fromTae)], ds3Main, fromId, depth + 1);
+                    // The source's events (40022 / 40322 hold no 64, so Heavy Soul Arrow's bullet comes from the
+                    // imported move), plus the importing entry's own events of types the source lacks.
+                    if (target is null)
+                        return null;
+                    var types = target.Events.Select(e => e.Type).ToHashSet();
+                    return target with { Events = [.. target.Events, .. anim.Events.Where(e => !types.Contains(e.Type))] };
+                }
                 // Imported motion: the file named by AnimFileName (e.g. a050_030000.hkt), with the source's events
                 // when the import carries hardly any of its own.
                 var hkx = (anim.AnimFileName ?? "").Replace(".hkt", ".hkx", StringComparison.OrdinalIgnoreCase);
