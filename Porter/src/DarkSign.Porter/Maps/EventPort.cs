@@ -902,6 +902,8 @@ public sealed class EventPort
             var target = result.Instructions[(int)p.InstructionIndex];
             if (target.Bank == 1001 && target.ID == 0 && (pm.From?.Bank != 1001 || pm.From?.Id != 0))
                 continue; // a no-op now
+            if (target.Bank == 3 && target.ID == 17 && (pm.From?.Bank != 3 || pm.From?.Id != 17))
+                continue; // a fixed answer now (Constant): a value passed in has nothing left to fill
             long targetByte = p.TargetStartByte;
             int byteCount = p.ByteCount;
             if (target.Bank == 2000 && target.ID == 6 && pm.From?.Bank == 2000)
@@ -1414,14 +1416,46 @@ public sealed class EventPort
     private EMEVD.Instruction? PlayerPose(EMEVD.Instruction ins, IReadOnlySet<long> paramBytes)
     {
         if (PlayerPoses is null || _ds3.Get(4, 5) is not { } from || from.Args.Count < 4
-            || from.Args.Take(4).Any(a => paramBytes.Contains(a.Offset)))
+            || new[] { 0, 1, 3 }.Any(i => paramBytes.Contains(from.Args[i].Offset)))
             return null;
-        if (Emedf.Read(ins.ArgData, from.Args[1]) != Player || !PlayerPoses.Contains(Emedf.Read(ins.ArgData, from.Args[2])))
+        if (Emedf.Read(ins.ArgData, from.Args[1]) != Player)
+            return null;
+        if (paramBytes.Contains(from.Args[2].Offset))
+        {
+            // The effect is passed in: a pose only when every start line passes a pose (or "none", -1 or 0, which
+            // the event skips). The level-up kneel's stand-up waits for "player has X28" (155, cast by DS3's kneeling
+            // loop 90270): left as written, Elden Ring's player never got it and stayed kneeling after the menu
+            // closed (1.0.792).
+            var source = _event?.Parameters.FirstOrDefault(p => p.InstructionIndex == _line && p.TargetStartByte == from.Args[2].Offset)?.SourceStartByte;
+            if (source is null || PassedValues(_event!.ID, source.Value) is not { Count: > 0 } passed
+                || !passed.Any(PlayerPoses.Contains) || !passed.All(v => v <= 0 || PlayerPoses.Contains(v)))
+                return null;
+        }
+        else if (!PlayerPoses.Contains(Emedf.Read(ins.ArgData, from.Args[2])))
             return null;
         var line = Constant((sbyte)Emedf.Read(ins.ArgData, from.Args[0]), Emedf.Read(ins.ArgData, from.Args[3]) != 0);
         if (line is not null)
             PlayerPoseChecks++;
         return line;
+    }
+
+    /// <summary>
+    /// The values every start line of the learned scripts passes to event <paramref name="callee"/> at parameter byte
+    /// <paramref name="source"/> (as 32-bit numbers).
+    /// </summary>
+    public HashSet<long> PassedValues(long callee, long source)
+    {
+        var values = new HashSet<long>();
+        foreach (var (script, _) in _learned)
+            foreach (var ins in script.Events.SelectMany(e => e.Instructions))
+            {
+                if (ins.Bank != 2000 || ins.ID is not (0 or 6))
+                    continue;
+                int head = ins.ID == 0 ? 8 : 4;
+                if (ins.ArgData.Length >= head + source + 4 && BitConverter.ToUInt32(ins.ArgData, head - 4) == callee)
+                    values.Add(BitConverter.ToInt32(ins.ArgData, head + (int)source));
+            }
+        return values;
     }
 
     /// <summary>DS3/Elden Ring comparison types: 0 ==, 1 !=, 2 &gt;, 3 &lt;, 4 &gt;=, 5 &lt;=.</summary>
