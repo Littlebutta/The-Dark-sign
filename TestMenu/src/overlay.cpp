@@ -252,12 +252,24 @@ void request_flag(uint32_t flag, const char *done)
 
 void draw_pending();
 
+// The warp buttons' presses go to the log even when no click follows (1.0.831: the Dreg Heap's Warp here and Fight
+// gave no log line at all), so a test can tell "the press never reached the button" from "the warp did nothing".
+void log_menu_press(const char *button, const char *what)
+{
+    if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        dks_log("menu: mouse down on %s (%s)", button, what);
+    if (ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+        dks_log("menu: mouse up on %s (%s)%s", button, what, ImGui::IsItemDeactivated() ? "" : " - the press began elsewhere");
+}
+
 void draw_boss_fight(const BossArena &b)
 {
     ImGui::BulletText("%s  (%s)", b.boss.c_str(), b.map.c_str());
     ImGui::SameLine();
     ImGui::PushID((int)b.warp_flag);
-    if (ImGui::SmallButton("Fight")) {
+    bool fight = ImGui::Button("Fight");
+    log_menu_press("Fight", b.boss.c_str());
+    if (fight) {
         dks_log("bosses: warp to %s in %s (%s as %s), request flag %u", b.boss.c_str(), b.map.c_str(), b.ds3.c_str(), b.er.c_str(), b.warp_flag);
         request_flag(b.warp_flag, "Warping to the boss arena...");
     }
@@ -296,8 +308,12 @@ void draw_ds3_run()
                 ImGui::TextDisabled("%s, in Elden Ring's %s slot", m.ds3.c_str(), m.er.c_str());
                 if (m.warp_flag) {
                     ImGui::SameLine();
-                    if (ImGui::SmallButton("Warp here"))
+                    bool warp = ImGui::Button("Warp here");
+                    log_menu_press("Warp here", m.name.c_str());
+                    if (warp) {
+                        dks_log("maps: warp to %s (%s as %s), request flag %u", m.name.c_str(), m.ds3.c_str(), m.er.c_str(), m.warp_flag);
                         request_flag(m.warp_flag, "Warping...");
+                    }
                 }
                 for (const BossArena &b : g_bosses)
                     if (b.er == m.er)
@@ -1357,8 +1373,14 @@ void render(IDXGISwapChain3 *swap_chain)
     ImGui_ImplWin32_NewFrame();
     t_in_overlay = false;
     ImGui::NewFrame();
-    if (g_open)
+    if (g_open) {
         draw_menu();
+        // Every left press while the menu is open, with what ImGui saw under it (input checks from test runs).
+        ImGuiIO &io = ImGui::GetIO();
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+            dks_log("menu: mouse down at %.0f,%.0f (%s)", io.MousePos.x, io.MousePos.y,
+                    ImGui::IsAnyItemHovered() ? "on an item" : io.WantCaptureMouse ? "on the menu, no item" : "outside the menu");
+    }
     if (g_preview >= 0)
         draw_preview();
     ImGui::Render();
