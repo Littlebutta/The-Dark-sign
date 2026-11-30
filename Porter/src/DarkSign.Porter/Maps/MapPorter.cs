@@ -888,7 +888,17 @@ public static class MapPorter
 
         var slots = MapSlots.All.Where(s => !s.Probe && (options.Only.Count == 0 || options.Only.Contains(s.Ds3.ToString())))
             .Select(s => (s.Ds3, s.Er)).ToList();
-        var layout = MsbPort.Convert(ds3Msb, host, ds3Id, erId, slots, ConnectTemplate(er));
+        HashSet<int>? fightAreas = null;
+        try
+        {
+            if (ds3.Contains(MapEvents.ScriptPath(ds3Id)))
+                fightAreas = MsbPort.FightAreas(EMEVD.Read(ds3.Read(MapEvents.ScriptPath(ds3Id))));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            report.AppendLine($"  note: boss fight start areas not read, the run's start may sit in one ({ex.GetType().Name}: {ex.Message})");
+        }
+        var layout = MsbPort.Convert(ds3Msb, host, ds3Id, erId, slots, ConnectTemplate(er), fightAreas);
         report.AppendLine($"{ds3Id} -> {erId}: {layout.MapPieces} map pieces, {layout.Collisions} collisions, {layout.Players} player points");
         foreach (var note in layout.Notes)
             report.AppendLine($"  note: {note}");
