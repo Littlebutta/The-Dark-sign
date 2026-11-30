@@ -73,6 +73,12 @@ public static class Bonfires
 
     public const string ParamName = "BonfireWarpParam";
 
+    /// <summary>
+    /// AssetEnvironmentGeometryParam collisionType "Ignore Camera Hit" (Smithbox's ER enum ASSET_COLLISION_TYPE: 0
+    /// default, 51 ignore camera hit, 52 ignore camera and damage hit, 53 only camera hit...).
+    /// </summary>
+    public const int CameraThroughCollision = 51;
+
     /// <summary>A row of DS3's BonfireWarpParam: the registered object, the lit flag, the name text and the row's own name.</summary>
     /// <param name="Id">The row's number: DS3 lists a tab's bonfires in row order.</param>
     /// <param name="List">DS3's warp-menu tab (ListId: 0 Cemetery of Ash, 1 High Wall...; 99 = not listed).</param>
@@ -369,6 +375,44 @@ public static class Bonfires
                ?? graces.FirstOrDefault(r => Cell(r, "noIgnitionSfxId_0") == glow) ?? graces[0];
     }
 
+    /// <summary>
+    /// Lets the camera pass through each bonfire's object (its AssetEnvironmentGeometryParam row gets collisionType
+    /// <see cref="CameraThroughCollision"/>); the player and enemies still stand against it.
+    /// <para>
+    /// Resting at a grace swings Elden Ring's camera round to look back at the seated player from the grace's side.
+    /// Elden Ring's grace (AEG099_060) has no collision, so the camera goes where it is sent; DS3's bonfire object
+    /// (the coiled sword in its ash, Firelink's bonfire) is solid in both games, so the camera's collision stopped it
+    /// against the sword and the rest showed a close-up of the bonfire with the player behind it (Devin's 1.0.792
+    /// playtest at Firelink Shrine). Every placed bonfire's model is given the setting, not one map's.
+    /// </para>
+    /// </summary>
+    /// <returns>The rows changed, and the models with no row of their own (Elden Ring's or unconverted objects: left alone).</returns>
+    public static (int Changed, List<string> NoRow) LetCameraThrough(PARAM assetParam, IEnumerable<string> models)
+    {
+        int changed = 0;
+        var noRow = new List<string>();
+        foreach (var model in models.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(m => m, StringComparer.OrdinalIgnoreCase))
+        {
+            // Elden Ring's own grace has no collision and its row is vanilla.
+            if (model.Equals(GraceModel, StringComparison.OrdinalIgnoreCase))
+                continue;
+            int id = ObjectSfx.AssetRow(model);
+            var row = id < 0 ? null : assetParam[id];
+            var cell = row?.Cells.FirstOrDefault(c => c.Def.InternalName == "collisionType");
+            if (cell is null || cell.Value is byte[])
+            {
+                noRow.Add(model);
+                continue;
+            }
+            if (System.Convert.ToInt32(cell.Value) != CameraThroughCollision)
+            {
+                cell.Value = System.Convert.ChangeType(CameraThroughCollision, cell.Value.GetType());
+                changed++;
+            }
+        }
+        return (changed, noRow);
+    }
+
     private const int RegisterBank = 2009, RegisterId = 3;
 
     /// <summary>
@@ -572,6 +616,25 @@ public static class Bonfires
             lines.Add("bonfire respawn: " + StartPointRespawns(ctx, slots));
             return lines.Count == 1 ? "bonfires: no ported map has one; " + lines[0] : string.Join(Environment.NewLine, lines);
         }
+
+        // The rest camera passes through the bonfire objects (they are solid; Elden Ring's grace is not).
+        var cameraLine = "bonfire camera: no AssetEnvironmentGeometryParam";
+        try
+        {
+            if (regulation.Get("AssetEnvironmentGeometryParam") is { } assetParam)
+            {
+                var (changed, noRow) = LetCameraThrough(assetParam, swordModel.Values);
+                cameraLine = $"bonfire camera: {swordModel.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count()} bonfire object model(s) "
+                             + $"({string.Join(", ", swordModel.Values.Distinct(StringComparer.OrdinalIgnoreCase).Order())}) let the camera through "
+                             + $"(collisionType {CameraThroughCollision}, {changed} row(s) changed)"
+                             + (noRow.Count > 0 ? $"; WARN no asset row for {string.Join(", ", noRow)}: the camera still stops against them" : "");
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            cameraLine = $"bonfire camera: WARN not set ({ex.GetType().Name}: {ex.Message}); the rest camera may stop against the bonfire";
+        }
+        lines.Add(cameraLine);
 
         if (places is not null && placeFile is not null)
         {
