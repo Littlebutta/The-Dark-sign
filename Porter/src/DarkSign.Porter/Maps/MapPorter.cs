@@ -358,6 +358,7 @@ public static class MapPorter
                 {
                     var lots = MapEvents.ScriptIds(ctx, ds3, ported.Select(p => p.Slot).ToList(), EventPort.Kind.ItemLot);
                     lots.UnionWith(MapTreasure.Lots(ds3, ported.Select(p => p.Slot)));
+                    lots.UnionWith(TalkPort.GiftLots(ds3, ported.Select(p => p.Slot.Ds3))); // the people's gifts (1:104)
                     enemyPort.ScriptLots = lots;
                     enemyPort.ScriptBehaviors = MapEvents.ScriptIds(ctx, ds3, ported.Select(p => p.Slot).ToList(), EventPort.Kind.Behavior);
                 }
@@ -1919,6 +1920,16 @@ public static class MapPorter
         var flagPort = new EventPort(defs, defs, slots, flags);
         BossArenas.AddWarps(common, arenas, f => flagPort.Move(f, EventPort.Kind.Flag));
         CutsceneMenu.AddEvents(common, cutscenes);
+        // The F1 menu's "Show every DS3 person" switch (PeopleShowAll): every map's people with a talk script.
+        string showNote;
+        try
+        {
+            showNote = PeopleShowAll.AddEvents(common, PeopleShowAll.FromBuilt(ctx, warps.Select(w => w.Map)));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            showNote = $"F1 'Show every DS3 person': FAILED ({ex.Message})";
+        }
         // Every warp into a ported map (these, and the bonfire menu's Travel written by the bonfires step) lets the map
         // warped to set the respawn point (BonfireRespawn): a script warp alone leaves it at the last Elden Ring grace.
         int respawnWarps = BonfireRespawn.ClearBeforeWarps(common, warps.Select(w => w.Map).ToHashSet());
@@ -1976,6 +1987,6 @@ public static class MapPorter
                + $"{arenas.Count} boss arena warps ({string.Join(", ", arenas.Select(a => $"{a.Name} flag {BossArenas.RequestFlag(a.Index)}"))}); "
                + $"{cutscenes.Count} F1 cutscene events ({string.Join(", ", cutscenes.Select(c => $"{c.ErName} {c.Label} flag {CutsceneMenu.RequestFlag(c.Index)}"))})"
                + $"; {respawnWarps} warps into ported maps clear the respawn flag {BonfireRespawn.FollowsFlag} first"
-               + "\n  " + setupNote + "\n  " + commonNote + "\n  " + upgradeNote + "\n  " + statesNote;
+               + "\n  " + setupNote + "\n  " + commonNote + "\n  " + upgradeNote + "\n  " + statesNote + "\n  " + showNote;
     }
 }

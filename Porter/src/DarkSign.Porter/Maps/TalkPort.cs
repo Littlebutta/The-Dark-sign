@@ -302,7 +302,7 @@ public sealed class TalkPort
 
     // ---- What a value means ----
 
-    public enum Kind { None, Flag, Line, Text, ShopStart, ShopEnd, Button }
+    public enum Kind { None, Flag, Line, Text, ShopStart, ShopEnd, Button, ItemLot }
 
     private const int GroupBank = 6;
 
@@ -317,6 +317,7 @@ public sealed class TalkPort
         [(5, 11)] = [Kind.None, Kind.Flag],               // set a flag if
         [(1, 22)] = [Kind.ShopStart, Kind.ShopEnd],       // open a shop
         [(1, 111)] = [Kind.ShopStart, Kind.ShopEnd],      // open a shop (second kind)
+        [(1, 104)] = [Kind.ItemLot],                      // give an item lot (a gift)
     };
 
     private static readonly Dictionary<long, Kind[]> FunctionKinds = new()
@@ -327,10 +328,24 @@ public sealed class TalkPort
     };
 
     /// <summary>
-    /// DS3 commands left out although Elden Ring has the number: 1:104 gives an item lot and 1:62 casts a SpEffect on
-    /// the player, and DS3's lot and effect numbers are other lots and effects in Elden Ring.
+    /// DS3 commands left out although Elden Ring has the number: 1:62 casts a SpEffect on the player, and DS3's
+    /// effect numbers are other effects in Elden Ring. 1:104 (give an item lot: Yoel's, Irina's, Andre's gifts) was
+    /// left out the same way until DS3's lots had rows of their own (darksign_script_lots.tsv, PR #348); it now
+    /// gives the ported lot (<see cref="Convert"/>'s moveLot) and is left out only when there is no lookup.
     /// </summary>
-    private static readonly HashSet<(int, int)> LeftOut = [(1, 104), (1, 62)];
+    private static readonly HashSet<(int, int)> LeftOut = [(1, 62)];
+
+    /// <summary>
+    /// DS3 menus Elden Ring has no command for, opened through the nearest Elden Ring menu instead: (DS3 command) ->
+    /// (the menu number DS3's script then waits on with f59, Elden Ring command, its menu number). 1:107 is DS3's
+    /// "Draw out true strength" (Yoel of Londor's free level up, menu 17; t400150 group 0x7FFFFFE1 waits on f59(17))
+    /// and becomes Elden Ring's level up 1:31 (menu 10, the one DS3's own Fire Keeper opens with 1:31 and waits on
+    /// with f59(10) in t400120). Elden Ring's level up costs runes, which DS3's free one didn't.
+    /// </summary>
+    private static readonly Dictionary<(int Bank, int Id), (int Menu, int ErId, int ErMenu)> MenuStandIns = new()
+    {
+        [(1, 107)] = (17, 31, 10),
+    };
 
     /// <summary>What each state group's arguments mean, followed back from where they end up being used.</summary>
     public sealed class Kinds
@@ -386,7 +401,8 @@ public sealed class TalkPort
 
     public sealed class Stats
     {
-        public int Flags, Lines, Texts, Shops, Buttons, CommandsLeftOut, CommandsReshaped, FunctionsZeroed, EngineFlags, PoseEffects, EffectsMoved;
+        public int Flags, Lines, Texts, Shops, Buttons, CommandsLeftOut, CommandsReshaped, FunctionsZeroed, EngineFlags, PoseEffects, EffectsMoved,
+            Gifts, GiftsLeftOut, MenusStoodIn;
         public SortedDictionary<string, int> LeftOutCommands = new(StringComparer.Ordinal), ZeroedFunctions = new(StringComparer.Ordinal);
     }
 
@@ -406,10 +422,14 @@ public sealed class TalkPort
     /// <param name="poseEffect">DS3 SpEffects that only DS3's people animations put on the speaker (<see cref="PoseEffects"/>):
     /// "does the speaker have it" reads as yes.</param>
     /// <param name="moveEffect">Any other SpEffect the speaker is asked about: its ported number (<see cref="Enemies.ChrEffects.SpEffectId"/>).</param>
+    /// <param name="moveLot">A DS3 item lot's ported ItemLotParam_map row, or null (<see cref="Ds3Ids.ItemLot"/>). With
+    /// no lookup at all, gifts are left out as before.</param>
     public static Stats Convert(ESD esd, Vocabulary er, Func<long, long> moveFlag, Func<int, bool> hasButton, Needs needs,
-        Func<long, bool>? engineDone = null, Func<long, bool>? poseEffect = null, Func<long, long>? moveEffect = null)
+        Func<long, bool>? engineDone = null, Func<long, bool>? poseEffect = null, Func<long, long>? moveEffect = null,
+        Func<long, long?>? moveLot = null)
     {
         var stats = new Stats();
+        StandInMenus(esd, er, stats);
         // Every expression of every group, parsed once: (the command it is an argument of, its nodes).
         var parsed = new Dictionary<long, List<(ESD.CommandCall? Command, List<Node> Nodes)>>();
         var conditions = new List<(ESD.Condition Condition, List<Node> Nodes)>();
@@ -458,6 +478,18 @@ public sealed class TalkPort
                 case Kind.Button when !hasButton(v):
                     lit.Value = 6000; // "Talk" in both games
                     stats.Buttons++;
+                    break;
+                case Kind.ItemLot when moveLot is not null:
+                    if (moveLot(v) is { } lot)
+                    {
+                        lit.Value = lot;
+                        stats.Gifts++;
+                    }
+                    else
+                    {
+                        lit.Value = 0; // no ported lot: the gift gives nothing rather than an Elden Ring lot of the same number
+                        stats.GiftsLeftOut++;
+                    }
                     break;
             }
         }
@@ -552,7 +584,8 @@ public sealed class TalkPort
                     {
                         var c = list[n];
                         bool engine = c.CommandBank is not (GroupBank or 7);
-                        if (engine && (LeftOut.Contains((c.CommandBank, c.CommandID)) || !er.HasCommand(c.CommandBank, c.CommandID)))
+                        if (engine && (LeftOut.Contains((c.CommandBank, c.CommandID)) || !er.HasCommand(c.CommandBank, c.CommandID)
+                                       || (c.CommandBank, c.CommandID) == (1, 104) && moveLot is null))
                         {
                             list.RemoveAt(n);
                             stats.CommandsLeftOut++;
@@ -592,6 +625,100 @@ public sealed class TalkPort
                         }
                     }
         return stats;
+    }
+
+    /// <summary>
+    /// Opens DS3 menus Elden Ring lacks through the nearest one (<see cref="MenuStandIns"/>): the command becomes Elden
+    /// Ring's, and the "is that menu open" checks (f59) of the same state ask for Elden Ring's menu number.
+    /// </summary>
+    private static void StandInMenus(ESD esd, Vocabulary er, Stats stats)
+    {
+        foreach (var state in esd.StateGroups.Values.SelectMany(g => g.Values))
+        {
+            var menus = new Dictionary<long, long>();
+            foreach (var list in CommandLists(state))
+                foreach (var c in list)
+                    if (MenuStandIns.TryGetValue((c.CommandBank, c.CommandID), out var to) && !er.HasCommand(c.CommandBank, c.CommandID)
+                        && er.HasCommand(c.CommandBank, to.ErId))
+                    {
+                        c.CommandID = to.ErId;
+                        c.Arguments.Clear();
+                        menus[to.Menu] = to.ErMenu;
+                        stats.MenusStoodIn++;
+                    }
+            if (menus.Count == 0)
+                continue;
+            foreach (var cond in state.Conditions.SelectMany(Flatten))
+            {
+                var nodes = Parse(cond.Evaluator);
+                bool changed = false;
+                foreach (var call in nodes.SelectMany(Walk).OfType<Call>())
+                    if (call.Func is Lit { Value: MenuOpen } && call.Args.Count > 0 && Core(call.Args[0]) is Lit m && menus.TryGetValue(m.Value, out var erMenu))
+                    {
+                        m.Value = erMenu;
+                        changed = true;
+                    }
+                if (changed)
+                    cond.Evaluator = Emit(nodes);
+            }
+        }
+    }
+
+    /// <summary>Talk function 59: is a menu of this number open (DS3 and Elden Ring both).</summary>
+    private const long MenuOpen = 59;
+
+    /// <summary>The DS3 item lots a talk script gives as gifts (1:104), literal or handed to the group that gives them.</summary>
+    public static HashSet<int> GiftLots(ESD esd)
+    {
+        var parsed = new Dictionary<long, List<(ESD.CommandCall? Command, List<Node> Nodes)>>();
+        foreach (var (group, states) in esd.StateGroups)
+        {
+            var list = parsed[group] = [];
+            foreach (var state in states.Values)
+            {
+                foreach (var c in Commands(state))
+                    foreach (var a in c.Arguments)
+                        list.Add((c, Parse(a)));
+                foreach (var cond in state.Conditions.SelectMany(Flatten))
+                    list.Add((null, Parse(cond.Evaluator)));
+            }
+        }
+        var kinds = Kinds.Infer(parsed);
+        var lots = new HashSet<int>();
+        foreach (var state in esd.StateGroups.Values.SelectMany(g => g.Values))
+            foreach (var c in Commands(state))
+                for (int i = 0; i < c.Arguments.Count; i++)
+                {
+                    var kind = c.CommandBank == GroupBank ? kinds.Of(c.CommandID, i)
+                        : CommandKinds.TryGetValue((c.CommandBank, c.CommandID), out var ck) && i < ck.Length ? ck[i] : Kind.None;
+                    if (kind != Kind.ItemLot)
+                        continue;
+                    var nodes = Parse(c.Arguments[i]);
+                    if (nodes.Count == 1 && Core(nodes[0]) is Lit { Value: > 0 and < int.MaxValue } l)
+                        lots.Add((int)l.Value);
+                }
+        return lots;
+    }
+
+    /// <summary>The gift lots of every talk script of these DS3 maps (so they get ported rows with the scripts' lots).</summary>
+    public static HashSet<int> GiftLots(GameArchives ds3, IEnumerable<MapId> ds3Maps)
+    {
+        var lots = new HashSet<int>();
+        foreach (var map in ds3Maps.Distinct())
+        {
+            if (!ds3.Contains(TalkPath(map)))
+                continue;
+            foreach (var file in BND4.Read(ds3.Read(TalkPath(map))).Files)
+                try
+                {
+                    lots.UnionWith(GiftLots(ESD.Read(file.Bytes)));
+                }
+                catch (Exception ex) when (ex is InvalidDataException or IndexOutOfRangeException or ArgumentException)
+                {
+                    // a script the reader can't follow gives nothing (Convert leaves it out too)
+                }
+        }
+        return lots;
     }
 
     /// <summary>
@@ -822,7 +949,7 @@ public sealed class TalkPort
         // Which voice bank (talk script prefix) speaks each line: the first script that says it.
         var lineBank = new Dictionary<int, int>();
         var report = new StringBuilder("DS3 map\tDS3 talk script\tElden Ring map\tElden Ring talk script\tstate groups\tflags moved\tlines\tmenu texts\tshops\tcommands left out\tcommands reshaped\tfunctions read as 0\n");
-        int written = 0, failed = 0, poseReads = 0, effectsMoved = 0;
+        int written = 0, failed = 0, poseReads = 0, effectsMoved = 0, gifts = 0, giftsLeftOut = 0, menusStoodIn = 0;
         HashSet<long> poses = [];
         try
         {
@@ -872,7 +999,11 @@ public sealed class TalkPort
                     var esd = ESD.Read(file.Bytes);
                     var before = needs.Lines.ToHashSet();
                     var stats = Convert(esd, vocabulary, moveFlag, buttons.Contains, needs, engine.Contains, poses.Contains,
-                        e => Enemies.ChrEffects.SpEffectId((int)Math.Clamp(e, 0, int.MaxValue)));
+                        e => Enemies.ChrEffects.SpEffectId((int)Math.Clamp(e, 0, int.MaxValue)),
+                        Ds3Ids.Current is { } ids ? lot => ids.ItemLot(lot) : null);
+                    gifts += stats.Gifts;
+                    giftsLeftOut += stats.GiftsLeftOut;
+                    menusStoodIn += stats.MenusStoodIn;
                     poseReads += stats.PoseEffects;
                     effectsMoved += stats.EffectsMoved;
                     foreach (var line in needs.Lines.Where(l => !before.Contains(l)))
@@ -902,7 +1033,8 @@ public sealed class TalkPort
         lines.Insert(1, $"people talk: {written} DS3 talk scripts converted for {_used.Count(u => u.Value.Count > 0)} maps{(failed > 0 ? $", {failed} failed" : "")}"
                         + (leftOut.Count > 0 ? $"; commands left out: {string.Join(", ", leftOut.Select(kv => $"{kv.Key} x{kv.Value}"))}" : "")
                         + (zeroed.Count > 0 ? $"; functions Elden Ring lacks read as 0: {string.Join(", ", zeroed.Select(kv => $"{kv.Key} x{kv.Value}"))}" : "")
-                        + $"; {poseReads} talk-pose checks read as on, {effectsMoved} speaker SpEffect checks moved to the ported effects ({Enemies.ChrEffects.SpEffectBase}+)");
+                        + $"; {poseReads} talk-pose checks read as on, {effectsMoved} speaker SpEffect checks moved to the ported effects ({Enemies.ChrEffects.SpEffectBase}+)"
+                        + $"; {gifts} gifts give their ported item lot ({giftsLeftOut} with no ported lot give nothing); {menusStoodIn} DS3 menus Elden Ring lacks open its nearest (Yoel's free level up: Elden Ring's level up)");
         lines.AddRange(WriteLines(ctx, ds3, er, regulation, ds3Params, needs, lineBank));
         lines.Add(WriteShops(regulation, ds3Params, needs, items, moveFlag));
         regulation.Save(ctx.ModPath("regulation.bin"));
