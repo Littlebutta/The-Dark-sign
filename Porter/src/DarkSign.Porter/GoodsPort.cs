@@ -23,7 +23,12 @@ namespace DarkSign.Porter;
 /// </summary>
 public static class GoodsPort
 {
-    public const int FirstNewId = 90_000_000;
+    /// <summary>
+    /// New goods rows are 4,000,000 + the DS3 ID (DS3's non-spell goods stop at 9035): above Elden Ring's own goods
+    /// (to 2,220,010) and the spells' 3,000,000 + Magic ID / 1000, below the ID goods can still be held at
+    /// (<see cref="ItemPorts.InlineHandleIdLimit"/>; 90,000,000 + DS3 ID through 1.0.851 was past it).
+    /// </summary>
+    public const int FirstNewId = 4_000_000;
     public const string ReportFile = "goods-port.tsv";
 
     /// <summary>
@@ -227,6 +232,11 @@ public static class GoodsPort
                 why = "its Elden Ring equivalent (the Smithing Choice item turns one into the other)";
             }
             int erId = FirstNewId + ds3;
+            if (!ItemPorts.Holdable(erId))
+            {
+                lines.Add(new Line(ds3, name, -1, "FAIL", $"new ID {erId} is past the ID goods can be held at ({ItemPorts.InlineHandleIdLimit})"));
+                continue;
+            }
             if (erIds.Contains(erId))
             {
                 lines.Add(new Line(ds3, name, -1, "FAIL", $"new ID {erId} is taken"));
@@ -502,6 +512,9 @@ public static class GoodsPort
         PARAM.Row? key = er[FirstNewId + 2000], ember = er[FirstNewId + 240], knife = er[FirstNewId + 290];
         check(lines.Count(l => l.How != "DS3 upgrade row") == 7 && !lines.Any(l => l.Ds3Id == 999), "goods: every named DS3 row has a line, the unnamed one none");
         var shardRow = er[FirstNewId + 1000];
+        check(key is not null && key.ID == 4_002_000 && ItemPorts.Holdable(key.ID) && ItemPorts.Holdable(UpgradeChoice.Ds3Item) && ItemPorts.Holdable(UpgradeChoice.ErItem)
+            && UpgradeChoice.ErItem < FirstNewId && UpgradeChoice.Ds3Item > 3_100_000,
+            "goods: new goods rows and the Smithing Choice items have IDs goods can be held at (below 0x800000), clear of Elden Ring's goods and the spells");
         check(swaps.Count == 1 && swaps[0] == (10100, FirstNewId + 1000, "Titanite Shard") && shardRow is not null && ParamDefaults.Int(shardRow, "iconId") > 0
             && er[FirstNewId + 202] is null, "goods: a titanite shard gets a DS3 row built on its smithing stone (the Smithing Choice item turns one into the other); Estus gets none");
         check(byId[1300000].How == "spell" && er[FirstNewId + 1300000] is null, "goods: a DS3 goods row a Magic row shares is left to the spell port");

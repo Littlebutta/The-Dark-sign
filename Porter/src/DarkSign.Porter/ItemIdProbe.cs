@@ -28,7 +28,7 @@ public static class ItemIdProbe
         var lines = new List<string>();
         var report = new List<string> { "# item-id-probe: give each PROBE item (F1, DS3 tab), then check the inventory for its handle" };
 
-        var ring = acc[Ring] ?? acc.Rows.FirstOrDefault(r => r.ID >= RingPort.FirstNewId && r.ID < 999_999_999)
+        var ring = acc[Ring] ?? acc.Rows.FirstOrDefault(r => r.ID >= 100_000_000 && r.ID < 999_999_999)
             ?? throw new InvalidDataException("no ported ring row (100,000,000+) in the built regulation");
         foreach (var id in TalismanIds)
             Add(acc, ring, id, 0x20000000, 0xA0000000, $"copy of {ring.ID}", lines, report);
@@ -36,7 +36,7 @@ public static class ItemIdProbe
         Add(acc, vanilla, VanillaCopy, 0x20000000, 0xA0000000, $"copy of vanilla {vanilla.ID}", lines, report);
         report.Add($"control: ported ring as built {(uint)ring.ID | 0x20000000:X8} -> handle {(uint)ring.ID | 0xA0000000:X8}; vanilla {(uint)vanilla.ID | 0x20000000:X8}");
 
-        var good = goods.Rows.FirstOrDefault(r => r.ID >= GoodsPort.FirstNewId && r.ID < 999_999_999);
+        var good = goods.Rows.FirstOrDefault(r => r.ID >= 90_000_000 && r.ID < 999_999_999);
         if (good is null)
             report.Add("goods: no ported goods row (90,000,000+) in the built regulation, goods part skipped");
         else

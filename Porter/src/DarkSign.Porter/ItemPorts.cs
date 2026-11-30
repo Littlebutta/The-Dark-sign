@@ -86,6 +86,19 @@ public static class ItemPorts
         ["spells"] = (56000, 56999),
     };
 
+    /// <summary>
+    /// Talismans and goods have no item-instance slot: their inventory handle is the item ID under a type byte
+    /// (talisman 0x20000816 is held as 0xA0000816, goods 0x4XXXXXXX as 0xBXXXXXXX), so the ID must leave the handle's
+    /// top byte and its instance bit (0x800000, set on every weapon/armour handle: 0x80800000+) alone. Every vanilla
+    /// talisman and goods ID is below it (regulation: talismans stop at 204000, goods at 2,220,010; the 999,999,999
+    /// placeholders are never held). Rings ported at 100,000,000+ showed the pickup message and never reached the
+    /// inventory (1.0.851). Weapons and armour get instance handles from a counter, so their IDs may be large.
+    /// </summary>
+    public const int InlineHandleIdLimit = 0x800000;
+
+    /// <summary>True when a talisman or goods row with this ID can be held (see <see cref="InlineHandleIdLimit"/>).</summary>
+    public static bool Holdable(int id) => id > 0 && id < InlineHandleIdLimit;
+
     public const string PortedFilePrefix = "ported-items-";
 
     public static void Run(ItemPortRun run)
