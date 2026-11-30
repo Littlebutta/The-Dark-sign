@@ -10,6 +10,7 @@ public static partial class MapPortChecks
         yield return ("bonfires: DS3's rows with a talker in the base state are the map's bonfires (leftover rows, the other state and other maps are not)", BonfiresFound);
         yield return ("bonfires: each gets Elden Ring's talker and standing point under Elden Ring's numbers; DS3's sword is the registered asset (a grace asset where there is none)", BonfiresPlaced);
         yield return ("bonfires: the script registers what DS3's lines don't and lights the sword's flame from the lit flag", BonfireEvents);
+        yield return ("bonfires: the rest camera passes through every bonfire object (collisionType ignore camera), Elden Ring's grace row stays vanilla", BonfireCamera);
         yield return ("bonfires: a death respawns at the nearest bonfire until the player rests, and every warp into a ported map clears the respawn flag first", BonfireRespawnEvents);
     }
 
@@ -221,5 +222,22 @@ public static partial class MapPortChecks
             $"the warp into the ported map is preceded by flag off ({covered} covered, {travel.Instructions.Count} lines)");
         Expect(travel.Parameters[0].InstructionIndex == 4 && travel.Parameters[1].InstructionIndex == 5, "parameters after the new line move with their lines");
         Expect(BonfireRespawn.ClearBeforeWarps(common, maps) == 1 && travel.Instructions.Count == 6, "running again adds nothing");
+    }
+
+    private static void BonfireCamera()
+    {
+        var def = new PARAMDEF { ParamType = "ASSET_GEOMETORY_PARAM_ST", DataVersion = 1 };
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s8, "hitCreateType"));
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, "collisionType"));
+        var param = new PARAM { ParamType = def.ParamType, Rows = [new PARAM.Row(99060, "grace", def), new PARAM.Row(920100, "[DS3] o000100", def),
+            new PARAM.Row(920101, "[DS3] o000101", def), new PARAM.Row(920102, "[DS3] other object", def)] };
+        var (changed, noRow) = Bonfires.LetCameraThrough(param, ["AEG920_100", "aeg920_100", "AEG920_101", Bonfires.GraceModel, "AEG920_999"]);
+        Expect(changed == 2, $"both bonfire models changed once (got {changed})");
+        Expect(System.Convert.ToInt32(param[920100]!["collisionType"].Value) == Bonfires.CameraThroughCollision
+               && System.Convert.ToInt32(param[920101]!["collisionType"].Value) == Bonfires.CameraThroughCollision, "bonfire rows ignore the camera");
+        Expect(System.Convert.ToInt32(param[99060]!["collisionType"].Value) == 0 && System.Convert.ToInt32(param[920102]!["collisionType"].Value) == 0,
+            "the grace row and other objects keep their collision");
+        Expect(noRow.SequenceEqual(["AEG920_999"]), $"a model with no row is reported (got {string.Join(",", noRow)})");
+        Expect(Bonfires.LetCameraThrough(param, ["AEG920_100"]).Changed == 0, "a second run changes nothing");
     }
 }
