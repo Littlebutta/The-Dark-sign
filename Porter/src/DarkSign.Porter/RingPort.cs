@@ -77,6 +77,7 @@ public static class RingPort
         // Ported talismans sort after Elden Ring's own, in DS3's order.
         int sortBase = erAcc.Rows.Where(r => r.ID < FirstNewId && r.ID != 999_999_999).Select(r => ParamDefaults.Int(r, "sortId")).DefaultIfEmpty(0).Max() + 1000;
         var groups = new Dictionary<int, int>();
+        int nextGroup = FirstGroup;
         int icon = firstIcon;
         foreach (var row in ds3Acc.Rows.OrderBy(r => ParamDefaults.Int(r, "sortId")).ThenBy(r => r.ID))
         {
@@ -129,7 +130,7 @@ public static class RingPort
             ParamDefaults.Set(er, "trophySGradeId", -1);
             ParamDefaults.Set(er, "trophySeqId", -1);
             ParamDefaults.Set(er, "compTrophySedId", -1);
-            ParamDefaults.Set(er, "accessoryGroup", Group(groups, ParamDefaults.Int(row, "RingCompatibilityId")));
+            ParamDefaults.Set(er, "accessoryGroup", Group(groups, ref nextGroup, ParamDefaults.Int(row, "RingCompatibilityId")));
             erAcc.Rows.Add(er);
             taken.Add(id);
             rings.Add(new Ring(row.ID, name, id, iconId, icon, ds3Effect, effect,
@@ -140,13 +141,17 @@ public static class RingPort
         return rings;
     }
 
-    /// <summary>DS3's "only one of these" group in Elden Ring's numbering; -1 (none) stays none.</summary>
-    private static int Group(Dictionary<int, int> groups, int ds3Group)
+    /// <summary>
+    /// DS3's "only one of these" group in Elden Ring's numbering. A ring in no DS3 group gets a group of its own:
+    /// every one of Elden Ring's 157 talisman rows has a group (regulation 1.16, none -1 or 0, singletons like 3001
+    /// and 2220 included), and Elden Ring's talisman list left out the ported rings that had -1 (Devin, 1.0.792).
+    /// </summary>
+    private static int Group(Dictionary<int, int> groups, ref int next, int ds3Group)
     {
         if (ds3Group < 0)
-            return -1;
+            return next++;
         if (!groups.TryGetValue(ds3Group, out var er))
-            groups[ds3Group] = er = FirstGroup + groups.Count;
+            groups[ds3Group] = er = next++;
         return er;
     }
 
@@ -213,9 +218,9 @@ public static class RingPort
             life is not null && Math.Abs((float)life["weight"].Value - 0.8f) < 1e-6 && (int)life["sellValue"].Value == 300
             && (byte)life["rarity"].Value == 2 && (byte)life["sortGroupId"].Value == 10);
         var plus = er[100_020_001];
-        check("rings: a DS3 group (Life Ring, Life Ring+1) is one Elden Ring group of its own; no group stays none",
+        check("rings: a DS3 group (Life Ring, Life Ring+1) is one Elden Ring group of its own; a ring in no group gets its own",
             life is not null && plus is not null && (short)life["accessoryGroup"].Value == FirstGroup && (short)plus["accessoryGroup"].Value == FirstGroup
-            && (short)er[100_020_100]!["accessoryGroup"].Value == -1);
+            && (short)er[100_020_100]!["accessoryGroup"].Value == FirstGroup + 1);
         check("rings: DS3's extra effects go to the resident effect slots", plus is not null && (int)plus["residentSpEffectId1"].Value == 690_003_002);
         check("rings: icons follow DS3's order from the ring range, talismans sort after Elden Ring's own",
             R(20000).NewIconId == 53000 && R(20001).NewIconId == 53001 && R(20100).NewIconId == 53002
