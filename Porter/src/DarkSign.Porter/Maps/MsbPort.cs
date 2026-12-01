@@ -277,10 +277,17 @@ public static class MsbPort
 
     /// <summary>
     /// The DS3 player part the run starts at: one whose map-local entity number is 990-999 (arrival points), else
-    /// the first with an entity ID, else the first; in each case the first one no enemy stands beside. Some player
+    /// one at a bonfire's respawn point, else the first with one of the map's entity IDs, else the first with any
+    /// entity ID, else the first; in each case the first one no enemy stands beside. Some player
     /// parts are where DS3's scripts drop the player into a fight: m30's first one (3000974) is half a metre from the
     /// Dancer of the Boreal Valley, and starting there had the Dancer knock the player down on arrival (1.0.340 and
     /// 1.0.353). Such a point is used only when every point has someone beside it.
+    /// <para>Among the quiet points, one at a bonfire's respawn point (a SpawnPoint region) comes before the map's
+    /// other points, and a point with one of the map's own entity IDs before any other. DS3's maps begin with
+    /// placeholder player parts numbered 1 and 2: Filianore's Rest's c0000_0000 (entity 1) sits at 0 500 0 with no
+    /// floor under it, and as "the first with an entity ID" it was the run's start, so the map warp dropped the player
+    /// to their death 11 s after arriving (1.0.894). The Ringed City (-500 0 -500), the Kiln (0 1500 0), Farron Keep
+    /// and the Cathedral started at their entity 1 too. A respawn point is where DS3 itself stands the player.</para>
     /// </summary>
     /// <param name="fightAreas">
     /// DS3 region entity IDs a map script waits for the player to enter to begin a boss fight (<see cref="FightAreas"/>).
@@ -293,11 +300,18 @@ public static class MsbPort
         var all = ds3.Parts.Players;
         var areas = fightAreas is null ? [] : ds3.Regions.GetEntries().Where(r => r.EntityID > 0 && fightAreas.Contains(r.EntityID)).ToList();
         var quiet = all.Where(p => !Guarded(ds3, p) && !areas.Any(r => Inside(r, p.Position))).ToList();
-        bool Arrival(MSB3.Part.Player p) => ds3Id.OwnsDs3Id(p.EntityID) && (p.EntityID - ds3Id.Ds3EntityBase) is >= 990 and < 1000;
-        return quiet.FirstOrDefault(Arrival) ?? quiet.FirstOrDefault(p => p.EntityID > 0)
-            ?? all.FirstOrDefault(Arrival) ?? all.FirstOrDefault(p => p.EntityID > 0)
+        bool Owned(MSB3.Part.Player p) => ds3Id.OwnsDs3Id(p.EntityID);
+        bool Arrival(MSB3.Part.Player p) => Owned(p) && (p.EntityID - ds3Id.Ds3EntityBase) is >= 990 and < 1000;
+        var respawns = ds3.Regions.SpawnPoints.Select(r => r.Position).ToList();
+        bool AtRespawn(MSB3.Part.Player p) => Owned(p) && respawns.Any(r => Vector3.Distance(r, p.Position) <= RespawnReach);
+        return quiet.FirstOrDefault(Arrival) ?? quiet.FirstOrDefault(AtRespawn) ?? quiet.FirstOrDefault(Owned)
+            ?? all.FirstOrDefault(Arrival) ?? all.FirstOrDefault(AtRespawn) ?? all.FirstOrDefault(Owned)
+            ?? quiet.FirstOrDefault(p => p.EntityID > 0) ?? all.FirstOrDefault(p => p.EntityID > 0)
             ?? quiet.FirstOrDefault() ?? all.FirstOrDefault();
     }
+
+    /// <summary>How far a player part may stand from a bonfire respawn point to count as being at it.</summary>
+    public const float RespawnReach = 1.5f;
 
     /// <summary>
     /// The DS3 regions a map script waits for the player to enter to begin a boss fight: every literal region of an

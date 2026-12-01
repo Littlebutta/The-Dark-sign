@@ -387,6 +387,23 @@ public static partial class MapPortChecks
         ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1100_0001", ModelName = "c1100", MapStudioLayer = 0xFFFFFFFF, Position = bonfire.Position });
         Expect(MsbPort.ChooseStart(ds3, m30) == dancerSpot, "with every point guarded the first with an entity is used");
 
+        // Filianore's Rest (1.0.894): DS3's placeholder part (entity 1, no floor) is not the start; a bonfire's respawn
+        // point comes before the map's other points.
+        var rest = new MSB3();
+        var placeholder = new MSB3.Part.Player { Name = "c0000_0000", ModelName = "c0000", EntityID = 1, Position = new Vector3(0, 500, 0) };
+        var other = new MSB3.Part.Player { Name = "c0000_0002", ModelName = "c0000", EntityID = 5110120, Position = new Vector3(100, 480, 0) };
+        var atBonfire = new MSB3.Part.Player { Name = "c0000_0003", ModelName = "c0000", EntityID = 5110971, Position = new Vector3(223.6f, 526.9f, 197.09f) };
+        rest.Parts.Players.Add(placeholder);
+        rest.Parts.Players.Add(other);
+        var m5101 = MapId.Parse("m51_01_00_00");
+        Expect(MsbPort.ChooseStart(rest, m5101) == other, "a point with the map's own entity ID comes before DS3's placeholder (entity 1)");
+        rest.Parts.Players.Add(atBonfire);
+        rest.Regions.Add(new MSB3.Region.SpawnPoint { Name = "respawn", EntityID = 5112951, Position = atBonfire.Position + new Vector3(0.5f, 0, 0) });
+        Expect(MsbPort.ChooseStart(rest, m5101) == atBonfire, "a point at a bonfire's respawn point comes first");
+        rest.Parts.Players.Remove(other);
+        rest.Parts.Players.Remove(atBonfire);
+        Expect(MsbPort.ChooseStart(rest, m5101) == placeholder, "a map with nothing else keeps the placeholder");
+
         // The Dreg Heap (1.0.851): the first point with an entity stands inside the Demon Prince fight's start box.
         var dreg = new MSB3();
         var bossFloor = new MSB3.Part.Player { Name = "c0000_0001", ModelName = "c0000", EntityID = 5000970, Position = new Vector3(176.75f, -325.02f, 65.52f) };
