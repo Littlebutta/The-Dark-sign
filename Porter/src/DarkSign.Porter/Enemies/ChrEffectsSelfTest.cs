@@ -271,7 +271,7 @@ public static class ChrEffectsSelfTest
         var (kept, lost) = ChrEffects.OnePerCategory([11903, 11899, 11902, 7000, 11899, 424242], id => ds3Sp[id]);
         Check("category: of the Jailer's three lights in one category only the highest priority (orange 11899) stays; effects without a category stay",
             kept.SequenceEqual([11899, 7000, 424242]) && lost.SequenceEqual([11903, 11902]));
-        var aura = Add(ds3Sp, 10640, "Pontiff - Heat Up", ("EffectVfx0", 4000), ("maxHpRate", 1f), ("physDefRate", 1f));
+        var aura = Add(ds3Sp, 10640, "Pontiff - Heat Up", ("EffectVfx0", 4000), ("maxHpRate", 1f), ("physDefRate", 1f), ("effectEndurance", -1f));
         var pontiffNpc = Add(ds3Npc, 514000, "Pontiff", ("spEffectId0", 7000), ("spEffectId1", -1), ("spEffectId2", -1), ("spEffectId3", -1));
         var pontiffRow = Add(erNpc, 71050000, "Pontiff", ("spEffectID0", 5400), ("spEffectID1", -1), ("spEffectID2", -1), ("spEffectID3", -1),
             ("SfxResBankId", -1), ("SoundBankId", 3560), ("SoundAddBankId", 3570));
@@ -282,6 +282,25 @@ public static class ChrEffectsSelfTest
         pontiffFx2.ApplyNpc(pontiffRow, pontiffNpc, pontiffPlan);
         Check("NpcParam: an effect DS3's script puts on the boss goes in a free slot of its ported row; the report lists it",
             ParamDefaults.Int(pontiffRow, "spEffectID1") == 700_010_640 && pontiffFx2.Characters[7105].ScriptAdded.SequenceEqual([10640, 10641]));
+        // Yhorm: m39's script answers a Storm Ruler hit with a one-off health cut (11430: over at once, a quarter of
+        // his health). It is not an effect he starts with (1.0.894: dead as he loaded).
+        Add(ds3Sp, 11430, "Yhorm - Storm Ruler - Debuff", ("changeHpRate", 25f), ("effectEndurance", 0f));
+        var yhormEvent = new EMEVD.Event(13905860);
+        yhormEvent.Instructions.Add(new EMEVD.Instruction(ScriptEffects.Bank, ScriptEffects.SetId, Ints(3900800, 11430)));
+        var yhormMap = new EMEVD();
+        yhormMap.Events.Add(yhormEvent);
+        var yhormScripts = ScriptEffects.From([yhormMap], new Dictionary<int, HashSet<int>> { [3900800] = [526000] }, new Dictionary<int, int> { [526000] = 1 });
+        var yhormNpc = Add(ds3Npc, 526000, "Yhorm the Giant", ("spEffectId0", -1), ("spEffectId1", -1), ("spEffectId2", -1), ("spEffectId3", -1));
+        var yhormPlan = plan with { Ds3 = new ChrPort.Ds3Chr(5260, "Yhorm the Giant", true, [526000]), NewChr = 7129 };
+        var yhormFx = ChrEffects.ForTest(ctx, null, ds3Sp, events, new FxrPort.ChrConverter(ds3Fx, () => []), layout, planned, swing, erEvents, yhormScripts);
+        yhormFx.Open(yhormPlan, [], [], []);
+        yhormFx.UseForTest(sp);
+        var yhormRow = Add(erNpc, 71290000, "Yhorm", ("spEffectID0", -1), ("spEffectID1", -1), ("spEffectID2", -1), ("spEffectID3", -1),
+            ("SfxResBankId", -1), ("SoundBankId", -1), ("SoundAddBankId", -1));
+        yhormFx.ApplyNpc(yhormRow, yhormNpc, yhormPlan);
+        Check("NpcParam: an effect DS3's script puts on a boss that is over at once (Yhorm's Storm Ruler health cut) stays out of his row; the report lists it",
+            Enumerable.Range(0, 4).All(k => ParamDefaults.Int(yhormRow, $"spEffectID{k}") <= 0) && yhormFx.Characters[7129].ScriptMoments.SequenceEqual([11430])
+            && ChrEffects.Lasts(aura) && ChrEffects.NpcEffectWanted(ds3Sp[11430]!));
         // Ariandel's wolf: m45's script puts the pack marker 13032 on its wolves once the leader is gone; DS3's wolf AI
         // checks it (only circling and guarding in that branch). Its row's own marker 5020 stays; the script's stays off.
         // (A value that shows nothing, so the effect port has something to carry, as DS3's markers do.)

@@ -103,6 +103,8 @@ public sealed class ChrEffects
         public List<int> ScriptDropped = [], ScriptAdded = [], CategoryDropped = [];
         /// <summary>AI state markers DS3's scripts put on, left out of the row.</summary>
         public List<int> ScriptMarkers = [];
+        /// <summary>Effects DS3's scripts put on that don't last (<see cref="Lasts"/>): what a script does at a moment, left out of the row.</summary>
+        public List<int> ScriptMoments = [];
         public string Note = "";
     }
 
@@ -539,6 +541,18 @@ public sealed class ChrEffects
     /// or changes health over time. Effects that only scale the enemy's stats (DS3's area and new game plus
     /// scaling) are left to the template's own, which would otherwise scale it twice.
     /// </summary>
+    /// <summary>
+    /// Whether a DS3 effect stays on for good once applied (effectEndurance below 0). Only such an effect a script puts
+    /// on an enemy is part of how the enemy looks or is (Pontiff's sword auras 10640 / 10641: -1), and goes into its
+    /// ported row. One that is over at once or after a time is something the script does at that moment:
+    /// Yhorm's event 13905860 answers each Storm Ruler hit with one of 11430-11449 (effectEndurance 0, changeHpRate
+    /// 5-25: that share of his health, once). Put into his row as effects he starts with, thirteen of them took his
+    /// whole health as he loaded: dead in his throne room on every visit, defeat flag on 11 s after the warp
+    /// (1.0.863-1.0.894). The converted scripts still apply such effects when DS3's do.
+    /// </summary>
+    public static bool Lasts(PARAM.Row ds3Effect) =>
+        ParamDefaults.Cell(ds3Effect, "effectEndurance")?.Value is not { } time || time is byte[] || Convert.ToDouble(time) < 0;
+
     public static bool NpcEffectWanted(PARAM.Row ds3Effect) =>
         Enumerable.Range(0, 8).Any(k => ParamDefaults.Int(ds3Effect, $"EffectVfx{k}") > 0)
         || new[] { "replaceSpEffectId", "cycleOccurenceSpEffectId", "atkOccurenceSpEffectId" }.Any(f => ParamDefaults.Int(ds3Effect, f) > 0)
@@ -608,6 +622,13 @@ public sealed class ChrEffects
                         built.ScriptMarkers.Add(id);
                     continue;
                 }
+                // What a script does to the enemy at one moment is not how the enemy starts (Lasts).
+                if (scriptAdded.Contains(id) && !Lasts(effect))
+                {
+                    if (!built.ScriptMoments.Contains(id))
+                        built.ScriptMoments.Add(id);
+                    continue;
+                }
                 // The row's own effect a map script checks (Ds3DeathRules: CRIMSONBAT 15200 lets the Demons die at 1 HP).
                 bool scriptChecked = own.Contains(id) && ScriptSpEffectIds.Contains(id);
                 if (!(shows || scriptChecked || AiSpEffectIds.Contains(id)) || _sp.Port(id) is not (> 0 and var newId))
@@ -666,7 +687,7 @@ public sealed class ChrEffects
         {
             "new chr\tDS3 chr\tname\teffects ported\teffects wanted\teffect binder\tleft out (reason: count)\tSpEffects cast by moves ported\tcast\tNpcParam effects\tNpcParam effects skipped\t" +
             "sounds ported\tsounds wanted\tsound bank\tsounds left out\tevents added\tevents dropped\ttemplate events dropped\tevents by kind\tnote\t" +
-            "NpcParam effects DS3 scripts only take off (left out)\teffects DS3 scripts put on (added)\teffects that lose to another of their category (left out)\tAI state markers DS3 scripts put on (left out of the row)",
+            "NpcParam effects DS3 scripts only take off (left out)\teffects DS3 scripts put on (added)\teffects that lose to another of their category (left out)\tAI state markers DS3 scripts put on (left out of the row)\tone-off effects DS3 scripts put on (left out of the row)",
         };
         foreach (var b in _built.Values.OrderBy(b => b.Plan.NewChr))
             lines.Add(string.Join('\t', $"c{b.Plan.NewChr:D4}", $"c{b.Plan.Ds3.Chr:D4}", b.Plan.Ds3.Name.Replace('\t', ' '), b.EffectsPorted, b.EffectsWanted,
@@ -678,7 +699,7 @@ public sealed class ChrEffects
                 b.EventsAdded, b.EventsDropped, b.TemplateDropped,
                 string.Join("; ", b.Events.OrderBy(e => e.Key).Select(e => $"{e.Key}: {e.Value}")), b.Note,
                 string.Join(" ", b.ScriptDropped.Order()), string.Join(" ", b.ScriptAdded.Order()),
-                string.Join(" ", b.CategoryDropped.Order()), string.Join(" ", b.ScriptMarkers.Order())));
+                string.Join(" ", b.CategoryDropped.Order()), string.Join(" ", b.ScriptMarkers.Order()), string.Join(" ", b.ScriptMoments.Order())));
         foreach (var (id, reason) in _converter.Reasons.OrderBy(r => r.Key).Take(400))
             lines.Add($"# f{id}: {reason}");
         _sp?.WriteReport(_ctx, "enemy-speffects.tsv");
