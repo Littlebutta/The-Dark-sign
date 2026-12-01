@@ -161,6 +161,7 @@ public static partial class MapPortChecks
             I(3, 2, (sbyte)1, (byte)1, 10000, 4002700, 1),
             I(3, 2, (sbyte)0, (byte)1, 10000, 4002895, 1),
             I(2004, 5, 4000899, (byte)1),
+            I(2010, 4, 4002899, (byte)1), I(2010, 4, 4002898, (byte)0),
             I(2003, 11, (sbyte)1, 4000899, (short)0, 905270),
             I(2003, 62, 14005885, (byte)1));
         Event(14005893,
@@ -188,6 +189,7 @@ public static partial class MapPortChecks
         Expect(dancer.Defeated == 14000890 && dancer.StartEvents.SequenceEqual([14005890]) && dancer.Area == 4002895 && dancer.WarpPoint == 0,
             $"Dancer: start {string.Join(",", dancer.StartEvents)} (not the summon's join), area {dancer.Area} (the last before her bar)");
         Expect(dancer.Flags.SequenceEqual([14005885]), "Dancer's entry flag, not the join's");
+        Expect(dancer.Music.SequenceEqual([4002899]) && wolnir.Music.Count == 0, "the music region Dancer's start turns on (not the one it turns off): " + string.Join(" ", dancer.Music));
         Expect(BossArenas.OwnStarts(script, Ds3Id, new HashSet<int> { 14000800 }).Single().Boss == 4000899, "a fight already found is not found twice");
 
         var fights = BossArenas.Find(ds3, script, Ds3Id, e => e.ModelName == "c5160" ? "High Lord Wolnir" : e.ModelName == "c5270" ? "Dancer of the Boreal Valley" : null);
@@ -222,6 +224,14 @@ public static partial class MapPortChecks
                                         && BitConverter.ToUInt32(i.ArgData, 4) == ErId.EntityBase + 800 && BitConverter.ToInt32(i.ArgData, 12) == MapText.Name(905160));
         Expect(entry > 0 && wake > entry && ai > wake && bar > ai && bar < arrive.Count - 1, $"arrive: entry {entry}, wake {wake}, ai {ai}, bar {bar}");
         Expect(!arrive.Any(i => i.Bank == 3 && i.ID == 2), "landing on a warp point, the arrive event doesn't wait for an area");
+
+        // A start's music regions: their switch flags turned on after the bar (Dancer's music, 1.0.863).
+        var withMusic = SyntheticCommon();
+        BossArenas.AddWarps(withMusic, [a with { Ds3Music = [4002899, 4002777] }], f => f + 1, r => r == 4002899 ? 1039295004u : MapMusic.Plan.SpareFlag);
+        var played = EMEVD.Read(withMusic.Write()).Events.Single(e => e.ID == BossArenas.ArriveEventId(4)).Instructions;
+        int Switch(uint flag) => played.FindIndex(i => i.Bank == 2003 && i.ID == 66 && BitConverter.ToUInt32(i.ArgData, 4) == flag && i.ArgData[8] == 1);
+        Expect(Switch(1039295004) > played.FindIndex(i => i.Bank == 2003 && i.ID == 11) && Switch(MapMusic.Plan.SpareFlag) < 0,
+            "the arrive event turns the track's switch flag on; a region that is no track sets nothing");
     }
 
     private static void BossArenaFind()
