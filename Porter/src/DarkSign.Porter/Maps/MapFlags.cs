@@ -35,7 +35,7 @@ public static class MapFlags
         long moved = ds3.MoveEntity((int)flag, er);
         // A flag DS3 clears on every load stays one: in the slot's own 5xxx block where the game keeps it (Elden Ring
         // clears those too), otherwise a reset-on-load number (FlagMap.TryTempFlag), never a saved one.
-        if (FlagMap.IsDs3Temp(flag) && !SlotBlockKept(moved) && flags.TryTempFlag(flag) is { } temp)
+        if (FlagMap.IsDs3Temp(flag) && (!SlotBlockKept(moved) || FlagMap.IsDs3TempSaved(flag)) && flags.TryTempFlag(flag) is { } temp)
             return temp;
         if (flags.Flags.ContainsKey(flag))
             return flags.LocalFlag(flag);
@@ -64,6 +64,6 @@ public static class MapFlags
             ? t : flags.LocalRange(start, end);
 
     public static bool RangeKept(MapId ds3, MapId er, long start, long end) =>
-        (Enumerable.Range(0, (int)Math.Min(end - start + 1, 10_000)).All(i => SlotBlockKept(ds3.MoveEntity((int)(start + i), er))));
+        (Enumerable.Range(0, (int)Math.Min(end - start + 1, 10_000)).All(i => SlotBlockKept(ds3.MoveEntity((int)(start + i), er)) && !FlagMap.IsDs3TempSaved(start + i)));
 
 }

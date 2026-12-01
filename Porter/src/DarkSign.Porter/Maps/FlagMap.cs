@@ -67,8 +67,24 @@ public sealed class FlagMap
     public static bool IsTempSlot(long er) =>
         er >= FirstTile && er < FirstTile + Tiles * TileStep && (er - FirstTile) % TileStep is (>= 2000 and < 3000) or (>= 5000 and < 6000);
 
-    /// <summary>Whether a DS3 flag is one its engine clears on every load: a map flag (1AABLLLL) with LLLL in 5000-5999.</summary>
-    public static bool IsDs3Temp(long ds3) => ds3 >= 10_000_000 && ds3 % 10_000 is >= 5000 and < 6000;
+    /// <summary>
+    /// Whether a DS3 flag is one its engine clears on every load: a map flag (1AABLLLL) with LLLL in 4000-5999.
+    /// 4000-4999 as well as 5000-5999: DS3's scripts turn 15104811 on (the Judicator is done: Halflight appears) and
+    /// never off, and Wolnir's bracelet event 13804814 ends "if this event's flag is on" although the bracelets must be
+    /// made again on every load. Saved, 15104811 made Halflight appear on every visit to the Ringed City (1.0.877).
+    /// </summary>
+    public static bool IsDs3Temp(long ds3) => ds3 >= 10_000_000 && ds3 % 10_000 is >= 4000 and < 6000;
+
+    /// <summary>A DS3 reset-on-load flag in 4000-4999: Elden Ring saves that block of a map, so it never stays in a slot's own flags.</summary>
+    public static bool IsDs3TempSaved(long ds3) => ds3 >= 10_000_000 && ds3 % 10_000 is >= 4000 and < 5000;
+
+    /// <summary>
+    /// A table read back by a step after the events were converted (the F1 warps, bonfires, drops): its numbers are
+    /// what the scripts use, so <see cref="TryTempFlag"/> hands out no new number for a flag that has one. (A
+    /// reset-on-load flag placed in a range with saved flags keeps a saved number; moved again here, the warps
+    /// would set a flag no script reads.)
+    /// </summary>
+    public bool Built { get; set; }
 
     /// <summary>A block's last number: the F1 menu's flag check turns it on and off at every load (FlagAlloc.ProbeLines).</summary>
     private static bool IsProbe(long er) => er % 1000 == 999;
@@ -87,7 +103,7 @@ public sealed class FlagMap
     /// </summary>
     public long? TryTempFlag(long ds3)
     {
-        if (_flags.TryGetValue(ds3, out var er) && (IsTempSlot(er) || _inRange.Contains(ds3)))
+        if (_flags.TryGetValue(ds3, out var er) && (IsTempSlot(er) || _inRange.Contains(ds3) || Built))
             return er;
         while (_nextTemp < TempCapacity && (_used.Contains(TempSlot(_nextTemp)) || IsProbe(TempSlot(_nextTemp))))
             _nextTemp++;

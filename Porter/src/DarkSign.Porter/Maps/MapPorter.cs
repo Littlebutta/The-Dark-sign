@@ -725,6 +725,7 @@ public static class MapPorter
             }
             var flagPath = ctx.ModPath(MapEvents.FlagFile);
             var flags = FlagMap.Load(flagPath);
+            flags.Built = true; // the events step has numbered the flags
             var defs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common")));
             var mover = new EventPort(defs, defs, slots.Select(s => (s.Ds3, s.Er)).Distinct().ToList(), flags);
             var summary = talk.Write(ctx, ds3, er, slots, regulation, ds3Params, f => mover.Move(f, EventPort.Kind.Flag), TalkItems(ctx, ds3, er, regulation, ds3Params, lines));
@@ -1964,6 +1965,7 @@ public static class MapPorter
         RunEvents.AddWarps(common, warps);
         // Talk flags move the way the converted scripts moved them (darksign_flags.tsv, written by the events step).
         var flags = FlagMap.Load(ctx.ModPath(MapEvents.FlagFile));
+        flags.Built = true;
         var defs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common")));
         var slots = arenas.Select(a => (a.Ds3, a.Er)).Distinct().ToList();
         var flagPort = new EventPort(defs, defs, slots, flags);
