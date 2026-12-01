@@ -84,4 +84,4 @@ Tools: mqbread evdump / near (added to Work\scratch\mqbread), HitProbe (Work\scr
   06:38:21 cutscene s11_73_0005: +2 s, +90 s (flag cleared after 157 s)
   11:54:12 map warp Filianore's Rest: +2 s, +13 s, +93 s, +217 s, +272 s
   The only other double: 11:36:34 boss warp Sister Friede: +2 s with HP 0 / 2100, +20 s HP 2100 / 2100.
-  One "applied" only (17 requests): Dreg Heap x2, High Wall x2, Firelink, Irithyll Dungeon, Gundyr x2, Dancer, Yhorm x4, Midir x3, Halflight, and cutscenes s45_01_0000 / s45_01_0010 / s45_01_0040 / s45_04_0010.
+  One "applied" only (20 requests): Dreg Heap x2, High Wall x2, Firelink, Irithyll Dungeon, Gundyr x2, Dancer, Yhorm x3, Midir x3, Halflight, and cutscenes s45_01_0000 / s45_01_0010 / s45_01_0040 / s45_04_0010.
