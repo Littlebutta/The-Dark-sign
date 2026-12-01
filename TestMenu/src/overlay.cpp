@@ -20,6 +20,7 @@
 #include "motion.h"
 #include "hotkeys.h"
 #include "flagcheck.h"
+#include "flagprobe.h"
 #include "peopleflags.h"
 #include "ringslots.h"
 #include "music.h"
@@ -1567,6 +1568,7 @@ DWORD WINAPI start(LPVOID)
     dks_sound_init();
     dks_music_init();
     dks_flagcheck_start();
+    dks_flagprobe_start(); // DKSIGN_FLAG_SET / DKSIGN_FLAG_WATCH, for tests
     dks_peopleflags_start();
     dks_ringslots_start();
     // DKSIGN_NO_OVERLAY=1: no overlay (if hooking DirectX 12 breaks the game); the hotkeys still work.
