@@ -111,9 +111,9 @@ public static partial class MovesetPort
         return hks[..at] + sb + hks[at..];
     }
 
-    private sealed record ArtJob(int Ds3Section, int ClassSection, bool Stance, int Ds3Start, List<WeaponPlan> Weapons, List<int> Skill, string Source);
+    private sealed record ArtJob(int Ds3Section, int ClassSection, bool Stance, int Ds3Start, List<WeaponPlan> Weapons, List<int> Skill, string Source, ArtVariant? Variant = null);
 
-    private sealed record ArtBuild(bool Stance, int Start, int? Light, int? Heavy, int TemplateSection, int Moves, int Clips, List<int> Chain, int ChainTemplate);
+    private sealed record ArtBuild(bool Stance, int Start, int? Light, int? Heavy, int TemplateSection, int Moves, int Clips, List<int> Chain, int ChainTemplate, bool Charged = false);
 
     /// <summary>
     /// The stance light attacks after the first that a DS3 stance chains through (Friede's a232: 36230, then 36250,
@@ -216,8 +216,10 @@ public static partial class MovesetPort
     }
 
     /// <summary>The DS3 art sections whose effects and sounds the arts need (so they are ported with the movesets').</summary>
-    private static IEnumerable<int> ArtSections(IEnumerable<WeaponPlan> ports, PARAM ds3Weapons) =>
+    private static IEnumerable<int> ArtSections(IEnumerable<WeaponPlan> ports, PARAM ds3Weapons, IReadOnlyDictionary<int, ArtVariant>? variants = null) =>
         ports.SelectMany(p => new[] { Convert.ToInt32(ds3Weapons[p.Ds3Id]!["spAtkCategory"].Value), Convert.ToInt32(ds3Weapons[p.Ds3Id]!["wepmotionCategory"].Value) })
+            // A section no weapon names that plays this class's skill moves (the Storm Ruler's a219: ArtVariants).
+            .SelectMany(s => variants is not null && variants.TryGetValue(s, out var v) ? new[] { s, v.Section } : [s])
             .Where(s => s > 0).Distinct();
 
     private static ArtResult PortArts(PorterContext ctx, GameArchives erArchives, GameArchives ds3Archives, ParamStore er, ParamStore ds3,
@@ -289,8 +291,12 @@ public static partial class MovesetPort
         // development, which 1.0.225 played: "looks like an Elden Ring parry" with nothing behind it).
         bool HasParryHit(int section, int animId) => ds3Tae(section)?.Animations.FirstOrDefault(a => a.ID == animId)?.Events
             .Any(e => e.Type == 1 && e.GetParameterBytes(false) is { Length: >= 12 } b && Ds3ParryJudges.Contains(BitConverter.ToInt32(b, 8))) == true;
-        ArtJob MakeJob(int section, int cls, List<int> skill, List<WeaponPlan> weapons, string source)
+        ArtJob MakeJob(int section, int cls, List<int> skill, List<WeaponPlan> weapons, string source, ArtVariant? variant = null)
         {
+            // A section no weapon names (ArtVariants): its imports say what its moves are; a stance when it plays the
+            // class's stance start. The job keeps the class's move IDs and the build asks the variant for its own.
+            if (variant is not null)
+                return new ArtJob(section, cls, variant.Stance && hks is not null, variant.Stance ? 36200 : skill.FirstOrDefault(id => id % 100 == 0, skill[0]), weapons, skill, source, variant);
             // A weapon's own section can hold several blocks; the art's name picks one where it names a kind (NamedBlock).
             int? named = source == "own" ? NamedBlock(weapons.Select(p => Kind(p).Name), skill) : null;
             if (named is { } nb && nb != 362)
@@ -342,16 +348,36 @@ public static partial class MovesetPort
             }
         Console.WriteLine("arts: swordArt_ActId -> block from weapons with their own section: " + string.Join(", ",
             blockByActId.OrderBy(k => k.Key).Select(k => $"{k.Key}:{string.Join("/", k.Value.Select(b => $"{b.Key * 100}x{b.Value}"))}")));
-        // A DS3 art nothing else teaches (its ActionId is its own: Storm King 25, Mad King's Folly 34) that charges FP
-        // for its R1 / R2 follow-ups (FPCostLight / FpCostStrong set: Storm King 0/20/20, Mad King's Folly -1/-1/17,
-        // like every DS3 stance: Stance 0/17/20, Lockout 0/17/20) plays the class's stance block, 362xx (start, loop,
-        // end, light, heavy); the weapon's own behaviour rows make it its own (Storm Ruler's storm).
+        // A DS3 art nothing else teaches (its ActionId is its own: Mad King's Folly 34) that charges FP for its R1 / R2
+        // follow-ups (FPCostLight / FpCostStrong set: Mad King's Folly -1/-1/17, like every DS3 stance: Stance
+        // 0/17/20, Lockout 0/17/20) plays the class's stance block, 362xx (start, loop, end, light, heavy). The Storm
+        // Ruler's Storm King (25, 0/20/20) came here up to 1.0.863; its moves are a219's (ArtVariants, below).
         int? StanceShaped(WeaponPlan p, List<int> blocks)
         {
             if (!blocks.Contains(362))
                 return null;
             var (_, light, heavy, _) = Ds3Art(ds3, ds3Weapons, p.Ds3Id);
             return light >= 0 || heavy >= 0 ? 362 : null;
+        }
+        // Sections no weapon names that play one class's skill moves (ArtVariants): a weapon of that class whose DS3
+        // art nothing explains (no block by its name, no weapon with its own section teaches its ActionId) and whose FP
+        // costs fit the section (a stance charges R1 / R2) does that section's moves, not the class's.
+        var variantNotes = new List<string>();
+        var unnamed = ArtVariants(ds3Main, ds3Tae, ds3Weapons, variantNotes);
+        variantNotes.ForEach(Console.WriteLine);
+        if (unnamed.Count > 0)
+            Console.WriteLine("arts: DS3 skill sections no weapon names: " + string.Join("; ", unnamed.Values.OrderBy(v => v.Section).Select(v =>
+                $"a{v.Section} plays class a{v.Class}'s {string.Join(" ", v.Roles.OrderBy(r => r.Key).Select(r => $"{r.Key}<-{r.Value}"))} ({v.Skill.Count} moves)")));
+        const int VariantBlock = 100_000;
+        bool TakesVariant(WeaponPlan p, ArtVariant v)
+        {
+            var (name, action) = Kind(p);
+            if (name is not null && (Kinds.ContainsKey(name) || IsGenericArt(name) || blockByName.ContainsKey(name)))
+                return false;
+            if (action >= 0 && blockByAction.ContainsKey(action))
+                return false;
+            var (_, light, heavy, _) = Ds3Art(ds3, ds3Weapons, p.Ds3Id);
+            return !v.Stance || light >= 0 || heavy >= 0;
         }
         int noClassSkill = 0;
         var unknownBlocks = new List<string>();
@@ -380,6 +406,8 @@ public static partial class MovesetPort
                              key is not null && map.TryGetValue(key, out var counts)
                                  ? counts.Where(c => among.Contains(c.Key)).OrderByDescending(c => c.Value).Select(c => (int?)c.Key).FirstOrDefault()
                                  : null;
+                         if (unnamed.TryGetValue(g.Key, out var own) && TakesVariant(p, own))
+                             return (Block: VariantBlock, Name: name);
                          if (blocks.Count == 1)
                              return (Block: blocks[0], Name: name);
                          int actId = ActId(p);
@@ -396,6 +424,14 @@ public static partial class MovesetPort
                                         ?? StanceShaped(p, blocks) ?? -1, Name: name);
                      }))
             {
+                if (byBlock.Key.Block == VariantBlock)
+                {
+                    var v = unnamed[g.Key];
+                    Console.WriteLine($"arts: {string.Join(", ", byBlock.Select(p => p.Name))} (class a{g.Key}, DS3 art '{byBlock.Key.Name}' action {Kind(byBlock.First()).Action}): " +
+                                      $"its moves are DS3 a{v.Section}'s, a section no weapon names ({(v.Stance ? "a stance" : "a one-shot")}: {string.Join(" ", v.Skill)})");
+                    jobs.Add(MakeJob(v.Section, g.Key, v.Skill, byBlock.ToList(), "own", v));
+                    continue;
+                }
                 if (byBlock.Key.Block < 0)
                 {
                     unknownBlocks.Add($"{string.Join(", ", byBlock.Select(p => p.Name))} (DS3 a{g.Key} blocks {string.Join("/", blocks.Select(b => b * 100))}, " +
@@ -479,6 +515,21 @@ public static partial class MovesetPort
         var stanceIds = new List<int>();
         var chainIds = new List<int>();
         var portedIds = new List<int>();
+        var charged = new List<ChargedArt>();
+        // The SpEffect a charged stance's marked attack waits for is one the map scripts put on the player (Yhorm's
+        // fight): the events step names such an effect by the enemy port's row (MapEvents.SpEffectMap), so the hks does.
+        int ChargeMarker(int ds3Id) => Math.Max(0, Enemies.ChrEffects.SpEffectId(ds3Id));
+        // The effects worn while charging and when charged: ported like any effect a move casts. The hks puts them on
+        // every frame of the stance, so one DS3 leaves on until another replaces it (-1) lasts a moment here.
+        int ChargeEffect(int ds3Id)
+        {
+            int id = TaeEffects?.Port(ds3Id) ?? -1;
+            if (id <= 0)
+                return 0;
+            if (er.Get("SpEffectParam")?[id] is { } row && Field(row, "effectEndurance") is { } cell && Convert.ToSingle(cell.Value) is < 0 or > 5)
+                cell.Value = 0.3f;
+            return id;
+        }
         int arts = 0, weapons = 0, nextRow = FirstArtRow, followUps = 0, internalIdNext = nextInternalId, erAshes = 0;
         Dictionary<int, string>? gemNames = null;
         foreach (var job in jobs)
@@ -546,8 +597,13 @@ public static partial class MovesetPort
             var attempts = new List<(bool Stance, int Start)>();
             if (job.Stance)
                 attempts.Add((true, 36200));
+            // The class's move ID -> the job's own (a section no weapon names keeps its moves at other IDs: ArtVariants).
+            int Own(int id) => job.Variant?.Role(id) ?? id;
             var block = job.Skill.Where(id => id / 100 == job.Ds3Start / 100).ToList();
-            foreach (var start in new[] { job.Stance ? 36230 : job.Ds3Start }.Concat(block.Where(id => id % 100 == 0)).Concat(job.Skill.Where(id => id % 100 == 0)).Concat(block)
+            // A variant stance that doesn't build plays its light attack; never one of its stance moves alone.
+            if (job.Variant is { Stance: true })
+                attempts.Add((false, Own(36230)));
+            foreach (var start in job.Variant is { Stance: true } ? [] : new[] { job.Stance ? 36230 : job.Ds3Start }.Concat(block.Where(id => id % 100 == 0)).Concat(job.Skill.Where(id => id % 100 == 0)).Concat(block)
                          .Where(id => !(id / 100 == 362 && id % 100 < 30))) // never the stance's own start, loop or end alone
                 if (!attempts.Contains((false, start)) && attempts.Count < 5)
                     attempts.Add((false, start));
@@ -645,6 +701,8 @@ public static partial class MovesetPort
                     stanceIds.Add(artId);
                 if (built.Chain.Count > 0)
                     chainIds.Add(artId);
+                if (built.Charged && HksCharges.TryGetValue(Kind(job.Weapons[0]).Action, out var hc))
+                    charged.Add(new ChargedArt(artId, hc.HoldMs, ChargeMarker(hc.MarkerSpEffect), ChargeEffect(hc.ChargingSpEffect), ChargeEffect(hc.FullSpEffect)));
                 portedIds.Add(artId);
                 if (stanceId)
                     stanceFree.Dequeue();
@@ -660,6 +718,7 @@ public static partial class MovesetPort
             if (built.Light is not null || built.Heavy is not null)
                 followUps++;
             var followText = (built.Light is { } l ? $", R1 follow-up {l}" : "") + (built.Heavy is { } h ? $", R2 follow-up {h}" : "")
+                             + (built.Charged ? ", charged attacks after holding (40010 with the marker, 40020 without)" : "")
                              + (built.Chain.Count > 0 ? $", stance light chain {string.Join(" -> ", built.Chain)} (on Elden Ring a{built.ChainTemplate})" : "");
             Console.WriteLine($"arts: {label} -> art {artId}{(host is not null ? $" slot {slot} (weapon categories {string.Join("/", keys)}; the art's own weapons play slot 0)" : "")} (a{section}, SwordArtsParam {nextRow} '{names[nextRow]}', FP {fp}/{fpLight}/{fpHeavy}) from DS3 a{job.Ds3Section} " +
                               $"{(job.Source == "class" ? "class skill " : "")}{(built.Stance ? "stance" : $"one-shot {built.Start}")}{followText} on Elden Ring a{built.TemplateSection}: " +
@@ -714,7 +773,7 @@ public static partial class MovesetPort
                     reason = "no Elden Ring art to start from";
                     return null;
                 }
-                var map = stance ? StanceMap.ToList() : new List<(int Er, int Ds3)> { (40000 + off, start), (40005 + off, start) };
+                var map = stance ? StanceMap.Select(m => (m.Er, Ds3: Own(m.Ds3))).ToList() : new List<(int Er, int Ds3)> { (40000 + off, start), (40005 + off, start) };
                 if (light is { } li)
                     map.AddRange([(40010 + off, li), (40015 + off, li)]);
                 if (heavy is { } hi)
@@ -726,6 +785,29 @@ public static partial class MovesetPort
                 var chain = stance && chainHks ? StanceChainMoves(job.Skill) : [];
                 int chainTemplate = -1;
                 var chainOf = new Dictionary<int, int>(); // Elden Ring move -> its template section, when not templateSection
+                // A stance DS3's hks charges while held (HksCharges): its two charged attacks sit on the same two
+                // Elden Ring moves a chain would (40010 with the marker SpEffect, 40020 without; PatchStanceCharges
+                // sends R1 / R2 there once the stance is held long enough), so such a stance has no chain.
+                (int Marked, int Plain, int PlainNoFp)? charge = null;
+                if (stance && hks is not null && job.Variant is { } cv && HksCharges.TryGetValue(Kind(job.Weapons[0]).Action, out var hksCharge)
+                    && cv.Roles.TryGetValue(36230, out var stanceLight)
+                    && job.Skill.Contains(stanceLight + hksCharge.MarkedOffset) && job.Skill.Contains(stanceLight + hksCharge.PlainOffset))
+                {
+                    chain = [];
+                    int plain = stanceLight + hksCharge.PlainOffset;
+                    charge = (stanceLight + hksCharge.MarkedOffset, plain, job.Skill.Contains(plain + 1) ? plain + 1 : plain);
+                    chainTemplate = new[] { 600 + ArtId(templateArtRow), 600 }.Concat(clipsBySection.Keys.Where(k => k is >= 600 and < 1000).Order())
+                        .Where(taeSections.Contains).FirstOrDefault(c => clipsBySection.TryGetValue(c, out var ids) && ChainSlots.All(sl => ids.Contains(sl.Er)), -1);
+                    if (chainTemplate < 0)
+                        charge = null;
+                    else
+                    {
+                        var c = charge.Value;
+                        map.AddRange([(ChainSlots[0].Er, c.Marked), (ChainSlots[0].NoMp, c.Marked), (ChainSlots[1].Er, c.Plain), (ChainSlots[1].NoMp, c.PlainNoFp)]);
+                        foreach (var sl in ChainSlots)
+                            chainOf[sl.Er] = chainOf[sl.NoMp] = chainTemplate;
+                    }
+                }
                 if (chain.Count > 0)
                 {
                     var need = ChainSlots.Take(chain.Count).Select(c => c.Er).ToList();
@@ -835,6 +917,14 @@ public static partial class MovesetPort
                     if (!second)
                         kept.RemoveAll(a => chainOf.ContainsKey((int)a.ID));
                 }
+                // Charged attacks: both must have built (the hks sends R1 / R2 to one or the other); they open no
+                // combo windows of the template's.
+                bool chargedBuilt = charge is not null && ChainSlots.All(sl => kept.Any(a => a.ID == sl.Er));
+                if (charge is not null && !chargedBuilt)
+                    kept.RemoveAll(a => chainOf.ContainsKey((int)a.ID));
+                if (chargedBuilt && windowProto is not null)
+                    foreach (var a in kept.Where(a => chainOf.ContainsKey((int)a.ID)))
+                        SetComboWindows(a, windowProto, sources[(int)a.ID].Events, sources[(int)a.ID].Duration, false, false);
                 if (off == 0)
                 {
                     tae.Animations = kept;
@@ -881,7 +971,7 @@ public static partial class MovesetPort
                     }
                 }
                 reason = "";
-                return new ArtBuild(stance, start, light, heavy, templateSection, kept.Count, registered, chain, chainTemplate);
+                return new ArtBuild(stance, start, light, heavy, templateSection, kept.Count, registered, chain, chainTemplate, chargedBuilt);
             }
         }
         if (followUps > 0 || windowProto is null)
@@ -895,12 +985,19 @@ public static partial class MovesetPort
         if (hks is not null && arts > 0)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(HksPath(ctx))!);
-            File.WriteAllText(HksPath(ctx), PatchHks(hks, stanceIds, portedIds.Where(id => id < 300).ToList(), chainIds, slotTable), new System.Text.UTF8Encoding(false));
+            var patched = PatchHks(hks, stanceIds, portedIds.Where(id => id < 300).ToList(), chainIds, slotTable);
+            // Charged stances (Storm King): a hks without the places they need keeps the plain stance, and says so.
+            try { patched = PatchStanceCharges(patched, charged); }
+            catch (InvalidDataException e) { Console.WriteLine($"arts: charged stances not written, they stay plain stances ({e.Message})"); }
+            File.WriteAllText(HksPath(ctx), patched, new System.Text.UTF8Encoding(false));
             hksWritten = true;
         }
         else if (File.Exists(HksPath(ctx)))
             File.Delete(HksPath(ctx));
-        Console.WriteLine($"arts: {arts} DS3 weapon arts for {weapons} weapons ({stanceIds.Count} stances, {chainIds.Count} with a light chain, {variants} on a slot of another art{(hksWritten ? ", c0000.hks written" : ", no c0000.hks")})" +
+        foreach (var c in charged)
+            Console.WriteLine($"arts: art {c.ArtId} charges while held: {c.HoldMs} ms, then R1 / R2 play 40020, or 40010 while the player has SpEffect {c.Marker}; " +
+                              $"worn while charging {c.Charging}, when charged {c.Full} (0 = none)");
+        Console.WriteLine($"arts: {arts} DS3 weapon arts for {weapons} weapons ({stanceIds.Count} stances, {charged.Count} charged, {chainIds.Count} with a light chain, {variants} on a slot of another art{(hksWritten ? ", c0000.hks written" : ", no c0000.hks")})" +
                           (erAshes > 0 ? $"; {erAshes} generic class skills use Elden Ring's own Ash of War of the same kind (no free art ID left)" : ""));
         return new ArtResult(arts, weapons, names, stanceIds);
     }
@@ -1475,6 +1572,52 @@ public static class ArtSelfTest
                   && guards[0].StartTime == 0f && guards[0].EndTime == 4.833f && guards[1].GetParameterBytes(false)[13] == 0,
                 $"guard: DS3 guard windows 430/440 become Elden Ring's 460/470 with DS3's timing, in the template's JumpTable layout; 600 left out (got {guards.Count})");
             Check(MovesetPort.Ds3GuardWindows([new(0f, 1f, 0, 0, Jump(4), false)], layout, jg) is null, "guard: a DS3 move without a guard window keeps its template's");
+        }
+        // Sections no weapon names (ArtVariants): DS3's a219 as its TAE lists it (the Storm Ruler's Storm King).
+        {
+            static MovesetPort.VariantMove M(int id, int import = 0) => new(id, import);
+            var a219 = new List<MovesetPort.VariantMove>
+            {
+                M(38800, 25036200), M(38805, 25036200), M(38810, 25036210), M(38815, 25036210), M(38820, 25036215), M(38825, 25036215),
+                M(38830, 25036220), M(38835, 25036220), M(38840, 25036230), M(38841, 25036230), M(38845), M(38850, 25036240), M(38851, 25036240),
+                M(38855), M(38870), M(38871), M(38880), M(38881),
+            };
+            var own = new List<MovesetPort.VariantMove> { M(36400), M(36401, 143036400), M(36410) }; // a143: its own moves only
+            var notes = new List<string>();
+            var found = MovesetPort.ArtVariants([(219, a219), (143, own), (25, [M(36200), M(36210)]), (158, [M(38400, 25036200)])], new HashSet<int> { 25, 158 }, notes);
+            Check(found.Count == 1 && found.TryGetValue(25, out var storm) && storm.Section == 219 && storm.Stance
+                  && storm.Role(36200) == 38800 && storm.Role(36210) == 38810 && storm.Role(36215) == 38820 && storm.Role(36220) == 38830
+                  && storm.Role(36230) == 38840 && storm.Role(36240) == 38850 && storm.Role(36000) == 36000 && storm.Skill.Count == 18 && notes.Count == 0,
+                "variants: a219, which no weapon names, plays class a25's stance moves (36200 <- 38800 ... 36240 <- 38850); a section with only its own moves and a named one are left alone");
+            var two = MovesetPort.ArtVariants([(219, a219), (220, [M(38900, 25036200)])], new HashSet<int> { 25 }, notes);
+            Check(two.Count == 0 && notes.Count == 1, "variants: two unnamed sections playing one class's moves are both left out, with a note");
+            Check(MovesetPort.ArtVariants([(192, [M(36050, 95036050)])], new HashSet<int>())[95] is { Stance: false, Section: 192 }, "variants: one that plays no stance start is a one-shot");
+            var charge = MovesetPort.HksCharges[25];
+            Check(charge is { HoldMs: 2500, MarkerSpEffect: 4510 } && 38840 + charge.MarkedOffset == 38845 && 38840 + charge.PlainOffset == 38870,
+                "charge: Storm King (ActionId 25) charges in 2.5 s; 38845 with Yhorm's marker 4510 on the player, 38870 without");
+            const string chargeHks = "function IsStanceArts(arts_id)\n    local aow_list = {\n    }\nend\n" +
+                                     "function DrawStanceRightStart_Upper_onUpdate()\n    local blend_type, lower_state = GetHalfBlendInfo()\nend\n" +
+                                     "function DrawStanceRightLoop_Upper_onUpdate()\n    local r1 = \"W_DrawStanceRightAttackLight\"\n" +
+                                     "    if ArtsStanceCommonFunction(r1, r2, \"W_AttackLeftLight1\") == TRUE then\n        return\n    end\nend\n" +
+                                     "function DrawStanceNoSyncLoop_Upper_onUpdate()\n    if ArtsStanceCommonFunction(r1, r2, \"W_AttackLeftLight1\") == TRUE then\n        return\n    end\nend\n" +
+                                     "function Update()\n    GetConstVariable()\nend\n";
+            var charged = MovesetPort.PatchStanceCharges(chargeHks, [new MovesetPort.ChargedArt(342, 2500, 700004510, 690000001, 0)]);
+            int loopAt = charged.IndexOf("function DrawStanceRightLoop_Upper_onUpdate()", StringComparison.Ordinal),
+                noSyncAt = charged.IndexOf("function DrawStanceNoSyncLoop_Upper_onUpdate()", StringComparison.Ordinal),
+                holdAt = charged.IndexOf("if DarkSignStanceHeld() >= ds_hold then", StringComparison.Ordinal);
+            Check(holdAt > loopAt && holdAt < noSyncAt && holdAt < charged.IndexOf("if ArtsStanceCommonFunction(r1, r2,", loopAt, StringComparison.Ordinal)
+                  && charged.Split("DarkSignStanceHeld() >= ds_hold").Length == 2,
+                "charge hks: the stance loop, and only it, sends R1 / R2 to the charged attack once held long enough, before the attack is read");
+            Check(charged.Contains("function DrawStanceRightStart_Upper_onUpdate()\n    if DarkSignStanceCharge(c_SwordArtsID) > 0 then")
+                  && charged.Contains("function Update()\n    darkSignFrame = darkSignFrame + 1")
+                  && charged.Contains("    if arts_id == 342 then\n        return 2500, 700004510, 690000001, 0\n    end\n    return 0, 0, 0, 0\nend")
+                  && charged.IndexOf("function DarkSignStanceCharge", StringComparison.Ordinal) < charged.IndexOf("function IsStanceArts", StringComparison.Ordinal),
+                "charge hks: the hold counts from the stance's start, frames are counted in Update, and the art's numbers come before IsStanceArts");
+            Check(MovesetPort.PatchStanceCharges(chargeHks, []) == chargeHks, "charge hks: no charged stance, no change");
+            bool refused = false;
+            try { MovesetPort.PatchStanceCharges("function IsStanceArts(arts_id)\nend\n", [new MovesetPort.ChargedArt(342, 2500, 0, 0, 0)]); }
+            catch (InvalidDataException) { refused = true; }
+            Check(refused, "charge hks: a file without the stance loop is refused (the art stays a plain stance)");
         }
         Console.WriteLine(failures == 0 ? "arts-selftest: all checks passed" : $"arts-selftest: {failures} failed");
         return failures == 0 ? 0 : 1;
