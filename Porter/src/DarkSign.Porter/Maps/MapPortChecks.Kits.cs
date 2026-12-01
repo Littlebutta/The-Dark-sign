@@ -268,5 +268,35 @@ public static partial class MapPortChecks
         var (flags, entity) = BossArenas.TalkGate(script, [script], 14000801);
         Expect(flags.SequenceEqual([74000300u]) && entity == 4000803, $"talk gate: {string.Join(" ", flags)} at {entity}");
         Expect(BossArenas.TalkGate(script, [script], 14000830).Flags.Count == 0, "a fight whose first encounter nothing sets has no gate");
+
+        // The warp lands at the talk (Friede, 1.0.894: 41 m away, and the arrive event's flags left the fight half-started).
+        var ds3 = new MSB3();
+        var area = new MSB3.Region.Event { Name = "fight", EntityID = 4002800, Position = new Vector3(40, 0, 0), Shape = new MSB.Shape.Box(10, 10, 4) };
+        ds3.Regions.Add(area);
+        ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c6010_0001", ModelName = "c6010", EntityID = 4000803, Position = new Vector3(0, 2, 0) });
+        var at = BossArenas.TalkPoint(ds3, 4000803, area);
+        Expect(at is { } t && t.Point == new Vector3(BossArenas.TalkLanding, 2.5f, 0), $"lands {BossArenas.TalkLanding} m from the talk toward the area: {at?.Point}");
+        Expect(BossArenas.TalkLanding < BossArenas.TalkReach, "the landing is inside the talk's reach");
+        Expect(BossArenas.TalkPoint(ds3, 4000899, area) is null, "a talk character the layout doesn't hold: the usual landing");
+        first.Instructions.Add(RunEvents.Make(2002, 4, 40000000, 0u, 4002810, 40, 0, 10000));
+        ds3.Regions.Add(new MSB3.Region.Event { Name = "talk warp", EntityID = 4002810, Position = new Vector3(11, 2, 1) });
+        var points = BossArenas.TalkWarpPoints(script, 14000801);
+        Expect(points.SequenceEqual([4002810]), $"the talk event's cutscene warp point: {string.Join(" ", points)}");
+        Expect(BossArenas.TalkPoint(ds3, 4000803, area, points)?.Point == new Vector3(11, 2.1f, 1), "DS3's own point after the talk wins when near");
+        ds3.Regions.GetEntries().First(r => r.EntityID == 4002810).Position = new Vector3(60, 2, 1);
+        Expect(BossArenas.TalkPoint(ds3, 4000803, area, points)?.Point == new Vector3(BossArenas.TalkLanding, 2.5f, 0), "a far one doesn't");
+        var arena = new BossArenas.Arena(Ds3Id, ErId, "Test map", "Friede", 45000800, 45005805, 45000801, [], 45009970)
+        {
+            Index = 2, LandsAtTalk = true, TalkFlags = [74000300], TalkEntity = 45000803,
+        };
+        var common = new EMEVD(EMEVD.Game.Sekiro);
+        BossArenas.AddWarps(common, [arena], f => f + 1);
+        Expect(common.Events.All(e => e.ID != BossArenas.ArriveEventId(2)), "a fight that begins with a talk gets no arrive event");
+        var warp = common.Events.Single(e => e.ID == BossArenas.EventId(2));
+        bool Sets(EMEVD.Event e, uint flag, byte state) => e.Instructions.Any(i => i.Bank == 2003 && i.ID == 66 && i.ArgData.Length >= 9
+            && BitConverter.ToUInt32(i.ArgData, 4) == flag && i.ArgData[8] == state);
+        Expect(!Sets(warp, BossArenas.PendingFlag(2), 1), "and no pending flag");
+        Expect(Sets(warp, 45000801, 0) && !common.Events.Any(e => Sets(e, 45000801, 1)), "its first encounter is turned off before the warp and never on");
+        Expect(common.Events.Any(e => e.ID == BossArenas.TalkEventId(2) && Sets(e, 74000301, 1)), "the talk flags still turn on near the talk");
     }
 }
