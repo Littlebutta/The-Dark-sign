@@ -752,6 +752,53 @@ public sealed class MapModelPort
     }
 
     /// <summary>
+    /// The node each vertex was on before the conversion (<see cref="KeepNodes"/>), kept beside the vertex itself so a
+    /// copy made on the way (a two-layer mesh's second layer, a vertex cut in on a layer boundary) can be given its
+    /// source's node (<see cref="CarryNode"/>). Up to 1.0.877 such vertices fell to node 0: on DS3's drifting Dreg Heap
+    /// buildings (o502080) 268,397 of them, drawn as streaks hundreds of metres long (2026-12-01).
+    /// </summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FLVER.Vertex, System.Runtime.CompilerServices.StrongBox<int>> VertexNodes = new();
+
+    /// <summary>Gives a copy of a vertex the node its source was recorded on, when it was.</summary>
+    public static void CarryNode(FLVER.Vertex from, FLVER.Vertex to)
+    {
+        if (!ReferenceEquals(from, to) && VertexNodes.TryGetValue(from, out var node))
+            VertexNodes.AddOrUpdate(to, new System.Runtime.CompilerServices.StrongBox<int>(node.Value));
+    }
+
+    /// <summary>
+    /// Makes NormalW a plain node number on meshes whose normal is stored as Half4 (DS3's layered materials, _2m and
+    /// _3m): there W is a half float (raw 16384 = node 2, 18560 = node 9) which SoulsFormats hands over as the raw 16
+    /// bits. Read raw it named no node, so the vertex fell back to its mesh's node: 96,400 vertices of o502080 stood
+    /// on the wrong building (2026-12-01; decoded, the model's box equals its header box). Safe to call twice.
+    /// </summary>
+    public static int DecodeHalfNodes(FLVER2 flver)
+    {
+        int decoded = 0;
+        foreach (var mesh in flver.Meshes)
+        {
+            bool half = mesh.VertexBuffers.Any(b => b.LayoutIndex >= 0 && b.LayoutIndex < flver.BufferLayouts.Count
+                && flver.BufferLayouts[b.LayoutIndex].Any(m => m.Semantic == FLVER.LayoutSemantic.Normal && m.Type == FLVER.LayoutType.Half4));
+            if (!half)
+                continue;
+            foreach (var v in mesh.Vertices)
+                for (int i = 0; i < v.NormalWs.Count; i++)
+                {
+                    int raw = v.NormalWs[i];
+                    if (raw is >= 0 and <= 255)
+                        continue;
+                    float value = (float)BitConverter.UInt16BitsToHalf(unchecked((ushort)raw));
+                    if (float.IsFinite(value) && value >= 0 && value <= 255 && value == MathF.Round(value))
+                    {
+                        v.NormalWs[i] = (int)value;
+                        decoded++;
+                    }
+                }
+        }
+        return decoded;
+    }
+
+    /// <summary>
     /// The node each vertex of an object hangs off, before the conversion flattens the meshes. A DS3 object mesh that
     /// isn't skinned keeps each vertex in the space of the node its NormalW names (through the mesh's bone list when
     /// it has one), and Elden Ring's own moving assets do the same: the door AEG219_000 is one mesh with no bone list
@@ -770,6 +817,7 @@ public sealed class MapModelPort
     public static Dictionary<FLVER.Vertex, int> KeepNodes(FLVER2 flver, out int riding)
     {
         riding = 0;
+        DecodeHalfNodes(flver);
         var result = new Dictionary<FLVER.Vertex, int>(ReferenceEqualityComparer.Instance);
         var world = WorldTransforms(flver);
         var inverse = new Matrix4x4?[world.Length];
@@ -820,6 +868,7 @@ public sealed class MapModelPort
                         node = mesh.NodeIndex >= 0 && mesh.NodeIndex < flver.Nodes.Count ? mesh.NodeIndex : 0;
                 }
                 result[v] = node;
+                VertexNodes.AddOrUpdate(v, new System.Runtime.CompilerServices.StrongBox<int>(node));
             }
             mesh.UseBoneWeights = false;
             mesh.NodeIndex = 0;
@@ -867,8 +916,14 @@ public sealed class MapModelPort
             {
                 if (!nodes.TryGetValue(v, out var node))
                 {
-                    lost++;
-                    node = 0;
+                    // A copy made during the conversion carries its source's node (CarryNode).
+                    if (VertexNodes.TryGetValue(v, out var carried))
+                        node = carried.Value;
+                    else
+                    {
+                        lost++;
+                        node = 0;
+                    }
                 }
                 if (node > 255)
                     throw new InvalidDataException($"node {node}: a vertex can only name nodes 0-255");
@@ -885,7 +940,7 @@ public sealed class MapModelPort
                     ? new FLVER2.Mesh.BoundingBoxes { Min = (max - min) / 2, Max = Vector3.Zero, Unk = (max + min) / 2 }
                     : new FLVER2.Mesh.BoundingBoxes { Min = min, Max = max };
         }
-        return lost == 0 ? null : $"{lost} vertices lost their node (copied when a mesh was split); they stay on the root";
+        return lost == 0 ? null : $"{lost} vertices lost their node (made new during the conversion); they stay on the root";
     }
 
     /// <summary>Each node's rest transform in model space.</summary>
@@ -916,6 +971,7 @@ public sealed class MapModelPort
     /// </summary>
     public static int BakeNodes(FLVER2 flver)
     {
+        DecodeHalfNodes(flver);
         var world = new Matrix4x4[flver.Nodes.Count];
         var done = new bool[flver.Nodes.Count];
         Matrix4x4 World(int i, int depth = 0)
