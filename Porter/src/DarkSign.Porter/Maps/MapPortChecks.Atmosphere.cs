@@ -259,15 +259,21 @@ public static partial class MapPortChecks
         Vector4 Colour(string name, int id) { var p = light.Params.Single(x => x.Name1 == name); return (Vector4)p.Values[p.ValueIDs.IndexOf(id)]; }
         Expect(light.Params.All(p => p.ValueIDs.SequenceEqual([0, 1, 4, 100, 111])), $"sets 1, 4 and 111 added in ID order; 100 stays the host's; 120 and 999 (not in DS3) left out ({string.Join(",", light.Params[0].ValueIDs)})");
         Expect(host.Unk3s[0].ValueIDs.SequenceEqual([0, 1, 4, 100, 111]) && light.Comments.Count == 5 && light.Comments[1].Contains("暗闇用"), "the group's ID list and comments follow");
-        // Every light value stays the host's: set 0's for map sets, set 100's for character sets (with ray tracing on,
-        // DS3's light values made the whole screen flicker).
+        // Set 0 keeps the host's values. A set DS3 gives no sun (1, Friede's hall) has none here either, and its second
+        // light is DS3's own at the slot's scale (the slot's sun 0.6 over DS3's 0.8); a character set copies set 100.
         Expect(Colour("Directional Light DiffColor0", 0) == new Vector4(1, 0.94f, 0.9f, 0.6f) && Colour("Directional Light DiffColor1", 0) == new Vector4(0.67f, 0.78f, 1, 0.1f),
             "set 0 keeps the host's sun and second light (not DS3's colours or strengths)");
-        Expect(Colour("Directional Light DiffColor0", 1) == new Vector4(1, 0.94f, 0.9f, 0.6f) && Colour("Directional Light DiffColor1", 1) == new Vector4(0.67f, 0.78f, 1, 0.1f),
-            "an added map set (1, Friede's dark hall) is a copy of the host's set 0, not DS3's black lights");
+        Expect(Colour("Directional Light DiffColor0", 1).W == 0 && Colour("Directional Light DiffColor1", 1) == new Vector4(0.6f, 0.71f, 1, 0),
+            $"a room DS3 lights without a sun (1, Friede's dark hall) has no sun and DS3's own second light ({Colour("Directional Light DiffColor0", 1)} / {Colour("Directional Light DiffColor1", 1)})");
         Expect(Colour("Directional Light DiffColor1", 111) == new Vector4(1, 1, 1, 0.05f) && Colour("Directional Light DiffColor1", 4) == new Vector4(1, 1, 1, 0.05f),
             "a character set (111 by number, 4 named only by characters) is a copy of the host's set 100");
         Expect(Colour("Directional Light DiffColor0", 100) == new Vector4(1, 0.94f, 0.9f, 0.6f), "the host's set 100 is untouched");
+        // SetLight: an outdoor variant is the slot's light plus DS3's change from set 0 on the DS3 scale, capped; a room is DS3's own.
+        var variant = MapLightSets.SetLight(new Vector4(1, 0.94f, 0.9f, 0.6f), new Vector4(0.8f, 0.9f, 1, 0.8f), new Vector4(0.8f, 0.45f, 1, 1.2f), room: false, 0.75f, 4.8f);
+        Expect(MathF.Abs(variant.W - 0.9f) < 1e-4f && MathF.Abs(variant.Y - 0.47f) < 1e-4f && variant.X == 1 && variant.Z == 0.9f, $"a set with a sun 0.4 over set 0's and half its green: {variant}");
+        Expect(MapLightSets.SetLight(new Vector4(1, 1, 1, 0.6f), new Vector4(1, 1, 1, 0.8f), new Vector4(1, 1, 1, 13.4f), false, 0.75f, 4.8f).W == 4.8f, "a far-view set's sun is capped at 8 times the slot's");
+        var cave = MapLightSets.SetLight(new Vector4(1, 1, 1, 0.25f), new Vector4(0.62f, 0.83f, 0.98f, 0.05f), new Vector4(0.35f, 0.78f, 1, 0.1f), room: true, 0.353f, 5.6f);
+        Expect(cave.X == 0.35f && MathF.Abs(cave.W - 0.0353f) < 1e-4f, $"a room's second light is DS3's colour at DS3's strength on the DS3 scale, not the slot's fill light ({cave})");
         var enable = light.Params.Single(p => p.Name1 == "Directional Enable LocalLight1");
         Expect((bool)enable.Values[enable.ValueIDs.IndexOf(1)] && !(bool)enable.Values[enable.ValueIDs.IndexOf(111)], "the local light switches follow the copied set, not DS3's");
         var sharp = light.Params.Single(p => p.Name1 == "Directional Light Sharpness0");
@@ -275,7 +281,7 @@ public static partial class MapPortChecks
         var angle = light.Params.Single(p => p.Name1 == "Directional Light Angle0");
         Expect((Vector2)angle.Values[angle.ValueIDs.IndexOf(0)] == new Vector2(-0.79f, -1.22f) && (Vector2)angle.Values[angle.ValueIDs.IndexOf(1)] == new Vector2(-0.51f, 0.66f)
                && (Vector2)angle.Values[angle.ValueIDs.IndexOf(111)] == new Vector2(-0.79f, -1.57f), "each set keeps its own DS3 sun direction");
-        Expect(changes.Any(c => c.Contains("DS3 light sets 1 (暗闇用), 4, 111 (ボス_娘　戦闘) added") && c.Contains("character sets 4, 111 of set 100")), string.Join(" | ", changes));
+        Expect(changes.Any(c => c.Contains("DS3 light sets 1 (暗闇用), 4, 111 (ボス_娘　戦闘) added") && c.Contains("rooms without a sun at DS3's strengths x0.75: 1;") && c.Contains("character sets 4, 111 are copies of set 100")), string.Join(" | ", changes));
         Expect(changes.Any(c => c.Contains("are the light reference's")), string.Join(" | ", changes));
         var back = GPARAM.Read(host.Write());
         Expect(MapAtmosphere.Group(back, "LightSet")!.Params.All(p => p.Values.Count == 5), "the file reads back");
@@ -291,13 +297,22 @@ public static partial class MapPortChecks
         mixed.Parts.Enemies.AddRange([friede, father]);
         Expect(MapLightSets.CharacterOnly(mixed).SetEquals([120]), "only sets no map piece names count as character sets");
 
-        // Parts: Elden Ring's set for the part's kind, never DS3's (one light set lights the whole frame in Elden Ring,
-        // so DS3's per-part sets made the sun flicker); one the draw params lack goes to -1.
+        // Parts: a map piece or object names DS3's set (DS3's default is the outdoor set 0), a floor Elden Ring's 100, a
+        // character its template's; one the draw params lack goes to -1.
         var piece = new MSB3.Part.MapPiece { Name = "m010701_5000", ModelName = "m010701" };
         piece.Gparam.LightSetID = 40;
         var ported = new MSBE.Part.MapPiece();
         ported.Gparam.LightSetID = -1;
         MapLightSets.Carry(piece, ported);
+        var plain = new MSB3.Part.MapPiece { Name = "m010702_5000", ModelName = "m010702" };
+        plain.Gparam.LightSetID = -1;
+        var portedPlain = new MSBE.Part.MapPiece();
+        portedPlain.Gparam.LightSetID = -1;
+        MapLightSets.Carry(plain, portedPlain);
+        var chair = new MSB3.Part.Object { Name = "o302590_0000", ModelName = "o302590" };
+        chair.Gparam.LightSetID = 1;
+        var portedChair = new MSBE.Part.Asset();
+        MapLightSets.Carry(chair, portedChair);
         var floor = new MSB3.Part.Collision { Name = "h002000", ModelName = "h002000" };
         floor.Gparam.LightSetID = 51;
         var portedFloor = new MSBE.Part.Collision();
@@ -310,14 +325,17 @@ public static partial class MapPortChecks
         var stray = new MSBE.Part.MapPiece();
         stray.Gparam.LightSetID = 999;
         var msb = new MSBE();
-        msb.Parts.MapPieces.AddRange([ported, stray]);
+        msb.Parts.MapPieces.AddRange([ported, portedPlain, stray]);
+        msb.Parts.Assets.Add(portedChair);
         msb.Parts.Collisions.Add(portedFloor);
         msb.Parts.Enemies.Add(portedEnemy);
-        Expect(ported.Gparam.LightSetID == 0 && portedFloor.Gparam.LightSetID == 100 && portedEnemy.Gparam.LightSetID == -1,
-            "ported parts name Elden Ring's sets (pieces 0, floors 100, characters their template's), not DS3's 40 / 51 / 111");
-        Expect(MapLightSets.Wanted(msb).SetEquals([0, 100, 999]), "no DS3 set is wanted by a ported part");
+        Expect(ported.Gparam.LightSetID == 40 && portedPlain.Gparam.LightSetID == 0 && portedChair.Gparam.LightSetID == 1
+               && portedFloor.Gparam.LightSetID == 100 && portedEnemy.Gparam.LightSetID == -1,
+            "pieces and objects name DS3's sets (40, the default as 0, 1), floors Elden Ring's 100, characters their template's (not DS3's 51 / 111)");
+        Expect(MapLightSets.Wanted(msb).SetEquals([0, 1, 40, 100, 999]), "the draw params are asked for the DS3 sets the parts name");
         var line = MapLightSets.Finish(msb, new HashSet<int> { 0, 100, 1000, 1100 });
-        Expect(stray.Gparam.LightSetID == -1 && line.Contains("1 on sets the draw params lack"), line);
+        Expect(stray.Gparam.LightSetID == -1 && ported.Gparam.LightSetID == -1 && portedChair.Gparam.LightSetID == -1 && portedPlain.Gparam.LightSetID == 0
+               && line.Contains("3 on sets the draw params lack"), line);
     }
 
     private static void Atmosphere()
