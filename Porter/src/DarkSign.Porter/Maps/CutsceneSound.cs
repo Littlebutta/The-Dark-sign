@@ -353,8 +353,9 @@ public sealed class CutsceneSound
         }
     }
 
-    /// <summary>Above this share of samples at full scale a decode is noise, not sound (Friede's spoken lines, the
-    /// loudest real ones measured, have under 0.03%; the broken 8-channel tracks 0.17% and 2.4%).</summary>
+    /// <summary>A decode with a larger share of its samples at full scale than this is suspect: only a report
+    /// figure now (fsb-decode-check). DS3's real sounds go over it (see <see cref="BuildBank"/>), so nothing is left
+    /// out by it.</summary>
     public const double MaxClippedShare = 0.001;
 
     public static double ClippedShare(short[] pcm)
@@ -417,8 +418,10 @@ public sealed class CutsceneSound
         HashSet<uint> taken = [];
         var events = new List<uint>();
         var silent = new List<string>();
+        var why = new Dictionary<string, string>(StringComparer.Ordinal);
         long bytes = 0;
         double seconds = 0;
+        string Reason(string name) => why.TryGetValue(name, out var reason) ? $"{name} [{reason}]" : name + " [no sample in DS3's bank]";
         foreach (var (name, id) in plan.Sounds)
         {
             var (ev, fsb) = _events[name];
@@ -437,13 +440,13 @@ public sealed class CutsceneSound
                     try
                     {
                         var pcm = Fsb5.DecodePcm(s);
-                        // DS3's surround cutscene tracks (8 channels: Friede's p450000002/3) come out of the decoder
-                        // as noise pinned at full scale, whatever block sizes are tried (measured 2026-11-19: 0.17% and
-                        // 2.4% of all samples clipped, some channels a third exact zeros). Up to 1.0.47x they went into the bank
-                        // and played as loud crackle over the cutscene. Such a decode is left out: the sound counts as
-                        // not decoded and its events are stripped.
-                        if (ClippedShare(pcm) > MaxClippedShare)
-                            throw new InvalidDataException($"{s.Name}: the decoded sound is noise ({s.Channels} channels)");
+                        // Up to 1.0.863 a decode with more than 0.1% of its samples at full scale was left out here
+                        // as noise: NVorbis's garbled 8-channel tracks (Fsb5.DecodePcm, now decoded by stb_vorbis).
+                        // The test went with the fault: DS3's own loud sounds reach full scale that often too (the
+                        // Dancer's bank, decoded right: 26 of 86 samples over 0.1%, one at 11.6%), so it also
+                        // dropped real sounds.
+                        if (pcm.Length == 0)
+                            throw new InvalidDataException($"{s.Name}: the sample decodes to nothing");
                         var wem = WwiseBank.PcmWem(pcm, s.Channels, s.Rate);
                         uint mediaId = SoundPort.UnusedId(bank, $"darksign_{plan.ErName}_media_{s.Name}", taken);
                         uint soundId = SoundPort.UnusedId(bank, $"darksign_{plan.ErName}_sound_{name}_{l}_{media.Count}", taken);
@@ -453,6 +456,9 @@ public sealed class CutsceneSound
                     }
                     catch (Exception e) when (e is not OutOfMemoryException)
                     {
+                        // The reason goes into the log line: up to 1.0.863 it was swallowed, and 40 cutscenes lost
+                        // their soundtrack to a decoder fault nobody could see (Fsb5.DecodePcm).
+                        why[name] = e.Message;
                     }
                 }
                 if (media.Count == 0)
@@ -482,7 +488,7 @@ public sealed class CutsceneSound
         if (events.Count == 0)
         {
             silentIds.UnionWith(plan.Sounds.Values);
-            return $"no sound decoded ({string.Join(" ", silent.Take(8))})";
+            return $"no sound decoded ({string.Join(" ", silent.Take(8).Select(Reason))})";
         }
         uint bankId = FxSoundExplore.Fnv1(plan.ErName);
         var written = bank.WriteOwnBank(bankId) ?? throw new InvalidDataException($"the template bank {_templateName}'s sounds don't hang under an actor-mixer this port can copy");
@@ -491,7 +497,7 @@ public sealed class CutsceneSound
         if (folder is null)
             _written.Add((bankId, events));
         return $"bank {(folder is null ? "sd\\" : "")}{plan.ErName}.bnk {written.Length / 1024} KB, {events.Count / 2} sounds, longest {seconds:0} s" +
-               (silent.Count > 0 ? $"; not decoded: {string.Join(" ", silent.Take(8))}" : "");
+               (silent.Count > 0 ? $"; not decoded: {string.Join(" ", silent.Take(8).Select(Reason))}" : "");
     }
 
     // ---------------------------------------------------------------- spoken lines (TalkPort)
@@ -651,7 +657,7 @@ public sealed class CutsceneSound
                     try
                     {
                         var pcm = Fsb5.DecodePcm(s);
-                        if (pcm.Length == 0 || ClippedShare(pcm) > MaxClippedShare)
+                        if (pcm.Length == 0)
                             continue;
                         var (half, rate) = Halve(pcm, s.Channels, s.Rate);
                         wem = WwiseBank.PcmWem(half, s.Channels, rate);

@@ -364,7 +364,9 @@ public sealed class ObjectSoundBanks
                     try
                     {
                         var pcm = Fsb5.DecodePcm(s);
-                        if (pcm.Length == 0 || CutsceneSound.ClippedShare(pcm) > CutsceneSound.MaxClippedShare)
+                        // No "noise" test (up to 1.0.863 samples with over 0.1% at full scale were left out: a guard
+                        // against the old decoder's garbled output that also dropped DS3's loud slams and crashes).
+                        if (pcm.Length == 0)
                             continue;
                         var points = tuning?.Loop == true ? SoundPort.LoopPoints(s) : null;
                         var wem = WwiseBank.PcmWem(pcm, s.Channels, s.Rate, points);
