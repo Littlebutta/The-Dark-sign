@@ -965,6 +965,24 @@ public static class EnemySelfTest
                 && BitConverter.ToUInt16(pwv, tail + 16 + 6) == 0x80);
         }
 
+        {
+            // c3060's Ragdoll_Pelvis001 as Elden Ring ships it (radius 0.15787 in m_a.W, penetration 0.05225), rebuilt from
+            // its segment, convex radius and box with DS3's fields (W 0, penetration 0.005, SDF edge flag on).
+            var cap = new HKLib.hk2018.hknpCapsuleShape
+            {
+                m_a = new System.Numerics.Vector4(0, 0.066488f, 0, 0), m_b = new System.Numerics.Vector4(0, -0.066488f, 0, 0), m_convexRadius = 0.15629289f, m_maxAllowedPenetration = 0.005f,
+                m_flags = HKLib.hk2018.hknpShape.FlagsEnum.IS_CONVEX_SHAPE | HKLib.hk2018.hknpShape.FlagsEnum.IS_SDF_EDGE_COLLISION_ENABLED,
+            };
+            foreach (var y in new[] { -0.068067f, 0.068067f })
+                foreach (var x in new[] { -0.001575f, 0.001575f })
+                    foreach (var z in new[] { -0.001575f, 0.001575f })
+                        cap.m_vertices.Add(new System.Numerics.Vector4(x, y, z, 0.5f));
+            float capR = ChrHitShapes.FitCapsule(cap);
+            Check($"hit shapes: a ported capsule carries Elden Ring's radius in m_a.W and a third of it as penetration, SDF edge flag off (radius {capR:F5})",
+                MathF.Abs(capR - 0.15787f) < 2e-5f && cap.m_a.W == capR && cap.m_b.W == 0 && MathF.Abs(cap.m_maxAllowedPenetration - 0.05225f) < 0.0005f
+                && cap.m_flags == HKLib.hk2018.hknpShape.FlagsEnum.IS_CONVEX_SHAPE && cap.m_a.Y == 0.066488f);
+        }
+
         // Limb IK (ChrIk): Placidusax pins four limbs to target bones; Ariandel has the foot targets, not the hand ones.
         {
             HKLib.hk2018.hkbVariableBindingSet Bind(params (string Path, int Variable)[] to) => new()

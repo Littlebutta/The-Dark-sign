@@ -320,7 +320,7 @@ public static class ChrHitShapes
     private static hknpCapsuleShape Capsule(Ds3.hknpCapsuleShape ds3)
     {
         var hull = Maps.CollisionPort.ConvertConvex(ds3);
-        return new hknpCapsuleShape
+        var cap = new hknpCapsuleShape
         {
             m_flags = hull.m_flags,
             m_type = hknpShapeType.Enum.CAPSULE,
@@ -336,7 +336,39 @@ public static class ChrHitShapes
             m_a = ds3.m_a,
             m_b = ds3.m_b,
         };
+        FitCapsule(cap);
+        return cap;
     }
+
+    /// <summary>
+    /// The fields Elden Ring's capsules carry that DS3's (Havok 2014) don't. In every capsule of the template c3060 the W of
+    /// <c>m_a</c> is the capsule's full radius (convex radius plus the half size of the small box round its segment),
+    /// <c>m_maxAllowedPenetration</c> is a third of it (0.329-0.331) and the SDF edge flag is off. DS3's capsules have W 0,
+    /// a penetration of 0.005 and the flag on, and were copied as they were, so the game read every ported body as a
+    /// capsule of radius 0: Iudex Gundyr's swings passed through his body (1.0.667 playtest, 2026-11-26/30). This sets the
+    /// three to Elden Ring's rule and returns the radius.
+    /// </summary>
+    internal static float FitCapsule(hknpCapsuleShape cap)
+    {
+        var a = new Vector3(cap.m_a.X, cap.m_a.Y, cap.m_a.Z);
+        var axis = new Vector3(cap.m_b.X, cap.m_b.Y, cap.m_b.Z) - a;
+        axis = axis.LengthSquared() > 1e-12f ? Vector3.Normalize(axis) : Vector3.UnitY;
+        // Each corner of the box sits half a box size out on both axes across the segment: sqrt(2) x half.
+        float half = cap.m_vertices.Count == 0 ? 0 : cap.m_vertices.Average(v =>
+        {
+            var d = new Vector3(v.X, v.Y, v.Z) - a;
+            return (d - Vector3.Dot(d, axis) * axis).Length();
+        }) / MathF.Sqrt(2);
+        float radius = cap.m_convexRadius + half;
+        cap.m_a = cap.m_a with { W = radius };
+        cap.m_b = cap.m_b with { W = 0 };
+        cap.m_maxAllowedPenetration = radius * CapsulePenetration;
+        cap.m_flags &= ~hknpShape.FlagsEnum.IS_SDF_EDGE_COLLISION_ENABLED;
+        return radius;
+    }
+
+    /// <summary>Elden Ring's capsule penetration share of the radius (c3060: 0.329-0.331).</summary>
+    public const float CapsulePenetration = 0.33f;
 
     private static (ushort Key, ushort Flags, hknpShapeMassProperties Object)? MassProperties(Ds3.hknpShape? shape)
     {
