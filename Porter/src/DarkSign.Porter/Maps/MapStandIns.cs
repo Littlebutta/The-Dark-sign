@@ -152,12 +152,18 @@ public static class MapStandIns
             }
             int covered = 0, coveredVertices = 0;
             long insideVertices = 0;
+            // A flat sheet has no inside: what it covers is what lies under it (see IsSheet).
+            bool sheet = !low && IsSheet(s.Min, s.Max);
+            var insideMin = s.Min - Vector3.One;
+            var insideMax = s.Max + Vector3.One;
+            if (sheet)
+                insideMin.Y = s.Min.Y - MathF.Min(SheetDepth, MathF.Min(s.Max.X - s.Min.X, s.Max.Z - s.Min.Z));
             foreach (var d in pieces)
             {
                 if (ReferenceEquals(d.Part, s.Part) || IsLowPiece(d.Vertices, d.LowVertices) || Count(d.Shown) == 0)
                     continue;
                 var centre = (d.Min + d.Max) / 2;
-                if (Vector3.Clamp(centre, s.Min - Vector3.One, s.Max + Vector3.One) != centre)
+                if (Vector3.Clamp(centre, insideMin, insideMax) != centre)
                     continue;
                 insideVertices += d.Vertices;
                 if (Overlaps(d.Shown, s.Shown))
@@ -180,7 +186,11 @@ public static class MapStandIns
             {
                 var from = Enumerable.Range(0, collisions.Count).Where(i => (s.Shown[i / 64] & (1UL << (i % 64))) != 0)
                     .Select(i => collisions[i].Name).ToList();
-                var inside = from.Select(c => cellsOf.TryGetValue(c, out var cells) ? (cells.Count(at => Vector3.Clamp(at, s.Min, s.Max) == at), cells.Count) : (0, 0)).ToList();
+                // A sheet's own floor lies on it, not inside it: a floor cell within a cell's height of the sheet counts.
+                var pad = sheet ? new Vector3(0, MapWorldFloor.Grid, 0) : Vector3.Zero;
+                var inside = from.Select(c => cellsOf.TryGetValue(c, out var cells) ? (cells.Count(at => Vector3.Clamp(at, s.Min - pad, s.Max + pad) == at), cells.Count) : (0, 0)).ToList();
+                if (sheet)
+                    reason = "a flat sheet over detail DS3 never draws with it: " + reason + $" (drawn from {string.Join("/", from.Take(8))}{(from.Count > 8 ? "..." : "")})";
                 if (IsBackdrop(inside))
                 {
                     backdrop = from;
@@ -202,6 +212,25 @@ public static class MapStandIns
 
     private static bool Meets(Vector3 aMin, Vector3 aMax, Vector3 bMin, Vector3 bMax) =>
         aMin.X <= bMax.X && bMin.X <= aMax.X && aMin.Y <= bMax.Y && bMin.Y <= aMax.Y && aMin.Z <= bMax.Z && bMin.Z <= aMax.Z;
+
+    /// <summary>A sheet is at most this thick ...</summary>
+    public const float SheetThickness = 2f;
+
+    /// <summary>... and at least this wide both ways.</summary>
+    public const float SheetWidth = 50f;
+
+    /// <summary>What lies up to this far under a sheet (and no further than its own width) is covered by it.</summary>
+    public const float SheetDepth = 300f;
+
+    /// <summary>
+    /// A wide flat sheet: one ground plane DS3 lays over a part of the map for a view from afar. Its box has no height,
+    /// so no detailed piece has its centre "inside" it and the far view test never saw it. High Wall's m007000_1000 is
+    /// one 206 x 359 m quad at y -10 that DS3 draws from a few collisions only; the port drew it from everywhere, and
+    /// from the towers it lay like a lid over the lower town (1.0.863: a flat grey plane where the buildings should be).
+    /// For a sheet, the detail under it (down to its own width, at most <see cref="SheetDepth"/>) is what it covers.
+    /// </summary>
+    public static bool IsSheet(Vector3 min, Vector3 max) =>
+        max.Y - min.Y <= SheetThickness && max.X - min.X >= SheetWidth && max.Z - min.Z >= SheetWidth;
 
     private static bool IsLowPiece(int vertices, int lowVertices) => lowVertices > 0 && lowVertices * 2 >= vertices;
 
