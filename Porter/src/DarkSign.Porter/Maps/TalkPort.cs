@@ -1228,6 +1228,12 @@ public sealed class TalkPort
                 {
                     PeopleArmour.SetCell(l.Row, "voiceId", l.Voice);
                     PeopleArmour.SetCell(l.Row, "voiceId_female", l.Voice);
+                    // A line with a voice ends when the voice does, as every one of Elden Ring's own 10,309 rows says
+                    // (timeout -1). Up to 1.0.863 these rows kept the reading time of their text (3-14 s), shorter than
+                    // the voice on most lines (25 of Judicator Argo's 27: 5.0 s for a 9.4 s line), and the line was cut
+                    // off there (Devin's Halflight fight). The reading time stays only on rows left without a voice.
+                    if (l.Row.Cells.FirstOrDefault(c => c.Def.InternalName == "timeout") is { } timeout)
+                        timeout.Value = -1f;
                     voiced++;
                 }
                 spokenBanks++;

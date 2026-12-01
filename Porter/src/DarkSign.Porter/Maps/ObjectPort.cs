@@ -120,6 +120,11 @@ public sealed class ObjectPort
         public IReadOnlyDictionary<int, int> Sounds = new Dictionary<int, int>();
         /// <summary>The bank was written (the row names it only then), and what became of it.</summary>
         public bool SoundBankWritten;
+        /// <summary>
+        /// The sound of its breaking (the row's soundBreakSEId, a g sound in its bank), from DS3's event named after
+        /// the object alone (<see cref="ObjectSounds.BreakSound"/>); -1 when DS3 has none or its bank wasn't written.
+        /// </summary>
+        public int BreakSound = -1;
         public string SoundNote = "";
         public string Contents = "";
         public List<string> Textures = [];
@@ -1297,6 +1302,7 @@ public sealed class ObjectPort
         assetParam.Rows.RemoveAll(r => ours.Contains(r.ID));
         int added = 0;
         // Fog walls use Elden Ring's own fog assets, whose rows are vanilla.
+        bool noBreakField = false;
         foreach (var asset in _assets.Values.Where(a => a.Converted && a.Fog is null).OrderBy(a => a.Row))
         {
             var row = new PARAM.Row(template) { ID = asset.Row, Name = $"[DS3] {asset.Ds3Model}" };
@@ -1328,6 +1334,17 @@ public sealed class ObjectPort
             // keep the template's.
             if (asset.SoundBankWritten)
                 Set(row, "soundBankId", asset.SoundBank);
+            // The sound of its breaking, in that bank (WriteSounds); the others keep the template's (none).
+            if (asset.SoundBankWritten && asset.BreakSound >= 0 && asset.Breaks && asset.Collision)
+            {
+                if (row.Cells.Any(c => c.Def.InternalName == "soundBreakSEId"))
+                    Set(row, "soundBreakSEId", asset.BreakSound);
+                else if (!noBreakField)
+                {
+                    noBreakField = true;
+                    Notes.Add("object sounds: Elden Ring's asset rows have no soundBreakSEId field; objects break silently");
+                }
+            }
             assetParam.Rows.Add(row);
             added++;
         }
@@ -1466,18 +1483,45 @@ public sealed class ObjectPort
     /// </summary>
     public string WriteSounds()
     {
-        var sounding = _assets.Values.Where(a => a.Converted && a.Moving && a.Sounds.Count > 0).OrderBy(a => a.Index).ToList();
-        if (sounding.Count == 0)
-            return "object sounds: no moving object plays a DS3 sound";
+        var moving = _assets.Values.Where(a => a.Converted && a.Moving && a.Sounds.Count > 0).ToList();
+        var breaking = _assets.Values.Where(a => a.Converted && a.Fog is null && a.Breaks && a.Collision).ToList();
+        if (moving.Count + breaking.Count == 0)
+            return "object sounds: no object plays a DS3 sound";
         var notes = new List<string>();
         var banks = ObjectSoundBanks.Create(_ctx, _ds3, _er, notes);
         if (banks is null)
             return string.Join("; ", notes);
-        int written = 0, sounds = 0, looping = 0;
-        var report = new StringBuilder("DS3 object\tasset\tbank\tsounds wanted\tsounds ported\tlooping\tresult\tDS3 sound -> Elden Ring sound\n");
+        // The sound of breaking: DS3 plays the event named after the object alone (o001080000 for the crate o001080)
+        // when it breaks, with no row or animation naming it; Elden Ring's row names a g sound of the asset's bank
+        // (its own crate AEG099_200: bank 840005, soundBreakSEId 840005000). So each breaking object whose event
+        // DS3 has gets it in its bank, after the sounds its animations play.
+        var breakSounds = new Dictionary<Asset, (int Ds3Id, int ErId)>();
+        int noBreakEvent = 0;
+        foreach (var asset in breaking)
+        {
+            if (ObjectSounds.BreakSound(asset.Ds3Model) is not { } ds3Id || !banks.Known(ds3Id))
+            {
+                noBreakEvent++;
+                continue;
+            }
+            bool plays = asset.Moving && asset.Sounds.Count > 0;
+            int bank = plays ? asset.SoundBank : ObjectSounds.BankOf(FirstSoundGroup, asset.Index);
+            if (plays && asset.Sounds.TryGetValue(ds3Id, out int played))
+                breakSounds[asset] = (ds3Id, played);
+            else if (!plays || asset.Sounds.Count < ObjectSounds.MaxPerAsset)
+            {
+                asset.SoundBank = bank;
+                breakSounds[asset] = (ds3Id, ObjectSounds.SoundId(bank, plays ? asset.Sounds.Count : 0));
+            }
+        }
+        var sounding = moving.Concat(breakSounds.Keys).Distinct().OrderBy(a => a.Index).ToList();
+        int written = 0, sounds = 0, looping = 0, breakWritten = 0;
+        var report = new StringBuilder("DS3 object\tasset\tbank\tsounds wanted\tsounds ported\tlooping\tresult\tDS3 sound -> Elden Ring sound\tbreak sound\n");
         foreach (var asset in sounding)
         {
-            var list = asset.Sounds.OrderBy(kv => kv.Value).Select(kv => (kv.Key, kv.Value)).ToList();
+            var list = (asset.Moving ? asset.Sounds : new Dictionary<int, int>()).OrderBy(kv => kv.Value).Select(kv => (kv.Key, kv.Value)).ToList();
+            if (breakSounds.TryGetValue(asset, out var breakSound) && !list.Contains(breakSound))
+                list.Add(breakSound);
             ObjectSoundBanks.BankResult result;
             try
             {
@@ -1489,6 +1533,9 @@ public sealed class ObjectPort
             }
             asset.SoundBankWritten = result.File is not null;
             asset.SoundNote = result.Log;
+            asset.BreakSound = asset.SoundBankWritten && breakSounds.TryGetValue(asset, out var b) && result.Ported.Contains(b.Ds3Id) ? b.ErId : -1;
+            if (asset.BreakSound >= 0)
+                breakWritten++;
             if (asset.SoundBankWritten)
             {
                 written++;
@@ -1496,7 +1543,8 @@ public sealed class ObjectPort
                 looping += result.Looping.Count;
             }
             report.Append(string.Join('\t', asset.Ds3Model, asset.Name, ObjectSounds.BankName(asset.SoundBank), list.Count, result.Ported.Count, result.Looping.Count,
-                Clean(result.Log), string.Join(" ", list.Select(s => $"{ObjectSounds.Ds3Name(s.Key)}->{ObjectSounds.ErName(s.Value)}{(result.Ported.Contains(s.Key) ? "" : "(silent)")}")))).Append('\n');
+                Clean(result.Log), string.Join(" ", list.Select(s => $"{ObjectSounds.Ds3Name(s.Key)}->{ObjectSounds.ErName(s.Value)}{(result.Ported.Contains(s.Key) ? "" : "(silent)")}")),
+                asset.BreakSound >= 0 ? ObjectSounds.ErName(asset.BreakSound) : breakSounds.ContainsKey(asset) ? "not ported" : "")).Append('\n');
         }
         File.WriteAllText(_ctx.WorkPath("reports", SoundReportFile), report.ToString());
         string index;
@@ -1504,7 +1552,8 @@ public sealed class ObjectPort
         catch (Exception ex) when (ex is not OutOfMemoryException) { index = $"index: FAILED ({ex.Message})"; }
         var silent = sounding.Where(a => !a.SoundBankWritten).Select(a => a.Ds3Model).ToList();
         return $"object sounds: {written} of {sounding.Count} sounding objects got a bank ({sounds} DS3 sounds, {looping} looping, copied from {banks.TemplateName}, " +
-               $"groups from aeg{FirstSoundGroup:D3}), {index}" + (silent.Count > 0 ? $"; silent: {string.Join(" ", silent.Take(8))}" : "") +
+               $"groups from aeg{FirstSoundGroup:D3}), break sounds: {breakWritten} of {breaking.Count} breaking objects ({noBreakEvent} have no DS3 break event, " +
+               $"{breakSounds.Count - breakWritten} not ported), {index}" + (silent.Count > 0 ? $"; silent: {string.Join(" ", silent.Take(8))}" : "") +
                $" (Work\\reports\\{SoundReportFile})";
     }
 
