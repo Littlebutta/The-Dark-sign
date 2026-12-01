@@ -388,6 +388,14 @@ public static class MapOverlays
         BoundingBox = mesh.BoundingBox,
         VertexBuffers = mesh.VertexBuffers.Select(b => new FLVER2.VertexBuffer(b.LayoutIndex)).ToList(),
         FaceSets = mesh.FaceSets.Select(f => new FLVER2.FaceSet(f.Flags, f.TriangleStrip, f.CullBackfaces, f.Unk06, [.. f.Indices])).ToList(),
-        Vertices = mesh.Vertices.Select(v => new FLVER.Vertex(v)).ToList(),
+        Vertices = mesh.Vertices.Select(CopyVertex).ToList(),
     };
+
+    /// <summary>A copy of a vertex that stays on its source's node (an object that keeps its nodes, <see cref="MapModelPort.CarryNode"/>).</summary>
+    private static FLVER.Vertex CopyVertex(FLVER.Vertex v)
+    {
+        var copy = new FLVER.Vertex(v);
+        MapModelPort.CarryNode(v, copy);
+        return copy;
+    }
 }

@@ -425,7 +425,7 @@ public sealed class ObjectPort
         var notes = new List<string>();
         var names = msb.Parts.GetEntries().Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var nextInstance = new Dictionary<string, int>();
-        int placed = 0, leftOut = 0, withCollision = 0, otherState = 0;
+        int placed = 0, leftOut = 0, withCollision = 0, otherState = 0, startAnims = 0;
         var failures = new Dictionary<string, int>();
         // Every state of the map DS3's scripts switch it to (MapStates); the parts that switch carry an entity ID.
         var layers = MapStates.Layers(ds3, ds3Id);
@@ -462,6 +462,15 @@ public sealed class ObjectPort
                 part.Scale *= fog.Scale;
                 // Elden Ring's own fog walls name no PartsDrawParam row (Stormveil's four), like its graces.
                 part.AssetUnk2.Unk04 = -1;
+            }
+            // DS3 starts the part's first animation when the map loads (AnimIDs[0]). A corpse's is baked into a posed
+            // copy; an unskinned object that moves has no such copy (the drifting Dreg Heap buildings o502080: 21 of
+            // its 28 bones rest 300-485 m from where animation 0 holds them), so the part asks for the animation the
+            // way Elden Ring's own posed assets do (AEG099_610's poses 0, 1, 10, 20 on Stormveil).
+            if (asset.Pose < 0 && asset.Moving && ObjectPoses.PoseOf(src) is var startAnim and >= 0)
+            {
+                part.UnkModelMaskAndAnimID = startAnim;
+                startAnims++;
             }
             // JortPob's asset names itself in these three slots.
             part.UnkT54PartName = part.Name;
@@ -530,6 +539,8 @@ public sealed class ObjectPort
             notes.Add(PlaceObjActs(ds3, msb, ds3Id, erId, partNames, placedAssets));
         if (otherState > 0)
             notes.Add($"{otherState} object parts left out: they belong to another state of the map, on no layer of a state DS3's scripts put the map in");
+        if (startAnims > 0)
+            notes.Add($"{startAnims} moving object parts start the animation DS3 starts on them at load");
         if (placedAssets.Values.Count(a => a.Pose >= 0) is var posedParts and > 0)
             notes.Add($"{posedParts} object parts (corpses) in their DS3 pose, on {placedAssets.Values.Where(a => a.Pose >= 0).Select(a => a.Name).Distinct().Count()} posed models");
         return new Result(placed, ds3.Parts.Objects.Select(o => o.ModelName).Distinct(StringComparer.OrdinalIgnoreCase).Count(m => lookup(m)?.Converted == true),
