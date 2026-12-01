@@ -226,6 +226,10 @@ public static class MapAtmosphere
     /// flickering; the sun's direction and the per-part light sets (#281) made no difference. Which value the ray
     /// tracer reacts to is not known, so none of them is changed. The sun's direction is kept, because the shadows
     /// must fall the way DS3's baked light expects.
+    /// <para>Later rounds (flicker-ab6 and 11, 2026-11-26) overturned this: the flicker stayed with the host's own draw
+    /// params and came from character meshes with two vertex buffers (PR #310). Set 0 still keeps the light
+    /// reference's values (<see cref="LightReference"/>), because that is the look Devin finds right; the sets DS3's
+    /// rooms name are added with DS3's sun and second light (<see cref="MapLightSets.Add"/>).</para>
     /// </summary>
     public const string Lights = "the light reference's (m45_01) light-set values and exposure, DS3's sun direction";
 
@@ -340,6 +344,7 @@ public static class MapAtmosphere
             changes.Add($"light and exposure from {LightReference} (the High Wall slot's, the map that looks right): {copied} values");
         if (lightReference is not null && FixDs3Exposure(gparam) is var fixedExposure && fixedExposure > 0)
             changes.Add(string.Create(inv, $"exposure: fixed at {FixedExposure}, auto exposure off (DS3 never moves its exposure)"));
+        float ds3Scale = 0;
         if (lightReference is not null)
         {
             // DS3's light values are on one scale across maps (MapLightScale): the sun is DS3's on that scale, before
@@ -347,6 +352,7 @@ public static class MapAtmosphere
             var scale = MapLightScale.For(lightReference, ds3Reference, ds3);
             MapLightScale.ScaleSun(gparam, scale.Sun);
             changes.Add(scale.Text);
+            ds3Scale = scale.Light;
         }
 
         var ds3Light = Group(ds3, "LightSet");
@@ -354,7 +360,7 @@ public static class MapAtmosphere
         var light = Group(gparam, "LightSet");
         if (light is not null && ds3Light is not null)
         {
-            // Only the sun's direction comes from DS3; every other light-set value stays the host's (see Lights).
+            // Set 0: only the sun's direction comes from DS3; its other values are the light reference's (see Lights).
             var turned = sunAngle is { } a0 ? SunTurn(a0, sunTurnDegrees) : (Vector2?)null;
             if (turned is { } angle)
                 SetAll(light, "Directional Light Angle0", v => v is Vector2 ? angle : v);
@@ -364,7 +370,7 @@ public static class MapAtmosphere
                   + "; the light colours, strengths and occlusion weights are the light reference's"
                 : "light set: DS3 has no sun direction; the host's kept");
             // After set 0 is done: the other sets start from it.
-            if (lightSets is not null && MapLightSets.Add(gparam, ds3, lightSets, sunTurnDegrees, characterSets).Note is { } sets)
+            if (lightSets is not null && MapLightSets.Add(gparam, ds3, lightSets, sunTurnDegrees, characterSets, ds3Scale).Note is { } sets)
                 changes.Add(sets);
         }
         else
