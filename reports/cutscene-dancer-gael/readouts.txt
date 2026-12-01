@@ -57,3 +57,31 @@ run events: start warps to m45_00_00_00 entity 45000990; leave warps to m11_10_0
   s51_01_0005 -> s11_73_0005: 10 character animations on their Elden Ring model's skeleton, 7 animations of assets with bones on the asset's; effects: 25 events play a converted DS3 effect, 0 left out
   s51_01_0010 -> s11_73_0010: 1 of 5 cuts name no collision to be drawn from (DS3 casts none the ported map has)
   s51_01_0010 -> s11_73_0010: 4 cut offsets moved by where DS3's map places the collision they are measured from (h51_01_00_00_010500 at 0 500 0, h51_01_00_00_010600 at 0 500 0)
+
+## Gael / m11_73 follow-up read-outs (j)-(l), 2026-12-01 (no game; staged 1.0.894 copies)
+Tools: mqbread evdump / near (added to Work\scratch\mqbread), HitProbe (Work\scratch\triggers-1130\hitprobe; DS3 h51_01 collision triangles placed by the map's own transform, which is the same 0 500 0 the built msb gives every collision part).
+
+(j) F1 start entity for m11_73. common.emevd event 1039291303 (s11_73_0005 request, flag 1039292303):
+  line 0: 1003[00] (1, 1039292303)   line 1-4: 2003[66] flags 1039292303 off, 1039290100 on, 1039290303 on, 1039290101 off
+  line 5: 2003[14] (18699 = area 11 block 73, 11730990, 0)   line 6: 1000[04] (1)
+  The plain map warp (event 1039291215, flag 1039292215) uses the same 2003[14] target 11730990. The Gael boss warp (1039291424) uses 11739970.
+  **11730990 = Player part c0000_9990 at (0.00, 500.00, 0.00)**: the map origin, 265 m from the Gael arena (264, 476, -40).
+  Collision there: **no triangle of any collision is above or below (0, z 0)**. Nearest collision vertices: h002500 at (0.32, 504.13, 2.04), 2.1 m away horizontally and 4.1 m higher; h002501 at (2.05, 501.30, -2.58), 3.3 m. Both are edges of sloped floor (normalY 0.8-0.96) that starts at x >= 0.3 and runs to x ~350. So the start point sits just off the edge of the nearest floor, below it.
+  Other parts at the origin: Player c0000_0004 (11730972), "Player" h001000_0000, map pieces m000010_1000 / m000300_1000 / m000411_1000, 6 assets (AEG920_818/819/829-832). Nearest map piece with a real position is 128.6 m off (m000424_1029).
+  For comparison, c0000_9970 / c0000_9980 / c0000_0002 (11739970 / 11730980 / 11730970) are at (263.52, 476.23, -37.93), with floor under them at y 476.22-476.24.
+
+(k) Groups in built m11_73, near (264, 476, -40):
+  **Every one of the 768 map pieces has draw groups all 0 and display groups all 0** (one tally row), so m000010_1000's all-0 draw groups in (f) are not special to it: that is how the port writes every piece. Examples by distance from (264,476,-40): m000500_1000 (2.9 m), m000471_1100 (4.4 m), m000471_1099 (12.6 m), m000471_1130 (13.4 m), m000471_1063, m000471_1101, m000471_1064, m000471_1056, m010402_1005 (15.3 m), m000470_1028 (18.5 m): all draw 0 x8, disp 0 x8.
+  Collisions: 39 of 40 parts read draw 00000004,0 x7 and disp 00000004,0 x7 (h010500 included); the odd one is h000200_9800 (pos 0,-4500,0; draw/disp 0, 00000001). ConnectCollision h010000_0000: 0, 00000002.
+  **The collision under the Gael start point is h002900, not h010500.** At (263.52, -37.93) and at the offset.sib point (264.22, -39.80) the triangles in the vertical line are h002900 (y 476.24 / 476.12, material 47) plus h502600 and h502900 (same height). h002900 spans x 249..281, y 475..477, z -59..-28 (the whole arena floor).
+  **h010500 is a 2-triangle marker at x -1270..-1249, y 1482, z 597..616** (material 29); h010000 and h010600 are the same kind (z 792..811 and 508..526). Nothing of h010500 is near the arena or the camera.
+  h002900 groups in built m11_73: draw 00000004,0 x7; disp 00000004,0 x7 (same as h010500).
+
+(l) Player dying on arrival, from the F1 logs (testsave-mod\ER\dksign_testmenu*.log, 2026-12-01 04:40-12:01; "god mode: applied" lines after each request):
+  Every arrival through 11730990 shows a second "applied" 11 s after the first (the player is made again):
+  04:42:50 map warp Filianore's Rest: +2 s, +13 s, +75 s
+  04:44:54 map warp Filianore's Rest: +2 s, +13 s
+  06:38:21 cutscene s11_73_0005: +2 s, +90 s (flag cleared after 157 s)
+  11:54:12 map warp Filianore's Rest: +2 s, +13 s, +93 s, +217 s, +272 s
+  The only other double: 11:36:34 boss warp Sister Friede: +2 s with HP 0 / 2100, +20 s HP 2100 / 2100.
+  One "applied" only (17 requests): Dreg Heap x2, High Wall x2, Firelink, Irithyll Dungeon, Gundyr x2, Dancer, Yhorm x4, Midir x3, Halflight, and cutscenes s45_01_0000 / s45_01_0010 / s45_01_0040 / s45_04_0010.
