@@ -8,7 +8,8 @@ namespace DarkSign.Porter;
 /// header. The setup headers come from Sounds/fsb5-vorbis-setups.bin (made by Porter/tools/gen_fsb5_vorbis_setups.py, plus
 /// the FMOD setups vgmstream ships, added by merge_vgmstream_fsb_setups.py: FMOD encodes with 256/2048 blocks, and DS3's
 /// 8-24 kHz samples, boss voices among them, use setups libvorbisenc cannot rebuild; credits in CREDITS.md);
-/// the identification and comment headers are rebuilt, everything is wrapped in an Ogg stream and decoded by NVorbis.
+/// the identification and comment headers are rebuilt, everything is wrapped in an Ogg stream and decoded by stb_vorbis
+/// (<see cref="DecodePcm"/>).
 /// </summary>
 public sealed class Fsb5
 {
@@ -134,13 +135,57 @@ public sealed class Fsb5
         return new Fsb5(samples);
     }
 
-    /// <summary>Interleaved 16-bit PCM of a Vorbis sample.</summary>
+    /// <summary>
+    /// Interleaved 16-bit PCM of a Vorbis sample, in the sample's own channel order (FMOD's: for DS3's 7.1 cutscene
+    /// tracks front left, front right, centre, LFE, back pair, side pair).
+    /// <para>Decoded by stb_vorbis (StbVorbisSharp), with NVorbis only as the fallback when stb_vorbis refuses a
+    /// stream. Until 2026-12-01 NVorbis decoded everything, and it garbles DS3's 8-channel samples: every main
+    /// cutscene track (fdp_rm*.fsb, all 8 channels) came out with 1-10% of its samples pinned at full scale, or with
+    /// stray full-scale spikes. Measured on fdp_rm30/33/45/51 (62 tracks) against ffmpeg's decoder and stb_vorbis,
+    /// which agree with each other; on mono and stereo samples (fdp_c3040, fdp_c5270: 163 samples) all three agree
+    /// to within 2 of 32767. The cutscene port dropped the garbled tracks as noise, so 40 of the 77 ported cutscenes
+    /// had no soundtrack (Devin's 1.0.863 test: Gael's and the Abyss Watchers' intros played only a voice line).</para>
+    /// </summary>
     public static short[] DecodePcm(Sample sample)
     {
         if (sample.Codec != CodecVorbis)
             throw new NotSupportedException($"FSB codec {sample.Codec} (only Vorbis is supported)");
         var setup = VorbisSetups.Find(sample.SetupCrc) ?? throw new InvalidDataException($"no Vorbis setup header for CRC {sample.SetupCrc}");
         var ogg = ToOgg(sample, setup);
+        var pcm = DecodeStb(ogg, sample.Channels) ?? DecodeNVorbis(ogg, sample);
+        int wanted = sample.Frames * sample.Channels;
+        if (sample.Frames > 0 && pcm.Count > wanted)
+            pcm.RemoveRange(wanted, pcm.Count - wanted);
+        return [.. pcm];
+    }
+
+    /// <summary>stb_vorbis's decode of an Ogg Vorbis stream, or null when it can't open the stream, decodes nothing or
+    /// reports another channel count (the caller then tries NVorbis).</summary>
+    internal static List<short>? DecodeStb(byte[] ogg, int channels)
+    {
+        try
+        {
+            using var vorbis = StbVorbisSharp.Vorbis.FromMemory(ogg);
+            if (vorbis.Channels != channels)
+                return null;
+            var pcm = new List<short>();
+            while (true)
+            {
+                vorbis.SubmitBuffer();
+                if (vorbis.Decoded <= 0)
+                    break;
+                pcm.AddRange(new ArraySegment<short>(vorbis.SongBuffer, 0, vorbis.Decoded * vorbis.Channels));
+            }
+            return pcm.Count > 0 ? pcm : null;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
+    internal static List<short> DecodeNVorbis(byte[] ogg, Sample sample)
+    {
         using var reader = new NVorbis.VorbisReader(new MemoryStream(ogg), true);
         var pcm = new List<short>(sample.Frames * sample.Channels);
         var buffer = new float[4096 * sample.Channels];
@@ -148,10 +193,7 @@ public sealed class Fsb5
         while ((read = reader.ReadSamples(buffer, 0, buffer.Length)) > 0)
             for (int i = 0; i < read; i++)
                 pcm.Add((short)Math.Clamp(MathF.Round(buffer[i] * 32767f), short.MinValue, short.MaxValue));
-        int wanted = sample.Frames * sample.Channels;
-        if (sample.Frames > 0 && pcm.Count > wanted)
-            pcm.RemoveRange(wanted, pcm.Count - wanted);
-        return [.. pcm];
+        return pcm;
     }
 
     // Ogg stream: the three headers, then one page per audio packet with its granule position.

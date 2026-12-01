@@ -629,13 +629,14 @@ public static partial class MapPortChecks
     private static void ObjectRows()
     {
         var assetDef = new PARAMDEF { ParamType = "ASSET_GEOMETORY_PARAM_ST", DataVersion = 1 };
-        foreach (var (type, name) in new[] { (PARAMDEF.DefType.s32, "soundBankId"), (PARAMDEF.DefType.s32, "refDrawParamId"), (PARAMDEF.DefType.s8, "hitCreateType"), (PARAMDEF.DefType.u8, "behaviorType") })
+        foreach (var (type, name) in new[] { (PARAMDEF.DefType.s32, "soundBankId"), (PARAMDEF.DefType.s32, "soundBreakSEId"), (PARAMDEF.DefType.s32, "refDrawParamId"), (PARAMDEF.DefType.s8, "hitCreateType"), (PARAMDEF.DefType.u8, "behaviorType") })
             assetDef.Fields.Add(new PARAMDEF.Field(assetDef, type, name));
         assetDef.Fields.Add(new PARAMDEF.Field(assetDef, PARAMDEF.DefType.u8, "isLadder") { BitSize = 1 });
         assetDef.Fields.Add(new PARAMDEF.Field(assetDef, PARAMDEF.DefType.u8, "isMoveObj") { BitSize = 1 });
         var assetParam = new PARAM { ParamType = assetDef.ParamType, Rows = [] };
         var template = new PARAM.Row(ObjectPort.TemplateRow, "stone ruin", assetDef);
         template["soundBankId"].Value = 42;
+        template["soundBreakSEId"].Value = -1;
         template["refDrawParamId"].Value = 2046;
         template["hitCreateType"].Value = (sbyte)2;
         assetParam.Rows.Add(template);
@@ -653,9 +654,16 @@ public static partial class MapPortChecks
             new ObjectPort.Asset { Ds3Model = "o999999", Index = 2, Name = "AEG920_002", Failure = "no model" },
             new ObjectPort.Asset { Ds3Model = "o311500", Index = 3, Name = "AEG920_003", Converted = true, Moving = true, SoundBank = 990003, SoundBankWritten = true },
             new ObjectPort.Asset { Ds3Model = "o304822", Index = 4, Name = "AEG920_004", Converted = true, Moving = true, SoundBank = 990004 },
+            new ObjectPort.Asset { Ds3Model = "o001080", Index = 5, Name = "AEG920_005", Converted = true, Collision = true, Breaks = true, Hp = 1, SoundBank = 990005, SoundBankWritten = true, BreakSound = 990005000 },
+            new ObjectPort.Asset { Ds3Model = "o001090", Index = 6, Name = "AEG920_006", Converted = true, Collision = true, Breaks = true, Hp = 1, SoundBank = 990006, BreakSound = 990006000 },
         ]);
-        Expect(port.AddRows(assetParam, drawParam) == 4, "one row per converted object");
-        Expect(assetParam.Rows.Select(r => r.ID).SequenceEqual([ObjectPort.TemplateRow, 920000, 920001, 920003, 920004]), "rows in ID order, the stale one replaced, none for a failed model");
+        Expect(port.AddRows(assetParam, drawParam) == 6, "one row per converted object");
+        Expect(assetParam.Rows.Select(r => r.ID).SequenceEqual([ObjectPort.TemplateRow, 920000, 920001, 920003, 920004, 920005, 920006]), "rows in ID order, the stale one replaced, none for a failed model");
+        Expect((int)assetParam[920005]["soundBreakSEId"].Value == 990005000 && (int)assetParam[920005]["soundBankId"].Value == 990005
+               && (int)assetParam[920006]["soundBreakSEId"].Value == -1 && (int)assetParam[920003]["soundBreakSEId"].Value == -1,
+            "a breaking object names DS3's break sound in its own bank once the bank was written; the others keep none");
+        Expect(ObjectSounds.BreakSound("o001080") == 1080000 && ObjectSounds.BreakSound("o459002") == 459002000 && ObjectSounds.BreakSound("m001080") is null && ObjectSounds.BreakSound("o00108") is null,
+            "DS3's break sound is the event named after the object alone (o001080 -> o001080000)");
         Expect((int)assetParam[920003]["soundBankId"].Value == 990003 && (int)assetParam[920004]["soundBankId"].Value == 42,
             "a moving object names its sound bank (aeg990_003) once it was written; one whose bank wasn't keeps the template's");
         var small = assetParam[920000];
@@ -669,7 +677,7 @@ public static partial class MapPortChecks
         Expect(!MapDrawParams.IsOurs(ObjectPort.FirstDrawRow) || ObjectPort.FirstDrawRow > MapDrawParams.FirstRow, "they don't collide with the map pieces' row");
         // Again: nothing doubles.
         port.AddRows(assetParam, drawParam);
-        Expect(assetParam.Rows.Count == 5 && drawParam.Rows.Count == 1 + ObjectPort.DrawBySize.Length, "a second pass replaces the rows");
+        Expect(assetParam.Rows.Count == 7 && drawParam.Rows.Count == 1 + ObjectPort.DrawBySize.Length, "a second pass replaces the rows");
         // Without PartsDrawParam the objects keep the template's row.
         var alone = new PARAM { ParamType = assetDef.ParamType, Rows = [new PARAM.Row(template)] };
         port.AddRows(alone, null);

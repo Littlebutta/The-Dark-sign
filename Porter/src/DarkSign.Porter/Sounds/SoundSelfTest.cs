@@ -34,6 +34,28 @@ public static class SoundSelfTest
         // FMOD's low-rate setups (256/2048 blocks), from vgmstream's table: DS3's boss voices at 8-24 kHz use them.
         foreach (uint crc in new uint[] { 0x39E4F39A, 0x6A5436BF, 0x5949B893, 0xD7913109 })
             Check(VorbisSetups.Find(crc) is { BlockShort: 256, BlockLong: 2048 }, $"Vorbis setup {crc:X8} (DS3 8-24 kHz samples) is in the table");
+        // An 8-channel stream whose back pair is silent, as DS3's 7.1 cutscene tracks are: NVorbis decodes it with
+        // samples pinned at full scale (every DS3 cutscene soundtrack up to 1.0.863); stb_vorbis must decode it clean.
+        var surround = Path.Combine(AppContext.BaseDirectory, "selftest-8ch-silent-pair.ogg");
+        Check(File.Exists(surround), "the 8-channel test stream is next to the porter");
+        if (File.Exists(surround))
+        {
+            var pcm = Fsb5.DecodeStb(File.ReadAllBytes(surround), 8);
+            Check(pcm is { Count: 13230 * 8 }, $"stb_vorbis decodes the 8-channel stream whole ({(pcm?.Count ?? 0) / 8} of 13230 frames)");
+            if (pcm is not null)
+            {
+                int peak = 0, silentPeak = 0;
+                for (int i = 0; i < pcm.Count; i++)
+                {
+                    int v = Math.Abs((int)pcm[i]);
+                    peak = Math.Max(peak, v);
+                    if (i % 8 is 5 or 6)
+                        silentPeak = Math.Max(silentPeak, v);
+                }
+                Check(peak is > 2000 and < 4000, $"the 8-channel stream decodes at its own level (peak {peak}, a sine at 2984)");
+                Check(silentPeak < 50, $"its silent pair stays silent (peak {silentPeak})");
+            }
+        }
         Check(bank.Write().SequenceEqual(bnk), "round trip");
         foreach (var o in bank.Objects.Where(o => o.Type is 2 or 5 or 7)) Check(WwiseNode.Read(o) is not null, $"reads {o.Id}");
         var chain = bank.Chain(E)!.Value;

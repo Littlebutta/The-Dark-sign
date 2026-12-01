@@ -310,6 +310,20 @@ public static partial class MapPortChecks
         Expect(groups.Count == 5 && events.All(e => e.Group is not null && groups.Contains(e.Group)) && !groups.Contains(proto)
                && ReferenceEquals(events[3].Group, events[4].Group), "every event sits in a group of the entry's own, one per type");
         Expect(PlayerEventAnims.CastEffects([ds3]).SequenceEqual([150, 155, 999]), "the effects an entry casts are listed for the enemy port");
+        // The turn lock (1.0.863: the kneeling player could be spun round): flag 7 from the start, laid out like the
+        // entry's other flags, up to DS3's first cancel; not when DS3 locks or sets turning itself.
+        int before = events.Count;
+        Expect(PlayerEventAnims.LockTurning(events, lengths, new Dictionary<int, TAE.EventGroup>(), groups) && events.Count == before + 1
+               && events[0] is { Type: 0, StartTime: 0f, EndTime: 2.1f } locked && BitConverter.ToInt32(locked.GetParameterBytes(false), 0) == 7
+               && BitConverter.ToInt32(locked.GetParameterBytes(false), 8) == -1 && ReferenceEquals(locked.Group, events[1].Group) && groups.Count == 5,
+            "a scripted animation with no turn lock gets one for its whole length");
+        Expect(!PlayerEventAnims.LockTurning(events, lengths, new Dictionary<int, TAE.EventGroup>(), groups) && events.Count == before + 1, "DS3's own turn lock is left as it is");
+        var standUp = PlayerEventAnims.ConvertEvents(Ds3Entry(90260, (0, 0f, 1.4f, [54, 0, -1, 6]), (0, 1.4f, 2.7f, [4, 0, -1, 6]), (0, 1.467f, 2.7f, [11, 0, -1, 6])),
+            lengths, new Dictionary<int, TAE.EventGroup>(), null, [], []);
+        Expect(PlayerEventAnims.LockTurning(standUp, lengths, new Dictionary<int, TAE.EventGroup>(), []) && standUp[0].EndTime == 1.4f, "the lock ends where DS3 lets the player act again");
+        var turns = PlayerEventAnims.ConvertEvents(Ds3Entry(60000, (0, 0f, 1f, [54, 0, -1, 6]), (224, 0f, 1f, [0])), new Dictionary<int, HashSet<int>> { [0] = [16], [224] = [4] },
+            new Dictionary<int, TAE.EventGroup>(), null, [], []);
+        Expect(!PlayerEventAnims.LockTurning(turns, lengths, new Dictionary<int, TAE.EventGroup>(), []), "an animation DS3 gives a turn speed keeps it");
     }
 
     private static BehaviourScript.Function ScriptFunction(string name, byte[] code, params string[] constants)

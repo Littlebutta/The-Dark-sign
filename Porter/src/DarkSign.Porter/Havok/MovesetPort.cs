@@ -384,7 +384,8 @@ public static partial class MovesetPort
         var effectsTime = Timing.Stage("effects");
         var ds3EffectFiles = FxrPort.Ds3Index(ds3Archives);
         var effectEvents = EffectEvents.Find(ds3Main, erMain, ds3EffectFiles);
-        var artSections = ArtSections(ports, ds3Weapons).ToList();
+        var artVariants = ArtVariants(ds3Main, Ds3Tae, ds3Weapons);
+        var artSections = ArtSections(ports, ds3Weapons, artVariants).ToList();
         var ds3SectionEvents = groups.Where(g => order.Contains(g.Key)).SelectMany(g => new[] { g.Key.Ds3Section, g.Key.Ds3ArtSection })
             .Concat(artSections).Distinct().Where(s => s > 0).Select(Ds3Tae).Where(t => t is not null).SelectMany(t => t!.Animations.SelectMany(a => a.Events)).ToList();
         // DS3's spells (SpellPort): their cast animations' events and their params' effects are converted with the rest.
@@ -400,6 +401,13 @@ public static partial class MovesetPort
             weaponRefs.AddWeapon(ds3Weapons[p.Ds3Id]!);
         foreach (var id in TaeSpEffects(ds3SectionEvents))
             weaponRefs.AddSpEffect(id);
+        // What a charged stance wears while held (DS3's hks puts these on, not a move: HksCharges).
+        if (artVariants.Count > 0)
+            foreach (var c in HksCharges.Values)
+            {
+                weaponRefs.AddSpEffect(c.ChargingSpEffect);
+                weaponRefs.AddSpEffect(c.FullSpEffect);
+            }
         SpellPort.AddRefs(weaponRefs, ds3, spells);
         wantedEffects.UnionWith(SpellPort.CastEffects(ds3, spells));
         if (spEffects?.Visuals is not null)

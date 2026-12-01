@@ -63,8 +63,31 @@ public static partial class MapPortChecks
         fresh.LocalFlag(99_999_999); // something already took the first saved number
         slotted.Learn(script);
         var first = slotted.Move(painted.Ds3FlagBase + 5200, EventPort.Kind.Event);
-        Expect(DarkSign.Core.Preflight.JortPobLayout(first) == "saved" && Enumerable.Range(0, 4).All(i => slotted.Move(painted.Ds3FlagBase + 5200 + i, EventPort.Kind.Flag) == first + i),
+        // 5200 is one of DS3's reset-on-load numbers (5xxx), so the event and its slot flags stay reset-on-load.
+        Expect(DarkSign.Core.Preflight.JortPobLayout(first) == "temporary" && Enumerable.Range(0, 4).All(i => slotted.Move(painted.Ds3FlagBase + 5200 + i, EventPort.Kind.Flag) == first + i),
             $"slot flags of event {painted.Ds3FlagBase + 5200} follow it ({first}); {slotted.Stats.EventSlotRanges} ranges");
+        // DS3 clears a map's 5xxx flags on every load (a fight's entry flag, its 5xxx events' run-once flags). In a slot
+        // whose blocks the game doesn't keep they took saved numbers up to 1.0.863: a fight's state outlived death and
+        // reload, and a 5xxx event that had ended once never ran again. Saved flags (0xxx) of the same map stay saved.
+        var temps = new FlagMap();
+        long entryFlag = painted.Ds3FlagBase + 5805, defeatedFlag = painted.Ds3FlagBase + 800;
+        var seeded = temps.LocalFlag(entryFlag); // an earlier table (the seed) gave it a saved number
+        var entryMoved = MapFlags.Move(temps, painted, slot, entryFlag);
+        Expect(DarkSign.Core.Preflight.JortPobLayout(seeded) == "saved" && DarkSign.Core.Preflight.JortPobLayout(entryMoved) == "temporary"
+               && MapFlags.Move(temps, painted, slot, entryFlag) == entryMoved && FlagMap.IsTempSlot(entryMoved) && temps.TempUsed == 1,
+            $"a DS3 reset-on-load flag (5805) of a slot with no kept blocks is reset on load here too ({seeded} -> {entryMoved})");
+        Expect(DarkSign.Core.Preflight.JortPobLayout(MapFlags.Move(temps, painted, slot, defeatedFlag)) == "saved", "the defeated flag (0800) stays saved");
+        Expect(MapFlags.Move(temps, Ds3Id, ErId, Ds3Id.Ds3FlagBase + 5805) == ErId.EntityBase + 5805, "a kept slot's 5805 stays in the slot's own block");
+        Expect(Enumerable.Range(0, temps.TempCapacity).Select(FlagMap.TempSlot).All(f => DarkSign.Core.Preflight.JortPobLayout(f) == "temporary")
+               && Enumerable.Range(0, temps.TempCapacity).Select(FlagMap.TempSlot).Distinct().Count() == temps.TempCapacity,
+            "every reset-on-load slot is unique and in JortPob's reset-on-load ranges (2000-2999, 5000-5999)");
+        // A batch the scripts set together: all 5xxx -> consecutive reset-on-load numbers; one that also holds saved flags stays saved.
+        var r1 = MapFlags.PlaceRange(temps, painted.Ds3FlagBase + 5820, painted.Ds3FlagBase + 5839);
+        var r2 = MapFlags.PlaceRange(temps, painted.Ds3FlagBase + 4990, painted.Ds3FlagBase + 5010);
+        Expect(FlagMap.IsTempSlot(r1) && FlagMap.IsTempSlot(r1 + 19) && MapFlags.Move(temps, painted, slot, painted.Ds3FlagBase + 5839) == r1 + 19,
+            $"a range of reset-on-load flags stays together in the reset-on-load ranges ({r1})");
+        Expect(DarkSign.Core.Preflight.JortPobLayout(r2) == "saved" && MapFlags.Move(temps, painted, slot, painted.Ds3FlagBase + 5010) == r2 + 20,
+            $"a range that also holds saved flags keeps its saved numbers ({r2})");
         var converted = slotted.Convert(script, EMEVD.Game.Sekiro, id => id is 0 or 50 ? id : slotted.Move(id, EventPort.Kind.Event));
         Expect(converted.Events[0].Instructions.All(i => BitConverter.ToUInt32(i.ArgData, 4) == first), "InitializeEvent starts the moved event");
     }
@@ -133,6 +156,7 @@ public static partial class MapPortChecks
       ] },
       { "index": 2005, "instrs": [
         { "name": "(De)activate Object", "index": 3, "args": [ { "name": "Object Entity ID", "type": 5 }, { "name": "State", "type": 3 } ] },
+        { "name": "Destroy Object", "index": 19, "args": [ { "name": "Entity ID", "type": 5 } ] },
       ] },
       { "index": 2011, "instrs": [
         { "name": "Activate Hit and Create Navimesh", "index": 4, "args": [ { "name": "Hit Entity ID", "type": 5 }, { "name": "State", "type": 0 } ] },
@@ -218,6 +242,7 @@ public static partial class MapPortChecks
       { "index": 2005, "instrs": [
         { "name": "Change Asset Enable State", "index": 3, "args": [
           { "name": "State", "type": 3, "default": 1 }, { "name": "Target Asset Entity ID", "type": 5 } ] },
+        { "name": "Request Asset Destruction", "index": 1, "args": [ { "name": "Entity ID", "type": 2 }, { "name": "Slot Number", "type": 3 } ] },
       ] },
       { "index": 2011, "instrs": [
         { "name": "Activate Hit", "index": 1, "args": [ { "name": "Hit Entity ID", "type": 2 }, { "name": "State", "type": 0 } ] },
@@ -279,7 +304,8 @@ public static partial class MapPortChecks
         var ds3 = OneEvent(14000102,
             Ins(5, 11, (sbyte)0, 4000100, (byte)1, (sbyte)0, 1f),  // IF Object Backread 5[11] -> IF Asset Ratio Backread
             Ins(2003, 54, 4000200),                                 // Make Enemy Appear Event -> Invoke Enemy Generator
-            Ins(2011, 4, 4000300, (byte)0));                        // Activate Hit and Create Navimesh -> Activate Hit
+            Ins(2011, 4, 4000300, (byte)0),                         // Activate Hit and Create Navimesh -> Activate Hit
+            Ins(2005, 19, 4000400));                                // Destroy Object -> Request Asset Destruction, slot 1
         var port = NewEventPort();
         var result = port.Convert(ds3, EMEVD.Game.Sekiro, MoveToSlot);
         Expect(result.Events.Count == 1 && port.Stats.EventsDropped == 0 && port.Stats.NoOps == 0, $"report: {port.Stats}");
@@ -289,6 +315,9 @@ public static partial class MapPortChecks
         Expect(ins[1].Bank == 2003 && ins[1].ID == 54 && Arg(ins[1], "Generator Entity ID", er) == 45000200, $"generator line became {ins[1].Bank}[{ins[1].ID}]");
         Expect(ins[2].Bank == 2011 && ins[2].ID == 1 && Arg(ins[2], "Hit Entity ID", er) == 45000300 && Arg(ins[2], "State", er) == 0,
             $"collision switch became {ins[2].Bank}[{ins[2].ID}]");
+        // 1.0.863: the Dreg Heap's ledge and stained glass never broke under the player (no fall into the church).
+        Expect(ins[3].Bank == 2005 && ins[3].ID == 1 && Arg(ins[3], "Entity ID", er) == 45000400 && Arg(ins[3], "Slot Number", er) == 1,
+            $"breaking an object became {ins[3].Bank}[{ins[3].ID}]");
     }
 
     private static void EventIdMoves()

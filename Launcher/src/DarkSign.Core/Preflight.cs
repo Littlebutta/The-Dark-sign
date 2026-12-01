@@ -200,9 +200,11 @@ public static class Preflight
         {
             var flags = File.ReadLines(flagFile).Where(l => l.StartsWith("flag\t", StringComparison.Ordinal))
                 .Select(l => long.TryParse(l.Split('\t')[2], out var v) ? v : 0).Where(v => v > 0).ToList();
-            var notSaved = flags.Where(f => JortPobLayout(f) is not "saved").Take(3).ToList();
+            // DS3's own reset-on-load flags (a fight's entry flag, 5xxx events) belong in the reset-on-load ranges.
+            var notSaved = flags.Where(f => JortPobLayout(f) is not ("saved" or "temporary")).Take(3).ToList();
+            int temporary = flags.Count(f => JortPobLayout(f) is "temporary");
             items.Add(new Item(notSaved.Count == 0 ? Level.Ok : Level.Warn, "Event flags", notSaved.Count == 0
-                ? $"{flags.Count} ported DS3 flags, all in saved ranges of the blocks JortPob's Morrowind port saves its flags in"
+                ? $"{flags.Count} ported DS3 flags, all in the blocks JortPob's Morrowind port keeps its flags in ({flags.Count - temporary} saved, {temporary} reset on load as in DS3)"
                 : $"flags outside JortPob's saved ranges: {string.Join(", ", notSaved)}"));
         }
         var menuLog = Directory.Exists(Path.Combine(setup.Root, "TheDarkSign", "Saves"))

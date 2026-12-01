@@ -32,9 +32,13 @@ public static class MapFlags
     {
         if (flag <= 0)
             return flag;
+        long moved = ds3.MoveEntity((int)flag, er);
+        // A flag DS3 clears on every load stays one: in the slot's own 5xxx block where the game keeps it (Elden Ring
+        // clears those too), otherwise a reset-on-load number (FlagMap.TryTempFlag), never a saved one.
+        if (FlagMap.IsDs3Temp(flag) && !SlotBlockKept(moved) && flags.TryTempFlag(flag) is { } temp)
+            return temp;
         if (flags.Flags.ContainsKey(flag))
             return flags.LocalFlag(flag);
-        long moved = ds3.MoveEntity((int)flag, er);
         return SlotBlockKept(moved) ? moved : flags.TryLocalFlag(flag) ?? moved;
     }
 
@@ -51,6 +55,14 @@ public static class MapFlags
         id >= ds3.Ds3FlagBase && id < ds3.Ds3FlagBase + 10_000 ? Move(flags, ds3, er, id) : ds3.MoveEntity((int)id, er);
 
     /// <summary>Whether every flag of a ported map's range start..end can stay in the slot's map flags.</summary>
+    /// <summary>
+    /// A range of a ported map's own flags the slot doesn't keep, placed together: reset-on-load numbers when every
+    /// flag of it is one DS3 clears on load (<see cref="FlagMap.TempRange"/>), else saved ones. -1: not placed together.
+    /// </summary>
+    public static long PlaceRange(FlagMap flags, long start, long end) =>
+        FlagMap.IsDs3Temp(start) && FlagMap.IsDs3Temp(end) && end - start < 1000 && flags.TempRange(start, end) is var t and >= 0
+            ? t : flags.LocalRange(start, end);
+
     public static bool RangeKept(MapId ds3, MapId er, long start, long end) =>
         (Enumerable.Range(0, (int)Math.Min(end - start + 1, 10_000)).All(i => SlotBlockKept(ds3.MoveEntity((int)(start + i), er))));
 

@@ -16,6 +16,7 @@ public static partial class MapPortChecks
         yield return ("boss arenas: flags the fight's events turn on are reset with them, literal or passed in (Deacons' phase flag)", BossFightFlags);
         yield return ("boss arenas: the warp event resets the fight and warps; a second event begins the fight after the load (nothing runs after a warp)", BossArenaEvents);
         yield return ("boss arenas: a boss shown only once the player walks through its intro area (Vordt) is warped to in that area", BossArenaIntro);
+        yield return ("boss arenas: a flag a fight's start waits for that only something outside the fight turns on (the Nameless King's bell) is turned on by the warp", BossStartGates);
         foreach (var check in KitChecks())
             yield return check;
     }
@@ -160,6 +161,7 @@ public static partial class MapPortChecks
             I(3, 2, (sbyte)1, (byte)1, 10000, 4002700, 1),
             I(3, 2, (sbyte)0, (byte)1, 10000, 4002895, 1),
             I(2004, 5, 4000899, (byte)1),
+            I(2010, 4, 4002899, (byte)1), I(2010, 4, 4002898, (byte)0),
             I(2003, 11, (sbyte)1, 4000899, (short)0, 905270),
             I(2003, 62, 14005885, (byte)1));
         Event(14005893,
@@ -187,6 +189,7 @@ public static partial class MapPortChecks
         Expect(dancer.Defeated == 14000890 && dancer.StartEvents.SequenceEqual([14005890]) && dancer.Area == 4002895 && dancer.WarpPoint == 0,
             $"Dancer: start {string.Join(",", dancer.StartEvents)} (not the summon's join), area {dancer.Area} (the last before her bar)");
         Expect(dancer.Flags.SequenceEqual([14005885]), "Dancer's entry flag, not the join's");
+        Expect(dancer.Music.SequenceEqual([4002899]) && wolnir.Music.Count == 0, "the music region Dancer's start turns on (not the one it turns off): " + string.Join(" ", dancer.Music));
         Expect(BossArenas.OwnStarts(script, Ds3Id, new HashSet<int> { 14000800 }).Single().Boss == 4000899, "a fight already found is not found twice");
 
         var fights = BossArenas.Find(ds3, script, Ds3Id, e => e.ModelName == "c5160" ? "High Lord Wolnir" : e.ModelName == "c5270" ? "Dancer of the Boreal Valley" : null);
@@ -221,6 +224,14 @@ public static partial class MapPortChecks
                                         && BitConverter.ToUInt32(i.ArgData, 4) == ErId.EntityBase + 800 && BitConverter.ToInt32(i.ArgData, 12) == MapText.Name(905160));
         Expect(entry > 0 && wake > entry && ai > wake && bar > ai && bar < arrive.Count - 1, $"arrive: entry {entry}, wake {wake}, ai {ai}, bar {bar}");
         Expect(!arrive.Any(i => i.Bank == 3 && i.ID == 2), "landing on a warp point, the arrive event doesn't wait for an area");
+
+        // A start's music regions: their switch flags turned on after the bar (Dancer's music, 1.0.863).
+        var withMusic = SyntheticCommon();
+        BossArenas.AddWarps(withMusic, [a with { Ds3Music = [4002899, 4002777] }], f => f + 1, r => r == 4002899 ? 1039295004u : MapMusic.Plan.SpareFlag);
+        var played = EMEVD.Read(withMusic.Write()).Events.Single(e => e.ID == BossArenas.ArriveEventId(4)).Instructions;
+        int Switch(uint flag) => played.FindIndex(i => i.Bank == 2003 && i.ID == 66 && BitConverter.ToUInt32(i.ArgData, 4) == flag && i.ArgData[8] == 1);
+        Expect(Switch(1039295004) > played.FindIndex(i => i.Bank == 2003 && i.ID == 11) && Switch(MapMusic.Plan.SpareFlag) < 0,
+            "the arrive event turns the track's switch flag on; a region that is no track sets nothing");
     }
 
     private static void BossArenaFind()
@@ -452,5 +463,35 @@ public static partial class MapPortChecks
         int warp = ins.FindIndex(i => i.Bank == 2003 && i.ID == 14);
         Expect(Flag(45000801, 0) is >= 0 and var off && off < warp, "the first encounter is cleared before the warp");
         Expect(Flag(45000801, 1) < 0 && Flag(45005805, 1) < 0, "neither the first encounter nor the entry flag is set by the warp");
+    }
+
+    private static void BossStartGates()
+    {
+        // The Nameless King's shape (13205860): the start event waits for the bell's flag, then for the entry flag, and shows the bar.
+        var script = FriedeLikeScript();
+        var start = script.Events.Single(e => e.ID == 14005813);
+        // DS3 IF Event Flag (3[00]): group, state, flag type, flag.
+        start.Instructions.Insert(0, RunEvents.Make(3, 0, (sbyte)0, (byte)1, (byte)0, 14000445));
+        start.Instructions.Insert(1, RunEvents.Make(3, 0, (sbyte)0, (byte)1, (byte)0, 14005805));
+        start.Instructions.Insert(2, RunEvents.Make(3, 0, (sbyte)1, (byte)1, (byte)0, 14000446));
+        start.Instructions.Insert(3, RunEvents.Make(3, 0, (sbyte)0, (byte)1, (byte)0, 14000447));
+        start.Instructions.Insert(4, RunEvents.Make(3, 0, (sbyte)0, (byte)0, (byte)0, 14000448));
+        var bell = new EMEVD.Event(14005440, EMEVD.Event.RestBehaviorType.Default);
+        foreach (var flag in new[] { 14000445, 14000446, 14000448, 14005805 })
+            bell.Instructions.Add(RunEvents.Make(2003, 2, flag, (byte)1));
+        script.Events.Add(bell);
+        var ds3 = FriedeLike();
+        var f = BossArenas.Find(ds3, script, Ds3Id)[0];
+        Expect(f.Gates.SequenceEqual([14000445u]),
+            "only the flag waited for on the main group, to be on, that an outside event turns on and that isn't the fight's own: " + string.Join(" ", f.Gates));
+        Expect(BossArenas.Find(ds3, FriedeLikeScript(), Ds3Id)[0].Gates.Count == 0, "a fight that waits for nothing from outside has no gates");
+
+        var common = SyntheticCommon();
+        var arena = new BossArenas.Arena(Ds3Id, ErId, "Test map", "King", 45000800, 45005805, 0, [], 45009970) { Index = 2, Ds3Gates = f.Gates };
+        BossArenas.AddWarps(common, [arena], x => x + 1);
+        var ins = EMEVD.Read(common.Write()).Events.Single(e => e.ID == BossArenas.EventId(2)).Instructions;
+        int gate = ins.FindIndex(i => i.Bank == 2003 && i.ID == 66 && BitConverter.ToUInt32(i.ArgData, 4) == 14000446 && i.ArgData[8] == 1);
+        int warp = ins.FindIndex(i => i.Bank == 2003 && i.ID == 14);
+        Expect(gate >= 0 && gate < warp, $"the gate is turned on (as the scripts number it) before the warp: {gate} < {warp}");
     }
 }

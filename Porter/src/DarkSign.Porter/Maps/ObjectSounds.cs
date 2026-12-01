@@ -62,6 +62,13 @@ public static class ObjectSounds
         return FirstGroupWanted;
     }
 
+    /// <summary>
+    /// The DS3 sound an object makes when it breaks: the event named after the object alone (o001080 -> o001080000,
+    /// 254 of DS3's 379 breaking objects have one); null for a name that is no object's.
+    /// </summary>
+    public static int? BreakSound(string ds3Model) =>
+        ds3Model.Length == 7 && ds3Model[0] == Ds3Letter && int.TryParse(ds3Model.AsSpan(1), System.Globalization.NumberStyles.None, null, out int n) ? n * 1000 : null;
+
     /// <summary>The bank of an asset (its index among the ported objects) in the sound groups from <paramref name="firstGroup"/>.</summary>
     public static int BankOf(int firstGroup, int assetIndex) => (firstGroup + assetIndex / 1000) * 1000 + assetIndex % 1000;
 
@@ -364,7 +371,9 @@ public sealed class ObjectSoundBanks
                     try
                     {
                         var pcm = Fsb5.DecodePcm(s);
-                        if (pcm.Length == 0 || CutsceneSound.ClippedShare(pcm) > CutsceneSound.MaxClippedShare)
+                        // No "noise" test (up to 1.0.863 samples with over 0.1% at full scale were left out: a guard
+                        // against the old decoder's garbled output that also dropped DS3's loud slams and crashes).
+                        if (pcm.Length == 0)
                             continue;
                         var points = tuning?.Loop == true ? SoundPort.LoopPoints(s) : null;
                         var wem = WwiseBank.PcmWem(pcm, s.Channels, s.Rate, points);

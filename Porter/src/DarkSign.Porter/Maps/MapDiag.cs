@@ -31,6 +31,8 @@ public static class MapDiag
             return MapCollisionDiag.Run(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("stand-ins", StringComparison.OrdinalIgnoreCase))
             return MapStandInsDiag.Run(ctx, args.Skip(1).ToList());
+        if (args.Count > 0 && args[0].Equals("streaks", StringComparison.OrdinalIgnoreCase))
+            return MapStreaksDiag.Run(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("world", StringComparison.OrdinalIgnoreCase))
             return MapWorldDiag.Run(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("people-flags", StringComparison.OrdinalIgnoreCase))
@@ -63,6 +65,7 @@ public static class MapDiag
             Console.Error.WriteLine("map-diag people-flags              (writes Mods\\ER\\darksign_people_flags.txt for the in-game people flag log, from the built mod)");
             Console.Error.WriteLine("map-diag music [DS3 map ID...]     (DS3's sound regions, the script events that switch music and what starts them)");
             Console.Error.WriteLine("map-diag world [DS3 map ID...]     (every map's pieces, collisions and walkable floor in DS3's shared world space, TSVs)");
+            Console.Error.WriteLine("map-diag streaks [DS3 map ID...]   (stretched or broken triangles in the built mod's map piece models, against DS3's)");
             Console.Error.WriteLine("map-diag object-events [DS3 map ID...] (each object's ObjAct events and script events, and whether the port keeps them)");
             return 1;
         }

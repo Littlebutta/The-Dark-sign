@@ -71,6 +71,9 @@ public static class BossArenas
         /// <summary>The map's own flags the fight's events turn on (<see cref="FightFlags"/>), reset with the events.</summary>
         public IReadOnlyList<uint> StateFlags { get; init; } = [];
 
+        /// <summary>Flags the fight's start waits for that something outside the fight turns on (<see cref="StartGates"/>).</summary>
+        public IReadOnlyList<uint> Gates { get; init; } = [];
+
         /// <summary>The intro cutscene the fight's own first-encounter event plays in the fight's area (<see cref="OwnIntro"/>), or 0.</summary>
         public int OwnIntro { get; init; }
 
@@ -89,7 +92,15 @@ public static class BossArenas
     /// cutscene warp into the boss room) and the last area it waits for the player in.
     /// </summary>
     public sealed record OwnStart(int Defeated, int Boss, IReadOnlyList<int> StartEvents, IReadOnlyList<int> Wake,
-        IReadOnlyList<(int Entity, int Slot, int Name)> Bars, IReadOnlyList<int> Flags, int WarpPoint, int Area);
+        IReadOnlyList<(int Entity, int Slot, int Name)> Bars, IReadOnlyList<int> Flags, int WarpPoint, int Area)
+    {
+        /// <summary>
+        /// The music regions a start event turns on with Enable Boss Map Sound (2010[04]: entity, state). Dancer of the
+        /// Boreal Valley (1.0.863): 13005890 turns 3002899 on right before her bar; on the F1 warp that event still
+        /// waits for the first meeting (Emma dead, the Basin of Vows, the cutscene), so her music never began.
+        /// </summary>
+        public IReadOnlyList<int> Music { get; init; } = [];
+    }
 
     /// <summary>A fight placed in an Elden Ring map: its IDs moved to the slot and its arrival point.</summary>
     public sealed record Arena(MapId Ds3, MapId Er, string MapName, string Name, uint Defeated, uint Entry, uint FirstEncounter,
@@ -107,6 +118,12 @@ public static class BossArenas
         public uint Ds3Defeated { get; init; }
         public uint Ds3Entry { get; init; }
         public uint Ds3FirstEncounter { get; init; }
+
+        /// <summary>The start gates in DS3's numbering (<see cref="StartGates"/>): the warp turns them on.</summary>
+        public IReadOnlyList<uint> Ds3Gates { get; init; } = [];
+
+        /// <summary>The music regions an own start turns on (<see cref="OwnStart.Music"/>), DS3 entities: the arrive event turns their switch flags on.</summary>
+        public IReadOnlyList<int> Ds3Music { get; init; } = [];
 
         /// <summary>The fight events in DS3's numbering: their run-once flags move like the scripts moved the events (<see cref="MapFlags.MoveEvent"/>).</summary>
         public IReadOnlyList<uint> Ds3Events { get; init; } = [];
@@ -181,6 +198,9 @@ public static class BossArenas
             .Select(d => Local(ds3, d)).Where(l => l >= 0).Distinct().Order().ToList();
         var healthBars = HealthBars(mapScript).ToList();
         var fights = new List<Fight>();
+        // The fight's start gates: flags its start waits for that are none of its own.
+        List<uint> Gates(IReadOnlyCollection<uint> events, IEnumerable<uint> state, uint defeated, params IEnumerable<uint>[] own) =>
+            StartGates(mapScript, ds3, events, state.Append(defeated).Concat(own.SelectMany(o => o)).ToHashSet());
         foreach (var c in calls)
         {
             var (defeated, area, entry, boss, first) = (c[0], c[2], c[3], c[5], c[6]);
@@ -227,6 +247,7 @@ public static class BossArenas
                 events, point, from)
             {
                 StateFlags = FightFlags(mapScript, ds3, events, defeated),
+                Gates = Gates(events, FightFlags(mapScript, ds3, events, defeated), (uint)defeated, [(uint)entry, (uint)Math.Max(first, 0)], talkFlags),
                 TalkFlags = talkFlags,
                 TalkEntity = talkEntity > 0 ? talkEntity : boss,
                 IntroArea = introId,
@@ -263,6 +284,7 @@ public static class BossArenas
                 warp is null ? o.Area : 0, o.Boss, events, point, from)
             {
                 StateFlags = FightFlags(mapScript, ds3, events, o.Defeated),
+                Gates = Gates(events, FightFlags(mapScript, ds3, events, o.Defeated), (uint)o.Defeated, o.Flags.Select(x => (uint)x).ToArray()),
                 TalkEntity = o.Boss,
                 ArrivesInArea = warp is null && Contains(area!, point),
                 Direct = o,
@@ -308,6 +330,7 @@ public static class BossArenas
             var wake = new List<int> { boss };
             var bars = new List<(int, int, int)>();
             var flags = new List<int>();
+            var music = new List<int>();
             int warpPoint = 0, area = 0;
             foreach (var e in mapScript.Events.Where(e => e.ID != d.ID))
             {
@@ -343,11 +366,14 @@ public static class BossArenas
                         area = ar;
                     if (i > bar && FlagOn(e, i) is var f && MapFlag(f) && f != defeated && !flags.Contains(f))
                         flags.Add(f);
+                    if (ins.Bank == 2010 && ins.ID == MapMusic.EnableBossMapSound && ins.ArgData.Length >= 5 && ins.ArgData[4] == 1 && Literal(e, i, 0)
+                        && Int(ins, 0) is var region && ds3.OwnsDs3Id(region) && !music.Contains(region))
+                        music.Add(region);
                 }
             }
             if (starts.Count == 0 || flags.Count == 0)
                 continue;
-            found.Add(new OwnStart(defeated, boss, starts, wake, bars, flags, warpPoint, area));
+            found.Add(new OwnStart(defeated, boss, starts, wake, bars, flags, warpPoint, area) { Music = music });
         }
         return found;
     }
@@ -596,6 +622,45 @@ public static class BossArenas
         return flags.ToList();
     }
 
+    /// <summary>
+    /// The flags a fight's start waits for that the fight itself never turns on: in the fight's events that show a
+    /// boss health bar, each IF Event Flag (3[00]) on the main group that waits for a literal flag of the map to be on,
+    /// where the flag is not one of the fight's own (<paramref name="own"/>: defeated, entry, first encounter, the
+    /// flags its events turn on) and an event outside the fight turns it on. The Nameless King (1.0.863): 13205860
+    /// keeps both kings disabled until 13200445 is on, which only the bell (13205440) turns on, so the F1 warp landed
+    /// in an empty arena. The warp turns these on (<see cref="AddWarps"/>); the map's own events then do what follows
+    /// from them (13205441 sets Archdragon Peak's storm state).
+    /// <para>DS3 forms (DarkScript3 ds3-common.emedf): 3[00] IF Event Flag (group, state, flag type, flag); 2003[02]
+    /// Set Event Flag and 2003[62] Set Network-Connected Event Flag (flag, state).</para>
+    /// </summary>
+    public static List<uint> StartGates(EMEVD mapScript, MapId ds3, IReadOnlyCollection<uint> events, IReadOnlyCollection<uint> own)
+    {
+        var wanted = events.Select(e => (long)e).ToHashSet();
+        var turnedOnOutside = new HashSet<uint>();
+        foreach (var e in mapScript.Events.Where(e => !wanted.Contains(e.ID)))
+            for (int k = 0; k < e.Instructions.Count; k++)
+            {
+                var ins = e.Instructions[k];
+                if (ins.Bank == 2003 && ins.ID is 2 or 62 && ins.ArgData.Length >= 5 && ins.ArgData[4] == 1
+                    && !e.Parameters.Any(p => p.InstructionIndex == k))
+                    turnedOnOutside.Add(BitConverter.ToUInt32(ins.ArgData, 0));
+            }
+        var gates = new List<uint>();
+        foreach (var e in mapScript.Events.Where(e => wanted.Contains(e.ID) && HealthBars(e).Any()))
+            for (int k = 0; k < e.Instructions.Count; k++)
+            {
+                var ins = e.Instructions[k];
+                if (ins.Bank != 3 || ins.ID != 0 || ins.ArgData.Length < 8 || ins.ArgData[0] != 0 || ins.ArgData[1] != 1 || ins.ArgData[2] != 0
+                    || e.Parameters.Any(p => p.InstructionIndex == k))
+                    continue;
+                uint flag = BitConverter.ToUInt32(ins.ArgData, 4);
+                if (flag >= ds3.Ds3FlagBase && flag < ds3.Ds3FlagBase + 10_000 && !own.Contains(flag) && !wanted.Contains(flag)
+                    && turnedOnOutside.Contains(flag) && !gates.Contains(flag))
+                    gates.Add(flag);
+            }
+        return gates;
+    }
+
     /// <summary>A DS3 ID's map-local number (0-9999), or -1 for an ID of another map.</summary>
     private static int Local(MapId ds3, long id) =>
         id >= ds3.Ds3FlagBase && id < ds3.Ds3FlagBase + 10_000 ? (int)(id - ds3.Ds3FlagBase)
@@ -757,6 +822,8 @@ public static class BossArenas
                 Ds3Entry = f.Entry,
                 Ds3FirstEncounter = f.FirstEncounter,
                 Ds3Events = reset,
+                Ds3Gates = f.Gates,
+                Ds3Music = f.Direct?.Music ?? [],
                 LandsAtIntro = f.IntroArea > 0,
                 AreaEntity = f.Area > 0 ? (uint)ds3.MoveEntity(f.Area, er) : 0,
                 ArrivesInArea = f.ArrivesInArea && f.IntroArea <= 0,
@@ -767,7 +834,11 @@ public static class BossArenas
             });
             if (f.Direct is { } d)
                 notes.Add($"boss arenas: {f.Name} is started by the map's own event(s) {string.Join(", ", d.StartEvents)} (no 20005800): "
-                          + $"the warp wakes {string.Join(", ", d.Wake)}, shows {d.Bars.Count} bar(s) and turns on {string.Join(", ", d.Flags)}");
+                          + $"the warp wakes {string.Join(", ", d.Wake)}, shows {d.Bars.Count} bar(s) and turns on {string.Join(", ", d.Flags)}"
+                          + (d.Music.Count > 0 ? $"; music region(s) {string.Join(", ", d.Music)} switched on" : ""));
+            if (f.Gates.Count > 0)
+                notes.Add($"boss arenas: {f.Name}'s start waits for {string.Join(", ", f.Gates)}, which the fight's own events never turn on: the warp turns "
+                          + (f.Gates.Count == 1 ? "it" : "them") + " on");
             if (f.OwnIntro > 0)
                 notes.Add($"boss arenas: {f.Name}'s own event plays its intro (cutscene {f.OwnIntro}) once the entry flag is on: the warp leaves the first encounter off");
             if (f.TalkFlags.Count > 0)
@@ -795,7 +866,8 @@ public static class BossArenas
     /// pending flag in 2000-2999, which the load cleared before anything could read it.</para>
     /// </summary>
     /// <param name="moveFlag">Moves a DS3 flag the way the converted scripts did (for the talk flags); null: no talk events.</param>
-    public static void AddWarps(EMEVD common, IReadOnlyList<Arena> arenas, Func<long, long>? moveFlag = null)
+    /// <param name="musicSwitch">The switch flag of a DS3 music region (<see cref="MapMusic.Plan.SwitchFor"/>); null: no music lines.</param>
+    public static void AddWarps(EMEVD common, IReadOnlyList<Arena> arenas, Func<long, long>? moveFlag = null, Func<long, uint>? musicSwitch = null)
     {
         common.Events.RemoveAll(e => IsArenaEvent(e.ID) || IsTalkEvent(e.ID));
         var constructor = common.Events.FirstOrDefault(e => e.ID == 0);
@@ -838,6 +910,9 @@ public static class BossArenas
             // (after its intro cutscene); turning it on here would begin the fight before the boss appears.
             if (!a.LandsAtIntro)
                 e.Instructions.Add(SetFlag(PendingFlag(a.Index), On));
+            // What the fight's start waits for from outside the fight (the Nameless King's bell): on before the map loads.
+            foreach (var gate in a.Ds3Gates)
+                e.Instructions.Add(SetFlag(moveFlag is not null ? (uint)moveFlag(gate) : (uint)a.Ds3.MoveEntity((int)gate, a.Er), On));
             // The map loads in the state the boss stands in (Champion Gundyr: the Untended Graves; Iudex: Firelink's).
             e.Instructions.AddRange(MapStates.Enter(a.Ds3, a.Ceremony));
             e.Instructions.Add(RunEvents.Make(2003, 14, (byte)m.Area, (byte)m.Block, (byte)m.Region, (byte)m.Index, a.PointEntity, 0));
@@ -877,6 +952,11 @@ public static class BossArenas
                 }
                 foreach (var (entity, slot, name) in a.Bars)
                     arrive.Instructions.Add(RunEvents.Make(2003, 11, (sbyte)1, entity, slot, name));
+                // The start event's Enable Boss Map Sound lines: the tracks' switch flags, as the converted scripts set them.
+                if (musicSwitch is not null)
+                    foreach (var region in a.Ds3Music)
+                        if (musicSwitch(region) is > 0 and var flag && flag != MapMusic.Plan.SpareFlag)
+                            arrive.Instructions.Add(SetFlag(flag, On));
                 arrive.Instructions.Add(RunEvents.Make(1000, 4, (byte)1));
                 common.Events.Add(arrive);
                 constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, ArriveEventId(a.Index), 0u));
