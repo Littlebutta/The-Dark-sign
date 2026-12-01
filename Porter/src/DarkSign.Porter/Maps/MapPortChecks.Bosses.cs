@@ -296,14 +296,17 @@ public static partial class MapPortChecks
         Expect(layout.Msb.Parts.Players.Count == players + 2, "one new player point");
         var point = layout.Msb.Parts.Players.Single(p => p.EntityID == a.PointEntity);
         Expect(point.Position == fights[0].Point && point.ModelName == "c0000", "the point stands where the fight lands");
-        Expect(BossArenas.FacingYaw(default, new Vector3(10, 5, 0)) is { } east && MathF.Abs(east - 90) < 0.01f
-            && BossArenas.FacingYaw(default, new Vector3(0, 0, -10)) is { } south && MathF.Abs(MathF.Abs(south) - 180) < 0.01f
-            && BossArenas.FacingYaw(default, new Vector3(0.1f, 9, 0.1f)) is null, "yaw towards a point: +X is 90, -Z is 180, none on the spot");
+        Expect(BossArenas.FacingYaw(default, new Vector3(10, 5, 0)) is { } east && MathF.Abs(east + 90) < 0.01f
+            && BossArenas.FacingYaw(default, new Vector3(0, 0, -10)) is { } south && MathF.Abs(south) < 0.01f
+            && BossArenas.FacingYaw(default, new Vector3(0.1f, 9, 0.1f)) is null, "yaw towards a point: -Z is 0, +X is -90, none on the spot");
+        // DS3's own: Halflight at (-387.56, -283.63) with yaw -10.41 looks at his door region at (-382.24, -313.68).
+        Expect(BossArenas.FacingYaw(new Vector3(-387.56f, 0, -283.63f), new Vector3(-382.24f, 0, -313.68f)) is { } door && MathF.Abs(door + 10.41f) < 0.5f,
+            "Halflight's own yaw is the yaw towards his door");
         Expect(BossArenas.FacingYaw(point.Position, bossPart.Position) is not { } want || point.Rotation == new Vector3(0, want, 0),
             $"the point faces the boss ({point.Rotation})");
         bossPart.Position = fights[0].Point + new Vector3(-20, 3, 0);
         var turned = BossArenas.Place(layout.Msb, ds3, fights, slot, notes).Single();
-        Expect(MathF.Abs(layout.Msb.Parts.Players.Single(p => p.EntityID == turned.PointEntity).Rotation.Y + 90) < 0.01f, "a boss to the -X side: yaw -90");
+        Expect(MathF.Abs(layout.Msb.Parts.Players.Single(p => p.EntityID == turned.PointEntity).Rotation.Y - 90) < 0.01f, "a boss to the -X side: yaw 90");
         var back = MSBE.Read(layout.Msb.Write());
         Expect(back.Parts.Players.Count(p => p.EntityID == a.PointEntity) == 1, "the point reads back");
         Expect(BossArenas.ListLines([a with { Index = 3 }]).Last() == $"{Ds3Id}\t{ErId}\tTest map\tSister Friede\t{BossArenas.RequestFlag(3)}", "list line");

@@ -53,13 +53,15 @@ public static class BossArenas
     public const int FirstPointNumber = 9970;
 
     /// <summary>
-    /// The yaw in degrees that turns a part at <paramref name="from"/> towards <paramref name="to"/> (a part with no
-    /// rotation looks along +Z, and yaw turns it towards +X), or null when the two are within half a metre on the ground.
+    /// The yaw in degrees that turns a part at <paramref name="from"/> towards <paramref name="to"/>, or null when the
+    /// two are within half a metre on the ground. A part with no rotation looks along -Z and yaw turns it towards -X:
+    /// DS3's Midir (yaw 0.5) looks down -Z at the shaft the player drops from, and Halflight and his two guards
+    /// (yaw -10) look at their door 30 m off at (+5, -30). 1.0.886 had this half a turn off: warps landed facing away.
     /// </summary>
     internal static float? FacingYaw(Vector3 from, Vector3 to)
     {
         float dx = to.X - from.X, dz = to.Z - from.Z;
-        return dx * dx + dz * dz < 0.25f ? null : MathF.Atan2(dx, dz) * 180f / MathF.PI;
+        return dx * dx + dz * dz < 0.25f ? null : MathF.Atan2(-dx, -dz) * 180f / MathF.PI;
     }
 
     /// <summary>A DS3 boss fight, in DS3's IDs.</summary>
@@ -818,7 +820,7 @@ public static class BossArenas
             part.InstanceID = (int)(entity % 10_000);
             part.EntityID = entity;
             part.Position = f.Point;
-            // Face the boss: the start point's own heading sent a tester walking away from a boss 66 m off (Midir).
+            // Face the boss: the start point's own heading sent a tester walking off from a boss 66 m away (Midir).
             if (msb.Parts.Enemies.FirstOrDefault(e => members.Contains(e.EntityID)) is { } boss
                 && FacingYaw(f.Point, boss.Position) is { } yaw)
                 part.Rotation = new Vector3(0, yaw, 0);
