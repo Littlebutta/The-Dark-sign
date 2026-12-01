@@ -364,12 +364,20 @@ public sealed class MapModelPort
         if (templates.TryGetValue("nolight", out var unlit))
         {
             templates["nolight-blend"] = unlit with { Kind = "nolight-blend" };
-            // DS3's alpha-tested unlit cards take it with Elden Ring's alpha cut (UnlitEdgeParams).
+            // DS3's alpha-tested unlit cards: see below (they take a cut-out template, not the unlit one).
             templates["nolight-edge"] = unlit with { Kind = "nolight-edge" };
             // DS3's additive sun glows and soft cloud cards, their fade baked into a texture (MapSkyFades).
             templates["nolight-add"] = unlit with { Kind = "nolight-add" };
             templates["nolight-opacity"] = unlit with { Kind = "nolight-opacity" };
         }
+        // DS3's alpha-tested unlit cards (M[A]_NoLight_e: far forest rings) take Elden Ring's cut-out template, the
+        // albedo-only one (M[A]_Edge) when found. Elden Ring's M[A]_NoLight shader does not cut: with g_AlphaRef 160 set
+        // in a copy of the unlit template (#246, after the one vanilla matbin that has it, AEG007_145, which no survey
+        // shows cutting anything) every card still stood as a rectangle with its black cut texels showing, on 1.0.863
+        // (Painted World: hundreds of boxed trees across the valley). _Edge is the shader the port's near foliage is cut
+        // with on every map. The cards are lit by the map's sun and sky instead of unlit.
+        if ((templates.GetValueOrDefault("edge-plain") ?? templates.GetValueOrDefault("edge")) is { } cut)
+            templates["nolight-edge"] = cut with { Kind = "nolight-edge" };
         // ... unless Elden Ring ships DS3's own see-through sky material (LegacyBlendMatbin), which they then take.
         if (LegacyTemplate(matbins, templates["opaque"].GxList) is { } legacy)
         {

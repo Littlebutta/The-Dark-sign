@@ -796,7 +796,7 @@ public static partial class MapPortChecks
     private static void MeshLayoutAndBox()
     {
         var (port, hostBnd) = VisualPort();
-        Expect(string.Join(", ", port.TemplateSummary.Split(", ").Where(x => !x.StartsWith("plain=") && !x.StartsWith("edge-plain="))) == ("opaque=m10_00_004, edge=m10_00_207, alpha=m10_00_218, nolight=m10_00_003, nolight-blend=m10_00_003, nolight-edge=m10_00_003, nolight-add=m10_00_003, nolight-opacity=m10_00_003")
+        Expect(string.Join(", ", port.TemplateSummary.Split(", ").Where(x => !x.StartsWith("plain=") && !x.StartsWith("edge-plain="))) == ("opaque=m10_00_004, edge=m10_00_207, alpha=m10_00_218, nolight=m10_00_003, nolight-blend=m10_00_003, nolight-edge=m10_00_207, nolight-add=m10_00_003, nolight-opacity=m10_00_003")
                || MapModelPort.Kinds.All(k => port.TemplateSummary.Contains(k + "=")), $"templates {port.TemplateSummary}");
         Expect(port.TemplateSummary.Contains("opaque=m10_00_004"), $"the normal-mapped shader wins over albedo-only and overlay ones: {port.TemplateSummary}");
         Expect(MapModelPort.SearchedKinds.All(k => port.TemplateSummary.Contains(k + "=")), "every searched kind found (the albedo-only leaf template is looked for further when missing)");
@@ -965,8 +965,8 @@ public static partial class MapPortChecks
             var (legacyPort, legacyBnd) = VisualPort(legacy: true);
             Expect(legacyPort.TemplateSummary.Contains("nolight-blend=M[A]_al_NoLight") && legacyPort.TemplateSummary.Contains("nolight-add=M[A]_al_NoLight")
                    && legacyPort.TemplateSummary.Contains("nolight-opacity=M[A]_al_NoLight") && legacyPort.TemplateSummary.Contains("nolight=m10_00_003")
-                   && legacyPort.TemplateSummary.Contains("nolight-edge=m10_00_003"),
-                $"the see-through sky kinds take the legacy sky material, the dome and cut-out cards keep the unlit template: {legacyPort.TemplateSummary}");
+                   && legacyPort.TemplateSummary.Contains("nolight-edge=m10_00_207"),
+                $"the see-through sky kinds take the legacy sky material, the dome keeps the unlit template, cut-out cards take the cut-out one: {legacyPort.TemplateSummary}");
             Expect(legacyPort.VertexFade("nolight-blend") && legacyPort.VertexFade("nolight-add") && !legacyPort.VertexFade("nolight-opacity") && !cloudPort.VertexFade("nolight-blend"),
                 "cloud bands and glows keep the vertex fade; cards (UV fade and masks) and the M[A]_NoLight path are baked");
             var legacyOut = ConvertOne(legacyPort, legacyBnd, FLVER2.Read(cloud.Write()));
@@ -1010,15 +1010,15 @@ public static partial class MapPortChecks
             "the unlit template's copy blends as vanilla m15_00_865 (g_BlendMode 2, no depth write, alpha cut 1)");
 
         // DS3's alpha-tested unlit cards (M[A]_NoLight_e: the Painted World's far forest m002110, enkei_70) are drawn
-        // unlit with Elden Ring's alpha cut, as vanilla AEG007_145 (g_AlphaRef 160); up to 1.0.53x they had no cut and
-        // stood as grey rectangles over the trees (the "cloud tower").
+        // on Elden Ring's cut-out (_Edge) template: its unlit shader does not cut, so with g_AlphaRef alone (#246) they
+        // still stood as rectangles with black borders on 1.0.863.
         var (cardPort, cardBnd) = VisualPort();
         var card = SyntheticFlver(0x20014, @"N:\FDP\data\Material\mtd\map\M[A]_NoLight_e.mtd", ("g_DiffuseTexture", @"N:\x\m45_00_enkei_70_a.tif"));
         var cardOut = ConvertOne(cardPort, cardBnd, card);
         Expect(cardOut.Meshes.Count == 1 && cardPort.Materials.Single() is { Template.Kind: "nolight-edge", Albedo: "m45_00_enkei_70_a" },
-            $"the far card is drawn on the unlit template, cut out: {string.Join(", ", cardPort.Materials.Select(m => m.Template.Kind + " " + m.Albedo))}");
+            $"the far card is drawn on the cut-out template: {string.Join(", ", cardPort.Materials.Select(m => m.Template.Kind + " " + m.Albedo))}");
         var cardBin = MATBIN.Read(cardPort.MatbinFiles(0).Single().Bytes);
-        Expect(cardBin.ShaderPath.Contains("NoLight")
+        Expect(!cardBin.ShaderPath.Contains("NoLight") && cardPort.Materials.Single().Template.Matbin == "m10_00_207"
                && (cardBin.Params.FirstOrDefault(p => p.Name == "g_AlphaRef") is not { } aref ? cardPort.Notes.Any(n => n.Contains("g_AlphaRef"))
                    : ((int[])aref.Value).SequenceEqual([160, 0])),
             $"its MATBIN cuts at 160 or the port notes it can't: {string.Join("; ", cardPort.Notes)}");
