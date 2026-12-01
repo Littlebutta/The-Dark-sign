@@ -383,6 +383,17 @@ public static partial class MapPortChecks
         var m30 = MapId.Parse("m30_00_00_00");
         Expect(MsbPort.ChooseStart(ds3, m30) == bonfire, $"start {MsbPort.ChooseStart(ds3, m30)?.Name}, expected the bonfire point, not the Dancer's");
         Expect(MsbPort.Guarded(ds3, dancerSpot) && !MsbPort.Guarded(ds3, bonfire), "guarded points");
+        // A point numbered outside the map's own range (Filianore's Rest: entity 1 at the floorless map origin) is
+        // passed over for one the map's scripts use.
+        var rest = new MSB3();
+        var origin = new MSB3.Part.Player { Name = "c0000_0000", ModelName = "c0000", EntityID = 1, Position = new Vector3(0, 500, 0) };
+        var arena = new MSB3.Part.Player { Name = "c0000_0002", ModelName = "c0000", EntityID = 5110970, Position = new Vector3(263.5f, 476.2f, -37.9f) };
+        rest.Parts.Players.Add(origin);
+        rest.Parts.Players.Add(arena);
+        var m51 = MapId.Parse("m51_01_00_00");
+        Expect(MsbPort.ChooseStart(rest, m51) == arena, $"start {MsbPort.ChooseStart(rest, m51)?.Name}, expected the map's own point, not entity 1");
+        rest.Parts.Players.Remove(arena);
+        Expect(MsbPort.ChooseStart(rest, m51) == origin, "a map with no point of its own keeps the first numbered one");
         // Every point guarded: the old choice stands.
         ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1100_0001", ModelName = "c1100", MapStudioLayer = 0xFFFFFFFF, Position = bonfire.Position });
         Expect(MsbPort.ChooseStart(ds3, m30) == dancerSpot, "with every point guarded the first with an entity is used");

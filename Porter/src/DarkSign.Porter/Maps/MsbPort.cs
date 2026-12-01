@@ -277,7 +277,8 @@ public static class MsbPort
 
     /// <summary>
     /// The DS3 player part the run starts at: one whose map-local entity number is 990-999 (arrival points), else
-    /// the first with an entity ID, else the first; in each case the first one no enemy stands beside. Some player
+    /// the first with an entity ID of the map's own range, else the first with any entity ID, else the first; in each
+    /// case the first one no enemy stands beside. Some player
     /// parts are where DS3's scripts drop the player into a fight: m30's first one (3000974) is half a metre from the
     /// Dancer of the Boreal Valley, and starting there had the Dancer knock the player down on arrival (1.0.340 and
     /// 1.0.353). Such a point is used only when every point has someone beside it.
@@ -294,8 +295,13 @@ public static class MsbPort
         var areas = fightAreas is null ? [] : ds3.Regions.GetEntries().Where(r => r.EntityID > 0 && fightAreas.Contains(r.EntityID)).ToList();
         var quiet = all.Where(p => !Guarded(ds3, p) && !areas.Any(r => Inside(r, p.Position))).ToList();
         bool Arrival(MSB3.Part.Player p) => ds3Id.OwnsDs3Id(p.EntityID) && (p.EntityID - ds3Id.Ds3EntityBase) is >= 990 and < 1000;
-        return quiet.FirstOrDefault(Arrival) ?? quiet.FirstOrDefault(p => p.EntityID > 0)
-            ?? all.FirstOrDefault(Arrival) ?? all.FirstOrDefault(p => p.EntityID > 0)
+        // An entity number of the map's own range marks a point DS3's scripts send the player to. Other numbers don't:
+        // Filianore's Rest (m51_01) lists c0000_0000 first with entity 1, at the map's origin where no floor is, and
+        // every arrival there fell to its death (1.0.886: the plain map warp and every F1 cutscene of that map).
+        bool Own(MSB3.Part.Player p) => ds3Id.OwnsDs3Id(p.EntityID);
+        return quiet.FirstOrDefault(Arrival) ?? quiet.FirstOrDefault(Own)
+            ?? all.FirstOrDefault(Arrival) ?? all.FirstOrDefault(Own)
+            ?? quiet.FirstOrDefault(p => p.EntityID > 0) ?? all.FirstOrDefault(p => p.EntityID > 0)
             ?? quiet.FirstOrDefault() ?? all.FirstOrDefault();
     }
 
