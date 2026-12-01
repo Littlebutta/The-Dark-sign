@@ -235,6 +235,7 @@ internal static class MapLayerContours
             BoneIndices = near.BoneIndices,
             BoneWeights = near.BoneWeights,
         };
+        MapModelPort.CarryNode(near, v);
         for (int i = 0; i < v.Positions.Count && i < b.Positions.Count; i++)
             v.Positions[i] = Vector3.Lerp(a.Positions[i], b.Positions[i], t);
         for (int i = 0; i < v.Normals.Count && i < b.Normals.Count; i++)

@@ -524,6 +524,7 @@ public static class Bonfires
         var ds3Defs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common")));
         var erDefs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("er-common")));
         var flags = FlagMap.Load(ctx.ModPath(MapEvents.FlagFile));
+        flags.Built = true; // the events step has numbered the flags
         var flameTable = MapSfx.ReadTable(ctx);
         Dictionary<int, string> ds3Names;
         try { ds3Names = Ds3Names(ds3); }

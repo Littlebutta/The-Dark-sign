@@ -87,6 +87,7 @@ public static partial class ObjectPoses
     /// </summary>
     public static int Apply(FLVER2 flver, IReadOnlyDictionary<string, Local> pose)
     {
+        MapModelPort.DecodeHalfNodes(flver);
         int count = flver.Nodes.Count;
         if (count == 0)
             return 0;

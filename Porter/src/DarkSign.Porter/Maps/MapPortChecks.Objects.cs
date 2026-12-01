@@ -16,6 +16,8 @@ public static partial class MapPortChecks
         yield return ("map effects: DS3 SFX regions (Firelink's candles) become Elden Ring SFX regions naming the converted effect", MapEffects);
         yield return ("object effects: a lit DS3 candle (ModelSfxParam row model*1000+rel) becomes an AssetModelSfxParam row and a part naming it; unlit and unconverted stay -1", ObjectEffects);
         yield return ("objects: models are numbered in name order into free asset groups", ObjectNumbers);
+        yield return ("objects: of two object parts at one place that DS3 never draws together, one is placed", ObjectTwins);
+        yield return ("objects: vertices keep their node through Half4 normals, layer copies and cut-in vertices", ObjectNodeCarry);
         yield return ("objects: a DS3 object model becomes an asset binder with its vertices in model space and its textures", ObjectModel);
         yield return ("objects: every DS3 object part becomes an asset part with its entity ID, and can be taken out again", ObjectParts);
         yield return ("objects: asset rows are copies of the template row with a draw distance by size", ObjectRows);
@@ -262,6 +264,65 @@ public static partial class MapPortChecks
             v.NormalWs[0] = 1;
         flver.Dummies.Add(new FLVER.Dummy { ReferenceID = 200, ParentBoneIndex = 1, AttachBoneIndex = -1, Position = new Vector3(0, 1, 0) });
         return flver;
+    }
+
+    /// <summary>Nodes survive what the conversion does to vertices: Half4 node numbers, copies and cut-in vertices.</summary>
+    private static void ObjectNodeCarry()
+    {
+        // Half4 normals: W is a half float (raw 16384 = 2.0), read by SoulsFormats as the raw bits.
+        var half = SyntheticObject();
+        half.Nodes.Add(new FLVER.Node { Name = "far", ParentIndex = -1, FirstChildIndex = -1, NextSiblingIndex = -1, PreviousSiblingIndex = -1, Translation = new Vector3(100, 0, 0), Scale = Vector3.One });
+        foreach (var layout in half.BufferLayouts)
+            for (int i = 0; i < layout.Count; i++)
+                if (layout[i].Semantic == FLVER.LayoutSemantic.Normal)
+                    layout[i] = new FLVER.LayoutMember(FLVER.LayoutType.Half4, FLVER.LayoutSemantic.Normal, layout[i].Index, layout[i].Stream);
+        foreach (var v in half.Meshes[0].Vertices)
+            v.NormalWs[0] = 16384;
+        Expect(MapModelPort.DecodeHalfNodes(half) == half.Meshes[0].Vertices.Count && half.Meshes[0].Vertices.All(v => v.NormalWs[0] == 2), "a Half4 normal's W is read as a half float: raw 16384 is node 2");
+        Expect(MapModelPort.DecodeHalfNodes(half) == 0, "decoding twice changes nothing");
+        var kept = MapModelPort.KeepNodes(half);
+        Expect(kept.Values.All(n => n == 2), "so the vertices stay on the node DS3 means, not the mesh's");
+
+        // A copy and a cut-in vertex keep their source's node through RestoreNodes.
+        var flver = SyntheticObject();
+        var nodes = MapModelPort.KeepNodes(flver);
+        var mesh = flver.Meshes[0];
+        var copy = MapOverlays.Copy(mesh);
+        var cut = MapLayerContours.Lerp(mesh.Vertices[0], mesh.Vertices[1], 0.25f);
+        copy.Vertices.Add(cut);
+        flver.Meshes.Add(copy);
+        var note = MapModelPort.RestoreNodes(flver, nodes);
+        Expect(note is null && copy.Vertices.All(v => v.NormalWs[0] == 1), $"copied and cut-in vertices stay on their source's node ({note})");
+    }
+
+    /// <summary>Twins DS3 never draws together: one stays (Gael's second night sky dome, 1.0.863).</summary>
+    private static void ObjectTwins()
+    {
+        var ds3 = new MSB3();
+        MSB3.Part.Collision Hit(string name, uint bits)
+        {
+            var c = new MSB3.Part.Collision { Name = name, ModelName = "h000000" };
+            Array.Clear(c.DispGroups);
+            c.DispGroups[0] = bits;
+            ds3.Parts.Collisions.Add(c);
+            return c;
+        }
+        MSB3.Part.Object Obj(string name, string model, uint bits, int entity, Vector3 at)
+        {
+            var o = new MSB3.Part.Object { Name = name, ModelName = model, Position = at, EntityID = entity };
+            Array.Clear(o.DrawGroups);
+            o.DrawGroups[0] = bits;
+            ds3.Parts.Objects.Add(o);
+            return o;
+        }
+        Hit("h1", 1); Hit("h2", 1); Hit("h3", 2);
+        Obj("o517010_9000", "o517010", 1, 5111821, Vector3.Zero);
+        Obj("o517010_9100", "o517010", 2, -1, Vector3.Zero);
+        Obj("o000100_0000", "o000100", 1, -1, Vector3.One);
+        Obj("o000100_0001", "o000100", 3, -1, Vector3.One);
+        Obj("o000100_0002", "o000100", 2, -1, new Vector3(5, 0, 0));
+        var twins = ObjectPort.ExclusiveTwins(ds3);
+        Expect(twins.SetEquals(["o517010_9100"]), $"only the twin fewer collisions show is left out; twins that share a group and parts elsewhere stay ({string.Join(" ", twins)})");
     }
 
     private static void ObjectModel()

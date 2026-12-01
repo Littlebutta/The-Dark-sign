@@ -78,15 +78,26 @@ public static partial class MapPortChecks
             $"a DS3 reset-on-load flag (5805) of a slot with no kept blocks is reset on load here too ({seeded} -> {entryMoved})");
         Expect(DarkSign.Core.Preflight.JortPobLayout(MapFlags.Move(temps, painted, slot, defeatedFlag)) == "saved", "the defeated flag (0800) stays saved");
         Expect(MapFlags.Move(temps, Ds3Id, ErId, Ds3Id.Ds3FlagBase + 5805) == ErId.EntityBase + 5805, "a kept slot's 5805 stays in the slot's own block");
+        // DS3 clears 4xxx as well (Halflight's 15104811 is turned on and never off; saved, he appeared on every visit,
+        // 1.0.877). Elden Ring saves a map's 4xxx block, so a kept slot's 4xxx flags and ranges leave the slot too.
+        Expect(FlagMap.IsTempSlot(MapFlags.Move(temps, painted, slot, painted.Ds3FlagBase + 4811))
+               && FlagMap.IsTempSlot(MapFlags.Move(temps, Ds3Id, ErId, Ds3Id.Ds3FlagBase + 4811))
+               && !MapFlags.RangeKept(Ds3Id, ErId, Ds3Id.Ds3FlagBase + 4830, Ds3Id.Ds3FlagBase + 4839)
+               && MapFlags.RangeKept(Ds3Id, ErId, Ds3Id.Ds3FlagBase + 5830, Ds3Id.Ds3FlagBase + 5839),
+            "DS3's 4xxx flags are reset on load too, in every slot (Elden Ring saves a map's own 4xxx block)");
+        // A table read back after the events step hands out no new number (the F1 warps must set what the scripts read).
+        var built = new FlagMap { Built = true };
+        var keptSaved = built.LocalFlag(painted.Ds3FlagBase + 5990);
+        Expect(MapFlags.Move(built, painted, slot, painted.Ds3FlagBase + 5990) == keptSaved, "a built table's numbers are final");
         Expect(Enumerable.Range(0, temps.TempCapacity).Select(FlagMap.TempSlot).All(f => DarkSign.Core.Preflight.JortPobLayout(f) == "temporary")
                && Enumerable.Range(0, temps.TempCapacity).Select(FlagMap.TempSlot).Distinct().Count() == temps.TempCapacity,
             "every reset-on-load slot is unique and in JortPob's reset-on-load ranges (2000-2999, 5000-5999)");
         // A batch the scripts set together: all 5xxx -> consecutive reset-on-load numbers; one that also holds saved flags stays saved.
         var r1 = MapFlags.PlaceRange(temps, painted.Ds3FlagBase + 5820, painted.Ds3FlagBase + 5839);
-        var r2 = MapFlags.PlaceRange(temps, painted.Ds3FlagBase + 4990, painted.Ds3FlagBase + 5010);
+        var r2 = MapFlags.PlaceRange(temps, painted.Ds3FlagBase + 3990, painted.Ds3FlagBase + 4010);
         Expect(FlagMap.IsTempSlot(r1) && FlagMap.IsTempSlot(r1 + 19) && MapFlags.Move(temps, painted, slot, painted.Ds3FlagBase + 5839) == r1 + 19,
             $"a range of reset-on-load flags stays together in the reset-on-load ranges ({r1})");
-        Expect(DarkSign.Core.Preflight.JortPobLayout(r2) == "saved" && MapFlags.Move(temps, painted, slot, painted.Ds3FlagBase + 5010) == r2 + 20,
+        Expect(DarkSign.Core.Preflight.JortPobLayout(r2) == "saved" && MapFlags.Move(temps, painted, slot, painted.Ds3FlagBase + 4010) == r2 + 20,
             $"a range that also holds saved flags keeps its saved numbers ({r2})");
         var converted = slotted.Convert(script, EMEVD.Game.Sekiro, id => id is 0 or 50 ? id : slotted.Move(id, EventPort.Kind.Event));
         Expect(converted.Events[0].Instructions.All(i => BitConverter.ToUInt32(i.ArgData, 4) == first), "InitializeEvent starts the moved event");
