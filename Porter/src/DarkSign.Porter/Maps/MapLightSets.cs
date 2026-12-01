@@ -22,10 +22,13 @@ namespace DarkSign.Porter.Maps;
 /// a part whose set the draw params still lack goes back to -1 (<see cref="Finish"/>). The host's own sets (0, 100,
 /// 1000, 1100) stay the host's: Elden Ring's floors name 100 (92 of Stormveil's 111 collisions), as DS3's outdoor
 /// floors and characters do.</para>
-/// <para>2026-11-24: proven wrong in game. Elden Ring lights the whole frame with one light set, so parts naming
-/// different sets made the sun flicker on and off (<see cref="Carry"/>). Ported parts now name Elden Ring's own sets
-/// again; <see cref="Add"/> still writes any other set something names (cutscenes pick theirs for the whole frame,
-/// which is how Elden Ring uses them).</para>
+/// <para>2026-11-24 to 2026-12-01 the parts named Elden Ring's own sets instead (#281): the whole-screen flicker of
+/// 1.0.614 was put down to parts naming different sets. That was disproven two days later (PR #310: the flicker came
+/// from character meshes with two vertex buffers, and stayed with the host's own draw params and no DS3 set at all),
+/// but the parts stayed on set 0, so every DS3 room was lit by the outdoor sun again: on 1.0.863 Friede's hall and
+/// Darkeater Midir's cave (DS3 m51_00 set 2: no sun, a faint blue light; 387 pieces) "look so wrong". Map pieces and
+/// objects name DS3's sets again (<see cref="Carry"/>) and the draw params give each its DS3 lights on the map's one
+/// DS3 light scale (<see cref="Add"/>). Floors and characters keep Elden Ring's sets, as before.</para>
 /// </summary>
 public static class MapLightSets
 {
@@ -60,25 +63,22 @@ public static class MapLightSets
     };
 
     /// <summary>
-    /// The ported part names the light set Elden Ring's own part of its kind names (<see cref="ErSet"/>), never DS3's
-    /// own set. 2026-11-24 playtest on 1.0.614: "a lot of flickering from the lighting, as well as poorer
-    /// performance", on map 1 and map 2: the sun and every sun shadow went off and on over the whole screen about once
-    /// a second. Proven on Devin's PC (1.0.620, map 1 in front of the shrine, the same scripted 15 s run each time,
-    /// reports/flicker-ab on the reports/boss-start branch): with the map's draw params as built the picture had 8
-    /// brightness jumps while moving and a mean brightness of 34; with the same file but every light set given the
-    /// colosseum's values it had 1 jump and 89; with no file at all 0 and 91; putting the fog back changed nothing
-    /// (7 jumps, 31). So it is not the light sets' values but that they differ: Elden Ring lights the whole frame with
-    /// one light set at a time, it does not light each part with its own as DS3 does. With DS3's sets on the parts
-    /// (since PR #227: m40 has 13 sets besides 0, 398 of its pieces on set 40 "MAP 暗闇用" with no sun, m30 28 sets)
-    /// the frame switched between a set with the sun and one without as the parts in view changed. Elden Ring's own
-    /// pieces name only 0 and -1, which was the unproven assumption #227 noted. DS3's darker rooms come from the light
-    /// areas (<see cref="MapLightAreas"/>), the roofs' sun shadows and the per-place draw params collisions switch to
-    /// (<see cref="MapAtmosphere.WriteScenes"/>), which is how Elden Ring darkens its own interiors.
+    /// A ported map piece or object names the light set its DS3 part names (DS3's default, -1, is the outdoor set 0),
+    /// so a DS3 room is lit by its own set, not by the outdoor sun: Elden Ring reads the set per part as DS3 does (with
+    /// #227's per-part sets Friede's hall went dark while the snowfield outside kept its sun, 1.0.52x to 1.0.61x; with
+    /// every part on set 0 since #281 it is sunlit through its roof). Floors name Elden Ring's 100 and characters keep
+    /// their template's set: a floor's set lights whoever stands on it, DS3's floors name 100 nearly everywhere too
+    /// (m51_00: 89 of 166, the rest the default), and DS3's own character sets lit bosses like a stage (#241).
+    /// <para>#281 had put every part on Elden Ring's sets after the 1.0.614 playtest ("a lot of flickering from the
+    /// lighting"), on the theory that Elden Ring lights the whole frame with one set. Disproven on Devin's PC
+    /// (flicker-ab6 and 11, 2026-11-26): the flicker stayed with the host's own draw params and no DS3 set anywhere,
+    /// and went away only when the three two-vertex-buffer meshes of one enemy model were removed (PR #310).</para>
     /// </summary>
     public static void Carry(MSB3.Part src, MSBE.Part part)
     {
-        if (Er(part) is { } to && ErSet(part) is { } id)
-            to.LightSetID = id;
+        if (Er(part) is not { } to || ErSet(part) is not { } id)
+            return;
+        to.LightSetID = part is MSBE.Part.Collision ? id : Ds3(src) is { LightSetID: >= 0 } from ? from.LightSetID : id;
     }
 
     /// <summary>Every light set a part of the layout names (-1, the default, left out).</summary>
@@ -112,18 +112,47 @@ public static class MapLightSets
     /// </summary>
     public const int HostCharacterSet = 100;
 
+    /// <summary>A light of an added set is kept within this many times the slot's sun (DS3's far-view sets go to 13 times).</summary>
+    public const float MaxOverSun = 8f;
+
+    /// <summary>The lights of a set whose colour and strength DS3 sets per light set: the sun and the second directional light.</summary>
+    public static readonly string[] SetLights =
+    [
+        "Directional Light DiffColor0", "Directional Light SpecColor0", "Directional Light DiffColor1", "Directional Light SpecColor1",
+    ];
+
+    /// <summary>
+    /// A DS3 light of set <paramref name="mine"/> on the slot's scale, where the slot's set 0 has <paramref name="slot"/>
+    /// for DS3's <paramref name="outdoor"/> (set 0). A set with a sun is an outdoor variant: each light is the slot's
+    /// own tinted by DS3's change of colour from set 0, its strength the slot's plus DS3's change from set 0 times
+    /// <paramref name="scale"/>, so a set that matches set 0 in DS3 matches it in the port (the slot's fill light is
+    /// stronger than DS3's, so a ratio would overshoot: Firelink's ladder set has 13 times set 0's). A set without a sun
+    /// (<paramref name="room"/>) is a room: its lights are DS3's own colours at DS3's strength times
+    /// <paramref name="scale"/> (the map's DS3 light scale, as for the lamps), never the slot's outdoor fill light.
+    /// </summary>
+    public static Vector4 SetLight(Vector4 slot, Vector4 outdoor, Vector4 mine, bool room, float scale, float cap)
+    {
+        static float Tint(float s, float o, float m) => o > 1e-4f ? Math.Clamp(s * m / o, 0f, 1f) : m;
+        if (room || outdoor.W <= 1e-4f)
+            return new Vector4(mine.X, mine.Y, mine.Z, Math.Min(mine.W * scale, cap));
+        return new Vector4(Tint(slot.X, outdoor.X, mine.X), Tint(slot.Y, outdoor.Y, mine.Y), Tint(slot.Z, outdoor.Z, mine.Z),
+            Math.Clamp(slot.W + (mine.W - outdoor.W) * scale, 0f, cap));
+    }
+
     /// <summary>
     /// Adds to the slot's light sets every set in <paramref name="wanted"/> that DS3's draw params have and the host's
-    /// lack (in practice the sets DS3's cutscenes name, since parts name Elden Ring's sets: <see cref="Carry"/>). Each
-    /// new set is a copy of the slot's own set: <see cref="HostCharacterSet"/> for a set only characters name, or a
-    /// character set by DS3's numbering (100 to 199), set 0 for the rest. From DS3's set it takes only the sun's
-    /// direction, turned by the map offset like set 0's. Up to 2026-11-25 new sets took DS3's light colours and
-    /// strengths (scaled to the slot, capped, character sets toned down); with ray tracing on, DS3's light values made
-    /// the screen flicker (<see cref="MapAtmosphere.Lights"/>). Values are kept in ID order. Returns the IDs added and
-    /// a line for the log (null when none).
+    /// lack: the sets DS3's map pieces and objects name (<see cref="Carry"/>) and the ones its cutscenes pick. Each new
+    /// set starts as a copy of the slot's set 0 and takes from DS3's set the sun's direction (turned by the map offset
+    /// like set 0's) and the colour and strength of the sun and of the second light (<see cref="SetLight"/>), so a room
+    /// DS3 lights without a sun (m45_00 set 1 "暗闇用", Friede's hall; m51_00 set 2, Darkeater Midir's cave) has no sun
+    /// in the port either. Everything else (sharpness, occlusion weights, local light switches, sky colours) stays the
+    /// slot's. A set only characters name, or a character set by DS3's numbering (100 to 199), is a copy of the slot's
+    /// <see cref="HostCharacterSet"/> with DS3's sun direction, as before (DS3's own character lights lit bosses like a
+    /// stage, #241). Values are kept in ID order. Returns the IDs added and a line for the log (null when none).
     /// </summary>
+    /// <param name="ds3Scale">The map's DS3 light scale (<see cref="MapLightScale.Scale.Light"/>); 0 = the slot's sun over DS3's.</param>
     public static (List<int> Added, string? Note) Add(GPARAM gparam, GPARAM ds3, IEnumerable<int> wanted, float sunTurnDegrees,
-        IReadOnlySet<int>? characterSets = null)
+        IReadOnlySet<int>? characterSets = null, float ds3Scale = 0)
     {
         var added = new List<int>();
         var light = MapAtmosphere.Group(gparam, "LightSet");
@@ -147,6 +176,23 @@ public static class MapLightSets
         int ownComments = light.Params[0].Values.Count == light.Comments.Count ? light.Comments.Count : -1;
         var inv = CultureInfo.InvariantCulture;
         var asCharacter = new List<int>();
+        var rooms = new List<int>();
+        // DS3's value of a light for a set, and the slot's and DS3's sun of set 0 (the scale's fallback and the cap).
+        Vector4? Ds3Value(string name, int id)
+        {
+            var source = ds3Light.Params.FirstOrDefault(x => x.Name1 == name);
+            int si = source?.ValueIDs.IndexOf(id) ?? -1;
+            return source is not null && si >= 0 && si < source.Values.Count && source.Values[si] is Vector4 v ? v : null;
+        }
+        Vector4? SlotValue(string name)
+        {
+            var own = light.Params.FirstOrDefault(x => x.Name1 == name);
+            int oi = own is null ? -1 : Math.Max(0, own.ValueIDs.IndexOf(0));
+            return own is not null && oi < own.Values.Count && own.Values[oi] is Vector4 v ? v : null;
+        }
+        float slotSun = SlotValue(SetLights[0])?.W ?? 0, ds3Sun = Ds3Value(SetLights[0], 0)?.W ?? 0;
+        float scale = ds3Scale > 0 ? ds3Scale : slotSun > 0 && ds3Sun > 0 ? slotSun / ds3Sun : 1f;
+        float cap = slotSun > 0 ? slotSun * MaxOverSun : float.MaxValue;
 
         foreach (var id in added)
         {
@@ -155,6 +201,9 @@ public static class MapLightSets
             if (character)
                 asCharacter.Add(id);
             int baseId = character ? HostCharacterSet : 0;
+            bool room = !character && Ds3Value(SetLights[0], id) is { W: <= 1e-4f };
+            if (room)
+                rooms.Add(id);
             int at = -1;
             foreach (var p in light.Params)
             {
@@ -171,6 +220,8 @@ public static class MapLightSets
                     if (source is not null && si >= 0 && si < source.Values.Count && source.Values[si] is Vector2 a)
                         value = MapAtmosphere.SunTurn(a, sunTurnDegrees);
                 }
+                else if (!character && value is Vector4 slot && SetLights.Contains(p.Name1) && Ds3Value(p.Name1, id) is { } mine)
+                    value = SetLight(slot, Ds3Value(p.Name1, 0) ?? default, mine, room, scale, cap);
                 // After every value whose ID is lower, so the IDs stay in order.
                 int insert = p.ValueIDs.Count;
                 for (int i = 0; i < p.ValueIDs.Count; i++)
@@ -199,9 +250,9 @@ public static class MapLightSets
             u.ValueIDs = [.. Ids(light).Order()];
 
         var names = added.Select(id => Ds3Name(id) is { Length: > 0 } n ? $"{id} ({n})" : id.ToString(inv));
-        return (added, $"DS3 light sets {string.Join(", ", names)} added beside the host's {string.Join(", ", hostIds.Order())}, as copies of the host's set 0"
-            + (asCharacter.Count > 0 ? $" (character sets {string.Join(", ", asCharacter)} of set {HostCharacterSet})" : "")
-            + " with DS3's sun direction");
+        return (added, $"DS3 light sets {string.Join(", ", names)} added beside the host's {string.Join(", ", hostIds.Order())}: set 0 with DS3's sun direction and DS3's sun and second light"
+            + string.Create(inv, $" (rooms without a sun at DS3's strengths x{scale:0.###}: {(rooms.Count > 0 ? string.Join(", ", rooms) : "none")}; the rest as set 0 plus DS3's change from its set 0)")
+            + (asCharacter.Count > 0 ? $"; character sets {string.Join(", ", asCharacter)} are copies of set {HostCharacterSet}" : ""));
     }
 
     /// <summary>Every ID a group's params have a value for.</summary>
@@ -230,7 +281,7 @@ public static class MapLightSets
             kept[g.LightSetID] = kept.GetValueOrDefault(g.LightSetID) + 1;
         }
         var own = kept.Where(k => k.Key != 0).Select(k => $"{k.Key} x{k.Value}").ToList();
-        return $"light sets: {kept.Values.Sum()} of {parts} parts name a light set, as Elden Ring's own parts do ({kept.GetValueOrDefault(0)} on set 0"
+        return $"light sets: {kept.Values.Sum()} of {parts} parts name a light set; map pieces and objects name DS3's ({kept.GetValueOrDefault(0)} on set 0"
                + (own.Count > 0 ? $"; {string.Join(", ", own.Take(24))}{(own.Count > 24 ? ", ..." : "")}" : "") + ")"
                + (reset > 0 ? $"; {reset} on sets the draw params lack went back to the default" : "");
     }

@@ -367,7 +367,7 @@ public static class MsbPort
         part.Position = src.Position;
         part.Rotation = src.Rotation;
         part.Scale = src.Scale == Vector3.Zero ? Vector3.One : src.Scale;
-        // Elden Ring's light set for the part's kind, not DS3's (MapLightSets.Carry: per-part sets flicker in Elden Ring).
+        // DS3's light set for map pieces and objects, Elden Ring's for floors (MapLightSets.Carry).
         MapLightSets.Carry(src, part);
         part.EntityID = src.EntityID > 0 ? (uint)ds3Id.MoveEntity(src.EntityID, erId) : 0;
         part.EntityGroupIDs = new uint[part.EntityGroupIDs?.Length ?? 8];

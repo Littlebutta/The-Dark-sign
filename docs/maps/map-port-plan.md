@@ -375,6 +375,16 @@ the group's ID list in ID order; a part whose set is still missing goes back to 
 1100 stay (Elden Ring's floors name 100, as DS3's outdoor floors and characters do). Unproven: Elden Ring's own map
 pieces name only 0 and -1. Log line: `light sets:`.
 
+2026-11-24 (#281) every part went back to Elden Ring's sets, on the theory that the 1.0.614 screen flicker came from
+parts naming different sets. That was disproven on 2026-11-26 (the flicker stayed with the host's own draw params and
+went away with one enemy model's two-vertex-buffer meshes, PR #310), but the parts stayed on set 0 until 1.0.863, when
+Friede's hall and Darkeater Midir's cave (m51_00 set 2: no sun, a faint blue second light, 387 pieces) were sunlit
+rooms again. Now map pieces and objects name DS3's set once more (floors keep Elden Ring's 100, characters their
+template's), and an added set starts from the slot's set 0 with DS3's sun direction and DS3's sun and second light: a
+set without a sun (a room) takes DS3's colours at DS3's strengths on the map's DS3 light scale (the lamps' scale); a set
+with a sun (an outdoor variant) takes the slot's lights plus DS3's change from its set 0 on that scale, no light past
+8 times the slot's sun. Character sets (100 to 199, or named only by characters) stay copies of set 100.
+
 ### Lamps and flames (2026-11-19 playtest: large white lights on map 2, candles that light nothing)
 
 DS3's lamps kept DS3's strengths while the sun took Elden Ring's (host 0.6 / 0.5 / 0.4 against DS3's 0.8 / 1.23 /
