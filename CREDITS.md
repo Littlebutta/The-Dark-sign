@@ -16,7 +16,8 @@ install, and no game files are distributed.
 | [@cccode/fxr](https://github.com/EvenTorset/fxr) | EvenTorset | Unlicense | Converting DS3 effects (FXR) to Elden Ring's format (Porter/third_party/fxr) |
 | [Paramdex](https://github.com/soulsmods/Paramdex) | soulsmods contributors | see repo | Param definitions and row names, downloaded at a pinned commit |
 | [UXM Selective Unpack](https://github.com/Nordgaren/UXM-Selective-Unpack) | Nordgaren | see repo | Archive keys and file-name lists, downloaded at a pinned commit |
-| [NVorbis](https://github.com/NVorbis/NVorbis) | Andrew Ward and contributors | MIT | Decoding DS3's Vorbis sounds |
+| [NVorbis](https://github.com/NVorbis/NVorbis) | Andrew Ward and contributors | MIT | Decoding DS3's Vorbis sounds (fallback decoder) |
+| [StbVorbisSharp](https://github.com/StbSharp/StbVorbisSharp) | Roman Shapiro; a C# port of Sean Barrett's [stb_vorbis](https://github.com/nothings/stb) | Public domain | Decoding DS3's Vorbis sounds, the 7.1 cutscene tracks included |
 | [Jint](https://github.com/sebastienros/jint) | Sébastien Ros | BSD-2-Clause | Running fxr.js inside the porter |
 | [ZstdNet](https://github.com/skbkontur/ZstdNet) | SKB Kontur | BSD-3-Clause | Zstandard (DCX) compression |
 | [BouncyCastle](https://github.com/bcgit/bc-csharp) | Legion of the Bouncy Castle | MIT | Decrypting regulation files |
