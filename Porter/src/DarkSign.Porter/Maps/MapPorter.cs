@@ -491,7 +491,7 @@ public static class MapPorter
         Step(report, "enemy tables", () => WriteEnemyTables(ctx, ported.Select(p => p.Slot.Ds3.ToString()).ToHashSet()));
         var startMap = ported.FirstOrDefault(p => p.Slot.Ds3 == MapId.Parse("m40_00_00_00") && !p.Slot.Probe);
         if (startMap.Slot is not null)
-            Step(report, "run events", () => AddRunEvents(ctx, ds3, er, startMap.Slot.Er, (uint)startMap.StartEntity, warps, arenas, menuCutscenes, Arrive(startMap.Slot.Ds3)));
+            Step(report, "run events", () => AddRunEvents(ctx, ds3, er, startMap.Slot.Er, (uint)startMap.StartEntity, warps, arenas, menuCutscenes, Arrive(startMap.Slot.Ds3), music));
         else
             report.AppendLine("run events: not added (Firelink Shrine / Cemetery of Ash was not ported)");
         // Elden Ring warps the player to a region after a cutscene; DS3's scripts (and the F1 events) name a player part.
@@ -1943,7 +1943,7 @@ public static class MapPorter
     }
 
     private static string AddRunEvents(PorterContext ctx, GameArchives ds3, GameArchives er, MapId host, uint startEntity, IReadOnlyList<RunEvents.Warp> warps,
-        IReadOnlyList<BossArenas.Arena> arenas, IReadOnlyList<CutsceneMenu.Entry> cutscenes, IReadOnlyList<EMEVD.Instruction>? arrive = null)
+        IReadOnlyList<BossArenas.Arena> arenas, IReadOnlyList<CutsceneMenu.Entry> cutscenes, IReadOnlyList<EMEVD.Instruction>? arrive = null, MapMusic.Plan? music = null)
     {
         const string Common = "/event/common.emevd.dcx";
         var modCommon = ctx.ModPath(ModParts(Common));
@@ -1967,7 +1967,7 @@ public static class MapPorter
         var defs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common")));
         var slots = arenas.Select(a => (a.Ds3, a.Er)).Distinct().ToList();
         var flagPort = new EventPort(defs, defs, slots, flags);
-        BossArenas.AddWarps(common, arenas, f => flagPort.Move(f, EventPort.Kind.Flag));
+        BossArenas.AddWarps(common, arenas, f => flagPort.Move(f, EventPort.Kind.Flag), music is null ? null : music.SwitchFor);
         CutsceneMenu.AddEvents(common, cutscenes);
         // The F1 menu's "Show every DS3 person" switch (PeopleShowAll): every map's people with a talk script.
         string showNote;

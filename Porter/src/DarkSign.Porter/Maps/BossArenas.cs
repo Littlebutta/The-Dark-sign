@@ -92,7 +92,15 @@ public static class BossArenas
     /// cutscene warp into the boss room) and the last area it waits for the player in.
     /// </summary>
     public sealed record OwnStart(int Defeated, int Boss, IReadOnlyList<int> StartEvents, IReadOnlyList<int> Wake,
-        IReadOnlyList<(int Entity, int Slot, int Name)> Bars, IReadOnlyList<int> Flags, int WarpPoint, int Area);
+        IReadOnlyList<(int Entity, int Slot, int Name)> Bars, IReadOnlyList<int> Flags, int WarpPoint, int Area)
+    {
+        /// <summary>
+        /// The music regions a start event turns on with Enable Boss Map Sound (2010[04]: entity, state). Dancer of the
+        /// Boreal Valley (1.0.863): 13005890 turns 3002899 on right before her bar; on the F1 warp that event still
+        /// waits for the first meeting (Emma dead, the Basin of Vows, the cutscene), so her music never began.
+        /// </summary>
+        public IReadOnlyList<int> Music { get; init; } = [];
+    }
 
     /// <summary>A fight placed in an Elden Ring map: its IDs moved to the slot and its arrival point.</summary>
     public sealed record Arena(MapId Ds3, MapId Er, string MapName, string Name, uint Defeated, uint Entry, uint FirstEncounter,
@@ -113,6 +121,9 @@ public static class BossArenas
 
         /// <summary>The start gates in DS3's numbering (<see cref="StartGates"/>): the warp turns them on.</summary>
         public IReadOnlyList<uint> Ds3Gates { get; init; } = [];
+
+        /// <summary>The music regions an own start turns on (<see cref="OwnStart.Music"/>), DS3 entities: the arrive event turns their switch flags on.</summary>
+        public IReadOnlyList<int> Ds3Music { get; init; } = [];
 
         /// <summary>The fight events in DS3's numbering: their run-once flags move like the scripts moved the events (<see cref="MapFlags.MoveEvent"/>).</summary>
         public IReadOnlyList<uint> Ds3Events { get; init; } = [];
@@ -319,6 +330,7 @@ public static class BossArenas
             var wake = new List<int> { boss };
             var bars = new List<(int, int, int)>();
             var flags = new List<int>();
+            var music = new List<int>();
             int warpPoint = 0, area = 0;
             foreach (var e in mapScript.Events.Where(e => e.ID != d.ID))
             {
@@ -354,11 +366,14 @@ public static class BossArenas
                         area = ar;
                     if (i > bar && FlagOn(e, i) is var f && MapFlag(f) && f != defeated && !flags.Contains(f))
                         flags.Add(f);
+                    if (ins.Bank == 2010 && ins.ID == MapMusic.EnableBossMapSound && ins.ArgData.Length >= 5 && ins.ArgData[4] == 1 && Literal(e, i, 0)
+                        && Int(ins, 0) is var region && ds3.OwnsDs3Id(region) && !music.Contains(region))
+                        music.Add(region);
                 }
             }
             if (starts.Count == 0 || flags.Count == 0)
                 continue;
-            found.Add(new OwnStart(defeated, boss, starts, wake, bars, flags, warpPoint, area));
+            found.Add(new OwnStart(defeated, boss, starts, wake, bars, flags, warpPoint, area) { Music = music });
         }
         return found;
     }
@@ -808,6 +823,7 @@ public static class BossArenas
                 Ds3FirstEncounter = f.FirstEncounter,
                 Ds3Events = reset,
                 Ds3Gates = f.Gates,
+                Ds3Music = f.Direct?.Music ?? [],
                 LandsAtIntro = f.IntroArea > 0,
                 AreaEntity = f.Area > 0 ? (uint)ds3.MoveEntity(f.Area, er) : 0,
                 ArrivesInArea = f.ArrivesInArea && f.IntroArea <= 0,
@@ -818,7 +834,8 @@ public static class BossArenas
             });
             if (f.Direct is { } d)
                 notes.Add($"boss arenas: {f.Name} is started by the map's own event(s) {string.Join(", ", d.StartEvents)} (no 20005800): "
-                          + $"the warp wakes {string.Join(", ", d.Wake)}, shows {d.Bars.Count} bar(s) and turns on {string.Join(", ", d.Flags)}");
+                          + $"the warp wakes {string.Join(", ", d.Wake)}, shows {d.Bars.Count} bar(s) and turns on {string.Join(", ", d.Flags)}"
+                          + (d.Music.Count > 0 ? $"; music region(s) {string.Join(", ", d.Music)} switched on" : ""));
             if (f.Gates.Count > 0)
                 notes.Add($"boss arenas: {f.Name}'s start waits for {string.Join(", ", f.Gates)}, which the fight's own events never turn on: the warp turns "
                           + (f.Gates.Count == 1 ? "it" : "them") + " on");
@@ -849,7 +866,8 @@ public static class BossArenas
     /// pending flag in 2000-2999, which the load cleared before anything could read it.</para>
     /// </summary>
     /// <param name="moveFlag">Moves a DS3 flag the way the converted scripts did (for the talk flags); null: no talk events.</param>
-    public static void AddWarps(EMEVD common, IReadOnlyList<Arena> arenas, Func<long, long>? moveFlag = null)
+    /// <param name="musicSwitch">The switch flag of a DS3 music region (<see cref="MapMusic.Plan.SwitchFor"/>); null: no music lines.</param>
+    public static void AddWarps(EMEVD common, IReadOnlyList<Arena> arenas, Func<long, long>? moveFlag = null, Func<long, uint>? musicSwitch = null)
     {
         common.Events.RemoveAll(e => IsArenaEvent(e.ID) || IsTalkEvent(e.ID));
         var constructor = common.Events.FirstOrDefault(e => e.ID == 0);
@@ -934,6 +952,11 @@ public static class BossArenas
                 }
                 foreach (var (entity, slot, name) in a.Bars)
                     arrive.Instructions.Add(RunEvents.Make(2003, 11, (sbyte)1, entity, slot, name));
+                // The start event's Enable Boss Map Sound lines: the tracks' switch flags, as the converted scripts set them.
+                if (musicSwitch is not null)
+                    foreach (var region in a.Ds3Music)
+                        if (musicSwitch(region) is > 0 and var flag && flag != MapMusic.Plan.SpareFlag)
+                            arrive.Instructions.Add(SetFlag(flag, On));
                 arrive.Instructions.Add(RunEvents.Make(1000, 4, (byte)1));
                 common.Events.Add(arrive);
                 constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, ArriveEventId(a.Index), 0u));
