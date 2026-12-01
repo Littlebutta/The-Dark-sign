@@ -232,6 +232,21 @@ public sealed class EventPort
         // kept only the plain form (2011[01], same two arguments). 24 lines in the Painted World and the Dreg Heap
         // (floors and walls that give way) were no-ops, so those collisions stayed as the map file has them.
         ["Activate Hit and Create Navimesh"] = "Activate Hit",
+        // DS3 2005[19] breaks an object outright (one argument, the object). Elden Ring has no 2005[19]; its scripts
+        // break an asset with 2005[01] Request Asset Destruction (asset, slot 1: see FixedArguments). Until 1.0.863
+        // the 9 lines over 3 maps were no-ops: the Dreg Heap's rubble ledge and stained glass never gave way under
+        // the player (15005510, 15005520), so there was no fall into the church below.
+        ["Destroy Object"] = "Request Asset Destruction",
+    };
+
+    /// <summary>
+    /// Elden Ring arguments a DS3 instruction has nothing to fill, where Elden Ring's default (0) isn't what DS3's
+    /// instruction does: (DS3 instruction) -> (Elden Ring argument, value). Request Asset Destruction's slot is 1 in
+    /// Elden Ring's own scripts, and in DS3's calls of its 2005[01] that break a whole object.
+    /// </summary>
+    private static readonly Dictionary<string, (string Arg, long Value)> FixedArguments = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Destroy Object"] = ("Slot Number", 1),
     };
 
     // DS3 "Number of Clients of Type" (SKIP 1003[14], GOTO 1003[15], END 1003[16]): Elden Ring only counts co-op
@@ -1069,7 +1084,14 @@ public sealed class EventPort
                     if (arg.Name.Equals("Region ID", StringComparison.OrdinalIgnoreCase) && slot is { } r) { value = r.Region; break; }
                     if (arg.Name.Equals("Index ID", StringComparison.OrdinalIgnoreCase) && slot is { } x) { value = x.Index; break; }
                     if (map.Source[i] < 0)
+                    {
+                        if (FixedArguments.TryGetValue(from.Name, out var fix) && arg.Name.Equals(fix.Arg, StringComparison.OrdinalIgnoreCase))
+                        {
+                            value = fix.Value;
+                            break;
+                        }
                         continue; // Elden Ring-only: stays at its default
+                    }
                     var src = from.Args[map.Source[i]];
                     value = Emedf.Read(ins.ArgData, src);
                     if (src.Type == 6 && arg.Type != 6)

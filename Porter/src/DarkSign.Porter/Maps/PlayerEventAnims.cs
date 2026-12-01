@@ -172,6 +172,44 @@ public static partial class PlayerEventAnims
         return events;
     }
 
+    /// <summary>Flags that let the player act out of the animation (see <see cref="SharedFlags"/>): a turn lock ends where the first begins.</summary>
+    public static readonly IReadOnlySet<int> CancelFlags = new HashSet<int> { 4, 11, 16, 22, 26, 29, 31, 32, 87 };
+
+    public const int DisableTurning = 7;
+
+    /// <summary>
+    /// Keeps the player from turning through a scripted animation (1.0.863: the player could be spun round while
+    /// kneeling before the Fire Keeper). DS3 has no turn lock on 184 of its 763 event animations (the kneel 90250 to
+    /// 90291, the gestures) and needs none: nothing turns its player in an event state. Elden Ring turns the player
+    /// with the stick in any state whose animation doesn't say otherwise, and its own event animations say so with
+    /// flag 7 "Disable Turning" (447 of 616). So a ported entry gets flag 7 from its start to where DS3 first lets
+    /// the player act again (its first cancel flag; the end when it has none), unless DS3 locks turning itself or
+    /// sets a turn speed (224), which is then what it wants. Returns whether the lock was added.
+    /// </summary>
+    public static bool LockTurning(List<TAE.Event> events, IReadOnlyDictionary<int, HashSet<int>> lengths, IReadOnlyDictionary<int, TAE.EventGroup> groups, List<TAE.EventGroup> entryGroups)
+    {
+        static int Flag(TAE.Event e) => e.Type == 0 && e.GetParameterBytes(false) is { Length: >= 4 } p ? BitConverter.ToInt32(p, 0) : -1;
+        if (events.Count == 0 || events.Any(e => e.Type == 224 || Flag(e) == DisableTurning) || !lengths.TryGetValue(0, out var known) || known.Count == 0)
+            return false;
+        float end = events.Max(e => e.EndTime);
+        float until = events.Where(e => CancelFlags.Contains(Flag(e))).Select(e => e.StartTime).DefaultIfEmpty(end).Min();
+        if (until <= 0)
+            return false;
+        // Laid out like the entry's other flag events (flag, 0, -1, 6 in both games).
+        byte[] bytes = events.FirstOrDefault(e => e.Type == 0) is { } like ? (byte[])like.GetParameterBytes(false).Clone() : new byte[known.Min()];
+        if (bytes.Length < 4)
+            return false;
+        BitConverter.GetBytes(DisableTurning).CopyTo(bytes, 0);
+        var group = events.FirstOrDefault(e => e.Type == 0)?.Group;
+        if (group is null)
+        {
+            group = groups.TryGetValue(0, out var proto) ? proto.GetClone() : new TAE.EventGroup(0);
+            entryGroups.Add(group);
+        }
+        events.Insert(0, new TAE.Event(0, until, 0, 0, bytes, false) { Group = group });
+        return true;
+    }
+
     /// <summary>The SpEffects the entries' events cast (TAE 66/67), for the enemy port to give rows.</summary>
     public static SortedSet<int> CastEffects(IEnumerable<TAE.Animation> entries)
     {
@@ -491,6 +529,7 @@ public static partial class PlayerEventAnims
         var newStates = new List<NewState>();
         var files = new HashSet<int>();
         var dropped = new Dictionary<string, int>();
+        var turnLocked = new List<int>();
         int room = ClipBudget.AnimFileLimit - anims.Files.Count;
         foreach (var item in plan)
         {
@@ -521,6 +560,8 @@ public static partial class PlayerEventAnims
             }
             var entry = new TAE.Animation(item.Id, new TAE.Animation.AnimMiniHeader.Standard { ImportsHKX = true, ImportHKXSourceAnimID = section * 1_000_000 + item.SourceId }, fileName + ".hkt");
             entry.Events = ConvertEvents(item.Entry, lengths, groups, spEffect, entry.EventGroups, dropped);
+            if (LockTurning(entry.Events, lengths, groups, entry.EventGroups))
+                turnLocked.Add(item.Id);
             erTae.Animations.RemoveAll(a => a.ID == item.Id);
             erTae.Animations.Add(entry);
             var shape = ShapeOf(ds3Functions, item.State.Name);
@@ -553,6 +594,7 @@ public static partial class PlayerEventAnims
         lines.Insert(0, "  " + BehaviourNameIds.Register(ctx, er, BehaviourNameIds.Events, strings.m_eventNames.OfType<string>()));
         lines.Insert(1, "  " + BehaviourNameIds.Register(ctx, er, BehaviourNameIds.States, machine.m_states.Select(s => s!.m_name).OfType<string>()));
         return summary + $"; {states} DS3 animation(s) ported with a state each ({files.Count} clip file(s) in section a{section}, {anims.Files.Count} of {ClipBudget.AnimFileLimit} files in the binder)"
+               + (turnLocked.Count > 0 ? $"; turning locked through {turnLocked.Count} ({string.Join(" ", turnLocked)})" : "")
                + (dropped.Count > 0 ? $"; DS3 events left out: {string.Join(", ", dropped.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => $"{d.Value} {d.Key}"))}" : "")
                + Tail(lines);
     }

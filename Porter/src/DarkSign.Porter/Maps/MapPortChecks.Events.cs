@@ -133,6 +133,7 @@ public static partial class MapPortChecks
       ] },
       { "index": 2005, "instrs": [
         { "name": "(De)activate Object", "index": 3, "args": [ { "name": "Object Entity ID", "type": 5 }, { "name": "State", "type": 3 } ] },
+        { "name": "Destroy Object", "index": 19, "args": [ { "name": "Entity ID", "type": 5 } ] },
       ] },
       { "index": 2011, "instrs": [
         { "name": "Activate Hit and Create Navimesh", "index": 4, "args": [ { "name": "Hit Entity ID", "type": 5 }, { "name": "State", "type": 0 } ] },
@@ -218,6 +219,7 @@ public static partial class MapPortChecks
       { "index": 2005, "instrs": [
         { "name": "Change Asset Enable State", "index": 3, "args": [
           { "name": "State", "type": 3, "default": 1 }, { "name": "Target Asset Entity ID", "type": 5 } ] },
+        { "name": "Request Asset Destruction", "index": 1, "args": [ { "name": "Entity ID", "type": 2 }, { "name": "Slot Number", "type": 3 } ] },
       ] },
       { "index": 2011, "instrs": [
         { "name": "Activate Hit", "index": 1, "args": [ { "name": "Hit Entity ID", "type": 2 }, { "name": "State", "type": 0 } ] },
@@ -279,7 +281,8 @@ public static partial class MapPortChecks
         var ds3 = OneEvent(14000102,
             Ins(5, 11, (sbyte)0, 4000100, (byte)1, (sbyte)0, 1f),  // IF Object Backread 5[11] -> IF Asset Ratio Backread
             Ins(2003, 54, 4000200),                                 // Make Enemy Appear Event -> Invoke Enemy Generator
-            Ins(2011, 4, 4000300, (byte)0));                        // Activate Hit and Create Navimesh -> Activate Hit
+            Ins(2011, 4, 4000300, (byte)0),                         // Activate Hit and Create Navimesh -> Activate Hit
+            Ins(2005, 19, 4000400));                                // Destroy Object -> Request Asset Destruction, slot 1
         var port = NewEventPort();
         var result = port.Convert(ds3, EMEVD.Game.Sekiro, MoveToSlot);
         Expect(result.Events.Count == 1 && port.Stats.EventsDropped == 0 && port.Stats.NoOps == 0, $"report: {port.Stats}");
@@ -289,6 +292,9 @@ public static partial class MapPortChecks
         Expect(ins[1].Bank == 2003 && ins[1].ID == 54 && Arg(ins[1], "Generator Entity ID", er) == 45000200, $"generator line became {ins[1].Bank}[{ins[1].ID}]");
         Expect(ins[2].Bank == 2011 && ins[2].ID == 1 && Arg(ins[2], "Hit Entity ID", er) == 45000300 && Arg(ins[2], "State", er) == 0,
             $"collision switch became {ins[2].Bank}[{ins[2].ID}]");
+        // 1.0.863: the Dreg Heap's ledge and stained glass never broke under the player (no fall into the church).
+        Expect(ins[3].Bank == 2005 && ins[3].ID == 1 && Arg(ins[3], "Entity ID", er) == 45000400 && Arg(ins[3], "Slot Number", er) == 1,
+            $"breaking an object became {ins[3].Bank}[{ins[3].ID}]");
     }
 
     private static void EventIdMoves()
