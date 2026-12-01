@@ -414,6 +414,47 @@ public sealed class ObjectPort
     }
 
     /// <summary>
+    /// The object parts DS3 never draws together with a twin: the same model at the same place, turn and size as
+    /// another part, with draw groups that share no bit with it, so no collision shows both. The port draws assets
+    /// from everywhere (<see cref="MsbPort.ApplyPieceGroups"/>), so both twins would be drawn into each other: Gael's
+    /// arena has its night sky dome twice (o517010_9000, switched by the fight's script, and o517010_9100, no entity,
+    /// shown from one far collision only), and the second lay over whichever dome the script had on, patches of one
+    /// sky showing through the other (the "squares in the sky", 1.0.863). Of such twins the one more collisions show
+    /// stays (then the one scripts can address, then the first).
+    /// </summary>
+    public static HashSet<string> ExclusiveTwins(MSB3 ds3, Func<MSB3.Part.Object, bool>? skip = null)
+    {
+        static bool Shares(uint[] a, uint[] b)
+        {
+            for (int w = 0; w < a.Length && w < b.Length; w++)
+                if ((a[w] & b[w]) != 0)
+                    return true;
+            return false;
+        }
+        var collisions = ds3.Parts.Collisions.ToList();
+        int Seen(MSB3.Part.Object o) => collisions.Count(c => Shares(o.DrawGroups, c.DispGroups));
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        var groups = ds3.Parts.Objects
+            .Where(o => !string.IsNullOrWhiteSpace(o.ModelName) && o.DrawGroups.Any(g => g != 0) && skip?.Invoke(o) != true)
+            .GroupBy(o => (o.ModelName.ToLowerInvariant(), o.Position, o.Rotation, o.Scale));
+        foreach (var group in groups)
+        {
+            var twins = group.Select((o, i) => (Part: o, Index: i, Seen: Seen(o)))
+                .OrderByDescending(t => t.Seen).ThenByDescending(t => t.Part.EntityID > 0).ThenBy(t => t.Index).ToList();
+            var kept = new List<MSB3.Part.Object>();
+            foreach (var twin in twins)
+            {
+                // Twins that share a group are drawn together in DS3 too: both stay.
+                if (kept.Count > 0 && kept.All(k => !Shares(k.DrawGroups, twin.Part.DrawGroups)))
+                    result.Add(twin.Part.Name);
+                else
+                    kept.Add(twin.Part);
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
     /// Adds an asset part for every DS3 object part whose model <paramref name="lookup"/> has converted, and an ObjAct
     /// event for every DS3 ObjAct whose object moves (<paramref name="objActs"/>: off for the offline checks of parts).
     /// </summary>
@@ -430,11 +471,18 @@ public sealed class ObjectPort
         // Every state of the map DS3's scripts switch it to (MapStates); the parts that switch carry an entity ID.
         var layers = MapStates.Layers(ds3, ds3Id);
         var states = MapStates.Plan(ds3, ds3Id, erId);
+        var twins = ExclusiveTwins(ds3, o => MsbPort.OtherState(o, layers));
+        int twinsLeftOut = 0;
         foreach (var src in ds3.Parts.Objects)
         {
             if (MsbPort.OtherState(src, layers))
             {
                 otherState++;
+                continue;
+            }
+            if (twins.Contains(src.Name))
+            {
+                twinsLeftOut++;
                 continue;
             }
             var asset = AssetFor(src, lookup);
@@ -539,6 +587,8 @@ public sealed class ObjectPort
             notes.Add(PlaceObjActs(ds3, msb, ds3Id, erId, partNames, placedAssets));
         if (otherState > 0)
             notes.Add($"{otherState} object parts left out: they belong to another state of the map, on no layer of a state DS3's scripts put the map in");
+        if (twinsLeftOut > 0)
+            notes.Add($"{twinsLeftOut} object parts left out: twins of a part at the same place that DS3 never draws with it ({string.Join(" ", twins.Order(StringComparer.Ordinal).Take(6))})");
         if (startAnims > 0)
             notes.Add($"{startAnims} moving object parts start the animation DS3 starts on them at load");
         if (placedAssets.Values.Count(a => a.Pose >= 0) is var posedParts and > 0)

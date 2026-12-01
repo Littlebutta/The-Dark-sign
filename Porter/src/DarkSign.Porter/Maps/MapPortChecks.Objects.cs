@@ -16,6 +16,7 @@ public static partial class MapPortChecks
         yield return ("map effects: DS3 SFX regions (Firelink's candles) become Elden Ring SFX regions naming the converted effect", MapEffects);
         yield return ("object effects: a lit DS3 candle (ModelSfxParam row model*1000+rel) becomes an AssetModelSfxParam row and a part naming it; unlit and unconverted stay -1", ObjectEffects);
         yield return ("objects: models are numbered in name order into free asset groups", ObjectNumbers);
+        yield return ("objects: of two object parts at one place that DS3 never draws together, one is placed", ObjectTwins);
         yield return ("objects: vertices keep their node through Half4 normals, layer copies and cut-in vertices", ObjectNodeCarry);
         yield return ("objects: a DS3 object model becomes an asset binder with its vertices in model space and its textures", ObjectModel);
         yield return ("objects: every DS3 object part becomes an asset part with its entity ID, and can be taken out again", ObjectParts);
@@ -292,6 +293,36 @@ public static partial class MapPortChecks
         flver.Meshes.Add(copy);
         var note = MapModelPort.RestoreNodes(flver, nodes);
         Expect(note is null && copy.Vertices.All(v => v.NormalWs[0] == 1), $"copied and cut-in vertices stay on their source's node ({note})");
+    }
+
+    /// <summary>Twins DS3 never draws together: one stays (Gael's second night sky dome, 1.0.863).</summary>
+    private static void ObjectTwins()
+    {
+        var ds3 = new MSB3();
+        MSB3.Part.Collision Hit(string name, uint bits)
+        {
+            var c = new MSB3.Part.Collision { Name = name, ModelName = "h000000" };
+            Array.Clear(c.DispGroups);
+            c.DispGroups[0] = bits;
+            ds3.Parts.Collisions.Add(c);
+            return c;
+        }
+        MSB3.Part.Object Obj(string name, string model, uint bits, int entity, Vector3 at)
+        {
+            var o = new MSB3.Part.Object { Name = name, ModelName = model, Position = at, EntityID = entity };
+            Array.Clear(o.DrawGroups);
+            o.DrawGroups[0] = bits;
+            ds3.Parts.Objects.Add(o);
+            return o;
+        }
+        Hit("h1", 1); Hit("h2", 1); Hit("h3", 2);
+        Obj("o517010_9000", "o517010", 1, 5111821, Vector3.Zero);
+        Obj("o517010_9100", "o517010", 2, -1, Vector3.Zero);
+        Obj("o000100_0000", "o000100", 1, -1, Vector3.One);
+        Obj("o000100_0001", "o000100", 3, -1, Vector3.One);
+        Obj("o000100_0002", "o000100", 2, -1, new Vector3(5, 0, 0));
+        var twins = ObjectPort.ExclusiveTwins(ds3);
+        Expect(twins.SetEquals(["o517010_9100"]), $"only the twin fewer collisions show is left out; twins that share a group and parts elsewhere stay ({string.Join(" ", twins)})");
     }
 
     private static void ObjectModel()
