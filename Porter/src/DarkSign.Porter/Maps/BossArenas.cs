@@ -52,6 +52,16 @@ public static class BossArenas
     /// <summary>The arrival points' map-local entity numbers: 9970 + the fight's number in the map.</summary>
     public const int FirstPointNumber = 9970;
 
+    /// <summary>
+    /// The yaw in degrees that turns a part at <paramref name="from"/> towards <paramref name="to"/> (a part with no
+    /// rotation looks along +Z, and yaw turns it towards +X), or null when the two are within half a metre on the ground.
+    /// </summary>
+    internal static float? FacingYaw(Vector3 from, Vector3 to)
+    {
+        float dx = to.X - from.X, dz = to.Z - from.Z;
+        return dx * dx + dz * dz < 0.25f ? null : MathF.Atan2(dx, dz) * 180f / MathF.PI;
+    }
+
     /// <summary>A DS3 boss fight, in DS3's IDs.</summary>
     public sealed record Fight(string Name, uint Defeated, uint Entry, uint FirstEncounter, int Area, int Boss,
         IReadOnlyList<uint> Events, Vector3 Point, string PointFrom)
@@ -808,6 +818,10 @@ public static class BossArenas
             part.InstanceID = (int)(entity % 10_000);
             part.EntityID = entity;
             part.Position = f.Point;
+            // Face the boss: the start point's own heading sent a tester walking away from a boss 66 m off (Midir).
+            if (msb.Parts.Enemies.FirstOrDefault(e => members.Contains(e.EntityID)) is { } boss
+                && FacingYaw(f.Point, boss.Position) is { } yaw)
+                part.Rotation = new Vector3(0, yaw, 0);
             msb.Parts.Players.Add(part);
             uint Move(uint id) => id == 0 ? 0 : (uint)ds3.MoveEntity((int)id, er);
             // The fight's events and the flags they turn on are both reset by turning their flag off.
