@@ -140,6 +140,8 @@ public static class MapEvents
             summary.Add("common_func: DS3 common events not ported (no DS3 common_func.emevd or no map script)");
         summary.Add($"flags: {flags.Flags.Count} DS3 global flags and {flags.Events.Count} common events have Elden Ring numbers; "
                     + $"{flags.LocalUsed} map flags and map event IDs of slots whose blocks the game doesn't keep are in saved ranges"
+                    + $", {flags.TempUsed} of DS3's reset-on-load flags and events (5xxx) in reset-on-load ranges"
+                    + (flags.TempOverflow > 0 ? $"; WARN {flags.TempOverflow} reset-on-load flags found no room and keep a saved number" : "")
                     + (flags.LocalOverflow > 0 ? $"; WARN {flags.LocalOverflow} found no room and stay in blocks the game doesn't keep" : ""));
         if (ports.Sum(p => p.SoloFlagChecks) is var soloChecks and > 0)
             summary.Add($"online-session flags: {soloChecks} checks of a flag only DS3's engine sets ({string.Join(" ", EventPort.SoloFlags.Select(f => $"{f.Key} {(f.Value ? "on" : "off")}"))}) answered as a single-player world has it");

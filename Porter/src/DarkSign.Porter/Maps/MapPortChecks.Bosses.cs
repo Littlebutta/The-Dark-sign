@@ -16,6 +16,7 @@ public static partial class MapPortChecks
         yield return ("boss arenas: flags the fight's events turn on are reset with them, literal or passed in (Deacons' phase flag)", BossFightFlags);
         yield return ("boss arenas: the warp event resets the fight and warps; a second event begins the fight after the load (nothing runs after a warp)", BossArenaEvents);
         yield return ("boss arenas: a boss shown only once the player walks through its intro area (Vordt) is warped to in that area", BossArenaIntro);
+        yield return ("boss arenas: a flag a fight's start waits for that only something outside the fight turns on (the Nameless King's bell) is turned on by the warp", BossStartGates);
         foreach (var check in KitChecks())
             yield return check;
     }
@@ -452,5 +453,35 @@ public static partial class MapPortChecks
         int warp = ins.FindIndex(i => i.Bank == 2003 && i.ID == 14);
         Expect(Flag(45000801, 0) is >= 0 and var off && off < warp, "the first encounter is cleared before the warp");
         Expect(Flag(45000801, 1) < 0 && Flag(45005805, 1) < 0, "neither the first encounter nor the entry flag is set by the warp");
+    }
+
+    private static void BossStartGates()
+    {
+        // The Nameless King's shape (13205860): the start event waits for the bell's flag, then for the entry flag, and shows the bar.
+        var script = FriedeLikeScript();
+        var start = script.Events.Single(e => e.ID == 14005813);
+        // DS3 IF Event Flag (3[00]): group, state, flag type, flag.
+        start.Instructions.Insert(0, RunEvents.Make(3, 0, (sbyte)0, (byte)1, (byte)0, 14000445));
+        start.Instructions.Insert(1, RunEvents.Make(3, 0, (sbyte)0, (byte)1, (byte)0, 14005805));
+        start.Instructions.Insert(2, RunEvents.Make(3, 0, (sbyte)1, (byte)1, (byte)0, 14000446));
+        start.Instructions.Insert(3, RunEvents.Make(3, 0, (sbyte)0, (byte)1, (byte)0, 14000447));
+        start.Instructions.Insert(4, RunEvents.Make(3, 0, (sbyte)0, (byte)0, (byte)0, 14000448));
+        var bell = new EMEVD.Event(14005440, EMEVD.Event.RestBehaviorType.Default);
+        foreach (var flag in new[] { 14000445, 14000446, 14000448, 14005805 })
+            bell.Instructions.Add(RunEvents.Make(2003, 2, flag, (byte)1));
+        script.Events.Add(bell);
+        var ds3 = FriedeLike();
+        var f = BossArenas.Find(ds3, script, Ds3Id)[0];
+        Expect(f.Gates.SequenceEqual([14000445u]),
+            "only the flag waited for on the main group, to be on, that an outside event turns on and that isn't the fight's own: " + string.Join(" ", f.Gates));
+        Expect(BossArenas.Find(ds3, FriedeLikeScript(), Ds3Id)[0].Gates.Count == 0, "a fight that waits for nothing from outside has no gates");
+
+        var common = SyntheticCommon();
+        var arena = new BossArenas.Arena(Ds3Id, ErId, "Test map", "King", 45000800, 45005805, 0, [], 45009970) { Index = 2, Ds3Gates = f.Gates };
+        BossArenas.AddWarps(common, [arena], x => x + 1);
+        var ins = EMEVD.Read(common.Write()).Events.Single(e => e.ID == BossArenas.EventId(2)).Instructions;
+        int gate = ins.FindIndex(i => i.Bank == 2003 && i.ID == 66 && BitConverter.ToUInt32(i.ArgData, 4) == 14000446 && i.ArgData[8] == 1);
+        int warp = ins.FindIndex(i => i.Bank == 2003 && i.ID == 14);
+        Expect(gate >= 0 && gate < warp, $"the gate is turned on (as the scripts number it) before the warp: {gate} < {warp}");
     }
 }
