@@ -1,0 +1,1302 @@
+# kind	DS3	Elden Ring model	NpcParam	ThinkParam	name (written by DarkSignPorter port-maps, enemy port)
+npc	10000	c1000	70010000	1	Patrol Leader - Collective Patrol
+npc	10010	c1000	70010001	1	Patrol Leader - Collective Patrol
+npc	10030	c1000	70010002	1	Patrol Leader - Collective Patrol
+npc	10031	c1000	70010003	1	Patrol Leader - Collective Patrol
+npc	10035	c1000	70010004	1	Patrol Leader - Collective Patrol
+npc	10080	c1000	70010005	1	Patrol Leader - Collective Patrol
+chr	c0100	c1000	70010000	1	Patrol Leader - Collective Patrol
+npc	10030	c1000	70020000	1	Patrol Leader - Millwood Knights in Tower
+npc	10040	c1000	70020001	1	Patrol Leader - Millwood Knights in Tower
+npc	10050	c1000	70020002	1	Patrol Leader - Millwood Knights in Tower
+npc	28700	c1000	70020003	1	Patrol Leader - Millwood Knights in Tower
+npc	28800	c1000	70020004	1	Patrol Leader - Millwood Knights in Tower
+npc	28900	c1000	70020005	1	Patrol Leader - Millwood Knights in Tower
+chr	c1000	c1000	70020000	1	Patrol Leader - Millwood Knights in Tower
+npc	107001	c7003	70030000	70039000	Skeleton - Scimitar - Catacombs of Carthus
+npc	107002	c7003	70030001	70039000	Skeleton - Scimitar - Catacombs of Carthus
+npc	107003	c7003	70030002	70039000	Skeleton - Scimitar - Catacombs of Carthus
+npc	107007	c7003	70030003	70039000	Skeleton - Scimitar - Catacombs of Carthus
+npc	107008	c7003	70030004	70039000	Skeleton - Scimitar - Catacombs of Carthus
+npc	107010	c7003	70030005	70039000	Skeleton - Scimitar - Catacombs of Carthus
+npc	107011	c7003	70030006	70039000	Skeleton - Scimitar - Catacombs of Carthus
+npc	107012	c7003	70030007	70039000	Skeleton - Scimitar - Catacombs of Carthus
+npc	107013	c7003	70030008	70039000	Skeleton - Scimitar - Catacombs of Carthus
+npc	107014	c7003	70030009	70039000	Skeleton - Scimitar - Catacombs of Carthus
+npc	107015	c7003	70030010	70039000	Skeleton - Scimitar - Catacombs of Carthus
+npc	107017	c7003	70030011	70039000	Skeleton - Scimitar - Catacombs of Carthus
+npc	107020	c7003	70030012	70039000	Skeleton - Scimitar - Catacombs of Carthus
+npc	107100	c7003	70030013	70039000	Skeleton - Scimitar - Catacombs of Carthus
+npc	107102	c7003	70030014	70039000	Skeleton - Scimitar - Catacombs of Carthus
+npc	107111	c7003	70030015	70039000	Skeleton - Scimitar - Catacombs of Carthus
+npc	107112	c7003	70030016	70039000	Skeleton - Scimitar - Catacombs of Carthus
+npc	107201	c7003	70030017	70039000	Skeleton - Scimitar - Catacombs of Carthus
+chr	c1070	c7003	70030000	70039000	Skeleton - Scimitar - Catacombs of Carthus
+think	107000	c7003	70039000	Skeleton - Scimitar - Catacombs of Carthus
+think	107001	c7003	70039001	Skeleton - Scimitar - Catacombs of Carthus
+think	107002	c7003	70039002	Skeleton - Scimitar - Catacombs of Carthus
+think	107003	c7003	70039003	Skeleton - Scimitar - Catacombs of Carthus
+think	107004	c7003	70039004	Skeleton - Scimitar - Catacombs of Carthus
+think	107005	c7003	70039005	Skeleton - Scimitar - Catacombs of Carthus
+think	107006	c7003	70039006	Skeleton - Scimitar - Catacombs of Carthus
+think	107021	c7003	70039021	Skeleton - Scimitar - Catacombs of Carthus
+think	107022	c7003	70039022	Skeleton - Scimitar - Catacombs of Carthus
+think	107023	c7003	70039023	Skeleton - Scimitar - Catacombs of Carthus
+think	107024	c7003	70039024	Skeleton - Scimitar - Catacombs of Carthus
+think	107025	c7003	70039025	Skeleton - Scimitar - Catacombs of Carthus
+think	107026	c7003	70039026	Skeleton - Scimitar - Catacombs of Carthus
+think	107027	c7003	70039027	Skeleton - Scimitar - Catacombs of Carthus
+think	107028	c7003	70039028	Skeleton - Scimitar - Catacombs of Carthus
+think	107029	c7003	70039029	Skeleton - Scimitar - Catacombs of Carthus
+think	107033	c7003	70039033	Skeleton - Scimitar - Catacombs of Carthus
+think	107081	c7003	70039081	Skeleton - Scimitar - Catacombs of Carthus
+think	107082	c7003	70039082	Skeleton - Scimitar - Catacombs of Carthus
+think	107090	c7003	70039090	Skeleton - Scimitar - Catacombs of Carthus
+think	107091	c7003	70039091	Skeleton - Scimitar - Catacombs of Carthus
+think	107092	c7003	70039092	Skeleton - Scimitar - Catacombs of Carthus
+think	107093	c7003	70039093	Skeleton - Scimitar - Catacombs of Carthus
+think	107094	c7003	70039094	Skeleton - Scimitar - Catacombs of Carthus
+think	107095	c7003	70039095	Skeleton - Scimitar - Catacombs of Carthus
+think	107096	c7003	70039096	Skeleton - Scimitar - Catacombs of Carthus
+npc	107301	c7004	70040000	70049026	Skeleton - Falchion - Ringed City
+npc	107302	c7004	70040001	70049026	Skeleton - Falchion - Ringed City
+npc	107313	c7004	70040002	70049026	Skeleton - Falchion - Ringed City
+npc	107314	c7004	70040003	70049026	Skeleton - Falchion - Ringed City
+chr	c1071	c7004	70040000	70049026	Skeleton - Falchion - Ringed City
+think	107126	c7004	70049026	Skeleton - Falchion - Ringed City
+npc	109000	c7005	70050000	70059000	Pus of Man - High Wall of Lothric
+npc	109001	c7005	70050001	70059000	Pus of Man - High Wall of Lothric
+npc	109100	c7005	70050002	70059000	Pus of Man - High Wall of Lothric
+npc	109110	c7005	70050003	70059000	Pus of Man - High Wall of Lothric
+npc	109200	c7005	70050004	70059000	Pus of Man - High Wall of Lothric
+chr	c1090	c7005	70050000	70059000	Pus of Man - High Wall of Lothric
+think	109000	c7005	70059000	Pus of Man - High Wall of Lothric
+think	109010	c7005	70059010	Pus of Man - High Wall of Lothric
+npc	110000	c7006	70060000	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110001	c7006	70060001	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110010	c7006	70060002	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110011	c7006	70060003	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110012	c7006	70060004	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110013	c7006	70060005	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110020	c7006	70060006	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110021	c7006	70060007	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110030	c7006	70060008	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110040	c7006	70060009	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110050	c7006	70060010	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110070	c7006	70060011	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110080	c7006	70060012	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110090	c7006	70060013	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110099	c7006	70060014	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110110	c7006	70060015	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110111	c7006	70060016	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110112	c7006	70060017	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110113	c7006	70060018	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110130	c7006	70060019	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110400	c7006	70060020	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110430	c7006	70060021	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110440	c7006	70060022	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110450	c7006	70060023	70069000	Hollow Soldier - Sword - High Wall of Lothric
+npc	110480	c7006	70060024	70069000	Hollow Soldier - Sword - High Wall of Lothric
+chr	c1100	c7006	70060000	70069000	Hollow Soldier - Sword - High Wall of Lothric
+think	110000	c7006	70069000	Hollow Soldier - Sword - High Wall of Lothric
+think	110001	c7006	70069001	Hollow Soldier - Sword - High Wall of Lothric
+think	110003	c7006	70069003	Hollow Soldier - Sword - High Wall of Lothric
+think	110004	c7006	70069004	Hollow Soldier - Sword - High Wall of Lothric
+think	110005	c7006	70069005	Hollow Soldier - Sword - High Wall of Lothric
+think	110006	c7006	70069006	Hollow Soldier - Sword - High Wall of Lothric
+think	110007	c7006	70069007	Hollow Soldier - Sword - High Wall of Lothric
+think	110008	c7006	70069008	Hollow Soldier - Sword - High Wall of Lothric
+think	110009	c7006	70069009	Hollow Soldier - Sword - High Wall of Lothric
+think	110010	c7006	70069010	Hollow Soldier - Sword - High Wall of Lothric
+think	110020	c7006	70069020	Hollow Soldier - Sword - High Wall of Lothric
+think	110021	c7006	70069021	Hollow Soldier - Sword - High Wall of Lothric
+think	110022	c7006	70069022	Hollow Soldier - Sword - High Wall of Lothric
+think	110023	c7006	70069023	Hollow Soldier - Sword - High Wall of Lothric
+think	110024	c7006	70069024	Hollow Soldier - Sword - High Wall of Lothric
+think	110025	c7006	70069025	Hollow Soldier - Sword - High Wall of Lothric
+think	110030	c7006	70069030	Hollow Soldier - Sword - High Wall of Lothric
+think	110050	c7006	70069050	Hollow Soldier - Sword - High Wall of Lothric
+think	110051	c7006	70069051	Hollow Soldier - Sword - High Wall of Lothric
+think	110053	c7006	70069053	Hollow Soldier - Sword - High Wall of Lothric
+think	110054	c7006	70069054	Hollow Soldier - Sword - High Wall of Lothric
+think	110060	c7006	70069060	Hollow Soldier - Sword - High Wall of Lothric
+think	110061	c7006	70069061	Hollow Soldier - Sword - High Wall of Lothric
+think	110062	c7006	70069062	Hollow Soldier - Sword - High Wall of Lothric
+think	110063	c7006	70069063	Hollow Soldier - Sword - High Wall of Lothric
+think	110070	c7006	70069070	Hollow Soldier - Sword - High Wall of Lothric
+think	110080	c7006	70069080	Hollow Soldier - Sword - High Wall of Lothric
+think	110085	c7006	70069085	Hollow Soldier - Sword - High Wall of Lothric
+think	110090	c7006	70069090	Hollow Soldier - Sword - High Wall of Lothric
+think	110091	c7006	70069091	Hollow Soldier - Sword - High Wall of Lothric
+think	110093	c7006	70069093	Hollow Soldier - Sword - High Wall of Lothric
+think	110094	c7006	70069094	Hollow Soldier - Sword - High Wall of Lothric
+think	110098	c7006	70069098	Hollow Soldier - Sword - High Wall of Lothric
+npc	110100	c7007	70070000	70079000	Hollow Soldier - Sword - Lothric Castle
+npc	110120	c7007	70070001	70079000	Hollow Soldier - Sword - Lothric Castle
+npc	110140	c7007	70070002	70079000	Hollow Soldier - Sword - Lothric Castle
+npc	110150	c7007	70070003	70079000	Hollow Soldier - Sword - Lothric Castle
+npc	110180	c7007	70070004	70079000	Hollow Soldier - Sword - Lothric Castle
+chr	c1101	c7007	70070000	70079000	Hollow Soldier - Sword - Lothric Castle
+think	110100	c7007	70079000	Hollow Soldier - Sword - Lothric Castle
+think	110105	c7007	70079005	Hollow Soldier - Sword - Lothric Castle
+npc	110200	c7008	70080000	30600000	Hollow Soldier - Sword - Grand Archives
+npc	110220	c7008	70080001	30600000	Hollow Soldier - Sword - Grand Archives
+npc	110240	c7008	70080002	30600000	Hollow Soldier - Sword - Grand Archives
+npc	110250	c7008	70080003	30600000	Hollow Soldier - Sword - Grand Archives
+chr	c1102	c7008	70080000	30600000	Hollow Soldier - Sword - Grand Archives
+npc	110500	c7009	70090000	70099000	Large Hollow Soldier - Greataxe - High Wall of Lothric
+npc	110510	c7009	70090001	70099000	Large Hollow Soldier - Greataxe - High Wall of Lothric
+chr	c1105	c7009	70090000	70099000	Large Hollow Soldier - Greataxe - High Wall of Lothric
+think	110500	c7009	70099000	Large Hollow Soldier - Greataxe - High Wall of Lothric
+think	110501	c7009	70099001	Large Hollow Soldier - Greataxe - High Wall of Lothric
+think	110510	c7009	70099010	Large Hollow Soldier - Greataxe - High Wall of Lothric
+think	110511	c7009	70099011	Large Hollow Soldier - Greataxe - High Wall of Lothric
+think	110520	c7009	70099020	Large Hollow Soldier - Greataxe - High Wall of Lothric
+think	110580	c7009	70099080	Large Hollow Soldier - Greataxe - High Wall of Lothric
+think	110590	c7009	70099090	Large Hollow Soldier - Greataxe - High Wall of Lothric
+npc	110600	c7010	70100000	30600000	Large Hollow Soldier - Greataxe - Lothric Castle
+npc	110610	c7010	70100001	30600000	Large Hollow Soldier - Greataxe - Lothric Castle
+chr	c1106	c7010	70100000	30600000	Large Hollow Soldier - Greataxe - Lothric Castle
+npc	113000	c7011	70110000	70119000	Rotten Slug - Lothric Castle
+npc	113050	c7011	70110001	70119000	Rotten Slug - Lothric Castle
+chr	c1130	c7011	70110000	70119000	Rotten Slug - Lothric Castle
+think	113000	c7011	70119000	Rotten Slug - Lothric Castle
+think	113010	c7011	70119010	Rotten Slug - Lothric Castle
+npc	117000	c7012	70120000	70129000	Carthus Swordsman - Sword - Catacombs of Carthus
+npc	117010	c7012	70120001	70129000	Carthus Swordsman - Sword - Catacombs of Carthus
+npc	117011	c7012	70120002	70129000	Carthus Swordsman - Sword - Catacombs of Carthus
+npc	117012	c7012	70120003	70129000	Carthus Swordsman - Sword - Catacombs of Carthus
+npc	117013	c7012	70120004	70129000	Carthus Swordsman - Sword - Catacombs of Carthus
+npc	117015	c7012	70120005	70129000	Carthus Swordsman - Sword - Catacombs of Carthus
+npc	117020	c7012	70120006	70129000	Carthus Swordsman - Sword - Catacombs of Carthus
+chr	c1170	c7012	70120000	70129000	Carthus Swordsman - Sword - Catacombs of Carthus
+think	117000	c7012	70129000	Carthus Swordsman - Sword - Catacombs of Carthus
+think	117001	c7012	70129001	Carthus Swordsman - Sword - Catacombs of Carthus
+think	117010	c7012	70129010	Carthus Swordsman - Sword - Catacombs of Carthus
+think	117030	c7012	70129030	Carthus Swordsman - Sword - Catacombs of Carthus
+think	117040	c7012	70129040	Carthus Swordsman - Sword - Catacombs of Carthus
+npc	118000	c7013	70130000	70139000	Carthus Swordsman - Shotel - Catacombs of Carthus
+npc	118001	c7013	70130001	70139000	Carthus Swordsman - Shotel - Catacombs of Carthus
+npc	118010	c7013	70130002	70139000	Carthus Swordsman - Shotel - Catacombs of Carthus
+npc	118012	c7013	70130003	70139000	Carthus Swordsman - Shotel - Catacombs of Carthus
+npc	118100	c7013	70130004	70139000	Carthus Swordsman - Shotel - Catacombs of Carthus
+npc	118110	c7013	70130005	70139000	Carthus Swordsman - Shotel - Catacombs of Carthus
+chr	c1180	c7013	70130000	70139000	Carthus Swordsman - Shotel - Catacombs of Carthus
+think	118000	c7013	70139000	Carthus Swordsman - Shotel - Catacombs of Carthus
+think	118010	c7013	70139010	Carthus Swordsman - Shotel - Catacombs of Carthus
+think	118020	c7013	70139020	Carthus Swordsman - Shotel - Catacombs of Carthus
+npc	119000	c7014	70140000	70149000	Cathedral Knight - Mace - Cathedral of the Deep
+npc	119010	c7014	70140001	70149000	Cathedral Knight - Mace - Cathedral of the Deep
+npc	119020	c7014	70140002	70149000	Cathedral Knight - Mace - Cathedral of the Deep
+npc	119100	c7014	70140003	70149000	Cathedral Knight - Mace - Cathedral of the Deep
+npc	119110	c7014	70140004	70149000	Cathedral Knight - Mace - Cathedral of the Deep
+npc	119111	c7014	70140005	70149000	Cathedral Knight - Mace - Cathedral of the Deep
+chr	c1190	c7014	70140000	70149000	Cathedral Knight - Mace - Cathedral of the Deep
+think	119000	c7014	70149000	Cathedral Knight - Mace - Cathedral of the Deep
+think	119001	c7014	70149001	Cathedral Knight - Mace - Cathedral of the Deep
+think	119002	c7014	70149002	Cathedral Knight - Mace - Cathedral of the Deep
+think	119005	c7014	70149005	Cathedral Knight - Mace - Cathedral of the Deep
+think	119010	c7014	70149010	Cathedral Knight - Mace - Cathedral of the Deep
+think	119011	c7014	70149011	Cathedral Knight - Mace - Cathedral of the Deep
+think	119012	c7014	70149012	Cathedral Knight - Mace - Cathedral of the Deep
+think	119020	c7014	70149020	Cathedral Knight - Mace - Cathedral of the Deep
+think	119021	c7014	70149021	Cathedral Knight - Mace - Cathedral of the Deep
+think	119050	c7014	70149050	Cathedral Knight - Mace - Cathedral of the Deep
+npc	120000	c7015	70150000	70159000	Hollow Slave - Axe - Cathedral of the Deep
+npc	120010	c7015	70150001	70159000	Hollow Slave - Axe - Cathedral of the Deep
+npc	120020	c7015	70150002	70159000	Hollow Slave - Axe - Cathedral of the Deep
+npc	120100	c7015	70150003	70159000	Hollow Slave - Axe - Cathedral of the Deep
+npc	120110	c7015	70150004	70159000	Hollow Slave - Axe - Cathedral of the Deep
+npc	120120	c7015	70150005	70159000	Hollow Slave - Axe - Cathedral of the Deep
+npc	120200	c7015	70150006	70159000	Hollow Slave - Axe - Cathedral of the Deep
+npc	120210	c7015	70150007	70159000	Hollow Slave - Axe - Cathedral of the Deep
+npc	120220	c7015	70150008	70159000	Hollow Slave - Axe - Cathedral of the Deep
+npc	120300	c7015	70150009	70159000	Hollow Slave - Axe - Cathedral of the Deep
+npc	120310	c7015	70150010	70159000	Hollow Slave - Axe - Cathedral of the Deep
+chr	c1200	c7015	70150000	70159000	Hollow Slave - Axe - Cathedral of the Deep
+think	120000	c7015	70159000	Hollow Slave - Axe - Cathedral of the Deep
+think	120001	c7015	70159001	Hollow Slave - Axe - Cathedral of the Deep
+think	120002	c7015	70159002	Hollow Slave - Axe - Cathedral of the Deep
+think	120003	c7015	70159003	Hollow Slave - Axe - Cathedral of the Deep
+think	120004	c7015	70159004	Hollow Slave - Axe - Cathedral of the Deep
+think	120005	c7015	70159005	Hollow Slave - Axe - Cathedral of the Deep
+think	120006	c7015	70159006	Hollow Slave - Axe - Cathedral of the Deep
+think	120009	c7015	70159009	Hollow Slave - Axe - Cathedral of the Deep
+think	120010	c7015	70159010	Hollow Slave - Axe - Cathedral of the Deep
+think	120020	c7015	70159020	Hollow Slave - Axe - Cathedral of the Deep
+think	120050	c7015	70159050	Hollow Slave - Axe - Cathedral of the Deep
+npc	120500	c7016	70160000	70169000	Hollow Slave - Axe - Dreg Heap
+npc	120501	c7016	70160001	70169000	Hollow Slave - Axe - Dreg Heap
+npc	120510	c7016	70160002	70169000	Hollow Slave - Axe - Dreg Heap
+npc	120520	c7016	70160003	70169000	Hollow Slave - Axe - Dreg Heap
+npc	120521	c7016	70160004	70169000	Hollow Slave - Axe - Dreg Heap
+npc	120522	c7016	70160005	70169000	Hollow Slave - Axe - Dreg Heap
+chr	c1201	c7016	70160000	70169000	Hollow Slave - Axe - Dreg Heap
+think	120100	c7016	70169000	Hollow Slave - Axe - Dreg Heap
+think	120101	c7016	70169001	Hollow Slave - Axe - Dreg Heap
+think	120120	c7016	70169020	Hollow Slave - Axe - Dreg Heap
+think	120121	c7016	70169021	Hollow Slave - Axe - Dreg Heap
+npc	121000	c7017	70170000	70179000	Ghru - Spear - Farron Keep
+npc	121001	c7017	70170001	70179000	Ghru - Spear - Farron Keep
+npc	121009	c7017	70170002	70179000	Ghru - Spear - Farron Keep
+npc	121010	c7017	70170003	70179000	Ghru - Spear - Farron Keep
+npc	121019	c7017	70170004	70179000	Ghru - Spear - Farron Keep
+npc	121020	c7017	70170005	70179000	Ghru - Spear - Farron Keep
+npc	121029	c7017	70170006	70179000	Ghru - Spear - Farron Keep
+npc	121030	c7017	70170007	70179000	Ghru - Spear - Farron Keep
+npc	121040	c7017	70170008	70179000	Ghru - Spear - Farron Keep
+chr	c1210	c7017	70170000	70179000	Ghru - Spear - Farron Keep
+think	121000	c7017	70179000	Ghru - Spear - Farron Keep
+think	121001	c7017	70179001	Ghru - Spear - Farron Keep
+think	121010	c7017	70179010	Ghru - Spear - Farron Keep
+think	121020	c7017	70179020	Ghru - Spear - Farron Keep
+think	121021	c7017	70179021	Ghru - Spear - Farron Keep
+think	121022	c7017	70179022	Ghru - Spear - Farron Keep
+think	121023	c7017	70179023	Ghru - Spear - Farron Keep
+think	121030	c7017	70179030	Ghru - Spear - Farron Keep
+think	121040	c7017	70179040	Ghru - Spear - Farron Keep
+think	121049	c7017	70179049	Ghru - Spear - Farron Keep
+npc	121100	c7018	70180000	34510000	Smouldering Ghru - Spear - Smouldering Lake
+npc	121110	c7018	70180001	34510000	Smouldering Ghru - Spear - Smouldering Lake
+npc	121120	c7018	70180002	34510000	Smouldering Ghru - Spear - Smouldering Lake
+npc	121130	c7018	70180003	34510000	Smouldering Ghru - Spear - Smouldering Lake
+npc	121140	c7018	70180004	34510000	Smouldering Ghru - Spear - Smouldering Lake
+chr	c1211	c7018	70180000	34510000	Smouldering Ghru - Spear - Smouldering Lake
+npc	122000	c7019	70190000	70199000	Infested Corpse - Cathedral of the Deep
+npc	122010	c7019	70190001	70199000	Infested Corpse - Cathedral of the Deep
+npc	122100	c7019	70190002	70199000	Infested Corpse - Cathedral of the Deep
+chr	c1220	c7019	70190000	70199000	Infested Corpse - Cathedral of the Deep
+think	122000	c7019	70199000	Infested Corpse - Cathedral of the Deep
+think	122010	c7019	70199010	Infested Corpse - Cathedral of the Deep
+think	122020	c7019	70199020	Infested Corpse - Cathedral of the Deep
+think	122030	c7019	70199030	Infested Corpse - Cathedral of the Deep
+think	122040	c7019	70199040	Infested Corpse - Cathedral of the Deep
+think	122050	c7019	70199050	Infested Corpse - Cathedral of the Deep
+think	122060	c7019	70199060	Infested Corpse - Cathedral of the Deep
+think	122070	c7019	70199070	Infested Corpse - Cathedral of the Deep
+npc	123000	c7020	70200000	70209000	Cathedral Evangelist - Tome - Undead Settlement
+npc	123090	c7020	70200001	70209000	Cathedral Evangelist - Tome - Undead Settlement
+npc	123100	c7020	70200002	70209000	Cathedral Evangelist - Tome - Undead Settlement
+npc	123200	c7020	70200003	70209000	Cathedral Evangelist - Tome - Undead Settlement
+npc	123300	c7020	70200004	70209000	Cathedral Evangelist - Tome - Undead Settlement
+chr	c1230	c7020	70200000	70209000	Cathedral Evangelist - Tome - Undead Settlement
+think	123000	c7020	70209000	Cathedral Evangelist - Tome - Undead Settlement
+think	123001	c7020	70209001	Cathedral Evangelist - Tome - Undead Settlement
+think	123002	c7020	70209002	Cathedral Evangelist - Tome - Undead Settlement
+think	123003	c7020	70209003	Cathedral Evangelist - Tome - Undead Settlement
+think	123004	c7020	70209004	Cathedral Evangelist - Tome - Undead Settlement
+think	123005	c7020	70209005	Cathedral Evangelist - Tome - Undead Settlement
+think	123010	c7020	70209010	Cathedral Evangelist - Tome - Undead Settlement
+think	123051	c7020	70209051	Cathedral Evangelist - Tome - Undead Settlement
+think	123097	c7020	70209097	Cathedral Evangelist - Tome - Undead Settlement
+think	123098	c7020	70209098	Cathedral Evangelist - Tome - Undead Settlement
+think	123099	c7020	70209099	Cathedral Evangelist - Tome - Undead Settlement
+npc	124000	c7021	70210000	70219000	Peasant Hollow - Axe - Undead Settlement
+npc	124009	c7021	70210001	70219000	Peasant Hollow - Axe - Undead Settlement
+npc	124010	c7021	70210002	70219000	Peasant Hollow - Axe - Undead Settlement
+npc	124011	c7021	70210003	70219000	Peasant Hollow - Axe - Undead Settlement
+npc	124019	c7021	70210004	70219000	Peasant Hollow - Axe - Undead Settlement
+npc	124020	c7021	70210005	70219000	Peasant Hollow - Axe - Undead Settlement
+npc	124029	c7021	70210006	70219000	Peasant Hollow - Axe - Undead Settlement
+npc	124030	c7021	70210007	70219000	Peasant Hollow - Axe - Undead Settlement
+npc	124039	c7021	70210008	70219000	Peasant Hollow - Axe - Undead Settlement
+npc	124040	c7021	70210009	70219000	Peasant Hollow - Axe - Undead Settlement
+npc	124049	c7021	70210010	70219000	Peasant Hollow - Axe - Undead Settlement
+chr	c1240	c7021	70210000	70219000	Peasant Hollow - Axe - Undead Settlement
+think	124000	c7021	70219000	Peasant Hollow - Axe - Undead Settlement
+think	124001	c7021	70219001	Peasant Hollow - Axe - Undead Settlement
+think	124002	c7021	70219002	Peasant Hollow - Axe - Undead Settlement
+think	124003	c7021	70219003	Peasant Hollow - Axe - Undead Settlement
+think	124004	c7021	70219004	Peasant Hollow - Axe - Undead Settlement
+think	124005	c7021	70219005	Peasant Hollow - Axe - Undead Settlement
+think	124006	c7021	70219006	Peasant Hollow - Axe - Undead Settlement
+think	124009	c7021	70219009	Peasant Hollow - Axe - Undead Settlement
+think	124010	c7021	70219010	Peasant Hollow - Axe - Undead Settlement
+think	124011	c7021	70219011	Peasant Hollow - Axe - Undead Settlement
+think	124012	c7021	70219012	Peasant Hollow - Axe - Undead Settlement
+think	124013	c7021	70219013	Peasant Hollow - Axe - Undead Settlement
+think	124014	c7021	70219014	Peasant Hollow - Axe - Undead Settlement
+think	124019	c7021	70219019	Peasant Hollow - Axe - Undead Settlement
+think	124020	c7021	70219020	Peasant Hollow - Axe - Undead Settlement
+think	124021	c7021	70219021	Peasant Hollow - Axe - Undead Settlement
+think	124029	c7021	70219029	Peasant Hollow - Axe - Undead Settlement
+think	124030	c7021	70219030	Peasant Hollow - Axe - Undead Settlement
+think	124039	c7021	70219039	Peasant Hollow - Axe - Undead Settlement
+think	124040	c7021	70219040	Peasant Hollow - Axe - Undead Settlement
+think	124041	c7021	70219041	Peasant Hollow - Axe - Undead Settlement
+think	124049	c7021	70219049	Peasant Hollow - Axe - Undead Settlement
+think	124050	c7021	70219050	Peasant Hollow - Axe - Undead Settlement
+npc	124100	c7022	70220000	30200800	Jailer Hollow - Axe
+npc	124110	c7022	70220001	30200800	Jailer Hollow - Axe
+npc	124120	c7022	70220002	30200800	Jailer Hollow - Axe
+npc	124130	c7022	70220003	30200800	Jailer Hollow - Axe
+npc	124150	c7022	70220004	30200800	Jailer Hollow - Axe
+chr	c1241	c7022	70220000	30200800	Jailer Hollow - Axe
+npc	125000	c7023	70230000	70239000	Cathedral Grave Warden - Cathedral of the Deep
+npc	125100	c7023	70230001	70239000	Cathedral Grave Warden - Cathedral of the Deep
+chr	c1250	c7023	70230000	70239000	Cathedral Grave Warden - Cathedral of the Deep
+think	125000	c7023	70239000	Cathedral Grave Warden - Cathedral of the Deep
+think	125001	c7023	70239001	Cathedral Grave Warden - Cathedral of the Deep
+think	125002	c7023	70239002	Cathedral Grave Warden - Cathedral of the Deep
+think	125099	c7023	70239099	Cathedral Grave Warden - Cathedral of the Deep
+npc	126000	c7024	70240000	70249000	Hollow Manservant - Saw with Board - Undead Settlement
+npc	126001	c7024	70240001	70249000	Hollow Manservant - Saw with Board - Undead Settlement
+npc	126010	c7024	70240002	70249000	Hollow Manservant - Saw with Board - Undead Settlement
+npc	126101	c7024	70240003	70249000	Hollow Manservant - Saw with Board - Undead Settlement
+chr	c1260	c7024	70240000	70249000	Hollow Manservant - Saw with Board - Undead Settlement
+think	126000	c7024	70249000	Hollow Manservant - Saw with Board - Undead Settlement
+think	126001	c7024	70249001	Hollow Manservant - Saw with Board - Undead Settlement
+think	126002	c7024	70249002	Hollow Manservant - Saw with Board - Undead Settlement
+think	126090	c7024	70249090	Hollow Manservant - Saw with Board - Undead Settlement
+think	126091	c7024	70249091	Hollow Manservant - Saw with Board - Undead Settlement
+npc	128000	c7025	70250000	70259000	Lothric Knight - Sword - High Wall of Lothric
+npc	128010	c7025	70250001	70259000	Lothric Knight - Sword - High Wall of Lothric
+chr	c1280	c7025	70250000	70259000	Lothric Knight - Sword - High Wall of Lothric
+think	128000	c7025	70259000	Lothric Knight - Sword - High Wall of Lothric
+think	128010	c7025	70259010	Lothric Knight - Sword - High Wall of Lothric
+think	128020	c7025	70259020	Lothric Knight - Sword - High Wall of Lothric
+think	128030	c7025	70259030	Lothric Knight - Sword - High Wall of Lothric
+npc	128100	c7026	70260000	70269000	Lothric Knight - Sword - Lothric Castle
+npc	128101	c7026	70260001	70269000	Lothric Knight - Sword - Lothric Castle
+npc	128110	c7026	70260002	70269000	Lothric Knight - Sword - Lothric Castle
+npc	128111	c7026	70260003	70269000	Lothric Knight - Sword - Lothric Castle
+npc	128120	c7026	70260004	70269000	Lothric Knight - Sword - Lothric Castle
+npc	128121	c7026	70260005	70269000	Lothric Knight - Sword - Lothric Castle
+npc	128201	c7026	70260006	70269000	Lothric Knight - Sword - Lothric Castle
+npc	128211	c7026	70260007	70269000	Lothric Knight - Sword - Lothric Castle
+npc	128221	c7026	70260008	70269000	Lothric Knight - Sword - Lothric Castle
+chr	c1281	c7026	70260000	70269000	Lothric Knight - Sword - Lothric Castle
+think	128100	c7026	70269000	Lothric Knight - Sword - Lothric Castle
+think	128110	c7026	70269010	Lothric Knight - Sword - Lothric Castle
+think	128120	c7026	70269020	Lothric Knight - Sword - Lothric Castle
+npc	128004	c7027	70270000	70279000	Lothric Knight - Sword - Exposed Face - High Wall of Lothric - Red-eyed
+npc	128203	c7027	70270001	70279000	Lothric Knight - Sword - Exposed Face - High Wall of Lothric - Red-eyed
+npc	128213	c7027	70270002	70279000	Lothric Knight - Sword - Exposed Face - High Wall of Lothric - Red-eyed
+npc	128223	c7027	70270003	70279000	Lothric Knight - Sword - Exposed Face - High Wall of Lothric - Red-eyed
+chr	c1282	c7027	70270000	70279000	Lothric Knight - Sword - Exposed Face - High Wall of Lothric - Red-eyed
+think	128200	c7027	70279000	Lothric Knight - Sword - Exposed Face - High Wall of Lothric - Red-eyed
+think	128210	c7027	70279010	Lothric Knight - Sword - Exposed Face - High Wall of Lothric - Red-eyed
+think	128220	c7027	70279020	Lothric Knight - Sword - Exposed Face - High Wall of Lothric - Red-eyed
+npc	128300	c7028	70280000	70289000	Overgrown Lothric Knight - Sword - Dreg Heap
+npc	128311	c7028	70280001	70289000	Overgrown Lothric Knight - Sword - Dreg Heap
+npc	128312	c7028	70280002	70289000	Overgrown Lothric Knight - Sword - Dreg Heap
+npc	128321	c7028	70280003	70289000	Overgrown Lothric Knight - Sword - Dreg Heap
+chr	c1283	c7028	70280000	70289000	Overgrown Lothric Knight - Sword - Dreg Heap
+think	128300	c7028	70289000	Overgrown Lothric Knight - Sword - Dreg Heap
+think	128310	c7028	70289010	Overgrown Lothric Knight - Sword - Dreg Heap
+think	128311	c7028	70289011	Overgrown Lothric Knight - Sword - Dreg Heap
+npc	129000	c7029	70290000	70299000	Winged Knight - Halberd - High Wall of Lothric
+npc	129100	c7029	70290001	70299000	Winged Knight - Halberd - High Wall of Lothric
+npc	129110	c7029	70290002	70299000	Winged Knight - Halberd - High Wall of Lothric
+npc	129500	c7029	70290003	70299000	Winged Knight - Halberd - High Wall of Lothric
+npc	129510	c7029	70290004	70299000	Winged Knight - Halberd - High Wall of Lothric
+chr	c1290	c7029	70290000	70299000	Winged Knight - Halberd - High Wall of Lothric
+think	129000	c7029	70299000	Winged Knight - Halberd - High Wall of Lothric
+think	129010	c7029	70299010	Winged Knight - Halberd - High Wall of Lothric
+think	129020	c7029	70299020	Winged Knight - Halberd - High Wall of Lothric
+think	129030	c7029	70299030	Winged Knight - Halberd - High Wall of Lothric
+npc	130010	c7030	70300000	70309000	Black Knight - Greatsword - Cemetery of Ash
+npc	130020	c7030	70300001	70309000	Black Knight - Greatsword - Cemetery of Ash
+npc	130110	c7030	70300002	70309000	Black Knight - Greatsword - Cemetery of Ash
+npc	130120	c7030	70300003	70309000	Black Knight - Greatsword - Cemetery of Ash
+npc	130610	c7030	70300004	70309000	Black Knight - Greatsword - Cemetery of Ash
+chr	c1300	c7030	70300000	70309000	Black Knight - Greatsword - Cemetery of Ash
+think	130000	c7030	70309000	Black Knight - Greatsword - Cemetery of Ash
+think	130010	c7030	70309010	Black Knight - Greatsword - Cemetery of Ash
+think	130020	c7030	70309020	Black Knight - Greatsword - Cemetery of Ash
+think	130030	c7030	70309030	Black Knight - Greatsword - Cemetery of Ash
+npc	131000	c7031	70310000	70319000	Boreal Outrider Knight - Undead Settlement
+npc	131100	c7031	70310001	70319000	Boreal Outrider Knight - Undead Settlement
+npc	131200	c7031	70310002	70319000	Boreal Outrider Knight - Undead Settlement
+chr	c1310	c7031	70310000	70319000	Boreal Outrider Knight - Undead Settlement
+think	131000	c7031	70319000	Boreal Outrider Knight - Undead Settlement
+npc	132000	c7032	70320000	70329000	Crystal Sage
+npc	132010	c7032	70320001	70329000	Crystal Sage
+chr	c1320	c7032	70320000	70329000	Crystal Sage
+think	132000	c7032	70329000	Crystal Sage
+think	132010	c7032	70329010	Crystal Sage
+think	132050	c7032	70329050	Crystal Sage
+think	132051	c7032	70329051	Crystal Sage
+think	132052	c7032	70329052	Crystal Sage
+npc	132100	c7033	70330000	38100000	Crystal Sage - Grand Archives
+chr	c1321	c7033	70330000	38100000	Crystal Sage - Grand Archives
+npc	134000	c7034	70340000	70349000	Archive Scholar - Grand Archives
+npc	134010	c7034	70340001	70349000	Archive Scholar - Grand Archives
+chr	c1340	c7034	70340000	70349000	Archive Scholar - Grand Archives
+think	134000	c7034	70349000	Archive Scholar - Grand Archives
+think	134010	c7034	70349010	Archive Scholar - Grand Archives
+npc	135000	c7035	70350000	70359000	Irithyllian Slave - Irithyll of the Boreal Valley
+npc	135001	c7035	70350001	70359000	Irithyllian Slave - Irithyll of the Boreal Valley
+npc	135002	c7035	70350002	70359000	Irithyllian Slave - Irithyll of the Boreal Valley
+npc	135005	c7035	70350003	70359000	Irithyllian Slave - Irithyll of the Boreal Valley
+npc	135006	c7035	70350004	70359000	Irithyllian Slave - Irithyll of the Boreal Valley
+npc	135007	c7035	70350005	70359000	Irithyllian Slave - Irithyll of the Boreal Valley
+npc	135010	c7035	70350006	70359000	Irithyllian Slave - Irithyll of the Boreal Valley
+npc	135020	c7035	70350007	70359000	Irithyllian Slave - Irithyll of the Boreal Valley
+npc	135030	c7035	70350008	70359000	Irithyllian Slave - Irithyll of the Boreal Valley
+npc	135031	c7035	70350009	70359000	Irithyllian Slave - Irithyll of the Boreal Valley
+npc	135032	c7035	70350010	70359000	Irithyllian Slave - Irithyll of the Boreal Valley
+npc	135035	c7035	70350011	70359000	Irithyllian Slave - Irithyll of the Boreal Valley
+chr	c1350	c7035	70350000	70359000	Irithyllian Slave - Irithyll of the Boreal Valley
+think	135000	c7035	70359000	Irithyllian Slave - Irithyll of the Boreal Valley
+think	135005	c7035	70359005	Irithyllian Slave - Irithyll of the Boreal Valley
+think	135006	c7035	70359006	Irithyllian Slave - Irithyll of the Boreal Valley
+think	135010	c7035	70359010	Irithyllian Slave - Irithyll of the Boreal Valley
+think	135020	c7035	70359020	Irithyllian Slave - Irithyll of the Boreal Valley
+think	135021	c7035	70359021	Irithyllian Slave - Irithyll of the Boreal Valley
+think	135030	c7035	70359030	Irithyllian Slave - Irithyll of the Boreal Valley
+npc	136000	c7036	70360000	70369000	Lycanthrope - Road of Sacrifices
+npc	136001	c7036	70360001	70369000	Lycanthrope - Road of Sacrifices
+npc	136002	c7036	70360002	70369000	Lycanthrope - Road of Sacrifices
+npc	136100	c7036	70360003	70369000	Lycanthrope - Road of Sacrifices
+chr	c1360	c7036	70360000	70369000	Lycanthrope - Road of Sacrifices
+think	136000	c7036	70369000	Lycanthrope - Road of Sacrifices
+think	136001	c7036	70369001	Lycanthrope - Road of Sacrifices
+npc	137000	c7037	70370000	70379000	Lycanthrope Hunter - Road of Sacrifices
+npc	137001	c7037	70370001	70379000	Lycanthrope Hunter - Road of Sacrifices
+npc	137003	c7037	70370002	70379000	Lycanthrope Hunter - Road of Sacrifices
+npc	137004	c7037	70370003	70379000	Lycanthrope Hunter - Road of Sacrifices
+chr	c1370	c7037	70370000	70379000	Lycanthrope Hunter - Road of Sacrifices
+think	137000	c7037	70379000	Lycanthrope Hunter - Road of Sacrifices
+think	137090	c7037	70379090	Lycanthrope Hunter - Road of Sacrifices
+npc	138000	c7038	70380000	70389000	Serpent-man Summoner - Archdragon Peak
+chr	c1380	c7038	70380000	70389000	Serpent-man Summoner - Archdragon Peak
+think	138000	c7038	70389000	Serpent-man Summoner - Archdragon Peak
+think	138001	c7038	70389001	Serpent-man Summoner - Archdragon Peak
+think	138010	c7038	70389010	Serpent-man Summoner - Archdragon Peak
+npc	139000	c7039	70390000	70399000	Serpent-man - Dagger - Archdragon Peak
+npc	139010	c7039	70390001	70399000	Serpent-man - Dagger - Archdragon Peak
+npc	139020	c7039	70390002	70399000	Serpent-man - Dagger - Archdragon Peak
+npc	139030	c7039	70390003	70399000	Serpent-man - Dagger - Archdragon Peak
+npc	139050	c7039	70390004	70399000	Serpent-man - Dagger - Archdragon Peak
+chr	c1390	c7039	70390000	70399000	Serpent-man - Dagger - Archdragon Peak
+think	139000	c7039	70399000	Serpent-man - Dagger - Archdragon Peak
+think	139010	c7039	70399010	Serpent-man - Dagger - Archdragon Peak
+think	139020	c7039	70399020	Serpent-man - Dagger - Archdragon Peak
+think	139030	c7039	70399030	Serpent-man - Dagger - Archdragon Peak
+npc	139100	c7040	70400000	70409000	Giant Serpent-man - Chainaxe - Archdragon Peak
+npc	139110	c7040	70400001	70409000	Giant Serpent-man - Chainaxe - Archdragon Peak
+chr	c1391	c7040	70400000	70409000	Giant Serpent-man - Chainaxe - Archdragon Peak
+think	139100	c7040	70409000	Giant Serpent-man - Chainaxe - Archdragon Peak
+think	139110	c7040	70409010	Giant Serpent-man - Chainaxe - Archdragon Peak
+npc	140000	c7041	70410000	70419000	Fire Keeper - Firelink Shrine
+npc	140010	c7041	70410001	70419000	Fire Keeper - Firelink Shrine
+chr	c1400	c7041	70410000	70419000	Fire Keeper - Firelink Shrine
+think	140000	c7041	70419000	Fire Keeper - Firelink Shrine
+npc	141000	c7042	70420000	70429000	Silver Knight - Sword and Shield - Anor Londo
+npc	141001	c7042	70420001	70429000	Silver Knight - Sword and Shield - Anor Londo
+npc	141010	c7042	70420002	70429000	Silver Knight - Sword and Shield - Anor Londo
+npc	141020	c7042	70420003	70429000	Silver Knight - Sword and Shield - Anor Londo
+npc	141030	c7042	70420004	70429000	Silver Knight - Sword and Shield - Anor Londo
+npc	141100	c7042	70420005	70429000	Silver Knight - Sword and Shield - Anor Londo
+npc	141101	c7042	70420006	70429000	Silver Knight - Sword and Shield - Anor Londo
+npc	141120	c7042	70420007	70429000	Silver Knight - Sword and Shield - Anor Londo
+chr	c1410	c7042	70420000	70429000	Silver Knight - Sword and Shield - Anor Londo
+think	141000	c7042	70429000	Silver Knight - Sword and Shield - Anor Londo
+think	141010	c7042	70429010	Silver Knight - Sword and Shield - Anor Londo
+think	141020	c7042	70429020	Silver Knight - Sword and Shield - Anor Londo
+think	141021	c7042	70429021	Silver Knight - Sword and Shield - Anor Londo
+think	141030	c7042	70429030	Silver Knight - Sword and Shield - Anor Londo
+npc	143000	c7043	70430000	70439010	Undead Cleric 1 - Cemetery of Ash
+npc	143020	c7043	70430001	70439010	Undead Cleric 1 - Cemetery of Ash
+npc	143030	c7043	70430002	70439010	Undead Cleric 1 - Cemetery of Ash
+npc	143040	c7043	70430003	70439010	Undead Cleric 1 - Cemetery of Ash
+npc	143100	c7043	70430004	70439010	Undead Cleric 1 - Cemetery of Ash
+npc	143120	c7043	70430005	70439010	Undead Cleric 1 - Cemetery of Ash
+npc	143130	c7043	70430006	70439010	Undead Cleric 1 - Cemetery of Ash
+npc	143160	c7043	70430007	70439010	Undead Cleric 1 - Cemetery of Ash
+chr	c1430	c7043	70430000	70439010	Undead Cleric 1 - Cemetery of Ash
+think	143010	c7043	70439010	Undead Cleric 1 - Cemetery of Ash
+think	143030	c7043	70439030	Undead Cleric 1 - Cemetery of Ash
+think	143031	c7043	70439031	Undead Cleric 1 - Cemetery of Ash
+think	143040	c7043	70439040	Undead Cleric 1 - Cemetery of Ash
+think	143041	c7043	70439041	Undead Cleric 1 - Cemetery of Ash
+think	143061	c7043	70439061	Undead Cleric 1 - Cemetery of Ash
+npc	144000	c7044	70440000	70449000	Devout of the Deep #1 - Cathedral of the Deep
+npc	144001	c7044	70440001	70449000	Devout of the Deep #1 - Cathedral of the Deep
+npc	144010	c7044	70440002	70449000	Devout of the Deep #1 - Cathedral of the Deep
+npc	144020	c7044	70440003	70449000	Devout of the Deep #1 - Cathedral of the Deep
+npc	144021	c7044	70440004	70449000	Devout of the Deep #1 - Cathedral of the Deep
+npc	144040	c7044	70440005	70449000	Devout of the Deep #1 - Cathedral of the Deep
+npc	144041	c7044	70440006	70449000	Devout of the Deep #1 - Cathedral of the Deep
+npc	144060	c7044	70440007	70449000	Devout of the Deep #1 - Cathedral of the Deep
+npc	144070	c7044	70440008	70449000	Devout of the Deep #1 - Cathedral of the Deep
+npc	144071	c7044	70440009	70449000	Devout of the Deep #1 - Cathedral of the Deep
+npc	144072	c7044	70440010	70449000	Devout of the Deep #1 - Cathedral of the Deep
+chr	c1440	c7044	70440000	70449000	Devout of the Deep #1 - Cathedral of the Deep
+think	144000	c7044	70449000	Devout of the Deep #1 - Cathedral of the Deep
+think	144001	c7044	70449001	Devout of the Deep #1 - Cathedral of the Deep
+think	144010	c7044	70449010	Devout of the Deep #1 - Cathedral of the Deep
+think	144020	c7044	70449020	Devout of the Deep #1 - Cathedral of the Deep
+think	144030	c7044	70449030	Devout of the Deep #1 - Cathedral of the Deep
+think	144031	c7044	70449031	Devout of the Deep #1 - Cathedral of the Deep
+think	144035	c7044	70449035	Devout of the Deep #1 - Cathedral of the Deep
+think	144040	c7044	70449040	Devout of the Deep #1 - Cathedral of the Deep
+think	144041	c7044	70449041	Devout of the Deep #1 - Cathedral of the Deep
+think	144050	c7044	70449050	Devout of the Deep #1 - Cathedral of the Deep
+think	144060	c7044	70449060	Devout of the Deep #1 - Cathedral of the Deep
+think	144061	c7044	70449061	Devout of the Deep #1 - Cathedral of the Deep
+think	144070	c7044	70449070	Devout of the Deep #1 - Cathedral of the Deep
+think	144071	c7044	70449071	Devout of the Deep #1 - Cathedral of the Deep
+think	144072	c7044	70449072	Devout of the Deep #1 - Cathedral of the Deep
+npc	144102	c7045	70450000	30600000	Sage Prentice #1
+npc	144112	c7045	70450001	30600000	Sage Prentice #1
+npc	144122	c7045	70450002	30600000	Sage Prentice #1
+npc	144152	c7045	70450003	30600000	Sage Prentice #1
+chr	c1441	c7045	70450000	30600000	Sage Prentice #1
+npc	144200	c7046	70460000	30600000	Lothric Priest
+npc	144300	c7046	70460001	30600000	Lothric Priest
+chr	c1442	c7046	70460000	30600000	Lothric Priest
+npc	144500	c7047	70470000	30600000	Large Devout of the Deep #1
+npc	144510	c7047	70470001	30600000	Large Devout of the Deep #1
+chr	c1445	c7047	70470000	30600000	Large Devout of the Deep #1
+npc	144610	c7048	70480000	30600000	Sage's Devout
+npc	144620	c7048	70480001	30600000	Sage's Devout
+chr	c1446	c7048	70480000	30600000	Sage's Devout
+npc	145000	c7049	70490000	30800000	Ludleth of Courland
+chr	c1450	c7049	70490000	30800000	Ludleth of Courland
+npc	147000	c7050	70500000	70509000	Bonewheel Skeleton
+npc	147001	c7050	70500001	70509000	Bonewheel Skeleton
+npc	147100	c7050	70500002	70509000	Bonewheel Skeleton
+chr	c1470	c7050	70500000	70509000	Bonewheel Skeleton
+think	147000	c7050	70509000	Bonewheel Skeleton
+think	147010	c7050	70509010	Bonewheel Skeleton
+npc	148000	c7051	70510000	70519000	Irithyll Knight - Regular - Ghost
+chr	c1480	c7051	70510000	70519000	Irithyll Knight - Regular - Ghost
+think	148000	c7051	70519000	Irithyll Knight - Regular - Ghost
+npc	149000	c7052	70520000	70529000	Irithyll Knight - Dancer - Ghost
+chr	c1490	c7052	70520000	70529000	Irithyll Knight - Dancer - Ghost
+think	149000	c7052	70529000	Irithyll Knight - Dancer - Ghost
+npc	202000	c7053	70530000	70539000	Undead Dog
+npc	202001	c7053	70530001	70539000	Undead Dog
+npc	202010	c7053	70530002	70539000	Undead Dog
+npc	202020	c7053	70530003	70539000	Undead Dog
+npc	202031	c7053	70530004	70539000	Undead Dog
+npc	202032	c7053	70530005	70539000	Undead Dog
+chr	c2020	c7053	70530000	70539000	Undead Dog
+think	202000	c7053	70539000	Undead Dog
+think	202050	c7053	70539050	Undead Dog
+think	202099	c7053	70539099	Undead Dog
+npc	202040	c7054	70540000	70549000	Undead Dog
+npc	202100	c7054	70540001	70549000	Undead Dog
+npc	202110	c7054	70540002	70549000	Undead Dog
+npc	202300	c7054	70540003	70549000	Undead Dog
+chr	c2021	c7054	70540000	70549000	Undead Dog
+think	202100	c7054	70549000	Undead Dog
+think	202101	c7054	70549001	Undead Dog
+think	202102	c7054	70549002	Undead Dog
+think	202103	c7054	70549003	Undead Dog
+npc	203000	c7055	70550000	70559000	Pontiff Knight - Curved Sword
+npc	203001	c7055	70550001	70559000	Pontiff Knight - Curved Sword
+npc	203010	c7055	70550002	70559000	Pontiff Knight - Curved Sword
+chr	c2030	c7055	70550000	70559000	Pontiff Knight - Curved Sword
+think	203000	c7055	70559000	Pontiff Knight - Curved Sword
+think	203005	c7055	70559005	Pontiff Knight - Curved Sword
+think	203010	c7055	70559010	Pontiff Knight - Curved Sword
+think	203099	c7055	70559099	Pontiff Knight - Curved Sword
+npc	204000	c7056	70560000	70569000	Monstrosity of Sin
+npc	204001	c7056	70560001	70569000	Monstrosity of Sin
+chr	c2040	c7056	70560000	70569000	Monstrosity of Sin
+think	204000	c7056	70569000	Monstrosity of Sin
+think	204050	c7056	70569050	Monstrosity of Sin
+think	204099	c7056	70569099	Monstrosity of Sin
+npc	206000	c7057	70570000	70579000	Writhing Infested Corpse
+npc	206100	c7057	70570001	70579000	Writhing Infested Corpse
+chr	c2060	c7057	70570000	70579000	Writhing Infested Corpse
+think	206000	c7057	70579000	Writhing Infested Corpse
+think	206010	c7057	70579010	Writhing Infested Corpse
+npc	207000	c7058	70580000	70589000	Wretch
+npc	207010	c7058	70580001	70589000	Wretch
+npc	207020	c7058	70580002	70589000	Wretch
+chr	c2070	c7058	70580000	70589000	Wretch
+think	207000	c7058	70589000	Wretch
+think	207010	c7058	70589010	Wretch
+think	207011	c7058	70589011	Wretch
+think	207020	c7058	70589020	Wretch
+npc	208000	c7059	70590000	70599000	Pregnant Undead Dog
+chr	c2080	c7059	70590000	70599000	Pregnant Undead Dog
+think	208000	c7059	70599000	Pregnant Undead Dog
+npc	209000	c7060	70600000	70609000	Oceiros, the Consumed King
+chr	c2090	c7060	70600000	70609000	Oceiros, the Consumed King
+think	209000	c7060	70609000	Oceiros, the Consumed King
+npc	210000	c7061	70610000	70619000	Sewer Centipede - Irithyll
+npc	210100	c7061	70610001	70619000	Sewer Centipede - Irithyll
+npc	210200	c7061	70610002	70619000	Sewer Centipede - Irithyll
+chr	c2100	c7061	70610000	70619000	Sewer Centipede - Irithyll
+think	210000	c7061	70619000	Sewer Centipede - Irithyll
+think	210010	c7061	70619010	Sewer Centipede - Irithyll
+npc	211000	c7062	70620000	70629000	Hound-rat - Undead Settlement
+npc	211100	c7062	70620001	70629000	Hound-rat - Undead Settlement
+npc	211300	c7062	70620002	70629000	Hound-rat - Undead Settlement
+chr	c2110	c7062	70620000	70629000	Hound-rat - Undead Settlement
+think	211000	c7062	70629000	Hound-rat - Undead Settlement
+think	211098	c7062	70629098	Hound-rat - Undead Settlement
+npc	212000	c7063	70630000	70639000	Mimic - High Wall of Lothric
+npc	212100	c7063	70630001	70639000	Mimic - High Wall of Lothric
+npc	212110	c7063	70630002	70639000	Mimic - High Wall of Lothric
+npc	212200	c7063	70630003	70639000	Mimic - High Wall of Lothric
+npc	212300	c7063	70630004	70639000	Mimic - High Wall of Lothric
+npc	212301	c7063	70630005	70639000	Mimic - High Wall of Lothric
+npc	212302	c7063	70630006	70639000	Mimic - High Wall of Lothric
+npc	212303	c7063	70630007	70639000	Mimic - High Wall of Lothric
+npc	212304	c7063	70630008	70639000	Mimic - High Wall of Lothric
+npc	212305	c7063	70630009	70639000	Mimic - High Wall of Lothric
+npc	212310	c7063	70630010	70639000	Mimic - High Wall of Lothric
+npc	212400	c7063	70630011	70639000	Mimic - High Wall of Lothric
+npc	212500	c7063	70630012	70639000	Mimic - High Wall of Lothric
+npc	212600	c7063	70630013	70639000	Mimic - High Wall of Lothric
+chr	c2120	c7063	70630000	70639000	Mimic - High Wall of Lothric
+think	212000	c7063	70639000	Mimic - High Wall of Lothric
+think	212010	c7063	70639010	Mimic - High Wall of Lothric
+npc	213000	c7064	70640000	70649000	Writhing Rotten Flesh
+chr	c2130	c7064	70640000	70649000	Writhing Rotten Flesh
+think	213000	c7064	70649000	Writhing Rotten Flesh
+think	213090	c7064	70649090	Writhing Rotten Flesh
+npc	213100	c7065	70650000	33200000	Writhing Rotten Flesh
+npc	213110	c7065	70650001	33200000	Writhing Rotten Flesh
+chr	c2131	c7065	70650000	33200000	Writhing Rotten Flesh
+npc	213200	c7066	70660000	70669000	Smouldering Rotten Flesh
+chr	c2132	c7066	70660000	70669000	Smouldering Rotten Flesh
+think	213200	c7066	70669000	Smouldering Rotten Flesh
+npc	214000	c7067	70670000	70679000	Basilisk - Farron Keep
+npc	214100	c7067	70670001	70679000	Basilisk - Farron Keep
+npc	214200	c7067	70670002	70679000	Basilisk - Farron Keep
+chr	c2140	c7067	70670000	70679000	Basilisk - Farron Keep
+think	214000	c7067	70679000	Basilisk - Farron Keep
+think	214001	c7067	70679001	Basilisk - Farron Keep
+npc	215000	c7068	70680000	70689000	Crystal Lizard
+npc	215100	c7068	70680001	70689000	Crystal Lizard
+npc	215200	c7068	70680002	70689000	Crystal Lizard
+npc	215300	c7068	70680003	70689000	Crystal Lizard
+npc	215400	c7068	70680004	70689000	Crystal Lizard
+npc	215500	c7068	70680005	70689000	Crystal Lizard
+npc	215600	c7068	70680006	70689000	Crystal Lizard
+npc	215700	c7068	70680007	70689000	Crystal Lizard
+npc	215701	c7068	70680008	70689000	Crystal Lizard
+npc	215750	c7068	70680009	70689000	Crystal Lizard
+npc	215800	c7068	70680010	70689000	Crystal Lizard
+npc	215900	c7068	70680011	70689000	Crystal Lizard
+npc	215920	c7068	70680012	70689000	Crystal Lizard
+npc	215950	c7068	70680013	70689000	Crystal Lizard
+npc	215960	c7068	70680014	70689000	Crystal Lizard
+npc	215980	c7068	70680015	70689000	Crystal Lizard
+chr	c2150	c7068	70680000	70689000	Crystal Lizard
+think	215000	c7068	70689000	Crystal Lizard
+think	215005	c7068	70689005	Crystal Lizard
+think	215010	c7068	70689010	Crystal Lizard
+think	215020	c7068	70689020	Crystal Lizard
+think	215025	c7068	70689025	Crystal Lizard
+npc	216000	c7069	70690000	70699000	Yoel of Londor
+npc	216010	c7069	70690001	70699000	Yoel of Londor
+npc	216020	c7069	70690002	70699000	Yoel of Londor
+npc	216100	c7069	70690003	70699000	Yoel of Londor
+chr	c2160	c7069	70690000	70699000	Yoel of Londor
+think	216000	c7069	70699000	Yoel of Londor
+think	216010	c7069	70699010	Yoel of Londor
+npc	217000	c7070	70700000	25000050	Company Captain Yorshka
+chr	c2170	c7070	70700000	25000050	Company Captain Yorshka
+npc	218000	c7071	70710000	70719000	Grub - Yellowfinger Heysel
+npc	218001	c7071	70710001	70719000	Grub - Yellowfinger Heysel
+npc	218010	c7071	70710002	70719000	Grub - Yellowfinger Heysel
+npc	218011	c7071	70710003	70719000	Grub - Yellowfinger Heysel
+npc	218110	c7071	70710004	70719000	Grub - Yellowfinger Heysel
+chr	c2180	c7071	70710000	70719000	Grub - Yellowfinger Heysel
+think	218000	c7071	70719000	Grub - Yellowfinger Heysel
+think	218001	c7071	70719001	Grub - Yellowfinger Heysel
+think	218010	c7071	70719010	Grub - Yellowfinger Heysel
+npc	219000	c7072	70720000	70729000	Gargoyle - Hammer - Grand Archives
+npc	219010	c7072	70720001	70729000	Gargoyle - Hammer - Grand Archives
+chr	c2190	c7072	70720000	70729000	Gargoyle - Hammer - Grand Archives
+think	219000	c7072	70729000	Gargoyle - Hammer - Grand Archives
+think	219010	c7072	70729010	Gargoyle - Hammer - Grand Archives
+npc	219100	c7073	70730000	34510000	Gargoyle - Hammer - Profaned Capital
+npc	219110	c7073	70730001	34510000	Gargoyle - Hammer - Profaned Capital
+npc	219111	c7073	70730002	34510000	Gargoyle - Hammer - Profaned Capital
+chr	c2191	c7073	70730000	34510000	Gargoyle - Hammer - Profaned Capital
+npc	220000	c7074	70740000	70749000	Carthus Sandworm - Smoldering Lake
+chr	c2200	c7074	70740000	70749000	Carthus Sandworm - Smoldering Lake
+think	220000	c7074	70749000	Carthus Sandworm - Smoldering Lake
+think	220010	c7074	70749010	Carthus Sandworm - Smoldering Lake
+npc	221000	c7075	70750000	70759000	Corvian - Dagger - Road of Sacrifices
+npc	221020	c7075	70750001	70759000	Corvian - Dagger - Road of Sacrifices
+npc	221100	c7075	70750002	70759000	Corvian - Dagger - Road of Sacrifices
+npc	221110	c7075	70750003	70759000	Corvian - Dagger - Road of Sacrifices
+npc	221120	c7075	70750004	70759000	Corvian - Dagger - Road of Sacrifices
+npc	221200	c7075	70750005	70759000	Corvian - Dagger - Road of Sacrifices
+npc	221210	c7075	70750006	70759000	Corvian - Dagger - Road of Sacrifices
+npc	221215	c7075	70750007	70759000	Corvian - Dagger - Road of Sacrifices
+npc	221220	c7075	70750008	70759000	Corvian - Dagger - Road of Sacrifices
+npc	221310	c7075	70750009	70759000	Corvian - Dagger - Road of Sacrifices
+npc	221320	c7075	70750010	70759000	Corvian - Dagger - Road of Sacrifices
+npc	221400	c7075	70750011	70759000	Corvian - Dagger - Road of Sacrifices
+npc	221500	c7075	70750012	70759000	Corvian - Dagger - Road of Sacrifices
+npc	221501	c7075	70750013	70759000	Corvian - Dagger - Road of Sacrifices
+chr	c2210	c7075	70750000	70759000	Corvian - Dagger - Road of Sacrifices
+think	221000	c7075	70759000	Corvian - Dagger - Road of Sacrifices
+think	221001	c7075	70759001	Corvian - Dagger - Road of Sacrifices
+think	221002	c7075	70759002	Corvian - Dagger - Road of Sacrifices
+think	221010	c7075	70759010	Corvian - Dagger - Road of Sacrifices
+think	221011	c7075	70759011	Corvian - Dagger - Road of Sacrifices
+think	221012	c7075	70759012	Corvian - Dagger - Road of Sacrifices
+think	221020	c7075	70759020	Corvian - Dagger - Road of Sacrifices
+think	221021	c7075	70759021	Corvian - Dagger - Road of Sacrifices
+think	221022	c7075	70759022	Corvian - Dagger - Road of Sacrifices
+npc	223000	c7076	70760000	70769000	Jailer
+npc	223010	c7076	70760001	70769000	Jailer
+chr	c2230	c7076	70760000	70769000	Jailer
+think	223000	c7076	70769000	Jailer
+think	223005	c7076	70769005	Jailer
+think	223006	c7076	70769006	Jailer
+think	223010	c7076	70769010	Jailer
+think	223020	c7076	70769020	Jailer
+npc	224000	c7077	70770000	70779000	Vordt of the Boreal Valley
+chr	c2240	c7077	70770000	70779000	Vordt of the Boreal Valley
+think	224000	c7077	70779000	Vordt of the Boreal Valley
+npc	225000	c7078	70780000	70789000	Sulyvahn's Beast - Pontiff's Right Eye
+npc	225010	c7078	70780001	70789000	Sulyvahn's Beast - Pontiff's Right Eye
+chr	c2250	c7078	70780000	70789000	Sulyvahn's Beast - Pontiff's Right Eye
+think	225000	c7078	70789000	Sulyvahn's Beast - Pontiff's Right Eye
+think	225010	c7078	70789010	Sulyvahn's Beast - Pontiff's Right Eye
+npc	226000	c7079	70790000	70799000	Ballista
+chr	c2260	c7079	70790000	70799000	Ballista
+think	226000	c7079	70799000	Ballista
+npc	227000	c7080	70800000	70809000	Giant Crab - Road of Sacrifices
+npc	227001	c7080	70800001	70809000	Giant Crab - Road of Sacrifices
+npc	227011	c7080	70800002	70809000	Giant Crab - Road of Sacrifices
+npc	227020	c7080	70800003	70809000	Giant Crab - Road of Sacrifices
+chr	c2270	c7080	70800000	70809000	Giant Crab - Road of Sacrifices
+think	227000	c7080	70809000	Giant Crab - Road of Sacrifices
+think	227001	c7080	70809001	Giant Crab - Road of Sacrifices
+think	227002	c7080	70809002	Giant Crab - Road of Sacrifices
+think	227003	c7080	70809003	Giant Crab - Road of Sacrifices
+npc	227100	c7081	70810000	70819000	Lesser Crab - Road of Sacrifices
+npc	227120	c7081	70810001	70819000	Lesser Crab - Road of Sacrifices
+chr	c2271	c7081	70810000	70819000	Lesser Crab - Road of Sacrifices
+think	227100	c7081	70819000	Lesser Crab - Road of Sacrifices
+think	227101	c7081	70819001	Lesser Crab - Road of Sacrifices
+npc	228000	c7082	70820000	70829000	Giant Rat
+npc	228100	c7082	70820001	70829000	Giant Rat
+npc	228200	c7082	70820002	70829000	Giant Rat
+chr	c2280	c7082	70820000	70829000	Giant Rat
+think	228000	c7082	70829000	Giant Rat
+npc	229000	c7083	70830000	70839000	Irithyll Dog
+npc	229001	c7083	70830001	70839000	Irithyll Dog
+chr	c2290	c7083	70830000	70839000	Irithyll Dog
+think	229000	c7083	70839000	Irithyll Dog
+npc	302000	c7084	70840000	70849000	Giant Slave - Irithyll
+npc	302020	c7084	70840001	70849000	Giant Slave - Irithyll
+chr	c3020	c7084	70840000	70849000	Giant Slave - Irithyll
+think	302000	c7084	70849000	Giant Slave - Irithyll
+think	302010	c7084	70849010	Giant Slave - Irithyll
+think	302020	c7084	70849020	Giant Slave - Irithyll
+npc	302100	c7085	70850000	70859000	Massive Giant Slave - Cathedral of the Deep
+npc	302101	c7085	70850001	70859000	Massive Giant Slave - Cathedral of the Deep
+npc	302198	c7085	70850002	70859000	Massive Giant Slave - Cathedral of the Deep
+chr	c3021	c7085	70850000	70859000	Massive Giant Slave - Cathedral of the Deep
+think	302100	c7085	70859000	Massive Giant Slave - Cathedral of the Deep
+think	302101	c7085	70859001	Massive Giant Slave - Cathedral of the Deep
+think	302102	c7085	70859002	Massive Giant Slave - Cathedral of the Deep
+think	302110	c7085	70859010	Massive Giant Slave - Cathedral of the Deep
+think	302197	c7085	70859097	Massive Giant Slave - Cathedral of the Deep
+think	302198	c7085	70859098	Massive Giant Slave - Cathedral of the Deep
+think	302199	c7085	70859099	Massive Giant Slave - Cathedral of the Deep
+npc	304000	c7086	70860000	70869000	Abyss Watcher - Main
+npc	304001	c7086	70860001	70869000	Abyss Watcher - Main
+npc	304002	c7086	70860002	70869000	Abyss Watcher - Main
+chr	c3040	c7086	70860000	70869000	Abyss Watcher - Main
+think	304000	c7086	70869000	Abyss Watcher - Main
+think	304005	c7086	70869005	Abyss Watcher - Main
+think	304010	c7086	70869010	Abyss Watcher - Main
+think	304090	c7086	70869090	Abyss Watcher - Main
+think	304098	c7086	70869098	Abyss Watcher - Main
+npc	305000	c7087	70870000	70879000	Old Demon King
+chr	c3050	c7087	70870000	70879000	Old Demon King
+think	305000	c7087	70879000	Old Demon King
+npc	306000	c7088	70880000	70889000	Demon - Undead Settlement
+npc	306100	c7088	70880001	70889000	Demon - Undead Settlement
+chr	c3060	c7088	70880000	70889000	Demon - Undead Settlement
+think	306000	c7088	70889000	Demon - Undead Settlement
+think	306099	c7088	70889099	Demon - Undead Settlement
+npc	307000	c7089	70890000	70899000	Demon Cleric
+chr	c3070	c7089	70890000	70899000	Demon Cleric
+think	307000	c7089	70899000	Demon Cleric
+npc	307100	c1000	70900000	1	Demon Cleric - Orb
+npc	307101	c1000	70900001	1	Demon Cleric - Orb
+chr	c3071	c1000	70900000	1	Demon Cleric - Orb
+npc	308000	c7091	70910000	70919000	Pilgrim Butterfly
+chr	c3080	c7091	70910000	70919000	Pilgrim Butterfly
+think	308000	c7091	70919000	Pilgrim Butterfly
+think	308001	c7091	70919001	Pilgrim Butterfly
+npc	309000	c7092	70920000	70929000	Caged Hollow - Undead Settlement
+npc	309010	c7092	70920001	70929000	Caged Hollow - Undead Settlement
+npc	309100	c7092	70920002	70929000	Caged Hollow - Undead Settlement
+chr	c3090	c7092	70920000	70929000	Caged Hollow - Undead Settlement
+think	309000	c7092	70929000	Caged Hollow - Undead Settlement
+think	309010	c7092	70929010	Caged Hollow - Undead Settlement
+npc	310200	c7093	70930000	70939000	Ravenous Crystal Lizard - Cathedral of the Deep
+npc	310400	c7093	70930001	70939000	Ravenous Crystal Lizard - Cathedral of the Deep
+npc	310500	c7093	70930002	70939000	Ravenous Crystal Lizard - Cathedral of the Deep
+npc	310600	c7093	70930003	70939000	Ravenous Crystal Lizard - Cathedral of the Deep
+npc	310610	c7093	70930004	70939000	Ravenous Crystal Lizard - Cathedral of the Deep
+chr	c3100	c7093	70930000	70939000	Ravenous Crystal Lizard - Cathedral of the Deep
+think	310000	c7093	70939000	Ravenous Crystal Lizard - Cathedral of the Deep
+think	310050	c7093	70939050	Ravenous Crystal Lizard - Cathedral of the Deep
+npc	311000	c7094	70940000	70949000	Deep Acursed
+npc	311100	c7094	70940001	70949000	Deep Acursed
+chr	c3110	c7094	70940000	70949000	Deep Acursed
+think	311000	c7094	70949000	Deep Acursed
+npc	312000	c7095	70950000	70959000	Elder Ghru - Farron Keep
+npc	312001	c7095	70950001	70959000	Elder Ghru - Farron Keep
+npc	312002	c7095	70950002	70959000	Elder Ghru - Farron Keep
+chr	c3120	c7095	70950000	70959000	Elder Ghru - Farron Keep
+think	312000	c7095	70959000	Elder Ghru - Farron Keep
+think	312001	c7095	70959001	Elder Ghru - Farron Keep
+think	312020	c7095	70959020	Elder Ghru - Farron Keep
+npc	314000	c7096	70960000	70969000	Ancient Wyvern - Archdragon Peak
+chr	c3140	c7096	70960000	70969000	Ancient Wyvern - Archdragon Peak
+think	314000	c7096	70969000	Ancient Wyvern - Archdragon Peak
+think	314010	c7096	70969010	Ancient Wyvern - Archdragon Peak
+think	314020	c7096	70969020	Ancient Wyvern - Archdragon Peak
+npc	314100	c7097	70970000	70979000	Ancient Wyvern
+npc	314110	c7097	70970001	70979000	Ancient Wyvern
+npc	314120	c7097	70970002	70979000	Ancient Wyvern
+npc	314130	c7097	70970003	70979000	Ancient Wyvern
+chr	c3141	c7097	70970000	70979000	Ancient Wyvern
+think	314100	c7097	70979000	Ancient Wyvern
+npc	316000	c7098	70980000	70989000	Dragonslayer Armour
+npc	316010	c7098	70980001	70989000	Dragonslayer Armour
+chr	c3160	c7098	70980000	70989000	Dragonslayer Armour
+think	316000	c7098	70989000	Dragonslayer Armour
+think	316010	c7098	70989010	Dragonslayer Armour
+npc	317000	c7099	70990000	70999000	Darkwraith - Farron Keep
+npc	317101	c7099	70990001	70999000	Darkwraith - Farron Keep
+npc	317102	c7099	70990002	70999000	Darkwraith - Farron Keep
+chr	c3170	c7099	70990000	70999000	Darkwraith - Farron Keep
+think	317000	c7099	70999000	Darkwraith - Farron Keep
+npc	319000	c7101	71010000	36600000	Blacksmith Andre
+chr	c3190	c7101	71010000	36600000	Blacksmith Andre
+npc	320000	c7102	71020000	39700000	Shrine Handmaid
+npc	320100	c7102	71020001	39700000	Shrine Handmaid
+chr	c3200	c7102	71020000	39700000	Shrine Handmaid
+npc	321000	c7103	71030000	71039000	Poisonhorn Bug - Road of Sacrifices
+npc	321100	c7103	71030001	71039000	Poisonhorn Bug - Road of Sacrifices
+chr	c3210	c7103	71030000	71039000	Poisonhorn Bug - Road of Sacrifices
+think	321000	c7103	71039000	Poisonhorn Bug - Road of Sacrifices
+npc	322000	c7104	71040000	71049000	Rock Lizard
+chr	c3220	c7104	71040000	71049000	Rock Lizard
+think	322000	c7104	71049000	Rock Lizard
+think	322001	c7104	71049001	Rock Lizard
+think	322002	c7104	71049002	Rock Lizard
+npc	323000	c7105	71050000	71059000	Demon Statue
+chr	c3230	c7105	71050000	71059000	Demon Statue
+think	323000	c7105	71059000	Demon Statue
+npc	325000	c7106	71060000	71069000	High Priestess Emma
+chr	c3250	c7106	71060000	71069000	High Priestess Emma
+think	325000	c7106	71069000	High Priestess Emma
+npc	501000	c7107	71070000	71079000	Nameless King
+chr	c5010	c7107	71070000	71079000	Nameless King
+think	501000	c7107	71079000	Nameless King
+npc	502000	c7108	71080000	71089000	Demon in Pain
+npc	502001	c7108	71080001	71089000	Demon in Pain
+npc	502002	c7108	71080002	71089000	Demon in Pain
+chr	c5020	c7108	71080001	71089000	Demon in Pain
+think	502000	c7108	71089000	Demon in Pain
+think	502090	c7108	71089090	Demon in Pain
+npc	502100	c1000	71090000	1	Demon Prince - Dummy Entity - Orb
+chr	c5021	c1000	71090000	1	Demon Prince - Dummy Entity - Orb
+npc	502200	c1000	71100000	1	Demon Prince - Dummy Entity - Orb
+npc	502201	c1000	71100001	1	Demon Prince - Dummy Entity - Orb
+npc	502202	c1000	71100002	1	Demon Prince - Dummy Entity - Orb
+npc	502203	c1000	71100003	1	Demon Prince - Dummy Entity - Orb
+chr	c5022	c1000	71100000	1	Demon Prince - Dummy Entity - Orb
+npc	503000	c7111	71110000	71119000	King of the Storm
+chr	c5030	c7111	71110000	71119000	King of the Storm
+think	503000	c7111	71119000	King of the Storm
+npc	511000	c7112	71120000	71129000	Corrupted Gundyr
+npc	511100	c7112	71120001	71129000	Corrupted Gundyr
+chr	c5110	c7112	71120000	71129000	Corrupted Gundyr
+think	511000	c7112	71129000	Corrupted Gundyr
+think	511080	c7112	71129080	Corrupted Gundyr
+think	511090	c7112	71129090	Corrupted Gundyr
+think	511091	c7112	71129091	Corrupted Gundyr
+think	511098	c7112	71129098	Corrupted Gundyr
+think	511099	c7112	71129099	Corrupted Gundyr
+npc	514000	c7113	71130000	71139000	Pontiff Sulyvahn
+npc	514010	c7113	71130001	71139000	Pontiff Sulyvahn
+chr	c5140	c7113	71130000	71139000	Pontiff Sulyvahn
+think	514000	c7113	71139000	Pontiff Sulyvahn
+think	514010	c7113	71139010	Pontiff Sulyvahn
+think	514099	c7113	71139099	Pontiff Sulyvahn
+npc	515000	c7114	71140000	71149000	Aldrich, Devourer of Gods
+chr	c5150	c7114	71140000	71149000	Aldrich, Devourer of Gods
+think	515000	c7114	71149000	Aldrich, Devourer of Gods
+npc	516000	c7115	71150000	71159000	High Lord Wolnir
+chr	c5160	c7115	71150000	71159000	High Lord Wolnir
+think	516000	c7115	71159000	High Lord Wolnir
+npc	518000	c7116	71160000	71169000	Curse-rotted Greatwood
+chr	c5180	c7116	71160000	71169000	Curse-rotted Greatwood
+think	518000	c7116	71169000	Curse-rotted Greatwood
+think	518001	c7116	71169001	Curse-rotted Greatwood
+think	518002	c7116	71169002	Curse-rotted Greatwood
+npc	520000	c7117	71170000	71179000	Stray Demon - Farron Keep
+npc	520001	c7117	71170001	71179000	Stray Demon - Farron Keep
+chr	c5200	c7117	71170000	71179000	Stray Demon - Farron Keep
+think	520000	c7117	71179000	Stray Demon - Farron Keep
+think	520001	c7117	71179001	Stray Demon - Farron Keep
+think	520002	c7117	71179002	Stray Demon - Farron Keep
+npc	521000	c7118	71180000	43401000	Rosaria, Mother of Rebirth
+chr	c5210	c7118	71180000	43401000	Rosaria, Mother of Rebirth
+npc	522000	c7119	71190000	71199000	Deacons of the Deep
+chr	c5220	c7119	71190000	71199000	Deacons of the Deep
+think	522000	c7119	71199000	Deacons of the Deep
+think	522099	c7119	71199099	Deacons of the Deep
+npc	522100	c7120	71200000	71209000	Fat Deacon - Priest Dagger
+npc	522102	c7120	71200001	71209000	Fat Deacon - Priest Dagger
+npc	522110	c7120	71200002	71209000	Fat Deacon - Priest Dagger
+chr	c5221	c7120	71200000	71209000	Fat Deacon - Priest Dagger
+think	522100	c7120	71209000	Fat Deacon - Priest Dagger
+think	522101	c7120	71209001	Fat Deacon - Priest Dagger
+think	522110	c7120	71209010	Fat Deacon - Priest Dagger
+npc	522200	c7121	71210000	71219000	Tall Deacon - Priest Dagger
+npc	522202	c7121	71210001	71219000	Tall Deacon - Priest Dagger
+chr	c5222	c7121	71210000	71219000	Tall Deacon - Priest Dagger
+think	522200	c7121	71219000	Tall Deacon - Priest Dagger
+think	522210	c7121	71219010	Tall Deacon - Priest Dagger
+npc	522301	c7122	71220000	71229000	Deacon - Priest Dagger
+npc	522302	c7122	71220001	71229000	Deacon - Priest Dagger
+npc	522303	c7122	71220002	71229000	Deacon - Priest Dagger
+npc	522304	c7122	71220003	71229000	Deacon - Priest Dagger
+chr	c5223	c7122	71220000	71229000	Deacon - Priest Dagger
+think	522300	c7122	71229000	Deacon - Priest Dagger
+think	522310	c7122	71229010	Deacon - Priest Dagger
+npc	522500	c7123	71230000	71239000	Fat Deacon - Priest Dagger - Irithyll
+npc	522511	c7123	71230001	71239000	Fat Deacon - Priest Dagger - Irithyll
+chr	c5225	c7123	71230000	71239000	Fat Deacon - Priest Dagger - Irithyll
+think	522500	c7123	71239000	Fat Deacon - Priest Dagger - Irithyll
+think	522510	c7123	71239010	Fat Deacon - Priest Dagger - Irithyll
+npc	522601	c7124	71240000	71249000	Tall Deacon - Cleric's Candlestick - Irithyll
+chr	c5226	c7124	71240000	71249000	Tall Deacon - Cleric's Candlestick - Irithyll
+think	522600	c7124	71249000	Tall Deacon - Cleric's Candlestick - Irithyll
+think	522610	c7124	71249010	Tall Deacon - Cleric's Candlestick - Irithyll
+npc	522700	c7125	71250000	71259000	Deacon - Priest Dagger - Anor Londo
+npc	522701	c7125	71250001	71259000	Deacon - Priest Dagger - Anor Londo
+chr	c5227	c7125	71250000	71259000	Deacon - Priest Dagger - Anor Londo
+think	522700	c7125	71259000	Deacon - Priest Dagger - Anor Londo
+think	522710	c7125	71259010	Deacon - Priest Dagger - Anor Londo
+npc	524000	c7126	71260000	71269000	Irithyll Fire Witch - Irithyll
+chr	c5240	c7126	71260000	71269000	Irithyll Fire Witch - Irithyll
+think	524000	c7126	71269000	Irithyll Fire Witch - Irithyll
+npc	525000	c7127	71270000	71279000	Lorian, Elder Prince
+npc	525001	c7127	71270001	71279000	Lorian, Elder Prince
+chr	c5250	c7127	71270000	71279000	Lorian, Elder Prince
+think	525000	c7127	71279000	Lorian, Elder Prince
+think	525001	c7127	71279001	Lorian, Elder Prince
+npc	525100	c1000	71280000	1	Lothric, Younger Prince
+chr	c5251	c1000	71280000	1	Lothric, Younger Prince
+npc	526000	c7129	71290000	71299000	Yhorm the Giant
+chr	c5260	c7129	71290000	71299000	Yhorm the Giant
+think	526000	c7129	71299000	Yhorm the Giant
+npc	527000	c7130	71300000	71309000	Dancer of the Boreal Valley
+chr	c5270	c7130	71300000	71309000	Dancer of the Boreal Valley
+think	527000	c7130	71309000	Dancer of the Boreal Valley
+npc	528000	c7131	71310000	71319000	Soul of Cinder
+chr	c5280	c7131	71310000	71319000	Soul of Cinder
+think	528000	c7131	71319000	Soul of Cinder
+npc	600000	c7132	71320000	71329000	Farron Follower - Torch - Ariandel
+npc	600001	c7132	71320001	71329000	Farron Follower - Torch - Ariandel
+npc	600002	c7132	71320002	71329000	Farron Follower - Torch - Ariandel
+npc	600003	c7132	71320003	71329000	Farron Follower - Torch - Ariandel
+npc	600005	c7132	71320004	71329000	Farron Follower - Torch - Ariandel
+npc	600010	c7132	71320005	71329000	Farron Follower - Torch - Ariandel
+npc	600011	c7132	71320006	71329000	Farron Follower - Torch - Ariandel
+npc	600015	c7132	71320007	71329000	Farron Follower - Torch - Ariandel
+npc	600020	c7132	71320008	71329000	Farron Follower - Torch - Ariandel
+npc	600021	c7132	71320009	71329000	Farron Follower - Torch - Ariandel
+npc	600025	c7132	71320010	71329000	Farron Follower - Torch - Ariandel
+npc	600030	c7132	71320011	71329000	Farron Follower - Torch - Ariandel
+npc	600031	c7132	71320012	71329000	Farron Follower - Torch - Ariandel
+npc	600035	c7132	71320013	71329000	Farron Follower - Torch - Ariandel
+chr	c6000	c7132	71320000	71329000	Farron Follower - Torch - Ariandel
+think	600000	c7132	71329000	Farron Follower - Torch - Ariandel
+think	600001	c7132	71329001	Farron Follower - Torch - Ariandel
+think	600002	c7132	71329002	Farron Follower - Torch - Ariandel
+think	600010	c7132	71329010	Farron Follower - Torch - Ariandel
+think	600011	c7132	71329011	Farron Follower - Torch - Ariandel
+think	600012	c7132	71329012	Farron Follower - Torch - Ariandel
+think	600020	c7132	71329020	Farron Follower - Torch - Ariandel
+think	600021	c7132	71329021	Farron Follower - Torch - Ariandel
+think	600022	c7132	71329022	Farron Follower - Torch - Ariandel
+think	600030	c7132	71329030	Farron Follower - Torch - Ariandel
+think	600031	c7132	71329031	Farron Follower - Torch - Ariandel
+think	600032	c7132	71329032	Farron Follower - Torch - Ariandel
+npc	601000	c7133	71330000	71339000	Father Ariandel
+npc	601001	c7133	71330001	71339000	Father Ariandel
+chr	c6010	c7133	71330000	71339000	Father Ariandel
+think	601000	c7133	71339000	Father Ariandel
+npc	602000	c7134	71340000	71349000	Sister Friede - First Stage
+npc	602001	c7134	71340001	71349000	Sister Friede - First Stage
+chr	c6020	c7134	71340000	71349000	Sister Friede - First Stage
+think	602000	c7134	71349000	Sister Friede - First Stage
+think	602001	c7134	71349001	Sister Friede - First Stage
+npc	603000	c7135	71350000	71359000	Gravetender's Greatwolf
+npc	603001	c7135	71350001	71359000	Gravetender's Greatwolf
+chr	c6030	c7135	71350000	71359000	Gravetender's Greatwolf
+think	603000	c7135	71359000	Gravetender's Greatwolf
+think	603001	c7135	71359001	Gravetender's Greatwolf
+think	603002	c7135	71359002	Gravetender's Greatwolf
+think	603004	c7135	71359004	Gravetender's Greatwolf
+npc	604000	c7136	71360000	71369000	Wolf - Ariandel
+npc	604003	c7136	71360001	71369000	Wolf - Ariandel
+npc	604011	c7136	71360002	71369000	Wolf - Ariandel
+npc	604021	c7136	71360003	71369000	Wolf - Ariandel
+npc	604050	c7136	71360004	71369000	Wolf - Ariandel
+chr	c6040	c7136	71360000	71369000	Wolf - Ariandel
+think	604000	c7136	71369000	Wolf - Ariandel
+think	604010	c7136	71369010	Wolf - Ariandel
+think	604020	c7136	71369020	Wolf - Ariandel
+think	604040	c7136	71369040	Wolf - Ariandel
+npc	605000	c7137	71370000	71379000	Skittish Wolf - Ariandel
+npc	605001	c7137	71370001	71379000	Skittish Wolf - Ariandel
+npc	605002	c7137	71370002	71379000	Skittish Wolf - Ariandel
+npc	605010	c7137	71370003	71379000	Skittish Wolf - Ariandel
+npc	605011	c7137	71370004	71379000	Skittish Wolf - Ariandel
+npc	605030	c7137	71370005	71379000	Skittish Wolf - Ariandel
+npc	605040	c7137	71370006	71379000	Skittish Wolf - Ariandel
+npc	605050	c7137	71370007	71379000	Skittish Wolf - Ariandel
+chr	c6050	c7137	71370000	71379000	Skittish Wolf - Ariandel
+think	605000	c7137	71379000	Skittish Wolf - Ariandel
+think	605010	c7137	71379010	Skittish Wolf - Ariandel
+think	605020	c7137	71379020	Skittish Wolf - Ariandel
+think	605030	c7137	71379030	Skittish Wolf - Ariandel
+think	605031	c7137	71379031	Skittish Wolf - Ariandel
+think	605032	c7137	71379032	Skittish Wolf - Ariandel
+think	605040	c7137	71379040	Skittish Wolf - Ariandel
+npc	606000	c7138	71380000	71389000	Tree Woman - Ariandel
+npc	606002	c7138	71380001	71389000	Tree Woman - Ariandel
+npc	606005	c7138	71380002	71389000	Tree Woman - Ariandel
+npc	606006	c7138	71380003	71389000	Tree Woman - Ariandel
+chr	c6060	c7138	71380000	71389000	Tree Woman - Ariandel
+think	606000	c7138	71389000	Tree Woman - Ariandel
+think	606001	c7138	71389001	Tree Woman - Ariandel
+think	606002	c7138	71389002	Tree Woman - Ariandel
+think	606010	c7138	71389010	Tree Woman - Ariandel
+npc	607000	c7139	71390000	71399000	Corvian Knight - Rapier - Ariandel
+npc	607001	c7139	71390001	71399000	Corvian Knight - Rapier - Ariandel
+npc	607010	c7139	71390002	71399000	Corvian Knight - Rapier - Ariandel
+chr	c6070	c7139	71390000	71399000	Corvian Knight - Rapier - Ariandel
+think	607000	c7139	71399000	Corvian Knight - Rapier - Ariandel
+think	607001	c7139	71399001	Corvian Knight - Rapier - Ariandel
+think	607002	c7139	71399002	Corvian Knight - Rapier - Ariandel
+think	607010	c7139	71399010	Corvian Knight - Rapier - Ariandel
+think	607012	c7139	71399012	Corvian Knight - Rapier - Ariandel
+npc	608000	c7140	71400000	71409000	Corvian Villager - Ariandel
+npc	608005	c7140	71400001	71409000	Corvian Villager - Ariandel
+npc	608006	c7140	71400002	71409000	Corvian Villager - Ariandel
+npc	608008	c7140	71400003	71409000	Corvian Villager - Ariandel
+npc	608009	c7140	71400004	71409000	Corvian Villager - Ariandel
+npc	608010	c7140	71400005	71409000	Corvian Villager - Ariandel
+npc	608011	c7140	71400006	71409000	Corvian Villager - Ariandel
+npc	608020	c7140	71400007	71409000	Corvian Villager - Ariandel
+npc	608030	c7140	71400008	71409000	Corvian Villager - Ariandel
+chr	c6080	c7140	71400000	71409000	Corvian Villager - Ariandel
+think	608000	c7140	71409000	Corvian Villager - Ariandel
+think	608001	c7140	71409001	Corvian Villager - Ariandel
+think	608002	c7140	71409002	Corvian Villager - Ariandel
+think	608003	c7140	71409003	Corvian Villager - Ariandel
+think	608005	c7140	71409005	Corvian Villager - Ariandel
+think	608006	c7140	71409006	Corvian Villager - Ariandel
+think	608010	c7140	71409010	Corvian Villager - Ariandel
+think	608011	c7140	71409011	Corvian Villager - Ariandel
+think	608015	c7140	71409015	Corvian Villager - Ariandel
+think	608020	c7140	71409020	Corvian Villager - Ariandel
+npc	608100	c7141	71410000	71419000	Corvian Villager - Vomit - Ariandel
+npc	608105	c7141	71410001	71419000	Corvian Villager - Vomit - Ariandel
+npc	608110	c7141	71410002	71419000	Corvian Villager - Vomit - Ariandel
+chr	c6081	c7141	71410000	71419000	Corvian Villager - Vomit - Ariandel
+think	608100	c7141	71419000	Corvian Villager - Vomit - Ariandel
+think	608101	c7141	71419001	Corvian Villager - Vomit - Ariandel
+think	608102	c7141	71419002	Corvian Villager - Vomit - Ariandel
+think	608105	c7141	71419005	Corvian Villager - Vomit - Ariandel
+npc	609000	c7142	71420000	71429000	Giant Fly - Ariandel
+npc	609001	c7142	71420001	71429000	Giant Fly - Ariandel
+npc	609002	c7142	71420002	71429000	Giant Fly - Ariandel
+chr	c6090	c7142	71420000	71429000	Giant Fly - Ariandel
+think	609000	c7142	71429000	Giant Fly - Ariandel
+npc	610000	c7143	71430000	71439000	Millwood Knight - Earthseeker - Ariandel
+npc	610010	c7143	71430001	71439000	Millwood Knight - Earthseeker - Ariandel
+npc	610015	c7143	71430002	71439000	Millwood Knight - Earthseeker - Ariandel
+npc	610020	c7143	71430003	71439000	Millwood Knight - Earthseeker - Ariandel
+npc	610025	c7143	71430004	71439000	Millwood Knight - Earthseeker - Ariandel
+npc	610030	c7143	71430005	71439000	Millwood Knight - Earthseeker - Ariandel
+npc	610032	c7143	71430006	71439000	Millwood Knight - Earthseeker - Ariandel
+npc	610034	c7143	71430007	71439000	Millwood Knight - Earthseeker - Ariandel
+npc	610036	c7143	71430008	71439000	Millwood Knight - Earthseeker - Ariandel
+npc	610041	c7143	71430009	71439000	Millwood Knight - Earthseeker - Ariandel
+npc	610043	c7143	71430010	71439000	Millwood Knight - Earthseeker - Ariandel
+npc	610044	c7143	71430011	71439000	Millwood Knight - Earthseeker - Ariandel
+npc	610046	c7143	71430012	71439000	Millwood Knight - Earthseeker - Ariandel
+chr	c6100	c7143	71430000	71439000	Millwood Knight - Earthseeker - Ariandel
+think	610000	c7143	71439000	Millwood Knight - Earthseeker - Ariandel
+think	610010	c7143	71439010	Millwood Knight - Earthseeker - Ariandel
+think	610011	c7143	71439011	Millwood Knight - Earthseeker - Ariandel
+think	610020	c7143	71439020	Millwood Knight - Earthseeker - Ariandel
+think	610021	c7143	71439021	Millwood Knight - Earthseeker - Ariandel
+think	610030	c7143	71439030	Millwood Knight - Earthseeker - Ariandel
+think	610031	c7143	71439031	Millwood Knight - Earthseeker - Ariandel
+think	610032	c7143	71439032	Millwood Knight - Earthseeker - Ariandel
+think	610033	c7143	71439033	Millwood Knight - Earthseeker - Ariandel
+think	610034	c7143	71439034	Millwood Knight - Earthseeker - Ariandel
+think	610035	c7143	71439035	Millwood Knight - Earthseeker - Ariandel
+npc	612000	c7144	71440000	43530000	Painting Woman - Loft - Ariandel
+chr	c6120	c7144	71440000	43530000	Painting Woman - Loft - Ariandel
+npc	612100	c7145	71450000	25000050	Painting Woman - Table - Ariandel
+chr	c6121	c7145	71450000	25000050	Painting Woman - Table - Ariandel
+npc	613000	c7146	71460000	71469000	Great Crab - Ariandel
+chr	c6130	c7146	71460000	71469000	Great Crab - Ariandel
+think	613000	c7146	71469000	Great Crab - Ariandel
+npc	620000	c7147	71470000	71479000	Slave Knight Gael - Main
+chr	c6200	c7147	71470000	71479000	Slave Knight Gael - Main
+think	620000	c7147	71479000	Slave Knight Gael - Main
+npc	620100	c7148	71480000	71489000	Slave Knight Gael
+chr	c6201	c7148	71480000	71489000	Slave Knight Gael
+think	620100	c7148	71489000	Slave Knight Gael
+npc	621000	c7149	71490000	71499000	Darkeater Midir - Bridge Encounter
+chr	c6210	c7149	71490000	71499000	Darkeater Midir - Bridge Encounter
+think	621000	c7149	71499000	Darkeater Midir - Bridge Encounter
+think	621010	c7149	71499010	Darkeater Midir - Bridge Encounter
+npc	621100	c7150	71500000	71509000	Darkeater Midir
+chr	c6211	c7150	71500000	71509000	Darkeater Midir
+think	621100	c7150	71509000	Darkeater Midir
+npc	623000	c7151	71510000	71519000	Murkman - Staff - Dreg Heap
+npc	623003	c7151	71510001	71519000	Murkman - Staff - Dreg Heap
+npc	623005	c7151	71510002	71519000	Murkman - Staff - Dreg Heap
+npc	623006	c7151	71510003	71519000	Murkman - Staff - Dreg Heap
+npc	623010	c7151	71510004	71519000	Murkman - Staff - Dreg Heap
+npc	623011	c7151	71510005	71519000	Murkman - Staff - Dreg Heap
+npc	623012	c7151	71510006	71519000	Murkman - Staff - Dreg Heap
+npc	623013	c7151	71510007	71519000	Murkman - Staff - Dreg Heap
+npc	623032	c7151	71510008	71519000	Murkman - Staff - Dreg Heap
+npc	623034	c7151	71510009	71519000	Murkman - Staff - Dreg Heap
+chr	c6230	c7151	71510000	71519000	Murkman - Staff - Dreg Heap
+think	623000	c7151	71519000	Murkman - Staff - Dreg Heap
+think	623001	c7151	71519001	Murkman - Staff - Dreg Heap
+think	623002	c7151	71519002	Murkman - Staff - Dreg Heap
+think	623003	c7151	71519003	Murkman - Staff - Dreg Heap
+think	623004	c7151	71519004	Murkman - Staff - Dreg Heap
+npc	623100	c7152	71520000	71529000	Crawling Murkman - Harpe - Dreg Heap
+npc	623102	c7152	71520001	71529000	Crawling Murkman - Harpe - Dreg Heap
+npc	623103	c7152	71520002	71529000	Crawling Murkman - Harpe - Dreg Heap
+npc	623120	c7152	71520003	71529000	Crawling Murkman - Harpe - Dreg Heap
+npc	623122	c7152	71520004	71529000	Crawling Murkman - Harpe - Dreg Heap
+npc	623123	c7152	71520005	71529000	Crawling Murkman - Harpe - Dreg Heap
+npc	623125	c7152	71520006	71529000	Crawling Murkman - Harpe - Dreg Heap
+chr	c6231	c7152	71520000	71529000	Crawling Murkman - Harpe - Dreg Heap
+think	623100	c7152	71529000	Crawling Murkman - Harpe - Dreg Heap
+think	623101	c7152	71529001	Crawling Murkman - Harpe - Dreg Heap
+think	623104	c7152	71529004	Crawling Murkman - Harpe - Dreg Heap
+npc	623200	c7153	71530000	71539000	Murkman Spirit - Dreg Heap
+npc	623201	c7153	71530001	71539000	Murkman Spirit - Dreg Heap
+chr	c6232	c7153	71530000	71539000	Murkman Spirit - Dreg Heap
+think	623200	c7153	71539000	Murkman Spirit - Dreg Heap
+npc	624000	c7154	71540000	71549000	Pilgrim Pulpa - Path - Dreg Heap
+npc	624001	c7154	71540001	71549000	Pilgrim Pulpa - Path - Dreg Heap
+npc	624002	c7154	71540002	71549000	Pilgrim Pulpa - Path - Dreg Heap
+chr	c6240	c7154	71540000	71549000	Pilgrim Pulpa - Path - Dreg Heap
+think	624000	c7154	71549000	Pilgrim Pulpa - Path - Dreg Heap
+npc	625000	c7155	71550000	71559000	Pilgrim Angel - Dreg Heap
+npc	625001	c7155	71550001	71559000	Pilgrim Angel - Dreg Heap
+npc	625002	c7155	71550002	71559000	Pilgrim Angel - Dreg Heap
+npc	625003	c7155	71550003	71559000	Pilgrim Angel - Dreg Heap
+chr	c6250	c7155	71550000	71559000	Pilgrim Angel - Dreg Heap
+think	625000	c7155	71559000	Pilgrim Angel - Dreg Heap
+think	625001	c7155	71559001	Pilgrim Angel - Dreg Heap
+think	625002	c7155	71559002	Pilgrim Angel - Dreg Heap
+think	625003	c7155	71559003	Pilgrim Angel - Dreg Heap
+npc	626000	c7156	71560000	71569000	Ringed Knight - Straight Sword and Shield - Ringed City
+npc	626005	c7156	71560001	71569000	Ringed Knight - Straight Sword and Shield - Ringed City
+npc	626010	c7156	71560002	71569000	Ringed Knight - Straight Sword and Shield - Ringed City
+npc	626015	c7156	71560003	71569000	Ringed Knight - Straight Sword and Shield - Ringed City
+npc	626020	c7156	71560004	71569000	Ringed Knight - Straight Sword and Shield - Ringed City
+npc	626120	c7156	71560005	71569000	Ringed Knight - Straight Sword and Shield - Ringed City
+chr	c6260	c7156	71560000	71569000	Ringed Knight - Straight Sword and Shield - Ringed City
+think	626000	c7156	71569000	Ringed Knight - Straight Sword and Shield - Ringed City
+think	626001	c7156	71569001	Ringed Knight - Straight Sword and Shield - Ringed City
+think	626002	c7156	71569002	Ringed Knight - Straight Sword and Shield - Ringed City
+think	626005	c7156	71569005	Ringed Knight - Straight Sword and Shield - Ringed City
+think	626010	c7156	71569010	Ringed Knight - Straight Sword and Shield - Ringed City
+think	626015	c7156	71569015	Ringed Knight - Straight Sword and Shield - Ringed City
+think	626020	c7156	71569020	Ringed Knight - Straight Sword and Shield - Ringed City
+think	626021	c7156	71569021	Ringed Knight - Straight Sword and Shield - Ringed City
+npc	627000	c7157	71570000	71579000	Hollow Vagabond - Ringed City
+npc	627002	c7157	71570001	71579000	Hollow Vagabond - Ringed City
+npc	627003	c7157	71570002	71579000	Hollow Vagabond - Ringed City
+npc	627010	c7157	71570003	71579000	Hollow Vagabond - Ringed City
+npc	627020	c7157	71570004	71579000	Hollow Vagabond - Ringed City
+npc	627040	c7157	71570005	71579000	Hollow Vagabond - Ringed City
+npc	627041	c7157	71570006	71579000	Hollow Vagabond - Ringed City
+npc	627042	c7157	71570007	71579000	Hollow Vagabond - Ringed City
+npc	627043	c7157	71570008	71579000	Hollow Vagabond - Ringed City
+npc	627050	c7157	71570009	71579000	Hollow Vagabond - Ringed City
+chr	c6270	c7157	71570000	71579000	Hollow Vagabond - Ringed City
+think	627000	c7157	71579000	Hollow Vagabond - Ringed City
+think	627001	c7157	71579001	Hollow Vagabond - Ringed City
+think	627002	c7157	71579002	Hollow Vagabond - Ringed City
+npc	628000	c7158	71580000	71589000	Judicator - Ringed City
+npc	628010	c7158	71580001	71589000	Judicator - Ringed City
+npc	628020	c7158	71580002	71589000	Judicator - Ringed City
+npc	628090	c7158	71580003	71589000	Judicator - Ringed City
+chr	c6280	c7158	71580000	71589000	Judicator - Ringed City
+think	628000	c7158	71589000	Judicator - Ringed City
+think	628010	c7158	71589010	Judicator - Ringed City
+think	628020	c7158	71589020	Judicator - Ringed City
+think	628090	c7158	71589090	Judicator - Ringed City
+npc	628100	c1000	71590000	1	Judicator - Dummy Entity
+npc	628101	c1000	71590001	1	Judicator - Dummy Entity
+chr	c6281	c1000	71590000	1	Judicator - Dummy Entity
+npc	629000	c7160	71600000	71609000	Hollow Cleric - Ringed City
+npc	629001	c7160	71600001	71609000	Hollow Cleric - Ringed City
+npc	629010	c7160	71600002	71609000	Hollow Cleric - Ringed City
+chr	c6290	c7160	71600000	71609000	Hollow Cleric - Ringed City
+think	629000	c7160	71609000	Hollow Cleric - Ringed City
+think	629001	c7160	71609001	Hollow Cleric - Ringed City
+think	629002	c7160	71609002	Hollow Cleric - Ringed City
+think	629003	c7160	71609003	Hollow Cleric - Ringed City
+think	629004	c7160	71609004	Hollow Cleric - Ringed City
+npc	630000	c7161	71610000	71619000	Mad Pilgrim - No Crown - Ringed City
+npc	630001	c7161	71610001	71619000	Mad Pilgrim - No Crown - Ringed City
+chr	c6300	c7161	71610000	71619000	Mad Pilgrim - No Crown - Ringed City
+think	630000	c7161	71619000	Mad Pilgrim - No Crown - Ringed City
+npc	631000	c7162	71620000	39700000	Filianore - Alive
+npc	631001	c7162	71620001	39700000	Filianore - Alive
+chr	c6310	c7162	71620000	39700000	Filianore - Alive
+npc	632000	c7163	71630000	71639000	Harald Knight - Cloak
+npc	632001	c7163	71630001	71639000	Harald Knight - Cloak
+chr	c6320	c7163	71630000	71639000	Harald Knight - Cloak
+think	632000	c7163	71639000	Harald Knight - Cloak
+think	632001	c7163	71639001	Harald Knight - Cloak
+think	632002	c7163	71639002	Harald Knight - Cloak
+think	632010	c7163	71639010	Harald Knight - Cloak
+npc	633000	c7164	71640000	71649000	Big Locust
+npc	633001	c7164	71640001	71649000	Big Locust
+npc	633090	c7164	71640002	71649000	Big Locust
+chr	c6330	c7164	71640000	71649000	Big Locust
+think	633000	c7164	71649000	Big Locust
+think	633001	c7164	71649001	Big Locust
+think	633002	c7164	71649002	Big Locust
+think	633010	c7164	71649010	Big Locust
+npc	633100	c7165	71650000	71659000	Small Locust
+npc	633101	c7165	71650001	71659000	Small Locust
+npc	633111	c7165	71650002	71659000	Small Locust
+chr	c6331	c7165	71650000	71659000	Small Locust
+think	633100	c7165	71659000	Small Locust
+think	633101	c7165	71659001	Small Locust
+think	633110	c7165	71659010	Small Locust
+think	633111	c7165	71659011	Small Locust
+think	633112	c7165	71659012	Small Locust
+unseen	c0100				Patrol Leader - Collective Patrol
+unseen	c1000				Patrol Leader - Millwood Knights in Tower
+unseen	c3071				Demon Cleric - Orb
+unseen	c5021				Demon Prince - Dummy Entity - Orb
+unseen	c5022				Demon Prince - Dummy Entity - Orb
+unseen	c5251				Lothric, Younger Prince
+unseen	c6281				Judicator - Dummy Entity
