@@ -599,7 +599,7 @@ public sealed class EventPort
                 Stats.Notes.Add($"flag range {s}-{en}: couldn't be placed together (some of its flags already have numbers)");
         foreach (var ((ds3, er), ranges) in local.OrderBy(l => l.Key.Item1.ToString(), StringComparer.Ordinal))
             foreach (var (s, en) in Join(ranges))
-                if (!MapFlags.RangeKept(ds3, er, s, en) && _flags.LocalRange(s, en) < 0)
+                if (!MapFlags.RangeKept(ds3, er, s, en) && MapFlags.PlaceRange(_flags, s, en) < 0)
                     Stats.Notes.Add($"flag range {s}-{en}: couldn't be placed together (some of its flags already have numbers)");
         foreach (var (script, eventSlots) in _learned)
             if (eventSlots)
@@ -642,7 +642,7 @@ public sealed class EventPort
             var (ds3, er) = owners[0];
             if (callee < ds3.Ds3FlagBase || callee + last >= ds3.Ds3FlagBase + 10_000 || MapFlags.RangeKept(ds3, er, callee, callee + last))
                 continue;
-            if (_flags.LocalRange(callee, callee + last) < 0)
+            if (MapFlags.PlaceRange(_flags, callee, callee + last) < 0)
                 Stats.Notes.Add($"event {callee}: its {last + 1} slot flags couldn't be placed together (some already have numbers)");
             else
                 Stats.EventSlotRanges++;

@@ -63,8 +63,31 @@ public static partial class MapPortChecks
         fresh.LocalFlag(99_999_999); // something already took the first saved number
         slotted.Learn(script);
         var first = slotted.Move(painted.Ds3FlagBase + 5200, EventPort.Kind.Event);
-        Expect(DarkSign.Core.Preflight.JortPobLayout(first) == "saved" && Enumerable.Range(0, 4).All(i => slotted.Move(painted.Ds3FlagBase + 5200 + i, EventPort.Kind.Flag) == first + i),
+        // 5200 is one of DS3's reset-on-load numbers (5xxx), so the event and its slot flags stay reset-on-load.
+        Expect(DarkSign.Core.Preflight.JortPobLayout(first) == "temporary" && Enumerable.Range(0, 4).All(i => slotted.Move(painted.Ds3FlagBase + 5200 + i, EventPort.Kind.Flag) == first + i),
             $"slot flags of event {painted.Ds3FlagBase + 5200} follow it ({first}); {slotted.Stats.EventSlotRanges} ranges");
+        // DS3 clears a map's 5xxx flags on every load (a fight's entry flag, its 5xxx events' run-once flags). In a slot
+        // whose blocks the game doesn't keep they took saved numbers up to 1.0.863: a fight's state outlived death and
+        // reload, and a 5xxx event that had ended once never ran again. Saved flags (0xxx) of the same map stay saved.
+        var temps = new FlagMap();
+        long entryFlag = painted.Ds3FlagBase + 5805, defeatedFlag = painted.Ds3FlagBase + 800;
+        var seeded = temps.LocalFlag(entryFlag); // an earlier table (the seed) gave it a saved number
+        var entryMoved = MapFlags.Move(temps, painted, slot, entryFlag);
+        Expect(DarkSign.Core.Preflight.JortPobLayout(seeded) == "saved" && DarkSign.Core.Preflight.JortPobLayout(entryMoved) == "temporary"
+               && MapFlags.Move(temps, painted, slot, entryFlag) == entryMoved && FlagMap.IsTempSlot(entryMoved) && temps.TempUsed == 1,
+            $"a DS3 reset-on-load flag (5805) of a slot with no kept blocks is reset on load here too ({seeded} -> {entryMoved})");
+        Expect(DarkSign.Core.Preflight.JortPobLayout(MapFlags.Move(temps, painted, slot, defeatedFlag)) == "saved", "the defeated flag (0800) stays saved");
+        Expect(MapFlags.Move(temps, Ds3Id, ErId, Ds3Id.Ds3FlagBase + 5805) == ErId.EntityBase + 5805, "a kept slot's 5805 stays in the slot's own block");
+        Expect(Enumerable.Range(0, temps.TempCapacity).Select(FlagMap.TempSlot).All(f => DarkSign.Core.Preflight.JortPobLayout(f) == "temporary")
+               && Enumerable.Range(0, temps.TempCapacity).Select(FlagMap.TempSlot).Distinct().Count() == temps.TempCapacity,
+            "every reset-on-load slot is unique and in JortPob's reset-on-load ranges (2000-2999, 5000-5999)");
+        // A batch the scripts set together: all 5xxx -> consecutive reset-on-load numbers; one that also holds saved flags stays saved.
+        var r1 = MapFlags.PlaceRange(temps, painted.Ds3FlagBase + 5820, painted.Ds3FlagBase + 5839);
+        var r2 = MapFlags.PlaceRange(temps, painted.Ds3FlagBase + 4990, painted.Ds3FlagBase + 5010);
+        Expect(FlagMap.IsTempSlot(r1) && FlagMap.IsTempSlot(r1 + 19) && MapFlags.Move(temps, painted, slot, painted.Ds3FlagBase + 5839) == r1 + 19,
+            $"a range of reset-on-load flags stays together in the reset-on-load ranges ({r1})");
+        Expect(DarkSign.Core.Preflight.JortPobLayout(r2) == "saved" && MapFlags.Move(temps, painted, slot, painted.Ds3FlagBase + 5010) == r2 + 20,
+            $"a range that also holds saved flags keeps its saved numbers ({r2})");
         var converted = slotted.Convert(script, EMEVD.Game.Sekiro, id => id is 0 or 50 ? id : slotted.Move(id, EventPort.Kind.Event));
         Expect(converted.Events[0].Instructions.All(i => BitConverter.ToUInt32(i.ArgData, 4) == first), "InitializeEvent starts the moved event");
     }

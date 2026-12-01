@@ -47,6 +47,95 @@ public sealed class FlagMap
 
     private int _nextLocal;
 
+    /// <summary>
+    /// DS3's reset-on-load flags (map-local 5000-5999: a fight's entry flag, the run-once flags of the map's 5xxx
+    /// events) of a ported map whose blocks the game doesn't keep get numbers in JortPob's reset-on-load ranges of the
+    /// same tiles, 2000-2999 and 5000-5999 (2000 a tile, 18000 in all). Up to 1.0.863 they took saved numbers like the
+    /// map's other flags, so on 13 of the 16 maps a fight's state outlived the death or reload that clears it in DS3,
+    /// and a 5xxx event that had once ended never ran again.
+    /// </summary>
+    public const int TempPerTile = 2000;
+    public int TempCapacity => Tiles * TempPerTile;
+
+    public static long TempSlot(int n)
+    {
+        int k = n % TempPerTile;
+        return FirstTile + n / TempPerTile * TileStep + (k < 1000 ? 2000 + k : 5000 + (k - 1000));
+    }
+
+    /// <summary>Whether an Elden Ring flag is one of the reset-on-load numbers <see cref="TempSlot"/> hands out.</summary>
+    public static bool IsTempSlot(long er) =>
+        er >= FirstTile && er < FirstTile + Tiles * TileStep && (er - FirstTile) % TileStep is (>= 2000 and < 3000) or (>= 5000 and < 6000);
+
+    /// <summary>Whether a DS3 flag is one its engine clears on every load: a map flag (1AABLLLL) with LLLL in 5000-5999.</summary>
+    public static bool IsDs3Temp(long ds3) => ds3 >= 10_000_000 && ds3 % 10_000 is >= 5000 and < 6000;
+
+    /// <summary>A block's last number: the F1 menu's flag check turns it on and off at every load (FlagAlloc.ProbeLines).</summary>
+    private static bool IsProbe(long er) => er % 1000 == 999;
+
+    private int _nextTemp;
+    /// <summary>Flags placed as part of a range this run: they keep the range's numbers whatever kind they are.</summary>
+    private readonly HashSet<long> _inRange = new();
+
+    /// <summary>How many reset-on-load numbers ported maps' DS3 reset-on-load flags and events took.</summary>
+    public int TempUsed => _flags.Values.Count(IsTempSlot);
+
+    /// <summary>
+    /// The reset-on-load Elden Ring flag for a ported map's DS3 reset-on-load flag. A number from an earlier table (the
+    /// seed's saved one) is replaced: nothing a save holds for such a flag is meant to be read back. A flag placed in
+    /// a range that also holds saved flags keeps the range's number. Null once the ranges are full.
+    /// </summary>
+    public long? TryTempFlag(long ds3)
+    {
+        if (_flags.TryGetValue(ds3, out var er) && (IsTempSlot(er) || _inRange.Contains(ds3)))
+            return er;
+        while (_nextTemp < TempCapacity && (_used.Contains(TempSlot(_nextTemp)) || IsProbe(TempSlot(_nextTemp))))
+            _nextTemp++;
+        if (_nextTemp >= TempCapacity)
+        {
+            TempOverflow++;
+            return null;
+        }
+        var taken = TempSlot(_nextTemp++);
+        _used.Add(taken);
+        return _flags[ds3] = taken;
+    }
+
+    /// <summary>DS3 reset-on-load flags that found no room in the reset-on-load ranges (they keep a saved number).</summary>
+    public int TempOverflow { get; private set; }
+
+    /// <summary>
+    /// A range of a ported map's DS3 reset-on-load flags (a 5xxx event's slot flags, a batch the scripts set together):
+    /// consecutive reset-on-load numbers, replacing numbers an earlier table gave them. -1 when there is no room.
+    /// </summary>
+    public long TempRange(long start, long end)
+    {
+        int count = (int)(end - start + 1);
+        if (start <= 0 || count <= 0 || count > PerTile)
+            return -1;
+        if (_flags.TryGetValue(start, out var first) && IsTempSlot(first)
+            && Enumerable.Range(0, count).All(i => _flags.TryGetValue(start + i, out var v) && v == first + i))
+        {
+            for (int i = 0; i < count; i++)
+                _inRange.Add(start + i);
+            return first;
+        }
+        int n = _nextTemp;
+        while (n + count <= TempCapacity && (n % PerTile + count > PerTile || Enumerable.Range(n, count).Any(i => _used.Contains(TempSlot(i)) || IsProbe(TempSlot(i)))))
+            n++;
+        if (n + count > TempCapacity)
+            return -1;
+        for (int i = 0; i < count; i++)
+        {
+            _flags[start + i] = TempSlot(n + i);
+            _used.Add(TempSlot(n + i));
+            _inRange.Add(start + i);
+        }
+        if (n == _nextTemp)
+            _nextTemp += count;
+        return TempSlot(n);
+    }
+
     /// <summary>The Elden Ring flag for a DS3 global flag (a new one the first time).</summary>
     public long Flag(long ds3) => Take(ds3, FlagSlot, Capacity, ref _nextFlag);
 
@@ -105,7 +194,13 @@ public sealed class FlagMap
         if (start <= 0 || end < start)
             return -1;
         if (_flags.TryGetValue(start, out var first))
-            return Enumerable.Range(0, (int)(end - start + 1)).All(i => _flags.TryGetValue(start + i, out var v) && v == first + i) ? first : -1;
+        {
+            if (!Enumerable.Range(0, (int)(end - start + 1)).All(i => _flags.TryGetValue(start + i, out var v) && v == first + i))
+                return -1;
+            for (long f = start; f <= end; f++)
+                _inRange.Add(f);
+            return first;
+        }
         int count = (int)(end - start + 1);
         if (count > PerTile)
             return -1;
@@ -122,6 +217,7 @@ public sealed class FlagMap
                 return -1;
             _flags[start + i] = slot(n + i);
             _used.Add(slot(n + i));
+            _inRange.Add(start + i);
         }
         if (n == next)
             next += count;
