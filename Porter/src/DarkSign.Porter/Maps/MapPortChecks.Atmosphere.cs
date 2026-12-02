@@ -17,6 +17,7 @@ public static partial class MapPortChecks
         yield return ("atmosphere: the slot's gparam takes DS3's sun and fog colours, Stormveil's fog amounts, no colour grading", Atmosphere);
         yield return ("atmosphere: the sun's direction turns with DS3's map offset, like the map's lamps and baked light", SunTurned);
         yield return ("light sets: parts name Elden Ring's sets (one set lights the whole frame; DS3's per-part sets flickered), and the draw params write any DS3 set something names", LightSets);
+        yield return ("places: a DS3 place file is its base file with the variant's values over it (Midir's cave kept no light set 2 and drew black)", PlaceMerge);
     }
 
     /// <summary>
@@ -218,6 +219,47 @@ public static partial class MapPortChecks
         var g = new GPARAM.Group(name + " ParamEditor", name);
         g.Params.AddRange(ps);
         return g;
+    }
+
+    /// <summary>
+    /// m51_00_0200 (Darkeater Midir's cave) holds light set 100 and a blue fog 0 only. Laid over m51_00_0000 the place
+    /// keeps sets 0 and 2 from the base file, takes the variant's set 100 and fog 0, keeps the base file's fog row 2,
+    /// and an empty variant group changes nothing.
+    /// </summary>
+    private static void PlaceMerge()
+    {
+        static GPARAM.Param D(string name, GPARAM.ParamType type, params (int Id, object Value)[] values)
+        {
+            var p = new GPARAM.Param(name, name, type);
+            foreach (var (id, v) in values)
+            {
+                p.Values.Add(v);
+                p.ValueIDs.Add(id);
+            }
+            return p;
+        }
+        var baseFile = new GPARAM { Game = GPARAM.GPGame.DarkSouls3 };
+        baseFile.Groups.Add(G("LightSet",
+            D("Directional Light DiffColor0", GPARAM.ParamType.Float4, (0, new Vector4(0.94f, 0.91f, 0.69f, 2)), (2, new Vector4(0.35f, 0.78f, 1, 0)), (100, new Vector4(1, 0.97f, 0.92f, 1.8f)))));
+        baseFile.Groups[0].Comments.AddRange(["MAP_メイン:Outside", "闇ドラゴンエリア", "キャラ_メイン"]);
+        baseFile.Groups.Add(G("FogParamEditor",
+            D("Fog-Color", GPARAM.ParamType.Float4, (0, new Vector4(0.6f, 0.6f, 0.51f, 0.13f)), (2, new Vector4(0.2f, 0.31f, 0.37f, 0.65f)))));
+        baseFile.Groups.Add(G("Env Map:Editor", D("Env Map: ColorScale", GPARAM.ParamType.Float, (100, 1f))));
+        var variant = new GPARAM { Game = GPARAM.GPGame.DarkSouls3 };
+        variant.Groups.Add(G("LightSet",
+            D("Directional Light DiffColor0", GPARAM.ParamType.Float4, (100, new Vector4(0.8f, 0.91f, 1, 0.5f)), (150, new Vector4(1, 1, 1, 0.2f)))));
+        variant.Groups.Add(G("FogParamEditor",
+            D("Fog-Color", GPARAM.ParamType.Float4, (0, new Vector4(0.12f, 0.24f, 0.39f, 0.8f)))));
+        variant.Groups.Add(G("Env Map:Editor", D("Env Map: ColorScale", GPARAM.ParamType.Float)));
+
+        var merged = MapAtmosphere.MergePlace(baseFile, variant);
+        var light = MapAtmosphere.Group(merged, "LightSet")!.Params[0];
+        Expect(light.ValueIDs.SequenceEqual([0, 2, 100, 150]), $"the place keeps the base file's sets 0 and 2 and adds the variant's 150 in order ({string.Join(",", light.ValueIDs)})");
+        Expect(((Vector4)light.Values[2]).W == 0.5f && ((Vector4)light.Values[1]).Z == 1, "the variant's set 100 replaces the base file's; set 2 stays DS3's");
+        Expect(MapAtmosphere.Group(merged, "LightSet")!.Comments.Count == 4, "the set names follow the added ID");
+        var fog = MapAtmosphere.Group(merged, "FogParamEditor")!.Params[0];
+        Expect(((Vector4)fog.Values[0]).W == 0.8f && ((Vector4)fog.Values[1]).W == 0.65f, "the variant's fog 0 replaces the base file's; fog row 2 stays");
+        Expect(MapAtmosphere.Group(merged, "Env Map:Editor")!.Params[0].Values.Count == 1, "an empty variant group changes nothing");
     }
 
     private static void LightSets()
