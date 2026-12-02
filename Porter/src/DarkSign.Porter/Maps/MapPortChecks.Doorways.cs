@@ -85,6 +85,23 @@ public static partial class MapPortChecks
         Expect(mp.Rooms.SequenceEqual(["h012100"]), "the room is reported: " + string.Join(",", mp.Rooms));
         var check = MapConnectDisplay.Verify(maps, plan);
         Expect(check.HiddenButShown == 0, $"{check.HiddenButShown} cells hide what DS3 shows: {string.Join(" | ", check.WronglyHidden)}");
+
+        // A6 (1.0.894): Midir on the room collision was never switched on; with no collision named he fought. Characters on
+        // a room collision name none; others keep theirs, and the room collision keeps only its room bit.
+        var arena = new MSBE();
+        var room = new MSBE.Part.Collision { Name = "h012100", ModelName = "h012100" };
+        var city = new MSBE.Part.Collision { Name = "h001000", ModelName = "h001000" };
+        arena.Parts.Collisions.Add(room);
+        arena.Parts.Collisions.Add(city);
+        var midir = new MSBE.Part.Enemy { Name = "c7150_9000", CollisionPartName = "h012100" };
+        var knight = new MSBE.Part.Enemy { Name = "c1100_0000", CollisionPartName = "h001000" };
+        arena.Parts.Enemies.Add(midir);
+        arena.Parts.Enemies.Add(knight);
+        MapConnectDisplay.Apply(arena, mp);
+        Expect(midir.CollisionPartName == "" && knight.CollisionPartName == "h001000",
+            $"the character on the room names no collision, others keep theirs ({midir.CollisionPartName}/{knight.CollisionPartName})");
+        Expect(mp.RoomCharactersFreed.Count == 1 && mp.RoomCharactersFreed[0].StartsWith("c7150_9000"), "the freed character is reported: " + string.Join(",", mp.RoomCharactersFreed));
+        Expect(MapDrawGroups.Display(room.Unk1).ToArray().SequenceEqual(mp.CollisionDisplay["h012100"]), "the room collision still shows only what DS3 shows from it");
     }
 
     /// <summary>

@@ -77,6 +77,9 @@ public static class MapConnectDisplay
         public (int Numbered, int StandIns, int Connects) Numbers { get; set; }
         /// <summary>Collisions that show only what DS3 shows from them (a backdrop is drawn from them).</summary>
         public List<string> Rooms { get; } = [];
+
+        /// <summary>What <see cref="Apply"/> wrote: characters that stood on a room collision and now name none (<see cref="FreeRoomCharacters"/>).</summary>
+        public List<string> RoomCharactersFreed { get; } = [];
     }
 
     public sealed record Plan(Dictionary<MapId, MapPlan> Maps, List<string> Notes);
@@ -390,7 +393,34 @@ public static class MapConnectDisplay
             }
         msb.Parts.ConnectCollisions.RemoveAll(IsNothingConnect);
         plan.Numbers = LinkCollisionNumbers(msb, plan);
+        FreeRoomCharacters(msb, plan);
         return (pieces, collisions, connects);
+    }
+
+    /// <summary>
+    /// Characters standing on a room collision name no collision. Why (1.0.863-1.0.894, Darkeater Midir): Midir
+    /// (c7150_9000) stands on his arena's room collision h012100, which shows only its room bit. His wake script ran
+    /// (bar, music, flags), but he was never drawn, could not be locked on and never attacked. Game test A6 on 1.0.894:
+    /// giving the room collisions the own bit drew him but left him frozen in one pose; leaving the room bits alone and
+    /// emptying only his CollisionPartName gave the whole fight (breath, beam, bite). So a character tied to a room
+    /// collision is kept switched off by it, and one tied to none is not. Done for every character on every room of
+    /// every map (Midir, the Old Demon King, the Smouldering Lake and Farron mobs on room collisions); the rooms still
+    /// hide what DS3 hides there.
+    /// </summary>
+    public static int FreeRoomCharacters(MSBE msb, MapPlan plan)
+    {
+        if (plan.Rooms.Count == 0)
+            return 0;
+        var rooms = new HashSet<string>(plan.Rooms, StringComparer.Ordinal);
+        int freed = 0;
+        foreach (var e in msb.Parts.Enemies)
+            if (!string.IsNullOrEmpty(e.CollisionPartName) && rooms.Contains(e.CollisionPartName))
+            {
+                plan.RoomCharactersFreed.Add($"{e.Name} (was on {e.CollisionPartName})");
+                e.CollisionPartName = "";
+                freed++;
+            }
+        return freed;
     }
 
     /// <summary>
