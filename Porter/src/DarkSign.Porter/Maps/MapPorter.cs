@@ -1582,7 +1582,8 @@ public static class MapPorter
                       + (clashes.Count > 0 ? $" ({string.Join(", ", clashes.Take(6))})" : "") + "; "
                       + $"{d.Floor.Count:N0} floor cells; {mp.BorderHidden.Count} own pieces over a neighbour hidden on its doorways"
                       + (mp.BorderHidden.Count > 0 ? $" ({string.Join(", ", mp.BorderHidden.Keys.Take(12))}{(mp.BorderHidden.Count > 12 ? ", ..." : "")})" : "")
-                      + (mp.Rooms.Count > 0 ? $"; rooms showing only what DS3 shows there (around backdrops {string.Join(", ", d.Backdrops.Keys)}): {string.Join(", ", mp.Rooms)}" : ""));
+                      + (mp.Rooms.Count > 0 ? $"; rooms showing only what DS3 shows there (around backdrops {string.Join(", ", d.Backdrops.Keys)}): {string.Join(", ", mp.Rooms)}" : "")
+                      + (mp.RoomCharactersFreed.Count > 0 ? $"; {mp.RoomCharactersFreed.Count} characters on a room collision now name none (kept switched on): {string.Join(", ", mp.RoomCharactersFreed.Take(12))}{(mp.RoomCharactersFreed.Count > 12 ? ", ..." : "")}" : ""));
             foreach (var (piece, over) in mp.BorderHidden.OrderBy(b => b.Key, StringComparer.Ordinal))
                 tsv.Append($"{d.Ds3}\t{d.Er}\t{piece}\t{string.Join(",", over)}\tyes\n");
         }
