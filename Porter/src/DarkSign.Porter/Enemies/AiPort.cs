@@ -266,12 +266,42 @@ public sealed class AiPort
     public HashSet<int> NamedNumbers(int min, int max) => Numbers(_ds3.Select(s => s.Chunk), min, max);
 
     /// <summary>
-    /// Every whole number from <paramref name="min"/> to <paramref name="max"/> that DS3's AI scripts or Elden Ring's
-    /// shared AI scripts name: the move IDs a ported enemy's AI may ask for (<see cref="ChrStandIns"/>).
+    /// The whole numbers one DS3 character's AI may ask for (<see cref="ChrStandIns"/>): those named by the scripts of
+    /// its own NpcThinkParam rows' battle goals and logics, by the non-common scripts those read globals from (one
+    /// script's helper functions in another), by DS3's common AI files and by Elden Ring's shared AI scripts. Up to
+    /// 1.0.851 every DS3 script's numbers counted for every enemy, which names nearly every attack ID (PR #381 left
+    /// out 0-3 moves per enemy).
     /// </summary>
-    public HashSet<int> AskableNumbers(int min, int max)
+    public HashSet<int> AskableFor(int ds3Chr, PARAM ds3Think, int min, int max)
     {
-        var numbers = NamedNumbers(min, max);
+        var scripts = new HashSet<Script>(_ds3.Where(s => s.Common));
+        var own = new List<Script>();
+        foreach (var row in ds3Think.Rows.Where(r => r.ID / 100 == ds3Chr))
+        {
+            int battle = IntCell(row, "battleGoalId"), logic = IntCell(row, "logicId");
+            if (battle > 0)
+            {
+                var names = _ds3Goals.Where(g => (int)g.Value == battle).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+                if ((_ds3.FirstOrDefault(s => s.Defines.Any(names.Contains)) ?? _ds3.FirstOrDefault(s => s.Registers.Any(names.Contains))
+                     ?? _ds3.FirstOrDefault(s => s.Leaf.Equals($"{battle:D6}_battle.lua", StringComparison.OrdinalIgnoreCase))) is { } b)
+                    own.Add(b);
+            }
+            if (logic > 0 && (_ds3.FirstOrDefault(s => s.Leaf.Equals($"{logic:D6}_logic.lua", StringComparison.OrdinalIgnoreCase))
+                              ?? _ds3.FirstOrDefault(s => s.Info.Any(g => g.ID == logic && g.LogicInterrupt))) is { } l)
+                own.Add(l);
+        }
+        // A global many scripts assign (per-file scratch such as Goal) ties no script to another.
+        var assigners = _ds3.SelectMany(s => s.Assigns).GroupBy(n => n, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        var queue = new Queue<Script>(own.Where(scripts.Add));
+        while (queue.Count > 0)
+        {
+            var s = queue.Dequeue();
+            var reads = s.Reads.Where(r => assigners.GetValueOrDefault(r) is > 0 and <= 2).ToHashSet(StringComparer.Ordinal);
+            foreach (var other in _ds3.Where(o => !scripts.Contains(o) && o.Assigns.Overlaps(reads)))
+                if (scripts.Add(other))
+                    queue.Enqueue(other);
+        }
+        var numbers = Numbers(scripts.Select(s => s.Chunk), min, max);
         numbers.UnionWith(_erCommonNumbers.Where(n => n >= min && n <= max));
         return numbers;
     }

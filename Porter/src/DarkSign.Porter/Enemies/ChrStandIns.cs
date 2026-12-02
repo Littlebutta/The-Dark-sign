@@ -30,13 +30,11 @@ namespace DarkSign.Porter.Enemies;
 public static partial class ChrStandIns
 {
     /// <summary>
-    /// The whole numbers DS3's AI scripts and Elden Ring's shared AI scripts name (<see cref="AiPort.AskableNumbers"/>),
-    /// set once DS3's AI is read; null while it isn't (the templates' AI may ask for any template move).
+    /// Per DS3 character with think rows of its own (it thinks with DS3's AI), the whole numbers its AI scripts may ask
+    /// for (<see cref="AiPort.AskableFor"/>); null while DS3's AI isn't read. A character missing here keeps the
+    /// template's AI, which may ask for any template move, so it keeps every stand-in.
     /// </summary>
-    public static IReadOnlySet<int>? Named { get; set; }
-
-    /// <summary>DS3 characters with NpcThinkParam rows of their own (they think with DS3's AI; the rest keep the template's).</summary>
-    public static IReadOnlySet<int> Ds3Thinks { get; set; } = new HashSet<int>();
+    public static IReadOnlyDictionary<int, IReadOnlySet<int>>? Named { get; set; }
 
     [GeneratedRegex(@"^a(\d{3})_(\d{6})$", RegexOptions.IgnoreCase)]
     private static partial Regex ClipName();

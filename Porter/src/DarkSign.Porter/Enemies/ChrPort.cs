@@ -628,8 +628,12 @@ public static partial class ChrPort
                 var aiFamily = ChrMoves.Families.First(f => f.Name == ChrMoves.AiMoveFamily);
                 ChrMoves.AiNamed = ai.NamedNumbers(aiFamily.Min, aiFamily.Max);
                 // Template moves only the AI or a map script asks for by number get no stand-in unless a script names them.
-                ChrStandIns.Named = ai.AskableNumbers(0, 999_999);
-                ChrStandIns.Ds3Thinks = ds3Think.Rows.Select(r => r.ID / 100).ToHashSet();
+                // Each character's own scripts only (AiPort.AskableFor), worked out before the files are built side by side.
+                var askable = new Dictionary<int, IReadOnlySet<int>>();
+                foreach (var chr in plans.Select(p => p.Ds3.Chr).Distinct())
+                    if (ds3Think.Rows.Any(r => r.ID / 100 == chr))
+                        askable[chr] = ai.AskableFor(chr, ds3Think, 0, 999_999);
+                ChrStandIns.Named = askable;
                 // The scripts' SpEffect checks point at the rows the effect port adds (700,000,000 + DS3 ID).
                 if (fx is not null && ctx.LoadParams(PorterGame.DarkSouls3).Get("SpEffectParam") is { } ds3Sp)
                     ai.SpEffectPorted = id => ds3Sp[id] is { } r && !(r.Name ?? "").TrimStart().StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase);
@@ -1963,8 +1967,8 @@ public static partial class ChrPort
         // They are taken out after the TAE merge, so the template's event layouts still count every entry.
         var unasked = new HashSet<(int Section, int Id)>();
         var unaskedEntries = new HashSet<(int Section, int Id)>();
-        if (stage == Stage.All && plan is not null && plan.Method == Method.Full && ChrStandIns.Named is { } named
-            && ChrStandIns.Ds3Thinks.Contains(x) && binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var standInBehbnd))
+        if (stage == Stage.All && plan is not null && plan.Method == Method.Full && ChrStandIns.Named is { } namedBy
+            && namedBy.TryGetValue(x, out var named) && binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var standInBehbnd))
             try
             {
                 var askedOnly = ChrStandIns.AskedOnly(standInBehbnd.Bnd);
@@ -1988,9 +1992,12 @@ public static partial class ChrPort
                 unasked.UnionWith(dropFiles);
                 unaskedEntries.UnionWith(dropEntries);
                 int keptStandIns = clipFiles.Count(c => !dropFiles.Contains(c.Key) && standIn(c.Key));
+                var keptNamed = clipFiles.Where(c => !dropFiles.Contains(c.Key) && standIn(c.Key) && askedOnly.Contains(c.Key.Item2) && named.Contains(c.Key.Item2))
+                    .Select(c => c.Key.Item2).Distinct().ToList();
                 notes.Add($"template moves DS3 has no move of: {dropEntries.Count} that only the AI or a map script asks for by number, and no script names, left out ({dropFiles.Count} files)"
                           + (dropEntries.Count > 0 ? $": {ChrStandIns.Summary(dropEntries.Select(k => k.Id))}" : "")
-                          + $"; {keptStandIns} the behaviour plays itself (reactions, turns, deaths) or a script names keep the nearest DS3 move");
+                          + $"; {keptStandIns} the behaviour plays itself (reactions, turns, deaths) or a script names keep the nearest DS3 move"
+                          + (keptNamed.Count > 0 ? $" (asked for by number and named by this enemy's AI scripts: {ChrStandIns.Summary(keptNamed)})" : ""));
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
