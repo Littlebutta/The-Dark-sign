@@ -91,7 +91,7 @@ public static class MapAtmosphere
         if (lightSets is not null && Group(gparam, "LightSet") is { } written)
             lightSets.UnionWith(MapLightSets.Ids(written));
         if (layout is not null)
-            changes.Add(WriteScenes(ctx, ds3, ds3Id, erId, ds3Msb, layout, hostBytes, compression,
+            changes.Add(WriteScenes(ctx, ds3, ds3Id, erId, ds3Msb, layout, hostBytes, compression, ds3.Read(source),
                 (host, draw) => Apply(host, draw, GroundHeight(ds3Msb), MapLighting.OffsetDegrees(ds3Msb), wanted, Layer(ds3Msb), characters, reference, ds3Reference, FarFogRows(ds3Msb))));
         return "atmosphere: " + string.Join("; ", changes);
     }
@@ -123,9 +123,11 @@ public static class MapAtmosphere
     /// (<paramref name="apply"/>, the same conversion as the base file), and each ported collision takes DS3's sub
     /// IDs. A variant DS3 lacks is not named. Every other ported collision gets "none", so no collision keeps the host
     /// colosseum's settings. Returns a line for the log.
+    /// <para>A DS3 variant holds only what it changes (<see cref="MergePlace"/>), so it is laid over DS3's base file
+    /// first: written alone, the place files lacked every light set the variant leaves out.</para>
     /// </summary>
     public static string WriteScenes(PorterContext ctx, GameArchives ds3, MapId ds3Id, MapId erId, MSB3 ds3Msb, MSBE layout,
-        byte[] hostBytes, DCX.CompressionInfo compression, Func<GPARAM, GPARAM, List<string>> apply)
+        byte[] hostBytes, DCX.CompressionInfo compression, byte[] ds3BaseBytes, Func<GPARAM, GPARAM, List<string>> apply)
     {
         var wanted = ds3Msb.Parts.Collisions.SelectMany(SceneSubs).Where(n => n <= 99).Distinct().Order().ToList();
         var written = new SortedSet<int>();
@@ -139,7 +141,7 @@ public static class MapAtmosphere
                 continue;
             }
             var gparam = GPARAM.Read(hostBytes);
-            apply(gparam, GPARAM.Read(ds3.Read(source)));
+            apply(gparam, MergePlace(GPARAM.Read(ds3BaseBytes), GPARAM.Read(ds3.Read(source))));
             var target = ctx.ModPath(MapPorter.ModParts(GparamPath(erId, sub)));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.WriteAllBytes(target, DCX.Compress(gparam.Write(), compression));
@@ -150,6 +152,59 @@ public static class MapAtmosphere
             return "places: DS3 changes no draw params by place on this map";
         return $"places: {written.Count} of DS3's per-place draw params written (sub IDs {string.Join(", ", written)}), named by {named} collisions"
                + (missing.Count > 0 ? $"; DS3 lacks {string.Join(", ", missing)}" : "");
+    }
+
+    /// <summary>
+    /// DS3's draw params of a place: its base file with the variant's values laid over it. A DS3 variant file holds
+    /// only what it changes (m51_00_0200, the place file of Darkeater Midir's cave: light set 100 only, fog row 0
+    /// blue at 0.8 of the view, no Env Map or light scattering values). The port converted the variant alone, so
+    /// the place file it wrote lacked every light set DS3 keeps from the base file: in the cave (all of Midir's
+    /// collisions name place 2) the 387 pieces on DS3's set 2 named a set the active file did not have, and the cave
+    /// drew near black (1.0.877 to 1.0.894, after #394 gave pieces DS3's sets). Each value the variant has replaces
+    /// the base file's value of the same param and ID; a param or group only the variant has is added.
+    /// <paramref name="baseFile"/> is changed and returned.
+    /// </summary>
+    public static GPARAM MergePlace(GPARAM baseFile, GPARAM variant)
+    {
+        foreach (var vg in variant.Groups)
+        {
+            var bg = baseFile.Groups.FirstOrDefault(g => g.Name1 == vg.Name1);
+            if (bg is null)
+            {
+                if (vg.Params.Any(p => p.Values.Count > 0))
+                    baseFile.Groups.Add(vg);
+                continue;
+            }
+            foreach (var vp in vg.Params.Where(p => p.Values.Count > 0))
+            {
+                var bp = bg.Params.FirstOrDefault(p => p.Name1 == vp.Name1);
+                if (bp is null)
+                {
+                    bg.Params.Add(vp);
+                    continue;
+                }
+                bool comments = bg.Params.Count > 0 && bg.Params[0] == bp && bg.Comments.Count == bp.Values.Count;
+                for (int i = 0; i < vp.Values.Count && i < vp.ValueIDs.Count; i++)
+                {
+                    int at = bp.ValueIDs.IndexOf(vp.ValueIDs[i]);
+                    if (at >= 0 && at < bp.Values.Count)
+                    {
+                        bp.Values[at] = vp.Values[i];
+                        continue;
+                    }
+                    // Keep IDs in order, as the files do.
+                    int insert = bp.ValueIDs.FindIndex(id => id > vp.ValueIDs[i]);
+                    if (insert < 0)
+                        insert = bp.ValueIDs.Count;
+                    bp.ValueIDs.Insert(insert, vp.ValueIDs[i]);
+                    bp.Values.Insert(insert, vp.Values[i]);
+                    bp.TimeOfDay?.Insert(insert, vp.TimeOfDay is { } t && i < t.Count ? t[i] : 0f);
+                    if (comments)
+                        bg.Comments.Insert(insert, "");
+                }
+            }
+        }
+        return baseFile;
     }
 
     /// <summary>
