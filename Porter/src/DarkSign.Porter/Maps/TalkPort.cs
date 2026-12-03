@@ -1270,7 +1270,7 @@ public sealed class TalkPort
         // The row to copy: a plain goods row sold for runes.
         var template = shop.Rows.Where(r => PeopleArmour.Cell(r, "equipType") == 3 && PeopleArmour.Cell(r, "costType") <= 0 && PeopleArmour.Cell(r, "mtrlId") <= 0)
                            .OrderBy(r => r.ID).FirstOrDefault() ?? shop.Rows.OrderBy(r => r.ID).First();
-        int sold = 0, noItem = 0, limited = 0;
+        int sold = 0, noItem = 0, limited = 0, listPrice = 0;
         var done = new HashSet<int>();
         foreach (var (start, end) in needs.Shops)
             foreach (var source in ds3Shop.Rows.Where(r => r.ID >= start && r.ID <= end))
@@ -1288,7 +1288,7 @@ public sealed class TalkPort
                     row.Cells[i].Value = template.Cells[i].Value is byte[] b ? b.Clone() : template.Cells[i].Value;
                 PeopleArmour.SetCell(row, "equipId", erItem);
                 PeopleArmour.SetCell(row, "equipType", type);
-                PeopleArmour.SetCell(row, "value", PeopleArmour.Cell(source, "value"));
+                PeopleArmour.SetCell(row, "value", ShopPrice(ds3Params, source, ref listPrice));
                 PeopleArmour.SetCell(row, "mtrlId", -1);
                 // DS3's stock: a ware sold a set number of times counts its sales in a flag (DS3 EventFlag), moved with
                 // the scripts' flags (ShopFlag). Up to 1.0.57x every ware sold without limit (one-of-a-kind rings,
@@ -1308,8 +1308,35 @@ public sealed class TalkPort
                     limited++;
             }
         shop.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
-        return $"people talk: {needs.Shops.Count} shops, {sold} wares on the shelves ({limited} sold once, as in DS3) (ShopLineupParam {ShopBase}+: ported weapons and Elden Ring items of the same name), "
+        return $"people talk: {needs.Shops.Count} shops, {sold} wares on the shelves ({limited} sold once, as in DS3; {listPrice} at the item's list price) (ShopLineupParam {ShopBase}+: ported weapons and Elden Ring items of the same name), "
                + $"{noItem} DS3 wares with no Elden Ring item yet left off";
+    }
+
+    /// <summary>
+    /// DS3's price of a shop row. A value of -1 (most DS3 wares, every one of the Stone-humped Hag's) means "the item's
+    /// list price", which DS3 keeps in the item's own row: EquipParamWeapon shopPrice, EquipParamProtector Unk9,
+    /// EquipParamAccessory Costvalue, EquipParamGoods shopId (names as the paramdefs spell them; checked against DS3's
+    /// shops: Ember 2000, Titanite Shard 800, Chain Helm 500). Elden Ring never uses -1 and has no such rule, so the
+    /// price is written out. Up to 1.0.9xx the -1 was copied as is.
+    /// </summary>
+    internal static int ShopPrice(ParamStore? ds3Params, PARAM.Row source, ref int listPrice)
+    {
+        int value = PeopleArmour.Cell(source, "value");
+        if (value >= 0)
+            return value;
+        var (param, field) = PeopleArmour.Cell(source, "equipType") switch
+        {
+            0 => ("EquipParamWeapon", "shopPrice"),
+            1 => ("EquipParamProtector", "Unk9"),
+            2 => ("EquipParamAccessory", "Costvalue"),
+            3 => ("EquipParamGoods", "shopId"),
+            _ => ("", ""),
+        };
+        int id = PeopleArmour.Cell(source, "equipId");
+        if (ds3Params?.Get(param)?.Rows.FirstOrDefault(r => r.ID == id) is not { } item || PeopleArmour.Cell(item, field) is not (var price and >= 0))
+            return value; // no list price found: left as DS3 wrote it
+        listPrice++;
+        return price;
     }
 
     /// <summary>A DS3 shop flag as Elden Ring's (0: none). Without a flag mover (offline checks) there is none.</summary>
