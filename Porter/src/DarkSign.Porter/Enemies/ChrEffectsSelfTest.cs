@@ -391,6 +391,31 @@ public static class ChrEffectsSelfTest
         var cinderMade = ChrModel.Convert(cinder, glowTemplateModel, 5280, 7121, plainMaterials: true, erNodes: false, textureArea: name => held.Contains(name) ? 1024 : 0, glow: glowTemplate);
         Check($"glow: of two glow maps the one the character has is used (Cinder's mantle: _em, not the missing _e); one whose only glow map is missing gets none ({string.Join(" ", cinderMade.Select(c => c.Emissive ?? "-"))})",
             cinderMade.Count == 2 && cinderMade[0].Emissive == "c7121_mantle_em" && cinderMade[1].Emissive is null && ChrModel.Glowing == 1);
+        // The Pilgrim Angel (DS3 c6250): wings on C[ARSN]_em (no bloom in DS3, GX03 0.15) and a feather fringe on
+        // C[ARSN]_em_al_Glow (see-through, GX03 0.045). 1.0.894 drew both solid at the template's full glow: white blobs.
+        var angel = new FLVER2();
+        angel.Header.Version = 0x20014;
+        angel.Nodes.Add(new FLVER.Node { Name = "Master" });
+        angel.GXLists.Add(new FLVER2.GXList());
+        FLVER2.GXList Gx03(float v) { var l = new FLVER2.GXList(); l.Add(new FLVER2.GXItem("GX03", 100, BitConverter.GetBytes(v).Concat(new byte[8]).ToArray())); return l; }
+        angel.GXLists.Add(Gx03(0.15f));
+        angel.GXLists.Add(Gx03(0.045f));
+        foreach (var (mtd, gx) in new[] { (@"N:\FDP\data\Material\mtd\character\C[ARSN]_em.mtd", 1), (@"N:\FDP\data\Material\mtd\character\C[ARSN]_em_al_Glow.mtd", 2) })
+            angel.Materials.Add(new FLVER2.Material { Name = "wings", MTD = mtd, GXIndex = gx, Textures =
+            [
+                new FLVER2.Texture("g_DiffuseTexture", @"N:\FDP\chr\c6250\tex\c6250_Wings_a.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
+                new FLVER2.Texture("g_EmissiveTexture", @"N:\FDP\chr\c6250\tex\c6250_Wings_em.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
+            ] });
+        var angelMtds = new Dictionary<string, ChrBlend.Ds3Draw> { ["c[arsn]_em"] = new(0, 0), ["c[arsn]_em_al_glow"] = new(2, 0) };
+        var angelMade = ChrModel.Convert(angel, glowTemplateModel, 6250, 7155, plainMaterials: true, erNodes: false, glow: glowTemplate, ds3Mtds: angelMtds);
+        Check($"glow: DS3's per-material strength (GX03) scales the bloom, a non-Glow MTD gets none, a see-through glow stays see-through ({string.Join(" ", angelMade.Select(c => $"{c.GlowScale}/{c.BlendMode}"))})",
+            angelMade.Count == 2 && angelMade[0] is { GlowScale: 0f, BlendMode: 0 } && MathF.Abs(angelMade[1].GlowScale - 0.036f) < 1e-4f && angelMade[1].BlendMode == 2
+            && ChrModel.GlowScale(@"x\C[ARSN]_em_Glow.mtd", 5f) == 1f && ChrModel.GlowScale(@"x\C[ARSN]_em_Glow.mtd", null) == ChrModel.TemplateGlowScale);
+        var angelMatbin = new MATBIN { ShaderPath = glowMatbin.ShaderPath, SourcePath = glowMatbin.SourcePath };
+        angelMatbin.Samplers.AddRange(glowMatbin.Samplers.Select(x => new MATBIN.Sampler { Type = x.Type, Path = x.Path }));
+        angelMatbin.Params.Add(new MATBIN.Param { Name = "g_GlowScale", Type = MATBIN.ParamType.Float4, Value = new[] { 1f, 1f, 1f, 0.8f } });
+        angelMade[0].Apply(angelMatbin);
+        Check("glow: the copy's g_GlowScale carries the strength", ((float[])angelMatbin.Params[0].Value).SequenceEqual([1f, 1f, 1f, 0f]));
         int named = glowMade[0].Apply(glowMatbin);
         Check("glow: the copy names DS3's colour and glow textures, clears the slots DS3 has nothing for, and its glow colour is white with Elden Ring's strength kept",
             named == 2 && glowMatbin.Samplers[3].Path.EndsWith(@"\c7071_weapon_e.tif") && glowMatbin.Samplers[0].Path.EndsWith(@"\c7071_weapon_a.tif") && glowMatbin.Samplers[1].Path == ""

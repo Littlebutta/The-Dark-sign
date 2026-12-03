@@ -73,11 +73,13 @@ public static class ChrModel
                 Maps.MapModelPort.SetBoundingBox(mesh, flver.Header.Version);
         }
         flver.Skeletons = new FLVER2.SkeletonSet { BaseSkeleton = SkeletonFromNodes(flver), AllSkeletons = SkeletonFromNodes(flver) };
+        // DS3's own GX lists, read before the template's replace them: GX03's first value is DS3's glow strength.
+        var ds3GxLists = flver.GXLists.ToList();
         flver.GXLists = [template.GXLists[0]];
 
         var materials = new List<ChrMaterial>();
         int secondLayers = 0;
-        var plain = new Dictionary<(string?, string?, string?, bool, string?, System.Numerics.Vector2, int, int), string>();
+        var plain = new Dictionary<(string?, string?, string?, bool, string?, System.Numerics.Vector2, int, int, float), string>();
         int glowing = 0, glowGx = -1, seeThroughGx = -1, blended = 0, blendedSolid = 0, cutByShader = 0;
         for (int i = 0; i < flver.Materials.Count; i++)
         {
@@ -127,6 +129,9 @@ public static class ChrModel
                 emissive = null;
             // How DS3 draws it, from its own MTD (ChrBlend): see-through, cut out, or solid.
             ChrBlend.Ds3Draw? draw = ds3Mtds is not null && ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var d) ? d : null;
+            // A glowing material DS3 draws see-through stays see-through (the Pilgrim Angel's feather fringe,
+            // C[ARSN]_em_al_Glow, was drawn solid and glowing in 1.0.894); a plain one goes to the see-through material.
+            bool glowBlend = emissive is not null && draw is { Blended: true } && !fur;
             bool blend = draw is { Blended: true } && !fur && emissive is null;
             if (blend && (seeThrough is null || !plainMaterials))
             {
@@ -138,24 +143,25 @@ public static class ChrModel
             bool hairCut = !IsAlphaTested(m.MTD) && !fur && draw is not { AlphaTested: true }
                 && (ChrBlend.CutsOut(m.MTD) || IsHairTexture(albedo));
             bool alphaTest = IsAlphaTested(m.MTD) || fur || draw is { AlphaTested: true } || hairCut;
-            int blendMode = blend ? draw!.Value.ErBlendMode : 0;
-            int alphaRef = blend ? Math.Max(1, draw!.Value.AlphaRef) : 0;
-            if (blend)
+            int blendMode = blend || glowBlend ? draw!.Value.ErBlendMode : 0;
+            int alphaRef = blend || glowBlend ? Math.Max(1, draw!.Value.AlphaRef) : 0;
+            if (blend || glowBlend)
                 alphaTest = false;
             else if (hairCut || (draw is { AlphaTested: true } && !IsAlphaTested(m.MTD) && !fur))
                 cutByShader++;
+            float glowScale = emissive is null ? -1 : GlowScale(m.MTD, GxStrength(ds3GxLists, m.GXIndex));
             // "#01#": the display mask the mesh belongs to (NpcParam modelDispMask1), the same in both games.
             m.Name = $"{MaskPrefix(m.Name)}{newTag}_{i}";
             m.GXIndex = 0;
             if (plainMaterials)
             {
                 // Meshes with the same textures share one material file.
-                var key = (albedo, normal, metallic, alphaTest, emissive, uvScale, blendMode, alphaRef);
+                var key = (albedo, normal, metallic, alphaTest, emissive, uvScale, blendMode, alphaRef, glowScale);
                 if (!plain.TryGetValue(key, out var name))
                 {
                     plain[key] = name = $"C[{newTag}]_ds3_{plain.Count}";
                     materials.Add(new ChrMaterial(emissive is not null ? glow!.Matbin : blend ? seeThrough!.Matbin : ChrMaterial.PlainSource, name, albedo, normal, metallic)
-                        { Plain = true, AlphaTest = alphaTest, TextureFolder = textureFolder, Emissive = emissive, UvScale = uvScale, BlendMode = blendMode, AlphaRef = alphaRef });
+                        { Plain = true, AlphaTest = alphaTest, TextureFolder = textureFolder, Emissive = emissive, UvScale = uvScale, BlendMode = blendMode, AlphaRef = alphaRef, GlowScale = glowScale });
                 }
                 m.MTD = $@"N:\GR\data\Material\mtd\Chr\matxml\{name}.matxml";
                 if (blend)
@@ -537,6 +543,33 @@ public static class ChrModel
         BitConverter.GetBytes(mips - n).CopyTo(result, 28);
         return result;
     }
+    /// <summary>
+    /// The bloom strength (g_GlowScale's fourth value) a DS3 glowing material gets on Elden Ring's glow material. DS3
+    /// keeps the strength per material in the model, the first value of its GX03 item (1 on most, 0.07, 0.15, 0.045 on
+    /// some, 2 and 5 on a few; 48 of DS3's 57 emissive character materials carry one), and only its _Glow MTDs bloom:
+    /// C[ARSN]_em lights its emissive map without a glow. Up to 1.0.894 every emissive material bloomed at the
+    /// template's 0.8, and the Pilgrim Angel's wings (C[ARSN]_em at 0.15, the brightest emissive map of all ported
+    /// enemies) drew as white blown-out blobs. Elden Ring's own emissive materials that don't bloom carry 0 there.
+    /// </summary>
+    public static float GlowScale(string mtd, float? ds3Strength)
+    {
+        if (!ChrBlend.Key(mtd).Contains("glow", StringComparison.Ordinal))
+            return 0f;
+        float strength = ds3Strength is { } s && float.IsFinite(s) && s >= 0 ? s : 1f;
+        return MathF.Min(1f, TemplateGlowScale * strength);
+    }
+
+    /// <summary>The template glow material's own g_GlowScale fourth value (C[c5230]_Eyes, 0.8), kept for a DS3 strength of 1.</summary>
+    public const float TemplateGlowScale = 0.8f;
+
+    /// <summary>The first value of the GX03 item of a DS3 material's GX list, or null.</summary>
+    public static float? GxStrength(IReadOnlyList<FLVER2.GXList> lists, int index)
+    {
+        if (index < 0 || index >= lists.Count)
+            return null;
+        var item = lists[index].FirstOrDefault(g => g.ID == "GX03");
+        return item?.Data is { Length: >= 4 } data ? BitConverter.ToSingle(data, 0) : null;
+    }
 }
 
 /// <summary>
@@ -558,6 +591,8 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
     /// <summary>DS3 draws it see-through: the Elden Ring blend mode (2 alpha, 4 additive) and alpha cut its copy gets (<see cref="ChrBlend"/>); 0 = solid.</summary>
     public int BlendMode { get; init; }
     public int AlphaRef { get; init; }
+    /// <summary>The glow material's bloom strength, g_GlowScale's fourth value (<see cref="ChrModel.GlowScale"/>); below 0 keeps the template's.</summary>
+    public float GlowScale { get; init; } = -1;
     /// <summary>DS3's glow map: the material is a copy of Elden Ring's glowing character material (<see cref="ChrGlow"/>).</summary>
     public string? Emissive { get; init; }
     /// <summary>Where a plain material's samplers say its textures are (the game finds them by file name).</summary>
@@ -592,6 +627,8 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
         }
         if (Plain && (Emissive is not null || BlendMode > 0))
             ChrGlow.Whiten(matbin);
+        if (Plain && Emissive is not null && GlowScale >= 0 && matbin.Params.FirstOrDefault(p => p.Name == "g_GlowScale") is { Value: float[] { Length: 4 } scale } glowParam)
+            glowParam.Value = new[] { scale[0], scale[1], scale[2], GlowScale };
         if (Plain)
             foreach (var p in matbin.Params)
                 switch (p.Name)
