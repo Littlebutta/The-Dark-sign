@@ -18,8 +18,10 @@ namespace DarkSign.Porter.Maps;
 /// <para>
 /// A mask is noise far finer than the mesh that carries it (a tile is a few metres, with detail down to
 /// centimetres), and a cut can only follow what the vertices sample. So each mesh reads the mask at the detail its
-/// triangles can carry (<see cref="Mask.LevelFor"/>), and each level is shifted so the share of the surface above
-/// one half stays what it is in the full mask: patches keep DS3's coverage and are as large as the mesh's triangles.
+/// triangles can carry (<see cref="Mask.LevelFor"/>, each level the plain mean of the finer one) to place its
+/// patches, and how much of it the second layer covers comes from the full mask (<see cref="MapOverlays.SecondLayerShare"/>).
+/// Up to 1.0.9xx each level was shifted to keep the full mask's share over one half and cut at one half, which left
+/// far terrain (vertex alpha 0.2-0.6) on its first layer only.
 /// </para>
 /// </summary>
 public sealed class MapMasks
@@ -96,7 +98,7 @@ public sealed class MapMasks
         }
     }
 
-    /// <summary>One blend mask: its grey values at every detail level, each keeping the full mask's coverage.</summary>
+    /// <summary>One blend mask: its grey values at every detail level (each the mean of the finer one).</summary>
     public sealed class Mask
     {
         /// <summary>No level is coarser than this many texels across: a patch pattern is still there.</summary>
@@ -119,18 +121,6 @@ public sealed class MapMasks
                     for (int x = 0; x < w; x++)
                         half[y * w + x] = (grey[2 * y * width + 2 * x] + grey[2 * y * width + 2 * x + 1]
                                            + grey[(2 * y + 1) * width + 2 * x] + grey[(2 * y + 1) * width + 2 * x + 1]) / 4;
-                // Averaging pulls every value toward the mean, so fewer (or more) texels pass one half; the level
-                // is shifted so the same share passes as in the full mask.
-                if (Coverage is > 0 and < 1)
-                {
-                    var sorted = (float[])half.Clone();
-                    Array.Sort(sorted);
-                    // Between the last texel that stays under and the first that passes.
-                    int pass = Math.Clamp((int)MathF.Round((1 - Coverage) * sorted.Length), 1, sorted.Length - 1);
-                    float at = (sorted[pass - 1] + sorted[pass]) / 2;
-                    for (int i = 0; i < half.Length; i++)
-                        half[i] = Math.Clamp(half[i] - at + 0.5f, 0, 1);
-                }
                 _levels.Add((half, w, h));
                 (grey, width, height) = (half, w, h);
             }

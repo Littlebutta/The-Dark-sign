@@ -191,19 +191,26 @@ public static partial class MapPortChecks
             MapOverlays.Apply(bare, bareStats, _ => null);
             Expect(bare.Meshes.Count == 1 && bare.Materials[bare.Meshes[0].MaterialIndex].Name.EndsWith(MapOverlays.SecondLayerSuffix) && bareStats.NoMaskMeshes == 1,
                 $"without its mask a mesh is split by vertex alpha ({bareStats.Summary})");
-            // A coarser level keeps the share of the mask over one half.
+            // Far terrain (High Wall's m901000 sheets): long triangles over a mask tiled many times, vertex alpha
+            // 0.4. DS3 mixes linearly, so the second layer shows on about mean(mask) x (1 - alpha) of the surface;
+            // up to 1.0.9xx the cut at one half left it all on the first layer (flat grey rock).
             var noise = new float[64 * 64];
             var rng = new Random(7);
             for (int i = 0; i < noise.Length; i++)
                 noise[i] = MathF.Pow((float)rng.NextDouble(), 2f);
             var noisy = new MapMasks.Mask(noise, 64, 64);
-            int over = 0, n = 0;
-            for (float y = 1 / 16f; y < 1; y += 1 / 8f)
-                for (float x = 1 / 16f; x < 1; x += 1 / 8f, n++)
-                    if (noisy.Sample(new Vector2(x, y), noisy.Levels - 1) >= 0.5f)
-                        over++;
-            Expect(MathF.Abs(over / (float)n - noisy.Coverage) < 0.1f && noisy.LevelFor(1 / 16f) == 2,
-                $"the coarsest level keeps the mask's coverage ({over}/{n} against {noisy.Coverage:F2}; level {noisy.LevelFor(1 / 16f)})");
+            float mean = noise.Average();
+            var far = Floor(0.4f);
+            foreach (var v in far.Meshes[0].Vertices)
+                v.UVs[^1] = new Vector3(v.Position.X * 4.03f, v.Position.Z * 3.97f, 0);
+            var farStats = new MapOverlays.Stats();
+            MapOverlays.Apply(far, farStats, _ => noisy);
+            var farSecond = far.Meshes.SingleOrDefault(m => far.Materials[m.MaterialIndex].Name.EndsWith(MapOverlays.SecondLayerSuffix));
+            float farShare = farSecond is null ? 0 : Area(farSecond) / 100;
+            Expect(MathF.Abs(farShare - mean * 0.6f) < 0.05f && far.Meshes.Count == 2,
+                $"far terrain shows its second layer on DS3's share ({farShare:F3} against {mean * 0.6f:F3}; {farStats.Summary})");
+            Expect(Math.Abs(MapOverlays.AboveShare(0, 1, 1, 0.5f) - 0.75) < 1e-6 && Math.Abs(MapOverlays.AboveShare(0, 0, 1, 0.5f) - 0.25) < 1e-6,
+                "the share of a triangle above a level is exact");
         }
 
         // The second layer of the two-layer mesh brings its own textures, tiling and UVs.
