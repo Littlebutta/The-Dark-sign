@@ -667,7 +667,8 @@ public static class MapPorter
             lines.Add(armour.WriteModels(ctx, ds3, er, materials, Built));
             if (materials.Count > 0)
                 DarkSign.Porter.Enemies.ChrMaterial.Write(ctx, er, materials);
-            lines.Add(armour.WriteParams(regulation, PeopleWeapons(ctx, regulation, lines)));
+            var (goods, spell) = PeopleSupplies(ctx, regulation, lines);
+            lines.Add(armour.WriteParams(regulation, PeopleWeapons(ctx, regulation, lines), goods, spell));
             regulation.Save(ctx.ModPath("regulation.bin"));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -771,6 +772,35 @@ public static class MapPorter
         {
             lines.Add($"  people talk: shop wares not mapped ({ex.Message}); the shelves are empty");
             return (_, _) => null;
+        }
+    }
+
+    /// <summary>
+    /// DS3 goods ID -> the Elden Ring goods a ported person carries (the ported item, else the Elden Ring item of the
+    /// same name: the drops' rule, <see cref="DarkSign.Porter.Enemies.DropPort.ItemMap"/>), and DS3 spell ID -> the
+    /// spell port's row (<see cref="SpellPort.NewId"/>), only rows the regulation has. Both null (the stand-ins' own
+    /// items and spells) when the tables can't be read.
+    /// </summary>
+    private static (Func<int, int?>? Goods, Func<int, int?>? Spell) PeopleSupplies(PorterContext ctx, ParamStore regulation, List<string> lines)
+    {
+        try
+        {
+            var notes = new List<string>();
+            var items = new DarkSign.Porter.Enemies.DropPort.ItemMap(DarkSign.Porter.Enemies.DropPort.PortedWeapons(ctx, notes),
+                DarkSign.Porter.Enemies.DropPort.PortedItems(ctx, notes));
+            var erGoods = regulation.Get("EquipParamGoods") ?? throw new InvalidDataException("the regulation has no EquipParamGoods");
+            var ds3Goods = ctx.LoadParams(PorterGame.DarkSouls3).Get("EquipParamGoods") ?? throw new InvalidDataException("DS3 has no EquipParamGoods");
+            items.Add(DarkSign.Porter.Enemies.DropPort.Kind.Goods, DarkSign.Porter.Enemies.DropPort.RowNames(ds3Goods),
+                DarkSign.Porter.Enemies.DropPort.RowNames(erGoods), erGoods.Rows.Select(r => r.ID));
+            var magic = regulation.Get("Magic");
+            lines.AddRange(notes.Select(n => "  people items: " + n));
+            return (ds3 => items.Map(DarkSign.Porter.Enemies.DropPort.Kind.Goods, ds3)?.Id,
+                ds3 => ds3 > 0 && magic?[SpellPort.NewId(ds3)] is not null ? SpellPort.NewId(ds3) : null);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            lines.Add($"  people items: not mapped ({ex.Message}); people keep their stand-in's items and spells");
+            return (null, null);
         }
     }
 
@@ -1706,6 +1736,11 @@ public static class MapPorter
         var mapPath = ctx.ModPath(EnemyPort.ChrMap.FileName);
         if (File.Exists(mapPath))
             ported = EnemyPort.ChrMap.Parse(File.ReadAllLines(mapPath));
+        if (_quiet is not null && ported is not null)
+        {
+            _quiet.PersonGoals = ported.PersonGoals;
+            report.AppendLine($"  note: people AI: {ported.PersonGoals.Count} DS3 people's think rows on DS3's goal scripts (enemy port)");
+        }
         report.AppendLine($"enemy catalog: {catalog.Count} Elden Ring placements ({catalog.Count(c => c.Boss)} bosses) from "
                           + $"{catalog.Select(c => c.Source).Distinct().Count()} legacy dungeons; {ported?.Count ?? 0} ported DS3 characters");
         foreach (var note in notes)
