@@ -557,6 +557,19 @@ public static partial class MapPortChecks
         MapAtmosphere.Apply(depthHost, ds3, -278, layer: new MapAtmosphere.FogLayer(-150, 200));
         Expect(MapAtmosphere.Value<float>(MapAtmosphere.Group(depthHost, "VolumetricFog"), "VolumetricFog Global HeightFogOffset") == -150f, "the fog sits at the play height, not the lowest ground");
 
+        // A place file's fog sits where that place is played (Midir's cave: place 2, 165 m below the Ringed City's play height).
+        var cave = new MSB3();
+        for (int i = 0; i < 40; i++)
+            cave.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = $"c1000_{i:D4}", ModelName = "c1000", Position = new Vector3(0, -107 + i - 20, 0) });
+        var caveFloor = new MSB3.Part.Collision { Name = "h012100", ModelName = "h012100" };
+        caveFloor.SceneGparam.EventIDs[0] = 2;
+        cave.Parts.Collisions.Add(caveFloor);
+        cave.Parts.Collisions.Add(new MSB3.Part.Collision { Name = "h010000", ModelName = "h010000" });
+        cave.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c6211_0000", ModelName = "c6211", Position = new Vector3(0, -272.4f, 0), CollisionName = "h012100" });
+        Expect(MathF.Abs(MapAtmosphere.Layer(cave).Height + 107) < 2, $"the Ringed City's play height {MapAtmosphere.Layer(cave).Height}");
+        Expect(MapAtmosphere.PlaceLayer(cave, 2).Height == -272.4f, $"place 2's fog sits on Midir's floor ({MapAtmosphere.PlaceLayer(cave, 2).Height})");
+        Expect(MapAtmosphere.PlaceLayer(cave, 3) == MapAtmosphere.Layer(cave), "a place nobody stands on keeps the map's height");
+
         // DS3's per-place draw params: a collision's scene sub IDs carry over when the variant was written.
         var sceneDs3 = new MSB3();
         var foggy = new MSB3.Part.Collision { Name = "h004500", ModelName = "h004500" };

@@ -92,7 +92,7 @@ public static class MapAtmosphere
             lightSets.UnionWith(MapLightSets.Ids(written));
         if (layout is not null)
             changes.Add(WriteScenes(ctx, ds3, ds3Id, erId, ds3Msb, layout, hostBytes, compression, ds3.Read(source),
-                (host, draw) => Apply(host, draw, GroundHeight(ds3Msb), MapLighting.OffsetDegrees(ds3Msb), wanted, Layer(ds3Msb), characters, reference, ds3Reference, FarFogRows(ds3Msb))));
+                (host, draw, sub) => Apply(host, draw, GroundHeight(ds3Msb), MapLighting.OffsetDegrees(ds3Msb), wanted, PlaceLayer(ds3Msb, sub), characters, reference, ds3Reference, FarFogRows(ds3Msb))));
         return "atmosphere: " + string.Join("; ", changes);
     }
 
@@ -127,11 +127,12 @@ public static class MapAtmosphere
     /// first: written alone, the place files lacked every light set the variant leaves out.</para>
     /// </summary>
     public static string WriteScenes(PorterContext ctx, GameArchives ds3, MapId ds3Id, MapId erId, MSB3 ds3Msb, MSBE layout,
-        byte[] hostBytes, DCX.CompressionInfo compression, byte[] ds3BaseBytes, Func<GPARAM, GPARAM, List<string>> apply)
+        byte[] hostBytes, DCX.CompressionInfo compression, byte[] ds3BaseBytes, Func<GPARAM, GPARAM, int, List<string>> apply)
     {
         var wanted = ds3Msb.Parts.Collisions.SelectMany(SceneSubs).Where(n => n <= 99).Distinct().Order().ToList();
         var written = new SortedSet<int>();
         var missing = new List<int>();
+        var heights = new List<string>();
         foreach (var sub in wanted)
         {
             var source = Ds3GparamPaths(ds3Id, sub).FirstOrDefault(ds3.Contains);
@@ -141,16 +142,18 @@ public static class MapAtmosphere
                 continue;
             }
             var gparam = GPARAM.Read(hostBytes);
-            apply(gparam, MergePlace(GPARAM.Read(ds3BaseBytes), GPARAM.Read(ds3.Read(source))));
+            apply(gparam, MergePlace(GPARAM.Read(ds3BaseBytes), GPARAM.Read(ds3.Read(source))), sub);
             var target = ctx.ModPath(MapPorter.ModParts(GparamPath(erId, sub)));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.WriteAllBytes(target, DCX.Compress(gparam.Write(), compression));
             written.Add(sub);
+            var place = PlaceLayer(ds3Msb, sub);
+            heights.Add(string.Create(CultureInfo.InvariantCulture, $"{sub} at {place.Height:F0}"));
         }
         int named = Name(ds3Msb, layout, written);
         if (wanted.Count == 0)
             return "places: DS3 changes no draw params by place on this map";
-        return $"places: {written.Count} of DS3's per-place draw params written (sub IDs {string.Join(", ", written)}), named by {named} collisions"
+        return $"places: {written.Count} of DS3's per-place draw params written (sub IDs {string.Join(", ", written)}), named by {named} collisions; their fog from where each is played ({string.Join(", ", heights)}; the map at {Layer(ds3Msb).Height:F0})"
                + (missing.Count > 0 ? $"; DS3 lacks {string.Join(", ", missing)}" : "");
     }
 
@@ -477,6 +480,29 @@ public static class MapAtmosphere
         var heights = ds3.Parts.Enemies.Select(e => e.Position.Y).Concat(ds3.Parts.Players.Select(p => p.Position.Y)).Order().ToList();
         if (heights.Count == 0)
             return new FogLayer(0, 0);
+        return new FogLayer(heights[heights.Count / 2], heights[Math.Min(heights.Count - 1, heights.Count * 19 / 20)] - heights[heights.Count / 20]);
+    }
+
+    /// <summary>
+    /// Where a DS3 place (a per-place draw params file, <see cref="WriteScenes"/>) is played: the middle height of the
+    /// enemies and objects standing on the collisions that name it, and their span, or the whole map's
+    /// (<see cref="Layer"/>) when none stands on them. A place file is only active while the player stands on its
+    /// collisions, so its fog belongs at their height.
+    /// <para>Why (2026-12-04, Darkeater Midir's cave too dark on 1.0.913 after #394 and #415): every place file took the
+    /// whole map's height. The Ringed City (m51_00) is played at -107 m (port log: "halving every 52 m up"); Midir's cave,
+    /// place 2 (m51_00_0200, named by h012100 to h012104), lies at -272, 165 m lower, where Elden Ring's height fog is
+    /// 2^(165/52) = 9 times as thick. Place 2's fog is DS3's thickest (0.8 of the view hidden at 136 m: density
+    /// 0.0118), so the cave got 0.107 per metre: half the view gone at 6.5 m, 96% at 30 m, the walls and Midir lost in a
+    /// fog that the cave's missing sun leaves dark. At the cave's own height it hides 0.8 at 136 m, as DS3 draws it.</para>
+    /// </summary>
+    public static FogLayer PlaceLayer(MSB3 ds3, int sub)
+    {
+        var collisions = ds3.Parts.Collisions.Where(c => SceneSubs(c).Contains(sub)).Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
+        var heights = ds3.Parts.Enemies.Where(e => e.CollisionName is { } n && collisions.Contains(n)).Select(e => e.Position.Y)
+            .Concat(ds3.Parts.Objects.Where(o => o.CollisionName is { } n && collisions.Contains(n)).Select(o => o.Position.Y))
+            .Order().ToList();
+        if (heights.Count == 0)
+            return Layer(ds3);
         return new FogLayer(heights[heights.Count / 2], heights[Math.Min(heights.Count - 1, heights.Count * 19 / 20)] - heights[heights.Count / 20]);
     }
 
