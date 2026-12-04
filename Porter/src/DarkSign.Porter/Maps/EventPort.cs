@@ -1023,6 +1023,8 @@ public sealed class EventPort
             return (soloFlag, null);
         if (ins.Bank == 4 && ins.ID == 5 && PlayerPose(ins, paramBytes) is { } held)
             return (held, null);
+        if (ins.Bank == 3 && ins.ID == 2 && AbsentInArea is not null && AbsentAreaCheck(ins, paramBytes) is { } absent)
+            return (absent, null);
         if (ins.Bank == 2003 && ins.ID == PlayerSceneWeapons.PairedAnimId && PairedPlayerAnimation(ins, parameterized) is { } paired)
             return (paired, null);
         // "WAIT For Network Approval": nothing to wait for outside an online session.
@@ -1479,6 +1481,41 @@ public sealed class EventPort
         Emedf.Write(data, wait, 0);
         HeldWaits++;
         return new EMEVD.Instruction(ins.Bank, ins.ID, data);
+    }
+
+    /// <summary>
+    /// Characters DS3 placed on a map state the port leaves out (<see cref="MapStates.LeftOut"/>): DS3 entity and DS3
+    /// region -> whether DS3's map has that character standing in that region, or null for any other pair (or a
+    /// character the port placed).
+    /// <para>
+    /// DS3's scripts can wait for a helper character to stand in a region: Aldrich's start (m37 13705810) waits for
+    /// the player AND Anri's summon helper 3700707 in the fog-wall region 3702800, where the map file puts her. That
+    /// helper is on the map states 1200/1201 (layer bits 14/15), which no DS3 script sets, so the port leaves her out,
+    /// and Elden Ring never counts a character that isn't there as standing anywhere: Aldrich's AI stayed off, he
+    /// never moved and his bar never came (1.0.913 playtest). The check gets the answer DS3's map gives.
+    /// </para>
+    /// </summary>
+    public Func<long, long, bool?>? AbsentInArea { get; set; }
+
+    /// <summary>How many area checks about a left-out character got DS3's answer.</summary>
+    public int AbsentAreaChecks { get; private set; }
+
+    /// <summary>
+    /// "IF In/Outside Area" (3[02]: group, inside, entity, region, count) about a character of
+    /// <see cref="AbsentInArea"/> as a condition with the fixed answer; null for any other line (one whose character,
+    /// region or state is passed in stays as written).
+    /// </summary>
+    private EMEVD.Instruction? AbsentAreaCheck(EMEVD.Instruction ins, IReadOnlySet<long> paramBytes)
+    {
+        if (_ds3.Get(3, 2) is not { } from || from.Args.Count < 4 || new[] { 0, 1, 2, 3 }.Any(i => paramBytes.Contains(from.Args[i].Offset)))
+            return null;
+        long entity = Emedf.Read(ins.ArgData, from.Args[2]), region = Emedf.Read(ins.ArgData, from.Args[3]);
+        if (entity == Player || AbsentInArea!(entity, region) is not { } inside)
+            return null;
+        var line = Constant((sbyte)Emedf.Read(ins.ArgData, from.Args[0]), inside == (Emedf.Read(ins.ArgData, from.Args[1]) != 0));
+        if (line is not null)
+            AbsentAreaChecks++;
+        return line;
     }
 
     /// <summary>The player's entity ID in both games' scripts.</summary>

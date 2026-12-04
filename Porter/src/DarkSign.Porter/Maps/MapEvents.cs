@@ -28,7 +28,8 @@ public static class MapEvents
         ActionButtons? buttons = null, Func<long, long?>? spEffects = null, Func<long, long?>? cutscenes = null, MapMusic.Plan? music = null,
         MapText.Used? texts = null, EMEVD? ds3Events = null, IReadOnlySet<long>? playerPoses = null,
         Func<MapSlots.Slot, IReadOnlyList<MapStates.Toggle>>? stateParts = null,
-        Func<MapId, ScriptPoses.Plan>? scriptPoses = null, IReadOnlySet<long>? heldAnims = null)
+        Func<MapId, ScriptPoses.Plan>? scriptPoses = null, IReadOnlySet<long>? heldAnims = null,
+        Func<MapId, LeftOutPeople>? leftOut = null)
     {
         var ports = new List<EventPort>();
         var main = slots.Where(s => !s.Probe).Select(s => (s.Ds3, s.Er)).ToList();
@@ -72,6 +73,9 @@ public static class MapEvents
             port.MusicMap = slot.Ds3;
             port.ScriptMap = slot.Ds3;
             var poses = scriptPoses?.Invoke(slot.Ds3) ?? ScriptPoses.Plan.Empty;
+            // The characters left out on a map state no script picks: their region checks and talk flags (LeftOutPeople).
+            var left = slot.Probe ? LeftOutPeople.None : leftOut?.Invoke(slot.Ds3) ?? LeftOutPeople.None;
+            port.AbsentInArea = left.People.Count == 0 ? null : left.InArea;
             port.PoseSwap = poses.Sites.Count == 0 ? null
                 : (target, anim) => poses.Sites.TryGetValue((target, anim), out var site) ? slot.Er.EntityBase + site.EventLocal : null;
             // An event's ID is its run-once flag too, so it moves like that flag (MapFlags.MoveEvent): into the slot where
@@ -95,6 +99,9 @@ public static class MapEvents
                 script.Events.AddRange(swapEvents);
                 poseEvents = swapEvents.Count;
             }
+            // The flags only a left-out helper's talk script turned on: on at load, as the helper set them in DS3.
+            var talkLines = left.LoadLines(f => port.Move(f, EventPort.Kind.Flag)).ToList();
+            script.Events.First(e => e.ID == 0).Instructions.AddRange(talkLines);
             // DS3's music: the events that start and stop each of the map's tracks (MapMusic).
             int musicEvents = slot.Probe || music is null ? 0 : music.AddTo(script, slot.Er);
             // DS3's map states: turn off what the ceremony the map loads in doesn't show, switch on a change (MapStates).
@@ -105,6 +112,7 @@ public static class MapEvents
             summary.Add($"{slot.Er} (from {slot.Ds3}): {port.Stats}" + (musicEvents > 0 ? $", {musicEvents} music events" : "")
                         + (stateEvents > 0 ? $", {stateEvents} map state events ({stateParts!(slot).Count} parts switch with the ceremony)" : "")
                         + (roomEvents > 0 ? $", {roomEvents} room backdrop events" : "")
+                        + (left.People.Count > 0 ? $", left-out people {string.Join(" ", left.People.Select(p => $"{p.Key} {p.Value}"))}: {port.AbsentAreaChecks} region checks answered from DS3's map, {talkLines.Count} talk flags on at load ({string.Join(" ", left.TalkFlags)})" : "")
                         + (poseEvents > 0 ? $", {port.PoseSwaps} lines swap posed objects through {poseEvents} pose events ({poses.Copies.Count} copies)" : ""));
         }
 
@@ -286,7 +294,30 @@ public static class MapEvents
             }
             return posePlans[id] = plan;
         }
-        var result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, buttons, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf, heldAnims);
+        // The characters each map leaves out on a state no DS3 script picks, and what its script still asks of them.
+        var leftOutPlans = new Dictionary<MapId, LeftOutPeople>();
+        var allScripts = ds3Scripts.Values.Concat(ds3Common is null ? [] : [ds3Common]).Concat(ds3Events is null ? [] : [ds3Events]).ToList();
+        LeftOutPeople LeftOutOf(MapId id)
+        {
+            if (leftOutPlans.TryGetValue(id, out var plan))
+                return plan;
+            plan = LeftOutPeople.None;
+            try
+            {
+                if (ds3Scripts.TryGetValue(id, out var script) && ds3.Contains(MapPorter.MsbPath(id)))
+                {
+                    var msb = MSB3.Read(ds3.Read(MapPorter.MsbPath(id)));
+                    var talk = ds3.Contains(TalkPort.TalkPath(id)) ? BND4.Read(ds3.Read(TalkPort.TalkPath(id))) : null;
+                    plan = LeftOutPeople.Plan(msb, MapStates.Layers(msb, id), talk, script, allScripts);
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                spNote += (spNote.Length > 0 ? "\n  " : "") + $"left-out people of {id}: not planned ({ex.Message}); checks of them stay as DS3 wrote them";
+            }
+            return leftOutPlans[id] = plan;
+        }
+        var result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, buttons, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf, heldAnims, LeftOutOf);
         // Boss kits go through the same buttons, so their action button rows are written with the maps'.
         (EMEVD Common, DCX.CompressionInfo Compression, string Note)? kits = null;
         string KitNote(Exception ex) => $"boss kits: not added ({ex.Message}); bosses outside their DS3 map run no map scripts";
@@ -310,7 +341,7 @@ public static class MapEvents
                 // Scripts that point at rows which were never written must not ship: fall back to leaving them out.
                 buttonNote = $"action buttons: FAILED to write rows ({ex.Message}); converting again without them";
                 flags = FlagMap.Load(flagPath);
-                result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, null, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf, heldAnims);
+                result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, null, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf, heldAnims, LeftOutOf);
                 try
                 {
                     kits = PortKits(ctx, ds3, er, ds3Defs, erDefs, flags, null, spEffects);
