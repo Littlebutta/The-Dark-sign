@@ -298,5 +298,25 @@ public static partial class MapPortChecks
         Expect(!Sets(warp, BossArenas.PendingFlag(2), 1), "and no pending flag");
         Expect(Sets(warp, 45000801, 0) && !common.Events.Any(e => Sets(e, 45000801, 1)), "its first encounter is turned off before the warp and never on");
         Expect(common.Events.Any(e => e.ID == BossArenas.TalkEventId(2) && Sets(e, 74000301, 1)), "the talk flags still turn on near the talk");
+
+        // Just outside the fog wall (Devin, 4 Dec): Friede's wall at x -193.1 faces along X (yaw -90), her area lies at
+        // x -199.8, so the landing is 3 m on the +X side; Vordt's wall (yaw 180) with its area 13 m to -Z lands on +Z.
+        var fogWall = new MSB3.Part.Object { Name = "o000401_0000", ModelName = "o000401", EntityID = 4501800, Position = new Vector3(-193.1f, 27.28f, -230.14f), Rotation = new Vector3(0, -90, 0) };
+        var friedeArea = new MSB3.Region.Event { Name = "fight", EntityID = 4502800, Position = new Vector3(-199.78f, 26, -230.32f), Shape = new MSB.Shape.Box(18.9f, 4, 12.6f) };
+        var outside = BossArenas.OutsideFog(fogWall, friedeArea);
+        Expect(outside is { } o && Math.Abs(o.Point.X - (-190.1f)) < 0.01f && Math.Abs(o.Point.Z - (-230.14f)) < 0.01f && Math.Abs(o.Point.Y - 27.58f) < 0.01f
+               && !BossArenas.Contains(friedeArea, o.Point), $"Friede: 3 m outside her fog wall, out of her area ({outside?.Point})");
+        var vordtFog = new MSB3.Part.Object { Name = "o000401_0001", ModelName = "o000401", EntityID = 3001800, Position = new Vector3(27.66f, -25.54f, 44.87f), Rotation = new Vector3(0, 180, 0) };
+        var vordtArea = new MSB3.Region.Event { Name = "fight", EntityID = 3002800, Position = new Vector3(27.9f, -26.56f, 31.91f), Shape = new MSB.Shape.Box(10, 10, 10) };
+        Expect(BossArenas.OutsideFog(vordtFog, vordtArea)?.Point is { } v && v.Z > 47.8f && v.Z < 47.9f && Math.Abs(v.X - 27.66f) < 0.01f, "Vordt: on the far side from his area");
+        var walk = new BossArenas.Arena(Ds3Id, ErId, "Test map", "Vordt", 45000800, 45005805, 45000801, [45005810], 45009971) { Index = 3, WalksIn = true };
+        var common2 = new EMEVD(EMEVD.Game.Sekiro);
+        BossArenas.AddWarps(common2, [walk], f => f);
+        var walkWarp = common2.Events.Single(e => e.ID == BossArenas.EventId(3));
+        Expect(common2.Events.All(e => e.ID != BossArenas.ArriveEventId(3)) && !Sets(walkWarp, BossArenas.PendingFlag(3), 1),
+            "a walk-in warp has no arrive event and no pending flag");
+        Expect(Sets(walkWarp, 45000800, 0) && Sets(walkWarp, 45005805, 0) && Sets(walkWarp, 45000801, 0) && Sets(walkWarp, 45005810, 0)
+               && !common2.Events.Any(e => Sets(e, 45005805, 1) || Sets(e, 45000801, 1)),
+            "it resets the fight (defeated, entry, first encounter, its events) and turns nothing of it on: the intro plays again");
     }
 }
