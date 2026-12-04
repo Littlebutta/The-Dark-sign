@@ -301,6 +301,22 @@ public static class ChrEffectsSelfTest
         Check("NpcParam: an effect DS3's script puts on a boss that is over at once (Yhorm's Storm Ruler health cut) stays out of his row; the report lists it",
             Enumerable.Range(0, 4).All(k => ParamDefaults.Int(yhormRow, $"spEffectID{k}") <= 0) && yhormFx.Characters[7129].ScriptMoments.SequenceEqual([11430])
             && ChrEffects.Lasts(aura) && ChrEffects.NpcEffectWanted(ds3Sp[11430]!));
+        // The Abyss Watchers: the burning sword (12241) is set only after the script waits for the phase-change marker
+        // 12246; Pontiff's auras after he starts fighting (AI state) stay part of how he starts.
+        var phaseEvent = new EMEVD.Event(13305814);
+        phaseEvent.Instructions.Add(new EMEVD.Instruction(4, 5, Ints(0x00000101, 3300801, 12246, 0x00000100, 1)));
+        phaseEvent.Instructions.Add(new EMEVD.Instruction(ScriptEffects.Bank, ScriptEffects.SetId, Ints(3300801, 12241)));
+        var auraEvent = new EMEVD.Event(13705886);
+        auraEvent.Instructions.Add(new EMEVD.Instruction(4, 9, Ints(0x00000300, 3700850, 3, 1)));
+        auraEvent.Instructions.Add(new EMEVD.Instruction(ScriptEffects.Bank, ScriptEffects.SetId, Ints(3700850, 10640)));
+        var phaseMap = new EMEVD();
+        phaseMap.Events.AddRange([phaseEvent, auraEvent]);
+        var phaseScripts = ScriptEffects.From([phaseMap], new Dictionary<int, HashSet<int>> { [3300801] = [304000], [3700850] = [514000] },
+            new Dictionary<int, int> { [304000] = 1, [514000] = 1 });
+        var watcherFx = phaseScripts.Apply(304000, [7000]);
+        Check("scripts: an effect set only after the script waits for a phase marker (the Watchers' burning sword) stays out of the row",
+            phaseScripts.Phased(304000).SetEquals([12241]) && watcherFx.Added.Count == 0
+            && phaseScripts.Apply(514000, []).Added.SequenceEqual([10640]) && phaseScripts.Phased(514000).Count == 0);
         // Ariandel's wolf: m45's script puts the pack marker 13032 on its wolves once the leader is gone; DS3's wolf AI
         // checks it (only circling and guarding in that branch). Its row's own marker 5020 stays; the script's stays off.
         // (A value that shows nothing, so the effect port has something to carry, as DS3's markers do.)

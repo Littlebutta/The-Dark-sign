@@ -27,6 +27,8 @@ public sealed class ScriptEffects
     public const int Bank = 2004, SetId = 8, ClearId = 21;
 
     private readonly Dictionary<int, HashSet<int>> _set = [], _cleared = [];
+    // Effects a script sets on an enemy only after it waits for the enemy's health or for an effect on it (a phase).
+    private readonly Dictionary<int, HashSet<int>> _phasedSet = [], _unphasedSet = [];
     // Per placed enemy (entity ID): what scripts set and clear on it; and how many enemies each row has placed.
     private readonly Dictionary<int, HashSet<int>> _entitySet = [], _entityCleared = [];
     private readonly Dictionary<int, HashSet<int>> _entitiesOf = [];
@@ -40,6 +42,24 @@ public sealed class ScriptEffects
     public IReadOnlySet<int> Set(int npcParam) => _set.TryGetValue(npcParam, out var s) ? s : new HashSet<int>();
     public IReadOnlySet<int> Cleared(int npcParam) => _cleared.TryGetValue(npcParam, out var s) ? s : new HashSet<int>();
 
+    /// <summary>
+    /// Effects scripts put on enemies of this row only after waiting for the enemy's health or for an effect on it:
+    /// a later phase of the fight, not how the enemy starts. The Abyss Watchers' 13305814 waits for 12246 (the marker
+    /// the phase-change move casts), plays the phase-2 cutscene and then sets 12240 / 12241 (the burning sword) and 5404
+    /// (the phase-2 moves). Built into the ported row, the main Watcher began every fight with a burning sword and his
+    /// phase-2 moves (Devin, 4 Dec). The converted script still sets them when DS3's does. Pontiff's auras (10640 /
+    /// 10641) are set once he is fighting (AI state), from the fight's start, and are not a phase.
+    /// </summary>
+    public IReadOnlySet<int> Phased(int npcParam)
+    {
+        var phased = _phasedSet.GetValueOrDefault(npcParam);
+        var unphased = _unphasedSet.GetValueOrDefault(npcParam);
+        return phased is null ? new HashSet<int>() : phased.Where(id => unphased?.Contains(id) != true).ToHashSet();
+    }
+
+    /// <summary>The conditions that wait for a phase: 4[02] Character HP Ratio, 4[05] Character Has SpEffect, 4[14] Character HP Value.</summary>
+    public static bool WaitsForPhase(EMEVD.Instruction ins) => ins.Bank == 4 && ins.ID is 2 or 5 or 14;
+
     /// <summary>The DS3 effects a ported row gets: its own, less those scripts only take off, plus those scripts only put on.</summary>
     public (List<int> Effects, List<int> Dropped, List<int> Added) Apply(int npcParam, IEnumerable<int> rowEffects)
     {
@@ -52,7 +72,8 @@ public sealed class ScriptEffects
         bool OffEverywhere(int id) => placed > 0 && entities.Count == placed
             && entities.All(e => _entityCleared.GetValueOrDefault(e)?.Contains(id) == true && _entitySet.GetValueOrDefault(e)?.Contains(id) != true);
         var dropped = own.Where(id => cleared.Contains(id) && !set.Contains(id) && OffEverywhere(id)).ToList();
-        var added = set.Where(id => !cleared.Contains(id) && !own.Contains(id)).Order().ToList();
+        var phased = Phased(npcParam);
+        var added = set.Where(id => !cleared.Contains(id) && !own.Contains(id) && !phased.Contains(id)).Order().ToList();
         return ([.. own.Except(dropped), .. added], dropped, added);
     }
 
@@ -129,9 +150,11 @@ public sealed class ScriptEffects
                 AddStart(starts, BitConverter.ToUInt32(ins.ArgData, 0), ins.ArgData[4..]);
         }
         foreach (var e in all.SelectMany(s => s.Events))
-            for (int i = 0; i < e.Instructions.Count; i++)
+            for (int i = 0, waited = 0; i < e.Instructions.Count; i++)
             {
                 var ins = e.Instructions[i];
+                if (WaitsForPhase(ins))
+                    waited = 1;
                 if (ins.Bank != Bank || ins.ID is not (SetId or ClearId) || ins.ArgData.Length < 8)
                     continue;
                 result.Instructions++;
@@ -161,7 +184,11 @@ public sealed class ScriptEffects
                     if (spEffect <= 0 || !entities.TryGetValue(entity, out var npcs))
                         continue;
                     foreach (var npc in npcs)
+                    {
                         Add(ins.ID == SetId ? result._set : result._cleared, npc, spEffect);
+                        if (ins.ID == SetId)
+                            Add(waited > 0 ? result._phasedSet : result._unphasedSet, npc, spEffect);
+                    }
                     Add(ins.ID == SetId ? result._entitySet : result._entityCleared, entity, spEffect);
                     any = true;
                 }
