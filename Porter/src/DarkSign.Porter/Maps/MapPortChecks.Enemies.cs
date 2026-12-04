@@ -19,8 +19,75 @@ public static partial class MapPortChecks
         yield return ("people: one version of each DS3 person stands (the first quest state), as DS3's scripts show one", PeopleOneVersion);
         yield return ("people: versions DS3's scripts switch on and off are all placed (the scripts pick one: Hawkwood's dice roll)", PeopleScriptedVersions);
         yield return ("people: DS3 humans with a DS3 look stand as an Elden Ring person wearing it; the rest stay out", PeopleArmourPlacement);
+        yield return ("people: DS3's items and spells, slot for slot, and DS3's goal scripts on the think copy (Halflight cast no spears on Inquisitor Ghiza's items and AI, 2026-12-04)", PeopleSuppliesAndAi);
                 yield return ("enemies: placed at DS3's spot with the DS3 entity moved to the slot, on its collision, and read back", EnemyPlacement);
     }
+
+    private static void PeopleSuppliesAndAi()
+    {
+        // DS3's Halflight (CharaInit 21800): items 1-2 Estus-like goods with no Elden Ring row, 3 Ritual Spear Fragment,
+        // 4 Divine Spear Fragment; his stand-in's row carries an Elden Ring item and spell of its own.
+        var def = new PARAMDEF { ParamType = "CHARA_INIT_PARAM", Fields = [] };
+        for (int i = 0; i < PeopleArmour.ItemSlots; i++)
+        {
+            def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s32, PeopleArmour.ItemField(i)) { Default = -1 });
+            def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, PeopleArmour.ItemNumField(i)));
+        }
+        for (int i = 0; i < PeopleArmour.SpellSlots; i++)
+            def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s32, PeopleArmour.SpellField(i)) { Default = -1 });
+        var row = new PARAM.Row(PeopleArmour.CharaInitBase + 21800, "Halflight", def);
+        int Get(string f) => Convert.ToInt32(row.Cells.First(c => c.Def.InternalName == f).Value);
+        PeopleArmour.SetCell(row, PeopleArmour.ItemField(4), 1001);
+        PeopleArmour.SetCell(row, PeopleArmour.ItemNumField(4), 5);
+        PeopleArmour.SetCell(row, PeopleArmour.SpellField(0), 4000);
+        var items = Enumerable.Repeat((-1, 0), PeopleArmour.ItemSlots).ToList();
+        items[0] = (100021, 0);
+        items[2] = (650, 99);
+        items[3] = (651, 99);
+        var spells = Enumerable.Repeat(-1, PeopleArmour.SpellSlots).ToList();
+        spells[1] = 1200000;
+        spells[2] = 7503006;
+        var halflight = new PeopleArmour.Look(21800, "Halflight", 1, [null, null, null, null], null, items, spells);
+        var goods = new Dictionary<int, int> { [650] = 4000650, [651] = 4000651 };
+        var plan = PeopleArmour.WithModels();
+        plan.Supply(row, halflight, g => goods.TryGetValue(g, out var er) ? er : null, s => s == 1200000 ? SpellPort.NewId(s) : null);
+        Expect(Get(PeopleArmour.ItemField(2)) == 4000650 && Get(PeopleArmour.ItemNumField(2)) == 99
+               && Get(PeopleArmour.ItemField(3)) == 4000651, "DS3's items keep their slot (DS3's AI picks them by number)");
+        Expect(Get(PeopleArmour.ItemField(0)) == -1 && Get(PeopleArmour.ItemNumField(0)) == 0, "a DS3 item with no Elden Ring goods empties its slot");
+        Expect(Get(PeopleArmour.ItemField(4)) == -1 && Get(PeopleArmour.ItemNumField(4)) == 0, "the stand-in's own item is gone");
+        Expect(Get(PeopleArmour.SpellField(0)) == -1 && Get(PeopleArmour.SpellField(1)) == 3001200 && Get(PeopleArmour.SpellField(2)) == -1,
+            "spells: the stand-in's gone, a ported DS3 spell in its slot, an unported one empty");
+        Expect(plan.SupplyCounts == (2, 1, 1, 1), $"counted: {plan.SupplyCounts}");
+        var untouched = new PARAM.Row(1, "", def);
+        PeopleArmour.SetCell(untouched, PeopleArmour.ItemField(0), 1001);
+        PeopleArmour.WithModels().Supply(untouched, new PeopleArmour.Look(1, "", 0, [null, null, null, null]), _ => 1, _ => 1);
+        Expect(Get2(untouched, PeopleArmour.ItemField(0)) == 1001, "a look whose DS3 items weren't read leaves the row alone");
+
+        // DS3's goal scripts on the person's think copy, from the enemy port's chr map lines.
+        var map = EnemyPort.ChrMap.Parse([
+            $"{EnemyPort.ChrMap.PersonKind}\t21800\t21800\t10000\tHalflight",
+            $"{EnemyPort.ChrMap.PersonKind}\t21700\t\t10000\tPainting Guardian",
+            "chr\tc1070\tc7000\t70000000\t70039000\tSkeleton",
+        ]);
+        Expect(map.PersonGoals.Count == 2 && map.PersonGoals[21800] == (21800, 10000) && map.PersonGoals[21700] == (null, 10000) && map.Count == 1,
+            "person lines parse beside character lines");
+        var thinkDef = new PARAMDEF { ParamType = "NPC_THINK_PARAM_ST", Fields = [] };
+        thinkDef.Fields.Add(new PARAMDEF.Field(thinkDef, PARAMDEF.DefType.s32, "logicId") { Default = -1 });
+        thinkDef.Fields.Add(new PARAMDEF.Field(thinkDef, PARAMDEF.DefType.s32, "battleGoalID") { Default = -1 });
+        var quiet = QuietStandIns.Create(ThreatParam((523600034, 3u)))!;
+        quiet.PersonGoals = map.PersonGoals;
+        var think = new PARAM.Row(QuietStandIns.PersonRowBase + 21800, "", thinkDef);
+        PeopleArmour.SetCell(think, "battleGoalID", 238400);
+        PeopleArmour.SetCell(think, "logicId", 238401);
+        Expect(quiet.ApplyGoals(think, 21800) && Get2(think, "battleGoalID") == 21800 && Get2(think, "logicId") == 10000, "the think copy runs DS3's goal and logic");
+        var guardian = new PARAM.Row(QuietStandIns.PersonRowBase + 21700, "", thinkDef);
+        PeopleArmour.SetCell(guardian, "battleGoalID", 523600);
+        Expect(quiet.ApplyGoals(guardian, 21700) && Get2(guardian, "battleGoalID") == 523600 && Get2(guardian, "logicId") == 10000,
+            "a goal that couldn't be ported keeps the stand-in's");
+        Expect(!quiet.ApplyGoals(guardian, 99999), "a think row with no ported goals is left alone");
+    }
+
+    private static int Get2(PARAM.Row row, string field) => Convert.ToInt32(row.Cells.First(c => c.Def.InternalName == field).Value);
 
     private static void EnemyKinds()
     {

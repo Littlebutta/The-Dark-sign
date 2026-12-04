@@ -43,6 +43,12 @@ public sealed class QuietStandIns
     /// <summary>DS3's NpcThinkParam, for the people's think copies (null: they keep the stand-in's think row).</summary>
     public PARAM? Ds3Think { get; set; }
 
+    /// <summary>
+    /// DS3 think row -> DS3's battle goal and logic as the enemy port ported them (<see cref="EnemyPort.ChrMap.PersonGoals"/>),
+    /// which the people's think copies take instead of their stand-in's (null or no entry: the stand-in's stay).
+    /// </summary>
+    public IReadOnlyDictionary<int, (int? Battle, int? Logic)>? PersonGoals { get; set; }
+
     private QuietStandIns(PARAM npc, long quiet)
     {
         _npc = npc;
@@ -130,7 +136,7 @@ public sealed class QuietStandIns
     /// <summary>Adds the people copies (DS3's team, DS3's senses) to the mod's NpcParam and NpcThinkParam.</summary>
     public string WritePeople(PARAM npc, PARAM? think)
     {
-        int rows = 0, thinks = 0;
+        int rows = 0, thinks = 0, goals = 0;
         var teams = new SortedDictionary<string, int>();
         foreach (var (to, (from, team)) in _people.OrderBy(p => p.Key))
         {
@@ -164,6 +170,8 @@ public sealed class QuietStandIns
                     Enemies.AiPort.CopyDs3Think(think, row, senses);
                     row.Name = $"[DS3 person] {senses.Name}";
                 }
+                if (ApplyGoals(row, ds3))
+                    goals++;
                 think.Rows.Add(row);
                 thinks++;
             }
@@ -172,7 +180,20 @@ public sealed class QuietStandIns
         else if (_thinks.Count > 0)
             throw new InvalidDataException("the mod's regulation has no NpcThinkParam");
         return $"people: {rows} NpcParam copies on DS3's teams (Elden Ring team -> DS3 team: {string.Join(", ", teams.Select(t => $"{t.Key} x{t.Value}"))}), "
-               + $"{thinks} think copies with DS3's senses";
+               + $"{thinks} think copies with DS3's senses, {goals} on DS3's goal scripts";
+    }
+
+    /// <summary>Puts DS3's ported battle goal and logic (<see cref="PersonGoals"/>) on a person's think copy; whether any was set.</summary>
+    public bool ApplyGoals(PARAM.Row row, int ds3Think)
+    {
+        if (PersonGoals is null || !PersonGoals.TryGetValue(ds3Think, out var g))
+            return false;
+        bool set = false;
+        if (g.Battle is { } battle)
+            set |= PeopleArmour.SetCell(row, "battleGoalID", battle);
+        if (g.Logic is { } logic)
+            set |= PeopleArmour.SetCell(row, "logicId", logic);
+        return set;
     }
 
     private static PARAM.Row Clone(PARAM.Row source, int id, PARAMDEF def)

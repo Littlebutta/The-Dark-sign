@@ -315,12 +315,24 @@ public static class EnemyPort
         public bool Unseen(string ds3Model) => _unseen.Contains(ds3Model.Length >= 5 ? ds3Model[..5] : ds3Model);
         private readonly HashSet<string> _unseen = new(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>A chr map line's kind for one DS3 person's goal scripts (<see cref="Enemies.ChrPort.PortPeopleAi"/>).</summary>
+        public const string PersonKind = "person";
+
+        /// <summary>DS3 think row of a person -> DS3's battle goal and logic as ported (null: the stand-in's stays).</summary>
+        public IReadOnlyDictionary<int, (int? Battle, int? Logic)> PersonGoals => _personGoals;
+        private readonly Dictionary<int, (int? Battle, int? Logic)> _personGoals = new();
+
         public static ChrMap Parse(IEnumerable<string> lines)
         {
             var map = new ChrMap();
             foreach (var line in lines)
             {
                 var p = line.Split('\t');
+                if (!line.StartsWith('#') && p.Length >= 4 && p[0] == PersonKind && int.TryParse(p[1], out var personThink))
+                {
+                    map._personGoals[personThink] = (int.TryParse(p[2], out var b) ? b : null, int.TryParse(p[3], out var l) ? l : null);
+                    continue;
+                }
                 if (!line.StartsWith('#') && p.Length >= 2 && p[0] == "unseen")
                 {
                     map._unseen.Add(p[1]);

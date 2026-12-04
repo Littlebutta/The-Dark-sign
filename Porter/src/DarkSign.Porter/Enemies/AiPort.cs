@@ -1246,7 +1246,7 @@ public sealed class AiPort
 
     private static bool IsDecimal(object? v) => v is float or double;
 
-    private static int IntCell(PARAM.Row row, string name) =>
+    public static int IntCell(PARAM.Row row, string name) =>
         row.Cells.FirstOrDefault(c => c.Def.InternalName.Equals(name, StringComparison.OrdinalIgnoreCase)) is { Value: { } v } ? Convert.ToInt32(v) : -1;
 
     private static void SetInt(PARAM.Row row, string name, int value)

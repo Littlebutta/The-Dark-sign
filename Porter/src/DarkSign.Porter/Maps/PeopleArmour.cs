@@ -73,10 +73,30 @@ public sealed class PeopleArmour
     ];
     public static readonly (string Field, string ErType)[] ErOnlySlots = [("equip_Subwep_Right3", "wepParamType_Right3"), ("equip_Subwep_Left3", "wepParamType_Left3")];
 
+    /// <summary>
+    /// The item slots both games' CharaInitParam share (DS3 Item_01-10, Elden Ring item_01-10, each with itemNum_NN):
+    /// the goods a person uses, by slot. A DS3 person's AI picks them by position (ChangeEquipItem(slot), then the use
+    /// input), so they keep DS3's order. Halflight (CharaInit 21800) fights with his items 3 and 4, the Ritual Spear
+    /// Fragment (the wall of light spears, bullet 42000) and the Divine Spear Fragment (the homing blades, 42100); the
+    /// Painting Guardians (21700) throw the Church Guardian Shiv from item 3. Until 2026-12-04 the people kept their
+    /// stand-in's items (none on Inquisitor Ghiza's row, Halflight's stand-in), so he never cast either (Devin's
+    /// 2026-12-04 playtest: "doesn't look like the correct summon", no glowing spears).
+    /// </summary>
+    public const int ItemSlots = 10;
+    /// <summary>The spell slots both games' CharaInitParam share (equip_Spell_01-07).</summary>
+    public const int SpellSlots = 7;
+
+    public static string ItemField(int i) => $"item_{i + 1:D2}";
+    public static string ItemNumField(int i) => $"itemNum_{i + 1:D2}";
+    public static string SpellField(int i) => $"equip_Spell_{i + 1:D2}";
+
     /// <param name="Hides">DS3's hide flags (<see cref="Ds3Hides"/>), or null when the DS3 row has none.</param>
     public sealed record Piece(int Ds3Protector, int Category, int Ds3Model, string Name, byte[]? Hides = null);
     /// <param name="Weapons">DS3's value of each of <see cref="WeaponSlots"/> (-1 empty); null: not read, the stand-in's are kept.</param>
-    public sealed record Look(int Ds3CharaInit, string Name, int Sex, IReadOnlyList<Piece?> Pieces, IReadOnlyList<int>? Weapons = null);
+    /// <param name="Items">DS3's goods and count in each of the <see cref="ItemSlots"/> item slots; null: not read, the stand-in's are kept.</param>
+    /// <param name="Spells">DS3's spell in each of the <see cref="SpellSlots"/> spell slots; null: not read, the stand-in's are kept.</param>
+    public sealed record Look(int Ds3CharaInit, string Name, int Sex, IReadOnlyList<Piece?> Pieces, IReadOnlyList<int>? Weapons = null,
+        IReadOnlyList<(int Id, int Count)>? Items = null, IReadOnlyList<int>? Spells = null);
 
     private readonly Dictionary<int, Look> _looks = [];
     /// <summary>DS3 armour model -> its new number (one number for every slot of a DS3 set, so shared textures keep matching).</summary>
@@ -139,7 +159,9 @@ public sealed class PeopleArmour
                 plan._models[model] = numbers[model];
                 pieces.Add(new Piece(protector, category, model, p.Name ?? "", Ds3Hides(p)));
             }
-            plan._looks[id] = new Look(id, row.Name ?? "", Cell(row, "NpcPlayerSex"), pieces, WeaponSlots.Select(w => Cell(row, w.Field)).ToList());
+            plan._looks[id] = new Look(id, row.Name ?? "", Cell(row, "NpcPlayerSex"), pieces, WeaponSlots.Select(w => Cell(row, w.Field)).ToList(),
+                Enumerable.Range(0, ItemSlots).Select(i => (Cell(row, ItemField(i)), Cell(row, ItemNumField(i)))).ToList(),
+                Enumerable.Range(0, SpellSlots).Select(i => Cell(row, SpellField(i))).ToList());
         }
         return plan;
     }
@@ -386,9 +408,10 @@ public sealed class PeopleArmour
     /// <summary>
     /// Adds the protector and CharaInit rows to <paramref name="regulation"/>; returns the report line.
     /// <paramref name="weapon"/> maps a DS3 weapon or ammunition ID to the Elden Ring row the person holds (null: none);
-    /// without it the people keep their stand-in's weapons.
+    /// without it the people keep their stand-in's weapons. <paramref name="goods"/> and <paramref name="spell"/> map
+    /// DS3's goods and spells the same way (<see cref="Supply"/>); without them the stand-in's items and spells stay.
     /// </summary>
-    public string WriteParams(ParamStore regulation, Func<int, int?>? weapon = null)
+    public string WriteParams(ParamStore regulation, Func<int, int?>? weapon = null, Func<int, int?>? goods = null, Func<int, int?>? spell = null)
     {
         var protector = regulation.Get("EquipParamProtector") ?? throw new InvalidDataException("no EquipParamProtector");
         var charaInit = regulation.Get("CharaInitParam") ?? throw new InvalidDataException("no CharaInitParam");
@@ -422,6 +445,8 @@ public sealed class PeopleArmour
                 SetCell(row, "npcPlayerSex", look.Sex);
             if (weapon is not null)
                 Arm(row, look, weapon);
+            if (goods is not null && spell is not null)
+                Supply(row, look, goods, spell);
             charaInit.Rows.Add(row);
             looks++;
         }
@@ -429,7 +454,52 @@ public sealed class PeopleArmour
         charaInit.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         return $"people armour: {protectors} EquipParamProtector rows, {looks} CharaInitParam rows (DS3 people in their armour)"
                + (noStandIn > 0 ? $"; {noStandIn} stand-in rows missing" : "")
-               + (weapon is null ? "; weapons: the stand-ins' own" : $"; weapons: {_armed} DS3 weapons held, {_emptied} slots emptied as in DS3, {_unmapped} DS3 weapons not ported (stand-in's kept)");
+               + (weapon is null ? "; weapons: the stand-ins' own" : $"; weapons: {_armed} DS3 weapons held, {_emptied} slots emptied as in DS3, {_unmapped} DS3 weapons not ported (stand-in's kept)")
+               + (goods is null || spell is null ? "; items and spells: the stand-ins' own"
+                   : $"; items: {_items} DS3 goods carried, {_itemsMissing} not ported (slot left empty); spells: {_spells} DS3 spells, {_spellsMissing} not ported (slot left empty)");
+    }
+
+    private int _items, _itemsMissing, _spells, _spellsMissing;
+    public (int Items, int ItemsMissing, int Spells, int SpellsMissing) SupplyCounts => (_items, _itemsMissing, _spells, _spellsMissing);
+
+    /// <summary>
+    /// Puts DS3's items and spells in a person's row, slot for slot (<see cref="ItemSlots"/>): a mapped goods row with
+    /// DS3's count, and every other slot emptied, so the slot numbers DS3's AI picks name what DS3 put there and no
+    /// stand-in's Elden Ring item or spell is left behind. A DS3 item or spell with no Elden Ring row empties its slot.
+    /// </summary>
+    public void Supply(PARAM.Row row, Look look, Func<int, int?> goods, Func<int, int?> spell)
+    {
+        if (look.Items is { } items)
+            for (int i = 0; i < ItemSlots && i < items.Count; i++)
+            {
+                var (ds3, count) = items[i];
+                int? er = ds3 > 0 ? goods(ds3) : null;
+                SetCell(row, ItemField(i), er ?? -1);
+                SetCell(row, ItemNumField(i), er is null ? 0 : Math.Clamp(count, 1, 255));
+                if (er is not null)
+                    _items++;
+                else if (ds3 > 0)
+                {
+                    _itemsMissing++;
+                    if (Notes.Count(n => n.StartsWith("item ", StringComparison.Ordinal)) < 20)
+                        Notes.Add($"item {ds3} ({look.Name}, {ItemField(i)}): no ported or same-name Elden Ring goods; the slot is left empty");
+                }
+            }
+        if (look.Spells is { } spells)
+            for (int i = 0; i < SpellSlots && i < spells.Count; i++)
+            {
+                int ds3 = spells[i];
+                int? er = ds3 > 0 ? spell(ds3) : null;
+                SetCell(row, SpellField(i), er ?? -1);
+                if (er is not null)
+                    _spells++;
+                else if (ds3 > 0)
+                {
+                    _spellsMissing++;
+                    if (Notes.Count(n => n.StartsWith("spell ", StringComparison.Ordinal)) < 20)
+                        Notes.Add($"spell {ds3} ({look.Name}, {SpellField(i)}): no ported DS3 spell; the slot is left empty");
+                }
+            }
     }
 
     private int _armed, _emptied, _unmapped;

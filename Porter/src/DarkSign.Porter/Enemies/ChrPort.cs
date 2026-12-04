@@ -739,6 +739,19 @@ public static partial class ChrPort
                 + (files?.Note ?? "")));
         }
 
+        // DS3's people (c0000 humans on an Elden Ring person's body) think with DS3's own goal scripts too.
+        if (ai is not null && ds3Think is not null)
+            try
+            {
+                var (lines, summary) = PortPeopleAi(ai, ds3Think, PeopleThinks(ds3Archives));
+                mapLines.AddRange(lines);
+                notes.Add(summary);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                notes.Add($"people AI: not ported ({Describe(ex)}); DS3's people keep their stand-in's AI");
+            }
+
         // The test set (RULE 4): one character built stage by stage, only in the F1 spawn list, never placed in a map.
         var testLines = new List<string>();
         foreach (var test in TestPlans(plans.Where(p => portedModels.Contains($"c{p.NewChr:D4}")).ToList(), c => erArchives.Contains($"/chr/c{c:D4}.chrbnd.dcx")))
@@ -790,7 +803,7 @@ public static partial class ChrPort
                 // Without the scripts the new think rows would name goals that don't exist: the templates' AI stays.
                 notes.Add($"enemy AI: scripts not written ({Describe(ex)}); the templates' AI stays");
                 result.Ai.Clear();
-                mapLines.RemoveAll(l => l.StartsWith("think\t", StringComparison.Ordinal));
+                mapLines.RemoveAll(l => l.StartsWith("think\t", StringComparison.Ordinal) || l.StartsWith(EnemyPort.ChrMap.PersonKind + "\t", StringComparison.Ordinal));
                 mapLines = mapLines.Select(l => RestoreThink(l, plans)).ToList();
             }
         // Characters DS3 never draws: the maps must not put a visible Elden Ring enemy there (EnemyPort.ChrMap.Unseen).
@@ -1069,6 +1082,66 @@ public static partial class ChrPort
     // ---- DS3 side ----
 
     /// <summary>Every enemy character (not c0000 humans, not talkers unless they are a boss) placed in DS3's single-player maps.</summary>
+    /// <summary>
+    /// The NpcThinkParam rows of DS3's people (c0000 humans) placed in the ported maps. Their bodies are Elden Ring
+    /// people's (<see cref="EnemyPort.People"/>), so the character port above never sees them (c0000 has no character ID).
+    /// </summary>
+    public static SortedSet<int> PeopleThinks(GameArchives ds3)
+    {
+        var thinks = new SortedSet<int>();
+        foreach (var (id, _) in MapSlots.Ds3Maps)
+        {
+            var path = MapPorter.MsbPath(MapId.Parse(id));
+            if (!ds3.Contains(path))
+                continue;
+            MSB3 msb;
+            try { msb = MSB3.Read(ds3.Read(path)); }
+            catch (Exception) { continue; }
+            thinks.UnionWith(msb.Parts.Enemies.Where(e => EnemyPort.People.IsHuman(e.ModelName) && e.ThinkParamID > 0).Select(e => e.ThinkParamID));
+        }
+        return thinks;
+    }
+
+    /// <summary>
+    /// DS3's battle goal and logic for each of DS3's people's think rows (<see cref="PeopleThinks"/>), ported like a
+    /// character's (<see cref="AiPort.PortBattle"/>, <see cref="AiPort.PortLogic"/>), as chr map lines
+    /// (<see cref="EnemyPort.ChrMap.PersonKind"/>, DS3 think, Elden Ring battle goal, Elden Ring logic; empty: the
+    /// stand-in's stays) the maps put on the people's think copies (<see cref="Maps.QuietStandIns.PersonGoals"/>).
+    /// <para>Up to 2026-12-04 a person's think copy kept its Elden Ring stand-in's goal scripts: Halflight (DS3 goal
+    /// 21800, GOAL_NPC_Yellow_Substitute) fought with Inquisitor Ghiza's AI, which never picks his items (the Ritual and
+    /// Divine Spear Fragments, <see cref="Maps.PeopleArmour.ItemSlots"/>), so he cast no spears. DS3's people scripts
+    /// press NPC_ATK_* inputs, which Elden Ring's people scripts name the same (aicommon of both games: the same names,
+    /// a few with other numbers; a ported script reads Elden Ring's), on the stand-in's player-like body.</para>
+    /// </summary>
+    public static (List<string> Lines, string Summary) PortPeopleAi(AiPort ai, PARAM ds3Think, IEnumerable<int> thinks)
+    {
+        var lines = new List<string>();
+        int rows = 0, kept = 0;
+        var reasons = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var id in thinks)
+        {
+            if (ds3Think[id] is not { } row)
+                continue;
+            rows++;
+            int battle = AiPort.IntCell(row, "battleGoalId"), logic = AiPort.IntCell(row, "logicId");
+            var (erBattle, battleNote) = battle > 0 ? ai.PortBattle(battle) : (null, "");
+            var (erLogic, logicNote) = logic > 0 ? ai.PortLogic(logic) : (null, "");
+            if (battle > 0 && erBattle is null)
+                reasons[battleNote] = reasons.GetValueOrDefault(battleNote) + 1;
+            if (logic > 0 && erLogic is null)
+                reasons[logicNote] = reasons.GetValueOrDefault(logicNote) + 1;
+            if (erBattle is null && erLogic is null)
+            {
+                kept++;
+                continue;
+            }
+            lines.Add(string.Join('\t', EnemyPort.ChrMap.PersonKind, id, erBattle?.ToString() ?? "", erLogic?.ToString() ?? "", (row.Name ?? "").Replace('\t', ' ')));
+        }
+        var summary = $"people AI: {lines.Count} of {rows} DS3 people's think rows run DS3's goal scripts, {kept} keep their stand-in's"
+                      + (reasons.Count > 0 ? $" ({string.Join("; ", reasons.Take(8).Select(r => $"{r.Key} x{r.Value}"))})" : "");
+        return (lines, summary);
+    }
+
     public static List<Ds3Chr> Ds3Characters(GameArchives ds3, PARAM? ds3Npc)
     {
         var byChr = new SortedDictionary<int, Ds3Chr>();
