@@ -77,6 +77,15 @@ public static class BossArenas
         /// <summary>The arrival point is the talk's (<see cref="TalkPoint"/>): the map's own event begins the fight from the talk.</summary>
         public bool LandsAtTalk { get; init; }
 
+        /// <summary>
+        /// The arrival point is just outside the fight's fog wall (<see cref="OutsideFog"/>): the player walks in, and the
+        /// map's own events run the fight's start (fog wall, intro, sword pull, talk) as on an ordinary visit.
+        /// </summary>
+        public bool WalksIn { get; init; }
+
+        /// <summary>The fight's fog wall object (20005800's second argument) in DS3's IDs, or 0.</summary>
+        public int FogWall { get; init; }
+
         /// <summary>The area the boss's own first-encounter event waits for (<see cref="IntroArea"/>), or 0.</summary>
         public int IntroArea { get; init; }
 
@@ -158,6 +167,9 @@ public static class BossArenas
         /// the intro from the prompt and turns the first-encounter flag on, so the warp doesn't, and no arrive event runs.
         /// </summary>
         public bool LandsAtTalk { get; init; }
+
+        /// <summary>The warp lands outside the fight's fog wall (<see cref="Fight.WalksIn"/>): no arrive event, the map's events start the fight.</summary>
+        public bool WalksIn { get; init; }
 
         /// <summary>The fight's area (20005800's arena area), moved to the slot, or 0.</summary>
         public uint AreaEntity { get; init; }
@@ -264,8 +276,15 @@ public static class BossArenas
             if (named is not null && named.IndexOf(" - ", StringComparison.Ordinal) is > 0 and var dash)
                 named = named[..dash];
             var (talkFlags, talkEntity) = first > 0 ? TalkGate(mapScript, allScripts, first) : ([], 0);
-            // A first encounter that waits for a talk: land at the talk, where DS3's own event takes over.
-            var talkPoint = talkFlags.Count > 0 && introId <= 0 ? TalkPoint(msb, talkEntity, region, TalkWarpPoints(mapScript, first)) : null;
+            // Just outside the fight's fog wall: the player walks in and the map's own events start the fight (Devin,
+            // 4 Dec: "boss warps always just outside of the arena so that the player can walk through the fog or trigger
+            // the cutscenes like they should normally").
+            var fogWall = c[1] > 0 ? msb.Parts.Objects.FirstOrDefault(o => o.EntityID == c[1]) : null;
+            var outside = fogWall is not null ? OutsideFog(fogWall, region) : null;
+            if (outside is { } op)
+                (point, from) = op;
+            // Else, a first encounter that waits for a talk: land at the talk, where DS3's own event takes over.
+            var talkPoint = outside is null && talkFlags.Count > 0 && introId <= 0 ? TalkPoint(msb, talkEntity, region, TalkWarpPoints(mapScript, first)) : null;
             if (talkPoint is { } tp)
                 (point, from) = tp;
             fights.Add(new Fight(named?.Trim() ?? $"Boss {defeated}", (uint)defeated, (uint)entry, first > 0 ? (uint)first : 0, area, boss,
@@ -276,8 +295,10 @@ public static class BossArenas
                 TalkFlags = talkFlags,
                 TalkEntity = talkEntity > 0 ? talkEntity : boss,
                 LandsAtTalk = talkPoint is not null,
+                WalksIn = outside is not null,
+                FogWall = fogWall is not null ? c[1] : 0,
                 IntroArea = introId,
-                ArrivesInArea = talkPoint is null && Contains(introId > 0 && intro is not null ? intro : region, point),
+                ArrivesInArea = talkPoint is null && outside is null && Contains(introId > 0 && intro is not null ? intro : region, point),
                 OwnIntro = introId > 0 || talkFlags.Count > 0 ? 0 : OwnIntro(mapScript, first, entry),
             });
         }
@@ -775,6 +796,28 @@ public static class BossArenas
     }
 
     /// <summary>
+    /// The point <see cref="FogOffset"/> outside a fight's fog wall, on the side away from the fight's area: the wall's
+    /// facing axis (MSB yaw 0 looks along -Z), signed away from the area's centre, at the wall's base + 0.3 m. Null when
+    /// the wall stands over the area's centre (no side to tell). DS3's fog walls stand at the arena's way in with their
+    /// area a few metres behind them (Vordt: 13 m, the Abyss Watchers: 3 m, Friede: 7 m); the Demon Prince's and the
+    /// bridge Midir's stand at the top of a drop with the area far below, which only the horizontal side decides.
+    /// </summary>
+    public static (Vector3 Point, string From)? OutsideFog(MSB3.Part fog, MSB3.Region area)
+    {
+        var yaw = fog.Rotation.Y * MathF.PI / 180f;
+        var axis = new Vector3(-MathF.Sin(yaw), 0, -MathF.Cos(yaw));
+        var toFog = new Vector3(fog.Position.X - area.Position.X, 0, fog.Position.Z - area.Position.Z);
+        var side = Vector3.Dot(axis, toFog);
+        if (Math.Abs(side) < 0.1f)
+            return null;
+        var point = fog.Position + axis * (MathF.Sign(side) * FogOffset) + new Vector3(0, 0.3f, 0);
+        return (point, $"{FogOffset:0.#} m outside the fog wall {fog.EntityID}");
+    }
+
+    /// <summary>How far outside the fog wall the warp lands.</summary>
+    public const float FogOffset = 3f;
+
+    /// <summary>
     /// Where the warp lands for a fight whose first encounter waits for a talk (<see cref="TalkGate"/>):
     /// <see cref="TalkLanding"/> from the talk's character toward the fight's area, on that character's floor + 0.5 m.
     /// When the event that waits for the talk then warps the player with its cutscene (Friede's 14505810: cutscene
@@ -898,9 +941,11 @@ public static class BossArenas
             part.Position = f.Point;
             // Face the boss: the start point's own heading sent a tester walking off from a boss 66 m away (Midir).
             var talkAt = f.LandsAtTalk ? (uint)ds3.MoveEntity(f.TalkEntity, er) : 0;
-            if ((msb.Parts.Enemies.FirstOrDefault(e => talkAt > 0 && e.EntityID == talkAt)
-                 ?? msb.Parts.Enemies.FirstOrDefault(e => members.Contains(e.EntityID))) is { } boss
-                && FacingYaw(f.Point, boss.Position) is { } yaw)
+            // Walking in: face the fog wall.
+            var fogAt = f.WalksIn ? ds3Msb.Parts.Objects.FirstOrDefault(o => o.EntityID == f.FogWall)?.Position : null;
+            var faceTo = fogAt ?? (msb.Parts.Enemies.FirstOrDefault(e => talkAt > 0 && e.EntityID == talkAt)
+                 ?? msb.Parts.Enemies.FirstOrDefault(e => members.Contains(e.EntityID)))?.Position;
+            if (faceTo is { } target && FacingYaw(f.Point, target) is { } yaw)
                 part.Rotation = new Vector3(0, yaw, 0);
             msb.Parts.Players.Add(part);
             uint Move(uint id) => id == 0 ? 0 : (uint)ds3.MoveEntity((int)id, er);
@@ -918,8 +963,9 @@ public static class BossArenas
                 Ds3Events = reset,
                 Ds3Gates = f.Gates,
                 Ds3Music = f.Direct?.Music ?? [],
-                LandsAtIntro = f.IntroArea > 0,
+                LandsAtIntro = f.IntroArea > 0 && !f.WalksIn,
                 LandsAtTalk = f.LandsAtTalk,
+                WalksIn = f.WalksIn,
                 AreaEntity = f.Area > 0 ? (uint)ds3.MoveEntity(f.Area, er) : 0,
                 ArrivesInArea = f.ArrivesInArea && f.IntroArea <= 0,
                 PlaysOwnIntro = f.OwnIntro > 0,
@@ -940,6 +986,8 @@ public static class BossArenas
                 notes.Add($"boss arenas: {f.Name}'s first encounter waits for {string.Join(", ", f.TalkFlags)}, which only a talk sets: "
                           + $"turned on within {TalkReach} m of {f.TalkEntity}"
                           + (f.LandsAtTalk ? "; the warp lands at the talk and the map's own event begins the fight from it" : ""));
+            if (f.WalksIn)
+                notes.Add($"boss arenas: {f.Name}: the warp lands outside the fog wall {f.FogWall}; the player walks in and the map's own events start the fight");
             notes.Add($"boss arenas: {f.Name} lands at {f.Point.X:0.#} {f.Point.Y:0.#} {f.Point.Z:0.#} ({f.PointFrom}), entity {entity}; "
                       + $"flags: defeated {Move(f.Defeated)}, entry {Move(f.Entry)}, first encounter {Move(f.FirstEncounter)}; {f.Events.Count} fight events and {f.StateFlags.Count} fight flags reset"
                       + (f.ArrivesInArea && f.IntroArea <= 0 ? $"; entry set once the player stands in area {(f.Area > 0 ? ds3.MoveEntity(f.Area, er) : 0)}" : ""));
@@ -1005,7 +1053,7 @@ public static class BossArenas
             // Landing in the boss's intro area, the map's own event shows the boss and turns the first encounter on
             // (after its intro cutscene); turning it on here would begin the fight before the boss appears.
             // The same for a fight that begins with a talk (Friede): the map's event plays the intro from the prompt.
-            if (!a.LandsAtIntro && !a.LandsAtTalk)
+            if (!a.LandsAtIntro && !a.LandsAtTalk && !a.WalksIn)
                 e.Instructions.Add(SetFlag(PendingFlag(a.Index), On));
             // What the fight's start waits for from outside the fight (the Nameless King's bell): on before the map loads.
             foreach (var gate in a.Ds3Gates)
@@ -1018,7 +1066,7 @@ public static class BossArenas
             constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, EventId(a.Index), 0u));
 
             // After the load: once the map is loaded, the player stands in it and its events have started, begin the fight.
-            if (!a.LandsAtIntro && !a.LandsAtTalk)
+            if (!a.LandsAtIntro && !a.LandsAtTalk && !a.WalksIn)
             {
                 var arrive = new EMEVD.Event(ArriveEventId(a.Index), EMEVD.Event.RestBehaviorType.Default);
                 arrive.Instructions.Add(RunEvents.Make(1003, 0, On, EventFlagType, PendingFlag(a.Index)));
