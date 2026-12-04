@@ -1423,6 +1423,13 @@ public sealed class EventPort
     /// "leveling up from the firekeeper did not work, a window did not appear"). A ported world's player counts as
     /// holding the pose: "has" always holds and "lacks" never does (<see cref="Constant"/>).
     /// </para>
+    /// <para>
+    /// The same goes for the people who strike the poses. Their ported bodies play their own clips, which don't cast
+    /// DS3's pose effects either. The Fire Keeper's level-up gesture (common_func 20006006, her animation 20000) waits
+    /// for the talk to end and plays her closing animation 20001 only if she still "has 150"; when she lacks it, the
+    /// event counts the gesture as broken, turns the flag off and plays nothing, so she stayed in the gesture after
+    /// the player left (1.0.913 playtest). Any character's check of a pose effect gets the fixed answer.
+    /// </para>
     /// </summary>
     public IReadOnlySet<long>? PlayerPoses { get; init; }
 
@@ -1477,20 +1484,19 @@ public sealed class EventPort
     /// <summary>The player's entity ID in both games' scripts.</summary>
     public const long Player = 10000;
 
-    /// <summary>How many "IF Character Has SpEffect" lines about the player and a DS3 pose got a fixed answer.</summary>
+    /// <summary>How many "IF Character Has SpEffect" lines about a DS3 pose got a fixed answer.</summary>
     public int PlayerPoseChecks { get; private set; }
 
     /// <summary>
-    /// "IF Character Has SpEffect" (4[05]: group, entity, SpEffect, should have) asked of the player about one of
-    /// <see cref="PlayerPoses"/>, as a condition with the fixed answer; null for any other line (an entity, effect or
-    /// answer passed into the event isn't known here and stays as written).
+    /// "IF Character Has SpEffect" (4[05]: group, entity, SpEffect, should have) asked of any character (the player, or
+    /// the person posing with them) about one of <see cref="PlayerPoses"/>, as a condition with the fixed answer; null
+    /// for any other line (an effect or answer passed into the event isn't known here and stays as written; a
+    /// passed-in character is fine, as nobody here casts the pose effects).
     /// </summary>
     private EMEVD.Instruction? PlayerPose(EMEVD.Instruction ins, IReadOnlySet<long> paramBytes)
     {
         if (PlayerPoses is null || _ds3.Get(4, 5) is not { } from || from.Args.Count < 4
-            || new[] { 0, 1, 3 }.Any(i => paramBytes.Contains(from.Args[i].Offset)))
-            return null;
-        if (Emedf.Read(ins.ArgData, from.Args[1]) != Player)
+            || new[] { 0, 3 }.Any(i => paramBytes.Contains(from.Args[i].Offset)))
             return null;
         if (paramBytes.Contains(from.Args[2].Offset))
         {

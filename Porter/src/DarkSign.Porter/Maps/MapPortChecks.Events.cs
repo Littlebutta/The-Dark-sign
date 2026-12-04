@@ -730,20 +730,23 @@ public static partial class MapPortChecks
     {
         var er = Emedf.Parse(ErDefs);
         // DS3 common_func 20006005 (the level-up kneel), shortened: cancel when the player lacks 150, go on when the
-        // player has 155; and 20006006's check of the Fire Keeper herself, which stays a real check.
+        // player has 155; and 20006006's check of the Fire Keeper herself (her closing animation plays only while she
+        // "has 150": asked for real, she never had it and stayed in her gesture, 1.0.913).
         var script = OneEvent(14005610,
             Ins(4, 5, (sbyte)2, 10000, 150, (byte)0, (sbyte)0, 1f),     // IF player lacks 150: never
             Ins(4, 5, (sbyte)-4, 10000, 155, (byte)1, (sbyte)0, 1f),    // IF player has 155: always
-            Ins(4, 5, (sbyte)1, 4000700, 155, (byte)1, (sbyte)0, 1f),   // IF the Fire Keeper has 155: asked of her
+            Ins(4, 5, (sbyte)1, 4000700, 155, (byte)1, (sbyte)0, 1f),   // IF the Fire Keeper has 155: always
             Ins(4, 5, (sbyte)3, 10000, 4800, (byte)1, (sbyte)0, 1f));   // IF player has another effect: asked
         var port = new EventPort(Emedf.Parse(Ds3Defs), er, [(Ds3Id, ErId)], new FlagMap()) { PlayerPoses = new HashSet<long> { 150, 155 } };
         var ins = port.Convert(script, EMEVD.Game.Sekiro, MoveToSlot).Events[0].Instructions;
-        Expect(ins.Count == 4 && port.PlayerPoseChecks == 2, $"{ins.Count} lines, {port.PlayerPoseChecks} pose checks answered");
+        Expect(ins.Count == 4 && port.PlayerPoseChecks == 3, $"{ins.Count} lines, {port.PlayerPoseChecks} pose checks answered");
         Expect(ins[0].Bank == 3 && ins[0].ID == 17 && Arg(ins[0], "Result Condition Group", er) == 2 && Arg(ins[0], "Comparison Type", er) == 3,
             "player lacks a pose effect -> never (cycles < 0), same condition group");
         Expect(ins[1].Bank == 3 && ins[1].ID == 17 && (sbyte)Arg(ins[1], "Result Condition Group", er) == -4 && Arg(ins[1], "Comparison Type", er) == 4,
             "player has a pose effect -> always (cycles >= 0), same condition group");
-        Expect(ins[2].Bank == 4 && ins[2].ID == 5 && ins[3].Bank == 4 && ins[3].ID == 5, "a character's pose and the player's other effects are still asked");
+        Expect(ins[2].Bank == 3 && ins[2].ID == 17 && Arg(ins[2], "Result Condition Group", er) == 1 && Arg(ins[2], "Comparison Type", er) == 4,
+            "the Fire Keeper has a pose effect -> always (her closing animation plays)");
+        Expect(ins[3].Bank == 4 && ins[3].ID == 5, "the player's other effects are still asked");
         var plain = new EventPort(Emedf.Parse(Ds3Defs), er, [(Ds3Id, ErId)], new FlagMap());
         Expect(plain.Convert(script, EMEVD.Game.Sekiro, MoveToSlot).Events[0].Instructions.All(i => i.Bank == 4), "without the pose list nothing changes");
 
@@ -754,6 +757,11 @@ public static partial class MapPortChecks
         kneel.Instructions.Add(Ins(4, 5, (sbyte)-4, 10000, 0, (byte)1, (sbyte)0, 1f));
         kneel.Parameters.Add(new EMEVD.Parameter(0, 8, 28, 4));
         common.Events.Add(kneel);
+        // 20006006 line 13: "X0 has 150" with the character passed in (the Fire Keeper, 4000700).
+        var gesture = new EMEVD.Event(20006006, EMEVD.Event.RestBehaviorType.Default);
+        gesture.Instructions.Add(Ins(4, 5, (sbyte)-2, 0, 150, (byte)1, (sbyte)0, 1f));
+        gesture.Parameters.Add(new EMEVD.Parameter(0, 4, 0, 4));
+        common.Events.Add(gesture);
         var other = new EMEVD.Event(20006007, EMEVD.Event.RestBehaviorType.Default);
         other.Instructions.Add(Ins(4, 5, (sbyte)-4, 10000, 0, (byte)1, (sbyte)0, 1f));
         other.Parameters.Add(new EMEVD.Parameter(0, 8, 0, 4));
@@ -762,6 +770,7 @@ public static partial class MapPortChecks
         var start = new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default);
         start.Instructions.Add(Ins(2000, 6, 20006005, 4000700, 74000135, 74000137, 0, 1.2f, 90250, 90260, 155));
         start.Instructions.Add(Ins(2000, 6, 20006005, 4000725, 74000383, 74000384, 0, 1f, 90280, 90291, -1));
+        start.Instructions.Add(Ins(2000, 6, 20006006, 4000700, 74000136, 74000138, 20000, 20001, 1, 0));
         start.Instructions.Add(Ins(2000, 6, 20006007, 155));
         start.Instructions.Add(Ins(2000, 6, 20006007, 4800));
         map.Events.Add(start);
@@ -770,8 +779,12 @@ public static partial class MapPortChecks
         passed.Learn(map);
         Expect(passed.PassedValues(20006005, 28).SetEquals([155, -1]), $"values passed at X28: {string.Join(", ", passed.PassedValues(20006005, 28))}");
         var converted = passed.Convert(common, EMEVD.Game.Sekiro, MoveToSlot).Events;
-        Expect(converted.Count == 2, $"both events survive ({converted.Count}: {string.Join("; ", converted.Select(e => $"{e.ID}: {string.Join(" ", e.Instructions.Select(i => $"{i.Bank}[{i.ID}]"))} p{e.Parameters.Count}"))})");
-        var stand = converted.Single(e => e.Instructions.Count == 1 && e.Instructions[0].Bank == 3);
+        Expect(converted.Count == 3, $"all three events survive ({converted.Count}: {string.Join("; ", converted.Select(e => $"{e.ID}: {string.Join(" ", e.Instructions.Select(i => $"{i.Bank}[{i.ID}]"))} p{e.Parameters.Count}"))})");
+        var held = converted.Single(e => e.ID == 20006006).Instructions[0];
+        Expect(held.Bank == 3 && held.ID == 17 && (sbyte)Arg(held, "Result Condition Group", er) == -2 && Arg(held, "Comparison Type", er) == 4,
+            "a passed-in character's pose effect -> always, so the Fire Keeper's closing animation plays when the talk ends");
+        Expect(converted.Single(e => e.ID == 20006006).Parameters.Count == 0, "the passed-in character isn't written into the answer");
+        var stand = converted.Single(e => e.ID == 20006005);
         Expect(stand.Instructions[0].Bank == 3 && stand.Instructions[0].ID == 17 && Arg(stand.Instructions[0], "Comparison Type", er) == 4,
             "player has a passed-in pose effect (every caller passes 155 or -1) -> always, so the stand-up plays once the menu closes");
         Expect(stand.Parameters.Count == 0, "the fixed answer takes no passed-in value (it would be written into the answer's bytes)");
