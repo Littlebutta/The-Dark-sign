@@ -99,9 +99,12 @@ public static class MapEvents
             int musicEvents = slot.Probe || music is null ? 0 : music.AddTo(script, slot.Er);
             // DS3's map states: turn off what the ceremony the map loads in doesn't show, switch on a change (MapStates).
             int stateEvents = slot.Probe || stateParts is null || MapStates.For(slot.Ds3) is not { } states ? 0 : MapStates.AddTo(script, states, stateParts(slot));
+            // DS3's room backdrops: shown only while the player stands in their room, the sky around it hidden there (MapRoomBackdrops).
+            int roomEvents = slot.Probe ? 0 : MapRoomBackdrops.AddTo(script, slot.Er);
             scripts[slot.Er] = script;
             summary.Add($"{slot.Er} (from {slot.Ds3}): {port.Stats}" + (musicEvents > 0 ? $", {musicEvents} music events" : "")
                         + (stateEvents > 0 ? $", {stateEvents} map state events ({stateParts!(slot).Count} parts switch with the ceremony)" : "")
+                        + (roomEvents > 0 ? $", {roomEvents} room backdrop events" : "")
                         + (poseEvents > 0 ? $", {port.PoseSwaps} lines swap posed objects through {poseEvents} pose events ({poses.Copies.Count} copies)" : ""));
         }
 

@@ -67,7 +67,8 @@ public static class MapPorter
     /// are easy to find with a filter.
     /// </summary>
     public static string PieceReport(MSB3 ds3, MapModelPort models, IReadOnlySet<string> missingModels,
-        IReadOnlySet<string>? standIns = null, IReadOnlySet<string>? farViews = null, MapId? ds3Id = null)
+        IReadOnlySet<string>? standIns = null, IReadOnlySet<string>? farViews = null, MapId? ds3Id = null,
+        IReadOnlySet<string>? cutsceneOnly = null)
     {
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         string V(Vector3 v) => string.Create(inv, $"{v.X:F0},{v.Y:F0},{v.Z:F0}");
@@ -80,6 +81,7 @@ public static class MapPorter
             models.ModelMeshes.TryGetValue(number, out var meshes);
             var status = MsbPort.HelperKind(p, layers) is { } helper ? "left out: " + helper
                 : missingModels.Contains(p.ModelName) ? "left out: no mesh the port can draw"
+                : cutsceneOnly?.Contains(p.Name) == true ? "left out: drawn only in a cutscene (DS3 shows it only from collisions its cutscenes cast)"
                 : farViews?.Contains(p.Name) == true ? "left out: far view (DS3 draws it only where the detail it covers is hidden)"
                 : standIns?.Contains(p.Name) == true ? "left out: low detail stand-in"
                 : "written";
@@ -150,6 +152,7 @@ public static class MapPorter
         _partNames.Clear();
         _coverage.Clear();
         _standInWorld.Clear();
+        MapRoomBackdrops.Clear();
         _templates.Clear();
         _converted.Clear();
         _objects = null;
@@ -1039,6 +1042,7 @@ public static class MapPorter
         // DS3's low-detail stand-ins, judged now that every model's meshes are known. A failure keeps them all.
         var standIns = new HashSet<string>(StringComparer.Ordinal);
         var farViews = new HashSet<string>(StringComparer.Ordinal);
+        var cutsceneOnlyPieces = new HashSet<string>(StringComparer.Ordinal);
         if (copied > 0 || test != PieceTest.None)
             report.AppendLine("  low-detail stand-ins: not judged in a copied or test map");
         else
@@ -1049,6 +1053,24 @@ public static class MapPorter
                 var skip = ds3Msb.Parts.MapPieces
                     .Where(p => missingModels.Contains(p.ModelName) || MsbPort.HelperKind(p, layers) is not null)
                     .Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+                // Pieces DS3 draws only while a cutscene plays (from collisions only its cutscenes cast): Elden Ring
+                // ignores draw groups, so they would stand in play (the Ringed City's cliff wall). Left out, not judged.
+                try
+                {
+                    var cast = MapCutscenePieces.CastCollisions(ds3).GetValueOrDefault(ds3Id) ?? [];
+                    var cutsceneOnly = MapCutscenePieces.CutsceneOnly(ds3Msb, cast);
+                    var cutscenePieces = MapCutscenePieces.Find(ds3Msb, cutsceneOnly);
+                    report.AppendLine("  " + MapCutscenePieces.Summary(cutsceneOnly, cutscenePieces));
+                    foreach (var name in cutscenePieces.Keys.Where(n => !skip.Contains(n)))
+                    {
+                        skip.Add(name);
+                        cutsceneOnlyPieces.Add(name);
+                    }
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    report.AppendLine($"  cutscene-only pieces: not judged ({ex.Message}); all kept");
+                }
                 // The walkable floor tells a room's backdrop from a far view; the world step reuses it.
                 List<MapWorldFloor.Cell>? floor;
                 try { floor = MapWorldFloor.Sample(ds3, ds3Id, ds3Msb); }
@@ -1060,6 +1082,7 @@ public static class MapPorter
                 var judged = MapStandIns.Find(ds3Msb, models.ModelMeshes, skip, floor);
                 _standInWorld[ds3Id] = (erId, judged, ds3Msb.Parts.ConnectCollisions.Select(c => c.MapID.ToArray()).ToList(), ds3Msb, floor);
                 standIns = judged.LeftOut;
+                standIns.UnionWith(cutsceneOnlyPieces);
                 farViews = judged.FarViews;
                 report.AppendLine("  " + judged.Summary);
                 foreach (var line in judged.Lines)
@@ -1088,7 +1111,7 @@ public static class MapPorter
         {
             var piecesReport = ctx.WorkPath("reports", $"map-pieces-{erId}.tsv");
             Directory.CreateDirectory(Path.GetDirectoryName(piecesReport)!);
-            File.WriteAllText(piecesReport, PieceReport(ds3Msb, models, missingModels, standIns, farViews, ds3Id));
+            File.WriteAllText(piecesReport, PieceReport(ds3Msb, models, missingModels, standIns, farViews, ds3Id, cutsceneOnlyPieces));
             report.AppendLine($"  piece report: Work\\reports\\{Path.GetFileName(piecesReport)} (every DS3 map piece: where it is, how big, its materials, and why it was left out)");
         }
         catch (Exception ex)
@@ -1582,6 +1605,20 @@ public static class MapPorter
                           + (copyNotes.Count > 0 ? "; " + string.Join("; ", copyNotes) : ""));
                 foreach (var c in mine)
                     tsv.Append($"{d.Ds3}\t{d.Er}\t{c.Piece}\tcopy of {c.Neighbour}\tasset hidden while {c.NeighbourEr} is loaded\n");
+            }
+            if (d.Backdrops.Count > 0)
+            {
+                // Elden Ring draws a backdrop from everywhere: switch it (and the sky around its room) by the collision the player stands on.
+                try
+                {
+                    var line = MapRoomBackdrops.Plan(msb, d.Ds3, d.Er, d.Msb, d.Pieces, d.Floor, d.Backdrops);
+                    if (line.Length > 0)
+                        lines.Add("  " + line);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    lines.Add($"  {d.Ds3} -> {d.Er}: room backdrops NOT switched ({ex.Message}); drawn everywhere");
+                }
             }
             File.WriteAllBytes(path, DCX.Compress(msb.Write(), compression));
             written++;
