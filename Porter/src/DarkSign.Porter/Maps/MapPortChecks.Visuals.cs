@@ -26,6 +26,7 @@ public static partial class MapPortChecks
         yield return ("visuals: DS3 terrain blends (2m/3m/4m) draw each triangle with the layer DS3 shows there", TerrainBlends);
         yield return ("visuals: a triangle between two DS3 layers is cut along the layer's edge, not given whole to one (map 3's jagged floor patches)", LayerContours);
         yield return ("visuals: DS3's half-float normals (terrain blends) face their surface ", HalfFloatNormals);
+        yield return ("visuals: DS3's baked lightmap rides on Elden Ring's two-layer blend (Mb2) per vertex, on models placed once (Firelink's grey tunnel walls)", BakedLightmaps);
     }
 
     /// <summary>
@@ -682,7 +683,7 @@ public static partial class MapPortChecks
         Expect(port.Textures.All(t => !t.Contains("water")), "the DS3 water texture isn't asked for");
     }
 
-    private static (MapModelPort Port, BND4 HostBnd) VisualPort(bool plain = false, bool water = false, bool legacy = false)
+    private static (MapModelPort Port, BND4 HostBnd) VisualPort(bool plain = false, bool water = false, bool legacy = false, bool lightmap = false)
     {
         var matbins = new Dictionary<string, BinderFile>();
         var flvers = new List<FLVER2>();
@@ -704,6 +705,23 @@ public static partial class MapPortChecks
         Add("m10_00_218", "M[AMSN_V]_Alpha", "M_AMSN_V__Alpha_snp_Texture2D_0_AlbedoMap_0", "M_AMSN_V__Alpha_snp_Texture2D_1_NormalMap_0");
         Add("m10_00_003", "M[A]_NoLight", "M_A__NoLight_snp_Texture2D_0_AlbedoMap_0");
         Add("m10_00_185", "M[AMSN_V]_Grass", "M_AMSN_V__Grass_snp_Texture2D_0_AlbedoMap_0", "M_AMSN_V__Grass_snp_Texture2D_1_NormalMap_0");
+        if (lightmap)
+        {
+            // m10_00_201 as allmaterial and m10_00_00_00_000004 have it (reports/grey-tunnels C-er-shaders.md): two layers,
+            // a blend edge, and a mesh with two vertex colours and the 8-bit blend UV.
+            Add("m10_00_201", "M[AMSN_V][Mb2]", "M_AMSN_V_Mb2__snp_Texture2D_0_AlbedoMap_0", "M_AMSN_V_Mb2__snp_Texture2D_1_NormalMap_0",
+                "M_AMSN_V_Mb2__snp_Texture2D_2_AlbedoMap_1", "M_AMSN_V_Mb2__snp_Texture2D_3_NormalMap_1", "M_AMSN_V_Mb2__snp_Texture2D_4__BlendEdge");
+            var mb2 = flvers[^1];
+            mb2.BufferLayouts[0].Insert(3, new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.VertexColor, 0));
+            mb2.BufferLayouts[0].Add(new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.UV, 1));
+            foreach (var v in mb2.Meshes[0].Vertices)
+            {
+                v.Colors.Insert(0, new FLVER.VertexColor(1f, 0.5f, 0.5f, 0.5f));
+                v.UVs.Add(Vector3.Zero);
+                v.UVs.Add(Vector3.Zero);
+            }
+            flvers[^1] = FLVER2.Read(mb2.Write());
+        }
         if (water)
             Add("m22_00_110", "M[MuddyWater]", "M_MuddyWater__snp_Texture2D_0_NormalMap_0", "M_MuddyWater__snp_Texture2D_2_NormalMap_0");
         if (legacy)
@@ -786,6 +804,73 @@ public static partial class MapPortChecks
         Expect(plain.Meshes.SelectMany(m => m.Vertices).All(v => Vector3.Distance(v.Normal, Vector3.UnitY) < 0.03f) && plainPort.HalfNormalStats.Meshes == 0,
             "a one-byte normal is untouched");
 
+    }
+
+    /// <summary>
+    /// Firelink's side tunnels drew as flat grey sheets: DS3's wall albedo is flat light grey and DS3 darkens it with a
+    /// per-piece lightmap on its second UV set, which the port dropped (Elden Ring has no lightmap shader). A plain lit
+    /// material with a per-piece lightmap, on a model placed once, now takes the Mb2 template: its albedo as layer 0,
+    /// the near-black texture as layer 1, how lit DS3 baked each vertex in vertex colour 0.
+    /// </summary>
+    private static void BakedLightmaps()
+    {
+        FLVER2 Wall()
+        {
+            var flver = SyntheticFlver(0x20014, @"N:\FDP\data\Material\mtd\map\M[ARSN]_l.mtd",
+                ("g_DiffuseTexture", @"N:\x\m40_00_wall_block_001_a.tif"), ("g_BumpmapTexture", @"N:\x\m40_00_wall_block_001_n.tif"),
+                ("g_DOLTexture1", @"N:\x\40000000_m000100_gi_0000_00_dol_00.tif"), ("g_DOLTexture2", @"N:\x\40000000_m000100_gi_0000_00_dol_01.tif"));
+            flver.BufferLayouts[0].Add(new FLVER.LayoutMember(FLVER.LayoutType.Float2, FLVER.LayoutSemantic.UV, 1));
+            int i = 0;
+            foreach (var v in flver.Meshes[0].Vertices)
+                v.UVs.Add(new Vector3(i++ * 0.5f + 0.25f, 0.5f, 0));   // texel 0, 1, 0 of a 2 x 1 lightmap
+            return FLVER2.Read(flver.Write());
+        }
+        // dol_00: a dark texel (0.1) and a lit one (0.3); dol_01 adds 0.05 everywhere. Mix = (sum) x 2, clamped.
+        MapLightmaps.Image? Find(string path) =>
+            path.Contains("dol_00") ? new MapLightmaps.Image([0.1f, 0.3f], 2, 1)
+            : path.Contains("dol_01") ? new MapLightmaps.Image([0.05f, 0.05f], 2, 1) : null;
+
+        var (port, hostBnd) = VisualPort(lightmap: true);
+        Expect(port.TemplateSummary.Contains("lightmap=m10_00_201"), $"the Mb2 template is found ({port.TemplateSummary})");
+        port.Lightmaps = Find;
+        port.SingleUseModels = new HashSet<string> { "000100" };
+        var flver = ConvertOne(port, hostBnd, Wall());
+        var mesh = flver.Meshes.Single();
+        var mtd = flver.Materials[mesh.MaterialIndex].MTD;
+        var layout = flver.BufferLayouts[mesh.VertexBuffers[0].LayoutIndex];
+        Expect(layout.Count(m => m.Semantic == FLVER.LayoutSemantic.VertexColor) == 2 && layout.Any(m => m.Type == FLVER.LayoutType.UByte4Norm && m.Semantic == FLVER.LayoutSemantic.UV),
+            $"the wall is written in the Mb2 layout ({LayoutText(layout)})");
+        var grey = mesh.Vertices.Select(v => v.Colors[0].R).ToList();
+        Expect(grey.Count == 3 && MathF.Abs(grey[0] - 0.3f) < 0.01f && MathF.Abs(grey[1] - 0.7f) < 0.01f && MathF.Abs(grey[2] - 0.3f) < 0.01f
+               && mesh.Vertices.All(v => v.Colors[0].G == v.Colors[0].R && v.Colors[0].B == v.Colors[0].R && v.Colors[1].R > 0.99f && v.Colors[1].G < 0.01f),
+            $"vertex colour 0 grey = how lit DS3 baked each corner (0.3, 0.7, 0.3), colour 1 as vanilla ({string.Join(", ", grey)})");
+        var material = port.Materials.Single();
+        Expect(material.Template.Kind == "lightmap" && material.Albedo == "m40_00_wall_block_001_a" && material.Albedo2 == MapModelPort.LightmapDark
+               && material.Normal2 == "m40_00_wall_block_001_n" && mtd.Contains(material.Name),
+            $"layer 0 = the wall, layer 1 = the dark texture, same normal map ({material})");
+        var matbin = MATBIN.Read(port.MatbinFiles(0).Single().Bytes);
+        Expect(matbin.Samplers.Single(x => x.Type.EndsWith("AlbedoMap_1")).Path == MapModelPort.LightmapDark
+               && matbin.Samplers.Single(x => x.Type.EndsWith("_BlendEdge")).Path == MapModelPort.LightmapEdge,
+            $"the MATBIN points layer 1 at the dark texture and the edge at the flat one ({string.Join(", ", matbin.Samplers.Select(x => x.Path))})");
+        Expect(port.LightmapMeshes == 1 && port.LightmapVertices == 3, $"counted ({port.LightmapMeshes} meshes, {port.LightmapVertices} vertices)");
+
+        // A model placed twice shares one FLVER, so its lightmap is no one placement's: plain template, as before.
+        var (shared, sharedBnd) = VisualPort(lightmap: true);
+        shared.Lightmaps = Find;
+        shared.SingleUseModels = new HashSet<string>();
+        var plainWall = ConvertOne(shared, sharedBnd, Wall());
+        Expect(shared.Materials.Single().Template.Kind == "opaque" && shared.LightmapSkippedShared == 1
+               && plainWall.BufferLayouts[plainWall.Meshes[0].VertexBuffers[0].LayoutIndex].Count(m => m.Semantic == FLVER.LayoutSemantic.VertexColor) == 1,
+            "a model placed more than once keeps the plain material");
+
+        // Without a lightmap texture (an atlas, or missing): plain.
+        var (none, noneBnd) = VisualPort(lightmap: true);
+        none.Lightmaps = _ => null;
+        none.SingleUseModels = new HashSet<string> { "000100" };
+        ConvertOne(none, noneBnd, Wall());
+        Expect(none.Materials.Single().Template.Kind == "opaque" && none.LightmapMeshes == 0, "no lightmap found: plain material");
+        Expect(!MapLightmaps.IsPieceLightmap("40000000_o401502_gi_0000_00_dol_00_atlas000") && MapLightmaps.IsPieceLightmap("40000000_m004511_gi_0000_00_dol_01"),
+            "atlas lightmaps are not read as a piece's own");
     }
 
     private static FLVER2 ConvertOne(MapModelPort port, BND4 hostBnd, FLVER2 ds3)

@@ -28,7 +28,7 @@ public sealed class MapModelPort
         FLVER2.BufferLayout Layout, int Rank = 0, bool Legacy = false);
 
     /// <summary>The kinds of template, in the order their GX lists and layouts are written.</summary>
-    public static readonly string[] Kinds = ["opaque", "edge", "alpha", "nolight", "water", "nolight-blend", "nolight-edge", "nolight-add", "nolight-opacity", "edge-plain", "plain"];
+    public static readonly string[] Kinds = ["opaque", "edge", "alpha", "nolight", "water", "nolight-blend", "nolight-edge", "nolight-add", "nolight-opacity", "edge-plain", "plain", "lightmap"];
 
     /// <summary>The kinds the template search looks for in the template maps (water comes from <see cref="WaterBinders"/>).</summary>
     public static readonly string[] SearchedKinds = ["opaque", "edge", "alpha", "nolight"];
@@ -202,7 +202,36 @@ public sealed class MapModelPort
 
     /// <summary>A new port with the same templates and none of this one's materials (one per map).</summary>
     public MapModelPort Fresh() => new(_templates, _templateFlver)
-        { VanillaMaterials = VanillaMaterials, TemplateTextures = TemplateTextures, TintMaterials = TintMaterials, TintPlain = TintPlain, Masks = Masks };
+        { VanillaMaterials = VanillaMaterials, TemplateTextures = TemplateTextures, TintMaterials = TintMaterials, TintPlain = TintPlain, Masks = Masks,
+          Lightmaps = Lightmaps, SingleUseModels = SingleUseModels };
+
+    /// <summary>
+    /// Finds a DS3 baked lightmap by its texture path (<see cref="MapLightmaps.Find"/>), for the "lightmap" kind: a plain
+    /// lit DS3 material with a per-piece lightmap is drawn with Elden Ring's two-layer blend shader (M[AMSN_V][Mb2]),
+    /// its own albedo as the first layer and a near-black one (<see cref="LightmapDark"/>) as the second, mixed per
+    /// vertex by how lit DS3 baked that vertex (<see cref="MapLightmaps.Mix"/>, in vertex colour 0's red, green and
+    /// blue: the one channel vanilla Mb2 meshes vary, 148 meshes surveyed). Firelink's tunnel walls were flat grey
+    /// without it (see <see cref="MapLightmaps"/>).
+    /// </summary>
+    public Func<string, MapLightmaps.Image?>? Lightmaps { get; set; }
+
+    /// <summary>
+    /// DS3 models (as <see cref="MapPorter.ModelNumber"/>) placed by exactly one map piece of the map: only their
+    /// lightmap is the model's own, so only they take the "lightmap" kind (a model placed twice shares one FLVER).
+    /// </summary>
+    public IReadOnlySet<string>? SingleUseModels { get; set; }
+
+    /// <summary>The second layer of a "lightmap" material: DS3's albedo where the lightmap is dark, near black.</summary>
+    public const string LightmapDark = "DKS_lightmap_dark";
+
+    /// <summary>The blend edge texture of a "lightmap" material: flat mid grey, so the mix follows the vertex value as it is.</summary>
+    public const string LightmapEdge = "DKS_lightmap_edge";
+
+    /// <summary>R5G6B5 of <see cref="LightmapDark"/>: about 0.15 of DS3's light grey wall albedo (20, 20, 20).</summary>
+    public const ushort LightmapDarkRgb565 = 0x10A2;
+
+    /// <summary>Meshes and vertices drawn with DS3's baked light (the "lightmap" kind), for the port log.</summary>
+    public int LightmapMeshes, LightmapVertices, LightmapSkippedShared;
 
     /// <summary>Finds a DS3 blend mask by its texture path (<see cref="MapMasks.Find"/>), for two-layer materials.</summary>
     public Func<string, MapMasks.Mask?>? Masks { get; set; }
@@ -340,6 +369,11 @@ public sealed class MapModelPort
                 MATBIN matbin;
                 try { matbin = MATBIN.Read(file.Bytes); }
                 catch (Exception) { rejected.Add(name); continue; }
+                if (!plain && IsLightmapTemplate(matbin, layout))
+                {
+                    templates.TryAdd("lightmap", new MaterialTemplate("lightmap", name, file, material, flver.GXLists[material.GXIndex], CopyLayout(layout)));
+                    continue;
+                }
                 if (ClassifyRanked(matbin) is not { } c || (plain && (c.Kind != "opaque" || c.Rank < PlainRank)))
                 {
                     rejected.Add(name);
@@ -391,7 +425,25 @@ public sealed class MapModelPort
     /// <summary>True when every kind has its best template (nothing more to look for in further maps).</summary>
     public bool Complete(bool plain) =>
         plain ? _templates["opaque"].Rank == PlainRank
-              : SearchedKinds.All(_templates.ContainsKey) && _templates["opaque"].Rank == 0 && _templates.ContainsKey("edge-plain");
+              : SearchedKinds.All(_templates.ContainsKey) && _templates["opaque"].Rank == 0 && _templates.ContainsKey("edge-plain")
+                && _templates.ContainsKey("lightmap");
+
+    /// <summary>
+    /// Elden Ring's two-layer blend map material (shader M[AMSN_V][Mb2]: albedo and normal for layers 0 and 1, a blend
+    /// edge texture, the mix in vertex colour 0) on a mesh with two vertex colours and the 8-bit blend UV, as vanilla
+    /// m10_00_201 has it: the template of the "lightmap" kind.
+    /// </summary>
+    public static bool IsLightmapTemplate(MATBIN matbin, FLVER2.BufferLayout layout)
+    {
+        var shader = Path.GetFileNameWithoutExtension(ItemText.Leaf(matbin.ShaderPath ?? ""));
+        if (!shader.Equals("M[AMSN_V][Mb2]", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var roles = matbin.Samplers.Select(x => Role(x.Type)).Where(r => r is not null).Select(r => r!.Value).ToHashSet();
+        return roles.SetEquals([("albedo", 0), ("albedo", 1), ("normal", 0), ("normal", 1)])
+               && matbin.Samplers.Any(x => x.Type.EndsWith("_BlendEdge", StringComparison.OrdinalIgnoreCase))
+               && layout.Count(m => m.Semantic == FLVER.LayoutSemantic.VertexColor) == 2
+               && layout.Any(m => m.Semantic == FLVER.LayoutSemantic.UV && m.Type == FLVER.LayoutType.UByte4Norm);
+    }
 
     private const int PlainRank = 2;
 
@@ -1176,6 +1228,11 @@ public sealed class MapModelPort
         foreach (var mesh in flver.Meshes)
             mesh.MaterialIndex = used.IndexOf(mesh.MaterialIndex);
 
+        // DS3's baked light, while the DS3 materials and the lightmap UVs are still there (see Lightmaps).
+        var lightmapped = LightmapMixes(flver, meshTemplates, ds3Id, model);
+        foreach (var mesh in lightmapped.Mixes.Keys)
+            meshTemplates[mesh] = _templates["lightmap"];
+
         // Binders convert in parallel; the shared material table, texture list and notes are changed under a lock.
         lock (_materials)
         {
@@ -1183,7 +1240,7 @@ public sealed class MapModelPort
             LeftOut[d] = LeftOut.GetValueOrDefault(d) + 1;
         foreach (var m in flver.Materials)
         {
-            var template = TemplateFor(KindFor(m)) ?? _templates["opaque"];
+            var template = lightmapped.Materials.Contains(m) ? _templates["lightmap"] : TemplateFor(KindFor(m)) ?? _templates["opaque"];
             var kind = template.Kind;
             // Water is Elden Ring's own material as it is: its look (normal maps, colour) lives in its MATBIN.
             if (VanillaMaterials || kind == "water")
@@ -1225,7 +1282,7 @@ public sealed class MapModelPort
                 // Named from what it holds, not from the order binders converted in, so every build names it the same.
                 // A DS3 material with no normal map (sky domes, some foliage) gets a flat one, not the template's own.
                 material = new NewMaterial($"DKS_{ds3Id.Digits}_{StableHash(key)}", template, albedo ?? "", normal ?? FlatNormal,
-                    null, null, scale, TemplateTextures);
+                    kind == "lightmap" ? LightmapDark : null, kind == "lightmap" ? normal ?? FlatNormal : null, scale, TemplateTextures);
                 _materials[key] = material;
             }
 
@@ -1245,9 +1302,70 @@ public sealed class MapModelPort
             var template = meshTemplates[mesh];
             var sourceLayouts = mesh.VertexBuffers.Where(b => b.LayoutIndex >= 0 && b.LayoutIndex < ds3Layouts.Count)
                 .SelectMany(b => ds3Layouts[b.LayoutIndex]).ToList();
-            Conform(mesh, template.Layout, kinds.IndexOf(template.Kind), sourceLayouts, keepAlpha.Contains(mesh), template.Legacy);
+            Conform(mesh, template.Layout, kinds.IndexOf(template.Kind), sourceLayouts, keepAlpha.Contains(mesh), template.Legacy,
+                lightmapped.Mixes.GetValueOrDefault(mesh));
             SetBoundingBox(mesh, flver.Header.Version);
         }
+    }
+
+    /// <summary>
+    /// The meshes of a converted model drawn with DS3's baked light (the "lightmap" kind) and how lit each of their
+    /// vertices is, with the DS3 materials they use. A mesh qualifies when the template exists, its model is placed
+    /// once (<see cref="SingleUseModels"/>), it would be drawn on the plain lit template ("opaque"), and its DS3
+    /// material names a per-piece lightmap the map's texture binders hold, read on DS3's second UV.
+    /// </summary>
+    private (Dictionary<FLVER2.Mesh, float[]> Mixes, HashSet<FLVER2.Material> Materials) LightmapMixes(FLVER2 flver,
+        Dictionary<FLVER2.Mesh, MaterialTemplate> meshTemplates, MapId ds3Id, string? model)
+    {
+        var mixes = new Dictionary<FLVER2.Mesh, float[]>();
+        var materials = new HashSet<FLVER2.Material>();
+        if (Lightmaps is null || VanillaMaterials || TemplateTextures || !_templates.ContainsKey("lightmap") || model is null)
+            return (mixes, materials);
+        bool single = SingleUseModels?.Contains(model) == true;
+        // A material is lightmapped for all its meshes or none (they share one MATBIN).
+        var candidates = new Dictionary<FLVER2.Material, (MapLightmaps.Image First, MapLightmaps.Image? Second)?>();
+        foreach (var mesh in flver.Meshes)
+        {
+            if (!meshTemplates.TryGetValue(mesh, out var t) || t.Kind != "opaque")
+                continue;
+            var m = flver.Materials[mesh.MaterialIndex];
+            if (!candidates.TryGetValue(m, out var maps))
+            {
+                maps = null;
+                var dol1 = m.Textures.FirstOrDefault(x => x.ParamName == "g_DOLTexture1" && x.Path.Length > 0);
+                if (dol1 is not null && MapLightmaps.IsPieceLightmap(Path.GetFileNameWithoutExtension(ItemText.Leaf(dol1.Path))))
+                {
+                    if (!single)
+                        Interlocked.Increment(ref LightmapSkippedShared);
+                    else if (Lightmaps(dol1.Path) is { } first)
+                    {
+                        var dol2 = m.Textures.FirstOrDefault(x => x.ParamName == "g_DOLTexture2" && x.Path.Length > 0);
+                        maps = (first, dol2 is null ? null : Lightmaps(dol2.Path));
+                    }
+                }
+                candidates[m] = maps;
+            }
+            if (maps is not { } found || mesh.Vertices.Count == 0 || mesh.Vertices.Any(v => v.UVs.Count < 2))
+                continue;
+            var mix = new float[mesh.Vertices.Count];
+            for (int i = 0; i < mix.Length; i++)
+            {
+                var uv = mesh.Vertices[i].UVs[1];
+                mix[i] = MapLightmaps.Mix(found.First, found.Second, new Vector2(uv.X, uv.Y));
+            }
+            mixes[mesh] = mix;
+            materials.Add(m);
+        }
+        // A material with one mesh that could not be read (no second UV) keeps the plain template for every mesh.
+        foreach (var mesh in mixes.Keys.ToList())
+            if (flver.Meshes.Any(other => other.MaterialIndex == mesh.MaterialIndex && !mixes.ContainsKey(other)))
+            {
+                materials.Remove(flver.Materials[mesh.MaterialIndex]);
+                mixes.Remove(mesh);
+            }
+        Interlocked.Add(ref LightmapMeshes, mixes.Count);
+        Interlocked.Add(ref LightmapVertices, mixes.Values.Sum(x => x.Length));
+        return (mixes, materials);
     }
 
     private static FLVER2.BufferLayout CopyLayout(IEnumerable<FLVER.LayoutMember> members)
@@ -1275,7 +1393,7 @@ public sealed class MapModelPort
     /// <param name="white">Colour white (red, green and blue 1), for <see cref="LegacyBlendMatbin"/>, whose shader
     /// multiplies the vertex colour in as DS3's did; Elden Ring's map pieces' red 1, green and blue 0 would tint it.</param>
     public static void Conform(FLVER2.Mesh mesh, FLVER2.BufferLayout layout, int layoutIndex, IReadOnlyList<FLVER.LayoutMember>? source = null,
-        bool keepAlpha = false, bool white = false)
+        bool keepAlpha = false, bool white = false, float[]? lightmap = null)
     {
         int uvs = layout.Where(m => m.Semantic == FLVER.LayoutSemantic.UV).Sum(m => UvCount(m.Type));
         int tangents = layout.Count(m => m.Semantic == FLVER.LayoutSemantic.Tangent);
@@ -1284,8 +1402,10 @@ public sealed class MapModelPort
         bool floatSource = source?.FirstOrDefault(m => m.Semantic == FLVER.LayoutSemantic.UV)?.Type
             is FLVER.LayoutType.Float2 or FLVER.LayoutType.Float3 or FLVER.LayoutType.Float4;
 
+        int vertexIndex = -1;
         foreach (var v in mesh.Vertices)
         {
+            vertexIndex++;
             if (v.Positions.Count == 0)
                 v.Positions.Add(Vector3.Zero);
             if (v.Positions.Count > 1)
@@ -1310,6 +1430,15 @@ public sealed class MapModelPort
                 v.Tangents.RemoveRange(tangents, v.Tangents.Count - tangents);
             float alpha = keepAlpha ? Math.Clamp(MapOverlays.Alpha(v), 0f, 1f) : 1f;
             v.Colors.Clear();
+            if (lightmap is not null && colors == 2)
+            {
+                // The "lightmap" kind (Mb2): colour 0 grey = how lit (1 = its own albedo, 0 = the dark second layer);
+                // colour 1 as vanilla Mb2 meshes keep it (red 1, alpha 1).
+                float lit = vertexIndex < lightmap.Length ? lightmap[vertexIndex] : 1f;
+                v.Colors.Add(new FLVER.VertexColor(1f, lit, lit, lit));
+                v.Colors.Add(new FLVER.VertexColor(1f, 1f, 0f, 0f));
+            }
+            else
             for (int i = 0; i < colors; i++)
                 // What vanilla map piece vertices hold in this channel: red 1, green and blue 0, alpha 1 (all 67,000
                 // vertices of two Stormveil pieces and the colosseum's; alpha alone varies, fading edges out).
@@ -1438,6 +1567,7 @@ public sealed class MapModelPort
                     ("albedo", 1) => material.Albedo2 ?? material.Albedo,
                     ("normal", 1) => material.Normal2 ?? material.Normal,
                     ("metallic", _) => BlackMetallic,
+                    _ when material.Template.Kind == "lightmap" && sampler.Type.EndsWith("_BlendEdge", StringComparison.OrdinalIgnoreCase) => LightmapEdge,
                     _ => null,
                 };
                 // The bare texture name, the way JortPob's materials name the textures it adds.
@@ -1445,9 +1575,22 @@ public sealed class MapModelPort
                     sampler.Path = texture;
                 // DS3 tiles a texture per material (a sky dome's 3 x 1); Elden Ring's sampler carries the same scale
                 // (JortPob sets it for its terrain). Left alone at 1 x 1, as vanilla materials have it.
-                if (role is ("albedo" or "normal", 0) && material.Scale != default && material.Scale != Vector2.One)
+                if (material.Template.Kind == "lightmap")
+                    // Both layers on the DS3 texture's tiling; the vanilla template's own tiling (its textures') dropped.
+                    sampler.Unk14 = material.Scale != default && material.Scale != Vector2.One ? material.Scale : Vector2.Zero;
+                else if (role is ("albedo" or "normal", 0) && material.Scale != default && material.Scale != Vector2.One)
                     sampler.Unk14 = material.Scale;
             }
+            if (material.Template.Kind == "lightmap")
+                foreach (var param in matbin.Params)
+                {
+                    // Both layers on UV 0 at scale 1 and no tint, as the swap test set them (mb2/tool on reports/grey-tunnels).
+                    if (param.Name.StartsWith("group_", StringComparison.Ordinal) && param.Name.EndsWith("CommonUV-UVParam", StringComparison.Ordinal)
+                        && param.Value is float[] { Length: 2 })
+                        param.Value = new[] { 1f, 1f };
+                    if (param.Name == "g_DiffuseMapColor" && param.Value is float[] { Length: 3 })
+                        param.Value = new[] { 1f, 1f, 1f };
+                }
             if (material.Template.Kind is "nolight-blend" or "nolight-opacity")
                 foreach (var param in SetUnlitBlend(matbin))
                     Notes.Add($"{material.Template.Matbin} has no {param}: {material.Name} (a see-through unlit sky layer) may draw solid");
