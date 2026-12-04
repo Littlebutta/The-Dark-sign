@@ -1594,6 +1594,9 @@ public static class MapPorter
                 continue;
             var msb = MSBE.Read(DCX.Decompress(File.ReadAllBytes(path), out var compression));
             var (pieces, collisions, connects) = MapConnectDisplay.Apply(msb, mp);
+            // DS3's floor copies act as the floor they lie on (doorway copies load the neighbour too: the Catacombs tunnel).
+            var floorCopies = MapFloorCopies.Find(d.Msb, d.Floor);
+            var (copiesChanged, copyConnects) = MapFloorCopies.Apply(msb, floorCopies);
             var clashes = MapConnectDisplay.NumberClashes(msb);
             var mine = copies.Where(c => c.Ds3 == d.Ds3).ToList();
             if (_objects is not null && mine.Count > 0)
@@ -1627,6 +1630,7 @@ public static class MapPorter
                       + $"{d.Floor.Count:N0} floor cells; {mp.BorderHidden.Count} own pieces over a neighbour hidden on its doorways"
                       + (mp.BorderHidden.Count > 0 ? $" ({string.Join(", ", mp.BorderHidden.Keys.Take(12))}{(mp.BorderHidden.Count > 12 ? ", ..." : "")})" : "")
                       + (mp.Rooms.Count > 0 ? $"; rooms showing only what DS3 shows there (around backdrops {string.Join(", ", d.Backdrops.Keys)}): {string.Join(", ", mp.Rooms)}" : "")
+                      + (floorCopies.Count > 0 ? $"; floor copies acting as the floor they lie on: {copiesChanged} of {floorCopies.Count}, {copyConnects} connects added ({string.Join(", ", floorCopies.Take(12).Select(c => c.Line))}{(floorCopies.Count > 12 ? ", ..." : "")})" : "")
                       + (mp.RoomCharactersFreed.Count > 0 ? $"; {mp.RoomCharactersFreed.Count} characters on a room collision now name none (kept switched on): {string.Join(", ", mp.RoomCharactersFreed.Take(12))}{(mp.RoomCharactersFreed.Count > 12 ? ", ..." : "")}" : ""));
             foreach (var (piece, over) in mp.BorderHidden.OrderBy(b => b.Key, StringComparer.Ordinal))
                 tsv.Append($"{d.Ds3}\t{d.Er}\t{piece}\t{string.Join(",", over)}\tyes\n");

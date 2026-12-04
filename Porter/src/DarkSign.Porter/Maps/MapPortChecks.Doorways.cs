@@ -10,6 +10,73 @@ public static partial class MapPortChecks
         yield return ("world: a neighbour shows from each doorway only what DS3's doorway list shows; own stand-ins over the neighbour hide on that doorway only", Doorways);
         yield return ("neighbour copies: a map's low-detail copy of a joined neighbour becomes an asset hidden while that neighbour is loaded (Lothric Castle black slab)", NeighbourCopies);
         yield return ("rooms: a far view standing around every collision that shows it (Midir's arena walls) is kept and drawn only there, and the room shows only what DS3 shows from it", Backdrops);
+        yield return ("floor copies: a DS3 filter-24 copy lying on a doorway gets that doorway's display and connect (Catacombs tunnel after the Abyss Watchers)", FloorCopies);
+    }
+
+    /// <summary>
+    /// The Farron Keep doorway toward the Catacombs, in small: h006800 (filter 8) connects into m38; its floor copy h006809
+    /// (filter 24) lies 3 cm above it on most of its cells; h001000 is unrelated floor; h002509 is a copy lying on no one
+    /// floor. The copy takes h006800's groups and a connect into the same map; the stray copy and h001000 are untouched,
+    /// and applying twice adds nothing.
+    /// </summary>
+    private static void FloorCopies()
+    {
+        var ds3 = new MSB3();
+        ds3.Parts.Collisions.Add(new MSB3.Part.Collision { Name = "h006800", ModelName = "h006800", HitFilterID = 8 });
+        ds3.Parts.Collisions.Add(new MSB3.Part.Collision { Name = "h006809", ModelName = "h006809", HitFilterID = MsbPort.Ds3FloorCopyFilter });
+        ds3.Parts.Collisions.Add(new MSB3.Part.Collision { Name = "h001000", ModelName = "h001000", HitFilterID = 8 });
+        ds3.Parts.Collisions.Add(new MSB3.Part.Collision { Name = "h002509", ModelName = "h002509", HitFilterID = MsbPort.Ds3FloorCopyFilter });
+        var floor = new List<MapWorldFloor.Cell>();
+        for (int i = 0; i < 10; i++)
+        {
+            floor.Add(new("h006800", new Vector3(300 + i * 4 + 1, -248.60f, -500)));
+            if (i < 9)
+                floor.Add(new("h006809", new Vector3(300 + i * 4 + 2, -248.57f, -500)));
+            floor.Add(new("h001000", new Vector3(100 + i * 4, -200, -400)));
+            floor.Add(new("h002509", new Vector3(500 + i * 4, -240, -500)));
+        }
+        floor.Add(new("h002509", new Vector3(101, -200, -400)));  // one cell on h001000: 1 of 11, not its floor
+        var copies = MapFloorCopies.Find(ds3, floor);
+        Expect(copies.Count == 1 && copies[0].Name == "h006809" && copies[0].Partner == "h006800",
+            $"the copy's partner is the doorway it lies on ({string.Join(", ", copies.Select(c => c.Line))})");
+
+        var msb = new MSBE();
+        var door = new MSBE.Part.Collision { Name = "h006800", ModelName = "h006800" };
+        var copy = new MSBE.Part.Collision { Name = "h006809", ModelName = "h006809" };
+        var other = new MSBE.Part.Collision { Name = "h001000", ModelName = "h001000" };
+        var stray = new MSBE.Part.Collision { Name = "h002509", ModelName = "h002509" };
+        msb.Parts.Collisions.AddRange([door, copy, other, stray]);
+        var doorGroups = new uint[8];
+        doorGroups[0] = 1u << 7;
+        doorGroups[1] = 1u << 4;
+        var own = new uint[8];
+        own[0] = 1u << 7;
+        MapDrawGroups.Set(door.Unk1, doorGroups, ReadOnlySpan<uint>.Empty);
+        door.Unk2.Condition = 7;
+        Array.Copy(doorGroups, door.Unk2.DispGroups, 8);
+        foreach (var c in new[] { copy, other, stray })
+        {
+            MapDrawGroups.Set(c.Unk1, own, ReadOnlySpan<uint>.Empty);
+            c.Unk2.Condition = 7;
+            Array.Copy(own, c.Unk2.DispGroups, 8);
+        }
+        var connect = new MSBE.Part.ConnectCollision { Name = "h006800_0000", ModelName = "h006800", CollisionName = "h006800", MapID = [38, 10, 0, 0] };
+        connect.Unk2.Condition = -1;  // as the doorway pass leaves a connect that names no stand-in
+        msb.Parts.ConnectCollisions.Add(connect);
+        var (changed, added) = MapFloorCopies.Apply(msb, copies);
+        MapFloorCopies.Apply(msb, copies);
+        var mine = msb.Parts.ConnectCollisions.Where(c => c.CollisionName == "h006809").ToList();
+        Expect(changed == 1 && added == 1 && mine.Count == 1 && mine[0].MapID.SequenceEqual(connect.MapID) && mine[0].ModelName == "h006809"
+               && mine[0].Name == $"h006809_{MapFloorCopies.ConnectInstance:D4}",
+            $"the copy connects into the doorway's map, once ({string.Join(", ", msb.Parts.ConnectCollisions.Select(c => $"{c.Name}->{c.CollisionName}"))})");
+        Expect(msb.Parts.ConnectCollisions.Count == 2, "no connect on the unrelated floor or on the stray copy");
+        Expect(MapDrawGroups.Display(copy.Unk1).ToArray().SequenceEqual(doorGroups) && copy.Unk2.DispGroups.AsSpan(0, 8).SequenceEqual(doorGroups) && copy.Unk2.Condition == 7,
+            "the copy shows what the doorway shows");
+        Expect(MapDrawGroups.Display(stray.Unk1).ToArray().SequenceEqual(own) && MapDrawGroups.Display(other.Unk1).ToArray().SequenceEqual(own),
+            "the stray copy and the unrelated floor keep their groups");
+        Expect(MapConnectDisplay.NumberClashes(msb).Count == 0, $"no number clashes ({string.Join(", ", MapConnectDisplay.NumberClashes(msb))})");
+        MapConnectDisplay.Apply(msb, new MapConnectDisplay.MapPlan());
+        Expect(msb.Parts.ConnectCollisions.Count == 2, "the doorway pass keeps the copy's connect (not taken for an old show-nothing connect)");
     }
 
     /// <summary>
