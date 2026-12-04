@@ -233,6 +233,9 @@ public sealed class MapTextures
         // The flat metallic map every ported map material points at (Elden Ring reads metallic, DS3 had none).
         textures[MapModelPort.BlackMetallic] = new TPF.Texture(MapModelPort.BlackMetallic, 103, 0, ModelPort.BlackBc4Dds(), TPF.TPFPlatform.PC);
         textures[MapModelPort.FlatNormal] = new TPF.Texture(MapModelPort.FlatNormal, 0, 0, ModelPort.FlatNormalDds(), TPF.TPFPlatform.PC);
+        // The "lightmap" kind's second layer and blend edge (MapModelPort.Lightmaps).
+        textures[MapModelPort.LightmapDark] = new TPF.Texture(MapModelPort.LightmapDark, 0, 0, ModelPort.SolidDxt1(MapModelPort.LightmapDarkRgb565), TPF.TPFPlatform.PC);
+        textures[MapModelPort.LightmapEdge] = new TPF.Texture(MapModelPort.LightmapEdge, 0, 0, ModelPort.SolidDxt1(0x8410), TPF.TPFPlatform.PC);
 
         var bxf = BuildBinder(textures.Values, EntryCompression, 0, 1, kept);
         Directory.CreateDirectory(Path.GetDirectoryName(bhdPath)!);

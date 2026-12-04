@@ -992,3 +992,13 @@ Unproven in game: that a DS3 armour FLVER, skinned to DS3's c0000 bones, binds t
 3. DS3 map events: converted (see "Event scripts"). Next: action buttons (doors, levers, fog walls) as
    ActionButtonParam rows, map-to-map connect collisions, then cutscenes (remo files, camera and animations via Havok).
 4. More slots for the remaining DS3 maps.
+
+**DS3's baked lightmaps ride on Elden Ring's two-layer blend (`MapLightmaps`, "lightmap" kind).** Firelink's side
+tunnels drew as flat grey sheets: their albedo is byte-identical to DS3's, and DS3's own wall albedo is flat light grey.
+DS3 darkens it with a per-piece lightmap (g_DOLTexture1/2 on the second UV set), which Elden Ring cannot draw (no
+lightmap or occlusion sampler on any map material). A plain lit DS3 material with a per-piece lightmap, on a model the
+map places once, is now drawn with vanilla `M[AMSN_V][Mb2]` (m10_00_201): its own albedo as layer 0, a near-black
+texture as layer 1, a flat blend edge, and how lit DS3 baked each vertex (both lightmaps' brightness x 2, clamped) in
+vertex colour 0's grey. Models placed several times (lit through DS3's .btab atlas) keep the plain material. The port
+log's "baked light:" line counts the meshes. Evidence: branch `reports/grey-tunnels` (B-materials.md, C-er-shaders.md,
+D-mb2-plan.md). Unproven in game: that Mb2 reads the mix from colour 0's grey (the channel vanilla Mb2 meshes vary).

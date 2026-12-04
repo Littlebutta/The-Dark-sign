@@ -959,6 +959,10 @@ public static class MapPorter
         {
             var masks = MapMasks.For(ds3);
             models.Masks = path => masks.Find(path, ds3Id);
+            var lightmaps = MapLightmaps.For(ds3);
+            models.Lightmaps = path => lightmaps.Find(path, ds3Id);
+            models.SingleUseModels = ds3Msb.Parts.MapPieces.GroupBy(p => ModelNumber(p.ModelName), StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.Count() == 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
         if (test != PieceTest.None)
             report.AppendLine(test switch
@@ -1138,6 +1142,9 @@ public static class MapPorter
             report.AppendLine("  " + models.SkyFades.Summary);
             report.AppendLine("  " + models.UnlitBlends.Summary);
             report.AppendLine("  " + models.HalfNormalStats.Summary);
+            report.AppendLine(models.TemplateSummary.Contains("lightmap=")
+                ? $"  baked light: {models.LightmapMeshes} meshes ({models.LightmapVertices:N0} vertices) carry DS3's lightmap; {models.LightmapSkippedShared} materials on models placed more than once keep the plain material"
+                : "  baked light: no Elden Ring two-layer blend template (M[AMSN_V][Mb2]) found; DS3's lightmaps are not carried");
         }
         if (copied > 0)
             textures.Need(main.Textures, ds3Id);
