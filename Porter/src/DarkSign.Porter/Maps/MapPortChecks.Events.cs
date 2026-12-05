@@ -164,6 +164,9 @@ public static partial class MapPortChecks
       ] },
       { "index": 2004, "instrs": [
         { "name": "Set SpEffect", "index": 8, "args": [ { "name": "Entity ID", "type": 5 }, { "name": "SpEffect ID", "type": 5 } ] },
+        { "name": "Rotate Character", "index": 14, "args": [
+          { "name": "Entity ID", "type": 5 }, { "name": "Target Entity ID", "type": 5 }, { "name": "Animation ID", "type": 5 },
+          { "name": "Wait For Completion", "type": 0 } ] },
       ] },
       { "index": 2005, "instrs": [
         { "name": "(De)activate Object", "index": 3, "args": [ { "name": "Object Entity ID", "type": 5 }, { "name": "State", "type": 3 } ] },
@@ -249,6 +252,9 @@ public static partial class MapPortChecks
       ] },
       { "index": 2004, "instrs": [
         { "name": "Set SpEffect", "index": 8, "args": [ { "name": "Entity ID", "type": 5 }, { "name": "SpEffect ID", "type": 5 } ] },
+        { "name": "Rotate Character", "index": 14, "args": [
+          { "name": "Entity ID", "type": 5 }, { "name": "Target Entity ID", "type": 5 }, { "name": "Animation ID", "type": 5 },
+          { "name": "Wait For Completion", "type": 0 } ] },
       ] },
       { "index": 2005, "instrs": [
         { "name": "Change Asset Enable State", "index": 3, "args": [
@@ -762,6 +768,20 @@ public static partial class MapPortChecks
         gesture.Instructions.Add(Ins(4, 5, (sbyte)-2, 0, 150, (byte)1, (sbyte)0, 1f));
         gesture.Parameters.Add(new EMEVD.Parameter(0, 4, 0, 4));
         common.Events.Add(gesture);
+        // 20006006 as DS3 wrote it: she is turned to the player playing her gesture X12 first, then the event waits
+        // for "she has 155" (gesture loop, talk over: closing animation) or "she has 150" (back in her talk pose: stop).
+        // Once the event posed her she holds the gesture's 155 and not the talk pose's 150 (1.0.931: "has" to both
+        // stopped the event before her closing animation every time).
+        var posed = new EMEVD.Event(20006009, EMEVD.Event.RestBehaviorType.Default);
+        posed.Instructions.Add(Ins(2004, 14, 0, 10000, 0, (byte)1));
+        posed.Instructions.Add(Ins(4, 5, (sbyte)1, 0, 155, (byte)1, (sbyte)0, 1f));
+        posed.Instructions.Add(Ins(4, 5, (sbyte)-2, 0, 150, (byte)1, (sbyte)0, 1f));
+        posed.Instructions.Add(Ins(4, 5, (sbyte)-3, 10000, 150, (byte)1, (sbyte)0, 1f));
+        posed.Parameters.Add(new EMEVD.Parameter(0, 0, 0, 4));
+        posed.Parameters.Add(new EMEVD.Parameter(0, 8, 12, 4));
+        posed.Parameters.Add(new EMEVD.Parameter(1, 4, 0, 4));
+        posed.Parameters.Add(new EMEVD.Parameter(2, 4, 0, 4));
+        common.Events.Add(posed);
         var other = new EMEVD.Event(20006007, EMEVD.Event.RestBehaviorType.Default);
         other.Instructions.Add(Ins(4, 5, (sbyte)-4, 10000, 0, (byte)1, (sbyte)0, 1f));
         other.Parameters.Add(new EMEVD.Parameter(0, 8, 0, 4));
@@ -779,11 +799,16 @@ public static partial class MapPortChecks
         passed.Learn(map);
         Expect(passed.PassedValues(20006005, 28).SetEquals([155, -1]), $"values passed at X28: {string.Join(", ", passed.PassedValues(20006005, 28))}");
         var converted = passed.Convert(common, EMEVD.Game.Sekiro, MoveToSlot).Events;
-        Expect(converted.Count == 3, $"all three events survive ({converted.Count}: {string.Join("; ", converted.Select(e => $"{e.ID}: {string.Join(" ", e.Instructions.Select(i => $"{i.Bank}[{i.ID}]"))} p{e.Parameters.Count}"))})");
+        Expect(converted.Count == 4, $"all four events survive ({converted.Count}: {string.Join("; ", converted.Select(e => $"{e.ID}: {string.Join(" ", e.Instructions.Select(i => $"{i.Bank}[{i.ID}]"))} p{e.Parameters.Count}"))})");
         var held = converted.Single(e => e.ID == 20006006).Instructions[0];
         Expect(held.Bank == 3 && held.ID == 17 && (sbyte)Arg(held, "Result Condition Group", er) == -2 && Arg(held, "Comparison Type", er) == 4,
             "a passed-in character's pose effect -> always, so the Fire Keeper's closing animation plays when the talk ends");
         Expect(converted.Single(e => e.ID == 20006006).Parameters.Count == 0, "the passed-in character isn't written into the answer");
+        var gestured = converted.Single(e => e.ID == 20006009).Instructions;
+        Expect(gestured.Count == 4 && gestured.Skip(1).All(i => i.Bank == 3 && i.ID == 17), $"the posed checks are answered ({string.Join(" ", gestured.Select(i => $"{i.Bank}[{i.ID}]"))})");
+        Expect(Arg(gestured[1], "Comparison Type", er) == 4, "after her gesture she has the gesture loop's 155 -> always (closing animation plays)");
+        Expect(Arg(gestured[2], "Comparison Type", er) == 3, "after her gesture she lacks the talk pose's 150 -> never (the event no longer stops first)");
+        Expect(Arg(gestured[3], "Comparison Type", er) == 4, "the player's own 150 is still held (the level-up kneel isn't cancelled)");
         var stand = converted.Single(e => e.ID == 20006005);
         Expect(stand.Instructions[0].Bank == 3 && stand.Instructions[0].ID == 17 && Arg(stand.Instructions[0], "Comparison Type", er) == 4,
             "player has a passed-in pose effect (every caller passes 155 or -1) -> always, so the stand-up plays once the menu closes");

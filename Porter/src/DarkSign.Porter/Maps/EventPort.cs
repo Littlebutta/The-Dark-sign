@@ -1548,10 +1548,74 @@ public sealed class EventPort
         }
         else if (!PlayerPoses.Contains(Emedf.Read(ins.ArgData, from.Args[2])))
             return null;
-        var line = Constant((sbyte)Emedf.Read(ins.ArgData, from.Args[0]), Emedf.Read(ins.ArgData, from.Args[3]) != 0);
+        bool shouldHave = Emedf.Read(ins.ArgData, from.Args[3]) != 0;
+        // A person this event has just put into a pose of its own (a gesture) has left the pose they talk in: the talk
+        // pose's effects are gone and the gesture's are held. DS3's 20006006 waits for "talk over and she has 155"
+        // (the gesture loop) to play her closing animation 20001, or for "she has 150" (back in her talk pose) to stop
+        // without it. Answering "has" to both stopped the event before 20001 every time, so the Fire Keeper stayed in
+        // her level-up gesture after the menu closed (1.0.913 and 1.0.931).
+        if (PosedByThisEvent(ins, from, paramBytes) && EffectsAsked(ins, from, paramBytes) is { } asked)
+        {
+            int talk = asked.Count(TalkPoseEffects.Contains);
+            if (talk > 0 && talk < asked.Count)
+                return null;
+            if (talk > 0)
+                shouldHave = !shouldHave;
+        }
+        var line = Constant((sbyte)Emedf.Read(ins.ArgData, from.Args[0]), shouldHave);
         if (line is not null)
             PlayerPoseChecks++;
         return line;
+    }
+
+    /// <summary>
+    /// The pose effects a person holds for as long as they stand or sit in the pose they talk in (DS3's talk scripts
+    /// ask the speaker about exactly these with f60 before greeting: 150, 151, 152, 159, read off DS3's 47 talk
+    /// scripts on 2026-11-25, see <see cref="TalkPort.PoseEffects"/>). Every other pose effect (155 the kneel and
+    /// gesture loops cast, 153, 158 ...) belongs to a pose the person is put into.
+    /// </summary>
+    public static readonly IReadOnlySet<long> TalkPoseEffects = new HashSet<long> { 150, 151, 152, 159 };
+
+    /// <summary>
+    /// Whether the "Has SpEffect" line <paramref name="ins"/> asks about a person (not the player) whom an earlier line
+    /// of the same event forced into an animation (2003[18] Force Animation Playback or 2004[14] Rotate Character with
+    /// an animation): the same literal entity, or the same passed-in parameter.
+    /// </summary>
+    private bool PosedByThisEvent(EMEVD.Instruction ins, Emedf.Instr from, IReadOnlySet<long> paramBytes)
+    {
+        if (_event is not { } e)
+            return false;
+        var entityArg = from.Args[1];
+        long? source = paramBytes.Contains(entityArg.Offset)
+            ? e.Parameters.FirstOrDefault(p => p.InstructionIndex == _line && p.TargetStartByte == entityArg.Offset)?.SourceStartByte
+            : null;
+        long entity = source is null ? Emedf.Read(ins.ArgData, entityArg) : 0;
+        if (source is null && (entity == Player || entity <= 0))
+            return false;
+        for (int j = 0; j < _line && j < e.Instructions.Count; j++)
+        {
+            var prior = e.Instructions[j];
+            (int entityAt, int animAt) = (prior.Bank, prior.ID) switch { (2003, 18) => (0, 1), (2004, 14) => (0, 2), _ => (-1, -1) };
+            if (entityAt < 0 || _ds3.Get(prior.Bank, prior.ID) is not { } doc || doc.Args.Count <= animAt)
+                continue;
+            long? Source(int at) => e.Parameters.FirstOrDefault(p => p.InstructionIndex == j && p.TargetStartByte == doc.Args[at].Offset)?.SourceStartByte;
+            var priorSource = Source(entityAt);
+            bool same = source is not null ? priorSource == source : priorSource is null && Emedf.Read(prior.ArgData, doc.Args[entityAt]) == entity;
+            if (!same)
+                continue;
+            if (Source(animAt) is not null || Emedf.Read(prior.ArgData, doc.Args[animAt]) > 0)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>The pose effects a "Has SpEffect" line can ask about: its literal effect, or every value passed in.</summary>
+    private List<long>? EffectsAsked(EMEVD.Instruction ins, Emedf.Instr from, IReadOnlySet<long> paramBytes)
+    {
+        if (!paramBytes.Contains(from.Args[2].Offset))
+            return [Emedf.Read(ins.ArgData, from.Args[2])];
+        var source = _event?.Parameters.FirstOrDefault(p => p.InstructionIndex == _line && p.TargetStartByte == from.Args[2].Offset)?.SourceStartByte;
+        return source is null ? null : PassedValues(_event!.ID, source.Value).Where(v => v > 0).ToList();
     }
 
     /// <summary>
