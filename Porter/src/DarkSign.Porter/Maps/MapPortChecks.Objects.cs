@@ -24,6 +24,7 @@ public static partial class MapPortChecks
         yield return ("fog walls: DS3's mesh-less fog objects become Elden Ring's own fog assets of the same proportions, scaled to DS3's wall, with no rows or effects of ours", FogWallObjects);
         yield return ("objects: a corpse's DS3 pose (its part's first animation) is baked into a posed copy of its skinned model", ObjectPoseBake);
         yield return ("objects: a model DS3's scripts register as a ladder (Register Ladder on its part or its entity group) is a ladder; parameterized lines are not followed", ScriptLadderModels);
+        yield return ("objects: a model a DS3 script animates, in a map line or through a common event it is passed to (kick-down ladders, common_func 20005640), is known", ScriptAnimatedModels);
         yield return ("script poses: a pose a script asks of a posed part (a cut bridge's fall) gets a copy, a group, an event that swaps it in, and constructor lines that hide it", ScriptPoseSwaps);
         yield return ("breakables: an object that breaks in pieces gets DS3's hit points and defence and Elden Ring's crate settings; its pieces are found by binder ID (201/301) and fall freely", ObjectBreakRows);
         yield return ("objects: a param def that differs from the game's only in its data version number still applies (1.0.326 lost every object to it)", DefVersionFit);
@@ -554,6 +555,34 @@ public static partial class MapPortChecks
         script.Events.Add(passed);
         var models = ObjectPort.LadderModels([(msb, script)]);
         Expect(models.SetEquals(["o450740", "o300200"]), $"the registered part and the group member are ladders, nothing else (got {string.Join(" ", models)})");
+    }
+
+    private static void ScriptAnimatedModels()
+    {
+        var msb = new MSB3();
+        msb.Parts.Objects.Add(new MSB3.Part.Object { Name = "o300720_0000", ModelName = "o300720", EntityID = 3001150 });   // kick ladder
+        msb.Parts.Objects.Add(new MSB3.Part.Object { Name = "o300100_0000", ModelName = "o300100", EntityID = 3001000 });   // a door a map line opens
+        msb.Parts.Objects.Add(new MSB3.Part.Object { Name = "o300200_0000", ModelName = "o300200", EntityID = 3001001 });   // only passed elsewhere
+        static EMEVD.Instruction Pose(int entity, int anim) => new(2003, 18, [.. BitConverter.GetBytes(entity), .. BitConverter.GetBytes(anim), 0, 1, 0, 0]);
+        // common_func 20005640, shortened: X0 flag, X4 ladder; the drop plays on the ladder passed in.
+        var common = new EMEVD(EMEVD.Game.DarkSouls3);
+        var kick = new EMEVD.Event(20005640);
+        kick.Instructions.Add(Pose(0, 1));
+        kick.Parameters.Add(new EMEVD.Parameter(0, 0, 4, 4));
+        common.Events.Add(kick);
+        var other = new EMEVD.Event(20005700);
+        other.Instructions.Add(new EMEVD.Instruction(2003, 2, [.. BitConverter.GetBytes(0), 1, 0, 0, 0]));
+        other.Parameters.Add(new EMEVD.Parameter(0, 0, 4, 4));
+        common.Events.Add(other);
+        var script = new EMEVD(EMEVD.Game.DarkSouls3);
+        var start = new EMEVD.Event(0);
+        start.Instructions.Add(new EMEVD.Instruction(2000, 6, [.. BitConverter.GetBytes(20005640), .. BitConverter.GetBytes(13000500), .. BitConverter.GetBytes(3001150)]));
+        start.Instructions.Add(new EMEVD.Instruction(2000, 6, [.. BitConverter.GetBytes(20005700), .. BitConverter.GetBytes(13000501), .. BitConverter.GetBytes(3001001)]));
+        start.Instructions.Add(Pose(3001000, 0));
+        script.Events.Add(start);
+        var models = ObjectPort.ScriptAnimatedModels([(msb, script)], common);
+        Expect(models.SetEquals(["o300720", "o300100"]), $"the kick ladder (through the common event) and the door (map line) are animated, nothing else (got {string.Join(" ", models)})");
+        Expect(ObjectPort.ScriptAnimatedModels([(msb, script)], null).SetEquals(["o300100"]), "without common_func only map lines count");
     }
 
     private static void ScriptPoseSwaps()

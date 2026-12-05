@@ -1527,7 +1527,17 @@ public static class MapPorter
             PARAM? objActParam = null;
             try { objActParam = ctx.LoadParams(PorterGame.DarkSouls3).Get("ObjActParam"); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { report.AppendLine($"  note: DS3 ObjActParam unavailable ({ex.Message}); doors and levers move only by script"); }
-            return _objects = new ObjectPort(ctx, ds3, er, models.Fresh(), method, maps, objectParam, MapCollisions.LastTemplate, scripted)
+            EMEVD? ds3Common = null;
+            try
+            {
+                if (ds3.Contains(MapEvents.CommonFunc))
+                    ds3Common = EMEVD.Read(ds3.Read(MapEvents.CommonFunc));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                report.AppendLine($"  note: DS3 common_func unreadable ({ex.Message}); ladders its events animate stand still");
+            }
+            return _objects = new ObjectPort(ctx, ds3, er, models.Fresh(), method, maps, objectParam, MapCollisions.LastTemplate, scripted, ds3Common)
             {
                 Ds3ObjActParam = objActParam,
             };

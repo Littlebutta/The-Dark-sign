@@ -151,6 +151,8 @@ public sealed class ObjectPort
 
     /// <summary>Object models DS3's map scripts register as ladders (<see cref="LadderModels"/>).</summary>
     public IReadOnlySet<string> ScriptLadders { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Object models whose parts a DS3 script animates (<see cref="ScriptAnimatedModels"/>).</summary>
+    public IReadOnlySet<string> ScriptAnimated { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     /// <summary>The poses DS3's map scripts ask of posed objects, by DS3 map (<see cref="Maps.ScriptPoses"/>).</summary>
     private readonly Dictionary<MapId, ScriptPoses.Plan> _scriptPoses = new();
     public ScriptPoses.Plan ScriptPosesOf(MapId ds3) => _scriptPoses.GetValueOrDefault(ds3) ?? ScriptPoses.Plan.Empty;
@@ -174,7 +176,7 @@ public sealed class ObjectPort
     /// asset numbers don't depend on which maps a run rebuilds.</param>
     public ObjectPort(PorterContext ctx, GameArchives ds3, GameArchives er, MapModelPort models, Method method,
         IEnumerable<MSB3> ds3Maps, PARAM? ds3ObjectParam, ErCollisionTemplate? collisionTemplate,
-        IReadOnlyList<(MapId Ds3, MSB3 Msb, EMEVD Script)>? scripts = null)
+        IReadOnlyList<(MapId Ds3, MSB3 Msb, EMEVD Script)>? scripts = null, EMEVD? ds3Common = null)
     {
         _ctx = ctx;
         _ds3 = ds3;
@@ -194,6 +196,7 @@ public sealed class ObjectPort
         var poses = PlanPoses(maps.SelectMany(m => m.Parts.Objects));
         // Scripted ladders and the poses scripts ask of posed objects (the cut bridges).
         ScriptLadders = LadderModels((scripts ?? []).Select(s => (s.Msb, s.Script)));
+        ScriptAnimated = ScriptAnimatedModels((scripts ?? []).Select(s => (s.Msb, s.Script)), ds3Common);
         foreach (var (id, msb, script) in scripts ?? [])
             _scriptPoses[id] = ScriptPoses.Make(msb, script, id);
         poses = poses.Concat(_scriptPoses.Values.SelectMany(p => p.Copies).Select(c => (c.Model, Pose: c.Anim))).Distinct()
@@ -289,6 +292,51 @@ public sealed class ObjectPort
                         && !e.Parameters.Any(p => p.InstructionIndex == i && p.TargetStartByte == 8)
                         && BitConverter.ToInt32(ins.ArgData, 8) is var entity and > 0)
                         entities.Add(entity);
+                }
+            foreach (var part in msb.Parts.Objects)
+                if (!string.IsNullOrWhiteSpace(part.ModelName) && (entities.Contains(part.EntityID) || part.EntityGroups.Any(g => g > 0 && entities.Contains(g))))
+                    models.Add(part.ModelName.ToLowerInvariant());
+        }
+        return models;
+    }
+
+    /// <summary>
+    /// The object models whose parts a DS3 script plays an animation on ("Force Animation Playback" 2003[18] or
+    /// "Reproduce Object Animation" 2005[07]): written in a map script's line, or passed to a common event whose line
+    /// takes its entity from that parameter. DS3's kick-down ladders are the second kind: m30 and the rest pass each
+    /// ladder to common_func 20005640, which waits for the kick prompt (action button 9200), plays the player's kick
+    /// 60210 and the ladder's drop (animation 1, wait for it to end), then registers the ladder; on a reload it puts the
+    /// ladder straight into its dropped pose (animation 2).
+    /// </summary>
+    public static HashSet<string> ScriptAnimatedModels(IEnumerable<(MSB3 Msb, EMEVD Script)> maps, EMEVD? common)
+    {
+        // common event -> the parameter bytes its pose lines take their entity from
+        var passedEntity = new Dictionary<long, HashSet<long>>();
+        foreach (var e in common?.Events ?? [])
+            for (int i = 0; i < e.Instructions.Count; i++)
+                if (ScriptPoses.IsPoseLine(e.Instructions[i]) && e.Parameters.FirstOrDefault(p => p.InstructionIndex == i && p.TargetStartByte == 0) is { } param)
+                {
+                    if (!passedEntity.TryGetValue(e.ID, out var sources))
+                        passedEntity[e.ID] = sources = [];
+                    sources.Add(param.SourceStartByte);
+                }
+        var models = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (msb, script) in maps)
+        {
+            var entities = new HashSet<int>();
+            foreach (var e in script.Events)
+                for (int i = 0; i < e.Instructions.Count; i++)
+                {
+                    var ins = e.Instructions[i];
+                    if (ScriptPoses.IsPoseLine(ins) && !e.Parameters.Any(p => p.InstructionIndex == i && p.TargetStartByte == 0)
+                        && BitConverter.ToInt32(ins.ArgData, 0) is var entity and > 0)
+                        entities.Add(entity);
+                    // "Initialize Common Event" (2000[06]): event ID, then the parameters.
+                    if (ins.Bank == 2000 && ins.ID == 6 && ins.ArgData.Length >= 8
+                        && passedEntity.TryGetValue(BitConverter.ToUInt32(ins.ArgData, 0), out var sources))
+                        foreach (var source in sources)
+                            if (ins.ArgData.Length >= 4 + source + 4 && BitConverter.ToInt32(ins.ArgData, 4 + (int)source) is var passed and > 0)
+                                entities.Add(passed);
                 }
             foreach (var part in msb.Parts.Objects)
                 if (!string.IsNullOrWhiteSpace(part.ModelName) && (entities.Contains(part.EntityID) || part.EntityGroups.Any(g => g > 0 && entities.Contains(g))))
@@ -790,8 +838,10 @@ public sealed class ObjectPort
         // still (their animations are the breaking; ported, they would block the way while unbreakable).
         // A ladder stays put too (Elden Ring climbs a still asset), unless DS3 marks it a moving object: Ariandel's
         // lever-lowered ladder (o459150, isMoveObj and isLadder) has to come down before it can be climbed, and
-        // standing still it never did (2026-11-20).
-        bool moves = asset.Animated && !asset.Breakable && (!asset.Ladder || asset.MoveObj);
+        // standing still it never did (2026-11-20). The same goes for a ladder a script animates: a kick-down ladder
+        // (common_func 20005640 plays its drop, animation 1) stood still, so kicking it registered the ladder with no
+        // drop to see or hear (1.0.931 playtest).
+        bool moves = asset.Animated && !asset.Breakable && (!asset.Ladder || asset.MoveObj || ScriptAnimated.Contains(asset.Ds3Model));
         // Both write Havok files, which the moving pass does one at a time.
         if ((moves || asset.CutsceneBones) && !movingPass)
             return false;
