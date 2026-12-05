@@ -261,6 +261,19 @@ public static class ChrEffectsSelfTest
             new Dictionary<int, int> { [3900800] = 223000 }).Apply(223000, [5330, 11900, 11899, 11902]);
         Check("scripts: on a row whose only placed enemy the scripts switch a light off for good, the light is left out; one they put back (11899) stays",
             lone.Dropped.SequenceEqual([11900]) && lone.Added.Count == 0 && lone.Effects.SequenceEqual([5330, 11899, 11902]));
+        // Sister Friede: m45's 14505813 takes the phase-2 revive (13132) off only after waiting for her phase-3 rising
+        // (4[08] event message): her row starts with it (5 Dec: left out, phase-2 Friede died for good).
+        var friedeEvent = new EMEVD.Event(14505813);
+        friedeEvent.Instructions.Add(new EMEVD.Instruction(3, 0, Ints(0, 1, 0, 74500332)));
+        friedeEvent.Instructions.Add(new EMEVD.Instruction(4, 8, Ints(0, 4500800, 10, 1)));
+        friedeEvent.Instructions.Add(new EMEVD.Instruction(ScriptEffects.Bank, ScriptEffects.ClearId, Ints(4500800, 13132)));
+        var friedeMap = new EMEVD();
+        friedeMap.Events.Add(friedeEvent);
+        var friedeScripts = ScriptEffects.From([friedeMap], new Dictionary<int, HashSet<int>> { [4500800] = [602001] }, new Dictionary<int, int> { [602001] = 1 },
+            new Dictionary<int, int> { [4500800] = 602001 });
+        var friedeFx = friedeScripts.Apply(602001, [5362, 13202, 13132]);
+        Check("scripts: an effect a script takes off only after a character condition (Friede's revive 13132, cleared at her phase-3 rising) stays on the row",
+            friedeFx.Dropped.Count == 0 && friedeFx.Effects.SequenceEqual([5362, 13202, 13132]) && friedeScripts.ClearedLater(602001).SetEquals([13132]));
         var pontiffFx = scripts.Apply(514000, [5404, 10642]);
         Check("scripts: Pontiff's row gains the sword auras his script puts on him and never takes off",
             pontiffFx.Added.SequenceEqual([10640, 10641]) && pontiffFx.Dropped.Count == 0 && pontiffFx.Effects.SequenceEqual([5404, 10642, 10640, 10641]));

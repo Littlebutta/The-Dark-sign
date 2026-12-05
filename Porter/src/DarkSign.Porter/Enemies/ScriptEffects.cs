@@ -16,7 +16,8 @@ namespace DarkSign.Porter.Enemies;
 /// ported enemy is one NpcParam row for every placement. So, for a ported row: an effect a script puts on an enemy of
 /// that row and no script ever takes off one is added (part of how it looks: Pontiff's auras); an effect the row
 /// names is left out only when scripts take it off, and never put it back, on every placed enemy of that row (a
-/// state DS3 never shows). Everything else keeps the row's choice. Entities are matched through DS3's map files
+/// state DS3 never shows); a take-off that comes only after a character condition (a phase, death, an event message)
+/// ends a state the enemy starts in, so the effect stays (<see cref="WaitsForCharacter"/>). Everything else keeps the row's choice. Entities are matched through DS3's map files
 /// (enemy parts: EntityID and entity groups -> NPCParamID); an entity that comes from the event's parameters is read
 /// from the calls that start the event (one level). DS3 EMEDF (DarkScript3's ds3-common.emedf.json): 2004[8] "Set
 /// SpEffect", 2004[21] "Clear SpEffect", 2000[0] "Initialize Event", 2000[6] "Initialize Common Event".
@@ -29,6 +30,8 @@ public sealed class ScriptEffects
     private readonly Dictionary<int, HashSet<int>> _set = [], _cleared = [];
     // Effects a script sets on an enemy only after it waits for the enemy's health or for an effect on it (a phase).
     private readonly Dictionary<int, HashSet<int>> _phasedSet = [], _unphasedSet = [];
+    // Effects scripts clear only after a character condition (the end of a state the enemy starts in).
+    private readonly Dictionary<int, HashSet<int>> _laterCleared = [];
     // Per placed enemy (entity ID): what scripts set and clear on it; and how many enemies each row has placed.
     private readonly Dictionary<int, HashSet<int>> _entitySet = [], _entityCleared = [];
     private readonly Dictionary<int, HashSet<int>> _entitiesOf = [];
@@ -59,6 +62,21 @@ public sealed class ScriptEffects
 
     /// <summary>The conditions that wait for a phase: 4[02] Character HP Ratio, 4[05] Character Has SpEffect, 4[14] Character HP Value.</summary>
     public static bool WaitsForPhase(EMEVD.Instruction ins) => ins.Bank == 4 && ins.ID is 2 or 5 or 14;
+
+    /// <summary>
+    /// The conditions after which a "Clear SpEffect" ends a state the enemy starts in rather than taking the effect off
+    /// for good: every bank 4 character condition (4[00] dead/alive, 4[02] HP ratio, 4[05] has SpEffect, 4[08] event
+    /// message, 4[09] AI state, 4[14] HP value...). Sister Friede's phase-2 row names 13132 (stateInfo 143, revive:
+    /// Ariandel raises her while he lives); m45's 14505813 takes it off only after waiting for her phase-3 rising
+    /// (4[08] event messages 10/20). Taken for an "off for good" clear, 13132 was left out of the row: phase-2 Friede
+    /// died outright, so phase 3 showed a bar on a dead Friede (Devin, 5 Dec). The same rule kept the Abyss Watchers'
+    /// 6060 (revive, cleared after the phase-2 marker 4[05]), the Demon pair's 15040 (cleared at 4[14] HP 1) and
+    /// m50's 16259 / m45's 13253 off their rows.
+    /// </summary>
+    public static bool WaitsForCharacter(EMEVD.Instruction ins) => ins.Bank == 4;
+
+    /// <summary>Effects that scripts take off enemies of this row only after a character condition (<see cref="WaitsForCharacter"/>).</summary>
+    public IReadOnlySet<int> ClearedLater(int npcParam) => _laterCleared.TryGetValue(npcParam, out var s) ? s : new HashSet<int>();
 
     /// <summary>The DS3 effects a ported row gets: its own, less those scripts only take off, plus those scripts only put on.</summary>
     public (List<int> Effects, List<int> Dropped, List<int> Added) Apply(int npcParam, IEnumerable<int> rowEffects)
@@ -150,11 +168,13 @@ public sealed class ScriptEffects
                 AddStart(starts, BitConverter.ToUInt32(ins.ArgData, 0), ins.ArgData[4..]);
         }
         foreach (var e in all.SelectMany(s => s.Events))
-            for (int i = 0, waited = 0; i < e.Instructions.Count; i++)
+            for (int i = 0, waited = 0, waitedForCharacter = 0; i < e.Instructions.Count; i++)
             {
                 var ins = e.Instructions[i];
                 if (WaitsForPhase(ins))
                     waited = 1;
+                if (WaitsForCharacter(ins))
+                    waitedForCharacter = 1;
                 if (ins.Bank != Bank || ins.ID is not (SetId or ClearId) || ins.ArgData.Length < 8)
                     continue;
                 result.Instructions++;
@@ -188,8 +208,14 @@ public sealed class ScriptEffects
                         Add(ins.ID == SetId ? result._set : result._cleared, npc, spEffect);
                         if (ins.ID == SetId)
                             Add(waited > 0 ? result._phasedSet : result._unphasedSet, npc, spEffect);
+                        else if (waitedForCharacter > 0)
+                            Add(result._laterCleared, npc, spEffect);
                     }
-                    Add(ins.ID == SetId ? result._entitySet : result._entityCleared, entity, spEffect);
+                    // A clear after a character condition ends a state the enemy starts in: it doesn't take the effect off for good.
+                    if (ins.ID == SetId)
+                        Add(result._entitySet, entity, spEffect);
+                    else if (waitedForCharacter == 0)
+                        Add(result._entityCleared, entity, spEffect);
                     any = true;
                 }
                 if (any) result.Resolved++;
