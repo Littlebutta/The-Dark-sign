@@ -51,7 +51,7 @@ public static partial class ChrVariants
     /// </param>
     public static List<(int Section, int Id)> Plan(IEnumerable<int> templateMoves, IReadOnlySet<(int Section, int Id)> templateHas,
         IReadOnlyDictionary<(int Section, int Id), (int Section, int Id)> ds3Plays, Func<int, bool> templateAdditive, Func<(int, int), bool> ds3Additive,
-        IReadOnlySet<(int Section, int Id)>? templateFiles = null)
+        IReadOnlySet<(int Section, int Id)>? templateFiles = null, List<((int Section, int Id) Move, string Why)>? skipped = null)
     {
         var plan = new List<(int, int)>();
         var sections = ds3Plays.Keys.Select(k => k.Section).Where(s => s is > 0 and < 1000).Distinct().Order().ToList();
@@ -59,17 +59,40 @@ public static partial class ChrVariants
         foreach (int s in sections)
             foreach (int id in ids)
             {
-                if ((templateFiles?.Contains((s, id)) ?? templateHas.Contains((s, id))) || !ds3Plays.TryGetValue((s, id), out var file))
+                if (!ds3Plays.TryGetValue((s, id), out var file))
                     continue;
+                if (templateFiles?.Contains((s, id)) ?? templateHas.Contains((s, id)))
+                {
+                    skipped?.Add(((s, id), "the template has a file of its own there"));
+                    continue;
+                }
                 // A section entry that plays the base file is the base move again: the game falls back to it anyway.
                 if (file.Section == 0 || (ds3Plays.TryGetValue((0, id), out var baseFile) && baseFile == file))
+                {
+                    skipped?.Add(((s, id), "DS3 plays the base move there"));
                     continue;
+                }
                 if (templateAdditive(id) != ds3Additive(file))
+                {
+                    skipped?.Add(((s, id), templateAdditive(id) ? "the base slot is additive, DS3's section move whole" : "the base slot is whole, DS3's section move additive"));
                     continue;
+                }
                 plan.Add((s, id));
             }
+        // DS3 section moves whose ID the character has no base move of: nothing to sit next to.
+        if (skipped is not null)
+        {
+            var known = ids.ToHashSet();
+            foreach (var key in ds3Plays.Keys.Where(k => k.Section is > 0 and < 1000 && !known.Contains(k.Id)).Order())
+                skipped.Add((key, "no base move of that ID with a file and an entry"));
+        }
         return plan;
     }
+
+    /// <summary>"3 the template has a file of its own there (a001 3017, a002 3025...); ..." for the port notes.</summary>
+    public static string SkipSummary(IEnumerable<((int Section, int Id) Move, string Why)> skipped) =>
+        string.Join("; ", skipped.GroupBy(s => s.Why).OrderByDescending(g => g.Count())
+            .Select(g => $"{g.Count()} {g.Key} ({string.Join(", ", g.Select(x => $"a{x.Move.Section:D3} {x.Move.Id}").Take(12))}{(g.Count() > 12 ? ", ..." : "")})"));
 
     /// <summary>An entry's file name for a section move: "a001_003000.hkt".</summary>
     public static string HktName(int section, int id) => $"a{section:D3}_{id:D6}.hkt";
@@ -80,7 +103,8 @@ public static partial class ChrVariants
     /// playing its own file. A section entry the template already has but that borrows another clip keeps its place
     /// and is pointed at the new file instead. Returns the moves added.
     /// </summary>
-    public static List<(int Section, int Id)> AddSectionFiles(IEnumerable<BND4> anibnds, IReadOnlyList<(int Section, int Id)> plan)
+    public static List<(int Section, int Id)> AddSectionFiles(IEnumerable<BND4> anibnds, IReadOnlyList<(int Section, int Id)> plan,
+        List<((int Section, int Id) Move, string Why)>? skipped = null)
     {
         var added = new List<(int, int)>();
         if (plan.Count == 0)
@@ -107,13 +131,22 @@ public static partial class ChrVariants
         {
             long entryId = (long)s * SectionStep + id;
             if (!entries.TryGetValue(id, out var donor) || !baseFiles.TryGetValue(id, out var donorFile))
+            {
+                skipped?.Add(((s, id), donor is null ? "no base TAE entry" : "no base animation file"));
                 continue;
+            }
             entries.TryGetValue(entryId, out var borrower);
             if (borrower is not null && sectionFiles.Contains((s, id)))
+            {
+                skipped?.Add(((s, id), "the template's section entry already has a file"));
                 continue;
+            }
             long fileId = donorFile.File.ID + (long)s * SectionStep;
             if (fileId > int.MaxValue || donorFile.Bnd.Files.Any(f => f.ID == fileId))
+            {
+                skipped?.Add(((s, id), $"binder file ID {fileId} is taken or too big"));
                 continue;
+            }
             var leaf = ItemText.Leaf(donorFile.File.Name);
             var name = donorFile.File.Name[..^leaf.Length] + $"a{s:D3}_{id:D6}.hkx";
             donorFile.Bnd.Files.Add(new BinderFile(donorFile.File.Flags, (int)fileId, name, (byte[])donorFile.File.Bytes.Clone()));

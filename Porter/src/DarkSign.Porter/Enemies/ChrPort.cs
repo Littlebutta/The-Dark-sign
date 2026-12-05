@@ -1985,9 +1985,14 @@ public static partial class ChrPort
                     try { return AnimPort.IsAdditive(p.File.Bytes, Compendium(p.Bnd) ?? compendium); }
                     catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
                 })).Select(p => LeafKey(p.Leaf).Item2).ToHashSet();
+                var skipped = new List<((int Section, int Id) Move, string Why)>();
                 var wanted = ChrVariants.Plan(baseMoves.Select(p => LeafKey(p.Leaf).Item2), templateHas, moves.ToDictionary(m => m.Key, m => m.Value.Hkx),
-                    baseAdditive.Contains, ds3Additive.Contains, leaves.Select(p => LeafKey(p.Leaf)).ToHashSet());
-                variants = ChrVariants.AddSectionFiles(anibnds.Select(b => b.Value.Bnd), wanted);
+                    baseAdditive.Contains, ds3Additive.Contains, leaves.Select(p => LeafKey(p.Leaf)).ToHashSet(), skipped);
+                variants = ChrVariants.AddSectionFiles(anibnds.Select(b => b.Value.Bnd), wanted, skipped);
+                // Which DS3 section moves did not get a place, and why (diagnostic: the Cathedral giant's a003 swings and
+                // the Dragonslayer Armour's a001 moves were missing from the 1.0.931 build, reports/combat-1205).
+                if (skipped.Count > 0)
+                    notes.Add($"DS3 variant moves not added: {skipped.Count}: {ChrVariants.SkipSummary(skipped)}");
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -2380,7 +2385,7 @@ public static partial class ChrPort
             {
                 int fields = CopyDs3Fields(statSource, row);
                 CopyDs3Stats(statSource, row);
-                int cleared = ClearTemplateOnly(row);
+                int cleared = ClearTemplateOnly(row) + ClearTemplateDummies(row);
                 Interlocked.Add(ref Ds3FieldsCopied, fields);
                 Interlocked.Add(ref TemplateFieldsCleared, cleared);
                 Interlocked.Increment(ref RowsWithDs3Fields);
@@ -2628,6 +2633,36 @@ public static partial class ChrPort
         return taken;
     }
 
+    /// <summary>
+    /// Elden Ring-only NpcParam fields that name the template model's dummy polys: lockGazePoint0-7 (the points the
+    /// player's lock-on picks between, by dummy poly ID; -1 = the model's standard lock-on point) and
+    /// overlapCameraDmypolyId. A ported character wears DS3's model, whose dummy polys of those IDs are other points or
+    /// none, and DS3 has neither field (its lock-on always uses the standard point). Up to 1.0.931 the ported rows kept
+    /// the template's: the Dragonslayer Armour (template c4910 Magma Wyrm) had lockGazePoint0 240 and lockGazePoint1
+    /// 90, and locking on to him in his arena turned the camera to the ground (Devin's 5 Dec playtest; reports/combat-1205).
+    /// Vanilla Elden Ring sets them on 44-50 of 7,045 rows, all its multi-part bosses.
+    /// </summary>
+    internal static readonly string[] TemplateDummyFields =
+    [
+        "lockGazePoint0", "lockGazePoint1", "lockGazePoint2", "lockGazePoint3", "lockGazePoint4", "lockGazePoint5",
+        "lockGazePoint6", "lockGazePoint7", "overlapCameraDmypolyId",
+    ];
+
+    /// <summary>Sets every <see cref="TemplateDummyFields"/> field to -1 (Paramdex's default for all of them; the
+    /// paramdef reader drops written defaults, so it is set here, not read). Returns how many changed.</summary>
+    public static int ClearTemplateDummies(PARAM.Row er)
+    {
+        int cleared = 0;
+        foreach (var name in TemplateDummyFields)
+        {
+            if (Cell(er, name) is not { Value: not null and not byte[] } cell || Convert.ToInt64(cell.Value) == -1)
+                continue;
+            Set(cell, -1);
+            cleared++;
+        }
+        return cleared;
+    }
+
     public static int ClearTemplateOnly(PARAM.Row er)
     {
         int cleared = 0;
@@ -2659,9 +2694,10 @@ public static partial class ChrPort
         if (Cell(ds3, "toxicGuardResist") is { Value: not null and not byte[] } toxic && Cell(er, "poisonGuardResist") is { } poison
             && Convert.ToDouble(toxic.Value) > Convert.ToDouble(poison.Value))
             Set(poison, toxic.Value);
-        if (Cell(ds3, "lockCamParamId") is { Value: not null and not byte[] } cam && Convert.ToInt32(cam.Value) > 0
-            && Cell(er, "lockCameraParamId") is { } erCam)
-            Set(erCam, LockCams.Id(Convert.ToInt32(cam.Value)));
+        // DS3's lock-on camera, or none (-1, the default camera) when DS3's row has none: the template's own is an Elden
+        // Ring boss's framing (Yhorm and the Cathedral giant kept the Troll's 4600 up to 1.0.931).
+        if (Cell(ds3, "lockCamParamId") is { Value: not null and not byte[] } cam && Cell(er, "lockCameraParamId") is { } erCam)
+            Set(erCam, Convert.ToInt32(cam.Value) > 0 ? LockCams.Id(Convert.ToInt32(cam.Value)) : -1);
         if (Cell(ds3, "NameId") is { Value: not null and not byte[] } name && Convert.ToInt64(name.Value) > 0 && Cell(er, "nameId") is { } erName)
         {
             Set(erName, Maps.MapText.Name(Convert.ToInt64(name.Value)));
