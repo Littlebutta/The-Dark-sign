@@ -84,7 +84,8 @@ public static class MapAtmosphere
         var ds3Reference = MapLightScale.ReadDs3(ds3, MapLightScale.Ds3Reference);
         var wanted = layout is null ? null : MapLightSets.Wanted(layout);
         var characters = wanted is null ? null : MapLightSets.CharacterOnly(layout!);
-        var changes = Apply(gparam, ds3Draw, GroundHeight(ds3Msb), MapLighting.OffsetDegrees(ds3Msb), wanted, Layer(ds3Msb), characters, reference, ds3Reference, FarFogRows(ds3Msb));
+        var floors = wanted is null ? null : MapLightSets.FloorOnly(layout!);
+        var changes = Apply(gparam, ds3Draw, GroundHeight(ds3Msb), MapLighting.OffsetDegrees(ds3Msb), wanted, Layer(ds3Msb), characters, reference, ds3Reference, FarFogRows(ds3Msb), floors);
         var target = ctx.ModPath(MapPorter.ModParts(GparamPath(erId)));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         File.WriteAllBytes(target, DCX.Compress(gparam.Write(), compression));
@@ -92,7 +93,7 @@ public static class MapAtmosphere
             lightSets.UnionWith(MapLightSets.Ids(written));
         if (layout is not null)
             changes.Add(WriteScenes(ctx, ds3, ds3Id, erId, ds3Msb, layout, hostBytes, compression, ds3.Read(source),
-                (host, draw, sub) => Apply(host, draw, GroundHeight(ds3Msb), MapLighting.OffsetDegrees(ds3Msb), wanted, PlaceLayer(ds3Msb, sub), characters, reference, ds3Reference, FarFogRows(ds3Msb))));
+                (host, draw, sub) => Apply(host, draw, GroundHeight(ds3Msb), MapLighting.OffsetDegrees(ds3Msb), wanted, PlaceLayer(ds3Msb, sub), characters, reference, ds3Reference, FarFogRows(ds3Msb), floors)));
         return "atmosphere: " + string.Join("; ", changes);
     }
 
@@ -391,9 +392,10 @@ public static class MapAtmosphere
     /// <param name="lightSets">The light sets the layout's parts name: DS3's sets among them that the host lacks are
     /// added (<see cref="MapLightSets.Add"/>).</param>
     /// <param name="characterSets">The sets only characters name (<see cref="MapLightSets.CharacterOnly"/>).</param>
+    /// <param name="floorSets">The sets only floors name (<see cref="MapLightSets.FloorOnly"/>).</param>
     public static List<string> Apply(GPARAM gparam, GPARAM ds3, float ground, float sunTurnDegrees = 0,
         IEnumerable<int>? lightSets = null, FogLayer? layer = null, IReadOnlySet<int>? characterSets = null, GPARAM? lightReference = null,
-        GPARAM? ds3Reference = null, IReadOnlySet<int>? farFogRows = null)
+        GPARAM? ds3Reference = null, IReadOnlySet<int>? farFogRows = null, IReadOnlySet<int>? floorSets = null)
     {
         var inv = CultureInfo.InvariantCulture;
         string C(Vector4 v) => string.Create(inv, $"{v.X:F2} {v.Y:F2} {v.Z:F2}");
@@ -428,7 +430,7 @@ public static class MapAtmosphere
                   + "; the light colours, strengths and occlusion weights are the light reference's"
                 : "light set: DS3 has no sun direction; the host's kept");
             // After set 0 is done: the other sets start from it.
-            if (lightSets is not null && MapLightSets.Add(gparam, ds3, lightSets, sunTurnDegrees, characterSets, ds3Scale).Note is { } sets)
+            if (lightSets is not null && MapLightSets.Add(gparam, ds3, lightSets, sunTurnDegrees, characterSets, ds3Scale, floorSets).Note is { } sets)
                 changes.Add(sets);
         }
         else

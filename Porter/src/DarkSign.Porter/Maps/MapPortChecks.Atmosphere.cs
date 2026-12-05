@@ -323,7 +323,7 @@ public static partial class MapPortChecks
         var angle = light.Params.Single(p => p.Name1 == "Directional Light Angle0");
         Expect((Vector2)angle.Values[angle.ValueIDs.IndexOf(0)] == new Vector2(-0.79f, -1.22f) && (Vector2)angle.Values[angle.ValueIDs.IndexOf(1)] == new Vector2(-0.51f, 0.66f)
                && (Vector2)angle.Values[angle.ValueIDs.IndexOf(111)] == new Vector2(-0.79f, -1.57f), "each set keeps its own DS3 sun direction");
-        Expect(changes.Any(c => c.Contains("DS3 light sets 1 (暗闇用), 4, 111 (ボス_娘　戦闘) added") && c.Contains("rooms without a sun at DS3's strengths x0.75: 1;") && c.Contains("character sets 4, 111 are copies of set 100")), string.Join(" | ", changes));
+        Expect(changes.Any(c => c.Contains("DS3 light sets 1 (暗闇用), 4, 111 (ボス_娘　戦闘) added") && c.Contains("rooms without a sun at DS3's strengths x0.75: 1;") && c.Contains("character and floor sets 4, 111 are copies of set 100")), string.Join(" | ", changes));
         Expect(changes.Any(c => c.Contains("are the light reference's")), string.Join(" | ", changes));
         var back = GPARAM.Read(host.Write());
         Expect(MapAtmosphere.Group(back, "LightSet")!.Params.All(p => p.Values.Count == 5), "the file reads back");
@@ -338,6 +338,40 @@ public static partial class MapPortChecks
         mixed.Parts.MapPieces.Add(hallPiece);
         mixed.Parts.Enemies.AddRange([friede, father]);
         Expect(MapLightSets.CharacterOnly(mixed).SetEquals([120]), "only sets no map piece names count as character sets");
+
+        // DS3's floor sets (m30_00: 50 outdoors, 51 indoors) are copies of the host's set 100; a floor DS3 lights
+        // without a sun has none (Firelink's halls: the player stood sunlit beside dark walls on 1.0.931).
+        var floorHost = new GPARAM { Game = GPARAM.GPGame.Sekiro, Unk0D = true, Unk40 = 6.5f, Unk50 = 24 };
+        floorHost.Groups.Add(G("LightSet",
+            P("Directional Light Angle0", GPARAM.ParamType.Float2, new Vector2(-0.52f, 1.57f), new Vector2(-0.52f, 1.57f)),
+            P("Directional Light DiffColor0", GPARAM.ParamType.Float4, new Vector4(1, 0.94f, 0.9f, 0.6f), new Vector4(1, 0.94f, 0.9f, 0.6f)),
+            P("Directional Light DiffColor1", GPARAM.ParamType.Float4, new Vector4(0.67f, 0.78f, 1, 0.1f), new Vector4(1, 1, 1, 0.05f))));
+        floorHost.Groups[0].Comments.AddRange(["", ""]);
+        floorHost.Unk3s.Add(new GPARAM.Unk3(0) { ValueIDs = [0, 100] });
+        var floorDs3 = new GPARAM { Game = GPARAM.GPGame.DarkSouls3 };
+        floorDs3.Groups.Add(G("LightSet",
+            D("Directional Light Angle0", GPARAM.ParamType.Float2, (0, new Vector2(-0.79f, -1.22f)), (50, new Vector2(-0.6f, 1f)), (51, new Vector2(-0.4f, 0.5f))),
+            D("Directional Light DiffColor0", GPARAM.ParamType.Float4, (0, new Vector4(0.81f, 0.9f, 1, 0.8f)), (50, new Vector4(1, 1, 1, 0.9f)), (51, new Vector4(0.9f, 0.9f, 1, 0))),
+            D("Directional Light DiffColor1", GPARAM.ParamType.Float4, (0, new Vector4(0.62f, 0.77f, 1, 0.3f)), (50, new Vector4(0.6f, 0.7f, 1, 0.3f)), (51, new Vector4(0.5f, 0.6f, 1, 0.2f)))));
+        floorDs3.Groups[0].Comments.AddRange(["", "", ""]);
+        var floorChanges = MapAtmosphere.Apply(floorHost, floorDs3, 0, 0, [0, 50, 51, 100], characterSets: new HashSet<int> { 50, 51 }, floorSets: new HashSet<int> { 50, 51 });
+        var floorLight = MapAtmosphere.Group(floorHost, "LightSet")!;
+        Vector4 FloorColour(string name, int id) { var p = floorLight.Params.Single(x => x.Name1 == name); return (Vector4)p.Values[p.ValueIDs.IndexOf(id)]; }
+        Expect(FloorColour("Directional Light DiffColor0", 50) == new Vector4(1, 0.94f, 0.9f, 0.6f) && FloorColour("Directional Light DiffColor1", 50) == new Vector4(1, 1, 1, 0.05f),
+            "an outdoor floor set (DS3 50, with a sun) is a copy of the host's set 100");
+        Expect(FloorColour("Directional Light DiffColor0", 51).W == 0 && FloorColour("Directional Light DiffColor1", 51).X == 0.5f && MathF.Abs(FloorColour("Directional Light DiffColor1", 51).W - 0.15f) < 1e-4f,
+            $"a room's floor set (DS3 51, no sun) has no sun and DS3's second light on the slot's scale ({FloorColour("Directional Light DiffColor0", 51)} / {FloorColour("Directional Light DiffColor1", 51)})");
+        Expect(floorChanges.Any(c => c.Contains("whoever stands on them has none: 51)")), string.Join(" | ", floorChanges));
+        var floorMsb = new MSBE();
+        var hallFloor = new MSBE.Part.Collision();
+        hallFloor.Gparam.LightSetID = 51;
+        var sharedFloor = new MSBE.Part.Collision();
+        sharedFloor.Gparam.LightSetID = 1;
+        var sharedPiece = new MSBE.Part.MapPiece();
+        sharedPiece.Gparam.LightSetID = 1;
+        floorMsb.Parts.Collisions.AddRange([hallFloor, sharedFloor]);
+        floorMsb.Parts.MapPieces.Add(sharedPiece);
+        Expect(MapLightSets.FloorOnly(floorMsb).SetEquals([51]) && MapLightSets.CharacterOnly(floorMsb).SetEquals([51]), "a set only floors name counts as a floor (character) set; one a piece names too stays a map set");
 
         // Parts: a map piece or object names DS3's set (DS3's default is the outdoor set 0), a floor Elden Ring's 100, a
         // character its template's; one the draw params lack goes to -1.
@@ -359,6 +393,15 @@ public static partial class MapPortChecks
         floor.Gparam.LightSetID = 51;
         var portedFloor = new MSBE.Part.Collision();
         MapLightSets.Carry(floor, portedFloor);
+        var outdoorFloor = new MSB3.Part.Collision { Name = "h002705", ModelName = "h002705" };
+        outdoorFloor.Gparam.LightSetID = -1;
+        var portedOutdoorFloor = new MSBE.Part.Collision();
+        MapLightSets.Carry(outdoorFloor, portedOutdoorFloor);
+        var zeroFloor = new MSB3.Part.Collision { Name = "h002706", ModelName = "h002706" };
+        zeroFloor.Gparam.LightSetID = 0;
+        var portedZeroFloor = new MSBE.Part.Collision();
+        MapLightSets.Carry(zeroFloor, portedZeroFloor);
+        Expect(portedOutdoorFloor.Gparam.LightSetID == 100 && portedZeroFloor.Gparam.LightSetID == 100, "a floor on DS3's default or set 0 names Elden Ring's 100");
         var enemy = new MSB3.Part.Enemy { Name = "c6020_0000", ModelName = "c6020" };
         enemy.Gparam.LightSetID = 111;
         var portedEnemy = new MSBE.Part.Enemy();
@@ -372,12 +415,12 @@ public static partial class MapPortChecks
         msb.Parts.Collisions.Add(portedFloor);
         msb.Parts.Enemies.Add(portedEnemy);
         Expect(ported.Gparam.LightSetID == 40 && portedPlain.Gparam.LightSetID == 0 && portedChair.Gparam.LightSetID == 1
-               && portedFloor.Gparam.LightSetID == 100 && portedEnemy.Gparam.LightSetID == -1,
-            "pieces and objects name DS3's sets (40, the default as 0, 1), floors Elden Ring's 100, characters their template's (not DS3's 51 / 111)");
-        Expect(MapLightSets.Wanted(msb).SetEquals([0, 1, 40, 100, 999]), "the draw params are asked for the DS3 sets the parts name");
+               && portedFloor.Gparam.LightSetID == 51 && portedEnemy.Gparam.LightSetID == -1,
+            "pieces and objects name DS3's sets (40, the default as 0, 1), floors DS3's floor set 51, characters their template's (not DS3's 111)");
+        Expect(MapLightSets.Wanted(msb).SetEquals([0, 1, 40, 51, 999]), "the draw params are asked for the DS3 sets the parts name");
         var line = MapLightSets.Finish(msb, new HashSet<int> { 0, 100, 1000, 1100 });
         Expect(stray.Gparam.LightSetID == -1 && ported.Gparam.LightSetID == -1 && portedChair.Gparam.LightSetID == -1 && portedPlain.Gparam.LightSetID == 0
-               && line.Contains("3 on sets the draw params lack"), line);
+               && portedFloor.Gparam.LightSetID == -1 && line.Contains("4 on sets the draw params lack"), line);
     }
 
     private static void Atmosphere()
