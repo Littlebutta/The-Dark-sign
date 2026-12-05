@@ -519,15 +519,17 @@ public static partial class MovesetPort
         // The SpEffect a charged stance's marked attack waits for is one the map scripts put on the player (Yhorm's
         // fight): the events step names such an effect by the enemy port's row (MapEvents.SpEffectMap), so the hks does.
         int ChargeMarker(int ds3Id) => Math.Max(0, Enemies.ChrEffects.SpEffectId(ds3Id));
-        // The effects worn while charging and when charged: ported like any effect a move casts. The hks puts them on
-        // every frame of the stance, so one DS3 leaves on until another replaces it (-1) lasts a moment here.
-        int ChargeEffect(int ds3Id)
+        // The effects worn while charging, while charged and at the charge: ported like any effect a move casts. The
+        // hks puts the first two on every frame, so they last a moment past the last frame (RefreshedEndurance) and end
+        // with the stance or the charge; one DS3 leaves on until another replaces it (-1) would otherwise never end.
+        int ChargeEffect(int ds3Id, bool refreshed)
         {
             int id = TaeEffects?.Port(ds3Id) ?? -1;
             if (id <= 0)
                 return 0;
-            if (er.Get("SpEffectParam")?[id] is { } row && Field(row, "effectEndurance") is { } cell && Convert.ToSingle(cell.Value) is < 0 or > 5)
-                cell.Value = 0.3f;
+            if (er.Get("SpEffectParam")?[id] is { } row && Field(row, "effectEndurance") is { } cell
+                && (refreshed || Convert.ToSingle(cell.Value) is < 0 or > 5))
+                cell.Value = refreshed ? RefreshedEndurance : 3f;
             return id;
         }
         int arts = 0, weapons = 0, nextRow = FirstArtRow, followUps = 0, internalIdNext = nextInternalId, erAshes = 0;
@@ -702,7 +704,7 @@ public static partial class MovesetPort
                 if (built.Chain.Count > 0)
                     chainIds.Add(artId);
                 if (built.Charged && HksCharges.TryGetValue(Kind(job.Weapons[0]).Action, out var hc))
-                    charged.Add(new ChargedArt(artId, hc.HoldMs, ChargeMarker(hc.MarkerSpEffect), ChargeEffect(hc.ChargingSpEffect), ChargeEffect(hc.FullSpEffect)));
+                    charged.Add(new ChargedArt(artId, hc.HoldMs, ChargeMarker(hc.MarkerSpEffect), ChargeEffect(hc.ChargingSpEffect, true), ChargeEffect(hc.HeldSpEffect, true), ChargeEffect(hc.BurstSpEffect, false)));
                 portedIds.Add(artId);
                 if (stanceId)
                     stanceFree.Dequeue();
@@ -996,7 +998,7 @@ public static partial class MovesetPort
             File.Delete(HksPath(ctx));
         foreach (var c in charged)
             Console.WriteLine($"arts: art {c.ArtId} charges while held: {c.HoldMs} ms, then R1 / R2 play 40020, or 40010 while the player has SpEffect {c.Marker}; " +
-                              $"worn while charging {c.Charging}, when charged {c.Full} (0 = none)");
+                              $"worn while charging {c.Charging}, while charged {c.Held}, once at the charge {c.Burst} (0 = none)");
         Console.WriteLine($"arts: {arts} DS3 weapon arts for {weapons} weapons ({stanceIds.Count} stances, {charged.Count} charged, {chainIds.Count} with a light chain, {variants} on a slot of another art{(hksWritten ? ", c0000.hks written" : ", no c0000.hks")})" +
                           (erAshes > 0 ? $"; {erAshes} generic class skills use Elden Ring's own Ash of War of the same kind (no free art ID left)" : ""));
         return new ArtResult(arts, weapons, names, stanceIds);
@@ -1601,21 +1603,36 @@ public static class ArtSelfTest
                                      "    if ArtsStanceCommonFunction(r1, r2, \"W_AttackLeftLight1\") == TRUE then\n        return\n    end\nend\n" +
                                      "function DrawStanceNoSyncLoop_Upper_onUpdate()\n    if ArtsStanceCommonFunction(r1, r2, \"W_AttackLeftLight1\") == TRUE then\n        return\n    end\nend\n" +
                                      "function Update()\n    GetConstVariable()\nend\n";
-            var charged = MovesetPort.PatchStanceCharges(chargeHks, [new MovesetPort.ChargedArt(342, 2500, 700004510, 690000001, 0)]);
+            Check(charge.ChargingSpEffect == 100900 && charge.HeldSpEffect == 100910 && charge.BurstSpEffect == 100920,
+                "charge: 100900 (charging) while held short of 2.5 s, 100910 (the charged hum) after, 100920 once at the charge");
+            var charged = MovesetPort.PatchStanceCharges(chargeHks, [new MovesetPort.ChargedArt(342, 2500, 700004510, 690000001, 690000002, 690000003)]);
             int loopAt = charged.IndexOf("function DrawStanceRightLoop_Upper_onUpdate()", StringComparison.Ordinal),
                 noSyncAt = charged.IndexOf("function DrawStanceNoSyncLoop_Upper_onUpdate()", StringComparison.Ordinal),
                 holdAt = charged.IndexOf("if DarkSignStanceHeld() >= ds_hold then", StringComparison.Ordinal);
             Check(holdAt > loopAt && holdAt < noSyncAt && holdAt < charged.IndexOf("if ArtsStanceCommonFunction(r1, r2,", loopAt, StringComparison.Ordinal)
                   && charged.Split("DarkSignStanceHeld() >= ds_hold").Length == 2,
                 "charge hks: the stance loop, and only it, sends R1 / R2 to the charged attack once held long enough, before the attack is read");
-            Check(charged.Contains("function DrawStanceRightStart_Upper_onUpdate()\n    if DarkSignStanceCharge(c_SwordArtsID) > 0 then")
+            int startAt = charged.IndexOf("function DrawStanceRightStart_Upper_onUpdate()", StringComparison.Ordinal);
+            string loopBody = charged[loopAt..noSyncAt];
+            Check(charged.IndexOf("act(AddSpEffect, ds_charging)", startAt, StringComparison.Ordinal) is var startAdd && startAdd > startAt && startAdd < loopAt
+                  && loopBody.Contains("elseif ds_charging > 0 then\n            act(AddSpEffect, ds_charging)")
+                  && loopBody.Contains("if ds_held > 0 then\n                act(AddSpEffect, ds_held)")
+                  && loopBody.Contains("if ds_burst > 0 and darkSignStanceBurst == 0 then\n                darkSignStanceBurst = 1\n                act(AddSpEffect, ds_burst)")
+                  && loopBody.IndexOf("act(AddSpEffect, ds_held)", StringComparison.Ordinal) < loopBody.IndexOf("elseif ds_charging", StringComparison.Ordinal),
+                "charge hks: the charging effect from the stance's start until the hold is reached, then the charged one; the burst once per stance");
+            Check(loopBody.Contains("SetVariable(\"SwordArtsOneShotComboCategory\", 0)")
+                  && loopBody.IndexOf("SwordArtsOneShotComboCategory", StringComparison.Ordinal) < loopBody.IndexOf("if ArtsStanceCommonFunction(r1, r2,", StringComparison.Ordinal),
+                "charge hks: the charged attack's combo category is set to 0 (40010 / 40020) before the attack is read, not left from the last one-shot art");
+            Check(charged.Contains("        darkSignStanceHold = 0\n        darkSignStanceBurst = 0\n"),
+                "charge hks: a stance entered again counts and bursts anew");
+            Check(charged.Contains("function DrawStanceRightStart_Upper_onUpdate()\n    local ds_hold, ds_marker, ds_charging = DarkSignStanceCharge(c_SwordArtsID)")
                   && charged.Contains("function Update()\n    darkSignFrame = darkSignFrame + 1")
-                  && charged.Contains("    if arts_id == 342 then\n        return 2500, 700004510, 690000001, 0\n    end\n    return 0, 0, 0, 0\nend")
+                  && charged.Contains("    if arts_id == 342 then\n        return 2500, 700004510, 690000001, 690000002, 690000003\n    end\n    return 0, 0, 0, 0, 0\nend")
                   && charged.IndexOf("function DarkSignStanceCharge", StringComparison.Ordinal) < charged.IndexOf("function IsStanceArts", StringComparison.Ordinal),
                 "charge hks: the hold counts from the stance's start, frames are counted in Update, and the art's numbers come before IsStanceArts");
             Check(MovesetPort.PatchStanceCharges(chargeHks, []) == chargeHks, "charge hks: no charged stance, no change");
             bool refused = false;
-            try { MovesetPort.PatchStanceCharges("function IsStanceArts(arts_id)\nend\n", [new MovesetPort.ChargedArt(342, 2500, 0, 0, 0)]); }
+            try { MovesetPort.PatchStanceCharges("function IsStanceArts(arts_id)\nend\n", [new MovesetPort.ChargedArt(342, 2500, 0, 0, 0, 0)]); }
             catch (InvalidDataException) { refused = true; }
             Check(refused, "charge hks: a file without the stance loop is refused (the art stays a plain stance)");
         }
