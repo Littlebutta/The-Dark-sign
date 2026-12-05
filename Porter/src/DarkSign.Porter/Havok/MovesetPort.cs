@@ -403,11 +403,8 @@ public static partial class MovesetPort
             weaponRefs.AddSpEffect(id);
         // What a charged stance wears while held (DS3's hks puts these on, not a move: HksCharges).
         if (artVariants.Count > 0)
-            foreach (var c in HksCharges.Values)
-            {
-                weaponRefs.AddSpEffect(c.ChargingSpEffect);
-                weaponRefs.AddSpEffect(c.FullSpEffect);
-            }
+            foreach (var id in HksCharges.Values.SelectMany(c => c.SpEffects))
+                weaponRefs.AddSpEffect(id);
         SpellPort.AddRefs(weaponRefs, ds3, spells);
         wantedEffects.UnionWith(SpellPort.CastEffects(ds3, spells));
         if (spEffects?.Visuals is not null)

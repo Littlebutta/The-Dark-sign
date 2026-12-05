@@ -94,22 +94,37 @@ public static partial class MovesetPort
     /// StormStanceFullLoop; StormStanceFullStart / FullLoop_Upper_onUpdate send R1 and R2 to
     /// W_StormStanceFullLight/Heavy_NonBoss (38870 / 38880) unless the player has SpEffect 4510, then to
     /// W_StormStanceFullLight / Heavy (38845 / 38855). 4510 is put on the player by Yhorm's fight (m39_00 event
-    /// 13905840), so the storm that fells him only comes out there. The loop wears SpEffect 100910 (wind gathering
-    /// on the blade), the full loop 100920. Light and heavy are the same move with the same bullets in both tiers
-    /// (their events differ only in cancel flags), so one move each is ported.
+    /// 13905840), so the storm that fells him only comes out there. The effects (from the same constants, the
+    /// rows read 2026-12-05): the start and the loop put on 100900 every frame (wind gathering on the blade, effect
+    /// 440380 with its charging sound; 1 s, so it ends soon after the stance or the charge does); at 2500 ms the loop
+    /// puts on 100910 (the charged blade's hum, effect 440382 with a looping sound, kept until the attack's 100930
+    /// replaces it: same SpEffect category 162) and 100920 once (the burst when the charge completes, 440381, 3 s).
+    /// Attempt 1 (PR #400) wore 100910 from the start of the stance: the charged hum played all through it.
+    /// Light and heavy are the same move with the same bullets in both tiers (their events differ only in cancel
+    /// flags), so one move each is ported.
     /// </summary>
     /// <param name="MarkedOffset">The charged attack with the marker, from the stance's light attack (38840 + 5).</param>
     /// <param name="PlainOffset">The charged attack without it (38840 + 30); its no-FP copy is the next ID.</param>
-    internal sealed record StanceCharge(int HoldMs, int MarkerSpEffect, int ChargingSpEffect, int FullSpEffect, int MarkedOffset, int PlainOffset);
+    /// <param name="ChargingSpEffect">Worn while charging (put on every frame until the hold is reached).</param>
+    /// <param name="HeldSpEffect">Worn once charged, for as long as the stance is held (here put on every frame).</param>
+    /// <param name="BurstSpEffect">Put on once, the moment the charge completes.</param>
+    internal sealed record StanceCharge(int HoldMs, int MarkerSpEffect, int ChargingSpEffect, int HeldSpEffect, int BurstSpEffect, int MarkedOffset, int PlainOffset)
+    {
+        public IEnumerable<int> SpEffects => new[] { ChargingSpEffect, HeldSpEffect, BurstSpEffect }.Where(id => id > 0);
+    }
 
     /// <summary>By DS3 SwordArtsParam ActionId: 25 is the Storm Ruler's Storm King, the only stance DS3's hks charges.</summary>
     internal static readonly Dictionary<int, StanceCharge> HksCharges = new()
     {
-        [25] = new StanceCharge(2500, 4510, 100910, 100920, 5, 30),
+        [25] = new StanceCharge(2500, 4510, 100900, 100910, 100920, 5, 30),
     };
 
     /// <summary>A charged stance as built: the art, and the Elden Ring SpEffects the hks checks and puts on (0 for none).</summary>
-    internal sealed record ChargedArt(int ArtId, int HoldMs, int Marker, int Charging, int Full);
+    internal sealed record ChargedArt(int ArtId, int HoldMs, int Marker, int Charging, int Held, int Burst);
+
+    /// <summary>How long an effect the hks puts on every frame lasts: Elden Ring's own such effects (19881-19887, the
+    /// blade glow c0000.hks refreshes each frame) last 0.1 s, so they end a few frames after the hks stops.</summary>
+    internal const float RefreshedEndurance = 0.1f;
 
     /// <summary>The charged attacks' Elden Ring states: with the marker Rellana's first chain move (animation 40010), without it the second (40020).</summary>
     internal const string ChargeMarkedState = "W_SwordArtsOneShotComboEnd_MesmerSowrdArts", ChargePlainState = "W_SwordArtsOneShotComboEnd_2";
@@ -136,7 +151,7 @@ public static partial class MovesetPort
         int loopAt = Find(loop);
         Insert(Find(attack, loopAt),
             "    -- The Dark Sign: a DS3 stance that charges while held (Storm King)\n" +
-            "    local ds_hold, ds_marker, ds_charging, ds_full = DarkSignStanceCharge(c_SwordArtsID)\n" +
+            "    local ds_hold, ds_marker, ds_charging, ds_held, ds_burst = DarkSignStanceCharge(c_SwordArtsID)\n" +
             "    if ds_hold > 0 then\n" +
             "        if DarkSignStanceHeld() >= ds_hold then\n" +
             $"            local ds_attack = \"{ChargePlainState}\"\n" +
@@ -144,22 +159,30 @@ public static partial class MovesetPort
             $"                ds_attack = \"{ChargeMarkedState}\"\n" +
             "            end\n" +
             "            r1 = ds_attack\n            r2 = ds_attack\n            b1 = ds_attack\n            b2 = ds_attack\n" +
-            "            if ds_full > 0 then\n                act(AddSpEffect, ds_full)\n            end\n" +
+            // The combo states pick their animation by this (0: 40010 / 40020). A one-shot art sets it when it starts;
+            // a stance doesn't, so it kept whatever the last one-shot art left (1 on a large weapon: 40220, which the
+            // art has none of). Elden Ring sets it the same way for arts 313 / 273, whose R2 goes to ComboEnd_2.
+            "            SetVariable(\"SwordArtsOneShotComboCategory\", 0)\n" +
+            "            if ds_held > 0 then\n                act(AddSpEffect, ds_held)\n            end\n" +
+            "            if ds_burst > 0 and darkSignStanceBurst == 0 then\n" +
+            "                darkSignStanceBurst = 1\n                act(AddSpEffect, ds_burst)\n            end\n" +
             "        elseif ds_charging > 0 then\n            act(AddSpEffect, ds_charging)\n        end\n" +
             "    end\n");
         Insert(LineAfter(Find(start)),
-            "    if DarkSignStanceCharge(c_SwordArtsID) > 0 then -- The Dark Sign: the hold counts from the stance's start\n" +
-            "        DarkSignStanceHeld()\n    end\n");
+            "    local ds_hold, ds_marker, ds_charging = DarkSignStanceCharge(c_SwordArtsID) -- The Dark Sign: the hold counts from the stance's start\n" +
+            "    if ds_hold > 0 then\n        DarkSignStanceHeld()\n" +
+            "        if ds_charging > 0 then\n            act(AddSpEffect, ds_charging)\n        end\n    end\n");
         Insert(LineAfter(Find(update)), "    darkSignFrame = darkSignFrame + 1 -- The Dark Sign: charged stances\n");
         var rows = string.Concat(charges.OrderBy(c => c.ArtId).Select(c =>
-            $"    if arts_id == {c.ArtId} then\n        return {c.HoldMs}, {c.Marker}, {c.Charging}, {c.Full}\n    end\n"));
+            $"    if arts_id == {c.ArtId} then\n        return {c.HoldMs}, {c.Marker}, {c.Charging}, {c.Held}, {c.Burst}\n    end\n"));
         Insert(Find(stanceList),
             "-- The Dark Sign: DS3 stances that charge while held (the Storm Ruler's Storm King): milliseconds to hold, the\n" +
-            "-- SpEffect that picks the marked attack, the SpEffects worn while charging and when charged (0 = none)\n" +
-            "darkSignFrame = 0\ndarkSignStanceFrame = -10\ndarkSignStanceHold = 0\n" +
-            "function DarkSignStanceCharge(arts_id)\n" + rows + "    return 0, 0, 0, 0\nend\n\n" +
+            "-- SpEffect that picks the marked attack, the SpEffects worn while charging, while charged, and once when the\n" +
+            "-- charge completes (0 = none)\n" +
+            "darkSignFrame = 0\ndarkSignStanceFrame = -10\ndarkSignStanceHold = 0\ndarkSignStanceBurst = 0\n" +
+            "function DarkSignStanceCharge(arts_id)\n" + rows + "    return 0, 0, 0, 0, 0\nend\n\n" +
             "function DarkSignStanceHeld()\n" +
-            "    if darkSignFrame - darkSignStanceFrame > 3 then\n        darkSignStanceHold = 0\n    end\n" +
+            "    if darkSignFrame - darkSignStanceFrame > 3 then\n        darkSignStanceHold = 0\n        darkSignStanceBurst = 0\n    end\n" +
             "    darkSignStanceFrame = darkSignFrame\n" +
             "    darkSignStanceHold = darkSignStanceHold + env(ObtainedDT)\n" +
             "    return darkSignStanceHold\nend\n\n");
