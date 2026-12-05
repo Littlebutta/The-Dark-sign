@@ -25,6 +25,7 @@ public static partial class MapPortChecks
         yield return ("event port: a flag only DS3's engine sets from the online session reads as its single-player state (1.0.739 Halflight never arrived: flag 2100)", EventSoloFlags);
         yield return ("death rules: DS3 behaviour-script deaths (the Demons die at 1 HP, the last one revives with its own moveset) become map events for immortal characters carrying the SpEffects (Demon Prince: the last demon killed revives with its own moveset)", EventDeathRules);
         yield return ("event port: the player counts as holding DS3's event poses, so the level-up kneel isn't cancelled (1.0.667 no level-up window)", EventPlayerPoses);
+        yield return ("event port: DS3's Yoel level count checks get the full count's answer, so Yoel's and Yuria's Firelink events survive (1.0.931 can't talk to Yoel); dropped events are named", EventYoelLevels);
     }
 
     private static void EventKeptFlagBlocks()
@@ -128,6 +129,8 @@ public static partial class MapPortChecks
           { "name": "Ending Target Event Flag ID", "type": 2 } ] },
       ] },
       { "index": 4, "instrs": [
+        { "name": "IF Player Remaining Yoel Level Count", "index": 26, "args": [
+          { "name": "Result Condition Group", "type": 3 }, { "name": "Comparison Type", "type": 3 }, { "name": "Target Level Count", "type": 3 } ] },
         { "name": "IF Character Has SpEffect", "index": 5, "args": [
           { "name": "Result Condition Group", "type": 3 }, { "name": "Target Entity ID", "type": 5 }, { "name": "SpEffect ID", "type": 5 },
           { "name": "Should Have", "type": 0 }, { "name": "Comparison Type", "type": 3 }, { "name": "Number of Target Characters", "type": 6, "default": 1.0 } ] },
@@ -814,6 +817,28 @@ public static partial class MapPortChecks
             "player has a passed-in pose effect (every caller passes 155 or -1) -> always, so the stand-up plays once the menu closes");
         Expect(stand.Parameters.Count == 0, "the fixed answer takes no passed-in value (it would be written into the answer's bytes)");
         Expect(converted.Count(e => e.Instructions.Any(i => i.Bank == 4 && i.ID == 5)) == 1, "an event also passed another effect still asks");
+    }
+
+    private static void EventYoelLevels()
+    {
+        var er = Emedf.Parse(ErDefs);
+        // DS3 m40 14005740 line 18-19, shortened: Yoel dies (1062) once he has drawn out every level.
+        var script = OneEvent(14005740,
+            Ins(4, 26, (sbyte)3, (sbyte)5, (sbyte)0),     // IF remaining Yoel levels <= 0: never (5 left)
+            Ins(4, 26, (sbyte)-1, (sbyte)2, (sbyte)0));   // IF remaining > 0: always
+        var port = new EventPort(Emedf.Parse(Ds3Defs), er, [(Ds3Id, ErId)], new FlagMap());
+        var converted = port.Convert(script, EMEVD.Game.Sekiro, MoveToSlot);
+        Expect(converted.Events.Count == 1 && port.YoelLevelChecks == 2, $"the event survives ({converted.Events.Count} events, {port.YoelLevelChecks} checks answered)");
+        var ins = converted.Events[0].Instructions;
+        Expect(ins[0].Bank == 3 && ins[0].ID == 17 && Arg(ins[0], "Comparison Type", er) == 3 && Arg(ins[0], "Result Condition Group", er) == 3,
+            "count <= 0 -> never, same group");
+        Expect(ins[1].Bank == 3 && ins[1].ID == 17 && Arg(ins[1], "Comparison Type", er) == 4, "count > 0 -> always");
+        // A condition that can't be answered (its count passed in) still drops its event, and the report names it.
+        var dropping = OneEvent(14005999, Ins(4, 26, (sbyte)3, (sbyte)5, (sbyte)0));
+        dropping.Events[0].Parameters.Add(new EMEVD.Parameter(0, 2, 0, 1));
+        var plain = new EventPort(Emedf.Parse(Ds3Defs), Emedf.Parse(ErDefs), [(Ds3Id, ErId)], new FlagMap());
+        plain.Convert(dropping, EMEVD.Game.Sekiro, MoveToSlot);
+        Expect(plain.Stats.DroppedEvents.ContainsKey(14005999) && plain.Stats.ToString().Contains("14005999"), $"the dropped event is named: {plain.Stats}");
     }
 
     private static void EventSoloConditions()

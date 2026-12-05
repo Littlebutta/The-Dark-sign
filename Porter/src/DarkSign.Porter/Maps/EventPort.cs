@@ -123,6 +123,8 @@ public sealed class EventPort
         public int CutscenesPlayed, CutscenesLeftOut;
         public SortedSet<long> CutscenesLeftOutIds { get; } = [];
         public SortedSet<long> SpEffectsKeptIds { get; } = [];
+        /// <summary>DS3 events left out, each with the first line Elden Ring has no form of ("14005740: 4[26] ...").</summary>
+        public SortedDictionary<long, string> DroppedEvents { get; } = new();
         public Dictionary<string, int> Unconverted { get; } = new();
         public List<string> Notes { get; } = [];
 
@@ -138,6 +140,8 @@ public sealed class EventPort
             + (CutscenesPlayed + CutscenesLeftOut == 0 ? "" : $", cutscenes: {CutscenesPlayed} lines play a ported cutscene, {CutscenesLeftOut} left out"
                 + (CutscenesLeftOutIds.Count == 0 ? "" : $" ({string.Join(" ", CutscenesLeftOutIds.Take(12))})"))
             + (CeremonyLines == 0 ? "" : $", {CeremonyLines} map state (ceremony) lines")
+            + (DroppedEvents.Count == 0 ? "" : $", events left out (a condition with no Elden Ring form): "
+                + string.Join("; ", DroppedEvents.Take(12).Select(d => $"{d.Key} ({d.Value})")) + (DroppedEvents.Count > 12 ? $" and {DroppedEvents.Count - 12} more" : ""))
             + (BrokenRanges == 0 ? "" : $", {BrokenRanges} flag range lines NOT consecutive")
             + (Unconverted.Count == 0 ? "" : "; not converted: " + string.Join(", ",
                 Unconverted.OrderByDescending(u => u.Value).Take(12).Select(u => $"{u.Key} x{u.Value}")));
@@ -900,7 +904,10 @@ public sealed class EventPort
                 // condition Elden Ring has no form of that only narrows a group which other conditions also fill
                 // counts as met (AssumedMet: Pontiff's phase 2 waits for "not in a draw group", 13705880).
                 if (ins.Bank < 2000 && !(AssumedMet.Contains(name) && SharesGroup(e, i)))
+                {
+                    Stats.DroppedEvents.TryAdd(e.ID, $"line {i} {ins.Bank}[{ins.ID}] {name}");
                     return null;
+                }
                 converted = NoOp();
                 Stats.NoOps++;
             }
@@ -1019,6 +1026,8 @@ public sealed class EventPort
             return ClientCheck(ins, parameterized);
         if (ins.Bank == 3 && SoloConditions.Contains(ins.ID))
             return SoloCondition(ins, parameterized);
+        if (ins.Bank == 4 && ins.ID == YoelLevelsCondition)
+            return YoelLevels(ins, parameterized);
         if (SoloFlagCheck(ins, parameterized) is { } soloFlag)
             return (soloFlag, null);
         if (ins.Bank == 4 && ins.ID == 5 && PlayerPose(ins, paramBytes) is { } held)
@@ -1391,6 +1400,37 @@ public sealed class EventPort
         if (line is not null)
             SoloFlagChecks++;
         return line;
+    }
+
+    /// <summary>DS3's 4[26] "IF Player Remaining Yoel Level Count" (Result Condition Group, Comparison Type, Target Level Count).</summary>
+    public const int YoelLevelsCondition = 26;
+
+    /// <summary>
+    /// The levels Yoel of Londor has left to "draw out" in a ported world: all five, always. DS3 keeps the count in
+    /// the player's own data (2004[60] "Set Character Remaining Yoel Levels" sets it, Yoel's menu spends it); Elden
+    /// Ring has neither, so the setter is a no-op (<see cref="Ds3Setup"/>) and the menu opens Elden Ring's level up.
+    /// <para>
+    /// Elden Ring also has no form of the condition, and a condition without one drops its whole event. DS3's
+    /// Firelink events for Yoel (m40 14005740: puts him in Firelink, 1061, and makes him talkable, 1075; "count &lt;=
+    /// 0" is when he dies) and Yuria (14005520) both ask it, so both were dropped and neither ever stood ready to talk
+    /// (1.0.931 playtest: "I can't talk to the guy who can give 5 levels"). Each check now gets the answer for a full
+    /// count (<see cref="Constant"/>).
+    /// </para>
+    /// </summary>
+    public const int YoelLevels5 = 5;
+
+    /// <summary>How many "Remaining Yoel Level Count" checks got their fixed answer.</summary>
+    public int YoelLevelChecks { get; private set; }
+
+    private (EMEVD.Instruction?, Mapping?) YoelLevels(EMEVD.Instruction ins, bool parameterized)
+    {
+        if (parameterized || _ds3.Get(ins.Bank, ins.ID) is not { } from || from.Args.Count < 3)
+            return (null, null);
+        long Value(int i) => Emedf.Read(ins.ArgData, from.Args[i]);
+        var line = Constant((sbyte)Value(0), Compare(YoelLevels5, (int)Value(1), Value(2)));
+        if (line is not null)
+            YoelLevelChecks++;
+        return (line, null);
     }
 
     /// <summary>How many friendly phantoms a ported world has: none (Elden Ring's co-op is not DS3's summon signs).</summary>
