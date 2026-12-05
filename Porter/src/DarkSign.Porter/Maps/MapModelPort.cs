@@ -438,7 +438,7 @@ public sealed class MapModelPort
         var shader = Path.GetFileNameWithoutExtension(ItemText.Leaf(matbin.ShaderPath ?? ""));
         if (!shader.Equals("M[AMSN_V][Mb2]", StringComparison.OrdinalIgnoreCase))
             return false;
-        var roles = matbin.Samplers.Select(x => Role(x.Type)).Where(r => r is not null).Select(r => r!.Value).ToHashSet();
+        var roles = matbin.Samplers.Select(x => LayerRole(x.Type)).Where(r => r is not null).Select(r => r!.Value).ToHashSet();
         return roles.SetEquals([("albedo", 0), ("albedo", 1), ("normal", 0), ("normal", 1)])
                && matbin.Samplers.Any(x => x.Type.EndsWith("_BlendEdge", StringComparison.OrdinalIgnoreCase))
                && layout.Count(m => m.Semantic == FLVER.LayoutSemantic.VertexColor) == 2
@@ -477,6 +477,17 @@ public sealed class MapModelPort
         var layer = m.Groups[3].Success ? m.Groups[3].Value[0] - '0' : 0;
         return m.Groups[1].Success ? ("blend", layer) : (m.Groups[2].Value.ToLowerInvariant(), layer);
     }
+
+    /// <summary>
+    /// <see cref="Role"/> for a two-layer material, whose layers are GSBlendMap samplers: the vanilla Mb2 template
+    /// m10_00_201 names them "M_AMSN_V_Mb2__snp_Texture2D_1_GSBlendMap_AlbedoMap_0" and so on (read from
+    /// m10_00_00_00_000004 on Devin's PC, reports/grey-tunnels mb2/build.log). With <see cref="Role"/> they all read as
+    /// "blend", so 1.0.931 found no lightmap template on any map and carried no DS3 lightmap.
+    /// </summary>
+    public static (string Role, int Layer)? LayerRole(string samplerType) =>
+        Role(samplerType) is { } r && r.Role == "blend" && SamplerRole.Match(samplerType ?? "") is { Success: true } m
+            ? (m.Groups[2].Value.ToLowerInvariant(), r.Layer)
+            : Role(samplerType);
 
     // Elden Ring's plain one-layer map shaders: M[A] (albedo), M[AMSN] / M[AMSN_V] (albedo, normal, with or without a
     // metallic map), each also as _Edge (alpha test), _Alpha (blend) and _NoLight. Everything else (terrain blends,
@@ -1559,7 +1570,8 @@ public sealed class MapModelPort
             var matbin = MATBIN.Read(material.Template.File.Bytes);
             foreach (var sampler in material.TemplateTextures ? [] : matbin.Samplers)
             {
-                var role = material.Template.Legacy && sampler.Type == LegacyAlbedoSampler ? ("albedo", 0) : Role(sampler.Type);
+                var role = material.Template.Legacy && sampler.Type == LegacyAlbedoSampler ? ("albedo", 0)
+                    : material.Template.Kind == "lightmap" ? LayerRole(sampler.Type) : Role(sampler.Type);
                 var texture = role switch
                 {
                     ("albedo", 0) => material.Albedo,
