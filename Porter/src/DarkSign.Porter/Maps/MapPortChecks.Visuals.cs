@@ -709,8 +709,9 @@ public static partial class MapPortChecks
         {
             // m10_00_201 as allmaterial and m10_00_00_00_000004 have it (reports/grey-tunnels C-er-shaders.md): two layers,
             // a blend edge, and a mesh with two vertex colours and the 8-bit blend UV.
-            Add("m10_00_201", "M[AMSN_V][Mb2]", "M_AMSN_V_Mb2__snp_Texture2D_0_AlbedoMap_0", "M_AMSN_V_Mb2__snp_Texture2D_1_NormalMap_0",
-                "M_AMSN_V_Mb2__snp_Texture2D_2_AlbedoMap_1", "M_AMSN_V_Mb2__snp_Texture2D_3_NormalMap_1", "M_AMSN_V_Mb2__snp_Texture2D_4__BlendEdge");
+            // The vanilla sampler names (mb2/build.log): the layers are GSBlendMap samplers (1.0.931 missed them as "blend").
+            Add("m10_00_201", "M[AMSN_V][Mb2]", "M_AMSN_V_Mb2__snp_Texture2D_1_GSBlendMap_AlbedoMap_0", "M_AMSN_V_Mb2__snp_Texture2D_13_GSBlendMap_NormalMap_0",
+                "M_AMSN_V_Mb2__snp_Texture2D_2_GSBlendMap_AlbedoMap_1", "M_AMSN_V_Mb2__snp_Texture2D_14_GSBlendMap_NormalMap_1", "M_AMSN_V_Mb2__snp_Texture2D_0_GSBlendMap__BlendEdge");
             var mb2 = flvers[^1];
             mb2.BufferLayouts[0].Insert(3, new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.VertexColor, 0));
             mb2.BufferLayouts[0].Add(new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.UV, 1));
@@ -849,7 +850,10 @@ public static partial class MapPortChecks
                && material.Normal2 == "m40_00_wall_block_001_n" && mtd.Contains(material.Name),
             $"layer 0 = the wall, layer 1 = the dark texture, same normal map ({material})");
         var matbin = MATBIN.Read(port.MatbinFiles(0).Single().Bytes);
-        Expect(matbin.Samplers.Single(x => x.Type.EndsWith("AlbedoMap_1")).Path == MapModelPort.LightmapDark
+        Expect(matbin.Samplers.Single(x => x.Type.EndsWith("AlbedoMap_0")).Path == "m40_00_wall_block_001_a"
+               && matbin.Samplers.Single(x => x.Type.EndsWith("NormalMap_0")).Path == "m40_00_wall_block_001_n"
+               && matbin.Samplers.Single(x => x.Type.EndsWith("NormalMap_1")).Path == "m40_00_wall_block_001_n"
+               && matbin.Samplers.Single(x => x.Type.EndsWith("AlbedoMap_1")).Path == MapModelPort.LightmapDark
                && matbin.Samplers.Single(x => x.Type.EndsWith("_BlendEdge")).Path == MapModelPort.LightmapEdge,
             $"the MATBIN points layer 1 at the dark texture and the edge at the flat one ({string.Join(", ", matbin.Samplers.Select(x => x.Path))})");
         Expect(port.LightmapMeshes == 1 && port.LightmapVertices == 3, $"counted ({port.LightmapMeshes} meshes, {port.LightmapVertices} vertices)");
