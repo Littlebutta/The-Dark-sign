@@ -1,0 +1,63 @@
+﻿# Giant Slave (DS3 c3021 -> MOD c7085), DS3 Cathedral m35_00 entity 3500300. TAE entry IDs by section (from enemy-diag tae on DS3 /chr/c3021.anibnd.dcx and Mods\ER\chr\c7085.anibnd.dcx).
+# DS3 NpcParam 302101 carries SpEffect 5406 (animIdOffset 3000000 = plays section a003); ported as 700005406 on MOD NpcParam 70850001 (animIdOffset 3000000 kept).
+
+## c3021 vs c7085
+   DS3 c3021.tae: 93 entries
+   MOD c7085.tae: 316 entries
+  a000 DS3 (35): 20 700 1700 2000 2001 3000 3001 3002 3003 3004 3005 3006 3015 3020 3021 3022 3023 3024 3025 5000 5001 5002 5003 7000 7400 7401 8010 8011 8012 8013 10000 10001 20000 20001 30000
+  a000 MOD (167): 0 20 30 700 701 702 703 704 705 707 708 1020 1040 1100 1101 1700 1701 1702 1703 1704 1705 1707 1708 1750 1800 2000 2001 2002 2003 2030 2031 2032 2033 2100 2300 3000 3001 3002 3003 3004 3005 3006 3007 3008 3009 3010 3011 3012 3013 3014 3015 3016 3017 3018 3020 3021 3022 3023 3024 3025 3026 3027 3028 3029 3030 3031 3032 3033 3034 3035 3036 3037 3038 3039 3501 3502 5000 5001 5002 5003 5010 5011 5012 5013 6000 6001 6002 6003 7000 7400 7401 8140 8141 8142 8143 8200 8201 8220 8221 8410 8700 9100 9110 9120 9130 9140 9150 9170 9171 9172 9173 9174 9175 9500 10000 10001 11050 11051 11060 11061 12000 12001 12002 12010 20000 20001 20002 20003 20004 20005 20006 20007 20008 20009 20010 20011 20012 20013 20020 20022 20025 20026 20029 20030 20045 20046 30000 30001 30002 30003 30004 30006 30007 30008 30015 30016 30017 30018 30019 30020 40000 40001 41000 41001 41002 41600 43000
+  a000 DS3 entries missing in MOD's a000 (4): 8010 8011 8012 8013
+  a001 DS3 (0): 
+  a001 MOD (36): 0 700 1020 1040 1700 2300 3001 3012 3013 3014 3015 3016 3017 3019 3020 3021 3022 3023 3026 3033 3034 3035 3036 3037 3038 8700 11050 11051 11060 11061 12000 12001 12002 12010 20000 30000
+  a001 DS3 entries missing in MOD's a001 (0): 
+  a002 DS3 (25): 3000 3001 3002 3003 3004 3005 3006 3007 3008 3009 3010 3025 3026 3027 3028 3029 3030 3031 5000 5001 5002 5003 20000 20001 30000
+  a002 MOD (69): 0 20 702 1702 2000 2100 2300 3000 3001 3002 3003 3004 3005 3006 3007 3008 3009 3010 3020 3021 5000 5001 5002 5003 7000 7400 7401 8140 8141 8142 8143 8700 9100 9110 9120 9130 9140 9150 9500 10000 10001 11050 11051 11060 11061 12000 12001 12002 12010 20000 20001 20002 20003 20005 20006 20007 20008 20009 20010 20011 20012 20013 20020 20022 20029 30000 30001 30002 30003
+  a002 DS3 entries missing in MOD's a002 (7): 3025 3026 3027 3028 3029 3030 3031
+  a003 DS3 (33): 700 1700 3000 3001 3002 3003 3004 3005 3006 3007 3008 3009 3010 3011 3012 3013 3014 3015 3016 3017 3025 3030 3031 3032 3033 3034 3035 3036 4100 20000 20001 20002 30000
+  a003 MOD (44): 0 700 1020 1040 2300 3000 3001 3002 3003 3004 3005 3006 3007 3008 3009 3010 3011 3012 3013 3014 3015 3016 3017 3019 3020 3021 3022 3023 3033 3034 3035 8700 11050 11051 11060 11061 12000 12001 12002 12010 20000 20001 20002 30000
+  a003 DS3 entries missing in MOD's a003 (7): 1700 3025 3030 3031 3032 3036 4100
+
+# SpEffects 5406 / 12341 / 12345 / 12346 (DS3 and MOD) and NpcParam rows
+
+# 6. DS3 SpEffectParam 5406 12341 12345 12346
+  [5406] Animation ID Offset 3 | conditionHp=-1 effectEndurance=-1 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=3000000 replaceSpEffectId=-1 cycleOccurenceSpEffectId=-1 spCategory=100 categoryPriority=0 saveCategory=-1 stateInfo=0 wepParamChange=0 moveType=0 throwCondition=0 addBehaviorJudgeId_condition=-1 addBehaviorJudgeId_add=100 effectTargetSelf=1 noDead=0 EffectVfx0=-1 conditionMaxHp=-1
+  [12341]  | conditionHp=-1 effectEndurance=-1 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurenceSpEffectId=-1 spCategory=0 categoryPriority=2 saveCategory=-1 stateInfo=0 wepParamChange=0 moveType=0 throwCondition=0 addBehaviorJudgeId_condition=-1 addBehaviorJudgeId_add=100 effectTargetSelf=1 noDead=0 EffectVfx0=-1 conditionMaxHp=-1
+  [12345]  | conditionHp=-1 effectEndurance=10 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurenceSpEffectId=-1 spCategory=0 categoryPriority=0 saveCategory=-1 stateInfo=0 wepParamChange=0 moveType=0 throwCondition=0 addBehaviorJudgeId_condition=-1 addBehaviorJudgeId_add=100 effectTargetSelf=1 noDead=0 EffectVfx0=-1 conditionMaxHp=-1
+  [12346]  | conditionHp=-1 effectEndurance=30 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurenceSpEffectId=-1 spCategory=0 categoryPriority=0 saveCategory=-1 stateInfo=0 wepParamChange=0 moveType=0 throwCondition=0 addBehaviorJudgeId_condition=-1 addBehaviorJudgeId_add=100 effectTargetSelf=1 noDead=0 EffectVfx0=-1 conditionMaxHp=-1
+
+# 6. MOD SpEffectParam ported copies 700005406 700012341 700012345 700012346
+  [700005406] Animation ID Offset 3 | conditionHp=-1 effectEndurance=-1 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=3000000 replaceSpEffectId=-1 cycleOccurrenceSpEffectId=-1 spCategory=100 categoryPriority=0 saveCategory=-1 stateInfo=0 wepParamChange=0 moveType=0 throwCondition=0 addBehaviorJudgeId_condition=-1 effectTargetSelf=1 noDead=0 vfxId=-1 addBehaviorJudgeId_add=0
+  [700012341]  | conditionHp=-1 effectEndurance=-1 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurrenceSpEffectId=-1 spCategory=0 categoryPriority=2 saveCategory=-1 stateInfo=0 wepParamChange=0 moveType=0 throwCondition=0 addBehaviorJudgeId_condition=-1 effectTargetSelf=1 noDead=0 vfxId=-1 addBehaviorJudgeId_add=0
+  [700012345]  | conditionHp=-1 effectEndurance=10 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurrenceSpEffectId=-1 spCategory=0 categoryPriority=0 saveCategory=-1 stateInfo=0 wepParamChange=0 moveType=0 throwCondition=0 addBehaviorJudgeId_condition=-1 effectTargetSelf=1 noDead=0 vfxId=-1 addBehaviorJudgeId_add=0
+  [700012346]  | conditionHp=-1 effectEndurance=30 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurrenceSpEffectId=-1 spCategory=0 categoryPriority=0 saveCategory=-1 stateInfo=0 wepParamChange=0 moveType=0 throwCondition=0 addBehaviorJudgeId_condition=-1 effectTargetSelf=1 noDead=0 vfxId=-1 addBehaviorJudgeId_add=0
+
+# 6. vanilla ER 5406 (same number) for compare
+  [5400]  | conditionHp=-1 effectEndurance=-1 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurrenceSpEffectId=-1 spCategory=100 categoryPriority=255 saveCategory=-1 stateInfo=0 wepParamChange=0 moveType=0 throwCondition=0 addBehaviorJudgeId_condition=-1 effectTargetSelf=1 noDead=0 vfxId=-1 addBehaviorJudgeId_add=0
+  [5401] Animation Offset +1m - Generic | conditionHp=-1 effectEndurance=-1 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=1000000 replaceSpEffectId=-1 cycleOccurrenceSpEffectId=-1 spCategory=100 categoryPriority=255 saveCategory=-1 stateInfo=0 wepParamChange=0 moveType=0 throwCondition=0 addBehaviorJudgeId_condition=-1 effectTargetSelf=1 noDead=0 vfxId=-1 addBehaviorJudgeId_add=0
+  [5402] Animation Offset +2m - Generic | conditionHp=-1 effectEndurance=-1 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=2000000 replaceSpEffectId=-1 cycleOccurrenceSpEffectId=-1 spCategory=100 categoryPriority=255 saveCategory=-1 stateInfo=0 wepParamChange=0 moveType=0 throwCondition=0 addBehaviorJudgeId_condition=-1 effectTargetSelf=1 noDead=0 vfxId=-1 addBehaviorJudgeId_add=0
+  [5403] Animation Offset +3m - Generic | conditionHp=-1 effectEndurance=-1 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=3000000 replaceSpEffectId=-1 cycleOccurrenceSpEffectId=-1 spCategory=100 categoryPriority=255 saveCategory=-1 stateInfo=0 wepParamChange=0 moveType=0 throwCondition=0 addBehaviorJudgeId_condition=-1 effectTargetSelf=1 noDead=0 vfxId=-1 addBehaviorJudgeId_add=0
+  [5406] (no row)
+
+# 6. MOD NpcParam rows of the Giant Slave (c7085) with spEffects
+  3 rows match
+  >> hit
+  [70850000] [DS3] Massive Giant Slave - Cathedral of the Deep | behaviorVariationId=70850 spEffectID0=5400 spEffectID1=5300 spEffectID2=5360 spEffectID3=7030 spEffectID4=90030 spEffectID5=90060 spEffectID6=90100 spEffectID7=5262 spEffectID8=5800 spEffectID9=102304 spEffectID10=102309 spEffectID11=10137 spEffectID12=700005300 spEffectID13=700030000 spEffectID14=700030010 spEffectID15=700030020 spEffectID16=700030030 spEffectID17=700030040 spEffectID18=700030100
+  >> hit
+  [70850001] [DS3] Massive Giant Slave - Cathedral of the Deep | behaviorVariationId=70850 spEffectID0=5400 spEffectID1=5300 spEffectID2=5360 spEffectID3=7030 spEffectID4=90030 spEffectID5=90060 spEffectID6=90100 spEffectID7=5262 spEffectID8=5800 spEffectID9=102304 spEffectID10=102309 spEffectID11=10137 spEffectID12=700005406 spEffectID13=700005300 spEffectID14=700030000 spEffectID15=700030010 spEffectID16=700030020 spEffectID17=700030030 spEffectID18=700030040 spEffectID19=700030100
+  >> hit
+  [70850002] [DS3] Massive Giant Slave - Irithyll Dungeon | behaviorVariationId=70850 spEffectID0=5400 spEffectID1=5300 spEffectID2=5360 spEffectID3=7030 spEffectID4=90030 spEffectID5=90060 spEffectID6=90100 spEffectID7=5262 spEffectID8=5800 spEffectID9=102304 spEffectID10=102309 spEffectID11=10137 spEffectID12=700005405 spEffectID13=700005300 spEffectID14=700030000 spEffectID15=700030010 spEffectID16=700030020 spEffectID17=700030030 spEffectID18=700030040 spEffectID19=700030100
+
+# 6. DS3 NpcParam 3021xx rows
+  6 rows match
+  >> hit
+  [302000] Giant Slave - Irithyll | behaviorVariationId=30200 AiThinkId=0 spEffectId1=5320 spEffectId2=5360 spEffectId3=7092 spEffectId6=30000 spEffectId7=30010 spEffectId8=30020 spEffectId9=30030 spEffectId10=30040 spEffectId11=30100
+  >> hit
+  [302010] Giant Slave - Ball - Irithyll | behaviorVariationId=30200 AiThinkId=0 spEffectId0=5405 spEffectId1=5320 spEffectId2=5360 spEffectId3=7092 spEffectId6=30000 spEffectId7=30010 spEffectId8=30020 spEffectId9=30030 spEffectId10=30040 spEffectId11=30100
+  >> hit
+  [302020] Tower Giant - Undead Settlement | behaviorVariationId=30200 AiThinkId=0 spEffectId1=5320 spEffectId2=5360 spEffectId3=7020 spEffectId6=30000 spEffectId7=30010 spEffectId8=30020 spEffectId9=30030 spEffectId10=30040 spEffectId11=30100
+  >> hit
+  [302100] Massive Giant Slave - Cathedral of the Deep | behaviorVariationId=30210 AiThinkId=0 spEffectId1=5300 spEffectId3=7040 spEffectId6=30000 spEffectId7=30010 spEffectId8=30020 spEffectId9=30030 spEffectId10=30040 spEffectId11=30100
+  >> hit
+  [302101] Massive Giant Slave - Cathedral of the Deep | behaviorVariationId=30210 AiThinkId=0 spEffectId0=5406 spEffectId1=5300 spEffectId3=7040 spEffectId6=30000 spEffectId7=30010 spEffectId8=30020 spEffectId9=30030 spEffectId10=30040 spEffectId11=30100
+  >> hit
+  [302198] Massive Giant Slave - Irithyll Dungeon | behaviorVariationId=30210 AiThinkId=0 spEffectId0=5405 spEffectId1=5300 spEffectId3=7090 spEffectId6=30000 spEffectId7=30010 spEffectId8=30020 spEffectId9=30030 spEffectId10=30040 spEffectId11=30100

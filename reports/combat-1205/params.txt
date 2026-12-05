@@ -1,0 +1,1792 @@
+﻿# combat-1205 params (read-only). MOD = TheDarkSign\Mods\ER\regulation.bin (built 2026-12-05), DS3 = DARK SOULS III\Game\Data0.bdt, ER = vanilla ELDEN RING\Game\regulation.bin. Tool: Work\scratch\combat-1205\ParamDump (SoulsFormats + Paramdex via the porter's ParamStore).
+# per-row full dumps omit fields that are 0 or -1 (compact one-line rows show every requested field)
+
+# 3a. MOD EquipParamGoods rows 4002123-4002126 (every field)
+  [4002123] [DS3] Cinders of a Lord
+      disableParam_NT=1
+      disableParamReserve2=000000
+      sfxVariationId=65
+      sortId=204030
+      iconId=51171
+      maxNum=1
+      overDexterity=50
+      goodsType=1
+      reserve4=0000
+      enable_live=1
+      enable_gray=1
+      enable_white=1
+      enable_black=1
+      enable_multi=1
+      isConsume=1
+      isRemoveItem_forGameClear=1
+      enable_ActiveBigRune=1
+      showLogCondType=1
+      showDialogCondType=2
+      maxRepositoryNum=1
+      sortGroupId=50
+      isUseNoAttackRegion=1
+      rarity=2
+      reserve5=0000
+      reserve3=0000000000000000
+  [4002124] [DS3] Cinders of a Lord
+      disableParam_NT=1
+      disableParamReserve2=000000
+      sfxVariationId=65
+      sortId=204030
+      iconId=51172
+      maxNum=1
+      overDexterity=50
+      goodsType=1
+      reserve4=0000
+      enable_live=1
+      enable_gray=1
+      enable_white=1
+      enable_black=1
+      enable_multi=1
+      isConsume=1
+      isRemoveItem_forGameClear=1
+      enable_ActiveBigRune=1
+      showLogCondType=1
+      showDialogCondType=2
+      maxRepositoryNum=1
+      sortGroupId=50
+      isUseNoAttackRegion=1
+      rarity=2
+      reserve5=0000
+      reserve3=0000000000000000
+  [4002125] [DS3] Cinders of a Lord
+      disableParam_NT=1
+      disableParamReserve2=000000
+      sfxVariationId=65
+      sortId=204030
+      iconId=51173
+      maxNum=1
+      overDexterity=50
+      goodsType=1
+      reserve4=0000
+      enable_live=1
+      enable_gray=1
+      enable_white=1
+      enable_black=1
+      enable_multi=1
+      isConsume=1
+      isRemoveItem_forGameClear=1
+      enable_ActiveBigRune=1
+      showLogCondType=1
+      showDialogCondType=2
+      maxRepositoryNum=1
+      sortGroupId=50
+      isUseNoAttackRegion=1
+      rarity=2
+      reserve5=0000
+      reserve3=0000000000000000
+  [4002126] [DS3] Cinders of a Lord
+      disableParam_NT=1
+      disableParamReserve2=000000
+      sfxVariationId=65
+      sortId=204030
+      iconId=51174
+      maxNum=1
+      overDexterity=50
+      goodsType=1
+      reserve4=0000
+      enable_live=1
+      enable_gray=1
+      enable_white=1
+      enable_black=1
+      enable_multi=1
+      isConsume=1
+      isRemoveItem_forGameClear=1
+      enable_ActiveBigRune=1
+      showLogCondType=1
+      showDialogCondType=2
+      maxRepositoryNum=1
+      sortGroupId=50
+      isUseNoAttackRegion=1
+      rarity=2
+      reserve5=0000
+      reserve3=0000000000000000
+
+# 3b. MOD ItemLotParam_map rows holding goods 4002123..4002126 (every field, +-3 rows)
+  4 rows match
+  -- context
+  [900003900] [DS3] (Boss) Soul of the Dancer
+      lotItemId01=4000714
+      lotItemCategory01=1
+      lotItemBasePoint01=100
+      getItemFlagId=1032290212
+      lotItemNum01=1
+  -- context
+  [900004000] [DS3] (Boss) Soul of Consumed Oceiros
+      lotItemId01=4000718
+      lotItemCategory01=1
+      lotItemBasePoint01=100
+      getItemFlagId=1032290213
+      lotItemNum01=1
+  -- context
+  [900004100] [DS3] (Boss) Soul of Dragonslayer Armour
+      lotItemId01=4000721
+      lotItemCategory01=1
+      lotItemBasePoint01=100
+      getItemFlagId=1032290214
+      lotItemNum01=1
+  >> hit
+  [900004200] [DS3] (Boss) Cinders of a Lord
+      lotItemId01=4002126
+      lotItemCategory01=1
+      lotItemBasePoint01=100
+      getItemFlagId=1032290215
+      lotItemNum01=1
+  -- context
+  [900004300] [DS3] (Boss) Soul of the Rotted Greatwood
+      lotItemId01=4000727
+      lotItemCategory01=1
+      lotItemBasePoint01=100
+      getItemFlagId=1032290216
+      lotItemNum01=1
+  -- context
+  [900004400] [DS3] (Boss) Dragon Head Stone
+      lotItemId01=4000377
+      lotItemCategory01=1
+      lotItemBasePoint01=100
+      getItemFlagId=1032290217
+      lotItemNum01=1
+  -- context
+  [900004500] [DS3] (Boss) Soul of the Nameless King
+      lotItemId01=4000722
+      lotItemCategory01=1
+      lotItemBasePoint01=100
+      getItemFlagId=1032290218
+      lotItemNum01=1
+  -- context
+  [900004600] [DS3] (Boss) Soul of a Crystal Sage
+      lotItemId01=4000715
+      lotItemCategory01=1
+      lotItemBasePoint01=100
+      getItemFlagId=1032290219
+      lotItemNum01=1
+  >> hit
+  [900004700] [DS3] (Boss) Cinders of a Lord
+      lotItemId01=4002123
+      lotItemCategory01=1
+      lotItemBasePoint01=100
+      getItemFlagId=1032290220
+      lotItemNum01=1
+  -- context
+  [900004800] [DS3] (Boss) Small Doll
+      lotItemId01=4002005
+      lotItemCategory01=1
+      lotItemBasePoint01=100
+      getItemFlagId=1032290221
+      lotItemNum01=1
+  -- context
+  [900004900] [DS3] (Boss) Soul of Pontiff Sulyvahn
+      lotItemId01=4000724
+      lotItemCategory01=1
+      lotItemBasePoint01=100
+      getItemFlagId=1032290222
+      lotItemNum01=1
+  -- context
+  [900005000] [DS3] (Boss) Cinders of a Lord
+      lotItemId01=4002124
+      lotItemCategory01=1
+      lotItemBasePoint01=100
+      getItemFlagId=1032290223
+      lotItemNum01=1
+  -- context
+  [900005100] [DS3] (Boss) Soul of High Lord Wolnir
+      lotItemId01=4000726
+      lotItemCategory01=1
+      lotItemBasePoint01=100
+      getItemFlagId=1032290224
+      lotItemNum01=1
+  -- context
+  [900005200] [DS3] (Boss) Soul of the Old Demon King
+      lotItemId01=4000720
+      lotItemCategory01=1
+      lotItemBasePoint01=100
+      getItemFlagId=1032290225
+      lotItemNum01=1
+  -- context
+  [900005300] [DS3] (Boss) Cinders of a Lord
+      lotItemId01=4002125
+      lotItemCategory01=1
+      lotItemBasePoint01=100
+      getItemFlagId=1032290226
+      lotItemNum01=1
+  -- context
+  [900005400] [DS3] (Boss) Coiled Sword
+      lotItemId01=4002137
+      lotItemCategory01=1
+      lotItemBasePoint01=100
+      getItemFlagId=1032290227
+      lotItemNum01=1
+  -- context
+  [900005500] [DS3] (Boss) Soul of Champion Gundyr
+      lotItemId01=4000712
+      lotItemCategory01=1
+      lotItemBasePoint01=100
+      getItemFlagId=1032290228
+      lotItemNum01=1
+  -- context
+  [900005600] [DS3] (Boss) Soul of the Lords
+      lotItemId01=4000733
+      lotItemCategory01=1
+      lotItemBasePoint01=100
+      getItemFlagId=1032290229
+      lotItemNum01=1
+
+# 3b. MOD ItemLotParam_enemy rows holding goods 4002123..4002126 (every field, +-3 rows)
+  0 rows match
+
+# 3c. DS3 ItemLotParam rows holding goods 2123-2126 (every field, +-2 rows for chain context)
+  4 rows match
+  -- context
+  [2020] (Boss) Soul of Consumed Oceiros
+      ItemLotId1=718
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002020
+      LotItemRarity=2
+      LotItemNum1=1
+  -- context
+  [2030] (Boss) Soul of Dragonslayer Armour
+      ItemLotId1=721
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002030
+      LotItemRarity=2
+      LotItemNum1=1
+  >> hit
+  [2040] (Boss) Cinders of a Lord
+      ItemLotId1=2126
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002040
+      LotItemRarity=2
+      LotItemNum1=1
+  -- context
+  [2041] (Boss) Soul of the Twin Princes
+      ItemLotId1=731
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002040
+      LotItemRarity=2
+      LotItemNum1=1
+  -- context
+  [2050] INVALID
+      ItemLotId1=742
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002050
+      LotItemRarity=2
+      LotItemNum1=1
+  -- context
+  [2080] (Boss) Soul of the Nameless King
+      ItemLotId1=722
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002080
+      LotItemRarity=2
+      LotItemNum1=1
+  -- context
+  [2090] (Boss) Soul of a Crystal Sage
+      ItemLotId1=715
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002090
+      LotItemRarity=2
+      LotItemNum1=1
+  >> hit
+  [2100] (Boss) Cinders of a Lord
+      ItemLotId1=2123
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002100
+      LotItemRarity=2
+      LotItemNum1=1
+  -- context
+  [2101] (Boss) Soul of the Blood of the Wolf
+      ItemLotId1=717
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002100
+      LotItemRarity=2
+      LotItemNum1=1
+  -- context
+  [2110] (Boss) Small Doll
+      ItemLotId1=2005
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002110
+      LotItemRarity=2
+      LotItemNum1=1
+  -- context
+  [2111] (Boss) Soul of the Deacons of the Deep
+      ItemLotId1=729
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002111
+      LotItemRarity=2
+      LotItemNum1=1
+  -- context
+  [2120] (Boss) Soul of Pontiff Sulyvahn
+      ItemLotId1=724
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002120
+      LotItemRarity=2
+      LotItemNum1=1
+  >> hit
+  [2130] (Boss) Cinders of a Lord
+      ItemLotId1=2124
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002130
+      LotItemRarity=2
+      LotItemNum1=1
+  -- context
+  [2131] (Boss) Soul of Aldrich
+      ItemLotId1=725
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002130
+      LotItemRarity=2
+      LotItemNum1=1
+  -- context
+  [2140] (Boss) Soul of High Lord Wolnir
+      ItemLotId1=726
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002140
+      LotItemRarity=2
+      LotItemNum1=1
+  -- context
+  [2150] (Boss) Soul of the Old Demon King
+      ItemLotId1=720
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002150
+      LotItemRarity=2
+      LotItemNum1=1
+  -- context
+  [2160] INVALID
+      ItemLotId1=723
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002160
+      LotItemRarity=2
+      LotItemNum1=1
+  >> hit
+  [2170] (Boss) Cinders of a Lord
+      ItemLotId1=2125
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002170
+      LotItemRarity=2
+      LotItemNum1=1
+  -- context
+  [2171] (Boss) Soul of Yhorm the Giant
+      ItemLotId1=732
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002170
+      LotItemRarity=2
+      LotItemNum1=1
+  -- context
+  [2180] (Boss) Coiled Sword
+      ItemLotId1=2137
+      LotItemCategory01=1073741824
+      LotItemBasePoint01=100
+      getItemFlagId=50002180
+      LotItemRarity=2
+      LotItemNum1=1
+
+# 3c. DS3 NpcParam rows whose item lot points at 2030..2180 (the cinder lots and chain heads)
+  0 rows match
+
+# 3b-extra. MOD ItemLotParam_map rows sharing the cinder lots' getItemFlagId (DS3 shares 50002040 etc. between cinders and lord soul)
+  11 rows match
+  >> hit
+  [900004200] [DS3] (Boss) Cinders of a Lord | lotItemId01=4002126 lotItemCategory01=1 getItemFlagId=1032290215 lotItemNum01=1
+  >> hit
+  [900004300] [DS3] (Boss) Soul of the Rotted Greatwood | lotItemId01=4000727 lotItemCategory01=1 getItemFlagId=1032290216 lotItemNum01=1
+  >> hit
+  [900004400] [DS3] (Boss) Dragon Head Stone | lotItemId01=4000377 lotItemCategory01=1 getItemFlagId=1032290217 lotItemNum01=1
+  >> hit
+  [900004500] [DS3] (Boss) Soul of the Nameless King | lotItemId01=4000722 lotItemCategory01=1 getItemFlagId=1032290218 lotItemNum01=1
+  >> hit
+  [900004600] [DS3] (Boss) Soul of a Crystal Sage | lotItemId01=4000715 lotItemCategory01=1 getItemFlagId=1032290219 lotItemNum01=1
+  >> hit
+  [900004700] [DS3] (Boss) Cinders of a Lord | lotItemId01=4002123 lotItemCategory01=1 getItemFlagId=1032290220 lotItemNum01=1
+  >> hit
+  [900004800] [DS3] (Boss) Small Doll | lotItemId01=4002005 lotItemCategory01=1 getItemFlagId=1032290221 lotItemNum01=1
+  >> hit
+  [900004900] [DS3] (Boss) Soul of Pontiff Sulyvahn | lotItemId01=4000724 lotItemCategory01=1 getItemFlagId=1032290222 lotItemNum01=1
+  >> hit
+  [900005000] [DS3] (Boss) Cinders of a Lord | lotItemId01=4002124 lotItemCategory01=1 getItemFlagId=1032290223 lotItemNum01=1
+  >> hit
+  [900005100] [DS3] (Boss) Soul of High Lord Wolnir | lotItemId01=4000726 lotItemCategory01=1 getItemFlagId=1032290224 lotItemNum01=1
+  >> hit
+  [900005200] [DS3] (Boss) Soul of the Old Demon King | lotItemId01=4000720 lotItemCategory01=1 getItemFlagId=1032290225 lotItemNum01=1
+
+# 3b-extra. MOD lord-soul lots (Twin Princes / Abyss Watchers / Aldrich / Yhorm) by name
+  [900007100] [DS3] (Covenant) Aldrich Faithful Rank 2 - Archdeacon's Great Staff | lotItemId01=81340000 lotItemCategory01=2 getItemFlagId=1032290242 lotItemNum01=1
+  [900007200] [DS3] (Covenant) Aldrich Faithful Rank 1 - Great Deep Soul | lotItemId01=3001309 lotItemCategory01=1 getItemFlagId=1032290243 lotItemNum01=1
+  [900012600] [DS3] (Ludleth of Courland) Twin Princes' Greatsword | lotItemId01=80550000 lotItemCategory01=2 getItemFlagId=0 lotItemNum01=1
+
+# 3b-extra. MOD lots 900004700/900005000/900005300 key fields
+  [900004200] [DS3] (Boss) Cinders of a Lord | lotItemId01=4002126 lotItemCategory01=1 lotItemBasePoint01=100 getItemFlagId=1032290215 lotItemNum01=1
+  [900004700] [DS3] (Boss) Cinders of a Lord | lotItemId01=4002123 lotItemCategory01=1 lotItemBasePoint01=100 getItemFlagId=1032290220 lotItemNum01=1
+  [900005000] [DS3] (Boss) Cinders of a Lord | lotItemId01=4002124 lotItemCategory01=1 lotItemBasePoint01=100 getItemFlagId=1032290223 lotItemNum01=1
+  [900005300] [DS3] (Boss) Cinders of a Lord | lotItemId01=4002125 lotItemCategory01=1 lotItemBasePoint01=100 getItemFlagId=1032290226 lotItemNum01=1
+
+# 3b-extra. DS3 cinder lots + paired lord soul lot key fields
+  [2040] (Boss) Cinders of a Lord | ItemLotId1=2126 LotItemCategory01=1073741824 getItemFlagId=50002040 LotItemNum1=1
+  [2041] (Boss) Soul of the Twin Princes | ItemLotId1=731 LotItemCategory01=1073741824 getItemFlagId=50002040 LotItemNum1=1
+  [2100] (Boss) Cinders of a Lord | ItemLotId1=2123 LotItemCategory01=1073741824 getItemFlagId=50002100 LotItemNum1=1
+  [2101] (Boss) Soul of the Blood of the Wolf | ItemLotId1=717 LotItemCategory01=1073741824 getItemFlagId=50002100 LotItemNum1=1
+  [2130] (Boss) Cinders of a Lord | ItemLotId1=2124 LotItemCategory01=1073741824 getItemFlagId=50002130 LotItemNum1=1
+  [2131] (Boss) Soul of Aldrich | ItemLotId1=725 LotItemCategory01=1073741824 getItemFlagId=50002130 LotItemNum1=1
+  [2170] (Boss) Cinders of a Lord | ItemLotId1=2125 LotItemCategory01=1073741824 getItemFlagId=50002170 LotItemNum1=1
+  [2171] (Boss) Soul of Yhorm the Giant | ItemLotId1=732 LotItemCategory01=1073741824 getItemFlagId=50002170 LotItemNum1=1
+
+# 3b-extra. vanilla ER remembrance lot examples (Godrick/Rennala)
+  [10011] [Stormveil - Godrick] Remembrance of the Grafted | lotItemId01=2950 lotItemCategory01=1 lotItemBasePoint01=1000 getItemFlagId=510010 lotItemNum01=1
+  [10040] [Leyndell - Morgott] Remembrance of the Omen King | lotItemId01=2952 lotItemCategory01=1 lotItemBasePoint01=1000 getItemFlagId=510040 lotItemNum01=1
+  [10070] [Ashen Leyndell - Hoarah Loux] Remembrance of Hoarah Loux | lotItemId01=2957 lotItemCategory01=1 lotItemBasePoint01=1000 getItemFlagId=510070 lotItemNum01=1
+  [10080] [Lake or Rot - Astel] Remembrance of the Naturalborn | lotItemId01=2964 lotItemCategory01=1 lotItemBasePoint01=1000 getItemFlagId=510080 lotItemNum01=1
+  [10110] [Deeproot Depths - Fortissax] Remembrance of the Lichdragon | lotItemId01=2960 lotItemCategory01=1 lotItemBasePoint01=1000 getItemFlagId=510110 lotItemNum01=1
+  [10120] [Mohgwyn Palace - Mohg] Remembrance of the Blood Lord | lotItemId01=2955 lotItemCategory01=1 lotItemBasePoint01=1000 getItemFlagId=510120 lotItemNum01=1
+
+# 3a-extra. DS3 EquipParamGoods 2123 (source) and vanilla ER goods 1240 (template) for compare
+  [2123] Cinders of a Lord
+      sortId=19010
+      iconId=159
+      maxNum=1
+      overDexterity=50
+      goodsType=1
+      vowType0=1
+      vowType1=1
+      vowType2=1
+      vowType3=1
+      vowType4=1
+      vowType5=1
+      vowType6=1
+      vowType7=1
+      vowType8=1
+      vowType9=1
+      vowType10=1
+      vowType11=1
+      vowType12=1
+      vowType13=1
+      vowType14=1
+      vowType15=1
+      enable_live=1
+      enable_gray=1
+      enable_white=1
+      enable_black=1
+      enable_multi=1
+      isConsume=1
+      isLoadOfCinder=1
+      isMultiPlay=1
+      drop [ON_OFF]=0
+      maxRepNum=1
+  [1240] Shabriri Grape
+      disableParam_NT=1
+      disableParamReserve2=000000
+      sfxVariationId=65
+      sortId=204030
+      iconId=3052
+      maxNum=99
+      overDexterity=50
+      goodsType=1
+      reserve4=0000
+      isConsume=1
+      isRemoveItem_forGameClear=1
+      enable_ActiveBigRune=1
+      showLogCondType=1
+      showDialogCondType=2
+      maxRepositoryNum=999
+      sortGroupId=50
+      isUseNoAttackRegion=1
+      rarity=2
+      reserve5=0000
+      reserve3=0000000000000000
+
+# 3d. MOD NpcParam rows ported from DS3 316000 (70980000), 308000 (70910000), 526000 (71290000), 302100/302101 (70850000/1), 123100/123090 (70200002/1)
+  [70200001] [DS3] Cathedral Evangelist - Tome | behaviorVariationId=70200 hitHeight=2.3 hitRadius=0.5 itemLotId_enemy=-1 itemLotId_map=-1 spEffectID0=7110 spEffectID1=90030 spEffectID2=5851 spEffectID3=90060 spEffectID4=90161 spEffectID5=90200 spEffectID6=5261 spEffectID7=5800 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 spEffectID8=700030030 spEffectID9=700012030 spEffectID10=0 spEffectID11=0 spEffectID12=0 spEffectID13=0 spEffectID14=0 spEffectID15=0 lockCameraParamId=-1 spEffectID16=0 spEffectID17=0 spEffectID18=0 spEffectID19=0 spEffectID20=0 spEffectID21=0 spEffectID22=0 spEffectID23=0 spEffectID24=0 spEffectID25=0 spEffectID26=0 spEffectID27=0 spEffectID28=0 spEffectID29=0 spEffectID30=0 spEffectID31=0 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [70200002] [DS3] Cathedral Evangelist - Tome - Cathedral of the Deep | behaviorVariationId=70200 hitHeight=2.3 hitRadius=0.5 itemLotId_enemy=900007800 itemLotId_map=-1 spEffectID0=7110 spEffectID1=90030 spEffectID2=5851 spEffectID3=90060 spEffectID4=90161 spEffectID5=90200 spEffectID6=5261 spEffectID7=5800 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 spEffectID8=700030030 spEffectID9=0 spEffectID10=0 spEffectID11=0 spEffectID12=0 spEffectID13=0 spEffectID14=0 spEffectID15=0 lockCameraParamId=-1 spEffectID16=0 spEffectID17=0 spEffectID18=0 spEffectID19=0 spEffectID20=0 spEffectID21=0 spEffectID22=0 spEffectID23=0 spEffectID24=0 spEffectID25=0 spEffectID26=0 spEffectID27=0 spEffectID28=0 spEffectID29=0 spEffectID30=0 spEffectID31=0 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [70850000] [DS3] Massive Giant Slave - Cathedral of the Deep | behaviorVariationId=70850 hitHeight=22 hitRadius=6 itemLotId_enemy=900021600 itemLotId_map=-1 spEffectID0=5400 spEffectID1=5300 spEffectID2=5360 spEffectID3=7030 spEffectID4=90030 spEffectID5=90060 spEffectID6=90100 spEffectID7=5262 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 spEffectID8=5800 spEffectID9=102304 spEffectID10=102309 spEffectID11=10137 spEffectID12=700005300 spEffectID13=700030000 spEffectID14=700030010 spEffectID15=700030020 lockCameraParamId=4600 spEffectID16=700030030 spEffectID17=700030040 spEffectID18=700030100 spEffectID19=0 spEffectID20=0 spEffectID21=0 spEffectID22=0 spEffectID23=0 spEffectID24=0 spEffectID25=0 spEffectID26=0 spEffectID27=0 spEffectID28=0 spEffectID29=0 spEffectID30=0 spEffectID31=0 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [70850001] [DS3] Massive Giant Slave - Cathedral of the Deep | behaviorVariationId=70850 hitHeight=22 hitRadius=6 itemLotId_enemy=900021600 itemLotId_map=-1 spEffectID0=5400 spEffectID1=5300 spEffectID2=5360 spEffectID3=7030 spEffectID4=90030 spEffectID5=90060 spEffectID6=90100 spEffectID7=5262 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 spEffectID8=5800 spEffectID9=102304 spEffectID10=102309 spEffectID11=10137 spEffectID12=700005406 spEffectID13=700005300 spEffectID14=700030000 spEffectID15=700030010 lockCameraParamId=4600 spEffectID16=700030020 spEffectID17=700030030 spEffectID18=700030040 spEffectID19=700030100 spEffectID20=0 spEffectID21=0 spEffectID22=0 spEffectID23=0 spEffectID24=0 spEffectID25=0 spEffectID26=0 spEffectID27=0 spEffectID28=0 spEffectID29=0 spEffectID30=0 spEffectID31=0 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [70910000] [DS3] Pilgrim Butterfly | behaviorVariationId=70910 hitHeight=6.1 hitRadius=3 itemLotId_enemy=-1 itemLotId_map=-1 spEffectID0=5400 spEffectID1=5300 spEffectID2=5360 spEffectID3=7050 spEffectID4=90000 spEffectID5=90030 spEffectID6=90300 spEffectID7=90060 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 spEffectID8=90100 spEffectID9=700010700 spEffectID10=700030000 spEffectID11=700030010 spEffectID12=700030020 spEffectID13=700030030 spEffectID14=700030040 spEffectID15=700030100 lockCameraParamId=-1 spEffectID16=700005441 spEffectID17=0 spEffectID18=0 spEffectID19=0 spEffectID20=0 spEffectID21=0 spEffectID22=0 spEffectID23=0 spEffectID24=0 spEffectID25=0 spEffectID26=0 spEffectID27=0 spEffectID28=0 spEffectID29=0 spEffectID30=0 spEffectID31=0 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [70980000] [DS3] Dragonslayer Armour | behaviorVariationId=70980 hitHeight=3.1 hitRadius=1.5 itemLotId_enemy=-1 itemLotId_map=-1 spEffectID0=5400 spEffectID1=5300 spEffectID2=5360 spEffectID3=7110 spEffectID4=90030 spEffectID5=5851 spEffectID6=90060 spEffectID7=90100 lockGazePoint0=240 lockGazePoint1=90 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 spEffectID8=5262 spEffectID9=5800 spEffectID10=5020 spEffectID11=5890 spEffectID12=469 spEffectID13=700005300 spEffectID14=700011301 spEffectID15=700030000 lockCameraParamId=900003161 spEffectID16=700030010 spEffectID17=700030020 spEffectID18=700030030 spEffectID19=700030100 spEffectID20=700005441 spEffectID21=0 spEffectID22=0 spEffectID23=0 spEffectID24=0 spEffectID25=0 spEffectID26=0 spEffectID27=0 spEffectID28=0 spEffectID29=0 spEffectID30=0 spEffectID31=0 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [71290000] [DS3] Yhorm the Giant | behaviorVariationId=71290 hitHeight=6.5 hitRadius=1.9 itemLotId_enemy=-1 itemLotId_map=-1 spEffectID0=5400 spEffectID1=5300 spEffectID2=5360 spEffectID3=7030 spEffectID4=90030 spEffectID5=90060 spEffectID6=90100 spEffectID7=5262 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 spEffectID8=5800 spEffectID9=102304 spEffectID10=102309 spEffectID11=10137 spEffectID12=700030000 spEffectID13=700030010 spEffectID14=700030020 spEffectID15=700030030 lockCameraParamId=4600 spEffectID16=700030040 spEffectID17=700030100 spEffectID18=700005441 spEffectID19=0 spEffectID20=0 spEffectID21=0 spEffectID22=0 spEffectID23=0 spEffectID24=0 spEffectID25=0 spEffectID26=0 spEffectID27=0 spEffectID28=0 spEffectID29=0 spEffectID30=0 spEffectID31=0 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+
+# 3d. same NpcParam ids, all ported rows of those chrs (other variants) - lock fields only
+  0 rows match
+
+# 3d. vanilla ER boss rows (named by Paramdex): same lock fields
+  [20300000] Rennala, Queen of the Full Moon | behaviorVariationId=20300 hitHeight=4 hitRadius=0.6 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=-1 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [20300024] Rennala, Queen of the Full Moon | behaviorVariationId=20300 hitHeight=4 hitRadius=0.6 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=-1 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [20300100] Rennala, Queen of the Full Moon | behaviorVariationId=20300 hitHeight=4 hitRadius=0.6 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=-1 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [20300124] Rennala, Queen of the Full Moon | behaviorVariationId=20300 hitHeight=4 hitRadius=0.6 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=-1 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [20310000] Rennala, Queen of the Full Moon | behaviorVariationId=20310 hitHeight=4 hitRadius=0.8 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=2031 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [20310024] Rennala, Queen of the Full Moon | behaviorVariationId=20310 hitHeight=4 hitRadius=0.8 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=2031 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [20310100] Rennala, Queen of the Full Moon | behaviorVariationId=20310 hitHeight=4 hitRadius=0.8 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=2031 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [20310124] Rennala, Queen of the Full Moon | behaviorVariationId=20310 hitHeight=4 hitRadius=0.8 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=2031 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [21101000] Maliketh | behaviorVariationId=21100 hitHeight=3.6 hitRadius=2.5 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=2110 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [21101072] Maliketh (Farum Azula) | behaviorVariationId=21100 hitHeight=3.6 hitRadius=2.5 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=2110 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [21200000] Malenia, Blade of Miquella | behaviorVariationId=21200 hitHeight=2.4 hitRadius=0.4 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=-1 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [21200056] Malenia, Blade of Miquella | behaviorVariationId=21200 hitHeight=2.4 hitRadius=0.4 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=-1 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [21201000] Malenia, Blade of Miquella | behaviorVariationId=21200 hitHeight=2.4 hitRadius=0.4 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=-1 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [21201100] Malenia, Blade of Miquella | behaviorVariationId=21200 hitHeight=2.4 hitRadius=0.4 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=-1 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [21202000] Malenia, Blade of Miquella | behaviorVariationId=21200 hitHeight=2.4 hitRadius=0.4 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=-1 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [21202056] Malenia, Blade of Miquella | behaviorVariationId=21200 hitHeight=2.4 hitRadius=0.4 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=-1 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [21203000] Malenia, Blade of Miquella | behaviorVariationId=21200 hitHeight=2.4 hitRadius=0.4 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=-1 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [21203056] Malenia, Blade of Miquella | behaviorVariationId=21200 hitHeight=2.4 hitRadius=0.4 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=-1 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [21209000] Malenia, Blade of Miquella | behaviorVariationId=21200 hitHeight=2.4 hitRadius=0.4 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=-1 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+  [21300000] Margit | behaviorVariationId=21300 hitHeight=3.6 hitRadius=0.9 lockGazePoint0=-1 lockGazePoint1=-1 lockGazePoint2=-1 lockGazePoint3=-1 lockGazePoint4=-1 lockGazePoint5=-1 lockGazePoint6=-1 lockGazePoint7=-1 lockCameraParamId=-1 disableLockOnAng=0 enableAILockDmyPoly_212=1 enableAILockDmyPoly_213=1 enableAILockDmyPoly_214=1 overlapCameraDmypolyId=-1 lockScoreOffset=0
+
+# 3d. DS3 NpcParam source rows for the same (DS3 field names)
+  [123090] Cathedral Evangelist - Tome
+      behaviorVariationId=12300
+      turnVellocity=90
+      hitHeight=2.3
+      hitRadius=0.5
+      weight=100
+      Hp=519
+      spEffectId2=5362
+      networkWarpDisp=16
+      dbgBehaviorR1=3000
+      dbgBehaviorL1=3001
+      dbgBehaviorR2=3002
+      dbgBehaviorL2=3003
+      dbgBehaviorRL=3004
+      dbgBehaviorRR=3005
+      dbgBehaviorRD=3006
+      dbgBehaviorRU=3007
+      dbgBehaviorLL=702
+      dbgBehaviorLR=703
+      dbgBehaviorLD=701
+      dbgBehaviorLU=700
+      partsDamageRate1=1
+      partsDamageRate2=1
+      partsDamageRate3=1
+      partsDamageRate4=1
+      partsDamageRate5=1
+      partsDamageRate6=1
+      partsDamageRate7=1
+      partsDamageRate8=1
+      weakPartsDamageRate=1.5
+      SuperArmorRecoverCorrection=1
+      stamina=50
+      staminaRecoverBaseVal=21
+      defPhys=100
+      defMag=100
+      defFire=100
+      defThunder=100
+      resistPoison=112
+      resistToxic=112
+      resistBlood=112
+      resistCurse=999
+      superArmorDurability=62
+      fallDamageDamp=75
+      mpRecoverBaseVal=10
+      defaultLodParamId=11
+      teamType=29
+      moveType=3
+      material=110
+      materialSfx=110
+      ladderEndChkOffsetTop=16
+      ladderEndChkOffsetLow=8
+      disableClothRigidHit=1
+      ModelDispMask1=1
+      ModelDispMask2=1
+      isWeakA=1
+      isSoulGetByBoss=1
+      isMultilingual=1
+      subHitHeight=2.3
+      subHitRadius=0.5
+      defDark=100
+      subTurnVelocity=999
+      footStepId=1
+      subMaterial=109
+      subMaterialSfx=109
+      material_Weak=139
+      materialSfx_Weak=139
+      subMaterial_weak=106
+      subMaterialSfx_weak=106
+      spEffectId9=30030
+      spEffectId12=30200
+      spEffectId13=12030
+      TentativePlayerId=101
+      gameSystemParamCorrection=0.4
+      regainRate_PhysNeutral=1
+      regainRate_PhysSlash=1.03
+      regainRate_PhysBlow=0.85
+      regainRate_PhysThrust=1.18
+      regainRate_Magic=0.97
+      regainRate_Fire=0.83
+      regainRate_Thunder=0.97
+      regainRate_Dark=0.97
+      spNpcType [ON_OFF]=1
+      staminaGuardDefVal=256
+      FootAnkle=10
+      resistFrost=112
+      subTeamType=29
+      EstusFlaskParamId=1001
+      HP_RestoreId0=1500
+      MP_RestoreId0=4000
+  [123100] Cathedral Evangelist - Tome - Cathedral of the Deep
+      behaviorVariationId=12300
+      turnVellocity=90
+      hitHeight=2.3
+      hitRadius=0.5
+      weight=100
+      Hp=519
+      getSoul=380
+      ItemLotId1=12302000
+      spEffectId2=5362
+      spEffectId3=7040
+      GameClearSpEffectID=7440
+      networkWarpDisp=16
+      dbgBehaviorR1=3000
+      dbgBehaviorL1=3001
+      dbgBehaviorR2=3002
+      dbgBehaviorL2=3003
+      dbgBehaviorRL=3004
+      dbgBehaviorRR=3005
+      dbgBehaviorRD=3006
+      dbgBehaviorRU=3007
+      dbgBehaviorLL=702
+      dbgBehaviorLR=703
+      dbgBehaviorLD=701
+      dbgBehaviorLU=700
+      partsDamageRate1=1
+      partsDamageRate2=1
+      partsDamageRate3=1
+      partsDamageRate4=1
+      partsDamageRate5=1
+      partsDamageRate6=1
+      partsDamageRate7=1
+      partsDamageRate8=1
+      weakPartsDamageRate=1.5
+      SuperArmorRecoverCorrection=1
+      stamina=50
+      staminaRecoverBaseVal=21
+      defPhys=100
+      defMag=100
+      defFire=100
+      defThunder=100
+      resistPoison=112
+      resistToxic=112
+      resistBlood=112
+      resistCurse=999
+      superArmorDurability=62
+      fallDamageDamp=75
+      mpRecoverBaseVal=10
+      defaultLodParamId=11
+      teamType=6
+      moveType=3
+      material=110
+      materialSfx=110
+      ladderEndChkOffsetTop=16
+      ladderEndChkOffsetLow=8
+      disableClothRigidHit=1
+      ModelDispMask1=1
+      ModelDispMask2=1
+      isWeakA=1
+      isSoulGetByBoss=1
+      isMultilingual=1
+      subHitHeight=2.3
+      subHitRadius=0.5
+      defDark=100
+      subTurnVelocity=999
+      footStepId=1
+      subMaterial=109
+      subMaterialSfx=109
+      material_Weak=139
+      materialSfx_Weak=139
+      subMaterial_weak=106
+      subMaterialSfx_weak=106
+      spEffectId9=30030
+      spEffectId12=30200
+      TentativePlayerId=101
+      gameSystemParamCorrection=0.4
+      regainRate_PhysNeutral=1
+      regainRate_PhysSlash=1.03
+      regainRate_PhysBlow=0.85
+      regainRate_PhysThrust=1.18
+      regainRate_Magic=0.97
+      regainRate_Fire=0.83
+      regainRate_Thunder=0.97
+      regainRate_Dark=0.97
+      spNpcType [ON_OFF]=1
+      staminaGuardDefVal=256
+      MultiPlayCorrectionId=200
+      FootAnkle=10
+      resistFrost=112
+      subTeamType=6
+      EstusFlaskParamId=1001
+      HP_RestoreId0=1500
+      MP_RestoreId0=3000
+  [302100] Massive Giant Slave - Cathedral of the Deep
+      behaviorVariationId=30210
+      turnVellocity=30
+      hitHeight=22
+      hitRadius=6
+      weight=100
+      Hp=1171
+      getSoul=4000
+      ItemLotId1=30210000
+      spEffectId1=5300
+      spEffectId3=7040
+      spEffectId6=30000
+      spEffectId7=30010
+      GameClearSpEffectID=7440
+      networkWarpDisp=16
+      dbgBehaviorR1=3000
+      dbgBehaviorL1=3001
+      dbgBehaviorR2=3002
+      dbgBehaviorL2=3003
+      dbgBehaviorRL=3004
+      dbgBehaviorRR=3005
+      dbgBehaviorRD=3006
+      dbgBehaviorRU=3007
+      dbgBehaviorLL=702
+      dbgBehaviorLR=703
+      dbgBehaviorLD=701
+      dbgBehaviorLU=700
+      partsDamageRate1=1
+      partsDamageRate2=1
+      partsDamageRate3=1
+      partsDamageRate4=1
+      partsDamageRate5=1
+      partsDamageRate6=1
+      partsDamageRate7=1
+      partsDamageRate8=1
+      weakPartsDamageRate=3
+      SuperArmorRecoverCorrection=1
+      stamina=50
+      staminaRecoverBaseVal=21
+      defPhys=100
+      defMag=100
+      defFire=100
+      defThunder=100
+      defFlickPower=5
+      resistPoison=999
+      resistToxic=999
+      resistBlood=999
+      resistCurse=999
+      superArmorDurability=150
+      dropType=1
+      knockbackRate=25
+      fallDamageDamp=75
+      mpRecoverBaseVal=10
+      flickDamageCutRate=50
+      defaultLodParamId=12
+      teamType=7
+      moveType=3
+      lockDist=20
+      material=110
+      materialSfx=110
+      partsDamageType=1
+      sfxSize=1
+      pushOutCamRegionRadius=12
+      ladderEndChkOffsetTop=16
+      ladderEndChkOffsetLow=8
+      UseRagdoll=1
+      ModelDispMask0=1
+      ModelDispMask1=1
+      ModelDispMask2=1
+      ModelDispMask3=1
+      isSoulGetByBoss=1
+      isMultilingual=1
+      subHitHeight=22
+      subHitRadius=6
+      behMemSize=1
+      defDark=100
+      subTurnVelocity=999
+      footStepId=4
+      subMaterial=109
+      subMaterialSfx=109
+      material_Weak=139
+      materialSfx_Weak=139
+      subMaterial_weak=126
+      subMaterialSfx_weak=126
+      spEffectId8=30020
+      spEffectId9=30030
+      spEffectId10=30040
+      spEffectId11=30100
+      TentativePlayerId=101
+      gameSystemParamCorrection=0.4
+      regainRate_PhysNeutral=0.6
+      regainRate_PhysSlash=0.58
+      regainRate_PhysBlow=0.95
+      regainRate_PhysThrust=0.62
+      regainRate_Magic=1
+      regainRate_Fire=0.62
+      regainRate_Thunder=0.57
+      regainRate_Dark=0.94
+      spNpcType [ON_OFF]=1
+      staminaGuardDefVal=256
+      MultiPlayCorrectionId=200
+      resistFrost=999
+      subTeamType=7
+  [302101] Massive Giant Slave - Cathedral of the Deep
+      behaviorVariationId=30210
+      turnVellocity=30
+      hitHeight=22
+      hitRadius=6
+      weight=100
+      Hp=1171
+      getSoul=4000
+      ItemLotId1=30210000
+      spEffectId0=5406
+      spEffectId1=5300
+      spEffectId3=7040
+      spEffectId6=30000
+      spEffectId7=30010
+      GameClearSpEffectID=7440
+      networkWarpDisp=16
+      dbgBehaviorR1=3000
+      dbgBehaviorL1=3001
+      dbgBehaviorR2=3002
+      dbgBehaviorL2=3003
+      dbgBehaviorRL=3004
+      dbgBehaviorRR=3005
+      dbgBehaviorRD=3006
+      dbgBehaviorRU=3007
+      dbgBehaviorLL=702
+      dbgBehaviorLR=703
+      dbgBehaviorLD=701
+      dbgBehaviorLU=700
+      partsDamageRate1=1
+      partsDamageRate2=1
+      partsDamageRate3=1
+      partsDamageRate4=1
+      partsDamageRate5=1
+      partsDamageRate6=1
+      partsDamageRate7=1
+      partsDamageRate8=1
+      weakPartsDamageRate=3
+      SuperArmorRecoverCorrection=1
+      stamina=50
+      staminaRecoverBaseVal=21
+      defPhys=100
+      defMag=100
+      defFire=100
+      defThunder=100
+      defFlickPower=5
+      resistPoison=999
+      resistToxic=999
+      resistBlood=999
+      resistCurse=999
+      superArmorDurability=150
+      dropType=1
+      knockbackRate=25
+      fallDamageDamp=75
+      mpRecoverBaseVal=10
+      flickDamageCutRate=50
+      defaultLodParamId=12
+      teamType=7
+      moveType=3
+      lockDist=20
+      material=110
+      materialSfx=110
+      partsDamageType=1
+      sfxSize=1
+      pushOutCamRegionRadius=12
+      ladderEndChkOffsetTop=16
+      ladderEndChkOffsetLow=8
+      UseRagdoll=1
+      ModelDispMask0=1
+      ModelDispMask1=1
+      ModelDispMask2=1
+      ModelDispMask3=1
+      isSoulGetByBoss=1
+      isMultilingual=1
+      subHitHeight=22
+      subHitRadius=6
+      behMemSize=1
+      defDark=100
+      subTurnVelocity=999
+      footStepId=4
+      subMaterial=109
+      subMaterialSfx=109
+      material_Weak=139
+      materialSfx_Weak=139
+      subMaterial_weak=126
+      subMaterialSfx_weak=126
+      spEffectId8=30020
+      spEffectId9=30030
+      spEffectId10=30040
+      spEffectId11=30100
+      TentativePlayerId=101
+      gameSystemParamCorrection=0.4
+      regainRate_PhysNeutral=0.6
+      regainRate_PhysSlash=0.58
+      regainRate_PhysBlow=0.95
+      regainRate_PhysThrust=0.62
+      regainRate_Magic=1
+      regainRate_Fire=0.62
+      regainRate_Thunder=0.57
+      regainRate_Dark=0.94
+      spNpcType [ON_OFF]=1
+      staminaGuardDefVal=256
+      MultiPlayCorrectionId=200
+      resistFrost=999
+      subTeamType=7
+  [308000] Pilgrim Butterfly
+      behaviorVariationId=30800
+      turnVellocity=150
+      hitHeight=6.1
+      hitRadius=3
+      weight=100
+      Hp=1037
+      getSoul=22000
+      spEffectId1=5360
+      spEffectId3=7093
+      spEffectId4=10700
+      spEffectId6=30000
+      spEffectId7=30010
+      GameClearSpEffectID=7493
+      networkWarpDisp=16
+      dbgBehaviorR1=3000
+      dbgBehaviorL1=3001
+      dbgBehaviorR2=3002
+      dbgBehaviorL2=3003
+      dbgBehaviorRL=3004
+      dbgBehaviorRR=3005
+      dbgBehaviorRD=3006
+      dbgBehaviorRU=3007
+      dbgBehaviorLL=702
+      dbgBehaviorLR=703
+      dbgBehaviorLD=701
+      dbgBehaviorLU=700
+      partsDamageRate1=1
+      partsDamageRate2=1
+      partsDamageRate3=1
+      partsDamageRate4=1
+      partsDamageRate5=1
+      partsDamageRate6=1
+      partsDamageRate7=1
+      partsDamageRate8=1
+      weakPartsDamageRate=1
+      SuperArmorRecoverCorrection=1
+      stamina=50
+      staminaRecoverBaseVal=21
+      defPhys=100
+      defMag=100
+      defFire=100
+      defThunder=100
+      resistPoison=999
+      resistToxic=999
+      resistBlood=999
+      resistCurse=999
+      dropType=1
+      fallDamageDamp=100
+      mpRecoverBaseVal=10
+      defaultLodParamId=13
+      npcType=1
+      teamType=6
+      moveType=11
+      lockDist=20
+      material=148
+      materialSfx=148
+      sfxSize=1
+      hitStopType=2
+      ladderEndChkOffsetTop=16
+      ladderEndChkOffsetLow=8
+      UseRagdoll=1
+      ModelDispMask0=1
+      isWeakB=1
+      isSoulGetByBoss=1
+      subHitHeight=6.1
+      subHitRadius=3
+      defDark=100
+      subTurnVelocity=999
+      footStepId=1
+      subMaterial=141
+      subMaterialSfx=141
+      material_Weak=139
+      materialSfx_Weak=139
+      subMaterial_weak=139
+      subMaterialSfx_weak=139
+      spEffectId8=30020
+      spEffectId9=30030
+      spEffectId10=30040
+      spEffectId11=30100
+      TentativePlayerId=101
+      gameSystemParamCorrection=0.4
+      regainRate_PhysNeutral=1
+      regainRate_PhysSlash=1.05
+      regainRate_PhysBlow=1
+      regainRate_PhysThrust=0.95
+      regainRate_Magic=0.95
+      regainRate_Fire=0.95
+      regainRate_Thunder=1.05
+      regainRate_Dark=0.23
+      spNpcType [ON_OFF]=1
+      staminaGuardDefVal=256
+      MultiPlayCorrectionId=300
+      FootAnkle=10
+      resistFrost=999
+      subTeamType=6
+      spEffectId22=5441
+  [316000] Dragonslayer Armour
+      behaviorVariationId=31600
+      NameId=903160
+      turnVellocity=120
+      hitHeight=3.1
+      hitRadius=1.5
+      weight=100
+      Hp=1244
+      spEffectId1=5300
+      spEffectId2=5360
+      spEffectId3=7093
+      spEffectId4=11301
+      spEffectId6=30000
+      spEffectId7=30010
+      GameClearSpEffectID=7493
+      physGuardCutRate=100
+      magGuardCutRate=90
+      fireGuardCutRate=90
+      thunGuardCutRate=100
+      networkWarpDisp=16
+      dbgBehaviorR1=3000
+      dbgBehaviorL1=3001
+      dbgBehaviorR2=3002
+      dbgBehaviorL2=3003
+      dbgBehaviorRL=3004
+      dbgBehaviorRR=3005
+      dbgBehaviorRD=3006
+      dbgBehaviorRU=3007
+      dbgBehaviorLL=3008
+      dbgBehaviorLR=3009
+      dbgBehaviorLD=3010
+      dbgBehaviorLU=6000
+      partsDamageRate1=1
+      partsDamageRate2=1
+      partsDamageRate3=1
+      partsDamageRate4=1
+      partsDamageRate5=1
+      partsDamageRate6=1
+      partsDamageRate7=1
+      partsDamageRate8=1
+      weakPartsDamageRate=1.5
+      SuperArmorRecoverCorrection=1
+      stamina=50
+      staminaRecoverBaseVal=21
+      defPhys=100
+      defMag=100
+      defFire=100
+      defThunder=100
+      defFlickPower=5
+      resistPoison=999
+      resistToxic=999
+      resistBlood=999
+      resistCurse=999
+      superArmorDurability=300
+      dropType=1
+      fallDamageDamp=75
+      staminaGuardDef=85
+      mpRecoverBaseVal=10
+      flickDamageCutRate=50
+      defaultLodParamId=12
+      npcType=1
+      teamType=7
+      moveType=3
+      lockDist=10
+      material=110
+      materialSfx=110
+      guardLevel=4
+      poisonGuardResist=90
+      toxicGuardResist=90
+      bloodGuardResist=90
+      curseGuardResist=90
+      hitStopType=2
+      ladderEndChkOffsetTop=16
+      ladderEndChkOffsetLow=8
+      ModelDispMask9=1
+      isWeakB=1
+      disableIntiliazeDead=1
+      isSoulGetByBoss=1
+      isMultilingual=1
+      subHitHeight=3.1
+      subHitRadius=0.5
+      defDark=100
+      subTurnVelocity=999
+      footStepId=2
+      subMaterial=109
+      subMaterialSfx=109
+      material_Weak=139
+      materialSfx_Weak=139
+      subMaterial_weak=112
+      subMaterialSfx_weak=112
+      spEffectId8=30020
+      spEffectId9=30030
+      spEffectId11=30100
+      TentativePlayerId=101
+      gameSystemParamCorrection=0.4
+      regainRate_PhysNeutral=0.68
+      regainRate_PhysSlash=0.65
+      regainRate_PhysBlow=0.75
+      regainRate_PhysThrust=0.65
+      regainRate_Magic=0.76
+      regainRate_Fire=0.8
+      regainRate_Thunder=0.28
+      regainRate_Dark=0.32
+      maxAnkleAngle=90
+      spNpcType [ON_OFF]=1
+      staminaGuardDefVal=256
+      MultiPlayCorrectionId=315
+      FootAnkle=10
+      resistFrost=84
+      subNpcType=90
+      subTeamType=7
+      lockCamParamId=3161
+      spEffectId22=5441
+  [526000] Yhorm the Giant
+      behaviorVariationId=52600
+      NameId=905260
+      turnVellocity=60
+      hitHeight=6.5
+      hitRadius=1.9
+      weight=100
+      Hp=10370
+      spEffectId1=5333
+      spEffectId2=5360
+      spEffectId3=7090
+      spEffectId6=30000
+      spEffectId7=30010
+      GameClearSpEffectID=7490
+      networkWarpDisp=22
+      dbgBehaviorR1=3000
+      dbgBehaviorL1=3001
+      dbgBehaviorR2=3002
+      dbgBehaviorL2=3003
+      dbgBehaviorRL=3004
+      dbgBehaviorRR=3005
+      dbgBehaviorRD=3006
+      dbgBehaviorRU=3007
+      dbgBehaviorLL=702
+      dbgBehaviorLR=703
+      dbgBehaviorLD=701
+      dbgBehaviorLU=700
+      partsDamageRate1=1.6
+      partsDamageRate2=0.6
+      partsDamageRate3=0.4
+      partsDamageRate4=1
+      partsDamageRate5=1
+      partsDamageRate6=1
+      partsDamageRate7=1
+      partsDamageRate8=1
+      weakPartsDamageRate=1
+      SuperArmorRecoverCorrection=1
+      stamina=50
+      staminaRecoverBaseVal=21
+      defPhys=100
+      defMag=100
+      defFire=100
+      defThunder=100
+      defFlickPower=5
+      resistPoison=999
+      resistToxic=999
+      resistBlood=999
+      resistCurse=999
+      superArmorDurability=350
+      dropType=1
+      knockbackRate=100
+      fallDamageDamp=100
+      mpRecoverBaseVal=10
+      flickDamageCutRate=50
+      defaultLodParamId=13
+      npcType=1
+      teamType=7
+      moveType=3
+      lockDist=18
+      material=110
+      materialSfx=110
+      partsDamageType=1
+      sfxSize=2
+      hitStopType=2
+      ladderEndChkOffsetTop=16
+      ladderEndChkOffsetLow=8
+      UseRagdoll=1
+      isEnableNeckTurn=1
+      disableRespawn=1
+      isSoulGetByBoss=1
+      isMultilingual=1
+      subHitHeight=6.5
+      subHitRadius=1.9
+      behMemSize=1
+      defDark=100
+      subTurnVelocity=999
+      footStepId=3
+      subMaterial=109
+      subMaterialSfx=109
+      material_Weak=139
+      materialSfx_Weak=139
+      subMaterial_weak=106
+      subMaterialSfx_weak=106
+      spEffectId8=30020
+      spEffectId9=30030
+      spEffectId10=30040
+      spEffectId11=30100
+      spEffectId13=6070
+      TentativePlayerId=101
+      gameSystemParamCorrection=0.4
+      regainRate_PhysNeutral=0.85
+      regainRate_PhysSlash=0.83
+      regainRate_PhysBlow=0.95
+      regainRate_PhysThrust=0.85
+      regainRate_Magic=0.95
+      regainRate_Thunder=1.12
+      regainRate_Dark=1
+      spNpcType [ON_OFF]=1
+      staminaGuardDefVal=256
+      MultiPlayCorrectionId=309
+      FootAnkle=10
+      resistFrost=999
+      subTeamType=7
+      spEffectId22=5441
+      lockCorrection=20
+
+# 9a. Torch carriers: DS3 NpcParam rows named Torch, and c1240/c1260 rows; fire attacks DS3 vs ported
+  DS3 NpcParam 600000,600001,600002,600003,600005 (Farron Follower - Torch - Ariandel) variation 60000 -> MOD NpcParam 71320000 variation 71320
+    judge 10: DS3 beh[260000010] Farron Follower -> atk[6000010] Farron Follower - atkPhys=59 atkFire=123 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 10: MOD beh[271320010] -> atk[6000010] Farron Follower - atkPhys=59 atkFire=123 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    judge 20: DS3 beh[260000020] Farron Follower -> atk[6000020] Farron Follower - atkPhys=59 atkFire=123 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 20: MOD beh[271320020] -> atk[6000020] Farron Follower - atkPhys=59 atkFire=123 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    judge 30: DS3 beh[260000030] Farron Follower -> atk[6000030] Farron Follower - atkPhys=59 atkFire=136 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 30: MOD beh[271320030] -> atk[6000030] Farron Follower - atkPhys=59 atkFire=136 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    judge 40: DS3 beh[260000040] Farron Follower -> atk[6000040] Farron Follower - atkPhys=59 atkFire=154 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 40: MOD beh[271320040] -> atk[6000040] Farron Follower - atkPhys=59 atkFire=154 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    judge 150: DS3 beh[260000150] Farron Follower -> atk[6000150] Farron Follower - atkPhys=59 atkFire=129 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 150: MOD beh[271320150] -> atk[6000150] Farron Follower - atkPhys=59 atkFire=129 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    judge 160: DS3 beh[260000160] Farron Follower -> atk[6000160] Farron Follower - atkPhys=59 atkFire=129 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 160: MOD beh[271320160] -> atk[6000160] Farron Follower - atkPhys=59 atkFire=129 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    judge 201: DS3 beh[260000201] Farron Follower -> atk[6000201] Farron Follower - atkPhys=59 atkFire=116 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 201: MOD beh[271320201] -> atk[6000201] Farron Follower - atkPhys=59 atkFire=116 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    judge 210: DS3 beh[260000210] Farron Follower -> atk[6000210] Farron Follower - atkPhys=59 atkFire=148 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 210: MOD beh[271320210] -> atk[6000210] Farron Follower - atkPhys=59 atkFire=148 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    judge 220: DS3 beh[260000220] Farron Follower -> atk[6000220] Farron Follower - atkPhys=59 atkFire=129 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 220: MOD beh[271320220] -> atk[6000220] Farron Follower - atkPhys=59 atkFire=129 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    judge 230: DS3 beh[260000230] Farron Follower -> atk[6000230] Farron Follower - atkPhys=59 atkFire=129 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 230: MOD beh[271320230] -> atk[6000230] Farron Follower - atkPhys=59 atkFire=129 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    10 attacks with fire (of 43 attacks)
+  DS3 NpcParam 124000,124009,124010,124011,124018,124019,124020,124029,124030,124039,124040,124049,124100,124110,124111,124120,124130,124140,124150 (Peasant Hollow - Axe - Undead Settlement) variation 12400 -> MOD NpcParam 70210000 variation 70210
+    0 attacks with fire (of 38 attacks)
+  DS3 NpcParam 126000,126001,126010,126101 (Hollow Manservant - Saw with Board - Undead Settlement) variation 12600 -> MOD NpcParam 70240000 variation 70240
+    0 attacks with fire (of 36 attacks)
+
+# 9b. Fire attacks overall
+  DS3 AtkParam_Npc rows with atkFire>0: 781 of 4198
+  of those, named by a ported enemy's behaviour (judge-matched): 575; their ported copies: 575 keep atkFire>0, 0 have none
+  ported copies with no fire: 
+  MOD AtkParam_Npc rows with atkFire>0 in all: 1970 of 16583
+
+# 3d-extra. every MOD NpcParam row of those chrs (c7098 c7091 c7129 c7085 c7020): lock fields
+  12 rows match
+  >> hit
+  [70200000] [DS3] Cathedral Evangelist - Tome - Undead Settlement | behaviorVariationId=70200 itemLotId_enemy=900007700 itemLotId_map=-1 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=-1 overlapCameraDmypolyId=-1
+  >> hit
+  [70200001] [DS3] Cathedral Evangelist - Tome | behaviorVariationId=70200 itemLotId_enemy=-1 itemLotId_map=-1 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=-1 overlapCameraDmypolyId=-1
+  >> hit
+  [70200002] [DS3] Cathedral Evangelist - Tome - Cathedral of the Deep | behaviorVariationId=70200 itemLotId_enemy=900007800 itemLotId_map=-1 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=-1 overlapCameraDmypolyId=-1
+  >> hit
+  [70200003] [DS3] Cathedral Evangelist - Tome - Road of Sacrifices | behaviorVariationId=70200 itemLotId_enemy=900007900 itemLotId_map=-1 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=-1 overlapCameraDmypolyId=-1
+  >> hit
+  [70200004] [DS3] Cathedral Evangelist - Tome - Anor Londo/Lothric Castle | behaviorVariationId=70200 itemLotId_enemy=900008000 itemLotId_map=-1 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=-1 overlapCameraDmypolyId=-1
+  >> hit
+  [70850000] [DS3] Massive Giant Slave - Cathedral of the Deep | behaviorVariationId=70850 itemLotId_enemy=900021600 itemLotId_map=-1 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600 overlapCameraDmypolyId=-1
+  >> hit
+  [70850001] [DS3] Massive Giant Slave - Cathedral of the Deep | behaviorVariationId=70850 itemLotId_enemy=900021600 itemLotId_map=-1 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600 overlapCameraDmypolyId=-1
+  >> hit
+  [70850002] [DS3] Massive Giant Slave - Irithyll Dungeon | behaviorVariationId=70850 itemLotId_enemy=900021700 itemLotId_map=-1 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600 overlapCameraDmypolyId=-1
+  >> hit
+  [70910000] [DS3] Pilgrim Butterfly | behaviorVariationId=70910 itemLotId_enemy=-1 itemLotId_map=-1 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=-1 overlapCameraDmypolyId=-1
+  >> hit
+  [70980000] [DS3] Dragonslayer Armour | behaviorVariationId=70980 itemLotId_enemy=-1 itemLotId_map=-1 lockGazePoint0=240 lockGazePoint1=90 lockCameraParamId=900003161 overlapCameraDmypolyId=-1
+  >> hit
+  [70980001] [DS3] Dragonslayer Armour - The Ringed City | behaviorVariationId=70980 itemLotId_enemy=-1 itemLotId_map=900003200 lockGazePoint0=240 lockGazePoint1=90 lockCameraParamId=900003161 overlapCameraDmypolyId=-1
+  >> hit
+  [71290000] [DS3] Yhorm the Giant | behaviorVariationId=71290 itemLotId_enemy=-1 itemLotId_map=-1 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600 overlapCameraDmypolyId=-1
+
+# 3d-extra. vanilla ER NpcParam rows with lockGazePoint0 set (what ER uses it for)
+  50 of 7045 rows: 22000000,22000078,49100000,49100026,49100032,49100038,49100100,49100940,49110000,49110052,50000000,50000001,50000092,50100000,50100001,50100098,50110000,50110084,50110090,50110091,50110094,50400000,50400080,50400081,50400088,50400089,50400090,50400091,50400094,50400100,50400190,50400194,50400200,50400300,50400400,50400494,50400500,50400600,50400700,52200000,52200001,52200089,52201000,52201089,52202000,52210000,59200000,59200100,59200181,150400000
+  44 of 7045 rows: 45100000,45100072,45100172,45100272,45100572,45101000,45101100,45101200,45101272,45102000,45102030,45102100,45102200,45102272,45110000,45110066,47100000,47100038,47600000,47600050,47600900,51700000,51700001,51700080,51700083,51700090,51700091,51700094,51701000,51701001,51701084,51701090,51702000,51702001,51702094,53700000,53700085,53701000,53701100,53701185,53701200,53702000,53702100,53702200
+
+# 3d-extra. vanilla ER rows whose lockCameraParamId is 4600 (the Troll template value) and 900003161
+  68 rows match
+  >> hit
+  [46000000] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46000010] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46000012] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46000014] Troll (Stormveil Castle) | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46000020] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46000032] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46000033] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46000040] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46000050] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46000065] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46000100] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46000150] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46001000] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46001010] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46001020] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46001030] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46001032] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46001099] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46001120] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46001130] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46003000] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46003041] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46003140] Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46004000] Frenzied Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46004032] Frenzied Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46004100] Frenzied Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46004152] Frenzied Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46008000] Troll (Rennala) (Unscaled) | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46008024] Troll (Rennala) | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46010000] Troll Knight | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46010020] Troll Knight | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46010021] Troll Knight | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46010100] Troll Knight (Mausoleum) | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46010120] Troll Knight (Mausoleum) | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46010200] Troll Knight (Puppet) | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46010220] Troll Knight (Puppet) | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46010920] Carian Knight Bols (Boss) | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46018000] Troll Knight | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46018021] Troll Knight | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46020000] Snowfield Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46020050] Snowfield Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46021000] Snowfield Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46021052] Snowfield Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46022000] Snowfield Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46030000] Stonedigger Troll | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46030910] Stonedigger Troll (Boss) | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46030930] Stonedigger Troll (Boss) | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46040000] Smithing Master Iji | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46040020] Smithing Master Iji | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46040120] War Counselor Iji | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [46040220] War Counselor Iji | behaviorVariationId=46000 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [53900000] Troll | behaviorVariationId=53900 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [53900001] Troll | behaviorVariationId=53900 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [53900083] Troll | behaviorVariationId=53900 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [53900090] Troll | behaviorVariationId=53900 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [53900100] Troll | behaviorVariationId=53900 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [53901000] Troll | behaviorVariationId=53900 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [53903000] Troll | behaviorVariationId=53900 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [53904000] Troll | behaviorVariationId=53900 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [53904100] Troll | behaviorVariationId=53900 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [53908000] Troll | behaviorVariationId=53900 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [53910000] Troll Knight | behaviorVariationId=53900 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [53910082] Troll Knight | behaviorVariationId=53900 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [53910100] Troll Knight | behaviorVariationId=53900 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [53910190] Troll Knight | behaviorVariationId=53900 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [53910200] Troll Knight | behaviorVariationId=53900 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [53918000] Troll Knight | behaviorVariationId=53900 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+  >> hit
+  [53920000] Troll - Unknown | behaviorVariationId=53900 lockGazePoint0=-1 lockGazePoint1=-1 lockCameraParamId=4600
+
+# 3d-extra. LockCamParam rows 4600 / 900003161 in MOD and ER
+  [4600] 
+      camDistTarget=4.8
+      rotRangeMinX=-20
+      lockRotXShiftRatio=0.2
+      chrOrgOffset_Y=1.82
+      chrLockRangeMaxRadius=15
+      camFovY=50
+      bulletMaxRadius=15
+      bulletMaxRadius_forD=10
+      bulletMaxRadius_forPD=6
+      bulletAngRange=20
+      lockTgtKeepTime=2
+  [900003161] [DS3] 
+      camDistTarget=4.8
+      lockRotXShiftRatio=0.3
+      chrOrgOffset_Y=1.42
+      chrLockRangeMaxRadius=15
+      camFovY=43
+      chrLockRangeMaxRadius_forD=10
+      chrLockRangeMaxRadius_forPD=6
+      closeMaxHeight=0.8
+      closeMinHeight=2
+      closeAngRange=20
+      closeMaxRadius=4.5
+      closeMaxRadius_forD=4.5
+      closeMaxRadius_forPD=4.5
+      bulletMaxRadius=15
+      bulletMaxRadius_forD=10
+      bulletMaxRadius_forPD=6
+      bulletAngRange=20
+      lockTgtKeepTime=2
+  [4600] 
+      camDistTarget=4.8
+      rotRangeMinX=-20
+      lockRotXShiftRatio=0.2
+      chrOrgOffset_Y=1.82
+      chrLockRangeMaxRadius=15
+      camFovY=50
+      bulletMaxRadius=15
+      bulletMaxRadius_forD=10
+      bulletMaxRadius_forPD=6
+      bulletAngRange=20
+      lockTgtKeepTime=2
+
+# 3e. DS3 SpEffectParam rows named by DS3 NpcParam 123100/123090 (5362 7040 7440 30030 30200 12030) and by c1230's TAE (5450 31 35 30)
+  [30] Paris State (throwing conditions) | effectEndurance=0.1 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAtkRate=1 fireAtkPowerRate=1 fireAtkPower=0 fireDefRate=1 fireDef=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 spCategory=0 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 isFireDamageCancel=0 effectTargetSelfTarget=1 fireRate=1 fireSpAttackRate=0 instaDeath=0 FireDefCutRateMP=1 FireDefCutRate2=1 fireUnkRate=1 fireDamageRate2=1 subChangeHpRate=0 DeathOccurenceSpEffectId=0
+  [31] Counter damage (puncture) | effectEndurance=0.1 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAtkRate=1 fireAtkPowerRate=1 fireAtkPower=0 fireDefRate=1 fireDef=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 spCategory=0 stateInfo=110 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 isFireDamageCancel=0 effectTargetSelfTarget=1 fireRate=1 fireSpAttackRate=0 instaDeath=0 FireDefCutRateMP=1 FireDefCutRate2=1 fireUnkRate=1 fireDamageRate2=1 subChangeHpRate=0 DeathOccurenceSpEffectId=0
+  [35] Throwing invalid state | effectEndurance=0.1 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAtkRate=1 fireAtkPowerRate=1 fireAtkPower=0 fireDefRate=1 fireDef=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 spCategory=0 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 isFireDamageCancel=0 effectTargetSelfTarget=1 fireRate=1 fireSpAttackRate=0 instaDeath=0 FireDefCutRateMP=1 FireDefCutRate2=1 fireUnkRate=1 fireDamageRate2=1 subChangeHpRate=0 DeathOccurenceSpEffectId=0
+  [5362] Poise Damage Level Changes | effectEndurance=-1 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAtkRate=1 fireAtkPowerRate=1 fireAtkPower=0 fireDefRate=1 fireDef=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 spCategory=1001 stateInfo=120 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 isFireDamageCancel=0 effectTargetSelfTarget=1 fireRate=1 fireSpAttackRate=0 instaDeath=0 FireDefCutRateMP=1 FireDefCutRate2=1 fireUnkRate=1 fireDamageRate2=1 subChangeHpRate=0 DeathOccurenceSpEffectId=0
+  [5450] NPC - Wait for Event Processing | effectEndurance=0.1 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAtkRate=1 fireAtkPowerRate=1 fireAtkPower=0 fireDefRate=1 fireDef=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 spCategory=0 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 isFireDamageCancel=0 effectTargetSelfTarget=1 fireRate=1 fireSpAttackRate=0 instaDeath=0 FireDefCutRateMP=1 FireDefCutRate2=1 fireUnkRate=1 fireDamageRate2=1 subChangeHpRate=0 DeathOccurenceSpEffectId=0
+  [7040] Level Scaling - Cathedral of the Deep | effectEndurance=-1 motionInterval=0 maxHpRate=1.6 fireDamageCutRate=1 fireAtkRate=1 fireAtkPowerRate=1.426 fireAtkPower=0 fireDefRate=1.053 fireDef=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 spCategory=0 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 isFireDamageCancel=0 effectTargetSelfTarget=1 fireRate=1 fireSpAttackRate=0 instaDeath=0 FireDefCutRateMP=1 FireDefCutRate2=1 fireUnkRate=1 fireDamageRate2=1 subChangeHpRate=0 DeathOccurenceSpEffectId=0
+  [7440] NG+ Scaling - Cathedral of the Deep | effectEndurance=-1 motionInterval=0 maxHpRate=2.146 fireDamageCutRate=1 fireAtkRate=1 fireAtkPowerRate=1.609 fireAtkPower=0 fireDefRate=1.176 fireDef=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 spCategory=0 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 isFireDamageCancel=0 effectTargetSelfTarget=1 fireRate=1 fireSpAttackRate=0 instaDeath=0 FireDefCutRateMP=1 FireDefCutRate2=1 fireUnkRate=1 fireDamageRate2=1 subChangeHpRate=0 DeathOccurenceSpEffectId=0
+  [12030] City Map Sniper Transparent effect | effectEndurance=-1 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAtkRate=1 fireAtkPowerRate=1 fireAtkPower=0 fireDefRate=1 fireDef=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 spCategory=1002 stateInfo=8 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 isFireDamageCancel=0 effectTargetSelfTarget=1 fireRate=1 fireSpAttackRate=0 instaDeath=0 FireDefCutRateMP=1 FireDefCutRate2=1 fireUnkRate=1 fireDamageRate2=1 subChangeHpRate=0 DeathOccurenceSpEffectId=0
+  [30030] NPC: Disable Curse | effectEndurance=-1 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAtkRate=1 fireAtkPowerRate=1 fireAtkPower=0 fireDefRate=1 fireDef=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 spCategory=0 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 isFireDamageCancel=0 effectTargetSelfTarget=1 fireRate=1 fireSpAttackRate=0 instaDeath=0 FireDefCutRateMP=1 FireDefCutRate2=1 fireUnkRate=1 fireDamageRate2=1 subChangeHpRate=0 DeathOccurenceSpEffectId=0
+  [30200] NPC: Allow Charm | effectEndurance=-1 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAtkRate=1 fireAtkPowerRate=1 fireAtkPower=0 fireDefRate=1 fireDef=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 spCategory=0 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 isFireDamageCancel=0 effectTargetSelfTarget=1 fireRate=1 fireSpAttackRate=0 instaDeath=0 FireDefCutRateMP=1 FireDefCutRate2=1 fireUnkRate=1 fireDamageRate2=1 subChangeHpRate=0 DeathOccurenceSpEffectId=0
+
+# 3e. MOD SpEffectParam: ported copies (700000000 + DS3 id) and the ER ids the mod c7020 TAE sets (5081 5080 5980 5039 46 14270 14271 14274 14275 14280 89 55 36 40 41 50 52 54 5855 30050 5025-5038 14250-14252)
+  [700000030] Paris State (throwing conditions) | effectEndurance=0.1 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAttackRate=1 fireAttackPowerRate=1 fireAttackPower=0 fireDiffenceRate=1 fireDiffence=0 lookAtTargetPosOffset=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 cycleOccurrenceSpEffectId=-1 atkOccurrenceSpEffectId=-1 spCategory=0 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 eraseOnBonfireRecover=0 replanningOnFire=0 effectTargetSelfTarget=1 vfxId=-1 accumuOverFireId=-1 accumuUnderFireId=-1 vfxId1=-1 vfxId2=-1 vfxId3=-1 vfxId4=-1 vfxId5=-1 vfxId6=-1 vfxId7=-1 conditionHpRate=-1 dontDeleteOnDead=0 defPlayerDmgCorrectRate_Fire=1 defEnemyDmgCorrectRate_Fire=1 atkPlayerDmgCorrectRate_Fire=1 atkEnemyDmgCorrectRate_Fire=1 changeHpEstusFlaskRate=0 changeHpEstusFlaskPoint=0 changeHpEstusFlaskCorrectRate=1
+  [700000031] Counter damage (puncture) | effectEndurance=0.1 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAttackRate=1 fireAttackPowerRate=1 fireAttackPower=0 fireDiffenceRate=1 fireDiffence=0 lookAtTargetPosOffset=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 cycleOccurrenceSpEffectId=-1 atkOccurrenceSpEffectId=-1 spCategory=0 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 eraseOnBonfireRecover=0 replanningOnFire=0 effectTargetSelfTarget=1 vfxId=-1 accumuOverFireId=-1 accumuUnderFireId=-1 vfxId1=-1 vfxId2=-1 vfxId3=-1 vfxId4=-1 vfxId5=-1 vfxId6=-1 vfxId7=-1 conditionHpRate=-1 dontDeleteOnDead=0 defPlayerDmgCorrectRate_Fire=1 defEnemyDmgCorrectRate_Fire=1 atkPlayerDmgCorrectRate_Fire=1 atkEnemyDmgCorrectRate_Fire=1 changeHpEstusFlaskRate=0 changeHpEstusFlaskPoint=0 changeHpEstusFlaskCorrectRate=1
+  [700000035] Throwing invalid state | effectEndurance=0.1 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAttackRate=1 fireAttackPowerRate=1 fireAttackPower=0 fireDiffenceRate=1 fireDiffence=0 lookAtTargetPosOffset=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 cycleOccurrenceSpEffectId=-1 atkOccurrenceSpEffectId=-1 spCategory=0 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 eraseOnBonfireRecover=0 replanningOnFire=0 effectTargetSelfTarget=1 vfxId=-1 accumuOverFireId=-1 accumuUnderFireId=-1 vfxId1=-1 vfxId2=-1 vfxId3=-1 vfxId4=-1 vfxId5=-1 vfxId6=-1 vfxId7=-1 conditionHpRate=-1 dontDeleteOnDead=0 defPlayerDmgCorrectRate_Fire=1 defEnemyDmgCorrectRate_Fire=1 atkPlayerDmgCorrectRate_Fire=1 atkEnemyDmgCorrectRate_Fire=1 changeHpEstusFlaskRate=0 changeHpEstusFlaskPoint=0 changeHpEstusFlaskCorrectRate=1
+  [700005362] (no row)
+  [700005450] NPC - Wait for Event Processing | effectEndurance=0.1 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAttackRate=1 fireAttackPowerRate=1 fireAttackPower=0 fireDiffenceRate=1 fireDiffence=0 lookAtTargetPosOffset=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 cycleOccurrenceSpEffectId=-1 atkOccurrenceSpEffectId=-1 spCategory=0 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 eraseOnBonfireRecover=0 replanningOnFire=0 effectTargetSelfTarget=1 vfxId=-1 accumuOverFireId=-1 accumuUnderFireId=-1 vfxId1=-1 vfxId2=-1 vfxId3=-1 vfxId4=-1 vfxId5=-1 vfxId6=-1 vfxId7=-1 conditionHpRate=-1 dontDeleteOnDead=0 defPlayerDmgCorrectRate_Fire=1 defEnemyDmgCorrectRate_Fire=1 atkPlayerDmgCorrectRate_Fire=1 atkEnemyDmgCorrectRate_Fire=1 changeHpEstusFlaskRate=0 changeHpEstusFlaskPoint=0 changeHpEstusFlaskCorrectRate=1
+  [700007040] (no row)
+  [700007440] (no row)
+  [700012030] City Map Sniper Transparent effect | effectEndurance=-1 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAttackRate=1 fireAttackPowerRate=1 fireAttackPower=0 fireDiffenceRate=1 fireDiffence=0 lookAtTargetPosOffset=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 cycleOccurrenceSpEffectId=-1 atkOccurrenceSpEffectId=-1 spCategory=1002 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 eraseOnBonfireRecover=0 replanningOnFire=0 effectTargetSelfTarget=1 vfxId=69000219 accumuOverFireId=-1 accumuUnderFireId=-1 vfxId1=-1 vfxId2=-1 vfxId3=-1 vfxId4=-1 vfxId5=-1 vfxId6=-1 vfxId7=-1 conditionHpRate=-1 dontDeleteOnDead=0 defPlayerDmgCorrectRate_Fire=1 defEnemyDmgCorrectRate_Fire=1 atkPlayerDmgCorrectRate_Fire=1 atkEnemyDmgCorrectRate_Fire=1 changeHpEstusFlaskRate=0 changeHpEstusFlaskPoint=0 changeHpEstusFlaskCorrectRate=1
+  [700030030] NPC: Disable Curse | effectEndurance=-1 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAttackRate=1 fireAttackPowerRate=1 fireAttackPower=0 fireDiffenceRate=1 fireDiffence=0 lookAtTargetPosOffset=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 cycleOccurrenceSpEffectId=-1 atkOccurrenceSpEffectId=-1 spCategory=0 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 eraseOnBonfireRecover=0 replanningOnFire=0 effectTargetSelfTarget=1 vfxId=-1 accumuOverFireId=-1 accumuUnderFireId=-1 vfxId1=-1 vfxId2=-1 vfxId3=-1 vfxId4=-1 vfxId5=-1 vfxId6=-1 vfxId7=-1 conditionHpRate=-1 dontDeleteOnDead=0 defPlayerDmgCorrectRate_Fire=1 defEnemyDmgCorrectRate_Fire=1 atkPlayerDmgCorrectRate_Fire=1 atkEnemyDmgCorrectRate_Fire=1 changeHpEstusFlaskRate=0 changeHpEstusFlaskPoint=0 changeHpEstusFlaskCorrectRate=1
+  [700030200] (no row)
+  [30] HKS - Unk Throw Def Invalid | effectEndurance=0.1 changeHpRate=0 changeHpPoint=0 stateInfo=0 effectTargetSelf=1 noDead=0
+  [31] Behavior - Counter Frames | effectEndurance=0.1 changeHpRate=0 changeHpPoint=0 stateInfo=110 effectTargetSelf=1 noDead=0
+  [35]  | effectEndurance=0.1 changeHpRate=0 changeHpPoint=0 stateInfo=0 effectTargetSelf=1 noDead=0
+  [36]  | effectEndurance=0.1 changeHpRate=0 changeHpPoint=0 stateInfo=0 effectTargetSelf=1 noDead=0
+  [40]  | effectEndurance=0 changeHpRate=0 changeHpPoint=0 stateInfo=0 effectTargetSelf=1 noDead=0
+  [41]  | effectEndurance=0 changeHpRate=0 changeHpPoint=0 stateInfo=0 effectTargetSelf=1 noDead=0
+  [46]  | effectEndurance=0.1 changeHpRate=0 changeHpPoint=0 stateInfo=0 effectTargetSelf=1 noDead=0
+  [50]  | effectEndurance=0 changeHpRate=0 changeHpPoint=0 stateInfo=434 effectTargetSelf=1 noDead=0
+  [52]  | effectEndurance=0 changeHpRate=0 changeHpPoint=0 stateInfo=434 effectTargetSelf=1 noDead=0
+  [54]  | effectEndurance=0 changeHpRate=0 changeHpPoint=0 stateInfo=434 effectTargetSelf=1 noDead=0
+  [55]  | effectEndurance=0 changeHpRate=0 changeHpPoint=0 stateInfo=434 effectTargetSelf=1 noDead=0
+  [89] HKS - Unk Toughness Increase | effectEndurance=0.1 changeHpRate=0 changeHpPoint=0 stateInfo=0 effectTargetSelf=1 noDead=0
+  [5039]  | effectEndurance=0 changeHpRate=0 changeHpPoint=0 stateInfo=0 effectTargetSelf=0 noDead=0
+  [5080]  | effectEndurance=0.1 changeHpRate=0 changeHpPoint=0 stateInfo=0 effectTargetSelf=0 noDead=0
+  [5081] PLAN_SP_EFFECT_INITIAL_STANDBY | effectEndurance=0 changeHpRate=0 changeHpPoint=0 stateInfo=0 effectTargetSelf=0 noDead=0
+  [5855]  | effectEndurance=10 changeHpRate=0 changeHpPoint=0 stateInfo=0 effectTargetSelf=1 noDead=0
+  [5980]  | effectEndurance=0 changeHpRate=0 changeHpPoint=0 stateInfo=0 effectTargetSelf=0 noDead=0
+  [14270]  | effectEndurance=0.1 changeHpRate=0 changeHpPoint=0 stateInfo=120 effectTargetSelf=1 noDead=0
+  [14271]  | effectEndurance=0.1 changeHpRate=0 changeHpPoint=0 stateInfo=120 effectTargetSelf=1 noDead=0
+  [14274]  | effectEndurance=0 changeHpRate=0 changeHpPoint=0 stateInfo=271 effectTargetSelf=1 noDead=0
+  [14275]  | effectEndurance=0 changeHpRate=0 changeHpPoint=0 stateInfo=272 effectTargetSelf=1 noDead=0
+  [14280]  | effectEndurance=0 changeHpRate=0 changeHpPoint=0 stateInfo=120 effectTargetSelf=1 noDead=0
+  [30050] NPC: Cure Sleep | effectEndurance=0 changeHpRate=0 changeHpPoint=0 stateInfo=438 effectTargetSelf=1 noDead=0
+
+# 3e. DS3 Evangelist bullets / behaviours 1230xxx with refType 1 (bullets: 740/750 from the TAE)
+  21 rows match
+  >> hit
+  [212300010] Cathedral Evangelist Left hand: Sword down | variationId=12300 behaviorJudgeId=10 refType=0 refId=1230010
+  >> hit
+  [212300020] Cathedral Evangelist Left/Right Saigi | variationId=12300 behaviorJudgeId=20 refType=0 refId=1230020
+  >> hit
+  [212300030] Cathedral Evangelist Left hand: Right â†’ Saigi | variationId=12300 behaviorJudgeId=30 refType=0 refId=1230030
+  >> hit
+  [212300040] Cathedral Evangelist Left/Right Saigi | variationId=12300 behaviorJudgeId=40 refType=0 refId=1230040
+  >> hit
+  [212300050] Cathedral Evangelist Right hand: Bible Helmet Split | variationId=12300 behaviorJudgeId=50 refType=0 refId=1230050
+  >> hit
+  [212300060] Cathedral Evangelist Left/Right swinging Saigi | variationId=12300 behaviorJudgeId=60 refType=0 refId=1230060
+  >> hit
+  [212300070] Cathedral Evangelist Throwing Start technique | variationId=12300 behaviorJudgeId=70 refType=0 refId=1230070
+  >> hit
+  [212300071] Cathedral Evangelist Throwing Continuous damage | variationId=12300 behaviorJudgeId=71 refType=0 refId=1230071
+  >> hit
+  [212300072] Cathedral Evangelist throwing large continuation damage | variationId=12300 behaviorJudgeId=72 refType=0 refId=1230072
+  >> hit
+  [212300080] Cathedral Evangelist Book Slap | variationId=12300 behaviorJudgeId=80 refType=0 refId=1230080
+  >> hit
+  [212300700] Cathedral Evangelist Long Distance Magic: A spear of diffuse flames | variationId=12300 behaviorJudgeId=700 refType=1 refId=1230700
+  >> hit
+  [212300710] Cathedral Evangelist Medium Range Magic: flames surrounding | variationId=12300 behaviorJudgeId=710 refType=1 refId=1230710
+  >> hit
+  [212300720] Cathedral Evangelist Medium/short distance magic: Fireball | variationId=12300 behaviorJudgeId=720 refType=1 refId=1230720
+  >> hit
+  [212300730] Cathedral Evangelist Short distance Magic: Self-centered time bomb search bullet | variationId=12300 behaviorJudgeId=730 refType=1 refId=1230730
+  >> hit
+  [212300731] Cathedral Evangelist Short distance Magic: Self-centered time bomb damage | variationId=12300 behaviorJudgeId=731 refType=1 refId=1230731
+  >> hit
+  [212300740] Cathedral Evangelist Projection Magic | variationId=12300 behaviorJudgeId=740 refType=1 refId=1230740
+  >> hit
+  [212300750] Cathedral Evangelist | variationId=12300 behaviorJudgeId=750 refType=1 refId=1230750
+  >> hit
+  [212300800] Cathedral Evangelist Magic Trigger Range explosion | variationId=12300 behaviorJudgeId=800 refType=0 refId=1230800
+  >> hit
+  [212300900] Cathedral Evangelist For the city sniper: Gatling | variationId=12300 behaviorJudgeId=900 refType=1 refId=1230900
+  >> hit
+  [212300910] Cathedral Evangelist For the city sniper: a spear of fire that explodes | variationId=12300 behaviorJudgeId=910 refType=1 refId=1230910
+  >> hit
+  [212300920] Cathedral Evangelist Mark (Harmless) | variationId=12300 behaviorJudgeId=920 refType=1 refId=1230920
+  [1230720] (no row)
+  [1230740] Cathedral Evangelist - Projection Magic | life=10 hitBulletId=1230741 spEffectId0=0 spEffectId1=0 spEffectId2=0 spEffectId3=0 spEffectId4=0 IsHitBothTeam=0
+  [1230750] Cathedral Evangelist - ? | life=10 hitBulletId=1230751 spEffectId0=0 spEffectId1=0 spEffectId2=0 spEffectId3=0 spEffectId4=0 IsHitBothTeam=0
+  [1230910] (no row)
+
+# 6. Giant Slave SpEffects: DS3 5406, 12341, 12345, 12346 and MOD copies
+  [5406] Animation ID Offset 3 | effectEndurance=-1 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAtkRate=1 fireAtkPowerRate=1 fireAtkPower=0 fireDefRate=1 fireDef=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 spCategory=100 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=0 effectTargetEnemy=0 noDead=0 fakeTargetIgnoreUndead=0 isFireDamageCancel=0 effectTargetSelfTarget=1 fireRate=1 fireSpAttackRate=0 instaDeath=0 FireDefCutRateMP=1 FireDefCutRate2=1 fireUnkRate=1 fireDamageRate2=1 subChangeHpRate=0 DeathOccurenceSpEffectId=0
+  [12341]  | effectEndurance=-1 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAtkRate=1 fireAtkPowerRate=1 fireAtkPower=0 fireDefRate=1 fireDef=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 spCategory=0 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 isFireDamageCancel=0 effectTargetSelfTarget=1 fireRate=1 fireSpAttackRate=0 instaDeath=0 FireDefCutRateMP=1 FireDefCutRate2=1 fireUnkRate=1 fireDamageRate2=1 subChangeHpRate=0 DeathOccurenceSpEffectId=0
+  [12345]  | effectEndurance=10 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAtkRate=1 fireAtkPowerRate=1 fireAtkPower=0 fireDefRate=1 fireDef=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 spCategory=0 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 isFireDamageCancel=0 effectTargetSelfTarget=1 fireRate=1 fireSpAttackRate=0 instaDeath=0 FireDefCutRateMP=1 FireDefCutRate2=1 fireUnkRate=1 fireDamageRate2=1 subChangeHpRate=0 DeathOccurenceSpEffectId=0
+  [12346]  | effectEndurance=30 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAtkRate=1 fireAtkPowerRate=1 fireAtkPower=0 fireDefRate=1 fireDef=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 spCategory=0 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 isFireDamageCancel=0 effectTargetSelfTarget=1 fireRate=1 fireSpAttackRate=0 instaDeath=0 FireDefCutRateMP=1 FireDefCutRate2=1 fireUnkRate=1 fireDamageRate2=1 subChangeHpRate=0 DeathOccurenceSpEffectId=0
+  [700005406] Animation ID Offset 3 | effectEndurance=-1 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAttackRate=1 fireAttackPowerRate=1 fireAttackPower=0 fireDiffenceRate=1 fireDiffence=0 lookAtTargetPosOffset=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 cycleOccurrenceSpEffectId=-1 atkOccurrenceSpEffectId=-1 spCategory=100 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=0 effectTargetEnemy=0 noDead=0 fakeTargetIgnoreUndead=0 eraseOnBonfireRecover=0 replanningOnFire=0 effectTargetSelfTarget=1 vfxId=-1 accumuOverFireId=-1 accumuUnderFireId=-1 vfxId1=-1 vfxId2=-1 vfxId3=-1 vfxId4=-1 vfxId5=-1 vfxId6=-1 vfxId7=-1 conditionHpRate=-1 dontDeleteOnDead=0 defPlayerDmgCorrectRate_Fire=1 defEnemyDmgCorrectRate_Fire=1 atkPlayerDmgCorrectRate_Fire=1 atkEnemyDmgCorrectRate_Fire=1 changeHpEstusFlaskRate=0 changeHpEstusFlaskPoint=0 changeHpEstusFlaskCorrectRate=1
+  [700012341]  | effectEndurance=-1 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAttackRate=1 fireAttackPowerRate=1 fireAttackPower=0 fireDiffenceRate=1 fireDiffence=0 lookAtTargetPosOffset=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 cycleOccurrenceSpEffectId=-1 atkOccurrenceSpEffectId=-1 spCategory=0 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 eraseOnBonfireRecover=0 replanningOnFire=0 effectTargetSelfTarget=1 vfxId=-1 accumuOverFireId=-1 accumuUnderFireId=-1 vfxId1=-1 vfxId2=-1 vfxId3=-1 vfxId4=-1 vfxId5=-1 vfxId6=-1 vfxId7=-1 conditionHpRate=-1 dontDeleteOnDead=0 defPlayerDmgCorrectRate_Fire=1 defEnemyDmgCorrectRate_Fire=1 atkPlayerDmgCorrectRate_Fire=1 atkEnemyDmgCorrectRate_Fire=1 changeHpEstusFlaskRate=0 changeHpEstusFlaskPoint=0 changeHpEstusFlaskCorrectRate=1
+  [700012345]  | effectEndurance=10 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAttackRate=1 fireAttackPowerRate=1 fireAttackPower=0 fireDiffenceRate=1 fireDiffence=0 lookAtTargetPosOffset=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 cycleOccurrenceSpEffectId=-1 atkOccurrenceSpEffectId=-1 spCategory=0 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 eraseOnBonfireRecover=0 replanningOnFire=0 effectTargetSelfTarget=1 vfxId=-1 accumuOverFireId=-1 accumuUnderFireId=-1 vfxId1=-1 vfxId2=-1 vfxId3=-1 vfxId4=-1 vfxId5=-1 vfxId6=-1 vfxId7=-1 conditionHpRate=-1 dontDeleteOnDead=0 defPlayerDmgCorrectRate_Fire=1 defEnemyDmgCorrectRate_Fire=1 atkPlayerDmgCorrectRate_Fire=1 atkEnemyDmgCorrectRate_Fire=1 changeHpEstusFlaskRate=0 changeHpEstusFlaskPoint=0 changeHpEstusFlaskCorrectRate=1
+  [700012346]  | effectEndurance=30 motionInterval=0 maxHpRate=1 fireDamageCutRate=1 fireAttackRate=1 fireAttackPowerRate=1 fireAttackPower=0 fireDiffenceRate=1 fireDiffence=0 lookAtTargetPosOffset=0 changeHpRate=0 changeHpPoint=0 replaceSpEffectId=-1 cycleOccurrenceSpEffectId=-1 atkOccurrenceSpEffectId=-1 spCategory=0 stateInfo=0 wepParamChange=0 effectTargetSelf=1 effectTargetFriend=1 effectTargetEnemy=1 noDead=0 fakeTargetIgnoreUndead=0 eraseOnBonfireRecover=0 replanningOnFire=0 effectTargetSelfTarget=1 vfxId=-1 accumuOverFireId=-1 accumuUnderFireId=-1 vfxId1=-1 vfxId2=-1 vfxId3=-1 vfxId4=-1 vfxId5=-1 vfxId6=-1 vfxId7=-1 conditionHpRate=-1 dontDeleteOnDead=0 defPlayerDmgCorrectRate_Fire=1 defEnemyDmgCorrectRate_Fire=1 atkPlayerDmgCorrectRate_Fire=1 atkEnemyDmgCorrectRate_Fire=1 changeHpEstusFlaskRate=0 changeHpEstusFlaskPoint=0 changeHpEstusFlaskCorrectRate=1
+
+# 3e. DS3 SpEffectParam rows named by DS3 NpcParam 123100/123090 (5362 7040 7440 30030 30200 12030) and by c1230 TAE (5450 31 35 30)
+  [30] Paris State (throwing conditions) | conditionHp=-1 effectEndurance=0.1 motionInterval=0 fireDamageCutRate=1 fireAtkPower=0 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurenceSpEffectId=-1 atkOccurenceSpEffectId=-1 spCategory=0 stateInfo=0 effectTargetSelf=1 noDead=0 isFireDamageCancel=0 EffectVfx0=-1 stateSpEffect0=-1 conditionMaxHp=-1 instaDeath=0 subChangeHpRate=0 subHpPoint=0 DeathOccurenceSpEffectId=0
+  [31] Counter damage (puncture) | conditionHp=-1 effectEndurance=0.1 motionInterval=0 fireDamageCutRate=1 fireAtkPower=0 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurenceSpEffectId=-1 atkOccurenceSpEffectId=-1 spCategory=0 stateInfo=110 effectTargetSelf=1 noDead=0 isFireDamageCancel=0 EffectVfx0=-1 stateSpEffect0=-1 conditionMaxHp=-1 instaDeath=0 subChangeHpRate=0 subHpPoint=0 DeathOccurenceSpEffectId=0
+  [35] Throwing invalid state | conditionHp=-1 effectEndurance=0.1 motionInterval=0 fireDamageCutRate=1 fireAtkPower=0 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurenceSpEffectId=-1 atkOccurenceSpEffectId=-1 spCategory=0 stateInfo=0 effectTargetSelf=1 noDead=0 isFireDamageCancel=0 EffectVfx0=-1 stateSpEffect0=-1 conditionMaxHp=-1 instaDeath=0 subChangeHpRate=0 subHpPoint=0 DeathOccurenceSpEffectId=0
+  [5362] Poise Damage Level Changes | conditionHp=-1 effectEndurance=-1 motionInterval=0 fireDamageCutRate=1 fireAtkPower=0 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurenceSpEffectId=-1 atkOccurenceSpEffectId=-1 spCategory=1001 stateInfo=120 effectTargetSelf=1 noDead=0 isFireDamageCancel=0 EffectVfx0=-1 stateSpEffect0=-1 conditionMaxHp=-1 instaDeath=0 subChangeHpRate=0 subHpPoint=0 DeathOccurenceSpEffectId=0
+  [5450] NPC - Wait for Event Processing | conditionHp=-1 effectEndurance=0.1 motionInterval=0 fireDamageCutRate=1 fireAtkPower=0 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurenceSpEffectId=-1 atkOccurenceSpEffectId=-1 spCategory=0 stateInfo=0 effectTargetSelf=1 noDead=0 isFireDamageCancel=0 EffectVfx0=-1 stateSpEffect0=-1 conditionMaxHp=-1 instaDeath=0 subChangeHpRate=0 subHpPoint=0 DeathOccurenceSpEffectId=0
+  [7040] Level Scaling - Cathedral of the Deep | conditionHp=-1 effectEndurance=-1 motionInterval=0 fireDamageCutRate=1 fireAtkPower=0 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurenceSpEffectId=-1 atkOccurenceSpEffectId=-1 spCategory=0 stateInfo=0 effectTargetSelf=1 noDead=0 isFireDamageCancel=0 EffectVfx0=-1 stateSpEffect0=-1 conditionMaxHp=-1 instaDeath=0 subChangeHpRate=0 subHpPoint=0 DeathOccurenceSpEffectId=0
+  [7440] NG+ Scaling - Cathedral of the Deep | conditionHp=-1 effectEndurance=-1 motionInterval=0 fireDamageCutRate=1 fireAtkPower=0 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurenceSpEffectId=-1 atkOccurenceSpEffectId=-1 spCategory=0 stateInfo=0 effectTargetSelf=1 noDead=0 isFireDamageCancel=0 EffectVfx0=-1 stateSpEffect0=-1 conditionMaxHp=-1 instaDeath=0 subChangeHpRate=0 subHpPoint=0 DeathOccurenceSpEffectId=0
+  [12030] City Map Sniper Transparent effect | conditionHp=-1 effectEndurance=-1 motionInterval=0 fireDamageCutRate=1 fireAtkPower=0 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurenceSpEffectId=-1 atkOccurenceSpEffectId=-1 spCategory=1002 stateInfo=8 effectTargetSelf=1 noDead=0 isFireDamageCancel=0 EffectVfx0=50076 stateSpEffect0=-1 conditionMaxHp=-1 instaDeath=0 subChangeHpRate=0 subHpPoint=0 DeathOccurenceSpEffectId=0
+  [30030] NPC: Disable Curse | conditionHp=-1 effectEndurance=-1 motionInterval=0 fireDamageCutRate=1 fireAtkPower=0 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurenceSpEffectId=-1 atkOccurenceSpEffectId=-1 spCategory=0 stateInfo=0 effectTargetSelf=1 noDead=0 isFireDamageCancel=0 EffectVfx0=-1 stateSpEffect0=-1 conditionMaxHp=-1 instaDeath=0 subChangeHpRate=0 subHpPoint=0 DeathOccurenceSpEffectId=0
+  [30200] NPC: Allow Charm | conditionHp=-1 effectEndurance=-1 motionInterval=0 fireDamageCutRate=1 fireAtkPower=0 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurenceSpEffectId=-1 atkOccurenceSpEffectId=-1 spCategory=0 stateInfo=0 effectTargetSelf=1 noDead=0 isFireDamageCancel=0 EffectVfx0=-1 stateSpEffect0=-1 conditionMaxHp=-1 instaDeath=0 subChangeHpRate=0 subHpPoint=0 DeathOccurenceSpEffectId=0
+
+# 3e. DS3 Evangelist bullets (BehaviorParam refType 1 refIds)
+  [1230700] (no row)
+  [1230710] (no row)
+  [1230720] (no row)
+  [1230730] (no row)
+  [1230731] (no row)
+  [1230740] Cathedral Evangelist - Projection Magic
+      atkBullet_Id=2
+      sfxIdBullet=612302
+      sfxIdHit=612303
+      life=10
+      dist=30
+      homingStopRange=0.5
+      initVellocity=4
+      maxVellocity=4
+      minVellocity=4
+      hitRadius=0.3
+      dmgHitRecordLifeTime=2
+      hitBulletId=1230741
+      numShoot=1
+      homingAngle=60
+      lockShootLimitAng=45
+      atkAttribute=4
+      spAttribute=9
+      Material_AttackMaterial=6
+      IsHitDarkForceMagic=1
+      CounterHitType=1
+      IsSpCorrection1=1
+  [1230741] Cathedral Evangelist - ?
+      atkBullet_Id=1230740
+      sfxIdBullet=612302
+      sfxIdHit=612303
+      life=0.5
+      hitRadius=0.5
+      dmgHitRecordLifeTime=1.5
+      spEffectId0=22012
+      numShoot=1
+      isPenetrate=1
+      atkAttribute=4
+      spAttribute=9
+      Material_AttackMaterial=6
+      IsPenetrateMap=1
+      LaunchType=1
+      CounterHitType=1
+      IsSpCorrection1=1
+  [1230750] Cathedral Evangelist - ?
+      atkBullet_Id=2
+      sfxIdBullet=612322
+      sfxIdHit=612323
+      life=10
+      dist=30
+      homingStopRange=0.5
+      initVellocity=4
+      maxVellocity=4
+      minVellocity=4
+      hitRadius=0.3
+      dmgHitRecordLifeTime=2
+      hitBulletId=1230751
+      numShoot=1
+      homingAngle=60
+      lockShootLimitAng=45
+      atkAttribute=4
+      spAttribute=9
+      Material_AttackMaterial=6
+      IsHitDarkForceMagic=1
+      CounterHitType=1
+      IsSpCorrection1=1
+  [1230751] Cathedral Evangelist - ?
+      atkBullet_Id=1230750
+      sfxIdBullet=612322
+      sfxIdHit=612323
+      life=0.5
+      hitRadius=0.5
+      dmgHitRecordLifeTime=1.5
+      spEffectId0=22016
+      numShoot=1
+      isPenetrate=1
+      atkAttribute=4
+      spAttribute=9
+      Material_AttackMaterial=6
+      IsPenetrateMap=1
+      LaunchType=1
+      CounterHitType=1
+      IsSpCorrection1=1
+  [1230900] (no row)
+  [1230910] (no row)
+  [1230920] (no row)
+
+# 3e. DS3 AtkParam_Npc 1230800 (Magic Trigger Range explosion) and 1230070-1230072
+  [1230070] Cathedral Evangelist - Throwing Start technique | AtkPhys=0 AtkMag=0 AtkFire=0 ThrowTypeID=4100 HitSourceType=0 selfTarget=0
+  [1230071] Cathedral Evangelist - Continuous damage during throwing | AtkPhys=0 AtkMag=0 AtkFire=68 ThrowTypeID=0 HitSourceType=0 selfTarget=0
+  [1230072] Cathedral Evangelist - Headed at times continued damage thrown | AtkPhys=0 AtkMag=0 AtkFire=89 ThrowTypeID=0 HitSourceType=0 selfTarget=0
+  [1230800] (no row)
+
+# 6. DS3 Giant Slave SpEffects 5406 12341 12345 12346
+  [5406] Animation ID Offset 3 | conditionHp=-1 effectEndurance=-1 motionInterval=0 fireDamageCutRate=1 fireAtkPower=0 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=3000000 replaceSpEffectId=-1 cycleOccurenceSpEffectId=-1 atkOccurenceSpEffectId=-1 spCategory=100 stateInfo=0 effectTargetSelf=1 noDead=0 isFireDamageCancel=0 EffectVfx0=-1 stateSpEffect0=-1 conditionMaxHp=-1 instaDeath=0 subChangeHpRate=0 subHpPoint=0 DeathOccurenceSpEffectId=0
+  [12341]  | conditionHp=-1 effectEndurance=-1 motionInterval=0 fireDamageCutRate=1 fireAtkPower=0 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurenceSpEffectId=-1 atkOccurenceSpEffectId=-1 spCategory=0 stateInfo=0 effectTargetSelf=1 noDead=0 isFireDamageCancel=0 EffectVfx0=-1 stateSpEffect0=-1 conditionMaxHp=-1 instaDeath=0 subChangeHpRate=0 subHpPoint=0 DeathOccurenceSpEffectId=0
+  [12345]  | conditionHp=-1 effectEndurance=10 motionInterval=0 fireDamageCutRate=1 fireAtkPower=0 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurenceSpEffectId=-1 atkOccurenceSpEffectId=-1 spCategory=0 stateInfo=0 effectTargetSelf=1 noDead=0 isFireDamageCancel=0 EffectVfx0=-1 stateSpEffect0=-1 conditionMaxHp=-1 instaDeath=0 subChangeHpRate=0 subHpPoint=0 DeathOccurenceSpEffectId=0
+  [12346]  | conditionHp=-1 effectEndurance=30 motionInterval=0 fireDamageCutRate=1 fireAtkPower=0 behaviorId=-1 changeHpRate=0 changeHpPoint=0 animIdOffset=-1 replaceSpEffectId=-1 cycleOccurenceSpEffectId=-1 atkOccurenceSpEffectId=-1 spCategory=0 stateInfo=0 effectTargetSelf=1 noDead=0 isFireDamageCancel=0 EffectVfx0=-1 stateSpEffect0=-1 conditionMaxHp=-1 instaDeath=0 subChangeHpRate=0 subHpPoint=0 DeathOccurenceSpEffectId=0
+
+# lead: DS3 behaviours / NpcParam names mentioning self, suicide, explode, burn
+  [7000] Exploding Tal | variationId=0 behaviorJudgeId=0 refType=0 refId=7000
+  [212300800] Cathedral Evangelist Magic Trigger Range explosion | variationId=12300 behaviorJudgeId=800 refType=0 refId=1230800
+  [212300910] Cathedral Evangelist For the city sniper: a spear of fire that explodes | variationId=12300 behaviorJudgeId=910 refType=1 refId=1230910
+  [213200153] Crystal Sage - Crystal Hail - Explosion | variationId=13200 behaviorJudgeId=153 refType=1 refId=1320153
+  [213200160] Crystal Sage - Explosion - Parent | variationId=13200 behaviorJudgeId=160 refType=1 refId=1320160
+  [213200161] Crystal Sage - Explosion - Child | variationId=13200 behaviorJudgeId=161 refType=1 refId=1320161
+  [230200160] Giant Slave Unarmed - Explore action | variationId=30200 behaviorJudgeId=160 refType=0 refId=3020160
+  [230800720] Pilgrim Butterfly high-speed explosion | variationId=30800 behaviorJudgeId=720 refType=1 refId=3080720
+  [251200710] Gundyr - Pus of Man - Caries explosion | variationId=51200 behaviorJudgeId=710 refType=1 refId=5120710
+  [251500740] Aldrich NITs self-centered explosion | variationId=51500 behaviorJudgeId=740 refType=1 refId=5150740
+  [252400200] Irithyll Fire Witch The magic of this flame snake (explosion crawling on the ground) | variationId=52400 behaviorJudgeId=200 refType=1 refId=5240200
+  [252400230] Irithyll Fire Witch Magic Explosion Diffusion (scatter) | variationId=52400 behaviorJudgeId=230 refType=1 refId=5240230
+  [252600500] Yhorm the Giant Explosion - Heatup | variationId=52600 behaviorJudgeId=500 refType=0 refId=5260500
+  [252600510] Yhorm the Giant Explosion - Heatup | variationId=52600 behaviorJudgeId=510 refType=0 refId=5260510
+  [252600600] Yhorm the Giant Explosion - Heatup - Bullet | variationId=52600 behaviorJudgeId=600 refType=1 refId=5260600
+  [252700140] Dancer of the Boreal Valley 3014 explosion | variationId=52700 behaviorJudgeId=140 refType=1 refId=5270140
+  [252700520] Dancer of the Boreal Valley 100_3002 HU Eclipse explosion two-stage warning | variationId=52700 behaviorJudgeId=520 refType=1 refId=5270520
+  [252700521] Dancer of the Boreal Valley 100_3002 HU Eclipse explosion stage explosion | variationId=52700 behaviorJudgeId=521 refType=1 refId=5270521
+  [252700522] Dancer of the Boreal Valley 100_3002 HU caries explosion two-stage caries sword | variationId=52700 behaviorJudgeId=522 refType=0 refId=5270522
+  [299900740] c1070_ explosion -- c1070_çˆ†ç™º | variationId=99900 behaviorJudgeId=740 refType=0 refId=9990740
+  [24801] Greirat of the Undead Settlement - Firelink Shrine | behaviorVariationId=0
+  [25000] Yuria of Londor - Firelink Shrine | behaviorVariationId=0
+  [25100] Hawkwood the Deserter - Firelink Shrine | behaviorVariationId=0
+  [25200] Sirris of the Sunless Realms - Firelink Shrine | behaviorVariationId=0
+  [25204] Sirris of the Sunless Realms - Firelink Shrine | behaviorVariationId=0
+  [25300] Ringfinger Leonhard - Firelink Shrine | behaviorVariationId=0
+  [25401] Orbeck of Vinheim - Firelink Shrine | behaviorVariationId=0
+  [25501] Cornyx of the Great Swamp - Firelink Shrine | behaviorVariationId=0
+  [25601] Karla - Firelink Shrine | behaviorVariationId=0
+  [25701] Irina of Carim - Firelink Shrine | behaviorVariationId=0
+  [25702] Irina of Carim - Firelink Shrine | behaviorVariationId=0
+  [25703] Irina of Carim - Firelink Shrine | behaviorVariationId=0
+  [25801] Eygon of Carim - Firelink Shrine | behaviorVariationId=0
+  [25802] Eygon of Carim - Enemy - Firelink Shrine | behaviorVariationId=0
+  [26001] Anri of Astora - Firelink Shrine | behaviorVariationId=0
+  [26103] Unbreakable Patches - Firelink Shrine | behaviorVariationId=0
+  [26104] Unbreakable Patches - Firelink Shrine | behaviorVariationId=0
+  [26301] Horace the Hushed - Firelink Shrine | behaviorVariationId=0
+  [27300] Sword Master - Hostile - Firelink Shrine | behaviorVariationId=0
+  [100000] Bonfire | behaviorVariationId=0
+  [107006] Skeleton - Firebomb - Catacombs of Carthus | behaviorVariationId=10700
+  [107016] Skeleton - Firebomb - Catacombs of Carthus | behaviorVariationId=10700
+  [107206] Skeleton - Firebomb - Smouldering Lake | behaviorVariationId=10700
+  [107216] Skeleton - Firebomb - Smouldering Lake | behaviorVariationId=10700
+  [110099] Hollow Soldier - Naked - Fireless Shrine | behaviorVariationId=11000
+  [140000] Fire Keeper - Firelink Shrine | behaviorVariationId=14000
+  [140010] Fire Keeper - Firelink Shrine | behaviorVariationId=14000
+  [524000] Irithyll Fire Witch - Irithyll | behaviorVariationId=52400
+
+# 9c. DS3 ItemLotParam rows giving the DS3 Torch 23000000 (player pickups)
+  0 rows match
+
+# 9c. MOD ItemLotParam_map rows giving 24000000 (ER Torch), 82850000 (DS3 Torch look copy), 82380000 (Follower Torch)
+  1 rows match
+  >> hit
+  [900088700] [DS3] (Ariandel) Follower Torch | lotItemId01=82380000 lotItemId02=0 lotItemId03=0 lotItemId04=0 lotItemId05=0 lotItemId06=0 lotItemId07=0 lotItemId08=0 lotItemCategory01=2 lotItemCategory02=0 lotItemCategory03=0 lotItemCategory04=0 lotItemCategory05=0 lotItemCategory06=0 lotItemCategory07=0 lotItemCategory08=0 getItemFlagId=1030290110
+
+# 9c. MOD EquipParamWeapon Torch rows: 24000000 (ER Torch), 82850000, 82380000
+  [24000000] Torch | behaviorVariationId=2400 spEffectBehaviorId0=-1 spEffectBehaviorId1=-1 spEffectBehaviorId2=-1 originEquipWep=24000000 attackBasePhysics=54 attackBaseFire=97 reinforceTypeId=0 wepmotionCategory=21
+  [82380000]  | behaviorVariationId=9147 spEffectBehaviorId0=-1 spEffectBehaviorId1=-1 spEffectBehaviorId2=-1 originEquipWep=82380000 attackBasePhysics=90 attackBaseFire=65 reinforceTypeId=20000 wepmotionCategory=33
+  [82850000]  | behaviorVariationId=2400 spEffectBehaviorId0=-1 spEffectBehaviorId1=-1 spEffectBehaviorId2=-1 originEquipWep=82850000 attackBasePhysics=54 attackBaseFire=97 reinforceTypeId=0 wepmotionCategory=21
+
+# 9c. vanilla ER EquipParamWeapon 24000000
+  [24000000] Torch | behaviorVariationId=2400 spEffectBehaviorId0=-1 spEffectBehaviorId1=-1 spEffectBehaviorId2=-1 attackBasePhysics=54 attackBaseFire=97 reinforceTypeId=0 wepmotionCategory=21
+
+# 9c. DS3 EquipParamWeapon 23000000 / 23010000
+  [23000000] Torch | behaviorVariationId=4900 spEffectBehaviorId0=-1 spEffectBehaviorId1=-1 spEffectBehaviorId2=-1
+  [23010000] Follower Torch | behaviorVariationId=4901 spEffectBehaviorId0=-1 spEffectBehaviorId1=-1 spEffectBehaviorId2=-1

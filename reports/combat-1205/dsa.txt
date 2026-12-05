@@ -1,0 +1,85 @@
+﻿# Dragonslayer Armour (DS3 c3160 -> MOD c7098) and Pilgrim Butterfly (DS3 c3080 -> MOD c7091): TAE entry IDs by section, and the attack numbers DS3's AI scripts name
+# AI: DS3 316000_battle.lua (m30_01/m34_00/m51_00 luabnd, identical) and 308000_battle.lua (m30_01 luabnd); whole numbers 3000-3999 plus 1500/1600/20000 per function (Lua tool on the porter's HksChunk reader). None of 1500/1600/20000 appear.
+
+## c3160 vs c7098 (Dragonslayer Armour)
+   DS3 c3160.tae: 106 entries
+   MOD c7098.tae: 125 entries
+  a000 DS3 (97): 20 30 40 700 1100 1101 1200 1210 1500 1700 2000 2001 2002 2003 2030 2031 2032 2033 2040 2041 2042 2043 2100 2130 3000 3001 3002 3003 3004 3005 3006 3007 3010 3011 3012 3013 3014 3015 3016 3017 3018 3019 3020 3021 3022 3023 3024 3025 3026 3200 3201 3202 3203 5000 5001 5002 5003 5020 5021 5022 5023 5030 5031 5032 5033 6001 7000 7400 8100 8101 8110 8130 8140 8141 8142 8143 8200 8201 8220 8221 8300 8410 8500 8700 8701 8702 8703 9000 9001 9002 9003 9500 10000 10001 11010 11011 20000
+  a000 MOD (87): 20 700 701 1200 1500 1700 1701 1750 2000 2001 2002 2003 2031 2032 2033 2040 2100 3000 3001 3002 3003 3004 3005 3006 3007 3008 3009 3010 3011 3012 3013 3014 3015 3016 3017 3018 3019 3020 3021 3022 3023 3024 3025 3026 3030 3200 3201 3202 3203 5000 5001 5002 5003 5020 5021 5022 5023 5030 5031 5032 5033 6000 6001 7000 7400 8700 9100 9110 9120 9130 9140 9150 9160 9170 9171 9172 9500 10000 10001 11060 11061 12020 20000 20001 20020 30000 30001
+  a000 DS3 entries missing in MOD's a000 (34): 30 40 1100 1101 1210 2030 2041 2042 2043 2130 8100 8101 8110 8130 8140 8141 8142 8143 8200 8201 8220 8221 8300 8410 8500 8701 8702 8703 9000 9001 9002 9003 11010 11011
+  a001 DS3 (9): 3004 3006 3015 3017 3018 3019 3020 3021 3022
+  a001 MOD (38): 20 2000 2001 2002 2003 2100 3000 3001 3003 3004 3005 3006 3007 3009 3010 3012 3013 3014 3015 3016 3019 3020 3030 5000 5001 5002 5003 6000 7000 7400 8700 9500 10000 10001 11060 11061 12020 20000
+  a001 DS3 entries missing in MOD's a001 (4): 3017 3018 3021 3022
+  AI-asked numbers (3000 3001 3002 3003 3004 3005 3006 3007 3010 3011 3012 3013 3015 3016 3017 3018 3019 3020 3021 3022 3023 3025 3026 3200 3201 3202 3203) missing from MOD a000: 
+  AI-asked numbers missing from DS3 a000 too: 
+
+## c3080 vs c7091 (Pilgrim Butterfly)
+   DS3 c3080.tae: 21 entries
+   MOD c7091.tae: 136 entries
+  a000 DS3 (21): 20 2000 3000 3001 3002 3003 7000 7400 9100 9110 9120 9130 9140 9500 10000 10001 20000 20001 20002 30000 30001
+  a000 MOD (69): 20 700 1700 2000 2001 2002 2003 2100 3000 3001 3002 3003 3004 3005 3006 3007 3008 3009 3010 3011 3012 3013 3014 3015 3016 3017 3018 3019 3020 3021 3023 3024 3026 3027 3028 3029 3501 3502 5000 5001 5002 5003 7000 7400 7600 8700 9090 9100 9110 9120 9130 9140 9150 9160 9170 9171 9172 9500 10000 10001 11060 11061 20000 20001 20002 20003 30000 30001 30002
+  a000 DS3 entries missing in MOD's a000 (0): 
+  a001 DS3 (0): 
+  a001 MOD (58): 20 2000 2001 2002 2003 2100 3000 3001 3002 3003 3004 3005 3006 3007 3008 3009 3010 3011 3012 3013 3014 3015 3016 3017 3018 3019 3020 3021 3023 3024 3026 3027 3028 3029 3030 5000 5001 5002 5003 7000 7400 7600 8700 9100 9110 9120 9130 9140 9150 9160 9170 9171 9172 9500 10000 10001 11060 11061
+  a001 DS3 entries missing in MOD's a001 (0): 
+  a002 DS3 (0): 
+  a002 MOD (9): 1800 3009 3026 3031 3032 10000 10001 20010 20011
+  a002 DS3 entries missing in MOD's a002 (0): 
+  AI-asked numbers (3000 3001 3002 3003) missing from MOD a000: 
+  AI-asked numbers missing from DS3 a000 too: 
+
+# DS3 AI script numbers per function
+== m30_01_00_00.luabnd / N:\FDP\data\INTERROOT_win64\script\ai\out\bin\308000_battle.lua
+   fn#3 : 3001 3002 3003  | BlackBatterfly_308000_Act01 BlackBatterfly_308000_Act02 BlackBatterfly_308000_Act03 BlackBatterfly_308000_Act04 BlackBatterfly_308000_Act05 BlackBatterfly_308000_ActAfter_AdjustSpace Common_Battle_Activate
+   fn#4 : 3000  | GOAL_COMMON_ComboTunable_SuccessAngle180 GOAL_COMMON_Wait
+   fn#5 : 3001  | GOAL_COMMON_ComboTunable_SuccessAngle180 GOAL_COMMON_Wait
+   fn#6 : 3002  | GOAL_COMMON_ComboTunable_SuccessAngle180 GOAL_COMMON_Wait
+   ALL: 3000 3001 3002 3003
+== m30_01_00_00.luabnd / N:\FDP\data\INTERROOT_win64\script\ai\out\bin\316000_battle.lua
+   fn#3 : 3000 3001 3003 3004 3005 3006 3015 3019 3021 3023 3007  | DragonGuardianKnight_316000_Act01 DragonGuardianKnight_316000_Act02 DragonGuardianKnight_316000_Act03 DragonGuardianKnight_316000_Act04 DragonGuardianKnight_316000_Act05 DragonGuardianKnight_316000_Act06 DragonGuardianKnight_316000_Act07 DragonGuardianKnight_316000_Act08 DragonGuardianKnight_316000_Act09 DragonGuardianKnight_316000_Act10 DragonGuardianKnight_316000_Act11 DragonGuardianKnight_316000_Act20
+   fn#4 : 3000 3017 3025 3020  | Approach_Act_Flex GOAL_COMMON_AttackTunableSpin GOAL_COMMON_ComboAttackTunableSpin GOAL_COMMON_ComboFinal GOAL_COMMON_ComboRepeat GOAL_COMMON_ComboRepeat_SuccessAngle180
+   fn#5 : 3001 3003 3002 3017 3018 3019 3020  | GOAL_COMMON_ComboAttackTunableSpin GOAL_COMMON_ComboRepeat GOAL_COMMON_ComboFinal GOAL_COMMON_ComboRepeat_SuccessAngle180 Approach_Act_Flex
+   fn#6 : 3004 3018  | Approach_Act_Flex GOAL_COMMON_AttackTunableSpin GOAL_COMMON_ComboAttackTunableSpin GOAL_COMMON_ComboFinal
+   fn#7 : 3005  | GOAL_COMMON_AttackTunableSpin
+   fn#8 : 3006  | GOAL_COMMON_AttackTunableSpin
+   fn#9 : 3015  | Approach_Act_Flex GOAL_COMMON_AttackTunableSpin
+   fn#11 : 3019 3020 3025 3017  | Approach_Act_Flex GOAL_COMMON_ComboAttackTunableSpin GOAL_COMMON_ComboFinal GOAL_COMMON_ComboRepeat GOAL_COMMON_ComboRepeat_SuccessAngle180
+   fn#12 : 3021  | GOAL_COMMON_AttackTunableSpin
+   fn#13 : 3023  | Approach_Act_Flex GOAL_COMMON_AttackTunableSpin
+   fn#14 : 3007  | GOAL_COMMON_AttackTunableSpin
+   fn#18 : 3015  | GOAL_COMMON_LeaveTarget DragonGuardianKnight_316000_Act07 GOAL_COMMON_AttackTunableSpin
+   fn#23 : 3022 3026 3023 3017 3016 3011 3012 3013 3010  | GOAL_COMMON_AttackTunableSpin GOAL_COMMON_ComboRepeat_SuccessAngle180 GOAL_COMMON_ApproachTarget GetSpecialEffectActivateInterruptType GOAL_COMMON_ComboFinal GOAL_COMMON_ComboRepeat DragonGuardianKnight_316000_Act07
+   fn#25 : 3200 3201 3202 3203  | GOAL_COMMON_ComboRepeat_SuccessAngle180
+   ALL: 3000 3001 3002 3003 3004 3005 3006 3007 3010 3011 3012 3013 3015 3016 3017 3018 3019 3020 3021 3022 3023 3025 3026 3200 3201 3202 3203
+== m34_00_00_00.luabnd / N:\FDP\data\INTERROOT_win64\script\ai\out\bin\316000_battle.lua
+   fn#3 : 3000 3001 3003 3004 3005 3006 3015 3019 3021 3023 3007  | DragonGuardianKnight_316000_Act01 DragonGuardianKnight_316000_Act02 DragonGuardianKnight_316000_Act03 DragonGuardianKnight_316000_Act04 DragonGuardianKnight_316000_Act05 DragonGuardianKnight_316000_Act06 DragonGuardianKnight_316000_Act07 DragonGuardianKnight_316000_Act08 DragonGuardianKnight_316000_Act09 DragonGuardianKnight_316000_Act10 DragonGuardianKnight_316000_Act11 DragonGuardianKnight_316000_Act20
+   fn#4 : 3000 3017 3025 3020  | Approach_Act_Flex GOAL_COMMON_AttackTunableSpin GOAL_COMMON_ComboAttackTunableSpin GOAL_COMMON_ComboFinal GOAL_COMMON_ComboRepeat GOAL_COMMON_ComboRepeat_SuccessAngle180
+   fn#5 : 3001 3003 3002 3017 3018 3019 3020  | GOAL_COMMON_ComboAttackTunableSpin GOAL_COMMON_ComboRepeat GOAL_COMMON_ComboFinal GOAL_COMMON_ComboRepeat_SuccessAngle180 Approach_Act_Flex
+   fn#6 : 3004 3018  | Approach_Act_Flex GOAL_COMMON_AttackTunableSpin GOAL_COMMON_ComboAttackTunableSpin GOAL_COMMON_ComboFinal
+   fn#7 : 3005  | GOAL_COMMON_AttackTunableSpin
+   fn#8 : 3006  | GOAL_COMMON_AttackTunableSpin
+   fn#9 : 3015  | Approach_Act_Flex GOAL_COMMON_AttackTunableSpin
+   fn#11 : 3019 3020 3025 3017  | Approach_Act_Flex GOAL_COMMON_ComboAttackTunableSpin GOAL_COMMON_ComboFinal GOAL_COMMON_ComboRepeat GOAL_COMMON_ComboRepeat_SuccessAngle180
+   fn#12 : 3021  | GOAL_COMMON_AttackTunableSpin
+   fn#13 : 3023  | Approach_Act_Flex GOAL_COMMON_AttackTunableSpin
+   fn#14 : 3007  | GOAL_COMMON_AttackTunableSpin
+   fn#18 : 3015  | GOAL_COMMON_LeaveTarget DragonGuardianKnight_316000_Act07 GOAL_COMMON_AttackTunableSpin
+   fn#23 : 3022 3026 3023 3017 3016 3011 3012 3013 3010  | GOAL_COMMON_AttackTunableSpin GOAL_COMMON_ComboRepeat_SuccessAngle180 GOAL_COMMON_ApproachTarget GetSpecialEffectActivateInterruptType GOAL_COMMON_ComboFinal GOAL_COMMON_ComboRepeat DragonGuardianKnight_316000_Act07
+   fn#25 : 3200 3201 3202 3203  | GOAL_COMMON_ComboRepeat_SuccessAngle180
+   ALL: 3000 3001 3002 3003 3004 3005 3006 3007 3010 3011 3012 3013 3015 3016 3017 3018 3019 3020 3021 3022 3023 3025 3026 3200 3201 3202 3203
+== m51_00_00_00.luabnd / N:\FDP\data\INTERROOT_win64\script\ai\out\bin\316000_battle.lua
+   fn#3 : 3000 3001 3003 3004 3005 3006 3015 3019 3021 3023 3007  | DragonGuardianKnight_316000_Act01 DragonGuardianKnight_316000_Act02 DragonGuardianKnight_316000_Act03 DragonGuardianKnight_316000_Act04 DragonGuardianKnight_316000_Act05 DragonGuardianKnight_316000_Act06 DragonGuardianKnight_316000_Act07 DragonGuardianKnight_316000_Act08 DragonGuardianKnight_316000_Act09 DragonGuardianKnight_316000_Act10 DragonGuardianKnight_316000_Act11 DragonGuardianKnight_316000_Act20
+   fn#4 : 3000 3017 3025 3020  | Approach_Act_Flex GOAL_COMMON_AttackTunableSpin GOAL_COMMON_ComboAttackTunableSpin GOAL_COMMON_ComboFinal GOAL_COMMON_ComboRepeat GOAL_COMMON_ComboRepeat_SuccessAngle180
+   fn#5 : 3001 3003 3002 3017 3018 3019 3020  | GOAL_COMMON_ComboAttackTunableSpin GOAL_COMMON_ComboRepeat GOAL_COMMON_ComboFinal GOAL_COMMON_ComboRepeat_SuccessAngle180 Approach_Act_Flex
+   fn#6 : 3004 3018  | Approach_Act_Flex GOAL_COMMON_AttackTunableSpin GOAL_COMMON_ComboAttackTunableSpin GOAL_COMMON_ComboFinal
+   fn#7 : 3005  | GOAL_COMMON_AttackTunableSpin
+   fn#8 : 3006  | GOAL_COMMON_AttackTunableSpin
+   fn#9 : 3015  | Approach_Act_Flex GOAL_COMMON_AttackTunableSpin
+   fn#11 : 3019 3020 3025 3017  | Approach_Act_Flex GOAL_COMMON_ComboAttackTunableSpin GOAL_COMMON_ComboFinal GOAL_COMMON_ComboRepeat GOAL_COMMON_ComboRepeat_SuccessAngle180
+   fn#12 : 3021  | GOAL_COMMON_AttackTunableSpin
+   fn#13 : 3023  | Approach_Act_Flex GOAL_COMMON_AttackTunableSpin
+   fn#14 : 3007  | GOAL_COMMON_AttackTunableSpin
+   fn#18 : 3015  | GOAL_COMMON_LeaveTarget DragonGuardianKnight_316000_Act07 GOAL_COMMON_AttackTunableSpin
+   fn#23 : 3022 3026 3023 3017 3016 3011 3012 3013 3010  | GOAL_COMMON_AttackTunableSpin GOAL_COMMON_ComboRepeat_SuccessAngle180 GOAL_COMMON_ApproachTarget GetSpecialEffectActivateInterruptType GOAL_COMMON_ComboFinal GOAL_COMMON_ComboRepeat DragonGuardianKnight_316000_Act07
+   fn#25 : 3200 3201 3202 3203  | GOAL_COMMON_ComboRepeat_SuccessAngle180
+   ALL: 3000 3001 3002 3003 3004 3005 3006 3007 3010 3011 3012 3013 3015 3016 3017 3018 3019 3020 3021 3022 3023 3025 3026 3200 3201 3202 3203

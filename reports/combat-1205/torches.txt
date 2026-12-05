@@ -1,0 +1,126 @@
+﻿# Torches (read-only; ParamDump tool). Behaviour rows are matched by BehaviorParam variationId/behaviorJudgeId: DS3 NpcParam behaviorVariationId -> its judges; the MOD row is the ported NpcParam (enemy-drops.tsv 'npc' lines) and the same judge under its variation.
+# Summary
+#  (a) DS3 NpcParam rows named 'Torch': only Farron Follower 600000-600005 (variation 60000 -> MOD 71320000 variation 71320): 10 of 43 attacks carry fire; every ported copy keeps atkFire (see lines below).
+#      Peasant Hollow c1240 (variation 12400) and Hollow Manservant c1260 (variation 12600): DS3's BehaviorParam/AtkParam_Npc give them NO fire attacks at all (0 of 38 / 0 of 36 attacks have atkFire>0), so DS3's torch burn for them does not come from AtkParam_Npc atkFire (no DS3 BehaviorParam row is named after a torch for them either).
+#  (b) DS3 AtkParam_Npc rows with atkFire>0: 781 of 4198; 575 are named by a ported enemy's behaviour (judge-matched) and all 575 ported copies keep atkFire>0. MOD AtkParam_Npc rows with atkFire>0: 1970 of 16583.
+#  (c) No DS3 ItemLotParam row gives the DS3 Torch 23000000. weapons-plan.json: DS3 Torch 23000000 -> 82850000 status 'look' (template ER Torch 24000000), Follower Torch 23010000 -> 82380000 'port' (template Mace). MOD ItemLotParam_map 900088700 gives Follower Torch 82380000 (only torch in any MOD map lot; none give 24000000 or 82850000).
+#      MOD EquipParamWeapon 24000000 Torch: attackBasePhysics 54, attackBaseFire 97, spEffectBehaviorId0-2 -1/-1/-1 (= vanilla). 82850000: 54/97, -1s, behaviorVariationId 2400. 82380000 Follower Torch: 90/65, -1s, behaviorVariationId 9147, reinforceTypeId 20000.
+
+# 9a. Torch carriers: DS3 NpcParam rows named Torch, and c1240/c1260 rows; fire attacks DS3 vs ported
+  DS3 NpcParam 600000,600001,600002,600003,600005 (Farron Follower - Torch - Ariandel) variation 60000 -> MOD NpcParam 71320000 variation 71320
+    judge 10: DS3 beh[260000010] Farron Follower -> atk[6000010] Farron Follower - atkPhys=59 atkFire=123 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 10: MOD beh[271320010] -> atk[6000010] Farron Follower - atkPhys=59 atkFire=123 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    judge 20: DS3 beh[260000020] Farron Follower -> atk[6000020] Farron Follower - atkPhys=59 atkFire=123 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 20: MOD beh[271320020] -> atk[6000020] Farron Follower - atkPhys=59 atkFire=123 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    judge 30: DS3 beh[260000030] Farron Follower -> atk[6000030] Farron Follower - atkPhys=59 atkFire=136 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 30: MOD beh[271320030] -> atk[6000030] Farron Follower - atkPhys=59 atkFire=136 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    judge 40: DS3 beh[260000040] Farron Follower -> atk[6000040] Farron Follower - atkPhys=59 atkFire=154 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 40: MOD beh[271320040] -> atk[6000040] Farron Follower - atkPhys=59 atkFire=154 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    judge 150: DS3 beh[260000150] Farron Follower -> atk[6000150] Farron Follower - atkPhys=59 atkFire=129 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 150: MOD beh[271320150] -> atk[6000150] Farron Follower - atkPhys=59 atkFire=129 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    judge 160: DS3 beh[260000160] Farron Follower -> atk[6000160] Farron Follower - atkPhys=59 atkFire=129 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 160: MOD beh[271320160] -> atk[6000160] Farron Follower - atkPhys=59 atkFire=129 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    judge 201: DS3 beh[260000201] Farron Follower -> atk[6000201] Farron Follower - atkPhys=59 atkFire=116 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 201: MOD beh[271320201] -> atk[6000201] Farron Follower - atkPhys=59 atkFire=116 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    judge 210: DS3 beh[260000210] Farron Follower -> atk[6000210] Farron Follower - atkPhys=59 atkFire=148 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 210: MOD beh[271320210] -> atk[6000210] Farron Follower - atkPhys=59 atkFire=148 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    judge 220: DS3 beh[260000220] Farron Follower -> atk[6000220] Farron Follower - atkPhys=59 atkFire=129 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 220: MOD beh[271320220] -> atk[6000220] Farron Follower - atkPhys=59 atkFire=129 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    judge 230: DS3 beh[260000230] Farron Follower -> atk[6000230] Farron Follower - atkPhys=59 atkFire=129 atkFireCorrection=0 spEffectId0-4=,,,,
+    judge 230: MOD beh[271320230] -> atk[6000230] Farron Follower - atkPhys=59 atkFire=129 atkFireCorrection=0 spEffectId0-4=-1,-1,-1,-1,-1
+    10 attacks with fire (of 43 attacks)
+  DS3 NpcParam 124000,124009,124010,124011,124018,124019,124020,124029,124030,124039,124040,124049,124100,124110,124111,124120,124130,124140,124150 (Peasant Hollow - Axe - Undead Settlement) variation 12400 -> MOD NpcParam 70210000 variation 70210
+    0 attacks with fire (of 38 attacks)
+  DS3 NpcParam 126000,126001,126010,126101 (Hollow Manservant - Saw with Board - Undead Settlement) variation 12600 -> MOD NpcParam 70240000 variation 70240
+    0 attacks with fire (of 36 attacks)
+
+# 9b. Fire attacks overall
+  DS3 AtkParam_Npc rows with atkFire>0: 781 of 4198
+  of those, named by a ported enemy's behaviour (judge-matched): 575; their ported copies: 575 keep atkFire>0, 0 have none
+  ported copies with no fire: 
+  MOD AtkParam_Npc rows with atkFire>0 in all: 1970 of 16583
+
+
+# 9c. DS3 ItemLotParam rows giving the DS3 Torch 23000000 (player pickups)
+  0 rows match
+
+# 9c. MOD ItemLotParam_map rows giving 24000000 (ER Torch), 82850000 (DS3 Torch look copy), 82380000 (Follower Torch)
+  1 rows match
+  >> hit
+  [900088700] [DS3] (Ariandel) Follower Torch | lotItemId01=82380000 lotItemId02=0 lotItemId03=0 lotItemId04=0 lotItemId05=0 lotItemId06=0 lotItemId07=0 lotItemId08=0 lotItemCategory01=2 lotItemCategory02=0 lotItemCategory03=0 lotItemCategory04=0 lotItemCategory05=0 lotItemCategory06=0 lotItemCategory07=0 lotItemCategory08=0 getItemFlagId=1030290110
+
+# 9c. MOD EquipParamWeapon Torch rows: 24000000 (ER Torch), 82850000, 82380000
+  [24000000] Torch | behaviorVariationId=2400 spEffectBehaviorId0=-1 spEffectBehaviorId1=-1 spEffectBehaviorId2=-1 originEquipWep=24000000 attackBasePhysics=54 attackBaseFire=97 reinforceTypeId=0 wepmotionCategory=21
+  [82380000]  | behaviorVariationId=9147 spEffectBehaviorId0=-1 spEffectBehaviorId1=-1 spEffectBehaviorId2=-1 originEquipWep=82380000 attackBasePhysics=90 attackBaseFire=65 reinforceTypeId=20000 wepmotionCategory=33
+  [82850000]  | behaviorVariationId=2400 spEffectBehaviorId0=-1 spEffectBehaviorId1=-1 spEffectBehaviorId2=-1 originEquipWep=82850000 attackBasePhysics=54 attackBaseFire=97 reinforceTypeId=0 wepmotionCategory=21
+
+# 9c. vanilla ER EquipParamWeapon 24000000
+  [24000000] Torch | behaviorVariationId=2400 spEffectBehaviorId0=-1 spEffectBehaviorId1=-1 spEffectBehaviorId2=-1 attackBasePhysics=54 attackBaseFire=97 reinforceTypeId=0 wepmotionCategory=21
+
+# 9c. DS3 EquipParamWeapon 23000000 / 23010000
+  [23000000] Torch | behaviorVariationId=4900 spEffectBehaviorId0=-1 spEffectBehaviorId1=-1 spEffectBehaviorId2=-1
+  [23010000] Follower Torch | behaviorVariationId=4901 spEffectBehaviorId0=-1 spEffectBehaviorId1=-1 spEffectBehaviorId2=-1
+
+# DS3 BehaviorParam rows whose name mentions fire/torch (context)
+
+# 9a-extra. DS3 BehaviorParam rows whose name mentions a torch, and their attack rows
+  [50] Bonfire effect | variationId=0 behaviorJudgeId=0 refType=1 refId=50
+  [1020] Irithyll Fire Witch Torches | variationId=52400 behaviorJudgeId=100 refType=1 refId=5240100
+  [5870] Material - Fire | variationId=0 behaviorJudgeId=0 refType=0 refId=5870
+  [210700230] Skeleton Bow Fire | variationId=10700 behaviorJudgeId=230 refType=1 refId=1070230
+  [212300720] Cathedral Evangelist Medium/short distance magic: Fireball | variationId=12300 behaviorJudgeId=720 refType=1 refId=1230720
+  [212300910] Cathedral Evangelist For the city sniper: a spear of fire that explodes | variationId=12300 behaviorJudgeId=910 refType=1 refId=1230910
+  [212500700] Cathedral Grave Warden fire-blowing | variationId=12500 behaviorJudgeId=700 refType=1 refId=1250700
+  [221800200] Rosaria Maggot Fire spreading | variationId=21800 behaviorJudgeId=200 refType=1 refId=2180200
+  [221900150] Gargoyle Light - Fire attack from above weapon | variationId=21900 behaviorJudgeId=150 refType=0 refId=2190150
+  [221900151] Gargoyle Light - Fire attack from the sky body | variationId=21900 behaviorJudgeId=151 refType=0 refId=2190151
+  [221900700] Gargoyle Light - Saigi: Fire Bullets | variationId=21900 behaviorJudgeId=700 refType=1 refId=2190700
+  [221900705] Gargoyle Light - Additional Saigi: Fire bullets | variationId=21900 behaviorJudgeId=705 refType=1 refId=2190705
+  [221900706] Gargoyle Light - Whack Fall: Fire bullets | variationId=21900 behaviorJudgeId=706 refType=1 refId=2190706
+  [221900710] Gargoyle Light - Slams: Fire spray | variationId=21900 behaviorJudgeId=710 refType=1 refId=2190710
+  [221900711] Gargoyle Light - slams: Fire splashes then | variationId=21900 behaviorJudgeId=711 refType=1 refId=2190711
+  [221900720] Gargoyle Light - Guard Posture: Fire Spray (Large) | variationId=21900 behaviorJudgeId=720 refType=1 refId=2190720
+  [221900721] Gargoyle Light - Guard Posture: Fire Spray (Large) right | variationId=21900 behaviorJudgeId=721 refType=1 refId=2190721
+  [221900722] Gargoyle Light - Guard Posture: Fire Spray (Large) left | variationId=21900 behaviorJudgeId=722 refType=1 refId=2190722
+  [221900730] Gargoyle Light - Fire attack from above | variationId=21900 behaviorJudgeId=730 refType=1 refId=2190730
+  [222300910] Jailer Diffuse Spear of Fire (pointer) | variationId=22300 behaviorJudgeId=910 refType=1 refId=2230910
+  [230700700] Demon Cleric The Fire ball of chaos | variationId=30700 behaviorJudgeId=700 refType=1 refId=3070700
+  [230700710] Demon Cleric Chaos Fireball (second) | variationId=30700 behaviorJudgeId=710 refType=1 refId=3070710
+  [231400670] Ancient Wyvern Event: Bonfire Breath (All) | variationId=31400 behaviorJudgeId=670 refType=0 refId=3140670
+  [231400671] Ancient Wyvern Event: Bonfire (Breath _ â‘ ) | variationId=31400 behaviorJudgeId=671 refType=0 refId=3140671
+  [231400672] Ancient Wyvern Event: Bonfire (Breath _ â‘¡) | variationId=31400 behaviorJudgeId=672 refType=0 refId=3140672
+  [231400673] Ancient Wyvern Event: Bonfire (Breath _ â‘¢) | variationId=31400 behaviorJudgeId=673 refType=0 refId=3140673
+  [231400674] Ancient Wyvern Event: Bonfire (Breath _ â‘£) | variationId=31400 behaviorJudgeId=674 refType=0 refId=3140674
+  [231400675] Ancient Wyvern Event: Bonfire (Breath _ â‘¤) | variationId=31400 behaviorJudgeId=675 refType=0 refId=3140675
+  [231400676] Ancient Wyvern Event: Bonfire (Breath _ â‘¥) | variationId=31400 behaviorJudgeId=676 refType=0 refId=3140676
+  [231400677] Ancient Wyvern Event: Bonfire Breath (judgment per ground) | variationId=31400 behaviorJudgeId=677 refType=1 refId=3140677
+  [231400678] Ancient Wyvern Event: Bonfire Breath (ground _ per judgment Large _ decal) | variationId=31400 behaviorJudgeId=678 refType=1 refId=3140678
+  [252200700] Deacon of the Deep Fireball | variationId=52200 behaviorJudgeId=700 refType=1 refId=5220700
+  [252210700] Deacon of the Deep Fat Deacon - Fireball | variationId=52210 behaviorJudgeId=700 refType=1 refId=5221700
+  [252220700] Deacon of the Deep Tall Deacon - Fireball | variationId=52220 behaviorJudgeId=700 refType=1 refId=5222700
+  [252230700] Deacon of the Deep Deacon - Fireball | variationId=52230 behaviorJudgeId=700 refType=1 refId=5223700
+  [252400100] Irithyll Fire Witch Torch Always damage | variationId=52400 behaviorJudgeId=100 refType=1 refId=5240100
+  [252400110] Irithyll Fire Witch Torch Floor Stain | variationId=52400 behaviorJudgeId=110 refType=1 refId=5240110
+  [252400200] Irithyll Fire Witch The magic of this flame snake (explosion crawling on the ground) | variationId=52400 behaviorJudgeId=200 refType=1 refId=5240200
+  [252400210] Irithyll Fire Witch Magic Rising Fire dragon (rising pillar) | variationId=52400 behaviorJudgeId=210 refType=1 refId=5240210
+  [252400220] Irithyll Fire Witch Magic Slow Fire (slow-induced bullets) | variationId=52400 behaviorJudgeId=220 refType=1 refId=5240220
+  [252400225] Irithyll Fire Witch | variationId=52400 behaviorJudgeId=225 refType=1 refId=5240225
+  [252400230] Irithyll Fire Witch Magic Explosion Diffusion (scatter) | variationId=52400 behaviorJudgeId=230 refType=1 refId=5240230
+  [252400240] Irithyll Fire Witch Magic Reserve | variationId=52400 behaviorJudgeId=240 refType=1 refId=5240240
+  [252400250] Irithyll Fire Witch Magic Reserve | variationId=52400 behaviorJudgeId=250 refType=1 refId=5240250
+  [252400300] Irithyll Fire Witch Moonlight: grasping stab thrust (throwing transition) | variationId=52400 behaviorJudgeId=300 refType=0 refId=5240300
+  [252400301] Irithyll Fire Witch Gripping Sting (burning damage) | variationId=52400 behaviorJudgeId=301 refType=0 refId=5240301
+  [252400302] Irithyll Fire Witch Grab stab thrust (knocked back against damage) | variationId=52400 behaviorJudgeId=302 refType=0 refId=5240302
+  [252400310] Irithyll Fire Witch Swirling attack | variationId=52400 behaviorJudgeId=310 refType=0 refId=5240310
+  [252400320] Irithyll Fire Witch Attack 1 | variationId=52400 behaviorJudgeId=320 refType=0 refId=5240320
+  [252400330] Irithyll Fire Witch Attack 2 | variationId=52400 behaviorJudgeId=330 refType=0 refId=5240330
+  [252400340] Irithyll Fire Witch Attack 3 | variationId=52400 behaviorJudgeId=340 refType=0 refId=5240340
+  [252700511] Dancer of the Boreal Valley 100_3001 HU slams attack two-tiered fire sword | variationId=52700 behaviorJudgeId=511 refType=0 refId=5270511
+  [252700571] Dancer of the Boreal Valley 100_3007 HU throwing Fire Sword | variationId=52700 behaviorJudgeId=571 refType=0 refId=5270571
+
+# 9a-extra. DS3 NpcParam rows whose name mentions a torch
+  [600000] Farron Follower - Torch - Ariandel | behaviorVariationId=60000
+  [600001] Farron Follower - Torch - Ariandel | behaviorVariationId=60000
+  [600002] Farron Follower - Torch - Ariandel | behaviorVariationId=60000
+  [600003] Farron Follower - Torch - Ariandel | behaviorVariationId=60000
+  [600005] Farron Follower - Torch - Ariandel | behaviorVariationId=60000

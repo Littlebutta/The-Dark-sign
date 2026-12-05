@@ -1,0 +1,57 @@
+﻿# DS3 action\script\c1230.hks: every function with its constants (Hks tool on the porter's BehaviourScript reader; compiled Havok Lua, numbers are big-endian floats)
+fn#1 (main chunk): "Event20000_onUpdate" "Event20001_onUpdate" "Event20002_onUpdate" "Event20003_onUpdate" "Event20004_onUpdate" "Event20005_onUpdate" "Event20006_onUpdate" "Event20007_onUpdate" "Event20008_onUpdate" "Event20009_onUpdate" "Event20010_onUpdate" "Event20011_onUpdate" "Event20012_onUpdate" "Event20013_onUpdate" "Event20014_onUpdate" "Event20015_onUpdate" "Event20016_onUpdate" "Event20017_onUpdate" "Event20018_onUpdate" "Event20019_onUpdate" "Event30000_onUpdate" "Event30001_onUpdate" "Event30002_onUpdate" "Event30003_onUpdate" "Event30004_onUpdate" "Event30005_onUpdate" "global" "dummy" t0: t0: "__index" "setmetatable" t0: t0: "_G" t0: t0:
+fn#2 Event20000_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#3 Event20001_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#4 Event20002_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#5 Event20003_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#6 Event20004_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#7 Event20005_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#8 Event20006_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#9 Event20007_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#10 Event20008_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#11 Event20009_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#12 Event20010_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#13 Event20011_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#14 Event20012_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#15 Event20013_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#16 Event20014_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#17 Event20015_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#18 Event20016_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#19 Event20017_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#20 Event20018_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#21 Event20019_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0: "env" t0: t0: "アニメ終了か" 1 "Fire" t0: t0: "W_Idle"
+fn#22 Event30000_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0:
+fn#23 Event30001_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0:
+fn#24 Event30002_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0:
+fn#25 Event30003_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0:
+fn#26 Event30004_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0:
+fn#27 Event30005_onUpdate: "EventCommonFunction" t0: t0: "TRUE" t0: t0:
+fn#28 dummy: 
+fn#29 (anon): "dummy" t0: t0:
+
+# enemy-diag hks (scripted-state hand-overs) on the same file
+== D:\The Dark sign\TheDarkSign\Work\extract\DS3\action\script\c1230.hks: 11219 bytes, 29 functions, 26 Event states, writes back byte for byte
+   Event30000_onUpdate: (no hand-over)
+   Event30001_onUpdate: (no hand-over)
+   Event30002_onUpdate: (no hand-over)
+   Event30003_onUpdate: (no hand-over)
+   Event30004_onUpdate: (no hand-over)
+   Event30005_onUpdate: (no hand-over)
+
+# DS3 c9997.hks: SpEffect numbers set by c1230's TAE (5450 31 35 30), its NpcParam rows (5362 7040 7440 30030 30200 12030) and its bullets (22012 22016)
+# (a) constants the main chunk assigns one of those numbers to (NAME = number), as read from the constant table order
+  5450 : 
+  31 : 
+  35 : 
+  30 : SP_EFFECT_ENABLE_PARRY_THROW
+  5362 : 
+  7040 : 
+  7440 : 
+  30030 : 
+  30200 : 
+  12030 : 
+  22012 : 
+  22016 : 
+# (b) functions whose constant table holds one of those numbers directly
+# (c) functions naming the constants found in (a)
+  SP_EFFECT_ENABLE_PARRY_THROW used in: fn#377 Damage_Update

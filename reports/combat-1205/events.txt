@@ -1,0 +1,252 @@
+﻿# Converted (MOD) event scripts vs DS3 originals. EvDump (night-1129 tool: SoulsFormats EMEVD + DarkScript3 EMEDF names). Columns: event, #instruction, bank[id], name, args, parameter substitutions (X<src>_<len>->@<target>).
+# DS3 -> MOD event IDs (Mods\ER\darksign_flags.tsv): 13015810->1030295120, 13015811->1030295121, 13015812->1030295122 (DS3 m30_01 -> MOD m45_03_00_00.emevd.dcx); 13505310->1030295281, 13505311->1030295282 (DS3 m35_00 -> MOD m45_05_00_00.emevd.dcx)
+
+## MOD 1030295120 (DS3 13015810) in m45_03_00_00
+1030295120	#0	2004[1]	Set Character AI State	Entity ID=45030800, Disabled/Enabled=0	
+1030295120	#1	2004[5]	Change Character Enable State	Character Entity ID=45030800, Disabled/Enabled=0	
+1030295120	#2	1001[0]	WAIT Fixed Time (Seconds)	Time (Seconds)=0f	
+1030295120	#3	2004[10]	Set Character Gravity	Entity ID=45030800, Disabled/Enabled=0	
+1030295120	#4	2004[10]	Set Character Gravity	Entity ID=45030801, Disabled/Enabled=0	
+1030295120	#5	2004[31]	Set Character MapHit	Entity ID=45030801, Disabled=1	
+1030295120	#6	2004[10]	Set Character Gravity	Entity ID=45030802, Disabled/Enabled=0	
+1030295120	#7	2004[31]	Set Character MapHit	Entity ID=45030802, Disabled=1	
+1030295120	#8	2004[1]	Set Character AI State	Entity ID=45030801, Disabled/Enabled=0	
+1030295120	#9	2004[5]	Change Character Enable State	Character Entity ID=45030801, Disabled/Enabled=0	
+1030295120	#10	1001[0]	WAIT Fixed Time (Seconds)	Time (Seconds)=0f	
+1030295120	#11	2004[1]	Set Character AI State	Entity ID=45030802, Disabled/Enabled=0	
+1030295120	#12	2004[5]	Change Character Enable State	Character Entity ID=45030802, Disabled/Enabled=0	
+1030295120	#13	1001[0]	WAIT Fixed Time (Seconds)	Time (Seconds)=0f	
+1030295120	#14	1003[2]	END IF Event Flag	Execution End Type=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=1030297273	
+1030295120	#15	2004[5]	Change Character Enable State	Character Entity ID=45030800, Disabled/Enabled=1	
+1030295120	#16	2004[5]	Change Character Enable State	Character Entity ID=45030801, Disabled/Enabled=1	
+1030295120	#17	1001[0]	WAIT Fixed Time (Seconds)	Time (Seconds)=0f	
+1030295120	#18	2004[5]	Change Character Enable State	Character Entity ID=45030802, Disabled/Enabled=1	
+1030295120	#19	1001[0]	WAIT Fixed Time (Seconds)	Time (Seconds)=0f	
+1030295120	#20	1003[101]	GOTO IF Event Flag	Label=0, Desired Flag State=1, Target Event Flag Type=2, Target Event Flag ID=0	
+1030295120	#21	2003[18]	Force Animation Playback	Entity ID=45030800, Animation ID=700, Should Loop=1, Should Wait For Completion=0, Ignore Wait For Transition=0, Comparison Type=0, Number of Target Characters=1f	
+1030295120	#22	3[0]	IF Event Flag	Result Condition Group=1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=1030295117	
+1030295120	#23	3[2]	IF In/Outside Area	Result Condition Group=1, Desired State=1, Target Entity ID=10000, Area Entity ID=45032830, Number of Target Characters=1	
+1030295120	#24	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=1	
+1030295120	#25	1001[0]	WAIT Fixed Time (Seconds)	Time (Seconds)=2f	
+1030295120	#26	2003[18]	Force Animation Playback	Entity ID=45030800, Animation ID=1700, Should Loop=0, Should Wait For Completion=0, Ignore Wait For Transition=0, Comparison Type=0, Number of Target Characters=1f	
+1030295120	#27	1014[0]	Label 0		
+1030295120	#28	2004[10]	Set Character Gravity	Entity ID=45030800, Disabled/Enabled=1	
+1030295120	#29	1001[0]	WAIT Fixed Time (Seconds)	Time (Seconds)=0f	
+1030295120	#30	2004[1]	Set Character AI State	Entity ID=45030800, Disabled/Enabled=1	
+1030295120	#31	2004[34]	Set Network Update Rate	Entity ID=45030800, Use Fixed Frequency=1, Update Frequency=0	
+1030295120	#32	2009[4]	Activate Multiplayer-dependant Buffs	Entity ID=45030800	
+1030295120	#33	2009[4]	Activate Multiplayer-dependant Buffs	Entity ID=45030801	
+1030295120	#34	2009[4]	Activate Multiplayer-dependant Buffs	Entity ID=45030802	
+1030295120	#35	1003[203]	SKIP IF Map Has Permission To Update	Number Of Skipped Lines=3, Has Permission=0, Unknown=0, Area ID=0, Block ID=0, Region ID=0, Index ID=0	
+1030295120	#36	2004[28]	Set Network Update Authority	Entity ID=45030800, Authority Level=4095	
+1030295120	#37	2004[28]	Set Network Update Authority	Entity ID=45030801, Authority Level=4095	
+1030295120	#38	2004[28]	Set Network Update Authority	Entity ID=45030802, Authority Level=4095	
+1030295120	#39	2003[11]	Display Boss Health Bar	Disabled/Enabled=1, Entity ID=45030800, Slot Number=0, Name ID=1000903160	
+## DS3 13015810 in m30_01_00_00
+13015810	#0	2004[1]	Set Character AI State	Entity ID=3010800, Disabled/Enabled=0	
+13015810	#1	2004[5]	Change Character Enable State	Entity ID=3010800, Disabled/Enabled=0	
+13015810	#2	2004[39]	Set Character Animation State	Entity ID=3010800, Disabled/Enabled=0	
+13015810	#3	2004[10]	Set Character Gravity	Entity ID=3010800, Disabled/Enabled=0	
+13015810	#4	2004[10]	Set Character Gravity	Entity ID=3010801, Disabled/Enabled=0	
+13015810	#5	2004[31]	Set Character MapHit	Entity ID=3010801, Disabled=1	
+13015810	#6	2004[10]	Set Character Gravity	Entity ID=3010802, Disabled/Enabled=0	
+13015810	#7	2004[31]	Set Character MapHit	Entity ID=3010802, Disabled=1	
+13015810	#8	2004[1]	Set Character AI State	Entity ID=3010801, Disabled/Enabled=0	
+13015810	#9	2004[5]	Change Character Enable State	Entity ID=3010801, Disabled/Enabled=0	
+13015810	#10	2004[39]	Set Character Animation State	Entity ID=3010801, Disabled/Enabled=0	
+13015810	#11	2004[1]	Set Character AI State	Entity ID=3010802, Disabled/Enabled=0	
+13015810	#12	2004[5]	Change Character Enable State	Entity ID=3010802, Disabled/Enabled=0	
+13015810	#13	2004[39]	Set Character Animation State	Entity ID=3010802, Disabled/Enabled=0	
+13015810	#14	1003[2]	END IF Event Flag	Execution End Type=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=13010800	
+13015810	#15	2004[5]	Change Character Enable State	Entity ID=3010800, Disabled/Enabled=1	
+13015810	#16	2004[5]	Change Character Enable State	Entity ID=3010801, Disabled/Enabled=1	
+13015810	#17	2004[39]	Set Character Animation State	Entity ID=3010801, Disabled/Enabled=1	
+13015810	#18	2004[5]	Change Character Enable State	Entity ID=3010802, Disabled/Enabled=1	
+13015810	#19	2004[39]	Set Character Animation State	Entity ID=3010802, Disabled/Enabled=1	
+13015810	#20	1003[101]	GOTO IF Event Flag	Label=0, Desired Flag State=1, Target Event Flag Type=2, Target Event Flag ID=0	
+13015810	#21	2003[18]	Force Animation Playback	Entity ID=3010800, Animation ID=700, Should Loop=1, Should Wait For Completion=0, Ignore Wait For Transition=0, Unknown=0, Unknown=1f	
+13015810	#22	3[0]	IF Event Flag	Result Condition Group=1, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=13015805	
+13015810	#23	3[2]	IF In/Outside Area	Result Condition Group=1, Desired State=1, Target Entity ID=10000, Area Entity ID=3012830, Number of Target Characters=1	
+13015810	#24	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=1	
+13015810	#25	1001[0]	WAIT Fixed Time (Seconds)	Time (Seconds)=2f	
+13015810	#26	2003[18]	Force Animation Playback	Entity ID=3010800, Animation ID=1700, Should Loop=0, Should Wait For Completion=0, Ignore Wait For Transition=0, Unknown=0, Unknown=1f	
+13015810	#27	1014[0]	Label 0		
+13015810	#28	2004[10]	Set Character Gravity	Entity ID=3010800, Disabled/Enabled=1	
+13015810	#29	2004[39]	Set Character Animation State	Entity ID=3010800, Disabled/Enabled=1	
+13015810	#30	2004[1]	Set Character AI State	Entity ID=3010800, Disabled/Enabled=1	
+13015810	#31	2004[34]	Set Network Update Rate	Entity ID=3010800, Use Fixed Frequency=1, Update Frequency=0	
+13015810	#32	2009[4]	Activate Multiplayer-dependant Buffs	Entity ID=3010800	
+13015810	#33	2009[4]	Activate Multiplayer-dependant Buffs	Entity ID=3010801	
+13015810	#34	2009[4]	Activate Multiplayer-dependant Buffs	Entity ID=3010802	
+13015810	#35	1003[14]	SKIP IF Number of Clients of Type	Number Of Skipped Lines=3, Client Type=1, Comparison Type=0, Target Number of Clients=0	
+13015810	#36	2004[28]	Set Network Update Authority	Entity ID=3010800, Authority Level=4095	
+13015810	#37	2004[28]	Set Network Update Authority	Entity ID=3010801, Authority Level=4095	
+13015810	#38	2004[28]	Set Network Update Authority	Entity ID=3010802, Authority Level=4095	
+13015810	#39	2003[11]	Display Boss Health Bar	Disabled/Enabled=1, Entity ID=3010800, Slot Number=0, Name ID=903160	
+
+## MOD 1030295121 (DS3 13015811) in m45_03_00_00
+1030295121	#0	1003[2]	END IF Event Flag	Execution End Type=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=1030297273	
+1030295121	#1	2004[15]	Set Character Invincibility	Entity ID=45030801, Disabled/Enabled=1	
+1030295121	#2	2004[15]	Set Character Invincibility	Entity ID=45030802, Disabled/Enabled=1	
+1030295121	#3	4[2]	IF Character HP Ratio	Result Condition Group=1, Target Entity ID=45030800, Comparison Type=5, Target HP Ratio=0.7f, Comparison Type=0, Number of Target Characters=1f	
+1030295121	#4	3[23]	IF Damage Type	Result Condition Group=1, Target Entity ID=45030800, Attacker Entity ID=10000, Damage Type=0	
+1030295121	#5	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=1	
+1030295121	#6	2003[18]	Force Animation Playback	Entity ID=45030800, Animation ID=20000, Should Loop=0, Should Wait For Completion=1, Ignore Wait For Transition=0, Comparison Type=0, Number of Target Characters=1f	
+1030295121	#7	2004[34]	Set Network Update Rate	Entity ID=45030801, Use Fixed Frequency=1, Update Frequency=0	
+1030295121	#8	2004[1]	Set Character AI State	Entity ID=45030801, Disabled/Enabled=1	
+1030295121	#9	2004[34]	Set Network Update Rate	Entity ID=45030802, Use Fixed Frequency=1, Update Frequency=0	
+1030295121	#10	2004[1]	Set Character AI State	Entity ID=45030802, Disabled/Enabled=1	
+1030295121	#11	2004[15]	Set Character Invincibility	Entity ID=45030801, Disabled/Enabled=0	
+1030295121	#12	2004[15]	Set Character Invincibility	Entity ID=45030802, Disabled/Enabled=0	
+## DS3 13015811 in m30_01_00_00
+13015811	#0	1003[2]	END IF Event Flag	Execution End Type=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=13010800	
+13015811	#1	2004[15]	Set Character Invincibility	Entity ID=3010801, Disabled/Enabled=1	
+13015811	#2	2004[15]	Set Character Invincibility	Entity ID=3010802, Disabled/Enabled=1	
+13015811	#3	4[2]	IF Character HP Ratio	Result Condition Group=1, Target Entity ID=3010800, Comparison Type=5, Target HP Ratio=0.7f, Comparison Type=0, Number of Target Characters=1f	
+13015811	#4	4[1]	IF Character Damaged By	Result Condition Group=1, Target Entity ID=3010800, Attacker Entity ID=10000	
+13015811	#5	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=1	
+13015811	#6	2003[18]	Force Animation Playback	Entity ID=3010800, Animation ID=20000, Should Loop=0, Should Wait For Completion=1, Ignore Wait For Transition=0, Unknown=0, Unknown=1f	
+13015811	#7	2004[34]	Set Network Update Rate	Entity ID=3010801, Use Fixed Frequency=1, Update Frequency=0	
+13015811	#8	2004[1]	Set Character AI State	Entity ID=3010801, Disabled/Enabled=1	
+13015811	#9	2004[34]	Set Network Update Rate	Entity ID=3010802, Use Fixed Frequency=1, Update Frequency=0	
+13015811	#10	2004[1]	Set Character AI State	Entity ID=3010802, Disabled/Enabled=1	
+13015811	#11	2004[15]	Set Character Invincibility	Entity ID=3010801, Disabled/Enabled=0	
+13015811	#12	2004[15]	Set Character Invincibility	Entity ID=3010802, Disabled/Enabled=0	
+
+## MOD 1030295122 (DS3 13015812) in m45_03_00_00
+1030295122	#0	1003[2]	END IF Event Flag	Execution End Type=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=1030297273	
+1030295122	#1	4[2]	IF Character HP Ratio	Result Condition Group=0, Target Entity ID=45030800, Comparison Type=5, Target HP Ratio=0f, Comparison Type=0, Number of Target Characters=1f	
+1030295122	#2	1001[0]	WAIT Fixed Time (Seconds)	Time (Seconds)=3.5f	
+1030295122	#3	2010[2]	Play SE	Entity ID=45030800, Sound Type=5, Sound ID=777777777	
+1030295122	#4	4[0]	IF Character Dead/Alive	Result Condition Group=0, Target Entity ID=45030800, Desired Life State=1, Comparison Type=0, Number of Target Characters=1f	
+1030295122	#5	1001[0]	WAIT Fixed Time (Seconds)	Time (Seconds)=3.5f	
+1030295122	#6	2003[11]	Display Boss Health Bar	Disabled/Enabled=0, Entity ID=45030800, Slot Number=0, Name ID=1000903160	
+1030295122	#7	2005[3]	Change Asset Enable State	Target Asset Entity ID=45031800, State=0	
+1030295122	#8	2003[12]	Handle Boss Defeat and Display Banner	Entity ID=45030800, Banner Type=8	
+1030295122	#9	2004[34]	Set Network Update Rate	Entity ID=45030800, Use Fixed Frequency=0, Update Frequency=0	
+1030295122	#10	2008[1]	Change Camera	Normal Camera ID=-1, Locked Camera ID=-1	
+1030295122	#11	2004[4]	Force Character Death	Entity ID=45030801, Should Receive Runes=0	
+1030295122	#12	2004[34]	Set Network Update Rate	Entity ID=45030801, Use Fixed Frequency=0, Update Frequency=0	
+1030295122	#13	2004[4]	Force Character Death	Entity ID=45030802, Should Receive Runes=0	
+1030295122	#14	2004[34]	Set Network Update Rate	Entity ID=45030802, Use Fixed Frequency=0, Update Frequency=0	
+1030295122	#15	2003[66]	Set Event Flag	Target Event Flag Type=0, Target Event Flag ID=1030297273, Desired Flag State=1	
+1030295122	#16	2003[66]	Set Event Flag	Target Event Flag Type=0, Target Event Flag ID=1030290942, Desired Flag State=1	
+1030295122	#17	2003[66]	Set Event Flag	Target Event Flag Type=0, Target Event Flag ID=1031290390, Desired Flag State=1	
+## DS3 13015812 in m30_01_00_00
+13015812	#0	1003[2]	END IF Event Flag	Execution End Type=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=13010800	
+13015812	#1	4[2]	IF Character HP Ratio	Result Condition Group=0, Target Entity ID=3010800, Comparison Type=5, Target HP Ratio=0f, Comparison Type=0, Number of Target Characters=1f	
+13015812	#2	1001[0]	WAIT Fixed Time (Seconds)	Time (Seconds)=3.5f	
+13015812	#3	2010[2]	Play SE	Entity ID=3010800, Sound Type=5, Sound ID=777777777	
+13015812	#4	4[0]	IF Character Dead/Alive	Result Condition Group=0, Target Entity ID=3010800, Desired Life State=1, Comparison Type=0, Number of Target Characters=1f	
+13015812	#5	1001[0]	WAIT Fixed Time (Seconds)	Time (Seconds)=3.5f	
+13015812	#6	2003[11]	Display Boss Health Bar	Disabled/Enabled=0, Entity ID=3010800, Slot Number=0, Name ID=903160	
+13015812	#7	2005[3]	(De)activate Object	Target Object Entity ID=3011800, State=0	
+13015812	#8	2003[12]	Handle Boss Defeat	Entity ID=3010800	
+13015812	#9	2004[34]	Set Network Update Rate	Entity ID=3010800, Use Fixed Frequency=0, Update Frequency=0	
+13015812	#10	2008[1]	Change Camera	Normal Camera ID=-1, Locked Camera ID=-1	
+13015812	#11	2004[4]	Force Character Death	Entity ID=3010801, Should Receive Souls=0	
+13015812	#12	2004[34]	Set Network Update Rate	Entity ID=3010801, Use Fixed Frequency=0, Update Frequency=0	
+13015812	#13	2004[4]	Force Character Death	Entity ID=3010802, Should Receive Souls=0	
+13015812	#14	2004[34]	Set Network Update Rate	Entity ID=3010802, Use Fixed Frequency=0, Update Frequency=0	
+13015812	#15	2003[2]	Set Event Flag	Event Flag ID=13010800, Flag State=1	
+13015812	#16	2003[2]	Set Event Flag	Event Flag ID=9308, Flag State=1	
+13015812	#17	2003[2]	Set Event Flag	Event Flag ID=6308, Flag State=1	
+
+## MOD 1030295281 (DS3 13505310) in m45_05_00_00
+1030295281	#0	1003[2]	END IF Event Flag	Execution End Type=0, Desired Flag State=1, Target Event Flag Type=2, Target Event Flag ID=0	
+1030295281	#1	1003[1]	SKIP IF Event Flag	Number Of Skipped Lines=2, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=1030297620	
+1030295281	#2	2003[18]	Force Animation Playback	Entity ID=45050300, Animation ID=700, Should Loop=1, Should Wait For Completion=0, Ignore Wait For Transition=0, Comparison Type=0, Number of Target Characters=1f	
+1030295281	#3	1000[3]	SKIP Unconditionally	Number Of Skipped Lines=1	
+1030295281	#4	2003[18]	Force Animation Playback	Entity ID=45050300, Animation ID=30000, Should Loop=1, Should Wait For Completion=0, Ignore Wait For Transition=0, Comparison Type=0, Number of Target Characters=1f	
+1030295281	#5	4[3]	IF Character Type	Result Condition Group=-1, Target Entity ID=10000, Target Type=0, Comparison Type=0, Number of Target Characters=1f	
+1030295281	#6	4[3]	IF Character Type	Result Condition Group=-1, Target Entity ID=10000, Target Type=8, Comparison Type=0, Number of Target Characters=1f	
+1030295281	#7	4[3]	IF Character Type	Result Condition Group=-1, Target Entity ID=10000, Target Type=1, Comparison Type=0, Number of Target Characters=1f	
+1030295281	#8	0[0]	IF Condition Group	Result Condition Group=1, Desired Condition Group State=1, Target Condition Group=-1	
+1030295281	#9	1003[101]	GOTO IF Event Flag	Label=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=1030297620	
+1030295281	#10	3[2]	IF In/Outside Area	Result Condition Group=1, Desired State=1, Target Entity ID=10000, Area Entity ID=45052301, Number of Target Characters=1	
+1030295281	#11	1000[103]	GOTO Unconditionally	Label=1	
+1030295281	#12	1014[0]	Label 0		
+1030295281	#13	3[3]	IF Entity In/Outside Radius Of Entity	Result Condition Group=-2, Desired State=1, Target Entity ID A=45050300, Target Entity ID B=10000, Target Distance=5f, Number of Target Characters=1	
+1030295281	#14	3[0]	IF Event Flag	Result Condition Group=-2, Desired Flag State=0, Target Event Flag Type=0, Target Event Flag ID=1030297621	
+1030295281	#15	0[0]	IF Condition Group	Result Condition Group=1, Desired Condition Group State=1, Target Condition Group=-2	
+1030295281	#16	1014[1]	Label 1		
+1030295281	#17	0[0]	IF Condition Group	Result Condition Group=-3, Desired Condition Group State=1, Target Condition Group=1	
+1030295281	#18	3[23]	IF Damage Type	Result Condition Group=-3, Target Entity ID=45050300, Attacker Entity ID=4294967295, Damage Type=0	
+1030295281	#19	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=-3	
+1030295281	#20	2004[21]	Clear SpEffect	Entity ID=45050300, SpEffect ID=700012341	
+1030295281	#21	1001[1]	WAIT Fixed Time (Frames)	Time (Frames)=1	
+1030295281	#22	2004[20]	Request Character AI Re-plan	Entity ID=45050300	
+1030295281	#23	1003[101]	GOTO IF Event Flag	Label=2, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=1030297620	
+1030295281	#24	2003[18]	Force Animation Playback	Entity ID=45050300, Animation ID=1700, Should Loop=0, Should Wait For Completion=1, Ignore Wait For Transition=0, Comparison Type=0, Number of Target Characters=1f	
+1030295281	#25	1000[4]	END Unconditionally	Execution End Type=0	
+1030295281	#26	2003[18]	Force Animation Playback	Entity ID=45050300, Animation ID=20002, Should Loop=0, Should Wait For Completion=1, Ignore Wait For Transition=0, Comparison Type=0, Number of Target Characters=1f	
+1030295281	#27	1000[4]	END Unconditionally	Execution End Type=0	
+## DS3 13505310 in m35_00_00_00
+13505310	#0	1003[2]	END IF Event Flag	Execution End Type=0, Desired Flag State=1, Target Event Flag Type=2, Target Event Flag ID=0	
+13505310	#1	1003[1]	SKIP IF Event Flag	Number Of Skipped Lines=2, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=13500320	
+13505310	#2	2003[18]	Force Animation Playback	Entity ID=3500300, Animation ID=700, Should Loop=1, Should Wait For Completion=0, Ignore Wait For Transition=0, Unknown=0, Unknown=1f	
+13505310	#3	1000[3]	SKIP Unconditionally	Number Of Skipped Lines=1	
+13505310	#4	2003[18]	Force Animation Playback	Entity ID=3500300, Animation ID=30000, Should Loop=1, Should Wait For Completion=0, Ignore Wait For Transition=0, Unknown=0, Unknown=1f	
+13505310	#5	4[3]	IF Character Type	Result Condition Group=-1, Target Entity ID=10000, Target Type=0, Comparison Type=0, Number of Target Characters=1f	
+13505310	#6	4[3]	IF Character Type	Result Condition Group=-1, Target Entity ID=10000, Target Type=8, Comparison Type=0, Number of Target Characters=1f	
+13505310	#7	4[3]	IF Character Type	Result Condition Group=-1, Target Entity ID=10000, Target Type=1, Comparison Type=0, Number of Target Characters=1f	
+13505310	#8	0[0]	IF Condition Group	Result Condition Group=1, Desired Condition Group State=1, Target Condition Group=-1	
+13505310	#9	1003[101]	GOTO IF Event Flag	Label=0, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=13500320	
+13505310	#10	3[2]	IF In/Outside Area	Result Condition Group=1, Desired State=1, Target Entity ID=10000, Area Entity ID=3502301, Number of Target Characters=1	
+13505310	#11	1000[103]	GOTO Unconditionally	Label=1	
+13505310	#12	1014[0]	Label 0		
+13505310	#13	3[3]	IF Entity In/Outside Radius Of Entity	Result Condition Group=-2, Desired State=1, Target Entity A ID=3500300, Target Entity B ID=10000, Target Distance=5f, Minimum Number of Targets=1	
+13505310	#14	3[0]	IF Event Flag	Result Condition Group=-2, Desired Flag State=0, Target Event Flag Type=0, Target Event Flag ID=13500405	
+13505310	#15	0[0]	IF Condition Group	Result Condition Group=1, Desired Condition Group State=1, Target Condition Group=-2	
+13505310	#16	1014[1]	Label 1		
+13505310	#17	0[0]	IF Condition Group	Result Condition Group=-3, Desired Condition Group State=1, Target Condition Group=1	
+13505310	#18	3[23]	IF Damage Type	Result Condition Group=-3, Target Entity ID=3500300, Attacker Entity ID=-1, Damage Type=0	
+13505310	#19	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=-3	
+13505310	#20	2004[21]	Clear SpEffect	Entity ID=3500300, SpEffect ID=12341	
+13505310	#21	1001[1]	WAIT Fixed Time (Frames)	Time (Frames)=1	
+13505310	#22	2004[20]	Request Character AI Re-plan	Entity ID=3500300	
+13505310	#23	1003[101]	GOTO IF Event Flag	Label=2, Desired Flag State=1, Target Event Flag Type=0, Target Event Flag ID=13500320	
+13505310	#24	2003[18]	Force Animation Playback	Entity ID=3500300, Animation ID=1700, Should Loop=0, Should Wait For Completion=1, Ignore Wait For Transition=0, Unknown=0, Unknown=1f	
+13505310	#25	1000[4]	END Unconditionally	Execution End Type=0	
+13505310	#26	2003[18]	Force Animation Playback	Entity ID=3500300, Animation ID=20002, Should Loop=0, Should Wait For Completion=1, Ignore Wait For Transition=0, Unknown=0, Unknown=1f	
+13505310	#27	1000[4]	END Unconditionally	Execution End Type=0	
+
+## MOD 1030295282 (DS3 13505311) in m45_05_00_00
+1030295282	#0	2004[8]	Set SpEffect	Entity ID=45050300, SpEffect ID=700005406	
+1030295282	#1	1001[0]	WAIT Fixed Time (Seconds)	Time (Seconds)=1f	
+1030295282	#2	4[7]	IF Character Backread Status	Result Condition Group=1, Target Entity ID=45050300, Is Backread=1, Comparison Type=0, Number of Target Characters=1f	
+1030295282	#3	4[5]	IF Character Has SpEffect	Result Condition Group=1, Target Entity ID=45050300, SpEffect ID=700005450, Should Have=0, Comparison Type=0, Number of Target Characters=1f	
+1030295282	#4	3[7]	IF All Players In/Outside Area	Result Condition Group=1, Desired State=0, Area Entity ID=45052300	
+1030295282	#5	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=1	
+1030295282	#6	1001[1]	WAIT Fixed Time (Frames)	Time (Frames)=1	
+1030295282	#7	2004[8]	Set SpEffect	Entity ID=45050300, SpEffect ID=700012341	
+1030295282	#8	2004[21]	Clear SpEffect	Entity ID=45050300, SpEffect ID=700005406	
+1030295282	#9	1001[0]	WAIT Fixed Time (Seconds)	Time (Seconds)=1f	
+1030295282	#10	3[2]	IF In/Outside Area	Result Condition Group=0, Desired State=1, Target Entity ID=10000, Area Entity ID=45052300, Number of Target Characters=1	
+1030295282	#11	1000[4]	END Unconditionally	Execution End Type=1	
+## DS3 13505311 in m35_00_00_00
+13505311	#0	2004[8]	Set SpEffect	Entity ID=3500300, SpEffect ID=5406	
+13505311	#1	1001[0]	WAIT Fixed Time (Seconds)	Time (Seconds)=1f	
+13505311	#2	4[7]	IF Character Backread Status	Result Condition Group=1, Target Entity ID=3500300, Is Backread=1, Comparison Type=0, Number of Target Characters=1f	
+13505311	#3	4[5]	IF Character Has SpEffect	Result Condition Group=1, Target Entity ID=3500300, SpEffect ID=5450, Should Have=0, Comparison Type=0, Number of Target Characters=1f	
+13505311	#4	3[7]	IF All Players In/Outside Area	Result Condition Group=1, Desired State=0, Area Entity ID=3502300	
+13505311	#5	0[0]	IF Condition Group	Result Condition Group=0, Desired Condition Group State=1, Target Condition Group=1	
+13505311	#6	1001[1]	WAIT Fixed Time (Frames)	Time (Frames)=1	
+13505311	#7	2004[8]	Set SpEffect	Entity ID=3500300, SpEffect ID=12341	
+13505311	#8	2004[21]	Clear SpEffect	Entity ID=3500300, SpEffect ID=5406	
+13505311	#9	1001[0]	WAIT Fixed Time (Seconds)	Time (Seconds)=1f	
+13505311	#10	3[2]	IF In/Outside Area	Result Condition Group=0, Desired State=1, Target Entity ID=10000, Area Entity ID=3502300, Number of Target Characters=1	
+13505311	#11	1000[4]	END Unconditionally	Execution End Type=1	
+
+## Where the MOD maps initialise these events (InitializeEvent lines naming them)
+0	#153	2000[0]	Initialize Event	Event Slot ID=0, Event ID=1030295120, Parameters=0	
+0	#154	2000[0]	Initialize Event	Event Slot ID=0, Event ID=1030295121, Parameters=0	
+0	#155	2000[0]	Initialize Event	Event Slot ID=0, Event ID=1030295122, Parameters=0	
+0	#206	2000[0]	Initialize Event	Event Slot ID=0, Event ID=1030295281, Parameters=0	
+0	#207	2000[0]	Initialize Event	Event Slot ID=0, Event ID=1030295282, Parameters=0	
+## DS3 initialisations for compare
+0	#151	2000[0]	Initialize Event	Event Slot ID=0, Event ID=13015810, Parameters=0	
+0	#152	2000[0]	Initialize Event	Event Slot ID=0, Event ID=13015811, Parameters=0	
+0	#153	2000[0]	Initialize Event	Event Slot ID=0, Event ID=13015812, Parameters=0	
+0	#204	2000[0]	Initialize Event	Event Slot ID=0, Event ID=13505310, Parameters=0	
+0	#205	2000[0]	Initialize Event	Event Slot ID=0, Event ID=13505311, Parameters=0	
