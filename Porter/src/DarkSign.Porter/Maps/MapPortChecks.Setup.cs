@@ -7,6 +7,9 @@ public static partial class MapPortChecks
     // DarkScript3's layouts of the lines DS3's new-game events use (ds3-common, then er-common).
     private const string Ds3SetupDefs = """
     { "main_classes": [
+      { "index": 0, "instrs": [
+        { "name": "IF Condition Group", "index": 0, "args": [
+          { "name": "Result Condition Group", "type": 3 }, { "name": "Desired Condition Group State", "type": 0 }, { "name": "Target Condition Group", "type": 3 } ] } ] },
       { "index": 1000, "instrs": [
         { "name": "WAIT For Condition Group State", "index": 0, "args": [ { "name": "Desired Condition Group State", "type": 0 }, { "name": "Target Condition Group", "type": 1 } ] },
         { "name": "END Unconditionally", "index": 4, "args": [ { "name": "Execution End Type", "type": 0 } ] },
@@ -35,6 +38,9 @@ public static partial class MapPortChecks
 
     private const string ErSetupDefs = """
     { "main_classes": [
+      { "index": 0, "instrs": [
+        { "name": "IF Condition Group", "index": 0, "args": [
+          { "name": "Result Condition Group", "type": 3 }, { "name": "Desired Condition Group State", "type": 0 }, { "name": "Target Condition Group", "type": 3 } ] } ] },
       { "index": 1000, "instrs": [
         { "name": "END Unconditionally", "index": 4, "args": [ { "name": "Execution End Type", "type": 0 } ] },
         { "name": "SKIP IF Condition Group State (Compiled)", "index": 7, "args": [
@@ -99,11 +105,18 @@ public static partial class MapPortChecks
         var port = new EventPort(Emedf.Parse(Ds3SetupDefs), Emedf.Parse(ErSetupDefs), [(Ds3Id, ErId)], flags);
         var line = Ds3Setup.AddTo(common, ds3, port);
         Ds3Setup.AddTo(common, ds3, port); // a second build replaces, never doubles
+        uint Flag(EMEVD.Instruction i) => BitConverter.ToUInt32(i.ArgData, 4);
         Expect(line.Contains("2 of DS3's new-game events") && line.Contains($"once per save, flag {Ds3Setup.FirstDoneFlag + 1}"), line);
         var starts = common.Events[0].Instructions.Select(i => BitConverter.ToUInt32(i.ArgData, 4)).ToList();
-        Expect(starts.SequenceEqual(new[] { Ds3Setup.FirstEventId, Ds3Setup.FirstEventId + 1 }), "event 0 starts each once: " + string.Join(",", starts));
+        Expect(starts.SequenceEqual(new[] { Ds3Setup.FirstEventId, Ds3Setup.FirstEventId + 1, Ds3Setup.FirstRuleEventId }), "event 0 starts each once: " + string.Join(",", starts));
+        // Engine flag 131 (Firelink kindled): on once DS3's Firelink bonfire flags are, under the maps' numbers.
+        var rule = common.Events.Single(e => e.ID == Ds3Setup.FirstRuleEventId).Instructions;
+        Expect(line.Contains("engine flags: 131 on once 14000000 or 14000101"), line);
+        Expect(rule.Count == 4 && rule.Take(2).All(i => i is { Bank: 3, ID: 0 } && (sbyte)i.ArgData[0] == -1)
+               && rule.Take(2).Select(i => BitConverter.ToUInt32(i.ArgData, 4)).Distinct().Count() == 2
+               && rule[2] is { Bank: 0, ID: 0 } && rule[3] is { Bank: 2003, ID: 66 } && Flag(rule[3]) == flags.Flags[131] && rule[3].ArgData[8] == 1,
+            "the rule waits for either Firelink bonfire flag (OR group) and turns 131 on, all moved by the flag table");
         var setup = common.Events.Single(e => e.ID == Ds3Setup.FirstEventId + 1);
-        uint Flag(EMEVD.Instruction i) => BitConverter.ToUInt32(i.ArgData, 4);
         Expect(setup.Instructions[0] is { Bank: 1003, ID: 2 } && Flag(setup.Instructions[0]) == Ds3Setup.FirstDoneFlag + 1 && setup.Instructions[0].ArgData[1] == 1
                && setup.Instructions[1] is { Bank: 2003, ID: 66 } && Flag(setup.Instructions[1]) == Ds3Setup.FirstDoneFlag + 1 && setup.Instructions[1].ArgData[8] == 1,
             "a once-per-save event ends if its saved flag is on, else turns it on first");
