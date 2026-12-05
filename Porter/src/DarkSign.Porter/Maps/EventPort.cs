@@ -107,6 +107,8 @@ public sealed class EventPort
         public int ActionButtonsMoved;
         /// <summary>DS3 map ceremony lines converted to the map state flags (MapStates).</summary>
         public int CeremonyLines;
+        /// <summary>DS3 2004[59] lines near a fog wall over a long drop turned into the no-fall-damage effect (ScriptedDrop).</summary>
+        public int ScriptedDrops;
         /// <summary>Map events started in several slots whose run-once flags were placed together in the saved ranges.</summary>
         public int EventSlotRanges;
         /// <summary>
@@ -138,6 +140,7 @@ public sealed class EventPort
             + (CutscenesPlayed + CutscenesLeftOut == 0 ? "" : $", cutscenes: {CutscenesPlayed} lines play a ported cutscene, {CutscenesLeftOut} left out"
                 + (CutscenesLeftOutIds.Count == 0 ? "" : $" ({string.Join(" ", CutscenesLeftOutIds.Take(12))})"))
             + (CeremonyLines == 0 ? "" : $", {CeremonyLines} map state (ceremony) lines")
+            + (ScriptedDrops == 0 ? "" : $", {ScriptedDrops} fog-wall drops made safe (DS3 2004[59] -> no fall damage)")
             + (BrokenRanges == 0 ? "" : $", {BrokenRanges} flag range lines NOT consecutive")
             + (Unconverted.Count == 0 ? "" : "; not converted: " + string.Join(", ",
                 Unconverted.OrderByDescending(u => u.Value).Take(12).Select(u => $"{u.Key} x{u.Value}")));
@@ -1027,6 +1030,8 @@ public sealed class EventPort
             return (absent, null);
         if (ins.Bank == 2003 && ins.ID == PlayerSceneWeapons.PairedAnimId && PairedPlayerAnimation(ins, parameterized) is { } paired)
             return (paired, null);
+        if (ins.Bank == ScriptedDropBank && ins.ID == ScriptedDropId)
+            return (ScriptedDrop(ins, parameterized), null);
         // "WAIT For Network Approval": nothing to wait for outside an online session.
         if (ins.Bank == 1000 && ins.ID == 9)
             return (NoOp(), null);
@@ -1303,6 +1308,31 @@ public sealed class EventPort
 
     /// <summary>DS3 2003[72] lines turned into the player's animation (<see cref="PairedPlayerAnimation"/>).</summary>
     public int PairedPlayerAnimations { get; private set; }
+
+    /// <summary>DS3 2004[59] (Entity ID, Disabled/Enabled): darkscript3 lists it as unknown.</summary>
+    public const int ScriptedDropBank = 2004, ScriptedDropId = 59;
+
+    /// <summary>
+    /// DS3 2004[59] (entity, 0/1), used only by common_func 20005840/20005841, which m51 (Midir's fog room, object
+    /// 5101850) and m34_01 (3411830) start next to the fog wall over a long drop: within 5 m of the wall it is set to 0
+    /// on the player, 5-8 m away back to 1, every second. Midir's fog room stands about 190 m over his arena floor
+    /// (h012101, no safe-landing material), and DS3 players land unhurt. darkscript3 calls it unknown and the port
+    /// left it out, so the drop killed the player (1.0.9xx playtest, 2026-12-05). The 0 line becomes "Set SpEffect"
+    /// <see cref="HitMaterials.ScriptedDropEffect"/> (Elden Ring's no-fall-damage, 4080, lasting
+    /// <see cref="HitMaterials.ScriptedDropSeconds"/> s) on the same entity. The 1 line stays a no-op: it fires
+    /// 5-8 m down the fall, and the effect has to last until the landing. A line that takes its entity or state
+    /// from the event's parameters stays a no-op too.
+    /// </summary>
+    private EMEVD.Instruction ScriptedDrop(EMEVD.Instruction ins, bool parameterized)
+    {
+        if (parameterized || ins.ArgData.Length < 5 || ins.ArgData[4] != 0 || _er.Get("Set SpEffect") is not { } set)
+            return NoOp();
+        Stats.ScriptedDrops++;
+        var output = Emedf.Defaults(set);
+        Emedf.Write(output, set.Args[0], Move(BitConverter.ToInt32(ins.ArgData, 0), Kind.Entity));
+        Emedf.Write(output, set.Args[1], HitMaterials.ScriptedDropEffect);
+        return new EMEVD.Instruction(set.Bank, set.Id, output);
+    }
 
     private (EMEVD.Instruction?, Mapping?) ClientCheck(EMEVD.Instruction ins, bool parameterized)
     {

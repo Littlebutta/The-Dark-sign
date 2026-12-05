@@ -10,6 +10,7 @@ public static partial class MapPortChecks
         yield return ("world: a neighbour shows from each doorway only what DS3's doorway list shows; own stand-ins over the neighbour hide on that doorway only", Doorways);
         yield return ("neighbour copies: a map's low-detail copy of a joined neighbour becomes an asset hidden while that neighbour is loaded (Lothric Castle black slab)", NeighbourCopies);
         yield return ("rooms: a far view standing around every collision that shows it (Midir's arena walls) is kept and drawn only there, and the room shows only what DS3 shows from it", Backdrops);
+        yield return ("shells: a big piece DS3 hides from a collision standing inside it (Grand Archives entrance hall walls) hides there and is drawn everywhere else", Shells);
         yield return ("floor copies: a DS3 filter-24 copy lying on a doorway gets that doorway's display and connect (Catacombs tunnel after the Abyss Watchers)", FloorCopies);
     }
 
@@ -148,7 +149,9 @@ public static partial class MapPortChecks
         Expect(From("m040001_7000", "h012100") && !From("m040001_7000", "h001000") && !From("m040001_7000", "h002000"), "the backdrop is drawn from its room only");
         Expect(From("m040100_7000", "h012100") && From("m040100_7000", "h001000"), "the arena's own pieces are drawn from the arena and, as before, from everywhere else");
         Expect(!From("m001000_7000", "h012100") && !From("m900100_7000", "h012100"), "from the arena the city and its stand-in are hidden, as in DS3");
-        Expect(From("m001000_7000", "h001000") && From("m900100_7000", "h001000"), "away from the arena every own piece is drawn, as before");
+        Expect(From("m001000_7000", "h001000") && From("m040100_7000", "h003000"), "away from the arena the own pieces are drawn, as before");
+        Expect(!From("m900100_7000", "h001000") && From("m900100_7000", "h003000") && mp.Shells.ContainsKey("m900100_7000"),
+            "the city's 200 m stand-in, a shell around h001000 that DS3 hides there, hides there too; the lookout still draws it");
         Expect(mp.Rooms.SequenceEqual(["h012100"]), "the room is reported: " + string.Join(",", mp.Rooms));
         var check = MapConnectDisplay.Verify(maps, plan);
         Expect(check.HiddenButShown == 0, $"{check.HiddenButShown} cells hide what DS3 shows: {string.Join(" | ", check.WronglyHidden)}");
@@ -358,5 +361,61 @@ public static partial class MapPortChecks
             "the shell is an asset in its place, disabled while m45_03 is loaded, and the map piece is gone");
         var written = MSBE.Read(er.Write());
         Expect(written.Parts.Assets.Single().AssetUnk3.DisableWhenMapLoadedMapID.SequenceEqual(new sbyte[] { 45, 3, 0, 0 }), "the field survives writing the layout");
+    }
+
+    /// <summary>
+    /// The Grand Archives in small: an outer shell (120 m, groups 3) around the entrance hall h000030 (shows group 1)
+    /// and drawn from the courtyard h000100 outside it (shows 1 and 3); a small statue in the hall (group 3, 4 m) and
+    /// the hall's own floor piece (group 1). The shell hides from the hall only; the statue, too small to be a shell,
+    /// is drawn from everywhere as before; nothing DS3 shows is hidden.
+    /// </summary>
+    private static void Shells()
+    {
+        var ds3 = new MSB3();
+        MSB3.Part.Collision Hit(string name, uint groups)
+        {
+            var c = new MSB3.Part.Collision { Name = name, ModelName = name };
+            Array.Clear(c.DrawGroups);
+            Array.Clear(c.DispGroups);
+            c.DispGroups[0] = groups;
+            ds3.Parts.Collisions.Add(c);
+            return c;
+        }
+        var boxes = new List<MapStandIns.PieceBox>();
+        void Piece(string name, Vector3 at, float half, uint groups)
+        {
+            var p = new MSB3.Part.MapPiece { Name = name, ModelName = name[..7], Position = at };
+            Array.Clear(p.DrawGroups);
+            p.DrawGroups[0] = groups;
+            ds3.Parts.MapPieces.Add(p);
+            boxes.Add(new MapStandIns.PieceBox(name, at - new Vector3(half), at + new Vector3(half), 1000, false));
+        }
+        Hit("h000030", 0b0010);
+        Hit("h000100", 0b1010);
+        Piece("m103010_1000", Vector3.Zero, 60, 0b1000);
+        Piece("m103500_1000", new Vector3(0, 0, 0), 2, 0b1000);
+        Piece("m103020_1000", new Vector3(0, -2, 0), 15, 0b0010);
+        static IEnumerable<MapWorldFloor.Cell> Floor(string collision, Vector3 at) =>
+            Enumerable.Range(-1, 3).SelectMany(i => Enumerable.Range(-1, 3).Select(k => new MapWorldFloor.Cell(collision, at + new Vector3(4 * i, 0, 4 * k))));
+        var floor = Floor("h000030", new Vector3(0, -2, 0)).Concat(Floor("h000100", new Vector3(200, -2, 0))).ToList();
+        var maps = new List<MapConnectDisplay.MapData> { new(MapId.Parse("m34_01_00_00"), MapId.Parse("m38_13_00_00"), ds3, boxes, floor) };
+        var plan = MapConnectDisplay.Build(maps);
+        var mp = plan.Maps[MapId.Parse("m38_13_00_00")];
+        bool From(string piece, string collision) => MapConnectDisplay.Drawn(mp.PieceDraw[piece], mp.CollisionDisplay[collision]);
+        Expect(!From("m103010_1000", "h000030") && From("m103010_1000", "h000100"), "the shell hides in the hall and shows from the courtyard");
+        Expect(From("m103500_1000", "h000030") && From("m103500_1000", "h000100"), "the small statue is drawn from everywhere, as before");
+        Expect(From("m103020_1000", "h000030") && From("m103020_1000", "h000100"), "the hall's own floor piece is drawn from everywhere");
+        Expect(mp.Shells.TryGetValue("m103010_1000", out var hiders) && hiders.SequenceEqual(["h000030"]) && mp.Shells.Count == 1,
+            "the shell and where it hides are reported: " + string.Join(", ", mp.Shells.Keys));
+        Expect(plan.Notes.Any(n => n.Contains("shells") && n.Contains("m103010_1000")), "the port log names it: " + string.Join(" | ", plan.Notes));
+        var check = MapConnectDisplay.Verify(maps, plan);
+        Expect(check.HiddenButShown == 0, $"{check.HiddenButShown} cells hide what DS3 shows: {string.Join(" | ", check.WronglyHidden)}");
+        // The written collision is numbered by its own bit, never by a shell bit.
+        var msb = new MSBE();
+        var hall = new MSBE.Part.Collision { Name = "h000100", ModelName = "h000100" };
+        msb.Parts.Collisions.Add(hall);
+        MapConnectDisplay.Apply(msb, mp);
+        Expect(hall.Unk2.Condition == System.Numerics.BitOperations.TrailingZeroCount(mp.CollisionDisplay["h000100"][0]) && MapConnectDisplay.NumberClashes(msb).Count == 0,
+            $"the courtyard keeps its own-bit number ({hall.Unk2.Condition})");
     }
 }
