@@ -1,0 +1,276 @@
+﻿# lines of D:\The Dark sign\TheDarkSign\Work\logs\porter-port-maps-20261205-135346.log containing bonfire / fog wall / ladder / people: / talk / player poses / roundtable (case-insensitive), 275 lines
+24: enemies: note: catalog: 45 wildlife and helper placements left out (deer, eagles, dummies, bonfires)
+25: enemies: note: people: 34 Elden Ring people with a talk script and 26 hostile humans found to stand in for DS3's (of 71 human placements; enemy teams 0,6,7,9,11,24,27,30,33)
+26: enemies: note: people: hostile humans: Finger Maiden (523380016, m10_01_00_00); Moongrum, Carian Knight (523590024, m14_00_00_00); Inquisitor Ghiza (523840038, m16_00_00_00); Vargram the Raging Wolf (523600034, m11_00_00_00); Errant Sorcerer Wilhelm (523800034, m11_00_00_00);  (544710000, m11_00_00_00); Sir Gideon Ofnir, the All-Knowing (523240070, m11_05_00_00); Sir Gideon Ofnir, the All-Knowing (523240070, m11_05_00_00); Sir Gideon Ofnir, the All-Knowing (523240070, m11_05_00_00); Sir Gideon Ofnir, the All-Knowing (523240070, m11_05_00_00); Sir Gideon Ofnir, the All-Knowing (523240070, m11_05_00_00); Sir Gideon Ofnir, the All-Knowing (523240070, m11_05_00_00); Sir Gideon Ofnir, the All-Knowing (523240070, m11_05_00_00); Esgar, Priest of Blood (Boss) (523860000, m35_00_00_00); Mary, Eldest Sister (533870056, m15_00_00_00); Mary, Eldest Sister (523870056, m15_00_00_00); Maureen, Second Sister (523880056, m15_00_00_00); Amy, Third Sister (523890056, m15_00_00_00); Polyanna, Youngest Sister (523900056, m15_00_00_00); Silver Tear (523680062, m12_01_00_00)
+356: time: bonfires 46.4 s
+362: time: people talk 42.2 s
+363: time: roundtable fire keeper 0.0 s
+739:   note: catalog: 45 wildlife and helper placements left out (deer, eagles, dummies, bonfires)
+740:   note: people: left out of the pools: no body armour x7 (Boc the Seamster (523420024/23420), Silver Tear (523680062/23682), Silver Tear (523680062/23683), Silver Tear (523680065/23680), Silver Tear (523680065/23681), Silver Tear (523680065/23682), Silver Tear (523680065/23683))
+741:   note: people: 33 Elden Ring people with a talk script and 20 hostile humans found to stand in for DS3's (of 64 human placements; enemy teams 0,6,7,9,11,24,27,30,33)
+742:   note: people: hostile humans: Finger Maiden (523380016, m10_01_00_00); Moongrum, Carian Knight (523590024, m14_00_00_00); Inquisitor Ghiza (523840038, m16_00_00_00); Vargram the Raging Wolf (523600034, m11_00_00_00); Errant Sorcerer Wilhelm (523800034, m11_00_00_00);  (544710000, m11_00_00_00); Sir Gideon Ofnir, the All-Knowing (523240070, m11_05_00_00); Sir Gideon Ofnir, the All-Knowing (523240070, m11_05_00_00); Sir Gideon Ofnir, the All-Knowing (523240070, m11_05_00_00); Sir Gideon Ofnir, the All-Knowing (523240070, m11_05_00_00); Sir Gideon Ofnir, the All-Knowing (523240070, m11_05_00_00); Sir Gideon Ofnir, the All-Knowing (523240070, m11_05_00_00); Sir Gideon Ofnir, the All-Knowing (523240070, m11_05_00_00); Esgar, Priest of Blood (Boss) (523860000, m35_00_00_00); Mary, Eldest Sister (533870056, m15_00_00_00); Mary, Eldest Sister (523870056, m15_00_00_00); Maureen, Second Sister (523880056, m15_00_00_00); Amy, Third Sister (523890056, m15_00_00_00); Polyanna, Youngest Sister (523900056, m15_00_00_00); Mimic Tear (526100965, m12_02_00_00)
+743:   note: people: hostile humans' own hands read (19 rows: 11 cast through a staff or seal, 1 hold nothing)
+746:   note: people talk: m40_00_00_00: 47 DS3 talk scripts readable
+747:   note: people talk: m30_00_00_00: 15 DS3 talk scripts readable
+748:   note: people talk: m31_00_00_00: 17 DS3 talk scripts readable
+749:   note: people talk: m45_00_00_00: 20 DS3 talk scripts readable
+750:   note: people talk: m30_01_00_00: 4 DS3 talk scripts readable
+751:   note: people talk: m33_00_00_00: 16 DS3 talk scripts readable
+752:   note: people talk: m35_00_00_00: 15 DS3 talk scripts readable
+753:   note: people talk: m38_00_00_00: 11 DS3 talk scripts readable
+754:   note: people talk: m37_00_00_00: 21 DS3 talk scripts readable
+755:   note: people talk: m39_00_00_00: 6 DS3 talk scripts readable
+756:   note: people talk: m34_01_00_00: 3 DS3 talk scripts readable
+757:   note: people talk: m32_00_00_00: 4 DS3 talk scripts readable
+758:   note: people talk: m41_00_00_00: 6 DS3 talk scripts readable
+759:   note: people talk: m50_00_00_00: 9 DS3 talk scripts readable
+760:   note: people talk: m51_00_00_00: 17 DS3 talk scripts readable
+761:   note: people talk: m51_01_00_00: 4 DS3 talk scripts readable
+765:   enemies: people: 21 on copies of their Elden Ring rows with DS3's team and DS3's senses (QuietStandIns.ForPerson)
+766:   enemies: people: 2 DS3 summons and invaders (White/Mad Phantom, Dark Spirit) left out: they only appear when summoned or invading
+767:   enemies: people: 7 later quest versions and 1 versions sharing a seat placed because DS3's scripts switch them on and off (they pick the version that stands)
+768:   enemies: people: 19 moved from DS3's holding spot to the seat DS3's scripts warp them to
+769:   enemies: people: Anri of Astora - Firelink Shrine -> Knight Diallos (talks, t400290) x1; Anri of Astora - Firelink Shrine -> Knight Diallos (talks, t400295) x1; Blacksmith Andre -> Blacksmith Andre (talks, t400200) x1; Cornyx of the Great Swamp - Firelink Shrine -> Sorcerer Rogier (talks, t400240) x1; Eygon of Carim - Enemy - Firelink Shrine -> Sorceress Sellen (talks, t400271) x1; Eygon of Carim - Firelink Shrine -> Millicent (talks, t400270) x1; Fire Keeper - Firelink Shrine -> Fire Keeper - Firelink Shrine (talks, t400120) x1; Greirat of the Undead Settlement - Firelink Shrine -> D, Beholder of Death (talks, t400220) x1; Hawkwood the Deserter - Firelink Shrine -> Nepheli Loux, Warrior (talks, t400170) x1; Hawkwood the Deserter - Firelink Shrine -> Nepheli Loux, Warrior (talks, t400171) x1; Horace the Hushed - Firelink Shrine -> Witch-Hunter Jerren (talks, t400360) x1; Irina of Carim - Firelink Shrine -> Sir Gideon Ofnir, the All-Knowing (talks, t400262) x1; Irina of Carim - Firelink Shrine -> Tanith, Volcano Manor Proprietress (talks, t400261) x1; Irina of Carim - Firelink Shrine -> Zorayas the Scout (talks, t400260) x1; Karla - Firelink Shrine -> Dung Eater (talks, t400250) x1; Ludleth of Courland -> Ludleth of Courland (talks, t400130) x1; Ludleth of Courland -> Ludleth of Courland (talks, t400131) x1; Orbeck of Vinheim - Firelink Shrine -> Sorceress Sellen (talks, t400230) x1; Ringfinger Leonhard - Firelink Shrine -> Recusant Bernahl (talks, t400190) x1; Shrine Handmaid -> Shrine Handmaid (talks, t400210) x1; Shrine Handmaid -> Shrine Handmaid (talks, t400211) x1; Sirris of the Sunless Realms - Firelink Shrine -> Maureen, Second Sister (hostile) x1; Sirris of the Sunless Realms - Firelink Shrine -> Millicent (talks, t400180) x1; Sword Master - Hostile - Firelink Shrine -> Maureen, Second Sister (hostile) x1; Unbreakable Patches - Firelink Shrine -> Scribe Corhyn (talks, t400301) x1; Unbreakable Patches - Firelink Shrine -> Witch-Hunter Jerren (talks, t400300) x1; Yoel of Londor -> Yoel of Londor (talks, t400150) x1; Yuria of Londor - Firelink Shrine -> Witch-Hunter Jerren (talks, t400140) x1
+770:   enemies: people: 2 hostile DS3 humans stand on an Elden Ring human picked for the weapons DS3 puts in their hands (no staff or seal DS3 doesn't give them, no weapon in a hand DS3 leaves empty)
+771:   enemies: people: 21 DS3 people wear their DS3 armour (CharaInit 3000000+, on an Elden Ring person's face and AI)
+772:   enemies: people: 26 DS3 people have their DS3 talk script (TalkID 900000000+)
+853:   boss arenas: Corrupted Gundyr: the warp lands outside the fog wall 4001800; the player walks in and the map's own events start the fight
+854:   boss arenas: Corrupted Gundyr lands at 125.1 -63.8 556.8 (3 m outside the fog wall 4001800), entity 45009970; flags: defeated 45000800, entry 45005805, first encounter 45000801; 7 fight events and 3 fight flags reset
+855:   boss arenas: Champion Gundyr: the warp lands outside the fog wall 4001800; the player walks in and the map's own events start the fight
+856:   boss arenas: Champion Gundyr lands at 125.1 -63.8 556.8 (3 m outside the fog wall 4001800), entity 45009971; flags: defeated 45000830, entry 45005835, first encounter 45000831; 5 fight events and 2 fight flags reset
+884:   enemies: people: 1 on copies of their Elden Ring rows with DS3's team and DS3's senses (QuietStandIns.ForPerson)
+886:   enemies: people: 3 DS3 summons and invaders (White/Mad Phantom, Dark Spirit) left out: they only appear when summoned or invading
+887:   enemies: people: Greirat of the Undead Settlement - High Wall of Lothric -> Sorceress Sellen (talks, t300220) x1; High Priestess Emma -> High Priestess Emma (talks, t300330) x1
+888:   enemies: people: 1 DS3 people wear their DS3 armour (CharaInit 3000000+, on an Elden Ring person's face and AI)
+889:   enemies: people: 2 DS3 people have their DS3 talk script (TalkID 900000000+)
+1014:   boss arenas: Vordt of the Boreal Valley: the warp lands outside the fog wall 3001800; the player walks in and the map's own events start the fight
+1015:   boss arenas: Vordt of the Boreal Valley lands at 27.7 -25.2 47.9 (3 m outside the fog wall 3001800), entity 45019970; flags: defeated 45010800, entry 45015805, first encounter 45010801; 8 fight events and 2 fight flags reset
+1016:   boss arenas: Oceiros, the Consumed King: the warp lands outside the fog wall 3001830; the player walks in and the map's own events start the fight
+1017:   boss arenas: Oceiros, the Consumed King lands at -75 -49.1 364.3 (3 m outside the fog wall 3001830), entity 45019971; flags: defeated 45010830, entry 45015855, first encounter 0; 9 fight events and 2 fight flags reset
+1042:   enemies: people: 8 on copies of their Elden Ring rows with DS3's team and DS3's senses (QuietStandIns.ForPerson)
+1045:   enemies: people: 1 DS3 summons and invaders (White/Mad Phantom, Dark Spirit) left out: they only appear when summoned or invading
+1046:   enemies: people: 2 later quest versions and 0 versions sharing a seat placed because DS3's scripts switch them on and off (they pick the version that stands)
+1047:   enemies: people: Caged Hollow -> Caged Hollow - Undead Settlement (talks, t310380) x1; Cornyx of the Great Swamp - Undead Settlement -> Scribe Corhyn (talks, t310240) x1; Eygon of Carim - Undead Settlement -> Amy, Third Sister (hostile) x1; Eygon of Carim - Undead Settlement -> Nepheli Loux, Warrior (talks, t310270) x1; Holy Knight Hodrick - Undead Settlement -> Nepheli Loux, Warrior (talks, t310410) x1; Irina of Carim - Undead Settlement -> Witch-Hunter Jerren (talks, t310260) x1; Siegward of Catarina - Ledge - Undead Settlement -> Kenneth Haight, Limgrave Heir (talks, t310311) x1; Siegward of Catarina - Lift - Undead Settlement -> Finger Maiden Hyetta (talks, t310310) x1; Sirris of the Sunless Realms - Enemy - Undead Settlement -> Maureen, Second Sister (hostile) x1; Tower Giant - Undead Settlement -> Giant Slave - Irithyll (talks, t310610) x1; Yoel of Londor -> Yoel of Londor (talks, t310150) x1
+1048:   enemies: people: 2 hostile DS3 humans stand on an Elden Ring human picked for the weapons DS3 puts in their hands (no staff or seal DS3 doesn't give them, no weapon in a hand DS3 leaves empty)
+1049:   enemies: people: 8 DS3 people wear their DS3 armour (CharaInit 3000000+, on an Elden Ring person's face and AI)
+1050:   enemies: people: 9 DS3 people have their DS3 talk script (TalkID 900000000+)
+1127:   boss arenas: Curse-rotted Greatwood: the warp lands outside the fog wall 3101800; the player walks in and the map's own events start the fight
+1128:   boss arenas: Curse-rotted Greatwood lands at 135.4 -179.4 -879.3 (3 m outside the fog wall 3101800), entity 45029970; flags: defeated 45020800, entry 45025805, first encounter 45020801; 12 fight events and 4 fight flags reset
+1159:   enemies: people: 4 on copies of their Elden Ring rows with DS3's team and DS3's senses (QuietStandIns.ForPerson)
+1162:   enemies: people: 2 DS3 summons and invaders (White/Mad Phantom, Dark Spirit) left out: they only appear when summoned or invading
+1163:   enemies: people: 1 later quest versions and 0 versions sharing a seat placed because DS3's scripts switch them on and off (they pick the version that stands)
+1164:   enemies: people: 21300: [Multi-NPC] Warrior fell in mid-?: Bridge White Spirit 2 -- 21300:????NPC??????????:????2 ->  (hostile) x1; Corvian Villager - Ariandel -> Corvian Villager - Ariandel (talks, t450540) x1; Corvian Villager - Ariandel -> Corvian Villager - Ariandel (talks, t450541) x1; Dying Corvian - Ariandel -> Corvian - Dagger - Road of Sacrifices (talks, t450590) x1; Painting Woman - Loft - Ariandel -> Painting Woman - Loft - Ariandel (talks, t450531) x1; Painting Woman - Table - Ariandel -> Painting Woman - Table - Ariandel (talks, t450530) x1; Sir Vilhelm - Ariandel -> Recusant Bernahl (talks, t450520) x1; Sir Vilhelm - Enemy - Ariandel -> Tanith, Volcano Manor Proprietress (talks, t450521) x1; Slave Knight Gael - Illusion - Ariandel -> Vargram the Raging Wolf (hostile) x1
+1165:   enemies: people: 2 hostile DS3 humans stand on an Elden Ring human picked for the weapons DS3 puts in their hands (no staff or seal DS3 doesn't give them, no weapon in a hand DS3 leaves empty)
+1166:   enemies: people: 4 DS3 people wear their DS3 armour (CharaInit 3000000+, on an Elden Ring person's face and AI)
+1167:   enemies: people: 7 DS3 people have their DS3 talk script (TalkID 900000000+)
+1240:   boss arenas: Sister Friede's first encounter waits for 74500300, which only a talk sets: turned on within 8 m of 4500803
+1241:   boss arenas: Sister Friede: the warp lands outside the fog wall 4501800; the player walks in and the map's own events start the fight
+1242:   boss arenas: Sister Friede lands at -190.1 27.6 -230.1 (3 m outside the fog wall 4501800), entity 19709970; flags: defeated 19700800, entry 19705805, first encounter 19700801; 12 fight events and 5 fight flags reset
+1243:   boss arenas: Gravetender's Greatwolf: the warp lands outside the fog wall 4501860; the player walks in and the map's own events start the fight
+1244:   boss arenas: Gravetender's Greatwolf lands at -9.2 -93.9 -299.5 (3 m outside the fog wall 4501860), entity 19709971; flags: defeated 19700860, entry 19705865, first encounter 19705861; 9 fight events and 5 fight flags reset
+1270:   enemies: people: 2 DS3 summons and invaders (White/Mad Phantom, Dark Spirit) left out: they only appear when summoned or invading
+1393:   boss arenas: Dragonslayer Armour: the warp lands outside the fog wall 3011800; the player walks in and the map's own events start the fight
+1394:   boss arenas: Dragonslayer Armour lands at -34.2 60 223.1 (3 m outside the fog wall 3011800), entity 45039970; flags: defeated 45030800, entry 45035805, first encounter 0; 6 fight events and 0 fight flags reset
+1427:   enemies: people: 8 on copies of their Elden Ring rows with DS3's team and DS3's senses (QuietStandIns.ForPerson)
+1429:   enemies: people: 10 DS3 summons and invaders (White/Mad Phantom, Dark Spirit) left out: they only appear when summoned or invading
+1430:   enemies: people: 1 later quest versions and 0 versions sharing a seat placed because DS3's scripts switch them on and off (they pick the version that stands)
+1431:   enemies: people: Anri of Astora - Road of Sacrifices -> Sorceress Sellen (talks, t330290) x1; Anri of Astora - Road of Sacrifices -> Sorceress Sellen (talks, t330295) x1; Butcher - Enemy - Road of Sacrifices -> Vargram the Raging Wolf (hostile) x1; Exile Watchdog - Exile Greatsword - Enemy - Farron Keep -> Inquisitor Ghiza (hostile) x1; Exile Watchdog - Great Club - Enemy - Farron Keep -> Vargram the Raging Wolf (hostile) x1; Hawkwood the Deserter - Farron Keep -> Witch-Hunter Jerren (talks, t330170) x1; Horace the Hushed - Road of Sacrifices -> Tanith, Volcano Manor Proprietress (talks, t330360) x1; Orbeck of Vinheim - Road of Sacrifices -> Rya the Scout (talks, t330230) x1
+1432:   enemies: people: 3 hostile DS3 humans stand on an Elden Ring human picked for the weapons DS3 puts in their hands (no staff or seal DS3 doesn't give them, no weapon in a hand DS3 leaves empty)
+1433:   enemies: people: 8 DS3 people wear their DS3 armour (CharaInit 3000000+, on an Elden Ring person's face and AI)
+1434:   enemies: people: 5 DS3 people have their DS3 talk script (TalkID 900000000+)
+1534:   boss arenas: Abyss Watcher: the warp lands outside the fog wall 3301800; the player walks in and the map's own events start the fight
+1535:   boss arenas: Abyss Watcher lands at 278.2 -247.4 -485.8 (3 m outside the fog wall 3301800), entity 45049970; flags: defeated 45040800, entry 45045805, first encounter 45040801; 8 fight events and 3 fight flags reset
+1536:   boss arenas: Crystal Sage: the warp lands outside the fog wall 3301850; the player walks in and the map's own events start the fight
+1537:   boss arenas: Crystal Sage lands at -162.1 -246.4 -422.5 (3 m outside the fog wall 3301850), entity 45049971; flags: defeated 45040850, entry 45045855, first encounter 45040852; 10 fight events and 25 fight flags reset
+1563:   enemies: people: 9 on copies of their Elden Ring rows with DS3's team and DS3's senses (QuietStandIns.ForPerson)
+1566:   enemies: people: 5 DS3 summons and invaders (White/Mad Phantom, Dark Spirit) left out: they only appear when summoned or invading
+1567:   enemies: people: 2 later quest versions and 0 versions sharing a seat placed because DS3's scripts switch them on and off (they pick the version that stands)
+1568:   enemies: people: Anri of Astora - Enemy - Cathedral of the Deep -> Mimic Tear (hostile) x2; Ringfinger Leonhard - Cathedral of the Deep -> Rya the Scout (talks, t350190) x1; Rosaria, Mother of Rebirth -> Rosaria, Mother of Rebirth (talks, t350020) x1; Slave Knight Gael - Cathedral of the Deep -> Dung Eater (talks, t350510) x1; Unbreakable Patches - Cathedral of the Deep -> Kenneth Haight, Limgrave Heir (talks, t350301) x1; Unbreakable Patches - Cathedral of the Deep -> Millicent (talks, t350300) x1; Unbreakable Patches - Cathedral of the Deep -> Sorcerer Thops (talks, t350302) x1; Unkindled Brigand - Enemy - Cathedral of the Deep ->  (hostile) x1; Unkindled Thief - Enemy - Cathedral of the Deep -> Mary, Eldest Sister (hostile) x1
+1569:   enemies: people: 4 hostile DS3 humans stand on an Elden Ring human picked for the weapons DS3 puts in their hands (no staff or seal DS3 doesn't give them, no weapon in a hand DS3 leaves empty)
+1570:   enemies: people: 9 DS3 people wear their DS3 armour (CharaInit 3000000+, on an Elden Ring person's face and AI)
+1571:   enemies: people: 6 DS3 people have their DS3 talk script (TalkID 900000000+)
+1663:   boss arenas: Deacons of the Deep: the warp lands outside the fog wall 3501800; the player walks in and the map's own events start the fight
+1664:   boss arenas: Deacons of the Deep lands at -453.1 -196.5 -619 (3 m outside the fog wall 3501800), entity 45059970; flags: defeated 45050800, entry 45055805, first encounter 0; 8 fight events and 35 fight flags reset
+1691:   enemies: people: 10 on copies of their Elden Ring rows with DS3's team and DS3's senses (QuietStandIns.ForPerson)
+1694:   enemies: people: 3 DS3 summons and invaders (White/Mad Phantom, Dark Spirit) left out: they only appear when summoned or invading
+1695:   enemies: people: 7 later quest versions and 0 versions sharing a seat placed because DS3's scripts switch them on and off (they pick the version that stands)
+1696:   enemies: people: Anri of Astora - Catacombs of Carthus -> Finger Maiden Hyetta (talks, t380290) x1; Anri of Astora - Catacombs of Carthus -> Finger Maiden Hyetta (talks, t380295) x1; Anri of Astora - Catacombs of Carthus -> Mimic Tear (hostile) x2; Anri of Astora - Catacombs of Carthus -> Tanith, Volcano Manor Proprietress (talks, t380291) x1; Anri of Astora - Catacombs of Carthus -> Tanith, Volcano Manor Proprietress (talks, t380296) x1; Anri of Astora - Enemy - Catacombs of Carthus -> Vargram the Raging Wolf (hostile) x2; Horace the Hushed - Enemy - Smouldering Lake -> Mimic Tear (hostile) x1; Knight Slayer Tsorig - Enemy - Smouldering Lake -> Maureen, Second Sister (hostile) x1
+1697:   enemies: people: 6 hostile DS3 humans stand on an Elden Ring human picked for the weapons DS3 puts in their hands (no staff or seal DS3 doesn't give them, no weapon in a hand DS3 leaves empty)
+1698:   enemies: people: 10 DS3 people wear their DS3 armour (CharaInit 3000000+, on an Elden Ring person's face and AI)
+1699:   enemies: people: 4 DS3 people have their DS3 talk script (TalkID 900000000+)
+1779:   boss arenas: Old Demon King: the warp lands outside the fog wall 3801830; the player walks in and the map's own events start the fight
+1780:   boss arenas: Old Demon King lands at 292.4 -326.4 -920.9 (3 m outside the fog wall 3801830), entity 38109970; flags: defeated 38100830, entry 38105835, first encounter 0; 7 fight events and 3 fight flags reset
+1809:   enemies: people: 8 on copies of their Elden Ring rows with DS3's team and DS3's senses (QuietStandIns.ForPerson)
+1813:   enemies: people: 6 DS3 summons and invaders (White/Mad Phantom, Dark Spirit) left out: they only appear when summoned or invading
+1814:   enemies: people: 3 later quest versions and 0 versions sharing a seat placed because DS3's scripts switch them on and off (they pick the version that stands)
+1815:   enemies: people: Anri of Astora - Irithyll -> Mary, Eldest Sister (hostile) x2; Anri of Astora - Irithyll -> Millicent (talks, t370290) x1; Anri of Astora - Irithyll -> Millicent (talks, t370295) x1; Company Captain Yorshka -> Company Captain Yorshka (talks, t370160) x1; Drang Knight - Hammers - Enemy - Irithyll -> Inquisitor Ghiza (hostile) x1; Drang Knight - Spears - Enemy - Irithyll -> Maureen, Second Sister (hostile) x1; Greirat of the Undead Settlement - Irithyll -> Amy, Third Sister (hostile) x1; Londor Pilgrim -> Yoel of Londor (talks, t370400) x1; Londor Pilgrim -> Yoel of Londor (talks, t370401) x1; Siegward of Catarina - Irithyll -> Recusant Bernahl (talks, t370310) x1
+1816:   enemies: people: 5 hostile DS3 humans stand on an Elden Ring human picked for the weapons DS3 puts in their hands (no staff or seal DS3 doesn't give them, no weapon in a hand DS3 leaves empty)
+1817:   enemies: people: 8 DS3 people wear their DS3 armour (CharaInit 3000000+, on an Elden Ring person's face and AI)
+1818:   enemies: people: 6 DS3 people have their DS3 talk script (TalkID 900000000+)
+1911:   boss arenas: Aldrich, Devourer of Gods: the warp lands outside the fog wall 3701800; the player walks in and the map's own events start the fight
+1912:   boss arenas: Aldrich, Devourer of Gods lands at 686.3 -121.1 -1079.2 (3 m outside the fog wall 3701800), entity 38119970; flags: defeated 38110800, entry 38115805, first encounter 0; 5 fight events and 2 fight flags reset
+1913:   boss arenas: Pontiff Sulyvahn: the warp lands outside the fog wall 3701850; the player walks in and the map's own events start the fight
+1914:   boss arenas: Pontiff Sulyvahn lands at 398.4 -224.5 -1117.6 (3 m outside the fog wall 3701850), entity 38119971; flags: defeated 38110850, entry 38115855, first encounter 0; 12 fight events and 3 fight flags reset
+1939:   enemies: people: 4 on copies of their Elden Ring rows with DS3's team and DS3's senses (QuietStandIns.ForPerson)
+1941:   enemies: people: 1 DS3 summons and invaders (White/Mad Phantom, Dark Spirit) left out: they only appear when summoned or invading
+1942:   enemies: people: 1 later quest versions and 0 versions sharing a seat placed because DS3's scripts switch them on and off (they pick the version that stands)
+1943:   enemies: people: Court Sorcerer - Enemy - Profaned Capital -> Amy, Third Sister (hostile) x1; Karla - Irithyll Dungeon -> Tanith, Volcano Manor Proprietress (talks, t390250) x1; Siegward of Catarina - Profaned Capital -> Millicent (talks, t390311) x1; Siegward of Catarina - Profaned Capital -> Nepheli Loux, Warrior (talks, t390310) x1
+1944:   enemies: people: 1 hostile DS3 humans stand on an Elden Ring human picked for the weapons DS3 puts in their hands (no staff or seal DS3 doesn't give them, no weapon in a hand DS3 leaves empty)
+1945:   enemies: people: 4 DS3 people wear their DS3 armour (CharaInit 3000000+, on an Elden Ring person's face and AI)
+1946:   enemies: people: 3 DS3 people have their DS3 talk script (TalkID 900000000+)
+2017:   boss arenas: Yhorm the Giant: the warp lands outside the fog wall 3901800; the player walks in and the map's own events start the fight
+2018:   boss arenas: Yhorm the Giant lands at 121.8 -424.6 -615.4 (3 m outside the fog wall 3901800), entity 38129970; flags: defeated 38120800, entry 38125805, first encounter 0; 8 fight events and 5 fight flags reset
+2046:   enemies: people: 6 on copies of their Elden Ring rows with DS3's team and DS3's senses (QuietStandIns.ForPerson)
+2049:   enemies: people: 2 DS3 summons and invaders (White/Mad Phantom, Dark Spirit) left out: they only appear when summoned or invading
+2050:   enemies: people: Black Hand Kamui - Enemy - Grand Archives -> Vargram the Raging Wolf (hostile) x1; Daughter of Crystal Kriemhild - Enemy - Grand Archives -> Vargram the Raging Wolf (hostile) x1; Do not erase -> Inquisitor Ghiza (hostile) x1; Greirat of the Undead Settlement - Grand Archives -> Mimic Tear (hostile) x1; Lion Knight Albert - Enemy - Grand Archives -> Amy, Third Sister (hostile) x1; Orbeck of Vinheim - Grand Archives -> Maureen, Second Sister (hostile) x1
+2051:   enemies: people: 6 hostile DS3 humans stand on an Elden Ring human picked for the weapons DS3 puts in their hands (no staff or seal DS3 doesn't give them, no weapon in a hand DS3 leaves empty)
+2052:   enemies: people: 6 DS3 people wear their DS3 armour (CharaInit 3000000+, on an Elden Ring person's face and AI)
+2144:   boss arenas: Lorian, Elder Prince: the warp lands outside the fog wall 3411830; the player walks in and the map's own events start the fight
+2145:   boss arenas: Lorian, Elder Prince lands at 12.6 147.4 327.7 (3 m outside the fog wall 3411830), entity 38139970; flags: defeated 38130830, entry 38135835, first encounter 38130831; 8 fight events and 2 fight flags reset
+2171:   enemies: people: 1 DS3 summons and invaders (White/Mad Phantom, Dark Spirit) left out: they only appear when summoned or invading
+2274:   boss arenas: Ancient Wyvern: the warp lands outside the fog wall 3201800; the player walks in and the map's own events start the fight
+2275:   boss arenas: Ancient Wyvern lands at -67.1 29.3 188.6 (3 m outside the fog wall 3201800), entity 38149970; flags: defeated 38140800, entry 38145805, first encounter 38140801; 3 fight events and 2 fight flags reset
+2277:   boss arenas: King of the Storm: the warp lands outside the fog wall 3201850; the player walks in and the map's own events start the fight
+2278:   boss arenas: King of the Storm lands at 60.7 75.8 314.6 (3 m outside the fog wall 3201850), entity 38149971; flags: defeated 38140850, entry 38145855, first encounter 0; 7 fight events and 4 fight flags reset
+2300:   enemies: people: 2 DS3 summons and invaders (White/Mad Phantom, Dark Spirit) left out: they only appear when summoned or invading
+2301:   enemies: people: Fire Keeper - Firelink Shrine -> Fire Keeper - Firelink Shrine (talks, t410120) x1
+2302:   enemies: people: 1 DS3 people have their DS3 talk script (TalkID 900000000+)
+2509:   boss arenas: Soul of Cinder: the warp lands outside the fog wall 4101800; the player walks in and the map's own events start the fight
+2510:   boss arenas: Soul of Cinder lands at -141.3 1590.3 38.3 (3 m outside the fog wall 4101800), entity 38159970; flags: defeated 38150800, entry 38155805, first encounter 38150801; 4 fight events and 4 fight flags reset
+2536:   enemies: people: 11 on copies of their Elden Ring rows with DS3's team and DS3's senses (QuietStandIns.ForPerson)
+2539:   enemies: people: 2 DS3 summons and invaders (White/Mad Phantom, Dark Spirit) left out: they only appear when summoned or invading
+2540:   enemies: people: 2 later quest versions and 0 versions sharing a seat placed because DS3's scripts switch them on and off (they pick the version that stands)
+2541:   enemies: people: Amnesiac Lapp - Dreg Heap -> Recusant Bernahl (talks, t500731) x1; Amnesiac Lapp - Dreg Heap -> Tanith, Volcano Manor Proprietress (talks, t500730) x1; Amnesiac Lapp - Dreg Heap -> Witch-Hunter Jerren (talks, t500732) x1; Desert Pyromancer Zoey - Enemy - Dreg Heap -> Mary, Eldest Sister (hostile) x1; Slave Knight Gael - Illusion -> Vargram the Raging Wolf (hostile) x7; Stone-humped Hag -> Yoel of Londor (talks, t500760) x1
+2542:   enemies: people: 8 hostile DS3 humans stand on an Elden Ring human picked for the weapons DS3 puts in their hands (no staff or seal DS3 doesn't give them, no weapon in a hand DS3 leaves empty)
+2543:   enemies: people: 11 DS3 people wear their DS3 armour (CharaInit 3000000+, on an Elden Ring person's face and AI)
+2544:   enemies: people: 4 DS3 people have their DS3 talk script (TalkID 900000000+)
+3328:   boss arenas: Demon in Pain: the warp lands outside the fog wall 5001800; the player walks in and the map's own events start the fight
+3329:   boss arenas: Demon in Pain lands at 117.5 -86.3 69.1 (3 m outside the fog wall 5001800), entity 11709970; flags: defeated 11700800, entry 11705805, first encounter 11705801; 10 fight events and 11 fight flags reset
+3357:   enemies: people: 8 on copies of their Elden Ring rows with DS3's team and DS3's senses (QuietStandIns.ForPerson)
+3360:   enemies: people: 5 DS3 summons and invaders (White/Mad Phantom, Dark Spirit) left out: they only appear when summoned or invading
+3361:   enemies: people: 2 later quest versions and 0 versions sharing a seat placed because DS3's scripts switch them on and off (they pick the version that stands)
+3362:   enemies: people: Amnesiac Lapp - Ringed Inner Wall - The Ringed City -> Millicent (talks, t510730) x1; Amnesiac Lapp - Room on Ramparts - The Ringed City -> Finger Maiden Hyetta (talks, t510731) x1; Amnesiac Lapp - Shared Grave - The Ringed City -> Sorcerer Rogier (talks, t510732) x1; Big Locust -> Big Locust (talks, t510750) x1; Big Locust -> Big Locust (talks, t510751) x1; Big Locust -> Big Locust (talks, t510752) x1; Halflight - Enemy - The Ringed City -> Inquisitor Ghiza (hostile) x1; Judicator - Ringed City -> Judicator - Ringed City (talks, t510780) x1; Mad Pilgrim - No Crown - Ringed City -> Mad Pilgrim - No Crown - Ringed City (talks, t510770) x1; Painting Guardian - Enemy - The Ringed City -> Amy, Third Sister (hostile) x1; Painting Guardian - Enemy - The Ringed City -> Polyanna, Youngest Sister (hostile) x2; Shira, Knight of Filianore - The Ringed City -> Sorceress Sellen (talks, t510740) x1
+3363:   enemies: people: 4 hostile DS3 humans stand on an Elden Ring human picked for the weapons DS3 puts in their hands (no staff or seal DS3 doesn't give them, no weapon in a hand DS3 leaves empty)
+3364:   enemies: people: 8 DS3 people wear their DS3 armour (CharaInit 3000000+, on an Elden Ring person's face and AI)
+3365:   enemies: people: 9 DS3 people have their DS3 talk script (TalkID 900000000+)
+3469:   boss arenas: Halflight: the warp lands outside the fog wall 5101800; the player walks in and the map's own events start the fight
+3470:   boss arenas: Halflight lands at -380.6 -55 -324 (3 m outside the fog wall 5101800), entity 11729970; flags: defeated 11720800, entry 11725805, first encounter 0; 16 fight events and 20 fight flags reset
+3471:   boss arenas: Darkeater Midir: the warp lands outside the fog wall 5101850; the player walks in and the map's own events start the fight
+3472:   boss arenas: Darkeater Midir lands at -481.9 -82.7 -399.3 (3 m outside the fog wall 5101850), entity 11729971; flags: defeated 11720850, entry 11725855, first encounter 11725851; 8 fight events and 6 fight flags reset
+3497:   enemies: people: 1 on copies of their Elden Ring rows with DS3's team and DS3's senses (QuietStandIns.ForPerson)
+3498:   enemies: people: Mad Pilgrim - Crown - Ringed City -> Mad Pilgrim - No Crown - Ringed City (talks, t511770) x1; Shira, Knight of Filianore - Enemy - Filianore's Rest -> Sorceress Sellen (talks, t511740) x1
+3499:   enemies: people: 1 DS3 people wear their DS3 armour (CharaInit 3000000+, on an Elden Ring person's face and AI)
+3500:   enemies: people: 2 DS3 people have their DS3 talk script (TalkID 900000000+)
+3559:   boss arenas: Slave Knight Gael: the warp lands outside the fog wall 5111800; the player walks in and the map's own events start the fight
+3560:   boss arenas: Slave Knight Gael lands at 220.1 527.3 191 (3 m outside the fog wall 5111800), entity 11739970; flags: defeated 11730800, entry 11735805, first encounter 11730801; 7 fight events and 3 fight flags reset
+3610: object port: 1019 of 1082 DS3 object models are Elden Ring assets AEG920_000 and up (514 with collision, 232 break as in DS3 (238 into pieces, 221 with falling piece collision, 2 invisible), 62 that break in DS3 don't here; 72 of 76 ladders with collision; 145 move: doors, levers, lifts (20 lifts, 91 with moving collision), 70 animated ones stand still, 22 of 45 that DS3's cutscenes move by their bones have bones for them without moving in play (22 more move in play), 74 posed copies of corpses, 4 fog walls as Elden Ring's own fog assets: o000400 -> AEG099_001 x0.5, o000401 -> AEG099_001 x1, o000402 -> AEG099_003 x2.508, o320400 -> AEG099_001 x2.506); report Work\reports\object-port.tsv
+3639: textures m11: 3346 DS3 textures, 3373 in all, in map/m11/common/m11_0000.tpfbhd; 40 borrowed from DS3 character or object binders; 103 normal maps with a DS3 layer height in alpha written solid, as Elden Ring's are; 23 not found in DS3 and given a grey stand-in (m30_ground_06_n, m51_00_BonFireChurchPlasterWall_n, o2410_a, o2410_n, Reflectance_060_060_060_r, sky_54_a, dummy128, o314010_01_a, o314010_01_n, m45_00_c6110_fur_02_n, SYSTEX_DummyNormal, m33_00_o331306_floor_02_n, o331318_candlestick_a, o331318_candlestick_n, holeblack_a, holeblack_n, o319602_a, o319602_n, m34_o344863_1_a, m34_o344863_1_n, Reflectance_040_040_040_r, o004680_01_a, o004680_01_n)
+3777:   people: 81 NpcParam copies on DS3's teams (Elden Ring team -> DS3 team: 0->26 x23, 0->28 x1, 0->33 x1, 0->6 x2, 2->26 x5, 2->28 x1, 26->26 x11, 27->26 x10, 27->27 x1, 27->6 x14, 6->26 x2, 6->30 x2, 6->6 x8), 80 think copies with DS3's senses, 80 on DS3's goal scripts
+3797:   sound: template bank s12_01_0000, 12668 DS3 sound events, 3114 DS3 talks with a voice
+4258:   subtitles: 66 lines (TalkParam and TalkMsg 1100000000+, copies of 2003000), 66 spoken from the cutscene's bank, 0 without a voice; 12 events without DS3 words left out
+4271:   m45_02_00_00 (from m31_00_00_00): 82/82 events, 2170/2212 instructions converted, 42 no-ops, 7 DS3 action button rows pointed at their copies, 11 messages and area names pointed at DS3's text, item lots, AI rows, items, behaviours, effects and cameras: 80 to ported rows, 2 kept, SpEffects: 67 to ported rows, 0 kept, cutscenes: 1 lines play a ported cutscene, 0 left out; not converted: Set Character Animation State x42, 2 music events, 5 map state events (23 parts switch with the ceremony), left-out people 3100726 c0000_0016 3100741 c0000_0017: 0 region checks answered from DS3's map, 0 talk flags on at load ()
+4277:   m38_11_00_00 (from m37_00_00_00): 92/93 events, 1968/1980 instructions converted, 11 no-ops, 22 DS3 action button rows pointed at their copies, 10 messages and area names pointed at DS3's text, item lots, AI rows, items, behaviours, effects and cameras: 123 to ported rows, 2 kept, SpEffects: 69 to ported rows, 0 kept, cutscenes: 4 lines play a ported cutscene, 0 left out; not converted: Set Character Animation State x10, IF Character DrawGroup State x1, IF Player Remaining Yoel Level Count x1, 4 music events, left-out people 3700160 c0000_0016 3700161 c0000_0017 3700707 c0000_0018 3700712 c0000_0019 3700725 c0000_0015: 1 region checks answered from DS3's map, 2 talk flags on at load (13705683 13705687)
+4288:   held player poses: 1 line(s) no longer wait for an animation that ends in a held pose (69070 90250 90270 90280 90290 91010 91011 91013)
+4289:   player poses: 61 checks of the player holding a DS3 event pose (SpEffects 35 150 151 152 153 155 158 159 100200) answered as held (Elden Ring's player has no DS3 event animations)
+4465: bonfires: m40_00_00_00 -> m45_00_00_00: 5 of 5 DS3 bonfires are sites of grace (Firelink Shrine 4001950->45001950 sword, Cemetery of Ash 4001951->45001951 sword, Overgrown Sanctum 4001952->45001952 sword, Untended Graves 4001953->45001953 sword, Champion Gundyr 4001954->45001954 sword)
+4466: bonfires: m30_00_00_00 -> m45_01_00_00: 5 of 5 DS3 bonfires are sites of grace (High Wall of Lothric 3001950->45011950 sword, Consumed King's Garden 3001951->45011951 sword, High Wall Jail 3001952->45011952 sword, Abandoned Storeroom 3001954->45011954 sword, Knight's Rest 3001955->45011955 sword)
+4467: bonfires: bonfire 3001950 (High Wall of Lothric): DS3's point c0000_0005 had the standing point's entity 45010980 and gave it up; a DS3 warp to it lands at the bonfire
+4468: bonfires: m31_00_00_00 -> m45_02_00_00: 5 of 5 DS3 bonfires are sites of grace (Tower Basement 3101950->45021950 sword, Pit of Hollows 3101951->45021951 sword, Cliff Underside 3101952->45021952 sword, Dilapidated Bridge 3101953->45021953 sword, Foot of the High Wall 3101954->45021954 sword)
+4469: bonfires: m45_00_00_00 -> m19_70_00_00: 8 of 8 DS3 bonfires are sites of grace (Sister Friede 4501950->19701950 sword, Snowfield 4501951->19701951 sword, Rope Bridge Cave 4501952->19701952 sword, Corvian Settlement 4501953->19701953 sword, Snowy Mountain Pass 4501954->19701954 sword, Ariandel Chapel 4501955->19701955 sword, Champion's Gravetender 4501956->19701956 sword, Depths of the Painting 4501957->19701957 sword)
+4470: bonfires: m30_01_00_00 -> m45_03_00_00: 3 of 3 DS3 bonfires are sites of grace (Lothric Castle 3011950->45031950 sword, Dragonslayer Armour 3011951->45031951 sword, Grand Foyer 3011952->45031952 sword)
+4471: bonfires: m33_00_00_00 -> m45_04_00_00: 9 of 9 DS3 bonfires are sites of grace (Halfway Fortress 3301950->45041950 sword, Abyss Watchers 3301951->45041951 sword, Crystal Sage 3301952->45041952 sword, Farron Keep 3301953->45041953 sword, Unused <Keep Ruins> 3301954->45041954 sword, Old Wolf of Farron 3301955->45041955 sword, Road of Sacrifices 3301956->45041956 sword, Crucifixion Woods 3301957->45041957 sword, Farron Keep Perimeter 3301958->45041958 sword)
+4472: bonfires: m35_00_00_00 -> m45_05_00_00: 4 of 4 DS3 bonfires are sites of grace (Cleansing Chapel 3501950->45051950 sword, Secluded Cloister 3501951->45051951 sword, Rosaria's Bed Chamber 3501952->45051952 sword, Scribe's Retreat 3501953->45051953 sword)
+4473: bonfires: m38_00_00_00 -> m38_10_00_00: 6 of 6 DS3 bonfires are sites of grace (High Lord Wolnir 3801950->38101950 sword, Abandoned Tomb 3801951->38101951 sword, Old King's Antechamber 3801952->38101952 sword, Smouldering Lake <Demon Ruins> 3801953->38101953 sword, Old Demon King 3801954->38101954 sword, Catacombs of Carthus 3801956->38101956 sword)
+4474: bonfires: m37_00_00_00 -> m38_11_00_00: 9 of 9 DS3 bonfires are sites of grace (Church of Yorshka 3701950->38111950 sword, Lower Anor Londo 3701951->38111951 sword, Chamber of the Princess 3701952->38111952 sword, Anor Londo 3701953->38111953 sword, Central Irithyll 3701954->38111954 sword, Distant Manor 3701955->38111955 sword, Water Reserve 3701956->38111956 sword, Irithyll of the Boreal Valley 3701957->38111957 sword, Prison Tower 3701958->38111958 sword)
+4475: bonfires: m39_00_00_00 -> m38_12_00_00: 3 of 3 DS3 bonfires are sites of grace (Irithyll Dungeon 3901950->38121950 sword, Swamp of Sin 3901951->38121951 sword, Profaned Capital 3901952->38121952 sword)
+4476: bonfires: m34_01_00_00 -> m38_13_00_00: 2 of 2 DS3 bonfires are sites of grace (Throne Ascent 3411950->38131950 sword, Grand Archives 3411951->38131951 sword)
+4477: bonfires: m32_00_00_00 -> m38_14_00_00: 4 of 4 DS3 bonfires are sites of grace (Archdragon Peak 3201950->38141950 sword, Nameless King 3201951->38141951 sword, Great Belfry 3201952->38141952 sword, Dragon-Kin Mausoleum 3201953->38141953 sword)
+4478: bonfires: m41_00_00_00 -> m38_15_00_00: 3 of 3 DS3 bonfires are sites of grace (Flameless Shrine 4101950->38151950 sword, Kiln of the First Flame 4101951->38151951 sword, The First Flame 4101952->38151952 sword)
+4479: bonfires: m50_00_00_00 -> m11_70_00_00: 4 of 4 DS3 bonfires are sites of grace (The Demon Prince 5001950->11701950 sword, The Dreg Heap 5001951->11701951 sword, Earthen Peak Ruins 5001952->11701952 sword, Within the Earthen Peak Ruins 5001953->11701953 sword)
+4480: bonfires: m51_00_00_00 -> m11_72_00_00: 6 of 6 DS3 bonfires are sites of grace (Church of Filianore 5101950->11721950 sword, Darkeater Midir 5101951->11721951 sword, Mausoleum Lookout 5101952->11721952 sword, Ringed Inner Wall 5101953->11721953 sword, Ringed City Streets 5101954->11721954 sword, Shared Grave 5101955->11721955 sword)
+4481: bonfires: m51_01_00_00 -> m11_73_00_00: 2 of 2 DS3 bonfires are sites of grace (Slave Knight Gael 5111950->11731950 sword, Filianore's Rest 5111951->11731951 sword)
+4482: bonfire camera: 3 bonfire object model(s) (AEG920_000, AEG920_612, AEG920_638) let the camera through (collisionType 51, 3 row(s) changed)
+4483: bonfire travel: the bonfire menu (t899001000, in 16 talk binders) lists 78 bonfires in 18 areas (Cemetery of Ash: Firelink Shrine, Cemetery of Ash, Iudex Gundyr, Untended Graves, Champion Gundyr; High Wall of Lothric: High Wall of Lothric, Tower on the Wall, Vordt of the Boreal Valley, Dancer of the Boreal Valley, Oceiros, the Consumed King; Undead Settlement: Foot of the High Wall, Undead Settlement, Cliff Underside, Dilapidated Bridge, Pit of Hollows; Road of Sacrifices: Road of Sacrifices, Halfway Fortress, Crucifixion Woods, Crystal Sage; Farron Keep: Farron Keep, Keep Ruins, Farron Keep Perimeter, Old Wolf of Farron, Abyss Watchers; Cathedral of the Deep: Cathedral of the Deep, Cleansing Chapel, Deacons of the Deep, Rosaria's Bed Chamber; Catacombs of Carthus: Catacombs of Carthus, High Lord Wolnir, Abandoned Tomb; Smouldering Lake: Old King's Antechamber, Demon Ruins, Old Demon King; Irithyll of the Boreal Valley: Irithyll of the Boreal Valley, Central Irithyll, Church of Yorshka, Distant Manor, Pontiff Sulyvahn, Water Reserve, Anor Londo, Prison Tower, Aldrich, Devourer of Gods; Irithyll Dungeon: Irithyll Dungeon; Profaned Capital: Profaned Capital, Yhorm the Giant; Lothric Castle: Lothric Castle, Dragon Barracks, Dragonslayer Armour; Grand Archives: Grand Archives, Twin Princes; Archdragon Peak: Archdragon Peak, Dragon-Kin Mausoleum, Great Belfry, Nameless King; Flameless Shrine: Flameless Shrine, Kiln of the First Flame, The First Flame; Ariandel: Snowfield, Rope Bridge Cave, Corvian Settlement, Snowy Mountain Pass, Ariandel Chapel, Sister Friede, Depths of the Painting, Champion's Gravetender; Dreg Heap: The Dreg Heap, Earthen Peak Ruins, Within the Earthen Peak Ruins, The Demon Prince; The Ringed City: Mausoleum Lookout, Ringed Inner Wall, Ringed City Streets, Shared Grave, Church of Filianore, Darkeater Midir, Filianore's Rest, Slave Knight Gael), 20 lists added to Elden Ring's t000001000; request flags 1039292110-1039292187, text 98700000+; "Return to the Lands Between" sets the F1 menu's leave request 1039292101; "Travel here" previews 1039292000-1039292077; pictures: 78 of 78 from DS3's menu/mapimage (15 files, 84 textures) (darksign_bonfires.tsv)
+4484: bonfires: 78 BonfireWarpParam rows, 78 names in PlaceName_dlc02.fmg; 1 registered here (the rest by DS3's own lines), 0 flame events; DS3's swords are the registered bonfires, 78 burn by their own animations (DS3 effects 1000 -> 900001000, 1001 -> 900001001, 1002 -> 900001002, 1010 -> 900001010, 1011 -> 900001011, 1040 -> 900001040)
+4485: bonfire respawn: 16 maps send a death to their nearest bonfire until the player rests (111 events; flag 1039290101, cleared by every warp in; respawn targets are 78 SpawnPoint regions at the standing points); DS3's own respawn lines: 1 pointed at a SpawnPoint, 6 name another map's point and stay; 0 maps without a bonfire use their start point ()
+4486: time: bonfires 46.4 s
+4495: people talk: Elden Ring's 365 talk scripts use 204 commands and 82 functions
+4496: people talk: 84 DS3 talk scripts converted for 13 maps; commands left out: c1_106 x2, c1_112 x1, c1_23 x1, c1_53 x1, c1_62 x1, c1_65 x23, c1_66 x23; functions Elden Ring lacks read as 0: f105 x3, f108 x1, f31 x165, f35 x2; 39 talk-pose checks read as on, 6 speaker SpEffect checks moved to the ported effects (700000000+); 62 gifts give their ported item lot (6 with no ported lot give nothing); 1 DS3 menus Elden Ring lacks open its nearest (Yoel's free level up: Elden Ring's level up)
+4497: people talk: 9 SpEffects DS3's people animations cast (talk poses), read as on when a script asks the speaker: 35 150 151 152 153 155 158 159 100200
+4498:   people talk: m40_00_00_00: 6 flags only DS3's characters set, read as on (74000137 74000138 74000391 74000392 74000432 74000433)
+4499:   people talk: m31_00_00_00: 1 flags only DS3's characters set, read as on (73100132)
+4500: people talk: 2603 dialogue lines (TalkParam 1000000000+; 887 named by scripts, 1718 following on in their speeches), 2 without a DS3 row, 319 of them a voice with no subtitle (cries, grunts: DS3's blank text); 195 menu and dialog texts
+4501: people talk: voices: 2603 lines in 67 voice banks (sd\vc9PP.bnk, Play_v<voiceId>; a line DS3 has no voice for is silence of its reading time); index: 0 events of 0 cutscene banks listed (beside s12_01_0000), 5206 events of 67 voice banks listed (with Elden Ring's voice banks)
+4502:   people talk: voice banks built on Elden Ring's NPC voice bank /enus/vc227.bnk (its voice actor-mixers: room reverb, distance, position; its Stop action)
+4503:   people talk: voice template not used: /vc700.bnk: 0 events, 0 with a Play chain, 0 with a readable Sound, none builds
+4504:   people talk: voice bank vc900.bnk 368 KB, 2 spoken, 0 silent
+4505:   people talk: voice bank vc901.bnk 532 KB, 5 spoken, 0 silent
+4506:   people talk: voice bank vc902.bnk 776 KB, 4 spoken, 0 silent
+4507:   people talk: voice bank vc903.bnk 11788 KB, 70 spoken, 0 silent
+4508:   people talk: voice bank vc904.bnk 5608 KB, 29 spoken, 0 silent
+4509:   people talk: voice bank vc906.bnk 126 KB, 2 spoken, 0 silent
+4510:   people talk: voice bank vc907.bnk 15682 KB, 75 spoken, 0 silent
+4511:   people talk: voice bank vc908.bnk 15703 KB, 88 spoken, 0 silent
+4512:   people talk: voice bank vc909.bnk 11349 KB, 56 spoken, 0 silent
+4513:   people talk: voice bank vc910.bnk 16959 KB, 81 spoken, 0 silent
+4514:   people talk: voice bank vc911.bnk 14796 KB, 86 spoken, 0 silent
+4515:   people talk: voice bank vc912.bnk 21964 KB, 101 spoken, 0 silent
+4516:   people talk: voice bank vc913.bnk 5338 KB, 29 spoken, 0 silent
+4517:   people talk: voice bank vc914.bnk 8257 KB, 45 spoken, 0 silent
+4518:   people talk: voice bank vc915.bnk 3380 KB, 16 spoken, 0 silent
+4519:   people talk: voice bank vc916.bnk 13259 KB, 82 spoken, 0 silent
+4520:   people talk: voice bank vc917.bnk 17454 KB, 77 spoken, 0 silent
+4521:   people talk: voice bank vc918.bnk 505 KB, 3 spoken, 0 silent
+4522:   people talk: voice bank vc920.bnk 19643 KB, 95 spoken, 0 silent
+4523:   people talk: voice bank vc921.bnk 24373 KB, 94 spoken, 0 silent
+4524:   people talk: voice bank vc922.bnk 6134 KB, 27 spoken, 0 silent
+4525:   people talk: voice bank vc923.bnk 15404 KB, 81 spoken, 0 silent
+4526:   people talk: voice bank vc924.bnk 16234 KB, 78 spoken, 0 silent
+4527:   people talk: voice bank vc925.bnk 2908 KB, 15 spoken, 0 silent
+4528:   people talk: voice bank vc926.bnk 6371 KB, 34 spoken, 0 silent
+4529:   people talk: voice bank vc927.bnk 5321 KB, 28 spoken, 0 silent
+4530:   people talk: voice bank vc928.bnk 4572 KB, 27 spoken, 0 silent
+4531:   people talk: voice bank vc929.bnk 5700 KB, 31 spoken, 0 silent
+4532:   people talk: voice bank vc930.bnk 5475 KB, 27 spoken, 0 silent
+4533:   people talk: voice bank vc931.bnk 5704 KB, 36 spoken, 0 silent
+4534:   people talk: voice bank vc932.bnk 12628 KB, 65 spoken, 0 silent
+4535:   people talk: voice bank vc933.bnk 7038 KB, 35 spoken, 0 silent
+4536:   people talk: voice bank vc934.bnk 5644 KB, 27 spoken, 0 silent
+4537:   people talk: voice bank vc935.bnk 117 KB, 2 spoken, 0 silent
+4538:   people talk: voice bank vc936.bnk 689 KB, 5 spoken, 0 silent
+4539:   people talk: voice bank vc937.bnk 6384 KB, 31 spoken, 0 silent
+4540:   people talk: voice bank vc938.bnk 1661 KB, 6 spoken, 0 silent
+4541:   people talk: voice bank vc939.bnk 3909 KB, 23 spoken, 0 silent
+4542:   people talk: voice bank vc941.bnk 7567 KB, 35 spoken, 0 silent
+4543:   people talk: voice bank vc942.bnk 8988 KB, 50 spoken, 0 silent
+4544:   people talk: voice bank vc943.bnk 1410 KB, 14 spoken, 0 silent
+4545:   people talk: voice bank vc944.bnk 7930 KB, 54 spoken, 0 silent
+4546:   people talk: voice bank vc945.bnk 2386 KB, 11 spoken, 0 silent
+4547:   people talk: voice bank vc947.bnk 7651 KB, 36 spoken, 0 silent
+4548:   people talk: voice bank vc949.bnk 7097 KB, 41 spoken, 0 silent
+4549:   people talk: voice bank vc950.bnk 5514 KB, 34 spoken, 0 silent
+4550:   people talk: voice bank vc952.bnk 4415 KB, 28 spoken, 0 silent
+4551:   people talk: voice bank vc953.bnk 14156 KB, 59 spoken, 0 silent
+4552:   people talk: voice bank vc955.bnk 6748 KB, 42 spoken, 0 silent
+4553:   people talk: voice bank vc959.bnk 7030 KB, 38 spoken, 0 silent
+4554:   people talk: voice bank vc960.bnk 5276 KB, 27 spoken, 0 silent
+4555:   people talk: voice bank vc962.bnk 2501 KB, 8 spoken, 0 silent
+4556:   people talk: voice bank vc963.bnk 2797 KB, 13 spoken, 0 silent
+4557:   people talk: voice bank vc964.bnk 17569 KB, 77 spoken, 0 silent
+4558:   people talk: voice bank vc965.bnk 5488 KB, 28 spoken, 0 silent
+4559:   people talk: voice bank vc966.bnk 4343 KB, 29 spoken, 0 silent
+4560:   people talk: voice bank vc967.bnk 2440 KB, 13 spoken, 0 silent
+4561:   people talk: voice bank vc969.bnk 29310 KB, 116 spoken, 0 silent
+4562:   people talk: voice bank vc972.bnk 9929 KB, 41 spoken, 0 silent
+4563:   people talk: voice bank vc976.bnk 14272 KB, 75 spoken, 0 silent
+4564:   people talk: voice bank vc977.bnk 8476 KB, 27 spoken, 0 silent
+4565:   people talk: voice bank vc978.bnk 6442 KB, 34 spoken, 0 silent
+4566:   people talk: voice bank vc979.bnk 2819 KB, 20 spoken, 0 silent
+4567:   people talk: voice bank vc980.bnk 1791 KB, 9 spoken, 0 silent
+4568:   people talk: voice bank vc981.bnk 1975 KB, 8 spoken, 0 silent
+4569:   people talk: voice bank vc982.bnk 1969 KB, 12 spoken, 0 silent
+4570:   people talk: voice bank vc983.bnk 1447 KB, 6 spoken, 0 silent
+4571: people talk: 18 shops, 562 wares on the shelves (286 sold once, as in DS3; 511 at the item's list price) (ShopLineupParam 20000000+: ported weapons and Elden Ring items of the same name), 28 DS3 wares with no Elden Ring item yet left off
+4572: time: people talk 42.2 s
+4573: roundtable fire keeper: NOT placed (InvalidDataException: t920400120 has no menu with a Leave entry (99) and a pick on function 23); use the F1 menu's DS3 run tab to enter DS3
+4574: time: roundtable fire keeper 0.0 s

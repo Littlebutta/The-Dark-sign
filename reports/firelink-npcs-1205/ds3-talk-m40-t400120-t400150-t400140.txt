@@ -1,0 +1,2413 @@
+# D:\The Dark sign\TheDarkSign\Work\extract\DS3\script\talk\m40_00_00_00.talkesdbnd  (47 scripts in binder)
+
+##### t400120  (N:\FDP\data\INTERROOT_win64\script\talk\m40_00_00_00\t400120.esd)  28 state groups
+
+=== group 1  (4 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f103() ~cont > 1)  ->  state 2
+  state 2:
+    entry: CALL_GROUP_0x7FFFFFF1()
+    if (f19() ~cont == 1)  ->  state 3
+  state 3:
+    entry: CALL_GROUP_0x7FFFFFF0()
+    if (f19() ~cont == 0)  ->  state 2
+
+=== group 0x7FFFFFE5  (7 states)
+  state 0:
+    if 1  ->  state 5
+  state 1:
+    entry: CALL_GROUP_0x7FFFFFF5()
+    exit: c1_5()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 5
+    if (f27() ~cont == 1)  ->  state 2
+  state 2:
+    entry: CALL_GROUP_0x7FFFFFF3()
+  state 3:
+    entry: c1_11_SetFlag(74000139, 1)
+    entry: CALL_GROUP_0x7FFFFFF6()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 5
+    if (f5() ~cont == 1)  ->  state 1
+    if (f27() ~cont == 1)  ->  state 2
+    if ((f1() ~cont > 3) || (f34() ~cont > 0.25f))  ->  state 4
+  state 4:
+    entry: CALL_GROUP_0x7FFFFFF2()
+    if (op_B9 != op_BA)  ->  (sub)
+        if ((f1() < 2.5f) ~cont && (f34() < 0.249))  ->  state 5
+    if (f5() ~cont == 1)  ->  state 1
+  state 5:
+    entry: CALL_GROUP_0x7FFFFFFE(6120, 1015, 6000, 6000, 6000, 6000)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 3
+    if (f5() ~cont == 1)  ->  state 1
+    if (f27() ~cont == 1)  ->  state 2
+  state 6:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFE6  (7 states)
+  state 0:
+    if 1  ->  state 3
+  state 1:
+    entry: c1_31_LevelUpMenu()
+    if (((f59_MenuOpen(10, 0) ~cont == 1) ~cont && (f58(0) ~cont == 0)) == 0)  ->  state 5
+  state 2:
+    if (f15_Flag(74000135) ~cont == 0)  ->  state 6
+    if (abortIfFalse((f15_Flag(74000137) ~cont == 1)) && (f15_Flag(74000138) ~cont == 1))  ->  state 1
+  state 3:
+    if ((f60_SpeakerHasSpEffect(150) ~cont == 1) || (f60_SpeakerHasSpEffect(152) ~cont == 1))  ->  state 4
+    if (f15_Flag(74000135) ~cont == 0)  ->  state 6
+  state 4:
+    entry: c1_11_SetFlag(74000136, 1)
+    if 1  ->  state 2
+  state 5:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+  state 6:
+    if 1  ->  (sub)
+        pass: c7_-1(1)
+
+=== group 0x7FFFFFE7  (7 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    entry: c1_100(arg[1], f108(3, arg[0]))
+    if 1  ->  state 5
+  state 2:
+    entry: c1_100(arg[1], (f100(arg[1]) - 1))
+    if 1  ->  state 5
+  state 3:
+    if 1  ->  state 2
+  state 4:
+    if 1  ->  state 6
+  state 5:
+    if (f47(3, arg[0], 0, reg0 = f100(arg[1]), 0) ~cont || (reg0 <= 0))  ->  state 4
+    if 1  ->  state 3
+  state 6:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFE8  (26 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f47(3, arg[0], 0, 0, 0) ~cont == 1)  ->  state 3
+    if 1  ->  state 2
+  state 2:
+    if 1  ->  state 24
+  state 3:
+    if 1  ->  state 20
+  state 4:
+    if 1  ->  state 13
+  state 5:
+    if 1  ->  state 22
+  state 6:
+    if f45(8, 2, f105(reg0 = f29(33), (reg0 + f100(arg[1]) ~cont)) ~cont) ~cont  ->  state 4
+    if 1  ->  state 5
+  state 7:
+    if 1  ->  state 25
+  state 8:
+    entry: c1_52(3, arg[0], (-1 * f100(arg[1])))
+    if 1  ->  state 9
+  state 9:
+    entry: c1_47(8, 1, f105(f29(33), (f29(33) + f100(arg[1]))))
+    if 1  ->  state 11
+  state 10:
+    entry: c1_102(0, f105(f29(33), (f29(33) + f100(arg[1]))))
+    if 1  ->  state 21
+  state 11:
+    entry: c1_11_SetFlag(74000124, 1)
+    if 1  ->  state 14
+  state 12:
+    entry: c1_103(69010, 10000, -1)
+    if (f103() ~cont > 1.5f)  ->  state 8
+  state 13:
+    entry: c1_103(-1, 10000, -1)
+    if (abortIfFalse((f102() ~cont > 1)) && (f107(10000) ~cont == 1))  ->  state 12
+  state 14:
+    if ((f35() ~cont == 8) == 1)  ->  state 15
+    if 1  ->  state 16
+  state 15:
+    if 1  ->  state 18
+  state 16:
+    if 1  ->  state 17
+  state 17:
+    entry: c1_47(31, 5, 0)
+    if 1  ->  state 19
+  state 18:
+    entry: c1_62_PlayerSpEffect(3093)
+    if 1  ->  state 19
+  state 19:
+    if (f103() ~cont > 3)  ->  state 23
+  state 20:
+    entry: CALL_GROUP_0x7FFFFFF8(13002021)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 25
+  state 21:
+    entry: CALL_GROUP_0x7FFFFFFF(12002002)
+    if (op_B9 == 0)  ->  (sub)
+        if 1  ->  state 6
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 7
+  state 22:
+    entry: CALL_GROUP_0x7FFFFFF8(13000050)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 25
+  state 23:
+    entry: CALL_GROUP_0x7FFFFFF8(13002020)
+    if (op_B9 != op_BA)  ->  (sub)
+        if (f107(10000) == 1)  ->  state 25
+  state 24:
+    entry: CALL_GROUP_0x7FFFFFE7(arg[0], arg[1])
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 10
+  state 25:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFE9  (10 states)
+  state 0:
+    if 1  ->  state 5
+  state 1:
+    entry: c1_52(3, arg[0], -1)
+    if 1  ->  state 3
+  state 2:
+    if 1  ->  state 1
+  state 3:
+    entry: c1_11_SetFlag(74000125, 1)
+    if 1  ->  state 6
+  state 4:
+    if 1  ->  state 9
+  state 5:
+    entry: CALL_GROUP_0x7FFFFFFF(12002001)
+    if (op_B9 == 0)  ->  (sub)
+        if 1  ->  state 2
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 4
+  state 6:
+    entry: CALL_GROUP_0x7FFFFFF9(12003400, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if ((f58(2) == 0) ~cont && (((f59_MenuOpen(-1, 2) == 1) ~cont && (f58(2) == 0)) == 0))  ->  state 7
+  state 7:
+    entry: CALL_GROUP_0x7FFFFFF8(13002030)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 8
+  state 8:
+    entry: CALL_GROUP_0x7FFFFFF9(12003500, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 9
+  state 9:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFEA  (9 states)
+  state 0:
+    if 1  ->  state 6
+  state 1:
+    entry: c1_52(3, arg[0], -1)
+    if 1  ->  state 3
+  state 2:
+    if 1  ->  state 1
+  state 3:
+    entry: c1_11_SetFlag(50006020, 0)
+    if 1  ->  state 5
+  state 4:
+    if 1  ->  state 8
+  state 5:
+    entry: c1_11_SetFlag(74000122, 1)
+    if 1  ->  state 7
+  state 6:
+    entry: CALL_GROUP_0x7FFFFFFF(12002000)
+    if (op_B9 == 0)  ->  (sub)
+        if 1  ->  state 2
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 4
+  state 7:
+    entry: CALL_GROUP_0x7FFFFFF9(12003300, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 8
+  state 8:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFEB  (28 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f15_Flag(50006020) ~cont == 1)  ->  state 2
+    if 1  ->  state 5
+  state 2:
+    if (abortIfFalse((f15_Flag(9300) ~cont == 1)) && (f15_Flag(1002) ~cont == 0))  ->  state 4
+    if 1  ->  state 3
+  state 3:
+    if 1  ->  state 19
+  state 4:
+    if 1  ->  state 20
+  state 5:
+    if (abortIfFalse((f15_Flag(74000130) ~cont == 0)) && (f15_Flag(74000131) ~cont == 0))  ->  state 7
+    if 1  ->  state 6
+  state 6:
+    if (f15_Flag(74000130) ~cont == 1)  ->  state 8
+    if 1  ->  state 9
+  state 7:
+    if 1  ->  state 21
+  state 8:
+    if ((f15_Flag(74000132) ~cont == 0) || (f15_Flag(74000110) ~cont == 1))  ->  state 10
+    if 1  ->  state 11
+  state 9:
+    if 1  ->  state 22
+  state 10:
+    if 1  ->  state 23
+  state 11:
+    if 1  ->  state 26
+  state 12:
+    if 1  ->  state 24
+  state 13:
+    entry: c1_76(0)
+    if (((f59_MenuOpen(12, 0) ~cont == 1) ~cont && (f58(0) ~cont == 0)) == 0)  ->  state 17
+  state 14:
+    entry: c1_20()
+    if 1  ->  state 15
+  state 15:
+    entry: c1_19_AddMenuEntry(1, 14002000, -1)
+    entry: c1_19_AddMenuEntry(2, 14002001, -1)
+    if 1  ->  state 13
+  state 16:
+    if 1  ->  state 25
+  state 17:
+    if (reg0 = f23() == 1)  ->  state 12
+    if (reg0 == 2)  ->  state 16
+    if 1  ->  state 18
+  state 18:
+    if 1  ->  state 27
+  state 19:
+    entry: CALL_GROUP_0x7FFFFFF9(12000600, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 27
+  state 20:
+    entry: CALL_GROUP_0x7FFFFFF9(12000700, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 27
+  state 21:
+    entry: CALL_GROUP_0x7FFFFFF9(12000800, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if ((f58(2) == 0) ~cont && (((f59_MenuOpen(-1, 2) == 1) ~cont && (f58(2) == 0)) == 0))  ->  state 14
+  state 22:
+    entry: CALL_GROUP_0x7FFFFFF9(12001200, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 27
+  state 23:
+    entry: CALL_GROUP_0x7FFFFFF9(12001000, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 27
+  state 24:
+    entry: CALL_GROUP_0x7FFFFFFA(12000900, 74000130, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 27
+  state 25:
+    entry: CALL_GROUP_0x7FFFFFFA(12001100, 74000131, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 27
+  state 26:
+    entry: CALL_GROUP_0x7FFFFFFA(12001900, 74000110, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 27
+  state 27:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFEC  (13 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f15_Flag(1002) ~cont == 1)  ->  state 5
+    if 1  ->  state 2
+  state 2:
+    if (f15_Flag(50006020) ~cont == 1)  ->  state 3
+    if 1  ->  state 4
+  state 3:
+    if 1  ->  state 8
+  state 4:
+    if 1  ->  state 9
+  state 5:
+    if (f15_Flag(50006020) ~cont == 1)  ->  state 6
+    if 1  ->  state 7
+  state 6:
+    if 1  ->  state 10
+  state 7:
+    if 1  ->  state 11
+  state 8:
+    entry: CALL_GROUP_0x7FFFFFF9(12000400, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 12
+  state 9:
+    entry: CALL_GROUP_0x7FFFFFF9(12000500, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 12
+  state 10:
+    entry: CALL_GROUP_0x7FFFFFF9(12002100, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 12
+  state 11:
+    entry: CALL_GROUP_0x7FFFFFF9(12002300, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 12
+  state 12:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFED  (8 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f15_Flag(74000115) ~cont == 0)  ->  state 2
+    if 1  ->  state 3
+  state 2:
+    if 1  ->  state 5
+  state 3:
+    if 1  ->  state 6
+  state 4:
+    entry: c1_11_SetFlag(74000115, 0)
+    if 1  ->  state 7
+  state 5:
+    entry: CALL_GROUP_0x7FFFFFFB(12002600, 74000115, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 7
+  state 6:
+    entry: CALL_GROUP_0x7FFFFFF9(12002700, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 4
+  state 7:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFEE  (2 states)
+  state 0:
+  state 1:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFEF  (4 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    entry: CALL_GROUP_0x7FFFFFE5()
+    if (f3() ~cont == 1)  ->  state 2
+  state 2:
+    entry: CALL_GROUP_0x7FFFFFF4()
+  state 3:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF0  (3 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    entry: CALL_GROUP_0x7FFFFFFD()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 2
+  state 2:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF1  (4 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    entry: CALL_GROUP_0x7FFFFFEF()
+    if ((abortIfFalse((f15_Flag(1000) ~cont == 0)) && (f15_Flag(1001) ~cont == 0)) ~cont && (f15_Flag(1002) ~cont == 0))  ->  state 2
+  state 2:
+    entry: CALL_GROUP_0x7FFFFFEE()
+    if (((f15_Flag(1000) ~cont == 1) || (f15_Flag(1001) ~cont == 1)) || (f15_Flag(1002) ~cont == 1))  ->  state 1
+  state 3:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF2  (7 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if ((((f59_MenuOpen(-1, 0) ~cont == 1) ~cont && (f59_MenuOpen(12, 0) ~cont == 0)) ~cont && (f58(0) ~cont == 0)) == 1)  ->  state 2
+    if 1  ->  state 3
+  state 2:
+    if 1  ->  state 5
+  state 3:
+    if 1  ->  state 4
+  state 4:
+    entry: CALL_GROUP_0x7FFFFFFD()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 6
+  state 5:
+    entry: CALL_GROUP_0x7FFFFFEC()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 6
+    if (f1() ~cont > 12)  ->  state 4
+  state 6:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF3  (4 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if 1  ->  state 2
+  state 2:
+    entry: CALL_GROUP_0x7FFFFFFD()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 3
+  state 3:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF4  (12 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f15_Flag(1018) ~cont == 1)  ->  state 2
+    if 1  ->  state 3
+  state 2:
+    if 1  ->  state 11
+  state 3:
+    if (f1() ~cont < 10)  ->  state 4
+    if 1  ->  state 5
+  state 4:
+    if (f15_Flag(50006020) ~cont == 1)  ->  state 6
+    if 1  ->  state 7
+  state 5:
+    if 1  ->  state 11
+  state 6:
+    if 1  ->  state 9
+  state 7:
+    if 1  ->  state 10
+  state 8:
+    entry: CALL_GROUP_0x7FFFFFFD()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 11
+  state 9:
+    entry: CALL_GROUP_0x7FFFFFF9(12002900, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 11
+    if (f1() ~cont > 12)  ->  state 8
+  state 10:
+    entry: CALL_GROUP_0x7FFFFFF9(12002950, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 11
+    if (f1() ~cont > 12)  ->  state 8
+  state 11:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF5  (10 states)
+  state 0:
+    if 1  ->  state 6
+  state 1:
+    if (abortIfFalse((f15_Flag(1016) ~cont == 0)) && (f15_Flag(1017) ~cont == 0))  ->  state 2
+  state 2:
+    if (f1() ~cont < 10)  ->  state 4
+    if 1  ->  state 5
+  state 3:
+    if (f102() ~cont > 1)  ->  state 1
+  state 4:
+    if 1  ->  state 8
+  state 5:
+    if 1  ->  state 9
+  state 6:
+    entry: CALL_GROUP_0x7FFFFFFD()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 3
+  state 7:
+    entry: CALL_GROUP_0x7FFFFFFD()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 9
+  state 8:
+    entry: CALL_GROUP_0x7FFFFFED()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 9
+    if (f1() ~cont > 12)  ->  state 7
+  state 9:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF6  (25 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f15_Flag(1002) ~cont == 1)  ->  state 8
+    if (f15_Flag(1001) ~cont == 1)  ->  state 7
+    if 1  ->  state 2
+  state 2:
+    if (f15_Flag(74000121) ~cont == 1)  ->  state 5
+    if (f15_Flag(74000100) ~cont == 0)  ->  state 3
+    if 1  ->  state 4
+  state 3:
+    if 1  ->  state 16
+  state 4:
+    if (f15_Flag(131) ~cont == 0)  ->  state 23
+    if 1  ->  state 15
+  state 5:
+    if 1  ->  state 17
+  state 6:
+    entry: c1_11_SetFlag(74000121, 0)
+    if 1  ->  state 14
+  state 7:
+    if (f15_Flag(74000121) ~cont == 1)  ->  state 11
+    if (f15_Flag(74000101) ~cont == 0)  ->  state 9
+    if 1  ->  state 10
+  state 8:
+    if (f15_Flag(74000121) ~cont == 1)  ->  state 11
+    if (f15_Flag(50006020) ~cont == 1)  ->  state 12
+    if 1  ->  state 13
+  state 9:
+    if 1  ->  state 19
+  state 10:
+    if 1  ->  state 18
+  state 11:
+    if 1  ->  state 20
+  state 12:
+    if 1  ->  state 22
+  state 13:
+    if 1  ->  state 21
+  state 14:
+    entry: CALL_GROUP_0x7FFFFFF7(2138, 390)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 24
+  state 15:
+    entry: CALL_GROUP_0x7FFFFFF9(12000100, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 14
+  state 16:
+    entry: CALL_GROUP_0x7FFFFFFA(12000000, 74000100, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 14
+  state 17:
+    entry: CALL_GROUP_0x7FFFFFF9(12003100, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 6
+  state 18:
+    entry: CALL_GROUP_0x7FFFFFF9(12001400, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 14
+  state 19:
+    entry: CALL_GROUP_0x7FFFFFFA(12001300, 74000101, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 14
+  state 20:
+    entry: CALL_GROUP_0x7FFFFFF9(12003150, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 6
+  state 21:
+    entry: CALL_GROUP_0x7FFFFFF9(12002200, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 14
+  state 22:
+    entry: CALL_GROUP_0x7FFFFFF9(12002000, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 14
+  state 23:
+    entry: CALL_GROUP_0x7FFFFFF9(12003200, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 14
+  state 24:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF7  (22 states)
+  state 0:
+    if 1  ->  state 8
+  state 1:
+    entry: c1_20()
+    if 1  ->  state 2
+  state 2:
+    entry: c1_19_AddMenuEntry(1, 15002000, -1)
+    entry: c1_19_AddMenuEntry(4, 15002004, 74000125)
+    entry: c5_19_AddMenuEntryIf((f47(3, arg[0], 2, 0, 0) == 1), 10, 15002001, -1)
+    entry: c5_19_AddMenuEntryIf((f47(3, arg[1], 2, 0, 0) == 1), 11, 15002005, -1)
+    entry: c1_19_AddMenuEntry(20, 15000000, -1)
+    entry: c1_19_AddMenuEntry(99, 15000005, -1)
+    if ((reg0 = f58(2) == 0) ~cont && (((f59_MenuOpen(-1, 2) ~cont == 1) ~cont && (reg0 == 0)) == 0))  ->  state 3
+  state 3:
+    entry: c1_10(1)
+    if (reg0 = f23() == 1)  ->  state 4
+    if (reg0 == 11)  ->  state 5
+    if (reg0 == 20)  ->  state 7
+    if (((f59_MenuOpen(1, 0) ~cont == 1) ~cont && (f58(0) ~cont == 0)) == 0)  ->  state 6
+    if (reg0 == 10)  ->  state 9
+    if (reg0 == 4)  ->  state 10
+  state 4:
+    if ((f15_Flag(2051) ~cont == 1) || (f52() ~cont == 1))  ->  state 12
+    if 1  ->  state 13
+  state 5:
+    if 1  ->  state 17
+  state 6:
+    if 1  ->  state 14
+  state 7:
+    if 1  ->  state 15
+  state 8:
+    entry: c1_110()
+    if 1  ->  state 1
+  state 9:
+    if 1  ->  state 16
+  state 10:
+    if ((f15_Flag(2051) ~cont == 1) || (f52() ~cont == 1))  ->  state 12
+    if 1  ->  state 18
+  state 11:
+    while: c1_68(0.1)
+    if (abortIfFalse((f15_Flag(74000137) ~cont == 0)) && (f15_Flag(74000138) ~cont == 0))  ->  state 19
+  state 12:
+    if 1  ->  state 20
+  state 13:
+    entry: CALL_GROUP_0x7FFFFFF9(12000200, 0, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 11
+  state 14:
+    entry: CALL_GROUP_0x7FFFFFEC()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 21
+  state 15:
+    entry: CALL_GROUP_0x7FFFFFEB()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 1
+  state 16:
+    entry: CALL_GROUP_0x7FFFFFEA(arg[0])
+    exit: c1_11_SetFlag(74000122, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 1
+  state 17:
+    entry: CALL_GROUP_0x7FFFFFE9(arg[1])
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 1
+  state 18:
+    entry: CALL_GROUP_0x7FFFFFE8(490, 0)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 1
+  state 19:
+    entry: c1_11_SetFlag(74000135, 1)
+    entry: CALL_GROUP_0x7FFFFFE6()
+    exit: c1_11_SetFlag(74000135, 0)
+    exit: c1_11_SetFlag(74000136, 0)
+    if (op_B9 == 1)  ->  (sub)
+        if 1  ->  state 21
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 1
+  state 20:
+    entry: CALL_GROUP_0x7FFFFFF8(13002040)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 1
+  state 21:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF8  (3 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    entry: c1_17_Dialog(7, arg[0], 1, 0, 1)
+    if (f58(0) ~cont == 0)  ->  state 2
+  state 2:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF9  (6 states)
+  state 0:
+    if 1  ->  state 4
+  state 1:
+    entry: c1_1_SayLine(arg[0], -1, -1, arg[1])
+    if (f57(0) ~cont == 1)  ->  state 3
+  state 2:
+    entry: c1_71()
+    if 1  ->  state 5
+  state 3:
+    if ((arg[2] == 0) == 1)  ->  state 5
+    if 1  ->  state 2
+  state 4:
+    entry: CALL_GROUP_0x7FFFFFFC()
+    if (op_B9 != op_BA)  ->  (sub)
+        if (f57(0) == 1)  ->  state 1
+  state 5:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFFA  (7 states)
+  state 0:
+    if 1  ->  state 5
+  state 1:
+    entry: c1_1_SayLine(arg[0], -1, -1, arg[2])
+    if (f57(0) ~cont == 1)  ->  state 4
+  state 2:
+    entry: c1_11_SetFlag(arg[1], 1)
+    if 1  ->  state 6
+  state 3:
+    entry: c1_71()
+    if 1  ->  state 2
+  state 4:
+    if ((arg[3] == 0) == 1)  ->  state 2
+    if 1  ->  state 3
+  state 5:
+    entry: CALL_GROUP_0x7FFFFFFC()
+    if (op_B9 != op_BA)  ->  (sub)
+        if (f57(0) == 1)  ->  state 1
+  state 6:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFFB  (7 states)
+  state 0:
+    if 1  ->  state 5
+  state 1:
+    entry: c1_1_SayLine(arg[0], -1, -1, arg[2])
+    if (f57(0) ~cont == 1)  ->  state 4
+  state 2:
+    entry: c1_11_SetFlag(arg[1], 1)
+    if 1  ->  state 1
+  state 3:
+    entry: c1_71()
+    if 1  ->  state 6
+  state 4:
+    if ((arg[3] == 0) == 1)  ->  state 6
+    if 1  ->  state 3
+  state 5:
+    entry: CALL_GROUP_0x7FFFFFFC()
+    if (op_B9 != op_BA)  ->  (sub)
+        if (f57(0) == 1)  ->  state 2
+  state 6:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFFC  (3 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    entry: c1_9()
+    entry: c1_80(0)
+    entry: c1_18()
+    entry: c1_67()
+    entry: c1_71()
+    if 1  ->  state 2
+  state 2:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFFD  (9 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f57(0) ~cont == 0)  ->  state 7
+    if 1  ->  state 2
+  state 2:
+    if (f58(0) ~cont == 1)  ->  state 3
+    if 1  ->  state 4
+  state 3:
+    entry: c1_18()
+    if 1  ->  state 4
+  state 4:
+    if (((f59_MenuOpen(-1, 0) ~cont == 1) ~cont && (f58(0) ~cont == 0)) == 1)  ->  state 5
+    if 1  ->  state 8
+  state 5:
+    entry: c1_67()
+    if 1  ->  state 8
+  state 6:
+    entry: c1_71()
+    if 1  ->  state 2
+  state 7:
+    entry: c1_9()
+    entry: c1_80(0)
+    if 1  ->  state 6
+  state 8:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFFE  (5 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if ((((((f14() ~cont == 0) ~cont && (f31() ~cont == 0)) ~cont && (f19() ~cont == 0)) ~cont && (f27() ~cont == 0)) ~cont && (f26() ~cont == 0)) == 1)  ->  state 3
+  state 2:
+    if ((((((f14() ~cont == 0) ~cont && (f31() ~cont == 0)) ~cont && (f19() ~cont == 0)) ~cont && (f27() ~cont == 0)) ~cont && (f26() ~cont == 0)) == 0)  ->  state 1
+    if ((((abortIfFalse((f15_Flag(arg[1]) ~cont == 0)) && (f15_Flag(arg[2]) ~cont == 0)) ~cont && (f15_Flag(arg[3]) ~cont == 0)) ~cont && (f15_Flag(arg[4]) ~cont == 0)) ~cont && (f15_Flag(arg[5]) ~cont == 0))  ->  state 1
+    if f56_InButtonArea(arg[0]) ~cont  ->  state 4
+  state 3:
+    if (((((f15_Flag(arg[1]) ~cont == 1) || (f15_Flag(arg[2]) ~cont == 1)) || (f15_Flag(arg[3]) ~cont == 1)) || (f15_Flag(arg[4]) ~cont == 1)) || (f15_Flag(arg[5]) ~cont == 1))  ->  state 2
+  state 4:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFFF  (5 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    entry: c1_17_Dialog(8, arg[0], 3, 4, 2)
+    if (f58(0) ~cont == 0)  ->  state 2
+  state 2:
+    if (f22() ~cont == 1)  ->  state 3
+    if 1  ->  state 4
+  state 3:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+  state 4:
+    if 1  ->  (sub)
+        pass: c7_-1(1)
+
+--- t400120: flags and SpEffects (literal values; arg[n] = passed in by a caller, resolved below)
+value	how	group	state	context
+150	asks f60 (speaker has SpEffect)	0x7FFFFFE6	3	if ((f60_SpeakerHasSpEffect(150) ~cont == 1) || (f60_SpeakerHasSpEffect(152) ~cont == 1))
+152	asks f60 (speaker has SpEffect)	0x7FFFFFE6	3	if ((f60_SpeakerHasSpEffect(150) ~cont == 1) || (f60_SpeakerHasSpEffect(152) ~cont == 1))
+1000	reads f15_Flag	0x7FFFFFF1	1	if ((abortIfFalse((f15_Flag(1000) ~cont == 0)) && (f15_Flag(1001) ~cont == 0)) ~cont && (f15_Flag(1002) ~cont == 0))
+1000	reads f15_Flag	0x7FFFFFF1	2	if (((f15_Flag(1000) ~cont == 1) || (f15_Flag(1001) ~cont == 1)) || (f15_Flag(1002) ~cont == 1))
+1001	reads f15_Flag	0x7FFFFFF1	1	if ((abortIfFalse((f15_Flag(1000) ~cont == 0)) && (f15_Flag(1001) ~cont == 0)) ~cont && (f15_Flag(1002) ~cont == 0))
+1001	reads f15_Flag	0x7FFFFFF1	2	if (((f15_Flag(1000) ~cont == 1) || (f15_Flag(1001) ~cont == 1)) || (f15_Flag(1002) ~cont == 1))
+1001	reads f15_Flag	0x7FFFFFF6	1	if (f15_Flag(1001) ~cont == 1)
+1002	reads f15_Flag	0x7FFFFFEB	2	if (abortIfFalse((f15_Flag(9300) ~cont == 1)) && (f15_Flag(1002) ~cont == 0))
+1002	reads f15_Flag	0x7FFFFFEC	1	if (f15_Flag(1002) ~cont == 1)
+1002	reads f15_Flag	0x7FFFFFF1	1	if ((abortIfFalse((f15_Flag(1000) ~cont == 0)) && (f15_Flag(1001) ~cont == 0)) ~cont && (f15_Flag(1002) ~cont == 0))
+1002	reads f15_Flag	0x7FFFFFF1	2	if (((f15_Flag(1000) ~cont == 1) || (f15_Flag(1001) ~cont == 1)) || (f15_Flag(1002) ~cont == 1))
+1002	reads f15_Flag	0x7FFFFFF6	1	if (f15_Flag(1002) ~cont == 1)
+1016	reads f15_Flag	0x7FFFFFF5	1	if (abortIfFalse((f15_Flag(1016) ~cont == 0)) && (f15_Flag(1017) ~cont == 0))
+1017	reads f15_Flag	0x7FFFFFF5	1	if (abortIfFalse((f15_Flag(1016) ~cont == 0)) && (f15_Flag(1017) ~cont == 0))
+1018	reads f15_Flag	0x7FFFFFF4	1	if (f15_Flag(1018) ~cont == 1)
+131	reads f15_Flag	0x7FFFFFF6	4	if (f15_Flag(131) ~cont == 0)
+2051	reads f15_Flag	0x7FFFFFF7	4	if ((f15_Flag(2051) ~cont == 1) || (f52() ~cont == 1))
+2051	reads f15_Flag	0x7FFFFFF7	10	if ((f15_Flag(2051) ~cont == 1) || (f52() ~cont == 1))
+50006020	reads f15_Flag	0x7FFFFFEB	1	if (f15_Flag(50006020) ~cont == 1)
+50006020	reads f15_Flag	0x7FFFFFEC	2	if (f15_Flag(50006020) ~cont == 1)
+50006020	reads f15_Flag	0x7FFFFFEC	5	if (f15_Flag(50006020) ~cont == 1)
+50006020	reads f15_Flag	0x7FFFFFF4	4	if (f15_Flag(50006020) ~cont == 1)
+50006020	reads f15_Flag	0x7FFFFFF6	8	if (f15_Flag(50006020) ~cont == 1)
+74000100	reads f15_Flag	0x7FFFFFF6	2	if (f15_Flag(74000100) ~cont == 0)
+74000101	reads f15_Flag	0x7FFFFFF6	7	if (f15_Flag(74000101) ~cont == 0)
+74000110	reads f15_Flag	0x7FFFFFEB	8	if ((f15_Flag(74000132) ~cont == 0) || (f15_Flag(74000110) ~cont == 1))
+74000115	reads f15_Flag	0x7FFFFFED	1	if (f15_Flag(74000115) ~cont == 0)
+74000121	reads f15_Flag	0x7FFFFFF6	2	if (f15_Flag(74000121) ~cont == 1)
+74000121	reads f15_Flag	0x7FFFFFF6	7	if (f15_Flag(74000121) ~cont == 1)
+74000121	reads f15_Flag	0x7FFFFFF6	8	if (f15_Flag(74000121) ~cont == 1)
+74000130	reads f15_Flag	0x7FFFFFEB	5	if (abortIfFalse((f15_Flag(74000130) ~cont == 0)) && (f15_Flag(74000131) ~cont == 0))
+74000130	reads f15_Flag	0x7FFFFFEB	6	if (f15_Flag(74000130) ~cont == 1)
+74000131	reads f15_Flag	0x7FFFFFEB	5	if (abortIfFalse((f15_Flag(74000130) ~cont == 0)) && (f15_Flag(74000131) ~cont == 0))
+74000132	reads f15_Flag	0x7FFFFFEB	8	if ((f15_Flag(74000132) ~cont == 0) || (f15_Flag(74000110) ~cont == 1))
+74000135	reads f15_Flag	0x7FFFFFE6	2	if (f15_Flag(74000135) ~cont == 0)
+74000135	reads f15_Flag	0x7FFFFFE6	3	if (f15_Flag(74000135) ~cont == 0)
+74000137	reads f15_Flag	0x7FFFFFE6	2	if (abortIfFalse((f15_Flag(74000137) ~cont == 1)) && (f15_Flag(74000138) ~cont == 1))
+74000137	reads f15_Flag	0x7FFFFFF7	11	if (abortIfFalse((f15_Flag(74000137) ~cont == 0)) && (f15_Flag(74000138) ~cont == 0))
+74000138	reads f15_Flag	0x7FFFFFE6	2	if (abortIfFalse((f15_Flag(74000137) ~cont == 1)) && (f15_Flag(74000138) ~cont == 1))
+74000138	reads f15_Flag	0x7FFFFFF7	11	if (abortIfFalse((f15_Flag(74000137) ~cont == 0)) && (f15_Flag(74000138) ~cont == 0))
+9300	reads f15_Flag	0x7FFFFFEB	2	if (abortIfFalse((f15_Flag(9300) ~cont == 1)) && (f15_Flag(1002) ~cont == 0))
+arg[1] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	2	if ((((abortIfFalse((f15_Flag(arg[1]) ~cont == 0)) && (f15_Flag(arg[2]) ~cont == 0)) ~cont && (f15_Flag(arg[3]) ~cont == 0)) ~cont && (f15_Flag(arg[4]) ~cont == 0)) ~cont && (f15_Flag(arg[5]) ~cont == 0))
+arg[1] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	3	if (((((f15_Flag(arg[1]) ~cont == 1) || (f15_Flag(arg[2]) ~cont == 1)) || (f15_Flag(arg[3]) ~cont == 1)) || (f15_Flag(arg[4]) ~cont == 1)) || (f15_Flag(arg[5]) ~cont == 1))
+arg[2] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	2	if ((((abortIfFalse((f15_Flag(arg[1]) ~cont == 0)) && (f15_Flag(arg[2]) ~cont == 0)) ~cont && (f15_Flag(arg[3]) ~cont == 0)) ~cont && (f15_Flag(arg[4]) ~cont == 0)) ~cont && (f15_Flag(arg[5]) ~cont == 0))
+arg[2] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	3	if (((((f15_Flag(arg[1]) ~cont == 1) || (f15_Flag(arg[2]) ~cont == 1)) || (f15_Flag(arg[3]) ~cont == 1)) || (f15_Flag(arg[4]) ~cont == 1)) || (f15_Flag(arg[5]) ~cont == 1))
+arg[3] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	2	if ((((abortIfFalse((f15_Flag(arg[1]) ~cont == 0)) && (f15_Flag(arg[2]) ~cont == 0)) ~cont && (f15_Flag(arg[3]) ~cont == 0)) ~cont && (f15_Flag(arg[4]) ~cont == 0)) ~cont && (f15_Flag(arg[5]) ~cont == 0))
+arg[3] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	3	if (((((f15_Flag(arg[1]) ~cont == 1) || (f15_Flag(arg[2]) ~cont == 1)) || (f15_Flag(arg[3]) ~cont == 1)) || (f15_Flag(arg[4]) ~cont == 1)) || (f15_Flag(arg[5]) ~cont == 1))
+arg[4] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	2	if ((((abortIfFalse((f15_Flag(arg[1]) ~cont == 0)) && (f15_Flag(arg[2]) ~cont == 0)) ~cont && (f15_Flag(arg[3]) ~cont == 0)) ~cont && (f15_Flag(arg[4]) ~cont == 0)) ~cont && (f15_Flag(arg[5]) ~cont == 0))
+arg[4] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	3	if (((((f15_Flag(arg[1]) ~cont == 1) || (f15_Flag(arg[2]) ~cont == 1)) || (f15_Flag(arg[3]) ~cont == 1)) || (f15_Flag(arg[4]) ~cont == 1)) || (f15_Flag(arg[5]) ~cont == 1))
+arg[5] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	2	if ((((abortIfFalse((f15_Flag(arg[1]) ~cont == 0)) && (f15_Flag(arg[2]) ~cont == 0)) ~cont && (f15_Flag(arg[3]) ~cont == 0)) ~cont && (f15_Flag(arg[4]) ~cont == 0)) ~cont && (f15_Flag(arg[5]) ~cont == 0))
+arg[5] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	3	if (((((f15_Flag(arg[1]) ~cont == 1) || (f15_Flag(arg[2]) ~cont == 1)) || (f15_Flag(arg[3]) ~cont == 1)) || (f15_Flag(arg[4]) ~cont == 1)) || (f15_Flag(arg[5]) ~cont == 1))
+50006020	sets (c1_11_SetFlag)	0x7FFFFFEA	3	c1_11_SetFlag(50006020, 0)
+74000115	sets (c1_11_SetFlag)	0x7FFFFFED	4	c1_11_SetFlag(74000115, 0)
+74000121	sets (c1_11_SetFlag)	0x7FFFFFF6	6	c1_11_SetFlag(74000121, 0)
+74000122	sets (c1_11_SetFlag)	0x7FFFFFEA	5	c1_11_SetFlag(74000122, 1)
+74000122	sets (c1_11_SetFlag)	0x7FFFFFF7	16	c1_11_SetFlag(74000122, 0)
+74000124	sets (c1_11_SetFlag)	0x7FFFFFE8	11	c1_11_SetFlag(74000124, 1)
+74000125	sets (c1_11_SetFlag)	0x7FFFFFE9	3	c1_11_SetFlag(74000125, 1)
+74000135	sets (c1_11_SetFlag)	0x7FFFFFF7	19	c1_11_SetFlag(74000135, 1)
+74000135	sets (c1_11_SetFlag)	0x7FFFFFF7	19	c1_11_SetFlag(74000135, 0)
+74000136	sets (c1_11_SetFlag)	0x7FFFFFE6	4	c1_11_SetFlag(74000136, 1)
+74000136	sets (c1_11_SetFlag)	0x7FFFFFF7	19	c1_11_SetFlag(74000136, 0)
+74000139	sets (c1_11_SetFlag)	0x7FFFFFE5	3	c1_11_SetFlag(74000139, 1)
+arg[1] of group 0x7FFFFFFA	sets (c1_11_SetFlag)	0x7FFFFFFA	2	c1_11_SetFlag(arg[1], 1)
+arg[1] of group 0x7FFFFFFB	sets (c1_11_SetFlag)	0x7FFFFFFB	2	c1_11_SetFlag(arg[1], 1)
+74000100	flag passed as arg[1] to group 0x7FFFFFFA	0x7FFFFFF6	16	(call site)
+74000101	flag passed as arg[1] to group 0x7FFFFFFA	0x7FFFFFF6	19	(call site)
+74000110	flag passed as arg[1] to group 0x7FFFFFFA	0x7FFFFFEB	26	(call site)
+74000130	flag passed as arg[1] to group 0x7FFFFFFA	0x7FFFFFEB	24	(call site)
+74000131	flag passed as arg[1] to group 0x7FFFFFFA	0x7FFFFFEB	25	(call site)
+74000115	flag passed as arg[1] to group 0x7FFFFFFB	0x7FFFFFED	5	(call site)
+1015	flag passed as arg[1] to group 0x7FFFFFFE	0x7FFFFFE5	5	(call site)
+6000	flag passed as arg[2] to group 0x7FFFFFFE	0x7FFFFFE5	5	(call site)
+6000	flag passed as arg[3] to group 0x7FFFFFFE	0x7FFFFFE5	5	(call site)
+6000	flag passed as arg[4] to group 0x7FFFFFFE	0x7FFFFFE5	5	(call site)
+6000	flag passed as arg[5] to group 0x7FFFFFFE	0x7FFFFFE5	5	(call site)
+flags read or passed as flags (23): 131 1000 1001 1002 1015 1016 1017 1018 2051 6000 9300 50006020 74000100 74000101 74000110 74000115 74000121 74000130 74000131 74000132 74000135 74000137 74000138
+flags set (9): 50006020 74000115 74000121 74000122 74000124 74000125 74000135 74000136 74000139
+SpEffects asked with f60 (2): 150 152
+
+##### t400150  (N:\FDP\data\INTERROOT_win64\script\talk\m40_00_00_00\t400150.esd)  25 state groups
+
+=== group 1  (4 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f103() ~cont > 1)  ->  state 2
+  state 2:
+    entry: CALL_GROUP_0x7FFFFFF2(490)
+    if (f19() ~cont == 1)  ->  state 3
+  state 3:
+    entry: CALL_GROUP_0x7FFFFFF1()
+    if (f19() ~cont == 0)  ->  state 2
+
+=== group 0x7FFFFFE8  (7 states)
+  state 0:
+    if 1  ->  state 5
+  state 1:
+    entry: CALL_GROUP_0x7FFFFFF6()
+    exit: c1_5()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 5
+    if (f27() ~cont == 1)  ->  state 2
+  state 2:
+    entry: CALL_GROUP_0x7FFFFFF4()
+  state 3:
+    entry: CALL_GROUP_0x7FFFFFF7()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 5
+    if (f5() ~cont == 1)  ->  state 1
+    if (f27() ~cont == 1)  ->  state 2
+    if (f1() ~cont > 5)  ->  state 4
+  state 4:
+    entry: CALL_GROUP_0x7FFFFFF3()
+    if (op_B9 != op_BA)  ->  (sub)
+        if (f1() < 4.9)  ->  state 5
+    if (f5() ~cont == 1)  ->  state 1
+  state 5:
+    entry: CALL_GROUP_0x7FFFFFFF(6150, 1075, 6000, 6000, 6000, 6000)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 3
+    if (f27() ~cont == 1)  ->  state 2
+    if (f5() ~cont == 1)  ->  state 1
+  state 6:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFE9  (5 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f45(34, 3, 0) ~cont == 1)  ->  state 2
+    if 1  ->  state 3
+  state 2:
+    entry: CALL_GROUP_0x7FFFFFFA(15001300, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 4
+  state 3:
+    entry: CALL_GROUP_0x7FFFFFFA(15001200, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 4
+  state 4:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFEA  (5 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f45(34, 3, 0) ~cont == 1)  ->  state 2
+    if 1  ->  state 3
+  state 2:
+    entry: CALL_GROUP_0x7FFFFFFA(15002100, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 4
+  state 3:
+    entry: CALL_GROUP_0x7FFFFFFA(15002000, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 4
+  state 4:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFEB  (10 states)
+  state 0:
+    if 1  ->  state 2
+  state 1:
+    if 1  ->  state 6
+  state 2:
+    if (f15_Flag(74000421) ~cont == 0)  ->  state 1
+    if (f15_Flag(74000422) ~cont == 0)  ->  state 3
+    if 1  ->  state 4
+  state 3:
+    if 1  ->  state 7
+  state 4:
+    if 1  ->  state 5
+  state 5:
+    entry: c1_11_SetFlag(74000421, 0)
+    entry: c1_11_SetFlag(74000422, 0)
+    if 1  ->  state 8
+  state 6:
+    entry: CALL_GROUP_0x7FFFFFFC(15001700, 74000421, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 9
+  state 7:
+    entry: CALL_GROUP_0x7FFFFFFC(15001800, 74000422, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 9
+  state 8:
+    entry: CALL_GROUP_0x7FFFFFFA(15001900, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 9
+  state 9:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFEC  (2 states)
+  state 0:
+  state 1:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFED  (4 states)
+  state 0:
+    if 1  ->  state 2
+  state 1:
+    entry: CALL_GROUP_0x7FFFFFF5()
+  state 2:
+    entry: CALL_GROUP_0x7FFFFFE8()
+    if (f3() ~cont == 1)  ->  state 1
+  state 3:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFEE  (9 states)
+  state 0:
+    if 1  ->  state 5
+  state 1:
+    entry: c1_107_DrawOutTrueStrength()
+    if (((f59_MenuOpen(17, 0) ~cont == 1) ~cont && (f58(0) ~cont == 0)) == 0)  ->  state 3
+  state 2:
+    if (abortIfFalse((f15_Flag(74000432) ~cont == 1)) && (f15_Flag(74000433) ~cont == 1))  ->  state 1
+    if (f15_Flag(74000430) ~cont == 0)  ->  state 8
+  state 3:
+    if (f45(34, 1, 5) ~cont == 1)  ->  state 4
+    if 1  ->  state 7
+  state 4:
+    entry: c1_11_SetFlag(70000450, 1)
+    if 1  ->  state 7
+  state 5:
+    if (f60_SpeakerHasSpEffect(150) ~cont == 1)  ->  state 6
+    if (f15_Flag(74000430) ~cont == 0)  ->  state 8
+  state 6:
+    entry: c1_11_SetFlag(74000431, 1)
+    if 1  ->  state 2
+  state 7:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+  state 8:
+    if 1  ->  (sub)
+        pass: c7_-1(1)
+
+=== group 0x7FFFFFEF  (27 states)
+  state 0:
+    if 1  ->  state 13
+  state 1:
+    entry: c1_20()
+    if ((reg0 = f58(2) == 0) ~cont && (((f59_MenuOpen(-1, 2) ~cont == 1) ~cont && (reg0 == 0)) == 0))  ->  state 11
+  state 2:
+    entry: c1_10(1)
+    if (((f59_MenuOpen(1, 0) ~cont == 1) ~cont && (f58(0) ~cont == 0)) == 0)  ->  state 10
+  state 3:
+    if 1  ->  state 8
+  state 4:
+    if 1  ->  state 12
+  state 5:
+    if 1  ->  state 20
+  state 6:
+    if 1  ->  state 22
+  state 7:
+    if ((f15_Flag(2051) ~cont == 1) || (f52() ~cont == 1))  ->  state 19
+    if 1  ->  state 14
+  state 8:
+    entry: c1_22_OpenShop(50000, 59999)
+    if (((f59_MenuOpen(5, 0) ~cont == 1) ~cont && (f58(0) ~cont == 0)) == 0)  ->  state 1
+  state 9:
+    entry: c1_24(0)
+    if (((f59_MenuOpen(9, 0) ~cont == 1) ~cont && (f58(0) ~cont == 0)) == 0)  ->  state 1
+  state 10:
+    if (reg0 = f23() == 1)  ->  state 3
+    if (reg0 == 2)  ->  state 4
+    if (reg0 == 3)  ->  state 7
+    if (reg0 == 4)  ->  state 5
+    if 1  ->  state 6
+  state 11:
+    entry: c5_19_AddMenuEntryIf(((((((f45(34, 0, 5) == 1) ~cont && (f45(31, 4, arg[0]) == 1)) || ((f45(34, 0, 4) == 1) ~cont && (f45(31, 4, arg[1]) == 1))) || ((f45(34, 0, 3) == 1) ~cont && (f45(31, 4, arg[2]) == 1))) || ((f45(34, 0, 2) == 1) ~cont && (f45(31, 4, arg[3]) == 1))) || ((f35() == 8) == 1)), 3, 15005020, -1)
+    entry: c1_19_AddMenuEntry(1, 15011020, -1)
+    entry: c1_19_AddMenuEntry(4, 15000000, -1)
+    entry: c1_19_AddMenuEntry(99, 15000005, -1)
+    if 1  ->  state 2
+  state 12:
+    entry: c1_49(6001, 233)
+    if 1  ->  state 9
+  state 13:
+    entry: c1_110()
+    if 1  ->  state 1
+  state 14:
+    if (f45(34, 3, 0) ~cont == 1)  ->  state 15
+    if 1  ->  state 16
+  state 15:
+    if 1  ->  state 23
+  state 16:
+    if 1  ->  state 24
+  state 17:
+    if 1  ->  state 26
+  state 18:
+    if (abortIfFalse((f15_Flag(74000432) ~cont == 0)) && (f15_Flag(74000433) ~cont == 0))  ->  state 21
+  state 19:
+    if 1  ->  state 25
+  state 20:
+    entry: CALL_GROUP_0x7FFFFFF0()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 1
+  state 21:
+    entry: c1_11_SetFlag(74000430, 1)
+    entry: CALL_GROUP_0x7FFFFFEE()
+    exit: c1_11_SetFlag(74000430, 0)
+    exit: c1_11_SetFlag(74000431, 0)
+    if (op_B9 == 1)  ->  (sub)
+        if 1  ->  state 17
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 1
+  state 22:
+    entry: CALL_GROUP_0x7FFFFFE9()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 26
+  state 23:
+    entry: CALL_GROUP_0x7FFFFFFA(15001600, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 1
+  state 24:
+    entry: CALL_GROUP_0x7FFFFFFA(15001500, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 18
+  state 25:
+    entry: CALL_GROUP_0x7FFFFFF8(13005000)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 1
+  state 26:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF0  (4 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    entry: CALL_GROUP_0x7FFFFFFA(15001400, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 2
+  state 2:
+    entry: CALL_GROUP_0x7FFFFFF9(0, 9000, 6050)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 3
+  state 3:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF1  (3 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    entry: CALL_GROUP_0x7FFFFFFE()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 2
+  state 2:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF2  (4 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    entry: CALL_GROUP_0x7FFFFFED()
+    if (f15_Flag(1061) ~cont == 0)  ->  state 2
+  state 2:
+    entry: CALL_GROUP_0x7FFFFFEC()
+    if (f15_Flag(1061) ~cont == 0)  ->  state 1
+  state 3:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF3  (7 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if ((((f59_MenuOpen(-1, 0) ~cont == 1) ~cont && (f59_MenuOpen(12, 0) ~cont == 0)) ~cont && (f58(0) ~cont == 0)) == 1)  ->  state 2
+    if 1  ->  state 3
+  state 2:
+    if 1  ->  state 5
+  state 3:
+    if 1  ->  state 4
+  state 4:
+    entry: CALL_GROUP_0x7FFFFFFE()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 6
+  state 5:
+    entry: CALL_GROUP_0x7FFFFFE9()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 6
+    if (f1() ~cont > 12)  ->  state 4
+  state 6:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF4  (4 states)
+  state 0:
+    if 1  ->  state 2
+  state 1:
+    if 1  ->  state 3
+  state 2:
+    if 1  ->  state 1
+  state 3:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF5  (9 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f15_Flag(1078) ~cont == 1)  ->  state 2
+    if 1  ->  state 3
+  state 2:
+    if 1  ->  state 8
+  state 3:
+    if (f1() ~cont < 10)  ->  state 4
+    if 1  ->  state 5
+  state 4:
+    if 1  ->  state 7
+  state 5:
+    if 1  ->  state 8
+  state 6:
+    entry: CALL_GROUP_0x7FFFFFFE()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 8
+  state 7:
+    entry: CALL_GROUP_0x7FFFFFEA()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 8
+    if (f1() ~cont > 12)  ->  state 6
+  state 8:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF6  (9 states)
+  state 0:
+    if 1  ->  state 5
+  state 1:
+    if (f1() ~cont < 10)  ->  state 3
+    if 1  ->  state 4
+  state 2:
+    if (f102() ~cont > 1)  ->  state 1
+  state 3:
+    if 1  ->  state 7
+  state 4:
+    if 1  ->  state 8
+  state 5:
+    entry: CALL_GROUP_0x7FFFFFFE()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 2
+  state 6:
+    entry: CALL_GROUP_0x7FFFFFFE()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 8
+  state 7:
+    entry: CALL_GROUP_0x7FFFFFEB()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 8
+    if (f1() ~cont > 12)  ->  state 6
+  state 8:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF7  (10 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f15_Flag(74000400) ~cont == 0)  ->  state 2
+    if (f45(34, 1, 5) ~cont == 1)  ->  state 4
+    if 1  ->  state 3
+  state 2:
+    if 1  ->  state 6
+  state 3:
+    if 1  ->  state 5
+  state 4:
+    if 1  ->  state 8
+  state 5:
+    entry: CALL_GROUP_0x7FFFFFFA(15001000, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 7
+  state 6:
+    entry: CALL_GROUP_0x7FFFFFFB(15000900, 74000400, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 7
+  state 7:
+    entry: CALL_GROUP_0x7FFFFFEF(0, 2, 6, 12)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 9
+  state 8:
+    entry: CALL_GROUP_0x7FFFFFFA(15001100, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 7
+  state 9:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF8  (3 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    entry: c1_17_Dialog(7, arg[0], 1, 0, 1)
+    if (f58(0) ~cont == 0)  ->  state 2
+  state 2:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF9  (6 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f15_Flag(arg[2]) ~cont == 1)  ->  state 2
+    if 1  ->  state 3
+  state 2:
+    if 1  ->  state 5
+  state 3:
+    if 1  ->  state 4
+  state 4:
+    entry: c1_66(arg[0])
+    entry: c1_65(3, arg[1], 1)
+    entry: c1_11_SetFlag(arg[2], 1)
+    if (abortIfFalse((f25(63) ~cont == 0)) && (f102() ~cont > 1))  ->  state 5
+  state 5:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFFA  (6 states)
+  state 0:
+    if 1  ->  state 4
+  state 1:
+    entry: c1_1_SayLine(arg[0], -1, -1, arg[1])
+    if (f57(0) ~cont == 1)  ->  state 3
+  state 2:
+    entry: c1_71()
+    if 1  ->  state 5
+  state 3:
+    if ((arg[2] == 0) == 1)  ->  state 5
+    if 1  ->  state 2
+  state 4:
+    entry: CALL_GROUP_0x7FFFFFFD()
+    if (op_B9 != op_BA)  ->  (sub)
+        if (f57(0) == 1)  ->  state 1
+  state 5:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFFB  (7 states)
+  state 0:
+    if 1  ->  state 5
+  state 1:
+    entry: c1_1_SayLine(arg[0], -1, -1, arg[2])
+    if (f57(0) ~cont == 1)  ->  state 4
+  state 2:
+    entry: c1_11_SetFlag(arg[1], 1)
+    if 1  ->  state 6
+  state 3:
+    entry: c1_71()
+    if 1  ->  state 2
+  state 4:
+    if ((arg[3] == 0) == 1)  ->  state 2
+    if 1  ->  state 3
+  state 5:
+    entry: CALL_GROUP_0x7FFFFFFD()
+    if (op_B9 != op_BA)  ->  (sub)
+        if (f57(0) == 1)  ->  state 1
+  state 6:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFFC  (7 states)
+  state 0:
+    if 1  ->  state 5
+  state 1:
+    entry: c1_1_SayLine(arg[0], -1, -1, arg[2])
+    if (f57(0) ~cont == 1)  ->  state 4
+  state 2:
+    entry: c1_11_SetFlag(arg[1], 1)
+    if 1  ->  state 1
+  state 3:
+    entry: c1_71()
+    if 1  ->  state 6
+  state 4:
+    if ((arg[3] == 0) == 1)  ->  state 6
+    if 1  ->  state 3
+  state 5:
+    entry: CALL_GROUP_0x7FFFFFFD()
+    if (op_B9 != op_BA)  ->  (sub)
+        if (f57(0) == 1)  ->  state 2
+  state 6:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFFD  (3 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    entry: c1_9()
+    entry: c1_80(0)
+    entry: c1_18()
+    entry: c1_67()
+    entry: c1_71()
+    if 1  ->  state 2
+  state 2:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFFE  (9 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f57(0) ~cont == 0)  ->  state 7
+    if 1  ->  state 2
+  state 2:
+    if (f58(0) ~cont == 1)  ->  state 3
+    if 1  ->  state 4
+  state 3:
+    entry: c1_18()
+    if 1  ->  state 4
+  state 4:
+    if (((f59_MenuOpen(-1, 0) ~cont == 1) ~cont && (f58(0) ~cont == 0)) == 1)  ->  state 5
+    if 1  ->  state 8
+  state 5:
+    entry: c1_67()
+    if 1  ->  state 8
+  state 6:
+    entry: c1_71()
+    if 1  ->  state 2
+  state 7:
+    entry: c1_9()
+    entry: c1_80(0)
+    if 1  ->  state 6
+  state 8:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFFF  (5 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if ((((((f14() ~cont == 0) ~cont && (f31() ~cont == 0)) ~cont && (f19() ~cont == 0)) ~cont && (f27() ~cont == 0)) ~cont && (f26() ~cont == 0)) == 1)  ->  state 3
+  state 2:
+    if ((((((f14() ~cont == 0) ~cont && (f31() ~cont == 0)) ~cont && (f19() ~cont == 0)) ~cont && (f27() ~cont == 0)) ~cont && (f26() ~cont == 0)) == 0)  ->  state 1
+    if ((((abortIfFalse((f15_Flag(arg[1]) ~cont == 0)) && (f15_Flag(arg[2]) ~cont == 0)) ~cont && (f15_Flag(arg[3]) ~cont == 0)) ~cont && (f15_Flag(arg[4]) ~cont == 0)) ~cont && (f15_Flag(arg[5]) ~cont == 0))  ->  state 1
+    if f56_InButtonArea(arg[0]) ~cont  ->  state 4
+  state 3:
+    if (((((f15_Flag(arg[1]) ~cont == 1) || (f15_Flag(arg[2]) ~cont == 1)) || (f15_Flag(arg[3]) ~cont == 1)) || (f15_Flag(arg[4]) ~cont == 1)) || (f15_Flag(arg[5]) ~cont == 1))  ->  state 2
+  state 4:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+--- t400150: flags and SpEffects (literal values; arg[n] = passed in by a caller, resolved below)
+value	how	group	state	context
+150	asks f60 (speaker has SpEffect)	0x7FFFFFEE	5	if (f60_SpeakerHasSpEffect(150) ~cont == 1)
+1061	reads f15_Flag	0x7FFFFFF2	1	if (f15_Flag(1061) ~cont == 0)
+1061	reads f15_Flag	0x7FFFFFF2	2	if (f15_Flag(1061) ~cont == 0)
+1078	reads f15_Flag	0x7FFFFFF5	1	if (f15_Flag(1078) ~cont == 1)
+2051	reads f15_Flag	0x7FFFFFEF	7	if ((f15_Flag(2051) ~cont == 1) || (f52() ~cont == 1))
+74000400	reads f15_Flag	0x7FFFFFF7	1	if (f15_Flag(74000400) ~cont == 0)
+74000421	reads f15_Flag	0x7FFFFFEB	2	if (f15_Flag(74000421) ~cont == 0)
+74000422	reads f15_Flag	0x7FFFFFEB	2	if (f15_Flag(74000422) ~cont == 0)
+74000430	reads f15_Flag	0x7FFFFFEE	2	if (f15_Flag(74000430) ~cont == 0)
+74000430	reads f15_Flag	0x7FFFFFEE	5	if (f15_Flag(74000430) ~cont == 0)
+74000432	reads f15_Flag	0x7FFFFFEE	2	if (abortIfFalse((f15_Flag(74000432) ~cont == 1)) && (f15_Flag(74000433) ~cont == 1))
+74000432	reads f15_Flag	0x7FFFFFEF	18	if (abortIfFalse((f15_Flag(74000432) ~cont == 0)) && (f15_Flag(74000433) ~cont == 0))
+74000433	reads f15_Flag	0x7FFFFFEE	2	if (abortIfFalse((f15_Flag(74000432) ~cont == 1)) && (f15_Flag(74000433) ~cont == 1))
+74000433	reads f15_Flag	0x7FFFFFEF	18	if (abortIfFalse((f15_Flag(74000432) ~cont == 0)) && (f15_Flag(74000433) ~cont == 0))
+arg[1] of group 0x7FFFFFFF	reads f15_Flag	0x7FFFFFFF	2	if ((((abortIfFalse((f15_Flag(arg[1]) ~cont == 0)) && (f15_Flag(arg[2]) ~cont == 0)) ~cont && (f15_Flag(arg[3]) ~cont == 0)) ~cont && (f15_Flag(arg[4]) ~cont == 0)) ~cont && (f15_Flag(arg[5]) ~cont == 0))
+arg[1] of group 0x7FFFFFFF	reads f15_Flag	0x7FFFFFFF	3	if (((((f15_Flag(arg[1]) ~cont == 1) || (f15_Flag(arg[2]) ~cont == 1)) || (f15_Flag(arg[3]) ~cont == 1)) || (f15_Flag(arg[4]) ~cont == 1)) || (f15_Flag(arg[5]) ~cont == 1))
+arg[2] of group 0x7FFFFFF9	reads f15_Flag	0x7FFFFFF9	1	if (f15_Flag(arg[2]) ~cont == 1)
+arg[2] of group 0x7FFFFFFF	reads f15_Flag	0x7FFFFFFF	2	if ((((abortIfFalse((f15_Flag(arg[1]) ~cont == 0)) && (f15_Flag(arg[2]) ~cont == 0)) ~cont && (f15_Flag(arg[3]) ~cont == 0)) ~cont && (f15_Flag(arg[4]) ~cont == 0)) ~cont && (f15_Flag(arg[5]) ~cont == 0))
+arg[2] of group 0x7FFFFFFF	reads f15_Flag	0x7FFFFFFF	3	if (((((f15_Flag(arg[1]) ~cont == 1) || (f15_Flag(arg[2]) ~cont == 1)) || (f15_Flag(arg[3]) ~cont == 1)) || (f15_Flag(arg[4]) ~cont == 1)) || (f15_Flag(arg[5]) ~cont == 1))
+arg[3] of group 0x7FFFFFFF	reads f15_Flag	0x7FFFFFFF	2	if ((((abortIfFalse((f15_Flag(arg[1]) ~cont == 0)) && (f15_Flag(arg[2]) ~cont == 0)) ~cont && (f15_Flag(arg[3]) ~cont == 0)) ~cont && (f15_Flag(arg[4]) ~cont == 0)) ~cont && (f15_Flag(arg[5]) ~cont == 0))
+arg[3] of group 0x7FFFFFFF	reads f15_Flag	0x7FFFFFFF	3	if (((((f15_Flag(arg[1]) ~cont == 1) || (f15_Flag(arg[2]) ~cont == 1)) || (f15_Flag(arg[3]) ~cont == 1)) || (f15_Flag(arg[4]) ~cont == 1)) || (f15_Flag(arg[5]) ~cont == 1))
+arg[4] of group 0x7FFFFFFF	reads f15_Flag	0x7FFFFFFF	2	if ((((abortIfFalse((f15_Flag(arg[1]) ~cont == 0)) && (f15_Flag(arg[2]) ~cont == 0)) ~cont && (f15_Flag(arg[3]) ~cont == 0)) ~cont && (f15_Flag(arg[4]) ~cont == 0)) ~cont && (f15_Flag(arg[5]) ~cont == 0))
+arg[4] of group 0x7FFFFFFF	reads f15_Flag	0x7FFFFFFF	3	if (((((f15_Flag(arg[1]) ~cont == 1) || (f15_Flag(arg[2]) ~cont == 1)) || (f15_Flag(arg[3]) ~cont == 1)) || (f15_Flag(arg[4]) ~cont == 1)) || (f15_Flag(arg[5]) ~cont == 1))
+arg[5] of group 0x7FFFFFFF	reads f15_Flag	0x7FFFFFFF	2	if ((((abortIfFalse((f15_Flag(arg[1]) ~cont == 0)) && (f15_Flag(arg[2]) ~cont == 0)) ~cont && (f15_Flag(arg[3]) ~cont == 0)) ~cont && (f15_Flag(arg[4]) ~cont == 0)) ~cont && (f15_Flag(arg[5]) ~cont == 0))
+arg[5] of group 0x7FFFFFFF	reads f15_Flag	0x7FFFFFFF	3	if (((((f15_Flag(arg[1]) ~cont == 1) || (f15_Flag(arg[2]) ~cont == 1)) || (f15_Flag(arg[3]) ~cont == 1)) || (f15_Flag(arg[4]) ~cont == 1)) || (f15_Flag(arg[5]) ~cont == 1))
+70000450	sets (c1_11_SetFlag)	0x7FFFFFEE	4	c1_11_SetFlag(70000450, 1)
+74000421	sets (c1_11_SetFlag)	0x7FFFFFEB	5	c1_11_SetFlag(74000421, 0)
+74000422	sets (c1_11_SetFlag)	0x7FFFFFEB	5	c1_11_SetFlag(74000422, 0)
+74000430	sets (c1_11_SetFlag)	0x7FFFFFEF	21	c1_11_SetFlag(74000430, 1)
+74000430	sets (c1_11_SetFlag)	0x7FFFFFEF	21	c1_11_SetFlag(74000430, 0)
+74000431	sets (c1_11_SetFlag)	0x7FFFFFEE	6	c1_11_SetFlag(74000431, 1)
+74000431	sets (c1_11_SetFlag)	0x7FFFFFEF	21	c1_11_SetFlag(74000431, 0)
+arg[1] of group 0x7FFFFFFB	sets (c1_11_SetFlag)	0x7FFFFFFB	2	c1_11_SetFlag(arg[1], 1)
+arg[1] of group 0x7FFFFFFC	sets (c1_11_SetFlag)	0x7FFFFFFC	2	c1_11_SetFlag(arg[1], 1)
+arg[2] of group 0x7FFFFFF9	sets (c1_11_SetFlag)	0x7FFFFFF9	4	c1_11_SetFlag(arg[2], 1)
+74000400	flag passed as arg[1] to group 0x7FFFFFFB	0x7FFFFFF7	6	(call site)
+74000421	flag passed as arg[1] to group 0x7FFFFFFC	0x7FFFFFEB	6	(call site)
+74000422	flag passed as arg[1] to group 0x7FFFFFFC	0x7FFFFFEB	7	(call site)
+1075	flag passed as arg[1] to group 0x7FFFFFFF	0x7FFFFFE8	5	(call site)
+6050	flag passed as arg[2] to group 0x7FFFFFF9	0x7FFFFFF0	2	(call site)
+6000	flag passed as arg[2] to group 0x7FFFFFFF	0x7FFFFFE8	5	(call site)
+6000	flag passed as arg[3] to group 0x7FFFFFFF	0x7FFFFFE8	5	(call site)
+6000	flag passed as arg[4] to group 0x7FFFFFFF	0x7FFFFFE8	5	(call site)
+6000	flag passed as arg[5] to group 0x7FFFFFFF	0x7FFFFFE8	5	(call site)
+flags read or passed as flags (12): 1061 1075 1078 2051 6000 6050 74000400 74000421 74000422 74000430 74000432 74000433
+flags set (5): 70000450 74000421 74000422 74000430 74000431
+SpEffects asked with f60 (1): 150
+
+##### t400140  (N:\FDP\data\INTERROOT_win64\script\talk\m40_00_00_00\t400140.esd)  26 state groups
+
+=== group 1  (4 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f103() ~cont > 1)  ->  state 2
+  state 2:
+    entry: CALL_GROUP_0x7FFFFFF0()
+    if (f19() ~cont == 1)  ->  state 3
+  state 3:
+    entry: CALL_GROUP_0x7FFFFFEF()
+    if (f19() ~cont == 0)  ->  state 2
+
+=== group 0x7FFFFFE7  (7 states)
+  state 0:
+    if 1  ->  state 5
+  state 1:
+    entry: CALL_GROUP_0x7FFFFFF4()
+    exit: c1_5()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 5
+    if (f27() ~cont == 1)  ->  state 2
+  state 2:
+    entry: CALL_GROUP_0x7FFFFFF2()
+  state 3:
+    entry: CALL_GROUP_0x7FFFFFF5()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 5
+    if ((f5() ~cont == 1) || ((f15_Flag(1056) ~cont == 1) ~cont && (f15_Flag(74000620) ~cont == 0)))  ->  state 1
+    if (f27() ~cont == 1)  ->  state 2
+    if (f1() ~cont > 5)  ->  state 4
+  state 4:
+    entry: CALL_GROUP_0x7FFFFFF1()
+    if (op_B9 != op_BA)  ->  (sub)
+        if (f1() < 4.9)  ->  state 5
+    if (f5() ~cont == 1)  ->  state 1
+  state 5:
+    entry: CALL_GROUP_0x7FFFFFFE(6000, 1055, 6000, 6000, 6000, 6000)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 3
+    if ((f5() ~cont == 1) || ((f15_Flag(1056) ~cont == 1) ~cont && (f15_Flag(74000620) ~cont == 0)))  ->  state 1
+    if (f27() ~cont == 1)  ->  state 2
+  state 6:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFE8  (7 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f15_Flag(1042) ~cont == 1)  ->  state 2
+    if 1  ->  state 3
+  state 2:
+    if 1  ->  state 4
+  state 3:
+    if 1  ->  state 5
+  state 4:
+    entry: CALL_GROUP_0x7FFFFFF9(14003200, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 6
+  state 5:
+    entry: CALL_GROUP_0x7FFFFFF9(14002500, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 6
+  state 6:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFE9  (6 states)
+  state 0:
+    if 1  ->  state 3
+  state 1:
+    if 1  ->  state 4
+  state 2:
+    if 1  ->  state 5
+  state 3:
+    if (f15_Flag(74000620) ~cont == 0)  ->  state 1
+    if 1  ->  state 2
+  state 4:
+    entry: CALL_GROUP_0x7FFFFFFB(14002200, 74000620, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 5
+  state 5:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFEA  (15 states)
+  state 0:
+    if 1  ->  state 5
+  state 1:
+    if (f15_Flag(74000623) ~cont == 0)  ->  state 8
+    if 1  ->  state 2
+  state 2:
+    entry: c1_11_SetFlag(74000621, 0)
+    entry: c1_11_SetFlag(74000622, 0)
+    entry: c1_11_SetFlag(74000623, 0)
+    if 1  ->  state 9
+  state 3:
+    if (f15_Flag(74000623) ~cont == 0)  ->  state 12
+    if 1  ->  state 4
+  state 4:
+    entry: c1_11_SetFlag(74000621, 0)
+    entry: c1_11_SetFlag(74000622, 0)
+    entry: c1_11_SetFlag(74000623, 0)
+    if 1  ->  state 13
+  state 5:
+    if (f15_Flag(1042) ~cont == 1)  ->  state 1
+    if 1  ->  state 3
+  state 6:
+    entry: CALL_GROUP_0x7FFFFFFB(14002700, 74000621, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 14
+  state 7:
+    entry: CALL_GROUP_0x7FFFFFFB(14002800, 74000622, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 14
+  state 8:
+    entry: CALL_GROUP_0x7FFFFFFB(14003000, 74000623, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 14
+  state 9:
+    entry: CALL_GROUP_0x7FFFFFF9(14003100, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 14
+  state 10:
+    entry: CALL_GROUP_0x7FFFFFFB(14001700, 74000621, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 14
+  state 11:
+    entry: CALL_GROUP_0x7FFFFFFB(14001800, 74000622, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 14
+  state 12:
+    entry: CALL_GROUP_0x7FFFFFFB(14002000, 74000623, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 14
+  state 13:
+    entry: CALL_GROUP_0x7FFFFFF9(14002100, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 14
+  state 14:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFEB  (13 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f15_Flag(1042) ~cont == 1)  ->  state 2
+    if 1  ->  state 3
+  state 2:
+    if (f15_Flag(9210) ~cont == 1)  ->  state 4
+    if 1  ->  state 5
+  state 3:
+    if (f15_Flag(9210) ~cont == 1)  ->  state 7
+    if 1  ->  state 6
+  state 4:
+    if 1  ->  state 8
+  state 5:
+    if 1  ->  state 9
+  state 6:
+    if 1  ->  state 11
+  state 7:
+    if 1  ->  state 10
+  state 8:
+    entry: CALL_GROUP_0x7FFFFFF9(14000800, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 12
+  state 9:
+    entry: CALL_GROUP_0x7FFFFFF9(14000600, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 12
+  state 10:
+    entry: CALL_GROUP_0x7FFFFFF9(14000700, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 12
+  state 11:
+    entry: CALL_GROUP_0x7FFFFFF9(14000500, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 12
+  state 12:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFEC  (2 states)
+  state 0:
+  state 1:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFED  (4 states)
+  state 0:
+    if 1  ->  state 2
+  state 1:
+    entry: CALL_GROUP_0x7FFFFFF3()
+  state 2:
+    entry: CALL_GROUP_0x7FFFFFE7()
+    if (f3() ~cont == 1)  ->  state 1
+  state 3:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFEE  (10 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (((f15_Flag(1221) ~cont == 1) ~cont && (f15_Flag(1238) ~cont == 0)) ~cont && (reg0 = f15_Flag(74000601) == 0))  ->  state 4
+    if (f15_Flag(1042) ~cont == 1)  ->  state 2
+    if (abortIfFalse((f15_Flag(1348) ~cont == 1)) && (f15_Flag(74000604) ~cont == 1))  ->  state 6
+    if (f15_Flag(136) ~cont == 1)  ->  state 5
+    if (f15_Flag(50006040) ~cont == 1)  ->  state 8
+    if (reg0 == 1)  ->  state 3
+    if 1  ->  state 7
+  state 2:
+    entry: CALL_GROUP_0x7FFFFFF9(14003300, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 9
+  state 3:
+    entry: CALL_GROUP_0x7FFFFFF9(14001100, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 9
+  state 4:
+    entry: CALL_GROUP_0x7FFFFFFA(14001000, 74000601, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 9
+  state 5:
+    entry: CALL_GROUP_0x7FFFFFFA(14001200, 74000604, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 9
+  state 6:
+    entry: CALL_GROUP_0x7FFFFFFA(14001300, 74000605, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 9
+  state 7:
+    entry: CALL_GROUP_0x7FFFFFF9(14000051, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 9
+  state 8:
+    entry: CALL_GROUP_0x7FFFFFF9(14001403, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 9
+  state 9:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFEF  (3 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    entry: CALL_GROUP_0x7FFFFFFD()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 2
+  state 2:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF0  (4 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    entry: CALL_GROUP_0x7FFFFFED()
+    if ((abortIfFalse((f15_Flag(1041) ~cont == 0)) && (f15_Flag(1042) ~cont == 0)) ~cont && (f15_Flag(1043) ~cont == 0))  ->  state 2
+  state 2:
+    entry: CALL_GROUP_0x7FFFFFEC()
+    if (((f15_Flag(1041) ~cont == 1) || (f15_Flag(1042) ~cont == 1)) || (f15_Flag(1043) ~cont == 1))  ->  state 1
+  state 3:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF1  (7 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if ((((f59_MenuOpen(-1, 0) ~cont == 1) ~cont && (f59_MenuOpen(12, 0) ~cont == 0)) ~cont && (f58(0) ~cont == 0)) == 1)  ->  state 2
+    if 1  ->  state 3
+  state 2:
+    if 1  ->  state 5
+  state 3:
+    if 1  ->  state 4
+  state 4:
+    entry: CALL_GROUP_0x7FFFFFFD()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 6
+  state 5:
+    entry: CALL_GROUP_0x7FFFFFEB()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 6
+    if (f1() ~cont > 12)  ->  state 4
+  state 6:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF2  (9 states)
+  state 0:
+    if 1  ->  state 2
+  state 1:
+    if 1  ->  state 8
+  state 2:
+    if ((f15_Flag(1056) ~cont == 1) || (f15_Flag(1057) ~cont == 1))  ->  state 3
+    if 1  ->  state 1
+  state 3:
+    if (f1() ~cont < 10)  ->  state 4
+    if 1  ->  state 5
+  state 4:
+    if 1  ->  state 7
+  state 5:
+    if 1  ->  state 8
+  state 6:
+    entry: CALL_GROUP_0x7FFFFFFD()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 8
+  state 7:
+    entry: CALL_GROUP_0x7FFFFFF9(14002600, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 8
+    if (f1() ~cont > 12)  ->  state 6
+  state 8:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF3  (9 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f15_Flag(1058) ~cont == 1)  ->  state 2
+    if 1  ->  state 3
+  state 2:
+    if 1  ->  state 8
+  state 3:
+    if (f1() ~cont < 10)  ->  state 4
+    if 1  ->  state 5
+  state 4:
+    if 1  ->  state 7
+  state 5:
+    if 1  ->  state 6
+  state 6:
+    entry: CALL_GROUP_0x7FFFFFFD()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 8
+  state 7:
+    entry: CALL_GROUP_0x7FFFFFE8()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 8
+    if (f1() ~cont > 12)  ->  state 6
+  state 8:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF4  (14 states)
+  state 0:
+    if 1  ->  state 9
+  state 1:
+    if (abortIfFalse((f15_Flag(1056) ~cont == 0)) && (f15_Flag(1057) ~cont == 0))  ->  state 2
+    if 1  ->  state 5
+  state 2:
+    if (f1() ~cont < 10)  ->  state 8
+    if 1  ->  state 4
+  state 3:
+    if (f102() ~cont > 1)  ->  state 1
+  state 4:
+    if 1  ->  state 13
+  state 5:
+    if (f1() ~cont < 10)  ->  state 6
+    if (abortIfFalse((f15_Flag(1056) ~cont == 0)) && (f15_Flag(1057) ~cont == 0))  ->  state 7
+  state 6:
+    if 1  ->  state 12
+  state 7:
+    if 1  ->  state 13
+  state 8:
+    if 1  ->  state 11
+  state 9:
+    entry: CALL_GROUP_0x7FFFFFFD()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 3
+  state 10:
+    entry: CALL_GROUP_0x7FFFFFFD()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 13
+  state 11:
+    entry: CALL_GROUP_0x7FFFFFEA()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 13
+    if (f1() ~cont > 12)  ->  state 10
+    if ((f15_Flag(1056) ~cont == 1) || (f15_Flag(1057) ~cont == 1))  ->  state 5
+  state 12:
+    entry: CALL_GROUP_0x7FFFFFE9()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 13
+    if (f1() ~cont > 12)  ->  state 10
+  state 13:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF5  (35 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f15_Flag(1041) ~cont == 1)  ->  state 5
+    if (f15_Flag(1042) ~cont == 1)  ->  state 8
+    if 1  ->  state 4
+  state 2:
+    if 1  ->  state 29
+  state 3:
+    if ((((f15_Flag(74500250) ~cont == 1) || (f15_Flag(14500801) ~cont == 1)) ~cont && (reg0 = f15_Flag(9322) == 0)) ~cont && (f15_Flag(74000607) ~cont == 0))  ->  state 14
+    if (abortIfFalse((reg0 == 1)) && (f15_Flag(74000608) ~cont == 0))  ->  state 15
+    if (f15_Flag(9210) ~cont == 1)  ->  state 6
+    if 1  ->  state 7
+  state 4:
+    if 1  ->  state 21
+  state 5:
+    if (abortIfFalse((f15_Flag(74000603) ~cont == 1)) && (f15_Flag(50006040) ~cont == 0))  ->  state 13
+    if ((f15_Flag(74000600) ~cont == 0) || (f15_Flag(6069) ~cont == 0))  ->  state 2
+    if 1  ->  state 3
+  state 6:
+    if 1  ->  state 22
+  state 7:
+    if 1  ->  state 18
+  state 8:
+    if (abortIfFalse((f15_Flag(74000603) ~cont == 1)) && (f15_Flag(50006040) ~cont == 0))  ->  state 13
+    if (f15_Flag(74000606) ~cont == 0)  ->  state 9
+    if 1  ->  state 10
+  state 9:
+    if 1  ->  state 24
+  state 10:
+    if ((((f15_Flag(74500250) ~cont == 1) || (f15_Flag(14500801) ~cont == 1)) ~cont && (reg0 = f15_Flag(9322) == 0)) ~cont && (f15_Flag(74000607) ~cont == 0))  ->  state 16
+    if (abortIfFalse((reg0 == 1)) && (f15_Flag(74000608) ~cont == 0))  ->  state 17
+    if (f15_Flag(9210) ~cont == 1)  ->  state 11
+    if 1  ->  state 12
+  state 11:
+    if 1  ->  state 25
+  state 12:
+    if 1  ->  state 23
+  state 13:
+    if 1  ->  state 26
+  state 14:
+    if 1  ->  state 30
+  state 15:
+    if 1  ->  state 31
+  state 16:
+    if 1  ->  state 32
+  state 17:
+    if 1  ->  state 33
+  state 18:
+    entry: CALL_GROUP_0x7FFFFFF9(14000100, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 20
+  state 19:
+    entry: CALL_GROUP_0x7FFFFFFA(14000050, 74000600, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 20
+  state 20:
+    entry: CALL_GROUP_0x7FFFFFF6()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 34
+  state 21:
+    entry: CALL_GROUP_0x7FFFFFFA(14001600, 74000619, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 34
+  state 22:
+    entry: CALL_GROUP_0x7FFFFFF9(14000300, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 20
+  state 23:
+    entry: CALL_GROUP_0x7FFFFFF9(14000200, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 20
+  state 24:
+    entry: CALL_GROUP_0x7FFFFFFA(14001500, 74000606, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 20
+  state 25:
+    entry: CALL_GROUP_0x7FFFFFF9(14000400, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 20
+  state 26:
+    entry: CALL_GROUP_0x7FFFFFF9(14001400, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 27
+  state 27:
+    entry: CALL_GROUP_0x7FFFFFF8(60400)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 34
+  state 28:
+    entry: CALL_GROUP_0x7FFFFFF7(19, 9021, 6069)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 19
+  state 29:
+    entry: CALL_GROUP_0x7FFFFFF9(14000000, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 28
+  state 30:
+    entry: CALL_GROUP_0x7FFFFFFA(14005000, 74000607, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 20
+  state 31:
+    entry: CALL_GROUP_0x7FFFFFFA(14005200, 74000608, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 20
+  state 32:
+    entry: CALL_GROUP_0x7FFFFFFA(14005100, 74000607, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 20
+  state 33:
+    entry: CALL_GROUP_0x7FFFFFFA(14005300, 74000608, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 20
+  state 34:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF6  (22 states)
+  state 0:
+    if 1  ->  state 12
+  state 1:
+    entry: c1_20()
+    if ((reg0 = f58(2) == 0) ~cont && (((f59_MenuOpen(-1, 2) ~cont == 1) ~cont && (reg0 == 0)) == 0))  ->  state 2
+  state 2:
+    entry: c1_19_AddMenuEntry(1, 15011020, -1)
+    entry: c5_19_AddMenuEntryIf(((f15_Flag(74000601) == 1) ~cont && (f47(3, 2112, 4, 1, 0) == 1)), 3, 15004020, -1)
+    entry: c1_19_AddMenuEntry(4, 15000000, -1)
+    entry: c1_19_AddMenuEntry(99, 15000005, -1)
+    if 1  ->  state 3
+  state 3:
+    entry: c1_10(1)
+    if (((f59_MenuOpen(1, 0) ~cont == 1) ~cont && (f58(0) ~cont == 0)) == 0)  ->  state 8
+  state 4:
+    if 1  ->  state 9
+  state 5:
+    if 1  ->  state 11
+  state 6:
+    if 1  ->  state 16
+  state 7:
+    entry: c1_11_SetFlag(74000603, 1)
+    entry: c1_52(3, 2112, -1)
+    if 1  ->  state 19
+  state 8:
+    if (reg0 = f23() == 1)  ->  state 4
+    if (reg0 == 2)  ->  state 5
+    if (reg0 == 3)  ->  state 13
+    if (reg0 == 4)  ->  state 6
+    if 1  ->  state 18
+  state 9:
+    entry: c1_22_OpenShop(40000, 59999)
+    if (((f59_MenuOpen(5, 0) ~cont == 1) ~cont && (f58(0) ~cont == 0)) == 0)  ->  state 1
+  state 10:
+    entry: c1_24(0)
+    if (((f59_MenuOpen(9, 0) ~cont == 1) ~cont && (f58(0) ~cont == 0)) == 0)  ->  state 1
+  state 11:
+    entry: c1_49(6001, 233)
+    if 1  ->  state 10
+  state 12:
+    entry: c1_110()
+    if 1  ->  state 1
+  state 13:
+    if 1  ->  state 20
+  state 14:
+    if 1  ->  state 1
+  state 15:
+    if 1  ->  state 7
+  state 16:
+    entry: CALL_GROUP_0x7FFFFFEE()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 1
+  state 17:
+    entry: CALL_GROUP_0x7FFFFFF8(60400)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 1
+  state 18:
+    entry: CALL_GROUP_0x7FFFFFEB()
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 21
+  state 19:
+    entry: CALL_GROUP_0x7FFFFFF9(14001400, 0, 1)
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 17
+  state 20:
+    entry: CALL_GROUP_0x7FFFFFFF(12004000)
+    if (op_B9 == 0)  ->  (sub)
+        if 1  ->  state 15
+    if (op_B9 != op_BA)  ->  (sub)
+        if 1  ->  state 14
+  state 21:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF7  (6 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f15_Flag(arg[2]) ~cont == 1)  ->  state 2
+    if 1  ->  state 3
+  state 2:
+    if 1  ->  state 5
+  state 3:
+    if 1  ->  state 4
+  state 4:
+    entry: c1_66(arg[0])
+    entry: c1_65(3, arg[1], 1)
+    entry: c1_11_SetFlag(arg[2], 1)
+    if (abortIfFalse((f25(63) ~cont == 0)) && (f102() ~cont > 1))  ->  state 5
+  state 5:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF8  (3 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    entry: c1_104_GiveItemLot(arg[0])
+    if (abortIfFalse((f25(63) ~cont == 0)) && (f102() ~cont > 1))  ->  state 2
+  state 2:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFF9  (6 states)
+  state 0:
+    if 1  ->  state 4
+  state 1:
+    entry: c1_1_SayLine(arg[0], -1, -1, arg[1])
+    if (f57(0) ~cont == 1)  ->  state 3
+  state 2:
+    entry: c1_71()
+    if 1  ->  state 5
+  state 3:
+    if ((arg[2] == 0) == 1)  ->  state 5
+    if 1  ->  state 2
+  state 4:
+    entry: CALL_GROUP_0x7FFFFFFC()
+    if (op_B9 != op_BA)  ->  (sub)
+        if (f57(0) == 1)  ->  state 1
+  state 5:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFFA  (7 states)
+  state 0:
+    if 1  ->  state 5
+  state 1:
+    entry: c1_1_SayLine(arg[0], -1, -1, arg[2])
+    if (f57(0) ~cont == 1)  ->  state 4
+  state 2:
+    entry: c1_11_SetFlag(arg[1], 1)
+    if 1  ->  state 6
+  state 3:
+    entry: c1_71()
+    if 1  ->  state 2
+  state 4:
+    if ((arg[3] == 0) == 1)  ->  state 2
+    if 1  ->  state 3
+  state 5:
+    entry: CALL_GROUP_0x7FFFFFFC()
+    if (op_B9 != op_BA)  ->  (sub)
+        if (f57(0) == 1)  ->  state 1
+  state 6:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFFB  (7 states)
+  state 0:
+    if 1  ->  state 5
+  state 1:
+    entry: c1_1_SayLine(arg[0], -1, -1, arg[2])
+    if (f57(0) ~cont == 1)  ->  state 4
+  state 2:
+    entry: c1_11_SetFlag(arg[1], 1)
+    if 1  ->  state 1
+  state 3:
+    entry: c1_71()
+    if 1  ->  state 6
+  state 4:
+    if ((arg[3] == 0) == 1)  ->  state 6
+    if 1  ->  state 3
+  state 5:
+    entry: CALL_GROUP_0x7FFFFFFC()
+    if (op_B9 != op_BA)  ->  (sub)
+        if (f57(0) == 1)  ->  state 2
+  state 6:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFFC  (3 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    entry: c1_9()
+    entry: c1_80(0)
+    entry: c1_18()
+    entry: c1_67()
+    entry: c1_71()
+    if 1  ->  state 2
+  state 2:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFFD  (9 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if (f57(0) ~cont == 0)  ->  state 7
+    if 1  ->  state 2
+  state 2:
+    if (f58(0) ~cont == 1)  ->  state 3
+    if 1  ->  state 4
+  state 3:
+    entry: c1_18()
+    if 1  ->  state 4
+  state 4:
+    if (((f59_MenuOpen(-1, 0) ~cont == 1) ~cont && (f58(0) ~cont == 0)) == 1)  ->  state 5
+    if 1  ->  state 8
+  state 5:
+    entry: c1_67()
+    if 1  ->  state 8
+  state 6:
+    entry: c1_71()
+    if 1  ->  state 2
+  state 7:
+    entry: c1_9()
+    entry: c1_80(0)
+    if 1  ->  state 6
+  state 8:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFFE  (5 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    if ((((((f14() ~cont == 0) ~cont && (f31() ~cont == 0)) ~cont && (f19() ~cont == 0)) ~cont && (f27() ~cont == 0)) ~cont && (f26() ~cont == 0)) == 1)  ->  state 3
+  state 2:
+    if ((((((f14() ~cont == 0) ~cont && (f31() ~cont == 0)) ~cont && (f19() ~cont == 0)) ~cont && (f27() ~cont == 0)) ~cont && (f26() ~cont == 0)) == 0)  ->  state 1
+    if ((((abortIfFalse((f15_Flag(arg[1]) ~cont == 0)) && (f15_Flag(arg[2]) ~cont == 0)) ~cont && (f15_Flag(arg[3]) ~cont == 0)) ~cont && (f15_Flag(arg[4]) ~cont == 0)) ~cont && (f15_Flag(arg[5]) ~cont == 0))  ->  state 1
+    if f56_InButtonArea(arg[0]) ~cont  ->  state 4
+  state 3:
+    if (((((f15_Flag(arg[1]) ~cont == 1) || (f15_Flag(arg[2]) ~cont == 1)) || (f15_Flag(arg[3]) ~cont == 1)) || (f15_Flag(arg[4]) ~cont == 1)) || (f15_Flag(arg[5]) ~cont == 1))  ->  state 2
+  state 4:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+
+=== group 0x7FFFFFFF  (5 states)
+  state 0:
+    if 1  ->  state 1
+  state 1:
+    entry: c1_17_Dialog(8, arg[0], 3, 4, 2)
+    if (f58(0) ~cont == 0)  ->  state 2
+  state 2:
+    if (f22() ~cont == 1)  ->  state 3
+    if 1  ->  state 4
+  state 3:
+    if 1  ->  (sub)
+        pass: c7_-1(0)
+  state 4:
+    if 1  ->  (sub)
+        pass: c7_-1(1)
+
+--- t400140: flags and SpEffects (literal values; arg[n] = passed in by a caller, resolved below)
+value	how	group	state	context
+1041	reads f15_Flag	0x7FFFFFF0	1	if ((abortIfFalse((f15_Flag(1041) ~cont == 0)) && (f15_Flag(1042) ~cont == 0)) ~cont && (f15_Flag(1043) ~cont == 0))
+1041	reads f15_Flag	0x7FFFFFF0	2	if (((f15_Flag(1041) ~cont == 1) || (f15_Flag(1042) ~cont == 1)) || (f15_Flag(1043) ~cont == 1))
+1041	reads f15_Flag	0x7FFFFFF5	1	if (f15_Flag(1041) ~cont == 1)
+1042	reads f15_Flag	0x7FFFFFE8	1	if (f15_Flag(1042) ~cont == 1)
+1042	reads f15_Flag	0x7FFFFFEA	5	if (f15_Flag(1042) ~cont == 1)
+1042	reads f15_Flag	0x7FFFFFEB	1	if (f15_Flag(1042) ~cont == 1)
+1042	reads f15_Flag	0x7FFFFFEE	1	if (f15_Flag(1042) ~cont == 1)
+1042	reads f15_Flag	0x7FFFFFF0	1	if ((abortIfFalse((f15_Flag(1041) ~cont == 0)) && (f15_Flag(1042) ~cont == 0)) ~cont && (f15_Flag(1043) ~cont == 0))
+1042	reads f15_Flag	0x7FFFFFF0	2	if (((f15_Flag(1041) ~cont == 1) || (f15_Flag(1042) ~cont == 1)) || (f15_Flag(1043) ~cont == 1))
+1042	reads f15_Flag	0x7FFFFFF5	1	if (f15_Flag(1042) ~cont == 1)
+1043	reads f15_Flag	0x7FFFFFF0	1	if ((abortIfFalse((f15_Flag(1041) ~cont == 0)) && (f15_Flag(1042) ~cont == 0)) ~cont && (f15_Flag(1043) ~cont == 0))
+1043	reads f15_Flag	0x7FFFFFF0	2	if (((f15_Flag(1041) ~cont == 1) || (f15_Flag(1042) ~cont == 1)) || (f15_Flag(1043) ~cont == 1))
+1056	reads f15_Flag	0x7FFFFFE7	3	if ((f5() ~cont == 1) || ((f15_Flag(1056) ~cont == 1) ~cont && (f15_Flag(74000620) ~cont == 0)))
+1056	reads f15_Flag	0x7FFFFFE7	5	if ((f5() ~cont == 1) || ((f15_Flag(1056) ~cont == 1) ~cont && (f15_Flag(74000620) ~cont == 0)))
+1056	reads f15_Flag	0x7FFFFFF2	2	if ((f15_Flag(1056) ~cont == 1) || (f15_Flag(1057) ~cont == 1))
+1056	reads f15_Flag	0x7FFFFFF4	1	if (abortIfFalse((f15_Flag(1056) ~cont == 0)) && (f15_Flag(1057) ~cont == 0))
+1056	reads f15_Flag	0x7FFFFFF4	5	if (abortIfFalse((f15_Flag(1056) ~cont == 0)) && (f15_Flag(1057) ~cont == 0))
+1056	reads f15_Flag	0x7FFFFFF4	11	if ((f15_Flag(1056) ~cont == 1) || (f15_Flag(1057) ~cont == 1))
+1057	reads f15_Flag	0x7FFFFFF2	2	if ((f15_Flag(1056) ~cont == 1) || (f15_Flag(1057) ~cont == 1))
+1057	reads f15_Flag	0x7FFFFFF4	1	if (abortIfFalse((f15_Flag(1056) ~cont == 0)) && (f15_Flag(1057) ~cont == 0))
+1057	reads f15_Flag	0x7FFFFFF4	5	if (abortIfFalse((f15_Flag(1056) ~cont == 0)) && (f15_Flag(1057) ~cont == 0))
+1057	reads f15_Flag	0x7FFFFFF4	11	if ((f15_Flag(1056) ~cont == 1) || (f15_Flag(1057) ~cont == 1))
+1058	reads f15_Flag	0x7FFFFFF3	1	if (f15_Flag(1058) ~cont == 1)
+1221	reads f15_Flag	0x7FFFFFEE	1	if (((f15_Flag(1221) ~cont == 1) ~cont && (f15_Flag(1238) ~cont == 0)) ~cont && (reg0 = f15_Flag(74000601) == 0))
+1238	reads f15_Flag	0x7FFFFFEE	1	if (((f15_Flag(1221) ~cont == 1) ~cont && (f15_Flag(1238) ~cont == 0)) ~cont && (reg0 = f15_Flag(74000601) == 0))
+1348	reads f15_Flag	0x7FFFFFEE	1	if (abortIfFalse((f15_Flag(1348) ~cont == 1)) && (f15_Flag(74000604) ~cont == 1))
+136	reads f15_Flag	0x7FFFFFEE	1	if (f15_Flag(136) ~cont == 1)
+14500801	reads f15_Flag	0x7FFFFFF5	3	if ((((f15_Flag(74500250) ~cont == 1) || (f15_Flag(14500801) ~cont == 1)) ~cont && (reg0 = f15_Flag(9322) == 0)) ~cont && (f15_Flag(74000607) ~cont == 0))
+14500801	reads f15_Flag	0x7FFFFFF5	10	if ((((f15_Flag(74500250) ~cont == 1) || (f15_Flag(14500801) ~cont == 1)) ~cont && (reg0 = f15_Flag(9322) == 0)) ~cont && (f15_Flag(74000607) ~cont == 0))
+50006040	reads f15_Flag	0x7FFFFFEE	1	if (f15_Flag(50006040) ~cont == 1)
+50006040	reads f15_Flag	0x7FFFFFF5	5	if (abortIfFalse((f15_Flag(74000603) ~cont == 1)) && (f15_Flag(50006040) ~cont == 0))
+50006040	reads f15_Flag	0x7FFFFFF5	8	if (abortIfFalse((f15_Flag(74000603) ~cont == 1)) && (f15_Flag(50006040) ~cont == 0))
+6069	reads f15_Flag	0x7FFFFFF5	5	if ((f15_Flag(74000600) ~cont == 0) || (f15_Flag(6069) ~cont == 0))
+74000600	reads f15_Flag	0x7FFFFFF5	5	if ((f15_Flag(74000600) ~cont == 0) || (f15_Flag(6069) ~cont == 0))
+74000601	reads f15_Flag	0x7FFFFFEE	1	if (((f15_Flag(1221) ~cont == 1) ~cont && (f15_Flag(1238) ~cont == 0)) ~cont && (reg0 = f15_Flag(74000601) == 0))
+74000601	reads f15_Flag	0x7FFFFFF6	2	c5_19_AddMenuEntryIf(((f15_Flag(74000601) == 1) ~cont && (f47(3, 2112, 4, 1, 0) == 1)), 3, 15004020, -1)
+74000603	reads f15_Flag	0x7FFFFFF5	5	if (abortIfFalse((f15_Flag(74000603) ~cont == 1)) && (f15_Flag(50006040) ~cont == 0))
+74000603	reads f15_Flag	0x7FFFFFF5	8	if (abortIfFalse((f15_Flag(74000603) ~cont == 1)) && (f15_Flag(50006040) ~cont == 0))
+74000604	reads f15_Flag	0x7FFFFFEE	1	if (abortIfFalse((f15_Flag(1348) ~cont == 1)) && (f15_Flag(74000604) ~cont == 1))
+74000606	reads f15_Flag	0x7FFFFFF5	8	if (f15_Flag(74000606) ~cont == 0)
+74000607	reads f15_Flag	0x7FFFFFF5	3	if ((((f15_Flag(74500250) ~cont == 1) || (f15_Flag(14500801) ~cont == 1)) ~cont && (reg0 = f15_Flag(9322) == 0)) ~cont && (f15_Flag(74000607) ~cont == 0))
+74000607	reads f15_Flag	0x7FFFFFF5	10	if ((((f15_Flag(74500250) ~cont == 1) || (f15_Flag(14500801) ~cont == 1)) ~cont && (reg0 = f15_Flag(9322) == 0)) ~cont && (f15_Flag(74000607) ~cont == 0))
+74000608	reads f15_Flag	0x7FFFFFF5	3	if (abortIfFalse((reg0 == 1)) && (f15_Flag(74000608) ~cont == 0))
+74000608	reads f15_Flag	0x7FFFFFF5	10	if (abortIfFalse((reg0 == 1)) && (f15_Flag(74000608) ~cont == 0))
+74000620	reads f15_Flag	0x7FFFFFE7	3	if ((f5() ~cont == 1) || ((f15_Flag(1056) ~cont == 1) ~cont && (f15_Flag(74000620) ~cont == 0)))
+74000620	reads f15_Flag	0x7FFFFFE7	5	if ((f5() ~cont == 1) || ((f15_Flag(1056) ~cont == 1) ~cont && (f15_Flag(74000620) ~cont == 0)))
+74000620	reads f15_Flag	0x7FFFFFE9	3	if (f15_Flag(74000620) ~cont == 0)
+74000623	reads f15_Flag	0x7FFFFFEA	1	if (f15_Flag(74000623) ~cont == 0)
+74000623	reads f15_Flag	0x7FFFFFEA	3	if (f15_Flag(74000623) ~cont == 0)
+74500250	reads f15_Flag	0x7FFFFFF5	3	if ((((f15_Flag(74500250) ~cont == 1) || (f15_Flag(14500801) ~cont == 1)) ~cont && (reg0 = f15_Flag(9322) == 0)) ~cont && (f15_Flag(74000607) ~cont == 0))
+74500250	reads f15_Flag	0x7FFFFFF5	10	if ((((f15_Flag(74500250) ~cont == 1) || (f15_Flag(14500801) ~cont == 1)) ~cont && (reg0 = f15_Flag(9322) == 0)) ~cont && (f15_Flag(74000607) ~cont == 0))
+9210	reads f15_Flag	0x7FFFFFEB	2	if (f15_Flag(9210) ~cont == 1)
+9210	reads f15_Flag	0x7FFFFFEB	3	if (f15_Flag(9210) ~cont == 1)
+9210	reads f15_Flag	0x7FFFFFF5	3	if (f15_Flag(9210) ~cont == 1)
+9210	reads f15_Flag	0x7FFFFFF5	10	if (f15_Flag(9210) ~cont == 1)
+9322	reads f15_Flag	0x7FFFFFF5	3	if ((((f15_Flag(74500250) ~cont == 1) || (f15_Flag(14500801) ~cont == 1)) ~cont && (reg0 = f15_Flag(9322) == 0)) ~cont && (f15_Flag(74000607) ~cont == 0))
+9322	reads f15_Flag	0x7FFFFFF5	10	if ((((f15_Flag(74500250) ~cont == 1) || (f15_Flag(14500801) ~cont == 1)) ~cont && (reg0 = f15_Flag(9322) == 0)) ~cont && (f15_Flag(74000607) ~cont == 0))
+arg[1] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	2	if ((((abortIfFalse((f15_Flag(arg[1]) ~cont == 0)) && (f15_Flag(arg[2]) ~cont == 0)) ~cont && (f15_Flag(arg[3]) ~cont == 0)) ~cont && (f15_Flag(arg[4]) ~cont == 0)) ~cont && (f15_Flag(arg[5]) ~cont == 0))
+arg[1] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	3	if (((((f15_Flag(arg[1]) ~cont == 1) || (f15_Flag(arg[2]) ~cont == 1)) || (f15_Flag(arg[3]) ~cont == 1)) || (f15_Flag(arg[4]) ~cont == 1)) || (f15_Flag(arg[5]) ~cont == 1))
+arg[2] of group 0x7FFFFFF7	reads f15_Flag	0x7FFFFFF7	1	if (f15_Flag(arg[2]) ~cont == 1)
+arg[2] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	2	if ((((abortIfFalse((f15_Flag(arg[1]) ~cont == 0)) && (f15_Flag(arg[2]) ~cont == 0)) ~cont && (f15_Flag(arg[3]) ~cont == 0)) ~cont && (f15_Flag(arg[4]) ~cont == 0)) ~cont && (f15_Flag(arg[5]) ~cont == 0))
+arg[2] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	3	if (((((f15_Flag(arg[1]) ~cont == 1) || (f15_Flag(arg[2]) ~cont == 1)) || (f15_Flag(arg[3]) ~cont == 1)) || (f15_Flag(arg[4]) ~cont == 1)) || (f15_Flag(arg[5]) ~cont == 1))
+arg[3] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	2	if ((((abortIfFalse((f15_Flag(arg[1]) ~cont == 0)) && (f15_Flag(arg[2]) ~cont == 0)) ~cont && (f15_Flag(arg[3]) ~cont == 0)) ~cont && (f15_Flag(arg[4]) ~cont == 0)) ~cont && (f15_Flag(arg[5]) ~cont == 0))
+arg[3] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	3	if (((((f15_Flag(arg[1]) ~cont == 1) || (f15_Flag(arg[2]) ~cont == 1)) || (f15_Flag(arg[3]) ~cont == 1)) || (f15_Flag(arg[4]) ~cont == 1)) || (f15_Flag(arg[5]) ~cont == 1))
+arg[4] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	2	if ((((abortIfFalse((f15_Flag(arg[1]) ~cont == 0)) && (f15_Flag(arg[2]) ~cont == 0)) ~cont && (f15_Flag(arg[3]) ~cont == 0)) ~cont && (f15_Flag(arg[4]) ~cont == 0)) ~cont && (f15_Flag(arg[5]) ~cont == 0))
+arg[4] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	3	if (((((f15_Flag(arg[1]) ~cont == 1) || (f15_Flag(arg[2]) ~cont == 1)) || (f15_Flag(arg[3]) ~cont == 1)) || (f15_Flag(arg[4]) ~cont == 1)) || (f15_Flag(arg[5]) ~cont == 1))
+arg[5] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	2	if ((((abortIfFalse((f15_Flag(arg[1]) ~cont == 0)) && (f15_Flag(arg[2]) ~cont == 0)) ~cont && (f15_Flag(arg[3]) ~cont == 0)) ~cont && (f15_Flag(arg[4]) ~cont == 0)) ~cont && (f15_Flag(arg[5]) ~cont == 0))
+arg[5] of group 0x7FFFFFFE	reads f15_Flag	0x7FFFFFFE	3	if (((((f15_Flag(arg[1]) ~cont == 1) || (f15_Flag(arg[2]) ~cont == 1)) || (f15_Flag(arg[3]) ~cont == 1)) || (f15_Flag(arg[4]) ~cont == 1)) || (f15_Flag(arg[5]) ~cont == 1))
+74000603	sets (c1_11_SetFlag)	0x7FFFFFF6	7	c1_11_SetFlag(74000603, 1)
+74000621	sets (c1_11_SetFlag)	0x7FFFFFEA	2	c1_11_SetFlag(74000621, 0)
+74000621	sets (c1_11_SetFlag)	0x7FFFFFEA	4	c1_11_SetFlag(74000621, 0)
+74000622	sets (c1_11_SetFlag)	0x7FFFFFEA	2	c1_11_SetFlag(74000622, 0)
+74000622	sets (c1_11_SetFlag)	0x7FFFFFEA	4	c1_11_SetFlag(74000622, 0)
+74000623	sets (c1_11_SetFlag)	0x7FFFFFEA	2	c1_11_SetFlag(74000623, 0)
+74000623	sets (c1_11_SetFlag)	0x7FFFFFEA	4	c1_11_SetFlag(74000623, 0)
+arg[1] of group 0x7FFFFFFA	sets (c1_11_SetFlag)	0x7FFFFFFA	2	c1_11_SetFlag(arg[1], 1)
+arg[1] of group 0x7FFFFFFB	sets (c1_11_SetFlag)	0x7FFFFFFB	2	c1_11_SetFlag(arg[1], 1)
+arg[2] of group 0x7FFFFFF7	sets (c1_11_SetFlag)	0x7FFFFFF7	4	c1_11_SetFlag(arg[2], 1)
+74000600	flag passed as arg[1] to group 0x7FFFFFFA	0x7FFFFFF5	19	(call site)
+74000601	flag passed as arg[1] to group 0x7FFFFFFA	0x7FFFFFEE	4	(call site)
+74000604	flag passed as arg[1] to group 0x7FFFFFFA	0x7FFFFFEE	5	(call site)
+74000605	flag passed as arg[1] to group 0x7FFFFFFA	0x7FFFFFEE	6	(call site)
+74000606	flag passed as arg[1] to group 0x7FFFFFFA	0x7FFFFFF5	24	(call site)
+74000607	flag passed as arg[1] to group 0x7FFFFFFA	0x7FFFFFF5	30	(call site)
+74000607	flag passed as arg[1] to group 0x7FFFFFFA	0x7FFFFFF5	32	(call site)
+74000608	flag passed as arg[1] to group 0x7FFFFFFA	0x7FFFFFF5	31	(call site)
+74000608	flag passed as arg[1] to group 0x7FFFFFFA	0x7FFFFFF5	33	(call site)
+74000619	flag passed as arg[1] to group 0x7FFFFFFA	0x7FFFFFF5	21	(call site)
+74000620	flag passed as arg[1] to group 0x7FFFFFFB	0x7FFFFFE9	4	(call site)
+74000621	flag passed as arg[1] to group 0x7FFFFFFB	0x7FFFFFEA	6	(call site)
+74000621	flag passed as arg[1] to group 0x7FFFFFFB	0x7FFFFFEA	10	(call site)
+74000622	flag passed as arg[1] to group 0x7FFFFFFB	0x7FFFFFEA	7	(call site)
+74000622	flag passed as arg[1] to group 0x7FFFFFFB	0x7FFFFFEA	11	(call site)
+74000623	flag passed as arg[1] to group 0x7FFFFFFB	0x7FFFFFEA	8	(call site)
+74000623	flag passed as arg[1] to group 0x7FFFFFFB	0x7FFFFFEA	12	(call site)
+1055	flag passed as arg[1] to group 0x7FFFFFFE	0x7FFFFFE7	5	(call site)
+6069	flag passed as arg[2] to group 0x7FFFFFF7	0x7FFFFFF5	28	(call site)
+6000	flag passed as arg[2] to group 0x7FFFFFFE	0x7FFFFFE7	5	(call site)
+6000	flag passed as arg[3] to group 0x7FFFFFFE	0x7FFFFFE7	5	(call site)
+6000	flag passed as arg[4] to group 0x7FFFFFFE	0x7FFFFFE7	5	(call site)
+6000	flag passed as arg[5] to group 0x7FFFFFFE	0x7FFFFFE7	5	(call site)
+flags read or passed as flags (31): 136 1041 1042 1043 1055 1056 1057 1058 1221 1238 1348 6000 6069 9210 9322 14500801 50006040 74000600 74000601 74000603 74000604 74000605 74000606 74000607 74000608 74000619 74000620 74000621 74000622 74000623 74500250
+flags set (4): 74000603 74000621 74000622 74000623
+SpEffects asked with f60 (0): 
