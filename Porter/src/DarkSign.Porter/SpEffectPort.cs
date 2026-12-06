@@ -323,7 +323,7 @@ public sealed class SpEffectPort
             Note(ds3Id, source.Name, -1, "skipped", $"no Elden Ring weapon builds up {kind}");
             return -1;
         }
-        if (kind is null && !HasValues(source) && !HasVisuals(source) && ErBase(source) < 0)
+        if (kind is null && !HasValues(source) && !HasVisuals(source) && ErBase(source) < 0 && !KeepsCharacterState(source))
         {
             // A marker the map scripts check (the Storm Ruler's Storm King hit puts 11421 on Yhorm, and his fight's
             // script waits for it): the weapon names the row the enemy port writes for the scripts' effects
@@ -455,6 +455,7 @@ public sealed class SpEffectPort
                 CopyEquipRenamed(ds3, based, FullRenamedFields);
                 CopyEquipRenamed(ds3, based, EquipRenamedFields);
             }
+            KeepCharacterState(ds3, based);
             return based;
         }
         var row = new PARAM.Row(id, ds3.Name ?? "", _er.AppliedParamdef);
@@ -505,7 +506,25 @@ public sealed class SpEffectPort
                 && ParamDefaults.Cell(row, "stateInfo") is { } stateCell)
                 Set(stateCell, state);
         }
+        KeepCharacterState(ds3, row);
         return row;
+    }
+
+    /// <summary>
+    /// The character states (stateInfo) an enemy's effect keeps from DS3. Only revival, 143: the two games number it
+    /// the same (DS3 and Elden Ring both carry it on their skeletons' 5830 and 5832) and DS3's bosses run on it.
+    /// Sister Friede's phase-2 row carries 13132 (state 143): when she falls, Father Ariandel raises her, until phase
+    /// 3's script takes it off. The ported 700013132 had no state (1.0.949, 6 Dec overnight test), so she died for
+    /// good in phase 2: the reward came at once and Blackflame Friede never rose. Other DS3 states stay out.
+    /// </summary>
+    public static readonly IReadOnlySet<int> CharacterStates = new HashSet<int> { Enemies.TemplateEffects.ReviveState };
+
+    private bool KeepsCharacterState(PARAM.Row ds3) => _full && CharacterStates.Contains(Int(ds3, "stateInfo"));
+
+    private void KeepCharacterState(PARAM.Row ds3, PARAM.Row row)
+    {
+        if (KeepsCharacterState(ds3) && ParamDefaults.Cell(row, "stateInfo") is { } cell)
+            Set(cell, Int(ds3, "stateInfo"));
     }
 
     private HashSet<int>? _enchantStates;
