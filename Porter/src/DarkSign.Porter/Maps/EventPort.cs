@@ -1499,28 +1499,97 @@ public sealed class EventPort
     /// </summary>
     private EMEVD.Instruction? NoHeldWait(EMEVD.Instruction ins, IReadOnlySet<long> paramBytes)
     {
-        if (HeldPlayerAnims is not { Count: > 0 } || !(ins.Bank == 2004 && ins.ID == 14 || ins.Bank == 2003 && ins.ID == 18)
-            || _ds3.Get(ins.Bank, ins.ID) is not { } def)
+        if (!(ins.Bank == 2004 && ins.ID == 14 || ins.Bank == 2003 && ins.ID == 18) || _ds3.Get(ins.Bank, ins.ID) is not { } def)
             return null;
         var entity = def.Args.FirstOrDefault(a => a.Name.StartsWith("Entity ID", StringComparison.Ordinal));
         var anim = def.Args.FirstOrDefault(a => a.Name.Contains("Animation ID", StringComparison.Ordinal));
         var wait = def.Args.FirstOrDefault(a => a.Name.StartsWith("Should Wait For Completion", StringComparison.Ordinal));
-        if (entity is null || anim is null || wait is null || paramBytes.Contains(entity.Offset) || paramBytes.Contains(wait.Offset)
-            || Emedf.Read(ins.ArgData, entity) != Player || Emedf.Read(ins.ArgData, wait) == 0)
+        if (entity is null || anim is null || wait is null || paramBytes.Contains(wait.Offset) || Emedf.Read(ins.ArgData, wait) == 0)
             return null;
-        if (paramBytes.Contains(anim.Offset))
-        {
-            var source = _event?.Parameters.FirstOrDefault(p => p.InstructionIndex == _line && p.TargetStartByte == anim.Offset)?.SourceStartByte;
-            if (source is null || PassedValues(_event!.ID, source.Value) is not { Count: > 0 } passed
-                || !passed.Any(HeldPlayerAnims.Contains) || !passed.All(v => v <= 0 || HeldPlayerAnims.Contains(v)))
-                return null;
-        }
-        else if (!HeldPlayerAnims.Contains(Emedf.Read(ins.ArgData, anim)))
+        bool player = !paramBytes.Contains(entity.Offset) && Emedf.Read(ins.ArgData, entity) == Player;
+        if (player ? !PlayerHeld(ins, anim, paramBytes) : !PersonHeld(ins, entity, anim, paramBytes))
             return null;
         var data = (byte[])ins.ArgData.Clone();
         Emedf.Write(data, wait, 0);
-        HeldWaits++;
+        if (player)
+            HeldWaits++;
+        else
+            HeldPersonWaits++;
         return new EMEVD.Instruction(ins.Bank, ins.ID, data);
+    }
+
+    /// <summary>Whether a line on the player plays a <see cref="HeldPlayerAnims"/> animation (passed in: every start line passes one, or none).</summary>
+    private bool PlayerHeld(EMEVD.Instruction ins, Emedf.Arg anim, IReadOnlySet<long> paramBytes)
+    {
+        if (HeldPlayerAnims is not { Count: > 0 })
+            return false;
+        if (!paramBytes.Contains(anim.Offset))
+            return HeldPlayerAnims.Contains(Emedf.Read(ins.ArgData, anim));
+        var source = SourceOf(anim);
+        return source is not null && PassedValues(_event!.ID, source.Value) is { Count: > 0 } passed
+            && passed.Any(HeldPlayerAnims.Contains) && passed.All(v => v <= 0 || HeldPlayerAnims.Contains(v));
+    }
+
+    /// <summary>
+    /// The DS3 characters' held animations by DS3 entity (<see cref="PeopleHeldAnims.Lookup"/>): a script line that
+    /// waits for a person's animation to end can't wait for one of these (the Fire Keeper's level-up gesture 20000).
+    /// </summary>
+    public Func<long, IReadOnlySet<long>?>? HeldPersonAnims { get; init; }
+
+    /// <summary>How many lines stopped waiting for a person's held animation (<see cref="HeldPersonAnims"/>).</summary>
+    public int HeldPersonWaits { get; private set; }
+
+    /// <summary>The (DS3 entity, animation) pairs whose wait was dropped, for the port log.</summary>
+    public SortedSet<(long Entity, long Anim)> HeldPersonPairs { get; } = [];
+
+    /// <summary>
+    /// Whether a line on a character other than the player plays an animation that character holds. With the entity or
+    /// the animation passed in, every start line of the event is read as one (entity, animation) pair, and each pair
+    /// with an animation must be held: a common event shared with people whose animation ends keeps its wait.
+    /// </summary>
+    private bool PersonHeld(EMEVD.Instruction ins, Emedf.Arg entity, Emedf.Arg anim, IReadOnlySet<long> paramBytes)
+    {
+        if (HeldPersonAnims is null)
+            return false;
+        var pairs = new List<(long Entity, long Anim)>();
+        long? entitySource = paramBytes.Contains(entity.Offset) ? SourceOf(entity) : null;
+        long? animSource = paramBytes.Contains(anim.Offset) ? SourceOf(anim) : null;
+        if (paramBytes.Contains(entity.Offset) && entitySource is null || paramBytes.Contains(anim.Offset) && animSource is null)
+            return false;
+        if (entitySource is null && animSource is null)
+            pairs.Add((Emedf.Read(ins.ArgData, entity), Emedf.Read(ins.ArgData, anim)));
+        else
+            foreach (var args in PassedArgs(_event!.ID))
+            {
+                long Value(long source) => args.Length >= source + 4 ? BitConverter.ToInt32(args, (int)source) : 0;
+                pairs.Add((entitySource is { } es ? Value(es) : Emedf.Read(ins.ArgData, entity), animSource is { } an ? Value(an) : Emedf.Read(ins.ArgData, anim)));
+            }
+        var played = pairs.Where(p => p.Anim > 0).ToList();
+        if (played.Count == 0 || played.Any(p => p.Entity == Player || p.Entity <= 0 || HeldPersonAnims(p.Entity) is not { } held || !held.Contains(p.Anim)))
+            return false;
+        foreach (var p in played)
+            HeldPersonPairs.Add(p);
+        return true;
+    }
+
+    /// <summary>The parameter byte the current line's argument <paramref name="arg"/> takes its value from, or null.</summary>
+    private long? SourceOf(Emedf.Arg arg) =>
+        _event?.Parameters.FirstOrDefault(p => p.InstructionIndex == _line && p.TargetStartByte == arg.Offset)?.SourceStartByte;
+
+    /// <summary>The arguments (after the event ID) of every learned start line of event <paramref name="callee"/>.</summary>
+    public List<byte[]> PassedArgs(long callee)
+    {
+        var rows = new List<byte[]>();
+        foreach (var (script, _) in _learned)
+            foreach (var ins in script.Events.SelectMany(e => e.Instructions))
+            {
+                if (ins.Bank != 2000 || ins.ID is not (0 or 6))
+                    continue;
+                int head = ins.ID == 0 ? 8 : 4;
+                if (ins.ArgData.Length >= head && BitConverter.ToUInt32(ins.ArgData, head - 4) == callee)
+                    rows.Add(ins.ArgData[head..]);
+            }
+        return rows;
     }
 
     /// <summary>
