@@ -1,0 +1,47 @@
+﻿# AI 110050_battle (the battle goal of think 144040/144041; MOD think 70449040/70449041), every function with all its constants. Lua tool on the porter's HksChunk reader. DS3 from extract\DS3\script, MOD from Mods\ER\script\110050_battle.luabnd.dcx (read only).
+
+## DS3
+== m30_00_00_00.luabnd / N:\FDP\data\INTERROOT_win64\script\ai\out\bin\110050_battle.lua
+   fn#1 =(none): "RegisterTableGoal" "GOAL_MoujaSoldier_BrokenSword_110050_Battle" "MoujaSoldier_BrokenSword_110050_Battle" "REGISTER_GOAL_NO_SUB_GOAL" "Goal" "Initialize" "Activate" "MoujaSoldier_BrokenSword_110050_Act01" "MoujaSoldier_BrokenSword_110050_Act02" "MoujaSoldier_BrokenSword_110050_Act04" "MoujaSoldier_BrokenSword_110050_Act05" "MoujaSoldier_BrokenSword_110050_Act06" "MoujaSoldier_BrokenSword_110050_Act11" "MoujaSoldier_BrokenSword_110050_Act12" "MoujaSoldier_BrokenSword_110050_Act13" "MoujaSoldier_BrokenSword_110050_Act20" "MoujaSoldier_BrokenSword_110050_Act21" "MoujaSoldier_BrokenSword_110050_ActAfter_AdjustSpace" "Update" "Terminate" "Interrupt" "GOAL_MoujaSoldier_BrokenSword_110050_AfterAttackAct" "MoujaSoldier_BrokenSword_110050_AfterAttackAct"
+   fn#2 : 
+   fn#3 : "Common_Clear_Param" "Init_Pseudo_Global" "SetStringIndexedNumber" "Dist_SideStep" 2.7 1 "Dist_BackStep" 2.5 "GetDist" "TARGET_ENE_0" "GetEventRequest" 0 "GetExcelParam" "AI_EXCEL_THINK_PARAM_TYPE__thinkAttr_doAdmirer" "GetRandam_Int" 100 "GetHpRate" "TARGET_SELF" "GetNpcThinkParamID" 144040 20 110054 "Approach_Act" 9999 3 "GetTeamOrder" "ORDER_TYPE_Role" "ROLE_TYPE_Kankyaku" 11 60 12 40 "ROLE_TYPE_Torimaki" 5.5 6 50 30 "InsideRange" 90 999 -999 2 5 15 13 55 -90 180 240 10 144041 21 0.8 45 1.5 4 35 25 "SetCoolTime" 3003 "REGIST_FUNC" "MoujaSoldier_BrokenSword_110050_Act01" "MoujaSoldier_BrokenSword_110050_Act02" "MoujaSoldier_BrokenSword_110050_Act04" "MoujaSoldier_BrokenSword_110050_Act05" "MoujaSoldier_BrokenSword_110050_Act06" "MoujaSoldier_BrokenSword_110050_Act11" "MoujaSoldier_BrokenSword_110050_Act12" "MoujaSoldier_BrokenSword_110050_Act13" "MoujaSoldier_BrokenSword_110050_Act20" "MoujaSoldier_BrokenSword_110050_Act21" "MoujaSoldier_BrokenSword_110050_ActAfter_AdjustSpace" "Common_Battle_Activate"
+   fn#4 : 2.5 "GetMapHitRadius" "TARGET_SELF" 0.7 100 0 4 8 "Approach_Act_Flex" 3000 3001 3002 2.2 1 5 "GetRandam_Int" 25 "AddSubGoal" "GOAL_COMMON_ComboAttackTunableSpin" 10 "TARGET_ENE_0" "GOAL_COMMON_ComboFinal" "GOAL_COMMON_ComboRepeat" "GetWellSpace_Odds" 50
+   fn#5 : 2.2 "GetMapHitRadius" "TARGET_SELF" 0.7 2.5 100 0 4 8 "Approach_Act_Flex" 3001 3002 3000 1 5 "GetRandam_Int" 25 "AddSubGoal" "GOAL_COMMON_ComboAttackTunableSpin" 10 "TARGET_ENE_0" "GOAL_COMMON_ComboFinal" "GOAL_COMMON_ComboRepeat" "GetWellSpace_Odds" 50
+   fn#6 : 2.5 "GetMapHitRadius" "TARGET_SELF" 0.7 100 0 4 8 "Approach_Act_Flex" 3002 3001 2.2 1 5 "AddSubGoal" "GOAL_COMMON_ComboAttackTunableSpin" 10 "TARGET_ENE_0" "GOAL_COMMON_ComboFinal" "GetWellSpace_Odds" 50
+   fn#7 : 2 "GetMapHitRadius" "TARGET_SELF" 0.7 100 0 4 8 "Approach_Act_Flex" 3003 5 "GetRandam_Int" 1 "AddSubGoal" "GOAL_COMMON_ComboAttackTunableSpin" 10 "TARGET_ENE_0" "GetWellSpace_Odds" 50
+   fn#8 : 7.2 "GetMapHitRadius" "TARGET_SELF" 0.7 2 100 0 4 8 "Approach_Act_Flex" 3007 5 "AddSubGoal" "GOAL_COMMON_ComboAttackTunableSpin" 10 "TARGET_ENE_0" "GetWellSpace_Odds" 50
+   fn#9 : "GetDist" "TARGET_ENE_0" 10 12 0 "Approach_Act" 3 "AddSubGoal" "GOAL_COMMON_LeaveTarget" 4 1 -1 "GetWellSpace_Odds"
+   fn#10 : "GetDist" "TARGET_ENE_0" 0 "GetRandam_Int" 1 100 -1 9910 5.5 "AddSubGoal" "GOAL_COMMON_SidewayMove" 2 30 45 "SetTargetRange" 999 -999 "GetWellSpace_Odds"
+   fn#11 : "AddSubGoal" "GOAL_COMMON_Turn" 3 "TARGET_ENE_0" "GetRandam_Int" 15 20 "GetWellSpace_Odds" 0
+   fn#12 : 20 "GetMapHitRadius" "TARGET_SELF" 1 10 50 100 4 8 "Approach_Act_Flex" 20005 999 -1 90 "GetRandam_Int" "AddSubGoal" "GOAL_COMMON_ComboAttackTunableSpin" "TARGET_ENE_0" 0 "GetWellSpace_Odds"
+   fn#13 : 15 "GetMapHitRadius" "TARGET_SELF" 1 10 50 100 4 8 "Approach_Act_Flex" 20006 999 -1 90 "GetRandam_Int" "AddSubGoal" "GOAL_COMMON_ComboAttackTunableSpin" "TARGET_ENE_0" 0 "GetWellSpace_Odds"
+   fn#14 : "AddSubGoal" "GOAL_MoujaSoldier_BrokenSword_110050_AfterAttackAct" 10
+   fn#15 : "Update_Default_NoSubGoal"
+   fn#16 : 
+   fn#17 : "IsInterupt" "INTERUPT_TargetOutOfRange" "IsTargetOutOfRangeInterruptSlot" 0 "ClearSubGoal"
+   fn#18 : "GetDist" "TARGET_ENE_0" "GetRandam_Int" 1 100 0 "GetRandam_Float" 2.5 4.5 30 45 -1 9910 "GetTeamOrder" "ORDER_TYPE_Role" "ROLE_TYPE_Kankyaku" 6 "AddSubGoal" "GOAL_COMMON_LeaveTarget" 8 "GOAL_COMMON_SidewayMove" "ROLE_TYPE_Torimaki" 25 "GOAL_COMMON_ApproachTarget" 10 5.5 "TARGET_SELF" 4 2 15 0.5 5 20
+   fn#19 : "Update_Default_NoSubGoal"
+   ALL: 
+
+## MOD
+== 110050_battle.luabnd / N:\GR\data\INTERROOT_win64\script\ai\out\each\110050_battle\110050_battle.lua
+   fn#1 =(none): "RegisterTableGoal" "GOAL_MoujaSoldier_BrokenSword_110050_Battle" "MoujaSoldier_BrokenSword_110050_Battle" "REGISTER_GOAL_NO_SUB_GOAL" "Goal" "Initialize" "Activate" "MoujaSoldier_BrokenSword_110050_Act01" "MoujaSoldier_BrokenSword_110050_Act02" "MoujaSoldier_BrokenSword_110050_Act04" "MoujaSoldier_BrokenSword_110050_Act05" "MoujaSoldier_BrokenSword_110050_Act06" "MoujaSoldier_BrokenSword_110050_Act11" "MoujaSoldier_BrokenSword_110050_Act12" "MoujaSoldier_BrokenSword_110050_Act13" "MoujaSoldier_BrokenSword_110050_Act20" "MoujaSoldier_BrokenSword_110050_Act21" "MoujaSoldier_BrokenSword_110050_ActAfter_AdjustSpace" "Update" "Terminate" "Interrupt" "GOAL_MoujaSoldier_BrokenSword_110050_AfterAttackAct" "MoujaSoldier_BrokenSword_110050_AfterAttackAct"
+   fn#2 : 
+   fn#3 : "Common_Clear_Param" "Init_Pseudo_Global" "SetStringIndexedNumber" "Dist_SideStep" 2.7 1 "Dist_BackStep" 2.5 "GetDist" "TARGET_ENE_0" "GetEventRequest" 0 "GetExcelParam" "AI_EXCEL_THINK_PARAM_TYPE__thinkAttr_doAdmirer" "GetRandam_Int" 100 "GetHpRate" "TARGET_SELF" "GetNpcThinkParamID" 70449040 20 70069054 "Approach_Act" 9999 3 "GetTeamOrder" "ORDER_TYPE_Role" "ROLE_TYPE_Kankyaku" 11 60 12 40 "ROLE_TYPE_Torimaki" 5.5 6 50 30 "InsideRange" 90 999 -999 2 5 15 13 55 -90 180 240 10 70449041 21 0.8 45 1.5 4 35 25 "SetCoolTime" 3003 "REGIST_FUNC" "MoujaSoldier_BrokenSword_110050_Act01" "MoujaSoldier_BrokenSword_110050_Act02" "MoujaSoldier_BrokenSword_110050_Act04" "MoujaSoldier_BrokenSword_110050_Act05" "MoujaSoldier_BrokenSword_110050_Act06" "MoujaSoldier_BrokenSword_110050_Act11" "MoujaSoldier_BrokenSword_110050_Act12" "MoujaSoldier_BrokenSword_110050_Act13" "MoujaSoldier_BrokenSword_110050_Act20" "MoujaSoldier_BrokenSword_110050_Act21" "MoujaSoldier_BrokenSword_110050_ActAfter_AdjustSpace" "Common_Battle_Activate" "Ds3_Common_Clear_Param" "Ds3_SetCoolTime" "Ds3_Common_Battle_Activate"
+   fn#4 : 2.5 "GetMapHitRadius" "TARGET_SELF" 0.7 100 0 4 8 "Approach_Act_Flex" 3000 3001 3002 2.2 1 5 "GetRandam_Int" 25 "AddSubGoal" "GOAL_COMMON_ComboAttackTunableSpin" 10 "TARGET_ENE_0" "GOAL_COMMON_ComboFinal" "GOAL_COMMON_ComboRepeat" "GetWellSpace_Odds" 50 "Ds3_Approach_Act_Flex"
+   fn#5 : 2.2 "GetMapHitRadius" "TARGET_SELF" 0.7 2.5 100 0 4 8 "Approach_Act_Flex" 3001 3002 3000 1 5 "GetRandam_Int" 25 "AddSubGoal" "GOAL_COMMON_ComboAttackTunableSpin" 10 "TARGET_ENE_0" "GOAL_COMMON_ComboFinal" "GOAL_COMMON_ComboRepeat" "GetWellSpace_Odds" 50 "Ds3_Approach_Act_Flex"
+   fn#6 : 2.5 "GetMapHitRadius" "TARGET_SELF" 0.7 100 0 4 8 "Approach_Act_Flex" 3002 3001 2.2 1 5 "AddSubGoal" "GOAL_COMMON_ComboAttackTunableSpin" 10 "TARGET_ENE_0" "GOAL_COMMON_ComboFinal" "GetWellSpace_Odds" 50 "Ds3_Approach_Act_Flex"
+   fn#7 : 2 "GetMapHitRadius" "TARGET_SELF" 0.7 100 0 4 8 "Approach_Act_Flex" 3003 5 "GetRandam_Int" 1 "AddSubGoal" "GOAL_COMMON_ComboAttackTunableSpin" 10 "TARGET_ENE_0" "GetWellSpace_Odds" 50 "Ds3_Approach_Act_Flex"
+   fn#8 : 7.2 "GetMapHitRadius" "TARGET_SELF" 0.7 2 100 0 4 8 "Approach_Act_Flex" 3007 5 "AddSubGoal" "GOAL_COMMON_ComboAttackTunableSpin" 10 "TARGET_ENE_0" "GetWellSpace_Odds" 50 "Ds3_Approach_Act_Flex"
+   fn#9 : "GetDist" "TARGET_ENE_0" 10 12 0 "Approach_Act" 3 "AddSubGoal" "GOAL_COMMON_LeaveTarget" 4 1 -1 "GetWellSpace_Odds"
+   fn#10 : "GetDist" "TARGET_ENE_0" 0 "GetRandam_Int" 1 100 -1 9910 5.5 "AddSubGoal" "GOAL_COMMON_SidewayMove" 2 30 45 "SetTargetRange" 999 -999 "GetWellSpace_Odds"
+   fn#11 : "AddSubGoal" "GOAL_COMMON_Turn" 3 "TARGET_ENE_0" "GetRandam_Int" 15 20 "GetWellSpace_Odds" 0
+   fn#12 : 20 "GetMapHitRadius" "TARGET_SELF" 1 10 50 100 4 8 "Approach_Act_Flex" 20005 999 -1 90 "GetRandam_Int" "AddSubGoal" "GOAL_COMMON_ComboAttackTunableSpin" "TARGET_ENE_0" 0 "GetWellSpace_Odds" "Ds3_Approach_Act_Flex"
+   fn#13 : 15 "GetMapHitRadius" "TARGET_SELF" 1 10 50 100 4 8 "Approach_Act_Flex" 20006 999 -1 90 "GetRandam_Int" "AddSubGoal" "GOAL_COMMON_ComboAttackTunableSpin" "TARGET_ENE_0" 0 "GetWellSpace_Odds" "Ds3_Approach_Act_Flex"
+   fn#14 : "AddSubGoal" "GOAL_MoujaSoldier_BrokenSword_110050_AfterAttackAct" 10
+   fn#15 : "Update_Default_NoSubGoal"
+   fn#16 : 
+   fn#17 : "IsInterupt" "INTERUPT_TargetOutOfRange" "IsTargetOutOfRangeInterruptSlot" 0 "ClearSubGoal"
+   fn#18 : "GetDist" "TARGET_ENE_0" "GetRandam_Int" 1 100 0 "GetRandam_Float" 2.5 4.5 30 45 -1 9910 "GetTeamOrder" "ORDER_TYPE_Role" "ROLE_TYPE_Kankyaku" 6 "AddSubGoal" "GOAL_COMMON_LeaveTarget" 8 "GOAL_COMMON_SidewayMove" "ROLE_TYPE_Torimaki" 25 "GOAL_COMMON_ApproachTarget" 10 5.5 "TARGET_SELF" 4 2 15 0.5 5 20
+   fn#19 : "Update_Default_NoSubGoal"
+   ALL: 

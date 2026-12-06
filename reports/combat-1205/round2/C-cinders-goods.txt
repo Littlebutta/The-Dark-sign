@@ -1,0 +1,2416 @@
+﻿# C1. MOD EquipParamGoods 4002123-4002126 every field (zeros included)
+  [4002123] [DS3] Cinders of a Lord
+      disableParam_NT=1
+      disableParamReserve1=0
+      disableParamReserve2=000000
+      refId_default=-1
+      sfxVariationId=65
+      weight=0
+      basicPrice=0
+      sellValue=-1
+      behaviorId=0
+      replaceItemId=-1
+      sortId=204030
+      appearanceReplaceItemId=-1
+      yesNoDialogMessageId=-1
+      useEnableSpEffectType=0
+      potGroupId=-1
+      pad=00
+      iconId=51171
+      modelId=0
+      shopLv=-1
+      compTrophySedId=-1
+      trophySeqId=-1
+      maxNum=1
+      consumeHeroPoint=0
+      overDexterity=50
+      goodsType=1
+      refCategory=0
+      spEffectCategory=0
+      pad3=00
+      goodsUseAnim=0
+      opmeMenuType=0
+      useLimitCategory=0
+      replaceCategory=0
+      reserve4=0000
+      enable_live=1
+      enable_gray=1
+      enable_white=1
+      enable_black=1
+      enable_multi=1
+      disable_offline=0
+      isEquip=0
+      isConsume=1
+      isAutoEquip=0
+      isEstablishment=0
+      isOnlyOne=0
+      isDiscard=0
+      isDeposit=0
+      isDisableHand=0
+      isRemoveItem_forGameClear=1
+      isSuppleItem=0
+      isFullSuppleItem=0
+      isEnhance=0
+      isFixItem=0
+      disableMultiDropShare=0
+      disableUseAtColiseum=0
+      disableUseAtOutOfColiseum=0
+      isEnableFastUseItem=0
+      isApplySpecialEffect=0
+      syncNumVaryId=0
+      refId_1=-1
+      refVirtualWepId=-1
+      vagrantItemLotId=0
+      vagrantBonusEneDropItemLotId=0
+      vagrantItemEneDropItemLotId=0
+      castSfxId=-1
+      fireSfxId=-1
+      effectSfxId=-1
+      enable_ActiveBigRune=1
+      isBonfireWarpItem=0
+      enable_Ladder=0
+      isUseMultiPlayPreparation=0
+      canMultiUse=0
+      isShieldEnchant=0
+      isWarpProhibited=0
+      isUseMultiPenaltyOnly=0
+      suppleType=0
+      autoReplenishType=0
+      isDrop=0
+      showLogCondType=1
+      isSummonHorse=0
+      showDialogCondType=2
+      isSleepCollectionItem=0
+      enableRiding=0
+      disableRiding=0
+      maxRepositoryNum=1
+      sortGroupId=50
+      isUseNoAttackRegion=1
+      pad1=0
+      saleValue=0
+      rarity=2
+      useLimitSummonBuddy=0
+      useLimitSpEffectType=0
+      aiUseJudgeId=-1
+      consumeMP=0
+      consumeHP=-1
+      reinforceGoodsId=-1
+      reinforceMaterialId=-1
+      reinforcePrice=0
+      useLevel_vowType0=0
+      useLevel_vowType1=0
+      useLevel_vowType2=0
+      useLevel_vowType3=0
+      useLevel_vowType4=0
+      useLevel_vowType5=0
+      useLevel_vowType6=0
+      useLevel_vowType7=0
+      useLevel_vowType8=0
+      useLevel_vowType9=0
+      useLevel_vowType10=0
+      useLevel_vowType11=0
+      useLevel_vowType12=0
+      useLevel_vowType13=0
+      useLevel_vowType14=0
+      useLevel_vowType15=0
+      useLevel=0
+      reserve5=0000
+      itemGetTutorialFlagId=0
+      reserve3=0000000000000000
+  [4002124] [DS3] Cinders of a Lord
+      disableParam_NT=1
+      disableParamReserve1=0
+      disableParamReserve2=000000
+      refId_default=-1
+      sfxVariationId=65
+      weight=0
+      basicPrice=0
+      sellValue=-1
+      behaviorId=0
+      replaceItemId=-1
+      sortId=204030
+      appearanceReplaceItemId=-1
+      yesNoDialogMessageId=-1
+      useEnableSpEffectType=0
+      potGroupId=-1
+      pad=00
+      iconId=51172
+      modelId=0
+      shopLv=-1
+      compTrophySedId=-1
+      trophySeqId=-1
+      maxNum=1
+      consumeHeroPoint=0
+      overDexterity=50
+      goodsType=1
+      refCategory=0
+      spEffectCategory=0
+      pad3=00
+      goodsUseAnim=0
+      opmeMenuType=0
+      useLimitCategory=0
+      replaceCategory=0
+      reserve4=0000
+      enable_live=1
+      enable_gray=1
+      enable_white=1
+      enable_black=1
+      enable_multi=1
+      disable_offline=0
+      isEquip=0
+      isConsume=1
+      isAutoEquip=0
+      isEstablishment=0
+      isOnlyOne=0
+      isDiscard=0
+      isDeposit=0
+      isDisableHand=0
+      isRemoveItem_forGameClear=1
+      isSuppleItem=0
+      isFullSuppleItem=0
+      isEnhance=0
+      isFixItem=0
+      disableMultiDropShare=0
+      disableUseAtColiseum=0
+      disableUseAtOutOfColiseum=0
+      isEnableFastUseItem=0
+      isApplySpecialEffect=0
+      syncNumVaryId=0
+      refId_1=-1
+      refVirtualWepId=-1
+      vagrantItemLotId=0
+      vagrantBonusEneDropItemLotId=0
+      vagrantItemEneDropItemLotId=0
+      castSfxId=-1
+      fireSfxId=-1
+      effectSfxId=-1
+      enable_ActiveBigRune=1
+      isBonfireWarpItem=0
+      enable_Ladder=0
+      isUseMultiPlayPreparation=0
+      canMultiUse=0
+      isShieldEnchant=0
+      isWarpProhibited=0
+      isUseMultiPenaltyOnly=0
+      suppleType=0
+      autoReplenishType=0
+      isDrop=0
+      showLogCondType=1
+      isSummonHorse=0
+      showDialogCondType=2
+      isSleepCollectionItem=0
+      enableRiding=0
+      disableRiding=0
+      maxRepositoryNum=1
+      sortGroupId=50
+      isUseNoAttackRegion=1
+      pad1=0
+      saleValue=0
+      rarity=2
+      useLimitSummonBuddy=0
+      useLimitSpEffectType=0
+      aiUseJudgeId=-1
+      consumeMP=0
+      consumeHP=-1
+      reinforceGoodsId=-1
+      reinforceMaterialId=-1
+      reinforcePrice=0
+      useLevel_vowType0=0
+      useLevel_vowType1=0
+      useLevel_vowType2=0
+      useLevel_vowType3=0
+      useLevel_vowType4=0
+      useLevel_vowType5=0
+      useLevel_vowType6=0
+      useLevel_vowType7=0
+      useLevel_vowType8=0
+      useLevel_vowType9=0
+      useLevel_vowType10=0
+      useLevel_vowType11=0
+      useLevel_vowType12=0
+      useLevel_vowType13=0
+      useLevel_vowType14=0
+      useLevel_vowType15=0
+      useLevel=0
+      reserve5=0000
+      itemGetTutorialFlagId=0
+      reserve3=0000000000000000
+  [4002125] [DS3] Cinders of a Lord
+      disableParam_NT=1
+      disableParamReserve1=0
+      disableParamReserve2=000000
+      refId_default=-1
+      sfxVariationId=65
+      weight=0
+      basicPrice=0
+      sellValue=-1
+      behaviorId=0
+      replaceItemId=-1
+      sortId=204030
+      appearanceReplaceItemId=-1
+      yesNoDialogMessageId=-1
+      useEnableSpEffectType=0
+      potGroupId=-1
+      pad=00
+      iconId=51173
+      modelId=0
+      shopLv=-1
+      compTrophySedId=-1
+      trophySeqId=-1
+      maxNum=1
+      consumeHeroPoint=0
+      overDexterity=50
+      goodsType=1
+      refCategory=0
+      spEffectCategory=0
+      pad3=00
+      goodsUseAnim=0
+      opmeMenuType=0
+      useLimitCategory=0
+      replaceCategory=0
+      reserve4=0000
+      enable_live=1
+      enable_gray=1
+      enable_white=1
+      enable_black=1
+      enable_multi=1
+      disable_offline=0
+      isEquip=0
+      isConsume=1
+      isAutoEquip=0
+      isEstablishment=0
+      isOnlyOne=0
+      isDiscard=0
+      isDeposit=0
+      isDisableHand=0
+      isRemoveItem_forGameClear=1
+      isSuppleItem=0
+      isFullSuppleItem=0
+      isEnhance=0
+      isFixItem=0
+      disableMultiDropShare=0
+      disableUseAtColiseum=0
+      disableUseAtOutOfColiseum=0
+      isEnableFastUseItem=0
+      isApplySpecialEffect=0
+      syncNumVaryId=0
+      refId_1=-1
+      refVirtualWepId=-1
+      vagrantItemLotId=0
+      vagrantBonusEneDropItemLotId=0
+      vagrantItemEneDropItemLotId=0
+      castSfxId=-1
+      fireSfxId=-1
+      effectSfxId=-1
+      enable_ActiveBigRune=1
+      isBonfireWarpItem=0
+      enable_Ladder=0
+      isUseMultiPlayPreparation=0
+      canMultiUse=0
+      isShieldEnchant=0
+      isWarpProhibited=0
+      isUseMultiPenaltyOnly=0
+      suppleType=0
+      autoReplenishType=0
+      isDrop=0
+      showLogCondType=1
+      isSummonHorse=0
+      showDialogCondType=2
+      isSleepCollectionItem=0
+      enableRiding=0
+      disableRiding=0
+      maxRepositoryNum=1
+      sortGroupId=50
+      isUseNoAttackRegion=1
+      pad1=0
+      saleValue=0
+      rarity=2
+      useLimitSummonBuddy=0
+      useLimitSpEffectType=0
+      aiUseJudgeId=-1
+      consumeMP=0
+      consumeHP=-1
+      reinforceGoodsId=-1
+      reinforceMaterialId=-1
+      reinforcePrice=0
+      useLevel_vowType0=0
+      useLevel_vowType1=0
+      useLevel_vowType2=0
+      useLevel_vowType3=0
+      useLevel_vowType4=0
+      useLevel_vowType5=0
+      useLevel_vowType6=0
+      useLevel_vowType7=0
+      useLevel_vowType8=0
+      useLevel_vowType9=0
+      useLevel_vowType10=0
+      useLevel_vowType11=0
+      useLevel_vowType12=0
+      useLevel_vowType13=0
+      useLevel_vowType14=0
+      useLevel_vowType15=0
+      useLevel=0
+      reserve5=0000
+      itemGetTutorialFlagId=0
+      reserve3=0000000000000000
+  [4002126] [DS3] Cinders of a Lord
+      disableParam_NT=1
+      disableParamReserve1=0
+      disableParamReserve2=000000
+      refId_default=-1
+      sfxVariationId=65
+      weight=0
+      basicPrice=0
+      sellValue=-1
+      behaviorId=0
+      replaceItemId=-1
+      sortId=204030
+      appearanceReplaceItemId=-1
+      yesNoDialogMessageId=-1
+      useEnableSpEffectType=0
+      potGroupId=-1
+      pad=00
+      iconId=51174
+      modelId=0
+      shopLv=-1
+      compTrophySedId=-1
+      trophySeqId=-1
+      maxNum=1
+      consumeHeroPoint=0
+      overDexterity=50
+      goodsType=1
+      refCategory=0
+      spEffectCategory=0
+      pad3=00
+      goodsUseAnim=0
+      opmeMenuType=0
+      useLimitCategory=0
+      replaceCategory=0
+      reserve4=0000
+      enable_live=1
+      enable_gray=1
+      enable_white=1
+      enable_black=1
+      enable_multi=1
+      disable_offline=0
+      isEquip=0
+      isConsume=1
+      isAutoEquip=0
+      isEstablishment=0
+      isOnlyOne=0
+      isDiscard=0
+      isDeposit=0
+      isDisableHand=0
+      isRemoveItem_forGameClear=1
+      isSuppleItem=0
+      isFullSuppleItem=0
+      isEnhance=0
+      isFixItem=0
+      disableMultiDropShare=0
+      disableUseAtColiseum=0
+      disableUseAtOutOfColiseum=0
+      isEnableFastUseItem=0
+      isApplySpecialEffect=0
+      syncNumVaryId=0
+      refId_1=-1
+      refVirtualWepId=-1
+      vagrantItemLotId=0
+      vagrantBonusEneDropItemLotId=0
+      vagrantItemEneDropItemLotId=0
+      castSfxId=-1
+      fireSfxId=-1
+      effectSfxId=-1
+      enable_ActiveBigRune=1
+      isBonfireWarpItem=0
+      enable_Ladder=0
+      isUseMultiPlayPreparation=0
+      canMultiUse=0
+      isShieldEnchant=0
+      isWarpProhibited=0
+      isUseMultiPenaltyOnly=0
+      suppleType=0
+      autoReplenishType=0
+      isDrop=0
+      showLogCondType=1
+      isSummonHorse=0
+      showDialogCondType=2
+      isSleepCollectionItem=0
+      enableRiding=0
+      disableRiding=0
+      maxRepositoryNum=1
+      sortGroupId=50
+      isUseNoAttackRegion=1
+      pad1=0
+      saleValue=0
+      rarity=2
+      useLimitSummonBuddy=0
+      useLimitSpEffectType=0
+      aiUseJudgeId=-1
+      consumeMP=0
+      consumeHP=-1
+      reinforceGoodsId=-1
+      reinforceMaterialId=-1
+      reinforcePrice=0
+      useLevel_vowType0=0
+      useLevel_vowType1=0
+      useLevel_vowType2=0
+      useLevel_vowType3=0
+      useLevel_vowType4=0
+      useLevel_vowType5=0
+      useLevel_vowType6=0
+      useLevel_vowType7=0
+      useLevel_vowType8=0
+      useLevel_vowType9=0
+      useLevel_vowType10=0
+      useLevel_vowType11=0
+      useLevel_vowType12=0
+      useLevel_vowType13=0
+      useLevel_vowType14=0
+      useLevel_vowType15=0
+      useLevel=0
+      reserve5=0000
+      itemGetTutorialFlagId=0
+      reserve3=0000000000000000
+
+# C2. vanilla ER EquipParamGoods 1240 and Great Runes 191-197
+  [191] Godrick's Great Rune
+      disableParam_NT=1
+      disableParamReserve1=0
+      disableParamReserve2=000000
+      refId_default=-1
+      sfxVariationId=-1
+      weight=0
+      basicPrice=0
+      sellValue=-1
+      behaviorId=0
+      replaceItemId=-1
+      sortId=200000
+      appearanceReplaceItemId=-1
+      yesNoDialogMessageId=-1
+      useEnableSpEffectType=0
+      potGroupId=-1
+      pad=00
+      iconId=3201
+      modelId=0
+      shopLv=-1
+      compTrophySedId=-1
+      trophySeqId=-1
+      maxNum=1
+      consumeHeroPoint=0
+      overDexterity=50
+      goodsType=15
+      refCategory=2
+      spEffectCategory=0
+      pad3=07
+      goodsUseAnim=0
+      opmeMenuType=0
+      useLimitCategory=0
+      replaceCategory=0
+      reserve4=0000
+      enable_live=0
+      enable_gray=0
+      enable_white=0
+      enable_black=0
+      enable_multi=0
+      disable_offline=0
+      isEquip=0
+      isConsume=0
+      isAutoEquip=0
+      isEstablishment=0
+      isOnlyOne=1
+      isDiscard=0
+      isDeposit=0
+      isDisableHand=0
+      isRemoveItem_forGameClear=1
+      isSuppleItem=0
+      isFullSuppleItem=0
+      isEnhance=0
+      isFixItem=0
+      disableMultiDropShare=0
+      disableUseAtColiseum=1
+      disableUseAtOutOfColiseum=0
+      isEnableFastUseItem=0
+      isApplySpecialEffect=0
+      syncNumVaryId=0
+      refId_1=-1
+      refVirtualWepId=-1
+      vagrantItemLotId=-1
+      vagrantBonusEneDropItemLotId=-1
+      vagrantItemEneDropItemLotId=-1
+      castSfxId=-1
+      fireSfxId=-1
+      effectSfxId=-1
+      enable_ActiveBigRune=0
+      isBonfireWarpItem=0
+      enable_Ladder=0
+      isUseMultiPlayPreparation=0
+      canMultiUse=0
+      isShieldEnchant=0
+      isWarpProhibited=0
+      isUseMultiPenaltyOnly=0
+      suppleType=0
+      autoReplenishType=0
+      isDrop=0
+      showLogCondType=1
+      isSummonHorse=0
+      showDialogCondType=2
+      isSleepCollectionItem=0
+      enableRiding=1
+      disableRiding=0
+      maxRepositoryNum=0
+      sortGroupId=10
+      isUseNoAttackRegion=1
+      pad1=0
+      saleValue=0
+      rarity=3
+      useLimitSummonBuddy=0
+      useLimitSpEffectType=0
+      aiUseJudgeId=-1
+      consumeMP=0
+      consumeHP=-1
+      reinforceGoodsId=-1
+      reinforceMaterialId=-1
+      reinforcePrice=0
+      useLevel_vowType0=0
+      useLevel_vowType1=0
+      useLevel_vowType2=0
+      useLevel_vowType3=0
+      useLevel_vowType4=0
+      useLevel_vowType5=0
+      useLevel_vowType6=0
+      useLevel_vowType7=0
+      useLevel_vowType8=0
+      useLevel_vowType9=0
+      useLevel_vowType10=0
+      useLevel_vowType11=0
+      useLevel_vowType12=0
+      useLevel_vowType13=0
+      useLevel_vowType14=0
+      useLevel_vowType15=0
+      useLevel=0
+      reserve5=0000
+      itemGetTutorialFlagId=0
+      reserve3=0000000000000000
+  [192] Radahn's Great Rune
+      disableParam_NT=1
+      disableParamReserve1=0
+      disableParamReserve2=000000
+      refId_default=-1
+      sfxVariationId=-1
+      weight=0
+      basicPrice=0
+      sellValue=-1
+      behaviorId=0
+      replaceItemId=-1
+      sortId=200020
+      appearanceReplaceItemId=-1
+      yesNoDialogMessageId=-1
+      useEnableSpEffectType=0
+      potGroupId=-1
+      pad=00
+      iconId=3204
+      modelId=0
+      shopLv=-1
+      compTrophySedId=-1
+      trophySeqId=-1
+      maxNum=1
+      consumeHeroPoint=0
+      overDexterity=50
+      goodsType=15
+      refCategory=2
+      spEffectCategory=0
+      pad3=07
+      goodsUseAnim=0
+      opmeMenuType=0
+      useLimitCategory=0
+      replaceCategory=0
+      reserve4=0000
+      enable_live=0
+      enable_gray=0
+      enable_white=0
+      enable_black=0
+      enable_multi=0
+      disable_offline=0
+      isEquip=0
+      isConsume=0
+      isAutoEquip=0
+      isEstablishment=0
+      isOnlyOne=1
+      isDiscard=0
+      isDeposit=0
+      isDisableHand=0
+      isRemoveItem_forGameClear=1
+      isSuppleItem=0
+      isFullSuppleItem=0
+      isEnhance=0
+      isFixItem=0
+      disableMultiDropShare=0
+      disableUseAtColiseum=1
+      disableUseAtOutOfColiseum=0
+      isEnableFastUseItem=0
+      isApplySpecialEffect=0
+      syncNumVaryId=0
+      refId_1=-1
+      refVirtualWepId=-1
+      vagrantItemLotId=-1
+      vagrantBonusEneDropItemLotId=-1
+      vagrantItemEneDropItemLotId=-1
+      castSfxId=-1
+      fireSfxId=-1
+      effectSfxId=-1
+      enable_ActiveBigRune=0
+      isBonfireWarpItem=0
+      enable_Ladder=0
+      isUseMultiPlayPreparation=0
+      canMultiUse=0
+      isShieldEnchant=0
+      isWarpProhibited=0
+      isUseMultiPenaltyOnly=0
+      suppleType=0
+      autoReplenishType=0
+      isDrop=0
+      showLogCondType=1
+      isSummonHorse=0
+      showDialogCondType=2
+      isSleepCollectionItem=0
+      enableRiding=1
+      disableRiding=0
+      maxRepositoryNum=0
+      sortGroupId=10
+      isUseNoAttackRegion=1
+      pad1=0
+      saleValue=0
+      rarity=3
+      useLimitSummonBuddy=0
+      useLimitSpEffectType=0
+      aiUseJudgeId=-1
+      consumeMP=0
+      consumeHP=-1
+      reinforceGoodsId=-1
+      reinforceMaterialId=-1
+      reinforcePrice=0
+      useLevel_vowType0=0
+      useLevel_vowType1=0
+      useLevel_vowType2=0
+      useLevel_vowType3=0
+      useLevel_vowType4=0
+      useLevel_vowType5=0
+      useLevel_vowType6=0
+      useLevel_vowType7=0
+      useLevel_vowType8=0
+      useLevel_vowType9=0
+      useLevel_vowType10=0
+      useLevel_vowType11=0
+      useLevel_vowType12=0
+      useLevel_vowType13=0
+      useLevel_vowType14=0
+      useLevel_vowType15=0
+      useLevel=0
+      reserve5=0000
+      itemGetTutorialFlagId=0
+      reserve3=0000000000000000
+  [193] Morgott's Great Rune
+      disableParam_NT=1
+      disableParamReserve1=0
+      disableParamReserve2=000000
+      refId_default=-1
+      sfxVariationId=-1
+      weight=0
+      basicPrice=0
+      sellValue=-1
+      behaviorId=0
+      replaceItemId=-1
+      sortId=200030
+      appearanceReplaceItemId=-1
+      yesNoDialogMessageId=-1
+      useEnableSpEffectType=0
+      potGroupId=-1
+      pad=00
+      iconId=3200
+      modelId=0
+      shopLv=-1
+      compTrophySedId=-1
+      trophySeqId=-1
+      maxNum=1
+      consumeHeroPoint=0
+      overDexterity=50
+      goodsType=15
+      refCategory=2
+      spEffectCategory=0
+      pad3=07
+      goodsUseAnim=0
+      opmeMenuType=0
+      useLimitCategory=0
+      replaceCategory=0
+      reserve4=0000
+      enable_live=0
+      enable_gray=0
+      enable_white=0
+      enable_black=0
+      enable_multi=0
+      disable_offline=0
+      isEquip=0
+      isConsume=0
+      isAutoEquip=0
+      isEstablishment=0
+      isOnlyOne=1
+      isDiscard=0
+      isDeposit=0
+      isDisableHand=0
+      isRemoveItem_forGameClear=1
+      isSuppleItem=0
+      isFullSuppleItem=0
+      isEnhance=0
+      isFixItem=0
+      disableMultiDropShare=0
+      disableUseAtColiseum=1
+      disableUseAtOutOfColiseum=0
+      isEnableFastUseItem=0
+      isApplySpecialEffect=0
+      syncNumVaryId=0
+      refId_1=-1
+      refVirtualWepId=-1
+      vagrantItemLotId=-1
+      vagrantBonusEneDropItemLotId=-1
+      vagrantItemEneDropItemLotId=-1
+      castSfxId=-1
+      fireSfxId=-1
+      effectSfxId=-1
+      enable_ActiveBigRune=0
+      isBonfireWarpItem=0
+      enable_Ladder=0
+      isUseMultiPlayPreparation=0
+      canMultiUse=0
+      isShieldEnchant=0
+      isWarpProhibited=0
+      isUseMultiPenaltyOnly=0
+      suppleType=0
+      autoReplenishType=0
+      isDrop=0
+      showLogCondType=1
+      isSummonHorse=0
+      showDialogCondType=2
+      isSleepCollectionItem=0
+      enableRiding=1
+      disableRiding=0
+      maxRepositoryNum=0
+      sortGroupId=10
+      isUseNoAttackRegion=1
+      pad1=0
+      saleValue=0
+      rarity=3
+      useLimitSummonBuddy=0
+      useLimitSpEffectType=0
+      aiUseJudgeId=-1
+      consumeMP=0
+      consumeHP=-1
+      reinforceGoodsId=-1
+      reinforceMaterialId=-1
+      reinforcePrice=0
+      useLevel_vowType0=0
+      useLevel_vowType1=0
+      useLevel_vowType2=0
+      useLevel_vowType3=0
+      useLevel_vowType4=0
+      useLevel_vowType5=0
+      useLevel_vowType6=0
+      useLevel_vowType7=0
+      useLevel_vowType8=0
+      useLevel_vowType9=0
+      useLevel_vowType10=0
+      useLevel_vowType11=0
+      useLevel_vowType12=0
+      useLevel_vowType13=0
+      useLevel_vowType14=0
+      useLevel_vowType15=0
+      useLevel=0
+      reserve5=0000
+      itemGetTutorialFlagId=0
+      reserve3=0000000000000000
+  [194] Rykard's Great Rune
+      disableParam_NT=1
+      disableParamReserve1=0
+      disableParamReserve2=000000
+      refId_default=-1
+      sfxVariationId=-1
+      weight=0
+      basicPrice=0
+      sellValue=-1
+      behaviorId=0
+      replaceItemId=-1
+      sortId=200010
+      appearanceReplaceItemId=-1
+      yesNoDialogMessageId=-1
+      useEnableSpEffectType=0
+      potGroupId=-1
+      pad=00
+      iconId=3203
+      modelId=0
+      shopLv=-1
+      compTrophySedId=-1
+      trophySeqId=-1
+      maxNum=1
+      consumeHeroPoint=0
+      overDexterity=50
+      goodsType=15
+      refCategory=2
+      spEffectCategory=0
+      pad3=07
+      goodsUseAnim=0
+      opmeMenuType=0
+      useLimitCategory=0
+      replaceCategory=0
+      reserve4=0000
+      enable_live=0
+      enable_gray=0
+      enable_white=0
+      enable_black=0
+      enable_multi=0
+      disable_offline=0
+      isEquip=0
+      isConsume=0
+      isAutoEquip=0
+      isEstablishment=0
+      isOnlyOne=1
+      isDiscard=0
+      isDeposit=0
+      isDisableHand=0
+      isRemoveItem_forGameClear=1
+      isSuppleItem=0
+      isFullSuppleItem=0
+      isEnhance=0
+      isFixItem=0
+      disableMultiDropShare=0
+      disableUseAtColiseum=1
+      disableUseAtOutOfColiseum=0
+      isEnableFastUseItem=0
+      isApplySpecialEffect=0
+      syncNumVaryId=0
+      refId_1=-1
+      refVirtualWepId=-1
+      vagrantItemLotId=-1
+      vagrantBonusEneDropItemLotId=-1
+      vagrantItemEneDropItemLotId=-1
+      castSfxId=304621
+      fireSfxId=-1
+      effectSfxId=-1
+      enable_ActiveBigRune=0
+      isBonfireWarpItem=0
+      enable_Ladder=0
+      isUseMultiPlayPreparation=0
+      canMultiUse=0
+      isShieldEnchant=0
+      isWarpProhibited=0
+      isUseMultiPenaltyOnly=0
+      suppleType=0
+      autoReplenishType=0
+      isDrop=0
+      showLogCondType=1
+      isSummonHorse=0
+      showDialogCondType=2
+      isSleepCollectionItem=0
+      enableRiding=1
+      disableRiding=0
+      maxRepositoryNum=0
+      sortGroupId=10
+      isUseNoAttackRegion=1
+      pad1=0
+      saleValue=0
+      rarity=3
+      useLimitSummonBuddy=0
+      useLimitSpEffectType=0
+      aiUseJudgeId=-1
+      consumeMP=0
+      consumeHP=-1
+      reinforceGoodsId=-1
+      reinforceMaterialId=-1
+      reinforcePrice=0
+      useLevel_vowType0=0
+      useLevel_vowType1=0
+      useLevel_vowType2=0
+      useLevel_vowType3=0
+      useLevel_vowType4=0
+      useLevel_vowType5=0
+      useLevel_vowType6=0
+      useLevel_vowType7=0
+      useLevel_vowType8=0
+      useLevel_vowType9=0
+      useLevel_vowType10=0
+      useLevel_vowType11=0
+      useLevel_vowType12=0
+      useLevel_vowType13=0
+      useLevel_vowType14=0
+      useLevel_vowType15=0
+      useLevel=0
+      reserve5=0000
+      itemGetTutorialFlagId=0
+      reserve3=0000000000000000
+  [195] Mohg's Great Rune
+      disableParam_NT=1
+      disableParamReserve1=0
+      disableParamReserve2=000000
+      refId_default=-1
+      sfxVariationId=-1
+      weight=0
+      basicPrice=0
+      sellValue=-1
+      behaviorId=0
+      replaceItemId=-1
+      sortId=200040
+      appearanceReplaceItemId=-1
+      yesNoDialogMessageId=-1
+      useEnableSpEffectType=0
+      potGroupId=-1
+      pad=00
+      iconId=3205
+      modelId=0
+      shopLv=-1
+      compTrophySedId=-1
+      trophySeqId=-1
+      maxNum=1
+      consumeHeroPoint=0
+      overDexterity=50
+      goodsType=15
+      refCategory=2
+      spEffectCategory=0
+      pad3=07
+      goodsUseAnim=0
+      opmeMenuType=0
+      useLimitCategory=0
+      replaceCategory=0
+      reserve4=0000
+      enable_live=0
+      enable_gray=0
+      enable_white=0
+      enable_black=0
+      enable_multi=0
+      disable_offline=0
+      isEquip=0
+      isConsume=0
+      isAutoEquip=0
+      isEstablishment=0
+      isOnlyOne=1
+      isDiscard=0
+      isDeposit=0
+      isDisableHand=0
+      isRemoveItem_forGameClear=1
+      isSuppleItem=0
+      isFullSuppleItem=0
+      isEnhance=0
+      isFixItem=0
+      disableMultiDropShare=0
+      disableUseAtColiseum=1
+      disableUseAtOutOfColiseum=0
+      isEnableFastUseItem=0
+      isApplySpecialEffect=0
+      syncNumVaryId=0
+      refId_1=-1
+      refVirtualWepId=-1
+      vagrantItemLotId=-1
+      vagrantBonusEneDropItemLotId=-1
+      vagrantItemEneDropItemLotId=-1
+      castSfxId=-1
+      fireSfxId=-1
+      effectSfxId=-1
+      enable_ActiveBigRune=0
+      isBonfireWarpItem=0
+      enable_Ladder=0
+      isUseMultiPlayPreparation=0
+      canMultiUse=0
+      isShieldEnchant=0
+      isWarpProhibited=0
+      isUseMultiPenaltyOnly=0
+      suppleType=0
+      autoReplenishType=0
+      isDrop=0
+      showLogCondType=1
+      isSummonHorse=0
+      showDialogCondType=2
+      isSleepCollectionItem=0
+      enableRiding=1
+      disableRiding=0
+      maxRepositoryNum=0
+      sortGroupId=10
+      isUseNoAttackRegion=1
+      pad1=0
+      saleValue=0
+      rarity=3
+      useLimitSummonBuddy=0
+      useLimitSpEffectType=0
+      aiUseJudgeId=-1
+      consumeMP=0
+      consumeHP=-1
+      reinforceGoodsId=-1
+      reinforceMaterialId=-1
+      reinforcePrice=0
+      useLevel_vowType0=0
+      useLevel_vowType1=0
+      useLevel_vowType2=0
+      useLevel_vowType3=0
+      useLevel_vowType4=0
+      useLevel_vowType5=0
+      useLevel_vowType6=0
+      useLevel_vowType7=0
+      useLevel_vowType8=0
+      useLevel_vowType9=0
+      useLevel_vowType10=0
+      useLevel_vowType11=0
+      useLevel_vowType12=0
+      useLevel_vowType13=0
+      useLevel_vowType14=0
+      useLevel_vowType15=0
+      useLevel=0
+      reserve5=0000
+      itemGetTutorialFlagId=0
+      reserve3=0000000000000000
+  [196] Malenia's Great Rune
+      disableParam_NT=1
+      disableParamReserve1=0
+      disableParamReserve2=000000
+      refId_default=-1
+      sfxVariationId=-1
+      weight=0
+      basicPrice=0
+      sellValue=-1
+      behaviorId=0
+      replaceItemId=-1
+      sortId=200050
+      appearanceReplaceItemId=-1
+      yesNoDialogMessageId=-1
+      useEnableSpEffectType=0
+      potGroupId=-1
+      pad=00
+      iconId=3206
+      modelId=0
+      shopLv=-1
+      compTrophySedId=-1
+      trophySeqId=-1
+      maxNum=1
+      consumeHeroPoint=0
+      overDexterity=50
+      goodsType=15
+      refCategory=2
+      spEffectCategory=0
+      pad3=07
+      goodsUseAnim=0
+      opmeMenuType=0
+      useLimitCategory=0
+      replaceCategory=0
+      reserve4=0000
+      enable_live=0
+      enable_gray=0
+      enable_white=0
+      enable_black=0
+      enable_multi=0
+      disable_offline=0
+      isEquip=0
+      isConsume=0
+      isAutoEquip=0
+      isEstablishment=0
+      isOnlyOne=1
+      isDiscard=0
+      isDeposit=0
+      isDisableHand=0
+      isRemoveItem_forGameClear=1
+      isSuppleItem=0
+      isFullSuppleItem=0
+      isEnhance=0
+      isFixItem=0
+      disableMultiDropShare=0
+      disableUseAtColiseum=1
+      disableUseAtOutOfColiseum=0
+      isEnableFastUseItem=0
+      isApplySpecialEffect=0
+      syncNumVaryId=0
+      refId_1=-1
+      refVirtualWepId=-1
+      vagrantItemLotId=-1
+      vagrantBonusEneDropItemLotId=-1
+      vagrantItemEneDropItemLotId=-1
+      castSfxId=-1
+      fireSfxId=-1
+      effectSfxId=-1
+      enable_ActiveBigRune=0
+      isBonfireWarpItem=0
+      enable_Ladder=0
+      isUseMultiPlayPreparation=0
+      canMultiUse=0
+      isShieldEnchant=0
+      isWarpProhibited=0
+      isUseMultiPenaltyOnly=0
+      suppleType=0
+      autoReplenishType=0
+      isDrop=0
+      showLogCondType=1
+      isSummonHorse=0
+      showDialogCondType=2
+      isSleepCollectionItem=0
+      enableRiding=1
+      disableRiding=0
+      maxRepositoryNum=0
+      sortGroupId=10
+      isUseNoAttackRegion=1
+      pad1=0
+      saleValue=0
+      rarity=3
+      useLimitSummonBuddy=0
+      useLimitSpEffectType=0
+      aiUseJudgeId=-1
+      consumeMP=0
+      consumeHP=-1
+      reinforceGoodsId=-1
+      reinforceMaterialId=-1
+      reinforcePrice=0
+      useLevel_vowType0=0
+      useLevel_vowType1=0
+      useLevel_vowType2=0
+      useLevel_vowType3=0
+      useLevel_vowType4=0
+      useLevel_vowType5=0
+      useLevel_vowType6=0
+      useLevel_vowType7=0
+      useLevel_vowType8=0
+      useLevel_vowType9=0
+      useLevel_vowType10=0
+      useLevel_vowType11=0
+      useLevel_vowType12=0
+      useLevel_vowType13=0
+      useLevel_vowType14=0
+      useLevel_vowType15=0
+      useLevel=0
+      reserve5=0000
+      itemGetTutorialFlagId=0
+      reserve3=0000000000000000
+  [197] (no row)
+  [1240] Shabriri Grape
+      disableParam_NT=1
+      disableParamReserve1=0
+      disableParamReserve2=000000
+      refId_default=-1
+      sfxVariationId=65
+      weight=0
+      basicPrice=0
+      sellValue=-1
+      behaviorId=0
+      replaceItemId=-1
+      sortId=204030
+      appearanceReplaceItemId=-1
+      yesNoDialogMessageId=-1
+      useEnableSpEffectType=0
+      potGroupId=-1
+      pad=00
+      iconId=3052
+      modelId=0
+      shopLv=-1
+      compTrophySedId=-1
+      trophySeqId=-1
+      maxNum=99
+      consumeHeroPoint=0
+      overDexterity=50
+      goodsType=1
+      refCategory=0
+      spEffectCategory=0
+      pad3=00
+      goodsUseAnim=0
+      opmeMenuType=0
+      useLimitCategory=0
+      replaceCategory=0
+      reserve4=0000
+      enable_live=0
+      enable_gray=0
+      enable_white=0
+      enable_black=0
+      enable_multi=0
+      disable_offline=0
+      isEquip=0
+      isConsume=1
+      isAutoEquip=0
+      isEstablishment=0
+      isOnlyOne=0
+      isDiscard=0
+      isDeposit=0
+      isDisableHand=0
+      isRemoveItem_forGameClear=1
+      isSuppleItem=0
+      isFullSuppleItem=0
+      isEnhance=0
+      isFixItem=0
+      disableMultiDropShare=0
+      disableUseAtColiseum=0
+      disableUseAtOutOfColiseum=0
+      isEnableFastUseItem=0
+      isApplySpecialEffect=0
+      syncNumVaryId=0
+      refId_1=-1
+      refVirtualWepId=-1
+      vagrantItemLotId=-1
+      vagrantBonusEneDropItemLotId=-1
+      vagrantItemEneDropItemLotId=-1
+      castSfxId=-1
+      fireSfxId=-1
+      effectSfxId=-1
+      enable_ActiveBigRune=1
+      isBonfireWarpItem=0
+      enable_Ladder=0
+      isUseMultiPlayPreparation=0
+      canMultiUse=0
+      isShieldEnchant=0
+      isWarpProhibited=0
+      isUseMultiPenaltyOnly=0
+      suppleType=0
+      autoReplenishType=0
+      isDrop=0
+      showLogCondType=1
+      isSummonHorse=0
+      showDialogCondType=2
+      isSleepCollectionItem=0
+      enableRiding=0
+      disableRiding=0
+      maxRepositoryNum=999
+      sortGroupId=50
+      isUseNoAttackRegion=1
+      pad1=0
+      saleValue=0
+      rarity=2
+      useLimitSummonBuddy=0
+      useLimitSpEffectType=0
+      aiUseJudgeId=-1
+      consumeMP=0
+      consumeHP=-1
+      reinforceGoodsId=-1
+      reinforceMaterialId=-1
+      reinforcePrice=0
+      useLevel_vowType0=0
+      useLevel_vowType1=0
+      useLevel_vowType2=0
+      useLevel_vowType3=0
+      useLevel_vowType4=0
+      useLevel_vowType5=0
+      useLevel_vowType6=0
+      useLevel_vowType7=0
+      useLevel_vowType8=0
+      useLevel_vowType9=0
+      useLevel_vowType10=0
+      useLevel_vowType11=0
+      useLevel_vowType12=0
+      useLevel_vowType13=0
+      useLevel_vowType14=0
+      useLevel_vowType15=0
+      useLevel=0
+      reserve5=0000
+      itemGetTutorialFlagId=0
+      reserve3=0000000000000000
+
+# C3. vanilla ER goods sharing sortId 204030 / sortGroupId 50; MOD goods sharing sortId 204030
+  1 rows match
+  >> hit
+  [1240] Shabriri Grape | sortId=204030 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=999 sortGroupId=50
+  106 rows match
+  >> hit
+  [1240] Shabriri Grape | sortId=204030 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=999 sortGroupId=50
+  >> hit
+  [1700] Throwing Dagger | sortId=4030 maxNum=40 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [1710] Bone Dart | sortId=4000 maxNum=40 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [1720] Poisonbone Dart | sortId=4010 maxNum=40 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [1730] Kukri | sortId=4040 maxNum=30 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [1740] Crystal Dart | sortId=4020 maxNum=40 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [1750] Fan Daggers | sortId=4050 maxNum=40 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [1760] Ruin Fragment | sortId=4060 maxNum=999 goodsType=0 isConsume=1 maxRepositoryNum=999 sortGroupId=50
+  >> hit
+  [1830] Explosive Stone | sortId=4090 maxNum=20 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [1831] Explosive Stone Clump | sortId=4100 maxNum=20 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [1840] Poisoned Stone | sortId=4070 maxNum=20 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [1841] Poisoned Stone Clump | sortId=4080 maxNum=20 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2090] Deathroot | sortId=204300 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2130] Celestial Dew | sortId=204340 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [3030] Cuckoo Glintstone | sortId=4130 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [3050] Glintstone Scrap | sortId=4110 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [3051] Large Glintstone Scrap | sortId=4120 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [3060] Gravity Stone Fan | sortId=4140 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [3070] Gravity Stone Chunk | sortId=4150 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [3310] Warming Stone | sortId=4170 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [3311] Frenzyflame Stone | sortId=4180 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [3320] Scriptstone | sortId=4160 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [3350] Bewitching Branch | sortId=4190 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [4700] [Sorcery] Meteorite | sortId=257030 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [4701] [Sorcery] Meteorite of Astel | sortId=257040 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [4710] [Sorcery] Rock Sling | sortId=257020 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [4720] [Sorcery] Gravity Well | sortId=257000 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [4721] [Sorcery] Collapsing Stars | sortId=257010 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [4900] [Sorcery] Briars of Sin | sortId=259000 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [4910] [Sorcery] Briars of Punishment | sortId=259010 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [5100] [Sorcery] Oracle Bubbles | sortId=258000 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [5110] [Sorcery] Great Oracular Bubble | sortId=258010 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6210] [Incantation] Black Flame | sortId=307000 maxNum=99 goodsType=16 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6230] [Incantation] Scouring Black Flame | sortId=307010 maxNum=99 goodsType=16 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6240] [Incantation] Black Flame Ritual | sortId=307020 maxNum=99 goodsType=16 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6250] [Incantation] Black Flame Blade | sortId=307030 maxNum=99 goodsType=18 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6260] [Incantation] Black Flame's Protection | sortId=307040 maxNum=99 goodsType=18 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6270] [Incantation] Noble Presence | sortId=307050 maxNum=99 goodsType=16 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6800] [Incantation] Bestial Sling | sortId=308020 maxNum=99 goodsType=16 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6810] [Incantation] Stone of Gurranq | sortId=308030 maxNum=99 goodsType=16 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6820] [Incantation] Beast Claw | sortId=308000 maxNum=99 goodsType=16 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6830] [Incantation] Gurranq's Beast Claw | sortId=308010 maxNum=99 goodsType=16 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6840] [Incantation] Bestial Vitality | sortId=308050 maxNum=99 goodsType=18 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6850] [Incantation] Bestial Constitution | sortId=308040 maxNum=99 goodsType=18 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [8121] Dark Moon Ring | sortId=204290 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8126] Fingerprint Grape | sortId=204040 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8128] Tonic of Forgetfulness | sortId=204070 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8129] Serpent's Amnion | sortId=204060 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8131] Irina's Letter | sortId=204020 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8136] Rya's Necklace | sortId=204050 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8142] Amber Starlight | sortId=204240 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8143] Seluvis's Introduction | sortId=204230 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8144] Sellen's Primal Glintstone | sortId=204210 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8146] Miniature Ranni | sortId=204270 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8154] Lord of Blood's Favor | sortId=204140 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8155] Lord of Blood's Favor | sortId=204150 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8159] Fingerslayer Blade | sortId=204260 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8164] Seluvis's Potion | sortId=204220 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8166] Amber Draught | sortId=204250 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8168] Dancer's Castanets | sortId=204080 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8171] Chrysalids' Memento | sortId=204000 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8172] Black Knifeprint | sortId=204170 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8174] Academy Glintstone Key | sortId=204200 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8185] Larval Tear | sortId=204350 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [8187] Miniature Ranni | sortId=204280 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8191] Cursemark of Death | sortId=204180 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8193] Seedbed Curse | sortId=204190 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8194] The Stormhawk King | sortId=204010 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8196] Unalloyed Gold Needle | sortId=204090 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8222] Alexander's Innards | sortId=204130 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8975] Unalloyed Gold Needle | sortId=204100 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8976] Unalloyed Gold Needle | sortId=204110 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8977] Valkyrie's Prosthesis | sortId=204120 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8979] Beast Eye | sortId=204310 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8980] Weathered Dagger | sortId=204160 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [10060] Dragon Heart | sortId=204320 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [10070] Lost Ashes of War | sortId=204330 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2001700] Innard Meat | sortId=4155 maxNum=40 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2001710] Dragon Communion Harpoon | sortId=4055 maxNum=5 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2003001] Spritestone | sortId=4152 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2003150] Call of Tibia | sortId=4156 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2003160] Surging Frenzied Flame | sortId=4154 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2003170] Golden Vow | sortId=4210 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2003180] Fire Coil | sortId=4153 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2003190] Fire Spritestone | sortId=4151 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2003200] Glinting Nail | sortId=4131 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2003310] Sunwarmth Stone | sortId=4175 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2003350] Charming Branch | sortId=4200 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2004500] [Sorcery] Glintstone Nail | sortId=257050 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2004510] [Sorcery] Glintstone Nails | sortId=257060 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2004700] [Sorcery] Blades of Stone | sortId=257025 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2004710] [Sorcery] Gravitational Missile | sortId=257015 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2004900] [Sorcery] Mantle of Thorns | sortId=259020 maxNum=99 goodsType=17 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2004910] [Sorcery] Impenetrable Thorns | sortId=259030 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2006800] [Incantation] Roar of Rugalea | sortId=308060 maxNum=99 goodsType=16 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2007410] [Sorcery] Fleeting Microcosm | sortId=257070 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2007420] [Sorcery] Cherishing Fingers | sortId=257080 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2008003] Igon's Furled Finger | sortId=204365 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [2008008] Hole-Laden Necklace | sortId=204364 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [2008011] Heart of Bayle | sortId=204325 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2008014] Secret Rite Scroll | sortId=204362 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [2008015] Letter for Freyja | sortId=204361 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [2008019] Black Syrup | sortId=204363 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [2008021] Messmer's Kindling | sortId=204420 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [2008033] Larval Tear | sortId=204360 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2020027] Roundrock | sortId=4065 maxNum=999 goodsType=0 isConsume=1 maxRepositoryNum=999 sortGroupId=50
+  67 rows match
+  >> hit
+  [1240] Shabriri Grape | sortId=204030 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=999 sortGroupId=50
+  >> hit
+  [4000390] [DS3] Fire Keeper Soul | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4000490] [DS3] Dark Sigil | sortId=204030 maxNum=8 goodsType=1 isConsume=1 maxRepositoryNum=0 sortGroupId=50
+  >> hit
+  [4002001] [DS3] Lift Chamber Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002005] [DS3] Small Doll | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002007] [DS3] Jailbreaker's Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002008] [DS3] Jailer's Key Ring | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002009] [DS3] Grave Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002010] [DS3] Cell Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002011] [DS3] Dungeon Ground Floor Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002012] [DS3] Old Cell Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002013] [DS3] Tower Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002014] [DS3] Grand Archives Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002015] [DS3] Tower Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002102] [DS3] Small Lothric Banner | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002103] [DS3] Farron Coal | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002104] [DS3] Sage's Coal | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002105] [DS3] Giant's Coal | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002106] [DS3] Profaned Coal | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002107] [DS3] Mortician's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002108] [DS3] Dreamchaser's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002109] [DS3] Paladin's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002110] [DS3] Grave Warden's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002111] [DS3] Greirat's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002112] [DS3] Orbeck's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002113] [DS3] Cornyx's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002114] [DS3] Karla's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002115] [DS3] Irina's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002116] [DS3] Yuria's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002117] [DS3] Basin of Vows | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002119] [DS3] Braille Divine Tome of Carim | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002120] [DS3] Braille Divine Tome of Lothric | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002121] [DS3] Braille Divine Sunlight Tome | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002123] [DS3] Cinders of a Lord | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002124] [DS3] Cinders of a Lord | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002125] [DS3] Cinders of a Lord | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002126] [DS3] Cinders of a Lord | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002127] [DS3] Great Swamp Pyromancy Tome | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002128] [DS3] Carthus Pyromancy Tome | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002129] [DS3] Izalith Pyromancy Tome | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002130] [DS3] Quelana Pyromancy Tome | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002131] [DS3] Grave Warden Pyromancy Tome | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002132] [DS3] Sage's Scroll | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002133] [DS3] Logan's Scroll | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002134] [DS3] Crystal Scroll | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002135] [DS3] Transposing Kiln | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002137] [DS3] Coiled Sword | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002138] [DS3] Eyes of a Fire Keeper | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002139] [DS3] Sword of Avowal | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002140] [DS3] Golden Scroll | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002142] [DS3] Hawkwood's Swordgrass | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002144] [DS3] Deep Braille Divine Tome | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002145] [DS3] Londor Braille Divine Tome | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002146] [DS3] Excrement-covered Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002147] [DS3] Prisoner Chief's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002148] [DS3] Xanthous Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002149] [DS3] Hollow's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002150] [DS3] Patches' Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002151] [DS3] Dragon Chaser's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002152] [DS3] Easterner's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002153] [DS3] Champion's Bones | sortId=204030 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002154] [DS3] Captain's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002155] [DS3] Contraption Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002156] [DS3] Small Envoy Banner | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002157] [DS3] Old Woman's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002158] [DS3] Blood of the Dark Soul | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002159] [DS3] Young Grass Dew | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  175 rows match
+  >> hit
+  [1240] Shabriri Grape | sortId=204030 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=999 sortGroupId=50
+  >> hit
+  [1700] Throwing Dagger | sortId=4030 maxNum=40 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [1710] Bone Dart | sortId=4000 maxNum=40 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [1720] Poisonbone Dart | sortId=4010 maxNum=40 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [1730] Kukri | sortId=4040 maxNum=30 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [1740] Crystal Dart | sortId=4020 maxNum=40 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [1750] Fan Daggers | sortId=4050 maxNum=40 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [1760] Ruin Fragment | sortId=4060 maxNum=999 goodsType=0 isConsume=1 maxRepositoryNum=999 sortGroupId=50
+  >> hit
+  [1830] Explosive Stone | sortId=4090 maxNum=20 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [1831] Explosive Stone Clump | sortId=4100 maxNum=20 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [1840] Poisoned Stone | sortId=4070 maxNum=20 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [1841] Poisoned Stone Clump | sortId=4080 maxNum=20 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2090] Deathroot | sortId=204300 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2130] Celestial Dew | sortId=204340 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [3030] Cuckoo Glintstone | sortId=4130 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [3050] Glintstone Scrap | sortId=4110 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [3051] Large Glintstone Scrap | sortId=4120 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [3060] Gravity Stone Fan | sortId=4140 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [3070] Gravity Stone Chunk | sortId=4150 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [3310] Warming Stone | sortId=4170 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [3311] Frenzyflame Stone | sortId=4180 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [3320] Scriptstone | sortId=4160 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [3350] Bewitching Branch | sortId=4190 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [4700] [Sorcery] Meteorite | sortId=257030 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [4701] [Sorcery] Meteorite of Astel | sortId=257040 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [4710] [Sorcery] Rock Sling | sortId=257020 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [4720] [Sorcery] Gravity Well | sortId=257000 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [4721] [Sorcery] Collapsing Stars | sortId=257010 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [4900] [Sorcery] Briars of Sin | sortId=259000 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [4910] [Sorcery] Briars of Punishment | sortId=259010 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [5100] [Sorcery] Oracle Bubbles | sortId=258000 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [5110] [Sorcery] Great Oracular Bubble | sortId=258010 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6210] [Incantation] Black Flame | sortId=307000 maxNum=99 goodsType=16 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6230] [Incantation] Scouring Black Flame | sortId=307010 maxNum=99 goodsType=16 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6240] [Incantation] Black Flame Ritual | sortId=307020 maxNum=99 goodsType=16 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6250] [Incantation] Black Flame Blade | sortId=307030 maxNum=99 goodsType=18 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6260] [Incantation] Black Flame's Protection | sortId=307040 maxNum=99 goodsType=18 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6270] [Incantation] Noble Presence | sortId=307050 maxNum=99 goodsType=16 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6800] [Incantation] Bestial Sling | sortId=308020 maxNum=99 goodsType=16 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6810] [Incantation] Stone of Gurranq | sortId=308030 maxNum=99 goodsType=16 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6820] [Incantation] Beast Claw | sortId=308000 maxNum=99 goodsType=16 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6830] [Incantation] Gurranq's Beast Claw | sortId=308010 maxNum=99 goodsType=16 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6840] [Incantation] Bestial Vitality | sortId=308050 maxNum=99 goodsType=18 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [6850] [Incantation] Bestial Constitution | sortId=308040 maxNum=99 goodsType=18 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [8121] Dark Moon Ring | sortId=204290 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8126] Fingerprint Grape | sortId=204040 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8128] Tonic of Forgetfulness | sortId=204070 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8129] Serpent's Amnion | sortId=204060 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8131] Irina's Letter | sortId=204020 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8136] Rya's Necklace | sortId=204050 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8142] Amber Starlight | sortId=204240 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8143] Seluvis's Introduction | sortId=204230 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8144] Sellen's Primal Glintstone | sortId=204210 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8146] Miniature Ranni | sortId=204270 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8154] Lord of Blood's Favor | sortId=204140 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8155] Lord of Blood's Favor | sortId=204150 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8159] Fingerslayer Blade | sortId=204260 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8164] Seluvis's Potion | sortId=204220 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8166] Amber Draught | sortId=204250 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8168] Dancer's Castanets | sortId=204080 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8171] Chrysalids' Memento | sortId=204000 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8172] Black Knifeprint | sortId=204170 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8174] Academy Glintstone Key | sortId=204200 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8185] Larval Tear | sortId=204350 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [8187] Miniature Ranni | sortId=204280 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8191] Cursemark of Death | sortId=204180 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8193] Seedbed Curse | sortId=204190 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8194] The Stormhawk King | sortId=204010 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8196] Unalloyed Gold Needle | sortId=204090 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8222] Alexander's Innards | sortId=204130 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8975] Unalloyed Gold Needle | sortId=204100 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8976] Unalloyed Gold Needle | sortId=204110 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8977] Valkyrie's Prosthesis | sortId=204120 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8979] Beast Eye | sortId=204310 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [8980] Weathered Dagger | sortId=204160 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [10060] Dragon Heart | sortId=204320 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [10070] Lost Ashes of War | sortId=204330 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2001700] Innard Meat | sortId=4155 maxNum=40 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2001710] Dragon Communion Harpoon | sortId=4055 maxNum=5 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2003001] Spritestone | sortId=4152 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2003150] Call of Tibia | sortId=4156 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2003160] Surging Frenzied Flame | sortId=4154 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2003170] Golden Vow | sortId=4210 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2003180] Fire Coil | sortId=4153 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2003190] Fire Spritestone | sortId=4151 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2003200] Glinting Nail | sortId=4131 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2003310] Sunwarmth Stone | sortId=4175 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2003350] Charming Branch | sortId=4200 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2004500] [Sorcery] Glintstone Nail | sortId=257050 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2004510] [Sorcery] Glintstone Nails | sortId=257060 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2004700] [Sorcery] Blades of Stone | sortId=257025 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2004710] [Sorcery] Gravitational Missile | sortId=257015 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2004900] [Sorcery] Mantle of Thorns | sortId=259020 maxNum=99 goodsType=17 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2004910] [Sorcery] Impenetrable Thorns | sortId=259030 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2006800] [Incantation] Roar of Rugalea | sortId=308060 maxNum=99 goodsType=16 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2007410] [Sorcery] Fleeting Microcosm | sortId=257070 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2007420] [Sorcery] Cherishing Fingers | sortId=257080 maxNum=99 goodsType=5 isConsume=0 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2008003] Igon's Furled Finger | sortId=204365 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [2008008] Hole-Laden Necklace | sortId=204364 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [2008011] Heart of Bayle | sortId=204325 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2008014] Secret Rite Scroll | sortId=204362 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [2008015] Letter for Freyja | sortId=204361 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [2008019] Black Syrup | sortId=204363 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [2008021] Messmer's Kindling | sortId=204420 maxNum=1 goodsType=1 isConsume=0 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [2008033] Larval Tear | sortId=204360 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [2020027] Roundrock | sortId=4065 maxNum=999 goodsType=0 isConsume=1 maxRepositoryNum=999 sortGroupId=50
+  >> hit
+  [4000293] [DS3] Dung Pie | sortId=4040 maxNum=10 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [4000310] [DS3] Throwing Knife | sortId=4030 maxNum=40 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [4000311] [DS3] Poison Throwing Knife | sortId=4030 maxNum=40 goodsType=0 isConsume=1 maxRepositoryNum=600 sortGroupId=50
+  >> hit
+  [4000390] [DS3] Fire Keeper Soul | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4000490] [DS3] Dark Sigil | sortId=204030 maxNum=8 goodsType=1 isConsume=1 maxRepositoryNum=0 sortGroupId=50
+  >> hit
+  [4002001] [DS3] Lift Chamber Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002005] [DS3] Small Doll | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002007] [DS3] Jailbreaker's Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002008] [DS3] Jailer's Key Ring | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002009] [DS3] Grave Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002010] [DS3] Cell Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002011] [DS3] Dungeon Ground Floor Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002012] [DS3] Old Cell Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002013] [DS3] Tower Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002014] [DS3] Grand Archives Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002015] [DS3] Tower Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002102] [DS3] Small Lothric Banner | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002103] [DS3] Farron Coal | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002104] [DS3] Sage's Coal | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002105] [DS3] Giant's Coal | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002106] [DS3] Profaned Coal | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002107] [DS3] Mortician's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002108] [DS3] Dreamchaser's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002109] [DS3] Paladin's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002110] [DS3] Grave Warden's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002111] [DS3] Greirat's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002112] [DS3] Orbeck's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002113] [DS3] Cornyx's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002114] [DS3] Karla's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002115] [DS3] Irina's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002116] [DS3] Yuria's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002117] [DS3] Basin of Vows | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002119] [DS3] Braille Divine Tome of Carim | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002120] [DS3] Braille Divine Tome of Lothric | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002121] [DS3] Braille Divine Sunlight Tome | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002123] [DS3] Cinders of a Lord | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002124] [DS3] Cinders of a Lord | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002125] [DS3] Cinders of a Lord | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002126] [DS3] Cinders of a Lord | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002127] [DS3] Great Swamp Pyromancy Tome | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002128] [DS3] Carthus Pyromancy Tome | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002129] [DS3] Izalith Pyromancy Tome | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002130] [DS3] Quelana Pyromancy Tome | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002131] [DS3] Grave Warden Pyromancy Tome | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002132] [DS3] Sage's Scroll | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002133] [DS3] Logan's Scroll | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002134] [DS3] Crystal Scroll | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002135] [DS3] Transposing Kiln | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002137] [DS3] Coiled Sword | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002138] [DS3] Eyes of a Fire Keeper | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002139] [DS3] Sword of Avowal | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002140] [DS3] Golden Scroll | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002142] [DS3] Hawkwood's Swordgrass | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002144] [DS3] Deep Braille Divine Tome | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002145] [DS3] Londor Braille Divine Tome | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002146] [DS3] Excrement-covered Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002147] [DS3] Prisoner Chief's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002148] [DS3] Xanthous Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002149] [DS3] Hollow's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002150] [DS3] Patches' Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002151] [DS3] Dragon Chaser's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002152] [DS3] Easterner's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002153] [DS3] Champion's Bones | sortId=204030 maxNum=99 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002154] [DS3] Captain's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002155] [DS3] Contraption Key | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002156] [DS3] Small Envoy Banner | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002157] [DS3] Old Woman's Ashes | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002158] [DS3] Blood of the Dark Soul | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+  >> hit
+  [4002159] [DS3] Young Grass Dew | sortId=204030 maxNum=1 goodsType=1 isConsume=1 maxRepositoryNum=1 sortGroupId=50
+
+# C. DS3 EquipParamGoods 2123-2126 every field (source)
+  [2123] Cinders of a Lord
+      refId1=-1
+      sfxVariationId=-1
+      weight=0
+      fragmentNum=0
+      sellValue=-1
+      replaceItemId=0
+      behaviorId=-1
+      sortId=19010
+      qwcId=-1
+      yesNoDialogMessageId=0
+      magicId=0
+      iconId=159
+      modelId=0
+      shopLv=-1
+      compTrophySedId=-1
+      trophySeqId=-1
+      maxNum=1
+      consumeHeroPoint=0
+      overDexterity=50
+      goodsType=1
+      refCategory=0
+      spEffectCategory=0
+      goodsCategory=0
+      goodsUseAnim=0
+      opmeMenuType=0
+      useLimitCategory=0
+      replaceCategory=0
+      vowType0=1
+      vowType1=1
+      vowType2=1
+      vowType3=1
+      vowType4=1
+      vowType5=1
+      vowType6=1
+      vowType7=1
+      vowType8=1
+      vowType9=1
+      vowType10=1
+      vowType11=1
+      vowType12=1
+      vowType13=1
+      vowType14=1
+      vowType15=1
+      enable_live=1
+      enable_gray=1
+      enable_white=1
+      enable_black=1
+      enable_multi=1
+      disable_offline=0
+      isEquip=0
+      isConsume=1
+      isAutoEquip=0
+      isEstablishment=0
+      isOnlyOne=0
+      isDrop=0
+      isDeposit=0
+      isDisableHand=0
+      isTravelItem=0
+      isSuppleItem=0
+      isFullSuppleItem=0
+      isEnhance=0
+      isFixItem=0
+      disableMutliDropShare=0
+      disableUseAtColiseum=0
+      disableUseAtOutofColiseum=0
+      useBulletMaxNum=0
+      useHpCureMaxNum=0
+      isAutoReplenish=0
+      canMultiUse=0
+      isGuestDrop=0
+      isEnchantLeftHand=0
+      isApplySpecialEffect=0
+      Unk1=0
+      Unk2=0
+      Unk3=0
+      refId2=0
+      reinforceParamWeapon=-1
+      VagrantItemLotId=-1
+      VagrantBonusEneDropItemLotId=-1
+      vagrantItemeneDropItemLotId=-1
+      refVirtualWepId=0
+      replaceItemId_BySpEffect=0
+      replaceTriggerSpEffectId=0
+      isLoadOfCinder=1
+      isPlayRegion1=0
+      isLadder=0
+      isMultiPlay=1
+      useSelected=0
+      Unk4=0
+      isPlayRegion2=0
+      isNetPenalized=0
+      SuppleItemType=0
+      menuAdhocType=0
+      drop [ON_OFF]=0
+      maxRepNum=1
+      invadeType=0
+      pad1=00
+      shopId=-1
+      fpConsume=0
+      useLimitCategory2=0
+      pad2=0000000000000000
+  [2124] Cinders of a Lord
+      refId1=-1
+      sfxVariationId=-1
+      weight=0
+      fragmentNum=0
+      sellValue=-1
+      replaceItemId=0
+      behaviorId=-1
+      sortId=21010
+      qwcId=-1
+      yesNoDialogMessageId=0
+      magicId=0
+      iconId=160
+      modelId=0
+      shopLv=-1
+      compTrophySedId=-1
+      trophySeqId=-1
+      maxNum=1
+      consumeHeroPoint=0
+      overDexterity=50
+      goodsType=1
+      refCategory=0
+      spEffectCategory=0
+      goodsCategory=0
+      goodsUseAnim=0
+      opmeMenuType=0
+      useLimitCategory=0
+      replaceCategory=0
+      vowType0=1
+      vowType1=1
+      vowType2=1
+      vowType3=1
+      vowType4=1
+      vowType5=1
+      vowType6=1
+      vowType7=1
+      vowType8=1
+      vowType9=1
+      vowType10=1
+      vowType11=1
+      vowType12=1
+      vowType13=1
+      vowType14=1
+      vowType15=1
+      enable_live=1
+      enable_gray=1
+      enable_white=1
+      enable_black=1
+      enable_multi=1
+      disable_offline=0
+      isEquip=0
+      isConsume=1
+      isAutoEquip=0
+      isEstablishment=0
+      isOnlyOne=0
+      isDrop=0
+      isDeposit=0
+      isDisableHand=0
+      isTravelItem=0
+      isSuppleItem=0
+      isFullSuppleItem=0
+      isEnhance=0
+      isFixItem=0
+      disableMutliDropShare=0
+      disableUseAtColiseum=0
+      disableUseAtOutofColiseum=0
+      useBulletMaxNum=0
+      useHpCureMaxNum=0
+      isAutoReplenish=0
+      canMultiUse=0
+      isGuestDrop=0
+      isEnchantLeftHand=0
+      isApplySpecialEffect=0
+      Unk1=0
+      Unk2=0
+      Unk3=0
+      refId2=0
+      reinforceParamWeapon=-1
+      VagrantItemLotId=-1
+      VagrantBonusEneDropItemLotId=-1
+      vagrantItemeneDropItemLotId=-1
+      refVirtualWepId=0
+      replaceItemId_BySpEffect=0
+      replaceTriggerSpEffectId=0
+      isLoadOfCinder=1
+      isPlayRegion1=0
+      isLadder=0
+      isMultiPlay=1
+      useSelected=0
+      Unk4=0
+      isPlayRegion2=0
+      isNetPenalized=0
+      SuppleItemType=0
+      menuAdhocType=0
+      drop [ON_OFF]=0
+      maxRepNum=1
+      invadeType=0
+      pad1=00
+      shopId=-1
+      fpConsume=0
+      useLimitCategory2=0
+      pad2=0000000000000000
+  [2125] Cinders of a Lord
+      refId1=-1
+      sfxVariationId=-1
+      weight=0
+      fragmentNum=0
+      sellValue=-1
+      replaceItemId=0
+      behaviorId=-1
+      sortId=20010
+      qwcId=-1
+      yesNoDialogMessageId=0
+      magicId=0
+      iconId=161
+      modelId=0
+      shopLv=-1
+      compTrophySedId=-1
+      trophySeqId=-1
+      maxNum=1
+      consumeHeroPoint=0
+      overDexterity=50
+      goodsType=1
+      refCategory=0
+      spEffectCategory=0
+      goodsCategory=0
+      goodsUseAnim=0
+      opmeMenuType=0
+      useLimitCategory=0
+      replaceCategory=0
+      vowType0=1
+      vowType1=1
+      vowType2=1
+      vowType3=1
+      vowType4=1
+      vowType5=1
+      vowType6=1
+      vowType7=1
+      vowType8=1
+      vowType9=1
+      vowType10=1
+      vowType11=1
+      vowType12=1
+      vowType13=1
+      vowType14=1
+      vowType15=1
+      enable_live=1
+      enable_gray=1
+      enable_white=1
+      enable_black=1
+      enable_multi=1
+      disable_offline=0
+      isEquip=0
+      isConsume=1
+      isAutoEquip=0
+      isEstablishment=0
+      isOnlyOne=0
+      isDrop=0
+      isDeposit=0
+      isDisableHand=0
+      isTravelItem=0
+      isSuppleItem=0
+      isFullSuppleItem=0
+      isEnhance=0
+      isFixItem=0
+      disableMutliDropShare=0
+      disableUseAtColiseum=0
+      disableUseAtOutofColiseum=0
+      useBulletMaxNum=0
+      useHpCureMaxNum=0
+      isAutoReplenish=0
+      canMultiUse=0
+      isGuestDrop=0
+      isEnchantLeftHand=0
+      isApplySpecialEffect=0
+      Unk1=0
+      Unk2=0
+      Unk3=0
+      refId2=0
+      reinforceParamWeapon=-1
+      VagrantItemLotId=-1
+      VagrantBonusEneDropItemLotId=-1
+      vagrantItemeneDropItemLotId=-1
+      refVirtualWepId=0
+      replaceItemId_BySpEffect=0
+      replaceTriggerSpEffectId=0
+      isLoadOfCinder=1
+      isPlayRegion1=0
+      isLadder=0
+      isMultiPlay=1
+      useSelected=0
+      Unk4=0
+      isPlayRegion2=0
+      isNetPenalized=0
+      SuppleItemType=0
+      menuAdhocType=0
+      drop [ON_OFF]=0
+      maxRepNum=1
+      invadeType=0
+      pad1=00
+      shopId=-1
+      fpConsume=0
+      useLimitCategory2=0
+      pad2=0000000000000000
+  [2126] Cinders of a Lord
+      refId1=-1
+      sfxVariationId=-1
+      weight=0
+      fragmentNum=0
+      sellValue=-1
+      replaceItemId=0
+      behaviorId=-1
+      sortId=22010
+      qwcId=-1
+      yesNoDialogMessageId=0
+      magicId=0
+      iconId=162
+      modelId=0
+      shopLv=-1
+      compTrophySedId=-1
+      trophySeqId=-1
+      maxNum=1
+      consumeHeroPoint=0
+      overDexterity=50
+      goodsType=1
+      refCategory=0
+      spEffectCategory=0
+      goodsCategory=0
+      goodsUseAnim=0
+      opmeMenuType=0
+      useLimitCategory=0
+      replaceCategory=0
+      vowType0=1
+      vowType1=1
+      vowType2=1
+      vowType3=1
+      vowType4=1
+      vowType5=1
+      vowType6=1
+      vowType7=1
+      vowType8=1
+      vowType9=1
+      vowType10=1
+      vowType11=1
+      vowType12=1
+      vowType13=1
+      vowType14=1
+      vowType15=1
+      enable_live=1
+      enable_gray=1
+      enable_white=1
+      enable_black=1
+      enable_multi=1
+      disable_offline=0
+      isEquip=0
+      isConsume=1
+      isAutoEquip=0
+      isEstablishment=0
+      isOnlyOne=0
+      isDrop=0
+      isDeposit=0
+      isDisableHand=0
+      isTravelItem=0
+      isSuppleItem=0
+      isFullSuppleItem=0
+      isEnhance=0
+      isFixItem=0
+      disableMutliDropShare=0
+      disableUseAtColiseum=0
+      disableUseAtOutofColiseum=0
+      useBulletMaxNum=0
+      useHpCureMaxNum=0
+      isAutoReplenish=0
+      canMultiUse=0
+      isGuestDrop=0
+      isEnchantLeftHand=0
+      isApplySpecialEffect=0
+      Unk1=0
+      Unk2=0
+      Unk3=0
+      refId2=0
+      reinforceParamWeapon=-1
+      VagrantItemLotId=-1
+      VagrantBonusEneDropItemLotId=-1
+      vagrantItemeneDropItemLotId=-1
+      refVirtualWepId=0
+      replaceItemId_BySpEffect=0
+      replaceTriggerSpEffectId=0
+      isLoadOfCinder=1
+      isPlayRegion1=0
+      isLadder=0
+      isMultiPlay=1
+      useSelected=0
+      Unk4=0
+      isPlayRegion2=0
+      isNetPenalized=0
+      SuppleItemType=0
+      menuAdhocType=0
+      drop [ON_OFF]=0
+      maxRepNum=1
+      invadeType=0
+      pad1=00
+      shopId=-1
+      fpConsume=0
+      useLimitCategory2=0
+      pad2=0000000000000000
