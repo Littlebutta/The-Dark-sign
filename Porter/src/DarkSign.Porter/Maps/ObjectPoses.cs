@@ -114,6 +114,8 @@ public static partial class ObjectPoses
         for (int i = 0; i < count; i++)
             skin[i] = (Matrix4x4.Invert(rest[i], out var inverse) ? inverse : Matrix4x4.Identity) * Posed(i, 0) * rootInverse;
 
+        MoveDummies(flver, rest, skin);
+
         int moved = 0;
         foreach (var mesh in flver.Meshes)
         {
@@ -172,6 +174,40 @@ public static partial class ObjectPoses
             foreach (var v in mesh.Vertices)
                 for (int i = 0; i < v.NormalWs.Count; i++)
                     v.NormalWs[i] = 0;
+        }
+        return moved;
+    }
+
+    /// <summary>
+    /// Moves the dummy points into the pose with the meshes. A dummy point sits in the space of its parent node and
+    /// follows its attach node; left as they were, they kept the bind pose while the body was posed. o000250, the corpse
+    /// nearly every DS3 item lying in the maps is on (55 of 59 treasures on High Wall), has one dummy point, the
+    /// treasure's spot: on the body standing in its bind pose it is well above the posed body on the ground, and
+    /// Devin saw the items float about a player's height up (2026-12-06). Each dummy point now takes its posed place
+    /// relative to the root (where the posed vertices end) and hangs off the root, which the still asset never moves.
+    /// </summary>
+    internal static int MoveDummies(FLVER2 flver, Matrix4x4[] rest, Matrix4x4[] skin)
+    {
+        int count = flver.Nodes.Count, moved = 0;
+        bool Valid(int i) => i >= 0 && i < count;
+        foreach (var d in flver.Dummies)
+        {
+            int parent = d.ParentBoneIndex, attach = d.AttachBoneIndex;
+            int follow = Valid(attach) ? attach : parent;
+            if (!Valid(follow))
+                continue;
+            // Model space in the bind pose, then the followed node's bind -> posed move (into the root's rest space).
+            var toModel = Valid(parent) ? rest[parent] : Matrix4x4.Identity;
+            var m = toModel * skin[follow];
+            d.Position = Vector3.Transform(d.Position, m);
+            d.Forward = Unit(Vector3.TransformNormal(d.Forward, m), d.Forward);
+            d.Upward = Unit(Vector3.TransformNormal(d.Upward, m), d.Upward);
+            // The position is now relative to the root (as the meshes' vertices are): hang it off the root, and
+            // keep "follows a node" on the root, which the still asset never moves.
+            d.ParentBoneIndex = 0;
+            if (Valid(attach))
+                d.AttachBoneIndex = 0;
+            moved++;
         }
         return moved;
     }
