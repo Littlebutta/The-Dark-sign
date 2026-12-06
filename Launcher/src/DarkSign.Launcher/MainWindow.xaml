@@ -59,8 +59,13 @@
     <!-- The main event: Elden Ring with the content ported from Dark Souls III. -->
     <Border DockPanel.Dock="Top" Background="#B40C0B0A" BorderBrush="{StaticResource FrameBrush}" BorderThickness="1" Padding="18,14" Margin="0,0,0,12">
       <DockPanel>
-        <Button x:Name="PlayButton" DockPanel.Dock="Right" Style="{StaticResource PlayButton}" Content="PLAY"
-                Width="170" Height="64" VerticalAlignment="Center" Margin="18,0,0,0" Click="OnPlayEldenRing" />
+        <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="18,0,0,0">
+          <Button x:Name="PlayButton" Style="{StaticResource PlayButton}" Content="PLAY"
+                  Width="170" Height="64" Click="OnPlayEldenRing" />
+          <Button x:Name="PlayNoRebuildButton" Content="Play without rebuild" Width="170" Margin="0,6,0,0"
+                  Click="OnPlayWithoutRebuild"
+                  ToolTip="Starts Elden Ring with the content already built, even if the porter changed since. Skips the long content rebuild; use PLAY or Rebuild content to pick up porter changes." />
+        </StackPanel>
         <StackPanel>
           <TextBlock Text="Elden Ring  ·  The Dark Sign" FontFamily="{StaticResource TitleFont}" FontSize="19" Foreground="{StaticResource AccentBrush}" />
           <TextBlock Text="Elden Ring with Dark Souls III content. Offline, with this profile's own saves."
