@@ -252,6 +252,7 @@ void request_flag(uint32_t flag, const char *done)
 }
 
 void draw_pending();
+void check_pending();
 
 // The warp buttons' presses go to the log even when no click follows (1.0.831: the Dreg Heap's Warp here and Fight
 // gave no log line at all), so a test can tell "the press never reached the button" from "the warp did nothing".
@@ -528,25 +529,36 @@ void draw_cutscenes()
     draw_pending();
 }
 
-// Diagnostics for the first tests: did the event script pick up the request?
+// Diagnostics for the first tests: did the event script pick up the request? Checked every frame (render), menu
+// open or not: a check only while the menu drew logged Friede's request as "cleared after 214 s" when the menu was
+// next opened and Midir's as never cleared (1.0.949) although the warp events had run.
+void check_pending()
+{
+    if (!g_pending_flag)
+        return;
+    int still = dks_get_event_flag(g_pending_flag);
+    ULONGLONG waited = GetTickCount64() - g_pending_since;
+    if (still == 0) {
+        dks_log("ds3 run: request flag %u cleared by the event after %llu ms", g_pending_flag, waited);
+        g_pending_flag = 0;
+    } else if (still == 1 && waited > 5000) {
+        static uint32_t logged = 0;
+        if (logged != g_pending_flag) {
+            dks_log("ds3 run: request flag %u still set after %llu ms; common.emevd events not running?", g_pending_flag, waited);
+            logged = g_pending_flag;
+        }
+    }
+}
+
 void draw_pending()
 {
-    if (g_pending_flag) {
-        int still = dks_get_event_flag(g_pending_flag);
-        ULONGLONG waited = GetTickCount64() - g_pending_since;
-        if (still == 0) {
-            dks_log("ds3 run: request flag %u cleared by the event after %llu ms", g_pending_flag, waited);
-            g_pending_flag = 0;
-        } else if (still == 1 && waited > 5000) {
-            ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.3f, 1.0f), "The run event hasn't picked up the request after %llu s.", waited / 1000);
-            ImGui::TextWrapped("The mod's event script (event\\common.emevd.dcx) is probably not loaded, or was built for another game version. "
-                               "Send TheDarkSign\\Mods\\ER\\darksign_maps_check.txt and the test menu log.");
-            static bool logged = false;
-            if (!logged) {
-                dks_log("ds3 run: request flag %u still set after %llu ms; common.emevd events not running?", g_pending_flag, waited);
-                logged = true;
-            }
-        }
+    if (!g_pending_flag)
+        return;
+    ULONGLONG waited = GetTickCount64() - g_pending_since;
+    if (waited > 5000 && dks_get_event_flag(g_pending_flag) == 1) {
+        ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.3f, 1.0f), "The run event hasn't picked up the request after %llu s.", waited / 1000);
+        ImGui::TextWrapped("The mod's event script (event\\common.emevd.dcx) is probably not loaded, or was built for another game version. "
+                           "Send TheDarkSign\\Mods\\ER\\darksign_maps_check.txt and the test menu log.");
     }
 }
 
@@ -1356,6 +1368,7 @@ void render(IDXGISwapChain3 *swap_chain)
     dks_spawn_update(); // spawns queued from the menu go on while it's closed
     dks_god_update();   // god mode stays on while the menu is closed
     dks_hide_update();  // so does "enemies ignore player"
+    check_pending();    // and the warp request log
     // Fly keys count while the game has focus and the menu isn't taking the keyboard (a text box, a list).
     dks_fly_update(GetForegroundWindow() == g_hwnd && (!g_open || !ImGui::GetIO().WantCaptureKeyboard));
     update_preview();
