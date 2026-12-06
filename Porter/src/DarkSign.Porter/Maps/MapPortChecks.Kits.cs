@@ -309,6 +309,20 @@ public static partial class MapPortChecks
         var vordtFog = new MSB3.Part.Object { Name = "o000401_0001", ModelName = "o000401", EntityID = 3001800, Position = new Vector3(27.66f, -25.54f, 44.87f), Rotation = new Vector3(0, 180, 0) };
         var vordtArea = new MSB3.Region.Event { Name = "fight", EntityID = 3002800, Position = new Vector3(27.9f, -26.56f, 31.91f), Shape = new MSB.Shape.Box(10, 10, 10) };
         Expect(BossArenas.OutsideFog(vordtFog, vordtArea)?.Point is { } v && v.Z > 47.8f && v.Z < 47.9f && Math.Abs(v.X - 27.66f) < 0.01f, "Vordt: on the far side from his area");
+        // Midir (1.0.949): the chapel altar (o512160) stands right in front of his fog wall, so the 3 m landing was inside
+        // it; the point steps out until no object is within 1.5 m. A second fog wall at the same way in doesn't block.
+        var midirFog = new MSB3.Part.Object { Name = "o000401_9502", ModelName = "o000401", EntityID = 5101850, Position = new Vector3(-481.85f, -83.04f, -396.25f) };
+        var midirArea = new MSB3.Region.Event { Name = "fight", EntityID = 5102800, Position = new Vector3(-481.85f, -83f, -380f), Shape = new MSB.Shape.Box(10, 10, 10) };
+        var chapel = new MSB3();
+        chapel.Parts.Objects.Add(midirFog);
+        chapel.Parts.Objects.Add(new MSB3.Part.Object { Name = "o000401_9503", ModelName = "o000401", Position = new Vector3(-481.85f, -83.04f, -399.5f) });
+        foreach (var (n, x, z) in new[] { ("o512160_1001", -481.14f, -398.68f), ("o512160_1000", -482.65f, -398.0f), ("o000250_0070", -481.78f, -401.69f) })
+            chapel.Parts.Objects.Add(new MSB3.Part.Object { Name = n, ModelName = n[..7], Position = new Vector3(x, -82.04f, z) });
+        var plain = BossArenas.OutsideFog(midirFog, midirArea);
+        var clear = BossArenas.OutsideFog(midirFog, midirArea, chapel);
+        Expect(plain?.Point.Z is > -399.3f and < -399.2f && clear?.Point.Z is > -403.3f and < -403.2f && clear?.From.Contains("o512160") == true,
+            $"Midir: steps out past the altar to 7 m ({plain?.Point} -> {clear?.Point}, {clear?.From})");
+        Expect(BossArenas.OutsideFog(vordtFog, vordtArea, new MSB3())?.Point == BossArenas.OutsideFog(vordtFog, vordtArea)?.Point, "a clear landing stays 3 m out");
         var walk = new BossArenas.Arena(Ds3Id, ErId, "Test map", "Vordt", 45000800, 45005805, 45000801, [45005810], 45009971) { Index = 3, WalksIn = true };
         var common2 = new EMEVD(EMEVD.Game.Sekiro);
         BossArenas.AddWarps(common2, [walk], f => f);

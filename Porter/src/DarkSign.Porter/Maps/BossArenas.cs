@@ -280,7 +280,7 @@ public static class BossArenas
             // 4 Dec: "boss warps always just outside of the arena so that the player can walk through the fog or trigger
             // the cutscenes like they should normally").
             var fogWall = c[1] > 0 ? msb.Parts.Objects.FirstOrDefault(o => o.EntityID == c[1]) : null;
-            var outside = fogWall is not null ? OutsideFog(fogWall, region) : null;
+            var outside = fogWall is not null ? OutsideFog(fogWall, region, msb) : null;
             if (outside is { } op)
                 (point, from) = op;
             // Else, a first encounter that waits for a talk: land at the talk, where DS3's own event takes over.
@@ -801,8 +801,12 @@ public static class BossArenas
     /// the wall stands over the area's centre (no side to tell). DS3's fog walls stand at the arena's way in with their
     /// area a few metres behind them (Vordt: 13 m, the Abyss Watchers: 3 m, Friede: 7 m); the Demon Prince's and the
     /// bridge Midir's stand at the top of a drop with the area far below, which only the horizontal side decides.
+    /// <para>With the layout given, the point steps further out (<see cref="FogClearSteps"/>) until no placed object
+    /// (<see cref="Blocker"/>; fog walls aside, <see cref="IsFogModel"/>) stands within <see cref="FogClearance"/> of it: Midir (1.0.949) landed 3 m out inside the
+    /// chapel altar (o512160, 0.6-0.9 m from the point, set right in front of the wall) and could not move. When every
+    /// step is blocked the 3 m point stays.</para>
     /// </summary>
-    public static (Vector3 Point, string From)? OutsideFog(MSB3.Part fog, MSB3.Region area)
+    public static (Vector3 Point, string From)? OutsideFog(MSB3.Part fog, MSB3.Region area, MSB3? msb = null)
     {
         var yaw = fog.Rotation.Y * MathF.PI / 180f;
         var axis = new Vector3(-MathF.Sin(yaw), 0, -MathF.Cos(yaw));
@@ -810,9 +814,37 @@ public static class BossArenas
         var side = Vector3.Dot(axis, toFog);
         if (Math.Abs(side) < 0.1f)
             return null;
-        var point = fog.Position + axis * (MathF.Sign(side) * FogOffset) + new Vector3(0, 0.3f, 0);
-        return (point, $"{FogOffset:0.#} m outside the fog wall {fog.EntityID}");
+        var outward = axis * MathF.Sign(side);
+        var lift = new Vector3(0, 0.3f, 0);
+        var blockers = msb?.Parts.Objects.Where(o => o != fog && !IsFogModel(o.ModelName)).ToList();
+        if (blockers is { Count: > 0 })
+            foreach (var step in FogClearSteps)
+            {
+                var at = fog.Position + outward * step + lift;
+                if (Blocker(blockers, at) is null)
+                    return (at, step == FogOffset
+                        ? $"{FogOffset:0.#} m outside the fog wall {fog.EntityID}"
+                        : $"{step:0.#} m outside the fog wall {fog.EntityID} (nearer points blocked by {Blocker(blockers, fog.Position + outward * FogOffset + lift)!.Name})");
+            }
+        return (fog.Position + outward * FogOffset + lift, $"{FogOffset:0.#} m outside the fog wall {fog.EntityID}");
     }
+
+    /// <summary>The first placed object within <see cref="FogClearance"/> across and <see cref="FogClearHeight"/> up or down of a point, or null.</summary>
+    public static MSB3.Part? Blocker(IEnumerable<MSB3.Part> objects, Vector3 at) =>
+        objects.FirstOrDefault(o => new Vector2(o.Position.X - at.X, o.Position.Z - at.Z).Length() < FogClearance
+                                    && Math.Abs(o.Position.Y - at.Y) <= FogClearHeight);
+
+    /// <summary>DS3's fog walls (o0004xx: boss and area fogs, often stacked at one way in), which the player walks through.</summary>
+    public static bool IsFogModel(string model) => model.StartsWith("o0004", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>How far from a placed object's origin a fog-wall landing has to be (across).</summary>
+    public const float FogClearance = 1.5f;
+
+    /// <summary>How far above or below the landing a placed object still blocks it.</summary>
+    public const float FogClearHeight = 2.5f;
+
+    /// <summary>The distances out from the fog wall tried in turn, nearest first.</summary>
+    public static readonly float[] FogClearSteps = [3f, 3.5f, 4f, 4.5f, 5f, 5.5f, 6f, 6.5f, 7f, 7.5f, 8f];
 
     /// <summary>How far outside the fog wall the warp lands.</summary>
     public const float FogOffset = 3f;
