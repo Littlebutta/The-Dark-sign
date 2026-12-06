@@ -68,6 +68,47 @@ public static partial class MapPortChecks
         var deaths = added.Where(e => e.Instructions.Any(i => i.Bank == 2004 && i.ID == 4)).ToList();
         Expect(deaths.Count == 2 && deaths.All(e => e.Instructions.Any(i => i.Bank == 2004 && i.ID == 12 && i.ArgData[4] == 0)), "otherwise a plain death: immortality off, then killed");
         Expect(!added.Any(e => e.Instructions.Any(i => (i.Bank is 2003 or 2004) && Entity(i) is 5000803 or 5000810)), "non-immortal characters get nothing");
+        // Abyss Watchers (1.0.961: the main sat at an empty bar, no phase 2): ZOMBIE_GUARDIAN 6060 on their own rows, no
+        // immortality in the script. DS3's c9997: at 1 HP with 6060 dead, death animation 20002 or 20003 (the rise whose TAE
+        // sets 12246 for the phase change and heals with 12245). The script's Force Character Death of an add (and of the
+        // adds' group) turns immortality off first.
+        var watcherRules = new Ds3DeathRules([new([new(6060, true)], 0)], [new([new(6060, true)], 20002), new([new(6060, true)], 20003)]);
+        var m33 = MapId.Parse("m33_00_00_00");
+        var watchers = new EMEVD(EMEVD.Game.DarkSouls3);
+        var start = new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default);
+        watchers.Events.Add(start);
+        var rise = new EMEVD.Event(13305811, EMEVD.Event.RestBehaviorType.Restart);
+        rise.Instructions.Add(Ins(1000, 3, (byte)1));                 // a skip over the kill must still land right
+        rise.Instructions.Add(Ins(2004, 4, 3300802, (byte)0));
+        rise.Instructions.Add(Ins(2004, 4, 3305801, (byte)0));
+        rise.Instructions.Add(Ins(2004, 4, 3300810, (byte)0));        // an unguarded character: left alone
+        watchers.Events.Add(rise);
+        var layout = new MSB3();
+        layout.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c3040_0000", ModelName = "c3040", EntityID = 3300801, NPCParamID = 304000 });
+        var add2 = new MSB3.Part.Enemy { Name = "c3040_0001", ModelName = "c3040", EntityID = 3300802, NPCParamID = 304001 };
+        add2.EntityGroups[0] = 3305801;
+        layout.Parts.Enemies.Add(add2);
+        layout.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1100_0000", ModelName = "c1100", EntityID = 3300810, NPCParamID = 110000 });
+        var rows = new Dictionary<int, int[]> { [304000] = [6060], [304001] = [6060], [110000] = [] };
+        int guardedCount = watcherRules.AddTo(watchers, layout, m33, row => rows.GetValueOrDefault(row) ?? []);
+        var newEvents = watchers.Events.Where(e => e.ID is not (0 or 13305811)).ToList();
+        Expect(guardedCount == 2, $"{guardedCount} Watchers given death events, want the main and the add");
+        var main20002 = newEvents.SingleOrDefault(e => e.Instructions.Any(i => i.Bank == 2003 && i.ID == 18 && Entity(i) == 3300801 && BitConverter.ToInt32(i.ArgData, 4) == 20002));
+        Expect(main20002 is not null && main20002.Instructions[^1].Bank == 1000 && main20002.Instructions[^1].ID == 4 && main20002.Instructions[^1].ArgData[0] == 1
+               && main20002.Instructions[^2].Bank == 4 && main20002.Instructions[^2].ID == 14 && main20002.Instructions[^2].ArgData[8] == 2,
+            "at 1 HP with 6060 the main plays 20002, then waits until it is back above 1 HP and restarts");
+        bool Immortal(EMEVD.Event e, int entity, byte on) => e.Instructions.Any(i => i.Bank == 2004 && i.ID == 12 && Entity(i) == entity && i.ArgData[4] == on);
+        var mainGuard = newEvents.SingleOrDefault(e => e.Instructions.Count > 0 && Immortal(e, 3300801, 1) && e.Instructions[0].Bank == 2004);
+        Expect(mainGuard is not null && Immortal(mainGuard, 3300801, 0) && Tests(mainGuard, 6060, false),
+            "the main is immortal until 6060 is cleared, then mortal again");
+        Expect(rise.Instructions.Count == 4 && rise.Instructions[0].Bank == 1000 && rise.Instructions[3].Bank == 2004 && rise.Instructions[3].ID == 4
+               && rise.Instructions[1].Bank == 2000 && rise.Instructions[2].Bank == 2000,
+            "the add's and its group's kills became event starts, line for line; the other kill is untouched");
+        var killAdd = newEvents.Single(e => e.ID == BitConverter.ToUInt32(rise.Instructions[1].ArgData, 4));
+        Expect(killAdd.Instructions.Count == 2 && Immortal(killAdd, 3300802, 0) && killAdd.Instructions[1].Bank == 2004 && killAdd.Instructions[1].ID == 4,
+            "the kill event turns immortality off, then kills");
+        Expect(MapValidate.ScriptStartIssues(watchers).Count == 0, $"the validator finds nothing: {string.Join("; ", MapValidate.ScriptStartIssues(watchers))}");
+
         // Twice on the same (fresh) script gives the same IDs: the porter reads the DS3 scripts again for each use.
         var again = new EMEVD(EMEVD.Game.DarkSouls3);
         again.Events.Add(new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default));
