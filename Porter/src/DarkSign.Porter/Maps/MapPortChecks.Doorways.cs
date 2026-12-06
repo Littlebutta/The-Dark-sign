@@ -382,19 +382,22 @@ public static partial class MapPortChecks
             return c;
         }
         var boxes = new List<MapStandIns.PieceBox>();
-        void Piece(string name, Vector3 at, float half, uint groups)
+        void Piece(string name, Vector3 at, float half, uint groups, int vertices = 1000)
         {
             var p = new MSB3.Part.MapPiece { Name = name, ModelName = name[..7], Position = at };
             Array.Clear(p.DrawGroups);
             p.DrawGroups[0] = groups;
             ds3.Parts.MapPieces.Add(p);
-            boxes.Add(new MapStandIns.PieceBox(name, at - new Vector3(half), at + new Vector3(half), 1000, false));
+            boxes.Add(new MapStandIns.PieceBox(name, at - new Vector3(half), at + new Vector3(half), vertices, false));
         }
         Hit("h000030", 0b0010);
         Hit("h000100", 0b1010);
         Piece("m103010_1000", Vector3.Zero, 60, 0b1000);
         Piece("m103500_1000", new Vector3(0, 0, 0), 2, 0b1000);
         Piece("m103020_1000", new Vector3(0, -2, 0), 15, 0b0010);
+        // A 140-vertex far wall standing 10 m beside the hall (m103000 by h000330), and a detailed one as near.
+        Piece("m103000_1000", new Vector3(-45, 0, 0), 25, 0b1000, 140);
+        Piece("m103001_1000", new Vector3(45, 0, 0), 25, 0b1000);
         static IEnumerable<MapWorldFloor.Cell> Floor(string collision, Vector3 at) =>
             Enumerable.Range(-1, 3).SelectMany(i => Enumerable.Range(-1, 3).Select(k => new MapWorldFloor.Cell(collision, at + new Vector3(4 * i, 0, 4 * k))));
         var floor = Floor("h000030", new Vector3(0, -2, 0)).Concat(Floor("h000100", new Vector3(200, -2, 0))).ToList();
@@ -405,11 +408,36 @@ public static partial class MapPortChecks
         Expect(!From("m103010_1000", "h000030") && From("m103010_1000", "h000100"), "the shell hides in the hall and shows from the courtyard");
         Expect(From("m103500_1000", "h000030") && From("m103500_1000", "h000100"), "the small statue is drawn from everywhere, as before");
         Expect(From("m103020_1000", "h000030") && From("m103020_1000", "h000100"), "the hall's own floor piece is drawn from everywhere");
-        Expect(mp.Shells.TryGetValue("m103010_1000", out var hiders) && hiders.SequenceEqual(["h000030"]) && mp.Shells.Count == 1,
+        Expect(!From("m103000_1000", "h000030") && From("m103000_1000", "h000100"), "the low far wall beside the hall hides there too");
+        Expect(From("m103001_1000", "h000030"), "a detailed piece beside the hall, not around it, is drawn as before");
+        Expect(mp.Shells.TryGetValue("m103010_1000", out var hiders) && hiders.SequenceEqual(["h000030"]) && mp.Shells.Count == 2,
             "the shell and where it hides are reported: " + string.Join(", ", mp.Shells.Keys));
         Expect(plan.Notes.Any(n => n.Contains("shells") && n.Contains("m103010_1000")), "the port log names it: " + string.Join(" | ", plan.Notes));
         var check = MapConnectDisplay.Verify(maps, plan);
         Expect(check.HiddenButShown == 0, $"{check.HiddenButShown} cells hide what DS3 shows: {string.Join(" | ", check.WronglyHidden)}");
+        // A doorway collision inside the shell (h000030 opening onto the castle) hides it with the shell bit, not a
+        // border class of its own: 1.0.961's shells used up all 96 border bits and rooms lost theirs.
+        var door = new MSB3.Part.ConnectCollision { Name = "h000030_0000", CollisionName = "h000030" };
+        door.MapID[0] = 30; door.MapID[1] = 0;
+        Array.Clear(door.DrawGroups);
+        Array.Clear(door.DispGroups);
+        door.DispGroups[0] = 1;
+        ds3.Parts.ConnectCollisions.Add(door);
+        var castle = new MSB3();
+        var wall = new MSB3.Part.Collision { Name = "h009000", ModelName = "h009000" };
+        Array.Clear(wall.DispGroups);
+        wall.DispGroups[0] = 1;
+        castle.Parts.Collisions.Add(wall);
+        var joined = new List<MapConnectDisplay.MapData>
+        {
+            maps[0],
+            new(MapId.Parse("m30_00_00_00"), MapId.Parse("m45_01_00_00"), castle, [], Floor("h009000", new Vector3(900, 0, 0)).ToList()),
+        };
+        var joinedPlan = MapConnectDisplay.Build(joined);
+        var jp = joinedPlan.Maps[MapId.Parse("m38_13_00_00")];
+        Expect(!MapConnectDisplay.Drawn(jp.PieceDraw["m103010_1000"], jp.CollisionDisplay["h000030"]) && MapConnectDisplay.Drawn(jp.PieceDraw["m103010_1000"], jp.CollisionDisplay["h000100"]),
+            "with a doorway on the hall the shell still hides there and shows from the courtyard");
+        Expect(joinedPlan.Notes.Any(n => n.Contains("border bits used 0 of")), "the shell takes no border bit: " + string.Join(" | ", joinedPlan.Notes));
         // The written collision is numbered by its own bit, never by a shell bit.
         var msb = new MSBE();
         var hall = new MSBE.Part.Collision { Name = "h000100", ModelName = "h000100" };
