@@ -7,6 +7,7 @@ public static partial class MapPortChecks
     public static IEnumerable<(string Name, Action Test)> TriggerChecks()
     {
         yield return ("safe drops: DS3's no-fall-damage floors give Elden Ring's no-fall-damage SpEffect (stateInfo 266) for DS3's 0.3 s, in every NG+ column", SafeDropFloors);
+        yield return ("safe drops: DS3's fog-wall drop line (2004[59], Midir's fog room) gives the player the no-fall-damage effect; it was left out and the drop killed", FogWallDropLine);
     }
 
     /// <summary>The fields of HitMtrlParam and SpEffectParam the safe-drop rows touch (Elden Ring's names).</summary>
@@ -45,6 +46,8 @@ public static partial class MapPortChecks
         Expect(sp[HitMaterials.NoFallDamageEffect] is { } e && Convert.ToInt32(e["stateInfo"].Value) == 266
                && Math.Abs(Convert.ToSingle(e["effectEndurance"].Value) - 0.3f) < 1e-4f, "our SpEffect is Elden Ring's 4080 for 0.3 s: " + line);
         Expect(Convert.ToSingle(sp[4080]!["effectEndurance"].Value) == 180f, "Elden Ring's own 4080 is left as it is");
+        Expect(sp[HitMaterials.ScriptedDropEffect] is { } drop && Convert.ToInt32(drop["stateInfo"].Value) == 266
+               && Convert.ToSingle(drop["effectEndurance"].Value) == HitMaterials.ScriptedDropSeconds, "the fog-wall drop effect is 4080 for 20 s");
         Expect(Effect(HitMaterials.NoFallDamage, "spEffectIdOnHit0") == HitMaterials.NoFallDamageEffect
                && Effect(HitMaterials.NoFallDamage, "spEffectIdOnHit0_ClearCount_8") == HitMaterials.NoFallDamageEffect
                && Effect(HitMaterials.NoFallDamage, "spEffectIdOnHit1") == -1
@@ -56,6 +59,37 @@ public static partial class MapPortChecks
         Expect(Effect(47, "spEffectIdOnHit0") == 4101, "Elden Ring's own rows are untouched");
         // A second run replaces our rows instead of adding more.
         HitMaterials.AddRows(hit, sp);
-        Expect(hit.Rows.Count(r => r.ID == HitMaterials.NoFallDamage) == 1 && sp.Rows.Count(r => r.ID == HitMaterials.NoFallDamageEffect) == 1, "a rerun keeps one of each");
+        Expect(hit.Rows.Count(r => r.ID == HitMaterials.NoFallDamage) == 1 && sp.Rows.Count(r => r.ID == HitMaterials.NoFallDamageEffect) == 1
+               && sp.Rows.Count(r => r.ID == HitMaterials.ScriptedDropEffect) == 1, "a rerun keeps one of each");
+    }
+
+    private const string DropDs3Defs = """
+    { "main_classes": [ { "index": 2004, "instrs": [
+        { "name": "UNKNOWN 2004[59]", "index": 59, "args": [ { "name": "Entity ID", "type": 5 }, { "name": "Disabled/Enabled", "type": 0 } ] } ] } ] }
+    """;
+
+    private const string DropErDefs = """
+    { "main_classes": [ { "index": 2004, "instrs": [
+        { "name": "Set SpEffect", "index": 8, "args": [ { "name": "Entity ID", "type": 5 }, { "name": "SpEffect ID", "type": 5 } ] } ] } ] }
+    """;
+
+    private static void FogWallDropLine()
+    {
+        // common_func 20005840 / 20005841 (read 2026-12-05): 2004[59] 10000 0 within 5 m of the fog, 1 at 5-8 m.
+        var script = new EMEVD();
+        var e = new EMEVD.Event(20005840, EMEVD.Event.RestBehaviorType.Default);
+        e.Instructions.Add(RunEvents.Make(2004, 59, 10000, (byte)0));
+        e.Instructions.Add(RunEvents.Make(2004, 59, 10000, (byte)1));
+        e.Instructions.Add(RunEvents.Make(2004, 59, 0, (byte)0));
+        e.Parameters.Add(new EMEVD.Parameter(2, 0, 0, 4));
+        script.Events.Add(e);
+        var port = new EventPort(Emedf.Parse(DropDs3Defs), Emedf.Parse(DropErDefs), [(Ds3Id, ErId)], new FlagMap());
+        var lines = port.Convert(EMEVD.Read(script.Write()), EMEVD.Game.Sekiro, id => id).Events[0].Instructions;
+        Expect(lines[0] is { Bank: 2004, ID: 8 } && BitConverter.ToInt32(lines[0].ArgData, 0) == 10000
+               && BitConverter.ToInt32(lines[0].ArgData, 4) == HitMaterials.ScriptedDropEffect,
+            $"the 0 line sets the effect on the player: {lines[0].Bank}[{lines[0].ID}] {Convert.ToHexString(lines[0].ArgData)}");
+        Expect(lines[1] is { Bank: 1001, ID: 0 }, "the 1 line (5-8 m, mid-fall) stays a no-op so the effect lasts to the landing");
+        Expect(lines[2] is { Bank: 1001, ID: 0 }, "a line whose entity is passed in stays a no-op");
+        Expect(port.Stats.ScriptedDrops == 1 && port.Stats.ToString().Contains("fog-wall drops made safe"), port.Stats.ToString());
     }
 }

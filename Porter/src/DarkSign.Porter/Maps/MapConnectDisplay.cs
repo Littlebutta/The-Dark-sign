@@ -41,6 +41,11 @@ namespace DarkSign.Porter.Maps;
 /// (<see cref="MapStandIns.IsBackdrop"/>, the walls around Darkeater Midir's arena) shows only what DS3 shows from it,
 /// so standing in a closed room the rest of the map, its stand-ins and its far views are hidden as in DS3. A backdrop
 /// has no own bit: it is drawn only from those collisions (and through a neighbour's doorway where DS3 shows it).</item>
+/// <item>Shell bits (words 4-7, from the top down, numbered per map, never the same bit in two joined maps): a big
+/// piece that DS3 hides from a collision standing mostly inside it (<see cref="FindShells"/>: the Grand Archives'
+/// outer shell m103010 around its entrance hall) has no own bit; it has one bit per set of collisions it hides from,
+/// and every other collision of the map shows that bit as well as the own bit. So it is hidden where DS3 hides it,
+/// and drawn from everywhere else as before.</item>
 /// </list>
 /// Collisions keep no draw groups of their own (enemies standing on a collision with draw groups can fall through,
 /// MsbPort.ApplyCollisionGroups). Objects and characters keep none either and are drawn as before.
@@ -55,6 +60,13 @@ public static class MapConnectDisplay
 
     /// <summary>A piece stands over a neighbour's floor when at least this many of that map's cells are inside its box.</summary>
     public const int MinCells = 3;
+
+    /// <summary>
+    /// Shells (<see cref="FindShells"/>): a piece at least this big across (its second-longest box side, metres) that
+    /// DS3 hides from a collision with at least <see cref="ShellShare"/> of that collision's floor cells inside its box.
+    /// </summary>
+    public const float ShellMinSize = 20f;
+    public const float ShellShare = 0.5f;
 
     /// <summary>One ported map: its DS3 layout, the boxes of its judged pieces and its walkable floor.</summary>
     public sealed record MapData(MapId Ds3, MapId Er, MSB3 Msb, IReadOnlyList<MapStandIns.PieceBox> Pieces, IReadOnlyList<MapWorldFloor.Cell> Floor)
@@ -77,6 +89,8 @@ public static class MapConnectDisplay
         public (int Numbered, int StandIns, int Connects) Numbers { get; set; }
         /// <summary>Collisions that show only what DS3 shows from them (a backdrop is drawn from them).</summary>
         public List<string> Rooms { get; } = [];
+        /// <summary>Shells (<see cref="FindShells"/>) with a shell bit: piece -> the collisions without a border bit it hides from.</summary>
+        public Dictionary<string, List<string>> Shells { get; } = new(StringComparer.Ordinal);
 
         /// <summary>What <see cref="Apply"/> wrote: characters that stood on a room collision and now name none (<see cref="FreeRoomCharacters"/>).</summary>
         public List<string> RoomCharactersFreed { get; } = [];
@@ -134,6 +148,65 @@ public static class MapConnectDisplay
             if (t == pieceMap && (Empty(draw) || Meet(draw, d)))
                 return true;
         return false;
+    }
+
+    /// <summary>
+    /// Shells of one map: pieces at least <see cref="ShellMinSize"/> across (second-longest box side) with DS3 draw
+    /// groups, not backdrops, and for each the collisions of the map that DS3 hides it from while at least
+    /// <see cref="ShellShare"/> (and <see cref="MinCells"/>) of their floor cells lie inside its box.
+    /// <para>
+    /// Why (1.0.931 playtest, 2026-12-05, Grand Archives entrance hall: "LOD walls visible and obscure vision on each
+    /// side"): the Archives' outer shell m103010_1000 (122 x 158 x 125 m, 75,749 vertices) is drawn by DS3 only from
+    /// collisions outside the building; from the entrance hall (h000030, h000055, h001020, h900300) DS3 hides it. With
+    /// in-map culling off every own piece was drawn from every own collision, so its walls stood inside the hall.
+    /// Measured on the 2026-11-20 world report: 287 such classes on 15 maps, 10 pieces on m34_01.
+    /// </para>
+    /// </summary>
+    public static Dictionary<string, List<string>> FindShells(MapData m, IReadOnlyDictionary<(MapId, string), uint[]> display)
+    {
+        var found = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var draws = new Dictionary<string, uint[]>(StringComparer.Ordinal);
+        foreach (var p in m.Msb.Parts.MapPieces)
+            draws.TryAdd(p.Name, p.DrawGroups);
+        var floors = m.Floor.GroupBy(c => c.Collision, StringComparer.Ordinal)
+            .Select(g =>
+            {
+                var at = g.Select(c => c.At).ToList();
+                var lo = at.Aggregate(Vector3.Min);
+                var hi = at.Aggregate(Vector3.Max);
+                return (Collision: g.Key, Cells: at, Min: lo, Max: hi);
+            })
+            .Where(f => f.Cells.Count >= MinCells && display.ContainsKey((m.Ds3, f.Collision)))
+            .ToList();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var piece in m.Pieces)
+        {
+            if (!seen.Add(piece.Name) || m.Backdrops.ContainsKey(piece.Name) || !draws.TryGetValue(piece.Name, out var draw) || Empty(draw))
+                continue;
+            var size = piece.Max - piece.Min;
+            Span<float> sides = [size.X, size.Y, size.Z];
+            sides.Sort();
+            if (sides[1] < ShellMinSize)
+                continue;
+            List<string>? hiders = null;
+            foreach (var f in floors)
+            {
+                if (f.Max.X < piece.Min.X || f.Min.X > piece.Max.X || f.Max.Y < piece.Min.Y || f.Min.Y > piece.Max.Y
+                    || f.Max.Z < piece.Min.Z || f.Min.Z > piece.Max.Z)
+                    continue;
+                if (Meet(draw, display[(m.Ds3, f.Collision)]))
+                    continue;
+                int inside = 0;
+                foreach (var at in f.Cells)
+                    if (Vector3.Clamp(at, piece.Min, piece.Max) == at)
+                        inside++;
+                if (inside >= MinCells && inside >= ShellShare * f.Cells.Count)
+                    (hiders ??= []).Add(f.Collision);
+            }
+            if (hiders is not null)
+                found[piece.Name] = hiders;
+        }
+        return found;
     }
 
     public static Plan Build(IReadOnlyList<MapData> maps)
@@ -211,6 +284,18 @@ public static class MapConnectDisplay
             }
         }
 
+        // Shells: big own pieces DS3 hides from collisions standing mostly inside them.
+        var shells = maps.ToDictionary(m => m.Ds3, m => FindShells(m, display));
+        var shellsOn = new Dictionary<(MapId, string), HashSet<string>>();
+        foreach (var (map, found) in shells)
+            foreach (var (piece, collisions) in found)
+                foreach (var c in collisions)
+                {
+                    if (!shellsOn.TryGetValue((map, c), out var set))
+                        shellsOn[(map, c)] = set = new HashSet<string>(StringComparer.Ordinal);
+                    set.Add(piece);
+                }
+
         // Border classes: the own pieces each doorway collision hides, numbered across all maps. Room collisions (a
         // backdrop is drawn from them) hide every own piece DS3 hides there, and share the same bits.
         var borderBits = new Dictionary<(MapId, string), int>();
@@ -241,6 +326,9 @@ public static class MapConnectDisplay
                     foreach (var p in m.Msb.Parts.MapPieces)
                         if (!Empty(p.DrawGroups) && !Meet(p.DrawGroups, c.DispGroups))
                             hide.Add(p.Name);
+                // A doorway collision standing inside a shell hides it with its border bit.
+                if (shellsOn.TryGetValue((m.Ds3, c.Name), out var shellSet))
+                    hide.UnionWith(shellSet);
                 if (hide.Count == 0)
                     continue;
                 int index = classIds.FindIndex(k => k.Map == m.Ds3 && k.Hidden.SetEquals(hide));
@@ -266,6 +354,47 @@ public static class MapConnectDisplay
         if (borderDropped > 0)
             notes.Add($"{borderDropped} doorway or room collisions had more hidden sets than the {BorderWords * 32} border bits; they hide nothing of their own map"
                       + " (a backdrop is not drawn from such a room)");
+
+        // Shell bits: collisions with a border bit hide shells with it; the rest of each shell's hiding collisions
+        // form its class. Bits come from the top of the doorway words, above every map's doorway lists, and two joined
+        // maps never share one (whichever way the game reads a neighbour's pieces, a shell bit shown on one map's
+        // collision is never a bit the other map's pieces carry). The biggest classes (most vertices) go first.
+        int maxLists = Math.Min(DoorwayWords * 32, ids.Count == 0 ? 0 : ids.Max(t => TargetLists(maps, t, ids).Count));
+        int shellTop = DoorwayFirstWord * 32 + DoorwayWords * 32 - 1, shellBottom = DoorwayFirstWord * 32 + maxLists;
+        var shellBits = new Dictionary<MapId, List<(int Bit, HashSet<string> Collisions, List<string> Pieces)>>();
+        int shellPieces = 0, shellDropped = 0;
+        foreach (var m in maps)
+        {
+            var vertices = m.Pieces.GroupBy(p => p.Name).ToDictionary(g => g.Key, g => g.First().Vertices, StringComparer.Ordinal);
+            var shellClasses = shells[m.Ds3]
+                .Select(kv => (Piece: kv.Key, Collisions: kv.Value.Where(c => !borderBits.ContainsKey((m.Ds3, c))).OrderBy(c => c, StringComparer.Ordinal).ToList()))
+                .Where(x => x.Collisions.Count > 0)
+                .GroupBy(x => string.Join(" ", x.Collisions))
+                .Select(g => (Collisions: g.First().Collisions.ToHashSet(StringComparer.Ordinal), Pieces: g.Select(x => x.Piece).OrderBy(x => x, StringComparer.Ordinal).ToList()))
+                .OrderByDescending(c => c.Pieces.Sum(p => (long)vertices.GetValueOrDefault(p)))
+                .ThenBy(c => c.Pieces[0], StringComparer.Ordinal)
+                .ToList();
+            var taken = joined[m.Ds3].Where(shellBits.ContainsKey).SelectMany(j => shellBits[j].Select(b => b.Bit)).ToHashSet();
+            var mine = new List<(int, HashSet<string>, List<string>)>();
+            int next = shellTop;
+            foreach (var (collisions, pieces) in shellClasses)
+            {
+                while (next >= shellBottom && taken.Contains(next))
+                    next--;
+                if (next < shellBottom)
+                {
+                    shellDropped += pieces.Count;
+                    continue;
+                }
+                mine.Add((next--, collisions, pieces));
+                shellPieces += pieces.Count;
+            }
+            shellBits[m.Ds3] = mine;
+        }
+        notes.Add($"shells (big pieces DS3 hides from collisions standing inside them): {shells.Sum(s => s.Value.Count)} found, {shellPieces} with a shell bit "
+                  + $"in {shellBits.Sum(s => s.Value.Count)} classes" + (shellDropped > 0 ? $", {shellDropped} left drawn (no free bit)" : "")
+                  + (shells.Sum(s => s.Value.Count) == 0 ? "" : "; " + string.Join(", ", shellBits.Where(s => s.Value.Count > 0)
+                      .Select(s => $"{s.Key}: {string.Join(" ", s.Value.SelectMany(v => v.Pieces).Take(6))}{(s.Value.Sum(v => v.Pieces.Count) > 6 ? " ..." : "")}"))));
 
         var plans = new Dictionary<MapId, MapPlan>();
         foreach (var m in maps)
@@ -305,7 +434,13 @@ public static class MapConnectDisplay
                 var g = new uint[8];
                 // A backdrop is drawn only from the rooms DS3 draws it from.
                 bool backdrop = m.Backdrops.ContainsKey(p.Name);
-                if (!backdrop)
+                int si = shellBits[m.Ds3].FindIndex(b => b.Pieces.Contains(p.Name));
+                if (si >= 0)
+                {
+                    SetBit(g, shellBits[m.Ds3][si].Bit);
+                    plan.Shells[p.Name] = shellBits[m.Ds3][si].Collisions.OrderBy(c => c, StringComparer.Ordinal).ToList();
+                }
+                else if (!backdrop)
                     SetBit(g, OwnWord * 32 + own);
                 foreach (var (bit, hidden) in myBorders)
                     if (!hidden.Contains(p.Name) && (!backdrop || roomClasses.Contains(bit)))
@@ -320,7 +455,15 @@ public static class MapConnectDisplay
             foreach (var c in m.Msb.Parts.Collisions)
             {
                 var g = new uint[8];
-                SetBit(g, borderBits.TryGetValue((m.Ds3, c.Name), out var bit) ? bit : OwnWord * 32 + own);
+                if (borderBits.TryGetValue((m.Ds3, c.Name), out var bit))
+                    SetBit(g, bit);
+                else
+                {
+                    SetBit(g, OwnWord * 32 + own);
+                    foreach (var (shell, hiders, _) in shellBits[m.Ds3])
+                        if (!hiders.Contains(c.Name))
+                            SetBit(g, shell);
+                }
                 plan.CollisionDisplay[c.Name] = g;
                 if (rooms.Contains((m.Ds3, c.Name)))
                     plan.Rooms.Add(c.Name);

@@ -39,6 +39,14 @@ public static class HitMaterials
     private const int ErNoFallDamageEffect = 4080, NoFallDamageStateInfo = 266;
     private const float Ds3NoFallDamageSeconds = 0.3f;
 
+    /// <summary>
+    /// Our SpEffect row DS3's fog-wall drop lines give the player (<see cref="EventPort"/> 2004[59]): the same copy of
+    /// 4080, long enough for the longest scripted drop (Midir's, about 190 m, some 7 s of falling) plus the walk from
+    /// the 5 m line through the fog. Outside the ported-SpEffect ranges (700M + DS3 ID, rings 690M, 689,990,000).
+    /// </summary>
+    public const int ScriptedDropEffect = 689_980_000;
+    public const float ScriptedDropSeconds = 20f;
+
     /// <summary>Elden Ring's row the new ones copy (Rock: a hard floor's footsteps) and DS3's poison floor effect.</summary>
     private const int TemplateRow = 2, PoisonSwampEffect = 4001;
 
@@ -62,7 +70,8 @@ public static class HitMaterials
     /// </summary>
     public static string AddRows(PARAM hitMtrl, PARAM spEffect)
     {
-        string effectNote = AddNoFallDamageEffect(spEffect);
+        string effectNote = AddNoFallDamageEffect(spEffect, NoFallDamageEffect, "[DS3] No Fall Damage (floor)", Ds3NoFallDamageSeconds);
+        AddNoFallDamageEffect(spEffect, ScriptedDropEffect, "[DS3] No Fall Damage (fog-wall drop)", ScriptedDropSeconds);
         hitMtrl.Rows.RemoveAll(r => r.ID is NoFallDamage or NoFallDamagePoison);
         var template = hitMtrl[TemplateRow] ?? throw new InvalidDataException($"HitMtrlParam has no row {TemplateRow}");
         PARAM.Row Copy(int id, string name)
@@ -83,7 +92,8 @@ public static class HitMaterials
         hitMtrl.Rows.Add(poison);
         hitMtrl.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         return $"hit materials: DS3's no-fall-damage floors (47, 49) as row {NoFallDamage}, its poison one (48) as {NoFallDamagePoison}, " +
-               $"both giving SpEffect {NoFallDamageEffect} on landing ({effectNote}); its toxic 30 as 37";
+               $"both giving SpEffect {NoFallDamageEffect} on landing ({effectNote}); its toxic 30 as 37; " +
+               $"fog-wall drops (2004[59]) give {ScriptedDropEffect}, the same lasting {ScriptedDropSeconds} s";
     }
 
     /// <summary>A hit-material effect slot (0 or 1), in its base column and every NG+ cycle column (ClearCount_2..8).</summary>
@@ -97,20 +107,20 @@ public static class HitMaterials
         }
     }
 
-    /// <summary>Our copy of Elden Ring's no-fall-damage SpEffect with DS3's duration (replaced on every run).</summary>
-    private static string AddNoFallDamageEffect(PARAM spEffect)
+    /// <summary>A copy of Elden Ring's no-fall-damage SpEffect lasting <paramref name="seconds"/> (replaced on every run).</summary>
+    private static string AddNoFallDamageEffect(PARAM spEffect, int id, string name, float seconds)
     {
         var er = spEffect[ErNoFallDamageEffect] ?? throw new InvalidDataException($"SpEffectParam has no row {ErNoFallDamageEffect}");
         if (Convert.ToInt32(er["stateInfo"].Value) != NoFallDamageStateInfo)
             throw new InvalidDataException($"Elden Ring's SpEffect {ErNoFallDamageEffect} is no longer stateInfo {NoFallDamageStateInfo} (no fall damage)");
-        spEffect.Rows.RemoveAll(r => r.ID == NoFallDamageEffect);
-        var row = new PARAM.Row(NoFallDamageEffect, "[DS3] No Fall Damage (floor)", spEffect.AppliedParamdef);
+        spEffect.Rows.RemoveAll(r => r.ID == id);
+        var row = new PARAM.Row(id, name, spEffect.AppliedParamdef);
         for (int i = 0; i < row.Cells.Count; i++)
             row.Cells[i].Value = er.Cells[i].Value is byte[] b ? b.Clone() : er.Cells[i].Value;
-        row["effectEndurance"].Value = Ds3NoFallDamageSeconds;
+        row["effectEndurance"].Value = seconds;
         spEffect.Rows.Add(row);
         spEffect.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
-        return $"a copy of Elden Ring's {ErNoFallDamageEffect} (stateInfo {NoFallDamageStateInfo}) lasting {Ds3NoFallDamageSeconds} s";
+        return $"a copy of Elden Ring's {ErNoFallDamageEffect} (stateInfo {NoFallDamageStateInfo}) lasting {seconds} s";
     }
 
     private static void Set(PARAM.Row row, string field, int value)
