@@ -34,6 +34,11 @@ namespace DarkSign.Porter.Maps;
 /// move with the rest of the script.
 /// Reading HKS 0x51 bytecode: opcode table after katalash's DSLuaDecompiler (MIT, LuaDecompilerCore
 /// HksDecompiler.cs: opcode = bits 25-31, A = bits 0-7, C = bits 8-16, B = bits 17-24, Bx = bits 8-24).
+/// <para>The Abyss Watchers run on the same rules without any immortality in their script: SP_EFFECT_ZOMBIE_GUARDIAN
+/// (6060) on their own rows makes IsDead true at 1 HP and ExecDeath plays 20002 / 20003, the rise whose TAE sets 12246
+/// (the phase change, m33 13305814) and heals with 12245. On 1.0.961 the main sat at an empty bar with no phase 2 and a
+/// fallen add never rose. A character whose own row carries a rule with a death animation is now held immortal while it
+/// has the effects (<see cref="Guard"/>), and every animation event waits for the next death after it.</para>
 /// </summary>
 public sealed class Ds3DeathRules
 {
@@ -196,6 +201,8 @@ public sealed class Ds3DeathRules
         var constructor = script.Events.FirstOrDefault(e => e.ID == 0);
         if (constructor is null)
             return 0;
+        var groupMembers = msb.Parts.Enemies.Where(p => p.EntityID > 0).SelectMany(p => p.EntityGroups.Where(g => g > 0).Select(g => (g, p.EntityID)))
+            .GroupBy(x => x.g).ToDictionary(g => g.Key, g => g.Select(x => x.EntityID).ToList());
         long next = map.Ds3FlagBase + 5960;
         long NewId()
         {
@@ -205,14 +212,27 @@ public sealed class Ds3DeathRules
             return next++;
         }
         int characters = 0;
-        foreach (var part in msb.Parts.Enemies.Where(p => p.EntityID > 0 && immortal.Contains(p.EntityID)).GroupBy(p => p.EntityID).Select(g => g.First()))
+        var guarded = new List<(int Entity, List<Rule> Dies)>();
+        foreach (var part in msb.Parts.Enemies.Where(p => p.EntityID > 0).GroupBy(p => p.EntityID).Select(g => g.First()))
         {
             var carried = npcEffects(part.NPCParamID).Concat(given.GetValueOrDefault(part.EntityID) ?? []).ToHashSet();
             var dies = Dies.Where(r => r.Needed.All(carried.Contains)).ToList();
             if (dies.Count == 0)
                 continue;
-            characters++;
             var candidates = Deaths.Where(r => r.Needed.All(carried.Contains)).Take(7).ToList();
+            // A character the map script doesn't make immortal is kept from dying here only when its own row's effects
+            // give it a death animation (ZOMBIE_GUARDIAN 6060 on the Abyss Watchers: 20002 / 20003, the rise that sets
+            // 12246 for the phase change); a rule that only lets it die (the skeletons' 5821) changes nothing.
+            if (!immortal.Contains(part.EntityID))
+            {
+                var own = npcEffects(part.NPCParamID).ToHashSet();
+                dies = dies.Where(r => r.Needed.All(own.Contains)).ToList();
+                candidates = candidates.Where(r => r.Needed.All(own.Contains)).ToList();
+                if (dies.Count == 0 || candidates.Count == 0)
+                    continue;
+                guarded.Add((part.EntityID, dies));
+            }
+            characters++;
             foreach (var die in dies)
                 for (int choice = 0; choice <= candidates.Count; choice++)
                 {
@@ -230,8 +250,14 @@ public sealed class Ds3DeathRules
                         e.Instructions.Add(new EMEVD.Instruction(0, 0, (sbyte)0, (byte)1, group));
                     }
                     if (choice < candidates.Count)
+                    {
                         // Force Animation Playback (2003[18], DS3's form): entity, animation, loop, wait, ignore transition.
                         e.Instructions.Add(new EMEVD.Instruction(2003, 18, part.EntityID, candidates[choice].Animation, (byte)0, (byte)0, (byte)0));
+                        // DS3 plays the animation at every death: once the character is back above 1 HP (the Watchers'
+                        // 20002 heals with 12245), wait for the next one. IF Character HP Value > 1; END (restart).
+                        e.Instructions.Add(new EMEVD.Instruction(4, 14, (sbyte)0, part.EntityID, (byte)2, 1, (sbyte)0, 1f));
+                        e.Instructions.Add(RunEvents.Make(1000, 4, (byte)1)); // not new Instruction(1000, 4, (byte)1): binds the layer-mask overload
+                    }
                     else
                     {
                         e.Instructions.Add(new EMEVD.Instruction(2004, 12, part.EntityID, (byte)0));
@@ -243,7 +269,52 @@ public sealed class Ds3DeathRules
                     constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, (uint)e.ID, 0u));
                 }
         }
+        if (guarded.Count > 0)
+            Guard(script, constructor, guarded, groupMembers, NewId);
         return characters;
+    }
+
+    /// <summary>
+    /// Characters DS3's behaviour script alone keeps from dying (<see cref="AddTo"/>: no "Set Character Immortality" in
+    /// the map script) are immortal while they carry a dies-at-1-HP rule's effects, so the death events above can play
+    /// the animation: Elden Ring's own death would otherwise take them at 0 HP (the Abyss Watcher sat at an empty bar
+    /// with no phase 2, 1.0.961). Once an effect is cleared (the phase change clears 6060), immortality goes off. The map
+    /// script's own literal Force Character Death of such a character (or its group) becomes a start of an event that
+    /// turns immortality off first and then kills it, one line for one line so its skips still count right.
+    /// </summary>
+    private static void Guard(EMEVD script, EMEVD.Event constructor, List<(int Entity, List<Rule> Dies)> guarded,
+        Dictionary<int, List<int>> groupMembers, Func<long> newId)
+    {
+        foreach (var (entity, dies) in guarded)
+        {
+            var e = new EMEVD.Event(newId(), EMEVD.Event.RestBehaviorType.Restart);
+            e.Instructions.Add(new EMEVD.Instruction(2004, 12, entity, (byte)1));
+            // Any needed effect gone (an OR group of "hasn't"): mortal again.
+            foreach (var sp in dies.SelectMany(r => r.Needed).Distinct())
+                e.Instructions.Add(HasSpEffect(-1, entity, new Cond(sp, false)));
+            e.Instructions.Add(new EMEVD.Instruction(0, 0, (sbyte)0, (byte)1, (sbyte)-1));
+            e.Instructions.Add(new EMEVD.Instruction(2004, 12, entity, (byte)0));
+            script.Events.Add(e);
+            constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, (uint)e.ID, 0u));
+        }
+        var targets = guarded.Select(g => g.Entity).ToHashSet();
+        foreach (var ev in script.Events.ToList())
+            for (int k = 0; k < ev.Instructions.Count; k++)
+            {
+                var ins = ev.Instructions[k];
+                if (ins.Bank != 2004 || ins.ID != 4 || ins.ArgData.Length < 5 || ev.Parameters.Any(p => p.InstructionIndex == k))
+                    continue;
+                int who = BitConverter.ToInt32(ins.ArgData, 0);
+                if (!targets.Contains(who) && !GroupsOf(who))
+                    continue;
+                var kill = new EMEVD.Event(newId(), EMEVD.Event.RestBehaviorType.Default);
+                kill.Instructions.Add(new EMEVD.Instruction(2004, 12, who, (byte)0));
+                kill.Instructions.Add(new EMEVD.Instruction(2004, 4, who, ins.ArgData[4]));
+                script.Events.Add(kill);
+                ev.Instructions[k] = RunEvents.Make(2000, 0, 0, (uint)kill.ID, 0u);
+            }
+
+        bool GroupsOf(int who) => groupMembers.TryGetValue(who, out var members) && members.Any(targets.Contains);
     }
 
     // IF Character Has SpEffect (4[05]): group, entity, SpEffect, has, comparison, count.
