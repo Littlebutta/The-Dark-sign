@@ -272,6 +272,31 @@ public static class AiSelfTest
             && goals["GOAL_ErOwn_223000_Battle"] == 223000 && goals["GOAL_Jailer_223000_Battle"] == AiPort.FirstRemapped && goals["GOAL_EnemyStep"] == 2603
             && LUAGNL.Read(commonBnd.Files.First(f => f.ID == 1000000).Bytes).Globals is var gnl && gnl.Contains("DS3Only_Helper") && gnl.Contains("EnemyStep_Activate"));
 
+        // Sister Friede: her phase-2/3 row's logic (602010) switches to her phase-1 goal (602000) once she has 13139. Elden
+        // Ring loads a goal's binder only for rows naming it, and only phase-1 Friede's row (disabled by then) named it,
+        // so phase-3 Friede stood still (1.0.961). A goal another script names also loads with aicommon.
+        var friedeCommon = Binder(
+            (1000, "goal_list.lua", List(("GOAL_P1_602000_Battle", 602000), ("GOAL_P2_602010_Battle", 602010))),
+            (1001, "logic_list.lua", List(("LOGIC_ID_P2_602010", 602010))));
+        var friedeMap = Binder(
+            (1100, "602000_battle.lua", Script(["RegisterTableGoal", "GOAL_P1_602000_Battle"], ("P1_Act01", Reads()))),
+            (1101, "602010_battle.lua", Script(["RegisterTableGoal", "GOAL_P2_602010_Battle"], ("P2_Act01", Reads()))),
+            (1102, "602010_logic.lua", Script([], ("P2_602010_Logic", Reads("GOAL_P1_602000_Battle", "GOAL_P2_602010_Battle")))));
+        var friedeAi = new AiPort(erCommon, new DCX.NoCompressionInfo(), _ => false, [("/script/aicommon.luabnd.dcx", friedeCommon), ("/script/m45_00_00_00.luabnd.dcx", friedeMap)]);
+        var p2Battle = friedeAi.PortBattle(602010).Er;
+        var p2Logic = friedeAi.PortLogic(602010).Er;
+        var friedeOut = friedeAi.Finish();
+        var friedeCommonBnd = friedeOut.FirstOrDefault(o => o.Path == AiPort.CommonPath).Bytes is { } fc ? BND4.Read(fc) : null;
+        var friedeLeaves = friedeCommonBnd?.Files.Select(f => ItemText.Leaf(f.Name)).ToList() ?? [];
+        Check($"AI: a goal a logic switches to (Friede's phase-1 goal from her phase-3 logic) loads with aicommon; binders stay ({string.Join(",", friedeLeaves)})",
+            p2Battle == 602010 && p2Logic == 602010 && friedeLeaves.Contains("602000_battle.lua") && friedeLeaves.Contains("602010_battle.lua")
+            && !friedeLeaves.Contains("602010_logic.lua")
+            && friedeOut.Any(o => o.Path == AiPort.BattlePath(602010)) && friedeOut.Any(o => o.Path == AiPort.BattlePath(602000))
+            && friedeCommonBnd is not null && LUAGNL.Read(friedeCommonBnd.Files.First(f => f.ID == 1000000).Bytes).Globals.Contains("P1_Act01")
+            && friedeAi.ReportLines().Any(l => l.Contains("GOAL_P1_602000_Battle (602000_battle.lua, named by 602010_logic.lua)")));
+        var jailerOnly = ai.ReportLines().FirstOrDefault(l => l.Contains("goals another script switches to")) ?? "";
+        Check($"AI: a goal only its own row names stays out of aicommon ({jailerOnly})", jailerOnly.StartsWith("# 0 ", StringComparison.Ordinal));
+
         // Common_Func is in both games with other code (DS3 reads B, Elden Ring A): ported scripts and DS3's files that
         // came along read DS3's under a name of its own; Elden Ring's own scripts keep theirs (Friede, 2026-11-27).
         var jailerChunk = goalBinder.Bytes is null ? null : HksChunk.Read(BND4.Read(goalBinder.Bytes).Files[0].Bytes);

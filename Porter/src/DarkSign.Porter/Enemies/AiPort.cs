@@ -124,6 +124,14 @@ public sealed class AiPort
     private readonly Dictionary<string, double> _ds3Constants = new(StringComparer.Ordinal), _liftedConstants = new(StringComparer.Ordinal);
     /// <summary>The per-goal binders, made in <see cref="Finish"/> once every character's think rows are known.</summary>
     private readonly List<(string Path, Func<byte[]> Bytes)> _outputs = [];
+    /// <summary>Each ported battle script: its per-goal binder's path and the (DS3, Elden Ring) goal numbers it registers.</summary>
+    private readonly Dictionary<Script, (string Path, List<(int Ds3, int Er)> Ids)> _battleScripts = [];
+    /// <summary>
+    /// Battle scripts another ported script names the goal of (<see cref="ShareGoal"/>): they also go into aicommon,
+    /// which is always loaded.
+    /// </summary>
+    private readonly HashSet<Script> _sharedGoals = [];
+    private readonly SortedSet<string> _sharedNotes = new(StringComparer.Ordinal);
     /// <summary>DS3 NpcThinkParam row -> its ported Elden Ring row, for the scripts that check which row they run under.</summary>
     private readonly Dictionary<int, int> _thinkIds = [];
     private readonly SortedDictionary<string, int> _thinkRewrites = new(StringComparer.OrdinalIgnoreCase);
@@ -455,6 +463,7 @@ public sealed class AiPort
         int er = mine.Count > 0 && registered.TryGetValue(mine[0], out var v2) ? v2 : AllocateGoal(ds3Goal);
         Needs(script);
         var ids = registered.Select(r => ((int)_ds3Goals[r.Key], r.Value)).Append((ds3Goal, er)).ToList();
+        _battleScripts[script] = (BattlePath(er), ids);
         _outputs.Add((BattlePath(er), () => MakeBinder(script, $"{er:D6}_battle", ids)));
         return (er, er == ds3Goal ? "" : $"goal {ds3Goal} is {er} in Elden Ring");
     }
@@ -554,6 +563,11 @@ public sealed class AiPort
     {
         foreach (var g in reads.Order(StringComparer.Ordinal))
         {
+            // A goal another DS3 script defines (Friede's phase-3 logic picks her phase-1 goal): that script must be
+            // loaded whoever runs this one (ShareGoal).
+            if (self is not null && g.StartsWith("GOAL_", StringComparison.Ordinal) && !self.Defines.Contains(g) && !self.Registers.Contains(g)
+                && _ds3Goals.TryGetValue(g, out var named) && _ds3.FirstOrDefault(d => d.Defines.Contains(g)) is { Common: false } definer && definer != self)
+                ShareGoal(definer, (int)named, g, self.Leaf);
             if (!own.Contains(g) && Differs(g) && LiftRenamed(g))
                 continue;
             if (own.Contains(g) || Defined(g))
@@ -660,6 +674,26 @@ public sealed class AiPort
         Needs(HksChunk.ReadGlobals(found.Function), new HashSet<string>(StringComparer.Ordinal) { name },
             found.Function.All().SelectMany(f => f.Constants).Select(c => c.AsString).OfType<string>(), $"{found.Script.Leaf} ({renamed})", null);
         return true;
+    }
+
+    /// <summary>
+    /// A battle goal one ported script names while another DS3 script defines it: that script also goes into aicommon
+    /// (its own binder stays, for the think rows that name it; loading it twice only registers the same goal again).
+    /// <para>DS3 loads a map's whole luabnd, so any script there can switch to any goal in it. Elden Ring loads a goal's
+    /// own binder (/script/NNNNNN_battle.luabnd) only for the think rows that name it; none of its 70 logics switches
+    /// to a goal of another binder, and the goals it keeps available to everyone are the 128 in aicommon (checked on
+    /// vanilla files, 2026-12-06). Sister Friede's phase-2/3 think row (DS3 602001) runs logic 602010, which picks
+    /// her phase-1 goal 602000 once 20001/20002 give her 13139: "if HasSpecialEffectId(13139) then
+    /// AddTopGoal(GOAL_BossDaughter_602000_Battle)". Only phase-1 Friede's row named 602000 (990057 in the port), and
+    /// she is disabled at the phase-2 start, so phase-3 Friede stood still in her idle with a full Blackflame bar
+    /// (1.0.961, R6). Every such goal, for every enemy, now loads with aicommon.</para>
+    /// </summary>
+    private void ShareGoal(Script definer, int ds3Goal, string goal, string by)
+    {
+        _sharedNotes.Add($"{goal} ({definer.Leaf}, named by {by})");
+        if (!_sharedGoals.Add(definer) || _battleScripts.ContainsKey(definer))
+            return;
+        PortBattle(ds3Goal);
     }
 
     private string WhyNot(Script lib) =>
@@ -996,8 +1030,9 @@ public sealed class AiPort
     /// </summary>
     public List<(string Path, byte[] Bytes)> Finish()
     {
+        var shared = _sharedGoals.Where(_battleScripts.ContainsKey).OrderBy(s => _battleScripts[s].Path, StringComparer.Ordinal).ToList();
         var outputs = _outputs.Select(o => (o.Path, o.Bytes())).ToList();
-        if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0)
+        if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0 && shared.Count == 0)
             return outputs;
         var bnd = _erCommon;
         var goalFile = bnd.Files.First(f => ItemText.Leaf(f.Name).Equals("goal_list.lua", StringComparison.OrdinalIgnoreCase));
@@ -1034,6 +1069,14 @@ public sealed class AiPort
             bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + lib.Leaf, Renumbered(lib.File.Bytes, lib.Leaf)));
             added.AddRange(lib.AssignOrder);
         }
+        // Goals another script switches to (ShareGoal): after the libraries, whose functions they call as they load.
+        foreach (var s in shared)
+        {
+            var leaf = _erLeaves.Contains(s.Leaf) || bnd.Files.Any(f => ItemText.Leaf(f.Name).Equals(s.Leaf, StringComparison.OrdinalIgnoreCase))
+                ? Path.GetFileNameWithoutExtension(s.Leaf) + "_ds3.lua" : s.Leaf;
+            bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + leaf, Renumbered(s.File.Bytes, s.Leaf)));
+            added.AddRange(s.AssignOrder);
+        }
         bnd.Files.Sort((a, b) => a.ID.CompareTo(b.ID));
         if (bnd.Files.FirstOrDefault(f => f.Name.EndsWith(".luagnl", StringComparison.OrdinalIgnoreCase)) is { } gnlFile)
         {
@@ -1049,6 +1092,12 @@ public sealed class AiPort
             foreach (var lib in _libraries.OrderBy(l => l.File.ID))
                 foreach (var g in _ds3CommonInfo.Values.Where(g => Owns(lib, g.Name) && have.Add(g.Name)))
                     _erInfo.Goals.Add(new LUAINFO.Goal(_libraryGoals.GetValueOrDefault(g.ID, g.ID), g.Name, g.BattleInterrupt, g.LogicInterrupt, g.LogicInterruptName));
+            foreach (var s in shared)
+            {
+                var map = _battleScripts[s].Ids.GroupBy(i => i.Ds3).ToDictionary(g => g.Key, g => g.First().Er);
+                foreach (var g in s.Info.Where(g => have.Add(g.Name)))
+                    _erInfo.Goals.Add(new LUAINFO.Goal(map.GetValueOrDefault(g.ID, g.ID), g.Name, g.BattleInterrupt, g.LogicInterrupt, g.LogicInterruptName));
+            }
             infoFile.Bytes = _erInfo.Write();
         }
         outputs.Add((CommonPath, Compress(bnd.Write())));
@@ -1064,6 +1113,7 @@ public sealed class AiPort
         yield return $"# {_libraries.Count} DS3 common files added to aicommon: {string.Join(", ", _libraries.Select(l => l.Leaf))}";
         yield return $"# {_liftedNames.Count} DS3 functions lifted out of files that can't come along: {string.Join(", ", _lifted.SelectMany(l => l.Value.Select(f => $"{f.Name} ({l.Key.Leaf})")).Concat(_liftedConstants.Keys))}";
         yield return $"# {_ds3Renamed.Count} DS3 common functions used under their own code beside Elden Ring's different ones: {string.Join(", ", _ds3Renamed.Select(r => $"{r.Key} -> {r.Value}"))}; reads renamed in {_renameRewrites.Count} scripts";
+        yield return $"# {_sharedNotes.Count} goals another script switches to, also loaded with aicommon: {string.Join(", ", _sharedNotes)}";
         yield return $"# {_newGoals.Count} goal numbers added to goal_list: {string.Join(", ", _newGoals.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";
         yield return $"# {_newLogics.Count} logic numbers added to logic_list: {string.Join(", ", _newLogics.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";
         yield return $"# DS3 think rows the scripts check for ({ThinkCall}), renumbered to the ported rows in {_thinkRewrites.Count} scripts: {string.Join(", ", _thinkRewrites.Select(r => $"{r.Key} ({r.Value})"))}";
