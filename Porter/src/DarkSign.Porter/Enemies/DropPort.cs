@@ -404,9 +404,31 @@ public sealed class DropPort
     {
         var rows = new List<LotRow>();
         if (ds3Lot > 0 && _ds3Lots.ContainsKey(ds3Lot) && Row(ds3Lot) is { } row)
+        {
             rows.Add(row);
+            rows.AddRange(SameFlagFollowers(ds3Lot, row.Flag));
+        }
         var live = rows.Where(r => r.SlotList.Any(s => s?.Er is not null)).ToList();
         return Chain(live, _erMap, _usedMap, _mapDefaults, _mapChains, ref _nextMap, ref MapRows);
+    }
+
+    /// <summary>
+    /// The rows right after a scripted lot that share its "got it" flag: one award, laid out as following rows. DS3 gives a
+    /// lord's cinders and soul this way (2100 Cinders of a Lord + 2101 Soul of the Blood of the Wolf, both flag 50002100;
+    /// the same for the Twin Princes 2040/2041, Aldrich 2130/2131 and Yhorm 2170/2171), and Elden Ring does the same with
+    /// its remembrances (10011 Remembrance of the Grafted shares Godrick's 510010). Up to 1.0.931 only the first row was
+    /// ported, so the four lords dropped their cinders and never their souls (reports/combat-1205). The crow's trades
+    /// (4300-4311, a flag each) stay one row each.
+    /// </summary>
+    private IEnumerable<LotRow> SameFlagFollowers(int ds3Lot, long flag)
+    {
+        if (flag <= 0)
+            yield break;
+        for (int next = ds3Lot + 1; _ds3Lots.ContainsKey(next) && Int(_ds3Lots[next], "getItemFlagId") == flag; next++)
+            if (Row(next) is { } follower)
+                yield return follower;
+            else
+                yield break;
     }
 
     /// <summary>File next to the mod: DS3 lot the scripts award -> Elden Ring ItemLotParam_map row (<see cref="PortLot"/>).</summary>
@@ -847,6 +869,18 @@ public sealed class DropPort
             && report.Any(l => l.StartsWith("mapped\tweapon\t2000003\tLothric Knight Sword\t80010000", StringComparison.Ordinal))
             && report.Any(l => l.StartsWith($"drop\t1000\t3\tarmour\t51000000\tLothric Knight Helm\t1\t5\tenemy\t{FirstLot}\t\tNOT PORTED", StringComparison.Ordinal))
             && port.Notes.Count == 0 && erEnemy.Rows.Select(r => r.ID).SequenceEqual(erEnemy.Rows.Select(r => r.ID).Order()));
+        // A scripted lot whose next row shares its flag (DS3 2100 Cinders of a Lord + 2101 the lord's soul) is one award:
+        // both rows, end to end, under the same flag; a following row with a flag of its own is another award.
+        TestRow(ds3Lots, 5000, ("ItemLotId1", 296), ("LotItemCategory01", goods), ("LotItemBasePoint01", 100), ("LotItemNum1", 1), ("getItemFlagId", 50002100));
+        TestRow(ds3Lots, 5001, ("ItemLotId1", 100000), ("LotItemCategory01", weapon), ("LotItemBasePoint01", 100), ("LotItemNum1", 1), ("getItemFlagId", 50002100));
+        TestRow(ds3Lots, 5002, ("ItemLotId1", 296), ("LotItemCategory01", goods), ("LotItemBasePoint01", 100), ("LotItemNum1", 1), ("getItemFlagId", 50002102));
+        var scripted = new DropPort(ds3Lots, TestParam([.. erFields]), TestParam([.. erFields]), items, f => new FlagMap().Flag(f));
+        int pair = scripted.PortLot(5000), single = scripted.PortLot(5002);
+        var pairMap = scripted._erMap;
+        check($"a scripted lot takes the following rows that share its flag (cinders + lord soul: {pair}, {pair + 1}), not the next award ({single})",
+            pair > 0 && pairMap[pair] is { } c0 && pairMap[pair + 1] is { } c1 && pairMap[pair + 2] is null
+            && Int(c0, "lotItemId01") == 1700 && Int(c1, "lotItemId01") == 1000000 && Int(c0, "getItemFlagId") == Int(c1, "getItemFlagId") && Int(c0, "getItemFlagId") > 0
+            && single > 0 && single != pair && pairMap[single + 1] is null && Int(pairMap[single]!, "lotItemId01") == 1700);
         var full = new DropPort(ds3Lots, TestParam([.. erFields]), TestParam([.. erFields]), items, null);
         var (noFlagEnemy, noFlagMap) = full.Port(knight);
         check("a one-time drop with no flag to keep it one-time is left out rather than dropped on every kill", noFlagEnemy == FirstLot && noFlagMap == -1 && full.FlagsLost == 1);

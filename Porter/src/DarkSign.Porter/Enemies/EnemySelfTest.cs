@@ -792,6 +792,18 @@ public static class EnemySelfTest
         Check("NpcParam: team, resident effects, model swaps, health, DS3's 0 deactivate distance and a float into a byte field stay the template's",
             Npc("teamType") is (byte)26 && Npc("spEffectID0") is 5000 && Npc("normalChangeModelId") is (short)-1 && Npc("hp") is 2000u
             && Npc("deactivateDist") is (short)-1 && Npc("itemSearchRadius") is (byte)3);
+        // The template model's lock-on dummy polys don't stay on a row that wears DS3's model (Dragonslayer Armour 240/90).
+        var lockDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        foreach (var f in ChrPort.TemplateDummyFields)
+            lockDef.Fields.Add(new PARAMDEF.Field(lockDef, f.StartsWith("lock") ? PARAMDEF.DefType.s16 : PARAMDEF.DefType.s32, f));
+        var lockRow = new PARAM.Row(4, "c4910 row", lockDef);
+        foreach (var cell in lockRow.Cells)
+            cell.Value = Convert.ChangeType(-1, cell.Value!.GetType());
+        lockRow["lockGazePoint0"]!.Value = (short)240;
+        lockRow["lockGazePoint1"]!.Value = (short)90;
+        int lockCleared = ChrPort.ClearTemplateDummies(lockRow);
+        Check("NpcParam: the template's lock-on points (lockGazePoint0-7, overlap camera dummy) go back to -1",
+            lockCleared == 2 && lockRow.Cells.All(c => Convert.ToInt64(c.Value) == -1) && ChrPort.ClearTemplateDummies(lockRow) == 0);
         // A template row that refers to another character's resources doesn't pass them on.
         var swapDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.ResourceSwapFields)

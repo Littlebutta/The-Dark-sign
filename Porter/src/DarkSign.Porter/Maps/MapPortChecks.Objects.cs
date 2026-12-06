@@ -395,6 +395,10 @@ public static partial class MapPortChecks
         flver.Meshes.Add(skinnedMesh);
         flver.Meshes.Add(rigidMesh);
         Expect(ObjectPoses.Skinned(flver), "the corpse model is skinned");
+        // The treasure's dummy point: 1 m up the arm (at its tip in the bind pose), following the arm.
+        flver.Dummies.Add(new FLVER.Dummy { ReferenceID = 200, ParentBoneIndex = 1, AttachBoneIndex = 1, Position = new Vector3(0, 1, 0), Forward = Vector3.UnitZ, Upward = Vector3.UnitY });
+        // One with no parent (model space) that follows the arm: at the tip as well.
+        flver.Dummies.Add(new FLVER.Dummy { ReferenceID = 201, ParentBoneIndex = -1, AttachBoneIndex = 1, Position = new Vector3(0, 2, 0), Forward = Vector3.UnitZ, Upward = Vector3.UnitY });
 
         // The pose turns the arm 90 degrees about Z: its tip (0,2,0) goes to (-1,1,0).
         var pose = new Dictionary<string, ObjectPoses.Local> { ["arm"] = new(new Vector3(0, 1, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2), Vector3.One) };
@@ -404,6 +408,9 @@ public static partial class MapPortChecks
         Expect(Near(skinnedMesh.Vertices[1].Position, new Vector3(-0.5f, 1.5f, 0)), $"a half-weighted vertex lands half way: {skinnedMesh.Vertices[1].Position}");
         Expect(Near(rigidMesh.Vertices[0].Position, new Vector3(-1, 1, 0)), $"an unskinned vertex follows the node it hangs off: {rigidMesh.Vertices[0].Position}");
         Expect(Near(skinnedMesh.Vertices[0].Normal, new Vector3(-1, 0, 0)), $"normals turn with the bone: {skinnedMesh.Vertices[0].Normal}");
+        Expect(flver.Dummies.All(d => Near(d.Position, new Vector3(-1, 1, 0)) && d.ParentBoneIndex == 0 && d.AttachBoneIndex == 0),
+            "dummy points (the item's spot on a corpse) follow the pose and hang off the root: " + string.Join(" ", flver.Dummies.Select(d => $"{d.Position}@{d.ParentBoneIndex}/{d.AttachBoneIndex}")));
+        Expect(Near(flver.Dummies[0].Upward, new Vector3(-1, 0, 0)) && Near(flver.Dummies[0].Forward, Vector3.UnitZ), $"dummy directions turn with the bone: {flver.Dummies[0].Upward}");
         Expect(moved == 3 && flver.Meshes.All(m => !m.UseBoneWeights && m.BoneIndices.Count == 0 && m.Vertices.All(v => v.NormalWs[0] == 0)),
             "every mesh ends rigid on the root");
         // The object conversion then leaves the posed vertices where they are.

@@ -300,6 +300,9 @@ public partial class MainWindow : Window
 
     private async void OnRebuildContent(object sender, RoutedEventArgs e) => await PlayEldenRingAsync(rebuild: true, launch: false);
 
+    /// <summary>Starts the game with the content already built, skipping the porter update check and any rebuild.</summary>
+    private async void OnPlayWithoutRebuild(object sender, RoutedEventArgs e) => await PlayEldenRingAsync(rebuild: false, launch: true, skipBuild: true);
+
     /// <summary>
     /// A save left inside a ported DS3 map crashes on every load (the game loads the map before any event runs). This
     /// starts the game once with the ported maps hidden (SaveRescue), so the save lands in the game's own colosseum
@@ -325,7 +328,9 @@ public partial class MainWindow : Window
     /// Gets everything ready and starts Elden Ring through me3: the porter builds the content mod when it is
     /// missing or out of date, and me3 loads it (sound banks included) with the save redirect and (optionally) the F1 test menu.
     /// </summary>
-    private async Task PlayEldenRingAsync(bool rebuild, bool launch, bool rescue = false)
+    /// <param name="skipBuild">Play without rebuild: when content was built before, launch it as it is, even if the porter
+    /// changed since (a full build can take over an hour). Without built content it falls back to the normal PLAY path.</param>
+    private async Task PlayEldenRingAsync(bool rebuild, bool launch, bool rescue = false, bool skipBuild = false)
     {
         SaveSettings();
         LaunchPlan plan;
@@ -363,37 +368,17 @@ public partial class MainWindow : Window
                 _log.Write($"Rescue mode is over: {restored.Count} hidden DS3 map file(s)/folder(s) put back into the mod folder.");
             var coop = _settings.SeamlessCoop;
             var loader = await EnsureMe3Async(setup);
-            var porterVersion = await EnsurePorterAsync(setup);
-            var stamp = porterVersion;
-            // What the build depends on (the porter's files, recipe): an update that didn't change the porter keeps
-            // the content already built instead of rebuilding the same thing.
-            var contentId = setup.ContentId();
-            if (!rebuild && setup.ContentVersion is { } builtWith && builtWith != stamp && !setup.NeedsContentBuild(stamp, contentId))
+            if (skipBuild && setup.ContentVersion is { } kept && File.Exists(Path.Combine(setup.ModDir, "regulation.bin"))
+                && File.Exists(setup.ItemsFile))
             {
-                _log.Write($"Content kept: the porter of {porterVersion} is the one that built it ({builtWith}); nothing to rebuild.");
-                setup.MarkContentBuilt(stamp, contentId);
+                _log.Write($"Play without rebuild: launching content build {kept} as it is (porter update and rebuild check skipped).");
             }
-            if (rebuild || setup.NeedsContentBuild(stamp, contentId))
+            else
             {
-                if (!File.Exists(_settings.GameExePaths.GetValueOrDefault(GameId.DarkSouls3, "")) && !rebuild && launch
-                    && setup.ContentVersion is not null && File.Exists(Path.Combine(setup.ModDir, "regulation.bin")) && File.Exists(setup.ItemsFile))
-                {
-                    // Dark Souls III moved or was uninstalled after a build: play the content already built.
-                    SetStatus("Dark Souls III wasn't found, so the content wasn't rebuilt; playing the last build.");
-                }
-                else if (!File.Exists(_settings.GameExePaths.GetValueOrDefault(GameId.DarkSouls3, "")))
-                {
-                    MessageBox.Show(this, "The mod is built from your own Dark Souls III files, and Dark Souls III wasn't found.\n\n" +
-                        "Point the launcher at your Dark Souls III install in the list (Browse…), then press PLAY again.",
-                        "Dark Souls III needed", MessageBoxButton.OK, MessageBoxImage.Information);
+                if (skipBuild)
+                    _log.Write("Play without rebuild: no content has been built yet, so it is built first.");
+                if (!await PrepareContentAsync(setup, rebuild, launch))
                     return;
-                }
-                else
-                {
-                    if (!await BuildContentAsync(setup))
-                        return;
-                    setup.MarkContentBuilt(stamp, contentId);
-                }
             }
             RefreshContentText();
             if (!launch)
@@ -464,10 +449,52 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Updates the porter and builds the content mod when it is missing, out of date, or a rebuild was asked for.
+    /// False when the build failed or can't run (the reason was already shown).
+    /// </summary>
+    private async Task<bool> PrepareContentAsync(EldenRingSetup setup, bool rebuild, bool launch)
+    {
+        var porterVersion = await EnsurePorterAsync(setup);
+        var stamp = porterVersion;
+        // What the build depends on (the porter's files, recipe): an update that didn't change the porter keeps
+        // the content already built instead of rebuilding the same thing.
+        var contentId = setup.ContentId();
+        if (!rebuild && setup.ContentVersion is { } builtWith && builtWith != stamp && !setup.NeedsContentBuild(stamp, contentId))
+        {
+            _log.Write($"Content kept: the porter of {porterVersion} is the one that built it ({builtWith}); nothing to rebuild.");
+            setup.MarkContentBuilt(stamp, contentId);
+        }
+        if (rebuild || setup.NeedsContentBuild(stamp, contentId))
+        {
+            if (!File.Exists(_settings.GameExePaths.GetValueOrDefault(GameId.DarkSouls3, "")) && !rebuild && launch
+                && setup.ContentVersion is not null && File.Exists(Path.Combine(setup.ModDir, "regulation.bin")) && File.Exists(setup.ItemsFile))
+            {
+                // Dark Souls III moved or was uninstalled after a build: play the content already built.
+                SetStatus("Dark Souls III wasn't found, so the content wasn't rebuilt; playing the last build.");
+            }
+            else if (!File.Exists(_settings.GameExePaths.GetValueOrDefault(GameId.DarkSouls3, "")))
+            {
+                MessageBox.Show(this, "The mod is built from your own Dark Souls III files, and Dark Souls III wasn't found.\n\n" +
+                    "Point the launcher at your Dark Souls III install in the list (Browse…), then press PLAY again.",
+                    "Dark Souls III needed", MessageBoxButton.OK, MessageBoxImage.Information);
+                return false;
+            }
+            else
+            {
+                if (!await BuildContentAsync(setup))
+                    return false;
+                setup.MarkContentBuilt(stamp, contentId);
+            }
+        }
+        return true;
+    }
+
     private void SetBusy(bool busy)
     {
         PlayButton.IsEnabled = !busy;
         RebuildButton.IsEnabled = !busy;
+        PlayNoRebuildButton.IsEnabled = !busy;
         UninstallButton.IsEnabled = !busy;
         PlayButton.Content = busy ? "WORKING…" : "PLAY";
     }

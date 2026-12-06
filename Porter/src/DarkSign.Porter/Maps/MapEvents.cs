@@ -29,7 +29,7 @@ public static class MapEvents
         MapText.Used? texts = null, EMEVD? ds3Events = null, IReadOnlySet<long>? playerPoses = null,
         Func<MapSlots.Slot, IReadOnlyList<MapStates.Toggle>>? stateParts = null,
         Func<MapId, ScriptPoses.Plan>? scriptPoses = null, IReadOnlySet<long>? heldAnims = null,
-        Func<MapId, LeftOutPeople>? leftOut = null)
+        Func<MapId, LeftOutPeople>? leftOut = null, Func<long, IReadOnlySet<long>?>? heldPeople = null)
     {
         var ports = new List<EventPort>();
         var main = slots.Where(s => !s.Probe).Select(s => (s.Ds3, s.Er)).ToList();
@@ -39,7 +39,7 @@ public static class MapEvents
 
         EventPort NewPort(IReadOnlyList<(MapId, MapId)> maps)
         {
-            var port = new EventPort(ds3Defs, erDefs, maps, flags) { Buttons = buttons, SpEffects = spEffects, Cutscenes = cutscenes, Music = music, Texts = texts, PlayerPoses = playerPoses, HeldPlayerAnims = heldAnims };
+            var port = new EventPort(ds3Defs, erDefs, maps, flags) { Buttons = buttons, SpEffects = spEffects, Cutscenes = cutscenes, Music = music, Texts = texts, PlayerPoses = playerPoses, HeldPlayerAnims = heldAnims, HeldPersonAnims = heldPeople };
             ports.Add(port);
             if (ds3Common is not null)
                 port.Learn(ds3Common, common: true);
@@ -158,6 +158,12 @@ public static class MapEvents
             summary.Add($"online-session flags: {soloChecks} checks of a flag only DS3's engine sets ({string.Join(" ", EventPort.SoloFlags.Select(f => $"{f.Key} {(f.Value ? "on" : "off")}"))}) answered as a single-player world has it");
         if (heldAnims is { Count: > 0 })
             summary.Add($"held player poses: {ports.Sum(p => p.HeldWaits)} line(s) no longer wait for an animation that ends in a held pose ({string.Join(" ", heldAnims.Order())})");
+        if (heldPeople is not null)
+        {
+            var pairs = ports.SelectMany(p => p.HeldPersonPairs).Distinct().OrderBy(p => p).ToList();
+            summary.Add($"held people's poses: {ports.Sum(p => p.HeldPersonWaits)} line(s) no longer wait for a person's animation that ends in a held pose"
+                        + (pairs.Count > 0 ? $" ({string.Join(" ", pairs.Take(16).Select(p => $"{p.Entity}:{p.Anim}"))}{(pairs.Count > 16 ? " ..." : "")})" : ""));
+        }
         if (playerPoses is not null)
             summary.Add($"player poses: {ports.Sum(p => p.PlayerPoseChecks)} checks of the player holding a DS3 event pose (SpEffects {string.Join(" ", playerPoses.Order().Take(12))}) answered as held "
                         + "(Elden Ring's player has no DS3 event animations)");
@@ -265,6 +271,9 @@ public static class MapEvents
         {
             spNote += (spNote.Length > 0 ? "\n  " : "") + $"held player poses: not read ({ex.Message}); script lines that wait for them stay as DS3 wrote them";
         }
+        // The DS3 characters' animations that end in a held pose (PeopleHeldAnims): a script line can't wait for them either.
+        var heldNotes = new List<string>();
+        var heldPeople = PeopleHeldAnims.Lookup(ds3, ds3Scripts.Keys, heldNotes);
         // The parts of each map that switch with its DS3 ceremony, numbered as the map step placed them (MapStates.Plan).
         var statesNote = MapStates.EnsureLoaded(ctx, ds3);
         var stateCache = new Dictionary<MapId, IReadOnlyList<MapStates.Toggle>>();
@@ -317,7 +326,9 @@ public static class MapEvents
             }
             return leftOutPlans[id] = plan;
         }
-        var result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, buttons, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf, heldAnims, LeftOutOf);
+        var result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, buttons, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf, heldAnims, LeftOutOf, heldPeople);
+        if (heldNotes.Count > 0)
+            spNote += (spNote.Length > 0 ? "\n  " : "") + $"held people's poses: {string.Join("; ", heldNotes.Distinct().Take(8))}";
         // Boss kits go through the same buttons, so their action button rows are written with the maps'.
         (EMEVD Common, DCX.CompressionInfo Compression, string Note)? kits = null;
         string KitNote(Exception ex) => $"boss kits: not added ({ex.Message}); bosses outside their DS3 map run no map scripts";
@@ -341,7 +352,7 @@ public static class MapEvents
                 // Scripts that point at rows which were never written must not ship: fall back to leaving them out.
                 buttonNote = $"action buttons: FAILED to write rows ({ex.Message}); converting again without them";
                 flags = FlagMap.Load(flagPath);
-                result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, null, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf, heldAnims, LeftOutOf);
+                result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, null, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf, heldAnims, LeftOutOf, heldPeople);
                 try
                 {
                     kits = PortKits(ctx, ds3, er, ds3Defs, erDefs, flags, null, spEffects);

@@ -125,8 +125,64 @@ public static class Ds3Setup
             added.Add($"{e.ID} -> {id}" + (once ? $" (once per save, flag {done})" : ""));
             n++;
         }
+        var rules = AddEngineRules(common, constructor, port);
         return $"DS3 setup: {added.Count} of DS3's new-game events added to common.emevd ({string.Join(", ", added)})"
-               + (left.Count > 0 ? $"; left out: {string.Join(", ", left)}" : "");
+               + (left.Count > 0 ? $"; left out: {string.Join(", ", left)}" : "") + "; " + rules;
+    }
+
+    /// <summary>
+    /// DS3 event flags its engine turns on from the game's own state, which no DS3 script or talk script sets, with
+    /// the DS3 flags whose being on stands for that state.
+    /// <para>
+    /// 131: "Firelink's bonfire is kindled" (the coiled sword is in, travel is open). The Fire Keeper's greeting
+    /// (t400120 group 0x7FFFFFF6 state 4) gives the "produce the coiled sword" speech while it is off and her normal
+    /// greeting and menu once it is on; Firelink's bonfire menu offers travel only with it (t400000), and Firelink's
+    /// fog walls (14005102/14005103) wait for it. Ported, nothing ever turned it on, so she asked for the coiled sword
+    /// for ever (1.0.931 playtest, read from DS3's and the mod's talk and event scripts on Devin's PC, 2026-12-05).
+    /// DS3 kindles that bonfire as the sword goes in (14005101 sets 14000101) and registers it lit as 14000000.
+    /// </para>
+    /// </summary>
+    public static readonly IReadOnlyDictionary<long, long[]> EngineRules = new Dictionary<long, long[]>
+    {
+        [131] = [14000000, 14000101],
+    };
+
+    /// <summary>The first event number of the <see cref="EngineRules"/> events (one each).</summary>
+    public const uint FirstRuleEventId = RunEvents.FlagBlock + 3900;
+
+    /// <summary>
+    /// One event per <see cref="EngineRules"/> flag, written as a DS3 event (wait until any of its source flags is on,
+    /// then turn it on) and converted with the maps' flag table, so every flag lands where the ported scripts read it.
+    /// Started from event 0 on every load.
+    /// </summary>
+    public static string AddEngineRules(EMEVD common, EMEVD.Event constructor, EventPort port)
+    {
+        bool Ours(long id) => id >= FirstRuleEventId && id < FirstRuleEventId + 10;
+        common.Events.RemoveAll(e => Ours(e.ID));
+        constructor.Instructions.RemoveAll(i => i.Bank == 2000 && i.ID == 0 && i.ArgData.Length >= 8 && Ours(BitConverter.ToUInt32(i.ArgData, 4)));
+        var done = new List<string>();
+        uint id = FirstRuleEventId;
+        foreach (var (flag, sources) in EngineRules)
+        {
+            var e = new EMEVD.Event(id, EMEVD.Event.RestBehaviorType.Default);
+            foreach (var from in sources)
+                e.Instructions.Add(new EMEVD.Instruction(3, 0, [(sbyte)-1, (byte)1, (byte)0, (uint)from]));   // IF Event Flag (OR 1, on)
+            e.Instructions.Add(new EMEVD.Instruction(0, 0, [(sbyte)0, (byte)1, (sbyte)-1]));                    // IF Condition Group (MAIN, OR 1)
+            e.Instructions.Add(new EMEVD.Instruction(2003, 2, [(uint)flag, (byte)1]));                           // Set Event Flag (on)
+            var source = new EMEVD(EMEVD.Game.DarkSouls3);
+            source.Events.Add(e);
+            uint eventId = id;
+            if (port.Convert(source, common.Format, _ => eventId).Events.FirstOrDefault() is not { } converted)
+            {
+                done.Add($"{flag}: not converted");
+                continue;
+            }
+            common.Events.Add(converted);
+            constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, id, 0u));
+            done.Add($"{flag} on once {string.Join(" or ", sources)} is on (event {id})");
+            id++;
+        }
+        return $"engine flags: {string.Join(", ", done)}";
     }
 
     private static bool IsOurs(long id) => id >= FirstEventId && id < FirstEventId + MaxEvents;

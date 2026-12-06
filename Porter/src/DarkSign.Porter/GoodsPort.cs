@@ -190,6 +190,7 @@ public static class GoodsPort
         var (firstIcon, lastIcon) = ItemPorts.IconRanges["goods"];
         int nextIcon = firstIcon;
         var added = new List<PARAM.Row>();
+        var ds3Sort = new Dictionary<int, (int Sort, int Ds3)>();
 
         foreach (var source in ds3Goods.Rows.OrderBy(r => r.ID))
         {
@@ -273,6 +274,7 @@ public static class GoodsPort
                     detail.Add($"no icon ID left in {firstIcon}-{lastIcon}: Elden Ring's template icon");
             }
             added.Add(row);
+            ds3Sort[erId] = (ParamDefaults.Int(source, "sortId"), ds3);
             erIds.Add(erId);
             run?.Ported(DropPort.Kind.Goods, ds3, erId, name);
             run?.AddText("GoodsName_dlc02", erId, name);
@@ -280,10 +282,42 @@ public static class GoodsPort
             run?.AddText("GoodsCaption_dlc02", erId, text?.Caption.GetValueOrDefault(ds3));
             lines.Add(new Line(ds3, name, erId, equivalentId < 0 ? "new row" : "DS3 upgrade row", string.Join("; ", detail)));
         }
+        int sorted = SortApart(erGoods.Rows, added, ds3Sort);
         erGoods.Rows.AddRange(added);
         erGoods.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         Console.WriteLine(Summary(lines));
+        Console.WriteLine($"goods: {sorted} ported goods given a sortId of their own next to their template's (DS3 gives every item its own; " +
+                          "sharing the template's left 67 DS3 key items on Shabriri Grape's 204030)");
         return lines;
+    }
+
+    /// <summary>
+    /// Gives every ported row a sortId no other goods row has, the first free one at or after its template's, in DS3's sort order.
+    /// DS3 gives each item its own sortId (Cinders of a Lord 19010, 21010...); copying the template's put 67 DS3 key items on
+    /// Shabriri Grape's 204030, and with maxNum 1 the second Cinders of a Lord picked up was refused as one too many
+    /// (Devin, 1.0.931; the shared sortId is the only field the four cinders share that no two vanilla goods do).
+    /// Kept below RingPort.MaxSortId: rows sorted past Elden Ring's placeholders are never listed.
+    /// </summary>
+    internal static int SortApart(IEnumerable<PARAM.Row> existing, List<PARAM.Row> added, IReadOnlyDictionary<int, (int Sort, int Ds3)> ds3Sort)
+    {
+        var taken = existing.Select(r => ParamDefaults.Int(r, "sortId")).Where(v => v >= 0).ToHashSet();
+        int moved = 0;
+        foreach (var row in added.OrderBy(r => ds3Sort.TryGetValue(r.ID, out var d) ? d.Sort : int.MaxValue).ThenBy(r => r.ID))
+        {
+            int start = ParamDefaults.Int(row, "sortId");
+            if (start < 0)
+                continue;
+            int sort = start;
+            while (taken.Contains(sort) && sort < RingPort.MaxSortId - 1)
+                sort++;
+            taken.Add(sort);
+            if (sort != start)
+            {
+                ParamDefaults.Set(row, "sortId", sort);
+                moved++;
+            }
+        }
+        return moved;
     }
 
     public static string Summary(List<Line> lines) =>
@@ -522,8 +556,26 @@ public static class GoodsPort
         check(byId[202].How == "Elden Ring equivalent" && byId[202].ErId == 1000 && byId[1000].ErId == 10100,
             "goods: Estus Flask+2 is the Flask of Crimson Tears, a Titanite Shard a Smithing Stone [2]");
         check(key is not null && ParamDefaults.Int(key, "goodsType") == 1 && byId[2000].Detail.Contains("template 8000") && ParamDefaults.Int(key, "maxNum") == 1
-            && Math.Abs(Convert.ToSingle(key["weight"].Value) - 0.5f) < 1e-6 && ParamDefaults.Int(key, "refId_default") == -1 && ParamDefaults.Int(key, "sortId") == 5,
-            "goods: a key item is built on Elden Ring's key item with DS3's weight and stack, nothing to use");
+            && Math.Abs(Convert.ToSingle(key["weight"].Value) - 0.5f) < 1e-6 && ParamDefaults.Int(key, "refId_default") == -1 && ParamDefaults.Int(key, "sortId") > 6,
+            "goods: a key item is built on Elden Ring's key item with DS3's weight and stack, nothing to use, sorted after it (5 and 6 are taken)");
+        var sortIds = er.Rows.Select(r => ParamDefaults.Int(r, "sortId")).Where(v => v > 0).ToList();
+        check(sortIds.Count == sortIds.Distinct().Count(), "goods: no two goods rows share a sortId (" + string.Join(" ", sortIds) + ")");
+        {
+            // Four DS3 cinders on one key-item template (Devin 1.0.931: the second was refused as one too many): each its own sortId,
+            // after the template's, in DS3's sort order, none past the listed range.
+            var keyParam = Param(("sortId", S32));
+            Add(keyParam, 1240, ("sortId", 204030));
+            Add(keyParam, 1250, ("sortId", 204031));
+            var cinders = new List<PARAM.Row>();
+            foreach (var id in new[] { 4002123, 4002124, 4002125, 4002126 })
+                cinders.Add(Add(keyParam, id, ("sortId", 204030)));
+            keyParam.Rows.RemoveAll(cinders.Contains);
+            int movedSorts = SortApart(keyParam.Rows, cinders, new Dictionary<int, (int, int)>
+                { [4002123] = (19010, 2123), [4002124] = (21010, 2124), [4002125] = (17010, 2125), [4002126] = (20010, 2126) });
+            var got = cinders.ToDictionary(r => r.ID, r => ParamDefaults.Int(r, "sortId"));
+            check(movedSorts == 4 && got[4002125] == 204032 && got[4002123] == 204033 && got[4002126] == 204034 && got[4002124] == 204035,
+                "goods: DS3 items on one template get sortIds of their own after its row and taken ones, in DS3's order: " + string.Join(" ", got.Select(g => $"{g.Key}={g.Value}")));
+        }
         check(ember is not null && byId[240].Detail.Contains("template 1000") && ParamDefaults.Int(ember, "maxRepositoryNum") == 600 && ParamDefaults.Int(ember, "sellValue") == 50
             && ParamDefaults.Int(ember, "isDiscard") == 1 && ParamDefaults.Int(ember, "replaceItemId") == -1,
             "goods: a drunk consumable is built on Elden Ring's, with DS3's storage count, price and discard switch; DS3's replace ID cleared");

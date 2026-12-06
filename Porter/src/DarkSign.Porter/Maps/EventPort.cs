@@ -125,6 +125,8 @@ public sealed class EventPort
         public int CutscenesPlayed, CutscenesLeftOut;
         public SortedSet<long> CutscenesLeftOutIds { get; } = [];
         public SortedSet<long> SpEffectsKeptIds { get; } = [];
+        /// <summary>DS3 events left out, each with the first line Elden Ring has no form of ("14005740: 4[26] ...").</summary>
+        public SortedDictionary<long, string> DroppedEvents { get; } = new();
         public Dictionary<string, int> Unconverted { get; } = new();
         public List<string> Notes { get; } = [];
 
@@ -141,6 +143,8 @@ public sealed class EventPort
                 + (CutscenesLeftOutIds.Count == 0 ? "" : $" ({string.Join(" ", CutscenesLeftOutIds.Take(12))})"))
             + (CeremonyLines == 0 ? "" : $", {CeremonyLines} map state (ceremony) lines")
             + (ScriptedDrops == 0 ? "" : $", {ScriptedDrops} fog-wall drops made safe (DS3 2004[59] -> no fall damage)")
+            + (DroppedEvents.Count == 0 ? "" : $", events left out (a condition with no Elden Ring form): "
+                + string.Join("; ", DroppedEvents.Take(12).Select(d => $"{d.Key} ({d.Value})")) + (DroppedEvents.Count > 12 ? $" and {DroppedEvents.Count - 12} more" : ""))
             + (BrokenRanges == 0 ? "" : $", {BrokenRanges} flag range lines NOT consecutive")
             + (Unconverted.Count == 0 ? "" : "; not converted: " + string.Join(", ",
                 Unconverted.OrderByDescending(u => u.Value).Take(12).Select(u => $"{u.Key} x{u.Value}")));
@@ -903,7 +907,10 @@ public sealed class EventPort
                 // condition Elden Ring has no form of that only narrows a group which other conditions also fill
                 // counts as met (AssumedMet: Pontiff's phase 2 waits for "not in a draw group", 13705880).
                 if (ins.Bank < 2000 && !(AssumedMet.Contains(name) && SharesGroup(e, i)))
+                {
+                    Stats.DroppedEvents.TryAdd(e.ID, $"line {i} {ins.Bank}[{ins.ID}] {name}");
                     return null;
+                }
                 converted = NoOp();
                 Stats.NoOps++;
             }
@@ -1022,6 +1029,8 @@ public sealed class EventPort
             return ClientCheck(ins, parameterized);
         if (ins.Bank == 3 && SoloConditions.Contains(ins.ID))
             return SoloCondition(ins, parameterized);
+        if (ins.Bank == 4 && ins.ID == YoelLevelsCondition)
+            return YoelLevels(ins, parameterized);
         if (SoloFlagCheck(ins, parameterized) is { } soloFlag)
             return (soloFlag, null);
         if (ins.Bank == 4 && ins.ID == 5 && PlayerPose(ins, paramBytes) is { } held)
@@ -1423,6 +1432,37 @@ public sealed class EventPort
         return line;
     }
 
+    /// <summary>DS3's 4[26] "IF Player Remaining Yoel Level Count" (Result Condition Group, Comparison Type, Target Level Count).</summary>
+    public const int YoelLevelsCondition = 26;
+
+    /// <summary>
+    /// The levels Yoel of Londor has left to "draw out" in a ported world: all five, always. DS3 keeps the count in
+    /// the player's own data (2004[60] "Set Character Remaining Yoel Levels" sets it, Yoel's menu spends it); Elden
+    /// Ring has neither, so the setter is a no-op (<see cref="Ds3Setup"/>) and the menu opens Elden Ring's level up.
+    /// <para>
+    /// Elden Ring also has no form of the condition, and a condition without one drops its whole event. DS3's
+    /// Firelink events for Yoel (m40 14005740: puts him in Firelink, 1061, and makes him talkable, 1075; "count &lt;=
+    /// 0" is when he dies) and Yuria (14005520) both ask it, so both were dropped and neither ever stood ready to talk
+    /// (1.0.931 playtest: "I can't talk to the guy who can give 5 levels"). Each check now gets the answer for a full
+    /// count (<see cref="Constant"/>).
+    /// </para>
+    /// </summary>
+    public const int YoelLevels5 = 5;
+
+    /// <summary>How many "Remaining Yoel Level Count" checks got their fixed answer.</summary>
+    public int YoelLevelChecks { get; private set; }
+
+    private (EMEVD.Instruction?, Mapping?) YoelLevels(EMEVD.Instruction ins, bool parameterized)
+    {
+        if (parameterized || _ds3.Get(ins.Bank, ins.ID) is not { } from || from.Args.Count < 3)
+            return (null, null);
+        long Value(int i) => Emedf.Read(ins.ArgData, from.Args[i]);
+        var line = Constant((sbyte)Value(0), Compare(YoelLevels5, (int)Value(1), Value(2)));
+        if (line is not null)
+            YoelLevelChecks++;
+        return (line, null);
+    }
+
     /// <summary>How many friendly phantoms a ported world has: none (Elden Ring's co-op is not DS3's summon signs).</summary>
     public const int SoloPhantoms = 0;
 
@@ -1489,28 +1529,97 @@ public sealed class EventPort
     /// </summary>
     private EMEVD.Instruction? NoHeldWait(EMEVD.Instruction ins, IReadOnlySet<long> paramBytes)
     {
-        if (HeldPlayerAnims is not { Count: > 0 } || !(ins.Bank == 2004 && ins.ID == 14 || ins.Bank == 2003 && ins.ID == 18)
-            || _ds3.Get(ins.Bank, ins.ID) is not { } def)
+        if (!(ins.Bank == 2004 && ins.ID == 14 || ins.Bank == 2003 && ins.ID == 18) || _ds3.Get(ins.Bank, ins.ID) is not { } def)
             return null;
         var entity = def.Args.FirstOrDefault(a => a.Name.StartsWith("Entity ID", StringComparison.Ordinal));
         var anim = def.Args.FirstOrDefault(a => a.Name.Contains("Animation ID", StringComparison.Ordinal));
         var wait = def.Args.FirstOrDefault(a => a.Name.StartsWith("Should Wait For Completion", StringComparison.Ordinal));
-        if (entity is null || anim is null || wait is null || paramBytes.Contains(entity.Offset) || paramBytes.Contains(wait.Offset)
-            || Emedf.Read(ins.ArgData, entity) != Player || Emedf.Read(ins.ArgData, wait) == 0)
+        if (entity is null || anim is null || wait is null || paramBytes.Contains(wait.Offset) || Emedf.Read(ins.ArgData, wait) == 0)
             return null;
-        if (paramBytes.Contains(anim.Offset))
-        {
-            var source = _event?.Parameters.FirstOrDefault(p => p.InstructionIndex == _line && p.TargetStartByte == anim.Offset)?.SourceStartByte;
-            if (source is null || PassedValues(_event!.ID, source.Value) is not { Count: > 0 } passed
-                || !passed.Any(HeldPlayerAnims.Contains) || !passed.All(v => v <= 0 || HeldPlayerAnims.Contains(v)))
-                return null;
-        }
-        else if (!HeldPlayerAnims.Contains(Emedf.Read(ins.ArgData, anim)))
+        bool player = !paramBytes.Contains(entity.Offset) && Emedf.Read(ins.ArgData, entity) == Player;
+        if (player ? !PlayerHeld(ins, anim, paramBytes) : !PersonHeld(ins, entity, anim, paramBytes))
             return null;
         var data = (byte[])ins.ArgData.Clone();
         Emedf.Write(data, wait, 0);
-        HeldWaits++;
+        if (player)
+            HeldWaits++;
+        else
+            HeldPersonWaits++;
         return new EMEVD.Instruction(ins.Bank, ins.ID, data);
+    }
+
+    /// <summary>Whether a line on the player plays a <see cref="HeldPlayerAnims"/> animation (passed in: every start line passes one, or none).</summary>
+    private bool PlayerHeld(EMEVD.Instruction ins, Emedf.Arg anim, IReadOnlySet<long> paramBytes)
+    {
+        if (HeldPlayerAnims is not { Count: > 0 })
+            return false;
+        if (!paramBytes.Contains(anim.Offset))
+            return HeldPlayerAnims.Contains(Emedf.Read(ins.ArgData, anim));
+        var source = SourceOf(anim);
+        return source is not null && PassedValues(_event!.ID, source.Value) is { Count: > 0 } passed
+            && passed.Any(HeldPlayerAnims.Contains) && passed.All(v => v <= 0 || HeldPlayerAnims.Contains(v));
+    }
+
+    /// <summary>
+    /// The DS3 characters' held animations by DS3 entity (<see cref="PeopleHeldAnims.Lookup"/>): a script line that
+    /// waits for a person's animation to end can't wait for one of these (the Fire Keeper's level-up gesture 20000).
+    /// </summary>
+    public Func<long, IReadOnlySet<long>?>? HeldPersonAnims { get; init; }
+
+    /// <summary>How many lines stopped waiting for a person's held animation (<see cref="HeldPersonAnims"/>).</summary>
+    public int HeldPersonWaits { get; private set; }
+
+    /// <summary>The (DS3 entity, animation) pairs whose wait was dropped, for the port log.</summary>
+    public SortedSet<(long Entity, long Anim)> HeldPersonPairs { get; } = [];
+
+    /// <summary>
+    /// Whether a line on a character other than the player plays an animation that character holds. With the entity or
+    /// the animation passed in, every start line of the event is read as one (entity, animation) pair, and each pair
+    /// with an animation must be held: a common event shared with people whose animation ends keeps its wait.
+    /// </summary>
+    private bool PersonHeld(EMEVD.Instruction ins, Emedf.Arg entity, Emedf.Arg anim, IReadOnlySet<long> paramBytes)
+    {
+        if (HeldPersonAnims is null)
+            return false;
+        var pairs = new List<(long Entity, long Anim)>();
+        long? entitySource = paramBytes.Contains(entity.Offset) ? SourceOf(entity) : null;
+        long? animSource = paramBytes.Contains(anim.Offset) ? SourceOf(anim) : null;
+        if (paramBytes.Contains(entity.Offset) && entitySource is null || paramBytes.Contains(anim.Offset) && animSource is null)
+            return false;
+        if (entitySource is null && animSource is null)
+            pairs.Add((Emedf.Read(ins.ArgData, entity), Emedf.Read(ins.ArgData, anim)));
+        else
+            foreach (var args in PassedArgs(_event!.ID))
+            {
+                long Value(long source) => args.Length >= source + 4 ? BitConverter.ToInt32(args, (int)source) : 0;
+                pairs.Add((entitySource is { } es ? Value(es) : Emedf.Read(ins.ArgData, entity), animSource is { } an ? Value(an) : Emedf.Read(ins.ArgData, anim)));
+            }
+        var played = pairs.Where(p => p.Anim > 0).ToList();
+        if (played.Count == 0 || played.Any(p => p.Entity == Player || p.Entity <= 0 || HeldPersonAnims(p.Entity) is not { } held || !held.Contains(p.Anim)))
+            return false;
+        foreach (var p in played)
+            HeldPersonPairs.Add(p);
+        return true;
+    }
+
+    /// <summary>The parameter byte the current line's argument <paramref name="arg"/> takes its value from, or null.</summary>
+    private long? SourceOf(Emedf.Arg arg) =>
+        _event?.Parameters.FirstOrDefault(p => p.InstructionIndex == _line && p.TargetStartByte == arg.Offset)?.SourceStartByte;
+
+    /// <summary>The arguments (after the event ID) of every learned start line of event <paramref name="callee"/>.</summary>
+    public List<byte[]> PassedArgs(long callee)
+    {
+        var rows = new List<byte[]>();
+        foreach (var (script, _) in _learned)
+            foreach (var ins in script.Events.SelectMany(e => e.Instructions))
+            {
+                if (ins.Bank != 2000 || ins.ID is not (0 or 6))
+                    continue;
+                int head = ins.ID == 0 ? 8 : 4;
+                if (ins.ArgData.Length >= head && BitConverter.ToUInt32(ins.ArgData, head - 4) == callee)
+                    rows.Add(ins.ArgData[head..]);
+            }
+        return rows;
     }
 
     /// <summary>
