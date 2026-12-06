@@ -60,6 +60,20 @@ public static class ChrEffectsSelfTest
         sampleBinder.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 400000, @"N:\GR\data\INTERROOT_win64\sfx\ResourceList\f000450100.ffxreslist", [3]));
         var layout = new FxrPort.ChrBinderLayout([(sampleBinder, new DCX.NoCompressionInfo())]);
         var (binder, _) = layout.Create();
+        {
+            var vfxDef = new PARAMDEF { ParamType = "SP_EFFECT_VFX_PARAM_ST", DataVersion = 1, FormatVersion = 203, Unicode = true, Fields = [] };
+            vfxDef.Fields.Add(new PARAMDEF.Field(vfxDef, PARAMDEF.DefType.s32, "midstSfxId"));
+            vfxDef.Fields.Add(new PARAMDEF.Field(vfxDef, PARAMDEF.DefType.f32, "EmissiveIntensityScale"));
+            vfxDef.Fields.Add(new PARAMDEF.Field(vfxDef, PARAMDEF.DefType.f32, "CinderIntensityScale"));
+            var watcherFire = new PARAM.Row(50470, "", vfxDef); // DS3 12240's visual: emissive 3, cinder 1
+            watcherFire["EmissiveIntensityScale"].Value = 3f;
+            watcherFire["CinderIntensityScale"].Value = 1f;
+            var redEye = new PARAM.Row(50471, "", vfxDef); // an effect only (630462 on dummy 199)
+            redEye["midstSfxId"].Value = 630462;
+            Check("ember glow: a DS3 visual that sets emissive/cinder strength lights a [cinder] glow map, an effect-only one doesn't; only [cinder] MTDs are gated",
+                ChrEffects.LightsEmbers(watcherFire) && !ChrEffects.LightsEmbers(redEye)
+                && ChrModel.IsCinder(@"N:\FDP\data\Material\mtd\character\C[ARSN][cinder]_em_Glow.mtd") && !ChrModel.IsCinder(@"C[ARSN]_em_Glow.mtd"));
+        }
         Check("effect binder: a new one is empty and Elden Ring's kinds are known", layout.CanCreate && binder.Files.Count == 0 && layout.Known(".fxr") && layout.Known(".flver"));
         layout.Add(binder, ".ffxreslist", "f800000001.ffxreslist", [9]);
         layout.Add(binder, ".fxr", "f800000001.fxr", [9]);

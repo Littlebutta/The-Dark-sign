@@ -110,6 +110,45 @@ public sealed class ChrEffects
 
     public IReadOnlyDictionary<int, Built> Characters => _built;
 
+    /// <summary>DS3's SpEffectVfxParam (null when not read).</summary>
+    public PARAM? Ds3Vfx { get; set; }
+
+    /// <summary>
+    /// Whether a DS3 character's ember glow maps are lit from the start. DS3 draws a [cinder] material's glow map
+    /// (C[ARSN][cinder]_em_Glow) only at the strength a SpEffect's visual sets (SpEffectVfxParam EmissiveIntensityScale,
+    /// CinderIntensityScale; 0 = dark). The Abyss Watchers' swords (c3040_WP_A_0620_em, the molten blade) light only in
+    /// their second phase, when event 13305814 sets SpEffect 12240 (vfx 50470: emissive 3, cinder 1); the Soul of
+    /// Cinder's row carries 12110 (vfx 50330/50331), so his embers glow from the start. Elden Ring's glow material is
+    /// always lit, so up to 1.0.949 the Watchers fought with molten swords from the first second (Devin, 4 Dec).
+    /// Dark only when DS3's map scripts light it later (an effect they set lights it) and none of the character's own
+    /// NpcParam rows does; lit otherwise, and when DS3's params are not read.
+    /// </summary>
+    public bool CinderLit(int ds3Chr)
+    {
+        if (_ds3Npc is null || _ds3SpEffects is null || Ds3Vfx is null)
+            return true;
+        bool Lights(int id) => id > 0 && _ds3SpEffects[id] is { } sp && sp.Cells.Any(c =>
+            (c.Def.InternalName.StartsWith("EffectVfx", StringComparison.OrdinalIgnoreCase) || c.Def.InternalName.StartsWith("vfxId", StringComparison.OrdinalIgnoreCase))
+            && System.Convert.ToInt32(c.Value) is > 0 and var vfx && Ds3Vfx[vfx] is { } v && LightsEmbers(v));
+        bool gated = false;
+        foreach (var row in _ds3Npc.Rows.Where(r => r.ID / 100 == ds3Chr))
+        {
+            if (row.Cells.Where(c => c.Def.InternalName.StartsWith("spEffectID", StringComparison.OrdinalIgnoreCase))
+                .Any(c => Lights(System.Convert.ToInt32(c.Value))))
+                return true;
+            gated |= _scripts?.Set(row.ID).Any(Lights) == true;
+        }
+        // Lit unless DS3's scripts light it later: with no SpEffect of DS3's found to light it, it stays as before.
+        return !gated;
+    }
+
+    /// <summary>Whether a DS3 SpEffectVfxParam row turns a character's glow maps on (EmissiveIntensityScale or CinderIntensityScale above 0).</summary>
+    public static bool LightsEmbers(PARAM.Row vfx) => vfx.Cells.Any(c =>
+        (c.Def.InternalName.StartsWith("EmissiveIntensityScale", StringComparison.OrdinalIgnoreCase)
+         || c.Def.InternalName.StartsWith("CinderIntensityScale", StringComparison.OrdinalIgnoreCase))
+        && c.Value is float f && f > 0);
+
+
     /// <summary>Files written straight into the mod folder (the sound banks), for the enemy port's manifest.</summary>
     public ConcurrentBag<string> Written { get; } = [];
 
@@ -198,6 +237,8 @@ public sealed class ChrEffects
             var scripts = ScriptEffects.Read(ds3, notes);
             var fx = new ChrEffects(ctx, er, erParams.Get("NpcParam"), ds3Params.Get("NpcParam"), ds3Params.Get("SpEffectParam"),
                 new Ds3EffectRefs(ds3Params, "BehaviorParam", "AtkParam_Npc"), events, new FxrPort.ChrConverter(ds3Fx, er), layout, planned, sounds, swing, sound, scripts);
+            try { fx.Ds3Vfx = ds3Params.Get("SpEffectVfxParam"); }
+            catch (Exception e) when (e is not OutOfMemoryException) { notes.Add($"DS3 SpEffectVfxParam not read ({ChrPort.Describe(e)}): ember glow maps stay lit"); }
             foreach (var g in erEvents.Where(e => e.Group is not null).GroupBy(e => e.Type))
                 fx.Groups[g.Key] = g.First().Group!;
             foreach (var g in erEvents.GroupBy(e => e.Type))

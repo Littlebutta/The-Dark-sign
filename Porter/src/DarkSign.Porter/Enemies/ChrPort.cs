@@ -1724,7 +1724,9 @@ public static partial class ChrPort
         var ds3Mtds = ChrBlend.Ds3Mtds(ds3);
         bool seeThroughWanted = flver.Materials.Any(m => ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var draw) && draw.Blended);
         var made = ChrModel.Convert(flver, templateFlver, x, n, name => areas.GetValueOrDefault(name), glowing > 0 ? ChrGlow.Find(er) : null, rename,
-            ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null);
+            ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null, fx?.CinderLit(x) ?? true);
+        if (ChrModel.CinderDark > 0)
+            notes.Add($"{ChrModel.CinderDark} ember glow maps left dark: DS3 lights them only through a SpEffect this character doesn't start with");
         if (ChrModel.HairCutOut > 0)
             notes.Add($"{ChrModel.HairCutOut} hair/edge DS3 materials cut out by alpha (their MTD, shader or colour texture is hair, no g_AlphaRef)");
         if (ChrModel.SeeThrough > 0 || ChrModel.SeeThroughSolid > 0)
