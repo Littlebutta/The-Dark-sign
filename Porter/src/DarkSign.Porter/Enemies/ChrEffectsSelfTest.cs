@@ -156,6 +156,13 @@ public static class ChrEffectsSelfTest
         sp.BindVisuals(bound);
         Check("enemy SpEffects: an effect that only shows something is ported with its visual row, which names the converted effect",
             lantern == 700_011_900 && lanternVfx > 0 && erVfx[lanternVfx] is { } vfxRow && ParamDefaults.Int(vfxRow, "midstSfxId") == 800_000_500);
+        // Sister Friede's phase-2 revival (DS3 13132: state 143, nothing else); a DS3-only state stays out.
+        Add(ds3Sp, 13132, "Sister Friede Ressurection Effect", ("stateInfo", 143), ("maxHpRate", 1f), ("physDefRate", 1f));
+        Add(ds3Sp, 13133, "state only DS3 has", ("stateInfo", 334), ("changeHpPoint", 5), ("maxHpRate", 1f), ("physDefRate", 1f));
+        int revive = sp.Port(13132), other = sp.Port(13133);
+        Check("enemy SpEffects: a revival (state 143) is ported with its state even when it has nothing else; other DS3 states stay out",
+            revive == 700_013_132 && ParamDefaults.Int(erSp[revive]!, "stateInfo") == 143
+            && other == 700_013_133 && ParamDefaults.Int(erSp[other]!, "stateInfo") == 0);
         // Weapon effects (no Elden Ring row to start from): 1.0.353, a blank row put every damage multiplier at 0.
         var weaponErSp = Param([.. erFields.Distinct().Select(f => (f, TypeOf(f))), ("iconId", S32), ("erOnly", U8), ("defPlayerDmgCorrectRate_Physics", F32)]);
         for (int i = 0; i < 3; i++)
