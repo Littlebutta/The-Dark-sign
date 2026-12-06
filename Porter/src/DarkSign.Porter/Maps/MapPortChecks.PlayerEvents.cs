@@ -16,6 +16,7 @@ public static partial class MapPortChecks
         yield return ("player event animations: DS3's events come over where both games read them alike; SpEffects move to their ported rows; sounds stay out", PlayerEventEvents);
         yield return ("player event animations: new events are added at the end of the game's event name list, the rest left byte for byte (unlisted events never start their state, 1.0.739 no kneel)", PlayerEventNameList);
         yield return ("player event animations: a script line doesn't wait for an animation that ends in a held pose (the kneel 90250 -> loop 90270; 1.0.839 stayed kneeling)", PlayerEventHeldWaits);
+        yield return ("people's event animations: a script line doesn't wait for a person's animation that ends in a held pose (the Fire Keeper's gesture 20000 -> loop 30000; 1.0.949 stayed in it)", PeopleHeldWaits);
         yield return ("player event animations: each animation gets a state cloned from the Elden Ring state that runs DS3's script, with DS3's ending and hand-over", PlayerEventStates);
     }
 
@@ -257,6 +258,61 @@ public static partial class MapPortChecks
         Expect(Wait(k[3], play) == 1, "another character's animation still waits");
         Expect(Wait(events.First(e => e.ID == 20006009).Instructions[0], rotate) == 1, "an event also passed a one-shot keeps its wait");
         Expect(port.HeldWaits == 2, $"{port.HeldWaits} waits dropped");
+    }
+
+    private static void PeopleHeldWaits()
+    {
+        // DS3's c1400 (the Fire Keeper), read 2026-12-06: 20000 hands over to the loop 30000 in her behaviour script
+        // (Event20000_onUpdate fires W_Event30000 when it ends), 20001 to the one-shot 20009, which ends in idle.
+        Ds3BehaviorGraph.State S(int id, int end, bool looping, params int[] next) =>
+            new($"Event{id}", id >= 30000 ? "EventLoop_SM" : "EventSingle_SM", id, end, looping, next.Select(n => ($"Event{id}_to_Event{n}", n)).ToList());
+        var states = new[] { S(20000, 3, false), S(30000, 2, true), S(20001, 3, false), S(20009, 3, false), S(20002, 0, false, 30000), S(20003, 3, false) }
+            .ToDictionary(s => s.AnimId);
+        var script = BehaviourScript.Read(Enemies.EventChains.Synthetic(
+            ("Event20000_onUpdate", ["EventCommonFunction", "TRUE", "env", "Fire", "W_Event30000"]),
+            ("Event20001_onUpdate", ["EventCommonFunction", "TRUE", "env", "Fire", "W_Event20009"]),
+            ("Event20009_onUpdate", ["EventCommonFunction", "TRUE", "env", "Fire", "W_Idle"]),
+            ("Event30000_onUpdate", ["EventCommonFunction", "TRUE"]))).Named();
+        var held = PeopleHeldAnims.Held(states, script);
+        Expect(held.SetEquals([20000, 30000, 20002]), $"held: {string.Join(" ", held.Order())} (20000 -> loop 30000 by script, 20002 by graph; 20001 -> 20009 -> idle not held)");
+
+        // 20006006 line 8 as DS3 wrote it: Rotate Character(X0, player, X12, wait), the person and animation passed in.
+        var defs = Emedf.Parse(Ds3RotateDefs);
+        var common = new EMEVD(EMEVD.Game.DarkSouls3);
+        var gesture = new EMEVD.Event(20006006, EMEVD.Event.RestBehaviorType.Default);
+        gesture.Instructions.Add(RunEvents.Make(2004, 14, 0, 10000, 0, (byte)1));
+        gesture.Parameters.Add(new EMEVD.Parameter(0, 0, 0, 4));
+        gesture.Parameters.Add(new EMEVD.Parameter(0, 8, 12, 4));
+        gesture.Instructions.Add(RunEvents.Make(2003, 18, 4000700, 20000, (byte)0, (byte)1, (byte)0, (byte)0, 1f));
+        gesture.Instructions.Add(RunEvents.Make(2003, 18, 4000700, 20001, (byte)0, (byte)1, (byte)0, (byte)0, 1f));
+        gesture.Instructions.Add(RunEvents.Make(2003, 18, 4000999, 20000, (byte)0, (byte)1, (byte)0, (byte)0, 1f));
+        common.Events.Add(gesture);
+        var mixed = new EMEVD.Event(20006008, EMEVD.Event.RestBehaviorType.Default);
+        mixed.Instructions.Add(RunEvents.Make(2004, 14, 0, 10000, 0, (byte)1));
+        mixed.Parameters.Add(new EMEVD.Parameter(0, 0, 0, 4));
+        mixed.Parameters.Add(new EMEVD.Parameter(0, 8, 4, 4));
+        common.Events.Add(mixed);
+        var map = new EMEVD(EMEVD.Game.DarkSouls3);
+        var start = new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default);
+        start.Instructions.Add(RunEvents.Make(2000, 6, 20006006, 4000700, 74000136, 74000138, 20000, 20001, 1, 0));
+        start.Instructions.Add(RunEvents.Make(2000, 6, 20006008, 4000700, 20000));
+        start.Instructions.Add(RunEvents.Make(2000, 6, 20006008, 4000700, 20001));
+        map.Events.Add(start);
+        var keeper = (IReadOnlySet<long>)held;
+        var port = new EventPort(defs, defs, [(Ds3Id, ErId)], new FlagMap()) { HeldPersonAnims = e => e == 4000700 ? keeper : null };
+        port.Learn(common, common: true);
+        port.Learn(map);
+        var events = port.Convert(common, EMEVD.Game.DarkSouls3, id => id).Events;
+        var rotate = defs.Get(2004, 14)!;
+        var play = defs.Get(2003, 18)!;
+        long Wait(EMEVD.Instruction ins, Emedf.Instr def) => Emedf.Read(ins.ArgData, def.Args.First(a => a.Name == "Should Wait For Completion"));
+        var g = events.First(e => e.ID == 20006006).Instructions;
+        Expect(Wait(g[0], rotate) == 0, "the Fire Keeper's gesture (passed in: 4000700 playing 20000, held) no longer waits, so the event reaches her closing 20001");
+        Expect(Wait(g[1], play) == 0, "a literal person + held animation doesn't wait");
+        Expect(Wait(g[2], play) == 1, "her closing 20001 (ends in idle) still waits");
+        Expect(Wait(g[3], play) == 1, "a person no map places keeps the wait");
+        Expect(Wait(events.First(e => e.ID == 20006008).Instructions[0], rotate) == 1, "an event also passed an animation that ends keeps its wait");
+        Expect(port.HeldPersonWaits == 2 && port.HeldWaits == 0, $"{port.HeldPersonWaits} person waits dropped, {port.HeldWaits} player");
     }
 
     private static void PlayerEventPlan()
