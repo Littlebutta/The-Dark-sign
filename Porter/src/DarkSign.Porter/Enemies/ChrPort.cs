@@ -1898,7 +1898,11 @@ public static partial class ChrPort
             if (ds3Cloth is not null)
                 try
                 {
-                    var moved = ClothBones.Reparent(skeleton, ClothBones.Read(ds3Cloth));
+                    var cloths = ClothBones.Read(ds3Cloth);
+                    var tracked = ClothBones.Tracked(ds3Hkx.Values, ds3Skeleton.Names, cloths.SelectMany(c => c.Driven));
+                    var moved = ClothBones.Reparent(skeleton, cloths, tracked);
+                    if (tracked.Count > 0)
+                        notes.Add($"cloth bones: {tracked.Count} DS3's animations also move stay on their DS3 parent ({string.Join(", ", tracked.Order(StringComparer.Ordinal).Take(6))}{(tracked.Count > 6 ? ", ..." : "")})");
                     if (moved.Count > 0)
                         notes.Add($"cloth bones: {moved.Count} pieces DS3's cloth moves now ride on their body bone ({string.Join(", ", moved.Take(8).Select(m => $"{m.Bone} -> {m.To}"))}{(moved.Count > 8 ? ", ..." : "")})");
                 }

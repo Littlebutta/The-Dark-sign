@@ -53,7 +53,10 @@ public sealed class BulletPort
     [
         ("homingStopRange", "hormingStopRange"), ("homingOffsetRange", "hormingOffsetRange"),
         ("magicDamageDamp", "spelDamageDamp"), ("prevVellocityDirRate", "prevVelocityDirRate"),
-        ("IsUseShardHitList", "isUseSharedHitList"), ("IsInheritEffectToChild", "isInheritSfxToChild"),
+        ("IsUseShardHitList", "isUseSharedHitList"),
+        // Three flags Paramdex's DS3 def names after a guess at another bit: matched by place in the struct, not by
+        // name (see the note under Shared).
+        ("IsInheritLifeToChild", "isInheritSfxToChild"), ("IsPosHitBullet", "isInheritSpeedToChild"), ("IsLockModule", "isEnableAutoHoming"),
         ("bulletHitType0", "bulletSfxDeleteType_byHit"), ("bulletHitType1", "bulletSfxDeleteType_byLifeDead"),
         ("SpHomingYAngle", "targetYOffsetRange"), ("rand_ShootAngleXZ", "shootAngleYMaxRandom"), ("rand_ShootANgleY", "shootAngleXMaxRandom"),
         ("bulletEmitter_ShootInterval0", "intervalCreateTimeMin"), ("bulletEmitter_InitInterval", "intervalCreateTimeMax"),
@@ -71,8 +74,23 @@ public sealed class BulletPort
         "damageDamp", "fireDamageDamp", "thunderDamageDamp", "staminaDamp", "knockbackDamp", "shootAngleXZ", "lockShootLimitAng",
         "atkAttribute", "spAttribute", "Material_AttackType", "Material_AttackMaterial", "launchConditionType",
         "isAttackSFX", "isEndlessHit", "isPenetrateMap", "isHitBothTeam", "isUseMultiDmyPolyIfPlace", "isHitForceMagic",
-        "isIgnoreSfxIfHitWater", "isIgnoreMoveStateIfHitWater", "isHitDarkForceMagic", "isInheritSpeedToChild", "darkDamageDamp",
+        "isIgnoreSfxIfHitWater", "isIgnoreMoveStateIfHitWater", "isHitDarkForceMagic", "darkDamageDamp",
     ];
+
+    // Why three of DS3's flags go to Elden Ring fields of another name (2026-12-07). Paramdex's DS3
+    // names are community guesses; Elden Ring's are FromSoftware's own, and the struct is DS3's with fields added.
+    // Up to 1.0.967 the port matched these flags by name: DS3's "IsInheritSpeedToChild" (byte 0x9C bit 3) went to
+    // Elden Ring's isInheritSpeedToChild (0xC3 bit 0) and "IsInheritEffectToChild" (0x9C bit 2) to
+    // isInheritSfxToChild (0x9C bit 7). Neither DS3 bit is set on any of DS3's 2,694 bullets (Elden Ring's two bits
+    // there are dmgCalcSide, set on none of its 6,953), so no ported bullet ever passed its speed or its effect on to
+    // the bullet it turns into. The bits at Elden Ring's places are set in DS3 and read as the same thing:
+    // 0x9C bit 7 ("IsInheritLifeToChild") on 27 DS3 bullets, 24 of them with a follow-up (isInheritSfxToChild:
+    // 247 of 286 Elden Ring bullets have one); 0xC3 bit 0 ("IsPosHitBullet") on 32, 18 with a follow-up
+    // (isInheritSpeedToChild: 146 of 157); 0x9C bit 4 ("IsLockModule") on 100, 56 of them homing
+    // (isEnableAutoHoming: 289 of 446 homing). Slave Knight Gael's red skulls (DS3 6200900/6200920) set the first
+    // two: each skull turns into one that homes (25 degrees, DS3 6200901) and should carry on from the parent's
+    // flight; in game only a few skulls tracked the player (Devin, 1.0.967). That the missing speed is the reason
+    // is an inference from the params, not seen in game.
 
     private static readonly (string Ds3, string Er)[] EffectFields =
         [("sfxIdBullet", "sfxId_Bullet"), ("sfxIdHit", "sfxId_Hit"), ("sfxIdFlick", "sfxId_Flick")];

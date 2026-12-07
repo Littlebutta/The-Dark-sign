@@ -21,6 +21,11 @@ namespace DarkSign.Porter.Enemies;
 /// clavicles and upper arms) that rests nearest to it, keeping its rest place. The piece then moves rigidly with that
 /// bone instead of swinging, but stays on the body. Bones below a moved bone keep their parent. Reading the cloth file
 /// uses Smithbox's HKX2 (MIT).
+///
+/// A bone DS3's animations have a track for stays where it is: those tracks are local to its DS3 parent, so under
+/// another bone they turn it wrong. Gael's cape and wings (L_mant/R_mant and their chains, under Spine2) are driven by
+/// his cloth but also tracked in 67 of his clips (up to 131.7 degrees from rest); moved under the opposite clavicle,
+/// his phase 2 wings grew out of his chest (1.0.913 playtest, 2026-12-07).
 /// </summary>
 public static class ClothBones
 {
@@ -54,7 +59,8 @@ public static class ClothBones
     /// nearest bone its cloth is skinned to, keeping its rest place. Only moves under a bone earlier in the list
     /// (Havok wants parents first).
     /// </summary>
-    public static List<Move> Reparent(hkaSkeleton skeleton, IEnumerable<(string Cloth, HashSet<string> Driven, List<string> Skin)> cloths)
+    /// <param name="tracked">Bones some DS3 animation has a track for (<see cref="Tracked"/>): never moved.</param>
+    public static List<Move> Reparent(hkaSkeleton skeleton, IEnumerable<(string Cloth, HashSet<string> Driven, List<string> Skin)> cloths, ISet<string>? tracked = null)
     {
         var index = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (int b = 0; b < skeleton.m_bones.Count; b++)
@@ -71,6 +77,8 @@ public static class ClothBones
                 int b = index[name], parent = skeleton.m_parentIndices[b];
                 if (parent >= 0 && driven.Contains(skeleton.m_bones[parent].m_name ?? ""))
                     continue; // follows its driven parent
+                if (tracked?.Contains(name) == true)
+                    continue; // DS3's animations move it relative to its own parent
                 var at = world[b].Translation;
                 int to = candidates.Where(c => c < b).OrderBy(c => (world[c].Translation - at).Length()).DefaultIfEmpty(-1).First();
                 if (to < 0 || to == parent)
@@ -88,6 +96,39 @@ public static class ClothBones
             }
         }
         return moves;
+    }
+
+    /// <summary>
+    /// Which of <paramref name="wanted"/> some DS3 clip (spline-compressed or interleaved, any blend) has a transform
+    /// track for. Reads only each clip's binding; stops once all are found.
+    /// </summary>
+    public static HashSet<string> Tracked(IEnumerable<byte[]> ds3Clips, IReadOnlyList<string> ds3Names, IEnumerable<string> wanted)
+    {
+        var left = wanted.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var boneOf = ds3Names.Select((n, i) => (n, i)).Where(x => left.Contains(x.n)).ToDictionary(x => x.i, x => x.n);
+        if (boneOf.Count == 0)
+            return found;
+        foreach (var bytes in ds3Clips)
+        {
+            if (found.Count == boneOf.Count)
+                break;
+            try
+            {
+                var hkx = SoulsAssetPipeline.Animation.HKX.Read(bytes, SoulsAssetPipeline.Animation.HKX.HKXVariation.HKXDS3, false);
+                int tracks = hkx.DataSection.Objects.OfType<SoulsAssetPipeline.Animation.HKX.HKASplineCompressedAnimation>().FirstOrDefault()?.TransformTrackCount
+                             ?? hkx.DataSection.Objects.OfType<SoulsAssetPipeline.Animation.HKX.HKAInterleavedUncompressedAnimation>().FirstOrDefault()?.TransformTrackCount ?? 0;
+                var binding = hkx.DataSection.Objects.OfType<SoulsAssetPipeline.Animation.HKX.HKAAnimationBinding>().FirstOrDefault();
+                for (int t = 0; t < tracks; t++)
+                {
+                    int bone = binding is not null && binding.TransformTrackToBoneIndices.Size > 0 ? binding.TransformTrackToBoneIndices[t].data : t;
+                    if (boneOf.TryGetValue(bone, out var name))
+                        found.Add(name);
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { }
+        }
+        return found;
     }
 
     public static Matrix4x4[] World(hkaSkeleton s)

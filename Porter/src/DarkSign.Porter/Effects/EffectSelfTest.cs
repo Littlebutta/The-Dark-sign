@@ -125,16 +125,20 @@ public static class EffectSelfTest
         var ds3Bullets = Param(("atkBullet_Id", S32), ("sfxIdBullet", S32), ("sfxIdHit", S32), ("sfxIdFlick", S32), ("life", F32), ("hitBulletId", S32),
             ("spEffectId0", S32), ("shootAngleXZ", U8), ("isPenetrate", U8), ("FollowType0", U8), ("FollowType1", U8), ("FollowType2", U8),
             ("EmittePosType0", U8), ("EmittePosType1", U8), ("EmittePosType2", U8), ("IsAttackSfx", U8), ("bulletEmitter_bulletId", S32),
-            ("bulletEmitter_ShootInterval0", F32), ("magicDamageDamp", U8), ("spEffectIdForShooter", S32));
+            ("bulletEmitter_ShootInterval0", F32), ("magicDamageDamp", U8), ("spEffectIdForShooter", S32),
+            ("IsInheritEffectToChild", U8), ("IsInheritSpeedToChild", U8), ("IsLockModule", U8), ("IsInheritLifeToChild", U8), ("IsPosHitBullet", U8));
         var erBullets = Param(("atkId_Bullet", S32), ("sfxId_Bullet", S32), ("sfxId_Hit", S32), ("sfxId_Flick", S32), ("life", F32), ("HitBulletID", S32),
             ("spEffectId0", S32), ("shootAngleXZ", S8), ("isPenetrateChr", U8), ("isPenetrateObj", U8), ("FollowType", U8), ("EmittePosType", U8),
             ("isAttackSFX", U8), ("intervalCreateBulletId", S32), ("intervalCreateTimeMin", F32), ("spelDamageDamp", S8), ("spEffectIDForShooter", S32),
-            ("seId_Bullet1", S32), ("assetNo_Hit", S32), ("spBulletDistUpRate", F32));
+            ("seId_Bullet1", S32), ("assetNo_Hit", S32), ("spBulletDistUpRate", F32),
+            ("isInheritSfxToChild", U8), ("isInheritSpeedToChild", U8), ("isEnableAutoHoming", U8));
         for (int i = 0; i < 3; i++)
             Add(erBullets, 1 + i, ("atkId_Bullet", 1), ("life", 3f), ("isPenetrateChr", 1), ("isPenetrateObj", 1), ("spBulletDistUpRate", 1f), ("seId_Bullet1", 123), ("assetNo_Hit", 9));
         Add(ds3Bullets, 100063200, ("atkBullet_Id", 2513106), ("sfxIdBullet", 440034), ("sfxIdHit", 440033), ("life", 0.3f), ("hitBulletId", 100063201),
-            ("shootAngleXZ", 226), ("EmittePosType1", 1), ("FollowType0", 1), ("FollowType2", 1), ("IsAttackSfx", 1), ("magicDamageDamp", 50), ("spEffectId0", 6904));
-        Add(ds3Bullets, 100063201, ("sfxIdHit", 440033), ("hitBulletId", 100063200), ("bulletEmitter_bulletId", 100063201), ("bulletEmitter_ShootInterval0", 0.06f), ("isPenetrate", 1));
+            ("shootAngleXZ", 226), ("EmittePosType1", 1), ("FollowType0", 1), ("FollowType2", 1), ("IsAttackSfx", 1), ("magicDamageDamp", 50), ("spEffectId0", 6904),
+            ("IsInheritLifeToChild", 1), ("IsPosHitBullet", 1), ("IsLockModule", 1));
+        Add(ds3Bullets, 100063201, ("sfxIdHit", 440033), ("hitBulletId", 100063200), ("bulletEmitter_bulletId", 100063201), ("bulletEmitter_ShootInterval0", 0.06f), ("isPenetrate", 1),
+            ("IsInheritEffectToChild", 1), ("IsInheritSpeedToChild", 1));
         var attacks = new List<int>();
         var bullets = new BulletPort(erBullets, ds3Bullets, null, id => { attacks.Add(id); return id + 7; });
         int wave = bullets.Port(100063200);
@@ -147,6 +151,9 @@ public static class EffectSelfTest
         Check(Convert.ToSingle(w["life"].Value) == 0.3f && Convert.ToSingle(w["spBulletDistUpRate"].Value) == 1f, "bullets: DS3's values over Elden Ring's usual values for Elden Ring-only fields");
         Check(ParamDefaults.Int(w, "shootAngleXZ") == -30 && ParamDefaults.Int(w, "spelDamageDamp") == 50, "bullets: unsigned DS3 bytes read as Elden Ring's signed ones (226 = -30), renamed fields copied");
         Check(ParamDefaults.Int(w, "FollowType") == 5 && ParamDefaults.Int(w, "EmittePosType") == 2 && ParamDefaults.Int(w, "isAttackSFX") == 1, "bullets: DS3's one-bit fields regrouped into Elden Ring's numbers");
+        Check(ParamDefaults.Int(w, "isInheritSfxToChild") == 1 && ParamDefaults.Int(w, "isInheritSpeedToChild") == 1 && ParamDefaults.Int(w, "isEnableAutoHoming") == 1
+              && ParamDefaults.Int(h, "isInheritSfxToChild") == 0 && ParamDefaults.Int(h, "isInheritSpeedToChild") == 0,
+            "bullets: DS3's inherit-effect, inherit-speed and auto-homing bits go by place in the struct, not by Paramdex's guessed names");
         Check(ParamDefaults.Int(w, "isPenetrateChr") == 0 && ParamDefaults.Int(h, "isPenetrateChr") == 1 && ParamDefaults.Int(h, "isPenetrateObj") == 1, "bullets: DS3's penetrate byte sets both Elden Ring bits");
         Check(ParamDefaults.Int(w, "seId_Bullet1") == -1 && ParamDefaults.Int(w, "assetNo_Hit") == -1 && ParamDefaults.Int(w, "spEffectId0") == -1 && ParamDefaults.Int(w, "spEffectIDForShooter") == -1,
             "bullets: sounds, objects and unported SpEffects cleared, never DS3 numbers");
