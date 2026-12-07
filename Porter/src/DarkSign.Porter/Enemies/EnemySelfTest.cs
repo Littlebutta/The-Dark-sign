@@ -946,6 +946,19 @@ public static class EnemySelfTest
             Check($"cloth bones: a piece DS3's cloth moves rides on the nearest earlier bone its cloth is skinned to, rest place kept, its child follows it ({string.Join(", ", moved.Select(m => m.Bone + "->" + m.To))})",
                 moved.Count == 1 && moved[0].Bone == "XXX_pad" && moved[0].To == "Arm" && sk.m_parentIndices[4] == 2 && sk.m_parentIndices[5] == 4
                 && Enumerable.Range(0, before.Length).All(i => (before[i].Translation - after[i].Translation).Length() < 1e-5f));
+            // Gael's cape: a bone DS3's animations track keeps its DS3 parent (its tracks are local to it).
+            var sk2 = new HKLib.hk2018.hkaSkeleton();
+            foreach (var (name, parent, x, y) in new[] { ("Master", -1, 0f, 0f), ("Clav", 0, 0.2f, 2.5f), ("Spine2", 0, 0f, 2.2f), ("L_mant", 2, -0.2f, 2.4f) })
+            {
+                sk2.m_bones.Add(new HKLib.hk2018.hkaBone { m_name = name });
+                sk2.m_parentIndices.Add((short)parent);
+                sk2.m_referencePose.Add(new HKLib.hk2018.hkQsTransform { m_translation = new System.Numerics.Vector4(x, y, 0, 0), m_rotation = System.Numerics.Quaternion.Identity, m_scale = System.Numerics.Vector4.One });
+            }
+            var drivenMant = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "L_mant" };
+            var keptMoves = ClothBones.Reparent(sk2, [("cape", drivenMant, ["Clav"])], new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "L_mant" });
+            var freeMoves = ClothBones.Reparent(sk2, [("cape", drivenMant, ["Clav"])]);
+            Check("cloth bones: a bone DS3's animations track stays on its DS3 parent; untracked it would move",
+                keptMoves.Count == 0 && freeMoves.Count == 1 && freeMoves[0].To == "Clav");
         }
         Check("hit shapes: Elden Ring's hkxpwv part flags (trunk 0x80, calves and feet 0x20, arms and head 0x10)",
             ChrHitShapes.PartFlag("Collidable_Bip001 Spine001") == 0x80 && ChrHitShapes.PartFlag("Collidable_Bip001 L Calf001") == 0x20
