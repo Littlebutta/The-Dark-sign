@@ -303,14 +303,26 @@ public static class MapConnectDisplay
         // Shells: big own pieces DS3 hides from collisions standing mostly inside them.
         var shells = maps.ToDictionary(m => m.Ds3, m => FindShells(m, display));
 
-        // Border classes: the own pieces each doorway collision hides, numbered across all maps. Room collisions (a
-        // backdrop is drawn from them) hide every own piece DS3 hides there, and share the same bits.
+        // Maps that can be loaded together: a map, the maps its doorways open onto, and theirs (standing in a
+        // neighbour, both of its neighbours can be loaded). Two such maps never share a border, room or shell bit.
+        var near = ids.ToDictionary(m => m, m =>
+        {
+            var set = new HashSet<MapId>(joined[m]);
+            foreach (var j in joined[m])
+                set.UnionWith(joined[j]);
+            set.Remove(m);
+            return set;
+        });
+
+        // Border classes: the own pieces each doorway collision hides. Room collisions (a backdrop is drawn from them)
+        // hide every own piece DS3 hides there, and share the same pool. Numbered per map: maps never loaded together
+        // reuse the same bits (up to 1.0.96x one pool of 96 served all maps, and 1.0.961 ran out), rooms first.
         var borderBits = new Dictionary<(MapId, string), int>();
         var classes = new Dictionary<(MapId, string), HashSet<string>>();
-        var classIds = new List<(MapId Map, HashSet<string> Hidden)>();
-        var roomClasses = new HashSet<int>();
+        var roomClasses = new HashSet<(MapId, int)>();
         var rooms = new HashSet<(MapId, string)>();
-        int borderDropped = 0;
+        var mapClasses = ids.ToDictionary(m => m, _ => new List<(HashSet<string> Hidden, bool Room)>());
+        var asked = new List<(MapId Map, string Collision, int Class, bool Room)>();
         foreach (var m in maps)
         {
             var draws = m.Msb.Parts.MapPieces.ToDictionary(p => p.Name, p => p.DrawGroups, StringComparer.Ordinal);
@@ -335,29 +347,59 @@ public static class MapConnectDisplay
                             hide.Add(p.Name);
                 if (hide.Count == 0)
                     continue;
-                int index = classIds.FindIndex(k => k.Map == m.Ds3 && k.Hidden.SetEquals(hide));
+                var mine = mapClasses[m.Ds3];
+                int index = mine.FindIndex(k => k.Hidden.SetEquals(hide));
                 if (index < 0)
                 {
-                    if (classIds.Count >= BorderWords * 32)
-                    {
-                        borderDropped++;
-                        continue;
-                    }
-                    classIds.Add((m.Ds3, hide));
-                    index = classIds.Count - 1;
+                    mine.Add((hide, room));
+                    index = mine.Count - 1;
                 }
-                borderBits[(m.Ds3, c.Name)] = BorderFirstWord * 32 + index;
-                classes[(m.Ds3, c.Name)] = hide;
-                if (room)
+                else if (room)
+                    mine[index] = (mine[index].Hidden, true);
+                asked.Add((m.Ds3, c.Name, index, room));
+            }
+        }
+        var classBits = new Dictionary<(MapId, int), int>();
+        var mapBorderBits = ids.ToDictionary(m => m, _ => new HashSet<int>());
+        int classesDropped = 0;
+        foreach (var m in maps)
+        {
+            var taken = near[m.Ds3].SelectMany(n => mapBorderBits[n]).ToHashSet();
+            var order = mapClasses[m.Ds3].Select((k, i) => (k.Room, i)).OrderByDescending(k => k.Room).ThenBy(k => k.i);
+            int next = 0;
+            foreach (var (_, i) in order)
+            {
+                while (next < BorderWords * 32 && taken.Contains(BorderFirstWord * 32 + next))
+                    next++;
+                if (next >= BorderWords * 32)
                 {
-                    roomClasses.Add(BorderFirstWord * 32 + index);
-                    rooms.Add((m.Ds3, c.Name));
+                    classesDropped++;
+                    continue;
                 }
+                int bit = BorderFirstWord * 32 + next++;
+                classBits[(m.Ds3, i)] = bit;
+                mapBorderBits[m.Ds3].Add(bit);
+            }
+        }
+        int borderDropped = 0;
+        foreach (var (map, collision, index, room) in asked)
+        {
+            if (!classBits.TryGetValue((map, index), out var bit))
+            {
+                borderDropped++;
+                continue;
+            }
+            borderBits[(map, collision)] = bit;
+            classes[(map, collision)] = mapClasses[map][index].Hidden;
+            if (room)
+            {
+                roomClasses.Add((map, bit));
+                rooms.Add((map, collision));
             }
         }
         if (borderDropped > 0)
-            notes.Add($"{borderDropped} doorway or room collisions had more hidden sets than the {BorderWords * 32} border bits; they hide nothing of their own map"
-                      + " (a backdrop is not drawn from such a room)");
+            notes.Add($"{borderDropped} doorway or room collisions ({classesDropped} hidden sets) found no free border bit among the {BorderWords * 32} "
+                      + "their map and the maps loaded with it share; they hide nothing of their own map (a backdrop is not drawn from such a room)");
 
         // Shell bits: each shell's class is the collisions it hides from: those found by FindShells and every
         // doorway or room collision whose border class hides it. A shell carries no own and no border bit, only its
@@ -389,7 +431,7 @@ public static class MapConnectDisplay
                 .OrderByDescending(c => c.Pieces.Sum(p => volume.GetValueOrDefault(p)))
                 .ThenBy(c => c.Pieces[0], StringComparer.Ordinal)
                 .ToList();
-            var taken = joined[m.Ds3].Where(shellBits.ContainsKey).SelectMany(j => shellBits[j].Select(b => b.Bit)).ToHashSet();
+            var taken = near[m.Ds3].Where(shellBits.ContainsKey).SelectMany(j => shellBits[j].Select(b => b.Bit)).ToHashSet();
             var mine = new List<(int, HashSet<string>, List<string>)>();
             int next = shellTop;
             foreach (var (collisions, pieces) in shellClasses)
@@ -458,7 +500,7 @@ public static class MapConnectDisplay
                 else if (!backdrop)
                     SetBit(g, OwnWord * 32 + own);
                 foreach (var (bit, hidden) in myBorders)
-                    if (si < 0 && !hidden.Contains(p.Name) && (!backdrop || roomClasses.Contains(bit)))
+                    if (si < 0 && !hidden.Contains(p.Name) && (!backdrop || roomClasses.Contains((m.Ds3, bit))))
                         SetBit(g, bit);
                 for (int i = 0; i < lists.Count; i++)
                     if (Empty(p.DrawGroups) || Meet(p.DrawGroups, lists[i]))
@@ -503,7 +545,9 @@ public static class MapConnectDisplay
                 plan.ConnectDisplay[c.Name] = g;
             }
         }
-        notes.Add($"over a neighbour's floor where DS3 never shows them: {overNeighbour.Count} pieces; border bits used {classIds.Count} of {BorderWords * 32} "
+        notes.Add($"over a neighbour's floor where DS3 never shows them: {overNeighbour.Count} pieces; border and room classes {mapClasses.Sum(k => k.Value.Count)} on "
+                  + $"{mapClasses.Count(k => k.Value.Count > 0)} maps, bits reused across maps never loaded together, at most "
+                  + $"{(ids.Count == 0 ? 0 : ids.Max(m => mapBorderBits[m].Concat(near[m].SelectMany(n => mapBorderBits[n])).Distinct().Count()))} of {BorderWords * 32} in use around one map "
                   + $"({roomClasses.Count} by {rooms.Count} room collisions around {maps.Sum(m => m.Backdrops.Count)} backdrops)");
         return new Plan(plans, notes);
     }

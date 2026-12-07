@@ -11,6 +11,7 @@ public static partial class MapPortChecks
         yield return ("neighbour copies: a map's low-detail copy of a joined neighbour becomes an asset hidden while that neighbour is loaded (Lothric Castle black slab)", NeighbourCopies);
         yield return ("rooms: a far view standing around every collision that shows it (Midir's arena walls) is kept and drawn only there, and the room shows only what DS3 shows from it", Backdrops);
         yield return ("shells: a big piece DS3 hides from a collision standing inside it (Grand Archives entrance hall walls) hides there and is drawn everywhere else", Shells);
+        yield return ("rooms: border and room bits are numbered per map; maps never loaded together reuse them, maps up to two doorways apart never share one", RoomBitReuse);
         yield return ("floor copies: a DS3 filter-24 copy lying on a doorway gets that doorway's display and connect (Catacombs tunnel after the Abyss Watchers)", FloorCopies);
     }
 
@@ -437,7 +438,7 @@ public static partial class MapPortChecks
         var jp = joinedPlan.Maps[MapId.Parse("m38_13_00_00")];
         Expect(!MapConnectDisplay.Drawn(jp.PieceDraw["m103010_1000"], jp.CollisionDisplay["h000030"]) && MapConnectDisplay.Drawn(jp.PieceDraw["m103010_1000"], jp.CollisionDisplay["h000100"]),
             "with a doorway on the hall the shell still hides there and shows from the courtyard");
-        Expect(joinedPlan.Notes.Any(n => n.Contains("border bits used 0 of")), "the shell takes no border bit: " + string.Join(" | ", joinedPlan.Notes));
+        Expect(joinedPlan.Notes.Any(n => n.Contains("border and room classes 0 on")), "the shell takes no border bit: " + string.Join(" | ", joinedPlan.Notes));
         // The written collision is numbered by its own bit, never by a shell bit.
         var msb = new MSBE();
         var hall = new MSBE.Part.Collision { Name = "h000100", ModelName = "h000100" };
@@ -445,5 +446,60 @@ public static partial class MapPortChecks
         MapConnectDisplay.Apply(msb, mp);
         Expect(hall.Unk2.Condition == System.Numerics.BitOperations.TrailingZeroCount(mp.CollisionDisplay["h000100"][0]) && MapConnectDisplay.NumberClashes(msb).Count == 0,
             $"the courtyard keeps its own-bit number ({hall.Unk2.Condition})");
+    }
+
+    /// <summary>
+    /// Four maps in a row (A-B-C-D, a doorway between each pair), each with a room (collision hR, from which a backdrop
+    /// is drawn, hiding the map's other piece). A and D are three doorways apart and share a room bit; A, B and C
+    /// (two apart at most) each get their own, and every room still hides its piece and draws its backdrop.
+    /// </summary>
+    private static void RoomBitReuse()
+    {
+        var names = new[] { "m30_00_00_00", "m30_01_00_00", "m31_00_00_00", "m32_00_00_00" };
+        var slots = new[] { "m45_01_00_00", "m45_03_00_00", "m45_04_00_00", "m45_05_00_00" };
+        var maps = new List<MapConnectDisplay.MapData>();
+        for (int i = 0; i < 4; i++)
+        {
+            var msb = new MSB3();
+            var room = new MSB3.Part.Collision { Name = "h000100", ModelName = "h000100" };
+            Array.Clear(room.DrawGroups);
+            Array.Clear(room.DispGroups);
+            room.DispGroups[0] = 1;
+            msb.Parts.Collisions.Add(room);
+            foreach (var (name, bit) in new[] { ("m040001_0000", 0), ("m001000_0000", 1) })
+            {
+                var p = new MSB3.Part.MapPiece { Name = name, ModelName = name[..7] };
+                Array.Clear(p.DrawGroups);
+                p.DrawGroups[0] = 1u << bit;
+                msb.Parts.MapPieces.Add(p);
+            }
+            foreach (int j in new[] { i - 1, i + 1 })
+            {
+                if (j < 0 || j > 3)
+                    continue;
+                var door = new MSB3.Part.ConnectCollision { Name = $"h000100_000{j}", CollisionName = "h000100" };
+                var id = MapId.Parse(names[j]);
+                door.MapID[0] = (byte)id.Area; door.MapID[1] = (byte)id.Block;
+                Array.Clear(door.DrawGroups);
+                Array.Clear(door.DispGroups);
+                msb.Parts.ConnectCollisions.Add(door);
+            }
+            var floor = Enumerable.Range(0, 9).Select(k => new MapWorldFloor.Cell("h000100", new Vector3(1000 * i + 4 * (k % 3), 0, 4 * (k / 3)))).ToList();
+            var boxes = new List<MapStandIns.PieceBox> { new("m040001_0000", new Vector3(1000 * i - 5, -5, -5), new Vector3(1000 * i + 15, 5, 15), 100, false),
+                new("m001000_0000", new Vector3(1000 * i + 200, 0, 0), new Vector3(1000 * i + 202, 2, 2), 100, false) };
+            var backdrops = new Dictionary<string, IReadOnlyList<string>> { ["m040001_0000"] = ["h000100"] };
+            maps.Add(new(MapId.Parse(names[i]), MapId.Parse(slots[i]), msb, boxes, floor) { Backdrops = backdrops });
+        }
+        var plan = MapConnectDisplay.Build(maps);
+        int Room(int i) => System.Numerics.BitOperations.TrailingZeroCount(plan.Maps[MapId.Parse(slots[i])].CollisionDisplay["h000100"][MapConnectDisplay.BorderFirstWord]);
+        var bits = Enumerable.Range(0, 4).Select(Room).ToList();
+        Expect(bits.Take(3).Distinct().Count() == 3 && bits[3] == bits[0], "A, B and C get their own room bit, D reuses A's: " + string.Join(" ", bits));
+        for (int i = 0; i < 4; i++)
+        {
+            var mp = plan.Maps[MapId.Parse(slots[i])];
+            Expect(MapConnectDisplay.Drawn(mp.PieceDraw["m040001_0000"], mp.CollisionDisplay["h000100"]) && !MapConnectDisplay.Drawn(mp.PieceDraw["m001000_0000"], mp.CollisionDisplay["h000100"]),
+                $"{names[i]}: the room draws its backdrop and hides the rest");
+        }
+        Expect(plan.Notes.Any(n => n.Contains("border and room classes 4 on 4 maps") && n.Contains("at most 3 of 96")), string.Join(" | ", plan.Notes));
     }
 }
