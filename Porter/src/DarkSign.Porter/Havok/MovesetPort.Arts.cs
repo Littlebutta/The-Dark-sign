@@ -569,7 +569,24 @@ public static partial class MovesetPort
                         break;
                     }
                 }
-            if (host is null && free.Count == 0 && !stanceId)
+            // No ID left and no art of its kind has room for these weapon categories: a slot of any plain one-shot
+            // art. A slot is only the animation the hks picks for a weapon category (DarkSignArtSlot), so the host's
+            // kind doesn't matter; charged arts and light chains are left alone, because the hks treats their art ID
+            // as such for every slot. Up to 1.0.96x five class skills fell back to Elden Ring's own Ash of War here,
+            // and the staffs' Steady Chant was skipped.
+            bool otherKind = false;
+            if (host is null && free.Count == 0 && !job.Stance && keys.Count > 0)
+                foreach (var ho in hosts.Where(x => !keys.Any(x.Taken.Contains) && !chainIds.Contains(x.ArtId) && !charged.Any(c => c.ArtId == x.ArtId)))
+                {
+                    int s0 = ArtSlotPick(ho.Slots, wantsFollowUps, false);
+                    if (s0 > 0)
+                    {
+                        (host, slot, otherKind) = (ho, s0, true);
+                        break;
+                    }
+                }
+            // Last resort with no ID left: Elden Ring's own Ash of War of the same kind, else the template's art.
+            void NoIdLeft(string why)
             {
                 var kindName = Kind(job.Weapons[0]).Name;
                 gemNames ??= ItemText.Load(erArchives, "GemName");
@@ -580,10 +597,14 @@ public static partial class MovesetPort
                         foreach (var w in erWeapons.Rows.Where(r => r.ID >= plan.NewId!.Value && r.ID < plan.NewId.Value + 10000))
                             SetCell(w, "swordArtsParamId", ashRow);
                     erAshes++;
-                    Console.WriteLine($"arts: {label} (DS3 a{job.Ds3Section}): no free art ID left; its DS3 skill '{kindName}' is Elden Ring's '{GenericArts[kindName!.Trim()]}' (SwordArtsParam {ashRow})");
+                    Console.WriteLine($"arts: {label} (DS3 a{job.Ds3Section}): {why}; its DS3 skill '{kindName}' is Elden Ring's '{GenericArts[kindName!.Trim()]}' (SwordArtsParam {ashRow})");
                 }
                 else
-                    Console.WriteLine($"arts: skipped {label} (DS3 a{job.Ds3Section}, '{kindName}'): no free art ID left and no Elden Ring Ash of War of that kind, keeps its template's");
+                    Console.WriteLine($"arts: skipped {label} (DS3 a{job.Ds3Section}, '{kindName}'): {why} and no Elden Ring Ash of War of that kind, keeps its template's");
+            }
+            if (host is null && free.Count == 0 && !stanceId)
+            {
+                NoIdLeft(job.Stance ? "no free stance art ID left" : "no free art ID left and no art slot left for its weapon categories");
                 continue;
             }
             var templateWeapon = erWeapons[job.Weapons[0].TemplateId!.Value]!;
@@ -657,7 +678,10 @@ public static partial class MovesetPort
             }
             if (built is null)
             {
-                Console.WriteLine($"arts: skipped {label} (DS3 a{job.Ds3Section}): no move fits ({string.Join("; ", reasons)})");
+                if (otherKind)
+                    NoIdLeft($"no free art ID left and no move fits a slot of art {artId} ({string.Join("; ", reasons)})");
+                else
+                    Console.WriteLine($"arts: skipped {label} (DS3 a{job.Ds3Section}): no move fits ({string.Join("; ", reasons)})");
                 continue;
             }
 
@@ -722,7 +746,7 @@ public static partial class MovesetPort
             var followText = (built.Light is { } l ? $", R1 follow-up {l}" : "") + (built.Heavy is { } h ? $", R2 follow-up {h}" : "")
                              + (built.Charged ? ", charged attacks after holding (40010 with the marker, 40020 without)" : "")
                              + (built.Chain.Count > 0 ? $", stance light chain {string.Join(" -> ", built.Chain)} (on Elden Ring a{built.ChainTemplate})" : "");
-            Console.WriteLine($"arts: {label} -> art {artId}{(host is not null ? $" slot {slot} (weapon categories {string.Join("/", keys)}; the art's own weapons play slot 0)" : "")} (a{section}, SwordArtsParam {nextRow} '{names[nextRow]}', FP {fp}/{fpLight}/{fpHeavy}) from DS3 a{job.Ds3Section} " +
+            Console.WriteLine($"arts: {label} -> art {artId}{(host is not null ? $" slot {slot} (weapon categories {string.Join("/", keys)}; the art's own weapons play slot 0{(otherKind ? $"; an art of another kind, '{host.Kind}': no ID or slot of its own kind left" : "")})" : "")} (a{section}, SwordArtsParam {nextRow} '{names[nextRow]}', FP {fp}/{fpLight}/{fpHeavy}) from DS3 a{job.Ds3Section} " +
                               $"{(job.Source == "class" ? "class skill " : "")}{(built.Stance ? "stance" : $"one-shot {built.Start}")}{followText} on Elden Ring a{built.TemplateSection}: " +
                               $"{built.Moves} moves, {built.Clips} behaviour clips{(reasons.Count > 0 ? $" (after {string.Join("; ", reasons)})" : "")}");
             nextRow += 10;
