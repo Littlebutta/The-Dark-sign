@@ -37,6 +37,7 @@ const string Usage = """
       texture-check [weapon...]    check every ported weapon model's materials find their textures (grey models)
       texture-names [er:<path>]    textures/materials the mod adds under a name Elden Ring (or another mod file) uses
       item-list                    write the test menu's item list (Elden Ring items only)
+      speffect-plan [equip] <DS3 id>...  dry run: how DS3 effects are ported (duration, state, icon, Elden Ring base); nothing written
       goods-plan                   dry run of the DS3 goods port on the game files (Work\\reports\\goods-port.tsv; nothing written to the mod)
       chr-survey <DS3|ER> <chr id>...  report an enemy's files, binders, AI scripts and params (enemy port step 1)
       map-selftest                 offline checks of the map porter (no game files needed)
@@ -167,6 +168,7 @@ try
         "port-enemies" => DarkSign.Porter.Enemies.ChrPort.Run(ctx),
         "drops-plan" => DarkSign.Porter.Enemies.DropPort.Plan(ctx),
         "goods-plan" => GoodsPort.Plan(ctx),
+        "speffect-plan" when argList.Count >= 2 => SpEffectPort.Plan(ctx, argList[1..]),
         "rings-plan" => RingPlan.Run(ctx),
         "item-id-probe" => ItemIdProbe.Run(ctx),
         "armour-plan" => ArmourPort.PlanCommand(ctx),

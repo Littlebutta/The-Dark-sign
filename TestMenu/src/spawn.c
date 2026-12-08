@@ -885,6 +885,12 @@ int dks_spawn_clear(void)
 /* God mode (see spawn.h). The bit and the HP top-up are applied from the render thread every frame; turning it off
    clears only the bit this sets, so the game's other debug bits are left alone. */
 #define DATA_DEBUG_FLAGS 0x19B
+/* CSChrDataModule after max HP (fromsoftware-rs chr_ins/module/data.rs): hp 0x138, max_hp 0x13C, max_uncapped_hp
+   0x140, base_hp 0x144, fp 0x148, max_fp 0x14C, base_fp 0x150, stamina 0x154, max_stamina 0x158. */
+#define DATA_FP 0x148
+#define DATA_FP_MAX 0x14C
+#define DATA_STAMINA 0x154
+#define DATA_STAMINA_MAX 0x158
 #define DEBUG_NO_DAMAGE 0x02
 
 static volatile LONG g_god = -1; /* -1: DKSIGN_GOD not read yet */
@@ -933,9 +939,17 @@ void dks_god_update(void)
     if (on && read_mem(data + DATA_HP, &hp, 4) && read_mem(data + DATA_HP_MAX, &max_hp, 4) && max_hp > 0 && hp > 0 &&
         hp < max_hp)
         write_mem(data + DATA_HP, &max_hp, 4);
+    /* FP and stamina are kept full the same way, every frame, so spells, arts, rolls and swings never run dry. */
+    int32_t fp = 0, max_fp = 0, sp = 0, max_sp = 0;
+    if (on && read_mem(data + DATA_FP, &fp, 4) && read_mem(data + DATA_FP_MAX, &max_fp, 4) && max_fp > 0 && fp < max_fp)
+        write_mem(data + DATA_FP, &max_fp, 4);
+    if (on && read_mem(data + DATA_STAMINA, &sp, 4) && read_mem(data + DATA_STAMINA_MAX, &max_sp, 4) && max_sp > 0 &&
+        sp < max_sp)
+        write_mem(data + DATA_STAMINA, &max_sp, 4);
     if (on && !g_god_logged) {
         g_god_logged = 1;
-        dks_log("god mode: applied to the player (debug flags %02x -> %02x, HP %d / %d)", flags, want, hp, max_hp);
+        dks_log("god mode: applied to the player (debug flags %02x -> %02x, HP %d / %d, FP %d / %d, stamina %d / %d)", flags,
+                want, hp, max_hp, fp, max_fp, sp, max_sp);
     }
 }
 
