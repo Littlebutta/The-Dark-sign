@@ -399,8 +399,13 @@ public sealed class SpEffectPort
         (["warcry", "war cry", "rage", "roar"], 1811, 1816),
     ];
 
+    // Only a lasting DS3 effect is one of these buffs. DS3's 120020 "Axe: War cry - Shockwave Lack of FP" is the
+    // instant hit of a low-FP war cry (duration 0, no state, no icon); its name matched "war cry", so up to 1.0.973 it
+    // became Elden Ring's War Cry with Elden Ring's 6 s, state 28 and attack-up icon, which stayed on screen after the
+    // move had ended (Devin, 8 Dec).
     private int ErBase(PARAM.Row ds3) =>
-        NameBase(ds3.Name) is > 0 and var named ? named
+        Convert.ToDouble(ds3["effectEndurance"]?.Value ?? 0) == 0 ? -1
+        : NameBase(ds3.Name) is > 0 and var named ? named
         : _equip && Int(ds3, "stateInfo") is > 0 and var state && TalismanStates.TryGetValue(state, out var talisman) && _er[talisman] is not null ? talisman
         : -1;
 
@@ -455,6 +460,9 @@ public sealed class SpEffectPort
                 CopyEquipRenamed(ds3, based, FullRenamedFields);
                 CopyEquipRenamed(ds3, based, EquipRenamedFields);
             }
+            // DS3's duration as it is: Elden Ring's own would keep the buff (and its icon) on after DS3's has ended.
+            CopyField(ds3, "effectEndurance", based, "effectEndurance");
+            KeepIcon(ds3, based);
             KeepCharacterState(ds3, based);
             return based;
         }
@@ -508,6 +516,19 @@ public sealed class SpEffectPort
         }
         KeepCharacterState(ds3, row);
         return row;
+    }
+
+    /// <summary>
+    /// A ported effect shows a buff icon under the health bar only where DS3 shows one for it. A row started from
+    /// Elden Ring's (War Cry, Endure, the talismans a ring stands in for) came with Elden Ring's icon, so a DS3 effect
+    /// DS3 shows nothing for still put an icon up: Perseverance and its damage-replacement step each showed Endure's
+    /// poise icon, and a war cry showed Elden Ring's attack-up icon beside the DS3 effect's own (Devin, 8 Dec: "an icon
+    /// from both elden ring and ds3 at the same time"). Where DS3 has an icon, Elden Ring's equivalent is kept.
+    /// </summary>
+    private static void KeepIcon(PARAM.Row ds3, PARAM.Row row)
+    {
+        if (Int(ds3, "iconId") <= 0 && row["iconId"] is { } icon)
+            Set(icon, -1);
     }
 
     /// <summary>
@@ -722,6 +743,33 @@ public sealed class SpEffectPort
                 if (line.Split('\t') is { Length: >= 3 } cols && long.TryParse(cols[0], out var ds3) && long.TryParse(cols[2], out var er) && er > 0)
                     map.TryAdd(ds3, er);
         return map;
+    }
+
+    /// <summary>
+    /// speffect-plan: ports the given DS3 effects on the game files' params (as weapon effects, or as equipped effects
+    /// after "equip") and prints what each row became: duration, state, icon and the Elden Ring row it started from.
+    /// Nothing is written. For checking buff icons and durations without a rebuild.
+    /// </summary>
+    public static int Plan(PorterContext ctx, IReadOnlyList<string> args)
+    {
+        bool equip = args.Count > 0 && args[0].Equals("equip", StringComparison.OrdinalIgnoreCase);
+        var ids = args.Skip(equip ? 1 : 0).Select(int.Parse).ToList();
+        var er = ctx.LoadParams(PorterGame.EldenRing);
+        var ds3 = ctx.LoadParams(PorterGame.DarkSouls3);
+        var port = new SpEffectPort(er, ds3);
+        if (equip && er.Get("EquipParamAccessory") is { } acc)
+            port.TalismanStates = TalismanStatesOf(acc, port._er, RingPort.FirstNewId);
+        Console.WriteLine("DS3 id\tDS3 name\tDS3 duration\tDS3 state\tDS3 icon\tER id\tER duration\tER state\tER icon\tbased on");
+        foreach (var id in ids)
+        {
+            int newId = equip ? port.PortEquipped(id) : port.Port(id);
+            var d = port._ds3[id];
+            var e = newId > 0 ? port._er[newId] : null;
+            string Dur(PARAM.Row? r) => r?["effectEndurance"]?.Value?.ToString() ?? "";
+            Console.WriteLine(string.Join('\t', id, d?.Name, Dur(d), d is null ? "" : Int(d, "stateInfo"), d is null ? "" : Int(d, "iconId"), newId, Dur(e),
+                e is null ? "" : Int(e, "stateInfo"), e is null ? "" : Int(e, "iconId"), d is not null && port.ErBase(d) > 0 ? port.ErBase(d) : ""));
+        }
+        return 0;
     }
 
     public void WriteReport(PorterContext ctx, string file = "weapon-effects.tsv")

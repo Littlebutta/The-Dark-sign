@@ -725,7 +725,7 @@ void draw_menu()
         g_open = false;
 
     bool god = dks_god_on() != 0;
-    if (ImGui::Checkbox("God mode (no damage, HP kept full)", &god))
+    if (ImGui::Checkbox("God mode (no damage, HP, FP and stamina kept full)", &god))
         dks_god_set(god);
     ImGui::SameLine();
     ImGui::TextDisabled("Ctrl+Shift+F5");
