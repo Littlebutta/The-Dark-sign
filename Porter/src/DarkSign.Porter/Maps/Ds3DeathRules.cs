@@ -60,6 +60,22 @@ public sealed class Ds3DeathRules
 
     public Ds3DeathRules(IReadOnlyList<Rule> dies, IReadOnlyList<Rule> deaths) => (Dies, Deaths) = (dies, deaths);
 
+    /// <summary>
+    /// The SpEffects whose death the map events carry by themselves (<see cref="AddTo"/>, <see cref="Guard"/>): those of
+    /// a dies-at-1-HP rule whose own effects also pick a death animation (DS3's 6060 ZOMBIE_GUARDIAN: dies at 1 HP and
+    /// rises with 20002 / 20003). The Demon rules (15200 + 15204 die, the animation needs 15201 too) and the skeletons'
+    /// 5830 (no animation) are not in it. DS3 also marks 6060 with the revival state 143; the SpEffect port leaves it
+    /// off these, since the events already hold the character at 1 HP.
+    /// </summary>
+    public IReadOnlySet<int> HeldByEvents => _held ??= Dies
+        .Where(d => Deaths.Any(r => r.Needed.Any() && r.Needed.All(d.Needed.Contains)))
+        .SelectMany(d => d.Needed).ToHashSet();
+
+    private IReadOnlySet<int>? _held;
+
+    /// <summary>DS3's rules once <see cref="Load"/> has read them, else null.</summary>
+    public static Ds3DeathRules? Loaded => _loaded;
+
     /// <summary>Every SpEffect the rules test.</summary>
     public IEnumerable<int> SpEffects => Dies.Concat(Deaths).SelectMany(r => r.Conds).Select(c => c.SpEffect).Distinct();
 
@@ -293,6 +309,11 @@ public sealed class Ds3DeathRules
             foreach (var sp in dies.SelectMany(r => r.Needed).Distinct())
                 e.Instructions.Add(HasSpEffect(-1, entity, new Cond(sp, false)));
             e.Instructions.Add(new EMEVD.Instruction(0, 0, (sbyte)0, (byte)1, (sbyte)-1));
+            // DS3 heals before it clears the effect (the Watchers' phase change: 12245, then 6060 cleared 0.3 s later).
+            // Stay immortal until the heal has landed, or 5 s at most: IF Character HP Value > 1 OR Elapsed Seconds 5.
+            e.Instructions.Add(new EMEVD.Instruction(4, 14, (sbyte)-2, entity, (byte)2, 1, (sbyte)0, 1f));
+            e.Instructions.Add(new EMEVD.Instruction(1, 0, (sbyte)-2, 5f));
+            e.Instructions.Add(new EMEVD.Instruction(0, 0, (sbyte)0, (byte)1, (sbyte)-2));
             e.Instructions.Add(new EMEVD.Instruction(2004, 12, entity, (byte)0));
             script.Events.Add(e);
             constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, (uint)e.ID, 0u));
