@@ -18,7 +18,7 @@ namespace DarkSign.Porter.Maps;
 /// <item>its collision, when it has one: aegGGG_NNN_l.geomhkxbnd.dcx holding ...\hkx_L\AEGGGG_NNN_L.hkx under file
 /// ID 300, in the same format as map collision (JortPob makes both with one converter);</item>
 /// <item>a row GGGNNN in AssetEnvironmentGeometryParam, a copy of row 7077 (a stone ruin) with its draw distance
-/// row, hitCreateType 0 (low collision only) and behaviorType 1 with collision, 0 without;</item>
+/// row, hitCreateType 0 (low collision only) and behaviorType 1 with collision, 0 without (ladders always 0, as all of Elden Ring's);</item>
 /// <item>the map part: a new asset part with the settings of JortPob's generic asset (taken from AEG007_077).</item>
 /// </list>
 /// The model itself is converted like a map piece (<see cref="MapModelPort.ConvertObject"/>): the same cloned
@@ -1422,7 +1422,11 @@ public sealed class ObjectPort
             Set(row, "hitCreateType", (sbyte)0);
             // Elden Ring's own moving assets (the door 219000, the lift 219020) have collision and behaviorType 0;
             // JortPob's still ones 1 with collision.
-            Set(row, "behaviorType", (byte)(asset.Collision && !asset.Moving ? 1 : 0));
+            // A ladder keeps 0 whatever its collision: every one of Elden Ring's 168 ladder rows (isLadder 1) has
+            // behaviorType 0. Ladders got collision in #355 (2026-11-29) and with it behaviorType 1, and from then on
+            // no ported ladder offered a climb, from the top or the bottom (Midir's o510701, Devin 6 and 8 Dec); before
+            // #355 they had no collision, behaviorType 0, and could be climbed.
+            Set(row, "behaviorType", (byte)(asset.Collision && !asset.Moving && !asset.Ladder ? 1 : 0));
             // A lift: the player rides it (DS3's ObjectParam isMoveObj, Elden Ring's lift 219020 has it too).
             Set(row, "isMoveObj", (byte)(asset.Moving && asset.MoveObj ? 1 : 0));
             // DS3's scripts register each ladder by its entity (Register Ladder, converted to Elden Ring's); the

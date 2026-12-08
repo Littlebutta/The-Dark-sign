@@ -505,5 +505,28 @@ public static partial class MapPortChecks
         int gate = ins.FindIndex(i => i.Bank == 2003 && i.ID == 66 && BitConverter.ToUInt32(i.ArgData, 4) == 14000446 && i.ArgData[8] == 1);
         int warp = ins.FindIndex(i => i.Bank == 2003 && i.ID == 14);
         Expect(gate >= 0 && gate < warp, $"the gate is turned on (as the scripts number it) before the warp: {gate} < {warp}");
+        BossFogGates();
+    }
+
+    private static void BossFogGates()
+    {
+        // Midir's shape (m51 15105505): an outside event holds the fight's fog wall shut until the dragon's flag is on.
+        var script = new EMEVD { Format = EMEVD.Game.DarkSouls3 };
+        var hold = new EMEVD.Event(14005505, EMEVD.Event.RestBehaviorType.Restart);
+        hold.Instructions.Add(RunEvents.Make(2005, 3, 14001850, (byte)1));
+        hold.Instructions.Add(RunEvents.Make(3, 0, (sbyte)0, (byte)1, (byte)0, 14000200));
+        hold.Instructions.Add(RunEvents.Make(3, 0, (sbyte)0, (byte)1, (byte)0, 14000201));
+        hold.Instructions.Add(RunEvents.Make(2005, 3, 14001850, (byte)0));
+        var other = new EMEVD.Event(14005506, EMEVD.Event.RestBehaviorType.Restart);
+        other.Instructions.Add(RunEvents.Make(2005, 3, 14001851, (byte)1));
+        other.Instructions.Add(RunEvents.Make(3, 0, (sbyte)0, (byte)1, (byte)0, 14000202));
+        var dragon = new EMEVD.Event(14005232, EMEVD.Event.RestBehaviorType.Restart);
+        foreach (var flag in new[] { 14000200, 14000202 })
+            dragon.Instructions.Add(RunEvents.Make(2003, 62, flag, (byte)1));
+        script.Events.AddRange([hold, other, dragon]);
+        var gates = BossArenas.FogGates(script, Ds3Id, 14001850, [14005850u], 14000850);
+        Expect(gates.SequenceEqual([14000200u]),
+            "only a flag another event turns on, waited for after the fight's own fog wall is shut: " + string.Join(" ", gates));
+        Expect(BossArenas.FogGates(script, Ds3Id, 14001850, [14005505u], 14000850).Count == 0, "the fight's own events are not gates");
     }
 }
