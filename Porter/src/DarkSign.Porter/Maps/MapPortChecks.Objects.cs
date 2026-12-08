@@ -671,6 +671,7 @@ public static partial class MapPortChecks
             new ObjectPort.Asset { Ds3Model = "o381034", Index = 1, Name = "AEG920_001", Converted = true, Collision = true, Breaks = true, Breakable = true, Hp = 1, Defense = 90, BreakByPlayerCollide = true },
             new ObjectPort.Asset { Ds3Model = "o389041", Index = 2, Name = "AEG920_002", Converted = true, Breakable = true, Hp = 999 },
             new ObjectPort.Asset { Ds3Model = "o302590", Index = 3, Name = "AEG920_003", Converted = true, Collision = true },
+            new ObjectPort.Asset { Ds3Model = "o510701", Index = 4, Name = "AEG920_004", Converted = true, Collision = true, Ladder = true },
         ]);
         port.AddRows(param, null);
         var chair = param[920000];
@@ -681,6 +682,8 @@ public static partial class MapPortChecks
             "Elden Ring's crate settings (behaviorType 0, pieces fade)");
         Expect((short)param[920002]["hp"].Value == -1 && (short)param[920003]["hp"].Value == -1 && (byte)param[920003]["behaviorType"].Value == 1,
             "an object that breaks by animation, and a still one, never break");
+        Expect((byte)param[920004]["isLadder"].Value == 1 && (byte)param[920004]["behaviorType"].Value == 0,
+            "a ladder with collision keeps behaviorType 0, as every Elden Ring ladder row has (behaviorType 1 ladders offered no climb)");
 
         var objbnd = new BND4();
         objbnd.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 200, @"N:\o380015.flver", new FLVER2().Write()));
