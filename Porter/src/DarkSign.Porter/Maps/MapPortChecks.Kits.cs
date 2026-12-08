@@ -323,6 +323,38 @@ public static partial class MapPortChecks
         Expect(plain?.Point.Z is > -399.3f and < -399.2f && clear?.Point.Z is > -403.3f and < -403.2f && clear?.From.Contains("o512160") == true,
             $"Midir: steps out past the altar to 7 m ({plain?.Point} -> {clear?.Point}, {clear?.From})");
         Expect(BossArenas.OutsideFog(vordtFog, vordtArea, new MSB3())?.Point == BossArenas.OutsideFog(vordtFog, vordtArea)?.Point, "a clear landing stays 3 m out");
+        // Slave Knight Gael (1.0.971): rubble map pieces stood 1.3-2.3 m from the 3 m landing and the player was stuck in
+        // them. A map piece with a triangle through the body pushes the landing out; the floor under it does not.
+        var gaelFog = new MSB3.Part.Object { Name = "o000400_1000", ModelName = "o000400", EntityID = 5111800, Position = new Vector3(217.1f, 527f, 190.5f), Rotation = new Vector3(0, -100, 0) };
+        var gaelArea = new MSB3.Region.Event { Name = "fight", EntityID = 5112800, Position = new Vector3(200f, 527f, 187.5f), Shape = new MSB.Shape.Box(20, 10, 20) };
+        var desert = new MSB3();
+        desert.Parts.Objects.Add(gaelFog);
+        desert.Parts.MapPieces.Add(new MSB3.Part.MapPiece { Name = "m050100_1001", ModelName = "m050100", Position = new Vector3(220.1f, 527f, 189.7f) });
+        desert.Parts.MapPieces.Add(new MSB3.Part.MapPiece { Name = "m000000_0000", ModelName = "m000000", Position = new Vector3(220f, 527f, 190f) });
+        static FLVER2 Quad(params Vector3[] corners)
+        {
+            var flver = new FLVER2();
+            var mesh = new FLVER2.Mesh();
+            foreach (var c in corners)
+                mesh.Vertices.Add(new FLVER.Vertex { Positions = [c] });
+            mesh.FaceSets.Add(new FLVER2.FaceSet(FLVER2.FaceSet.FSFlags.None, false, true, 0, [0, 1, 2, 0, 2, 3]));
+            flver.Meshes.Add(mesh);
+            return flver;
+        }
+        // A 2 m rubble block face across the landing, and a 20 m floor at the wall's base.
+        var rubble = Quad(new(0, 0, -1), new(0, 2, -1), new(0, 2, 1), new(0, 0, 1));
+        var floor = Quad(new(-10, -0.05f, -10), new(-10, -0.05f, 10), new(10, -0.05f, 10), new(10, -0.05f, -10));
+        IReadOnlyList<FLVER2>? Models(string m) => m == "m050100" ? [rubble] : m == "m000000" ? [floor] : null;
+        var gaelPlain = BossArenas.OutsideFog(gaelFog, gaelArea, desert);
+        var gaelClear = BossArenas.OutsideFog(gaelFog, gaelArea, desert, Models);
+        var floorOnly = BossArenas.OutsideFog(gaelFog, gaelArea, desert, m => m == "m000000" ? [floor] : null);
+        Expect(gaelPlain is { } gp && gaelClear is { } gc && Vector3.Distance(gc.Point, gaelFog.Position) > Vector3.Distance(gp.Point, gaelFog.Position) + 0.4f
+               && gc.From.Contains("m050100_1001") && BossArenas.PieceBlocker(BossArenas.NearPieces(desert, gaelFog.Position, Models), gc.Point) is null,
+            $"Gael: a rubble map piece across the 3 m landing pushes it out ({gaelPlain?.Point} -> {gaelClear?.Point}, {gaelClear?.From})");
+        Expect(floorOnly?.Point == gaelPlain?.Point, "the floor under the landing doesn't block it");
+        Expect(!BossArenas.TriangleTouchesBox(new(5, 0, 0), new(6, 0, 0), new(5, 1, 0), -Vector3.One, Vector3.One)
+               && BossArenas.TriangleTouchesBox(new(-5, 0, -5), new(5, 0, -5), new(0, 0, 5), -Vector3.One, Vector3.One),
+            "triangle-box test: a far triangle misses, a big one through the box hits");
         var walk = new BossArenas.Arena(Ds3Id, ErId, "Test map", "Vordt", 45000800, 45005805, 45000801, [45005810], 45009971) { Index = 3, WalksIn = true };
         var common2 = new EMEVD(EMEVD.Game.Sekiro);
         BossArenas.AddWarps(common2, [walk], f => f);

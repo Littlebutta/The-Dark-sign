@@ -20,6 +20,17 @@ public static class ChrVariantsSelfTest
         check("variants: a section move per template base move DS3's section has its own clip for (not one playing the base file, not one the template has, same kind)",
             plan.SequenceEqual([(1, 0), (2, 0)]));
 
+        // Slave Knight Gael's a001: 1003020 plays the base clip with later cancels, 1003032 plays 3012's clip.
+        var gael = new Dictionary<(int, int), (int, int)>
+        {
+            [(0, 3020)] = (0, 3020), [(0, 3032)] = (0, 3032), [(0, 3040)] = (0, 3040),
+            [(1, 3020)] = (0, 3020), [(1, 3032)] = (0, 3012), [(1, 3040)] = (0, 3040),
+        };
+        var gaelPlan = ChrVariants.Plan([3020, 3032, 3040], new HashSet<(int, int)> { (0, 3020), (0, 3032), (0, 3040) }, gael,
+            _ => false, _ => false, ownEvents: k => k == (1, 3020));
+        check("variants: a section entry on the base clip with events of its own, or on another move's clip, is a move of its own (one with the base events is not)",
+            gaelPlan.SequenceEqual([(1, 3020), (1, 3032)]));
+
         var tae = new TAE { Format = TAE.TAEFormat.SDT, Animations = [], Flags = new byte[8], SkeletonName = "skeleton.hkt", SibName = "c7000.sib", ID = 200007000 };
         tae.Animations.Add(new TAE.Animation(0, new TAE.Animation.AnimMiniHeader.Standard(), "a000_000000.hkt"));
         tae.Animations[0].Events.Add(new TAE.Event(0, 1, 1, 0, new byte[16], false));
