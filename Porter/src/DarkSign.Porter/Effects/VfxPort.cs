@@ -87,8 +87,14 @@ public sealed class VfxPort
     public IEnumerable<int> FxrIds(int ds3Id) =>
         _ds3[ds3Id] is { } row ? Ds3EffectFields.Select(f => ParamDefaults.Int(row, f)).Where(id => id > 0) : [];
 
-    /// <summary>Whether a DS3 row shows anything: an effect, or hides the weapon.</summary>
-    public bool Visible(int ds3Id) => _ds3[ds3Id] is { } row && (FxrIds(ds3Id).Any() || ParamDefaults.Int(row, "isInvisibleWeapon") != 0);
+    /// <summary>
+    /// Whether a DS3 row shows anything: an effect, hides the weapon, or turns its character see-through (camouflage).
+    /// Up to 1.0.973 a camouflage-only row counted as showing nothing and was left out with the SpEffect that named it:
+    /// Sister Friede's vanishing (SpEffect 13210 from her attacks 3013/3020, vfx 60210: useCamouflage, seen from 5.5 m
+    /// fading to gone at 4 m) never happened in Elden Ring (Devin, 8 Dec).
+    /// </summary>
+    public bool Visible(int ds3Id) => _ds3[ds3Id] is { } row && (FxrIds(ds3Id).Any() || ParamDefaults.Int(row, "isInvisibleWeapon") != 0
+        || ParamDefaults.Int(row, "useCamouflage") != 0 || ParamDefaults.Int(row, "halfCamouflage") != 0);
 
     /// <summary>The Elden Ring ID for a DS3 row, porting it on first use; -1 when DS3 has no such row or it shows nothing.</summary>
     public int Port(int ds3Id)

@@ -1508,6 +1508,13 @@ public static partial class ChrPort
                 var file = source.MiniHeader is TAE.Animation.AnimMiniHeader.Standard { ImportsHKX: true } s
                     ? AnimKey(s.ImportHKXSourceAnimID, section)
                     : AnimKey(source.ID, section);
+                // DS3's section fallback (see SectionFallback): a section entry whose section has no file of that ID
+                // plays the base section's file with its own events. Sister Friede's phase-2 moves 1003015 and 1003039
+                // have no a001 files; DS3 plays a000_003015/a000_003039 with 1003015's ice bullet (judge 800) and
+                // 1003039's 71 events. Up to 1.0.973 such entries counted as no move, so the template's entries took
+                // the phase-1 moves' events (3015's, 3039's) and the phase-2 ice attacks lost their ice (Devin, 8 Dec).
+                if (!hkx.Contains(file) && file.Section != 0 && hkx.Contains((0, file.Id)))
+                    file = (0, file.Id);
                 if (hkx.Contains(file))
                     moves.TryAdd(AnimKey(anim.ID, section), new Ds3Move(source.Events, file));
             }

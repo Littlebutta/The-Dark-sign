@@ -167,6 +167,35 @@ public static class EnemySelfTest
                 && jts.Any(j => j.Item1 == 28) && revival.All(e => e.Group == group));
         }
 
+        // Move windows (ChrTae.MoveJumpTables) and turn speeds (224) come from the DS3 move too (Friede's attacks, 1.0.973).
+        {
+            static TAE.Event Flag(float a, float b, int id) => new(a, b, 0, 0, [.. BitConverter.GetBytes(id), 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 6, 0, 0, 0], false);
+            static TAE.Event Turn(float a, float b, float speed, byte unk) => new(a, b, 224, 0, [.. BitConverter.GetBytes(speed), 0, unk, 0, 0], false);
+            var template = new TAE.Animation(3000, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003000.hkt");
+            var jtGroup = new TAE.EventGroup(0);
+            var turnGroup = new TAE.EventGroup(224);
+            template.EventGroups = [jtGroup, turnGroup];
+            foreach (var e in new[] { Flag(0, 1, 5), Flag(0, 1, 28) })
+            {
+                e.Group = jtGroup;
+                template.Events.Add(e);
+            }
+            foreach (var e in new[] { Turn(0, 0.5f, 90, 0xFF), Turn(0.5f, 3, 0, 0xFF) })
+            {
+                e.Group = turnGroup;
+                template.Events.Add(e);
+            }
+            var ds3 = new List<TAE.Event> { Flag(0.6f, 0.7f, 5), Flag(0.6f, 1.5f, 113), Turn(0, 0.8f, 360, 0), Turn(0.8f, 1.5f, 45, 0) };
+            var attack = ChrTae.Merge(ds3, template, new Dictionary<int, int> { [0] = 16, [224] = 8 }, new Dictionary<int, TAE.EventGroup>(), 3, 3);
+            var turns = attack.Where(e => e.Type == 224).Select(e => (e.StartTime, BitConverter.ToSingle(e.GetParameterBytes(false), 0), e.GetParameterBytes(false)[5], e.GetParameterBytes(false).Length)).ToList();
+            var jts = attack.Where(e => e.Type == 0).Select(e => (ChrTae.JumpTableId(e), e.StartTime)).ToList();
+            Check("move windows: DS3's parry (5) and height correction (113) at DS3's times, the template's parry gone, its other flags kept",
+                jts.Count == 3 && jts.Contains((5, 0.6f)) && jts.Contains((113, 0.6f)) && jts.Any(j => j.Item1 == 28) && !jts.Contains((5, 0f)));
+            Check("turn speed: DS3's 360/45 deg/s at DS3's times, Elden Ring's 0xFF byte, template length; the template's turns gone",
+                turns.Count == 2 && turns.Contains((0f, 360f, (byte)0xFF, 8)) && turns.Contains((0.8f, 45f, (byte)0xFF, 8))
+                && attack.Where(e => e.Type == 224).All(e => e.Group == turnGroup));
+        }
+
         // Stand-ins (ChrStandIns): a clip whose state only number-named events enter is asked for; any other entry plays it.
         {
             static HKLib.hk2018.hkbClipGenerator Clip(string name) => new() { m_animationName = name };
@@ -217,6 +246,16 @@ public static class EnemySelfTest
             ds3Moves.Count == 4 && ds3Moves[(0, 0)].Hkx == (0, 20) && ReferenceEquals(ds3Moves[(0, 0)].Events, idleEvents)
             && ds3Moves[(0, 2300)].Hkx == (0, 20) && ReferenceEquals(ds3Moves[(0, 2300)].Events, idleEvents)
             && !ds3Moves.ContainsKey((0, 7401)) && ds3Moves[(0, 3000)].Hkx == (0, 3000));
+        {
+            // DS3's section fallback (Friede's phase-2 1003039 has no a001 file): the entry plays a000's file with its own events.
+            var sectionTae = new TAE { Format = TAE.TAEFormat.DS3, Animations = [] };
+            var iceEvents = new List<TAE.Event> { new(0.5f, 0.6f, 2, 0, new byte[8], false) };
+            sectionTae.Animations.Add(new TAE.Animation(1003039, new TAE.Animation.AnimMiniHeader.Standard(), "a001_003039.hkt") { Events = iceEvents });
+            sectionTae.Animations.Add(new TAE.Animation(1003040, new TAE.Animation.AnimMiniHeader.Standard(), "a001_003040.hkt") { Events = [] });
+            var sectionMoves = ChrPort.Ds3Moves([(1, sectionTae)], new HashSet<(int, int)> { (0, 3039) });
+            Check("DS3 moves: a section entry with no file of its section plays the base file with its own events; with no base file either it is left out",
+                sectionMoves.TryGetValue((1, 3039), out var ice) && ice.Hkx == (0, 3039) && ReferenceEquals(ice.Events, iceEvents) && !sectionMoves.ContainsKey((1, 3040)));
+        }
         Check("an Elden Ring entry's file: its own, the one it borrows, none when it plays another entry",
             ChrPort.ErHkx(moveTae.Animations[1], 0) == (0, 20) && ChrPort.ErHkx(moveTae.Animations[0], 0) == (0, 20) && ChrPort.ErHkx(moveTae.Animations[2], 0) is null);
 
@@ -429,17 +468,17 @@ public static class EnemySelfTest
         var deathAnim = new TAE.Animation(20002, new TAE.Animation.AnimMiniHeader.Standard(), "a000_020002.hkx");
         var deathJt = new TAE.EventGroup(0);
         deathAnim.EventGroups.Add(deathJt);
-        foreach (var (id, t) in new[] { (12, 0.8f), (46, 4.9f), (49, 0f) })
+        foreach (var (id, t) in new[] { (12, 0.8f), (46, 4.9f), (28, 0f) })
             deathAnim.Events.Add(new TAE.Event(t, t + 0.1f, 0, 0, Jt(id), false) { Group = deathJt });
         var lethalDropped = new Dictionary<int, int>();
         var standUp = ChrTae.Merge([new(3.6f, 4.6f, 231, 0, new byte[16], false)], deathAnim, new Dictionary<int, int> { [0] = 16 },
             new Dictionary<int, TAE.EventGroup>(), 5f, 5f, lethalDropped: lethalDropped);
-        Check("TAE merge: template JumpTables 12/46 (kill, disappear) left off a DS3 move that doesn't die; 49 kept",
-            standUp.Where(e => e.Type == 0).Select(ChrTae.JumpTableId).SequenceEqual([49]) && lethalDropped.Count == 2);
+        Check("TAE merge: template JumpTables 12/46 (kill, disappear) left off a DS3 move that doesn't die; 28 kept",
+            standUp.Where(e => e.Type == 0).Select(ChrTae.JumpTableId).SequenceEqual([28]) && lethalDropped.Count == 2);
         var dying = ChrTae.Merge([new(0.5f, 0.6f, 0, 0, Jt(12), false)], deathAnim, new Dictionary<int, int> { [0] = 16 },
             new Dictionary<int, TAE.EventGroup>(), 5f, 5f);
         Check("TAE merge: a DS3 death move keeps the template's kill/disappear JumpTables",
-            dying.Where(e => e.Type == 0).Select(ChrTae.JumpTableId).OrderBy(i => i).SequenceEqual([12, 46, 49]));
+            dying.Where(e => e.Type == 0).Select(ChrTae.JumpTableId).OrderBy(i => i).SequenceEqual([12, 28, 46]));
         // A map script's signal (type 231, the Hollow Soldier's burst telling common event 20005415 to swap in the Pus
         // of Man) comes along though the template's TAE has no event of the type, in a group of its own.
         var signalAnim = new TAE.Animation(3010, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003010.hkx");

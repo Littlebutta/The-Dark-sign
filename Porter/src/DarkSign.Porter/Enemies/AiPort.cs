@@ -130,7 +130,7 @@ public sealed class AiPort
     /// Battle scripts another ported script names the goal of (<see cref="ShareGoal"/>): they also go into aicommon,
     /// which is always loaded.
     /// </summary>
-    private readonly HashSet<Script> _sharedGoals = [];
+    private readonly HashSet<int> _sharedGoals = [];
     private readonly SortedSet<string> _sharedNotes = new(StringComparer.Ordinal);
     /// <summary>DS3 NpcThinkParam row -> its ported Elden Ring row, for the scripts that check which row they run under.</summary>
     private readonly Dictionary<int, int> _thinkIds = [];
@@ -566,7 +566,8 @@ public sealed class AiPort
             // A goal another DS3 script defines (Friede's phase-3 logic picks her phase-1 goal): that script must be
             // loaded whoever runs this one (ShareGoal).
             if (self is not null && g.StartsWith("GOAL_", StringComparison.Ordinal) && !self.Defines.Contains(g) && !self.Registers.Contains(g)
-                && _ds3Goals.TryGetValue(g, out var named) && _ds3.FirstOrDefault(d => d.Defines.Contains(g)) is { Common: false } definer && definer != self)
+                && _ds3Goals.TryGetValue(g, out var named)
+                && _ds3.FirstOrDefault(d => !d.Common && d != self && d.Defines.Contains(g)) is { } definer)
                 ShareGoal(definer, (int)named, g, self.Leaf);
             if (!own.Contains(g) && Differs(g) && LiftRenamed(g))
                 continue;
@@ -687,13 +688,16 @@ public sealed class AiPort
     /// AddTopGoal(GOAL_BossDaughter_602000_Battle)". Only phase-1 Friede's row named 602000 (990057 in the port), and
     /// she is disabled at the phase-2 start, so phase-3 Friede stood still in her idle with a full Blackflame bar
     /// (1.0.961, R6). Every such goal, for every enemy, now loads with aicommon.</para>
+    /// <para>DS3 ships 602000_battle.lua twice, in m45_00_00_00.luabnd and in aicommon.luabnd. Up to 1.0.973 the check
+    /// took the first script defining the goal, the aicommon copy, and skipped it as a common file, so #443 never
+    /// shared Friede's goal (enemy-ai.tsv listed 4 shared goals, none hers). The check now looks for a non-common copy,
+    /// and the shared binders are found by goal number, whichever copy PortBattle ported.</para>
     /// </summary>
     private void ShareGoal(Script definer, int ds3Goal, string goal, string by)
     {
         _sharedNotes.Add($"{goal} ({definer.Leaf}, named by {by})");
-        if (!_sharedGoals.Add(definer) || _battleScripts.ContainsKey(definer))
-            return;
-        PortBattle(ds3Goal);
+        if (_sharedGoals.Add(ds3Goal))
+            PortBattle(ds3Goal);
     }
 
     private string WhyNot(Script lib) =>
@@ -1030,7 +1034,10 @@ public sealed class AiPort
     /// </summary>
     public List<(string Path, byte[] Bytes)> Finish()
     {
-        var shared = _sharedGoals.Where(_battleScripts.ContainsKey).OrderBy(s => _battleScripts[s].Path, StringComparer.Ordinal).ToList();
+        // By goal number, not by script: the script PortBattle ports can be another copy of the file the check found
+        // (ShareGoal).
+        var shared = _battleScripts.Where(b => b.Value.Ids.Any(i => _sharedGoals.Contains(i.Ds3))).Select(b => b.Key)
+            .OrderBy(s => _battleScripts[s].Path, StringComparer.Ordinal).ToList();
         var outputs = _outputs.Select(o => (o.Path, o.Bytes())).ToList();
         if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0 && shared.Count == 0)
             return outputs;
