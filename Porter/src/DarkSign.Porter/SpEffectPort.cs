@@ -537,10 +537,16 @@ public sealed class SpEffectPort
     /// Sister Friede's phase-2 row carries 13132 (state 143): when she falls, Father Ariandel raises her, until phase
     /// 3's script takes it off. The ported 700013132 had no state (1.0.949, 6 Dec overnight test), so she died for
     /// good in phase 2: the reward came at once and Blackflame Friede never rose. Other DS3 states stay out.
+    /// <para>Not kept on an effect whose DS3 death the map events carry with a death animation
+    /// (<see cref="Maps.Ds3DeathRules.HeldByEvents"/>: the Abyss Watchers' 6060). Those events hold the character with
+    /// Set Character Immortality, the way Elden Ring's own bosses are held at 1 HP, and play the rise. With 143 on as
+    /// well, the main Watcher went into Elden Ring's own revival hold at 0 HP (1.0.961: stuck at an empty bar), and when
+    /// the phase change cleared 6060 after the phase 2 cutscene he died at once (1.0.973 playtest).</para>
     /// </summary>
     public static readonly IReadOnlySet<int> CharacterStates = new HashSet<int> { Enemies.TemplateEffects.ReviveState };
 
-    private bool KeepsCharacterState(PARAM.Row ds3) => _full && CharacterStates.Contains(Int(ds3, "stateInfo"));
+    private bool KeepsCharacterState(PARAM.Row ds3) => _full && CharacterStates.Contains(Int(ds3, "stateInfo"))
+        && !(Maps.Ds3DeathRules.Loaded?.HeldByEvents.Contains(ds3.ID) ?? false);
 
     private void KeepCharacterState(PARAM.Row ds3, PARAM.Row row)
     {

@@ -101,6 +101,15 @@ public static partial class MapPortChecks
         var mainGuard = newEvents.SingleOrDefault(e => e.Instructions.Count > 0 && Immortal(e, 3300801, 1) && e.Instructions[0].Bank == 2004);
         Expect(mainGuard is not null && Immortal(mainGuard, 3300801, 0) && Tests(mainGuard, 6060, false),
             "the main is immortal until 6060 is cleared, then mortal again");
+        // 1.0.973: the main died as the phase 2 cutscene ended. DS3 heals (12245) before clearing 6060; immortality goes
+        // off only once HP is back above 1 (or after 5 s), and 6060's revival state is left to the events.
+        int off = mainGuard?.Instructions.FindIndex(i => i.Bank == 2004 && i.ID == 12 && i.ArgData[4] == 0) ?? -1;
+        Expect(off >= 3 && mainGuard!.Instructions[off - 1].Bank == 0 && mainGuard.Instructions[off - 1].ArgData[2] == unchecked((byte)-2)
+               && mainGuard.Instructions.Any(i => i.Bank == 4 && i.ID == 14 && (sbyte)i.ArgData[0] == -2 && i.ArgData[8] == 2)
+               && mainGuard.Instructions.Any(i => i.Bank == 1 && i.ID == 0 && (sbyte)i.ArgData[0] == -2),
+            "immortality goes off once the main is above 1 HP (or after 5 s), not the moment 6060 is cleared");
+        Expect(watcherRules.HeldByEvents.SetEquals([6060]) && rules.HeldByEvents.Count == 0,
+            $"6060 is held by the events (its revival state stays off), the Demons' effects are not: {string.Join(",", watcherRules.HeldByEvents)} / {string.Join(",", rules.HeldByEvents)}");
         Expect(rise.Instructions.Count == 4 && rise.Instructions[0].Bank == 1000 && rise.Instructions[3].Bank == 2004 && rise.Instructions[3].ID == 4
                && rise.Instructions[1].Bank == 2000 && rise.Instructions[2].Bank == 2000,
             "the add's and its group's kills became event starts, line for line; the other kill is untouched");
