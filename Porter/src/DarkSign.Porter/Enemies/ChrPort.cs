@@ -847,7 +847,7 @@ public static partial class ChrPort
         TemplateEffects? templateFx = null;
         try { templateFx = new TemplateEffects(regulation.Get("NpcParam")!, regulation.Get("SpEffectParam")); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { result.Notes.Add($"template effects: kept ({Describe(ex)})"); }
-        Ds3FieldsCopied = TemplateFieldsCleared = RowsWithDs3Fields = 0;
+        Ds3FieldsCopied = TemplateFieldsCleared = RowsWithDs3Fields = Ds3TeamsCopied = 0;
         foreach (var (plan, npcRows) in result.Params)
         {
             try
@@ -930,7 +930,7 @@ public static partial class ChrPort
         }
         WriteReport(ctx, result);
         return $"enemies: {rows + fallback} NpcParam rows ({fallback} plain template copies; {RowsWithDs3Fields} with DS3's own values in " +
-               $"{Ds3FieldsCopied} shared fields and {TemplateFieldsCleared} template-only fields cleared), {thinkRows} NpcThinkParam rows (DS3 AI), {attacks.Summary}" +
+               $"{Ds3FieldsCopied} shared fields and {TemplateFieldsCleared} template-only fields cleared, {Ds3TeamsCopied} on DS3's own team), {thinkRows} NpcThinkParam rows (DS3 AI), {attacks.Summary}" +
                $"{(failed > 0 ? $", {failed} characters' params failed (first: {result.Notes.FirstOrDefault(n => n.Contains("params failed")) ?? ""})" : "")}" +
                $"{(result.Notes.FirstOrDefault(n => n.Contains("attacks not ported")) is { } a ? $"; {a}" : "")}" + effects + dropSummary;
     }
@@ -2397,6 +2397,8 @@ public static partial class ChrPort
             if (plan.Stage == Stage.All && ds3Npc?[ds3Id] is { } statSource)
             {
                 int fields = CopyDs3Fields(statSource, row);
+                if (CopyDs3Team(statSource, row, ErTeams(npc)))
+                    Interlocked.Increment(ref Ds3TeamsCopied);
                 CopyDs3Stats(statSource, row);
                 int cleared = ClearTemplateOnly(row) + ClearTemplateDummies(row);
                 Interlocked.Add(ref Ds3FieldsCopied, fields);
@@ -2507,7 +2509,7 @@ public static partial class ChrPort
     /// <summary>
     /// Shared fields that keep the template's value (normalised names; a trailing '*' is a prefix): the ones another
     /// step sets (health and souls by stage, attacks, variant offset, effects, name, body capsule, display masks, drops),
-    /// ones that number something differently in the two games (teams: Elden Ring's people are team 26; LOD, knockback
+    /// ones that number something differently in the two games (the team, which <see cref="CopyDs3Team"/> takes from DS3 only where Elden Ring has it; LOD, knockback
     /// and model-swap rows; DS3's resident SpEffect IDs), and ones tied to what the body still borrows from the
     /// template (hit shapes and their damage groups, ragdoll, cloth). DS3's 0 deactivate distance would mean 0 m in
     /// Elden Ring, whose "use the default" is -1. DS3's hitOffset is left out: Paramdex doesn't say whether it is
@@ -2521,6 +2523,37 @@ public static partial class ChrPort
         "clothupdateoffset", "deactivatedistance", "lockcamparamid", "resisttoxic", "toxicguardresist",
         "speffectid*", "dbgbehavior*", "normalchange*", "partsdamagerate*", "modeldispmask*", "itemlotid*",
     ];
+
+    /// <summary>Rows whose DS3 team <see cref="CopyDs3Team"/> took (for the summary line).</summary>
+    public static int Ds3TeamsCopied;
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PARAM, IReadOnlySet<int>> _erTeams = new();
+
+    /// <summary>
+    /// The teams Elden Ring's own NpcParam rows are on (not the ported "[DS3]" rows), read once per param: 0-11, 24,
+    /// 26-30, 33 and 47+ in 2.7.2. A DS3 team outside this set has no Elden Ring meaning to keep.
+    /// </summary>
+    internal static IReadOnlySet<int> ErTeams(PARAM npcParam) =>
+        _erTeams.GetValue(npcParam, p => p.Rows.Where(r => r.Name?.StartsWith("[DS3]", StringComparison.Ordinal) != true)
+            .Select(r => Maps.PeopleArmour.Cell(r, "teamType")).Where(t => t >= 0).ToHashSet());
+
+    /// <summary>
+    /// The DS3 row's team, when Elden Ring has that team too. The two games share the team table (DS3 team 29 "Arena"
+    /// fights everyone; Elden Ring puts its Colosseum rows 41009200 / 57009200 on 29; 24 Darkwraiths and Lycanthropes,
+    /// who fight the other enemies; 7 bosses; 2 white phantoms; 33 crabs and grave wardens). The rows kept the
+    /// template's team (6 for most), so the Abyss Watchers' red-eyed add (DS3 304002, team 29) fought on the boss's
+    /// side like the others instead of turning on the main Watcher (1.0.973 playtest, built row 70860002 on team 6).
+    /// DS3 teams Elden Ring never uses (12, 13, 15-18, 31, 32: covenant and mad-phantom teams) keep the template's.
+    /// DS3's people are put on Elden Ring's friendly team afterwards (<see cref="MakePeopleFriendly"/>).
+    /// Team table: DS3 Cheat Engine table by igromanru (Dark-Souls-III-Cheat-Engine-Guide, archive DS3_v1.2.4_2020.CT).
+    /// </summary>
+    public static bool CopyDs3Team(PARAM.Row ds3, PARAM.Row er, IReadOnlySet<int> erTeams)
+    {
+        int team = Maps.PeopleArmour.Cell(ds3, "teamType");
+        if (team < 0 || !erTeams.Contains(team) || Maps.PeopleArmour.Cell(er, "teamType") == team)
+            return false;
+        return Maps.PeopleArmour.SetCell(er, "teamType", team);
+    }
 
     /// <summary>A field name without case or underscores ("resist_poison" = DS3 "resistPoison").</summary>
     internal static string NormField(string name) => name.Replace("_", "").ToLowerInvariant();

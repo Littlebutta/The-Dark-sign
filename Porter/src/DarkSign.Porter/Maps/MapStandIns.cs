@@ -194,6 +194,31 @@ public static class MapStandIns
                 verdicts.Add(new Verdict(s.Part.Name, farView, s.Vertices, shownFrom, covered, coveredVertices, reason)
                     { FarView = true, InsideVertices = insideVertices, BackdropFrom = backdrop });
         }
+        // A far view DS3 draws only from collisions of a room whose surroundings are a backdrop belongs to that room's
+        // surroundings too, wherever it stands: the room shows only what DS3 shows from it, so the detail the far view
+        // covers is never drawn there and nothing else fills its place. Midir's arena (m51_00): m040020_7147, a rock
+        // wall 77 x 66 x 78 m over the arena drawn from the same 6 collisions as m040001_7000, was left out as a far
+        // view (its box holds none of their floor) and the arena showed an opening onto the sky there (Devin, 8 Dec).
+        var rooms = verdicts.Where(v => v.BackdropFrom.Count > 0).Select(v => v.BackdropFrom.ToHashSet(StringComparer.Ordinal)).ToList();
+        if (rooms.Count > 0)
+            for (int i = 0; i < verdicts.Count; i++)
+            {
+                var v = verdicts[i];
+                if (!v.LeftOut || !v.FarView || v.BackdropFrom.Count > 0)
+                    continue;
+                var s = pieces.First(p => p.Part.Name == v.Part);
+                var from = Enumerable.Range(0, collisions.Count).Where(c => (s.Shown[c / 64] & (1UL << (c % 64))) != 0)
+                    .Select(c => collisions[c].Name).ToList();
+                var room = rooms.FirstOrDefault(r => from.Count > 0 && from.All(r.Contains));
+                if (room is null)
+                    continue;
+                verdicts[i] = v with
+                {
+                    LeftOut = false,
+                    BackdropFrom = from,
+                    Reason = $"DS3 draws it only from {from.Count} collisions of a room whose surroundings are kept: part of them, kept and shown only from them",
+                };
+            }
         return new Result(verdicts)
         {
             Pieces = pieces.Select(p => new PieceBox(p.Part.Name, p.Min, p.Max, p.Vertices, IsLowPiece(p.Vertices, p.LowVertices))).ToList(),

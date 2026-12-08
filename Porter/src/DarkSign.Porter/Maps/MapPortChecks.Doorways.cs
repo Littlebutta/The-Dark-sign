@@ -126,6 +126,8 @@ public static partial class MapPortChecks
         Piece("m900100", new Vector3(0, 0, 300), 100, 1000, 0b1000);
         // A far view of the same city drawn only from a lookout far outside it (h003000, group 4).
         Piece("m901000", new Vector3(0, 0, 200), 350, 100, 0b10000);
+        // A far view over the city drawn only from the arena (Midir's m040020_7147): none of the arena's floor is inside it.
+        Piece("m040020", new Vector3(0, 0, 200), 340, 100, 0b0010);
         static IEnumerable<MapWorldFloor.Cell> Floor(string collision, Vector3 at) =>
             Enumerable.Range(-1, 3).SelectMany(i => Enumerable.Range(-1, 3).Select(k => new MapWorldFloor.Cell(collision, at + new Vector3(4 * i, 0, 4 * k))));
         var floor = Floor("h012100", new Vector3(0, -155, 0)).Concat(Floor("h001000", new Vector3(0, -2, 200)))
@@ -137,6 +139,8 @@ public static partial class MapPortChecks
         Expect(!judged.LeftOut.Contains("m040001_7000") && judged.Backdrops.TryGetValue("m040001_7000", out var from) && from.SequenceEqual(["h012100"]),
             "the arena surround is a backdrop shown from the arena: " + string.Join(" | ", judged.Lines));
         Expect(judged.FarViews.Contains("m901000_7000"), "a far view whose collision stands outside it is still left out: " + string.Join(" | ", judged.Lines));
+        Expect(!judged.LeftOut.Contains("m040020_7000") && judged.Backdrops.TryGetValue("m040020_7000", out var part) && part.SequenceEqual(["h012100"]),
+            "a far view drawn only from a backdrop's room is part of its surroundings: " + string.Join(" | ", judged.Lines));
         Expect(MapStandIns.IsBackdrop([(10, 10)]) && MapStandIns.IsBackdrop([(5, 10), (12, 12)]) && !MapStandIns.IsBackdrop([(10, 10), (0, 30)])
                && !MapStandIns.IsBackdrop([(0, 0)]) && !MapStandIns.IsBackdrop([]), "the backdrop thresholds");
 

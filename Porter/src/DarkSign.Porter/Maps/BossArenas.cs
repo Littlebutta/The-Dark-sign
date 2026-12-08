@@ -291,7 +291,8 @@ public static class BossArenas
                 events, point, from)
             {
                 StateFlags = FightFlags(mapScript, ds3, events, defeated),
-                Gates = Gates(events, FightFlags(mapScript, ds3, events, defeated), (uint)defeated, [(uint)entry, (uint)Math.Max(first, 0)], talkFlags),
+                Gates = Gates(events, FightFlags(mapScript, ds3, events, defeated), (uint)defeated, [(uint)entry, (uint)Math.Max(first, 0)], talkFlags)
+                    .Concat(fogWall is not null ? FogGates(mapScript, ds3, c[1], events, (uint)defeated) : []).Distinct().ToList(),
                 TalkFlags = talkFlags,
                 TalkEntity = talkEntity > 0 ? talkEntity : boss,
                 LandsAtTalk = talkPoint is not null,
@@ -705,6 +706,52 @@ public static class BossArenas
                     && turnedOnOutside.Contains(flag) && !gates.Contains(flag))
                     gates.Add(flag);
             }
+        return gates;
+    }
+
+    /// <summary>
+    /// The flags that keep a fight's fog wall shut from outside the fight: an event that is not one of the fight's own
+    /// turns the fog wall on (Change Object State 2005[03] (fog, 1)) and then waits on the main group for a literal map
+    /// flag to be on (IF Event Flag 3[00]) that another event turns on, before it lets the wall go. Darkeater Midir
+    /// (m51, 1.0.965): 15105505 holds fog 5101850 shut with effect 2 until 15100200, which the dragon's own events turn
+    /// on (15105232) once the dragon is done with on the way down. The F1 warp lands at that fog wall, past the dragon,
+    /// so the wall never opened and the player could not walk in (Devin, 8 Dec). The warp turns these on, as it does
+    /// the start gates (<see cref="StartGates"/>); the fog then follows the fight's own fog event (20005820: off until
+    /// the first encounter for a boss that has one, as on an ordinary first visit).
+    /// </summary>
+    public static List<uint> FogGates(EMEVD mapScript, MapId ds3, int fog, IReadOnlyCollection<uint> events, uint defeated)
+    {
+        var wanted = events.Select(e => (long)e).ToHashSet();
+        var turnedOnOutside = new HashSet<uint>();
+        foreach (var e in mapScript.Events)
+            for (int k = 0; k < e.Instructions.Count; k++)
+            {
+                var ins = e.Instructions[k];
+                if (ins.Bank == 2003 && ins.ID is 2 or 62 && ins.ArgData.Length >= 5 && ins.ArgData[4] == 1
+                    && !e.Parameters.Any(p => p.InstructionIndex == k))
+                    turnedOnOutside.Add(BitConverter.ToUInt32(ins.ArgData, 0));
+            }
+        var gates = new List<uint>();
+        foreach (var e in mapScript.Events.Where(e => !wanted.Contains(e.ID)))
+        {
+            bool shut = false;
+            for (int k = 0; k < e.Instructions.Count; k++)
+            {
+                var ins = e.Instructions[k];
+                bool literal = !e.Parameters.Any(p => p.InstructionIndex == k);
+                if (ins.Bank == 2005 && ins.ID == 3 && ins.ArgData.Length >= 5 && literal
+                    && BitConverter.ToInt32(ins.ArgData, 0) == fog && ins.ArgData[4] == 1)
+                    shut = true;
+                else if (shut && literal && ins.Bank == 3 && ins.ID == 0 && ins.ArgData.Length >= 8
+                         && ins.ArgData[0] == 0 && ins.ArgData[1] == 1 && ins.ArgData[2] == 0)
+                {
+                    uint flag = BitConverter.ToUInt32(ins.ArgData, 4);
+                    if (flag != defeated && flag >= ds3.Ds3FlagBase && flag < ds3.Ds3FlagBase + 10_000
+                        && turnedOnOutside.Contains(flag) && !gates.Contains(flag))
+                        gates.Add(flag);
+                }
+            }
+        }
         return gates;
     }
 

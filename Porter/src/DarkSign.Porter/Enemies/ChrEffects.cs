@@ -188,6 +188,9 @@ public sealed class ChrEffects
         try
         {
             TAE.ValidateEventBank = false;
+            // DS3's behaviour-script deaths, read before any SpEffect row is built (SpEffectPort leaves revival off the
+            // effects the map events hold: Ds3DeathRules.HeldByEvents).
+            Maps.Ds3DeathRules.Load(ds3);
             var full = plans.Where(p => p.Method == ChrPort.Method.Full).ToList();
             BND4 Taes(GameArchives archives, IEnumerable<string> paths)
             {

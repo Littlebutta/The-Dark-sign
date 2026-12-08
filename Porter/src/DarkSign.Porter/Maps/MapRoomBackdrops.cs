@@ -122,7 +122,12 @@ public static class MapRoomBackdrops
         var allBackdrops = backdrops.Keys.ToHashSet(StringComparer.Ordinal);
         var rooms = new List<Room>();
         var notes = new List<string>();
-        foreach (var (backdrop, from) in backdrops.OrderBy(b => b.Key, StringComparer.Ordinal).Take(MaxRooms))
+        // Backdrops drawn from the same collisions are one room's surroundings (Midir's m040001_7000 and the rock wall
+        // over the arena m040020_7147): one switch shows them together.
+        var groups = backdrops.OrderBy(b => b.Key, StringComparer.Ordinal)
+            .GroupBy(b => string.Join("|", b.Value.Order(StringComparer.Ordinal)), StringComparer.Ordinal)
+            .Select(g => (Backdrop: g.First().Key, Members: g.Select(b => b.Key).ToList(), From: g.First().Value)).Take(MaxRooms);
+        foreach (var (backdrop, members, from) in groups)
         {
             var roomFloor = floor.Where(c => from.Contains(c.Collision)).Select(c => c.At).ToList();
             var skyNames = SkyAround(ds3, pieces, from.ToList(), roomFloor, allBackdrops);
@@ -161,14 +166,14 @@ public static class MapRoomBackdrops
                 }
                 return ids;
             }
-            var backdropIds = Switchable([backdrop], "backdrop");
+            var backdropIds = Switchable(members, "backdrop");
             var skyIds = Switchable(skyNames, "sky");
             if (collisionIds.Count == 0 || backdropIds.Count == 0)
             {
                 notes.Add($"{backdrop}: {(collisionIds.Count == 0 ? "none of its room's collisions is in the layout" : "not in the layout")}; not switched");
                 continue;
             }
-            rooms.Add(new Room(backdrop, collisionIds, backdropIds, skyIds, skyNames));
+            rooms.Add(new Room(members.Count > 1 ? $"{backdrop} (+{string.Join(", ", members.Skip(1))})" : backdrop, collisionIds, backdropIds, skyIds, skyNames));
         }
         lock (Lock)
             Plans[er] = rooms;
