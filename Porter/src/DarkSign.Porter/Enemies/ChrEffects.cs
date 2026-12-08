@@ -358,7 +358,7 @@ public sealed class ChrEffects
                     return (Fate.Other, e.Type, null); // the template's sound events stay as they are
                 if (_sounds!.Map(s.Kind, s.Id) is not { } id)
                     return (Fate.Drop, e.Type, null);
-                return _fx.SoundEvent(s.Kind, id, _sounds.Loops(s.Kind, s.Id)) is { } sound ? (Fate.Add, sound.Type, sound.Bytes) : (Fate.Drop, e.Type, null);
+                return _fx.SoundEvent(s.Kind, id, _sounds.Loops(s.Kind, s.Id), SoundDummy(e)) is { } sound ? (Fate.Add, sound.Type, sound.Bytes) : (Fate.Drop, e.Type, null);
             }
             return (Fate.Other, e.Type, null);
         }
@@ -379,7 +379,7 @@ public sealed class ChrEffects
     /// weapon port found to play new sounds (see MovesetPort.SoundEvents), else the most common 128. loops: the
     /// sound loops until it is stopped, so it ends with the event as Elden Ring's own long sound events do.
     /// </summary>
-    internal (int Type, byte[] Bytes)? SoundEvent(int kind, int id, bool loops = false)
+    internal (int Type, byte[] Bytes)? SoundEvent(int kind, int id, bool loops = false, int dummy = -1)
     {
         int type = _swingSample is not null ? 129 : 128;
         var layout = type == 129 ? _swingSample : _soundSample;
@@ -397,8 +397,19 @@ public sealed class ChrEffects
             BitConverter.GetBytes(-1).CopyTo(bytes, 12);       // SlotID: none
             bytes[18] = loops ? (byte)1 : (byte)0;             // PlaybackBehaviorType: until the sound ends (a loop: with the event)
         }
+        // Where the sound plays: DS3's own dummy poly when its event names one (the model is DS3's, so it has it).
+        // Up to 1.0.973 every ported sound took the template's dummy poly, which DS3's model may not have: Darkeater
+        // Midir plays all of his 1,055 DS3 sound events at named dummy polys (800, 420, 400, 70, ...) on a Dragonkin
+        // Soldier template, and was silent. With no dummy poly named, the template's stays (what Gael and the
+        // others played with).
+        if (dummy >= 0)
+            BitConverter.GetBytes(dummy).CopyTo(bytes, 8);
         return (type, bytes);
     }
+
+    /// <summary>The dummy poly a DS3 sound event plays at: PlaySound_ByDummyPoly (131) names one at +8; -1 otherwise.</summary>
+    internal static int SoundDummy(TAE.Event e) =>
+        e.Type == 131 && e.GetParameterBytes(false) is { Length: >= 12 } b ? BitConverter.ToInt32(b, 8) : -1;
 
     private static string SfxBinder(int chr) => $"/sfx/sfxbnd_c{chr:D4}.ffxbnd.dcx";
 

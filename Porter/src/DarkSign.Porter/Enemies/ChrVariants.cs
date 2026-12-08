@@ -49,9 +49,14 @@ public static partial class ChrVariants
     /// 1003021 with 1003027's clip and 1003025 with 1003023's, so the Dancer's own phase-2 3021 and 3025 (57 and 32
     /// events, her dark blade's trail and burst among them) never played; another of her attacks did instead.
     /// </param>
+    /// <param name="ownEvents">
+    /// Whether DS3's section entry has events of its own (not the base entry's). A section entry playing a base file
+    /// is only skipped when this is false or not given.
+    /// </param>
     public static List<(int Section, int Id)> Plan(IEnumerable<int> templateMoves, IReadOnlySet<(int Section, int Id)> templateHas,
         IReadOnlyDictionary<(int Section, int Id), (int Section, int Id)> ds3Plays, Func<int, bool> templateAdditive, Func<(int, int), bool> ds3Additive,
-        IReadOnlySet<(int Section, int Id)>? templateFiles = null, List<((int Section, int Id) Move, string Why)>? skipped = null)
+        IReadOnlySet<(int Section, int Id)>? templateFiles = null, List<((int Section, int Id) Move, string Why)>? skipped = null,
+        Func<(int Section, int Id), bool>? ownEvents = null)
     {
         var plan = new List<(int, int)>();
         var sections = ds3Plays.Keys.Select(k => k.Section).Where(s => s is > 0 and < 1000).Distinct().Order().ToList();
@@ -66,8 +71,14 @@ public static partial class ChrVariants
                     skipped?.Add(((s, id), "the template has a file of its own there"));
                     continue;
                 }
-                // A section entry that plays the base file is the base move again: the game falls back to it anyway.
-                if (file.Section == 0 || (ds3Plays.TryGetValue((0, id), out var baseFile) && baseFile == file))
+                // A section entry that plays the base file with the base entry's events is the base move again: the
+                // game falls back to it anyway. One with events of its own is a move of its own on the same clip
+                // (Slave Knight Gael's phase-2 1003020/1003028/1003029 play a000 clips with later cancels and
+                // other bullets; up to 1.0.971 his second and third phases played the first phase's events: combos
+                // broke off early and the red lightning bullets were the first phase's).
+                // One playing another move's clip (Gael's 1003032 plays 3012's) is a move of its own too.
+                bool playsBase = file == (0, id) || (ds3Plays.TryGetValue((0, id), out var baseFile) && baseFile == file);
+                if (playsBase && ownEvents?.Invoke((s, id)) != true)
                 {
                     skipped?.Add(((s, id), "DS3 plays the base move there"));
                     continue;
@@ -87,6 +98,20 @@ public static partial class ChrVariants
                 skipped.Add((key, "no base move of that ID with a file and an entry"));
         }
         return plan;
+    }
+
+    /// <summary>
+    /// Whether two TAE entries' events differ (type, times, parameters, in any order): DS3's section entries that
+    /// play a base clip often carry their own cancels, bullets and effects.
+    /// </summary>
+    public static bool EventsDiffer(IReadOnlyList<TAE.Event> a, IReadOnlyList<TAE.Event> b)
+    {
+        if (a.Count != b.Count)
+            return true;
+        static string Key(TAE.Event e) => $"{e.Type}@{e.StartTime:0.000}-{e.EndTime:0.000}:{Convert.ToHexString(e.GetParameterBytes(false))}";
+        var left = a.Select(Key).Order(StringComparer.Ordinal).ToList();
+        var right = b.Select(Key).Order(StringComparer.Ordinal).ToList();
+        return !left.SequenceEqual(right, StringComparer.Ordinal);
     }
 
     /// <summary>"3 the template has a file of its own there (a001 3017, a002 3025...); ..." for the port notes.</summary>

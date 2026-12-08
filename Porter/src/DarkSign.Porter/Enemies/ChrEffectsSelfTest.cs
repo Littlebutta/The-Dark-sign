@@ -237,6 +237,11 @@ public static class ChrEffectsSelfTest
         Check("enemy sounds: a ported sound plays through Elden Ring's one-shot sound event, naming itself as the sound to play",
             sound is { Type: 129 } && BitConverter.ToInt32(sound.Value.Bytes, 4) == 900_128_000 && BitConverter.ToInt32(sound.Value.Bytes, 24) == 900_128_000
             && BitConverter.ToInt32(sound.Value.Bytes, 12) == -1);
+        var atDummy = fx.SoundEvent(1, 900_128_000, false, ChrEffects.SoundDummy(new TAE.Event(0, 1, 131, 0, Ints(1, 621100100, 420, 0), false)));
+        Check("enemy sounds: a DS3 sound at a dummy poly (131, Midir's) plays at that dummy poly; one without keeps the template's",
+            atDummy is { Type: 129 } && BitConverter.ToInt32(atDummy.Value.Bytes, 8) == 420
+            && BitConverter.ToInt32(sound!.Value.Bytes, 8) == BitConverter.ToInt32(fx.SoundEvent(1, 1)!.Value.Bytes, 8)
+            && ChrEffects.SoundDummy(new TAE.Event(0, 1, 128, 0, Ints(1, 5, 0, 0), false)) == -1);
 
         // The NpcParam row.
         var ds3Npc = Param([.. Enumerable.Range(0, 4).Select(k => ($"spEffectId{k}", S32))]);

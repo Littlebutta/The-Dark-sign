@@ -212,7 +212,7 @@ public static class BossArenas
     /// isn't in the layout are left out. <paramref name="name"/> names a boss entity (the placement's NpcParam name).
     /// </summary>
     public static List<Fight> Find(MSB3 msb, EMEVD mapScript, MapId ds3, Func<MSB3.Part.Enemy, string?>? name = null,
-        IReadOnlySet<int>? warpPoints = null, IEnumerable<EMEVD>? otherScripts = null)
+        IReadOnlySet<int>? warpPoints = null, IEnumerable<EMEVD>? otherScripts = null, Func<string, IReadOnlyList<FLVER2>?>? pieceModels = null)
     {
         var allScripts = new List<EMEVD> { mapScript };
         if (otherScripts is not null)
@@ -280,7 +280,7 @@ public static class BossArenas
             // 4 Dec: "boss warps always just outside of the arena so that the player can walk through the fog or trigger
             // the cutscenes like they should normally").
             var fogWall = c[1] > 0 ? msb.Parts.Objects.FirstOrDefault(o => o.EntityID == c[1]) : null;
-            var outside = fogWall is not null ? OutsideFog(fogWall, region, msb) : null;
+            var outside = fogWall is not null ? OutsideFog(fogWall, region, msb, pieceModels) : null;
             if (outside is { } op)
                 (point, from) = op;
             // Else, a first encounter that waits for a talk: land at the talk, where DS3's own event takes over.
@@ -853,7 +853,8 @@ public static class BossArenas
     /// chapel altar (o512160, 0.6-0.9 m from the point, set right in front of the wall) and could not move. When every
     /// step is blocked the 3 m point stays.</para>
     /// </summary>
-    public static (Vector3 Point, string From)? OutsideFog(MSB3.Part fog, MSB3.Region area, MSB3? msb = null)
+    public static (Vector3 Point, string From)? OutsideFog(MSB3.Part fog, MSB3.Region area, MSB3? msb = null,
+        Func<string, IReadOnlyList<FLVER2>?>? pieceModels = null)
     {
         var yaw = fog.Rotation.Y * MathF.PI / 180f;
         var axis = new Vector3(-MathF.Sin(yaw), 0, -MathF.Cos(yaw));
@@ -863,23 +864,106 @@ public static class BossArenas
             return null;
         var outward = axis * MathF.Sign(side);
         var lift = new Vector3(0, 0.3f, 0);
-        var blockers = msb?.Parts.Objects.Where(o => o != fog && !IsFogModel(o.ModelName)).ToList();
-        if (blockers is { Count: > 0 })
+        var blockers = msb?.Parts.Objects.Where(o => o != fog && !IsFogModel(o.ModelName)).ToList() ?? [];
+        var pieces = msb is not null && pieceModels is not null ? NearPieces(msb, fog.Position, pieceModels) : [];
+        string? BlockedBy(Vector3 at) => Blocker(blockers, at)?.Name ?? PieceBlocker(pieces, at);
+        if (blockers.Count > 0 || pieces.Count > 0)
             foreach (var step in FogClearSteps)
             {
                 var at = fog.Position + outward * step + lift;
-                if (Blocker(blockers, at) is null)
+                if (BlockedBy(at) is null)
                     return (at, step == FogOffset
                         ? $"{FogOffset:0.#} m outside the fog wall {fog.EntityID}"
-                        : $"{step:0.#} m outside the fog wall {fog.EntityID} (nearer points blocked by {Blocker(blockers, fog.Position + outward * FogOffset + lift)!.Name})");
+                        : $"{step:0.#} m outside the fog wall {fog.EntityID} (nearer points blocked by {BlockedBy(fog.Position + outward * FogOffset + lift)})");
             }
-        return (fog.Position + outward * FogOffset + lift, $"{FogOffset:0.#} m outside the fog wall {fog.EntityID}");
+        var fallback = fog.Position + outward * FogOffset + lift;
+        return (fallback, BlockedBy(fallback) is { } still
+            ? $"{FogOffset:0.#} m outside the fog wall {fog.EntityID} (every step out to {FogClearSteps[^1]:0.#} m blocked; {still} at {FogOffset:0.#} m)"
+            : $"{FogOffset:0.#} m outside the fog wall {fog.EntityID}");
     }
 
     /// <summary>The first placed object within <see cref="FogClearance"/> across and <see cref="FogClearHeight"/> up or down of a point, or null.</summary>
     public static MSB3.Part? Blocker(IEnumerable<MSB3.Part> objects, Vector3 at) =>
         objects.FirstOrDefault(o => new Vector2(o.Position.X - at.X, o.Position.Z - at.Z).Length() < FogClearance
                                     && Math.Abs(o.Position.Y - at.Y) <= FogClearHeight);
+
+    /// <summary>
+    /// The close-up triangles of the map pieces placed within <see cref="FogPieceReach"/> of a fog wall, per piece,
+    /// near the wall only. Slave Knight Gael (1.0.971): the warp landed 3 m outside his fog wall, 1.3 and 2.3 m from the
+    /// placed rubble m050100_1001/_1009 (map pieces, which the object check never saw); the player stood inside the
+    /// rubble and could not move. A piece whose model can't be read is left out.
+    /// </summary>
+    public static List<(string Piece, List<(Vector3 A, Vector3 B, Vector3 C)> Triangles)> NearPieces(MSB3 msb, Vector3 fog,
+        Func<string, IReadOnlyList<FLVER2>?> models)
+    {
+        var near = new List<(string, List<(Vector3, Vector3, Vector3)>)>();
+        foreach (var piece in msb.Parts.MapPieces)
+        {
+            if (Vector3.Distance(piece.Position, fog) > FogPieceReach)
+                continue;
+            IReadOnlyList<FLVER2>? flvers;
+            try { flvers = models(piece.ModelName); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { continue; }
+            if (flvers is null)
+                continue;
+            var world = MapStandInTrim.World(piece);
+            var close = flvers.SelectMany(f => MapStandInTrim.Triangles(f, world))
+                .Where(t => Near(t.A) || Near(t.B) || Near(t.C) || Near((t.A + t.B + t.C) / 3)).ToList();
+            if (close.Count > 0)
+                near.Add((piece.Name, close));
+        }
+        return near;
+        bool Near(Vector3 p) => new Vector2(p.X - fog.X, p.Z - fog.Z).Length() < FogClearSteps[^1] + 4 && Math.Abs(p.Y - fog.Y) < 6;
+    }
+
+    /// <summary>
+    /// The first map piece with a triangle through the player's body standing at a landing point (<paramref name="at"/>
+    /// is the floor + 0.3 m): a box <see cref="BodyRadius"/> across, from 0.2 m to 1.5 m above <paramref name="at"/>,
+    /// so the floor itself and curbs below knee height don't count. Null when the body is clear.
+    /// </summary>
+    public static string? PieceBlocker(IEnumerable<(string Piece, List<(Vector3 A, Vector3 B, Vector3 C)> Triangles)> pieces, Vector3 at)
+    {
+        var min = at + new Vector3(-BodyRadius, 0.2f, -BodyRadius);
+        var max = at + new Vector3(BodyRadius, 1.5f, BodyRadius);
+        foreach (var (piece, triangles) in pieces)
+            if (triangles.Any(t => TriangleTouchesBox(t.A, t.B, t.C, min, max)))
+                return piece;
+        return null;
+    }
+
+    /// <summary>Whether a triangle passes through an axis-aligned box (separating axis test: box axes, the triangle's normal, the 9 edge cross axes).</summary>
+    public static bool TriangleTouchesBox(Vector3 a, Vector3 b, Vector3 c, Vector3 min, Vector3 max)
+    {
+        var centre = (min + max) / 2;
+        var half = (max - min) / 2;
+        Vector3 v0 = a - centre, v1 = b - centre, v2 = c - centre;
+        Vector3 e0 = v1 - v0, e1 = v2 - v1, e2 = v0 - v2;
+        bool Separated(Vector3 axis)
+        {
+            if (axis.LengthSquared() < 1e-12f)
+                return false;
+            float p0 = Vector3.Dot(v0, axis), p1 = Vector3.Dot(v1, axis), p2 = Vector3.Dot(v2, axis);
+            float r = half.X * Math.Abs(axis.X) + half.Y * Math.Abs(axis.Y) + half.Z * Math.Abs(axis.Z);
+            return Math.Min(p0, Math.Min(p1, p2)) > r || Math.Max(p0, Math.Max(p1, p2)) < -r;
+        }
+        Vector3[] boxAxes = [Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ];
+        foreach (var axis in boxAxes)
+            if (Separated(axis))
+                return false;
+        if (Separated(Vector3.Cross(e0, e1)))
+            return false;
+        foreach (var box in boxAxes)
+            foreach (var edge in new[] { e0, e1, e2 })
+                if (Separated(Vector3.Cross(box, edge)))
+                    return false;
+        return true;
+    }
+
+    /// <summary>How far from a fog wall a map piece's origin may stand for its triangles to be checked.</summary>
+    public const float FogPieceReach = 60f;
+
+    /// <summary>Half the width of the player's body for the map piece check.</summary>
+    public const float BodyRadius = 0.4f;
 
     /// <summary>DS3's fog walls (o0004xx: boss and area fogs, often stacked at one way in), which the player walks through.</summary>
     public static bool IsFogModel(string model) => model.StartsWith("o0004", StringComparison.OrdinalIgnoreCase);

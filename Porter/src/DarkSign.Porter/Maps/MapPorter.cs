@@ -1329,7 +1329,7 @@ public static class MapPorter
                 // Flags DS3's common events turn on aren't talk-only (BossArenas.TalkGate).
                 var ds3CommonFunc = ds3.Contains(MapEvents.CommonFunc) ? new[] { EMEVD.Read(ds3.Read(MapEvents.CommonFunc)) } : [];
                 var fights = BossArenas.Find(ds3Msb, EMEVD.Read(ds3.Read(MapEvents.ScriptPath(ds3Id))), ds3Id,
-                    e => _enemies?.Ds3Npc?[e.NPCParamID]?.Name, warpPoints, ds3CommonFunc);
+                    e => _enemies?.Ds3Npc?[e.NPCParamID]?.Name, warpPoints, ds3CommonFunc, PieceModels(ds3, ds3Id));
                 var notes = new List<string>();
                 var arenas = BossArenas.Place(layout.Msb, ds3Msb, fights, slot, notes);
                 _arenas.RemoveAll(a => a.Er == erId);
@@ -1928,6 +1928,18 @@ public static class MapPorter
     }
 
     public static string MsbPath(MapId id) => $"/map/mapstudio/{id}.msb.dcx";
+    /// <summary>A DS3 map's piece models by model name, each read once (the boss warps' map piece check, BossArenas.NearPieces).</summary>
+    private static Func<string, IReadOnlyList<FLVER2>?> PieceModels(GameArchives ds3, MapId ds3Id)
+    {
+        var cache = new Dictionary<string, IReadOnlyList<FLVER2>?>(StringComparer.OrdinalIgnoreCase);
+        return model =>
+        {
+            if (!cache.TryGetValue(model, out var flvers))
+                cache[model] = flvers = MapStandInTrim.ReadDs3(ds3, ds3Id, model);
+            return flvers;
+        };
+    }
+
     public static string Ds3MapBndPath(MapId id, string number) => $"/map/{id}/{id}_{number}.mapbnd.dcx";
     public static string ErMapBndPath(MapId id, string number) => $"/map/{id.AreaFolder}/{id}/{id}_{number}.mapbnd.dcx";
 

@@ -1993,7 +1993,8 @@ public static partial class ChrPort
                 })).Select(p => LeafKey(p.Leaf).Item2).ToHashSet();
                 var skipped = new List<((int Section, int Id) Move, string Why)>();
                 var wanted = ChrVariants.Plan(baseMoves.Select(p => LeafKey(p.Leaf).Item2), templateHas, moves.ToDictionary(m => m.Key, m => m.Value.Hkx),
-                    baseAdditive.Contains, ds3Additive.Contains, leaves.Select(p => LeafKey(p.Leaf)).ToHashSet(), skipped);
+                    baseAdditive.Contains, ds3Additive.Contains, leaves.Select(p => LeafKey(p.Leaf)).ToHashSet(), skipped,
+                    k => !moves.TryGetValue((0, k.Id), out var baseMove) || ChrVariants.EventsDiffer(moves[k].Events, baseMove.Events));
                 variants = ChrVariants.AddSectionFiles(anibnds.Select(b => b.Value.Bnd), wanted, skipped);
                 // Which DS3 section moves did not get a place, and why (diagnostic: the Cathedral giant's a003 swings and
                 // the Dragonslayer Armour's a001 moves were missing from the 1.0.931 build, reports/combat-1205).
