@@ -120,8 +120,11 @@ public sealed class ChrEffects
     /// their second phase, when event 13305814 sets SpEffect 12240 (vfx 50470: emissive 3, cinder 1); the Soul of
     /// Cinder's row carries 12110 (vfx 50330/50331), so his embers glow from the start. Elden Ring's glow material is
     /// always lit, so up to 1.0.949 the Watchers fought with molten swords from the first second (Devin, 4 Dec).
-    /// Dark only when DS3's map scripts light it later (an effect they set lights it) and none of the character's own
-    /// NpcParam rows does; lit otherwise, and when DS3's params are not read.
+    /// Elden Ring has one model for all of a character's rows, so the glow is lit only when every NpcParam row of the
+    /// character starts with an effect that lights it (the Soul of Cinder, Lorian); a character with any row that starts
+    /// dark stays dark. Up to 1.0.973 one lit row was enough: Friede's phase-2/3 row 602001 carries 13202 (vfx 60220, a
+    /// faint ember), so her robe glowed fully from her intro cutscene on (the cutscene casts that row's part 4500800),
+    /// though DS3's phase-1 row 602000 has no glow (Devin, 8 Dec). Lit when DS3's params are not read.
     /// </summary>
     public bool CinderLit(int ds3Chr)
     {
@@ -130,16 +133,18 @@ public sealed class ChrEffects
         bool Lights(int id) => id > 0 && _ds3SpEffects[id] is { } sp && sp.Cells.Any(c =>
             (c.Def.InternalName.StartsWith("EffectVfx", StringComparison.OrdinalIgnoreCase) || c.Def.InternalName.StartsWith("vfxId", StringComparison.OrdinalIgnoreCase))
             && System.Convert.ToInt32(c.Value) is > 0 and var vfx && Ds3Vfx[vfx] is { } v && LightsEmbers(v));
-        bool gated = false;
+        bool any = false, someDark = false, gated = false;
         foreach (var row in _ds3Npc.Rows.Where(r => r.ID / 100 == ds3Chr))
         {
-            if (row.Cells.Where(c => c.Def.InternalName.StartsWith("spEffectID", StringComparison.OrdinalIgnoreCase))
-                .Any(c => Lights(System.Convert.ToInt32(c.Value))))
-                return true;
+            bool lit = row.Cells.Where(c => c.Def.InternalName.StartsWith("spEffectID", StringComparison.OrdinalIgnoreCase))
+                .Any(c => Lights(System.Convert.ToInt32(c.Value)));
+            any |= lit;
+            someDark |= !lit;
             gated |= _scripts?.Set(row.ID).Any(Lights) == true;
         }
-        // Lit unless DS3's scripts light it later: with no SpEffect of DS3's found to light it, it stays as before.
-        return !gated;
+        // Every row lit: lit. Some row lit, some dark: dark (one model for all rows). No row lit: dark only when DS3's
+        // scripts light it later; with no SpEffect of DS3's found to light it, it stays as before (lit).
+        return any ? !someDark : !gated;
     }
 
     /// <summary>Whether a DS3 SpEffectVfxParam row turns a character's glow maps on (EmissiveIntensityScale or CinderIntensityScale above 0).</summary>

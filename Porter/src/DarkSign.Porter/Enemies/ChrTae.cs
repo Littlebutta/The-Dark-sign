@@ -23,7 +23,8 @@ namespace DarkSign.Porter.Enemies;
 /// </summary>
 public static class ChrTae
 {
-    /// <summary>Kept from the template: behaviour windows (0 JumpTable, 67, 608, 800) and ID-based sounds/effects.</summary>
+    /// <summary>Kept from the template: behaviour windows (0 JumpTable, 67, 608, 800) and ID-based sounds/effects; the
+    /// move's own windows (<see cref="MoveJumpTables"/>) and turn speeds (<see cref="TurnSpeedType"/>) come from DS3.</summary>
     public static readonly HashSet<int> TemplateTypes = [0, 67, 608, 800, 96, 112, 128, 129, 133, 139, 224, 792, 907];
 
     /// <summary>Whether a <see cref="SharedTypes"/> type comes along.</summary>
@@ -59,6 +60,39 @@ public static class ChrTae
     /// enemy and every move.</para>
     /// </summary>
     public static readonly HashSet<int> AiCancelJumpTables = [23, 24, 78, 79, 86];
+
+    /// <summary>
+    /// Every JumpTable (type 0) flag that times a window of the move itself and that both games' TAE templates
+    /// (DSAnimStudio TAE.Template.DS3.xml / TAE.Template.ER.xml) name alike: the AI cancels and super armor above, 5 Parry
+    /// Possible / Get-Parried Window, 7 Disable Turning, 8 Invincible / Flag As Dodging, 19 Disable Map Collision,
+    /// 27 Ignore / Disable Gravity, 49 Disable Lock-On, 50 Disable push (capsule) collision, 51 Disable Falling / Fall
+    /// Motion, 113 Height Correction. They come from the DS3 move, never the template entry, for the same reason as
+    /// the cancels: a template window stretched to DS3's clip times the template's own move. Up to 1.0.973 only the
+    /// cancels did: Sister Friede's attacks kept c7134's parry and lock-on windows at the template's times, lost
+    /// DS3's height correction (113) and her steps their no-fall window (51) (Devin, 8 Dec: "movement and attacks
+    /// don't look to be working very well"). For every enemy and every move.
+    /// </summary>
+    public static readonly HashSet<int> MoveJumpTables = [.. AiCancelJumpTables, 5, 7, 8, 19, 27, 49, 50, 51, 113];
+
+    /// <summary>
+    /// SetTurnSpeed (type 224): f32 TurnSpeed, bool IsLockOnCheck in both games; Elden Ring adds a u8 (DSAnimStudio:
+    /// NewUnkArg) its own events set to 0xFF, where DS3 writes 0 (TAE templates as above). How fast the character may
+    /// turn at each moment of a move is the move's own: an attack tracks the player in its wind-up and stops turning at
+    /// the swing. The template's windows stretched to DS3's clip gave Sister Friede's attacks c7134's tracking (3000:
+    /// 90 then 220 deg/s, then none from 0.55 s to the end, where DS3 turns 20-45 deg/s until 1.5 s) and her steps no
+    /// turning at all, so her attacks missed and she slid past the player (Devin, 8 Dec). DS3's own turn speeds now
+    /// come along, written at the template's length, for every enemy and every move.
+    /// </summary>
+    public const int TurnSpeedType = 224;
+
+    /// <summary>A DS3 SetTurnSpeed event's parameters in Elden Ring's layout (see <see cref="TurnSpeedType"/>).</summary>
+    public static byte[] TurnSpeed(byte[] ds3, int length, byte newUnkArg = 0xFF)
+    {
+        var bytes = new byte[Math.Max(length, 8)];
+        Array.Copy(ds3, bytes, Math.Min(5, ds3.Length));
+        bytes[5] = newUnkArg;
+        return bytes.Length == length ? bytes : bytes[..length];
+    }
 
     /// <summary>The JumpTable ID of a type-0 event (-1 for another type or a short one).</summary>
     public static int JumpTableId(TAE.Event e) =>
@@ -125,6 +159,9 @@ public static class ChrTae
             return groupOf[type] = g;
         }
         bool ds3Dies = ds3Events.Any(e => LethalJumpTables.Contains(JumpTableId(e)));
+        // Elden Ring's extra SetTurnSpeed byte, as the template's own events set it (0xFF in every Elden Ring TAE read).
+        byte turnArg = anim.Events.Where(e => e.Type == TurnSpeedType && e.GetParameterBytes(false).Length >= 6)
+            .GroupBy(e => e.GetParameterBytes(false)[5]).OrderByDescending(g => g.Count()).Select(g => (byte?)g.Key).FirstOrDefault() ?? 0xFF;
         foreach (var e in anim.Events.Where(e => TemplateTypes.Contains(e.Type) && fx?.DropsTemplate(e) != true))
         {
             if (!ds3Dies && LethalJumpTables.Contains(JumpTableId(e)))
@@ -133,15 +170,24 @@ public static class ChrTae
                     lethalDropped[JumpTableId(e)] = lethalDropped.GetValueOrDefault(JumpTableId(e)) + 1;
                 continue;
             }
-            if (AiCancelJumpTables.Contains(JumpTableId(e)))
+            if (MoveJumpTables.Contains(JumpTableId(e)) || e.Type == TurnSpeedType)
                 continue;
             merged.Add(new TAE.Event(e.StartTime * scale, e.EndTime * scale, e.Type, e.Unk04, (byte[])e.GetParameterBytes(false).Clone(), false)
                 { Group = e.Group });
         }
         foreach (var e in ds3Events)
         {
-            // DS3's own cancel and super armor windows (see AiCancelJumpTables), at the template's ChrActionFlag length.
-            if (AiCancelJumpTables.Contains(JumpTableId(e)))
+            // DS3's own turn speeds (see TurnSpeedType), at the template's length.
+            if (e.Type == TurnSpeedType)
+            {
+                int turnLength = erLengths.TryGetValue(TurnSpeedType, out var tl) && tl >= 6 ? tl : 8;
+                if (Group(TurnSpeedType) is { } turnGroup)
+                    merged.Add(new TAE.Event(e.StartTime, e.EndTime, TurnSpeedType, e.Unk04, TurnSpeed(e.GetParameterBytes(false), turnLength, turnArg), false)
+                        { Group = turnGroup });
+                continue;
+            }
+            // DS3's own move windows: cancels, super armor and the rest of MoveJumpTables, at the template's ChrActionFlag length.
+            if (MoveJumpTables.Contains(JumpTableId(e)))
             {
                 if (erLengths.TryGetValue(0, out int jtLength) && jtLength >= 4 && Group(0) is { } jtGroup)
                 {
