@@ -1,0 +1,91 @@
+/* Standalone boss fights for bosses the F1 menu spawns (Porter Maps/BossSpawns.cs writes darksign_boss_spawns.tsv).
+   Elden Ring's event scripts never see characters the debug creator spawns (1.0.410), so a spawned DS3 boss came
+   alone, with no health bar and no music, and its later stages never arrived. The menu does those itself:
+
+   - the boss's fight partners (the Twin Princes, both demons, the Watchers' second) are spawned with it, placed
+     around it as DS3's map had them, turned to face the way the player faces;
+   - each step DS3's map script runs (porter-read: "as the fight begins", "a character's HP ratio at or below x",
+     "a character has SpEffect n") fires once its condition holds and shows that step's health bars (Elden Ring's own
+     boss bars, CSFeMan's boss_health_displays: fmg id + character handle, fromsoftware-rs fe_man.rs; CREDITS.md),
+     plays its boss music (the DS3 track the music player has, music.cpp) or spawns its later character;
+   - a bar goes once its character has been dead for a moment; the music fades once every barred character is dead.
+
+   Off with DKSIGN_NO_BOSS_FIGHTS=1 (bosses then spawn alone, as before). */
+#ifndef DKSIGN_BOSSFIGHT_H
+#define DKSIGN_BOSSFIGHT_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define DKS_FIGHT_CHARS 12
+#define DKS_FIGHT_STEPS 16
+#define DKS_STEP_ACTIONS 8
+#define DKS_FIGHT_NAME 64
+
+enum { DKS_WHEN_START = 0, DKS_WHEN_HP = 1, DKS_WHEN_FX = 2 };
+
+typedef struct {
+    int chr, npc_param, think_param;
+    float offset[3]; /* in the boss's frame: x right, y up, z ahead (metres) */
+    int late;        /* 1: a step brings it in */
+} DksFightChar;
+
+typedef struct {
+    char kind;       /* 'b' bar, 'm' music, 'c' character */
+    int who;         /* character index (b, c) */
+    int slot, name;  /* b: DS3's bar slot, Elden Ring NpcName number */
+    char file[40];   /* m: darksign_music WAV */
+} DksFightAction;
+
+typedef struct {
+    int when;        /* DKS_WHEN_* */
+    int who;         /* character index (hp, fx) */
+    float ratio;     /* hp */
+    int effect;      /* fx: SpEffect ID */
+    int actions_len;
+    DksFightAction actions[DKS_STEP_ACTIONS];
+} DksFightStep;
+
+typedef struct {
+    int chr, npc_param; /* the boss (character 0) */
+    char name[DKS_FIGHT_NAME];
+    int chars_len;
+    DksFightChar chars[DKS_FIGHT_CHARS];
+    int steps_len;
+    DksFightStep steps[DKS_FIGHT_STEPS];
+} DksFight;
+
+/* One line of darksign_boss_spawns.tsv: "model\tNpcParam\tname\tcharacters\tsteps" (BossSpawns.cs). Returns 1 if
+   valid. Characters or steps that don't parse are skipped; a step whose condition names a character beyond the list
+   is dropped. */
+int dks_parse_fight_line(const char *line, DksFight *out);
+
+/* Rotates a character's offset (boss frame) by the facing (fx, fz: the way "ahead" points on the ground) and adds
+   it to the boss's position. */
+void dks_fight_place(const float boss[3], float fx, float fz, const float offset[3], float out[3]);
+
+/* Runtime (bossfight.c). Loads the table from the folder that holds the spawn list (path = the list's full path). */
+void dks_fights_load(const wchar_t *spawn_list_path);
+
+/* The standalone fight of a spawnable DS3 boss (by NpcParam, else model), or NULL. */
+const DksFight *dks_fight_for(int chr, int npc_param);
+
+/* A fight begins: its boss was just queued with entity boss_entity at boss_at, facing (fx, fz). Queues the partners
+   (spawn.c) and remembers the fight. */
+void dks_fight_begin(const DksFight *fight, uint32_t boss_entity, const float boss_at[3], float fx, float fz);
+
+/* Checks the fights' steps, bars and music; spawn.c calls it every frame (it works every 250 ms). */
+void dks_fights_update(void);
+
+/* Ends every fight (bars hidden, music off): the menu's Clear. */
+void dks_fights_end(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

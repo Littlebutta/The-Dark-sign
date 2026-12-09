@@ -1,10 +1,82 @@
 #include "items.h"
+#include "bossfight.h"
+#include "singleton_scan.h"
 
 #include <stdio.h>
 #include <string.h>
 
 static int failures;
 #define CHECK(cond) do { if (!(cond)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #cond); failures++; } } while (0)
+
+static void put32(unsigned char *at, int v) { memcpy(at, &v, 4); }
+
+/* A fake image: one FD4DerivedSingleton registration (named "CSFeMan" by string) and one FD4Singleton registration
+   (named through a getter), shaped as from-singleton's find.rs expects them. */
+static void singleton_tests(void)
+{
+    static unsigned char image[0x1000];
+    memset(image, 0xCC, sizeof image);
+    unsigned char *t = image + 0x100;
+    const unsigned char derived[] = {
+        0x48, 0x8B, 0x05, 0, 0, 0, 0,       /* 0  mov rax, [rip+static] */
+        0x48, 0x85, 0xC0,                   /* 7  test rax, rax */
+        0x75, 0x20,                         /* 10 jnz */
+        0x48, 0x8D, 0x0D, 0, 0, 0, 0,       /* 12 lea rcx */
+        0xBA, 1, 0, 0, 0,                   /* 19 mov edx, 1 */
+        0x4C, 0x8D, 0x05, 0, 0, 0, 0,       /* 24 lea r8 */
+        0x4C, 0x8D, 0x0D, 0, 0, 0, 0,       /* 31 lea r9, [rip+name] */
+        0xE8, 0, 0, 0, 0};                  /* 38 call */
+    memcpy(t, derived, sizeof derived);
+    put32(t + 3, 0x808 - (0x100 + 7));
+    put32(t + 34, 0xA00 - (0x100 + 38));
+    memcpy(image + 0xA00, "CSFeMan", 8);
+    const unsigned char fd4[] = {
+        0x48, 0x8B, 0x05, 0, 0, 0, 0,       /* 64 mov rax, [rip+static] */
+        0x48, 0x85, 0xC0,                   /* 71 test */
+        0x75, 0x20,                         /* 74 jnz */
+        0x48, 0x8D, 0x0D, 0, 0, 0, 0,       /* 76 lea rcx, [rip+reflection] */
+        0xE8, 0, 0, 0, 0,                   /* 83 call getter */
+        0xBA, 2, 0, 0, 0,                   /* 88 mov edx, 2 */
+        0x48, 0x8D, 0x0D, 0, 0, 0, 0,       /* 93 lea rcx */
+        0x4C, 0x8D, 0x05, 0, 0, 0, 0,       /* 100 lea r8 */
+        0x4C, 0x8B, 0xC8,                   /* 107 mov r9, rax */
+        0xE8, 0, 0, 0, 0};                  /* 110 call */
+    memcpy(t + 64, fd4, sizeof fd4);
+    put32(t + 64 + 3, 0x810 - (0x100 + 64 + 7));
+    put32(t + 76 + 3, 0xB00 - (0x100 + 83));
+    put32(t + 83 + 1, 0x150 - (0x100 + 88));
+    DksSingletonHit hits[8];
+    int n = dks_singleton_scan(image, 0x100, 0x200, 0x800, 0x880, hits, 8);
+    CHECK(n == 2);
+    CHECK(n >= 1 && hits[0].derived && hits[0].static_rva == 0x808 && hits[0].name_rva == 0xA00);
+    CHECK(n >= 2 && !hits[1].derived && hits[1].static_rva == 0x810 && hits[1].name_rva == 0xB00 && hits[1].getter_rva == 0x150);
+    /* A static outside .data is no singleton. */
+    CHECK(dks_singleton_scan(image, 0x100, 0x200, 0x900, 0x980, hits, 8) == 0);
+}
+
+static void fight_tests(void)
+{
+    DksFight f;
+    /* The porter's own selftest line (MapPortChecks.Kits.cs SpawnSteps). */
+    CHECK(dks_parse_fight_line("c7140\t71400000\tBoss 14000850\tc7140:71400000:71400000:0:0:0:0,c7140:71400001:71400000:0:1:4:1\t"
+                               "start>b:0:0:1000905140;start>m:m000371000.wav;hp:0:0.5>m:m000371001.wav,b:1:1:1000905141,c:1\r\n", &f));
+    CHECK(f.chr == 7140 && f.npc_param == 71400000 && strcmp(f.name, "Boss 14000850") == 0);
+    CHECK(f.chars_len == 2 && !f.chars[0].late && f.chars[1].late && f.chars[1].npc_param == 71400001 && f.chars[1].offset[2] == 4.0f);
+    CHECK(f.steps_len == 3 && f.steps[0].when == DKS_WHEN_START && f.steps[0].actions[0].kind == 'b' && f.steps[0].actions[0].name == 1000905140);
+    CHECK(f.steps[1].actions[0].kind == 'm' && strcmp(f.steps[1].actions[0].file, "m000371000.wav") == 0);
+    CHECK(f.steps[2].when == DKS_WHEN_HP && f.steps[2].who == 0 && f.steps[2].ratio == 0.5f && f.steps[2].actions_len == 3);
+    CHECK(f.steps[2].actions[1].who == 1 && f.steps[2].actions[1].slot == 1 && f.steps[2].actions[2].kind == 'c' && f.steps[2].actions[2].who == 1);
+    /* A condition or action on a character the line doesn't list is dropped, the rest kept; no steps is fine. */
+    CHECK(dks_parse_fight_line("c5000\t5\tX\tc5000:5:5:0:0:0:0\thp:3:0.5>m:a.wav;fx:0:700010636>c:4,m:b.wav", &f));
+    CHECK(f.steps_len == 1 && f.steps[0].when == DKS_WHEN_FX && f.steps[0].effect == 700010636 && f.steps[0].actions_len == 1);
+    CHECK(dks_parse_fight_line("c5000\t5\tX\tc5000:5:5:0:0:0:0", &f) && f.steps_len == 0);
+    CHECK(!dks_parse_fight_line("# boss model\tNpcParam", &f));
+    CHECK(!dks_parse_fight_line("c5000\t5\tX\tbad", &f));
+    /* Placing: 4 m ahead and 2 m right of a boss facing +X (right is then -Z). */
+    float boss[3] = {10, 5, 20}, off[3] = {2, 1, 4}, out[3];
+    dks_fight_place(boss, 1, 0, off, out);
+    CHECK(out[0] > 13.99f && out[0] < 14.01f && out[1] > 5.99f && out[1] < 6.01f && out[2] > 17.99f && out[2] < 18.01f);
+}
 
 int main(void)
 {
@@ -102,6 +174,9 @@ int main(void)
     CHECK(out[0] > 9.99f && out[0] < 10.01f && out[1] > -5.01f && out[1] < -4.99f && out[2] > 19.99f && out[2] < 20.01f);
     dks_fly_step(player, broken, 1, 1, 20.0f, -1.0f, out); /* a bad frame time doesn't move anything */
     CHECK(out[0] == player[0] && out[1] == player[1] && out[2] == player[2]);
+
+    singleton_tests();
+    fight_tests();
 
     if (failures)
         return 1;

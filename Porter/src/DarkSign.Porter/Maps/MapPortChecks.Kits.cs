@@ -15,6 +15,7 @@ public static partial class MapPortChecks
         yield return ("boss arenas: arrival on a player point, else a DS3 warp point in the area, else the boss's floor + 0.5 m", FightArrival);
         yield return ("boss arenas: a first encounter waiting on a flag only dialogue sets is opened near the talk prompt", FightTalkGate);
         yield return ("boss kits: the F1 spawner's table names the boss, its kit entity and its companions, only when all are ported", KitLines);
+        yield return ("boss spawns: bars, music and later characters as steps the F1 menu can check; AI-message steps listed as left out", SpawnSteps);
     }
 
     // Both games' forms of what the kit checks use (DarkScript3's names; DS3 and Elden Ring share these layouts).
@@ -182,6 +183,52 @@ public static partial class MapPortChecks
         Expect(BossKits.Lines(kits, c => c.Ds3Entity == 4000850 ? Ported(c) : null).Count == 1,
             "a kit with an unported companion has no line: its start would wait for the companion for ever");
         Expect(BossKits.Lines(kits, _ => null).Count == 1, "an unported boss has no line");
+    }
+
+    private static void SpawnSteps()
+    {
+        var (msb, script) = PontiffLike();
+        msb.Regions.Add(new MSB3.Region.Sound { Name = "boss bgm 1", EntityID = 4003850, SoundID = 371000, SoundType = MSB3.Region.Sound.SndType.BGM });
+        msb.Regions.Add(new MSB3.Region.Sound { Name = "boss bgm 2", EntityID = 4003851, SoundID = 371001, SoundType = MSB3.Region.Sound.SndType.BGM });
+        // The clone stands 4 m ahead of Pontiff (yaw 90: DS3 yaw 0 looks along -Z, so 90 looks along -X).
+        var boss = msb.Parts.Enemies.Single(e => e.EntityID == 4000850);
+        boss.Rotation = new Vector3(0, 90, 0);
+        msb.Parts.Enemies.Single(e => e.EntityID == 4000851).Position = boss.Position + new Vector3(-4, 1, 0);
+        EMEVD.Event Event(long id, params EMEVD.Instruction[] lines)
+        {
+            var e = new EMEVD.Event(id, EMEVD.Event.RestBehaviorType.Restart);
+            e.Instructions.AddRange(lines);
+            script.Events.Add(e);
+            return e;
+        }
+        // Phase-1 music once the entry flag is on; phase 2 (music, the clone's bar, the clone) through a flag that an
+        // HP event turns on.
+        Event(14005861, RunEvents.Make(3, 0, (sbyte)0, (byte)1, (byte)0, 14005855u), RunEvents.Make(2010, 4, 4003850, (byte)1));
+        Event(14005862, RunEvents.Make(4, 2, (sbyte)0, 4000850, (sbyte)5, 0.5f, (sbyte)0, 1f), RunEvents.Make(2003, 2, 14005802u, (byte)1));
+        Event(14005863, RunEvents.Make(3, 0, (sbyte)0, (byte)1, (byte)0, 14005802u), RunEvents.Make(2010, 4, 4003851, (byte)1),
+            RunEvents.Make(2003, 11, (byte)1, 4000851, (short)1, 905141), RunEvents.Make(2004, 5, 4000851, (byte)1));
+        var fights = BossSpawns.Find(msb, script, Ds3Id);
+        Expect(fights.Count == 1, $"{fights.Count} fights");
+        var f = fights[0];
+        Expect(f.Characters.Select(c => (c.Ds3Entity, c.Late)).SequenceEqual([(4000850, false), (4000851, true)]),
+            "Pontiff, then his clone brought in later: " + string.Join(" ", f.Characters.Select(c => $"{c.Ds3Entity}{(c.Late ? "*" : "")}")));
+        var off = f.Characters[1].Offset;
+        Expect(MathF.Abs(off.Z - 4) < 0.01f && MathF.Abs(off.X) < 0.01f && MathF.Abs(off.Y - 1) < 0.01f, $"the clone's offset in Pontiff's frame: {off}");
+        Expect(f.Steps.Count == 3 && f.Steps.Count(s => s.When is BossSpawns.Begun) == 2, "bar and phase-1 music as the fight begins, one HP step: "
+            + string.Join(" ", f.Steps.Select(s => $"{s.Event}:{s.When}")));
+        var hp = f.Steps.Single(s => s.When is BossSpawns.HpAtMost);
+        Expect(hp.When == new BossSpawns.HpAtMost(4000850, 0.5f) && hp.Do.Count == 3, "the flag is followed to the HP event that sets it");
+        Expect(f.LeftOut.Any(l => l.StartsWith("14005880:") && l.Contains("AI event message")), "the AI-message event is left out: " + string.Join("; ", f.LeftOut));
+
+        EnemyPort.ErEnemy? Ported(BossSpawns.Character c) =>
+            c.Model == "c5140" ? new EnemyPort.ErEnemy("c7140", 71400000 + c.NpcParam % 10, 71400000, "Pontiff Sulyvahn", true, "test") : null;
+        var lines = BossSpawns.Lines(fights, Ported, id => id + 700_000_000, n => MapText.Base + n);
+        Expect(lines.Count == 2 && lines[0].StartsWith('#'), $"{lines.Count} lines");
+        var cols = lines[1].Split('\t');
+        Expect(cols.Length == 5 && cols[0] == "c7140" && cols[1] == "71400000", lines[1]);
+        Expect(cols[3] == "c7140:71400000:71400000:0:0:0:0,c7140:71400001:71400000:0:1:4:1", cols[3]);
+        Expect(cols[4] == $"start>b:0:0:{MapText.Base + 905140};start>m:m000371000.wav;hp:0:0.5>m:m000371001.wav,b:1:1:{MapText.Base + 905141},c:1", cols[4]);
+        Expect(BossSpawns.Lines(fights, c => c.Ds3Entity == 4000850 ? Ported(c) : null, null, n => n).Count == 1, "an unported partner: no line");
     }
 
     private static void FightActionButtons()
