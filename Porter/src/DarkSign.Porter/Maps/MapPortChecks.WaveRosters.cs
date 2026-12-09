@@ -142,6 +142,9 @@ public static partial class MapPortChecks
         int fightOff = ins.FindLastIndex(i => i.Bank == 2003 && i.ID == 66 && U(i, 4) == WaveRosters.Fighting && i.ArgData[8] == 0);
         Expect(fightOff > ins.FindLastIndex(i => i.Bank == 0 && i.ID == 0) && ins[^1] is { Bank: 1000, ID: 4 }, "the wave ends after every slot on is dead, then starts over");
         Expect(ins.Any(i => i.Bank == 1 && i.ID == 0 && BitConverter.ToSingle(i.ArgData, 4) == WaveRosters.FightLimitSeconds), "a time limit for a stuck enemy");
+        Expect(ins.Count(i => i.Bank == 3 && i.ID == 0 && U(i, 4) == WaveRosters.ActiveFlag(4) && i.ArgData[1] == 0) == 2
+               && ins.Any(i => i.Bank == 1003 && i.ID == 2 && U(i, 4) == WaveRosters.ActiveFlag(4) && i.ArgData[1] == 0 && ins.IndexOf(i) > skip),
+            "a run ended mid-break or mid-fight stops the event (the test menu turns the run flag off)");
     }
 
     private static void WaveRosterWarps()

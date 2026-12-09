@@ -78,8 +78,28 @@ typedef struct {
     char boss[64];
     uint32_t warp_flag, wave_flag, pending_flag;
     float radius;
+    /* Co-op waves (Porter WaveRosters, columns 10-15): the arena's run flag, the wave number (an event value of
+       value_bits flags from value_flag), the fighting flag, the Ready request flag and the ready circle. 0: none (the
+       arena has no map-placed waves, or the content predates them): the solo waves (debug spawns) run there. */
+    uint32_t coop_flag, value_flag, fighting_flag, ready_flag;
+    int value_bits;
+    float ready[3];
 } DksArena;
 int dks_parse_arena_line(const char *line, DksArena *out);
+
+/* An event value read from its flags (bits[i] = flag value_flag + i, 0/1). The game's bit order isn't documented, so
+   the runtime learns it from wave 1 (exactly one flag on): msb_first = 1 when that is the last flag (value_flag is the
+   value's highest bit), 0 when it is the first. */
+int dks_event_value(const int *bits, int count, int msb_first);
+/* The order from the flags of a known value 1: 1 (msb first), 0 (lsb first) or -1 (not exactly one flag at an end). */
+int dks_event_value_order(const int *bits, int count);
+
+/* The two vendors (Devin 2026-12-09: "DS3 items/equipment only from the Fire Keeper and vice versa"): the Fire Keeper
+   sells Dark Souls III weapons, Melina Elden Ring ones. A vendor whose game the run's pool leaves out doesn't come;
+   when Melina can't be found (no row for her in the build) the Fire Keeper sells both games' so nothing is lost. */
+enum { DKS_VENDOR_FIRE_KEEPER = 0, DKS_VENDOR_MELINA = 1, DKS_VENDORS = 2 };
+/* The pool a vendor sells from, or 0 when that vendor doesn't come to this run. */
+int dks_vendor_pool(int vendor, int run_pool, int melina_found);
 
 /* The arena for a run: the first whose boss or map name holds "wanted" (if any does), else a random one of radius
    >= DKS_LARGE_ARENA_M among those with a wave warp, else the largest with one. -1 when no arena has a wave warp. */
@@ -121,9 +141,14 @@ int dks_waves_wave(void);              /* the wave being fought, or the next one
 int dks_waves_best(void);              /* best wave reached on this save folder */
 int dks_waves_enemies_left(void);      /* in the arena or still to come */
 int dks_waves_break_left(void);        /* seconds */
-int dks_waves_near_vendor(void);       /* 1 when the player stands within talking reach of the vendor */
+int dks_waves_near_vendor(void);       /* 1 when the player stands within talking reach of a vendor */
+/* 1 when the run is co-op (the arena's map-placed waves, synced to every player): the next wave begins when every
+   player stands in the ready circle (or Ready), not on a timer. */
+int dks_waves_coop(void);
+/* How far the player stands from the ready circle (m), -1 when there is none. */
+float dks_waves_ready_distance(void);
 const char *dks_waves_arena_name(void);
-const char *dks_waves_vendor_name(void);
+const char *dks_waves_vendor_name(void);   /* the vendor spoken with last (the shop's), or the first who came */
 const char *dks_waves_status(void);
 
 /* The shop (only during a break). */

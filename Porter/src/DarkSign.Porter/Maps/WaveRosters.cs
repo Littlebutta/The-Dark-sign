@@ -291,7 +291,9 @@ public static class WaveRosters
             Make(3, 7, (sbyte)-1, On, r.ReadyArea),                                    // IF every player stands in the ready circle
             Make(3, 0, (sbyte)-1, On, FlagType, ReadyRequest),                         // or the test menu's Ready
             Make(3, 0, (sbyte)-1, On, FlagType, StartWave),                            // or another player's game began the wave
+            Make(3, 0, (sbyte)-1, Off, FlagType, ActiveFlag(index)),                   // or the run was ended (the test menu, a death)
             Make(0, 0, (sbyte)0, On, (sbyte)-1),
+            Make(1003, 2, (byte)0, Off, FlagType, ActiveFlag(index)),                  // END IF ended
             SetNetworkFlag(StartWave, On),
             SetFlag(ReadyRequest, Off),
             Make(2003, 31, WaveValue, (uint)WaveBits, 255u),                           // Increment Event Value
@@ -324,7 +326,12 @@ public static class WaveRosters
         ins.Add(Make(1001, 0, 1f));
         ins.Add(Make(0, 0, Over, On, AllDead));                                        // every slot switched on is dead
         ins.Add(Make(1, 0, Over, FightLimitSeconds));                                  // or the fight ran out of time (one stuck)
+        ins.Add(Make(3, 0, Over, Off, FlagType, ActiveFlag(index)));                   // or the run was ended
         ins.Add(Make(0, 0, (sbyte)0, On, Over));
+        ins.Add(Make(1003, 1, (byte)3, On, FlagType, ActiveFlag(index)));             // ended: the roster off, no fight, end
+        ins.Add(Enable(r.Group, Off));
+        ins.Add(SetFlag(Fighting, Off));
+        ins.Add(Make(1000, 4, (byte)0));
         ins.Add(SetFlag(Fighting, Off));
         ins.Add(SetNetworkFlag(StartWave, Off));
         ins.Add(Make(1001, 0, 2f));
