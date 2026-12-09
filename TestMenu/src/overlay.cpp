@@ -915,9 +915,10 @@ void draw_wave_hud()
         if (st == DKS_WAVES_WARPING)
             ImGui::TextUnformatted("Wave survival: warping to the arena...");
         else if (st == DKS_WAVES_FIGHT && dks_waves_coop())
-            ImGui::Text("Wave %d    co-op: the arena's enemies are out for every player", dks_waves_wave());
+            ImGui::Text("Wave %d (%s)    co-op: the arena's enemies are out for every player", dks_waves_wave(), dks_waves_difficulty_name());
         else if (st == DKS_WAVES_FIGHT)
-            ImGui::Text("Wave %d    %d enem%s left", dks_waves_wave(), dks_waves_enemies_left(), dks_waves_enemies_left() == 1 ? "y" : "ies");
+            ImGui::Text("Wave %d (%s)    %d enem%s left", dks_waves_wave(), dks_waves_difficulty_name(), dks_waves_enemies_left(),
+                        dks_waves_enemies_left() == 1 ? "y" : "ies");
         else if (st == DKS_WAVES_BREAK) {
             if (dks_waves_coop()) {
                 float d = dks_waves_ready_distance();

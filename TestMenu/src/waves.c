@@ -63,6 +63,8 @@ static Vendor g_vendors[DKS_VENDORS] = {{.name = "Fire Keeper"}, {.name = "Melin
 static int g_talking;
 /* Co-op runs (the arena's map-placed waves): the flags' bit order once learned (-1 not yet), the fighting flag last seen. */
 static int g_coop, g_value_order = -1, g_was_fighting, g_solo_spawns, g_vendors_placed;
+/* The profile's difficulty, and the run's (a co-op run takes the host's, from the flags). */
+static int g_difficulty = DKS_DIFF_NORMAL, g_run_difficulty = DKS_DIFF_NORMAL;
 static int g_near_vendor;
 static int g_e_was_down;
 static ULONGLONG g_e_down_since, g_progress_at;
@@ -131,6 +133,10 @@ int dks_waves_enabled(void)
             g_break_s = env_int(L"DKSIGN_WAVES_BREAK", 45, 10, 600);
             g_autostart = env_int(L"DKSIGN_WAVES_AUTOSTART", 0, 0, 1);
             g_solo_spawns = env_int(L"DKSIGN_WAVES_SPAWNS", 0, 0, 1);
+            char diff[16];
+            env_text(L"DKSIGN_WAVES_DIFFICULTY", diff, sizeof diff);
+            g_difficulty = dks_wave_difficulty_parse(diff);
+            dks_log("waves: difficulty %s", dks_wave_difficulty_name(g_difficulty));
             int seed = env_int(L"DKSIGN_WAVES_SEED", 0, 0, 0x7FFFFFFF);
             g_rng = seed ? (uint32_t)seed : (uint32_t)GetTickCount64() ^ 0xA5A5A5A5u;
             dks_log("waves: on (pool %s, arena \"%s\", vendor %s, a boss every %d waves, %d s breaks, autostart %d, seed %u)",
@@ -265,6 +271,10 @@ int dks_waves_best(void) { return g_best; }
 const char *dks_waves_vendor_name(void) { return g_guest ? g_guest_name : g_vendors[g_talking].name; }
 int dks_waves_near_vendor(void) { return g_near_vendor; }
 int dks_waves_coop(void) { return g_coop; }
+const char *dks_waves_difficulty_name(void)
+{
+    return dks_wave_difficulty_name(g_state == DKS_WAVES_IDLE ? g_difficulty : g_run_difficulty);
+}
 
 float dks_waves_ready_distance(void)
 {
@@ -611,12 +621,16 @@ static void coop_update(ULONGLONG now)
     if (fighting && !g_was_fighting) {
         int w = coop_wave_value();
         g_wave = w > 0 ? w : g_wave + 1;
-        g_boss_wave = g_boss_every > 0 && g_wave % 5 == 0; /* the porter's boss slots come every 5th wave */
+        g_run_difficulty = dks_wave_difficulty_from_flags(dks_get_event_flag(DKS_WAVE_EASY_FLAG), dks_get_event_flag(DKS_WAVE_HARD_FLAG),
+                                                          dks_get_event_flag(DKS_WAVE_NIGHTMARE_FLAG));
+        int every = dks_wave_boss_every_at(5, g_run_difficulty); /* the porter's boss slots: every 5th wave, Hard 4th, Nightmare 3rd */
+        g_boss_wave = g_wave % every == 0;
         vendor_away();
         g_state = DKS_WAVES_FIGHT;
-        set_status("Wave %d%s: the arena's own enemies are out for every player.", g_wave, g_boss_wave ? " (boss wave)" : "");
+        set_status("Wave %d%s (%s): the arena's own enemies are out for every player.", g_wave, g_boss_wave ? " (boss wave)" : "",
+                   dks_wave_difficulty_name(g_run_difficulty));
     } else if (!fighting && g_was_fighting) {
-        long long reward = dks_wave_reward(g_wave, g_boss_wave);
+        long long reward = dks_wave_reward_at(g_wave, g_boss_wave, g_run_difficulty);
         long long runes = dks_get_runes();
         if (runes >= 0)
             dks_set_runes(runes + reward);
@@ -643,6 +657,7 @@ void dks_waves_begin(void)
         set_status("Load your character first.");
         return;
     }
+    g_run_difficulty = g_difficulty;
     g_arena = dks_pick_arena(g_arenas, g_arenas_len, g_wanted_arena, &g_rng);
     g_saw_pending = 0;
     if (g_arena < 0) {
@@ -652,6 +667,11 @@ void dks_waves_begin(void)
     }
     if (g_wanted_arena[0] && !dks_name_matches(g_arenas[g_arena].boss, g_wanted_arena) && !dks_name_matches(g_arenas[g_arena].map, g_wanted_arena))
         dks_log("waves: no arena matches \"%s\"; picked another", g_wanted_arena);
+    /* The run's difficulty: one flag on (none for Normal). In co-op the host's game passes its flags to everyone. */
+    for (int d = DKS_DIFF_EASY; d <= DKS_DIFF_NIGHTMARE; d++)
+        if (dks_wave_difficulty_flag(d))
+            dks_set_event_flag(dks_wave_difficulty_flag(d), d == g_difficulty);
+    g_run_difficulty = g_difficulty;
     if (dks_set_event_flag(g_arenas[g_arena].wave_flag, 1) != DKS_OK) {
         set_status("The wave warp's request flag didn't stick; the run starts where you stand.");
         g_arena = -1;
@@ -682,7 +702,7 @@ static void plan_wave(void)
     const DksSpawnable *list;
     int from_file, n = dks_spawn_list(&list, &from_file);
     int normals, bosses;
-    dks_wave_size(g_wave, g_boss_every, &normals, &bosses);
+    dks_wave_size_at(g_wave, g_boss_every, g_run_difficulty, &normals, &bosses);
     g_boss_wave = bosses > 0;
     int ok_normal = 0, ok_boss = 0;
     for (int i = 0; i < n; i++)
@@ -942,7 +962,7 @@ int dks_waves_update(int keys)
         if (!g_empty_since)
             g_empty_since = now;
         else if (now - g_empty_since > CLEAR_AFTER_MS) {
-            long long reward = dks_wave_reward(g_wave, g_boss_wave);
+            long long reward = dks_wave_reward_at(g_wave, g_boss_wave, g_run_difficulty);
             long long runes = dks_get_runes();
             if (runes >= 0)
                 dks_set_runes(runes + reward);

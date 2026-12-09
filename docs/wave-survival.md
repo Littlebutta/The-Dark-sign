@@ -34,6 +34,28 @@ enemies, and the wave flow runs in an event every player's game runs from the sa
   arena warp ends the run (its flag off). `DKSIGN_WAVES_SPAWNS=1` forces the solo debug-spawn waves instead.
 - Arenas without a roster (no ordinary enemy in the map) keep the solo waves below.
 
+### Co-op scaling and difficulty
+
+- **Co-op scaling**: every roster character switched on gets Activate Multiplayer-dependant Buffs (2009[04]), the call
+  Elden Ring's own boss fights make on their boss, so health and damage follow the number of players in the session.
+  (Seamless Co-op's own scaling settings apply on top, as for any enemy.)
+- **Difficulty** (launcher: Wave survival > Difficulty, `DKSIGN_WAVES_DIFFICULTY`): the test menu turns one flag on for
+  the run (Easy 1039294120, Hard 121, Nightmare 122; Normal none). The host's game passes its flags to every player
+  at each break (Set Network-Connected Event Flag), so everyone fights the host's difficulty. The flow event holds one
+  block of slot lines per difficulty and runs the run's:
+
+| | Easy | Normal | Hard | Nightmare |
+|---|---|---|---|---|
+| Ordinary enemies in wave w (max 16) | 2 + w/2 + w²/20 | 2 + w + w²/12 | 3 + w + w²/8 | 4 + 2w + w²/6 |
+| Boss waves | every 5th | every 5th | every 4th | every 3rd |
+| Damage enemies take from players | x1.4 | x1 | x0.7 | x0.5 |
+| Damage enemies deal to players | x0.7 | x1 | x1.3 | x1.6 |
+| Runes per wave | x0.75 | x1 | x1.5 | x2.25 |
+
+  The damage rates are SpEffects 39294120-122 the porter adds to SpEffectParam (defPlayerDmgCorrectRate /
+  atkPlayerDmgCorrectRate, lasting), given by the event as each character comes on. Solo waves scale their sizes
+  (x0.7 / 1.4 / 1.9), boss interval and runes the same way, without the damage rates.
+
 ## Ways in (no F1 menu needed)
 
 - **The Roundtable Hold's Fire Keeper**: her menu has "Wave survival" next to "Travel to Lothric". Any profile.

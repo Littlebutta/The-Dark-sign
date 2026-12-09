@@ -67,23 +67,98 @@ public static class WaveRosters
     public static uint FlowEventId(int index) => RunEvents.FlagBlock + 3200 + (uint)index;
     public static bool IsFlowEvent(long id) => id >= RunEvents.FlagBlock + 3200 && id < RunEvents.FlagBlock + 3200 + BossArenas.MaxFights;
 
-    /// <summary>How many ordinary enemies wave w (1-based) holds: 2 + w + w²/12, at most <see cref="Regular"/>.</summary>
-    public static int WaveSize(int wave) => Math.Min(Regular, 2 + wave + wave * wave / 12);
+    // ---- Difficulty (Devin 2026-12-09: "add different difficulty options to the wave survival mode that increase
+    // difficulty accordingly"). The test menu turns one flag on for the run (none = Normal); the host's game passes its
+    // flags to every player (Set Network-Connected Event Flag) at each break, so everyone fights the host's difficulty.
+    public enum Difficulty { Easy = 0, Normal = 1, Hard = 2, Nightmare = 3 }
+    public static readonly Difficulty[] Difficulties = [Difficulty.Easy, Difficulty.Normal, Difficulty.Hard, Difficulty.Nightmare];
+    public const uint EasyFlag = RunEvents.FlagBlock + 4120, HardFlag = RunEvents.FlagBlock + 4121, NightmareFlag = RunEvents.FlagBlock + 4122;
+    public static uint DifficultyFlag(Difficulty d) => d switch { Difficulty.Easy => EasyFlag, Difficulty.Hard => HardFlag, Difficulty.Nightmare => NightmareFlag, _ => 0 };
+
+    /// <summary>
+    /// The SpEffect every roster character of a difficulty wears (0: none, Normal): damage it takes from players
+    /// (defPlayerDmgCorrectRate, so its health bar starts full: a max-HP rate set on a living character leaves it part
+    /// empty) and damage it deals to players (atkPlayerDmgCorrectRate).
+    /// </summary>
+    public static int DifficultyEffect(Difficulty d) => d switch
+    {
+        Difficulty.Easy => FirstDifficultyEffect, Difficulty.Hard => FirstDifficultyEffect + 1, Difficulty.Nightmare => FirstDifficultyEffect + 2, _ => 0,
+    };
+    public const int FirstDifficultyEffect = 39_294_120;
+    public static (float TakenFromPlayers, float DealtToPlayers) DifficultyRates(Difficulty d) => d switch
+    {
+        Difficulty.Easy => (1.4f, 0.7f),
+        Difficulty.Hard => (0.7f, 1.3f),
+        Difficulty.Nightmare => (0.5f, 1.6f),
+        _ => (1f, 1f),
+    };
+
+    /// <summary>How many ordinary enemies wave w (1-based) holds at a difficulty, at most <see cref="Regular"/>:
+    /// Easy 2 + w/2 + w²/20, Normal 2 + w + w²/12, Hard 3 + w + w²/8, Nightmare 4 + 2w + w²/6.</summary>
+    public static int WaveSize(int wave, Difficulty d = Difficulty.Normal) => Math.Min(Regular, d switch
+    {
+        Difficulty.Easy => 2 + wave / 2 + wave * wave / 20,
+        Difficulty.Hard => 3 + wave + wave * wave / 8,
+        Difficulty.Nightmare => 4 + 2 * wave + wave * wave / 6,
+        _ => 2 + wave + wave * wave / 12,
+    });
+
+    /// <summary>A boss wave every N waves: Easy and Normal 5, Hard 4, Nightmare 3.</summary>
+    public static int BossEveryAt(Difficulty d) => d switch { Difficulty.Hard => 4, Difficulty.Nightmare => 3, _ => BossEvery };
 
     /// <summary>The first wave ordinary slot k is on in (WaveSize(w) &gt; k).</summary>
-    public static int Threshold(int slot)
+    public static int Threshold(int slot, Difficulty d = Difficulty.Normal)
     {
         for (int w = 1; w < 256; w++)
-            if (WaveSize(w) > slot)
+            if (WaveSize(w, d) > slot)
                 return w;
         return 255;
     }
 
     /// <summary>The waves up to <see cref="BossWavesListed"/> boss slot j is on in.</summary>
-    public static IEnumerable<int> BossWaves(int slot)
+    public static IEnumerable<int> BossWaves(int slot, Difficulty d = Difficulty.Normal)
     {
-        for (int w = BossEvery * (slot + 1); w <= BossWavesListed; w += BossEvery)
+        int every = BossEveryAt(d);
+        for (int w = every * (slot + 1); w <= BossWavesListed; w += every)
             yield return w;
+    }
+
+    /// <summary>
+    /// Adds the difficulty SpEffects to Elden Ring's SpEffectParam (ours from an earlier run replaced; a row of the
+    /// game's own at one of the IDs is an error, not overwritten). Every other field keeps its paramdef default
+    /// (rates 1); the effect lasts until the character is unloaded and applies to whoever an event gives it.
+    /// </summary>
+    public static string AddDifficultyEffects(PARAM spEffect)
+    {
+        var made = new List<string>();
+        foreach (var d in Difficulties)
+        {
+            int id = DifficultyEffect(d);
+            if (id == 0)
+                continue;
+            if (spEffect[id] is { } old && !(old.Name ?? "").StartsWith("[Wave survival]", StringComparison.Ordinal))
+                throw new InvalidDataException($"SpEffectParam already has a row {id} ({old.Name})");
+            spEffect.Rows.RemoveAll(r => r.ID == id);
+            var row = new PARAM.Row(id, $"[Wave survival] {d}", spEffect.AppliedParamdef);
+            var (taken, dealt) = DifficultyRates(d);
+            void Set(string field, object value)
+            {
+                var cell = row.Cells.FirstOrDefault(c => c.Def.InternalName == field) ?? throw new InvalidDataException($"SpEffectParam has no field {field}");
+                cell.Value = Convert.ChangeType(value, cell.Value!.GetType());
+            }
+            Set("effectEndurance", -1f);
+            foreach (var t in new[] { "effectTargetSelf", "effectTargetFriend", "effectTargetEnemy", "effectTargetPlayer", "effectTargetAI", "effectTargetLive", "effectTargetGhost" })
+                Set(t, 1);
+            foreach (var kind in new[] { "Physics", "Magic", "Fire", "Thunder", "Dark" })
+            {
+                Set($"defPlayerDmgCorrectRate_{kind}", taken);
+                Set($"atkPlayerDmgCorrectRate_{kind}", dealt);
+            }
+            spEffect.Rows.Add(row);
+            made.Add($"{d} {id} (takes x{taken}, deals x{dealt})");
+        }
+        spEffect.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
+        return "wave survival difficulty SpEffects: " + string.Join(", ", made);
     }
 
     public sealed record Roster(IReadOnlyList<uint> Regular, IReadOnlyList<uint> Bosses, uint Group, uint ReadyArea, Vector3 ReadyAt,
@@ -285,9 +360,19 @@ public static class WaveRosters
         ins.Add(Make(3, 8, (sbyte)0, On, (sbyte)m.Area, (sbyte)m.Block, (sbyte)m.Region, (sbyte)m.Index));        // and the player is in it
         ins.Add(Make(1001, 0, 1f));
 
+        // The host passes its difficulty to every player at each break (clients take it; "Multiplayer State" 1 = client).
+        var share = new List<EMEVD.Instruction>();
+        foreach (var flag in new[] { EasyFlag, HardFlag, NightmareFlag })
+        {
+            share.Add(Make(1003, 1, (byte)1, Off, FlagType, flag));
+            share.Add(SetNetworkFlag(flag, On));
+            share.Add(Make(1003, 1, (byte)1, On, FlagType, flag));
+            share.Add(SetNetworkFlag(flag, Off));
+        }
         var brk = new List<EMEVD.Instruction>
         {
             Enable(r.Group, Off),
+            Make(1003, 5, (byte)share.Count, (byte)1),
             Make(3, 7, (sbyte)-1, On, r.ReadyArea),                                    // IF every player stands in the ready circle
             Make(3, 0, (sbyte)-1, On, FlagType, ReadyRequest),                         // or the test menu's Ready
             Make(3, 0, (sbyte)-1, On, FlagType, StartWave),                            // or another player's game began the wave
@@ -304,24 +389,41 @@ public static class WaveRosters
             Make(1001, 0, 3f),
             Make(1000, 4, (byte)1),                                                    // start over (in the fight)
         };
+        brk.InsertRange(2, share);
         ins.Add(Make(1003, 1, (byte)brk.Count, On, FlagType, Fighting));                                         // SKIP the break while fighting
         ins.AddRange(brk);
 
-        const sbyte AllDead = 5, Over = -7;
-        for (int k = 0; k < r.Regular.Count; k++)
+        const sbyte AllDead = 5, Over = -7, NoneSet = 6;
+        // One block of slot lines per difficulty; only the run's runs (Normal: none of the three flags on).
+        foreach (var d in Difficulties)
         {
-            // Group 1 gathers "wave >= threshold" for every slot so far; the thresholds only grow, so it holds exactly
-            // when this slot's does.
-            ins.Add(Make(3, 12, (sbyte)1, WaveValue, (byte)WaveBits, GreaterOrEqual, (uint)Threshold(k)));
-            AddSlot(ins, 1, r.Regular[k], AllDead);
-        }
-        for (int j = 0; j < r.Bosses.Count; j++)
-        {
-            sbyte g = (sbyte)(-2 - j);
-            foreach (var w in BossWaves(j))
-                ins.Add(Make(3, 12, g, WaveValue, (byte)WaveBits, Equal, (uint)w));
-            ins.Add(Make(3, 12, g, WaveValue, (byte)WaveBits, Greater, (uint)BossWavesListed));
-            AddSlot(ins, g, r.Bosses[j], AllDead);
+            var block = new List<EMEVD.Instruction>();
+            int effect = DifficultyEffect(d);
+            for (int k = 0; k < r.Regular.Count; k++)
+            {
+                // Group 1 gathers "wave >= threshold" for every slot so far; the thresholds only grow, so it holds
+                // exactly when this slot's does.
+                block.Add(Make(3, 12, (sbyte)1, WaveValue, (byte)WaveBits, GreaterOrEqual, (uint)Threshold(k, d)));
+                AddSlot(block, 1, r.Regular[k], AllDead, effect);
+            }
+            for (int j = 0; j < r.Bosses.Count; j++)
+            {
+                sbyte g = (sbyte)(-2 - j);
+                foreach (var w in BossWaves(j, d))
+                    block.Add(Make(3, 12, g, WaveValue, (byte)WaveBits, Equal, (uint)w));
+                block.Add(Make(3, 12, g, WaveValue, (byte)WaveBits, Greater, (uint)BossWavesListed));
+                AddSlot(block, g, r.Bosses[j], AllDead, effect);
+            }
+            if (block.Count > byte.MaxValue)
+                throw new InvalidOperationException($"wave rosters: {d}'s block has {block.Count} lines, more than one skip covers");
+            if (d == Difficulty.Normal)
+            {
+                ins.Add(Make(3, 1, NoneSet, Off, FlagType, EasyFlag, NightmareFlag));          // IF the three flags all off
+                ins.Add(Make(1000, 1, (byte)block.Count, Off, NoneSet));
+            }
+            else
+                ins.Add(Make(1003, 1, (byte)block.Count, Off, FlagType, DifficultyFlag(d))); // SKIP unless this difficulty
+            ins.AddRange(block);
         }
         ins.Add(Make(1001, 0, 1f));
         ins.Add(Make(0, 0, Over, On, AllDead));                                        // every slot switched on is dead
@@ -340,10 +442,18 @@ public static class WaveRosters
     }
 
     // Slot on (and its death into the wave's end) when the group holds, off when not.
-    private static void AddSlot(List<EMEVD.Instruction> ins, sbyte group, uint entity, sbyte allDead)
+    // Slot on (with Elden Ring's own co-op scaling and the difficulty's SpEffect) and its death into the wave's end
+    // when the group holds; off when not.
+    private static void AddSlot(List<EMEVD.Instruction> ins, sbyte group, uint entity, sbyte allDead, int effect)
     {
-        ins.Add(Make(1000, 1, (byte)3, Off, group));                                   // SKIP 3 IF the group fails (uncompiled)
+        int on = effect > 0 ? 5 : 4;
+        ins.Add(Make(1000, 1, (byte)on, Off, group));                                  // SKIP the "on" lines IF the group fails (uncompiled)
         ins.Add(Enable(entity, On));
+        // Activate Multiplayer-dependant Buffs: what Elden Ring's boss fights call on their boss, so its health and
+        // damage follow the number of players in the session, as the game's own fights do.
+        ins.Add(Make(2009, 4, entity));
+        if (effect > 0)
+            ins.Add(Make(2004, 8, entity, effect));                                    // Set SpEffect: the difficulty
         ins.Add(Make(4, 0, allDead, entity, On, Equal, 1f));                           // IF Character Dead (into the wave's end)
         ins.Add(Make(1000, 3, (byte)1));
         ins.Add(Enable(entity, Off));

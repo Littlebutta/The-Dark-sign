@@ -113,6 +113,29 @@ int main(void)
                   dks_event_value(two, 8, 1) == 192,
               "event values both ways");
     }
+    CHECK(dks_wave_difficulty_parse("Hard") == DKS_DIFF_HARD && dks_wave_difficulty_parse("nightmare") == DKS_DIFF_NIGHTMARE &&
+              dks_wave_difficulty_parse("easy") == DKS_DIFF_EASY && dks_wave_difficulty_parse("") == DKS_DIFF_NORMAL && dks_wave_difficulty_parse(NULL) == DKS_DIFF_NORMAL,
+          "difficulty names");
+    CHECK(dks_wave_difficulty_flag(DKS_DIFF_NORMAL) == 0 && dks_wave_difficulty_flag(DKS_DIFF_EASY) == 1039294120u &&
+              dks_wave_difficulty_flag(DKS_DIFF_HARD) == 1039294121u && dks_wave_difficulty_flag(DKS_DIFF_NIGHTMARE) == 1039294122u,
+          "difficulty flags as the porter numbers them (WaveRosters.EasyFlag...)");
+    CHECK(dks_wave_difficulty_from_flags(0, 0, 0) == DKS_DIFF_NORMAL && dks_wave_difficulty_from_flags(1, 0, 0) == DKS_DIFF_EASY &&
+              dks_wave_difficulty_from_flags(1, 1, 0) == DKS_DIFF_HARD && dks_wave_difficulty_from_flags(-1, -1, 1) == DKS_DIFF_NIGHTMARE,
+          "difficulty from the flags");
+    {
+        int ne, be, nn, bn, nh, bh, nx, bx;
+        dks_wave_size_at(3, 5, DKS_DIFF_EASY, &ne, &be);
+        dks_wave_size_at(3, 5, DKS_DIFF_NORMAL, &nn, &bn);
+        dks_wave_size_at(3, 5, DKS_DIFF_HARD, &nh, &bh);
+        dks_wave_size_at(3, 5, DKS_DIFF_NIGHTMARE, &nx, &bx);
+        CHECK(ne < nn && nh > nn && bn == 0 && bh == 0 && bx == 1, "solo: harder means more enemies; Nightmare's boss on wave 3");
+        dks_wave_size_at(4, 5, DKS_DIFF_HARD, &nh, &bh);
+        dks_wave_size_at(4, 5, DKS_DIFF_NORMAL, &nn, &bn);
+        CHECK(bh == 1 && bn == 0, "Hard's boss on wave 4");
+        CHECK(dks_wave_boss_every_at(0, DKS_DIFF_NIGHTMARE) == 0 && dks_wave_boss_every_at(2, DKS_DIFF_HARD) == 2, "no boss waves stays none; a shorter interval stays");
+        CHECK(dks_wave_reward_at(2, 0, DKS_DIFF_EASY) < dks_wave_reward(2, 0) && dks_wave_reward_at(2, 0, DKS_DIFF_NIGHTMARE) == dks_wave_reward(2, 0) * 9 / 4,
+              "runes scale with difficulty");
+    }
     CHECK(dks_vendor_pool(DKS_VENDOR_FIRE_KEEPER, DKS_POOL_BOTH, 1) == DKS_POOL_DS3 && dks_vendor_pool(DKS_VENDOR_MELINA, DKS_POOL_BOTH, 1) == DKS_POOL_ER,
           "the Fire Keeper sells DS3 weapons, Melina Elden Ring ones");
     CHECK(dks_vendor_pool(DKS_VENDOR_FIRE_KEEPER, DKS_POOL_BOTH, 0) == DKS_POOL_BOTH && dks_vendor_pool(DKS_VENDOR_MELINA, DKS_POOL_BOTH, 0) == 0,
