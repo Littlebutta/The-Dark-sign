@@ -16,8 +16,9 @@ namespace DarkSign.Porter.Rando;
 /// options. Each profile has its own folder, so each character has its own world and switching profiles never
 /// rebuilds anything.
 ///
-/// Stage 1 (now): the plan is a preview; nothing in the game changes yet. The apply stage writes the profile's
-/// files to TheDarkSign\Mods\ER-Rando\&lt;profile&gt;, which the launcher loads on top of Mods\ER.
+/// With --apply (what the launcher runs) the plan is then put into the game by <see cref="RandoApply"/>: the
+/// profile's changed files go to TheDarkSign\Mods\ER-Rando\&lt;profile&gt;, which the launcher loads on top of
+/// Mods\ER. A new run is a new seed and needs no content rebuild.
 ///
 /// rando-survey: reports what the apply stage needs from Elden Ring's files (Sites of Grace with their regions and
 /// maps, and the map item lots), so the item scanner is written against real data.
@@ -37,10 +38,12 @@ public static class RandomizeCommand
     {
         string profile = "Default";
         long? seed = null;
+        bool apply = false;
         for (int i = 0; i < args.Count; i++)
         {
             if (args[i] == "--profile" && i + 1 < args.Count) profile = args[++i];
             else if (args[i] == "--seed" && i + 1 < args.Count) seed = long.Parse(args[++i]);
+            else if (args[i] == "--apply") apply = true;
         }
         var dir = ProfileDir(ctx, profile);
         var optionsPath = Path.Combine(dir, "options.json");
@@ -52,6 +55,11 @@ public static class RandomizeCommand
         if (options.Seed == 0) options.Seed = Rng.SeedFromText(profile);
 
         options.PortedDs3Maps = PortedMaps(ctx);
+        // Run mode (RandoApply) shuffles items straight in the regulation with key items left where they are, and
+        // fog walls can't be applied yet, so the plan keeps both vanilla: a plan never relies on a change that isn't
+        // in the game (randomizer-plan.md). The player's own choices stay in options.json, which rando-apply reads.
+        options.Entrances = false;
+        options.Items = false;
         Console.WriteLine($"randomize: profile \"{profile}\", seed {options.Seed}, {options.PortedDs3Maps.Count} DS3 maps ported");
 
         var log = new List<string>();
@@ -70,7 +78,7 @@ public static class RandomizeCommand
         if (problem is not null)
             throw new InvalidOperationException($"The plan failed its own check: {problem}");
 
-        plan.Notes.Insert(0, "Preview: this plan isn't applied to the game yet (stage 1 of the randomizer).");
+        plan.Notes.Insert(0, "Run mode: enemies, bosses and items are applied by rando-apply (Mods\\ER-Rando); fog walls and key items stay vanilla until their apply stage.");
         // Co-op partners compare this (the launcher folds it into the mod code): same ID, same world.
         plan.Seal();
         File.WriteAllText(Path.Combine(dir, "plan.json"), plan.ToJson(), new UTF8Encoding(false));
@@ -80,7 +88,7 @@ public static class RandomizeCommand
             $"{plan.Items.Count(i => i.Value.StartsWith("key:"))} key items placed, {plan.Bosses.Count} bosses moved, " +
             $"{plan.Enemies.Count} enemies shuffled ({plan.Enemies.Count(e => e.SpotGame.Length > 0 && e.SpotGame != e.FromGame)} from the other game)");
         Console.WriteLine($"randomize: world ID {plan.WorldId}; plan and spoiler log in {dir}");
-        return 0;
+        return apply ? RandoApply.Run(ctx, ["--profile", profile]) : 0;
     }
 
     private static string[]? ReadModFile(PorterContext ctx, string name)

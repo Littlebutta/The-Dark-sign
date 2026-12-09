@@ -387,7 +387,10 @@ public partial class MainWindow : Window
                 return;
             }
 
-            await EnsureRandomizedWorldAsync(setup, _settings.GetActiveProfile(), remake: false);
+            var overlay = await EnsureRandomizedWorldAsync(setup, _settings.GetActiveProfile(), remake: false);
+            if (RandomizerCoop.ActiveWorld(_settings.GetActiveProfile()) is not null && overlay is null)
+                throw new InvalidOperationException("This profile's randomized world couldn't be made, so the launch stopped " +
+                    "rather than start the normal game on a randomized character. See the activity log, or untick the randomizer.");
             SaveIsolation.EnsureSaveDirectory(Root, _settings.GetActiveProfile().Name, GameId.EldenRing);
             var dlls = new List<string> { setup.WriteDll(SaveIsolation.RedirectDllName, RedirectDll.Bytes) };
             var env = new Dictionary<string, string> { [ModRuntime.ModDirVariable] = setup.ModDir };
@@ -420,7 +423,10 @@ public partial class MainWindow : Window
                 if (hidden.Count == 0)
                     _log.Write("Rescue mode: no ported maps were in the mod folder (nothing to hide).");
             }
-            var info = EldenRingSetup.Me3LaunchInfo(plan, loader, setup.WriteProfile(natives), env);
+            // Rescue mode loads no DS3 maps, so the randomized world's overlay (which may hold some) stays out too.
+            if (overlay is not null && !rescue)
+                _log.Write($"Randomized world: loading {overlay} after the content mod.");
+            var info = EldenRingSetup.Me3LaunchInfo(plan, loader, setup.WriteProfile(natives, rescue ? null : overlay), env);
             _log.Write($"Starting {info.FileName} {(info.ArgumentList.Count > 0 ? string.Join(" ", info.ArgumentList.Select(Quote)) : info.Arguments)}".TrimEnd());
             foreach (var dll in natives)
                 _log.Write($"  native DLL: {dll}");
@@ -669,12 +675,13 @@ public partial class MainWindow : Window
     private async Task<bool> MakeRandomizedWorldAsync(EldenRingSetup setup, string worldName, RandomizerSettings settings)
     {
         settings.WriteOptions(Root, worldName);
-        var run = StartPorter(setup, "randomize", ["--profile", worldName],
+        // --apply: the world goes straight into its overlay (Mods\ER-Rando\<world>), so no content rebuild is needed.
+        var run = StartPorter(setup, "randomize", ["--profile", worldName, "--apply"],
             line => Dispatcher.BeginInvoke(() => StatusText.Text = "Randomizing: " + line));
         var (ok, tail, log) = await run.Completion;
         var check = RandomizerCoop.CheckCode(SeamlessCoop.Fingerprint(setup.ModDir), RandomizerCoop.ReadWorldId(Root, worldName));
         SetStatus(ok
-            ? $"Randomized world \"{worldName}\" ({settings.Summary}) is ready and checked finishable." +
+            ? $"Randomized world \"{worldName}\" ({settings.Summary}) is ready, checked finishable and applied (no rebuild needed)." +
               (check is null ? "" : $" Co-op check code {check}: friends playing with you need the same one.") +
               $" Spoiler log: {RandomizerSettings.SpoilerPath(Root, worldName)}"
             : $"The randomizer failed; see {log}");
@@ -684,13 +691,25 @@ public partial class MainWindow : Window
         return ok;
     }
 
-    /// <summary>Makes the profile's active world (own or joined) if it hasn't been made yet.</summary>
-    private async Task EnsureRandomizedWorldAsync(EldenRingSetup setup, LaunchProfile profile, bool remake)
+    /// <summary>
+    /// Makes the profile's active world (own or joined) and its run-mode overlay if they haven't been made, or if the
+    /// overlay is stale (new seed or settings, or a rebuilt content mod). Returns the overlay folder to load after
+    /// the content mod, or null for the normal game (or when the world couldn't be made).
+    /// </summary>
+    private async Task<string?> EnsureRandomizedWorldAsync(EldenRingSetup setup, LaunchProfile profile, bool remake)
     {
         if (RandomizerCoop.ActiveWorld(profile) is not { } world)
-            return;
-        if (remake || RandomizerCoop.ReadWorldId(Root, world.WorldName) is null)
-            await MakeRandomizedWorldAsync(setup, world.WorldName, world.Settings);
+            return null;
+        var stale = RandomizerCoop.ReadWorldId(Root, world.WorldName) is null ? "not made yet"
+            : RandomizerOverlay.WhyStale(Root, world.WorldName, setup.ModDir);
+        if (remake || stale is not null)
+        {
+            if (!remake)
+                _log.Write($"Randomized world \"{world.WorldName}\": making its overlay again ({stale}); no content rebuild needed.");
+            if (!await MakeRandomizedWorldAsync(setup, world.WorldName, world.Settings))
+                return null;
+        }
+        return RandomizerOverlay.WhyStale(Root, world.WorldName, setup.ModDir) is null ? RandomizerOverlay.Dir(Root, world.WorldName) : null;
     }
 
     /// <summary>The code co-op partners compare: the content build, plus the randomized world when one is active.</summary>

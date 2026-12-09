@@ -20,7 +20,7 @@ internal static class RandomizerWindow
         var seedBox = new TextBox { Text = settings.Seed == 0 ? RandomizerSettings.NewSeed().ToString() : settings.Seed.ToString(), MinWidth = 160 };
         var reroll = new Button { Content = "New seed", Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(8, 2, 8, 2) };
         reroll.Click += (_, _) => seedBox.Text = RandomizerSettings.NewSeed().ToString();
-        var fogs = Check("Fog walls lead somewhere else, across both games", settings.Entrances);
+        var fogs = Check("Fog walls lead somewhere else, across both games (not in the game yet)", settings.Entrances);
         var items = Check("Shuffle items", settings.Items);
         var crossItems = Check("…mixing Dark Souls III and Elden Ring items", settings.CrossGameItems);
         var bosses = Check("Shuffle bosses across both games", settings.Bosses);
@@ -70,8 +70,9 @@ internal static class RandomizerWindow
         panel.Children.Add(new TextBlock
         {
             Text = "Every seed is checked before it is used: the game can always be finished. Each profile keeps its own " +
-                "world, so switching profiles never rebuilds anything. Stage 1: the plan and spoiler log are made, " +
-                "but the game itself isn't changed yet.",
+                "world, made in seconds on top of the built content: a new seed or a new character never needs a rebuild. " +
+                "Enemies, bosses and items are changed in the game; fog walls and key items stay where they are until " +
+                "their stage is done.",
             TextWrapping = TextWrapping.Wrap, MaxWidth = 420, Opacity = 0.8, Margin = new Thickness(0, 4, 0, 8),
         });
         var coopTitle = new TextBlock { Text = "Playing with friends (Seamless Co-op)", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 0) };

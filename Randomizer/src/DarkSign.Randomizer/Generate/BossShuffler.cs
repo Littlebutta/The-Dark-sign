@@ -6,12 +6,14 @@ namespace DarkSign.Randomizer.Generate;
 /// When the porter's enemy tables are there, it also says which part to change (map and entity of the arena's boss)
 /// and the character to put there (model, NpcParam, ThinkParam).</summary>
 public sealed record BossPlacement(string Arena, string ArenaGame, string Boss, string BossName, string BossGame,
-    double FromTier, double ToTier, string? Map = null, long Entity = 0, string? Model = null, int NpcParam = 0, int ThinkParam = 0);
+    double FromTier, double ToTier, string? Map = null, long Entity = 0, string? Model = null, int NpcParam = 0, int ThinkParam = 0,
+    string? Part = null);
 
 /// <summary>An enemy spot given another character, from either game. Map and Entity say which part in this
 /// player's build; Model, NpcParam and ThinkParam what to put there (0 when only the model is known).</summary>
 public sealed record EnemyPlacement(string Spot, string Area, string Model, string Name, string FromGame, double ToTier,
-    string? Map = null, long Entity = 0, int NpcParam = 0, int ThinkParam = 0, string SpotGame = "", string WasName = "");
+    string? Map = null, long Entity = 0, int NpcParam = 0, int ThinkParam = 0, string SpotGame = "", string WasName = "",
+    string? Part = null);
 
 /// <summary>
 /// Moves bosses between arenas, mixing both games. Progression never depends on which boss stands in an arena:
@@ -58,7 +60,7 @@ public static class BossShuffler
                 var who = CharacterOf(world, boss);
                 result.Add(new BossPlacement(arena.Area, arena.Game.ToString(), boss.Id, boss.Name, boss.Game.ToString(),
                     TierOf(world, boss.Area), TierOf(world, arena.Area), spot?.Map, spot?.Entity ?? 0,
-                    who?.Model ?? boss.Model, who?.NpcParam ?? 0, who?.ThinkParam ?? 0));
+                    who?.Model ?? boss.Model, who?.NpcParam ?? 0, who?.ThinkParam ?? 0, spot?.PartName));
             }
         }
         return result;
@@ -95,7 +97,7 @@ public static class BossShuffler
                 var model = rng.PickWeighted(byGame[game], m => spot.Kind.Length > 0 && m[0].Kind == spot.Kind ? 3.0 : 1.0);
                 var pick = rng.Pick(model);
                 result.Add(new EnemyPlacement(spot.Id, spot.Area, pick.Model, pick.Name, pick.Game.ToString(), TierOf(world, spot.Area),
-                    spot.Map, spot.Entity, pick.NpcParam, pick.ThinkParam, spot.Game.ToString(), spot.Name));
+                    spot.Map, spot.Entity, pick.NpcParam, pick.ThinkParam, spot.Game.ToString(), spot.Name, spot.PartName));
             }
             return result;
         }
