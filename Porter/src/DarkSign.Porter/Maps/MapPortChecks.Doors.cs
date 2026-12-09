@@ -401,6 +401,8 @@ public static partial class MapPortChecks
         Expect(keys.Count == 12 && keys[0] == low && keys[1] == ((1u << rest) | low) && keys[2] == ((2u << rest) | low),
             $"each triangle's key in the top {tree.m_bitsPerKey} bits, the rest set, as Elden Ring's (0x{keys[0]:X8}, 0x{keys[1]:X8}, 0x{keys[2]:X8})");
         Expect(tree.m_primitiveDataRuns.All(r => r.m_value.m_data == 0), "every primitive names the one record");
+        Expect(mesh.m_shapeTagCodecInfo == CollisionPort.NoShapeTagPalette,
+            $"the mesh names no shape-tag palette (0x{mesh.m_shapeTagCodecInfo:X8}; 0 crashed 1.0.1023 at eldenring.exe+0xC783A3)");
         var triangles = CollisionPort.DecodeDs3(tree);
         Expect(triangles.Count == 12 && triangles.All(t => new[] { t.A, t.B, t.C }.All(v => MathF.Abs(MathF.Abs(v.X) - 0.4f) < 0.01f && MathF.Abs(MathF.Abs(v.Z) - 0.4f) < 0.01f)),
             $"12 triangles on the box's corners ({triangles.Count})");
@@ -409,8 +411,8 @@ public static partial class MapPortChecks
         ((Ds3.hknpPhysicsSceneData)ds3.m_namedVariants[0].m_variant).m_systemDatas[0].m_bodyCinfos.Remove(flat);
         var er = CollisionPort.Convert(ds3, ErCollisionTemplate.Default, keepSimdTree: false, notes);
         var erBody = CollisionPort.Bodies(er).First(b => b.m_name == "o350004");
-        Expect(erBody.m_shape is HKLib.hk2018.fsnpCustomParamCompressedMeshShape { m_pParam.m_triangleDataArray.Count: 12, m_triangleIndexToShapeKey.Count: 12 } && erBody.m_motionType == 0,
-            "a still mesh body with its 12 triangle records and keys");
+        Expect(erBody.m_shape is HKLib.hk2018.fsnpCustomParamCompressedMeshShape { m_pParam.m_triangleDataArray.Count: 12, m_triangleIndexToShapeKey.Count: 12, m_shapeTagCodecInfo: CollisionPort.NoShapeTagPalette } && erBody.m_motionType == 0,
+            "a still mesh body with its 12 triangle records and keys, naming no shape-tag palette");
         Expect(CollisionPort.Decode(er).Single(b => b.Name == "o350004").Triangles.Count == 12, "the converted body holds the 12 triangles");
     }
 

@@ -431,6 +431,8 @@ public partial class MainWindow : Window
                 foreach (var (key, value) in waves?.Environment() ?? [])
                     env[key] = value;
                 env[RunRequest.RequestVariable] = RunRequest.PathFor(Root);
+                // The DLL writes the answer there; the folder exists before the first randomized world does.
+                Directory.CreateDirectory(Path.GetDirectoryName(RunRequest.PathFor(Root))!);
                 env[RunRequest.WorldVariable] = RandomizerCoop.ActiveWorld(_settings.GetActiveProfile()) is { } active
                     ? RandomizerCoop.Encode(active.Settings) : "";
                 if (answered)

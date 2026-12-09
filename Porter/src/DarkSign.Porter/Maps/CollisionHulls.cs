@@ -174,6 +174,10 @@ public static class CollisionHulls
             m_numShapeKeyBits = (byte)bits,
             m_convexRadius = convexRadius,
             m_userData = userData,
+            // No shape-tag palette, as every DS3 and Elden Ring mesh: left at 0 the game decoded each contact's shape
+            // tag through palette 0 of a world that has none and read address 0 (eldenring.exe+0xC783A3, 1.0.1023,
+            // four crashes a few seconds after loading beside a still DS3 object).
+            m_shapeTagCodecInfo = CollisionPort.NoShapeTagPalette,
             m_data = new Ds3.hknpCompressedMeshShapeData { m_meshTree = tree, m_simdTree = new Ds3.hkcdSimdTree { m_nodes = [] } },
             m_quadIsFlat = Bits(tree.m_primitives.Count, i => tree.m_primitives[i].m_indices_2 != tree.m_primitives[i].m_indices_3),
             m_triangleIsInterior = Bits((int)tree.m_maxKeyValue + 1, _ => false),

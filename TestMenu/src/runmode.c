@@ -4,6 +4,7 @@
 
 #include "game.h"
 #include "runmode.h"
+#include "spawn.h"
 
 static int g_init, g_enabled, g_mark, g_offered, g_marked;
 static wchar_t g_request[MAX_PATH];
@@ -46,10 +47,34 @@ void dks_runmode_mark(void)
     }
 }
 
+/* 1 once a character has stood in the world for SETTLE_MS: a name in PlayerGameData (the title screen's is blank, at
+   level 9), the save's runes, and a living main player. 1.0.1023 asked on the title screen, 4 s before the save's flags
+   arrived, and the "answered" flag it set there was overwritten by the save's own, so every load asked again. */
+#define SETTLE_MS 8000
+static int character_settled(void)
+{
+    static ULONGLONG since;
+    uintptr_t pgd = dks_player_game_data();
+    wchar_t first = 0;
+    SIZE_T got = 0;
+    int32_t hp = 0, max = 0;
+    int here = pgd && ReadProcessMemory(GetCurrentProcess(), (LPCVOID)(pgd + 0x9C), &first, sizeof first, &got)
+               && got == sizeof first && first != 0 && dks_get_runes() >= 0 && dks_player_hp(&hp, &max) && hp > 0;
+    if (!here) {
+        since = 0;
+        return 0;
+    }
+    if (!since)
+        since = GetTickCount64();
+    return GetTickCount64() - since >= SETTLE_MS;
+}
+
 int dks_runmode_tick(void)
 {
     init();
     if (!g_enabled || g_offered || g_marked)
+        return 0;
+    if (!character_settled())
         return 0;
     int attributes[DKS_ATTRIBUTES], level = 0;
     if (dks_get_attributes(attributes, &level) != DKS_OK)
@@ -66,14 +91,33 @@ int dks_runmode_tick(void)
     return 1;
 }
 
+/* Makes every folder above the request file. A fresh install has no TheDarkSign\Randomizer until the launcher has
+   made a randomized world, and _wfopen makes no folders: 1.0.1023 logged "can't open the file" on every answer. */
+static void make_parent_folders(const wchar_t *path)
+{
+    wchar_t dir[MAX_PATH];
+    size_t n = wcslen(path);
+    if (n >= MAX_PATH)
+        return;
+    wcscpy(dir, path);
+    for (size_t i = 3; i < n; i++) /* past "D:\\" */
+        if (dir[i] == L'\\' || dir[i] == L'/') {
+            wchar_t keep = dir[i];
+            dir[i] = 0;
+            CreateDirectoryW(dir, NULL); /* an existing folder just fails */
+            dir[i] = keep;
+        }
+}
+
 int dks_runmode_request(const char *action, const DksRunChoice *choice, const char *code)
 {
     char json[256];
     if (dks_runmode_format(json, sizeof json, action, choice, code) < 0)
         return 0;
+    make_parent_folders(g_request);
     FILE *f = _wfopen(g_request, L"wb");
     if (!f) {
-        dks_log("run mode: request not written (can't open the file)");
+        dks_log("run mode: request not written (can't open %ls, error %lu)", g_request, GetLastError());
         return 0;
     }
     fputs(json, f);
