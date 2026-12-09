@@ -156,15 +156,19 @@ public sealed class EldenRingSetup(string root)
         ZipFile.ExtractToDirectory(zipPath, Guard(Me3Dir), overwriteFiles: true);
     }
 
-    /// <summary>Writes the me3 profile: the content mod folder as a package, and our DLLs as natives.</summary>
-    public string WriteProfile(IEnumerable<string> dlls)
+    /// <summary>Writes the me3 profile: the content mod folder as a package, the randomized world's overlay (run
+    /// mode, <see cref="RandomizerOverlay"/>) as a second package when one is given, and our DLLs as natives.</summary>
+    public string WriteProfile(IEnumerable<string> dlls, string? randomizerOverlay = null)
     {
         Directory.CreateDirectory(Guard(Me3Dir));
-        File.WriteAllText(ProfilePath, Me3Profile(ModDir, dlls));
+        File.WriteAllText(ProfilePath, Me3Profile(ModDir, dlls, randomizerOverlay));
         return ProfilePath;
     }
 
-    public static string Me3Profile(string modDir, IEnumerable<string> dlls)
+    /// <summary>me3 package id of a randomized world's overlay.</summary>
+    public const string RandomizerPackageId = "darksign-rando";
+
+    public static string Me3Profile(string modDir, IEnumerable<string> dlls, string? randomizerOverlay = null)
     {
         var text = new StringBuilder();
         text.AppendLine("# Written by The Dark Sign launcher on every launch; edits here are overwritten.");
@@ -176,6 +180,17 @@ public sealed class EldenRingSetup(string root)
         text.AppendLine("[[packages]]");
         text.AppendLine("id = \"darksign\"");
         text.AppendLine($"path = {Toml(modDir)}");
+        if (randomizerOverlay is not null)
+        {
+            // Loaded after the content mod, so its files (the world's regulation.bin and changed maps) replace the
+            // content mod's: me3 serves a later package's file over an earlier one's (mod-host-assets mapping.rs).
+            // me3's Dependent needs both id and optional (crates/mod-protocol/src/dependency.rs).
+            text.AppendLine();
+            text.AppendLine("[[packages]]");
+            text.AppendLine($"id = \"{RandomizerPackageId}\"");
+            text.AppendLine($"path = {Toml(randomizerOverlay)}");
+            text.AppendLine("load_after = [{ id = \"darksign\", optional = false }]");
+        }
         foreach (var dll in dlls)
         {
             text.AppendLine();
