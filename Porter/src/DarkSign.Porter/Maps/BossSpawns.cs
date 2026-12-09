@@ -1,0 +1,287 @@
+using System.Globalization;
+using System.Numerics;
+using SoulsFormats;
+
+namespace DarkSign.Porter.Maps;
+
+/// <summary>
+/// Standalone boss spawns: what a DS3 boss needs around it when the F1 menu spawns it anywhere, as a table the test
+/// menu acts on itself (TestMenu bossfight.c), because Elden Ring's event scripts never see characters the debug
+/// creator spawns (1.0.410, see <see cref="BossKits"/>): its fight partners, its health bars, its music and the
+/// characters and tracks DS3's map script brings in later.
+/// <para>For every boss fight in DS3's map scripts (<see cref="BossArenas.Find"/>) the fight's own events
+/// (<see cref="BossArenas.FightEvents"/>) are read as steps: a condition the menu can check on the spawned characters
+/// (the fight has begun; a character's HP ratio at or below a value; a character has a SpEffect), and what DS3 then
+/// does that the menu can do too: show a health bar (2003[11]), turn on boss music (2010[04] on a music region), or
+/// enable a character (2004[05]). A condition on a flag is followed to the fight event that turns that flag on, and
+/// the fight's entry / first-encounter flags count as "the fight has begun" (a spawn is the fight). Conditions the
+/// menu can't check (AI event messages, regions, action buttons) are written to the port log, so what a boss still
+/// lacks standalone is listed per boss.</para>
+/// <para>darksign_boss_spawns.tsv, one line per boss whose characters the enemy port ported:
+/// "boss model, NpcParam, name, characters, steps". Characters (index 0 is the boss): model:NpcParam:ThinkParam:dx:dy:dz:late,
+/// with the offset in the boss's own frame (x right, z ahead, metres) and late = 1 for one a step brings in. Steps,
+/// ';'-separated, "condition&gt;action,action": conditions start | hp:index:ratio | fx:index:SpEffect (the ported
+/// row); actions b:index:slot:name (an Elden Ring NpcName number) | m:file (a darksign_music WAV) | c:index.</para>
+/// </summary>
+public static class BossSpawns
+{
+    public const string FileName = "darksign_boss_spawns.tsv";
+
+    /// <summary>A character of a standalone fight, in DS3's IDs, with its place relative to the boss.</summary>
+    public sealed record Character(int Ds3Entity, string Model, int NpcParam, int ThinkParam, Vector3 Offset, bool Late);
+
+    /// <summary>What a step checks before it acts.</summary>
+    public abstract record Condition;
+    public sealed record Begun : Condition;
+    public sealed record HpAtMost(int Entity, float Ratio) : Condition;
+    public sealed record HasEffect(int Entity, int SpEffect) : Condition;
+
+    /// <summary>What a step does.</summary>
+    public abstract record Action;
+    public sealed record ShowBar(int Entity, int Slot, int Name) : Action;
+    public sealed record PlayMusic(int SoundId) : Action;
+    public sealed record Enable(int Entity) : Action;
+
+    public sealed record Step(Condition When, IReadOnlyList<Action> Do, long Event);
+
+    public sealed record Fight(MapId Map, string Name, IReadOnlyList<Character> Characters, IReadOnlyList<Step> Steps)
+    {
+        /// <summary>Fight events with something to do whose condition the menu can't check, as "event: why".</summary>
+        public IReadOnlyList<string> LeftOut { get; init; } = [];
+    }
+
+    // DS3 forms (DarkScript3 ds3-common.emedf; arguments 4-byte aligned).
+    private const int Comparison_LessOrEqual = 5, Comparison_Less = 3;
+
+    /// <summary>The standalone fights of one DS3 map.</summary>
+    public static List<Fight> Find(MSB3 msb, EMEVD script, MapId ds3, Func<MSB3.Part.Enemy, string?>? name = null)
+    {
+        var enemies = msb.Parts.Enemies.Where(e => e.EntityID > 0 && !BossKits.IsPerson(e.ModelName)).GroupBy(e => e.EntityID)
+            .ToDictionary(g => g.Key, g => g.First());
+        var music = msb.Regions.GetEntries().OfType<MSB3.Region.Sound>().Where(r => r.EntityID > 0 && r.SoundID > 0)
+            .GroupBy(r => r.EntityID).ToDictionary(g => g.Key, g => g.First().SoundID);
+        var byId = script.Events.GroupBy(e => e.ID).ToDictionary(g => g.Key, g => g.First());
+        var fights = new List<Fight>();
+        foreach (var f in BossArenas.Find(msb, script, ds3, name))
+        {
+            var events = f.Events.Where(id => byId.ContainsKey(id) && byId[id].Parameters.Count == 0).Select(id => byId[id]).ToList();
+            var begun = new HashSet<long> { f.Entry };
+            if (f.FirstEncounter > 0)
+                begun.Add(f.FirstEncounter);
+            // Which fight event turns each flag on (2003[02] / [62] Set (Network-Connected) Event Flag: flag, state).
+            var setters = new Dictionary<long, EMEVD.Event>();
+            foreach (var e in events)
+                foreach (var ins in e.Instructions)
+                    if (ins.Bank == 2003 && ins.ID is 2 or 62 && ins.ArgData.Length >= 5 && ins.ArgData[4] == 1)
+                        setters.TryAdd(BitConverter.ToUInt32(ins.ArgData, 0), e);
+
+            var steps = new List<Step>();
+            var left = new List<string>();
+            foreach (var e in events)
+            {
+                var actions = Actions(e, enemies, music);
+                if (actions.Count == 0)
+                    continue;
+                var (when, why) = ConditionOf(e, begun, setters, enemies, 0);
+                if (when is null)
+                    left.Add($"{e.ID}: {why}");
+                else
+                    steps.Add(new Step(when, actions, e.ID));
+            }
+
+            // The boss: the first bar a step shows for a placed character, else the call's boss.
+            var bars = steps.SelectMany(s => s.Do.OfType<ShowBar>()).OrderBy(b => b.Slot).ToList();
+            var main = bars.Select(b => b.Entity).Where(enemies.ContainsKey).DefaultIfEmpty(f.Boss).First();
+            if (!enemies.TryGetValue(main, out var boss))
+                continue;
+            // Its characters: the boss group and every character a step shows a bar for or enables. Late: one a step
+            // enables that the fight's beginning doesn't (Pontiff's clone, Friede's later stages).
+            var startEnabled = steps.Where(s => s.When is Begun).SelectMany(s => s.Do.OfType<Enable>()).Select(a => a.Entity).ToHashSet();
+            var late = steps.Where(s => s.When is not Begun).SelectMany(s => s.Do.OfType<Enable>()).Select(a => a.Entity)
+                .Where(id => !startEnabled.Contains(id)).ToHashSet();
+            // Characters enabled only by steps the menu can't run stay out: nothing would bring them in.
+            var stuck = events.Where(e => left.Any(l => l.StartsWith($"{e.ID}:", StringComparison.Ordinal)))
+                .SelectMany(e => Actions(e, enemies, music).OfType<Enable>()).Select(a => a.Entity).ToHashSet();
+            var ids = BossArenas.Members(msb, main).Concat(bars.Select(b => b.Entity)).Concat(late)
+                .Where(id => id != main && enemies.ContainsKey(id) && !(stuck.Contains(id) && !startEnabled.Contains(id) && !late.Contains(id)))
+                .Distinct().Order().Prepend(main).ToList();
+            var chars = ids.Select(id => new Character(id, enemies[id].ModelName, enemies[id].NPCParamID, enemies[id].ThinkParamID,
+                Local(boss, enemies[id]), late.Contains(id))).ToList();
+            var known = ids.ToHashSet();
+            // Steps on characters that didn't come along are dropped, and actions on them.
+            var kept = steps.Select(s => s with { Do = s.Do.Where(a => a switch
+                {
+                    ShowBar b => known.Contains(b.Entity),
+                    Enable c => known.Contains(c.Entity),
+                    _ => true,
+                }).ToList() })
+                .Where(s => s.Do.Count > 0 && s.When switch
+                {
+                    HpAtMost h => known.Contains(h.Entity),
+                    HasEffect x => known.Contains(x.Entity),
+                    _ => true,
+                }).ToList();
+            fights.Add(new Fight(ds3, f.Name, chars, kept) { LeftOut = left });
+        }
+        return fights;
+    }
+
+    /// <summary>What an event does that the menu can do: bars, boss music on, characters enabled.</summary>
+    internal static List<Action> Actions(EMEVD.Event e, IReadOnlyDictionary<int, MSB3.Part.Enemy> enemies, IReadOnlyDictionary<int, int> music)
+    {
+        var list = new List<Action>();
+        foreach (var ins in e.Instructions)
+        {
+            // Display Boss Health Bar (2003[11]): state, entity, slot, name.
+            if (ins.Bank == 2003 && ins.ID == 11 && ins.ArgData.Length >= 16 && ins.ArgData[0] == 1
+                && BitConverter.ToInt32(ins.ArgData, 4) is var who && enemies.ContainsKey(who))
+                list.Add(new ShowBar(who, BitConverter.ToInt16(ins.ArgData, 8), BitConverter.ToInt32(ins.ArgData, 12)));
+            // Enable Boss Map Sound (2010[04]): region, state.
+            else if (ins.Bank == 2010 && ins.ID == 4 && ins.ArgData.Length >= 5 && ins.ArgData[4] == 1
+                && music.TryGetValue(BitConverter.ToInt32(ins.ArgData, 0), out var sound))
+                list.Add(new PlayMusic(sound));
+            // Change Character Enable State (2004[05]): entity, state.
+            else if (ins.Bank == 2004 && ins.ID == 5 && ins.ArgData.Length >= 5 && ins.ArgData[4] == 1
+                && BitConverter.ToInt32(ins.ArgData, 0) is var c && enemies.ContainsKey(c))
+                list.Add(new Enable(c));
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// The condition an event waits for, as the menu can check it, or null and why not. Any one checkable condition
+    /// counts (DS3's fight events wait on one thing, often with "boss still alive" or an AI message beside it).
+    /// </summary>
+    internal static (Condition? When, string Why) ConditionOf(EMEVD.Event e, IReadOnlySet<long> begun, IReadOnlyDictionary<long, EMEVD.Event> setters,
+        IReadOnlyDictionary<int, MSB3.Part.Enemy> enemies, int depth)
+    {
+        Condition? found = null;
+        var blockers = new List<string>();
+        foreach (var ins in e.Instructions)
+        {
+            var a = ins.ArgData;
+            switch ((ins.Bank, ins.ID))
+            {
+                // IF Event Flag (3[00]): group, state, type, flag.
+                case (3, 0) when a.Length >= 8:
+                    var flag = BitConverter.ToUInt32(a, 4);
+                    if (a[1] != 1)
+                        break; // waits for a flag to be off: true at the start of a standalone fight
+                    if (begun.Contains(flag))
+                        found ??= new Begun();
+                    else if (depth < 3 && setters.TryGetValue(flag, out var setter) && setter != e
+                             && ConditionOf(setter, begun, setters, enemies, depth + 1).When is { } inner)
+                        found ??= inner;
+                    else
+                        blockers.Add($"flag {flag}");
+                    break;
+                // IF Character HP Ratio (4[02]): group, entity, comparison, ratio, comparison, count.
+                case (4, 2) when a.Length >= 16:
+                    if (enemies.ContainsKey(BitConverter.ToInt32(a, 4)) && (sbyte)a[8] is Comparison_LessOrEqual or Comparison_Less)
+                        found ??= new HpAtMost(BitConverter.ToInt32(a, 4), BitConverter.ToSingle(a, 12));
+                    break;
+                // IF Character Has SpEffect (4[05]): group, entity, SpEffect, should have.
+                case (4, 5) when a.Length >= 13:
+                    if (a[12] == 1 && enemies.ContainsKey(BitConverter.ToInt32(a, 4)))
+                        found ??= new HasEffect(BitConverter.ToInt32(a, 4), BitConverter.ToInt32(a, 8));
+                    break;
+                case (4, 8):
+                    blockers.Add("AI event message");
+                    break;
+                case (3, 2) or (3, 3) or (3, 24):
+                    blockers.Add("player in an area or at a button");
+                    break;
+                case (4, 7):
+                    break; // Character Backread Status: a spawned character is loaded
+                // Any other condition (a character's death, a hit, an object, an item) the menu doesn't check.
+                case var (bank, id) when bank is >= 2 and <= 5:
+                    blockers.Add($"{bank}[{id:D2}]");
+                    break;
+            }
+        }
+        if (found is not null)
+            return (found, "");
+        // Nothing to wait for that a standalone fight lacks (no condition, or only "loaded" / "flag off" ones): it
+        // runs as the fight begins.
+        return blockers.Count == 0 ? (new Begun(), "") : (null, string.Join(", ", blockers.Distinct()));
+    }
+
+    /// <summary>A character's place in the boss's frame: x right, z ahead (DS3 yaw 0 looks along -Z, PR #406).</summary>
+    internal static Vector3 Local(MSB3.Part.Enemy boss, MSB3.Part.Enemy other)
+    {
+        var d = other.Position - boss.Position;
+        float yaw = boss.Rotation.Y * MathF.PI / 180f;
+        // Ahead = (-sin yaw, -cos yaw), right = (-cos yaw, sin yaw) in DS3's x/z.
+        float ahead = -MathF.Sin(yaw) * d.X - MathF.Cos(yaw) * d.Z;
+        float right = -MathF.Cos(yaw) * d.X + MathF.Sin(yaw) * d.Z;
+        return new Vector3(right, d.Y, ahead);
+    }
+
+    /// <summary>The standalone fights of every DS3 map the game files hold, and a note per map.</summary>
+    public static List<Fight> Plan(GameArchives ds3, List<string> notes)
+    {
+        var fights = new List<Fight>();
+        foreach (var map in BossKits.Ds3Maps)
+        {
+            if (!ds3.Contains(MapEvents.ScriptPath(map)) || !ds3.Contains(MapPorter.MsbPath(map)))
+                continue;
+            try
+            {
+                var found = Find(MSB3.Read(ds3.Read(MapPorter.MsbPath(map))), EMEVD.Read(ds3.Read(MapEvents.ScriptPath(map))), map);
+                fights.AddRange(found);
+                foreach (var f in found)
+                    notes.Add($"{map} {f.Name}: {f.Characters.Count} characters ({f.Characters.Count(c => c.Late)} later), "
+                        + $"{f.Steps.Count} steps ({f.Steps.Sum(s => s.Do.OfType<ShowBar>().Count())} bars, "
+                        + $"{f.Steps.Sum(s => s.Do.OfType<PlayMusic>().Count())} tracks)"
+                        + (f.LeftOut.Count > 0 ? "; not standalone: " + string.Join("; ", f.LeftOut) : ""));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                notes.Add($"{map}: not read ({ex.Message})");
+            }
+        }
+        return fights;
+    }
+
+    /// <summary>
+    /// darksign_boss_spawns.tsv: one line per fight whose characters the enemy port all ported (the first fight of a
+    /// boss model wins). <paramref name="spEffects"/> gives the ported row of a DS3 SpEffect; <paramref name="name"/>
+    /// the Elden Ring NpcName number of a DS3 one (<see cref="MapText"/>).
+    /// </summary>
+    public static List<string> Lines(IEnumerable<Fight> fights, Func<Character, EnemyPort.ErEnemy?> ported, Func<long, long?>? spEffects,
+        Func<long, long> name)
+    {
+        var lines = new List<string> { "# boss model\tNpcParam\tname\tcharacters model:NpcParam:ThinkParam:dx:dy:dz:late\t"
+            + "steps when>action,... (written by DarkSignPorter port-maps; read by the F1 menu, TestMenu bossfight.c)" };
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static string F(float v) => MathF.Round(v, 3) is var r && r != 0 ? r.ToString("0.###", CultureInfo.InvariantCulture) : "0";
+        foreach (var f in fights)
+        {
+            var er = f.Characters.Select(c => ported(c)).ToList();
+            if (er.Any(x => x is null) || !seen.Add($"{er[0]!.Model}:{er[0]!.NpcParam}"))
+                continue;
+            var index = f.Characters.Select((c, i) => (c.Ds3Entity, i)).ToDictionary(x => x.Ds3Entity, x => x.i);
+            var chars = string.Join(',', f.Characters.Select((c, i) =>
+                $"{er[i]!.Model}:{er[i]!.NpcParam}:{er[i]!.ThinkParam}:{F(c.Offset.X)}:{F(c.Offset.Y)}:{F(c.Offset.Z)}:{(c.Late ? 1 : 0)}"));
+            var steps = string.Join(';', f.Steps.Select(s =>
+            {
+                var when = s.When switch
+                {
+                    HpAtMost h => $"hp:{index[h.Entity]}:{F(h.Ratio)}",
+                    HasEffect x => $"fx:{index[x.Entity]}:{spEffects?.Invoke(x.SpEffect) ?? x.SpEffect}",
+                    _ => "start",
+                };
+                var acts = s.Do.Select(a => a switch
+                {
+                    ShowBar b => $"b:{index[b.Entity]}:{b.Slot}:{name(b.Name)}",
+                    PlayMusic m => $"m:{MapMusic.SoundName(m.SoundId)}.wav",
+                    Enable c => $"c:{index[c.Entity]}",
+                    _ => "",
+                });
+                return $"{when}>{string.Join(',', acts)}";
+            }));
+            lines.Add(string.Join('\t', er[0]!.Model, er[0]!.NpcParam, f.Name.Replace('\t', ' '), chars, steps));
+        }
+        return lines;
+    }
+}

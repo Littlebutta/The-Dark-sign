@@ -109,6 +109,9 @@ int dks_parse_kit_line(const char *line, DksBossKit *out);
    rows of five, three metres ahead and 1.5 m apart, a little above the ground. out = x, y, z. */
 void dks_spawn_position(const float player[3], const float quaternion[4], int n, float out[3]);
 
+/* The way a Havok quaternion (x, y, z, w) faces, flattened onto the ground and normalised: (x, z). */
+void dks_facing(const float quaternion[4], float *x, float *z);
+
 /* One frame of the F1 menu's fly mode: moves pos along the character's facing (the quaternion applied to +Z,
    flattened onto the ground) by forward * speed * dt and straight up by up * speed * dt. forward and up are -1, 0
    or 1 (keys held). out = x, y, z. */

@@ -604,6 +604,8 @@ public static class MapEvents
         var note = BossKits.AddTo(common, kits, ds3Defs, erDefs, flags, spEffects, buttons);
         // The F1 spawner's table: only kits whose every character the enemy port ported can be spawned whole.
         var lines = new List<string>();
+        var spawnLines = new List<string>();
+        var spawnNotes = new List<string>();
         var mapPath = ctx.ModPath(EnemyPort.ChrMap.FileName);
         if (File.Exists(mapPath))
         {
@@ -615,9 +617,18 @@ public static class MapEvents
                 return er is null ? null : er with { ThinkParam = map.Think(c.ThinkParam, c.Model) ?? er.ThinkParam };
             }
             lines = BossKits.Lines(kits, Ported);
+            // Standalone boss spawns: partners, bars, music and later stages the F1 menu runs itself (TestMenu
+            // bossfight.c), since event scripts never see F1-spawned characters.
+            spawnNotes.Clear();
+            var fights = BossSpawns.Plan(ds3, spawnNotes);
+            EnemyPort.ErEnemy? PortedSpawn(BossSpawns.Character c) => Ported(new BossKits.Character(c.Ds3Entity, c.Model, c.NpcParam, c.ThinkParam));
+            spawnLines = BossSpawns.Lines(fights, PortedSpawn, spEffects, n => n > 0 ? MapText.Base + n : n);
         }
         File.WriteAllLines(ctx.ModPath(BossKits.FileName), lines);
+        File.WriteAllLines(ctx.ModPath(BossSpawns.FileName), spawnLines);
         var kitNotes = _kitNotes.Count > 0 ? "\n    " + string.Join("\n    ", _kitNotes) : "";
-        return (common, compression, $"{note}; {Math.Max(0, lines.Count - 1)} spawnable from F1 ({BossKits.FileName}){kitNotes}");
+        var standalone = $"; standalone boss spawns: {Math.Max(0, spawnLines.Count - 1)} bosses ({BossSpawns.FileName})"
+            + (spawnNotes.Count > 0 ? "\n    " + string.Join("\n    ", spawnNotes) : "");
+        return (common, compression, $"{note}; {Math.Max(0, lines.Count - 1)} spawnable from F1 ({BossKits.FileName}){kitNotes}{standalone}");
     }
 }

@@ -1,0 +1,153 @@
+/* darksign_boss_spawns.tsv lines (pure C, no Windows calls: the host tests run it). */
+#include "bossfight.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Copies the text up to the next tab (or end of line) into out; returns the text after the tab, or NULL at the end. */
+static const char *field(const char *line, char *out, size_t size)
+{
+    size_t n = strcspn(line, "\t\r\n");
+    size_t k = n < size - 1 ? n : size - 1;
+    memcpy(out, line, k);
+    out[k] = 0;
+    return line[n] == '\t' ? line + n + 1 : NULL;
+}
+
+static int model(const char *text, int *chr)
+{
+    char *end;
+    if (text[0] != 'c' && text[0] != 'C')
+        return 0;
+    long v = strtol(text + 1, &end, 10);
+    if (end == text + 1 || v <= 0 || v > 9999)
+        return 0;
+    *chr = (int)v;
+    return end - text == 5 ? 1 : 0;
+}
+
+/* "cNNNN:npc:think:dx:dy:dz:late" */
+static int parse_char(char *text, DksFightChar *c)
+{
+    char *part[7];
+    int n = 0;
+    for (char *p = text; n < 7;) {
+        part[n++] = p;
+        char *colon = strchr(p, ':');
+        if (!colon)
+            break;
+        *colon = 0;
+        p = colon + 1;
+    }
+    if (n != 7 || !model(part[0], &c->chr))
+        return 0;
+    c->npc_param = atoi(part[1]);
+    c->think_param = atoi(part[2]);
+    for (int k = 0; k < 3; k++)
+        c->offset[k] = (float)strtod(part[3 + k], NULL);
+    c->late = atoi(part[6]) != 0;
+    return c->npc_param > 0;
+}
+
+static int parse_action(char *text, DksFightAction *a, int chars)
+{
+    memset(a, 0, sizeof *a);
+    if (!text[0] || text[1] != ':')
+        return 0;
+    a->kind = text[0];
+    char *rest = text + 2;
+    if (a->kind == 'm') {
+        size_t len = strlen(rest);
+        if (!len || len >= sizeof a->file)
+            return 0;
+        memcpy(a->file, rest, len + 1);
+        return 1;
+    }
+    if (a->kind == 'c')
+        return sscanf(rest, "%d", &a->who) == 1 && a->who > 0 && a->who < chars;
+    if (a->kind == 'b')
+        return sscanf(rest, "%d:%d:%d", &a->who, &a->slot, &a->name) == 3 && a->who >= 0 && a->who < chars;
+    return 0;
+}
+
+/* "when>action,action" */
+static int parse_step(char *text, DksFightStep *s, int chars)
+{
+    memset(s, 0, sizeof *s);
+    char *gt = strchr(text, '>');
+    if (!gt)
+        return 0;
+    *gt = 0;
+    if (!strcmp(text, "start"))
+        s->when = DKS_WHEN_START;
+    else if (sscanf(text, "hp:%d:%f", &s->who, &s->ratio) == 2)
+        s->when = DKS_WHEN_HP;
+    else if (sscanf(text, "fx:%d:%d", &s->who, &s->effect) == 2)
+        s->when = DKS_WHEN_FX;
+    else
+        return 0;
+    if (s->when != DKS_WHEN_START && (s->who < 0 || s->who >= chars))
+        return 0;
+    for (char *a = gt + 1; *a && s->actions_len < DKS_STEP_ACTIONS;) {
+        char *comma = strchr(a, ',');
+        if (comma)
+            *comma = 0;
+        if (parse_action(a, &s->actions[s->actions_len], chars))
+            s->actions_len++;
+        if (!comma)
+            break;
+        a = comma + 1;
+    }
+    return s->actions_len > 0;
+}
+
+int dks_parse_fight_line(const char *line, DksFight *out)
+{
+    static char chars[2048], steps[8192];
+    char mdl[16], npc[16];
+    memset(out, 0, sizeof *out);
+    chars[0] = steps[0] = 0;
+    if (line[0] == '#' || !(line = field(line, mdl, sizeof mdl)) || !(line = field(line, npc, sizeof npc)) ||
+        !(line = field(line, out->name, sizeof out->name)))
+        return 0;
+    if ((line = field(line, chars, sizeof chars)))
+        field(line, steps, sizeof steps);
+    if (!model(mdl, &out->chr) || (out->npc_param = atoi(npc)) <= 0)
+        return 0;
+    for (char *c = chars; *c && out->chars_len < DKS_FIGHT_CHARS;) {
+        char *comma = strchr(c, ',');
+        if (comma)
+            *comma = 0;
+        if (parse_char(c, &out->chars[out->chars_len]))
+            out->chars_len++;
+        else if (out->chars_len == 0)
+            return 0; /* the boss itself must parse: indexes count from it */
+        else
+            break;   /* later indexes would shift: keep what came before */
+        if (!comma)
+            break;
+        c = comma + 1;
+    }
+    if (out->chars_len == 0)
+        return 0;
+    for (char *s = steps; *s && out->steps_len < DKS_FIGHT_STEPS;) {
+        char *semi = strchr(s, ';');
+        if (semi)
+            *semi = 0;
+        if (parse_step(s, &out->steps[out->steps_len], out->chars_len))
+            out->steps_len++;
+        if (!semi)
+            break;
+        s = semi + 1;
+    }
+    return 1;
+}
+
+void dks_fight_place(const float boss[3], float fx, float fz, const float offset[3], float out[3])
+{
+    /* ahead = (fx, fz); right = ahead turned 90 degrees clockwise seen from above: (fz, -fx) in Elden Ring's x/z. */
+    out[0] = boss[0] + offset[2] * fx + offset[0] * fz;
+    out[1] = boss[1] + offset[1];
+    out[2] = boss[2] + offset[2] * fz - offset[0] * fx;
+}

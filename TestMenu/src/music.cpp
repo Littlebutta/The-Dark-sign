@@ -76,6 +76,12 @@ std::vector<Playing> g_voices;
 int g_logged;
 int g_flags_logged;
 
+// A spawned boss's track (dks_music_boss), set from the render thread and read here.
+SRWLOCK g_boss_lock = SRWLOCK_INIT;
+std::wstring g_boss_file;
+unsigned long long g_boss_serial; // bumped on every change
+Entry g_boss_entry;
+
 std::wstring widen(const char *s)
 {
     std::wstring w;
@@ -312,6 +318,32 @@ DWORD WINAPI run(LPVOID)
             for (auto &e : g_entries)
                 if (!e.watch && e.on && (!want || e.stamp > want->stamp))
                     want = &e;
+        // A spawned boss's track plays over the map's (bossfight.c): the list's loop points and fade for that file.
+        static unsigned long long boss_seen;
+        AcquireSRWLockShared(&g_boss_lock);
+        std::wstring boss = g_boss_file;
+        unsigned long long serial = g_boss_serial;
+        ReleaseSRWLockShared(&g_boss_lock);
+        if (!boss.empty()) {
+            if (serial != boss_seen) {
+                boss_seen = serial;
+                const Entry *found = nullptr;
+                for (auto &e : g_entries)
+                    if (!e.watch && _wcsicmp(e.file.c_str(), boss.c_str()) == 0)
+                        found = &e;
+                if (found) {
+                    g_boss_entry = *found;
+                    g_boss_entry.stamp = ++clock;
+                    g_boss_entry.where = " spawned boss";
+                } else {
+                    g_boss_entry = Entry{};
+                    dks_log("music: no %ls in darksign_music.tsv for the spawned boss (its map isn't ported?)", boss.c_str());
+                }
+            }
+            if (!g_boss_entry.file.empty())
+                want = &g_boss_entry;
+        } else if (serial != boss_seen)
+            boss_seen = serial;
         const std::wstring *now = current_file();
         if (want)
             idle = 0;
@@ -348,6 +380,15 @@ DWORD WINAPI run(LPVOID)
 }
 
 } // namespace
+
+extern "C" void dks_music_boss(const char *file)
+{
+    AcquireSRWLockExclusive(&g_boss_lock);
+    g_boss_file = file ? widen(file) : std::wstring();
+    g_boss_serial++;
+    ReleaseSRWLockExclusive(&g_boss_lock);
+    dks_log("music: spawned boss track %s", file ? file : "off");
+}
 
 extern "C" void dks_music_init(void)
 {
