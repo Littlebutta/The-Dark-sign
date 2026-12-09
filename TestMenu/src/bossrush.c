@@ -122,7 +122,8 @@ static void describe(int position, char *out, size_t cap)
 
 static const DksRushBoss *current(void)
 {
-    return g_rush.index >= 0 && g_rush.index < g_rush.total ? &g_bosses[g_order[g_rush.index]] : NULL;
+    int at = dks_rush_position(&g_rush);
+    return at >= 0 && at < g_rush.total ? &g_bosses[g_order[at]] : NULL;
 }
 
 static void begin_run(int index, int deaths)
@@ -156,11 +157,38 @@ static void begin_run(int index, int deaths)
 
 /* The shop request for the render thread: 0 none, 1 Fire Keeper, 2 Melina. */
 static volatile LONG g_shop_request;
+static volatile LONG g_refight_request; /* position + 1 of a beaten boss to fight again (from the shop window) */
+
+/* Co-op: the position the group went on to, as ten saved flags 1039290180-189 holding position + 1 (0 = none). Every
+   player's DLL writes it when it warps on to the run's next boss and follows a later one it reads while between
+   bosses. If Seamless Co-op shares these flags across the session, one player's "next boss" moves the whole group;
+   if it doesn't, each player still goes on with their own pick. */
+#define DKS_FLAG_RUSH_SHARED 1039290180u
+#define DKS_RUSH_SHARED_BITS 10
+
+static int read_shared(void)
+{
+    int value = 0;
+    for (int i = 0; i < DKS_RUSH_SHARED_BITS; i++) {
+        int on = dks_get_event_flag(DKS_FLAG_RUSH_SHARED + i);
+        if (on < 0)
+            return -1;
+        value |= (on == 1) << i;
+    }
+    return value - 1;
+}
+
+static void write_shared(int position)
+{
+    for (int i = 0; i < DKS_RUSH_SHARED_BITS; i++)
+        dks_set_event_flag(DKS_FLAG_RUSH_SHARED + i, ((position + 1) >> i) & 1);
+}
 
 /* Between bosses: a run is on and no fight or warp is under way. Called with the lock held. */
 static int between_bosses(void)
 {
-    return g_mode && (g_rush.state == DKS_RUSH_WON || g_rush.state == DKS_RUSH_WAITING || g_rush.state == DKS_RUSH_DIED);
+    return g_mode && g_rush.refight < 0
+           && (g_rush.state == DKS_RUSH_WON || g_rush.state == DKS_RUSH_WAITING || g_rush.state == DKS_RUSH_DIED || g_rush.state == DKS_RUSH_DONE);
 }
 
 /* The seed of a run chosen in game: the day (UTC) and the mode, so partners in a co-op session who pick the same
@@ -199,6 +227,7 @@ static void handle_talk_requests(void)
         g_session_start = 0;
         g_note[0] = 0;
         dks_log("bossrush: started from the talk menu: %s", dks_rush_mode_name(mode));
+        write_shared(-1);
         begin_run(0, 0);
         save_progress();
     }
@@ -222,6 +251,7 @@ static DWORD WINAPI run(LPVOID unused)
             dks_rush_skip(&g_rush, now);
             save_progress();
         } else if (request == 3 && g_mode) {
+            write_shared(-1);
             g_seed++;
             g_elapsed_s = 0;
             g_session_start = 0;
@@ -231,7 +261,12 @@ static DWORD WINAPI run(LPVOID unused)
         }
         handle_talk_requests();
         const DksRushBoss *b = current();
-        DksRushInput in = {now, 0, 0, -1, -1, 0};
+        DksRushInput in = {now, 0, 0, -1, -1, 0, -1};
+        if (g_mode && g_rush.state == DKS_RUSH_WON) {
+            in.shared_index = read_shared();
+            if (in.shared_index >= g_rush.index && in.shared_index < g_rush.total)
+                dks_log("bossrush: sync: a partner went on to boss %d; following", in.shared_index + 1);
+        }
         if (dks_get_event_flag(DKS_FLAG_RUSH_NEXT) == 1) {
             dks_set_event_flag(DKS_FLAG_RUSH_NEXT, 0);
             in.next_requested = 1;
@@ -250,6 +285,15 @@ static DWORD WINAPI run(LPVOID unused)
                 dks_log("bossrush: \"trade\" picked while %s: the shop is only open between bosses",
                         g_mode ? dks_rush_state_name(g_rush.state) : "no rush is on");
         }
+        LONG refight = InterlockedExchange(&g_refight_request, 0);
+        if (refight > 0) {
+            char who[DKS_RUSH_NAME + 32];
+            describe((int)refight - 1, who, sizeof who);
+            if (dks_rush_refight(&g_rush, (int)refight - 1, now))
+                dks_log("bossrush: fighting %s again (boss %ld) for its runes", who, refight);
+            else
+                dks_log("bossrush: can't fight %s again now (%s)", who, dks_rush_state_name(g_rush.state));
+        }
         if (request == 4) {
             in.next_requested = 1;
             dks_log("bossrush: \"next boss\" from the shop window");
@@ -265,6 +309,8 @@ static DWORD WINAPI run(LPVOID unused)
         int index_before = g_rush.index;
         DksRushAction action = dks_rush_step(&g_rush, &in);
         if (action == DKS_RUSH_SET_REQUEST && b) {
+            if (g_rush.refight < 0)
+                write_shared(g_rush.index);
             DksResult r = dks_set_event_flag(b->request_flag, 1);
             dks_log("bossrush: %d/%d warp to %s in %s (request flag %u): %s", g_rush.index + 1, g_rush.total, b->name, b->map, b->request_flag,
                     r == DKS_OK ? "set" : r == DKS_NOT_KEPT ? "the flag did not stick" : "flags unavailable");
@@ -361,6 +407,17 @@ void dks_bossrush_retry(void) { InterlockedExchange(&g_request, 1); }
 void dks_bossrush_skip(void) { InterlockedExchange(&g_request, 2); }
 void dks_bossrush_restart(void) { InterlockedExchange(&g_request, 3); }
 void dks_bossrush_next(void) { InterlockedExchange(&g_request, 4); }
+void dks_bossrush_refight(int position) { InterlockedExchange(&g_refight_request, position + 1); }
+
+int dks_bossrush_beaten(int position, char *out, size_t size)
+{
+    AcquireSRWLockShared(&g_lock);
+    int ok = g_mode && position >= 0 && position < g_rush.index && position < g_rush.total;
+    if (ok)
+        describe(position, out, size);
+    ReleaseSRWLockShared(&g_lock);
+    return ok;
+}
 
 int dks_bossrush_take_shop_request(char *vendor, size_t size, int *round)
 {

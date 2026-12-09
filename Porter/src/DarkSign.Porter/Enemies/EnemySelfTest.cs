@@ -879,6 +879,24 @@ public static class EnemySelfTest
         Check("NpcParam: the template's appear condition, carried asset, footprint effect and Elden Ring weakness go back to the defaults",
             templateCleared == 4 && Npc("chrActivateConditionParamId") is 0u && Npc("loadAssetId") is -1 && Npc("isWeakC") is (byte)0 && Npc("autoFootEffectSfxId") is -1);
 
+        // Co-op scaling: a DS3 boss on an ordinary enemy's row scales like Elden Ring's bosses do.
+        var mpDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        mpDef.Fields.Add(new PARAMDEF.Field(mpDef, PARAMDEF.DefType.s32, "multiPlayCorrectionParamId"));
+        var mpNpc = new PARAM { Rows = [] };
+        PARAM.Row MpRow(int id, int v) { var r = new PARAM.Row(id, "", mpDef); r["multiPlayCorrectionParamId"]!.Value = v; mpNpc.Rows.Add(r); return r; }
+        MpRow(1, 100); MpRow(2, 100); MpRow(3, 300); MpRow(4, 300); MpRow(5, 310); MpRow(6, -1);
+        var coop = ChrPort.CoopScaling(mpNpc, new[] { 1, 2, 3, 4, 5, 6 }.Select(i => new EnemyPort.ErEnemy("c0000", i, 0, "x", i >= 3, "test")));
+        var bossOnMob = MpRow(10, 100);
+        var mobOnBoss = MpRow(11, 310);
+        var bossOnBoss = MpRow(12, 310);
+        var bossOnNone = MpRow(13, -1);
+        bool c1 = ChrPort.SetCoopScaling(bossOnMob, true, false, coop), c2 = ChrPort.SetCoopScaling(mobOnBoss, false, true, coop),
+             c3 = ChrPort.SetCoopScaling(bossOnBoss, true, true, coop), c4 = ChrPort.SetCoopScaling(bossOnNone, true, true, coop);
+        Check("NpcParam: co-op scaling follows the DS3 enemy's kind (a boss on an ordinary enemy's row scales like Elden Ring's bosses, 300); a same-kind template's own scaling stays",
+            coop[true] == 300 && coop[false] == 100 && c1 && c2 && !c3 && c4
+            && (int)bossOnMob["multiPlayCorrectionParamId"]!.Value == 300 && (int)mobOnBoss["multiPlayCorrectionParamId"]!.Value == 100
+            && (int)bossOnBoss["multiPlayCorrectionParamId"]!.Value == 310 && (int)bossOnNone["multiPlayCorrectionParamId"]!.Value == 300);
+
         // DS3's damage taken on the template's row: the template's weaknesses go, the Pus of Man is weak to fire.
         var rateDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.DamageRateFields)

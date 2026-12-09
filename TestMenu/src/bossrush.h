@@ -73,6 +73,7 @@ typedef struct {
     uint64_t alive_since; /* DIED / LOADING: ms the player has been seen alive since, 0 = not yet */
     int seen_defeated_off;
     int warp_tries;
+    int refight;          /* position of a beaten boss being fought again for its runes, -1 = none (the run's own boss) */
 } DksRush;
 
 typedef struct {
@@ -82,6 +83,7 @@ typedef struct {
     int request_on;       /* the current boss's request flag: 1, 0, or -1 when flags can't be read */
     int defeated_on;      /* the current boss's defeated flag: 1, 0, -1 */
     int next_requested;   /* the player picked "Boss rush: next boss" at a grace / bonfire / the Fire Keeper just now */
+    int shared_index;     /* co-op: the position a partner went on to (shared flags), -1 = none / unreadable */
 } DksRushInput;
 
 typedef enum {
@@ -108,6 +110,14 @@ DksRushAction dks_rush_step(DksRush *r, const DksRushInput *in);
 /* The menu's buttons: warp to the current boss again, skip it. */
 void dks_rush_retry(DksRush *r, uint64_t now);
 void dks_rush_skip(DksRush *r, uint64_t now);
+
+/* Fight an already beaten boss (position < index) again for its runes (Devin, 2026-12-09: "you can go fight previous
+   bosses to farm runes"): only between bosses (WON, DONE). Its win (or a failed warp, or skip) comes back to the time
+   between bosses without moving the run on. Returns 1 when accepted. */
+int dks_rush_refight(DksRush *r, int position, uint64_t now);
+
+/* The position whose boss the machine is warping to / fighting: the refight's, else index. */
+int dks_rush_position(const DksRush *r);
 
 const char *dks_rush_state_name(DksRushState s);
 
@@ -142,6 +152,11 @@ void dks_bossrush_next(void);
    (waves.c dks_shop_guest_open). At a Site of Grace (flag 1039290175) Melina sells Elden Ring wares; at a DS3 bonfire or
    the Fire Keeper (1039290176) the Fire Keeper sells DS3 ones. Returns 1 once per request with the vendor and the
    bosses beaten. */
+/* Fight a beaten boss again for its runes (the shop window's list): dks_rush_refight on the runner thread. */
+void dks_bossrush_refight(int position);
+/* The beaten boss at position (0 .. bosses beaten - 1): its name; 0 past the bosses beaten. */
+int dks_bossrush_beaten(int position, char *out, size_t size);
+
 int dks_bossrush_take_shop_request(char *vendor, size_t size, int *round);
 int dks_bossrush_between_bosses(void);
 
