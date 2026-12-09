@@ -254,6 +254,9 @@ public static class BossArenas
         public uint WavePointEntity { get; init; }
         public float Radius { get; init; } = MinWaveRadius;
         public IReadOnlyList<uint> Members { get; init; } = [];
+
+        /// <summary>Co-op wave survival's map-placed waves and ready circle (<see cref="WaveRosters"/>); null: none.</summary>
+        public WaveRosters.Roster? Roster { get; init; }
     }
 
     /// <summary>The event that stands in for a fight's unported talk (1500+i in the run's block).</summary>
@@ -1129,15 +1132,26 @@ public static class BossArenas
     /// in the layout, and returns those fights in the slot's IDs. A fight whose boss isn't in the layout (the
     /// Champion Gundyr of the Untended Graves state, left out) gets no warp.
     /// </summary>
-    public static List<Arena> Place(MSBE msb, MSB3 ds3Msb, IEnumerable<Fight> fights, MapSlots.Slot slot, List<string> notes)
+    /// <param name="rosters">What co-op wave survival's rosters copy (<see cref="WaveRosters.Sources"/>); null: no rosters.</param>
+    public static List<Arena> Place(MSBE msb, MSB3 ds3Msb, IEnumerable<Fight> fights, MapSlots.Slot slot, List<string> notes,
+        WaveRosters.Sources? rosters = null)
     {
         var (ds3, er) = (slot.Ds3, slot.Er);
         var template = msb.Parts.Players.FirstOrDefault(p => p.EntityID == (uint)MsbPort.StartEntityId(er)) ?? msb.Parts.Players.FirstOrDefault();
         var placed = new HashSet<uint>(msb.Parts.Enemies.Where(e => e.EntityID > 0).Select(e => e.EntityID));
         var taken = new HashSet<uint>(msb.Parts.GetEntries().Select(p => p.EntityID).Concat(msb.Regions.GetEntries().Select(r => (uint)r.EntityID)));
         var arenas = new List<Arena>();
-        int number = 0, waveNumber = 0;
-        foreach (var f in fights)
+        int number = 0, waveNumber = 0, rosterNumber = 0;
+        var fightList = fights.ToList();
+        // Co-op rosters: the map's ordinary enemy kinds (no boss fight's characters) and its bosses, each fight's own first.
+        var ds3BossMembers = fightList.SelectMany(f => Members(ds3Msb, f.Boss)).ToHashSet();
+        var kinds = rosters is null ? [] : WaveRosters.Kinds(msb, ds3Msb, rosters, ds3BossMembers);
+        var bonfires = WaveRosters.BonfirePositions(ds3Msb, ds3);
+        var bossParts = fightList
+            .Select(f => Members(ds3Msb, f.Boss).Select(m => (uint)ds3.MoveEntity(m, er)).ToHashSet())
+            .Select(ms => msb.Parts.Enemies.Where(e => ms.Contains(e.EntityID)).OrderBy(e => e.EntityID).FirstOrDefault())
+            .OfType<MSBE.Part.Enemy>().DistinctBy(e => (e.ModelName, e.NPCParamID)).ToList();
+        foreach (var f in fightList)
         {
             var members = Members(ds3Msb, f.Boss).Select(m => (uint)ds3.MoveEntity(m, er)).ToList();
             if (!members.Any(placed.Contains))
@@ -1195,6 +1209,12 @@ public static class BossArenas
                     wavePoint = we;
                 }
             }
+            WaveRosters.Roster? roster = null;
+            if (wavePoint > 0 && rosters is not null && bossPart is not null)
+            {
+                var own = bossParts.Where(b => b.EntityID == bossPart.EntityID).Concat(bossParts.Where(b => b.EntityID != bossPart.EntityID)).ToList();
+                roster = WaveRosters.Place(msb, er, bossPart, bossPart.Position, f.Point, f.Radius, kinds, own, bonfires, taken, ref rosterNumber, notes);
+            }
             uint Move(uint id) => id == 0 ? 0 : (uint)ds3.MoveEntity((int)id, er);
             // The fight's events and the flags they turn on are both reset by turning their flag off.
             var reset = f.Events.Concat(f.StateFlags).Distinct().ToList();
@@ -1222,6 +1242,7 @@ public static class BossArenas
                 WavePointEntity = wavePoint,
                 Radius = f.Radius,
                 Members = members.Where(placed.Contains).ToList(),
+                Roster = roster,
             });
             if (wavePoint > 0)
                 notes.Add($"boss arenas: {f.Name} wave survival point {wavePoint} at the boss's spot, arena radius {f.Radius:0.#} m");
@@ -1265,7 +1286,7 @@ public static class BossArenas
     /// <param name="musicSwitch">The switch flag of a DS3 music region (<see cref="MapMusic.Plan.SwitchFor"/>); null: no music lines.</param>
     public static void AddWarps(EMEVD common, IReadOnlyList<Arena> arenas, Func<long, long>? moveFlag = null, Func<long, uint>? musicSwitch = null)
     {
-        common.Events.RemoveAll(e => IsArenaEvent(e.ID) || IsTalkEvent(e.ID));
+        common.Events.RemoveAll(e => IsArenaEvent(e.ID) || IsTalkEvent(e.ID) || WaveRosters.IsFlowEvent(e.ID));
         var constructor = common.Events.FirstOrDefault(e => e.ID == 0);
         if (constructor is null)
         {
@@ -1273,7 +1294,8 @@ public static class BossArenas
             common.Events.Insert(0, constructor);
         }
         constructor.Instructions.RemoveAll(i => i.Bank == 2000 && i.ID == 0 && i.ArgData.Length >= 8
-                                                && (IsArenaEvent(BitConverter.ToUInt32(i.ArgData, 4)) || IsTalkEvent(BitConverter.ToUInt32(i.ArgData, 4))));
+                                                && (IsArenaEvent(BitConverter.ToUInt32(i.ArgData, 4)) || IsTalkEvent(BitConverter.ToUInt32(i.ArgData, 4))
+                                                    || WaveRosters.IsFlowEvent(BitConverter.ToUInt32(i.ArgData, 4))));
         for (int i = 0; i < arenas.Count; i++)
         {
             var a = arenas[i];
@@ -1295,6 +1317,8 @@ public static class BossArenas
             e.Instructions.Add(RunEvents.Make(1003, 0, On, EventFlagType, RequestFlag(a.Index)));
             e.Instructions.Add(SetFlag(RequestFlag(a.Index), Off));
             e.Instructions.Add(SetFlag(RunEvents.Ds3RunActive, On));
+            // A normal fight here: no co-op wave run stays on (its roster would stay switched off anyway).
+            e.Instructions.Add(WaveRosters.AllOff());
             // Before the warp: the map's events read these when the map loads.
             e.Instructions.Add(SetFlag(a.Defeated, Off));
             e.Instructions.Add(SetFlag(a.Entry, Off));
@@ -1396,6 +1420,8 @@ public static class BossArenas
         e.Instructions.Add(SetFlag(RunEvents.Ds3RunActive, On));
         e.Instructions.Add(SetFlag(a.Defeated, On));
         e.Instructions.Add(SetFlag(PendingFlag(wave), On));
+        if (a.Roster is not null)
+            e.Instructions.AddRange(WaveRosters.WarpLines(a.Index));
         e.Instructions.AddRange(MapStates.Enter(a.Ds3, a.Ceremony));
         e.Instructions.Add(RunEvents.Make(2003, 14, (byte)m.Area, (byte)m.Block, (byte)m.Region, (byte)m.Index, a.WavePointEntity, 0));
         e.Instructions.Add(RunEvents.Make(1000, 4, (byte)1));
@@ -1413,6 +1439,13 @@ public static class BossArenas
         arrive.Instructions.Add(RunEvents.Make(1000, 4, (byte)1));
         common.Events.Add(arrive);
         constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, ArriveEventId(wave), 0u));
+
+        // Co-op waves: the arena's flow event (WaveRosters), started on every load; it ends at once unless this arena's run is on.
+        if (a.Roster is not null)
+        {
+            common.Events.Add(WaveRosters.FlowEvent(a.Index, m, a.Roster));
+            constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, WaveRosters.FlowEventId(a.Index), 0u));
+        }
     }
 
     private static EMEVD.Instruction SetFlag(uint flag, byte state) => RunEvents.Make(2003, 66, EventFlagType, flag, state);
@@ -1424,10 +1457,11 @@ public static class BossArenas
     /// and pending flags and the arena's radius; zeros when the arena has no wave point).
     /// </summary>
     public static IEnumerable<string> ListLines(IEnumerable<Arena> arenas, Func<long, long>? moveFlag = null) =>
-        new[] { "# DS3 map\tElden Ring slot\tmap name\tboss\twarp request flag\tdefeated flag\twave warp request flag\twave pending flag\tarena radius m (written by DarkSignPorter port-maps)" }
+        new[] { "# DS3 map\tElden Ring slot\tmap name\tboss\twarp request flag\tdefeated flag\twave warp request flag\twave pending flag\tarena radius m\tco-op active flag\twave value flag\twave value bits\tfighting flag\tready request flag\tready circle x y z (written by DarkSignPorter port-maps)" }
             .Concat(arenas.Select(a => $"{a.Ds3}\t{a.Er}\t{a.MapName}\t{a.Name}\t{RequestFlag(a.Index)}\t"
                                        + (moveFlag is not null && a.Ds3Defeated > 0 ? (uint)moveFlag(a.Ds3Defeated) : a.Defeated)
                                        + (a.WavePointEntity > 0
                                            ? $"\t{WaveRequestFlag(a.Index)}\t{WavePendingFlag(a.Index)}\t{a.Radius.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}"
-                                           : "\t0\t0\t0")));
+                                           : "\t0\t0\t0")
+                                       + WaveRosters.ListColumns(a.Index, a.WavePointEntity > 0 ? a.Roster : null)));
 }
