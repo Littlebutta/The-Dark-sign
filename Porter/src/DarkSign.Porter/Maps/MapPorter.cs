@@ -1345,7 +1345,9 @@ public static class MapPorter
                 var fights = BossArenas.Find(ds3Msb, EMEVD.Read(ds3.Read(MapEvents.ScriptPath(ds3Id))), ds3Id,
                     e => _enemies?.Ds3Npc?[e.NPCParamID]?.Name, warpPoints, ds3CommonFunc, PieceModels(ds3, ds3Id));
                 var notes = new List<string>();
-                var arenas = BossArenas.Place(layout.Msb, ds3Msb, fights, slot, notes);
+                var ds3Npc = _enemies?.Ds3Npc;
+                var rosterSources = new WaveRosters.Sources(partNames, id => WaveRosters.HpOf(ds3Npc, id), id => EnemyPort.TeamOf(ds3Npc, id));
+                var arenas = BossArenas.Place(layout.Msb, ds3Msb, fights, slot, notes, rosterSources);
                 _arenas.RemoveAll(a => a.Er == erId);
                 _arenas.AddRange(arenas);
                 report.AppendLine($"  boss arenas: {arenas.Count} of {fights.Count} DS3 boss fights get an F1 warp");
@@ -1357,6 +1359,8 @@ public static class MapPorter
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             layout.Msb.Parts.Players.RemoveAll(p => p.EntityID % 10_000 >= BossArenas.FirstPointNumber && p.EntityID % 10_000 < BossArenas.FirstPointNumber + 30);
+            layout.Msb.Parts.Enemies.RemoveAll(p => p.EntityID % 10_000 is >= WaveRosters.FirstLocal and <= WaveRosters.LastLocal);
+            layout.Msb.Regions.Others.RemoveAll(r => r.EntityID % 10_000 is >= WaveRosters.FirstReadyLocal and < WaveRosters.FirstReadyLocal + WaveRosters.MaxPerMap);
             report.AppendLine($"  boss arenas: FAILED ({ex.Message}); no boss warps for this map");
         }
         turns.Give(MapTurns.Shared, turn);

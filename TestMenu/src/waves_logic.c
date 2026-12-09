@@ -131,9 +131,9 @@ int dks_parse_arena_line(const char *line, DksArena *out)
     snprintf(buf, sizeof buf, "%s", line);
     buf[strcspn(buf, "\r\n")] = 0;
     char *at = buf;
-    char *cols[9] = {0};
+    char *cols[15] = {0};
     int n = 0;
-    while (n < 9 && (cols[n] = next_field(&at)) != NULL)
+    while (n < 15 && (cols[n] = next_field(&at)) != NULL)
         n++;
     if (n < 5)
         return 0;
@@ -150,7 +150,47 @@ int dks_parse_arena_line(const char *line, DksArena *out)
         if (!out->pending_flag)
             out->wave_flag = 0;
     }
+    if (n >= 15 && out->wave_flag) {
+        out->coop_flag = (uint32_t)strtoul(cols[9], NULL, 10);
+        out->value_flag = (uint32_t)strtoul(cols[10], NULL, 10);
+        out->value_bits = atoi(cols[11]);
+        out->fighting_flag = (uint32_t)strtoul(cols[12], NULL, 10);
+        out->ready_flag = (uint32_t)strtoul(cols[13], NULL, 10);
+        if (sscanf(cols[14], "%f %f %f", &out->ready[0], &out->ready[1], &out->ready[2]) != 3)
+            out->ready[0] = out->ready[1] = out->ready[2] = 0;
+        if (!out->coop_flag || !out->value_flag || !out->fighting_flag || out->value_bits < 1 || out->value_bits > 16)
+            out->coop_flag = 0;
+    }
     return 1;
+}
+
+int dks_event_value(const int *bits, int count, int msb_first)
+{
+    int v = 0;
+    for (int i = 0; i < count; i++) {
+        int b = bits[msb_first ? i : count - 1 - i] ? 1 : 0;
+        v = (v << 1) | b;
+    }
+    return v;
+}
+
+int dks_event_value_order(const int *bits, int count)
+{
+    int on = 0;
+    for (int i = 0; i < count; i++)
+        on += bits[i] != 0;
+    if (on != 1 || count < 2)
+        return -1;
+    return bits[count - 1] ? 1 : bits[0] ? 0 : -1;
+}
+
+int dks_vendor_pool(int vendor, int run_pool, int melina_found)
+{
+    if (vendor == DKS_VENDOR_MELINA)
+        return melina_found && (run_pool & DKS_POOL_ER) ? DKS_POOL_ER : 0;
+    if (!(run_pool & DKS_POOL_DS3))
+        return melina_found ? 0 : run_pool; /* an Elden Ring run without Melina: the Fire Keeper stands in for her */
+    return melina_found && (run_pool & DKS_POOL_ER) ? DKS_POOL_DS3 : run_pool;
 }
 
 uint32_t dks_rng_next(uint32_t *state)

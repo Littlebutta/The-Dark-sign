@@ -49,17 +49,25 @@ static DksSpawnable g_picks[MAX_PICKS];
 static int g_picks_len, g_picks_next;
 
 /* The vendor: the Fire Keeper from the spawn list, or Melina from darksign_wave_vendors.tsv. */
-static DksSpawnable g_vendor;
-static int g_vendor_init, g_vendor_found;
-static char g_vendor_name[DKS_NAME_MAX] = "Fire Keeper";
-static uint32_t g_vendor_entity;
-static float g_vendor_at[3];
+/* The vendors (waves.h dks_vendor_pool): the Fire Keeper (DS3 wares) from the spawn list and Melina (Elden Ring
+   wares) from darksign_wave_vendors.tsv, each with her own stock. g_talking: the one whose shop is open. */
+typedef struct {
+    DksSpawnable who;
+    int init, found, pool;
+    char name[DKS_NAME_MAX];
+    uint32_t entity;
+    float at[3];
+    const DksItem *stock[DKS_WAVE_STOCK];
+} Vendor;
+static Vendor g_vendors[DKS_VENDORS] = {{.name = "Fire Keeper"}, {.name = "Melina"}};
+static int g_talking;
+/* Co-op runs (the arena's map-placed waves): the flags' bit order once learned (-1 not yet), the fighting flag last seen. */
+static int g_coop, g_value_order = -1, g_was_fighting, g_solo_spawns, g_vendors_placed;
 static int g_near_vendor;
 static int g_e_was_down;
 static ULONGLONG g_e_down_since, g_progress_at;
 static int g_progress_left = -1;
 
-static const DksItem *g_stock[DKS_WAVE_STOCK];
 static const DksItem *g_owned[DKS_WAVE_OWNED];
 static int g_owned_level[DKS_WAVE_OWNED], g_owned_len;
 
@@ -122,6 +130,7 @@ int dks_waves_enabled(void)
             g_boss_every = env_int(L"DKSIGN_WAVES_BOSS_EVERY", 5, 0, 50);
             g_break_s = env_int(L"DKSIGN_WAVES_BREAK", 45, 10, 600);
             g_autostart = env_int(L"DKSIGN_WAVES_AUTOSTART", 0, 0, 1);
+            g_solo_spawns = env_int(L"DKSIGN_WAVES_SPAWNS", 0, 0, 1);
             int seed = env_int(L"DKSIGN_WAVES_SEED", 0, 0, 0x7FFFFFFF);
             g_rng = seed ? (uint32_t)seed : (uint32_t)GetTickCount64() ^ 0xA5A5A5A5u;
             dks_log("waves: on (pool %s, arena \"%s\", vendor %s, a boss every %d waves, %d s breaks, autostart %d, seed %u)",
@@ -167,48 +176,52 @@ static void save_best(void)
     }
 }
 
-static void find_vendor(void)
+static void find_vendors(void)
 {
     const DksSpawnable *list;
     int from_file, n = dks_spawn_list(&list, &from_file);
-    if (g_melina) {
-        FILE *f = open_mod_file(L"darksign_wave_vendors.tsv");
-        char line[512];
-        while (f && !g_vendor_found && fgets(line, sizeof line, f)) {
-            char name[DKS_NAME_MAX] = {0}, model[16] = {0};
-            int npc = 0, think = 0, init = 0;
-            if (line[0] == '#' || sscanf(line, "%95[^\t]\t%15[^\t]\t%d\t%d\t%d", name, model, &npc, &think, &init) != 5)
-                continue;
-            if (!dks_name_matches(name, "Melina") || (model[0] != 'c' && model[0] != 'C'))
-                continue;
-            memset(&g_vendor, 0, sizeof g_vendor);
-            strcpy(g_vendor.game, "ER");
-            g_vendor.chr = atoi(model + 1);
-            g_vendor.npc_param = npc;
-            g_vendor.think_param = think;
-            g_vendor.body = DKS_BODY_ER;
-            snprintf(g_vendor.name, sizeof g_vendor.name, "%s", name);
-            g_vendor_init = init;
-            g_vendor_found = 1;
-            snprintf(g_vendor_name, sizeof g_vendor_name, "Melina");
-        }
-        if (f)
-            fclose(f);
-        if (!g_vendor_found)
-            dks_log("waves: no Melina in darksign_wave_vendors.tsv (rebuild the content, or she isn't placed in the maps the porter reads); the Fire Keeper stands in");
+    Vendor *fk = &g_vendors[DKS_VENDOR_FIRE_KEEPER], *mel = &g_vendors[DKS_VENDOR_MELINA];
+    FILE *f = open_mod_file(L"darksign_wave_vendors.tsv");
+    char line[512];
+    while (f && !mel->found && fgets(line, sizeof line, f)) {
+        char name[DKS_NAME_MAX] = {0}, model[16] = {0};
+        int npc = 0, think = 0, init = 0;
+        if (line[0] == '#' || sscanf(line, "%95[^\t]\t%15[^\t]\t%d\t%d\t%d", name, model, &npc, &think, &init) != 5)
+            continue;
+        if (!dks_name_matches(name, "Melina") || (model[0] != 'c' && model[0] != 'C'))
+            continue;
+        memset(&mel->who, 0, sizeof mel->who);
+        strcpy(mel->who.game, "ER");
+        mel->who.chr = atoi(model + 1);
+        mel->who.npc_param = npc;
+        mel->who.think_param = think;
+        mel->who.body = DKS_BODY_ER;
+        snprintf(mel->who.name, sizeof mel->who.name, "%s", name);
+        mel->init = init;
+        mel->found = 1;
     }
-    for (int i = 0; i < n && !g_vendor_found; i++)
+    if (f)
+        fclose(f);
+    if (!mel->found)
+        dks_log("waves: no Melina in darksign_wave_vendors.tsv (rebuild the content, or she isn't placed in the maps the porter reads); the Fire Keeper sells both games' weapons");
+    for (int i = 0; i < n && !fk->found; i++)
         if (!strcmp(list[i].game, "DS3") && dks_name_matches(list[i].name, "Fire Keeper")) {
-            g_vendor = list[i];
-            g_vendor_init = 0;
-            g_vendor_found = 1;
-            snprintf(g_vendor_name, sizeof g_vendor_name, "Fire Keeper");
+            fk->who = list[i];
+            fk->init = 0;
+            fk->found = 1;
         }
-    if (g_vendor_found)
-        dks_log("waves: vendor %s = c%04d NpcParam %d ThinkParam %d CharaInit %d", g_vendor_name, g_vendor.chr, g_vendor.npc_param,
-                g_vendor.think_param, g_vendor_init);
-    else
-        dks_log("waves: no vendor character found; the shop opens from F1 > Wave survival");
+    for (int v = 0; v < DKS_VENDORS; v++) {
+        g_vendors[v].pool = dks_vendor_pool(v, g_pool, mel->found);
+        if (g_vendors[v].found)
+            dks_log("waves: vendor %s = c%04d NpcParam %d ThinkParam %d CharaInit %d, sells %s", g_vendors[v].name, g_vendors[v].who.chr,
+                    g_vendors[v].who.npc_param, g_vendors[v].who.think_param, g_vendors[v].init,
+                    g_vendors[v].pool == DKS_POOL_DS3 ? "DS3 weapons" : g_vendors[v].pool == DKS_POOL_ER ? "Elden Ring weapons"
+                    : g_vendors[v].pool ? "both games' weapons" : "nothing this run (her game is left out)");
+        else
+            dks_log("waves: vendor %s not found%s", g_vendors[v].name, v == DKS_VENDOR_FIRE_KEEPER ? "; the shop opens from F1 > Wave survival" : "");
+    }
+    if (!fk->found && mel->found)
+        g_talking = DKS_VENDOR_MELINA;
 }
 
 static void load(void)
@@ -243,14 +256,25 @@ static void load(void)
             fclose(b);
         }
     }
-    find_vendor();
+    find_vendors();
 }
 
 DksWavesState dks_waves_state(void) { return g_state; }
 int dks_waves_wave(void) { return g_state == DKS_WAVES_FIGHT ? g_wave : g_wave + 1; }
 int dks_waves_best(void) { return g_best; }
-const char *dks_waves_vendor_name(void) { return g_guest ? g_guest_name : g_vendor_name; }
+const char *dks_waves_vendor_name(void) { return g_guest ? g_guest_name : g_vendors[g_talking].name; }
 int dks_waves_near_vendor(void) { return g_near_vendor; }
+int dks_waves_coop(void) { return g_coop; }
+
+float dks_waves_ready_distance(void)
+{
+    float me[3], quat[4];
+    if (!g_coop || g_arena < 0 || !dks_player_place(me, quat))
+        return -1;
+    const float *r = g_arenas[g_arena].ready;
+    float dx = r[0] - me[0], dz = r[2] - me[2];
+    return sqrtf(dx * dx + dz * dz);
+}
 
 const char *dks_waves_arena_name(void)
 {
@@ -272,36 +296,39 @@ int dks_waves_break_left(void)
 static int wave_alive(void)
 {
     int alive = dks_spawn_alive();
-    if (g_vendor_entity && dks_spawned_chr(g_vendor_entity)) {
-        int32_t hp = 0, max = 0;
-        if (dks_chr_hp(dks_spawned_chr(g_vendor_entity), &hp, &max) && hp > 0)
-            alive--;
-    }
+    for (int v = 0; v < DKS_VENDORS; v++)
+        if (g_vendors[v].entity && dks_spawned_chr(g_vendors[v].entity)) {
+            int32_t hp = 0, max = 0;
+            if (dks_chr_hp(dks_spawned_chr(g_vendors[v].entity), &hp, &max) && hp > 0)
+                alive--;
+        }
     return alive < 0 ? 0 : alive;
 }
 
 int dks_waves_enemies_left(void)
 {
-    if (g_state != DKS_WAVES_FIGHT)
-        return 0;
+    if (g_state != DKS_WAVES_FIGHT || g_coop)
+        return g_coop && g_state == DKS_WAVES_FIGHT ? -1 : 0; /* co-op: the map's own enemies, not counted here */
     return wave_alive() + (g_picks_len - g_picks_next);
 }
 
 /* ---- the shop ---- */
 
+/* New stock for the vendor whose shop is open (a guest shop: the guest's pool). */
 static void restock(void)
 {
-    int sellable = 0, pool = g_guest ? g_guest_pool : g_pool;
+    const DksItem **stock = g_vendors[g_talking].stock;
+    int sellable = 0, pool = g_guest ? g_guest_pool : g_vendors[g_talking].pool;
     for (int i = 0; i < g_items_len; i++)
         sellable += dks_wave_sellable(&g_items[i], pool);
     for (int k = 0; k < DKS_WAVE_STOCK; k++) {
-        g_stock[k] = NULL;
+        stock[k] = NULL;
         if (!sellable)
             continue;
         int pick = dks_rng_below(&g_rng, sellable);
         for (int i = 0; i < g_items_len; i++)
             if (dks_wave_sellable(&g_items[i], pool) && pick-- == 0) {
-                g_stock[k] = &g_items[i];
+                stock[k] = &g_items[i];
                 break;
             }
     }
@@ -309,7 +336,7 @@ static void restock(void)
 
 const DksItem *dks_waves_stock_item(int index)
 {
-    return index >= 0 && index < DKS_WAVE_STOCK && (g_state == DKS_WAVES_BREAK || g_guest) ? g_stock[index] : NULL;
+    return index >= 0 && index < DKS_WAVE_STOCK && (g_state == DKS_WAVES_BREAK || g_guest) ? g_vendors[g_talking].stock[index] : NULL;
 }
 
 int dks_waves_owned(const DksItem **items, int *levels, int max)
@@ -381,7 +408,7 @@ static int shop_open(void)
     if (g_guest)
         return 1;
     if (g_state != DKS_WAVES_BREAK) {
-        set_status("The %s only trades between waves.", g_vendor_name);
+        set_status("The %s only trades between waves.", g_vendors[g_talking].name);
         return 0;
     }
     return 1;
@@ -389,9 +416,10 @@ static int shop_open(void)
 
 int dks_waves_buy(int k)
 {
-    if (!shop_open() || k < 0 || k >= DKS_WAVE_STOCK || !g_stock[k])
+    const DksItem **stock = g_vendors[g_talking].stock;
+    if (!shop_open() || k < 0 || k >= DKS_WAVE_STOCK || !stock[k])
         return 0;
-    const DksItem *item = g_stock[k];
+    const DksItem *item = stock[k];
     long long price = dks_weapon_price(item, shop_round());
     if (!pay(price, item->name))
         return 0;
@@ -404,7 +432,7 @@ int dks_waves_buy(int k)
         g_owned[g_owned_len] = item;
         g_owned_level[g_owned_len++] = 0;
     }
-    g_stock[k] = NULL;
+    stock[k] = NULL;
     set_status("Bought %s for %lld runes.", item->name, price);
     return 1;
 }
@@ -437,7 +465,7 @@ int dks_waves_reroll(void)
     if (!shop_open() || !pay(dks_reroll_price(shop_round()), "new stock"))
         return 0;
     restock();
-    set_status("The %s brings out other weapons.", g_vendor_name);
+    set_status("The %s brings out other weapons.", dks_waves_vendor_name());
     return 1;
 }
 
@@ -472,31 +500,55 @@ int dks_waves_level_up(int attribute)
 
 static void vendor_away(void)
 {
-    uintptr_t chr = g_vendor_entity ? dks_spawned_chr(g_vendor_entity) : 0;
-    if (chr) {
-        float far_below[3] = {g_vendor_at[0], g_vendor_at[1] - 200.0f, g_vendor_at[2]};
-        dks_chr_set_position(chr, far_below);
+    for (int v = 0; v < DKS_VENDORS; v++) {
+        Vendor *d = &g_vendors[v];
+        uintptr_t chr = d->entity ? dks_spawned_chr(d->entity) : 0;
+        if (chr) {
+            float far_below[3] = {d->at[0], d->at[1] - 200.0f, d->at[2]};
+            dks_chr_set_position(chr, far_below);
+        }
+        d->entity = 0;
     }
-    g_vendor_entity = 0;
     g_near_vendor = 0;
+    g_vendors_placed = 0;
 }
 
+/* Both vendors who come to this run: beside the ready circle in a co-op run (outside it, so standing with them isn't
+   readying), else a few metres in front of the player; the Fire Keeper on the left, Melina on the right. Each player's
+   own game shows its own vendors (debug spawns are local), and the shop is the player's own: nothing to sync. */
 static void vendor_here(void)
 {
-    if (!g_vendor_found)
-        return;
-    g_vendor_at[0] = g_centre[0] + g_fx * 2.5f - g_fz * 1.5f;
-    g_vendor_at[1] = g_centre[1] + 0.3f;
-    g_vendor_at[2] = g_centre[2] + g_fz * 2.5f + g_fx * 1.5f;
-    g_vendor_entity = dks_spawn_queue_person(&g_vendor, g_vendor_at, g_vendor_init);
+    float base[3] = {g_centre[0] + g_fx * 2.5f, g_centre[1], g_centre[2] + g_fz * 2.5f}, side = 1.8f;
+    if (g_coop && g_arena >= 0) {
+        memcpy(base, g_arenas[g_arena].ready, sizeof base);
+        side = 5.5f;
+    }
+    g_vendors_placed = 1;
+    for (int v = 0; v < DKS_VENDORS; v++) {
+        Vendor *d = &g_vendors[v];
+        if (!d->found || !d->pool)
+            continue;
+        float s = v == DKS_VENDOR_FIRE_KEEPER ? -side : side;
+        d->at[0] = base[0] - g_fz * s;
+        d->at[1] = base[1] + 0.3f;
+        d->at[2] = base[2] + g_fx * s;
+        d->entity = dks_spawn_queue_person(&d->who, d->at, d->init);
+    }
 }
 
 static void start_break(void)
 {
     g_state = DKS_WAVES_BREAK;
     g_break_until = GetTickCount64() + (ULONGLONG)g_break_s * 1000;
-    dks_player_refill();
-    restock();
+    if (!g_coop)
+        dks_player_refill(); /* co-op: the wave's begin refills everyone (Bonfire-like Recovery) */
+    for (int v = 0; v < DKS_VENDORS; v++)
+        if (g_vendors[v].pool) {
+            int was = g_talking;
+            g_talking = v;
+            restock();
+            g_talking = was;
+        }
     vendor_here();
 }
 
@@ -512,8 +564,71 @@ static void arrived(void)
     dks_spawn_clear();
     g_wave = 0;
     g_owned_len = 0;
+    g_coop = g_arena >= 0 && g_arenas[g_arena].coop_flag && !g_solo_spawns;
+    g_was_fighting = 0;
+    if (g_arena >= 0 && g_arenas[g_arena].coop_flag && g_solo_spawns) {
+        dks_set_event_flag(g_arenas[g_arena].coop_flag, 0); /* DKSIGN_WAVES_SPAWNS=1: the map's waves stand down */
+        dks_log("waves: DKSIGN_WAVES_SPAWNS=1: solo waves (debug spawns) in an arena with map-placed waves");
+    }
     start_break();
-    set_status("In %s. Wave 1 in %d s: speak with the %s (E) to prepare, or press Ready.", dks_waves_arena_name(), g_break_s, g_vendor_name);
+    if (g_coop)
+        set_status("In %s. Co-op waves: every player stands in the ready circle (at the bonfire) to begin wave 1. "
+                   "The Fire Keeper sells Dark Souls III weapons, Melina Elden Ring ones (E).", dks_waves_arena_name());
+    else
+        set_status("In %s. Wave 1 in %d s: speak with the %s (E) to prepare, or press Ready.", dks_waves_arena_name(), g_break_s,
+                   dks_waves_vendor_name());
+}
+
+/* Reads the co-op wave number from its flags; learns the game's bit order at wave 1. -1 when unread. */
+static int coop_wave_value(void)
+{
+    const DksArena *a = &g_arenas[g_arena];
+    int bits[16];
+    for (int i = 0; i < a->value_bits; i++) {
+        int b = dks_get_event_flag(a->value_flag + (uint32_t)i);
+        if (b < 0)
+            return -1;
+        bits[i] = b;
+    }
+    if (g_value_order < 0) {
+        int order = dks_event_value_order(bits, a->value_bits);
+        if (order < 0)
+            return -1;
+        g_value_order = order;
+        dks_log("waves: co-op wave count bit order learned: %s", order ? "first flag highest" : "first flag lowest");
+    }
+    return dks_event_value(bits, a->value_bits, g_value_order);
+}
+
+/* A co-op run's break and fight follow the arena's flow event (Porter WaveRosters) through the fighting flag. */
+static void coop_update(ULONGLONG now)
+{
+    (void)now;
+    const DksArena *a = &g_arenas[g_arena];
+    int fighting = dks_get_event_flag(a->fighting_flag);
+    if (fighting < 0)
+        return;
+    if (fighting && !g_was_fighting) {
+        int w = coop_wave_value();
+        g_wave = w > 0 ? w : g_wave + 1;
+        g_boss_wave = g_boss_every > 0 && g_wave % 5 == 0; /* the porter's boss slots come every 5th wave */
+        vendor_away();
+        g_state = DKS_WAVES_FIGHT;
+        set_status("Wave %d%s: the arena's own enemies are out for every player.", g_wave, g_boss_wave ? " (boss wave)" : "");
+    } else if (!fighting && g_was_fighting) {
+        long long reward = dks_wave_reward(g_wave, g_boss_wave);
+        long long runes = dks_get_runes();
+        if (runes >= 0)
+            dks_set_runes(runes + reward);
+        if (g_wave > g_best) {
+            g_best = g_wave;
+            save_best();
+        }
+        start_break();
+        set_status("Wave %d cleared: %lld runes. Stand in the ready circle together for wave %d; the Fire Keeper and Melina trade (E).",
+                   g_wave, reward, g_wave + 1);
+    }
+    g_was_fighting = fighting;
 }
 
 void dks_waves_begin(void)
@@ -555,6 +670,9 @@ void dks_waves_end(void)
     vendor_away();
     dks_spawn_clear();
     g_picks_len = g_picks_next = 0;
+    if (g_coop && g_arena >= 0)
+        dks_set_event_flag(g_arenas[g_arena].coop_flag, 0); /* the arena's flow event switches the waves off and ends */
+    g_coop = 0;
     g_state = DKS_WAVES_IDLE;
     set_status("Run ended after wave %d (best %d). The arena's boss stays beaten until its F1 boss warp is used.", g_wave, g_best);
 }
@@ -610,6 +728,10 @@ void dks_waves_clear_rest(void)
 {
     if (g_state != DKS_WAVES_FIGHT)
         return;
+    if (g_coop) {
+        set_status("Co-op waves are the map's own enemies: the wave ends by itself after %d minutes if one is stuck.", 6);
+        return;
+    }
     int left = dks_waves_enemies_left();
     g_picks_next = g_picks_len;
     dks_spawn_clear();
@@ -618,8 +740,15 @@ void dks_waves_clear_rest(void)
 
 void dks_waves_ready(void)
 {
-    if (g_state == DKS_WAVES_BREAK)
-        g_break_until = GetTickCount64();
+    if (g_state != DKS_WAVES_BREAK)
+        return;
+    if (g_coop) {
+        /* The arena's flow event begins the wave and tells every other player's game (a network-connected flag). */
+        dks_set_event_flag(g_arenas[g_arena].ready_flag, 1);
+        set_status("Ready: beginning wave %d for everyone.", g_wave + 1);
+        return;
+    }
+    g_break_until = GetTickCount64();
 }
 
 static void feed_wave(void)
@@ -650,12 +779,22 @@ static void feed_wave(void)
 
 static void check_vendor(int keys)
 {
+    /* The nearest vendor within reach is the one E speaks with (her shop, her wares). */
     g_near_vendor = 0;
-    uintptr_t chr = g_vendor_entity ? dks_spawned_chr(g_vendor_entity) : 0;
-    float me[3], quat[4], v[3];
-    if (chr && dks_chr_position(chr, v) && dks_player_place(me, quat)) {
-        float dx = v[0] - me[0], dy = v[1] - me[1], dz = v[2] - me[2];
-        g_near_vendor = dx * dx + dy * dy + dz * dz <= VENDOR_REACH_M * VENDOR_REACH_M;
+    float me[3], quat[4], best = VENDOR_REACH_M * VENDOR_REACH_M;
+    if (!dks_player_place(me, quat))
+        return;
+    for (int i = 0; i < DKS_VENDORS; i++) {
+        uintptr_t chr = g_vendors[i].entity ? dks_spawned_chr(g_vendors[i].entity) : 0;
+        float v[3];
+        if (!chr || !dks_chr_position(chr, v))
+            continue;
+        float dx = v[0] - me[0], dy = v[1] - me[1], dz = v[2] - me[2], d = dx * dx + dy * dy + dz * dz;
+        if (d <= best) {
+            best = d;
+            g_near_vendor = 1;
+            g_talking = i;
+        }
     }
     (void)keys;
 }
@@ -669,7 +808,7 @@ int dks_waves_update(int keys)
     int talk = keys && e_down && !g_e_was_down && g_state == DKS_WAVES_BREAK && g_near_vendor;
     g_e_was_down = e_down;
     if (talk)
-        dks_log("waves: speaking with the %s", g_vendor_name);
+        dks_log("waves: speaking with the %s", g_vendors[g_talking].name);
     /* Holding E with no run on begins one (a wave survival profile's way in, and again after a death). */
     if (g_profile && (g_state == DKS_WAVES_IDLE || g_state == DKS_WAVES_OVER) && keys && e_down) {
         if (!g_e_down_since)
@@ -734,8 +873,20 @@ int dks_waves_update(int keys)
         }
         vendor_away();
         dks_spawn_clear();
+        if (g_coop) /* this player's run ends: their game switches the map's waves off */
+            dks_set_event_flag(g_arenas[g_arena].coop_flag, 0);
+        g_coop = 0;
         g_state = DKS_WAVES_OVER;
         set_status("You fell in wave %d (best %d). Begin again from F1 > Wave survival.", g_wave, g_best);
+        return 0;
+    }
+    if (!present && g_coop) {
+        /* Each wave begins with an area reload (a loading screen): the run goes on once the character is back. */
+        g_gone_since = 0;
+        g_near_vendor = 0;
+        for (int v = 0; v < DKS_VENDORS; v++)
+            g_vendors[v].entity = 0; /* the reload took the spawned vendors */
+        g_vendors_placed = 0;
         return 0;
     }
     if (!present) {
@@ -744,12 +895,30 @@ int dks_waves_update(int keys)
         else if (now - g_gone_since > GONE_AFTER_MS) {
             g_state = DKS_WAVES_OVER;
             g_picks_len = g_picks_next = 0;
-            g_vendor_entity = 0;
+            for (int v = 0; v < DKS_VENDORS; v++)
+                g_vendors[v].entity = 0;
             set_status("The run ended: you left the arena (a loading screen) during wave %d.", g_wave);
         }
         return 0;
     }
     g_gone_since = 0;
+
+    if (g_coop) {
+        if (dks_get_event_flag(g_arenas[g_arena].coop_flag) == 0) {
+            vendor_away();
+            g_coop = 0;
+            g_state = DKS_WAVES_OVER;
+            set_status("The co-op run ended after wave %d (another warp, or a player's game ended it).", g_wave);
+            return talk;
+        }
+        coop_update(now);
+        if (g_state == DKS_WAVES_BREAK) {
+            if (!g_vendors_placed)
+                vendor_here(); /* back after a reload */
+            check_vendor(keys);
+        }
+        return talk;
+    }
 
     if (g_state == DKS_WAVES_BREAK) {
         check_vendor(keys);
@@ -782,7 +951,7 @@ int dks_waves_update(int keys)
                 save_best();
             }
             start_break();
-            set_status("Wave %d cleared: %lld runes. Wave %d in %d s; speak with the %s (E).", g_wave, reward, g_wave + 1, g_break_s, g_vendor_name);
+            set_status("Wave %d cleared: %lld runes. Wave %d in %d s; speak with the Fire Keeper or Melina (E).", g_wave, reward, g_wave + 1, g_break_s);
         }
     } else
         g_empty_since = 0;

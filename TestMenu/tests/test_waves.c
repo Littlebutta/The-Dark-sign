@@ -97,6 +97,29 @@ int main(void)
     CHECK(dks_parse_arena_line("m30_00_00_00\tm10_10_00_00\tHigh Wall\tVordt\t1039292401\t13000800", &a) && a.wave_flag == 0, "old line: no wave warp");
     CHECK(dks_parse_arena_line("x\ty\tz\tw\t1\t5\t0\t0\t0", &a) && a.wave_flag == 0, "zeros: no wave warp");
     CHECK(!dks_parse_arena_line("# header", &a), "header skipped");
+    CHECK(dks_parse_arena_line("m45_00_00_00\tm19_70_00_00\tPainted World\tSister Friede\t1039292400\t14500800\t1039292450\t1039290450\t31.5"
+                               "\t1039294002\t1039294100\t8\t1039294110\t1039294112\t1.5 -2 3.25\r\n", &a) &&
+              a.coop_flag == 1039294002 && a.value_flag == 1039294100 && a.value_bits == 8 && a.fighting_flag == 1039294110 &&
+              a.ready_flag == 1039294112 && fabsf(a.ready[0] - 1.5f) < 0.01f && fabsf(a.ready[1] + 2) < 0.01f && fabsf(a.ready[2] - 3.25f) < 0.01f,
+          "co-op columns");
+    CHECK(dks_parse_arena_line("m45_00_00_00\tm19_70_00_00\tPW\tFriede\t1\t2\t3\t4\t30\t0\t0\t0\t0\t0\t0 0 0", &a) && a.wave_flag == 3 && a.coop_flag == 0,
+          "zeros: solo waves");
+    CHECK(dks_parse_arena_line("m45_00_00_00\tm19_70_00_00\tPW\tFriede\t1\t2\t3\t4\t30", &a) && a.coop_flag == 0, "no co-op columns: solo waves");
+    {
+        int one_lsb[8] = {1, 0, 0, 0, 0, 0, 0, 0}, one_msb[8] = {0, 0, 0, 0, 0, 0, 0, 1}, two[8] = {1, 1, 0, 0, 0, 0, 0, 0};
+        CHECK(dks_event_value_order(one_msb, 8) == 1 && dks_event_value_order(one_lsb, 8) == 0 && dks_event_value_order(two, 8) == -1,
+              "bit order learned from the value 1");
+        CHECK(dks_event_value(one_msb, 8, 1) == 1 && dks_event_value(one_lsb, 8, 0) == 1 && dks_event_value(two, 8, 0) == 3 &&
+                  dks_event_value(two, 8, 1) == 192,
+              "event values both ways");
+    }
+    CHECK(dks_vendor_pool(DKS_VENDOR_FIRE_KEEPER, DKS_POOL_BOTH, 1) == DKS_POOL_DS3 && dks_vendor_pool(DKS_VENDOR_MELINA, DKS_POOL_BOTH, 1) == DKS_POOL_ER,
+          "the Fire Keeper sells DS3 weapons, Melina Elden Ring ones");
+    CHECK(dks_vendor_pool(DKS_VENDOR_FIRE_KEEPER, DKS_POOL_BOTH, 0) == DKS_POOL_BOTH && dks_vendor_pool(DKS_VENDOR_MELINA, DKS_POOL_BOTH, 0) == 0,
+          "no Melina: the Fire Keeper sells both");
+    CHECK(dks_vendor_pool(DKS_VENDOR_MELINA, DKS_POOL_DS3, 1) == 0 && dks_vendor_pool(DKS_VENDOR_FIRE_KEEPER, DKS_POOL_ER, 1) == 0 &&
+              dks_vendor_pool(DKS_VENDOR_FIRE_KEEPER, DKS_POOL_ER, 0) == DKS_POOL_ER,
+          "a one-game run: only that game's vendor (the Fire Keeper stands in for a missing Melina)");
 
     DksArena list[4];
     memset(list, 0, sizeof list);

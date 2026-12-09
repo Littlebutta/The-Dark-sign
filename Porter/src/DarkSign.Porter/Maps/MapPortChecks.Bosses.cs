@@ -420,8 +420,8 @@ public static partial class MapPortChecks
         var back = MSBE.Read(layout.Msb.Write());
         Expect(back.Parts.Players.Count(p => p.EntityID == a.PointEntity) == 1, "the point reads back");
         Expect(BossArenas.ListLines([a with { Index = 3, Radius = 23.5f }]).Last() == $"{Ds3Id}\t{ErId}\tTest map\tSister Friede\t{BossArenas.RequestFlag(3)}\t{a.Defeated}"
-               + $"\t{BossArenas.WaveRequestFlag(3)}\t{BossArenas.WavePendingFlag(3)}\t23.5", "list line: defeated flag, then the wave warp's flags and radius");
-        Expect(BossArenas.ListLines([a with { Index = 3, WavePointEntity = 0 }]).Last().EndsWith("\t0\t0\t0"), "no wave point: zeros");
+               + $"\t{BossArenas.WaveRequestFlag(3)}\t{BossArenas.WavePendingFlag(3)}\t23.5\t0\t0\t0\t0\t0\t0 0 0", "list line: defeated flag, then the wave warp's flags and radius");
+        Expect(BossArenas.ListLines([a with { Index = 3, WavePointEntity = 0 }]).Last().Contains("\t0\t0\t0\t"), "no wave point: zeros");
     }
 
     // Deacons of the Deep in miniature (m40 numbers): phase 2 turns 5802 on; the curse pick (5820) clears and picks

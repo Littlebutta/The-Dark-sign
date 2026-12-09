@@ -48,6 +48,12 @@ Dark Souls III is only read as source data. Its Seamless mod only needs to keep 
 Wave survival (`TestMenu/src/waves.c`, `docs/wave-survival.md`) spawns its waves and its vendor through the game's
 debug character creator, like the F1 menu's spawner. Those characters exist only in the game that spawned them:
 in Seamless Co-op only the host sees and fights the waves, and the vendor's shop only changes the host's own runes,
-items and level. The co-op-synced version (map-placed wave rosters that every player's map loads, switched on by
-network-synced event flags) is the planned next step.
+items and level.
+
+Co-op waves (`Porter/src/DarkSign.Porter/Maps/WaveRosters.cs`) are the synced version: map-placed wave rosters that
+every player's map loads, switched on by one event per arena from saved flags; the wave begins when every player
+stands in the ready circle (IF All Players In/Outside Area), is passed to the others with Set Network-Connected Event
+Flag (2003[69]), and revives the last wave with Trigger Area Reload (2003[70]). Each player's own test menu pays its
+own runes and shows its own vendors. Not yet tested under Seamless: whether it relays network-connected flags and the
+area reload to every player. Arenas without a roster still run the host-only solo waves.
 

@@ -837,7 +837,10 @@ void draw_waves(bool in_shop = false)
     }
     long long runes = dks_waves_runes();
     ImGui::Text("%s: \"Rest a moment. What wouldst thou have of me?\"", dks_waves_vendor_name());
-    ImGui::Text("Runes held: %lld    Next wave %d in %d s", runes < 0 ? 0 : runes, dks_waves_wave(), dks_waves_break_left());
+    if (dks_waves_coop())
+        ImGui::Text("Runes held: %lld    Wave %d begins when every player stands in the ready circle", runes < 0 ? 0 : runes, dks_waves_wave());
+    else
+        ImGui::Text("Runes held: %lld    Next wave %d in %d s", runes < 0 ? 0 : runes, dks_waves_wave(), dks_waves_break_left());
     draw_shop_tabs();
 }
 
@@ -911,14 +914,23 @@ void draw_wave_hud()
     if (ImGui::Begin("##wavehud", nullptr, flags)) {
         if (st == DKS_WAVES_WARPING)
             ImGui::TextUnformatted("Wave survival: warping to the arena...");
+        else if (st == DKS_WAVES_FIGHT && dks_waves_coop())
+            ImGui::Text("Wave %d    co-op: the arena's enemies are out for every player", dks_waves_wave());
         else if (st == DKS_WAVES_FIGHT)
             ImGui::Text("Wave %d    %d enem%s left", dks_waves_wave(), dks_waves_enemies_left(), dks_waves_enemies_left() == 1 ? "y" : "ies");
         else if (st == DKS_WAVES_BREAK) {
-            ImGui::Text("Wave %d in %d s", dks_waves_wave(), dks_waves_break_left());
+            if (dks_waves_coop()) {
+                float d = dks_waves_ready_distance();
+                if (d >= 0 && d <= 3.5f)
+                    ImGui::Text("Wave %d: in the ready circle. It begins when every player stands here.", dks_waves_wave());
+                else
+                    ImGui::Text("Wave %d: everyone stand in the ready circle at the bonfire to begin (%.0f m away)", dks_waves_wave(), d < 0 ? 0.0f : d);
+            } else
+                ImGui::Text("Wave %d in %d s", dks_waves_wave(), dks_waves_break_left());
             if (dks_waves_near_vendor())
                 ImGui::Text("Press E to speak with the %s", dks_waves_vendor_name());
             else
-                ImGui::Text("The %s waits nearby (or F1 > Wave survival)", dks_waves_vendor_name());
+                ImGui::TextUnformatted("The Fire Keeper (DS3 weapons) and Melina (Elden Ring weapons) wait nearby: E to trade");
         } else if (st == DKS_WAVES_OVER) {
             ImGui::TextWrapped("%s", dks_waves_status());
             ImGui::TextUnformatted("Hold E for 2 s to begin a new run");
