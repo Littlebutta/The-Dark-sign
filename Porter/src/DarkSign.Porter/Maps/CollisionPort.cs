@@ -359,6 +359,14 @@ public static class CollisionPort
         root.m_namedVariants.Select(v => v.m_variant).OfType<hknpPhysicsSceneData>()
             .SelectMany(s => s.m_systemDatas).SelectMany(s => s?.m_bodyCinfos ?? []).Where(b => b is not null);
 
+    /// <summary>
+    /// A composite shape's m_shapeTagCodecInfo when it names no shape-tag palette (0xFFFFFFFF). The mod registers no
+    /// palettes, so every mesh it writes says none: a mesh naming palette N makes Elden Ring decode each contact's
+    /// shape tag through the world codec's palette table, which is empty, and read address 0 (eldenring.exe+0xC783A3,
+    /// the codec's decode; 1.0.1023 crashed there four times beside #458's still-hull meshes, which were left at 0).
+    /// </summary>
+    public const uint NoShapeTagPalette = 0xFFFFFFFF;
+
     private static hknpShape? ConvertShape(Ds3.hknpShape? shape, ErCollisionTemplate template, bool keepSimdTree, List<string> notes)
     {
         if (shape is Ds3.hknpConvexPolytopeShape convex)
@@ -366,6 +374,8 @@ public static class CollisionPort
         if (shape is not Ds3.hknpCompressedMeshShape mesh || mesh.m_data is null)
             return null;
 
+        if (mesh.m_shapeTagCodecInfo != NoShapeTagPalette)
+            notes.Add($"a mesh named shape-tag palette {mesh.m_shapeTagCodecInfo}; written with none (the mod registers no palettes)");
         var er = new fsnpCustomParamCompressedMeshShape
         {
             m_flags = template.FromGame ? template.ShapeFlags : (hknpShape.FlagsEnum)mesh.m_flags,
@@ -374,7 +384,7 @@ public static class CollisionPort
             m_dispatchType = template.DispatchType,
             m_convexRadius = mesh.m_convexRadius,
             m_userData = mesh.m_userData,
-            m_shapeTagCodecInfo = mesh.m_shapeTagCodecInfo,
+            m_shapeTagCodecInfo = NoShapeTagPalette,
             m_data = ConvertData(mesh.m_data, keepSimdTree),
             m_triangleIsInterior = ConvertBitField(mesh.m_triangleIsInterior),
         };
