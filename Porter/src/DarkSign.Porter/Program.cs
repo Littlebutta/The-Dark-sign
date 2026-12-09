@@ -73,8 +73,12 @@ const string Usage = """
       map-validate                 read back the ported maps in the mod folder and check them (port-maps runs this too)
       port-maps [map ids] [--ds3-culling|--no-groups] [--no-lod|--far-lod] [--plain-materials] [--vanilla-draw-param] [--host-lighting] [--host-sky] [--helper-pieces] [--ds3-hit-filters] [--stand-ins] [--host-atmosphere] [--host-env-light] [--flat-env-light] [--baked-light-flip x|y|z] [--colosseum-sky-light] [--baked-light-level <x>|--brighter-sky-light|--darker-sky-light] [--half-textures|--full-low-textures] [--no-piece-test] [--piece-test <er map id>=<vanilla-model|vanilla-material|ported-material|none>] [--xml-collision] [--simd] [--after-pid <port-weapons pid>] [--stop-after-maps]
                                    port the DS3 maps that have an Elden Ring slot, and the F1 menu's DS3 run events
-      randomize [--profile <name>] [--seed <n>]
-                                   make a profile's cross-game randomized world (checked finishable) and its spoiler log
+      randomize [--profile <name>] [--seed <n>] [--apply]
+                                   make a profile's cross-game randomized world (checked finishable) and its spoiler log;
+                                   --apply also writes it into the game (rando-apply)
+      rando-apply [--profile <name>]
+                                   put a world's enemies, bosses and items into TheDarkSign\Mods\ER-Rando\<name> (no rebuild)
+      rando-selftest               offline checks of run mode's item shuffle and enemy swaps (no game files needed)
       rando-survey                 report Elden Ring's graces, regions and map item lots for the randomizer
     """;
 
@@ -115,6 +119,8 @@ try
         return WeaponTextures.SelfTest() | WeaponHiddenParts.SelfTest() | WeaponNodes.SelfTest() | WeaponHold.SelfTest() | ShieldShape.SelfTest();
     if (argList[0].Equals("timing-selftest", StringComparison.OrdinalIgnoreCase))
         return MoveTiming.SelfTest();
+    if (argList[0].Equals("rando-selftest", StringComparison.OrdinalIgnoreCase))
+        return DarkSign.Porter.Rando.RandoSelfTest.Run();
     if (argList[0].Equals("enemy-selftest", StringComparison.OrdinalIgnoreCase))
     {
         int enemy = DarkSign.Porter.Enemies.EnemySelfTest.Run();
@@ -185,6 +191,7 @@ try
         "voice-template-check" => DarkSign.Porter.Maps.CutsceneSound.CheckVoiceTemplate(ctx),
         "randomize" => DarkSign.Porter.Rando.RandomizeCommand.Run(ctx, argList[1..]),
         "rando-survey" => DarkSign.Porter.Rando.RandomizeCommand.Survey(ctx),
+        "rando-apply" => DarkSign.Porter.Rando.RandoApply.Run(ctx, argList[1..]),
         "item-list" => Commands.ItemListOnly(ctx),
         "weapons-plan" => Commands.WeaponsPlan(ctx).Count > 0 ? 0 : 1,
         "matbin-info" when argList.Count == 2 => Explore.MatbinInfo(ctx, argList[1]),

@@ -910,14 +910,6 @@ int dks_player_place(float pos[3], float quat[4])
     return player && read_player_place(player, pos, quat);
 }
 
-int dks_player_hp(int32_t *hp, int32_t *max)
-{
-    dks_spawn_scan();
-    uintptr_t player = main_player(world_chr_man());
-    uintptr_t data = is_object(player) ? chr_data(player) : 0;
-    return is_object(data) && read_mem(data + DATA_HP, hp, 4) && read_mem(data + DATA_HP_MAX, max, 4);
-}
-
 uintptr_t dks_spawned_chr(uint32_t entity)
 {
     for (int i = 0; i < g_spawned_len; i++) {
@@ -933,6 +925,13 @@ int dks_chr_hp(uintptr_t chr, int32_t *hp, int32_t *max)
 {
     uintptr_t data = chr_data(chr);
     return data && read_mem(data + DATA_HP, hp, 4) && read_mem(data + DATA_HP_MAX, max, 4);
+}
+
+int dks_player_hp(int32_t *hp, int32_t *max)
+{
+    dks_spawn_scan();
+    uintptr_t player = main_player(world_chr_man());
+    return player && dks_chr_hp(player, hp, max);
 }
 
 int dks_chr_position(uintptr_t chr, float pos[3])

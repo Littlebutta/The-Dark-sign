@@ -71,7 +71,7 @@ long long dks_upgrade_price(int level, int max_upgrade);
 long long dks_reroll_price(int wave);
 
 /* One line of darksign_bosses.tsv (BossArenas.ListLines):
-   "DS3 map\tElden Ring slot\tmap name\tboss\twarp flag[\twave warp flag\twave pending flag\tradius]". A line without the
+   "DS3 map\tElden Ring slot\tmap name\tboss\twarp flag\tdefeated flag[\twave warp flag\twave pending flag\tradius]". A line without the
    wave columns (content built before wave survival) parses with wave_flag 0. Returns 1 if valid. */
 typedef struct {
     char map[64];

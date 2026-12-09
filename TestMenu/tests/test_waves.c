@@ -90,12 +90,12 @@ int main(void)
     CHECK(dks_wave_reward(1, 0) == 325 && dks_wave_reward(5, 1) == 3 * (1500 + 625), "rewards");
 
     DksArena a;
-    CHECK(dks_parse_arena_line("m45_00_00_00\tm19_70_00_00\tPainted World\tSister Friede\t1039292400\t1039292450\t1039290450\t31.5\r\n", &a) &&
+    CHECK(dks_parse_arena_line("m45_00_00_00\tm19_70_00_00\tPainted World\tSister Friede\t1039292400\t14500800\t1039292450\t1039290450\t31.5\r\n", &a) &&
               !strcmp(a.boss, "Sister Friede") && !strcmp(a.map, "Painted World") && a.warp_flag == 1039292400 &&
               a.wave_flag == 1039292450 && a.pending_flag == 1039290450 && fabsf(a.radius - 31.5f) < 0.01f,
           "arena line with its wave columns");
-    CHECK(dks_parse_arena_line("m30_00_00_00\tm10_10_00_00\tHigh Wall\tVordt\t1039292401", &a) && a.wave_flag == 0, "old line: no wave warp");
-    CHECK(dks_parse_arena_line("x\ty\tz\tw\t1\t0\t0\t0", &a) && a.wave_flag == 0, "zeros: no wave warp");
+    CHECK(dks_parse_arena_line("m30_00_00_00\tm10_10_00_00\tHigh Wall\tVordt\t1039292401\t13000800", &a) && a.wave_flag == 0, "old line: no wave warp");
+    CHECK(dks_parse_arena_line("x\ty\tz\tw\t1\t5\t0\t0\t0", &a) && a.wave_flag == 0, "zeros: no wave warp");
     CHECK(!dks_parse_arena_line("# header", &a), "header skipped");
 
     DksArena list[4];

@@ -29,6 +29,7 @@
 #include "hide.h"
 #include "perf.h"
 #include "waves.h"
+#include "bossrush.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 
@@ -886,6 +887,51 @@ void draw_wave_hud()
     ImGui::End();
 }
 
+// The boss rush (bossrush.h): chosen per profile in the launcher; this tab shows the run and can retry or skip a boss.
+void draw_boss_rush()
+{
+    DksRushStatus st;
+    dks_bossrush_status(&st);
+    if (!st.mode) {
+        ImGui::TextWrapped("Boss rush is off for this profile. Turn it on in the launcher: Boss rush..., pick Dark Souls III, "
+                           "Elden Ring or both, then press PLAY. Use a profile of its own: beaten bosses come back in its world.");
+        return;
+    }
+    ImGui::Text("Boss rush: %s, seed %llu", dks_rush_mode_name(st.mode), (unsigned long long)st.seed);
+    ImGui::Separator();
+    int shown = st.index < st.total ? st.index + 1 : st.total;
+    ImGui::Text("Boss %d of %d    Deaths %d    Time %u:%02u:%02u", shown, st.total, st.deaths, st.elapsed_s / 3600, st.elapsed_s / 60 % 60, st.elapsed_s % 60);
+    if (st.total > 0)
+        ImGui::ProgressBar(st.total ? (float)st.index / (float)st.total : 0.0f, ImVec2(-1, 0));
+    ImGui::Text("Now: %s", st.current[0] ? st.current : "-");
+    ImGui::TextDisabled("Next: %s", st.next[0] ? st.next : "-");
+    ImGui::Text("State: %s", dks_rush_state_name(st.state));
+    if (st.note[0])
+        ImGui::TextWrapped("%s", st.note);
+    ImGui::Spacing();
+    bool running = st.state != DKS_RUSH_OFF && st.state != DKS_RUSH_DONE;
+    ImGui::BeginDisabled(!running);
+    if (ImGui::Button("Warp to this boss again")) {
+        dks_log("menu: boss rush retry");
+        dks_bossrush_retry();
+        g_open = false;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Skip this boss")) {
+        dks_log("menu: boss rush skip");
+        dks_bossrush_skip();
+        g_open = false;
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("New run (new order)")) {
+        dks_log("menu: boss rush restart");
+        dks_bossrush_restart();
+        g_open = false;
+    }
+    ImGui::TextDisabled("You walk through each boss's fog wall yourself; dying puts you back in the same boss room.");
+}
+
 void draw_menu()
 {
     ImGuiIO &io = ImGui::GetIO();
@@ -938,7 +984,7 @@ void draw_menu()
     ImGui::TextDisabled("Ctrl+Shift+F8");
     ImGui::TextWrapped("%s", dks_perf_status());
 
-    bool changed = false, levels = false, run = false, spawn = false, cutscenes = false, waves = false;
+    bool changed = false, levels = false, run = false, spawn = false, cutscenes = false, waves = false, rush = false;
     if (ImGui::BeginTabBar("games")) {
         for (int i = 0; i < IM_ARRAYSIZE(GAME_LABELS); i++)
             if (ImGui::BeginTabItem(GAME_LABELS[i])) {
@@ -964,7 +1010,10 @@ void draw_menu()
             cutscenes = true;
             ImGui::EndTabItem();
         }
-        // Only in wave survival (the launcher's profile option): the arena's shop is this mode's alone.
+        if (ImGui::BeginTabItem("Boss rush")) {
+            rush = true;
+            ImGui::EndTabItem();
+        }
         if (dks_waves_enabled() &&
             ImGui::BeginTabItem("Wave survival", nullptr, g_wave_tab_select ? ImGuiTabItemFlags_SetSelected : 0)) {
             waves = true;
@@ -975,6 +1024,11 @@ void draw_menu()
     }
     if (waves) {
         draw_waves();
+        ImGui::End();
+        return;
+    }
+    if (rush) {
+        draw_boss_rush();
         ImGui::End();
         return;
     }
@@ -1799,6 +1853,7 @@ DWORD WINAPI start(LPVOID)
     dks_flagprobe_start(); // DKSIGN_FLAG_SET / DKSIGN_FLAG_WATCH, for tests
     dks_peopleflags_start();
     dks_ringslots_start();
+    dks_bossrush_start(); // DKSIGN_BOSS_RUSH (launcher profile): off unless set
     // DKSIGN_NO_OVERLAY=1: no overlay (if hooking DirectX 12 breaks the game); the hotkeys still work.
     wchar_t no_overlay[8];
     DWORD n = GetEnvironmentVariableW(L"DKSIGN_NO_OVERLAY", no_overlay, 8);

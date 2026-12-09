@@ -497,6 +497,9 @@ public static class MapPorter
             Step(report, "run events", () => AddRunEvents(ctx, ds3, er, startMap.Slot.Er, (uint)startMap.StartEntity, warps, arenas, menuCutscenes, Arrive(startMap.Slot.Ds3), music));
         else
             report.AppendLine("run events: not added (Firelink Shrine / Cemetery of Ash was not ported)");
+        // The boss rush's Elden Ring half (ErBossArenas): Elden Ring's own boss rooms, after the run events (common.emevd).
+        Step(report, "Elden Ring boss arenas", () => ErBossArenas.Write(ctx, er,
+            MapSlots.All.SelectMany(s => new[] { s.Er, s.Host }).Concat(ported.Select(p => p.Slot.Er)).ToHashSet()));
         // Elden Ring warps the player to a region after a cutscene; DS3's scripts (and the F1 events) name a player part.
         if (ported.Count > 0)
             Step(report, "cutscene warp points", () => CutsceneWarpPoints.Apply(ctx, ported.Select(p => p.Slot.Er).Distinct()));
@@ -641,7 +644,12 @@ public static class MapPorter
         if (Directory.Exists(musicFolder))
             foreach (var file in Directory.GetFiles(musicFolder))
                 Delete(file);
-        foreach (var file in new[] { MapEvents.FlagFile, "darksign_maps.tsv", BossArenas.ListFile, CutsceneMenu.ListFile, BossKits.FileName, "darksign_maps_check.txt", FlagAlloc.ProbeFile, PeopleFlags.ListFile, MapMusic.ListFile, BonfireTravel.ListFile,
+        // Elden Ring layouts the boss rush's arena step copied into the mod folder (ErBossArenas): written again by the run.
+        var erLayouts = Path.Combine(root, ErBossArenas.LayoutsFile);
+        if (File.Exists(erLayouts))
+            foreach (var path in File.ReadAllLines(erLayouts).Where(l => l.StartsWith("/map/mapstudio/", StringComparison.Ordinal)))
+                Delete(Local(path));
+        foreach (var file in new[] { MapEvents.FlagFile, "darksign_maps.tsv", BossArenas.ListFile, ErBossArenas.ListFile, ErBossArenas.LayoutsFile, CutsceneMenu.ListFile, BossKits.FileName, "darksign_maps_check.txt", FlagAlloc.ProbeFile, PeopleFlags.ListFile, MapMusic.ListFile, BonfireTravel.ListFile,
                      DarkSign.Randomizer.Data.EnemyTables.PlacedFile, DarkSign.Randomizer.Data.EnemyTables.ErFile })
             Delete(Path.Combine(root, file));
     }
@@ -2083,6 +2091,8 @@ public static class MapPorter
         var slots = arenas.Select(a => (a.Ds3, a.Er)).Distinct().ToList();
         var flagPort = new EventPort(defs, defs, slots, flags);
         BossArenas.AddWarps(common, arenas, f => flagPort.Move(f, EventPort.Kind.Flag), music is null ? null : music.SwitchFor);
+        // Again with the defeated flags as the converted scripts number them, for the boss rush (TestMenu bossrush.c).
+        File.WriteAllLines(ctx.ModPath(BossArenas.ListFile), BossArenas.ListLines(arenas, f => flagPort.Move(f, EventPort.Kind.Flag)));
         CutsceneMenu.AddEvents(common, cutscenes);
         // The F1 menu's "Show every DS3 person" switch (PeopleShowAll): every map's people with a talk script.
         string showNote;

@@ -120,6 +120,38 @@ can. Each placement carries the map, entity and character the apply stage writes
 The randomizer is off by default: a new profile, and the dialog's first open, start with it unticked, so the game
 keeps its original enemies, bosses and items until a player turns it on.
 
+## Run mode: a new run never needs a rebuild
+
+Devin (2026-12-09): "try to have these all run without rebuilds needed between playthroughs". The content build
+(Mods\ER, an hour-plus) is made once; every randomized world is a small **overlay** on top of it:
+
+1. The launcher writes the profile's `options.json` and runs `DarkSignPorter randomize --profile <world> --apply`.
+2. `randomize` makes and checks the plan (seconds, no game files). Fog walls and key items are planned **vanilla**
+   until their apply stage exists, so the plan never relies on a change that isn't in the game.
+3. `--apply` (`Porter/src/DarkSign.Porter/Rando/RandoApply.cs`) writes only what this world changes into
+   `TheDarkSign\Mods\ER-Rando\<world>`:
+   - `regulation.bin`: the content mod's, with the **item shuffle** (`Randomizer/.../Apply/LotShuffle.cs`): every
+     one-time guaranteed pickup in ItemLotParam_map (Elden Ring's and the ported DS3 lots listed in
+     `darksign_script_lots.tsv`) swaps contents with another, across games unless "mix" is off. Each location keeps
+     its own "got it" flag (on the row or on the item's slot, as it had it), so pickups are still taken once. Rows
+     giving a goods item whose `goodsType` is 1 (key item) never move; random drops and multi-item picks stay.
+   - the map files (`map\mapstudio\*.msb.dcx`) whose **enemies and bosses** changed: each plan placement's part
+     (found by entity ID, else part name) takes the new character's model, NpcParam and ThinkParam; its entity ID is
+     kept, so the arena's scripts and defeat flag still find a moved boss. People (c0000) and dummy enemies stay.
+     Maps come from Mods\ER when the content mod has them, else from the Elden Ring archives.
+   - `darksign_rando.json`: the plan's WorldId and the content regulation's size and write time.
+4. PLAY adds the overlay to the me3 profile as package `darksign-rando` with
+   `load_after = [{ id = "darksign", optional = false }]`. The launcher remakes the overlay (seconds) when the stamp
+   doesn't match: a new seed or settings, or a rebuilt content mod (a stale regulation.bin would hide the new
+   content's). "New seed" or "New randomized character" in the Randomizer window is all a new playthrough needs.
+5. What moved is listed in `TheDarkSign\Randomizer\<world>\applied.txt` next to the spoiler log.
+
+Tests: `rando-selftest` (porter, CI) for the map swaps; `LotShuffleTests` for the item rules; `RandomizerOverlayTests`
+for the me3 profile and the stale checks.
+
+Not applied yet (next): fog wall warps (stage 4), key items moving (needs the item scanner, stage 2), enemy
+scaling by tier (a moved enemy keeps its own strength).
+
 ## Stages
 
 1. **Done (this PR): logic, data, solver, preview.** The launcher's Randomizer button makes a checked plan and a

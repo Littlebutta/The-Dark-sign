@@ -131,9 +131,9 @@ int dks_parse_arena_line(const char *line, DksArena *out)
     snprintf(buf, sizeof buf, "%s", line);
     buf[strcspn(buf, "\r\n")] = 0;
     char *at = buf;
-    char *cols[8] = {0};
+    char *cols[9] = {0};
     int n = 0;
-    while (n < 8 && (cols[n] = next_field(&at)) != NULL)
+    while (n < 9 && (cols[n] = next_field(&at)) != NULL)
         n++;
     if (n < 5)
         return 0;
@@ -143,10 +143,10 @@ int dks_parse_arena_line(const char *line, DksArena *out)
     out->warp_flag = (uint32_t)strtoul(cols[4], NULL, 10);
     if (!out->warp_flag)
         return 0;
-    if (n >= 8) {
-        out->wave_flag = (uint32_t)strtoul(cols[5], NULL, 10);
-        out->pending_flag = (uint32_t)strtoul(cols[6], NULL, 10);
-        out->radius = (float)atof(cols[7]);
+    if (n >= 9) {
+        out->wave_flag = (uint32_t)strtoul(cols[6], NULL, 10);
+        out->pending_flag = (uint32_t)strtoul(cols[7], NULL, 10);
+        out->radius = (float)atof(cols[8]);
         if (!out->pending_flag)
             out->wave_flag = 0;
     }
