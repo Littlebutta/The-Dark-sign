@@ -1143,6 +1143,8 @@ public static class EnemySelfTest
 
         DropPort.SelfTest(Check);
         RingPort.SelfTest(Check);
+        AmmoPort.SelfTest(Check);
+        ItemAudit.SelfTest(Check);
         ThrowRows.SelfTest(Check);
         AiSelfTest.Run(Check);
         ChrVariantsSelfTest.Run(Check);

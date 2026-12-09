@@ -814,7 +814,10 @@ public static class MapPorter
         try
         {
             var notes = new List<string>();
-            var items = new DarkSign.Porter.Enemies.DropPort.ItemMap(DarkSign.Porter.Enemies.DropPort.PortedWeapons(ctx, notes));
+            // The ported items too: DS3's arrows and bolts are ammunition rows of the item steps (AmmoPort), so a DS3
+            // archer holds DS3's arrows.
+            var items = new DarkSign.Porter.Enemies.DropPort.ItemMap(DarkSign.Porter.Enemies.DropPort.PortedWeapons(ctx, notes),
+                DarkSign.Porter.Enemies.DropPort.PortedItems(ctx, notes));
             var erWeapons = regulation.Get("EquipParamWeapon") ?? throw new InvalidDataException("the regulation has no EquipParamWeapon");
             var ds3Weapons = ctx.LoadParams(PorterGame.DarkSouls3).Get("EquipParamWeapon") ?? throw new InvalidDataException("DS3 has no EquipParamWeapon");
             items.Add(DarkSign.Porter.Enemies.DropPort.Kind.Weapon, DarkSign.Porter.Enemies.DropPort.RowNames(ds3Weapons),
