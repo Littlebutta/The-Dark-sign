@@ -1032,7 +1032,8 @@ public sealed class ObjectPort
             try
             {
                 var hkx = DCX.Is(file.Bytes) ? DCX.Decompress(file.Bytes) : file.Bytes;
-                var converted = CollisionPort.Convert(hkx, _collisionTemplate, xml: false, keepSimdTree: false, adjust, dropBroken: true);
+                // A still object (no adjust: nothing moves) collides as Elden Ring's still assets do, with meshes only.
+                var converted = CollisionPort.Convert(hkx, _collisionTemplate, xml: false, keepSimdTree: false, adjust, dropBroken: true, stillHullsAsMesh: adjust is null);
                 if (converted.Triangles == 0 && converted.Convex == 0)
                 {
                     errors.Add($"{ItemText.Leaf(file.Name)}: no mesh or convex shape" + (converted.Notes.Count > 0 ? $" ({string.Join("; ", converted.Notes.Distinct().Take(3))})" : ""));
