@@ -32,8 +32,8 @@ namespace DarkSign.Porter.Enemies;
 /// <item>mappers: DS3's two, bones renumbered by name onto the merged skeleton (whose DS3 bones rest where DS3 rests
 /// them, so DS3's bone-to-body transforms hold);</item>
 /// <item>hkxpwv: written in Elden Ring's version 2 layout for DS3's body and bone counts (all but the per-body
-/// records are fixed fill values in both games), each body's record from DS3 with the part flag Elden Ring adds
-/// (0x80 trunk and thighs, 0x20 calves and feet, 0x10 arms and head, as c3060 sets them).</item>
+/// records are fixed fill values in both games), each body's record from DS3 with its hit-mask group turned into
+/// Elden Ring's hit-mask bits (<see cref="HitMask"/>).</item>
 /// </list>
 /// The DS3 reader is Smithbox's HKX2 (MIT), the writer HKLib (see CREDITS.md).
 /// </summary>
@@ -46,7 +46,7 @@ public static class ChrHitShapes
     /// file (<paramref name="templateHkx"/>), mapped onto <paramref name="merged"/>. Throws when either file lacks what
     /// it needs; the caller then keeps the template's.
     /// </summary>
-    public static Result Convert(byte[] templateHkx, byte[] ds3Hkx, hkaSkeleton merged, byte[]? ds3Pwv = null)
+    public static Result Convert(byte[] templateHkx, byte[] ds3Hkx, hkaSkeleton merged, byte[]? ds3Pwv = null, int ds3Chr = 0)
     {
         var root = (hkRootLevelContainer)new HavokBinarySerializer().Read(new MemoryStream(templateHkx));
         var container = root.m_namedVariants.Select(v => v.m_variant).OfType<hkaAnimationContainer>().FirstOrDefault()
@@ -209,16 +209,16 @@ public static class ChrHitShapes
         var note = $"hit shapes: DS3's {bodies.Count} bodies and {constraints.Count} joints on {merged.m_bones.Count} bones ({mapped} bone links"
                    + (lost > 0 ? $", {lost} to bones the port has not" : "") + (dropped > 0 ? $", {dropped} joints of a kind left out" : "")
                    + (fixes.Count > 0 ? "; " + string.Join("; ", fixes) : "") + ")";
-        return new Result(output.ToArray(), Pwv(ds3Rag, merged.m_bones.Count, ds3Pwv), bodies.Count, constraints.Count, mapped, note);
+        return new Result(output.ToArray(), Pwv(ds3Rag, merged.m_bones.Count, ds3Pwv, ds3Chr), bodies.Count, constraints.Count, mapped, note);
     }
 
     /// <summary>
     /// The hkxpwv for <paramref name="rag"/>'s bodies on <paramref name="bones"/> bones, in Elden Ring's version 2
     /// layout: header (version, 0, 0, bodies, bones, bodies, 0, 0 as u16), a 4-byte fill per body (FFFF0000), an
-    /// 8-byte fill per bone (FFFF000000000000), then a 16-byte record per body: DS3's first six bytes, Elden Ring's
-    /// part flag (u16) and 0xFF.
+    /// 8-byte fill per bone (FFFF000000000000), then a 16-byte record per body: DS3's first six bytes (hit-mask group
+    /// as <see cref="HitMask"/> leaves it), the hit-mask bits (u16) and 0xFF.
     /// </summary>
-    public static byte[] Pwv(Ds3.hknpRagdollData rag, int bones, byte[]? ds3Pwv = null)
+    public static byte[] Pwv(Ds3.hknpRagdollData rag, int bones, byte[]? ds3Pwv = null, int ds3Chr = 0)
     {
         int count = rag.m_bodyCinfos.Count;
         using var ms = new MemoryStream();
@@ -234,7 +234,9 @@ public static class ChrHitShapes
             record[0] = record[1] = record[2] = record[3] = 0xFF;
             if (ds3Pwv is not null && Ds3Record(ds3Pwv, i) is { } own)
                 Array.Copy(own, record, 6);
-            BitConverter.GetBytes(PartFlag(rag.m_bodyCinfos[i].m_name ?? "")).CopyTo(record, 6);
+            var (group, mask) = HitMask(BitConverter.ToUInt16(record, 0), ds3Chr);
+            BitConverter.GetBytes(group).CopyTo(record, 0);
+            BitConverter.GetBytes(mask).CopyTo(record, 6);
             record[8] = 0xFF;
             w.Write(record);
         }
@@ -251,15 +253,36 @@ public static class ChrHitShapes
         return i < bodies && at + 16 <= pwv.Length ? pwv[at..(at + 16)] : null;
     }
 
-    /// <summary>The body-part flag Elden Ring's hkxpwv carries (c3060: trunk, neck and thighs 0x80, calves and feet 0x20, arms, hands and head 0x10).</summary>
-    public static ushort PartFlag(string body)
+    /// <summary>
+    /// A body's hit-mask group (record bytes 0-1) and Elden Ring hit-mask bits (bytes 6-7) from DS3's group.
+    /// <para>
+    /// DS3 names the "Change Character HitMask" bit a body answers to by its record's group: FFFF for none, else
+    /// (character number - 1) + bit. Curse-rotted Greatwood (c5180): the pus sacs are groups 5181-5188, and m31's events
+    /// 13105825/30/35 switch hit-mask bits 2-9 for NPC parts 1, 12, 13, 14, 2, 9, 10, 11, the parts those bodies carry
+    /// (byte 4); the Demons (c5020) are group 5020 and m50 switches bit 1. Group 1000 (Iudex Gundyr's Pus of Man) is a
+    /// shared group Elden Ring uses too (c4140, c6300) and stays.
+    /// </para>
+    /// <para>
+    /// Elden Ring keeps the group at FFFF (10954 of 10964 vanilla bodies; the rest 1000) and puts hit-mask bits in
+    /// bytes 6-7 (c3060 0x10/0x20/0x40/0x80, c4280 0x100, c4460 0x110; 0 on 10178 bodies). Up to 1.0.985 the port copied
+    /// DS3's group (5181-5188, a group Elden Ring never ships: the sacs could not be hit, 2026-12-08 playtest) and
+    /// wrote c3060's bits by body name on every enemy, so DS3 scripts' hit-mask lines switched off arms, legs or the
+    /// whole trunk (the Greatwood's first sac turned bit 7 off: every 0x80 body).
+    /// </para>
+    /// </summary>
+    public static (ushort Group, ushort Mask) HitMask(ushort ds3Group, int ds3Chr)
     {
-        var n = body.ToLowerInvariant();
-        if (n.Contains("calf") || n.Contains("foot") || n.Contains("toe"))
-            return 0x20;
-        if (n.Contains("arm") || n.Contains("hand") || n.Contains("finger") || n.Contains("head") || n.Contains("jaw"))
-            return 0x10;
-        return 0x80;
+        if (ds3Group is 0xFFFF or 1000)
+            return (ds3Group, 0);
+        int bit = ds3Group - (ds3Chr - 1);
+        return (0xFFFF, ds3Chr > 0 && bit is >= 0 and < 16 ? (ushort)(1 << bit) : (ushort)0);
+    }
+
+    /// <summary>The character number in a chrbnd file name ("N:\...\c5180.hkx" -> 5180), or 0.</summary>
+    public static int ChrNumber(string name)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(name.Replace('\\', '/')), @"^c(\d{4})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return m.Success ? int.Parse(m.Groups[1].Value) : 0;
     }
 
     private static hkpConstraintData Inner(hkpConstraintData d) => d is hkpWrappedConstraintData { m_constraintData: { } inner } ? Inner(inner) : d;

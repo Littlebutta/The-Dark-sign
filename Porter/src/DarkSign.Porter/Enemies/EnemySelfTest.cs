@@ -1019,9 +1019,11 @@ public static class EnemySelfTest
             Check("cloth bones: a bone DS3's animations track stays on its DS3 parent; untracked it would move",
                 keptMoves.Count == 0 && freeMoves.Count == 1 && freeMoves[0].To == "Clav");
         }
-        Check("hit shapes: Elden Ring's hkxpwv part flags (trunk 0x80, calves and feet 0x20, arms and head 0x10)",
-            ChrHitShapes.PartFlag("Collidable_Bip001 Spine001") == 0x80 && ChrHitShapes.PartFlag("Collidable_Bip001 L Calf001") == 0x20
-            && ChrHitShapes.PartFlag("Ragdoll_Soul_Head001") == 0x10 && ChrHitShapes.PartFlag("Ragdoll_Soul_Tail003") == 0x80);
+        Check("hit shapes: DS3 hit-mask groups become Elden Ring hit-mask bits (Greatwood sac 5186 = bit 7, Demon 5020 = bit 1; FFFF and 1000 stay, no bits)",
+            ChrHitShapes.HitMask(5186, 5180) == (0xFFFF, 0x80) && ChrHitShapes.HitMask(5181, 5180) == (0xFFFF, 0x4)
+            && ChrHitShapes.HitMask(5020, 5020) == (0xFFFF, 0x2) && ChrHitShapes.HitMask(0xFFFF, 5180) == (0xFFFF, 0)
+            && ChrHitShapes.HitMask(1000, 5110) == (1000, 0) && ChrHitShapes.HitMask(5181, 0) == (0xFFFF, 0)
+            && ChrHitShapes.ChrNumber(@"N:\FDP\data\INTERROOT_win64\chr\c5180\c5180.hkx") == 5180);
         {
             var rag = new HKX2.hknpRagdollData { m_bodyCinfos = [new HKX2.hknpBodyCinfo { m_name = "Collidable_Bip001 Head001" }, new HKX2.hknpBodyCinfo { m_name = "Pelvis" }] };
             var ds3Pwv = new byte[32 + 2 * 4 + 3 * 8 + 2 * 16];
@@ -1033,8 +1035,8 @@ public static class EnemySelfTest
             Check("hit shapes: the hkxpwv is Elden Ring's version 2 for DS3's body count and the ported bone count, each body's record from DS3",
                 pwv.Length == tail + 2 * 16 && BitConverter.ToUInt16(pwv, 0) == 2 && BitConverter.ToUInt16(pwv, 6) == 2 && BitConverter.ToUInt16(pwv, 8) == 5
                 && BitConverter.ToUInt32(pwv, 32) == 0xFFFF && BitConverter.ToUInt16(pwv, tail) == 1000 && BitConverter.ToUInt16(pwv, tail + 4) == 0x091F
-                && BitConverter.ToUInt16(pwv, tail + 6) == 0x10 && pwv[tail + 8] == 0xFF && BitConverter.ToUInt32(pwv, tail + 16) == 0
-                && BitConverter.ToUInt16(pwv, tail + 16 + 6) == 0x80);
+                && BitConverter.ToUInt16(pwv, tail + 6) == 0 && pwv[tail + 8] == 0xFF && BitConverter.ToUInt16(pwv, tail + 16) == 0xFFFF
+                && BitConverter.ToUInt16(pwv, tail + 16 + 6) == 0);
         }
 
         {
