@@ -903,6 +903,13 @@ int dks_chr_hp(uintptr_t chr, int32_t *hp, int32_t *max)
     return data && read_mem(data + DATA_HP, hp, 4) && read_mem(data + DATA_HP_MAX, max, 4);
 }
 
+int dks_player_hp(int32_t *hp, int32_t *max)
+{
+    dks_spawn_scan();
+    uintptr_t player = main_player(world_chr_man());
+    return player && dks_chr_hp(player, hp, max);
+}
+
 int dks_chr_position(uintptr_t chr, float pos[3])
 {
     uintptr_t physics = read_ptr(read_ptr(chr + CHR_MODULES) + MODULES_PHYSICS);

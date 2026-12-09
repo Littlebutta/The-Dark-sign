@@ -52,6 +52,8 @@
           <Button Content="Delete" Click="OnDeleteProfile" />
           <Button Content="Open saves folder" Click="OnOpenSaves" />
           <Button Content="Randomizer…" Click="OnRandomizer" />
+          <Button Content="Boss rush…" Click="OnBossRush"
+                  ToolTip="Boss rush mode for this profile: boss room to boss room, Dark Souls III, Elden Ring or both, in a random order." />
         </WrapPanel>
       </Grid>
     </StackPanel>
