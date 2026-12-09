@@ -58,7 +58,7 @@ typedef enum {
     DKS_RUSH_WARPING,  /* request flag set, waiting for the event to take it */
     DKS_RUSH_LOADING,  /* the warp was taken: waiting for the boss room to load with the boss back */
     DKS_RUSH_FIGHTING, /* in the room: waiting for the defeated flag (or the player's death) */
-    DKS_RUSH_WON,      /* boss beaten: a moment before the next warp */
+    DKS_RUSH_WON,      /* boss beaten: waiting for "Boss rush: next boss" at a grace, bonfire or the Fire Keeper */
     DKS_RUSH_DIED,     /* the player died: waiting until they are up again, then back into the room */
     DKS_RUSH_DONE      /* every boss beaten */
 } DksRushState;
@@ -80,6 +80,7 @@ typedef struct {
     int hp;               /* the player's HP when loaded */
     int request_on;       /* the current boss's request flag: 1, 0, or -1 when flags can't be read */
     int defeated_on;      /* the current boss's defeated flag: 1, 0, -1 */
+    int next_requested;   /* the player picked "Boss rush: next boss" at a grace / bonfire / the Fire Keeper just now */
 } DksRushInput;
 
 typedef enum {
@@ -91,7 +92,7 @@ typedef enum {
 
 /* Timings (ms). */
 #define DKS_RUSH_START_DELAY 6000   /* after a character loads, before the first warp */
-#define DKS_RUSH_NEXT_DELAY 9000    /* after a boss falls (its rewards, the banner) */
+#define DKS_RUSH_NEXT_DELAY 3000    /* after a boss falls, before a "next boss" pick counts (its banner) */
 #define DKS_RUSH_UP_DELAY 4000      /* after a death, once the player is up again */
 #define DKS_RUSH_WARP_TIMEOUT 15000 /* the event should take a request at once */
 #define DKS_RUSH_LOAD_TIMEOUT 90000 /* a boss room that never loads with its boss back */

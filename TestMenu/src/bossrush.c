@@ -148,6 +148,7 @@ static void begin_run(int index, int deaths)
 /* The talk entries' requests (porter BossRushMenu: Fire Keeper, every Site of Grace): DS3, Elden Ring, both, end. */
 #define DKS_FLAG_RUSH_REQUEST 1039290170u
 #define DKS_RUSH_REQUESTS 4
+#define DKS_FLAG_RUSH_NEXT 1039290174u /* "Boss rush: next boss" */
 
 /* The seed of a run chosen in game: the day (UTC) and the mode, so partners in a co-op session who pick the same
    entry on the same day get the same order without the two games talking to each other. */
@@ -217,7 +218,13 @@ static DWORD WINAPI run(LPVOID unused)
         }
         handle_talk_requests();
         const DksRushBoss *b = current();
-        DksRushInput in = {now, 0, 0, -1, -1};
+        DksRushInput in = {now, 0, 0, -1, -1, 0};
+        if (dks_get_event_flag(DKS_FLAG_RUSH_NEXT) == 1) {
+            dks_set_event_flag(DKS_FLAG_RUSH_NEXT, 0);
+            in.next_requested = 1;
+            if (g_rush.state != DKS_RUSH_WON)
+                dks_log("bossrush: \"next boss\" picked while %s: nothing to do", dks_rush_state_name(g_rush.state));
+        }
         int32_t hp = 0, hp_max = 0;
         in.loaded = dks_player_hp(&hp, &hp_max) && hp_max > 0;
         in.hp = hp;

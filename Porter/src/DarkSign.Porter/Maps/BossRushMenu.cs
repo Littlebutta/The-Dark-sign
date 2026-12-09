@@ -21,12 +21,17 @@ namespace DarkSign.Porter.Maps;
 /// </summary>
 public static class BossRushMenu
 {
-    /// <summary>The four requests: DS3, Elden Ring, both, end. Saved range (0-999 of the run's block): the DLL clears them.</summary>
+    /// <summary>
+    /// The five requests: DS3, Elden Ring, both, end, next boss. Saved range (0-999 of the run's block): the DLL clears
+    /// them. "Next boss" is how a round ends (Devin, 2026-12-09: "a smooth way to transition between rounds ... sitting
+    /// at a grace or bonfire"): after a win the DLL waits at the room until the player rests and picks it.
+    /// </summary>
     public static uint RequestFlag(int choice) => RunEvents.FlagBlock + 170 + (uint)choice;
-    public const int Choices = 4;
+    public const int Choices = 5;
 
     public static readonly string[] Texts =
-        ["Boss rush: Dark Souls III bosses", "Boss rush: Elden Ring bosses", "Boss rush: both games' bosses", "End the boss rush"];
+        ["Boss rush: Dark Souls III bosses", "Boss rush: Elden Ring bosses", "Boss rush: both games' bosses", "End the boss rush",
+         "Boss rush: next boss"];
     public static string Marker => Texts[0];
 
     /// <summary>The grace script copy is written into the common talk binder (archive path).</summary>
@@ -114,28 +119,25 @@ public static class BossRushMenu
         var modRoundtable = ctx.ModPath(MapPorter.ModParts(TalkPath(RoundtableKeeper.Roundtable)));
         if (!File.Exists(modRoundtable))
             notes.Add("Fire Keeper: not placed in the Roundtable Hold this build (no menu)");
+        else if (PatchBinder(er, modRoundtable, TalkPath(RoundtableKeeper.Roundtable), IsKeeperScript, textBase, writes) is { } line)
+            notes.Add($"Fire Keeper: {line}");
         else
-        {
-            var (_, rtCompression) = er.ReadWithCompression(TalkPath(RoundtableKeeper.Roundtable));
-            var rtBnd = BND4.Read(DCX.Decompress(File.ReadAllBytes(modRoundtable)));
-            var keeper = rtBnd.Files.FirstOrDefault(f => ScriptId(f.Name) is int id && IsKeeperScript(id));
-            if (keeper is null)
-                notes.Add("Fire Keeper: her script isn't in the Roundtable Hold's talk binder");
-            else
+            notes.Add("Fire Keeper: her script isn't in the Roundtable Hold's talk binder");
+
+        // Every DS3 bonfire: the bonfire menu copy (BonfireTravel wrote it this run into each slot's talk binder).
+        int bonfires = 0;
+        var talkDir = ctx.ModPath(MapPorter.ModParts("/script/talk/x"));
+        talkDir = Path.GetDirectoryName(talkDir)!;
+        if (Directory.Exists(talkDir))
+            foreach (var path in Directory.GetFiles(talkDir, "*.talkesdbnd.dcx").Order(StringComparer.Ordinal))
             {
-                var esd = ESD.Read(keeper.Bytes);
-                if (RoundtableKeeper.FindMenu(esd) is { } m && m.List.EntryCommands.Any(c => c.CommandBank == 1 && c.CommandID == 19 && c.Arguments.Count >= 2
-                        && Literal(c.Arguments[1]) is long t && t >= textBase && t < textBase + Choices))
-                    notes.Add($"Fire Keeper ({ItemText.Leaf(keeper.Name)}): entries already there");
-                else
-                {
-                    var used = AddTo(esd, textBase);
-                    keeper.Bytes = esd.Write();
-                    writes.Add((modRoundtable, DCX.Compress(rtBnd.Write(), rtCompression)));
-                    notes.Add($"Fire Keeper ({ItemText.Leaf(keeper.Name)}): entries {string.Join(", ", used)}");
-                }
+                var archive = "/script/talk/" + Path.GetFileName(path);
+                if (archive == CommonTalk || path == modRoundtable)
+                    continue;
+                if (PatchBinder(er, path, archive, id => id == TalkId, textBase, writes) is not null)
+                    bonfires++;
             }
-        }
+        notes.Add($"DS3 bonfires (t{TalkId}): {bonfires} talk binders");
 
         writes.Add((modMenuPath, DCX.Compress(menuBnd.Write(), menuCompression)));
         foreach (var (path, bytes) in writes)
@@ -144,5 +146,36 @@ public static class BossRushMenu
             File.WriteAllBytes(path, bytes);
         }
         return $"boss rush menus: \"{Texts[0]}\" ... \"{Texts[^1]}\" (text {textBase}+, request flags {RequestFlag(0)}-{RequestFlag(Choices - 1)}); {string.Join("; ", notes)}";
+    }
+
+    /// <summary>
+    /// Adds the entries to the scripts in a mod talk binder that <paramref name="pick"/> chooses (unless they hold them
+    /// already) and queues the binder's write. Returns a note, or null when no script matched.
+    /// </summary>
+    static string? PatchBinder(GameArchives er, string modPath, string archive, Func<int, bool> pick, int textBase, List<(string Path, byte[] Bytes)> writes)
+    {
+        var compression = er.Contains(archive) ? er.ReadWithCompression(archive).Item2 : er.ReadWithCompression(CommonTalk).Item2;
+        var bnd = BND4.Read(DCX.Decompress(File.ReadAllBytes(modPath)));
+        var notes = new List<string>();
+        bool changed = false;
+        foreach (var file in bnd.Files.Where(f => ScriptId(f.Name) is int id && pick(id)))
+        {
+            var esd = ESD.Read(file.Bytes);
+            if (RoundtableKeeper.FindMenu(esd) is { } m && m.List.EntryCommands.Any(c => c.CommandBank == 1 && c.CommandID == 19 && c.Arguments.Count >= 2
+                    && Literal(c.Arguments[1]) is long t && t >= textBase && t < textBase + Choices))
+            {
+                notes.Add($"{ItemText.Leaf(file.Name)} already has the entries");
+                continue;
+            }
+            var used = AddTo(esd, textBase);
+            file.Bytes = esd.Write();
+            changed = true;
+            notes.Add($"{ItemText.Leaf(file.Name)} entries {string.Join(", ", used)}");
+        }
+        if (notes.Count == 0)
+            return null;
+        if (changed)
+            writes.Add((modPath, DCX.Compress(bnd.Write(), compression)));
+        return string.Join(", ", notes);
     }
 }
