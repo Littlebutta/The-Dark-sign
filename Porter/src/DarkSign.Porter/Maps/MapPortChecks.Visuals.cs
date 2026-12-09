@@ -1176,6 +1176,11 @@ public static partial class MapPortChecks
         MapModelPort.Conform(floats, layout, 0, [new FLVER.LayoutMember(FLVER.LayoutType.Float2, FLVER.LayoutSemantic.UV)]);
         Expect(MathF.Abs(floats.Vertices[0].UVs[0].X - -32715f / 2048) < 1e-4f && MathF.Abs(floats.Vertices[2].UVs[0].X - 32709f / 2048) < 1e-4f, "float UVs in short units are divided by 2048");
         Expect(floats.Vertices.All(v => v.UVs.Count == 3 && v.UVs[1] == Vector3.Zero && v.Tangents.Count == 1 && v.NormalWs.SequenceEqual([0])), "three UVs for Short2 + UByte4Norm, the extra ones zero");
+        // The same into a float-UV template (M[BloodBlend] floor of Friede's arena, uv0 -10240..4096): divided too.
+        var floatLayout = new FLVER2.BufferLayout { new FLVER.LayoutMember(FLVER.LayoutType.Float3, FLVER.LayoutSemantic.Position), new FLVER.LayoutMember(FLVER.LayoutType.Float2, FLVER.LayoutSemantic.UV) };
+        var blood = Mesh(-10240, 0, 4096);
+        MapModelPort.Conform(blood, floatLayout, 0, [new FLVER.LayoutMember(FLVER.LayoutType.Float2, FLVER.LayoutSemantic.UV)]);
+        Expect(blood.Vertices[0].UVs[0].X == -5f && blood.Vertices[2].UVs[0].X == 2f, $"float UVs in short units are divided into a float template too: {blood.Vertices[0].UVs[0].X}");
         // A far-off tiling range is moved back by whole tiles.
         var far = Mesh(100.25f, 101.5f, 102.75f);
         MapModelPort.Conform(far, layout, 0, [new FLVER.LayoutMember(FLVER.LayoutType.Short4, FLVER.LayoutSemantic.UV)]);

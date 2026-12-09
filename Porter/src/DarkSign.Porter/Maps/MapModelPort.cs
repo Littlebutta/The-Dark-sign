@@ -1462,12 +1462,16 @@ public sealed class MapModelPort
             while (v.UVs.Count < uvs)
                 v.UVs.Add(Vector3.Zero);
         }
+        float Max() => mesh.Vertices.Max(v => MathF.Max(MathF.Abs(v.UVs[0].X), MathF.Abs(v.UVs[0].Y)));
+        // DS3's float UVs in short units (SAT blend shaders: M[BloodBlend], the floor Friede lies on in the Painted
+        // World, uv0 -10240..4096) are divided by 2048 whatever the template stores. Up to 1.0.973 only a short-UV
+        // template got them divided; a float one drew the texture 2048 times per tile, a flat smear of its average
+        // colour ("bricks way too bright", Devin 2026-12-08).
+        if (floatSource && mesh.Vertices.Count > 0 && Max() > ShortUvLimit)
+            foreach (var v in mesh.Vertices)
+                v.UVs[0] = new Vector3(v.UVs[0].X / 2048f, v.UVs[0].Y / 2048f, 0);
         if (shortUv && mesh.Vertices.Count > 0)
         {
-            float Max() => mesh.Vertices.Max(v => MathF.Max(MathF.Abs(v.UVs[0].X), MathF.Abs(v.UVs[0].Y)));
-            if (floatSource && Max() > ShortUvLimit)
-                foreach (var v in mesh.Vertices)
-                    v.UVs[0] = new Vector3(v.UVs[0].X / 2048f, v.UVs[0].Y / 2048f, 0);
             if (Max() > ShortUvLimit)
             {
                 var shift = new Vector2(
