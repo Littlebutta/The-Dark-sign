@@ -326,8 +326,10 @@ public static class MapPorter
             Step(report, "hit materials", () =>
             {
                 var regulation = ActionButtons.LoadRegulation(ctx);
-                var line = HitMaterials.AddRows(regulation.Get("HitMtrlParam") ?? throw new InvalidDataException("Elden Ring has no HitMtrlParam"),
-                    regulation.Get("SpEffectParam") ?? throw new InvalidDataException("Elden Ring has no SpEffectParam"));
+                var spEffect = regulation.Get("SpEffectParam") ?? throw new InvalidDataException("Elden Ring has no SpEffectParam");
+                var line = HitMaterials.AddRows(regulation.Get("HitMtrlParam") ?? throw new InvalidDataException("Elden Ring has no HitMtrlParam"), spEffect);
+                // Wave survival's difficulty SpEffects (WaveRosters), worn by the co-op waves' characters.
+                line += "; " + WaveRosters.AddDifficultyEffects(spEffect);
                 regulation.Save(ctx.ModPath("regulation.bin"));
                 return line;
             });

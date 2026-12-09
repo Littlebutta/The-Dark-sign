@@ -15,7 +15,9 @@ internal static class WaveSurvivalWindow
         var enabled = new CheckBox { Content = "This profile plays wave survival", IsChecked = settings.Enabled, Margin = new Thickness(0, 3, 0, 3) };
         var autoStart = new CheckBox { Content = "Begin a run as soon as the character loads (else hold E for 2 s)", IsChecked = settings.AutoStart, Margin = new Thickness(0, 3, 0, 3) };
         var pool = Combo(["Both games' enemies and weapons", "Dark Souls III only", "Elden Ring only"], Array.IndexOf(WaveSurvivalSettings.Pools, settings.Pool));
-        var vendor = Combo(["The Fire Keeper", "Melina"], Array.IndexOf(WaveSurvivalSettings.Vendors, settings.Vendor));
+        var difficulty = Combo(["Easy: smaller waves, enemies take more damage and deal less, fewer runes", "Normal",
+            "Hard: bigger waves, bosses every 4th wave, tougher enemies, 1.5x runes", "Nightmare: huge waves, bosses every 3rd wave, 2x tougher, 2.25x runes"],
+            Math.Max(0, Array.IndexOf(WaveSurvivalSettings.Difficulties, settings.Difficulty)));
         var arena = new TextBox { Text = settings.Arena, MinWidth = 220 };
         var bossEvery = new TextBox { Text = settings.BossEvery.ToString(), MinWidth = 60 };
         var breakSeconds = new TextBox { Text = settings.BreakSeconds.ToString(), MinWidth = 60 };
@@ -26,14 +28,16 @@ internal static class WaveSurvivalWindow
         panel.Children.Add(new TextBlock
         {
             Text = "Hold out in a large Dark Souls III boss arena (its boss beaten) against waves of enemies, with bosses every few " +
-                   "waves. Between waves, walk up to the vendor and press E to buy weapons, reforge them and level up: that shop " +
-                   "exists only in this mode. Any profile can also begin a run from the Roundtable Hold's Fire Keeper (\"Wave survival\"). " +
-                   "Nothing here needs a rebuild. Wave survival is single-player for now: in Seamless Co-op only the host sees the waves.",
+                   "waves. Between waves the Fire Keeper (Dark Souls III weapons) and Melina (Elden Ring weapons) trade: walk up and " +
+                   "press E to buy weapons, reforge them and level up. That shop exists only in this mode. Any profile can also begin a " +
+                   "run from the Roundtable Hold's Fire Keeper (\"Wave survival\"). Nothing here needs a rebuild. In Seamless Co-op every " +
+                   "player fights the same waves, scaled for the number of players; the next wave begins when everyone stands in the " +
+                   "ready circle at the arena's bonfire, and the host's difficulty counts.",
             TextWrapping = TextWrapping.Wrap, MaxWidth = 420, Opacity = 0.8, Margin = new Thickness(0, 4, 0, 8),
         });
         foreach (var c in new UIElement[]
                  {
-                     enabled, autoStart, Label("Enemies and weapons"), pool, Label("Vendor between waves"), vendor,
+                     enabled, autoStart, Label("Enemies and weapons"), pool, Label("Difficulty"), difficulty,
                      Label("Arena (part of a boss or area name, empty = a random large arena)"), arena,
                      Row(Label("Boss wave every"), bossEvery, Label(" waves (0 = none)")),
                      Row(Label("Break between waves"), breakSeconds, Label(" seconds")),
@@ -59,7 +63,7 @@ internal static class WaveSurvivalWindow
             settings.Enabled = enabled.IsChecked == true;
             settings.AutoStart = autoStart.IsChecked == true;
             settings.Pool = WaveSurvivalSettings.Pools[Math.Max(0, pool.SelectedIndex)];
-            settings.Vendor = WaveSurvivalSettings.Vendors[Math.Max(0, vendor.SelectedIndex)];
+            settings.Difficulty = WaveSurvivalSettings.Difficulties[Math.Max(0, difficulty.SelectedIndex)];
             settings.Arena = arena.Text.Trim();
             settings.BossEvery = int.TryParse(bossEvery.Text.Trim(), out var b) ? Math.Clamp(b, 0, 50) : 5;
             settings.BreakSeconds = int.TryParse(breakSeconds.Text.Trim(), out var s) ? Math.Clamp(s, 10, 600) : 45;

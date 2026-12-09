@@ -16,9 +16,11 @@ public sealed class WaveSurvivalSettings
     public const string BreakVariable = "DKSIGN_WAVES_BREAK";
     public const string SeedVariable = "DKSIGN_WAVES_SEED";
     public const string AutoStartVariable = "DKSIGN_WAVES_AUTOSTART";
+    public const string DifficultyVariable = "DKSIGN_WAVES_DIFFICULTY";
 
     public static readonly string[] Pools = ["both", "ds3", "er"];
     public static readonly string[] Vendors = ["firekeeper", "melina"];
+    public static readonly string[] Difficulties = ["easy", "normal", "hard", "nightmare"];
 
     public bool Enabled { get; set; }
     /// <summary>"both", "ds3" or "er": whose enemies come and whose weapons are sold.</summary>
@@ -33,6 +35,11 @@ public sealed class WaveSurvivalSettings
     public int BreakSeconds { get; set; } = 45;
     /// <summary>0 = a new seed every run.</summary>
     public int Seed { get; set; }
+    /// <summary>
+    /// "easy", "normal", "hard" or "nightmare": wave sizes, how often bosses come, how much damage the enemies take
+    /// and deal, and the runes a wave gives. In Seamless Co-op the host's choice counts for everyone.
+    /// </summary>
+    public string Difficulty { get; set; } = "normal";
     /// <summary>Begin the run as soon as a character is loaded.</summary>
     public bool AutoStart { get; set; } = true;
 
@@ -51,12 +58,13 @@ public sealed class WaveSurvivalSettings
             [BreakVariable] = Math.Clamp(BreakSeconds, 10, 600).ToString(System.Globalization.CultureInfo.InvariantCulture),
             [SeedVariable] = Math.Max(0, Seed).ToString(System.Globalization.CultureInfo.InvariantCulture),
             [AutoStartVariable] = AutoStart ? "1" : "0",
+            [DifficultyVariable] = Difficulties.Contains(Difficulty) ? Difficulty : "normal",
         };
     }
 
     public string Summary => !Enabled ? "off"
         : $"{(Pool == "ds3" ? "DS3" : Pool == "er" ? "Elden Ring" : "both games'")} enemies, "
           + (string.IsNullOrWhiteSpace(Arena) ? "a random large arena" : $"arena \"{Arena.Trim()}\"")
-          + $", {(Vendor == "melina" ? "Melina" : "the Fire Keeper")} between waves"
+          + $", {(Difficulties.Contains(Difficulty) ? Difficulty : "normal")}"
           + (BossEvery > 0 ? $", a boss every {BossEvery} waves" : ", no boss waves");
 }

@@ -81,6 +81,56 @@ long long dks_wave_reward(int wave, int boss_wave)
     return boss_wave ? r * 3 : r;
 }
 
+int dks_wave_difficulty_parse(const char *text)
+{
+    if (!text)
+        return DKS_DIFF_NORMAL;
+    if (ieq(text, "easy"))
+        return DKS_DIFF_EASY;
+    if (ieq(text, "hard"))
+        return DKS_DIFF_HARD;
+    if (ieq(text, "nightmare"))
+        return DKS_DIFF_NIGHTMARE;
+    return DKS_DIFF_NORMAL;
+}
+
+const char *dks_wave_difficulty_name(int d)
+{
+    return d == DKS_DIFF_EASY ? "Easy" : d == DKS_DIFF_HARD ? "Hard" : d == DKS_DIFF_NIGHTMARE ? "Nightmare" : "Normal";
+}
+
+uint32_t dks_wave_difficulty_flag(int d)
+{
+    return d == DKS_DIFF_EASY ? DKS_WAVE_EASY_FLAG : d == DKS_DIFF_HARD ? DKS_WAVE_HARD_FLAG : d == DKS_DIFF_NIGHTMARE ? DKS_WAVE_NIGHTMARE_FLAG : 0;
+}
+
+int dks_wave_difficulty_from_flags(int easy, int hard, int nightmare)
+{
+    return nightmare == 1 ? DKS_DIFF_NIGHTMARE : hard == 1 ? DKS_DIFF_HARD : easy == 1 ? DKS_DIFF_EASY : DKS_DIFF_NORMAL;
+}
+
+int dks_wave_boss_every_at(int boss_every, int d)
+{
+    if (boss_every <= 0)
+        return 0;
+    int at = d == DKS_DIFF_HARD ? 4 : d == DKS_DIFF_NIGHTMARE ? 3 : boss_every;
+    return at < boss_every ? at : boss_every;
+}
+
+void dks_wave_size_at(int wave, int boss_every, int d, int *normals, int *bosses)
+{
+    dks_wave_size(wave, dks_wave_boss_every_at(boss_every, d), normals, bosses);
+    int scale = d == DKS_DIFF_EASY ? 70 : d == DKS_DIFF_HARD ? 140 : d == DKS_DIFF_NIGHTMARE ? 190 : 100;
+    int n = (*normals * scale + 50) / 100;
+    *normals = n < 1 ? 1 : n > 60 ? 60 : n;
+}
+
+long long dks_wave_reward_at(int wave, int boss_wave, int d)
+{
+    long long r = dks_wave_reward(wave, boss_wave);
+    return d == DKS_DIFF_EASY ? r * 3 / 4 : d == DKS_DIFF_HARD ? r * 3 / 2 : d == DKS_DIFF_NIGHTMARE ? r * 9 / 4 : r;
+}
+
 long long dks_level_cost(int level)
 {
     if (level < 1)

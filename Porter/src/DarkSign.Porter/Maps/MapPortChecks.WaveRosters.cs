@@ -11,6 +11,7 @@ public static partial class MapPortChecks
         yield return ("co-op waves: wave sizes grow 3, 4, 5, 7... to 16, slot thresholds only grow, boss slots every 5th wave", WaveRosterNumbers);
         yield return ("co-op waves: the roster copies the map's ordinary enemies (weakest first) and its bosses into the boss's room, one group, a ready circle at the bonfire", WaveRosterPlace);
         yield return ("co-op waves: the flow event breaks until every player stands in the ready circle, begins with a synced flag and an area reload, ends when every slot on is dead", WaveRosterFlow);
+        yield return ("co-op waves: difficulty SpEffects (damage taken from and dealt to players, lasting) added to SpEffectParam, ours replaced, the game's refused", WaveRosterDifficulty);
         yield return ("co-op waves: the wave warp turns this arena's run on and the count to 0, other warps turn every run off, the list carries the flags", WaveRosterWarps);
     }
 
@@ -19,7 +20,7 @@ public static partial class MapPortChecks
         Expect(WaveRosters.WaveSize(1) == 3 && WaveRosters.WaveSize(2) == 4 && WaveRosters.WaveSize(4) == 7 && WaveRosters.WaveSize(30) == WaveRosters.Regular,
             "wave sizes");
         Expect(WaveRosters.Threshold(0) == 1 && WaveRosters.Threshold(2) == 1 && WaveRosters.Threshold(3) == 2 && WaveRosters.Threshold(5) == 4,
-            $"thresholds {string.Join(",", Enumerable.Range(0, WaveRosters.Regular).Select(WaveRosters.Threshold))}");
+            $"thresholds {string.Join(",", Enumerable.Range(0, WaveRosters.Regular).Select(k => WaveRosters.Threshold(k)))}");
         for (int k = 1; k < WaveRosters.Regular; k++)
             Expect(WaveRosters.Threshold(k) >= WaveRosters.Threshold(k - 1), "thresholds never fall (group 1 gathers them)");
         Expect(WaveRosters.BossWaves(0).First() == 5 && WaveRosters.BossWaves(1).First() == 10 && WaveRosters.BossWaves(2).Last() == 60, "boss waves");
@@ -127,18 +128,41 @@ public static partial class MapPortChecks
         Expect(net >= 0 && inc > net && reload > inc && brk.Any(i => i.Bank == 2004 && i.ID == 47), "synced begin, count up, recovery, area reload");
         Expect(brk.Any(i => i.Bank == 2004 && i.ID == 5 && U(i, 0) == r.Group && i.ArgData[4] == 0), "every roster character off in the break");
 
-        // Each slot: SKIP 3 if its group fails, on + IF dead, SKIP 1, off.
+        // Each slot, once per difficulty: SKIP if its group fails, on + co-op scaling (+ the difficulty's SpEffect) +
+        // IF dead, SKIP 1, off.
         foreach (var slot in r.Regular.Concat(r.Bosses))
         {
-            int on = ins.FindIndex(i => i.Bank == 2004 && i.ID == 5 && U(i, 0) == slot && i.ArgData[4] == 1);
-            Expect(on > 0 && ins[on - 1] is { Bank: 1000, ID: 1 } && ins[on - 1].ArgData[0] == 3 && ins[on + 1] is { Bank: 4, ID: 0 } && U(ins[on + 1], 4) == slot
-                   && ins[on + 2] is { Bank: 1000, ID: 3 } && ins[on + 3] is { Bank: 2004, ID: 5 } && U(ins[on + 3], 0) == slot && ins[on + 3].ArgData[4] == 0,
-                $"slot {slot} lines");
+            var ons = Enumerable.Range(0, ins.Count).Where(n => ins[n] is { Bank: 2004, ID: 5 } && U(ins[n], 0) == slot && ins[n].ArgData[4] == 1).ToList();
+            Expect(ons.Count == 4, $"slot {slot}: one block per difficulty ({ons.Count})");
+            foreach (var on in ons)
+            {
+                bool effect = ins[on + 2] is { Bank: 2004, ID: 8 };
+                int dead = on + (effect ? 3 : 2);
+                Expect(ins[on - 1] is { Bank: 1000, ID: 1 } && ins[on - 1].ArgData[0] == dead - on + 2 && ins[on + 1] is { Bank: 2009, ID: 4 } && U(ins[on + 1], 0) == slot
+                       && ins[dead] is { Bank: 4, ID: 0 } && U(ins[dead], 4) == slot && ins[dead + 1] is { Bank: 1000, ID: 3 }
+                       && ins[dead + 2] is { Bank: 2004, ID: 5 } && U(ins[dead + 2], 0) == slot && ins[dead + 2].ArgData[4] == 0,
+                    $"slot {slot} lines at {on}");
+            }
+            var effects = ons.Where(on => ins[on + 2] is { Bank: 2004, ID: 8 }).Select(on => BitConverter.ToInt32(ins[on + 2].ArgData, 4)).ToList();
+            Expect(effects.Order().SequenceEqual(new[] { WaveRosters.DifficultyEffect(WaveRosters.Difficulty.Easy), WaveRosters.DifficultyEffect(WaveRosters.Difficulty.Hard),
+                    WaveRosters.DifficultyEffect(WaveRosters.Difficulty.Nightmare) }.Order()), "Easy, Hard and Nightmare wear their SpEffect, Normal none");
         }
         var thresholds = ins.Where(i => i.Bank == 3 && i.ID == 12 && (sbyte)i.ArgData[0] == 1).Select(i => U(i, 12)).ToList();
-        Expect(thresholds.Count == WaveRosters.Regular && thresholds.SequenceEqual(Enumerable.Range(0, WaveRosters.Regular).Select(k => (uint)WaveRosters.Threshold(k))),
-            "one threshold per ordinary slot, in group 1");
-        Expect(ins.Count(i => i.Bank == 3 && i.ID == 12 && (sbyte)i.ArgData[0] == -2) == WaveRosters.BossWaves(0).Count() + 1, "boss slot 0: its waves and past 60");
+        var expected = WaveRosters.Difficulties.SelectMany(d => Enumerable.Range(0, WaveRosters.Regular).Select(k => (uint)WaveRosters.Threshold(k, d))).ToList();
+        Expect(thresholds.SequenceEqual(expected), "one threshold per ordinary slot and difficulty, in group 1, Easy to Nightmare");
+        Expect(ins.Count(i => i.Bank == 3 && i.ID == 12 && (sbyte)i.ArgData[0] == -2) == WaveRosters.Difficulties.Sum(d => WaveRosters.BossWaves(0, d).Count() + 1),
+            "boss slot 0: its waves and past 60, per difficulty");
+        // Blocks: each difficulty's block is skipped unless its flag is on (Normal: unless all three are off).
+        foreach (var d in new[] { WaveRosters.Difficulty.Easy, WaveRosters.Difficulty.Hard, WaveRosters.Difficulty.Nightmare })
+        {
+            int at = ins.FindIndex(i => i is { Bank: 1003, ID: 1 } && U(i, 4) == WaveRosters.DifficultyFlag(d) && i.ArgData[1] == 0 && i.ArgData[0] > 50);
+            Expect(at > skip && ins[at + ins[at].ArgData[0] + 1] is { Bank: 1003 or 1000 or 3 or 1001 }, $"{d}'s block is skipped as a whole unless its flag is on");
+        }
+        int normal = ins.FindIndex(i => i is { Bank: 3, ID: 1 } && U(i, 4) == WaveRosters.EasyFlag && U(i, 8) == WaveRosters.NightmareFlag);
+        Expect(normal > 0 && ins[normal + 1] is { Bank: 1000, ID: 1 } && (sbyte)ins[normal + 1].ArgData[2] == 6, "Normal's block runs when no difficulty flag is on");
+        // The host shares its difficulty in the break; clients skip it.
+        int client = brk.FindIndex(i => i is { Bank: 1003, ID: 5 } && i.ArgData[1] == 1);
+        Expect(client >= 0 && brk.Skip(client + 1).Take(brk[client].ArgData[0]).Count(i => i is { Bank: 2003, ID: 69 }) == 6, "the host passes its three difficulty flags to everyone");
         int fightOff = ins.FindLastIndex(i => i.Bank == 2003 && i.ID == 66 && U(i, 4) == WaveRosters.Fighting && i.ArgData[8] == 0);
         Expect(fightOff > ins.FindLastIndex(i => i.Bank == 0 && i.ID == 0) && ins[^1] is { Bank: 1000, ID: 4 }, "the wave ends after every slot on is dead, then starts over");
         Expect(ins.Any(i => i.Bank == 1 && i.ID == 0 && BitConverter.ToSingle(i.ArgData, 4) == WaveRosters.FightLimitSeconds), "a time limit for a stuck enemy");
@@ -177,5 +201,36 @@ public static partial class MapPortChecks
                && cols[12] == WaveRosters.Fighting.ToString() && cols[13] == WaveRosters.ReadyRequest.ToString() && cols[14] == "1 2 3",
             $"list columns 10-15: {lines[1]}");
         Expect(lines[2].Split('\t') is { Length: 15 } s && s[9] == "0", $"no roster: zeros ({lines[2]})");
+    }
+
+    private static void WaveRosterDifficulty()
+    {
+        var def = new PARAMDEF { ParamType = "SP_EFFECT_PARAM_ST", DataVersion = 1, FormatVersion = 203, Unicode = true, Fields = [] };
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.f32, "effectEndurance"));
+        foreach (var t in new[] { "effectTargetSelf", "effectTargetFriend", "effectTargetEnemy", "effectTargetPlayer", "effectTargetAI", "effectTargetLive", "effectTargetGhost" })
+            def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, t));
+        foreach (var kind in new[] { "Physics", "Magic", "Fire", "Thunder", "Dark" })
+            foreach (var side in new[] { "def", "atk" })
+                def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.f32, $"{side}PlayerDmgCorrectRate_{kind}") { Default = 1f });
+        var param = new PARAM { ParamType = def.ParamType, Rows = [] };
+        param.ApplyParamdef(def);
+        WaveRosters.AddDifficultyEffects(param);
+        var line = WaveRosters.AddDifficultyEffects(param);
+        int hard = WaveRosters.DifficultyEffect(WaveRosters.Difficulty.Hard);
+        Expect(param.Rows.Count == 3 && param[hard] is { } h && Convert.ToSingle(h["defPlayerDmgCorrectRate_Fire"].Value) == 0.7f
+               && Convert.ToSingle(h["atkPlayerDmgCorrectRate_Physics"].Value) == 1.3f && Convert.ToSingle(h["effectEndurance"].Value) == -1f
+               && Convert.ToInt32(h["effectTargetEnemy"].Value) == 1, $"three rows, replaced on a rerun: {line}");
+        Expect(WaveRosters.DifficultyEffect(WaveRosters.Difficulty.Normal) == 0 && WaveRosters.DifficultyFlag(WaveRosters.Difficulty.Normal) == 0, "Normal: no flag, no SpEffect");
+        param.Rows.Add(new PARAM.Row(WaveRosters.FirstDifficultyEffect, "the game's", def));
+        param.Rows.RemoveAll(r => r.ID == WaveRosters.FirstDifficultyEffect && r.Name != "the game's");
+        bool refused = false;
+        try { WaveRosters.AddDifficultyEffects(param); }
+        catch (InvalidDataException) { refused = true; }
+        Expect(refused, "a row of the game's own at our ID is an error, not overwritten");
+        Expect(WaveRosters.WaveSize(1, WaveRosters.Difficulty.Easy) < WaveRosters.WaveSize(1) && WaveRosters.WaveSize(1, WaveRosters.Difficulty.Hard) > WaveRosters.WaveSize(1)
+               && WaveRosters.WaveSize(1, WaveRosters.Difficulty.Nightmare) > WaveRosters.WaveSize(1, WaveRosters.Difficulty.Hard)
+               && WaveRosters.BossWaves(0, WaveRosters.Difficulty.Nightmare).First() == 3, "harder: bigger waves, bosses sooner");
+        Expect(WaveRosters.EasyFlag + 1 == WaveRosters.HardFlag && WaveRosters.HardFlag + 1 == WaveRosters.NightmareFlag
+               && DarkSign.Core.Preflight.JortPobLayout(WaveRosters.EasyFlag) == "saved", "difficulty flags 1039294120-122, saved, in a row (Normal's batch check)");
     }
 }

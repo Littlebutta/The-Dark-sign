@@ -18,6 +18,8 @@
      DKSIGN_WAVES_BREAK          seconds between waves (default 45; the vendor's Ready starts the next one sooner)
      DKSIGN_WAVES_SEED           0 or unset = a new seed every run
      DKSIGN_WAVES_AUTOSTART=1    begin the run once a character is loaded (else F1 > Wave survival > Begin)
+     DKSIGN_WAVES_DIFFICULTY     easy, normal (default), hard or nightmare
+     DKSIGN_WAVES_SPAWNS=1       solo waves (debug spawns) even where the arena has co-op waves
 
    The pure parts (wave sizes, prices, the ER level-up cost, arena lines, positions) are platform independent and
    tested on the build machine (tests/test_waves.c); the runtime is waves.c. */
@@ -50,6 +52,26 @@ int dks_wave_sellable(const DksItem *item, int pool);
 /* How many ordinary enemies and bosses wave n (1-based) holds: 3 + 2(n-1) + n^2/10 ordinary ones (at most 40); every
    boss_every-th wave adds 1 boss (2 from the third such wave, 3 from the sixth) and halves the ordinary ones. */
 void dks_wave_size(int wave, int boss_every, int *normals, int *bosses);
+
+/* Difficulty (launcher DKSIGN_WAVES_DIFFICULTY: easy / normal / hard / nightmare; Porter WaveRosters.Difficulty).
+   Co-op waves: the run's flag (none for Normal) picks the porter's wave sizes, boss frequency and the SpEffect the
+   enemies wear (damage taken from players x1.4 / 0.7 / 0.5, dealt x0.7 / 1.3 / 1.6); the host's flags reach every
+   player. Solo waves: wave sizes scale (x0.7 / 1.4 / 1.9) and bosses come every 5 / 5 / 4 / 3 waves. Runes scale
+   with it (x0.75 / 1.5 / 2.25) either way. */
+enum { DKS_DIFF_EASY = 0, DKS_DIFF_NORMAL = 1, DKS_DIFF_HARD = 2, DKS_DIFF_NIGHTMARE = 3 };
+#define DKS_WAVE_EASY_FLAG 1039294120u
+#define DKS_WAVE_HARD_FLAG 1039294121u
+#define DKS_WAVE_NIGHTMARE_FLAG 1039294122u
+int dks_wave_difficulty_parse(const char *text);      /* anything unknown is normal */
+const char *dks_wave_difficulty_name(int difficulty);
+uint32_t dks_wave_difficulty_flag(int difficulty);   /* 0 for normal */
+/* From the three flags' values (1 on); Normal when none (or more than one: the hardest wins). */
+int dks_wave_difficulty_from_flags(int easy, int hard, int nightmare);
+/* Solo waves at a difficulty: dks_wave_size scaled, the boss interval for it (0 stays 0). */
+void dks_wave_size_at(int wave, int boss_every, int difficulty, int *normals, int *bosses);
+int dks_wave_boss_every_at(int boss_every, int difficulty);
+/* dks_wave_reward scaled for the difficulty. */
+long long dks_wave_reward_at(int wave, int boss_wave, int difficulty);
 
 /* How many of the wave may be in the arena at once (the rest come in as others fall): 6 + n/3, at most 12. */
 int dks_wave_cap(int wave);
@@ -150,6 +172,7 @@ float dks_waves_ready_distance(void);
 const char *dks_waves_arena_name(void);
 const char *dks_waves_vendor_name(void);   /* the vendor spoken with last (the shop's), or the first who came */
 const char *dks_waves_status(void);
+const char *dks_waves_difficulty_name(void); /* the run's (the host's in co-op), else the profile's */
 
 /* The shop (only during a break). */
 #define DKS_WAVE_STOCK 8
