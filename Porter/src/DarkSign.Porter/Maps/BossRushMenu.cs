@@ -35,6 +35,12 @@ public static class BossRushMenu
     /// Keeper it is the Fire Keeper (DS3 wares, this flag).
     /// </summary>
     public static uint FireKeeperTradeFlag => RequestFlag(Choices);
+    /// <summary>
+    /// Reserved for the DLL (TestMenu bossrush.c): ten saved flags holding the position + 1 a co-op group went on to,
+    /// so one partner's "next boss" moves everyone whose game shares them (Devin, 2026-12-09: "make sure everyone is
+    /// synced and able to fight together"). Nothing in the porter sets them.
+    /// </summary>
+    public const uint SharedPositionFlag = RunEvents.FlagBlock + 180, SharedPositionBits = 10;
     static uint FlagFor(int choice, bool fireKeeper) => choice == Choices - 1 && fireKeeper ? FireKeeperTradeFlag : RequestFlag(choice);
     public const int Choices = 6;
 

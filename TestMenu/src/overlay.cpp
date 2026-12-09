@@ -858,8 +858,8 @@ void draw_rush_shop()
     DksRushStatus st;
     dks_bossrush_status(&st);
     ImGui::TextWrapped("Boss rush: %d of %d bosses beaten. Rest here as long as you like; trade, then go on.", st.index, st.total);
-    if (st.next[0] || st.current[0])
-        ImGui::TextWrapped("Next: %s", st.state == DKS_RUSH_WON ? st.next : st.current);
+    if (st.current[0] && st.state != DKS_RUSH_DONE)
+        ImGui::TextWrapped("Next: %s", st.current);
     if (st.state == DKS_RUSH_WON) {
         if (ImGui::Button("Next boss", ImVec2(200, 0))) {
             dks_bossrush_next();
@@ -871,6 +871,22 @@ void draw_rush_shop()
     if (ImGui::Button("Leave", ImVec2(120, 0))) {
         close_shop();
         return;
+    }
+    // Beaten bosses can be fought again for their runes; the run stays where it is.
+    if (st.index > 0 && ImGui::CollapsingHeader("Fight a beaten boss again (farm runes)")) {
+        char name[DKS_RUSH_NAME + 32];
+        for (int i = 0; i < st.index && dks_bossrush_beaten(i, name, sizeof name); i++) {
+            ImGui::PushID(i);
+            if (ImGui::SmallButton("Fight")) {
+                dks_bossrush_refight(i);
+                ImGui::PopID();
+                close_shop();
+                return;
+            }
+            ImGui::SameLine();
+            ImGui::Text("%d. %s", i + 1, name);
+            ImGui::PopID();
+        }
     }
     ImGui::TextWrapped("%s", dks_shop_status());
     ImGui::Separator();

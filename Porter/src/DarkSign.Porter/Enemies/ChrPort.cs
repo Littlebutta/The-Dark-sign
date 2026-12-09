@@ -848,12 +848,13 @@ public static partial class ChrPort
         TemplateEffects? templateFx = null;
         try { templateFx = new TemplateEffects(regulation.Get("NpcParam")!, regulation.Get("SpEffectParam")); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { result.Notes.Add($"template effects: kept ({Describe(ex)})"); }
-        Ds3FieldsCopied = TemplateFieldsCleared = RowsWithDs3Fields = Ds3TeamsCopied = 0;
+        Ds3FieldsCopied = TemplateFieldsCleared = RowsWithDs3Fields = Ds3TeamsCopied = CoopScalingSet = 0;
+        var coop = CoopScaling(regulation.Get("NpcParam")!, result.Params.Select(p => p.Plan.Template));
         foreach (var (plan, npcRows) in result.Params)
         {
             try
             {
-                rows += PortParams(regulation, ds3, attacks, plan, npcRows, result.Notes, drops, fx, templateFx);
+                rows += PortParams(regulation, ds3, attacks, plan, npcRows, result.Notes, drops, fx, templateFx, coop);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -931,7 +932,7 @@ public static partial class ChrPort
         }
         WriteReport(ctx, result);
         return $"enemies: {rows + fallback} NpcParam rows ({fallback} plain template copies; {RowsWithDs3Fields} with DS3's own values in " +
-               $"{Ds3FieldsCopied} shared fields and {TemplateFieldsCleared} template-only fields cleared, {Ds3TeamsCopied} on DS3's own team), {thinkRows} NpcThinkParam rows (DS3 AI), {attacks.Summary}" +
+               $"{Ds3FieldsCopied} shared fields and {TemplateFieldsCleared} template-only fields cleared, {Ds3TeamsCopied} on DS3's own team, {CoopScalingSet} given their kind's co-op scaling), {thinkRows} NpcThinkParam rows (DS3 AI), {attacks.Summary}" +
                $"{(failed > 0 ? $", {failed} characters' params failed (first: {result.Notes.FirstOrDefault(n => n.Contains("params failed")) ?? ""})" : "")}" +
                $"{(result.Notes.FirstOrDefault(n => n.Contains("attacks not ported")) is { } a ? $"; {a}" : "")}" + effects + dropSummary;
     }
@@ -2350,7 +2351,8 @@ public static partial class ChrPort
     /// DS3's attack data under its own behaviour variation). Returns how many NpcParam rows were added.
     /// </summary>
     private static int PortParams(ParamStore er, ParamStore ds3, AttackParamPort attacks, Plan plan, IReadOnlyDictionary<int, int> npcRows,
-        List<string>? notes = null, DropPort? drops = null, ChrEffects? fx = null, TemplateEffects? templateFx = null)
+        List<string>? notes = null, DropPort? drops = null, ChrEffects? fx = null, TemplateEffects? templateFx = null,
+        IReadOnlyDictionary<bool, long>? coop = null)
     {
         var npc = er.Get("NpcParam")!;
         var ds3Npc = ds3.Get("NpcParam");
@@ -2403,6 +2405,8 @@ public static partial class ChrPort
                     Interlocked.Increment(ref Ds3TeamsCopied);
                 CopyDs3Stats(statSource, row);
                 int cleared = ClearTemplateOnly(row) + ClearTemplateDummies(row);
+                if (coop is not null && SetCoopScaling(row, plan.Ds3.Boss, plan.Template.Boss, coop))
+                    Interlocked.Increment(ref CoopScalingSet);
                 Interlocked.Add(ref Ds3FieldsCopied, fields);
                 Interlocked.Add(ref TemplateFieldsCleared, cleared);
                 Interlocked.Increment(ref RowsWithDs3Fields);
@@ -2771,6 +2775,44 @@ public static partial class ChrPort
                 counts[v] = counts.GetValueOrDefault(v) + 1;
             }
         return counts.Count == 0 ? null : counts.OrderByDescending(c => c.Value).ThenBy(c => c.Key).First().Key;
+    }
+
+    /// <summary>Rows whose co-op scaling (multiPlayCorrectionParamId) was set from their boss-ness this run.</summary>
+    public static int CoopScalingSet;
+
+    /// <summary>
+    /// Elden Ring's co-op scaling: each NpcParam row names a MultiPlayCorrectionParam row (multiPlayCorrectionParamId)
+    /// that raises its health, attack and resistances with each co-op partner (wiki "Multiplayer Correction": ID 100
+    /// HP x1.25 with one partner; boss IDs such as 300 HP x2.3 with two). DS3's NpcParam has no such field (DS3 scaled
+    /// by other means), so a ported row kept its template's, and a DS3 boss built on an ordinary Elden Ring enemy
+    /// scaled like that enemy (Devin, 2026-12-09: "scale the enemies and bosses the same as the game would with more
+    /// players"). This is the value most used by the templates of each kind (boss or not): Elden Ring's own choice for
+    /// the kind.
+    /// </summary>
+    public static Dictionary<bool, long> CoopScaling(PARAM npc, IEnumerable<EnemyPort.ErEnemy> templates)
+    {
+        var counts = new Dictionary<(bool Boss, long Id), int>();
+        foreach (var t in templates)
+            if (npc[t.NpcParam] is { } row && Cell(row, "multiPlayCorrectionParamId") is { Value: not null and not byte[] } cell
+                && Convert.ToInt64(cell.Value) is var id && id > 0)
+                counts[(t.Boss, id)] = counts.GetValueOrDefault((t.Boss, id)) + 1;
+        return counts.GroupBy(c => c.Key.Boss)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(c => c.Value).ThenBy(c => c.Key.Id).First().Key.Id);
+    }
+
+    /// <summary>
+    /// A ported row's co-op scaling: the template's when the template is the same kind (boss or not) and scales,
+    /// else the kind's usual one (<see cref="CoopScaling"/>). Returns true when it changed.
+    /// </summary>
+    public static bool SetCoopScaling(PARAM.Row row, bool ds3Boss, bool templateBoss, IReadOnlyDictionary<bool, long> coop)
+    {
+        if (Cell(row, "multiPlayCorrectionParamId") is not { Value: not null and not byte[] } cell)
+            return false;
+        long current = Convert.ToInt64(cell.Value);
+        if ((ds3Boss == templateBoss && current > 0) || !coop.TryGetValue(ds3Boss, out var id) || id == current)
+            return false;
+        Set(cell, id);
+        return true;
     }
 
     /// <summary>The NpcParam fields Elden Ring multiplies the damage of each kind a character takes by.</summary>

@@ -8,7 +8,7 @@ static int failures;
 
 static DksRushInput look(uint64_t now, int loaded, int hp, int request, int defeated)
 {
-    DksRushInput in = {now, loaded, hp, request, defeated, 0};
+    DksRushInput in = {now, loaded, hp, request, defeated, 0, -1};
     return in;
 }
 
@@ -132,6 +132,42 @@ int main(void)
     CHECK(r.state == DKS_RUSH_DONE);
     dks_rush_begin(&r, 3, 3, 1000);
     CHECK(r.state == DKS_RUSH_DONE);
+
+    /* Refight a beaten boss for runes: back to the time between bosses, the run's place unchanged. */
+    dks_rush_begin(&r, 4, 2, 101000);
+    CHECK(!dks_rush_refight(&r, 0, 101000)); /* not between bosses */
+    r.state = DKS_RUSH_WON;
+    CHECK(!dks_rush_refight(&r, 2, 102000) && !dks_rush_refight(&r, -1, 102000)); /* not beaten yet */
+    CHECK(dks_rush_refight(&r, 1, 102000) && dks_rush_position(&r) == 1 && r.state == DKS_RUSH_WAITING);
+    in = look(102500, 1, 500, 0, 1);
+    CHECK(dks_rush_step(&r, &in) == DKS_RUSH_SET_REQUEST && r.index == 2 && dks_rush_position(&r) == 1);
+    in = look(103000, 1, 500, 0, 1);
+    dks_rush_step(&r, &in); /* request taken */
+    in = look(104000, 1, 500, 0, 0);
+    dks_rush_step(&r, &in);
+    in = look(106000, 1, 500, 0, 0);
+    dks_rush_step(&r, &in);
+    CHECK(r.state == DKS_RUSH_FIGHTING);
+    in = look(109000, 1, 500, 0, 1);
+    CHECK(dks_rush_step(&r, &in) == DKS_RUSH_SAVE && r.state == DKS_RUSH_WON && r.index == 2 && r.refight == -1);
+    in = look(109500, 1, 500, 0, 1);
+    in.next_requested = 1;
+    CHECK(dks_rush_step(&r, &in) == DKS_RUSH_SET_REQUEST && dks_rush_position(&r) == 2); /* "next boss" counts at once */
+    /* A refight after the whole run: it comes back to DONE. */
+    dks_rush_begin(&r, 2, 2, 1000);
+    CHECK(dks_rush_refight(&r, 0, 1000));
+    dks_rush_skip(&r, 1500);
+    CHECK(r.state == DKS_RUSH_DONE && r.index == 2 && r.refight == -1);
+
+    /* Co-op: a partner went on (shared flags): follow them; an older shared place is ignored. */
+    dks_rush_begin(&r, 5, 2, 1000);
+    r.state = DKS_RUSH_WON;
+    r.since = 1000;
+    in = look(9000, 1, 500, 0, 1);
+    in.shared_index = 1;
+    CHECK(dks_rush_step(&r, &in) == DKS_RUSH_NOTHING && r.state == DKS_RUSH_WON);
+    in.shared_index = 3;
+    CHECK(dks_rush_step(&r, &in) == DKS_RUSH_SET_REQUEST && r.index == 3);
 
     if (!failures)
         printf("bossrush: all checks passed\n");

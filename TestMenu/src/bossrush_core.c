@@ -138,6 +138,7 @@ void dks_rush_begin(DksRush *r, int total, int index, uint64_t now)
     memset(r, 0, sizeof *r);
     r->total = total;
     r->index = index < 0 ? 0 : index;
+    r->refight = -1;
     enter(r, total <= 0 ? DKS_RUSH_OFF : r->index >= total ? DKS_RUSH_DONE : DKS_RUSH_WAITING, now);
 }
 
@@ -160,9 +161,24 @@ static DksRushAction warp(DksRush *r, uint64_t now)
     return DKS_RUSH_SET_REQUEST;
 }
 
+/* Back to the time between bosses after a refight (won, unreachable or skipped): the run's place is unchanged. */
+static void end_refight(DksRush *r, uint64_t now)
+{
+    r->refight = -1;
+    r->warp_tries = 0;
+    enter(r, r->index >= r->total ? DKS_RUSH_DONE : DKS_RUSH_WON, now);
+    r->since = now > DKS_RUSH_NEXT_DELAY ? now - DKS_RUSH_NEXT_DELAY : 0; /* "next boss" counts at once */
+}
+
+int dks_rush_position(const DksRush *r) { return r->refight >= 0 ? r->refight : r->index; }
+
 /* The current boss can't be reached: on to the next. */
 static void give_up(DksRush *r, uint64_t now)
 {
+    if (r->refight >= 0) {
+        end_refight(r, now);
+        return;
+    }
     r->index++;
     r->warp_tries = 0;
     enter(r, r->index >= r->total ? DKS_RUSH_DONE : DKS_RUSH_WAITING, now);
@@ -208,6 +224,10 @@ DksRushAction dks_rush_step(DksRush *r, const DksRushInput *in)
         give_up(r, now);
         return DKS_RUSH_FAILED_WARP;
     case DKS_RUSH_FIGHTING:
+        if (in->defeated_on == 1 && r->refight >= 0) {
+            end_refight(r, now);
+            return DKS_RUSH_SAVE;
+        }
         if (in->defeated_on == 1) {
             r->index++;
             r->warp_tries = 0;
@@ -227,7 +247,14 @@ DksRushAction dks_rush_step(DksRush *r, const DksRushInput *in)
             enter(r, DKS_RUSH_DONE, now);
             return DKS_RUSH_SAVE;
         }
-        if (in_state < DKS_RUSH_NEXT_DELAY || !in->next_requested || !up_for(r, in, 0))
+        if (in_state < DKS_RUSH_NEXT_DELAY || !up_for(r, in, 0))
+            return DKS_RUSH_NOTHING;
+        /* Co-op: a partner went on to a later boss (the shared flags): follow them there. */
+        if (in->shared_index >= r->index && in->shared_index < r->total) {
+            r->index = in->shared_index;
+            return warp(r, now);
+        }
+        if (!in->next_requested)
             return DKS_RUSH_NOTHING;
         return warp(r, now);
     case DKS_RUSH_DIED:
@@ -252,6 +279,10 @@ void dks_rush_skip(DksRush *r, uint64_t now)
 {
     if (r->state == DKS_RUSH_OFF || r->state == DKS_RUSH_DONE)
         return;
+    if (r->refight >= 0) {
+        end_refight(r, now);
+        return;
+    }
     if (r->state != DKS_RUSH_WON)
         r->index++;
     r->warp_tries = 0;
@@ -261,6 +292,17 @@ void dks_rush_skip(DksRush *r, uint64_t now)
     }
     enter(r, DKS_RUSH_WAITING, now);
     r->alive_since = now > DKS_RUSH_START_DELAY ? now - DKS_RUSH_START_DELAY : 1;
+}
+
+int dks_rush_refight(DksRush *r, int position, uint64_t now)
+{
+    if ((r->state != DKS_RUSH_WON && r->state != DKS_RUSH_DONE) || position < 0 || position >= r->index || position >= r->total)
+        return 0;
+    r->refight = position;
+    r->warp_tries = 0;
+    enter(r, DKS_RUSH_WAITING, now);
+    r->alive_since = now > DKS_RUSH_START_DELAY ? now - DKS_RUSH_START_DELAY : 1; /* warps on the next look */
+    return 1;
 }
 
 const char *dks_rush_state_name(DksRushState s)
