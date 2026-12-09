@@ -25,7 +25,7 @@ public static partial class MapPortChecks
         yield return ("event port: a flag only DS3's engine sets from the online session reads as its single-player state (1.0.739 Halflight never arrived: flag 2100)", EventSoloFlags);
         yield return ("death rules: DS3 behaviour-script deaths (the Demons die at 1 HP, the last one revives with its own moveset) become map events for immortal characters carrying the SpEffects (Demon Prince: the last demon killed revives with its own moveset)", EventDeathRules);
         yield return ("event port: the player counts as holding DS3's event poses, so the level-up kneel isn't cancelled (1.0.667 no level-up window)", EventPlayerPoses);
-        yield return ("event port: DS3's Yoel level count checks get the full count's answer, so Yoel's and Yuria's Firelink events survive (1.0.931 can't talk to Yoel); dropped events are named", EventYoelLevels);
+        yield return ("event port: DS3's Yoel level count is the mod's saved drawn count (checks and the setter), so Yoel's and Yuria's Firelink events survive and can move on; dropped events are named", EventYoelLevels);
     }
 
     private static void EventKeptFlagBlocks()
@@ -167,6 +167,7 @@ public static partial class MapPortChecks
       ] },
       { "index": 2004, "instrs": [
         { "name": "Set SpEffect", "index": 8, "args": [ { "name": "Entity ID", "type": 5 }, { "name": "SpEffect ID", "type": 5 } ] },
+        { "name": "Set Character Remaining Yoel Levels", "index": 60, "args": [ { "name": "Level Count", "type": 0 } ] },
         { "name": "Rotate Character", "index": 14, "args": [
           { "name": "Entity ID", "type": 5 }, { "name": "Target Entity ID", "type": 5 }, { "name": "Animation ID", "type": 5 },
           { "name": "Wait For Completion", "type": 0 } ] },
@@ -200,6 +201,9 @@ public static partial class MapPortChecks
         { "name": "IF Damage Type", "index": 23, "args": [
           { "name": "Result Condition Group", "type": 3 }, { "name": "Target Entity ID", "type": 2 },
           { "name": "Attacker Entity ID", "type": 2 }, { "name": "Damage Type", "type": 0 } ] },
+        { "name": "IF Event Value", "index": 12, "args": [
+          { "name": "Result Condition Group", "type": 3 }, { "name": "Base Event Flag ID", "type": 2 }, { "name": "Number of Used Flag Bits", "type": 0 },
+          { "name": "Comparison Type", "type": 0 }, { "name": "Threshold Value", "type": 2 } ] },
         { "name": "IF Game Cycle", "index": 17, "args": [
           { "name": "Result Condition Group", "type": 3 }, { "name": "Comparison Type", "type": 0 },
           { "name": "Completed Game Cycles Threshold", "type": 0 } ] },
@@ -251,6 +255,10 @@ public static partial class MapPortChecks
           { "name": "Area ID", "type": 0 }, { "name": "Block ID", "type": 0 }, { "name": "Region ID", "type": 0 },
           { "name": "Index ID", "type": 0 }, { "name": "Initial Area Entity ID", "type": 2 },
           { "name": "Subarea Name Popup Message ID", "type": 5, "default": -1 } ] },
+        { "name": "Event Value Operation", "index": 41, "args": [
+          { "name": "Base Event Flag ID", "type": 2 }, { "name": "Number of Used Flag Bits", "type": 2 }, { "name": "Operand", "type": 5 },
+          { "name": "Base Event Flag ID (Operand)", "type": 2 }, { "name": "Number of Used Event Flag Bits (Operand)", "type": 2 },
+          { "name": "Calculation Type", "type": 3 } ] },
         { "name": "Invoke Enemy Generator", "index": 54, "args": [ { "name": "Generator Entity ID", "type": 2 } ] },
       ] },
       { "index": 2004, "instrs": [
@@ -822,17 +830,25 @@ public static partial class MapPortChecks
     private static void EventYoelLevels()
     {
         var er = Emedf.Parse(ErDefs);
-        // DS3 m40 14005740 line 18-19, shortened: Yoel dies (1062) once he has drawn out every level.
+        // DS3 m40 14005740 line 18-19, shortened: Yoel dies (1062) once he has drawn out every level; the count is the mod's.
         var script = OneEvent(14005740,
-            Ins(4, 26, (sbyte)3, (sbyte)5, (sbyte)0),     // IF remaining Yoel levels <= 0: never (5 left)
-            Ins(4, 26, (sbyte)-1, (sbyte)2, (sbyte)0));   // IF remaining > 0: always
+            Ins(4, 26, (sbyte)3, (sbyte)5, (sbyte)0),     // IF remaining Yoel levels <= 0
+            Ins(4, 26, (sbyte)-1, (sbyte)2, (sbyte)0));   // IF remaining > 0
+        script.Events[0].Instructions.AddRange([
+            Ins(4, 26, (sbyte)2, (sbyte)0, (sbyte)9),     // IF remaining == 9: never, for any count
+            Ins(2004, 60, (byte)2)]);                     // three drawn already
         var port = new EventPort(Emedf.Parse(Ds3Defs), er, [(Ds3Id, ErId)], new FlagMap());
         var converted = port.Convert(script, EMEVD.Game.Sekiro, MoveToSlot);
-        Expect(converted.Events.Count == 1 && port.YoelLevelChecks == 2, $"the event survives ({converted.Events.Count} events, {port.YoelLevelChecks} checks answered)");
+        Expect(converted.Events.Count == 1 && port.YoelLevelChecks == 3, $"the event survives ({converted.Events.Count} events, {port.YoelLevelChecks} checks converted)");
         var ins = converted.Events[0].Instructions;
-        Expect(ins[0].Bank == 3 && ins[0].ID == 17 && Arg(ins[0], "Comparison Type", er) == 3 && Arg(ins[0], "Result Condition Group", er) == 3,
-            "count <= 0 -> never, same group");
-        Expect(ins[1].Bank == 3 && ins[1].ID == 17 && Arg(ins[1], "Comparison Type", er) == 4, "count > 0 -> always");
+        bool Value(EMEVD.Instruction i, sbyte group, int comparison, long threshold) =>
+            i is { Bank: 3, ID: 12 } && Arg(i, "Result Condition Group", er) == group && Arg(i, "Base Event Flag ID", er) == EventPort.YoelDrawnFlag
+            && Arg(i, "Number of Used Flag Bits", er) == EventPort.YoelDrawnBits && Arg(i, "Comparison Type", er) == comparison && Arg(i, "Threshold Value", er) == threshold;
+        Expect(Value(ins[0], 3, 4, 5), "remaining <= 0 -> drawn >= 5, same group");
+        Expect(Value(ins[1], -1, 3, 5), "remaining > 0 -> drawn < 5");
+        Expect(ins[2] is { Bank: 3, ID: 17 } && Arg(ins[2], "Comparison Type", er) == 3 && Arg(ins[2], "Result Condition Group", er) == 2, "remaining == 9 -> never");
+        Expect(ins[3] is { Bank: 2003, ID: 41 } && Arg(ins[3], "Base Event Flag ID", er) == EventPort.YoelDrawnFlag && Arg(ins[3], "Operand", er) == 3
+               && Arg(ins[3], "Calculation Type", er) == 5, "set remaining 2 -> drawn = 3");
         // A condition that can't be answered (its count passed in) still drops its event, and the report names it.
         var dropping = OneEvent(14005999, Ins(4, 26, (sbyte)3, (sbyte)5, (sbyte)0));
         dropping.Events[0].Parameters.Add(new EMEVD.Parameter(0, 2, 0, 1));

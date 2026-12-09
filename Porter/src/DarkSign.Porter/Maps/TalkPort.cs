@@ -402,7 +402,7 @@ public sealed class TalkPort
     public sealed class Stats
     {
         public int Flags, Lines, Texts, Shops, Buttons, CommandsLeftOut, CommandsReshaped, FunctionsZeroed, EngineFlags, PoseEffects, EffectsMoved,
-            Gifts, GiftsLeftOut, MenusStoodIn;
+            Gifts, GiftsLeftOut, MenusStoodIn, YoelCounts, YoelDrawsCounted, HollowingChecks;
         public SortedDictionary<string, int> LeftOutCommands = new(StringComparer.Ordinal), ZeroedFunctions = new(StringComparer.Ordinal);
     }
 
@@ -429,7 +429,7 @@ public sealed class TalkPort
         Func<long, long?>? moveLot = null)
     {
         var stats = new Stats();
-        StandInMenus(esd, er, stats);
+        var drawOuts = StandInMenus(esd, er, stats);
         // Every expression of every group, parsed once: (the command it is an argument of, its nodes).
         var parsed = new Dictionary<long, List<(ESD.CommandCall? Command, List<Node> Nodes)>>();
         var conditions = new List<(ESD.Condition Condition, List<Node> Nodes)>();
@@ -554,6 +554,20 @@ public sealed class TalkPort
         {
             switch (n)
             {
+                case Call { Func: Lit { Value: PlayerStatus }, Args: [var s, var cmp, var v] } when Core(s) is Lit { Value: YoelStatus or HollowingStatus } st
+                    && Core(cmp) is Lit { Value: >= 0 and <= 5 } c && er.HasFunction(FlagValue):
+                    {
+                        v = Zero(v);
+                        if (st.Value == YoelStatus)
+                        {
+                            // remaining cmp v  <=>  drawn cmp' 5 - v
+                            stats.YoelCounts++;
+                            Node rest = Core(v) is Lit lv ? new Lit(EventPort.YoelLevels5 - lv.Value) : new Op(0x8E, [new Lit(EventPort.YoelLevels5), v]);
+                            return new Op(CompareOp(EventPort.Mirror((int)c.Value)), [Drawn(), rest]);
+                        }
+                        stats.HollowingChecks++;
+                        return new Op(CompareOp((int)c.Value), [new Op(0x8F, [Drawn(), new Op(0x8C, [Drawn(), new Lit(1)])]), v]);
+                    }
                 case Call { Func: Lit f } when !er.HasFunction(f.Value):
                     stats.FunctionsZeroed++;
                     var name = $"f{f.Value}";
@@ -624,6 +638,17 @@ public sealed class TalkPort
                             }
                         }
                     }
+        // Each draw Yoel makes is counted (EventPort.YoelDrawnFlag): his menu stand-in turns the counting pulse on.
+        if (drawOuts.Count > 0 && er.HasCommand(1, SetFlagCommand))
+            foreach (var state in esd.StateGroups.Values.SelectMany(g => g.Values))
+                foreach (var list in CommandLists(state))
+                    for (int n = list.Count - 1; n >= 0; n--)
+                        if (drawOuts.Contains(list[n]))
+                        {
+                            list.Insert(n + 1, new ESD.CommandCall(1, SetFlagCommand,
+                                Emit([new Op(0xA1, [new Lit(EventPort.YoelDrawPulse)])]), Emit([new Op(0xA1, [new Lit(1)])])));
+                            stats.YoelDrawsCounted++;
+                        }
         return stats;
     }
 
@@ -631,8 +656,9 @@ public sealed class TalkPort
     /// Opens DS3 menus Elden Ring lacks through the nearest one (<see cref="MenuStandIns"/>): the command becomes Elden
     /// Ring's, and the "is that menu open" checks (f59) of the same state ask for Elden Ring's menu number.
     /// </summary>
-    private static void StandInMenus(ESD esd, Vocabulary er, Stats stats)
+    private static HashSet<ESD.CommandCall> StandInMenus(ESD esd, Vocabulary er, Stats stats)
     {
+        var drawOuts = new HashSet<ESD.CommandCall>(ReferenceEqualityComparer.Instance);
         foreach (var state in esd.StateGroups.Values.SelectMany(g => g.Values))
         {
             var menus = new Dictionary<long, long>();
@@ -641,6 +667,8 @@ public sealed class TalkPort
                     if (MenuStandIns.TryGetValue((c.CommandBank, c.CommandID), out var to) && !er.HasCommand(c.CommandBank, c.CommandID)
                         && er.HasCommand(c.CommandBank, to.ErId))
                     {
+                        if ((c.CommandBank, c.CommandID) == YoelDrawOut)
+                            drawOuts.Add(c);
                         c.CommandID = to.ErId;
                         c.Arguments.Clear();
                         menus[to.Menu] = to.ErMenu;
@@ -662,7 +690,42 @@ public sealed class TalkPort
                     cond.Evaluator = Emit(nodes);
             }
         }
+        return drawOuts;
     }
+
+    /// <summary>DS3's "Draw out true strength" command (Yoel's levels), counted as it opens (<see cref="EventPort.YoelDrawnFlag"/>).</summary>
+    private static readonly (int, int) YoelDrawOut = (1, 107);
+
+    /// <summary>Talk command 1:11, set an event flag (flag, state), both games.</summary>
+    private const int SetFlagCommand = 11;
+
+    /// <summary>Talk function 45: compare a player status (status, comparison 0 == 1 != 2 &gt; 3 &lt; 4 &gt;= 5 &lt;=, value).</summary>
+    private const long PlayerStatus = 45;
+
+    /// <summary>
+    /// DS3 player status 34: Yoel's levels left to draw out. Read in a ported script as 5 - the drawn count the mod
+    /// keeps (<see cref="EventPort.YoelDrawnFlag"/>), through function 101 (a flag value over several bits).
+    /// </summary>
+    private const long YoelStatus = 34;
+
+    /// <summary>
+    /// DS3 player status 31: hollowing. Elden Ring has none; a ported script reads it as d x (d + 1) for d levels
+    /// drawn from Yoel (0, 2, 6, 12, 20): DS3 hollows a player through the Dark Sigils his levels give, and
+    /// t400150 offers each next level at hollowing 0, 2, 6 and 12 (passed in as arg[0]-arg[3]). Before this the
+    /// check went to Elden Ring's own status 31, whatever that is, so "Draw out true strength" could never show.
+    /// </summary>
+    private const long HollowingStatus = 31;
+
+    /// <summary>Talk function 101: the value of several flags read as one number (base flag, bit count), both games.</summary>
+    private const long FlagValue = 101;
+
+    private static Node Drawn() => new Call(new Lit(FlagValue), [new Lit(EventPort.YoelDrawnFlag), new Lit(EventPort.YoelDrawnBits)]);
+
+    /// <summary>The script operator for a comparison type (0 == 1 != 2 &gt; 3 &lt; 4 &gt;= 5 &lt;=).</summary>
+    private static byte CompareOp(int comparison) => comparison switch
+    {
+        0 => 0x95, 1 => 0x96, 2 => 0x94, 3 => 0x93, 4 => 0x92, _ => 0x91,
+    };
 
     /// <summary>Talk function 59: is a menu of this number open (DS3 and Elden Ring both).</summary>
     private const long MenuOpen = 59;
@@ -949,7 +1012,7 @@ public sealed class TalkPort
         // Which voice bank (talk script prefix) speaks each line: the first script that says it.
         var lineBank = new Dictionary<int, int>();
         var report = new StringBuilder("DS3 map\tDS3 talk script\tElden Ring map\tElden Ring talk script\tstate groups\tflags moved\tlines\tmenu texts\tshops\tcommands left out\tcommands reshaped\tfunctions read as 0\n");
-        int written = 0, failed = 0, poseReads = 0, effectsMoved = 0, gifts = 0, giftsLeftOut = 0, menusStoodIn = 0;
+        int written = 0, failed = 0, poseReads = 0, effectsMoved = 0, gifts = 0, giftsLeftOut = 0, menusStoodIn = 0, yoelCounts = 0, yoelDraws = 0, hollowing = 0;
         HashSet<long> poses = [];
         try
         {
@@ -1004,6 +1067,9 @@ public sealed class TalkPort
                     gifts += stats.Gifts;
                     giftsLeftOut += stats.GiftsLeftOut;
                     menusStoodIn += stats.MenusStoodIn;
+                    yoelCounts += stats.YoelCounts;
+                    yoelDraws += stats.YoelDrawsCounted;
+                    hollowing += stats.HollowingChecks;
                     poseReads += stats.PoseEffects;
                     effectsMoved += stats.EffectsMoved;
                     foreach (var line in needs.Lines.Where(l => !before.Contains(l)))
@@ -1034,7 +1100,8 @@ public sealed class TalkPort
                         + (leftOut.Count > 0 ? $"; commands left out: {string.Join(", ", leftOut.Select(kv => $"{kv.Key} x{kv.Value}"))}" : "")
                         + (zeroed.Count > 0 ? $"; functions Elden Ring lacks read as 0: {string.Join(", ", zeroed.Select(kv => $"{kv.Key} x{kv.Value}"))}" : "")
                         + $"; {poseReads} talk-pose checks read as on, {effectsMoved} speaker SpEffect checks moved to the ported effects ({Enemies.ChrEffects.SpEffectBase}+)"
-                        + $"; {gifts} gifts give their ported item lot ({giftsLeftOut} with no ported lot give nothing); {menusStoodIn} DS3 menus Elden Ring lacks open its nearest (Yoel's free level up: Elden Ring's level up)");
+                        + $"; {gifts} gifts give their ported item lot ({giftsLeftOut} with no ported lot give nothing); {menusStoodIn} DS3 menus Elden Ring lacks open its nearest (Yoel's free level up: Elden Ring's level up)"
+                        + $"; Yoel's count: {yoelCounts} reads, {yoelDraws} draws counted, {hollowing} hollowing reads");
         lines.AddRange(WriteLines(ctx, ds3, er, regulation, ds3Params, needs, lineBank));
         lines.Add(WriteShops(regulation, ds3Params, needs, items, moveFlag));
         regulation.Save(ctx.ModPath("regulation.bin"));

@@ -58,6 +58,10 @@ public static partial class MapPortChecks
       { "index": 2003, "instrs": [
         { "name": "Set Event Flag", "index": 66, "args": [
           { "name": "Target Event Flag Type", "type": 0 }, { "name": "Target Event Flag ID", "type": 2 }, { "name": "Desired Flag State", "type": 0 } ] },
+        { "name": "Event Value Operation", "index": 41, "args": [
+          { "name": "Base Event Flag ID", "type": 2 }, { "name": "Number of Used Flag Bits", "type": 2 }, { "name": "Operand", "type": 5 },
+          { "name": "Base Event Flag ID (Operand)", "type": 2 }, { "name": "Number of Used Event Flag Bits (Operand)", "type": 2 },
+          { "name": "Calculation Type", "type": 3 } ] },
         { "name": "Warp Player", "index": 14, "args": [ { "name": "Area ID", "type": 0 }, { "name": "Block ID", "type": 0 }, { "name": "Initial Area Entity ID", "type": 2 } ] } ] }
     ] }
     """;
@@ -108,7 +112,7 @@ public static partial class MapPortChecks
         uint Flag(EMEVD.Instruction i) => BitConverter.ToUInt32(i.ArgData, 4);
         Expect(line.Contains("2 of DS3's new-game events") && line.Contains($"once per save, flag {Ds3Setup.FirstDoneFlag + 1}"), line);
         var starts = common.Events[0].Instructions.Select(i => BitConverter.ToUInt32(i.ArgData, 4)).ToList();
-        Expect(starts.SequenceEqual(new[] { Ds3Setup.FirstEventId, Ds3Setup.FirstEventId + 1, Ds3Setup.FirstRuleEventId }), "event 0 starts each once: " + string.Join(",", starts));
+        Expect(starts.SequenceEqual(new[] { Ds3Setup.FirstEventId, Ds3Setup.FirstEventId + 1, Ds3Setup.FirstRuleEventId, Ds3Setup.YoelCountEventId }), "event 0 starts each once: " + string.Join(",", starts));
         // Engine flag 131 (Firelink kindled): on once DS3's Firelink bonfire flags are, under the maps' numbers.
         var rule = common.Events.Single(e => e.ID == Ds3Setup.FirstRuleEventId).Instructions;
         Expect(line.Contains("engine flags: 131 on once 14000000 or 14000101"), line);
@@ -123,6 +127,15 @@ public static partial class MapPortChecks
         Expect(setup.Instructions[2] is { Bank: 1001, ID: 0 }, "DS3's own-flag guard is a no-op");
         Expect(setup.Instructions[3] is { Bank: 2003, ID: 66 } && Flag(setup.Instructions[3]) == flags.Flags[50006020] && setup.Instructions[3].ArgData[8] == 1,
             "50006020 is set on, under the maps' number for it");
+        Expect(setup.Instructions[4] is { Bank: 2003, ID: 41 } && BitConverter.ToUInt32(setup.Instructions[4].ArgData, 0) == EventPort.YoelDrawnFlag
+               && BitConverter.ToInt32(setup.Instructions[4].ArgData, 8) == 0 && (sbyte)setup.Instructions[4].ArgData[20] == 5,
+            "DS3's 'Yoel has 5 levels left' assigns 0 drawn to the mod's saved count");
+        var count = common.Events.Single(e => e.ID == Ds3Setup.YoelCountEventId).Instructions;
+        Expect(count.Count == 4 && count[0] is { Bank: 3, ID: 0 } && Flag(count[0]) == EventPort.YoelDrawPulse && count[0].ArgData[0] == 0
+               && count[1] is { Bank: 2003, ID: 31 } && BitConverter.ToUInt32(count[1].ArgData, 0) == EventPort.YoelDrawnFlag
+               && count[2] is { Bank: 2003, ID: 66 } && Flag(count[2]) == EventPort.YoelDrawPulse && count[2].ArgData[8] == 0 && count[3] is { Bank: 1000, ID: 4 },
+            "Yoel's draws: wait for the talk pulse, add one (to 5 at most), turn the pulse off, start again");
+        Expect(Preflight(EventPort.YoelDrawnFlag) == "saved" && Preflight(EventPort.YoelDrawPulse) == "saved", "Yoel's count is in the saved range");
         Expect(setup.Instructions.Count == once.Instructions.Count + 2 && setup.Instructions[6] is { Bank: 1000, ID: 7 } && setup.Instructions[6].ArgData[0] == 1,
             "line for line, so skips still land where DS3's do");
         Expect(Preflight(Ds3Setup.FirstDoneFlag) == "saved" && Preflight(Ds3Setup.FirstDoneFlag + Ds3Setup.MaxEvents - 1) == "saved",

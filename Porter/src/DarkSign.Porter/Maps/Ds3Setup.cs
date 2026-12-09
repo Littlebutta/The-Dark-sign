@@ -182,8 +182,21 @@ public static class Ds3Setup
             done.Add($"{flag} on once {string.Join(" or ", sources)} is on (event {id})");
             id++;
         }
+        // Yoel's draws: his talk script turns the pulse on as he draws out a level (TalkPort); add one, turn it off.
+        var count = new EMEVD.Event(YoelCountEventId, EMEVD.Event.RestBehaviorType.Default);
+        count.Instructions.AddRange([
+            RunEvents.Make(3, 0, (sbyte)0, (byte)1, (byte)0, EventPort.YoelDrawPulse),                           // IF Event Flag (MAIN, on)
+            RunEvents.Make(2003, 31, EventPort.YoelDrawnFlag, EventPort.YoelDrawnBits, (uint)EventPort.YoelLevels5), // Increment Event Value (max 5)
+            RunEvents.Make(2003, 66, (byte)0, EventPort.YoelDrawPulse, (byte)0),                                  // Set Event Flag (off)
+            RunEvents.Make(1000, 4, (byte)1)]);                                                                   // END (restart)
+        common.Events.Add(count);
+        constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, YoelCountEventId, 0u));
+        done.Add($"Yoel's levels drawn counted in {EventPort.YoelDrawnFlag}+{EventPort.YoelDrawnBits} bits (event {YoelCountEventId})");
         return $"engine flags: {string.Join(", ", done)}";
     }
+
+    /// <summary>The event that counts Yoel's draws (<see cref="EventPort.YoelDrawnFlag"/>); last of the rule events' ten.</summary>
+    public const uint YoelCountEventId = FirstRuleEventId + 9;
 
     private static bool IsOurs(long id) => id >= FirstEventId && id < FirstEventId + MaxEvents;
 

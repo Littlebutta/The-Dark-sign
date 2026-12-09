@@ -1031,6 +1031,8 @@ public sealed class EventPort
             return SoloCondition(ins, parameterized);
         if (ins.Bank == 4 && ins.ID == YoelLevelsCondition)
             return YoelLevels(ins, parameterized);
+        if (ins.Bank == 2004 && ins.ID == YoelLevelsSet)
+            return SetYoelLevels(ins, parameterized);
         if (SoloFlagCheck(ins, parameterized) is { } soloFlag)
             return (soloFlag, null);
         if (ins.Bank == 4 && ins.ID == 5 && PlayerPose(ins, paramBytes) is { } held)
@@ -1435,21 +1437,35 @@ public sealed class EventPort
     /// <summary>DS3's 4[26] "IF Player Remaining Yoel Level Count" (Result Condition Group, Comparison Type, Target Level Count).</summary>
     public const int YoelLevelsCondition = 26;
 
-    /// <summary>
-    /// The levels Yoel of Londor has left to "draw out" in a ported world: all five, always. DS3 keeps the count in
-    /// the player's own data (2004[60] "Set Character Remaining Yoel Levels" sets it, Yoel's menu spends it); Elden
-    /// Ring has neither, so the setter is a no-op (<see cref="Ds3Setup"/>) and the menu opens Elden Ring's level up.
-    /// <para>
-    /// Elden Ring also has no form of the condition, and a condition without one drops its whole event. DS3's
-    /// Firelink events for Yoel (m40 14005740: puts him in Firelink, 1061, and makes him talkable, 1075; "count &lt;=
-    /// 0" is when he dies) and Yuria (14005520) both ask it, so both were dropped and neither ever stood ready to talk
-    /// (1.0.931 playtest: "I can't talk to the guy who can give 5 levels"). Each check now gets the answer for a full
-    /// count (<see cref="Constant"/>).
-    /// </para>
-    /// </summary>
+    /// <summary>DS3's 2004[60] "Set Character Remaining Yoel Levels" (Level Count).</summary>
+    public const int YoelLevelsSet = 60;
+
+    /// <summary>The levels Yoel of Londor gives in all (DS3's new-game event 700 sets the count to 5).</summary>
     public const int YoelLevels5 = 5;
 
-    /// <summary>How many "Remaining Yoel Level Count" checks got their fixed answer.</summary>
+    /// <summary>
+    /// The levels Yoel of Londor has drawn out, kept in the mod's own saved flags as a 3-bit event value (0 to 5;
+    /// a save from before this reads 0, a full count). DS3 keeps "remaining levels" in the player's own data:
+    /// 2004[60] sets it, Yoel's "Draw out true strength" menu (1:107) spends one, events ask it with 4[26] and his
+    /// talk script with f45(34, ...). Elden Ring has none of that.
+    /// <para>
+    /// Up to #432 the setter did nothing and every check answered for a full count, so his Firelink event
+    /// (m40 14005740) survived and he stood ready to talk, but "count &lt;= 0", when he dies and Yuria (14005520) takes
+    /// his place, could never come. Now: 2004[60] n assigns 5 - n drawn, 4[26] "remaining cmp t" asks the value as
+    /// "drawn cmp' 5 - t" (3[12], the comparison turned round), the talk script asks the same value
+    /// (<see cref="TalkPort"/>, f101) and counts each draw by turning <see cref="YoelDrawPulse"/> on, which
+    /// <see cref="Ds3Setup"/>'s event adds to the value.
+    /// </para>
+    /// </summary>
+    public const uint YoelDrawnFlag = RunEvents.FlagBlock + 160, YoelDrawnBits = 3;
+
+    /// <summary>Turned on by Yoel's talk script as he draws out a level; the counting event adds one and turns it off.</summary>
+    public const uint YoelDrawPulse = RunEvents.FlagBlock + 163;
+
+    /// <summary>A comparison seen from the other side: left cmp right == right cmp' left (0 ==, 1 !=, 2 &gt;, 3 &lt;, 4 &gt;=, 5 &lt;=).</summary>
+    public static int Mirror(int comparison) => comparison switch { 2 => 3, 3 => 2, 4 => 5, 5 => 4, _ => comparison };
+
+    /// <summary>How many "Remaining Yoel Level Count" checks became checks of the drawn count.</summary>
     public int YoelLevelChecks { get; private set; }
 
     private (EMEVD.Instruction?, Mapping?) YoelLevels(EMEVD.Instruction ins, bool parameterized)
@@ -1457,10 +1473,43 @@ public sealed class EventPort
         if (parameterized || _ds3.Get(ins.Bank, ins.ID) is not { } from || from.Args.Count < 3)
             return (null, null);
         long Value(int i) => Emedf.Read(ins.ArgData, from.Args[i]);
-        var line = Constant((sbyte)Value(0), Compare(YoelLevels5, (int)Value(1), Value(2)));
+        var (group, comparison, target) = ((sbyte)Value(0), (int)Value(1), Value(2));
+        // remaining cmp target  <=>  5 - drawn cmp target  <=>  drawn cmp' 5 - target
+        long threshold = YoelLevels5 - target;
+        EMEVD.Instruction? line;
+        if (threshold is >= 0 and <= YoelLevels5 && _er.Get(3, 12) is { Args.Count: >= 5 } value)
+        {
+            var data = Emedf.Defaults(value);
+            Emedf.Write(data, value.Args[0], group);
+            Emedf.Write(data, value.Args[1], YoelDrawnFlag);
+            Emedf.Write(data, value.Args[2], YoelDrawnBits);
+            Emedf.Write(data, value.Args[3], Mirror(comparison));
+            Emedf.Write(data, value.Args[4], threshold);
+            line = new EMEVD.Instruction(3, 12, data);
+        }
+        else
+        {
+            // A target outside 0-5 answers the same for every count: settle it on the full one.
+            line = Constant(group, Compare(YoelLevels5, comparison, target));
+        }
         if (line is not null)
             YoelLevelChecks++;
         return (line, null);
+    }
+
+    private (EMEVD.Instruction?, Mapping?) SetYoelLevels(EMEVD.Instruction ins, bool parameterized)
+    {
+        if (parameterized || _ds3.Get(ins.Bank, ins.ID) is not { Args.Count: >= 1 } from || _er.Get(2003, 41) is not { Args.Count: >= 6 } op)
+            return (NoOp(), null);
+        long drawn = Math.Clamp(YoelLevels5 - Emedf.Read(ins.ArgData, from.Args[0]), 0, YoelLevels5);
+        var data = Emedf.Defaults(op);
+        Emedf.Write(data, op.Args[0], YoelDrawnFlag);
+        Emedf.Write(data, op.Args[1], YoelDrawnBits);
+        Emedf.Write(data, op.Args[2], drawn);
+        Emedf.Write(data, op.Args[3], 0);
+        Emedf.Write(data, op.Args[4], 0);
+        Emedf.Write(data, op.Args[5], 5); // assign
+        return (new EMEVD.Instruction(2003, 41, data), null);
     }
 
     /// <summary>How many friendly phantoms a ported world has: none (Elden Ring's co-op is not DS3's summon signs).</summary>

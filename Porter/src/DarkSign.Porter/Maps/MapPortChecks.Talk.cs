@@ -12,6 +12,7 @@ public static partial class MapPortChecks
         yield return ("talk: a named line brings the rows of its speech that follow it (12000000 -> 12000001...), up to the first gap", TalkChains);
         yield return ("talk: a DS3 line with a blank text is a voice with no subtitle and is kept (1.0.739: Judicator Argo's cry, 314 lines left out)", TalkWordlessLines);
         yield return ("talk: a gift (1:104) gives its ported item lot, through state group arguments too; no ported lot gives nothing; Yoel's free level up (1:107) opens Elden Ring's level up (1:31, menu 10)", TalkGiftsAndMenus);
+        yield return ("talk: Yoel's levels left (f45 status 34) read the mod's drawn count (f101), hollowing (31) is d x (d+1), and each draw turns the counting pulse on", TalkYoelCount);
         yield return ("talk: F1 'Show every DS3 person' shows one version of each person with a talk script, on their map", PeopleShowAllCheck);
         yield return ("talk: each converted script has a prefix (voice bank vc900-vc998) of its own, never Elden Ring's vc999; speech is halved to 22 kHz", TalkVoices);
     }
@@ -58,6 +59,45 @@ public static partial class MapPortChecks
         var old = Script();
         TalkPort.Convert(old, vocabulary, f => f, _ => true, new TalkPort.Needs());
         Expect(!old.StateGroups[0x7FFFFFFF][0].EntryCommands.Any(c => c.CommandID == 104), "with no lot table, gifts are left out as before");
+    }
+
+    private static void TalkYoelCount()
+    {
+        static TalkPort.Node L(long v) => new TalkPort.Lit(v);
+        static TalkPort.Node F(long f, params TalkPort.Node[] args) => new TalkPort.Call(L(f), args.ToList());
+        static byte[] Cond(TalkPort.Node n) => TalkPort.Emit([new TalkPort.Op(0xA1, [n])]);
+        // Elden Ring's vocabulary: 1:11 (set flag), 5:19 (menu entry if), 1:31 (level up), f45, f59, f101.
+        var er = new ESD(true, 3) { StateGroups = new() { [1] = new() { [0] = new ESD.State() } } };
+        er.StateGroups[1][0].EntryCommands.Add(new ESD.CommandCall(1, 11, TalkInt(5), TalkInt(1)));
+        er.StateGroups[1][0].EntryCommands.Add(new ESD.CommandCall(5, 19, TalkInt(1), TalkInt(3), TalkInt(-1)));
+        er.StateGroups[1][0].EntryCommands.Add(new ESD.CommandCall(1, 31));
+        er.StateGroups[1][0].Conditions.Add(new ESD.Condition(0, Cond(new TalkPort.Op(0x98, [F(45, L(8), L(2), L(0)), new TalkPort.Op(0x98, [F(59, L(10), L(0)), F(101, L(5), L(3))])]))));
+        var vocabulary = new TalkPort.Vocabulary();
+        vocabulary.Add(er);
+        // t400150, shortened: group 0x7FFFFFEE state 1 draws (1:107) and, once menu 17 is shut, asks "levels left != 5";
+        // group 0x7FFFFFEF state 11 offers the draw at "levels left == 4 and hollowing >= arg[1]".
+        var esd = new ESD(false, 1) { StateGroups = new() { [0x7FFFFFEE] = new() { [1] = new ESD.State(), [3] = new ESD.State() }, [0x7FFFFFEF] = new() { [11] = new ESD.State() } } };
+        esd.StateGroups[0x7FFFFFEE][1].EntryCommands.Add(new ESD.CommandCall(1, 107));
+        esd.StateGroups[0x7FFFFFEE][1].Conditions.Add(new ESD.Condition(3, Cond(new TalkPort.Op(0x95, [F(59, L(17), L(0)), L(0)]))));
+        esd.StateGroups[0x7FFFFFEE][3].Conditions.Add(new ESD.Condition(4, Cond(new TalkPort.Op(0x95, [F(45, L(34), L(1), L(5)), L(1)]))));
+        esd.StateGroups[0x7FFFFFEF][11].EntryCommands.Add(new ESD.CommandCall(5, 19,
+            Cond(new TalkPort.Op(0x98, [new TalkPort.Op(0x95, [F(45, L(34), L(0), L(4)), L(1)]), new TalkPort.Op(0x95, [F(45, L(31), L(4), new TalkPort.Op(0xB8, [L(1)])), L(1)])])),
+            TalkInt(3), TalkInt(-1)));
+        var stats = TalkPort.Convert(esd, vocabulary, f => f + 1_000_000_000, _ => true, new TalkPort.Needs());
+        var draw = esd.StateGroups[0x7FFFFFEE][1].EntryCommands;
+        Expect(draw is [{ CommandID: 31 }, { CommandBank: 1, CommandID: 11 }] && stats.YoelDrawsCounted == 1, $"the draw opens the level up, then turns the pulse on ({draw.Count} commands)");
+        long Literal(byte[] arg) => TalkPort.Parse(arg).SelectMany(Walk).OfType<TalkPort.Lit>().First().Value;
+        Expect(Literal(draw[1].Arguments[0]) == EventPort.YoelDrawPulse && Literal(draw[1].Arguments[1]) == 1, "the pulse flag is the mod's own, not moved like a DS3 flag");
+        var left = TalkPort.Parse(esd.StateGroups[0x7FFFFFEE][3].Conditions[0].Evaluator).SelectMany(Walk).ToList();
+        Expect(!left.OfType<TalkPort.Call>().Any(c => c.Func is TalkPort.Lit { Value: 45 })
+               && left.OfType<TalkPort.Call>().Any(c => c.Func is TalkPort.Lit { Value: 101 } && c.Args is [TalkPort.Lit { Value: var b }, TalkPort.Lit { Value: 3 }] && b == EventPort.YoelDrawnFlag)
+               && left.OfType<TalkPort.Op>().Any(o => o.Code == 0x96 && o.Kids is [TalkPort.Call, TalkPort.Lit { Value: 0 }]),
+            "levels left != 5 -> drawn != 0, read off the unmoved count flags");
+        var offer = TalkPort.Parse(esd.StateGroups[0x7FFFFFEF][11].EntryCommands[0].Arguments[0]).SelectMany(Walk).ToList();
+        Expect(offer.OfType<TalkPort.Op>().Any(o => o.Code == 0x95 && o.Kids is [TalkPort.Call, TalkPort.Lit { Value: 1 }])
+               && offer.OfType<TalkPort.Op>().Any(o => o.Code == 0x92 && o.Kids[0] is TalkPort.Op { Code: 0x8F } && o.Kids[1] is TalkPort.Op { Code: 0xB8 }),
+            "levels left == 4 -> drawn == 1; hollowing >= arg[1] -> d x (d+1) >= arg[1]");
+        Expect(stats.YoelCounts == 2 && stats.HollowingChecks == 1, $"{stats.YoelCounts} count reads, {stats.HollowingChecks} hollowing read");
     }
 
     private static void PeopleShowAllCheck()
