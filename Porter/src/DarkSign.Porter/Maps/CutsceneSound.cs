@@ -163,7 +163,7 @@ public sealed class CutsceneSound
                         plan.Effects++;
                     return false;
                 });
-        if (plan.Main == 0 && CutscenePort.IdOf(mqb.Name) is { } ds3Id)
+        if (CutscenePort.IdOf(mqb.Name) is { } ds3Id)
             AddMainAudio(mqb, plan, ds3Id, known);
         return plan;
     }
@@ -173,15 +173,30 @@ public sealed class CutsceneSound
     /// it in DS3's event files as p&lt;cutscene ID * 10 + n&gt;, which DS3 plays by itself. Elden Ring only plays what
     /// the timeline names, so each such sound (n 0-9, not played by the timeline) gets an event at the start of cut n
     /// (cut n - 1 when the numbers start at 1; the last cut when there are fewer cuts). Its fields copy the cut's first event.
+    /// <para>The same holds when the timeline names some of them: Friede's intro s45_00_0000 names p450000002/003 and
+    /// her phase-2 cutscene s45_00_0010 names p450000102-105, while fdp_rm45 also has p450000001 and p450000101, the
+    /// first cut's audio, which DS3 plays by itself. Up to 1.0.985 those were added only when the timeline named none, so
+    /// both cutscenes began without their score and ambience, which came in only at the cuts the timeline names ("sounds
+    /// that cut in as soon as father ariandel looks up", Devin 2026-12-08). A cut that already plays main audio gets no
+    /// second track.</para>
     /// </summary>
     public static void AddMainAudio(MQB mqb, Plan plan, int ds3Id, Func<string, bool> known)
     {
         if (mqb.Cuts.Count == 0)
             return;
-        var numbers = Enumerable.Range(0, 10).Where(n => known($"p{ds3Id * 10L + n:D9}") && !plan.Sounds.ContainsKey($"p{ds3Id * 10L + n:D9}")).ToList();
+        string Name(int n) => $"p{ds3Id * 10L + n:D9}";
+        var all = Enumerable.Range(0, 10).Where(n => known(Name(n))).ToList();
+        var numbers = all.Where(n => !plan.Sounds.ContainsKey(Name(n))).ToList();
         if (numbers.Count == 0)
             return;
-        int first = numbers[0] == 0 ? 0 : 1;
+        int first = all[0] == 0 ? 0 : 1;
+        var mainIds = Enumerable.Range(0, 10).Where(n => plan.Sounds.ContainsKey(Name(n))).Select(n => (long)plan.Sounds[Name(n)]).ToHashSet();
+        bool PlaysMain(MQB.Cut c) => c.Timelines.SelectMany(t => t.Events).Any(e => e.ResourceIndex >= 0 && e.ResourceIndex < mqb.Resources.Count
+            && mqb.Resources[e.ResourceIndex].Unk48 is KindSound or KindCutsceneSe
+            && Number(Param(e.Parameters, "seType")) == SeTypeCutscene && Number(Param(e.Parameters, "seId")) is { } id && mainIds.Contains(id));
+        numbers = numbers.Where(n => !PlaysMain(mqb.Cuts[Math.Clamp(n - first, 0, mqb.Cuts.Count - 1)])).ToList();
+        if (numbers.Count == 0)
+            return;
         int resource = mqb.Resources.FindIndex(r => r.Unk48 == KindSound && r.Name.Contains("カットシーン", StringComparison.Ordinal));
         if (resource < 0)
         {

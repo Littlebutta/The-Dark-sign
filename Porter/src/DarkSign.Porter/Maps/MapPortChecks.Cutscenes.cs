@@ -222,6 +222,17 @@ public static partial class MapPortChecks
         var namedPlan = CutsceneSound.Prepare(named, "s45_01_0000", 9, known.Contains, _ => null);
         Expect(namedPlan.Auto == 0 && namedPlan.Main == 1 && named.Cuts[0].Timelines.Count == 1, "no main audio added when the timeline has its own");
 
+        // Friede's cutscenes: the timeline names p...2 on cut 1 but not p...1, the first cut's audio DS3 plays by itself.
+        var mixed = new MQB { Version = MQB.MQBVersion.DarkSouls3, Name = "s40_00_0000", Framerate = 30, ResourceDirectory = "", Resources = [], Cuts = [] };
+        mixed.Resources.Add(new MQB.Resource { Name = "カットシーンSE", ParentIndex = -1, Unk48 = 138 });
+        foreach (var name in new[] { "cut0010", "cut0020" })
+            mixed.Cuts.Add(new MQB.Cut { Name = name, Duration = 100, Timelines = [new MQB.Timeline()] });
+        mixed.Cuts[1].Timelines[0].Events.Add(new MQB.Event { ResourceIndex = 0, Duration = 100, Parameters = [P("seType", MQB.Parameter.DataType.UInt, 4u), P("seId", MQB.Parameter.DataType.Int, 400000002)] });
+        var mixedPlan = CutsceneSound.Prepare(mixed, "s45_01_0000", 9, known.Contains, _ => null);
+        Expect(mixedPlan.Auto == 1 && mixedPlan.Main == 2 && mixed.Cuts[0].Timelines.Count == 2 && mixed.Cuts[1].Timelines.Count == 1
+               && (int)mixed.Cuts[0].Timelines[1].Events[0].Parameters[1].Value == mixedPlan.Sounds["p400000001"],
+            $"the first cut's unnamed audio is added beside the named ones: {mixedPlan}");
+
         // Strip: a sound the bank couldn't build loses its events; the others stay.
         var bnd = new BND4();
         bnd.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 0, "s45_01_0000.mqb", mqb.Write()));
