@@ -59,9 +59,9 @@ public sealed class RunRequest
             text = File.ReadAllText(path);
             File.Delete(path);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return null; // the game is still writing it; the next look takes it
+            return null; // the game is still writing it (or holds it open); the next look takes it
         }
         return Parse(text);
     }
