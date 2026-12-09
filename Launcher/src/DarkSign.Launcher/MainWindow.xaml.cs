@@ -332,6 +332,15 @@ public partial class MainWindow : Window
     /// changed since (a full build can take over an hour). Without built content it falls back to the normal PLAY path.</param>
     private async Task PlayEldenRingAsync(bool rebuild, bool launch, bool rescue = false, bool skipBuild = false)
     {
+        // A new character's answer to the in-game run-mode prompt (RunRequest) sets this profile's world before launch.
+        bool answered = false;
+        if (launch && !rescue && RunRequest.Take(Root) is { } request)
+        {
+            var line = request.ApplyTo(_settings.GetActiveProfile());
+            _log.Write("Run mode: " + line);
+            SetStatus(line);
+            answered = true;
+        }
         SaveSettings();
         LaunchPlan plan;
         try
@@ -394,17 +403,22 @@ public partial class MainWindow : Window
             SaveIsolation.EnsureSaveDirectory(Root, _settings.GetActiveProfile().Name, GameId.EldenRing);
             var dlls = new List<string> { setup.WriteDll(SaveIsolation.RedirectDllName, RedirectDll.Bytes) };
             var env = new Dictionary<string, string> { [ModRuntime.ModDirVariable] = setup.ModDir };
-            var testMenuNeeded = ModRuntime.NeedsMusicDll(setup.ModDir);
-            if ((_settings.TestMenu || testMenuNeeded) && TestMenuDll.Bytes is not null)
+            // The DLL is always loaded: it plays DS3's music and shows run mode's new-game prompt (TestMenu runmode.h),
+            // which players need without the F1 menu. With the test menu off, F1 and the hotkeys do nothing.
+            if (TestMenuDll.Bytes is not null)
             {
                 dlls.Add(setup.WriteDll(EldenRingSetup.TestMenuDllName, TestMenuDll.Bytes));
                 env[EldenRingSetup.ItemsVariable] = setup.ItemsFile;
                 if (!_settings.TestMenu)
                 {
-                    // Loaded only for DS3's music: no menu, no hotkeys.
-                    env[ModRuntime.NoOverlayVariable] = "1";
+                    env[ModRuntime.MenuOffVariable] = "1";
                     env[ModRuntime.NoHotkeysVariable] = "1";
                 }
+                env[RunRequest.RequestVariable] = RunRequest.PathFor(Root);
+                env[RunRequest.WorldVariable] = RandomizerCoop.ActiveWorld(_settings.GetActiveProfile()) is { } active
+                    ? RandomizerCoop.Encode(active.Settings) : "";
+                if (answered)
+                    env[RunRequest.MarkVariable] = "1";
             }
             string? seamless = null;
             if (coop)
@@ -433,6 +447,8 @@ public partial class MainWindow : Window
             foreach (var (key, value) in env)
                 _log.Write($"  env {key}={value}");
             Process.Start(info);
+            if (!rescue)
+                _ = WatchForRunRequestAsync();
             SetStatus(rescue
                 ? "Launched Elden Ring in rescue mode: the DS3 maps are hidden for this launch. Load the stuck character, press Ctrl+Shift+F2 " +
                   "(Leave DS3 run), quit, then press PLAY as usual to put the maps back."
@@ -689,6 +705,49 @@ public partial class MainWindow : Window
             MessageBox.Show(this, $"The randomizer failed. The last lines were:\n\n{tail}\n\nFull log: {log}",
                 "Randomizer failed", MessageBoxButton.OK, MessageBoxImage.Error);
         return ok;
+    }
+
+    private bool _watchingRunRequest;
+
+    /// <summary>
+    /// While the game runs, waits for an answer to the in-game run-mode prompt. Once the game has closed with one
+    /// waiting (the player pressed "Restart now" or quit), it starts the game again: PLAY takes the answer, makes the
+    /// world in seconds (no rebuild) and launches it with the same save.
+    /// </summary>
+    private async Task WatchForRunRequestAsync()
+    {
+        if (_watchingRunRequest)
+            return;
+        _watchingRunRequest = true;
+        try
+        {
+            var path = RunRequest.PathFor(Root);
+            bool seen = false;
+            for (int idle = 0; idle < 60; )
+            {
+                await Task.Delay(2000);
+                bool running = Process.GetProcessesByName("eldenring").Length > 0;
+                seen |= running;
+                if (running)
+                {
+                    idle = 0;
+                    continue;
+                }
+                if (File.Exists(path))
+                {
+                    _log.Write("Run mode: the game closed with an answer from the new-game prompt; starting it again in that world.");
+                    _watchingRunRequest = false;
+                    await PlayEldenRingAsync(rebuild: false, launch: true, skipBuild: true);
+                    return;
+                }
+                // me3 takes a moment to start the game; once it has run and closed with no answer, stop watching.
+                idle += seen ? 30 : 1;
+            }
+        }
+        finally
+        {
+            _watchingRunRequest = false;
+        }
     }
 
     /// <summary>

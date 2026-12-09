@@ -10,6 +10,9 @@ public static class ModRuntime
     /// <summary>Game variable: the test menu DLL doesn't hook DirectX 12 (no overlay), hotkeys only.</summary>
     public const string NoOverlayVariable = "DKSIGN_NO_OVERLAY";
 
+    /// <summary>Game variable: the test menu is off (F1 does nothing); the overlay stays for run mode's new-game prompt.</summary>
+    public const string MenuOffVariable = "DKSIGN_MENU_OFF";
+
     /// <summary>Game variable: no hotkeys (the DLL is loaded only for another job and the test menu is off).</summary>
     public const string NoHotkeysVariable = "DKSIGN_NO_HOTKEYS";
 

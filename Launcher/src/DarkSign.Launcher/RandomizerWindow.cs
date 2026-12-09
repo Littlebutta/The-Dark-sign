@@ -72,7 +72,7 @@ internal static class RandomizerWindow
             Text = "Every seed is checked before it is used: the game can always be finished. Each profile keeps its own " +
                 "world, made in seconds on top of the built content: a new seed or a new character never needs a rebuild. " +
                 "Enemies, bosses and items are changed in the game; fog walls and key items stay where they are until " +
-                "their stage is done.",
+                "their stage is done. A new character is also asked in game when it first loads in.",
             TextWrapping = TextWrapping.Wrap, MaxWidth = 420, Opacity = 0.8, Margin = new Thickness(0, 4, 0, 8),
         });
         var coopTitle = new TextBlock { Text = "Playing with friends (Seamless Co-op)", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 0) };
