@@ -22,16 +22,25 @@ namespace DarkSign.Porter.Maps;
 public static class BossRushMenu
 {
     /// <summary>
-    /// The five requests: DS3, Elden Ring, both, end, next boss. Saved range (0-999 of the run's block): the DLL clears
+    /// The six requests: DS3, Elden Ring, both, end, next boss, trade. Saved range (0-999 of the run's block): the DLL clears
     /// them. "Next boss" is how a round ends (Devin, 2026-12-09: "a smooth way to transition between rounds ... sitting
-    /// at a grace or bonfire"): after a win the DLL waits at the room until the player rests and picks it.
+    /// at a grace or bonfire"): after a win the DLL waits at the room until the player rests and picks it. "Trade" opens
+    /// the DLL's shop (wave survival's, lent out) under the Fire Keeper's or Melina's name between bosses (Devin,
+    /// 2026-12-09: "have the Fire Keeper and the Elden Ring alt act as the shopkeeper in these modes").
     /// </summary>
     public static uint RequestFlag(int choice) => RunEvents.FlagBlock + 170 + (uint)choice;
-    public const int Choices = 5;
+    /// <summary>
+    /// "Trade" says who sells (Devin, 2026-12-09: "ds3 items/equipment are only from the Fire Keeper and vice versa"):
+    /// at a Site of Grace it is Melina (Elden Ring wares, <see cref="RequestFlag"/>(5)); at a DS3 bonfire or the Fire
+    /// Keeper it is the Fire Keeper (DS3 wares, this flag).
+    /// </summary>
+    public static uint FireKeeperTradeFlag => RequestFlag(Choices);
+    static uint FlagFor(int choice, bool fireKeeper) => choice == Choices - 1 && fireKeeper ? FireKeeperTradeFlag : RequestFlag(choice);
+    public const int Choices = 6;
 
     public static readonly string[] Texts =
         ["Boss rush: Dark Souls III bosses", "Boss rush: Elden Ring bosses", "Boss rush: both games' bosses", "End the boss rush",
-         "Boss rush: next boss"];
+         "Boss rush: next boss", "Boss rush: trade (weapons, reforge, level up)"];
     public static string Marker => Texts[0];
 
     /// <summary>The grace script copy is written into the common talk binder (archive path).</summary>
@@ -41,7 +50,7 @@ public static class BossRushMenu
     /// Adds the four entries to the script's main menu: each sets its request flag and leaves the menu. Returns the
     /// entry numbers used. Throws when the script has no menu this can edit.
     /// </summary>
-    public static List<int> AddTo(ESD esd, int textBase)
+    public static List<int> AddTo(ESD esd, int textBase, bool fireKeeper = false)
     {
         var menu = RoundtableKeeper.FindMenu(esd) ?? throw new InvalidDataException("no menu with a Leave entry (99) and a pick on function 23");
         var free = Enumerable.Range(61, 37).Where(n => !menu.UsedEntries.Contains(n)).Take(Choices).ToList();
@@ -57,7 +66,7 @@ public static class BossRushMenu
         var branches = new List<ESD.Condition>();
         for (int i = 0; i < Choices; i++)
         {
-            group[state + i] = Goto(menu.Leave, SetFlag(RequestFlag(i)));
+            group[state + i] = Goto(menu.Leave, SetFlag(FlagFor(i, fireKeeper)));
             entries.Add(Add(free[i], textBase + i));
             // "function 23 == entry", calling the function itself (first, so the script's own stored pick is untouched).
             branches.Add(new ESD.Condition(state + i, End(new Op(0x95, [new Call(new Lit(23), []), new Lit(free[i])]))));
@@ -167,7 +176,7 @@ public static class BossRushMenu
                 notes.Add($"{ItemText.Leaf(file.Name)} already has the entries");
                 continue;
             }
-            var used = AddTo(esd, textBase);
+            var used = AddTo(esd, textBase, fireKeeper: true);
             file.Bytes = esd.Write();
             changed = true;
             notes.Add($"{ItemText.Leaf(file.Name)} entries {string.Join(", ", used)}");

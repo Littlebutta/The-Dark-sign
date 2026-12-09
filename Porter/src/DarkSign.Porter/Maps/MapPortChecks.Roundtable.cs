@@ -10,7 +10,7 @@ public static partial class MapPortChecks
         yield return ("roundtable fire keeper: her DS3 menu gets Travel to Lothric (start request), Travel to a bonfire (lit bonfires only) and Wave survival before Leave", RoundtableMenu);
         yield return ("roundtable fire keeper: a script without a Leave entry is refused (she isn't placed)", RoundtableNoMenu);
         yield return ("roundtable fire keeper: she stands ahead of the return point facing it, as a copy of a Roundtable person with her rows", RoundtablePlace);
-        yield return ("boss rush menus: five entries (DS3, ER, both, end, next boss) before Leave (free numbers, own text run), each sets its request flag and leaves", BossRushMenuEntries);
+        yield return ("boss rush menus: six entries (DS3, ER, both, end, next boss, trade) before Leave (free numbers, own text run), each sets its request flag and leaves", BossRushMenuEntries);
     }
 
     private static void BossRushMenuEntries()
@@ -18,11 +18,11 @@ public static partial class MapPortChecks
         var esd = KeeperMenu();
         var used = BossRushMenu.AddTo(esd, 700);
         esd = ESD.Read(esd.Write());
-        Expect(used.SequenceEqual([61, 62, 63, 64, 65]), $"free entries: {string.Join(",", used)}");
+        Expect(used.SequenceEqual([61, 62, 63, 64, 65, 66]), $"free entries: {string.Join(",", used)}");
         var g = esd.StateGroups[0x7FFFFFE6];
         string Hex(byte[] b) => System.Convert.ToHexString(b);
         var order = g[1].EntryCommands.Where(c => c.CommandBank == 1 && c.CommandID == 19).Select(c => Hex(c.Arguments[0])).ToList();
-        Expect(order.IndexOf(Hex(Num(65))) == order.IndexOf(Hex(Num(BonfireTravel.BackEntry))) - 1 && order.IndexOf(Hex(Num(61))) >= 0, "entries before Leave");
+        Expect(order.IndexOf(Hex(Num(66))) == order.IndexOf(Hex(Num(BonfireTravel.BackEntry))) - 1 && order.IndexOf(Hex(Num(61))) >= 0, "entries before Leave");
         var texts = g[1].EntryCommands.Where(c => c.CommandBank == 1 && c.CommandID == 19 && Hex(c.Arguments[0]) == Hex(Num(62))).Single();
         Expect(Hex(texts.Arguments[1]) == Hex(Num(701)), "text numbers from the base");
         var pick = g[2];
@@ -33,8 +33,14 @@ public static partial class MapPortChecks
                    && go.Conditions.Single().TargetState == 4, $"choice {i} sets {BossRushMenu.RequestFlag(i)} and leaves");
         }
         Expect(pick.Conditions[BossRushMenu.Choices].Evaluator.Length > 0 && pick.Conditions[^1].TargetState == 4, "the script's own branches kept after ours");
-        Expect(BossRushMenu.RequestFlag(0) == 1039290170 && BossRushMenu.RequestFlag(4) == 1039290174 && BossRushMenu.IsKeeperScript(TalkPort.TalkIdBase + 999_123) == (TalkPort.IsOurs(TalkPort.TalkIdBase + 999_123) && (TalkPort.TalkIdBase + 999_123) / 1000 % 1000 == 999),
+        Expect(BossRushMenu.RequestFlag(0) == 1039290170 && BossRushMenu.RequestFlag(4) == 1039290174 && BossRushMenu.RequestFlag(5) == 1039290175 && BossRushMenu.IsKeeperScript(TalkPort.TalkIdBase + 999_123) == (TalkPort.IsOurs(TalkPort.TalkIdBase + 999_123) && (TalkPort.TalkIdBase + 999_123) / 1000 % 1000 == 999),
             "flags and keeper script ids");
+        var kesd = KeeperMenu();
+        BossRushMenu.AddTo(kesd, 700, fireKeeper: true);
+        var kg = kesd.StateGroups[0x7FFFFFE6];
+        var trade = kg[kg[2].Conditions[BossRushMenu.Choices - 1].TargetState!.Value];
+        Expect(trade.EntryCommands.Any(c => c.CommandBank == 1 && c.CommandID == 11 && c.Arguments[0].SequenceEqual(Num(BossRushMenu.FireKeeperTradeFlag)))
+               && BossRushMenu.FireKeeperTradeFlag == 1039290176, "the Fire Keeper's trade entry sets her own flag (DS3 wares)");
         var fmg = new FMG();
         int b1 = BossRushMenu.AddTexts(fmg), b2 = BossRushMenu.AddTexts(fmg);
         Expect(b1 == b2 && fmg.Entries.Count == BossRushMenu.Texts.Length && fmg.Entries[0].Text == BossRushMenu.Marker, "texts reuse their run on a rerun");

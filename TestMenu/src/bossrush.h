@@ -17,6 +17,7 @@
 #ifndef DKSIGN_BOSSRUSH_H
 #define DKSIGN_BOSSRUSH_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -134,6 +135,15 @@ void dks_bossrush_retry(void);
 void dks_bossrush_skip(void);
 /* Starts the same mode again from the first boss with a new order (seed + 1), keeping nothing of the old run. */
 void dks_bossrush_restart(void);
+/* The shop window's "Next boss": the same as picking "Boss rush: next boss" at a grace. */
+void dks_bossrush_next(void);
+
+/* The shop between bosses: "Boss rush: trade" while a run is between bosses asks the render thread to open the shop
+   (waves.c dks_shop_guest_open). At a Site of Grace (flag 1039290175) Melina sells Elden Ring wares; at a DS3 bonfire or
+   the Fire Keeper (1039290176) the Fire Keeper sells DS3 ones. Returns 1 once per request with the vendor and the
+   bosses beaten. */
+int dks_bossrush_take_shop_request(char *vendor, size_t size, int *round);
+int dks_bossrush_between_bosses(void);
 
 #ifdef __cplusplus
 }

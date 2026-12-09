@@ -28,7 +28,7 @@ static int g_origin;              /* 0: the launcher's profile option, 1: chosen
 static int g_launcher_mode;       /* the profile's mode, 0 = off */
 static uint64_t g_launcher_seed;
 static SRWLOCK g_lock = SRWLOCK_INIT;
-static volatile LONG g_request; /* 1 retry, 2 skip, 3 restart (from the menu thread) */
+static volatile LONG g_request; /* 1 retry, 2 skip, 3 restart, 4 next boss (from the menu thread) */
 
 static int folder_file(const wchar_t *variable, const wchar_t *file, int strip_leaf, wchar_t out[MAX_PATH])
 {
@@ -149,6 +149,19 @@ static void begin_run(int index, int deaths)
 #define DKS_FLAG_RUSH_REQUEST 1039290170u
 #define DKS_RUSH_REQUESTS 4
 #define DKS_FLAG_RUSH_NEXT 1039290174u /* "Boss rush: next boss" */
+/* "Boss rush: trade": at a Site of Grace Melina sells Elden Ring wares; at a DS3 bonfire or the Fire Keeper she sells
+   DS3 ones (porter BossRushMenu.FireKeeperTradeFlag). */
+#define DKS_FLAG_RUSH_SHOP_MELINA 1039290175u
+#define DKS_FLAG_RUSH_SHOP_KEEPER 1039290176u
+
+/* The shop request for the render thread: 0 none, 1 Fire Keeper, 2 Melina. */
+static volatile LONG g_shop_request;
+
+/* Between bosses: a run is on and no fight or warp is under way. Called with the lock held. */
+static int between_bosses(void)
+{
+    return g_mode && (g_rush.state == DKS_RUSH_WON || g_rush.state == DKS_RUSH_WAITING || g_rush.state == DKS_RUSH_DIED);
+}
 
 /* The seed of a run chosen in game: the day (UTC) and the mode, so partners in a co-op session who pick the same
    entry on the same day get the same order without the two games talking to each other. */
@@ -224,6 +237,22 @@ static DWORD WINAPI run(LPVOID unused)
             in.next_requested = 1;
             if (g_rush.state != DKS_RUSH_WON)
                 dks_log("bossrush: \"next boss\" picked while %s: nothing to do", dks_rush_state_name(g_rush.state));
+        }
+        for (int er = 0; er < 2; er++) {
+            uint32_t flag = er ? DKS_FLAG_RUSH_SHOP_MELINA : DKS_FLAG_RUSH_SHOP_KEEPER;
+            if (dks_get_event_flag(flag) != 1)
+                continue;
+            dks_set_event_flag(flag, 0);
+            if (between_bosses()) {
+                InterlockedExchange(&g_shop_request, er ? 2 : 1);
+                dks_log("bossrush: shop asked for after boss %d of %d (%s)", g_rush.index, g_rush.total, er ? "Melina" : "Fire Keeper");
+            } else
+                dks_log("bossrush: \"trade\" picked while %s: the shop is only open between bosses",
+                        g_mode ? dks_rush_state_name(g_rush.state) : "no rush is on");
+        }
+        if (request == 4) {
+            in.next_requested = 1;
+            dks_log("bossrush: \"next boss\" from the shop window");
         }
         int32_t hp = 0, hp_max = 0;
         in.loaded = dks_player_hp(&hp, &hp_max) && hp_max > 0;
@@ -331,3 +360,24 @@ void dks_bossrush_status(DksRushStatus *out)
 void dks_bossrush_retry(void) { InterlockedExchange(&g_request, 1); }
 void dks_bossrush_skip(void) { InterlockedExchange(&g_request, 2); }
 void dks_bossrush_restart(void) { InterlockedExchange(&g_request, 3); }
+void dks_bossrush_next(void) { InterlockedExchange(&g_request, 4); }
+
+int dks_bossrush_take_shop_request(char *vendor, size_t size, int *round)
+{
+    LONG who = InterlockedExchange(&g_shop_request, 0);
+    if (!who)
+        return 0;
+    snprintf(vendor, size, "%s", who == 2 ? "Melina" : "Fire Keeper");
+    AcquireSRWLockShared(&g_lock);
+    *round = g_rush.index;
+    ReleaseSRWLockShared(&g_lock);
+    return 1;
+}
+
+int dks_bossrush_between_bosses(void)
+{
+    AcquireSRWLockShared(&g_lock);
+    int yes = between_bosses();
+    ReleaseSRWLockShared(&g_lock);
+    return yes;
+}

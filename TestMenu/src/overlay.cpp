@@ -718,6 +718,72 @@ void draw_attributes()
 bool g_wave_tab_select = false; // E at the vendor: open the menu on the Wave survival tab
 bool g_shop = false;             // the open window is the vendor's shop (no F1 menu needed), not the test menu
 
+// The shop's tabs (weapons, reforge, level up): wave survival's breaks and the boss rush between bosses.
+void draw_shop_tabs()
+{
+    if (ImGui::BeginTabBar("shop")) {
+        if (ImGui::BeginTabItem("Weapons")) {
+            for (int k = 0; k < DKS_WAVE_STOCK; k++) {
+                const DksItem *item = dks_waves_stock_item(k);
+                if (!item)
+                    continue;
+                ImGui::PushID(k);
+                long long price = dks_weapon_price(item, dks_shop_round());
+                if (ImGui::Button("Buy"))
+                    dks_waves_buy(k);
+                ImGui::SameLine();
+                ImGui::Text("%s (%s)  %lld runes", item->name, item->game, price);
+                ImGui::PopID();
+            }
+            char label[64];
+            snprintf(label, sizeof label, "Other weapons (%lld runes)", dks_reroll_price(dks_shop_round()));
+            if (ImGui::Button(label))
+                dks_waves_reroll();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Reforge")) {
+            const DksItem *owned[DKS_WAVE_OWNED];
+            int levels[DKS_WAVE_OWNED];
+            int n = dks_waves_owned(owned, levels, DKS_WAVE_OWNED);
+            if (!n)
+                ImGui::TextWrapped("Weapons bought here this run can be reforged, one level at a time. The reforged weapon is a new "
+                                   "copy in your inventory: equip it.");
+            for (int i = 0; i < n; i++) {
+                ImGui::PushID(i);
+                long long price = dks_upgrade_price(levels[i], owned[i]->max_upgrade);
+                if (price < 0)
+                    ImGui::TextDisabled("%s +%d (fully reforged)", owned[i]->name, levels[i]);
+                else {
+                    if (ImGui::Button("Reforge"))
+                        dks_waves_upgrade(i);
+                    ImGui::SameLine();
+                    ImGui::Text("%s +%d -> +%d  %lld runes", owned[i]->name, levels[i], levels[i] + 1, price);
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Level up")) {
+            static const char *const NAMES[DKS_ATTRIBUTES] = {"Vigor", "Mind", "Endurance", "Strength", "Dexterity", "Intelligence", "Faith", "Arcane"};
+            int attrs[DKS_ATTRIBUTES], level = 0;
+            if (dks_get_attributes(attrs, &level) == DKS_OK) {
+                ImGui::Text("Level %d. The next level costs %lld runes.", level, dks_level_cost(level));
+                for (int a = 0; a < DKS_ATTRIBUTES; a++) {
+                    ImGui::PushID(a);
+                    if (ImGui::Button("+1"))
+                        dks_waves_level_up(a);
+                    ImGui::SameLine();
+                    ImGui::Text("%-12s %d", NAMES[a], attrs[a]);
+                    ImGui::PopID();
+                }
+            } else
+                ImGui::TextDisabled("The character's attributes can't be read.");
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+    }
+}
+
 // The shop and run controls; in_shop: drawn in the vendor's own window (players without the F1 menu).
 void draw_waves(bool in_shop = false)
 {
@@ -772,74 +838,43 @@ void draw_waves(bool in_shop = false)
     long long runes = dks_waves_runes();
     ImGui::Text("%s: \"Rest a moment. What wouldst thou have of me?\"", dks_waves_vendor_name());
     ImGui::Text("Runes held: %lld    Next wave %d in %d s", runes < 0 ? 0 : runes, dks_waves_wave(), dks_waves_break_left());
-    if (ImGui::BeginTabBar("shop")) {
-        if (ImGui::BeginTabItem("Weapons")) {
-            for (int k = 0; k < DKS_WAVE_STOCK; k++) {
-                const DksItem *item = dks_waves_stock_item(k);
-                if (!item)
-                    continue;
-                ImGui::PushID(k);
-                long long price = dks_weapon_price(item, dks_waves_wave() - 1);
-                if (ImGui::Button("Buy"))
-                    dks_waves_buy(k);
-                ImGui::SameLine();
-                ImGui::Text("%s (%s)  %lld runes", item->name, item->game, price);
-                ImGui::PopID();
-            }
-            char label[64];
-            snprintf(label, sizeof label, "Other weapons (%lld runes)", dks_reroll_price(dks_waves_wave() - 1));
-            if (ImGui::Button(label))
-                dks_waves_reroll();
-            ImGui::EndTabItem();
-        }
-        if (ImGui::BeginTabItem("Reforge")) {
-            const DksItem *owned[DKS_WAVE_OWNED];
-            int levels[DKS_WAVE_OWNED];
-            int n = dks_waves_owned(owned, levels, DKS_WAVE_OWNED);
-            if (!n)
-                ImGui::TextWrapped("Weapons bought here this run can be reforged, one level at a time. The reforged weapon is a new "
-                                   "copy in your inventory: equip it.");
-            for (int i = 0; i < n; i++) {
-                ImGui::PushID(i);
-                long long price = dks_upgrade_price(levels[i], owned[i]->max_upgrade);
-                if (price < 0)
-                    ImGui::TextDisabled("%s +%d (fully reforged)", owned[i]->name, levels[i]);
-                else {
-                    if (ImGui::Button("Reforge"))
-                        dks_waves_upgrade(i);
-                    ImGui::SameLine();
-                    ImGui::Text("%s +%d -> +%d  %lld runes", owned[i]->name, levels[i], levels[i] + 1, price);
-                }
-                ImGui::PopID();
-            }
-            ImGui::EndTabItem();
-        }
-        if (ImGui::BeginTabItem("Level up")) {
-            static const char *const NAMES[DKS_ATTRIBUTES] = {"Vigor", "Mind", "Endurance", "Strength", "Dexterity", "Intelligence", "Faith", "Arcane"};
-            int attrs[DKS_ATTRIBUTES], level = 0;
-            if (dks_get_attributes(attrs, &level) == DKS_OK) {
-                ImGui::Text("Level %d. The next level costs %lld runes.", level, dks_level_cost(level));
-                for (int a = 0; a < DKS_ATTRIBUTES; a++) {
-                    ImGui::PushID(a);
-                    if (ImGui::Button("+1"))
-                        dks_waves_level_up(a);
-                    ImGui::SameLine();
-                    ImGui::Text("%-12s %d", NAMES[a], attrs[a]);
-                    ImGui::PopID();
-                }
-            } else
-                ImGui::TextDisabled("The character's attributes can't be read.");
-            ImGui::EndTabItem();
-        }
-        ImGui::EndTabBar();
-    }
+    draw_shop_tabs();
 }
 
 void close_shop()
 {
+    dks_shop_guest_close();
     g_open = false;
     g_shop = false;
     ImGui::GetIO().MouseDrawCursor = false;
+}
+
+// The boss rush's shop between bosses ("Boss rush: trade" at a grace, bonfire or the Fire Keeper).
+void draw_rush_shop()
+{
+    DksRushStatus st;
+    dks_bossrush_status(&st);
+    ImGui::TextWrapped("Boss rush: %d of %d bosses beaten. Rest here as long as you like; trade, then go on.", st.index, st.total);
+    if (st.next[0] || st.current[0])
+        ImGui::TextWrapped("Next: %s", st.state == DKS_RUSH_WON ? st.next : st.current);
+    if (st.state == DKS_RUSH_WON) {
+        if (ImGui::Button("Next boss", ImVec2(200, 0))) {
+            dks_bossrush_next();
+            close_shop();
+            return;
+        }
+        ImGui::SameLine();
+    }
+    if (ImGui::Button("Leave", ImVec2(120, 0))) {
+        close_shop();
+        return;
+    }
+    ImGui::TextWrapped("%s", dks_shop_status());
+    ImGui::Separator();
+    long long runes = dks_waves_runes();
+    ImGui::Text("%s: \"Rest a moment. What wouldst thou have of me?\"", dks_waves_vendor_name());
+    ImGui::Text("Runes held: %lld", runes < 0 ? 0 : runes);
+    draw_shop_tabs();
 }
 
 // The vendor's window: what E at the Fire Keeper (or Melina) opens. Works with the F1 test menu off.
@@ -851,11 +886,17 @@ void draw_shop()
     bool open = true;
     char title[96];
     snprintf(title, sizeof title, "%s###waveshop", dks_waves_vendor_name());
-    if (ImGui::Begin(title, &open, ImGuiWindowFlags_NoCollapse))
-        draw_waves(true);
+    bool guest = dks_shop_guest() != 0;
+    if (ImGui::Begin(title, &open, ImGuiWindowFlags_NoCollapse)) {
+        if (guest)
+            draw_rush_shop();
+        else
+            draw_waves(true);
+    }
     ImGui::End();
-    // Closed with its X or Esc, or the break ran out while it was open: the game gets its input back.
-    if (!open || ImGui::IsKeyPressed(ImGuiKey_Escape) || dks_waves_state() != DKS_WAVES_BREAK)
+    // Closed with its X or Esc, or the break (or the time between bosses) ran out while it was open: the game gets
+    // its input back.
+    if (g_shop && (!open || ImGui::IsKeyPressed(ImGuiKey_Escape) || (guest ? !dks_bossrush_between_bosses() : dks_waves_state() != DKS_WAVES_BREAK)))
         close_shop();
 }
 
@@ -1635,6 +1676,16 @@ void render(IDXGISwapChain3 *swap_chain)
     if (dks_waves_update(GetForegroundWindow() == g_hwnd && !g_open) && !g_open) {
         toggle();
         g_shop = true;
+    }
+    // The boss rush's "trade" entry: the same shop, under the Fire Keeper's or Melina's name, between bosses.
+    {
+        char vendor[64];
+        int round = 0;
+        if (dks_bossrush_take_shop_request(vendor, sizeof vendor, &round) && dks_shop_guest_open(vendor, round, strcmp(vendor, "Melina") == 0 ? DKS_POOL_ER : DKS_POOL_DS3)) {
+            if (!g_open)
+                toggle();
+            g_shop = true;
+        }
     }
     bool wave_hud = dks_waves_enabled() && dks_waves_hud_wanted();
     // Fly keys count while the game has focus and the menu isn't taking the keyboard (a text box, a list).
