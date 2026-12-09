@@ -15,6 +15,7 @@ public static partial class MapPortChecks
         yield return ("boss arenas: placed only where the boss was placed, with a fresh arrival point, IDs moved to the slot", BossArenaPlace);
         yield return ("boss arenas: flags the fight's events turn on are reset with them, literal or passed in (Deacons' phase flag)", BossFightFlags);
         yield return ("boss arenas: the warp event resets the fight and warps; a second event begins the fight after the load (nothing runs after a warp)", BossArenaEvents);
+        yield return ("wave survival: each arena's wave warp beats the boss before the load, lands at its spot, switches its characters off and tells the menu it arrived", BossWaveWarps);
         yield return ("boss arenas: a boss shown only once the player walks through its intro area (Vordt) is warped to in that area", BossArenaIntro);
         yield return ("boss arenas: a flag a fight's start waits for that only something outside the fight turns on (the Nameless King's bell) is turned on by the warp", BossStartGates);
         foreach (var check in KitChecks())
@@ -293,7 +294,11 @@ public static partial class MapPortChecks
         Expect(a.Defeated == ErId.EntityBase + 800 && a.Entry == ErId.EntityBase + 5805 && a.FirstEncounter == ErId.EntityBase + 801,
             "flags move to the slot like the map's own events");
         Expect(a.Events.All(id => id / 10_000 == ErId.EntityBase / 10_000), "event IDs move to the slot");
-        Expect(layout.Msb.Parts.Players.Count == players + 2, "one new player point");
+        Expect(layout.Msb.Parts.Players.Count == players + 3, "one new arrival point and one wave survival point");
+        var wavePoint = layout.Msb.Parts.Players.SingleOrDefault(p => p.EntityID == a.WavePointEntity);
+        Expect(a.WavePointEntity == ErId.EntityBase + BossArenas.FirstWavePointNumber && wavePoint is not null
+               && Vector3.Distance(wavePoint.Position, bossPart.Position) < 0.5f, $"the wave point stands at the boss's spot ({a.WavePointEntity})");
+        Expect(a.Members.Contains(bossPart.EntityID), "the wave warp knows the boss's characters");
         var point = layout.Msb.Parts.Players.Single(p => p.EntityID == a.PointEntity);
         Expect(point.Position == fights[0].Point && point.ModelName == "c0000", "the point stands where the fight lands");
         Expect(BossArenas.FacingYaw(default, new Vector3(10, 5, 0)) is { } east && MathF.Abs(east + 90) < 0.01f
@@ -309,7 +314,9 @@ public static partial class MapPortChecks
         Expect(MathF.Abs(layout.Msb.Parts.Players.Single(p => p.EntityID == turned.PointEntity).Rotation.Y - 90) < 0.01f, "a boss to the -X side: yaw 90");
         var back = MSBE.Read(layout.Msb.Write());
         Expect(back.Parts.Players.Count(p => p.EntityID == a.PointEntity) == 1, "the point reads back");
-        Expect(BossArenas.ListLines([a with { Index = 3 }]).Last() == $"{Ds3Id}\t{ErId}\tTest map\tSister Friede\t{BossArenas.RequestFlag(3)}", "list line");
+        Expect(BossArenas.ListLines([a with { Index = 3, Radius = 23.5f }]).Last() == $"{Ds3Id}\t{ErId}\tTest map\tSister Friede\t{BossArenas.RequestFlag(3)}"
+               + $"\t{BossArenas.WaveRequestFlag(3)}\t{BossArenas.WavePendingFlag(3)}\t23.5", "list line with the wave warp's flags and radius");
+        Expect(BossArenas.ListLines([a with { Index = 3, WavePointEntity = 0 }]).Last().EndsWith("\t0\t0\t0"), "no wave point: zeros");
     }
 
     // Deacons of the Deep in miniature (m40 numbers): phase 2 turns 5802 on; the curse pick (5820) clears and picks
@@ -347,6 +354,43 @@ public static partial class MapPortChecks
         var flags = BossArenas.FightFlags(script, Ds3Id, [14005812, 14005820, 14005821], 14000800);
         Expect(flags.SequenceEqual(new uint[] { 14004810, 14004811, 14004812, 14005802 }),
             "the phase flag and the passed-in curse flags, not the defeated, global, turned-off or other events' flags: " + string.Join(" ", flags));
+    }
+
+    private static void BossWaveWarps()
+    {
+        var common = SyntheticCommon();
+        var arena = new BossArenas.Arena(Ds3Id, ErId, "Test map", "Sister Friede", 45000800, 45005805, 45000801, [45005811], 45009970)
+            { Index = 2, WavePointEntity = 45009940, Radius = 30, Members = [45000801u, 45000802u] };
+        var noWave = arena with { Name = "Vordt", Index = 3, WavePointEntity = 0 };
+        BossArenas.AddWarps(common, [arena, noWave]);
+        BossArenas.AddWarps(common, [arena, noWave]);
+        common = EMEVD.Read(common.Write());
+        uint U(EMEVD.Instruction i, int at) => BitConverter.ToUInt32(i.ArgData, at);
+        int Flag(List<EMEVD.Instruction> list, uint flag, byte state) => list.FindIndex(i => i.Bank == 2003 && i.ID == 66 && U(i, 4) == flag && i.ArgData[8] == state);
+        Expect(BossArenas.WaveRequestFlag(2) == BossArenas.RequestFlag(52) && BossArenas.WavePendingFlag(2) == 1039290452
+               && BossArenas.IsArenaEvent(BossArenas.EventId(52)) && BossArenas.IsArenaEvent(BossArenas.ArriveEventId(52)),
+            "wave numbers are the arena's upper half of its own ranges");
+        var wave = common.Events.SingleOrDefault(e => e.ID == BossArenas.EventId(52));
+        var arrive = common.Events.SingleOrDefault(e => e.ID == BossArenas.ArriveEventId(52));
+        Expect(wave is not null && arrive is not null, "a wave warp and its arrive event");
+        Expect(!common.Events.Any(e => e.ID == BossArenas.EventId(53)), "no wave warp without a wave point");
+        Expect(common.Events.Count(e => BossArenas.IsArenaEvent(e.ID)) == 6, "a rerun replaces them (2 + 2 fight events, 2 wave events)");
+        var ins = wave!.Instructions;
+        int warp = ins.FindIndex(i => i.Bank == 2003 && i.ID == 14);
+        Expect(U(ins[0], 4) == BossArenas.WaveRequestFlag(2), "waits for the wave request flag");
+        Expect(Flag(ins, 45000800, 1) is > 0 and var beaten && beaten < warp, "the defeated flag on before the load");
+        Expect(Flag(ins, 45005805, 1) < 0 && Flag(ins, 45000801, 1) < 0, "never begins the fight");
+        Expect(warp > 0 && U(ins[warp], 4) == 45009940 && warp == ins.Count - 2, "warps to the wave point, nothing after it");
+        Expect(Flag(ins, BossArenas.WavePendingFlag(2), 1) is > 0 and var p && p < warp, "pending before the warp");
+        var a = arrive!.Instructions;
+        int off = Flag(a, BossArenas.WavePendingFlag(2), 0);
+        Expect(off > 0 && a.Count(i => i.Bank == 2004 && i.ID == 5 && i.ArgData[4] == 0) == 2
+               && a.FindLastIndex(i => i.Bank == 2004 && i.ID == 5) < off, "the boss's characters off, then the pending flag off (the menu's arrival signal)");
+        Expect(RunEvents.StepsAfterWarp(common).Count == 0, "no run event has a step after its warp");
+        Expect(BossArenas.WaveRadius(Vector3.Zero, new Vector3(0, 0, 3), null) == BossArenas.MinWaveRadius
+               && BossArenas.WaveRadius(Vector3.Zero, new Vector3(30, 0, 40), null) == 50
+               && BossArenas.WaveRadius(Vector3.Zero, new Vector3(500, 0, 0), null) == BossArenas.MaxWaveRadius,
+            "radius: boss to arrival point, clamped");
     }
 
     private static void BossArenaEvents()

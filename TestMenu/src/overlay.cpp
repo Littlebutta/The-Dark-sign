@@ -28,6 +28,7 @@
 #include "spawn.h"
 #include "hide.h"
 #include "perf.h"
+#include "waves.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 
@@ -711,6 +712,180 @@ void draw_attributes()
         apply_attributes();
 }
 
+// ---- wave survival (waves.c): the F1 tab with the vendor's shop, and the HUD ----
+
+bool g_wave_tab_select = false; // E at the vendor: open the menu on the Wave survival tab
+bool g_shop = false;             // the open window is the vendor's shop (no F1 menu needed), not the test menu
+
+// The shop and run controls; in_shop: drawn in the vendor's own window (players without the F1 menu).
+void draw_waves(bool in_shop = false)
+{
+    DksWavesState st = dks_waves_state();
+    ImGui::TextWrapped("Wave survival: hold out in a Dark Souls III boss arena against waves of enemies and bosses. Between waves, "
+                       "speak with the %s (walk up and press E) to buy weapons, reforge them and level up. Best: wave %d.",
+                       dks_waves_vendor_name(), dks_waves_best());
+    ImGui::Text("Arena: %s", dks_waves_arena_name());
+    if (in_shop && st == DKS_WAVES_BREAK) {
+        if (ImGui::Button("Ready: next wave now", ImVec2(200, 0))) {
+            dks_waves_ready();
+            g_open = false;
+            g_shop = false;
+            ImGui::GetIO().MouseDrawCursor = false;
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Leave", ImVec2(120, 0))) {
+            g_open = false;
+            g_shop = false;
+            ImGui::GetIO().MouseDrawCursor = false;
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("End run"))
+            dks_waves_end();
+    } else if (st == DKS_WAVES_IDLE || st == DKS_WAVES_OVER) {
+        if (ImGui::Button(st == DKS_WAVES_OVER ? "Begin a new run" : "Begin", ImVec2(200, 0))) {
+            dks_waves_begin();
+            g_open = false; // the game gets its input back for the warp
+        }
+    } else {
+        if (st == DKS_WAVES_BREAK) {
+            if (ImGui::Button("Ready: next wave now", ImVec2(200, 0))) {
+                dks_waves_ready();
+                g_open = false;
+            }
+            ImGui::SameLine();
+        }
+        if (st == DKS_WAVES_FIGHT) {
+            if (ImGui::Button("Clear the rest (stuck enemies)"))
+                dks_waves_clear_rest();
+            ImGui::SameLine();
+        }
+        if (ImGui::Button("End run"))
+            dks_waves_end();
+    }
+    ImGui::TextWrapped("%s", dks_waves_status());
+    ImGui::Separator();
+    if (st != DKS_WAVES_BREAK) {
+        ImGui::TextDisabled("The %s trades between waves.", dks_waves_vendor_name());
+        return;
+    }
+    long long runes = dks_waves_runes();
+    ImGui::Text("%s: \"Rest a moment. What wouldst thou have of me?\"", dks_waves_vendor_name());
+    ImGui::Text("Runes held: %lld    Next wave %d in %d s", runes < 0 ? 0 : runes, dks_waves_wave(), dks_waves_break_left());
+    if (ImGui::BeginTabBar("shop")) {
+        if (ImGui::BeginTabItem("Weapons")) {
+            for (int k = 0; k < DKS_WAVE_STOCK; k++) {
+                const DksItem *item = dks_waves_stock_item(k);
+                if (!item)
+                    continue;
+                ImGui::PushID(k);
+                long long price = dks_weapon_price(item, dks_waves_wave() - 1);
+                if (ImGui::Button("Buy"))
+                    dks_waves_buy(k);
+                ImGui::SameLine();
+                ImGui::Text("%s (%s)  %lld runes", item->name, item->game, price);
+                ImGui::PopID();
+            }
+            char label[64];
+            snprintf(label, sizeof label, "Other weapons (%lld runes)", dks_reroll_price(dks_waves_wave() - 1));
+            if (ImGui::Button(label))
+                dks_waves_reroll();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Reforge")) {
+            const DksItem *owned[DKS_WAVE_OWNED];
+            int levels[DKS_WAVE_OWNED];
+            int n = dks_waves_owned(owned, levels, DKS_WAVE_OWNED);
+            if (!n)
+                ImGui::TextWrapped("Weapons bought here this run can be reforged, one level at a time. The reforged weapon is a new "
+                                   "copy in your inventory: equip it.");
+            for (int i = 0; i < n; i++) {
+                ImGui::PushID(i);
+                long long price = dks_upgrade_price(levels[i], owned[i]->max_upgrade);
+                if (price < 0)
+                    ImGui::TextDisabled("%s +%d (fully reforged)", owned[i]->name, levels[i]);
+                else {
+                    if (ImGui::Button("Reforge"))
+                        dks_waves_upgrade(i);
+                    ImGui::SameLine();
+                    ImGui::Text("%s +%d -> +%d  %lld runes", owned[i]->name, levels[i], levels[i] + 1, price);
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Level up")) {
+            static const char *const NAMES[DKS_ATTRIBUTES] = {"Vigor", "Mind", "Endurance", "Strength", "Dexterity", "Intelligence", "Faith", "Arcane"};
+            int attrs[DKS_ATTRIBUTES], level = 0;
+            if (dks_get_attributes(attrs, &level) == DKS_OK) {
+                ImGui::Text("Level %d. The next level costs %lld runes.", level, dks_level_cost(level));
+                for (int a = 0; a < DKS_ATTRIBUTES; a++) {
+                    ImGui::PushID(a);
+                    if (ImGui::Button("+1"))
+                        dks_waves_level_up(a);
+                    ImGui::SameLine();
+                    ImGui::Text("%-12s %d", NAMES[a], attrs[a]);
+                    ImGui::PopID();
+                }
+            } else
+                ImGui::TextDisabled("The character's attributes can't be read.");
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+    }
+}
+
+void close_shop()
+{
+    g_open = false;
+    g_shop = false;
+    ImGui::GetIO().MouseDrawCursor = false;
+}
+
+// The vendor's window: what E at the Fire Keeper (or Melina) opens. Works with the F1 test menu off.
+void draw_shop()
+{
+    ImGuiIO &io = ImGui::GetIO();
+    ImGui::SetNextWindowSize(ImVec2(560, 560), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
+    bool open = true;
+    char title[96];
+    snprintf(title, sizeof title, "%s###waveshop", dks_waves_vendor_name());
+    if (ImGui::Begin(title, &open, ImGuiWindowFlags_NoCollapse))
+        draw_waves(true);
+    ImGui::End();
+    // Closed with its X or Esc, or the break ran out while it was open: the game gets its input back.
+    if (!open || ImGui::IsKeyPressed(ImGuiKey_Escape) || dks_waves_state() != DKS_WAVES_BREAK)
+        close_shop();
+}
+
+void draw_wave_hud()
+{
+    DksWavesState st = dks_waves_state();
+    ImGuiIO &io = ImGui::GetIO();
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, 18), ImGuiCond_Always, ImVec2(0.5f, 0));
+    ImGui::SetNextWindowBgAlpha(0.55f);
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
+                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
+    if (ImGui::Begin("##wavehud", nullptr, flags)) {
+        if (st == DKS_WAVES_WARPING)
+            ImGui::TextUnformatted("Wave survival: warping to the arena...");
+        else if (st == DKS_WAVES_FIGHT)
+            ImGui::Text("Wave %d    %d enem%s left", dks_waves_wave(), dks_waves_enemies_left(), dks_waves_enemies_left() == 1 ? "y" : "ies");
+        else if (st == DKS_WAVES_BREAK) {
+            ImGui::Text("Wave %d in %d s", dks_waves_wave(), dks_waves_break_left());
+            if (dks_waves_near_vendor())
+                ImGui::Text("Press E to speak with the %s", dks_waves_vendor_name());
+            else
+                ImGui::Text("The %s waits nearby (or F1 > Wave survival)", dks_waves_vendor_name());
+        } else if (st == DKS_WAVES_OVER) {
+            ImGui::TextWrapped("%s", dks_waves_status());
+            ImGui::TextUnformatted("Hold E for 2 s to begin a new run");
+        } else if (st == DKS_WAVES_IDLE)
+            ImGui::TextUnformatted("Wave survival: hold E for 2 s to begin");
+    }
+    ImGui::End();
+}
+
 void draw_menu()
 {
     ImGuiIO &io = ImGui::GetIO();
@@ -763,7 +938,7 @@ void draw_menu()
     ImGui::TextDisabled("Ctrl+Shift+F8");
     ImGui::TextWrapped("%s", dks_perf_status());
 
-    bool changed = false, levels = false, run = false, spawn = false, cutscenes = false;
+    bool changed = false, levels = false, run = false, spawn = false, cutscenes = false, waves = false;
     if (ImGui::BeginTabBar("games")) {
         for (int i = 0; i < IM_ARRAYSIZE(GAME_LABELS); i++)
             if (ImGui::BeginTabItem(GAME_LABELS[i])) {
@@ -789,7 +964,19 @@ void draw_menu()
             cutscenes = true;
             ImGui::EndTabItem();
         }
+        // Only in wave survival (the launcher's profile option): the arena's shop is this mode's alone.
+        if (dks_waves_enabled() &&
+            ImGui::BeginTabItem("Wave survival", nullptr, g_wave_tab_select ? ImGuiTabItemFlags_SetSelected : 0)) {
+            waves = true;
+            ImGui::EndTabItem();
+        }
+        g_wave_tab_select = false;
         ImGui::EndTabBar();
+    }
+    if (waves) {
+        draw_waves();
+        ImGui::End();
+        return;
     }
     if (cutscenes) {
         draw_cutscenes();
@@ -884,6 +1071,20 @@ void draw_menu()
     ImGui::Separator();
     ImGui::TextWrapped("%s", g_status.c_str());
     ImGui::End();
+}
+
+// DKSIGN_NO_F1=1: the launcher loaded this DLL only for wave survival's HUD and shop (the F1 test menu is off).
+bool f1_allowed()
+{
+    static int allowed = -1;
+    if (allowed < 0) {
+        wchar_t v[8] = {0};
+        DWORD n = GetEnvironmentVariableW(L"DKSIGN_NO_F1", v, 8);
+        allowed = !(n > 0 && n < 8 && v[0] == L'1');
+        if (!allowed)
+            dks_log("overlay: F1 test menu off (DKSIGN_NO_F1=1); wave survival's HUD and shop only");
+    }
+    return allowed != 0;
 }
 
 void toggle()
@@ -1362,17 +1563,27 @@ void render(IDXGISwapChain3 *swap_chain)
     // F1 counts only while the game has focus, so other programs keep their F1.
     // Ctrl+Shift+F1 is the "start DS3 run" hotkey (hotkeys.c), not a menu toggle.
     bool down = (GetAsyncKeyState(VK_F1) & 0x8000) != 0 && !((GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_SHIFT) & 0x8000));
-    if (down && !g_f1_was_down && GetForegroundWindow() == g_hwnd)
-        toggle();
+    if (down && !g_f1_was_down && GetForegroundWindow() == g_hwnd && f1_allowed()) {
+        if (g_shop)
+            close_shop();
+        else
+            toggle();
+    }
     g_f1_was_down = down;
     dks_spawn_update(); // spawns queued from the menu go on while it's closed
     dks_god_update();   // god mode stays on while the menu is closed
     dks_hide_update();  // so does "enemies ignore player"
     check_pending();    // and the warp request log
+    // Wave survival's game master; E at the vendor opens the vendor's own window (the shop), F1 menu or not.
+    if (dks_waves_update(GetForegroundWindow() == g_hwnd && !g_open) && !g_open) {
+        toggle();
+        g_shop = true;
+    }
+    bool wave_hud = dks_waves_enabled() && dks_waves_hud_wanted();
     // Fly keys count while the game has focus and the menu isn't taking the keyboard (a text box, a list).
     dks_fly_update(GetForegroundWindow() == g_hwnd && (!g_open || !ImGui::GetIO().WantCaptureKeyboard));
     update_preview();
-    if (!g_open && g_preview < 0) {
+    if (!g_open && g_preview < 0 && !wave_hud) {
         // Hold no back-buffer references while the menu is closed: a ResizeBuffers(1) the hooks miss (another overlay's
         // hook in front of ours, Alt+Enter) would otherwise fail with DXGI_ERROR_INVALID_CALL and take the game down.
         if (g_targets_ready)
@@ -1387,7 +1598,9 @@ void render(IDXGISwapChain3 *swap_chain)
     ImGui_ImplWin32_NewFrame();
     t_in_overlay = false;
     ImGui::NewFrame();
-    if (g_open) {
+    if (g_open && g_shop) {
+        draw_shop();
+    } else if (g_open) {
         draw_menu();
         // Every left press while the menu is open, with what ImGui saw under it (input checks from test runs).
         ImGuiIO &io = ImGui::GetIO();
@@ -1397,6 +1610,8 @@ void render(IDXGISwapChain3 *swap_chain)
     }
     if (g_preview >= 0)
         draw_preview();
+    if (wave_hud)
+        draw_wave_hud();
     ImGui::Render();
 
     Frame &frame = g_frames[swap_chain->GetCurrentBackBufferIndex()];

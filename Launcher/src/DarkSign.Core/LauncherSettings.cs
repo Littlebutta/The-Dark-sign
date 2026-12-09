@@ -20,6 +20,9 @@ public sealed class LaunchProfile
     /// play together (see <see cref="RandomizerCoop"/>). Its own <see cref="Randomizer"/> seed is kept for later.</summary>
     public string? JoinCode { get; set; }
 
+    /// <summary>This profile's wave survival mode (null or disabled = the normal game).</summary>
+    public WaveSurvivalSettings? WaveSurvival { get; set; }
+
     public GameLaunchOptions For(GameId id)
     {
         if (!Games.TryGetValue(id, out var options))

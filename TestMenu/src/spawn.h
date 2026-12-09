@@ -58,6 +58,16 @@ int dks_chr_hp(uintptr_t chr, int32_t *hp, int32_t *max);
 int dks_chr_position(uintptr_t chr, float pos[3]);
 int dks_chr_has_effect(uintptr_t chr, int32_t id);
 
+/* For wave survival (waves.c), on the thread that calls dks_spawn_update: dks_spawn_queue_person queues a character
+   at a position with a human's look (CharaInitParam, 0 = none; Elden Ring's people wear their look through it);
+   dks_chr_set_position moves a character; dks_player_place / dks_player_hp read the main player (1 when read);
+   dks_player_refill tops a living player's HP and FP up to full (1 when done). */
+uint32_t dks_spawn_queue_person(const DksSpawnable *who, const float at[3], int chara_init);
+int dks_chr_set_position(uintptr_t chr, const float pos[3]);
+int dks_player_place(float pos[3], float quat[4]);
+int dks_player_hp(int32_t *hp, int32_t *max);
+int dks_player_refill(void);
+
 /* What the spawner last did, for the menu's status line. */
 const char *dks_spawn_status(void);
 
