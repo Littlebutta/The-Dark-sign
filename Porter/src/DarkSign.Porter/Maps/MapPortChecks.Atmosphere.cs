@@ -373,6 +373,56 @@ public static partial class MapPortChecks
         floorMsb.Parts.MapPieces.Add(sharedPiece);
         Expect(MapLightSets.FloorOnly(floorMsb).SetEquals([51]) && MapLightSets.CharacterOnly(floorMsb).SetEquals([51]), "a set only floors name counts as a floor (character) set; one a piece names too stays a map set");
 
+        // A place file's change to a host set (DS3 m51_00_0200, Midir's cave: set 100 from sun 1.8 / fill 0.6 outdoors
+        // to sun 0.5 / fill 1 / local light 1) moves the host's set 100 by DS3's change; the base file keeps it.
+        GPARAM CaveHost() {
+            var h = new GPARAM { Game = GPARAM.GPGame.Sekiro, Unk0D = true, Unk40 = 6.5f, Unk50 = 24 };
+            h.Groups.Add(G("LightSet",
+                P("Directional Light Angle0", GPARAM.ParamType.Float2, new Vector2(-0.52f, 1.57f), new Vector2(-0.52f, 1.57f)),
+                P("Directional Light DiffColor0", GPARAM.ParamType.Float4, new Vector4(1, 0.94f, 0.9f, 0.6f), new Vector4(1, 0.94f, 0.9f, 0.6f)),
+                P("Directional Light DiffColor1", GPARAM.ParamType.Float4, new Vector4(0.67f, 0.78f, 1, 0.1f), new Vector4(1, 1, 1, 0.05f)),
+                P("Directional Light LocalLight Angle1", GPARAM.ParamType.Float2, new Vector2(0, 0), new Vector2(0, 0)),
+                P("Directional Light LocalLight DiffColor1", GPARAM.ParamType.Float4, new Vector4(1, 1, 1, 0.015f), new Vector4(1, 1, 1, 0.015f)),
+                P("Directional Enable LocalLight1", GPARAM.ParamType.BoolA, true, false)));
+            h.Groups[0].Comments.AddRange(["", ""]);
+            h.Unk3s.Add(new GPARAM.Unk3(0) { ValueIDs = [0, 100] });
+            return h;
+        }
+        GPARAM CaveDs3(bool place) {
+            var d = new GPARAM { Game = GPARAM.GPGame.DarkSouls3 };
+            d.Groups.Add(G("LightSet",
+                D("Directional Light Angle0", GPARAM.ParamType.Float2, (0, new Vector2(-0.84f, 2.09f)), (100, new Vector2(-0.84f, 2.09f))),
+                D("Directional Light DiffColor0", GPARAM.ParamType.Float4, (0, new Vector4(0.94f, 0.91f, 0.69f, 2)), (100, place ? new Vector4(0.8f, 0.91f, 1, 0.5f) : new Vector4(1, 0.97f, 0.92f, 1.8f))),
+                D("Directional Light DiffColor1", GPARAM.ParamType.Float4, (0, new Vector4(0.62f, 0.83f, 0.98f, 0.05f)), (100, place ? new Vector4(0.76f, 0.87f, 1, 1) : new Vector4(0.69f, 0.87f, 1, 0.6f))),
+                D("Directional Light LocalLight Angle1", GPARAM.ParamType.Float2, (0, new Vector2(-1.57f, 0)), (100, place ? new Vector2(-0.4f, -2.5f) : new Vector2(0.09f, -2.39f))),
+                D("Directional Light LocalLight DiffColor1", GPARAM.ParamType.Float4, (0, new Vector4(0.6f, 0.8f, 0.9f, 0.15f)), (100, place ? new Vector4(0.62f, 0.77f, 1, 1) : new Vector4(0.56f, 0.74f, 1, 0))),
+                D("Directional Enable LocalLight1", GPARAM.ParamType.BoolA, (0, true), (100, true))));
+            d.Groups[0].Comments.AddRange(["", ""]);
+            return d;
+        }
+        var caveHost = CaveHost();
+        var caveChanges = MapAtmosphere.Apply(caveHost, CaveDs3(true), 0, 0, [0, 100], ds3Base: CaveDs3(false));
+        var caveLight = MapAtmosphere.Group(caveHost, "LightSet")!;
+        object CaveValue(string name, int id) { var p = caveLight.Params.Single(x => x.Name1 == name); return p.Values[p.ValueIDs.IndexOf(id)]; }
+        var caveSun = (Vector4)CaveValue("Directional Light DiffColor0", 100);
+        var caveFill = (Vector4)CaveValue("Directional Light DiffColor1", 100);
+        var caveLocal = (Vector4)CaveValue("Directional Light LocalLight DiffColor1", 100);
+        // Fallback scale without a light reference: the slot's sun 0.6 over DS3's 2 = 0.3.
+        Expect(MathF.Abs(caveSun.W - (0.6f + (0.5f - 1.8f) * 0.3f)) < 1e-3f && MathF.Abs(caveFill.W - (0.05f + (1 - 0.6f) * 0.3f)) < 1e-3f
+               && MathF.Abs(caveLocal.W - (0.015f + 1 * 0.3f)) < 1e-3f && caveLocal.Z == 1,
+            $"the cave's place moves the host's set 100 by DS3's change: sun {caveSun}, fill {caveFill}, local {caveLocal}");
+        Expect((bool)CaveValue("Directional Enable LocalLight1", 100) && (Vector2)CaveValue("Directional Light LocalLight Angle1", 100) == new Vector2(-0.4f, -2.5f),
+            "a local light the place turns up takes DS3's switch and direction");
+        Expect((Vector4)CaveValue("Directional Light DiffColor0", 0) == new Vector4(1, 0.94f, 0.9f, 0.6f), "set 0 is unchanged (the place leaves it as the base file has it)");
+        Expect(caveChanges.Any(c => c.Contains("the place changes the host's own light sets") && c.Contains("100 (sun 0.6->")), string.Join(" | ", caveChanges));
+        var baseOnly = CaveHost();
+        var baseChanges = MapAtmosphere.Apply(baseOnly, CaveDs3(false), 0, 0, [0, 100]);
+        var baseLight = MapAtmosphere.Group(baseOnly, "LightSet")!.Params.Single(x => x.Name1 == "Directional Light DiffColor0");
+        Expect((Vector4)baseLight.Values[baseLight.ValueIDs.IndexOf(100)] == new Vector4(1, 0.94f, 0.9f, 0.6f) && !baseChanges.Any(c => c.Contains("the place changes")),
+            "the base file keeps Elden Ring's character light (#241)");
+        Expect(MapLightSets.Shift(new Vector4(1, 1, 1, 0.1f), new Vector4(0, 0, 0, 1), new Vector4(0.75f, 0.85f, 1, 0.3f), 1, 10) is { } off && MathF.Abs(off.W - 0.4f) < 1e-4f,
+            "a light DS3 writes black with strength 1 counts as off");
+
         // Parts: a map piece or object names DS3's set (DS3's default is the outdoor set 0), a floor Elden Ring's 100, a
         // character its template's; one the draw params lack goes to -1.
         var piece = new MSB3.Part.MapPiece { Name = "m010701_5000", ModelName = "m010701" };
