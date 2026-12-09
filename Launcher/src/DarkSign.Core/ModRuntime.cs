@@ -27,4 +27,10 @@ public static class ModRuntime
 
     /// <summary>True when the test menu DLL must be loaded to play DS3's music: the content has music (port-maps wrote its list).</summary>
     public static bool NeedsMusicDll(string modDir) => File.Exists(Path.Combine(modDir, MusicListFile));
+
+    /// <summary>The boss rush's lists port-maps writes (Porter Maps/BossArenas.cs, ErBossArenas.cs ListFile).</summary>
+    public static readonly string[] BossRushLists = ["darksign_bosses.tsv", "darksign_er_bosses.tsv"];
+
+    /// <summary>True when the content has boss rooms for the boss rush (its runner lives in the test menu DLL).</summary>
+    public static bool HasBossRush(string modDir) => BossRushLists.Any(f => File.Exists(Path.Combine(modDir, f)));
 }

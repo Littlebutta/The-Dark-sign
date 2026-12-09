@@ -138,6 +138,16 @@ int dks_waves_reroll(void);
 /* attribute 0-7 (Vigor ... Arcane) +1 for dks_level_cost(level) runes. */
 int dks_waves_level_up(int attribute);
 
+/* The same shop lent to another mode (boss rush between bosses; Devin 2026-12-09: "have the Fire Keeper and the Elden
+   Ring alt act as the shopkeeper in these modes"): open under that mode's vendor name, priced by its round (bosses
+   beaten), selling only pool's game (Devin: DS3 items only from the Fire Keeper, Elden Ring ones only from Melina). A new round brings new stock; a lower round (a new run) forgets the weapons bought. Refused while a wave
+   run is on. Render thread only. */
+int dks_shop_guest_open(const char *vendor, int round, int pool);
+void dks_shop_guest_close(void);
+int dks_shop_guest(void);
+int dks_shop_round(void);   /* the round prices follow (wave survived, or the guest's round) */
+const char *dks_shop_status(void);
+
 #ifdef __cplusplus
 }
 #endif

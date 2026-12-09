@@ -53,4 +53,21 @@ public sealed class BossRushSettingsTests
             File.Delete(path);
         }
     }
+
+    [Fact]
+    public void TheDllIsNeededWhenTheContentHasBossRooms()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"rushmod-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            Assert.False(ModRuntime.HasBossRush(dir));
+            File.WriteAllText(Path.Combine(dir, "darksign_er_bosses.tsv"), "#");
+            Assert.True(ModRuntime.HasBossRush(dir));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
 }
