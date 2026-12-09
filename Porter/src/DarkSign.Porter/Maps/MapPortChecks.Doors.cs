@@ -20,6 +20,7 @@ public static partial class MapPortChecks
         yield return ("doors: every hull's elements follow it closely however many hulls the file holds (a ragdoll's capsules; 1.0.667 crashed in Undead Settlement)", ConvexHullDistances);
         yield return ("lifts: solid blocks inside a DS3 mesh (a lift's platform, a gate's frame) are read and rebuilt as faces, not left out as a placeholder", MeshHulls);
         yield return ("lifts: a hull's faces point outwards, flat points give none, and a large mesh is split into sections whose boxes hold their faces", HullFacesAndSections);
+        yield return ("objects: a still object's lone hull (a chair, a bench) becomes a mesh of its faces with Elden Ring's hit-material record and shape keys", StillHullsAsMeshes);
         yield return ("doors: bodies named after a moving bone get the door leaf's motion settings; the frame stays put", MovingBodies);
         yield return ("doors: DS3 ObjActParam rows are copied at 70,000,000 + the DS3 ID, keys dropped, prompts Elden Ring lacks replaced", ObjActRows);
         yield return ("doors: DS3 ObjAct events are placed for moving objects only, and get their flags when the scripts are converted", ObjActEvents);
@@ -361,6 +362,56 @@ public static partial class MapPortChecks
         ((Ds3.hknpPhysicsSceneData)ds3.m_namedVariants[0].m_variant).m_systemDatas[0].m_bodyCinfos[0].m_shape = broken;
         notes.Clear();
         Expect(CollisionHulls.Expand(ds3, notes) == 0 && notes.Single().Contains("can't be read") && CollisionHulls.HasHulls(broken.m_data.m_meshTree), string.Join("; ", notes));
+    }
+
+    private static void StillHullsAsMeshes()
+    {
+        // A still chair's collision, a lone hull (Cathedral of the Deep, 1.0.913: Devin walked through them), becomes
+        // a mesh of its faces, as Elden Ring's still assets are; the hit-material record and shape keys as theirs.
+        var body = new Ds3.hknpBodyCinfo { m_shape = Ds3Box(new Vector3(-0.4f, 0, -0.4f), new Vector3(0.4f, 1.1f, 0.4f)), m_name = "o350004", m_motionId = 0x7FFFFFFF, m_qualityId = 255, m_flags = 1, m_orientation = Quaternion.Identity };
+        var flat = new Ds3.hknpBodyCinfo { m_shape = new Ds3.hknpConvexPolytopeShape { m_vertices = [new(0, 0, 0, 0), new(1, 0, 0, 0), new(1, 0, 1, 0), new(0, 0, 1, 0)], m_planes = [], m_faces = [], m_indices = [] }, m_name = "flat", m_orientation = Quaternion.Identity };
+        var ds3 = new Ds3.hkRootLevelContainer
+        {
+            m_namedVariants =
+            [
+                new Ds3.hkRootLevelContainerNamedVariant
+                {
+                    m_name = "Physics Scene Data", m_className = "hknpPhysicsSceneData",
+                    m_variant = new Ds3.hknpPhysicsSceneData
+                    {
+                        m_systemDatas = [new Ds3.hknpPhysicsSystemData { m_name = "Default Physics System Data", m_materials = [], m_motionProperties = [], m_bodyCinfos = [body, flat] }],
+                    },
+                },
+            ],
+        };
+        var notes = new List<string>();
+        Expect(CollisionHulls.ConvexAsMesh(ds3, notes) == 1 && flat.m_shape is Ds3.hknpConvexPolytopeShape && notes.Any(n => n.Contains("no volume")), string.Join("; ", notes));
+        var mesh = body.m_shape as Ds3.fsnpCustomParamCompressedMeshShape;
+        Expect(mesh is not null, "the chair's hull is a mesh now");
+        if (mesh is null)
+            return;
+        var tree = mesh.m_data.m_meshTree;
+        Expect(CollisionHulls.Check(tree) is null && tree.m_primitives.Count == 6 && mesh.m_flags == 4, "a box: six quads in a checked tree, flagged a triangle mesh");
+        Expect(mesh.m_pParam.m_version == 0x100000 && mesh.m_pParam.m_primitiveDataArray.Single().m_materialNameData == CollisionHulls.HullMeshMaterial
+            && mesh.m_pParam.m_triangleDataArray.Count == 12 && mesh.m_pParam.m_triangleDataArray.Select((t, i) => t.m_triangleDataIndex == i && t.m_primitiveDataIndex == 0).All(x => x),
+            "one hit material, one triangle record per triangle naming it");
+        int rest = 32 - tree.m_bitsPerKey;
+        uint low = (1u << rest) - 1;
+        var keys = mesh.m_triangleIndexToShapeKey;
+        Expect(keys.Count == 12 && keys[0] == low && keys[1] == ((1u << rest) | low) && keys[2] == ((2u << rest) | low),
+            $"each triangle's key in the top {tree.m_bitsPerKey} bits, the rest set, as Elden Ring's (0x{keys[0]:X8}, 0x{keys[1]:X8}, 0x{keys[2]:X8})");
+        Expect(tree.m_primitiveDataRuns.All(r => r.m_value.m_data == 0), "every primitive names the one record");
+        var triangles = CollisionPort.DecodeDs3(tree);
+        Expect(triangles.Count == 12 && triangles.All(t => new[] { t.A, t.B, t.C }.All(v => MathF.Abs(MathF.Abs(v.X) - 0.4f) < 0.01f && MathF.Abs(MathF.Abs(v.Z) - 0.4f) < 0.01f)),
+            $"12 triangles on the box's corners ({triangles.Count})");
+
+        // As Elden Ring's: a still compressed mesh with the hit material.
+        ((Ds3.hknpPhysicsSceneData)ds3.m_namedVariants[0].m_variant).m_systemDatas[0].m_bodyCinfos.Remove(flat);
+        var er = CollisionPort.Convert(ds3, ErCollisionTemplate.Default, keepSimdTree: false, notes);
+        var erBody = CollisionPort.Bodies(er).First(b => b.m_name == "o350004");
+        Expect(erBody.m_shape is HKLib.hk2018.fsnpCustomParamCompressedMeshShape { m_pParam.m_triangleDataArray.Count: 12, m_triangleIndexToShapeKey.Count: 12 } && erBody.m_motionType == 0,
+            "a still mesh body with its 12 triangle records and keys");
+        Expect(CollisionPort.Decode(er).Single(b => b.Name == "o350004").Triangles.Count == 12, "the converted body holds the 12 triangles");
     }
 
     private static void HullFacesAndSections()

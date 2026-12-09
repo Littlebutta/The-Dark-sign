@@ -86,6 +86,108 @@ public static class CollisionHulls
         return hulls;
     }
 
+    /// <summary>The hit material (HitMtrlParam row) a hull made into a mesh names: Elden Ring's own still breakable
+    /// AEG210_311 names row 1.</summary>
+    public const uint HullMeshMaterial = 1;
+
+    /// <summary>
+    /// Makes every body that is a lone convex hull (hknpConvexPolytopeShape) a triangle mesh of the hull's faces,
+    /// as Elden Ring builds the collision of every asset that stands still. Read from the game 2026-12-05: its still
+    /// breakables (AEG001_388, AEG007_708, AEG210_311, AEG217_006) and the plain still assets have a static
+    /// fsnpCustomParamCompressedMeshShape as their main body; its only convex hulls are bodies that move (the
+    /// crate AEG099_200, mass 10, and every broken piece). A DS3 object that stands still with only a hull for its
+    /// collision (DS3's chairs, desks, candle stands, benches: 60 still objects and every breakable) became a static
+    /// hull, and Devin walked through Cathedral of the Deep's chairs (1.0.913). The mesh gets what Elden Ring's own
+    /// carry: one hit material, one triangle record per triangle and each triangle's shape key. Returns the bodies
+    /// made into meshes; a hull with no volume is left as it was.
+    /// </summary>
+    public static int ConvexAsMesh(Ds3.hkRootLevelContainer root, List<string> notes)
+    {
+        int made = 0;
+        foreach (var system in (root.m_namedVariants ?? []).Select(v => v.m_variant).OfType<Ds3.hknpPhysicsSceneData>().SelectMany(s => s.m_systemDatas ?? []))
+            foreach (var body in system.m_bodyCinfos ?? [])
+            {
+                if (body.m_shape is not Ds3.hknpConvexPolytopeShape hull || hull.m_vertices is not { Count: >= 4 } vertices)
+                    continue;
+                var faces = HullFaces(vertices.Select(v => new Vector3(v.X, v.Y, v.Z)).ToList());
+                if (faces.Count == 0)
+                {
+                    notes.Add($"body {body.m_name}: its hull has no volume; left a hull");
+                    continue;
+                }
+                try
+                {
+                    var tree = Build(faces);
+                    if (Check(tree) is { } problem)
+                        throw new InvalidDataException(problem);
+                    body.m_shape = MeshOf(tree, hull.m_convexRadius, hull.m_userData);
+                    made++;
+                    notes.Add($"body {body.m_name}: a still hull made a mesh of {faces.Count} faces (Elden Ring's still assets collide as meshes)");
+                }
+                catch (InvalidDataException ex)
+                {
+                    notes.Add($"body {body.m_name}: its hull can't be made a mesh ({ex.Message}); left a hull");
+                }
+            }
+        return made;
+    }
+
+    /// <summary>
+    /// A DS3 fsnp mesh shape around a tree from <see cref="Build"/>: shape flags 4 (a triangle mesh, as DS3's own),
+    /// the hit-material record Elden Ring's still assets carry (one primitive record, every triangle naming it, its
+    /// corners as the quad split 2 1 0 / 0 3 2) and the triangle-to-shape-key list (the key in the top bits, the
+    /// rest set: 0x3DFFFFFF is key 30 of 7 bits in AEG210_311).
+    /// </summary>
+    public static Ds3.fsnpCustomParamCompressedMeshShape MeshOf(Ds3.hknpCompressedMeshShapeTree tree, float convexRadius, ulong userData)
+    {
+        foreach (var run in tree.m_primitiveDataRuns)
+            run.m_value.m_data = 0; // the first (only) primitive record
+        var triangles = new List<Ds3.fsnpCustomMeshParameterTriangleData>();
+        var keys = new List<uint>();
+        int bits = tree.m_bitsPerKey, rest = 32 - bits;
+        uint low = rest >= 32 ? uint.MaxValue : (1u << rest) - 1;
+        for (int si = 0; si < tree.m_sections.Count; si++)
+        {
+            var words = tree.m_sections[si].m_primitives.m_data;
+            int count = (int)(words & 0xFF), first = (int)(words >> 8);
+            for (int pi = 0; pi < count; pi++)
+            {
+                var p = tree.m_primitives[first + pi];
+                bool quad = p.m_indices_2 != p.m_indices_3;
+                void Add(int half, byte a, byte b, byte c)
+                {
+                    triangles.Add(new Ds3.fsnpCustomMeshParameterTriangleData
+                    {
+                        m_primitiveDataIndex = 0, m_triangleDataIndex = (uint)triangles.Count, m_vertexIndexA = a, m_vertexIndexB = b, m_vertexIndexC = c,
+                    });
+                    uint key = (uint)((si << 8) | (pi << 1) | half);
+                    keys.Add(rest >= 32 ? low : (key << rest) | low);
+                }
+                Add(0, p.m_indices_2, p.m_indices_1, p.m_indices_0);
+                if (quad)
+                    Add(1, p.m_indices_0, p.m_indices_3, p.m_indices_2);
+            }
+        }
+        var mesh = new Ds3.fsnpCustomParamCompressedMeshShape
+        {
+            m_flags = 4,
+            m_numShapeKeyBits = (byte)bits,
+            m_convexRadius = convexRadius,
+            m_userData = userData,
+            m_data = new Ds3.hknpCompressedMeshShapeData { m_meshTree = tree, m_simdTree = new Ds3.hkcdSimdTree { m_nodes = [] } },
+            m_quadIsFlat = Bits(tree.m_primitives.Count, i => tree.m_primitives[i].m_indices_2 != tree.m_primitives[i].m_indices_3),
+            m_triangleIsInterior = Bits((int)tree.m_maxKeyValue + 1, _ => false),
+            m_pParam = new Ds3.fsnpCustomMeshParameter
+            {
+                m_version = 0x100000,
+                m_triangleDataArray = triangles,
+                m_primitiveDataArray = [new Ds3.fsnpCustomMeshParameterPrimitiveData { m_vertexData = [], m_triangleData = [], m_primitiveData = [], m_materialNameData = HullMeshMaterial }],
+            },
+            m_triangleIndexToShapeKey = keys,
+        };
+        return mesh;
+    }
+
     /// <summary>Every primitive of a tree as triangles and quads: its own, and the faces of its hulls.</summary>
     public static List<Primitive> Primitives(Ds3.hknpCompressedMeshShapeTree tree, out int hulls, out int flat)
     {

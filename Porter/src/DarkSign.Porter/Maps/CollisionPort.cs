@@ -45,13 +45,17 @@ public static class CollisionPort
     /// (objects; the moving bodies beside it are fine). Until 1.0.47x this left out every body made of solid blocks:
     /// the frame of DS3's gate o400340, the base of its lever o300500 and the platform of every lift. Those are read
     /// now (<see cref="CollisionHulls"/>), so this is only for a mesh that is really broken.</param>
+    /// <param name="stillHullsAsMesh">Make every lone convex hull a triangle mesh (an object that stands still: Elden
+    /// Ring's still assets collide as meshes, see <see cref="CollisionHulls.ConvexAsMesh"/>).</param>
     public static Result Convert(byte[] ds3Hkx, ErCollisionTemplate? template, bool xml, bool keepSimdTree, Action<hkRootLevelContainer, List<string>>? adjust,
-        bool dropBroken = false)
+        bool dropBroken = false, bool stillHullsAsMesh = false)
     {
         var notes = new List<string>();
         var ds3 = ReadDs3(ds3Hkx);
         // Solid blocks inside a mesh (lift platforms, gate frames) become triangles first: see CollisionHulls.
         CollisionHulls.Expand(ds3, notes);
+        if (stillHullsAsMesh)
+            CollisionHulls.ConvexAsMesh(ds3, notes);
         if (dropBroken)
             DropBroken(ds3, notes);
         var er = Convert(ds3, template ?? ErCollisionTemplate.Default, keepSimdTree, notes);
