@@ -42,3 +42,12 @@ Dark Souls III is only read as source data. Its Seamless mod only needs to keep 
 - Seamless Co-op FAQ: https://ersc-docs.github.io/faq (.co2 saves, same regulation.bin, Steam networking)
 - me3 source, garyttierney/me3 (MIT/Apache-2.0): NEWS.md v0.6.0 "Compatibility with Seamless Coop"; `crates/mod-host/src/host.rs` ModEngine2 shim; `schemas/mod-profile.md` `start_online`, `load_early`
 - me3 discussion #118: https://github.com/garyttierney/me3/discussions/118
+
+## Wave survival (December 2026)
+
+Wave survival (`TestMenu/src/waves.c`, `docs/wave-survival.md`) spawns its waves and its vendor through the game's
+debug character creator, like the F1 menu's spawner. Those characters exist only in the game that spawned them:
+in Seamless Co-op only the host sees and fights the waves, and the vendor's shop only changes the host's own runes,
+items and level. The co-op-synced version (map-placed wave rosters that every player's map loads, switched on by
+network-synced event flags) is the planned next step.
+

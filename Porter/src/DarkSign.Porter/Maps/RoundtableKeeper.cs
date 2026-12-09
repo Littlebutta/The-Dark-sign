@@ -51,7 +51,7 @@ public static class RoundtableKeeper
     public static readonly MapId Firelink = MapId.Parse("m40_00_00_00");
     public const string Ds3KeeperModel = "c1400";
     public const float Distance = 2.5f;
-    public const string LothricText = "Travel to Lothric", BonfiresText = "Travel to a bonfire";
+    public const string LothricText = "Travel to Lothric", BonfiresText = "Travel to a bonfire", WavesText = "Wave survival";
     /// <summary>The entity IDs tried for her part in the Roundtable Hold, in order.</summary>
     public static IEnumerable<uint> EntityCandidates => Enumerable.Range(0, 100).Select(i => 11100990u - (uint)i);
     public const string PartName = "_9990";
@@ -59,8 +59,12 @@ public static class RoundtableKeeper
     /// <summary>Her Roundtable script's number: her converted script's first three digits, 999, her last three.</summary>
     public static int TalkIdFor(int keeperTalk) => keeperTalk / 1_000_000 * 1_000_000 + 999_000 + keeperTalk % 1000;
 
-    /// <summary>The two menu entries' numbers and texts.</summary>
-    public sealed record Entries(int Lothric, int Bonfires, int LothricText, int BonfiresText);
+    /// <summary>
+    /// The menu entries' numbers and texts. Waves (0 = none): "Wave survival", which sets
+    /// <see cref="BossArenas.WaveModeRequest"/>; the test menu (waves.c) sees it and begins a run, so the mode is reached
+    /// from the game itself, no F1 menu or launcher option needed.
+    /// </summary>
+    public sealed record Entries(int Lothric, int Bonfires, int LothricText, int BonfiresText, int Waves = 0, int WavesText = 0);
 
     // ---- The menu ----
 
@@ -112,6 +116,9 @@ public static class RoundtableKeeper
         return best;
     }
 
+    /// <summary>A third free entry number after the two of <see cref="FreeEntries"/> (wave survival's), or 0 when none is left.</summary>
+    public static int ThirdFreeEntry(IReadOnlySet<long> used) => Enumerable.Range(61, 37).Where(n => !used.Contains(n)).Skip(2).FirstOrDefault();
+
     /// <summary>Two entry numbers the menu doesn't use, from 61 up.</summary>
     public static (int, int) FreeEntries(IReadOnlySet<long> used)
     {
@@ -135,6 +142,14 @@ public static class RoundtableKeeper
         int at = menu.List.EntryCommands.FindIndex(c => EntryOf(c) == BackEntry);
         var newEntries = new List<ESD.CommandCall> { Add(entries.Lothric, entries.LothricText) };
         var branches = new List<ESD.Condition> { new(lothricState, FreshPick(entries.Lothric)) };
+        long nextState = lothricState + 2;
+        if (entries.Waves > 0)
+        {
+            long wavesState = nextState++;
+            group[wavesState] = Goto(menu.Leave, SetFlag(BossArenas.WaveModeRequest));
+            newEntries.Add(Add(entries.Waves, entries.WavesText));
+            branches.Add(new ESD.Condition(wavesState, FreshPick(entries.Waves)));
+        }
         if (sorted.Count > 0 && travelTexts is not null)
         {
             var (travelGroup, n) = AddTravelLists(esd, like, sorted, travelTexts);
@@ -261,6 +276,7 @@ public static class RoundtableKeeper
         eventText.Entries.RemoveAll(e => e.ID >= textBase && e.ID < textBase + 1000);
         eventText.Entries.Add(new FMG.Entry(textBase, LothricText));
         eventText.Entries.Add(new FMG.Entry(textBase + 1, BonfiresText));
+        eventText.Entries.Add(new FMG.Entry(textBase + 2, WavesText));
         eventText.Entries.Sort((a, b) => a.ID.CompareTo(b.ID));
         eventFile.Bytes = eventText.Write();
 
@@ -269,7 +285,8 @@ public static class RoundtableKeeper
         var (lothric, bonfires) = FreeEntries(menu.UsedEntries);
         var last = BonfireTravel.Last;
         var sorted = last?.Sorted ?? [];
-        int groups = AddTo(esd, GraceMenu(er), new Entries(lothric, bonfires, textBase, textBase + 1), sorted, last?.Texts);
+        int waves = ThirdFreeEntry(menu.UsedEntries);
+        int groups = AddTo(esd, GraceMenu(er), new Entries(lothric, bonfires, textBase, textBase + 1, waves, textBase + 2), sorted, last?.Texts);
         int roundtableTalk = TalkIdFor(keeperTalk);
         esd.Name = $"t{roundtableTalk}";
         var written = esd.Write();
@@ -315,6 +332,7 @@ public static class RoundtableKeeper
                + $"(collision {template.CollisionPartName}); script t{roundtableTalk} (copy of t{keeperTalk}, DS3 t{ds3Keeper.TalkID}) with entry {lothric} "
                + $"\"{LothricText}\" (start request {RunEvents.StartDs3Request})"
                + (sorted.Count > 0 ? $" and entry {bonfires} \"{BonfiresText}\" ({sorted.Count} bonfires, {groups} lists)" : "; no bonfire list (the bonfires step didn't write one)")
+               + (waves > 0 ? $"; entry {waves} \"{WavesText}\" (request {BossArenas.WaveModeRequest})" : "; no free entry for \"Wave survival\"")
                + $"; text {textBase}+";
     }
 }
