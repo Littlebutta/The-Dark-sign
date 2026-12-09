@@ -7,7 +7,7 @@ public static partial class MapPortChecks
 {
     private static IEnumerable<(string Name, Action Test)> RoundtableChecks()
     {
-        yield return ("roundtable fire keeper: her DS3 menu gets Travel to Lothric (start request) and Travel to a bonfire (lit bonfires only) before Leave", RoundtableMenu);
+        yield return ("roundtable fire keeper: her DS3 menu gets Travel to Lothric (start request), Travel to a bonfire (lit bonfires only) and Wave survival before Leave", RoundtableMenu);
         yield return ("roundtable fire keeper: a script without a Leave entry is refused (she isn't placed)", RoundtableNoMenu);
         yield return ("roundtable fire keeper: she stands ahead of the return point facing it, as a copy of a Roundtable person with her rows", RoundtablePlace);
         yield return ("boss rush menus: four entries before Leave (free numbers, own text run), each sets its request flag and leaves", BossRushMenuEntries);
@@ -117,6 +117,19 @@ public static partial class MapPortChecks
         var plain = KeeperMenu();
         Expect(RoundtableKeeper.AddTo(plain, GraceSubMenu(), new RoundtableKeeper.Entries(61, 62, 900, 901), [], null) == 0
                && plain.StateGroups.Count == 1 && plain.StateGroups[0x7FFFFFE6][2].Conditions.Count == 4, "no bonfire list without destinations");
+        // Wave survival: a third entry that sets the begin request and leaves the menu.
+        var waves = KeeperMenu();
+        RoundtableKeeper.AddTo(waves, GraceSubMenu(), new RoundtableKeeper.Entries(61, 62, 900, 901, 63, 902), [], null);
+        var wg = waves.StateGroups[0x7FFFFFE6];
+        Expect(wg[1].EntryCommands.Any(c => c.CommandBank == 1 && c.CommandID == 19 && c.Arguments[0].SequenceEqual(Num(63)) && c.Arguments[1].SequenceEqual(Num(902))),
+            "the Wave survival entry is listed");
+        Expect(wg.Values.SelectMany(st => st.EntryCommands).Any(c => c.CommandBank == 1 && c.CommandID == 11 && c.Arguments[0].SequenceEqual(Num(BossArenas.WaveModeRequest))),
+            "picking it sets the wave survival request");
+        Expect(wg[2].Conditions.Count == 5, "and the pick reads it");
+        Expect(BossArenas.WaveModeRequest == 1039292499 && BossArenas.WaveModeRequest != BossArenas.WaveRequestFlag(BossArenas.MaxFights - 1),
+            "the request is the arena range's last flag, clear of every wave warp");
+        Expect(RoundtableKeeper.ThirdFreeEntry(new HashSet<long> { 61, 63 }) == 65 && RoundtableKeeper.ThirdFreeEntry(Enumerable.Range(1, 99).Select(i => (long)i).ToHashSet()) == 0,
+            "the third free entry");
         Expect(RoundtableKeeper.TalkIdFor(905_400_120) == 905_999_120 && RoundtableKeeper.TalkIdFor(905_400_120) / 1_000_000 == 905, "her Roundtable script keeps her voice bank prefix");
     }
 

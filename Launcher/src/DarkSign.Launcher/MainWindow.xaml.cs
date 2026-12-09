@@ -404,18 +404,24 @@ public partial class MainWindow : Window
                     env[key] = value;
                 _log.Write($"Boss rush: {rush!.Summary}.");
             }
+            var waves = _settings.GetActiveProfile().WaveSurvival;
             // Also for the boss rush's talk entries (Fire Keeper, Sites of Grace), which any profile can use.
-            var testMenuNeeded = ModRuntime.NeedsMusicDll(setup.ModDir) || rushEnv.Count > 0 || ModRuntime.HasBossRush(setup.ModDir);
+            var testMenuNeeded = ModRuntime.NeedsMusicDll(setup.ModDir) || rushEnv.Count > 0 || waves?.Enabled == true
+                                 || ModRuntime.HasBossRush(setup.ModDir);
             if ((_settings.TestMenu || testMenuNeeded) && TestMenuDll.Bytes is not null)
             {
                 dlls.Add(setup.WriteDll(EldenRingSetup.TestMenuDllName, TestMenuDll.Bytes));
                 env[EldenRingSetup.ItemsVariable] = setup.ItemsFile;
                 if (!_settings.TestMenu)
                 {
-                    // Loaded only for DS3's music and the boss rush: no menu, no hotkeys.
-                    env[ModRuntime.NoOverlayVariable] = "1";
+                    // Loaded for DS3's music, the boss rush and wave survival (its HUD and the vendor's shop need the
+                    // overlay): no F1 menu, no hotkeys.
+                    env[ModRuntime.NoF1Variable] = "1";
                     env[ModRuntime.NoHotkeysVariable] = "1";
                 }
+                // This profile's wave survival choices: read by the DLL at launch, so a new run never rebuilds.
+                foreach (var (key, value) in waves?.Environment() ?? [])
+                    env[key] = value;
             }
             string? seamless = null;
             if (coop)
@@ -727,6 +733,20 @@ public partial class MainWindow : Window
     private string? CoopCheckCode(EldenRingSetup setup) =>
         RandomizerCoop.CheckCode(SeamlessCoop.Fingerprint(setup.ModDir),
             RandomizerCoop.ActiveWorld(_settings.GetActiveProfile()) is { } w ? RandomizerCoop.ReadWorldId(Root, w.WorldName) : null);
+
+    private void OnWaveSurvival(object sender, RoutedEventArgs e)
+    {
+        StoreRowsIntoSettings();
+        var profile = _settings.GetActiveProfile();
+        var settings = profile.WaveSurvival is null
+            ? new WaveSurvivalSettings()
+            : System.Text.Json.JsonSerializer.Deserialize<WaveSurvivalSettings>(System.Text.Json.JsonSerializer.Serialize(profile.WaveSurvival))!;
+        if (!WaveSurvivalWindow.Show(this, profile.Name, settings))
+            return;
+        profile.WaveSurvival = settings;
+        _settings.Save(_settingsPath);
+        SetStatus($"Wave survival for \"{profile.Name}\": {settings.Summary}. No rebuild needed.");
+    }
 
     private void OnBossRush(object sender, RoutedEventArgs e)
     {

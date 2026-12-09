@@ -598,7 +598,8 @@ public static partial class ChrPort
         const Method method = Method.Full;
         var notes = result.Notes;
         var erNpc = ctx.LoadParams(PorterGame.EldenRing).Get("NpcParam") ?? throw new InvalidDataException("Elden Ring has no NpcParam");
-        var catalog = EnemyPort.BuildCatalog(erArchives, erNpc, notes);
+        var catalog = EnemyPort.BuildCatalog(erArchives, erNpc, notes, out var erPeople);
+        WaveVendors.Write(ctx, erPeople);
         TAE.ValidateEventBank = false;
         var ds3Npc = ctx.LoadParams(PorterGame.DarkSouls3).Get("NpcParam");
         var characters = Ds3Characters(ds3Archives, ds3Npc);

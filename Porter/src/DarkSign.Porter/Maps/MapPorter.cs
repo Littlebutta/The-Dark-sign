@@ -481,7 +481,7 @@ public static class MapPorter
         // Only arenas of maps that made it, numbered in port order.
         // Their warp events go into common.emevd with the run events, so without the start map there are none.
         var hasRun = ported.Any(p => p.Slot.Ds3 == MapId.Parse("m40_00_00_00") && !p.Slot.Probe);
-        var arenas = _arenas.Where(a => hasRun && ported.Any(p => p.Slot.Er == a.Er)).Take(BossArenas.MaxArenas)
+        var arenas = _arenas.Where(a => hasRun && ported.Any(p => p.Slot.Er == a.Er)).Take(BossArenas.MaxFights)
             .Select((a, i) => a with { Index = i }).ToList();
         File.WriteAllLines(ctx.ModPath(BossArenas.ListFile), BossArenas.ListLines(arenas));
         // The F1 menu's Cutscenes tab: like the arena warps, its events go into common.emevd with the run events.

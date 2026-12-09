@@ -10,6 +10,12 @@ public static class ModRuntime
     /// <summary>Game variable: the test menu DLL doesn't hook DirectX 12 (no overlay), hotkeys only.</summary>
     public const string NoOverlayVariable = "DKSIGN_NO_OVERLAY";
 
+    /// <summary>
+    /// Game variable: no F1 test menu, but the overlay stays for wave survival's HUD and vendor shop (reachable from the
+    /// Roundtable Fire Keeper by every player, test menu or not).
+    /// </summary>
+    public const string NoF1Variable = "DKSIGN_NO_F1";
+
     /// <summary>Game variable: no hotkeys (the DLL is loaded only for another job and the test menu is off).</summary>
     public const string NoHotkeysVariable = "DKSIGN_NO_HOTKEYS";
 
