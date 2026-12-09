@@ -18,6 +18,8 @@ public class WaveSurvivalTests
         Assert.Equal("42", env["DKSIGN_WAVES_SEED"]);
         Assert.Equal("0", env["DKSIGN_WAVES_AUTOSTART"]);
         Assert.Equal("nightmare", env["DKSIGN_WAVES_DIFFICULTY"]);
+        Assert.Equal("er", env["DKSIGN_WAVES_ARENAS"]);
+        Assert.Equal("ds3", new WaveSurvivalSettings { Enabled = true, ArenaGame = "ds3" }.Environment()["DKSIGN_WAVES_ARENAS"]);
     }
 
     [Fact]
@@ -30,6 +32,7 @@ public class WaveSurvivalTests
         Assert.Equal("10", env["DKSIGN_WAVES_BREAK"]);
         Assert.Equal("0", env["DKSIGN_WAVES_SEED"]);
         Assert.Equal("normal", env["DKSIGN_WAVES_DIFFICULTY"]);
+        Assert.Equal("er", new WaveSurvivalSettings { Enabled = true, ArenaGame = "pc98" }.Environment()["DKSIGN_WAVES_ARENAS"]);
     }
 
     [Fact]

@@ -13,6 +13,77 @@ public static partial class MapPortChecks
         yield return ("co-op waves: the flow event breaks until every player stands in the ready circle, begins with a synced flag and an area reload, ends when every slot on is dead", WaveRosterFlow);
         yield return ("co-op waves: difficulty SpEffects (damage taken from and dealt to players, lasting) added to SpEffectParam, ours replaced, the game's refused", WaveRosterDifficulty);
         yield return ("co-op waves: the wave warp turns this arena's run on and the count to 0, other warps turn every run off, the list carries the flags", WaveRosterWarps);
+        yield return ("co-op waves in Elden Ring boss rooms: a wave point at the boss, a roster of the map's own enemies, the boss beaten for the load and noted, small rooms left out", WaveRosterErRooms);
+    }
+
+    private static void WaveRosterErRooms()
+    {
+        var map = MapId.Parse("m10_00_00_00");
+        MSBE Room(float bossZ)
+        {
+            var msb = SyntheticHost();
+            foreach (var m in new[] { "c2130", "c4310", "c3000" })
+                msb.Models.Enemies.Add(new MSBE.Model.Enemy { Name = m, SibPath = "" });
+            msb.Models.Assets.Add(new MSBE.Model.Asset { Name = "AEG099_001", SibPath = "" });
+            msb.Models.Assets.Add(new MSBE.Model.Asset { Name = "AEG099_060", SibPath = "" });
+            msb.Parts.Enemies.Add(new MSBE.Part.Enemy { Name = "c2130_0000", ModelName = "c2130", EntityID = 10000800, NPCParamID = 21300000, Position = new Vector3(0, 0, bossZ) });
+            msb.Parts.Enemies.Add(new MSBE.Part.Enemy { Name = "c4310_0000", ModelName = "c4310", EntityID = 10000200, NPCParamID = 43100000, Position = new Vector3(50, 0, 50) });
+            msb.Parts.Enemies.Add(new MSBE.Part.Enemy { Name = "c3000_0000", ModelName = "c3000", NPCParamID = 30000000, Position = new Vector3(60, 0, 50) });
+            msb.Parts.Enemies.Add(new MSBE.Part.Enemy { Name = "c3000_0001", ModelName = "c3000", NPCParamID = 30000001, TalkID = 1000, Position = new Vector3(61, 0, 50) });
+            msb.Parts.Assets.Add(new MSBE.Part.Asset { Name = "AEG099_001_9000", ModelName = "AEG099_001", EntityID = 10001800, Position = new Vector3(0, 1, 0) });
+            msb.Parts.Assets.Add(new MSBE.Part.Asset { Name = "AEG099_060_9000", ModelName = "AEG099_060", EntityID = 10001950, Position = new Vector3(5, 0, bossZ + 5) });
+            return msb;
+        }
+        var npc = new ErBossArenas.ErNpc(id => id / 10_000_000f, _ => 6);
+        var fights = new[] { new ErBossArenas.Fight(10000800, 10000800, 10001800, 902130000) };
+        var big = Room(-30);
+        var notes = new List<string>();
+        var arenas = ErBossArenas.Place(big, map, fights, _ => "Margit", notes, npc);
+        arenas = ErBossArenas.Place(big, map, fights, _ => "Margit", notes, npc);
+        big = MSBE.Read(big.Write());
+        var a = arenas.Single();
+        Expect(a.WavePoint == 10009940 && a.Roster is not null && a.Radius > WaveRosters.MinErRadius && a.Boss == 10000800, $"a wave point and roster in a large room: {a} / {string.Join("; ", notes)}");
+        Expect(big.Parts.Players.Count(p => p.EntityID == 10009940) == 1 && big.Parts.Enemies.Count(e => e.EntityID is >= 10009800 and <= 10009859) == WaveRosters.Regular + WaveRosters.Bosses,
+            "one wave point and one roster after a rerun");
+        Expect(big.Parts.Enemies.Where(e => e.EntityID is >= 10009800 and < 10009800 + WaveRosters.Regular).All(e => e.ModelName is "c4310" or "c3000" && e.TalkID <= 0)
+               && big.Parts.Enemies.Where(e => e.EntityID is >= 10009800 + WaveRosters.Regular and <= 10009859).All(e => e.ModelName == "c2130"),
+            "ordinary slots copy the map's enemies (not the talking one), boss slots the room's boss");
+        Expect(a.Roster!.ReadyAt == new Vector3(5, 0, -25), $"the ready circle is at the room's grace ({a.Roster.ReadyAt})");
+
+        var small = Room(-8);
+        var smallArenas = ErBossArenas.Place(small, map, fights, _ => "Small", notes, npc);
+        Expect(smallArenas.Single().WavePoint == 0 && smallArenas[0].Roster is null && notes.Any(n => n.Contains("no wave survival here")), "a small room gets no waves");
+
+        var common = SyntheticCommon();
+        var numbered = new List<ErBossArenas.Arena> { a with { Index = 4, WaveIndex = 2 } };
+        ErBossArenas.AddWarps(common, numbered);
+        ErBossArenas.AddWarps(common, numbered);
+        common = EMEVD.Read(common.Write());
+        uint U(EMEVD.Instruction i, int at) => BitConverter.ToUInt32(i.ArgData, at);
+        Expect(common.Events.Count(e => WaveRosters.IsErWaveEvent(e.ID)) == 3, "warp, arrive and flow events, replaced on a rerun");
+        var ctor = common.Events.Single(e => e.ID == 0).Instructions;
+        Expect(new[] { WaveRosters.ErWarpEventId(2), WaveRosters.ErArriveEventId(2), WaveRosters.ErFlowEventId(2) }
+               .All(id => ctor.Count(i => i.Bank == 2000 && i.ID == 0 && U(i, 4) == id) == 1), "each started once");
+        var warp = common.Events.Single(e => e.ID == WaveRosters.ErWarpEventId(2)).Instructions;
+        int Flag(List<EMEVD.Instruction> ins, uint flag, byte state) => ins.FindIndex(i => i.Bank == 2003 && i.ID == 66 && U(i, 4) == flag && i.ArgData[8] == state);
+        int load = warp.FindIndex(i => i.Bank == 2003 && i.ID == 14);
+        int skip = warp.FindIndex(i => i.Bank == 1003 && i.ID == 1 && U(i, 4) == 10000800);
+        Expect(U(warp[0], 4) == WaveRosters.ErRequestFlag(2) && skip > 0 && Flag(warp, WaveRosters.ErWasBeatenFlag(2), 1) == skip + 1
+               && Flag(warp, 10000800, 1) > skip + 1 && Flag(warp, WaveRosters.ErActiveFlag(2), 1) < load && Flag(warp, WaveRosters.ErPendingFlag(2), 1) < load,
+            "the warp notes an earlier win, beats the boss for the load, turns the run on");
+        Expect(load == warp.Count - 2 && U(warp[load], 4) == 10009940 && RunEvents.StepsAfterWarp(common).Count == 0, "warps to the boss's spot, nothing after");
+        var arrive = common.Events.Single(e => e.ID == WaveRosters.ErArriveEventId(2)).Instructions;
+        Expect(arrive.Any(i => i.Bank == 2004 && i.ID == 5 && U(i, 0) == 10000800 && i.ArgData[4] == 0) && Flag(arrive, WaveRosters.ErPendingFlag(2), 0) > 0,
+            "arrival switches the boss off and clears pending");
+        var fight = common.Events.Single(e => e.ID == ErBossArenas.EventId(4)).Instructions;
+        Expect(fight.Any(i => i.Bank == 2003 && i.ID == 22 && U(i, 0) == WaveRosters.ErActiveFlag(0) && i.ArgData[8] == 0)
+               && fight.Any(i => i.Bank == 2003 && i.ID == 22 && U(i, 0) == WaveRosters.FirstActiveFlag && i.ArgData[8] == 0), "the boss rush warp turns every wave run off");
+        Expect(!WaveRosters.IsErWaveEvent(WaveRosters.FlowEventId(48)) && !WaveRosters.IsErWaveEvent(BossArenas.ArriveEventId(0)) && !MapStates.IsOurs(WaveRosters.ErFlowEventId(49))
+               && WaveRosters.ErWasBeatenFlag(49) < RunEvents.FlagBlock + 5000 && WaveRosters.ErActiveFlag(49) < WaveRosters.ErRequestFlag(0),
+            "event and flag ranges clear of the others");
+        var line = ErBossArenas.WaveListLines(numbered).Last().Split('\t');
+        Expect(line.Length == 16 && line[0] == "ER" && line[1] == "m10_00_00_00" && line[5] == "10000800" && line[6] == WaveRosters.ErRequestFlag(2).ToString()
+               && line[9] == WaveRosters.ErActiveFlag(2).ToString() && line[15] == WaveRosters.ErWasBeatenFlag(2).ToString(), $"wave list line: {string.Join('|', line)}");
     }
 
     private static void WaveRosterNumbers()
@@ -82,7 +153,7 @@ public static partial class MapPortChecks
         var copies = msb.Parts.Enemies.Where(e => r.Regular.Contains(e.EntityID) || r.Bosses.Contains(e.EntityID)).ToList();
         Expect(copies.Count == 19 && copies.All(c => c.EntityGroupIDs[0] == r.Group && c.EntityGroupIDs.Skip(1).All(g => g == 0)),
             "every copy in the roster's group only (not the source's 5100 or the boss's 5800)");
-        Expect(copies.Select(c => c.Name).Distinct().Count() == 19 && copies.All(c => c.TalkID == 0), "unique names, no talk");
+        Expect(copies.Select(c => c.Name).Distinct().Count() == 19 && copies.All(c => c.TalkID <= 0), "unique names, no talk");
         var first = copies.Single(c => c.EntityID == r.Regular[0]);
         var last = copies.Single(c => c.EntityID == r.Regular[^1]);
         Expect(first.NPCParamID == 110000 && last.NPCParamID == 120000, "the first slots hold the weakest kind");

@@ -181,17 +181,20 @@ int dks_parse_arena_line(const char *line, DksArena *out)
     snprintf(buf, sizeof buf, "%s", line);
     buf[strcspn(buf, "\r\n")] = 0;
     char *at = buf;
-    char *cols[15] = {0};
+    char *cols[16] = {0};
     int n = 0;
-    while (n < 15 && (cols[n] = next_field(&at)) != NULL)
+    while (n < 16 && (cols[n] = next_field(&at)) != NULL)
         n++;
     if (n < 5)
         return 0;
     memset(out, 0, sizeof *out);
+    out->er = strcmp(cols[0], "ER") == 0;
     snprintf(out->map, sizeof out->map, "%s", cols[2]);
     snprintf(out->boss, sizeof out->boss, "%s", cols[3]);
     out->warp_flag = (uint32_t)strtoul(cols[4], NULL, 10);
-    if (!out->warp_flag)
+    if (n >= 6)
+        out->defeated_flag = (uint32_t)strtoul(cols[5], NULL, 10);
+    if (!out->warp_flag && !out->er)
         return 0;
     if (n >= 9) {
         out->wave_flag = (uint32_t)strtoul(cols[6], NULL, 10);
@@ -211,7 +214,27 @@ int dks_parse_arena_line(const char *line, DksArena *out)
         if (!out->coop_flag || !out->value_flag || !out->fighting_flag || out->value_bits < 1 || out->value_bits > 16)
             out->coop_flag = 0;
     }
+    if (out->er) {
+        if (n >= 16)
+            out->beaten_flag = (uint32_t)strtoul(cols[15], NULL, 10);
+        if (!out->wave_flag)
+            return 0; /* an Elden Ring line is only for wave survival */
+    }
     return 1;
+}
+
+int dks_arena_game_parse(const char *text)
+{
+    if (!text || !*text || ieq(text, "er"))
+        return DKS_ARENAS_ER;
+    if (ieq(text, "ds3"))
+        return DKS_ARENAS_DS3;
+    return DKS_ARENAS_ANY;
+}
+
+int dks_arena_restores_boss(const DksArena *a, int beaten)
+{
+    return a && a->er && a->defeated_flag && a->beaten_flag && beaten == 0;
 }
 
 int dks_event_value(const int *bits, int count, int msb_first)
@@ -254,15 +277,27 @@ uint32_t dks_rng_next(uint32_t *state)
 
 int dks_rng_below(uint32_t *state, int n) { return n > 0 ? (int)(dks_rng_next(state) % (uint32_t)n) : 0; }
 
-int dks_pick_arena(const DksArena *arenas, int count, const char *wanted, uint32_t *rng)
+static int arena_of_game(const DksArena *a, int game)
+{
+    return a->wave_flag && (game == DKS_ARENAS_ANY || (game == DKS_ARENAS_ER) == (a->er != 0));
+}
+
+int dks_pick_arena(const DksArena *arenas, int count, const char *wanted, uint32_t *rng, int game)
 {
     if (wanted && *wanted)
         for (int i = 0; i < count; i++)
             if (arenas[i].wave_flag && (dks_name_matches(arenas[i].boss, wanted) || dks_name_matches(arenas[i].map, wanted)))
                 return i;
+    if (game != DKS_ARENAS_ANY) {
+        int any = 0;
+        for (int i = 0; i < count && !any; i++)
+            any = arena_of_game(&arenas[i], game);
+        if (!any)
+            game = DKS_ARENAS_ANY;
+    }
     int large = 0, best = -1;
     for (int i = 0; i < count; i++) {
-        if (!arenas[i].wave_flag)
+        if (!arena_of_game(&arenas[i], game))
             continue;
         if (arenas[i].radius >= DKS_LARGE_ARENA_M)
             large++;
@@ -273,7 +308,7 @@ int dks_pick_arena(const DksArena *arenas, int count, const char *wanted, uint32
         return best;
     int k = dks_rng_below(rng, large);
     for (int i = 0; i < count; i++)
-        if (arenas[i].wave_flag && arenas[i].radius >= DKS_LARGE_ARENA_M && k-- == 0)
+        if (arena_of_game(&arenas[i], game) && arenas[i].radius >= DKS_LARGE_ARENA_M && k-- == 0)
             return i;
     return best;
 }

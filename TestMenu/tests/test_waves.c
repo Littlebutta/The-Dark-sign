@@ -151,18 +151,51 @@ int main(void)
     strcpy(list[2].boss, "Midir"), strcpy(list[2].map, "Ringed City"), list[2].wave_flag = 0, list[2].radius = 60;
     strcpy(list[3].boss, "Yhorm"), strcpy(list[3].map, "Profaned Capital"), list[3].wave_flag = 3, list[3].radius = 40;
     uint32_t rng = 1234;
-    CHECK(dks_pick_arena(list, 4, "friede", &rng) == 1 && dks_pick_arena(list, 4, "high wall", &rng) == 0, "an arena by name");
-    CHECK(dks_pick_arena(list, 4, "midir", &rng) != 2, "never one without a wave warp");
+    CHECK(dks_pick_arena(list, 4, "friede", &rng, DKS_ARENAS_ER) == 1 && dks_pick_arena(list, 4, "high wall", &rng, DKS_ARENAS_ANY) == 0, "an arena by name");
+    CHECK(dks_pick_arena(list, 4, "midir", &rng, DKS_ARENAS_ANY) != 2, "never one without a wave warp");
     int seen1 = 0, seen3 = 0, other = 0;
     for (int i = 0; i < 200; i++) {
-        int k = dks_pick_arena(list, 4, "", &rng);
+        int k = dks_pick_arena(list, 4, "", &rng, DKS_ARENAS_ER);
         seen1 += k == 1, seen3 += k == 3, other += k != 1 && k != 3;
     }
     CHECK(seen1 && seen3 && !other, "random: only large arenas with a wave warp");
     list[1].radius = list[3].radius = 10;
-    CHECK(dks_pick_arena(list, 4, NULL, &rng) == 0, "no large one: the largest");
+    CHECK(dks_pick_arena(list, 4, NULL, &rng, DKS_ARENAS_ANY) == 0, "no large one: the largest");
     list[0].wave_flag = list[1].wave_flag = list[3].wave_flag = 0;
-    CHECK(dks_pick_arena(list, 4, NULL, &rng) == -1, "none with a wave warp");
+    CHECK(dks_pick_arena(list, 4, NULL, &rng, DKS_ARENAS_ANY) == -1, "none with a wave warp");
+
+    /* Elden Ring boss rooms (Porter ErBossArenas.WaveListLines). */
+    {
+        DksArena er;
+        CHECK(dks_parse_arena_line("ER\tm10_00_00_00\tElden Ring m10_00_00_00\tMargit\t0\t10000800\t1039294502\t1039294602\t33.5\t1039294202\t1039294100\t8\t1039294110\t1039294112\t5 0 -25\t1039294702", &er) &&
+                  er.er && er.warp_flag == 0 && er.defeated_flag == 10000800u && er.wave_flag == 1039294502u && er.pending_flag == 1039294602u &&
+                  er.coop_flag == 1039294202u && er.beaten_flag == 1039294702u && strcmp(er.boss, "Margit") == 0,
+              "an Elden Ring room's line: no F1 warp, its defeated and already-beaten flags");
+        DksArena bare;
+        CHECK(!dks_parse_arena_line("ER\tm10_00_00_00\tx\tMargit\t0\t10000800\t0\t0\t0", &bare), "an Elden Ring line without a wave warp is skipped");
+        DksArena ds3;
+        CHECK(dks_parse_arena_line("m30_00_00_00\tm12_01_00_00\tHigh Wall\tVordt\t1039295001\t13000800\t1039295051\t1039295451\t20", &ds3) && !ds3.er &&
+                  ds3.defeated_flag == 13000800u, "a DS3 line stays a DS3 arena");
+        CHECK(dks_arena_restores_boss(&er, 0) && !dks_arena_restores_boss(&er, 1) && !dks_arena_restores_boss(&er, -1) && !dks_arena_restores_boss(&ds3, 0),
+              "the boss comes back after the run only in an Elden Ring room it wasn't beaten in before");
+        CHECK(dks_arena_game_parse(NULL) == DKS_ARENAS_ER && dks_arena_game_parse("") == DKS_ARENAS_ER && dks_arena_game_parse("DS3") == DKS_ARENAS_DS3 &&
+                  dks_arena_game_parse("any") == DKS_ARENAS_ANY, "arena choice: Elden Ring rooms by default");
+        DksArena mix[3];
+        memset(mix, 0, sizeof mix);
+        strcpy(mix[0].boss, "Vordt"), mix[0].wave_flag = 1, mix[0].radius = 30;
+        strcpy(mix[1].boss, "Margit"), mix[1].wave_flag = 2, mix[1].radius = 25, mix[1].er = 1;
+        strcpy(mix[2].boss, "Godrick"), mix[2].wave_flag = 3, mix[2].radius = 35, mix[2].er = 1;
+        int ds3_seen = 0, er_seen = 0;
+        for (int i = 0; i < 100; i++) {
+            int k = dks_pick_arena(mix, 3, "", &rng, DKS_ARENAS_ER);
+            ds3_seen += k == 0, er_seen += k == 1 || k == 2;
+        }
+        CHECK(!ds3_seen && er_seen == 100, "Elden Ring rooms only, by default");
+        CHECK(dks_pick_arena(mix, 3, "", &rng, DKS_ARENAS_DS3) == 0 && dks_pick_arena(mix, 3, "vordt", &rng, DKS_ARENAS_ER) == 0,
+              "DS3 arenas on request, and a name match from either game");
+        mix[1].wave_flag = mix[2].wave_flag = 0;
+        CHECK(dks_pick_arena(mix, 3, "", &rng, DKS_ARENAS_ER) == 0, "no Elden Ring room built: a DS3 arena");
+    }
 
     float c[3] = {10, 5, -3}, p[3];
     dks_ring_position(c, 8, 0, 4, 0, p);

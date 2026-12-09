@@ -1,10 +1,35 @@
 # Wave survival
 
-A mode where the player holds out in one of the larger ported Dark Souls III boss arenas while a game master sends
+A mode where the player holds out in one of the larger boss rooms (Elden Ring's by default, see below; or a ported
+Dark Souls III arena) while a game master sends
 waves of Dark Souls III and Elden Ring enemies, each wave larger than the last, with bosses every few waves. Between
 waves the Fire Keeper and Melina stand in the arena: the Fire Keeper sells Dark Souls III weapons, Melina Elden Ring
 ones (Devin, 9 Dec: "ds3 items/equipment only from the firekeeper and vice versa"), and both reforge and level the
 character up. That shop exists only in this mode.
+
+## Elden Ring boss rooms (the default for now)
+
+Devin, 9 Dec: "for now have the wave based arena fights start in one of the elden ring larger boss arena's the original
+boss should not be there during this time though." Porter `Maps/ErBossArenas.cs` (the boss rush's list of Elden Ring
+boss rooms, found from Elden Ring's own scripts) gives every room at least 18 m from the boss to the fog wall (up to
+50 rooms) a wave point at the boss's spot (local 9940+), a co-op roster of the map's **own** ordinary enemies (Elden
+Ring NpcParam HP and team; enemy teams first) and three copies of the room's boss for boss waves, and a ready circle at
+the room's site of grace (AEG099_060 within reach) or in front of the arrival point. List: `darksign_wave_arenas_er.tsv`
+(same columns as `darksign_bosses.tsv`, column 1 `ER`, plus the "already beaten" flag).
+
+- **The boss stays out**: the wave warp (event 1039293250+k) notes whether the boss was beaten before (flag
+  1039294700+k), turns its defeated flag on so the map's own events leave the boss out and drop the fog on the load,
+  turns the run on (1039294200+k; every other run off) and warps to the boss's spot. After the load the arrive event
+  (1039293300+k) switches the boss off in case a map event still shows it. The flow event (1039293350+k) runs the
+  waves exactly as in a DS3 arena.
+- **The boss comes back** when the run ends (death, Leave, F1 End): the test menu turns the defeated flag off again
+  unless the boss had been beaten before the run. The map reads it on the next load, so the boss is there on the next
+  visit, not at once. The boss rush's warps turn every wave run off.
+- **Choosing**: launcher Wave survival > Where (`DKSIGN_WAVES_ARENAS`: `er` default, `ds3`, `any`); the Fire Keeper's
+  "Wave survival" entry uses Elden Ring rooms too. A name in Arena picks from either game. When no Elden Ring room was
+  built (content older than this), DS3 arenas are used.
+- Request flags 1039294500+k, pending 1039294600+k. Report: `Work\reports\er-boss-arenas.txt` lists each room's
+  radius, roster kinds and where its ready circle went.
 
 ## Co-op waves (map-placed, synced)
 

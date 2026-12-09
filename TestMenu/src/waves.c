@@ -26,6 +26,9 @@
 static int g_enabled = -1, g_profile; /* g_profile: the launcher's wave survival profile (DKSIGN_WAVES=1) */
 static int g_pool = DKS_POOL_BOTH, g_boss_every = 5, g_break_s = 45, g_autostart, g_melina;
 static char g_wanted_arena[64];
+static int g_arena_game = DKS_ARENAS_ER; /* DKSIGN_WAVES_ARENAS: er (default for now), ds3 or any */
+static int g_boss_restored = 1;          /* the run's Elden Ring boss is back (or there was none to bring back) */
+static void restore_boss(void);
 static uint32_t g_rng;
 
 static DksArena g_arenas[MAX_ARENAS];
@@ -235,18 +238,25 @@ static void load(void)
     if (g_loaded)
         return;
     g_loaded = 1;
-    FILE *f = open_mod_file(L"darksign_bosses.tsv");
     char line[512];
-    while (f && g_arenas_len < MAX_ARENAS && fgets(line, sizeof line, f))
-        if (dks_parse_arena_line(line, &g_arenas[g_arenas_len]))
-            g_arenas_len++;
-    if (f)
-        fclose(f);
+    /* Elden Ring's boss rooms first (ErBossArenas), then DS3's (BossArenas). */
+    static const wchar_t *const lists[] = { L"darksign_wave_arenas_er.tsv", L"darksign_bosses.tsv" };
+    for (int l = 0; l < 2; l++) {
+        FILE *f = open_mod_file(lists[l]);
+        while (f && g_arenas_len < MAX_ARENAS && fgets(line, sizeof line, f))
+            if (dks_parse_arena_line(line, &g_arenas[g_arenas_len]))
+                g_arenas_len++;
+        if (f)
+            fclose(f);
+    }
+    char game[16] = "";
+    env_text(L"DKSIGN_WAVES_ARENAS", game, sizeof game);
+    g_arena_game = dks_arena_game_parse(game);
     int with_wave = 0;
     for (int i = 0; i < g_arenas_len; i++) {
         with_wave += g_arenas[i].wave_flag != 0;
-        dks_log("waves: arena %s (%s): wave flag %u, radius %.1f m", g_arenas[i].boss, g_arenas[i].map, g_arenas[i].wave_flag,
-                g_arenas[i].radius);
+        dks_log("waves: %s arena %s (%s): wave flag %u, radius %.1f m%s", g_arenas[i].er ? "Elden Ring" : "DS3", g_arenas[i].boss,
+                g_arenas[i].map, g_arenas[i].wave_flag, g_arenas[i].radius, g_arenas[i].coop_flag ? ", co-op roster" : "");
     }
     dks_log("waves: %d boss arenas, %d with a wave warp%s", g_arenas_len, with_wave,
             with_wave ? "" : " (content built before wave survival: rebuild once; runs then start where the player stands)");
@@ -657,9 +667,11 @@ void dks_waves_begin(void)
         set_status("Load your character first.");
         return;
     }
+    restore_boss(); /* the last run's room, if its end couldn't yet */
     g_run_difficulty = g_difficulty;
-    g_arena = dks_pick_arena(g_arenas, g_arenas_len, g_wanted_arena, &g_rng);
+    g_arena = dks_pick_arena(g_arenas, g_arenas_len, g_wanted_arena, &g_rng, g_arena_game);
     g_saw_pending = 0;
+    g_boss_restored = 1;
     if (g_arena < 0) {
         set_status("No arena has a wave warp yet (rebuild the content once); the run starts where you stand.");
         arrived();
@@ -672,7 +684,10 @@ void dks_waves_begin(void)
         if (dks_wave_difficulty_flag(d))
             dks_set_event_flag(dks_wave_difficulty_flag(d), d == g_difficulty);
     g_run_difficulty = g_difficulty;
+    g_boss_restored = !g_arenas[g_arena].er; /* the wave warp beats an Elden Ring room's boss for the run */
+    dks_log("waves: arena %s (%s, %s)", g_arenas[g_arena].boss, g_arenas[g_arena].map, g_arenas[g_arena].er ? "Elden Ring boss room" : "DS3 arena");
     if (dks_set_event_flag(g_arenas[g_arena].wave_flag, 1) != DKS_OK) {
+        g_boss_restored = 1;
         set_status("The wave warp's request flag didn't stick; the run starts where you stand.");
         g_arena = -1;
         arrived();
@@ -681,6 +696,25 @@ void dks_waves_begin(void)
     g_state = DKS_WAVES_WARPING;
     g_since = GetTickCount64();
     set_status("Warping to %s...", dks_waves_arena_name());
+}
+
+/* An Elden Ring room's boss comes back once the run is over, unless it was beaten before the run (the wave warp noted
+   that in the arena's "already beaten" flag). The defeated flag is read as the map loads: the boss is there on the
+   next visit, not at once. */
+static void restore_boss(void)
+{
+    if (g_boss_restored || g_arena < 0)
+        return;
+    const DksArena *a = &g_arenas[g_arena];
+    int beaten = a->beaten_flag ? dks_get_event_flag(a->beaten_flag) : -1;
+    if (beaten < 0)
+        return; /* flags unreadable now (loading): tried again next frame */
+    g_boss_restored = 1;
+    if (dks_arena_restores_boss(a, beaten)) {
+        dks_set_event_flag(a->defeated_flag, 0);
+        dks_log("waves: %s is back in its room (defeated flag %u off)", a->boss, a->defeated_flag);
+    } else
+        dks_log("waves: %s stays beaten (it was before the run)", a->boss);
 }
 
 void dks_waves_end(void)
@@ -694,7 +728,10 @@ void dks_waves_end(void)
         dks_set_event_flag(g_arenas[g_arena].coop_flag, 0); /* the arena's flow event switches the waves off and ends */
     g_coop = 0;
     g_state = DKS_WAVES_IDLE;
-    set_status("Run ended after wave %d (best %d). The arena's boss stays beaten until its F1 boss warp is used.", g_wave, g_best);
+    int er = g_arena >= 0 && g_arenas[g_arena].er;
+    restore_boss();
+    set_status(er ? "Run ended after wave %d (best %d). The room's boss is back on your next visit (unless you had beaten it already)."
+                  : "Run ended after wave %d (best %d). The arena's boss stays beaten until its F1 boss warp is used.", g_wave, g_best);
 }
 
 static void plan_wave(void)
@@ -869,8 +906,10 @@ int dks_waves_update(int keys)
         }
         return talk;
     }
-    if (g_state == DKS_WAVES_OVER)
+    if (g_state == DKS_WAVES_OVER) {
+        restore_boss();
         return talk;
+    }
 
     if (g_state == DKS_WAVES_WARPING) {
         int pending = dks_get_event_flag(g_arenas[g_arena].pending_flag);
