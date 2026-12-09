@@ -405,15 +405,17 @@ public partial class MainWindow : Window
                 _log.Write($"Boss rush: {rush!.Summary}.");
             }
             var waves = _settings.GetActiveProfile().WaveSurvival;
-            var testMenuNeeded = ModRuntime.NeedsMusicDll(setup.ModDir) || rushEnv.Count > 0 || waves?.Enabled == true;
+            // Also for the boss rush's talk entries (Fire Keeper, Sites of Grace), which any profile can use.
+            var testMenuNeeded = ModRuntime.NeedsMusicDll(setup.ModDir) || rushEnv.Count > 0 || waves?.Enabled == true
+                                 || ModRuntime.HasBossRush(setup.ModDir);
             if ((_settings.TestMenu || testMenuNeeded) && TestMenuDll.Bytes is not null)
             {
                 dlls.Add(setup.WriteDll(EldenRingSetup.TestMenuDllName, TestMenuDll.Bytes));
                 env[EldenRingSetup.ItemsVariable] = setup.ItemsFile;
                 if (!_settings.TestMenu)
                 {
-                    // Loaded for DS3's music and wave survival (its HUD and the vendor's shop need the overlay):
-                    // no F1 menu, no hotkeys.
+                    // Loaded for DS3's music, the boss rush and wave survival (its HUD and the vendor's shop need the
+                    // overlay): no F1 menu, no hotkeys.
                     env[ModRuntime.NoF1Variable] = "1";
                     env[ModRuntime.NoHotkeysVariable] = "1";
                 }

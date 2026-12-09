@@ -221,12 +221,14 @@ DksRushAction dks_rush_step(DksRush *r, const DksRushInput *in)
         }
         return DKS_RUSH_NOTHING;
     case DKS_RUSH_WON:
-        if (in_state < DKS_RUSH_NEXT_DELAY || !up_for(r, in, 0))
-            return DKS_RUSH_NOTHING;
+        /* The last boss: done. Otherwise the player rests (the room's grace or bonfire, the Fire Keeper: level up,
+           shop) and picks "Boss rush: next boss" when ready, every partner in their own time. */
         if (r->index >= r->total) {
             enter(r, DKS_RUSH_DONE, now);
             return DKS_RUSH_SAVE;
         }
+        if (in_state < DKS_RUSH_NEXT_DELAY || !in->next_requested || !up_for(r, in, 0))
+            return DKS_RUSH_NOTHING;
         return warp(r, now);
     case DKS_RUSH_DIED:
         if (!up_for(r, in, DKS_RUSH_UP_DELAY))
@@ -269,7 +271,7 @@ const char *dks_rush_state_name(DksRushState s)
     case DKS_RUSH_WARPING: return "warping";
     case DKS_RUSH_LOADING: return "loading the boss room";
     case DKS_RUSH_FIGHTING: return "fighting";
-    case DKS_RUSH_WON: return "boss defeated, next warp in a moment";
+    case DKS_RUSH_WON: return "boss defeated: rest at a Site of Grace or bonfire and pick \"Boss rush: next boss\"";
     case DKS_RUSH_DIED: return "died, back into the room once you are up";
     case DKS_RUSH_DONE: return "complete";
     }

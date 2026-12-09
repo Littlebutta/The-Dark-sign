@@ -65,6 +65,11 @@ static int g_owned_level[DKS_WAVE_OWNED], g_owned_len;
 
 static char g_status[256] = "Press Begin to start a wave survival run.";
 
+/* The shop lent to another mode (boss rush, between bosses): open whatever this mode's state is, priced by that mode's
+   round, under that mode's vendor name. Set and read on the render thread only. */
+static int g_guest, g_guest_round = -1, g_guest_pool = DKS_POOL_BOTH;
+static char g_guest_name[DKS_NAME_MAX];
+
 static void set_status(const char *fmt, ...)
 {
     va_list args;
@@ -244,7 +249,7 @@ static void load(void)
 DksWavesState dks_waves_state(void) { return g_state; }
 int dks_waves_wave(void) { return g_state == DKS_WAVES_FIGHT ? g_wave : g_wave + 1; }
 int dks_waves_best(void) { return g_best; }
-const char *dks_waves_vendor_name(void) { return g_vendor_name; }
+const char *dks_waves_vendor_name(void) { return g_guest ? g_guest_name : g_vendor_name; }
 int dks_waves_near_vendor(void) { return g_near_vendor; }
 
 const char *dks_waves_arena_name(void)
@@ -286,16 +291,16 @@ int dks_waves_enemies_left(void)
 
 static void restock(void)
 {
-    int sellable = 0;
+    int sellable = 0, pool = g_guest ? g_guest_pool : g_pool;
     for (int i = 0; i < g_items_len; i++)
-        sellable += dks_wave_sellable(&g_items[i], g_pool);
+        sellable += dks_wave_sellable(&g_items[i], pool);
     for (int k = 0; k < DKS_WAVE_STOCK; k++) {
         g_stock[k] = NULL;
         if (!sellable)
             continue;
         int pick = dks_rng_below(&g_rng, sellable);
         for (int i = 0; i < g_items_len; i++)
-            if (dks_wave_sellable(&g_items[i], g_pool) && pick-- == 0) {
+            if (dks_wave_sellable(&g_items[i], pool) && pick-- == 0) {
                 g_stock[k] = &g_items[i];
                 break;
             }
@@ -304,7 +309,7 @@ static void restock(void)
 
 const DksItem *dks_waves_stock_item(int index)
 {
-    return index >= 0 && index < DKS_WAVE_STOCK && g_state == DKS_WAVES_BREAK ? g_stock[index] : NULL;
+    return index >= 0 && index < DKS_WAVE_STOCK && (g_state == DKS_WAVES_BREAK || g_guest) ? g_stock[index] : NULL;
 }
 
 int dks_waves_owned(const DksItem **items, int *levels, int max)
@@ -337,8 +342,44 @@ static int pay(long long price, const char *what)
     return 1;
 }
 
+/* The round prices follow: the wave survived, or the guest mode's round. */
+static int shop_round(void) { return g_guest ? g_guest_round : g_wave; }
+int dks_shop_round(void) { return shop_round(); }
+
+int dks_shop_guest_open(const char *vendor, int round, int pool)
+{
+    dks_waves_enabled();
+    load();
+    if (!g_items_len) {
+        set_status("No weapons to sell: the content build has no item list.");
+        return 0;
+    }
+    if (g_state != DKS_WAVES_IDLE && g_state != DKS_WAVES_OVER) {
+        set_status("A wave survival run is on: its own shop trades between waves.");
+        return 0;
+    }
+    g_guest = 1;
+    snprintf(g_guest_name, sizeof g_guest_name, "%s", vendor && vendor[0] ? vendor : "Fire Keeper");
+    if (round < g_guest_round)
+        g_owned_len = 0; /* a new run: what was bought before isn't this run's */
+    if (round != g_guest_round || pool != g_guest_pool) {
+        g_guest_round = round;
+        g_guest_pool = pool;
+        restock();
+    }
+    set_status("The %s will trade.", g_guest_name);
+    dks_log("waves: shop lent out: %s, round %d, %s wares", g_guest_name, round, pool == DKS_POOL_DS3 ? "DS3" : pool == DKS_POOL_ER ? "Elden Ring" : "both games'");
+    return 1;
+}
+
+void dks_shop_guest_close(void) { g_guest = 0; }
+int dks_shop_guest(void) { return g_guest; }
+const char *dks_shop_status(void) { return g_status; }
+
 static int shop_open(void)
 {
+    if (g_guest)
+        return 1;
     if (g_state != DKS_WAVES_BREAK) {
         set_status("The %s only trades between waves.", g_vendor_name);
         return 0;
@@ -351,7 +392,7 @@ int dks_waves_buy(int k)
     if (!shop_open() || k < 0 || k >= DKS_WAVE_STOCK || !g_stock[k])
         return 0;
     const DksItem *item = g_stock[k];
-    long long price = dks_weapon_price(item, g_wave);
+    long long price = dks_weapon_price(item, shop_round());
     if (!pay(price, item->name))
         return 0;
     if (dks_give_item(dks_item_give_id(item, 0, 0), 1) != DKS_OK) {
@@ -393,7 +434,7 @@ int dks_waves_upgrade(int i)
 
 int dks_waves_reroll(void)
 {
-    if (!shop_open() || !pay(dks_reroll_price(g_wave), "new stock"))
+    if (!shop_open() || !pay(dks_reroll_price(shop_round()), "new stock"))
         return 0;
     restock();
     set_status("The %s brings out other weapons.", g_vendor_name);

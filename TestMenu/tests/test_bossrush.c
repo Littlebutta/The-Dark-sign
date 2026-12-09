@@ -8,7 +8,7 @@ static int failures;
 
 static DksRushInput look(uint64_t now, int loaded, int hp, int request, int defeated)
 {
-    DksRushInput in = {now, loaded, hp, request, defeated};
+    DksRushInput in = {now, loaded, hp, request, defeated, 0};
     return in;
 }
 
@@ -94,19 +94,29 @@ int main(void)
     in = look(48000, 1, 500, 0, 0);
     dks_rush_step(&r, &in);
     CHECK(r.state == DKS_RUSH_FIGHTING);
-    /* Won: the next boss after a moment. */
+    /* Won: waits for "next boss" at a grace, however long the player rests. */
     in = look(60000, 1, 500, 0, 1);
     CHECK(dks_rush_step(&r, &in) == DKS_RUSH_SAVE && r.state == DKS_RUSH_WON && r.index == 1);
     in = look(61000, 1, 500, 0, 0);
+    in.next_requested = 1; /* too soon: the banner */
     CHECK(dks_rush_step(&r, &in) == DKS_RUSH_NOTHING);
-    in = look(60000 + DKS_RUSH_NEXT_DELAY, 1, 500, 0, 0);
+    in = look(60000 + DKS_RUSH_NEXT_DELAY + 300000, 1, 500, 0, 0);
+    CHECK(dks_rush_step(&r, &in) == DKS_RUSH_NOTHING && r.state == DKS_RUSH_WON);
+    in.next_requested = 1;
     CHECK(dks_rush_step(&r, &in) == DKS_RUSH_SET_REQUEST && r.state == DKS_RUSH_WARPING);
     /* A warp nobody takes: one more try, then skipped (and the run is done). */
-    uint64_t t = 70000 + DKS_RUSH_NEXT_DELAY + DKS_RUSH_WARP_TIMEOUT;
+    uint64_t t = 60000 + DKS_RUSH_NEXT_DELAY + 300000 + DKS_RUSH_WARP_TIMEOUT;
     in = look(t, 1, 500, 1, 0);
     CHECK(dks_rush_step(&r, &in) == DKS_RUSH_SET_REQUEST);
     in = look(t + DKS_RUSH_WARP_TIMEOUT, 1, 500, 1, 0);
     CHECK(dks_rush_step(&r, &in) == DKS_RUSH_FAILED_WARP && r.state == DKS_RUSH_DONE && r.index == 2);
+    /* The last boss falling ends the run at once. */
+    dks_rush_begin(&r, 1, 0, 1000);
+    r.state = DKS_RUSH_FIGHTING;
+    in = look(5000, 1, 500, 0, 1);
+    CHECK(dks_rush_step(&r, &in) == DKS_RUSH_SAVE && r.state == DKS_RUSH_WON);
+    in = look(5500, 1, 500, 0, 1);
+    CHECK(dks_rush_step(&r, &in) == DKS_RUSH_SAVE && r.state == DKS_RUSH_DONE);
 
     /* Resume at the second boss; skip and retry from the menu. */
     dks_rush_begin(&r, 3, 1, 1000);
