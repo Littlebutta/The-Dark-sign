@@ -18,6 +18,8 @@ internal static class WaveSurvivalWindow
         var difficulty = Combo(["Easy: smaller waves, enemies take more damage and deal less, fewer runes", "Normal",
             "Hard: bigger waves, bosses every 4th wave, tougher enemies, 1.5x runes", "Nightmare: huge waves, bosses every 3rd wave, 2x tougher, 2.25x runes"],
             Math.Max(0, Array.IndexOf(WaveSurvivalSettings.Difficulties, settings.Difficulty)));
+        var arenaGame = Combo(["Elden Ring boss rooms (the boss is out during the run)", "Dark Souls III arenas", "Either game"],
+            Math.Max(0, Array.IndexOf(WaveSurvivalSettings.ArenaGames, settings.ArenaGame)));
         var arena = new TextBox { Text = settings.Arena, MinWidth = 220 };
         var bossEvery = new TextBox { Text = settings.BossEvery.ToString(), MinWidth = 60 };
         var breakSeconds = new TextBox { Text = settings.BreakSeconds.ToString(), MinWidth = 60 };
@@ -27,7 +29,7 @@ internal static class WaveSurvivalWindow
         panel.Children.Add(new TextBlock { Text = $"Profile \"{profileName}\"", FontWeight = FontWeights.SemiBold });
         panel.Children.Add(new TextBlock
         {
-            Text = "Hold out in a large Dark Souls III boss arena (its boss beaten) against waves of enemies, with bosses every few " +
+            Text = "Hold out in a large boss room (Elden Ring's by default; its boss is out during the run and back afterwards) against waves of enemies, with bosses every few " +
                    "waves. Between waves the Fire Keeper (Dark Souls III weapons) and Melina (Elden Ring weapons) trade: walk up and " +
                    "press E to buy weapons, reforge them and level up. That shop exists only in this mode. Any profile can also begin a " +
                    "run from the Roundtable Hold's Fire Keeper (\"Wave survival\"). Nothing here needs a rebuild. In Seamless Co-op every " +
@@ -38,6 +40,7 @@ internal static class WaveSurvivalWindow
         foreach (var c in new UIElement[]
                  {
                      enabled, autoStart, Label("Enemies and weapons"), pool, Label("Difficulty"), difficulty,
+                     Label("Where"), arenaGame,
                      Label("Arena (part of a boss or area name, empty = a random large arena)"), arena,
                      Row(Label("Boss wave every"), bossEvery, Label(" waves (0 = none)")),
                      Row(Label("Break between waves"), breakSeconds, Label(" seconds")),
@@ -64,6 +67,7 @@ internal static class WaveSurvivalWindow
             settings.AutoStart = autoStart.IsChecked == true;
             settings.Pool = WaveSurvivalSettings.Pools[Math.Max(0, pool.SelectedIndex)];
             settings.Difficulty = WaveSurvivalSettings.Difficulties[Math.Max(0, difficulty.SelectedIndex)];
+            settings.ArenaGame = WaveSurvivalSettings.ArenaGames[Math.Max(0, arenaGame.SelectedIndex)];
             settings.Arena = arena.Text.Trim();
             settings.BossEvery = int.TryParse(bossEvery.Text.Trim(), out var b) ? Math.Clamp(b, 0, 50) : 5;
             settings.BreakSeconds = int.TryParse(breakSeconds.Text.Trim(), out var s) ? Math.Clamp(s, 10, 600) : 45;

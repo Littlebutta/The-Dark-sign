@@ -226,6 +226,12 @@ public static class WaveRosters
     /// </summary>
     public static Roster? Place(MSBE msb, MapId er, MSBE.Part.Enemy boss, Vector3 spot, Vector3 arrival, float arenaRadius,
         IReadOnlyList<MSBE.Part.Enemy> kinds, IReadOnlyList<MSBE.Part.Enemy> bossKinds, IReadOnlyList<Vector3> bonfires, ISet<uint> taken,
+        ref int arenaNumber, List<string> notes) =>
+        Place(msb, (uint)er.EntityBase, boss, spot, arrival, arenaRadius, kinds, bossKinds, bonfires, taken, ref arenaNumber, notes);
+
+    /// <summary>As above, for a map whose entity base isn't <see cref="MapId.EntityBase"/> (Elden Ring's open world: <see cref="ErBossArenas.EntityBase"/>).</summary>
+    public static Roster? Place(MSBE msb, uint entityBase, MSBE.Part.Enemy boss, Vector3 spot, Vector3 arrival, float arenaRadius,
+        IReadOnlyList<MSBE.Part.Enemy> kinds, IReadOnlyList<MSBE.Part.Enemy> bossKinds, IReadOnlyList<Vector3> bonfires, ISet<uint> taken,
         ref int arenaNumber, List<string> notes)
     {
         string name = boss.Name;
@@ -240,7 +246,7 @@ public static class WaveRosters
             return null;
         }
         int number = arenaNumber;
-        uint group = (uint)(er.EntityBase + FirstGroupLocal + number), ready = (uint)(er.EntityBase + FirstReadyLocal + number);
+        uint group = entityBase + (uint)(FirstGroupLocal + number), ready = entityBase + (uint)(FirstReadyLocal + number);
         if (taken.Contains(group) || taken.Contains(ready))
         {
             notes.Add($"wave rosters: {name}: entity {group} or {ready} already used in the map; left out");
@@ -249,7 +255,7 @@ public static class WaveRosters
         var free = new List<uint>();
         for (int local = FirstLocal; local <= LastLocal && free.Count < Regular + Bosses; local++)
         {
-            uint id = (uint)(er.EntityBase + local);
+            uint id = entityBase + (uint)local;
             if (!taken.Contains(id) && !msb.Parts.GetEntries().Any(p => p.Name.EndsWith($"_{local:D4}", StringComparison.Ordinal)))
                 free.Add(id);
         }
@@ -287,7 +293,7 @@ public static class WaveRosters
             c.SpEffectSetParamID = (int[])kind.SpEffectSetParamID.Clone();
             c.BackupEventAnimID = kind.BackupEventAnimID;
             c.ChrActivateCondParamID = kind.ChrActivateCondParamID;
-            c.TalkID = 0;
+            c.TalkID = boss.TalkID < 0 ? -1 : 0; // no talk script (Elden Ring's own layouts write -1, the ported ones 0)
             c.PlatoonID = 0;
             c.WalkRouteName = null;
             c.Position = position;
@@ -351,11 +357,14 @@ public static class WaveRosters
     private const byte Equal = 0, Greater = 2, GreaterOrEqual = 4;
 
     /// <summary>The flow event of one arena (see the class summary). <paramref name="index"/> is the arena's index.</summary>
-    public static EMEVD.Event FlowEvent(int index, MapId m, Roster r)
+    public static EMEVD.Event FlowEvent(int index, MapId m, Roster r) => FlowEvent(FlowEventId(index), ActiveFlag(index), m, r);
+
+    /// <summary>The flow event under any event ID and run flag (DS3 arenas' or Elden Ring's).</summary>
+    public static EMEVD.Event FlowEvent(uint eventId, uint activeFlag, MapId m, Roster r)
     {
-        var e = new EMEVD.Event(FlowEventId(index), EMEVD.Event.RestBehaviorType.Default);
+        var e = new EMEVD.Event(eventId, EMEVD.Event.RestBehaviorType.Default);
         var ins = e.Instructions;
-        ins.Add(Make(1003, 2, (byte)0, Off, FlagType, ActiveFlag(index)));                                       // END IF not this arena's run
+        ins.Add(Make(1003, 2, (byte)0, Off, FlagType, activeFlag));                                               // END IF not this arena's run
         ins.Add(Make(3, 30, (sbyte)0, (byte)m.Area, (byte)m.Block, (byte)m.Region, (byte)m.Index));              // IF the map is loaded
         ins.Add(Make(3, 8, (sbyte)0, On, (sbyte)m.Area, (sbyte)m.Block, (sbyte)m.Region, (sbyte)m.Index));        // and the player is in it
         ins.Add(Make(1001, 0, 1f));
@@ -376,9 +385,9 @@ public static class WaveRosters
             Make(3, 7, (sbyte)-1, On, r.ReadyArea),                                    // IF every player stands in the ready circle
             Make(3, 0, (sbyte)-1, On, FlagType, ReadyRequest),                         // or the test menu's Ready
             Make(3, 0, (sbyte)-1, On, FlagType, StartWave),                            // or another player's game began the wave
-            Make(3, 0, (sbyte)-1, Off, FlagType, ActiveFlag(index)),                   // or the run was ended (the test menu, a death)
+            Make(3, 0, (sbyte)-1, Off, FlagType, activeFlag),                   // or the run was ended (the test menu, a death)
             Make(0, 0, (sbyte)0, On, (sbyte)-1),
-            Make(1003, 2, (byte)0, Off, FlagType, ActiveFlag(index)),                  // END IF ended
+            Make(1003, 2, (byte)0, Off, FlagType, activeFlag),                  // END IF ended
             SetNetworkFlag(StartWave, On),
             SetFlag(ReadyRequest, Off),
             Make(2003, 31, WaveValue, (uint)WaveBits, 255u),                           // Increment Event Value
@@ -428,9 +437,9 @@ public static class WaveRosters
         ins.Add(Make(1001, 0, 1f));
         ins.Add(Make(0, 0, Over, On, AllDead));                                        // every slot switched on is dead
         ins.Add(Make(1, 0, Over, FightLimitSeconds));                                  // or the fight ran out of time (one stuck)
-        ins.Add(Make(3, 0, Over, Off, FlagType, ActiveFlag(index)));                   // or the run was ended
+        ins.Add(Make(3, 0, Over, Off, FlagType, activeFlag));                   // or the run was ended
         ins.Add(Make(0, 0, (sbyte)0, On, Over));
-        ins.Add(Make(1003, 1, (byte)3, On, FlagType, ActiveFlag(index)));             // ended: the roster off, no fight, end
+        ins.Add(Make(1003, 1, (byte)3, On, FlagType, activeFlag));             // ended: the roster off, no fight, end
         ins.Add(Enable(r.Group, Off));
         ins.Add(SetFlag(Fighting, Off));
         ins.Add(Make(1000, 4, (byte)0));
@@ -463,10 +472,13 @@ public static class WaveRosters
     /// The co-op lines of the wave warp (before its map load): this arena's run on, every other off, the wave count
     /// back to 0, no fight on, no begin pending.
     /// </summary>
-    public static IEnumerable<EMEVD.Instruction> WarpLines(int index) =>
+    public static IEnumerable<EMEVD.Instruction> WarpLines(int index) => WarpLinesFor(ActiveFlag(index));
+
+    /// <summary><see cref="WarpLines"/> for any arena's run flag (DS3 or Elden Ring).</summary>
+    public static IEnumerable<EMEVD.Instruction> WarpLinesFor(uint activeFlag) =>
     [
-        Make(2003, 22, FirstActiveFlag, LastActiveFlag, Off),
-        SetFlag(ActiveFlag(index), On),
+        .. AllOff(),
+        SetFlag(activeFlag, On),
         Make(2003, 32, WaveValue, (uint)WaveBits),                                     // Clear Event Value
         SetFlag(Fighting, Off),
         SetFlag(ReadyRequest, Off),
@@ -474,10 +486,65 @@ public static class WaveRosters
     ];
 
     /// <summary>Every co-op run off (any other arena warp, the boss rush's warps): the roster stays switched off there.</summary>
-    public static EMEVD.Instruction AllOff() => Make(2003, 22, FirstActiveFlag, LastActiveFlag, Off);
+    public static IEnumerable<EMEVD.Instruction> AllOff() =>
+    [
+        Make(2003, 22, FirstActiveFlag, LastActiveFlag, Off),
+        Make(2003, 22, ErActiveFlag(0), ErActiveFlag(MaxErWaves - 1), Off),
+    ];
+
+    // ---- Elden Ring arenas (ErBossArenas: Devin 2026-12-09, "have the wave based arena fights start in one of the
+    // elden ring larger boss arena's the original boss should not be there during this time"). Up to MaxErWaves of
+    // the larger rooms. Saved flags: run on 4200+k, warp request 4500+k, pending 4600+k, "the boss was already
+    // beaten before the run" 4700+k (the test menu puts the defeated flag back when the run ends). Events: warp
+    // 3250+k, arrive 3300+k, flow 3350+k.
+    public const int MaxErWaves = 50;
+    public static uint ErActiveFlag(int k) => RunEvents.FlagBlock + 4200 + (uint)k;
+    public static uint ErRequestFlag(int k) => RunEvents.FlagBlock + 4500 + (uint)k;
+    public static uint ErPendingFlag(int k) => RunEvents.FlagBlock + 4600 + (uint)k;
+    public static uint ErWasBeatenFlag(int k) => RunEvents.FlagBlock + 4700 + (uint)k;
+    public static uint ErWarpEventId(int k) => RunEvents.FlagBlock + 3250 + (uint)k;
+    public static uint ErArriveEventId(int k) => RunEvents.FlagBlock + 3300 + (uint)k;
+    public static uint ErFlowEventId(int k) => RunEvents.FlagBlock + 3350 + (uint)k;
+    public static bool IsErWaveEvent(long id) => id >= RunEvents.FlagBlock + 3250 && id < RunEvents.FlagBlock + 3350 + MaxErWaves;
+    /// <summary>Only rooms at least this wide (boss to the landing outside its fog, metres) hold waves.</summary>
+    public const float MinErRadius = 18f;
+
+    /// <summary>
+    /// An Elden Ring map's ordinary enemy kinds: no talk script, not one of a boss fight's characters, a model, an
+    /// NpcParam row with HP; enemy teams (6, 7, 24, 27) first, any team if none is on one. Weakest first, at most
+    /// <see cref="MaxKinds"/> spread over their HP.
+    /// </summary>
+    public static List<MSBE.Part.Enemy> ErKinds(MSBE msb, IReadOnlySet<uint> bossParts, Func<int, float> hpOf, Func<int, int> teamOf)
+    {
+        var all = msb.Parts.Enemies
+            .Where(e => e.NPCParamID > 0 && e.TalkID <= 0 && !bossParts.Contains(e.EntityID) && !(e.EntityGroupIDs?.Any(bossParts.Contains) ?? false)
+                        && !string.IsNullOrEmpty(e.ModelName) && hpOf(e.NPCParamID) > 0)
+            .Where(e => e.EntityID == 0 || e.EntityID % 10_000 is < FirstLocal or > FirstReadyLocal + MaxPerMap)
+            .ToList();
+        var hostile = all.Where(e => teamOf(e.NPCParamID) is 6 or 7 or 24 or 27 or -1).ToList();
+        var pick = (hostile.Count > 0 ? hostile : all)
+            .DistinctBy(e => (e.ModelName, e.NPCParamID, e.ThinkParamID, e.CharaInitID))
+            .OrderBy(e => hpOf(e.NPCParamID)).ThenBy(e => e.ModelName, StringComparer.Ordinal).ThenBy(e => e.NPCParamID).ToList();
+        if (pick.Count <= MaxKinds)
+            return pick;
+        return Enumerable.Range(0, MaxKinds).Select(i => pick[(int)Math.Round(i * (pick.Count - 1) / (double)(MaxKinds - 1))]).ToList();
+    }
+
+    /// <summary>Removes an earlier build's roster, ready circles and wave points from a layout (Elden Ring maps are re-read from the mod's copy).</summary>
+    public static int Strip(MSBE msb, uint entityBase)
+    {
+        bool Ours(uint id, int from, int to) => id >= entityBase + from && id <= entityBase + to;
+        int n = msb.Parts.Enemies.RemoveAll(e => Ours(e.EntityID, FirstLocal, LastLocal) && e.Name.EndsWith($"_{e.EntityID - entityBase:D4}", StringComparison.Ordinal));
+        n += msb.Regions.Others.RemoveAll(r => Ours((uint)r.EntityID, FirstReadyLocal, FirstReadyLocal + MaxPerMap - 1) && (r.Name ?? "").StartsWith("wave_ready_", StringComparison.Ordinal));
+        n += msb.Parts.Players.RemoveAll(p => Ours(p.EntityID, BossArenas.FirstWavePointNumber, BossArenas.FirstWavePointNumber + 29) && p.Name == $"c0000_{p.EntityID - entityBase:D4}");
+        return n;
+    }
 
     /// <summary>The darksign_bosses.tsv columns 10-16 for an arena: active flag, wave value flag, bits, fighting flag, ready request flag, ready circle x y z (or zeros).</summary>
-    public static string ListColumns(int index, Roster? r) => r is null
+    public static string ListColumns(int index, Roster? r) => ListColumnsFor(ActiveFlag(index), r);
+
+    /// <summary><see cref="ListColumns"/> for any arena's run flag.</summary>
+    public static string ListColumnsFor(uint activeFlag, Roster? r) => r is null
         ? "\t0\t0\t0\t0\t0\t0 0 0"
-        : FormattableString.Invariant($"\t{ActiveFlag(index)}\t{WaveValue}\t{WaveBits}\t{Fighting}\t{ReadyRequest}\t{r.ReadyAt.X:0.##} {r.ReadyAt.Y:0.##} {r.ReadyAt.Z:0.##}");
+        : FormattableString.Invariant($"\t{activeFlag}\t{WaveValue}\t{WaveBits}\t{Fighting}\t{ReadyRequest}\t{r.ReadyAt.X:0.##} {r.ReadyAt.Y:0.##} {r.ReadyAt.Z:0.##}");
 }

@@ -106,6 +106,11 @@ typedef struct {
     uint32_t coop_flag, value_flag, fighting_flag, ready_flag;
     int value_bits;
     float ready[3];
+    /* Elden Ring boss rooms (darksign_wave_arenas_er.tsv, Porter ErBossArenas: column 0 "ER", no F1 boss warp): the
+       boss's defeated flag (column 6; the wave warp turns it on so the boss stays out) and column 16, on when the boss
+       was already beaten before the run; when it wasn't, the run's end turns the defeated flag back off. */
+    int er;
+    uint32_t defeated_flag, beaten_flag;
 } DksArena;
 int dks_parse_arena_line(const char *line, DksArena *out);
 
@@ -124,9 +129,16 @@ enum { DKS_VENDOR_FIRE_KEEPER = 0, DKS_VENDOR_MELINA = 1, DKS_VENDORS = 2 };
 int dks_vendor_pool(int vendor, int run_pool, int melina_found);
 
 /* The arena for a run: the first whose boss or map name holds "wanted" (if any does), else a random one of radius
-   >= DKS_LARGE_ARENA_M among those with a wave warp, else the largest with one. -1 when no arena has a wave warp. */
+   >= DKS_LARGE_ARENA_M among those with a wave warp, else the largest with one. -1 when no arena has a wave warp.
+   game limits the choice (not a name match) to Elden Ring's boss rooms (DKS_ARENAS_ER, the default for now: Devin
+   2026-12-09) or DS3's (DKS_ARENAS_DS3); when none of that game has a wave warp, any arena. */
 #define DKS_LARGE_ARENA_M 18.0f
-int dks_pick_arena(const DksArena *arenas, int count, const char *wanted, uint32_t *rng);
+enum { DKS_ARENAS_ANY = 0, DKS_ARENAS_ER = 1, DKS_ARENAS_DS3 = 2 };
+int dks_arena_game_parse(const char *text);
+int dks_pick_arena(const DksArena *arenas, int count, const char *wanted, uint32_t *rng, int game);
+/* Whether the run's end puts the room's boss back (an Elden Ring room whose boss wasn't beaten before the run):
+   beaten = the "already beaten" flag's value (0/1, -1 unread). */
+int dks_arena_restores_boss(const DksArena *a, int beaten);
 
 /* xorshift32; a zero state is replaced by a fixed seed. */
 uint32_t dks_rng_next(uint32_t *state);

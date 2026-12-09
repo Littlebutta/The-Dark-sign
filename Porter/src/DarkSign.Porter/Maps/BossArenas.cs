@@ -1318,7 +1318,7 @@ public static class BossArenas
             e.Instructions.Add(SetFlag(RequestFlag(a.Index), Off));
             e.Instructions.Add(SetFlag(RunEvents.Ds3RunActive, On));
             // A normal fight here: no co-op wave run stays on (its roster would stay switched off anyway).
-            e.Instructions.Add(WaveRosters.AllOff());
+            e.Instructions.AddRange(WaveRosters.AllOff());
             // Before the warp: the map's events read these when the map loads.
             e.Instructions.Add(SetFlag(a.Defeated, Off));
             e.Instructions.Add(SetFlag(a.Entry, Off));

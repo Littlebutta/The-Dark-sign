@@ -68,7 +68,29 @@ public static class ErBossArenas
     {
         public int Index { get; init; }
         public Vector3 Point { get; init; }
+        /// <summary>The boss (entity or group) the wave warp's arrival switches off.</summary>
+        public uint Boss { get; init; }
+        /// <summary>Wave survival (<see cref="WaveRosters"/>, Elden Ring half): the player point at the boss's spot (0: none), the room's radius, the roster.</summary>
+        public uint WavePoint { get; init; }
+        public float Radius { get; init; }
+        public WaveRosters.Roster? Roster { get; init; }
+        /// <summary>The wave number among the Elden Ring arenas with a wave point (-1: none).</summary>
+        public int WaveIndex { get; init; } = -1;
     }
+
+    /// <summary>What a wave roster needs from Elden Ring's NpcParam: a row's HP and team.</summary>
+    public sealed record ErNpc(Func<int, float> HpOf, Func<int, int> TeamOf);
+
+    /// <summary>The room's radius for wave survival: the boss's spot to the landing point outside the fog, 8-60 m.</summary>
+    public static float Radius(Vector3 boss, Vector3 landing)
+    {
+        var d = boss - landing;
+        d.Y = 0;
+        return Math.Clamp(d.Length(), 8f, 60f);
+    }
+
+    /// <summary>Elden Ring's site of grace asset (the grace's light; the bonfire part is an asset of this model).</summary>
+    public static bool IsGraceModel(string model) => model.Equals("AEG099_060", StringComparison.OrdinalIgnoreCase);
 
     // ---- Finding the fights ----
 
@@ -197,16 +219,25 @@ public static class ErBossArenas
     /// Adds a landing point per fight to the layout (replacing an earlier build's) and returns the arenas, unnumbered.
     /// A fight whose boss or fog wall isn't in the layout is left out (with a note).
     /// </summary>
-    public static List<Arena> Place(MSBE msb, MapId map, IEnumerable<Fight> fights, Func<int, string?> name, List<string> notes)
+    public static List<Arena> Place(MSBE msb, MapId map, IEnumerable<Fight> fights, Func<int, string?> name, List<string> notes, ErNpc? waves = null)
     {
         uint entityBase = EntityBase(map);
         msb.Parts.Players.RemoveAll(p => IsOurPoint(p, entityBase));
+        int stripped = WaveRosters.Strip(msb, entityBase);
+        if (stripped > 0)
+            notes.Add($"{map}: {stripped} wave survival parts/regions of an earlier build removed");
+        var fightList = fights.ToList();
+        var bossParts = fightList.SelectMany(f => Members(msb, f.Boss)).Select(e => e.EntityID).Where(id => id > 0)
+            .Concat(fightList.Select(f => f.Boss)).ToHashSet();
+        var kinds = waves is null ? [] : WaveRosters.ErKinds(msb, bossParts, waves.HpOf, waves.TeamOf);
+        var graces = msb.Parts.Assets.Where(a => IsGraceModel(a.ModelName ?? "")).Select(a => a.Position).ToList();
+        int waveNumber = 0, rosterNumber = 0;
         var taken = new HashSet<uint>(msb.Parts.GetEntries().Select(p => p.EntityID).Concat(msb.Regions.GetEntries().Select(r => (uint)r.EntityID)));
         var names = new HashSet<string>(msb.Parts.GetEntries().Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
         var template = msb.Parts.Players.FirstOrDefault();
         var arenas = new List<Arena>();
         int number = FirstPointNumber;
-        foreach (var f in fights)
+        foreach (var f in fightList)
         {
             var members = Members(msb, f.Boss);
             var fog = msb.Parts.Assets.FirstOrDefault(a => a.EntityID == f.Fog);
@@ -241,7 +272,43 @@ public static class ErBossArenas
             part.Rotation = new Vector3(0, yaw, 0);
             msb.Parts.Players.Add(part);
             var label = name(f.NameId) ?? $"{members[0].ModelName} ({map})";
-            arenas.Add(new Arena(map, label, f.Defeated, entity) { Point = point });
+
+            // Wave survival: a second point where the boss stands, in rooms wide enough (Devin 2026-12-09: "have the
+            // wave based arena fights start in one of the elden ring larger boss arena's the original boss should not
+            // be there during this time").
+            float radius = Radius(members[0].Position, point);
+            uint wavePoint = 0;
+            WaveRosters.Roster? roster = null;
+            if (waves is not null && radius >= WaveRosters.MinErRadius)
+            {
+                for (; waveNumber < 30 && wavePoint == 0; waveNumber++)
+                {
+                    uint we = entityBase + (uint)(BossArenas.FirstWavePointNumber + waveNumber);
+                    if (!taken.Contains(we) && !names.Contains($"c0000_{we - entityBase:D4}"))
+                        wavePoint = we;
+                }
+                if (wavePoint > 0)
+                {
+                    taken.Add(wavePoint);
+                    var wp = (MSBE.Part.Player)part.DeepCopy();
+                    wp.Name = $"c0000_{wavePoint - entityBase:D4}";
+                    names.Add(wp.Name);
+                    wp.InstanceID = (int)(wavePoint - entityBase);
+                    wp.EntityID = wavePoint;
+                    wp.Position = members[0].Position + new Vector3(0, AboveFloor, 0);
+                    wp.Rotation = new Vector3(0, BossArenas.FacingYaw(members[0].Position, point) ?? 0, 0);
+                    msb.Parts.Players.Add(wp);
+                    var rosterNotes = new List<string>();
+                    roster = WaveRosters.Place(msb, entityBase, members[0], members[0].Position, point, radius, kinds, [members[0]], graces,
+                        taken, ref rosterNumber, rosterNotes);
+                    notes.AddRange(rosterNotes.Select(n => $"{map}: {n}"));
+                }
+                else
+                    notes.Add($"{map}: {label}: no free wave point number in {BossArenas.FirstWavePointNumber}-{BossArenas.FirstWavePointNumber + 29}");
+            }
+            else if (waves is not null)
+                notes.Add($"{map}: {label}: room {radius:0.#} m across to the fog, under {WaveRosters.MinErRadius} m: no wave survival here");
+            arenas.Add(new Arena(map, label, f.Defeated, entity) { Point = point, Boss = f.Boss, WavePoint = wavePoint, Radius = radius, Roster = roster });
             notes.Add($"{map}: {label}: defeated flag {f.Defeated}, boss {f.Boss} at {members[0].Position.X:0.#} {members[0].Position.Y:0.#} {members[0].Position.Z:0.#}, "
                       + $"fog {fog.Name} ({fog.ModelName}) at {fog.Position.X:0.#} {fog.Position.Y:0.#} {fog.Position.Z:0.#}; lands at {point.X:0.#} {point.Y:0.#} {point.Z:0.#} (entity {entity})");
         }
@@ -253,17 +320,18 @@ public static class ErBossArenas
     private const byte On = 1, Off = 0, EventFlagType = 0;
     private static EMEVD.Instruction SetFlag(uint flag, byte state) => RunEvents.Make(2003, 66, EventFlagType, flag, state);
 
-    /// <summary>Adds (or replaces) one warp event per arena in common.emevd, started from the constructor.</summary>
+    /// <summary>Adds (or replaces) one warp event per arena in common.emevd, started from the constructor, and the wave survival events of those with a wave point.</summary>
     public static void AddWarps(EMEVD common, IReadOnlyList<Arena> arenas)
     {
-        common.Events.RemoveAll(e => IsArenaEvent(e.ID));
+        bool Ours(long id) => IsArenaEvent(id) || WaveRosters.IsErWaveEvent(id);
+        common.Events.RemoveAll(e => Ours(e.ID));
         var constructor = common.Events.FirstOrDefault(e => e.ID == 0);
         if (constructor is null)
         {
             constructor = new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default);
             common.Events.Insert(0, constructor);
         }
-        constructor.Instructions.RemoveAll(i => i.Bank == 2000 && i.ID == 0 && i.ArgData.Length >= 8 && IsArenaEvent(BitConverter.ToUInt32(i.ArgData, 4)));
+        constructor.Instructions.RemoveAll(i => i.Bank == 2000 && i.ID == 0 && i.ArgData.Length >= 8 && Ours(BitConverter.ToUInt32(i.ArgData, 4)));
         foreach (var a in arenas)
         {
             if (a.Index < 0 || a.Index >= MaxArenas)
@@ -273,6 +341,8 @@ public static class ErBossArenas
             e.Instructions.Add(SetFlag(RequestFlag(a.Index), Off));
             // An Elden Ring boss is not a DS3 run (ring slots, DS3 rules go back to Elden Ring's).
             e.Instructions.Add(SetFlag(RunEvents.Ds3RunActive, Off));
+            // A boss fight here: no wave survival run stays on.
+            e.Instructions.AddRange(WaveRosters.AllOff());
             // The boss is there again on the load: its map's events read the defeated flag as the map loads.
             e.Instructions.Add(SetFlag(a.Defeated, Off));
             var m = a.Map;
@@ -280,8 +350,70 @@ public static class ErBossArenas
             e.Instructions.Add(RunEvents.Make(1000, 4, (byte)1));
             common.Events.Add(e);
             constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, EventId(a.Index), 0u));
+            if (a.WaveIndex >= 0)
+                AddWaveEvents(common, constructor, a);
         }
     }
+
+    /// <summary>
+    /// Wave survival in an Elden Ring boss room (TestMenu waves.c). The warp (<see cref="WaveRosters.ErWarpEventId"/>)
+    /// waits for its request flag, notes whether the boss was already beaten (<see cref="WaveRosters.ErWasBeatenFlag"/>,
+    /// so the test menu can bring the boss back when the run ends if it wasn't), turns the defeated flag on so the
+    /// map's own events leave the boss out and the fog down on the load, turns this run on (every other off) and warps
+    /// to the boss's spot. The arrive event switches the boss off in case a map event still shows it and turns the
+    /// pending flag off (the test menu's "arrived"). The flow event runs the waves as in a DS3 arena.
+    /// </summary>
+    private static void AddWaveEvents(EMEVD common, EMEVD.Event constructor, Arena a)
+    {
+        int k = a.WaveIndex;
+        if (k >= WaveRosters.MaxErWaves)
+            throw new ArgumentOutOfRangeException(nameof(a), $"Elden Ring wave arena index {k}");
+        var m = a.Map;
+        uint request = WaveRosters.ErRequestFlag(k), pending = WaveRosters.ErPendingFlag(k), beaten = WaveRosters.ErWasBeatenFlag(k);
+        var e = new EMEVD.Event(WaveRosters.ErWarpEventId(k), EMEVD.Event.RestBehaviorType.Default);
+        e.Instructions.Add(RunEvents.Make(1003, 0, On, EventFlagType, request));
+        e.Instructions.Add(SetFlag(request, Off));
+        e.Instructions.Add(SetFlag(RunEvents.Ds3RunActive, Off));
+        e.Instructions.Add(SetFlag(beaten, Off));
+        e.Instructions.Add(RunEvents.Make(1003, 1, (byte)1, Off, EventFlagType, a.Defeated));      // SKIP 1 IF not beaten yet
+        e.Instructions.Add(SetFlag(beaten, On));
+        e.Instructions.Add(SetFlag(a.Defeated, On));
+        e.Instructions.Add(SetFlag(pending, On));
+        e.Instructions.AddRange(WaveRosters.WarpLinesFor(WaveRosters.ErActiveFlag(k)));
+        e.Instructions.Add(RunEvents.Make(2003, 14, (byte)m.Area, (byte)m.Block, (byte)m.Region, (byte)m.Index, a.WavePoint, 0));
+        e.Instructions.Add(RunEvents.Make(1000, 4, (byte)1));
+        common.Events.Add(e);
+        constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, (uint)e.ID, 0u));
+
+        var arrive = new EMEVD.Event(WaveRosters.ErArriveEventId(k), EMEVD.Event.RestBehaviorType.Default);
+        arrive.Instructions.Add(RunEvents.Make(1003, 0, On, EventFlagType, pending));
+        arrive.Instructions.Add(RunEvents.Make(3, 30, (sbyte)0, (byte)m.Area, (byte)m.Block, (byte)m.Region, (byte)m.Index));
+        arrive.Instructions.Add(RunEvents.Make(3, 8, (sbyte)0, On, (sbyte)m.Area, (sbyte)m.Block, (sbyte)m.Region, (sbyte)m.Index));
+        arrive.Instructions.Add(RunEvents.Make(1001, 0, 2f));
+        arrive.Instructions.Add(RunEvents.Make(2004, 5, a.Boss, Off));
+        arrive.Instructions.Add(SetFlag(pending, Off));
+        arrive.Instructions.Add(RunEvents.Make(1000, 4, (byte)1));
+        common.Events.Add(arrive);
+        constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, (uint)arrive.ID, 0u));
+
+        if (a.Roster is not null)
+        {
+            var flow = WaveRosters.FlowEvent(WaveRosters.ErFlowEventId(k), WaveRosters.ErActiveFlag(k), m, a.Roster);
+            common.Events.Add(flow);
+            constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, (uint)flow.ID, 0u));
+        }
+    }
+
+    /// <summary>The wave survival list of the Elden Ring rooms (TestMenu waves.c), in darksign_bosses.tsv's columns plus the "was beaten" flag.</summary>
+    public const string WaveListFile = "darksign_wave_arenas_er.tsv";
+
+    public static IEnumerable<string> WaveListLines(IEnumerable<Arena> arenas) =>
+        new[] { "# ER\tElden Ring map\tmap name\tboss\t0\tdefeated flag\twave warp request flag\twave pending flag\tarena radius m\tco-op active flag\twave value flag\twave value bits\tfighting flag\tready request flag\tready circle x y z\tboss already beaten flag (written by DarkSignPorter port-maps)" }
+            .Concat(arenas.Where(a => a.WaveIndex >= 0).Select(a =>
+                $"ER\t{a.Map}\tElden Ring {a.Map}\t{a.Name.Replace('\t', ' ')}\t0\t{a.Defeated}\t{WaveRosters.ErRequestFlag(a.WaveIndex)}\t{WaveRosters.ErPendingFlag(a.WaveIndex)}\t"
+                + a.Radius.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)
+                + WaveRosters.ListColumnsFor(WaveRosters.ErActiveFlag(a.WaveIndex), a.Roster)
+                + $"\t{WaveRosters.ErWasBeatenFlag(a.WaveIndex)}"));
 
     /// <summary>darksign_er_bosses.tsv: one line per Elden Ring boss room, read by the boss rush (TestMenu bossrush.c).</summary>
     public static IEnumerable<string> ListLines(IEnumerable<Arena> arenas) =>
@@ -315,6 +447,11 @@ public static class ErBossArenas
         catch (Exception ex) when (ex is not OutOfMemoryException) { npcNames = []; }
         string? Name(int id) => id > 0 && npcNames.TryGetValue(id, out var n) ? n : null;
         var notes = new List<string>();
+        // Wave rosters copy the room's map's own enemies: their HP and team from Elden Ring's NpcParam.
+        PARAM? erNpc = null;
+        try { erNpc = ActionButtons.LoadRegulation(ctx).Get("NpcParam"); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"Elden Ring NpcParam unreadable ({ex.Message}): rosters take any enemy"); }
+        var waves = new ErNpc(id => WaveRosters.HpOf(erNpc, id), id => EnemyPort.TeamOf(erNpc, id));
         var arenas = new List<Arena>();
         var written = new List<string>();
         int maps = 0, scripts = 0;
@@ -338,7 +475,7 @@ public static class ErBossArenas
             notes.AddRange(mapNotes.Select(n => $"{map}: {n}"));
             if (fights.Count == 0)
                 continue;
-            var placed = Place(msb, map, fights, Name, notes);
+            var placed = Place(msb, map, fights, Name, notes, waves);
             if (placed.Count == 0)
                 continue;
             if (arenas.Count + placed.Count > MaxArenas)
@@ -346,7 +483,14 @@ public static class ErBossArenas
                 notes.Add($"{map}: left out, the list is full ({MaxArenas})");
                 break;
             }
-            arenas.AddRange(placed.Select((a, k) => a with { Index = arenas.Count + k }));
+            int waveCount = arenas.Count(a => a.WaveIndex >= 0);
+            foreach (var a in placed)
+            {
+                bool wave = a.WavePoint > 0 && waveCount < WaveRosters.MaxErWaves;
+                if (a.WavePoint > 0 && !wave)
+                    notes.Add($"{map}: {a.Name}: the wave list is full ({WaveRosters.MaxErWaves}); no wave survival here");
+                arenas.Add(a with { Index = arenas.Count, WaveIndex = wave ? waveCount++ : -1 });
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(modMsb)!);
             File.WriteAllBytes(modMsb, DCX.Compress(msb.Write(), compression));
             written.Add(msbPath);
@@ -363,12 +507,14 @@ public static class ErBossArenas
         Directory.CreateDirectory(Path.GetDirectoryName(modCommon)!);
         File.WriteAllBytes(modCommon, DCX.Compress(common.Write(), commonCompression));
         File.WriteAllLines(ctx.ModPath(ListFile), ListLines(arenas));
+        File.WriteAllLines(ctx.ModPath(WaveListFile), WaveListLines(arenas));
         File.WriteAllLines(ctx.ModPath(LayoutsFile), written);
 
         var report = ctx.WorkPath("reports", "er-boss-arenas.txt");
         Directory.CreateDirectory(Path.GetDirectoryName(report)!);
         File.WriteAllLines(report, notes);
         return $"Elden Ring boss arenas: {arenas.Count} boss rooms in {maps} maps ({scripts} map scripts read), warp flags {RequestFlag(0)}+ "
-               + $"({ListFile}; details in Work\\reports\\er-boss-arenas.txt): {string.Join(", ", arenas.Take(12).Select(a => a.Name))}{(arenas.Count > 12 ? ", ..." : "")}";
+               + $"({ListFile}; details in Work\\reports\\er-boss-arenas.txt); wave survival in {arenas.Count(a => a.WaveIndex >= 0)} of them "
+               + $"({arenas.Count(a => a.Roster is not null && a.WaveIndex >= 0)} with co-op rosters, {WaveListFile}): {string.Join(", ", arenas.Take(12).Select(a => a.Name))}{(arenas.Count > 12 ? ", ..." : "")}";
     }
 }
