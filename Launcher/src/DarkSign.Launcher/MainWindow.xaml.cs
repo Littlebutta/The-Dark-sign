@@ -391,7 +391,17 @@ public partial class MainWindow : Window
             SaveIsolation.EnsureSaveDirectory(Root, _settings.GetActiveProfile().Name, GameId.EldenRing);
             var dlls = new List<string> { setup.WriteDll(SaveIsolation.RedirectDllName, RedirectDll.Bytes) };
             var env = new Dictionary<string, string> { [ModRuntime.ModDirVariable] = setup.ModDir };
-            var testMenuNeeded = ModRuntime.NeedsMusicDll(setup.ModDir);
+            // The profile's boss rush (BossRushSettings): the DLL runs it, so it is loaded even with the test menu off.
+            var rush = _settings.GetActiveProfile().BossRush;
+            var rushEnv = rush?.Environment() ?? new Dictionary<string, string>();
+            if (rushEnv.Count > 0)
+            {
+                _settings.Save(_settingsPath); // a seed made just now is kept for the next launch
+                foreach (var (key, value) in rushEnv)
+                    env[key] = value;
+                _log.Write($"Boss rush: {rush!.Summary}.");
+            }
+            var testMenuNeeded = ModRuntime.NeedsMusicDll(setup.ModDir) || rushEnv.Count > 0;
             if ((_settings.TestMenu || testMenuNeeded) && TestMenuDll.Bytes is not null)
             {
                 dlls.Add(setup.WriteDll(EldenRingSetup.TestMenuDllName, TestMenuDll.Bytes));
@@ -697,6 +707,20 @@ public partial class MainWindow : Window
     private string? CoopCheckCode(EldenRingSetup setup) =>
         RandomizerCoop.CheckCode(SeamlessCoop.Fingerprint(setup.ModDir),
             RandomizerCoop.ActiveWorld(_settings.GetActiveProfile()) is { } w ? RandomizerCoop.ReadWorldId(Root, w.WorldName) : null);
+
+    private void OnBossRush(object sender, RoutedEventArgs e)
+    {
+        StoreRowsIntoSettings();
+        var profile = _settings.GetActiveProfile();
+        var settings = profile.BossRush ?? new BossRushSettings();
+        if (!BossRushWindow.Show(this, profile.Name, settings))
+            return;
+        profile.BossRush = settings;
+        _settings.Save(_settingsPath);
+        SetStatus(settings.Enabled
+            ? $"Boss rush on for \"{profile.Name}\": {settings.Summary}. Press PLAY (or Play without rebuild); it starts once your character is loaded."
+            : $"Boss rush off for \"{profile.Name}\".");
+    }
 
     private async void OnRandomizer(object sender, RoutedEventArgs e)
     {

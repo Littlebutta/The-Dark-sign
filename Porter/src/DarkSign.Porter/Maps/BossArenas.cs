@@ -1289,8 +1289,13 @@ public static class BossArenas
 
     private static EMEVD.Instruction SetFlag(uint flag, byte state) => RunEvents.Make(2003, 66, EventFlagType, flag, state);
 
-    /// <summary>darksign_bosses.tsv: one line per arena, read by the F1 menu's "Boss arenas" list.</summary>
-    public static IEnumerable<string> ListLines(IEnumerable<Arena> arenas) =>
-        new[] { "# DS3 map\tElden Ring slot\tmap name\tboss\twarp request flag (written by DarkSignPorter port-maps)" }
-            .Concat(arenas.Select(a => $"{a.Ds3}\t{a.Er}\t{a.MapName}\t{a.Name}\t{RequestFlag(a.Index)}"));
+    /// <summary>
+    /// darksign_bosses.tsv: one line per arena, read by the F1 menu's "Boss arenas" list and the boss rush (the defeated
+    /// flag, which tells it the boss is beaten: moved the way the converted scripts moved it when
+    /// <paramref name="moveFlag"/> is given, as <see cref="AddWarps"/> does).
+    /// </summary>
+    public static IEnumerable<string> ListLines(IEnumerable<Arena> arenas, Func<long, long>? moveFlag = null) =>
+        new[] { "# DS3 map\tElden Ring slot\tmap name\tboss\twarp request flag\tdefeated flag (written by DarkSignPorter port-maps)" }
+            .Concat(arenas.Select(a => $"{a.Ds3}\t{a.Er}\t{a.MapName}\t{a.Name}\t{RequestFlag(a.Index)}\t"
+                                       + (moveFlag is not null && a.Ds3Defeated > 0 ? (uint)moveFlag(a.Ds3Defeated) : a.Defeated)));
 }

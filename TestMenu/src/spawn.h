@@ -56,6 +56,10 @@ uint32_t dks_spawn_queue_at(const DksSpawnable *who, const float at[3]);
 uintptr_t dks_spawned_chr(uint32_t entity);
 int dks_chr_hp(uintptr_t chr, int32_t *hp, int32_t *max);
 int dks_chr_position(uintptr_t chr, float pos[3]);
+
+/* The main player's HP and max HP, 1 when read (0 at the title screen and while a map loads). Any thread (the boss
+   rush's runner calls it). */
+int dks_player_hp(int32_t *hp, int32_t *max);
 int dks_chr_has_effect(uintptr_t chr, int32_t id);
 
 /* What the spawner last did, for the menu's status line. */
