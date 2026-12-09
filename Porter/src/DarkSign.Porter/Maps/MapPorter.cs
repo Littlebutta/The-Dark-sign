@@ -468,6 +468,9 @@ public static class MapPorter
                 }
             });
 
+        // The boss rush's talk entries (BossRushMenu): every Site of Grace and the Roundtable Fire Keeper, after her step.
+        Step(report, "boss rush menus", () => BossRushMenu.Write(ctx, er));
+
         // A warp to a map's start enters it in the state of its first bonfire that names one (MapStates.Enter).
         List<Bonfires.Ds3Row> bonfireRows;
         try { bonfireRows = Bonfires.Rows(ctx.LoadParams(PorterGame.DarkSouls3).Get(Bonfires.ParamName) ?? throw new InvalidDataException("no BonfireWarpParam")); }
@@ -634,7 +637,7 @@ public static class MapPorter
                           $"/param/drawparam/m{slot.Host.Area:D2}_{slot.Host.Block:D2}_0000.gparam.dcx"], slot.Host, slot.Er))
                 Delete(Local(path));
         // MapRegistry.Lists (base and dlc02): rewritten by every full run that adds maps (MapRegistry.Write).
-        foreach (var path in new[] { "/event/common.emevd.dcx", MapEvents.CommonFunc, MaterialBinder, OldMaterialBinder, ActionButtons.ModMenu, FlagAlloc.LegacyList, MapRegistry.ListPath, MapRegistry.Lists[MapRegistry.DlcListIndex] })
+        foreach (var path in new[] { "/event/common.emevd.dcx", BossRushMenu.GraceBinder, MapEvents.CommonFunc, MaterialBinder, OldMaterialBinder, ActionButtons.ModMenu, FlagAlloc.LegacyList, MapRegistry.ListPath, MapRegistry.Lists[MapRegistry.DlcListIndex] })
             Delete(Local(path));
         var pictureFolder = Path.Combine(root, BonfireImages.Folder);
         if (Directory.Exists(pictureFolder))

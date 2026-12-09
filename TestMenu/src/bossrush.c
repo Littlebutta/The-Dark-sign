@@ -24,6 +24,9 @@ static DksRush g_rush;
 static unsigned g_elapsed_s;     /* time in the run before this session */
 static ULONGLONG g_session_start; /* ms the run's clock started this session (0 = stopped) */
 static char g_note[160];
+static int g_origin;              /* 0: the launcher's profile option, 1: chosen in game (Fire Keeper / grace menu) */
+static int g_launcher_mode;       /* the profile's mode, 0 = off */
+static uint64_t g_launcher_seed;
 static SRWLOCK g_lock = SRWLOCK_INIT;
 static volatile LONG g_request; /* 1 retry, 2 skip, 3 restart (from the menu thread) */
 
@@ -82,32 +85,29 @@ static void save_progress(void)
     FILE *f = _wfopen(path, L"wb");
     if (!f)
         return;
-    fprintf(f, "%d %llu %d %d %d %u\n", g_mode, (unsigned long long)g_seed, g_rush.index, g_rush.total, g_rush.deaths, elapsed_now());
+    fprintf(f, "%d %llu %d %d %d %u %d\n", g_mode, (unsigned long long)g_seed, g_rush.index, g_rush.total, g_rush.deaths, elapsed_now(), g_origin);
     fclose(f);
 }
 
-/* The saved index for this mode, seed and boss count, or 0 (a new run). */
-static int load_progress(int total, int *deaths)
+/* The saved run: mode, seed, index, total, deaths, elapsed, origin (0 if the file has none). 0 when there is no file. */
+typedef struct {
+    int mode, index, total, deaths, origin;
+    unsigned long long seed;
+    unsigned elapsed;
+} Saved;
+
+static int read_progress(Saved *out)
 {
     wchar_t path[MAX_PATH];
-    *deaths = 0;
+    memset(out, 0, sizeof *out);
     if (!folder_file(L"DKSIGN_SAVE_DIR", L"dksign_bossrush.txt", 0, path))
         return 0;
     FILE *f = _wfopen(path, L"rb");
     if (!f)
         return 0;
-    int mode = 0, index = 0, saved_total = 0, d = 0;
-    unsigned long long seed = 0;
-    unsigned elapsed = 0;
-    int got = fscanf(f, "%d %llu %d %d %d %u", &mode, &seed, &index, &saved_total, &d, &elapsed);
+    int got = fscanf(f, "%d %llu %d %d %d %u %d", &out->mode, &out->seed, &out->index, &out->total, &out->deaths, &out->elapsed, &out->origin);
     fclose(f);
-    if (got < 4 || mode != g_mode || seed != g_seed || saved_total != total) {
-        dks_log("bossrush: saved progress is for another run (mode %d seed %llu, %d bosses): starting a new run", mode, seed, saved_total);
-        return 0;
-    }
-    *deaths = d;
-    g_elapsed_s = elapsed;
-    return index;
+    return got >= 4;
 }
 
 static void describe(int position, char *out, size_t cap)
@@ -127,6 +127,10 @@ static const DksRushBoss *current(void)
 
 static void begin_run(int index, int deaths)
 {
+    if (!g_mode) {
+        dks_rush_begin(&g_rush, 0, 0, GetTickCount64());
+        return;
+    }
     int total = dks_rush_order(g_bosses, g_count, g_mode, g_seed, g_order, DKS_RUSH_MAX);
     dks_rush_begin(&g_rush, total, index, GetTickCount64());
     g_rush.deaths = deaths;
@@ -139,6 +143,51 @@ static void begin_run(int index, int deaths)
                 g_bosses[g_order[i]].request_flag, g_bosses[g_order[i]].defeated_flag);
     if (total == 0)
         snprintf(g_note, sizeof g_note, "No boss rooms for this mode in the content build. Rebuild the content.");
+}
+
+/* The talk entries' requests (porter BossRushMenu: Fire Keeper, every Site of Grace): DS3, Elden Ring, both, end. */
+#define DKS_FLAG_RUSH_REQUEST 1039290170u
+#define DKS_RUSH_REQUESTS 4
+
+/* The seed of a run chosen in game: the day (UTC) and the mode, so partners in a co-op session who pick the same
+   entry on the same day get the same order without the two games talking to each other. */
+static uint64_t day_seed(int mode)
+{
+    SYSTEMTIME t;
+    GetSystemTime(&t);
+    return ((uint64_t)t.wYear * 10000 + t.wMonth * 100 + t.wDay) * 10 + (uint64_t)mode;
+}
+
+/* Called with the lock held. */
+static void handle_talk_requests(void)
+{
+    for (int i = 0; i < DKS_RUSH_REQUESTS; i++) {
+        if (dks_get_event_flag(DKS_FLAG_RUSH_REQUEST + i) != 1)
+            continue;
+        dks_set_event_flag(DKS_FLAG_RUSH_REQUEST + i, 0);
+        if (i == 3) {
+            if (g_mode && g_rush.state != DKS_RUSH_DONE) {
+                dks_log("bossrush: ended from the talk menu at boss %d of %d", g_rush.index + 1, g_rush.total);
+                g_rush.index = g_rush.total;
+                g_rush.state = DKS_RUSH_DONE;
+                save_progress();
+            }
+            g_mode = 0;
+            snprintf(g_note, sizeof g_note, "Boss rush ended.");
+            dks_rush_begin(&g_rush, 0, 0, GetTickCount64());
+            continue;
+        }
+        int mode = i == 0 ? DKS_RUSH_DS3 : i == 1 ? DKS_RUSH_ER : DKS_RUSH_BOTH;
+        g_mode = mode;
+        g_seed = day_seed(mode);
+        g_origin = 1;
+        g_elapsed_s = 0;
+        g_session_start = 0;
+        g_note[0] = 0;
+        dks_log("bossrush: started from the talk menu: %s", dks_rush_mode_name(mode));
+        begin_run(0, 0);
+        save_progress();
+    }
 }
 
 static DWORD WINAPI run(LPVOID unused)
@@ -158,7 +207,7 @@ static DWORD WINAPI run(LPVOID unused)
             dks_log("bossrush: skipped boss %d", g_rush.index + 1);
             dks_rush_skip(&g_rush, now);
             save_progress();
-        } else if (request == 3) {
+        } else if (request == 3 && g_mode) {
             g_seed++;
             g_elapsed_s = 0;
             g_session_start = 0;
@@ -166,6 +215,7 @@ static DWORD WINAPI run(LPVOID unused)
             begin_run(0, 0);
             save_progress();
         }
+        handle_talk_requests();
         const DksRushBoss *b = current();
         DksRushInput in = {now, 0, 0, -1, -1};
         int32_t hp = 0, hp_max = 0;
@@ -215,14 +265,35 @@ void dks_bossrush_start(void)
     char mode_text[32] = {0}, seed_text[32] = {0};
     GetEnvironmentVariableA("DKSIGN_BOSS_RUSH", mode_text, sizeof mode_text);
     GetEnvironmentVariableA("DKSIGN_BOSS_RUSH_SEED", seed_text, sizeof seed_text);
-    g_mode = dks_rush_parse_mode(mode_text);
-    if (!g_mode)
-        return;
-    g_seed = strtoull(seed_text, NULL, 10);
+    g_launcher_mode = dks_rush_parse_mode(mode_text);
+    g_launcher_seed = strtoull(seed_text, NULL, 10);
     load_list(L"darksign_bosses.tsv", 1);
     load_list(L"darksign_er_bosses.tsv", 0);
-    int total = dks_rush_order(g_bosses, g_count, g_mode, g_seed, g_order, DKS_RUSH_MAX), deaths = 0;
-    begin_run(load_progress(total, &deaths), deaths);
+    // A run chosen in game and not finished goes on (it wins over the profile's option until it ends); else the
+    // profile's option, resumed when the saved run is the same one.
+    Saved saved;
+    int have = read_progress(&saved);
+    if (have && saved.origin == 1 && saved.mode && saved.index < saved.total) {
+        g_mode = saved.mode;
+        g_seed = saved.seed;
+        g_origin = 1;
+    } else {
+        g_mode = g_launcher_mode;
+        g_seed = g_launcher_seed;
+        g_origin = 0;
+    }
+    int index = 0, deaths = 0;
+    if (g_mode) {
+        int total = dks_rush_order(g_bosses, g_count, g_mode, g_seed, g_order, DKS_RUSH_MAX);
+        if (have && saved.mode == g_mode && saved.seed == g_seed && saved.total == total) {
+            index = saved.index;
+            deaths = saved.deaths;
+            g_elapsed_s = saved.elapsed;
+        } else if (have)
+            dks_log("bossrush: saved progress is for another run (mode %d seed %llu, %d bosses): starting a new run", saved.mode, saved.seed, saved.total);
+    }
+    begin_run(index, deaths);
+    // Always running: the Fire Keeper's and the graces' entries can start a rush in any profile.
     HANDLE thread = CreateThread(NULL, 0, run, NULL, 0, NULL);
     if (thread)
         CloseHandle(thread);
@@ -231,10 +302,13 @@ void dks_bossrush_start(void)
 void dks_bossrush_status(DksRushStatus *out)
 {
     memset(out, 0, sizeof *out);
-    out->mode = g_mode;
-    if (!g_mode)
-        return;
     AcquireSRWLockShared(&g_lock);
+    out->mode = g_mode;
+    snprintf(out->note, sizeof out->note, "%s", g_note);
+    if (!g_mode) {
+        ReleaseSRWLockShared(&g_lock);
+        return;
+    }
     out->seed = g_seed;
     out->state = g_rush.state;
     out->index = g_rush.index;

@@ -95,11 +95,11 @@ public static partial class MapPortChecks
         var arenas = ErBossArenas.Place(msb, map, fights, id => id == 902130000 ? "Margit, the Fell Omen" : null, notes);
         arenas = ErBossArenas.Place(msb, map, fights, id => id == 902130000 ? "Margit, the Fell Omen" : null, notes);
         msb = MSBE.Read(msb.Write());
-        Expect(arenas.Count == 1 && arenas[0].Name == "Margit, the Fell Omen" && arenas[0].PointEntity == 10009940 && arenas[0].Defeated == 10000800,
+        Expect(arenas.Count == 1 && arenas[0].Name == "Margit, the Fell Omen" && arenas[0].PointEntity == 10009900 && arenas[0].Defeated == 10000800,
             $"one room placed: {string.Join("; ", arenas)}");
         Expect(notes.Any(n => n.Contains("10000850") && n.Contains("left out")), "a room whose boss isn't in the layout is left out");
-        var points = msb.Parts.Players.Where(p => p.EntityID == 10009940).ToList();
-        Expect(points.Count == 1 && points[0].Name == "c0000_9940" && points[0].Position.Z > 3 && msb.Parts.Players.Count == 2, "one landing point after a rerun, outside the fog");
+        var points = msb.Parts.Players.Where(p => p.EntityID == 10009900).ToList();
+        Expect(points.Count == 1 && points[0].Name == "c0000_9900" && points[0].Position.Z > 3 && msb.Parts.Players.Count == 2, "one landing point after a rerun, outside the fog");
 
         var common = SyntheticCommon();
         var numbered = arenas.Select((a, i) => a with { Index = i + 3 }).ToList();
@@ -114,7 +114,7 @@ public static partial class MapPortChecks
         int warp = ins.FindIndex(i => i.Bank == 2003 && i.ID == 14);
         Expect(ins[0].Bank == 1003 && U(ins[0], 4) == ErBossArenas.RequestFlag(3) && Flag(ErBossArenas.RequestFlag(3), 0) > 0, "waits for and clears its request flag");
         Expect(Flag(10000800, 0) is > 0 and var off && off < warp && Flag(RunEvents.Ds3RunActive, 0) < warp, "the boss is brought back and the DS3 run ends before the warp");
-        Expect(warp == ins.Count - 2 && ins[warp].ArgData[0] == 10 && ins[warp].ArgData[1] == 0 && U(ins[warp], 4) == 10009940, "warps to the landing point, nothing after but the end");
+        Expect(warp == ins.Count - 2 && ins[warp].ArgData[0] == 10 && ins[warp].ArgData[1] == 0 && U(ins[warp], 4) == 10009900, "warps to the landing point, nothing after but the end");
         Expect(RunEvents.StepsAfterWarp(common).Count == 0, "no step after a warp");
         Expect(ErBossArenas.RequestFlag(0) == 1039296000 && ErBossArenas.EventId(ErBossArenas.MaxArenas - 1) == 1039296999
                && !MapStates.IsOurs(ErBossArenas.EventId(0)) && !BossArenas.IsArenaEvent(ErBossArenas.EventId(0)) && !BossKits.IsKitEvent(ErBossArenas.EventId(0)),

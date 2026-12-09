@@ -718,8 +718,11 @@ void draw_boss_rush()
     DksRushStatus st;
     dks_bossrush_status(&st);
     if (!st.mode) {
-        ImGui::TextWrapped("Boss rush is off for this profile. Turn it on in the launcher: Boss rush..., pick Dark Souls III, "
-                           "Elden Ring or both, then press PLAY. Use a profile of its own: beaten bosses come back in its world.");
+        ImGui::TextWrapped("No boss rush is running. Start one at any Site of Grace or from the Fire Keeper in the Roundtable Hold "
+                           "(\"Boss rush: ...\"), or turn it on for the profile in the launcher (Boss rush...). Use a character of "
+                           "its own: beaten bosses come back in its world.");
+        if (st.note[0])
+            ImGui::TextWrapped("%s", st.note);
         return;
     }
     ImGui::Text("Boss rush: %s, seed %llu", dks_rush_mode_name(st.mode), (unsigned long long)st.seed);

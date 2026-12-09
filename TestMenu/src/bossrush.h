@@ -4,6 +4,8 @@
    - the boss rooms come from the content build: darksign_bosses.tsv (DS3, porter BossArenas: the F1 boss warps) and
      darksign_er_bosses.tsv (Elden Ring's own boss rooms, porter ErBossArenas), each with a warp request flag (an event
      in common.emevd resets the fight and warps) and the boss's defeated flag;
+   - the way in: the launcher's profile option ("at game start"), or the "Boss rush: ..." entries at every Site of
+     Grace (Melina) and the Roundtable Fire Keeper, which set request flags this file watches;
    - the launcher passes the mode (DKSIGN_BOSS_RUSH = ds3 | er | both) and the seed (DKSIGN_BOSS_RUSH_SEED); the order
      is a shuffle of the bosses of that mode by that seed, so a new seed is a new run and the same seed (co-op
      partners, a retry) the same order;
@@ -109,7 +111,10 @@ const char *dks_rush_state_name(DksRushState s);
 
 /* ---- Runtime (bossrush.c, Windows) ---- */
 
-/* Reads DKSIGN_BOSS_RUSH / DKSIGN_BOSS_RUSH_SEED and the lists, and starts the runner thread if the mode is on. */
+/* Reads DKSIGN_BOSS_RUSH / DKSIGN_BOSS_RUSH_SEED and the lists, resumes a saved run, and starts the runner thread
+   (always: the talk entries, porter BossRushMenu flags 1039290170-173 for DS3 / Elden Ring / both / end, start or end
+   a rush in any profile; a run started in game uses the day and the mode as its seed, so co-op partners who pick the
+   same entry the same day get the same order, and it wins over the profile's option until it ends). */
 void dks_bossrush_start(void);
 
 /* For the F1 menu's Boss rush tab. */

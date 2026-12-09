@@ -404,14 +404,15 @@ public partial class MainWindow : Window
                     env[key] = value;
                 _log.Write($"Boss rush: {rush!.Summary}.");
             }
-            var testMenuNeeded = ModRuntime.NeedsMusicDll(setup.ModDir) || rushEnv.Count > 0;
+            // Also for the boss rush's talk entries (Fire Keeper, Sites of Grace), which any profile can use.
+            var testMenuNeeded = ModRuntime.NeedsMusicDll(setup.ModDir) || rushEnv.Count > 0 || ModRuntime.HasBossRush(setup.ModDir);
             if ((_settings.TestMenu || testMenuNeeded) && TestMenuDll.Bytes is not null)
             {
                 dlls.Add(setup.WriteDll(EldenRingSetup.TestMenuDllName, TestMenuDll.Bytes));
                 env[EldenRingSetup.ItemsVariable] = setup.ItemsFile;
                 if (!_settings.TestMenu)
                 {
-                    // Loaded only for DS3's music: no menu, no hotkeys.
+                    // Loaded only for DS3's music and the boss rush: no menu, no hotkeys.
                     env[ModRuntime.NoOverlayVariable] = "1";
                     env[ModRuntime.NoHotkeysVariable] = "1";
                 }

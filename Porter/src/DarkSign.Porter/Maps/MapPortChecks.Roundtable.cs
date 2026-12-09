@@ -10,6 +10,34 @@ public static partial class MapPortChecks
         yield return ("roundtable fire keeper: her DS3 menu gets Travel to Lothric (start request) and Travel to a bonfire (lit bonfires only) before Leave", RoundtableMenu);
         yield return ("roundtable fire keeper: a script without a Leave entry is refused (she isn't placed)", RoundtableNoMenu);
         yield return ("roundtable fire keeper: she stands ahead of the return point facing it, as a copy of a Roundtable person with her rows", RoundtablePlace);
+        yield return ("boss rush menus: four entries before Leave (free numbers, own text run), each sets its request flag and leaves", BossRushMenuEntries);
+    }
+
+    private static void BossRushMenuEntries()
+    {
+        var esd = KeeperMenu();
+        var used = BossRushMenu.AddTo(esd, 700);
+        esd = ESD.Read(esd.Write());
+        Expect(used.SequenceEqual([61, 62, 63, 64]), $"free entries: {string.Join(",", used)}");
+        var g = esd.StateGroups[0x7FFFFFE6];
+        string Hex(byte[] b) => System.Convert.ToHexString(b);
+        var order = g[1].EntryCommands.Where(c => c.CommandBank == 1 && c.CommandID == 19).Select(c => Hex(c.Arguments[0])).ToList();
+        Expect(order.IndexOf(Hex(Num(64))) == order.IndexOf(Hex(Num(BonfireTravel.BackEntry))) - 1 && order.IndexOf(Hex(Num(61))) >= 0, "entries before Leave");
+        var texts = g[1].EntryCommands.Where(c => c.CommandBank == 1 && c.CommandID == 19 && Hex(c.Arguments[0]) == Hex(Num(62))).Single();
+        Expect(Hex(texts.Arguments[1]) == Hex(Num(701)), "text numbers from the base");
+        var pick = g[2];
+        for (int i = 0; i < BossRushMenu.Choices; i++)
+        {
+            var go = g[pick.Conditions[i].TargetState!.Value];
+            Expect(go.EntryCommands.Any(c => c.CommandBank == 1 && c.CommandID == 11 && c.Arguments[0].SequenceEqual(Num(BossRushMenu.RequestFlag(i))))
+                   && go.Conditions.Single().TargetState == 4, $"choice {i} sets {BossRushMenu.RequestFlag(i)} and leaves");
+        }
+        Expect(pick.Conditions[BossRushMenu.Choices].Evaluator.Length > 0 && pick.Conditions[^1].TargetState == 4, "the script's own branches kept after ours");
+        Expect(BossRushMenu.RequestFlag(0) == 1039290170 && BossRushMenu.IsKeeperScript(TalkPort.TalkIdBase + 999_123) == (TalkPort.IsOurs(TalkPort.TalkIdBase + 999_123) && (TalkPort.TalkIdBase + 999_123) / 1000 % 1000 == 999),
+            "flags and keeper script ids");
+        var fmg = new FMG();
+        int b1 = BossRushMenu.AddTexts(fmg), b2 = BossRushMenu.AddTexts(fmg);
+        Expect(b1 == b2 && fmg.Entries.Count == BossRushMenu.Texts.Length && fmg.Entries[0].Text == BossRushMenu.Marker, "texts reuse their run on a rerun");
     }
 
     private static byte[] Rt(params TalkPort.Node[] nodes) => TalkPort.Emit([new TalkPort.Op(0xA1, [.. nodes])]);

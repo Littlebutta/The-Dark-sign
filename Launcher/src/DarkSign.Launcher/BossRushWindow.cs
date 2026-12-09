@@ -41,7 +41,8 @@ internal static class BossRushWindow
                    "Walk through each fog wall to begin the fight; when the boss falls you go on to the next, and if you die " +
                    "you go back into the same room. Progress is kept when you quit. The same seed gives the same order " +
                    "(give it to co-op partners); a new seed starts a new run. Beaten bosses come back in this character's " +
-                   "world, so use a profile of its own for the boss rush.",
+                   "world, so use a profile of its own for the boss rush. You can also start or end a rush in game, at any Site " +
+                   "of Grace or from the Fire Keeper in the Roundtable Hold.",
             TextWrapping = TextWrapping.Wrap, MaxWidth = 420, Opacity = 0.8, Margin = new Thickness(0, 4, 0, 8),
         });
         panel.Children.Add(new TextBlock { Text = "Bosses" });

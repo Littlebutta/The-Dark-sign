@@ -40,8 +40,8 @@ public static class ErBossArenas
     public static uint EventId(int index) => RunEvents.FlagBlock + 6500 + (uint)index;
     public static bool IsArenaEvent(long id) => id >= RunEvents.FlagBlock + 6500 && id < RunEvents.FlagBlock + 6500 + MaxArenas;
 
-    /// <summary>The landing points' map-local entity numbers: the first free one from 9940 (up to 9969).</summary>
-    public const int FirstPointNumber = 9940, PointNumbers = 30;
+    /// <summary>The landing points' map-local entity numbers: the first free one from 9900 (up to 9929; 9940+ are the wave mode's boss spots).</summary>
+    public const int FirstPointNumber = 9900, PointNumbers = 30;
 
     /// <summary>How far outside the fog wall the player lands (metres), and how far above its foot.</summary>
     public const float OutsideFog = 3.5f, AboveFloor = 0.3f;
