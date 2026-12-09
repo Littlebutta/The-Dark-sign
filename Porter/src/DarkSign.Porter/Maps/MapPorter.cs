@@ -1283,7 +1283,7 @@ public static class MapPorter
             var playersBefore = layout.Msb.Parts.Players.Count;
             try
             {
-                var regions = RegionPort.Convert(ds3Msb, layout.Msb, ds3Id, erId, partNames);
+                var regions = RegionPort.Convert(ds3Msb, layout.Msb, ds3Id, erId, partNames, MapMessages.Template(host));
                 MSBE.Read(layout.Msb.Write());
                 report.AppendLine("  " + regions.Summary);
                 foreach (var note in regions.Notes)
@@ -1379,6 +1379,10 @@ public static class MapPorter
             _collisionNames[erId] = keptCollisions;
         foreach (var enemy in msb.Parts.Enemies.Where(e => !string.IsNullOrEmpty(e.CollisionPartName) && !keptCollisions.Contains(e.CollisionPartName)))
             enemy.CollisionPartName = "";
+        // Invasion spots tied to a collision that was left out: the spot stays, on no ground of its own.
+        var partsLeft = msb.Parts.GetEntries().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var spot in msb.Regions.InvasionPoints.Where(r => !string.IsNullOrEmpty(r.ActivationPartName) && !partsLeft.Contains(r.ActivationPartName)))
+            spot.ActivationPartName = null;
         // Light: ambient from the host's environment map, lamps from DS3's light file. A failure leaves the map
         // as dark as it was before, not broken.
         List<MapBakedLight.Volume> baked = [];

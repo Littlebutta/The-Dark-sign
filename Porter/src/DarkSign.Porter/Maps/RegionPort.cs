@@ -15,9 +15,13 @@ namespace DarkSign.Porter.Maps;
 /// regions carry (MakePart.Region: no map ID, UnkE08 255, UnkS0C -1), and each gets its own RegionID.</item>
 /// <item>SpawnPoint: an Elden Ring SpawnPoint (enemy generators name them).</item>
 /// <item>PatrolRoute, MovementPoint: an Elden Ring PatrolRoute point (JortPob's MakePart.PatrolRoute).</item>
-/// <item>Everything else (invasion points, sound and effect emitters, wind, messages, muffling, environment map
-/// points) is left out and counted: their IDs name DS3 sounds, effects and message rows, which other port steps
-/// own. Lighting's environment map box is added by <see cref="MapLighting"/>, the effect emitters (SFX) by
+/// <item>Message: an Elden Ring Message (DS3's orange developer messages, "ヒント血文字"). Its text number moves to
+/// <see cref="MapMessages.MessageId"/>, where the map text step writes DS3's words (<see cref="MapMessages"/>).</item>
+/// <item>InvasionPoint: an Elden Ring InvasionPoint (where a red phantom arrives), with DS3's priority and the
+/// collision it belongs to (DS3 picks the invasion spot by the ground the host stands on; the collisions keep their
+/// DS3 names).</item>
+/// <item>Everything else (sound and effect emitters, wind, muffling, environment map points) is left out here and
+/// counted: their IDs name DS3 sounds and effects, which other port steps own. Lighting's environment map box is added by <see cref="MapLighting"/>, the effect emitters (SFX) by
 /// <see cref="MapSfx"/> once their effects are converted.</item>
 /// </list>
 ///
@@ -33,11 +37,20 @@ public static class RegionPort
         public string Summary =>
             $"regions: {Regions} carried ({WithEntity} with an entity ID the scripts can name, {RoutePoints} patrol points)"
             + (LeftOut.Count == 0 ? "" : "; left out: " + string.Join(", ", LeftOut.OrderByDescending(k => k.Value).Select(k => $"{k.Key} x{k.Value}")))
-            + $"; map-file events: {Patrols} patrol routes ({EnemiesOnPatrol} enemies walk one), {Platoons} platoons, {Generators} generators";
+            + $"; map-file events: {Patrols} patrol routes ({EnemiesOnPatrol} enemies walk one), {Platoons} platoons, {Generators} generators"
+            + $"; {Messages} ground messages, {InvasionPoints} invasion spots";
+
+        /// <summary>DS3 developer messages placed as Elden Ring Message regions.</summary>
+        public int Messages { get; init; }
+        /// <summary>DS3 invasion spots placed as Elden Ring InvasionPoint regions.</summary>
+        public int InvasionPoints { get; init; }
     }
 
     /// <param name="partNames">DS3 part name -> ported part name, for every enemy and object that was placed.</param>
-    public static Result Convert(MSB3 ds3, MSBE msb, MapId ds3Id, MapId erId, IReadOnlyDictionary<string, string> partNames)
+    /// <param name="messageTemplate">An Elden Ring Message region (from the host map) whose Elden Ring-only settings the
+    /// ported messages copy; null for <see cref="MapMessages"/>' defaults.</param>
+    public static Result Convert(MSB3 ds3, MSBE msb, MapId ds3Id, MapId erId, IReadOnlyDictionary<string, string> partNames,
+        MSBE.Region.Message? messageTemplate = null)
     {
         var notes = new List<string>();
         var leftOut = new Dictionary<string, int>();
@@ -45,7 +58,8 @@ public static class RegionPort
         var regionNames = new Dictionary<string, string>(StringComparer.Ordinal);
         var taken = msb.Regions.GetEntries().Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
         int nextRegionId = msb.Regions.GetEntries().Select(r => r.RegionID).DefaultIfEmpty(-1).Max() + 1;
-        int regions = 0, withEntity = 0, routePoints = 0;
+        int regions = 0, withEntity = 0, routePoints = 0, messages = 0, invasions = 0, messagesNoId = 0;
+        var collisions = msb.Parts.Collisions.Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
 
         string Unique(string name)
         {
@@ -104,6 +118,31 @@ public static class RegionPort
                     routePoints++;
                     break;
                 }
+                case MSB3.Region.Message ds3Message:
+                {
+                    if (MapMessages.MessageId(ds3Message.MessageID) is not { } id)
+                    {
+                        messagesNoId++;
+                        break;
+                    }
+                    var region = new MSBE.Region.Message();
+                    Fill(src, region);
+                    MapMessages.Apply(region, ds3Message, id, messageTemplate);
+                    msb.Regions.Messages.Add(region);
+                    messages++;
+                    break;
+                }
+                case MSB3.Region.InvasionPoint ds3Invasion:
+                {
+                    var region = new MSBE.Region.InvasionPoint { Priority = ds3Invasion.Priority };
+                    Fill(src, region);
+                    // DS3 ties each spot to the collision the host stands on; collisions keep their DS3 names.
+                    if (region.ActivationPartName is null && src.ActivationPartName is { Length: > 0 } ground && collisions.Contains(ground))
+                        region.ActivationPartName = ground;
+                    msb.Regions.InvasionPoints.Add(region);
+                    invasions++;
+                    break;
+                }
                 default:
                 {
                     var kind = src.GetType().Name;
@@ -128,6 +167,12 @@ public static class RegionPort
         }
         if (musicZones > 0)
             notes.Add($"{musicZones} music regions carried as script regions (where DS3's tracks play)");
+        if (messages > 0 || messagesNoId > 0)
+            notes.Add($"ground messages: {messages} DS3 developer messages placed (text numbers {MapMessages.Offset:N0} + DS3's, "
+                      + (messageTemplate is null ? "Elden Ring settings: defaults, the host map has no message to copy" : $"Elden Ring settings copied from the host's message {messageTemplate.Name}") + ")"
+                      + (messagesNoId > 0 ? $"; {messagesNoId} left out (text number outside 1..{MapMessages.MaxDs3Id})" : ""));
+        if (invasions > 0)
+            notes.Add($"invasion spots: {invasions} placed, {msb.Regions.InvasionPoints.Count(r => !string.IsNullOrEmpty(r.ActivationPartName))} tied to their DS3 ground");
 
         // ---- Map-file events ----
         var eventNames = msb.Events.GetEntries().Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
@@ -271,7 +316,11 @@ public static class RegionPort
             generators++;
         }
 
-        return new Result(regions, withEntity, routePoints, patrols, walking, platoons, generators, leftOut, notes);
+        return new Result(regions, withEntity, routePoints, patrols, walking, platoons, generators, leftOut, notes)
+        {
+            Messages = messages,
+            InvasionPoints = invasions,
+        };
     }
 
     /// <summary>POINT_MOVE_TYPE_WalkAround in Elden Ring's ai_define.lua: wander around the home spot, no points.</summary>
@@ -365,6 +414,8 @@ public static class RegionPort
         msb.Regions.Others.Clear();
         msb.Regions.SpawnPoints.Clear();
         msb.Regions.PatrolRoutes.Clear();
+        msb.Regions.Messages.Clear();
+        msb.Regions.InvasionPoints.Clear();
         msb.Events.PatrolInfo.Clear();
         msb.Events.PlatoonInfo.Clear();
         msb.Events.Generators.Clear();

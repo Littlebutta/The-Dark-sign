@@ -26,7 +26,8 @@ Dark Souls III is only read as source data. Its Seamless mod only needs to keep 
 3. **`start_online`.** If Seamless refuses to connect while me3 starts the game in offline mode, the launcher should write `start_online = true` in co-op mode only. The me3 docs' own Seamless example sets it. Our winsock block is already off in co-op mode, so this would be a one-line change.
 4. **DS3 maps (colosseum slots m45_00–02).** These are vanilla multiplayer arena slots. Test whether a client can follow the host there with the F1 "DS3 run" warp, and whether Seamless's player-location sync is fine with the new map IDs.
 5. **Event flags.** Seamless shares the host's world. Our run flags (`1039290100`, the `10392921xx/22xx` requests) and the converted DS3 flags (`1030290000`–`1038290000`) are set by the host's scripts. Test whether a client's own save picks up DS3 boss kills the way it does vanilla boss kills.
-6. **F1 test menu hooks.** Both mods hook game code. Watch for a "Could not find signature" or a crash on load. If one appears, try Seamless last in the natives list.
+6. **Invasion spots and ground messages on DS3 maps (since 2026-12-09).** DS3's invasion points are ported as Elden Ring InvasionPoint regions, tied to the collision they belong to in DS3. With Seamless invasions on, an invader joining a host on a DS3 map should arrive at one of these spots near the host, not at the map's start. DS3's orange developer messages are ported too and should show for both players.
+7. **F1 test menu hooks.** Both mods hook game code. Watch for a "Could not find signature" or a crash on load. If one appears, try Seamless last in the natives list.
 
 ## Rules for future work (so co-op keeps working)
 

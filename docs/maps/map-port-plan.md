@@ -585,8 +585,13 @@ Stage 1 (2026-11-11, not yet playtested; written without game files, checked off
   player inside region 3002800", "warp to point 3002990", an enemy's patrol route. DS3's Event, ActivationArea,
   WarpPoint, Logic and Other regions become Elden Ring "Other" regions (JortPob's script region settings), spawn
   points stay spawn points, PatrolRoute and MovementPoint regions become patrol route points, all with DS3's shape,
-  spot and entity ID moved to the slot. Left out and counted in the log: sound and effect emitters, wind, messages,
-  muffling, invasion points and DS3's environment map points (their IDs name DS3 sounds, effects and text).
+  spot and entity ID moved to the slot. Left out and counted in the log: sound and effect emitters, wind,
+  muffling and DS3's environment map points (their IDs name DS3 sounds and effects).
+  Since 2026-12-09: DS3's orange developer messages (Message regions, "ヒント血文字") become Elden Ring Message
+  regions whose text number is 20,000 + DS3's (`Maps/MapMessages.cs`; the 16-bit field rules out the 1e9 + N text
+  rule, and Elden Ring's BloodMsg is empty from 20,000 to 29,999); the map text step writes DS3's blood message text
+  there. Elden Ring-only message settings are copied from a host-map message (never a drawn character), else none.
+  Invasion points become Elden Ring InvasionPoints with DS3's priority and the collision they belong to.
 - **Map-file events.** PatrolInfo (enemies walk their DS3 routes), PlatoonInfo and Generator are carried, naming the
   ported enemy parts and regions. Treasure and ObjAct are not yet (stage 2).
 - **Objects** (`Maps/ObjectPort.cs`). Every DS3 object model used by a map that has a slot gets a number in name
