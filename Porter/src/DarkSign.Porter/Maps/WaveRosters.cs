@@ -1,0 +1,483 @@
+using System.Numerics;
+using SoulsFormats;
+
+namespace DarkSign.Porter.Maps;
+
+/// <summary>
+/// Co-op wave survival: the waves as characters placed in the arena's own map, switched on by events, instead of the
+/// test menu's debug spawns (which only the host's game sees: Elden Ring's debug character creator is local, so a
+/// Seamless Co-op partner fought nothing). Map-placed enemies are the game's own, synced to every player like any
+/// other enemy of the map.
+/// <para>Per arena with a wave point (<see cref="BossArenas.Arena.WavePointEntity"/>) the porter places, in the slot's
+/// MSB, <see cref="Regular"/> copies of the map's own ordinary DS3 enemies (weakest kinds in the first slots, the
+/// strongest last) and <see cref="Bosses"/> copies of the map's bosses on a ring around the boss's spot, all in one
+/// entity group, plus a ready circle (<see cref="ReadyRadius"/> m) at the arena's grace (a ported DS3 bonfire within the
+/// arena) or a few metres in front of the arrival point.</para>
+/// <para>One event per arena in common.emevd (<see cref="FlowEventId"/>) runs the waves from saved flags, so it picks
+/// up again after every load:</para>
+/// <list type="bullet">
+/// <item>Break (<see cref="Fighting"/> off): every roster character is switched off. The next wave begins when every
+/// player of the session stands in the ready circle at once (IF All Players In/Outside Area, 3[07]), or when the test
+/// menu's Ready asks (<see cref="ReadyRequest"/>), or when another player's game began it (<see cref="StartWave"/>, set
+/// with Set Network-Connected Event Flag, 2003[69], so it reaches every player).</item>
+/// <item>Begin: the wave number (<see cref="WaveValue"/>, an event value) goes up by one, Bonfire-like Recovery
+/// refills everyone, and Trigger Area Reload (2003[70]) brings back every character the last wave killed, as resting
+/// at a grace does.</item>
+/// <item>Fight (<see cref="Fighting"/> on): slot k of the ordinary ones is on from wave <see cref="Threshold"/>(k)
+/// (3, 4, 5, 7, 9, ... 16 at once); boss slot j on every <see cref="BossEvery"/>-th wave from wave
+/// <see cref="BossEvery"/>·(j+1), and on every wave past <see cref="BossWavesListed"/>. The slots off this wave stay
+/// switched off. The wave ends when every slot switched on is dead (or after <see cref="FightLimitSeconds"/>, for
+/// one stuck out of reach); the event turns <see cref="Fighting"/> off and starts over in the break.</item>
+/// </list>
+/// The test menu (TestMenu waves.c) reads the same flags for its HUD, the runes each cleared wave gives, the
+/// vendors and their shop (darksign_bosses.tsv columns 10-16).
+/// </summary>
+public static class WaveRosters
+{
+    public const int Regular = 16, Bosses = 3;
+    /// <summary>Kinds of ordinary enemy at most per arena (spread over the HP range of the map's enemies).</summary>
+    public const int MaxKinds = 8;
+    public const int BossEvery = 5, BossWavesListed = 60;
+    public const float FightLimitSeconds = 360f;
+    public const float ReadyRadius = 3.5f, ReadyHeight = 5f;
+    /// <summary>How far from the boss's spot a bonfire may stand to hold the ready circle.</summary>
+    public const float GraceReach = 30f;
+
+    /// <summary>DS3's bonfire swords: entity local 1950-1969 (<see cref="Bonfires.AssetNumber"/>).</summary>
+    public static List<Vector3> BonfirePositions(MSB3 ds3Msb, MapId ds3) =>
+        ds3Msb.Parts.Objects.Where(o => o.EntityID - ds3.Ds3EntityBase is >= Bonfires.AssetNumber and < Bonfires.AssetNumber + 20)
+            .Select(o => o.Position).ToList();
+
+    /// <summary>Slot entity numbers in each slot map (local): characters, then one group and one ready circle per arena.</summary>
+    public const int FirstLocal = 9800, LastLocal = 9859, FirstGroupLocal = 9860, FirstReadyLocal = 9880, MaxPerMap = 20;
+
+    // ---- Flags: the saved range 4000-4999 of the run's block (JortPob's layout), so a load keeps the run's state.
+    /// <summary>On while arena i runs co-op waves (the wave warp turns it on, any other arena warp all of them off).</summary>
+    public static uint ActiveFlag(int index) => RunEvents.FlagBlock + 4000 + (uint)index;
+    public static readonly uint FirstActiveFlag = ActiveFlag(0), LastActiveFlag = ActiveFlag(BossArenas.MaxFights - 1);
+    /// <summary>The wave number, an 8-bit event value (flags 4100-4107).</summary>
+    public const uint WaveValue = RunEvents.FlagBlock + 4100;
+    public const int WaveBits = 8;
+    public const uint Fighting = RunEvents.FlagBlock + 4110;
+    /// <summary>Set by any player's game when it begins a wave, through Set Network-Connected Event Flag.</summary>
+    public const uint StartWave = RunEvents.FlagBlock + 4111;
+    /// <summary>The test menu's Ready (vendor window or F1): begins the wave without the ready circle.</summary>
+    public const uint ReadyRequest = RunEvents.FlagBlock + 4112;
+
+    public static uint FlowEventId(int index) => RunEvents.FlagBlock + 3200 + (uint)index;
+    public static bool IsFlowEvent(long id) => id >= RunEvents.FlagBlock + 3200 && id < RunEvents.FlagBlock + 3200 + BossArenas.MaxFights;
+
+    // ---- Difficulty (Devin 2026-12-09: "add different difficulty options to the wave survival mode that increase
+    // difficulty accordingly"). The test menu turns one flag on for the run (none = Normal); the host's game passes its
+    // flags to every player (Set Network-Connected Event Flag) at each break, so everyone fights the host's difficulty.
+    public enum Difficulty { Easy = 0, Normal = 1, Hard = 2, Nightmare = 3 }
+    public static readonly Difficulty[] Difficulties = [Difficulty.Easy, Difficulty.Normal, Difficulty.Hard, Difficulty.Nightmare];
+    public const uint EasyFlag = RunEvents.FlagBlock + 4120, HardFlag = RunEvents.FlagBlock + 4121, NightmareFlag = RunEvents.FlagBlock + 4122;
+    public static uint DifficultyFlag(Difficulty d) => d switch { Difficulty.Easy => EasyFlag, Difficulty.Hard => HardFlag, Difficulty.Nightmare => NightmareFlag, _ => 0 };
+
+    /// <summary>
+    /// The SpEffect every roster character of a difficulty wears (0: none, Normal): damage it takes from players
+    /// (defPlayerDmgCorrectRate, so its health bar starts full: a max-HP rate set on a living character leaves it part
+    /// empty) and damage it deals to players (atkPlayerDmgCorrectRate).
+    /// </summary>
+    public static int DifficultyEffect(Difficulty d) => d switch
+    {
+        Difficulty.Easy => FirstDifficultyEffect, Difficulty.Hard => FirstDifficultyEffect + 1, Difficulty.Nightmare => FirstDifficultyEffect + 2, _ => 0,
+    };
+    public const int FirstDifficultyEffect = 39_294_120;
+    public static (float TakenFromPlayers, float DealtToPlayers) DifficultyRates(Difficulty d) => d switch
+    {
+        Difficulty.Easy => (1.4f, 0.7f),
+        Difficulty.Hard => (0.7f, 1.3f),
+        Difficulty.Nightmare => (0.5f, 1.6f),
+        _ => (1f, 1f),
+    };
+
+    /// <summary>How many ordinary enemies wave w (1-based) holds at a difficulty, at most <see cref="Regular"/>:
+    /// Easy 2 + w/2 + w²/20, Normal 2 + w + w²/12, Hard 3 + w + w²/8, Nightmare 4 + 2w + w²/6.</summary>
+    public static int WaveSize(int wave, Difficulty d = Difficulty.Normal) => Math.Min(Regular, d switch
+    {
+        Difficulty.Easy => 2 + wave / 2 + wave * wave / 20,
+        Difficulty.Hard => 3 + wave + wave * wave / 8,
+        Difficulty.Nightmare => 4 + 2 * wave + wave * wave / 6,
+        _ => 2 + wave + wave * wave / 12,
+    });
+
+    /// <summary>A boss wave every N waves: Easy and Normal 5, Hard 4, Nightmare 3.</summary>
+    public static int BossEveryAt(Difficulty d) => d switch { Difficulty.Hard => 4, Difficulty.Nightmare => 3, _ => BossEvery };
+
+    /// <summary>The first wave ordinary slot k is on in (WaveSize(w) &gt; k).</summary>
+    public static int Threshold(int slot, Difficulty d = Difficulty.Normal)
+    {
+        for (int w = 1; w < 256; w++)
+            if (WaveSize(w, d) > slot)
+                return w;
+        return 255;
+    }
+
+    /// <summary>The waves up to <see cref="BossWavesListed"/> boss slot j is on in.</summary>
+    public static IEnumerable<int> BossWaves(int slot, Difficulty d = Difficulty.Normal)
+    {
+        int every = BossEveryAt(d);
+        for (int w = every * (slot + 1); w <= BossWavesListed; w += every)
+            yield return w;
+    }
+
+    /// <summary>
+    /// Adds the difficulty SpEffects to Elden Ring's SpEffectParam (ours from an earlier run replaced; a row of the
+    /// game's own at one of the IDs is an error, not overwritten). Every other field keeps its paramdef default
+    /// (rates 1); the effect lasts until the character is unloaded and applies to whoever an event gives it.
+    /// </summary>
+    public static string AddDifficultyEffects(PARAM spEffect)
+    {
+        var made = new List<string>();
+        foreach (var d in Difficulties)
+        {
+            int id = DifficultyEffect(d);
+            if (id == 0)
+                continue;
+            if (spEffect[id] is { } old && !(old.Name ?? "").StartsWith("[Wave survival]", StringComparison.Ordinal))
+                throw new InvalidDataException($"SpEffectParam already has a row {id} ({old.Name})");
+            spEffect.Rows.RemoveAll(r => r.ID == id);
+            var row = new PARAM.Row(id, $"[Wave survival] {d}", spEffect.AppliedParamdef);
+            var (taken, dealt) = DifficultyRates(d);
+            void Set(string field, object value)
+            {
+                var cell = row.Cells.FirstOrDefault(c => c.Def.InternalName == field) ?? throw new InvalidDataException($"SpEffectParam has no field {field}");
+                cell.Value = Convert.ChangeType(value, cell.Value!.GetType());
+            }
+            Set("effectEndurance", -1f);
+            foreach (var t in new[] { "effectTargetSelf", "effectTargetFriend", "effectTargetEnemy", "effectTargetPlayer", "effectTargetAI", "effectTargetLive", "effectTargetGhost" })
+                Set(t, 1);
+            foreach (var kind in new[] { "Physics", "Magic", "Fire", "Thunder", "Dark" })
+            {
+                Set($"defPlayerDmgCorrectRate_{kind}", taken);
+                Set($"atkPlayerDmgCorrectRate_{kind}", dealt);
+            }
+            spEffect.Rows.Add(row);
+            made.Add($"{d} {id} (takes x{taken}, deals x{dealt})");
+        }
+        spEffect.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
+        return "wave survival difficulty SpEffects: " + string.Join(", ", made);
+    }
+
+    public sealed record Roster(IReadOnlyList<uint> Regular, IReadOnlyList<uint> Bosses, uint Group, uint ReadyArea, Vector3 ReadyAt,
+        IReadOnlyList<string> Kinds);
+
+    /// <summary>What the roster needs from the DS3 side: part names (DS3 -&gt; slot), a DS3 NpcParam row's HP and team.</summary>
+    public sealed record Sources(IReadOnlyDictionary<string, string> PartNames, Func<int, float> HpOf, Func<int, int> TeamOf);
+
+    /// <summary>A DS3 NpcParam row's HP (field hp), or 0 when the row or field isn't there; 1 when the param wasn't read.</summary>
+    public static float HpOf(PARAM? npcParam, int id)
+    {
+        if (npcParam is null)
+            return 1;
+        try { return npcParam[id] is { } row ? System.Convert.ToSingle(row["hp"].Value) : 0; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return 1; }
+    }
+
+    /// <summary>DS3 teams of ordinary enemies (6 enemy, 7 strong enemy); -1 (row unread) also counts.</summary>
+    public static bool HostileTeam(int team) => team is -1 or 6 or 7;
+
+    /// <summary>
+    /// The map's ordinary enemy kinds for the roster: DS3 enemies with a slot copy (by part name), no talk script, on
+    /// an enemy team, not one of a boss fight's characters; one per model + NpcParam + think + CharaInit, at most
+    /// <see cref="MaxKinds"/> spread evenly over their HP, weakest first.
+    /// </summary>
+    public static List<MSBE.Part.Enemy> Kinds(MSBE msb, MSB3 ds3Msb, Sources src, IReadOnlySet<int> ds3BossMembers)
+    {
+        var slotByName = msb.Parts.Enemies.GroupBy(e => e.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var found = new List<(MSBE.Part.Enemy Part, float Hp)>();
+        var seen = new HashSet<(string, int, int, int)>();
+        foreach (var e in ds3Msb.Parts.Enemies)
+        {
+            if (e.NPCParamID <= 0 || e.TalkID != 0 || (e.EntityID > 0 && ds3BossMembers.Contains(e.EntityID)))
+                continue;
+            if (e.ModelName is null || e.ModelName.StartsWith("c0000", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (!HostileTeam(src.TeamOf(e.NPCParamID)))
+                continue;
+            if (!src.PartNames.TryGetValue(e.Name, out var erName) || !slotByName.TryGetValue(erName, out var part) || part.TalkID != 0)
+                continue;
+            var hp = src.HpOf(e.NPCParamID);
+            if (hp <= 0)
+                continue;
+            if (seen.Add((part.ModelName, part.NPCParamID, part.ThinkParamID, part.CharaInitID)))
+                found.Add((part, hp));
+        }
+        var sorted = found.OrderBy(f => f.Hp).ThenBy(f => f.Part.ModelName, StringComparer.Ordinal).ThenBy(f => f.Part.NPCParamID).ToList();
+        if (sorted.Count <= MaxKinds)
+            return sorted.Select(f => f.Part).ToList();
+        // Evenly over the HP range: the weakest, the strongest and those between.
+        return Enumerable.Range(0, MaxKinds).Select(i => sorted[(int)Math.Round(i * (sorted.Count - 1) / (double)(MaxKinds - 1))].Part).ToList();
+    }
+
+    /// <summary>Which kind ordinary slot k holds: the first slots (the first waves) the weakest.</summary>
+    public static int KindOf(int slot, int kinds) => kinds <= 0 ? -1 : Math.Min(kinds - 1, slot * kinds / Regular);
+
+    /// <summary>The ring the roster stands on: 45% of the arena's radius, 4-14 m.</summary>
+    public static float Ring(float arenaRadius) => Math.Clamp(arenaRadius * 0.45f, 4f, 14f);
+
+    /// <summary>
+    /// Places the roster of one arena in the slot's MSB; null (and a note) when the map has no ordinary enemy to copy
+    /// or no entity numbers are left. <paramref name="boss"/> is the arena's boss part: every copy starts from it, so
+    /// it stands in the same room (draw, display and collision groups, gparam, tile load) and takes only the
+    /// character (model, NpcParam, think, CharaInit, SpEffects) from the kind it copies.
+    /// </summary>
+    public static Roster? Place(MSBE msb, MapId er, MSBE.Part.Enemy boss, Vector3 spot, Vector3 arrival, float arenaRadius,
+        IReadOnlyList<MSBE.Part.Enemy> kinds, IReadOnlyList<MSBE.Part.Enemy> bossKinds, IReadOnlyList<Vector3> bonfires, ISet<uint> taken,
+        ref int arenaNumber, List<string> notes)
+    {
+        string name = boss.Name;
+        if (kinds.Count == 0)
+        {
+            notes.Add($"wave rosters: {name}: no ordinary DS3 enemy of the map to copy; co-op waves left out (the test menu's spawns still run solo)");
+            return null;
+        }
+        if (arenaNumber >= MaxPerMap)
+        {
+            notes.Add($"wave rosters: {name}: more than {MaxPerMap} arenas in the map; left out");
+            return null;
+        }
+        int number = arenaNumber;
+        uint group = (uint)(er.EntityBase + FirstGroupLocal + number), ready = (uint)(er.EntityBase + FirstReadyLocal + number);
+        if (taken.Contains(group) || taken.Contains(ready))
+        {
+            notes.Add($"wave rosters: {name}: entity {group} or {ready} already used in the map; left out");
+            return null;
+        }
+        var free = new List<uint>();
+        for (int local = FirstLocal; local <= LastLocal && free.Count < Regular + Bosses; local++)
+        {
+            uint id = (uint)(er.EntityBase + local);
+            if (!taken.Contains(id) && !msb.Parts.GetEntries().Any(p => p.Name.EndsWith($"_{local:D4}", StringComparison.Ordinal)))
+                free.Add(id);
+        }
+        int wanted = Regular + (bossKinds.Count > 0 ? Bosses : 0);
+        if (free.Count < wanted)
+        {
+            notes.Add($"wave rosters: {name}: only {free.Count} of {wanted} entity numbers {FirstLocal}-{LastLocal} free in the map; left out");
+            return null;
+        }
+        arenaNumber++;
+        taken.Add(group);
+        taken.Add(ready);
+
+        var forward = arrival - spot;
+        forward.Y = 0;
+        forward = forward.LengthSquared() > 0.01f ? Vector3.Normalize(forward) : Vector3.UnitZ;
+        float ring = Ring(arenaRadius);
+        var regular = new List<uint>();
+        var bosses = new List<uint>();
+        int at = 0;
+        MSBE.Part.Enemy Copy(MSBE.Part.Enemy kind, uint entity, Vector3 position)
+        {
+            taken.Add(entity);
+            var c = (MSBE.Part.Enemy)boss.DeepCopy();
+            int local = (int)(entity % 10_000);
+            c.ModelName = kind.ModelName;
+            c.Name = $"{kind.ModelName}_{local:D4}";
+            c.InstanceID = local;
+            c.EntityID = entity;
+            c.EntityGroupIDs = new uint[boss.EntityGroupIDs?.Length is > 0 and var n ? n : 8];
+            c.EntityGroupIDs[0] = group;
+            c.NPCParamID = kind.NPCParamID;
+            c.ThinkParamID = kind.ThinkParamID;
+            c.CharaInitID = kind.CharaInitID;
+            c.SpEffectSetParamID = (int[])kind.SpEffectSetParamID.Clone();
+            c.BackupEventAnimID = kind.BackupEventAnimID;
+            c.ChrActivateCondParamID = kind.ChrActivateCondParamID;
+            c.TalkID = 0;
+            c.PlatoonID = 0;
+            c.WalkRouteName = null;
+            c.Position = position;
+            if (BossArenas.FacingYaw(position, spot) is { } yaw)
+                c.Rotation = new Vector3(0, yaw, 0);
+            msb.Parts.Enemies.Add(c);
+            return c;
+        }
+        var kindNames = new List<string>();
+        for (int k = 0; k < Regular; k++)
+        {
+            var kind = kinds[KindOf(k, kinds.Count)];
+            float angle = MathF.PI * 2 * k / Regular + MathF.PI / Regular;
+            var p = spot + new Vector3(MathF.Sin(angle) * ring, 0.5f, MathF.Cos(angle) * ring);
+            regular.Add(Copy(kind, free[at++], p).EntityID);
+            kindNames.Add($"{kind.ModelName}/{kind.NPCParamID}");
+        }
+        for (int j = 0; j < Bosses && bossKinds.Count > 0; j++)
+        {
+            var kind = bossKinds[j % bossKinds.Count];
+            // Behind the boss's spot, away from the arrival side.
+            float angle = MathF.Atan2(-forward.X, -forward.Z) + (j - 1) * 0.6f;
+            var p = spot + new Vector3(MathF.Sin(angle) * ring * 0.7f, 0.5f, MathF.Cos(angle) * ring * 0.7f);
+            bosses.Add(Copy(kind, free[at++], p).EntityID);
+        }
+
+        // The ready circle: at a grace near the boss's spot (a DS3 bonfire of the map, which becomes a grace and is lit
+        // once the boss is beaten; DS3 and the slot share coordinates), else in front of the arrival point, between it
+        // and the way the player came in.
+        Vector3? grace = bonfires.Where(b => Vector3.Distance(b, spot) <= Math.Max(GraceReach, arenaRadius))
+            .OrderBy(b => Vector3.Distance(b, spot)).Select(b => (Vector3?)b).FirstOrDefault();
+        var readyAt = grace ?? spot + forward * Math.Clamp(arenaRadius * 0.4f, 5f, 8f);
+        int nextRegionId = msb.Regions.GetEntries().Select(r => r.RegionID).DefaultIfEmpty(-1).Max() + 1;
+        msb.Regions.Others.Add(new MSBE.Region.Other
+        {
+            Name = $"wave_ready_{FirstReadyLocal + number:D4}",
+            Shape = new MSB.Shape.Cylinder(ReadyRadius, ReadyHeight),
+            Position = readyAt - new Vector3(0, 1f, 0),
+            RegionID = nextRegionId,
+            MapStudioLayer = 0xFFFFFFFF,
+            MapID = -1,
+            UnkE08 = 255,
+            UnkS04 = 0,
+            UnkS0C = -1,
+            EntityID = ready,
+        });
+        var distinct = kindNames.Distinct().ToList();
+        notes.Add($"wave rosters: {name}: {regular.Count} ordinary slots ({distinct.Count} kinds: {string.Join(", ", distinct)}), "
+                  + $"{bosses.Count} boss slots ({string.Join(", ", bossKinds.Take(Bosses).Select(b => $"{b.ModelName}/{b.NPCParamID}"))}), "
+                  + $"group {group}, ring {ring:0.#} m, ready circle {ready} at {(grace is null ? "the arrival side" : "the bonfire")}");
+        return new Roster(regular, bosses, group, ready, readyAt, distinct);
+    }
+
+    // ---- events ----
+
+    private const byte On = 1, Off = 0, FlagType = 0;
+    private static EMEVD.Instruction Make(int bank, int id, params object[] args) => RunEvents.Make(bank, id, args);
+    private static EMEVD.Instruction SetFlag(uint flag, byte state) => Make(2003, 66, FlagType, flag, state);
+    private static EMEVD.Instruction SetNetworkFlag(uint flag, byte state) => Make(2003, 69, FlagType, flag, state);
+    private static EMEVD.Instruction Enable(uint entity, byte state) => Make(2004, 5, entity, state);
+    private const byte Equal = 0, Greater = 2, GreaterOrEqual = 4;
+
+    /// <summary>The flow event of one arena (see the class summary). <paramref name="index"/> is the arena's index.</summary>
+    public static EMEVD.Event FlowEvent(int index, MapId m, Roster r)
+    {
+        var e = new EMEVD.Event(FlowEventId(index), EMEVD.Event.RestBehaviorType.Default);
+        var ins = e.Instructions;
+        ins.Add(Make(1003, 2, (byte)0, Off, FlagType, ActiveFlag(index)));                                       // END IF not this arena's run
+        ins.Add(Make(3, 30, (sbyte)0, (byte)m.Area, (byte)m.Block, (byte)m.Region, (byte)m.Index));              // IF the map is loaded
+        ins.Add(Make(3, 8, (sbyte)0, On, (sbyte)m.Area, (sbyte)m.Block, (sbyte)m.Region, (sbyte)m.Index));        // and the player is in it
+        ins.Add(Make(1001, 0, 1f));
+
+        // The host passes its difficulty to every player at each break (clients take it; "Multiplayer State" 1 = client).
+        var share = new List<EMEVD.Instruction>();
+        foreach (var flag in new[] { EasyFlag, HardFlag, NightmareFlag })
+        {
+            share.Add(Make(1003, 1, (byte)1, Off, FlagType, flag));
+            share.Add(SetNetworkFlag(flag, On));
+            share.Add(Make(1003, 1, (byte)1, On, FlagType, flag));
+            share.Add(SetNetworkFlag(flag, Off));
+        }
+        var brk = new List<EMEVD.Instruction>
+        {
+            Enable(r.Group, Off),
+            Make(1003, 5, (byte)share.Count, (byte)1),
+            Make(3, 7, (sbyte)-1, On, r.ReadyArea),                                    // IF every player stands in the ready circle
+            Make(3, 0, (sbyte)-1, On, FlagType, ReadyRequest),                         // or the test menu's Ready
+            Make(3, 0, (sbyte)-1, On, FlagType, StartWave),                            // or another player's game began the wave
+            Make(3, 0, (sbyte)-1, Off, FlagType, ActiveFlag(index)),                   // or the run was ended (the test menu, a death)
+            Make(0, 0, (sbyte)0, On, (sbyte)-1),
+            Make(1003, 2, (byte)0, Off, FlagType, ActiveFlag(index)),                  // END IF ended
+            SetNetworkFlag(StartWave, On),
+            SetFlag(ReadyRequest, Off),
+            Make(2003, 31, WaveValue, (uint)WaveBits, 255u),                           // Increment Event Value
+            SetFlag(Fighting, On),
+            Make(2004, 47),                                                            // Bonfire-like Recovery
+            Make(1001, 0, 1f),
+            Make(2003, 70, (byte)0),                                                   // Trigger Area Reload: the last wave's dead come back
+            Make(1001, 0, 3f),
+            Make(1000, 4, (byte)1),                                                    // start over (in the fight)
+        };
+        brk.InsertRange(2, share);
+        ins.Add(Make(1003, 1, (byte)brk.Count, On, FlagType, Fighting));                                         // SKIP the break while fighting
+        ins.AddRange(brk);
+
+        const sbyte AllDead = 5, Over = -7, NoneSet = 6;
+        // One block of slot lines per difficulty; only the run's runs (Normal: none of the three flags on).
+        foreach (var d in Difficulties)
+        {
+            var block = new List<EMEVD.Instruction>();
+            int effect = DifficultyEffect(d);
+            for (int k = 0; k < r.Regular.Count; k++)
+            {
+                // Group 1 gathers "wave >= threshold" for every slot so far; the thresholds only grow, so it holds
+                // exactly when this slot's does.
+                block.Add(Make(3, 12, (sbyte)1, WaveValue, (byte)WaveBits, GreaterOrEqual, (uint)Threshold(k, d)));
+                AddSlot(block, 1, r.Regular[k], AllDead, effect);
+            }
+            for (int j = 0; j < r.Bosses.Count; j++)
+            {
+                sbyte g = (sbyte)(-2 - j);
+                foreach (var w in BossWaves(j, d))
+                    block.Add(Make(3, 12, g, WaveValue, (byte)WaveBits, Equal, (uint)w));
+                block.Add(Make(3, 12, g, WaveValue, (byte)WaveBits, Greater, (uint)BossWavesListed));
+                AddSlot(block, g, r.Bosses[j], AllDead, effect);
+            }
+            if (block.Count > byte.MaxValue)
+                throw new InvalidOperationException($"wave rosters: {d}'s block has {block.Count} lines, more than one skip covers");
+            if (d == Difficulty.Normal)
+            {
+                ins.Add(Make(3, 1, NoneSet, Off, FlagType, EasyFlag, NightmareFlag));          // IF the three flags all off
+                ins.Add(Make(1000, 1, (byte)block.Count, Off, NoneSet));
+            }
+            else
+                ins.Add(Make(1003, 1, (byte)block.Count, Off, FlagType, DifficultyFlag(d))); // SKIP unless this difficulty
+            ins.AddRange(block);
+        }
+        ins.Add(Make(1001, 0, 1f));
+        ins.Add(Make(0, 0, Over, On, AllDead));                                        // every slot switched on is dead
+        ins.Add(Make(1, 0, Over, FightLimitSeconds));                                  // or the fight ran out of time (one stuck)
+        ins.Add(Make(3, 0, Over, Off, FlagType, ActiveFlag(index)));                   // or the run was ended
+        ins.Add(Make(0, 0, (sbyte)0, On, Over));
+        ins.Add(Make(1003, 1, (byte)3, On, FlagType, ActiveFlag(index)));             // ended: the roster off, no fight, end
+        ins.Add(Enable(r.Group, Off));
+        ins.Add(SetFlag(Fighting, Off));
+        ins.Add(Make(1000, 4, (byte)0));
+        ins.Add(SetFlag(Fighting, Off));
+        ins.Add(SetNetworkFlag(StartWave, Off));
+        ins.Add(Make(1001, 0, 2f));
+        ins.Add(Make(1000, 4, (byte)1));
+        return e;
+    }
+
+    // Slot on (and its death into the wave's end) when the group holds, off when not.
+    // Slot on (with Elden Ring's own co-op scaling and the difficulty's SpEffect) and its death into the wave's end
+    // when the group holds; off when not.
+    private static void AddSlot(List<EMEVD.Instruction> ins, sbyte group, uint entity, sbyte allDead, int effect)
+    {
+        int on = effect > 0 ? 5 : 4;
+        ins.Add(Make(1000, 1, (byte)on, Off, group));                                  // SKIP the "on" lines IF the group fails (uncompiled)
+        ins.Add(Enable(entity, On));
+        // Activate Multiplayer-dependant Buffs: what Elden Ring's boss fights call on their boss, so its health and
+        // damage follow the number of players in the session, as the game's own fights do.
+        ins.Add(Make(2009, 4, entity));
+        if (effect > 0)
+            ins.Add(Make(2004, 8, entity, effect));                                    // Set SpEffect: the difficulty
+        ins.Add(Make(4, 0, allDead, entity, On, Equal, 1f));                           // IF Character Dead (into the wave's end)
+        ins.Add(Make(1000, 3, (byte)1));
+        ins.Add(Enable(entity, Off));
+    }
+
+    /// <summary>
+    /// The co-op lines of the wave warp (before its map load): this arena's run on, every other off, the wave count
+    /// back to 0, no fight on, no begin pending.
+    /// </summary>
+    public static IEnumerable<EMEVD.Instruction> WarpLines(int index) =>
+    [
+        Make(2003, 22, FirstActiveFlag, LastActiveFlag, Off),
+        SetFlag(ActiveFlag(index), On),
+        Make(2003, 32, WaveValue, (uint)WaveBits),                                     // Clear Event Value
+        SetFlag(Fighting, Off),
+        SetFlag(ReadyRequest, Off),
+        SetNetworkFlag(StartWave, Off),
+    ];
+
+    /// <summary>Every co-op run off (any other arena warp, the boss rush's warps): the roster stays switched off there.</summary>
+    public static EMEVD.Instruction AllOff() => Make(2003, 22, FirstActiveFlag, LastActiveFlag, Off);
+
+    /// <summary>The darksign_bosses.tsv columns 10-16 for an arena: active flag, wave value flag, bits, fighting flag, ready request flag, ready circle x y z (or zeros).</summary>
+    public static string ListColumns(int index, Roster? r) => r is null
+        ? "\t0\t0\t0\t0\t0\t0 0 0"
+        : FormattableString.Invariant($"\t{ActiveFlag(index)}\t{WaveValue}\t{WaveBits}\t{Fighting}\t{ReadyRequest}\t{r.ReadyAt.X:0.##} {r.ReadyAt.Y:0.##} {r.ReadyAt.Z:0.##}");
+}

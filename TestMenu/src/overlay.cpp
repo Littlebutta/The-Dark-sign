@@ -30,6 +30,8 @@
 #include "hide.h"
 #include "perf.h"
 #include "runmode.h"
+#include "waves.h"
+#include "bossrush.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 
@@ -80,10 +82,9 @@ bool g_ready, g_failed, g_targets_ready;
 HWND g_hwnd;
 WNDPROC g_game_wndproc;
 volatile bool g_open;
-// The game's input is held back while the menu or the run-mode prompt is up (input hooks below).
-volatile bool g_capture;
-bool g_prompt;      // run mode's new-game prompt is showing (runmode.h)
-bool g_menu_off;    // DKSIGN_MENU_OFF=1: the launcher's test menu is off; F1 does nothing, the prompt still shows
+// The game's input is held back while the menu or the run-mode prompt is up (input hooks below read g_open || g_prompt).
+volatile bool g_capture;   // what update_capture last applied (cursor freed, frozen position taken)
+volatile bool g_prompt;    // run mode's new-game prompt is showing (runmode.h)
 bool g_f1_was_down;
 POINT g_frozen_cursor;            // where the game sees the cursor while the menu is open
 thread_local bool t_in_overlay;   // the menu's own cursor reads see the real position
@@ -255,7 +256,6 @@ void request_flag(uint32_t flag, const char *done)
     g_pending_since = GetTickCount64();
     dks_log("ds3 run: set request flag %u", flag);
     g_open = false; // hand the game its input back for the warp
-    g_capture = g_prompt;
 }
 
 void draw_pending();
@@ -718,6 +718,282 @@ void draw_attributes()
         apply_attributes();
 }
 
+// ---- wave survival (waves.c): the F1 tab with the vendor's shop, and the HUD ----
+
+bool g_wave_tab_select = false; // E at the vendor: open the menu on the Wave survival tab
+bool g_shop = false;             // the open window is the vendor's shop (no F1 menu needed), not the test menu
+
+// The shop's tabs (weapons, reforge, level up): wave survival's breaks and the boss rush between bosses.
+void draw_shop_tabs()
+{
+    if (ImGui::BeginTabBar("shop")) {
+        if (ImGui::BeginTabItem("Weapons")) {
+            for (int k = 0; k < DKS_WAVE_STOCK; k++) {
+                const DksItem *item = dks_waves_stock_item(k);
+                if (!item)
+                    continue;
+                ImGui::PushID(k);
+                long long price = dks_weapon_price(item, dks_shop_round());
+                if (ImGui::Button("Buy"))
+                    dks_waves_buy(k);
+                ImGui::SameLine();
+                ImGui::Text("%s (%s)  %lld runes", item->name, item->game, price);
+                ImGui::PopID();
+            }
+            char label[64];
+            snprintf(label, sizeof label, "Other weapons (%lld runes)", dks_reroll_price(dks_shop_round()));
+            if (ImGui::Button(label))
+                dks_waves_reroll();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Reforge")) {
+            const DksItem *owned[DKS_WAVE_OWNED];
+            int levels[DKS_WAVE_OWNED];
+            int n = dks_waves_owned(owned, levels, DKS_WAVE_OWNED);
+            if (!n)
+                ImGui::TextWrapped("Weapons bought here this run can be reforged, one level at a time. The reforged weapon is a new "
+                                   "copy in your inventory: equip it.");
+            for (int i = 0; i < n; i++) {
+                ImGui::PushID(i);
+                long long price = dks_upgrade_price(levels[i], owned[i]->max_upgrade);
+                if (price < 0)
+                    ImGui::TextDisabled("%s +%d (fully reforged)", owned[i]->name, levels[i]);
+                else {
+                    if (ImGui::Button("Reforge"))
+                        dks_waves_upgrade(i);
+                    ImGui::SameLine();
+                    ImGui::Text("%s +%d -> +%d  %lld runes", owned[i]->name, levels[i], levels[i] + 1, price);
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Level up")) {
+            static const char *const NAMES[DKS_ATTRIBUTES] = {"Vigor", "Mind", "Endurance", "Strength", "Dexterity", "Intelligence", "Faith", "Arcane"};
+            int attrs[DKS_ATTRIBUTES], level = 0;
+            if (dks_get_attributes(attrs, &level) == DKS_OK) {
+                ImGui::Text("Level %d. The next level costs %lld runes.", level, dks_level_cost(level));
+                for (int a = 0; a < DKS_ATTRIBUTES; a++) {
+                    ImGui::PushID(a);
+                    if (ImGui::Button("+1"))
+                        dks_waves_level_up(a);
+                    ImGui::SameLine();
+                    ImGui::Text("%-12s %d", NAMES[a], attrs[a]);
+                    ImGui::PopID();
+                }
+            } else
+                ImGui::TextDisabled("The character's attributes can't be read.");
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+    }
+}
+
+// The shop and run controls; in_shop: drawn in the vendor's own window (players without the F1 menu).
+void draw_waves(bool in_shop = false)
+{
+    DksWavesState st = dks_waves_state();
+    ImGui::TextWrapped("Wave survival: hold out in a Dark Souls III boss arena against waves of enemies and bosses. Between waves, "
+                       "speak with the %s (walk up and press E) to buy weapons, reforge them and level up. Best: wave %d.",
+                       dks_waves_vendor_name(), dks_waves_best());
+    ImGui::Text("Arena: %s", dks_waves_arena_name());
+    if (in_shop && st == DKS_WAVES_BREAK) {
+        if (ImGui::Button("Ready: next wave now", ImVec2(200, 0))) {
+            dks_waves_ready();
+            g_open = false;
+            g_shop = false;
+            ImGui::GetIO().MouseDrawCursor = false;
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Leave", ImVec2(120, 0))) {
+            g_open = false;
+            g_shop = false;
+            ImGui::GetIO().MouseDrawCursor = false;
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("End run"))
+            dks_waves_end();
+    } else if (st == DKS_WAVES_IDLE || st == DKS_WAVES_OVER) {
+        if (ImGui::Button(st == DKS_WAVES_OVER ? "Begin a new run" : "Begin", ImVec2(200, 0))) {
+            dks_waves_begin();
+            g_open = false; // the game gets its input back for the warp
+        }
+    } else {
+        if (st == DKS_WAVES_BREAK) {
+            if (ImGui::Button("Ready: next wave now", ImVec2(200, 0))) {
+                dks_waves_ready();
+                g_open = false;
+            }
+            ImGui::SameLine();
+        }
+        if (st == DKS_WAVES_FIGHT) {
+            if (ImGui::Button("Clear the rest (stuck enemies)"))
+                dks_waves_clear_rest();
+            ImGui::SameLine();
+        }
+        if (ImGui::Button("End run"))
+            dks_waves_end();
+    }
+    ImGui::TextWrapped("%s", dks_waves_status());
+    ImGui::Separator();
+    if (st != DKS_WAVES_BREAK) {
+        ImGui::TextDisabled("The %s trades between waves.", dks_waves_vendor_name());
+        return;
+    }
+    long long runes = dks_waves_runes();
+    ImGui::Text("%s: \"Rest a moment. What wouldst thou have of me?\"", dks_waves_vendor_name());
+    if (dks_waves_coop())
+        ImGui::Text("Runes held: %lld    Wave %d begins when every player stands in the ready circle", runes < 0 ? 0 : runes, dks_waves_wave());
+    else
+        ImGui::Text("Runes held: %lld    Next wave %d in %d s", runes < 0 ? 0 : runes, dks_waves_wave(), dks_waves_break_left());
+    draw_shop_tabs();
+}
+
+void close_shop()
+{
+    dks_shop_guest_close();
+    g_open = false;
+    g_shop = false;
+    ImGui::GetIO().MouseDrawCursor = false;
+}
+
+// The boss rush's shop between bosses ("Boss rush: trade" at a grace, bonfire or the Fire Keeper).
+void draw_rush_shop()
+{
+    DksRushStatus st;
+    dks_bossrush_status(&st);
+    ImGui::TextWrapped("Boss rush: %d of %d bosses beaten. Rest here as long as you like; trade, then go on.", st.index, st.total);
+    if (st.next[0] || st.current[0])
+        ImGui::TextWrapped("Next: %s", st.state == DKS_RUSH_WON ? st.next : st.current);
+    if (st.state == DKS_RUSH_WON) {
+        if (ImGui::Button("Next boss", ImVec2(200, 0))) {
+            dks_bossrush_next();
+            close_shop();
+            return;
+        }
+        ImGui::SameLine();
+    }
+    if (ImGui::Button("Leave", ImVec2(120, 0))) {
+        close_shop();
+        return;
+    }
+    ImGui::TextWrapped("%s", dks_shop_status());
+    ImGui::Separator();
+    long long runes = dks_waves_runes();
+    ImGui::Text("%s: \"Rest a moment. What wouldst thou have of me?\"", dks_waves_vendor_name());
+    ImGui::Text("Runes held: %lld", runes < 0 ? 0 : runes);
+    draw_shop_tabs();
+}
+
+// The vendor's window: what E at the Fire Keeper (or Melina) opens. Works with the F1 test menu off.
+void draw_shop()
+{
+    ImGuiIO &io = ImGui::GetIO();
+    ImGui::SetNextWindowSize(ImVec2(560, 560), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
+    bool open = true;
+    char title[96];
+    snprintf(title, sizeof title, "%s###waveshop", dks_waves_vendor_name());
+    bool guest = dks_shop_guest() != 0;
+    if (ImGui::Begin(title, &open, ImGuiWindowFlags_NoCollapse)) {
+        if (guest)
+            draw_rush_shop();
+        else
+            draw_waves(true);
+    }
+    ImGui::End();
+    // Closed with its X or Esc, or the break (or the time between bosses) ran out while it was open: the game gets
+    // its input back.
+    if (g_shop && (!open || ImGui::IsKeyPressed(ImGuiKey_Escape) || (guest ? !dks_bossrush_between_bosses() : dks_waves_state() != DKS_WAVES_BREAK)))
+        close_shop();
+}
+
+void draw_wave_hud()
+{
+    DksWavesState st = dks_waves_state();
+    ImGuiIO &io = ImGui::GetIO();
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, 18), ImGuiCond_Always, ImVec2(0.5f, 0));
+    ImGui::SetNextWindowBgAlpha(0.55f);
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
+                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
+    if (ImGui::Begin("##wavehud", nullptr, flags)) {
+        if (st == DKS_WAVES_WARPING)
+            ImGui::TextUnformatted("Wave survival: warping to the arena...");
+        else if (st == DKS_WAVES_FIGHT && dks_waves_coop())
+            ImGui::Text("Wave %d (%s)    co-op: the arena's enemies are out for every player", dks_waves_wave(), dks_waves_difficulty_name());
+        else if (st == DKS_WAVES_FIGHT)
+            ImGui::Text("Wave %d (%s)    %d enem%s left", dks_waves_wave(), dks_waves_difficulty_name(), dks_waves_enemies_left(),
+                        dks_waves_enemies_left() == 1 ? "y" : "ies");
+        else if (st == DKS_WAVES_BREAK) {
+            if (dks_waves_coop()) {
+                float d = dks_waves_ready_distance();
+                if (d >= 0 && d <= 3.5f)
+                    ImGui::Text("Wave %d: in the ready circle. It begins when every player stands here.", dks_waves_wave());
+                else
+                    ImGui::Text("Wave %d: everyone stand in the ready circle at the bonfire to begin (%.0f m away)", dks_waves_wave(), d < 0 ? 0.0f : d);
+            } else
+                ImGui::Text("Wave %d in %d s", dks_waves_wave(), dks_waves_break_left());
+            if (dks_waves_near_vendor())
+                ImGui::Text("Press E to speak with the %s", dks_waves_vendor_name());
+            else
+                ImGui::TextUnformatted("The Fire Keeper (DS3 weapons) and Melina (Elden Ring weapons) wait nearby: E to trade");
+        } else if (st == DKS_WAVES_OVER) {
+            ImGui::TextWrapped("%s", dks_waves_status());
+            ImGui::TextUnformatted("Hold E for 2 s to begin a new run");
+        } else if (st == DKS_WAVES_IDLE)
+            ImGui::TextUnformatted("Wave survival: hold E for 2 s to begin");
+    }
+    ImGui::End();
+}
+
+// The boss rush (bossrush.h): chosen per profile in the launcher; this tab shows the run and can retry or skip a boss.
+void draw_boss_rush()
+{
+    DksRushStatus st;
+    dks_bossrush_status(&st);
+    if (!st.mode) {
+        ImGui::TextWrapped("No boss rush is running. Start one at any Site of Grace or from the Fire Keeper in the Roundtable Hold "
+                           "(\"Boss rush: ...\"), or turn it on for the profile in the launcher (Boss rush...). Use a character of "
+                           "its own: beaten bosses come back in its world.");
+        if (st.note[0])
+            ImGui::TextWrapped("%s", st.note);
+        return;
+    }
+    ImGui::Text("Boss rush: %s, seed %llu", dks_rush_mode_name(st.mode), (unsigned long long)st.seed);
+    ImGui::Separator();
+    int shown = st.index < st.total ? st.index + 1 : st.total;
+    ImGui::Text("Boss %d of %d    Deaths %d    Time %u:%02u:%02u", shown, st.total, st.deaths, st.elapsed_s / 3600, st.elapsed_s / 60 % 60, st.elapsed_s % 60);
+    if (st.total > 0)
+        ImGui::ProgressBar(st.total ? (float)st.index / (float)st.total : 0.0f, ImVec2(-1, 0));
+    ImGui::Text("Now: %s", st.current[0] ? st.current : "-");
+    ImGui::TextDisabled("Next: %s", st.next[0] ? st.next : "-");
+    ImGui::Text("State: %s", dks_rush_state_name(st.state));
+    if (st.note[0])
+        ImGui::TextWrapped("%s", st.note);
+    ImGui::Spacing();
+    bool running = st.state != DKS_RUSH_OFF && st.state != DKS_RUSH_DONE;
+    ImGui::BeginDisabled(!running);
+    if (ImGui::Button("Warp to this boss again")) {
+        dks_log("menu: boss rush retry");
+        dks_bossrush_retry();
+        g_open = false;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Skip this boss")) {
+        dks_log("menu: boss rush skip");
+        dks_bossrush_skip();
+        g_open = false;
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("New run (new order)")) {
+        dks_log("menu: boss rush restart");
+        dks_bossrush_restart();
+        g_open = false;
+    }
+    ImGui::TextDisabled("You walk through each boss's fog wall yourself; dying puts you back in the same boss room.");
+}
+
 void draw_menu()
 {
     ImGuiIO &io = ImGui::GetIO();
@@ -728,10 +1004,8 @@ void draw_menu()
         ImGui::End();
         return;
     }
-    if (!open) {
+    if (!open)
         g_open = false;
-        g_capture = g_prompt;
-    }
 
     bool god = dks_god_on() != 0;
     if (ImGui::Checkbox("God mode (no damage, HP, FP and stamina kept full)", &god))
@@ -772,7 +1046,7 @@ void draw_menu()
     ImGui::TextDisabled("Ctrl+Shift+F8");
     ImGui::TextWrapped("%s", dks_perf_status());
 
-    bool changed = false, levels = false, run = false, spawn = false, cutscenes = false;
+    bool changed = false, levels = false, run = false, spawn = false, cutscenes = false, waves = false, rush = false;
     if (ImGui::BeginTabBar("games")) {
         for (int i = 0; i < IM_ARRAYSIZE(GAME_LABELS); i++)
             if (ImGui::BeginTabItem(GAME_LABELS[i])) {
@@ -798,7 +1072,27 @@ void draw_menu()
             cutscenes = true;
             ImGui::EndTabItem();
         }
+        if (ImGui::BeginTabItem("Boss rush")) {
+            rush = true;
+            ImGui::EndTabItem();
+        }
+        if (dks_waves_enabled() &&
+            ImGui::BeginTabItem("Wave survival", nullptr, g_wave_tab_select ? ImGuiTabItemFlags_SetSelected : 0)) {
+            waves = true;
+            ImGui::EndTabItem();
+        }
+        g_wave_tab_select = false;
         ImGui::EndTabBar();
+    }
+    if (waves) {
+        draw_waves();
+        ImGui::End();
+        return;
+    }
+    if (rush) {
+        draw_boss_rush();
+        ImGui::End();
+        return;
     }
     if (cutscenes) {
         draw_cutscenes();
@@ -909,6 +1203,20 @@ void update_capture()
     ImGui::GetIO().MouseDrawCursor = capture;
 }
 
+// DKSIGN_NO_F1=1: the launcher loaded this DLL only for wave survival's HUD and shop (the F1 test menu is off).
+bool f1_allowed()
+{
+    static int allowed = -1;
+    if (allowed < 0) {
+        wchar_t v[8] = {0};
+        DWORD n = GetEnvironmentVariableW(L"DKSIGN_NO_F1", v, 8);
+        allowed = !(n > 0 && n < 8 && v[0] == L'1');
+        if (!allowed)
+            dks_log("overlay: F1 test menu off (DKSIGN_NO_F1=1); wave survival's HUD and shop only");
+    }
+    return allowed != 0;
+}
+
 void toggle()
 {
     g_open = !g_open;
@@ -923,7 +1231,7 @@ void toggle()
 
 LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
-    if (g_capture && g_ready) {
+    if ((g_open || g_prompt) && g_ready) {
         ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp);
         switch (msg) {
         case WM_INPUT:
@@ -941,7 +1249,7 @@ LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 HRESULT STDMETHODCALLTYPE h_get_state(IDirectInputDevice8W *self, DWORD size, LPVOID data)
 {
     HRESULT hr = o_get_state(self, size, data);
-    if (g_capture && SUCCEEDED(hr))
+    if ((g_open || g_prompt) && SUCCEEDED(hr))
         memset(data, 0, size);
     return hr;
 }
@@ -949,19 +1257,19 @@ HRESULT STDMETHODCALLTYPE h_get_state(IDirectInputDevice8W *self, DWORD size, LP
 HRESULT STDMETHODCALLTYPE h_get_data(IDirectInputDevice8W *self, DWORD size, LPDIDEVICEOBJECTDATA data, LPDWORD count, DWORD flags)
 {
     HRESULT hr = o_get_data(self, size, data, count, flags);
-    if (g_capture && SUCCEEDED(hr) && count && !(flags & DIGDD_PEEK))
+    if ((g_open || g_prompt) && SUCCEEDED(hr) && count && !(flags & DIGDD_PEEK))
         *count = 0;
     return hr;
 }
 
-BOOL WINAPI h_set_cursor_pos(int x, int y) { return g_capture ? TRUE : o_set_cursor_pos(x, y); }
-BOOL WINAPI h_clip_cursor(const RECT *rect) { return o_clip_cursor(g_capture ? nullptr : rect); }
+BOOL WINAPI h_set_cursor_pos(int x, int y) { return (g_open || g_prompt) ? TRUE : o_set_cursor_pos(x, y); }
+BOOL WINAPI h_clip_cursor(const RECT *rect) { return o_clip_cursor((g_open || g_prompt) ? nullptr : rect); }
 
 // The game also turns cursor movement into camera movement, so while the menu is open it sees a cursor that
 // doesn't move.
 BOOL WINAPI h_get_cursor_pos(LPPOINT point)
 {
-    if (g_capture && !t_in_overlay && point) {
+    if ((g_open || g_prompt) && !t_in_overlay && point) {
         *point = g_frozen_cursor;
         return TRUE;
     }
@@ -985,7 +1293,7 @@ void mute(RAWINPUT *input)
 UINT WINAPI h_get_raw_input_data(HRAWINPUT handle, UINT command, LPVOID data, PUINT size, UINT header_size)
 {
     UINT result = o_get_raw_input_data(handle, command, data, size, header_size);
-    if (g_capture && command == RID_INPUT && data && result != (UINT)-1 && result >= sizeof(RAWINPUTHEADER))
+    if ((g_open || g_prompt) && command == RID_INPUT && data && result != (UINT)-1 && result >= sizeof(RAWINPUTHEADER))
         mute((RAWINPUT *)data);
     return result;
 }
@@ -993,7 +1301,7 @@ UINT WINAPI h_get_raw_input_data(HRAWINPUT handle, UINT command, LPVOID data, PU
 UINT WINAPI h_get_raw_input_buffer(PRAWINPUT data, PUINT size, UINT header_size)
 {
     UINT count = o_get_raw_input_buffer(data, size, header_size);
-    if (g_capture && data && count != (UINT)-1) {
+    if ((g_open || g_prompt) && data && count != (UINT)-1) {
         RAWINPUT *input = data;
         for (UINT i = 0; i < count; i++) {
             mute(input);
@@ -1439,6 +1747,8 @@ void runmode_update()
     if (now < g_runmode_next_tick)
         return;
     g_runmode_next_tick = now + 1000;
+    if (!g_open && !g_prompt)
+        g_capture = false; // the menu was closed by a path that didn't go through update_capture
     if (!g_banner_shown && dks_runmode_world()[0] && dks_player_game_data()) {
         g_banner_shown = true;
         g_banner_until = now + 20000;
@@ -1524,19 +1834,39 @@ void render(IDXGISwapChain3 *swap_chain)
     // F1 counts only while the game has focus, so other programs keep their F1.
     // Ctrl+Shift+F1 is the "start DS3 run" hotkey (hotkeys.c), not a menu toggle.
     bool down = (GetAsyncKeyState(VK_F1) & 0x8000) != 0 && !((GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_SHIFT) & 0x8000));
-    if (down && !g_f1_was_down && GetForegroundWindow() == g_hwnd && !g_menu_off)
-        toggle();
+    if (down && !g_f1_was_down && GetForegroundWindow() == g_hwnd && f1_allowed()) {
+        if (g_shop)
+            close_shop();
+        else
+            toggle();
+    }
     g_f1_was_down = down;
     dks_spawn_update(); // spawns queued from the menu go on while it's closed
     dks_god_update();   // god mode stays on while the menu is closed
     dks_hide_update();  // so does "enemies ignore player"
     check_pending();    // and the warp request log
+    // Wave survival's game master; E at the vendor opens the vendor's own window (the shop), F1 menu or not.
+    if (dks_waves_update(GetForegroundWindow() == g_hwnd && !g_open) && !g_open) {
+        toggle();
+        g_shop = true;
+    }
+    // The boss rush's "trade" entry: the same shop, under the Fire Keeper's or Melina's name, between bosses.
+    {
+        char vendor[64];
+        int round = 0;
+        if (dks_bossrush_take_shop_request(vendor, sizeof vendor, &round) && dks_shop_guest_open(vendor, round, strcmp(vendor, "Melina") == 0 ? DKS_POOL_ER : DKS_POOL_DS3)) {
+            if (!g_open)
+                toggle();
+            g_shop = true;
+        }
+    }
+    bool wave_hud = dks_waves_enabled() && dks_waves_hud_wanted();
     // Fly keys count while the game has focus and the menu isn't taking the keyboard (a text box, a list).
     dks_fly_update(GetForegroundWindow() == g_hwnd && (!g_open || !ImGui::GetIO().WantCaptureKeyboard));
     update_preview();
     runmode_update();
     bool banner = GetTickCount64() < g_banner_until;
-    if (!g_open && g_preview < 0 && !g_prompt && !banner) {
+    if (!g_open && g_preview < 0 && !wave_hud && !g_prompt && !banner) {
         // Hold no back-buffer references while the menu is closed: a ResizeBuffers(1) the hooks miss (another overlay's
         // hook in front of ours, Alt+Enter) would otherwise fail with DXGI_ERROR_INVALID_CALL and take the game down.
         if (g_targets_ready)
@@ -1551,7 +1881,9 @@ void render(IDXGISwapChain3 *swap_chain)
     ImGui_ImplWin32_NewFrame();
     t_in_overlay = false;
     ImGui::NewFrame();
-    if (g_open) {
+    if (g_open && g_shop) {
+        draw_shop();
+    } else if (g_open) {
         draw_menu();
         // Every left press while the menu is open, with what ImGui saw under it (input checks from test runs).
         ImGuiIO &io = ImGui::GetIO();
@@ -1561,6 +1893,8 @@ void render(IDXGISwapChain3 *swap_chain)
     }
     if (g_preview >= 0)
         draw_preview();
+    if (wave_hud)
+        draw_wave_hud();
     if (g_prompt)
         draw_prompt();
     if (banner)
@@ -1752,6 +2086,7 @@ DWORD WINAPI start(LPVOID)
     dks_flagprobe_start(); // DKSIGN_FLAG_SET / DKSIGN_FLAG_WATCH, for tests
     dks_peopleflags_start();
     dks_ringslots_start();
+    dks_bossrush_start(); // DKSIGN_BOSS_RUSH (launcher profile): off unless set
     // DKSIGN_NO_OVERLAY=1: no overlay (if hooking DirectX 12 breaks the game); the hotkeys still work.
     wchar_t no_overlay[8];
     DWORD n = GetEnvironmentVariableW(L"DKSIGN_NO_OVERLAY", no_overlay, 8);
@@ -1760,16 +2095,12 @@ DWORD WINAPI start(LPVOID)
         prescan();
         return 0;
     }
-    // DKSIGN_MENU_OFF=1 (the launcher's test menu is off): the overlay stays for the run-mode prompt, F1 does nothing.
-    wchar_t menu_off[8];
-    n = GetEnvironmentVariableW(L"DKSIGN_MENU_OFF", menu_off, 8);
-    g_menu_off = n > 0 && n < 8 && menu_off[0] == L'1';
     if (!hook_dx12()) {
         prescan();
         return 0;
     }
     hook_input();
-    dks_log(g_menu_off ? "overlay: hooks in place (test menu off; run-mode prompt only)" : "overlay: hooks in place; press F1 in game");
+    dks_log("overlay: hooks in place; press F1 in game");
     prescan();
     return 0;
 }

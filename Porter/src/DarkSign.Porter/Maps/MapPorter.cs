@@ -326,8 +326,10 @@ public static class MapPorter
             Step(report, "hit materials", () =>
             {
                 var regulation = ActionButtons.LoadRegulation(ctx);
-                var line = HitMaterials.AddRows(regulation.Get("HitMtrlParam") ?? throw new InvalidDataException("Elden Ring has no HitMtrlParam"),
-                    regulation.Get("SpEffectParam") ?? throw new InvalidDataException("Elden Ring has no SpEffectParam"));
+                var spEffect = regulation.Get("SpEffectParam") ?? throw new InvalidDataException("Elden Ring has no SpEffectParam");
+                var line = HitMaterials.AddRows(regulation.Get("HitMtrlParam") ?? throw new InvalidDataException("Elden Ring has no HitMtrlParam"), spEffect);
+                // Wave survival's difficulty SpEffects (WaveRosters), worn by the co-op waves' characters.
+                line += "; " + WaveRosters.AddDifficultyEffects(spEffect);
                 regulation.Save(ctx.ModPath("regulation.bin"));
                 return line;
             });
@@ -468,6 +470,9 @@ public static class MapPorter
                 }
             });
 
+        // The boss rush's talk entries (BossRushMenu): every Site of Grace and the Roundtable Fire Keeper, after her step.
+        Step(report, "boss rush menus", () => BossRushMenu.Write(ctx, er));
+
         // A warp to a map's start enters it in the state of its first bonfire that names one (MapStates.Enter).
         List<Bonfires.Ds3Row> bonfireRows;
         try { bonfireRows = Bonfires.Rows(ctx.LoadParams(PorterGame.DarkSouls3).Get(Bonfires.ParamName) ?? throw new InvalidDataException("no BonfireWarpParam")); }
@@ -478,7 +483,7 @@ public static class MapPorter
         // Only arenas of maps that made it, numbered in port order.
         // Their warp events go into common.emevd with the run events, so without the start map there are none.
         var hasRun = ported.Any(p => p.Slot.Ds3 == MapId.Parse("m40_00_00_00") && !p.Slot.Probe);
-        var arenas = _arenas.Where(a => hasRun && ported.Any(p => p.Slot.Er == a.Er)).Take(BossArenas.MaxArenas)
+        var arenas = _arenas.Where(a => hasRun && ported.Any(p => p.Slot.Er == a.Er)).Take(BossArenas.MaxFights)
             .Select((a, i) => a with { Index = i }).ToList();
         File.WriteAllLines(ctx.ModPath(BossArenas.ListFile), BossArenas.ListLines(arenas));
         // The F1 menu's Cutscenes tab: like the arena warps, its events go into common.emevd with the run events.
@@ -497,6 +502,9 @@ public static class MapPorter
             Step(report, "run events", () => AddRunEvents(ctx, ds3, er, startMap.Slot.Er, (uint)startMap.StartEntity, warps, arenas, menuCutscenes, Arrive(startMap.Slot.Ds3), music));
         else
             report.AppendLine("run events: not added (Firelink Shrine / Cemetery of Ash was not ported)");
+        // The boss rush's Elden Ring half (ErBossArenas): Elden Ring's own boss rooms, after the run events (common.emevd).
+        Step(report, "Elden Ring boss arenas", () => ErBossArenas.Write(ctx, er,
+            MapSlots.All.SelectMany(s => new[] { s.Er, s.Host }).Concat(ported.Select(p => p.Slot.Er)).ToHashSet()));
         // Elden Ring warps the player to a region after a cutscene; DS3's scripts (and the F1 events) name a player part.
         if (ported.Count > 0)
             Step(report, "cutscene warp points", () => CutsceneWarpPoints.Apply(ctx, ported.Select(p => p.Slot.Er).Distinct()));
@@ -631,7 +639,7 @@ public static class MapPorter
                           $"/param/drawparam/m{slot.Host.Area:D2}_{slot.Host.Block:D2}_0000.gparam.dcx"], slot.Host, slot.Er))
                 Delete(Local(path));
         // MapRegistry.Lists (base and dlc02): rewritten by every full run that adds maps (MapRegistry.Write).
-        foreach (var path in new[] { "/event/common.emevd.dcx", MapEvents.CommonFunc, MaterialBinder, OldMaterialBinder, ActionButtons.ModMenu, FlagAlloc.LegacyList, MapRegistry.ListPath, MapRegistry.Lists[MapRegistry.DlcListIndex] })
+        foreach (var path in new[] { "/event/common.emevd.dcx", BossRushMenu.GraceBinder, MapEvents.CommonFunc, MaterialBinder, OldMaterialBinder, ActionButtons.ModMenu, FlagAlloc.LegacyList, MapRegistry.ListPath, MapRegistry.Lists[MapRegistry.DlcListIndex] })
             Delete(Local(path));
         var pictureFolder = Path.Combine(root, BonfireImages.Folder);
         if (Directory.Exists(pictureFolder))
@@ -641,7 +649,12 @@ public static class MapPorter
         if (Directory.Exists(musicFolder))
             foreach (var file in Directory.GetFiles(musicFolder))
                 Delete(file);
-        foreach (var file in new[] { MapEvents.FlagFile, "darksign_maps.tsv", BossArenas.ListFile, CutsceneMenu.ListFile, BossKits.FileName, "darksign_maps_check.txt", FlagAlloc.ProbeFile, PeopleFlags.ListFile, MapMusic.ListFile, BonfireTravel.ListFile,
+        // Elden Ring layouts the boss rush's arena step copied into the mod folder (ErBossArenas): written again by the run.
+        var erLayouts = Path.Combine(root, ErBossArenas.LayoutsFile);
+        if (File.Exists(erLayouts))
+            foreach (var path in File.ReadAllLines(erLayouts).Where(l => l.StartsWith("/map/mapstudio/", StringComparison.Ordinal)))
+                Delete(Local(path));
+        foreach (var file in new[] { MapEvents.FlagFile, "darksign_maps.tsv", BossArenas.ListFile, ErBossArenas.ListFile, ErBossArenas.LayoutsFile, CutsceneMenu.ListFile, BossKits.FileName, "darksign_maps_check.txt", FlagAlloc.ProbeFile, PeopleFlags.ListFile, MapMusic.ListFile, BonfireTravel.ListFile,
                      DarkSign.Randomizer.Data.EnemyTables.PlacedFile, DarkSign.Randomizer.Data.EnemyTables.ErFile })
             Delete(Path.Combine(root, file));
     }
@@ -1334,7 +1347,9 @@ public static class MapPorter
                 var fights = BossArenas.Find(ds3Msb, EMEVD.Read(ds3.Read(MapEvents.ScriptPath(ds3Id))), ds3Id,
                     e => _enemies?.Ds3Npc?[e.NPCParamID]?.Name, warpPoints, ds3CommonFunc, PieceModels(ds3, ds3Id));
                 var notes = new List<string>();
-                var arenas = BossArenas.Place(layout.Msb, ds3Msb, fights, slot, notes);
+                var ds3Npc = _enemies?.Ds3Npc;
+                var rosterSources = new WaveRosters.Sources(partNames, id => WaveRosters.HpOf(ds3Npc, id), id => EnemyPort.TeamOf(ds3Npc, id));
+                var arenas = BossArenas.Place(layout.Msb, ds3Msb, fights, slot, notes, rosterSources);
                 _arenas.RemoveAll(a => a.Er == erId);
                 _arenas.AddRange(arenas);
                 report.AppendLine($"  boss arenas: {arenas.Count} of {fights.Count} DS3 boss fights get an F1 warp");
@@ -1346,6 +1361,8 @@ public static class MapPorter
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             layout.Msb.Parts.Players.RemoveAll(p => p.EntityID % 10_000 >= BossArenas.FirstPointNumber && p.EntityID % 10_000 < BossArenas.FirstPointNumber + 30);
+            layout.Msb.Parts.Enemies.RemoveAll(p => p.EntityID % 10_000 is >= WaveRosters.FirstLocal and <= WaveRosters.LastLocal);
+            layout.Msb.Regions.Others.RemoveAll(r => r.EntityID % 10_000 is >= WaveRosters.FirstReadyLocal and < WaveRosters.FirstReadyLocal + WaveRosters.MaxPerMap);
             report.AppendLine($"  boss arenas: FAILED ({ex.Message}); no boss warps for this map");
         }
         turns.Give(MapTurns.Shared, turn);
@@ -2083,6 +2100,8 @@ public static class MapPorter
         var slots = arenas.Select(a => (a.Ds3, a.Er)).Distinct().ToList();
         var flagPort = new EventPort(defs, defs, slots, flags);
         BossArenas.AddWarps(common, arenas, f => flagPort.Move(f, EventPort.Kind.Flag), music is null ? null : music.SwitchFor);
+        // Again with the defeated flags as the converted scripts number them, for the boss rush (TestMenu bossrush.c).
+        File.WriteAllLines(ctx.ModPath(BossArenas.ListFile), BossArenas.ListLines(arenas, f => flagPort.Move(f, EventPort.Kind.Flag)));
         CutsceneMenu.AddEvents(common, cutscenes);
         // The F1 menu's "Show every DS3 person" switch (PeopleShowAll): every map's people with a talk script.
         string showNote;

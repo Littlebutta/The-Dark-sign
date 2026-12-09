@@ -52,6 +52,10 @@
           <Button Content="Delete" Click="OnDeleteProfile" />
           <Button Content="Open saves folder" Click="OnOpenSaves" />
           <Button Content="Randomizer…" Click="OnRandomizer" />
+          <Button Content="Wave survival…" Click="OnWaveSurvival"
+                  ToolTip="This profile starts in wave survival: a DS3 boss arena, waves of enemies and bosses, the Fire Keeper's shop between waves. Also reachable in game from the Roundtable Hold's Fire Keeper." />
+          <Button Content="Boss rush…" Click="OnBossRush"
+                  ToolTip="Boss rush mode for this profile: boss room to boss room, Dark Souls III, Elden Ring or both, in a random order." />
         </WrapPanel>
       </Grid>
     </StackPanel>

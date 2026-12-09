@@ -64,6 +64,9 @@ DksResult dks_set_event_flag(uint32_t id, int on);
 #define DKS_FLAG_DS3_RUN_ACTIVE 1039290100u
 #define DKS_FLAG_DS3_START_REQUEST 1039292100u
 #define DKS_FLAG_DS3_LEAVE_REQUEST 1039292101u
+/* Wave survival's begin request: the Roundtable Fire Keeper's "Wave survival" entry sets it (Porter
+   Maps/BossArenas.cs WaveModeRequest = the run block + 2499); waves.c turns it off and begins a run. */
+#define DKS_FLAG_WAVE_MODE_REQUEST 1039292499u
 // On while the F1 "Show every DS3 person" switch is on (PeopleShowAll in the porter).
 #define DKS_FLAG_SHOW_ALL_PEOPLE 1039290110u
 

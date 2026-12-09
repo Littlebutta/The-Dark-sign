@@ -1,0 +1,87 @@
+# Wave survival
+
+A mode where the player holds out in one of the larger ported Dark Souls III boss arenas while a game master sends
+waves of Dark Souls III and Elden Ring enemies, each wave larger than the last, with bosses every few waves. Between
+waves the Fire Keeper and Melina stand in the arena: the Fire Keeper sells Dark Souls III weapons, Melina Elden Ring
+ones (Devin, 9 Dec: "ds3 items/equipment only from the firekeeper and vice versa"), and both reforge and level the
+character up. That shop exists only in this mode.
+
+## Co-op waves (map-placed, synced)
+
+Arenas whose map has ordinary DS3 enemies to copy get **co-op waves** (Porter `Maps/WaveRosters.cs`): the waves are
+characters placed in the arena's own map, so every player in a Seamless Co-op session loads, sees and fights the same
+enemies, and the wave flow runs in an event every player's game runs from the same flags.
+
+- **Roster**: 16 copies of the map's ordinary enemies (up to 8 kinds spread over their HP; the first slots hold the
+  weakest) and 3 copies of the map's bosses (the arena's own first), on a ring around the boss's spot, in one entity
+  group (locals 9800-9859, group 9860+n). Every copy is built from the arena boss's own part (same room, draw groups,
+  gparam) with only the character taken from the kind it copies; no map event names them.
+- **Ready circle**: a 3.5 m region (local 9880+n) at the arena's bonfire (a DS3 bonfire within 30 m, which becomes a
+  grace and is lit once the boss is beaten), else 5-8 m in front of the arrival point. The two vendors stand 5.5 m to
+  either side of it.
+- **Break**: every roster character is off. The next wave begins when **every player stands in the ready circle at
+  once** (IF All Players In/Outside Area), or a player presses Ready (test menu), or another player's game began it
+  (a flag set with Set Network-Connected Event Flag, which reaches every player).
+- **Begin**: the wave count (an 8-bit event value, flags 1039294100-107) goes up, Bonfire-like Recovery refills
+  everyone, and Trigger Area Reload brings back what the last wave killed (a short loading screen, like resting).
+- **Fight**: ordinary slot k is on from the wave its threshold names (3, 4, 5, 7, 9, 11, 13, 15, then all 16); boss slot
+  j on every 5th wave from wave 5(j+1), and on every wave past 60. The wave ends when every slot switched on is dead,
+  or after 6 minutes (one stuck out of reach).
+- **Flags** (saved range 4000-4999 of the run block): run on per arena 1039294000+i, wave value 1039294100, fighting
+  1039294110, begin (network) 1039294111, Ready request 1039294112. Event 1039293200+i per arena.
+- The test menu follows the fighting flag for its HUD, pays each cleared wave's runes to its own player, and places
+  the vendors in its own game (each player trades with their own runes; nothing to sync). Death, Leave, or any other
+  arena warp ends the run (its flag off). `DKSIGN_WAVES_SPAWNS=1` forces the solo debug-spawn waves instead.
+- Arenas without a roster (no ordinary enemy in the map) keep the solo waves below.
+
+### Co-op scaling and difficulty
+
+- **Co-op scaling**: every roster character switched on gets Activate Multiplayer-dependant Buffs (2009[04]), the call
+  Elden Ring's own boss fights make on their boss, so health and damage follow the number of players in the session.
+  (Seamless Co-op's own scaling settings apply on top, as for any enemy.)
+- **Difficulty** (launcher: Wave survival > Difficulty, `DKSIGN_WAVES_DIFFICULTY`): the test menu turns one flag on for
+  the run (Easy 1039294120, Hard 121, Nightmare 122; Normal none). The host's game passes its flags to every player
+  at each break (Set Network-Connected Event Flag), so everyone fights the host's difficulty. The flow event holds one
+  block of slot lines per difficulty and runs the run's:
+
+| | Easy | Normal | Hard | Nightmare |
+|---|---|---|---|---|
+| Ordinary enemies in wave w (max 16) | 2 + w/2 + w²/20 | 2 + w + w²/12 | 3 + w + w²/8 | 4 + 2w + w²/6 |
+| Boss waves | every 5th | every 5th | every 4th | every 3rd |
+| Damage enemies take from players | x1.4 | x1 | x0.7 | x0.5 |
+| Damage enemies deal to players | x0.7 | x1 | x1.3 | x1.6 |
+| Runes per wave | x0.75 | x1 | x1.5 | x2.25 |
+
+  The damage rates are SpEffects 39294120-122 the porter adds to SpEffectParam (defPlayerDmgCorrectRate /
+  atkPlayerDmgCorrectRate, lasting), given by the event as each character comes on. Solo waves scale their sizes
+  (x0.7 / 1.4 / 1.9), boss interval and runes the same way, without the damage rates.
+
+## Ways in (no F1 menu needed)
+
+- **The Roundtable Hold's Fire Keeper**: her menu has "Wave survival" next to "Travel to Lothric". Any profile.
+- **A wave survival profile**: launcher, Profile row, "Wave survival…", tick "This profile plays wave survival". The
+  run begins as soon as the character loads (or by holding E for 2 s with "begin at once" unticked). Holding E for 2 s
+  also begins a new run after a death.
+- **F1 > Wave survival** (test menu), for testing.
+
+## How it works
+
+| Part | Where | What |
+|---|---|---|
+| Wave warps | Porter `Maps/BossArenas.cs` (`AddWaveWarp`, `WaveRadius`) | Every ported DS3 boss arena gets a second warp in common.emevd, numbered in the arena range's upper half (request 2450+i, pending 450+i, events 1450+i / 3450+i): the fight's defeated flag on before the load (the map leaves the boss out and its fog walls down), a warp to a new player point at the boss's own spot, and after the load the boss's characters switched off and the pending flag cleared (the menu's arrival signal). `darksign_bosses.tsv` gains the wave flags and the arena's radius (boss to arrival point, or the fight area's half size, 8-60 m). The arena's normal F1 warp turns the defeated flag off again. |
+| Fire Keeper entry | Porter `Maps/RoundtableKeeper.cs` | "Wave survival" sets `BossArenas.WaveModeRequest` (1039292499). |
+| Vendors | Porter `Enemies/WaveVendors.cs` | `darksign_wave_vendors.tsv`: Elden Ring's friendly people with their CharaInitParam (Melina, when the porter's catalog maps place her). The Fire Keeper comes from the spawn list. Both come to every break, each with her own stock: the Fire Keeper DS3 weapons, Melina Elden Ring ones (a one-game run brings only that game's vendor; without Melina the Fire Keeper sells both). |
+| Game master | TestMenu `src/waves.c` | Picks the arena (named, else a random one of radius 18 m or more), waits for the warp, then runs breaks and waves: wave n has 3 + 2(n-1) + n²/10 enemies (at most 40), every 5th wave adds bosses (1, 2 from the 15th, 3 from the 30th) and halves the rest; at most 6 + n/3 in the arena at once, spawned on a ring at half the arena's radius. DS3 bosses bring their partners, bars and music (`bossfight.c`). Enemies that make no progress for 150 s are cleared as stuck. A cleared wave pays 300n + 25n² runes (x3 on boss waves) and refills HP and FP. Death ends the run; the best wave is kept in the save folder (`dksign_waves_best.txt`). |
+| Shop | TestMenu `src/overlay.cpp` (`draw_shop`) | E at the vendor opens her window: 8 weapons from the pool (1200 runes, 2000 somber, +8% per wave), new stock for 300 + 50n, reforging weapons bought this run (250 or 900 runes per level; the reforged copy is new in the inventory) and leveling up at Elden Ring's own rune cost. |
+| Options | Launcher `WaveSurvivalSettings` | Environment variables at launch (`DKSIGN_WAVES*`, see `waves.h`), so a new run never rebuilds. |
+
+## Limits
+
+- Seamless Co-op: co-op waves (above) are synced; solo waves (arenas without a roster, or `DKSIGN_WAVES_SPAWNS=1`)
+  are host-only. Untested in game: whether Seamless passes network-connected flags and Trigger Area Reload to every
+  player, and what the reload looks like. See `seamless-coop-compatibility.md`.
+- The vendors are debug spawns in each player's own game, with an E-key window, not talk menus yet.
+- Melina needs a placement the porter's catalog maps hold; otherwise the Fire Keeper stands in (logged).
+- Elden Ring arenas are not offered yet: arenas come from the ported DS3 boss fights.
+- Enemies spawn at the player's height on the ring; an arena with a sloped or broken floor may drop some (they die
+  and count as cleared).

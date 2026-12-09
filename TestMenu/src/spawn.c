@@ -62,6 +62,7 @@ typedef struct {
     int replaces;    /* ... or 1 + the slot whose hollow this one replaces (the Pus of Man's request) */
     int at_set;      /* spawn at "at" instead of in front of the player */
     float at[3];
+    int chara_init;  /* a human's look (CharaInitParam), 0 = none */
 } Request;
 
 /* Transforms (the spawn list's "from" column): a DS3 enemy that grows out of another, High Wall's Pus of Man out of a
@@ -578,7 +579,7 @@ static int start_request(uintptr_t wcm, uintptr_t creator, const Request *r)
         dks_spawn_position(pos, quat, r->n, at);
 
     uint32_t entity = r->entity ? r->entity : ENTITY_BASE + (g_next_entity++ % ENTITY_COUNT);
-    int32_t npc = r->who.npc_param, think = r->who.think_param, talk = -1, init_param = -1;
+    int32_t npc = r->who.npc_param, think = r->who.think_param, talk = -1, init_param = r->chara_init > 0 ? r->chara_init : -1;
     wchar_t name[0x20] = {0};
     _snwprintf(name, 0x1F, L"c%04d", r->who.chr);
     uintptr_t init = creator + CREATOR_INIT;
@@ -886,6 +887,29 @@ uint32_t dks_spawn_queue_at(const DksSpawnable *who, const float at[3])
     return r.entity;
 }
 
+uint32_t dks_spawn_queue_person(const DksSpawnable *who, const float at[3], int chara_init)
+{
+    if (g_queue_len >= MAX_QUEUE)
+        return 0;
+    Request r = {.who = *who, .entity = ENTITY_BASE + (g_next_entity++ % ENTITY_COUNT), .at_set = 1, .chara_init = chara_init};
+    memcpy(r.at, at, sizeof r.at);
+    g_queue[g_queue_len++] = r;
+    return r.entity;
+}
+
+int dks_chr_set_position(uintptr_t chr, const float pos[3])
+{
+    uintptr_t physics = read_ptr(read_ptr(chr + CHR_MODULES) + MODULES_PHYSICS);
+    return physics && write_mem(physics + PHYSICS_POSITION, pos, 3 * sizeof(float));
+}
+
+int dks_player_place(float pos[3], float quat[4])
+{
+    dks_spawn_scan();
+    uintptr_t player = main_player(world_chr_man());
+    return player && read_player_place(player, pos, quat);
+}
+
 uintptr_t dks_spawned_chr(uint32_t entity)
 {
     for (int i = 0; i < g_spawned_len; i++) {
@@ -901,6 +925,13 @@ int dks_chr_hp(uintptr_t chr, int32_t *hp, int32_t *max)
 {
     uintptr_t data = chr_data(chr);
     return data && read_mem(data + DATA_HP, hp, 4) && read_mem(data + DATA_HP_MAX, max, 4);
+}
+
+int dks_player_hp(int32_t *hp, int32_t *max)
+{
+    dks_spawn_scan();
+    uintptr_t player = main_player(world_chr_man());
+    return player && dks_chr_hp(player, hp, max);
 }
 
 int dks_chr_position(uintptr_t chr, float pos[3])
@@ -1136,4 +1167,20 @@ void dks_fly_update(int keys)
         return;
     dks_fly_step(pos, quat, forward, up, g_fly_speed, dt, to);
     write_mem(physics + PHYSICS_POSITION, to, sizeof to);
+}
+
+int dks_player_refill(void)
+{
+    dks_spawn_scan();
+    uintptr_t player = main_player(world_chr_man());
+    uintptr_t data = is_object(player) ? chr_data(player) : 0;
+    if (!is_object(data))
+        return 0;
+    int32_t hp = 0, max_hp = 0, max_fp = 0;
+    if (!read_mem(data + DATA_HP, &hp, 4) || hp <= 0 || !read_mem(data + DATA_HP_MAX, &max_hp, 4) || max_hp <= 0)
+        return 0;
+    write_mem(data + DATA_HP, &max_hp, 4);
+    if (read_mem(data + DATA_FP_MAX, &max_fp, 4) && max_fp > 0)
+        write_mem(data + DATA_FP, &max_fp, 4);
+    return 1;
 }

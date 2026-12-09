@@ -30,6 +30,8 @@ public static class ItemText
         ["GemName"] = ["GemName"],
         // Elden Ring: Sites of Grace and region names (the randomizer's area lookup).
         ["PlaceName"] = ["PlaceName"],
+        // Character names (boss health bars): the boss rush's Elden Ring boss names (ErBossArenas).
+        ["NpcName"] = ["NPC名", "NpcName"],
     };
 
     // Text kinds that may live in the menu binders rather than the item ones.

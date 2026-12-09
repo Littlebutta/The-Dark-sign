@@ -31,6 +31,50 @@ public static class BossArenas
 
     /// <summary>Request flags 2400+i (reset on load) and events 1400+i in the run's flag block (<see cref="RunEvents"/>).</summary>
     public const int MaxArenas = 100;
+
+    /// <summary>
+    /// Boss fights take the lower half of the arena numbers; the upper half (<see cref="WaveOffset"/> + i) holds the same
+    /// arena's wave survival warp (<see cref="WaveRequestFlag"/>), so both share the request, pending and event ranges
+    /// above without new flag blocks. About 20 arenas are ported (7 Dec audit), well under the 50 this leaves.
+    /// </summary>
+    public const int WaveOffset = 50, MaxFights = WaveOffset - 1;
+
+    /// <summary>
+    /// "Begin wave survival": the last request flag of the arena range (the wave half's slot 49, which
+    /// <see cref="MaxFights"/> keeps free). The Roundtable Hold Fire Keeper's "Wave survival" entry sets it; the test
+    /// menu (TestMenu waves.c) turns it off and begins a run. In the request range, so a load clears a stale one.
+    /// </summary>
+    public static uint WaveModeRequest => RequestFlag(MaxArenas - 1);
+
+    /// <summary>The wave survival warp of arena i (TestMenu waves.c): lands at the boss's own spot with the boss beaten.</summary>
+    public static uint WaveRequestFlag(int index) => RequestFlag(WaveOffset + index);
+    public static uint WavePendingFlag(int index) => PendingFlag(WaveOffset + index);
+
+    /// <summary>The wave arena points' map-local entity numbers: 9940 + the fight's number in the map.</summary>
+    public const int FirstWavePointNumber = 9940;
+
+    /// <summary>Wave arenas smaller or larger than this are clamped (metres, ground radius around the boss's spot).</summary>
+    public const float MinWaveRadius = 8f, MaxWaveRadius = 60f;
+
+    /// <summary>
+    /// How far the fight's floor reaches around the boss's spot, roughly: the boss stands near the arena's middle, and
+    /// both the arrival point (just outside the fog wall, or the start event's warp into the room) and the fight's area
+    /// region reach to its edges, so the larger of "boss to arrival point" and the area's half size on the ground is
+    /// the arena's radius. Clamped to <see cref="MinWaveRadius"/>-<see cref="MaxWaveRadius"/>. The test menu's wave
+    /// survival mode picks large arenas by it and spawns its waves at about half of it around the player.
+    /// </summary>
+    public static float WaveRadius(Vector3 boss, Vector3 arrival, MSB3.Region? area)
+    {
+        float dx = arrival.X - boss.X, dz = arrival.Z - boss.Z;
+        float r = MathF.Sqrt(dx * dx + dz * dz);
+        if (area?.Shape is MSB.Shape.Box box)
+            r = MathF.Max(r, MathF.Max(box.Width, box.Depth) / 2);
+        else if (area?.Shape is MSB.Shape.Cylinder cyl)
+            r = MathF.Max(r, cyl.Radius);
+        else if (area?.Shape is MSB.Shape.Sphere sphere)
+            r = MathF.Max(r, sphere.Radius);
+        return Math.Clamp(r, MinWaveRadius, MaxWaveRadius);
+    }
     public static uint RequestFlag(int index) => RunEvents.FlagBlock + 2400 + (uint)index;
     public static uint EventId(int index) => RunEvents.FlagBlock + 1400 + (uint)index;
     public static bool IsArenaEvent(long id) => id >= RunEvents.FlagBlock + 1400 && id < RunEvents.FlagBlock + 1400 + MaxArenas
@@ -85,6 +129,9 @@ public static class BossArenas
 
         /// <summary>The fight's fog wall object (20005800's second argument) in DS3's IDs, or 0.</summary>
         public int FogWall { get; init; }
+
+        /// <summary>The arena's ground radius around the boss's spot (<see cref="WaveRadius"/>), for wave survival.</summary>
+        public float Radius { get; init; } = MinWaveRadius;
 
         /// <summary>The area the boss's own first-encounter event waits for (<see cref="IntroArea"/>), or 0.</summary>
         public int IntroArea { get; init; }
@@ -198,6 +245,18 @@ public static class BossArenas
         public IReadOnlyList<uint> Wake { get; init; } = [];
         public IReadOnlyList<(uint Entity, short Slot, int Name)> Bars { get; init; } = [];
         public IReadOnlyList<uint> Ds3StartFlags { get; init; } = [];
+
+        /// <summary>
+        /// Wave survival (<see cref="WaveRequestFlag"/>): the player point at the boss's own spot (0: no wave warp), the
+        /// arena's radius and the boss's characters (moved to the slot), which the wave warp's arrive event switches off
+        /// in case the map's own events still show them with the defeated flag on.
+        /// </summary>
+        public uint WavePointEntity { get; init; }
+        public float Radius { get; init; } = MinWaveRadius;
+        public IReadOnlyList<uint> Members { get; init; } = [];
+
+        /// <summary>Co-op wave survival's map-placed waves and ready circle (<see cref="WaveRosters"/>); null: none.</summary>
+        public WaveRosters.Roster? Roster { get; init; }
     }
 
     /// <summary>The event that stands in for a fight's unported talk (1500+i in the run's block).</summary>
@@ -287,9 +346,11 @@ public static class BossArenas
             var talkPoint = outside is null && talkFlags.Count > 0 && introId <= 0 ? TalkPoint(msb, talkEntity, region, TalkWarpPoints(mapScript, first)) : null;
             if (talkPoint is { } tp)
                 (point, from) = tp;
+            var bossAt = msb.Parts.Enemies.Where(e => members.Contains(e.EntityID)).OrderBy(e => e.EntityID).Select(e => (Vector3?)e.Position).FirstOrDefault();
             fights.Add(new Fight(named?.Trim() ?? $"Boss {defeated}", (uint)defeated, (uint)entry, first > 0 ? (uint)first : 0, area, boss,
                 events, point, from)
             {
+                Radius = bossAt is { } ba ? WaveRadius(ba, point, region) : MinWaveRadius,
                 StateFlags = FightFlags(mapScript, ds3, events, defeated),
                 Gates = Gates(events, FightFlags(mapScript, ds3, events, defeated), (uint)defeated, [(uint)entry, (uint)Math.Max(first, 0)], talkFlags)
                     .Concat(fogWall is not null ? FogGates(mapScript, ds3, c[1], events, (uint)defeated) : []).Distinct().ToList(),
@@ -328,9 +389,11 @@ public static class BossArenas
             foreach (var id in o.StartEvents)
                 if (!events.Contains((uint)id))
                     events.Add((uint)id);
+            var ownBossAt = msb.Parts.Enemies.Where(e => members.Contains(e.EntityID)).OrderBy(e => e.EntityID).Select(e => (Vector3?)e.Position).FirstOrDefault();
             fights.Add(new Fight(named?.Trim() ?? $"Boss {o.Defeated}", (uint)o.Defeated, (uint)o.Flags[0], 0,
                 warp is null ? o.Area : 0, o.Boss, events, point, from)
             {
+                Radius = ownBossAt is { } ob ? WaveRadius(ob, point, area) : MinWaveRadius,
                 StateFlags = FightFlags(mapScript, ds3, events, o.Defeated),
                 Gates = Gates(events, FightFlags(mapScript, ds3, events, o.Defeated), (uint)o.Defeated, o.Flags.Select(x => (uint)x).ToArray()),
                 TalkEntity = o.Boss,
@@ -1069,15 +1132,26 @@ public static class BossArenas
     /// in the layout, and returns those fights in the slot's IDs. A fight whose boss isn't in the layout (the
     /// Champion Gundyr of the Untended Graves state, left out) gets no warp.
     /// </summary>
-    public static List<Arena> Place(MSBE msb, MSB3 ds3Msb, IEnumerable<Fight> fights, MapSlots.Slot slot, List<string> notes)
+    /// <param name="rosters">What co-op wave survival's rosters copy (<see cref="WaveRosters.Sources"/>); null: no rosters.</param>
+    public static List<Arena> Place(MSBE msb, MSB3 ds3Msb, IEnumerable<Fight> fights, MapSlots.Slot slot, List<string> notes,
+        WaveRosters.Sources? rosters = null)
     {
         var (ds3, er) = (slot.Ds3, slot.Er);
         var template = msb.Parts.Players.FirstOrDefault(p => p.EntityID == (uint)MsbPort.StartEntityId(er)) ?? msb.Parts.Players.FirstOrDefault();
         var placed = new HashSet<uint>(msb.Parts.Enemies.Where(e => e.EntityID > 0).Select(e => e.EntityID));
         var taken = new HashSet<uint>(msb.Parts.GetEntries().Select(p => p.EntityID).Concat(msb.Regions.GetEntries().Select(r => (uint)r.EntityID)));
         var arenas = new List<Arena>();
-        int number = 0;
-        foreach (var f in fights)
+        int number = 0, waveNumber = 0, rosterNumber = 0;
+        var fightList = fights.ToList();
+        // Co-op rosters: the map's ordinary enemy kinds (no boss fight's characters) and its bosses, each fight's own first.
+        var ds3BossMembers = fightList.SelectMany(f => Members(ds3Msb, f.Boss)).ToHashSet();
+        var kinds = rosters is null ? [] : WaveRosters.Kinds(msb, ds3Msb, rosters, ds3BossMembers);
+        var bonfires = WaveRosters.BonfirePositions(ds3Msb, ds3);
+        var bossParts = fightList
+            .Select(f => Members(ds3Msb, f.Boss).Select(m => (uint)ds3.MoveEntity(m, er)).ToHashSet())
+            .Select(ms => msb.Parts.Enemies.Where(e => ms.Contains(e.EntityID)).OrderBy(e => e.EntityID).FirstOrDefault())
+            .OfType<MSBE.Part.Enemy>().DistinctBy(e => (e.ModelName, e.NPCParamID)).ToList();
+        foreach (var f in fightList)
         {
             var members = Members(ds3Msb, f.Boss).Select(m => (uint)ds3.MoveEntity(m, er)).ToList();
             if (!members.Any(placed.Contains))
@@ -1111,6 +1185,36 @@ public static class BossArenas
             if (faceTo is { } target && FacingYaw(f.Point, target) is { } yaw)
                 part.Rotation = new Vector3(0, yaw, 0);
             msb.Parts.Players.Add(part);
+            // Wave survival: a second point where the boss itself stands (the arena's middle, roughly), facing the way
+            // the player came in. Its warp turns the defeated flag on, so the map loads with the boss beaten.
+            var bossPart = msb.Parts.Enemies.Where(e => members.Contains(e.EntityID)).OrderBy(e => e.EntityID).FirstOrDefault();
+            uint wavePoint = 0;
+            if (bossPart is not null)
+            {
+                uint we;
+                do
+                    we = (uint)(er.EntityBase + FirstWavePointNumber + waveNumber++);
+                while (taken.Contains(we) && waveNumber < 30);
+                if (!taken.Contains(we))
+                {
+                    taken.Add(we);
+                    var wp = (MSBE.Part.Player)template.DeepCopy();
+                    wp.Name = $"c0000_{we % 10_000:D4}";
+                    wp.InstanceID = (int)(we % 10_000);
+                    wp.EntityID = we;
+                    wp.Position = bossPart.Position + new Vector3(0, 0.3f, 0);
+                    if (FacingYaw(bossPart.Position, f.Point) is { } wy)
+                        wp.Rotation = new Vector3(0, wy, 0);
+                    msb.Parts.Players.Add(wp);
+                    wavePoint = we;
+                }
+            }
+            WaveRosters.Roster? roster = null;
+            if (wavePoint > 0 && rosters is not null && bossPart is not null)
+            {
+                var own = bossParts.Where(b => b.EntityID == bossPart.EntityID).Concat(bossParts.Where(b => b.EntityID != bossPart.EntityID)).ToList();
+                roster = WaveRosters.Place(msb, er, bossPart, bossPart.Position, f.Point, f.Radius, kinds, own, bonfires, taken, ref rosterNumber, notes);
+            }
             uint Move(uint id) => id == 0 ? 0 : (uint)ds3.MoveEntity((int)id, er);
             // The fight's events and the flags they turn on are both reset by turning their flag off.
             var reset = f.Events.Concat(f.StateFlags).Distinct().ToList();
@@ -1135,7 +1239,13 @@ public static class BossArenas
                 Wake = f.Direct?.Wake.Select(w => Move((uint)w)).ToList() ?? [],
                 Bars = f.Direct?.Bars.Select(b => (Move((uint)b.Entity), (short)b.Slot, (int)MapText.Name(b.Name))).ToList() ?? [],
                 Ds3StartFlags = f.Direct?.Flags.Select(x => (uint)x).ToList() ?? [],
+                WavePointEntity = wavePoint,
+                Radius = f.Radius,
+                Members = members.Where(placed.Contains).ToList(),
+                Roster = roster,
             });
+            if (wavePoint > 0)
+                notes.Add($"boss arenas: {f.Name} wave survival point {wavePoint} at the boss's spot, arena radius {f.Radius:0.#} m");
             if (f.Direct is { } d)
                 notes.Add($"boss arenas: {f.Name} is started by the map's own event(s) {string.Join(", ", d.StartEvents)} (no 20005800): "
                           + $"the warp wakes {string.Join(", ", d.Wake)}, shows {d.Bars.Count} bar(s) and turns on {string.Join(", ", d.Flags)}"
@@ -1176,7 +1286,7 @@ public static class BossArenas
     /// <param name="musicSwitch">The switch flag of a DS3 music region (<see cref="MapMusic.Plan.SwitchFor"/>); null: no music lines.</param>
     public static void AddWarps(EMEVD common, IReadOnlyList<Arena> arenas, Func<long, long>? moveFlag = null, Func<long, uint>? musicSwitch = null)
     {
-        common.Events.RemoveAll(e => IsArenaEvent(e.ID) || IsTalkEvent(e.ID));
+        common.Events.RemoveAll(e => IsArenaEvent(e.ID) || IsTalkEvent(e.ID) || WaveRosters.IsFlowEvent(e.ID));
         var constructor = common.Events.FirstOrDefault(e => e.ID == 0);
         if (constructor is null)
         {
@@ -1184,11 +1294,12 @@ public static class BossArenas
             common.Events.Insert(0, constructor);
         }
         constructor.Instructions.RemoveAll(i => i.Bank == 2000 && i.ID == 0 && i.ArgData.Length >= 8
-                                                && (IsArenaEvent(BitConverter.ToUInt32(i.ArgData, 4)) || IsTalkEvent(BitConverter.ToUInt32(i.ArgData, 4))));
+                                                && (IsArenaEvent(BitConverter.ToUInt32(i.ArgData, 4)) || IsTalkEvent(BitConverter.ToUInt32(i.ArgData, 4))
+                                                    || WaveRosters.IsFlowEvent(BitConverter.ToUInt32(i.ArgData, 4))));
         for (int i = 0; i < arenas.Count; i++)
         {
             var a = arenas[i];
-            if (a.Index < 0 || a.Index >= MaxArenas)
+            if (a.Index < 0 || a.Index >= MaxFights)
                 throw new ArgumentOutOfRangeException(nameof(arenas), $"boss arena index {a.Index}");
             var e = new EMEVD.Event(EventId(a.Index), EMEVD.Event.RestBehaviorType.Default);
             var m = a.Er;
@@ -1206,6 +1317,8 @@ public static class BossArenas
             e.Instructions.Add(RunEvents.Make(1003, 0, On, EventFlagType, RequestFlag(a.Index)));
             e.Instructions.Add(SetFlag(RequestFlag(a.Index), Off));
             e.Instructions.Add(SetFlag(RunEvents.Ds3RunActive, On));
+            // A normal fight here: no co-op wave run stays on (its roster would stay switched off anyway).
+            e.Instructions.Add(WaveRosters.AllOff());
             // Before the warp: the map's events read these when the map loads.
             e.Instructions.Add(SetFlag(a.Defeated, Off));
             e.Instructions.Add(SetFlag(a.Entry, Off));
@@ -1270,6 +1383,9 @@ public static class BossArenas
                 constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, ArriveEventId(a.Index), 0u));
             }
 
+            if (a.WavePointEntity > 0)
+                AddWaveWarp(common, constructor, a);
+
             // The talk a fight's first encounter waits for: turned on when the player comes near (TalkGate).
             if (moveFlag is not null && a.TalkFlags.Count > 0 && a.TalkEntity > 0)
             {
@@ -1287,10 +1403,65 @@ public static class BossArenas
         }
     }
 
+    /// <summary>
+    /// Wave survival's warp (TestMenu waves.c), in the arena's upper-half numbers (<see cref="WaveOffset"/>): the
+    /// fight's defeated flag on before the load, so the map's own events leave the boss out and its fog walls down,
+    /// then a warp to the boss's spot; after the load the arrive event switches the boss's characters off in case a
+    /// map event still shows them, and turns the pending flag off, which tells the test menu the player has arrived.
+    /// The arena's normal F1 warp turns the defeated flag off again, so the boss can still be fought afterwards.
+    /// </summary>
+    private static void AddWaveWarp(EMEVD common, EMEVD.Event constructor, Arena a)
+    {
+        int wave = WaveOffset + a.Index;
+        var m = a.Er;
+        var e = new EMEVD.Event(EventId(wave), EMEVD.Event.RestBehaviorType.Default);
+        e.Instructions.Add(RunEvents.Make(1003, 0, On, EventFlagType, RequestFlag(wave)));
+        e.Instructions.Add(SetFlag(RequestFlag(wave), Off));
+        e.Instructions.Add(SetFlag(RunEvents.Ds3RunActive, On));
+        e.Instructions.Add(SetFlag(a.Defeated, On));
+        e.Instructions.Add(SetFlag(PendingFlag(wave), On));
+        if (a.Roster is not null)
+            e.Instructions.AddRange(WaveRosters.WarpLines(a.Index));
+        e.Instructions.AddRange(MapStates.Enter(a.Ds3, a.Ceremony));
+        e.Instructions.Add(RunEvents.Make(2003, 14, (byte)m.Area, (byte)m.Block, (byte)m.Region, (byte)m.Index, a.WavePointEntity, 0));
+        e.Instructions.Add(RunEvents.Make(1000, 4, (byte)1));
+        common.Events.Add(e);
+        constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, EventId(wave), 0u));
+
+        var arrive = new EMEVD.Event(ArriveEventId(wave), EMEVD.Event.RestBehaviorType.Default);
+        arrive.Instructions.Add(RunEvents.Make(1003, 0, On, EventFlagType, PendingFlag(wave)));
+        arrive.Instructions.Add(RunEvents.Make(3, 30, (sbyte)0, (byte)m.Area, (byte)m.Block, (byte)m.Region, (byte)m.Index));
+        arrive.Instructions.Add(RunEvents.Make(3, 8, (sbyte)0, On, (sbyte)m.Area, (sbyte)m.Block, (sbyte)m.Region, (sbyte)m.Index));
+        arrive.Instructions.Add(RunEvents.Make(1001, 0, 2f));
+        foreach (var member in a.Members)
+            arrive.Instructions.Add(RunEvents.Make(2004, 5, member, Off));
+        arrive.Instructions.Add(SetFlag(PendingFlag(wave), Off));
+        arrive.Instructions.Add(RunEvents.Make(1000, 4, (byte)1));
+        common.Events.Add(arrive);
+        constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, ArriveEventId(wave), 0u));
+
+        // Co-op waves: the arena's flow event (WaveRosters), started on every load; it ends at once unless this arena's run is on.
+        if (a.Roster is not null)
+        {
+            common.Events.Add(WaveRosters.FlowEvent(a.Index, m, a.Roster));
+            constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, WaveRosters.FlowEventId(a.Index), 0u));
+        }
+    }
+
     private static EMEVD.Instruction SetFlag(uint flag, byte state) => RunEvents.Make(2003, 66, EventFlagType, flag, state);
 
-    /// <summary>darksign_bosses.tsv: one line per arena, read by the F1 menu's "Boss arenas" list.</summary>
-    public static IEnumerable<string> ListLines(IEnumerable<Arena> arenas) =>
-        new[] { "# DS3 map\tElden Ring slot\tmap name\tboss\twarp request flag (written by DarkSignPorter port-maps)" }
-            .Concat(arenas.Select(a => $"{a.Ds3}\t{a.Er}\t{a.MapName}\t{a.Name}\t{RequestFlag(a.Index)}"));
+    /// <summary>
+    /// darksign_bosses.tsv: one line per arena, read by the F1 menu's "Boss arenas" list, the boss rush (the defeated
+    /// flag, which tells it the boss is beaten: moved the way the converted scripts moved it when
+    /// <paramref name="moveFlag"/> is given, as <see cref="AddWarps"/> does) and wave survival (the wave warp's request
+    /// and pending flags and the arena's radius; zeros when the arena has no wave point).
+    /// </summary>
+    public static IEnumerable<string> ListLines(IEnumerable<Arena> arenas, Func<long, long>? moveFlag = null) =>
+        new[] { "# DS3 map\tElden Ring slot\tmap name\tboss\twarp request flag\tdefeated flag\twave warp request flag\twave pending flag\tarena radius m\tco-op active flag\twave value flag\twave value bits\tfighting flag\tready request flag\tready circle x y z (written by DarkSignPorter port-maps)" }
+            .Concat(arenas.Select(a => $"{a.Ds3}\t{a.Er}\t{a.MapName}\t{a.Name}\t{RequestFlag(a.Index)}\t"
+                                       + (moveFlag is not null && a.Ds3Defeated > 0 ? (uint)moveFlag(a.Ds3Defeated) : a.Defeated)
+                                       + (a.WavePointEntity > 0
+                                           ? $"\t{WaveRequestFlag(a.Index)}\t{WavePendingFlag(a.Index)}\t{a.Radius.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}"
+                                           : "\t0\t0\t0")
+                                       + WaveRosters.ListColumns(a.Index, a.WavePointEntity > 0 ? a.Roster : null)));
 }

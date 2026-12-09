@@ -15,10 +15,116 @@ public static partial class MapPortChecks
         yield return ("boss arenas: placed only where the boss was placed, with a fresh arrival point, IDs moved to the slot", BossArenaPlace);
         yield return ("boss arenas: flags the fight's events turn on are reset with them, literal or passed in (Deacons' phase flag)", BossFightFlags);
         yield return ("boss arenas: the warp event resets the fight and warps; a second event begins the fight after the load (nothing runs after a warp)", BossArenaEvents);
+        yield return ("wave survival: each arena's wave warp beats the boss before the load, lands at its spot, switches its characters off and tells the menu it arrived", BossWaveWarps);
         yield return ("boss arenas: a boss shown only once the player walks through its intro area (Vordt) is warped to in that area", BossArenaIntro);
         yield return ("boss arenas: a flag a fight's start waits for that only something outside the fight turns on (the Nameless King's bell) is turned on by the warp", BossStartGates);
+        yield return ("Elden Ring boss arenas: boss rooms found from the defeat event and the fog wall passed with its flag, parameters filled in, field bosses left out", ErBossFind);
+        yield return ("Elden Ring boss arenas: the landing point is outside the fog wall, away from the boss, facing the fog", ErBossLanding);
+        yield return ("Elden Ring boss arenas: one landing point per room (replaced on a rerun), a warp event that brings the boss back and warps, the list", ErBossPlaceAndWarp);
         foreach (var check in KitChecks())
             yield return check;
+    }
+
+    // An Elden Ring map script with two boss rooms (one defeat event written with parameters) and a field boss.
+    private static EMEVD ErBossScript()
+    {
+        var script = new EMEVD(EMEVD.Game.Sekiro);
+        var ctor = new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default);
+        // InitializeCommonEvent(slot, 9005800, defeated, fog asset, area, ...) and InitializeEvent(slot, event, boss, flag).
+        ctor.Instructions.Add(RunEvents.Make(2000, 6, 0, 9005800u, 10000800u, 10001800u, 10002800u, 10000801u));
+        ctor.Instructions.Add(RunEvents.Make(2000, 6, 0, 9005800u, 10000850u, 10001850u, 10002850u, 10000851u));
+        ctor.Instructions.Add(RunEvents.Make(2000, 0, 0, 10002850u, 10000855u, 10000850u));
+        script.Events.Add(ctor);
+        var margit = new EMEVD.Event(10002800, EMEVD.Event.RestBehaviorType.Default);
+        margit.Instructions.Add(RunEvents.Make(2003, 12, 10000800u, (byte)1));
+        margit.Instructions.Add(RunEvents.Make(2003, 66, (byte)0, 9100u, (byte)1));
+        margit.Instructions.Add(RunEvents.Make(2003, 66, (byte)0, 10000800u, (byte)1));
+        script.Events.Add(margit);
+        var bar = new EMEVD.Event(10002810, EMEVD.Event.RestBehaviorType.Default);
+        bar.Instructions.Add(RunEvents.Make(2003, 11, (sbyte)1, 10000800u, (short)0, 902130000));
+        script.Events.Add(bar);
+        var withParams = new EMEVD.Event(10002850, EMEVD.Event.RestBehaviorType.Default);
+        withParams.Instructions.Add(RunEvents.Make(2003, 12, 0u, (byte)1));
+        withParams.Instructions.Add(RunEvents.Make(2003, 66, (byte)0, 0u, (byte)1));
+        withParams.Parameters.Add(new EMEVD.Parameter(0, 0, 0, 4));
+        withParams.Parameters.Add(new EMEVD.Parameter(1, 4, 4, 4));
+        script.Events.Add(withParams);
+        var field = new EMEVD.Event(10002900, EMEVD.Event.RestBehaviorType.Default);
+        field.Instructions.Add(RunEvents.Make(2003, 12, 10000900u, (byte)1));
+        field.Instructions.Add(RunEvents.Make(2003, 66, (byte)0, 10000900u, (byte)1));
+        script.Events.Add(field);
+        return EMEVD.Read(script.Write());
+    }
+
+    private static string? ErBossAssets(uint id) => id switch { 10001800 => "AEG099_001", 10001850 => "AEG099_002", 10000901 => "AEG110_001", _ => null };
+
+    private static void ErBossFind()
+    {
+        var notes = new List<string>();
+        var fights = ErBossArenas.Find(ErBossScript(), ErBossAssets, notes);
+        Expect(fights.Count == 2, $"two boss rooms: {string.Join("; ", fights)} / {string.Join("; ", notes)}");
+        Expect(fights[0] == new ErBossArenas.Fight(10000800, 10000800, 10001800, 902130000), $"Margit-like room: {fights[0]}");
+        Expect(fights[1] == new ErBossArenas.Fight(10000850, 10000855, 10001850, 0), $"room from the event with parameters: {fights[1]}");
+        Expect(notes.Any(n => n.Contains("10000900") && n.Contains("field boss")), "the field boss is left out with a note");
+        Expect(ErBossArenas.EntityBase(MapId.Parse("m60_43_36_00")) == 1_043_360_000 && ErBossArenas.EntityBase(MapId.Parse("m10_00_00_00")) == 10_000_000
+               && ErBossArenas.EntityBase(MapId.Parse("m61_45_40_00")) == 2_045_400_000, "entity bases");
+        Expect(ErBossArenas.IsFogModel("aeg099_001") && !ErBossArenas.IsFogModel("AEG110_001"), "fog models");
+    }
+
+    private static void ErBossLanding()
+    {
+        var (p, yaw) = ErBossArenas.Landing(Vector3.Zero, 0, new Vector3(0, 0, -10));
+        Expect(MathF.Abs(p.Z - ErBossArenas.OutsideFog) < 0.01f && MathF.Abs(p.X) < 0.01f && MathF.Abs(p.Y - ErBossArenas.AboveFloor) < 0.01f && MathF.Abs(yaw) < 0.5f,
+            $"boss ahead along -Z: lands behind at +Z facing -Z ({p}, {yaw})");
+        (p, yaw) = ErBossArenas.Landing(Vector3.Zero, 0, new Vector3(2, 0, 10));
+        Expect(MathF.Abs(p.Z + ErBossArenas.OutsideFog) < 0.01f && MathF.Abs(MathF.Abs(yaw) - 180) < 0.5f, $"boss at +Z: lands at -Z facing +Z ({p}, {yaw})");
+        (p, _) = ErBossArenas.Landing(new Vector3(10, 5, 10), 90, new Vector3(0, 5, 10));
+        Expect(MathF.Abs(p.X - (10 + ErBossArenas.OutsideFog)) < 0.01f && MathF.Abs(p.Z - 10) < 0.01f, $"a turned fog: lands on the far side from the boss ({p})");
+    }
+
+    private static void ErBossPlaceAndWarp()
+    {
+        var map = MapId.Parse("m10_00_00_00");
+        var msb = SyntheticHost();
+        msb.Models.Enemies.Add(new MSBE.Model.Enemy { Name = "c2130", SibPath = "" });
+        msb.Models.Assets.Add(new MSBE.Model.Asset { Name = "AEG099_001", SibPath = "" });
+        var boss = new MSBE.Part.Enemy { Name = "c2130_0000", ModelName = "c2130", EntityID = 10000800, Position = new Vector3(0, 0, -20) };
+        msb.Parts.Enemies.Add(boss);
+        msb.Parts.Assets.Add(new MSBE.Part.Asset { Name = "AEG099_001_9000", ModelName = "AEG099_001", EntityID = 10001800, Position = new Vector3(0, 1, 0) });
+        var fights = new[] { new ErBossArenas.Fight(10000800, 10000800, 10001800, 902130000), new ErBossArenas.Fight(10000850, 10000855, 10001850, 0) };
+        var notes = new List<string>();
+        var arenas = ErBossArenas.Place(msb, map, fights, id => id == 902130000 ? "Margit, the Fell Omen" : null, notes);
+        arenas = ErBossArenas.Place(msb, map, fights, id => id == 902130000 ? "Margit, the Fell Omen" : null, notes);
+        msb = MSBE.Read(msb.Write());
+        Expect(arenas.Count == 1 && arenas[0].Name == "Margit, the Fell Omen" && arenas[0].PointEntity == 10009900 && arenas[0].Defeated == 10000800,
+            $"one room placed: {string.Join("; ", arenas)}");
+        Expect(notes.Any(n => n.Contains("10000850") && n.Contains("left out")), "a room whose boss isn't in the layout is left out");
+        var points = msb.Parts.Players.Where(p => p.EntityID == 10009900).ToList();
+        Expect(points.Count == 1 && points[0].Name == "c0000_9900" && points[0].Position.Z > 3 && msb.Parts.Players.Count == 2, "one landing point after a rerun, outside the fog");
+
+        var common = SyntheticCommon();
+        var numbered = arenas.Select((a, i) => a with { Index = i + 3 }).ToList();
+        ErBossArenas.AddWarps(common, numbered);
+        ErBossArenas.AddWarps(common, numbered);
+        common = EMEVD.Read(common.Write());
+        Expect(common.Events.Count(e => ErBossArenas.IsArenaEvent(e.ID)) == 1, "one warp event after a rerun");
+        Expect(common.Events.Single(e => e.ID == 0).Instructions.Count(i => i.Bank == 2000 && BitConverter.ToUInt32(i.ArgData, 4) == ErBossArenas.EventId(3)) == 1, "started once");
+        var ins = common.Events.Single(e => e.ID == ErBossArenas.EventId(3)).Instructions;
+        uint U(EMEVD.Instruction i, int at) => BitConverter.ToUInt32(i.ArgData, at);
+        int Flag(uint flag, byte state) => ins.FindIndex(i => i.Bank == 2003 && i.ID == 66 && U(i, 4) == flag && i.ArgData[8] == state);
+        int warp = ins.FindIndex(i => i.Bank == 2003 && i.ID == 14);
+        Expect(ins[0].Bank == 1003 && U(ins[0], 4) == ErBossArenas.RequestFlag(3) && Flag(ErBossArenas.RequestFlag(3), 0) > 0, "waits for and clears its request flag");
+        Expect(Flag(10000800, 0) is > 0 and var off && off < warp && Flag(RunEvents.Ds3RunActive, 0) < warp, "the boss is brought back and the DS3 run ends before the warp");
+        Expect(warp == ins.Count - 2 && ins[warp].ArgData[0] == 10 && ins[warp].ArgData[1] == 0 && U(ins[warp], 4) == 10009900, "warps to the landing point, nothing after but the end");
+        Expect(RunEvents.StepsAfterWarp(common).Count == 0, "no step after a warp");
+        Expect(ErBossArenas.RequestFlag(0) == 1039296000 && ErBossArenas.EventId(ErBossArenas.MaxArenas - 1) == 1039296999
+               && !MapStates.IsOurs(ErBossArenas.EventId(0)) && !BossArenas.IsArenaEvent(ErBossArenas.EventId(0)) && !BossKits.IsKitEvent(ErBossArenas.EventId(0)),
+            "flags and events in 6000-6999, clear of the other run events");
+        var lines = ErBossArenas.ListLines(numbered).ToList();
+        Expect(lines.Count == 2 && lines[1] == $"m10_00_00_00\tMargit, the Fell Omen\t10000800\t{ErBossArenas.RequestFlag(3)}", $"list line: {lines[^1]}");
+        var ds3Line = BossArenas.ListLines([new BossArenas.Arena(Ds3Id, ErId, "Test map", "Vordt", 45000830, 45005835, 0, [], 45009970) { Index = 1, Ds3Defeated = 13000830 }],
+            f => f + 1).Last();
+        Expect(ds3Line.Contains($"\t{BossArenas.RequestFlag(1)}\t13000831\t"), $"DS3 list line has the moved defeated flag: {ds3Line}");
     }
 
     // A Friede-like fight: two stages of one body in boss group 4505800 (first stage with the health bar), a second
@@ -293,7 +399,11 @@ public static partial class MapPortChecks
         Expect(a.Defeated == ErId.EntityBase + 800 && a.Entry == ErId.EntityBase + 5805 && a.FirstEncounter == ErId.EntityBase + 801,
             "flags move to the slot like the map's own events");
         Expect(a.Events.All(id => id / 10_000 == ErId.EntityBase / 10_000), "event IDs move to the slot");
-        Expect(layout.Msb.Parts.Players.Count == players + 2, "one new player point");
+        Expect(layout.Msb.Parts.Players.Count == players + 3, "one new arrival point and one wave survival point");
+        var wavePoint = layout.Msb.Parts.Players.SingleOrDefault(p => p.EntityID == a.WavePointEntity);
+        Expect(a.WavePointEntity == ErId.EntityBase + BossArenas.FirstWavePointNumber && wavePoint is not null
+               && Vector3.Distance(wavePoint.Position, bossPart.Position) < 0.5f, $"the wave point stands at the boss's spot ({a.WavePointEntity})");
+        Expect(a.Members.Contains(bossPart.EntityID), "the wave warp knows the boss's characters");
         var point = layout.Msb.Parts.Players.Single(p => p.EntityID == a.PointEntity);
         Expect(point.Position == fights[0].Point && point.ModelName == "c0000", "the point stands where the fight lands");
         Expect(BossArenas.FacingYaw(default, new Vector3(10, 5, 0)) is { } east && MathF.Abs(east + 90) < 0.01f
@@ -309,7 +419,9 @@ public static partial class MapPortChecks
         Expect(MathF.Abs(layout.Msb.Parts.Players.Single(p => p.EntityID == turned.PointEntity).Rotation.Y - 90) < 0.01f, "a boss to the -X side: yaw 90");
         var back = MSBE.Read(layout.Msb.Write());
         Expect(back.Parts.Players.Count(p => p.EntityID == a.PointEntity) == 1, "the point reads back");
-        Expect(BossArenas.ListLines([a with { Index = 3 }]).Last() == $"{Ds3Id}\t{ErId}\tTest map\tSister Friede\t{BossArenas.RequestFlag(3)}", "list line");
+        Expect(BossArenas.ListLines([a with { Index = 3, Radius = 23.5f }]).Last() == $"{Ds3Id}\t{ErId}\tTest map\tSister Friede\t{BossArenas.RequestFlag(3)}\t{a.Defeated}"
+               + $"\t{BossArenas.WaveRequestFlag(3)}\t{BossArenas.WavePendingFlag(3)}\t23.5\t0\t0\t0\t0\t0\t0 0 0", "list line: defeated flag, then the wave warp's flags and radius");
+        Expect(BossArenas.ListLines([a with { Index = 3, WavePointEntity = 0 }]).Last().Contains("\t0\t0\t0\t"), "no wave point: zeros");
     }
 
     // Deacons of the Deep in miniature (m40 numbers): phase 2 turns 5802 on; the curse pick (5820) clears and picks
@@ -347,6 +459,43 @@ public static partial class MapPortChecks
         var flags = BossArenas.FightFlags(script, Ds3Id, [14005812, 14005820, 14005821], 14000800);
         Expect(flags.SequenceEqual(new uint[] { 14004810, 14004811, 14004812, 14005802 }),
             "the phase flag and the passed-in curse flags, not the defeated, global, turned-off or other events' flags: " + string.Join(" ", flags));
+    }
+
+    private static void BossWaveWarps()
+    {
+        var common = SyntheticCommon();
+        var arena = new BossArenas.Arena(Ds3Id, ErId, "Test map", "Sister Friede", 45000800, 45005805, 45000801, [45005811], 45009970)
+            { Index = 2, WavePointEntity = 45009940, Radius = 30, Members = [45000801u, 45000802u] };
+        var noWave = arena with { Name = "Vordt", Index = 3, WavePointEntity = 0 };
+        BossArenas.AddWarps(common, [arena, noWave]);
+        BossArenas.AddWarps(common, [arena, noWave]);
+        common = EMEVD.Read(common.Write());
+        uint U(EMEVD.Instruction i, int at) => BitConverter.ToUInt32(i.ArgData, at);
+        int Flag(List<EMEVD.Instruction> list, uint flag, byte state) => list.FindIndex(i => i.Bank == 2003 && i.ID == 66 && U(i, 4) == flag && i.ArgData[8] == state);
+        Expect(BossArenas.WaveRequestFlag(2) == BossArenas.RequestFlag(52) && BossArenas.WavePendingFlag(2) == 1039290452
+               && BossArenas.IsArenaEvent(BossArenas.EventId(52)) && BossArenas.IsArenaEvent(BossArenas.ArriveEventId(52)),
+            "wave numbers are the arena's upper half of its own ranges");
+        var wave = common.Events.SingleOrDefault(e => e.ID == BossArenas.EventId(52));
+        var arrive = common.Events.SingleOrDefault(e => e.ID == BossArenas.ArriveEventId(52));
+        Expect(wave is not null && arrive is not null, "a wave warp and its arrive event");
+        Expect(!common.Events.Any(e => e.ID == BossArenas.EventId(53)), "no wave warp without a wave point");
+        Expect(common.Events.Count(e => BossArenas.IsArenaEvent(e.ID)) == 6, "a rerun replaces them (2 + 2 fight events, 2 wave events)");
+        var ins = wave!.Instructions;
+        int warp = ins.FindIndex(i => i.Bank == 2003 && i.ID == 14);
+        Expect(U(ins[0], 4) == BossArenas.WaveRequestFlag(2), "waits for the wave request flag");
+        Expect(Flag(ins, 45000800, 1) is > 0 and var beaten && beaten < warp, "the defeated flag on before the load");
+        Expect(Flag(ins, 45005805, 1) < 0 && Flag(ins, 45000801, 1) < 0, "never begins the fight");
+        Expect(warp > 0 && U(ins[warp], 4) == 45009940 && warp == ins.Count - 2, "warps to the wave point, nothing after it");
+        Expect(Flag(ins, BossArenas.WavePendingFlag(2), 1) is > 0 and var p && p < warp, "pending before the warp");
+        var a = arrive!.Instructions;
+        int off = Flag(a, BossArenas.WavePendingFlag(2), 0);
+        Expect(off > 0 && a.Count(i => i.Bank == 2004 && i.ID == 5 && i.ArgData[4] == 0) == 2
+               && a.FindLastIndex(i => i.Bank == 2004 && i.ID == 5) < off, "the boss's characters off, then the pending flag off (the menu's arrival signal)");
+        Expect(RunEvents.StepsAfterWarp(common).Count == 0, "no run event has a step after its warp");
+        Expect(BossArenas.WaveRadius(Vector3.Zero, new Vector3(0, 0, 3), null) == BossArenas.MinWaveRadius
+               && BossArenas.WaveRadius(Vector3.Zero, new Vector3(30, 0, 40), null) == 50
+               && BossArenas.WaveRadius(Vector3.Zero, new Vector3(500, 0, 0), null) == BossArenas.MaxWaveRadius,
+            "radius: boss to arrival point, clamped");
     }
 
     private static void BossArenaEvents()

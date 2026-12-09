@@ -403,17 +403,33 @@ public partial class MainWindow : Window
             SaveIsolation.EnsureSaveDirectory(Root, _settings.GetActiveProfile().Name, GameId.EldenRing);
             var dlls = new List<string> { setup.WriteDll(SaveIsolation.RedirectDllName, RedirectDll.Bytes) };
             var env = new Dictionary<string, string> { [ModRuntime.ModDirVariable] = setup.ModDir };
-            // The DLL is always loaded: it plays DS3's music and shows run mode's new-game prompt (TestMenu runmode.h),
-            // which players need without the F1 menu. With the test menu off, F1 and the hotkeys do nothing.
+            // The profile's boss rush (BossRushSettings): the DLL runs it, so it is loaded even with the test menu off.
+            var rush = _settings.GetActiveProfile().BossRush;
+            var rushEnv = rush?.Environment() ?? new Dictionary<string, string>();
+            if (rushEnv.Count > 0)
+            {
+                _settings.Save(_settingsPath); // a seed made just now is kept for the next launch
+                foreach (var (key, value) in rushEnv)
+                    env[key] = value;
+                _log.Write($"Boss rush: {rush!.Summary}.");
+            }
+            var waves = _settings.GetActiveProfile().WaveSurvival;
+            // The DLL is always loaded: DS3's music, the boss rush (and its talk entries at the Fire Keeper and Sites of
+            // Grace, which any profile can use), wave survival, and run mode's new-game prompt (TestMenu runmode.h) all
+            // run in it, and players need them without the F1 menu. With the test menu off, F1 and the hotkeys do nothing.
             if (TestMenuDll.Bytes is not null)
             {
                 dlls.Add(setup.WriteDll(EldenRingSetup.TestMenuDllName, TestMenuDll.Bytes));
                 env[EldenRingSetup.ItemsVariable] = setup.ItemsFile;
                 if (!_settings.TestMenu)
                 {
-                    env[ModRuntime.MenuOffVariable] = "1";
+                    // The overlay stays (wave survival's HUD and shop, run mode's prompt): no F1 menu, no hotkeys.
+                    env[ModRuntime.NoF1Variable] = "1";
                     env[ModRuntime.NoHotkeysVariable] = "1";
                 }
+                // This profile's wave survival choices: read by the DLL at launch, so a new run never rebuilds.
+                foreach (var (key, value) in waves?.Environment() ?? [])
+                    env[key] = value;
                 env[RunRequest.RequestVariable] = RunRequest.PathFor(Root);
                 env[RunRequest.WorldVariable] = RandomizerCoop.ActiveWorld(_settings.GetActiveProfile()) is { } active
                     ? RandomizerCoop.Encode(active.Settings) : "";
@@ -775,6 +791,34 @@ public partial class MainWindow : Window
     private string? CoopCheckCode(EldenRingSetup setup) =>
         RandomizerCoop.CheckCode(SeamlessCoop.Fingerprint(setup.ModDir),
             RandomizerCoop.ActiveWorld(_settings.GetActiveProfile()) is { } w ? RandomizerCoop.ReadWorldId(Root, w.WorldName) : null);
+
+    private void OnWaveSurvival(object sender, RoutedEventArgs e)
+    {
+        StoreRowsIntoSettings();
+        var profile = _settings.GetActiveProfile();
+        var settings = profile.WaveSurvival is null
+            ? new WaveSurvivalSettings()
+            : System.Text.Json.JsonSerializer.Deserialize<WaveSurvivalSettings>(System.Text.Json.JsonSerializer.Serialize(profile.WaveSurvival))!;
+        if (!WaveSurvivalWindow.Show(this, profile.Name, settings))
+            return;
+        profile.WaveSurvival = settings;
+        _settings.Save(_settingsPath);
+        SetStatus($"Wave survival for \"{profile.Name}\": {settings.Summary}. No rebuild needed.");
+    }
+
+    private void OnBossRush(object sender, RoutedEventArgs e)
+    {
+        StoreRowsIntoSettings();
+        var profile = _settings.GetActiveProfile();
+        var settings = profile.BossRush ?? new BossRushSettings();
+        if (!BossRushWindow.Show(this, profile.Name, settings))
+            return;
+        profile.BossRush = settings;
+        _settings.Save(_settingsPath);
+        SetStatus(settings.Enabled
+            ? $"Boss rush on for \"{profile.Name}\": {settings.Summary}. Press PLAY (or Play without rebuild); it starts once your character is loaded."
+            : $"Boss rush off for \"{profile.Name}\".");
+    }
 
     private async void OnRandomizer(object sender, RoutedEventArgs e)
     {
