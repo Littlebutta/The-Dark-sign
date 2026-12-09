@@ -71,6 +71,7 @@ public static class ItemPorts
         ("rings", RingPort.Step),
         ("armour", ArmourPort.Run),
         ("spells", SpellPort.Step),
+        ("ammunition", AmmoPort.Step),
     ];
 
     /// <summary>
@@ -84,6 +85,7 @@ public static class ItemPorts
         ["ring"] = (53000, 53499),
         ["armour"] = (53500, 55999),
         ["spells"] = (56000, 56999),
+        ["ammo"] = (57000, 57099),
     };
 
     /// <summary>
@@ -117,6 +119,16 @@ public static class ItemPorts
             }
         }
         WritePorted(run);
+        // What every DS3 lot and shop gives now that the items are ported (a report; never stops the build).
+        try
+        {
+            using var _ = Timing.Stage("items: audit");
+            ItemAudit.Run(run);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Console.WriteLine($"item audit: not run ({e.GetType().Name}: {e.Message})");
+        }
     }
 
     /// <summary>
@@ -127,7 +139,8 @@ public static class ItemPorts
     public static void WritePorted(ItemPortRun run)
     {
         var dir = Path.GetDirectoryName(run.Ctx.WorkPath("reports", "x"))!;
-        foreach (var kind in Enum.GetValues<DropPort.Kind>().Where(k => k != DropPort.Kind.Weapon))
+        // Weapons themselves come from their plan (weapons-plan.json); the weapon file holds the ammunition (AmmoPort).
+        foreach (var kind in Enum.GetValues<DropPort.Kind>())
         {
             var path = Path.Combine(dir, $"{PortedFilePrefix}{DropPort.Label(kind)}.tsv");
             var rows = run.PortedItems.Where(p => p.Kind == kind).ToList();

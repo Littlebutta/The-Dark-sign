@@ -12,8 +12,11 @@ namespace DarkSign.Porter;
 ///
 /// Both games' accessory rows say the same things: the effect is refId with refCategory 2 (every Elden Ring talisman,
 /// regulation 1.16 dump 2026-11-29), weight, prices, and a group of which only one can be worn
-/// (DS3 RingCompatibilityId: Life Ring and its +1..+3; Elden Ring accessoryGroup). DS3's covenant badges (VowId set) are
-/// left out: Elden Ring has no covenants, so the item would do nothing.
+/// (DS3 RingCompatibilityId: Life Ring and its +1..+3; Elden Ring accessoryGroup). DS3's nine covenant items (VowId set)
+/// are talismans too, so the NPCs, lots and shops that hand them out give something (they were left out through
+/// 1.0.9xx: "116 of 133 rings", the 17 were the covenants and 8 unnamed rows). Elden Ring has no covenants, so they
+/// carry whatever of DS3's equipped effect Elden Ring can, and share one group: one covenant worn at a time, as DS3's
+/// single covenant slot.
 /// Report: Work\reports\rings.tsv.
 /// </summary>
 public static class RingPort
@@ -35,6 +38,11 @@ public static class RingPort
     public const int MaxSortId = 999_999;
 
     public const string ReportFile = "rings.tsv";
+
+    /// <summary>The DS3 "group" every covenant item is put in (DS3 groups are small numbers; this one is none of them).</summary>
+    public const int CovenantGroup = 1_000_000;
+
+    public const string CovenantStatus = "covenant item (Elden Ring has no covenants: worn as a talisman, one covenant at a time)";
 
     /// <summary>One DS3 ring: its row, what it became and why.</summary>
     public sealed record Ring(int Ds3Id, string Name, int NewId, int Ds3IconId, int NewIconId, int Ds3Effect, int Effect, string Status);
@@ -105,11 +113,7 @@ public static class RingPort
                 rings.Add(Skip("no in-game name (unused row)"));
                 continue;
             }
-            if (ParamDefaults.Int(row, "VowId") != 0)
-            {
-                rings.Add(Skip("covenant badge (Elden Ring has no covenants)"));
-                continue;
-            }
+            bool covenant = ParamDefaults.Int(row, "VowId") != 0;
             int id = FirstNewId + row.ID;
             if (!ItemPorts.Holdable(id))
             {
@@ -150,10 +154,10 @@ public static class RingPort
             ParamDefaults.Set(er, "trophySGradeId", -1);
             ParamDefaults.Set(er, "trophySeqId", -1);
             ParamDefaults.Set(er, "compTrophySedId", -1);
-            ParamDefaults.Set(er, "accessoryGroup", Group(groups, ref nextGroup, ParamDefaults.Int(row, "RingCompatibilityId")));
+            ParamDefaults.Set(er, "accessoryGroup", Group(groups, ref nextGroup, covenant ? CovenantGroup : ParamDefaults.Int(row, "RingCompatibilityId")));
             erAcc.Rows.Add(er);
             taken.Add(id);
-            rings.Add(new Ring(row.ID, name, id, iconId, icon, ds3Effect, effect,
+            rings.Add(new Ring(row.ID, name, id, iconId, icon, ds3Effect, effect, covenant ? CovenantStatus :
                 ds3Effect <= 0 ? "ported (DS3 gives it no effect)" : effect > 0 ? "ported" : "ported, effect not carried (see weapon-effects.tsv)"));
             icon++;
         }
@@ -223,15 +227,22 @@ public static class RingPort
         Add(er, 1001, ("refId", 310010), ("refCategory", 2), ("sortId", 400010), ("rarity", 2), ("sortGroupId", 10), ("accessoryGroup", 1000));
         Add(er, 1002, ("refId", 310020), ("refCategory", 2), ("sortId", 400020), ("rarity", 3), ("sortGroupId", 10), ("accessoryGroup", 1000));
         Add(er, 204000, ("refId", 310020), ("refCategory", 2), ("sortId", 999999), ("rarity", 2), ("sortGroupId", 255), ("accessoryGroup", 1000)); // placeholder
-        Add(ds3, 10000, ("refId0", 4000), ("VowId", 1), ("iconId", 5000)); // covenant badge
+        Add(ds3, 10000, ("refId0", 4000), ("VowId", 1), ("iconId", 5000), ("sortId", 10)); // covenant items (sorted after the rings here)
+        Add(ds3, 10020, ("refId0", 4001), ("VowId", 2), ("iconId", 5001), ("sortId", 11));
         Add(ds3, 20000, ("refId0", 3000), ("weight", 0.8f), ("sellValue", 300), ("sortId", 2), ("iconId", 5100), ("RingCompatibilityId", 200));
         Add(ds3, 20001, ("refId0", 3001), ("weight", 0.8f), ("sortId", 3), ("iconId", 5101), ("RingCompatibilityId", 200), ("refId1", 3002));
         Add(ds3, 20100, ("refId0", 9999), ("sortId", 4), ("iconId", 5200), ("RingCompatibilityId", -1));
         Add(ds3, 29999, ("sortId", 5), ("iconId", 5300)); // unnamed
-        var names = new Dictionary<int, string> { [10000] = "Blade of the Darkmoon", [20000] = "Life Ring", [20001] = "Life Ring+1", [20100] = "Odd Ring" };
+        var names = new Dictionary<int, string> { [10000] = "Blade of the Darkmoon", [10020] = "Watchdogs of Farron", [20000] = "Life Ring", [20001] = "Life Ring+1", [20100] = "Odd Ring" };
         var rings = Apply(ds3, er, names, e => e == 9999 ? -1 : 690_000_000 + e, 53000, 53499);
         Ring R(int id) => rings.First(r => r.Ds3Id == id);
-        check("rings: covenant badges and unnamed rows are left out", R(10000).NewId < 0 && R(29999).NewId < 0 && er[FirstNewId + 10000] is null);
+        check("rings: unnamed rows are left out", R(29999).NewId < 0 && er[FirstNewId + 29999] is null);
+        var darkmoon = er[FirstNewId + 10000];
+        var watchdogs = er[FirstNewId + 10020];
+        check("rings: covenant items are talismans (1,000,000 + DS3 ID) that share one group of their own, so one is worn at a time",
+            darkmoon is not null && watchdogs is not null && R(10000).Status == CovenantStatus && R(10020).Status == CovenantStatus
+            && (short)darkmoon["accessoryGroup"].Value == (short)watchdogs["accessoryGroup"].Value
+            && rings.Where(r => r.NewId > 0 && r.Ds3Id >= 20000).All(r => (short)er[r.NewId]!["accessoryGroup"].Value != (short)darkmoon["accessoryGroup"].Value));
         var life = er[FirstNewId + 20000];
         check("rings: every ported talisman ID can be held (below the handle's instance bit, 0x800000) and stays clear of Elden Ring's own",
             rings.Where(r => r.NewId > 0).All(r => ItemPorts.Holdable(r.NewId) && r.NewId > 204000) && life is not null && life.ID == 1_020_000);

@@ -398,7 +398,12 @@ public static class Commands
         {
             erStore.Save(path);
             var listNames = items.Names.ToDictionary(n => ItemList.ListKind(n.Key), n => n.Value);
-            listNames[ItemList.ListKind(DarkSign.Porter.Enemies.DropPort.Kind.Weapon)] = newNames;
+            // The ported weapons, and the ammunition the item steps added (AmmoPort).
+            var weaponNames = new Dictionary<int, string>(newNames);
+            if (items.Names.TryGetValue(DarkSign.Porter.Enemies.DropPort.Kind.Weapon, out var ammoNames))
+                foreach (var (id, name) in ammoNames)
+                    weaponNames.TryAdd(id, name);
+            listNames[ItemList.ListKind(DarkSign.Porter.Enemies.DropPort.Kind.Weapon)] = weaponNames;
             ItemList.Write(ctx, erStore, erArchives, listNames);
         }
         File.WriteAllText(ctx.ModPath("README.txt"), ModReadme);
