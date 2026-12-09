@@ -189,6 +189,7 @@ public static class MapText
             WriteOne(ctx, ds3, er, ActionButtons.ModMenu, "EventTextForMap", Ds3Menus, EventNames, used.Messages, "event messages", goods),
             WriteOne(ctx, ds3, er, ErItems, "PlaceName", Ds3Items, PlaceNames, used.Places, "area names"),
             WriteOne(ctx, ds3, er, ErItems, "NpcName", Ds3Items, NpcNames, used.Names, "boss and character names"),
+            MapMessages.WriteText(ctx, ds3, er, Ds3Menus),
         };
         return string.Join(Environment.NewLine, lines);
     }

@@ -13,6 +13,8 @@ public static partial class MapPortChecks
     {
         yield return ("regions: DS3 script regions, spawn points and patrol points are carried with their entity IDs; emitters are left out", Regions);
         yield return ("regions: patrol routes, platoons and generators name the ported enemies and points", MapFileEvents);
+        yield return ("regions: DS3 ground messages become Elden Ring Message regions at text 20000 + N, invasion spots InvasionPoints on their DS3 ground", MessagesAndInvasions);
+        yield return ("ground messages: DS3's blood message text goes to 20000 + N in BloodMsg; Elden Ring's own numbers are kept, a rerun replaces ours", MessageText);
         yield return ("map effects: DS3 SFX regions (Firelink's candles) become Elden Ring SFX regions naming the converted effect", MapEffects);
         yield return ("object effects: a lit DS3 candle (ModelSfxParam row model*1000+rel) becomes an AssetModelSfxParam row and a part naming it; unlit and unconverted stay -1", ObjectEffects);
         yield return ("objects: models are numbered in name order into free asset groups", ObjectNumbers);
@@ -99,6 +101,65 @@ public static partial class MapPortChecks
         Expect(msb.Regions.GetEntries().Count == 0 && msb.Events.GetEntries().Count == 0 && msb.Parts.Enemies.All(e => string.IsNullOrEmpty(e.WalkRouteName)),
             "Strip takes the regions, events and routes out again");
         MSBE.Read(msb.Write());
+    }
+
+    private static void MessagesAndInvasions()
+    {
+        var ds3 = SyntheticDs3();
+        ds3.Regions.Messages.Add(new MSB3.Region.Message { Name = "ヒント血文字_正門出口", MessageID = 3000, Position = new Vector3(26.77f, -25.23f, -24.04f), Shape = new MSB.Shape.Point() });
+        ds3.Regions.Messages.Add(new MSB3.Region.Message { Name = "ヒント血文字_大広間", MessageID = 3001, UnkT02 = 2, Hidden = true, EntityID = 4002280, Shape = new MSB.Shape.Point() });
+        ds3.Regions.Messages.Add(new MSB3.Region.Message { Name = "no text", MessageID = -1, Shape = new MSB.Shape.Point() });
+        ds3.Regions.InvasionPoints.Add(new MSB3.Region.InvasionPoint { Name = "400001_0100", Priority = 100, ActivationPartName = "h000100_0000",
+            Position = new Vector3(2.9f, 39.4f, -19.6f), Rotation = new Vector3(0, -85.3f, 0), Shape = new MSB.Shape.Point() });
+        ds3.Regions.InvasionPoints.Add(new MSB3.Region.InvasionPoint { Name = "400001_0200", Priority = 200, ActivationPartName = "h009999_0000", Shape = new MSB.Shape.Sphere { Radius = 2 } });
+
+        // Without a host message: Elden Ring's settings are "none".
+        var layout = MsbPort.Convert(ds3, SyntheticHost(), Ds3Id, ErId);
+        var result = RegionPort.Convert(ds3, layout.Msb, Ds3Id, ErId, new Dictionary<string, string>());
+        Expect(result.Messages == 2 && result.InvasionPoints == 2, result.Summary);
+        Expect(result.Notes.Any(n => n.Contains("1 left out")), "a message with no text number is left out: " + string.Join("; ", result.Notes));
+        var msb = MSBE.Read(layout.Msb.Write());
+        var gate = msb.Regions.Messages.Single(m => m.MessageID == 23000);
+        Expect(gate.Position == new Vector3(26.77f, -25.23f, -24.04f) && gate.EnableEventFlagID == 0 && gate.CharacterModelName == -1 && gate.NPCParamID == -1 && !gate.Hidden,
+            "the gate message keeps its spot, needs no flag and draws no character");
+        var hall = msb.Regions.Messages.Single(m => m.MessageID == 23001);
+        Expect(hall.EntityID == 45002280 && hall.UnkT02 == 2 && hall.Hidden, $"the hall message keeps its moved entity ID ({hall.EntityID}) and DS3's flags");
+        Expect(gate.MapID == -1 && gate.UnkE08 == 255 && gate.UnkS0C == -1, "RegionPort's region settings");
+        var spot = msb.Regions.InvasionPoints.Single(r => r.Priority == 100);
+        Expect(spot.ActivationPartName == "h000100_0000" && spot.Rotation == new Vector3(0, -85.3f, 0), $"the invasion spot is tied to its DS3 ground ({spot.ActivationPartName}) and keeps its turn");
+        Expect(string.IsNullOrEmpty(msb.Regions.InvasionPoints.Single(r => r.Priority == 200).ActivationPartName), "a spot on ground that wasn't ported is placed on none");
+        Expect(!result.LeftOut.ContainsKey("Message") && !result.LeftOut.ContainsKey("InvasionPoint"), "neither is counted as left out");
+
+        // With a host message: its Elden Ring settings are copied, but never a character.
+        var host = new MSBE();
+        host.Regions.Messages.Add(new MSBE.Region.Message { Name = "er scene", CharacterModelName = 2010, NPCParamID = 5 });
+        host.Regions.Messages.Add(new MSBE.Region.Message { Name = "er plain", MessageSfxID = 7, UnkT08 = 3, CharacterModelName = -1, NPCParamID = 0, AnimationID = 0, CharaInitParamID = 0 });
+        var template = MapMessages.Template(host);
+        Expect(template?.Name == "er plain", "the template is a host message with no character");
+        var layout2 = MsbPort.Convert(ds3, SyntheticHost(), Ds3Id, ErId);
+        RegionPort.Convert(ds3, layout2.Msb, Ds3Id, ErId, new Dictionary<string, string>(), template);
+        var copied = MSBE.Read(layout2.Msb.Write()).Regions.Messages.First();
+        Expect(copied.MessageSfxID == 7 && copied.UnkT08 == 3 && copied.NPCParamID == 0, "Elden Ring's settings come from the template");
+
+        RegionPort.Strip(msb);
+        Expect(msb.Regions.Messages.Count == 0 && msb.Regions.InvasionPoints.Count == 0, "Strip takes them out again");
+        Expect(MapMessages.MessageId(10_000) is null && MapMessages.MessageId(0) is null && MapMessages.MessageId(9_999) == 29_999, "only 1..9999 move (Elden Ring's words start at 30000)");
+    }
+
+    private static void MessageText()
+    {
+        var fmg = new FMG();
+        fmg.Entries.Add(new FMG.Entry(2000, "Shadow bathes in light and knows weakness"));
+        fmg.Entries.Add(new FMG.Entry(23005, "ours from an earlier run"));
+        fmg.Entries.Add(new FMG.Entry(30000, "Enemies"));
+        var erOwn = new HashSet<int> { 2000, 30000, 23002 };
+        var ds3 = new Dictionary<int, string> { [3000] = "Hidden path ahead", [3001] = "Be wary of right", [3002] = "clash", [12000] = "too big" };
+        var (added, clashes) = MapMessages.Merge(fmg, ds3, erOwn);
+        Expect(added == 2 && clashes.SequenceEqual([23002]), $"two added, Elden Ring's 23002 kept ({added}, {string.Join(" ", clashes)})");
+        Expect(fmg.Entries.Single(e => e.ID == 23000).Text == "Hidden path ahead" && fmg.Entries.All(e => e.ID != 23005), "DS3 3000 is 23000; ours from before are replaced");
+        Expect(fmg.Entries.Single(e => e.ID == 2000).Text.StartsWith("Shadow") && fmg.Entries.Single(e => e.ID == 30000).Text == "Enemies", "Elden Ring's own text is untouched");
+        MapMessages.Merge(fmg, ds3, erOwn);
+        Expect(fmg.Entries.Count(e => MapMessages.IsOurs(e.ID)) == 2, "a rerun adds them once");
     }
 
     private static void MapEffects()
