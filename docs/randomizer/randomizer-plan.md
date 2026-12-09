@@ -149,6 +149,19 @@ Devin (2026-12-09): "try to have these all run without rebuilds needed between p
 Tests: `rando-selftest` (porter, CI) for the map swaps; `LotShuffleTests` for the item rules; `RandomizerOverlayTests`
 for the me3 profile and the stale checks.
 
+### Starting a run in game (no F1 menu)
+
+Devin (2026-12-09) chose "at new game start". The test-menu DLL is now always loaded (with the test menu off, F1
+and the hotkeys do nothing: `DKSIGN_MENU_OFF=1`) and shows a prompt when a new character first loads in
+(`TestMenu/src/runmode.h`): level at most 9 and saved flag 1039290130 off. The character picks a randomized world
+(items, enemies, bosses, seed), a friend's world (their co-op code), or the normal game. The DLL writes the answer to
+`TheDarkSign\Randomizer\run-request.json` (`DarkSign.Core.RunRequest`) and offers "Restart now". The launcher
+watches while the game runs; when it closes with an answer waiting (or at the next PLAY), it sets the profile's
+randomizer, makes the overlay (seconds) and starts the game again, same save, with `DKSIGN_RUNMODE_MARK=1` so the
+character isn't asked again. A randomized world shows its co-op code on screen for 20 s after loading, so friends
+can join. All players in a Seamless session boot the same files, so co-op stays in sync. The character slots of one
+profile share a world (the game loads it at boot).
+
 Not applied yet (next): fog wall warps (stage 4), key items moving (needs the item scanner, stage 2), enemy
 scaling by tier (a moved enemy keeps its own strength).
 

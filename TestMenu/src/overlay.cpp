@@ -9,6 +9,7 @@
 #include <dinput.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,7 @@
 #include "spawn.h"
 #include "hide.h"
 #include "perf.h"
+#include "runmode.h"
 #include "waves.h"
 #include "bossrush.h"
 
@@ -80,6 +82,9 @@ bool g_ready, g_failed, g_targets_ready;
 HWND g_hwnd;
 WNDPROC g_game_wndproc;
 volatile bool g_open;
+// The game's input is held back while the menu or the run-mode prompt is up (input hooks below read g_open || g_prompt).
+volatile bool g_capture;   // what update_capture last applied (cursor freed, frozen position taken)
+volatile bool g_prompt;    // run mode's new-game prompt is showing (runmode.h)
 bool g_f1_was_down;
 POINT g_frozen_cursor;            // where the game sees the cursor while the menu is open
 thread_local bool t_in_overlay;   // the menu's own cursor reads see the real position
@@ -1200,6 +1205,20 @@ void draw_menu()
     ImGui::End();
 }
 
+// Holds the game's input back while the menu or the prompt is up, and gives it back when both are closed.
+void update_capture()
+{
+    bool capture = g_open || g_prompt;
+    if (capture && !g_capture) {
+        if (o_clip_cursor)
+            o_clip_cursor(nullptr); // the game locks the cursor to its window; free it while the menu is open
+        if (o_get_cursor_pos)
+            o_get_cursor_pos(&g_frozen_cursor);
+    }
+    g_capture = capture;
+    ImGui::GetIO().MouseDrawCursor = capture;
+}
+
 // DKSIGN_NO_F1=1: the launcher loaded this DLL only for wave survival's HUD and shop (the F1 test menu is off).
 bool f1_allowed()
 {
@@ -1220,19 +1239,15 @@ void toggle()
     if (g_open) {
         dks_scan_game();
         g_focus_search = true;
-        if (o_clip_cursor)
-            o_clip_cursor(nullptr); // the game locks the cursor to its window; free it while the menu is open
-        if (o_get_cursor_pos)
-            o_get_cursor_pos(&g_frozen_cursor);
     }
-    ImGui::GetIO().MouseDrawCursor = g_open;
+    update_capture();
 }
 
 // ---- input: the game doesn't see keyboard and mouse while the menu is open ----
 
 LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
-    if (g_open && g_ready) {
+    if ((g_open || g_prompt) && g_ready) {
         ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp);
         switch (msg) {
         case WM_INPUT:
@@ -1250,7 +1265,7 @@ LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 HRESULT STDMETHODCALLTYPE h_get_state(IDirectInputDevice8W *self, DWORD size, LPVOID data)
 {
     HRESULT hr = o_get_state(self, size, data);
-    if (g_open && SUCCEEDED(hr))
+    if ((g_open || g_prompt) && SUCCEEDED(hr))
         memset(data, 0, size);
     return hr;
 }
@@ -1258,19 +1273,19 @@ HRESULT STDMETHODCALLTYPE h_get_state(IDirectInputDevice8W *self, DWORD size, LP
 HRESULT STDMETHODCALLTYPE h_get_data(IDirectInputDevice8W *self, DWORD size, LPDIDEVICEOBJECTDATA data, LPDWORD count, DWORD flags)
 {
     HRESULT hr = o_get_data(self, size, data, count, flags);
-    if (g_open && SUCCEEDED(hr) && count && !(flags & DIGDD_PEEK))
+    if ((g_open || g_prompt) && SUCCEEDED(hr) && count && !(flags & DIGDD_PEEK))
         *count = 0;
     return hr;
 }
 
-BOOL WINAPI h_set_cursor_pos(int x, int y) { return g_open ? TRUE : o_set_cursor_pos(x, y); }
-BOOL WINAPI h_clip_cursor(const RECT *rect) { return o_clip_cursor(g_open ? nullptr : rect); }
+BOOL WINAPI h_set_cursor_pos(int x, int y) { return (g_open || g_prompt) ? TRUE : o_set_cursor_pos(x, y); }
+BOOL WINAPI h_clip_cursor(const RECT *rect) { return o_clip_cursor((g_open || g_prompt) ? nullptr : rect); }
 
 // The game also turns cursor movement into camera movement, so while the menu is open it sees a cursor that
 // doesn't move.
 BOOL WINAPI h_get_cursor_pos(LPPOINT point)
 {
-    if (g_open && !t_in_overlay && point) {
+    if ((g_open || g_prompt) && !t_in_overlay && point) {
         *point = g_frozen_cursor;
         return TRUE;
     }
@@ -1294,7 +1309,7 @@ void mute(RAWINPUT *input)
 UINT WINAPI h_get_raw_input_data(HRAWINPUT handle, UINT command, LPVOID data, PUINT size, UINT header_size)
 {
     UINT result = o_get_raw_input_data(handle, command, data, size, header_size);
-    if (g_open && command == RID_INPUT && data && result != (UINT)-1 && result >= sizeof(RAWINPUTHEADER))
+    if ((g_open || g_prompt) && command == RID_INPUT && data && result != (UINT)-1 && result >= sizeof(RAWINPUTHEADER))
         mute((RAWINPUT *)data);
     return result;
 }
@@ -1302,7 +1317,7 @@ UINT WINAPI h_get_raw_input_data(HRAWINPUT handle, UINT command, LPVOID data, PU
 UINT WINAPI h_get_raw_input_buffer(PRAWINPUT data, PUINT size, UINT header_size)
 {
     UINT count = o_get_raw_input_buffer(data, size, header_size);
-    if (g_open && data && count != (UINT)-1) {
+    if ((g_open || g_prompt) && data && count != (UINT)-1) {
         RAWINPUT *input = data;
         for (UINT i = 0; i < count; i++) {
             mute(input);
@@ -1617,6 +1632,151 @@ void draw_preview()
     ImGui::End();
 }
 
+
+// ---- run mode: the new-game prompt (runmode.h) ----
+
+bool g_rm_items = true, g_rm_cross = true, g_rm_enemies = true, g_rm_bosses = true;
+char g_seed_text[24];
+char g_join_code[40];
+int g_prompt_page;              // 0 = choose, 1 = new world options, 2 = request written
+std::string g_prompt_status;
+ULONGLONG g_runmode_next_tick;
+ULONGLONG g_banner_until;       // the co-op code banner after a randomized world loads
+bool g_banner_shown;
+
+void close_prompt()
+{
+    g_prompt = false;
+    update_capture();
+}
+
+void send_request(const char *action, const DksRunChoice *choice, const char *code)
+{
+    if (dks_runmode_request(action, choice, code)) {
+        g_prompt_page = 2;
+        g_prompt_status.clear();
+    } else
+        g_prompt_status = "The request couldn't be written (see dksign_testmenu.log). Use the launcher's Randomizer button instead.";
+}
+
+void draw_world_options()
+{
+    ImGui::Checkbox("Shuffle items", &g_rm_items);
+    if (g_rm_items) {
+        ImGui::SameLine();
+        ImGui::Checkbox("...mixing both games' items", &g_rm_cross);
+    }
+    ImGui::Checkbox("Shuffle enemies across both games", &g_rm_enemies);
+    ImGui::Checkbox("Shuffle bosses across both games", &g_rm_bosses);
+    ImGui::SetNextItemWidth(220);
+    ImGui::InputTextWithHint("Seed", "random", g_seed_text, sizeof g_seed_text, ImGuiInputTextFlags_CharsDecimal);
+    if (ImGui::Button("Make my world", ImVec2(200, 0))) {
+        DksRunChoice c = {g_rm_items, g_rm_cross, g_rm_enemies, g_rm_bosses, 0};
+        c.seed = strtoull(g_seed_text, nullptr, 10);
+        send_request("new", &c, nullptr);
+    }
+}
+
+void draw_prompt()
+{
+    ImGuiIO &io = ImGui::GetIO();
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(560, 0), ImGuiCond_Always);
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
+    if (!ImGui::Begin("The Dark Sign  |  A new journey", nullptr, flags)) {
+        ImGui::End();
+        return;
+    }
+    const char *world = dks_runmode_world();
+    if (g_prompt_page == 2) {
+        ImGui::TextWrapped("Your choice is saved. The launcher makes the world in a few seconds (no rebuild) and starts the game again "
+                           "in it, with this character.");
+        ImGui::TextWrapped("Restart now, or quit from the game's menu (System > Quit Game) when you're ready.");
+        if (ImGui::Button("Restart now", ImVec2(200, 0)))
+            dks_runmode_restart_now();
+        ImGui::SameLine();
+        if (ImGui::Button("I'll quit myself", ImVec2(200, 0)))
+            close_prompt();
+        ImGui::End();
+        return;
+    }
+    if (world[0]) {
+        ImGui::TextWrapped("This profile plays a randomized world. Co-op code: %s", world);
+        ImGui::TextWrapped("Friends who want to play with you paste this code in their launcher's Randomizer window.");
+    } else {
+        ImGui::TextWrapped("Play this character in a randomized world? Items, enemies and bosses from Dark Souls III and Elden Ring "
+                           "are shuffled, and every world is checked so the game can always be finished. Fog walls and key items "
+                           "stay where they are for now.");
+    }
+    ImGui::Separator();
+    if (g_prompt_page == 1 || !world[0]) {
+        if (world[0])
+            ImGui::TextUnformatted("A new world for this profile:");
+        draw_world_options();
+    } else {
+        if (ImGui::Button("Keep this world", ImVec2(200, 0))) {
+            dks_runmode_mark();
+            close_prompt();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("A new world...", ImVec2(200, 0)))
+            g_prompt_page = 1;
+    }
+    ImGui::Separator();
+    ImGui::TextUnformatted("Or play in a friend's world (Seamless Co-op):");
+    ImGui::SetNextItemWidth(300);
+    ImGui::InputTextWithHint("##join", "friend's co-op code", g_join_code, sizeof g_join_code, ImGuiInputTextFlags_CharsUppercase);
+    ImGui::SameLine();
+    if (ImGui::Button("Join") && g_join_code[0])
+        send_request("join", nullptr, g_join_code);
+    ImGui::Separator();
+    if (ImGui::Button(world[0] ? "Play the normal game instead" : "No thanks, the normal game", ImVec2(260, 0))) {
+        if (world[0])
+            send_request("off", nullptr, nullptr);
+        else {
+            dks_runmode_mark();
+            close_prompt();
+        }
+    }
+    if (!g_prompt_status.empty())
+        ImGui::TextWrapped("%s", g_prompt_status.c_str());
+    ImGui::End();
+}
+
+// After a randomized world loads: its co-op code at the top of the screen for a while, for friends to join.
+void draw_banner()
+{
+    ImGuiIO &io = ImGui::GetIO();
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.06f), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowBgAlpha(0.75f);
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings |
+                             ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing;
+    if (ImGui::Begin("##runmode_banner", nullptr, flags))
+        ImGui::Text("Randomized world  |  co-op code %s", dks_runmode_world());
+    ImGui::End();
+}
+
+// Once a second: should the prompt open (a new character), and is a randomized world's banner due.
+void runmode_update()
+{
+    ULONGLONG now = GetTickCount64();
+    if (now < g_runmode_next_tick)
+        return;
+    g_runmode_next_tick = now + 1000;
+    if (!g_open && !g_prompt)
+        g_capture = false; // the menu was closed by a path that didn't go through update_capture
+    if (!g_banner_shown && dks_runmode_world()[0] && dks_player_game_data()) {
+        g_banner_shown = true;
+        g_banner_until = now + 20000;
+    }
+    if (!g_prompt && dks_runmode_tick()) {
+        g_prompt = true;
+        g_prompt_page = 0;
+        dks_scan_game();
+        update_capture();
+    }
+}
+
 bool init(IDXGISwapChain3 *swap_chain)
 {
     if (FAILED(swap_chain->GetDevice(IID_PPV_ARGS(&g_device))))
@@ -1720,7 +1880,9 @@ void render(IDXGISwapChain3 *swap_chain)
     // Fly keys count while the game has focus and the menu isn't taking the keyboard (a text box, a list).
     dks_fly_update(GetForegroundWindow() == g_hwnd && (!g_open || !ImGui::GetIO().WantCaptureKeyboard));
     update_preview();
-    if (!g_open && g_preview < 0 && !wave_hud) {
+    runmode_update();
+    bool banner = GetTickCount64() < g_banner_until;
+    if (!g_open && g_preview < 0 && !wave_hud && !g_prompt && !banner) {
         // Hold no back-buffer references while the menu is closed: a ResizeBuffers(1) the hooks miss (another overlay's
         // hook in front of ours, Alt+Enter) would otherwise fail with DXGI_ERROR_INVALID_CALL and take the game down.
         if (g_targets_ready)
@@ -1749,6 +1911,10 @@ void render(IDXGISwapChain3 *swap_chain)
         draw_preview();
     if (wave_hud)
         draw_wave_hud();
+    if (g_prompt)
+        draw_prompt();
+    if (banner)
+        draw_banner();
     ImGui::Render();
 
     Frame &frame = g_frames[swap_chain->GetCurrentBackBufferIndex()];
