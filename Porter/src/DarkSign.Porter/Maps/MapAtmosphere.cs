@@ -93,7 +93,8 @@ public static class MapAtmosphere
             lightSets.UnionWith(MapLightSets.Ids(written));
         if (layout is not null)
             changes.Add(WriteScenes(ctx, ds3, ds3Id, erId, ds3Msb, layout, hostBytes, compression, ds3.Read(source),
-                (host, draw, sub) => Apply(host, draw, GroundHeight(ds3Msb), MapLighting.OffsetDegrees(ds3Msb), wanted, PlaceLayer(ds3Msb, sub), characters, reference, ds3Reference, FarFogRows(ds3Msb), floors)));
+                (host, draw, sub) => Apply(host, draw, GroundHeight(ds3Msb), MapLighting.OffsetDegrees(ds3Msb), wanted, PlaceLayer(ds3Msb, sub), characters, reference, ds3Reference, FarFogRows(ds3Msb), floors,
+                    ds3Base: GPARAM.Read(ds3.Read(source)))));
         return "atmosphere: " + string.Join("; ", changes);
     }
 
@@ -395,7 +396,8 @@ public static class MapAtmosphere
     /// <param name="floorSets">The sets only floors name (<see cref="MapLightSets.FloorOnly"/>).</param>
     public static List<string> Apply(GPARAM gparam, GPARAM ds3, float ground, float sunTurnDegrees = 0,
         IEnumerable<int>? lightSets = null, FogLayer? layer = null, IReadOnlySet<int>? characterSets = null, GPARAM? lightReference = null,
-        GPARAM? ds3Reference = null, IReadOnlySet<int>? farFogRows = null, IReadOnlySet<int>? floorSets = null)
+        GPARAM? ds3Reference = null, IReadOnlySet<int>? farFogRows = null, IReadOnlySet<int>? floorSets = null,
+        GPARAM? ds3Base = null)
     {
         var inv = CultureInfo.InvariantCulture;
         string C(Vector4 v) => string.Create(inv, $"{v.X:F2} {v.Y:F2} {v.Z:F2}");
@@ -429,9 +431,14 @@ public static class MapAtmosphere
                   + (sunTurnDegrees != 0 ? string.Create(inv, $", turned {sunTurnDegrees:0.#} degrees with the map to {ta.X:F2},{ta.Y:F2} (sun yaw {ta.Y * 180 / MathF.PI:0} degrees, {SunHeight(ta):0} above the horizon)") : "")
                   + "; the light colours, strengths and occlusion weights are the light reference's"
                 : "light set: DS3 has no sun direction; the host's kept");
+            var hostOwned = MapLightSets.Ids(light);
             // After set 0 is done: the other sets start from it.
             if (lightSets is not null && MapLightSets.Add(gparam, ds3, lightSets, sunTurnDegrees, characterSets, ds3Scale, floorSets).Note is { } sets)
                 changes.Add(sets);
+            // A place file (ds3 = DS3's base with the place's values laid over it): the host's own sets the place
+            // changes take DS3's change (MapLightSets.PlaceShift).
+            if (ds3Base is not null && MapLightSets.PlaceShift(gparam, ds3Base, ds3, hostOwned, sunTurnDegrees, ds3Scale) is { } shifted)
+                changes.Add(shifted);
         }
         else
             changes.Add("light set: none in " + (light is null ? "the host" : "DS3") + "; kept");

@@ -292,6 +292,118 @@ public static class MapLightSets
             + (darkFloors.Count > 0 ? $" (floors DS3 lights without a sun, so whoever stands on them has none: {string.Join(", ", darkFloors)})" : ""));
     }
 
+    /// <summary>The lights of a set: colour params (diffuse, specular), angle, and the switch that turns it on (none for the first two).</summary>
+    public static readonly (string Diff, string Spec, string Angle, string? Enable)[] SetLightParams =
+    [
+        ("Directional Light DiffColor0", "Directional Light SpecColor0", "Directional Light Angle0", null),
+        ("Directional Light DiffColor1", "Directional Light SpecColor1", "Directional Light Angle1", null),
+        ("Directional Light LocalLight DiffColor1", "Directional Light LocalLight SpecColor1", "Directional Light LocalLight Angle1", "Directional Enable LocalLight1"),
+        ("Directional Light LocalLight DiffColor2", "Directional Light LocalLight SpecColor2", "Directional Light LocalLight Angle2", "Directional Enable LocalLight2"),
+    ];
+
+    /// <summary>How much light a colour value gives: its largest channel times its strength (W).</summary>
+    public static float Strength(Vector4 v) => MathF.Max(0, MathF.Max(v.X, MathF.Max(v.Y, v.Z))) * MathF.Max(0, v.W);
+
+    /// <summary>
+    /// A light of one of the host's own sets in a place file, moved by DS3's change from its base file to the place:
+    /// the slot's strength plus (place - base) times <paramref name="scale"/> (strength = largest channel times W, so
+    /// a light DS3 writes as black with W 1 counts as off), in the place's colour where it gives light. Null when DS3's
+    /// place leaves the light as its base file has it.
+    /// </summary>
+    public static Vector4? Shift(Vector4 slot, Vector4 ds3Base, Vector4 place, float scale, float cap)
+    {
+        if (Vector4.DistanceSquared(ds3Base, place) < 1e-8f)
+            return null;
+        float e = Math.Clamp(Strength(slot) + (Strength(place) - Strength(ds3Base)) * scale, 0f, cap);
+        var colour = Strength(place) > 1e-4f ? new Vector3(place.X, place.Y, place.Z) : new Vector3(slot.X, slot.Y, slot.Z);
+        float max = MathF.Max(colour.X, MathF.Max(colour.Y, colour.Z));
+        if (max <= 1e-4f)
+            return new Vector4(0, 0, 0, 0);
+        colour /= max;
+        return new Vector4(colour, e);
+    }
+
+    /// <summary>
+    /// A place file's change to the host's own light sets (2026-12-08 playtest of Darkeater Midir's cave: "the player
+    /// and midir model's dont look like they are rendering according to the light at all"). DS3's place file of the
+    /// cave, m51_00_0200, changes exactly one thing in the light sets: set 100, the light DS3's floors give whoever
+    /// stands on them (all of Midir's floors h012100 to h012104 name it, and Midir stands there). Outdoors (m51_00_0000)
+    /// set 100 is a sun of 1.8 and a fill light of 0.6; in the cave it is a sun of 0.5, a fill light of 1, a local light
+    /// of 1 and a second local light of 0.3 (LightMask influence 0.65): characters in the dark cave are lit from all
+    /// around, not by the sun. Set 100 is one of the host's own sets, so <see cref="Add"/> leaves it alone and the cave's
+    /// place file kept Elden Ring's outdoor character light: the sun (0.6, which the cave's rock shades) and almost
+    /// nothing else (fill 0.05, local light 0.015), so the player and Midir stood lit by the baked light alone.
+    /// <para>Now each host set a place changes takes DS3's change on the map's one DS3 light scale (<see cref="Shift"/>),
+    /// with DS3's direction for each light it changes (turned with the map) and DS3's switch for the local lights. The
+    /// base file is untouched, so characters outdoors keep Elden Ring's character light (#241).</para>
+    /// Returns a line for the log (null when no place changes a host set).
+    /// </summary>
+    public static string? PlaceShift(GPARAM gparam, GPARAM ds3Base, GPARAM place, IReadOnlySet<int> hostOwned, float sunTurnDegrees, float ds3Scale)
+    {
+        var light = MapAtmosphere.Group(gparam, "LightSet");
+        var baseLight = MapAtmosphere.Group(ds3Base, "LightSet");
+        var placeLight = MapAtmosphere.Group(place, "LightSet");
+        if (light is null || baseLight is null || placeLight is null)
+            return null;
+        static GPARAM.Param? P(GPARAM.Group g, string name) => g.Params.FirstOrDefault(x => x.Name1 == name);
+        static object? Get(GPARAM.Group g, string name, int id)
+        {
+            var p = P(g, name);
+            int i = p?.ValueIDs.IndexOf(id) ?? -1;
+            return p is not null && i >= 0 && i < p.Values.Count ? p.Values[i] : null;
+        }
+        static bool Put(GPARAM.Group g, string name, int id, object value)
+        {
+            var p = P(g, name);
+            int i = p?.ValueIDs.IndexOf(id) ?? -1;
+            if (p is null || i < 0 || i >= p.Values.Count || p.Values[i].GetType() != value.GetType())
+                return false;
+            p.Values[i] = value;
+            return true;
+        }
+        float slotSun = Get(light, SetLights[0], 0) is Vector4 s0 ? s0.W : 0;
+        float ds3Sun = Get(baseLight, SetLights[0], 0) is Vector4 d0 ? d0.W : 0;
+        float scale = ds3Scale > 0 ? ds3Scale : slotSun > 0 && ds3Sun > 0 ? slotSun / ds3Sun : 1f;
+        float cap = slotSun > 0 ? slotSun * MaxOverSun : float.MaxValue;
+        var inv = CultureInfo.InvariantCulture;
+        var notes = new List<string>();
+        foreach (var id in hostOwned.Order())
+        {
+            var lights = new List<string>();
+            for (int k = 0; k < SetLightParams.Length; k++)
+            {
+                var (diff, spec, angle, enable) = SetLightParams[k];
+                bool changed = false;
+                float diffuse = 0;
+                foreach (var name in new[] { diff, spec })
+                {
+                    if (Get(light, name, id) is not Vector4 slot || Get(baseLight, name, id) is not Vector4 b || Get(placeLight, name, id) is not Vector4 m)
+                        continue;
+                    if (Shift(slot, b, m, scale, cap) is not { } v || !Put(light, name, id, v))
+                        continue;
+                    changed = true;
+                    if (name == diff)
+                    {
+                        diffuse = v.W;
+                        lights.Add(string.Create(inv, $"{(k == 0 ? "sun" : k == 1 ? "fill" : $"local {k - 1}")} {Strength(slot):0.###}->{v.W:0.###}"));
+                    }
+                }
+                if (!changed)
+                    continue;
+                if (Get(placeLight, angle, id) is Vector2 a)
+                    Put(light, angle, id, MapAtmosphere.SunTurn(a, sunTurnDegrees));
+                if (k == 1 && Get(placeLight, "Directional LightLight1 FollowedCamera", id) is bool follow)
+                    Put(light, "Directional LightLight1 FollowedCamera", id, follow);
+                if (enable is not null && Get(placeLight, enable, id) is bool on)
+                    Put(light, enable, id, on);
+            }
+            if (lights.Count > 0)
+                notes.Add($"{id} ({string.Join(", ", lights)})");
+        }
+        return notes.Count == 0 ? null
+            : string.Create(inv, $"the place changes the host's own light sets, moved by DS3's change from its base file x{scale:0.###}: ") + string.Join("; ", notes);
+    }
+
     /// <summary>Every ID a group's params have a value for.</summary>
     public static HashSet<int> Ids(GPARAM.Group group) => [.. group.Params.SelectMany(p => p.ValueIDs)];
 
