@@ -1215,6 +1215,9 @@ public static class BossArenas
                 var own = bossParts.Where(b => b.EntityID == bossPart.EntityID).Concat(bossParts.Where(b => b.EntityID != bossPart.EntityID)).ToList();
                 roster = WaveRosters.Place(msb, er, bossPart, bossPart.Position, f.Point, f.Radius, kinds, own, bonfires, taken, ref rosterNumber, notes);
             }
+            // Elden Ring's wave rooms mix in this map's kinds and this boss (in rooms at least as large as this arena).
+            if (rosters is not null && bossPart is not null)
+                WaveRosters.MixPool.Register(kinds, [(bossPart, f.Radius, f.Name)]);
             uint Move(uint id) => id == 0 ? 0 : (uint)ds3.MoveEntity((int)id, er);
             // The fight's events and the flags they turn on are both reset by turning their flag off.
             var reset = f.Events.Concat(f.StateFlags).Distinct().ToList();
@@ -1384,7 +1387,13 @@ public static class BossArenas
             }
 
             if (a.WavePointEntity > 0)
-                AddWaveWarp(common, constructor, a);
+            {
+                // Every WaveRosters.MoveEvery waves the run moves to the next DS3 arena with a roster (in list order).
+                var ring = arenas.Where(x => x.WavePointEntity > 0 && x.Roster is not null).ToList();
+                int at = ring.IndexOf(a);
+                uint next = at >= 0 && ring.Count > 1 ? WaveRequestFlag(ring[(at + 1) % ring.Count].Index) : 0;
+                AddWaveWarp(common, constructor, a, next);
+            }
 
             // The talk a fight's first encounter waits for: turned on when the player comes near (TalkGate).
             if (moveFlag is not null && a.TalkFlags.Count > 0 && a.TalkEntity > 0)
@@ -1410,7 +1419,7 @@ public static class BossArenas
     /// map event still shows them, and turns the pending flag off, which tells the test menu the player has arrived.
     /// The arena's normal F1 warp turns the defeated flag off again, so the boss can still be fought afterwards.
     /// </summary>
-    private static void AddWaveWarp(EMEVD common, EMEVD.Event constructor, Arena a)
+    private static void AddWaveWarp(EMEVD common, EMEVD.Event constructor, Arena a, uint nextRequest = 0)
     {
         int wave = WaveOffset + a.Index;
         var m = a.Er;
@@ -1443,7 +1452,7 @@ public static class BossArenas
         // Co-op waves: the arena's flow event (WaveRosters), started on every load; it ends at once unless this arena's run is on.
         if (a.Roster is not null)
         {
-            common.Events.Add(WaveRosters.FlowEvent(a.Index, m, a.Roster));
+            common.Events.Add(WaveRosters.FlowEvent(a.Index, m, a.Roster, nextRequest));
             constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, WaveRosters.FlowEventId(a.Index), 0u));
         }
     }

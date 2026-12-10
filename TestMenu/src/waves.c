@@ -572,6 +572,8 @@ static void start_break(void)
     vendor_here();
 }
 
+static int g_moving; /* the run moved on to another arena: the wave count goes on */
+
 static void arrived(void)
 {
     float quat[4];
@@ -582,7 +584,10 @@ static void arrived(void)
     }
     dks_facing(quat, &g_fx, &g_fz);
     dks_spawn_clear();
-    g_wave = 0;
+    int moved = g_moving;
+    g_moving = 0;
+    if (!moved)
+        g_wave = 0;
     g_owned_len = 0;
     g_coop = g_arena >= 0 && g_arenas[g_arena].coop_flag && !g_solo_spawns;
     g_was_fighting = 0;
@@ -591,7 +596,10 @@ static void arrived(void)
         dks_log("waves: DKSIGN_WAVES_SPAWNS=1: solo waves (debug spawns) in an arena with map-placed waves");
     }
     start_break();
-    if (g_coop)
+    if (moved)
+        set_status("On to %s after wave %d. Stand in the ready circle together for wave %d; the Fire Keeper and Melina trade (E).",
+                   dks_waves_arena_name(), g_wave, g_wave + 1);
+    else if (g_coop)
         set_status("In %s. Co-op waves: every player stands in the ready circle (at the bonfire) to begin wave 1. "
                    "The Fire Keeper sells Dark Souls III weapons, Melina Elden Ring ones (E).", dks_waves_arena_name());
     else
@@ -685,6 +693,8 @@ void dks_waves_begin(void)
             dks_set_event_flag(dks_wave_difficulty_flag(d), d == g_difficulty);
     g_run_difficulty = g_difficulty;
     g_boss_restored = !g_arenas[g_arena].er; /* the wave warp beats an Elden Ring room's boss for the run */
+    g_moving = 0;
+    dks_set_event_flag(DKS_WAVE_CONTINUE_FLAG, 0); /* a new run: its first warp clears the wave count */
     dks_log("waves: arena %s (%s, %s)", g_arenas[g_arena].boss, g_arenas[g_arena].map, g_arenas[g_arena].er ? "Elden Ring boss room" : "DS3 arena");
     if (dks_set_event_flag(g_arenas[g_arena].wave_flag, 1) != DKS_OK) {
         g_boss_restored = 1;
@@ -964,6 +974,24 @@ int dks_waves_update(int keys)
 
     if (g_coop) {
         if (dks_get_event_flag(g_arenas[g_arena].coop_flag) == 0) {
+            /* Moved on (every few waves the flow event warps the session to the next arena)? */
+            int flags[MAX_ARENAS];
+            for (int i = 0; i < g_arenas_len; i++)
+                flags[i] = g_arenas[i].coop_flag ? dks_get_event_flag(g_arenas[i].coop_flag) : 0;
+            int next = dks_moved_arena(g_arenas, flags, g_arenas_len, g_arena);
+            if (next >= 0) {
+                vendor_away();
+                dks_log("waves: after wave %d the run moves from %s to %s", g_wave, g_arenas[g_arena].boss, g_arenas[next].boss);
+                restore_boss(); /* the room left behind gets its boss back (unless it was beaten before) */
+                g_arena = next;
+                g_boss_restored = !g_arenas[next].er;
+                g_moving = 1;
+                g_saw_pending = 1; /* its warp turned pending on before switching the run flags */
+                g_state = DKS_WAVES_WARPING;
+                g_since = now;
+                set_status("Wave %d cleared: on to %s...", g_wave, dks_waves_arena_name());
+                return talk;
+            }
             vendor_away();
             g_coop = 0;
             g_state = DKS_WAVES_OVER;

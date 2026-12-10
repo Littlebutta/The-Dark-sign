@@ -38,29 +38,55 @@ public static partial class MapPortChecks
         var fights = new[] { new ErBossArenas.Fight(10000800, 10000800, 10001800, 902130000) };
         var big = Room(-30);
         var notes = new List<string>();
-        var arenas = ErBossArenas.Place(big, map, fights, _ => "Margit", notes, npc);
-        arenas = ErBossArenas.Place(big, map, fights, _ => "Margit", notes, npc);
+        // A DS3 kind and two DS3 bosses to mix in: one from a small arena (fits), one from a huge one (Midir-like: doesn't).
+        var ds3Kind = new MSBE.Part.Enemy { Name = "c1100_0000", ModelName = "c1100", NPCParamID = 11000000, ThinkParamID = 1 };
+        var pool = new WaveRosters.MixPool([ds3Kind], [
+            new WaveRosters.PoolBoss(new MSBE.Part.Enemy { Name = "c5000_0000", ModelName = "c5000", NPCParamID = 50000000 }, 20f, "Vordt", true),
+            new WaveRosters.PoolBoss(new MSBE.Part.Enemy { Name = "c6200_0000", ModelName = "c6200", NPCParamID = 62000000 }, 60f, "Midir", true),
+            new WaveRosters.PoolBoss(new MSBE.Part.Enemy { Name = "c2120_0000", ModelName = "c2120", NPCParamID = 21200000 }, 25f, "Godrick", false)]);
+        List<ErBossArenas.Arena> PlaceAll()
+        {
+            var placed = ErBossArenas.Place(big, map, fights, _ => "Margit", notes, npc);
+            return ErBossArenas.PlaceRosters(big, map, placed, npc, pool, notes);
+        }
+        PlaceAll();
+        var arenas = PlaceAll();
         big = MSBE.Read(big.Write());
         var a = arenas.Single();
         Expect(a.WavePoint == 10009940 && a.Roster is not null && a.Radius > WaveRosters.MinErRadius && a.Boss == 10000800, $"a wave point and roster in a large room: {a} / {string.Join("; ", notes)}");
         Expect(big.Parts.Players.Count(p => p.EntityID == 10009940) == 1 && big.Parts.Enemies.Count(e => e.EntityID is >= 10009800 and <= 10009859) == WaveRosters.Regular + WaveRosters.Bosses,
             "one wave point and one roster after a rerun");
-        Expect(big.Parts.Enemies.Where(e => e.EntityID is >= 10009800 and < 10009800 + WaveRosters.Regular).All(e => e.ModelName is "c4310" or "c3000" && e.TalkID <= 0)
-               && big.Parts.Enemies.Where(e => e.EntityID is >= 10009800 + WaveRosters.Regular and <= 10009859).All(e => e.ModelName == "c2130"),
-            "ordinary slots copy the map's enemies (not the talking one), boss slots the room's boss");
+        var ordinary = big.Parts.Enemies.Where(e => e.EntityID is >= 10009800 and < 10009800 + WaveRosters.Regular).OrderBy(e => e.EntityID).ToList();
+        var bossSlots = big.Parts.Enemies.Where(e => e.EntityID is >= 10009800 + WaveRosters.Regular and <= 10009859).OrderBy(e => e.EntityID).Select(e => e.ModelName).ToList();
+        Expect(ordinary.All(e => e.ModelName is "c4310" or "c3000" or "c1100" && e.TalkID <= 0) && ordinary.Any(e => e.ModelName == "c1100") && ordinary[0].ModelName == "c1100",
+            $"ordinary slots mix the map's enemies (not the talking one) with DS3's, weakest first: {string.Join(" ", ordinary.Select(e => e.ModelName))}");
+        Expect(bossSlots.SequenceEqual(["c2130", "c5000", "c2120"]), $"boss slots: the room's own, then a DS3 and an Elden Ring boss that fit (not Midir's size): {string.Join(" ", bossSlots)}");
+        Expect(new[] { "c1100", "c5000", "c2120" }.All(m => big.Models.Enemies.Any(x => x.Name == m)), "models of other maps' kinds are listed in the layout");
+        Expect(WaveRosters.FittingBosses(pool.Bosses, 70, "c2130", "Big room", 2).Count == 2 && WaveRosters.FittingBosses(pool.Bosses, 10, "c2130", "x", 2).Count == 0,
+            "a huge room may take any boss, a small one none from elsewhere");
         Expect(a.Roster!.ReadyAt == new Vector3(5, 0, -25), $"the ready circle is at the room's grace ({a.Roster.ReadyAt})");
 
         var small = Room(-8);
-        var smallArenas = ErBossArenas.Place(small, map, fights, _ => "Small", notes, npc);
+        var smallArenas = ErBossArenas.PlaceRosters(small, map, ErBossArenas.Place(small, map, fights, _ => "Small", notes, npc), npc, pool, notes);
         Expect(smallArenas.Single().WavePoint == 0 && smallArenas[0].Roster is null && notes.Any(n => n.Contains("no wave survival here")), "a small room gets no waves");
 
         var common = SyntheticCommon();
-        var numbered = new List<ErBossArenas.Arena> { a with { Index = 4, WaveIndex = 2 } };
+        var numbered = new List<ErBossArenas.Arena> { a with { Index = 0, WaveIndex = 2 }, a with { Index = 1, WaveIndex = 3, Name = "Other" }, smallArenas[0] with { Index = 2 } };
+        ErBossArenas.AddRing(numbered);
+        Expect(numbered[0].NextWave == 3 && numbered[1].NextWave == 2 && numbered[2].NextWave == -1, "two rooms with rosters move to each other; a room without waves isn't in the ring");
+        numbered = [numbered[0] with { Index = 4 }];
         ErBossArenas.AddWarps(common, numbered);
         ErBossArenas.AddWarps(common, numbered);
         common = EMEVD.Read(common.Write());
         uint U(EMEVD.Instruction i, int at) => BitConverter.ToUInt32(i.ArgData, at);
         Expect(common.Events.Count(e => WaveRosters.IsErWaveEvent(e.ID)) == 3, "warp, arrive and flow events, replaced on a rerun");
+        var flowIns = common.Events.Single(e => e.ID == WaveRosters.ErFlowEventId(2)).Instructions;
+        int move = flowIns.FindIndex(i => i is { Bank: 2003, ID: 69 } && BitConverter.ToUInt32(i.ArgData, 4) == WaveRosters.ErRequestFlag(3));
+        Expect(move > 0 && flowIns[move - 1] is { Bank: 2003, ID: 66 } && BitConverter.ToUInt32(flowIns[move - 1].ArgData, 4) == WaveRosters.ContinueRun
+               && flowIns.Take(move).Any(i => i is { Bank: 3, ID: 12 } && BitConverter.ToUInt32(i.ArgData, 4) == WaveRosters.ArenaWaves && BitConverter.ToUInt32(i.ArgData, 12) == WaveRosters.MoveEvery),
+            "after 5 waves here every player's game asks for the next room (network flag), keeping the count");
+        Expect(flowIns.Count(i => i is { Bank: 2004, ID: 8 } && BitConverter.ToUInt32(i.ArgData, 0) == a.Roster!.Group) == WaveRosters.SoftSteps.Length + WaveRosters.HardSteps.Length,
+            "each toughness step is given to the roster group");
         var ctor = common.Events.Single(e => e.ID == 0).Instructions;
         Expect(new[] { WaveRosters.ErWarpEventId(2), WaveRosters.ErArriveEventId(2), WaveRosters.ErFlowEventId(2) }
                .All(id => ctor.Count(i => i.Bank == 2000 && i.ID == 0 && U(i, 4) == id) == 1), "each started once");
@@ -81,6 +107,12 @@ public static partial class MapPortChecks
         Expect(!WaveRosters.IsErWaveEvent(WaveRosters.FlowEventId(48)) && !WaveRosters.IsErWaveEvent(BossArenas.ArriveEventId(0)) && !MapStates.IsOurs(WaveRosters.ErFlowEventId(49))
                && WaveRosters.ErWasBeatenFlag(49) < RunEvents.FlagBlock + 5000 && WaveRosters.ErActiveFlag(49) < WaveRosters.ErRequestFlag(0),
             "event and flag ranges clear of the others");
+        var mapScript = new EMEVD();
+        WaveRosters.KeepOffAtLoad(mapScript, 10_000_000, [a.Roster!.Group]);
+        WaveRosters.KeepOffAtLoad(mapScript, 10_000_000, [a.Roster!.Group]);
+        var ctorLines = mapScript.Events.Single(e => e.ID == 0).Instructions;
+        Expect(ctorLines.Count == 1 && ctorLines[0] is { Bank: 2004, ID: 5 } && BitConverter.ToUInt32(ctorLines[0].ArgData, 0) == a.Roster.Group && ctorLines[0].ArgData[4] == 0,
+            "the map's constructor switches the roster off at load, once after a rerun");
         var line = ErBossArenas.WaveListLines(numbered).Last().Split('\t');
         Expect(line.Length == 16 && line[0] == "ER" && line[1] == "m10_00_00_00" && line[5] == "10000800" && line[6] == WaveRosters.ErRequestFlag(2).ToString()
                && line[9] == WaveRosters.ErActiveFlag(2).ToString() && line[15] == WaveRosters.ErWasBeatenFlag(2).ToString(), $"wave list line: {string.Join('|', line)}");
@@ -88,9 +120,11 @@ public static partial class MapPortChecks
 
     private static void WaveRosterNumbers()
     {
-        Expect(WaveRosters.WaveSize(1) == 3 && WaveRosters.WaveSize(2) == 4 && WaveRosters.WaveSize(4) == 7 && WaveRosters.WaveSize(30) == WaveRosters.Regular,
-            "wave sizes");
-        Expect(WaveRosters.Threshold(0) == 1 && WaveRosters.Threshold(2) == 1 && WaveRosters.Threshold(3) == 2 && WaveRosters.Threshold(5) == 4,
+        Expect(WaveRosters.WaveSize(1) == 1 && WaveRosters.WaveSize(2) == 2 && WaveRosters.WaveSize(4) == 3 && WaveRosters.WaveSize(8) == 7 && WaveRosters.WaveSize(14) == WaveRosters.Regular,
+            $"wave sizes ramp gently: {string.Join(",", Enumerable.Range(1, 14).Select(w => WaveRosters.WaveSize(w)))}");
+        for (int w = 2; w < 30; w++)
+            Expect(WaveRosters.WaveSize(w) - WaveRosters.WaveSize(w - 1) is >= 0 and <= 2, $"wave {w} adds at most two enemies");
+        Expect(WaveRosters.Threshold(0) == 1 && WaveRosters.Threshold(1) == 2 && WaveRosters.Threshold(2) == 4 && WaveRosters.Threshold(5) == 7,
             $"thresholds {string.Join(",", Enumerable.Range(0, WaveRosters.Regular).Select(k => WaveRosters.Threshold(k)))}");
         for (int k = 1; k < WaveRosters.Regular; k++)
             Expect(WaveRosters.Threshold(k) >= WaveRosters.Threshold(k - 1), "thresholds never fall (group 1 gathers them)");
@@ -185,8 +219,8 @@ public static partial class MapPortChecks
         var e = EMEVD.Read(new EMEVD(EMEVD.Game.Sekiro) { Events = { WaveRosters.FlowEvent(4, ErId, r) } }.Write()).Events.Single();
         var ins = e.Instructions;
         uint U(EMEVD.Instruction i, int at) => BitConverter.ToUInt32(i.ArgData, at);
-        Expect(e.ID == WaveRosters.FlowEventId(4) && ins[0] is { Bank: 1003, ID: 2 } && U(ins[0], 4) == WaveRosters.ActiveFlag(4) && ins[0].ArgData[1] == 0,
-            "ends at once unless this arena's run is on");
+        Expect(e.ID == WaveRosters.FlowEventId(4) && ins[0] is { Bank: 1003, ID: 0 } && U(ins[0], 4) == WaveRosters.ActiveFlag(4) && ins[0].ArgData[0] == 1,
+            "waits for this arena's run (never ends, so later runs and moves back still find it)");
         int skip = ins.FindIndex(i => i.Bank == 1003 && i.ID == 1 && U(i, 4) == WaveRosters.Fighting);
         Expect(skip > 0, "the break is skipped while fighting");
         int brkEnd = skip + ins[skip].ArgData[0];
@@ -238,8 +272,8 @@ public static partial class MapPortChecks
         Expect(fightOff > ins.FindLastIndex(i => i.Bank == 0 && i.ID == 0) && ins[^1] is { Bank: 1000, ID: 4 }, "the wave ends after every slot on is dead, then starts over");
         Expect(ins.Any(i => i.Bank == 1 && i.ID == 0 && BitConverter.ToSingle(i.ArgData, 4) == WaveRosters.FightLimitSeconds), "a time limit for a stuck enemy");
         Expect(ins.Count(i => i.Bank == 3 && i.ID == 0 && U(i, 4) == WaveRosters.ActiveFlag(4) && i.ArgData[1] == 0) == 2
-               && ins.Any(i => i.Bank == 1003 && i.ID == 2 && U(i, 4) == WaveRosters.ActiveFlag(4) && i.ArgData[1] == 0 && ins.IndexOf(i) > skip),
-            "a run ended mid-break or mid-fight stops the event (the test menu turns the run flag off)");
+               && ins.Any(i => i.Bank == 1003 && i.ID == 2 && U(i, 4) == WaveRosters.ActiveFlag(4) && i.ArgData[0] == 1 && i.ArgData[1] == 0 && ins.IndexOf(i) > skip),
+            "a run ended mid-break or mid-fight sends the event back to its wait (the test menu turns the run flag off)");
     }
 
     private static void WaveRosterWarps()
@@ -288,9 +322,29 @@ public static partial class MapPortChecks
         WaveRosters.AddDifficultyEffects(param);
         var line = WaveRosters.AddDifficultyEffects(param);
         int hard = WaveRosters.DifficultyEffect(WaveRosters.Difficulty.Hard);
-        Expect(param.Rows.Count == 3 && param[hard] is { } h && Convert.ToSingle(h["defPlayerDmgCorrectRate_Fire"].Value) == 0.7f
+        var (t1, d1) = WaveRosters.Toughness(1);
+        Expect(param.Rows.Count == 9 && t1 > 1.5f && d1 < 0.5f && WaveRosters.Toughness(12) == (1f, 1f) && WaveRosters.Toughness(40).Dealt > 1.4f,
+            $"toughness steps: soft early, the game's own at 10-14, hard late ({line})");
+        // The step rows multiply to each wave's total.
+        foreach (var w in new[] { 1, 5, 8, 12, 16, 25, 40 })
+        {
+            float taken = 1, dealt = 1;
+            foreach (var (i, step) in WaveRosters.SoftSteps.Select((x, i) => (i, x)).Where(x => w <= x.x.Wave))
+            {
+                taken *= Convert.ToSingle(param[WaveRosters.ToughnessEffect(i)]!["defPlayerDmgCorrectRate_Magic"].Value);
+                dealt *= Convert.ToSingle(param[WaveRosters.ToughnessEffect(i)]!["atkPlayerDmgCorrectRate_Magic"].Value);
+            }
+            foreach (var (i, step) in WaveRosters.HardSteps.Select((x, i) => (i, x)).Where(x => w >= x.x.Wave))
+            {
+                taken *= Convert.ToSingle(param[WaveRosters.ToughnessEffect(WaveRosters.SoftSteps.Length + i)]!["defPlayerDmgCorrectRate_Magic"].Value);
+                dealt *= Convert.ToSingle(param[WaveRosters.ToughnessEffect(WaveRosters.SoftSteps.Length + i)]!["atkPlayerDmgCorrectRate_Magic"].Value);
+            }
+            var want = WaveRosters.Toughness(w);
+            Expect(MathF.Abs(taken - want.Taken) < 0.01f && MathF.Abs(dealt - want.Dealt) < 0.01f, $"wave {w}: steps on multiply to {want} ({taken}, {dealt})");
+        }
+        Expect(param[hard] is { } h && Convert.ToSingle(h["defPlayerDmgCorrectRate_Fire"].Value) == 0.7f
                && Convert.ToSingle(h["atkPlayerDmgCorrectRate_Physics"].Value) == 1.3f && Convert.ToSingle(h["effectEndurance"].Value) == -1f
-               && Convert.ToInt32(h["effectTargetEnemy"].Value) == 1, $"three rows, replaced on a rerun: {line}");
+               && Convert.ToInt32(h["effectTargetEnemy"].Value) == 1, $"difficulty rows, replaced on a rerun: {line}");
         Expect(WaveRosters.DifficultyEffect(WaveRosters.Difficulty.Normal) == 0 && WaveRosters.DifficultyFlag(WaveRosters.Difficulty.Normal) == 0, "Normal: no flag, no SpEffect");
         param.Rows.Add(new PARAM.Row(WaveRosters.FirstDifficultyEffect, "the game's", def));
         param.Rows.RemoveAll(r => r.ID == WaveRosters.FirstDifficultyEffect && r.Name != "the game's");
@@ -298,8 +352,8 @@ public static partial class MapPortChecks
         try { WaveRosters.AddDifficultyEffects(param); }
         catch (InvalidDataException) { refused = true; }
         Expect(refused, "a row of the game's own at our ID is an error, not overwritten");
-        Expect(WaveRosters.WaveSize(1, WaveRosters.Difficulty.Easy) < WaveRosters.WaveSize(1) && WaveRosters.WaveSize(1, WaveRosters.Difficulty.Hard) > WaveRosters.WaveSize(1)
-               && WaveRosters.WaveSize(1, WaveRosters.Difficulty.Nightmare) > WaveRosters.WaveSize(1, WaveRosters.Difficulty.Hard)
+        Expect(WaveRosters.WaveSize(6, WaveRosters.Difficulty.Easy) < WaveRosters.WaveSize(6) && WaveRosters.WaveSize(6, WaveRosters.Difficulty.Hard) > WaveRosters.WaveSize(6)
+               && WaveRosters.WaveSize(6, WaveRosters.Difficulty.Nightmare) > WaveRosters.WaveSize(6, WaveRosters.Difficulty.Hard)
                && WaveRosters.BossWaves(0, WaveRosters.Difficulty.Nightmare).First() == 3, "harder: bigger waves, bosses sooner");
         Expect(WaveRosters.EasyFlag + 1 == WaveRosters.HardFlag && WaveRosters.HardFlag + 1 == WaveRosters.NightmareFlag
                && DarkSign.Core.Preflight.JortPobLayout(WaveRosters.EasyFlag) == "saved", "difficulty flags 1039294120-122, saved, in a row (Normal's batch check)");

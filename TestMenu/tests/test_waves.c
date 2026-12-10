@@ -49,7 +49,9 @@ int main(void)
 
     int normals, bosses;
     dks_wave_size(1, 5, &normals, &bosses);
-    CHECK(normals == 3 && bosses == 0, "wave 1: three enemies");
+    CHECK(normals == 1 && bosses == 0, "wave 1: one enemy (a gentle start)");
+    dks_wave_size(2, 5, &normals, &bosses);
+    CHECK(normals == 2, "wave 2: two");
     int last = 0, grows = 1;
     for (int w = 1; w <= 30; w++) {
         dks_wave_size(w, 5, &normals, &bosses);
@@ -58,6 +60,11 @@ int main(void)
         if (w % 5)
             last = normals;
         CHECK(normals <= 40, "at most 40");
+        if (w > 1 && w <= 15 && w % 5 && (w - 1) % 5) {
+            int before, b2;
+            dks_wave_size(w - 1, 5, &before, &b2);
+            CHECK(normals - before <= 3, "early waves add a few at most");
+        }
         CHECK((w % 5 == 0) == (bosses > 0), "bosses on every fifth wave only");
     }
     CHECK(grows, "ordinary waves never shrink");
@@ -163,6 +170,18 @@ int main(void)
     CHECK(dks_pick_arena(list, 4, NULL, &rng, DKS_ARENAS_ANY) == 0, "no large one: the largest");
     list[0].wave_flag = list[1].wave_flag = list[3].wave_flag = 0;
     CHECK(dks_pick_arena(list, 4, NULL, &rng, DKS_ARENAS_ANY) == -1, "none with a wave warp");
+
+    /* A co-op run moving on: the other arena whose run flag is on. */
+    {
+        DksArena three[3];
+        memset(three, 0, sizeof three);
+        three[0].coop_flag = 10, three[1].coop_flag = 11, three[2].coop_flag = 0;
+        int on[3] = {0, 1, 1};
+        CHECK(dks_moved_arena(three, on, 3, 0) == 1, "the arena whose run flag came on");
+        int none[3] = {0, -1, 1};
+        CHECK(dks_moved_arena(three, none, 3, 0) == -1, "no co-op arena on (unread, or no roster): the run ended");
+        CHECK(DKS_WAVE_CONTINUE_FLAG == 1039294113u, "the continue flag as the porter numbers it (WaveRosters.ContinueRun)");
+    }
 
     /* Elden Ring boss rooms (Porter ErBossArenas.WaveListLines). */
     {
