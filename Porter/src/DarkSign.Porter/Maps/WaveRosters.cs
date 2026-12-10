@@ -63,6 +63,14 @@ public static class WaveRosters
     public const uint StartWave = RunEvents.FlagBlock + 4111;
     /// <summary>The test menu's Ready (vendor window or F1): begins the wave without the ready circle.</summary>
     public const uint ReadyRequest = RunEvents.FlagBlock + 4112;
+    /// <summary>On while a run moves to its next arena (Devin 2026-12-10: "every 5 waves have it take you to another
+    /// arena"): the next arena's warp keeps the wave count instead of clearing it.</summary>
+    public const uint ContinueRun = RunEvents.FlagBlock + 4113;
+    /// <summary>Waves fought in the current arena, a 3-bit event value (flags 4130-4132), cleared by every wave warp.</summary>
+    public const uint ArenaWaves = RunEvents.FlagBlock + 4130;
+    public const int ArenaWaveBits = 3;
+    /// <summary>A run moves on after this many waves in one arena.</summary>
+    public const int MoveEvery = 5;
 
     public static uint FlowEventId(int index) => RunEvents.FlagBlock + 3200 + (uint)index;
     public static bool IsFlowEvent(long id) => id >= RunEvents.FlagBlock + 3200 && id < RunEvents.FlagBlock + 3200 + BossArenas.MaxFights;
@@ -93,15 +101,56 @@ public static class WaveRosters
         _ => (1f, 1f),
     };
 
-    /// <summary>How many ordinary enemies wave w (1-based) holds at a difficulty, at most <see cref="Regular"/>:
-    /// Easy 2 + w/2 + w²/20, Normal 2 + w + w²/12, Hard 3 + w + w²/8, Nightmare 4 + 2w + w²/6.</summary>
+    /// <summary>How many ordinary enemies wave w (1-based) holds at a difficulty, at most <see cref="Regular"/>. A gentle
+    /// ramp (Devin 2026-12-10: "the first wave spawned is crazy hard, it needs to ramp gradually adding units"): Easy
+    /// 1 + w/3 + w²/40, Normal 1 + w/2 + w²/24 (1, 2, 2, 3, 4, 5, 6, 7 ...), Hard 2 + w/2 + w²/16, Nightmare 2 + w + w²/10.</summary>
     public static int WaveSize(int wave, Difficulty d = Difficulty.Normal) => Math.Min(Regular, d switch
     {
-        Difficulty.Easy => 2 + wave / 2 + wave * wave / 20,
-        Difficulty.Hard => 3 + wave + wave * wave / 8,
-        Difficulty.Nightmare => 4 + 2 * wave + wave * wave / 6,
-        _ => 2 + wave + wave * wave / 12,
+        Difficulty.Easy => 1 + wave / 3 + wave * wave / 40,
+        Difficulty.Hard => 2 + wave / 2 + wave * wave / 16,
+        Difficulty.Nightmare => 2 + wave + wave * wave / 10,
+        _ => 1 + wave / 2 + wave * wave / 24,
     });
+
+    // ---- Toughness by wave (Devin 2026-12-10: "increasing their difficulty"): stacked SpEffects on the roster group at
+    // each fight. Early waves soften the enemies (they take more damage, deal less), wave 10-14 is the game's own, later
+    // waves harden them. Each step is its own SpEffect, on while the wave is at most (or at least) its bound, so the
+    // product of those on is the wave's total; they multiply with the difficulty's.
+    /// <summary>(last wave, total rates) of the softening steps, highest bound first, and (first wave, total rates) of the hardening ones, lowest first.</summary>
+    public static readonly (int Wave, float Taken, float Dealt)[] SoftSteps = [(9, 1.2f, 0.8f), (6, 1.45f, 0.6f), (3, 1.8f, 0.45f)];
+    public static readonly (int Wave, float Taken, float Dealt)[] HardSteps = [(15, 0.85f, 1.15f), (20, 0.7f, 1.3f), (30, 0.55f, 1.5f)];
+    public const int FirstToughnessEffect = 39_294_130;
+    /// <summary>Step i's SpEffect: softening 0-2, hardening 3-5.</summary>
+    public static int ToughnessEffect(int step) => FirstToughnessEffect + step;
+
+    /// <summary>The rates of each step's own SpEffect (the ratio to the step before), so the ones on multiply to the totals.</summary>
+    public static IEnumerable<(int Effect, float Taken, float Dealt, string Name)> ToughnessRows()
+    {
+        (float T, float D) before = (1, 1);
+        for (int i = 0; i < SoftSteps.Length; i++)
+        {
+            var (w, t, d) = SoftSteps[i];
+            yield return (ToughnessEffect(i), t / before.T, d / before.D, $"waves up to {w}");
+            before = (t, d);
+        }
+        before = (1, 1);
+        for (int i = 0; i < HardSteps.Length; i++)
+        {
+            var (w, t, d) = HardSteps[i];
+            yield return (ToughnessEffect(SoftSteps.Length + i), t / before.T, d / before.D, $"waves from {w}");
+            before = (t, d);
+        }
+    }
+
+    /// <summary>The total (taken, dealt) rates at wave w (for the docs and checks).</summary>
+    public static (float Taken, float Dealt) Toughness(int wave)
+    {
+        var soft = SoftSteps.LastOrDefault(s => wave <= s.Wave);
+        if (soft.Wave > 0)
+            return (soft.Taken, soft.Dealt);
+        var hard = HardSteps.LastOrDefault(s => wave >= s.Wave);
+        return hard.Wave > 0 ? (hard.Taken, hard.Dealt) : (1f, 1f);
+    }
 
     /// <summary>A boss wave every N waves: Easy and Normal 5, Hard 4, Nightmare 3.</summary>
     public static int BossEveryAt(Difficulty d) => d switch { Difficulty.Hard => 4, Difficulty.Nightmare => 3, _ => BossEvery };
@@ -131,16 +180,14 @@ public static class WaveRosters
     public static string AddDifficultyEffects(PARAM spEffect)
     {
         var made = new List<string>();
-        foreach (var d in Difficulties)
+        var rows = Difficulties.Where(d => DifficultyEffect(d) > 0).Select(d => (Id: DifficultyEffect(d), Name: d.ToString(), Rates: DifficultyRates(d)))
+            .Concat(ToughnessRows().Select(t => (Id: t.Effect, Name: t.Name, Rates: (t.Taken, t.Dealt))));
+        foreach (var (id, label, (taken, dealt)) in rows)
         {
-            int id = DifficultyEffect(d);
-            if (id == 0)
-                continue;
             if (spEffect[id] is { } old && !(old.Name ?? "").StartsWith("[Wave survival]", StringComparison.Ordinal))
                 throw new InvalidDataException($"SpEffectParam already has a row {id} ({old.Name})");
             spEffect.Rows.RemoveAll(r => r.ID == id);
-            var row = new PARAM.Row(id, $"[Wave survival] {d}", spEffect.AppliedParamdef);
-            var (taken, dealt) = DifficultyRates(d);
+            var row = new PARAM.Row(id, $"[Wave survival] {label}", spEffect.AppliedParamdef);
             void Set(string field, object value)
             {
                 var cell = row.Cells.FirstOrDefault(c => c.Def.InternalName == field) ?? throw new InvalidDataException($"SpEffectParam has no field {field}");
@@ -155,7 +202,7 @@ public static class WaveRosters
                 Set($"atkPlayerDmgCorrectRate_{kind}", dealt);
             }
             spEffect.Rows.Add(row);
-            made.Add($"{d} {id} (takes x{taken}, deals x{dealt})");
+            made.Add($"{label} {id} (takes x{taken:0.###}, deals x{dealt:0.###})");
         }
         spEffect.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         return "wave survival difficulty SpEffects: " + string.Join(", ", made);
@@ -281,6 +328,9 @@ public static class WaveRosters
             taken.Add(entity);
             var c = (MSBE.Part.Enemy)boss.DeepCopy();
             int local = (int)(entity % 10_000);
+            // A kind from another map (the other game's): the layout lists its model so the map loads it.
+            if (!msb.Models.Enemies.Any(m => string.Equals(m.Name, kind.ModelName, StringComparison.OrdinalIgnoreCase)))
+                msb.Models.Enemies.Add(new MSBE.Model.Enemy { Name = kind.ModelName, SibPath = "" });
             c.ModelName = kind.ModelName;
             c.Name = $"{kind.ModelName}_{local:D4}";
             c.InstanceID = local;
@@ -354,17 +404,22 @@ public static class WaveRosters
     private static EMEVD.Instruction SetFlag(uint flag, byte state) => Make(2003, 66, FlagType, flag, state);
     private static EMEVD.Instruction SetNetworkFlag(uint flag, byte state) => Make(2003, 69, FlagType, flag, state);
     private static EMEVD.Instruction Enable(uint entity, byte state) => Make(2004, 5, entity, state);
-    private const byte Equal = 0, Greater = 2, GreaterOrEqual = 4;
+    private const byte Equal = 0, Greater = 2, GreaterOrEqual = 4, LessOrEqual = 5;
 
     /// <summary>The flow event of one arena (see the class summary). <paramref name="index"/> is the arena's index.</summary>
-    public static EMEVD.Event FlowEvent(int index, MapId m, Roster r) => FlowEvent(FlowEventId(index), ActiveFlag(index), m, r);
+    public static EMEVD.Event FlowEvent(int index, MapId m, Roster r, uint nextRequest = 0) => FlowEvent(FlowEventId(index), ActiveFlag(index), m, r, nextRequest);
 
     /// <summary>The flow event under any event ID and run flag (DS3 arenas' or Elden Ring's).</summary>
-    public static EMEVD.Event FlowEvent(uint eventId, uint activeFlag, MapId m, Roster r)
+    /// <remarks><paramref name="nextRequest"/>: the next arena's wave warp request flag (0: the run stays here). After
+    /// every <see cref="MoveEvery"/>-th wave in this arena every player's game turns it on (network-connected), so the
+    /// whole session warps on together, the wave count kept.</remarks>
+    public static EMEVD.Event FlowEvent(uint eventId, uint activeFlag, MapId m, Roster r, uint nextRequest = 0)
     {
         var e = new EMEVD.Event(eventId, EMEVD.Event.RestBehaviorType.Default);
         var ins = e.Instructions;
-        ins.Add(Make(1003, 2, (byte)0, Off, FlagType, activeFlag));                                               // END IF not this arena's run
+        // WAIT for this arena's run (never END: an ended event doesn't run again, and a later run, or a run moving back
+        // here, needs it; every exit below restarts to this wait).
+        ins.Add(Make(1003, 0, On, FlagType, activeFlag));
         ins.Add(Make(3, 30, (sbyte)0, (byte)m.Area, (byte)m.Block, (byte)m.Region, (byte)m.Index));              // IF the map is loaded
         ins.Add(Make(3, 8, (sbyte)0, On, (sbyte)m.Area, (sbyte)m.Block, (sbyte)m.Region, (sbyte)m.Index));        // and the player is in it
         ins.Add(Make(1001, 0, 1f));
@@ -387,10 +442,11 @@ public static class WaveRosters
             Make(3, 0, (sbyte)-1, On, FlagType, StartWave),                            // or another player's game began the wave
             Make(3, 0, (sbyte)-1, Off, FlagType, activeFlag),                   // or the run was ended (the test menu, a death)
             Make(0, 0, (sbyte)0, On, (sbyte)-1),
-            Make(1003, 2, (byte)0, Off, FlagType, activeFlag),                  // END IF ended
+            Make(1003, 2, (byte)1, Off, FlagType, activeFlag),                  // RESTART IF ended (back to the wait)
             SetNetworkFlag(StartWave, On),
             SetFlag(ReadyRequest, Off),
             Make(2003, 31, WaveValue, (uint)WaveBits, 255u),                           // Increment Event Value
+            Make(2003, 31, ArenaWaves, (uint)ArenaWaveBits, 7u),                       // and the waves fought here
             SetFlag(Fighting, On),
             Make(2004, 47),                                                            // Bonfire-like Recovery
             Make(1001, 0, 1f),
@@ -434,6 +490,20 @@ public static class WaveRosters
                 ins.Add(Make(1003, 1, (byte)block.Count, Off, FlagType, DifficultyFlag(d))); // SKIP unless this difficulty
             ins.AddRange(block);
         }
+        // Toughness by wave: the softening steps whose bound the wave is at most (group 2 gathers "wave <= bound" from
+        // the highest bound down, so it holds exactly when this step's does), the hardening ones it is at least (group 3).
+        for (int i = 0; i < SoftSteps.Length; i++)
+        {
+            ins.Add(Make(3, 12, (sbyte)2, WaveValue, (byte)WaveBits, LessOrEqual, (uint)SoftSteps[i].Wave));
+            ins.Add(Make(1000, 1, (byte)1, Off, (sbyte)2));
+            ins.Add(Make(2004, 8, r.Group, ToughnessEffect(i)));
+        }
+        for (int i = 0; i < HardSteps.Length; i++)
+        {
+            ins.Add(Make(3, 12, (sbyte)3, WaveValue, (byte)WaveBits, GreaterOrEqual, (uint)HardSteps[i].Wave));
+            ins.Add(Make(1000, 1, (byte)1, Off, (sbyte)3));
+            ins.Add(Make(2004, 8, r.Group, ToughnessEffect(SoftSteps.Length + i)));
+        }
         ins.Add(Make(1001, 0, 1f));
         ins.Add(Make(0, 0, Over, On, AllDead));                                        // every slot switched on is dead
         ins.Add(Make(1, 0, Over, FightLimitSeconds));                                  // or the fight ran out of time (one stuck)
@@ -442,10 +512,19 @@ public static class WaveRosters
         ins.Add(Make(1003, 1, (byte)3, On, FlagType, activeFlag));             // ended: the roster off, no fight, end
         ins.Add(Enable(r.Group, Off));
         ins.Add(SetFlag(Fighting, Off));
-        ins.Add(Make(1000, 4, (byte)0));
+        ins.Add(Make(1000, 4, (byte)1));
         ins.Add(SetFlag(Fighting, Off));
         ins.Add(SetNetworkFlag(StartWave, Off));
         ins.Add(Make(1001, 0, 2f));
+        if (nextRequest > 0)
+        {
+            // Every MoveEvery-th wave here: on to the next arena (its warp keeps the count), for every player at once.
+            ins.Add(Make(3, 12, (sbyte)4, ArenaWaves, (byte)ArenaWaveBits, GreaterOrEqual, (uint)MoveEvery));
+            ins.Add(Make(1000, 1, (byte)3, Off, (sbyte)4));
+            ins.Add(SetFlag(ContinueRun, On));
+            ins.Add(SetNetworkFlag(nextRequest, On));
+            ins.Add(Make(1000, 4, (byte)1));                                           // the next arena's warp takes over; this one waits
+        }
         ins.Add(Make(1000, 4, (byte)1));
         return e;
     }
@@ -479,7 +558,10 @@ public static class WaveRosters
     [
         .. AllOff(),
         SetFlag(activeFlag, On),
+        Make(1003, 1, (byte)1, On, FlagType, ContinueRun),                             // SKIP the clear when the run moves on
         Make(2003, 32, WaveValue, (uint)WaveBits),                                     // Clear Event Value
+        SetFlag(ContinueRun, Off),
+        Make(2003, 32, ArenaWaves, (uint)ArenaWaveBits),
         SetFlag(Fighting, Off),
         SetFlag(ReadyRequest, Off),
         SetNetworkFlag(StartWave, Off),
@@ -528,6 +610,126 @@ public static class WaveRosters
         if (pick.Count <= MaxKinds)
             return pick;
         return Enumerable.Range(0, MaxKinds).Select(i => pick[(int)Math.Round(i * (pick.Count - 1) / (double)(MaxKinds - 1))]).ToList();
+    }
+
+    /// <summary>
+    /// Switches the map's roster groups off in the map script's constructor (event 0), which runs as the map loads,
+    /// before its characters wake. Without it every roster character, bosses included, stood awake from the load (and
+    /// again after each wave's area reload) until the flow event's first check a second later, or for good if the
+    /// flow event had stopped (a likely cause of Devin's "the first wave spawned is crazy hard", 2026-12-10). The flow
+    /// event switches each wave's slots on. Lines of an earlier build are replaced. Returns the lines written.
+    /// </summary>
+    public static int KeepOffAtLoad(EMEVD script, uint entityBase, IEnumerable<uint> groups)
+    {
+        var constructor = script.Events.FirstOrDefault(e => e.ID == 0);
+        if (constructor is null)
+        {
+            constructor = new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default);
+            script.Events.Insert(0, constructor);
+        }
+        bool Ours(EMEVD.Instruction i) => i.Bank == 2004 && i.ID == 5 && i.ArgData.Length >= 5 && i.ArgData[4] == 0
+            && BitConverter.ToUInt32(i.ArgData, 0) is var id && id >= entityBase + FirstGroupLocal && id < entityBase + FirstGroupLocal + MaxPerMap;
+        // Only lines past the constructor's parameters' targets are touched (a constructor has no parameters in practice).
+        if (constructor.Parameters.Count > 0)
+            return 0;
+        constructor.Instructions.RemoveAll(Ours);
+        int n = 0;
+        foreach (var g in groups.Distinct())
+        {
+            constructor.Instructions.Add(Enable(g, Off));
+            n++;
+        }
+        return n;
+    }
+
+    // ---- Mixing games (Devin 2026-12-10: "mixing ds3 and elden ring units"; "bosses that can spawn are size dependant
+    // on the arena"). The DS3 map port registers each map's ordinary kinds and arena bosses (with their arena's radius)
+    // as it places them; Elden Ring's rooms take from it, and from each other's bosses.
+    public sealed record PoolBoss(MSBE.Part.Enemy Part, float HomeRadius, string Name, bool Ds3);
+
+    public sealed record MixPool(IReadOnlyList<MSBE.Part.Enemy> Kinds, IReadOnlyList<PoolBoss> Bosses)
+    {
+        private static readonly object Lock = new();
+        private static readonly List<MSBE.Part.Enemy> Ds3Kinds = [];
+        private static readonly List<PoolBoss> Ds3Bosses = [];
+
+        /// <summary>Forgets what an earlier port registered (port-maps start).</summary>
+        public static void Clear()
+        {
+            lock (Lock)
+            {
+                Ds3Kinds.Clear();
+                Ds3Bosses.Clear();
+            }
+        }
+
+        /// <summary>A DS3 map's ordinary kinds and arena bosses (parts copied: the layout goes on changing).</summary>
+        public static void Register(IEnumerable<MSBE.Part.Enemy> kinds, IEnumerable<(MSBE.Part.Enemy Part, float Radius, string Name)> bosses)
+        {
+            lock (Lock)
+            {
+                foreach (var k in kinds)
+                    if (!Ds3Kinds.Any(x => SameKind(x, k)))
+                        Ds3Kinds.Add((MSBE.Part.Enemy)k.DeepCopy());
+                foreach (var (part, radius, name) in bosses)
+                    if (!Ds3Bosses.Any(b => SameKind(b.Part, part)))
+                        Ds3Bosses.Add(new PoolBoss((MSBE.Part.Enemy)part.DeepCopy(), radius, name, true));
+            }
+        }
+
+        /// <summary>The registered DS3 kinds and bosses, with <paramref name="more"/> bosses (Elden Ring's rooms).</summary>
+        public static MixPool Snapshot(IEnumerable<PoolBoss> more)
+        {
+            lock (Lock)
+                return new MixPool([.. Ds3Kinds], [.. Ds3Bosses, .. more.Where(b => !Ds3Bosses.Any(d => SameKind(d.Part, b.Part)))]);
+        }
+    }
+
+    private static bool SameKind(MSBE.Part.Enemy a, MSBE.Part.Enemy b) =>
+        string.Equals(a.ModelName, b.ModelName, StringComparison.OrdinalIgnoreCase) && a.NPCParamID == b.NPCParamID && a.ThinkParamID == b.ThinkParamID;
+
+    /// <summary>Up to <paramref name="count"/> parts spread evenly over a list sorted weakest first.</summary>
+    private static List<MSBE.Part.Enemy> Spread(IReadOnlyList<MSBE.Part.Enemy> sorted, int count) =>
+        sorted.Count <= count ? [.. sorted]
+            : count <= 0 ? []
+            : count == 1 ? [sorted[0]]
+            : Enumerable.Range(0, count).Select(i => sorted[(int)Math.Round(i * (sorted.Count - 1) / (double)(count - 1))]).Distinct().ToList();
+
+    /// <summary>
+    /// The roster's kinds from two games: half (<see cref="MaxKinds"/>/2) spread over each one's HP, the rest from
+    /// whichever has more, then weakest first, so the first waves meet the weakest of both and the strong come later.
+    /// A kind without an HP (row unread) sorts by its place in its own list.
+    /// </summary>
+    public static List<MSBE.Part.Enemy> Mix(IReadOnlyList<MSBE.Part.Enemy> own, IReadOnlyList<MSBE.Part.Enemy> other, Func<int, float> hpOf)
+    {
+        var a = own.OrderBy(k => hpOf(k.NPCParamID)).ToList();
+        var b = other.Where(k => !own.Any(o => SameKind(o, k)) && hpOf(k.NPCParamID) > 0).OrderBy(k => hpOf(k.NPCParamID))
+            .ThenBy(k => k.ModelName, StringComparer.Ordinal).ToList();
+        int fromA = Math.Min(a.Count, Math.Max(MaxKinds / 2, MaxKinds - b.Count));
+        int fromB = Math.Min(b.Count, MaxKinds - fromA);
+        return Spread(a, fromA).Concat(Spread(b, fromB)).OrderBy(k => hpOf(k.NPCParamID)).ToList();
+    }
+
+    /// <summary>
+    /// Bosses for a room of <paramref name="radius"/>: only those whose own arena is no larger (with 1 m to spare),
+    /// not the room's own model, one of each game first when both fit; picked by the room's name so rooms differ.
+    /// </summary>
+    public static List<MSBE.Part.Enemy> FittingBosses(IReadOnlyList<PoolBoss> pool, float radius, string ownModel, string roomName, int count)
+    {
+        var fit = pool.Where(b => b.HomeRadius <= radius + 1f && !string.Equals(b.Part.ModelName, ownModel, StringComparison.OrdinalIgnoreCase))
+            .DistinctBy(b => (b.Part.ModelName, b.Part.NPCParamID)).OrderBy(b => b.Name, StringComparer.Ordinal).ThenBy(b => b.Part.NPCParamID).ToList();
+        int seed = (int)(roomName.Aggregate(17u, (h, c) => h * 31 + c) % 9973);
+        var picks = new List<MSBE.Part.Enemy>();
+        foreach (var side in new[] { true, false })
+        {
+            var of = fit.Where(b => b.Ds3 == side).ToList();
+            if (of.Count > 0 && picks.Count < count)
+                picks.Add(of[seed % of.Count].Part);
+        }
+        for (int i = 0; picks.Count < count && i < fit.Count; i++)
+            if (!picks.Contains(fit[(seed + i) % fit.Count].Part))
+                picks.Add(fit[(seed + i) % fit.Count].Part);
+        return picks;
     }
 
     /// <summary>Removes an earlier build's roster, ready circles and wave points from a layout (Elden Ring maps are re-read from the mod's copy).</summary>

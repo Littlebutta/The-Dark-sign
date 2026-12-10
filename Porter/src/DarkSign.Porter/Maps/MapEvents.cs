@@ -180,7 +180,7 @@ public static class MapEvents
     /// <param name="cutscenes">DS3 cutscene ID -> Elden Ring ID of each cutscene the cutscene port converted (<see cref="CutscenePort"/>); null or empty: none.</param>
     public static string Port(PorterContext ctx, GameArchives ds3, GameArchives er, IReadOnlyList<MapSlots.Slot> slots,
         IReadOnlyDictionary<int, int>? cutscenes = null, Action<Dictionary<int, SortedSet<uint>>>? playedFlags = null,
-        MapMusic.Plan? music = null)
+        MapMusic.Plan? music = null, Func<MapId, IReadOnlyList<uint>>? rosterGroups = null)
     {
         Func<long, long?>? playable = cutscenes is { Count: > 0 } c ? id => c.TryGetValue((int)Math.Min(id, int.MaxValue), out var n) ? n : null : null;
         var ds3Defs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common")));
@@ -369,9 +369,17 @@ public static class MapEvents
             File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts("/event/common.emevd.dcx")), DCX.Compress(k.Common.Write(), k.Compression));
             kitNote = k.Note;
         }
+        int rosterLines = 0;
         foreach (var slot in slots)
             if (result.Scripts.TryGetValue(slot.Er, out var script))
+            {
+                // Wave survival's rosters off from the load (WaveRosters.KeepOffAtLoad).
+                if (rosterGroups?.Invoke(slot.Er) is { Count: > 0 } groups)
+                    rosterLines += WaveRosters.KeepOffAtLoad(script, (uint)slot.Er.EntityBase, groups);
                 File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(ScriptPath(slot.Er))), DCX.Compress(script.Write(), Template(slot).Compression));
+            }
+        if (rosterLines > 0)
+            kitNote = (kitNote is null ? "" : kitNote + "; ") + $"wave rosters switched off at load in the map scripts ({rosterLines} groups)";
         File.WriteAllBytes(modCommon, DCX.Compress(result.CommonFunc.Write(), commonCompression));
         // What keeps each cutscene from playing again, for the F1 menu's "Clear played cutscenes".
         var played = CutsceneFlags.Played(erDefs, result.Scripts.Values.Append(result.CommonFunc), CutsceneMenu.IsMenuEvent);

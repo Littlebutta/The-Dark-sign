@@ -74,6 +74,10 @@ public static class ErBossArenas
         public uint WavePoint { get; init; }
         public float Radius { get; init; }
         public WaveRosters.Roster? Roster { get; init; }
+        /// <summary>A copy of the boss's part (for other rooms' boss waves) and its model.</summary>
+        public MSBE.Part.Enemy? BossPart { get; init; }
+        /// <summary>The wave room the run moves on to after <see cref="WaveRosters.MoveEvery"/> waves here (-1: stays).</summary>
+        public int NextWave { get; init; } = -1;
         /// <summary>The wave number among the Elden Ring arenas with a wave point (-1: none).</summary>
         public int WaveIndex { get; init; } = -1;
     }
@@ -229,9 +233,7 @@ public static class ErBossArenas
         var fightList = fights.ToList();
         var bossParts = fightList.SelectMany(f => Members(msb, f.Boss)).Select(e => e.EntityID).Where(id => id > 0)
             .Concat(fightList.Select(f => f.Boss)).ToHashSet();
-        var kinds = waves is null ? [] : WaveRosters.ErKinds(msb, bossParts, waves.HpOf, waves.TeamOf);
-        var graces = msb.Parts.Assets.Where(a => IsGraceModel(a.ModelName ?? "")).Select(a => a.Position).ToList();
-        int waveNumber = 0, rosterNumber = 0;
+        int waveNumber = 0;
         var taken = new HashSet<uint>(msb.Parts.GetEntries().Select(p => p.EntityID).Concat(msb.Regions.GetEntries().Select(r => (uint)r.EntityID)));
         var names = new HashSet<string>(msb.Parts.GetEntries().Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
         var template = msb.Parts.Players.FirstOrDefault();
@@ -278,7 +280,6 @@ public static class ErBossArenas
             // be there during this time").
             float radius = Radius(members[0].Position, point);
             uint wavePoint = 0;
-            WaveRosters.Roster? roster = null;
             if (waves is not null && radius >= WaveRosters.MinErRadius)
             {
                 for (; waveNumber < 30 && wavePoint == 0; waveNumber++)
@@ -298,21 +299,80 @@ public static class ErBossArenas
                     wp.Position = members[0].Position + new Vector3(0, AboveFloor, 0);
                     wp.Rotation = new Vector3(0, BossArenas.FacingYaw(members[0].Position, point) ?? 0, 0);
                     msb.Parts.Players.Add(wp);
-                    var rosterNotes = new List<string>();
-                    roster = WaveRosters.Place(msb, entityBase, members[0], members[0].Position, point, radius, kinds, [members[0]], graces,
-                        taken, ref rosterNumber, rosterNotes);
-                    notes.AddRange(rosterNotes.Select(n => $"{map}: {n}"));
                 }
                 else
                     notes.Add($"{map}: {label}: no free wave point number in {BossArenas.FirstWavePointNumber}-{BossArenas.FirstWavePointNumber + 29}");
             }
             else if (waves is not null)
                 notes.Add($"{map}: {label}: room {radius:0.#} m across to the fog, under {WaveRosters.MinErRadius} m: no wave survival here");
-            arenas.Add(new Arena(map, label, f.Defeated, entity) { Point = point, Boss = f.Boss, WavePoint = wavePoint, Radius = radius, Roster = roster });
+            arenas.Add(new Arena(map, label, f.Defeated, entity)
+                { Point = point, Boss = f.Boss, WavePoint = wavePoint, Radius = radius, BossPart = (MSBE.Part.Enemy)members[0].DeepCopy() });
             notes.Add($"{map}: {label}: defeated flag {f.Defeated}, boss {f.Boss} at {members[0].Position.X:0.#} {members[0].Position.Y:0.#} {members[0].Position.Z:0.#}, "
                       + $"fog {fog.Name} ({fog.ModelName}) at {fog.Position.X:0.#} {fog.Position.Y:0.#} {fog.Position.Z:0.#}; lands at {point.X:0.#} {point.Y:0.#} {point.Z:0.#} (entity {entity})");
         }
         return arenas;
+    }
+
+    /// <summary>
+    /// Places the co-op roster of each wave room of one map (after <see cref="Place"/>): ordinary kinds from the map's
+    /// own enemies mixed with Dark Souls III ones from <paramref name="pool"/> (Devin 2026-12-10: "mixing ds3 and elden
+    /// ring units"), weakest first; boss slots the room's own boss and others from the pool that fit the room: a boss
+    /// comes only to a room at least as large as its own arena ("bosses that can spawn are size dependant on the arena
+    /// to make sure we dont have things like dark eater midir spawning in a smaller room"). Returns the arenas with
+    /// their rosters.
+    /// </summary>
+    public static List<Arena> PlaceRosters(MSBE msb, MapId map, IReadOnlyList<Arena> arenas, ErNpc waves, WaveRosters.MixPool? pool, List<string> notes)
+    {
+        uint entityBase = EntityBase(map);
+        var bossIds = arenas.SelectMany(a => Members(msb, a.Boss)).Select(e => e.EntityID).Where(id => id > 0).Concat(arenas.Select(a => a.Boss)).ToHashSet();
+        var own = WaveRosters.ErKinds(msb, bossIds, waves.HpOf, waves.TeamOf);
+        var kinds = WaveRosters.Mix(own, pool?.Kinds ?? [], waves.HpOf);
+        if (pool is { Kinds.Count: > 0 })
+            notes.Add($"{map}: roster kinds {string.Join(", ", kinds.Select(k => $"{k.ModelName}/{k.NPCParamID}{(own.Contains(k) ? "" : " (DS3)")}"))}");
+        var graces = msb.Parts.Assets.Where(a => IsGraceModel(a.ModelName ?? "")).Select(a => a.Position).ToList();
+        var taken = new HashSet<uint>(msb.Parts.GetEntries().Select(p => p.EntityID).Concat(msb.Regions.GetEntries().Select(r => (uint)r.EntityID)));
+        int rosterNumber = 0;
+        var result = new List<Arena>();
+        foreach (var a in arenas)
+        {
+            var boss = Members(msb, a.Boss).FirstOrDefault();
+            if (a.WavePoint == 0 || boss is null)
+            {
+                result.Add(a);
+                continue;
+            }
+            var bosses = new List<MSBE.Part.Enemy> { boss };
+            bosses.AddRange(WaveRosters.FittingBosses(pool?.Bosses ?? [], a.Radius, boss.ModelName, a.Name, WaveRosters.Bosses - 1));
+            var rosterNotes = new List<string>();
+            var roster = WaveRosters.Place(msb, entityBase, boss, boss.Position, a.Point, a.Radius, kinds, bosses, graces, taken, ref rosterNumber, rosterNotes);
+            notes.AddRange(rosterNotes.Select(n => $"{map}: {n}"));
+            result.Add(a with { Roster = roster });
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Links the wave rooms with rosters into a ring the run moves around (Devin 2026-12-10: "every 5 waves have it
+    /// take you to another arena"), in a fixed shuffled order (a hash of each room's name) so neighbours are seldom
+    /// the same map. Fewer than two rooms: no moves.
+    /// </summary>
+    public static void AddRing(List<Arena> arenas)
+    {
+        static uint Hash(string text)
+        {
+            uint h = 2166136261;
+            foreach (var c in text)
+                h = (h ^ c) * 16777619;
+            return h;
+        }
+        var ring = arenas.Where(a => a.WaveIndex >= 0 && a.Roster is not null).OrderBy(a => Hash($"{a.Map} {a.Name}")).ThenBy(a => a.Index).ToList();
+        for (int i = 0; i < arenas.Count; i++)
+            if (arenas[i].NextWave >= 0)
+                arenas[i] = arenas[i] with { NextWave = -1 };
+        if (ring.Count < 2)
+            return;
+        for (int i = 0; i < ring.Count; i++)
+            arenas[ring[i].Index] = arenas[ring[i].Index] with { NextWave = ring[(i + 1) % ring.Count].WaveIndex };
     }
 
     // ---- The warp events ----
@@ -398,7 +458,8 @@ public static class ErBossArenas
 
         if (a.Roster is not null)
         {
-            var flow = WaveRosters.FlowEvent(WaveRosters.ErFlowEventId(k), WaveRosters.ErActiveFlag(k), m, a.Roster);
+            var flow = WaveRosters.FlowEvent(WaveRosters.ErFlowEventId(k), WaveRosters.ErActiveFlag(k), m, a.Roster,
+                a.NextWave >= 0 ? WaveRosters.ErRequestFlag(a.NextWave) : 0);
             common.Events.Add(flow);
             constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, (uint)flow.ID, 0u));
         }
@@ -454,6 +515,7 @@ public static class ErBossArenas
         var waves = new ErNpc(id => WaveRosters.HpOf(erNpc, id), id => EnemyPort.TeamOf(erNpc, id));
         var arenas = new List<Arena>();
         var written = new List<string>();
+        var wroteMaps = new List<(MapId Map, string ModMsb, DCX.CompressionInfo Compression)>();
         int maps = 0, scripts = 0;
         foreach (var map in CandidateMaps(er.Contains).Where(m => !skip.Contains(m)))
         {
@@ -494,8 +556,42 @@ public static class ErBossArenas
             Directory.CreateDirectory(Path.GetDirectoryName(modMsb)!);
             File.WriteAllBytes(modMsb, DCX.Compress(msb.Write(), compression));
             written.Add(msbPath);
+            wroteMaps.Add((map, modMsb, compression));
             maps++;
         }
+
+        // Second pass, once every room is known: the rosters, with bosses from every game's rooms that fit (a boss's
+        // own room radius), and the maps' scripts switching the rosters off at load.
+        var pool = WaveRosters.MixPool.Snapshot(arenas.Where(a => a.BossPart is not null)
+            .Select(a => new WaveRosters.PoolBoss(a.BossPart!, a.Radius, a.Name, false)));
+        notes.Add($"wave rosters: {pool.Kinds.Count} Dark Souls III enemy kinds and {pool.Bosses.Count(b => b.Ds3)} DS3 + {pool.Bosses.Count(b => !b.Ds3)} Elden Ring bosses to mix in");
+        foreach (var (map, modMsb, compression) in wroteMaps)
+        {
+            var mine = arenas.Where(a => a.Map == map).ToList();
+            var groups = new List<uint>();
+            if (mine.Any(a => a.WaveIndex >= 0))
+            {
+                var msb = MSBE.Read(DCX.Decompress(File.ReadAllBytes(modMsb)));
+                var withRosters = PlaceRosters(msb, map, mine.Where(a => a.WaveIndex >= 0).ToList(), waves, pool, notes);
+                foreach (var a in withRosters)
+                    arenas[a.Index] = a;
+                groups.AddRange(withRosters.Where(a => a.Roster is not null).Select(a => a.Roster!.Group));
+                File.WriteAllBytes(modMsb, DCX.Compress(msb.Write(), compression));
+            }
+            // The map's rosters stay off from the load until a wave switches them on (WaveRosters.KeepOffAtLoad).
+            var modScript = ctx.ModPath(MapPorter.ModParts(MapEvents.ScriptPath(map)));
+            if (groups.Count > 0 || File.Exists(modScript))
+            {
+                var (vanillaScript, scriptCompression) = er.ReadWithCompression(MapEvents.ScriptPath(map));
+                var own = File.Exists(modScript) ? EMEVD.Read(DCX.Decompress(File.ReadAllBytes(modScript))) : EMEVD.Read(vanillaScript);
+                int lines = WaveRosters.KeepOffAtLoad(own, EntityBase(map), groups);
+                if (groups.Count > 0 && lines == 0)
+                    notes.Add($"{map}: the map script's constructor takes parameters; rosters not switched off at load");
+                File.WriteAllBytes(modScript, DCX.Compress(own.Write(), scriptCompression));
+                written.Add(MapEvents.ScriptPath(map));
+            }
+        }
+        AddRing(arenas);
 
         const string Common = "/event/common.emevd.dcx";
         var modCommon = ctx.ModPath(MapPorter.ModParts(Common));

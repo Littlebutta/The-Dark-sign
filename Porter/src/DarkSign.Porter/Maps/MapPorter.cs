@@ -149,6 +149,7 @@ public static class MapPorter
         var started = DateTime.Now;
         _placedEnemies.Clear();
         _arenas.Clear();
+        WaveRosters.MixPool.Clear();
         _partNames.Clear();
         _coverage.Clear();
         _standInWorld.Clear();
@@ -423,7 +424,8 @@ public static class MapPorter
             });
             Step(report, "map treasure", () => MapTreasure.Apply(ctx, ds3, ported.Select(p => p.Slot),
                 id => _partNames.GetValueOrDefault(id), lot => Ds3Ids.Current?.ItemLot(lot)));
-            Step(report, "events", () => MapEvents.Port(ctx, ds3, er, ported.Select(p => p.Slot).ToList(), cutscenes, f => playedFlags = f, music));
+            Step(report, "events", () => MapEvents.Port(ctx, ds3, er, ported.Select(p => p.Slot).ToList(), cutscenes, f => playedFlags = f, music,
+                er => _arenas.Where(a => a.Er == er && a.Roster is not null).Select(a => a.Roster!.Group).ToList()));
         // DS3's weapon hiding in the player animations the ported scripts play (PlayerSceneWeapons): after port-weapons
         // has written c0000.anibnd (WaitForWeapons above).
         if (ported.Count > 0)
@@ -652,7 +654,7 @@ public static class MapPorter
         // Elden Ring layouts the boss rush's arena step copied into the mod folder (ErBossArenas): written again by the run.
         var erLayouts = Path.Combine(root, ErBossArenas.LayoutsFile);
         if (File.Exists(erLayouts))
-            foreach (var path in File.ReadAllLines(erLayouts).Where(l => l.StartsWith("/map/mapstudio/", StringComparison.Ordinal)))
+            foreach (var path in File.ReadAllLines(erLayouts).Where(l => l.StartsWith("/map/mapstudio/", StringComparison.Ordinal) || l.StartsWith("/event/m", StringComparison.Ordinal)))
                 Delete(Local(path));
         foreach (var file in new[] { MapEvents.FlagFile, "darksign_maps.tsv", BossArenas.ListFile, ErBossArenas.ListFile, ErBossArenas.LayoutsFile, CutsceneMenu.ListFile, BossKits.FileName, "darksign_maps_check.txt", FlagAlloc.ProbeFile, PeopleFlags.ListFile, MapMusic.ListFile, BonfireTravel.ListFile,
                      DarkSign.Randomizer.Data.EnemyTables.PlacedFile, DarkSign.Randomizer.Data.EnemyTables.ErFile })

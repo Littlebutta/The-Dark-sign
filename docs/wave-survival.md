@@ -7,6 +7,36 @@ waves the Fire Keeper and Melina stand in the arena: the Fire Keeper sells Dark 
 ones (Devin, 9 Dec: "ds3 items/equipment only from the firekeeper and vice versa"), and both reforge and level the
 character up. That shop exists only in this mode.
 
+## Ramp, moves and mixing (Devin, 10 Dec)
+
+"the first wave spawned is crazy hard, it needs to ramp gradually adding units and increasing thier difficulty mixing
+ds3 and elden ring units. every 5 waves have it take you to another arena, bosses that can spawn are size dependant on
+the arena".
+
+- **Roster off at load**: the map script's constructor now switches each roster group off as the map loads (and
+  after every wave's area reload). Before, every roster character, the three boss copies included, stood awake from
+  the load until the flow event's first check, and for good if that event had stopped: the likely cause of the hard
+  first wave. The flow event also never ends now (it waits for its run), so a second run or a move back finds it.
+- **Gentle sizes**: wave 1 is one enemy on Normal and each early wave adds one or two (table below). The slots fill
+  weakest kind first.
+- **Toughness by wave**: SpEffects 39294130-135 on the roster group at each fight, multiplying with the difficulty:
+
+| Waves | 1-3 | 4-6 | 7-9 | 10-14 | 15-19 | 20-29 | 30+ |
+|---|---|---|---|---|---|---|---|
+| Damage enemies take | x1.8 | x1.45 | x1.2 | x1 | x0.85 | x0.7 | x0.55 |
+| Damage enemies deal | x0.45 | x0.6 | x0.8 | x1 | x1.15 | x1.3 | x1.5 |
+
+- **Mixed games**: an Elden Ring room's roster takes half its kinds from the map's own enemies and half from the
+  Dark Souls III enemies the map port placed (each spread over HP, then weakest first).
+- **Bosses by size**: boss slots hold the room's own boss and two others (one DS3, one Elden Ring when both fit) whose
+  own arena is no larger than this room (its radius, boss to fog, +1 m). Midir's arena is huge, so he only comes to
+  rooms as large.
+- **Moves**: after every 5 waves in one arena the flow event asks for the next arena's warp with a network-connected
+  flag (every player's game warps together) and sets 1039294113 so that warp keeps the wave count. Waves fought in the
+  arena: 3-bit value 1039294130. The arenas form a fixed shuffled ring (Elden Ring rooms; DS3 arenas in list order).
+  The test menu follows the move, keeps the wave count and gives the room left behind its boss back.
+- Solo (debug-spawn) waves start at 1 enemy too; their boss picks don't follow room size yet.
+
 ## Elden Ring boss rooms (the default for now)
 
 Devin, 9 Dec: "for now have the wave based arena fights start in one of the elden ring larger boss arena's the original
@@ -49,7 +79,7 @@ enemies, and the wave flow runs in an event every player's game runs from the sa
   (a flag set with Set Network-Connected Event Flag, which reaches every player).
 - **Begin**: the wave count (an 8-bit event value, flags 1039294100-107) goes up, Bonfire-like Recovery refills
   everyone, and Trigger Area Reload brings back what the last wave killed (a short loading screen, like resting).
-- **Fight**: ordinary slot k is on from the wave its threshold names (3, 4, 5, 7, 9, 11, 13, 15, then all 16); boss slot
+- **Fight**: ordinary slot k is on from the wave its threshold names (Normal: 1 enemy at wave 1, 2 at waves 2-3, 3, 4, 5, 6, 7 ... all 16 by wave 14); boss slot
   j on every 5th wave from wave 5(j+1), and on every wave past 60. The wave ends when every slot switched on is dead,
   or after 6 minutes (one stuck out of reach).
 - **Flags** (saved range 4000-4999 of the run block): run on per arena 1039294000+i, wave value 1039294100, fighting
@@ -71,7 +101,7 @@ enemies, and the wave flow runs in an event every player's game runs from the sa
 
 | | Easy | Normal | Hard | Nightmare |
 |---|---|---|---|---|
-| Ordinary enemies in wave w (max 16) | 2 + w/2 + w²/20 | 2 + w + w²/12 | 3 + w + w²/8 | 4 + 2w + w²/6 |
+| Ordinary enemies in wave w (max 16) | 1 + w/3 + w²/40 | 1 + w/2 + w²/24 | 2 + w/2 + w²/16 | 2 + w + w²/10 |
 | Boss waves | every 5th | every 5th | every 4th | every 3rd |
 | Damage enemies take from players | x1.4 | x1 | x0.7 | x0.5 |
 | Damage enemies deal to players | x0.7 | x1 | x1.3 | x1.6 |

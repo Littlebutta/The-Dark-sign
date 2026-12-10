@@ -56,7 +56,8 @@ void dks_wave_size(int wave, int boss_every, int *normals, int *bosses)
 {
     if (wave < 1)
         wave = 1;
-    int n = 3 + 2 * (wave - 1) + wave * wave / 10;
+    /* A gentle ramp (Devin 2026-12-10: "the first wave spawned is crazy hard"): 1, 2, 3, 4, 6, 7, 9, 10, 12, 15 ... */
+    int n = 1 + wave * 2 / 3 + wave * wave / 12;
     if (n > 40)
         n = 40;
     int b = 0;
@@ -230,6 +231,14 @@ int dks_arena_game_parse(const char *text)
     if (ieq(text, "ds3"))
         return DKS_ARENAS_DS3;
     return DKS_ARENAS_ANY;
+}
+
+int dks_moved_arena(const DksArena *arenas, const int *flags, int count, int current)
+{
+    for (int i = 0; i < count; i++)
+        if (i != current && arenas[i].coop_flag && flags[i] == 1)
+            return i;
+    return -1;
 }
 
 int dks_arena_restores_boss(const DksArena *a, int beaten)

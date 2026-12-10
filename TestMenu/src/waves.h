@@ -139,6 +139,13 @@ int dks_pick_arena(const DksArena *arenas, int count, const char *wanted, uint32
 /* Whether the run's end puts the room's boss back (an Elden Ring room whose boss wasn't beaten before the run):
    beaten = the "already beaten" flag's value (0/1, -1 unread). */
 int dks_arena_restores_boss(const DksArena *a, int beaten);
+/* Co-op runs move to another arena every few waves (Porter WaveRosters.MoveEvery): the porter's flow event asks for
+   the next arena's warp and sets this flag so that warp keeps the wave count. Off at a new run. */
+#define DKS_WAVE_CONTINUE_FLAG 1039294113u
+#define DKS_WAVE_MOVE_EVERY 5
+/* The arena a co-op run moved to: the one other than "current" whose run flag is on (flags[i] = its coop flag's
+   value, -1 unread), or -1. */
+int dks_moved_arena(const DksArena *arenas, const int *flags, int count, int current);
 
 /* xorshift32; a zero state is replaced by a fixed seed. */
 uint32_t dks_rng_next(uint32_t *state);
