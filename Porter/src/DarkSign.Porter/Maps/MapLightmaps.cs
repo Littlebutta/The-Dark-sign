@@ -50,6 +50,18 @@ public sealed class MapLightmaps
 
     private MapLightmaps(GameArchives ds3) => _ds3 = ds3;
 
+    /// <summary>
+    /// Where DS3 keeps an area's lightmaps: /map/mXX/gi_env_mXX.tpfbhd (every "_gi_..._dol_" texture of the area, the
+    /// per-piece ones and the atlases). Read from Devin's DS3 on 2026-12-20 (Work\loop\tools\gidump): gi_env_m40 holds
+    /// 1176 lightmaps, the area binders m40_0000-0003 none. Until then this looked in the area binders only, so
+    /// <see cref="Find"/> found nothing and the 2026-12-09 build drew DS3's lightmap on 0 meshes of every map.
+    /// </summary>
+    public static IEnumerable<string> LightmapBinders(GameArchives ds3, string areaFolder)
+    {
+        var gi = $"/map/{areaFolder}/gi_env_{areaFolder}.tpfbhd";
+        return ds3.Contains(gi) ? [gi] : [];
+    }
+
     /// <summary>Whether a DS3 texture name is a per-piece lightmap the port can read (not an atlas).</summary>
     public static bool IsPieceLightmap(string name) =>
         name.Contains("_dol_", StringComparison.OrdinalIgnoreCase) && !name.Contains("atlas", StringComparison.OrdinalIgnoreCase);
@@ -72,7 +84,7 @@ public sealed class MapLightmaps
             if (!_areas.TryGetValue(folder, out area!))
             {
                 area = new Dictionary<string, BinderFile>(StringComparer.OrdinalIgnoreCase);
-                foreach (var bhd in MapTextures.AreaBinders(_ds3, folder))
+                foreach (var bhd in LightmapBinders(_ds3, folder))
                     foreach (var f in BXF4.Read(_ds3.Read(bhd), _ds3.Read(bhd[..^3] + "bdt")).Files)
                         if (MapTextures.TextureNameOf(f.Name) is var n && IsPieceLightmap(n))
                             area.TryAdd(n, f);
