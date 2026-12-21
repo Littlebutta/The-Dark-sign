@@ -210,7 +210,7 @@ public static class SoundPort
                     {
                         try
                         {
-                            var pcm = Fsb5.DecodePcm(s);
+                            var pcm = Pcm(s);
                             store[s] = store == loopMedia
                                     ? Media(bank, s.Name, WwiseBank.PcmWem(pcm, s.Channels, s.Rate, LoopPoints(s)), loop: true, taken)
                                     : Media(bank, s.Name, WwiseBank.PcmWem(pcm, s.Channels, s.Rate), loop: false, taken);
@@ -385,6 +385,34 @@ public static class SoundPort
     /// <summary>A media ID for a sample (<see cref="MediaName"/>), not taken in this bank.</summary>
     internal static (uint Id, byte[] Wem) Media(WwiseBank bank, string sample, byte[] wem, bool loop, HashSet<uint>? taken) =>
         (UnusedId(bank, MediaName(sample, wem, loop), taken), wem);
+
+    // The Vorbis setup headers the decoder reads (fsb5-vorbis-setups.bin) and the two decoders' versions, for the
+    // build cache's keys next to the decoder's own code (the "Sound" fingerprint: Fsb5.cs, WwiseBank.cs).
+    private static readonly Lazy<string> DecoderFingerprint = new(() =>
+    {
+        var setups = Path.Combine(AppContext.BaseDirectory, "fsb5-vorbis-setups.bin");
+        return BuildCache.CodeFingerprint("Sound")
+               + ";setups=" + (File.Exists(setups) ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(setups))) : "none")
+               + ";stb=" + typeof(StbVorbisSharp.StbVorbis).Assembly.GetName().Version
+               + ";nvorbis=" + typeof(NVorbis.VorbisReader).Assembly.GetName().Version;
+    });
+
+    /// <summary>
+    /// A DS3 sample decoded to 16-bit PCM (<see cref="Fsb5.DecodePcm"/>), from the build cache when the same sample was
+    /// decoded before. Every enemy's sounds are decoded one bank at a time under one lock (163 s held, 963 s of
+    /// characters waiting in the 12-21 warm build), and the weapon, object, cutscene and music ports decode the same
+    /// samples again every build.
+    /// </summary>
+    internal static short[] Pcm(Fsb5.Sample s)
+    {
+        var bytes = BuildCache.GetOrAdd("pcm", key =>
+        {
+            key.Add(DecoderFingerprint.Value);
+            key.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{s.Channels},{s.Rate},{s.Frames},{s.Codec},{s.SetupCrc}"));
+            key.Add(s.Data);
+        }, () => System.Runtime.InteropServices.MemoryMarshal.AsBytes(Fsb5.DecodePcm(s).AsSpan()).ToArray());
+        return System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(bytes).ToArray();
+    }
 
     internal static uint UnusedId(WwiseBank bank, string name, HashSet<uint>? taken = null)
     {

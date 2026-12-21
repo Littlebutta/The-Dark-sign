@@ -370,7 +370,7 @@ public sealed class ObjectSoundBanks
                 {
                     try
                     {
-                        var pcm = Fsb5.DecodePcm(s);
+                        var pcm = SoundPort.Pcm(s);
                         // No "noise" test (up to 1.0.863 samples with over 0.1% at full scale were left out: a guard
                         // against the old decoder's garbled output that also dropped DS3's loud slams and crashes).
                         if (pcm.Length == 0)

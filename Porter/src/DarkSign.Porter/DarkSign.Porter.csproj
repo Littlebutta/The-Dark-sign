@@ -56,10 +56,11 @@
   <!-- Build cache fingerprints (BuildCache.CodeFingerprint): the SHA-256 of the source files a cached step runs, compiled
        in as assembly metadata, so changing that code gives the step's cache entries new keys and nothing stale is read.
        "Anim" = the animation converter (AnimPort.ConvertTimed and the Havok code it calls); "Texture" = the texture
-       re-encoding (MapTextures.OpaqueNormal, WeaponTextures). -->
+       re-encoding (MapTextures.OpaqueNormal, WeaponTextures); "Sound" = DS3 sample decoding (SoundPort.Pcm). -->
   <ItemGroup>
     <CacheFingerprintAnim Include="Havok\**\*.cs;..\..\third_party\SoulsAssetPipeline-HKX\*.cs" />
     <CacheFingerprintTexture Include="Maps\MapTextures.cs;WeaponTextures.cs" />
+    <CacheFingerprintSound Include="Sounds\Fsb5.cs;Sounds\WwiseBank.cs" />
   </ItemGroup>
   <!-- Each file is hashed as text with its line endings made LF, and named, so a checkout's line endings (Windows
        CRLF, CI's LF) and the order the file system lists the files in never change a fingerprint: only the code does.
@@ -67,10 +68,15 @@
   <Target Name="DarkSignCacheFingerprints" BeforeTargets="GetAssemblyAttributes">
     <ItemGroup>
       <_DsFpAnim Include="@(CacheFingerprintAnim)" Hash="$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#13;&#10;', '&#10;')), 'Sha256'))" />
+      <_DsFpSound Include="@(CacheFingerprintSound)" Hash="$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#13;&#10;', '&#10;')), 'Sha256'))" />
       <_DsFpTexture Include="@(CacheFingerprintTexture)" Hash="$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#13;&#10;', '&#10;')), 'Sha256'))" />
       <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
         <_Parameter1>CacheFingerprint.Anim</_Parameter1>
         <_Parameter2>@(_DsFpAnim->'%(Filename)%(Extension)=%(Hash)', ';')</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>CacheFingerprint.Sound</_Parameter1>
+        <_Parameter2>@(_DsFpSound->'%(Filename)%(Extension)=%(Hash)', ';')</_Parameter2>
       </AssemblyAttribute>
       <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
         <_Parameter1>CacheFingerprint.Texture</_Parameter1>

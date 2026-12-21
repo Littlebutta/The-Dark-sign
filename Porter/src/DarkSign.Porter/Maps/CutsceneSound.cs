@@ -454,7 +454,7 @@ public sealed class CutsceneSound
                 {
                     try
                     {
-                        var pcm = Fsb5.DecodePcm(s);
+                        var pcm = SoundPort.Pcm(s);
                         // Up to 1.0.863 a decode with more than 0.1% of its samples at full scale was left out here
                         // as noise: NVorbis's garbled 8-channel tracks (Fsb5.DecodePcm, now decoded by stb_vorbis).
                         // The test went with the fault: DS3's own loud sounds reach full scale that often too (the
@@ -671,7 +671,7 @@ public sealed class CutsceneSound
                 {
                     try
                     {
-                        var pcm = Fsb5.DecodePcm(s);
+                        var pcm = SoundPort.Pcm(s);
                         if (pcm.Length == 0)
                             continue;
                         var (half, rate) = Halve(pcm, s.Channels, s.Rate);

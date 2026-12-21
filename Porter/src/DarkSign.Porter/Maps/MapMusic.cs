@@ -607,7 +607,7 @@ public static class MapMusic
                     missing.Add(sound);
                     continue;
                 }
-                var decoded = layers.Select(l => (Fsb5.DecodePcm(l.Sample), l.Sample.Channels, l.Sample.Rate)).ToList();
+                var decoded = layers.Select(l => (SoundPort.Pcm(l.Sample), l.Sample.Channels, l.Sample.Rate)).ToList();
                 var (pcm, dropped) = Mix(decoded, layers.Select(l => l.Gain).ToList());
                 var first = layers[0].Sample;
                 int frames = first.Channels > 0 ? pcm.Length / first.Channels : 0;
