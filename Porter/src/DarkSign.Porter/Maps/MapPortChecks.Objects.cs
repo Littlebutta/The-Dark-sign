@@ -433,6 +433,22 @@ public static partial class MapPortChecks
         Expect(aFirst["IronLadder_00_n"].Texture == copyB && bFirst["IronLadder_00_n"].Texture == copyB,
             "a texture two objects carry is the first-named asset's copy, in whatever order the objects convert");
 
+        // The same, where the later-named asset carries the copy with more pixels (Candle_00_a, warm9 vs warm10): that
+        // copy is kept, in either order.
+        var big = (byte[])real.Bytes.Clone();
+        BitConverter.GetBytes(BitConverter.ToUInt32(big, 12) * 2).CopyTo(big, 12);
+        var whole = new TPF.Texture("Candle_00_a", real.Format, real.Flags1, big, TPF.TPFPlatform.PC);
+        var small = new TPF.Texture("Candle_00_a", real.Format, real.Flags1, real.Bytes, TPF.TPFPlatform.PC);
+        var smallFirst = new Dictionary<string, (string From, TPF.Texture Texture)>(StringComparer.OrdinalIgnoreCase);
+        ObjectPort.KeepTextures(smallFirst, "AEG099_100", [new("Candle_00_a", small)]);
+        ObjectPort.KeepTextures(smallFirst, "AEG099_200", [new("Candle_00_a", whole)]);
+        var wholeFirst = new Dictionary<string, (string From, TPF.Texture Texture)>(StringComparer.OrdinalIgnoreCase);
+        ObjectPort.KeepTextures(wholeFirst, "AEG099_200", [new("Candle_00_a", whole)]);
+        ObjectPort.KeepTextures(wholeFirst, "AEG099_100", [new("Candle_00_a", small)]);
+        Expect(ObjectPort.Pixels(real.Bytes) > 0 && ObjectPort.Pixels(big) == 2 * ObjectPort.Pixels(real.Bytes)
+               && smallFirst["Candle_00_a"].Texture == whole && wholeFirst["Candle_00_a"].Texture == whole,
+            "of two copies of one texture, the one with more pixels is kept, whichever asset is named first");
+
         var collision = BND4.Read(ObjectPort.CollisionBinder("AEG920_007", [1, 2, 3], new BND4 { Version = "07D7R6" }, Binder.FileFlags.Flag1).Write()).Files.Single();
         Expect(collision.ID == 300 && collision.Name == @"N:\GR\data\INTERROOT_win64\asset\aeg\AEG920\AEG920_007\hkx_L\AEG920_007_L.hkx", $"the collision entry: {collision.ID} {collision.Name}");
 

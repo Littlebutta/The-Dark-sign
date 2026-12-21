@@ -1357,15 +1357,35 @@ public sealed class ObjectPort
     /// Adds one converted object's textures to <paramref name="table"/>. Objects convert side by side, and two of them
     /// can carry a texture of the same name with different bytes: kept first come, the copy the maps got changed from
     /// build to build (IronLadder_00_n, one 16-byte block, in all four area binders: warm4 vs warm6 and warm7 vs warm8,
-    /// 12-21). The copy from the asset whose name sorts first is kept instead, whatever order the objects finish in.
+    /// 12-21). Some objects carry a smaller copy of a texture another object carries whole: of Candle_00_a, o4822_02_n
+    /// and o007080_02_n one copy is a quarter of the other's size (warm9 vs warm10, 12-21), and keeping the copy
+    /// of the asset whose name sorts first (#486) gave the maps the small Candle_00_a. So the copy with the most pixels
+    /// is kept, then the longest, then the first-named asset's, whatever order the objects finish in.
     /// </summary>
     public static void KeepTextures(Dictionary<string, (string From, TPF.Texture Texture)> table, string from, IEnumerable<KeyValuePair<string, TPF.Texture>> textures)
     {
         lock (table)
             foreach (var (name, texture) in textures)
-                if (!table.TryGetValue(name, out var kept) || string.CompareOrdinal(from, kept.From) < 0)
+                if (!table.TryGetValue(name, out var kept) || Better(texture, from, kept.Texture, kept.From))
                     table[name] = (from, texture);
     }
+
+    /// <summary>Whether copy <paramref name="a"/> (of asset <paramref name="aFrom"/>) is kept over copy <paramref name="b"/>.</summary>
+    private static bool Better(TPF.Texture a, string aFrom, TPF.Texture b, string bFrom)
+    {
+        int pixels = Pixels(a.Bytes).CompareTo(Pixels(b.Bytes));
+        if (pixels != 0)
+            return pixels > 0;
+        if (a.Bytes.Length != b.Bytes.Length)
+            return a.Bytes.Length > b.Bytes.Length;
+        return string.CompareOrdinal(aFrom, bFrom) < 0;
+    }
+
+    /// <summary>Width times height of a DDS file's top level, from its header (0 when the bytes are no DDS file).</summary>
+    public static long Pixels(byte[] dds) =>
+        dds.Length >= 20 && dds[0] == 'D' && dds[1] == 'D' && dds[2] == 'S' && dds[3] == ' '
+            ? (long)BitConverter.ToUInt32(dds, 12) * BitConverter.ToUInt32(dds, 16)
+            : 0;
 
     // ---- Params ----
 
