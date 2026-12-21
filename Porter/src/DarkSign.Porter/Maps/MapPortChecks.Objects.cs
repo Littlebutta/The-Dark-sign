@@ -418,6 +418,21 @@ public static partial class MapPortChecks
         area.Need(port.Textures, Ds3Id);
         Expect(area.Count == 2, "and are named as needed");
 
+        // Two objects with a texture of the same name but other bytes: the same copy is kept whichever converts first.
+        var real = result.Textures.Values.First();
+        var otherBytes = (byte[])real.Bytes.Clone();
+        otherBytes[^1] ^= 0xFF;
+        var copyA = new TPF.Texture("IronLadder_00_n", real.Format, real.Flags1, real.Bytes, TPF.TPFPlatform.PC);
+        var copyB = new TPF.Texture("IronLadder_00_n", real.Format, real.Flags1, otherBytes, TPF.TPFPlatform.PC);
+        var aFirst = new Dictionary<string, (string From, TPF.Texture Texture)>(StringComparer.OrdinalIgnoreCase);
+        ObjectPort.KeepTextures(aFirst, "AEG099_200", [new("IronLadder_00_n", copyA)]);
+        ObjectPort.KeepTextures(aFirst, "AEG099_100", [new("IronLadder_00_n", copyB)]);
+        var bFirst = new Dictionary<string, (string From, TPF.Texture Texture)>(StringComparer.OrdinalIgnoreCase);
+        ObjectPort.KeepTextures(bFirst, "AEG099_100", [new("IronLadder_00_n", copyB)]);
+        ObjectPort.KeepTextures(bFirst, "AEG099_200", [new("IronLadder_00_n", copyA)]);
+        Expect(aFirst["IronLadder_00_n"].Texture == copyB && bFirst["IronLadder_00_n"].Texture == copyB,
+            "a texture two objects carry is the first-named asset's copy, in whatever order the objects convert");
+
         var collision = BND4.Read(ObjectPort.CollisionBinder("AEG920_007", [1, 2, 3], new BND4 { Version = "07D7R6" }, Binder.FileFlags.Flag1).Write()).Files.Single();
         Expect(collision.ID == 300 && collision.Name == @"N:\GR\data\INTERROOT_win64\asset\aeg\AEG920\AEG920_007\hkx_L\AEG920_007_L.hkx", $"the collision entry: {collision.ID} {collision.Name}");
 
