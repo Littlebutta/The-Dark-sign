@@ -258,7 +258,7 @@ public sealed class QuietStandIns
                 here++;
             }
             if (here > 0)
-                File.WriteAllBytes(path, DCX.Compress(msb.Write(), compression));
+                File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
             reverted += here;
         }
         return reverted;

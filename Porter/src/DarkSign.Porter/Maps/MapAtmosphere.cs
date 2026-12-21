@@ -88,7 +88,7 @@ public static class MapAtmosphere
         var changes = Apply(gparam, ds3Draw, GroundHeight(ds3Msb), MapLighting.OffsetDegrees(ds3Msb), wanted, Layer(ds3Msb), characters, reference, ds3Reference, FarFogRows(ds3Msb), floors);
         var target = ctx.ModPath(MapPorter.ModParts(GparamPath(erId)));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        File.WriteAllBytes(target, DCX.Compress(gparam.Write(), compression));
+        File.WriteAllBytes(target, DcxPack.Compress(gparam.Write(), compression));
         if (lightSets is not null && Group(gparam, "LightSet") is { } written)
             lightSets.UnionWith(MapLightSets.Ids(written));
         if (layout is not null)
@@ -147,7 +147,7 @@ public static class MapAtmosphere
             apply(gparam, MergePlace(GPARAM.Read(ds3BaseBytes), GPARAM.Read(ds3.Read(source))), sub);
             var target = ctx.ModPath(MapPorter.ModParts(GparamPath(erId, sub)));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.WriteAllBytes(target, DCX.Compress(gparam.Write(), compression));
+            File.WriteAllBytes(target, DcxPack.Compress(gparam.Write(), compression));
             written.Add(sub);
             var place = PlaceLayer(ds3Msb, sub);
             heights.Add(string.Create(CultureInfo.InvariantCulture, $"{sub} at {place.Height:F0}"));

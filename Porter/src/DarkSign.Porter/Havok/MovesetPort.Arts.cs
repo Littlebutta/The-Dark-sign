@@ -1384,7 +1384,7 @@ public static partial class MovesetPort
             fmg.Entries.Add(new FMG.Entry(id, name));
         }
         file.Bytes = fmg.Write();
-        File.WriteAllBytes(path, DCX.Compress(bnd.Write(), compression));
+        File.WriteAllBytes(path, DcxPack.Compress(bnd.Write(), compression));
     }
 }
 

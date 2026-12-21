@@ -271,7 +271,7 @@ public static class FlameLights
             if (existed || result.Lamps > 0)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.WriteAllBytes(target, DCX.Compress(btl.Write(), compression));
+                File.WriteAllBytes(target, DcxPack.Compress(btl.Write(), compression));
             }
             lines.Add(string.Create(inv, $"flame lights: {slot.Ds3} -> {slot.Er}: {result.Lamps} lamps for {result.Flames} flames") +
                       (result.NearDs3Lamp > 0 ? $" ({result.NearDs3Lamp} stand by a warm DS3 lamp and get none)" : "") +

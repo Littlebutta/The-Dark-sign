@@ -328,7 +328,7 @@ public sealed class PeopleArmour
                             bnd = ConvertBinder(BND4.Read(ds3.Read(other)), BND4.Read(templateBytes), prefix, g, ds3Model, newModel, lod, materials);
                             shared++;
                         }
-                        File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(PartsPath(prefix, g, newModel, lod))), DCX.Compress(bnd.Write(), compression));
+                        File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(PartsPath(prefix, g, newModel, lod))), DcxPack.Compress(bnd.Write(), compression));
                         written++;
                     }
                 }
@@ -575,7 +575,7 @@ public sealed class PeopleArmour
                 here++;
             }
             if (here > 0)
-                File.WriteAllBytes(path, DCX.Compress(msb.Write(), compression));
+                File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
             reverted += here;
         }
         return reverted;

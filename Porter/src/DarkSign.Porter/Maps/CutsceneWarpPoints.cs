@@ -245,13 +245,13 @@ public static class CutsceneWarpPoints
         {
             var bytes = layouts.Loaded[id]!.Write();
             MSBE.Read(bytes);
-            File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(MapPorter.MsbPath(id))), DCX.Compress(bytes, compression[id]));
+            File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(MapPorter.MsbPath(id))), DcxPack.Compress(bytes, compression[id]));
         }
         for (int i = 0; i < scripts.Count; i++)
         {
             var bytes = scripts[i].Script.Write();
             if (!bytes.AsSpan().SequenceEqual(before[i]))
-                File.WriteAllBytes(scripts[i].Path, DCX.Compress(bytes, scripts[i].Compression));
+                File.WriteAllBytes(scripts[i].Path, DcxPack.Compress(bytes, scripts[i].Compression));
         }
         return counts.Summary + string.Concat(notes.Take(40).Select(n => "\n  " + n));
     }

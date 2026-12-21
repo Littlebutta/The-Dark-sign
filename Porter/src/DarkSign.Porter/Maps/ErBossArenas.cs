@@ -554,7 +554,7 @@ public static class ErBossArenas
                 arenas.Add(a with { Index = arenas.Count, WaveIndex = wave ? waveCount++ : -1 });
             }
             Directory.CreateDirectory(Path.GetDirectoryName(modMsb)!);
-            File.WriteAllBytes(modMsb, DCX.Compress(msb.Write(), compression));
+            File.WriteAllBytes(modMsb, DcxPack.Compress(msb.Write(), compression));
             written.Add(msbPath);
             wroteMaps.Add((map, modMsb, compression));
             maps++;
@@ -576,7 +576,7 @@ public static class ErBossArenas
                 foreach (var a in withRosters)
                     arenas[a.Index] = a;
                 groups.AddRange(withRosters.Where(a => a.Roster is not null).Select(a => a.Roster!.Group));
-                File.WriteAllBytes(modMsb, DCX.Compress(msb.Write(), compression));
+                File.WriteAllBytes(modMsb, DcxPack.Compress(msb.Write(), compression));
             }
             // The map's rosters stay off from the load until a wave switches them on (WaveRosters.KeepOffAtLoad).
             var modScript = ctx.ModPath(MapPorter.ModParts(MapEvents.ScriptPath(map)));
@@ -587,7 +587,7 @@ public static class ErBossArenas
                 int lines = WaveRosters.KeepOffAtLoad(own, EntityBase(map), groups);
                 if (groups.Count > 0 && lines == 0)
                     notes.Add($"{map}: the map script's constructor takes parameters; rosters not switched off at load");
-                File.WriteAllBytes(modScript, DCX.Compress(own.Write(), scriptCompression));
+                File.WriteAllBytes(modScript, DcxPack.Compress(own.Write(), scriptCompression));
                 written.Add(MapEvents.ScriptPath(map));
             }
         }
@@ -601,7 +601,7 @@ public static class ErBossArenas
         if (RunEvents.StepsAfterWarp(common) is { Count: > 0 } lost)
             throw new InvalidDataException($"common.emevd events with steps after their Warp Player: {string.Join(", ", lost)}");
         Directory.CreateDirectory(Path.GetDirectoryName(modCommon)!);
-        File.WriteAllBytes(modCommon, DCX.Compress(common.Write(), commonCompression));
+        File.WriteAllBytes(modCommon, DcxPack.Compress(common.Write(), commonCompression));
         File.WriteAllLines(ctx.ModPath(ListFile), ListLines(arenas));
         File.WriteAllLines(ctx.ModPath(WaveListFile), WaveListLines(arenas));
         File.WriteAllLines(ctx.ModPath(LayoutsFile), written);

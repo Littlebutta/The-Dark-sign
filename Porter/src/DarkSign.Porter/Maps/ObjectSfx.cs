@@ -210,7 +210,7 @@ public static class ObjectSfx
         // Rows first: a map file must never name a row the regulation doesn't have.
         regulation.Save(ctx.ModPath("regulation.bin"));
         foreach (var (path, msb, compression) in maps)
-            File.WriteAllBytes(path, DCX.Compress(msb.Write(), compression));
+            File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
         return string.Join(Environment.NewLine, lines);
     }
 }

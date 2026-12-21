@@ -44,6 +44,9 @@ public sealed class ChrSounds
         public HashSet<(int Kind, int Id)> Ported = [];
         public List<uint> Events = [];
         public List<string> Media = [];
+
+        /// <summary>One line per ported sound for <see cref="ReportFile"/>: what it plays under and the DS3 samples of each layer.</summary>
+        public List<string> Lines = [];
         public Dictionary<string, int> Reasons = [];
 
         /// <summary>The number each ported sound plays under (Play_c&lt;number&gt;), see <see cref="Numbers"/>.</summary>
@@ -183,8 +186,7 @@ public sealed class ChrSounds
     /// (see SoundPort.Apply).</param>
     public Result Build(ChrPort.Plan plan, IReadOnlyList<(int Kind, int Id)> wanted, IReadOnlySet<int>? unheld = null)
     {
-        lock (_lock)
-            return BuildLocked(plan, wanted, unheld);
+        return Timing.Locked(_lock, "enemy sound banks, one at a time", () => BuildLocked(plan, wanted, unheld));
     }
 
     private Result BuildLocked(ChrPort.Plan plan, IReadOnlyList<(int Kind, int Id)> wanted, IReadOnlySet<int>? unheld)
@@ -282,8 +284,8 @@ public sealed class ChrSounds
                         try
                         {
                             store[s] = looped
-                                ? SoundPort.Media(bank, s.Name, WwiseBank.PcmWem(Fsb5.DecodePcm(s), s.Channels, s.Rate, SoundPort.LoopPoints(s)), loop: true, taken)
-                                : SoundPort.Media(bank, s.Name, WwiseBank.PcmWem(Fsb5.DecodePcm(s), s.Channels, s.Rate), loop: false, taken);
+                                ? SoundPort.Media(bank, s.Name, WwiseBank.PcmWem(SoundPort.Pcm(s), s.Channels, s.Rate, SoundPort.LoopPoints(s)), loop: true, taken)
+                                : SoundPort.Media(bank, s.Name, WwiseBank.PcmWem(SoundPort.Pcm(s), s.Channels, s.Rate), loop: false, taken);
                         }
                         catch (Exception e) when (e is not OutOfMemoryException)
                         {
@@ -316,6 +318,9 @@ public sealed class ChrSounds
             if (stop is not null)
                 result.Events.Add(stop.EventId);
             result.Ported.Add((kind, id));
+            result.Lines.Add(string.Join('\t', result.BankName, name, $"{letter}{number:D9}", eventBank ?? "(name rule)",
+                string.Join(" | ", built.Select(b => string.Join(", ", b.Media.Select(m => $"{m.Id}:{m.Bytes.Length}")))),
+                string.Join(" | ", layers.Select(l => string.Join(", ", l.Samples.Select(s => s.Name))))));
             if (built.Any(b => b.Tuning?.Loop == true))
                 result.Looping.Add((kind, id));
         }
@@ -347,6 +352,9 @@ public sealed class ChrSounds
         }
         return result;
     }
+
+    /// <summary>Every ported enemy sound and the samples it plays, one per line (for comparing two builds).</summary>
+    public const string ReportFile = "enemy-sounds.tsv";
 
     /// <summary>
     /// After port-weapons: lists every character bank and its events in the game's sound index (the one port-weapons
@@ -385,6 +393,15 @@ public sealed class ChrSounds
         if (moved.Count > 0)
             File.AppendAllLines(_ctx.ModPath(ChrPort.ManifestFile), moved.Select(m => Path.GetRelativePath(_ctx.ModPath(), m)));
         int encrypted = results.Sum(r => r.Encrypted);
+        try
+        {
+            // Every ported sound, sorted, so two builds can be compared line by line (Work\reports\enemy-sounds.tsv).
+            var report = _ctx.WorkPath("reports", ReportFile);
+            Directory.CreateDirectory(Path.GetDirectoryName(report)!);
+            File.WriteAllLines(report, results.SelectMany(r => r.Lines).Order(StringComparer.Ordinal)
+                .Prepend("bank\tDS3 sound\tplays as\tDS3 event file\tmedia (id:bytes) per layer\tDS3 samples per layer"));
+        }
+        catch (IOException) { }
         return $"sounds: {banks.Sum(r => r.Ported.Count)} DS3 sounds in {banks.Count} character banks ({banks.Sum(r => r.BankBytes) >> 20} MB), {index}, " +
                $"{moved.Count} loose media files" + (encrypted > 0 ? $", {encrypted} encrypted DS3 banks read" : "");
     }

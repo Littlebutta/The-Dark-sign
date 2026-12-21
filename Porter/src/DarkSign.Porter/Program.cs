@@ -154,7 +154,7 @@ try
     if (GameRunningGuard.Problem(argList[0], PorterContext.FindRoot(root)) is { } running)
         return Fail(running);
     var ctx = new PorterContext(PorterContext.FindRoot(root), gameExes);
-    return argList[0].ToLowerInvariant() switch
+    var exitCode = argList[0].ToLowerInvariant() switch
     {
         "scan" => Commands.Scan(ctx),
         "extract" when argList.Count >= 3 => Commands.Extract(ctx, PorterGame.Parse(argList[1]), argList[2..]),
@@ -221,6 +221,10 @@ try
         "tae-dump" when argList.Count == 3 => TaeDump.Run(ctx, PorterGame.Parse(argList[1]), int.Parse(argList[2])),
         _ => Fail(Usage),
     };
+    // What the build cache saved (BuildCache): entries read back instead of made again.
+    if (argList[0].StartsWith("port-", StringComparison.OrdinalIgnoreCase))
+        Console.WriteLine(BuildCache.Summary());
+    return exitCode;
 }
 catch (Exception ex)
 {

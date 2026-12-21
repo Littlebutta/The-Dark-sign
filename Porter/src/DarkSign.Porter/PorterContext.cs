@@ -18,6 +18,7 @@ public sealed class PorterContext
         Root = Path.GetFullPath(root);
         WorkDir = Path.Combine(Root, "TheDarkSign", "Work");
         Data = new ExternalData(Path.Combine(WorkDir, "cache"));
+        BuildCache.Open(WorkDir);
         var given = (gameExes ?? new Dictionary<GameId, string>())
             .Where(g => File.Exists(g.Value))
             .Select(g => new DetectedGame(g.Key, Path.GetFullPath(g.Value)))

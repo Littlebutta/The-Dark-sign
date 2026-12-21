@@ -279,7 +279,7 @@ public static class MapStandInTrim
                     cut += Trim(flver, r.World, r.Grid);
                     file.Bytes = flver.Write();
                 }
-                File.WriteAllBytes(path, DCX.Compress(bnd.Write(), compression));
+                File.WriteAllBytes(path, DcxPack.Compress(bnd.Write(), compression));
                 note = $" ({cut:N0} triangles cut from the converted model)";
             }
             leftOut.Remove(r.Measure.Part);

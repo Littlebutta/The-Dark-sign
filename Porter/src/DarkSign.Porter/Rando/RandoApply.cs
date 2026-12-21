@@ -266,7 +266,7 @@ public static class RandoApply
                 continue;
             var outPath = Path.Combine([overlay, .. MapPorter.ModParts(archivePath)]);
             Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
-            File.WriteAllBytes(outPath, DCX.Compress(msb.Write(), compression));
+            File.WriteAllBytes(outPath, DcxPack.Compress(msb.Write(), compression));
             maps++;
         }
         return $"enemies and bosses: {changed} parts given new characters in {maps} maps" +

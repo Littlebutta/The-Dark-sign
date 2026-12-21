@@ -161,7 +161,7 @@ public sealed class ArmourPort
                         helper.ConvertBinder(BND4.Read(ds3.Read(source)), BND4.Read(templateBytes), prefix, target, ds3Model, newModel, lod, mine);
                     void Write(BND4 bnd, char target)
                     {
-                        var data = DCX.Compress(bnd.Write(), compression);
+                        var data = DcxPack.Compress(bnd.Write(), compression);
                         File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(PeopleArmour.PartsPath(prefix, target, newModel, lod))), data);
                         Interlocked.Increment(ref files);
                         Interlocked.Add(ref bytes, data.Length);

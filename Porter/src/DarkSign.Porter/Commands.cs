@@ -477,7 +477,7 @@ public static class Commands
                         continue;
                     shapeTurn ??= model.ShapeTurn;
                     var path = ctx.ModPath(["parts", ModelPort.PartsPath(plan.NewModelId.Value, lod)[7..]]);
-                    File.WriteAllBytes(path, DCX.Compress(model.Binder.Write(), model.Compression));
+                    File.WriteAllBytes(path, DcxPack.Compress(model.Binder.Write(), model.Compression));
                     mine.AddRange(model.Materials);
                     if (!lod)
                         done = true;

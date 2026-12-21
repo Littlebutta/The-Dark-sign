@@ -218,7 +218,7 @@ public static class MapText
             var (added, fromOther, missing) = Merge(fmg, own, other, used);
             file.Bytes = fmg.Write();
             Directory.CreateDirectory(Path.GetDirectoryName(modPath)!);
-            File.WriteAllBytes(modPath, DCX.Compress(binder.Write(), compression));
+            File.WriteAllBytes(modPath, DcxPack.Compress(binder.Write(), compression));
             return $"map text: {what}: {added} of DS3's ({(ownFiles.Count == 0 ? "NO DS3 FILE FOUND BY NAME" : string.Join(", ", ownFiles))}) in {ItemText.Leaf(file.Name)} at {Base:N0} + the DS3 number; "
                    + (tags > 0 ? $"{tags} item tags filled with DS3's item names; " : "")
                    + $"the maps name {used.Count}"

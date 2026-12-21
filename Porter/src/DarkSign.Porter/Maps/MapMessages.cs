@@ -93,7 +93,7 @@ public static class MapMessages
             var (added, clashes) = Merge(fmg, own, erOwn);
             file.Bytes = fmg.Write();
             Directory.CreateDirectory(Path.GetDirectoryName(modPath)!);
-            File.WriteAllBytes(modPath, DCX.Compress(binder.Write(), compression));
+            File.WriteAllBytes(modPath, DcxPack.Compress(binder.Write(), compression));
             return $"map text: ground messages: {added} of DS3's blood message texts ({(ownFiles.Count == 0 ? "NO DS3 FILE FOUND BY NAME" : string.Join(", ", ownFiles))}) "
                    + $"in {ItemText.Leaf(file.Name)} at {Offset:N0} + the DS3 number"
                    + (clashes.Count > 0 ? $"; WARN {clashes.Count} numbers are Elden Ring's own text and keep it ({string.Join(" ", clashes.Take(20))})" : "");

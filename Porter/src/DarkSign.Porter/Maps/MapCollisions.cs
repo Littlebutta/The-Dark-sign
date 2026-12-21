@@ -108,7 +108,7 @@ public static class MapCollisions
                 var raw = DCX.Decompress(files[i].Bytes);
                 using var _ = budget.Take(raw.LongLength * BinaryBytesPerDs3Byte);
                 var result = CollisionPort.Convert(raw, template, xml: false, keepSimdTree: false);
-                results[i] = (DCX.Compress(result.Bytes, compression), result.Triangles, null, result.Bytes.LongLength);
+                results[i] = (DcxPack.Compress(result.Bytes, compression), result.Triangles, null, result.Bytes.LongLength);
             }
             catch (EmptyCollisionException ex)
             {
@@ -139,7 +139,7 @@ public static class MapCollisions
                     var raw = DCX.Decompress(otherFile.Bytes);
                     using var _ = budget.Take(raw.LongLength * BinaryBytesPerDs3Byte);
                     var result = CollisionPort.Convert(raw, template, xml: false, keepSimdTree: false);
-                    results[i] = (DCX.Compress(result.Bytes, compression), result.Triangles, null, result.Bytes.LongLength);
+                    results[i] = (DcxPack.Compress(result.Bytes, compression), result.Triangles, null, result.Bytes.LongLength);
                     borrowed[i] = true;
                     empty[i] = false;
                 }

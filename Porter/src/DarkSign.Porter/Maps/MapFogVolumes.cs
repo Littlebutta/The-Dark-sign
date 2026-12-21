@@ -69,7 +69,7 @@ public static class MapFogVolumes
             int boxes = Count(bytes) ?? throw new InvalidDataException($"{path}: not a fog volume file this port can read");
             var modPath = ctx.ModPath(MapPorter.ModParts(path));
             Directory.CreateDirectory(Path.GetDirectoryName(modPath)!);
-            File.WriteAllBytes(modPath, DCX.Compress(Empty(bytes), compression));
+            File.WriteAllBytes(modPath, DcxPack.Compress(Empty(bytes), compression));
             done.Add($"{Path.GetFileName(path)} ({boxes} boxes)");
         }
         return done.Count == 0

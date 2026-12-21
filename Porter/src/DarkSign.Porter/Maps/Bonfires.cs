@@ -647,7 +647,7 @@ public static class Bonfires
         {
             places.Entries.Sort((a, b) => a.ID.CompareTo(b.ID));
             placeFile.Bytes = places.Write();
-            File.WriteAllBytes(modItems, DCX.Compress(items.Write(), itemCompression));
+            File.WriteAllBytes(modItems, DcxPack.Compress(items.Write(), itemCompression));
         }
         regulation.Save(ctx.ModPath("regulation.bin"));
 
@@ -706,8 +706,8 @@ public static class Bonfires
             var (ds3Moved, ds3Other) = BonfireRespawn.RetargetDs3Lines(script, w.Msb, w.Slot.Er);
             ds3Lines += ds3Moved;
             ds3Others += ds3Other;
-            File.WriteAllBytes(scriptPath, DCX.Compress(script.Write(), scriptCompression));
-            File.WriteAllBytes(w.MsbPath, DCX.Compress(w.Msb.Write(), w.MsbCompression));
+            File.WriteAllBytes(scriptPath, DcxPack.Compress(script.Write(), scriptCompression));
+            File.WriteAllBytes(w.MsbPath, DcxPack.Compress(w.Msb.Write(), w.MsbCompression));
         }
         lines.Add($"bonfires: {rows} {ParamName} rows, {named} names in {(placeFile is null ? "no PlaceName file (unnamed)" : ItemText.Leaf(placeFile.Name))}; "
                   + $"{registered} registered here (the rest by DS3's own lines), {flames} flame events"
@@ -750,8 +750,8 @@ public static class Bonfires
             var script = EMEVD.Read(DCX.Decompress(File.ReadAllBytes(scriptPath), out var compression));
             BonfireRespawn.AddEvents(script, slot.Er, [start], [spawn]);
             BonfireRespawn.RetargetDs3Lines(script, msb!, slot.Er);
-            File.WriteAllBytes(scriptPath, DCX.Compress(script.Write(), compression));
-            File.WriteAllBytes(msbPath, DCX.Compress(msb!.Write(), msbCompression));
+            File.WriteAllBytes(scriptPath, DcxPack.Compress(script.Write(), compression));
+            File.WriteAllBytes(msbPath, DcxPack.Compress(msb!.Write(), msbCompression));
             done.Add(slot.Er.ToString());
         }
         return $"{done.Count} maps without a bonfire use their start point ({string.Join(", ", done)})"

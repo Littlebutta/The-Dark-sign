@@ -94,9 +94,9 @@ public static class MapNavmesh
                 result = moved;
         }
 
-        File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(ErBinderPath(erId))), DCX.Compress(result.Binder.Write(), compression));
+        File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(ErBinderPath(erId))), DcxPack.Compress(result.Binder.Write(), compression));
         if (result.List is not null)
-            File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(ErListPath(erId))), DCX.Compress(result.List.Write(), listCompression));
+            File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(ErListPath(erId))), DcxPack.Compress(result.List.Write(), listCompression));
         lines.Insert(0, $"navmesh: {result.Summary}");
         lines.AddRange(result.Notes.Select(n => $"navmesh: {n}"));
         return lines;
@@ -147,7 +147,7 @@ public static class MapNavmesh
             output.Files.Add(keep);
 
         var layout = HostLayout(host);
-        byte[] Packed(byte[] bytes) => hostEntryCompression is null ? bytes : DCX.Compress(bytes, hostEntryCompression);
+        byte[] Packed(byte[] bytes) => hostEntryCompression is null ? bytes : DcxPack.Compress(bytes, hostEntryCompression);
         byte[] Unpacked(BinderFile file) => DCX.Is(file.Bytes) ? DCX.Decompress(file.Bytes) : file.Bytes;
         var hkxFiles = ds3.Files.Where(f => ItemText.Leaf(f.Name).Contains(".hkx", StringComparison.OrdinalIgnoreCase)).ToList();
         var format = settings.Xml ? "XML" : "binary";

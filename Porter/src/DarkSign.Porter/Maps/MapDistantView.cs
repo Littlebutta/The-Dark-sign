@@ -61,7 +61,7 @@ public static class MapDistantView
         var (bytes, compression) = er.ReadWithCompression(path);
         var was = Describe(MSBE.Read(bytes));
         Directory.CreateDirectory(Path.GetDirectoryName(modPath)!);
-        File.WriteAllBytes(modPath, DCX.Compress(Empty().Write(), compression));
+        File.WriteAllBytes(modPath, DcxPack.Compress(Empty().Write(), compression));
         return $"sky: Elden Ring's distant view {Of(erId)} emptied (it drew {was}); the sky is DS3's own dome";
     }
 }

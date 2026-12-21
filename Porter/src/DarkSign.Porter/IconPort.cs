@@ -218,7 +218,7 @@ public static class IconPort
         tpf.Textures.RemoveAll(t => t.Name.StartsWith(SheetPrefix, StringComparison.Ordinal));
         foreach (var sheet in sheets)
             tpf.Textures.Add(new TPF.Texture(sheet.Name, TpfBc7, 0, sheet.Dds, TPF.TPFPlatform.PC));
-        File.WriteAllBytes(output, DCX.Compress(tpf.Write(), compression));
+        File.WriteAllBytes(output, DcxPack.Compress(tpf.Write(), compression));
     }
 
     /// <summary>Adds a layout per sheet, written like Elden Ring's own SB_Icon_00.layout.</summary>
@@ -246,7 +246,7 @@ public static class IconPort
                 layout = [.. Encoding.UTF8.Preamble, .. layout];
             bnd.Files.Add(new BinderFile(template.Flags, bnd.Files.Max(f => f.ID) + 1, folder + sheet.Name + ".layout", layout));
         }
-        File.WriteAllBytes(output, DCX.Compress(bnd.Write(), compression));
+        File.WriteAllBytes(output, DcxPack.Compress(bnd.Write(), compression));
     }
 
     /// <summary>Adds MENU_Knowledge_NNNNN (the large item image) for each new icon to 00_solo.</summary>
@@ -265,7 +265,7 @@ public static class IconPort
         {
             var tpf = new TPF { Platform = templateTpf.Platform, Encoding = templateTpf.Encoding, Flag2 = templateTpf.Flag2 };
             tpf.Textures.Add(new TPF.Texture($"MENU_Knowledge_{images[i].NewIconId:D5}", TpfBc7, 0, images[i].Dds, TPF.TPFPlatform.PC));
-            packed[i] = DCX.Compress(tpf.Write(), compression);
+            packed[i] = DcxPack.Compress(tpf.Write(), compression);
         });
         for (int i = 0; i < images.Count; i++)
         {

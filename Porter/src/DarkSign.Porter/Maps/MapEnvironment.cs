@@ -88,14 +88,14 @@ public static class MapEnvironment
                     t.Name = name.Replace(hostId.ToString(), erId.ToString(), StringComparison.OrdinalIgnoreCase);
                 }
                 var written = tpf.Write();
-                file.Bytes = innerCompression is null ? written : DCX.Compress(written, innerCompression);
+                file.Bytes = innerCompression is null ? written : DcxPack.Compress(written, innerCompression);
                 file.Name = file.Name.Replace(hostId.ToString(), erId.ToString(), StringComparison.OrdinalIgnoreCase);
             }
             if (baked is { Count: > 0 })
                 bakedFiles += MapBakedLight.AddTo(bnd, baked, path, hostId, erId);
             var target = Target(path);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.WriteAllBytes(target, DCX.Compress(bnd.Write(), compression));
+            File.WriteAllBytes(target, DcxPack.Compress(bnd.Write(), compression));
         }
         var line = $"environment light: {binders.Count} environment map binders written from {hostId}'s with {volumeCount} light volume textures and "
                    + $"{cubeCount} reflection cubes made one even grey (the colosseum's colour and arena taken out)"

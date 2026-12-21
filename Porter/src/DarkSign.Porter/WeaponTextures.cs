@@ -142,7 +142,23 @@ public static class WeaponTextures
     }
 
     /// <summary>A DX10 DDS with a full mip chain, from RGBA32 pixels.</summary>
+    /// <remarks>Large textures come from the build cache (<see cref="BuildCache"/>) when the same pixels were encoded the
+    /// same way before: BCnEncoder's BC7 is slow, and the map port re-encodes hundreds of DS3 normal maps per build
+    /// (<see cref="Maps.MapTextures.OpaqueNormal"/>) whose pixels never change.</remarks>
     public static byte[] Encode(byte[] rgba, int width, int height, CompressionFormat format, int dxgi)
+    {
+        if (rgba.Length < BuildCache.MinInputBytes)
+            return EncodeUncached(rgba, width, height, format, dxgi);
+        return BuildCache.GetOrAdd("texture", key =>
+        {
+            key.Add(BuildCache.CodeFingerprint("Texture"));
+            key.Add(typeof(BcEncoder).Assembly.ManifestModule.ModuleVersionId.ToString());
+            key.Add($"{width}x{height}|{format}|{dxgi}");
+            key.Add(rgba);
+        }, () => EncodeUncached(rgba, width, height, format, dxgi));
+    }
+
+    private static byte[] EncodeUncached(byte[] rgba, int width, int height, CompressionFormat format, int dxgi)
     {
         var encoder = new BcEncoder(format);
         encoder.OutputOptions.GenerateMipMaps = true;

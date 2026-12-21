@@ -173,6 +173,17 @@ public sealed class MapTextures
             return tpf.Textures.FirstOrDefault(t => t.Name.Equals(n, StringComparison.OrdinalIgnoreCase)) ?? tpf.Textures.FirstOrDefault();
         }
 
+        // The plain DS3 copies, read side by side (each is a DCX + TPF read of its own; the loop below used to do them one
+        // at a time, a few minutes of a cold build per area). Sky layers stay in the loop: FindSource can read more areas.
+        var decoded = new System.Collections.Concurrent.ConcurrentDictionary<string, TPF.Texture?>(StringComparer.OrdinalIgnoreCase);
+        Parallel.ForEach(_needed.Keys.Where(n => !MapSkyFades.Recipes.ContainsKey(n) && !_provided.ContainsKey(n) && !borrowed.ContainsKey(n)
+                                                 && sources.ContainsKey(n)).ToList(), Parallelism.Options, name =>
+        {
+            var source = sources[name];
+            var tpf = TPF.Read(DCX.Is(source.Bytes) ? DCX.Decompress(source.Bytes) : source.Bytes);
+            decoded[name] = tpf.Textures.FirstOrDefault(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? tpf.Textures.FirstOrDefault();
+        });
+
         int added = 0, baked = 0;
         var missing = new List<string>();
         var bakeFailed = new List<string>();
@@ -194,12 +205,8 @@ public sealed class MapTextures
             }
             else if (_provided.TryGetValue(name, out var given) || borrowed.TryGetValue(name, out given))
                 texture = new TPF.Texture(name, given.Format, given.Flags1, given.Bytes, TPF.TPFPlatform.PC) { Type = given.Type, Mipmaps = given.Mipmaps };
-            else if (sources.TryGetValue(name, out var source))
-            {
-                var tpf = TPF.Read(DCX.Is(source.Bytes) ? DCX.Decompress(source.Bytes) : source.Bytes);
-                texture = tpf.Textures.FirstOrDefault(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-                          ?? tpf.Textures.FirstOrDefault();
-            }
+            else if (decoded.TryGetValue(name, out var read))
+                texture = read;
             if (texture is null)
             {
                 // Not in DS3's map binders (object and character textures some map pieces borrow, system textures).
@@ -383,7 +390,7 @@ public sealed class MapTextures
                 var tpf = new TPF { Platform = TPF.TPFPlatform.PC, Encoding = 1, Flag2 = 3 };
                 tpf.Textures.Add(new TPF.Texture(name, t.Format, t.Flags1, bytes, TPF.TPFPlatform.PC)
                     { Type = t.Type, Mipmaps = (byte)(t.Mipmaps > dropped ? t.Mipmaps - dropped : t.Mipmaps) });
-                return DCX.Compress(tpf.Write(), compression);
+                return DcxPack.Compress(tpf.Write(), compression);
             }
             // A full copy kept from an earlier run's binder is already cut: only the low copy's extra levels go.
             bool cut = alreadyCut?.Contains(t.Name) == true;

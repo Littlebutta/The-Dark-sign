@@ -586,9 +586,9 @@ public static partial class PlayerEventAnims
         mainTaeFile.Bytes = erTae.Write();
         MovesetPort.AddFile(main, $"a{section}.tae", sectionTae.Write(), mainTaeFile);
 
-        File.WriteAllBytes(animPath, DCX.Compress(anims.Write(), animCompression));
-        File.WriteAllBytes(mainPath, DCX.Compress(main.Write(), mainCompression));
-        File.WriteAllBytes(behPath, DCX.Compress(behbnd.Write(), behCompression));
+        File.WriteAllBytes(animPath, DcxPack.Compress(anims.Write(), animCompression));
+        File.WriteAllBytes(mainPath, DcxPack.Compress(main.Write(), mainCompression));
+        File.WriteAllBytes(behPath, DcxPack.Compress(behbnd.Write(), behCompression));
         // The game fires an event by its place in its one name list for all characters: without a line there the
         // new "W_Event" + N never starts its state (BehaviourNameIds; no scripted DS3 animation played, 1.0.669-1.0.739).
         lines.Insert(0, "  " + BehaviourNameIds.Register(ctx, er, BehaviourNameIds.Events, strings.m_eventNames.OfType<string>()));

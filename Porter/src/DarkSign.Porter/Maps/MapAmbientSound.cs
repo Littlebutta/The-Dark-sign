@@ -230,7 +230,7 @@ public static class MapAmbientSound
                 var ids = wanted.Where(w => result.Ported.Contains(w.Key)).ToDictionary(w => w.Key, w => int.Parse(w.ErName[1..]));
                 var msb = MSBE.Read(DCX.Decompress(File.ReadAllBytes(path), out var compression));
                 var placed = Convert(ds3Msb, msb, slot.Ds3, slot.Er, ids);
-                File.WriteAllBytes(path, DCX.Compress(msb.Write(), compression));
+                File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
                 foreach (var w in wanted)
                     report.Append($"{slot.Er}\t{slot.Ds3}\t{w.Ds3Name}\t{(ids.ContainsKey(w.Key) ? w.ErName : "-")}\t{plan.Regions.Count(r => r.SoundID == w.Key)}\t" +
                                   $"{(ids.ContainsKey(w.Key) ? (result.Looping.Contains(w.Key) ? "loops" : "once") : banks.KnownName(w.Ds3Name) ? "no sample decoded" : "no DS3 event")}\n");

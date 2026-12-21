@@ -145,7 +145,7 @@ public static class FlagAlloc
         if (added.Count == 0)
             return "flag allocation: nothing to add (the new map IDs are listed already, or their templates aren't listed "
                    + "either, like the colosseums; the map registry decides their flag blocks)";
-        File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(LegacyList)), DCX.Compress(data, compression));
+        File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(LegacyList)), DcxPack.Compress(data, compression));
         return $"flag allocation: {string.Join(", ", added)} added to legacymap.eventflagalloclist";
     }
 

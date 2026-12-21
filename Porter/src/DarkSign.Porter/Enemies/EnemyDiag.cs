@@ -481,7 +481,7 @@ public static partial class EnemyDiag
                 var inner = dcxName ? name[..^4] : name;
                 var outPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!,
                     Path.GetFileNameWithoutExtension(inner) + ".joined" + Path.GetExtension(inner) + (dcxName ? ".dcx" : ""));
-                File.WriteAllBytes(outPath, dcx ? DCX.Compress(rewritten, compression) : rewritten);
+                File.WriteAllBytes(outPath, dcx ? DcxPack.Compress(rewritten, compression) : rewritten);
                 Console.WriteLine($"  {joinedMeshes} meshes joined -> {outPath}");
             }
             done++;

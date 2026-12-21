@@ -39,10 +39,10 @@ public static partial class MapPortChecks
             // No file in the mod: the host's sky shows (a warning where the host has one).
             Expect(MapValidate.CheckDistantView(true, slot, file).Level == MapValidate.Level.Warn, "validate: the host's view in place is a warning");
             Expect(MapValidate.CheckDistantView(false, slot, file).Level == MapValidate.Level.Ok, "validate: a slot without a distant view is fine");
-            File.WriteAllBytes(file, DCX.Compress(MapDistantView.Empty().Write(), deflate));
+            File.WriteAllBytes(file, DcxPack.Compress(MapDistantView.Empty().Write(), deflate));
             var ok = MapValidate.CheckDistantView(true, slot, file);
             Expect(ok.Level == MapValidate.Level.Ok, "validate: an empty view passes: " + ok.Text);
-            File.WriteAllBytes(file, DCX.Compress(host.Write(), deflate));
+            File.WriteAllBytes(file, DcxPack.Compress(host.Write(), deflate));
             var bad = MapValidate.CheckDistantView(true, slot, file);
             Expect(bad.Level == MapValidate.Level.Fail && bad.Text.Contains("2 Erdtree"), "validate: a view that still draws the Erdtree fails: " + bad.Text);
         }

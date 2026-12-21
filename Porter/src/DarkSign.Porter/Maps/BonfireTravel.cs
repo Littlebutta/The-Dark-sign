@@ -409,7 +409,7 @@ public static class BonfireTravel
             for (int i = 0; i < bnd.Files.Count; i++)
                 bnd.Files[i].ID = i;
             Directory.CreateDirectory(Path.GetDirectoryName(modPath)!);
-            File.WriteAllBytes(modPath, DCX.Compress(bnd.Write(), compression));
+            File.WriteAllBytes(modPath, DcxPack.Compress(bnd.Write(), compression));
             binders++;
         }
 
@@ -418,9 +418,9 @@ public static class BonfireTravel
         var common = EMEVD.Read(File.Exists(modCommon) ? DCX.Decompress(File.ReadAllBytes(modCommon)) : vanillaCommon);
         AddEvents(common, sorted);
         Directory.CreateDirectory(Path.GetDirectoryName(modCommon)!);
-        File.WriteAllBytes(modCommon, DCX.Compress(common.Write(), commonCompression));
+        File.WriteAllBytes(modCommon, DcxPack.Compress(common.Write(), commonCompression));
         Directory.CreateDirectory(Path.GetDirectoryName(modMenuPath)!);
-        File.WriteAllBytes(modMenuPath, DCX.Compress(menu.Write(), menuCompression));
+        File.WriteAllBytes(modMenuPath, DcxPack.Compress(menu.Write(), menuCompression));
 
         // The pictures and the list the DLL reads. A picture that can't be made leaves its bonfire without one.
         string pictures;
