@@ -160,8 +160,30 @@ public sealed class Fsb5
     }
 
     /// <summary>stb_vorbis's decode of an Ogg Vorbis stream, or null when it can't open the stream, decodes nothing or
-    /// reports another channel count (the caller then tries NVorbis).</summary>
+    /// reports another channel count (the caller then tries NVorbis).
+    /// <para>The stream is decoded from a pinned copy. StbVorbisSharp's FromMemory pins the array only while it opens
+    /// the stream and keeps reading through the raw pointer afterwards, so a garbage collection that moves the array
+    /// mid-decode leaves the decoder reading freed memory: it stops at the next packet it can't parse. Decoding the 315
+    /// samples of fdp_c6000, fdp_c6232, fdp_c6331 and fdp_c5270 five times over on 16 threads (other threads allocating,
+    /// so collections run often), 49 came out short (65,280 frames decoded as none, 47,049 as 16,320), a different set
+    /// each run; from a pinned copy, 0 in two runs (gidump decodestress, 2026-12-21). The sound steps decode side by
+    /// side, so every build kept a different few enemy, weapon, object and cutscene sounds cut short (three enemy banks
+    /// differed between two builds of the same code), and a sound decoded as nothing fell back to NVorbis.</para></summary>
     internal static List<short>? DecodeStb(byte[] ogg, int channels)
+    {
+        var pinned = GC.AllocateUninitializedArray<byte>(ogg.Length, pinned: true);
+        ogg.CopyTo(pinned, 0);
+        try
+        {
+            return DecodeStbPinned(pinned, channels);
+        }
+        finally
+        {
+            GC.KeepAlive(pinned);
+        }
+    }
+
+    private static List<short>? DecodeStbPinned(byte[] ogg, int channels)
     {
         try
         {
