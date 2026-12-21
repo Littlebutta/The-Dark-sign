@@ -539,6 +539,13 @@ public sealed class MapModelPort
         // piece m009000; M[A]_Add_NoLight light shafts): added, with their vertex fade baked in (MapSkyFades).
         if (Regex.IsMatch(mtd, @"^M\[A\]_add$|^M\[A\]_Add_NoLight$", RegexOptions.IgnoreCase))
             return "nolight-add";
+        // DS3's painted views through a window (M[Interior]: 37 materials on 594 placed pieces in Irithyll, all of them
+        // showing M37_00_Outside_CedPlaceHolder_a or _10_a): the picture is the material's emissive map, it has no
+        // albedo, and DS3's interior shader shifts it with the view to fake depth. Elden Ring has no such shader. Up to
+        // 12-21 they were "opaque" and kept the lit template's albedo, AET210_040_a, which no map's binder holds. Drawn
+        // unlit with the picture as its albedo (see Ds3Texture), the window shows DS3's view, glowing as in DS3, flat.
+        if (IsInterior(mtd))
+            return "nolight";
         if (Regex.IsMatch(mtd, @"_add|decal|fog|shadow|_mul|water|sfx|ghost", RegexOptions.IgnoreCase))
             return "none";
         if (Regex.IsMatch(mtd, @"_al(?![a-z])", RegexOptions.IgnoreCase))
@@ -620,10 +627,18 @@ public sealed class MapModelPort
     /// </summary>
     public static FLVER2.Texture? Ds3Texture(FLVER2.Material m, string role)
     {
+        // A painted window view's picture is its emissive map; its normal map shapes a lit surface it is not drawn as.
+        if (IsInterior(Path.GetFileNameWithoutExtension(ItemText.Leaf(m.MTD ?? ""))))
+            return role == "albedo"
+                ? m.Textures.FirstOrDefault(t => t.ParamName.EndsWith("EmissiveMap_0", StringComparison.OrdinalIgnoreCase) && t.Path.Length > 0)
+                : null;
         var (plain, layered) = role == "albedo" ? ("g_DiffuseTexture", "AlbedoMap_0") : ("g_BumpmapTexture", "NormalMap_0");
         return m.Textures.FirstOrDefault(t => t.ParamName == plain && t.Path.Length > 0)
                ?? m.Textures.FirstOrDefault(t => t.ParamName.EndsWith(layered, StringComparison.OrdinalIgnoreCase) && t.Path.Length > 0);
     }
+
+    /// <summary>DS3's window view shader (M[Interior].mtd), by the MTD's name without folder or extension.</summary>
+    private static bool IsInterior(string mtd) => mtd.StartsWith("M[Interior]", StringComparison.OrdinalIgnoreCase);
 
     // What the converted models of this map hold, for the report's "load:" line (see LoadSummary).
     private long _models, _meshes, _vertices, _triangles, _lodFaceSets, _modelBytes;
