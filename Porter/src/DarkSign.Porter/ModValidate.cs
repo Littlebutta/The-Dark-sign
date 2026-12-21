@@ -317,6 +317,14 @@ public static partial class ModValidate
                 .Where(x => int.TryParse(x.Leaf[1..^4], out _))
                 .GroupBy(x => int.Parse(x.Leaf[1..^4])).ToDictionary(g => g.Key, g => g.First().File);
             var animIds = anims.Files.Concat(overflow.SelectMany(o => o.Bnd!.Files)).Select(f => f.ID).ToHashSet();
+            // Elden Ring's own player binders the mod doesn't replace (c0000_a2x, a3x, dlc02...) still load, and template
+            // moves the ported sections keep play files from them.
+            var vanillaAnimIds = new Lazy<HashSet<long>>(() => VanillaPlayerAnimIds(ctx, modDir));
+            bool Present(int fileId) => animIds.Contains(fileId) || vanillaAnimIds.Value.Contains(fileId);
+            // Elden Ring's own player moves have a few events that start before frame 0 (a44 and a231 36011, type 16 at
+            // -1 frame); template moves keep them as they are.
+            var vanillaOddTimes = new Lazy<HashSet<(long, int, float, float)>>(() => VanillaOddEventTimes(ctx));
+            int vanillaOdd = 0;
             var taeCache = new Dictionary<int, TAE?>();
             TAE? Tae(int section) => taeCache.TryGetValue(section, out var t) ? t
                 : taeCache[section] = taes.TryGetValue(section, out var f) ? TAE.Read(f.Bytes) : null;
@@ -336,14 +344,14 @@ public static partial class ModValidate
                     {
                         case TAE.Animation.AnimMiniHeader.Standard { ImportsHKX: true } shared:
                             imports++;
-                            if (!animIds.Contains(checked(1_000_000_000 + shared.ImportHKXSourceAnimID)))
-                                r.Error($"a{section:D3}_{anim.ID:D6}: plays the file of {shared.ImportHKXSourceAnimID}, which no player animation binder in the mod has");
+                            if (!Present(checked(1_000_000_000 + shared.ImportHKXSourceAnimID)))
+                                r.Error($"a{section:D3}_{anim.ID:D6}: plays the file of {shared.ImportHKXSourceAnimID}, which no player animation binder in the mod or Elden Ring has");
                             break;
                         case TAE.Animation.AnimMiniHeader.Standard:
                             own++;
                             int id = checked(1_000_000_000 + section * 1_000_000 + (int)anim.ID);
-                            if (!animIds.Contains(id))
-                                r.Error($"a{section:D3}_{anim.ID:D6}: TAE plays its own animation but no player animation binder in the mod has a file with ID {id}");
+                            if (!Present(id))
+                                r.Error($"a{section:D3}_{anim.ID:D6}: TAE plays its own animation but no player animation binder in the mod or Elden Ring has a file with ID {id}");
                             break;
                         case TAE.Animation.AnimMiniHeader.ImportOtherAnim imp:
                             imports++;
@@ -358,7 +366,9 @@ public static partial class ModValidate
                     {
                         if (e.Group is null)
                             ungrouped++;
-                        if (e.StartTime < 0 || e.EndTime < e.StartTime)
+                        if ((e.StartTime < 0 || e.EndTime < e.StartTime) && vanillaOddTimes.Value.Contains((anim.ID, e.Type, e.StartTime, e.EndTime)))
+                            vanillaOdd++;
+                        else if (e.StartTime < 0 || e.EndTime < e.StartTime)
                             r.Error($"a{section:D3}_{anim.ID:D6}: event type {e.Type} has times {e.StartTime}-{e.EndTime}");
                         if (SoundPort.Sound(e) is { } s && s.Id >= SoundPort.IdBase)
                             portedSounds.Add((section, (int)anim.ID, s.Kind, s.Id));
@@ -375,6 +385,8 @@ public static partial class ModValidate
                     r.Warn($"a{section}: {ungrouped} events outside an event group (Elden Ring skips them)");
                 r.Info($"a{section}: {own} own animations, {imports} imported, weapons {string.Join(", ", users.Take(4))}{(users.Count > 4 ? " ..." : "")}");
             }
+            if (vanillaOdd > 0)
+                r.Info($"{vanillaOdd} events start before 0 as in Elden Ring's own moves (kept from the template)");
             CheckBehaviour(r, Binder("chr", "c0000.behbnd.dcx"), sections.Keys.ToHashSet(), sections.Keys.ToDictionary(s => s, s => Tae(s)));
         }
 
@@ -569,6 +581,57 @@ public static partial class ModValidate
             r.Info($"sounds: Elden Ring sound events the moves kept from their templates play through Elden Ring's own containers in {bankName}: {elsewhere.Count} ({string.Join(", ", elsewhere.Take(5))})");
     }
 
+    /// <summary>
+    /// (animation, event type, start, end) of the events in Elden Ring's own player TAEs (chr/c0000.anibnd.dcx) that
+    /// start before 0 or end before they start. The game ships them, so a template move that keeps one is not an
+    /// error. Why: validate-mod reported a186/a298/a301 36011 "event type 16 has times -0.033333335-0", which are
+    /// Elden Ring's own a44/a231 36011 events (2026-12-21). Empty when the game can't be read.
+    /// </summary>
+    private static HashSet<(long, int, float, float)> VanillaOddEventTimes(PorterContext ctx)
+    {
+        var odd = new HashSet<(long, int, float, float)>();
+        try
+        {
+            var bytes = ctx.OpenArchives(PorterGame.EldenRing).Read("/chr/c0000.anibnd.dcx");
+            foreach (var file in BND4.Read(DCX.Is(bytes) ? DCX.Decompress(bytes) : bytes).Files
+                         .Where(f => f.Name.EndsWith(".tae", StringComparison.OrdinalIgnoreCase)))
+            {
+                TAE tae;
+                try { tae = TAE.Read(file.Bytes); }
+                catch (Exception e) when (e is not OutOfMemoryException) { continue; }
+                foreach (var anim in tae.Animations)
+                    foreach (var e in anim.Events.Where(e => e.StartTime < 0 || e.EndTime < e.StartTime))
+                        odd.Add((anim.ID, e.Type, e.StartTime, e.EndTime));
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { }
+        return odd;
+    }
+    /// <summary>
+    /// The file IDs of Elden Ring's own player animation binders (chr/c0000_*.anibnd.dcx) that the mod doesn't ship a
+    /// copy of: the game loads those as they are. Why: validate-mod reported 23 template moves as missing their files
+    /// (a935_037030 in c0000_dlc02, a025_030501 in c0000_a2x, a031_032210 in c0000_a3x...) because it looked only in the
+    /// mod's binders (2026-12-21). Empty when the game can't be read.
+    /// </summary>
+    private static HashSet<long> VanillaPlayerAnimIds(PorterContext ctx, string modDir)
+    {
+        var ids = new HashSet<long>();
+        try
+        {
+            var er = ctx.OpenArchives(PorterGame.EldenRing);
+            foreach (var path in er.Entries.Select(e => e.Path).OfType<string>()
+                         .Where(p => p.StartsWith("/chr/c0000_", StringComparison.OrdinalIgnoreCase) && p.EndsWith(".anibnd.dcx", StringComparison.OrdinalIgnoreCase)))
+            {
+                if (File.Exists(Path.Combine(modDir, "chr", ItemText.Leaf(path))))
+                    continue;
+                var bytes = er.Read(path);
+                foreach (var file in BND4.Read(DCX.Is(bytes) ? DCX.Decompress(bytes) : bytes).Files)
+                    ids.Add(file.ID);
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { }
+        return ids;
+    }
     /// <summary>Elden Ring's own main bank (sd/enus/cs_main.bnk in its archives), or null when the game can't be read.</summary>
     private static WwiseBank? VanillaMainEvents(PorterContext ctx)
     {
