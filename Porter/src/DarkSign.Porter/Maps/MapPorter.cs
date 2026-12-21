@@ -177,6 +177,7 @@ public static class MapPorter
         _placedEnemies.Clear();
         _arenas.Clear();
         WaveRosters.MixPool.Clear();
+        MapColourGrading.Clear();
         _partNames.Clear();
         _coverage.Clear();
         _standInWorld.Clear();
@@ -315,6 +316,8 @@ public static class MapPorter
             Time(report, "all area textures", texturesClock);
             report.AppendLine(BuildMemory.Line("after the area textures"));
         }
+        // DS3's colour grading tables, gathered as each map's draw params were written (MapAtmosphere).
+        Step(report, "colour grading", () => MapColourGrading.Write(ctx, er));
         if (materials.Count > 0)
             Step(report, "materials", () => WriteMaterials(ctx, er, materials, keepExisting: options.Only.Count > 0));
 
@@ -685,6 +688,8 @@ public static class MapPorter
         foreach (var area in ids.Select(i => i.AreaFolder).Distinct())
             foreach (var ext in new[] { "tpfbhd", "tpfbdt" })
                 Delete(Local(MapTextures.CommonBinder(area)[..^6] + ext));
+        foreach (var area in ids.Select(i => i.AreaFolder).Distinct())
+            Delete(Local($"/map/{area}/common/{area}_cgrading.tpf.dcx"));
         // The per-map copies of a new-ID slot outside its map folder (breakgeom, onav, draw params).
         foreach (var slot in every.Where(s => s.Host != s.Er))
             foreach (var path in NewIdFiles.OutputPaths(
