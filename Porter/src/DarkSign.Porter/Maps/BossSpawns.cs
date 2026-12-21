@@ -22,6 +22,13 @@ namespace DarkSign.Porter.Maps;
 /// with the offset in the boss's own frame (x right, z ahead, metres) and late = 1 for one a step brings in. Steps,
 /// ';'-separated, "condition&gt;action,action": conditions start | hp:index:ratio | fx:index:SpEffect (the ported
 /// row); actions b:index:slot:name (an Elden Ring NpcName number) | m:file (a darksign_music WAV) | c:index.</para>
+/// <para>People (c0000: the Champion's Gravetender, Halflight) are part of a fight like any character. They wear their
+/// look through CharaInitParam, so a person's entry carries an eighth field, the CharaInitParam row of its ported
+/// placement (model:NpcParam:ThinkParam:dx:dy:dz:late:look); a menu that reads seven fields takes "late:look" as late.
+/// A person whose ported placement has no look is left out of the fight, with the steps on it.</para>
+/// <para>A standalone spawn is the fight: what DS3 waits for as the player arrives (the player in an area or near the
+/// boss, at the fog wall's button, the player's own state) counts as the fight having begun, and a boss whose bar only
+/// shows on a condition the menu can't check shows it as the fight begins.</para>
 /// </summary>
 public static class BossSpawns
 {
@@ -53,11 +60,14 @@ public static class BossSpawns
     // DS3 forms (DarkScript3 ds3-common.emedf; arguments 4-byte aligned).
     private const int Comparison_LessOrEqual = 5, Comparison_Less = 3;
 
+    /// <summary>DS3's entity number for the player (the host).</summary>
+    private const int Player = 10000;
+
     /// <summary>The standalone fights of one DS3 map.</summary>
     public static List<Fight> Find(MSB3 msb, EMEVD script, MapId ds3, Func<MSB3.Part.Enemy, string?>? name = null)
     {
-        var enemies = msb.Parts.Enemies.Where(e => e.EntityID > 0 && !BossKits.IsPerson(e.ModelName)).GroupBy(e => e.EntityID)
-            .ToDictionary(g => g.Key, g => g.First());
+        // People too: a fight's person (the Champion's Gravetender, Halflight) is spawned with its look (Lines).
+        var enemies = msb.Parts.Enemies.Where(e => e.EntityID > 0).GroupBy(e => e.EntityID).ToDictionary(g => g.Key, g => g.First());
         var music = msb.Regions.GetEntries().OfType<MSB3.Region.Sound>().Where(r => r.EntityID > 0 && r.SoundID > 0)
             .GroupBy(r => r.EntityID).ToDictionary(g => g.Key, g => g.First().SoundID);
         var byId = script.Events.GroupBy(e => e.ID).ToDictionary(g => g.Key, g => g.First());
@@ -89,11 +99,21 @@ public static class BossSpawns
                     steps.Add(new Step(when, actions, e.ID));
             }
 
-            // The boss: the first bar a step shows for a placed character, else the call's boss.
+            // The boss: the first bar a step shows for a placed character, else the first DS3 shows at all (on a
+            // condition the menu can't check), else the call's boss.
             var bars = steps.SelectMany(s => s.Do.OfType<ShowBar>()).OrderBy(b => b.Slot).ToList();
-            var main = bars.Select(b => b.Entity).Where(enemies.ContainsKey).DefaultIfEmpty(f.Boss).First();
+            var anyBar = events.SelectMany(e => Actions(e, enemies, music).OfType<ShowBar>().Select(b => (Bar: b, Event: e.ID)))
+                .OrderBy(b => b.Bar.Slot).ToList();
+            var main = bars.Select(b => b.Entity).Concat(anyBar.Select(b => b.Bar.Entity)).Where(enemies.ContainsKey).DefaultIfEmpty(f.Boss).First();
             if (!enemies.TryGetValue(main, out var boss))
                 continue;
+            // A boss's own bar shows as the fight begins when DS3 only shows it on a condition the menu can't check
+            // (Halflight's waits on the online-session flag and an arena trigger): a spawned boss always has its bar.
+            if (!bars.Any(b => b.Entity == main) && anyBar.FirstOrDefault(b => b.Bar.Entity == main) is { Bar: not null } own)
+            {
+                steps.Insert(0, new Step(new Begun(), [own.Bar], own.Event));
+                bars.Insert(0, own.Bar);
+            }
             // Its characters: the boss group and every character a step shows a bar for or enables. Late: one a step
             // enables that the fight's beginning doesn't (Pontiff's clone, Friede's later stages).
             var startEnabled = steps.Where(s => s.When is Begun).SelectMany(s => s.Do.OfType<Enable>()).Select(a => a.Entity).ToHashSet();
@@ -102,7 +122,9 @@ public static class BossSpawns
             // Characters enabled only by steps the menu can't run stay out: nothing would bring them in.
             var stuck = events.Where(e => left.Any(l => l.StartsWith($"{e.ID}:", StringComparison.Ordinal)))
                 .SelectMany(e => Actions(e, enemies, music).OfType<Enable>()).Select(a => a.Entity).ToHashSet();
-            var ids = BossArenas.Members(msb, main).Concat(bars.Select(b => b.Entity)).Concat(late)
+            // And every character a step watches (the Champion's Gravetender, whose health brings the Greatwolf's bar).
+            var watched = steps.Select(s => s.When switch { HpAtMost h => h.Entity, HasEffect x => x.Entity, _ => 0 }).Where(id => id > 0);
+            var ids = BossArenas.Members(msb, main).Concat(bars.Select(b => b.Entity)).Concat(late).Concat(watched)
                 .Where(id => id != main && enemies.ContainsKey(id) && !(stuck.Contains(id) && !startEnabled.Contains(id) && !late.Contains(id)))
                 .Distinct().Order().Prepend(main).ToList();
             var chars = ids.Select(id => new Character(id, enemies[id].ModelName, enemies[id].NPCParamID, enemies[id].ThinkParamID,
@@ -188,8 +210,17 @@ public static class BossSpawns
                 case (4, 8):
                     blockers.Add("AI event message");
                     break;
-                case (3, 2) or (3, 3) or (3, 24):
-                    blockers.Add("player in an area or at a button");
+                // The player arriving: in an area / near an entity (3[02], 3[03]: group, inside, entity, ...), at a
+                // button (3[24], the fog wall's): a standalone spawn is that arrival. Anything else in an area waits.
+                case (3, 2) or (3, 3) when a.Length >= 8 && a[1] == 1 && BitConverter.ToInt32(a, 4) == Player:
+                case (3, 24):
+                    break;
+                case (3, 2) or (3, 3):
+                    blockers.Add("a character in an area");
+                    break;
+                // The player's own state as the fight starts (4[03] character type, 4[27]: group, entity, ...): the
+                // spawning player is the host.
+                case (4, 3) or (4, 27) when a.Length >= 8 && BitConverter.ToInt32(a, 4) == Player:
                     break;
                 case (4, 7):
                     break; // Character Backread Status: a spawned character is loaded
@@ -206,7 +237,17 @@ public static class BossSpawns
         return blockers.Count == 0 ? (new Begun(), "") : (null, string.Join(", ", blockers.Distinct()));
     }
 
-    /// <summary>A character's place in the boss's frame: x right, z ahead (DS3 yaw 0 looks along -Z, PR #406).</summary>
+    /// <summary>How far from a spawned boss its partners stand at most (m): DS3 places some across its arena (Father
+    /// Ariandel 19 m behind Friede, the Demon Prince's pair 41 m apart), which a spawn on a wave survival ring or in
+    /// the open puts outside the arena.</summary>
+    public const float MaxReach = 12f;
+
+    /// <summary>How far above or below a spawned boss a partner may stand (m): beyond a step's height DS3's own ledges
+    /// and pits (the Champion's Gravetender 22 m below the Greatwolf's ledge) would put it inside the ground.</summary>
+    public const float MaxRise = 2f;
+
+    /// <summary>A character's place in the boss's frame: x right, z ahead (DS3 yaw 0 looks along -Z, PR #406), at most
+    /// <see cref="MaxReach"/> away and <see cref="MaxRise"/> up or down (else level with the boss).</summary>
     internal static Vector3 Local(MSB3.Part.Enemy boss, MSB3.Part.Enemy other)
     {
         var d = other.Position - boss.Position;
@@ -214,11 +255,15 @@ public static class BossSpawns
         // Ahead = (-sin yaw, -cos yaw), right = (-cos yaw, sin yaw) in DS3's x/z.
         float ahead = -MathF.Sin(yaw) * d.X - MathF.Cos(yaw) * d.Z;
         float right = -MathF.Cos(yaw) * d.X + MathF.Sin(yaw) * d.Z;
-        return new Vector3(right, d.Y, ahead);
+        float reach = MathF.Sqrt(ahead * ahead + right * right);
+        if (reach > MaxReach)
+            (ahead, right) = (ahead * MaxReach / reach, right * MaxReach / reach);
+        return new Vector3(right, MathF.Abs(d.Y) <= MaxRise ? d.Y : 0, ahead);
     }
 
-    /// <summary>The standalone fights of every DS3 map the game files hold, and a note per map.</summary>
-    public static List<Fight> Plan(GameArchives ds3, List<string> notes)
+    /// <summary>The standalone fights of every DS3 map the game files hold, and a note per map. <paramref name="name"/>
+    /// names a fight by its boss (as the boss arenas are named), else "Boss {defeated flag}".</summary>
+    public static List<Fight> Plan(GameArchives ds3, List<string> notes, Func<MSB3.Part.Enemy, string?>? name = null)
     {
         var fights = new List<Fight>();
         foreach (var map in BossKits.Ds3Maps)
@@ -227,7 +272,7 @@ public static class BossSpawns
                 continue;
             try
             {
-                var found = Find(MSB3.Read(ds3.Read(MapPorter.MsbPath(map))), EMEVD.Read(ds3.Read(MapEvents.ScriptPath(map))), map);
+                var found = Find(MSB3.Read(ds3.Read(MapPorter.MsbPath(map))), EMEVD.Read(ds3.Read(MapEvents.ScriptPath(map))), map, name);
                 fights.AddRange(found);
                 foreach (var f in found)
                     notes.Add($"{map} {f.Name}: {f.Characters.Count} characters ({f.Characters.Count(c => c.Late)} later), "
@@ -245,8 +290,10 @@ public static class BossSpawns
 
     /// <summary>
     /// darksign_boss_spawns.tsv: one line per fight whose characters the enemy port all ported (the first fight of a
-    /// boss model wins). <paramref name="spEffects"/> gives the ported row of a DS3 SpEffect; <paramref name="name"/>
-    /// the Elden Ring NpcName number of a DS3 one (<see cref="MapText"/>).
+    /// boss model wins; a person's by its NpcParam too, people share c0000). <paramref name="spEffects"/> gives the
+    /// ported row of a DS3 SpEffect; <paramref name="name"/> the Elden Ring NpcName number of a DS3 one
+    /// (<see cref="MapText"/>). A person comes with its ported placement's look (<see cref="Look"/>); one without a look
+    /// is left out of its fight with the steps on it, and a fight led by one has no line.
     /// </summary>
     public static List<string> Lines(IEnumerable<Fight> fights, Func<Character, EnemyPort.ErEnemy?> ported, Func<long, long?>? spEffects,
         Func<long, long> name)
@@ -255,14 +302,19 @@ public static class BossSpawns
             + "steps when>action,... (written by DarkSignPorter port-maps; read by the F1 menu, TestMenu bossfight.c)" };
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         static string F(float v) => MathF.Round(v, 3) is var r && r != 0 ? r.ToString("0.###", CultureInfo.InvariantCulture) : "0";
-        foreach (var f in fights)
+        foreach (var whole in fights)
         {
+            var unlooked = whole.Characters.Where(c => BossKits.IsPerson(c.Model) && Look(ported(c)) <= 0).Select(c => c.Ds3Entity).ToHashSet();
+            if (unlooked.Contains(whole.Characters[0].Ds3Entity))
+                continue;
+            var f = Without(whole, unlooked);
             var er = f.Characters.Select(c => ported(c)).ToList();
             if (er.Any(x => x is null) || !seen.Add($"{er[0]!.Model}:{er[0]!.NpcParam}"))
                 continue;
             var index = f.Characters.Select((c, i) => (c.Ds3Entity, i)).ToDictionary(x => x.Ds3Entity, x => x.i);
             var chars = string.Join(',', f.Characters.Select((c, i) =>
-                $"{er[i]!.Model}:{er[i]!.NpcParam}:{er[i]!.ThinkParam}:{F(c.Offset.X)}:{F(c.Offset.Y)}:{F(c.Offset.Z)}:{(c.Late ? 1 : 0)}"));
+                $"{er[i]!.Model}:{er[i]!.NpcParam}:{er[i]!.ThinkParam}:{F(c.Offset.X)}:{F(c.Offset.Y)}:{F(c.Offset.Z)}:{(c.Late ? 1 : 0)}"
+                + (BossKits.IsPerson(c.Model) ? $":{Look(er[i])}" : "")));
             var steps = string.Join(';', f.Steps.Select(s =>
             {
                 var when = s.When switch
@@ -283,5 +335,31 @@ public static class BossSpawns
             lines.Add(string.Join('\t', er[0]!.Model, er[0]!.NpcParam, f.Name.Replace('\t', ' '), chars, steps));
         }
         return lines;
+    }
+
+    /// <summary>A ported person's look: the CharaInitParam row of its Elden Ring placement; 0 for anyone else.</summary>
+    public static int Look(EnemyPort.ErEnemy? ported) =>
+        ported is { Part: MSBE.Part.Enemy part } && BossKits.IsPerson(ported.Model) ? part.CharaInitID : 0;
+
+    /// <summary>The fight without some of its characters (not the boss), and without the steps and actions on them.</summary>
+    internal static Fight Without(Fight f, IReadOnlySet<int> dropped)
+    {
+        if (dropped.Count == 0)
+            return f;
+        var steps = f.Steps
+            .Where(s => s.When switch
+            {
+                HpAtMost h => !dropped.Contains(h.Entity),
+                HasEffect x => !dropped.Contains(x.Entity),
+                _ => true,
+            })
+            .Select(s => s with { Do = s.Do.Where(a => a switch
+            {
+                ShowBar b => !dropped.Contains(b.Entity),
+                Enable c => !dropped.Contains(c.Entity),
+                _ => true,
+            }).ToList() })
+            .Where(s => s.Do.Count > 0).ToList();
+        return f with { Characters = f.Characters.Where(c => !dropped.Contains(c.Ds3Entity)).ToList(), Steps = steps };
     }
 }

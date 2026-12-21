@@ -106,16 +106,23 @@ const DksFight *dks_fight_for(int chr, int npc_param)
         if (g_fights[i].chr == chr) {
             if (g_fights[i].npc_param == npc_param)
                 return &g_fights[i];
-            if (!by_model)
+            if (!by_model && chr != 0) /* people all wear c0000: only their own NpcParam is their fight */
                 by_model = &g_fights[i];
         }
     return by_model;
 }
 
+int dks_fights(const DksFight **out)
+{
+    *out = g_fights;
+    return g_fights ? g_fights_len : 0;
+}
+
 static DksSpawnable spawnable(const Active *a, int who)
 {
     const DksFightChar *c = &a->def->chars[who];
-    DksSpawnable s = {.chr = c->chr, .npc_param = c->npc_param, .think_param = c->think_param, .boss = 1, .body = DKS_BODY_DS3};
+    DksSpawnable s = {.chr = c->chr, .npc_param = c->npc_param, .think_param = c->think_param, .boss = 1, .body = DKS_BODY_DS3,
+                      .chara_init = c->chara_init};
     strcpy(s.game, "DS3");
     snprintf(s.name, sizeof s.name, "%.40s (c%04d)", a->def->name, c->chr);
     return s;

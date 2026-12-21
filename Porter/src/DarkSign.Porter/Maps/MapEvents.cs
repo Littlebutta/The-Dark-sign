@@ -335,7 +335,7 @@ public static class MapEvents
         string kitNote = "";
         try
         {
-            kits = PortKits(ctx, ds3, er, ds3Defs, erDefs, flags, buttons, spEffects);
+            kits = PortKits(ctx, ds3, er, ds3Defs, erDefs, flags, buttons, spEffects, slots);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -355,7 +355,7 @@ public static class MapEvents
                 result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, null, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf, heldAnims, LeftOutOf, heldPeople);
                 try
                 {
-                    kits = PortKits(ctx, ds3, er, ds3Defs, erDefs, flags, null, spEffects);
+                    kits = PortKits(ctx, ds3, er, ds3Defs, erDefs, flags, null, spEffects, slots);
                 }
                 catch (Exception kitEx) when (kitEx is not OutOfMemoryException)
                 {
@@ -602,7 +602,8 @@ public static class MapEvents
     /// darksign_boss_kits.tsv for the F1 spawner. Returns the script to write and a summary.
     /// </summary>
     private static (EMEVD Common, DCX.CompressionInfo Compression, string Note) PortKits(PorterContext ctx, GameArchives ds3,
-        GameArchives er, Emedf ds3Defs, Emedf erDefs, FlagMap flags, ActionButtons? buttons, Func<long, long?>? spEffects)
+        GameArchives er, Emedf ds3Defs, Emedf erDefs, FlagMap flags, ActionButtons? buttons, Func<long, long?>? spEffects,
+        IReadOnlyList<MapSlots.Slot> slots)
     {
         const string Common = "/event/common.emevd.dcx";
         var modCommon = ctx.ModPath(MapPorter.ModParts(Common));
@@ -628,8 +629,31 @@ public static class MapEvents
             // Standalone boss spawns: partners, bars, music and later stages the F1 menu runs itself (TestMenu
             // bossfight.c), since event scripts never see F1-spawned characters.
             spawnNotes.Clear();
-            var fights = BossSpawns.Plan(ds3, spawnNotes);
-            EnemyPort.ErEnemy? PortedSpawn(BossSpawns.Character c) => Ported(new BossKits.Character(c.Ds3Entity, c.Model, c.NpcParam, c.ThinkParam));
+            var fights = BossSpawns.Plan(ds3, spawnNotes, MapPorter.Ds3NpcName);
+            // A person (c0000) is the stand-in its ported map placed, with that placement's look.
+            var layouts = new Dictionary<MapId, MSBE?>();
+            EnemyPort.ErEnemy? Placed(BossSpawns.Character c)
+            {
+                if (slots.FirstOrDefault(s => s.Ds3.OwnsDs3Id(c.Ds3Entity)) is not { } slot)
+                    return null;
+                if (!layouts.TryGetValue(slot.Er, out var layout))
+                {
+                    var path = ctx.ModPath(MapPorter.ModParts(MapPorter.MsbPath(slot.Er)));
+                    try { layout = File.Exists(path) ? MSBE.Read(DCX.Decompress(File.ReadAllBytes(path))) : null; }
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    {
+                        layout = null;
+                        spawnNotes.Add($"{slot.Er}: the ported layout doesn't read back ({ex.Message}); its people stay out of their fights");
+                    }
+                    layouts[slot.Er] = layout;
+                }
+                uint entity = (uint)slot.Ds3.MoveEntity(c.Ds3Entity, slot.Er);
+                return layout?.Parts.Enemies.FirstOrDefault(e => e.EntityID == entity && BossKits.IsPerson(e.ModelName)) is { } part
+                    ? new EnemyPort.ErEnemy(part.ModelName[..5], part.NPCParamID, part.ThinkParamID, part.Name, true, $"{slot.Er} {part.Name}", part)
+                    : null;
+            }
+            EnemyPort.ErEnemy? PortedSpawn(BossSpawns.Character c) => BossKits.IsPerson(c.Model)
+                ? Placed(c) : Ported(new BossKits.Character(c.Ds3Entity, c.Model, c.NpcParam, c.ThinkParam));
             spawnLines = BossSpawns.Lines(fights, PortedSpawn, spEffects, n => n > 0 ? MapText.Base + n : n);
         }
         File.WriteAllLines(ctx.ModPath(BossKits.FileName), lines);

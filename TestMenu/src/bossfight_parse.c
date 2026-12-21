@@ -15,24 +15,25 @@ static const char *field(const char *line, char *out, size_t size)
     return line[n] == '\t' ? line + n + 1 : NULL;
 }
 
+/* "cNNNN" -> NNNN; c0000 (a person) is 0, which the callers allow only with a look. */
 static int model(const char *text, int *chr)
 {
     char *end;
     if (text[0] != 'c' && text[0] != 'C')
         return 0;
     long v = strtol(text + 1, &end, 10);
-    if (end == text + 1 || v <= 0 || v > 9999)
+    if (end == text + 1 || v < 0 || v > 9999)
         return 0;
     *chr = (int)v;
     return end - text == 5 ? 1 : 0;
 }
 
-/* "cNNNN:npc:think:dx:dy:dz:late" */
+/* "cNNNN:npc:think:dx:dy:dz:late[:look]" */
 static int parse_char(char *text, DksFightChar *c)
 {
-    char *part[7];
+    char *part[8];
     int n = 0;
-    for (char *p = text; n < 7;) {
+    for (char *p = text; n < 8;) {
         part[n++] = p;
         char *colon = strchr(p, ':');
         if (!colon)
@@ -40,14 +41,18 @@ static int parse_char(char *text, DksFightChar *c)
         *colon = 0;
         p = colon + 1;
     }
-    if (n != 7 || !model(part[0], &c->chr))
+    if (n < 7 || !model(part[0], &c->chr))
         return 0;
     c->npc_param = atoi(part[1]);
     c->think_param = atoi(part[2]);
     for (int k = 0; k < 3; k++)
         c->offset[k] = (float)strtod(part[3 + k], NULL);
     c->late = atoi(part[6]) != 0;
-    return c->npc_param > 0;
+    c->chara_init = n == 8 ? atoi(part[7]) : 0;
+    if (c->chara_init < 0)
+        c->chara_init = 0;
+    /* A person without a look would spawn as Elden Ring's bare default human. */
+    return c->npc_param > 0 && (c->chr > 0 || c->chara_init > 0);
 }
 
 static int parse_action(char *text, DksFightAction *a, int chars)
@@ -129,7 +134,7 @@ int dks_parse_fight_line(const char *line, DksFight *out)
             break;
         c = comma + 1;
     }
-    if (out->chars_len == 0)
+    if (out->chars_len == 0 || out->chars[0].chr != out->chr)
         return 0;
     for (char *s = steps; *s && out->steps_len < DKS_FIGHT_STEPS;) {
         char *semi = strchr(s, ';');
@@ -141,6 +146,23 @@ int dks_parse_fight_line(const char *line, DksFight *out)
             break;
         s = semi + 1;
     }
+    return 1;
+}
+
+int dks_fight_as_spawnable(const DksFight *fight, DksSpawnable *out)
+{
+    if (!fight || fight->chars_len < 1 || fight->chr != 0 || fight->chars[0].chara_init <= 0)
+        return 0;
+    const DksFightChar *c = &fight->chars[0];
+    memset(out, 0, sizeof *out);
+    strcpy(out->game, "DS3");
+    out->chr = 0;
+    out->npc_param = c->npc_param;
+    out->think_param = c->think_param;
+    out->boss = 1;
+    out->body = DKS_BODY_DS3; /* the look is the person's own DS3 armour, ported */
+    out->chara_init = c->chara_init;
+    snprintf(out->name, sizeof out->name, "%s", fight->name);
     return 1;
 }
 

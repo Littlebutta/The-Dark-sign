@@ -396,6 +396,28 @@ static int growth_slot(void)
     return -1;
 }
 
+/* Bosses who are people (Halflight): the spawn list has no row for them, since their look comes from the map placement
+   the porter read, so each fight darksign_boss_spawns.tsv leads with a person is listed as a DS3 boss
+   (bossfight.h dks_fight_as_spawnable). Called once the fights are loaded (load_kits). */
+static void add_people_bosses(void)
+{
+    const DksFight *fights;
+    int n = dks_fights(&fights), added = 0;
+    for (int i = 0; i < n; i++) {
+        DksSpawnable s;
+        if (!dks_fight_as_spawnable(&fights[i], &s))
+            continue;
+        DksSpawnable *grown = realloc(g_list, sizeof *g_list * (g_list_len + 1));
+        if (!grown)
+            break;
+        g_list = grown;
+        g_list[g_list_len++] = s;
+        added++;
+    }
+    if (added)
+        dks_log("spawn: %d bosses who are people, from darksign_boss_spawns.tsv", added);
+}
+
 int dks_spawn_list(const DksSpawnable **out, int *from_file)
 {
     if (!g_list_loaded) {
@@ -437,6 +459,8 @@ int dks_spawn_list(const DksSpawnable **out, int *from_file)
         }
         dks_log("spawn: %d characters %s", g_list_len, g_list_from_file ? "from darksign_spawn_list.tsv" : "built in (no spawn list)");
         load_kits();
+        if (g_list_from_file)
+            add_people_bosses();
     }
     *out = g_list;
     *from_file = g_list_from_file;
@@ -579,7 +603,9 @@ static int start_request(uintptr_t wcm, uintptr_t creator, const Request *r)
         dks_spawn_position(pos, quat, r->n, at);
 
     uint32_t entity = r->entity ? r->entity : ENTITY_BASE + (g_next_entity++ % ENTITY_COUNT);
-    int32_t npc = r->who.npc_param, think = r->who.think_param, talk = -1, init_param = r->chara_init > 0 ? r->chara_init : -1;
+    /* A person's look: the request's (the wave vendor), else the character's own (a boss who is a person). */
+    int look = r->chara_init > 0 ? r->chara_init : r->who.chara_init;
+    int32_t npc = r->who.npc_param, think = r->who.think_param, talk = -1, init_param = look > 0 ? look : -1;
     wchar_t name[0x20] = {0};
     _snwprintf(name, 0x1F, L"c%04d", r->who.chr);
     uintptr_t init = creator + CREATOR_INIT;

@@ -76,6 +76,7 @@ typedef struct {
     char name[DKS_NAME_MAX];
     int body;            /* DKS_BODY_* */
     int from_chr, from_npc, from_think; /* spawned first, then swapped for this one (spawn.c, transforms) */
+    int chara_init;      /* a person's look (CharaInitParam), 0 = none: bosses who are people (bossfight.h) */
 } DksSpawnable;
 
 /* 1 when a spawn list entry wears the model its name says: every Elden Ring entry, and a DS3 entry whose model the
