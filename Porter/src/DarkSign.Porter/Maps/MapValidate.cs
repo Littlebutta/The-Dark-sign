@@ -79,11 +79,31 @@ public static class MapValidate
                 CompareFormat(report, er, binder, path);
         }
 
-        foreach (var (ds3Id, erId) in listed)
+        // Each Elden Ring area's texture binders (2.3-3.6 GB in a full build) hold the textures of every map in it: six
+        // maps share m38 and six share m45. Every map read its area's binders again, and the regulation twice, one map
+        // after another: about 20 s a map, 6 minutes at the end of every build. Now each area is read once, the
+        // regulation once, and the maps are checked side by side. Each map's lines stay together, in the same order as
+        // before (the area's lines first), so the report reads the same.
+        var regulationRows = RegulationRows.Read(ctx);
+        var areaTextures = new Dictionary<string, (HashSet<string> Names, Report Lines)>(StringComparer.OrdinalIgnoreCase);
+        Parallel.ForEach(listed.Select(l => l.Er.AreaFolder).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            new ParallelOptions { MaxDegreeOfParallelism = AreasAtOnce }, area =>
+            {
+                var lines = new Report();
+                var names = TextureNames(ctx, er, area, lines);
+                lock (areaTextures)
+                    areaTextures[area] = (names, lines);
+            });
+        var mapReports = new Report[listed.Count];
+        Parallel.For(0, listed.Count, new ParallelOptions { MaxDegreeOfParallelism = Parallelism.MapsAtOnce }, i =>
         {
-            var textures = TextureNames(ctx, er, erId, report);
-            ValidateMap(ctx, er, report, erId, matbins, textures);
-        }
+            var (names, lines) = areaTextures[listed[i].Er.AreaFolder];
+            var mapReport = mapReports[i] = new Report();
+            mapReport.Lines.AddRange(lines.Lines);
+            ValidateMap(ctx, er, mapReport, listed[i].Er, matbins, names, regulationRows);
+        });
+        foreach (var mapReport in mapReports)
+            report.Lines.AddRange(mapReport.Lines);
         ValidateEvents(ctx, er, report, listed.Select(l => l.Er).FirstOrDefault());
         foreach (var (_, erId) in listed)
             ValidateMapScript(ctx, er, report, erId);
@@ -201,11 +221,39 @@ public static class MapValidate
             .ToList();
     }
 
-    private static HashSet<string> TextureNames(PorterContext ctx, GameArchives er, MapId erId, Report report)
+    /// <summary>
+    /// Area texture binders read at once by <see cref="Validate"/>: each holds one binder's whole data (up to 3.6 GB) while
+    /// it reads, so two keep the check's memory well under what the textures step itself needs.
+    /// </summary>
+    public const int AreasAtOnce = 2;
+
+    /// <summary>
+    /// The rows of the mod's regulation that the map checks look up: PartsDrawParam for the map pieces and
+    /// AssetEnvironmentGeometryParam for the objects. Read once for every map (<see cref="Validate"/>); a ParamStore
+    /// parses a param on first use, so the maps, checked side by side, share these sets and not the store.
+    /// </summary>
+    public sealed record RegulationRows(HashSet<int>? Draw, HashSet<int>? Assets, string? AssetsError)
+    {
+        public static RegulationRows Read(PorterContext ctx)
+        {
+            ParamStore regulation;
+            try { regulation = ActionButtons.LoadRegulation(ctx); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { return new(null, null, ex.Message); }
+            HashSet<int>? draw = null, assets = null;
+            string? error = null;
+            try { draw = regulation.Get(MapDrawParams.ParamName)?.Rows.Select(r => r.ID).ToHashSet(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { }
+            try { assets = regulation.Get("AssetEnvironmentGeometryParam")?.Rows.Select(r => r.ID).ToHashSet() ?? []; }
+            catch (Exception ex) { error = ex.Message; }
+            return new(draw, assets, error);
+        }
+    }
+
+    private static HashSet<string> TextureNames(PorterContext ctx, GameArchives er, string areaFolder, Report report)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var bhd in Enumerable.Range(0, 10).Select(n => $"/map/{erId.AreaFolder}/{erId.AreaFolder}_{n:D4}.tpfbhd")
-                     .Prepend(MapTextures.CommonBinder(erId.AreaFolder)))
+        foreach (var bhd in Enumerable.Range(0, 10).Select(n => $"/map/{areaFolder}/{areaFolder}_{n:D4}.tpfbhd")
+                     .Prepend(MapTextures.CommonBinder(areaFolder)))
         {
             var mod = ctx.ModPath(MapPorter.ModParts(bhd));
             BXF4? bxf = null;
@@ -215,7 +263,7 @@ public static class MapValidate
                 catch (Exception ex) { report.Fail($"{ItemText.Leaf(bhd)} doesn't read: {ex.Message}"); }
                 if (er.Contains(bhd))
                     CompareFormat(report, er, bhd, mod, split: true);
-                else if (bhd != MapTextures.CommonBinder(erId.AreaFolder))
+                else if (bhd != MapTextures.CommonBinder(areaFolder))
                     report.Warn($"{ItemText.Leaf(bhd)} is new (Elden Ring has no such file); if map textures are missing in game, this binder is not loaded");
             }
             else if (er.Contains(bhd))
@@ -227,7 +275,7 @@ public static class MapValidate
     }
 
     public static void ValidateMap(PorterContext ctx, GameArchives er, Report report, MapId erId,
-        IReadOnlyDictionary<string, MATBIN> matbins, IReadOnlySet<string> textures)
+        IReadOnlyDictionary<string, MATBIN> matbins, IReadOnlySet<string> textures, RegulationRows? rows = null)
     {
         string Mod(string archivePath) => ctx.ModPath(MapPorter.ModParts(archivePath));
         var msbPath = MapPorter.MsbPath(erId);
@@ -246,11 +294,12 @@ public static class MapValidate
             report.Fail($"{erId}: layout doesn't read back: {ex.Message}");
             return;
         }
+        rows ??= RegulationRows.Read(ctx);
         CompareFormat(report, er, msbPath, Mod(msbPath));
         CheckLayout(report, msb, erId);
         CheckEnemies(ctx, er, report, msb, erId);
         report.Lines.Add(CheckDistantView(er.Contains(MapPorter.MsbPath(MapDistantView.Of(erId))), erId, Mod(MapPorter.MsbPath(MapDistantView.Of(erId)))));
-        CheckObjects(ctx, er, report, msb, erId);
+        CheckObjects(ctx, er, report, msb, erId, rows);
 
         // Map pieces.
         var hidden = msb.Parts.MapPieces.Select(p => (p.Name, Issue: CheckPieceDraw(p))).Where(x => x.Issue is not null).ToList();
@@ -260,7 +309,7 @@ public static class MapValidate
             report.Ok($"{erId}: every map piece part has ordinary draw flags");
         // The PartsDrawParam rows the pieces name must exist, or the game has no draw distance for them.
         var drawRows = msb.Parts.MapPieces.Select(p => (int)p.PartsDrawParamID).Distinct().Order().ToList();
-        if (MapDrawParams.RowsInRegulation(ctx) is { } regulationRows)
+        if (rows.Draw is { } regulationRows)
         {
             var missingRows = drawRows.Where(r => !regulationRows.Contains(r)).ToList();
             if (missingRows.Count > 0)
@@ -750,7 +799,7 @@ public static class MapValidate
     /// Every placed object's asset has its model file and its AssetEnvironmentGeometryParam row, and every region
     /// and map-file event names parts and regions the map holds.
     /// </summary>
-    private static void CheckObjects(PorterContext ctx, GameArchives er, Report report, MSBE msb, MapId erId)
+    private static void CheckObjects(PorterContext ctx, GameArchives er, Report report, MSBE msb, MapId erId, RegulationRows rows)
     {
         var regionNames = msb.Regions.GetEntries().Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
         var partNames = msb.Parts.GetEntries().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
@@ -781,18 +830,15 @@ public static class MapValidate
             .ToList();
         if (noFile.Count > 0)
             report.Fail($"{erId}: objects use assets with no model file: {Sample(noFile)}");
-        try
+        if (rows.Assets is { } assetRows)
         {
-            var rows = ActionButtons.LoadRegulation(ctx).Get("AssetEnvironmentGeometryParam")?.Rows.Select(r => r.ID).ToHashSet() ?? [];
             var noRow = msb.Models.Assets.Select(m => m.Name)
-                .Where(m => m.Length >= 10 && int.TryParse(m[3..6], out var g) && int.TryParse(m[7..10], out var n) && !rows.Contains(g * 1000 + n)).ToList();
+                .Where(m => m.Length >= 10 && int.TryParse(m[3..6], out var g) && int.TryParse(m[7..10], out var n) && !assetRows.Contains(g * 1000 + n)).ToList();
             if (noRow.Count > 0)
                 report.Fail($"{erId}: objects use assets with no AssetEnvironmentGeometryParam row: {Sample(noRow)}");
         }
-        catch (Exception ex)
-        {
-            report.Warn($"{erId}: can't read the mod's AssetEnvironmentGeometryParam to check the objects' rows: {ex.Message}");
-        }
+        else
+            report.Warn($"{erId}: can't read the mod's AssetEnvironmentGeometryParam to check the objects' rows: {rows.AssetsError}");
         report.Ok($"{erId}: {msb.Parts.Assets.Count} objects, {msb.Models.Assets.Count} assets");
     }
 

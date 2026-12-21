@@ -219,11 +219,4 @@ public static class MapDrawParams
             return (VanillaRow, $"map piece draw settings: could not add a PartsDrawParam row ({ex.Message}); pieces use vanilla row {VanillaRow}");
         }
     }
-
-    /// <summary>Row IDs in the mod's regulation (or Elden Ring's when the mod has none), for the validator.</summary>
-    public static HashSet<int>? RowsInRegulation(PorterContext ctx)
-    {
-        try { return ActionButtons.LoadRegulation(ctx).Get(ParamName)?.Rows.Select(r => r.ID).ToHashSet(); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
-    }
 }
