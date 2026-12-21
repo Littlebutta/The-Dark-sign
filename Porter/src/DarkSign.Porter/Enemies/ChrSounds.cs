@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using SoulsFormats;
 
 namespace DarkSign.Porter.Enemies;
@@ -28,10 +29,13 @@ public sealed class ChrSounds
     private readonly uint _mainBankId;
     private readonly List<int> _templateIds;
     private readonly Dictionary<string, (Fev.Event Event, string Fsb)> _events;
-    private readonly Dictionary<string, byte[]> _cache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _missingBanks = new(StringComparer.OrdinalIgnoreCase);
+    // Banks several characters play from, each read once however many characters ask for it at the same time.
+    private readonly ConcurrentDictionary<string, Lazy<byte[]?>> _shared = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, byte> _missingBanks = new(StringComparer.OrdinalIgnoreCase);
+    // Loose media already staged: two characters that play the same DS3 sound name the same file.
+    private readonly ConcurrentDictionary<uint, byte> _staged = new();
     private long _cached;
-    private readonly object _lock = new();
+    private int _encrypted;
 
     public sealed class Result
     {
@@ -40,7 +44,7 @@ public sealed class ChrSounds
         /// <summary>The bank's file in the mod folder (written as soon as it is built: the PCM of ninety banks does not fit in memory), null when the character has none.</summary>
         public string? BankFile;
         public long BankBytes;
-        public int Wanted, Encrypted;
+        public int Wanted;
         public HashSet<(int Kind, int Id)> Ported = [];
         public List<uint> Events = [];
         public List<string> Media = [];
@@ -142,13 +146,24 @@ public sealed class ChrSounds
     private static (WwiseBank.HircObject Event, WwiseBank.HircObject Action, WwiseBank.HircObject Sound)? Template(WwiseBank bank, List<int> ids) =>
         ids.Select(id => bank.Chain(FxSoundExplore.Fnv1($"Play_c{id:D9}"))).FirstOrDefault(c => c is not null);
 
-    // A DS3 sound bank's plain bytes: a loose file in the game's sound folder first, then the archives.
-    private byte[]? BankBytes(string fsb, bool keep, Result result)
+    // A DS3 sound bank's plain bytes. A bank several characters play from is kept (up to CacheLimit), and read once
+    // when several characters ask for it at the same time.
+    private byte[]? BankBytes(string fsb, bool keep)
     {
-        if (_cache.TryGetValue(fsb, out var cached))
-            return cached;
-        if (_missingBanks.Contains(fsb))
+        if (_missingBanks.ContainsKey(fsb))
             return null;
+        if (!keep)
+            return ReadBank(fsb);
+        var bytes = _shared.GetOrAdd(fsb, f => new Lazy<byte[]?>(() => ReadBank(f))).Value;
+        // Over the limit, it is let go again: the next character reads it again.
+        if (bytes is not null && Interlocked.Read(ref _cached) > CacheLimit)
+            _shared.TryRemove(fsb, out _);
+        return bytes;
+    }
+
+    // A loose file in the game's sound folder first, then the archives; decrypted when it has to be.
+    private byte[]? ReadBank(string fsb)
+    {
         byte[]? bytes = null;
         var loose = Path.Combine(_ctx.GameDir(PorterGame.DarkSouls3), "sound", fsb + ".fsb");
         try
@@ -163,33 +178,32 @@ public sealed class ChrSounds
         {
             bytes = Fsb5.Decrypt(bytes);
             if (bytes is not null)
-                result.Encrypted++;
+                Interlocked.Increment(ref _encrypted);
         }
         if (bytes is null)
         {
-            _missingBanks.Add(fsb);
+            _missingBanks.TryAdd(fsb, 0);
             return null;
         }
-        if (keep && _cached + bytes.Length <= CacheLimit)
-        {
-            _cache[fsb] = bytes;
-            _cached += bytes.Length;
-        }
+        Interlocked.Add(ref _cached, bytes.Length);
         return bytes;
     }
 
     /// <summary>
-    /// Builds one character's bank from the DS3 sounds its moves and effects play. One character at a time (the
-    /// decoder and the bank cache are shared). A character with no sound that ports gets no bank.
+    /// Builds one character's bank from the DS3 sounds its moves and effects play. A character with no sound that
+    /// ports gets no bank.
+    /// <para>Characters build their banks side by side. Each parses its own copy of cs_main and numbers its own
+    /// sounds, the decoder is safe on many threads (Fsb5.DecodePcm) and caches what it decodes (SoundPort.Pcm), and a
+    /// shared DS3 bank is read once. Built one at a time under a lock, the banks held it 179 s while the other
+    /// characters waited 890 s in the 12-21 warm9 build, with every sample already decoded in the build cache; the
+    /// enemy port runs before any map starts.</para>
     /// </summary>
     /// <param name="unheld">Effect sounds the character's effects play without holding them: they never loop
     /// (see SoundPort.Apply).</param>
-    public Result Build(ChrPort.Plan plan, IReadOnlyList<(int Kind, int Id)> wanted, IReadOnlySet<int>? unheld = null)
-    {
-        return Timing.Locked(_lock, "enemy sound banks, one at a time", () => BuildLocked(plan, wanted, unheld));
-    }
+    public Result Build(ChrPort.Plan plan, IReadOnlyList<(int Kind, int Id)> wanted, IReadOnlySet<int>? unheld = null) =>
+        Timing.Measure("enemy sound banks, side by side (all threads)", () => BuildBank(plan, wanted, unheld));
 
-    private Result BuildLocked(ChrPort.Plan plan, IReadOnlyList<(int Kind, int Id)> wanted, IReadOnlySet<int>? unheld)
+    private Result BuildBank(ChrPort.Plan plan, IReadOnlyList<(int Kind, int Id)> wanted, IReadOnlySet<int>? unheld)
     {
         var result = new Result { BankName = $"cs_c{plan.NewChr:D4}", Wanted = wanted.Count };
         result.BankId = FxSoundExplore.Fnv1(result.BankName);
@@ -222,7 +236,7 @@ public sealed class ChrSounds
         foreach (var (fsb, set) in names)
         {
             // A character's own bank is read for it alone; a shared one (the main banks) is kept for the next.
-            if (BankBytes(fsb, keep: !own.Contains(fsb, StringComparer.OrdinalIgnoreCase), result) is not { } bytes)
+            if (BankBytes(fsb, keep: !own.Contains(fsb, StringComparer.OrdinalIgnoreCase)) is not { } bytes)
                 continue;
             try
             {
@@ -341,13 +355,18 @@ public sealed class ChrSounds
         Directory.CreateDirectory(Path.GetDirectoryName(result.BankFile)!);
         File.WriteAllBytes(result.BankFile, bankBytes);
         // Loose copies of the media, as the weapon port writes them; they wait in the work folder
-        // until port-weapons, which empties sd\wem, is done.
+        // until port-weapons, which empties sd\wem, is done. A media ID another character staged holds the same
+        // bytes (SoundPort.MediaName hashes the wem into the ID, and validate-mod reports any ID two banks embed with
+        // different bytes), so it is written once: two characters writing one file at once would fail.
         foreach (var (id, wem) in wems)
         {
             var file = id.ToString();
             var path = Path.Combine(Staging(_ctx), file[..2], file + ".wem");
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllBytes(path, wem);
+            if (_staged.TryAdd(id, 0))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllBytes(path, wem);
+            }
             result.Media.Add(Path.Combine(file[..2], file + ".wem"));
         }
         return result;
@@ -392,7 +411,7 @@ public sealed class ChrSounds
         }
         if (moved.Count > 0)
             File.AppendAllLines(_ctx.ModPath(ChrPort.ManifestFile), moved.Select(m => Path.GetRelativePath(_ctx.ModPath(), m)));
-        int encrypted = results.Sum(r => r.Encrypted);
+        int encrypted = _encrypted;
         try
         {
             // Every ported sound, sorted, so two builds can be compared line by line (Work\reports\enemy-sounds.tsv).
