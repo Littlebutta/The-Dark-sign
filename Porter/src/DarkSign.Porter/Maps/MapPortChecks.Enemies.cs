@@ -21,6 +21,30 @@ public static partial class MapPortChecks
         yield return ("people: DS3 humans with a DS3 look stand as an Elden Ring person wearing it; the rest stay out", PeopleArmourPlacement);
         yield return ("people: DS3's items and spells, slot for slot, and DS3's goal scripts on the think copy (Halflight cast no spears on Inquisitor Ghiza's items and AI, 2026-12-04)", PeopleSuppliesAndAi);
                 yield return ("enemies: placed at DS3's spot with the DS3 entity moved to the slot, on its collision, and read back", EnemyPlacement);
+        yield return ("validate: an enemy with no collision warns; bonfire talkers and wave roster enemies, which name none on purpose, are counted apart", EnemyFloorCheck);
+    }
+
+    private static void EnemyFloorCheck()
+    {
+        var map = MapId.Parse("m38_10_00_00");
+        uint Entity(int local) => (uint)(map.EntityBase + local);
+        MSBE.Part.Enemy Enemy(string model, int local, string collision) =>
+            new() { Name = $"{model}_{local:D4}", ModelName = model, EntityID = local < 0 ? 0 : Entity(local), CollisionPartName = collision };
+        var enemies = new List<MSBE.Part.Enemy>
+        {
+            Enemy("c1000", Bonfires.TalkerNumber, ""), // a bonfire talker
+            Enemy("c1000", Bonfires.TalkerNumber + 19, ""), // the last one a map can hold
+            Enemy("c1000", Bonfires.TalkerNumber + 20, ""), // past the talkers: a dummy the scripts use
+            Enemy("c7003", WaveRosters.FirstLocal, ""), // a wave roster copy of a boss freed from its room
+            Enemy("c7003", WaveRosters.LastLocal + 1, ""), // a roster group number, no roster enemy
+            Enemy("c7003", 327, ""), // freed from a room collision, or a slip: warns
+            Enemy("c7003", -1, ""), // no entity
+            Enemy("c7003", 328, "h016100"), // on its floor
+        };
+        var (floating, talkers, rosters) = MapValidate.Floorless(enemies, map);
+        Expect(talkers == 2 && rosters == 1 && floating == 4,
+            $"2 talkers, 1 roster enemy and 4 others name no collision (got {talkers}, {rosters}, {floating})");
+        Expect(MapValidate.Floorless(enemies.Skip(7), map) == (0, 0, 0), "an enemy on its floor is not counted");
     }
 
     private static void PeopleSuppliesAndAi()

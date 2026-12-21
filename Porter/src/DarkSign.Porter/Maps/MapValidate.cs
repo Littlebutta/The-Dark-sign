@@ -835,10 +835,40 @@ public static class MapValidate
             .ToList();
         if (missing.Count > 0)
             report.Fail($"{erId}: enemies use characters with no chrbnd: {Sample(missing)}");
-        var floating = msb.Parts.Enemies.Count(e => string.IsNullOrEmpty(e.CollisionPartName));
+        var (floating, talkers, rosters) = Floorless(msb.Parts.Enemies, erId);
         if (floating > 0)
-            report.Warn($"{erId}: {floating} enemies have no collision to stand on (they may fall)");
-        report.Ok($"{erId}: {msb.Parts.Enemies.Count} enemies, {msb.Models.Enemies.Count} characters");
+            report.Warn($"{erId}: {floating} enemies have no collision to stand on (they may fall; one freed from a room "
+                        + "collision is meant to: see the map's \"characters on a room collision\" line in the port-maps log)");
+        report.Ok($"{erId}: {msb.Parts.Enemies.Count} enemies, {msb.Models.Enemies.Count} characters"
+                  + (talkers + rosters > 0 ? $"; standing on no named collision as meant: {talkers} bonfire talkers, {rosters} wave roster enemies" : ""));
+    }
+
+    /// <summary>
+    /// The enemies that name no collision to stand on, less two kinds that name none on purpose. Up to 12-21 every map
+    /// warned (144 enemies in 16 maps, warm10), and none of them was a slip: 78 were bonfire talkers (Elden Ring's
+    /// invisible c1000 at each bonfire, entity base + <see cref="Bonfires.TalkerNumber"/> + n; the bonfire step looks
+    /// the DS3 talker's floor up among the renamed parts, where no collision is listed, so none gets one, and resting
+    /// and warping work so; 4 of DS3's talkers name none either), 38 wave roster enemies (entity numbers
+    /// <see cref="WaveRosters.FirstLocal"/>-<see cref="WaveRosters.LastLocal"/>, each a copy of its arena's boss and
+    /// standing as the boss does), 27 characters freed from a room collision (the Midir fix,
+    /// <see cref="MapConnectDisplay.FreeRoomCharacters"/>), and 1 with none in DS3 either (c1070_0042, Catacombs). The first two are counted
+    /// apart; the rest still warn, so an enemy that loses its floor to a port step shows.
+    /// </summary>
+    public static (int Floating, int Talkers, int Rosters) Floorless(IEnumerable<MSBE.Part.Enemy> enemies, MapId erId)
+    {
+        int floating = 0, talkers = 0, rosters = 0;
+        foreach (var e in enemies.Where(e => string.IsNullOrEmpty(e.CollisionPartName)))
+        {
+            long local = (long)e.EntityID - erId.EntityBase;
+            if (e.ModelName.Equals(Bonfires.TalkerModel, StringComparison.OrdinalIgnoreCase)
+                && local is >= Bonfires.TalkerNumber and < Bonfires.TalkerNumber + 20)
+                talkers++;
+            else if (local is >= WaveRosters.FirstLocal and <= WaveRosters.LastLocal)
+                rosters++;
+            else
+                floating++;
+        }
+        return (floating, talkers, rosters);
     }
 
     /// <summary>
