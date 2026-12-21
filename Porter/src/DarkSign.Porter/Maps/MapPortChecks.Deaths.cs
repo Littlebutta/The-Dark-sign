@@ -55,6 +55,14 @@ public static partial class MapPortChecks
         var broken = new EMEVD(EMEVD.Game.DarkSouls3);
         broken.Events.Add(new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default) { Instructions = [new EMEVD.Instruction(2000, 0, 0, 15005960u, 0u)] });
         Expect(MapValidate.ScriptStartIssues(broken).Any(m => m.Contains("starts event 0")), "the validator fails a script whose event 0 starts itself");
+        // DS3's own Dreg Heap starts common event 20005640 with the map-event line, which starts nothing there or here:
+        // reported apart, not as an event the script is missing.
+        var slip = new EMEVD(EMEVD.Game.DarkSouls3);
+        slip.Events.Add(new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default) { Instructions = [RunEvents.Make(2000, 0, 0, 20005640u, 15000580u)] });
+        var commonIds = new HashSet<long> { 20005640 };
+        Expect(MapValidate.ScriptStartIssues(slip).Any(m => m.Contains("doesn't have")) && MapValidate.ScriptStartIssues(slip, commonIds).Count == 0
+               && MapValidate.CommonEventSlips(slip, commonIds).SequenceEqual([20005640L]),
+            "a common event started with the map-event line is reported as DS3's slip, not as a missing event");
         static int Entity(EMEVD.Instruction i) => BitConverter.ToInt32(i.ArgData, i.Bank == 2003 || i.Bank == 2004 ? 0 : 4);
         EMEVD.Event Playing(int entity, int anim) => added.Single(e => e.Instructions.Any(i => i.Bank == 2003 && i.ID == 18 && Entity(i) == entity && BitConverter.ToInt32(i.ArgData, 4) == anim));
         var pain20002 = Playing(5000801, 20002);

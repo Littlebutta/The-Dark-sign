@@ -842,6 +842,16 @@ public sealed class EventPort
         _maps.FirstOrDefault(m => m.Ds3.Area == area && m.Ds3.Block == block) is var (ds3, er) && ds3.Area == area && ds3.Block == block
             ? er : null;
 
+    /// <summary>
+    /// The ID a map script's own event gets: the one every line that starts it uses (InitializeEvent moves its callee
+    /// with <see cref="Move"/>, <see cref="Kind.Event"/>), and its run-once flag's number. 0 (the constructor) and 50
+    /// (the preloader) keep theirs. One rule for both ends, because an event DS3 keeps in one map can be numbered in
+    /// another map's range: Kiln of the First Flame's 14005829, the Soul of Cinder fight's fog wall and entry, is in
+    /// Cemetery of Ash's. Named by an own-map-only rule, it stayed 14005829 while its start became 45005829, so it never
+    /// ran (12-21 map check).
+    /// </summary>
+    public long MapEventId(long id) => id is 0 or 50 ? id : Move(id, Kind.Event);
+
     /// <summary>Converts one script. <paramref name="eventId"/> moves the IDs of the script's own events.</summary>
     public EMEVD Convert(EMEVD ds3, EMEVD.Game format, Func<long, long> eventId)
     {
