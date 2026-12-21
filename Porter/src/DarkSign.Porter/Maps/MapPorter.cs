@@ -1588,6 +1588,9 @@ public static class MapPorter
     }
 
     private static EnemyContext? _enemies;
+
+    /// <summary>A DS3 character's name by its NpcParam row, as the boss arenas are named; null before the enemy port.</summary>
+    internal static string? Ds3NpcName(MSB3.Part.Enemy e) => _enemies?.Ds3Npc?[e.NPCParamID]?.Name;
     /// <summary>DS3's humans in their DS3 armour (null: off, or not planned).</summary>
     private static PeopleArmour? _armour;
     private static Func<int, EnemyPort.People.Kit?>? _ds3Kits;

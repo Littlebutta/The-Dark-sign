@@ -17,6 +17,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "items.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -32,6 +34,7 @@ typedef struct {
     int chr, npc_param, think_param;
     float offset[3]; /* in the boss's frame: x right, y up, z ahead (metres) */
     int late;        /* 1: a step brings it in */
+    int chara_init;  /* a person's look (CharaInitParam): people (c0000, chr 0) wear it; 0 = none */
 } DksFightChar;
 
 typedef struct {
@@ -61,8 +64,15 @@ typedef struct {
 
 /* One line of darksign_boss_spawns.tsv: "model\tNpcParam\tname\tcharacters\tsteps" (BossSpawns.cs). Returns 1 if
    valid. Characters or steps that don't parse are skipped; a step whose condition names a character beyond the list
-   is dropped. */
+   is dropped. A character is "cNNNN:NpcParam:ThinkParam:dx:dy:dz:late[:look]": a person (c0000: the Champion's
+   Gravetender, Halflight) needs its look (CharaInitParam), else it doesn't parse; a fight led by one is valid only
+   with that look. */
 int dks_parse_fight_line(const char *line, DksFight *out);
+
+/* A fight led by a person (Halflight) as a spawn list entry: the spawn list has no row for people, whose look comes
+   from the map placement the porter read, so the menu lists such a fight's boss as a DS3 boss itself. Returns 1 and
+   fills out for a person-led fight, else 0. */
+int dks_fight_as_spawnable(const DksFight *fight, DksSpawnable *out);
 
 /* Rotates a character's offset (boss frame) by the facing (fx, fz: the way "ahead" points on the ground) and adds
    it to the boss's position. */
@@ -71,8 +81,12 @@ void dks_fight_place(const float boss[3], float fx, float fz, const float offset
 /* Runtime (bossfight.c). Loads the table from the folder that holds the spawn list (path = the list's full path). */
 void dks_fights_load(const wchar_t *spawn_list_path);
 
-/* The standalone fight of a spawnable DS3 boss (by NpcParam, else model), or NULL. */
+/* The standalone fight of a spawnable DS3 boss (by NpcParam, else model; a person only by NpcParam: people share
+   c0000), or NULL. */
 const DksFight *dks_fight_for(int chr, int npc_param);
+
+/* The loaded fights (dks_fights_load); returns how many. */
+int dks_fights(const DksFight **out);
 
 /* A fight begins: its boss was just queued with entity boss_entity at boss_at, facing (fx, fz). Queues the partners
    (spawn.c) and remembers the fight. */

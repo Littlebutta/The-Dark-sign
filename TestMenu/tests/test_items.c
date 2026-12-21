@@ -72,6 +72,26 @@ static void fight_tests(void)
     CHECK(dks_parse_fight_line("c5000\t5\tX\tc5000:5:5:0:0:0:0", &f) && f.steps_len == 0);
     CHECK(!dks_parse_fight_line("# boss model\tNpcParam", &f));
     CHECK(!dks_parse_fight_line("c5000\t5\tX\tbad", &f));
+    /* A fight led by a person (BossSpawns.cs Look): c0000 with its look, a second person brought in at 65% HP. */
+    CHECK(dks_parse_fight_line("c0000\t1500021800\tHalflight\tc0000:1500021800:1500021800:0:0:0:0:3021800,"
+                               "c0000:1500021710:1600021700:0.301:0:9.278:1:3021700\tstart>b:0:0:1000906022;hp:0:0.65>c:1\r\n", &f));
+    CHECK(f.chr == 0 && f.npc_param == 1500021800 && f.chars_len == 2 && f.chars[0].chara_init == 3021800);
+    CHECK(f.chars[1].chr == 0 && f.chars[1].late && f.chars[1].chara_init == 3021700 && f.steps_len == 2);
+    DksSpawnable s;
+    CHECK(dks_fight_as_spawnable(&f, &s) && s.chr == 0 && s.boss && s.npc_param == 1500021800 && s.think_param == 1500021800);
+    CHECK(s.chara_init == 3021800 && s.body == DKS_BODY_DS3 && strcmp(s.game, "DS3") == 0 && strcmp(s.name, "Halflight") == 0);
+    /* A person partner: the Greatwolf's fight brings the Champion's Gravetender, whose health brings the wolf's bar. */
+    CHECK(dks_parse_fight_line("c7135\t71350001\tGravetender's Greatwolf\tc7135:71350001:71359000:0:0:0:1,"
+                               "c0000:1500021300:1500021300:-0.929:0:-12:0:3021300\thp:1:0.45>c:0,b:0:1:1000906030", &f));
+    CHECK(f.chars_len == 2 && f.chars[0].chara_init == 0 && f.chars[1].chr == 0 && f.chars[1].chara_init == 3021300 && f.steps_len == 1);
+    CHECK(!dks_fight_as_spawnable(&f, &s)); /* the wolf is in the spawn list already */
+    /* No look, no person: a person partner without one ends the list there (its steps go), and a fight led by one is
+       not valid; a seven-field character still parses. */
+    CHECK(dks_parse_fight_line("c7135\t71350001\tW\tc7135:71350001:71359000:0:0:0:1,c0000:5:5:0:0:0:0\thp:1:0.45>c:0", &f));
+    CHECK(f.chars_len == 1 && f.steps_len == 0);
+    CHECK(!dks_parse_fight_line("c0000\t5\tX\tc0000:5:5:0:0:0:0", &f));
+    CHECK(!dks_parse_fight_line("c0000\t5\tX\tc7135:5:5:0:0:0:0:7", &f)); /* the model column names the boss */
+    CHECK(dks_parse_fight_line("c5000\t5\tX\tc5000:5:5:0:0:0:1:0", &f) && f.chars[0].late && f.chars[0].chara_init == 0);
     /* Placing: 4 m ahead and 2 m right of a boss facing +X (right is then -Z). */
     float boss[3] = {10, 5, 20}, off[3] = {2, 1, 4}, out[3];
     dks_fight_place(boss, 1, 0, off, out);

@@ -16,6 +16,7 @@ public static partial class MapPortChecks
         yield return ("boss arenas: a first encounter waiting on a flag only dialogue sets is opened near the talk prompt", FightTalkGate);
         yield return ("boss kits: the F1 spawner's table names the boss, its kit entity and its companions, only when all are ported", KitLines);
         yield return ("boss spawns: bars, music and later characters as steps the F1 menu can check; AI-message steps listed as left out", SpawnSteps);
+        yield return ("boss spawns: people come with their look, the player's arrival begins the fight, a boss always gets its bar, partners stay near", SpawnPeople);
     }
 
     // Both games' forms of what the kit checks use (DarkScript3's names; DS3 and Elden Ring share these layouts).
@@ -229,6 +230,90 @@ public static partial class MapPortChecks
         Expect(cols[3] == "c7140:71400000:71400000:0:0:0:0,c7140:71400001:71400000:0:1:4:1", cols[3]);
         Expect(cols[4] == $"start>b:0:0:{MapText.Base + 905140};start>m:m000371000.wav;hp:0:0.5>m:m000371001.wav,b:1:1:{MapText.Base + 905141},c:1", cols[4]);
         Expect(BossSpawns.Lines(fights, c => c.Ds3Entity == 4000850 ? Ported(c) : null, null, n => n).Count == 1, "an unported partner: no line");
+    }
+
+    private static void SpawnPeople()
+    {
+        // The Champion's Gravetender's fight, shaped like DS3's m45_00_00_00: the Greatwolf (on its ledge) and the
+        // Gravetender (a person, 22 m below and 20 m behind it) in the boss group; music as the player walks in as
+        // the host, the wolf and its bar once the Gravetender is below 45%, and music that waits on the wolf reaching
+        // an area.
+        (MSB3 Msb, EMEVD Script) Gravetender(bool barOnlyOnAiMessage)
+        {
+            var ds3 = SyntheticDs3();
+            var collision = ds3.Parts.Collisions[0].Name;
+            foreach (var model in new[] { "c6030", "c0000" })
+                ds3.Models.Enemies.Add(new MSB3.Model.Enemy { Name = model });
+            MSB3.Part.Enemy Enemy(string name, int entity, int npc, Vector3 at)
+            {
+                var e = new MSB3.Part.Enemy { Name = name, ModelName = name[..5], EntityID = entity, NPCParamID = npc, ThinkParamID = npc, CollisionName = collision, Position = at };
+                e.EntityGroups[0] = 4005860;
+                return e;
+            }
+            ds3.Parts.Enemies.Add(Enemy("c6030_0000", 4000861, 603001, new Vector3(0, 30, 0)));
+            ds3.Parts.Enemies.Add(Enemy("c0000_0009", 4000860, 21300, new Vector3(0, 8, 20)));
+            ds3.Regions.Add(new MSB3.Region.Event { Name = "boss area", EntityID = 4002850, Position = new Vector3(0, 10, 0), Shape = new MSB.Shape.Box(80, 80, 40) });
+            ds3.Regions.Add(new MSB3.Region.Sound { Name = "bgm 1", EntityID = 4003860, SoundID = 375000, SoundType = MSB3.Region.Sound.SndType.BGM });
+            ds3.Regions.Add(new MSB3.Region.Sound { Name = "bgm 2", EntityID = 4003861, SoundID = 375001, SoundType = MSB3.Region.Sound.SndType.BGM });
+            var script = new EMEVD(EMEVD.Game.DarkSouls3);
+            void Event(long id, params EMEVD.Instruction[] lines)
+            {
+                var e = new EMEVD.Event(id, EMEVD.Event.RestBehaviorType.Restart);
+                e.Instructions.AddRange(lines);
+                script.Events.Add(e);
+            }
+            Event(14005899, RunEvents.Make(2000, 6, BossArenas.Ds3BossFight, 14000860, 4001860, 4002850, 14005865, 4001860, 4005860, 14000861, 0));
+            Event(14005870, RunEvents.Make(3, 2, (sbyte)0, (byte)1, 10000, 4002850, 1), RunEvents.Make(4, 3, (sbyte)0, 10000, (byte)2, 1f),
+                RunEvents.Make(2010, 4, 4003860, (byte)1));
+            Event(14005871, barOnlyOnAiMessage ? RunEvents.Make(4, 8, (sbyte)0, 4000861, 10, (byte)1, (sbyte)0, 1f)
+                    : RunEvents.Make(4, 2, (sbyte)0, 4000860, (sbyte)3, 0.45f, (sbyte)0, 1f),
+                RunEvents.Make(2004, 5, 4000861, (byte)1), RunEvents.Make(2003, 11, (byte)1, 4000861, (short)1, 906030));
+            Event(14005872, RunEvents.Make(3, 2, (sbyte)0, (byte)1, 4000861, 4002850, 1), RunEvents.Make(2010, 4, 4003861, (byte)1));
+            return (ds3, script);
+        }
+        var (msb, script) = Gravetender(false);
+        var fights = BossSpawns.Find(msb, script, Ds3Id);
+        Expect(fights.Count == 1, $"{fights.Count} fights");
+        var f = fights[0];
+        Expect(f.Characters.Select(c => (c.Ds3Entity, c.Late)).SequenceEqual([(4000861, true), (4000860, false)]),
+            "the wolf (its bar is the fight's) comes later; the Gravetender, whose health a step watches, is a partner: "
+            + string.Join(" ", f.Characters.Select(c => $"{c.Ds3Entity}{(c.Late ? "*" : "")}")));
+        Expect(f.Characters[1].Offset == new Vector3(0, 0, -BossSpawns.MaxReach),
+            $"the Gravetender stands level with the wolf, at most {BossSpawns.MaxReach} m away: {f.Characters[1].Offset}");
+        Expect(f.Steps.Count == 2 && f.Steps[0].Event == 14005870 && f.Steps[0].When is BossSpawns.Begun,
+            "the player's arrival as the host is the fight beginning: " + string.Join(" ", f.Steps.Select(s => $"{s.Event}:{s.When}")));
+        Expect(f.Steps[1].When == new BossSpawns.HpAtMost(4000860, 0.45f), "the person's health is a condition the menu checks");
+        Expect(f.LeftOut.Any(l => l.StartsWith("14005872:") && l.Contains("a character in an area")),
+            "another character reaching an area still waits: " + string.Join("; ", f.LeftOut));
+
+        static EnemyPort.ErEnemy Person(int look) =>
+            new("c0000", 1500021300, 1500021300, "Gravetender", true, "test", new MSBE.Part.Enemy { CharaInitID = look });
+        EnemyPort.ErEnemy? Ported(BossSpawns.Character c, int look) =>
+            c.Model == "c6030" ? new EnemyPort.ErEnemy("c7135", 71350001, 71359000, "Gravetender's Greatwolf", true, "test")
+            : c.Model == "c0000" ? Person(look) : null;
+        var music = MapMusic.SoundName(375000);
+        var lines = BossSpawns.Lines(fights, c => Ported(c, 3021300), null, n => n);
+        Expect(lines.Count == 2, $"{lines.Count} lines");
+        var cols = lines[1].Split('\t');
+        Expect(cols[3] == "c7135:71350001:71359000:0:0:0:1,c0000:1500021300:1500021300:0:0:-12:0:3021300", "the person's look is its eighth field: " + cols[3]);
+        Expect(cols[4] == $"start>m:{music}.wav;hp:1:0.45>c:0,b:0:1:906030", cols[4]);
+        lines = BossSpawns.Lines(fights, c => Ported(c, -1), null, n => n);
+        Expect(lines.Count == 2 && lines[1].Split('\t') is var bare && bare[3] == "c7135:71350001:71359000:0:0:0:1" && bare[4] == $"start>m:{music}.wav",
+            "a person without a look stays out, with the step on it: " + lines.Last());
+
+        // A bar DS3 shows only on a condition the menu can't check (an AI message) shows as the fight begins.
+        (msb, script) = Gravetender(true);
+        f = BossSpawns.Find(msb, script, Ds3Id).Single();
+        Expect(f.Characters[0].Ds3Entity == 4000861 && f.Steps[0].When is BossSpawns.Begun
+            && f.Steps[0].Do.SequenceEqual([new BossSpawns.ShowBar(4000861, 1, 906030)]),
+            "the boss's own bar as the fight begins: " + string.Join(" ", f.Steps.Select(s => $"{s.Event}:{s.When}:{string.Join(",", s.Do)}")));
+
+        // A fight led by a person (Halflight): its line leads with c0000 and the look; without one, no line.
+        var halflight = new BossSpawns.Fight(Ds3Id, "Halflight", [new BossSpawns.Character(4000860, "c0000", 21800, 21800, Vector3.Zero, false)],
+            [new BossSpawns.Step(new BossSpawns.Begun(), [new BossSpawns.ShowBar(4000860, 0, 906022)], 14005870)]);
+        lines = BossSpawns.Lines([halflight], _ => Person(3021800), null, n => n);
+        Expect(lines.Count == 2 && lines[1] == "c0000\t1500021300\tHalflight\tc0000:1500021300:1500021300:0:0:0:0:3021800\tstart>b:0:0:906022", lines.Last());
+        Expect(BossSpawns.Lines([halflight], _ => Person(-1), null, n => n).Count == 1, "a person-led fight without a look: no line");
     }
 
     private static void FightActionButtons()
