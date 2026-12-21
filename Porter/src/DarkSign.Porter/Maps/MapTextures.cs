@@ -113,7 +113,13 @@ public sealed class MapTextures
     {
         // Every DS3 texture the models need, by name. A texture usually sits in its own map's area; DS3 map
         // textures are named after the area they come from (m40_00_...), so another area is tried by that prefix.
+        // Only the textures this area needs (and the DS3 ones its sky layers are baked from) are kept from each DS3
+        // binder read: a DS3 area's binders hold 243-667 MB, several are read per area, and four areas are written side
+        // by side (the 12-21 builds peaked at 92 GB on a 64 GB PC here).
         var sources = new Dictionary<string, BinderFile>(StringComparer.OrdinalIgnoreCase);
+        var skySources = _needed.Keys.Select(n => MapSkyFades.Recipes.TryGetValue(n, out var r) ? r : null).OfType<MapSkyFades.Recipe>()
+            .SelectMany(r => new[] { r.Albedo, r.Mask1, r.Mask2 }).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        bool Wanted(string name) => _needed.ContainsKey(name) || skySources.Contains(name);
         var areasRead = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void ReadArea(string area)
         {
@@ -121,7 +127,8 @@ public sealed class MapTextures
                 return;
             foreach (var bhd in AreaBinders(ds3, area))
                 foreach (var f in BXF4.Read(ds3.Read(bhd), ds3.Read(bhd[..^3] + "bdt")).Files)
-                    sources.TryAdd(TextureNameOf(f.Name), f);
+                    if (TextureNameOf(f.Name) is var name && Wanted(name))
+                        sources.TryAdd(name, f);
         }
         foreach (var ds3Area in _needed.Values.Select(m => m.AreaFolder).Distinct())
             ReadArea(ds3Area);
@@ -244,12 +251,25 @@ public sealed class MapTextures
         textures[MapModelPort.LightmapDark] = new TPF.Texture(MapModelPort.LightmapDark, 0, 0, ModelPort.SolidDxt1(MapModelPort.LightmapDarkRgb565), TPF.TPFPlatform.PC);
         textures[MapModelPort.LightmapEdge] = new TPF.Texture(MapModelPort.LightmapEdge, 0, 0, ModelPort.SolidDxt1(0x8410), TPF.TPFPlatform.PC);
 
-        var bxf = BuildBinder(textures.Values, EntryCompression, 0, 1, kept);
+        // What the textures take in graphics memory (summed below), before the textures are let go.
+        var memoryLines = _byMap.Select(kv => (Map: kv.Key, Names: kv.Value.Count,
+            Size: Memory(kv.Value.Where(textures.ContainsKey).Select(n => textures[n]), 0, 1))).ToList();
+        int texturesInAll = textures.Count, borrowedCount = borrowed.Count;
+        // The DS3 binders read and the decoded copies are done with: let them go before the binder is made, and let
+        // each texture go as soon as its entries are made (BuildBinder release), so the area holds its output and
+        // little else. Four areas are written side by side; holding everything until the end took the 12-21 build to
+        // 91.5 GB on a 64 GB PC (paging).
+        var toWrite = textures.Values.ToList();
+        textures.Clear();
+        sources.Clear();
+        decoded.Clear();
+        borrowed.Clear();
+        var bxf = BuildBinder(toWrite, EntryCompression, 0, 1, kept, release: true);
         Directory.CreateDirectory(Path.GetDirectoryName(bhdPath)!);
         bxf.Write(bhdPath, bdtPath);
-        var summary = $"textures {area}: {added} DS3 textures, {textures.Count} in all, in {target.TrimStart('/')}";
-        if (borrowed.Count > 0)
-            summary += $"; {borrowed.Count} borrowed from DS3 character or object binders";
+        var summary = $"textures {area}: {added} DS3 textures, {texturesInAll} in all, in {target.TrimStart('/')}";
+        if (borrowedCount > 0)
+            summary += $"; {borrowedCount} borrowed from DS3 character or object binders";
         if (baked > 0 || bakeFailed.Count > 0)
             summary += $"; {baked} sky layer textures with DS3's fade baked in"
                        + (bakeFailed.Count > 0 ? $" ({bakeFailed.Count} whose DS3 albedo wasn't found, written see-through: {string.Join(", ", bakeFailed.Take(20))})" : "");
@@ -260,10 +280,9 @@ public sealed class MapTextures
         // pieces name is held the whole time, the full copy only near the player. A map whose two numbers together
         // pass the graphics card's memory hitches as the card swaps textures in and out.
         summary += "\n  texture detail: full size textures, half size low detail copies";
-        foreach (var (map, names) in _byMap)
+        foreach (var (map, count, (full, low, large, unread)) in memoryLines)
         {
-            var (full, low, large, unread) = Memory(names.Where(textures.ContainsKey).Select(n => textures[n]), 0, 1);
-            summary += $"\n  texture memory {map}: {names.Count} textures, {Mb(full)} MB full detail + {Mb(low)} MB low detail"
+            summary += $"\n  texture memory {map}: {count} textures, {Mb(full)} MB full detail + {Mb(low)} MB low detail"
                        + $" ({large} are 4096 pixels or wider{(unread > 0 ? $"; {unread} in a format the porter can't size, kept whole in both copies" : "")})";
         }
         return summary;
@@ -374,14 +393,19 @@ public sealed class MapTextures
     /// graphics memory twice at full size (hitching on the High Wall, the Undead Settlement close to unplayable).
     /// <paramref name="fullDrop"/> takes levels off the full copy as well.
     /// </summary>
+    /// <param name="release">The caller is done with <paramref name="textures"/> (a list): each texture is dropped from it
+    /// as soon as its entries are made, so its pixels can be collected while the rest are compressed.</param>
     public static BXF4 BuildBinder(IEnumerable<TPF.Texture> textures, DCX.CompressionInfo compression, int fullDrop = 0, int lowDrop = 1,
-        IReadOnlySet<string>? alreadyCut = null)
+        IReadOnlySet<string>? alreadyCut = null, bool release = false)
     {
-        var list = textures.ToList();
+        var list = release && textures is List<TPF.Texture> given ? given : textures.ToList();
+        var names = list.Select(t => t.Name).ToArray();
         var entries = new (byte[] Full, byte[] Low)[list.Count];
         Parallel.For(0, list.Count, Parallelism.Options, i =>
         {
             var t = list[i];
+            if (release)
+                list[i] = null!;
             byte[] Entry(string name, int drop)
             {
                 var bytes = DdsMips.Drop(t.Bytes, drop);
@@ -400,8 +424,8 @@ public sealed class MapTextures
         var id = 0;
         for (int i = 0; i < list.Count; i++)
         {
-            bxf.Files.Add(new BinderFile { ID = id++, Name = $"{list[i].Name}.tpf.dcx", Bytes = entries[i].Full });
-            bxf.Files.Add(new BinderFile { ID = id++, Name = $"{list[i].Name}_l.tpf.dcx", Bytes = entries[i].Low });
+            bxf.Files.Add(new BinderFile { ID = id++, Name = $"{names[i]}.tpf.dcx", Bytes = entries[i].Full });
+            bxf.Files.Add(new BinderFile { ID = id++, Name = $"{names[i]}_l.tpf.dcx", Bytes = entries[i].Low });
         }
         return bxf;
     }
