@@ -223,7 +223,11 @@ try
     };
     // What the build cache saved (BuildCache): entries read back instead of made again.
     if (argList[0].StartsWith("port-", StringComparison.OrdinalIgnoreCase))
+    {
         Console.WriteLine(BuildCache.Summary());
+        // How long the collector stopped the build, in the log next to the steps' times (BuildMemory).
+        Console.WriteLine(BuildMemory.Line("at the end"));
+    }
     return exitCode;
 }
 catch (Exception ex)

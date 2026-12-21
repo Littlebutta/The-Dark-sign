@@ -13,13 +13,18 @@ namespace DarkSign.Porter;
 /// </summary>
 public static class BuildMemory
 {
-    /// <summary>A "memory:" line: the process's private bytes, and the collector's heap as of its last collection.</summary>
+    /// <summary>
+    /// A "memory:" line: the process's private bytes, the collector's heap as of its last collection, and how long
+    /// the collector has stopped the process in all (time no step makes progress).
+    /// </summary>
     public static string Line(string when)
     {
         var info = GC.GetGCMemoryInfo(GCKind.Any);
         using var process = Process.GetCurrentProcess();
         return $"memory {when}: {Gb(process.PrivateMemorySize64)} private; heap {Gb(info.HeapSizeBytes)} after the last collection "
-               + $"({Gb(info.FragmentedBytes)} of it free), {Gb(info.TotalCommittedBytes)} committed";
+               + $"({Gb(info.FragmentedBytes)} of it free), {Gb(info.TotalCommittedBytes)} committed; "
+               + $"the collector has paused every thread for {GC.GetTotalPauseDuration().TotalSeconds:F0} s so far "
+               + $"({GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)} collections of generation 0/1/2)";
     }
 
     /// <summary>A blocking, compacting collection of every generation (large objects too) that decommits what it frees.</summary>
