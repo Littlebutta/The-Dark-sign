@@ -100,8 +100,28 @@ public static partial class MapPortChecks
             $"a range of reset-on-load flags stays together in the reset-on-load ranges ({r1})");
         Expect(DarkSign.Core.Preflight.JortPobLayout(r2) == "saved" && MapFlags.Move(temps, painted, slot, painted.Ds3FlagBase + 4010) == r2 + 20,
             $"a range that also holds saved flags keeps its saved numbers ({r2})");
-        var converted = slotted.Convert(script, EMEVD.Game.Sekiro, id => id is 0 or 50 ? id : slotted.Move(id, EventPort.Kind.Event));
+        var converted = slotted.Convert(script, EMEVD.Game.Sekiro, slotted.MapEventId);
         Expect(converted.Events[0].Instructions.All(i => BitConverter.ToUInt32(i.ArgData, 4) == first), "InitializeEvent starts the moved event");
+
+        // An event a map keeps but numbers in another ported map's range (Kiln's 14005829, the Soul of Cinder fight's fog
+        // wall and entry, numbered in Cemetery of Ash's) is named as its start line names it, so it runs.
+        var kiln = MapId.Parse("m41_00_00_00");
+        var kilnPort = new EventPort(Emedf.Parse(Ds3Defs), Emedf.Parse(ErDefs), [(kiln, MapId.Parse("m38_15_00_00")), (Ds3Id, ErId)], new FlagMap());
+        var foreign = (uint)(Ds3Id.Ds3FlagBase + 5829);
+        var kilnScript = new EMEVD(EMEVD.Game.DarkSouls3);
+        var kilnStart = new EMEVD.Event(0);
+        kilnStart.Instructions.Add(RunEvents.Make(2000, 0, 0, foreign, 0u));
+        kilnScript.Events.Add(kilnStart);
+        var fight = new EMEVD.Event(foreign);
+        fight.Instructions.Add(RunEvents.Make(2000, 0, 0, (uint)(kiln.Ds3FlagBase + 5810), 0u));
+        kilnScript.Events.Add(fight);
+        kilnScript.Events.Add(new EMEVD.Event(kiln.Ds3FlagBase + 5810));
+        kilnPort.Learn(kilnScript);
+        var kilnConverted = kilnPort.Convert(kilnScript, EMEVD.Game.Sekiro, kilnPort.MapEventId);
+        var defined = kilnConverted.Events.Select(e => e.ID).ToHashSet();
+        var started = kilnConverted.Events.SelectMany(e => e.Instructions).Where(i => i.Bank == 2000 && i.ID == 0).Select(i => (long)BitConverter.ToUInt32(i.ArgData, 4)).ToList();
+        Expect(started.Count == 2 && started.All(defined.Contains) && defined.Contains(kilnPort.Move(foreign, EventPort.Kind.Event)) && !defined.Contains(foreign),
+            $"an event numbered in another map's range is defined under the number its start line uses (started {string.Join(", ", started)}; defined {string.Join(", ", defined.Order())})");
     }
 
     // Made-up definitions in DarkScript3's format, shaped like the real ones where it matters.

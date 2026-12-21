@@ -105,8 +105,9 @@ public static class MapValidate
         foreach (var mapReport in mapReports)
             report.Lines.AddRange(mapReport.Lines);
         ValidateEvents(ctx, er, report, listed.Select(l => l.Er).FirstOrDefault());
+        var commonEvents = CommonEventIds(ctx, er);
         foreach (var (_, erId) in listed)
-            ValidateMapScript(ctx, er, report, erId);
+            ValidateMapScript(ctx, er, report, erId, commonEvents);
         ValidateCommonFunc(ctx, er, report);
         ValidateActionButtons(ctx, report, listed.Select(l => (MapId?)l.Er).Append(null).ToList());
         ValidateSpawnLists(ctx, er, report);
@@ -601,10 +602,13 @@ public static class MapValidate
     /// <summary>
     /// Initialize Event (2000[00]) lines that can't be right: one that starts event 0 (the game restarts the constructor
     /// for ever and the map never finishes loading: the 1.0.839 Dreg Heap) or an event the script doesn't have.
+    /// A line that starts one of <paramref name="commonEvents"/> this way is left to <see cref="CommonEventSlips"/>.
     /// </summary>
-    public static List<string> ScriptStartIssues(EMEVD script)
+    public static List<string> ScriptStartIssues(EMEVD script, IReadOnlySet<long>? commonEvents = null)
     {
         var ids = script.Events.Select(e => e.ID).ToHashSet();
+        if (commonEvents is not null)
+            ids.UnionWith(commonEvents);
         var self = new List<string>();
         var missing = new SortedSet<long>();
         foreach (var e in script.Events)
@@ -626,8 +630,47 @@ public static class MapValidate
         return issues;
     }
 
+    /// <summary>
+    /// The common_func events a script starts with the map-event line (Initialize Event, 2000[00]) instead of Initialize
+    /// Common Event (2000[06]): the game looks only in the map's own script, so the line starts nothing. DS3's own scripts
+    /// have such a line (The Dreg Heap's constructor starts common event 20005640 this way), which the port keeps as it
+    /// is; one is no new problem, so it is reported apart from the events a script is missing.
+    /// </summary>
+    public static SortedSet<long> CommonEventSlips(EMEVD script, IReadOnlySet<long> commonEvents)
+    {
+        var own = script.Events.Select(e => e.ID).ToHashSet();
+        var slips = new SortedSet<long>();
+        foreach (var e in script.Events)
+            for (int i = 0; i < e.Instructions.Count; i++)
+            {
+                var ins = e.Instructions[i];
+                if (ins.Bank != 2000 || ins.ID != 0 || ins.ArgData.Length < 8 || e.Parameters.Any(p => p.InstructionIndex == i && p.TargetStartByte == 4))
+                    continue;
+                long id = BitConverter.ToUInt32(ins.ArgData, 4);
+                if (id != 0 && !own.Contains(id) && commonEvents.Contains(id))
+                    slips.Add(id);
+            }
+        return slips;
+    }
+
+    /// <summary>The event IDs of the mod's common_func.emevd (Elden Ring's own when the port wrote none); null when it doesn't read.</summary>
+    public static HashSet<long>? CommonEventIds(PorterContext ctx, GameArchives er)
+    {
+        try
+        {
+            var path = ctx.ModPath(MapPorter.ModParts(MapEvents.CommonFunc));
+            var common = File.Exists(path) ? EMEVD.Read(DCX.Decompress(File.ReadAllBytes(path)))
+                : er.Contains(MapEvents.CommonFunc) ? EMEVD.Read(er.Read(MapEvents.CommonFunc)) : null;
+            return common?.Events.Select(e => e.ID).ToHashSet();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>A slot's ported event script: reads back, has its constructors and keeps the link to common_func.</summary>
-    public static void ValidateMapScript(PorterContext ctx, GameArchives er, Report report, MapId erId)
+    public static void ValidateMapScript(PorterContext ctx, GameArchives er, Report report, MapId erId, IReadOnlySet<long>? commonEvents = null)
     {
         var archivePath = MapEvents.ScriptPath(erId);
         var path = ctx.ModPath(MapPorter.ModParts(archivePath));
@@ -644,11 +687,14 @@ public static class MapValidate
             var dupes = script.Events.GroupBy(e => e.ID).Where(g => g.Count() > 1).Select(g => g.Key.ToString()).ToList();
             if (dupes.Count > 0)
                 report.Fail($"{erId}: event script has duplicate event IDs: {Sample(dupes)}");
-            foreach (var issue in ScriptStartIssues(script))
+            foreach (var issue in ScriptStartIssues(script, commonEvents))
                 if (issue.Contains("starts event 0"))
                     report.Fail($"{erId}: {issue}");
                 else
                     report.Warn($"{erId}: {issue}");
+            if (commonEvents is not null && CommonEventSlips(script, commonEvents) is { Count: > 0 } slips)
+                report.Ok($"{erId}: {slips.Count} common event(s) started with the map-event line, which starts nothing, as DS3's own script does: "
+                          + Sample(slips.Select(s => s.ToString())));
             var commonCalls = script.Events.SelectMany(e => e.Instructions).Count(i => i.Bank == 2000 && i.ID == 6);
             if (commonCalls > 0 && script.LinkedFileOffsets.Count == 0)
                 report.Fail($"{erId}: event script starts {commonCalls} common events but doesn't link common_func");

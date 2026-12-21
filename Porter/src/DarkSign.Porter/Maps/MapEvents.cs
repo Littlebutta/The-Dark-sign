@@ -79,8 +79,8 @@ public static class MapEvents
             port.PoseSwap = poses.Sites.Count == 0 ? null
                 : (target, anim) => poses.Sites.TryGetValue((target, anim), out var site) ? slot.Er.EntityBase + site.EventLocal : null;
             // An event's ID is its run-once flag too, so it moves like that flag (MapFlags.MoveEvent): into the slot where
-            // the game keeps the block, otherwise to a saved number.
-            var script = port.Convert(ds3Script, template.Format, id => id is 0 or 50 || !slot.Ds3.OwnsDs3Id(id) ? id : port.Move(id, EventPort.Kind.Event));
+            // the game keeps the block, otherwise to a saved number. The lines that start it move it the same way.
+            var script = port.Convert(ds3Script, template.Format, port.MapEventId);
             script.Compression = template.Compression;
             script.LinkedFileOffsets = [.. template.LinkedFileOffsets];
             script.StringData = (byte[])template.StringData.Clone();
