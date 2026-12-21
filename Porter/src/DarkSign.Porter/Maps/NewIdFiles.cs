@@ -89,7 +89,7 @@ public static class NewIdFiles
                         foreach (var file in binder.Files)
                             file.Name = Renamed(file.Name, slot.Host, slot.Er);
                         bytes = binder.Write();
-                        raw = compressed ? DCX.Compress(bytes, compression!) : bytes;
+                        raw = compressed ? DcxPack.Compress(bytes, compression!) : bytes;
                     }
                     File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(target)), raw);
                 }

@@ -132,7 +132,7 @@ public static class CutsceneSubtitles
         talkParam.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         talkFile.Bytes = talkMsg.Write();
         Directory.CreateDirectory(Path.GetDirectoryName(modMenuPath)!);
-        File.WriteAllBytes(modMenuPath, DCX.Compress(menu.Write(), compression));
+        File.WriteAllBytes(modMenuPath, DcxPack.Compress(menu.Write(), compression));
         return $"subtitles: {voiced + voiceless} lines (TalkParam and TalkMsg {RowBase}+, copies of {template.ID}), {voiced} spoken from the cutscene's bank, {voiceless} without a voice";
     }
 }

@@ -348,7 +348,7 @@ public static partial class FxrPort
         {
             var path = ctx.ModPath(b.Path.TrimStart('/').Split('/'));
             var binder = b;
-            Pending.Add((path, Task.Run(() => File.WriteAllBytes(path, DCX.Compress(binder.Bnd.Write(), binder.Compression)))));
+            Pending.Add((path, Task.Run(() => File.WriteAllBytes(path, DcxPack.Compress(binder.Bnd.Write(), binder.Compression)))));
         }
         foreach (var (reason, ids) in reasons)
             Console.WriteLine($"effects: left out ({reason}): {ids.Count}, e.g. {string.Join(" ", ids.Take(6))}");

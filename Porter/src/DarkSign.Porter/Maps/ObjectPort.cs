@@ -708,7 +708,7 @@ public sealed class ObjectPort
         var msb = MSBE.Read(DCX.Decompress(File.ReadAllBytes(path), out var compression));
         int changed = RemapObjActFlags(msb, moveFlag);
         if (changed > 0)
-            File.WriteAllBytes(path, DCX.Compress(msb.Write(), compression));
+            File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
         return changed;
     }
 
@@ -899,7 +899,7 @@ public sealed class ObjectPort
         lock (_textures)
             foreach (var (name, texture) in result.Textures)
                 _textures.TryAdd(name, texture);
-        Write(GeomBndPath(asset.Name), DCX.Compress(result.Binder.Write(), _compression));
+        Write(GeomBndPath(asset.Name), DcxPack.Compress(result.Binder.Write(), _compression));
 
         // Collision, for objects that stay put.
         if (_method == Method.NoCollision)
@@ -980,7 +980,7 @@ public sealed class ObjectPort
         lock (_textures)
             foreach (var (name, texture) in result.Textures)
                 _textures.TryAdd(name, texture);
-        Write(GeomBndPath(asset.Name), DCX.Compress(result.Binder.Write(), _compression));
+        Write(GeomBndPath(asset.Name), DcxPack.Compress(result.Binder.Write(), _compression));
         asset.CollisionNote = "none: a posed corpse (DS3's collision is the unposed model's)";
     }
 
@@ -1042,7 +1042,7 @@ public sealed class ObjectPort
                 var collisionBinder = CollisionBinder(asset.Name, converted.Bytes, _binderTemplate, _fileFlags);
                 if (piecesFile is not null)
                     AddPieceCollision(asset, piecesFile, collisionBinder);
-                Write(GeomHkxBndPath(asset.Name), DCX.Compress(collisionBinder.Write(), _compression));
+                Write(GeomHkxBndPath(asset.Name), DcxPack.Compress(collisionBinder.Write(), _compression));
                 asset.Collision = true;
                 asset.CollisionNote = $"{converted.Triangles} triangles, {converted.Convex} convex bodies from {ItemText.Leaf(file.Name)}"
                                       + (converted.Notes.Count > 0 ? $" ({string.Join("; ", converted.Notes.Distinct().Take(5))})" : "");
@@ -1117,7 +1117,7 @@ public sealed class ObjectPort
         lock (_textures)
             foreach (var (name, texture) in result.Textures)
                 _textures.TryAdd(name, texture);
-        Write(GeomBndPath(asset.Name), DCX.Compress(result.Binder.Write(), _compression));
+        Write(GeomBndPath(asset.Name), DcxPack.Compress(result.Binder.Write(), _compression));
 
         if (_method == Method.NoCollision)
             asset.CollisionNote = "off (DS3's ObjectParam unreadable)";
@@ -1707,7 +1707,7 @@ public sealed class ObjectPort
         var msb = MSBE.Read(DCX.Decompress(File.ReadAllBytes(path), out var compression));
         var removed = Strip(msb);
         if (removed > 0)
-            File.WriteAllBytes(path, DCX.Compress(msb.Write(), compression));
+            File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
         return removed;
     }
 

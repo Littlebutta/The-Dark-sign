@@ -91,7 +91,7 @@ public static class ShopPort
                 }
             }
             if (changed)
-                File.WriteAllBytes(ctx.ModPath(["script", "talk", ItemText.Leaf(path!)]), DCX.Compress(bnd.Write(), compression));
+                File.WriteAllBytes(ctx.ModPath(["script", "talk", ItemText.Leaf(path!)]), DcxPack.Compress(bnd.Write(), compression));
         }
         Console.WriteLine($"shop: {next - start} lineup rows ({start}-{last}), {patched} Kalé shop commands redirected");
         return patched;

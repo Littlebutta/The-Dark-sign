@@ -157,7 +157,7 @@ public static class PlayerSceneWeapons
             }
         }
         if (changed > 0)
-            File.WriteAllBytes(modPath, DCX.Compress(modBnd.Write(), compression));
+            File.WriteAllBytes(modPath, DcxPack.Compress(modBnd.Write(), compression));
         return $"player scene weapons: {anims.Count} player animation(s) played by the ported scripts ({string.Join(", ", anims)}), "
                + $"{passedIn} passed in; {changed} TAE file(s) changed" + (lines.Count > 0 ? Environment.NewLine + string.Join(Environment.NewLine, lines) : "");
     }

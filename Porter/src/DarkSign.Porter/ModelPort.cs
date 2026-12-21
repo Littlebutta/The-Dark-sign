@@ -491,7 +491,7 @@ public static class ModelPort
             file.ID = nextId++;
             bnd.Files.Add(file);
         }
-        File.WriteAllBytes(ctx.ModPath(["material", ItemText.Leaf(Target)]), DCX.Compress(bnd.Write(), compression));
+        File.WriteAllBytes(ctx.ModPath(["material", ItemText.Leaf(Target)]), DcxPack.Compress(bnd.Write(), compression));
         Console.WriteLine($"materials: {built.Count} added to {ItemText.Leaf(Target)}");
     }
 

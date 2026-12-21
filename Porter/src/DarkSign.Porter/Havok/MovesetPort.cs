@@ -995,8 +995,8 @@ public static partial class MovesetPort
             // Compressed side by side: each binder is independent.
             var writes = new List<Action>
             {
-                () => File.WriteAllBytes(ctx.ModPath("chr", "c0000.behbnd.dcx"), DCX.Compress(behbnd.Write(), behbndCompression)),
-                () => File.WriteAllBytes(ctx.ModPath("chr", "c0000.anibnd.dcx"), DCX.Compress(erMain.Write(), erMainCompression)),
+                () => File.WriteAllBytes(ctx.ModPath("chr", "c0000.behbnd.dcx"), DcxPack.Compress(behbnd.Write(), behbndCompression)),
+                () => File.WriteAllBytes(ctx.ModPath("chr", "c0000.anibnd.dcx"), DcxPack.Compress(erMain.Write(), erMainCompression)),
             };
             animFiles.Write(ctx, writes.Add);
             Parallel.Invoke(writes.ToArray());

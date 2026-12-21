@@ -1201,7 +1201,7 @@ public static partial class CutscenePort
                             MQB.Read(f.Bytes);
                     var path = ctx.ModPath(MapPorter.ModParts(ErPath(erName)));
                     Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                    File.WriteAllBytes(path, DCX.Compress(bnd.Write(), side.Compression));
+                    File.WriteAllBytes(path, DcxPack.Compress(bnd.Write(), side.Compression));
                     // The cutscene's own draw params, which its converted draw-setting events pick from.
                     try
                     {
@@ -1295,7 +1295,7 @@ public static partial class CutscenePort
             var placed = CutsceneCast.PlaceAnchors(msb, models);
             var bytes = msb.Write();
             MSBE.Read(bytes);
-            File.WriteAllBytes(path, DCX.Compress(bytes, compression));
+            File.WriteAllBytes(path, DcxPack.Compress(bytes, compression));
             return $"{er} cutscene anchors: {placed.Count} hidden parts so the map loads models only its cutscenes cast ({string.Join(" ", placed.Take(12))}{(placed.Count > 12 ? " ..." : "")})";
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

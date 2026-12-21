@@ -1653,7 +1653,7 @@ public static partial class ChrPort
                     binders[path] = (bnd, compression);
                 }
                 else
-                    files.Outputs.Add((path, compression.Type == DCX.Type.None ? bytes : DCX.Compress(bytes, compression)));
+                    files.Outputs.Add((path, compression.Type == DCX.Type.None ? bytes : DcxPack.Compress(bytes, compression)));
                 if (from != t)
                     fromVariant++;
             }
@@ -1668,7 +1668,7 @@ public static partial class ChrPort
         if (plan.Stage == Stage.Clone)
         {
             foreach (var (path, (bnd, compression)) in binders.OrderBy(b => b.Key, StringComparer.Ordinal))
-                files.Outputs.Add((path, DCX.Compress(bnd.Write(), compression)));
+                files.Outputs.Add((path, DcxPack.Compress(bnd.Write(), compression)));
             files.Note = string.Join("; ", notes);
             return files;
         }
@@ -1837,7 +1837,7 @@ public static partial class ChrPort
         }
 
         foreach (var (path, (bnd, compression)) in binders.OrderBy(b => b.Key, StringComparer.Ordinal))
-            files.Outputs.Add((path, DCX.Compress(bnd.Write(), compression)));
+            files.Outputs.Add((path, DcxPack.Compress(bnd.Write(), compression)));
         files.Note = string.Join("; ", notes);
         return files;
     }

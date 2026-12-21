@@ -53,4 +53,31 @@
     <Content Include="Maps\ds3-flags-seed.tsv" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- Build cache fingerprints (BuildCache.CodeFingerprint): the SHA-256 of the source files a cached step runs, compiled
+       in as assembly metadata, so changing that code gives the step's cache entries new keys and nothing stale is read.
+       "Anim" = the animation converter (AnimPort.ConvertTimed and the Havok code it calls); "Texture" = the texture
+       re-encoding (MapTextures.OpaqueNormal, WeaponTextures). -->
+  <ItemGroup>
+    <CacheFingerprintAnim Include="Havok\**\*.cs;..\..\third_party\SoulsAssetPipeline-HKX\*.cs" />
+    <CacheFingerprintTexture Include="Maps\MapTextures.cs;WeaponTextures.cs" />
+  </ItemGroup>
+  <Target Name="DarkSignCacheFingerprints" BeforeTargets="GetAssemblyAttributes">
+    <GetFileHash Files="@(CacheFingerprintAnim)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_DsFpAnim" />
+    </GetFileHash>
+    <GetFileHash Files="@(CacheFingerprintTexture)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_DsFpTexture" />
+    </GetFileHash>
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>CacheFingerprint.Anim</_Parameter1>
+        <_Parameter2>@(_DsFpAnim->'%(FileHash)', '')</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>CacheFingerprint.Texture</_Parameter1>
+        <_Parameter2>@(_DsFpTexture->'%(FileHash)', '')</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
 </Project>

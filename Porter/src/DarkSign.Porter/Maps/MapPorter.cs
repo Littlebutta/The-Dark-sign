@@ -147,6 +147,9 @@ public static class MapPorter
     {
         var options = Options.Parse(args);
         var started = DateTime.Now;
+        // Old build cache entries go first (BuildCache.Prune), so the cache holds what recent builds used.
+        if (options.Only.Count == 0)
+            Console.WriteLine(BuildCache.Prune());
         _placedEnemies.Clear();
         _arenas.Clear();
         WaveRosters.MixPool.Clear();
@@ -859,7 +862,7 @@ public static class MapPorter
         var msb = MSBE.Read(DCX.Decompress(File.ReadAllBytes(path), out var compression));
         foreach (var piece in msb.Parts.MapPieces)
             piece.PartsDrawParamID = row;
-        File.WriteAllBytes(path, DCX.Compress(msb.Write(), compression));
+        File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
     }
 
     /// <summary>Waits for the port-weapons process (see <see cref="Options.AfterPid"/>) to finish writing regulation.bin.</summary>
@@ -1047,7 +1050,7 @@ public static class MapPorter
             {
                 if (test == PieceTest.VanillaModel)
                 {
-                    File.WriteAllBytes(target, DCX.Compress(MapModelPort.VanillaBinder(hostBnd, erId, number, binderMap).Write(), bndCompression));
+                    File.WriteAllBytes(target, DcxPack.Compress(MapModelPort.VanillaBinder(hostBnd, erId, number, binderMap).Write(), bndCompression));
                     return;
                 }
                 if (main.Er != erId && main.Er != default && File.Exists(ctx.ModPath(ModParts(ErMapBndPath(main.Er, number)))))
@@ -1055,7 +1058,7 @@ public static class MapPorter
                     var bnd = BND4.Read(DCX.Decompress(File.ReadAllBytes(ctx.ModPath(ModParts(ErMapBndPath(main.Er, number)))), out var c));
                     foreach (var f in bnd.Files)
                         f.Name = f.Name.Replace(main.Er.ToString(), erId.ToString(), StringComparison.OrdinalIgnoreCase);
-                    File.WriteAllBytes(target, DCX.Compress(bnd.Write(), c));
+                    File.WriteAllBytes(target, DcxPack.Compress(bnd.Write(), c));
                     Interlocked.Increment(ref copied);
                     return;
                 }
@@ -1064,7 +1067,7 @@ public static class MapPorter
                     throw new FileNotFoundException(source);
                 var ds3Bnd = BND4.Read(ds3.Read(source));
                 var binder = models.ConvertBinder(ds3Bnd, hostBnd, ds3Id, erId, number, binderMap);
-                File.WriteAllBytes(target, DCX.Compress(binder.Write(), bndCompression));
+                File.WriteAllBytes(target, DcxPack.Compress(binder.Write(), bndCompression));
             }
             catch (Exception ex)
             {
@@ -1463,7 +1466,7 @@ public static class MapPorter
         // Parts on a light set the slot's draw params lack go back to the default (all of them when the atmosphere
         // wasn't written: the host's file has none of DS3's sets).
         report.AppendLine("  " + MapLightSets.Finish(msb, lightSets));
-        File.WriteAllBytes(ctx.ModPath(ModParts(MsbPath(erId))), DCX.Compress(msb.Write(), msbCompression));
+        File.WriteAllBytes(ctx.ModPath(ModParts(MsbPath(erId))), DcxPack.Compress(msb.Write(), msbCompression));
         report.AppendLine($"  time: lighting, sky, atmosphere and layout {stepClock.Elapsed.TotalSeconds:F0} s");
         report.AppendLine($"  written: {msb.Parts.MapPieces.Count} map pieces, {msb.Parts.Collisions.Count} collisions, {msb.Parts.Players.Count} player points, {msb.Parts.Enemies.Count} enemies, "
                           + $"{msb.Parts.Assets.Count} objects, {msb.Regions.GetEntries().Count} regions, {msb.Events.GetEntries().Count} map-file events");
@@ -1493,7 +1496,7 @@ public static class MapPorter
         {
             var vanilla = EMEVD.Read(er.Read(hostEventPath));
             var (_, eventCompression) = er.ReadWithCompression(hostEventPath);
-            File.WriteAllBytes(ctx.ModPath(ModParts(eventPath)), DCX.Compress(RunEvents.EmptyMapScript(vanilla).Write(), eventCompression));
+            File.WriteAllBytes(ctx.ModPath(ModParts(eventPath)), DcxPack.Compress(RunEvents.EmptyMapScript(vanilla).Write(), eventCompression));
         }
 
         if (msb.Parts.Players.All(p => p.EntityID != (uint)layout.StartEntityId))
@@ -1689,7 +1692,7 @@ public static class MapPorter
                     lines.Add($"  {d.Ds3} -> {d.Er}: room backdrops NOT switched ({ex.Message}); drawn everywhere");
                 }
             }
-            File.WriteAllBytes(path, DCX.Compress(msb.Write(), compression));
+            File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
             written++;
             lines.Add($"  {d.Ds3} -> {d.Er}: {pieces} pieces, {collisions} collisions, {connects} doorways written; {mp.DoorwayLists} DS3 doorway lists into it; collision numbers {mp.Numbers.Numbered}, doorway stand-in collisions {mp.Numbers.StandIns}, connects naming one {mp.Numbers.Connects}; number clashes {clashes.Count}"
                       + (clashes.Count > 0 ? $" ({string.Join(", ", clashes.Take(6))})" : "") + "; "
@@ -2052,7 +2055,7 @@ public static class MapPorter
             added++;
         }
         Directory.CreateDirectory(Path.GetDirectoryName(modPath)!);
-        File.WriteAllBytes(modPath, DCX.Compress(bnd.Write(), compression));
+        File.WriteAllBytes(modPath, DcxPack.Compress(bnd.Write(), compression));
         return $"materials: {added} map materials added to {ItemText.Leaf(MaterialBinder)}";
     }
 
@@ -2166,7 +2169,7 @@ public static class MapPorter
         if (RunEvents.StepsAfterWarp(common) is { Count: > 0 } lost)
             throw new InvalidDataException($"common.emevd events with steps after their Warp Player, which the warp's load never runs: {string.Join(", ", lost)}");
         flags.Save(ctx.ModPath(MapEvents.FlagFile));
-        File.WriteAllBytes(modCommon, DCX.Compress(common.Write(), compression));
+        File.WriteAllBytes(modCommon, DcxPack.Compress(common.Write(), compression));
         return $"run events: start warps to {host} entity {startEntity}; leave warps to {back.Map} entity {back.EntityId} and moves the respawn point there ({(backSpawn is { } bs ? $"SpawnPoint {bs}" : "WARN no SpawnPoint found, the return point itself")}, flag {RunEvents.ReturnRespawnPending}); "
                + $"{warps.Count} per-map warps ({string.Join(", ", warps.Select(w => $"{w.Map} flag {RunEvents.WarpRequestFlag(w.Index)}"))}); "
                + $"{arenas.Count} boss arena warps ({string.Join(", ", arenas.Select(a => $"{a.Name} flag {BossArenas.RequestFlag(a.Index)}"))}); "

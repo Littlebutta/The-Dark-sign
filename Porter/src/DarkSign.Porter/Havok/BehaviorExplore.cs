@@ -241,7 +241,7 @@ public static class BehaviorRoundTrip
         var dir = ctx.WorkPath("scratch", "behavior-roundtrip");
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, "c0000.behbnd.dcx");
-        File.WriteAllBytes(path, DCX.Compress(bnd.Write(), compression));
+        File.WriteAllBytes(path, DcxPack.Compress(bnd.Write(), compression));
         Console.WriteLine($"-> {path}");
         return 0;
     }
@@ -270,7 +270,7 @@ public static class ChrRoundTrip
             var written = BND4.Read(bytes).Write();
             var bndDir = ctx.WorkPath("scratch", "chr-roundtrip", "bnd", "chr");
             Directory.CreateDirectory(bndDir);
-            File.WriteAllBytes(Path.Combine(bndDir, leaf), DCX.Compress(written, compression));
+            File.WriteAllBytes(Path.Combine(bndDir, leaf), DcxPack.Compress(written, compression));
             Console.WriteLine($"{leaf}: raw {raw.Length} bytes; binder {bytes.Length} -> {written.Length} bytes, same {bytes.AsSpan().SequenceEqual(written)}");
 
             // The behaviour graph re-serialized by HKLib with no changes, as the moveset port writes it.
@@ -286,7 +286,7 @@ public static class ChrRoundTrip
                 file.Bytes = hkx;
                 var hkxDir = ctx.WorkPath("scratch", "chr-roundtrip", "hkx", "chr");
                 Directory.CreateDirectory(hkxDir);
-                File.WriteAllBytes(Path.Combine(hkxDir, leaf), DCX.Compress(behbnd.Write(), compression));
+                File.WriteAllBytes(Path.Combine(hkxDir, leaf), DcxPack.Compress(behbnd.Write(), compression));
             }
         }
         return 0;

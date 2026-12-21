@@ -178,8 +178,81 @@ public static class AnimPort
     /// <summary><see cref="Convert(byte[], Ds3Skeleton, ErSkeleton, byte[], byte[], bool)"/>, plus the Elden Ring
     /// template animation's own length in seconds (0 when it has none), which the moveset port's timing needs.</summary>
     /// <param name="skeletonName">The skeleton the binding names (an object's asset name); null keeps the template's.</param>
+    /// <remarks>Results come from the build cache (<see cref="BuildCache"/>) when the same DS3 animation was converted
+    /// onto the same skeletons and template by the same converter code before: the conversion's Havok writing runs one
+    /// thread at a time (<see cref="HavokLock"/>), which made 45,000 enemy animations the slowest part of port-maps.</remarks>
     public static (byte[] Hkx, string Summary, float TemplateDuration) ConvertTimed(byte[] ds3Hkx, Ds3Skeleton ds3, ErSkeleton er, byte[] erTemplate, byte[]? compendium, bool spline,
         string? skeletonName = null)
+    {
+        (byte[] Hkx, string Summary, float TemplateDuration) result = default;
+        bool computed = false;
+        var packed = BuildCache.GetOrAdd("anim", key =>
+        {
+            key.Add(BuildCache.CodeFingerprint("Anim"));
+            foreach (var asm in new[] { typeof(DCX).Assembly, typeof(hkRootLevelContainer).Assembly, typeof(HavokBinarySerializer).Assembly })
+                key.Add(asm.ManifestModule.ModuleVersionId.ToString());
+            key.Add(ds3Hkx);
+            key.Add(erTemplate);
+            key.Add(compendium ?? []);
+            key.Add($"{spline}|{skeletonName ?? "\0"}");
+            AddSkeleton(key, ds3);
+            AddSkeleton(key, er);
+        }, () =>
+        {
+            result = ConvertTimedUncached(ds3Hkx, ds3, er, erTemplate, compendium, spline, skeletonName);
+            computed = true;
+            return PackResult(result);
+        });
+        return computed ? result : UnpackResult(packed);
+    }
+
+    private static void AddSkeleton(System.Security.Cryptography.IncrementalHash key, Ds3Skeleton s)
+    {
+        key.Add(string.Join("\n", s.Names));
+        var floats = new List<float>(s.ReferencePose.Count * 10);
+        foreach (var t in s.ReferencePose)
+            floats.AddRange([t.Translation.X, t.Translation.Y, t.Translation.Z, t.Scale.X, t.Scale.Y, t.Scale.Z,
+                t.Rotation.X, t.Rotation.Y, t.Rotation.Z, t.Rotation.W]);
+        key.Add(System.Runtime.InteropServices.MemoryMarshal.AsBytes(floats.ToArray().AsSpan()));
+        key.Add(System.Runtime.InteropServices.MemoryMarshal.AsBytes(s.Parents.ToArray().AsSpan()));
+    }
+
+    private static void AddSkeleton(System.Security.Cryptography.IncrementalHash key, ErSkeleton s)
+    {
+        key.Add(string.Join("\n", s.Names));
+        var floats = new List<float>(s.ReferencePose.Count * 12);
+        foreach (var t in s.ReferencePose)
+            floats.AddRange([t.m_translation.X, t.m_translation.Y, t.m_translation.Z, t.m_translation.W,
+                t.m_rotation.X, t.m_rotation.Y, t.m_rotation.Z, t.m_rotation.W, t.m_scale.X, t.m_scale.Y, t.m_scale.Z, t.m_scale.W]);
+        key.Add(System.Runtime.InteropServices.MemoryMarshal.AsBytes(floats.ToArray().AsSpan()));
+        key.Add(System.Runtime.InteropServices.MemoryMarshal.AsBytes(s.Parents.ToArray().AsSpan()));
+        key.Add(s.Frozen is null ? "no frozen" : string.Join(",", s.Frozen.Order()));
+        foreach (var turns in new[] { s.Pre, s.Post })
+            key.Add(turns is null ? [] : System.Runtime.InteropServices.MemoryMarshal.AsBytes(turns.AsSpan()));
+    }
+
+    private static byte[] PackResult((byte[] Hkx, string Summary, float TemplateDuration) r)
+    {
+        using var ms = new MemoryStream(r.Hkx.Length + 64);
+        using var w = new BinaryWriter(ms);
+        w.Write(r.Hkx.Length);
+        w.Write(r.Hkx);
+        w.Write(r.TemplateDuration);
+        w.Write(r.Summary);
+        w.Flush();
+        return ms.ToArray();
+    }
+
+    private static (byte[] Hkx, string Summary, float TemplateDuration) UnpackResult(byte[] packed)
+    {
+        using var r = new BinaryReader(new MemoryStream(packed));
+        var hkx = r.ReadBytes(r.ReadInt32());
+        var duration = r.ReadSingle();
+        return (hkx, r.ReadString(), duration);
+    }
+
+    private static (byte[] Hkx, string Summary, float TemplateDuration) ConvertTimedUncached(byte[] ds3Hkx, Ds3Skeleton ds3, ErSkeleton er, byte[] erTemplate, byte[]? compendium, bool spline,
+        string? skeletonName)
     {
         var hkx = HKX.Read(ds3Hkx, HKX.HKXVariation.HKXDS3, false);
         // Most DS3 animations are spline-compressed; some objects' (the High Wall lift o304822's) are interleaved
@@ -409,7 +482,7 @@ public static class AnimTest
 
         var compression = erArchives.ReadWithCompression(erPath).Compression;
         var output = ctx.ModPath("chr", ItemText.Leaf(erPath));
-        File.WriteAllBytes(output, DCX.Compress(erBnd.Write(), compression));
+        File.WriteAllBytes(output, DcxPack.Compress(erBnd.Write(), compression));
         File.AppendAllLines(marker, [output]);
         Console.WriteLine($"{ds3Name} -> {erName}: {summary}; read back as {check.GetType().Name}, {check.m_numberOfTransformTracks} tracks");
         Console.WriteLine($"wrote {output} (remove with: anim-test undo)");

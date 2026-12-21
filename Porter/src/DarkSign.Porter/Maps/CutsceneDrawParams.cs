@@ -260,7 +260,7 @@ public static class CutsceneDrawParams
             ds3Reference: MapLightScale.ReadDs3(ds3, MapLightScale.Ds3Reference));
         var target = ctx.ModPath(MapPorter.ModParts(ErPath(erName)));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        File.WriteAllBytes(target, DCX.Compress(gparam.Write(), compression));
+        File.WriteAllBytes(target, DcxPack.Compress(gparam.Write(), compression));
         var written = MapAtmosphere.Group(gparam, "LightSet") is { } g ? MapLightSets.Ids(g) : [];
         var missing = lightSets.Where(id => !written.Contains(id)).ToList();
         return $"{ds3Name} draw params -> {erName}.gparam: light sets {string.Join(" ", written.Order())}"

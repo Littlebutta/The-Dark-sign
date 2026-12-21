@@ -1024,7 +1024,7 @@ public sealed class AiPort
         BigEndian = _erCommon.BigEndian, BitBigEndian = _erCommon.BitBigEndian, Unk04 = _erCommon.Unk04, Unk05 = _erCommon.Unk05,
     };
 
-    private byte[] Compress(byte[] bytes) => _compression.Type == DCX.Type.None ? bytes : DCX.Compress(bytes, _compression);
+    private byte[] Compress(byte[] bytes) => _compression.Type == DCX.Type.None ? bytes : DcxPack.Compress(bytes, _compression);
 
     // ---- The shared files ----
 

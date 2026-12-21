@@ -1094,7 +1094,7 @@ public sealed class TalkPort
             for (int i = 0; i < bnd.Files.Count; i++)
                 bnd.Files[i].ID = i;
             Directory.CreateDirectory(Path.GetDirectoryName(modPath)!);
-            File.WriteAllBytes(modPath, DCX.Compress(bnd.Write(), compression));
+            File.WriteAllBytes(modPath, DcxPack.Compress(bnd.Write(), compression));
         }
         lines.Insert(1, $"people talk: {written} DS3 talk scripts converted for {_used.Count(u => u.Value.Count > 0)} maps{(failed > 0 ? $", {failed} failed" : "")}"
                         + (leftOut.Count > 0 ? $"; commands left out: {string.Join(", ", leftOut.Select(kv => $"{kv.Key} x{kv.Value}"))}" : "")
@@ -1252,7 +1252,7 @@ public sealed class TalkPort
         talkFile.Bytes = talkMsg.Write();
         eventFile.Bytes = eventText.Write();
         Directory.CreateDirectory(Path.GetDirectoryName(modMenuPath)!);
-        File.WriteAllBytes(modMenuPath, DCX.Compress(menu.Write(), compression));
+        File.WriteAllBytes(modMenuPath, DcxPack.Compress(menu.Write(), compression));
         yield return $"people talk: {rows} dialogue lines (TalkParam {TextBase}+; {needs.Lines.Count} named by scripts, {following} following on in their speeches){(noRow > 0 ? $", {noRow} without a DS3 row" : "")}"
                + $"{(voiceOnly > 0 ? $", {voiceOnly} of them a voice with no subtitle (cries, grunts: DS3's blank text)" : "")}{(noWords > 0 ? $", {noWords} without DS3 text" : "")}{(ds3TalkParam is null ? " (DS3's TalkParam unreadable: line numbers used as text numbers)" : "")}; "
                + $"{texts} menu and dialog texts{(noText > 0 ? $", {noText} without DS3 text" : "")}";
@@ -1427,7 +1427,7 @@ public sealed class TalkPort
                 here++;
             }
             if (here > 0)
-                File.WriteAllBytes(path, DCX.Compress(msb.Write(), compression));
+                File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
             reverted += here;
         }
         return reverted;

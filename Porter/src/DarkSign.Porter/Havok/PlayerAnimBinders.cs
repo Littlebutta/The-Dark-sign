@@ -156,7 +156,7 @@ internal sealed class PlayerAnimBinders
         foreach (var o in _byPath.Values.Where(o => o == _main || o.Bnd.Files.Count != o.Vanilla))
         {
             written.Add(ItemText.Leaf(o.Path));
-            run(() => File.WriteAllBytes(ctx.ModPath("chr", ItemText.Leaf(o.Path)), DCX.Compress(o.Bnd.Write(), o.Compression)));
+            run(() => File.WriteAllBytes(ctx.ModPath("chr", ItemText.Leaf(o.Path)), DcxPack.Compress(o.Bnd.Write(), o.Compression)));
         }
         foreach (var leaf in Overflow.Select(ItemText.Leaf).Where(l => !written.Contains(l)))
             if (File.Exists(ctx.ModPath("chr", leaf)))

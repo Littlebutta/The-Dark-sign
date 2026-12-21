@@ -709,7 +709,7 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
             added++;
         }
         Directory.CreateDirectory(Path.GetDirectoryName(modPath)!);
-        File.WriteAllBytes(modPath, DCX.Compress(bnd.Write(), compression));
+        File.WriteAllBytes(modPath, DcxPack.Compress(bnd.Write(), compression));
         Console.WriteLine($"enemies: materials: {added} added to {ItemText.Leaf(Target)}, {replaced} replaced; {plain} plain character materials, {textures} DS3 textures named"
             + (missing > 0 ? $"; FAIL: {missing} source materials not found, those meshes will not draw right" : ""));
         return modPath;

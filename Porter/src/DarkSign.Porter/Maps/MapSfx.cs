@@ -216,7 +216,7 @@ public static class MapSfx
             var ds3Msb = MSB3.Read(ds3.Read(MapPorter.MsbPath(slot.Ds3)));
             var msb = MSBE.Read(DCX.Decompress(File.ReadAllBytes(path), out var compression));
             var result = Convert(ds3Msb, msb, slot.Ds3, slot.Er, converted);
-            File.WriteAllBytes(path, DCX.Compress(msb.Write(), compression));
+            File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
             lines.Add($"map effects: {slot.Ds3} -> {slot.Er}: {result.Added} SFX regions added" +
                       (result.OtherState == 0 ? "" : $", {result.OtherState} on no layer of a state DS3's scripts put the map in left out") +
                       (result.Missing == 0 ? "" : $", {result.Missing} left out (effects not converted: " +

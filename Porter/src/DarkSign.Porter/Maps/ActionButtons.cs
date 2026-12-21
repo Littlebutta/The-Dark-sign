@@ -245,7 +245,7 @@ public sealed class ActionButtons
         }
         var rows = WriteRows(param, TextId, ds3Param);
         file.Bytes = fmg.Write();
-        File.WriteAllBytes(modMenuPath, DCX.Compress(menu.Write(), compression));
+        File.WriteAllBytes(modMenuPath, DcxPack.Compress(menu.Write(), compression));
         regulation.Save(ctx.ModPath("regulation.bin"));
         return $"action buttons: {rows} ActionButtonParam rows ({_ds3Rows.Count} copies of DS3 rows"
                + (_ds3Rows.Count > 0 && ds3Param is null ? ", DS3's regulation unreadable: shapes from the template" : "") + $"); prompt text {reused} reused from Elden Ring, {added} added from DS3, {missing} not found";

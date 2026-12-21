@@ -76,7 +76,7 @@ public static class MapTreasure
                 });
                 added++;
             }
-            File.WriteAllBytes(path, DCX.Compress(msb.Write(), compression));
+            File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
             maps++;
         }
         return $"map treasure: {added} DS3 items lying in {maps} maps placed as Elden Ring treasure"

@@ -153,7 +153,7 @@ public static class MapLighting
         var strengths = MapLampStrength.Describe(sunScale, changes, ported.Lights.Count);
         var target = ctx.ModPath(MapPorter.ModParts(ErLightPath(erId)));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        File.WriteAllBytes(target, DCX.Compress(ported.Write(), compression));
+        File.WriteAllBytes(target, DcxPack.Compress(ported.Write(), compression));
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         return $"lamps: {ported.Lights.Count} DS3 lights ({ported.Lights.Count(l => l.Type == BTL.LightType.Point)} point, " +
                $"{ported.Lights.Count(l => l.Type == BTL.LightType.Spot)} spot) from {ItemText.Leaf(source)} " +

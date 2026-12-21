@@ -417,7 +417,7 @@ public static class EnemySelfTest
         var (plainBytes, plainCompression) = GameArchives.SplitCompression(plainScript);
         Check("an uncompressed game file (action\\script\\cXXXX.hks) is read as it is, with no compression to write back",
             plainBytes.SequenceEqual(plainScript) && plainCompression.Type == DCX.Type.None);
-        var packed = DCX.Compress(plainScript, new DCX.DcxDfltCompressionInfo(DCX.DfltCompressionPreset.DCX_DFLT_10000_44_9));
+        var packed = DcxPack.Compress(plainScript, new DCX.DcxDfltCompressionInfo(DCX.DfltCompressionPreset.DCX_DFLT_10000_44_9));
         var (unpacked, packedCompression) = GameArchives.SplitCompression(packed);
         Check("a compressed game file is unpacked and keeps its compression for writing back",
             unpacked.SequenceEqual(plainScript) && packedCompression.Type == DCX.Type.DCX_DFLT);

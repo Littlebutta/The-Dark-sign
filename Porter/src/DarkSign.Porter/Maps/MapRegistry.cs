@@ -174,7 +174,7 @@ public static class MapRegistry
             bool bom = bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE;
             var text = WithLines(Text(bytes), group.Select(a => a.Slot.Er));
             var encoded = bom ? [0xFF, 0xFE, .. Encoding.Unicode.GetBytes(text)] : Encoding.UTF8.GetBytes(text);
-            var output = compressed ? DCX.Compress(encoded, compression!).ToArray() : encoded;
+            var output = compressed ? DcxPack.Compress(encoded, compression!).ToArray() : encoded;
             var path = ctx.ModPath(MapPorter.ModParts(listPath));
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllBytes(path, output);

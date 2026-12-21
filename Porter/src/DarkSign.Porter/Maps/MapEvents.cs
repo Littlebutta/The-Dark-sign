@@ -366,7 +366,7 @@ public static class MapEvents
         }
         if (kits is { } k)
         {
-            File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts("/event/common.emevd.dcx")), DCX.Compress(k.Common.Write(), k.Compression));
+            File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts("/event/common.emevd.dcx")), DcxPack.Compress(k.Common.Write(), k.Compression));
             kitNote = k.Note;
         }
         int rosterLines = 0;
@@ -376,11 +376,11 @@ public static class MapEvents
                 // Wave survival's rosters off from the load (WaveRosters.KeepOffAtLoad).
                 if (rosterGroups?.Invoke(slot.Er) is { Count: > 0 } groups)
                     rosterLines += WaveRosters.KeepOffAtLoad(script, (uint)slot.Er.EntityBase, groups);
-                File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(ScriptPath(slot.Er))), DCX.Compress(script.Write(), Template(slot).Compression));
+                File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(ScriptPath(slot.Er))), DcxPack.Compress(script.Write(), Template(slot).Compression));
             }
         if (rosterLines > 0)
             kitNote = (kitNote is null ? "" : kitNote + "; ") + $"wave rosters switched off at load in the map scripts ({rosterLines} groups)";
-        File.WriteAllBytes(modCommon, DCX.Compress(result.CommonFunc.Write(), commonCompression));
+        File.WriteAllBytes(modCommon, DcxPack.Compress(result.CommonFunc.Write(), commonCompression));
         // What keeps each cutscene from playing again, for the F1 menu's "Clear played cutscenes".
         var played = CutsceneFlags.Played(erDefs, result.Scripts.Values.Append(result.CommonFunc), CutsceneMenu.IsMenuEvent);
         playedFlags?.Invoke(played);

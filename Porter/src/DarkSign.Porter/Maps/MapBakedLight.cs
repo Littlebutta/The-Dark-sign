@@ -560,7 +560,7 @@ public static class MapBakedLight
                 ScaleCube(t, volume.CubeScale);
             t.Name = Rename(t.Name);
             var written = tpf.Write();
-            added.Add(new BinderFile(file.Flags, 0, Rename(file.Name), inner.Item2 is null ? written : DCX.Compress(written, inner.Item2)));
+            added.Add(new BinderFile(file.Flags, 0, Rename(file.Name), inner.Item2 is null ? written : DcxPack.Compress(written, inner.Item2)));
         }
         return added;
     }
@@ -632,7 +632,7 @@ public static class MapBakedLight
             }
             added += copies.Count;
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.WriteAllBytes(target, DCX.Compress(bnd.Write(), compression));
+            File.WriteAllBytes(target, DcxPack.Compress(bnd.Write(), compression));
             written++;
         }
         return volume is null ? "light volume info: the host's"

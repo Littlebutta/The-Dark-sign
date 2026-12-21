@@ -126,7 +126,7 @@ public static class BossRushMenu
             var esd = ESD.Read(vanillaScript.Bytes);
             var used = AddTo(esd, textBase);
             graceFile.Bytes = esd.Write();
-            writes.Add((modGrace, DCX.Compress(graceBnd.Write(), graceCompression)));
+            writes.Add((modGrace, DcxPack.Compress(graceBnd.Write(), graceCompression)));
             notes.Add($"grace menu ({GraceScript}): entries {string.Join(", ", used)}");
         }
 
@@ -154,7 +154,7 @@ public static class BossRushMenu
             }
         notes.Add($"DS3 bonfires (t{TalkId}): {bonfires} talk binders");
 
-        writes.Add((modMenuPath, DCX.Compress(menuBnd.Write(), menuCompression)));
+        writes.Add((modMenuPath, DcxPack.Compress(menuBnd.Write(), menuCompression)));
         foreach (var (path, bytes) in writes)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -190,7 +190,7 @@ public static class BossRushMenu
         if (notes.Count == 0)
             return null;
         if (changed)
-            writes.Add((modPath, DCX.Compress(bnd.Write(), compression)));
+            writes.Add((modPath, DcxPack.Compress(bnd.Write(), compression)));
         return string.Join(", ", notes);
     }
 }

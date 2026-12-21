@@ -73,7 +73,7 @@ public static class WeaponText
             fmg.Entries.Sort((a, b) => a.ID.CompareTo(b.ID));
             file.Bytes = fmg.Write();
         }
-        File.WriteAllBytes(run.Ctx.ModPath("msg", "engus", "item_dlc02.msgbnd.dcx"), DCX.Compress(bnd.Write(), compression));
+        File.WriteAllBytes(run.Ctx.ModPath("msg", "engus", "item_dlc02.msgbnd.dcx"), DcxPack.Compress(bnd.Write(), compression));
         Console.WriteLine($"text: {entries} entries in {run.Text.Count} item text files");
     }
 

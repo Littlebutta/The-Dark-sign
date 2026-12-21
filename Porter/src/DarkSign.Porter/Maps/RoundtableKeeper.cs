@@ -320,11 +320,11 @@ public static class RoundtableKeeper
 
         // Write all four once everything worked.
         Directory.CreateDirectory(Path.GetDirectoryName(modTalk)!);
-        File.WriteAllBytes(modTalk, DCX.Compress(bnd.Write(), talkCompression));
+        File.WriteAllBytes(modTalk, DcxPack.Compress(bnd.Write(), talkCompression));
         Directory.CreateDirectory(Path.GetDirectoryName(modMsb)!);
-        File.WriteAllBytes(modMsb, DCX.Compress(roundtable.Write(), msbCompression));
+        File.WriteAllBytes(modMsb, DcxPack.Compress(roundtable.Write(), msbCompression));
         Directory.CreateDirectory(Path.GetDirectoryName(modMenuPath)!);
-        File.WriteAllBytes(modMenuPath, DCX.Compress(menuBnd.Write(), menuCompression));
+        File.WriteAllBytes(modMenuPath, DcxPack.Compress(menuBnd.Write(), menuCompression));
 
         return $"roundtable fire keeper: {part.Name} (entity {part.EntityID}, {keeper.ModelName}, NpcParam {keeper.NPCParamID}) in {Roundtable} at "
                + $"({position.X:0.00}, {position.Y:0.00}, {position.Z:0.00}) facing {rotation.Y:0}, {Distance} m ahead of the return point {back.EntityId} "

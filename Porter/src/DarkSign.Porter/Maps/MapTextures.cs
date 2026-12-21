@@ -383,7 +383,7 @@ public sealed class MapTextures
                 var tpf = new TPF { Platform = TPF.TPFPlatform.PC, Encoding = 1, Flag2 = 3 };
                 tpf.Textures.Add(new TPF.Texture(name, t.Format, t.Flags1, bytes, TPF.TPFPlatform.PC)
                     { Type = t.Type, Mipmaps = (byte)(t.Mipmaps > dropped ? t.Mipmaps - dropped : t.Mipmaps) });
-                return DCX.Compress(tpf.Write(), compression);
+                return DcxPack.Compress(tpf.Write(), compression);
             }
             // A full copy kept from an earlier run's binder is already cut: only the low copy's extra levels go.
             bool cut = alreadyCut?.Contains(t.Name) == true;
