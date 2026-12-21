@@ -203,7 +203,7 @@ public sealed class MapModelPort
     /// <summary>A new port with the same templates and none of this one's materials (one per map).</summary>
     public MapModelPort Fresh() => new(_templates, _templateFlver)
         { VanillaMaterials = VanillaMaterials, TemplateTextures = TemplateTextures, TintMaterials = TintMaterials, TintPlain = TintPlain, Masks = Masks,
-          Lightmaps = Lightmaps, SingleUseModels = SingleUseModels };
+          Lightmaps = Lightmaps, SingleUseModels = SingleUseModels, LightmapVariants = LightmapVariants };
 
     /// <summary>
     /// Finds a DS3 baked lightmap by its texture path (<see cref="MapLightmaps.Find"/>), for the "lightmap" kind: a plain
@@ -221,6 +221,16 @@ public sealed class MapModelPort
     /// </summary>
     public IReadOnlySet<string>? SingleUseModels { get; set; }
 
+    /// <summary>
+    /// Models DS3 places more than once and lights per placement from its lightmap atlases, by the model number they are
+    /// converted under (<see cref="MapLightmapVariants"/>): each takes the "lightmap" kind lit from its atlas corner, and
+    /// a copy (a new number) is converted from its DS3 model.
+    /// </summary>
+    public IReadOnlyDictionary<string, MapLightmapVariants.Variant>? LightmapVariants { get; set; }
+
+    /// <summary>The DS3 model a model number is converted from (a lighting copy's DS3 model, else the number itself).</summary>
+    public string SourceModel(string number) => LightmapVariants?.TryGetValue(number, out var v) == true ? v.Ds3Model : number;
+
     /// <summary>The second layer of a "lightmap" material: DS3's albedo where the lightmap is dark, near black.</summary>
     public const string LightmapDark = "DKS_lightmap_dark";
 
@@ -231,7 +241,7 @@ public sealed class MapModelPort
     public const ushort LightmapDarkRgb565 = 0x10A2;
 
     /// <summary>Meshes and vertices drawn with DS3's baked light (the "lightmap" kind), for the port log.</summary>
-    public int LightmapMeshes, LightmapVertices, LightmapSkippedShared;
+    public int LightmapMeshes, LightmapVertices, LightmapSkippedShared, LightmapAtlasMeshes;
 
     /// <summary>Finds a DS3 blend mask by its texture path (<see cref="MapMasks.Find"/>), for two-layer materials.</summary>
     public Func<string, MapMasks.Mask?>? Masks { get; set; }
@@ -748,6 +758,9 @@ public sealed class MapModelPort
             }
             var ds3Leaf = ItemText.Leaf(file.Name);
             var leaf = ds3Leaf.Replace(ds3Id.ToString(), erId.ToString(), StringComparison.OrdinalIgnoreCase);
+            // A lighting copy's files are named for the copy ("m45_00_00_00_700003.flver"), not its DS3 model.
+            if (SourceModel(modelNumber) is var source && !source.Equals(modelNumber, StringComparison.OrdinalIgnoreCase))
+                leaf = leaf.Replace("_" + source, "_" + modelNumber, StringComparison.OrdinalIgnoreCase);
             ConvertFlver(flver, ds3Id, modelNumber);
             if (flver.Meshes.Count == 0)
             {
@@ -1347,7 +1360,8 @@ public sealed class MapModelPort
         var materials = new HashSet<FLVER2.Material>();
         if (Lightmaps is null || VanillaMaterials || TemplateTextures || !_templates.ContainsKey("lightmap") || model is null)
             return (mixes, materials);
-        bool single = SingleUseModels?.Contains(model) == true;
+        var variant = LightmapVariants?.GetValueOrDefault(model);
+        bool single = variant is not null || SingleUseModels?.Contains(model) == true;
         // A material is lightmapped for all its meshes or none (they share one MATBIN).
         var candidates = new Dictionary<FLVER2.Material, (MapLightmaps.Image First, MapLightmaps.Image? Second)?>();
         foreach (var mesh in flver.Meshes)
@@ -1363,6 +1377,15 @@ public sealed class MapModelPort
                 {
                     if (!single)
                         Interlocked.Increment(ref LightmapSkippedShared);
+                    else if (variant is not null)
+                    {
+                        // A placement's corner of DS3's atlas (MapLightmapVariants).
+                        if (variant.Atlas(dol1.Path) is { } first)
+                        {
+                            var dol2 = m.Textures.FirstOrDefault(x => x.ParamName == "g_DOLTexture2" && x.Path.Length > 0);
+                            maps = (first, dol2 is null ? null : variant.Atlas(dol2.Path));
+                        }
+                    }
                     else if (Lightmaps(dol1.Path) is { } first)
                     {
                         var dol2 = m.Textures.FirstOrDefault(x => x.ParamName == "g_DOLTexture2" && x.Path.Length > 0);
@@ -1377,7 +1400,8 @@ public sealed class MapModelPort
             for (int i = 0; i < mix.Length; i++)
             {
                 var uv = mesh.Vertices[i].UVs[1];
-                mix[i] = MapLightmaps.Mix(found.First, found.Second, new Vector2(uv.X, uv.Y));
+                var at = new Vector2(uv.X, uv.Y);
+                mix[i] = MapLightmaps.Mix(found.First, found.Second, variant is null ? at : variant.Place(at));
             }
             mixes[mesh] = mix;
             materials.Add(m);
@@ -1391,6 +1415,8 @@ public sealed class MapModelPort
             }
         Interlocked.Add(ref LightmapMeshes, mixes.Count);
         Interlocked.Add(ref LightmapVertices, mixes.Values.Sum(x => x.Length));
+        if (variant is not null)
+            Interlocked.Add(ref LightmapAtlasMeshes, mixes.Count);
         return (mixes, materials);
     }
 

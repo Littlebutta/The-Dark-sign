@@ -20,7 +20,8 @@ namespace DarkSign.Porter.Maps;
 /// </para>
 /// <para>
 /// Pieces DS3 draws through a lightmap atlas (one model placed many times, each placement lit in its own corner of a
-/// shared texture through the map's .btab) are not handled: their textures are named "..._atlasNNN" and are skipped.
+/// shared texture through the map's .btab) are lit per placement by <see cref="MapLightmapVariants"/>, which reads the
+/// atlases with <see cref="LoadAtlas"/>.
 /// </para>
 /// </summary>
 public sealed class MapLightmaps
@@ -74,6 +75,19 @@ public sealed class MapLightmaps
             return null;
         var folder = map.ToString()[..3];
         return _images.GetOrAdd(folder + "/" + name, _ => new Lazy<Image?>(() => Load(folder, name))).Value;
+    }
+
+    /// <summary>
+    /// An atlas lightmap (<see cref="MapLightmapVariants"/>): a material's own lightmap name with "_atlasNNN", the atlas
+    /// number from the map's .btab ("40000000_m000110_gi_0000_00_dol_00_atlas000"). Not kept here: the caller keeps
+    /// what one map needs (<see cref="MapLightmapVariants.AtlasCache"/>), as a map's atlases are large.
+    /// </summary>
+    public Image? LoadAtlas(string texturePath, int atlasId, MapId map)
+    {
+        var name = Path.GetFileNameWithoutExtension(ItemText.Leaf(texturePath));
+        if (name.Length == 0 || !IsPieceLightmap(name) || atlasId is < 0 or > 999)
+            return null;
+        return Load(map.ToString()[..3], $"{name}_atlas{atlasId:000}");
     }
 
     private Image? Load(string folder, string name)

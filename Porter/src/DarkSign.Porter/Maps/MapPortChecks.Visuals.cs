@@ -27,6 +27,7 @@ public static partial class MapPortChecks
         yield return ("visuals: a triangle between two DS3 layers is cut along the layer's edge, not given whole to one (map 3's jagged floor patches)", LayerContours);
         yield return ("visuals: DS3's half-float normals (terrain blends) face their surface ", HalfFloatNormals);
         yield return ("visuals: DS3's baked lightmap rides on Elden Ring's two-layer blend (Mb2) per vertex, on models placed once (Firelink's grey tunnel walls)", BakedLightmaps);
+        yield return ("visuals: a model DS3 places more than once is lit per placement from its atlas corner, one model copy per lighting (Firelink's tunnel pieces)", AtlasLightmaps);
     }
 
     /// <summary>
@@ -875,6 +876,67 @@ public static partial class MapPortChecks
         Expect(none.Materials.Single().Template.Kind == "opaque" && none.LightmapMeshes == 0, "no lightmap found: plain material");
         Expect(!MapLightmaps.IsPieceLightmap("40000000_o401502_gi_0000_00_dol_00_atlas000") && MapLightmaps.IsPieceLightmap("40000000_m004511_gi_0000_00_dol_01"),
             "atlas lightmaps are not read as a piece's own");
+    }
+
+    /// <summary>
+    /// DS3 lights a model it places more than once from its own corner of a shared atlas per placement (the map's
+    /// .btab): 3,555 of Firelink's 4,057 pieces. Placements with alike light share one model, the others become copies
+    /// under new numbers, each converted from the DS3 model and lit from its atlas corner.
+    /// </summary>
+    private static void AtlasLightmaps()
+    {
+        // Grouping: within the tolerance joins the first group's head; past the cap, the closest group.
+        var groups = MapLightmapVariants.Cluster([[0.2f, 0.2f], [0.22f, 0.2f], [0.9f, 0.9f], [0.5f, 0.5f], [0.85f, 0.9f]], 0.06f, 3);
+        Expect(groups.SequenceEqual([0, 0, 1, 2, 1]), $"placements grouped by light (0, 0, 1, 2, 1), got {string.Join(", ", groups)}");
+        var capped = MapLightmapVariants.Cluster([[0.2f], [0.9f], [0.5f], [0.6f]], 0.06f, 2);
+        Expect(capped.SequenceEqual([0, 1, 0, 1]), $"past the cap a placement joins the closest group (0, 1, 0, 1), got {string.Join(", ", capped)}");
+
+        FLVER2 Wall()
+        {
+            var flver = SyntheticFlver(0x20014, @"N:\FDP\data\Material\mtd\map\M[ARSN]_l.mtd",
+                ("g_DiffuseTexture", @"N:\x\m40_00_wall_block_001_a.tif"), ("g_BumpmapTexture", @"N:\x\m40_00_wall_block_001_n.tif"),
+                ("g_DOLTexture1", @"N:\x\40000000_m000100_gi_0000_00_dol_00.tif"), ("g_DOLTexture2", @"N:\x\40000000_m000100_gi_0000_00_dol_01.tif"));
+            flver.BufferLayouts[0].Add(new FLVER.LayoutMember(FLVER.LayoutType.Float2, FLVER.LayoutSemantic.UV, 1));
+            foreach (var v in flver.Meshes[0].Vertices)
+                v.UVs.Add(new Vector3(0.25f, 0.5f, 0));   // the corner's left half
+            return FLVER2.Read(flver.Write());
+        }
+        // Atlas 1 of dol_00: 4 x 1 texels 0.05, 0.1, 0.3, 0.4; dol_01 adds nothing. A corner at offset (0.5, 0), scale
+        // (0.5, 1) puts UV 0.25 on texel 2 (0.3): mix 0.6. Atlas 0 (the other lighting) is dark everywhere.
+        int asked = -1;
+        MapLightmaps.Image? Atlas(string path, int id)
+        {
+            asked = id;
+            return path.Contains("dol_00") && id == 1 ? new MapLightmaps.Image([0.05f, 0.1f, 0.3f, 0.4f], 4, 1)
+                : path.Contains("dol_00") && id == 0 ? new MapLightmaps.Image([0.01f, 0.01f, 0.01f, 0.01f], 4, 1) : null;
+        }
+        var lit = new MapLightmapVariants.Variant("000100", 1, new Vector2(0.5f, 0), new Vector2(0.5f, 1), Atlas);
+        var dark = new MapLightmapVariants.Variant("000100", 0, Vector2.Zero, Vector2.One, Atlas);
+        var (port, hostBnd) = VisualPort(lightmap: true);
+        port.Lightmaps = _ => null;
+        port.SingleUseModels = new HashSet<string>();
+        port.LightmapVariants = new Dictionary<string, MapLightmapVariants.Variant> { ["000100"] = dark, ["700000"] = lit };
+        Expect(port.SourceModel("700000") == "000100" && port.SourceModel("000100") == "000100" && port.SourceModel("000200") == "000200",
+            "a copy is converted from its DS3 model");
+        var bnd = new BND4();
+        bnd.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 0, @"N:\FDP\data\Model\map\m40_00_00_00\sib\m40_00_00_00_000100.flver", Wall().Write()));
+        var file = BND4.Read(port.ConvertBinder(bnd, hostBnd, Ds3Id, ErId, "700000").Write()).Files.Single();
+        Expect(file.Name.EndsWith($"{ErId}_700000.flver", StringComparison.OrdinalIgnoreCase), $"the copy's file is named for the copy ({file.Name})");
+        var mesh = FLVER2.Read(file.Bytes).Meshes.Single();
+        Expect(asked == 1 && mesh.Vertices.All(v => MathF.Abs(v.Colors[0].R - 0.6f) < 0.02f),
+            $"the copy is lit from its own atlas corner (0.6; atlas asked {asked}, got {string.Join(", ", mesh.Vertices.Select(v => v.Colors[0].R))})");
+        Expect(port.Materials.Single().Template.Kind == "lightmap" && port.LightmapAtlasMeshes == 1 && port.LightmapSkippedShared == 0,
+            $"drawn with DS3's light although DS3 places the model more than once ({port.LightmapAtlasMeshes} atlas meshes, {port.LightmapSkippedShared} skipped)");
+
+        // The ported map: moved parts point at their copy, which is listed as a model like its DS3 model.
+        var msb = new MSBE();
+        msb.Models.MapPieces.Add(new MSBE.Model.MapPiece { Name = "m000100", SibPath = $@"N:\GR\data\Model\map\{ErId}\sib\m000100.sib" });
+        msb.Parts.MapPieces.Add(new MSBE.Part.MapPiece { Name = "m000100_0000", ModelName = "m000100" });
+        msb.Parts.MapPieces.Add(new MSBE.Part.MapPiece { Name = "m000100_0001", ModelName = "m000100" });
+        MapLightmapVariants.ForTests(new() { ["000100"] = dark, ["700000"] = lit }, new() { ["m000100_0001"] = "700000" }).Apply(msb, ErId);
+        Expect(msb.Parts.MapPieces[0].ModelName == "m000100" && msb.Parts.MapPieces[1].ModelName == "m700000"
+               && msb.Models.MapPieces.Count == 2 && msb.Models.MapPieces[1].Name == "m700000" && msb.Models.MapPieces[1].SibPath.Contains("m700000"),
+            $"the moved placement uses the copy, listed as a model ({string.Join(", ", msb.Parts.MapPieces.Select(p => p.ModelName))}; {string.Join(", ", msb.Models.MapPieces.Select(m => m.Name + " " + m.SibPath))})");
     }
 
     private static FLVER2 ConvertOne(MapModelPort port, BND4 hostBnd, FLVER2 ds3)

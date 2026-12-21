@@ -1065,6 +1065,21 @@ public static class MapPorter
             models.Lightmaps = path => lightmaps.Find(path, ds3Id);
             models.SingleUseModels = ds3Msb.Parts.MapPieces.GroupBy(p => ModelNumber(p.ModelName), StringComparer.OrdinalIgnoreCase)
                 .Where(g => g.Count() == 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            // Models DS3 places more than once, lit per placement from its lightmap atlases: one model per lighting.
+            if (test == PieceTest.None && models.TemplateSummary.Contains("lightmap="))
+            {
+                try
+                {
+                    var lightings = MapLightmapVariants.Plan(ds3, ds3Id, ds3Msb, MapLightmapVariants.AtlasCache(lightmaps, ds3Id));
+                    lightings.Apply(layout.Msb, erId);
+                    models.LightmapVariants = lightings.Models;
+                    report.AppendLine("  " + lightings.Summary);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    report.AppendLine($"  lightmap atlases: FAILED ({ex.Message}); models placed more than once keep the plain material");
+                }
+            }
         }
         if (test != PieceTest.None)
             report.AppendLine(test switch
@@ -1110,7 +1125,7 @@ public static class MapPorter
                     Interlocked.Increment(ref copied);
                     return;
                 }
-                var source = Ds3MapBndPath(ds3Id, number);
+                var source = Ds3MapBndPath(ds3Id, models.SourceModel(number));
                 if (!ds3.Contains(source))
                     throw new FileNotFoundException(source);
                 var ds3Bnd = BND4.Read(ds3.Read(source));
@@ -1265,7 +1280,7 @@ public static class MapPorter
             report.AppendLine("  " + models.UnlitBlends.Summary);
             report.AppendLine("  " + models.HalfNormalStats.Summary);
             report.AppendLine(models.TemplateSummary.Contains("lightmap=")
-                ? $"  baked light: {models.LightmapMeshes} meshes ({models.LightmapVertices:N0} vertices) carry DS3's lightmap; {models.LightmapSkippedShared} materials on models placed more than once keep the plain material"
+                ? $"  baked light: {models.LightmapMeshes} meshes ({models.LightmapVertices:N0} vertices) carry DS3's lightmap ({models.LightmapAtlasMeshes} of them lit per placement from DS3's atlases); {models.LightmapSkippedShared} materials on models placed more than once keep the plain material"
                 : "  baked light: no Elden Ring two-layer blend template (M[AMSN_V][Mb2]) found; DS3's lightmaps are not carried");
         }
         if (copied > 0)
