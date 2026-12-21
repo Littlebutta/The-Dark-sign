@@ -61,11 +61,54 @@
     <CacheFingerprintAnim Include="Havok\**\*.cs;..\..\third_party\SoulsAssetPipeline-HKX\*.cs" />
     <CacheFingerprintTexture Include="Maps\MapTextures.cs;WeaponTextures.cs" />
     <CacheFingerprintSound Include="Sounds\Fsb5.cs;Sounds\WwiseBank.cs" />
+    <!-- The libraries the animation converter runs, built from source with the porter: SoulsFormats, and HKLib with its
+         serializer and type data. The SDK stamps the commit being built into every assembly (its informational
+         version), so their assembly IDs, which keyed the animations before, changed with every porter commit: every
+         launcher update converted all 45,000 enemy animations again. Their source is hashed instead, as one digest. -->
+    <CacheFingerprintAnimLibraries Include="..\SoulsFormats.Net8\*.cs;..\SoulsFormats.Net8\*.csproj;..\..\third_party\SoulsFormatsNEXT\SoulsFormats\**\*.cs;..\..\third_party\HKLib\HKLib\**\*.cs;..\..\third_party\HKLib\HKLib.Serialization\**\*.cs;..\..\third_party\HKLib\HKLib.Reflection\**\*.cs;..\..\third_party\HKLib\HKLib\HKLib.csproj;..\..\third_party\HKLib\HKLib.Serialization\HKLib.Serialization.csproj;..\..\third_party\HKLib\HKLib.Reflection\HKLib.Reflection.csproj"
+                                   Exclude="..\SoulsFormats.Net8\obj\**;..\..\third_party\**\obj\**;..\..\third_party\**\bin\**" />
   </ItemGroup>
+  <!-- One SHA-256 over many files: each file's path below Porter\ (with / as separator), then its text with LF line
+       endings, in ordinal order of the paths, so neither the checkout's folder, its line endings nor the order the file
+       system lists the files in changes the digest. -->
+  <UsingTask TaskName="DarkSignSourceDigest" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <BaseDirectory Required="true" />
+      <Digest Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Security.Cryptography" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var root = Path.GetFullPath(BaseDirectory).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+        var files = Files.Select(f => Path.GetFullPath(f.GetMetadata("FullPath")))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(p => new { Full = p, Name = (p.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? p.Substring(root.Length) : p).Replace('\\', '/') })
+            .OrderBy(p => p.Name, StringComparer.Ordinal)
+            .ToList();
+        using (var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+        {
+            foreach (var f in files)
+            {
+                sha.AppendData(Encoding.UTF8.GetBytes(f.Name + "\n"));
+                sha.AppendData(Encoding.UTF8.GetBytes(File.ReadAllText(f.Full).Replace("\r\n", "\n") + "\n"));
+            }
+            Digest = files.Count + " files " + BitConverter.ToString(sha.GetHashAndReset()).Replace("-", "");
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
   <!-- Each file is hashed as text with its line endings made LF, and named, so a checkout's line endings (Windows
        CRLF, CI's LF) and the order the file system lists the files in never change a fingerprint: only the code does.
        Hashed raw, a branch switch that rewrote line endings gave all 46,000 cached enemy animations new keys. -->
   <Target Name="DarkSignCacheFingerprints" BeforeTargets="GetAssemblyAttributes">
+    <DarkSignSourceDigest Files="@(CacheFingerprintAnimLibraries)" BaseDirectory="$(MSBuildThisFileDirectory)..\..">
+      <Output TaskParameter="Digest" PropertyName="_DsFpAnimLibraries" />
+    </DarkSignSourceDigest>
     <ItemGroup>
       <_DsFpAnim Include="@(CacheFingerprintAnim)" Hash="$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#13;&#10;', '&#10;')), 'Sha256'))" />
       <_DsFpSound Include="@(CacheFingerprintSound)" Hash="$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#13;&#10;', '&#10;')), 'Sha256'))" />
@@ -77,6 +120,10 @@
       <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
         <_Parameter1>CacheFingerprint.Sound</_Parameter1>
         <_Parameter2>@(_DsFpSound->'%(Filename)%(Extension)=%(Hash)', ';')</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>CacheFingerprint.AnimLibraries</_Parameter1>
+        <_Parameter2>libraries=$(_DsFpAnimLibraries)</_Parameter2>
       </AssemblyAttribute>
       <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
         <_Parameter1>CacheFingerprint.Texture</_Parameter1>

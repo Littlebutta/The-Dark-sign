@@ -207,8 +207,9 @@ public static class BuildCache
 
     /// <summary>
     /// A fingerprint of the code a cached step runs: the SHA-256 of the porter source files named by the
-    /// "CacheFingerprint" assembly metadata items (see the .csproj), and of the third-party assemblies loaded.
-    /// Changing any of those files gives every entry of that step a new key.
+    /// "CacheFingerprint" assembly metadata items (see the .csproj); "AnimLibraries" is one digest of the source of the
+    /// libraries built with the porter (SoulsFormats, HKLib). Changing any of those files gives every entry of that step
+    /// a new key. Assembly IDs are no fingerprint for code built from source: the SDK stamps the commit into each build.
     /// </summary>
     public static string CodeFingerprint(string name) => Fingerprints.GetOrAdd(name, n =>
     {

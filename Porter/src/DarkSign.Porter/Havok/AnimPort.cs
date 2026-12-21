@@ -189,8 +189,9 @@ public static class AnimPort
         var packed = BuildCache.GetOrAdd("anim", key =>
         {
             key.Add(BuildCache.CodeFingerprint("Anim"));
-            foreach (var asm in new[] { typeof(DCX).Assembly, typeof(hkRootLevelContainer).Assembly, typeof(HavokBinarySerializer).Assembly })
-                key.Add(asm.ManifestModule.ModuleVersionId.ToString());
+            // SoulsFormats' and HKLib's code, by source (see the .csproj). Their assembly IDs keyed it before, and the
+            // SDK's commit stamp changed those with every porter commit: each update converted every animation again.
+            key.Add(BuildCache.CodeFingerprint("AnimLibraries"));
             key.Add(ds3Hkx);
             key.Add(erTemplate);
             key.Add(compendium ?? []);
