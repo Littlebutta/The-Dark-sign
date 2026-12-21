@@ -1627,12 +1627,14 @@ public static partial class ChrPort
     // Whether a template animation file is additive (AnimPort.IsAdditive), from the build cache: the answer needs the
     // whole file read under the Havok lock, one thread at a time, and the enemy port asks it 16,000 times a build
     // (355 s of the characters' time in the 12-20 profile, nearly all of it waiting for the lock). Keyed by the file,
-    // its compendium and the Havok code's fingerprint, so a change to the reader asks again.
+    // its compendium and the fingerprints of the Havok code and of the libraries that read it (HKLib, SoulsFormats), so
+    // a change to the reader asks again.
     private static bool IsAdditiveTimed(byte[] hkx, byte[]? compendium) =>
         Timing.Measure("Havok lock: is the template file additive (cached; waiting + held)", () =>
             BuildCache.GetOrAdd("additive", key =>
             {
                 key.Add(BuildCache.CodeFingerprint("Anim"));
+                key.Add(BuildCache.CodeFingerprint("AnimLibraries"));
                 key.Add(hkx);
                 key.Add(compendium ?? []);
             }, () => [AnimPort.IsAdditive(hkx, compendium) ? (byte)1 : (byte)0]) is [1]);
