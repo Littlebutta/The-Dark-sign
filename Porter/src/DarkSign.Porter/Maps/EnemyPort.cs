@@ -913,10 +913,14 @@ public static class EnemyPort
 
     /// <param name="kitOf">What an Elden Ring CharaInitParam row holds (<see cref="People.KitOf"/>); null: not read,
     /// hostile stand-ins are picked without regard to weapons.</param>
+    /// <param name="thinkParam">Elden Ring's NpcThinkParam; when given, a placement whose ThinkParam row isn't in it is left out.
+    /// Vanilla Leyndell places a Stray (c4161, NpcParam 41610034) on ThinkParam 41610034, which Elden Ring has no row for:
+    /// spawned from the F1 list or chosen as a stand-in, it stood still (no AI). 2026-12-21, gidump spawncheck.</param>
     public static List<ErEnemy> BuildCatalog(GameArchives er, PARAM? npcParam, List<string> notes, out People people, PARAM? charaInit = null,
-        Func<PARAM.Row, People.Kit>? kitOf = null)
+        Func<PARAM.Row, People.Kit>? kitOf = null, PARAM? thinkParam = null)
     {
         var catalog = new List<ErEnemy>();
+        var noThink = new SortedSet<string>(StringComparer.Ordinal);
         var humans = new List<(ErEnemy, bool)>();
         var seen = new HashSet<(string, int, int)>();
         int bystanders = 0;
@@ -960,6 +964,11 @@ public static class EnemyPort
                     bystanders++;
                     continue;
                 }
+                if (thinkParam is not null && thinkParam[part.ThinkParamID] is null)
+                {
+                    noThink.Add($"{names.GetValueOrDefault(part.NPCParamID, part.ModelName)} ({part.ModelName}, {name}, ThinkParam {part.ThinkParamID})");
+                    continue;
+                }
                 var model = msb.Models.Enemies.FirstOrDefault(m => m.Name.Equals(part.ModelName, StringComparison.OrdinalIgnoreCase));
                 catalog.Add(new ErEnemy(part.ModelName, part.NPCParamID, part.ThinkParamID,
                     names.GetValueOrDefault(part.NPCParamID, part.ModelName), bosses.Contains(part.EntityID), name, part, model));
@@ -967,6 +976,8 @@ public static class EnemyPort
         }
         if (bystanders > 0)
             notes.Add($"catalog: {bystanders} wildlife and helper placements left out (deer, eagles, dummies, bonfires)");
+        if (noThink.Count > 0)
+            notes.Add($"catalog: {noThink.Count} placements left out, their ThinkParam row isn't in Elden Ring (no AI): {string.Join(", ", noThink.Take(6))}");
         people = SortPeople(humans, catalog.Where(c => !c.Boss), id => TeamOf(npcParam, id), notes,
             who => PersonLooksWrong(charaInit, who.Part?.CharaInitID ?? -1));
         if (kitOf is not null && charaInit is not null)
