@@ -143,7 +143,7 @@ public sealed class ObjectPort
     private readonly ErCollisionTemplate? _collisionTemplate;
     private readonly Dictionary<string, Asset> _assets = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _objActTargets = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, TPF.Texture> _textures = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string From, TPF.Texture Texture)> _textures = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _written = [];
     private readonly BND4 _binderTemplate;
     private readonly DCX.CompressionInfo _compression;
@@ -896,9 +896,7 @@ public sealed class ObjectPort
         asset.Dummies = result.Flver.Dummies.Count;
         asset.Radius = Vector3.Distance(result.Flver.Header.BoundingBoxMin, result.Flver.Header.BoundingBoxMax) / 2;
         asset.Textures = result.Textures.Keys.ToList();
-        lock (_textures)
-            foreach (var (name, texture) in result.Textures)
-                _textures.TryAdd(name, texture);
+        KeepTextures(_textures, asset.Name, result.Textures);
         Write(GeomBndPath(asset.Name), DcxPack.Compress(result.Binder.Write(), _compression));
 
         // Collision, for objects that stay put.
@@ -977,9 +975,7 @@ public sealed class ObjectPort
         asset.Dummies = result.Flver.Dummies.Count;
         asset.Radius = Vector3.Distance(result.Flver.Header.BoundingBoxMin, result.Flver.Header.BoundingBoxMax) / 2;
         asset.Textures = result.Textures.Keys.ToList();
-        lock (_textures)
-            foreach (var (name, texture) in result.Textures)
-                _textures.TryAdd(name, texture);
+        KeepTextures(_textures, asset.Name, result.Textures);
         Write(GeomBndPath(asset.Name), DcxPack.Compress(result.Binder.Write(), _compression));
         asset.CollisionNote = "none: a posed corpse (DS3's collision is the unposed model's)";
     }
@@ -1114,9 +1110,7 @@ public sealed class ObjectPort
         asset.Dummies = result.Flver.Dummies.Count;
         asset.Radius = Vector3.Distance(result.Flver.Header.BoundingBoxMin, result.Flver.Header.BoundingBoxMax) / 2;
         asset.Textures = result.Textures.Keys.ToList();
-        lock (_textures)
-            foreach (var (name, texture) in result.Textures)
-                _textures.TryAdd(name, texture);
+        KeepTextures(_textures, asset.Name, result.Textures);
         Write(GeomBndPath(asset.Name), DcxPack.Compress(result.Binder.Write(), _compression));
 
         if (_method == Method.NoCollision)
@@ -1354,9 +1348,23 @@ public sealed class ObjectPort
     public void GiveTextures(MapTextures area, MapId anyDs3Map)
     {
         lock (_textures)
-            foreach (var (name, texture) in _textures)
+            foreach (var (name, (_, texture)) in _textures)
                 area.Provide(name, texture);
         area.Need(_models.Textures, anyDs3Map);
+    }
+
+    /// <summary>
+    /// Adds one converted object's textures to <paramref name="table"/>. Objects convert side by side, and two of them
+    /// can carry a texture of the same name with different bytes: kept first come, the copy the maps got changed from
+    /// build to build (IronLadder_00_n, one 16-byte block, in all four area binders: warm4 vs warm6 and warm7 vs warm8,
+    /// 12-21). The copy from the asset whose name sorts first is kept instead, whatever order the objects finish in.
+    /// </summary>
+    public static void KeepTextures(Dictionary<string, (string From, TPF.Texture Texture)> table, string from, IEnumerable<KeyValuePair<string, TPF.Texture>> textures)
+    {
+        lock (table)
+            foreach (var (name, texture) in textures)
+                if (!table.TryGetValue(name, out var kept) || string.CompareOrdinal(from, kept.From) < 0)
+                    table[name] = (from, texture);
     }
 
     // ---- Params ----
