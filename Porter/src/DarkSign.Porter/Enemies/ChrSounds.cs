@@ -282,8 +282,8 @@ public sealed class ChrSounds
                         try
                         {
                             store[s] = looped
-                                ? (SoundPort.UnusedId(bank, $"darksign_media_{s.Name}_loop", taken), WwiseBank.PcmWem(Fsb5.DecodePcm(s), s.Channels, s.Rate, SoundPort.LoopPoints(s)))
-                                : (SoundPort.UnusedId(bank, $"darksign_media_{s.Name}", taken), WwiseBank.PcmWem(Fsb5.DecodePcm(s), s.Channels, s.Rate));
+                                ? SoundPort.Media(bank, s.Name, WwiseBank.PcmWem(Fsb5.DecodePcm(s), s.Channels, s.Rate, SoundPort.LoopPoints(s)), loop: true, taken)
+                                : SoundPort.Media(bank, s.Name, WwiseBank.PcmWem(Fsb5.DecodePcm(s), s.Channels, s.Rate), loop: false, taken);
                         }
                         catch (Exception e) when (e is not OutOfMemoryException)
                         {

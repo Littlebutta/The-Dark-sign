@@ -380,9 +380,47 @@ public static partial class ModValidate
 
         // 4. Sounds: every ported sound event (plus the weapon's sound offset) must reach media in the mod's bank.
         CheckSounds(r, modDir, portedSounds, soundOffsets);
+        CheckMediaClashes(r, modDir);
         // 5. Effects: every ported effect ID an event spawns must be a .fxr in the mod's common effect binder.
         CheckEffects(r, modDir, portedEffects);
         return r;
+    }
+
+    /// <summary>
+    /// One media ID must be one sound in every bank of the mod: Wwise keeps the first loaded copy of an ID, so a bank
+    /// that embeds other bytes under it plays the first bank's sound instead (SoundPort.MediaName).
+    /// </summary>
+    internal static void CheckMediaClashes(Report r, string modDir)
+    {
+        var sd = Path.Combine(modDir, "sd");
+        if (!Directory.Exists(sd))
+            return;
+        var seen = new Dictionary<uint, (string Bank, int Length, ulong Hash)>();
+        var clashing = new HashSet<uint>();
+        int banks = 0, media = 0, clashes = 0;
+        foreach (var file in Directory.EnumerateFiles(sd, "*.bnk", SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase))
+        {
+            WwiseBank bank;
+            try { bank = WwiseBank.Read(File.ReadAllBytes(file)); }
+            catch (Exception e) when (e is InvalidDataException or ArgumentException or IndexOutOfRangeException or EndOfStreamException) { continue; }
+            banks++;
+            var name = Path.GetRelativePath(modDir, file);
+            foreach (var (id, bytes) in bank.AllMedia)
+            {
+                media++;
+                ulong hash = BitConverter.ToUInt64(System.Security.Cryptography.SHA256.HashData(bytes), 0);
+                if (!seen.TryGetValue(id, out var first))
+                    seen[id] = (name, bytes.Length, hash);
+                else if (first.Hash != hash)
+                {
+                    clashing.Add(id);
+                    if (++clashes <= 10)
+                        r.Error($"media {id}: {first.Bank} and {name} embed different sounds under it ({first.Length} and {bytes.Length} bytes); " +
+                                "whichever bank loads first plays its sound for both");
+                }
+            }
+        }
+        r.Info($"sounds: {media} embedded media in {banks} banks; {clashing.Count} media IDs stand for different sounds in different banks ({clashes} banks disagree with the first)");
     }
 
     private static void CheckBehaviour(Report r, BND4? behbnd, HashSet<int> sections, Dictionary<int, TAE?> taes)
