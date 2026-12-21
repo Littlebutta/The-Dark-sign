@@ -547,9 +547,28 @@ public static partial class FxrPort
             _convert = module.Get("convert");
         }
 
+        // The fxr library's own code and the engine that runs it, for the build cache's keys: every script in the fxr
+        // folder as text with LF line endings, by name, and Jint's version. A change to either asks the script again.
+        private static readonly Lazy<string> ScriptFingerprint = new(() =>
+        {
+            var dir = Path.Combine(AppContext.BaseDirectory, "fxr");
+            var files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+                .Select(p => Path.GetRelativePath(dir, p).Replace('\\', '/') + "=" + System.Convert.ToHexString(
+                    System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(File.ReadAllText(p).Replace("\r\n", "\n")))));
+            return string.Join(";", files) + ";jint=" + typeof(Engine).Assembly.GetName().Version;
+        });
+
+        // Inspect and Convert run the fxr library in Jint, one effect at a time (the enemy port holds one lock for
+        // it: 385 s of a 526 s enemy file stage in the 12-21 profile). Both are pure functions of their inputs, so
+        // their answers come from the build cache when the same effect was asked before.
         public Info Inspect(byte[] bytes)
         {
-            var json = _engine.Invoke(_inspect, _engine.Intrinsics.Uint8Array.Construct(bytes)).AsString();
+            var json = System.Text.Encoding.UTF8.GetString(BuildCache.GetOrAdd("fxr-inspect", key =>
+            {
+                key.Add(ScriptFingerprint.Value);
+                key.Add(bytes);
+            }, () => Timing.Measure("effects: fxr library inspect (cache misses)", () =>
+                System.Text.Encoding.UTF8.GetBytes(_engine.Invoke(_inspect, _engine.Intrinsics.Uint8Array.Construct(bytes)).AsString()))));
             return JsonSerializer.Deserialize<Info>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
         }
 
@@ -586,6 +605,13 @@ public static partial class FxrPort
         }
 
         public byte[] Convert(byte[] bytes, int newId, string mapJson) =>
-            (byte[])_engine.Invoke(_convert, _engine.Intrinsics.Uint8Array.Construct(bytes), newId, mapJson).ToObject()!;
+            BuildCache.GetOrAdd("fxr-convert", key =>
+            {
+                key.Add(ScriptFingerprint.Value);
+                key.Add(bytes);
+                key.Add(newId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                key.Add(mapJson);
+            }, () => Timing.Measure("effects: fxr library convert (cache misses)", () =>
+                (byte[])_engine.Invoke(_convert, _engine.Intrinsics.Uint8Array.Construct(bytes), newId, mapJson).ToObject()!));
     }
 }

@@ -1623,9 +1623,18 @@ public static partial class ChrPort
     /// </summary>
     private static readonly string[] ClonedFolders = ["/chr/", "/sfx/", "/action/script/"];
 
-    // AnimPort.IsAdditive reads the whole file under the Havok lock, uncached: timed for the enemy port's profile.
+    // Whether a template animation file is additive (AnimPort.IsAdditive), from the build cache: the answer needs the
+    // whole file read under the Havok lock, one thread at a time, and the enemy port asks it 16,000 times a build
+    // (355 s of the characters' time in the 12-20 profile, nearly all of it waiting for the lock). Keyed by the file,
+    // its compendium and the Havok code's fingerprint, so a change to the reader asks again.
     private static bool IsAdditiveTimed(byte[] hkx, byte[]? compendium) =>
-        Timing.Measure("Havok lock: is the template file additive (waiting + held)", () => AnimPort.IsAdditive(hkx, compendium));
+        Timing.Measure("Havok lock: is the template file additive (cached; waiting + held)", () =>
+            BuildCache.GetOrAdd("additive", key =>
+            {
+                key.Add(BuildCache.CodeFingerprint("Anim"));
+                key.Add(hkx);
+                key.Add(compendium ?? []);
+            }, () => [AnimPort.IsAdditive(hkx, compendium) ? (byte)1 : (byte)0]) is [1]);
 
     internal static ChrFiles BuildFiles(PorterContext ctx, GameArchives er, GameArchives ds3, Plan plan, ChrEffects? fx = null)
     {
