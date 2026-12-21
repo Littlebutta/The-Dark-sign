@@ -212,8 +212,8 @@ public static class SoundPort
                         {
                             var pcm = Fsb5.DecodePcm(s);
                             store[s] = store == loopMedia
-                                    ? (UnusedId(bank, $"darksign_media_{s.Name}_loop", taken), WwiseBank.PcmWem(pcm, s.Channels, s.Rate, LoopPoints(s)))
-                                    : (UnusedId(bank, $"darksign_media_{s.Name}", taken), WwiseBank.PcmWem(pcm, s.Channels, s.Rate));
+                                    ? Media(bank, s.Name, WwiseBank.PcmWem(pcm, s.Channels, s.Rate, LoopPoints(s)), loop: true, taken)
+                                    : Media(bank, s.Name, WwiseBank.PcmWem(pcm, s.Channels, s.Rate), loop: false, taken);
                         }
                         catch (Exception e) when (e is not OutOfMemoryException)
                         {
@@ -366,6 +366,25 @@ public static class SoundPort
         }
         return parts.Count == 0 ? "template nodes not readable (older layout used)" : "template chain " + string.Join(" < ", parts);
     }
+
+    /// <summary>
+    /// The name a ported sample's media ID is hashed from: its DS3 name and a fingerprint of the wem made of it. One
+    /// sample is one media ID in every bank that holds it, and two samples that share a DS3 name (a character's bank
+    /// and the main bank both have a c000001000, with different waves) never share one.
+    /// <para>Why: Wwise keeps the first loaded copy of a media ID. Hashed from the name alone, 13 media IDs of the
+    /// 12-20 build were different sounds in different character banks (and in the main bank), so an enemy whose bank
+    /// loaded second played another's sample; and which sample a bank got under a bumped ID depended on the order the
+    /// characters were ported in, so two builds of the same files differed.</para>
+    /// </summary>
+    internal static string MediaName(string sample, byte[] wem, bool loop)
+    {
+        var hash = System.Security.Cryptography.SHA256.HashData(wem);
+        return $"darksign_media_{sample}{(loop ? "_loop" : "")}_{Convert.ToHexString(hash, 0, 8)}";
+    }
+
+    /// <summary>A media ID for a sample (<see cref="MediaName"/>), not taken in this bank.</summary>
+    internal static (uint Id, byte[] Wem) Media(WwiseBank bank, string sample, byte[] wem, bool loop, HashSet<uint>? taken) =>
+        (UnusedId(bank, MediaName(sample, wem, loop), taken), wem);
 
     internal static uint UnusedId(WwiseBank bank, string name, HashSet<uint>? taken = null)
     {

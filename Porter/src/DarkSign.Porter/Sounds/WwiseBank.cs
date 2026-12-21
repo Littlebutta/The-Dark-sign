@@ -90,6 +90,9 @@ public sealed class WwiseBank
     /// <summary>Embedded media by ID, or null when it isn't in this bank.</summary>
     public byte[]? Media(uint id) => _media.GetValueOrDefault(id);
 
+    /// <summary>Every embedded media ID with its bytes.</summary>
+    public IEnumerable<KeyValuePair<uint, byte[]>> AllMedia => _media;
+
     public bool Has(uint id) => _byId.ContainsKey(id) || _media.ContainsKey(id);
 
     public HircObject? Get(uint id) => _byId.GetValueOrDefault(id);
