@@ -145,6 +145,30 @@ public static class MapPorter
 
     public static int Run(PorterContext ctx, IEnumerable<string> args)
     {
+        int code = 1;
+        try
+        {
+            code = RunAll(ctx, args);
+        }
+        finally
+        {
+            // A deferred regulation write reaches the disk even if something above throws past its step's guard.
+            try
+            {
+                if (ParamStore.FlushWrites() == 1)
+                    Console.WriteLine("port-maps: regulation.bin written after a failure");
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Console.Error.WriteLine($"port-maps: regulation.bin NOT written: {ex.Message}");
+                code = 1;
+            }
+        }
+        return code;
+    }
+
+    private static int RunAll(PorterContext ctx, IEnumerable<string> args)
+    {
         var options = Options.Parse(args);
         var started = DateTime.Now;
         // Old build cache entries go first (BuildCache.Prune), so the cache holds what recent builds used.
@@ -302,6 +326,9 @@ public static class MapPorter
         // Event scripts last: they need every ported map, to send warps and IDs to the right slot. A failure leaves
         // the empty scripts written with each map.
         WaitForWeapons(options.AfterPid);
+        // From here on only this process writes the regulation, and many steps each change a few rows: the saves stay in
+        // memory and the file is written once, before validation (ParamStore.DeferWrites).
+        ParamStore.DeferWrites(ctx.ModPath("regulation.bin"));
         // The PartsDrawParam row the map pieces name goes into the regulation port-weapons wrote. If it can't be
         // added, the pieces are pointed at a vanilla row, so they never name a row that doesn't exist.
         if (ported.Count > 0)
@@ -539,6 +566,9 @@ public static class MapPorter
         {
             report.AppendLine($"map coverage: FAILED: {ex.Message}");
         }
+
+        // The regulation the steps changed goes to disk once (ParamStore.DeferWrites), before it is read back.
+        Step(report, "regulation write", () => ParamStore.FlushWrites() == 1 ? "regulation: written once for every step that changed it" : "regulation: no step changed it");
 
         // Read everything back and check it, so the first test in game starts from a known state.
         try
