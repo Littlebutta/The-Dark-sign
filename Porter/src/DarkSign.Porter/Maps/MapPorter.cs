@@ -297,6 +297,8 @@ public static class MapPorter
                 _objects.GiveTextures(areaTextures, ported[0].Slot.Ds3);
             Step(report, "object port", _objects.WriteReports);
         }
+        // What the maps and the enemy port left behind goes back to Windows before the textures need it (BuildMemory).
+        Step(report, "memory before the area textures", () => BuildMemory.Collect("before the area textures"));
         // Missing textures or materials leave the maps grey, not broken, so a failure here doesn't stop the run.
         // Each area's binder is a file of its own, read from DS3's shared archives: the areas are written side by
         // side (one after another they were 4 x 100 s of a warm build), their report lines kept in area order.
@@ -308,6 +310,7 @@ public static class MapPorter
             foreach (var areaReport in areaReports)
                 report.Append(areaReport);
             Time(report, "all area textures", texturesClock);
+            report.AppendLine(BuildMemory.Line("after the area textures"));
         }
         if (materials.Count > 0)
             Step(report, "materials", () => WriteMaterials(ctx, er, materials, keepExisting: options.Only.Count > 0));
@@ -570,6 +573,7 @@ public static class MapPorter
         // The regulation the steps changed goes to disk once (ParamStore.DeferWrites), before it is read back.
         Step(report, "regulation write", () => ParamStore.FlushWrites() == 1 ? "regulation: written once for every step that changed it" : "regulation: no step changed it");
 
+        report.AppendLine(BuildMemory.Line("before the map check"));
         // Read everything back and check it, so the first test in game starts from a known state.
         try
         {

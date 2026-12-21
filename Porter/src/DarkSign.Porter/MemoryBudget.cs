@@ -1,4 +1,39 @@
+using System.Diagnostics;
+using System.Runtime;
+
 namespace DarkSign.Porter;
+
+/// <summary>
+/// What a build holds in memory between its big steps, and a full collection between them. Why (12-21 builds on a
+/// 16-thread, 64 GB PC): port-maps held 45-50 GB of private memory going into the area textures, which then added
+/// their own, past the PC's memory (92 GB, then 65 GB with MapTextures' own fix): it paged, at 0-11% CPU, for minutes.
+/// The server collector, sized for every core, keeps what the maps and the enemy port left until it needs the room;
+/// a compacting collection that gives the free memory back to Windows before the textures start leaves the textures
+/// only what is still in use.
+/// </summary>
+public static class BuildMemory
+{
+    /// <summary>A "memory:" line: the process's private bytes, and the collector's heap as of its last collection.</summary>
+    public static string Line(string when)
+    {
+        var info = GC.GetGCMemoryInfo(GCKind.Any);
+        using var process = Process.GetCurrentProcess();
+        return $"memory {when}: {Gb(process.PrivateMemorySize64)} private; heap {Gb(info.HeapSizeBytes)} after the last collection "
+               + $"({Gb(info.FragmentedBytes)} of it free), {Gb(info.TotalCommittedBytes)} committed";
+    }
+
+    /// <summary>A blocking, compacting collection of every generation (large objects too) that decommits what it frees.</summary>
+    public static string Collect(string when)
+    {
+        var before = Line(when);
+        var clock = Stopwatch.StartNew();
+        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        return before + Environment.NewLine + Line($"after a full collection ({clock.Elapsed.TotalSeconds:F1} s)");
+    }
+
+    private static string Gb(long bytes) => $"{bytes / (double)(1L << 30):F1} GB";
+}
 
 /// <summary>
 /// Lets parallel work that needs a lot of memory per item run on every core without exhausting the PC: each item
