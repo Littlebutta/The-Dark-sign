@@ -681,7 +681,14 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
             existing.TryAdd(Path.GetFileNameWithoutExtension(ItemText.Leaf(f.Name)), f);
         int nextId = bnd.Files.Max(f => f.ID) + 1, added = 0, replaced = 0, missing = 0, plain = 0, textures = 0;
         BinderFile? plainSource = null;
-        foreach (var m in materials.DistinctBy(m => m.NewMatbin, StringComparer.OrdinalIgnoreCase))
+        // Characters convert side by side and hand their materials over as they finish: in that order the binder's
+        // files (and their IDs) came out in another order every build (warm8 to warm10, 12-21). Sorted by name, then by
+        // what each one names, the same port writes the same binder.
+        var sorted = materials
+            .OrderBy(m => m.NewMatbin, StringComparer.OrdinalIgnoreCase).ThenBy(m => m.NewMatbin, StringComparer.Ordinal)
+            .ThenBy(m => m.TemplateMatbin, StringComparer.Ordinal).ThenBy(m => m.Albedo, StringComparer.Ordinal)
+            .ThenBy(m => m.Normal, StringComparer.Ordinal).ThenBy(m => m.Metallic, StringComparer.Ordinal);
+        foreach (var m in sorted.DistinctBy(m => m.NewMatbin, StringComparer.OrdinalIgnoreCase))
         {
             if (!templates.TryGetValue(m.TemplateMatbin, out var templateFile) && m.Plain)
                 // Not this game version's name for it: any plain character material will do, its values are reset.

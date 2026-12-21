@@ -822,7 +822,8 @@ public static partial class ChrPort
             written.AddRange(fx.Written);
             try { fx.WriteReport(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { notes.Add($"enemy effects report not written ({ex.Message})"); }
         }
-        File.WriteAllLines(ctx.ModPath(ManifestFile), written.Select(w => Path.GetRelativePath(ctx.ModPath(), w)));
+        // Sorted: the characters add their files as they finish, so the list's order changed from build to build.
+        File.WriteAllLines(ctx.ModPath(ManifestFile), written.Select(w => Path.GetRelativePath(ctx.ModPath(), w)).Order(StringComparer.Ordinal));
         WriteReport(ctx, result);
         Console.WriteLine($"enemies: {result.Summary} (report: Work\\reports\\{ReportFile})");
         if (result.Problem is { } problem)
