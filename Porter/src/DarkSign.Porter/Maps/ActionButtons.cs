@@ -187,7 +187,7 @@ public sealed class ActionButtons
     public static ParamStore LoadRegulation(PorterContext ctx)
     {
         var modDir = Path.GetDirectoryName(ctx.ModPath("regulation.bin"))!;
-        return File.Exists(Path.Combine(modDir, "regulation.bin"))
+        return File.Exists(Path.Combine(modDir, "regulation.bin")) || ParamStore.HasDeferred(Path.Combine(modDir, "regulation.bin"))
             ? ParamStore.Load(PorterGame.EldenRing, modDir, ctx.Data)
             : ctx.LoadParams(PorterGame.EldenRing);
     }

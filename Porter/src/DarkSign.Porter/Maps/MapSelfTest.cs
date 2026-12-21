@@ -33,6 +33,7 @@ public static class MapSelfTest
         Check("collision: DS3 packfile -> Elden Ring binary tagfile keeps every triangle", () => CollisionRoundTrip(xml: false));
         Check("collision: template settings from an Elden Ring file are applied", CollisionTemplate);
         Check("collision: after WarmUp, converting files on every core adds no HKLib cache entries", CollisionWarmUp);
+        Check("regulation: deferred saves stay in memory, load the last save, and are written once", RegulationDeferredWrites);
         foreach (var (name, test) in MapPortChecks.All().Concat(MapPortChecks.EventChecks()).Concat(MapPortChecks.EnemyChecks()).Concat(MapPortChecks.BossChecks()).Concat(MapPortChecks.WaveRosterChecks()).Concat(MapPortChecks.CutsceneChecks()))
             Check(name, test);
 
@@ -40,6 +41,67 @@ public static class MapSelfTest
         return failures == 0 ? 0 : 1;
     }
 
+    /// <summary>ParamStore.DeferWrites (port-maps): a save of the deferred path leaves the file alone, a load reads the
+    /// last save, and FlushWrites writes it once; another path is written at once.</summary>
+    private static void RegulationDeferredWrites()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"darksign-regdefer-{Environment.ProcessId}");
+        var other = Path.Combine(dir, "other");
+        Directory.CreateDirectory(other);
+        try
+        {
+            var path = Path.Combine(dir, "regulation.bin");
+            var start = new BND4();
+            start.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 0, @"N:\GR\data\Param\param\GameParam\TestParam.param", [1, 2, 3]));
+            SoulsFormats.Cryptography.RegulationDecryptor.EncryptERRegulation(path, start);
+            var onDisk = File.ReadAllBytes(path);
+            var data = new ExternalData(dir);
+            byte[] Bytes(ParamStore s) => s.Regulation.Files[0].Bytes.ToArray();
+
+            ParamStore.DeferWrites(path);
+            try
+            {
+                var first = ParamStore.Load(PorterGame.EldenRing, dir, data);
+                first.Regulation.Files[0].Bytes = [4, 5, 6];
+                first.Save(path);
+                if (!File.ReadAllBytes(path).SequenceEqual(onDisk))
+                    throw new Exception("a deferred save changed the file");
+                if (!ParamStore.HasDeferred(path))
+                    throw new Exception("no deferred save after Save");
+                first.Regulation.Files[0].Bytes = [9, 9, 9];
+                var second = ParamStore.Load(PorterGame.EldenRing, dir, data);
+                if (!Bytes(second).SequenceEqual(new byte[] { 4, 5, 6 }))
+                    throw new Exception($"a load read {string.Join(",", Bytes(second))}, not the last save (a copy, not the saving store)");
+                second.Regulation.Files[0].Bytes = [7, 8];
+                second.Save(path);
+                // Another folder's regulation is written at once.
+                ParamStore.Load(PorterGame.EldenRing, dir, data).Save(Path.Combine(other, "regulation.bin"));
+                if (!File.Exists(Path.Combine(other, "regulation.bin")))
+                    throw new Exception("a save of another path was deferred");
+                if (ParamStore.FlushWrites() != 1 || ParamStore.HasDeferred(path))
+                    throw new Exception("FlushWrites didn't write the deferred save");
+                var written = SoulsFormats.Cryptography.RegulationDecryptor.DecryptERRegulation(path).Files[0].Bytes.ToArray();
+                if (!written.SequenceEqual(new byte[] { 7, 8 }))
+                    throw new Exception($"the file holds {string.Join(",", written)}, not the last save");
+                if (ParamStore.FlushWrites() != 0)
+                    throw new Exception("a second flush wrote again");
+                // After the flush, saves go to disk again.
+                var third = ParamStore.Load(PorterGame.EldenRing, dir, data);
+                third.Regulation.Files[0].Bytes = [1];
+                third.Save(path);
+                if (!SoulsFormats.Cryptography.RegulationDecryptor.DecryptERRegulation(path).Files[0].Bytes.ToArray().SequenceEqual(new byte[] { 1 }))
+                    throw new Exception("a save after the flush was not written");
+            }
+            finally
+            {
+                ParamStore.FlushWrites();
+            }
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
     private static void CollisionRoundTrip(bool xml)
     {
         var ds3 = SyntheticDs3Collision();
