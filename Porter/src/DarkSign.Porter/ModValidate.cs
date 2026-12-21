@@ -379,7 +379,7 @@ public static partial class ModValidate
         }
 
         // 4. Sounds: every ported sound event (plus the weapon's sound offset) must reach media in the mod's bank.
-        CheckSounds(r, modDir, portedSounds, soundOffsets);
+        CheckSounds(r, modDir, portedSounds, soundOffsets, () => VanillaMainEvents(ctx));
         CheckMediaClashes(r, modDir);
         // 5. Effects: every ported effect ID an event spawns must be a .fxr in the mod's common effect binder.
         CheckEffects(r, modDir, portedEffects);
@@ -472,7 +472,7 @@ public static partial class ModValidate
         AttackValues.Any(n => atk[n] is { } flat && Convert.ToSingle(flat.Value) > 0 || atk[n + "Correction"] is { } motion && Convert.ToSingle(motion.Value) > 0);
 
     private static void CheckSounds(Report r, string modDir, List<(int Section, int Animation, int Kind, int Id)> sounds,
-        Dictionary<int, int> offsets)
+        Dictionary<int, int> offsets, Func<WwiseBank?>? vanillaMain = null)
     {
         if (sounds.Count == 0)
             return;
@@ -517,6 +517,8 @@ public static partial class ModValidate
         for (int i = 0; i < bank.Objects.Count; i++)
             index.TryAdd(bank.Objects[i].Id, i);
         int ok = 0;
+        var elsewhere = new SortedSet<string>(StringComparer.Ordinal);
+        var vanilla = new Lazy<WwiseBank?>(() => vanillaMain?.Invoke());
         foreach (var s in sounds.Distinct())
         {
             var letter = SoundPort.Letter(s.Kind);
@@ -527,6 +529,16 @@ public static partial class ModValidate
             var name = $"Play_{letter}{posted:D9}";
             if (bank.Chain(FxSoundExplore.Fnv1(name)) is not { } chain)
             {
+                // An Elden Ring event the template moves kept, which plays through Elden Ring's own containers rather
+                // than one Sound (Chain follows only Event > Play > Sound, the shape the ports write). Elden Ring's own
+                // player moves post Play_c999999992 (85 events in vanilla c0000.anibnd: a00 70040, a20 31700-31750...);
+                // vanilla cs_main has the event, and the ported weapon sections copy it with the template's moves. Every
+                // build reported those as 272 errors (2026-12-21).
+                if (bank.Has(FxSoundExplore.Fnv1(name)) && vanilla.Value?.Has(FxSoundExplore.Fnv1(name)) == true)
+                {
+                    elsewhere.Add(name);
+                    continue;
+                }
                 r.Error($"a{s.Section:D3}_{s.Animation:D6}: plays {name}, which the mod's {bankName} doesn't have" +
                         (posted != s.Id ? $" (sound offset {posted - s.Id})" : ""));
                 continue;
@@ -553,6 +565,22 @@ public static partial class ModValidate
                 ok++;
         }
         r.Info($"sounds: {ok} ported sound events reach their audio in {bankName}" + (soundIndex is null ? "" : $"; {listed} listed in the game's sound index"));
+        if (elsewhere.Count > 0)
+            r.Info($"sounds: Elden Ring sound events the moves kept from their templates play through Elden Ring's own containers in {bankName}: {elsewhere.Count} ({string.Join(", ", elsewhere.Take(5))})");
+    }
+
+    /// <summary>Elden Ring's own main bank (sd/enus/cs_main.bnk in its archives), or null when the game can't be read.</summary>
+    private static WwiseBank? VanillaMainEvents(PorterContext ctx)
+    {
+        try
+        {
+            var er = ctx.OpenArchives(PorterGame.EldenRing);
+            return er.Contains(SoundPort.Bank) ? WwiseBank.Read(er.Read(SoundPort.Bank)) : null;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return null;
+        }
     }
 
     // Up a ported Sound's parents to the first actor-mixer: each parent must come after its child in the bank and
