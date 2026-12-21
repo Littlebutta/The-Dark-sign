@@ -22,13 +22,81 @@ public sealed class ParamStore
             _files[ParamName(file.Name)] = file;
     }
 
-    /// <summary>DS3 keeps its regulation as Data0.bdt; Elden Ring as regulation.bin.</summary>
+    /// <summary>DS3 keeps its regulation as Data0.bdt; Elden Ring as regulation.bin. An Elden Ring regulation whose
+    /// write is deferred (<see cref="DeferWrites"/>) is read from memory, as the last save left it.</summary>
     public static ParamStore Load(PorterGame game, string gameDir, ExternalData data)
     {
+        if (game == PorterGame.EldenRing && Deferred(Path.Combine(gameDir, "regulation.bin")) is { } kept)
+            return new ParamStore(game, kept, data);
         var regulation = game == PorterGame.DarkSouls3
             ? RegulationDecryptor.DecryptDS3Regulation(Path.Combine(gameDir, "Data0.bdt"))
             : RegulationDecryptor.DecryptERRegulation(Path.Combine(gameDir, "regulation.bin"));
         return new ParamStore(game, regulation, data);
+    }
+
+    // ---- Deferred writes. Writing the Elden Ring regulation is slow: its DCX is zstd at the level the game's own file
+    // names (24 s for the mod's regulation on a Ryzen 5800X, one core), and port-maps used to save it 15 times, one
+    // step after another, after the maps (about 6 of the build's last 7 minutes ran on one core, 2026-12-21). With
+    // writes deferred for a path, Save keeps the regulation in memory (uncompressed, a copy), Load of that path reads
+    // the copy, and FlushWrites writes the last one once. The file written is the one the last Save would have written.
+    private static readonly object DeferLock = new();
+    private static string? _deferredPath;
+    private static (byte[] Bnd, DCX.CompressionInfo Compression)? _deferred;
+
+    /// <summary>From now on, saves of the Elden Ring regulation at <paramref name="path"/> stay in memory until
+    /// <see cref="FlushWrites"/>. Saves done so far are on disk.</summary>
+    public static void DeferWrites(string path)
+    {
+        lock (DeferLock)
+        {
+            if (_deferred is not null && _deferredPath is not null)
+                throw new InvalidOperationException($"a deferred write of {_deferredPath} isn't flushed yet");
+            _deferredPath = Path.GetFullPath(path);
+        }
+    }
+
+    /// <summary>True when the regulation at <paramref name="path"/> has a save that isn't on disk yet.</summary>
+    public static bool HasDeferred(string path)
+    {
+        lock (DeferLock)
+            return _deferred is not null && SamePath(path);
+    }
+
+    /// <summary>Writes the deferred save, if any, and stops deferring. Returns the number of files written (0 or 1).</summary>
+    public static int FlushWrites()
+    {
+        lock (DeferLock)
+        {
+            var path = _deferredPath;
+            var kept = _deferred;
+            if (path is null || kept is null)
+            {
+                _deferredPath = null;
+                return 0;
+            }
+            var bnd = BND4.Read(kept.Value.Bnd);
+            bnd.Compression = kept.Value.Compression;
+            // Kept until written: a write that fails leaves it for the next flush (port-maps tries again at its end).
+            RegulationDecryptor.EncryptERRegulation(path, bnd);
+            _deferredPath = null;
+            _deferred = null;
+            return 1;
+        }
+    }
+
+    private static bool SamePath(string path) =>
+        _deferredPath is not null && string.Equals(Path.GetFullPath(path), _deferredPath, StringComparison.OrdinalIgnoreCase);
+
+    private static BND4? Deferred(string path)
+    {
+        lock (DeferLock)
+        {
+            if (_deferred is not { } kept || !SamePath(path))
+                return null;
+            var bnd = BND4.Read(kept.Bnd);
+            bnd.Compression = kept.Compression;
+            return bnd;
+        }
     }
 
     public IEnumerable<string> ParamNames => _files.Keys;
@@ -97,6 +165,13 @@ public sealed class ParamStore
     {
         foreach (var (name, param) in _params)
             _files[name].Bytes = param.Write();
+        if (_game == PorterGame.EldenRing)
+            lock (DeferLock)
+                if (SamePath(path))
+                {
+                    _deferred = (Regulation.Write(new DCX.NoCompressionInfo()), Regulation.Compression);
+                    return;
+                }
         if (_game == PorterGame.DarkSouls3)
             RegulationDecryptor.EncryptDS3Regulation(path, Regulation);
         else
