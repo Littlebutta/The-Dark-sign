@@ -89,6 +89,7 @@ public static class MapValidate
             ValidateMapScript(ctx, er, report, erId);
         ValidateCommonFunc(ctx, er, report);
         ValidateActionButtons(ctx, report, listed.Select(l => (MapId?)l.Er).Append(null).ToList());
+        ValidateSpawnLists(ctx, er, report);
         try
         {
             var flags = FlagMap.Load(ctx.ModPath(MapEvents.FlagFile));
@@ -673,6 +674,59 @@ public static class MapValidate
         }
     }
 
+    /// <summary>
+    /// Every character the F1 menu and wave survival can spawn (darksign_spawn_list.tsv, and the characters of
+    /// darksign_boss_spawns.tsv) names an NpcParam and a NpcThinkParam row the mod's regulation has, and a model whose
+    /// chrbnd, anibnd and behbnd the mod or Elden Ring ships. A missing row or file spawns a character that stands
+    /// still, has Elden Ring's default stats, or never appears. Why: the 12-21 build listed Leyndell's Stray on a
+    /// ThinkParam row Elden Ring doesn't have (EnemyPort.BuildCatalog now leaves such placements out).
+    /// </summary>
+    public static void ValidateSpawnLists(PorterContext ctx, GameArchives er, Report report)
+    {
+        var spawns = new List<(string Where, string Model, int Npc, int Think)>();
+        var listPath = ctx.ModPath(Enemies.SpawnList.FileName);
+        if (File.Exists(listPath))
+            foreach (var p in File.ReadLines(listPath).Where(l => l.Length > 0 && !l.StartsWith('#')).Select(l => l.Split('\t')))
+                if (p.Length >= 6 && int.TryParse(p[2], out var npc) && int.TryParse(p[3], out var think))
+                    spawns.Add(($"{p[0]} {p[5]}", p[1], npc, think));
+        var bossPath = ctx.ModPath("darksign_boss_spawns.tsv");
+        if (File.Exists(bossPath))
+            foreach (var p in File.ReadLines(bossPath).Where(l => l.Length > 0 && !l.StartsWith('#')).Select(l => l.Split('\t')))
+                if (p.Length >= 4)
+                    foreach (var c in p[3].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(c => c.Split(':')))
+                        if (c.Length >= 3 && int.TryParse(c[1], out var npc) && int.TryParse(c[2], out var think))
+                            spawns.Add(($"boss fight {p[2]}", c[0], npc, think));
+        if (spawns.Count == 0)
+            return;
+        ParamStore regulation;
+        try { regulation = ActionButtons.LoadRegulation(ctx); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            report.Warn($"spawn lists: the regulation couldn't be read to check {spawns.Count} spawnable characters ({ex.Message})");
+            return;
+        }
+        var npcParam = regulation.Get("NpcParam");
+        var thinkParam = regulation.Get("NpcThinkParam");
+        var files = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        bool Ships(string model, string kind) => files.TryGetValue($"{model}.{kind}", out var known) ? known
+            : files[$"{model}.{kind}"] = File.Exists(ctx.ModPath("chr", $"{model.ToLowerInvariant()}.{kind}.dcx")) || er.Contains($"/chr/{model.ToLowerInvariant()}.{kind}.dcx");
+        var problems = new List<string>();
+        foreach (var s in spawns.Distinct())
+        {
+            var why = new List<string>();
+            if (npcParam?[s.Npc] is null)
+                why.Add($"no NpcParam {s.Npc}");
+            if (thinkParam?[s.Think] is null)
+                why.Add($"no NpcThinkParam {s.Think}");
+            why.AddRange(new[] { "chrbnd", "anibnd", "behbnd" }.Where(k => !Ships(s.Model, k)).Select(k => $"no {s.Model}.{k}"));
+            if (why.Count > 0)
+                problems.Add($"{s.Where} ({s.Model}): {string.Join(", ", why)}");
+        }
+        if (problems.Count > 0)
+            report.Fail($"spawn lists: {problems.Count} of {spawns.Distinct().Count()} spawnable characters are missing a param row or file: {Sample(problems)}");
+        else
+            report.Ok($"spawn lists: all {spawns.Distinct().Count()} spawnable characters (F1 list, wave survival, boss fights) have their NpcParam and NpcThinkParam rows and chrbnd, anibnd and behbnd");
+    }
     /// <summary>Every placed enemy's character exists (Elden Ring's or ported) and stands on a collision of the map.</summary>
     private static void CheckEnemies(PorterContext ctx, GameArchives er, Report report, MSBE msb, MapId erId)
     {
