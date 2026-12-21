@@ -183,8 +183,7 @@ public sealed class ChrSounds
     /// (see SoundPort.Apply).</param>
     public Result Build(ChrPort.Plan plan, IReadOnlyList<(int Kind, int Id)> wanted, IReadOnlySet<int>? unheld = null)
     {
-        lock (_lock)
-            return BuildLocked(plan, wanted, unheld);
+        return Timing.Locked(_lock, "enemy sound banks, one at a time", () => BuildLocked(plan, wanted, unheld));
     }
 
     private Result BuildLocked(ChrPort.Plan plan, IReadOnlyList<(int Kind, int Id)> wanted, IReadOnlySet<int>? unheld)

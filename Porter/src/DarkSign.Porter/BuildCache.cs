@@ -217,8 +217,11 @@ public static class BuildCache
             .Cast<System.Reflection.AssemblyMetadataAttribute>()
             .FirstOrDefault(a => a.Key == "CacheFingerprint." + n);
         // No fingerprint compiled in (a build outside the .csproj): the whole porter's identity stands in, which
-        // still never reads a stale entry, it only shares less between builds.
-        return attr?.Value ?? typeof(BuildCache).Assembly.ManifestModule.ModuleVersionId.ToString();
+        // still never reads a stale entry, it only shares less between builds. The files' "name=hash" entries are
+        // sorted: the order a file system lists them in is no part of the code.
+        return attr?.Value is { } value
+            ? string.Join(";", value.Split(';', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal))
+            : typeof(BuildCache).Assembly.ManifestModule.ModuleVersionId.ToString();
     });
 
     private static readonly ConcurrentDictionary<string, string> Fingerprints = new();

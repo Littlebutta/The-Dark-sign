@@ -446,8 +446,11 @@ public sealed class ChrEffects
             refs?.AddSpEffect(id);
         var wanted = _events.Ids(ds3Events).Concat(refs?.Fxr ?? []).Where(id => id > 0).ToHashSet();
         built.EffectsWanted = wanted.Count;
+        var lockWatch = System.Diagnostics.Stopwatch.StartNew();
         lock (_lock)
         {
+            Timing.Add("enemy effects, one at a time (waiting)", lockWatch.Elapsed);
+            lockWatch.Restart();
             if (wanted.Count > 0)
             {
                 var key = SfxBinder(plan.NewChr);
@@ -474,6 +477,7 @@ public sealed class ChrEffects
                 cast[id] = name.StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase) ? -1 : _planned?.Port(id) ?? -1;
             }
             built.CastPorted = cast.Count(c => c.Value > 0);
+            Timing.Add("enemy effects, one at a time (held)", lockWatch.Elapsed);
         }
         ChrSounds.Result? sounds = null;
         if (_sounds is not null)

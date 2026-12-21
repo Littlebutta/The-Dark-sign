@@ -61,21 +61,20 @@
     <CacheFingerprintAnim Include="Havok\**\*.cs;..\..\third_party\SoulsAssetPipeline-HKX\*.cs" />
     <CacheFingerprintTexture Include="Maps\MapTextures.cs;WeaponTextures.cs" />
   </ItemGroup>
+  <!-- Each file is hashed as text with its line endings made LF, and named, so a checkout's line endings (Windows
+       CRLF, CI's LF) and the order the file system lists the files in never change a fingerprint: only the code does.
+       Hashed raw, a branch switch that rewrote line endings gave all 46,000 cached enemy animations new keys. -->
   <Target Name="DarkSignCacheFingerprints" BeforeTargets="GetAssemblyAttributes">
-    <GetFileHash Files="@(CacheFingerprintAnim)" Algorithm="SHA256">
-      <Output TaskParameter="Items" ItemName="_DsFpAnim" />
-    </GetFileHash>
-    <GetFileHash Files="@(CacheFingerprintTexture)" Algorithm="SHA256">
-      <Output TaskParameter="Items" ItemName="_DsFpTexture" />
-    </GetFileHash>
     <ItemGroup>
+      <_DsFpAnim Include="@(CacheFingerprintAnim)" Hash="$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#13;&#10;', '&#10;')), 'Sha256'))" />
+      <_DsFpTexture Include="@(CacheFingerprintTexture)" Hash="$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#13;&#10;', '&#10;')), 'Sha256'))" />
       <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
         <_Parameter1>CacheFingerprint.Anim</_Parameter1>
-        <_Parameter2>@(_DsFpAnim->'%(FileHash)', '')</_Parameter2>
+        <_Parameter2>@(_DsFpAnim->'%(Filename)%(Extension)=%(Hash)', ';')</_Parameter2>
       </AssemblyAttribute>
       <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
         <_Parameter1>CacheFingerprint.Texture</_Parameter1>
-        <_Parameter2>@(_DsFpTexture->'%(FileHash)', '')</_Parameter2>
+        <_Parameter2>@(_DsFpTexture->'%(Filename)%(Extension)=%(Hash)', ';')</_Parameter2>
       </AssemblyAttribute>
     </ItemGroup>
   </Target>

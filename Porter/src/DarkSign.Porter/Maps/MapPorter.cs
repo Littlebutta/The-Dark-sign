@@ -274,8 +274,17 @@ public static class MapPorter
             Step(report, "object port", _objects.WriteReports);
         }
         // Missing textures or materials leave the maps grey, not broken, so a failure here doesn't stop the run.
-        foreach (var areaTextures in textures.Values)
-            Step(report, "textures", () => areaTextures.Write(ctx, ds3, er));
+        // Each area's binder is a file of its own, read from DS3's shared archives: the areas are written side by
+        // side (one after another they were 4 x 100 s of a warm build), their report lines kept in area order.
+        {
+            var areas = textures.Values.ToList();
+            var areaReports = areas.Select(_ => new StringBuilder()).ToArray();
+            var texturesClock = System.Diagnostics.Stopwatch.StartNew();
+            Parallel.For(0, areas.Count, i => Step(areaReports[i], "textures", () => areas[i].Write(ctx, ds3, er)));
+            foreach (var areaReport in areaReports)
+                report.Append(areaReport);
+            Time(report, "all area textures", texturesClock);
+        }
         if (materials.Count > 0)
             Step(report, "materials", () => WriteMaterials(ctx, er, materials, keepExisting: options.Only.Count > 0));
 

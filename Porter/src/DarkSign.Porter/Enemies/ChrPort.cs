@@ -651,17 +651,22 @@ public static partial class ChrPort
         // Files are built side by side; the Havok serializer is used one thread at a time (AnimPort.HavokLock).
         var built = new ConcurrentDictionary<int, (ChrFiles? Files, string? Error)>();
         MaskedErrors.Install();
+        var filesClock = System.Diagnostics.Stopwatch.StartNew();
         Parallel.ForEach(plans.Where(p => p.Method != Method.Stats), Parallelism.Options, plan =>
         {
             try
             {
-                built[plan.Ds3.Chr] = (BuildFiles(ctx, erArchives, ds3Archives, plan, fx), null);
+                built[plan.Ds3.Chr] = (Timing.Measure("enemy files, every character (all threads)", () => BuildFiles(ctx, erArchives, ds3Archives, plan, fx)), null);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 built[plan.Ds3.Chr] = (null, Describe(ex));
             }
         });
+        // Where the side-by-side build waited: a one-at-a-time section whose total nears this wall time is the next
+        // thing to speed up (Timing.BusyReport).
+        Console.WriteLine($"time: enemy files {filesClock.Elapsed.TotalSeconds:F1} s");
+        Console.WriteLine(Timing.BusyReport());
 
         var usedRows = erNpc.Rows.Select(r => r.ID).ToHashSet();
         foreach (var plan in plans.OrderBy(p => p.Ds3.Chr))
@@ -1618,6 +1623,10 @@ public static partial class ChrPort
     /// </summary>
     private static readonly string[] ClonedFolders = ["/chr/", "/sfx/", "/action/script/"];
 
+    // AnimPort.IsAdditive reads the whole file under the Havok lock, uncached: timed for the enemy port's profile.
+    private static bool IsAdditiveTimed(byte[] hkx, byte[]? compendium) =>
+        Timing.Measure("Havok lock: is the template file additive (waiting + held)", () => AnimPort.IsAdditive(hkx, compendium));
+
     internal static ChrFiles BuildFiles(PorterContext ctx, GameArchives er, GameArchives ds3, Plan plan, ChrEffects? fx = null)
     {
         int t = plan.TemplateChr, n = plan.NewChr, x = plan.Ds3.Chr;
@@ -1960,7 +1969,7 @@ public static partial class ChrPort
                 var templateFiles = attackFiles.Select(p => LeafKey(p.Leaf).Item2).ToHashSet();
                 var templateAdditive = attackFiles.Where(p => TemplateAdditive.GetOrAdd((templateChr, p.Leaf, p.File.Bytes.Length), _ =>
                 {
-                    try { return AnimPort.IsAdditive(p.File.Bytes, Compendium(p.Bnd) ?? compendium); }
+                    try { return IsAdditiveTimed(p.File.Bytes, Compendium(p.Bnd) ?? compendium); }
                     catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
                 })).Select(p => LeafKey(p.Leaf).Item2).ToHashSet();
                 var templateEntries = anibnds.SelectMany(b => b.Value.Bnd.Files)
@@ -1997,7 +2006,7 @@ public static partial class ChrPort
                 var baseMoves = leaves.Where(p => LeafKey(p.Leaf) is (0, var id) && templateEntries.Contains((0, id))).ToList();
                 var baseAdditive = baseMoves.Where(p => TemplateAdditive.GetOrAdd((templateChr, p.Leaf, p.File.Bytes.Length), _ =>
                 {
-                    try { return AnimPort.IsAdditive(p.File.Bytes, Compendium(p.Bnd) ?? compendium); }
+                    try { return IsAdditiveTimed(p.File.Bytes, Compendium(p.Bnd) ?? compendium); }
                     catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
                 })).Select(p => LeafKey(p.Leaf).Item2).ToHashSet();
                 var skipped = new List<((int Section, int Id) Move, string Why)>();
@@ -2035,7 +2044,7 @@ public static partial class ChrPort
                         .Where(p => AnimLeaf().IsMatch(p.Leaf)).Select(p => (p.Bnd, p.File, Key: LeafKey(p.Leaf))).ToList();
                     var carriers = clipFiles.Where(p => p.Key.Item1 == 0 && !TemplateAdditive.GetOrAdd((templateChr, ItemText.Leaf(p.File.Name).ToLowerInvariant(), p.File.Bytes.Length), _ =>
                     {
-                        try { return AnimPort.IsAdditive(p.File.Bytes, Compendium(p.Bnd) ?? compendium); }
+                        try { return IsAdditiveTimed(p.File.Bytes, Compendium(p.Bnd) ?? compendium); }
                         catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
                     })).Select(p => (p.Bnd, p.File, p.Key.Item2)).ToList();
                     var result = ChrGraphClips.AddDs3Moves(tae, graphClips, clipFiles.Select(p => p.Key).ToHashSet(), wholeKeys, carriers);
@@ -2114,7 +2123,7 @@ public static partial class ChrPort
                     continue;
                 bool isAdditive = TemplateAdditive.GetOrAdd((templateChr, leaf, file.Bytes.Length), _ =>
                 {
-                    try { return AnimPort.IsAdditive(file.Bytes, bndCompendium); }
+                    try { return IsAdditiveTimed(file.Bytes, bndCompendium); }
                     catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
                 });
                 if (isAdditive)
