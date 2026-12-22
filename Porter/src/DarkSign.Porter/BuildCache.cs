@@ -306,6 +306,182 @@ public static class BuildCache
         }
     }
 
+    /// <summary>
+    /// Output files kept whole in the cache and hard-linked into the mod folder: <paramref name="outputs"/> come from the
+    /// entry the key names when an earlier build made it, otherwise <paramref name="make"/> writes them (to the paths it
+    /// is given, in a new entry) and they are linked from there. Returns what <paramref name="make"/> returned (the step's
+    /// report), stored with the entry. A link costs no write and no space: the area texture binders are 12.7 GB that
+    /// every build read from DS3, re-encoded and wrote again to a SATA disk (100-180 s of the maps job, and its peak of
+    /// memory), the same bytes each time.
+    /// <para>
+    /// The mod folder's file and the entry are one file on disk. Nothing writes the mod's copy in place (full runs
+    /// delete their outputs first, <see cref="Maps.MapPorter.CleanOutputs"/>), and an entry is read back only while its
+    /// files have the size and last-write time stored with it: a file changed through either name is never linked
+    /// again, the entry is made anew. Where links can't be made (another drive, a file system without them) the files
+    /// are copied. One entry is kept per <paramref name="group"/> (the newest), so the cache holds at most one copy of
+    /// each area's binders, the one the mod folder links to.
+    /// </para>
+    /// </summary>
+    public static string GetOrMakeFiles(string kind, string group, Action<IncrementalHash> key, IReadOnlyList<string> outputs,
+        Func<IReadOnlyList<string>, string> make)
+    {
+        if (_dir is null)
+            return make(outputs);
+        return GetOrMakeFilesAt(_dir, kind, group, KeyHex(kind, key), outputs, make);
+    }
+
+    private const string FilesEntryName = "entry.txt";
+    private const string FilesEntryHeader = "darksign build cache files 1";
+
+    internal static string GetOrMakeFilesAt(string dir, string kind, string group, string hex, IReadOnlyList<string> outputs,
+        Func<IReadOnlyList<string>, string> make)
+    {
+        var counter = Counters.GetOrAdd(kind, _ => new Counter());
+        var names = outputs.Select(Path.GetFileName).ToList();
+        if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count || names.Any(string.IsNullOrEmpty))
+            throw new ArgumentException("cached output files need distinct names", nameof(outputs));
+        var kindDir = Path.Combine(dir, kind);
+        var entry = Path.Combine(kindDir, $"{group}-{hex}");
+        if (ReadFilesEntry(entry, names!) is { } stored)
+        {
+            if (LinkAll(entry, names!, outputs))
+            {
+                Interlocked.Increment(ref counter.Hits);
+                Interlocked.Add(ref counter.HitBytes, names.Sum(n => new FileInfo(Path.Combine(entry, n!)).Length));
+                var marker = new FileInfo(Path.Combine(entry, FilesEntryName));
+                if (DateTime.UtcNow - marker.LastWriteTimeUtc > TimeSpan.FromDays(1))
+                    try { marker.LastWriteTimeUtc = DateTime.UtcNow; } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                return stored;
+            }
+        }
+
+        // Made in a folder of its own, then renamed into place: a build that is killed leaves no entry half written.
+        var temp = Path.Combine(kindDir, $"{group}-{hex}.{Environment.ProcessId}-{Guid.NewGuid().ToString("N")[..8]}.tmp");
+        string report;
+        try
+        {
+            Directory.CreateDirectory(temp);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Interlocked.Increment(ref counter.Failed);
+            return make(outputs);
+        }
+        var made = names.Select(n => Path.Combine(temp, n!)).ToList();
+        try
+        {
+            report = make(made);
+        }
+        catch
+        {
+            TryDeleteFolder(temp);
+            throw;
+        }
+        Interlocked.Increment(ref counter.Made);
+        Interlocked.Add(ref counter.MadeBytes, made.Sum(f => File.Exists(f) ? new FileInfo(f).Length : 0));
+        try
+        {
+            var lines = new List<string> { FilesEntryHeader };
+            foreach (var f in made)
+            {
+                var info = new FileInfo(f);
+                lines.Add($"{info.Name}\t{info.Length}\t{info.LastWriteTimeUtc.Ticks}");
+            }
+            lines.Add("");
+            File.WriteAllText(Path.Combine(temp, FilesEntryName), string.Join("\n", lines) + report, new UTF8Encoding(false));
+            // The older entries of this group go: the mod folder links to the new one from now on.
+            foreach (var old in Directory.EnumerateDirectories(kindDir, group + "-*"))
+                if (!old.Equals(temp, StringComparison.OrdinalIgnoreCase) && !old.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+                    TryDeleteFolder(old);
+            Directory.Move(temp, entry);
+            if (LinkAll(entry, names!, outputs))
+                return report;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+        // Not stored (another process stored the same entry first, or the disk is full): the files still reach the mod.
+        Interlocked.Increment(ref counter.Failed);
+        var source = Directory.Exists(temp) ? temp : entry;
+        for (int i = 0; i < outputs.Count; i++)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(outputs[i])!);
+            File.Copy(Path.Combine(source, names[i]!), outputs[i], overwrite: true);
+        }
+        TryDeleteFolder(temp);
+        return report;
+    }
+
+    // What an entry stored with its files, or null when it is missing, cut short or any of its files changed since.
+    private static string? ReadFilesEntry(string entry, IReadOnlyList<string> names)
+    {
+        try
+        {
+            var marker = Path.Combine(entry, FilesEntryName);
+            if (!File.Exists(marker))
+                return null;
+            var text = File.ReadAllText(marker);
+            var lines = text.Split('\n');
+            if (lines.Length < names.Count + 2 || lines[0] != FilesEntryHeader)
+                return null;
+            for (int i = 0; i < names.Count; i++)
+            {
+                var cols = lines[i + 1].Split('\t');
+                if (cols.Length != 3 || !cols[0].Equals(names[i], StringComparison.OrdinalIgnoreCase))
+                    return null;
+                // The size and last-write time it was stored with: a write through the mod folder's link changes both
+                // or at least the time, and that copy is never linked again.
+                var info = new FileInfo(Path.Combine(entry, names[i]));
+                if (!info.Exists || info.Length.ToString() != cols[1] || info.LastWriteTimeUtc.Ticks.ToString() != cols[2])
+                    return null;
+            }
+            // The report follows the header line and one line per file.
+            var reportStart = 0;
+            for (int i = 0; i < names.Count + 1; i++)
+                reportStart = text.IndexOf('\n', reportStart) + 1;
+            return reportStart > 0 ? text[reportStart..] : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    // Links (or copies) each of an entry's files to its output path, replacing a file already there.
+    private static bool LinkAll(string entry, IReadOnlyList<string> names, IReadOnlyList<string> outputs)
+    {
+        try
+        {
+            for (int i = 0; i < outputs.Count; i++)
+            {
+                var from = Path.Combine(entry, names[i]);
+                Directory.CreateDirectory(Path.GetDirectoryName(outputs[i])!);
+                if (File.Exists(outputs[i]))
+                    File.Delete(outputs[i]);
+                if (!OperatingSystem.IsWindows() || !CreateHardLink(outputs[i], from, IntPtr.Zero))
+                    File.Copy(from, outputs[i]);
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern bool CreateHardLink(string newFile, string existingFile, IntPtr securityAttributes);
+
+    private static void TryDeleteFolder(string folder)
+    {
+        try
+        {
+            if (Directory.Exists(folder))
+                Directory.Delete(folder, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     /// <summary>One line per kind: entries read back and made this run, for the build log.</summary>
     public static string Summary()
     {
@@ -328,8 +504,36 @@ public static class BuildCache
             return "build cache: off";
         long kept = 0, removed = 0, freed = 0;
         var cutoff = DateTime.UtcNow - TimeSpan.FromDays(KeepDays);
+        // Whole-file entries (GetOrMakeFiles) go as a folder: by their marker's time of last use, or as a temporary
+        // folder a killed build left. Their files are never touched, so file by file they would look unused.
+        var fileEntries = new List<string>();
+        foreach (var kindDir in Directory.EnumerateDirectories(_dir))
+            foreach (var entry in Directory.EnumerateDirectories(kindDir))
+            {
+                var marker = Path.Combine(entry, FilesEntryName);
+                bool temp = entry.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
+                if (!temp && !File.Exists(marker))
+                    continue;
+                fileEntries.Add(entry + Path.DirectorySeparatorChar);
+                try
+                {
+                    var size = new DirectoryInfo(entry).EnumerateFiles().Sum(f => f.Length);
+                    var used = temp ? Directory.GetLastWriteTimeUtc(entry) : File.GetLastWriteTimeUtc(marker);
+                    if (used < (temp ? DateTime.UtcNow - TimeSpan.FromHours(12) : cutoff))
+                    {
+                        Directory.Delete(entry, recursive: true);
+                        freed += size;
+                        removed++;
+                    }
+                    else
+                        kept += size;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
         foreach (var file in new DirectoryInfo(_dir).EnumerateFiles("*", SearchOption.AllDirectories))
         {
+            if (fileEntries.Any(e => file.FullName.StartsWith(e, StringComparison.OrdinalIgnoreCase)))
+                continue;
             try
             {
                 bool stale = file.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)
