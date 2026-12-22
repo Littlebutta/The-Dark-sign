@@ -552,6 +552,15 @@ public static partial class MapPortChecks
             "the fog's depth and end depth take DS3's reach");
         Expect(MapAtmosphere.Value<int>(MapAtmosphere.Group(host, "ColorGrading"), "Yebis-ColorGrading-Enable") == 0, "colour grading off");
         Expect(changes.Count == 3 && changes[2] == "colour grading off", string.Join(" | ", changes));
+        // DS3's colour grading table (MapColourGrading): the slot keeps DS3's LUT number with grading on.
+        var graded = new GPARAM();
+        graded.Groups.Add(G("ColorGrading", P("Yebis-ColorGrading-Enable", GPARAM.ParamType.IntA, 1), P("Yebis-LutSourceId", GPARAM.ParamType.IntA, 101)));
+        var gradedChanges = MapAtmosphere.Apply(graded, new GPARAM(), 0, gradingLut: 3);
+        Expect(MapAtmosphere.Value<int>(MapAtmosphere.Group(graded, "ColorGrading"), "Yebis-LutSourceId") == 3 && MapAtmosphere.Value<int>(MapAtmosphere.Group(graded, "ColorGrading"), "Yebis-ColorGrading-Enable") == 1
+               && gradedChanges[^1] == "colour grading: DS3's table 3", "DS3's grading table kept: " + string.Join(" | ", gradedChanges));
+        var ds3Graded = new GPARAM();
+        ds3Graded.Groups.Add(G("ColorGrading", P("Yebis-ColorGrading-Enable", GPARAM.ParamType.IntA, 1), P("Yebis-LutSourceId", GPARAM.ParamType.IntA, 3)));
+        Expect(MapColourGrading.Ds3Lut(ds3Graded) == 3 && MapColourGrading.Ds3Lut(new GPARAM()) is null && MapColourGrading.TableName(MapId.Parse("m45_00_00_00"), 3) == "m45_00_CGrading0003", "DS3 LUT number and table name");
         // The light reference (m45_01, the High Wall slot's) replaces a Leyndell host's (m45_00) light and exposure,
         // value ID by value ID; DS3's sun direction is still set after it; a param the reference lacks is kept.
         var leyndell = new GPARAM();

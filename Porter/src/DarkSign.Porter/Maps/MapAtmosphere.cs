@@ -85,7 +85,8 @@ public static class MapAtmosphere
         var wanted = layout is null ? null : MapLightSets.Wanted(layout);
         var characters = wanted is null ? null : MapLightSets.CharacterOnly(layout!);
         var floors = wanted is null ? null : MapLightSets.FloorOnly(layout!);
-        var changes = Apply(gparam, ds3Draw, GroundHeight(ds3Msb), MapLighting.OffsetDegrees(ds3Msb), wanted, Layer(ds3Msb), characters, reference, ds3Reference, FarFogRows(ds3Msb), floors);
+        var changes = Apply(gparam, ds3Draw, GroundHeight(ds3Msb), MapLighting.OffsetDegrees(ds3Msb), wanted, Layer(ds3Msb), characters, reference, ds3Reference, FarFogRows(ds3Msb), floors,
+            gradingLut: Grading(ds3Draw));
         var target = ctx.ModPath(MapPorter.ModParts(GparamPath(erId)));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         File.WriteAllBytes(target, DcxPack.Compress(gparam.Write(), compression));
@@ -94,8 +95,11 @@ public static class MapAtmosphere
         if (layout is not null)
             changes.Add(WriteScenes(ctx, ds3, ds3Id, erId, ds3Msb, layout, hostBytes, compression, ds3.Read(source),
                 (host, draw, sub) => Apply(host, draw, GroundHeight(ds3Msb), MapLighting.OffsetDegrees(ds3Msb), wanted, PlaceLayer(ds3Msb, sub), characters, reference, ds3Reference, FarFogRows(ds3Msb), floors,
-                    ds3Base: GPARAM.Read(ds3.Read(source)))));
+                    ds3Base: GPARAM.Read(ds3.Read(source)), gradingLut: Grading(draw))));
         return "atmosphere: " + string.Join("; ", changes);
+
+        // DS3's colour grading table for these draw params, carried to the slot's area file (MapColourGrading).
+        int? Grading(GPARAM ds3Params) => MapColourGrading.Take(ds3, ds3Id, erId, MapColourGrading.Ds3Lut(ds3Params));
     }
 
     /// <summary>The draw params file of a map's place variant <paramref name="sub"/> (1-99: mAA_BB_0N00), the one a
@@ -397,7 +401,7 @@ public static class MapAtmosphere
     public static List<string> Apply(GPARAM gparam, GPARAM ds3, float ground, float sunTurnDegrees = 0,
         IEnumerable<int>? lightSets = null, FogLayer? layer = null, IReadOnlySet<int>? characterSets = null, GPARAM? lightReference = null,
         GPARAM? ds3Reference = null, IReadOnlySet<int>? farFogRows = null, IReadOnlySet<int>? floorSets = null,
-        GPARAM? ds3Base = null)
+        GPARAM? ds3Base = null, int? gradingLut = null)
     {
         var inv = CultureInfo.InvariantCulture;
         string C(Vector4 v) => string.Create(inv, $"{v.X:F2} {v.Y:F2} {v.Z:F2}");
@@ -474,8 +478,16 @@ public static class MapAtmosphere
         else
             changes.Add("fog: " + (fog is null ? "no volumetric fog in the host" : "no fog colour in DS3") + "; kept");
 
-        if (Group(gparam, "ColorGrading") is { } grading && SetAll(grading, "Yebis-ColorGrading-Enable", v => v is int ? 0 : v) > 0)
-            changes.Add("colour grading off");
+        if (Group(gparam, "ColorGrading") is { } grading)
+        {
+            if (gradingLut is { } lut && SetAll(grading, "Yebis-LutSourceId", v => v is int ? lut : v) > 0)
+            {
+                SetAll(grading, "Yebis-ColorGrading-Enable", v => v is int ? 1 : v);
+                changes.Add($"colour grading: DS3's table {lut}");
+            }
+            else if (SetAll(grading, "Yebis-ColorGrading-Enable", v => v is int ? 0 : v) > 0)
+                changes.Add("colour grading off");
+        }
         return changes;
     }
 
