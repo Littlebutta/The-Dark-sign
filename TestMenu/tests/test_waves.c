@@ -38,6 +38,10 @@ int main(void)
     CHECK(dks_wave_spawnable(&hollow, DKS_POOL_BOTH) && dks_wave_spawnable(&hollow, DKS_POOL_DS3) && !dks_wave_spawnable(&hollow, DKS_POOL_ER), "DS3 enemy by pool");
     CHECK(!dks_wave_spawnable(&onEr, DKS_POOL_BOTH), "a DS3 enemy on an Elden Ring body is left out");
     CHECK(!dks_wave_spawnable(&keeper, DKS_POOL_BOTH), "the Fire Keeper is no enemy");
+    DksSpawnable stage = spawnable("DS3", 7999, "TEST 1 Jailer: Elden Ring template files only", DKS_BODY_DS3);
+    DksSpawnable greatest = spawnable("DS3", 7010, "Greatest Test Hollow", DKS_BODY_DS3);
+    CHECK(!dks_wave_spawnable(&stage, DKS_POOL_BOTH) && !dks_wave_spawnable(&stage, DKS_POOL_DS3), "the porter's staged enemy tests never join a wave");
+    CHECK(dks_wave_spawnable(&greatest, DKS_POOL_DS3), "only the TEST label is left out, not names that hold \"test\"");
     CHECK(dks_wave_spawnable(&crab, DKS_POOL_ER) && !dks_wave_spawnable(&crab, DKS_POOL_DS3), "ER enemy by pool");
 
     DksItem sword = {0x003D0900, "Weapon", 25, 1, "Longsword", "ER"};
