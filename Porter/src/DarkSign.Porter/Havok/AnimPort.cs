@@ -178,15 +178,17 @@ public static class AnimPort
     /// <summary><see cref="Convert(byte[], Ds3Skeleton, ErSkeleton, byte[], byte[], bool)"/>, plus the Elden Ring
     /// template animation's own length in seconds (0 when it has none), which the moveset port's timing needs.</summary>
     /// <param name="skeletonName">The skeleton the binding names (an object's asset name); null keeps the template's.</param>
+    /// <param name="bundle">Where the caller keeps the entries it reads together (one enemy's animations), if anywhere.</param>
     /// <remarks>Results come from the build cache (<see cref="BuildCache"/>) when the same DS3 animation was converted
     /// onto the same skeletons and template by the same converter code before: the conversion's Havok writing runs one
     /// thread at a time (<see cref="HavokLock"/>), which made 45,000 enemy animations the slowest part of port-maps.</remarks>
     public static (byte[] Hkx, string Summary, float TemplateDuration) ConvertTimed(byte[] ds3Hkx, Ds3Skeleton ds3, ErSkeleton er, byte[] erTemplate, byte[]? compendium, bool spline,
-        string? skeletonName = null)
+        string? skeletonName = null, BuildCache.Bundle? bundle = null)
     {
         (byte[] Hkx, string Summary, float TemplateDuration) result = default;
         bool computed = false;
-        var packed = BuildCache.GetOrAdd("anim", key =>
+        Func<string, Action<System.Security.Cryptography.IncrementalHash>, Func<byte[]>, byte[]> getOrAdd = bundle is null ? BuildCache.GetOrAdd : bundle.GetOrAdd;
+        var packed = getOrAdd("anim", key =>
         {
             key.Add(BuildCache.CodeFingerprint("Anim"));
             // SoulsFormats' and HKLib's code, by source (see the .csproj). Their assembly IDs keyed it before, and the
