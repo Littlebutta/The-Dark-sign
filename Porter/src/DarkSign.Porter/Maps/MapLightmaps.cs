@@ -32,8 +32,8 @@ public sealed class MapLightmaps
     public static MapLightmaps For(GameArchives ds3) => PerGame.GetValue(ds3, g => new MapLightmaps(g));
 
     private readonly GameArchives _ds3;
-    // Each area's piece lightmaps as stored (only those: up to 1.0.1074 every texture of the area was kept, 6.6 GB
-    // for the whole port, held to the end of port-maps).
+    // Each area's lightmaps as stored, per piece and atlases (only those: up to 1.0.1074 every texture of the area was
+    // kept, 6.6 GB for the whole port, held to the end of port-maps).
     private readonly Dictionary<string, Dictionary<string, BinderFile>> _areas = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, Lazy<Image?>> _images = new(StringComparer.OrdinalIgnoreCase);
 
@@ -62,6 +62,9 @@ public sealed class MapLightmaps
         var gi = $"/map/{areaFolder}/gi_env_{areaFolder}.tpfbhd";
         return ds3.Contains(gi) ? [gi] : [];
     }
+
+    /// <summary>Whether a DS3 texture name is a baked lightmap ("_dol_"), per piece or an atlas.</summary>
+    public static bool IsLightmap(string name) => name.Contains("_dol_", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether a DS3 texture name is a per-piece lightmap the port can read (not an atlas).</summary>
     public static bool IsPieceLightmap(string name) =>
@@ -100,7 +103,7 @@ public sealed class MapLightmaps
                 area = new Dictionary<string, BinderFile>(StringComparer.OrdinalIgnoreCase);
                 foreach (var bhd in LightmapBinders(_ds3, folder))
                     foreach (var f in BXF4.Read(_ds3.Read(bhd), _ds3.Read(bhd[..^3] + "bdt")).Files)
-                        if (MapTextures.TextureNameOf(f.Name) is var n && IsPieceLightmap(n))
+                        if (MapTextures.TextureNameOf(f.Name) is var n && IsLightmap(n))
                             area.TryAdd(n, f);
                 _areas[folder] = area;
             }
