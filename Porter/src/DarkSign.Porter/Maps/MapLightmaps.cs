@@ -63,8 +63,8 @@ public sealed class MapLightmaps
         return ds3.Contains(gi) ? [gi] : [];
     }
 
-    /// <summary>Whether a DS3 texture name is a baked lightmap ("_dol_"), per piece or an atlas.</summary>
-    public static bool IsLightmap(string name) => name.Contains("_dol_", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Whether the store keeps a DS3 texture: a baked lightmap ("_dol_"), per piece (<see cref="Find"/>) or an atlas (<see cref="LoadAtlas"/>).</summary>
+    public static bool Kept(string name) => name.Contains("_dol_", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether a DS3 texture name is a per-piece lightmap the port can read (not an atlas).</summary>
     public static bool IsPieceLightmap(string name) =>
@@ -103,7 +103,7 @@ public sealed class MapLightmaps
                 area = new Dictionary<string, BinderFile>(StringComparer.OrdinalIgnoreCase);
                 foreach (var bhd in LightmapBinders(_ds3, folder))
                     foreach (var f in BXF4.Read(_ds3.Read(bhd), _ds3.Read(bhd[..^3] + "bdt")).Files)
-                        if (MapTextures.TextureNameOf(f.Name) is var n && IsLightmap(n))
+                        if (MapTextures.TextureNameOf(f.Name) is var n && Kept(n))
                             area.TryAdd(n, f);
                 _areas[folder] = area;
             }

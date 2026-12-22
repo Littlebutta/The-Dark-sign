@@ -876,6 +876,10 @@ public static partial class MapPortChecks
         Expect(none.Materials.Single().Template.Kind == "opaque" && none.LightmapMeshes == 0, "no lightmap found: plain material");
         Expect(!MapLightmaps.IsPieceLightmap("40000000_o401502_gi_0000_00_dol_00_atlas000") && MapLightmaps.IsPieceLightmap("40000000_m004511_gi_0000_00_dol_01"),
             "atlas lightmaps are not read as a piece's own");
+        // The store keeps what it is asked for later: each piece's own lightmaps (Find) and the atlases (LoadAtlas). 1.0.1076
+        // trimmed it to the piece lightmaps alone, which would have found no atlas at all.
+        Expect(MapLightmaps.Kept("40000000_o401502_gi_0000_00_dol_00_atlas000") && MapLightmaps.Kept("40000000_m004511_gi_0000_00_dol_01")
+               && !MapLightmaps.Kept("m40_00_wall_01_a"), "the lightmap store keeps per-piece lightmaps and atlases, and nothing else");
     }
 
     /// <summary>
