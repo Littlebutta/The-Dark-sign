@@ -23,6 +23,21 @@ public sealed class GameArchives : IDisposable
     public string GameDir { get; }
     public IReadOnlyCollection<ArchiveEntry> Entries => _byHash.Values;
 
+    private readonly List<string> _archives = [];
+
+    /// <summary>
+    /// The archives read, as file sizes and last-write times (each DataN.bhd and .bdt): any change to the game's files
+    /// (an update, a repair, another install) changes it. Keys build cache entries made from many of the game's files
+    /// (<see cref="Maps.MapTextures"/>' area binders) without reading them all to hash them.
+    /// </summary>
+    public string Stamp => _stamp ??= string.Join(";", _archives.Select(a =>
+    {
+        var bhd = new FileInfo(System.IO.Path.Combine(GameDir, a + ".bhd"));
+        var bdt = new FileInfo(System.IO.Path.Combine(GameDir, a + ".bdt"));
+        return $"{a}:{bhd.Length}:{bhd.LastWriteTimeUtc.Ticks}:{(bdt.Exists ? bdt.Length : -1)}:{(bdt.Exists ? bdt.LastWriteTimeUtc.Ticks : 0)}";
+    }));
+    private string? _stamp;
+
     private GameArchives(PorterGame game, string gameDir)
     {
         Game = game;
@@ -44,6 +59,7 @@ public sealed class GameArchives : IDisposable
                 throw new InvalidDataException($"No archive key for {game.ShortName} {archive}.");
 
             var bhd = BHD5.Read(DecryptRsa(File.ReadAllBytes(bhdPath), pem), game.ArchiveFormat);
+            archives._archives.Add(archive);
             foreach (var file in bhd.Buckets.SelectMany(b => b))
             {
                 names.TryGetValue(file.FileNameHash, out var path);

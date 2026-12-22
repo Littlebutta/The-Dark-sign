@@ -63,6 +63,7 @@
   <ItemGroup>
     <CacheFingerprintAnim Include="Havok\**\*.cs;..\..\third_party\SoulsAssetPipeline-HKX\*.cs" />
     <CacheFingerprintTexture Include="Maps\MapTextures.cs;WeaponTextures.cs" />
+    <CacheFingerprintAreaTextures Include="Maps\MapTextures.cs;Maps\MapSkyFades.cs;Maps\DdsMips.cs;WeaponTextures.cs;DcxPack.cs" />
     <CacheFingerprintSound Include="Sounds\Fsb5.cs;Sounds\WwiseBank.cs" />
     <CacheFingerprintMapCheck Include="Maps\MapValidate.Pieces.cs;Maps\MapModelPort.cs" />
     <CacheFingerprintCollision Include="Maps\CollisionPort.cs;Maps\CollisionHulls.cs;Havok\HavokRelArrays.cs;Havok\HavokCaches.cs;..\..\third_party\HKX2\**\*.cs;..\..\third_party\HKX2\HKX2.csproj"
@@ -122,6 +123,7 @@
       <_DsFpAnim Include="@(CacheFingerprintAnim)" Hash="$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#13;&#10;', '&#10;')), 'Sha256'))" />
       <_DsFpSound Include="@(CacheFingerprintSound)" Hash="$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#13;&#10;', '&#10;')), 'Sha256'))" />
       <_DsFpTexture Include="@(CacheFingerprintTexture)" Hash="$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#13;&#10;', '&#10;')), 'Sha256'))" />
+      <_DsFpAreaTextures Include="@(CacheFingerprintAreaTextures)" Hash="$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#13;&#10;', '&#10;')), 'Sha256'))" />
       <_DsFpMapCheck Include="@(CacheFingerprintMapCheck)" Hash="$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#13;&#10;', '&#10;')), 'Sha256'))" />
       <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
         <_Parameter1>CacheFingerprint.Anim</_Parameter1>
@@ -138,6 +140,10 @@
       <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
         <_Parameter1>CacheFingerprint.Texture</_Parameter1>
         <_Parameter2>@(_DsFpTexture->'%(Filename)%(Extension)=%(Hash)', ';')</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>CacheFingerprint.AreaTextures</_Parameter1>
+        <_Parameter2>@(_DsFpAreaTextures->'%(Filename)%(Extension)=%(Hash)', ';')</_Parameter2>
       </AssemblyAttribute>
       <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
         <_Parameter1>CacheFingerprint.MapCheck</_Parameter1>

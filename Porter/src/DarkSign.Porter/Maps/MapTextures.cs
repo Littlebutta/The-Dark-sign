@@ -111,6 +111,71 @@ public sealed class MapTextures
 
     public string Write(PorterContext ctx, GameArchives ds3, GameArchives er)
     {
+        var target = CommonBinder(_er.AreaFolder);
+        var bhdPath = ctx.ModPath(MapPorter.ModParts(target));
+        var bdtPath = ctx.ModPath(MapPorter.ModParts(target[..^3] + "bdt"));
+        // A full run (it deleted its outputs first) gets the area's binders from the build cache when an earlier build
+        // made them from the same inputs: linked into the mod folder, not read from DS3, re-encoded and written again
+        // (BuildCache.GetOrMakeFiles). A --only run adds to what an earlier run wrote, and Elden Ring's own binder (it has
+        // none today) is read first: those are made here as before.
+        if (er.Contains(target) || File.Exists(bhdPath) || File.Exists(bdtPath))
+            return WriteBinder(ctx, ds3, er, bhdPath, bdtPath);
+        return BuildCache.GetOrMakeFiles("area-textures", _er.AreaFolder, key => CacheKey(key, ds3), [bhdPath, bdtPath],
+            files => WriteBinder(ctx, ds3, er, files[0], files[1]));
+    }
+
+    /// <summary>
+    /// Feeds everything the area's binders are made from into a build cache key, except DS3's texture binders themselves
+    /// (gigabytes per area): those stand in as <see cref="GameArchives.Stamp"/>, and the code as the "AreaTextures"
+    /// fingerprint (this file, the sky fades, mip levels, texture coding, compression) and SoulsFormats' source.
+    /// </summary>
+    private void CacheKey(System.Security.Cryptography.IncrementalHash key, GameArchives ds3)
+    {
+        key.Add(BuildCache.CodeFingerprint("AreaTextures"));
+        key.Add(BuildCache.CodeFingerprint("AnimLibraries"));
+        key.Add(typeof(BCnEncoder.Encoder.BcEncoder).Assembly.FullName ?? "");
+        key.Add(ds3.Stamp);
+        key.Add(_er.ToString());
+        key.Add(DcxPack.KeyText(EntryCompression));
+        static string V(System.Numerics.Vector2 v) => FormattableString.Invariant($"{v.X:R},{v.Y:R}");
+        var paths = new Lazy<List<string>>(() => ds3.Entries.Select(e => e.Path).OfType<string>().ToList());
+        foreach (var (name, map) in _needed.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            key.Add(name);
+            key.Add(map.ToString());
+            key.Add(IsNormal(name) ? "normal" : "");
+            if (MapSkyFades.Recipes.TryGetValue(name, out var r))
+            {
+                key.Add($"{r.Kind}|{r.Albedo}|{V(r.AlbedoScale)}|{r.Mask1}|{V(r.Mask1Scale)}|{r.Mask2}|{V(r.Mask2Scale)}|{V(r.UvMin)}|{V(r.UvSpan)}");
+                key.Add(r.Fade);
+            }
+            // The DS3 character or object binder a texture would be borrowed from (Borrowed), when it names one.
+            if (name.Length > 1 && name[0] is 'c' or 'C' or 'o' or 'O' or 'm' or 'M')
+                foreach (var source in BorrowSources(name, ds3.Contains, paths.Value))
+                    key.Add(source);
+        }
+        foreach (var (map, names) in _byMap)
+        {
+            key.Add(map);
+            foreach (var n in names.Order(StringComparer.Ordinal))
+                key.Add(n);
+        }
+        lock (_provided)
+            foreach (var (name, t) in _provided.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            {
+                key.Add($"{name}|{t.Name}|{t.Format}|{t.Flags1}|{t.Type}|{t.Mipmaps}");
+                key.Add(t.Bytes);
+            }
+        // The flat textures every area binder holds (and the stand-in for a texture DS3 doesn't have).
+        key.Add($"{MapModelPort.BlackMetallic}|{MapModelPort.FlatNormal}|{MapModelPort.LightmapDark}|{MapModelPort.LightmapEdge}");
+        key.Add(ModelPort.BlackBc4Dds());
+        key.Add(ModelPort.FlatNormalDds());
+        key.Add(ModelPort.SolidDxt1(MapModelPort.LightmapDarkRgb565));
+        key.Add(ModelPort.SolidDxt1(0x8410));
+    }
+
+    private string WriteBinder(PorterContext ctx, GameArchives ds3, GameArchives er, string writeBhd, string writeBdt)
+    {
         // Every DS3 texture the models need, by name. A texture usually sits in its own map's area; DS3 map
         // textures are named after the area they come from (m40_00_...), so another area is tried by that prefix.
         // Only the textures this area needs (and the DS3 ones its sky layers are baked from) are kept from each DS3
@@ -265,8 +330,8 @@ public sealed class MapTextures
         decoded.Clear();
         borrowed.Clear();
         var bxf = BuildBinder(toWrite, EntryCompression, 0, 1, kept, release: true);
-        Directory.CreateDirectory(Path.GetDirectoryName(bhdPath)!);
-        bxf.Write(bhdPath, bdtPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(writeBhd)!);
+        bxf.Write(writeBhd, writeBdt);
         var summary = $"textures {area}: {added} DS3 textures, {texturesInAll} in all, in {target.TrimStart('/')}";
         if (borrowedCount > 0)
             summary += $"; {borrowedCount} borrowed from DS3 character or object binders";

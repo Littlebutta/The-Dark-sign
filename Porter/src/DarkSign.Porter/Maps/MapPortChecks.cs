@@ -525,6 +525,48 @@ public static partial class MapPortChecks
             [new string('0', 63) + "1"] = [],
             ["FF" + new string('7', 62)] = Enumerable.Range(0, 70_000).Select(i => (byte)i).ToArray(),
         };
+        // Whole output files from the build cache (GetOrMakeFiles, the area texture binders): made once, then linked with
+        // the step's report; a file changed through the mod folder's copy (one file with the entry's) is never read back,
+        // and a group keeps only its newest entry.
+        var filesDir = Path.Combine(Path.GetTempPath(), $"darksign-cache-files-{Environment.ProcessId}");
+        try
+        {
+            var cacheDir = Path.Combine(filesDir, "cache");
+            var outA = Path.Combine(filesDir, "mod", "a.bin");
+            var outB = Path.Combine(filesDir, "mod", "b.bin");
+            var bigB = Enumerable.Range(0, 100_000).Select(i => (byte)i).ToArray();
+            int makes = 0;
+            string Make(IReadOnlyList<string> files)
+            {
+                makes++;
+                File.WriteAllBytes(files[0], [1, 2, 3]);
+                File.WriteAllBytes(files[1], bigB);
+                return "made\n  second line";
+            }
+            string Run(string hex)
+            {
+                foreach (var f in new[] { outA, outB })
+                    if (File.Exists(f))
+                        File.Delete(f);
+                return BuildCache.GetOrMakeFilesAt(cacheDir, "files-check", "m45", hex, [outA, outB], Make);
+            }
+            bool Outputs() => File.ReadAllBytes(outA).SequenceEqual(new byte[] { 1, 2, 3 }) && File.ReadAllBytes(outB).SequenceEqual(bigB);
+            var first = Run("AA");
+            var second = Run("AA");
+            Expect(makes == 1 && first == "made\n  second line" && second == first && Outputs(),
+                "build cache files: made once, then read back with the step's report");
+            File.WriteAllBytes(outA, [9, 9, 9]);
+            var third = Run("AA");
+            Expect(third == first && Outputs() && File.ReadAllBytes(Path.Combine(cacheDir, "files-check", "m45-AA", "a.bin")).SequenceEqual(new byte[] { 1, 2, 3 }),
+                "build cache files: a file written through the mod folder's link is made again, never read back");
+            Run("BB");
+            Expect(Directory.GetDirectories(Path.Combine(cacheDir, "files-check"), "m45-*").Select(Path.GetFileName).SequenceEqual(["m45-BB"]) && Outputs(),
+                "build cache files: a group keeps only its newest entry");
+        }
+        finally
+        {
+            try { Directory.Delete(filesDir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
         var bundleFile = BuildCache.Bundle.Pack(bundleEntries);
         var bundleBack = BuildCache.Bundle.Unpack(bundleFile);
         Expect(bundleBack is not null && bundleBack.Count == 3 && bundleEntries.All(e => bundleBack.TryGetValue(e.Key, out var v) && v.SequenceEqual(e.Value)),
