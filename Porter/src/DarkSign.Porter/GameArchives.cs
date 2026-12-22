@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using Microsoft.Win32.SafeHandles;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Engines;
 using Org.BouncyCastle.OpenSsl;
@@ -15,7 +17,7 @@ public sealed record ArchiveEntry(string Archive, string? Path, ulong Hash, BHD5
 public sealed class GameArchives : IDisposable
 {
     private readonly Dictionary<ulong, ArchiveEntry> _byHash = [];
-    private readonly Dictionary<string, FileStream> _bdts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, SafeFileHandle> _bdts = new(StringComparer.OrdinalIgnoreCase);
 
     public PorterGame Game { get; }
     public string GameDir { get; }
@@ -71,25 +73,68 @@ public sealed class GameArchives : IDisposable
         return ReadRaw(entry);
     }
 
-    // Reads (seek + read + AES decryption with SoulsFormats' shared AES object) happen one at a time; decompressing
-    // and parsing what was read, the slow part, runs in parallel on the callers' threads.
-    private static readonly object ReadLock = new();
+    // Each .bdt is opened once, read-only. Up to 1.0.1074 every read (seek, read and AES decryption with
+    // SoulsFormats' shared AES object, BHD5.FileHeader.ReadFile) took one lock for all archives: in a warm port-maps
+    // run threads waited 406 s for it in all (its holders 196 s), most of it while the maps' 16 threads read their
+    // pieces. Reads are now positional (RandomAccess), so they need no shared file position, and each decrypts with
+    // its own AES object: nothing but opening a .bdt is shared.
+    private static readonly object OpenLock = new();
 
     /// <remarks>Safe to call from several threads.</remarks>
     public byte[] ReadRaw(ArchiveEntry entry)
     {
-        byte[] bytes;
-        lock (ReadLock)
+        SafeFileHandle? bdt;
+        lock (OpenLock)
         {
-            if (!_bdts.TryGetValue(entry.Archive, out var bdt))
+            if (!_bdts.TryGetValue(entry.Archive, out bdt))
             {
-                bdt = File.OpenRead(System.IO.Path.Combine(GameDir, entry.Archive + ".bdt"));
+                bdt = File.OpenHandle(System.IO.Path.Combine(GameDir, entry.Archive + ".bdt"), FileMode.Open, FileAccess.Read,
+                    FileShare.Read, FileOptions.RandomAccess);
                 _bdts[entry.Archive] = bdt;
             }
-            bytes = entry.Header.ReadFile(bdt);
         }
+        var bytes = ReadEntry(bdt, entry.Header);
         var size = entry.Header.UnpaddedFileSize;
         return size > 0 && size < bytes.Length ? bytes[..(int)size] : bytes;
+    }
+
+    /// <summary>
+    /// What BHD5.FileHeader.ReadFile reads (the padded size from the file's offset, decrypted), from any thread: a
+    /// positional read, and an AES object of its own (<see cref="Decrypt"/>).
+    /// </summary>
+    internal static byte[] ReadEntry(SafeFileHandle bdt, BHD5.FileHeader header)
+    {
+        var bytes = new byte[header.PaddedFileSize];
+        // A short read at the end of the .bdt leaves zeros, as ReadFile's single FileStream read does.
+        for (int done = 0; done < bytes.Length;)
+        {
+            int n = RandomAccess.Read(bdt, bytes.AsSpan(done), header.FileOffset + done);
+            if (n <= 0)
+                break;
+            done += n;
+        }
+        if (header.AESKey is { } key)
+            Decrypt(key, bytes);
+        return bytes;
+    }
+
+    /// <summary>
+    /// BHD5.AESKey.Decrypt with an AES object of the caller's own (that one shares a static object between threads):
+    /// AES-128 in ECB mode without padding over each encrypted range, in place.
+    /// </summary>
+    internal static void Decrypt(BHD5.AESKey key, byte[] bytes)
+    {
+        using var aes = Aes.Create();
+        aes.Mode = CipherMode.ECB;
+        aes.Padding = PaddingMode.None;
+        aes.KeySize = 128;
+        using var decryptor = aes.CreateDecryptor(key.Key, new byte[16]);
+        foreach (var range in key.Ranges.Where(r => r.StartOffset != -1 && r.EndOffset != -1 && r.StartOffset != r.EndOffset))
+        {
+            int start = (int)range.StartOffset;
+            int count = (int)(range.EndOffset - range.StartOffset);
+            decryptor.TransformBlock(bytes, start, count, bytes, start);
+        }
     }
 
     /// <summary>The file's bytes with any DCX compression removed.</summary>
@@ -118,7 +163,7 @@ public sealed class GameArchives : IDisposable
 
     public void Dispose()
     {
-        lock (ReadLock)
+        lock (OpenLock)
         {
             foreach (var s in _bdts.Values)
                 s.Dispose();

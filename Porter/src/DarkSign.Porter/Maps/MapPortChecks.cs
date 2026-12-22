@@ -536,6 +536,7 @@ public static partial class MapPortChecks
         var packedFile = new byte[] { 0x44, 0x43, 0x58, 0, 1, 2, 3 };
         var back = MapCollisions.UnpackResult(MapCollisions.PackResult(packedFile, 123456, 9_876_543_210));
         Expect(back.Packed.SequenceEqual(packedFile) && back.Triangles == 123456 && back.Written == 9_876_543_210, "collision cache entry round trip");
+        ArchiveReads();
         Expect(DcxPack.KeyText(new DCX.DcxKrakCompressionInfo(6)) != DcxPack.KeyText(new DCX.DcxKrakCompressionInfo(9))
                && DcxPack.KeyText(new DCX.DcxKrakCompressionInfo(6)) != DcxPack.KeyText(new DCX.DcxZstdCompressionInfo(6)), "compression key text tells levels and types apart");
         Expect(MapPorter.ModelNumber("h000100") == "000100" && MapPorter.ModelNumber("m000100") == "000100", "msb model number");
@@ -550,6 +551,58 @@ public static partial class MapPortChecks
         Expect(Sources("m30_00_o309100_roof_section_01_a") == "/obj/o309100.objbnd.dcx", "an area-prefixed object texture");
         Expect(Sources("m45_00_wall_a") == "" && Sources("SYSTEX_DummyNormal") == "", "map and system textures borrow nothing");
         Expect(MapPorter.ModParts("/map/m45/x.tpfbhd").SequenceEqual(["map", "m45", "x.tpfbhd"]), "mod parts");
+    }
+
+    /// <summary>
+    /// The archive reader's lock-free read of one file (GameArchives.ReadEntry) gives what SoulsFormats' own
+    /// BHD5.FileHeader.ReadFile gives: the same bytes at the same offset, the same encrypted ranges decrypted, a file
+    /// that runs past the end of the .bdt zero-filled; and reads from many threads at once all come back right.
+    /// </summary>
+    private static void ArchiveReads()
+    {
+        var random = new Random(1074);
+        var plain = new byte[300_000];
+        random.NextBytes(plain);
+        var key = new BHD5.AESKey { Key = new byte[16] };
+        random.NextBytes(key.Key);
+        key.Ranges = [new(0x100, 0x500), new(-1, -1), new(0x2000, 0x2000), new(0x8000, 0x10000)];
+        // The .bdt: the file at offset 0x3000, its encrypted ranges encrypted as the game's are (AES-128 ECB, no padding).
+        var stored = (byte[])plain.Clone();
+        using (var aes = System.Security.Cryptography.Aes.Create())
+        {
+            aes.Key = key.Key;
+            foreach (var r in key.Ranges.Where(r => r.StartOffset >= 0 && r.EndOffset > r.StartOffset))
+                aes.EncryptEcb(plain.AsSpan((int)r.StartOffset, (int)(r.EndOffset - r.StartOffset)), System.Security.Cryptography.PaddingMode.None)
+                    .CopyTo(stored, (int)r.StartOffset);
+        }
+        var path = Path.Combine(Path.GetTempPath(), $"darksign-archive-check-{Environment.ProcessId}.bdt");
+        try
+        {
+            File.WriteAllBytes(path, [.. new byte[0x3000], .. stored]);
+            var headers = new[]
+            {
+                new BHD5.FileHeader { FileOffset = 0x3000, PaddedFileSize = stored.Length, AESKey = key },
+                new BHD5.FileHeader { FileOffset = 0x3000 + 0x100, PaddedFileSize = 0x900 },
+                new BHD5.FileHeader { FileOffset = 0x3000 + stored.Length - 100, PaddedFileSize = 400 },
+            };
+            using var stream = File.OpenRead(path);
+            var expected = headers.Select(h => h.ReadFile(stream)).ToArray();
+            Expect(expected[0].SequenceEqual(plain), "archive check: SoulsFormats decrypts the test file back to its plain bytes");
+            using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
+            for (int i = 0; i < headers.Length; i++)
+                Expect(GameArchives.ReadEntry(handle, headers[i]).SequenceEqual(expected[i]), $"archive read {i}: the same bytes as BHD5.FileHeader.ReadFile");
+            var wrong = 0;
+            Parallel.For(0, 64, new ParallelOptions { MaxDegreeOfParallelism = 16 }, i =>
+            {
+                if (!GameArchives.ReadEntry(handle, headers[i % headers.Length]).SequenceEqual(expected[i % headers.Length]))
+                    Interlocked.Increment(ref wrong);
+            });
+            Expect(wrong == 0, $"archive reads from 16 threads at once: {wrong} of 64 wrong");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     private static FLVER2 SyntheticFlver(int version, string mtd, params (string Param, string Path)[] textures)

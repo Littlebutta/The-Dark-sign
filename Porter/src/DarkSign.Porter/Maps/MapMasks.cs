@@ -32,8 +32,22 @@ public sealed class MapMasks
     public static MapMasks For(GameArchives ds3) => PerGame.GetValue(ds3, g => new MapMasks(g));
 
     private readonly GameArchives _ds3;
+    // Every texture of each area read so far, as stored (6.6 GB for the whole port): a mask is found by its name alone.
     private readonly Dictionary<string, Dictionary<string, BinderFile>> _areas = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, Lazy<Mask?>> _masks = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Lets go of what has been read (the maps are converted; up to 1.0.1074 it was held to the end of port-maps):
+    /// a later <see cref="Find(string)"/> reads it again.
+    /// </summary>
+    public static void Release(GameArchives ds3)
+    {
+        if (!PerGame.TryGetValue(ds3, out var masks))
+            return;
+        lock (masks._areas)
+            masks._areas.Clear();
+        masks._masks.Clear();
+    }
 
     private MapMasks(GameArchives ds3) => _ds3 = ds3;
 
