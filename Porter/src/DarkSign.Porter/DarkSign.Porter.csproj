@@ -62,7 +62,10 @@
        it runs, as one digest). -->
   <ItemGroup>
     <CacheFingerprintAnim Include="Havok\**\*.cs;..\..\third_party\SoulsAssetPipeline-HKX\*.cs" />
-    <CacheFingerprintTexture Include="Maps\MapTextures.cs;WeaponTextures.cs" />
+    <!-- The texture encoder alone (WeaponTextures.Encode is keyed by the pixels it is given). Up to 1.0.1078 this also
+         held Maps\MapTextures.cs, which only decides what pixels to encode: each edit to it re-encoded every cached
+         texture of the next build once (about 20 minutes on the 12-22 test PC). -->
+    <CacheFingerprintTexture Include="WeaponTextures.cs" />
     <CacheFingerprintAreaTextures Include="Maps\MapTextures.cs;Maps\MapSkyFades.cs;Maps\DdsMips.cs;WeaponTextures.cs;DcxPack.cs" />
     <CacheFingerprintSound Include="Sounds\Fsb5.cs;Sounds\WwiseBank.cs" />
     <CacheFingerprintMapCheck Include="Maps\MapValidate.Pieces.cs;Maps\MapModelPort.cs" />
