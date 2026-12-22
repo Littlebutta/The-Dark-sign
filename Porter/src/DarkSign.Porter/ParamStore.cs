@@ -74,10 +74,8 @@ public sealed class ParamStore
                 _deferredPath = null;
                 return 0;
             }
-            var bnd = BND4.Read(kept.Value.Bnd);
-            bnd.Compression = kept.Value.Compression;
             // Kept until written: a write that fails leaves it for the next flush (port-maps tries again at its end).
-            RegulationDecryptor.EncryptERRegulation(path, bnd);
+            WriteErRegulation(path, kept.Value.Bnd, kept.Value.Compression);
             _deferredPath = null;
             _deferred = null;
             return 1;
@@ -175,7 +173,42 @@ public sealed class ParamStore
         if (_game == PorterGame.DarkSouls3)
             RegulationDecryptor.EncryptDS3Regulation(path, Regulation);
         else
-            RegulationDecryptor.EncryptERRegulation(path, Regulation);
+            WriteErRegulation(path, Regulation.Write(new DCX.NoCompressionInfo()), Regulation.Compression);
+    }
+
+    // SoulsFormats' own regulation encryption (AES with the game's key), without its compression: the regulation's DCX
+    // comes from DcxPack (zstd at a faster level, the header unchanged, the build cache). Null if SoulsFormats renames
+    // it; the regulation is then written by EncryptERRegulation as before.
+    private static readonly Func<byte[], byte[]>? EncryptEr = MakeEncryptEr();
+
+    /// <summary>False when SoulsFormats' encryption wasn't found and every regulation save compresses at level 21.</summary>
+    internal static bool FastRegulationWrites => EncryptEr is not null;
+
+    private static Func<byte[], byte[]>? MakeEncryptEr()
+    {
+        var method = typeof(RegulationDecryptor).GetMethod("EncryptByteArray",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static, [typeof(RegulationDecryptor.RegulationKey), typeof(byte[])]);
+        return method is null || method.ReturnType != typeof(byte[]) ? null
+            : bytes => (byte[])method.Invoke(null, [RegulationDecryptor.RegulationKey.EldenRing, bytes])!;
+    }
+
+    /// <summary>
+    /// Writes an Elden Ring regulation the game reads (what <see cref="RegulationDecryptor.EncryptERRegulation"/> writes):
+    /// <paramref name="bnd"/> is the regulation binder uncompressed, compressed here with <see cref="DcxPack"/> at the
+    /// declared <paramref name="compression"/> (the game's zstd level 21 took 21 s on one core each save).
+    /// </summary>
+    internal static void WriteErRegulation(string path, byte[] bnd, DCX.CompressionInfo compression)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        if (EncryptEr is { } encrypt)
+        {
+            // An uncompressed regulation (no DCX) is encrypted as it is, as SoulsFormats writes one.
+            File.WriteAllBytes(path, encrypt(compression is null or DCX.NoCompressionInfo ? bnd : DcxPack.Compress(bnd, compression)));
+            return;
+        }
+        var binder = BND4.Read(bnd);
+        binder.Compression = compression;
+        RegulationDecryptor.EncryptERRegulation(path, binder);
     }
 
     /// <summary>Adds a filler field after each run of bitfields that leaves bits of its unit unnamed; returns the bit count.</summary>

@@ -34,6 +34,7 @@ public static class MapSelfTest
         Check("collision: template settings from an Elden Ring file are applied", CollisionTemplate);
         Check("collision: after WarmUp, converting files on every core adds no HKLib cache entries", CollisionWarmUp);
         Check("regulation: deferred saves stay in memory, load the last save, and are written once", RegulationDeferredWrites);
+        Check("regulation: written with zstd at the build's level, the header declaring the game's, read back the same", RegulationFastZstd);
         foreach (var (name, test) in MapPortChecks.All().Concat(MapPortChecks.EventChecks()).Concat(MapPortChecks.EnemyChecks()).Concat(MapPortChecks.BossChecks()).Concat(MapPortChecks.WaveRosterChecks()).Concat(MapPortChecks.CutsceneChecks()))
             Check(name, test);
 
@@ -102,6 +103,45 @@ public static class MapSelfTest
             Directory.Delete(dir, true);
         }
     }
+    /// <summary>ParamStore.WriteErRegulation: the regulation's zstd at DcxPack.ZstdLevel (the game's level 21 took 21 s a
+    /// save), the DCX header still declaring 21, and SoulsFormats reads back what its own writer would have written.</summary>
+    private static void RegulationFastZstd()
+    {
+        if (!ParamStore.FastRegulationWrites)
+            throw new Exception("SoulsFormats' RegulationDecryptor.EncryptByteArray wasn't found: every regulation save is back to zstd level 21");
+        var dir = Path.Combine(Path.GetTempPath(), $"darksign-regzstd-{Environment.ProcessId}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var payload = new byte[300_000];
+            var random = new Random(1);
+            for (int i = 0; i < payload.Length; i++)
+                payload[i] = (byte)(random.Next(16) + i / 1000);
+            var bnd = new BND4();
+            bnd.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 0, @"N:\GR\data\Param\param\GameParam\TestParam.param", payload));
+            var game = new DCX.DcxZstdCompressionInfo(21);
+            var fast = Path.Combine(dir, "regulation.bin");
+            ParamStore.WriteErRegulation(fast, bnd.Write(new DCX.NoCompressionInfo()), game);
+            var slow = Path.Combine(dir, "slow.bin");
+            bnd.Compression = game;
+            SoulsFormats.Cryptography.RegulationDecryptor.EncryptERRegulation(slow, bnd);
+            var read = SoulsFormats.Cryptography.RegulationDecryptor.DecryptERRegulation(fast);
+            var expected = SoulsFormats.Cryptography.RegulationDecryptor.DecryptERRegulation(slow);
+            if (read.Files.Count != 1 || !read.Files[0].Bytes.ToArray().SequenceEqual(payload) || read.Files[0].Name != expected.Files[0].Name || read.Files[0].ID != expected.Files[0].ID)
+                throw new Exception("the regulation read back differs from the one SoulsFormats writes");
+            if (read.Compression is not DCX.DcxZstdCompressionInfo { CompressionLevel: 21 })
+                throw new Exception($"the header declares {read.Compression}, not zstd level 21");
+            // A level at or under the build's is kept as asked.
+            var low = DcxPack.Compress(payload, new DCX.DcxZstdCompressionInfo(3));
+            if (!DCX.Decompress(low, out var lowInfo).AsSpan().SequenceEqual(payload) || lowInfo is not DCX.DcxZstdCompressionInfo { CompressionLevel: 3 })
+                throw new Exception($"zstd level 3 came back as {lowInfo}");
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
     private static void CollisionRoundTrip(bool xml)
     {
         var ds3 = SyntheticDs3Collision();
