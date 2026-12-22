@@ -517,6 +517,13 @@ public static partial class MapPortChecks
     private static void Names()
     {
         Expect(MapCollisions.ModelNumberOf("h40_00_00_00_000100.hkx.dcx") == "000100", "collision model number");
+        // A converted collision file kept in the build cache comes back as it was put in; the compression it was
+        // packed with is part of its key.
+        var packedFile = new byte[] { 0x44, 0x43, 0x58, 0, 1, 2, 3 };
+        var back = MapCollisions.UnpackResult(MapCollisions.PackResult(packedFile, 123456, 9_876_543_210));
+        Expect(back.Packed.SequenceEqual(packedFile) && back.Triangles == 123456 && back.Written == 9_876_543_210, "collision cache entry round trip");
+        Expect(DcxPack.KeyText(new DCX.DcxKrakCompressionInfo(6)) != DcxPack.KeyText(new DCX.DcxKrakCompressionInfo(9))
+               && DcxPack.KeyText(new DCX.DcxKrakCompressionInfo(6)) != DcxPack.KeyText(new DCX.DcxZstdCompressionInfo(6)), "compression key text tells levels and types apart");
         Expect(MapPorter.ModelNumber("h000100") == "000100" && MapPorter.ModelNumber("m000100") == "000100", "msb model number");
         Expect(MapTextures.TextureNameOf(@"N:\x\m40_00_wall_a.tpf.dcx") == "m40_00_wall_a", "texture name");
         // Textures borrowed from a character or an object: looked up in that character's or object's binders.

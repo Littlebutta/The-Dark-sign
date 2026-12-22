@@ -68,4 +68,16 @@ public static class DcxPack
                 return DCX.Compress(data, compression);
         }
     }
+
+    /// <summary>
+    /// What <see cref="Compress"/> does with <paramref name="compression"/>, as text for a build cache key: the bytes it
+    /// writes depend on nothing else (for a step that keeps already compressed files in the cache).
+    /// </summary>
+    public static string KeyText(DCX.CompressionInfo compression) => compression switch
+    {
+        DCX.DcxKrakCompressionInfo krak => $"krak|{krak.CompressionLevel}|{Math.Min(krak.CompressionLevel, KrakenLevel)}|{(int)krak.OodleCompressorType}",
+        DCX.DcxDfltCompressionInfo dflt => $"dflt|{dflt.Unk04}|{dflt.Unk10}|{dflt.Unk14}|{dflt.Unk30}|{dflt.Unk38}",
+        DCX.DcxZstdCompressionInfo zstd => $"zstd|{zstd.CompressionLevel}",
+        _ => compression.GetType().FullName ?? "?",
+    };
 }
