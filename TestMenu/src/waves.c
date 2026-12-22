@@ -744,6 +744,17 @@ void dks_waves_end(void)
                   : "Run ended after wave %d (best %d). The arena's boss stays beaten until its F1 boss warp is used.", g_wave, g_best);
 }
 
+/* A wave may pick this one. A DS3 boss only with its own fight (darksign_boss_spawns.tsv): that brings its bar, partners
+   and later stages. The spawn list also holds characters that are only a part of another boss's fight (Nameless King,
+   King of the Storm's second stage; Father Ariandel, Friede's partner): picked alone they came out with no bar and
+   no fight (seen in game 2026-12-22, wave 1 Nameless King). They still appear in waves inside their own fights. */
+static int wave_pickable(const DksSpawnable *s)
+{
+    if (!dks_wave_spawnable(s, g_pool) || dks_spawn_crashed(s->chr))
+        return 0;
+    return !s->boss || strcmp(s->game, "DS3") || dks_fight_for(s->chr, s->npc_param) != NULL;
+}
+
 static void plan_wave(void)
 {
     const DksSpawnable *list;
@@ -753,7 +764,7 @@ static void plan_wave(void)
     g_boss_wave = bosses > 0;
     int ok_normal = 0, ok_boss = 0;
     for (int i = 0; i < n; i++)
-        if (dks_wave_spawnable(&list[i], g_pool) && !dks_spawn_crashed(list[i].chr)) {
+        if (wave_pickable(&list[i])) {
             if (list[i].boss)
                 ok_boss++;
             else
@@ -765,7 +776,7 @@ static void plan_wave(void)
         for (int k = 0; k < want && have && g_picks_len < MAX_PICKS; k++) {
             int pick = dks_rng_below(&g_rng, have);
             for (int i = 0; i < n; i++)
-                if (dks_wave_spawnable(&list[i], g_pool) && !dks_spawn_crashed(list[i].chr) && (list[i].boss != 0) == (pass != 0) &&
+                if (wave_pickable(&list[i]) && (list[i].boss != 0) == (pass != 0) &&
                     pick-- == 0) {
                     g_picks[g_picks_len++] = list[i];
                     break;
