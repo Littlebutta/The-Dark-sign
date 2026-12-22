@@ -57,6 +57,14 @@ public static class MapCollisions
         var templateFile = host.Files.FirstOrDefault(f => f.Name.EndsWith(".hkx.dcx", StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidDataException($"{hostPath} holds no .hkx.dcx");
         var hostHkx = DCX.Decompress(templateFile.Bytes, out var compression);
+        // What every file's conversion here depends on besides its own bytes (see ConvertFile).
+        string inputs;
+        using (var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256))
+        {
+            hash.Add(hostHkx);
+            hash.Add(compendium ?? []);
+            inputs = $"template {Convert.ToHexString(hash.GetHashAndReset())}|{(compendium is null ? "no compendium" : "compendium")}|{DcxPack.KeyText(compression)}";
+        }
 
         ErCollisionTemplate? template = null;
         var templateNote = "";
@@ -105,10 +113,8 @@ public static class MapCollisions
         {
             try
             {
-                var raw = DCX.Decompress(files[i].Bytes);
-                using var _ = budget.Take(raw.LongLength * BinaryBytesPerDs3Byte);
-                var result = CollisionPort.Convert(raw, template, xml: false, keepSimdTree: false);
-                results[i] = (DcxPack.Compress(result.Bytes, compression), result.Triangles, null, result.Bytes.LongLength);
+                var file = ConvertFile(files[i].Bytes, template, inputs, compression, budget);
+                results[i] = (file.Packed, file.Triangles, null, file.Written);
             }
             catch (EmptyCollisionException ex)
             {
@@ -136,10 +142,8 @@ public static class MapCollisions
                     return;
                 try
                 {
-                    var raw = DCX.Decompress(otherFile.Bytes);
-                    using var _ = budget.Take(raw.LongLength * BinaryBytesPerDs3Byte);
-                    var result = CollisionPort.Convert(raw, template, xml: false, keepSimdTree: false);
-                    results[i] = (DcxPack.Compress(result.Bytes, compression), result.Triangles, null, result.Bytes.LongLength);
+                    var file = ConvertFile(otherFile.Bytes, template, inputs, compression, budget);
+                    results[i] = (file.Packed, file.Triangles, null, file.Written);
                     borrowed[i] = true;
                     empty[i] = false;
                 }
@@ -192,6 +196,53 @@ public static class MapCollisions
         if (failed.Count > 0)
             summary += $"; {failed.Count} failed: {string.Join("; ", failed.Take(5))}{(failed.Count > 5 ? "; ..." : "")}";
         return new Result(summary, ported, emptyModels, failed.Count, borrowedModels);
+    }
+
+    /// <summary>
+    /// One DS3 collision file (as stored, DCX) converted (<see cref="CollisionPort.Convert(byte[], ErCollisionTemplate?, bool, bool)"/>)
+    /// and packed for Elden Ring, with its triangle count and unpacked size. Converting is nearly all of a map's
+    /// collision time, and it runs while the map holds the shared turn, so every map after it waits (MapTurns). A file
+    /// gives the same result for the same inputs, so the result is kept in the build cache under the DS3 file's bytes,
+    /// <paramref name="inputs"/> (the host template, its compendium, the compression) and the code that converts it
+    /// ("Collision": CollisionPort, CollisionHulls, the HKLib hooks, Smithbox's HKX2 reader; "AnimLibraries": HKLib
+    /// and SoulsFormats). An empty DS3 file throws <see cref="EmptyCollisionException"/> every time (nothing is kept).
+    /// </summary>
+    internal static (byte[] Packed, int Triangles, long Written) ConvertFile(byte[] ds3File, ErCollisionTemplate? template, string inputs,
+        DCX.CompressionInfo compression, MemoryBudget budget)
+    {
+        byte[] Make()
+        {
+            var raw = DCX.Decompress(ds3File);
+            using var _ = budget.Take(raw.LongLength * BinaryBytesPerDs3Byte);
+            var result = CollisionPort.Convert(raw, template, xml: false, keepSimdTree: false);
+            return PackResult(DcxPack.Compress(result.Bytes, compression), result.Triangles, result.Bytes.LongLength);
+        }
+        var packed = BuildCache.GetOrAdd("collision", key =>
+        {
+            key.Add(BuildCache.CodeFingerprint("Collision"));
+            key.Add(BuildCache.CodeFingerprint("AnimLibraries"));
+            key.Add(inputs);
+            key.Add("binary tagfile, no SIMD tree");
+            key.Add(ds3File);
+        }, Make);
+        return UnpackResult(packed);
+    }
+
+    // A converted file in the cache: triangles (4 bytes), unpacked size (8 bytes), then the packed file.
+    internal static byte[] PackResult(byte[] packed, int triangles, long written)
+    {
+        var bytes = new byte[12 + packed.Length];
+        BitConverter.TryWriteBytes(bytes.AsSpan(0, 4), triangles);
+        BitConverter.TryWriteBytes(bytes.AsSpan(4, 8), written);
+        packed.CopyTo(bytes, 12);
+        return bytes;
+    }
+
+    internal static (byte[] Packed, int Triangles, long Written) UnpackResult(byte[] bytes)
+    {
+        if (bytes.Length < 12)
+            throw new InvalidDataException("collision cache entry cut short");
+        return (bytes[12..], BitConverter.ToInt32(bytes, 0), BitConverter.ToInt64(bytes, 4));
     }
 
     // "h40_00_00_00_000100.hkx.dcx" -> "000100"
