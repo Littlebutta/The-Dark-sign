@@ -75,18 +75,27 @@ public static class BuildCache
     /// </summary>
     public static byte[] GetOrAdd(string kind, Action<IncrementalHash> key, Func<byte[]> make)
     {
+        if (_dir is null)
+            return make();
+        return GetOrAddAt(kind, KeyHex(kind, key), make);
+    }
+
+    // The entry's name: the SHA-256 of its kind and of everything the key feeds in.
+    private static string KeyHex(string kind, Action<IncrementalHash> key)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(Encoding.UTF8.GetBytes(kind + "\0"));
+        key(hash);
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    private static byte[] GetOrAddAt(string kind, string hex, Func<byte[]> make)
+    {
         var dir = _dir;
         if (dir is null)
             return make();
         var counter = Counters.GetOrAdd(kind, _ => new Counter());
-        string path;
-        using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
-        {
-            hash.AppendData(Encoding.UTF8.GetBytes(kind + "\0"));
-            key(hash);
-            var hex = Convert.ToHexString(hash.GetHashAndReset());
-            path = Path.Combine(dir, kind, hex[..2], hex + ".bin");
-        }
+        var path = Path.Combine(dir, kind, hex[..2], hex + ".bin");
         if (TryRead(path) is { } cached)
         {
             Interlocked.Increment(ref counter.Hits);
@@ -159,6 +168,141 @@ public static class BuildCache
             if (temp is not null)
                 try { File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Small entries one step looks up together, kept as one file (Work\cache\build\bundle\NAME.bin) besides their
+    /// own files: the enemy port reads about 290 animations and 100 template checks per character, and 62,000 files
+    /// opened one by one cost far more than their 1.7 GB. A file not read since the last build waits for the disk and
+    /// for the virus scanner on every open (about 3.5 ms on the build PC, 2026-12-22): cold, those reads were most of
+    /// the enemy port's 230 s, warm the same port took 70 s.
+    /// <para>
+    /// An entry is found by the same key as <see cref="GetOrAdd"/> gives it, so a bundle only changes where an entry is
+    /// read from: never what it holds. One not in the bundle is looked up (or made) as its own file and added. Saved
+    /// once the step is done (<see cref="Save"/>), the bundle then holds exactly the entries this run used, so entries
+    /// the step no longer asks for leave it, and the entries' own files, no longer read, go after <see cref="KeepDays"/>.
+    /// A bundle is meant for one thread at a time (one character).
+    /// </para>
+    /// </summary>
+    public sealed class Bundle
+    {
+        // The largest bundle written: past it the entries are only kept as their own files.
+        private const long MaxBytes = 1L << 30;
+
+        private readonly string? _path;
+        private readonly Dictionary<string, byte[]> _loaded;
+        private readonly Dictionary<string, byte[]> _used = new(StringComparer.Ordinal);
+        private readonly object _gate = new();
+
+        private Bundle(string? path, Dictionary<string, byte[]> loaded)
+        {
+            _path = path;
+            _loaded = loaded;
+        }
+
+        /// <summary>Reads the bundle called <paramref name="name"/> (letters, digits, '-' and '_'), or starts an empty one.</summary>
+        public static Bundle Open(string name)
+        {
+            if (_dir is null)
+                return new Bundle(null, new Dictionary<string, byte[]>(StringComparer.Ordinal));
+            if (name.Length == 0 || name.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_')))
+                throw new ArgumentException($"bundle name \"{name}\": letters, digits, '-' and '_' only", nameof(name));
+            var path = Path.Combine(_dir, "bundle", name + ".bin");
+            var counter = Counters.GetOrAdd("bundle", _ => new Counter());
+            var loaded = TryRead(path) is { } file && Unpack(file) is { } entries ? entries : null;
+            if (loaded is not null)
+            {
+                Interlocked.Increment(ref counter.Hits);
+                Interlocked.Add(ref counter.HitBytes, loaded.Values.Sum(v => (long)v.Length));
+            }
+            return new Bundle(path, loaded ?? new Dictionary<string, byte[]>(StringComparer.Ordinal));
+        }
+
+        /// <summary><see cref="BuildCache.GetOrAdd"/>, read from the bundle when it holds the entry.</summary>
+        public byte[] GetOrAdd(string kind, Action<IncrementalHash> key, Func<byte[]> make)
+        {
+            if (_path is null)
+                return BuildCache.GetOrAdd(kind, key, make);
+            var hex = KeyHex(kind, key);
+            byte[]? found;
+            lock (_gate)
+                found = _used.TryGetValue(hex, out var seen) ? seen : _loaded.GetValueOrDefault(hex);
+            if (found is not null)
+            {
+                var counter = Counters.GetOrAdd(kind, _ => new Counter());
+                Interlocked.Increment(ref counter.Hits);
+                Interlocked.Add(ref counter.HitBytes, found.Length);
+            }
+            var value = found ?? GetOrAddAt(kind, hex, make);
+            lock (_gate)
+                _used[hex] = value;
+            return value;
+        }
+
+        /// <summary>Writes the bundle with the entries used since it was opened, unless it already holds exactly those.</summary>
+        public void Save()
+        {
+            if (_path is null)
+                return;
+            byte[] packed;
+            lock (_gate)
+            {
+                if (_used.Count == _loaded.Count && _used.Keys.All(_loaded.ContainsKey))
+                    return;
+                if (_used.Values.Sum(v => (long)v.Length + 40) > MaxBytes)
+                    return;
+                packed = Pack(_used);
+            }
+            var counter = Counters.GetOrAdd("bundle", _ => new Counter());
+            Interlocked.Increment(ref counter.Made);
+            Interlocked.Add(ref counter.MadeBytes, packed.Length);
+            if (!TryWrite(_path, packed))
+                Interlocked.Increment(ref counter.Failed);
+        }
+
+        // Version 1: the entry count, then each entry's 32-byte key, length and bytes, in key order.
+        internal static byte[] Pack(IReadOnlyDictionary<string, byte[]> entries)
+        {
+            using var stream = new MemoryStream();
+            using var writer = new BinaryWriter(stream);
+            writer.Write((byte)1);
+            writer.Write(entries.Count);
+            foreach (var (hex, value) in entries.OrderBy(e => e.Key, StringComparer.Ordinal))
+            {
+                writer.Write(Convert.FromHexString(hex));
+                writer.Write(value.Length);
+                writer.Write(value);
+            }
+            writer.Flush();
+            return stream.ToArray();
+        }
+
+        // Null when the file is not a version 1 bundle or is cut short: the step then reads its entries one by one.
+        internal static Dictionary<string, byte[]>? Unpack(byte[] file)
+        {
+            try
+            {
+                using var reader = new BinaryReader(new MemoryStream(file));
+                if (reader.ReadByte() != 1)
+                    return null;
+                int count = reader.ReadInt32();
+                var entries = new Dictionary<string, byte[]>(count, StringComparer.Ordinal);
+                for (int i = 0; i < count; i++)
+                {
+                    var hex = Convert.ToHexString(reader.ReadBytes(32));
+                    int length = reader.ReadInt32();
+                    var value = reader.ReadBytes(length);
+                    if (hex.Length != 64 || value.Length != length)
+                        return null;
+                    entries[hex] = value;
+                }
+                return reader.BaseStream.Position == file.Length ? entries : null;
+            }
+            catch (Exception ex) when (ex is EndOfStreamException or ArgumentException or IOException)
+            {
+                return null;
+            }
         }
     }
 

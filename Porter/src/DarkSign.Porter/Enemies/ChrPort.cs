@@ -1629,16 +1629,26 @@ public static partial class ChrPort
     // whole file read under the Havok lock, one thread at a time, and the enemy port asks it 16,000 times a build
     // (355 s of the characters' time in the 12-20 profile, nearly all of it waiting for the lock). Keyed by the file,
     // its compendium and the fingerprints of the Havok code and of the libraries that read it (HKLib, SoulsFormats), so
-    // a change to the reader asks again.
-    private static bool IsAdditiveTimed(byte[] hkx, byte[]? compendium) =>
-        Timing.Measure("Havok lock: is the template file additive (cached; waiting + held)", () =>
-            BuildCache.GetOrAdd("additive", key =>
-            {
-                key.Add(BuildCache.CodeFingerprint("Anim"));
-                key.Add(BuildCache.CodeFingerprint("AnimLibraries"));
-                key.Add(hkx);
-                key.Add(compendium ?? []);
-            }, () => [AnimPort.IsAdditive(hkx, compendium) ? (byte)1 : (byte)0]) is [1]);
+    // a change to the reader asks again. Read from the character's bundle (BuildCache.Bundle) when it holds the answer;
+    // false when the file can't be read.
+    private static bool TemplateIsAdditive(BuildCache.Bundle cache, byte[] hkx, byte[]? compendium)
+    {
+        try
+        {
+            return Timing.Measure("enemy animations: is the template file additive (cached)", () =>
+                cache.GetOrAdd("additive", key =>
+                {
+                    key.Add(BuildCache.CodeFingerprint("Anim"));
+                    key.Add(BuildCache.CodeFingerprint("AnimLibraries"));
+                    key.Add(hkx);
+                    key.Add(compendium ?? []);
+                }, () => [AnimPort.IsAdditive(hkx, compendium) ? (byte)1 : (byte)0]) is [1]);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return false;
+        }
+    }
 
     internal static ChrFiles BuildFiles(PorterContext ctx, GameArchives er, GameArchives ds3, Plan plan, ChrEffects? fx = null)
     {
@@ -1872,6 +1882,17 @@ public static partial class ChrPort
     private static int PortAnimations(GameArchives ds3, int x, Dictionary<string, (BND4 Bnd, DCX.CompressionInfo Compression)> binders, int n, List<string> notes,
         int templateChr = 0, Stage stage = Stage.All, ChrEffects? fx = null, Plan? plan = null, byte[]? ds3Cloth = null)
     {
+        // The character's converted animations and template checks come from one file (BuildCache.Bundle), saved
+        // again once its animations are done.
+        var cache = BuildCache.Bundle.Open($"enemy-anims-c{x:D4}-as-c{n:D4}-{stage}");
+        int replaced = PortAnimations(cache, ds3, x, binders, n, notes, templateChr, stage, fx, plan, ds3Cloth);
+        cache.Save();
+        return replaced;
+    }
+
+    private static int PortAnimations(BuildCache.Bundle cache, GameArchives ds3, int x, Dictionary<string, (BND4 Bnd, DCX.CompressionInfo Compression)> binders,
+        int n, List<string> notes, int templateChr, Stage stage, ChrEffects? fx, Plan? plan, byte[]? ds3Cloth)
+    {
         // A DS3 variant (c2191) plays its base's animations (c2190): its own files first, then the base's.
         var ds3Files = Ds3AnimationSources(x).SelectMany(chr => ds3.Entries
                 .Where(e => e.Path is { } p && Regex.IsMatch(ItemText.Leaf(p), $@"^c{chr:D4}(_.*)?\.anibnd\.dcx$", RegexOptions.IgnoreCase))
@@ -1980,11 +2001,7 @@ public static partial class ChrPort
                     .Select(p => (p.Bnd, p.File, Leaf: ItemText.Leaf(p.File.Name).ToLowerInvariant()))
                     .Where(p => AnimLeaf().IsMatch(p.Leaf) && LeafKey(p.Leaf) is (0, var id) && ChrMoves.FamilyOf(id) is not null).ToList();
                 var templateFiles = attackFiles.Select(p => LeafKey(p.Leaf).Item2).ToHashSet();
-                var templateAdditive = attackFiles.Where(p => TemplateAdditive.GetOrAdd((templateChr, p.Leaf, p.File.Bytes.Length), _ =>
-                {
-                    try { return IsAdditiveTimed(p.File.Bytes, Compendium(p.Bnd) ?? compendium); }
-                    catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
-                })).Select(p => LeafKey(p.Leaf).Item2).ToHashSet();
+                var templateAdditive = attackFiles.Where(p => TemplateIsAdditive(cache, p.File.Bytes, Compendium(p.Bnd) ?? compendium)).Select(p => LeafKey(p.Leaf).Item2).ToHashSet();
                 var templateEntries = anibnds.SelectMany(b => b.Value.Bnd.Files)
                     .Where(f => f.Name.EndsWith(".tae", StringComparison.OrdinalIgnoreCase) && TaeSection(f.Name) == 0)
                     .SelectMany(f => TAE.Read(f.Bytes).Animations.Select(a => (int)a.ID)).ToHashSet();
@@ -2017,11 +2034,7 @@ public static partial class ChrPort
                     .SelectMany(f => TAE.Read(f.Bytes).Animations.Select(a => AnimKey(a.ID, TaeSection(f.Name)))).ToHashSet();
                 var templateHas = leaves.Select(p => LeafKey(p.Leaf)).Concat(templateEntries).ToHashSet();
                 var baseMoves = leaves.Where(p => LeafKey(p.Leaf) is (0, var id) && templateEntries.Contains((0, id))).ToList();
-                var baseAdditive = baseMoves.Where(p => TemplateAdditive.GetOrAdd((templateChr, p.Leaf, p.File.Bytes.Length), _ =>
-                {
-                    try { return IsAdditiveTimed(p.File.Bytes, Compendium(p.Bnd) ?? compendium); }
-                    catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
-                })).Select(p => LeafKey(p.Leaf).Item2).ToHashSet();
+                var baseAdditive = baseMoves.Where(p => TemplateIsAdditive(cache, p.File.Bytes, Compendium(p.Bnd) ?? compendium)).Select(p => LeafKey(p.Leaf).Item2).ToHashSet();
                 var skipped = new List<((int Section, int Id) Move, string Why)>();
                 var wanted = ChrVariants.Plan(baseMoves.Select(p => LeafKey(p.Leaf).Item2), templateHas, moves.ToDictionary(m => m.Key, m => m.Value.Hkx),
                     baseAdditive.Contains, ds3Additive.Contains, leaves.Select(p => LeafKey(p.Leaf)).ToHashSet(), skipped,
@@ -2055,11 +2068,7 @@ public static partial class ChrPort
                     var tae = TAE.Read(taeFile.Bytes);
                     var clipFiles = anibnds.SelectMany(b => b.Value.Bnd.Files.Select(f => (b.Value.Bnd, File: f, Leaf: ItemText.Leaf(f.Name).ToLowerInvariant())))
                         .Where(p => AnimLeaf().IsMatch(p.Leaf)).Select(p => (p.Bnd, p.File, Key: LeafKey(p.Leaf))).ToList();
-                    var carriers = clipFiles.Where(p => p.Key.Item1 == 0 && !TemplateAdditive.GetOrAdd((templateChr, ItemText.Leaf(p.File.Name).ToLowerInvariant(), p.File.Bytes.Length), _ =>
-                    {
-                        try { return IsAdditiveTimed(p.File.Bytes, Compendium(p.Bnd) ?? compendium); }
-                        catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
-                    })).Select(p => (p.Bnd, p.File, p.Key.Item2)).ToList();
+                    var carriers = clipFiles.Where(p => p.Key.Item1 == 0 && !TemplateIsAdditive(cache, p.File.Bytes, Compendium(p.Bnd) ?? compendium)).Select(p => (p.Bnd, p.File, p.Key.Item2)).ToList();
                     var result = ChrGraphClips.AddDs3Moves(tae, graphClips, clipFiles.Select(p => p.Key).ToHashSet(), wholeKeys, carriers);
                     graphMissing = result.Unmatched;
                     if (result.Files.Count + result.Borrowed.Count > 0)
@@ -2134,11 +2143,7 @@ public static partial class ChrPort
                 var key = LeafKey(leaf);
                 if (unasked.Contains(key))
                     continue;
-                bool isAdditive = TemplateAdditive.GetOrAdd((templateChr, leaf, file.Bytes.Length), _ =>
-                {
-                    try { return IsAdditiveTimed(file.Bytes, bndCompendium); }
-                    catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
-                });
+                bool isAdditive = TemplateIsAdditive(cache, file.Bytes, bndCompendium);
                 if (isAdditive)
                     additive++;
                 if (ChooseMove(key, isAdditive ? additiveKeys : wholeKeys) is not { } pick
@@ -2149,7 +2154,7 @@ public static partial class ChrPort
                 }
                 try
                 {
-                    var (hkx, _, templateDuration) = AnimPort.ConvertTimed(ds3Bytes, ds3Skeleton, erSkeleton, file.Bytes, bndCompendium, true);
+                    var (hkx, _, templateDuration) = AnimPort.ConvertTimed(ds3Bytes, ds3Skeleton, erSkeleton, file.Bytes, bndCompendium, true, bundle: cache);
                     file.Bytes = hkx;
                     durations[key] = (AnimPort.Duration(ds3Bytes), templateDuration);
                     chosen[key] = pick;
@@ -2310,8 +2315,6 @@ public static partial class ChrPort
         string.Join(" ", lost.GroupBy(id => id / 1000).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Take(8)
             .Select(g => $"{g.Key}xxx x{g.Count()} ({string.Join(",", g.Take(6))}{(g.Count() > 6 ? ",..." : "")})"));
 
-    /// <summary>Which template animation files are additive, read once per template (many characters share one).</summary>
-    private static readonly ConcurrentDictionary<(int Chr, string Leaf, int Length), bool> TemplateAdditive = new();
 
     /// <summary>
     /// Replaces the new character's physics file (chrbnd cXXXX.hkx: ragdoll, hit shapes, mappers) and its hkxpwv with

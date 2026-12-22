@@ -517,6 +517,20 @@ public static partial class MapPortChecks
     private static void Names()
     {
         Expect(MapCollisions.ModelNumberOf("h40_00_00_00_000100.hkx.dcx") == "000100", "collision model number");
+        // A bundle of build cache entries (one enemy's animations) reads back what was packed, and a file that is cut
+        // short or of another version reads as no bundle, so its entries are looked up one by one instead.
+        var bundleEntries = new Dictionary<string, byte[]>
+        {
+            [new string('A', 64)] = [1, 2, 3],
+            [new string('0', 63) + "1"] = [],
+            ["FF" + new string('7', 62)] = Enumerable.Range(0, 70_000).Select(i => (byte)i).ToArray(),
+        };
+        var bundleFile = BuildCache.Bundle.Pack(bundleEntries);
+        var bundleBack = BuildCache.Bundle.Unpack(bundleFile);
+        Expect(bundleBack is not null && bundleBack.Count == 3 && bundleEntries.All(e => bundleBack.TryGetValue(e.Key, out var v) && v.SequenceEqual(e.Value)),
+            "build cache bundle round trip");
+        Expect(BuildCache.Bundle.Unpack(bundleFile[..^1]) is null && BuildCache.Bundle.Unpack([2, .. bundleFile[1..]]) is null
+               && BuildCache.Bundle.Unpack([.. bundleFile, 0]) is null, "a cut short, longer or other-version bundle is not read");
         // A converted collision file kept in the build cache comes back as it was put in; the compression it was
         // packed with is part of its key.
         var packedFile = new byte[] { 0x44, 0x43, 0x58, 0, 1, 2, 3 };
