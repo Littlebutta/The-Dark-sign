@@ -949,8 +949,16 @@ public static partial class MapPortChecks
                      ("M[ARSN]_e_grass", "edge"), ("M[ARSN]_Alp", "edge"), ("M[A]_NoLight", "nolight"), ("M[A]_2m_NoLight_scroll", "nolight"), ("M[A]_NoLight_e", "nolight-edge"),
                      ("M[A]_al_NoLight", "nolight-blend"), ("M[A]_al_m_NoLight_Opacity", "nolight-opacity"), ("M[A]_add", "nolight-add"), ("M[ARSN]_al", "alpha"), ("M[A]_Add_NoLight", "nolight-add"),
                      ("M[ARSN]_Decal", "none"), ("M[Shadow]", "none"), ("M[ARSN]_Water_3normaltet", "water"), ("M[ARSN]_Water_DL", "water"), ("M[A]_Waterfall_add", "none"), ("M[Fog]", "none"),
+                     ("M[Interior]", "nolight"),
                  })
             Expect(Kind(mtd) == kind, $"{mtd} is {Kind(mtd)}, expected {kind}");
+
+        // Irithyll's window views (M[Interior]) show their emissive map: it is their albedo, and they name no normal map.
+        var window = new FLVER2.Material("w", @"N:\FDP\data\Material\mtd\map\M[Interior].mtd", 0);
+        window.Textures.Add(new FLVER2.Texture("Interior_snp_Texture2D_1_EmissiveMap_0", @"N:\x\M37_00_Outside_CedPlaceHolder_a.tif", Vector2.One, 0, 0, 0, 0, 0));
+        window.Textures.Add(new FLVER2.Texture("Interior_snp_Texture2D_0_NormalMap_0", @"N:\x\m37_00_win_08_n.tif", Vector2.One, 0, 0, 0, 0, 0));
+        Expect(MapModelPort.Ds3Texture(window, "albedo")?.Path.Contains("CedPlaceHolder_a") == true && MapModelPort.Ds3Texture(window, "normal") is null,
+            "a window view's picture is its emissive map, and it has no normal map");
 
         // A model with a wall and a fog card keeps the wall; one with only the fog card is left out as a whole.
         var (port, hostBnd) = VisualPort();
