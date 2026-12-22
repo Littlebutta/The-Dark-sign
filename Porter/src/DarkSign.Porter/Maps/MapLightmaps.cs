@@ -31,8 +31,22 @@ public sealed class MapLightmaps
     public static MapLightmaps For(GameArchives ds3) => PerGame.GetValue(ds3, g => new MapLightmaps(g));
 
     private readonly GameArchives _ds3;
+    // Each area's piece lightmaps as stored (only those: up to 1.0.1074 every texture of the area was kept, 6.6 GB
+    // for the whole port, held to the end of port-maps).
     private readonly Dictionary<string, Dictionary<string, BinderFile>> _areas = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, Lazy<Image?>> _images = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Lets go of what has been read (the maps are converted): a later <see cref="Find"/> reads it again.
+    /// </summary>
+    public static void Release(GameArchives ds3)
+    {
+        if (!PerGame.TryGetValue(ds3, out var lightmaps))
+            return;
+        lock (lightmaps._areas)
+            lightmaps._areas.Clear();
+        lightmaps._images.Clear();
+    }
 
     private MapLightmaps(GameArchives ds3) => _ds3 = ds3;
 
@@ -60,7 +74,8 @@ public sealed class MapLightmaps
                 area = new Dictionary<string, BinderFile>(StringComparer.OrdinalIgnoreCase);
                 foreach (var bhd in MapTextures.AreaBinders(_ds3, folder))
                     foreach (var f in BXF4.Read(_ds3.Read(bhd), _ds3.Read(bhd[..^3] + "bdt")).Files)
-                        area.TryAdd(MapTextures.TextureNameOf(f.Name), f);
+                        if (MapTextures.TextureNameOf(f.Name) is var n && IsPieceLightmap(n))
+                            area.TryAdd(n, f);
                 _areas[folder] = area;
             }
         }

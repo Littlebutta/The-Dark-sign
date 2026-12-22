@@ -297,7 +297,10 @@ public static class MapPorter
                 _objects.GiveTextures(areaTextures, ported[0].Slot.Ds3);
             Step(report, "object port", _objects.WriteReports);
         }
-        // What the maps and the enemy port left behind goes back to Windows before the textures need it (BuildMemory).
+        // What the maps and the enemy port left behind goes back to Windows before the textures need it (BuildMemory),
+        // the DS3 area textures the pieces' blend masks and lightmaps were read from too (nothing converts a piece now).
+        MapMasks.Release(ds3);
+        MapLightmaps.Release(ds3);
         Step(report, "memory before the area textures", () => BuildMemory.Collect("before the area textures"));
         // Missing textures or materials leave the maps grey, not broken, so a failure here doesn't stop the run.
         // Each area's binder is a file of its own, read from DS3's shared archives: the areas are written side by
