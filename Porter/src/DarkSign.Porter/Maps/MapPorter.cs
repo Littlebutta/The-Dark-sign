@@ -575,6 +575,7 @@ public static class MapPorter
 
         report.AppendLine(BuildMemory.Line("before the map check"));
         // Read everything back and check it, so the first test in game starts from a known state.
+        var checkClock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             var check = MapValidate.Validate(ctx, er);
@@ -587,6 +588,7 @@ public static class MapPorter
         {
             report.AppendLine($"validation: FAILED to run: {ex.Message}");
         }
+        Time(report, "map check", checkClock);
 
         var log = ctx.WorkPath("logs", $"port-maps-{DateTime.Now:yyyyMMdd-HHmmss}.txt");
         File.WriteAllText(log, report.ToString());

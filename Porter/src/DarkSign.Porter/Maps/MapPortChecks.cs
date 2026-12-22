@@ -639,6 +639,16 @@ public static partial class MapPortChecks
         var flver = FLVER2.Read(file.Bytes);
         var issues = MapValidate.CheckFlver(flver).ToList();
         Expect(issues.Count == 0, string.Join("; ", issues));
+        // The map check reads the binder into records it keeps in the build cache: the same findings as reading the
+        // FLVER itself, and a record comes back from its bytes as it was written.
+        var pieces = MapValidate.ReadPieceBinder(binder.Write(), null);
+        Expect(pieces.Count == 1 && pieces[0].Name == file.Name && pieces[0].Issues.Count == 0
+               && pieces[0].DrawIssues.SequenceEqual(MapValidate.CheckFlverDraw(flver))
+               && pieces[0].Mtds.SequenceEqual(flver.Materials.Select(m => m.MTD)), "map check piece record of the converted binder");
+        var records = new List<MapValidate.PieceFlver> { pieces[0], new("m45_00_00_00_000101\u00e9.flver", ["mesh 0 uses node 3 of 1"], ["", "mesh 1 x"], []) };
+        var back = MapValidate.UnpackPieceBinder(MapValidate.PackPieceBinder(records));
+        Expect(back.Count == 2 && back.Zip(records).All(p => p.First.Name == p.Second.Name && p.First.Issues.SequenceEqual(p.Second.Issues)
+               && p.First.DrawIssues.SequenceEqual(p.Second.DrawIssues) && p.First.Mtds.SequenceEqual(p.Second.Mtds)), "map check cache record round trip");
         Expect(flver.Header.Version == 0x2001A, $"FLVER version {flver.Header.Version:X}");
         Expect(flver.Header.BoundingBoxMax == new Vector3(10, 1, 10), "bounding box from DS3");
         Expect(host.Header.BoundingBoxMax == new Vector3(10, 1, 10) && !ReferenceEquals(host.Header, flver.Header), "template header must not be shared");
