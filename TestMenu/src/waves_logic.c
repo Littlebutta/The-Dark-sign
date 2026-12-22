@@ -39,6 +39,10 @@ int dks_wave_spawnable(const DksSpawnable *s, int pool)
 {
     if (!s || !game_in_pool(s->game, pool) || !dks_spawn_has_own_model(s))
         return 0;
+    /* The porter's staged enemy tests ("TEST 1 Jailer: Elden Ring template files only", models c7995-c7999) are in the
+       spawn list for the F1 menu only: half-built on purpose (the first stage has 524,287 HP), never a wave enemy. */
+    if (!strncmp(s->name, "TEST ", 5))
+        return 0;
     /* People and logic characters: nothing to fight. */
     static const char *const LEFT_OUT[] = {"Fire Keeper", "dummy", "Phantom", "Dark Spirit", "Shrine Handmaid", "Merchant"};
     for (size_t i = 0; i < sizeof LEFT_OUT / sizeof LEFT_OUT[0]; i++)
