@@ -11,7 +11,7 @@ namespace DarkSign.Porter.Maps;
 /// file has the same container format (BND version, DCX type) as the vanilla file it replaces. The report ranks
 /// problems as FAIL (the game will likely crash or the map won't work) and WARN (something will look or act wrong).
 /// </summary>
-public static class MapValidate
+public static partial class MapValidate
 {
     public enum Level { Ok, Warn, Fail }
 
@@ -337,27 +337,25 @@ public static class MapValidate
             }
             try
             {
-                var bnd = BND4.Read(DCX.Decompress(File.ReadAllBytes(Mod(path))));
+                var flvers = CheckPieceBinder(File.ReadAllBytes(Mod(path)), accepted);
                 if (!checkedFormat)
                 {
                     CompareWithHostBinder(report, er, path, Mod(path));
                     checkedFormat = true;
                 }
-                var flvers = bnd.Files.Where(f => f.Name.EndsWith(".flver", StringComparison.OrdinalIgnoreCase)).ToList();
                 if (flvers.Count == 0)
                     report.Fail($"{erId}: {ItemText.Leaf(path)} holds no .flver");
                 if (!flvers.Any(f => ItemText.Leaf(f.Name).StartsWith($"{erId}_{MapPorter.ModelNumber(model.Name)}", StringComparison.OrdinalIgnoreCase)))
                     report.Warn($"{erId}: {ItemText.Leaf(path)} has no FLVER named after the model ({string.Join(", ", flvers.Select(f => ItemText.Leaf(f.Name)))})");
                 foreach (var f in flvers)
                 {
-                    var flver = FLVER2.Read(f.Bytes);
-                    foreach (var issue in CheckFlver(flver))
+                    foreach (var issue in f.Issues)
                         report.Fail($"{erId}: {ItemText.Leaf(f.Name)}: {issue}");
-                    drawIssues.AddRange(CheckFlverDraw(flver, accepted).Select(issue => $"{ItemText.Leaf(f.Name)}: {issue}"));
-                    foreach (var m in flver.Materials)
+                    drawIssues.AddRange(f.DrawIssues.Select(issue => $"{ItemText.Leaf(f.Name)}: {issue}"));
+                    foreach (var mtd in f.Mtds)
                     {
                         materials++;
-                        var name = ModelPort.MatbinName(m.MTD);
+                        var name = ModelPort.MatbinName(mtd);
                         if (!matbins.TryGetValue(name, out var matbin))
                         {
                             missingMatbins.Add(name);
@@ -534,70 +532,6 @@ public static class MapValidate
         : part.Unk1 is { } u && u.Condition2 == 0 && u.DisplayGroups.Concat(u.DrawGroups).Any(g => g != 0)
             ? "has group masks without Condition2, a state no vanilla map piece is in"
         : null;
-
-    /// <summary>
-    /// What stops Elden Ring drawing a map piece mesh: a vertex layout its material doesn't take (one of
-    /// <paramref name="accepted"/>, the layouts port-maps wrote the pieces in; without them only the shape is
-    /// checked) or a culling box that isn't half size, rotation, centre around the mesh's vertices.
-    /// </summary>
-    public static IEnumerable<string> CheckFlverDraw(FLVER2 flver, IReadOnlyCollection<string>? accepted = null)
-    {
-        for (int i = 0; i < flver.Meshes.Count; i++)
-        {
-            var mesh = flver.Meshes[i];
-            if (mesh.VertexBuffers.Count != 1 || mesh.VertexBuffers[0].LayoutIndex < 0 || mesh.VertexBuffers[0].LayoutIndex >= flver.BufferLayouts.Count)
-            {
-                yield return $"mesh {i} has {mesh.VertexBuffers.Count} vertex buffers (layout)";
-                continue;
-            }
-            var layout = flver.BufferLayouts[mesh.VertexBuffers[0].LayoutIndex];
-            var text = MapModelPort.LayoutText(layout);
-            if (accepted is not null ? !accepted.Contains(text) : MapModelPort.StaticLayout(flver, mesh) is null)
-                yield return $"mesh {i} is in vertex layout '{text}', which its material doesn't accept";
-            if (mesh.Vertices.Count == 0 || flver.Header.Version < 0x2001A)
-                continue;
-            var min = new System.Numerics.Vector3(float.MaxValue);
-            var max = new System.Numerics.Vector3(float.MinValue);
-            foreach (var v in mesh.Vertices)
-            {
-                min = System.Numerics.Vector3.Min(min, v.Position);
-                max = System.Numerics.Vector3.Max(max, v.Position);
-            }
-            var box = mesh.BoundingBox;
-            float slack = 0.05f + (max - min).Length() * 0.01f;
-            if (box is null || (box.Min - (max - min) / 2).Length() > slack || (box.Unk - (max + min) / 2).Length() > slack || box.Max.Length() > 0.1f)
-                yield return $"mesh {i} has a culling box in DS3's form (minimum, maximum) instead of half size, rotation, centre";
-        }
-    }
-
-    public static IEnumerable<string> CheckFlver(FLVER2 flver)
-    {
-        for (int i = 0; i < flver.Meshes.Count; i++)
-        {
-            var mesh = flver.Meshes[i];
-            if (mesh.MaterialIndex < 0 || mesh.MaterialIndex >= flver.Materials.Count)
-                yield return $"mesh {i} uses material {mesh.MaterialIndex} of {flver.Materials.Count}";
-            if (mesh.NodeIndex >= flver.Nodes.Count)
-                yield return $"mesh {i} uses node {mesh.NodeIndex} of {flver.Nodes.Count}";
-            foreach (var b in mesh.VertexBuffers)
-                if (b.LayoutIndex < 0 || b.LayoutIndex >= flver.BufferLayouts.Count)
-                    yield return $"mesh {i} uses buffer layout {b.LayoutIndex} of {flver.BufferLayouts.Count}";
-            foreach (var fs in mesh.FaceSets)
-                if (fs.Indices.Any(x => x >= mesh.Vertices.Count && x != 0xFFFF && x != -1))
-                {
-                    yield return $"mesh {i} has a face index past its {mesh.Vertices.Count} vertices";
-                    break;
-                }
-        }
-        for (int i = 0; i < flver.Materials.Count; i++)
-        {
-            var m = flver.Materials[i];
-            if (m.GXIndex >= flver.GXLists.Count)
-                yield return $"material {i} uses GX list {m.GXIndex} of {flver.GXLists.Count}";
-            if (string.IsNullOrEmpty(m.MTD))
-                yield return $"material {i} has no MATBIN path";
-        }
-    }
 
     /// <summary>
     /// Initialize Event (2000[00]) lines that can't be right: one that starts event 0 (the game restarts the constructor
