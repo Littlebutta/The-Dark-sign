@@ -1,0 +1,76 @@
+=== spot 4001950 (m45_00_00_00), ER position = DS3 reference position
+m45_00_00_00 at 273.4 -56.2 606.3: 31 environment boxes, 15 points
+  holds: Env_Box406 UnkT34 20 UnkT0A 400 size 11.4 x 25.7 x 41.6 rot -132
+  holds: Env_Box405 UnkT34 19 UnkT0A 400 size 11.4 x 25.7 x 41.6 rot 198
+  holds: Env_Box404 UnkT34 18 UnkT0A 400 size 11.4 x 25.7 x 44.5 rot 168
+  holds: Env_Box403 UnkT34 17 UnkT0A 400 size 11.4 x 25.7 x 41.6 rot 133
+  holds: Env_Box402 UnkT34 16 UnkT0A 400 size 11.4 x 25.7 x 41.6 rot 108
+  holds: Env_Box400 UnkT34 15 UnkT0A -1 size 25 x 25.5 x 51.7 rot 78
+  holds: Env_Box401 UnkT34 15 UnkT0A 400 size 11.4 x 25.7 x 41.6 rot 78
+  holds: Env_Box202 UnkT34 11 UnkT0A -1 size 99 x 44.5 x 100.9 rot 79.4
+  holds: Env_Box900 UnkT34 5 UnkT0A -1 size 416 x 120 x 278 rot 0
+  holds: Env_Box000 UnkT34 0 UnkT0A -1 size 4500 x 3500 x 4500 rot 0
+  binder from D:/The Dark sign/TheDarkSign/Work/scratch/lighttest/files-DOM\map\m45\m45_00_00_00\m45_00_00_00_envmap_00_high_00.tpfbnd.dcx
+  binder m45_00_00_00_envmap_00_high_00.tpfbnd.dcx: 75 textures (GIIV0000_00_W GIIV0900_00_W GIIV0100_00_W GIIV0101_00_W GIIV0102_00_W GIIV0103_00_W GIIV0104_00_W GIIV0200_00_W GIIV0201_00_W GIIV0202_00_W GIIV0203_00_W GIIV0302_00_W GIIV0304_00_W GIIV0400_00_W GIIV0420_00_W)
+  winner: Env_Box406 (UnkT34 20, point 400); W m45_00_00_00_GIIV0400_00_W 24x24x52, texel 7,3,21: RGBA 179 204 254 47 (colour about 127.5: 52 77 127; R/G 0.673 B/G 1.654); cube m45_00_00_00_GILM0400_00_rem grey 0.0007 (R = G = B)
+  also holds: Env_Box405 (UnkT34 19, point 400); W m45_00_00_00_GIIV0400_00_W 24x24x52, texel 4,3,23: RGBA 178 202 254 42 (colour about 127.5: 51 75 127; R/G 0.678 B/G 1.698); cube m45_00_00_00_GILM0400_00_rem grey 0.0007 (R = G = B)
+  also holds: Env_Box404 (UnkT34 18, point 400); W m45_00_00_00_GIIV0400_00_W 24x24x52, texel 5,3,26: RGBA 179 203 254 49 (colour about 127.5: 52 76 127; R/G 0.682 B/G 1.675); cube m45_00_00_00_GILM0400_00_rem grey 0.0007 (R = G = B)
+  also holds: Env_Box403 (UnkT34 17, point 400); W m45_00_00_00_GIIV0400_00_W 24x24x52, texel 5,3,28: RGBA 178 202 254 48 (colour about 127.5: 51 75 127; R/G 0.678 B/G 1.698); cube m45_00_00_00_GILM0400_00_rem grey 0.0007 (R = G = B)
+  also holds: Env_Box402 (UnkT34 16, point 400); W m45_00_00_00_GIIV0400_00_W 24x24x52, texel 7,3,30: RGBA 177 202 254 56 (colour about 127.5: 50 75 127; R/G 0.664 B/G 1.698); cube m45_00_00_00_GILM0400_00_rem grey 0.0007 (R = G = B)
+  also holds: Env_Box400 (UnkT34 15, point 400); W m45_00_00_00_GIIV0400_00_W 24x24x52, texel 12,5,20: RGBA 177 201 254 39 (colour about 127.5: 50 74 127; R/G 0.673 B/G 1.721); cube m45_00_00_00_GILM0400_00_rem grey 0.0007 (R = G = B)
+  also holds: Env_Box401 (UnkT34 15, point 400); W m45_00_00_00_GIIV0400_00_W 24x24x52, texel 12,3,31: RGBA 176 200 254 62 (colour about 127.5: 49 73 127; R/G 0.669 B/G 1.745); cube m45_00_00_00_GILM0400_00_rem grey 0.0007 (R = G = B)
+  also holds: Env_Box202 (UnkT34 11, point 202); W m45_00_00_00_GIIV0202_00_W 64x28x65, texel 33,10,63: RGBA 177 201 254 45 (colour about 127.5: 50 74 127; R/G 0.673 B/G 1.721); cube m45_00_00_00_GILM0202_00_rem grey 0.0036 (R = G = B)
+  also holds: Env_Box000 (UnkT34 0, point 0); W m45_00_00_00_GIIV0000_00_W 120x172x156, texel 63,84,87: RGBA 252 252 252 116 (colour about 127.5: 125 125 125; R/G 1 B/G 1); cube m45_00_00_00_GILM0000_00_rem grey 0.0275 (R = G = B)
+  map-wide 900: Env_Box900 (UnkT34 5, point 900); W m45_00_00_00_GIIV0900_00_W 208x60x139, texel 174,12,109: RGBA 180 204 254 40 (colour about 127.5: 53 77 127; R/G 0.686 B/G 1.654); cube m45_00_00_00_GILM0900_00_rem grey 0.0098 (R = G = B)
+=== spot 3301953 (m45_04_00_00), ER position = DS3 reference position
+m45_04_00_00 at -30.5 -277.8 -401.4: 26 environment boxes, 26 points
+  holds: Env_Box320 UnkT34 15 UnkT0A -1 size 42.3 x 59.1 x 25.1 rot -56.3
+  holds: Env_Box190 UnkT34 11 UnkT0A -1 size 210.4 x 48.9 x 115 rot -79
+  holds: Env_Box900 UnkT34 5 UnkT0A -1 size 624 x 88 x 488 rot 0
+  holds: Env_Box000 UnkT34 0 UnkT0A -1 size 4500 x 3500 x 4500 rot 0
+  binder from D:/The Dark sign/TheDarkSign/Work/scratch/lighttest/files-DOM\map\m45\m45_04_00_00\m45_04_00_00_envmap_00_high_00.tpfbnd.dcx
+  binder m45_04_00_00_envmap_00_high_00.tpfbnd.dcx: 130 textures (GIIV0000_00_W GIIV0900_00_W GIIV0100_00_W GIIV0110_00_W GIIV0120_00_W GIIV0130_00_W GIIV0140_00_W GIIV0150_00_W GIIV0160_00_W GIIV0170_00_W GIIV0180_00_W GIIV0190_00_W GIIV0200_00_W GIIV0210_00_W GIIV0280_00_W GIIV0290_00_W GIIV0310_00_W GIIV0320_00_W GIIV0330_00_W GIIV0340_00_W GIIV0350_00_W GIIV0360_00_W GIIV0370_00_W GIIV0380_00_W GIIV0390_00_W GIIV0400_00_W)
+  winner: Env_Box320 (UnkT34 15, point 320); W m45_04_00_00_GIIV0320_00_W 44x60x25, texel 28,14,13: RGBA 182 212 254 65 (colour about 127.5: 55 85 127; R/G 0.645 B/G 1.497); cube m45_04_00_00_GILM0320_00_rem grey 0.0072 (R = G = B)
+  also holds: Env_Box190 (UnkT34 11, point 190); W m45_04_00_00_GIIV0190_00_W 100x24x54, texel 13,5,22: RGBA 182 211 254 61 (colour about 127.5: 55 84 127; R/G 0.653 B/G 1.515); cube m45_04_00_00_GILM0190_00_rem grey 0.0117 (R = G = B)
+  also holds: Env_Box000 (UnkT34 0, point 0); W m45_04_00_00_GIIV0000_00_W 120x172x156, texel 50,85,84: RGBA 252 252 252 84 (colour about 127.5: 125 125 125; R/G 1 B/G 1); cube m45_04_00_00_GILM0000_00_rem grey 0.0195 (R = G = B)
+  map-wide 900: Env_Box900 (UnkT34 5, point 900); W m45_04_00_00_GIIV0900_00_W 312x44x244, texel 96,4,146: RGBA 172 204 254 38 (colour about 127.5: 45 77 127; R/G 0.582 B/G 1.654); cube m45_04_00_00_GILM0900_00_rem grey 0.0105 (R = G = B)
+=== spot 4101950 (m38_15_00_00), ER position = DS3 reference position
+m38_15_00_00 at -112.1 1578.4 -304.5: 8 environment boxes, 8 points
+  holds: Env_Box102 UnkT34 10 UnkT0A -1 size 41.5 x 23.9 x 49.3 rot -165
+  holds: Env_Box900 UnkT34 5 UnkT0A -1 size 152 x 64 x 474 rot 0
+  holds: Env_Box000 UnkT34 0 UnkT0A -1 size 4500 x 3500 x 4500 rot 0
+  binder from D:/The Dark sign/TheDarkSign/Work/loop/root/TheDarkSign/Mods/ER-rv3\map\m38\m38_15_00_00\m38_15_00_00_envmap_00_high_00.tpfbnd.dcx
+  binder m38_15_00_00_envmap_00_high_00.tpfbnd.dcx: 40 textures (GIIV0000_00_W GIIV0900_00_W GIIV0100_00_W GIIV0101_00_W GIIV0102_00_W GIIV0200_00_W GIIV0201_00_W GIIV0300_00_W)
+  winner: Env_Box102 (UnkT34 10, point 102); W m38_15_00_00_GIIV0102_00_W 40x24x49, texel 20,0,20: RGBA 238 244 254 44 (colour about 127.5: 111 117 127; R/G 0.948 B/G 1.086); cube m38_15_00_00_GILM0102_00_rem grey 0.0001 (R = G = B)
+  also holds: Env_Box000 (UnkT34 0, point 0); W m38_15_00_00_GIIV0000_00_W 120x172x156, texel 61,120,70: RGBA 252 252 252 86 (colour about 127.5: 125 125 125; R/G 1 B/G 1); cube m38_15_00_00_GILM0000_00_rem grey 0.0200 (R = G = B)
+  map-wide 900: Env_Box900 (UnkT34 5, point 900); W m38_15_00_00_GIIV0900_00_W 76x32x237, texel 54,15,13: RGBA 236 244 254 41 (colour about 127.5: 109 117 127; R/G 0.931 B/G 1.086); cube m38_15_00_00_GILM0900_00_rem grey 0.0093 (R = G = B)
+=== spot 3001950 (m45_01_00_00), ER position = DS3 reference position
+m45_01_00_00 at -16.5 41.2 -13.1: 40 environment boxes, 40 points
+  holds: Env_Box100 UnkT34 12 UnkT0A -1 size 157.4 x 34.2 x 55.1 rot -0
+  holds: Env_Box900 UnkT34 5 UnkT0A -1 size 264 x 120 x 580 rot 0
+  holds: Env_Box000 UnkT34 0 UnkT0A -1 size 4500 x 3500 x 4500 rot 0
+  binder from D:/The Dark sign/TheDarkSign/Work/loop/root/TheDarkSign/Mods/ER-rv3\map\m45\m45_01_00_00\m45_01_00_00_envmap_00_high_00.tpfbnd.dcx
+  binder m45_01_00_00_envmap_00_high_00.tpfbnd.dcx: 200 textures (GIIV0000_00_W GIIV0900_00_W GIIV0100_00_W GIIV0101_00_W GIIV0102_00_W GIIV0103_00_W GIIV0104_00_W GIIV0105_00_W GIIV0106_00_W GIIV0200_00_W GIIV0201_00_W GIIV0202_00_W GIIV0203_00_W GIIV0204_00_W GIIV0205_00_W GIIV0206_00_W GIIV0207_00_W GIIV0208_00_W GIIV0209_00_W GIIV0210_00_W GIIV0211_00_W GIIV0212_00_W GIIV0213_00_W GIIV0214_00_W GIIV0215_00_W GIIV0216_00_W GIIV0217_00_W GIIV0300_00_W GIIV0301_00_W GIIV0302_00_W GIIV0303_00_W GIIV0304_00_W GIIV0305_00_W GIIV0306_00_W GIIV0400_00_W GIIV0401_00_W GIIV0402_00_W GIIV0403_00_W GIIV0404_00_W GIIV0405_00_W)
+  winner: Env_Box100 (UnkT34 12, point 100); W m45_01_00_00_GIIV0100_00_W 116x24x41, texel 40,12,26: RGBA 216 222 254 34 (colour about 127.5: 89 95 127; R/G 0.937 B/G 1.339); cube m45_01_00_00_GILM0100_00_rem grey 0.0098 (R = G = B)
+  also holds: Env_Box000 (UnkT34 0, point 0); W m45_01_00_00_GIIV0000_00_W 120x172x156, texel 60,108,75: RGBA 252 252 252 40 (colour about 127.5: 125 125 125; R/G 1 B/G 1); cube m45_01_00_00_GILM0000_00_rem grey 0.0167 (R = G = B)
+  map-wide 900: Env_Box900 (UnkT34 5, point 900); W m45_01_00_00_GIIV0900_00_W 132x60x290, texel 80,50,28: RGBA 216 222 254 34 (colour about 127.5: 89 95 127; R/G 0.937 B/G 1.339); cube m45_01_00_00_GILM0900_00_rem grey 0.0019 (R = G = B)
+=== spot 3501950 (m45_05_00_00), ER position = DS3 reference position
+m45_05_00_00 at -259.0 -205.6 -598.2: 23 environment boxes, 23 points
+  holds: Env_Box007 UnkT34 13 UnkT0A -1 size 44.3 x 35.4 x 32.3 rot 59
+  holds: Env_Box900 UnkT34 5 UnkT0A -1 size 448 x 112 x 326 rot 0
+  holds: Env_Box000 UnkT34 0 UnkT0A -1 size 4500 x 3500 x 4500 rot 0
+  binder from D:/The Dark sign/TheDarkSign/Work/loop/root/TheDarkSign/Mods/ER-rv3\map\m45\m45_05_00_00\m45_05_00_00_envmap_00_high_00.tpfbnd.dcx
+  binder m45_05_00_00_envmap_00_high_00.tpfbnd.dcx: 115 textures (GIIV0000_00_W GIIV0900_00_W GIIV0001_00_W GIIV0002_00_W GIIV0003_00_W GIIV0004_00_W GIIV0005_00_W GIIV0006_00_W GIIV0007_00_W GIIV0008_00_W GIIV0800_00_W GIIV0801_00_W GIIV0802_00_W GIIV0803_00_W GIIV0804_00_W GIIV0901_00_W GIIV0902_00_W GIIV0903_00_W GIIV0904_00_W GIIV0905_00_W GIIV0906_00_W GIIV0907_00_W GIIV0908_00_W)
+  winner: Env_Box007 (UnkT34 13, point 7); W m45_05_00_00_GIIV0007_00_W 44x36x32, texel 8,6,13: RGBA 254 254 254 0 (colour about 127.5: 127 127 127; R/G 1 B/G 1); cube m45_05_00_00_GILM0007_00_rem grey 0.0000 (R = G = B)
+  also holds: Env_Box000 (UnkT34 0, point 0); W m45_05_00_00_GIIV0000_00_W 120x172x156, texel 58,104,70: RGBA 252 252 252 40 (colour about 127.5: 125 125 125; R/G 1 B/G 1); cube m45_05_00_00_GILM0000_00_rem grey 0.0095 (R = G = B)
+  map-wide 900: Env_Box900 (UnkT34 5, point 900); W m45_05_00_00_GIIV0900_00_W 224x56x163, texel 140,23,88: RGBA 254 254 254 0 (colour about 127.5: 127 127 127; R/G 1 B/G 1); cube m45_05_00_00_GILM0900_00_rem grey 0.0010 (R = G = B)
+=== spot 3501952 (m45_05_00_00), ER position = DS3 reference position
+m45_05_00_00 at -414.7 -172.0 -483.7: 23 environment boxes, 23 points
+  holds: Env_Box904 UnkT34 13 UnkT0A -1 size 85.3 x 16.4 x 38.2 rot 59
+  holds: Env_Box900 UnkT34 5 UnkT0A -1 size 448 x 112 x 326 rot 0
+  holds: Env_Box000 UnkT34 0 UnkT0A -1 size 4500 x 3500 x 4500 rot 0
+  binder from D:/The Dark sign/TheDarkSign/Work/loop/root/TheDarkSign/Mods/ER-rv3\map\m45\m45_05_00_00\m45_05_00_00_envmap_00_high_00.tpfbnd.dcx
+  binder m45_05_00_00_envmap_00_high_00.tpfbnd.dcx: 115 textures (GIIV0000_00_W GIIV0900_00_W GIIV0001_00_W GIIV0002_00_W GIIV0003_00_W GIIV0004_00_W GIIV0005_00_W GIIV0006_00_W GIIV0007_00_W GIIV0008_00_W GIIV0800_00_W GIIV0801_00_W GIIV0802_00_W GIIV0803_00_W GIIV0804_00_W GIIV0901_00_W GIIV0902_00_W GIIV0903_00_W GIIV0904_00_W GIIV0905_00_W GIIV0906_00_W GIIV0907_00_W GIIV0908_00_W)
+  winner: Env_Box904 (UnkT34 13, point 904); W m45_05_00_00_GIIV0904_00_W 84x16x38, texel 49,2,18: RGBA 254 254 254 0 (colour about 127.5: 127 127 127; R/G 1 B/G 1); cube m45_05_00_00_GILM0904_00_rem grey 0.0000 (R = G = B)
+  also holds: Env_Box000 (UnkT34 0, point 0); W m45_05_00_00_GIIV0000_00_W 120x172x156, texel 54,106,74: RGBA 252 252 252 40 (colour about 127.5: 125 125 125; R/G 1 B/G 1); cube m45_05_00_00_GILM0000_00_rem grey 0.0095 (R = G = B)
+  map-wide 900: Env_Box900 (UnkT34 5, point 900); W m45_05_00_00_GIIV0900_00_W 224x56x163, texel 62,39,145: RGBA 254 254 254 0 (colour about 127.5: 127 127 127; R/G 1 B/G 1); cube m45_05_00_00_GILM0900_00_rem grey 0.0010 (R = G = B)

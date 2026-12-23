@@ -1,0 +1,154 @@
+// bs3: BS3-2 measurements for the blue-shade thread (2026-12-23), on the porter's own code (porter-main = main d6a1480).
+//   probes <ds3 map> <entity> [r]        DS3 probes near the spot's bonfire part (world space, moved by the map offset with
+//                                        MapBakedLight.ReadProbes): all within r (4) m plus the 8 nearest.
+//   envspot <mod dir> <slot> <x> <y> <z> [binder index 00]
+//                                        the slot's environment boxes holding the point (the winner: largest UnkT34), the
+//                                        winner's and the map-wide 900 volume's W texel there, and their cube greys.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using DarkSign.Porter;
+using DarkSign.Porter.Maps;
+using SoulsFormats;
+
+static class P
+{
+    static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+    static string F(float v, string f = "0.###") => v.ToString(f, Inv);
+
+    static int Main(string[] a)
+    {
+        var ds3 = GameArchives.Open(PorterGame.DarkSouls3, @"D:\The Dark sign\DARK SOULS III\Game", new ExternalData(@"D:\The Dark sign\TheDarkSign\Work\cache"));
+        if (a[0] == "probes") { Probes(ds3, a[1], int.Parse(a[2]), a.Length > 3 ? float.Parse(a[3], Inv) : 4f); return 0; }
+        if (a[0] == "envspot") { EnvSpot(a[1], a[2], new Vector3(float.Parse(a[3], Inv), float.Parse(a[4], Inv), float.Parse(a[5], Inv)), a.Length > 6 ? a[6] : "00", a.Length > 7 ? a[7] : null); return 0; }
+        if (a[0] == "blackcubes") { BlackCubes(a[1], a[2]); return 0; }
+        Console.WriteLine("modes: probes, envspot, blackcubes"); return 1;
+    }
+
+    static void Probes(GameArchives ds3, string map, int entity, float r)
+    {
+        var id = MapId.Parse(map);
+        var mraw = ds3.Read($"/map/mapstudio/{map}.msb.dcx");
+        var msb = MSB3.Read(DCX.Is(mraw) ? DCX.Decompress(mraw) : mraw);
+        var at = msb.Parts.GetEntries().Cast<MSB3.Part>().First(p => p.EntityID == entity).Position;
+        var path = MapBakedLight.ProbePath(ds3, id)!;
+        var notes = new List<string>();
+        var probes = MapBakedLight.ReadProbes(BTPB.Read(ds3.Read(path)), msb, notes);
+        float sky = MapBakedLight.OpenSky(probes);
+        Console.WriteLine($"{map} entity {entity} at {F(at.X, "0.0")} {F(at.Y, "0.0")} {F(at.Z, "0.0")} (world); {Path.GetFileName(path)}: {probes.Count} probes; {string.Join("; ", notes)}");
+        Console.WriteLine($"open sky (MapBakedLight.OpenSky, 75th percentile of order-0 max channel under open sky) = {F(sky, "0.#")}");
+        var byDist = probes.Select(p => (P: p, D: Vector3.Distance(p.Position, at))).OrderBy(x => x.D).ToList();
+        var pick = byDist.Where(x => x.D <= r).ToList();
+        foreach (var x in byDist.Take(8)) if (!pick.Contains(x)) pick.Add(x);
+        Console.WriteLine($"{pick.Count(x => x.D <= r)} probes within {r} m, listed with the 8 nearest:");
+        Console.WriteLine("  dist   position                 order-0 R G B              bright/sky  R/G    B/G    sun mask");
+        float sr = 0, sg = 0, sb = 0;
+        foreach (var (p, d) in pick.OrderBy(x => x.D))
+        {
+            float R = p.Sh[0], G = p.Sh[1], B = p.Sh[2], m = MathF.Max(R, MathF.Max(G, B));
+            sr += R; sg += G; sb += B;
+            Console.WriteLine($"  {F(d, "0.0"),5}  {F(p.Position.X, "0.0"),7} {F(p.Position.Y, "0.0"),7} {F(p.Position.Z, "0.0"),7}  {F(R, "0.0"),7} {F(G, "0.0"),7} {F(B, "0.0"),7}  {F(m / sky, "0.000"),8}   {F(G > 0 ? R / G : 0, "0.000")}  {F(G > 0 ? B / G : 0, "0.000")}  {p.SunMask}");
+        }
+        Console.WriteLine($"  mean of the listed: R/G {F(sg > 0 ? sr / sg : 0)} B/G {F(sg > 0 ? sb / sg : 0)}, brightness {F(MathF.Max(sr, MathF.Max(sg, sb)) / pick.Count / sky)} of open sky");
+    }
+
+    static void EnvSpot(string mod, string slot, Vector3 at, string binderIndex, string binderMod)
+    {
+        var msbPath = Path.Combine(mod, "map", "mapstudio", $"{slot}.msb.dcx");
+        var msb = MSBE.Read(File.ReadAllBytes(msbPath));
+        Console.WriteLine($"{slot} at {F(at.X, "0.0")} {F(at.Y, "0.0")} {F(at.Z, "0.0")}: {msb.Regions.EnvironmentMapEffectBoxes.Count} environment boxes, {msb.Regions.EnvironmentMapPoints.Count} points");
+        var holding = new List<(MSBE.Region.EnvironmentMapEffectBox Box, Vector3 Local, Vector3 Size)>();
+        foreach (var b in msb.Regions.EnvironmentMapEffectBoxes)
+        {
+            if (b.Shape is not MSB.Shape.Box s) continue;
+            var size = new Vector3(s.Width, s.Height, s.Depth);
+            var local = Vector3.Transform(at, MapLightAreas.ToLocal(b.Position, b.Rotation));
+            if (MapLightAreas.Within(local, size)) holding.Add((b, local, size));
+        }
+        foreach (var h in holding.OrderByDescending(h => h.Box.UnkT34))
+            Console.WriteLine($"  holds: {h.Box.Name} UnkT34 {h.Box.UnkT34} UnkT0A {h.Box.UnkT0A} size {F(h.Size.X, "0.#")} x {F(h.Size.Y, "0.#")} x {F(h.Size.Z, "0.#")} rot {F(h.Box.Rotation.Y, "0.#")}");
+        var area = slot.Substring(0, 3);
+        var binder = Path.Combine(mod, "map", area, slot, $"{slot}_envmap_{binderIndex}_high_00.tpfbnd.dcx");
+        if (binderMod is not null && File.Exists(Path.Combine(binderMod, "map", area, slot, Path.GetFileName(binder)))) binder = Path.Combine(binderMod, "map", area, slot, Path.GetFileName(binder));
+        Console.WriteLine($"  binder from {binder}");
+        var bnd = BND4.Read(File.ReadAllBytes(binder));
+        var tex = new Dictionary<string, TPF.Texture>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in bnd.Files)
+        {
+            var bytes = DCX.Is(f.Bytes) ? DCX.Decompress(f.Bytes) : f.Bytes;
+            if (!TPF.Is(bytes)) continue;
+            foreach (var t in TPF.Read(bytes).Textures) tex[t.Name] = t;
+        }
+        Console.WriteLine($"  binder {Path.GetFileName(binder)}: {tex.Count} textures ({string.Join(" ", tex.Keys.Where(k => k.Contains("GIIV", StringComparison.OrdinalIgnoreCase) && k.EndsWith("_W", StringComparison.OrdinalIgnoreCase)).Select(k => k[(k.IndexOf("GIIV", StringComparison.OrdinalIgnoreCase))..]))})");
+        void Report(string label, MSBE.Region.EnvironmentMapEffectBox box, Vector3 local, Vector3 size)
+        {
+            int n = MapLightAreas.NumberOf(box.Name);
+            int point = box.UnkT0A >= 0 ? box.UnkT0A : n;
+            TPF.Texture Vol(int num) => tex.FirstOrDefault(k => k.Key.Contains($"GIIV{num:D4}_", StringComparison.OrdinalIgnoreCase) && k.Key.EndsWith("_W", StringComparison.OrdinalIgnoreCase)).Value;
+            var w = Vol(n) ?? Vol(point);
+            var cube = tex.FirstOrDefault(k => k.Key.Contains($"GILM{point:D4}", StringComparison.OrdinalIgnoreCase)).Value
+                    ?? tex.FirstOrDefault(k => k.Key.Contains($"GILM{n:D4}", StringComparison.OrdinalIgnoreCase)).Value;
+            var line = $"  {label}: {box.Name} (UnkT34 {box.UnkT34}, point {point})";
+            if (w is not null && MapLightDiag.DecodeVolume(w.Bytes) is { } v)
+            {
+                float fx = (local.X + size.X / 2) / size.X, fy = local.Y / size.Y, fz = (local.Z + size.Z / 2) / size.Z;
+                int x = Math.Clamp((int)(fx * v.W), 0, v.W - 1), y = Math.Clamp((int)(fy * v.H), 0, v.H - 1), z = Math.Clamp((int)(fz * v.D), 0, v.D - 1);
+                var c = v.At(x, y, z);
+                line += $"; W {w.Name} {v.W}x{v.H}x{v.D}, texel {x},{y},{z}: RGBA {c.r} {c.g} {c.b} {c.a}";
+                float rr = c.r - 127.5f, gg = c.g - 127.5f, bb = c.b - 127.5f;
+                line += $" (colour about 127.5: {F(rr, "0")} {F(gg, "0")} {F(bb, "0")}; R/G {F(gg != 0 ? rr / gg : 0)} B/G {F(gg != 0 ? bb / gg : 0)})";
+                _alpha[label] = c.a;
+            }
+            else line += "; no W texture found";
+            if (cube is not null)
+            {
+                float grey = MapEnvironment.DecodeGrey(cube.Bytes);
+                line += $"; cube {cube.Name} grey {F(grey, "0.0000")} (R = G = B)";
+            }
+            Console.WriteLine(line);
+        }
+        var ordered = holding.OrderByDescending(h => h.Box.UnkT34).ToList();
+        for (int i = 0; i < ordered.Count; i++)
+            if (ordered[i].Box.Name != MapBakedLight.BoxName)
+                Report(i == 0 ? "winner" : "also holds", ordered[i].Box, ordered[i].Local, ordered[i].Size);
+        var wide = msb.Regions.EnvironmentMapEffectBoxes.FirstOrDefault(b => b.Name == MapBakedLight.BoxName);
+        if (wide is not null && wide.Shape is MSB.Shape.Box ws)
+        {
+            var size = new Vector3(ws.Width, ws.Height, ws.Depth);
+            Report("map-wide 900", wide, Vector3.Transform(at, MapLightAreas.ToLocal(wide.Position, wide.Rotation)), size);
+        }
+    }
+    static readonly Dictionary<string, byte> _alpha = new();
+
+    // blackcubes <in envmap tpfbnd.dcx> <out>: every reflection cube (GILM, BC6H) in the binder made black; volumes kept.
+    static void BlackCubes(string input, string output)
+    {
+        var raw = File.ReadAllBytes(input);
+        var (inner, comp) = GameArchives.SplitCompression(raw);
+        var bnd = BND4.Read(inner);
+        int n = 0;
+        foreach (var f in bnd.Files)
+        {
+            var (fb, fc) = DCX.Is(f.Bytes) ? GameArchives.SplitCompression(f.Bytes) : (f.Bytes, null);
+            if (!TPF.Is(fb)) continue;
+            var tpf = TPF.Read(fb);
+            bool changed = false;
+            foreach (var t in tpf.Textures)
+            {
+                if (!t.Name.Contains("GILM", StringComparison.OrdinalIgnoreCase)) continue;
+                var (offset, dxgi) = MapEnvironment.Layout(t.Bytes);
+                if (offset < 0 || dxgi != MapEnvironment.DxgiBc6hUf16) { Console.WriteLine($"  skip {t.Name}: dxgi {dxgi}"); continue; }
+                var block = MapEnvironment.Bc6hBlock(0f);
+                for (int i = offset; i + 16 <= t.Bytes.Length; i += 16) block.CopyTo(t.Bytes, i);
+                changed = true; n++;
+            }
+            if (changed) { var w = tpf.Write(); f.Bytes = fc is null ? w : DcxPack.Compress(w, fc); }
+        }
+        var outBytes = bnd.Write();
+        File.WriteAllBytes(output, comp is null ? outBytes : DcxPack.Compress(outBytes, comp));
+        Console.WriteLine($"{Path.GetFileName(input)}: {n} cubes black");
+    }
+}

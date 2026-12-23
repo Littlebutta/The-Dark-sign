@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><RollForward>Major</RollForward><PlatformTarget>x64</PlatformTarget></PropertyGroup>
+  <ItemGroup>
+    <Reference Include="DarkSignPorter"><HintPath>D:\The Dark sign\TheDarkSign\Work\loop\porter-main\DarkSignPorter.dll</HintPath></Reference>
+    <Reference Include="BCnEncoder"><HintPath>D:\The Dark sign\TheDarkSign\Work\loop\porter-main\BCnEncoder.dll</HintPath></Reference><Reference Include="SoulsFormats"><HintPath>D:\The Dark sign\TheDarkSign\Work\loop\porter-main\SoulsFormats.dll</HintPath></Reference>
+    <Reference Include="HKLib"><HintPath>D:\The Dark sign\TheDarkSign\Work\loop\porter-main\HKLib.dll</HintPath></Reference><Reference Include="HKLib.Reflection"><HintPath>D:\The Dark sign\TheDarkSign\Work\loop\porter-main\HKLib.Reflection.dll</HintPath></Reference><Reference Include="HKLib.Serialization"><HintPath>D:\The Dark sign\TheDarkSign\Work\loop\porter-main\HKLib.Serialization.dll</HintPath></Reference><Reference Include="HKX2"><HintPath>D:\The Dark sign\TheDarkSign\Work\loop\porter-main\HKX2.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>
