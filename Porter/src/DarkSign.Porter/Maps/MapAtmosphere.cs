@@ -297,7 +297,7 @@ public static class MapAtmosphere
     /// look, and the reference's colours put a cyan cast on every map). The sets DS3's rooms name are added with DS3's
     /// sun and second light (<see cref="MapLightSets.Add"/>).</para>
     /// </summary>
-    public const string Lights = "the light reference's (m45_01) light strengths and exposure, DS3's sun direction and light colours";
+    public const string Lights = "the light reference's (m45_01) light strengths, DS3's sun direction, light colours and tone curve";
 
     /// <summary>
     /// The Elden Ring draw params every slot takes its light and exposure from (2026-11-27, Devin: "Map 2 looks better
@@ -332,8 +332,54 @@ public static class MapAtmosphere
         catch (Exception e) when (e is not OutOfMemoryException) { return null; }
     }
 
-    /// <summary>The exposure every slot draws at: m45_00's own 3.9, held fixed (<see cref="FixDs3Exposure"/>).</summary>
-    public const float FixedExposure = 3.9f;
+    /// <summary>The exposure every slot draws at, held fixed (<see cref="FixDs3Exposure"/>): m45_00's own 3.9 up to
+    /// 2026-12-23, now 1.4 with DS3's flatter tone curve (<see cref="Ds3ToneCurve"/>), which lifts the midtones.</summary>
+    public const float FixedExposure = 1.4f;
+
+    /// <summary>The contrast of the tone curve every slot draws with (GS Presents ToneMap-ReinhardContrast; Elden Ring's
+    /// own maps use 1.4 to 1.65, the light reference 1.32). See <see cref="Ds3ToneCurve"/>.</summary>
+    public const float ToneContrast = 0.75f;
+
+    /// <summary>The colour controls each slot takes from DS3's draw params (Elden Ring's name, DS3's, the value when DS3
+    /// has none): saturation and value. DS3's hue stays out (0 on 12 maps, 1 on 2, its unit unknown in Elden Ring).</summary>
+    public static readonly (string Er, string Ds3, float Default)[] Ds3ColourControls =
+        [("GS Presents - ColorS", "Yebis-ColorS", 0.85f), ("GS Presents - ColorV", "Yebis-ColorV", 1f)];
+
+    /// <summary>
+    /// DS3's picture: a flat tone curve, its own saturation, no colour fringing. Every slot drew with the light
+    /// reference's (Caelid colosseum's) curve: contrast 1.32, saturation 1, value 1.2 and chromatic aberration on. Against
+    /// DS3's own shots of the same places (Work\loop\ds3ref; 19 bonfires on 12 maps, 4 views each, 2026-12-23, scored by
+    /// Work\loop\tools\LookScore.ps1) the port had far more contrast than DS3 everywhere: its darkest tenth of each
+    /// frame (p10) averaged luma 6 against DS3's 16 while the brightest tenth matched (78 and 73), ln(p90/p10) 2.54
+    /// against DS3's 1.55, and midtones 22 against 34. Swapping only the draw params in game: contrast 0.9 at
+    /// exposure 3.9 lifted the shadows to DS3's (17) but the midtones past it (44); contrast 0.75 matches DS3's spread at
+    /// any exposure (1.58 to 1.62), and at exposure 1.4 its p10/p50/p90 (16/37/78) sit on DS3's (16/34/73). The
+    /// average per-place gap in p10/p50/p90 went from 14/21/37 to 10/18/29 and the red and blue casts closed a little
+    /// (saturation 0.85, DS3's own). Places DS3 lights by lamps or lightmaps the port cannot draw stay off either way.
+    /// Returns a note for the log.
+    /// </summary>
+    public static string? Ds3ToneCurve(GPARAM gparam, GPARAM ds3)
+    {
+        if (Group(gparam, "Tone Map") is not { } tone)
+            return null;
+        var ds3Tone = Group(ds3, "Tone Map");
+        var inv = CultureInfo.InvariantCulture;
+        var notes = new List<string>();
+        if (SetAll(tone, "GS Presents - ToneMap-ReinhardContrast", v => v is float ? ToneContrast : v) > 0)
+            notes.Add(string.Create(inv, $"contrast {ToneContrast}"));
+        foreach (var (er, d, fallback) in Ds3ColourControls)
+        {
+            float value = Value<float>(ds3Tone, d) ?? fallback;
+            if (SetAll(tone, er, v => v is float ? value : v) > 0)
+                notes.Add(string.Create(inv, $"{er.Replace("GS Presents - ", "")} {value}"));
+        }
+        if (SetAll(tone, "GS Presents - Chromatic Aberration Enable", v => v switch
+            {
+                byte => (byte)0, sbyte => (sbyte)0, int => 0, uint => 0u, bool => false, _ => v,
+            }) > 0)
+            notes.Add("chromatic aberration off");
+        return notes.Count == 0 ? null : "tone curve as DS3's: " + string.Join(", ", notes);
+    }
 
     /// <summary>
     /// DS3 never moves the exposure: every base draw param file of the 16 ported maps has Yebis AutoExposure 0 (and GS
@@ -412,6 +458,8 @@ public static class MapAtmosphere
             changes.Add($"light and exposure from {LightReference} (the High Wall slot's, the map that looks right): {copied} values");
         if (lightReference is not null && FixDs3Exposure(gparam) is var fixedExposure && fixedExposure > 0)
             changes.Add(string.Create(inv, $"exposure: fixed at {FixedExposure}, auto exposure off (DS3 never moves its exposure)"));
+        if (lightReference is not null && Ds3ToneCurve(gparam, ds3) is { } toneNote)
+            changes.Add(toneNote);
         float ds3Scale = 0;
         if (lightReference is not null)
         {
