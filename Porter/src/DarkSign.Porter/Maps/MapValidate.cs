@@ -233,7 +233,7 @@ public static partial class MapValidate
     /// AssetEnvironmentGeometryParam for the objects. Read once for every map (<see cref="Validate"/>); a ParamStore
     /// parses a param on first use, so the maps, checked side by side, share these sets and not the store.
     /// </summary>
-    public sealed record RegulationRows(HashSet<int>? Draw, HashSet<int>? Assets, string? AssetsError)
+    public sealed record RegulationRows(HashSet<int>? Draw, HashSet<int>? Assets, string? AssetsError, Dictionary<int, bool>? NpcKeepsDeath = null)
     {
         public static RegulationRows Read(PorterContext ctx)
         {
@@ -246,7 +246,16 @@ public static partial class MapValidate
             catch (Exception ex) when (ex is not OutOfMemoryException) { }
             try { assets = regulation.Get("AssetEnvironmentGeometryParam")?.Rows.Select(r => r.ID).ToHashSet() ?? []; }
             catch (Exception ex) { error = ex.Message; }
-            return new(draw, assets, error);
+            // NpcParam row -> whether a reload keeps it dead (disableInitializeDead off), for the wave rosters' check.
+            Dictionary<int, bool>? keeps = null;
+            try
+            {
+                if (regulation.Get("NpcParam") is { } npc)
+                    keeps = npc.Rows.GroupBy(r => r.ID).ToDictionary(g => g.Key, g => g.First().Cells.FirstOrDefault(c => c.Def.InternalName == WaveRosters.Revive.Field)
+                        is { Value: not null and not byte[] } c && Convert.ToInt64(c.Value) == 0);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { }
+            return new(draw, assets, error, keeps);
         }
     }
 
@@ -298,7 +307,7 @@ public static partial class MapValidate
         rows ??= RegulationRows.Read(ctx);
         CompareFormat(report, er, msbPath, Mod(msbPath));
         CheckLayout(report, msb, erId);
-        CheckEnemies(ctx, er, report, msb, erId);
+        CheckEnemies(ctx, er, report, msb, erId, rows);
         report.Lines.Add(CheckDistantView(er.Contains(MapPorter.MsbPath(MapDistantView.Of(erId))), erId, Mod(MapPorter.MsbPath(MapDistantView.Of(erId)))));
         CheckObjects(ctx, er, report, msb, erId, rows);
 
@@ -767,7 +776,7 @@ public static partial class MapValidate
             report.Ok($"spawn lists: all {spawns.Distinct().Count()} spawnable characters (F1 list, wave survival, boss fights) have their NpcParam and NpcThinkParam rows and chrbnd, anibnd and behbnd");
     }
     /// <summary>Every placed enemy's character exists (Elden Ring's or ported) and stands on a collision of the map.</summary>
-    private static void CheckEnemies(PorterContext ctx, GameArchives er, Report report, MSBE msb, MapId erId)
+    private static void CheckEnemies(PorterContext ctx, GameArchives er, Report report, MSBE msb, MapId erId, RegulationRows? rows = null)
     {
         if (msb.Parts.Enemies.Count == 0)
         {
@@ -783,6 +792,16 @@ public static partial class MapValidate
         if (floating > 0)
             report.Warn($"{erId}: {floating} enemies have no collision to stand on (they may fall; one freed from a room "
                         + "collision is meant to: see the map's \"characters on a room collision\" line in the port-maps log)");
+        // A wave roster's row must bring it back alive after each wave's area reload (WaveRosters.Revive).
+        if (rows?.NpcKeepsDeath is { } keeps)
+        {
+            var (noRow, stayDead) = WaveRosters.Revive.Check(msb.Parts.Enemies, erId.EntityBase, id => keeps.TryGetValue(id, out var k) ? k : null);
+            if (noRow.Count > 0)
+                report.Fail($"{erId}: {noRow.Count} wave roster enemies name an NpcParam row the regulation lacks (they don't spawn): {Sample(noRow)}");
+            if (stayDead.Count > 0)
+                report.Fail($"{erId}: {stayDead.Count} wave roster enemies stand on rows that keep them dead after a wave's area reload "
+                            + $"(the next wave ends at once; see WaveRosters.Revive): {Sample(stayDead)}");
+        }
         report.Ok($"{erId}: {msb.Parts.Enemies.Count} enemies, {msb.Models.Enemies.Count} characters"
                   + (talkers + rosters > 0 ? $"; standing on no named collision as meant: {talkers} bonfire talkers, {rosters} wave roster enemies" : ""));
     }
