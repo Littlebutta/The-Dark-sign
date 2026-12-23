@@ -242,9 +242,10 @@ public static class MapBakedLight
     /// <summary>
     /// Bakes the probes into the three detail levels of a volume over the area they cover. <paramref name="hostAlpha"/>
     /// is the alpha DS3's open sky gets (<see cref="SkyAlpha"/>); <paramref name="hostDim"/> is that over the host
-    /// volume's own open-sky alpha, kept on the volume for <see cref="MapEnvironment.Write"/>.
+    /// volume's own open-sky alpha, kept on the volume for <see cref="MapEnvironment.Write"/>; <paramref name="tint"/>
+    /// DS3's colour for the map's baked light (<see cref="MapLightScale.BakedLightTint"/>).
     /// </summary>
-    public static Volume Bake(IReadOnlyList<Probe> probes, float hostAlpha, float hostDim = 1)
+    public static Volume Bake(IReadOnlyList<Probe> probes, float hostAlpha, float hostDim = 1, Vector3? tint = null)
     {
         var (min, max) = MapLighting.Bounds(probes.Select(p => p.Position).ToList());
         min -= new Vector3(Margin);
@@ -267,7 +268,7 @@ public static class MapBakedLight
             var step = new Vector3(size.X / w, size.Y / h, size.Z / d);
             float radius = MathF.Max(3 * MathF.Max(step.X, MathF.Max(step.Y, step.Z)), 6);
             var field = LightVolumeMath.Spread(points, min, step, w, h, d, 12, radius);
-            levels[name] = new Level(w, h, d, Encode(field, w, h, d, scale, hostAlpha));
+            levels[name] = new Level(w, h, d, Encode(field, w, h, d, scale, hostAlpha, tint));
         }
         var l0 = probes.Select(p => MathF.Max(p.Sh[0], MathF.Max(p.Sh[1], p.Sh[2]))).Order().ToArray();
         float median = l0.Length == 0 ? sky : l0[l0.Length / 2];
@@ -319,12 +320,15 @@ public static class MapBakedLight
     /// The four textures of a level from the spread coefficients: per texel and coefficient, alpha = its largest
     /// channel's size times <paramref name="scale"/> (brought onto Elden Ring's curve, <see cref="VolumeGamma"/>) and
     /// colour = 128 + 127 * c / that size. Order 0 never goes below 3% of open sky, so a room DS3 lit only with lamps
-    /// isn't pitch black.
+    /// isn't pitch black. <paramref name="tint"/> is DS3's colour for the map's baked light
+    /// (<see cref="MapLightScale.BakedLightTint"/>, brightness 1), applied to every coefficient before the size is
+    /// taken, so a texel keeps its brightness and turns the map's colour.
     /// </summary>
-    internal static Dictionary<char, byte[]> Encode(float[] field, int w, int h, int d, float scale, float hostAlpha)
+    internal static Dictionary<char, byte[]> Encode(float[] field, int w, int h, int d, float scale, float hostAlpha, Vector3? tint = null)
     {
         var result = new Dictionary<char, byte[]>();
         float floor = MathF.Max(1, hostAlpha * 0.03f);
+        var t = tint ?? Vector3.One;
         for (int k = 0; k < 4; k++)
         {
             var rgba = new byte[w * h * d * 4];
@@ -334,11 +338,11 @@ public static class MapBakedLight
                     for (int x = 0; x < w; x++)
                     {
                         int src = ((z * h + y) * w + x) * 12 + k * 3;
-                        float r = field[src] * scale, g = field[src + 1] * scale, b = field[src + 2] * scale;
+                        float r = field[src] * scale * t.X, g = field[src + 1] * scale * t.Y, b = field[src + 2] * scale * t.Z;
                         {
                             // The texel's order-0 size decides the factor for all four coefficients.
                             int w0 = src - k * 3;
-                            float m0 = MathF.Max(MathF.Abs(field[w0]), MathF.Max(MathF.Abs(field[w0 + 1]), MathF.Abs(field[w0 + 2]))) * scale;
+                            float m0 = MathF.Max(MathF.Abs(field[w0] * t.X), MathF.Max(MathF.Abs(field[w0 + 1] * t.Y), MathF.Abs(field[w0 + 2] * t.Z))) * scale;
                             float f = CurveFactor(m0, hostAlpha);
                             (r, g, b) = (r * f, g * f, b * f);
                         }
@@ -422,7 +426,12 @@ public static class MapBakedLight
         float sunScale = MapLightScale.For(ds3, er, ds3Id).Sky;
         float hostAlpha = SkyAlpha(OpenSky(probes), sunScale);
         notes.Insert(0, FormattableString.Invariant($"open sky on DS3's one light scale: DS3's {OpenSky(probes):0} x sky scale {sunScale:0.###} x {AlphaPerDs3Sky} = alpha {hostAlpha:0.#} (the colosseum's own is {colosseumAlpha:0}; the even light past the probes and the reflections are dimmed to {hostAlpha / colosseumAlpha:0.00} of the colosseum's)"));
-        var volume = Bake(probes, hostAlpha, hostAlpha / colosseumAlpha);
+        // DS3's colour for the map's baked light (its lightmaps' "Dominant Light" tilt), on every volume of the map.
+        var tint = MapLightScale.BakedLightTint(MapLightScale.ReadDs3(ds3, ds3Id));
+        if (tint is { } tilt)
+            notes.Add(FormattableString.Invariant(
+                $"DS3's baked light colour (Dominant Light R/G/B {tilt.Scales.X:0.##}/{tilt.Scales.Y:0.##}/{tilt.Scales.Z:0.##}): volumes tinted x{tilt.Tint.X:0.###}/{tilt.Tint.Y:0.###}/{tilt.Tint.Z:0.###} at the same brightness"));
+        var volume = Bake(probes, hostAlpha, hostAlpha / colosseumAlpha, tint?.Tint);
         var templatePoint = (MSBE.Region.EnvironmentMapPoint)hostPoint.DeepCopy();
         var templateBox = (MSBE.Region.EnvironmentMapEffectBox)hostBox.DeepCopy();
 
@@ -452,7 +461,7 @@ public static class MapBakedLight
             line += "\n  light areas: no DS3 layout to read rooms from";
         else
         {
-            var (areas, areaLine) = MapLightAreas.Build(ds3Msb, probes, msb, templatePoint, templateBox, hostAlpha, OpenSky(probes));
+            var (areas, areaLine) = MapLightAreas.Build(ds3Msb, probes, msb, templatePoint, templateBox, hostAlpha, OpenSky(probes), tint?.Tint);
             volumes.AddRange(areas);
             line += "\n  " + areaLine;
         }

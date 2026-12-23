@@ -99,8 +99,9 @@ public static class MapLightAreas
     /// Bakes one room: the probes in and near its box spread over a volume spanning the box in the box's own axes,
     /// encoded like the map-wide volume (DS3's open sky <paramref name="sky"/> = <paramref name="hostAlpha"/>), and a
     /// cube as bright as the room's median probe against open sky. Null when the box holds too few probes.
+    /// <paramref name="tint"/> is DS3's colour for the map's baked light (<see cref="MapLightScale.BakedLightTint"/>).
     /// </summary>
-    public static MapBakedLight.Volume? Bake(Area area, IReadOnlyList<MapBakedLight.Probe> probes, float hostAlpha, float sky)
+    public static MapBakedLight.Volume? Bake(Area area, IReadOnlyList<MapBakedLight.Probe> probes, float hostAlpha, float sky, Vector3? tint = null)
     {
         var toLocal = ToLocal(area.Position, area.Rotation);
         var near = new List<(Vector3 Position, float[] Sh)>();
@@ -134,7 +135,7 @@ public static class MapLightAreas
             var step = new Vector3(size.X / w, size.Y / h, size.Z / d);
             float radius = MathF.Max(3 * MathF.Max(step.X, MathF.Max(step.Y, step.Z)), 4);
             var field = LightVolumeMath.Spread(near, min, step, w, h, d, 12, radius);
-            levels[name] = new MapBakedLight.Level(w, h, d, MapBakedLight.Encode(field, w, h, d, scale, hostAlpha));
+            levels[name] = new MapBakedLight.Level(w, h, d, MapBakedLight.Encode(field, w, h, d, scale, hostAlpha, tint));
         }
         inside.Sort();
         float median = inside[inside.Count / 2] / sky;
@@ -168,7 +169,8 @@ public static class MapLightAreas
     /// Numbers the layout already uses are skipped. Returns the rooms' volumes and a line for the log.
     /// </summary>
     public static (List<MapBakedLight.Volume> Volumes, string Line) Build(MSB3 ds3, IReadOnlyList<MapBakedLight.Probe> probes, MSBE msb,
-        MSBE.Region.EnvironmentMapPoint hostPoint, MSBE.Region.EnvironmentMapEffectBox hostBox, float hostAlpha, float sky)
+        MSBE.Region.EnvironmentMapPoint hostPoint, MSBE.Region.EnvironmentMapEffectBox hostBox, float hostAlpha, float sky,
+        Vector3? tint = null)
     {
         var areas = Read(ds3);
         if (areas.Count == 0)
@@ -185,7 +187,7 @@ public static class MapLightAreas
         // Rooms with points of their own first; a box that shares another's point is placed after.
         foreach (var area in areas.Where(a => a.SharesPoint < 0))
         {
-            if (Bake(area, probes, hostAlpha, sky) is { } v)
+            if (Bake(area, probes, hostAlpha, sky, tint) is { } v)
             {
                 baked[area.Number] = v;
                 volumes.Add(v);
@@ -202,7 +204,7 @@ public static class MapLightAreas
                 if (area.SharesPoint >= 0)
                 {
                     // Its point's room had no light of its own: bake this one as a room.
-                    if (Bake(area with { SharesPoint = -1 }, probes, hostAlpha, sky) is { } v)
+                    if (Bake(area with { SharesPoint = -1 }, probes, hostAlpha, sky, tint) is { } v)
                     {
                         baked[area.Number] = v;
                         volumes.Add(v);
