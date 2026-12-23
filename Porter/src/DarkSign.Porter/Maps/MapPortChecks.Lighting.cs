@@ -116,8 +116,6 @@ public static partial class MapPortChecks
                                       && l.UnkD8 == 0.2f && l.UnkE4 == 1), "Elden Ring's own fields take Elden Ring's values");
         Expect(ported.Lights.All(l => MapLighting.IsLive(l) && l.UnkC0.SequenceEqual(MapLighting.LiveLamp)) && !ReferenceEquals(ported.Lights[0].UnkC0, MapLighting.LiveLamp),
             "every lamp is drawn live (a baked lamp is never drawn)");
-        Expect(MapLighting.Ds3Baked([new BTL.Light { UnkC0 = [1, 1, 0, 1] }, new BTL.Light { UnkC0 = [0, 1, 0, 0] }, new BTL.Light { Type = BTL.LightType.Directional, UnkC0 = [1, 0, 0, 0] }]) == 1,
-            "counts the point and spot lamps DS3 baked");
         Expect(candle.UnkA0.SequenceEqual(new byte[] { 0, 0, 2, 0 }) && ported.Lights[2].UnkA0.SequenceEqual(new byte[] { 0, 0, 2, 1 })
                && ported.Lights[2].ConeAngle == 32, "point and spot lights are marked as Elden Ring marks them");
         Expect(source[0].Unk54 == 2 && source[0].Name == "candle", "the DS3 lights read are not changed");

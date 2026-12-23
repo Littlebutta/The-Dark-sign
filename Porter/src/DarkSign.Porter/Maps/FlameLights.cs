@@ -138,8 +138,8 @@ public static class FlameLights
             UnkAC = 1,
             Width = 0,
             UnkBC = 0,
-            // Drawn live: Stormveil's torch lamps are baked into its light volume (1, 1, 0, 1), and a baked lamp is
-            // never drawn (MapLighting.LiveLamp), so with their bytes these lamps lit nothing.
+            // Drawn live: Stormveil's torch lamps are bake copies (1, 1, 0, 1), which Elden Ring never draws
+            // (MapLighting.LiveLamp), so with their bytes these lamps lit nothing.
             UnkC0 = (byte[])MapLighting.LiveLamp.Clone(),
             UnkC4 = 20,
             UnkC8 = 1,
