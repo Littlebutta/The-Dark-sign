@@ -301,10 +301,12 @@ public static partial class MapPortChecks
         Vector4 Colour(string name, int id) { var p = light.Params.Single(x => x.Name1 == name); return (Vector4)p.Values[p.ValueIDs.IndexOf(id)]; }
         Expect(light.Params.All(p => p.ValueIDs.SequenceEqual([0, 1, 4, 100, 111])), $"sets 1, 4 and 111 added in ID order; 100 stays the host's; 120 and 999 (not in DS3) left out ({string.Join(",", light.Params[0].ValueIDs)})");
         Expect(host.Unk3s[0].ValueIDs.SequenceEqual([0, 1, 4, 100, 111]) && light.Comments.Count == 5 && light.Comments[1].Contains("暗闇用"), "the group's ID list and comments follow");
-        // Set 0 keeps the host's values. A set DS3 gives no sun (1, Friede's hall) has none here either, and its second
-        // light is DS3's own at the slot's scale (the slot's sun 0.6 over DS3's 0.8); a character set copies set 100.
-        Expect(Colour("Directional Light DiffColor0", 0) == new Vector4(1, 0.94f, 0.9f, 0.6f) && Colour("Directional Light DiffColor1", 0) == new Vector4(0.67f, 0.78f, 1, 0.1f),
-            "set 0 keeps the host's sun and second light (not DS3's colours or strengths)");
+        // Set 0 takes DS3's colours and keeps the host's strengths. A set DS3 gives no sun (1, Friede's hall) has none
+        // here either, and its second light is DS3's own at the slot's scale (the slot's sun 0.6 over DS3's 0.8); a
+        // character set copies set 100.
+        Expect(Colour("Directional Light DiffColor0", 0) == new Vector4(0.81f, 0.9f, 1, 0.6f) && Colour("Directional Light DiffColor1", 0) == new Vector4(0.62f, 0.77f, 1, 0.1f),
+            $"set 0's sun and second light have DS3's colours at the host's strengths ({Colour("Directional Light DiffColor0", 0)} / {Colour("Directional Light DiffColor1", 0)})");
+        Expect(changes.Any(c => c.StartsWith("light colours of set 0 from DS3's set 0") && c.Contains("DiffColor0 1.00 0.94 0.90 -> 0.81 0.90 1.00")), string.Join(" | ", changes));
         Expect(Colour("Directional Light DiffColor0", 1).W == 0 && Colour("Directional Light DiffColor1", 1) == new Vector4(0.6f, 0.71f, 1, 0),
             $"a room DS3 lights without a sun (1, Friede's dark hall) has no sun and DS3's own second light ({Colour("Directional Light DiffColor0", 1)} / {Colour("Directional Light DiffColor1", 1)})");
         Expect(Colour("Directional Light DiffColor1", 111) == new Vector4(1, 1, 1, 0.05f) && Colour("Directional Light DiffColor1", 4) == new Vector4(1, 1, 1, 0.05f),
@@ -324,7 +326,7 @@ public static partial class MapPortChecks
         Expect((Vector2)angle.Values[angle.ValueIDs.IndexOf(0)] == new Vector2(-0.79f, -1.22f) && (Vector2)angle.Values[angle.ValueIDs.IndexOf(1)] == new Vector2(-0.51f, 0.66f)
                && (Vector2)angle.Values[angle.ValueIDs.IndexOf(111)] == new Vector2(-0.79f, -1.57f), "each set keeps its own DS3 sun direction");
         Expect(changes.Any(c => c.Contains("DS3 light sets 1 (暗闇用), 4, 111 (ボス_娘　戦闘) added") && c.Contains("rooms without a sun at DS3's strengths x0.75: 1;") && c.Contains("character and floor sets 4, 111 are copies of set 100")), string.Join(" | ", changes));
-        Expect(changes.Any(c => c.Contains("are the light reference's")), string.Join(" | ", changes));
+        Expect(changes.Any(c => c.Contains("strengths and occlusion weights are the light reference's")), string.Join(" | ", changes));
         var back = GPARAM.Read(host.Write());
         Expect(MapAtmosphere.Group(back, "LightSet")!.Params.All(p => p.Values.Count == 5), "the file reads back");
 
@@ -413,7 +415,7 @@ public static partial class MapPortChecks
             $"the cave's place moves the host's set 100 by DS3's change: sun {caveSun}, fill {caveFill}, local {caveLocal}");
         Expect((bool)CaveValue("Directional Enable LocalLight1", 100) && (Vector2)CaveValue("Directional Light LocalLight Angle1", 100) == new Vector2(-0.4f, -2.5f),
             "a local light the place turns up takes DS3's switch and direction");
-        Expect((Vector4)CaveValue("Directional Light DiffColor0", 0) == new Vector4(1, 0.94f, 0.9f, 0.6f), "set 0 is unchanged (the place leaves it as the base file has it)");
+        Expect((Vector4)CaveValue("Directional Light DiffColor0", 0) == new Vector4(0.94f, 0.91f, 0.69f, 0.6f), $"set 0 takes DS3's set 0 colour at the host's strength (the place leaves set 0 as the base file has it): {CaveValue("Directional Light DiffColor0", 0)}");
         Expect(caveChanges.Any(c => c.Contains("the place changes the host's own light sets") && c.Contains("100 (sun 0.6->")), string.Join(" | ", caveChanges));
         var baseOnly = CaveHost();
         var baseChanges = MapAtmosphere.Apply(baseOnly, CaveDs3(false), 0, 0, [0, 100]);
@@ -500,7 +502,8 @@ public static partial class MapPortChecks
         var light = MapAtmosphere.Group(host, "LightSet");
         var fog = MapAtmosphere.Group(host, "VolumetricFog");
         var sun = light!.Params.Single(p => p.Name1 == "Directional Light DiffColor0");
-        Expect(sun.Values.All(v => v is Vector4 c && c == new Vector4(0.897f, 0.947f, 0.895f, 0.5f)), "the sun's colour and strength stay the host's (DS3's flickered under ray tracing)");
+        Expect((Vector4)sun.Values[sun.ValueIDs.IndexOf(0)] == new Vector4(1, 0.945f, 0.869f, 0.5f) && (Vector4)sun.Values[sun.ValueIDs.IndexOf(100)] == new Vector4(0.897f, 0.947f, 0.895f, 0.5f),
+            $"set 0's sun has DS3's set 0 colour at the host's strength; the host's set 100 keeps its own ({string.Join(" / ", sun.Values)})");
         Expect(light.Params.Single(p => p.Name1 == "Directional Light Angle0").Values.All(v => (Vector2)v == new Vector2(-0.768f, -0.96f)), "the sun comes from DS3's angle");
         Expect((Vector4)light.Params.Single(p => p.Name1 == "Directional Light Hemi Color Up").Values[0] == new Vector4(0.945f, 0.945f, 0.945f, 0.1f), "other light params stay the host's");
         // m30_00: a cream at 0.12 (maps 1 and 3: about 0.26) and no height fog (strength 0).
@@ -551,7 +554,7 @@ public static partial class MapPortChecks
         Expect(MapAtmosphere.Value<float>(pwVolume, "VolumetricFog FarDepth") == 70f && MapAtmosphere.Value<float>(pwVolume, "VolumetricFog FogEndDepth") == 70f,
             "the fog's depth and end depth take DS3's reach");
         Expect(MapAtmosphere.Value<int>(MapAtmosphere.Group(host, "ColorGrading"), "Yebis-ColorGrading-Enable") == 0, "colour grading off");
-        Expect(changes.Count == 3 && changes[2] == "colour grading off", string.Join(" | ", changes));
+        Expect(changes.Count == 4 && changes[0].StartsWith("light colours of set 0 from DS3") && changes[3] == "colour grading off", string.Join(" | ", changes));
         // DS3's colour grading table (MapColourGrading): the slot keeps DS3's LUT number with grading on.
         var graded = new GPARAM();
         graded.Groups.Add(G("ColorGrading", P("Yebis-ColorGrading-Enable", GPARAM.ParamType.IntA, 1), P("Yebis-LutSourceId", GPARAM.ParamType.IntA, 101)));
