@@ -124,7 +124,7 @@ public static partial class MapPortChecks
         Expect(setup.Instructions[0] is { Bank: 1003, ID: 2 } && Flag(setup.Instructions[0]) == Ds3Setup.FirstDoneFlag + 1 && setup.Instructions[0].ArgData[1] == 1
                && setup.Instructions[1] is { Bank: 2003, ID: 66 } && Flag(setup.Instructions[1]) == Ds3Setup.FirstDoneFlag + 1 && setup.Instructions[1].ArgData[8] == 1,
             "a once-per-save event ends if its saved flag is on, else turns it on first");
-        Expect(setup.Instructions[2] is { Bank: 1001, ID: 0 }, "DS3's own-flag guard is a no-op");
+        Expect(EventPort.IsNoOp(setup.Instructions[2]), "DS3's own-flag guard is a no-op");
         Expect(setup.Instructions[3] is { Bank: 2003, ID: 66 } && Flag(setup.Instructions[3]) == flags.Flags[50006020] && setup.Instructions[3].ArgData[8] == 1,
             "50006020 is set on, under the maps' number for it");
         Expect(setup.Instructions[4] is { Bank: 2003, ID: 41 } && BitConverter.ToUInt32(setup.Instructions[4].ArgData, 0) == EventPort.YoelDrawnFlag
@@ -193,9 +193,9 @@ public static partial class MapPortChecks
         var start = common.Events.Single(e => e.ID == Ds3Common.StartEventId);
         Expect(start.Instructions[0] is { Bank: 3, ID: 0 } && BitConverter.ToUInt32(start.Instructions[0].ArgData, 4) == RunEvents.Ds3RunActive
                && start.Instructions[0].ArgData[0] == 0, "DS3's event 0 waits for the DS3 run");
-        Expect(start.Instructions.Skip(5).Take(2).All(i => i is { Bank: 1001, ID: 0 }), "the calls of left-out events are no-ops");
+        Expect(start.Instructions.Skip(5).Take(2).All(i => EventPort.IsNoOp(i)), "the calls of left-out events are no-ops");
         var load = common.Events.Single(e => e.ID == Ds3Common.LoadEventId);
-        Expect(load.Instructions.Skip(1).All(i => i is { Bank: 1001, ID: 0 }), "the setup events (Ds3Setup starts them) aren't started twice");
+        Expect(load.Instructions.Skip(1).All(i => EventPort.IsNoOp(i)), "the setup events (Ds3Setup starts them) aren't started twice");
         var inits = common.Events[0].Instructions.Select(i => BitConverter.ToUInt32(i.ArgData, 4)).ToList();
         Expect(inits.SequenceEqual(new[] { Ds3Common.StartEventId, Ds3Common.LoadEventId }), "event 0 starts each root once: " + string.Join(",", inits));
         Expect(line.Contains("3 of 7 events") && line.Contains("(steps after a warp): 9020") && line.Contains("(9030)"), line);

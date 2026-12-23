@@ -183,7 +183,7 @@ public static class BossKits
             return e;
         var copy = new EMEVD.Event(e.ID, e.RestBehavior);
         for (var i = 0; i < e.Instructions.Count; i++)
-            copy.Instructions.Add(strip.Contains(i) ? RunEvents.Make(1001, 0, 0f) : e.Instructions[i]);
+            copy.Instructions.Add(strip.Contains(i) ? EventPort.NoOp() : e.Instructions[i]);
         return copy;
     }
 

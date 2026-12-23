@@ -142,7 +142,7 @@ public static class RunEvents
     public static List<long> StepsAfterWarp(EMEVD common) =>
         common.Events.Where(e => e.ID >= FlagBlock && e.ID < FlagBlock + 10000)
             .Where(e => e.Instructions.SkipWhile(i => !(i.Bank == 2003 && i.ID == 14)).Skip(1)
-                .Any(i => !(i.Bank == 1001 && i.ID == 0) && !(i.Bank == 1000 && i.ID == 4)))
+                .Any(i => !EventPort.IsNoOp(i) && !(i.Bank == 1001 && i.ID == 0) && !(i.Bank == 1000 && i.ID == 4)))
             .Select(e => e.ID).ToList();
 
     private static bool IsOurInit(EMEVD.Instruction i) =>

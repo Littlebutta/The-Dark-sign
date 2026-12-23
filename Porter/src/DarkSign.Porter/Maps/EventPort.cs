@@ -874,8 +874,15 @@ public sealed class EventPort
         return er;
     }
 
-    /// <summary>An Elden Ring instruction that does nothing (wait 0 seconds), to keep a line in place.</summary>
-    public static EMEVD.Instruction NoOp() => RunEvents.Make(1001, 0, 0f);
+    /// <summary>An Elden Ring instruction that does nothing (SKIP Unconditionally 0 lines), to keep a line in place.</summary>
+    /// <remarks>Not WAIT 0 seconds, which this was until 2026-12-22: a wait evaluates the main condition group, which drops
+    /// the conditions an event has gathered in its other groups so far. A DS3 condition with no Elden Ring form sitting
+    /// between a group's conditions and its use (Wolnir's 13805824: IF Character DrawGroup State) emptied the group, and
+    /// an empty group passes at once. Elden Ring's own scripts never wait there (<see cref="EventLint"/>).</remarks>
+    public static EMEVD.Instruction NoOp() => RunEvents.Make(1000, 3, (byte)0);
+
+    /// <summary>A line <see cref="NoOp"/> wrote.</summary>
+    public static bool IsNoOp(EMEVD.Instruction i) => i.Bank == 1000 && i.ID == 3 && i.ArgData.Length >= 1 && i.ArgData[0] == 0;
 
     /// <summary>
     /// Turns lines that start any of these (Elden Ring) events into no-ops: InitializeEvent and
@@ -908,7 +915,9 @@ public sealed class EventPort
             Stats.Instructions++;
             _event = e;
             _line = i;
-            var (converted, map) = ConvertInstruction(ins, e.Parameters.Where(p => p.InstructionIndex == i).Select(p => p.TargetStartByte).ToHashSet());
+            // A placeholder line (BossKits' stripped arena lines) stays one: SKIP 0 lines does nothing in either game.
+            var (converted, map) = IsNoOp(ins) ? (NoOp(), (Mapping?)null)
+                : ConvertInstruction(ins, e.Parameters.Where(p => p.InstructionIndex == i).Select(p => p.TargetStartByte).ToHashSet());
             if (converted is null)
             {
                 var name = _ds3.Get(ins.Bank, ins.ID)?.Name ?? $"{ins.Bank}[{ins.ID}]";
@@ -935,7 +944,7 @@ public sealed class EventPort
             if (!paramMap.TryGetValue((int)p.InstructionIndex, out var pm))
                 continue;
             var target = result.Instructions[(int)p.InstructionIndex];
-            if (target.Bank == 1001 && target.ID == 0 && (pm.From?.Bank != 1001 || pm.From?.Id != 0))
+            if (IsNoOp(target) && (pm.From?.Bank != 1000 || pm.From?.Id != 3))
                 continue; // a no-op now
             if (target.Bank == 3 && target.ID == 17 && (pm.From?.Bank != 3 || pm.From?.Id != 17))
                 continue; // a fixed answer now (Constant): a value passed in has nothing left to fill

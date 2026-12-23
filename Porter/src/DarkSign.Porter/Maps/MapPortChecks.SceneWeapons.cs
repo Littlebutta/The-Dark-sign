@@ -66,7 +66,7 @@ public static partial class MapPortChecks
         Expect(lines[1] is { Bank: 2003, ID: 18 } && BitConverter.ToUInt32(lines[1].ArgData, 0) == 10000 && BitConverter.ToInt32(lines[1].ArgData, 4) == 60430
                && lines[1].ArgData.Length == 16 && BitConverter.ToSingle(lines[1].ArgData, 12) == 1f && port.PairedPlayerAnimations == 1,
             $"2003[72] becomes Force Animation Playback on the player: {lines[1].Bank}[{lines[1].ID}] {Convert.ToHexString(lines[1].ArgData)}");
-        Expect(lines[2] is { Bank: 1001, ID: 0 }, "a line that turns it off stays a no-op (never Elden Ring's 2003[72])");
+        Expect(EventPort.IsNoOp(lines[2]), "a line that turns it off stays a no-op (never Elden Ring's 2003[72])");
         var anims = PlayerSceneWeapons.ScriptedPlayerAnims([EMEVD.Read(script.Write())], defs, out _);
         Expect(anims.SetEquals([60430]), "its animation counts as one the scripts play on the player: " + string.Join(" ", anims));
     }
