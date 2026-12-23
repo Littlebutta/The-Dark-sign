@@ -127,7 +127,7 @@ public static partial class MapPortChecks
         Expect(k.Events.Select(e => e.ID).SequenceEqual([14005880L]), "only the half-health event travels: " + string.Join(" ", k.Events.Select(e => e.ID)));
         Expect(k.Defeated == 14000850 && k.Entry == 14005855 && k.FirstEncounter == 14000851, "the fight's flags");
         var cut = k.Events[0].Instructions[4];
-        Expect(cut.Bank == 1001 && cut.ID == 0, "the cutscene line is blanked, keeping the line count");
+        Expect(EventPort.IsNoOp(cut), "the cutscene line is blanked, keeping the line count");
         Expect(BossKits.LateCharacters(k).SequenceEqual([4000851]), "the clone is brought in later");
         Expect(script.Events.Single(e => e.ID == 14005880).Instructions[4].Bank == 2002, "the map's own script is untouched");
     }

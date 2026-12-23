@@ -857,12 +857,12 @@ public static partial class MapPortChecks
         Expect(Arg(warp, "Map ID") == 19700000, $"map ID is the slot ({Arg(warp, "Map ID")})");
         Expect(Arg(warp, "Player Entity ID") == 10000, "player");
         Expect(lines[1].Bank == 2002 && lines[1].ID == 3 && Arg(lines[1], "Playback Method") == 2, "Play Cutscene to Player stays, unskippable kept");
-        Expect(lines[2].Bank == 1001, "a cutscene that wasn't converted is left out (no-op)");
+        Expect(EventPort.IsNoOp(lines[2]), "a cutscene that wasn't converted is left out (no-op)");
         Expect(played.Stats.CutscenesPlayed == 2 && played.Stats.CutscenesLeftOut == 1, $"stats {played.Stats.CutscenesPlayed}/{played.Stats.CutscenesLeftOut}");
 
         var off = Port(null).Convert(script, EMEVD.Game.Sekiro, ids).Events[0].Instructions;
         Expect(off[0].Bank == 2003 && off[0].ID == 14, $"without converted cutscenes the warping line keeps its warp ({off[0].Bank}[{off[0].ID}])");
-        Expect(off[1].Bank == 1001 && off[2].Bank == 1001, "and the others are left out");
+        Expect(EventPort.IsNoOp(off[1]) && EventPort.IsNoOp(off[2]), "and the others are left out");
         Expect(EventPort.PlaybackMethod(8) == 0 && EventPort.PlaybackMethod(10) == 2 && EventPort.PlaybackMethod(0) == 0 && EventPort.PlaybackMethod(2) == 2, "playback method flags: DS3's fade-out is left out");
     }
 

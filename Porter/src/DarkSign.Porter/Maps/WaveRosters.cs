@@ -457,6 +457,9 @@ public static class WaveRosters
         brk.InsertRange(2, share);
         ins.Add(Make(1003, 1, (byte)brk.Count, On, FlagType, Fighting));                                         // SKIP the break while fighting
         ins.AddRange(brk);
+        // The fight's settling second comes BEFORE the slots' death checks: a wait between them and the check below
+        // dropped those conditions, and the empty "all dead" group ended every wave as it began (in game 2026-12-22).
+        ins.Add(Make(1001, 0, 1f));
 
         const sbyte AllDead = 5, Over = -7, NoneSet = 6;
         // One block of slot lines per difficulty; only the run's runs (Normal: none of the three flags on).
@@ -483,7 +486,7 @@ public static class WaveRosters
                 throw new InvalidOperationException($"wave rosters: {d}'s block has {block.Count} lines, more than one skip covers");
             if (d == Difficulty.Normal)
             {
-                ins.Add(Make(3, 1, NoneSet, Off, FlagType, EasyFlag, NightmareFlag));          // IF the three flags all off
+                ins.Add(RunEvents.IfAllFlagsOff(NoneSet, EasyFlag, NightmareFlag));            // IF the three flags all off
                 ins.Add(Make(1000, 1, (byte)block.Count, Off, NoneSet));
             }
             else
@@ -504,7 +507,6 @@ public static class WaveRosters
             ins.Add(Make(1000, 1, (byte)1, Off, (sbyte)3));
             ins.Add(Make(2004, 8, r.Group, ToughnessEffect(SoftSteps.Length + i)));
         }
-        ins.Add(Make(1001, 0, 1f));
         ins.Add(Make(0, 0, Over, On, AllDead));                                        // every slot switched on is dead
         ins.Add(Make(1, 0, Over, FightLimitSeconds));                                  // or the fight ran out of time (one stuck)
         ins.Add(Make(3, 0, Over, Off, FlagType, activeFlag));                   // or the run was ended

@@ -143,7 +143,7 @@ public static class Ds3Common
         // Anything after a Warp Player never runs (the load starts common over): such events are left out.
         var afterWarp = converted.Events
             .Where(e => e.Instructions.SkipWhile(i => !(i.Bank == 2003 && i.ID == 14)).Skip(1)
-                .Any(i => !(i.Bank == 1001 && i.ID == 0) && !(i.Bank == 1000 && i.ID == 4)))
+                .Any(i => !EventPort.IsNoOp(i) && !(i.Bank == 1001 && i.ID == 0) && !(i.Bank == 1000 && i.ID == 4)))
             .Select(e => e.ID).ToHashSet();
         converted.Events.RemoveAll(e => afterWarp.Contains(e.ID));
         EventPort.DisableCalls(converted, afterWarp);

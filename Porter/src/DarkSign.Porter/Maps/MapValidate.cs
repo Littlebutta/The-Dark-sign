@@ -634,12 +634,21 @@ public static partial class MapValidate
                 report.Fail($"{erId}: event script starts {commonCalls} common events but doesn't link common_func");
             if (er.Contains(archivePath) && EMEVD.Read(er.Read(archivePath)).Format != script.Format)
                 report.Fail($"{erId}: event script format {script.Format} differs from Elden Ring's");
+            LintScript(report, $"{erId}", script);
             report.Ok($"{erId}: event script reads back ({script.Events.Count} events)");
         }
         catch (Exception ex)
         {
             report.Fail($"{erId}: event script doesn't read back: {ex.Message}");
         }
+    }
+
+    /// <summary>Event lines Elden Ring runs differently from what they say (<see cref="EventLint"/>): FAIL, a few named.</summary>
+    private static void LintScript(Report report, string name, EMEVD script)
+    {
+        var lost = EventLint.ConditionsLostToWaits(script);
+        if (lost.Count > 0)
+            report.Fail($"{name}: {lost.Count} condition group(s) used after a wait that drops them: {Sample(lost)}");
     }
 
     /// <summary>common_func.emevd with the ported DS3 common events: reads back and keeps every Elden Ring event.</summary>
@@ -658,6 +667,7 @@ public static partial class MapValidate
                 if (missing.Count > 0)
                     report.Fail($"common_func.emevd lost {missing.Count} of Elden Ring's own events: {Sample(missing.Select(m => m.ToString()))}");
             }
+            LintScript(report, "common_func.emevd", common);
             report.Ok($"common_func.emevd: {common.Events.Count(e => FlagMap.IsEventSlot(e.ID))} ported DS3 common events");
         }
         catch (Exception ex)
@@ -867,6 +877,7 @@ public static partial class MapValidate
             CompareFormat(report, er, Common, path);
             foreach (var issue in CheckRunEvents(common, host))
                 report.Fail($"common.emevd: {issue}");
+            LintScript(report, "common.emevd", common);
             if (er.Contains(Common))
             {
                 var vanilla = EMEVD.Read(er.Read(Common));

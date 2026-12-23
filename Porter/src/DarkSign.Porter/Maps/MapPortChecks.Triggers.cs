@@ -88,8 +88,8 @@ public static partial class MapPortChecks
         Expect(lines[0] is { Bank: 2004, ID: 8 } && BitConverter.ToInt32(lines[0].ArgData, 0) == 10000
                && BitConverter.ToInt32(lines[0].ArgData, 4) == HitMaterials.ScriptedDropEffect,
             $"the 0 line sets the effect on the player: {lines[0].Bank}[{lines[0].ID}] {Convert.ToHexString(lines[0].ArgData)}");
-        Expect(lines[1] is { Bank: 1001, ID: 0 }, "the 1 line (5-8 m, mid-fall) stays a no-op so the effect lasts to the landing");
-        Expect(lines[2] is { Bank: 1001, ID: 0 }, "a line whose entity is passed in stays a no-op");
+        Expect(EventPort.IsNoOp(lines[1]), "the 1 line (5-8 m, mid-fall) stays a no-op so the effect lasts to the landing");
+        Expect(EventPort.IsNoOp(lines[2]), "a line whose entity is passed in stays a no-op");
         Expect(port.Stats.ScriptedDrops == 1 && port.Stats.ToString().Contains("fog-wall drops made safe"), port.Stats.ToString());
     }
 }

@@ -388,7 +388,7 @@ public static partial class MapPortChecks
         Expect(Arg(ins[3], "Area ID", er) == 45 && Arg(ins[3], "Block ID", er) == 1, "the warp doesn't go to High Wall's slot");
         Expect(Arg(ins[3], "Initial Area Entity ID", er) == 45010990, $"warp point {Arg(ins[3], "Initial Area Entity ID", er)}, expected 45010990");
         Expect(Arg(ins[3], "Subarea Name Popup Message ID", er) == -1, "Elden Ring-only argument lost its default");
-        Expect(ins[4].Bank == 1001 && ins[4].ID == 0, "a warp to an unported map should be a no-op");
+        Expect(EventPort.IsNoOp(ins[4]), "a warp to an unported map should be a no-op");
     }
 
     private static void EventDrops()
@@ -411,9 +411,9 @@ public static partial class MapPortChecks
         Expect(result.Events.Select(e => e.ID).SequenceEqual(new long[] { 0, 45000300 }), $"events {string.Join(",", result.Events.Select(e => e.ID))}");
         var c = result.Events[0].Instructions;
         Expect(c[0].Bank == 2000 && BitConverter.ToUInt32(c[0].ArgData, 4) == 45000300, "the kept event's start lost its new ID");
-        Expect(c[1].Bank == 1001 && c[1].ID == 0, "the dropped event is still started");
+        Expect(EventPort.IsNoOp(c[1]), "the dropped event is still started");
         var kept = result.Events[1].Instructions;
-        Expect(kept.Count == 2 && kept[0].Bank == 1001 && kept[1].Bank == 2003, "the unknown command isn't a no-op on the same line");
+        Expect(kept.Count == 2 && EventPort.IsNoOp(kept[0]) && kept[1].Bank == 2003, "the unknown command isn't a no-op on the same line");
         Expect(port.Stats.EventsDropped == 1 && port.Stats.NoOps == 1, $"report: {port.Stats}");
     }
 
@@ -549,7 +549,7 @@ public static partial class MapPortChecks
         Expect(ids.Contains(id1) && !ids.Contains(flags.Events.GetValueOrDefault(20005001)), "common events: wrong ones ported");
         Expect(!flags.Events.ContainsKey(20009999), "a common event nothing starts was ported");
         var ported = result.CommonFunc.Events.First(e => e.ID == id1);
-        Expect(ported.Instructions[1].Bank == 1001, "the start of the dropped common event wasn't disabled");
+        Expect(EventPort.IsNoOp(ported.Instructions[1]), "the start of the dropped common event wasn't disabled");
         var assetArg = erDefs.Get(2005, 3)!.Args.First(a => a.Name == "Target Asset Entity ID");
         Expect(ported.Parameters.Count == 1 && ported.Parameters[0].TargetStartByte == assetArg.Offset, "the common event's parameter didn't follow its argument");
         result.CommonFunc.Write();
@@ -937,5 +937,5 @@ public static partial class MapPortChecks
     }
 
     // EventPort's no-op: WAIT 0 seconds.
-    private static bool IsNoOp(EMEVD.Instruction ins) => ins.Bank == 1001 && ins.ID == 0 && BitConverter.ToSingle(ins.ArgData, 0) == 0;
+    private static bool IsNoOp(EMEVD.Instruction ins) => EventPort.IsNoOp(ins);
 }

@@ -191,15 +191,15 @@ public static partial class MapPortChecks
         var g2 = plan.ByEntity[4004801].SwitchFlag;
         var song = plan.ByEntity[4004450].SwitchFlag;
         Expect(FlagLine(load[0]) == (g1, 0) && FlagLine(load[1]) == (g2, 0), "event 50 turns the boss tracks' flags off");
-        Expect(load[2].Bank == 1001 && load[2].ID == 0, "a voice region's line stays a no-op");
+        Expect(EventPort.IsNoOp(load[2]), "a voice region's line stays a no-op");
         var lines = converted.Events[1].Instructions;
         Expect(FlagLine(lines[0]) == (song, 0) && FlagLine(lines[1]) == (song, 1), "the fade form switches the shrine's song off and on");
-        Expect(lines[2].Bank == 1001 && lines[2].ID == 0, "a DS3 music play by ID is left out (Elden Ring would play its own track of that number)");
+        Expect(EventPort.IsNoOp(lines[2]), "a DS3 music play by ID is left out (Elden Ring would play its own track of that number)");
         Expect(FlagLine(lines[3]) == (plan.Direct[(Ds3Id, 400300)].SwitchFlag, 1), "Play BGM switches its track on");
         Expect(plan.Converted == 5 && plan.MusicPlaysLeftOut == 1, $"counts {plan.Converted}/{plan.MusicPlaysLeftOut}");
         // Without a plan the lines stay as before: no Elden Ring form, no-ops (Play SE keeps its by-name mapping).
         var off = MusicPort(null, script).Convert(script, EMEVD.Game.Sekiro, id => id).Events[1].Instructions;
-        Expect(off[0].Bank == 1001 && off[2].Bank == 2010 && off[2].ID == 2, "without a plan nothing changes");
+        Expect(EventPort.IsNoOp(off[0]) && off[2].Bank == 2010 && off[2].ID == 2, "without a plan nothing changes");
         // A region only ever turned off starts on: its flag is set on when the map loads, and the line turns it off.
         var onScript = new EMEVD(EMEVD.Game.DarkSouls3);
         var e = new EMEVD.Event(14000100, EMEVD.Event.RestBehaviorType.Default);
@@ -235,7 +235,7 @@ public static partial class MapPortChecks
         Expect(e.Instructions.Count == 7, "line for line (skips and labels keep their place)");
         Expect(FlagLine(lines[0]).State == 0 && ParamAt(0, 4) == 16 && FlagLine(lines[1]).State == 0 && ParamAt(1, 4) == 20, "at the start both tracks' flags go off");
         Expect(FlagLine(lines[2]).State == 1 && ParamAt(2, 4) == 16, "the fight starts: the first value's flag on");
-        Expect(lines[3].Bank == 1001 && !e.Parameters.Any(p => p.InstructionIndex == 3), "readying the next track has no Elden Ring form: a no-op without its value");
+        Expect(EventPort.IsNoOp(lines[3]) && !e.Parameters.Any(p => p.InstructionIndex == 3), "readying the next track has no Elden Ring form: a no-op without its value");
         Expect(FlagLine(lines[4]).State == 1 && ParamAt(4, 4) == 20, "phase 2: the second value's flag on (the DLL plays the flag turned on last)");
         Expect(lines[5].Bank == 2003 && lines[5].ID == 22 && BitConverter.ToUInt32(lines[5].ArgData, 0) == plan.FirstBossSwitch
                && BitConverter.ToUInt32(lines[5].ArgData, 4) == plan.LastBossSwitch && lines[5].ArgData[8] == 0 && !e.Parameters.Any(p => p.InstructionIndex == 5),
@@ -257,7 +257,7 @@ public static partial class MapPortChecks
         var mixedPort = MusicPort(plan, script, mixed);
         mixedPort.MusicMap = null;
         var mixedEvent = mixedPort.Convert(mixed, EMEVD.Game.Sekiro, id => id).Events[0];
-        Expect(mixedEvent.Instructions[0].Bank == 1001 && mixedEvent.Instructions[1].Bank == 2010 && mixedEvent.Parameters.Count == 1
+        Expect(EventPort.IsNoOp(mixedEvent.Instructions[0]) && mixedEvent.Instructions[1].Bank == 2010 && mixedEvent.Parameters.Count == 1
                && mixedEvent.Parameters[0].InstructionIndex == 1, "a value used two ways keeps its other use; its music line stays a no-op");
         // Without the music port the shared event's lines are no-ops and the regions move as entities, as before.
         var plain = MusicPort(null, script, common);
