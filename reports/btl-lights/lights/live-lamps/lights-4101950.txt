@@ -1,0 +1,19 @@
+﻿map -112.111 1578.354 -304.464 local -0.111 2.354 -0.464
+singleton 7FF159FA4000, 33 handlers
+areas: 10 11 12 13 14 15 16 18 19 20 21 22 25 28 30 31 32 34 35 38 39 40 41 42 43 45 49 60 61 62 70 80 88
+list +0x18: 21 lights
+list +0x38: 0 lights
+btl m38_15_00_00_0000: 15
+    Spot_拠点出口_001 pos (0 0 0) col (0.91 0.95 1 1.41) mask 100000001 b10c 1 b10d 0 r 1 @7FF18A737E00
+    動的_拠点_008 pos (0 0 0) col (1 0.88 0.74 0.35) mask 100000001 b10c 1 b10d 0 r 1 @7FF1E0821C00
+    動的_拠点_002 pos (0 0 0) col (0.75 0.86 1 0.71) mask 100000001 b10c 1 b10d 0 r 1 @7FF1E0821A00
+    動的_拠点_003 pos (0 0 0) col (0.82 0.86 0.94 0.53) mask 100000001 b10c 1 b10d 0 r 1 @7FF1E0821800
+    動的_拠点_005 pos (0 0 0) col (1 0.94 0.84 0.71) mask 100000001 b10c 1 b10d 0 r 1 @7FF1E0821600
+    動的_拠点_004 pos (0 0 0) col (0.82 0.86 0.94 0.16) mask 100000001 b10c 1 b10d 0 r 1 @7FF1E0821400
+other : 6
+    FXPointLight SFXID900001010 #4c3441d0 pos (0 0 0) col (1 0.51 0.39 0.78) mask 10000003F b10c 0 b10d 0 r 1 @7FF20B33E600
+    FXPointLight SFXID300 #d00aa000 pos (0 0 0) col (0.96 1 0.98 0.2) mask 10000003F b10c 0 b10d 0 r 1 @7FF20A4D3A00
+    FXPointLight SFXID900001010 #4c3443a0 pos (0 0 0) col (1 0.51 0.39 0.78) mask 10000003F b10c 0 b10d 0 r 1 @7FF207BE9E00
+    FXPointLight SFXID900001011 #7e18a740 pos (0 0 0) col (1 0.51 0.39 2.35) mask 10000003F b10c 0 b10d 0 r 1 @7FF208254400
+    FXPointLight SFXID900001011 #7e18a910 pos (0 0 0) col (1 0.51 0.39 2.35) mask 10000003F b10c 0 b10d 0 r 1 @7FF208142800
+    FXPointLight SFXID800652801 #7e1801d0 pos (0 0 0) col (1 0.47 0.37 1.88) mask 10000003F b10c 0 b10d 0 r 1 @7FF201670C00
