@@ -293,8 +293,13 @@ public static class EffectSelfTest
         var erLit = js.LightsOfConverted(js.Convert(candle, 900839010, $"{{{noSounds},\"lights\":{{\"all\":1}}}}"));
         var asRead = js.LightsOfConverted(js.Convert(candle, 900839010, $"{{{noSounds},\"lights\":{{}}}}"));
         static bool Near(float? v, float want) => v is { } x && Math.Abs(x - want) < 0.01f * Math.Max(1, want);
-        Check(erLit is [{ } l] && Near(l.Strength, 100) && Near(l.Adaptation, 1) && Near(l.Falloff, 0.75f) && Near(l.Radius, 3) && Near(l.Volume, 0.5f),
-            $"lights: a DS3 point light takes Elden Ring's settings (x10 strength, adaptation 1, falloff radius/4, volume 0.5): {string.Join(" ", erLit.Select(x => x.ToString()))}");
+        Check(erLit is [{ } l] && Near(l.Strength, 100) && Near(l.Adaptation, 1) && Near(l.Falloff, 0.25f) && Near(l.Radius, 3) && Near(l.Volume, 0.5f),
+            $"lights: a DS3 point light takes Elden Ring's settings (x10 strength, adaptation 1, volume 0.5) and DS3's tight falloff 0.01 becomes 0.25, a small pool (0.01 puts the light out in Elden Ring): {string.Join(" ", erLit.Select(x => x.ToString()))}");
+        // DS3's other lights (falloff 1, an ordinary falloff) keep DS3's value; a quarter of the radius (#234) spread
+        // a light of radius over 4 m almost evenly over its radius.
+        var wide = js.LightsOfConverted(js.Convert(js.FlameSample(839012, 5, 1, 0.6f, 0.3f, true, 1f), 900839012, $"{{{noSounds},\"lights\":{{\"all\":1}}}}"));
+        Check(wide is [{ } o] && Near(o.Strength, 100) && Near(o.Falloff, 1),
+            $"lights: a DS3 light with an ordinary falloff (1) keeps it: {string.Join(" ", wide.Select(x => x.ToString()))}");
         Check(asRead is [{ } r] && Near(r.Strength, 10) && Near(r.Adaptation, 0) && Near(r.Falloff, 0.01f) && Near(r.Volume, 0),
             $"lights: an effect not named in map.lights keeps the light as converted: {string.Join(" ", asRead.Select(x => x.ToString()))}");
         var glowOnly = js.LightsOfConverted(js.Convert(js.FlameSample(839011, 5, 1, 0.6f, 0.3f, false), 900839011, $"{{{noSounds},\"lights\":{{\"all\":1}}}}"));

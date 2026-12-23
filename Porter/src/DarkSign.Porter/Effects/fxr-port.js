@@ -114,19 +114,34 @@ export function convert(bytes, newId, mapJson) {
 //   12.8 there is 1.28, DS3's own strength, and the full 12.8 lights dark places. DS3's lights have 0 and so were a
 //   tenth of Elden Ring's in the dark, where an effect's light shows. Each light now takes 10 times DS3's strength
 //   with an exponent of 1: as strong as in DS3 in daylight, as strong as Elden Ring's own at night and indoors.
-// - Falloff (unk_ds3_p2_0, which the library documents as the falloff: 0 or less switches the light off, below 1 it
-//   fades out sooner): Elden Ring writes a quarter of the radius (median 0.250 of the radius, 0.249 to 0.5). Half
-//   of DS3's lights (337) have 0.01, the rest 1 (the candle f839010 0.01 over 2 m, Friede's and the Dancer's
-//   weapon lights 0.01 over 3.75 m), so half faded out within a hand's width. Each light now takes a quarter of its
-//   radius, as Elden Ring's do.
+// - Falloff (unk_ds3_p2_0; the fxr library documents it as the shape of the falloff: 0 or less switches the light
+//   off, 1 is an ordinary falloff, below 1 the light fades out sooner, above 1 it stays nearly even out to its
+//   radius). Half of DS3's lights (337) have 0.01, the rest 1. DS3 draws its 0.01 lights as small bright pools: the
+//   bonfires (f000001010/1011/1012/1040, radius 3 to 6) light a ring of floor round the fire, the Cleansing
+//   Chapel's wall torch (f000612311) a patch of wall round the torch, and the room around stays blue-grey. Elden
+//   Ring reads the value differently (in-game measurement 2026-12-23, reports/effect-light-falloff on the reports
+//   branch, 6 spots at 4 headings each against DS3's shots, player masked):
+//   - 0.01 as written puts the light out: the same picture as all effect lights off, at every spot.
+//   - A quarter of the radius (#234, after Elden Ring's own lights: 0.75 to 1.5 for the bonfires) spreads the light
+//     almost evenly over its whole radius. Ten times DS3's strength then turns every wall and floor of a dark room
+//     orange: Farron Keep's crypt red/green 1.34 against DS3's 0.88, Firelink 1.11 against 0.90. Over the 24 shots
+//     the red/green gap to DS3 was 0.199 (lights off: 0.098).
+//   - 0.25 gives DS3's shape: a small warm ring on the floor round each bonfire with the room blue-grey (Farron
+//     1.11), a lit patch round the torch. Red/green gap 0.103 and blue/green 0.101 over the 24 shots, as close as
+//     lights off (0.098, 0.103), with the pools still lit; 0.5 and 1 spread wider and warmer (0.128, 0.180).
+//   So a DS3 light that fades out sooner than ordinary (DS3 value below 0.5) takes 0.25, and one with DS3's
+//   ordinary falloff keeps DS3's value.
 // - Volume density, the faint glow a light gives the air around it: 0.5 for 2,788 of Elden Ring's lights, 0 for all
-//   of DS3's. Now 0.5.
+//   of DS3's. Now 0.5 (0 changed nothing measurable in the same test).
 // Colours, radius, flicker, shadows and fade times stay DS3's.
+const TightFalloff = 0.25;
 function erLight(light) {
   light.diffuseMultiplier = anyValueMult(10, light.diffuseMultiplier);
   light.specularMultiplier = anyValueMult(10, light.specularMultiplier);
   light.adaptationExponent = 1;
-  light.unk_ds3_p2_0 = anyValueMult(0.25, light.radius);
+  const falloff = largest(light.unk_ds3_p2_0 ?? 1);
+  if (!(falloff >= 0.5))
+    light.unk_ds3_p2_0 = TightFalloff;
   light.volumeDensity = 0.5;
 }
 
