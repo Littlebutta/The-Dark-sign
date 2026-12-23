@@ -1,0 +1,72 @@
+=== spot 4001950 (m40_00_00_00)
+o400100_1000 (entity 4001950) at 271.1 -56.3 605.7 (map-local)
+file m40_00_00_00_0000.btl (main): 45 lamps, 0 within 25 m (version 6)
+    (nearest) ??_????_013                    Point d 143.1 radius 6 at 177.5 -45.7 713.4 diff 217,228,202 x2.5
+    (nearest) ??_????_028                    Point d 145.7 radius 5 at 169.8 -63.7 710.2 diff 255,218,179 x1
+    (nearest) ??_????_015                    Point d 149.9 radius 4.5 at 194.6 -21.3 729.7 diff 255,229,192 x5
+    (directional) Direct001                      diff 255,255,255 x1 enabled True
+file m40_00_00_00_0001.btl (place/other): 41 lamps, 0 within 25 m (version 5)
+    (nearest) ??_????_013                    Point d 143.1 radius 6 at 177.5 -45.7 713.4 diff 217,228,202 x2.5
+    (nearest) ??_????_028                    Point d 145.7 radius 5 at 169.8 -63.7 710.2 diff 255,218,179 x1
+    (nearest) ??_????_015                    Point d 149.9 radius 4.5 at 194.6 -21.3 729.7 diff 255,229,192 x5
+0 lamps within 25 m; no weight
+=== spot 3301953 (m33_00_00_00)
+o000100_3000 (entity 3301953) at -29.2 -277.8 -399.7 (map-local)
+file m33_00_00_00_0000.btl (main): 64 lamps, 0 within 25 m (version 6)
+    (nearest) ??_?????_008                   Point d 244.1 radius 10 at -2.8 -37.4 -432.6 diff 255,208,165 x5
+    (nearest) ??_?????_010                   Point d 244.8 radius 12 at 10.7 -38.1 -428.4 diff 98,187,255 x4
+    (nearest) ??_?????_011                   Point d 244.8 radius 7 at 22.0 -38.5 -400.8 diff 113,187,255 x4
+    (directional) KeyLight                       diff 177,186,203 x1 enabled True
+file m33_00_00_00_0001.btl (place/other): 60 lamps, 0 within 25 m (version 6)
+    (nearest) ??_?????_008                   Point d 244.1 radius 10 at -2.8 -37.4 -432.6 diff 255,208,165 x5
+    (nearest) ??_?????_010                   Point d 244.8 radius 12 at 10.7 -38.1 -428.4 diff 98,187,255 x4
+    (nearest) ??_?????_011                   Point d 244.8 radius 7 at 22.0 -38.5 -400.8 diff 113,187,255 x4
+    (directional) KeyLight                       diff 177,186,203 x1 enabled True
+0 lamps within 25 m; no weight
+=== spot 4101950 (m41_00_00_00)
+o000100_1000 (entity 4101950) at -111.6 1578.3 -302.4 (map-local)
+file m41_00_00_00_0000.btl (main): 16 lamps, 0 within 25 m (version 5)
+    (nearest) ??_??_004                      Point d 1480.8 radius 7 at -107.3 97.5 -284.4 diff 208,220,239 x0.45
+    (nearest) ??_??_003                      Point d 1486.7 radius 8 at -107.3 91.6 -285.5 diff 208,220,239 x1.5
+    (nearest) Spot_????_001                  Spot  d 1487.4 radius 32 at -103.1 91.2 -270.0 diff 233,243,255 x4
+    (directional) Direct001                      diff 255,255,255 x1 enabled True
+0 lamps within 25 m; no weight
+=== spot 3001950 (m30_00_00_00)
+o000100_0001 (entity 3001950) at -19.2 41.2 -14.8 (map-local)
+file m30_00_00_00_0000.btl (main): 185 lamps, 1 within 25 m (version 6)
+    (nearest) Omni204                        Point d 20.6 radius 5 at 0.6 38.3 -19.7 diff 158,197,255 x1
+    (nearest) Omni227                        Point d 27.7 radius 4 at 2.4 27.0 -5.2 diff 147,211,255 x1.3
+    (nearest) ??_????????_002                Point d 29.2 radius 2 at 0.4 27.1 1.6 diff 170,217,255 x0.2
+    (directional) Direct002                      diff 255,240,221 x1 enabled True
+  Omni204                        Point d  20.6 diff 158,197,255 x1 spec 158,197,255 x1 radius 5 sharpness 20 nearclip 1 shadow True enabled True flicker 0-0 x1
+file m30_00_00_00_0001.btl (place/other): 133 lamps, 0 within 25 m (version 6)
+    (nearest) Omni227                        Point d 27.6 radius 4 at 2.4 27.0 -5.3 diff 170,217,255 x1
+    (nearest) ??_????????_002                Point d 29.2 radius 2 at 0.4 27.1 1.6 diff 170,217,255 x0.2
+    (nearest) ??_????????_003                Point d 37.0 radius 6 at -19.5 52.2 -50.1 diff 255,239,229 x0.3
+    (directional) Direct001                      diff 255,240,221 x1 enabled True
+file m30_00_00_00_0006.btl (place/other): 0 lamps, 0 within 25 m (version 5)
+1 lamps within 25 m; strength-weighted (enabled point/spot) R/G 0.802 B/G 1.294
+=== spot 3501950 (m35_00_00_00)
+o000100_2000 (entity 3501950) at -259.5 -205.6 -597.4 (map-local)
+file m35_00_00_00_0000.btl (main): 81 lamps, 0 within 25 m (version 6)
+    (nearest) Spot_????_007                  Spot  d 549.3 radius 60 at -40.0 39.6 -157.7 diff 171,217,255 x6
+    (nearest) ??_?????_002                   Point d 561.2 radius 6 at -36.1 5.0 -127.6 diff 255,215,162 x2
+    (nearest) ??_?????_001                   Point d 593.3 radius 8 at -35.7 13.6 -93.5 diff 255,215,175 x3
+    (directional) KeyLight                       diff 240,220,210 x2 enabled True
+file m35_00_00_00_0001.btl (place/other): 79 lamps, 0 within 25 m (version 6)
+    (nearest) Spot_????_007                  Spot  d 549.3 radius 60 at -40.0 39.6 -157.7 diff 171,217,255 x6
+    (nearest) ??_?????_002                   Point d 561.2 radius 6 at -36.1 5.0 -127.6 diff 255,215,162 x2
+    (nearest) ??_?????_001                   Point d 593.3 radius 8 at -35.7 13.6 -93.5 diff 255,215,175 x3
+0 lamps within 25 m; no weight
+=== spot 3501952 (m35_00_00_00)
+o000100_1000 (entity 3501952) at -416.1 -172.2 -481.3 (map-local)
+file m35_00_00_00_0000.btl (main): 81 lamps, 0 within 25 m (version 6)
+    (nearest) Spot_????_007                  Spot  d 539.5 radius 60 at -40.0 39.6 -157.7 diff 171,217,255 x6
+    (nearest) ??_?????_002                   Point d 548.5 radius 6 at -36.1 5.0 -127.6 diff 255,215,162 x2
+    (nearest) ??_NPC??_006                   Point d 560.0 radius 10 at -152.3 28.5 -29.9 diff 255,181,144 x1.5
+    (directional) KeyLight                       diff 240,220,210 x2 enabled True
+file m35_00_00_00_0001.btl (place/other): 79 lamps, 0 within 25 m (version 6)
+    (nearest) Spot_????_007                  Spot  d 539.5 radius 60 at -40.0 39.6 -157.7 diff 171,217,255 x6
+    (nearest) ??_?????_002                   Point d 548.5 radius 6 at -36.1 5.0 -127.6 diff 255,215,162 x2
+    (nearest) ??_NPC??_006                   Point d 560.0 radius 10 at -152.3 28.5 -29.9 diff 255,181,144 x1.5
+0 lamps within 25 m; no weight

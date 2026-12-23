@@ -1,0 +1,110 @@
+=== spot 4001950 (m40_00_00_00)
+m40_00_00_00 entity 4001950 at 271.1 -56.3 605.7; 4057 map pieces, 3559 btab entries, 2550 textures in the area binders
+  m000401_1000     23 vertices within 10 m; dol_00 mean 0.000 0.000 0.000 0.000 (40000000_m000401_gi_0000_00_dol_00)
+  m004600_1000     2769 vertices within 10 m; dol_00 mean 0.022 0.022 0.022 0.001 (40000000_m004600_gi_0000_00_dol_00)
+  m004602_1000     48640 vertices within 10 m; dol_00 mean 0.204 0.204 0.204 0.000 (40000000_m004602_gi_0000_00_dol_00)
+  m004603_1000     113 vertices within 10 m; dol_00 mean 0.151 0.151 0.151 0.003 (40000000_m004603_gi_0000_00_dol_00)
+  m004604_1000     3277 vertices within 10 m; dol_00 mean 0.022 0.022 0.021 0.000 (40000000_m004604_gi_0000_00_dol_00)
+  m004605_1000     21649 vertices within 10 m; dol_00 mean 0.090 0.090 0.089 0.001 (40000000_m004605_gi_0000_00_dol_00)
+  m004610_1000     16020 vertices within 10 m; dol_00 mean 0.042 0.042 0.044 0.000 (40000000_m004610_gi_0000_00_dol_00)
+  m009170          301 vertices within 10 m; dol_00 mean 0.064 0.064 0.064 0.001 (40000000_m009170_gi_0000_00_dol_00_atlas000)
+  vertices sampled: dol_00 92792, dol_01 92792; vertices whose lightmap is missing 0
+  dol_00 at the vertices: R 0.137 G 0.137 B 0.137 A 0.000; R/G 1.000 B/G 1.000
+  dol_01 at the vertices: R 0.043 G 0.056 B 0.041 A 0.002; R/G 0.764 B/G 0.732
+  dol_00 whole-texture mean over 8 textures: R 0.059 G 0.059 B 0.059 A 0.001; R/G 1.000 B/G 1.008
+  dol_01 whole-texture mean over 8 textures: R 0.121 G 0.139 B 0.108 A 0.004; R/G 0.869 B/G 0.778
+exit 0
+=== spot 3301953 (m33_00_00_00)
+m33_00_00_00 entity 3301953 at -29.2 -277.8 -399.7; 2542 map pieces, 720 btab entries, 3482 textures in the area binders
+  m000015_3000     50355 vertices within 10 m; dol_00 mean 0.333 0.333 0.332 0.064 (33000000_m000015_gi_0000_00_dol_00)
+  m000194_1000     4681 vertices within 10 m; dol_00 mean 0.069 0.069 0.068 0.001 (33000000_m000194_gi_0000_00_dol_00)
+  m000195_1000     73331 vertices within 10 m; dol_00 mean 0.038 0.039 0.047 0.001 (33000000_m000195_gi_0000_00_dol_00)
+  m000196_1000     23243 vertices within 10 m; dol_00 mean 0.194 0.193 0.186 0.033 (33000000_m000196_gi_0000_00_dol_00)
+  m000197_1000     16647 vertices within 10 m; dol_00 mean 0.426 0.426 0.427 0.006 (33000000_m000197_gi_0000_00_dol_00)
+  m900110_2000     62 vertices within 10 m; dol_00 mean 0.065 0.067 0.081 0.095 (33000000_m900110_gi_0000_00_dol_00)
+  m900140_2000     57 vertices within 10 m; dol_00 mean 0.236 0.236 0.241 0.000 (33000000_m900140_gi_0000_00_dol_00)
+  vertices sampled: dol_00 168376, dol_01 168376; vertices whose lightmap is missing 0
+  dol_00 at the vertices: R 0.187 G 0.187 B 0.190 A 0.025; R/G 0.997 B/G 1.013
+  dol_01 at the vertices: R 0.506 G 0.519 B 0.514 A 0.028; R/G 0.976 B/G 0.991
+  dol_00 whole-texture mean over 7 textures: R 0.181 G 0.181 B 0.180 A 0.045; R/G 0.999 B/G 0.996
+  dol_01 whole-texture mean over 7 textures: R 0.455 G 0.491 B 0.422 A 0.028; R/G 0.927 B/G 0.859
+exit 0
+=== spot 4101950 (m41_00_00_00)
+m41_00_00_00 entity 4101950 at -111.6 1578.3 -302.4; 475 map pieces, 431 btab entries, 2122 textures in the area binders
+  m004600_1000     49505 vertices within 10 m; dol_00 mean 0.190 0.182 0.175 0.000 (41000000_m004600_gi_0000_00_dol_00)
+  m004601_1000     34769 vertices within 10 m; dol_00 mean 0.072 0.074 0.077 0.001 (41000000_m004601_gi_0000_00_dol_00)
+  m004610_1000     3 vertices within 10 m; dol_00 mean 0.026 0.026 0.026 0.000 (41000000_m004610_gi_0000_00_dol_00)
+  m004611_1000     23107 vertices within 10 m; dol_00 mean 0.122 0.122 0.122 0.001 (41000000_m004611_gi_0000_00_dol_00)
+  m004635_1000     683 vertices within 10 m; dol_00 mean 0.263 0.269 0.283 0.000 (41000000_m004635_gi_0000_00_dol_00)
+  m004690_1000     34386 vertices within 10 m; dol_00 mean 0.183 0.183 0.184 0.001 (41000000_m004690_gi_0000_00_dol_00)
+  m004691_1000     13390 vertices within 10 m; dol_00 mean 0.187 0.187 0.181 0.001 (41000000_m004691_gi_0000_00_dol_00)
+  m009170_1000     176 vertices within 10 m; dol_00 mean 0.059 0.059 0.059 0.001 (41000000_m009170_gi_0000_00_dol_00)
+  m009401_1000     38 vertices within 10 m; dol_00 mean 0.078 0.077 0.072 0.000 (41000000_m009401_gi_0000_00_dol_00)
+  vertices sampled: dol_00 156057, dol_01 156057; vertices whose lightmap is missing 0
+  dol_00 at the vertices: R 0.152 G 0.150 B 0.148 A 0.001; R/G 1.013 B/G 0.986
+  dol_01 at the vertices: R 0.556 G 0.335 B 0.583 A 0.008; R/G 1.661 B/G 1.742
+  dol_00 whole-texture mean over 9 textures: R 0.070 G 0.070 B 0.069 A 0.001; R/G 1.001 B/G 0.985
+  dol_01 whole-texture mean over 9 textures: R 0.434 G 0.408 B 0.456 A 0.008; R/G 1.064 B/G 1.117
+exit 0
+=== spot 3001950 (m30_00_00_00)
+m30_00_00_00 entity 3001950 at -19.2 41.2 -14.8; 2273 map pieces, 2370 btab entries, 13360 textures in the area binders
+  m000700_1000     34813 vertices within 10 m; dol_00 mean 0.071 0.071 0.071 0.181 (30000000_m000700_gi_0000_00_dol_00)
+  m000701_1000     40733 vertices within 10 m; dol_00 mean 0.212 0.212 0.212 0.285 (30000000_m000701_gi_0000_00_dol_00)
+  m000702_1000     17813 vertices within 10 m; dol_00 mean 0.138 0.138 0.138 0.195 (30000000_m000702_gi_0000_00_dol_00)
+  m000770_1061     6784 vertices within 10 m; dol_00 mean 0.123 0.130 0.162 0.344 (30000000_m000770_gi_0000_00_dol_00_atlas002)
+  m000801_1000     9628 vertices within 10 m; dol_00 mean 0.075 0.075 0.075 0.125 (30000000_m000801_gi_0000_00_dol_00)
+  m000811_1000     5 vertices within 10 m; dol_00 mean 0.000 0.000 0.000 0.000 (30000000_m000811_gi_0000_00_dol_00)
+  m000910_1002     1 vertices within 10 m; dol_00 mean 0.000 0.000 0.000 0.000 (30000000_m000910_gi_0000_00_dol_00)
+  m000911_1000     122 vertices within 10 m; dol_00 mean 0.040 0.040 0.040 0.011 (30000000_m000911_gi_0000_00_dol_00)
+  vertices sampled: dol_00 109899, dol_01 109899; vertices whose lightmap is missing 0
+  dol_00 at the vertices: R 0.138 G 0.138 B 0.140 A 0.227; R/G 0.997 B/G 1.013
+  dol_01 at the vertices: R 0.051 G 0.063 B 0.037 A 0.016; R/G 0.814 B/G 0.598
+  dol_00 whole-texture mean over 8 textures: R 0.082 G 0.083 B 0.085 A 0.112; R/G 0.994 B/G 1.029
+  dol_01 whole-texture mean over 8 textures: R 0.049 G 0.062 B 0.034 A 0.015; R/G 0.787 B/G 0.556
+exit 0
+=== spot 3501950 (m35_00_00_00)
+m35_00_00_00 entity 3501950 at -259.5 -205.6 -597.4; 4261 map pieces, 4234 btab entries, 4150 textures in the area binders
+  m000146_2000     12411 vertices within 10 m; dol_00 mean 0.099 0.099 0.098 0.001 (35000000_m000146_gi_0000_00_dol_00)
+  m000147_2000     11882 vertices within 10 m; dol_00 mean 0.145 0.144 0.140 0.000 (35000000_m000147_gi_0000_00_dol_00)
+  m000150_2000     10583 vertices within 10 m; dol_00 mean 0.012 0.012 0.011 0.000 (35000000_m000150_gi_0000_00_dol_00)
+  m000152_2000     7447 vertices within 10 m; dol_00 mean 0.008 0.008 0.008 0.000 (35000000_m000152_gi_0000_00_dol_00)
+  m000153_2000     149 vertices within 10 m; dol_00 mean 0.077 0.077 0.076 0.000 (35000000_m000153_gi_0000_00_dol_00)
+  m000154_2000     6884 vertices within 10 m; dol_00 mean 0.056 0.055 0.053 0.001 (35000000_m000154_gi_0000_00_dol_00)
+  m001007_2000     2469 vertices within 10 m; dol_00 mean 0.037 0.037 0.037 0.001 (35000000_m001007_gi_0000_00_dol_00)
+  m001008_2000     66 vertices within 10 m; dol_00 mean 0.049 0.048 0.047 0.000 (35000000_m001008_gi_0000_00_dol_00)
+  m001009_2000     10295 vertices within 10 m; dol_00 mean 0.040 0.040 0.039 0.005 (35000000_m001009_gi_0000_00_dol_00)
+  m001032_2006     5474 vertices within 10 m; dol_00 mean 0.001 0.001 0.001 0.000 (35000000_m001032_gi_0000_00_dol_00_atlas000)
+  m001032_2011     7393 vertices within 10 m; dol_00 mean 0.016 0.016 0.016 0.000 (35000000_m001032_gi_0000_00_dol_00_atlas000)
+  m001032_2012     14 vertices within 10 m; dol_00 mean 0.000 0.000 0.000 0.000 (35000000_m001032_gi_0000_00_dol_00_atlas000)
+  m201500_2000     90321 vertices within 10 m; dol_00 mean 0.032 0.032 0.032 0.004 (35000000_m201500_gi_0000_00_dol_00_atlas000)
+  vertices sampled: dol_00 165388, dol_01 165388; vertices whose lightmap is missing 0
+  dol_00 at the vertices: R 0.043 G 0.043 B 0.042 A 0.002; R/G 1.005 B/G 0.981
+  dol_01 at the vertices: R 0.091 G 0.102 B 0.068 A 0.003; R/G 0.893 B/G 0.669
+  dol_00 whole-texture mean over 11 textures: R 0.041 G 0.040 B 0.039 A 0.005; R/G 1.007 B/G 0.979
+  dol_01 whole-texture mean over 11 textures: R 0.068 G 0.088 B 0.059 A 0.003; R/G 0.774 B/G 0.677
+exit 0
+=== spot 3501952 (m35_00_00_00)
+m35_00_00_00 entity 3501952 at -416.1 -172.2 -481.3; 4261 map pieces, 4234 btab entries, 4150 textures in the area binders
+  m000056_1013     1703 vertices within 10 m; dol_00 mean 0.000 0.000 0.000 0.000 (35000000_m000056_gi_0000_00_dol_00_atlas000)
+  m000057_1005     7535 vertices within 10 m; dol_00 mean 0.000 0.000 0.000 0.000 (35000000_m000057_gi_0000_00_dol_00_atlas000)
+  m000057_1007     47425 vertices within 10 m; dol_00 mean 0.000 0.000 0.000 0.000 (35000000_m000057_gi_0000_00_dol_00_atlas000)
+  m000057_1017     73320 vertices within 10 m; dol_00 mean 0.000 0.000 0.000 0.000 (35000000_m000057_gi_0000_00_dol_00_atlas000)
+  m000083_4002     5162 vertices within 10 m; dol_00 mean 0.000 0.000 0.000 0.000 (35000000_m000083_gi_0000_00_dol_00_atlas000)
+  m000083_4003     5178 vertices within 10 m; dol_00 mean 0.000 0.000 0.000 0.000 (35000000_m000083_gi_0000_00_dol_00_atlas000)
+  m000720_1000     4826 vertices within 10 m; dol_00 mean 0.070 0.069 0.070 0.000 (35000000_m000720_gi_0000_00_dol_00)
+  m000725_1000     566 vertices within 10 m; dol_00 mean 0.186 0.184 0.181 0.003 (35000000_m000725_gi_0000_00_dol_00)
+  m000848_1000     18806 vertices within 10 m; dol_00 mean 0.022 0.020 0.017 0.000 (35000000_m000848_gi_0000_00_dol_00)
+  m101011_4004     824 vertices within 10 m; dol_00 mean 0.000 0.000 0.000 0.000 (35000000_m101011_gi_0000_00_dol_00_atlas000)
+  m101011_4006     611 vertices within 10 m; dol_00 mean 0.000 0.000 0.000 0.005 (35000000_m101011_gi_0000_00_dol_00_atlas000)
+  m101011_4013     604 vertices within 10 m; dol_00 mean 0.000 0.000 0.000 0.000 (35000000_m101011_gi_0000_00_dol_00_atlas000)
+  m101011_4016     824 vertices within 10 m; dol_00 mean 0.000 0.000 0.000 0.000 (35000000_m101011_gi_0000_00_dol_00_atlas000)
+  m101012_4002     1579 vertices within 10 m; dol_00 mean 0.000 0.000 0.000 0.000 (35000000_m101012_gi_0000_00_dol_00_atlas000)
+  m101012_4006     1523 vertices within 10 m; dol_00 mean 0.000 0.000 0.000 0.000 (35000000_m101012_gi_0000_00_dol_00_atlas000)
+  m101013_4003     73 vertices within 10 m; dol_00 mean 0.000 0.000 0.000 0.000 (35000000_m101013_gi_0000_00_dol_00_atlas000)
+  m101013_4007     68 vertices within 10 m; dol_00 mean 0.000 0.000 0.000 0.000 (35000000_m101013_gi_0000_00_dol_00_atlas000)
+  vertices sampled: dol_00 170627, dol_01 170627; vertices whose lightmap is missing 0
+  dol_00 at the vertices: R 0.005 G 0.005 B 0.004 A 0.000; R/G 1.056 B/G 0.935
+  dol_01 at the vertices: R 0.140 G 0.296 B 0.163 A 0.001; R/G 0.473 B/G 0.550
+  dol_00 whole-texture mean over 9 textures: R 0.040 G 0.040 B 0.038 A 0.013; R/G 1.021 B/G 0.971
+  dol_01 whole-texture mean over 9 textures: R 0.095 G 0.131 B 0.087 A 0.003; R/G 0.720 B/G 0.665
+exit 0
