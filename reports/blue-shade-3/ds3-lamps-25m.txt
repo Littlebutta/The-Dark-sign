@@ -1,72 +1,136 @@
 === spot 4001950 (m40_00_00_00)
+map offset: 28 deg, -203.6 7.3 33.5 (lamps moved into world space)
 o400100_1000 (entity 4001950) at 271.1 -56.3 605.7 (map-local)
-file m40_00_00_00_0000.btl (main): 45 lamps, 0 within 25 m (version 6)
-    (nearest) ??_????_013                    Point d 143.1 radius 6 at 177.5 -45.7 713.4 diff 217,228,202 x2.5
-    (nearest) ??_????_028                    Point d 145.7 radius 5 at 169.8 -63.7 710.2 diff 255,218,179 x1
-    (nearest) ??_????_015                    Point d 149.9 radius 4.5 at 194.6 -21.3 729.7 diff 255,229,192 x5
+file m40_00_00_00_0000.btl (main, the one the porter reads): 45 lamps, 12 within 25 m (version 6)
+    (nearest) ??_????_001                    Point d 5.7 radius 12 at 270.5 -50.7 605.9 diff 150,195,255 x1.4
+    (nearest) ??_????_011                    Point d 9.1 radius 6 at 279.1 -52.3 607.6 diff 255,231,209 x0.6
+    (nearest) ??_????_010                    Point d 12.7 radius 6 at 274.5 -47.4 614.1 diff 210,225,215 x1.2
     (directional) Direct001                      diff 255,255,255 x1 enabled True
-file m40_00_00_00_0001.btl (place/other): 41 lamps, 0 within 25 m (version 5)
-    (nearest) ??_????_013                    Point d 143.1 radius 6 at 177.5 -45.7 713.4 diff 217,228,202 x2.5
-    (nearest) ??_????_028                    Point d 145.7 radius 5 at 169.8 -63.7 710.2 diff 255,218,179 x1
-    (nearest) ??_????_015                    Point d 149.9 radius 4.5 at 194.6 -21.3 729.7 diff 255,229,192 x5
-0 lamps within 25 m; no weight
+  ??_????_001                    Point d   5.7 diff 150,195,255 x1.4 spec 150,195,255 x1.4 radius 12 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_011                    Point d   9.1 diff 255,231,209 x0.6 spec 255,231,209 x0.6 radius 6 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_010                    Point d  12.7 diff 210,225,215 x1.2 spec 255,231,209 x0.5 radius 6 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_004                    Point d  13.4 diff 189,225,255 x0.5 spec 189,225,255 x0.5 radius 8 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_021                    Point d  13.4 diff 255,225,201 x2 spec 255,225,201 x1 radius 4.5 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_009                    Point d  14.4 diff 164,198,255 x1.5 spec 164,198,255 x1.5 radius 8 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_008                    Point d  16.9 diff 164,198,255 x1.5 spec 164,198,255 x1.5 radius 8 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_005                    Point d  17.1 diff 164,198,255 x1.5 spec 164,198,255 x1.5 radius 8 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_002                    Point d  18.2 diff 150,195,255 x1.4 spec 150,195,255 x1.4 radius 7 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_012                    Point d  19.1 diff 208,219,224 x1 spec 208,219,224 x1 radius 4.5 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_003                    Point d  20.4 diff 189,225,255 x1 spec 189,225,255 x1 radius 12 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_007                    Point d  24.4 diff 210,225,218 x2.5 spec 210,225,218 x3 radius 3 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+file m40_00_00_00_0001.btl (other, not ported): 41 lamps, 12 within 25 m (version 5)
+    (nearest) ??_????_001                    Point d 5.7 radius 12 at 270.5 -50.7 605.9 diff 150,195,255 x1.4
+    (nearest) ??_????_011                    Point d 9.1 radius 6 at 279.1 -52.3 607.6 diff 255,231,209 x0.6
+    (nearest) ??_????_010                    Point d 12.7 radius 6 at 274.5 -47.4 614.1 diff 210,225,215 x1.2
+  ??_????_001                    Point d   5.7 diff 150,195,255 x1.4 spec 150,195,255 x1.4 radius 12 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_011                    Point d   9.1 diff 255,231,209 x0.6 spec 255,231,209 x0.6 radius 6 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_010                    Point d  12.7 diff 210,225,215 x1.2 spec 255,231,209 x0.5 radius 6 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_004                    Point d  13.4 diff 189,225,255 x0.5 spec 189,225,255 x0.5 radius 8 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_021                    Point d  13.4 diff 255,225,201 x2 spec 255,225,201 x1 radius 4.5 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_009                    Point d  14.4 diff 164,198,255 x1.5 spec 164,198,255 x1.5 radius 8 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_008                    Point d  16.9 diff 164,198,255 x1.5 spec 164,198,255 x1.5 radius 8 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_005                    Point d  17.1 diff 164,198,255 x1.5 spec 164,198,255 x1.5 radius 8 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_002                    Point d  18.2 diff 150,195,255 x1.4 spec 150,195,255 x1.4 radius 7 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_012                    Point d  19.1 diff 208,219,224 x1 spec 208,219,224 x1 radius 4.5 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_003                    Point d  20.4 diff 189,225,255 x1 spec 189,225,255 x1 radius 12 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_007                    Point d  24.4 diff 210,225,218 x2.5 spec 210,225,218 x3 radius 3 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+24 lamps within 25 m; strength-weighted (enabled point/spot) R/G 0.905 B/G 1.112
 === spot 3301953 (m33_00_00_00)
+map offset: -79 deg, -241.06 -236.62 -311.369 (lamps moved into world space)
 o000100_3000 (entity 3301953) at -29.2 -277.8 -399.7 (map-local)
-file m33_00_00_00_0000.btl (main): 64 lamps, 0 within 25 m (version 6)
-    (nearest) ??_?????_008                   Point d 244.1 radius 10 at -2.8 -37.4 -432.6 diff 255,208,165 x5
-    (nearest) ??_?????_010                   Point d 244.8 radius 12 at 10.7 -38.1 -428.4 diff 98,187,255 x4
-    (nearest) ??_?????_011                   Point d 244.8 radius 7 at 22.0 -38.5 -400.8 diff 113,187,255 x4
+file m33_00_00_00_0000.btl (main, the one the porter reads): 64 lamps, 6 within 25 m (version 6)
+    (nearest) ??_?????_002                   Point d 5.0 radius 8 at -31.4 -275.1 -396.1 diff 127,195,255 x2
+    (nearest) ??_?????_004                   Point d 8.8 radius 6 at -33.8 -275.6 -406.8 diff 150,202,255 x1.5
+    (nearest) ??_?????_003                   Point d 9.9 radius 8 at -28.0 -273.3 -390.9 diff 137,174,255 x2
     (directional) KeyLight                       diff 177,186,203 x1 enabled True
-file m33_00_00_00_0001.btl (place/other): 60 lamps, 0 within 25 m (version 6)
-    (nearest) ??_?????_008                   Point d 244.1 radius 10 at -2.8 -37.4 -432.6 diff 255,208,165 x5
-    (nearest) ??_?????_010                   Point d 244.8 radius 12 at 10.7 -38.1 -428.4 diff 98,187,255 x4
-    (nearest) ??_?????_011                   Point d 244.8 radius 7 at 22.0 -38.5 -400.8 diff 113,187,255 x4
+  ??_?????_002                   Point d   5.0 diff 127,195,255 x2 spec 127,195,255 x1.5 radius 8 sharpness 1 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_?????_004                   Point d   8.8 diff 150,202,255 x1.5 spec 150,202,255 x1.5 radius 6 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_?????_003                   Point d   9.9 diff 137,174,255 x2 spec 137,174,255 x2 radius 8 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_?????_005                   Point d  21.0 diff 124,177,255 x2 spec 184,222,255 x1.5 radius 5.1 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_?????_001                   Point d  22.0 diff 154,207,255 x1.4 spec 184,222,255 x1.5 radius 6 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_?????_006                   Point d  25.0 diff 124,177,255 x2.5 spec 184,222,255 x1.5 radius 5 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+file m33_00_00_00_0001.btl (other, not ported): 60 lamps, 6 within 25 m (version 6)
+    (nearest) ??_?????_002                   Point d 5.0 radius 8 at -31.4 -275.1 -396.1 diff 127,195,255 x2
+    (nearest) ??_?????_004                   Point d 8.8 radius 6 at -33.8 -275.6 -406.8 diff 150,202,255 x1.5
+    (nearest) ??_?????_003                   Point d 9.9 radius 8 at -28.0 -273.3 -390.9 diff 137,174,255 x2
     (directional) KeyLight                       diff 177,186,203 x1 enabled True
-0 lamps within 25 m; no weight
+  ??_?????_002                   Point d   5.0 diff 127,195,255 x2 spec 127,195,255 x1.5 radius 8 sharpness 1 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_?????_004                   Point d   8.8 diff 150,202,255 x1.5 spec 150,202,255 x1.5 radius 6 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_?????_003                   Point d   9.9 diff 137,174,255 x2 spec 137,174,255 x2 radius 8 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_?????_005                   Point d  21.0 diff 124,177,255 x2 spec 184,222,255 x1.5 radius 5.1 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_?????_001                   Point d  22.0 diff 184,222,255 x2 spec 184,222,255 x1.5 radius 6 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_?????_006                   Point d  25.0 diff 124,177,255 x2.5 spec 184,222,255 x1.5 radius 5 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+12 lamps within 25 m; strength-weighted (enabled point/spot) R/G 0.727 B/G 1.353
 === spot 4101950 (m41_00_00_00)
+map offset: 0 deg, 0 1500 0 (lamps moved into world space)
 o000100_1000 (entity 4101950) at -111.6 1578.3 -302.4 (map-local)
-file m41_00_00_00_0000.btl (main): 16 lamps, 0 within 25 m (version 5)
-    (nearest) ??_??_004                      Point d 1480.8 radius 7 at -107.3 97.5 -284.4 diff 208,220,239 x0.45
-    (nearest) ??_??_003                      Point d 1486.7 radius 8 at -107.3 91.6 -285.5 diff 208,220,239 x1.5
-    (nearest) Spot_????_001                  Spot  d 1487.4 radius 32 at -103.1 91.2 -270.0 diff 233,243,255 x4
+file m41_00_00_00_0000.btl (main, the one the porter reads): 16 lamps, 2 within 25 m (version 5)
+    (nearest) ??_??_002                      Point d 3.5 radius 6 at -111.5 1581.7 -302.8 diff 192,220,255 x2
+    (nearest) ??_??_003                      Point d 22.0 radius 8 at -107.3 1591.6 -285.5 diff 208,220,239 x1.5
+    (nearest) ??_??_001                      Point d 26.6 radius 6 at -105.7 1590.1 -279.3 diff 208,220,227 x2
     (directional) Direct001                      diff 255,255,255 x1 enabled True
-0 lamps within 25 m; no weight
+  ??_??_002                      Point d   3.5 diff 192,220,255 x2 spec 192,220,255 x1 radius 6 sharpness 0.5 nearclip 1 shadow True enabled True flicker 0-0 x1
+  ??_??_003                      Point d  22.0 diff 208,220,239 x1.5 spec 208,220,239 x1 radius 8 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+2 lamps within 25 m; strength-weighted (enabled point/spot) R/G 0.904 B/G 1.128
 === spot 3001950 (m30_00_00_00)
+map offset: none
 o000100_0001 (entity 3001950) at -19.2 41.2 -14.8 (map-local)
-file m30_00_00_00_0000.btl (main): 185 lamps, 1 within 25 m (version 6)
+file m30_00_00_00_0000.btl (main, the one the porter reads): 185 lamps, 1 within 25 m (version 6)
     (nearest) Omni204                        Point d 20.6 radius 5 at 0.6 38.3 -19.7 diff 158,197,255 x1
     (nearest) Omni227                        Point d 27.7 radius 4 at 2.4 27.0 -5.2 diff 147,211,255 x1.3
     (nearest) ??_????????_002                Point d 29.2 radius 2 at 0.4 27.1 1.6 diff 170,217,255 x0.2
     (directional) Direct002                      diff 255,240,221 x1 enabled True
   Omni204                        Point d  20.6 diff 158,197,255 x1 spec 158,197,255 x1 radius 5 sharpness 20 nearclip 1 shadow True enabled True flicker 0-0 x1
-file m30_00_00_00_0001.btl (place/other): 133 lamps, 0 within 25 m (version 6)
+file m30_00_00_00_0001.btl (other, not ported): 133 lamps, 0 within 25 m (version 6)
     (nearest) Omni227                        Point d 27.6 radius 4 at 2.4 27.0 -5.3 diff 170,217,255 x1
     (nearest) ??_????????_002                Point d 29.2 radius 2 at 0.4 27.1 1.6 diff 170,217,255 x0.2
     (nearest) ??_????????_003                Point d 37.0 radius 6 at -19.5 52.2 -50.1 diff 255,239,229 x0.3
     (directional) Direct001                      diff 255,240,221 x1 enabled True
-file m30_00_00_00_0006.btl (place/other): 0 lamps, 0 within 25 m (version 5)
+file m30_00_00_00_0006.btl (other, not ported): 0 lamps, 0 within 25 m (version 5)
 1 lamps within 25 m; strength-weighted (enabled point/spot) R/G 0.802 B/G 1.294
 === spot 3501950 (m35_00_00_00)
+map offset: 59 deg, -321.289 -198.62 -581.591 (lamps moved into world space)
 o000100_2000 (entity 3501950) at -259.5 -205.6 -597.4 (map-local)
-file m35_00_00_00_0000.btl (main): 81 lamps, 0 within 25 m (version 6)
-    (nearest) Spot_????_007                  Spot  d 549.3 radius 60 at -40.0 39.6 -157.7 diff 171,217,255 x6
-    (nearest) ??_?????_002                   Point d 561.2 radius 6 at -36.1 5.0 -127.6 diff 255,215,162 x2
-    (nearest) ??_?????_001                   Point d 593.3 radius 8 at -35.7 13.6 -93.5 diff 255,215,175 x3
+file m35_00_00_00_0000.btl (main, the one the porter reads): 81 lamps, 6 within 25 m (version 6)
+    (nearest) ??_????_004                    Point d 4.3 radius 6 at -260.1 -201.3 -597.2 diff 255,198,157 x1
+    (nearest) katota_inroomM_003             Point d 9.6 radius 6 at -268.9 -205.6 -599.3 diff 142,182,255 x1.5
+    (nearest) ??_????_002                    Point d 14.9 radius 6 at -251.9 -202.7 -609.9 diff 142,182,255 x1.5
     (directional) KeyLight                       diff 240,220,210 x2 enabled True
-file m35_00_00_00_0001.btl (place/other): 79 lamps, 0 within 25 m (version 6)
-    (nearest) Spot_????_007                  Spot  d 549.3 radius 60 at -40.0 39.6 -157.7 diff 171,217,255 x6
-    (nearest) ??_?????_002                   Point d 561.2 radius 6 at -36.1 5.0 -127.6 diff 255,215,162 x2
-    (nearest) ??_?????_001                   Point d 593.3 radius 8 at -35.7 13.6 -93.5 diff 255,215,175 x3
-0 lamps within 25 m; no weight
+  ??_????_004                    Point d   4.3 diff 255,198,157 x1 spec 255,198,157 x2 radius 6 sharpness 1 nearclip 1 shadow False enabled True flicker 0-0 x1
+  katota_inroomM_003             Point d   9.6 diff 142,182,255 x1.5 spec 142,182,255 x1.5 radius 6 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_002                    Point d  14.9 diff 142,182,255 x1.5 spec 142,182,255 x1.5 radius 6 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  katota_inroomM_002             Point d  16.9 diff 142,182,255 x1.5 spec 142,182,255 x1.5 radius 6 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  katota_inroomM_006             Point d  19.4 diff 142,182,255 x1.5 spec 142,182,255 x1.5 radius 6 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_?????_001                   Point d  24.9 diff 148,194,255 x3 spec 148,194,255 x2 radius 6 sharpness 0.6 nearclip 1 shadow False enabled True flicker 0-0 x1
+file m35_00_00_00_0001.btl (other, not ported): 79 lamps, 6 within 25 m (version 6)
+    (nearest) ??_????_004                    Point d 4.3 radius 6 at -260.1 -201.3 -597.2 diff 255,198,157 x1
+    (nearest) katota_inroomM_003             Point d 9.6 radius 6 at -268.9 -205.6 -599.3 diff 142,182,255 x1.5
+    (nearest) ??_????_002                    Point d 14.9 radius 6 at -251.9 -202.7 -609.9 diff 142,182,255 x1.5
+  ??_????_004                    Point d   4.3 diff 255,198,157 x1 spec 255,198,157 x2 radius 6 sharpness 1 nearclip 1 shadow False enabled True flicker 0-0 x1
+  katota_inroomM_003             Point d   9.6 diff 142,182,255 x1.5 spec 142,182,255 x1.5 radius 6 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_????_002                    Point d  14.9 diff 142,182,255 x1.5 spec 142,182,255 x1.5 radius 6 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  katota_inroomM_002             Point d  16.9 diff 142,182,255 x1.5 spec 142,182,255 x1.5 radius 6 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  katota_inroomM_006             Point d  19.4 diff 142,182,255 x1.5 spec 142,182,255 x1.5 radius 6 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_?????_001                   Point d  24.9 diff 148,194,255 x3 spec 148,194,255 x2 radius 6 sharpness 0.6 nearclip 1 shadow False enabled True flicker 0-0 x1
+12 lamps within 25 m; strength-weighted (enabled point/spot) R/G 0.829 B/G 1.31
 === spot 3501952 (m35_00_00_00)
+map offset: 59 deg, -321.289 -198.62 -581.591 (lamps moved into world space)
 o000100_1000 (entity 3501952) at -416.1 -172.2 -481.3 (map-local)
-file m35_00_00_00_0000.btl (main): 81 lamps, 0 within 25 m (version 6)
-    (nearest) Spot_????_007                  Spot  d 539.5 radius 60 at -40.0 39.6 -157.7 diff 171,217,255 x6
-    (nearest) ??_?????_002                   Point d 548.5 radius 6 at -36.1 5.0 -127.6 diff 255,215,162 x2
-    (nearest) ??_NPC??_006                   Point d 560.0 radius 10 at -152.3 28.5 -29.9 diff 255,181,144 x1.5
+file m35_00_00_00_0000.btl (main, the one the porter reads): 81 lamps, 4 within 25 m (version 6)
+    (nearest) ??_NPC??_003                   Point d 3.3 radius 10 at -414.9 -170.0 -483.6 diff 115,167,255 x3
+    (nearest) ??_NPC??_006                   Point d 17.7 radius 10 at -425.3 -170.2 -466.4 diff 255,181,144 x1.5
+    (nearest) ??_NPC??_005                   Point d 18.2 radius 16 at -421.7 -157.5 -472.3 diff 131,189,255 x6
     (directional) KeyLight                       diff 240,220,210 x2 enabled True
-file m35_00_00_00_0001.btl (place/other): 79 lamps, 0 within 25 m (version 6)
-    (nearest) Spot_????_007                  Spot  d 539.5 radius 60 at -40.0 39.6 -157.7 diff 171,217,255 x6
-    (nearest) ??_?????_002                   Point d 548.5 radius 6 at -36.1 5.0 -127.6 diff 255,215,162 x2
-    (nearest) ??_NPC??_006                   Point d 560.0 radius 10 at -152.3 28.5 -29.9 diff 255,181,144 x1.5
-0 lamps within 25 m; no weight
+  ??_NPC??_003                   Point d   3.3 diff 115,167,255 x3 spec 115,167,255 x2 radius 10 sharpness 1 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_NPC??_006                   Point d  17.7 diff 255,181,144 x1.5 spec 255,181,144 x1.5 radius 10 sharpness 1 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_NPC??_005                   Point d  18.2 diff 131,189,255 x6 spec 131,189,255 x2 radius 16 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_NPC??_001                   Point d  24.6 diff 142,182,255 x1.5 spec 142,182,255 x1.5 radius 6 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+file m35_00_00_00_0001.btl (other, not ported): 79 lamps, 4 within 25 m (version 6)
+    (nearest) ??_NPC??_003                   Point d 3.3 radius 10 at -414.9 -170.0 -483.6 diff 115,167,255 x3
+    (nearest) ??_NPC??_006                   Point d 17.7 radius 10 at -425.3 -170.2 -466.4 diff 255,181,144 x1.5
+    (nearest) ??_NPC??_005                   Point d 18.2 radius 16 at -421.7 -157.5 -472.3 diff 131,189,255 x6
+  ??_NPC??_003                   Point d   3.3 diff 115,167,255 x3 spec 115,167,255 x2 radius 10 sharpness 1 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_NPC??_006                   Point d  17.7 diff 255,181,144 x1.5 spec 255,181,144 x1.5 radius 10 sharpness 1 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_NPC??_005                   Point d  18.2 diff 131,189,255 x6 spec 131,189,255 x2 radius 16 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+  ??_NPC??_001                   Point d  24.6 diff 142,182,255 x1.5 spec 142,182,255 x1.5 radius 6 sharpness 0.5 nearclip 1 shadow False enabled True flicker 0-0 x1
+8 lamps within 25 m; strength-weighted (enabled point/spot) R/G 0.792 B/G 1.328

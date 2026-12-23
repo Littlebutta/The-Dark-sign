@@ -11,9 +11,11 @@ install with SoulsFormats (SoulsFormatsNEXT); tools in `Work\loop\tools\lvtest` 
   High Wall's base files are 1/1/1 (its 0100/0110 places are warm, 0.9/0.8/0.5); the Undead Settlement's base is
   1/1/1 (places 0020/0030 are 0.9/0.98/1). No file tilts the SH colour (SH R/G/B is 1/1/1 everywhere). 70 files have
   no Dominant Light group at all.
-- **Lamps near the spots:** DS3 has almost no .btl lamps within 25 m of the six spots. Only High Wall has one
-  (Omni204 at 20.6 m, 158,197,255 x1, radius 5: R/G 0.80, B/G 1.29). The other five have none within 25 m (nearest
-  143 m to 1,480 m away). So DS3's lamps don't make the blue at these spots.
+- **Lamps near the spots (corrected 18:20Z; the first version forgot DS3's map offset):** every spot has DS3 lamps
+  within 25 m once the lamps are moved by the map offset, and they are blue fill lights: strength-weighted B/G
+  1.11-1.37 and R/G 0.72-0.91 (Firelink 12 lamps, Farron 6, Kiln 2, High Wall 1, Cleansing Chapel 6, Rosaria 4, all
+  in the main _0000 file the porter reads). These are the lamps the port writes as Elden Ring bake-only lamps, which
+  never draw (see reports/btl-lights). So the lamps are a strong candidate for the missing blue.
 - **Lightmaps near the spots:** DS3's first lightmap (dol_00) is grey (R = G = B within 1-2 %) at every spot, so it
   carries brightness, not the blue. The second (dol_01) is coloured but green-weighted (R/G 0.47-0.98, B/G 0.55-0.99,
   Flameless Shrine purple 1.66/1.74); the porter's notes already read it as an encoded term, not a colour image.
@@ -21,8 +23,9 @@ install with SoulsFormats (SoulsFormatsNEXT); tools in `Work\loop\tools\lvtest` 
   lightmap". The lightmap-branch builds of 22 Dec (light1, light2: main + gi-env reading (now 51f623e on
   claude/lightmap-atlases) + atlases + grading) load them on all 15 maps, e.g. Firelink 1,484 meshes (373 per
   placement from atlases), High Wall 4,310. The 12-22 in-game A/B of those builds showed no visible change.
-- So the blue tint is most likely from the draw params (Dominant Light tilt, hemisphere colours, colour grading) and
-  the light probes, not from lamps or lightmaps. The porter reads only "SH Color Scale" from Dominant Light.
+- So the blue most likely comes from the lamps (blue fill lights near every spot, not drawn in the port) and the
+  draw params (Dominant Light tilt, hemisphere colours, colour grading), not from the lightmaps. The porter reads only
+  "SH Color Scale" from Dominant Light.
 
 ## 1. DS3 draw params (`ds3-dominant-light.txt`, table `ds3-dominant-light-table.md`)
 
@@ -44,19 +47,20 @@ Files with a coloured dominant sharpness (R/G/B scale, RGB scale):
 
 ## 2. DS3 lamps within 25 m (`ds3-lamps-25m.txt`)
 
-Centre = the spot's bonfire part in the DS3 MSB (map-local, same frame as the .btl). Every .btl of the map (main
-_0000 and the others). For each lamp in range: name, file, distance, colour, strength, specular, radius,
-sharpness (falloff), near clip, shadow, enabled, flicker. Also the three nearest lamps of each file and each file's
-directional light.
+Centre = the spot's bonfire part in the DS3 MSB (world space). DS3 lamps are in the map's own space, so each is
+moved by the MSB's MapOffset event first: world = RotY(degree) x p + position (as the porter does, MapNavmesh.MapOffset,
+PR #187). Every .btl of the map is listed; the porter reads only the main _0000 file (the _0001 files hold the same
+lamps here). For each lamp in range: name, file, distance, colour, strength, specular, radius, sharpness (falloff),
+near clip, shadow, enabled, flicker. Also the three nearest lamps of each file and each file's directional light.
 
-| spot | lamps within 25 m | strength-weighted R/G, B/G | nearest lamp |
-|---|---|---|---|
-| 4001950 Firelink | 0 | - | 143 m |
-| 3301953 Farron Keep | 0 | - | 244 m |
-| 4101950 Flameless Shrine | 0 | - | 1,481 m |
-| 3001950 High Wall | 1 (Omni204, 20.6 m) | 0.80, 1.29 | - |
-| 3501950 Cleansing Chapel | 0 | - | 549 m |
-| 3501952 Rosaria | 0 | - | 540 m |
+| spot | map offset | lamps within 25 m (main file) | strength-weighted R/G, B/G | nearest lamps |
+|---|---|---|---|---|
+| 4001950 Firelink | 28 deg, -203.6 7.3 33.5 | 12 | 0.91, 1.11 | 150,195,255 x1.4 r12 at 5.7 m; 255,231,209 x0.6 at 9.1 m; 164,198,255 x1.5 r8 (3) |
+| 3301953 Farron Keep | -79 deg, -241.1 -236.6 -311.4 | 6 | 0.72, 1.37 | 127,195,255 x2 r8 at 5.0 m; 150,202,255 x1.5 at 8.8 m |
+| 4101950 Flameless Shrine | 0 deg, 0 1500 0 | 2 | 0.90, 1.13 | 192,220,255 x2 r6 at 3.5 m |
+| 3001950 High Wall | none | 1 | 0.80, 1.29 | Omni204 158,197,255 x1 r5 at 20.6 m |
+| 3501950 Cleansing Chapel | 59 deg, -321.3 -198.6 -581.6 | 6 | 0.83, 1.31 | 255,198,157 x1 at 4.3 m; katota_inroomM 142,182,255 x1.5 (3) |
+| 3501952 Rosaria | 59 deg, as above | 4 | 0.79, 1.33 | ??_NPC??_003 115,167,255 x3 r10 at 3.3 m; _005 131,189,255 x6 r16 at 18.2 m |
 
 The files' directional lights differ: Farron "KeyLight" 177,186,203 (blue), Cathedral "KeyLight" 240,220,210 x2,
 Firelink and Flameless "Direct001" white, High Wall "Direct002" 255,240,221.
