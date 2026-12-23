@@ -572,7 +572,8 @@ public static partial class MapPortChecks
             P("Directional Light SpecColor1", GPARAM.ParamType.Float4, new Vector4(0.667f, 0.741f, 0.843f, 0.2f), new Vector4(0.667f, 0.741f, 0.843f, 0.2f)),
             P("Directional Enable LocalLight1", GPARAM.ParamType.BoolA, true, true),
             P("Directional Light giOcclusionRate", GPARAM.ParamType.Float, 0.3f, 0.3f)));
-        leyndell.Groups.Add(G("Tone Map", P("GS Presents - ToneMap-Exposure", GPARAM.ParamType.Float, 3.9f), P("GS Presents - ToneMap-Enable AutoExposure", GPARAM.ParamType.Byte, (byte)1)));
+        leyndell.Groups.Add(G("Tone Map", P("GS Presents - ToneMap-Exposure", GPARAM.ParamType.Float, 3.9f), P("GS Presents - ToneMap-Enable AutoExposure", GPARAM.ParamType.Byte, (byte)1),
+            P("GS Presents - ToneMap-ReinhardContrast", GPARAM.ParamType.Float, 1.6f)));
         var caelid = new GPARAM();
         caelid.Groups.Add(G("LightSet",
             P("Directional Light Angle0", GPARAM.ParamType.Float2, new Vector2(-0.873f, 0.873f), new Vector2(-0.873f, 0.873f)),
@@ -589,8 +590,8 @@ public static partial class MapPortChecks
         Expect(leyLight.Params.Single(p => p.Name1 == "Directional Light Angle0").Values.All(v => (Vector2)v == new Vector2(-0.768f, -0.96f)), "DS3's sun direction still wins over the reference's");
         Expect(MapAtmosphere.Value<float>(leyLight, "Directional Light giOcclusionRate") == 0.3f, "a param the reference lacks is kept");
         var tone = MapAtmosphere.Group(leyndell, "Tone Map");
-        Expect(MapAtmosphere.Value<float>(tone, "GS Presents - ToneMap-Exposure") == 3.9f && tone!.Params.Single(p => p.Name1 == "GS Presents - ToneMap-Enable AutoExposure").Values[0] is (byte)0,
-            "exposure fixed at 3.9 with auto exposure off");
+        Expect(MapAtmosphere.Value<float>(tone, "GS Presents - ToneMap-Exposure") == MapAtmosphere.FixedExposure && tone!.Params.Single(p => p.Name1 == "GS Presents - ToneMap-Enable AutoExposure").Values[0] is (byte)0,
+            "exposure fixed with auto exposure off");
         Expect(lit.Any(c => c.StartsWith("exposure: fixed at")), string.Join(" | ", lit));
         var ae = new GPARAM();
         ae.Groups.Add(G("Tone Map", P("GS Presents - ToneMap-Enable AutoExposure", GPARAM.ParamType.Byte, (byte)1),
@@ -601,7 +602,33 @@ public static partial class MapPortChecks
         var aeTone = MapAtmosphere.Group(ae, "Tone Map");
         Expect(MapAtmosphere.FixDs3Exposure(ae) == 2 && MapAtmosphere.Value<float>(aeTone, "GS Presents - ToneMap-Exposure") == MapAtmosphere.FixedExposure
                && aeTone!.Params.Single(p => p.Name1 == "GS Presents - ToneMap-Enable AutoExposure").Values[0] is (byte)0,
-            "auto exposure off and exposure fixed at 3.9 (DS3 never moves its exposure)");
+            "auto exposure off and exposure fixed (DS3 never moves its exposure)");
+        // DS3's tone curve: flat contrast, DS3's saturation and value, no colour fringing; defaults without DS3's.
+        GPARAM CurveHost()
+        {
+            var h = new GPARAM();
+            h.Groups.Add(G("Tone Map", P("GS Presents - ToneMap-ReinhardContrast", GPARAM.ParamType.Float, 1.32f),
+                P("GS Presents - Chromatic Aberration Enable", GPARAM.ParamType.Byte, (byte)1),
+                P("GS Presents - ColorS", GPARAM.ParamType.Float, 1f), P("GS Presents - ColorV", GPARAM.ParamType.Float, 1.2f)));
+            return h;
+        }
+        var curve = CurveHost();
+        var ds3Curve = new GPARAM { Game = GPARAM.GPGame.DarkSouls3 };
+        ds3Curve.Groups.Add(G("Tone Map", P("Yebis-ColorS", GPARAM.ParamType.Float, 0.8f), P("Yebis-ColorV", GPARAM.ParamType.Float, 1f)));
+        var curveNote = MapAtmosphere.Ds3ToneCurve(curve, ds3Curve);
+        var curveTone = MapAtmosphere.Group(curve, "Tone Map");
+        Expect(MapAtmosphere.Value<float>(curveTone, "GS Presents - ToneMap-ReinhardContrast") == MapAtmosphere.ToneContrast
+               && MapAtmosphere.Value<float>(curveTone, "GS Presents - ColorS") == 0.8f && MapAtmosphere.Value<float>(curveTone, "GS Presents - ColorV") == 1f
+               && curveTone!.Params.Single(p => p.Name1 == "GS Presents - Chromatic Aberration Enable").Values[0] is (byte)0
+               && curveNote == "tone curve as DS3's: contrast 0.75, ColorS 0.8, ColorV 1, chromatic aberration off",
+            $"the slot's tone curve is DS3's: flat, DS3's saturation and value, no fringing ({curveNote})");
+        var bare = CurveHost();
+        MapAtmosphere.Ds3ToneCurve(bare, new GPARAM { Game = GPARAM.GPGame.DarkSouls3 });
+        Expect(MapAtmosphere.Value<float>(MapAtmosphere.Group(bare, "Tone Map"), "GS Presents - ColorS") == 0.85f
+               && MapAtmosphere.Value<float>(MapAtmosphere.Group(bare, "Tone Map"), "GS Presents - ColorV") == 1f,
+            "without DS3's tone map the saturation and value are DS3's usual 0.85 and 1");
+        Expect(lit.Any(c => c.StartsWith("tone curve as DS3's: contrast 0.75")) && MapAtmosphere.Value<float>(tone, "GS Presents - ToneMap-ReinhardContrast") == MapAtmosphere.ToneContrast,
+            "a slot with a light reference takes DS3's tone curve: " + string.Join(" | ", lit));
 
 
         // One DS3 light scale for every map (MapLightScale), set by the High Wall (DS3's values from its files).
