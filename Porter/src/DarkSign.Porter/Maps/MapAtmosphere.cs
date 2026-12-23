@@ -13,10 +13,9 @@ namespace DarkSign.Porter.Maps;
 /// <item>LightSet and Tone Map: the light reference's (<see cref="LightReference"/>, m45_01, the same for every slot),
 /// with the sun's direction from DS3's light set 0 (the one nearly every DS3 map piece names), turned by DS3's map
 /// offset (<see cref="SunTurn"/>).</item>
-/// <item>VolumetricFog: the colours from DS3's fog 0 (Fog-Color for the sunward glow, heightColor for the rest), each
-/// scaled by its own DS3 strength (<see cref="FogColours"/>); how
-/// far the fog reaches and how strongly it is lit come from Stormveil Castle (m10_00, an outdoor castle like DS3's
-/// maps, its first time of day); how thick it is comes from DS3's fog 0 strength at the height the map is played at
+/// <item>VolumetricFog: lit in DS3's own fog 0 colour, as bright as DS3 draws it (<see cref="FogInScatter"/>), with
+/// the sunward glow from <see cref="FogColours"/>; it reaches as far as DS3's (<see cref="Reach"/>), starts where
+/// DS3's starts (<see cref="FogStart"/>) and is as thick as DS3's fog 0 strength at the height the map is played at
 /// (<see cref="DepthFog"/>).</item>
 /// <item>ColorGrading off, so no colosseum's tint is laid over DS3's colours.</item>
 /// </list>
@@ -29,14 +28,38 @@ public static class MapAtmosphere
     public const float FogDirectStrength = 0.3f;
 
     /// <summary>
-    /// How strongly Elden Ring's fog is lit from the sky and away from the sun (SkyColor and OppositeColor W; the
-    /// colour stays DS3's, from <see cref="FogColours"/>). Elden Ring's fog is lit: where it hides everything, what it
-    /// shows is that light, not a colour of its own, while DS3 paints its fog colour as it is. At Stormveil's 0.05 a
-    /// thick DS3 fog drew as a dark wall: on the Painted World's Ariandel snowfield, DS3's whiteout (p50 109 to 166)
-    /// came out 51 to 71. At 0.4 it was 87 to 100 and at 1.6 it was 122 to 133, the white storm DS3 shows (in game
-    /// 2026-12-23, place files of m19_70, reports/fog-audit).
+    /// How strongly Elden Ring's fog is lit from the sky and away from the sun (SkyColor and OppositeColor W) for each
+    /// unit of DS3's fog colour (<see cref="FogInScatter"/>). Elden Ring's fog is lit: where it hides everything, what
+    /// it shows is that light, not a colour of its own, while DS3 paints its fog colour as it is. At Stormveil's 0.05 a
+    /// thick DS3 fog drew as a dark wall: on the Painted World's Ariandel snowfield (place 1, DS3 fog colour 0.431
+    /// 0.49 0.549 written as it is), DS3's whiteout (p50 109 to 166) came out 51 to 71. At 0.4 it was 87 to 100 and at
+    /// 1.6 it was 122 to 133, the white storm DS3 shows (in game 2026-12-23, place files of m19_70, reports/fog-audit).
     /// </summary>
     public const float Ds3FogLight = 1.6f;
+
+    /// <summary>
+    /// The colour Elden Ring's fog is lit in from the sky and away from the sun (SkyColor and OppositeColor): DS3's
+    /// distance fog colour (Fog-Color) as it is, at <see cref="Ds3FogLight"/>; a colour over 1 (DS3 writes some) is
+    /// brought to 1 and its strength raised by as much. DS3 draws its fog as a colour it blends towards, so a dark fog
+    /// colour darkens and a bright one whitens; how much of the view it takes is its strength (the fourth value),
+    /// which <see cref="DepthFog"/> turns into thickness.
+    /// <para>Why (2026-12-23, Painted World after the place fogs first showed): DS3 keeps its rooms clear while the
+    /// snowfield is a whiteout by giving each place its own fog, and the rooms' fogs are dark. Ariandel's snowfield
+    /// collisions name place 1 (0.431 0.49 0.549, 0.9 of the view at 16 m); the chapel cellar's (h007800, bonfire
+    /// 4501953) name place 2 (0.175 0.256 0.307, starting 10 m out); the stone hall's (h005100, bonfire 4501955) place
+    /// 3 (0.251 0.304 0.361, starting 15 m out). The port lit every fog at one strength in a colour that lost DS3's
+    /// brightness: the distance colour times its strength over 0.26 and then brought to 1 (place 2 came out 0.57 0.83
+    /// 1, brighter than the whiteout), or the height colour (place 3 0.514 0.62 0.749, twice its distance colour;
+    /// place 4 its height colour at 0.22, a quarter of its distance colour). So the rooms stood in a pale haze DS3
+    /// doesn't draw (cellar gap to DS3 8.5 to 21.5, hall 7.2 to 21.5) and the place 4 views were darker than DS3's
+    /// bright ones (p50 41 to 62, DS3 127 to 131). The snowfield, where both colours are the same, is unchanged.</para>
+    /// </summary>
+    public static Vector4 FogInScatter(Vector4 ds3Colour)
+    {
+        var rgb = Vector3.Max(new Vector3(ds3Colour.X, ds3Colour.Y, ds3Colour.Z), Vector3.Zero);
+        float over = Math.Max(1, Math.Max(rgb.X, Math.Max(rgb.Y, rgb.Z)));
+        return new Vector4(rgb / over, Ds3FogLight * over);
+    }
 
     /// <summary>
     /// Where Elden Ring's fog starts: DS3's Fog-DistOffset (its distance fog starts that far from the camera: the
@@ -45,6 +68,9 @@ public static class MapAtmosphere
     /// whiteout hid the player 3 m away and a hut DS3 shows clear stood in grey fog (p50 73 to 76, DS3 14 to 31).
     /// Starting at DS3's distance kept the player clear and the snowstorm beyond, and the hut fell to 42 to 44 (in
     /// game 2026-12-23).
+    /// <para>The fog's light starts there too (SkyLight StartDist, Elden Ring's distance before which the air takes no
+    /// sky light; the hosts' 3 m): NearDepth is where Elden Ring's fog volume begins, and the hall still had a pale
+    /// veil over its near walls (p10 16 to 30) where DS3's fog only starts 15 m out.</para>
     /// </summary>
     public static float FogStart(GPARAM.Group? ds3Fog, float reach) =>
         Math.Clamp(Value<float>(ds3Fog, "Fog-DistOffset") ?? 0, MinFogStart, Math.Max(MinFogStart, reach / 2));
@@ -64,7 +90,8 @@ public static class MapAtmosphere
     /// DS3's fog colours with their own strengths applied: the distance colour times its strength over
     /// <see cref="Ds3FogStrength"/>, the height colour times its strength (DS3 writes 1 or nearly where it draws height
     /// fog). A height colour of strength 0 means DS3 draws no height fog there (m30_00), so the rest of the fog takes
-    /// the distance colour. No channel goes above 1.
+    /// the distance colour. No channel goes above 1. Only the first (the sunward glow, DirectColor) is still written:
+    /// the fog's own light is <see cref="FogInScatter"/>.
     /// </summary>
     public static (Vector4 Direct, Vector4 Others) FogColours(Vector4 colour, Vector4? height)
     {
@@ -533,14 +560,16 @@ public static class MapAtmosphere
         var fog = Group(gparam, "VolumetricFog");
         if (fog is not null && fogColour is { } ds3Colour)
         {
-            var (direct, rest) = FogColours(ds3Colour, heightColour);
+            var (direct, _) = FogColours(ds3Colour, heightColour);
+            var lit = FogInScatter(ds3Colour);
             SetAll(fog, "VolumetricFog DirLight DirectColor", _ => new Vector4(direct.X, direct.Y, direct.Z, FogDirectStrength));
-            SetAll(fog, "VolumetricFog DirLight OppositeColor", _ => new Vector4(rest.X, rest.Y, rest.Z, Ds3FogLight));
-            SetAll(fog, "VolumetricFog SkyLight SkyColor", _ => new Vector4(rest.X, rest.Y, rest.Z, Ds3FogLight));
+            SetAll(fog, "VolumetricFog DirLight OppositeColor", _ => lit);
+            SetAll(fog, "VolumetricFog SkyLight SkyColor", _ => lit);
             var reach = Reach(ds3Fog);
             SetAll(fog, "VolumetricFog FarDepth", _ => reach);
             var start = FogStart(ds3Fog, reach);
             SetAll(fog, "VolumetricFog NearDepth", _ => start);
+            SetAll(fog, "VolumetricFog SkyLight StartDist", _ => start);
             var depth = layer is { } l ? DepthFog(ds3Colour.W, l, reach) : ((float Density, float Distribution, float Offset)?)null;
             var (density, distribution, offset) = depth ?? (FogDensity, FogDistribution, ground);
             // DS3's far scenery has fog rows of its own; Elden Ring's fog keeps thickening to its end depth instead.
@@ -555,7 +584,7 @@ public static class MapAtmosphere
                 : string.Create(inv, $"DS3's depth haze: {Math.Clamp(ds3Colour.W, MinHaze, MaxHaze):0.##} of the view hidden at {reach:0} m (density {density:0.#####}) through the height the map is played at ({layer!.Value.Height:F0}, halving every {MathF.Log(2) / distribution:F0} m up)");
             if (farHaze is { } fh)
                 changes.Add(string.Create(inv, $"far haze: DS3 fog {fh.Row} hides {fh.Strength:0.##} of its far scenery (out to {fh.Far:0} m), so the fog keeps thickening to {fh.End:0} m instead of stopping at {reach:0} m"));
-            changes.Add(string.Create(inv, $"fog colour {C(direct)} / {C(rest)} lit at {Ds3FogLight} from DS3 fog 0 (its colours {C(ds3Colour)} at {ds3Colour.W:F2} and {C(heightColour ?? ds3Colour)} at {(heightColour ?? ds3Colour).W:F2}), starting {start:0.#} m out, ") + thickness);
+            changes.Add(string.Create(inv, $"fog lit in DS3's fog 0 colour {C(lit)} at {lit.W:0.##} (DS3 {C(ds3Colour)} at {ds3Colour.W:F2}; sunward glow {C(direct)}), starting {start:0.#} m out, ") + thickness);
         }
         else
             changes.Add("fog: " + (fog is null ? "no volumetric fog in the host" : "no fog colour in DS3") + "; kept");

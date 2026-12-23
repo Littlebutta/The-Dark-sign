@@ -491,7 +491,8 @@ public static partial class MapPortChecks
             P("VolumetricFog Global HeightFogDensity Scale", GPARAM.ParamType.Float, 0.003f),
             P("VolumetricFog DirLight DirectColor", GPARAM.ParamType.Float4, new Vector4(0.533f, 0.243f, 0.184f, 1.6f)),
             P("VolumetricFog DirLight OppositeColor", GPARAM.ParamType.Float4, new Vector4(0.141f, 0.176f, 0.18f, 0.05f)),
-            P("VolumetricFog SkyLight SkyColor", GPARAM.ParamType.Float4, new Vector4(0.141f, 0.176f, 0.18f, 0.5f))));
+            P("VolumetricFog SkyLight SkyColor", GPARAM.ParamType.Float4, new Vector4(0.141f, 0.176f, 0.18f, 0.5f)),
+            P("VolumetricFog SkyLight StartDist", GPARAM.ParamType.Float, 3f)));
         var ds3 = new GPARAM { Game = GPARAM.GPGame.DarkSouls3 };
         ds3.Groups.Add(G("LightSet",
             P("Directional Light Angle0", GPARAM.ParamType.Float2, new Vector2(-0.768f, -0.96f), new Vector2(-0.209f, 0.367f)),
@@ -513,11 +514,35 @@ public static partial class MapPortChecks
         var m30Fog = new Vector4(1 * 0.12f / MapAtmosphere.Ds3FogStrength, 0.932f * 0.12f / MapAtmosphere.Ds3FogStrength, 0.814f * 0.12f / MapAtmosphere.Ds3FogStrength, 0);
         Expect(Near(MapAtmosphere.Value<Vector4>(fog, "VolumetricFog DirLight DirectColor") ?? default, m30Fog with { W = MapAtmosphere.FogDirectStrength }),
             $"fog glow is DS3's colour times its own strength, at Stormveil's strength, not Caelid's red: {MapAtmosphere.Value<Vector4>(fog, "VolumetricFog DirLight DirectColor")}");
-        Expect(Near(MapAtmosphere.Value<Vector4>(fog, "VolumetricFog SkyLight SkyColor") ?? default, m30Fog with { W = MapAtmosphere.Ds3FogLight })
-               && Near(MapAtmosphere.Value<Vector4>(fog, "VolumetricFog DirLight OppositeColor") ?? default, m30Fog with { W = MapAtmosphere.Ds3FogLight }),
-            $"DS3 draws no height fog on m30 (strength 0): the sky colour takes the distance colour, lit at the measured strength ({MapAtmosphere.Value<Vector4>(fog, "VolumetricFog SkyLight SkyColor")})");
-        Expect(MapAtmosphere.Value<float>(fog, "VolumetricFog NearDepth") == MapAtmosphere.MinFogStart,
-            "no DS3 fog offset on m30: the fog starts where Elden Ring's does");
+        var m30Lit = new Vector4(1, 0.932f, 0.814f, MapAtmosphere.Ds3FogLight);
+        Expect(Near(MapAtmosphere.Value<Vector4>(fog, "VolumetricFog SkyLight SkyColor") ?? default, m30Lit)
+               && Near(MapAtmosphere.Value<Vector4>(fog, "VolumetricFog DirLight OppositeColor") ?? default, m30Lit),
+            $"the fog is lit in DS3's fog colour as it is, at the measured strength, not scaled by how much it hides ({MapAtmosphere.Value<Vector4>(fog, "VolumetricFog SkyLight SkyColor")})");
+        Expect(MapAtmosphere.Value<float>(fog, "VolumetricFog NearDepth") == MapAtmosphere.MinFogStart
+               && MapAtmosphere.Value<float>(fog, "VolumetricFog SkyLight StartDist") == MapAtmosphere.MinFogStart,
+            "no DS3 fog offset on m30: the fog and its light start where Elden Ring's fog does");
+        // The fog's light is DS3's own colour (Painted World places, read 2026-12-23): the snowfield's whiteout as
+        // measured, the chapel cellar's dark blue (place 2) and the stone hall's grey (place 3) darker than it, a
+        // colour over 1 brought to 1 with its strength raised.
+        Expect(Near(MapAtmosphere.FogInScatter(new Vector4(0.431f, 0.49f, 0.549f, 1)), new Vector4(0.431f, 0.49f, 0.549f, MapAtmosphere.Ds3FogLight))
+               && Near(MapAtmosphere.FogInScatter(new Vector4(0.175f, 0.256f, 0.307f, 0.921f)), new Vector4(0.175f, 0.256f, 0.307f, MapAtmosphere.Ds3FogLight))
+               && Near(MapAtmosphere.FogInScatter(new Vector4(0.251f, 0.304f, 0.361f, 0.552f)), new Vector4(0.251f, 0.304f, 0.361f, MapAtmosphere.Ds3FogLight))
+               && Near(MapAtmosphere.FogInScatter(new Vector4(2.837f, 3.036f, 3.213f, 1)), new Vector4(2.837f / 3.213f, 3.036f / 3.213f, 1, MapAtmosphere.Ds3FogLight * 3.213f)),
+            "fog light: DS3's colour as it is; over 1 brought to 1 at a higher strength");
+        var placeFog = G("Fog", P("Fog-Color", GPARAM.ParamType.Float4, new Vector4(0.251f, 0.304f, 0.361f, 0.552f)),
+            P("Fog-heightColor", GPARAM.ParamType.Float4, new Vector4(0.514f, 0.62f, 0.749f, 1)),
+            P("Fog-Dist", GPARAM.ParamType.Float, 100f), P("Fog-DistOffset", GPARAM.ParamType.Float, 15f));
+        var placeDs3 = new GPARAM { Game = GPARAM.GPGame.DarkSouls3 };
+        placeDs3.Groups.Add(placeFog);
+        var placeHost = new GPARAM();
+        placeHost.Groups.Add(G("VolumetricFog", P("VolumetricFog NearDepth", GPARAM.ParamType.Float, 0.1f),
+            P("VolumetricFog SkyLight SkyColor", GPARAM.ParamType.Float4, new Vector4(0.141f, 0.176f, 0.18f, 0.5f)),
+            P("VolumetricFog SkyLight StartDist", GPARAM.ParamType.Float, 3f)));
+        MapAtmosphere.Apply(placeHost, placeDs3, 0);
+        var placeVf = MapAtmosphere.Group(placeHost, "VolumetricFog");
+        Expect(Near(MapAtmosphere.Value<Vector4>(placeVf, "VolumetricFog SkyLight SkyColor") ?? default, new Vector4(0.251f, 0.304f, 0.361f, MapAtmosphere.Ds3FogLight))
+               && MapAtmosphere.Value<float>(placeVf, "VolumetricFog NearDepth") == 15f && MapAtmosphere.Value<float>(placeVf, "VolumetricFog SkyLight StartDist") == 15f,
+            $"the stone hall's place: lit in its own grey, not its brighter height colour, and only from 15 m out ({MapAtmosphere.Value<Vector4>(placeVf, "VolumetricFog SkyLight SkyColor")}, {MapAtmosphere.Value<float>(placeVf, "VolumetricFog SkyLight StartDist")})");
         // Where the fog starts: DS3's distance fog offset, at most half the reach, at least Elden Ring's 0.1.
         Expect(MapAtmosphere.FogStart(G("Fog", P("Fog-DistOffset", GPARAM.ParamType.Float, 10f)), 70) == 10f
                && MapAtmosphere.FogStart(G("Fog", P("Fog-DistOffset", GPARAM.ParamType.Float, 1500f)), 40) == 20f
