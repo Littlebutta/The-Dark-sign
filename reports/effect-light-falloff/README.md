@@ -137,3 +137,40 @@ This is a measurement, not a fix. The build is the full main build of a18e3bc (l
 - The same 20x edit on Makar's arena itself (m39_20, an Elden Ring map) lit it up white.
 - The game does open every slot .btl (me3 log). Ruled out: compression, light record fields, name prefix, the .mfr sphere, LightSet draw params.
 - The cause is still open. Today's XL repeats the result on three more slots.
+
+## Follow-up 3: falloff x strength (adaptation 1, volume 0.5 throughout)
+
+| Variant | Falloff | Strength |
+|---|---|---|
+| P5-30 | 0.5 | x30 |
+| P5-100 | 0.5 | x100 (main) |
+| P25-100 | 0.25 | x100 |
+| P25-300 | 0.25 | x300 |
+
+Main itself is radius/4 at x100, and F30 is 1 at x30.
+
+**Files:**
+- `shape-numbers-full.txt` and `shape-numbers-mask.txt`: A, F, F30, the four new variants and X.
+- `shape-means.txt`: means over the 4 headings.
+- `sheets/pools-shape.jpg`: pool close-ups, DS3 | A | F30 | P5-30 | P5-100 | P25-100 | P25-300 | X.
+
+**Gaps to DS3, player masked, 24 shots:**
+
+| Variant | p50 | p90 | R/G | B/G | p50 bias | R/G bias |
+|---|---|---|---|---|---|---|
+| A | 10.0 | 14.6 | .199 | .139 | +6.3 | +.174 |
+| F30 | 7.5 | 12.7 | .134 | .115 | -0.6 | +.095 |
+| P5-30 | 9.0 | 14.5 | .108 | .100 | -2.4 | +.051 |
+| P5-100 | 6.9 | 12.8 | .128 | .113 | -0.8 | +.092 |
+| P25-100 | 8.1 | 13.6 | .103 | .101 | -1.8 | +.040 |
+| P25-300 | 8.4 | 14.6 | .126 | .113 | -0.2 | +.075 |
+| X | 9.1 | 14.8 | .098 | .103 | -3.8 | +.011 |
+
+**What it shows:**
+- **The falloff value sets how far a light spreads.** A smaller value gives a tighter pool. Whole-room colour and brightness move little between the four variants. The pools in the close-ups move a lot:
+  - **P25-300** gives the Chapel wall torch a bright warm patch close around the torch with dark wall beyond it. Of all variants so far, that is the shape nearest DS3's.
+  - **P25-100** gives Farron's and Kiln's bonfires a small warm floor ring and keeps the rest of the room blue-grey (Farron R/G 1.11, against 1.34 on A).
+  - **The 0.5 variants** sit between that and F30.
+- **P25-100 is the best colour of the lit variants:** R/G gap .103, bias +.040, close to lights-off X (+.011), while its pools still read as lit.
+- **P5-100 is the best brightness** (p50 gap 6.9), but warmer.
+- **The rooms stay darker than DS3 overall** at Rosaria and Farron, whatever the lights do (Rosaria p50 about 38 against 49). That part isn't from the effect lights.
