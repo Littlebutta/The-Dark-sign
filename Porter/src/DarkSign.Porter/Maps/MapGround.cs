@@ -23,6 +23,9 @@ public sealed class MapGround
 
     public MapGround(IReadOnlyDictionary<string, List<Surface>> surfaces) => Surfaces = surfaces;
 
+    /// <summary>What the read left out, for the diag: "kind: what (count)" (shapes it can't decode, files no part uses).</summary>
+    public SortedDictionary<string, int> Skipped { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Whether there is collision to answer from (a map with no h binder has none: callers then don't check).</summary>
     public bool Known => Surfaces.TryGetValue("h", out var h) && h.Count > 0;
 
@@ -35,10 +38,18 @@ public sealed class MapGround
         return new MapGround(surfaces);
     }
 
-    /// <summary>An Elden Ring map (its own collision, as the game has it), placed by its layout's collision parts.</summary>
-    public static MapGround LoadEr(GameArchives er, MapId map, MSBE msb)
+    /// <summary>
+    /// An Elden Ring map (its own collision, as the game has it), placed by its layout's collision parts, and the
+    /// collision of its assets for which <paramref name="assetNear"/> holds (by position; all with null). Elden Ring
+    /// builds catacombs, caves, tunnels and many field arenas from assets whose floor is in the asset's own
+    /// /asset/aeg/aegNNN/aegNNN_MMM_[hl].geomhkxbnd binder, not the map's: with the map's alone, 27 of the 50 wave rooms
+    /// had no floor anywhere near the boss (12-22 build: every roster copy went on the boss's spot).
+    /// </summary>
+    public static MapGround LoadEr(GameArchives er, MapId map, MSBE msb, Func<Vector3, bool>? assetNear = null)
     {
         var surfaces = new Dictionary<string, List<Surface>>();
+        var skipped = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        void Skip(string what) => skipped[what] = skipped.GetValueOrDefault(what) + 1;
         foreach (var kind in new[] { "h", "l" })
         {
             var path = MapCollisions.ErBinderPath(map, kind);
@@ -55,17 +66,61 @@ public sealed class MapGround
                 var parts = msb.Parts.Collisions.Where(c => MapPorter.ModelNumber(c.ModelName ?? "") == number)
                     .Select(c => new PartPlace(c.Name, c.Position, c.Rotation, c.Scale)).ToList();
                 if (parts.Count == 0)
+                {
+                    Skip($"{kind}: file no collision part uses");
                     continue;
+                }
                 var root = CollisionPort.Read(DCX.Is(f.Bytes) ? DCX.Decompress(f.Bytes) : f.Bytes, compendium);
                 var bodies = root.m_namedVariants.Select(v => v.m_variant).OfType<hknpPhysicsSceneData>()
                     .SelectMany(s => s.m_systemDatas).SelectMany(s => s?.m_bodyCinfos ?? []).ToList();
+                foreach (var b in bodies)
+                    Skip($"{kind}: body shape {b.m_shape?.GetType().Name ?? "none"}");
                 list.AddRange(PlaceFile(leaf, parts, CollisionPort.Decode(root),
                     (name, b) => (bodies.FirstOrDefault(x => x.m_name == name) ?? (b < bodies.Count ? bodies[b] : null)) is { } body
                         ? (body.m_position, body.m_orientation, body.m_name, (int)body.m_materialId) : null));
             }
+            // The assets' own collision, one binder per asset model and kind, read once and placed by each asset part.
+            foreach (var byModel in msb.Parts.Assets.Where(a => !string.IsNullOrEmpty(a.ModelName) && (assetNear?.Invoke(a.Position) ?? true))
+                         .GroupBy(a => a.ModelName.ToLowerInvariant()))
+            {
+                var model = byModel.Key;
+                if (model.Length < 7 || !model.StartsWith("aeg", StringComparison.Ordinal))
+                    continue;
+                var assetPath = $"/asset/aeg/{model[..6]}/{model}_{kind}.geomhkxbnd.dcx";
+                if (!er.Contains(assetPath))
+                {
+                    Skip($"{kind}: asset model with no collision binder");
+                    continue;
+                }
+                var parts = byModel.Select(a => new PartPlace(a.Name, a.Position, a.Rotation, a.Scale)).ToList();
+                try
+                {
+                    var bnd = BND4.Read(er.Read(assetPath));
+                    var assetCompendium = bnd.Files.FirstOrDefault(f => f.Name.Contains(".compendium", StringComparison.OrdinalIgnoreCase)) is { } c
+                        ? (DCX.Is(c.Bytes) ? DCX.Decompress(c.Bytes) : c.Bytes) : null;
+                    foreach (var f in bnd.Files.Where(f => f.Name.Contains(".hkx", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        var root = CollisionPort.Read(DCX.Is(f.Bytes) ? DCX.Decompress(f.Bytes) : f.Bytes, assetCompendium);
+                        var bodies = root.m_namedVariants.Select(v => v.m_variant).OfType<hknpPhysicsSceneData>()
+                            .SelectMany(s => s.m_systemDatas).SelectMany(s => s?.m_bodyCinfos ?? []).ToList();
+                        foreach (var b in bodies)
+                            Skip($"{kind}: asset body shape {b.m_shape?.GetType().Name ?? "none"}");
+                        list.AddRange(PlaceFile(ItemText.Leaf(f.Name), parts, CollisionPort.Decode(root),
+                            (name, b) => (bodies.FirstOrDefault(x => x.m_name == name) ?? (b < bodies.Count ? bodies[b] : null)) is { } body
+                                ? (body.m_position, body.m_orientation, body.m_name, (int)body.m_materialId) : null));
+                    }
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    Skip($"{kind}: asset collision that didn't read ({ex.GetType().Name})");
+                }
+            }
             surfaces[kind] = list;
         }
-        return new MapGround(surfaces);
+        var ground = new MapGround(surfaces);
+        foreach (var (k, v) in skipped)
+            ground.Skipped[k] = v;
+        return ground;
     }
 
     /// <summary>Where a collision part puts its model (either game's layout).</summary>

@@ -502,6 +502,49 @@ public static class ErBossArenas
     /// Finds Elden Ring's boss rooms, places their landing points, adds their warps to common.emevd and writes the list.
     /// <paramref name="skip"/>: maps the DS3 port took over (their layouts are DS3's now).
     /// </summary>
+    /// <summary>
+    /// "map-diag er-rosters [map ...]": the wave rosters of Elden Ring's own rooms placed in memory on the vanilla
+    /// layouts (nothing written), with the floor read <see cref="Write"/> uses: the roster notes, to check where copies
+    /// stand without a content build. Kinds come from the rooms' own maps (no DS3 kinds outside a port run).
+    /// </summary>
+    public static List<string> DiagRosters(PorterContext ctx, GameArchives er, IReadOnlyCollection<MapId> only)
+    {
+        var notes = new List<string>();
+        PARAM? erNpc = null;
+        try { erNpc = ActionButtons.LoadRegulation(ctx).Get("NpcParam"); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"NpcParam unreadable ({ex.Message})"); }
+        var waves = new ErNpc(id => WaveRosters.HpOf(erNpc, id), id => EnemyPort.TeamOf(erNpc, id));
+        var rooms = new List<(MapId Map, MSBE Msb, List<Arena> Arenas)>();
+        int count = 0;
+        foreach (var map in CandidateMaps(er.Contains).Where(m => only.Count == 0 || only.Contains(m)))
+        {
+            if (!er.Contains(MapPorter.MsbPath(map)) || !er.Contains(MapEvents.ScriptPath(map)))
+                continue;
+            var script = EMEVD.Read(er.Read(MapEvents.ScriptPath(map)));
+            if (!script.Events.SelectMany(e => e.Instructions).Any(i => i.Bank == 2003 && i.ID == 12))
+                continue;
+            var msb = MSBE.Read(er.Read(MapPorter.MsbPath(map)));
+            var assets = msb.Parts.Assets.Where(a => a.EntityID > 0).GroupBy(a => a.EntityID).ToDictionary(g => g.Key, g => g.First().ModelName);
+            var fights = Find(script, id => assets.TryGetValue(id, out var model) ? model : null, []);
+            var placed = Place(msb, map, fights, _ => null, [], waves)
+                .Where(a => a.WavePoint > 0).Select(a => a with { Index = count, WaveIndex = count++ }).ToList();
+            if (placed.Count > 0)
+                rooms.Add((map, msb, placed));
+        }
+        var pool = WaveRosters.MixPool.Snapshot(rooms.SelectMany(r => r.Arenas).Where(a => a.BossPart is not null)
+            .Select(a => new WaveRosters.PoolBoss(a.BossPart!, a.Radius, a.Name, false)));
+        foreach (var (map, msb, mine) in rooms)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var near = mine.Select(a => (a.Point, Reach: a.Radius + 25f)).ToList();
+            var ground = MapGround.LoadEr(er, map, msb, p => near.Any(n => Vector2.Distance(new(p.X, p.Z), new(n.Point.X, n.Point.Z)) < n.Reach));
+            var mapNotes = new List<string>();
+            PlaceRosters(msb, map, mine, waves, pool, mapNotes, ground.Known ? p => ground.Floor(p) : null);
+            notes.AddRange(mapNotes.Where(n => n.Contains("wave rosters")).Select(n => $"{n} [floor read {clock.Elapsed.TotalSeconds:0.0} s]"));
+        }
+        return notes;
+    }
+
     public static string Write(PorterContext ctx, GameArchives er, IReadOnlySet<MapId> skip)
     {
         Dictionary<int, string> npcNames;
@@ -575,7 +618,9 @@ public static class ErBossArenas
                 var msb = MSBE.Read(DCX.Decompress(File.ReadAllBytes(modMsb)));
                 // The room's own floor (Elden Ring's collision of the map), so no copy stands over a drop (WaveRosters.Stand).
                 MapGround? ground = null;
-                try { ground = MapGround.LoadEr(er, map, msb); }
+                // The assets around the rooms too: many rooms stand on asset floors (catacombs, caves, field arenas).
+                var near = mine.Where(a => a.WaveIndex >= 0).Select(a => (a.Point, Reach: a.Radius + 25f)).ToList();
+                try { ground = MapGround.LoadEr(er, map, msb, p => near.Any(n => Vector2.Distance(new(p.X, p.Z), new(n.Point.X, n.Point.Z)) < n.Reach)); }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
                     notes.Add($"{map}: the map's collision didn't read ({ex.Message}); its rosters are not checked for floor");

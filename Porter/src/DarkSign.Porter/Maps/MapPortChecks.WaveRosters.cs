@@ -234,13 +234,52 @@ public static partial class MapPortChecks
         var fcopies = fm.Parts.Enemies.Where(c => r3 is not null && (r3.Regular.Contains(c.EntityID) || r3.Bosses.Contains(c.EntityID))).ToList();
         Expect(fcopies.Count == 19 && fcopies.All(c => MathF.Abs(c.Position.X - fspot.X) < 3 && MathF.Abs(c.Position.Y - (fspot.Y + 0.7f)) < 0.01f),
             $"on a walkway every copy stands on its floor: {string.Join(" ", fcopies.Select(c => $"({c.Position.X:0.#},{c.Position.Y:0.#},{c.Position.Z:0.#})"))}");
-        Expect(fnotes.Any(n => n.Contains("moved in to the map's floor") && !n.Contains("on the boss's spot")), $"the note says so: {fnotes.LastOrDefault()}");
+        Expect(fnotes.Any(n => n.Contains("moved in to the map's floor") && !n.Contains("boss's spot")), $"the note says so: {fnotes.LastOrDefault()}");
         Expect(fcopies.All(a => fcopies.All(b => a == b || Vector2.Distance(new(a.Position.X, a.Position.Z), new(b.Position.X, b.Position.Z)) >= WaveRosters.MinApart - 0.01f)),
             "no two copies on the same spot");
         Expect(WaveRosters.Stand(fspot, 0, 10, null) is { } plain && MathF.Abs(plain.Z - fspot.Z - 10) < 0.01f && MathF.Abs(plain.Y - fspot.Y - 0.5f) < 0.01f,
             "without a floor the ring stands as it is");
         Expect(WaveRosters.Stand(fspot, MathF.PI / 2, 10, _ => null) is null, "nowhere to stand: null (the copy goes to the boss's spot)");
         Expect(notes.Where(n => n.Contains("ordinary slots")).All(n => n.Contains("floor not checked")), "without a floor the note says it wasn't checked");
+
+        // Floor on one side only (x >= spot): copies whose ring point is over the drop go round to the floored side
+        // (the wider search), all on floor and apart; none piled on the boss's spot.
+        var (hm, _, _, hboss) = RosterMap();
+        var hspot = hboss.Position;
+        float? Half(Vector3 p) => p.X >= hspot.X ? hspot.Y : null;
+        var htaken = new HashSet<uint>(hm.Parts.GetEntries().Select(p => p.EntityID).Where(e => e > 0));
+        int n4 = 0;
+        var hnotes = new List<string>();
+        var r4 = WaveRosters.Place(hm, ErId, hboss, hspot, new Vector3(0, 10, 20), 30, kinds, [hboss], [], htaken, ref n4, hnotes, Half);
+        var hcopies = hm.Parts.Enemies.Where(c => r4 is not null && (r4.Regular.Contains(c.EntityID) || r4.Bosses.Contains(c.EntityID))).ToList();
+        Expect(hcopies.Count == 19 && hcopies.All(c => c.Position.X >= hspot.X - 0.01f)
+               && hcopies.All(a => hcopies.All(b => a == b || Vector2.Distance(new(a.Position.X, a.Position.Z), new(b.Position.X, b.Position.Z)) >= WaveRosters.MinApart - 0.01f)),
+            $"floor on one side: every copy on that side, apart: {string.Join(" ", hcopies.Select(c => $"({c.Position.X - hspot.X:0.#},{c.Position.Z - hspot.Z:0.#})"))}; {hnotes.LastOrDefault()}");
+
+        // A floor read with nothing under the boss can't see this room's floor (Elden Ring rooms on asset floors read
+        // without their assets, 12-22 build: all 19 copies on the boss's spot): placed on the ring, unchecked.
+        var (um, _, _, uboss) = RosterMap();
+        var utaken = new HashSet<uint>(um.Parts.GetEntries().Select(p => p.EntityID).Where(e => e > 0));
+        int n5 = 0;
+        var unotes = new List<string>();
+        var r5 = WaveRosters.Place(um, ErId, uboss, uboss.Position, new Vector3(0, 10, 20), 30, kinds, [uboss], [], utaken, ref n5, unotes,
+            p => Vector3.Distance(p, uboss.Position) > 100 ? uboss.Position.Y : null);
+        var ucopies = um.Parts.Enemies.Where(c => r5 is not null && r5.Regular.Contains(c.EntityID)).ToList();
+        Expect(ucopies.Count == WaveRosters.Regular && ucopies.All(c => MathF.Abs(Vector2.Distance(new(c.Position.X, c.Position.Z), new(uboss.Position.X, uboss.Position.Z)) - WaveRosters.Ring(30)) < 0.05f)
+               && unotes.LastOrDefault()?.Contains("none under the boss") == true,
+            $"no floor under the boss in the read: the ring as it is, and the note says why ({unotes.LastOrDefault()})");
+
+        // Nowhere to stand at all (but under the boss): next to the boss, spread out, never two on one point.
+        var (sm, _, _, sboss) = RosterMap();
+        var staken = new HashSet<uint>(sm.Parts.GetEntries().Select(p => p.EntityID).Where(e => e > 0));
+        int n6 = 0;
+        var snotes = new List<string>();
+        var r6 = WaveRosters.Place(sm, ErId, sboss, sboss.Position, new Vector3(0, 10, 20), 30, kinds, [sboss], [], staken, ref n6, snotes,
+            p => Vector2.Distance(new(p.X, p.Z), new(sboss.Position.X, sboss.Position.Z)) < 1 ? sboss.Position.Y : null);
+        var scopies = sm.Parts.Enemies.Where(c => r6 is not null && (r6.Regular.Contains(c.EntityID) || r6.Bosses.Contains(c.EntityID))).ToList();
+        Expect(scopies.Count == 19 && scopies.All(a => scopies.All(b => a == b || Vector2.Distance(new(a.Position.X, a.Position.Z), new(b.Position.X, b.Position.Z)) >= WaveRosters.MinApart * 0.6f))
+               && snotes.LastOrDefault()?.Contains("19 next to the boss's spot") == true,
+            $"nowhere else to stand: spread next to the boss ({snotes.LastOrDefault()})");
     }
 
     private static WaveRosters.Roster SampleRoster() =>

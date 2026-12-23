@@ -34,10 +34,15 @@ public static class MapDiag
         var map = MapId.Parse(args[1]);
         using var archives = ctx.OpenArchives(er ? PorterGame.EldenRing : PorterGame.DarkSouls3);
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var ground = er ? MapGround.LoadEr(archives, map, MSBE.Read(archives.Read(MapPorter.MsbPath(map))))
+        var near = args.Skip(2).Select(t => t.Split(',').Select(s => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray())
+            .Select(v => new System.Numerics.Vector3(v[0], v[1], v[2])).ToList();
+        var ground = er ? MapGround.LoadEr(archives, map, MSBE.Read(archives.Read(MapPorter.MsbPath(map))),
+                near.Count == 0 ? null : p => near.Any(q => System.Numerics.Vector3.Distance(p, q) < 60))
             : MapGround.LoadDs3(archives, map, MSB3.Read(archives.Read(MapPorter.MsbPath(map))));
         Console.WriteLine($"{map}: collision read in {clock.Elapsed.TotalSeconds:0.0} s: "
                           + string.Join(", ", ground.Surfaces.Select(s => $"{s.Key} {s.Value.Count} surfaces, {s.Value.Sum(x => x.Triangles.Count)} triangles")));
+        foreach (var (what, count) in ground.Skipped)
+            Console.WriteLine($"  {what}: {count}");
         foreach (var text in args.Skip(2))
         {
             var v = text.Split(',').Select(s => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
@@ -59,6 +64,13 @@ public static class MapDiag
             return MapCollisionDiag.Run(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("ground", StringComparison.OrdinalIgnoreCase))
             return Ground(ctx, args.Skip(1).ToList());
+        if (args.Count > 0 && args[0].Equals("er-rosters", StringComparison.OrdinalIgnoreCase))
+        {
+            using var er = ctx.OpenArchives(PorterGame.EldenRing);
+            foreach (var line in ErBossArenas.DiagRosters(ctx, er, args.Skip(1).Select(MapId.Parse).ToList()))
+                Console.WriteLine(line);
+            return 0;
+        }
         if (args.Count > 0 && args[0].Equals("stand-ins", StringComparison.OrdinalIgnoreCase))
             return MapStandInsDiag.Run(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("streaks", StringComparison.OrdinalIgnoreCase))
