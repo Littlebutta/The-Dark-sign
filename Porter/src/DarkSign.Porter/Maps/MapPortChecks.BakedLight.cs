@@ -13,6 +13,7 @@ public static partial class MapPortChecks
     private static IEnumerable<(string Name, Action Test)> BakedLightChecks()
     {
         yield return ("baked light: BC7 volume encoding decodes back within a few steps", BakedBc7RoundTrip);
+        yield return ("baked light: BC7 keeps odd values (alpha 1 = the 3% floor of a dim map's volumes stays lit)", BakedBc7OddValues);
         yield return ("baked light: probes spread to near texels, the rest take the nearest", BakedSpread);
         yield return ("baked light: indoors darker than open sky, open sky as bright as the host, Y about 0.87 of W", BakedEncoding);
         yield return ("baked light: DS3's probe terms read in DS3's order (up, z, x), z mirrored when the layout says so", BakedAxes);
@@ -61,6 +62,57 @@ public static partial class MapPortChecks
             worst = Math.Max(worst, Math.Max(Math.Max(Math.Abs(p.r - rgba[i * 4]), Math.Abs(p.g - rgba[i * 4 + 1])), Math.Max(Math.Abs(p.b - rgba[i * 4 + 2]), Math.Abs(p.a - rgba[i * 4 + 3]))));
         }
         Expect(worst <= 10, $"largest channel error {worst}");
+    }
+
+    private static void BakedBc7OddValues()
+    {
+        // Even blocks: every texel the same value. Both endpoints' shared bits were always 0, so only even values
+        // came back (alpha 1 as 0).
+        foreach (var (r, g, b, a) in new (byte, byte, byte, byte)[] { (255, 255, 255, 1), (128, 128, 128, 1), (201, 57, 133, 3), (0, 0, 0, 255), (254, 254, 254, 0), (17, 99, 255, 77) })
+        {
+            var rgba = new byte[64];
+            for (int i = 0; i < 16; i++)
+                (rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3]) = (r, g, b, a);
+            var vol = MapLightDiag.DecodeVolume(MapBakedLight.VolumeDds(HostVolumeDds(1, 2, 3, 4), 4, 4, 1, LightVolumeMath.EncodeBc7Volume(rgba, 4, 4, 1)))!.Value;
+            foreach (var p in vol.Px)
+            {
+                Expect(a > 7 ? Math.Abs(p.a - a) <= 1 : p.a == a, $"{r} {g} {b} {a}: alpha back as {p.a}");
+                Expect(Math.Abs(p.r - r) <= 1 && Math.Abs(p.g - g) <= 1 && Math.Abs(p.b - b) <= 1, $"{r} {g} {b} {a}: colour back as {p.r} {p.g} {p.b}");
+            }
+        }
+        Expect(LightVolumeMath.EncodeBc7Block(Enumerable.Repeat(new byte[] { 255, 255, 255, 1 }, 16).SelectMany(x => x).ToArray()) is var floorBlock
+               && MapLightDiag.DecodeVolume(MapBakedLight.VolumeDds(HostVolumeDds(1, 2, 3, 4), 4, 4, 1, floorBlock))!.Value.Px.All(p => p is { r: 255, g: 255, b: 255, a: 1 }),
+            "the floor texel (white, alpha 1) comes back exactly");
+
+        // A dim map's volume (open sky alpha 42, the High Wall's): a dark corner at the 3% floor (1.26 -> alpha 1)
+        // next to light. Every order-0 texel keeps at least alpha 1.
+        int w = 8, h = 8, d = 2;
+        var field = new float[w * h * d * 12];
+        for (int z = 0; z < d; z++)
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int o = ((z * h + y) * w + x) * 12;
+                    float v = x < 4 ? 0 : 2 + x * y;
+                    (field[o], field[o + 1], field[o + 2]) = (v, v * 0.95f, v * 1.1f);
+                }
+        var bc7 = MapBakedLight.Encode(field, w, h, d, 1, 42)['W'];
+        var wv = MapLightDiag.DecodeVolume(MapBakedLight.VolumeDds(HostVolumeDds(1, 2, 3, 4), w, h, d, bc7))!.Value;
+        int dark = 0, darkAtFloor = 0;
+        for (int z = 0; z < d; z++)
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    var p = wv.At(x, y, z);
+                    Expect(p.a >= 1, $"texel {x} {y} {z} alpha {p.a}: below the floor");
+                    if (x < 4)
+                    {
+                        dark++;
+                        if (p.a == 1)
+                            darkAtFloor++;
+                    }
+                }
+        Expect(darkAtFloor == dark, $"the dark corner sits at the floor, alpha 1: {darkAtFloor} of {dark}");
     }
 
     private static void BakedSpread()

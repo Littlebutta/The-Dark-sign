@@ -18,23 +18,40 @@ public static class LightVolumeMath
     }
 
     /// <summary>
-    /// Encodes 16 RGBA texels (row by row, 4 x 4) as one BC7 mode 6 block: the two endpoints are the corners of the
-    /// texels' bounding box (even values, both shared bits 0) and each texel takes the nearest of the 16 steps on the
-    /// line between them. Light volumes change slowly from texel to texel, so one line per block loses little.
+    /// Encodes 16 RGBA texels (row by row, 4 x 4) as one BC7 mode 6 block: the two endpoints are the texels'
+    /// extremes along the line through them and each texel takes the nearest of the 16 steps between them. Light
+    /// volumes change slowly from texel to texel, so one line per block loses little. Mode 6 stores each endpoint as
+    /// 7 bits per channel plus one bit shared by its four channels (the lowest): all four choices of the two shared
+    /// bits are tried and the one that decodes closest is kept, so odd values survive. While both bits were always 0
+    /// only even values did, and alpha 1 (the 3% floor of a dim map's volumes) came out 0.
     /// </summary>
     public static byte[] EncodeBc7Block(ReadOnlySpan<byte> rgba)
     {
-        // The line through the texels: their mean and main direction (power iteration on the covariance), so
-        // channels that fall while others rise still lie on it. The endpoints are the texels' extremes along it.
+        // How much a step of alpha counts against a step of colour, per texel. A light volume's alpha is the
+        // texel's size on Elden Ring's 2.2 curve and its colour that size's share per channel (128 + 127 * c /
+        // size), so one step of colour moves the light by 1/127 and one step of alpha by 2.2/alpha: at alpha 1
+        // that is the whole texel, at 255 under 1%.
+        Span<double> alphaWeight = stackalloc double[16];
+        double meanWeight = 0;
+        for (int i = 0; i < 16; i++)
+        {
+            double ratio = 2.2 * 127.5 / Math.Max((int)rgba[i * 4 + 3], 1);
+            alphaWeight[i] = Math.Max(1, ratio * ratio);
+            meanWeight += alphaWeight[i] / 16;
+        }
+        // The line through the texels: their mean and main direction (power iteration on the covariance, alpha
+        // stretched by its weight), so channels that fall while others rise still lie on it. The endpoints are the
+        // texels' extremes along it.
+        Span<double> stretch = stackalloc double[4] { 1, 1, 1, Math.Sqrt(meanWeight) };
         Span<double> mean = stackalloc double[4];
         for (int i = 0; i < 16; i++)
             for (int c = 0; c < 4; c++)
-                mean[c] += rgba[i * 4 + c] / 16.0;
+                mean[c] += rgba[i * 4 + c] * stretch[c] / 16.0;
         Span<double> cov = stackalloc double[16];
         for (int i = 0; i < 16; i++)
             for (int a = 0; a < 4; a++)
                 for (int b = 0; b < 4; b++)
-                    cov[a * 4 + b] += (rgba[i * 4 + a] - mean[a]) * (rgba[i * 4 + b] - mean[b]);
+                    cov[a * 4 + b] += (rgba[i * 4 + a] * stretch[a] - mean[a]) * (rgba[i * 4 + b] * stretch[b] - mean[b]);
         Span<double> axis = stackalloc double[4] { 1, 1, 1, 1 };
         Span<double> next = stackalloc double[4];
         for (int iter = 0; iter < 12; iter++)
@@ -58,52 +75,51 @@ public static class LightVolumeMath
         {
             double t = 0;
             for (int c = 0; c < 4; c++)
-                t += (rgba[i * 4 + c] - mean[c]) * axis[c];
+                t += (rgba[i * 4 + c] * stretch[c] - mean[c]) * axis[c];
             tMin = Math.Min(tMin, t);
             tMax = Math.Max(tMax, t);
         }
-        // 7-bit endpoints with the shared bit 0: the colour is the 7 bits doubled.
+        Span<double> lo = stackalloc double[4];
+        Span<double> hi = stackalloc double[4];
+        for (int c = 0; c < 4; c++)
+        {
+            lo[c] = (mean[c] + tMin * axis[c]) / stretch[c];
+            hi[c] = (mean[c] + tMax * axis[c]) / stretch[c];
+        }
+
         Span<int> e0 = stackalloc int[4];
         Span<int> e1 = stackalloc int[4];
-        for (int c = 0; c < 4; c++)
-        {
-            e0[c] = Math.Clamp((int)Math.Round((mean[c] + tMin * axis[c]) / 2), 0, 127);
-            e1[c] = Math.Clamp((int)Math.Round((mean[c] + tMax * axis[c]) / 2), 0, 127);
-        }
         Span<int> indices = stackalloc int[16];
-        double dd = 0;
-        for (int c = 0; c < 4; c++)
-            dd += (double)(e1[c] - e0[c]) * (e1[c] - e0[c]) * 4;
-        for (int i = 0; i < 16; i++)
-        {
-            if (dd <= 0)
+        Span<int> tryE0 = stackalloc int[4];
+        Span<int> tryE1 = stackalloc int[4];
+        Span<int> tryIndices = stackalloc int[16];
+        int p0 = 0, p1 = 0;
+        double bestErr = double.MaxValue;
+        for (int tryP0 = 0; tryP0 < 2; tryP0++)
+            for (int tryP1 = 0; tryP1 < 2; tryP1++)
             {
-                indices[i] = 0;
-                continue;
-            }
-            double t = 0;
-            for (int c = 0; c < 4; c++)
-                t += (rgba[i * 4 + c] - e0[c] * 2.0) * (e1[c] - e0[c]) * 2;
-            t /= dd;
-            // The nearest of the 16 weights.
-            int best = 0;
-            double bestErr = double.MaxValue;
-            for (int k = 0; k < 16; k++)
-            {
-                double err = Math.Abs(Weights4[k] / 64.0 - t);
+                for (int c = 0; c < 4; c++)
+                {
+                    tryE0[c] = Math.Clamp((int)Math.Round((lo[c] - tryP0) / 2), 0, 127);
+                    tryE1[c] = Math.Clamp((int)Math.Round((hi[c] - tryP1) / 2), 0, 127);
+                }
+                double err = PickIndices(rgba, tryE0, tryP0, tryE1, tryP1, alphaWeight, tryIndices);
                 if (err < bestErr)
                 {
                     bestErr = err;
-                    best = k;
+                    (p0, p1) = (tryP0, tryP1);
+                    tryE0.CopyTo(e0);
+                    tryE1.CopyTo(e1);
+                    tryIndices.CopyTo(indices);
                 }
             }
-            indices[i] = best;
-        }
-        // The first texel's index has an implied top bit of 0: swap the endpoints when it would be 8 or more.
+        // The first texel's index has an implied top bit of 0: swap the endpoints (and their shared bits) when it
+        // would be 8 or more. The weights are symmetric (weight 15 - k = 64 - weight k), so the colours stay.
         if (indices[0] >= 8)
         {
             for (int c = 0; c < 4; c++)
                 (e0[c], e1[c]) = (e1[c], e0[c]);
+            (p0, p1) = (p1, p0);
             for (int i = 0; i < 16; i++)
                 indices[i] = 15 - indices[i];
         }
@@ -115,12 +131,74 @@ public static class LightVolumeMath
             SetBits(block, ref at, e0[c], 7);
             SetBits(block, ref at, e1[c], 7);
         }
-        SetBits(block, ref at, 0, 1);
-        SetBits(block, ref at, 0, 1);
+        SetBits(block, ref at, p0, 1);
+        SetBits(block, ref at, p1, 1);
         SetBits(block, ref at, indices[0], 3);
         for (int i = 1; i < 16; i++)
             SetBits(block, ref at, indices[i], 4);
         return block;
+    }
+
+    /// <summary>A mode 6 channel between endpoints <paramref name="a"/> and <paramref name="b"/> (8 bits each) at weight <paramref name="w"/> of 64, as the GPU decodes it.</summary>
+    private static int Bc7Mix(int a, int b, int w) => ((64 - w) * a + w * b + 32) >> 6;
+
+    /// <summary>
+    /// Picks each texel's step between two mode 6 endpoints (7 bits per channel plus a shared bit each): the
+    /// nearest step to its place along the line, or the step either side when that decodes closer. Returns the
+    /// block's error, alpha weighed per texel by <paramref name="alphaWeight"/>.
+    /// </summary>
+    private static double PickIndices(ReadOnlySpan<byte> rgba, ReadOnlySpan<int> e0, int p0, ReadOnlySpan<int> e1, int p1,
+        ReadOnlySpan<double> alphaWeight, Span<int> indices)
+    {
+        Span<int> a = stackalloc int[4];
+        Span<int> b = stackalloc int[4];
+        for (int c = 0; c < 4; c++)
+        {
+            a[c] = e0[c] * 2 + p0;
+            b[c] = e1[c] * 2 + p1;
+        }
+        double total = 0;
+        for (int i = 0; i < 16; i++)
+        {
+            double t = 0, dd = 0;
+            for (int c = 0; c < 4; c++)
+            {
+                double wc = c == 3 ? alphaWeight[i] : 1;
+                t += wc * (rgba[i * 4 + c] - a[c]) * (b[c] - a[c]);
+                dd += wc * (b[c] - a[c]) * (b[c] - a[c]);
+            }
+            t = dd > 0 ? t / dd : 0;
+            int nearest = 0;
+            double nearestGap = double.MaxValue;
+            for (int k = 0; k < 16; k++)
+            {
+                double gap = Math.Abs(Weights4[k] / 64.0 - t);
+                if (gap < nearestGap)
+                {
+                    nearestGap = gap;
+                    nearest = k;
+                }
+            }
+            int best = nearest;
+            double bestErr = double.MaxValue;
+            for (int k = Math.Max(0, nearest - 1); k <= Math.Min(15, nearest + 1); k++)
+            {
+                double err = 0;
+                for (int c = 0; c < 4; c++)
+                {
+                    double diff = Bc7Mix(a[c], b[c], Weights4[k]) - rgba[i * 4 + c];
+                    err += (c == 3 ? alphaWeight[i] : 1) * diff * diff;
+                }
+                if (err < bestErr)
+                {
+                    bestErr = err;
+                    best = k;
+                }
+            }
+            indices[i] = best;
+            total += bestErr;
+        }
+        return total;
     }
 
     /// <summary>
