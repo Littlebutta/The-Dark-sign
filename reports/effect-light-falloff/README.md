@@ -57,3 +57,24 @@ This is a measurement, not a fix. The build is the full main build of a18e3bc (l
 ## Notes
 - The Cathedral flame effects 612311/612313 appear in the port only inside sfxbnd_c7020, at DS3's own values. 611000 is not found in the port.
 - An earlier pass of F..XSF ran at the wrong spots (a script variable clash); it was redone. The two Discord focus steals (13:50Z, 14:31Z) left no visibly broken shot.
+
+## Follow-up: F01, falloff 0.01 (DS3's own value), rest as main
+- Files: `falloff01-numbers-full.txt`, `falloff01-numbers-mask.txt` and `falloff01-means-mask.txt`, holding A, F, F01 and X.
+- **F01 measures the same as X (lights off) at every spot.** Masked means over the 4 headings, all 6 spots:
+
+  | Variant | p50 gap | R/G gap | R/G bias |
+  |---|---|---|---|
+  | F01 | 12.0 | .101 | +.007 |
+  | X | 9.1 | .098 | +.011 |
+
+  Per spot p50, F01 against X:
+
+  | Spot | F01 | X |
+  |---|---|---|
+  | Farron | 14.1 | 13.9 |
+  | Rosaria | 29.0 | 29.5 |
+  | Firelink | 23.1 | 22.9 |
+  | Kiln | 5.8 | 5.8 |
+
+- So in Elden Ring, falloff 0.01 puts the light out entirely. ER doesn't read this field the way DS3 does, and DS3's value can't be copied over as is.
+- The Cleansing Chapel is the one exception: F01 p50 46 against X 32, with R/G .81. Its wall torch keeps some light, but turns blue-white instead of warm. The shot noise there is high (see XS above).
