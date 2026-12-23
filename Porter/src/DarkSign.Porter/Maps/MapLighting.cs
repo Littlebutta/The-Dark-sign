@@ -19,7 +19,9 @@ namespace DarkSign.Porter.Maps;
 /// box grown to hold the whole DS3 map, as Stormveil's first box holds all of Stormveil (4500 x 4500 x 3500 m).</item>
 /// <item>Lamps. DS3 keeps a map's candles, bonfires and torches in a light file (.btl), as Elden Ring does, in
 /// an older version of the same format. <see cref="PortLights"/> writes them in the host's version; the host's
-/// own lamps (the colosseum's 35 arena lights) go, since they would hang in the air of the DS3 map.</item>
+/// own lamps (the colosseum's 35 arena lights) go, since they would hang in the air of the DS3 map. Each is marked
+/// to be drawn live (<see cref="LiveLamp"/>); up to 1.0.1107 they carried the marking of Elden Ring's bake copies and none
+/// drew.</item>
 /// </list>
 /// The sun, sky colours, fog and exposure stay the host's (its draw params are untouched).
 /// </summary>
@@ -107,6 +109,29 @@ public static class MapLighting
     public const int ErLightVersion = 18;
 
     /// <summary>
+    /// A lamp's four bake bytes (SoulsFormats' UnkC0; Smithbox names them BakesIrradianceVolumeDirect,
+    /// BakesIrradianceVolumeIndirect, CachesShadow and BakesShadow) for a lamp Elden Ring draws live.
+    /// <para>
+    /// Elden Ring files every lamp of a map's light file in one of two lists by the first of these bytes (the register
+    /// function, eldenring.exe+0x1A29480 on the PC's build, read in Ghidra on 2026-12-23): 0 puts it in the light
+    /// manager's first list, which the renderer draws each frame and where the effects' lights go too; 1 puts it in a
+    /// second list, which is not drawn live. The lamps with 1 are bake copies: every one of vanilla m39_20's 114 is named
+    /// "Static:Light_...", beside its 79 live lamps, and all 216 of Stormveil's lamps are such copies. Every ported lamp
+    /// took Stormveil's bytes (1, 1, 0, 1), so no DS3 lamp ever lit anything: x20 strength, 160 added lamps and six
+    /// of m39_20's lamps moved in (bake copies too) changed nothing in the slots (22-23 Dec tests), while the light
+    /// manager held all of them (m45_01 184, m38_12 263, m45_00 44). These are the bytes of a vanilla live lamp.
+    /// </para>
+    /// <para>
+    /// DS3 writes 0 in all four bytes of every lamp (2,418 lamps in the 17 ported maps' files), so it marks none of
+    /// them as baked and there is no DS3 marking to keep.
+    /// </para>
+    /// </summary>
+    public static readonly byte[] LiveLamp = [0, 1, 0, 0];
+
+    /// <summary>True when Elden Ring draws the lamp live (<see cref="LiveLamp"/>).</summary>
+    public static bool IsLive(BTL.Light light) => light.UnkC0.Length > 0 && light.UnkC0[0] == 0;
+
+    /// <summary>
     /// Writes the DS3 map's lamps as the slot's light file, in the host file's version. Returns a line for the log.
     /// A map with no DS3 light file keeps the host's lights. A host with no light file of its own (m45_02, the
     /// colosseum map 3 stands on: up to 1.0.491 map 3 got no lamps at all) gets one in Elden Ring's format
@@ -160,6 +185,7 @@ public static class MapLighting
                (hostLights is null
                    ? $"written as a new light file (the host has none: {hostPath.TrimStart('/')})"
                    : $"replace the host's {hostLights.Lights.Count}") +
+               "; all drawn live" +
                (skipped > 0 ? $"; {skipped} directional left out (the sun is the host's)" : "") +
                (sources.Count > 1 ? $"; {sources.Count - 1} light files of other map states left out ({string.Join(", ", sources.Skip(1).Select(ItemText.Leaf))})" : "") +
                (offset is null
@@ -175,7 +201,8 @@ public static class MapLighting
     /// <summary>
     /// DS3 lights (file version 6) as an Elden Ring light file. What a lamp is (kind, colours, strength, reach,
     /// cone, place, flicker, sharpness) is DS3's. The fields Elden Ring's version adds, and the ones that hold one
-    /// value in all 251 lights of Stormveil's and the colosseum's files but another in DS3, take Elden Ring's value.
+    /// value in all 251 lights of Stormveil's and the colosseum's files but another in DS3, take Elden Ring's value,
+    /// except the bake bytes: every lamp is written to be drawn live (<see cref="LiveLamp"/>).
     /// Directional lights are left out: the map's sun comes from the host's draw params. With <paramref name="offset"/>
     /// (DS3's map offset) each lamp is moved from the map's own space into the layout's, its yaw turned with it.
     /// </summary>
@@ -216,7 +243,8 @@ public static class MapLighting
             light.Unk70 = 0;
             light.UnkA0 = [0, 0, 2, (byte)(spot ? 1 : 0)];
             light.UnkAC = 1;
-            light.UnkC0 = [1, 1, 0, 1];
+            // Drawn live (LiveLamp): with the bytes of a bake copy Elden Ring never draws the lamp.
+            light.UnkC0 = (byte[])LiveLamp.Clone();
             light.UnkC4 = 20;
             light.UnkC8 = 1;
             light.UnkCC = 1;

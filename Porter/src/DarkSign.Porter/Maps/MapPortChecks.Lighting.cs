@@ -113,7 +113,9 @@ public static partial class MapPortChecks
                && candle.DiffuseColor.G == 225, "what the lamp is stays DS3's");
         // The values every one of Stormveil's 216 lights holds.
         Expect(ported.Lights.All(l => l.Unk30 == 0 && l.Unk54 == 0 && l.UnkAC == 1 && l.UnkC4 == 20 && l.UnkC8 == 1 && l.UnkCC == 1
-                                      && l.UnkD8 == 0.2f && l.UnkE4 == 1 && l.UnkC0.SequenceEqual(new byte[] { 1, 1, 0, 1 })), "Elden Ring's own fields take Elden Ring's values");
+                                      && l.UnkD8 == 0.2f && l.UnkE4 == 1), "Elden Ring's own fields take Elden Ring's values");
+        Expect(ported.Lights.All(l => MapLighting.IsLive(l) && l.UnkC0.SequenceEqual(MapLighting.LiveLamp)) && !ReferenceEquals(ported.Lights[0].UnkC0, MapLighting.LiveLamp),
+            "every lamp is drawn live (a baked lamp is never drawn)");
         Expect(candle.UnkA0.SequenceEqual(new byte[] { 0, 0, 2, 0 }) && ported.Lights[2].UnkA0.SequenceEqual(new byte[] { 0, 0, 2, 1 })
                && ported.Lights[2].ConeAngle == 32, "point and spot lights are marked as Elden Ring marks them");
         Expect(source[0].Unk54 == 2 && source[0].Name == "candle", "the DS3 lights read are not changed");
@@ -245,8 +247,9 @@ public static partial class MapPortChecks
         // Every field of Stormveil's touch_室内R_009 but place, strength and reach.
         Expect(alone is { Type: BTL.LightType.Point, CastShadows: false, Unk1C: true, Unk50: 4, Unk5C: -1, Unk80: -1, Unk98: 1, NearClip: 1, UnkAC: 1, UnkC4: 20, UnkC8: 1, UnkCC: 1,
                    UnkD8: 0.2f, UnkE4: 1, FlickerBrightnessMult: 1 } && alone.SpecularPower == alone.DiffusePower && alone.DiffuseColor.R == 240 && alone.DiffuseColor.G == 180
-               && alone.DiffuseColor.B == 120 && alone.UnkA0.SequenceEqual(new byte[] { 0, 0, 2, 0 }) && alone.UnkC0.SequenceEqual(new byte[] { 1, 1, 0, 1 }),
+               && alone.DiffuseColor.B == 120 && alone.UnkA0.SequenceEqual(new byte[] { 0, 0, 2, 0 }),
             "the lamp has the settings of Elden Ring's torch lamps");
+        Expect(MapLighting.IsLive(alone) && alone.UnkC0.SequenceEqual(MapLighting.LiveLamp) && !ReferenceEquals(alone.UnkC0, MapLighting.LiveLamp), "the flame lamp is drawn live");
         Expect(MapLampStrength.Fit(FlameLights.NewLamp("x", "y"), 1) is null, "a flame lamp is inside Elden Ring's limits");
         Expect(!alone.Unk00.SequenceEqual(table.Unk00) && alone.Unk00.Any(b => b != 0), "each lamp carries its own ID bytes");
         var read = BTL.Read(btl.Write());
