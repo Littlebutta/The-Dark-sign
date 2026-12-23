@@ -1,0 +1,27 @@
+# Point lights: DS3's effect, then the port's (ER commoneffects of the full main build rv3 = launcher 1.0.1105 content)
+# radius, diffuse multiplier, falloff (unk_ds3_p2_0), adaptation exponent, volume density, colour (keyframes: position, RGBA)
+## bonfire f000001010 (DS3 commoneffects) -> f900001010
+DS3  f000001010	radius=3 diffMult=10 p2_0=0.009999999776482582 adapt=0 volume=0 colour={"function":"Linear","loop":false,"keyframes":[{"position":0,"value":[0.9960784316062927,0.5098039507865906,0.3921568691730499,0]},{"position":1,"value":[0.9960
+port f900001010	radius=3 diffMult=100 p2_0=0.75 adapt=1 volume=0.5 colour={"function":"Linear","loop":false,"keyframes":[{"position":0,"value":[0.9960784316062927,0.5098039507865906,0.3921568691730499,0]},{"position":1,"value":[0.9960
+## bonfire f000001011 (DS3 commoneffects) -> f900001011
+DS3  f000001011	radius=6 diffMult=10 p2_0=0.009999999776482582 adapt=0 volume=0 colour={"function":"Linear","loop":false,"keyframes":[{"position":0,"value":[0.9960784316062927,0.5098039507865906,0.3921568691730499,0]},{"position":1,"value":[0.9960
+port f900001011	radius=6 diffMult=100 p2_0=1.5 adapt=1 volume=0.5 colour={"function":"Linear","loop":false,"keyframes":[{"position":0,"value":[0.9960784316062927,0.5098039507865906,0.3921568691730499,0]},{"position":1,"value":[0.9960
+## bonfire f000001012 (DS3 commoneffects) -> f900001012
+DS3  f000001012	radius=6 diffMult=10 p2_0=0.009999999776482582 adapt=0 volume=0 colour={"function":"Linear","loop":false,"keyframes":[{"position":0,"value":[0.9960784316062927,0.5098039507865906,0.3921568691730499,0]},{"position":1,"value":[0.9960
+port f900001012	radius=6 diffMult=100 p2_0=1.5 adapt=1 volume=0.5 colour={"function":"Linear","loop":false,"keyframes":[{"position":0,"value":[0.9960784316062927,0.5098039507865906,0.3921568691730499,0]},{"position":1,"value":[0.9960
+## bonfire f000001040 (DS3 commoneffects) -> f900001040
+DS3  f000001040	radius=4 diffMult=10 p2_0=0.009999999776482582 adapt=0 volume=0 colour=[0.9960784316062927,0.5098039507865906,0.3921568691730499,0.003921568859368563]
+port f900001040	radius=4 diffMult=100 p2_0=1 adapt=1 volume=0.5 colour=[0.9960784316062927,0.5098039507865906,0.3921568691730499,0.003921568859368563]
+## Cathedral flame f000612311 (DS3 m35 effects) -> f900612311
+DS3  f000612311	radius=4 diffMult=10 p2_0=0.009999999776482582 adapt=0 volume=0 colour={"function":"Linear","loop":false,"keyframes":[{"position":0,"value":[1,0.6313725709915161,0.3686274588108063,0]},{"position":0.10000000149011612,"value":[1,0.6
+## Cathedral flame f000612313 (DS3 m35 effects) -> f900612313
+DS3  f000612313	radius=3 diffMult=10 p2_0=0.009999999776482582 adapt=0 volume=0 colour={"function":"Linear","loop":false,"keyframes":[{"position":0,"value":[1,0.6313725709915161,0.3686274588108063,0]},{"position":0.5,"value":[1,0.6313725709915161,
+DS3  f000612313	radius=3 diffMult=10 p2_0=0.009999999776482582 adapt=0 volume=0 colour={"function":"Linear","loop":false,"keyframes":[{"position":0,"value":[1,0.6313725709915161,0.3686274588108063,0]},{"position":0.5,"value":[1,0.6313725709915161,
+## Cathedral flame f000611000 (DS3 m35 effects) -> f900611000
+DS3  f000611000	radius=4 diffMult=10 p2_0=1 adapt=0 volume=0 colour={"function":"Linear","loop":false,"keyframes":[{"position":0,"value":[1,0.7058823704719543,0.3137255012989044,0]},{"position":5,"value":[1,0.7058823704719543,0.
+## port of Cathedral flame 612311
+port(c7020) f800612311	radius=4 diffMult=10 p2_0=0.009999999776482582 adapt=0 volume=0 colour={"function":"Linear","loop":false,"keyframes":[{"position":0,"value":[1,0.6313725709915161,0.3686274588108063,0]},{"position":0.10000000149011612,"value":[1,0.6
+## port of Cathedral flame 612313
+port(c7020) f800612313	radius=3 diffMult=10 p2_0=0.009999999776482582 adapt=0 volume=0 colour={"function":"Linear","loop":false,"keyframes":[{"position":0,"value":[1,0.6313725709915161,0.3686274588108063,0]},{"position":0.5,"value":[1,0.6313725709915161,
+port(c7020) f800612313	radius=3 diffMult=10 p2_0=0.009999999776482582 adapt=0 volume=0 colour={"function":"Linear","loop":false,"keyframes":[{"position":0,"value":[1,0.6313725709915161,0.3686274588108063,0]},{"position":0.5,"value":[1,0.6313725709915161,
+## port of Cathedral flame 611000
