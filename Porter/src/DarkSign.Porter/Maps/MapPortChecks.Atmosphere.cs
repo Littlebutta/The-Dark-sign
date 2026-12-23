@@ -262,6 +262,90 @@ public static partial class MapPortChecks
         Expect(MapAtmosphere.Group(merged, "Env Map:Editor")!.Params[0].Values.Count == 1, "an empty variant group changes nothing");
     }
 
+    /// <summary>
+    /// DS3's rooms are lit by their light sets' local lights (Firelink's halls, DS3 m40_00 sets 30 to 32: no sun, a pale
+    /// blue local light each); the sets the port adds carry them, at the map's DS3 light scale.
+    /// </summary>
+    private static void RoomLocalLights()
+    {
+        // The slot: the light reference's set 0 (m45_01: both local lights switched off, the second one at 0.5) and 100.
+        var host = new GPARAM { Game = GPARAM.GPGame.Sekiro, Unk0D = true, Unk40 = 6.5f, Unk50 = 24 };
+        host.Groups.Add(G("LightSet",
+            P("Directional Light Angle0", GPARAM.ParamType.Float2, new Vector2(-0.87f, 0.87f), new Vector2(-0.87f, 0.87f)),
+            P("Directional Light DiffColor0", GPARAM.ParamType.Float4, new Vector4(0.9f, 0.95f, 0.9f, 0.5f), new Vector4(0.9f, 0.95f, 0.9f, 0.5f)),
+            P("Directional Light DiffColor1", GPARAM.ParamType.Float4, new Vector4(0.79f, 0.91f, 0.94f, 0.25f), new Vector4(0.68f, 0.78f, 1, 0.5f)),
+            P("Directional Light LocalLight Angle1", GPARAM.ParamType.Float2, new Vector2(-0.63f, -1.01f), new Vector2(-0.63f, -1.01f)),
+            P("Directional Light LocalLight DiffColor1", GPARAM.ParamType.Float4, new Vector4(0.76f, 0.82f, 1, 0), new Vector4(0.76f, 0.82f, 1, 0)),
+            P("Directional Light LocalLight SpecColor1", GPARAM.ParamType.Float4, new Vector4(0.78f, 0.84f, 1, 0), new Vector4(0.78f, 0.84f, 1, 0)),
+            P("Directional Light LocalLight Angle2", GPARAM.ParamType.Float2, new Vector2(-0.44f, 0), new Vector2(-0.44f, 0)),
+            P("Directional Light LocalLight DiffColor2", GPARAM.ParamType.Float4, new Vector4(0.85f, 0.87f, 1, 0.5f), new Vector4(0.85f, 0.87f, 1, 0.5f)),
+            P("Directional LocalLight Light Sharpness1", GPARAM.ParamType.Float, 0.3f, 0.3f),
+            P("Directional Enable LocalLight1", GPARAM.ParamType.BoolA, false, false),
+            P("Directional Enable LocalLight2", GPARAM.ParamType.BoolA, false, false)));
+        host.Groups[0].Comments.AddRange(["", ""]);
+        foreach (var p in host.Groups[0].Params)
+            p.TimeOfDay = [.. p.Values.Select(_ => 0f)];
+        host.Unk3s.Add(new GPARAM.Unk3(0) { ValueIDs = [0, 100] });
+        // DS3 Firelink (m40_00): set 0 outdoors (sun 0.8, local light 1 on but black), halls 30 and 31 (no sun, a blue
+        // local light), a made-up hall 33 whose local light is switched off, a made-up outdoor variant 20 that adds a
+        // warm local light, and the Fire Keeper's set 110 (a character set: never DS3's lights, #241).
+        var ds3 = new GPARAM { Game = GPARAM.GPGame.DarkSouls3 };
+        GPARAM.Param D(string name, GPARAM.ParamType type, params (int Id, object Value)[] values)
+        {
+            var p = new GPARAM.Param(name, name, type);
+            foreach (var (id, v) in values)
+            {
+                p.Values.Add(v);
+                p.ValueIDs.Add(id);
+            }
+            return p;
+        }
+        int[] ids = [0, 20, 30, 31, 33, 110];
+        GPARAM.Param All(string name, GPARAM.ParamType type, object value) => D(name, type, ids.Select(i => (i, value)).ToArray());
+        ds3.Groups.Add(G("LightSet",
+            All("Directional Light Angle0", GPARAM.ParamType.Float2, new Vector2(-0.58f, 1.55f)),
+            D("Directional Light DiffColor0", GPARAM.ParamType.Float4, (0, new Vector4(0.91f, 0.92f, 0.93f, 0.8f)), (20, new Vector4(0.91f, 0.92f, 0.93f, 0.8f)),
+                (30, new Vector4(0.95f, 0.92f, 0.89f, 0)), (31, new Vector4(0.95f, 0.92f, 0.89f, 0)), (33, new Vector4(0.95f, 0.92f, 0.89f, 0)), (110, new Vector4(1, 1, 1, 0.4f))),
+            D("Directional Light DiffColor1", GPARAM.ParamType.Float4, (0, new Vector4(0.62f, 0.77f, 1, 0.1f)), (20, new Vector4(0.62f, 0.77f, 1, 0.1f)),
+                (30, new Vector4(0.62f, 0.77f, 1, 0)), (31, new Vector4(0.62f, 0.77f, 1, 0)), (33, new Vector4(0.62f, 0.77f, 1, 0)), (110, new Vector4(1, 1, 1, 0.3f))),
+            D("Directional Light LocalLight Angle1", GPARAM.ParamType.Float2, (0, new Vector2(-0.7f, -2.86f)), (20, new Vector2(-0.3f, 1f)),
+                (30, new Vector2(-0.4f, 0)), (31, new Vector2(-0.4f, 0)), (33, new Vector2(-0.4f, 0)), (110, new Vector2(-0.2f, 0.5f))),
+            D("Directional Light LocalLight DiffColor1", GPARAM.ParamType.Float4, (0, new Vector4(0, 0, 0, 1)), (20, new Vector4(1, 0.8f, 0.6f, 0.5f)),
+                (30, new Vector4(0.69f, 0.87f, 1, 0.3f)), (31, new Vector4(0.81f, 0.88f, 1, 1.7f)), (33, new Vector4(0.7f, 0.83f, 1, 1.5f)), (110, new Vector4(1, 0.9f, 0.8f, 2))),
+            D("Directional Light LocalLight SpecColor1", GPARAM.ParamType.Float4, ids.Select(i => (i, (object)new Vector4(0.68f, 0.88f, 1, 0.01f))).ToArray()),
+            D("Directional Light LocalLight DiffColor2", GPARAM.ParamType.Float4, ids.Select(i => (i, (object)new Vector4(0, 0, 0, 0.997f))).ToArray()),
+            All("Directional LocalLight Light Sharpness1", GPARAM.ParamType.Float, 1.9f),
+            D("Directional Enable LocalLight1", GPARAM.ParamType.BoolA, (0, true), (20, true), (30, true), (31, true), (33, false), (110, true)),
+            All("Directional Enable LocalLight2", GPARAM.ParamType.BoolA, false)));
+        ds3.Groups[0].Comments.AddRange(ids.Select(_ => ""));
+
+        var changes = MapAtmosphere.Apply(host, ds3, 0, 28, [0, 20, 30, 31, 33, 100, 110]);
+        var light = MapAtmosphere.Group(host, "LightSet")!;
+        object V(string name, int id) { var p = light.Params.Single(x => x.Name1 == name); return p.Values[p.ValueIDs.IndexOf(id)]; }
+        // No light reference here: the scale is the slot's sun over DS3's, 0.5 / 0.8.
+        const float scale = 0.5f / 0.8f;
+        var hall = (Vector4)V("Directional Light LocalLight DiffColor1", 31);
+        Expect(hall.X == 0.81f && hall.Z == 1 && MathF.Abs(hall.W - 1.7f * scale) < 1e-4f && (bool)V("Directional Enable LocalLight1", 31),
+            $"a hall DS3 lights with a blue local light has it, switched on, at DS3's strength on the map's scale ({hall})");
+        Expect((Vector2)V("Directional Light LocalLight Angle1", 31) == MapAtmosphere.SunTurn(new Vector2(-0.4f, 0), 28),
+            "the hall's local light comes from DS3's direction, turned with the map like the sun");
+        Expect(MathF.Abs(((Vector4)V("Directional Light LocalLight DiffColor1", 30)).W - 0.3f * scale) < 1e-4f, "each hall has its own local light (30 at 0.3)");
+        Expect(((Vector4)V("Directional Light LocalLight SpecColor1", 31)).W > 0, "the local light's specular part comes along");
+        Expect(!(bool)V("Directional Enable LocalLight1", 33) && ((Vector4)V("Directional Light LocalLight DiffColor1", 33)).W == 0,
+            "a hall whose DS3 local light is switched off has none");
+        Expect(!(bool)V("Directional Enable LocalLight2", 31) && ((Vector4)V("Directional Light LocalLight DiffColor2", 31)).W == 0,
+            "DS3's black second local light stays off (the reference's 0.5 behind its switch is not turned on)");
+        var porch = (Vector4)V("Directional Light LocalLight DiffColor1", 20);
+        Expect(MathF.Abs(porch.W - 0.5f * scale) < 1e-4f && porch.X == 1 && (bool)V("Directional Enable LocalLight1", 20),
+            $"an outdoor variant adds DS3's change from its set 0: set 0's local light is black, so the variant's warm one comes in whole ({porch})");
+        Expect(!(bool)V("Directional Enable LocalLight1", 0) && ((Vector4)V("Directional Light LocalLight DiffColor1", 0)).W == 0, "set 0 keeps the light reference's local lights");
+        Expect(!(bool)V("Directional Enable LocalLight1", 110) && ((Vector4)V("Directional Light LocalLight DiffColor1", 110)).W == 0,
+            "a character set (110, the Fire Keeper's) stays a copy of set 100 without DS3's local lights");
+        Expect((float)V("Directional LocalLight Light Sharpness1", 31) == 0.3f, "sharpness stays the slot's");
+        Expect(changes.Any(c => c.Contains("DS3's local lights") && c.Contains("31 1: 0.81 0.88 1 x1.06") && c.Contains("20 1:") && !c.Contains("33 1:")), string.Join(" | ", changes));
+        Expect(GPARAM.Read(host.Write()) is { } read && MapAtmosphere.Group(read, "LightSet")!.Params.All(p => p.Values.Count == 7), "the file reads back");
+    }
+
     private static void LightSets()
     {
         // The Painted World: host m45_00 sets 0 and 100 (sun 0.6); DS3 m45_00 set 0 (sun 0.8), set 1 "for darkness"
@@ -329,6 +413,7 @@ public static partial class MapPortChecks
         Expect(changes.Any(c => c.Contains("strengths and occlusion weights are the light reference's")), string.Join(" | ", changes));
         var back = GPARAM.Read(host.Write());
         Expect(MapAtmosphere.Group(back, "LightSet")!.Params.All(p => p.Values.Count == 5), "the file reads back");
+        RoomLocalLights();
 
         var mixed = new MSBE();
         var hallPiece = new MSBE.Part.MapPiece();

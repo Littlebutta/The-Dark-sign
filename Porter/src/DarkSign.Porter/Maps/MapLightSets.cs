@@ -174,8 +174,9 @@ public static class MapLightSets
     /// set starts as a copy of the slot's set 0 and takes from DS3's set the sun's direction (turned by the map offset
     /// like set 0's) and the colour and strength of the sun and of the second light (<see cref="SetLight"/>), so a room
     /// DS3 lights without a sun (m45_00 set 1 "暗闇用", Friede's hall; m51_00 set 2, Darkeater Midir's cave) has no sun
-    /// in the port either. Everything else (sharpness, occlusion weights, local light switches, sky colours) stays the
-    /// slot's. A set only characters name, or a character set by DS3's numbering (100 to 199), is a copy of the slot's
+    /// in the port either. Everything else (sharpness, occlusion weights, sky colours) stays the
+    /// slot's, except the local lights of a set map pieces name, which are DS3's (<see cref="LocalLights"/>). A set only
+    /// characters name, or a character set by DS3's numbering (100 to 199), is a copy of the slot's
     /// <see cref="HostCharacterSet"/> with DS3's sun direction, as before (DS3's own character lights lit bosses like a
     /// stage, #241). Values are kept in ID order. Returns the IDs added and a line for the log (null when none).
     /// </summary>
@@ -220,6 +221,25 @@ public static class MapLightSets
             int oi = own is null ? -1 : Math.Max(0, own.ValueIDs.IndexOf(0));
             return own is not null && oi < own.Values.Count && own.Values[oi] is Vector4 v ? v : null;
         }
+        bool? Ds3Switch(string name, int id)
+        {
+            var source = ds3Light.Params.FirstOrDefault(x => x.Name1 == name);
+            int si = source?.ValueIDs.IndexOf(id) ?? -1;
+            return source is not null && si >= 0 && si < source.Values.Count && source.Values[si] is bool b ? b : null;
+        }
+        Vector2? Ds3Angle(string name, int id)
+        {
+            var source = ds3Light.Params.FirstOrDefault(x => x.Name1 == name);
+            int si = source?.ValueIDs.IndexOf(id) ?? -1;
+            return source is not null && si >= 0 && si < source.Values.Count && source.Values[si] is Vector2 a ? a : null;
+        }
+        bool? SlotSwitch(string name)
+        {
+            var own = light.Params.FirstOrDefault(x => x.Name1 == name);
+            int oi = own is null ? -1 : Math.Max(0, own.ValueIDs.IndexOf(0));
+            return own is not null && oi < own.Values.Count && own.Values[oi] is bool b ? b : null;
+        }
+        var localNotes = new List<string>();
         float slotSun = SlotValue(SetLights[0])?.W ?? 0, ds3Sun = Ds3Value(SetLights[0], 0)?.W ?? 0;
         float scale = ds3Scale > 0 ? ds3Scale : slotSun > 0 && ds3Sun > 0 ? slotSun / ds3Sun : 1f;
         float cap = slotSun > 0 ? slotSun * MaxOverSun : float.MaxValue;
@@ -240,6 +260,12 @@ public static class MapLightSets
                 rooms.Add(id);
             if (darkFloor)
                 darkFloors.Add(id);
+            // DS3's own local lights for a set its map pieces and objects name (LocalLights): a room's are DS3's at
+            // the map's scale, an outdoor variant's the slot's plus DS3's change from its set 0.
+            Dictionary<string, object> locals = character ? new() : LocalLights(id, room, scale, cap, Ds3Value, Ds3Switch, SlotValue, SlotSwitch, sunTurnDegrees, Ds3Angle);
+            foreach (var (k, v) in locals.Where(l => l.Value is Vector4).Select(l => (l.Key, (Vector4)l.Value)))
+                if ((k == SetLightParams[2].Diff || k == SetLightParams[3].Diff) && Strength(v) > 1e-4f)
+                    localNotes.Add(string.Create(inv, $"{id} {(k == SetLightParams[2].Diff ? "1" : "2")}: {v.X:0.##} {v.Y:0.##} {v.Z:0.##} x{v.W:0.###}"));
             int at = -1;
             foreach (var p in light.Params)
             {
@@ -258,6 +284,8 @@ public static class MapLightSets
                 }
                 else if ((!character || darkFloor) && value is Vector4 slot && SetLights.Contains(p.Name1) && Ds3Value(p.Name1, id) is { } mine)
                     value = SetLight(slot, Ds3Value(p.Name1, 0) ?? default, mine, room || darkFloor, scale, cap);
+                else if (locals.TryGetValue(p.Name1, out var local) && local.GetType() == value.GetType())
+                    value = local;
                 // After every value whose ID is lower, so the IDs stay in order.
                 int insert = p.ValueIDs.Count;
                 for (int i = 0; i < p.ValueIDs.Count; i++)
@@ -289,7 +317,65 @@ public static class MapLightSets
         return (added, $"DS3 light sets {string.Join(", ", names)} added beside the host's {string.Join(", ", hostIds.Order())}: set 0 with DS3's sun direction and DS3's sun and second light"
             + string.Create(inv, $" (rooms without a sun at DS3's strengths x{scale:0.###}: {(rooms.Count > 0 ? string.Join(", ", rooms) : "none")}; the rest as set 0 plus DS3's change from its set 0)")
             + (asCharacter.Count > 0 ? $"; character and floor sets {string.Join(", ", asCharacter)} are copies of set {HostCharacterSet}" : "")
-            + (darkFloors.Count > 0 ? $" (floors DS3 lights without a sun, so whoever stands on them has none: {string.Join(", ", darkFloors)})" : ""));
+            + (darkFloors.Count > 0 ? $" (floors DS3 lights without a sun, so whoever stands on them has none: {string.Join(", ", darkFloors)})" : "")
+            + (localNotes.Count > 0 ? $"; DS3's local lights (set light: colour x strength): {string.Join(", ", localNotes)}" : ""));
+    }
+
+    /// <summary>
+    /// The local lights of a set DS3's map pieces and objects name, as the values to write over the copy of set 0
+    /// (2026-12-23: DS3's dark rooms are lit blue-grey, the port's neutral or warm; Firelink Shrine red over green 0.87
+    /// and blue over green 1.25 in DS3, 1.11 and 1.08 in the port).
+    /// <para>
+    /// Each DS3 light set has two local lights besides the sun and the second light: directional lights with their own
+    /// colour, direction and strength and a switch each ("Directional Enable LocalLight1/2"), which light the whole of
+    /// every part that names the set, map pieces included (soulsmodding wiki, "DS3 gparam basics": "local lights
+    /// generally illuminate the whole asset (chr, obj, or mappiece)"; Elden Ring's draw params have the same lights and
+    /// switches). DS3 lights its rooms with them: Firelink's halls (DS3 m40_00 sets 30, 31 and 32) have no sun, no second
+    /// light and no light from above or below, only a pale blue local light each ((0.69, 0.87, 1) x0.3, (0.81, 0.88, 1)
+    /// x1.7, (0.70, 0.83, 1) x1.5, switched on) slanting down from 23 degrees. Up to now every set the port added was a
+    /// copy of the slot's set 0 with only DS3's sun and second light (<see cref="Add"/>), and set 0 is the light
+    /// reference's, whose local lights are switched off (m45_01): the rooms DS3 lights blue had no light of their own
+    /// left but the baked volume, and the warm effect lights and the reference's neutral sky light outweighed it.
+    /// </para>
+    /// A room (no sun, <paramref name="room"/>) takes DS3's local lights as they are, at DS3's strength times
+    /// <paramref name="scale"/> (the map's DS3 light scale, as its second light, <see cref="SetLight"/>); a switched-off
+    /// DS3 light is off. An outdoor variant takes the slot's set 0 light plus DS3's change from its set 0
+    /// (<see cref="Shift"/>; a light DS3's set 0 has too adds nothing). A light that shines takes DS3's direction, turned
+    /// with the map like the sun's. Sharpness and occlusion weights stay the slot's. Returns param name to value; empty
+    /// when DS3 has no local lights.
+    /// </summary>
+    public static Dictionary<string, object> LocalLights(int id, bool room, float scale, float cap,
+        Func<string, int, Vector4?> ds3Value, Func<string, int, bool?> ds3Switch, Func<string, Vector4?> slotValue, Func<string, bool?> slotSwitch,
+        float sunTurnDegrees, Func<string, int, Vector2?> ds3Angle)
+    {
+        var result = new Dictionary<string, object>();
+        static Vector4 Lit(Vector4 v, bool? on) => on == false ? v with { W = 0 } : v;
+        foreach (var (diff, spec, angle, enable) in SetLightParams.Skip(2))
+        {
+            if (enable is null)
+                continue;
+            bool shines = false;
+            foreach (var name in new[] { diff, spec })
+            {
+                if (ds3Value(name, id) is not { } mine)
+                    continue;
+                var mineLit = Lit(mine, ds3Switch(enable, id));
+                var outdoorLit = Lit(ds3Value(name, 0) ?? default, ds3Switch(enable, 0));
+                var slotLit = Lit(slotValue(name) ?? default, slotSwitch(enable));
+                Vector4? v = room ? SetLight(slotLit, outdoorLit, mineLit, room: true, scale, cap) : Shift(slotLit, outdoorLit, mineLit, scale, cap);
+                if (v is not { } value)
+                    continue;
+                result[name] = value;
+                if (name == diff)
+                    shines = Strength(value) > 1e-4f;
+            }
+            if (!result.ContainsKey(diff))
+                continue;
+            result[enable] = shines;
+            if (shines && ds3Angle(angle, id) is { } a)
+                result[angle] = MapAtmosphere.SunTurn(a, sunTurnDegrees);
+        }
+        return result;
     }
 
     /// <summary>The lights of a set: colour params (diffuse, specular), angle, and the switch that turns it on (none for the first two).</summary>
