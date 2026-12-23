@@ -158,7 +158,7 @@ public static partial class MapPortChecks
     {
         var msb = SyntheticHost();
         var ds3 = SyntheticDs3();
-        foreach (var model in new[] { "c5160", "c1100", "c1200" })
+        foreach (var model in new[] { "c5160", "c1100", "c1200", EnemyPort.InvisibleModel })
         {
             msb.Models.Enemies.Add(new MSBE.Model.Enemy { Name = model, SibPath = "" });
             ds3.Models.Enemies.Add(new MSB3.Model.Enemy { Name = model });
@@ -167,7 +167,7 @@ public static partial class MapPortChecks
         boss.EntityGroupIDs[0] = (uint)(ErId.EntityBase + 5800);
         msb.Parts.Enemies.Add(boss);
         var names = new Dictionary<string, string>();
-        var hp = new Dictionary<int, float> { [516000] = 9000, [110000] = 200, [120000] = 900, [130000] = 100 };
+        var hp = new Dictionary<int, float> { [516000] = 9000, [110000] = 200, [120000] = 900, [130000] = 100, [140000] = 60939 };
         void Add(string ds3Name, string erName, string model, int npc, int talk = 0)
         {
             ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = ds3Name, ModelName = model, NPCParamID = npc, TalkID = talk });
@@ -182,6 +182,7 @@ public static partial class MapPortChecks
         Add("c1100_0001", "c1100_0001", "c1100", 110000);
         Add("c1200_0000", "c1200_0000", "c1200", 120000);
         Add("c1100_0005", "c1100_0005", "c1100", 130000, talk: 400000);       // a person: left out
+        Add("c0100_0000", "c1000_0000", EnemyPort.InvisibleModel, 140000);    // a logic character on the invisible dummy: left out
         var src = new WaveRosters.Sources(names, id => hp.GetValueOrDefault(id), _ => 6);
         return (msb, ds3, src, boss);
     }
@@ -190,7 +191,11 @@ public static partial class MapPortChecks
     {
         var (msb, ds3, src, boss) = RosterMap();
         var kinds = WaveRosters.Kinds(msb, ds3, src, new HashSet<int> { Ds3Id.Ds3EntityBase + 800 });
-        Expect(kinds.Count == 2 && kinds[0].NPCParamID == 110000 && kinds[1].NPCParamID == 120000, $"two kinds, weakest first: {string.Join(", ", kinds.Select(k => k.NPCParamID))}");
+        Expect(kinds.Count == 2 && kinds[0].NPCParamID == 110000 && kinds[1].NPCParamID == 120000, $"two kinds, weakest first (no person, no invisible dummy): {string.Join(", ", kinds.Select(k => k.NPCParamID))}");
+        var erKinds = WaveRosters.ErKinds(msb, new HashSet<uint>(), src.HpOf, _ => 6);
+        Expect(erKinds.Count > 0 && erKinds.All(k => WaveRosters.Drawn(k.ModelName)), $"an Elden Ring room's kinds leave the invisible dummy out: {string.Join(", ", erKinds.Select(k => k.ModelName))}");
+        var dummySlot = new MSBE.Part.Enemy { Name = "c1000_9812", ModelName = EnemyPort.InvisibleModel, NPCParamID = 1810003100, EntityID = (uint)(ErId.EntityBase + 9812) };
+        Expect(WaveRosters.Undrawn([dummySlot, msb.Parts.Enemies[0]], ErId.EntityBase).Count == 1, "map-validate finds a roster slot on the invisible dummy");
         var taken = new HashSet<uint>(msb.Parts.GetEntries().Select(p => p.EntityID).Where(e => e > 0));
         int number = 0;
         var notes = new List<string>();

@@ -225,6 +225,20 @@ public static class WaveRosters
         catch (Exception ex) when (ex is not OutOfMemoryException) { return 1; }
     }
 
+    /// <summary>
+    /// Whether a character is drawn at all. A roster slot on Elden Ring's invisible dummy (c1000, <see cref="EnemyPort.InvisibleModel"/>:
+    /// DS3's and Elden Ring's logic characters, such as the Judicator's and the wolf pack's "Patrol Leader" and Elden
+    /// Ring's talk dummy) is nothing to fight, and it never dies: 6 of the Grave Warden Duelist room's 19 slots stood on
+    /// it, and with every visible enemy dead wave 1 never ended (in game on 1.0.1095's content, 2026-12-23).
+    /// </summary>
+    public static bool Drawn(string? model) =>
+        !string.IsNullOrEmpty(model) && !string.Equals(model, EnemyPort.InvisibleModel, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The wave roster slots on a model that is never drawn (<see cref="Drawn"/>): a build that has any fails map-validate.</summary>
+    public static List<string> Undrawn(IEnumerable<MSBE.Part.Enemy> enemies, long entityBase) =>
+        enemies.Where(e => e.EntityID > 0 && ((long)e.EntityID - entityBase) is >= FirstLocal and <= LastLocal && !Drawn(e.ModelName))
+            .Select(e => $"{e.Name} ({e.ModelName}, {e.NPCParamID})").ToList();
+
     /// <summary>DS3 teams of ordinary enemies (6 enemy, 7 strong enemy); -1 (row unread) also counts.</summary>
     public static bool HostileTeam(int team) => team is -1 or 6 or 7;
 
@@ -246,7 +260,7 @@ public static class WaveRosters
                 continue;
             if (!HostileTeam(src.TeamOf(e.NPCParamID)))
                 continue;
-            if (!src.PartNames.TryGetValue(e.Name, out var erName) || !slotByName.TryGetValue(erName, out var part) || part.TalkID != 0)
+            if (!src.PartNames.TryGetValue(e.Name, out var erName) || !slotByName.TryGetValue(erName, out var part) || part.TalkID != 0 || !Drawn(part.ModelName))
                 continue;
             var hp = src.HpOf(e.NPCParamID);
             if (hp <= 0)
@@ -668,7 +682,7 @@ public static class WaveRosters
     {
         var all = msb.Parts.Enemies
             .Where(e => e.NPCParamID > 0 && e.TalkID <= 0 && !bossParts.Contains(e.EntityID) && !(e.EntityGroupIDs?.Any(bossParts.Contains) ?? false)
-                        && !string.IsNullOrEmpty(e.ModelName) && hpOf(e.NPCParamID) > 0)
+                        && Drawn(e.ModelName) && hpOf(e.NPCParamID) > 0)
             .Where(e => e.EntityID == 0 || e.EntityID % 10_000 is < FirstLocal or > FirstReadyLocal + MaxPerMap)
             .ToList();
         var hostile = all.Where(e => teamOf(e.NPCParamID) is 6 or 7 or 24 or 27 or -1).ToList();
@@ -942,7 +956,7 @@ public static class WaveRosters
     /// </summary>
     public static List<MSBE.Part.Enemy> FittingBosses(IReadOnlyList<PoolBoss> pool, float radius, string ownModel, string roomName, int count)
     {
-        var fit = pool.Where(b => b.HomeRadius <= radius + 1f && !string.Equals(b.Part.ModelName, ownModel, StringComparison.OrdinalIgnoreCase))
+        var fit = pool.Where(b => b.HomeRadius <= radius + 1f && Drawn(b.Part.ModelName) && !string.Equals(b.Part.ModelName, ownModel, StringComparison.OrdinalIgnoreCase))
             .DistinctBy(b => (b.Part.ModelName, b.Part.NPCParamID)).OrderBy(b => b.Name, StringComparer.Ordinal).ThenBy(b => b.Part.NPCParamID).ToList();
         int seed = (int)(roomName.Aggregate(17u, (h, c) => h * 31 + c) % 9973);
         var picks = new List<MSBE.Part.Enemy>();

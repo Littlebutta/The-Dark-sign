@@ -792,6 +792,10 @@ public static partial class MapValidate
         if (floating > 0)
             report.Warn($"{erId}: {floating} enemies have no collision to stand on (they may fall; one freed from a room "
                         + "collision is meant to: see the map's \"characters on a room collision\" line in the port-maps log)");
+        // A wave roster slot must be something to fight: one on the invisible dummy never dies, so its wave never ends.
+        if (WaveRosters.Undrawn(msb.Parts.Enemies, erId.EntityBase) is { Count: > 0 } undrawn)
+            report.Fail($"{erId}: {undrawn.Count} wave roster enemies stand on a model that is never drawn (they never die, so the "
+                        + $"wave never ends; see WaveRosters.Drawn): {Sample(undrawn)}");
         // A wave roster's row must bring it back alive after each wave's area reload (WaveRosters.Revive).
         if (rows?.NpcKeepsDeath is { } keeps)
         {
