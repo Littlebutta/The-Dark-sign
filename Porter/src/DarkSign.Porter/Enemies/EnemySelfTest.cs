@@ -551,6 +551,33 @@ public static class EnemySelfTest
         Check("missing NpcParam rows are added as template copies (one added, existing and template-less ones left)",
             fallback == 1 && npc[70640000] is { } copy && Convert.ToInt32(copy["hp"]!.Value) == 800 && npc[70640002] is null
             && npc.Rows.Select(r => r.ID).SequenceEqual(npc.Rows.Select(r => r.ID).Order()));
+        // Wave survival's Melina has a body of her own (c2180) and stands in no map the people come from: the vendor table
+        // takes her from NpcParam, the friendly-team row with a think row of the same number (in game 2026-12-22 the
+        // table had no Melina, so only the Fire Keeper came).
+        var vdef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        vdef.Fields.Add(new PARAMDEF.Field(vdef, PARAMDEF.DefType.u8, "teamType"));
+        var vnpc = new PARAM { Rows = [] };
+        vnpc.ApplyParamdef(vdef);
+        var vthink = new PARAM { Rows = [] };
+        vthink.ApplyParamdef(vdef);
+        void VRow(int id, string name, byte team, bool think)
+        {
+            var row = new PARAM.Row(id, name, vdef);
+            row["teamType"]!.Value = team;
+            vnpc.Rows.Add(row);
+            if (think)
+                vthink.Rows.Add(new PARAM.Row(id, name, vdef));
+        }
+        VRow(523010000, "Varre", 26, true);
+        VRow(523020000, "Merchant", 26, true);
+        VRow(21800000, "Melina", 26, true);
+        VRow(21801000, "Melina", 2, true);    // her spirit-ash ally: not the people's team
+        VRow(21700000, "Melina", 26, false);  // no think row
+        var vendorLines = WaveVendors.Lines(new Maps.EnemyPort.People([], []), vnpc, vthink);
+        Check($"wave vendors: Melina from NpcParam with her own body ({string.Join(" | ", vendorLines.Skip(1))})",
+            vendorLines.Count == 2 && vendorLines[1] == "Melina\tc2180\t21800000\t21800000\t0"
+            && WaveVendors.Lines(new Maps.EnemyPort.People([], [])).Count == 1);
+
         string described;
         try { _ = new List<int>()[3]; described = ""; }
         catch (Exception ex) { described = ChrPort.Describe(ex); }

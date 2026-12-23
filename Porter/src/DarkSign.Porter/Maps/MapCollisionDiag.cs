@@ -90,7 +90,7 @@ public static class MapCollisionDiag
             {
                 var root = CollisionPort.ReadDs3(DCX.Decompress(f.Bytes));
                 files.Add((ItemText.Leaf(f.Name), root));
-                foreach (var b in Ds3Bodies(root))
+                foreach (var b in MapGround.Bodies(root))
                     Count(sets, $"filter {b.m_collisionFilterInfo:X8} flags {b.m_flags:X} quality {b.m_qualityId} material {b.m_materialId}");
             }
             ds3Files[kind] = files;
@@ -127,9 +127,9 @@ public static class MapCollisionDiag
         // --- Ground under points.
         line("");
         line("--- ground under points (map coordinates; surface heights within 30 m below and 2 m above the point)");
-        var surfaces = new Dictionary<string, List<Surface>>();
+        var surfaces = new Dictionary<string, List<MapGround.Surface>>();
         foreach (var (kind, files) in ds3Files)
-            surfaces[kind] = Place(msb, files);
+            surfaces[kind] = MapGround.Place(msb, files);
         var points = new List<(string Name, Vector3 At)>();
         if (MsbPort.ChooseStart(msb, slot.Ds3) is { } start)
             points.Add(($"run start {start.Name}", start.Position));
@@ -140,8 +140,8 @@ public static class MapCollisionDiag
         var hOnlyNames = new List<string>();
         foreach (var (name, at) in points)
         {
-            var h = Ground(surfaces.GetValueOrDefault("h"), at);
-            var l = Ground(surfaces.GetValueOrDefault("l"), at);
+            var h = MapGround.Ground(surfaces.GetValueOrDefault("h"), at);
+            var l = MapGround.Ground(surfaces.GetValueOrDefault("l"), at);
             if (h is not null && l is not null) both++;
             else if (h is not null) { hOnly++; hOnlyNames.Add(name); }
             else if (l is not null) lOnly++;
@@ -150,7 +150,7 @@ public static class MapCollisionDiag
             // For the points asked for, every surface in the column, so a missing l floor under an h floor shows.
             if (extra.Any(e => e.At == at))
                 foreach (var (kind, list) in surfaces)
-                    foreach (var (y, file) in Column(list, at, 60))
+                    foreach (var (y, file) in MapGround.Column(list, at, 60))
                         line(FormattableString.Invariant($"      {kind} surface at y {y:0.00} ({at.Y - y:0.0} m below) {file}"));
         }
         // The hknpMaterial records of the files under the asked-for points, and of the game's own collision, side by side.
@@ -161,7 +161,7 @@ public static class MapCollisionDiag
             var asked = new HashSet<string>();
             foreach (var (_, at) in extra)
                 foreach (var (_, list) in surfaces)
-                    foreach (var (_, file) in Column(list, at, 60))
+                    foreach (var (_, file) in MapGround.Column(list, at, 60))
                         asked.Add(file.Split(' ')[0]);
             foreach (var (kind, files) in ds3Files)
                 foreach (var (leaf, root) in files.Where(f => asked.Contains(f.Leaf)))
@@ -239,10 +239,6 @@ public static class MapCollisionDiag
         }
     }
 
-    private static IEnumerable<Ds3.hknpBodyCinfo> Ds3Bodies(Ds3.hkRootLevelContainer root) =>
-        (root.m_namedVariants ?? []).Select(v => v.m_variant).OfType<Ds3.hknpPhysicsSceneData>()
-        .SelectMany(s => s.m_systemDatas ?? []).SelectMany(s => s.m_bodyCinfos ?? []);
-
     private static string Ds3Material(Ds3.hknpMaterial m) =>
         $"name '{m.m_name}' exclusive {m.m_isExclusive} flags 0x{m.m_flags:X} trigger {m.m_triggerType} tolerance {m.m_triggerManifoldTolerance?.m_value} "
         + $"friction {m.m_dynamicFriction}/{m.m_staticFriction} restitution {m.m_restitution} combine {m.m_frictionCombinePolicy}/{m.m_restitutionCombinePolicy} "
@@ -256,96 +252,6 @@ public static class MapCollisionDiag
         + $"soft {m.m_softContactForceFactor}/{m.m_softContactDampFactor}/{m.m_softContactSeparationVelocity?.m_value} disableCvx {m.m_disablingCollisionsBetweenCvxCvxDynamicObjectsDistance} user {m.m_userData}";
 
     private static void Count(Dictionary<string, int> sets, string key) => sets[key] = sets.GetValueOrDefault(key) + 1;
-
-    private sealed record Surface(string File, Vector3 Min, Vector3 Max, List<(Vector3 A, Vector3 B, Vector3 C)> Triangles);
-
-    /// <summary>Every file's triangles in map coordinates: body transform, then each collision part that uses the model.</summary>
-    private static List<Surface> Place(MSB3 msb, List<(string Leaf, Ds3.hkRootLevelContainer Root)> files)
-    {
-        var result = new List<Surface>();
-        foreach (var (leaf, root) in files)
-        {
-            var number = MapCollisions.ModelNumberOf(leaf);
-            var parts = msb.Parts.Collisions.Where(c => MapPorter.ModelNumber(c.ModelName) == number).ToList();
-            var bodies = Ds3Bodies(root).ToList();
-            var decoded = CollisionPort.Decode(root);
-            foreach (var part in parts)
-            {
-                const float rad = MathF.PI / 180;
-                var r = part.Rotation;
-                var scale = part.Scale == Vector3.Zero ? Vector3.One : part.Scale;
-                var partM = Matrix4x4.CreateScale(scale) * Matrix4x4.CreateRotationX(r.X * rad) * Matrix4x4.CreateRotationZ(r.Z * rad)
-                            * Matrix4x4.CreateRotationY(r.Y * rad) * Matrix4x4.CreateTranslation(part.Position);
-                for (int b = 0; b < decoded.Count; b++)
-                {
-                    var body = bodies.FirstOrDefault(x => x.m_name == decoded[b].Name) ?? (b < bodies.Count ? bodies[b] : null);
-                    var bodyM = body is null ? Matrix4x4.Identity
-                        : Matrix4x4.CreateFromQuaternion(body.m_orientation == default ? Quaternion.Identity : body.m_orientation)
-                          * Matrix4x4.CreateTranslation(body.m_position.X, body.m_position.Y, body.m_position.Z);
-                    var m = bodyM * partM;
-                    var tris = new List<(Vector3, Vector3, Vector3)>();
-                    foreach (var (a, bb, c) in decoded[b].Triangles)
-                        tris.Add((Vector3.Transform(a, m), Vector3.Transform(bb, m), Vector3.Transform(c, m)));
-                    if (tris.Count == 0)
-                        continue;
-                    var lo = new Vector3(float.MaxValue);
-                    var hi = new Vector3(float.MinValue);
-                    foreach (var (a, bb, c) in tris)
-                    {
-                        lo = Vector3.Min(lo, Vector3.Min(a, Vector3.Min(bb, c)));
-                        hi = Vector3.Max(hi, Vector3.Max(a, Vector3.Max(bb, c)));
-                    }
-                    result.Add(new Surface($"{leaf} ({part.Name}) body {b}/{decoded.Count} '{body?.m_name}' material {body?.m_materialId}", lo, hi, tris));
-                }
-            }
-        }
-        return result;
-    }
-
-    /// <summary>The highest surface under (or up to 2 m above) the point, within 30 m below it.</summary>
-    private static (float Y, string File)? Ground(List<Surface>? surfaces, Vector3 p)
-    {
-        if (surfaces is null)
-            return null;
-        (float Y, string File)? best = null;
-        foreach (var s in surfaces)
-        {
-            if (p.X < s.Min.X || p.X > s.Max.X || p.Z < s.Min.Z || p.Z > s.Max.Z || p.Y - 30 > s.Max.Y || p.Y + 2 < s.Min.Y)
-                continue;
-            foreach (var (a, b, c) in s.Triangles)
-                if (HeightAt(a, b, c, p.X, p.Z) is { } y && y <= p.Y + 2 && y >= p.Y - 30 && (best is null || y > best.Value.Y))
-                    best = (y, s.File);
-        }
-        return best;
-    }
-
-    /// <summary>Every surface crossing the vertical line through the point, within the range above and below it.</summary>
-    private static List<(float Y, string File)> Column(List<Surface> surfaces, Vector3 p, float range)
-    {
-        var hits = new List<(float, string)>();
-        foreach (var s in surfaces)
-        {
-            if (p.X < s.Min.X || p.X > s.Max.X || p.Z < s.Min.Z || p.Z > s.Max.Z || p.Y - range > s.Max.Y || p.Y + range < s.Min.Y)
-                continue;
-            foreach (var (a, b, c) in s.Triangles)
-                if (HeightAt(a, b, c, p.X, p.Z) is { } y && MathF.Abs(y - p.Y) <= range)
-                    hits.Add((y, s.File));
-        }
-        return hits.OrderByDescending(h => h.Item1).ToList();
-    }
-
-    private static float? HeightAt(Vector3 a, Vector3 b, Vector3 c, float x, float z)
-    {
-        var d = (b.Z - c.Z) * (a.X - c.X) + (c.X - b.X) * (a.Z - c.Z);
-        if (MathF.Abs(d) < 1e-9f)
-            return null;
-        var u = ((b.Z - c.Z) * (x - c.X) + (c.X - b.X) * (z - c.Z)) / d;
-        var v = ((c.Z - a.Z) * (x - c.X) + (a.X - c.X) * (z - c.Z)) / d;
-        var w = 1 - u - v;
-        if (u < -1e-4f || v < -1e-4f || w < -1e-4f)
-            return null;
-        return u * a.Y + v * b.Y + w * c.Y;
-    }
 
     private static string Text((float Y, string File)? g, Vector3 at) => g is { } x
         ? FormattableString.Invariant($"{x.Y:0.0} ({at.Y - x.Y:0.0} m below, {x.File})")

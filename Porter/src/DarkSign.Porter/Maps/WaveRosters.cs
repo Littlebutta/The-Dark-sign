@@ -211,8 +211,10 @@ public static class WaveRosters
     public sealed record Roster(IReadOnlyList<uint> Regular, IReadOnlyList<uint> Bosses, uint Group, uint ReadyArea, Vector3 ReadyAt,
         IReadOnlyList<string> Kinds);
 
-    /// <summary>What the roster needs from the DS3 side: part names (DS3 -&gt; slot), a DS3 NpcParam row's HP and team.</summary>
-    public sealed record Sources(IReadOnlyDictionary<string, string> PartNames, Func<int, float> HpOf, Func<int, int> TeamOf);
+    /// <summary>What the roster needs from the DS3 side: part names (DS3 -&gt; slot), a DS3 NpcParam row's HP and team,
+    /// and the map's floor (<see cref="MapGround.Floor"/>: null when the map's collision couldn't be read).</summary>
+    public sealed record Sources(IReadOnlyDictionary<string, string> PartNames, Func<int, float> HpOf, Func<int, int> TeamOf,
+        Func<Vector3, float?>? Floor = null);
 
     /// <summary>A DS3 NpcParam row's HP (field hp), or 0 when the row or field isn't there; 1 when the param wasn't read.</summary>
     public static float HpOf(PARAM? npcParam, int id)
@@ -273,13 +275,43 @@ public static class WaveRosters
     /// </summary>
     public static Roster? Place(MSBE msb, MapId er, MSBE.Part.Enemy boss, Vector3 spot, Vector3 arrival, float arenaRadius,
         IReadOnlyList<MSBE.Part.Enemy> kinds, IReadOnlyList<MSBE.Part.Enemy> bossKinds, IReadOnlyList<Vector3> bonfires, ISet<uint> taken,
-        ref int arenaNumber, List<string> notes) =>
-        Place(msb, (uint)er.EntityBase, boss, spot, arrival, arenaRadius, kinds, bossKinds, bonfires, taken, ref arenaNumber, notes);
+        ref int arenaNumber, List<string> notes, Func<Vector3, float?>? floor = null) =>
+        Place(msb, (uint)er.EntityBase, boss, spot, arrival, arenaRadius, kinds, bossKinds, bonfires, taken, ref arenaNumber, notes, floor);
+
+    /// <summary>
+    /// Where a roster copy stands: on the ring at <paramref name="angle"/>, or, where the map has no floor there (the
+    /// arena isn't round: a ring of Vordt's left 6 of 19 copies over a drop, and they fell to their death at every wave),
+    /// the nearest point toward the spot or a little to either side that has floor within a step of the spot's height.
+    /// Without a floor (<paramref name="floor"/> null) the ring as it is, half a metre up. Null: nowhere near it.
+    /// A point within <see cref="MinApart"/> of one in <paramref name="placed"/> is passed over (copies moved in from
+    /// neighbouring ring points stood on the same spot).
+    /// </summary>
+    public static Vector3? Stand(Vector3 spot, float angle, float ring, Func<Vector3, float?>? floor, IReadOnlyList<Vector3>? placed = null)
+    {
+        Vector3 At(float a, float r) => spot + new Vector3(MathF.Sin(a) * r, 0.5f, MathF.Cos(a) * r);
+        if (floor is null)
+            return At(angle, ring);
+        for (float r = ring; r >= MinStand - 0.01f; r -= StandStep)
+            foreach (var turn in StandTurns)
+            {
+                var p = At(angle + turn, r);
+                if (placed?.Any(q => Vector2.Distance(new(q.X, q.Z), new(p.X, p.Z)) < MinApart) == true)
+                    continue;
+                if (floor(p) is { } y && MathF.Abs(y - spot.Y) <= StandRise)
+                    return new Vector3(p.X, y + 0.5f, p.Z);
+            }
+        return null;
+    }
+
+    /// <summary>How close to the spot a copy may be moved in (m), in what steps, how far it may turn either way (rad), and
+    /// how far above or below the spot its floor may be (m): a step up or down, not a ledge or a lower floor.</summary>
+    public const float MinStand = 2f, StandStep = 1f, StandRise = 2f, MinApart = 1.5f;
+    private static readonly float[] StandTurns = [0f, 0.2f, -0.2f, 0.4f, -0.4f];
 
     /// <summary>As above, for a map whose entity base isn't <see cref="MapId.EntityBase"/> (Elden Ring's open world: <see cref="ErBossArenas.EntityBase"/>).</summary>
     public static Roster? Place(MSBE msb, uint entityBase, MSBE.Part.Enemy boss, Vector3 spot, Vector3 arrival, float arenaRadius,
         IReadOnlyList<MSBE.Part.Enemy> kinds, IReadOnlyList<MSBE.Part.Enemy> bossKinds, IReadOnlyList<Vector3> bonfires, ISet<uint> taken,
-        ref int arenaNumber, List<string> notes)
+        ref int arenaNumber, List<string> notes, Func<Vector3, float?>? floor = null)
     {
         string name = boss.Name;
         if (kinds.Count == 0)
@@ -353,12 +385,28 @@ public static class WaveRosters
             return c;
         }
         var kindNames = new List<string>();
+        int moved = 0, onSpot = 0;
+        var placed = new List<Vector3>();
+        // On the ring, or moved in to the floor nearest it (Stand); with no floor anywhere near, on the boss's own spot,
+        // a metre or so apart (the boss stands there, so the floor does).
+        Vector3 Spot(float angle, float r)
+        {
+            var ringAt = spot + new Vector3(MathF.Sin(angle) * r, 0.5f, MathF.Cos(angle) * r);
+            if (Stand(spot, angle, r, floor, floor is null ? null : placed) is { } p)
+            {
+                if (Vector3.Distance(p with { Y = 0 }, ringAt with { Y = 0 }) > 0.01f || MathF.Abs(p.Y - ringAt.Y) > 0.3f)
+                    moved++;
+                placed.Add(p);
+                return p;
+            }
+            onSpot++;
+            return spot + new Vector3(MathF.Sin(angle), 0.5f, MathF.Cos(angle));
+        }
         for (int k = 0; k < Regular; k++)
         {
             var kind = kinds[KindOf(k, kinds.Count)];
             float angle = MathF.PI * 2 * k / Regular + MathF.PI / Regular;
-            var p = spot + new Vector3(MathF.Sin(angle) * ring, 0.5f, MathF.Cos(angle) * ring);
-            regular.Add(Copy(kind, free[at++], p).EntityID);
+            regular.Add(Copy(kind, free[at++], Spot(angle, ring)).EntityID);
             kindNames.Add($"{kind.ModelName}/{kind.NPCParamID}");
         }
         for (int j = 0; j < Bosses && bossKinds.Count > 0; j++)
@@ -366,8 +414,7 @@ public static class WaveRosters
             var kind = bossKinds[j % bossKinds.Count];
             // Behind the boss's spot, away from the arrival side.
             float angle = MathF.Atan2(-forward.X, -forward.Z) + (j - 1) * 0.6f;
-            var p = spot + new Vector3(MathF.Sin(angle) * ring * 0.7f, 0.5f, MathF.Cos(angle) * ring * 0.7f);
-            bosses.Add(Copy(kind, free[at++], p).EntityID);
+            bosses.Add(Copy(kind, free[at++], Spot(angle, ring * 0.7f)).EntityID);
         }
 
         // The ready circle: at a grace near the boss's spot (a DS3 bonfire of the map, which becomes a grace and is lit
@@ -393,7 +440,8 @@ public static class WaveRosters
         var distinct = kindNames.Distinct().ToList();
         notes.Add($"wave rosters: {name}: {regular.Count} ordinary slots ({distinct.Count} kinds: {string.Join(", ", distinct)}), "
                   + $"{bosses.Count} boss slots ({string.Join(", ", bossKinds.Take(Bosses).Select(b => $"{b.ModelName}/{b.NPCParamID}"))}), "
-                  + $"group {group}, ring {ring:0.#} m, ready circle {ready} at {(grace is null ? "the arrival side" : "the bonfire")}");
+                  + $"group {group}, ring {ring:0.#} m, ready circle {ready} at {(grace is null ? "the arrival side" : "the bonfire")}"
+                  + (floor is null ? ", floor not checked" : $", {moved} moved in to the map's floor" + (onSpot > 0 ? $", {onSpot} on the boss's spot (no floor near the ring)" : "")));
         return new Roster(regular, bosses, group, ready, readyAt, distinct);
     }
 
