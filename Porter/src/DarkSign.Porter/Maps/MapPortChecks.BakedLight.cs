@@ -223,9 +223,10 @@ public static partial class MapPortChecks
         float m1 = MapBakedLight.SkyAlpha(877, 0.6f / 0.8f);
         float m2 = MapBakedLight.SkyAlpha(625, 0.5f / 1.23f);
         float m3 = MapBakedLight.SkyAlpha(571, 0.4f / 1.5f);
-        Expect(Math.Abs(m1 - 56) <= 1.5f, $"map 1 keeps alpha 56 ({m1:0.0})");
-        Expect(m2 / 73 is > 0.25f and < 0.36f, $"map 2 at about 1/3.4 of the colosseum's ({m2:0.0} of 73)");
-        Expect(m3 / 89 is > 0.11f and < 0.18f, $"map 3 at about 1/7 of the colosseum's ({m3:0.0} of 89)");
+        // Twice the 1.0.499 balance since the fill light went out (2026-12-23, MapBakedLight.AlphaPerDs3Sky).
+        Expect(Math.Abs(m1 - 112) <= 3f, $"map 1 at twice its alpha 56 ({m1:0.0})");
+        Expect(m2 / 73 is > 0.5f and < 0.72f, $"map 2 at about 2/3.4 of the colosseum's ({m2:0.0} of 73)");
+        Expect(m3 / 89 is > 0.22f and < 0.36f, $"map 3 at about 2/7 of the colosseum's ({m3:0.0} of 89)");
 
         // The colosseum's even light and cube are dimmed by the same share.
         var volume = new TPF.Texture("v_GIIV0000_00_W", 102, 0, HostVolumeDds(250, 230, 170, 60), TPF.TPFPlatform.PC);
@@ -235,6 +236,14 @@ public static partial class MapPortChecks
         var cube = new TPF.Texture("c_GILM0000_00_rem", 115, 0, MapEnvironment.TestDds(MapEnvironment.DxgiBc6hUf16, MapEnvironment.Bc6hBlock(0.05f)), TPF.TPFPlatform.PC);
         MapEnvironment.NeutraliseCube(cube, 0.5f);
         Expect(Math.Abs(MapEnvironment.DecodeGrey(cube.Bytes) - 0.025f) < 0.002f, "reflection cube 0.05 x 0.5");
+
+        // A slot outside the colosseums' area 45 gets the binders in its own area folder (the Kiln's slot read none
+        // from map/m45/m38_15_00_00/ before 2026-12-23).
+        var host = MapId.Parse("m45_00_00_00");
+        var kilnPath = MapEnvironment.SlotPath("/map/m45/m45_00_00_00/m45_00_00_00_envmap_03_high_00.tpfbnd.dcx", host, MapId.Parse("m38_15_00_00"));
+        Expect(kilnPath == "/map/m38/m38_15_00_00/m38_15_00_00_envmap_03_high_00.tpfbnd.dcx", $"environment binder of an m38 slot: {kilnPath}");
+        var wallPath = MapEnvironment.SlotPath("/map/m45/m45_00_00_00/m45_00_00_00_envmap_00_low_00.tpfbnd.dcx", host, MapId.Parse("m45_01_00_00"));
+        Expect(wallPath == "/map/m45/m45_01_00_00/m45_01_00_00_envmap_00_low_00.tpfbnd.dcx", $"environment binder of an m45 slot: {wallPath}");
     }
 
     /// <summary>

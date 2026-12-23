@@ -21,6 +21,12 @@ namespace DarkSign.Porter.Maps;
 /// writes the slot's own environment map binders as the host's, every name and size the same, with each light volume
 /// one even grey (its brightest channel's mean, alpha its mean) and each reflection cube one even grey of its mean
 /// brightness: the host's strength, without its colour or its arena. DS3's textures, sun and fog then give the colour.
+/// <para>The binders go to the slot's own map folder, area folder included (<see cref="SlotPath"/>). Up to 2026-12-23
+/// only the map name was swapped, so a slot outside area 45 got its binders in map/m45/&lt;slot&gt;/, where Elden Ring
+/// never looks: the ten DS3 maps on m38, m11 and m19 slots (Catacombs and Smouldering Lake, Irithyll, Irithyll
+/// Dungeon, the Grand Archives, Archdragon Peak, the Kiln, the Dreg Heap, the Ringed City, Filianore's Rest and the
+/// Painted World) had neither DS3's baked light (<see cref="MapBakedLight"/>) nor any light volume or reflection cube.
+/// Their ivinfo binders, written by another path, were in the right folder.</para>
 /// </summary>
 public static class MapEnvironment
 {
@@ -35,11 +41,24 @@ public static class MapEnvironment
             .Select(e => e.Path!).Order(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    /// <summary>
+    /// A host binder's path for the slot: the slot's own area and map folder (map/mAA/mAA_BB_00_00/), and the slot's
+    /// name for the host's in the file name. The host colosseums are all in area 45; the slots are not.
+    /// </summary>
+    public static string SlotPath(string hostPath, MapId host, MapId slot)
+    {
+        var hostFolder = $"/map/{host.AreaFolder}/{host}/";
+        var path = hostPath.StartsWith(hostFolder, StringComparison.OrdinalIgnoreCase)
+            ? $"/map/{slot.AreaFolder}/{slot}/" + hostPath[hostFolder.Length..]
+            : hostPath;
+        return path.Replace(host.ToString(), slot.ToString(), StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>port-maps step. Returns a line for the log.</summary>
     public static string Write(PorterContext ctx, GameArchives er, MapId erId, MapId hostId, IReadOnlyList<MapBakedLight.Volume>? baked = null)
     {
         var binders = Binders(er, hostId);
-        string Target(string path) => ctx.ModPath(MapPorter.ModParts(path.Replace(hostId.ToString(), erId.ToString(), StringComparison.OrdinalIgnoreCase)));
+        string Target(string path) => ctx.ModPath(MapPorter.ModParts(SlotPath(path, hostId, erId)));
         if (binders.Count == 0)
             return $"environment light: the host {hostId} has no environment map binders; nothing written";
 

@@ -297,7 +297,7 @@ public static class MapAtmosphere
     /// look, and the reference's colours put a cyan cast on every map). The sets DS3's rooms name are added with DS3's
     /// sun and second light (<see cref="MapLightSets.Add"/>).</para>
     /// </summary>
-    public const string Lights = "the light reference's (m45_01) light strengths, DS3's sun direction, light colours and tone curve";
+    public const string Lights = "the light reference's (m45_01) light strengths, DS3's sun direction, light colours and tone curve, no second (fill) light";
 
     /// <summary>
     /// The Elden Ring draw params every slot takes its light and exposure from (2026-11-27, Devin: "Map 2 looks better
@@ -495,6 +495,8 @@ public static class MapAtmosphere
             // changes take DS3's change (MapLightSets.PlaceShift).
             if (ds3Base is not null && MapLightSets.PlaceShift(gparam, ds3Base, ds3, hostOwned, sunTurnDegrees, ds3Scale) is { } shifted)
                 changes.Add(shifted);
+            if (lightReference is not null && FillLightsOff(light) is var off && off > 0)
+                changes.Add($"second light (an even sky fill with no shadow) off on {off} light sets: the baked light carries the sky (MapAtmosphere.FillLightsOff)");
         }
         else
             changes.Add("light set: none in " + (light is null ? "the host" : "DS3") + "; kept");
@@ -740,6 +742,33 @@ public static class MapAtmosphere
                 notes.Add(string.Create(inv, $"{name.Replace("Directional Light ", "")} {b.X:F2} {b.Y:F2} {b.Z:F2} -> {c.X:F2} {c.Y:F2} {c.Z:F2}"));
         }
         return notes;
+    }
+
+    /// <summary>The second directional light's colours (diffuse and specular): an even light from the sky, no shadow.</summary>
+    public static readonly string[] FillLights = ["Directional Light DiffColor1", "Directional Light SpecColor1"];
+
+    /// <summary>
+    /// Switches the second directional light off on every light set (strength, the colour's W, to 0; its colour kept).
+    /// It casts no shadow and has no baked mask in Elden Ring, so it lights a room as brightly as open ground: the
+    /// light reference's 0.25 (half its sun) lit Firelink Shrine's halls, the Kiln and the Wolnir tomb 2 to 4 times as
+    /// brightly as DS3 (in game, 2026-12-23; with it off they are on DS3's). DS3's own second light is weak (0.1 beside
+    /// a sun of 0.8 to 3.8) and DS3 masks its lights with the baked light, which Elden Ring cannot draw. Elden Ring's
+    /// own maps leave it at 0 too (Stormveil's set 0), and light the open sky through the light volume, which knows
+    /// where a roof is: DS3's baked sky light (<see cref="MapBakedLight"/>, made brighter for it,
+    /// <see cref="MapBakedLight.AlphaPerDs3Sky"/>). Returns how many light sets had it on.
+    /// </summary>
+    public static int FillLightsOff(GPARAM.Group light)
+    {
+        var on = new HashSet<int>();
+        foreach (var name in FillLights)
+            if (light.Params.FirstOrDefault(x => x.Name1 == name) is { } p)
+                for (int i = 0; i < p.Values.Count; i++)
+                    if (p.Values[i] is Vector4 c && c.W != 0)
+                    {
+                        on.Add(p.ValueIDs[i]);
+                        p.Values[i] = c with { W = 0 };
+                    }
+        return on.Count;
     }
 
     /// <summary>Sets every value (each ID and time of day) of a param. Returns how many were set.</summary>

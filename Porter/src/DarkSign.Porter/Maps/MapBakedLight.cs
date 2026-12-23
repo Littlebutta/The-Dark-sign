@@ -207,8 +207,16 @@ public static class MapBakedLight
     /// Light volume alpha per unit of DS3 probe brightness at equal sun strength. Read off the one map whose light
     /// was judged right in play (Firelink Shrine on m45_00, "lighting on map 1 seems good", and no complaint since):
     /// its open sky 877 stands at alpha 56 beside a sun scaled by 0.75 (0.6 over DS3's 0.8): 56 / (877 * 0.75).
+    /// <para>Doubled on 2026-12-23 (0.085 to 0.17), when the second directional light went out
+    /// (<see cref="MapAtmosphere.FillLightsOff"/>): that light, the light reference's sky fill, lit every room as brightly
+    /// as open ground, and DS3's open ground got its sky light from it rather than from this volume. Measured in game
+    /// against DS3's shots of the same 17 bonfires (luma median, 4 headings each; DS3 shots by ds3tool, the port's by
+    /// ErRef, both at DS3's tone curve): fill on, mean |ln(port / DS3)| 0.47 both ways (the Kiln 3.7 times DS3's,
+    /// Firelink Shrine 2.4, the Wolnir tomb 2.0; Lothric Castle 0.5); fill off at 0.085, 0.47 but all one way (mean
+    /// ln -0.39: rooms on DS3's, open ground too dark, the High Wall's Knight's Rest 0.41); fill off at 0.17, 0.36.
+    /// Five times (0.425) lit the High Wall's open ground right but turned Firelink white.</para>
     /// </summary>
-    public const float AlphaPerDs3Sky = 0.085f;
+    public const float AlphaPerDs3Sky = 0.17f;
 
     /// <summary>The open-sky alpha is kept inside this range (alpha is a byte, and light above open sky needs room).</summary>
     public const float MinSkyAlpha = 2, MaxSkyAlpha = 200;
