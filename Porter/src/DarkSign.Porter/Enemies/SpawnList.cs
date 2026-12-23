@@ -90,6 +90,56 @@ public static class SpawnList
         return lines;
     }
 
+    /// <summary>
+    /// The list with a line for every fight leader of darksign_boss_spawns.tsv (<see cref="Maps.BossSpawns"/>) it
+    /// doesn't hold. The list has one line per DS3 character (model), the boss table one per fight: two bosses on one
+    /// model (Iudex and Champion Gundyr, c5110; the Gravetender's Greatwolf) left the second fight's leader out, so
+    /// wave survival, which picks DS3 bosses from this list by their fight, never brought Champion Gundyr (12-22 run).
+    /// The new lines take the leader's ThinkParam from the fight and the body from the model's line; people (c0000)
+    /// are left out (their look comes with their fight, which the list has no column for). Joined to the DS3 bosses,
+    /// sorted by name. <paramref name="added"/>: the names added.
+    /// </summary>
+    public static List<string> WithFightLeaders(IReadOnlyList<string> spawnLines, IEnumerable<string> bossSpawnLines, out List<string> added)
+    {
+        var lines = spawnLines.ToList();
+        added = [];
+        static bool Ds3Boss(string l) => l.StartsWith("DS3\t", StringComparison.Ordinal) && l.Split('\t') is { Length: >= 7 } p && p[4] == "1";
+        var have = new HashSet<(string, int)>();
+        var bodyOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in lines.Where(l => l.StartsWith("DS3\t", StringComparison.Ordinal)).Select(l => l.Split('\t')))
+            if (p.Length >= 7 && int.TryParse(p[2], out var npc))
+            {
+                have.Add((p[1].ToLowerInvariant(), npc));
+                bodyOf.TryAdd(p[1], p[6]);
+            }
+        var fresh = new List<string>();
+        foreach (var p in bossSpawnLines.Where(l => !l.StartsWith('#')).Select(l => l.Split('\t')))
+        {
+            // boss model, NpcParam, name, characters (model:NpcParam:ThinkParam:...; the leader first), steps
+            if (p.Length < 4 || !int.TryParse(p[1], out var npc) || Maps.BossKits.IsPerson(p[0]) || !bodyOf.TryGetValue(p[0], out var body))
+                continue;
+            var leader = p[3].Split(',')[0].Split(':');
+            if (leader.Length < 3 || !int.TryParse(leader[2], out var think) || !have.Add((p[0].ToLowerInvariant(), npc)))
+                continue;
+            fresh.Add(Line("DS3", p[0], npc, think, true, p[2], body == "ds3"));
+            added.Add(Clean(p[2]));
+        }
+        if (fresh.Count == 0)
+            return lines;
+        int first = lines.FindIndex(Ds3Boss), last = lines.FindLastIndex(Ds3Boss);
+        if (first < 0)
+        {
+            int after = lines.FindLastIndex(l => l.StartsWith("DS3\t", StringComparison.Ordinal));
+            lines.InsertRange(after < 0 ? lines.Count : after + 1, fresh);
+            return lines;
+        }
+        var block = lines.GetRange(first, last - first + 1).Concat(fresh)
+            .OrderBy(l => l.Split('\t')[5], StringComparer.OrdinalIgnoreCase).ToList();
+        lines.RemoveRange(first, last - first + 1);
+        lines.InsertRange(first, block);
+        return lines;
+    }
+
     public static void Write(PorterContext ctx, IEnumerable<string> chrMapLines, IEnumerable<EnemyPort.ErEnemy> erCatalog, ISet<string> ds3Bosses,
         ISet<string> portedModels, IEnumerable<string>? testLines = null)
     {
