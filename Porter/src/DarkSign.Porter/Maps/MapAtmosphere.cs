@@ -292,10 +292,12 @@ public static class MapAtmosphere
     /// must fall the way DS3's baked light expects.
     /// <para>Later rounds (flicker-ab6 and 11, 2026-11-26) overturned this: the flicker stayed with the host's own draw
     /// params and came from character meshes with two vertex buffers (PR #310). Set 0 still keeps the light
-    /// reference's values (<see cref="LightReference"/>), because that is the look Devin finds right; the sets DS3's
-    /// rooms name are added with DS3's sun and second light (<see cref="MapLightSets.Add"/>).</para>
+    /// reference's strengths and exposure (<see cref="LightReference"/>), because that is the look Devin finds right;
+    /// since 2026-12-23 its sun and second light have DS3's colours (<see cref="Ds3LightColours"/>: the goal is DS3's
+    /// look, and the reference's colours put a cyan cast on every map). The sets DS3's rooms name are added with DS3's
+    /// sun and second light (<see cref="MapLightSets.Add"/>).</para>
     /// </summary>
-    public const string Lights = "the light reference's (m45_01) light-set values and exposure, DS3's sun direction";
+    public const string Lights = "the light reference's (m45_01) light strengths and exposure, DS3's sun direction and light colours";
 
     /// <summary>
     /// The Elden Ring draw params every slot takes its light and exposure from (2026-11-27, Devin: "Map 2 looks better
@@ -424,6 +426,8 @@ public static class MapAtmosphere
         var ds3Light = Group(ds3, "LightSet");
         var sunAngle = Value<Vector2>(ds3Light, "Directional Light Angle0");
         var light = Group(gparam, "LightSet");
+        if (light is not null && ds3Light is not null && Ds3LightColours(light, ds3Light) is { Count: > 0 } coloured)
+            changes.Add("light colours of set 0 from DS3's set 0 (strengths kept): " + string.Join("; ", coloured));
         if (light is not null && ds3Light is not null)
         {
             // Set 0: only the sun's direction comes from DS3; its other values are the light reference's (see Lights).
@@ -433,7 +437,7 @@ public static class MapAtmosphere
             changes.Add(sunAngle is { } sa && turned is { } ta
                 ? string.Create(inv, $"sun direction {sa.X:F2},{sa.Y:F2} from DS3 light set 0")
                   + (sunTurnDegrees != 0 ? string.Create(inv, $", turned {sunTurnDegrees:0.#} degrees with the map to {ta.X:F2},{ta.Y:F2} (sun yaw {ta.Y * 180 / MathF.PI:0} degrees, {SunHeight(ta):0} above the horizon)") : "")
-                  + "; the light colours, strengths and occlusion weights are the light reference's"
+                  + "; the light strengths and occlusion weights are the light reference's"
                 : "light set: DS3 has no sun direction; the host's kept");
             var hostOwned = MapLightSets.Ids(light);
             // After set 0 is done: the other sets start from it.
@@ -650,6 +654,44 @@ public static class MapAtmosphere
             return null;
         int i = Math.Max(0, p.ValueIDs.IndexOf(0));
         return p.Values[i] is T t ? t : null;
+    }
+
+    /// <summary>
+    /// The lights whose colour set 0 takes from DS3's set 0 (<see cref="Ds3LightColours"/>): the sun and the second
+    /// directional light, diffuse and specular.
+    /// </summary>
+    public static readonly string[] Ds3ColouredLights = MapLightSets.SetLights;
+
+    /// <summary>
+    /// Gives set 0's sun and second light DS3's colours, keeping their strengths (W, the light reference's on the one
+    /// light scale, <see cref="MapLightScale"/>). Up to now set 0 kept the light reference's colours too (see
+    /// <see cref="Lights"/>), Caelid colosseum's: a green-white sun (0.90 0.95 0.89) and a blue fill (0.79 0.91 0.94)
+    /// on every map, where DS3's High Wall has a warm sun (1 0.95 0.87) and a grey-blue fill (0.70 0.78 0.87). Against
+    /// DS3's own shots of the same places (Work\loop\ds3ref, 2026-12-23) the port's sunlit ground had a cyan cast: red
+    /// over green 0.83 where DS3 has 0.92, blue over green 0.96 against 0.92; DS3's sun over the reference's moves red
+    /// over green by 1.12 and blue over green by 0.97, which is that gap. The other sets start from set 0
+    /// (<see cref="MapLightSets.Add"/>: an outdoor variant is set 0 tinted by DS3's change from set 0), so they take
+    /// DS3's colours with it. Returns a note per light changed.
+    /// </summary>
+    public static List<string> Ds3LightColours(GPARAM.Group light, GPARAM.Group ds3Light)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        var notes = new List<string>();
+        foreach (var name in Ds3ColouredLights)
+        {
+            if (Value<Vector4>(ds3Light, name) is not { } c || light.Params.FirstOrDefault(x => x.Name1 == name) is not { } p)
+                continue;
+            Vector4? before = null;
+            for (int i = 0; i < p.Values.Count; i++)
+                if (p.ValueIDs[i] == 0 && p.Values[i] is Vector4 old)
+                {
+                    before ??= old;
+                    p.Values[i] = new Vector4(c.X, c.Y, c.Z, old.W);
+                }
+            if (before is { } b)
+                notes.Add(string.Create(inv, $"{name.Replace("Directional Light ", "")} {b.X:F2} {b.Y:F2} {b.Z:F2} -> {c.X:F2} {c.Y:F2} {c.Z:F2}"));
+        }
+        return notes;
     }
 
     /// <summary>Sets every value (each ID and time of day) of a param. Returns how many were set.</summary>
