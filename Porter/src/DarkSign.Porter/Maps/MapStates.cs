@@ -338,7 +338,7 @@ public static class MapStates
         var (first, last) = StateFlags(info);
         if (ceremony != 0)
             return Make(3, 0, (sbyte)0, inIt ? On : Off, FlagType, StateFlag(info, ceremony));
-        return inIt ? Make(3, 1, (sbyte)0, Off, FlagType, first, last)                    // every state flag off
+        return inIt ? RunEvents.IfAllFlagsOff(0, first, last)                              // every state flag off
                     : Make(3, 10, (sbyte)0, FlagType, first, last, (sbyte)Greater, 0);   // any of them on
     }
 
@@ -499,7 +499,7 @@ public static class MapStates
         var (first, last) = StateFlags(info);
         if (ceremony != 0)
             return Make(3, 0, group, desired ? On : Off, FlagType, StateFlag(info, ceremony));
-        return desired ? Make(3, 1, group, Off, FlagType, first, last)
+        return desired ? RunEvents.IfAllFlagsOff(group, first, last)
                        : Make(3, 10, group, FlagType, first, last, (sbyte)Greater, 0);
     }
 }

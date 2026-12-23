@@ -87,6 +87,12 @@ public static partial class MapPortChecks
             "after 5 waves here every player's game asks for the next room (network flag), keeping the count");
         Expect(flowIns.Count(i => i is { Bank: 2004, ID: 8 } && BitConverter.ToUInt32(i.ArgData, 0) == a.Roster!.Group) == WaveRosters.SoftSteps.Length + WaveRosters.HardSteps.Length,
             "each toughness step is given to the roster group");
+        // Normal runs when none of the difficulty flags is on: 3[01] with Logical Operation Type All OFF (1). With 0
+        // (All ON) the Normal block was skipped, no slot came on, and the empty "all dead" group ended each wave at once.
+        int normal = flowIns.FindIndex(i => i is { Bank: 3, ID: 1 } && U(i, 4) == WaveRosters.EasyFlag && U(i, 8) == WaveRosters.NightmareFlag);
+        Expect(normal > 0 && flowIns[normal].ArgData[1] == RunEvents.AllOff && flowIns[normal + 1] is { Bank: 1000, ID: 1 }
+               && flowIns.Skip(normal + 2).Take(flowIns[normal + 1].ArgData[0]).Any(i => i is { Bank: 4, ID: 0 }),
+            "the Normal block runs while every difficulty flag is off (All OFF) and holds the slots' death checks");
         var ctor = common.Events.Single(e => e.ID == 0).Instructions;
         Expect(new[] { WaveRosters.ErWarpEventId(2), WaveRosters.ErArriveEventId(2), WaveRosters.ErFlowEventId(2) }
                .All(id => ctor.Count(i => i.Bank == 2000 && i.ID == 0 && U(i, 4) == id) == 1), "each started once");

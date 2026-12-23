@@ -54,6 +54,15 @@ public static class RunEvents
     // Instruction(int, int, uint layerMask, params object[]) overload would otherwise take a leading byte argument
     // as the layer mask and drop it from the arguments.
     public static EMEVD.Instruction Make(int bank, int id, params object[] args) => new(bank, id, args);
+
+    /// <summary>IF Batch Event Flags (3[01]) holding while every flag of <paramref name="first"/>..<paramref name="last"/> is off.</summary>
+    /// <remarks>Its second argument is not a flag state but a Logical Operation Type (DarkScript3's er-common.emedf.json:
+    /// 0 All ON, 1 All OFF, 2 Not All OFF, 3 Not All ON). Writing the usual Off (0) there asks for every flag ON, which is
+    /// how the co-op waves skipped their Normal block and every wave "ended" as it began (in game 2026-12-22).</remarks>
+    public static EMEVD.Instruction IfAllFlagsOff(sbyte group, uint first, uint last) => Make(3, 1, group, AllOff, EventFlagType, first, last);
+
+    /// <summary>3[01]'s Logical Operation Type for "every flag off".</summary>
+    public const byte AllOff = 1;
     private static EMEVD.Instruction WaitForFlag(uint flag) => Make(1003, 0, On, EventFlagType, flag);
     private static EMEVD.Instruction SetFlag(uint flag, byte state) => Make(2003, 66, EventFlagType, flag, state);
     // The last argument is the area-name popup's message ID: 0 (er-common.emedf's default, and what vanilla warps pass)

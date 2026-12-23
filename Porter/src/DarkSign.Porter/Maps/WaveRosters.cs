@@ -483,7 +483,7 @@ public static class WaveRosters
                 throw new InvalidOperationException($"wave rosters: {d}'s block has {block.Count} lines, more than one skip covers");
             if (d == Difficulty.Normal)
             {
-                ins.Add(Make(3, 1, NoneSet, Off, FlagType, EasyFlag, NightmareFlag));          // IF the three flags all off
+                ins.Add(RunEvents.IfAllFlagsOff(NoneSet, EasyFlag, NightmareFlag));            // IF the three flags all off
                 ins.Add(Make(1000, 1, (byte)block.Count, Off, NoneSet));
             }
             else

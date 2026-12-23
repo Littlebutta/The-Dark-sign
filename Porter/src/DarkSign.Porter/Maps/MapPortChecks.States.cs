@@ -191,7 +191,8 @@ public static partial class MapPortChecks
                && watch10.Instructions.Count(i => i.Bank == 2004 && i.ArgData[4] == 1) == 2,
             "the watch event waits to leave ceremony 10, then to come into it, then turns on the later state's parts and restarts");
         var watch0 = script.Events.Single(e => e.ID == MapStates.WatchEventId(info, 0));
-        Expect(watch0.Instructions[0].Bank == 3 && watch0.Instructions[0].ID == 10 && watch0.Instructions[1].ID == 1, "ceremony 0 is 'any state flag on' / 'all off'");
+        Expect(watch0.Instructions[0].Bank == 3 && watch0.Instructions[0].ID == 10 && watch0.Instructions[1].ID == 1 && watch0.Instructions[1].ArgData[1] == RunEvents.AllOff,
+            "ceremony 0 is 'any state flag on' / 'all off' (3[01]'s Logical Operation Type 1, All OFF)");
         foreach (var e in script.Events)
             foreach (var i in e.Instructions)
                 Expect(StateErDefs().Get(i.Bank, i.ID) is { } d && d.Length == i.ArgData.Length || i.Bank == 2000,
@@ -255,7 +256,7 @@ public static partial class MapPortChecks
             "IF Map Ceremony State m40 10 (group -9) reads the state flag in the same group");
         var is0 = MapStates.Convert(defs.Get(3, 28)!, new EMEVD.Instruction(3, 28, new byte[] {1, 1, 40, 0, 0, 0, 0, 0}), new HashSet<long>(), null, HasSlot);
         var not0 = MapStates.Convert(defs.Get(3, 28)!, new EMEVD.Instruction(3, 28, new byte[] {1, 0, 40, 0, 0, 0, 0, 0}), new HashSet<long>(), null, HasSlot);
-        Expect(is0 is { Bank: 3, ID: 1 } && is0.ArgData[1] == 0 && not0 is { Bank: 3, ID: 10 }, "ceremony 0 is every state flag off; 'not ceremony 0' counts them");
+        Expect(is0 is { Bank: 3, ID: 1 } && is0.ArgData[1] == RunEvents.AllOff && not0 is { Bank: 3, ID: 10 }, "ceremony 0 is every state flag off (All OFF); 'not ceremony 0' counts them");
         Expect(MapStates.Convert(defs.Get(3, 28)!, new EMEVD.Instruction(3, 28, new byte[] {1, 1, 32, 0, 10, 0, 0, 0}), new HashSet<long>(), null, HasSlot) is null
                && MapStates.Convert(defs.Get(3, 28)!, new EMEVD.Instruction(3, 28, new byte[] {1, 1, 40, 0, 20, 0, 0, 0}), new HashSet<long>(), null, HasSlot) is null,
             "a map without a slot, or a ceremony no script sets, has no flag");
