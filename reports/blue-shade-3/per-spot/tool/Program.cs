@@ -25,6 +25,21 @@ static class P
         if (a[0] == "probes") { Probes(ds3, a[1], int.Parse(a[2]), a.Length > 3 ? float.Parse(a[3], Inv) : 4f); return 0; }
         if (a[0] == "envspot") { EnvSpot(a[1], a[2], new Vector3(float.Parse(a[3], Inv), float.Parse(a[4], Inv), float.Parse(a[5], Inv)), a.Length > 6 ? a[6] : "00", a.Length > 7 ? a[7] : null); return 0; }
         if (a[0] == "blackcubes") { BlackCubes(a[1], a[2]); return 0; }
+        if (a[0] == "volfix") { foreach (var f in a.Skip(3)) VolFix(f, Path.Combine(a[2], Path.GetFileName(f)), a[1]); return 0; }
+        if (a[0] == "nosfx") { // nosfx <msb.dcx> <out>: the layout without its SFX regions (placed effects)
+            var raw = File.ReadAllBytes(a[1]); var (inner, comp) = GameArchives.SplitCompression(raw);
+            var m = MSBE.Read(inner); int n = m.Regions.SFX.Count; m.Regions.SFX.Clear(); var w = m.Write();
+            File.WriteAllBytes(a[2], comp is null ? w : DcxPack.Compress(w, comp)); Console.WriteLine($"{Path.GetFileName(a[1])}: {n} SFX regions removed, {raw.Length} -> {new FileInfo(a[2]).Length} bytes"); return 0; }
+        if (a[0] == "sfxnear") { // sfxnear <msb.dcx> x y z r: SFX regions near a point
+            var m = MSBE.Read(File.ReadAllBytes(a[1])); var at = new Vector3(float.Parse(a[2], Inv), float.Parse(a[3], Inv), float.Parse(a[4], Inv)); float r = float.Parse(a[5], Inv);
+            var near = m.Regions.SFX.Select(x => (x, d: Vector3.Distance(x.Position, at))).Where(x => x.d <= r).OrderBy(x => x.d).ToList();
+            Console.WriteLine($"{m.Regions.SFX.Count} SFX regions, {near.Count} within {r} m: " + string.Join(" ", near.GroupBy(x => x.x.EffectID).OrderByDescending(g => g.Count()).Select(g => $"{g.Key}x{g.Count()}({g.Min(y => y.d):0}m)"))); return 0; }
+        if (a[0] == "alphas") { // alphas <envmap binder>...: per W volume, texels at alpha 0, 1, 2+
+            foreach (var f in a.Skip(1)) { var b = BND4.Read(File.ReadAllBytes(f)); var line = new List<string>();
+                foreach (var bf in b.Files) { var fb = DCX.Is(bf.Bytes) ? DCX.Decompress(bf.Bytes) : bf.Bytes; if (!TPF.Is(fb)) continue;
+                    foreach (var t in TPF.Read(fb).Textures) if (t.Name.Contains("GIIV") && t.Name.EndsWith("_W") && MapLightDiag.DecodeVolume(t.Bytes) is { } v)
+                        line.Add($"{t.Name[t.Name.IndexOf("GIIV")..]} a0 {v.Px.Count(c => c.a == 0)} a1 {v.Px.Count(c => c.a == 1)} of {v.Px.Length}"); }
+                Console.WriteLine($"{Path.GetFileName(f)}: " + string.Join("; ", line)); } return 0; }
         Console.WriteLine("modes: probes, envspot, blackcubes"); return 1;
     }
 
@@ -122,6 +137,74 @@ static class P
         }
     }
     static readonly Dictionary<string, byte> _alpha = new();
+
+    // volfix zerohost|floor<N> <out dir> <in envmap tpfbnd.dcx>...
+    //   zerohost: the host's catch-all volume GIIV0000, W texture: every texel alpha 0 (colour neutral 128; no size, no light).
+    //   floor1:   every other volume's W texture (the port's rooms and map-wide 900): alpha-0 texels get alpha 1, colour
+    //             kept, re-encoded with the porter's BC7 encoder (LightVolumeMath.EncodeBc7Volume); checked by decoding.
+    static readonly Dictionary<string, byte[]> _fixCache = new();
+    static void VolFix(string input, string output, string mode)
+    {
+        var raw = File.ReadAllBytes(input);
+        var (inner, comp) = GameArchives.SplitCompression(raw);
+        var bnd = BND4.Read(inner);
+        var notes = new List<string>();
+        foreach (var f in bnd.Files)
+        {
+            var (fb, fc) = DCX.Is(f.Bytes) ? GameArchives.SplitCompression(f.Bytes) : (f.Bytes, null);
+            if (!TPF.Is(fb)) continue;
+            var tpf = TPF.Read(fb);
+            bool changed = false;
+            foreach (var t in tpf.Textures)
+            {
+                int at = t.Name.IndexOf("GIIV", StringComparison.OrdinalIgnoreCase);
+                if (at < 0 || !t.Name.EndsWith("_W", StringComparison.OrdinalIgnoreCase)) continue;
+                bool host = t.Name.Substring(at, 8).Equals("GIIV0000", StringComparison.OrdinalIgnoreCase);
+                if (host != (mode == "zerohost")) continue;
+                var (offset, dxgi) = MapEnvironment.Layout(t.Bytes);
+                if (offset < 0) continue;
+                if (mode == "zerohost")
+                {
+                    var px = new byte[64];
+                    for (int i = 0; i < 16; i++) { px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = 128; px[i * 4 + 3] = 0; }
+                    var block = LightVolumeMath.EncodeBc7Volume(px, 4, 4, 1);
+                    for (int i = offset; i + 16 <= t.Bytes.Length; i += 16) block.CopyTo(t.Bytes, i);
+                    changed = true; notes.Add($"{t.Name}: alpha 0");
+                    continue;
+                }
+                int floorAlpha = int.Parse(mode.Substring(5));
+                var key = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(t.Bytes));
+                if (!_fixCache.TryGetValue(key, out var fixedBytes))
+                {
+                    var v = MapLightDiag.DecodeVolume(t.Bytes);
+                    if (v is null) { notes.Add($"{t.Name}: not BC7"); continue; }
+                    var vol = v.Value;
+                    var rgba = new byte[vol.W * vol.H * vol.D * 4];
+                    int zeros = 0;
+                    for (int i = 0; i < vol.Px.Length; i++)
+                    {
+                        var c = vol.Px[i];
+                        rgba[i * 4] = c.r; rgba[i * 4 + 1] = c.g; rgba[i * 4 + 2] = c.b; rgba[i * 4 + 3] = c.a;
+                        if (c.a == 0) { rgba[i * 4 + 3] = (byte)floorAlpha; zeros++; }
+                    }
+                    if (zeros == 0) { _fixCache[key] = null; notes.Add($"{t.Name}: no alpha-0 texels"); continue; }
+                    var bc7 = LightVolumeMath.EncodeBc7Volume(rgba, vol.W, vol.H, vol.D);
+                    fixedBytes = MapBakedLight.VolumeDds(t.Bytes, vol.W, vol.H, vol.D, bc7);
+                    var check = MapLightDiag.DecodeVolume(fixedBytes)!.Value;
+                    int still = check.Px.Count(c => c.a == 0);
+                    _fixCache[key] = fixedBytes;
+                    notes.Add($"{t.Name} {vol.W}x{vol.H}x{vol.D}: {zeros} of {vol.Px.Length} texels alpha 0 -> {floorAlpha}; after encoding {still} still 0");
+                }
+                else notes.Add($"{t.Name}: same as an earlier one");
+                if (fixedBytes is null) continue;
+                t.Bytes = fixedBytes; changed = true;
+            }
+            if (changed) { var w = tpf.Write(); f.Bytes = fc is null ? w : DcxPack.Compress(w, fc); }
+        }
+        var outBytes = bnd.Write();
+        File.WriteAllBytes(output, comp is null ? outBytes : DcxPack.Compress(outBytes, comp));
+        Console.WriteLine($"{Path.GetFileName(input)}: " + string.Join("; ", notes));
+    }
 
     // blackcubes <in envmap tpfbnd.dcx> <out>: every reflection cube (GILM, BC6H) in the binder made black; volumes kept.
     static void BlackCubes(string input, string output)
