@@ -658,6 +658,17 @@ public static class MapEvents
         }
         File.WriteAllLines(ctx.ModPath(BossKits.FileName), lines);
         File.WriteAllLines(ctx.ModPath(BossSpawns.FileName), spawnLines);
+        // Every fight's leader in the F1 spawn list, which wave survival picks its bosses from (two bosses on one model).
+        var listPath = ctx.ModPath(Enemies.SpawnList.FileName);
+        if (File.Exists(listPath))
+        {
+            var withLeaders = Enemies.SpawnList.WithFightLeaders(File.ReadAllLines(listPath), spawnLines, out var leaders);
+            if (leaders.Count > 0)
+            {
+                File.WriteAllLines(listPath, withLeaders);
+                spawnNotes.Add($"spawn list: {leaders.Count} fight leader(s) on a model the list already had, added: {string.Join(", ", leaders)}");
+            }
+        }
         var kitNotes = _kitNotes.Count > 0 ? "\n    " + string.Join("\n    ", _kitNotes) : "";
         var standalone = $"; standalone boss spawns: {Math.Max(0, spawnLines.Count - 1)} bosses ({BossSpawns.FileName})"
             + (spawnNotes.Count > 0 ? "\n    " + string.Join("\n    ", spawnNotes) : "");

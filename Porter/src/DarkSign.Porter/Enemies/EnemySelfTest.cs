@@ -412,6 +412,25 @@ public static class EnemySelfTest
         Check("spawn list: a DS3 character left on Elden Ring's own c7000 is marked as an Elden Ring body",
             hawkSpawn.Count == 2 && hawkSpawn[1] == "DS3\tc7000\t70930000\t70001000\t0\tTree Woman\ter");
 
+        // Two fights on one model (Iudex and Champion Gundyr): the list's one line per character gets the second
+        // fight's leader from the boss table, among the DS3 bosses by name; people and known rows are left alone.
+        var listed = new List<string> { SpawnList.Header, SpawnList.Line("DS3", "c7001", 70010000, 70019000, false, "Hollow", true),
+            SpawnList.Line("DS3", "c7112", 71120000, 71129000, true, "Corrupted Gundyr", true),
+            SpawnList.Line("DS3", "c7135", 71350000, 71359000, true, "Gravetender's Greatwolf", true),
+            SpawnList.Line("ER", "c4180", 41800000, 41800000, true, "Margit", false) };
+        string[] table = ["# boss model\tNpcParam\tname\tcharacters\tsteps",
+            "c7112\t71120000\tCorrupted Gundyr\tc7112:71120000:71129000:0:0:0:0\tstart>b:0:0:1",
+            "c7112\t71120001\tChampion Gundyr\tc7112:71120001:71129000:0:0:0:0\tstart>b:0:0:2",
+            "c7135\t71350001\tGravetender's Greatwolf\tc7135:71350001:71359001:0:0:0:0\tstart>b:0:0:3",
+            "c0000\t523000000\tA Knight\tc0000:523000000:523000000:0:0:0:0:5000\tstart>b:0:0:4",
+            "c9999\t99990000\tUnknown Model\tc9999:99990000:99990000:0:0:0:0\tstart>b:0:0:5"];
+        var leaders = SpawnList.WithFightLeaders(listed, table, out var addedLeaders);
+        Check($"spawn list: fight leaders on a listed model are added among the DS3 bosses ({string.Join(" | ", leaders.Skip(1).Select(l => l.Split('\t')[5]))})",
+            addedLeaders.SequenceEqual(["Champion Gundyr", "Gravetender's Greatwolf"])
+            && leaders.Skip(1).Select(l => l.Split('\t')[5]).SequenceEqual(["Hollow", "Champion Gundyr", "Corrupted Gundyr", "Gravetender's Greatwolf", "Gravetender's Greatwolf", "Margit"])
+            && leaders.Contains("DS3\tc7112\t71120001\t71129000\t1\tChampion Gundyr\tds3") && leaders.Contains("DS3\tc7135\t71350001\t71359001\t1\tGravetender's Greatwolf\tds3")
+            && SpawnList.WithFightLeaders(leaders, table, out var leadersAgain).SequenceEqual(leaders) && leadersAgain.Count == 0);
+
         // Files the game stores uncompressed (behaviour scripts) are read as they are; compressed ones are unpacked.
         var plainScript = "\u001bLuaS plain behaviour script"u8.ToArray();
         var (plainBytes, plainCompression) = GameArchives.SplitCompression(plainScript);
