@@ -235,6 +235,14 @@ public static partial class MapPortChecks
         var cube = new TPF.Texture("c_GILM0000_00_rem", 115, 0, MapEnvironment.TestDds(MapEnvironment.DxgiBc6hUf16, MapEnvironment.Bc6hBlock(0.05f)), TPF.TPFPlatform.PC);
         MapEnvironment.NeutraliseCube(cube, 0.5f);
         Expect(Math.Abs(MapEnvironment.DecodeGrey(cube.Bytes) - 0.025f) < 0.002f, "reflection cube 0.05 x 0.5");
+
+        // A slot outside the colosseums' area 45 gets the binders in its own area folder (the Kiln's slot read none
+        // from map/m45/m38_15_00_00/ before 2026-12-23).
+        var host = MapId.Parse("m45_00_00_00");
+        var kilnPath = MapEnvironment.SlotPath("/map/m45/m45_00_00_00/m45_00_00_00_envmap_03_high_00.tpfbnd.dcx", host, MapId.Parse("m38_15_00_00"));
+        Expect(kilnPath == "/map/m38/m38_15_00_00/m38_15_00_00_envmap_03_high_00.tpfbnd.dcx", $"environment binder of an m38 slot: {kilnPath}");
+        var wallPath = MapEnvironment.SlotPath("/map/m45/m45_00_00_00/m45_00_00_00_envmap_00_low_00.tpfbnd.dcx", host, MapId.Parse("m45_01_00_00"));
+        Expect(wallPath == "/map/m45/m45_01_00_00/m45_01_00_00_envmap_00_low_00.tpfbnd.dcx", $"environment binder of an m45 slot: {wallPath}");
     }
 
     /// <summary>

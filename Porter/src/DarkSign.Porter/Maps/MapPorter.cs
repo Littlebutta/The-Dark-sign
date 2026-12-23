@@ -684,6 +684,16 @@ public static class MapPorter
             if (Directory.Exists(folder))
                 foreach (var file in Directory.GetFiles(folder))
                     Delete(file);
+            // Environment map binders written to the host colosseum's area folder (map/m45/<slot>/) by builds before
+            // 2026-12-23 (MapEnvironment.SlotPath), which Elden Ring never read.
+            var stray = Local($"/map/m45/{id}/x")[..^2];
+            if (id.AreaFolder != "m45" && Directory.Exists(stray))
+            {
+                foreach (var file in Directory.GetFiles(stray))
+                    Delete(file);
+                try { Directory.Delete(stray); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
         }
         foreach (var area in ids.Select(i => i.AreaFolder).Distinct())
             for (int n = 0; n < 10; n++)
