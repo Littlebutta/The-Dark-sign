@@ -19,6 +19,34 @@ namespace DarkSign.Porter.Maps;
 /// </summary>
 public static class MapDiag
 {
+    /// <summary>
+    /// "map-diag ground &lt;ds3|er&gt; &lt;map&gt; x,y,z ...": where a character put down at each point stands (MapGround.Floor,
+    /// as the wave rosters are placed), and how long the map's collision took to read.
+    /// </summary>
+    private static int Ground(PorterContext ctx, IReadOnlyList<string> args)
+    {
+        if (args.Count < 2)
+        {
+            Console.Error.WriteLine("usage: map-diag ground <ds3|er> <map> [x,y,z ...]");
+            return 2;
+        }
+        bool er = args[0].Equals("er", StringComparison.OrdinalIgnoreCase);
+        var map = MapId.Parse(args[1]);
+        using var archives = ctx.OpenArchives(er ? PorterGame.EldenRing : PorterGame.DarkSouls3);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var ground = er ? MapGround.LoadEr(archives, map, MSBE.Read(archives.Read(MapPorter.MsbPath(map))))
+            : MapGround.LoadDs3(archives, map, MSB3.Read(archives.Read(MapPorter.MsbPath(map))));
+        Console.WriteLine($"{map}: collision read in {clock.Elapsed.TotalSeconds:0.0} s: "
+                          + string.Join(", ", ground.Surfaces.Select(s => $"{s.Key} {s.Value.Count} surfaces, {s.Value.Sum(x => x.Triangles.Count)} triangles")));
+        foreach (var text in args.Skip(2))
+        {
+            var v = text.Split(',').Select(s => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            var p = new System.Numerics.Vector3(v[0], v[1], v[2]);
+            Console.WriteLine(FormattableString.Invariant($"  {text}: floor {(ground.Floor(p) is { } y ? $"{y:0.00}" : "NONE")}"));
+        }
+        return 0;
+    }
+
     public static int Run(PorterContext ctx, IReadOnlyList<string> args)
     {
         if (args.Count > 0 && args[0].Equals("gparam", StringComparison.OrdinalIgnoreCase))
@@ -29,6 +57,8 @@ public static class MapDiag
             return MapLightDiag.Run(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("collision", StringComparison.OrdinalIgnoreCase))
             return MapCollisionDiag.Run(ctx, args.Skip(1).ToList());
+        if (args.Count > 0 && args[0].Equals("ground", StringComparison.OrdinalIgnoreCase))
+            return Ground(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("stand-ins", StringComparison.OrdinalIgnoreCase))
             return MapStandInsDiag.Run(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("streaks", StringComparison.OrdinalIgnoreCase))

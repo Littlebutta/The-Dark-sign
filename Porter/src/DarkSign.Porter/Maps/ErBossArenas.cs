@@ -321,7 +321,8 @@ public static class ErBossArenas
     /// to make sure we dont have things like dark eater midir spawning in a smaller room"). Returns the arenas with
     /// their rosters.
     /// </summary>
-    public static List<Arena> PlaceRosters(MSBE msb, MapId map, IReadOnlyList<Arena> arenas, ErNpc waves, WaveRosters.MixPool? pool, List<string> notes)
+    public static List<Arena> PlaceRosters(MSBE msb, MapId map, IReadOnlyList<Arena> arenas, ErNpc waves, WaveRosters.MixPool? pool, List<string> notes,
+        Func<Vector3, float?>? floor = null)
     {
         uint entityBase = EntityBase(map);
         var bossIds = arenas.SelectMany(a => Members(msb, a.Boss)).Select(e => e.EntityID).Where(id => id > 0).Concat(arenas.Select(a => a.Boss)).ToHashSet();
@@ -344,7 +345,7 @@ public static class ErBossArenas
             var bosses = new List<MSBE.Part.Enemy> { boss };
             bosses.AddRange(WaveRosters.FittingBosses(pool?.Bosses ?? [], a.Radius, boss.ModelName, a.Name, WaveRosters.Bosses - 1));
             var rosterNotes = new List<string>();
-            var roster = WaveRosters.Place(msb, entityBase, boss, boss.Position, a.Point, a.Radius, kinds, bosses, graces, taken, ref rosterNumber, rosterNotes);
+            var roster = WaveRosters.Place(msb, entityBase, boss, boss.Position, a.Point, a.Radius, kinds, bosses, graces, taken, ref rosterNumber, rosterNotes, floor);
             notes.AddRange(rosterNotes.Select(n => $"{map}: {n}"));
             result.Add(a with { Roster = roster });
         }
@@ -572,7 +573,15 @@ public static class ErBossArenas
             if (mine.Any(a => a.WaveIndex >= 0))
             {
                 var msb = MSBE.Read(DCX.Decompress(File.ReadAllBytes(modMsb)));
-                var withRosters = PlaceRosters(msb, map, mine.Where(a => a.WaveIndex >= 0).ToList(), waves, pool, notes);
+                // The room's own floor (Elden Ring's collision of the map), so no copy stands over a drop (WaveRosters.Stand).
+                MapGround? ground = null;
+                try { ground = MapGround.LoadEr(er, map, msb); }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    notes.Add($"{map}: the map's collision didn't read ({ex.Message}); its rosters are not checked for floor");
+                }
+                var withRosters = PlaceRosters(msb, map, mine.Where(a => a.WaveIndex >= 0).ToList(), waves, pool, notes,
+                    ground is { Known: true } g ? p => g.Floor(p) : null);
                 foreach (var a in withRosters)
                     arenas[a.Index] = a;
                 groups.AddRange(withRosters.Where(a => a.Roster is not null).Select(a => a.Roster!.Group));

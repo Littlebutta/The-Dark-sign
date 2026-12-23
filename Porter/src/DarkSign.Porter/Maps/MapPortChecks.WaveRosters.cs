@@ -220,6 +220,27 @@ public static partial class MapPortChecks
         var r2 = WaveRosters.Place(msb, ErId, boss, boss.Position, new Vector3(0, 10, 20), 10, kinds, [], [], taken, ref n2, notes);
         Expect(r2 is not null && r2.Bosses.Count == 0 && r2.ReadyAt.Z > 4 && r2.ReadyAt.Z < 9 && r2.Regular.Intersect(r.Regular).Count() == 0,
             $"a second arena: fresh numbers, no bosses, circle toward the arrival ({r2?.ReadyAt})");
+
+        // The map's floor: a 6 m wide walkway through the spot (a ledge 5 m up past z 8, a drop everywhere else). Every
+        // copy stands on the walkway, half a metre up, none on the ledge or over the drop (Vordt's ring left 6 of 19
+        // over a drop, and they fell at every wave, in game 2026-12-22).
+        var (fm, _, _, fboss) = RosterMap();
+        var fspot = fboss.Position;
+        float? Walkway(Vector3 p) => MathF.Abs(p.X - fspot.X) >= 3 ? null : p.Z - fspot.Z > 8 ? fspot.Y + 5 : fspot.Y + 0.2f;
+        var ftaken = new HashSet<uint>(fm.Parts.GetEntries().Select(p => p.EntityID).Where(e => e > 0));
+        int n3 = 0;
+        var fnotes = new List<string>();
+        var r3 = WaveRosters.Place(fm, ErId, fboss, fspot, new Vector3(0, 10, 20), 30, kinds, [fboss], [], ftaken, ref n3, fnotes, Walkway);
+        var fcopies = fm.Parts.Enemies.Where(c => r3 is not null && (r3.Regular.Contains(c.EntityID) || r3.Bosses.Contains(c.EntityID))).ToList();
+        Expect(fcopies.Count == 19 && fcopies.All(c => MathF.Abs(c.Position.X - fspot.X) < 3 && MathF.Abs(c.Position.Y - (fspot.Y + 0.7f)) < 0.01f),
+            $"on a walkway every copy stands on its floor: {string.Join(" ", fcopies.Select(c => $"({c.Position.X:0.#},{c.Position.Y:0.#},{c.Position.Z:0.#})"))}");
+        Expect(fnotes.Any(n => n.Contains("moved in to the map's floor") && !n.Contains("on the boss's spot")), $"the note says so: {fnotes.LastOrDefault()}");
+        Expect(fcopies.All(a => fcopies.All(b => a == b || Vector2.Distance(new(a.Position.X, a.Position.Z), new(b.Position.X, b.Position.Z)) >= WaveRosters.MinApart - 0.01f)),
+            "no two copies on the same spot");
+        Expect(WaveRosters.Stand(fspot, 0, 10, null) is { } plain && MathF.Abs(plain.Z - fspot.Z - 10) < 0.01f && MathF.Abs(plain.Y - fspot.Y - 0.5f) < 0.01f,
+            "without a floor the ring stands as it is");
+        Expect(WaveRosters.Stand(fspot, MathF.PI / 2, 10, _ => null) is null, "nowhere to stand: null (the copy goes to the boss's spot)");
+        Expect(notes.Where(n => n.Contains("ordinary slots")).All(n => n.Contains("floor not checked")), "without a floor the note says it wasn't checked");
     }
 
     private static WaveRosters.Roster SampleRoster() =>

@@ -1406,7 +1406,18 @@ public static class MapPorter
                     e => _enemies?.Ds3Npc?[e.NPCParamID]?.Name, warpPoints, ds3CommonFunc, PieceModels(ds3, ds3Id));
                 var notes = new List<string>();
                 var ds3Npc = _enemies?.Ds3Npc;
-                var rosterSources = new WaveRosters.Sources(partNames, id => WaveRosters.HpOf(ds3Npc, id), id => EnemyPort.TeamOf(ds3Npc, id));
+                // The map's floor, read only once a roster is placed (maps without a boss arena don't pay for it).
+                var ground = new Lazy<MapGround?>(() =>
+                {
+                    try { return MapGround.LoadDs3(ds3, ds3Id, ds3Msb); }
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    {
+                        notes.Add($"wave rosters: the map's collision didn't read ({ex.Message}); the roster ring is not checked for floor");
+                        return null;
+                    }
+                });
+                var rosterSources = new WaveRosters.Sources(partNames, id => WaveRosters.HpOf(ds3Npc, id), id => EnemyPort.TeamOf(ds3Npc, id),
+                    p => ground.Value is { Known: true } g ? g.Floor(p) : p.Y - 0.5f);
                 var arenas = BossArenas.Place(layout.Msb, ds3Msb, fights, slot, notes, rosterSources);
                 _arenas.RemoveAll(a => a.Er == erId);
                 _arenas.AddRange(arenas);

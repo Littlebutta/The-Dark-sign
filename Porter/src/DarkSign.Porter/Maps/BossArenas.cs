@@ -1213,7 +1213,8 @@ public static class BossArenas
             if (wavePoint > 0 && rosters is not null && bossPart is not null)
             {
                 var own = bossParts.Where(b => b.EntityID == bossPart.EntityID).Concat(bossParts.Where(b => b.EntityID != bossPart.EntityID)).ToList();
-                roster = WaveRosters.Place(msb, er, bossPart, bossPart.Position, f.Point, f.Radius, kinds, own, bonfires, taken, ref rosterNumber, notes);
+                roster = WaveRosters.Place(msb, er, bossPart, bossPart.Position, f.Point, f.Radius, kinds, own, bonfires, taken, ref rosterNumber, notes,
+                    rosters.Floor);
             }
             // Elden Ring's wave rooms mix in this map's kinds and this boss (in rooms at least as large as this arena).
             if (rosters is not null && bossPart is not null)
