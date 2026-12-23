@@ -291,8 +291,11 @@ public static class WaveRosters
         Vector3 At(float a, float r) => spot + new Vector3(MathF.Sin(a) * r, 0.5f, MathF.Cos(a) * r);
         if (floor is null)
             return At(angle, ring);
+        // Near the ring point first (toward the spot, turning a little), then anywhere around the spot.
+        var turns = StandTurns.Concat(Enumerable.Range(1, AroundSteps - 1).Select(i => 2 * MathF.PI * i / AroundSteps)).ToArray();
+        foreach (var wide in new[] { false, true })
         for (float r = ring; r >= MinStand - 0.01f; r -= StandStep)
-            foreach (var turn in StandTurns)
+            foreach (var turn in wide ? turns[StandTurns.Length..] : StandTurns)
             {
                 var p = At(angle + turn, r);
                 if (placed?.Any(q => Vector2.Distance(new(q.X, q.Z), new(p.X, p.Z)) < MinApart) == true)
@@ -307,6 +310,9 @@ public static class WaveRosters
     /// how far above or below the spot its floor may be (m): a step up or down, not a ledge or a lower floor.</summary>
     public const float MinStand = 2f, StandStep = 1f, StandRise = 2f, MinApart = 1.5f;
     private static readonly float[] StandTurns = [0f, 0.2f, -0.2f, 0.4f, -0.4f];
+
+    /// <summary>How many directions the wider search around the spot tries (every 15 degrees).</summary>
+    public const int AroundSteps = 24;
 
     /// <summary>As above, for a map whose entity base isn't <see cref="MapId.EntityBase"/> (Elden Ring's open world: <see cref="ErBossArenas.EntityBase"/>).</summary>
     public static Roster? Place(MSBE msb, uint entityBase, MSBE.Part.Enemy boss, Vector3 spot, Vector3 arrival, float arenaRadius,
@@ -387,6 +393,14 @@ public static class WaveRosters
         var kindNames = new List<string>();
         int moved = 0, onSpot = 0;
         var placed = new List<Vector3>();
+        // The boss stands on its spot, so a floor read that has none there can't see this room's floor (Elden Ring rooms
+        // on asset floors read before the assets were: every copy went on the boss's spot): place as if unread.
+        string? unseen = null;
+        if (floor is not null && floor(spot + new Vector3(0, 0.5f, 0)) is null)
+        {
+            floor = null;
+            unseen = ", floor not checked (the collision read has none under the boss)";
+        }
         // On the ring, or moved in to the floor nearest it (Stand); with no floor anywhere near, on the boss's own spot,
         // a metre or so apart (the boss stands there, so the floor does).
         Vector3 Spot(float angle, float r)
@@ -399,8 +413,12 @@ public static class WaveRosters
                 placed.Add(p);
                 return p;
             }
-            onSpot++;
-            return spot + new Vector3(MathF.Sin(angle), 0.5f, MathF.Cos(angle));
+            // Next to the boss, spread out (a sunflower spiral MinApart apart), never all on one point.
+            var n = ++onSpot;
+            float a = n * 2.39996f, d = MinApart * MathF.Sqrt(n);
+            var near = spot + new Vector3(MathF.Sin(a) * d, 0.5f, MathF.Cos(a) * d);
+            placed.Add(near);
+            return near;
         }
         for (int k = 0; k < Regular; k++)
         {
@@ -441,7 +459,7 @@ public static class WaveRosters
         notes.Add($"wave rosters: {name}: {regular.Count} ordinary slots ({distinct.Count} kinds: {string.Join(", ", distinct)}), "
                   + $"{bosses.Count} boss slots ({string.Join(", ", bossKinds.Take(Bosses).Select(b => $"{b.ModelName}/{b.NPCParamID}"))}), "
                   + $"group {group}, ring {ring:0.#} m, ready circle {ready} at {(grace is null ? "the arrival side" : "the bonfire")}"
-                  + (floor is null ? ", floor not checked" : $", {moved} moved in to the map's floor" + (onSpot > 0 ? $", {onSpot} on the boss's spot (no floor near the ring)" : "")));
+                  + (unseen ?? (floor is null ? ", floor not checked" : $", {moved} moved in to the map's floor" + (onSpot > 0 ? $", {onSpot} next to the boss's spot (no floor near the ring)" : ""))));
         return new Roster(regular, bosses, group, ready, readyAt, distinct);
     }
 
