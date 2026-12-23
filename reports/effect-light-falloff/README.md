@@ -174,3 +174,40 @@ Main itself is radius/4 at x100, and F30 is 1 at x30.
 - **P25-100 is the best colour of the lit variants:** R/G gap .103, bias +.040, close to lights-off X (+.011), while its pools still read as lit.
 - **P5-100 is the best brightness** (p50 gap 6.9), but warmer.
 - **The rooms stay darker than DS3 overall** at Rosaria and Farron, whatever the lights do (Rosaria p50 about 38 against 49). That part isn't from the effect lights.
+
+## Full build check of the fix (claude/project-thread-6v8fa4 afe08eb, 2026-12-23)
+
+The fix (effect-light falloff 0.25 where DS3's is below 0.5, so P25-100) built in full (`fo1`: weapons 11.3 min,
+maps 22.2 min, 0 FAIL, 48 WARN, the same as main) and shot at the same 6 spots, 4 headings each, same tools.
+Before = `mx-A` (main a18e3bc as built), the overlay test of the same setting = `mx2-P25-100`.
+
+Means over 24 shots:
+
+| | p50 gap | R/G gap | R/G bias | B/G gap | p50 bias |
+|---|---|---|---|---|---|
+| player masked: before (main) | 10.0 | .199 | +.174 | .139 | +6.3 |
+| player masked: P25-100 overlay | 8.1 | .103 | +.040 | .101 | -1.8 |
+| player masked: **after (full build)** | 9.6 | **.098** | +.062 | .111 | -0.8 |
+| full frame: before (main) | 9.1 | .207 | +.188 | .134 | +4.2 |
+| full frame: **after (full build)** | 9.7 | **.101** | +.071 | .098 | -2.7 |
+
+Per spot, player masked (p50 brightness, R/G):
+
+| Spot | DS3 | before | after |
+|---|---|---|---|
+| Firelink Shrine 4001950 | 16.5, 0.91 | 27.5, 1.11 | 22.7, 1.02 |
+| Farron Keep 3301953 | 21.3, 0.88 | 23.5, 1.34 | 15.0, 1.11 |
+| Flameless Shrine 4101950 | 5.3, 1.05 | 6.2, 1.30 | 5.9, 1.14 |
+| High Wall 3001950 | 80.3, 1.05 | 79.0, 1.02 | 76.3, 0.99 |
+| Rosaria's Bed Chamber 3501952 | 49.4, 0.90 | 54.5, 1.09 | 33.5, 0.93 |
+| Cleansing Chapel 3501950 | 24.1, 0.98 | 44.3, 0.96 | 38.9, 0.93 |
+
+Result: the full build does what the overlay test showed. The warm red-orange cast over dark rooms is gone (R/G gap
+halved, .199 to .098; the bonfires now light a small pool instead of the whole room). What it does not do: the rooms
+are now neutral grey-dark, not DS3's blue (B/G gap .139 to .111; DS3's R/G 0.88 to 0.91 at Farron and Firelink against
+1.11 and 1.02 after), and two rooms lost light they need (Farron p50 23.5 to 15.0, DS3 21.3; Rosaria 54.5 to 33.5,
+DS3 49.4). The Flameless Shrine spot hit a slow load on this run (log: still loading after the wait at the first
+heading); its shots are all usable.
+
+Sheets (DS3 | before | after, 4 headings): `sheets/fo1/<spot id>.jpg`. Numbers: `fo1-numbers-full.txt`,
+`fo1-numbers-mask.txt`.
