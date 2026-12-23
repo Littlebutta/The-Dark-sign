@@ -1,5 +1,5 @@
 // DarkSign porter adapter for @cccode/fxr: reads a DS3 effect, renumbers it and its resources, writes it for Elden Ring.
-import { FXR, Game, ProxyNode, GenericNode, NodeType, Action, SFXReference, BasicNode, BillboardEx, NodeSound, BlendMode, LightingMode, PointLight, SpotLight, anyValueMult } from './fxr.js';
+import { FXR, Game, ProxyNode, GenericNode, NodeType, Action, SFXReference, BasicNode, BillboardEx, NodeSound, BlendMode, PointLight, SpotLight, anyValueMult } from './fxr.js';
 
 export function inspect(bytes) {
   const fxr = FXR.read(bytes, Game.DarkSouls3);
@@ -75,15 +75,17 @@ export function convert(bytes, newId, mapJson) {
     for (const node of fxr.root.walk())
       for (const audio of audios(node))
         if (audio.unk_ds3_f1_2 === true && !held[audio.sound]) audio.unk_ds3_f1_2 = false;
-  // DS3's billboards have no lighting field; Elden Ring's do, and an effect that doesn't set it is drawn unlit: at
-  // its full colour whatever light it stands in. DS3's smoke and fog cards then glowed white in dark places (the
-  // white blob in map 2's courtyards: m30's fog cards f830050/f830202, 5 m wide, drawn at 0.88 white). Elden Ring
-  // lights most of its own billboards that blend like smoke (Normal and Unk6: 3,754 of 4,881 in its common effects,
-  // 3,431 of them with lighting -2) and leaves the additive ones (glows, sparks, fire) unlit (3,835 of 4,090). With
-  // map.lit, DS3's Normal and Unk6 billboards get -2 the same way; additive ones stay unlit.
-  if (map.lit?.all)
-    for (const action of fxr.root.walkActions())
-      if (action instanceof BillboardEx && smokeBlend(action.blendMode)) action.lighting = LightingMode.UnkMinus2;
+  // DS3's billboards have no lighting field; Elden Ring's do, and one that doesn't set it is drawn unlit, at its own
+  // colour whatever light it stands in: as DS3 draws all of them. They stay that way. From PR #201 (2026-11-12) DS3's
+  // smoke and fog cards (Normal and Unk6 blend) were lit as Elden Ring lights most of its own (-2), after a white
+  // blob in map 2's courtyards; lit, they vanished wherever the sun doesn't reach, and that is where DS3 lays its fog
+  // banks: in game at the High Wall's Knight's Rest (m30's fog cards f830050/f830202 along the wall, 2026-12-23) the
+  // lit cards drew nothing in the wall's shade, unlit (-1) they drew the drifting bank DS3 shows there, Elden Ring's
+  // plain lit (0) nothing either, and unlit at half colour too faint. The haze strength that PR also fixed (MapAtmosphere's
+  // fog colours at DS3's strength) was the white blob's other half and stays. The third half was the exposure: at 3.9
+  // the unlit cards glowed blue-white in dark rooms; at DS3's tone curve and exposure 1.4 (PR #509) they are DS3's grey
+  // banks in daylight shade and show no glow in the dark places checked (Cathedral, Catacombs, Irithyll Dungeon,
+  // Farron Keep, High Wall storeroom and garden; 2026-12-23, erref fog3/fog4).
   // With map.lights, the point and spot lights DS3's effects carry get Elden Ring's light settings (erLight, erSpot).
   if (map.lights?.all)
     for (const action of fxr.root.walkActions())
@@ -141,12 +143,6 @@ function erSpot(light) {
   light.specularMultiplier = anyValueMult(10, light.specularMultiplier);
   light.adaptationExponent = 1;
   light.volumeDensity = 0.5;
-}
-
-// A billboard blend mode that layers like smoke (Normal, or Unk6, which looks the same) rather than adding light.
-function smokeBlend(blendMode) {
-  const mode = typeof blendMode === 'number' ? blendMode : blendMode?.value;
-  return mode === BlendMode.Normal || mode === BlendMode.Unk6;
 }
 
 // For the self-tests: a small DS3 effect that draws one billboard with a texture and, with child > 0, plays another

@@ -230,7 +230,6 @@ public static partial class FxrPort
         var mapJson = JsonSerializer.Serialize(new Dictionary<string, Dictionary<string, int>>
         {
             ["once"] = new() { ["all"] = 1 },
-            ["lit"] = new() { ["all"] = 1 },
             ["lights"] = new() { ["all"] = 1 },
             ["held"] = stoppable,
             ["sfx"] = effects.Keys.ToDictionary(id => id.ToString(), id => IdBase + id),
