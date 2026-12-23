@@ -589,6 +589,14 @@ public static partial class MapPortChecks
             "the reference's fill light (no specular) and local light switches replace the host's");
         Expect(leyLight.Params.Single(p => p.Name1 == "Directional Light Angle0").Values.All(v => (Vector2)v == new Vector2(-0.768f, -0.96f)), "DS3's sun direction still wins over the reference's");
         Expect(MapAtmosphere.Value<float>(leyLight, "Directional Light giOcclusionRate") == 0.3f, "a param the reference lacks is kept");
+        // The second (fill) light goes out on every set, its colour kept (MapAtmosphere.FillLightsOff): sets 0 and 200
+        // had it on.
+        var fill = G("LightSet",
+            P("Directional Light DiffColor1", GPARAM.ParamType.Float4, new Vector4(0.7f, 0.8f, 1f, 0.25f), new Vector4(0.6f, 0.7f, 1f, 0f), new Vector4(1f, 1f, 1f, 0.5f)),
+            P("Directional Light SpecColor1", GPARAM.ParamType.Float4, new Vector4(0.7f, 0.8f, 1f, 0.1f)));
+        Expect(MapAtmosphere.FillLightsOff(fill) == 2 && fill.Params.All(p => p.Values.All(v => ((Vector4)v).W == 0))
+               && (Vector4)fill.Params[0].Values[0] == new Vector4(0.7f, 0.8f, 1f, 0f) && MapAtmosphere.FillLightsOff(fill) == 0,
+            "the fill light goes out on every light set, colours kept");
         var tone = MapAtmosphere.Group(leyndell, "Tone Map");
         Expect(MapAtmosphere.Value<float>(tone, "GS Presents - ToneMap-Exposure") == MapAtmosphere.FixedExposure && tone!.Params.Single(p => p.Name1 == "GS Presents - ToneMap-Enable AutoExposure").Values[0] is (byte)0,
             "exposure fixed with auto exposure off");

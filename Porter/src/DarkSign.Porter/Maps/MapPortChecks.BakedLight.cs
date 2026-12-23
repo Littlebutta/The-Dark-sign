@@ -223,9 +223,10 @@ public static partial class MapPortChecks
         float m1 = MapBakedLight.SkyAlpha(877, 0.6f / 0.8f);
         float m2 = MapBakedLight.SkyAlpha(625, 0.5f / 1.23f);
         float m3 = MapBakedLight.SkyAlpha(571, 0.4f / 1.5f);
-        Expect(Math.Abs(m1 - 56) <= 1.5f, $"map 1 keeps alpha 56 ({m1:0.0})");
-        Expect(m2 / 73 is > 0.25f and < 0.36f, $"map 2 at about 1/3.4 of the colosseum's ({m2:0.0} of 73)");
-        Expect(m3 / 89 is > 0.11f and < 0.18f, $"map 3 at about 1/7 of the colosseum's ({m3:0.0} of 89)");
+        // Twice the 1.0.499 balance since the fill light went out (2026-12-23, MapBakedLight.AlphaPerDs3Sky).
+        Expect(Math.Abs(m1 - 112) <= 3f, $"map 1 at twice its alpha 56 ({m1:0.0})");
+        Expect(m2 / 73 is > 0.5f and < 0.72f, $"map 2 at about 2/3.4 of the colosseum's ({m2:0.0} of 73)");
+        Expect(m3 / 89 is > 0.22f and < 0.36f, $"map 3 at about 2/7 of the colosseum's ({m3:0.0} of 89)");
 
         // The colosseum's even light and cube are dimmed by the same share.
         var volume = new TPF.Texture("v_GIIV0000_00_W", 102, 0, HostVolumeDds(250, 230, 170, 60), TPF.TPFPlatform.PC);
