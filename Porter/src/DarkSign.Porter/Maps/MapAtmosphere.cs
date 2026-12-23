@@ -26,7 +26,30 @@ public static class MapAtmosphere
 {
     // Stormveil Castle m10_00_0000.gparam, first time of day (read 2026-11-11).
     public const float FogFarDepth = 300, FogEndDepth = 300, FogDistribution = 0.06f, FogDensity = 0.004f;
-    public const float FogDirectStrength = 0.3f, FogOppositeStrength = 0.05f, FogSkyStrength = 0.05f;
+    public const float FogDirectStrength = 0.3f;
+
+    /// <summary>
+    /// How strongly Elden Ring's fog is lit from the sky and away from the sun (SkyColor and OppositeColor W; the
+    /// colour stays DS3's, from <see cref="FogColours"/>). Elden Ring's fog is lit: where it hides everything, what it
+    /// shows is that light, not a colour of its own, while DS3 paints its fog colour as it is. At Stormveil's 0.05 a
+    /// thick DS3 fog drew as a dark wall: on the Painted World's Ariandel snowfield, DS3's whiteout (p50 109 to 166)
+    /// came out 51 to 71. At 0.4 it was 87 to 100 and at 1.6 it was 122 to 133, the white storm DS3 shows (in game
+    /// 2026-12-23, place files of m19_70, reports/fog-audit).
+    /// </summary>
+    public const float Ds3FogLight = 1.6f;
+
+    /// <summary>
+    /// Where Elden Ring's fog starts: DS3's Fog-DistOffset (its distance fog starts that far from the camera: the
+    /// Painted World 10 m, its places 3 to 25 m), at most half the reach, at least Elden Ring's own 0.1. Elden Ring
+    /// fills the air from the camera out (NearDepth 0.1): with the brighter fog light (<see cref="Ds3FogLight"/>) the
+    /// whiteout hid the player 3 m away and a hut DS3 shows clear stood in grey fog (p50 73 to 76, DS3 14 to 31).
+    /// Starting at DS3's distance kept the player clear and the snowstorm beyond, and the hut fell to 42 to 44 (in
+    /// game 2026-12-23).
+    /// </summary>
+    public static float FogStart(GPARAM.Group? ds3Fog, float reach) =>
+        Math.Clamp(Value<float>(ds3Fog, "Fog-DistOffset") ?? 0, MinFogStart, Math.Max(MinFogStart, reach / 2));
+
+    public const float MinFogStart = 0.1f;
 
     /// <summary>
     /// The strength (fourth value) of DS3's fog 0 colour on the maps whose fog looked right after the port took DS3's
@@ -217,9 +240,16 @@ public static class MapAtmosphere
     }
 
     /// <summary>
-    /// Sets each ported collision's scene setting from its DS3 collision (same name), keeping only the sub IDs in
-    /// <paramref name="available"/> (index 0 may be 0, the base file); every other collision gets none (-1).
-    /// Returns how many collisions name a variant.
+    /// Sets each ported collision's scene setting from its DS3 collision (same name): Elden Ring's base sub ID is the
+    /// last place DS3 names that was written (<paramref name="available"/>); every other collision gets none (-1, the
+    /// map's own draw params). Returns how many collisions name a variant.
+    /// <para>Why only the base (in game 2026-12-23, Painted World): DS3 writes most of its places as [0, n] (the
+    /// Painted World 77 collisions, Irithyll 39, the High Wall 20; Farron Keep, the Cathedral and the Ringed City
+    /// write [n] instead). The port copied that as base 0 and Override1 n, and Elden Ring never drew the place: the
+    /// Ariandel snowfield kept the map's own haze where DS3 has its place 1 whiteout (fog out to 16 m). Vanilla Elden
+    /// Ring never names an override or base 0 (m10_00, m11_00, m16_00: base -1 or a place, overrides all -1); with the
+    /// place as the base, and the fog lit as <see cref="Ds3FogLight"/> says, the snowstorm showed in game. Unchanged: DS3's [0, -1, ...] stays -1, which in Elden Ring
+    /// is the map's own file, as DS3's base 0 is.</para>
     /// </summary>
     public static int Name(MSB3 ds3Msb, MSBE layout, IReadOnlySet<int> available)
     {
@@ -229,13 +259,9 @@ public static class MapAtmosphere
         {
             var scene = new MSBE.Part.SceneGparamConfig();
             if (byName.TryGetValue(part.Name, out var src) && src.SceneGparam?.EventIDs is { } ids
-                && ids.Any(id => id > 0 && available.Contains(id)))
+                && ids.LastOrDefault(id => id > 0 && available.Contains(id)) is var place and > 0)
             {
-                sbyte Pick(int i, bool first) => i < ids.Length && (ids[i] > 0 && available.Contains(ids[i]) || first && ids[i] == 0) ? ids[i] : (sbyte)-1;
-                scene.GparamSubID_Base = Pick(0, true);
-                scene.GparamSubID_Override1 = Pick(1, false);
-                scene.GparamSubID_Override2 = Pick(2, false);
-                scene.GparamSubID_Override3 = Pick(3, false);
+                scene.GparamSubID_Base = place;
                 scene.TransitionTime = src.SceneGparam.Unk40;
                 named++;
             }
@@ -509,10 +535,12 @@ public static class MapAtmosphere
         {
             var (direct, rest) = FogColours(ds3Colour, heightColour);
             SetAll(fog, "VolumetricFog DirLight DirectColor", _ => new Vector4(direct.X, direct.Y, direct.Z, FogDirectStrength));
-            SetAll(fog, "VolumetricFog DirLight OppositeColor", _ => new Vector4(rest.X, rest.Y, rest.Z, FogOppositeStrength));
-            SetAll(fog, "VolumetricFog SkyLight SkyColor", _ => new Vector4(rest.X, rest.Y, rest.Z, FogSkyStrength));
+            SetAll(fog, "VolumetricFog DirLight OppositeColor", _ => new Vector4(rest.X, rest.Y, rest.Z, Ds3FogLight));
+            SetAll(fog, "VolumetricFog SkyLight SkyColor", _ => new Vector4(rest.X, rest.Y, rest.Z, Ds3FogLight));
             var reach = Reach(ds3Fog);
             SetAll(fog, "VolumetricFog FarDepth", _ => reach);
+            var start = FogStart(ds3Fog, reach);
+            SetAll(fog, "VolumetricFog NearDepth", _ => start);
             var depth = layer is { } l ? DepthFog(ds3Colour.W, l, reach) : ((float Density, float Distribution, float Offset)?)null;
             var (density, distribution, offset) = depth ?? (FogDensity, FogDistribution, ground);
             // DS3's far scenery has fog rows of its own; Elden Ring's fog keeps thickening to its end depth instead.
@@ -527,7 +555,7 @@ public static class MapAtmosphere
                 : string.Create(inv, $"DS3's depth haze: {Math.Clamp(ds3Colour.W, MinHaze, MaxHaze):0.##} of the view hidden at {reach:0} m (density {density:0.#####}) through the height the map is played at ({layer!.Value.Height:F0}, halving every {MathF.Log(2) / distribution:F0} m up)");
             if (farHaze is { } fh)
                 changes.Add(string.Create(inv, $"far haze: DS3 fog {fh.Row} hides {fh.Strength:0.##} of its far scenery (out to {fh.Far:0} m), so the fog keeps thickening to {fh.End:0} m instead of stopping at {reach:0} m"));
-            changes.Add(string.Create(inv, $"fog colour {C(direct)} / {C(rest)} from DS3 fog 0 (its colours {C(ds3Colour)} at {ds3Colour.W:F2} and {C(heightColour ?? ds3Colour)} at {(heightColour ?? ds3Colour).W:F2}), ") + thickness);
+            changes.Add(string.Create(inv, $"fog colour {C(direct)} / {C(rest)} lit at {Ds3FogLight} from DS3 fog 0 (its colours {C(ds3Colour)} at {ds3Colour.W:F2} and {C(heightColour ?? ds3Colour)} at {(heightColour ?? ds3Colour).W:F2}), starting {start:0.#} m out, ") + thickness);
         }
         else
             changes.Add("fog: " + (fog is null ? "no volumetric fog in the host" : "no fog colour in DS3") + "; kept");
