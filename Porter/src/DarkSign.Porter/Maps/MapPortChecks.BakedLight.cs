@@ -19,6 +19,7 @@ public static partial class MapPortChecks
         yield return ("baked light: probes move and turn by DS3's map offset", BakedOffset);
         yield return ("baked light: environment point/box over the probes, GIIV0900 textures added to the binder", BakedRegionAndBinder);
         yield return ("baked light: open sky at DS3's share of the sun (map 1 unchanged, map 2 and 3 darker)", BakedSkyLevel);
+        yield return ("baked light: DS3's per-map baked light colour (Dominant Light R/G/B) tints the volumes at the same brightness", BakedTint);
         yield return ("light areas: each DS3 room gets its own volume and darker reflection cube, in box order, shared points kept", LightAreas);
         yield return ("light areas: every volume's textures go into the binder under its own number", LightAreasBinder);
     }
@@ -86,6 +87,53 @@ public static partial class MapPortChecks
                     probes.Add(new MapBakedLight.Probe(new Vector3(x, y, z), [l0, l0 * 0.9f, l0 * 0.8f, 0, 0, 0, up, up, up, 0, 0, 0], open ? 1024 : 0));
                 }
         return probes;
+    }
+
+    private static void BakedTint()
+    {
+        GPARAM Draw(float r, float g, float b)
+        {
+            var gp = new GPARAM { Game = GPARAM.GPGame.DarkSouls3 };
+            gp.Groups.Add(G("Dominant Light",
+                P("Dominant Param  Dominant Sharpness RGB Scale", GPARAM.ParamType.Float, 1.2f),
+                P("Dominant Param  Dominant Sharpness R Scale", GPARAM.ParamType.Float, r),
+                P("Dominant Param  Dominant Sharpness G Scale", GPARAM.ParamType.Float, g),
+                P("Dominant Param  Dominant Sharpness B Scale", GPARAM.ParamType.Float, b),
+                P("Dominant Param  SH Color Scale", GPARAM.ParamType.Float, 1f)));
+            return gp;
+        }
+        // Firelink Shrine's values (m40_00_0000), read from DS3's file.
+        var firelink = MapLightScale.BakedLightTint(Draw(0.6f, 0.8f, 1f));
+        Expect(firelink is { } f && f.Scales == new Vector3(0.6f, 0.8f, 1f)
+               && MathF.Abs(0.2126f * f.Tint.X + 0.7152f * f.Tint.Y + 0.0722f * f.Tint.Z - 1) < 1e-4f
+               && MathF.Abs(f.Tint.X / f.Tint.Y - 0.75f) < 1e-4f && MathF.Abs(f.Tint.Z / f.Tint.Y - 1.25f) < 1e-4f,
+            $"Firelink's 0.6 / 0.8 / 1 is read as a tint of brightness 1 keeping its colour ({firelink?.Tint})");
+        Expect(MapLightScale.BakedLightTint(Draw(1, 1, 1)) is null, "a neutral map (the High Wall's 1 / 1 / 1) is left as it is");
+        Expect(MapLightScale.BakedLightTint(new GPARAM { Game = GPARAM.GPGame.DarkSouls3 }) is null && MapLightScale.BakedLightTint(null) is null,
+            "a map without the group or without draw params is left as it is");
+
+        // One grey texel block (order 0 only) encoded plain and with Firelink's tint: the colour turns, the brightness stays.
+        int w = 4, h = 4, d = 1;
+        var field = new float[w * h * d * 12];
+        for (int i = 0; i < w * h * d; i++)
+            field[i * 12] = field[i * 12 + 1] = field[i * 12 + 2] = 20;
+        const float hostAlpha = 56;
+        (float R, float G, float B) Light(Vector3? tint)
+        {
+            var bc7 = MapBakedLight.Encode(field, w, h, d, 1, hostAlpha, tint)['W'];
+            var px = MapLightDiag.DecodeVolume(MapBakedLight.VolumeDds(HostVolumeDds(1, 2, 3, 4), w, h, d, bc7))!.Value.At(1, 1, 0);
+            // Back from Elden Ring's encoding: colour 128 + 127 * c / size, size on the curve (VolumeGamma).
+            float size = hostAlpha * MathF.Pow(px.a / hostAlpha, MapBakedLight.VolumeGamma);
+            float C(byte v) => (v - 127.5f) / 127.5f * size;
+            return (C(px.r), C(px.g), C(px.b));
+        }
+        var plain = Light(null);
+        var tinted = Light(firelink!.Value.Tint);
+        float Lum((float R, float G, float B) c) => 0.2126f * c.R + 0.7152f * c.G + 0.0722f * c.B;
+        Expect(MathF.Abs(plain.R - plain.G) < 0.5f && MathF.Abs(plain.B - plain.G) < 0.5f, $"untinted stays grey ({plain})");
+        Expect(MathF.Abs(tinted.R / tinted.G - 0.75f) < 0.03f && MathF.Abs(tinted.B / tinted.G - 1.25f) < 0.03f,
+            $"tinted takes Firelink's colour: red / green {tinted.R / tinted.G:0.000}, blue / green {tinted.B / tinted.G:0.000}");
+        Expect(MathF.Abs(Lum(tinted) / Lum(plain) - 1) < 0.05f, $"at the same brightness: {Lum(tinted):0.00} against {Lum(plain):0.00}");
     }
 
     private static void BakedEncoding()
