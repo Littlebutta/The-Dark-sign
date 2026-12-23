@@ -375,7 +375,7 @@ public static class WaveRosters
             c.EntityID = entity;
             c.EntityGroupIDs = new uint[boss.EntityGroupIDs?.Length is > 0 and var n ? n : 8];
             c.EntityGroupIDs[0] = group;
-            c.NPCParamID = kind.NPCParamID;
+            c.NPCParamID = Revive.For(kind.NPCParamID); // a copy of the kind's row that the next wave's reload brings back alive
             c.ThinkParamID = kind.ThinkParamID;
             c.CharaInitID = kind.CharaInitID;
             c.SpEffectSetParamID = (int[])kind.SpEffectSetParamID.Clone();
@@ -708,6 +708,164 @@ public static class WaveRosters
             n++;
         }
         return n;
+    }
+
+    /// <summary>
+    /// The NpcParam rows the roster copies stand on: a copy of each kind's row with disableInitializeDead on. Each wave
+    /// begins with Trigger Area Reload (2003[70]) to bring back what the last wave killed, but in Elden Ring that reload
+    /// keeps a character dead when its row leaves disableInitializeDead off ("killed and saved, the corpse is
+    /// reproduced", Paramdex ER NpcParam.xml): Vordt's co-op run on build wf1 (2026-12-23, wavetest 1223-coopwf,
+    /// positions.tsv) had 22 of 23 roster copies back at 0 HP 11 s into wave 2, which so ended by itself with no one
+    /// fighting; the one that came back alive was the Dancer copy, whose row (71300000) has the bit on. Elden Ring sets
+    /// it on 844 of its own rows (bosses, Blaidd, Rennala). The kind's own row is left as it is (the map's own enemies
+    /// still stay dead until a grace, as in DS3).
+    /// <para>The copies' IDs come from the kind's row alone (the same on every PC and in every port run, a one-map
+    /// rerun included), above the stand-ins' copies (<see cref="QuietStandIns"/>, 1.0e9-1.8e9): rows below 2e8 at
+    /// <see cref="LowBase"/> + row, Elden Ring's human rows (5e8-6e8, c0000 invaders) at <see cref="HighBase"/> + row - 5e8,
+    /// and DS3's hostile people on their copies (<see cref="QuietStandIns.PersonRowBase"/> + DS3's row, below 4.7e7; one
+    /// was a kind on build wf1, 1500021800) at <see cref="PeopleBase"/> + DS3's row. A kind on any other row keeps it,
+    /// and map-validate fails its map.</para>
+    /// </summary>
+    public static class Revive
+    {
+        public const int LowBase = 1_800_000_000, HighBase = 2_000_000_000, PeopleBase = 2_100_000_000, PeopleRows = 47_000_000;
+        public const string Field = "disableInitializeDead", NamePrefix = "[wave] ";
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, int> Rows = new();
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte> Kept = new();
+
+        /// <summary>Forgets an earlier port's copies (port-maps start).</summary>
+        public static void Clear()
+        {
+            Rows.Clear();
+            Kept.Clear();
+        }
+
+        /// <summary>Kind's row -> its copy, for every roster placed in this run.</summary>
+        public static IReadOnlyDictionary<int, int> Copies => Rows;
+
+        /// <summary>The copy's ID for a kind's row, or null for a row outside the three ranges.</summary>
+        public static int? IdFor(int row) => row switch
+        {
+            > 0 and < 200_000_000 => LowBase + row,
+            >= 500_000_000 and < 600_000_000 => HighBase + (row - 500_000_000),
+            >= QuietStandIns.PersonRowBase and < QuietStandIns.PersonRowBase + PeopleRows => PeopleBase + (row - QuietStandIns.PersonRowBase),
+            _ => null,
+        };
+
+        /// <summary>The row a copy of this kind stands on (its copy, registered for <see cref="Write"/>; its own when it has none).</summary>
+        public static int For(int row)
+        {
+            if (IdFor(row) is { } id)
+                return Rows.GetOrAdd(row, id);
+            if (row >= LowBase)
+                return row; // a copy already
+            Kept.TryAdd(row, 0);
+            return row;
+        }
+
+        /// <summary>Kinds' rows with no copy (outside the three ranges): their copies stay dead after a wave's reload.</summary>
+        public static IReadOnlyCollection<int> KeptRows => Kept.Keys.Order().ToList();
+
+        /// <summary>
+        /// Adds the copies to the mod's NpcParam (a copy an earlier run wrote is written again, from the row as it is now);
+        /// throws, writing nothing it can't stand behind, when a kind's row is missing or a copy's ID holds a row of
+        /// someone else's.
+        /// </summary>
+        public static string Write(PARAM npc)
+        {
+            int added = 0, again = 0;
+            var missing = new List<int>();
+            var taken = new List<int>();
+            var rows = new List<PARAM.Row>();
+            foreach (var (from, to) in Rows.OrderBy(r => r.Key))
+            {
+                if (npc[from] is not { } source)
+                {
+                    missing.Add(from);
+                    continue;
+                }
+                if (npc[to] is { } have && !(have.Name ?? "").StartsWith(NamePrefix, StringComparison.Ordinal))
+                {
+                    taken.Add(to);
+                    continue;
+                }
+                var row = new PARAM.Row(to, NamePrefix + source.Name, npc.AppliedParamdef);
+                for (int i = 0; i < row.Cells.Count; i++)
+                    row.Cells[i].Value = source.Cells[i].Value is byte[] b ? b.Clone() : source.Cells[i].Value;
+                var cell = row.Cells.FirstOrDefault(c => c.Def.InternalName.Equals(Field, StringComparison.OrdinalIgnoreCase))
+                           ?? throw new InvalidDataException($"NpcParam has no {Field} field");
+                cell.Value = Convert.ChangeType(1, cell.Value!.GetType());
+                rows.Add(row);
+            }
+            if (missing.Count > 0 || taken.Count > 0)
+                throw new InvalidDataException((missing.Count > 0 ? $"kinds' rows missing from the mod's NpcParam: {string.Join(", ", missing)}" : "")
+                                               + (missing.Count > 0 && taken.Count > 0 ? "; " : "")
+                                               + (taken.Count > 0 ? $"copy IDs held by other rows: {string.Join(", ", taken)}" : ""));
+            foreach (var row in rows)
+            {
+                if (npc[row.ID] is { } old)
+                {
+                    npc.Rows.Remove(old);
+                    again++;
+                }
+                else
+                    added++;
+                npc.Rows.Add(row);
+            }
+            npc.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
+            return $"wave roster rows: {added} NpcParam copies with {Field} on (a wave's area reload brings the roster back alive)"
+                   + (again > 0 ? $", {again} written again" : "")
+                   + (Kept.IsEmpty ? "" : $"; {Kept.Count} kinds keep their own rows, outside the copy ranges (they stay dead after a wave's reload): {string.Join(", ", KeptRows.Take(12))}")
+                   + (Rows.Count > 0 ? "; " + string.Join(", ", Rows.OrderBy(r => r.Key).Take(12).Select(r => $"{r.Key}->{r.Value}")) + (Rows.Count > 12 ? ", ..." : "") : "");
+        }
+
+        /// <summary>Puts the copies in <paramref name="msb"/> back on their kinds' rows (the copies couldn't be written). Returns how many.</summary>
+        public static int Revert(MSBE msb)
+        {
+            var back = Rows.ToDictionary(r => r.Value, r => r.Key);
+            int n = 0;
+            foreach (var e in msb.Parts.Enemies.Where(e => back.ContainsKey(e.NPCParamID)))
+            {
+                e.NPCParamID = back[e.NPCParamID];
+                n++;
+            }
+            return n;
+        }
+
+        /// <summary>Puts every copy in the mod's map layouts back on its kind's row. Returns how many.</summary>
+        public static int Revert(PorterContext ctx)
+        {
+            var dir = ctx.ModPath("map", "mapstudio");
+            if (!Directory.Exists(dir) || Rows.IsEmpty)
+                return 0;
+            int n = 0;
+            foreach (var path in Directory.EnumerateFiles(dir, "*.msb.dcx"))
+            {
+                var msb = MSBE.Read(DCX.Decompress(File.ReadAllBytes(path), out var compression));
+                int here = Revert(msb);
+                if (here > 0)
+                    File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
+                n += here;
+            }
+            return n;
+        }
+
+        /// <summary>
+        /// A map's roster enemies (entity numbers <see cref="FirstLocal"/>-<see cref="LastLocal"/>) whose row is missing,
+        /// and those whose row keeps them dead after a wave's reload (<paramref name="keepsDeath"/>: null for a missing row).
+        /// </summary>
+        public static (List<string> Missing, List<string> StayDead) Check(IEnumerable<MSBE.Part.Enemy> enemies, long entityBase, Func<int, bool?> keepsDeath)
+        {
+            var missing = new List<string>();
+            var stayDead = new List<string>();
+            foreach (var e in enemies.Where(e => e.EntityID > 0 && ((long)e.EntityID - entityBase) is >= FirstLocal and <= LastLocal))
+                switch (keepsDeath(e.NPCParamID))
+                {
+                    case null: missing.Add($"{e.Name} ({e.NPCParamID})"); break;
+                    case true: stayDead.Add($"{e.Name} ({e.NPCParamID})"); break;
+                }
+            return (missing, stayDead);
+        }
     }
 
     // ---- Mixing games (Devin 2026-12-10: "mixing ds3 and elden ring units"; "bosses that can spawn are size dependant

@@ -10,6 +10,7 @@ public static partial class MapPortChecks
     {
         yield return ("co-op waves: wave sizes grow 3, 4, 5, 7... to 16, slot thresholds only grow, boss slots every 5th wave", WaveRosterNumbers);
         yield return ("co-op waves: the roster copies the map's ordinary enemies (weakest first) and its bosses into the boss's room, one group, a ready circle at the bonfire", WaveRosterPlace);
+        yield return ("co-op waves: roster copies stand on copies of their rows with disableInitializeDead on (a wave's reload brings them back alive), IDs from the row alone, written, checked, reverted", WaveRosterRevive);
         yield return ("co-op waves: the flow event breaks until every player stands in the ready circle, begins with a synced flag and an area reload, ends when every slot on is dead", WaveRosterFlow);
         yield return ("co-op waves: difficulty SpEffects (damage taken from and dealt to players, lasting) added to SpEffectParam, ours replaced, the game's refused", WaveRosterDifficulty);
         yield return ("co-op waves: the wave warp turns this arena's run on and the count to 0, other warps turn every run off, the list carries the flags", WaveRosterWarps);
@@ -203,8 +204,9 @@ public static partial class MapPortChecks
         Expect(copies.Select(c => c.Name).Distinct().Count() == 19 && copies.All(c => c.TalkID <= 0), "unique names, no talk");
         var first = copies.Single(c => c.EntityID == r.Regular[0]);
         var last = copies.Single(c => c.EntityID == r.Regular[^1]);
-        Expect(first.NPCParamID == 110000 && last.NPCParamID == 120000, "the first slots hold the weakest kind");
-        Expect(copies.Where(c => r.Bosses.Contains(c.EntityID)).All(c => c.NPCParamID == 516000 && c.ModelName == "c5160"), "boss slots copy the boss");
+        int R(int row) => WaveRosters.Revive.LowBase + row;
+        Expect(first.NPCParamID == R(110000) && last.NPCParamID == R(120000), "the first slots hold the weakest kind (on its revive copy of the row)");
+        Expect(copies.Where(c => r.Bosses.Contains(c.EntityID)).All(c => c.NPCParamID == R(516000) && c.ModelName == "c5160"), "boss slots copy the boss");
         float ring = WaveRosters.Ring(30);
         Expect(copies.Where(c => r.Regular.Contains(c.EntityID)).All(c => MathF.Abs(new Vector2(c.Position.X, c.Position.Z).Length() - ring) < 0.05f),
             $"ordinary slots on the {ring} m ring around the boss's spot");
@@ -280,6 +282,87 @@ public static partial class MapPortChecks
         Expect(scopies.Count == 19 && scopies.All(a => scopies.All(b => a == b || Vector2.Distance(new(a.Position.X, a.Position.Z), new(b.Position.X, b.Position.Z)) >= WaveRosters.MinApart * 0.6f))
                && snotes.LastOrDefault()?.Contains("19 next to the boss's spot") == true,
             $"nowhere else to stand: spread next to the boss ({snotes.LastOrDefault()})");
+    }
+
+    private static void WaveRosterRevive()
+    {
+        var R = WaveRosters.Revive.LowBase;
+        Expect(WaveRosters.Revive.IdFor(70050000) == R + 70050000 && WaveRosters.Revive.IdFor(523380016) == WaveRosters.Revive.HighBase + 23380016
+               && WaveRosters.Revive.IdFor(199_999_999) == 1_999_999_999 && WaveRosters.Revive.IdFor(599_999_999) == 2_099_999_999,
+            "DS3's and Elden Ring's enemy rows and Elden Ring's humans get copies by their own ID");
+        Expect(WaveRosters.Revive.IdFor(QuietStandIns.PersonRowBase + 21800) == WaveRosters.Revive.PeopleBase + 21800
+               && WaveRosters.Revive.IdFor(QuietStandIns.PersonRowBase + WaveRosters.Revive.PeopleRows - 1) is <= int.MaxValue and > 0
+               && WaveRosters.Revive.IdFor(QuietStandIns.PersonRowBase + QuietStandIns.PersonStep + 21800) is null,
+            "a DS3 hostile person's copy (wf1's 1500021800) gets one too, inside int range; a second-step person copy doesn't");
+        Expect(WaveRosters.Revive.IdFor(0) is null && WaveRosters.Revive.IdFor(-1) is null && WaveRosters.Revive.IdFor(QuietStandIns.RowBase + 5) is null
+               && WaveRosters.Revive.IdFor(300_000_000) is null && WaveRosters.Revive.IdFor(R + 5) is null,
+            "no copy of no row, of another copy, or of a row outside the ranges");
+        Expect(R > QuietStandIns.PersonRowBase + 2 * QuietStandIns.PersonStep && R + 200_000_000 <= WaveRosters.Revive.HighBase
+               && WaveRosters.Revive.HighBase + 100_000_000 <= WaveRosters.Revive.PeopleBase && (long)WaveRosters.Revive.PeopleBase + WaveRosters.Revive.PeopleRows <= int.MaxValue,
+            "above the stand-ins' and people's copies, the three ranges apart");
+
+        // The mod's NpcParam: two kinds; the copies go in with the bit on, the kinds' own rows unchanged.
+        var def = new PARAMDEF { ParamType = "NPC_PARAM_ST", DataVersion = 1, FormatVersion = 203, Unicode = true, Fields = [] };
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u32, "threatLv"));
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, WaveRosters.Revive.Field) { BitSize = 1 });
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, "pad") { BitSize = 7 });
+        PARAM Npc(params int[] ids)
+        {
+            var param = new PARAM { ParamType = def.ParamType, Rows = [] };
+            param.ApplyParamdef(def);
+            foreach (var id in ids)
+            {
+                var row = new PARAM.Row(id, $"row {id}", def);
+                row["threatLv"].Value = (uint)(id % 7);
+                param.Rows.Add(row);
+            }
+            return param;
+        }
+        long Bit(PARAM p, int id) => Convert.ToInt64(p[id]![WaveRosters.Revive.Field].Value);
+        WaveRosters.Revive.Clear();
+        Expect(WaveRosters.Revive.For(110000) == R + 110000 && WaveRosters.Revive.For(110000) == R + 110000 && WaveRosters.Revive.For(523380016) == WaveRosters.Revive.HighBase + 23380016,
+            "the same copy every time");
+        Expect(WaveRosters.Revive.For(QuietStandIns.RowBase + 5) == QuietStandIns.RowBase + 5 && WaveRosters.Revive.KeptRows.Single() == QuietStandIns.RowBase + 5,
+            "a row with no copy is kept, and listed");
+        Expect(WaveRosters.Revive.For(R + 110000) == R + 110000 && WaveRosters.Revive.KeptRows.Count == 1, "a copy stays itself (not listed as kept)");
+        var mod = Npc(110000, 523380016, QuietStandIns.RowBase + 5);
+        var line = WaveRosters.Revive.Write(mod);
+        Expect(mod[R + 110000] is { } a && Bit(mod, R + 110000) == 1 && Convert.ToInt64(a["threatLv"].Value) == 110000 % 7 && a.Name == WaveRosters.Revive.NamePrefix + "row 110000"
+               && Bit(mod, WaveRosters.Revive.HighBase + 23380016) == 1, line);
+        Expect(Bit(mod, 110000) == 0 && Bit(mod, 523380016) == 0, "the kinds' own rows keep the bit off (the map's own enemies stay dead until a grace)");
+        Expect(line.Contains("2 NpcParam copies") && line.Contains("1 kinds keep their own rows"), line);
+        int rows = mod.Rows.Count;
+        Expect(WaveRosters.Revive.Write(mod).Contains("2 written again") && mod.Rows.Count == rows, "a rerun writes them again, no second row");
+        Expect(mod.Rows.Select(r => r.ID).SequenceEqual(mod.Rows.Select(r => r.ID).Order()), "rows stay in ID order");
+
+        // A copy's ID held by a row of someone else's, or a kind's row missing: nothing written, the layout put back.
+        var held = Npc(110000, 523380016, R + 110000);
+        var heldBefore = held.Rows.Count;
+        string? error = null;
+        try { WaveRosters.Revive.Write(held); }
+        catch (InvalidDataException ex) { error = ex.Message; }
+        Expect(error?.Contains($"{R + 110000}") == true && held.Rows.Count == heldBefore && Bit(held, R + 110000) == 0, $"a held copy ID throws and writes nothing ({error})");
+        error = null;
+        try { WaveRosters.Revive.Write(Npc(110000)); }
+        catch (InvalidDataException ex) { error = ex.Message; }
+        Expect(error?.Contains("523380016") == true, $"a missing kind row throws ({error})");
+        var msb = new MSBE();
+        msb.Parts.Enemies.Add(new MSBE.Part.Enemy { Name = "c1100_9800", NPCParamID = R + 110000 });
+        msb.Parts.Enemies.Add(new MSBE.Part.Enemy { Name = "c1100_0000", NPCParamID = 110000 });
+        Expect(WaveRosters.Revive.Revert(msb) == 1 && msb.Parts.Enemies.All(e => e.NPCParamID == 110000), "reverted onto the kind's row");
+
+        // map-validate: a roster enemy on a row that keeps it dead, or on a missing row, is found; others aren't looked at.
+        var keeps = new Dictionary<int, bool> { [110000] = true, [R + 110000] = false };
+        var enemies = new[]
+        {
+            new MSBE.Part.Enemy { Name = "c1100_9800", EntityID = (uint)(ErId.EntityBase + 9800), NPCParamID = R + 110000 },
+            new MSBE.Part.Enemy { Name = "c1100_9801", EntityID = (uint)(ErId.EntityBase + 9801), NPCParamID = 110000 },
+            new MSBE.Part.Enemy { Name = "c1100_9802", EntityID = (uint)(ErId.EntityBase + 9802), NPCParamID = 777 },
+            new MSBE.Part.Enemy { Name = "c1100_0000", EntityID = (uint)(ErId.EntityBase + 100), NPCParamID = 110000 },
+        };
+        var (missing, stayDead) = WaveRosters.Revive.Check(enemies, ErId.EntityBase, id => keeps.TryGetValue(id, out var k) ? k : null);
+        Expect(missing.SequenceEqual(["c1100_9802 (777)"]) && stayDead.SequenceEqual(["c1100_9801 (110000)"]), $"check: {string.Join(", ", missing)} / {string.Join(", ", stayDead)}");
+        WaveRosters.Revive.Clear();
     }
 
     private static WaveRosters.Roster SampleRoster() =>

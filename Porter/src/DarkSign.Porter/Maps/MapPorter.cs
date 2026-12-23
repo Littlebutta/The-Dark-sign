@@ -177,6 +177,7 @@ public static class MapPorter
         _placedEnemies.Clear();
         _arenas.Clear();
         WaveRosters.MixPool.Clear();
+        WaveRosters.Revive.Clear();
         MapColourGrading.Clear();
         _partNames.Clear();
         _coverage.Clear();
@@ -555,6 +556,9 @@ public static class MapPorter
         // The boss rush's Elden Ring half (ErBossArenas): Elden Ring's own boss rooms, after the run events (common.emevd).
         Step(report, "Elden Ring boss arenas", () => ErBossArenas.Write(ctx, er,
             MapSlots.All.SelectMany(s => new[] { s.Er, s.Host }).Concat(ported.Select(p => p.Slot.Er)).ToHashSet()));
+        // The rows the wave rosters (DS3 arenas and Elden Ring's rooms) stand on: copies a wave's reload brings back alive.
+        if (WaveRosters.Revive.Copies.Count > 0 || WaveRosters.Revive.KeptRows.Count > 0)
+            Step(report, "wave roster rows", () => PortReviveRows(ctx));
         // Elden Ring warps the player to a region after a cutscene; DS3's scripts (and the F1 events) name a player part.
         if (ported.Count > 0)
             Step(report, "cutscene warp points", () => CutsceneWarpPoints.Apply(ctx, ported.Select(p => p.Slot.Er).Distinct()));
@@ -766,6 +770,26 @@ public static class MapPorter
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             return $"stand-in battle music: FAILED ({ex.Message}); {quiet.Revert(ctx, slots)} stand-ins put back on their Elden Ring rows (Elden Ring battle music possible)";
+        }
+    }
+
+    /// <summary>
+    /// Writes the wave rosters' rows (<see cref="WaveRosters.Revive"/>); if they can't be written, the roster copies go
+    /// back on their kinds' own rows so no part names a row that doesn't exist.
+    /// </summary>
+    private static string PortReviveRows(PorterContext ctx)
+    {
+        try
+        {
+            var regulation = ActionButtons.LoadRegulation(ctx);
+            var line = WaveRosters.Revive.Write(regulation.Get("NpcParam") ?? throw new InvalidDataException("Elden Ring has no NpcParam"));
+            regulation.Save(ctx.ModPath("regulation.bin"));
+            return line;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return $"wave roster rows: FAILED ({ex.Message}); {WaveRosters.Revive.Revert(ctx)} roster enemies put back on their kinds' own rows "
+                   + "(after a wave's area reload they stay dead, and the next wave ends at once)";
         }
     }
 
