@@ -110,6 +110,10 @@ public static partial class MapPortChecks
                 double seen = Screen(ToneCurves.Port(Ds3Fog.PortExposure(3.9) * strength * ToneCurves.Decode(0.5) * Math.Exp(-0.05 * start), 1.32));
                 Expect(Math.Abs(seen - screen) < 20, $"opaque grey fog of strength {strength} from {start} m shows {seen:0}, in game {screen}");
             }
+        // The same grey at half strength, at the port's own exposure and curve: 142 to 144 on every map without a grading table
+        // (24 December, 16 views at Irithyll, the Smouldering Lake, the snowfield and Gael's arena).
+        double grey = Screen(ToneCurves.Port(Ds3Fog.PortExposure(1.4) * 0.5 * ToneCurves.Decode(0.5), 0.75));
+        Expect(Math.Abs(grey - 143.5) < 1.5, $"an opaque grey fog of strength 0.5 shows {grey:0.0}, in game 142 to 144");
         var snow = Ds3Fog.Light(SnowfieldFog, 2, 0.3f);
         Expect(MathF.Max(snow.X, MathF.Max(snow.Y, snow.Z)) is > 0.999f and < 1.001f && snow.X < snow.Y && snow.Y < snow.Z, $"the snowfield's fog is written blue, its brightness as the strength ({snow})");
 
