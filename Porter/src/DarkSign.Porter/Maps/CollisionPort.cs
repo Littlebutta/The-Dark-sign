@@ -54,6 +54,7 @@ public static class CollisionPort
         var ds3 = ReadDs3(ds3Hkx);
         // Solid blocks inside a mesh (lift platforms, gate frames) become triangles first: see CollisionHulls.
         CollisionHulls.Expand(ds3, notes);
+        CollisionHulls.RoundAsHull(ds3, stillHullsAsMesh, notes);
         if (stillHullsAsMesh)
             CollisionHulls.ConvexAsMesh(ds3, notes);
         if (dropBroken)

@@ -71,7 +71,7 @@
     <CacheFingerprintFootfalls Include="Enemies\Footfalls.cs" />
     <CacheFingerprintSound Include="Sounds\Fsb5.cs;Sounds\WwiseBank.cs" />
     <CacheFingerprintMapCheck Include="Maps\MapValidate.Pieces.cs;Maps\MapModelPort.cs;Maps\MapLayeredMaterials.cs;Maps\MapDs3Blends.cs;Maps\MapLava.cs;Maps\MapTranslucency.cs;Maps\MapEmbers.cs" />
-    <CacheFingerprintCollision Include="Maps\CollisionPort.cs;Maps\CollisionHulls.cs;Maps\HitMaterials.cs;Havok\HavokRelArrays.cs;Havok\HavokCaches.cs;..\..\third_party\HKX2\**\*.cs;..\..\third_party\HKX2\HKX2.csproj"
+    <CacheFingerprintCollision Include="Maps\CollisionPort.cs;Maps\CollisionHulls.cs;Enemies\ChrPieceShapes.cs;Maps\HitMaterials.cs;Havok\HavokRelArrays.cs;Havok\HavokCaches.cs;..\..\third_party\HKX2\**\*.cs;..\..\third_party\HKX2\HKX2.csproj"
                                Exclude="..\..\third_party\**\obj\**;..\..\third_party\**\bin\**" />
     <!-- The libraries the animation converter runs, built from source with the porter: SoulsFormats, and HKLib with its
          serializer and type data. The SDK stamps the commit being built into every assembly (its informational
