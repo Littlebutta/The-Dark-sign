@@ -1813,7 +1813,7 @@ public static partial class ChrPort
                 // the high-quality binder, which the game never read: every ported enemy drew blank (silver). They
                 // now are that one file (the template's textures are of no use to a DS3 model), in both binders,
                 // with metal read from DS3's reflectance maps the way the weapon port does it.
-                WeaponTextures.AddMetallicMaps(merged);
+                Ds3Surface.Convert(merged);
                 like.Bytes = merged.Write();
                 target.Files.RemoveAll(f => f != like && TPF.Is(f.Bytes));
                 where = "in the character's own texture file";
