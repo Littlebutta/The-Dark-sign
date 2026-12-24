@@ -58,6 +58,13 @@ public static partial class MapPortChecks
             Expect(Near(curve.Max, max) && Near(curve.Start, start) && MathF.Abs(curve.Halvings / k - 1) < 1e-3f, $"{row.Colour}: {curve}, DS3 {max} {start} {k}");
             Expect(Near(light.X, colour.X) && Near(light.Y, colour.Y) && Near(light.Z, colour.Z), $"{row.Colour}: light {light}, DS3 {colour}");
         }
+        // Elden Ring's side, from the port's own High Wall frame: SkyColor 1 0.932394 0.814085 at 1.6.
+        Expect(Near(1.6f * (float)ToneCurves.Decode(0.932394), 1.37468f) && Near(1.6f * (float)ToneCurves.Decode(0.814085), 1.02205f) && ToneCurves.Decode(1) == 1,
+            "Elden Ring reads a fog colour in 8 bits, to the power 2.2");
+        foreach (double light in new[] { 0.02, 0.24, 0.869 })
+            Expect(Math.Abs(ToneCurves.Decode(ToneCurves.Encode(light)) / light - 1) < 0.03, $"a light of {light} written and read back: {ToneCurves.Decode(ToneCurves.Encode(light))}");
+        // DS3's film curve at the two contrasts read: half light in, on screen.
+        Expect(Math.Abs(ToneCurves.Ds3(0.5, 0.15) - 0.4907) < 1e-3 && Math.Abs(ToneCurves.Ds3(0.5, 0.3) - 0.4989) < 1e-3, "DS3's film curve");
         // Strength, offset (with the map's own) and slope.
         foreach (var (row, mapOffset, strength, offset, slope) in new[]
         {
@@ -102,7 +109,8 @@ public static partial class MapPortChecks
         var snow = Ds3Fog.Light(SnowfieldFog, 2, 0.3f);
         Expect(MathF.Max(snow.X, MathF.Max(snow.Y, snow.Z)) is > 0.999f and < 1.001f && snow.X < snow.Y && snow.Y < snow.Z, $"the snowfield's fog is written blue, its brightness as the strength ({snow})");
 
-        // Every other fog: exact at DS3's median brightness under all its fog, close at the darkest and the brightest tenth.
+        // Every fog: exact at DS3's median brightness under all of it. At the darkest and the brightest tenth it is off by as much as
+        // the port's tone curve differs from DS3's there (High Wall, a view of 73: 120 to DS3's 131).
         foreach (var (row, exposure, filmic) in new[] { (SnowfieldFog, 2f, 0.3f), (HighWallFog, 2.3f, 0.15f), (IrithyllFog, 1.52f, 0.3f), (GaelFog, 2f, 0.3f) })
         {
             double full = Math.Min(Ds3Fog.CurveOf(row).Max, Ds3Fog.MaxHidden);
@@ -111,7 +119,7 @@ public static partial class MapPortChecks
             foreach (double scene in new[] { 16.0, 73 })
             {
                 (ds3, port) = Shown(row, exposure, filmic, scene, full);
-                Expect(Math.Abs(ds3 - port) < 10, $"{row.Colour}: a view of {scene} under all the fog shows {port:0.0}, DS3 {ds3:0.0}");
+                Expect(Math.Abs(ds3 - port) < 12, $"{row.Colour}: a view of {scene} under all the fog shows {port:0.0}, DS3 {ds3:0.0}");
             }
         }
         // Gael's dark grey fog: DS3 darkens a bright view with it, and so must the port.

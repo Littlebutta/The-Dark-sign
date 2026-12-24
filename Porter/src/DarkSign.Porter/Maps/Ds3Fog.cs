@@ -36,11 +36,10 @@ namespace DarkSign.Porter.Maps;
 /// the domes of the Undead Settlement and Irithyll) can't get it from here: they have to be drawn with it. The far haze that stood in for them, ending the fog farther out, hid 0.28 of the High Wall's sky where DS3 hides 0.12.
 /// </para>
 /// <para>
-/// <b>The colour.</b> DS3's shader gets the draw params' colour squared, channel by channel. Elden Ring reads its fog colour as an
-/// sRGB colour, measured twice: opaque fog of 0.2 0.4 0.8 shows as 49 112 200 to 63 136 217 of 255 (sRGB: 51 102 204;
-/// reports/night-1129/game6), and PR 517, which decoded the colour itself, had it decoded twice (Gael's arena, Filianore's
-/// Rest and the Chapel room came out brighter from a darker light: FOG2). So the light is worked out in DS3's squares
-/// and written sRGB-encoded.
+/// <b>The colour.</b> DS3's shader gets the draw params' colour squared, channel by channel. Elden Ring's gets its own to the
+/// power 2.2 (<see cref="ToneCurves.Decode"/>), so the light is worked out in DS3's squares and written as what Elden Ring
+/// reads as that. PR 517 decoded the colour itself and had it decoded twice (Gael's arena, Filianore's Rest and the Chapel room
+/// came out brighter from a darker light: FOG2).
 /// </para>
 /// </summary>
 public static class Ds3Fog
@@ -165,7 +164,7 @@ public static class Ds3Fog
     public static float EndFor(float hidden, float density, float start) => start - MathF.Log(1 - hidden) / density;
 
     /// <summary>
-    /// The fog's light as Elden Ring's SkyColor (an sRGB colour and a strength): what makes a view of DS3's median
+    /// The fog's light as Elden Ring's SkyColor (a colour and a strength): what makes a view of DS3's median
     /// brightness (<see cref="SceneScreen"/>), under all the fog DS3 lays over it, show as it does in DS3. DS3's side is
     /// its own formula, exposure and film curve; the port's side is the port's curve. While the two curves differ the
     /// result isn't a plain factor: the port's curve lifts dark light (reports/tone-curve), so a dark fog needs less light
