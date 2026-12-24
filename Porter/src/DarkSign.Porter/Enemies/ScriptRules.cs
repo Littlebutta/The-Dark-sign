@@ -1,3 +1,4 @@
+using SoulsFormats;
 using static DarkSign.Porter.Enemies.BehaviourCode;
 
 namespace DarkSign.Porter.Enemies;
@@ -28,6 +29,9 @@ namespace DarkSign.Porter.Enemies;
 /// by number, so a light hit from the front played DS3's LARGE flinch, a swing from the left the flinch of a hit from behind, and
 /// Iudex Gundyr, who shrugs light hits off in DS3, reeled from each.
 /// </para>
+/// <para>
+/// <see cref="Always"/> are the others every character gets: how long it keeps a waiting pose, and what it does with a guard attack.
+/// </para>
 /// </summary>
 public static class ScriptRules
 {
@@ -36,6 +40,29 @@ public static class ScriptRules
     /// name 700,005,741. No Elden Ring SpEffectParam row lies between 16,000,000 and 16,777,216.
     /// </summary>
     public const int OwnBase = 16_000_000;
+
+    /// <summary>
+    /// The mark an enemy carries while it has seen its target but isn't fighting yet (<see cref="Always"/>). DS3's map scripts ask for that
+    /// state (4[09], state 1); Elden Ring's condition has no number for it and answers no, but its behaviour scripts are told it. Above
+    /// every DS3 SpEffect ID, so no ported mark (<see cref="OwnBase"/> + ID) meets it.
+    /// </summary>
+    public const int SeenMark = 16_777_000;
+
+    /// <summary>How long the mark lasts, in seconds: it is put on again when it has run out.</summary>
+    private const float SeenSeconds = 1f;
+
+    /// <summary>Puts the row of <see cref="SeenMark"/>, an effect that does nothing, into Elden Ring's SpEffectParam.</summary>
+    public static void AddMarks(PARAM effects)
+    {
+        effects.Rows.RemoveAll(r => r.ID == SeenMark);
+        var row = new PARAM.Row(SeenMark, "[Dark Sign] Has seen its target, not fighting yet", effects.AppliedParamdef);
+        ParamDefaults.Fill(row, ParamDefaults.Common(effects, r => r.ID < SpEffectPort.FirstNewId));
+        ParamDefaults.Set(row, "effectEndurance", SeenSeconds);
+        foreach (var chain in new[] { "replaceSpEffectId", "cycleOccurrenceSpEffectId", "atkOccurrenceSpEffectId" })
+            ParamDefaults.Set(row, chain, -1);
+        effects.Rows.Add(row);
+        effects.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
+    }
 
     /// <summary>
     /// A rule: the shared function it goes in, the marks the character must carry to get it (all of them), and its steps.
@@ -52,8 +79,12 @@ public static class ScriptRules
 
     // The questions (env) and orders (act) used, by the numbers both games' scripts give them.
     private const int OnGround = 201, DamageType = 202, StanceBroken = 329, Direction = 222, DamageLevel = 236, Damaged = 256, DiedInThrow = 276,
-        AnimEnded = 339, EventAnimAsked = 346, Hp = 1000, GetSpEffect = 1116, HitPart = 1120,
+        AnimEnded = 339, EventAnimAsked = 346, HasEffectType = 362, Hp = 1000, AlertState = 1008, GetSpEffect = 1116, HitPart = 1120,
         DamageFlag = 141, TurnToDamage = 159, AddSpEffect = 2002;
+
+    // What env(AlertState) answers while the enemy sees its target from farther than it fights (0 none, 1 it remembers, 3 and 4 it searches,
+    // 5 it heard something, 6 it fights): Elden Ring 2.7.2 hands its own number on (0x413463). And the effect type of sleep.
+    private const int AlertSeen = 2, Asleep = 436;
 
     // The moves DS3's reactions ask for (IsExistAnime) before they choose one.
     private const int SmallBlowMove = 8100, LargeBlowMove = 8101, StanceBreakMove = 8700;
@@ -229,11 +260,33 @@ public static class ScriptRules
             Answer(All(Yes(Env(StanceBroken))), False)),
     ];
 
+    /// <summary>
+    /// DS3's ways Elden Ring's shared script changed for every character, whatever moves it has.
+    /// <list type="bullet">
+    /// <item>A waiting pose (700-799: kneeling, praying, lying in wait) ends when the map's script or a hit ends it. Elden Ring's also ends by itself,
+    /// as soon as the enemy notices anyone or wants to move, so the praying hollows, sleepers and ambushers of DS3 (some 800 on its maps, 75 of them
+    /// woken by nothing but a hit) stood up long before their script told them to. A sleeping one (Elden Ring's sleep) still leaves it.</item>
+    /// <item>The mark for "has seen its target" (<see cref="SeenMark"/>), asked in the function every state calls each frame.</item>
+    /// <item>A guard attack (3100-3104) comes from any stance. Elden Ring raises the guard first and says the attack was made, so a character
+    /// without that move never attacked.</item>
+    /// </list>
+    /// </summary>
+    public static readonly IReadOnlyList<Rule> Always =
+    [
+        new("a waiting pose lasts until the map's script or a hit ends it", "ExecTransToBattleFromIdleUnique", [],
+            Answer(All(Not(Yes(Env(HasEffectType, Asleep)))), False)),
+        new("the map's scripts can ask whether it has seen its target", "ExecPassiveTransition", [],
+            Go(All(Is(Env(AlertState), AlertSeen), No(Env(GetSpEffect, SeenMark))), Act(AddSpEffect, SeenMark))),
+        new("a guard attack needs no raised guard", "ExecAIAttack", [],
+            Answer([[.. Enumerable.Range(3100, 5).Select(id => Is(new Arg(0), id))]], True, new Call("ExecAttack", new Arg(0)))),
+    ];
+
     /// <summary>The shared functions rules go in: their parameters, and whether they return something.</summary>
     private static readonly Dictionary<string, (int Parameters, bool Returns)> Functions = new(StringComparer.Ordinal)
     {
         ["ExecDamage"] = (2, true), ["ExecSpDamage"] = (0, true), ["ExecSaBreakDamage"] = (2, true), ["ExecNoSyncAddDamage"] = (2, true),
         ["ExecDamageExLarge"] = (1, true), ["ExecJumpDamage"] = (3, true), ["ExecNewDamageDefault"] = (1, true), ["ExecMinimumDamage"] = (1, true), ["ExecWeakDamage"] = (0, true), ["ExecGuardBlock"] = (2, true),
+        ["ExecTransToBattleFromIdleUnique"] = (1, true), ["ExecPassiveTransition"] = (4, true), ["ExecAIAttack"] = (2, true),
         ["ExecLand"] = (1, true), ["IsDead"] = (0, true), ["ExecDeath"] = (0, true), ["ExecTransToDeathIdle"] = (1, true),
         ["Attack3012_onUpdate"] = (0, false), ["Attack3015_onUpdate"] = (0, false), ["Attack3027_onUpdate"] = (0, false), ["ThrowDef_onUpdate"] = (0, false),
     };
@@ -295,7 +348,8 @@ public static class ScriptRules
             var marked = use.Where(r => r.Marks.Length > 0).ToList();
             var note = $"{use.Count} DS3 rules in its behaviour script"
                 + (marked.Count > 0 ? $" ({string.Join(", ", marked.Select(r => $"{string.Join("+", r.Marks)} {r.Function}"))})" : "")
-                + (use.Count > marked.Count ? $", {use.Count - marked.Count} of them its reactions to a hit" : "");
+                + (use.Count(Reactions.Contains) is > 0 and var reactions ? $", {reactions} of them its reactions to a hit" : "")
+                + (use.Count(Always.Contains) is > 0 and var always ? $", {always} its waiting pose, alert state and guard attacks" : "");
             if (rules.Except(use).ToList() is { Count: > 0 } lost)
                 note += $"; FAIL {lost.Count} left out, Elden Ring's shared script has no such function ({string.Join(", ", lost.Select(r => r.Function).Distinct())})";
             return (use.Count > 0 ? script.Write() : null, note);

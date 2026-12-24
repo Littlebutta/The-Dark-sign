@@ -548,6 +548,8 @@ public sealed class ChrEffects
             notes.Add($"enemy effects: SpEffects not ported ({ChrPort.Describe(e)})");
             _sp = null;
         }
+        if (regulation.Get("SpEffectParam") is { } erEffects)
+            ScriptRules.AddMarks(erEffects);
         _attacks = new AttackParamPort(regulation, ds3, "BehaviorParam", "AtkParam_Npc") { Effects = _sp, FullHitEffects = true, Trails = effects };
         try
         {

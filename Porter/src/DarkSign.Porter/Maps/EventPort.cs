@@ -112,6 +112,8 @@ public sealed class EventPort
         public int CeremonyLines;
         /// <summary>DS3 2004[59] lines near a fog wall over a long drop turned into the no-fall-damage effect (ScriptedDrop).</summary>
         public int ScriptedDrops;
+        /// <summary>DS3 lines that wait for an enemy to have seen its target without fighting yet (SeenNotFighting).</summary>
+        public int SeenChecks;
         /// <summary>Map events started in several slots whose run-once flags were placed together in the saved ranges.</summary>
         public int EventSlotRanges;
         /// <summary>
@@ -146,6 +148,7 @@ public sealed class EventPort
                 + (CutscenesLeftOutIds.Count == 0 ? "" : $" ({string.Join(" ", CutscenesLeftOutIds.Take(12))})"))
             + (CeremonyLines == 0 ? "" : $", {CeremonyLines} map state (ceremony) lines")
             + (ScriptedDrops == 0 ? "" : $", {ScriptedDrops} fog-wall drops made safe (DS3 2004[59] -> no fall damage)")
+            + (SeenChecks == 0 ? "" : $", {SeenChecks} lines ask whether an enemy has seen its target (its behaviour script's mark)")
             + (DroppedEvents.Count == 0 ? "" : $", events left out (a condition with no Elden Ring form): "
                 + string.Join("; ", DroppedEvents.Take(12).Select(d => $"{d.Key} ({d.Value})")) + (DroppedEvents.Count > 12 ? $" and {DroppedEvents.Count - 12} more" : ""))
             + (BrokenRanges == 0 ? "" : $", {BrokenRanges} flag range lines NOT consecutive")
@@ -1146,6 +1149,8 @@ public sealed class EventPort
             return (paired, null);
         if (ins.Bank == ScriptedDropBank && ins.ID == ScriptedDropId)
             return (ScriptedDrop(ins, parameterized), null);
+        if (ins.Bank == 4 && ins.ID == AiStateCondition && SeenNotFighting(ins, paramBytes) is var (seen, seenMap))
+            return (seen, seenMap);
         if (ins.Bank == 2003 && OwnFlagLines.TryGetValue(ins.ID, out var ownFlag) && ins.ArgData.Length >= 2 && !parameterized && ins.ArgData[0] >= 1)
             return (RunEvents.Make(2003, ownFlag, (byte)2, 0u, ins.ArgData[1]), null);
         // "WAIT For Network Approval": nothing to wait for outside an online session.
@@ -1450,6 +1455,36 @@ public sealed class EventPort
         Emedf.Write(output, set.Args[0], Move(BitConverter.ToInt32(ins.ArgData, 0), Kind.Entity));
         Emedf.Write(output, set.Args[1], HitMaterials.ScriptedDropEffect);
         return new EMEVD.Instruction(set.Bank, set.Id, output);
+    }
+
+    private const int AiStateCondition = 9;
+
+    /// <summary>
+    /// 4[09] "IF Character AI State", state 1: the enemy sees its target from farther than it fights (DS3's AI: 1 heard something, 2 sees,
+    /// 3 fights; the condition's own numbers: 1 sees, 2 heard, 3 fights). Read in both programs on 2026-12-24 (DS3 1.15.2 at +0x7ac5ec, Elden Ring
+    /// 2.7.2's table at +0x5f1b6c): states 0, 2 and 3 mean the same in Elden Ring, 1 answers no whatever the enemy does, and no other number
+    /// stands for it. The 22 lines (common_func 20005220-20005229, 20005270 and 20005361, seven map events) wake hollows and other enemies that lie
+    /// in wait as soon as they see someone; they waited until the enemy was close enough to fight. Its behaviour script knows
+    /// the state and marks the enemy with it (<see cref="Enemies.ScriptRules.SeenMark"/>), so the line asks for the mark.
+    /// Null for every other state, and for one passed in (DS3 has none).
+    /// </summary>
+    private (EMEVD.Instruction Instruction, Mapping? Map)? SeenNotFighting(EMEVD.Instruction ins, IReadOnlySet<long> paramBytes)
+    {
+        if (_ds3.Get(ins.Bank, ins.ID) is not { Args.Count: 5 } from || _er.Get("IF Character Has SpEffect") is not { Args.Count: 6 } to
+            || paramBytes.Contains(from.Args[2].Offset) || Emedf.Read(ins.ArgData, from.Args[2]) != 1)
+            return null;
+        // Both: condition group, character, what to ask, comparison, how many; Elden Ring's asks for the effect and whether it is there.
+        int[] source = [0, 1, -1, -1, 3, 4];
+        var output = Emedf.Defaults(to);
+        for (int i = 0; i < source.Length; i++)
+            if (source[i] >= 0)
+                Emedf.Write(output, to.Args[i], Move(Emedf.Read(ins.ArgData, from.Args[source[i]]), i == 1 ? Kind.Entity : Kind.Other));
+        Emedf.Write(output, to.Args[2], Enemies.ScriptRules.SeenMark);
+        Emedf.Write(output, to.Args[3], 1);
+        Stats.SeenChecks++;
+        var kinds = new Kind[source.Length];
+        kinds[1] = Kind.Entity;
+        return (new EMEVD.Instruction(to.Bank, to.Id, output), new Mapping(from, to, source, kinds, false));
     }
 
     private (EMEVD.Instruction?, Mapping?) ClientCheck(EMEVD.Instruction ins, bool parameterized)
