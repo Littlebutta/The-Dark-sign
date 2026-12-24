@@ -46,8 +46,9 @@ public static class ChrHair
     /// <param name="textures">The DS3 part's textures; the new maps take their place.</param>
     /// <param name="mask">The mask number a mesh is shown and hidden by, from DS3's.</param>
     public static List<ChrMaterial> Convert(FLVER2 flver, FLVER2 template, string tag, TPF textures, IReadOnlyDictionary<string, ChrBlend.Ds3Draw> ds3Mtds,
-        IReadOnlyDictionary<string, int> erBlendModes, Func<int, int> mask)
+        IReadOnlyDictionary<string, int> erBlendModes, Func<int, int> mask, IReadOnlySet<int>? cloth = null)
     {
+        var clothMaterials = (cloth ?? new HashSet<int>()).Select(mesh => flver.Meshes[mesh].MaterialIndex).ToHashSet();
         if (flver.Meshes.Count == 0 || flver.Materials.Count == 0)
             throw new InvalidDataException("the DS3 part has nothing to draw");
         var (min, max) = (flver.Header.BoundingBoxMin, flver.Header.BoundingBoxMax);
@@ -66,8 +67,8 @@ public static class ChrHair
         var maps = new Dictionary<(string, string), (string Mask, string Normal)>();
         var made = new List<TPF.Texture>();
         var materials = new List<ChrMaterial>();
-        var names = new Dictionary<Look, string>();
-        foreach (var m in flver.Materials)
+        var names = new Dictionary<(Look, bool), string>();
+        foreach (var (m, index) in flver.Materials.Select((m, index) => (m, index)))
         {
             string Map(string ending) => m.Textures.FirstOrDefault(t => t.ParamName.EndsWith(ending, StringComparison.Ordinal) && t.Path.Length > 0) is { } slot
                 && ChrSharedTextures.NameOf(slot.Path) is var name && held.ContainsKey(name) ? name : throw new InvalidDataException($"no {ending[1..]} for {m.MTD}");
@@ -85,10 +86,11 @@ public static class ChrHair
             var look = new Look(map.Mask, map.Normal, draw.Blended, cut, spread);
             var source = Source(draw.Blended);
             var sourceMatbin = ModelPort.MatbinName(source.MTD);
-            if (!names.TryGetValue(look, out var name))
+            bool moving = clothMaterials.Contains(index);
+            if (!names.TryGetValue((look, moving), out var name))
             {
-                names[look] = name = $"P[{tag}]_ds3_{names.Count}";
-                materials.Add(new ChrMaterial(sourceMatbin, name, null, map.Normal, null) { Plain = true, Hair = look, TextureFolder = $@"N:\GR\data\Model\parts\{tag}\tex\" });
+                names[(look, moving)] = name = $"P[{tag}]_ds3_{names.Count}";
+                materials.Add(new ChrMaterial(sourceMatbin, name, null, map.Normal, null) { Plain = true, Hair = look, Cloth = moving, TextureFolder = $@"N:\GR\data\Model\parts\{tag}\tex\" });
             }
             m.Name = MaskName(m.Name, mask);
             m.MTD = source.MTD.Replace(sourceMatbin, name, StringComparison.OrdinalIgnoreCase);
@@ -96,6 +98,7 @@ public static class ChrHair
             m.Textures = [.. source.Textures.Select(t => new FLVER2.Texture(t.ParamName, "", t.TilingScale, t.TilingTypeU, t.TilingTypeV, t.Unk14, t.Unk18, t.Unk1C))];
         }
         Vertices(flver);
+        ClothPort.ThreeBuffers(flver, cloth ?? new HashSet<int>());
         FlverMaterialNumbers.Apply(flver);
         textures.Textures = made;
         return materials;

@@ -126,7 +126,7 @@ public sealed class PeopleFaces
 
     /// <summary>One converted parts binder: DS3's model, textures and face shape files in the Elden Ring part's layout.</summary>
     public static BND4 ConvertBinder(Kind kind, BND4 source, BND4 template, int number, bool lod, HeadFit fit, IReadOnlyDictionary<string, ChrBlend.Ds3Draw> ds3Mtds,
-        IReadOnlyDictionary<string, int> erBlendModes, List<ChrMaterial> materials)
+        IReadOnlyDictionary<string, int> erBlendModes, List<ChrMaterial> materials, List<string>? stiff = null)
     {
         string Tag(int n) => $"{kind.Prefix.ToUpperInvariant()}{kind.Offset + n:D4}";
         var from = template.Files.First(f => FLVER2.Is(f.Bytes));
@@ -134,15 +134,22 @@ public sealed class PeopleFaces
         var model = source.Files.FirstOrDefault(f => FLVER2.Is(f.Bytes)) ?? throw new InvalidDataException("the DS3 binder has no model");
         var textures = new TPF { Platform = TPF.TPFPlatform.PC, Encoding = 1, Flag2 = 3, Textures = [.. source.Files.Where(f => TPF.Is(f.Bytes)).SelectMany(f => TPF.Read(f.Bytes).Textures)] };
         var flver = FLVER2.Read(model.Bytes);
+        // Long hair and plaits move (ClothPort). The cloth keeps DS3's places, up to 5 mm from where the fit moves the rest.
+        var (hkx, lists) = ClothPort.FilesOf(source);
+        var (cloth, moving, clothNote) = ClothPort.Prepare(hkx, lists, flver, mask => Mask(kind.Name, mask));
+        if (cloth is null && clothNote is not null)
+            stiff?.Add($"{Tag(number)}: {clothNote}");
         fit.Move(flver);
         var low = lod ? "_L" : "";
-        materials.AddRange(ChrHair.Convert(flver, FLVER2.Read(from.Bytes), Tag(number) + low, textures, ds3Mtds, erBlendModes, mask => Mask(kind.Name, mask)));
+        materials.AddRange(ChrHair.Convert(flver, FLVER2.Read(from.Bytes), Tag(number) + low, textures, ds3Mtds, erBlendModes, mask => Mask(kind.Name, mask), moving));
         // The files that move the vertices with the face's sliders (.egm, .tri, .flver2tri) have the same IDs and format in both games.
         var files = source.Files.Where(f => f.ID < 100 && Path.GetExtension(f.Name) is ".egm" or ".tri" or ".flver2tri")
             .Select(f => new BinderFile(template.Files.FirstOrDefault(t => t.ID == f.ID)?.Flags ?? from.Flags, f.ID, $"{folder}{Tag(number)}{low}{Path.GetExtension(f.Name)}",
                 Path.GetExtension(f.Name) == ".tri" ? fit.Move(f.Bytes) : f.Bytes)).ToList();
         files.Add(new BinderFile(template.Files.FirstOrDefault(f => TPF.Is(f.Bytes))?.Flags ?? from.Flags, 100, $"{folder}{Tag(number)}{low}.tpf", textures.Write()));
         files.Add(new BinderFile(from.Flags, 200, $"{folder}{Tag(number)}{low}.flver", flver.Write()));
+        if (cloth is not null)
+            files.AddRange(ClothPort.PartFiles(cloth, lists!, flver, from.Flags, folder, Tag(number)));
         template.Files = [.. files.OrderBy(f => f.ID)];
         return template;
     }
@@ -168,7 +175,7 @@ public sealed class PeopleFaces
                     // A low-detail file DS3 doesn't have: Elden Ring gets the full one.
                     var path = PartPath(kind, part, lod);
                     var own = new List<ChrMaterial>();
-                    var binder = ConvertBinder(kind, BND4.Read(ds3.Read(ds3.Contains(path) ? path : PartPath(kind, part, false))), BND4.Read(template.Bytes), number, lod, fit, ds3Mtds, modes, own);
+                    var binder = ConvertBinder(kind, BND4.Read(ds3.Read(ds3.Contains(path) ? path : PartPath(kind, part, false))), BND4.Read(template.Bytes), number, lod, fit, ds3Mtds, modes, own, Notes);
                     File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(PartPath(kind, number, lod))), DcxPack.Compress(binder.Write(), template.Compression));
                     materials.AddRange(own);
                     written++;

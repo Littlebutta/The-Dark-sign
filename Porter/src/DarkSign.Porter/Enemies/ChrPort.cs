@@ -1804,8 +1804,7 @@ public static partial class ChrPort
             notes.Add($"{bulged} meshes of flowing goo pushed out by DS3's height map");
         bool seeThroughWanted = flver.Materials.Any(m => ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var draw) && draw.Blended);
         // DS3's moving cloth (ClothPort). If it can't be carried over the meshes are drawn as before, stiff.
-        byte[]? ds3Cloth = ds3Chrbnd.Files.FirstOrDefault(f => IsClothFile(f.Name) && f.Name.EndsWith(".hkx", StringComparison.OrdinalIgnoreCase))?.Bytes;
-        byte[]? ds3ClothLists = ds3Chrbnd.Files.FirstOrDefault(f => IsClothFile(f.Name) && f.Name.EndsWith(".clm2", StringComparison.OrdinalIgnoreCase))?.Bytes;
+        var (ds3Cloth, ds3ClothLists) = ClothPort.FilesOf(ds3Chrbnd);
         var (moving, clothMeshes, clothNote) = plan.Method == Method.Full && plan.Stage > Stage.Model ? ClothPort.Prepare(ds3Cloth, ds3ClothLists, flver) : default;
         if (clothNote is not null)
             notes.Add(clothNote);

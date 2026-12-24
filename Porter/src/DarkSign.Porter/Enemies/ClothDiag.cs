@@ -26,7 +26,7 @@ public static class ClothDiag
                     if (hkx is null || bnd.Files.FirstOrDefault(f => FLVER2.Is(f.Bytes)) is not { } model)
                         continue;
                     read++;
-                    var bytes = game == "DS3" ? ClothPort.Convert(hkx).Bytes : hkx;
+                    var bytes = game == "DS3" ? ClothPort.Convert(Maps.CollisionPort.ReadDs3(hkx)).Bytes : hkx;
                     var root = Maps.CollisionPort.Read(bytes);
                     var wrong = ClothPort.Differs(root);
                     ClothPort.MeshesOf(FLVER2.Read(model.Bytes), ClothPort.DrawnBy(root), out var lost);
