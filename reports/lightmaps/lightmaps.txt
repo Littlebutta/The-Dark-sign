@@ -80,12 +80,115 @@
   spot 3011950 (67.3708 6.2863 165.5216): floor 152 points, L 0.0004 0.0004 0.0006, light 0 0 0 (turned 0 0 0), direction -0.8563 -0.549 -0.7344, sharpness 0.003, mask 0.0006; walls 42 points, L 0.0009 0.001 0.0013, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.8835 -0.8286 -0.8821, sharpness 0.0037, mask 0.0011
   spot 3011951 (-103.18 59.69 222.97): floor 53 points, L 0.0882 0.0954 0.1282, light 0 0 0 (turned 0 0 0), direction -0.6426 -0.5011 -0.7434, sharpness 0.0694, mask 0.0012; walls 118 points, L 0.0099 0.0107 0.0143, light 0.0017 0.0019 0.0025 (turned 0.0017 0.0019 0.0025), direction -0.7439 -0.7545 -0.8445, sharpness 0.0216, mask 0.0011
   spot 3011952 (23.11 26.69 136.75): floor 75 points, L 0.0325 0.0353 0.0475, light 0 0 0 (turned 0 0 0), direction -0.8424 -0.7718 -0.886, sharpness 0.0294, mask 0.0519; walls 114 points, L 0.0043 0.0048 0.0063, light 0.0008 0.0009 0.0011 (turned 0.0008 0.0009 0.0011), direction -0.915 -0.9146 -0.9341, sharpness 0.0106, mask 0.0201
+=== DS3 m31: 2252 lightmaps
+  names: N_mN_gi_0000_00_dol_00 x283, N_mN_gi_0000_00_dol_00_l x283, N_mN_gi_0000_00_dol_01 x283, N_mN_gi_0000_00_dol_01_l x283, N_mN_gi_0000_00_dol_00_atlasN x268, N_mN_gi_0000_00_dol_00_atlasN_l x268, N_mN_gi_0000_00_dol_01_atlasN x268, N_mN_gi_0000_00_dol_01_atlasN_l x268, 31000000_o004682_gi_0000_00_dol_00 x1, 31000000_o004682_gi_0000_00_dol_00_l x1, 31000000_o004682_gi_0000_00_dol_01 x1, 31000000_o004682_gi_0000_00_dol_01_l x1
+  dol_00: 1126; DXGI 98 (TPF 102) x1126; HDR scale on 1126, 5/25/50/75/95%: 0.0066 0.2013 0.2958 0.3799 0.4655
+  dol_01: 1126; DXGI 98 (TPF 102) x1126; HDR scale on 0, 5/25/50/75/95%: none
+--- m31_00_00_00: Dominant Light 0.8 0.8 0.8, offset 0.2, SH 1; map offset -156 degrees
+  2883 of 3782 map pieces carry DS3's lightmaps (1624 materials with one of their own, 5693 in atlases, 13,544,825 m2); 7 lightmaps not in DS3's files (31000000_m008811_gi_0000_00_dol_00, 31000000_m901001_gi_0000_00_dol_00); 13,544,825 points, 2799 materials without a lightmap, 0 without a second UV; 16 s
+  lit points 12,912,274; light before the map's scale 5/25/50/75/95%: 0.0005 0.0152 0.079 0.2289 0.5255
+  sharpness as stored: 0 0.0174 0.0578 0.1244 0.2125; sun mask: 0 0 0.0037 0.6747 1, 0 on 55%
+  directions stored as black: 6.2% of lit points, holding 0.3% of the light; length of the rest: 0.6233 0.8605 1.1001 1.3696 1.6114
+  mean direction on floors -0.6527 -0.1187 -0.681; on ceilings -0.5357 -0.6063 -0.5582; on walls facing +x -0.4496 -0.4627 -0.6374, +z -0.4069 -0.4183 -0.6469
+  as stored: best turn 8 degrees (leaning 0.09); in front of the surface, no turn 49.1% (mean cosine -0.027), the map's offset 37.2% (mean cosine -0.139)
+  x mirrored: best turn -139 degrees (leaning 0.07); in front of the surface, no turn 40.4% (mean cosine -0.118), the map's offset 47.3% (mean cosine -0.040)
+  y mirrored: best turn 8 degrees (leaning 0.09); in front of the surface, no turn 63.7% (mean cosine 0.140), the map's offset 50.8% (mean cosine 0.029)
+  pieces whose turn is clear: 59 by the map's offset, 10 not at all
+    (name's last digits): 87% right; 7xxx: 16 turned, 7 not, 5xxx: 21 turned, 1 not, 1xxx: 10 turned, 0 not, 2xxx: 6 turned, 0 not, 4xxx: 4 turned, 1 not, 8xxx: 1 turned, 0 not
+    Gparam.LightScatteringID: 86% right; 0: 59 turned, 10 not
+    Gparam.EnvMapID: 86% right; 0: 59 turned, 10 not
+    MapStudioLayer: 86% right; 4294967295: 59 turned, 10 not
+    DispGroups: 86% right; 0,0,0,0,0,0,0,0: 59 turned, 10 not
+    EntityID: 86% right; -1: 59 turned, 10 not
+    EntityGroups: 86% right; -1,-1,-1,-1,-1,-1,-1,-1: 59 turned, 10 not
+    UnkE04: 86% right; 0: 59 turned, 10 not
+  floors with a probe above (open sun, 2,914): lightmap light 0.0001 0.0037 0.0478 0.1534 0.3838; probe light 0.0726 0.2153 0.3089 0.3818 0.4673; ratio of the means 0.3461
+  floors with a probe above (part sun, 1,092): lightmap light 0.0001 0.0066 0.0607 0.215 0.4046; probe light 0.0336 0.1621 0.2619 0.3323 0.4081; ratio of the means 0.4886
+  floors with a probe above (no sun, 13,758): lightmap light 0 0.0011 0.0339 0.1242 0.3434; probe light 0 0 0 0.1455 0.3104; ratio of the means 1.2205
+  spot 3100950 (59.0789 -157.02 -594.0103): floor 139 points, L 0.0111 0.0138 0.0188, light 0.0067 0.0083 0.0114 (turned 0.0067 0.0084 0.0114), direction -0.7942 -0.6814 -0.7427, sharpness 0.0131, mask 0.118; walls 213 points, L 0.0092 0.0115 0.0156, light 0.0058 0.0072 0.0098 (turned 0.0059 0.0073 0.0099), direction -0.8017 -0.7881 -0.8578, sharpness 0.0113, mask 0.1091
+  spot 3100951 (165.2274 -241.3848 -965.4465): floor 129 points, L 0 0 0, light 0 0 0 (turned 0 0 0), direction -0.8387 -0.7372 -0.8692, sharpness 0.0014, mask 0.0003; walls 22 points, L 0 0 0, light 0 0 0 (turned 0 0 0), direction -0.7363 -0.7233 -0.8617, sharpness 0.0024, mask 0.0001
+  spot 3100952 (142.3336 -183.342 -759.7332): floor 215 points, L 0.0003 0.0004 0.0005, light 0.0002 0.0003 0.0003 (turned 0.0002 0.0003 0.0003), direction -0.6625 -0.5033 -0.7173, sharpness 0.0044, mask 0.0003; walls 127 points, L 0.2278 0.3621 0.5241, light 0.1641 0.2606 0.3776 (turned 0.1159 0.1842 0.2664), direction -0.6424 -0.4685 -0.7687, sharpness 0.0903, mask 0.0311
+  spot 3100953 (199.4565 -195.15 -712.6036): floor 39 points, L 0.0178 0.0223 0.0302, light 0.0106 0.0132 0.0179 (turned 0.0105 0.0131 0.0178), direction -0.8522 -0.7223 -0.8369, sharpness 0.0202, mask 0.0775; walls 59 points, L 0.0112 0.0139 0.0188, light 0.007 0.0087 0.0118 (turned 0.0078 0.0097 0.0131), direction -0.8083 -0.7547 -0.8564, sharpness 0.0167, mask 0.0948
+  spot 3100954 (72.0173 -137.5686 -483.5876): floor 23 points, L 0.0583 0.0727 0.0992, light 0.0338 0.0422 0.0576 (turned 0.0338 0.0422 0.0576), direction -0.7713 -0.6673 -0.8112, sharpness 0.0433, mask 0.6929; walls 73 points, L 0.0684 0.0853 0.116, light 0.0385 0.0481 0.0654 (turned 0.0488 0.0608 0.0827), direction -0.6577 -0.5975 -0.8572, sharpness 0.0523, mask 0.2837
+  spot 3101950 (59.0789 -156.52 -594.0103): floor 142 points, L 0.012 0.0149 0.0203, light 0.0072 0.009 0.0123 (turned 0.0072 0.009 0.0123), direction -0.7934 -0.6835 -0.744, sharpness 0.0135, mask 0.1276; walls 208 points, L 0.0087 0.0108 0.0147, light 0.0056 0.007 0.0095 (turned 0.0056 0.0069 0.0094), direction -0.8107 -0.7971 -0.8696, sharpness 0.0109, mask 0.1105
+  spot 3101951 (165.2274 -240.8848 -965.4465): floor 134 points, L 0 0 0, light 0 0 0 (turned 0 0 0), direction -0.8357 -0.7347 -0.8701, sharpness 0.0013, mask 0.0003; walls 27 points, L 0 0 0, light 0 0 0 (turned 0 0 0), direction -0.7428 -0.7271 -0.8722, sharpness 0.0023, mask 0.0001
+  spot 3101952 (142.3336 -183.042 -759.7332): floor 216 points, L 0.0003 0.0004 0.0005, light 0.0002 0.0002 0.0003 (turned 0.0002 0.0002 0.0003), direction -0.6626 -0.505 -0.7183, sharpness 0.0044, mask 0.0003; walls 127 points, L 0.2208 0.351 0.5083, light 0.1593 0.2529 0.3665 (turned 0.1121 0.1781 0.2576), direction -0.6368 -0.4694 -0.7689, sharpness 0.0881, mask 0.0303
+  spot 3101953 (199.4565 -194.85 -712.6036): floor 38 points, L 0.0187 0.0234 0.0317, light 0.0111 0.0139 0.0188 (turned 0.011 0.0138 0.0187), direction -0.8401 -0.7038 -0.8269, sharpness 0.0213, mask 0.0977; walls 55 points, L 0.0107 0.0133 0.0179, light 0.0068 0.0084 0.0113 (turned 0.0073 0.0091 0.0123), direction -0.7987 -0.7488 -0.8574, sharpness 0.0163, mask 0.1017
+  spot 3101954 (72.0173 -137.0686 -483.5876): floor 19 points, L 0.0695 0.0867 0.1184, light 0.04 0.0498 0.068 (turned 0.04 0.0498 0.068), direction -0.7695 -0.6456 -0.7862, sharpness 0.0458, mask 0.7866; walls 54 points, L 0.0891 0.1112 0.1513, light 0.0499 0.0622 0.0847 (turned 0.0638 0.0797 0.1084), direction -0.6204 -0.5468 -0.8346, sharpness 0.0629, mask 0.3348
+=== DS3 m45: 1628 lightmaps
+  names: N_mN_gi_0000_00_dol_00 x224, N_mN_gi_0000_00_dol_00_l x224, N_mN_gi_0000_00_dol_01 x224, N_mN_gi_0000_00_dol_01_l x224, N_mN_gi_0000_00_dol_00_atlasN x183, N_mN_gi_0000_00_dol_00_atlasN_l x183, N_mN_gi_0000_00_dol_01_atlasN x183, N_mN_gi_0000_00_dol_01_atlasN_l x183
+  dol_00: 814; DXGI 98 (TPF 102) x814; HDR scale on 814, 5/25/50/75/95%: 0.095 0.1421 0.1827 0.2209 0.2551
+  dol_01: 814; DXGI 98 (TPF 102) x814; HDR scale on 0, 5/25/50/75/95%: none
+--- m45_00_00_00: Dominant Light 1 1 1, offset 0.2, SH 1; map offset 0 degrees
+  4712 of 5889 map pieces carry DS3's lightmaps (554 materials with one of their own, 5207 in atlases, 3,224,839 m2); 22 lightmaps not in DS3's files (45000000_m009003_gi_0000_00_dol_00, 45000000_m010703_gi_0000_00_dol_00); 3,224,839 points, 2960 materials without a lightmap, 0 without a second UV; 17 s
+  lit points 2,125,482; light before the map's scale 5/25/50/75/95%: 0.0006 0.0096 0.0699 0.2174 0.2442
+  sharpness as stored: 0 0.0139 0.0605 0.1294 0.1449; sun mask: 0 0 0 0.7927 1, 0 on 65%
+  directions stored as black: 0.0% of lit points, holding 0.0% of the light; length of the rest: 0.5115 0.8871 0.9689 0.9906 1.0468
+  mean direction on floors -0.1442 0.3306 -0.1649; on ceilings -0.1569 0.2518 -0.0851; on walls facing +x 0.1466 -0.103 -0.1936, +z -0.2549 -0.1503 0.1868
+  as stored: best turn -7 degrees (leaning 0.09); in front of the surface, no turn 36.2% (mean cosine -0.160), the map's offset 36.2% (mean cosine -0.160)
+  x mirrored: best turn 154 degrees (leaning 0.01); in front of the surface, no turn 33.4% (mean cosine -0.208), the map's offset 33.4% (mean cosine -0.208)
+  y mirrored: best turn -7 degrees (leaning 0.09); in front of the surface, no turn 69.1% (mean cosine 0.248), the map's offset 69.1% (mean cosine 0.248)
+  pieces whose turn is clear: 0 by the map's offset, 0 not at all
+  floors with a probe above (open sun, 648): lightmap light 0 0.0006 0.0063 0.0333 0.115; probe light 0.0735 0.1233 0.1475 0.1677 0.2101; ratio of the means 0.1814
+  floors with a probe above (part sun, 207): lightmap light 0 0.0014 0.014 0.0294 0.0984; probe light 0.0528 0.08 0.1284 0.1478 0.1768; ratio of the means 0.1994
+  floors with a probe above (no sun, 880): lightmap light 0.0001 0.004 0.0134 0.0295 0.0986; probe light 0 0.0278 0.0782 0.1179 0.1765; ratio of the means 0.3103
+  spot 4500950 (-237.9208 27.2812 -229.863): floor none; walls none
+  spot 4500951 (221.1459 20 -186.9462): floor 11 points, L 0.0088 0.0342 0.0564, light 0.0085 0.0333 0.0549 (turned 0.0085 0.0333 0.0549), direction -0.4886 -0.0485 -0.3658, sharpness 0.0275, mask 0.4875; walls 43 points, L 0.0055 0.0213 0.0352, light 0.0048 0.0187 0.0309 (turned 0.0048 0.0187 0.0309), direction -0.5282 -0.4395 -0.462, sharpness 0.013, mask 0.4803
+  spot 4500952 (-0.5 -1.806 -155.391): floor 4 points, L 0.004 0.016 0.0263, light 0.0034 0.0136 0.0224 (turned 0.0034 0.0136 0.0224), direction -0.484 -0.3692 -0.2239, sharpness 0.0153, mask 0; walls 14 points, L 0.0108 0.0416 0.0688, light 0.0091 0.035 0.0579 (turned 0.0091 0.035 0.0579), direction -0.2541 -0.1612 -0.2704, sharpness 0.0322, mask 0.072
+  spot 4500953 (46.9167 -59.6892 -342.4893): floor none; walls 2 points, L 0.0007 0.0029 0.0048, light 0.0005 0.0024 0.004 (turned 0.0005 0.0024 0.004), direction -0.7668 -0.4247 -0.836, sharpness 0, mask 0.0003
+  spot 4500954 (-57.9423 -38.9561 -404.7472): floor 31 points, L 0.0051 0.0198 0.0325, light 0.0046 0.0178 0.0292 (turned 0.0046 0.0178 0.0292), direction -0.0698 0.2971 -0.412, sharpness 0.0164, mask 0.278; walls 233 points, L 0.0008 0.003 0.0049, light 0.0007 0.0025 0.0041 (turned 0.0007 0.0025 0.0041), direction -0.3715 -0.1201 -0.4143, sharpness 0.008, mask 0.3415
+  spot 4500955 (-159.1139 36.6268 -231.8393): floor none; walls none
+  spot 4500956 (-34.6864 -99.1254 -329.7184): floor 61 points, L 0.0068 0.0282 0.0468, light 0.0067 0.0279 0.0463 (turned 0.0067 0.0279 0.0463), direction 0.0121 0.8744 0.0151, sharpness 0.0163, mask 0.0349; walls 4 points, L 0.0102 0.0414 0.0683, light 0.0082 0.0336 0.0554 (turned 0.0082 0.0336 0.0554), direction 0.0227 0.4619 0.0991, sharpness 0.0301, mask 0.0312
+  spot 4500957 (-45.8359 -94.0486 -273.2819): floor 12 points, L 0.0055 0.0211 0.0347, light 0.0054 0.0207 0.034 (turned 0.0054 0.0207 0.034), direction -0.0067 0.7255 0.1562, sharpness 0.0119, mask 0.0244; walls 22 points, L 0.0054 0.0211 0.0344, light 0.0047 0.0181 0.0296 (turned 0.0047 0.0181 0.0296), direction -0.0267 0.0948 -0.026, sharpness 0.0189, mask 0.0389
+  spot 4501950 (-237.9208 27.2868 -229.863): floor none; walls none
+  spot 4501951 (221.1459 20.5236 -186.9462): floor 11 points, L 0.0088 0.0342 0.0564, light 0.0085 0.0333 0.0549 (turned 0.0085 0.0333 0.0549), direction -0.4886 -0.0485 -0.3658, sharpness 0.0275, mask 0.4875; walls 44 points, L 0.0055 0.0212 0.035, light 0.0048 0.0186 0.0308 (turned 0.0048 0.0186 0.0308), direction -0.5356 -0.4395 -0.461, sharpness 0.0127, mask 0.4896
+  spot 4501952 (-0.5 -1.6052 -155.3914): floor 4 points, L 0.004 0.016 0.0263, light 0.0034 0.0136 0.0224 (turned 0.0034 0.0136 0.0224), direction -0.484 -0.3692 -0.2239, sharpness 0.0153, mask 0; walls 20 points, L 0.0108 0.0412 0.068, light 0.009 0.0347 0.0573 (turned 0.009 0.0347 0.0573), direction -0.259 -0.3351 -0.3325, sharpness 0.0319, mask 0.0504
+  spot 4501953 (46.9167 -59.6892 -342.4893): floor none; walls 2 points, L 0.0007 0.0029 0.0048, light 0.0005 0.0024 0.004 (turned 0.0005 0.0024 0.004), direction -0.7668 -0.4247 -0.836, sharpness 0, mask 0.0003
+  spot 4501954 (-57.9423 -38.9561 -404.7472): floor 31 points, L 0.0051 0.0198 0.0325, light 0.0046 0.0178 0.0292 (turned 0.0046 0.0178 0.0292), direction -0.0698 0.2971 -0.412, sharpness 0.0164, mask 0.278; walls 233 points, L 0.0008 0.003 0.0049, light 0.0007 0.0025 0.0041 (turned 0.0007 0.0025 0.0041), direction -0.3715 -0.1201 -0.4143, sharpness 0.008, mask 0.3415
+  spot 4501955 (-159.1139 36.6268 -231.8393): floor none; walls none
+  spot 4501956 (-34.6864 -99.1254 -329.7184): floor 61 points, L 0.0068 0.0282 0.0468, light 0.0067 0.0279 0.0463 (turned 0.0067 0.0279 0.0463), direction 0.0121 0.8744 0.0151, sharpness 0.0163, mask 0.0349; walls 4 points, L 0.0102 0.0414 0.0683, light 0.0082 0.0336 0.0554 (turned 0.0082 0.0336 0.0554), direction 0.0227 0.4619 0.0991, sharpness 0.0301, mask 0.0312
+  spot 4501957 (-45.8359 -94.0486 -273.2819): floor 12 points, L 0.0055 0.0211 0.0347, light 0.0054 0.0207 0.034 (turned 0.0054 0.0207 0.034), direction -0.0067 0.7255 0.1562, sharpness 0.0119, mask 0.0244; walls 22 points, L 0.0054 0.0211 0.0344, light 0.0047 0.0181 0.0296 (turned 0.0047 0.0181 0.0296), direction -0.0267 0.0948 -0.026, sharpness 0.0189, mask 0.0389
+=== DS3 m33: 1784 lightmaps
+  names: N_mN_gi_0000_00_dol_00 x363, N_mN_gi_0000_00_dol_00_l x363, N_mN_gi_0000_00_dol_01 x363, N_mN_gi_0000_00_dol_01_l x363, N_mN_gi_0000_00_dol_00_atlasN x62, N_mN_gi_0000_00_dol_00_atlasN_l x62, N_mN_gi_0000_00_dol_01_atlasN x62, N_mN_gi_0000_00_dol_01_atlasN_l x62, 33000000_o331220_gi_0000_00_dol_00_atlasN x3, 33000000_o331220_gi_0000_00_dol_00_atlasN_l x3, 33000000_o331220_gi_0000_00_dol_01_atlasN x3, 33000000_o331220_gi_0000_00_dol_01_atlasN_l x3
+  dol_00: 892; DXGI 98 (TPF 102) x892; HDR scale on 892, 5/25/50/75/95%: 0.2638 0.4521 0.5261 0.6581 8.9803
+  dol_01: 892; DXGI 98 (TPF 102) x892; HDR scale on 0, 5/25/50/75/95%: none
+--- m33_00_00_00: Dominant Light 0.8 1.1 1.1, offset 0, SH 1; map offset -79 degrees
+  945 of 2385 map pieces carry DS3's lightmaps (2906 materials with one of their own, 2453 in atlases, 5,367,638 m2); 19 lightmaps not in DS3's files (33000000_m000023_gi_0000_00_dol_00, 33000000_m000028_gi_0000_00_dol_00, 33000000_m000305_gi_0000_00_dol_00); 5,367,638 points, 4557 materials without a lightmap, 0 without a second UV; 16 s
+  lit points 5,256,411; light before the map's scale 5/25/50/75/95%: 0.0016 0.0285 0.1045 0.2622 0.5179
+  sharpness as stored: 0.0023 0.0314 0.0945 0.1725 0.2667; sun mask: 0 0 0.0016 0.3583 1, 0 on 60%
+  directions stored as black: 0.0% of lit points, holding 0.0% of the light; length of the rest: 0.6148 0.9408 0.9811 1.0004 1.0245
+  mean direction on floors -0.0298 0.8334 0.0587; on ceilings -0.041 -0.6883 0.0195; on walls facing +x 0.0315 0.0486 -0.7296, +z 0.6755 0.079 0.1105
+  as stored: best turn -78 degrees (leaning 0.80); in front of the surface, no turn 78.0% (mean cosine 0.370), the map's offset 95.9% (mean cosine 0.738)
+  x mirrored: best turn -11 degrees (leaning 0.06); in front of the surface, no turn 70.3% (mean cosine 0.309), the map's offset 69.4% (mean cosine 0.290)
+  y mirrored: best turn -78 degrees (leaning 0.80); in front of the surface, no turn 39.9% (mean cosine -0.186), the map's offset 61.6% (mean cosine 0.183)
+  pieces whose turn is clear: 566 by the map's offset, 0 not at all
+  floors with a probe above (open sun, 7,911): lightmap light 0.0107 0.0334 0.0798 0.157 0.3648; probe light 0.0262 0.2553 0.3228 0.3697 0.3982; ratio of the means 0.4007
+  floors with a probe above (part sun, 6,765): lightmap light 0.0037 0.0113 0.0203 0.0488 0.1787; probe light 0 0 0.0389 0.1279 0.3168; ratio of the means 0.548
+  floors with a probe above (no sun, 25,045): lightmap light 0.0005 0.0064 0.0191 0.0669 0.1923; probe light 0 0 0 0.1161 0.3154; ratio of the means 0.7016
+  spot 3300950 (-19.1341 -237.5283 -558.5007): floor 248 points, L 0.0553 0.0604 0.0868, light 0.0437 0.0656 0.0942 (turned 0.0437 0.0656 0.0942), direction 0.01 0.4929 0.0153, sharpness 0.0661, mask 0.0326; walls 13 points, L 0.0507 0.0557 0.0833, light 0.0388 0.0586 0.0876 (turned 0.04 0.0605 0.0904), direction 0.1404 0.0622 -0.2471, sharpness 0.0439, mask 0.0113
+  spot 3300951 (333.072 -247.9885 -496.705): floor 116 points, L 0.0117 0.0129 0.0197, light 0.0091 0.0137 0.0211 (turned 0.0091 0.0137 0.0211), direction 0.144 0.469 -0.5654, sharpness 0.0116, mask 0.001; walls 47 points, L 0.0109 0.012 0.0184, light 0.0084 0.0128 0.0196 (turned 0.0087 0.0131 0.0201), direction -0.0387 0.0469 -0.2788, sharpness 0.0154, mask 0.0015
+  spot 3300952 (-199.5925 -246.3482 -425.2927): floor 226 points, L 0.0323 0.0354 0.0517, light 0.0248 0.0374 0.0546 (turned 0.0249 0.0375 0.0547), direction -0.0018 0.4971 -0.2383, sharpness 0.0354, mask 0.0337; walls 218 points, L 0.037 0.0406 0.0596, light 0.0271 0.0409 0.0601 (turned 0.0275 0.0415 0.061), direction -0.0188 0.0728 -0.2238, sharpness 0.039, mask 0.0383
+  spot 3300953 (-29.1957 -278.3403 -399.6608): floor 305 points, L 0.0368 0.0399 0.0587, light 0.029 0.0433 0.0636 (turned 0.029 0.0433 0.0637), direction 0.1684 0.7724 -0.1512, sharpness 0.0528, mask 0.0246; walls 185 points, L 0.0508 0.0559 0.0838, light 0.0377 0.057 0.0855 (turned 0.0384 0.0581 0.0871), direction 0.0816 -0.0154 -0.1178, sharpness 0.044, mask 0.0171
+  spot 3300954 (156.5004 -272.8596 -305.5804): floor 386 points, L 0.0073 0.008 0.0101, light 0.0057 0.0086 0.0109 (turned 0.0057 0.0086 0.0109), direction -0.0573 0.684 0.0683, sharpness 0.0122, mask 0.0766; walls 74 points, L 0.0119 0.0131 0.0159, light 0.0093 0.0142 0.0172 (turned 0.0093 0.0142 0.0172), direction -0.0073 0.1837 0.0753, sharpness 0.0154, mask 0.1148
+  spot 3300955 (136.173 -255.14 -340.3917): floor 222 points, L 0.0006 0.0007 0.001, light 0.0005 0.0008 0.0011 (turned 0.0005 0.0008 0.0011), direction -0.527 0.3594 0.134, sharpness 0.0045, mask 0.0004; walls 58 points, L 0.0042 0.0046 0.0066, light 0.0033 0.0049 0.0072 (turned 0.0033 0.005 0.0072), direction -0.023 -0.5955 0.0157, sharpness 0.0114, mask 0.0005
+  spot 3300956 (-2.4501 -213.7057 -673.9211): floor 150 points, L 0.1149 0.1272 0.164, light 0.0896 0.1363 0.1757 (turned 0.0904 0.1376 0.1774), direction 0.0529 0.7871 0.4397, sharpness 0.0768, mask 0.5351; walls 39 points, L 0.0876 0.0967 0.1327, light 0.0637 0.0966 0.1331 (turned 0.0683 0.1037 0.1425), direction -0.2595 -0.0792 0.4297, sharpness 0.0732, mask 0.2837
+  spot 3300957 (-68.7161 -257.2878 -488.6792): floor 253 points, L 0.09 0.0964 0.145, light 0.0712 0.1048 0.1577 (turned 0.0713 0.1049 0.1579), direction 0.1689 0.9211 0.1317, sharpness 0.0927, mask 0.2151; walls 14 points, L 0.0986 0.1095 0.1555, light 0.0733 0.1119 0.159 (turned 0.0756 0.1153 0.1635), direction 0.169 0.3321 -0.0312, sharpness 0.0717, mask 0.2355
+  spot 3300958 (129.2678 -261.0231 -470.5658): floor 352 points, L 0.0801 0.0875 0.1228, light 0.0637 0.0957 0.1344 (turned 0.0638 0.0958 0.1345), direction 0.0051 0.9369 -0.0953, sharpness 0.103, mask 0.1203; walls 70 points, L 0.0154 0.0169 0.0249, light 0.0119 0.018 0.0265 (turned 0.0121 0.0184 0.0271), direction -0.2079 -0.1481 -0.0133, sharpness 0.0183, mask 0.0178
+  spot 3301950 (-19.1341 -237.0283 -558.5007): floor 255 points, L 0.0556 0.0608 0.0872, light 0.0439 0.066 0.0946 (turned 0.0439 0.066 0.0947), direction 0.0081 0.4951 0.0206, sharpness 0.0664, mask 0.0329; walls 14 points, L 0.0533 0.0586 0.0877, light 0.0408 0.0616 0.0923 (turned 0.0421 0.0636 0.0953), direction 0.1736 0.0328 -0.2571, sharpness 0.0435, mask 0.0106
+  spot 3301951 (333.0749 -247.4153 -496.6906): floor 112 points, L 0.0121 0.0132 0.0203, light 0.0094 0.0142 0.0217 (turned 0.0094 0.0142 0.0217), direction 0.1357 0.4667 -0.5671, sharpness 0.0117, mask 0.001; walls 47 points, L 0.0109 0.012 0.0184, light 0.0084 0.0128 0.0196 (turned 0.0087 0.0131 0.0201), direction -0.0387 0.0469 -0.2788, sharpness 0.0154, mask 0.0015
+  spot 3301952 (-199.5925 -245.8482 -425.2927): floor 230 points, L 0.032 0.035 0.0511, light 0.0245 0.037 0.054 (turned 0.0246 0.037 0.0541), direction -0.0006 0.4989 -0.2371, sharpness 0.0354, mask 0.0346; walls 245 points, L 0.0352 0.0387 0.0568, light 0.0259 0.039 0.0574 (turned 0.0263 0.0396 0.0582), direction -0.0071 0.0961 -0.2509, sharpness 0.0384, mask 0.0358
+  spot 3301953 (-29.1957 -277.8403 -399.6608): floor 192 points, L 0.0416 0.0452 0.067, light 0.0326 0.0487 0.0722 (turned 0.0326 0.0487 0.0723), direction 0.155 0.6731 -0.1384, sharpness 0.0516, mask 0.0389; walls 209 points, L 0.045 0.0495 0.074, light 0.0336 0.0508 0.0759 (turned 0.0339 0.0512 0.0766), direction 0.0982 0.0213 -0.0911, sharpness 0.0397, mask 0.0155
+  spot 3301954 (156.5004 -272.278 -305.5804): floor 390 points, L 0.0073 0.0079 0.01, light 0.0057 0.0085 0.0108 (turned 0.0057 0.0085 0.0108), direction -0.0521 0.6842 0.0647, sharpness 0.0121, mask 0.0758; walls 94 points, L 0.0139 0.0153 0.0186, light 0.0109 0.0165 0.02 (turned 0.0109 0.0165 0.02), direction 0.006 0.1501 0.0901, sharpness 0.0164, mask 0.1269
+  spot 3301955 (136.173 -254.64 -340.3917): floor 222 points, L 0.0006 0.0007 0.001, light 0.0005 0.0008 0.0011 (turned 0.0005 0.0008 0.0011), direction -0.527 0.3594 0.134, sharpness 0.0045, mask 0.0004; walls 61 points, L 0.004 0.0044 0.0063, light 0.0032 0.0048 0.0069 (turned 0.0032 0.0048 0.0069), direction -0.0496 -0.5704 0.0214, sharpness 0.0109, mask 0.0005
+  spot 3301956 (-2.4501 -213.7057 -673.9211): floor 150 points, L 0.1149 0.1272 0.164, light 0.0896 0.1363 0.1757 (turned 0.0904 0.1376 0.1774), direction 0.0529 0.7871 0.4397, sharpness 0.0768, mask 0.5351; walls 39 points, L 0.0876 0.0967 0.1327, light 0.0637 0.0966 0.1331 (turned 0.0683 0.1037 0.1425), direction -0.2595 -0.0792 0.4297, sharpness 0.0732, mask 0.2837
+  spot 3301957 (-68.7161 -256.7651 -488.6792): floor 256 points, L 0.0903 0.0967 0.1454, light 0.0714 0.1051 0.1582 (turned 0.0714 0.1053 0.1584), direction 0.168 0.9215 0.1326, sharpness 0.093, mask 0.2171; walls 13 points, L 0.1061 0.1177 0.1672, light 0.0788 0.1203 0.1709 (turned 0.0813 0.124 0.1759), direction 0.2223 0.3287 0.0144, sharpness 0.0766, mask 0.2537
+  spot 3301958 (129.2678 -260.5231 -470.5658): floor 352 points, L 0.0812 0.0888 0.1246, light 0.0646 0.0971 0.1363 (turned 0.0647 0.0972 0.1364), direction 0.008 0.9415 -0.0883, sharpness 0.1042, mask 0.123; walls 72 points, L 0.0151 0.0167 0.0245, light 0.0117 0.0177 0.0261 (turned 0.012 0.0181 0.0267), direction -0.2018 -0.1431 -0.0185, sharpness 0.0182, mask 0.0173
 === DS3 m35: 2500 lightmaps
   names: N_mN_gi_0000_00_dol_00 x421, N_mN_gi_0000_00_dol_00_l x421, N_mN_gi_0000_00_dol_01 x421, N_mN_gi_0000_00_dol_01_l x421, N_mN_gi_0000_00_dol_00_atlasN x158, N_mN_gi_0000_00_dol_00_atlasN_l x158, N_mN_gi_0000_00_dol_01_atlasN x158, N_mN_gi_0000_00_dol_01_atlasN_l x158, 35000000_o359015_gi_0000_00_dol_00_atlasN x24, 35000000_o359015_gi_0000_00_dol_00_atlasN_l x24, 35000000_o359015_gi_0000_00_dol_01_atlasN x24, 35000000_o359015_gi_0000_00_dol_01_atlasN_l x24
   dol_00: 1250; DXGI 98 (TPF 102) x1250; HDR scale on 1250, 5/25/50/75/95%: 0 0.0008 0.1003 0.2315 0.3936
   dol_01: 1250; DXGI 98 (TPF 102) x1250; HDR scale on 0, 5/25/50/75/95%: none
 --- m35_00_00_00: Dominant Light 1 1 1, offset 1, SH 1; map offset 59 degrees
-  3768 of 4260 map pieces carry DS3's lightmaps (2179 materials with one of their own, 7025 in atlases, 6,261,258 m2); 6,261,258 points, 764 materials without a lightmap, 0 without a second UV; 21 s
+  3768 of 4260 map pieces carry DS3's lightmaps (2179 materials with one of their own, 7025 in atlases, 6,261,258 m2); 6,261,258 points, 764 materials without a lightmap, 0 without a second UV; 19 s
   lit points 5,473,742; light before the map's scale 5/25/50/75/95%: 0.0002 0.0066 0.0588 0.1964 0.3061
   sharpness as stored: 0 0.0157 0.0599 0.1291 0.1767; sun mask: 0 0 0.0156 0.938 1, 0 on 49%
   directions stored as black: 2.9% of lit points, holding 0.2% of the light; length of the rest: 0.4431 0.67 0.848 1.1405 1.5506
@@ -113,3 +216,242 @@
   spot 3501951 (-468.5558 -197.0325 -628.441): floor 178 points, L 0 0 0, light 0 0 0 (turned 0 0 0), direction -0.8324 -0.6962 -0.786, sharpness 0.0017, mask 0.0007; walls 34 points, L 0 0 0, light 0 0 0 (turned 0 0 0), direction -0.8492 -0.7188 -0.8401, sharpness 0.0013, mask 0.0002
   spot 3501952 (-416.0659 -172.17 -481.3466): floor 204 points, L 0 0 0, light 0 0 0 (turned 0 0 0), direction -0.8085 -0.6819 -0.8072, sharpness 0.0013, mask 0.0006; walls 42 points, L 0 0 0, light 0 0 0 (turned 0 0 0), direction -0.8844 -0.7723 -0.8785, sharpness 0.0018, mask 0.0002
   spot 3501953 (-157.3529 -242.18 -555.3612): floor 79 points, L 0.0011 0.0012 0.0014, light 0 0 0 (turned 0 0 0), direction -0.856 -0.6164 -0.7864, sharpness 0.0038, mask 0.0855; walls 37 points, L 0.0001 0.0002 0.0002, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.7135 -0.7299 -0.8618, sharpness 0.0059, mask 0.035
+=== DS3 m38: 2105 lightmaps
+  names: N_mN_gi_0000_00_dol_00_atlasN x381, N_mN_gi_0000_00_dol_00_atlasN_l x381, N_mN_gi_0000_00_dol_01_atlasN x286, N_mN_gi_0000_00_dol_01_atlasN_l x286, N_mN_gi_0000_00_dol_00 x180, N_mN_gi_0000_00_dol_00_l x180, N_mN_gi_0000_00_dol_01 x180, N_mN_gi_0000_00_dol_01_l x180, 38000000_o934630_gi_0000_00_dol_00_atlasN x6, 38000000_o934630_gi_0000_00_dol_00_atlasN_l x6, 38000000_o934630_gi_0000_00_dol_01_atlasN x6, 38000000_o934630_gi_0000_00_dol_01_atlasN_l x6
+  dol_00: 1152; DXGI 98 (TPF 102) x1152; HDR scale on 1152, 5/25/50/75/95%: 0.0501 0.2332 0.4548 0.6638 0.8669
+  dol_01: 953; DXGI 98 (TPF 102) x953; HDR scale on 0, 5/25/50/75/95%: none
+--- m38_00_00_00: Dominant Light 1 1 1, offset 0, SH 1; map offset 75.4 degrees
+  63 of 3965 map pieces carry DS3's lightmaps (17 materials with one of their own, 59 in atlases, 3,056 m2); 3 lightmaps not in DS3's files (38000000_m001048_gi_0000_00_dol_00, 38000000_m002840_gi_0000_00_dol_00, 38000000_m003159_gi_0000_00_dol_00); 3,056 points, 10939 materials without a lightmap, 0 without a second UV; 4 s
+  lit points 2,841; light before the map's scale 5/25/50/75/95%: 0.0002 0.0036 0.0132 0.0538 0.1588
+  sharpness as stored: 0 0.0099 0.0246 0.0639 0.1058; sun mask: 0 0 0 0.0005 0.0039, 0 on 99%
+  directions stored as black: 0.0% of lit points, holding 0.0% of the light; length of the rest: 0.1646 0.3667 0.5656 0.7693 0.9708
+  mean direction on floors 0.0305 -0.1683 0.0184; on ceilings -0.136 -0.2844 0.0127; on walls facing +x -0.1059 -0.2614 0.2675, +z -0.5273 -0.0462 0.0398
+  as stored: best turn 79 degrees (leaning 0.28); in front of the surface, no turn 52.3% (mean cosine 0.020), the map's offset 57.8% (mean cosine 0.105)
+  x mirrored: best turn 94 degrees (leaning 0.05); in front of the surface, no turn 51.1% (mean cosine -0.002), the map's offset 52.0% (mean cosine 0.019)
+  y mirrored: best turn 79 degrees (leaning 0.28); in front of the surface, no turn 50.0% (mean cosine 0.021), the map's offset 56.7% (mean cosine 0.105)
+  pieces whose turn is clear: 1 by the map's offset, 0 not at all
+  spot 3800950 (361.187 -274.39 -697.9005): floor none; walls none
+  spot 3800951 (337.8444 -320.0285 -723.6553): floor none; walls none
+  spot 3800952 (165.2022 -340.067 -790.9514): floor none; walls none
+  spot 3800953 (228.6628 -331.5314 -881.0424): floor none; walls none
+  spot 3800954 (311.1435 -328.918 -964.2289): floor none; walls none
+  spot 3800955 (173.0086 -366.71 -826.5786): floor none; walls none
+  spot 3800956 (364.0066 -280.058 -502.7687): floor none; walls none
+  spot 3801950 (361.187 -274.3914 -697.9005): floor none; walls none
+  spot 3801951 (337.8444 -319.5285 -723.6553): floor none; walls none
+  spot 3801952 (165.2022 -339.467 -790.9514): floor none; walls none
+  spot 3801953 (228.6628 -331.1576 -881.0424): floor none; walls none
+  spot 3801954 (311.1238 -329.093 -964.2452): floor none; walls none
+  spot 3801956 (364.0074 -280.1235 -502.7636): floor none; walls none
+=== DS3 m37: 2752 lightmaps
+  names: N_mN_gi_0000_00_dol_00_atlasN x487, N_mN_gi_0000_00_dol_00_atlasN_l x487, N_mN_gi_0000_00_dol_01_atlasN x487, N_mN_gi_0000_00_dol_01_atlasN_l x487, N_mN_gi_0000_00_dol_00 x199, N_mN_gi_0000_00_dol_00_l x199, N_mN_gi_0000_00_dol_01 x199, N_mN_gi_0000_00_dol_01_l x199, 37000000_o370505_gi_0000_00_dol_00 x1, 37000000_o370505_gi_0000_00_dol_00_l x1, 37000000_o370505_gi_0000_00_dol_01 x1, 37000000_o370505_gi_0000_00_dol_01_l x1
+  dol_00: 1376; DXGI 98 (TPF 102) x1376; HDR scale on 1376, 5/25/50/75/95%: 0.0876 0.2991 0.4566 0.591 9.4684
+  dol_01: 1376; DXGI 98 (TPF 102) x1376; HDR scale on 2, 5/25/50/75/95%: 0 0 0 0 0
+--- m37_00_00_00: Dominant Light 0.45 0.45 0.45, offset 0, SH 1; map offset 179.2 degrees
+  5329 of 6632 map pieces carry DS3's lightmaps (905 materials with one of their own, 7711 in atlases, 6,316,093 m2); 139 lightmaps not in DS3's files (37000000_m000081_gi_0000_00_dol_00, 37000000_m000202_gi_0000_00_dol_00, 37000000_m005254_gi_0000_00_dol_00); 6,316,093 points, 3672 materials without a lightmap, 0 without a second UV; 7 s
+  lit points 5,552,541; light before the map's scale 5/25/50/75/95%: 0.0005 0.0118 0.0591 0.1115 0.1939
+  sharpness as stored: 0.0007 0.0157 0.0431 0.0627 0.1172; sun mask: 0 0 0.001 0.9712 1, 0 on 58%
+  directions stored as black: 0.0% of lit points, holding 0.0% of the light; length of the rest: 0.375 0.815 0.9677 0.9926 1.0264
+  mean direction on floors -0.0674 0.5845 -0.1266; on ceilings -0.107 -0.5391 -0.1469; on walls facing +x -0.5995 -0.0968 -0.135, +z -0.1143 -0.0238 -0.6123
+  as stored: best turn 180 degrees (leaning 0.47); in front of the surface, no turn 33.0% (mean cosine -0.234), the map's offset 69.4% (mean cosine 0.346)
+  x mirrored: best turn 121 degrees (leaning 0.05); in front of the surface, no turn 50.9% (mean cosine 0.042), the map's offset 53.7% (mean cosine 0.071)
+  y mirrored: best turn 180 degrees (leaning 0.47); in front of the surface, no turn 30.6% (mean cosine -0.346), the map's offset 67.0% (mean cosine 0.233)
+  pieces whose turn is clear: 554 by the map's offset, 2 not at all
+    Gparam.LightScatteringID: 100% right; 0: 554 turned, 2 not
+    Gparam.EnvMapID: 100% right; 0: 554 turned, 2 not
+    DispGroups: 100% right; 0,0,0,0,0,0,0,0: 554 turned, 2 not
+    EntityID: 100% right; -1: 554 turned, 2 not
+    EntityGroups: 100% right; -1,-1,-1,-1,-1,-1,-1,-1: 554 turned, 2 not
+    UnkE04: 100% right; 0: 554 turned, 2 not
+    UnkE05: 100% right; 0: 554 turned, 2 not
+    LanternID: 100% right; 0: 554 turned, 2 not
+  floors with a probe above (open sun, 3,716): lightmap light 0.0001 0.0029 0.017 0.0451 0.0938; probe light 0.0231 0.1309 0.2141 0.2692 0.3435; ratio of the means 0.1438
+  floors with a probe above (part sun, 435): lightmap light 0.0001 0.0028 0.013 0.0326 0.0607; probe light 0 0.0063 0.0501 0.1059 0.2067; ratio of the means 0.3141
+  floors with a probe above (no sun, 3,898): lightmap light 0 0.0006 0.005 0.022 0.0682; probe light 0 0 0 0.0034 0.0949; ratio of the means 1.0678
+  spot 3700950 (467.1595 -232.9253 -1029.465): floor none; walls none
+  spot 3700951 (399.268 -223.76 -1186.1907): floor none; walls none
+  spot 3700952 (732.9084 -121.0599 -1078.6797): floor none; walls none
+  spot 3700953 (530.4496 -146.95 -1085.6141): floor 108 points, L 0.0388 0.0736 0.1095, light 0.016 0.0304 0.0457 (turned 0.016 0.0304 0.0457), direction -0.2835 -0.0561 -0.2045, sharpness 0.0491, mask 0.4047; walls 41 points, L 0.0256 0.0459 0.0634, light 0.011 0.0197 0.0273 (turned 0.0108 0.0194 0.0268), direction -0.3124 -0.3473 -0.1728, sharpness 0.0371, mask 0.1939
+  spot 3700954 (388.5979 -263.36 -911.0078): floor 178 points, L 0.0173 0.0363 0.0632, light 0.0077 0.016 0.028 (turned 0.0077 0.016 0.028), direction -0.3226 0.1783 -0.4188, sharpness 0.0302, mask 0.1185; walls 45 points, L 0.0109 0.0219 0.0371, light 0.0048 0.0096 0.0163 (turned 0.0048 0.0096 0.0162), direction -0.2343 -0.1003 -0.318, sharpness 0.0203, mask 0.0773
+  spot 3700955 (268.7192 -282.06 -935.3927): floor 2 points, L 0.0002 0.0005 0.0011, light 0.0001 0.0002 0.0005 (turned 0.0001 0.0002 0.0005), direction 0.2834 0.6831 0.1871, sharpness 0, mask 0; walls none
+  spot 3700956 (525.9497 -247.76 -1179.2954): floor none; walls none
+  spot 3700957 (372.902 -252.1965 -763.4235): floor 104 points, L 0.1426 0.2545 0.3308, light 0.054 0.0965 0.1254 (turned 0.054 0.0965 0.1254), direction 0.4933 -0.2641 0.4947, sharpness 0.138, mask 0.867; walls 174 points, L 0.0303 0.0534 0.0693, light 0.0126 0.0221 0.0288 (turned 0.0134 0.0237 0.0308), direction -0.0442 -0.1513 -0.0343, sharpness 0.0345, mask 0.3921
+  spot 3700958 (495.4294 -174.36 -1029.0924): floor 70 points, L 0.0442 0.0826 0.116, light 0.0168 0.0316 0.0449 (turned 0.0169 0.0316 0.0449), direction -0.349 -0.1368 -0.316, sharpness 0.0477, mask 0.2054; walls 88 points, L 0.0263 0.0493 0.0703, light 0.0112 0.0211 0.0301 (turned 0.0113 0.0212 0.0302), direction -0.2784 -0.3268 -0.2973, sharpness 0.0334, mask 0.248
+  spot 3701950 (467.1595 -232.7603 -1029.465): floor none; walls none
+  spot 3701951 (399.268 -223.76 -1186.1907): floor none; walls none
+  spot 3701952 (732.9084 -120.5599 -1078.6797): floor none; walls none
+  spot 3701953 (530.4496 -146.92 -1085.6141): floor 108 points, L 0.0388 0.0736 0.1095, light 0.016 0.0304 0.0457 (turned 0.016 0.0304 0.0457), direction -0.2835 -0.0561 -0.2045, sharpness 0.0491, mask 0.4047; walls 40 points, L 0.0249 0.0445 0.061, light 0.0107 0.0191 0.0263 (turned 0.0105 0.0188 0.0258), direction -0.3208 -0.342 -0.1912, sharpness 0.0368, mask 0.1738
+  spot 3701954 (388.5979 -263.36 -911.0078): floor 178 points, L 0.0173 0.0363 0.0632, light 0.0077 0.016 0.028 (turned 0.0077 0.016 0.028), direction -0.3226 0.1783 -0.4188, sharpness 0.0302, mask 0.1185; walls 45 points, L 0.0109 0.0219 0.0371, light 0.0048 0.0096 0.0163 (turned 0.0048 0.0096 0.0162), direction -0.2343 -0.1003 -0.318, sharpness 0.0203, mask 0.0773
+  spot 3701955 (268.7192 -281.56 -935.3927): floor 2 points, L 0.0002 0.0005 0.0011, light 0.0001 0.0002 0.0005 (turned 0.0001 0.0002 0.0005), direction 0.2834 0.6831 0.1871, sharpness 0, mask 0; walls none
+  spot 3701956 (525.9497 -247.76 -1179.2954): floor none; walls none
+  spot 3701957 (372.902 -252.1965 -763.4235): floor 104 points, L 0.1426 0.2545 0.3308, light 0.054 0.0965 0.1254 (turned 0.054 0.0965 0.1254), direction 0.4933 -0.2641 0.4947, sharpness 0.138, mask 0.867; walls 174 points, L 0.0303 0.0534 0.0693, light 0.0126 0.0221 0.0288 (turned 0.0134 0.0237 0.0308), direction -0.0442 -0.1513 -0.0343, sharpness 0.0345, mask 0.3921
+  spot 3701958 (495.4294 -174.36 -1029.0924): floor 70 points, L 0.0442 0.0826 0.116, light 0.0168 0.0316 0.0449 (turned 0.0169 0.0316 0.0449), direction -0.349 -0.1368 -0.316, sharpness 0.0477, mask 0.2054; walls 88 points, L 0.0263 0.0493 0.0703, light 0.0112 0.0211 0.0301 (turned 0.0113 0.0212 0.0302), direction -0.2784 -0.3268 -0.2973, sharpness 0.0334, mask 0.248
+=== DS3 m39: 1460 lightmaps
+  names: N_mN_gi_0000_00_dol_00_atlasN x190, N_mN_gi_0000_00_dol_00_atlasN_l x190, N_mN_gi_0000_00_dol_01_atlasN x190, N_mN_gi_0000_00_dol_01_atlasN_l x190, N_mN_gi_0000_00_dol_00 x171, N_mN_gi_0000_00_dol_00_l x171, N_mN_gi_0000_00_dol_01 x171, N_mN_gi_0000_00_dol_01_l x171, 39000000_o392100_gi_0000_00_dol_00 x1, 39000000_o392100_gi_0000_00_dol_00_l x1, 39000000_o392100_gi_0000_00_dol_01 x1, 39000000_o392100_gi_0000_00_dol_01_l x1
+  dol_00: 730; DXGI 98 (TPF 102) x730; HDR scale on 728, 5/25/50/75/95%: 0.0002 0.0006 0.0025 0.0163 0.7601
+  dol_01: 730; DXGI 98 (TPF 102) x730; HDR scale on 0, 5/25/50/75/95%: none
+--- m39_00_00_00: Dominant Light 1 1 1, offset 0, SH 1; map offset -81.3 degrees
+  1539 of 1956 map pieces carry DS3's lightmaps (1023 materials with one of their own, 3252 in atlases, 1,088,236 m2); 3 lightmaps not in DS3's files (39000000_m000610_gi_0000_00_dol_00, 39000000_m004001_gi_0000_00_dol_00); 1,088,236 points, 1661 materials without a lightmap, 0 without a second UV; 8 s
+  lit points 657,767; light before the map's scale 5/25/50/75/95%: 0 0 0.0002 0.001 0.0886
+  sharpness as stored: 0 0 0.005 0.0152 0.0989; sun mask: 0 0 0 0.0002 0.0039, 0 on 95%
+  directions stored as black: 0.0% of lit points, holding 0.0% of the light; length of the rest: 0.3978 0.8091 0.9759 1.0031 1.0294
+  mean direction on floors -0.0867 0.4606 -0.0396; on ceilings -0.0938 -0.2487 -0.0771; on walls facing +x -0.0013 -0.0135 -0.3129, +z 0.1719 -0.0053 -0.066
+  as stored: best turn -79 degrees (leaning 0.32); in front of the surface, no turn 59.6% (mean cosine 0.127), the map's offset 69.0% (mean cosine 0.306)
+  x mirrored: best turn 74 degrees (leaning 0.05); in front of the surface, no turn 56.0% (mean cosine 0.094), the map's offset 53.6% (mean cosine 0.056)
+  y mirrored: best turn -79 degrees (leaning 0.32); in front of the surface, no turn 47.9% (mean cosine -0.043), the map's offset 59.0% (mean cosine 0.136)
+  pieces whose turn is clear: 62 by the map's offset, 0 not at all
+  floors with a probe above (open sun, 111): lightmap light 0.0001 0.0019 0.023 0.0618 0.1453; probe light 0 0.0191 0.0652 0.0938 0.1459; ratio of the means 0.6512
+  floors with a probe above (part sun, 112): lightmap light 0.0001 0.0004 0.0014 0.0039 0.0563; probe light 0 0.0027 0.0117 0.0251 0.059; ratio of the means 0.5409
+  floors with a probe above (no sun, 6,653): lightmap light 0 0 0.0002 0.0006 0.0037; probe light 0 0 0 0 0.0003; ratio of the means 6.3411
+  spot 3900950 (149.2314 -324.2513 -880.2755): floor 116 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.0535 -0.048 -0.0328, sharpness 0.0066, mask 0.0006; walls 88 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.0197 -0.0881 -0.0106, sharpness 0.0064, mask 0.0005
+  spot 3900951 (131.0579 -424.86 -554.8666): floor 153 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.1249 0.4069 0.3427, sharpness 0.0053, mask 0.002; walls 13 points, L 0 0 0, light 0 0 0 (turned 0 0 0), direction -0.3705 0.0073 -0.1483, sharpness 0.0073, mask 0.0004
+  spot 3900952 (130.8929 -366.2546 -736.3856): floor 187 points, L 0.0016 0.0017 0.0021, light 0.0016 0.0017 0.002 (turned 0.0016 0.0017 0.002), direction 0.0562 0.5528 0.0283, sharpness 0.0083, mask 0.0455; walls 253 points, L 0.0014 0.0015 0.0018, light 0.0013 0.0015 0.0018 (turned 0.0013 0.0015 0.0018), direction -0.1003 0.161 -0.0421, sharpness 0.0074, mask 0.0248
+  spot 3901950 (149.2314 -324.2513 -880.2755): floor 116 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.0535 -0.048 -0.0328, sharpness 0.0066, mask 0.0006; walls 88 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.0197 -0.0881 -0.0106, sharpness 0.0064, mask 0.0005
+  spot 3901951 (131.0579 -424.86 -554.8666): floor 153 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.1249 0.4069 0.3427, sharpness 0.0053, mask 0.002; walls 13 points, L 0 0 0, light 0 0 0 (turned 0 0 0), direction -0.3705 0.0073 -0.1483, sharpness 0.0073, mask 0.0004
+  spot 3901952 (130.8929 -366.2546 -736.3856): floor 187 points, L 0.0016 0.0017 0.0021, light 0.0016 0.0017 0.002 (turned 0.0016 0.0017 0.002), direction 0.0562 0.5528 0.0283, sharpness 0.0083, mask 0.0455; walls 253 points, L 0.0014 0.0015 0.0018, light 0.0013 0.0015 0.0018 (turned 0.0013 0.0015 0.0018), direction -0.1003 0.161 -0.0421, sharpness 0.0074, mask 0.0248
+=== DS3 m34: 3332 lightmaps
+  names: N_mN_gi_0000_00_dol_00_atlasN x280, N_mN_gi_0000_00_dol_00_atlasN_l x280, N_mN_gi_0000_00_dol_01_atlasN x280, N_mN_gi_0000_00_dol_01_atlasN_l x280, N_mN_gi_0000_00_dol_00 x273, N_mN_gi_0000_00_dol_00_l x273, N_mN_gi_0000_00_dol_01 x273, N_mN_gi_0000_00_dol_01_l x273, N_mN_gi_0001_00_dol_00 x155, N_mN_gi_0001_00_dol_00_l x155, N_mN_gi_0001_00_dol_01 x155, N_mN_gi_0001_00_dol_01_l x155
+  dol_00: 1666; DXGI 98 (TPF 102) x1666; HDR scale on 1666, 5/25/50/75/95%: 0.0058 0.1151 0.5078 0.7463 16.1739
+  dol_01: 1666; DXGI 98 (TPF 102) x1666; HDR scale on 0, 5/25/50/75/95%: none
+--- m34_01_00_00: Dominant Light 0.2 0.2 0.2, offset 0.55, SH 0.2; map offset 0 degrees
+  2831 of 2846 map pieces carry DS3's lightmaps (1927 materials with one of their own, 8980 in atlases, 2,185,471 m2); 2,185,471 points, 21 materials without a lightmap, 0 without a second UV; 7 s
+  lit points 1,796,739; light before the map's scale 5/25/50/75/95%: 0 0.0009 0.0129 0.0809 0.3758
+  sharpness as stored: 0 0.0054 0.0215 0.0624 0.1725; sun mask: 0 0 0 0.0053 0.8834, 0 on 76%
+  directions stored as black: 5.5% of lit points, holding 0.2% of the light; length of the rest: 0.8129 1.0515 1.2629 1.449 1.6337
+  mean direction on floors -0.615 -0.395 -0.6525; on ceilings -0.5227 -0.6171 -0.5664; on walls facing +x -0.4109 -0.6209 -0.6248, +z -0.5789 -0.5719 -0.5779
+  as stored: best turn -5 degrees (leaning 0.23); in front of the surface, no turn 58.9% (mean cosine 0.174), the map's offset 58.9% (mean cosine 0.174)
+  x mirrored: best turn -40 degrees (leaning 0.03); in front of the surface, no turn 52.5% (mean cosine 0.039), the map's offset 52.5% (mean cosine 0.039)
+  y mirrored: best turn -5 degrees (leaning 0.23); in front of the surface, no turn 59.2% (mean cosine 0.130), the map's offset 59.2% (mean cosine 0.130)
+  pieces whose turn is clear: 0 by the map's offset, 0 not at all
+  floors with a probe above (open sun, 1,666): lightmap light 0 0.0001 0.0036 0.011 0.0218; probe light 0.0615 0.0861 0.0943 0.1011 0.109; ratio of the means 0.0713
+  floors with a probe above (part sun, 356): lightmap light 0 0 0.0004 0.0048 0.0146; probe light 0.0001 0.0059 0.059 0.0787 0.0897; ratio of the means 0.0721
+  floors with a probe above (no sun, 6,520): lightmap light 0 0 0 0.0005 0.0076; probe light 0 0 0 0.0074 0.0706; ratio of the means 0.0917
+  spot 3410950 (44.7 145.5 344.32): floor 362 points, L 0.0006 0.0007 0.0009, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.7012 -0.7034 -0.7822, sharpness 0.0019, mask 0.0017; walls 13 points, L 0.0004 0.0005 0.0006, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.972 -0.9827 -0.9759, sharpness 0.0006, mask 0.0003
+  spot 3410951 (-157.68 62.49 219.56): floor 81 points, L 0.0076 0.0082 0.0111, light 0.0007 0.0007 0.001 (turned 0.0007 0.0007 0.001), direction -0.657 -0.5548 -0.775, sharpness 0.013, mask 0.0012; walls 91 points, L 0.0043 0.0046 0.0063, light 0.0005 0.0006 0.0008 (turned 0.0005 0.0006 0.0008), direction -0.7447 -0.7072 -0.8306, sharpness 0.0084, mask 0.0011
+  spot 3411950 (44.7 145.8 344.32): floor 364 points, L 0.0006 0.0007 0.0009, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.7 -0.7024 -0.7816, sharpness 0.002, mask 0.0017; walls 13 points, L 0.0004 0.0005 0.0006, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.972 -0.9827 -0.9759, sharpness 0.0006, mask 0.0003
+  spot 3411951 (-157.68 62.89 219.56): floor 84 points, L 0.0074 0.008 0.0108, light 0.0007 0.0007 0.001 (turned 0.0007 0.0007 0.001), direction -0.6632 -0.5636 -0.7779, sharpness 0.0126, mask 0.0012; walls 110 points, L 0.0039 0.0042 0.0056, light 0.0005 0.0005 0.0007 (turned 0.0005 0.0005 0.0007), direction -0.7469 -0.7088 -0.8334, sharpness 0.0076, mask 0.001
+=== DS3 m32: 6528 lightmaps
+  names: N_mN_gi_0000_00_dol_00_atlasN x1010, N_mN_gi_0000_00_dol_00_atlasN_l x1010, N_mN_gi_0000_00_dol_01_atlasN x1010, N_mN_gi_0000_00_dol_01_atlasN_l x1010, N_mN_gi_0000_00_dol_00 x608, N_mN_gi_0000_00_dol_00_l x608, N_mN_gi_0000_00_dol_01 x608, N_mN_gi_0000_00_dol_01_l x608, 32000000_o324010_gi_0000_00_dol_00_atlasN x2, 32000000_o324010_gi_0000_00_dol_00_atlasN_l x2, 32000000_o324010_gi_0000_00_dol_01_atlasN x2, 32000000_o324010_gi_0000_00_dol_01_atlasN_l x2
+  dol_00: 3264; DXGI 98 (TPF 102) x3264; HDR scale on 3264, 5/25/50/75/95%: 0.0071 0.1325 0.3131 0.5038 0.6904
+  dol_01: 3264; DXGI 98 (TPF 102) x3264; HDR scale on 4, 5/25/50/75/95%: 0 0 0 0 0
+--- m32_00_00_00: Dominant Light 0.9 0.9 0.927, offset 0.85, SH 1; map offset 0 degrees
+  3053 of 3263 map pieces carry DS3's lightmaps (3991 materials with one of their own, 9209 in atlases, 4,394,892 m2); 52 lightmaps not in DS3's files (32000000_m007035_gi_0000_00_dol_00, 32000000_m007036_gi_0000_00_dol_00, 32000000_m010700_gi_0000_00_dol_00); 4,394,892 points, 468 materials without a lightmap, 0 without a second UV; 15 s
+  lit points 3,073,355; light before the map's scale 5/25/50/75/95%: 0 0.0003 0.0041 0.0558 0.3739
+  sharpness as stored: 0 0.0041 0.0141 0.0373 0.1426; sun mask: 0 0 0 0.0012 0.7815, 0 on 86%
+  directions stored as black: 3.7% of lit points, holding 0.2% of the light; length of the rest: 0.7721 1.1296 1.3805 1.5286 1.6331
+  mean direction on floors -0.5376 -0.3888 -0.5806; on ceilings -0.5136 -0.6037 -0.5622; on walls facing +x -0.3557 -0.5243 -0.5969, +z -0.4813 -0.4781 -0.3688
+  as stored: best turn 5 degrees (leaning 0.19); in front of the surface, no turn 64.0% (mean cosine 0.201), the map's offset 64.0% (mean cosine 0.201)
+  x mirrored: best turn 86 degrees (leaning 0.07); in front of the surface, no turn 55.7% (mean cosine 0.076), the map's offset 55.7% (mean cosine 0.076)
+  y mirrored: best turn 5 degrees (leaning 0.19); in front of the surface, no turn 54.2% (mean cosine 0.054), the map's offset 54.2% (mean cosine 0.054)
+  pieces whose turn is clear: 0 by the map's offset, 0 not at all
+  floors with a probe above (open sun, 4,934): lightmap light 0 0.0001 0.002 0.0111 0.0756; probe light 0.1813 0.3833 0.4886 0.5531 0.5976; ratio of the means 0.0377
+  floors with a probe above (part sun, 380): lightmap light 0 0 0.0014 0.0088 0.0397; probe light 0.0118 0.1807 0.3347 0.4395 0.5354; ratio of the means 0.0403
+  floors with a probe above (no sun, 9,966): lightmap light 0 0 0.0003 0.0038 0.0211; probe light 0 0 0.0003 0.2082 0.4306; ratio of the means 0.0591
+  spot 3200950 (-91.8287 20.4285 121.0117): floor 287 points, L 0.0813 0.1028 0.132, light 0.0062 0.0079 0.0104 (turned 0.0062 0.0079 0.0104), direction -0.8203 -0.6578 -0.8646, sharpness 0.0492, mask 0.5437; walls 189 points, L 0.0138 0.0173 0.0222, light 0.0065 0.0082 0.0108 (turned 0.0065 0.0082 0.0108), direction -0.8359 -0.8114 -0.9124, sharpness 0.0223, mask 0.1797
+  spot 3200951 (64.3882 68.2087 320.0772): floor 65 points, L 0.028 0.0349 0.0444, light 0.0033 0.0041 0.0054 (turned 0.0033 0.0041 0.0054), direction -0.8492 -0.7127 -0.8819, sharpness 0.0162, mask 0.0001; walls 45 points, L 0.0018 0.0022 0.0028, light 0.0005 0.0006 0.0008 (turned 0.0005 0.0006 0.0008), direction -0.895 -0.8779 -0.9333, sharpness 0.0058, mask 0.0001
+  spot 3200952 (65.6491 77.1194 370.3584): floor 206 points, L 0.0076 0.0093 0.0116, light 0.0009 0.0011 0.0015 (turned 0.0009 0.0011 0.0015), direction -0.7993 -0.6557 -0.8464, sharpness 0.0098, mask 0.0008; walls 41 points, L 0.0022 0.0027 0.0034, light 0.0013 0.0016 0.002 (turned 0.0013 0.0016 0.002), direction -0.9294 -0.9026 -0.9487, sharpness 0.0025, mask 0.0004
+  spot 3200953 (-22.9878 60.9375 157.4094): floor 166 points, L 0.0105 0.013 0.0164, light 0.0011 0.0014 0.0018 (turned 0.0011 0.0014 0.0018), direction -0.7999 -0.783 -0.8823, sharpness 0.0103, mask 0.1598; walls 177 points, L 0.0092 0.0115 0.0147, light 0.0019 0.0023 0.003 (turned 0.0019 0.0023 0.003), direction -0.8513 -0.8749 -0.9254, sharpness 0.0103, mask 0.1494
+  spot 3201950 (-91.8287 20.4285 121.0117): floor 287 points, L 0.0813 0.1028 0.132, light 0.0062 0.0079 0.0104 (turned 0.0062 0.0079 0.0104), direction -0.8203 -0.6578 -0.8646, sharpness 0.0492, mask 0.5437; walls 189 points, L 0.0138 0.0173 0.0222, light 0.0065 0.0082 0.0108 (turned 0.0065 0.0082 0.0108), direction -0.8359 -0.8114 -0.9124, sharpness 0.0223, mask 0.1797
+  spot 3201951 (64.3882 68.2087 320.0772): floor 65 points, L 0.028 0.0349 0.0444, light 0.0033 0.0041 0.0054 (turned 0.0033 0.0041 0.0054), direction -0.8492 -0.7127 -0.8819, sharpness 0.0162, mask 0.0001; walls 45 points, L 0.0018 0.0022 0.0028, light 0.0005 0.0006 0.0008 (turned 0.0005 0.0006 0.0008), direction -0.895 -0.8779 -0.9333, sharpness 0.0058, mask 0.0001
+  spot 3201952 (65.6491 77.1194 370.3584): floor 206 points, L 0.0076 0.0093 0.0116, light 0.0009 0.0011 0.0015 (turned 0.0009 0.0011 0.0015), direction -0.7993 -0.6557 -0.8464, sharpness 0.0098, mask 0.0008; walls 41 points, L 0.0022 0.0027 0.0034, light 0.0013 0.0016 0.002 (turned 0.0013 0.0016 0.002), direction -0.9294 -0.9026 -0.9487, sharpness 0.0025, mask 0.0004
+  spot 3201953 (-22.9878 60.9375 157.4094): floor 166 points, L 0.0105 0.013 0.0164, light 0.0011 0.0014 0.0018 (turned 0.0011 0.0014 0.0018), direction -0.7999 -0.783 -0.8823, sharpness 0.0103, mask 0.1598; walls 177 points, L 0.0092 0.0115 0.0147, light 0.0019 0.0023 0.003 (turned 0.0019 0.0023 0.003), direction -0.8513 -0.8749 -0.9254, sharpness 0.0103, mask 0.1494
+=== DS3 m41: 536 lightmaps
+  names: N_mN_gi_0000_00_dol_00 x83, N_mN_gi_0000_00_dol_00_l x83, N_mN_gi_0000_00_dol_01 x83, N_mN_gi_0000_00_dol_01_l x83, N_mN_gi_0000_00_dol_00_atlasN x51, N_mN_gi_0000_00_dol_00_atlasN_l x51, N_mN_gi_0000_00_dol_01_atlasN x51, N_mN_gi_0000_00_dol_01_atlasN_l x51
+  dol_00: 268; DXGI 98 (TPF 102) x268; HDR scale on 268, 5/25/50/75/95%: 0.1159 0.4866 0.5799 0.6493 15.8572
+  dol_01: 268; DXGI 98 (TPF 102) x268; HDR scale on 0, 5/25/50/75/95%: none
+--- m41_00_00_00: Dominant Light 0.5 0.5 0.5, offset 1, SH 1; map offset 0 degrees
+  460 of 475 map pieces carry DS3's lightmaps (363 materials with one of their own, 1057 in atlases, 3,153,971 m2); 3,153,971 points, 54 materials without a lightmap, 0 without a second UV; 5 s
+  lit points 2,772,672; light before the map's scale 5/25/50/75/95%: 0.0026 0.0296 0.0741 0.1511 0.4146
+  sharpness as stored: 0.007 0.0331 0.0634 0.102 0.1928; sun mask: 0 0 0 0.1188 0.9872, 0 on 65%
+  directions stored as black: 0.0% of lit points, holding 0.0% of the light; length of the rest: 0.2755 0.5564 0.7955 0.9527 1.015
+  mean direction on floors 0.1472 0.6186 0.1235; on ceilings -0.0054 -0.3579 0.0275; on walls facing +x 0.6231 0.0011 0.0655, +z -0.1165 -0.0459 0.56
+  as stored: best turn 1 degrees (leaning 0.50); in front of the surface, no turn 79.7% (mean cosine 0.463), the map's offset 79.7% (mean cosine 0.463)
+  x mirrored: best turn -59 degrees (leaning 0.02); in front of the surface, no turn 59.2% (mean cosine 0.125), the map's offset 59.2% (mean cosine 0.125)
+  y mirrored: best turn 1 degrees (leaning 0.50); in front of the surface, no turn 65.8% (mean cosine 0.229), the map's offset 65.8% (mean cosine 0.229)
+  pieces whose turn is clear: 0 by the map's offset, 0 not at all
+  floors with a probe above (open sun, 528): lightmap light 0.0001 0.0097 0.0466 0.1151 0.1953; probe light 0.1978 0.2701 0.31 0.3438 0.3809; ratio of the means 0.2242
+  floors with a probe above (part sun, 26): lightmap light 0 0.0053 0.0181 0.0618 0.0899; probe light 0.1438 0.2073 0.2449 0.2782 0.3277; ratio of the means 0.1564
+  floors with a probe above (no sun, 1,097): lightmap light 0 0.0001 0.0006 0.0069 0.0727; probe light 0 0 0 0.0004 0.1952; ratio of the means 0.4726
+  spot 4100950 (-111.569 1578.296 -302.44): floor 164 points, L 0.0008 0.0008 0.0009, light 0.0003 0.0003 0.0003 (turned 0.0003 0.0003 0.0003), direction 0.1531 0.6588 0.2689, sharpness 0.0068, mask 0.0004; walls 32 points, L 0.0094 0.01 0.0109, light 0.0022 0.0023 0.0026 (turned 0.0022 0.0023 0.0026), direction -0.006 -0.4492 -0.1175, sharpness 0.013, mask 0.001
+  spot 4100951 (-191.893 1561.5179 -28.051): floor 71 points, L 0.0686 0.0741 0.0866, light 0.0261 0.0281 0.0328 (turned 0.0261 0.0281 0.0328), direction 0.1341 0.6608 0.1109, sharpness 0.0572, mask 0.2332; walls 38 points, L 0.0253 0.0275 0.0314, light 0.0087 0.0095 0.0108 (turned 0.0087 0.0095 0.0108), direction -0.0351 -0.1209 0.1564, sharpness 0.0299, mask 0.0638
+  spot 4100952 (-115.4749 1584.5649 79.8826): floor 1 points, L 0.112 0.1199 0.1425, light 0.0447 0.0479 0.0569 (turned 0.0447 0.0479 0.0569), direction -0.3022 0.2788 0.3018, sharpness 0.0157, mask 0.5754; walls none
+  spot 4101950 (-111.5761 1578.2495 -302.4406): floor 164 points, L 0.0008 0.0008 0.0009, light 0.0003 0.0003 0.0003 (turned 0.0003 0.0003 0.0003), direction 0.1531 0.6588 0.2689, sharpness 0.0068, mask 0.0004; walls 32 points, L 0.0094 0.01 0.0109, light 0.0022 0.0023 0.0026 (turned 0.0022 0.0023 0.0026), direction -0.006 -0.4492 -0.1175, sharpness 0.013, mask 0.001
+  spot 4101951 (-191.869 1561.524 -28.033): floor 72 points, L 0.0713 0.077 0.0902, light 0.0271 0.0293 0.0342 (turned 0.0271 0.0293 0.0342), direction 0.1375 0.6613 0.1167, sharpness 0.059, mask 0.2439; walls 38 points, L 0.0253 0.0275 0.0314, light 0.0087 0.0095 0.0108 (turned 0.0087 0.0095 0.0108), direction -0.0351 -0.1209 0.1564, sharpness 0.0299, mask 0.0638
+  spot 4101952 (-124.3182 1582.163 92.7759): floor 3 points, L 0.3105 0.3322 0.3832, light 0.122 0.1305 0.1504 (turned 0.122 0.1305 0.1504), direction 0.2816 0.808 0.0703, sharpness 0.1401, mask 0.6469; walls none
+=== DS3 m50: 1252 lightmaps
+  names: N_mN_gi_0000_00_dol_00_atlasN x158, N_mN_gi_0000_00_dol_00_atlasN_l x158, N_mN_gi_0000_00_dol_01_atlasN x158, N_mN_gi_0000_00_dol_01_atlasN_l x158, N_mN_gi_0000_00_dol_00 x153, N_mN_gi_0000_00_dol_00_l x153, N_mN_gi_0000_00_dol_01 x153, N_mN_gi_0000_00_dol_01_l x153, 50000000_o502080_gi_0000_00_dol_00 x1, 50000000_o502080_gi_0000_00_dol_00_l x1, 50000000_o502080_gi_0000_00_dol_01 x1, 50000000_o502080_gi_0000_00_dol_01_l x1
+  dol_00: 626; DXGI 98 (TPF 102) x626; HDR scale on 620, 5/25/50/75/95%: 0.0751 0.1386 0.2019 0.308 2.5539
+  dol_01: 626; DXGI 98 (TPF 102) x626; HDR scale on 0, 5/25/50/75/95%: none
+--- m50_00_00_00: Dominant Light 0.5 0.5 0.5, offset 1, SH 1; map offset 0 degrees
+  3243 of 3653 map pieces carry DS3's lightmaps (1065 materials with one of their own, 9953 in atlases, 34,356,572 m2); 9 lightmaps not in DS3's files (50000000_m001081_gi_0000_00_dol_00, 50000000_m001132_gi_0000_00_dol_00, 50000000_m040000_gi_0000_00_dol_00); 34,356,572 points, 449 materials without a lightmap, 0 without a second UV; 13 s
+  lit points 31,240,622; light before the map's scale 5/25/50/75/95%: 0.0021 0.0241 0.0573 0.169 0.3588
+  sharpness as stored: 0.0041 0.026 0.052 0.1231 0.1831; sun mask: 0 0 0.0033 0.3178 1, 0 on 55%
+  directions stored as black: 0.0% of lit points, holding 0.0% of the light; length of the rest: 0.2908 0.6399 0.9333 0.9845 1.0166
+  mean direction on floors 0.0616 0.4571 0.0038; on ceilings 0.047 -0.1152 0.0253; on walls facing +x 0.4426 0.1037 -0.0291, +z 0.0526 0.1135 0.2854
+  as stored: best turn -1 degrees (leaning 0.26); in front of the surface, no turn 56.1% (mean cosine 0.105), the map's offset 56.1% (mean cosine 0.105)
+  x mirrored: best turn 163 degrees (leaning 0.01); in front of the surface, no turn 45.4% (mean cosine -0.060), the map's offset 45.4% (mean cosine -0.060)
+  y mirrored: best turn -1 degrees (leaning 0.26); in front of the surface, no turn 65.3% (mean cosine 0.213), the map's offset 65.3% (mean cosine 0.213)
+  pieces whose turn is clear: 0 by the map's offset, 0 not at all
+  floors with a probe above (open sun, 509): lightmap light 0 0.0014 0.0154 0.0416 0.1102; probe light 0.0404 0.0935 0.1254 0.1609 0.2226; ratio of the means 0.282
+  floors with a probe above (part sun, 334): lightmap light 0 0.0022 0.0171 0.0362 0.0504; probe light 0.0247 0.0664 0.0931 0.1108 0.1562; ratio of the means 0.2383
+  floors with a probe above (no sun, 1,273): lightmap light 0 0.0001 0.0008 0.0078 0.0421; probe light 0 0 0.0029 0.0421 0.1296; ratio of the means 0.2733
+  spot 5000950 (178.9023 -325.0063 65.0144): floor 45 points, L 0.0078 0.0084 0.0115, light 0.0001 0.0001 0.0002 (turned 0.0001 0.0001 0.0002), direction -0.0721 -0.0197 -0.0576, sharpness 0.0131, mask 0.0004; walls 57 points, L 0.0019 0.002 0.0027, light 0.0003 0.0003 0.0004 (turned 0.0003 0.0003 0.0004), direction -0.0549 -0.1325 -0.0399, sharpness 0.0076, mask 0.0005
+  spot 5000951 (64.0937 214.6067 257.0554): floor 50 points, L 0.0026 0.0028 0.0037, light 0.0009 0.0009 0.0013 (turned 0.0009 0.0009 0.0013), direction -0.1757 0.4077 0.0235, sharpness 0.0072, mask 0.0002; walls 106 points, L 0.0129 0.0138 0.0188, light 0.0046 0.0049 0.0067 (turned 0.0046 0.0049 0.0067), direction -0.0761 -0.1144 -0.0421, sharpness 0.0164, mask 0.0021
+  spot 5000952 (-19.22 -43.01 87.19): floor 4 points, L 0.4903 0.5026 0.5367, light 0.2432 0.2493 0.2662 (turned 0.2432 0.2493 0.2662), direction 0.3044 0.8429 0.0093, sharpness 0.1035, mask 0.8867; walls 12 points, L 0.0639 0.0677 0.0888, light 0.03 0.0318 0.0417 (turned 0.03 0.0318 0.0417), direction -0.1886 -0.1743 0.7352, sharpness 0.0465, mask 0.0556
+  spot 5000953 (108.2236 -83.9275 75.1312): floor 104 points, L 0.1002 0.108 0.1473, light 0.0468 0.0505 0.0688 (turned 0.0468 0.0505 0.0688), direction 0.4031 0.8497 -0.1924, sharpness 0.1022, mask 0.9568; walls 1 points, L 0.011 0.0118 0.0161, light 0 0 0 (turned 0 0 0), direction -0.8657 -0.2275 -0.3108, sharpness 0.011, mask 0.0039
+  spot 5000954 (-62.125 71.953 205.848): floor 11 points, L 0.0152 0.0163 0.0222, light 0.0073 0.0078 0.0106 (turned 0.0073 0.0078 0.0106), direction 0.0087 0.485 -0.1732, sharpness 0.0226, mask 0.2731; walls 16 points, L 0.027 0.0291 0.0399, light 0.0104 0.0111 0.0153 (turned 0.0104 0.0111 0.0153), direction 0.0032 -0.0419 -0.0081, sharpness 0.0247, mask 0.0012
+  spot 5001950 (178.9023 -325.0063 65.0144): floor 45 points, L 0.0078 0.0084 0.0115, light 0.0001 0.0001 0.0002 (turned 0.0001 0.0001 0.0002), direction -0.0721 -0.0197 -0.0576, sharpness 0.0131, mask 0.0004; walls 57 points, L 0.0019 0.002 0.0027, light 0.0003 0.0003 0.0004 (turned 0.0003 0.0003 0.0004), direction -0.0549 -0.1325 -0.0399, sharpness 0.0076, mask 0.0005
+  spot 5001951 (64.0937 214.6567 257.0554): floor 50 points, L 0.0026 0.0028 0.0037, light 0.0009 0.0009 0.0013 (turned 0.0009 0.0009 0.0013), direction -0.1757 0.4077 0.0235, sharpness 0.0072, mask 0.0002; walls 108 points, L 0.0126 0.0135 0.0185, light 0.0045 0.0048 0.0066 (turned 0.0045 0.0048 0.0066), direction -0.0709 -0.1109 -0.0321, sharpness 0.0162, mask 0.0021
+  spot 5001952 (-19.2227 -43.0144 87.1978): floor 4 points, L 0.4903 0.5026 0.5367, light 0.2432 0.2493 0.2662 (turned 0.2432 0.2493 0.2662), direction 0.3044 0.8429 0.0093, sharpness 0.1035, mask 0.8867; walls 12 points, L 0.0639 0.0677 0.0888, light 0.03 0.0318 0.0417 (turned 0.03 0.0318 0.0417), direction -0.1886 -0.1743 0.7352, sharpness 0.0465, mask 0.0556
+  spot 5001953 (108.2236 -83.9275 75.1312): floor 104 points, L 0.1002 0.108 0.1473, light 0.0468 0.0505 0.0688 (turned 0.0468 0.0505 0.0688), direction 0.4031 0.8497 -0.1924, sharpness 0.1022, mask 0.9568; walls 1 points, L 0.011 0.0118 0.0161, light 0 0 0 (turned 0 0 0), direction -0.8657 -0.2275 -0.3108, sharpness 0.011, mask 0.0039
+=== DS3 m51: 4092 lightmaps
+  names: N_mN_gi_0000_00_dol_00_atlasN x647, N_mN_gi_0000_00_dol_00_atlasN_l x647, N_mN_gi_0000_00_dol_01_atlasN x647, N_mN_gi_0000_00_dol_01_atlasN_l x647, N_mN_gi_0000_00_dol_00 x372, N_mN_gi_0000_00_dol_00_l x372, N_mN_gi_0000_00_dol_01 x372, N_mN_gi_0000_00_dol_01_l x372, 51000000_o512000_gi_0000_00_dol_00_atlasN x2, 51000000_o512000_gi_0000_00_dol_00_atlasN_l x2, 51000000_o512000_gi_0000_00_dol_01_atlasN x2, 51000000_o512000_gi_0000_00_dol_01_atlasN_l x2
+  dol_00: 2046; DXGI 98 (TPF 102) x2046; HDR scale on 2046, 5/25/50/75/95%: 0.0023 0.1042 0.1816 0.2723 0.5645
+  dol_01: 2046; DXGI 98 (TPF 102) x2046; HDR scale on 0, 5/25/50/75/95%: none
+--- m51_00_00_00: Dominant Light 0.8 0.8 0.8, offset 0.2, SH 1; map offset 0 degrees
+  5833 of 6286 map pieces carry DS3's lightmaps (1424 materials with one of their own, 12475 in atlases, 16,299,147 m2); 16,299,147 points, 575 materials without a lightmap, 0 without a second UV; 12 s
+  lit points 12,696,466; light before the map's scale 5/25/50/75/95%: 0.0012 0.0206 0.1228 0.3279 0.4316
+  sharpness as stored: 0.0036 0.0244 0.0762 0.15 0.1882; sun mask: 0 0 0 0.2427 1, 0 on 63%
+  directions stored as black: 0.0% of lit points, holding 0.0% of the light; length of the rest: 0.2536 0.5807 0.949 0.9927 1.043
+  mean direction on floors -0.1785 0.6423 -0.2041; on ceilings -0.1671 -0.0968 -0.2197; on walls facing +x 0.0887 0.3345 -0.1516, +z -0.1213 0.3297 0.0564
+  as stored: best turn 69 degrees (leaning 0.03); in front of the surface, no turn 51.7% (mean cosine 0.028), the map's offset 51.7% (mean cosine 0.028)
+  x mirrored: best turn 71 degrees (leaning 0.09); in front of the surface, no turn 52.4% (mean cosine 0.039), the map's offset 52.4% (mean cosine 0.039)
+  y mirrored: best turn 69 degrees (leaning 0.03); in front of the surface, no turn 49.5% (mean cosine -0.015), the map's offset 49.5% (mean cosine -0.015)
+  pieces whose turn is clear: 0 by the map's offset, 0 not at all
+  floors with a probe above (open sun, 2,695): lightmap light 0 0.0054 0.0305 0.0617 0.1408; probe light 0.0666 0.115 0.1434 0.1988 0.2184; ratio of the means 0.2899
+  floors with a probe above (part sun, 446): lightmap light 0 0.0028 0.0179 0.0445 0.1139; probe light 0.0359 0.0621 0.0953 0.1255 0.1446; ratio of the means 0.3355
+  floors with a probe above (no sun, 3,788): lightmap light 0 0.0001 0.0006 0.011 0.0639; probe light 0 0 0 0.0415 0.1168; ratio of the means 0.4583
+  spot 5100950 (-393.284 -51.3197 -252.1678): floor 99 points, L 0 0 0, light 0 0 0 (turned 0 0 0), direction 0.0552 0.5019 -0.0587, sharpness 0.009, mask 0.001; walls 264 points, L 0.0002 0.0002 0.0002, light 0.0002 0.0002 0.0002 (turned 0.0002 0.0002 0.0002), direction 0.0305 -0.0071 -0.1457, sharpness 0.007, mask 0.0003
+  spot 5100951 (-485.703 -272.1825 -347.6231): floor none; walls none
+  spot 5100952 (-535.266 -7.4166 -442.32): floor 85 points, L 0.0487 0.0476 0.045, light 0.0379 0.037 0.035 (turned 0.0379 0.037 0.035), direction 0.1496 0.6179 -0.0044, sharpness 0.0464, mask 0.5524; walls 175 points, L 0.0337 0.033 0.0311, light 0.0235 0.023 0.0217 (turned 0.0235 0.023 0.0217), direction 0.1014 0.4261 -0.0242, sharpness 0.0313, mask 0.5544
+  spot 5100953 (-475.715 -41.6474 -397.3976): floor 116 points, L 0.0002 0.0002 0.0002, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.2043 0.1976 -0.0537, sharpness 0.0053, mask 0.0006; walls 177 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.0668 0.1066 -0.0502, sharpness 0.0053, mask 0.0034
+  spot 5100954 (-484.2114 -114.3732 -429.3848): floor 48 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.2446 -0.2501 -0.2141, sharpness 0.0077, mask 0.0001; walls 80 points, L 0 0 0, light 0 0 0 (turned 0 0 0), direction -0.2227 -0.2393 -0.1834, sharpness 0.0087, mask 0
+  spot 5100955 (-398.0346 -94.2856 -267.3196): floor 48 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0 (turned 0.0001 0.0001 0), direction -0.0222 0.1617 0.0039, sharpness 0.0053, mask 0.0005; walls 95 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.2009 -0.1753 0.0614, sharpness 0.008, mask 0.0001
+  spot 5100956 (-399.8186 -94.5973 -267.3423): floor 46 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0 (turned 0.0001 0.0001 0), direction -0.0018 0.1551 -0.0013, sharpness 0.006, mask 0.0005; walls 77 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.2072 -0.1948 0.0412, sharpness 0.0081, mask 0.0002
+  spot 5100957 (-399.8186 -94.5973 -267.3423): floor 46 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0 (turned 0.0001 0.0001 0), direction -0.0018 0.1551 -0.0013, sharpness 0.006, mask 0.0005; walls 77 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.2072 -0.1948 0.0412, sharpness 0.0081, mask 0.0002
+  spot 5100958 (-399.8186 -94.5973 -267.3423): floor 46 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0 (turned 0.0001 0.0001 0), direction -0.0018 0.1551 -0.0013, sharpness 0.006, mask 0.0005; walls 77 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.2072 -0.1948 0.0412, sharpness 0.0081, mask 0.0002
+  spot 5100959 (-399.8186 -94.5973 -267.3423): floor 46 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0 (turned 0.0001 0.0001 0), direction -0.0018 0.1551 -0.0013, sharpness 0.006, mask 0.0005; walls 77 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.2072 -0.1948 0.0412, sharpness 0.0081, mask 0.0002
+  spot 5101950 (-393.284 -51.3197 -252.1678): floor 99 points, L 0 0 0, light 0 0 0 (turned 0 0 0), direction 0.0552 0.5019 -0.0587, sharpness 0.009, mask 0.001; walls 264 points, L 0.0002 0.0002 0.0002, light 0.0002 0.0002 0.0002 (turned 0.0002 0.0002 0.0002), direction 0.0305 -0.0071 -0.1457, sharpness 0.007, mask 0.0003
+  spot 5101951 (-486.0621 -272.1825 -347.3248): floor none; walls none
+  spot 5101952 (-535.266 -7.4166 -442.32): floor 85 points, L 0.0487 0.0476 0.045, light 0.0379 0.037 0.035 (turned 0.0379 0.037 0.035), direction 0.1496 0.6179 -0.0044, sharpness 0.0464, mask 0.5524; walls 175 points, L 0.0337 0.033 0.0311, light 0.0235 0.023 0.0217 (turned 0.0235 0.023 0.0217), direction 0.1014 0.4261 -0.0242, sharpness 0.0313, mask 0.5544
+  spot 5101953 (-475.715 -41.6474 -397.3976): floor 116 points, L 0.0002 0.0002 0.0002, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.2043 0.1976 -0.0537, sharpness 0.0053, mask 0.0006; walls 177 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.0668 0.1066 -0.0502, sharpness 0.0053, mask 0.0034
+  spot 5101954 (-484.2114 -114.3732 -429.3848): floor 48 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.2446 -0.2501 -0.2141, sharpness 0.0077, mask 0.0001; walls 80 points, L 0 0 0, light 0 0 0 (turned 0 0 0), direction -0.2227 -0.2393 -0.1834, sharpness 0.0087, mask 0
+  spot 5101955 (-398.0346 -94.2856 -267.3196): floor 48 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0 (turned 0.0001 0.0001 0), direction -0.0222 0.1617 0.0039, sharpness 0.0053, mask 0.0005; walls 95 points, L 0.0001 0.0001 0.0001, light 0.0001 0.0001 0.0001 (turned 0.0001 0.0001 0.0001), direction -0.2009 -0.1753 0.0614, sharpness 0.008, mask 0.0001
+--- m51_01_00_00: Dominant Light 0.6 0.6 0.6, offset 0.85, SH 1; map offset 0 degrees
+  766 of 769 map pieces carry DS3's lightmaps (126 materials with one of their own, 2342 in atlases, 9,536,712 m2); 9,536,712 points, 9 materials without a lightmap, 0 without a second UV; 7 s
+  lit points 9,507,420; light before the map's scale 5/25/50/75/95%: 0.1534 0.1634 0.1641 0.1646 0.1654
+  sharpness as stored: 0.0784 0.0905 0.0941 0.0941 0.0956; sun mask: 0 1 1 1 1, 0 on 8%
+  directions stored as black: 0.0% of lit points, holding 0.0% of the light; length of the rest: 0.947 0.977 0.9829 0.9907 1.0055
+  mean direction on floors -0.0416 0.6762 -0.1022; on ceilings -0.0257 0.9229 -0.0175; on walls facing +x 0.3152 0.0208 -0.0286, +z -0.0806 -0.0231 0.3895
+  as stored: best turn -15 degrees (leaning 0.03); in front of the surface, no turn 1.3% (mean cosine -0.586), the map's offset 1.3% (mean cosine -0.586)
+  x mirrored: best turn 94 degrees (leaning 0.03); in front of the surface, no turn 1.2% (mean cosine -0.593), the map's offset 1.2% (mean cosine -0.593)
+  y mirrored: best turn -15 degrees (leaning 0.03); in front of the surface, no turn 98.9% (mean cosine 0.599), the map's offset 98.9% (mean cosine 0.599)
+  pieces whose turn is clear: 0 by the map's offset, 0 not at all
+  floors with a probe above (open sun, 62): lightmap light 0.0001 0.0008 0.0027 0.0102 0.029; probe light 0.0469 0.1082 0.1206 0.1429 0.1541; ratio of the means 0.0776
+  floors with a probe above (part sun, 11): lightmap light 0 0.0006 0.0013 0.0114 0.0477; probe light 0.0332 0.0757 0.1077 0.1156 0.1219; ratio of the means 0.1235
+  floors with a probe above (no sun, 93): lightmap light 0.0001 0.0002 0.0008 0.0036 0.0167; probe light 0 0 0 0.0288 0.1268; ratio of the means 0.1374
+  spot 5110950 (264.0664 476.11 -40.4948): floor none; walls none
+  spot 5110951 (223.73 526.9 195.76): floor 92 points, L 0.004 0.004 0.0039, light 0.0022 0.0022 0.0021 (turned 0.0022 0.0022 0.0021), direction -0.2921 0.7331 0.1149, sharpness 0.0072, mask 0.0769; walls 229 points, L 0.0087 0.0087 0.0087, light 0.0038 0.0038 0.0038 (turned 0.0038 0.0038 0.0038), direction -0.071 0.0431 0.0877, sharpness 0.0135, mask 0.0397
+  spot 5110952 (0 500 0): floor 12 points, L 0.0167 0.0166 0.0165, light 0.0076 0.0075 0.0075 (turned 0.0076 0.0075 0.0075), direction -0.107 0.4993 -0.1496, sharpness 0.0197, mask 0.0006; walls 22 points, L 0.0344 0.0343 0.0342, light 0.0195 0.0195 0.0194 (turned 0.0195 0.0195 0.0194), direction -0.1703 -0.0415 -0.0896, sharpness 0.0278, mask 0.0028
+  spot 5111950 (264.0664 476.0981 -40.495): floor none; walls none
+  spot 5111951 (223.73 526.975 195.76): floor 94 points, L 0.0041 0.004 0.004, light 0.0022 0.0022 0.0022 (turned 0.0022 0.0022 0.0022), direction -0.2853 0.7341 0.1198, sharpness 0.0073, mask 0.0754; walls 228 points, L 0.0085 0.0085 0.0084, light 0.0037 0.0037 0.0037 (turned 0.0037 0.0037 0.0037), direction -0.0734 0.0452 0.0849, sharpness 0.0133, mask 0.0398
