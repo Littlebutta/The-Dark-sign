@@ -255,6 +255,13 @@ public sealed class MapModelPort
     /// <summary>What was done for them, for the port log.</summary>
     public MapFarFog.Stats FarFogs { get; } = new();
 
+    /// <summary>Whether a model was drawn in a fog row of its own (its name in <see cref="FarFogs"/>).</summary>
+    public bool InOwnFog(string name)
+    {
+        lock (_materials)
+            return FarFogs.Drawn.ContainsKey(name);
+    }
+
     /// <summary>The colours and powers DS3 draws this port's unlit materials with, for the port log.</summary>
     public MapUnlitLight.Stats Unlit { get; } = new();
 
@@ -895,15 +902,21 @@ public sealed class MapModelPort
     /// meshes stay on DS3's nodes, so each part follows the bone of the same name when the object's animation plays
     /// (<see cref="KeepNodes"/>), instead of being baked into one rigid model.</param>
     /// <param name="shines">As <see cref="Shines"/>, for this object: DS3's objects carry their own reflectance maps.</param>
+    /// <param name="view">How the maps it stands in show it (<see cref="MapObjectViews"/>): the strength of its unlit
+    /// surfaces, and for far scenery the fog row DS3 gives it.</param>
     /// <returns>A note when <paramref name="keepNodes"/> could not keep every vertex on its node, else null.</returns>
     /// <param name="name">What <see cref="Seen"/> knows the object by; null leaves it out.</param>
-    public string? ConvertObject(FLVER2 flver, MapId ds3Id, bool keepNodes = false, Func<string, bool>? shines = null, string? name = null)
+    public string? ConvertObject(FLVER2 flver, MapId ds3Id, bool keepNodes = false, Func<string, bool>? shines = null, MapObjectViews.View? view = null, string? name = null)
     {
         int riding = 0;
         Dictionary<FLVER.Vertex, int>? nodes = keepNodes ? KeepNodes(flver, out riding) : null;
         if (!keepNodes)
             BakeNodes(flver);
-        ConvertFlver(flver, ds3Id, shines: shines, seenAs: name);
+        // The vertices now stand in the root's space (BakeNodes), whose own place comes before the part's. Those of an
+        // object that moves stand in many nodes' spaces: no far scenery does.
+        if (view?.Fog is { } fog)
+            view = view with { Fog = keepNodes ? null : flver.Nodes.Count == 0 ? fog : fog with { Place = WorldTransforms(flver)[0] * fog.Place } };
+        ConvertFlver(flver, ds3Id, shines: shines, view: view, seenAs: name);
         if (flver.Meshes.Count == 0)
             throw new InvalidDataException("only effect, decal, water or shadow meshes, which have no Elden Ring material yet");
         for (int i = 0; i < flver.Materials.Count; i++)
@@ -1240,8 +1253,9 @@ public sealed class MapModelPort
 
     /// <param name="model">The map piece's model number ("000080"), to find its placements in <see cref="OverlayBacking"/>; null for objects.</param>
     /// <param name="shines">As <see cref="Shines"/>, for this model alone.</param>
+    /// <param name="view">An object's own look (<see cref="ConvertObject"/>); null takes this map's.</param>
     /// <param name="seenAs">What <see cref="Seen"/> knows the model by, when not by <paramref name="model"/>.</param>
-    private void ConvertFlver(FLVER2 flver, MapId ds3Id, string? model = null, Func<string, bool>? shines = null, string? seenAs = null)
+    private void ConvertFlver(FLVER2 flver, MapId ds3Id, string? model = null, Func<string, bool>? shines = null, MapObjectViews.View? view = null, string? seenAs = null)
     {
         seenAs ??= model;
         var before = seenAs is null ? null : new MapMaterialCoverage.Before(flver);
@@ -1373,15 +1387,16 @@ public sealed class MapModelPort
 
         // Far scenery in a fog row of its own (MapFarFog): an unlit piece is made stronger by what Elden Ring's fog hides.
         MapFarFog.Plan? farFog = null;
-        if (model is not null && FarFog?.GetValueOrDefault(model) is { } farPiece && !VanillaMaterials && !TemplateTextures && _templates.ContainsKey(MapFarFog.TakeOffKind))
+        var fogName = view?.Name ?? model;
+        if (fogName is not null && (view is not null ? view.Fog : FarFog?.GetValueOrDefault(fogName)) is { } farPiece && !VanillaMaterials && !TemplateTextures && _templates.ContainsKey(MapFarFog.TakeOffKind))
         {
             farFog = MapFarFog.Of(farPiece, flver.Meshes.SelectMany(x => x.Vertices).Select(v => v.Position).ToList(),
                 lit: !meshTemplates.Values.Any(t => MapUnlitLight.Applies(t.Kind)));
             if (farFog is null)
                 lock (_materials)
-                    FarFogs.Kept.Add(model);
+                    FarFogs.Kept.Add(fogName);
         }
-        float unlitScale = UnlitScale * (farFog?.Lift ?? 1);
+        float ownScale = view?.UnlitScale ?? UnlitScale, unlitScale = ownScale * (farFog?.Lift ?? 1);
         var made = new Dictionary<FLVER2.Material, NewMaterial>(ReferenceEqualityComparer.Instance);
 
         // Binders convert in parallel; the shared material table, texture list and notes are changed under a lock.
@@ -1514,7 +1529,7 @@ public sealed class MapModelPort
             SetBoundingBox(mesh, flver.Header.Version);
         }
         if (farFog is not null)
-            AddFogCopies(flver, farFog, meshTemplates, made, kinds, ds3Id, model!);
+            AddFogCopies(flver, farFog, meshTemplates, made, kinds, ds3Id, fogName!, ownScale);
     }
 
     /// <summary>
@@ -1522,13 +1537,13 @@ public sealed class MapModelPort
     /// that takes Elden Ring's off. A see-through mesh gets the take-off alone, through its own texture and fade.
     /// </summary>
     private void AddFogCopies(FLVER2 flver, MapFarFog.Plan plan, Dictionary<FLVER2.Mesh, MaterialTemplate> templates,
-        Dictionary<FLVER2.Material, NewMaterial> made, List<string> kinds, MapId ds3Id, string model)
+        Dictionary<FLVER2.Material, NewMaterial> made, List<string> kinds, MapId ds3Id, string model, float unlitScale)
     {
         var slots = new Dictionary<string, int>(StringComparer.Ordinal);
         int Slot(string kind, string albedo, Vector2 scale, MapUnlitLight.Look look)
         {
             var template = _templates[kind];
-            var key = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{template.Matbin}#{kind}|{albedo}|{scale.X:R}|{scale.Y:R}|{look.Key}*{UnlitScale:R}");
+            var key = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{template.Matbin}#{kind}|{albedo}|{scale.X:R}|{scale.Y:R}|{look.Key}*{unlitScale:R}");
             if (slots.TryGetValue(key, out int slot))
                 return slot;
             NewMaterial? material;
@@ -1536,11 +1551,11 @@ public sealed class MapModelPort
             {
                 if (!_materials.TryGetValue(key, out material))
                     _materials[key] = material = new NewMaterial($"DKS_{ds3Id.Digits}_{StableHash(key)}", template, albedo, FlatNormal, null, null, scale)
-                        { Look = look, LookScale = UnlitScale };
+                        { Look = look, LookScale = unlitScale };
                 if (albedo != MapFarFog.White)
                     Textures.Add(albedo);
             }
-            flver.GXLists.Add(MapUnlitLight.GxList(template.GxList, look, UnlitScale));
+            flver.GXLists.Add(MapUnlitLight.GxList(template.GxList, look, unlitScale));
             flver.Materials.Add(new FLVER2.Material
             {
                 Name = material.Name, MTD = ReplaceStem(template.Material.MTD, template.Matbin, material.Name), GXIndex = flver.GXLists.Count - 1,

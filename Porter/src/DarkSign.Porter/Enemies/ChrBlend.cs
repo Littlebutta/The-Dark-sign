@@ -31,10 +31,10 @@ public static class ChrBlend
     /// pixel is not drawn, and how far a screen pattern spreads that line), and whether the MTD cuts out by alpha some
     /// other way (<see cref="CutsOut"/>: a hair or edge shader, or an alpha-test switch). <paramref name="Emission"/> and
     /// <paramref name="Bloom"/> are what the file says of a glowing material (<see cref="Ds3Glow.Read"/>), <paramref name="Layers"/>
-    /// how its shader mixes two layers (<see cref="ChrLayers"/>).
+    /// how its shader mixes two layers (<see cref="ChrLayers"/>), <paramref name="Ghost"/> a ghost's outline (<see cref="ChrGhost"/>).
     /// </summary>
     public readonly record struct Ds3Draw(int BlendMode, int AlphaRef, bool CutOut = false, int AlphaSpread = 0, float Emission = 1, float Bloom = 0,
-        ChrLayers.Mix Layers = ChrLayers.Mix.None)
+        ChrLayers.Mix Layers = ChrLayers.Mix.None, ChrGhost.Edge? Ghost = null)
     {
         /// <summary>The name of the DS3 shader that draws it ("GXFlver_ColDifSpcBumpDOL"), "" when the file names none.</summary>
         public string Shader { get; init; } = "";
@@ -110,7 +110,7 @@ public static class ChrBlend
             else if (p.Name.Contains("AlphaTest", StringComparison.OrdinalIgnoreCase) && p.Value is true or int and > 0)
                 alphaSwitch = true;
         var (emission, bloom) = Ds3Glow.Read(mtd);
-        return new Ds3Draw(blend, alphaRef, alphaSwitch || CutsOut(mtd.ShaderPath ?? "") || CutsOut(name), alphaSpread, emission, bloom, ChrLayers.MixOf(mtd.ShaderPath))
+        return new Ds3Draw(blend, alphaRef, alphaSwitch || CutsOut(mtd.ShaderPath ?? "") || CutsOut(name), alphaSpread, emission, bloom, ChrLayers.MixOf(mtd.ShaderPath), ChrGhost.Read(mtd))
             { Shader = Path.GetFileNameWithoutExtension(ItemText.Leaf((mtd.ShaderPath ?? "").Replace('/', '\\'))) };
     }
 

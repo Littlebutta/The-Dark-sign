@@ -1642,10 +1642,12 @@ public static class MapPorter
         {
             var maps = new List<MSB3>();
             var scripted = new List<(MapId, MSB3, EMEVD)>();
+            var views = new List<MapObjectViews.Map>();
             foreach (var slot in MapSlots.All.Where(s => !s.Probe && ds3.Contains(MsbPath(s.Ds3))))
             {
                 var msb = MSB3.Read(ds3.Read(MsbPath(slot.Ds3)));
                 maps.Add(msb);
+                views.Add(new MapObjectViews.Map(slot.Ds3, msb, MapLightScale.ReadDs3(ds3, slot.Ds3)));
                 try
                 {
                     if (ds3.Contains(MapEvents.ScriptPath(slot.Ds3)))
@@ -1673,7 +1675,7 @@ public static class MapPorter
             {
                 report.AppendLine($"  note: DS3 common_func unreadable ({ex.Message}); ladders its events animate stand still");
             }
-            return _objects = new ObjectPort(ctx, ds3, er, models.Fresh(), method, maps, objectParam, MapCollisions.LastTemplate, scripted, ds3Common)
+            return _objects = new ObjectPort(ctx, ds3, er, models.Fresh(), method, maps, objectParam, MapCollisions.LastTemplate, scripted, ds3Common, views)
             {
                 Ds3ObjActParam = objActParam,
             };

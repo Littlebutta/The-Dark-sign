@@ -164,8 +164,8 @@ public static class ChrEffectsSelfTest
         Add(ds3Sp, 13133, "state only DS3 has", ("stateInfo", 334), ("changeHpPoint", 5), ("maxHpRate", 1f), ("physDefRate", 1f));
         int revive = sp.Port(13132), other = sp.Port(13133);
         Check("enemy SpEffects: a revival (state 143) is ported with its state even when it has nothing else; other DS3 states stay out",
-            revive == 700_013_132 && ParamDefaults.Int(erSp[revive]!, "stateInfo") == 143
-            && other == 700_013_133 && ParamDefaults.Int(erSp[other]!, "stateInfo") == 0);
+            revive == 16_013_132 && ParamDefaults.Int(erSp[revive]!, "stateInfo") == 143
+            && other == 16_013_133 && ParamDefaults.Int(erSp[other]!, "stateInfo") == 0);
         // Marks the game's shared behaviour script reads: DS3 5830 (a skeleton that rises again, with glowing eyes).
         Add(ds3Sp, 5830, "Skeleton revival", ("stateInfo", 143), ("spCategory", 110), ("categoryPriority", 2), ("EffectVfx0", 4000), ("maxHpRate", 1f), ("physDefRate", 1f));
         Add(ds3Sp, 5832, "Skeleton revival, no glow", ("stateInfo", 143), ("spCategory", 110), ("categoryPriority", 2), ("maxHpRate", 1f), ("physDefRate", 1f));
@@ -177,7 +177,12 @@ public static class ChrEffectsSelfTest
             && ParamDefaults.Int(glowRow, "spCategory") == 0 && ParamDefaults.Int(glowRow, "stateInfo") == 0 && sp.ShownBeside(5832) == -1);
         Check("script marks: DS3's many fire-recoil numbers are Elden Ring's one; a number with another meaning in Elden Ring's script gets a new ID; every mark is one the script can hold (a 32-bit float)",
             new[] { 5701, 5709, 5714, 5720 }.All(id => ChrEffects.SpEffectId(id) == 5700) && ChrEffects.SpEffectId(5831) == 5833 && ChrEffects.SpEffectId(5712) == 5712
-            && new[] { 5719, 5721, 5730, 5741 }.All(id => ChrEffects.SpEffectId(id) == 700_000_000 + id) && ScriptMarks.All.All(id => ScriptMarks.ErId(id) is > 0 and < 1 << 24));
+            && new[] { 5719, 5721, 5730, 5741 }.All(id => ChrEffects.SpEffectId(id) == ScriptRules.OwnBase + id) && ChrEffects.SpEffectId(5731) == 700_005_731 && ScriptMarks.All.All(id => ScriptMarks.ErId(id) is > 0 and < 1 << 24));
+        // Marks for the rules in a character's own script (ScriptRules): a new row like any other, under an ID a script can hold.
+        Add(ds3Sp, 5741, "[HKS] DLC2 black knight", ("maxHpRate", 1f), ("physDefRate", 1f));
+        int fallen = sp.Port(5741), fallenAgain = sp.Port(5741);
+        Check("script marks: a mark only DS3's script reads gets a row of its own in the script's range, once",
+            fallen == 16_005_741 && fallenAgain == fallen && erSp.Rows.Count(r => r.ID == fallen) == 1 && sp.ShownBeside(5741) == -1 && erSp[700_005_741] is null);
         Check("enemy SpEffects: a throw condition takes Elden Ring's number (parried 2 is 10, falling 4 is 2, soul drain 6 is 3, can't be thrown stays 1)",
             new[] { 0, 1, 2, 4, 5, 6 }.Select(SpEffectPort.ThrowCondition).SequenceEqual([0, 1, 10, 2, 0, 3]));
         // A field Paramdex types as padding: SpEffectParam's "pad3" starts with the stamina a guarded hit costs (1 = all of it).
@@ -202,6 +207,10 @@ public static class ChrEffectsSelfTest
         Add(ds3Sp, 143021910, "Friede's Great Scythe - Elfriede's Stance - Left", ("maxHpRate", 1f), ("physDefRate", 1f), ("changeHpPoint", 1), ("effectEndurance", 0.13f));
         var weaponSp = new SpEffectPort(weaponErSp, ds3Sp, null, null, weapons);
         int stance = weaponSp.Port(143021910);
+        // The Storm Ruler's blast puts 11420 on Yhorm, the mark his rule asks for: nothing but its 0.1 seconds.
+        Add(ds3Sp, 11420, "Yhorm - Storm Ruler", ("maxHpRate", 1f), ("physDefRate", 1f), ("effectEndurance", 0.1f));
+        Check("weapon SpEffects: a bare mark an enemy's behaviour script asks for is the enemy port's row for it",
+            weaponSp.Port(11420) == 16_011_420 && weaponErSp[16_011_420] is null);
         var stanceRow = stance > 0 ? weaponErSp[stance] : null;
         Check("weapon SpEffects: an effect with no Elden Ring row to start from gets Elden Ring's usual values (damage taken and dealt x1, not x0), DS3's where it sets them",
             stanceRow is not null && Convert.ToSingle(stanceRow["defPlayerDmgCorrectRate_Physics"].Value) == 1f && Convert.ToSingle(stanceRow["physicsDiffenceRate"].Value) == 1f

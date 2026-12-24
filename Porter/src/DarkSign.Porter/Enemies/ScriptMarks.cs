@@ -10,6 +10,7 @@ namespace DarkSign.Porter.Enemies;
 /// <para>Both games' c9997.hks were compared rule by rule (2026-12-24). Elden Ring's still has the rules below and its
 /// SpEffectParam still has DS3's rows for them, field for field, though none of its own NpcParam rows uses 5700-5712, 5750,
 /// 5830 or 6020. A number that means another thing in Elden Ring's script (5714-5731) must never be handed over as it is.
+/// Marks whose rule Elden Ring's script lacks are <see cref="ScriptRules"/>'s.
 /// The script holds its numbers as 32-bit floats, so it could not name a ported ID (700,005,712 reads as 700,005,696) even
 /// if a rule were added to it.</para>
 /// </summary>
@@ -31,7 +32,7 @@ public static class ScriptMarks
         [5700] = 5700, [5701] = 5700, [5702] = 5700, [5706] = 5700, [5709] = 5700, [5714] = 5700, [5715] = 5700, [5716] = 5700,
         [5717] = 5700, [5718] = 5700, [5720] = 5700,
         // Special reactions with a rule of their own in both scripts.
-        [5703] = 5703, [5713] = 5703, [5704] = 5704, [5705] = 5705, [5707] = 5707, [5708] = 5708, [5711] = 5711,
+        [5703] = 5703, [5713] = 5703, [5704] = 5704, [5705] = 5705, [5707] = 5707, [5711] = 5711,
         // A strike breaks the skeleton apart (Event20010-20013).
         [5712] = 5712,
         // A move's window in which a hit is answered by a special reaction.
@@ -51,6 +52,9 @@ public static class ScriptMarks
 
     /// <summary>Elden Ring's row for a DS3 mark, or null for an effect that is ported under its own new ID.</summary>
     public static int? ErId(int ds3Id) => Marks.TryGetValue(ds3Id, out var id) ? id : null;
+
+    /// <summary>Whether a behaviour script reads the DS3 effect off a ported character: the shared one, or the rules in its own (<see cref="ScriptRules"/>).</summary>
+    public static bool Read(int ds3Id) => Marks.ContainsKey(ds3Id) || ScriptRules.Names(ds3Id);
 
     /// <summary>Every DS3 mark (for the reports and self-tests).</summary>
     public static IEnumerable<int> All => Marks.Keys;

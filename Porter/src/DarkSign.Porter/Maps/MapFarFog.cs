@@ -123,7 +123,11 @@ public static class MapFarFog
     /// The models of a map whose parts name a fog row of their own that differs from row 0, by model number. A model whose
     /// parts name several rows is left to row 0 (rooms' pieces; no far piece does).
     /// </summary>
-    public static Dictionary<string, Piece> Pieces(MSB3 ds3Msb, GPARAM ds3, Func<string, string> modelNumber)
+    public static Dictionary<string, Piece> Pieces(MSB3 ds3Msb, GPARAM ds3, Func<string, string> modelNumber) =>
+        Pieces(ds3Msb, ds3, ds3Msb.Parts.MapPieces.Select(p => (modelNumber(p.ModelName), p.Gparam.FogParamID, (MSB3.Part)p)));
+
+    /// <summary>The same for any of the map's parts (its objects: <see cref="MapObjectViews"/>), each with its model and fog row.</summary>
+    public static Dictionary<string, Piece> Pieces(MSB3 ds3Msb, GPARAM ds3, IEnumerable<(string Model, int Row, MSB3.Part Part)> all)
     {
         var pieces = new Dictionary<string, Piece>(StringComparer.OrdinalIgnoreCase);
         float mapHeight = MapNavmesh.MapOffset(ds3Msb)?.Translation.Y ?? 0;
@@ -131,13 +135,13 @@ public static class MapFarFog
             return pieces;
         var er = Ds3Fog.ToEldenRing(Ds3Fog.CurveOf(map.Distance));
         var (eye, reach) = PlayedArea(ds3Msb);
-        foreach (var parts in ds3Msb.Parts.MapPieces.GroupBy(p => modelNumber(p.ModelName), StringComparer.OrdinalIgnoreCase))
+        foreach (var parts in all.GroupBy(p => p.Model, StringComparer.OrdinalIgnoreCase))
         {
-            var rows = parts.Select(p => p.Gparam.FogParamID).Distinct().ToList();
+            var rows = parts.Select(p => p.Row).Distinct().ToList();
             if (rows is not [> 0] || Row.Read(ds3, rows[0], mapHeight) is not { } own || own == map)
                 continue;
             // Several parts of one model share its vertices: the one at the middle distance stands for them.
-            var place = parts.OrderBy(p => Vector3.Distance(p.Position, eye)).ElementAt(parts.Count() / 2);
+            var place = parts.Select(p => p.Part).OrderBy(p => Vector3.Distance(p.Position, eye)).ElementAt(parts.Count() / 2);
             pieces[parts.Key] = new Piece(rows[0], own, map, er, MapStandInTrim.World(place), eye, reach);
         }
         return pieces;
