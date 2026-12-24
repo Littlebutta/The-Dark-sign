@@ -161,13 +161,14 @@ public sealed class MapGround
         .SelectMany(s => s.m_systemDatas ?? []).SelectMany(s => s.m_bodyCinfos ?? []);
 
     /// <summary>Every DS3 file's triangles in map coordinates: body transform, then each collision part that uses the model.</summary>
-    public static List<Surface> Place(MSB3 msb, List<(string Leaf, Ds3.hkRootLevelContainer Root)> files)
+    /// <param name="which">Only the collision parts this holds for (null: all).</param>
+    public static List<Surface> Place(MSB3 msb, List<(string Leaf, Ds3.hkRootLevelContainer Root)> files, Func<MSB3.Part.Collision, bool>? which = null)
     {
         var result = new List<Surface>();
         foreach (var (leaf, root) in files)
         {
             var number = MapCollisions.ModelNumberOf(leaf);
-            var parts = msb.Parts.Collisions.Where(c => MapPorter.ModelNumber(c.ModelName) == number)
+            var parts = msb.Parts.Collisions.Where(c => MapPorter.ModelNumber(c.ModelName) == number && which?.Invoke(c) != false)
                 .Select(c => new PartPlace(c.Name, c.Position, c.Rotation, c.Scale)).ToList();
             if (parts.Count == 0)
                 continue;
