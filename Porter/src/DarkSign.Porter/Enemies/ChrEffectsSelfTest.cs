@@ -742,6 +742,25 @@ public static class ChrEffectsSelfTest
         }).ToArray();
         Check("sound files: an encrypted DS3 FSB decrypts to the plain one, a plain one is not taken for encrypted",
             Fsb5.Decrypt(encrypted) is { } back && back.AsSpan().SequenceEqual(plain) && Fsb5.Decrypt(plain) is null);
+
+        // How far away a character keeps its detail: DS3's distances on rows of their own, by DS3's size class.
+        var erDetail = Param(("lv01_BorderDist", PARAMDEF.DefType.f32), ("lv12_BorderDist", PARAMDEF.DefType.f32), ("drawDist", PARAMDEF.DefType.f32), ("shadowDrawDist", PARAMDEF.DefType.f32));
+        foreach (var (id, far, shadow) in new[] { (10, 100, 30), (11, 150, 60), (12, 250, 180), (13, 500, 220), (15, 2000, 300) })
+            Add(erDetail, id, "", ("lv01_BorderDist", 20), ("lv12_BorderDist", 40), ("drawDist", far), ("shadowDrawDist", shadow));
+        var ds3Detail = Param(("lv01_BorderDist", PARAMDEF.DefType.f32), ("lv12_BorderDist", PARAMDEF.DefType.f32), ("lv23_BorderDist", PARAMDEF.DefType.f32));
+        foreach (var (id, near, middle, gone) in new[] { (12, 30, 50, 120), (19, 9998, 9999, 9999), (88, 40, 80, 1000) })
+            Add(ds3Detail, id, "", ("lv01_BorderDist", near), ("lv12_BorderDist", middle), ("lv23_BorderDist", gone));
+        ChrDetail.AddRows(erDetail, ds3Detail);
+        ChrDetail.AddRows(erDetail, ds3Detail); // a second build
+        var sized = Param(("defaultLodParamId", PARAMDEF.DefType.s8));
+        PARAM.Row vordt = Add(sized, 1, "", ("defaultLodParamId", 12)), helper = Add(sized, 2, "", ("defaultLodParamId", -1)), onTemplate = Add(sized, 3, "", ("defaultLodParamId", 11));
+        float Far(int id, string field) => (float)erDetail[id]![field].Value;
+        Check("detail distances: a class DS3 doesn't set keeps the template's, Vordt's is DS3's large one (30 and 50 m, Elden Ring's shadow and draw distance)",
+            !ChrDetail.Point(erDetail, helper, onTemplate) && (sbyte)onTemplate["defaultLodParamId"].Value == 11
+            && ChrDetail.Point(erDetail, vordt, onTemplate) && (sbyte)onTemplate["defaultLodParamId"].Value == 93 && erDetail.Rows.Count == 8
+            && Far(93, "lv01_BorderDist") == 30 && Far(93, "lv12_BorderDist") == 50 && Far(93, "drawDist") == 250 && Far(93, "shadowDrawDist") == 180);
+        Check("detail distances: Midir never changes to a simpler model, a Judicator is drawn as far as DS3 draws it",
+            Far(95, "lv01_BorderDist") == 9998 && Far(95, "drawDist") == 9999 && Far(97, "drawDist") == 1000);
         return failures;
     }
 }
