@@ -32,7 +32,7 @@ public sealed class QuietStandIns
     private readonly long _quiet;
     private readonly ConcurrentDictionary<int, int> _copies = new();
     private readonly ConcurrentDictionary<int, long> _levels = new();
-    private readonly Dictionary<int, (int From, int Team)> _people = new();
+    private readonly Dictionary<int, (int From, int Team, int Vigor, bool Talks)> _people = new();
     private readonly Dictionary<int, (int From, int Ds3)> _thinks = new();
 
     /// <summary>The people copies' NpcParam / NpcThinkParam IDs: this + DS3's row ID (+ a multiple of
@@ -83,14 +83,16 @@ public sealed class QuietStandIns
 
     /// <summary>
     /// The row a DS3 person standing on Elden Ring's row <paramref name="erRow"/> is placed on: a copy of it with DS3's
-    /// team <paramref name="team"/> and the quiet threat level, at <see cref="PersonRowBase"/> + DS3's row.
+    /// team <paramref name="team"/> and the quiet threat level, at <see cref="PersonRowBase"/> + DS3's row. The rest of
+    /// DS3's row goes on it when it is written (<see cref="PeopleStats"/>), for a person of this <paramref name="vigor"/>
+    /// (0: not known) who <paramref name="talks"/> or doesn't.
     /// </summary>
-    public int ForPerson(int erRow, int ds3Row, int team)
+    public int ForPerson(int erRow, int ds3Row, int team, int vigor = 0, bool talks = false)
     {
         if (erRow <= 0 || erRow >= RowBase || ds3Row <= 0 || ds3Row >= PersonStep || team < 0 || _npc[erRow] is null)
             return For(erRow);
         lock (_people)
-            return Claim(_people, ds3Row, (From: erRow, Team: team), v => v.From == erRow && v.Team == team);
+            return Claim(_people, ds3Row, (From: erRow, Team: team, Vigor: vigor, Talks: talks), v => v == (erRow, team, vigor, talks));
     }
 
     /// <summary>
@@ -121,6 +123,12 @@ public sealed class QuietStandIns
         }
     }
 
+    /// <summary>The DS3 NpcParam rows of the people placed so far.</summary>
+    public IReadOnlyCollection<int> People
+    {
+        get { lock (_people) return [.. _people.Keys.Select(id => id % PersonStep).Distinct().Order()]; }
+    }
+
     /// <summary>Whether there is anything to write.</summary>
     public bool HasRows => !_copies.IsEmpty || _people.Count > 0 || _thinks.Count > 0;
 
@@ -129,7 +137,9 @@ public sealed class QuietStandIns
             ? Convert.ToInt64(cell.Value) : null;
 
     /// <summary>Adds the quiet copies to <paramref name="regulation"/>; returns the report line.</summary>
-    public string WriteParams(ParamStore regulation)
+    /// <param name="ds3">DS3's params, for what DS3 says about its people (<see cref="PeopleStats"/>); null: only their team, colours and senses.</param>
+    /// <param name="drops">The enemies' drop port, for the people's; null: they drop nothing.</param>
+    public string WriteParams(ParamStore regulation, ParamStore? ds3 = null, Enemies.DropPort? drops = null)
     {
         var line = Write(regulation.Get("NpcParam") ?? throw new InvalidDataException("no NpcParam"));
         if (_people.Count > 0 && Ds3Phantoms is not null && regulation.Get(Enemies.ChrPhantoms.ParamName) is { } phantoms)
@@ -137,16 +147,20 @@ public sealed class QuietStandIns
         else
             Ds3Phantoms = null;
         if (_people.Count > 0 || _thinks.Count > 0)
-            line += Environment.NewLine + "  " + WritePeople(regulation.Get("NpcParam")!, regulation.Get("NpcThinkParam"));
+            line += Environment.NewLine + "  " + WritePeople(regulation.Get("NpcParam")!, regulation.Get("NpcThinkParam"),
+                ds3 is not null && ds3.Get("NpcParam") is not null ? new PeopleStats(regulation, ds3) : null, drops);
         return line;
     }
 
-    /// <summary>Adds the people copies (DS3's team, DS3's senses) to the mod's NpcParam and NpcThinkParam.</summary>
-    public string WritePeople(PARAM npc, PARAM? think)
+    /// <summary>
+    /// Adds the people copies (DS3's team, DS3's senses, and with <paramref name="stats"/> the rest of what DS3 says about
+    /// them) to the mod's NpcParam and NpcThinkParam. Rows already there stay as they are.
+    /// </summary>
+    internal string WritePeople(PARAM npc, PARAM? think, PeopleStats? stats = null, Enemies.DropPort? drops = null)
     {
         int rows = 0, thinks = 0, goals = 0, coloured = 0;
         var teams = new SortedDictionary<string, int>();
-        foreach (var (to, (from, team)) in _people.OrderBy(p => p.Key))
+        foreach (var (to, (from, team, vigor, talks)) in _people.OrderBy(p => p.Key))
         {
             var source = npc[from] ?? throw new InvalidDataException($"Elden Ring row {from} is missing from the mod's regulation");
             var before = PeopleArmour.Cell(source, "teamType");
@@ -160,7 +174,8 @@ public sealed class QuietStandIns
                 // DS3's phantom colours or none, not the stand-in's (PersonRowBase and PersonStep leave DS3's row ID below).
                 if (Enemies.ChrPhantoms.Apply(Ds3Phantoms, Ds3Npc?[to % PersonStep], row))
                     coloured++;
-                row.Name = $"[DS3 person] {source.Name}";
+                stats?.Fill(row, to % PersonStep, vigor, talks, drops);
+                row.Name = $"[DS3 person] {Ds3Npc?[to % PersonStep]?.Name ?? source.Name}";
                 npc.Rows.Add(row);
                 rows++;
             }
@@ -192,7 +207,8 @@ public sealed class QuietStandIns
             throw new InvalidDataException("the mod's regulation has no NpcThinkParam");
         return $"people: {rows} NpcParam copies on DS3's teams (Elden Ring team -> DS3 team: {string.Join(", ", teams.Select(t => $"{t.Key} x{t.Value}"))}), "
                + $"{coloured} with DS3's phantom colours, "
-               + $"{thinks} think copies with DS3's senses, {goals} on DS3's goal scripts";
+               + $"{thinks} think copies with DS3's senses, {goals} on DS3's goal scripts"
+               + (stats is null ? "" : Environment.NewLine + "  people: " + stats.Summary);
     }
 
     /// <summary>Puts DS3's ported battle goal and logic (<see cref="PersonGoals"/>) on a person's think copy; whether any was set.</summary>
@@ -253,7 +269,7 @@ public sealed class QuietStandIns
     public int Revert(PorterContext ctx, IEnumerable<MapSlots.Slot> slots)
     {
         var back = _copies.ToDictionary(c => c.Value, c => c.Key);
-        foreach (var (to, (from, _)) in _people)
+        foreach (var (to, (from, _, _, _)) in _people)
             back[to] = from;
         var backThink = _thinks.ToDictionary(t => t.Key, t => t.Value.From);
         int reverted = 0;

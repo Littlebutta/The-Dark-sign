@@ -411,6 +411,9 @@ public static class MapPorter
                 try
                 {
                     fx.ScriptSpEffectIds = MapEvents.ScriptSpEffects(ctx, ds3, ported.Select(p => p.Slot).ToList());
+                    // And what DS3's people carry (their area's scaling, their immunities), for their rows (PeopleStats).
+                    if (_quiet is not null)
+                        fx.ScriptSpEffectIds = [.. fx.ScriptSpEffectIds.Union(PeopleStats.EffectsOf(_quiet.Ds3Npc, _quiet.People))];
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
@@ -430,7 +433,7 @@ public static class MapPorter
                 {
                     report.AppendLine($"enemy params: script item lots and behaviours not read ({ex.Message}); the scripts keep DS3's numbers");
                 }
-            Step(report, "enemy params", () => ChrPort.ApplyParams(ctx, er, enemyPort));
+            Step(report, "enemy params", () => ChrPort.ApplyParams(ctx, er, enemyPort, _quiet));
         }
         // DS3's humans in their DS3 armour: models, materials and the rows the placed people name.
         if (_armour is { StandIns.Count: > 0 } armour && ported.Count > 0)
@@ -762,8 +765,8 @@ public static class MapPorter
             }
             if (materials.Count > 0)
                 DarkSign.Porter.Enemies.ChrMaterial.Write(ctx, er, materials);
-            var (goods, spell) = PeopleSupplies(ctx, regulation, lines);
-            lines.Add(armour.WriteParams(regulation, PeopleWeapons(ctx, regulation, lines), goods, spell));
+            var (goods, spell, ring) = PeopleSupplies(ctx, regulation, lines);
+            lines.Add(armour.WriteParams(regulation, PeopleWeapons(ctx, regulation, lines), goods, spell, ring));
             regulation.Save(ctx.ModPath("regulation.bin"));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -784,7 +787,10 @@ public static class MapPorter
         try
         {
             var regulation = ActionButtons.LoadRegulation(ctx);
-            var line = quiet.WriteParams(regulation);
+            ParamStore? ds3 = null;
+            try { ds3 = ctx.LoadParams(PorterGame.DarkSouls3); }
+            catch (Exception ex) when (ex is IOException or InvalidDataException) { _ = ex; } // the people keep their stand-ins' values
+            var line = quiet.WriteParams(regulation, ds3); // the enemies' step has written the people already, unless it failed
             regulation.Save(ctx.ModPath("regulation.bin"));
             return line;
         }
@@ -897,7 +903,7 @@ public static class MapPorter
     /// spell port's row (<see cref="SpellPort.NewId"/>), only rows the regulation has. Both null (the stand-ins' own
     /// items and spells) when the tables can't be read.
     /// </summary>
-    private static (Func<int, int?>? Goods, Func<int, int?>? Spell) PeopleSupplies(PorterContext ctx, ParamStore regulation, List<string> lines)
+    private static (Func<int, int?>? Goods, Func<int, int?>? Spell, Func<int, int?>? Ring) PeopleSupplies(PorterContext ctx, ParamStore regulation, List<string> lines)
     {
         try
         {
@@ -910,13 +916,18 @@ public static class MapPorter
                 DarkSign.Porter.Enemies.DropPort.RowNames(erGoods), erGoods.Rows.Select(r => r.ID));
             var magic = regulation.Get("Magic");
             lines.AddRange(notes.Select(n => "  people items: " + n));
-            return (ds3 => items.Map(DarkSign.Porter.Enemies.DropPort.Kind.Goods, ds3)?.Id,
-                ds3 => ds3 > 0 && magic?[SpellPort.NewId(ds3)] is not null ? SpellPort.NewId(ds3) : null);
+            var rings = regulation.Get("EquipParamAccessory");
+            if (rings is not null)
+                items.Add(DarkSign.Porter.Enemies.DropPort.Kind.Ring, new Dictionary<int, string>(), new Dictionary<int, string>(), rings.Rows.Select(r => r.ID));
+            return (ds3 => PeopleArmour.Flasks.TryGetValue(ds3, out var flask) && erGoods[flask] is not null ? flask
+                    : items.Map(DarkSign.Porter.Enemies.DropPort.Kind.Goods, ds3)?.Id,
+                ds3 => ds3 > 0 && magic?[SpellPort.NewId(ds3)] is not null ? SpellPort.NewId(ds3) : null,
+                rings is null ? null : ds3 => items.Map(DarkSign.Porter.Enemies.DropPort.Kind.Ring, ds3)?.Id);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            lines.Add($"  people items: not mapped ({ex.Message}); people keep their stand-in's items and spells");
-            return (null, null);
+            lines.Add($"  people items: not mapped ({ex.Message}); people keep their stand-in's items, spells and rings");
+            return (null, null, null);
         }
     }
 
@@ -944,7 +955,13 @@ public static class MapPorter
             var looks = DarkSign.Porter.Enemies.DropPort.LookWeapons(ctx).Where(l => erWeapons[l.Value] is not null).ToDictionary(l => l.Key, l => l.Value);
             if (looks.Count > 0)
                 lines.Add($"  people weapons: {looks.Count} weapons Elden Ring has by name are held as look-only copies with DS3's model");
-            return ds3 => ds3 > 0 && looks.TryGetValue(ds3 - ds3 % 10000, out var look) ? look : items.Map(DarkSign.Porter.Enemies.DropPort.Kind.Weapon, ds3)?.Id;
+            var ds3Levels = ctx.LoadParams(PorterGame.DarkSouls3).Get("ReinforceParamWeapon");
+            var erLevels = regulation.Get("ReinforceParamWeapon");
+            return ds3 =>
+            {
+                int? er = ds3 > 0 && looks.TryGetValue(ds3 - ds3 % 10000, out var look) ? look : items.Map(DarkSign.Porter.Enemies.DropPort.Kind.Weapon, ds3)?.Id;
+                return er is { } id ? id + PeopleArmour.WeaponLevel(ds3Weapons, ds3Levels, ds3, erWeapons, erLevels, id) : null;
+            };
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
