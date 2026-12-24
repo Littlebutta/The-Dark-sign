@@ -130,6 +130,9 @@ public static class MapDrawParams
             if (piece.PartsDrawParamID != FirstRow || radiusOf(piece.ModelName) is not { } radius)
                 continue;
             var scale = piece.Scale == Vector3.Zero ? 1f : MathF.Max(MathF.Abs(piece.Scale.X), MathF.Max(MathF.Abs(piece.Scale.Y), MathF.Abs(piece.Scale.Z)));
+            // The placement's own switches go before the row's, so the wide pieces' are turned off here too.
+            if (PartShadows.TooWide(radius * scale))
+                PartShadows.Set(piece, sun: false, lamps: false);
             if (isDome?.Invoke(piece.ModelName, radius * scale) == true)
             {
                 piece.PartsDrawParamID = MapSkyDraw.RowFor(radius * scale);

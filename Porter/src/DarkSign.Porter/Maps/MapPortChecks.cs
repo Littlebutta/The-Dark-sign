@@ -37,6 +37,8 @@ public static partial class MapPortChecks
         yield return ("models: a DS3 map piece converts into a valid Elden Ring FLVER with its own material", ModelEndToEnd);
         foreach (var check in VisualChecks())
             yield return check;
+        foreach (var check in ShadowChecks())
+            yield return check;
         foreach (var check in LightingChecks())
             yield return check;
         foreach (var check in SurfaceLightChecks())

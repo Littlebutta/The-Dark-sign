@@ -1424,6 +1424,7 @@ public static class MapPorter
                 ObjectPort.Strip(layout.Msb);
                 report.AppendLine($"  objects: FAILED ({ex.Message}); the map has no objects");
             }
+            report.AppendLine("  " + PartShadows.Line(ds3Msb, layout.Msb));
             report.AppendLine($"  time: objects {clock.Elapsed.TotalSeconds:F0} s");
         }
         IReadOnlySet<int> warpPoints = new HashSet<int>();

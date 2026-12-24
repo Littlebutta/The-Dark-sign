@@ -757,7 +757,7 @@ public static partial class MapPortChecks
         var result = MsbPort.Convert(SyntheticDs3(), host, Ds3Id, ErId);
         var piece = MSBE.Read(result.Msb.Write()).Parts.MapPieces.Single();
         Expect(!piece.DrawOnlyReflectCam && !piece.DrawByReflectCam && !piece.IsShadowOnly, "drawn by the main camera");
-        Expect(piece.IsShadowDest && piece.EnableOnAboveShadow == 0 && piece.IsCascade3ShadowSrc == 0, "ordinary shadow flags");
+        Expect(piece.IsShadowDest && piece.EnableOnAboveShadow == 0 && PartShadows.Sun(piece) == false, "takes shadows, isn't drawn into shadows alone, casts what DS3's piece casts (nothing)");
         Expect(result.Notes.Any(n => n.Contains("reflections")), "the report says the host piece was a reflection proxy");
         Expect(MapValidate.CheckPieceDraw(piece) is null, "the validator accepts it");
         Expect(MapValidate.CheckPieceDraw(proxy) is not null, "the validator rejects a reflection-only piece");
