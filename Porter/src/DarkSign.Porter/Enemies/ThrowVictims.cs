@@ -218,8 +218,9 @@ public static class ThrowVictims
     /// </summary>
     /// <param name="effect">A one-shot effect's parameters with its converted effect, null when there is none.</param>
     /// <param name="sound">A DS3 sound as the ported one, null when it has none.</param>
+    /// <param name="mark">The row of a SpEffect only a script looks for, null for any other.</param>
     public static List<TAE.Event> ConvertEvents(TAE.Animation ds3, int part, ErStyle er, Func<TAE.Event, byte[]?> effect, Func<TAE.Event, TAE.Event?> sound,
-        List<TAE.EventGroup> entryGroups, Dictionary<string, int> dropped)
+        List<TAE.EventGroup> entryGroups, Dictionary<string, int> dropped, Func<int, int?>? mark = null)
     {
         var events = new List<TAE.Event>();
         var mine = new Dictionary<int, TAE.EventGroup>();
@@ -241,6 +242,11 @@ public static class ThrowVictims
                     to.Bytes = ChrTae.JumpTable(bytes, length);
                     break;
                 case 66 or 67 when er.SpEffects.Contains(first): // 90, "down": the same row in both games
+                    to.Bytes = bytes;
+                    break;
+                // A mark the enemies' AI looks for on its victim (the Jailer's 11909): the row their scripts ask about.
+                case 66 or 67 when mark?.Invoke(first) is { } row && bytes.Length >= 4:
+                    BitConverter.GetBytes(row).CopyTo(bytes, 0);
                     to.Bytes = bytes;
                     break;
                 case 151 or 605 or 710 or 712 when er.Lengths.ContainsKey(e.Type):
@@ -361,16 +367,17 @@ public static class ThrowVictims
         var style = ErStyle.Read(a00);
         var ds3Death = new TAE.Animation(70541, new TAE.Animation.AnimMiniHeader.Standard(), "")
         {
-            Events = [Event(0, 7, 0, -1, 0x7F06), Event(0, 105, 0, -1, 6), Event(66, 90, 0, 0, 0), Event(67, 4800, 0, 0, 0), Event(130, 1, 44447, -1, -1), Event(128, 9, 100, -1, -1), Event(128, 5, 660540, -1, -1),
+            Events = [Event(0, 7, 0, -1, 0x7F06), Event(0, 105, 0, -1, 6), Event(66, 90, 0, 0, 0), Event(67, 4800, 0, 0, 0), Event(67, 11909, 0, 0, 0), Event(130, 1, 44447, -1, -1), Event(128, 9, 100, -1, -1), Event(128, 5, 660540, -1, -1),
                 Event(FloorEffect, 110, 905, 0, 0), Event(DissolveType, 90, 30500, 30500, 30510), Event(145, 3, 0, 0, 0), new TAE.Event(1, 4, 0, 0, Event(0, 39, 0, -1, 6).GetParameterBytes(false), false)],
         };
         var dropped = new Dictionary<string, int>();
         var groups = new List<TAE.EventGroup>();
-        var events = ConvertEvents(ds3Death, Death, style, _ => null, e => SoundPort.Sound(e) is (5, 660540) ? Event(SoundType, 5, SoundPort.IdBase + 660540, -1, -1, 0, 0, 0, 255) : null, groups, dropped);
+        var events = ConvertEvents(ds3Death, Death, style, _ => null, e => SoundPort.Sound(e) is (5, 660540) ? Event(SoundType, 5, SoundPort.IdBase + 660540, -1, -1, 0, 0, 0, 255) : null, groups, dropped,
+            id => id == 11909 ? 700_011_909 : null);
         int[] Fields(TAE.Event e) => Enumerable.Range(0, e.GetParameterBytes(false).Length / 4).Select(i => BitConverter.ToInt32(e.GetParameterBytes(false), 4 * i)).ToArray();
         bool Has(int type, params int[] first) => events.Any(e => e.Type == type && Fields(e).AsSpan(0, first.Length).SequenceEqual(first));
-        check("grabbed player: DS3's flags and its down effect stay, its own marks and flags Elden Ring lacks do not",
-            Has(0, 7, 0, -1, 6) && Has(66, 90) && events.Count(e => e.Type is 0 or 66 or 67) == 2 && dropped.GetValueOrDefault("effect 4800") == 1 && dropped.GetValueOrDefault("type 145") == 1);
+        check("grabbed player: DS3's flags, its down effect and the marks the enemies' AI asks about (the Jailer's) stay, its other marks and flags Elden Ring lacks do not",
+            Has(0, 7, 0, -1, 6) && Has(66, 90) && Has(67, 700_011_909) && events.Count(e => e.Type is 0 or 66 or 67) == 3 && dropped.GetValueOrDefault("effect 4800") == 1 && dropped.GetValueOrDefault("type 145") == 1);
         check("grabbed player: the death cry, clothes and the enemy's sounds are Elden Ring's or the ported ones",
             Has(SoundType, 1, Voices + 100, 255) && Has(SoundType, 15, 100, -1) && Has(SoundType, 5, SoundPort.IdBase + 660540));
         check("grabbed player: a fall raises Elden Ring's dust and the body dissolves as in its deaths, to the clip's end",

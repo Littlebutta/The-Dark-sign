@@ -670,9 +670,15 @@ public static partial class ChrPort
                         askable[ds3.Chr] = ai.AskableFor(ds3.Chr, ds3Think, 0, 999_999, borrowed[ds3.Chr]);
                 }
                 ChrStandIns.Named = askable;
-                // The scripts' SpEffect checks point at the rows the effect port adds (700,000,000 + DS3 ID).
+                // The scripts' SpEffect checks point at the rows of what gives the effect: the enemies' (700,000,000 + DS3 ID),
+                // or the ported weapons', spells' and items'.
                 if (fx is not null && ctx.LoadParams(PorterGame.DarkSouls3).Get("SpEffectParam") is { } ds3Sp)
-                    ai.SpEffectPorted = id => ds3Sp[id] is { } r && !(r.Name ?? "").TrimStart().StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase);
+                {
+                    var items = SpEffectPort.ReadReport(ctx);
+                    if (items.Count == 0)
+                        notes.Add($"FAIL enemy AI: no Work\\reports\\{SpEffectPort.ReportFile}, so DS3's people never know whether their own buffs are on; run port-weapons first");
+                    ai.SpEffectRow = id => AiPort.RowOf(id, e => ds3Sp[e] is not null, items);
+                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {

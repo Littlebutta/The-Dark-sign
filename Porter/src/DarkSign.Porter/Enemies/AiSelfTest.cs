@@ -170,11 +170,11 @@ public static class AiSelfTest
             [
                 // self:HasSpecialEffectId(TARGET_SELF, 5020)            -> 700005020
                 Op(11, 2, 0, K + 0), Get(1, 4), LoadK(5, 2), Op(25, 2, 4, 2),
-                // self:HasSpecialEffectId(TARGET_ENE_0, 3000)           -> kept: the player's effect
+                // self:HasSpecialEffectId(TARGET_ENE_0, 3000)           -> 690004600: the row of the item that gives it
                 Op(11, 2, 0, K + 0), Get(3, 4), LoadK(5, 4), Op(25, 2, 4, 2),
                 // goal:AddSubGoal(TARGET_SELF, 3000)                    -> kept: not an effect check
                 Op(11, 2, 1, K + 9), Get(1, 4), LoadK(5, 4), Op(25, 2, 4, 1),
-                // self:HasSpecialEffectId(TARGET_SELF, 3000)            -> 700003000, while the AddSubGoal's 3000 stays
+                // self:HasSpecialEffectId(TARGET_SELF, 3000)            -> the same, while the AddSubGoal's 3000 stays
                 Op(11, 2, 0, K + 0), Get(1, 4), LoadK(5, 4), Op(25, 2, 4, 2),
                 // self:HasSpecialEffectId(TARGET_SELF, 100)             -> kept: DS3 has no such effect
                 Op(11, 2, 0, K + 0), Get(1, 4), LoadK(5, 10), Op(25, 2, 4, 2),
@@ -188,26 +188,30 @@ public static class AiSelfTest
         var spConstants = spFn.Constants.ToList();
         var spChunk = new HksChunk { Header = Header, Main = new HksChunk.Function { Name = "=(none)", Instructions = [HksChunk.Return] } };
         spChunk.Main.Functions.Add(spFn);
-        var spFound = new SortedSet<int>();
-        int spRenumbered = AiPort.RenumberSpEffectIds(spChunk, id => id != 100, spFound, out int spSkipped);
+        var spFound = new SortedDictionary<int, int>();
+        int? Row(int id) => AiPort.RowOf(id, e => e != 100, new Dictionary<int, int> { [3000] = 690_004_600 });
+        int spRenumbered = AiPort.RenumberSpEffectIds(spChunk, Row, spFound, out int spSkipped);
         var spRead = HksChunk.Read(spChunk.Write()).Main.Functions[0];
         double? LoadedAt(int i) => spRead.Constants[HksChunk.Bx(spRead.Instructions[i])].AsNumber;
         double? ComparedAt(int i) => spRead.Constants[(int)((spRead.Instructions[i] >> 6) & 0x1FF) - K].AsNumber;
-        Check("AI: a DS3 SpEffect a script checks on itself becomes the ported row (700,000,000 + ID); the player's, other numbers and effects DS3 lacks stay",
-            spRenumbered == 4 && spSkipped == 0 && spFound.SequenceEqual([3000, 5020, 13020])
-            && LoadedAt(2) == 700005020 && LoadedAt(6) == 3000 && LoadedAt(10) == 3000 && LoadedAt(14) == 700003000 && LoadedAt(18) == 100
+        Check("AI: a DS3 SpEffect a script asks about becomes its row, whoever carries it: the enemy port's (700,000,000 + ID) or the item's that gives it; other numbers and effects DS3 lacks stay",
+            spRenumbered == 5 && spSkipped == 0 && spFound.SequenceEqual(new SortedDictionary<int, int> { [3000] = 690_004_600, [5020] = 700_005_020, [13020] = 700_013_020 })
+            && LoadedAt(2) == 700005020 && LoadedAt(6) == 690004600 && LoadedAt(10) == 3000 && LoadedAt(14) == 690004600 && LoadedAt(18) == 100
             && LoadedAt(22) == 700013020 && ComparedAt(27) == 700013020 && spRead.Constants[4].AsNumber == 3000);
-        var keptChunk = new HksChunk { Header = Header, Main = new HksChunk.Function { Name = "=(none)", Instructions = [HksChunk.Return] } };
-        keptChunk.Main.Functions.Add(new HksChunk.Function
+        var othersChunk = new HksChunk { Header = Header, Main = new HksChunk.Function { Name = "=(none)", Instructions = [HksChunk.Return] } };
+        othersChunk.Main.Functions.Add(new HksChunk.Function
         {
             Constants = spConstants,
             Instructions = [Op(11, 2, 0, K + 5), Get(3, 4), LoadK(5, 6), Op(25, 2, 4, 1), Op(11, 3, 0, K + 7), LoadK(5, 8), Op(25, 3, 3, 2), Op(21, 0, 3, K + 6), HksChunk.Return],
         });
-        Check("AI: effects checked on the team leader (Pontiff's clone checking Pontiff) count as the script's own side; the player's don't",
-            AiPort.OwnSide("TARGET_TEAM_LEADER") && AiPort.OwnSide("TARGET_SELF") && AiPort.OwnSide("TARGET_FRI_0")
-            && !AiPort.OwnSide("TARGET_ENE_0") && !AiPort.OwnSide("TARGET_LOCALPLAYER"));
-        Check("AI: an interrupt compared with an effect observed on the player keeps DS3's number",
-            AiPort.RenumberSpEffectIds(keptChunk, _ => true, null, out _) == 0);
+        Check("AI: what a script asks: its effects are listed once each, observed ones of the player too",
+            AiPort.AskedEffects([new BND4 { Files = [new BinderFile { ID = 1, Name = "a_battle.lua", Bytes = othersChunk.Write() }] }]).SequenceEqual([13020])
+            && AiPort.RenumberSpEffectIds(othersChunk, Row, null, out _) == 2);
+        Check("AI: what the player does by itself has one row in both games: rolling 440 is Elden Ring's 430, water 4300 is 4190, lying down stays 90; a weapon move's port knows them too",
+            Row(440) == 430 && Row(4300) == 4190 && Row(90) == 90 && Row(4101) == 4101 && Row(100) is null && ScriptMarks.OfPlayer(440) && !ScriptMarks.OfPlayer(30));
+        Check("effects: the report port-weapons leaves names each effect's row; skipped ones and the header are none",
+            SpEffectPort.ReadReport(["DS3 effect\tDS3 name\tElden Ring effect\thow\tdetail", "103504000\tMiracle - Replenishment\t690050400\tvalues\t", "3020\t\t-1\tskipped\tx"])
+                .SequenceEqual(new Dictionary<int, int> { [103504000] = 690050400 }));
 
         // ---- AiPort ----
         // Elden Ring: goal 223000 is its own; logic 10000 is the same as DS3's; Common_Func is Elden Ring's.
