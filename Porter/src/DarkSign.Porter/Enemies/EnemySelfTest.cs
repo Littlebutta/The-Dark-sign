@@ -493,6 +493,7 @@ public static class EnemySelfTest
         Check("TAE merge: DS3's attack replaces the template's, wrong-size events dropped",
             merged.Count(e => e.Type == 1) == 1 && merged.First(e => e.Type == 1).StartTime == 0.7f && merged.All(e => e.Type != 2));
         Check("TAE merge: every event has a group", merged.All(e => e.Group is not null));
+        FootEffectChecks(Check);
         // A template death move's kill/disappear flags never ride on a DS3 move that doesn't die (Gundyr's stand-up
         // 20002 on c3060's death move 20002: JumpTable 12 Kill Character, 46 Disappear Character).
         var deathAnim = new TAE.Animation(20002, new TAE.Animation.AnimMiniHeader.Standard(), "a000_020002.hkx");
@@ -1296,5 +1297,59 @@ public static class EnemySelfTest
 
         Console.WriteLine(failures == 0 ? "enemy-selftest: all checks passed" : $"enemy-selftest: {failures} check(s) FAILED");
         return failures == 0 ? 0 : 1;
+    }
+
+    /// <summary>DS3's steps, landings and blows on the floor (<see cref="FootEffects"/>).</summary>
+    private static void FootEffectChecks(Action<string, bool> check)
+    {
+        static byte[] Floor(int number, int point, params byte[] flags) => [.. BitConverter.GetBytes(number), .. BitConverter.GetBytes(point), .. BitConverter.GetBytes(-1), .. flags];
+        static byte[] Old(int number, short point) => [.. BitConverter.GetBytes(number), .. BitConverter.GetBytes(point), .. new byte[10]];
+        var steps = new TAE.EventGroup(FootEffects.EventType);
+        var anim = new TAE.Animation(3000, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003000.hkx");
+        anim.EventGroups.Add(steps);
+        anim.Events.Add(new TAE.Event(0.2f, 0.3f, 792, 0, Floor(12, 420, 1, 0, 1, 0), false) { Group = steps });
+        anim.Events.Add(new TAE.Event(0.2f, 0.3f, 112, 0, Old(0, 400), false) { Group = steps });
+        anim.Events.Add(new TAE.Event(0.2f, 0.3f, 139, 0, new byte[16], false) { Group = steps });
+        var dropped = new Dictionary<int, int>();
+        var merged = ChrTae.Merge([new(0.7f, 0.8f, 792, 0, Floor(4, 401, 0, 1, 1, 0), false), new(1.1f, 1.2f, 112, 0, Old(21, 420), false),
+                new(1.5f, 1.6f, 112, 0, Old(110000, 3), false)], anim, new Dictionary<int, int> { [792] = 16 }, new Dictionary<int, TAE.EventGroup>(), 2f, 2f, dropped: dropped);
+        check("floor effects: the template's steps leave DS3's move, DS3's own come at their times and feet, its older event as Elden Ring's 792; a number DS3 shows nothing for is left out",
+            merged.Count == 2 && merged.All(e => e.Type == 792 && e.Group == steps) && merged[0].StartTime == 0.7f && merged[1].StartTime == 1.1f && dropped.GetValueOrDefault(112) == 1
+            && merged[0].GetParameterBytes(false).AsSpan().SequenceEqual(Floor(FootEffects.Column(4)!.Value, 401, 0, 1, 1, 0))
+            && merged[1].GetParameterBytes(false).AsSpan().SequenceEqual(Floor(FootEffects.Column(21)!.Value, 420, 1, 0, 1, 0)));
+        var columns = Enumerable.Range(1, 144).Select(n => FootEffects.Column(n)!.Value).ToList();
+        check("floor effects: every DS3 number has a column of its own that Elden Ring's table leaves free, inside its 200",
+            columns.Distinct().Count() == 144 && columns.All(c => c < 200) && columns.All(c => c is not (< 15 or >= 20 and < 25 or >= 30 and < 35 or >= 100 and < 105 or >= 110 and < 125 or >= 130 and < 135 or >= 140 and < 145))
+            && FootEffects.Column(0) is null && FootEffects.Column(145) is null && FootEffects.Column(110000) is null);
+
+        PARAM Table(string prefix, params (int Floor, (int Column, uint Effect)[] Cells)[] rows)
+        {
+            var def = new PARAMDEF { ParamType = "FOOT_SFX_PARAM_ST", DataVersion = 1, FormatVersion = 203, Unicode = true, Fields = [] };
+            for (int i = 0; i < 200; i++)
+                def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u32, prefix + i.ToString("00")));
+            var param = new PARAM { ParamType = def.ParamType, Rows = [] };
+            param.ApplyParamdef(def);
+            foreach (var (floor, cells) in rows)
+            {
+                var row = new PARAM.Row(floor, "", def);
+                foreach (var (column, effect) in cells)
+                    row.Cells[column].Value = effect;
+                param.Rows.Add(row);
+            }
+            return param;
+        }
+        // Stone (2) has the cobblestone's dust in Elden Ring, sand (3) no slide, 45 and 46 Elden Ring's own floors.
+        var er = Table("sfxId_", (2, [(1, 101001), (21, 102021), (31, 102031)]), (3, [(1, 103001), (21, 103021)]), (4, [(1, 102001)]),
+            (36, [(1, 123001)]), (46, [(1, 146001)]), (47, [(1, 147001)]));
+        var ds3 = Table("FootSfxId", (2, [(1, 102001), (31, 102031)]), (3, [(1, 103001), (31, 103031)]), (46, [(1, 146001)]), (47, [(1, 103001)]), (48, [(1, 123001)]));
+        string line = FootEffects.AddColumns(er, ds3);
+        FootEffects.AddColumns(er, ds3); // a second build
+        uint Cell(int floor, int column) => Convert.ToUInt32(er[floor]!.Cells[column].Value);
+        uint Ported(int floor, int number) => Cell(floor, FootEffects.Column(number)!.Value);
+        check("floor effects: each floor shows DS3's effect for DS3's number where Elden Ring has it, the nearest one there for one it lacks, and Elden Ring's own columns stay (" + line + ")",
+            Ported(2, 1) == 102001 && Ported(2, 31) == 102031 && Ported(2, 21) == 0 && Ported(3, 1) == 103001 && Ported(3, 31) == 103021 && Ported(4, 1) == 102001
+            && Cell(2, 1) == 101001 && Cell(2, 21) == 102021 && Cell(3, 31) == 0);
+        check("floor effects: the floors of our own (no fall damage) have rows, for the player's steps too; Elden Ring's scarlet swamp keeps its look, and DS3's 146 is not it",
+            er.Rows.Count == 8 && Cell(70, 1) == 103001 && Ported(70, 1) == 103001 && Cell(71, 1) == 123001 && Ported(46, 1) == 146001 && Ported(47, 1) == 147001 && Ported(36, 1) == 123001);
     }
 }

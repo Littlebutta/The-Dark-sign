@@ -379,6 +379,9 @@ public static class MapPorter
                 var regulation = ActionButtons.LoadRegulation(ctx);
                 var spEffect = regulation.Get("SpEffectParam") ?? throw new InvalidDataException("Elden Ring has no SpEffectParam");
                 var line = HitMaterials.AddRows(regulation.Get("HitMtrlParam") ?? throw new InvalidDataException("Elden Ring has no HitMtrlParam"), spEffect);
+                // What steps, landings and blows throw up from each floor, for DS3's characters (Enemies/FootEffects).
+                line += "; " + (regulation.Get("FootSfxParam") is { } footEffects && ctx.LoadParams(PorterGame.DarkSouls3).Get("FootSfxParam") is { } ds3FootEffects
+                    ? DarkSign.Porter.Enemies.FootEffects.AddColumns(footEffects, ds3FootEffects) : "FAIL floor effects: a game has no FootSfxParam; DS3's characters raise no dust");
                 // Wave survival's difficulty SpEffects (WaveRosters), worn by the co-op waves' characters.
                 line += "; " + WaveRosters.AddDifficultyEffects(spEffect);
                 regulation.Save(ctx.ModPath("regulation.bin"));

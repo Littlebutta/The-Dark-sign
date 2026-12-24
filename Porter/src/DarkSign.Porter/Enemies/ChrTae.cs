@@ -30,9 +30,10 @@ public static class ChrTae
     /// Elden Ring's own marks, <see cref="ScriptMarks.KeptOnStandIn"/>). DS3's events of these types come
     /// along by their own rules (<see cref="JumpTable"/>, <see cref="TurnSpeedType"/>, <see cref="ChrEffects.Session"/>).
     /// 608 AnimSpeedGradient was in this list up to PR #521: it speeds the template's own clip up and down, and
-    /// stretched onto DS3's clip it changed the pace of DS3's move.
+    /// stretched onto DS3's clip it changed the pace of DS3's move. The floor effects 112, 139 and 792 were too up to
+    /// PR #538: <see cref="FootEffects"/> brings DS3's.
     /// </summary>
-    public static readonly HashSet<int> TemplateTypes = [0, 66, 67, 302, 331, 401, 800, 96, 112, 128, 129, 133, 139, 224, 792, 907];
+    public static readonly HashSet<int> TemplateTypes = [0, 66, 67, 302, 331, 401, 800, 96, 128, 129, 133, 224, 907];
 
     /// <summary>
     /// JumpTable (type 0) flags kept from the template's entry on DS3's clip: what Elden Ring's engine wants of the slot
@@ -236,6 +237,15 @@ public static class ChrTae
             {
                 if (fate == ChrEffects.Session.Fate.Add && Group(type) is { } own)
                     merged.Add(new TAE.Event(e.StartTime, e.EndTime, type, e.Unk04, converted!, false) { Group = own });
+                continue;
+            }
+            // DS3's dust and splashes, at its own times and feet (FootEffects).
+            if (FootEffects.IsFloorEvent(e.Type))
+            {
+                if (FootEffects.Convert(e.Type, e.GetParameterBytes(false)) is { } floor && Group(FootEffects.EventType) is { } floorGroup)
+                    merged.Add(new TAE.Event(e.StartTime, e.EndTime, FootEffects.EventType, e.Unk04, floor, false) { Group = floorGroup });
+                else if (dropped is not null)
+                    dropped[e.Type] = dropped.GetValueOrDefault(e.Type) + 1;
                 continue;
             }
             if (TemplateTypes.Contains(e.Type))
