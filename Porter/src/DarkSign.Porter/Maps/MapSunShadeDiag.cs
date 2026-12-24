@@ -123,7 +123,7 @@ public static class MapSunShadeDiag
             Round("as written", angle.Y);
         for (int d = 15; d < 360; d += 15)
             Round($"{d}", turned.Y + d * MathF.PI / 180);
-        int casting = Draw(ds3, map, msb, fine, round.Select(r => r.View).ToList());
+        var (casting, sided) = Draw(ds3, map, msb, fine, round.Select(r => r.View).ToList());
         var cardClock = System.Diagnostics.Stopwatch.StartNew();
         var made = MapSunCards.Make(ds3, map, msb, MapWorldFloor.Sample(ds3, map, msb));
         foreach (var card in made.Cards)
@@ -131,8 +131,8 @@ public static class MapSunShadeDiag
                 fine.Draw(card.Corners[0], card.Corners[k - 1], card.Corners[k], MapSunShade.Caster.Card);
         foreach (var text in made.Lines)
             line("  " + text);
-        line($"  {MapSunCards.Tiles(made.Cards).Count} pieces of cards, {made.Cards.Sum(c => c.Corners.Length - 2):N0} triangles, drawn side {(made.Clockwise ? "straight" : "reversed")}, {cardClock.Elapsed.TotalSeconds:0} s");
-        line($"  {points.Count:N0} points, {casting} casting pieces, cells of {N(fine.Cell)} m, {clock.Elapsed.TotalSeconds:0} s");
+        line($"  {MapSunCards.Tiles(made.Cards).Count} pieces of cards, {made.Cards.Sum(c => c.Corners.Length - 2):N0} triangles, {cardClock.Elapsed.TotalSeconds:0} s");
+        line($"  {points.Count:N0} points, {casting} casting pieces, {P(sided)} of their one-sided faces turned as the cards are, cells of {N(fine.Cell)} m, {clock.Elapsed.TotalSeconds:0} s");
 
         line("  sun and geometry agree (half right by chance 50%): " + string.Join(", ", round.Select((r, i) => $"{(i < round.Count - 23 ? r.Name : "+" + r.Name)} {P(Agree(r.View, points))}")));
 
@@ -336,17 +336,22 @@ public static class MapSunShadeDiag
         return owner;
     }
 
-    /// <summary>Draws every casting piece of the map's base state into the views. Returns how many cast.</summary>
-    private static int Draw(GameArchives ds3, MapId map, MSB3 msb, MapSunShade fine, IReadOnlyList<MapSunShade> round)
+    /// <summary>Draws every casting piece of the map's base state into the views. Returns how many cast, and the share of their one-sided faces whose normals point to the side <see cref="MapSunCards.Model"/> takes for the drawn one.</summary>
+    private static (int Pieces, double Sided) Draw(GameArchives ds3, MapId map, MSB3 msb, MapSunShade fine, IReadOnlyList<MapSunShade> round)
     {
         var casting = MapSunShade.Casting(msb);
+        long faces = 0, reversed = 0;
         MapSunShade.Each(ds3, map, casting, (_, _, face) =>
         {
+            if (!face.TwoSided)
+                Interlocked.Increment(ref faces);
+            if (!face.TwoSided && !face.Straight)
+                Interlocked.Increment(ref reversed);
             fine.Draw(face);
             foreach (var view in round)
                 view.Draw(face.A, face.B, face.C, MapSunShade.Caster.Front);
         });
-        return casting.Count;
+        return (casting.Count, reversed / Math.Max(1.0, faces));
     }
 
     /// <summary>How often the baked mask and the geometry agree for a sun: the mean of the shares right in DS3's shade and in its sun.</summary>

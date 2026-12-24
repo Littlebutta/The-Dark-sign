@@ -63,8 +63,8 @@ public static class MapSunCards
         public double Shaded, Before;
     }
 
-    /// <summary>A map's cards, whether Elden Ring's drawn side is the one its corners go round clockwise, and the log lines.</summary>
-    public sealed record Result(IReadOnlyList<Card> Cards, bool Clockwise, IReadOnlyList<string> Lines);
+    /// <summary>A map's cards and the log lines.</summary>
+    public sealed record Result(IReadOnlyList<Card> Cards, IReadOnlyList<string> Lines);
 
     /// <summary>
     /// The suns over a map's floors, the one over most of them first: floors by the sun of the light set they name (set 0
@@ -102,11 +102,11 @@ public static class MapSunCards
     {
         var none = new List<Card>();
         if (MapAtmosphere.Group(MapLightScale.ReadDs3(ds3, map) ?? new GPARAM(), "LightSet") is not { } light)
-            return new Result(none, true, ["baked shade: no light sets, no cards"]);
+            return new Result(none, ["baked shade: no light sets, no cards"]);
         var sets = msb.Parts.Collisions.GroupBy(c => c.Name).ToDictionary(g => g.Key, g => MapLightSets.Ds3(g.First())?.LightSetID ?? 0);
         var suns = Suns(light, floor.Select(f => ((int)sets.GetValueOrDefault(f.Collision), f.At)), MapLighting.OffsetDegrees(msb));
         if (suns.Count == 0)
-            return new Result(none, true, [$"baked shade: no sun over any of {floor.Count:N0} floor samples, no cards"]);
+            return new Result(none, [$"baked shade: no sun over any of {floor.Count:N0} floor samples, no cards"]);
         var pieces = MapSurfaceLight.Pieces(msb).Where(p => leftOut?.Contains(p.Name) != true).ToList();
         var sheets = new List<(Sun Sun, float Reach, Sheet Sheet)>();
         foreach (var sun in suns)
@@ -121,12 +121,8 @@ public static class MapSunCards
                 from = outer;
             }
         }
-        long straight = 0, faces = 0;
         MapSunShade.Each(ds3, map, pieces, (_, _, face) =>
         {
-            Interlocked.Increment(ref faces);
-            if (face.Straight)
-                Interlocked.Increment(ref straight);
             foreach (var (_, _, sheet) in sheets)
                 sheet.Cast(face);
         });
@@ -141,9 +137,7 @@ public static class MapSunCards
             cards.AddRange(made);
             lines.Add(FormattableString.Invariant($"baked shade: sun of light set {string.Join("/", sun.Sets)} ({MathF.Asin(sun.To.Y) * 180 / MathF.PI:0} degrees up, over {sun.Floor.Count:N0} floor samples), up to {reach:0} m from them: {made.Count:N0} cards ({own.Whole:N0} whole, {own.Edge:N0} along edges, cells of {sheet.Cell:0.##} m) shade {own.Shaded:N0} m2 seen from the sun; {own.Before:N0} m2 dark in front of a lit surface and {own.Specks:N0} specks left"));
         }
-        if (faces > 0 && straight * 10 < faces * 9 && straight * 10 > faces)
-            throw new InvalidDataException($"the map's faces don't say which side is drawn ({straight:N0} of {faces:N0} one way)");
-        return new Result(cards, straight * 2 >= faces, lines);
+        return new Result(cards, lines);
     }
 
     private static void Receive(in MapSurfaceLight.LitMesh m, IReadOnlyList<Sheet> sheets)
@@ -192,8 +186,14 @@ public static class MapSunCards
         .OrderBy(g => g.Key).Select(g => g.ToList())
         .Select(g => ((g.SelectMany(c => c.Corners).Aggregate(Vector3.Min) + g.SelectMany(c => c.Corners).Aggregate(Vector3.Max)) / 2, g)).ToList();
 
-    /// <summary>A tile's cards as a DS3 model, ready for <see cref="MapModelPort.ConvertBinder"/>: their drawn side faces the sun, the side the shadow pass draws.</summary>
-    public static FLVER2 Model(IReadOnlyList<Card> cards, Vector3 middle, bool clockwise)
+    /// <summary>
+    /// A tile's cards as a DS3 model, ready for <see cref="MapModelPort.ConvertBinder"/>: their drawn side faces the sun, the
+    /// side the shadow pass draws. For corners a, b, c that is the side (b - a) x (c - a) points away from, in every map: it
+    /// is a setting of the game's and not of a model. Read off the vertex normals of DS3's maps (map-diag sun-shade,
+    /// 2026-12-24): over nine in ten faces of m30, m30_01, m31, m34_01, m35, m37, m39 and m40, and fewer in the other
+    /// eight, where the count took two-sided faces too, which have no such side.
+    /// </summary>
+    public static FLVER2 Model(IReadOnlyList<Card> cards, Vector3 middle)
     {
         var flver = new FLVER2();
         flver.Header.Version = 0x20014;
@@ -244,7 +244,7 @@ public static class MapSunCards
             for (int k = 2; k < card.Corners.Length; k++)
             {
                 bool towards = Vector3.Dot(Vector3.Cross(card.Corners[k - 1] - card.Corners[0], card.Corners[k] - card.Corners[0]), card.Sun) > 0;
-                indices.AddRange(towards == clockwise ? [first, first + k - 1, first + k] : [first, first + k, first + k - 1]);
+                indices.AddRange(towards ? [first, first + k, first + k - 1] : [first, first + k - 1, first + k]);
             }
         }
         Close();
@@ -279,7 +279,7 @@ public static class MapSunCards
                 next++;
             var number = next++.ToString("000000", System.Globalization.CultureInfo.InvariantCulture);
             var binder = new BND4();
-            binder.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 0, $"{ds3Id}_{number}.flver", Model(cards, middle, made.Clockwise).Write()));
+            binder.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 0, $"{ds3Id}_{number}.flver", Model(cards, middle).Write()));
             write(number, binder);
             var part = (MSBE.Part.MapPiece)template.DeepCopy();
             (part.Name, part.ModelName, part.InstanceID) = ($"m{number}_0000", $"m{number}", 0);

@@ -88,33 +88,30 @@ public static partial class MapPortChecks
     private static void SunCardPieces()
     {
         var (cards, _, sun) = CardFloor();
-        foreach (bool clockwise in new[] { true, false })
+        var layout = new MSBE();
+        layout.Models.MapPieces.Add(new MSBE.Model.MapPiece { Name = "m998000", SibPath = "" });
+        layout.Parts.MapPieces.Add(new MSBE.Part.MapPiece { Name = "m998000_0000", ModelName = "m998000", EntityID = 77, Position = new Vector3(9) });
+        var written = new Dictionary<string, FLVER2>();
+        var lines = MapSunCards.Place(new MapSunCards.Result(cards, []), layout, Ds3Id, ErId, (number, binder) => written.Add(number, FLVER2.Read(binder.Files.Single().Bytes)));
+        var placed = layout.Parts.MapPieces.Where(MapSunCards.IsCards).ToList();
+        Expect(lines.Count == 1 && placed.Count == written.Count && placed.Count > 0 && !written.ContainsKey("998000") && layout.Models.MapPieces.Count == placed.Count + 1, "one model and piece per tile, none on a number in use");
+        Expect(placed.All(p => p is { IsShadowOnly: true, IsShadowDest: false, IsCascade3ShadowSrc: 1, DrawOnlyReflectCam: false, EntityID: 0, PartsDrawParamID: MapSunCards.DrawRow } && p.Rotation == Vector3.Zero && MapValidate.CheckPieceDraw(p) is null), "drawn only into the shadow");
+        float area = 0;
+        foreach (var piece in placed)
         {
-            var layout = new MSBE();
-            layout.Models.MapPieces.Add(new MSBE.Model.MapPiece { Name = "m998000", SibPath = "" });
-            layout.Parts.MapPieces.Add(new MSBE.Part.MapPiece { Name = "m998000_0000", ModelName = "m998000", EntityID = 77, Position = new Vector3(9) });
-            var written = new Dictionary<string, FLVER2>();
-            var lines = MapSunCards.Place(new MapSunCards.Result(cards, clockwise, []), layout, Ds3Id, ErId, (number, binder) => written.Add(number, FLVER2.Read(binder.Files.Single().Bytes)));
-            var placed = layout.Parts.MapPieces.Where(MapSunCards.IsCards).ToList();
-            Expect(lines.Count == 1 && placed.Count == written.Count && placed.Count > 0 && !written.ContainsKey("998000") && layout.Models.MapPieces.Count == placed.Count + 1, "one model and piece per tile, none on a number in use");
-            Expect(placed.All(p => p is { IsShadowOnly: true, IsShadowDest: false, IsCascade3ShadowSrc: 1, DrawOnlyReflectCam: false, EntityID: 0, PartsDrawParamID: MapSunCards.DrawRow } && p.Rotation == Vector3.Zero && MapValidate.CheckPieceDraw(p) is null), "drawn only into the shadow");
-            float area = 0;
-            foreach (var piece in placed)
+            var flver = written[MapPorter.ModelNumber(piece.ModelName)];
+            foreach (var face in MapSunShade.Faces(flver, Matrix4x4.CreateTranslation(piece.Position), false, false))
             {
-                var flver = written[MapPorter.ModelNumber(piece.ModelName)];
-                foreach (var face in MapSunShade.Faces(flver, Matrix4x4.CreateTranslation(piece.Position), false, false))
-                {
-                    Expect(face.Straight == clockwise && !face.TwoSided && face.Kind == MapSunShade.Caster.Front && Vector3.Dot(Vector3.Normalize(face.Normal), sun) > 0.99f, "each face shows the sun its drawn side");
-                    area += face.Normal.Length() / 2;
-                }
+                Expect(!face.Straight && !face.TwoSided && face.Kind == MapSunShade.Caster.Front && Vector3.Dot(Vector3.Normalize(face.Normal), sun) > 0.99f, "each face shows the sun its drawn side");
+                area += face.Normal.Length() / 2;
             }
-            Expect(area > 800 * sun.Y && area < 830 * sun.Y, $"the whole dark half and up to a cell more past the floor's edge: {area:0} m2");
         }
+        Expect(area > 800 * sun.Y && area < 830 * sun.Y, $"the whole dark half and up to a cell more past the floor's edge: {area:0} m2");
 
         var (port, hostBnd) = VisualPort();
         var tile = MapSunCards.Tiles(cards)[0];
-        var converted = ConvertOne(port, hostBnd, MapSunCards.Model(tile.Cards, tile.Middle, true));
+        var converted = ConvertOne(port, hostBnd, MapSunCards.Model(tile.Cards, tile.Middle));
         Expect(port.Materials.Single().Template.Kind == "opaque" && converted.Meshes.All(m => m.FaceSets.All(f => f.CullBackfaces)) && port.Textures.Count == 0, "an ordinary solid surface of the port's, its textures in every map's files already");
-        Expect(MapSunShade.Faces(MapSunCards.Model(tile.Cards, tile.Middle, true), Matrix4x4.Identity, false, false).Count() == converted.Meshes.Sum(m => m.FaceSets[0].Indices.Count / 3), "no card lost");
+        Expect(MapSunShade.Faces(MapSunCards.Model(tile.Cards, tile.Middle), Matrix4x4.Identity, false, false).Count() == converted.Meshes.Sum(m => m.FaceSets[0].Indices.Count / 3), "no card lost");
     }
 }
