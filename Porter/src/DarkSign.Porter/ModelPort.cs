@@ -372,13 +372,13 @@ public static class ModelPort
 
     /// <summary>
     /// Renames textures to the new model and adds an _m (metallic) map for each _r (reflectance) map, since Elden
-    /// Ring's weapon shader reads metallic where DS3's read reflectance (see <see cref="WeaponTextures"/>).
+    /// Ring's weapon shader reads metallic where DS3's read reflectance (see <see cref="Ds3Surface"/>).
     /// </summary>
     private static TPF ConvertTpf(TPF tpf, string oldTag, string newTag)
     {
         foreach (var t in tpf.Textures)
             t.Name = TextureName(t.Name, oldTag, newTag);
-        WeaponTextures.AddMetallicMaps(tpf);
+        Ds3Surface.Convert(tpf);
         return tpf;
     }
 

@@ -1739,6 +1739,16 @@ public static partial class ChrPort
                 sources.Add(TPF.Read(f.Bytes));
         foreach (var f in ds3Chrbnd.Files.Where(f => TPF.Is(f.Bytes)))
             sources.Add(TPF.Read(f.Bytes));
+        // What is still missing of the maps the port draws: DS3's shared, object, part and map textures.
+        var held = sources.SelectMany(p => p.Textures).Select(tx => tx.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var elsewhere = ChrSharedTextures.Find(ds3, ChrModel.DrawnTextures(flver).Where(path => !held.Contains(ChrSharedTextures.NameOf(path))));
+        if (elsewhere.Count > 0)
+        {
+            var shared = new TPF { Platform = TPF.TPFPlatform.PC };
+            shared.Textures.AddRange(elsewhere.Select(e => e.Texture));
+            sources.Add(shared);
+            notes.Add($"{elsewhere.Count} textures from outside DS3's character binders ({string.Join(", ", elsewhere.Take(8).Select(e => $"{e.Texture.Name} from {e.From}"))}{(elsewhere.Count > 8 ? ", ..." : "")})");
+        }
         // Every texture this character ships carries its own ID, borrowed and generic ones too (ChrModel.Owned).
         var shipped = sources.SelectMany(p => p.Textures).Select(tx => tx.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string oldChrTag = $"c{x:D4}", newChrTag = $"c{n:D4}";
@@ -1750,7 +1760,7 @@ public static partial class ChrPort
         var tpfs = new List<TPF>();
         var notDds = new List<string>();
         foreach (var tpf in sources)
-            tpfs.Add(ChrModel.ConvertTpf(tpf, rename, !ownFile, notDds));
+            tpfs.Add(ChrModel.ConvertTpf(tpf, rename, notDds));
         if (notDds.Count > 0)
             notes.Add($"FAIL textures: {notDds.Count} DS3 textures are not DDS files and are left out: {string.Join("; ", notDds.Take(6))}{(notDds.Count > 6 ? "; ..." : "")}");
         // Materials whose colour texture the port does not find (another sampler name, or a path left to the DS3
@@ -1779,7 +1789,6 @@ public static partial class ChrPort
             notes.Add($"{ChrModel.VertexColoursSet} vertex colours set to Elden Ring's" + (ChrModel.SecondLayers > 0 ? $", {ChrModel.SecondLayers} two-layer materials show their larger layer" : ""));
         if (blank.Count > 0)
             notes.Add($"FAIL textures: {blank.Count} kinds of DS3 material name no colour texture the port reads ({string.Join("; ", blank.Take(6))}{(blank.Count > 6 ? "; ..." : "")})");
-        files.Materials.AddRange(made);
         notes.Add($"{flver.Meshes.Count} meshes, {flver.Materials.Count} DS3 materials on {made.Count} plain character materials"
                   + $" ({made.Count(m => m.AlphaTest)} cut-out, {flver.Materials.Count(m => ChrModel.MaskPrefix(m.Name).Length > 0)} with a display mask"
                   + (glowing > 0 ? ChrModel.Glowing > 0 ? $", {ChrModel.Glowing} glowing ones on Elden Ring's glowing material" + (glowing > ChrModel.Glowing ? $" ({glowing - ChrModel.Glowing} without their glow)" : "")
@@ -1798,10 +1807,13 @@ public static partial class ChrPort
                 foreach (var tx in TPF.Read(f.Bytes).Textures.Where(tx => tx.Bytes.Length >= 20))
                     if ((long)BitConverter.ToInt32(tx.Bytes, 16) * BitConverter.ToInt32(tx.Bytes, 12) > (long)templateLargest.W * templateLargest.H)
                         templateLargest = (BitConverter.ToInt32(tx.Bytes, 16), BitConverter.ToInt32(tx.Bytes, 12));
+        var shippedTextures = new List<string>();
         if (tpfs.Count > 0)
         {
             var merged = new TPF { Platform = TPF.TPFPlatform.PC, Encoding = 1, Flag2 = 3 };
             merged.Textures.AddRange(tpfs.SelectMany(p => p.Textures).DistinctBy(tx => tx.Name, StringComparer.OrdinalIgnoreCase));
+            made = ChrModel.ConvertSurfaces(merged, made);
+            shippedTextures.AddRange(merged.Textures.Select(tx => tx.Name));
             var target = texbnd is not null ? binders[texbnd].Bnd : chrbnd;
             var like = target.Files.FirstOrDefault(f => TPF.Is(f.Bytes)) ?? target.Files[0];
             var folder = like.Name[..^ItemText.Leaf(like.Name).Length];
@@ -1813,7 +1825,6 @@ public static partial class ChrPort
                 // the high-quality binder, which the game never read: every ported enemy drew blank (silver). They
                 // now are that one file (the template's textures are of no use to a DS3 model), in both binders,
                 // with metal read from DS3's reflectance maps the way the weapon port does it.
-                WeaponTextures.AddMetallicMaps(merged);
                 like.Bytes = merged.Write();
                 target.Files.RemoveAll(f => f != like && TPF.Is(f.Bytes));
                 where = "in the character's own texture file";
@@ -1838,8 +1849,9 @@ public static partial class ChrPort
                       + (templateLargest.W > 0 ? $" (the template's largest was {templateLargest.W}x{templateLargest.H})" : ""));
             notes.Add($"{merged.Textures.Count} DS3 textures {where}" + (textureOwners.Count > 0 ? $" (some from {string.Join(", ", textureOwners.Select(o => $"c{o:D4}"))})" : ""));
         }
+        files.Materials.AddRange(made);
         var have = tpfs.SelectMany(p => p.Textures).Select(tx => tx.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        have.UnionWith(have.Where(name => name.EndsWith("_r", StringComparison.OrdinalIgnoreCase)).Select(name => name[..^2] + "_m").ToList());
+        have.UnionWith(shippedTextures);
         var lacking = made.SelectMany(m => new[] { m.Albedo, m.Normal }).Where(t => t is not null && !have.Contains(t)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (lacking.Count > 0)
             notes.Add($"FAIL textures: {lacking.Count} named by the model are in no DS3 binder ({string.Join(", ", lacking.Take(4))}{(lacking.Count > 4 ? ", ..." : "")}); those meshes draw wrong or not at all");

@@ -46,6 +46,7 @@ const string Usage = """
       texture-selftest             offline checks of the DS3 reflectance -> Elden Ring metallic texture conversion and hidden weapon parts
       timing-selftest              offline checks that ported moves' combo/cancel windows don't cut DS3 swings short
       enemy-diag survey|unpack <file>...  enemy port diagnostics: every character's skeleton and animation IDs; decompress files
+      enemy-diag looks                  every DS3 character's materials: shader, blending, vertex colours, and where each texture is
       object-diag model <binder>...  a DS3 objbnd's or ported asset binder's models (how meshes hang on nodes), skeleton and TAE events
       object-anim-test <o304822>...  convert DS3 objects' animations into Work\\scratch\\object-anims as port-maps would, and read them back
       object-sound-test <o311500>...  build DS3 objects' sound banks into Work\\scratch\\object-sounds as port-maps would, and check them
@@ -116,7 +117,7 @@ try
     if (argList[0].Equals("sound-selftest", StringComparison.OrdinalIgnoreCase))
         return SoundSelfTest.Run();
     if (argList[0].Equals("texture-selftest", StringComparison.OrdinalIgnoreCase))
-        return WeaponTextures.SelfTest() | WeaponHiddenParts.SelfTest() | WeaponNodes.SelfTest() | WeaponHold.SelfTest() | ShieldShape.SelfTest();
+        return Ds3Surface.SelfTest() | WeaponHiddenParts.SelfTest() | WeaponNodes.SelfTest() | WeaponHold.SelfTest() | ShieldShape.SelfTest();
     if (argList[0].Equals("timing-selftest", StringComparison.OrdinalIgnoreCase))
         return MoveTiming.SelfTest();
     if (argList[0].Equals("rando-selftest", StringComparison.OrdinalIgnoreCase))
