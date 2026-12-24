@@ -695,24 +695,53 @@ public static partial class MapPortChecks
         var ds3Hides = PeopleArmour.Ds3Hides(chainHelm);
         Expect(ds3Hides is { Length: PeopleArmour.HideFlags } && ds3Hides[3] == 1 && ds3Hides[0] == 0 && ds3Hides[60] == 1, "DS3's Mask flags are read");
         Expect(PeopleArmour.ProtectorTemplate(erProt, 5)?.ID == 40000, "without DS3 flags: the slot's most common pattern, lowest ID");
-        Expect(PeopleArmour.ProtectorTemplate(erProt, 5, ds3Hides, out var off)?.ID == 1100000 && off == 4,
-            $"an open DS3 helm hides the body as the nearest Elden Ring row does (got {PeopleArmour.ProtectorTemplate(erProt, 5, ds3Hides)?.Name}, {off} off)");
-        Expect(PeopleArmour.ProtectorTemplate(erProt, 5, PeopleArmour.ErHides(Prot(1, "", 5, closed)))?.ID == 40000, "a closed helm still gets the closed pattern");
+        // Its low collars (31 and 32 hidden) are Elden Ring's 33 and 34; its 23, 32 and 37 are the high ones.
+        Expect(PeopleArmour.ProtectorTemplate(erProt, 5, ds3Hides, out var off)?.ID == 1100000 && off == 3,
+            $"an open DS3 helm hides the hair as the nearest Elden Ring row does (got {PeopleArmour.ProtectorTemplate(erProt, 5, ds3Hides)?.Name}, {off} off)");
+        var closedDs3 = new byte[PeopleArmour.HideFlags];
+        foreach (int h in closed.Where(h => h >= 60).Append(33).Append(35))
+            closedDs3[h] = 1;
+        Expect(PeopleArmour.ProtectorTemplate(erProt, 5, closedDs3)?.ID == 40000, "a closed helm still gets the closed pattern");
         Expect(PeopleArmour.ProtectorTemplate(erProt, 2, ds3Hides)?.ID == 40100, "only rows of the piece's own slot");
         // The body: DS3's flags at Elden Ring's numbers for the same places, whatever the template hid.
+        int[] bodyOnly = [.. Enumerable.Range(0, 17), 50, .. Enumerable.Range(60, 10), 73, 78, 79, 80];
         string Hidden(int category, params int[] ds3)
         {
             var piece = Prot(2, "", category, category == 5 ? closed : [7, 11, 73, 50]);
             var flags = new byte[PeopleArmour.HideFlags];
             foreach (int i in ds3)
                 flags[i] = 1;
-            PeopleArmour.HideBody(piece, flags);
-            return string.Join(" ", PeopleArmour.ErHides(piece)!.Select((hidden, i) => (hidden, i)).Where(f => f.hidden != 0).Select(f => f.i));
+            PeopleArmour.HideParts(piece, flags);
+            return string.Join(" ", PeopleArmour.ErHides(piece)!.Select((hidden, i) => (hidden, i)).Where(f => f.hidden != 0 && bodyOnly.Contains(f.i)).Select(f => f.i));
         }
-        Expect(Hidden(5, 1, 3) == "1 2 3 34 37 60 61 62 63 64 65 66 67 68 69 78 80", $"a helm over the lower face hides Elden Ring's jaw, mouth and short beards, and shows the eyes ({Hidden(5, 1, 3)})");
+        Expect(Hidden(5, 1, 3) == "1 2 3 60 61 62 63 64 65 66 67 68 69 78 80", $"a helm over the lower face hides Elden Ring's jaw, mouth and short beards, and shows the eyes ({Hidden(5, 1, 3)})");
         Expect(Hidden(1, 10, 11) == "10 11 13 50 73", $"gauntlets hide both hands ({Hidden(1, 10, 11)})");
-        Expect(Hidden(2, 6, 7, 8, 9) == "6 7 8 9 50 73", $"a chest piece hides both halves of the elbow, and shows the neck and hands DS3 shows ({Hidden(2, 6, 7, 8, 9)})");
-        Expect(Hidden(2, 7) == "50 73", $"DS3's shirt is no part of Elden Ring's body; its second torso stays hidden ({Hidden(2, 7)})");
+        Expect(Hidden(2, 6, 7, 8, 9) == "6 7 8 9 73", $"a chest piece hides both halves of the elbow, and shows the neck and hands DS3 shows ({Hidden(2, 6, 7, 8, 9)})");
+        Expect(Hidden(2, 7) == "73", $"DS3's shirt is no part of Elden Ring's body; its second torso stays hidden ({Hidden(2, 7)})");
+        // The parts of the other pieces (HideNumbers). What both games' rows for a bare head, body, arms and legs hide: DS3's
+        // parts must show alike under either.
+        (int Category, int[] Ds3, int[] Er, int[] Parts)[] bare =
+        [
+            (5, [30, 32, 35], [23, 33, 37, 75], [30, 31, 32, 33, 34, 35]),
+            (2, [20, 22, 40, 41, 43, 44, 50, 51, 54, 57, 72, 74, 75, 76], [22, 41, 42, 43, 45, 47, 48, 49, 52, 54, 56, 58, 73], [20, 21, 22, 23, 40, 41, 42, 43, 50, 51, 52, 53, 54, 55, 56, 57, 58, 72, 73]),
+            (1, [25, 27], [24, 25, 27, 31], [25, 26, 27, 28]),
+            (6, [12, 37, 70], [71], [36, 37, 70, 71]),
+        ];
+        foreach (var (category, theirHides, erHides, parts) in bare)
+        {
+            var (theirs, ours) = (Prot(10000, "bare", category, erHides), Prot(PeopleArmour.ProtectorBase + 2, "", category));
+            var flags = new byte[PeopleArmour.HideFlags];
+            foreach (int i in theirHides)
+                flags[i] = 1;
+            HideNumbers.MarkElden(new PARAM { ParamType = "EQUIP_PARAM_PROTECTOR_ST", Rows = [theirs, ours] });
+            Expect(PeopleArmour.ErHides(ours)!.All(f => f == 0), "a ported piece's row isn't taken for one of Elden Ring's");
+            PeopleArmour.HideParts(ours, flags);
+            string Shown(PARAM.Row row) => string.Join(" ", parts.Where(n => PeopleArmour.ErHides(row)![HideNumbers.Of(n)] == 0));
+            var wanted = string.Join(" ", parts.Where(n => !theirHides.Contains(n)));
+            Expect(Shown(ours) == wanted && Shown(theirs) == wanted, $"nothing worn in slot {category} shows DS3's parts {wanted} (DS3's row: {Shown(ours)}; Elden Ring's: {Shown(theirs)})");
+        }
+        Expect(string.Join(" ", new[] { 20, 21, 22, 23, 25, 26, 36, 51, 52, 57, 58, 66 }.Select(HideNumbers.Of)) == "81 20 82 21 83 26 84 52 51 58 57 66", "a part's new number");
+        Expect(Enemies.ChrHair.MaskName("#36#skirt1_cloth", HideNumbers.Of) == "#84#skirt1_cloth" && Enemies.ChrHair.MaskName("iron", HideNumbers.Of) == "iron", "in its material's name; a part without a number is always shown");
         erProt.Rows.Add(Prot(PeopleArmour.ProtectorBase + 1, "ours", 5, coif));
         Expect(PeopleArmour.ProtectorTemplate(erProt, 5, ds3Hides)?.ID == 1100000, "rows the port added are never a template");
 

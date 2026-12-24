@@ -231,6 +231,8 @@ public static class ClothPort
             ];
             bones.Add(use);
         }
+        // No list of bones is all of them (the ropes on Elden Ring's weapons).
+        IEnumerable<int> Skinned(uint set, List<ushort> bones) => bones.Count > 0 ? bones.Select(i => (int)i) : Enumerable.Range(0, (int)cloth.m_transformSetDefinitions[(int)set]!.m_numTransforms);
         int Kind(int kind, uint sim) => cloth.m_bufferDefinitions.FindIndex(b => b!.m_type == kind && b.m_subType == sim);
         // The operator's class name says which parts it carries: …PNT is positions, normals and tangents.
         int Parts(string name) => name switch { _ when name.EndsWith("PNTBOperator") => 4, _ when name.EndsWith("PNTOperator") => 3, _ when name.EndsWith("PNOperator") => 2, _ => 1 };
@@ -243,11 +245,11 @@ public static class ClothPort
         {
             case hclObjectSpaceSkinOperator o:
                 Out(o.m_outputBufferIndex, Parts(o.GetType().Name), o.m_objectSpaceDeformer.m_partialWrite);
-                Bones(o.m_transformSetIndex, o.m_transformSubset.Select(i => (int)i), false);
+                Bones(o.m_transformSetIndex, Skinned(o.m_transformSetIndex, o.m_transformSubset), false);
                 break;
             case hclBoneSpaceSkinOperator o:
                 Out(o.m_outputBufferIndex, Parts(o.GetType().Name), o.m_boneSpaceDeformer.m_partialWrite);
-                Bones(o.m_transformSetIndex, o.m_transformSubset.Select(i => (int)i), false);
+                Bones(o.m_transformSetIndex, Skinned(o.m_transformSetIndex, o.m_transformSubset), false);
                 break;
             case hclObjectSpaceMeshMeshDeformOperator o:
                 Buffer(o.m_inputBufferIdx, Read, triangles: true);
@@ -298,6 +300,11 @@ public static class ClothPort
             case hclSimpleMeshBoneDeformOperator o:
                 Buffer(o.m_inputBufferIdx, Read, triangles: true);
                 Bones(o.m_outputTransformSetIdx, o.m_triangleBonePairs.Select(p => p.m_boneOffset / 64), true);
+                break;
+            case hclMeshBoneDeformOperator o:
+                Buffer(o.m_inputBufferIdx, Read, triangles: true);
+                // The list says where each bone's triangles start, and where the last one's end.
+                Bones(o.m_outputTransformSetIdx, Enumerable.Range(0, Math.Max(0, o.m_triangleBoneStartForBone.Count - 1)).Where(i => o.m_triangleBoneStartForBone[i] != o.m_triangleBoneStartForBone[i + 1]), true);
                 break;
             case hclInputConvertOperator or hclOutputConvertOperator:
                 break;
