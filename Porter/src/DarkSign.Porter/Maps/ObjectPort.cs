@@ -76,6 +76,12 @@ public sealed class ObjectPort
         public required string Ds3Model { get; init; }
         /// <summary>A posed copy of the model (<see cref="ObjectPoses"/>): the DS3 animation baked into it; -1 for the plain model.</summary>
         public int Pose { get; init; } = -1;
+        /// <summary>How DS3's maps show it (<see cref="MapObjectViews"/>); null takes the High Wall's brightness and no fog of its own.</summary>
+        public MapObjectViews.View? View { get; init; }
+        /// <summary>A second asset of the model, drawn in the fog row DS3 gives it as one map's far scenery.</summary>
+        public bool Far => View?.Fog is not null;
+        /// <summary>A far scenery asset that wasn't needed: too near, or its row looks like the map's. Its parts take the plain one.</summary>
+        public bool Spare;
         public required int Index { get; init; }
         public required string Name { get; init; }          // "AEG920_001"
         public string Group => Name[..6];                   // "AEG920"
@@ -174,9 +180,11 @@ public sealed class ObjectPort
     /// <param name="models">A fresh model port with the run's material templates; objects get their own materials.</param>
     /// <param name="ds3Maps">Every DS3 map file of a map that has a slot (not only the ones being ported now), so
     /// asset numbers don't depend on which maps a run rebuilds.</param>
+    /// <param name="views">The same maps with their DS3 draw params, for what of an object's look belongs to its map.</param>
     public ObjectPort(PorterContext ctx, GameArchives ds3, GameArchives er, MapModelPort models, Method method,
         IEnumerable<MSB3> ds3Maps, PARAM? ds3ObjectParam, ErCollisionTemplate? collisionTemplate,
-        IReadOnlyList<(MapId Ds3, MSB3 Msb, EMEVD Script)>? scripts = null, EMEVD? ds3Common = null)
+        IReadOnlyList<(MapId Ds3, MSB3 Msb, EMEVD Script)>? scripts = null, EMEVD? ds3Common = null,
+        IReadOnlyList<MapObjectViews.Map>? views = null)
     {
         _ctx = ctx;
         _ds3 = ds3;
@@ -205,7 +213,12 @@ public sealed class ObjectPort
         // placed model keeps its number; built by ConvertCutsceneModels for the cutscene port to cast.
         var placed = names.Select(n => n.Model).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var cutsceneOnly = CutsceneCast.CastModels(ds3, MapSlots.All.Where(s => !s.Probe).Select(s => s.Ds3), Notes).Where(m => !placed.Contains(m)).ToList();
-        int total = names.Count + poses.Count + cutsceneOnly.Count;
+        // Far scenery in a fog row of its own, a second asset per map that has one, after all others for the same reason.
+        var plain = MapObjectViews.Plain(views ?? []);
+        var far = MapObjectViews.Far(views ?? []);
+        if (views is not null)
+            Notes.Add(MapObjectViews.Summary(plain.Values));
+        int total = names.Count + poses.Count + cutsceneOnly.Count + far.Count;
         FirstGroup = FreeGroup(er.Entries.Select(e => e.Path), (total + 999) / 1000);
         int groups = (total + 999) / 1000;
         FirstSoundGroup = ObjectSounds.FirstGroupWanted;
@@ -219,16 +232,24 @@ public sealed class ObjectPort
             Notes.Add($"object sounds: the game's sound index is unreadable ({ex.Message}); banks named from group {FirstSoundGroup}");
         }
         foreach (var (model, index) in names)
-            _assets[model] = new Asset { Ds3Model = model, Index = index, Name = AssetName(FirstGroup, index) };
+            _assets[model] = new Asset { Ds3Model = model, Index = index, Name = AssetName(FirstGroup, index), View = plain.GetValueOrDefault(model) };
         for (int i = 0; i < poses.Count; i++)
         {
             int index = names.Count + i;
-            _assets[ObjectPoses.Key(poses[i].Model, poses[i].Pose)] = new Asset { Ds3Model = poses[i].Model, Pose = poses[i].Pose, Index = index, Name = AssetName(FirstGroup, index) };
+            _assets[ObjectPoses.Key(poses[i].Model, poses[i].Pose)] = new Asset
+            {
+                Ds3Model = poses[i].Model, Pose = poses[i].Pose, Index = index, Name = AssetName(FirstGroup, index), View = plain.GetValueOrDefault(poses[i].Model),
+            };
         }
         for (int i = 0; i < cutsceneOnly.Count; i++)
         {
             int index = names.Count + poses.Count + i;
             _assets[cutsceneOnly[i]] = new Asset { Ds3Model = cutsceneOnly[i], Index = index, Name = AssetName(FirstGroup, index), CutsceneOnly = true };
+        }
+        for (int i = 0; i < far.Count; i++)
+        {
+            int index = names.Count + poses.Count + cutsceneOnly.Count + i;
+            _assets[MapObjectViews.Key(far[i].Model, far[i].Map)] = new Asset { Ds3Model = far[i].Model, Index = index, Name = AssetName(FirstGroup, index), View = far[i].View };
         }
 
         // Models DS3's cutscenes move by their bones keep their nodes and get a skeleton, moving in play or not.
@@ -356,10 +377,14 @@ public sealed class ObjectPort
             .Select(p => (Model: p.ModelName.ToLowerInvariant(), Pose: ObjectPoses.PoseOf(p))).Distinct()
             .OrderBy(p => p.Model, StringComparer.Ordinal).ThenBy(p => p.Pose).ToList();
 
-    /// <summary>The asset a DS3 object part is placed as: its posed copy when it asks for a pose and that converted, else the plain model's.</summary>
-    public static Asset? AssetFor(MSB3.Part.Object part, Func<string, Asset?> lookup) =>
-        (ObjectPoses.PoseOf(part) is var pose and >= 0 && lookup(ObjectPoses.Key(part.ModelName, pose)) is { Converted: true } posed ? posed : null)
-        ?? lookup(part.ModelName);
+    /// <summary>The asset a DS3 object part is placed as: its posed copy when it asks for a pose and that converted, the
+    /// far scenery one of its map when there is one, else the plain model's.</summary>
+    public static Asset? AssetFor(MSB3.Part.Object part, Func<string, Asset?> lookup, MapId? map = null)
+    {
+        int pose = ObjectPoses.PoseOf(part);
+        var own = pose >= 0 ? lookup(ObjectPoses.Key(part.ModelName, pose)) : map is { } id ? lookup(MapObjectViews.Key(part.ModelName, id)) : null;
+        return own is { Converted: true } ? own : lookup(part.ModelName);
+    }
 
     public static string AssetName(int firstGroup, int index) => $"AEG{firstGroup + index / 1000:D3}_{index % 1000:D3}";
 
@@ -401,6 +426,7 @@ public sealed class ObjectPort
         var wanted = ds3.Parts.Objects.Select(o => o.ModelName)
             .Concat(ds3.Parts.Objects.Where(o => ObjectPoses.PoseOf(o) >= 0).Select(o => ObjectPoses.Key(o.ModelName, ObjectPoses.PoseOf(o))))
             .Concat(ScriptPosesOf(ds3Id).Copies.Select(c => ObjectPoses.Key(c.Model, c.Anim)))
+            .Concat(ds3.Parts.Objects.Select(o => MapObjectViews.Key(o.ModelName ?? "", ds3Id)))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(m => _assets.GetValueOrDefault(m)).Where(a => a is not null && !a.Tried).Select(a => a!).ToList();
         ConvertAll(wanted);
@@ -438,7 +464,7 @@ public sealed class ObjectPort
             try
             {
                 if (Convert(asset, movingPass: false))
-                    asset.Converted = true;
+                    asset.Converted = !asset.Spare;
                 else
                     moving.Add(asset);
             }
@@ -533,7 +559,7 @@ public sealed class ObjectPort
                 twinsLeftOut++;
                 continue;
             }
-            var asset = AssetFor(src, lookup);
+            var asset = AssetFor(src, lookup, ds3Id);
             if (asset is null || !asset.Converted)
             {
                 leftOut++;
@@ -842,6 +868,11 @@ public sealed class ObjectPort
         // (common_func 20005640 plays its drop, animation 1) stood still, so kicking it registered the ladder with no
         // drop to see or hear (1.0.931 playtest).
         bool moves = asset.Animated && !asset.Breakable && (!asset.Ladder || asset.MoveObj || ScriptAnimated.Contains(asset.Ds3Model));
+        if (asset.Far && (moves || asset.Breaks || asset.Ladder))
+        {
+            asset.Spare = true;
+            return true;
+        }
         // Both write Havok files, which the moving pass does one at a time.
         if ((moves || asset.CutsceneBones) && !movingPass)
             return false;
@@ -882,7 +913,12 @@ public sealed class ObjectPort
         Converted result;
         try
         {
-            result = ConvertBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags);
+            result = ConvertBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags, asset.View);
+            if (asset.Far && !_models.InOwnFog(asset.View!.Name))
+            {
+                asset.Spare = true;
+                return true;
+            }
         }
         catch (InvalidDataException ex) when (asset.Breaks && ex.Message.StartsWith("only effect", StringComparison.Ordinal))
         {
@@ -969,7 +1005,7 @@ public sealed class ObjectPort
             if (!ObjectPoses.Skinned(flver))
                 throw new InvalidDataException($"not skinned: DS3 pose {asset.Pose} is left to the plain model");
             moved = ObjectPoses.Apply(flver, pose);
-        });
+        }, asset.View);
         asset.MovingNote = $"posed: DS3 animation {asset.Pose} baked in ({pose.Count} bones posed, {moved} vertices moved)";
         asset.Meshes = result.Flver.Meshes.Count;
         asset.Dummies = result.Flver.Dummies.Count;
@@ -1097,7 +1133,7 @@ public sealed class ObjectPort
             asset.SoundBank = bank;
             asset.Sounds = anims.Sounds;
         }
-        var result = ConvertBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags, rename, out var nodeNote);
+        var result = ConvertBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags, rename, out var nodeNote, view: asset.View);
         var nodeNames = result.Flver.Nodes.Select(n => n.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var unmatched = anims.Bones.Skip(1).Where(b => !nodeNames.Contains(b)).ToList();
         result.Binder.Files.Add(new BinderFile(_fileFlags, 400, ObjectAnims.AnibndName(asset.Name), anims.Anibnd));
@@ -1145,14 +1181,16 @@ public sealed class ObjectPort
     /// A DS3 objbnd's model as an Elden Ring asset binder, and the textures the objbnd carries. The model is the
     /// FLVER named after the object (its other FLVERs are broken pieces and low-detail copies).
     /// </summary>
-    public static Converted ConvertBinder(BND4 objbnd, string ds3Model, string assetName, MapModelPort models, BND4 template, Binder.FileFlags flags) =>
-        ConvertBinder(objbnd, ds3Model, assetName, models, template, flags, null, out _);
+    public static Converted ConvertBinder(BND4 objbnd, string ds3Model, string assetName, MapModelPort models, BND4 template, Binder.FileFlags flags,
+        MapObjectViews.View? view = null) =>
+        ConvertBinder(objbnd, ds3Model, assetName, models, template, flags, null, out _, view: view);
 
     /// <param name="moving">For an object that moves: its meshes stay on their nodes, and nodes are renamed by this
     /// (the DS3 root to the asset name, as in <see cref="ObjectAnims.Build"/>); a node named after the asset is added
     /// when none is, as Elden Ring's door has one. Null: a still object (meshes baked onto the root).</param>
+    /// <param name="view">What of its look belongs to its map (<see cref="MapObjectViews"/>).</param>
     public static Converted ConvertBinder(BND4 objbnd, string ds3Model, string assetName, MapModelPort models, BND4 template, Binder.FileFlags flags,
-        IReadOnlyDictionary<string, string>? moving, out string? nodeNote, Action<FLVER2>? prepare = null)
+        IReadOnlyDictionary<string, string>? moving, out string? nodeNote, Action<FLVER2>? prepare = null, MapObjectViews.View? view = null)
     {
         var file = MainModelFile(objbnd, ds3Model);
         var flver = FLVER2.Read(file.Bytes);
@@ -1167,7 +1205,7 @@ public sealed class ObjectPort
                 flver.Nodes.Add(new FLVER.Node { Name = assetName, ParentIndex = -1, FirstChildIndex = -1, NextSiblingIndex = -1, PreviousSiblingIndex = -1 });
         }
         var textures = OwnTextures(objbnd);
-        nodeNote = models.ConvertObject(flver, MaterialId, keepNodes: moving is not null, Shines(textures, models));
+        nodeNote = models.ConvertObject(flver, MaterialId, keepNodes: moving is not null, Shines(textures, models), view);
         if (moving is null && flver.Nodes.Count > 0 && flver.Nodes.All(n => !n.Name.Equals(assetName, StringComparison.OrdinalIgnoreCase)))
             flver.Nodes[0].Name = assetName;
 
@@ -1237,7 +1275,7 @@ public sealed class ObjectPort
         try
         {
             var flver = FLVER2.Read(file.Bytes);
-            _models.ConvertObject(flver, MaterialId, keepNodes: true, Shines(OwnTextures(objbnd), _models));
+            _models.ConvertObject(flver, MaterialId, keepNodes: true, Shines(OwnTextures(objbnd), _models), asset.View);
             FlverMaterialNumbers.Apply(flver);
             Enemies.ChrModel.OneVertexBuffer(flver);
             var lower = asset.Name.ToLowerInvariant();
@@ -1815,14 +1853,14 @@ public sealed class ObjectPort
         files.UnionWith(_written);
         File.WriteAllLines(manifest, files.Order(StringComparer.Ordinal));
 
-        var tried = _assets.Values.Where(a => a.Tried).OrderBy(a => a.Index).ToList();
+        var tried = _assets.Values.Where(a => a.Tried && !a.Spare).OrderBy(a => a.Index).ToList();
         File.WriteAllLines(_ctx.ModPath(TableFile),
             ["# DS3 object\tElden Ring asset\tasset row\tcollision (written by DarkSignPorter port-maps)",
-             .. tried.Where(a => a.Converted && a.Pose < 0).Select(a => $"{a.Ds3Model}\t{a.PlacedModel}\t{a.PlacedRow}\t{(a.Collision ? 1 : 0)}")]);
+             .. tried.Where(a => a.Converted && a.Pose < 0 && !a.Far).Select(a => $"{a.Ds3Model}\t{a.PlacedModel}\t{a.PlacedRow}\t{(a.Collision ? 1 : 0)}")]);
 
         var report = new StringBuilder("DS3 object\tasset\tparts placed\tresult\tmeshes\tdummy points\tradius\tcollision\tanimated\tmoves in Elden Ring\tlift\tbreaks\tladder\tObjAct target\ttextures\tobjbnd holds\n");
         foreach (var a in tried)
-            report.Append(string.Join('\t', a.Pose >= 0 ? $"{a.Ds3Model} pose {a.Pose}" : a.Ds3Model, a.PlacedModel, a.Placed, a.Converted ? "ok" : "FAILED: " + Clean(a.Failure), a.Meshes, a.Dummies,
+            report.Append(string.Join('\t', a.Pose >= 0 ? $"{a.Ds3Model} pose {a.Pose}" : a.Far ? a.View!.Name : a.Ds3Model, a.PlacedModel, a.Placed, a.Converted ? "ok" : "FAILED: " + Clean(a.Failure), a.Meshes, a.Dummies,
                 a.Radius.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), Clean(a.CollisionNote), a.Animated ? 1 : 0,
                 a.Moving ? "yes: " + Clean(a.MovingNote) : Clean(a.MovingNote), a.MoveObj ? 1 : 0,
                 a.Breaks && a.Collision ? $"yes: hp {a.Hp}, defence {a.Defense}" + (a.Invisible ? ", invisible" : "") + (a.BreakNote.Length > 0 ? ", " + Clean(a.BreakNote) : "")
@@ -1844,6 +1882,8 @@ public sealed class ObjectPort
                       + $"{tried.Count(a => a.Fog is not null)} fog walls as Elden Ring's own fog assets: "
                       + $"{string.Join(", ", tried.Where(a => a.Fog is not null).Select(a => $"{a.Ds3Model} -> {a.PlacedModel} x{a.Fog!.Scale.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}"))}); "
                       + $"report Work\\reports\\{ReportFile}";
+        if (_models.FarFogs.Drawn.Count + _models.FarFogs.Kept.Count > 0)
+            summary += "\n  objects' " + _models.FarFogs.Summary;
         if (failed.Count > 0)
             summary += $"\n  FAIL {failed.Count} object models not converted: "
                        + string.Join("; ", failed.GroupBy(a => a.Failure ?? "?").OrderByDescending(g => g.Count()).Take(5).Select(g => $"{g.Count()} x {g.Key}"));
