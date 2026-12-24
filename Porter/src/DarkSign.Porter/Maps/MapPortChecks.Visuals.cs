@@ -13,7 +13,7 @@ public static partial class MapPortChecks
     {
         yield return ("visuals: a piece copied from a reflection-only host piece draws in the main camera", ReflectionOnlyHost);
         yield return ("visuals: every ported mesh takes its material's vanilla vertex layout and Elden Ring's culling box", MeshLayoutAndBox);
-        yield return ("visuals: DS3 materials sort into kinds; effect, decal and shadow meshes are left out", MaterialKinds);
+        yield return ("visuals: DS3 materials sort into kinds; effect and shadow meshes are left out, cloths that can take blood (_Decal) are drawn", MaterialKinds);
         yield return ("visuals: DS3 water without its numbers is Elden Ring's own pool water (M_MuddyWater) as it is, and left out when no water template was found", WaterSurface);
         yield return ("visuals: each DS3 water keeps its own colour, murk, ripples and shine on Elden Ring's M[MuddyWater]; a mirror floor is a floor", Waters);
         yield return ("visuals: UVs that a short can't hold are rescaled or moved by whole tiles", UvRange);
@@ -1731,7 +1731,7 @@ public static partial class MapPortChecks
                      ("M[ARSN]", "opaque"), ("M[ARSN]_l", "opaque"), ("M[ARSN]_4m_et1_l", "opaque"), ("M[ARSN]_e", "edge"), ("M[ARSN]_l_e", "edge"),
                      ("M[ARSN]_e_grass", "edge"), ("M[ARSN]_Alp", "edge"), ("M[A]_NoLight", "nolight"), ("M[A]_2m_NoLight_scroll", "nolight"), ("M[A]_NoLight_e", "nolight-edge"),
                      ("M[A]_al_NoLight", "nolight-blend"), ("M[A]_al_m_NoLight_Opacity", "nolight-opacity"), ("M[A]_add", "nolight-add"), ("M[ARSN]_al", "alpha"), ("M[A]_al_Moon", "nolight-blend"), ("M[A]_al", "alpha"), ("M[A]_Add_NoLight", "nolight-add"),
-                     ("M[ARSN]_Decal", "none"), ("M[Shadow]", "none"), ("M[ARSN]_Water_3normaltet", "water"), ("M[ARSN]_Water_DL", "water"), ("M[A]_Waterfall_add", "none"), ("M[Fog]", "none"),
+                     ("M[ARSN]_Decal", "opaque"), ("M[ARSN]_e_Cloth_Decal", "edge"), ("C[ARSN]_e_Decal", "edge"), ("M[ARSN]_al_Decal", "alpha"), ("C[ARSN]_Add_Cloth_Decal", "none"), ("M[Shadow]", "none"), ("M[ARSN]_Water_3normaltet", "water"), ("M[ARSN]_Water_DL", "water"), ("M[A]_Waterfall_add", "none"), ("M[Fog]", "none"),
                      ("M[Interior]", "nolight"),
                  })
             Expect(Kind(mtd) == kind, $"{mtd} is {Kind(mtd)}, expected {kind}");
@@ -1916,7 +1916,7 @@ public static partial class MapPortChecks
         Expect(MapModelPort.SetUnlitEdge(edgeBin).Count == 0 && MATBIN.Read(edgeBin.Write()) is var edgeRead
                && (int)edgeRead.Params[0].Value == 0 && !(bool)edgeRead.Params[1].Value && ((int[])edgeRead.Params[2].Value).SequenceEqual([160, 0]),
             "the unlit template's copy cuts as vanilla AEG007_145 (g_BlendMode 0, depth written, alpha cut 160)");
-        var only = SyntheticFlver(0x20014, @"N:\FDP\data\Material\mtd\map\M[ARSN]_Decal.mtd", ("g_DiffuseTexture", @"N:\x\m40_00_dirt_a.tif"));
+        var only = SyntheticFlver(0x20014, @"N:\FDP\data\Material\mtd\map\M[Shadow].mtd", ("g_DiffuseTexture", @"N:\x\m40_00_dirt_a.tif"));
         try
         {
             ConvertOne(port, hostBnd, only);
