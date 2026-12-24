@@ -92,7 +92,7 @@ Each volume is four textures, X, Y, Z and W. With a and rgb read as 0 to 1:
 
 | alpha byte | 0 | 34 | 43 | 47 | 65 | 87 | 121 | 128 | 200 |
 |---|---|---|---|---|---|---|---|---|---|
-| size of the light | 0.0010 | 0.0062 | 0.0101 | 0.0125 | 0.0331 | 0.111 | 0.70 | 1.03 | 51 |
+| size of the light | 0.0010 | 0.0062 | 0.0101 | 0.0126 | 0.0335 | 0.111 | 0.70 | 1.03 | 51 |
 
 - So to write a coefficient c (r, g, b): size = the largest of |r|, |g|, |b|, alpha = (log2(size) + 10) / 20, rgb = 0.5 + 0.5 * c / size.
 - **There is no division by pi and no spherical harmonics constant.** The four coefficients are used as they are, so they must already be the light a surface receives. The directional lights in the pass above are divided by pi; this is not.
@@ -108,10 +108,10 @@ Each volume is four textures, X, Y, Z and W. With a and rgb read as 0 to 1:
 | map | open sky's alpha | its light in Elden Ring | DS3's open sky |
 |---|---|---|---|
 | Firelink m40 | 121 | 0.70 | 877 |
-| Kiln m41 | 89 | 0.13 | 741 |
+| Kiln m41 | 89 | 0.12 | 741 |
 | Farron m33 | 87 | 0.11 | 628 |
 | High Wall m30 | 43 | 0.010 | 625 |
-| Cathedral m35 | 42 | 0.0095 | 348 |
+| Cathedral m35 | 42 | 0.0096 | 348 |
 
 DS3's skies are within a factor of 3 of each other, the port's within a factor of 70. Inside one map the dim places are too dark against its sky: 0.078 of open sky at Firelink's bonfire comes out as about 0.011.
 
