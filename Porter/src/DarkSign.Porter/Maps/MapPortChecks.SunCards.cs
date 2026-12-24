@@ -10,6 +10,7 @@ public static partial class MapPortChecks
     private static IEnumerable<(string Name, Action Test)> SunCardChecks()
     {
         yield return ("baked shade: cards shade what DS3's mask keeps dark, whoever stands on it, and nothing DS3 has in the sun", SunCards);
+        yield return ("baked shade: a straight edge between shade and sun takes a few cards, whichever way it runs", SunCardEdges);
         yield return ("baked shade: each sun gets cards around the floors that name it", SunCardSuns);
         yield return ("baked shade: cards are placed as pieces drawn only into the sun's shadow, their drawn side to the sun", SunCardPieces);
     }
@@ -44,7 +45,7 @@ public static partial class MapPortChecks
     private static void SunCards()
     {
         var (cards, tally, sun) = CardFloor();
-        Expect(cards.All(c => c.Corners.Length is >= 3 and <= 6), "cards are small polygons");
+        Expect(cards.All(c => c.Corners.Length is >= 3 and <= 8), "cards are small polygons");
         var view = new MapSunShade(sun, [new(-30, -1, -5), new(40, 6, 45), new(-30, 6, -5), new(40, -1, 45)], 0.05f, 40_000_000);
         foreach (var card in cards)
             for (int k = 2; k < card.Corners.Length; k++)
@@ -67,6 +68,35 @@ public static partial class MapPortChecks
         Expect(tally is { Specks: 1, Before: > 8 and < 14 } && tally.Shaded > 800 * sun.Y && tally.Shaded < 830 * sun.Y, $"{tally.Specks} specks, {tally.Before:0.0} m2 left before lit ground, {tally.Shaded:0.0} m2 shaded");
         Expect(tally.Whole < 200, $"{tally.Whole} whole cards for 400 m2 cells of 0.25 m");
         Expect(!Shaded(10, 0, 12), "no card before the dark ledge, which would shade the lit ground behind it");
+    }
+
+    private static void SunCardEdges()
+    {
+        var sun = Vector3.UnitY;
+        foreach (var (along, across) in new[] { (1, 1), (3, 1), (1, 3), (0, 1), (-1, 2) })
+        {
+            // A 40 x 40 m floor with a mask that rises evenly, half way up along a line through its middle (within 0.3 m, as it is kept in bytes).
+            var sheet = new MapSunCards.Sheet(sun, [new(-22, -1, -22), new(22, 1, 22)], 0.25f, 4_000_000, _ => true);
+            var mask = new MapSurfaceLight.Image(Enumerable.Range(0, 64).Select(i => new ColorRgba32(0, 0, 0, (byte)Math.Round(127.5 + 30f / (Math.Abs(along) + Math.Abs(across)) * (along * (i % 8 - 3.5) + across * (i / 8 - 3.5))))).ToArray(), 8, 8, Vector3.One, false);
+            Vector3 a = new(-20, 0, -20), b = new(20, 0, -20), c = new(20, 0, 20), d = new(-20, 0, 20);
+            sheet.Receive(a, b, c, Vector3.UnitY, mask, new(1 / 16f, 1 / 16f), new(15 / 16f, 1 / 16f), new(15 / 16f, 15 / 16f));
+            sheet.Receive(a, c, d, Vector3.UnitY, mask, new(1 / 16f, 1 / 16f), new(15 / 16f, 15 / 16f), new(1 / 16f, 15 / 16f));
+            var tally = new MapSunCards.Tally();
+            var cards = sheet.Cards(tally);
+            var view = new MapSunShade(sun, [new(-22, -1, -22), new(22, 1, 22)], 0.05f, 40_000_000);
+            foreach (var card in cards)
+                for (int k = 2; k < card.Corners.Length; k++)
+                    view.Draw(card.Corners[0], card.Corners[k - 1], card.Corners[k], MapSunShade.Caster.Card);
+            int wrong = 0;
+            var last = "";
+            for (float x = -19.9f; x < 20; x += 0.31f)
+                for (float z = -19.9f; z < 20; z += 0.31f)
+                    if ((along * x + across * z) / MathF.Sqrt(along * along + across * across) is var far && MathF.Abs(far) > 0.4f
+                        && view.ShadedBy(new Vector3(x, 0, z), Vector3.UnitY) != 0 != far < 0)
+                        (wrong, last) = (wrong + 1, $"{x:0.00} {z:0.00}, {far:0.00} m from the edge");
+            int triangles = cards.Sum(card => card.Corners.Length - 2);
+            Expect(wrong == 0 && triangles < 120, $"edge {along}/{across}: {wrong} spots wrong ({last}), {tally.Edge} cards along it and {tally.Whole} others, {triangles} triangles for 160 squares along it");
+        }
     }
 
     private static void SunCardSuns()

@@ -449,8 +449,6 @@ public static class MapSunCards
                 return new Card(corners.Select(c => _view.Place(c.X, c.Y, to)).ToArray(), _view.Sun, _view.Cell);
             }
 
-            // Squares between four cells' middles: whole ones are gathered into rectangles, the others cut where the mask turns.
-            var whole = new bool[lit.Length];
             // The dark surfaces at a square's corners, nearest and farthest to the sun, and the nearest lit one before them.
             (float Near, float Far, float Front) Depths(int i)
             {
@@ -460,9 +458,18 @@ public static class MapSunCards
                         (n, f, b) = (MathF.Max(n, dark[c]), MathF.Min(f, dark[c]), MathF.Min(b, lit[c]));
                 return (n, f, b);
             }
-            float lap = 0.01f / _view.Cell;
+            // Squares between four cells' middles, whole or cut where the mask turns, are joined along their row and then row by row.
+            var above = new List<Shape>();
+            var row = new List<Shape>();
+            void Finish(in Shape s)
+            {
+                cards.Add(Make(Grown(s.Corners, 0.01f / _view.Cell), s.Near, s.Front));
+                (tally.Edge, tally.Whole) = (tally.Edge + (s.Cut ? 1 : 0), tally.Whole + (s.Cut ? 0 : 1));
+                tally.Shaded += area * s.Size;
+            }
             Span<int> at = stackalloc int[4];
             for (int y = 0; y + 1 < high; y++)
+            {
                 for (int x = 0; x + 1 < wide; x++)
                 {
                     int i = y * wide + x;
@@ -472,11 +479,6 @@ public static class MapSunCards
                         (darks, lits) = (darks + (IsDark(c) ? 1 : 0), lits + (IsLit(c) ? 1 : 0));
                     if (darks == 0)
                         continue;
-                    if (lits == 0)
-                    {
-                        whole[i] = true;
-                        continue;
-                    }
                     var corners = new List<Vector2>(6);
                     for (int k = 0; k < 4; k++)
                     {
@@ -490,55 +492,109 @@ public static class MapSunCards
                         float m0 = IsLit(from) || IsDark(from) ? mask[from] : 0, m1 = IsLit(to) || IsDark(to) ? mask[to] : 0;
                         corners.Add(Vector2.Lerp(p, q, Math.Clamp((Dark - m0) / (m1 - m0), 0, 1)));
                     }
-                    var (n, _, b) = Depths(i);
-                    var middle = corners.Aggregate(Vector2.Zero, (s, c) => s + c) / corners.Count;
-                    cards.Add(Make(corners.Select(c => c == middle ? c : c + Vector2.Normalize(c - middle) * lap), n, b));
-                    tally.Edge++;
-                    tally.Shaded += area * corners.Select((c, k) => (c, n: corners[(k + 1) % corners.Count])).Sum(e => e.c.X * e.n.Y - e.n.X * e.c.Y) / 2;
-                }
-            const int most = 64;
-            for (int y = 0; y + 1 < high; y++)
-                for (int x = 0; x + 1 < wide; x++)
-                {
-                    int i = y * wide + x;
-                    if (!whole[i])
-                        continue;
                     var (n, f, b) = Depths(i);
-                    int w = 1, h = 1;
-                    bool Fits(int c, ref float n1, ref float f1, ref float b1)
-                    {
-                        if (!whole[c])
-                            return false;
-                        var (n2, f2, b2) = Depths(c);
-                        (n1, f1, b1) = (MathF.Max(n1, n2), MathF.Min(f1, f2), MathF.Min(b1, b2));
-                        return n1 - f1 <= step && b1 - n1 >= 2 * Clear;
-                    }
-                    while (w < most && x + w + 1 < wide)
-                    {
-                        var (n1, f1, b1) = (n, f, b);
-                        if (!Fits(i + w, ref n1, ref f1, ref b1))
-                            break;
-                        (n, f, b) = (n1, f1, b1);
-                        w++;
-                    }
-                    while (h < most && y + h + 1 < high)
-                    {
-                        var (n1, f1, b1) = (n, f, b);
-                        bool fits = true;
-                        for (int k = 0; k < w && fits; k++)
-                            fits = Fits(i + h * wide + k, ref n1, ref f1, ref b1);
-                        if (!fits)
-                            break;
-                        (n, f, b) = (n1, f1, b1);
-                        h++;
-                    }
-                    for (int k = 0; k < h; k++)
-                        Array.Fill(whole, false, i + k * wide, w);
-                    cards.Add(Make([new(x - lap, y - lap), new(x + w + lap, y - lap), new(x + w + lap, y + h + lap), new(x - lap, y + h + lap)], n, b));
-                    tally.Whole++;
-                    tally.Shaded += area * w * h;
+                    var square = new Shape(x, y, x, y, corners, Area(corners), n, f, b, lits > 0);
+                    if (row.Count > 0 && row[^1].Right == x - 1 && Join(row[^1], square, step) is { } longer)
+                        row[^1] = longer;
+                    else
+                        row.Add(square);
                 }
+                // Both lists run from left to right, so the shapes above that a shape can touch lie close together.
+                int first = 0;
+                for (int k = 0; k < row.Count; k++)
+                {
+                    while (first < above.Count && above[first].Right < row[k].Left)
+                        first++;
+                    for (int a = first; a < above.Count && above[a].Left <= row[k].Right; a++)
+                        if (above[a].Size > 0 && Join(above[a], row[k], step) is { } taller)
+                        {
+                            (row[k], above[a]) = (taller, above[a] with { Size = 0 });
+                            break;
+                        }
+                }
+                foreach (var s in above)
+                    if (s.Size > 0)
+                        Finish(s);
+                row.RemoveAll(s => !(s.Size > 0));
+                (above, row) = (row, above);
+                row.Clear();
+            }
+            foreach (var s in above)
+                Finish(s);
             return cards;
+        }
+
+        /// <summary>
+        /// The dark part of a square, or of several joined to one convex shape: the squares it spans, its corners in cells
+        /// and its size in squares; as for a card the nearest and farthest dark surface and the nearest lit one before them;
+        /// whether the edge of the shade cuts it.
+        /// </summary>
+        private readonly record struct Shape(int Left, int Top, int Right, int Bottom, List<Vector2> Corners, float Size, float Near, float Far, float Front, bool Cut);
+
+        /// <summary>How much more than its squares' dark parts a joined card may cover, in squares: per square of its width and height, and in all.</summary>
+        private const float Slack = 0.03f, MostSlack = 0.5f;
+
+        /// <summary>The most squares a card is wide or high.</summary>
+        private const int MostSquares = 64;
+
+        /// <summary>Two shapes as one, or null where that isn't convex, gets too large or lies too far apart towards the sun.</summary>
+        private static Shape? Join(in Shape a, in Shape b, float step)
+        {
+            var (left, top, right, bottom) = (Math.Min(a.Left, b.Left), Math.Min(a.Top, b.Top), Math.Max(a.Right, b.Right), Math.Max(a.Bottom, b.Bottom));
+            var (near, far, front) = (MathF.Max(a.Near, b.Near), MathF.Min(a.Far, b.Far), MathF.Min(a.Front, b.Front));
+            int wide = right - left + 1, high = bottom - top + 1;
+            if (wide > MostSquares || high > MostSquares || near - far > step || front - near < 2 * Clear)
+                return null;
+            float size = a.Size + b.Size;
+            var hull = !a.Cut && !b.Cut && size == wide * high
+                ? [new(left, top), new(right + 1, top), new(right + 1, bottom + 1), new(left, bottom + 1)]
+                : Hull([.. a.Corners, .. b.Corners]);
+            return Area(hull) - size > MathF.Min(Slack * (wide + high), MostSlack) ? null : new Shape(left, top, right, bottom, hull, size, near, far, front, a.Cut || b.Cut);
+        }
+
+        private static float Cross(Vector2 a, Vector2 b) => a.X * b.Y - a.Y * b.X;
+
+        private static float Area(IReadOnlyList<Vector2> corners)
+        {
+            float twice = 0;
+            for (int i = 1; i + 1 < corners.Count; i++)
+                twice += Cross(corners[i] - corners[0], corners[i + 1] - corners[0]);
+            return twice / 2;
+        }
+
+        /// <summary>The convex shape round some points, the way round squares are cut, without corners that stand out by next to nothing.</summary>
+        private static List<Vector2> Hull(List<Vector2> points)
+        {
+            points.Sort((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y));
+            var hull = new List<Vector2>(points.Count + 1);
+            for (int side = 0; side < 2; side++)
+            {
+                int start = hull.Count;
+                for (int i = 0; i < points.Count; i++)
+                {
+                    var p = points[side == 0 ? i : points.Count - 1 - i];
+                    while (hull.Count >= start + 2 && Cross(hull[^1] - hull[^2], p - hull[^1]) <= 1e-5f)
+                        hull.RemoveAt(hull.Count - 1);
+                    hull.Add(p);
+                }
+                hull.RemoveAt(hull.Count - 1);
+            }
+            for (int i = 0; i < hull.Count && hull.Count > 4;)
+                if (Cross(hull[i] - hull[(i + hull.Count - 1) % hull.Count], hull[(i + 1) % hull.Count] - hull[i]) < Slack)
+                    hull.RemoveAt(i);
+                else
+                    i++;
+            return hull;
+        }
+
+        /// <summary>A convex shape with its sides moved out by <paramref name="by"/>, so neighbours leave no gap.</summary>
+        private static List<Vector2> Grown(List<Vector2> corners, float by)
+        {
+            var sides = new List<Vector2>(corners.Count);
+            corners = corners.Where((c, i) => c != corners[(i + 1) % corners.Count]).ToList();
+            for (int i = 0; i < corners.Count; i++)
+                sides.Add(Vector2.Normalize(corners[(i + 1) % corners.Count] - corners[i]) is var d ? new Vector2(d.Y, -d.X) : default);
+            return corners.Select((c, i) => (c, a: sides[(i + corners.Count - 1) % corners.Count], b: sides[i])).Select(t => t.c + (t.a + t.b) * by / MathF.Max(0.2f, 1 + Vector2.Dot(t.a, t.b))).ToList();
         }
 
         /// <summary>Takes patches of fewer than <paramref name="least"/> cells out.</summary>
