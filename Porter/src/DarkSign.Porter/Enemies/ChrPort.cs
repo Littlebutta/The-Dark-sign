@@ -857,13 +857,25 @@ public static partial class ChrPort
         TemplateEffects? templateFx = null;
         try { templateFx = new TemplateEffects(regulation.Get("NpcParam")!, regulation.Get("SpEffectParam")); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { result.Notes.Add($"template effects: kept ({Describe(ex)})"); }
-        Ds3FieldsCopied = TemplateFieldsCleared = RowsWithDs3Fields = Ds3TeamsCopied = CoopScalingSet = 0;
+        Ds3FieldsCopied = TemplateFieldsCleared = RowsWithDs3Fields = Ds3TeamsCopied = CoopScalingSet = PhantomRows = 0;
+        PARAM? ds3Phantoms = null;
+        try
+        {
+            ds3Phantoms = ChrPhantoms.Share(regulation, ds3);
+            result.Notes.Add(ds3Phantoms is null ? $"phantom colours: no {ChrPhantoms.ParamName} in one of the games; phantoms draw as ordinary characters"
+                : $"phantom colours: DS3's {ds3Phantoms.Rows.Count} {ChrPhantoms.ParamName} rows at {ChrPhantoms.RowBase:N0} + DS3's row");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            ds3Phantoms = null;
+            result.Notes.Add($"phantom colours: FAILED ({Describe(ex)}); phantoms draw as ordinary characters");
+        }
         var coop = CoopScaling(regulation.Get("NpcParam")!, result.Params.Select(p => p.Plan.Template));
         foreach (var (plan, npcRows) in result.Params)
         {
             try
             {
-                rows += PortParams(regulation, ds3, attacks, plan, npcRows, result.Notes, drops, fx, templateFx, coop);
+                rows += PortParams(regulation, ds3, attacks, plan, npcRows, result.Notes, drops, fx, templateFx, coop, ds3Phantoms);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -941,7 +953,7 @@ public static partial class ChrPort
         }
         WriteReport(ctx, result);
         return $"enemies: {rows + fallback} NpcParam rows ({fallback} plain template copies; {RowsWithDs3Fields} with DS3's own values in " +
-               $"{Ds3FieldsCopied} shared fields and {TemplateFieldsCleared} template-only fields cleared, {Ds3TeamsCopied} on DS3's own team, {CoopScalingSet} given their kind's co-op scaling), {thinkRows} NpcThinkParam rows (DS3 AI), {attacks.Summary}" +
+               $"{Ds3FieldsCopied} shared fields and {TemplateFieldsCleared} template-only fields cleared, {Ds3TeamsCopied} on DS3's own team, {PhantomRows} with DS3's phantom colours, {CoopScalingSet} given their kind's co-op scaling), {thinkRows} NpcThinkParam rows (DS3 AI), {attacks.Summary}" +
                $"{(failed > 0 ? $", {failed} characters' params failed (first: {result.Notes.FirstOrDefault(n => n.Contains("params failed")) ?? ""})" : "")}" +
                $"{(result.Notes.FirstOrDefault(n => n.Contains("attacks not ported")) is { } a ? $"; {a}" : "")}" + effects + dropSummary;
     }
@@ -1756,10 +1768,13 @@ public static partial class ChrPort
         var ds3Mtds = ChrBlend.Ds3Mtds(ds3);
         var mixed = new List<TPF.Texture>();
         var layers = ChrLayers.Bake(flver, ds3Mtds, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), mixed);
+        var mail = ChrMail.Bake(flver, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), mixed);
         if (mixed.Count > 0)
             sources.Add(new TPF { Platform = TPF.TPFPlatform.PC, Textures = mixed });
         if (layers.Count > 0)
             notes.Add($"two-layer materials: {string.Join("; ", layers)}");
+        if (mail.Count > 0)
+            notes.Add($"chain mail on Elden Ring's: {string.Join("; ", mail)}");
         // Every texture this character ships carries its own ID, borrowed and generic ones too (ChrModel.Owned).
         var shipped = sources.SelectMany(p => p.Textures).Select(tx => tx.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string oldChrTag = $"c{x:D4}", newChrTag = $"c{n:D4}";
@@ -1800,6 +1815,8 @@ public static partial class ChrPort
             notes.Add($"{ChrModel.Ghosts} DS3 ghost materials on Elden Ring's ghost shader: smoke with a bright outline");
         if (ChrModel.Crystals > 0)
             notes.Add($"{ChrModel.Crystals} DS3 crystal materials on Elden Ring's crystal shader: glass, with DS3's glow");
+        if (ChrModel.Veiled > 0)
+            notes.Add($"{ChrModel.Veiled} DS3 veils in DS3's colours by viewing angle: {string.Join(", ", made.Where(m => m.Veil is not null).Select(m => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{m.Albedo} {m.Veil!.Kind} rim from {m.Veil.Rim.From:0.##} power {m.Veil.Rim.Power:0.##}")).Distinct())}");
         if (ChrModel.HairCutOut > 0)
             notes.Add($"{ChrModel.HairCutOut} hair/edge DS3 materials cut out by alpha (their MTD, shader or colour texture is hair, no g_AlphaRef)");
         if (ChrModel.SeeThrough > 0 || ChrModel.SeeThroughSolid > 0)
@@ -2283,6 +2300,18 @@ public static partial class ChrPort
                         && fx.Lengths.TryGetValue(type, out var erLengths) && erLengths.Contains(length))
                         pooledLengths[type] = length;
         }
+        // The additive layers DS3 has a clip for and the character now plays it (ChrTae.AdditiveType).
+        var layers = Enumerable.Range(0, ChrTae.LayerCount).Where(l => (0, ChrTae.FirstLayerClip + l) is var clip && chosen.TryGetValue(clip, out var from) && from == clip).ToHashSet();
+        if (layers.Count > 0)
+            notes.Add($"DS3 clips layered on top of the body's moves: {string.Join(", ", layers.Order().Select(l => $"a000_{ChrTae.FirstLayerClip + l:D6}"))}");
+        // DS3's engine shows every footfall's dust by itself, Elden Ring's only where a move says so (Footfalls).
+        List<Footfalls.Foot> feet = [];
+        if (stage > Stage.Moves)
+            try { feet = Footfalls.Feet(FLVER2.Read(BND4.Read(ds3.Read($"/chr/c{x:D4}.chrbnd.dcx")).Files.First(f => FLVER2.Is(f.Bytes)).Bytes)); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"footsteps: DS3's model not read, its steps raise no dust ({Describe(ex)})"); }
+        List<string> fallsUnread = [];
+        var falls = feet.Count > 0 ? Footfalls.OfAll(cache, ds3Hkx, ds3SkeletonFile.Bytes, feet, out fallsUnread) : [];
+        int fallsAdded = 0;
         // The template file that holds each DS3 animation (a file filled with DS3's move of its own ID first).
         var holders = SameIdHolders(chosen, k => moves[k].Hkx);
         int repointed = 0;
@@ -2317,8 +2346,10 @@ public static partial class ChrPort
                     }
                     var source = ChooseMove(AnimKey(anim.ID, section), ds3Additive.Contains(moves[content].Hkx) ? additiveKeys : wholeKeys) is { } own
                                  && moves[own].Hkx == moves[content].Hkx ? own : content;
+                    var steps = falls.GetValueOrDefault($"a{moves[content].Hkx.Section:D3}_{moves[content].Hkx.Id:D6}.hkx");
+                    fallsAdded += steps?.Count ?? 0;
                     anim.Events = ChrTae.Merge(moves[source].Events, anim, lengths, groups, d.Ds3, d.Er, session, fx?.Groups, signals, unlaid, ds3Lengths, lethal,
-                        standIn: source.Item2 != AnimKey(anim.ID, section).Id);
+                        standIn: source.Item2 != AnimKey(anim.ID, section).Id, layers: layers, steps: steps);
                     changed = true;
                     merged++;
                 }
@@ -2339,10 +2370,15 @@ public static partial class ChrPort
                         file.Bytes = tae.Write();
                 }
             }
+        if (feet.Count > 0)
+            notes.Add($"footsteps: {fallsAdded} footfalls on {falls.Count} animations raise the floor's dust, as DS3's engine does at body points {string.Join(", ", feet.Select(f => f.Dummy))}"
+                      + (fallsUnread.Count > 0 ? $" ({fallsUnread.Count} animations not read: {string.Join(", ", fallsUnread.Take(5))})" : ""));
+        else if (stage > Stage.Moves)
+            notes.Add("footsteps: DS3's model has no foot points (400-409, 420-429); its steps raise no dust, in DS3 neither");
         if (repointed > 0)
             notes.Add($"section fallback: {repointed} template entries that borrowed another move's file now play DS3's move of their own ID (DS3 plays the base move for a section it has no move of)");
         notes.Add($"{replaced} DS3 animations ({failed} failed; {filled} are the nearest DS3 move in place of a template move DS3 has no match for, {kept} template animations kept; {additive} additive flinch files matched with DS3 additive clips only), {merged} moves with DS3 events"
-                  + (signals.Count > 0 ? $"; DS3 events kept that the template has no event of (231 map-script signal, 233 display mask change): {string.Join(" ", signals.OrderBy(p => p.Key).Select(p => $"{p.Key}x{p.Value}"))}" : "")
+                  + (signals.Count > 0 ? $"; DS3 events kept that the template has no event of (ChrTae.ReadAlike): {string.Join(" ", signals.OrderBy(p => p.Key).Select(p => $"{p.Key}x{p.Value}"))}" : "")
                   + (unlaid.Count > 0 ? $"; DS3 event types the template lays out differently or lacks, dropped: {string.Join(" ", unlaid.OrderByDescending(p => p.Value).ThenBy(p => p.Key).Take(8).Select(p => $"{p.Key}x{p.Value}"))}" : "")
                   + (lethal.Count > 0 ? $"; kill/disappear JumpTables of DS3 moves standing in for another move left off: {string.Join(" ", lethal.OrderBy(p => p.Key).Select(p => $"JT{p.Key}x{p.Value}"))}" : ""));
         // RULE 4: DS3's own moves that found no place (no template move of their ID, no family ChrMoves adds states
@@ -2489,7 +2525,7 @@ public static partial class ChrPort
     /// </summary>
     private static int PortParams(ParamStore er, ParamStore ds3, AttackParamPort attacks, Plan plan, IReadOnlyDictionary<int, int> npcRows,
         List<string>? notes = null, DropPort? drops = null, ChrEffects? fx = null, TemplateEffects? templateFx = null,
-        IReadOnlyDictionary<bool, long>? coop = null)
+        IReadOnlyDictionary<bool, long>? coop = null, PARAM? ds3Phantoms = null)
     {
         var npc = er.Get("NpcParam")!;
         var ds3Npc = ds3.Get("NpcParam");
@@ -2530,9 +2566,9 @@ public static partial class ChrPort
                 foreach (var field in new[] { "hp", "getSoul", "stamina", "mp" })
                     if (Cell(source, field) is { } from && Cell(row, field) is { } to)
                         Set(to, from.Value);
-            // DS3's damage taken, not the template's weaknesses (Pus of Man took the Giant Beast Skeleton's).
+            // Not the template's weaknesses (Pus of Man took the Giant Beast Skeleton's).
             if (plan.Stage == Stage.All)
-                SetDamageRates(plan.Ds3.Chr, row);
+                ClearDamageRates(row);
             // DS3's own values in every field both games' NpcParams have (CopyDs3Fields), then DS3's stats with
             // special rules (CopyDs3Stats), and the Elden Ring-only fields that only describe the template cleared.
             if (plan.Stage == Stage.All && ds3Npc?[ds3Id] is { } statSource)
@@ -2542,6 +2578,9 @@ public static partial class ChrPort
                     Interlocked.Increment(ref Ds3TeamsCopied);
                 CopyDs3Stats(statSource, row);
                 int cleared = ClearTemplateOnly(row) + ClearTemplateDummies(row) + SetNeutral(row);
+                Footfalls.SetSize(statSource, row);
+                if (ChrPhantoms.Apply(ds3Phantoms, statSource, row))
+                    Interlocked.Increment(ref PhantomRows);
                 if (coop is not null && SetCoopScaling(row, plan.Ds3.Boss, plan.Template.Boss, coop))
                     Interlocked.Increment(ref CoopScalingSet);
                 Interlocked.Add(ref Ds3FieldsCopied, fields);
@@ -2647,6 +2686,22 @@ public static partial class ChrPort
         ["material"] = "materialse1", ["materialsfx"] = "materialsfx1", ["materialweak"] = "materialseweak1",
         ["materialsfxweak"] = "materialsfxweak1", ["submaterial"] = "materialse2", ["submaterialsfx"] = "materialsfx2",
         ["submaterialweak"] = "materialseweak2", ["submaterialsfxweak"] = "materialsfxweak2",
+        // What a character takes of each kind of damage. Paramdex calls DS3's fields "regainRate", but they are its damage
+        // rates: the function that hands them to the damage formula is the same in both programs (2026-12-24, DS3 1.15.2
+        // +0x637b00, Elden Ring 2.7.2 +0x68ae70), and DS3's weaknesses are in them (Pus of Man 1.88 fire, Lothric Knight
+        // 1.33 lightning, Nameless King 0.17 lightning, Demon Prince 0.22 fire). Up to 1.0.1187 every ported
+        // enemy took all kinds alike.
+        ["regainratephysneutral"] = "neutraldamagecutrate", ["regainratephysslash"] = "slashdamagecutrate",
+        ["regainratephysblow"] = "blowdamagecutrate", ["regainratephysthrust"] = "thrustdamagecutrate",
+        ["regainratemagic"] = "magicdamagecutrate", ["regainratefire"] = "firedamagecutrate",
+        ["regainratethunder"] = "thunderdamagecutrate", ["regainratedark"] = "darkdamagecutrate",
+        // How long poise takes to come back (DS3 +0x9efa1a, Elden Ring +0x487b3d: the same function, 1 + the field).
+        ["gamesystemparamcorrection"] = "toughnessrecovercorrection",
+        // The kinds of enemy some weapons are made against: each kind a row is multiplies in the weapon's rate for it (DS3
+        // +0x8864af, Elden Ring +0x3e9dfc). DS3's four are demons, the reanimated, hollows and the Abyss's; Elden Ring's
+        // A is its voidborn, B its undead, C and D its dragons, and E and F are on none of its characters. By name DS3's
+        // hollows were voidborn and the Abyss's undead. WeaponPort.WeakRates gives DS3's weapons the same kinds.
+        ["isdemon"] = "isweaka", ["isweaksaint"] = "isweakb", ["isweaka"] = "isweakf", ["isweakb"] = "isweake",
     };
 
     /// <summary>
@@ -2654,21 +2709,27 @@ public static partial class ChrPort
     /// step sets (health and souls by stage, attacks, variant offset, effects, name, body capsule, display masks, drops),
     /// ones that number something differently in the two games (the team, which <see cref="CopyDs3Team"/> takes from DS3 only where Elden Ring has it; LOD, knockback
     /// and model-swap rows; DS3's resident SpEffect IDs), and ones tied to what the body still borrows from the
-    /// template (hit shapes and their damage groups, ragdoll, cloth). DS3's 0 deactivate distance would mean 0 m in
+    /// template (cloth). The movement type and the rates of the numbered and weak body parts are DS3's: both programs
+    /// switch on the same movement types (DS3 1.15.2 +0x409d70 and +0x9db592, Elden Ring 2.7.2 +0x2c1de0 and +0x46051c; Elden
+    /// Ring only adds 13), and the hit shapes are DS3's with their part numbers (<see cref="ChrHitShapes"/>; both games'
+    /// heads are part 31). DS3's 0 deactivate distance would mean 0 m in
     /// Elden Ring, whose "use the default" is -1. DS3's hitOffset is left out: Paramdex doesn't say whether it is
     /// Elden Ring's display offset (hitYOffset) or a capsule offset, and a wrong guess floats or sinks the model.
     /// </summary>
     internal static readonly string[] TemplateKeptFields =
     [
         "behaviorvariationid", "aithinkid", "nameid", "hp", "mp", "getsoul", "stamina", "humanitylotid", "gameclearspeffectid",
-        "animidoffset", "ghostmodelid", "defaultlodparamid", "knockbackparamid", "teamtype", "npctype", "movetype", "drawtype",
-        "vowtype0", "partsdamagetype", "weakpartsdamagerate", "hitheight", "hitradius", "useragdollcamhit", "disableclothrigidhit",
+        "animidoffset", "ghostmodelid", "defaultlodparamid", "knockbackparamid", "teamtype", "npctype", "drawtype",
+        "vowtype0", "hitheight", "hitradius", "useragdollcamhit", "disableclothrigidhit",
         "clothupdateoffset", "deactivatedistance", "lockcamparamid", "resisttoxic", "toxicguardresist",
-        "speffectid*", "dbgbehavior*", "normalchange*", "partsdamagerate*", "modeldispmask*", "itemlotid*",
+        "speffectid*", "dbgbehavior*", "normalchange*", "modeldispmask*", "itemlotid*",
     ];
 
     /// <summary>Rows whose DS3 team <see cref="CopyDs3Team"/> took (for the summary line).</summary>
     public static int Ds3TeamsCopied;
+
+    /// <summary>Rows with DS3's phantom colours (<see cref="ChrPhantoms"/>, for the summary line).</summary>
+    public static int PhantomRows;
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PARAM, IReadOnlySet<int>> _erTeams = new();
 
@@ -2750,8 +2811,8 @@ public static partial class ChrPort
     /// <summary>
     /// Elden Ring-only NpcParam fields that only describe the template character: when it appears (time of day,
     /// weather), an asset it carries, its spirit shader, its footprint effects and decals, its resident material
-    /// effects, its summon icon and role name, the item a Sleep hit drops, a tutorial flag its death sets, and the
-    /// weaknesses Elden Ring added (isWeakC-F). DS3 has none of these, so the ported row goes back to the field's
+    /// effects, its summon icon and role name, the item a Sleep hit drops, a tutorial flag its death sets, and its
+    /// being a dragon (isWeakC and D; see <see cref="Ds3NpcRenames"/>). DS3 has none of these, so the ported row goes back to the field's
     /// default instead of keeping the template's. Returns how many fields changed.
     /// </summary>
     internal static readonly string[] TemplateOnlyFields =
@@ -2760,7 +2821,7 @@ public static partial class ChrPort
         "autoFootEffectSfxId", "autoFootEffectDecalBaseId1", "autoFootEffectDecalBaseId2", "autoFootEffectDecalBaseId3",
         "residentMaterialExParamId00", "residentMaterialExParamId01", "residentMaterialExParamId02", "residentMaterialExParamId03",
         "residentMaterialExParamId04", "faceIconId", "roleNameId", "sleepCollectorItemLotId_enemy", "sleepCollectorItemLotId_map",
-        "chrDeadTutorialFlagId", "isWeakC", "isWeakD", "isWeakE", "isWeakF",
+        "chrDeadTutorialFlagId", "isWeakC", "isWeakD",
     ];
 
     /// <summary>
@@ -2990,28 +3051,15 @@ public static partial class ChrPort
          "magicDamageCutRate", "fireDamageCutRate", "thunderDamageCutRate", "darkDamageCutRate"];
 
     /// <summary>
-    /// Weaknesses DS3 enemies are known for that DS3's params don't carry: every DS3 NpcParam row has the same defences
-    /// (defPhys..defDark all 100) and no resident effect of the Pus of Man changes the damage it takes. Devin asked for the
-    /// Pus of Man's weakness to fire (2026-11-12 playtest).
+    /// The template's own weaknesses off a ported row (the Giant Beast Skeleton's 1.4 strike / 0.6 lightning were on the
+    /// Pus of Man): Elden Ring's per-kind damage rates all 1. DS3's own go on with its other fields
+    /// (<see cref="CopyDs3Fields"/>), its damage-changing effects (a phantom's 0.5) with its effects (ChrEffects.ApplyNpc).
     /// </summary>
-    public static readonly IReadOnlyDictionary<int, (string Field, float Rate)[]> Ds3Weaknesses =
-        new Dictionary<int, (string, float)[]> { [1090] = [("fireDamageCutRate", 1.5f)] };
-
-    /// <summary>
-    /// A ported row takes damage as DS3's character did: Elden Ring's per-kind damage rates all 1 (DS3's rows have none;
-    /// the template's were its own weaknesses, the Giant Beast Skeleton's 1.4 strike / 0.6 lightning on the Pus of Man),
-    /// then <see cref="Ds3Weaknesses"/>. DS3's own damage-changing effects (a phantom's 0.5) come on with its effects
-    /// (ChrEffects.ApplyNpc).
-    /// </summary>
-    public static void SetDamageRates(int ds3Chr, PARAM.Row row)
+    public static void ClearDamageRates(PARAM.Row row)
     {
         foreach (var field in DamageRateFields)
             if (Cell(row, field) is { Value: float } cell)
                 Set(cell, 1f);
-        if (Ds3Weaknesses.TryGetValue(ds3Chr, out var weak))
-            foreach (var (field, rate) in weak)
-                if (Cell(row, field) is { Value: float } cell)
-                    Set(cell, rate);
     }
 
     /// <summary>

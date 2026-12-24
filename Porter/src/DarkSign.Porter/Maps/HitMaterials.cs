@@ -14,8 +14,13 @@ namespace DarkSign.Porter.Maps;
 /// or slowed or rotted them. They become a row of our own (<see cref="NoFallDamage"/>).</item>
 /// <item>DS3 48 "No Fall Damage - Poison" (DS3's poison swamp effect 4001, which Elden Ring has as "Poison Swamp")
 /// becomes <see cref="NoFallDamagePoison"/>, the same with that effect on contact.</item>
-/// <item>DS3 30 "Toxic" (no effect) is Elden Ring's 30 (SpEffect 4200); it becomes 37, which both games have as a
-/// toxic floor with no effect of its own.</item>
+/// <item>DS3 30 "Toxic" is Elden Ring's 30 (SpEffect 4200); it becomes 37, DS3's other toxic floor.</item>
+/// <item>DS3 37, 38 and 39 are its toxic swamps (4012, or 4010 with a weak or strong slow). Elden Ring kept the rows and
+/// their slows and has no toxic, so those pools harmed nobody (up to PR #538): they give
+/// <see cref="ToxicFloorEffects"/> now, as weapons' and enemies' toxic does.</item>
+/// <item>DS3 46, swamp-coloured ground with no effect, is Elden Ring's "Scarlet Swamp" (scarlet rot); it becomes 36, the
+/// same harmless ground in both.</item>
+/// <item>DS3 41 (a strong slow) and 42 have no row in Elden Ring; <see cref="AddRows"/> adds them under those numbers.</item>
 /// </list>
 /// How a DS3 floor saves a fall (DS3's HitMtrlParam, read from Data0.bdt 2026-11-30): rows 47, 48 and 49 give
 /// whoever lands on them SpEffect 4080 for 0.3 s (stateInfo 266, "no fall damage"), in every NG+ cycle column too, as
@@ -24,13 +29,32 @@ namespace DarkSign.Porter.Maps;
 /// (Devin, 2026-11-30). Elden Ring has stateInfo 266 itself (its SpEffect 4080, 180 s, and 8541, 6 s), so our rows
 /// now give <see cref="NoFallDamageEffect"/>: a copy of Elden Ring's 4080 that lasts DS3's 0.3 s, so a fall after
 /// leaving the floor hurts again. (DS3 also gives 4085, stateInfo 221, which Elden Ring has no row with; left out.)
+/// Steps on every floor raise DS3's dust under DS3's characters (<see cref="Enemies.FootEffects"/>).
 /// The other rows keep their numbers: footsteps sound by the same families in both (stone, wood, soil, water depths),
-/// and the water and poison swamp depths apply the same slow effects (4100, 4101) in both.
+/// and the water and poison swamp depths apply the same slow and poison in both (Elden Ring's in spEffectId_forWet00).
 /// </summary>
 public static class HitMaterials
 {
     /// <summary>New HitMtrlParam rows (Elden Ring's end at 62).</summary>
     public const int NoFallDamage = 70, NoFallDamagePoison = 71;
+
+    /// <summary>The rows of our own above Elden Ring's, for the tables that go by hit material.</summary>
+    public static readonly int[] OwnRows = [NoFallDamage, NoFallDamagePoison];
+    public static bool IsOwn(int row) => OwnRows.Contains(row);
+
+    /// <summary>
+    /// DS3's toxic floors: the SpEffect the floor holds on whoever stands on it (DS3's 4010 and 4012) and the toxic that
+    /// gives (4011 and 4013), in the ported-SpEffect numbering. Elden Ring has no toxic; as everywhere in the port
+    /// (<see cref="SpEffectPort"/>) it is Elden Ring's poison with DS3's numbers: here a copy of its poison swamp's pair,
+    /// 4001 (every 0.1 s) giving 4002. Every DS3 enemy resists poison and toxic alike, so nobody at home in these pools is
+    /// harmed (all 1,077 NpcParam rows, resistPoison = resistToxic).
+    /// </summary>
+    public static readonly (int Floor, int Toxic, byte BuildUp)[] ToxicFloorEffects = [(700_004_010, 700_004_011, 3), (700_004_012, 700_004_013, 2)];
+
+    /// <summary>What DS3's floor toxic does (its SpEffect 4011 and 4013): 300 s of 0.1% + 13 health a second, 15 slower stamina.</summary>
+    private const float ToxicSeconds = 300, ToxicHealthRate = 0.1f;
+    private const int ToxicHealth = 13, ToxicStamina = -15, ErPoisonFloor = 4001, ErPoison = 4002;
+    private const int HarmlessSwamp = 36, SlowSwamp = 41, HarmlessGround = 42, DeepSwamp = 39, PlainGround = 40;
 
     /// <summary>Our SpEffect row the no-fall-damage floors give: ported-SpEffect numbering (700,000,000 + DS3's 4080).</summary>
     public const int NoFallDamageEffect = 700_004_080;
@@ -59,6 +83,7 @@ public static class HitMaterials
             47 or 49 => NoFallDamage,
             48 => NoFallDamagePoison,
             30 => 37,
+            46 => HarmlessSwamp,
             _ => material,
         };
         return variant + er;
@@ -72,13 +97,12 @@ public static class HitMaterials
     {
         string effectNote = AddNoFallDamageEffect(spEffect, NoFallDamageEffect, "[DS3] No Fall Damage (floor)", Ds3NoFallDamageSeconds);
         AddNoFallDamageEffect(spEffect, ScriptedDropEffect, "[DS3] No Fall Damage (fog-wall drop)", ScriptedDropSeconds);
-        hitMtrl.Rows.RemoveAll(r => r.ID is NoFallDamage or NoFallDamagePoison);
+        hitMtrl.Rows.RemoveAll(r => IsOwn(r.ID));
         var template = hitMtrl[TemplateRow] ?? throw new InvalidDataException($"HitMtrlParam has no row {TemplateRow}");
+        string toxicNote = AddToxicFloors(hitMtrl, spEffect);
         PARAM.Row Copy(int id, string name)
         {
-            var row = new PARAM.Row(id, name, hitMtrl.AppliedParamdef);
-            for (int i = 0; i < row.Cells.Count; i++)
-                row.Cells[i].Value = template.Cells[i].Value is byte[] b ? b.Clone() : template.Cells[i].Value;
+            var row = CopyRow(template, id, name, hitMtrl);
             Set(row, "disableFallDamage", 1);
             return row;
         }
@@ -92,8 +116,61 @@ public static class HitMaterials
         hitMtrl.Rows.Add(poison);
         hitMtrl.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         return $"hit materials: DS3's no-fall-damage floors (47, 49) as row {NoFallDamage}, its poison one (48) as {NoFallDamagePoison}, " +
-               $"both giving SpEffect {NoFallDamageEffect} on landing ({effectNote}); its toxic 30 as 37; " +
+               $"both giving SpEffect {NoFallDamageEffect} on landing ({effectNote}); its toxic 30 as 37, its harmless 46 as {HarmlessSwamp}; {toxicNote}; " +
                $"fog-wall drops (2004[59]) give {ScriptedDropEffect}, the same lasting {ScriptedDropSeconds} s";
+    }
+
+    /// <summary>DS3's toxic floors (37, 38, 39) with their toxic, and its floors Elden Ring has no row for (41, 42).</summary>
+    private static string AddToxicFloors(PARAM hitMtrl, PARAM spEffect)
+    {
+        if (spEffect[ErPoisonFloor] is not { } floor || spEffect[ErPoison] is not { } poison
+            || Convert.ToInt32(floor["cycleOccurrenceSpEffectId"].Value) != ErPoison || Convert.ToInt32(poison["stateInfo"].Value) != 2)
+            return $"FAIL toxic floors: Elden Ring's poison swamp is no longer SpEffect {ErPoisonFloor} giving {ErPoison} (poison); DS3's toxic floors harm nobody";
+        PARAM.Row Effect(PARAM.Row from, int id, string name)
+        {
+            spEffect.Rows.RemoveAll(r => r.ID == id);
+            var row = CopyRow(from, id, name, spEffect);
+            spEffect.Rows.Add(row);
+            return row;
+        }
+        foreach (var (id, toxic, buildUp) in ToxicFloorEffects)
+        {
+            Effect(floor, id, "[DS3] Toxic floor")["cycleOccurrenceSpEffectId"].Value = toxic;
+            var row = Effect(poison, toxic, "[DS3] Toxic (floor)");
+            row["effectEndurance"].Value = ToxicSeconds;
+            row["changeHpRate"].Value = ToxicHealthRate;
+            Set(row, "changeHpPoint", ToxicHealth);
+            Set(row, "staminaRecoverChangeSpeed", ToxicStamina);
+            Set(row, "poizonAttackPower", buildUp);
+        }
+        spEffect.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
+        var given = new List<string>();
+        foreach (var (id, effect) in new[] { (37, ToxicFloorEffects[1].Floor), (38, ToxicFloorEffects[0].Floor), (39, ToxicFloorEffects[0].Floor) })
+            if (hitMtrl[id] is { } row)
+            {
+                SetEffect(row, 1, effect);
+                given.Add(id.ToString());
+            }
+        // 41 is 39's swamp with the slow alone, 42 plain ground: DS3's rows, under numbers Elden Ring left out.
+        var added = new List<string>();
+        foreach (var (id, like) in new[] { (SlowSwamp, DeepSwamp), (HarmlessGround, PlainGround) })
+            if (hitMtrl[like] is { } ground && (hitMtrl[id] is null || hitMtrl[id]!.Name?.StartsWith("[DS3]", StringComparison.Ordinal) == true))
+            {
+                hitMtrl.Rows.RemoveAll(r => r.ID == id);
+                var row = CopyRow(ground, id, $"[DS3] floor {id}", hitMtrl);
+                SetEffect(row, 1, -1);
+                hitMtrl.Rows.Add(row);
+                added.Add(id.ToString());
+            }
+        return $"its toxic floors {string.Join(", ", given)} give toxic again (SpEffects {ToxicFloorEffects[1].Floor}, {ToxicFloorEffects[0].Floor}), rows {string.Join(", ", added)} added";
+    }
+
+    private static PARAM.Row CopyRow(PARAM.Row from, int id, string name, PARAM param)
+    {
+        var row = new PARAM.Row(id, name, param.AppliedParamdef);
+        for (int i = 0; i < row.Cells.Count; i++)
+            row.Cells[i].Value = from.Cells[i].Value is byte[] b ? b.Clone() : from.Cells[i].Value;
+        return row;
     }
 
     /// <summary>A hit-material effect slot (0 or 1), in its base column and every NG+ cycle column (ClearCount_2..8).</summary>
@@ -114,9 +191,7 @@ public static class HitMaterials
         if (Convert.ToInt32(er["stateInfo"].Value) != NoFallDamageStateInfo)
             throw new InvalidDataException($"Elden Ring's SpEffect {ErNoFallDamageEffect} is no longer stateInfo {NoFallDamageStateInfo} (no fall damage)");
         spEffect.Rows.RemoveAll(r => r.ID == id);
-        var row = new PARAM.Row(id, name, spEffect.AppliedParamdef);
-        for (int i = 0; i < row.Cells.Count; i++)
-            row.Cells[i].Value = er.Cells[i].Value is byte[] b ? b.Clone() : er.Cells[i].Value;
+        var row = CopyRow(er, id, name, spEffect);
         row["effectEndurance"].Value = seconds;
         spEffect.Rows.Add(row);
         spEffect.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));

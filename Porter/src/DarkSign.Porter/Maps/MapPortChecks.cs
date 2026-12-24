@@ -15,7 +15,9 @@ public static partial class MapPortChecks
         yield return ("map ids: parse, names and entity moves", MapIds);
         yield return ("skies: an unlit surface's strength is DS3's exposure over the port's", UnlitStrength);
         yield return ("skies: DS3's colour and power are read from its GX lists and reach every unlit Elden Ring material", UnlitLooks);
+        yield return ("skies: a cloud layer drifts at DS3's speed, and so does its fog take-off", CloudsDrift);
         yield return ("skies: a two-layer dome keeps both cloud layers, its masks and blend values on DS3's dome shader", SkyDome);
+        yield return ("skies: a dome is drawn in Elden Ring's sky phase, wide scenery sorts behind the effects before it", SkyDrawn);
         yield return ("skies: a cloud card's opacity masks keep their own texture coordinates", CloudCardMasks);
         yield return ("layout: DS3 map pieces, collisions and players become Elden Ring parts that write and read back", Layout);
         yield return ("layout: the run start is the DS3 arrival point (entity x990-x999) with entity 45000990", LayoutStart);

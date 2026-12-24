@@ -493,6 +493,7 @@ public static class EnemySelfTest
         Check("TAE merge: DS3's attack replaces the template's, wrong-size events dropped",
             merged.Count(e => e.Type == 1) == 1 && merged.First(e => e.Type == 1).StartTime == 0.7f && merged.All(e => e.Type != 2));
         Check("TAE merge: every event has a group", merged.All(e => e.Group is not null));
+        FootEffectChecks(Check);
         // A template death move's kill/disappear flags never ride on a DS3 move that doesn't die (Gundyr's stand-up
         // 20002 on c3060's death move 20002: JumpTable 12 Kill Character, 46 Disappear Character).
         var deathAnim = new TAE.Animation(20002, new TAE.Animation.AnimMiniHeader.Standard(), "a000_020002.hkx");
@@ -565,19 +566,40 @@ public static class EnemySelfTest
         Check("carrying: the first ranked template with a move set is taken over one with a single animation",
             ChrPort.CarryPick([1, 300, 900], c => c) == 1 && ChrPort.CarryPick([0, 1, 5], c => c) == 1 && ChrPort.CarryPick([0, 0], c => c) is null);
 
-        // 1.0.5xx: the High Wall's Winged Knight vanished after its attacks. #226 let DS3's 601 SetAdditiveAnim events in
-        // (other Elden Ring characters use the type at DS3's length), and Elden Ring plays the animation their last field
-        // names, which DS3 leaves 0. They never come along, even where the template's TAE has the type.
+        // DS3's additive layers (601 SetAdditiveAnim, ChrTae.AdditiveType): with the last field, Elden Ring's SpEffect to
+        // ask for, at -1 (always), and only where the character has the layer's clip.
         var additive = new byte[16];
         BitConverter.GetBytes(1f).CopyTo(additive, 4);
+        BitConverter.GetBytes(0.5f).CopyTo(additive, 8);
+        var second = (byte[])additive.Clone();
+        second[0] = 1;
         var additiveDropped = new Dictionary<int, int>();
         var additiveAnim = new TAE.Animation(3000, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003000.hkx");
-        var additiveMerged = ChrTae.Merge([new(0.1f, 0.9f, 601, 0, additive, false)], additiveAnim, new Dictionary<int, int> { [601] = 16 },
-            new Dictionary<int, TAE.EventGroup> { [601] = new(601) }, 1f, 1f, dropped: additiveDropped);
-        Check("TAE merge: DS3's SetAdditiveAnim (601) never comes along, even at Elden Ring's length with a template group",
-            additiveMerged.Count == 0 && additiveDropped.GetValueOrDefault(601) == 1);
-        Check("TAE layouts: types Elden Ring reads differently (601 additive, 193 opacity) are not admitted from other Elden Ring characters",
-            ChrTae.ReadDifferently.Contains(601) && ChrTae.ReadDifferently.Contains(64) && !ChrTae.ReadDifferently.Contains(5) && !ChrTae.ReadDifferently.Contains(1));
+        var additiveMerged = ChrTae.Merge([new(0.1f, 0.9f, 601, 0, additive, false), new(0.1f, 0.9f, 601, 0, second, false)], additiveAnim, new Dictionary<int, int>(),
+            new Dictionary<int, TAE.EventGroup>(), 1f, 1f, dropped: additiveDropped, layers: new HashSet<int> { 0 });
+        Check("TAE merge: DS3's additive layer (601) acts without a SpEffect, a layer with no clip is left alone",
+            additiveMerged.Count == 1 && additiveMerged[0] is { Group.GroupType: 601 } && additiveMerged[0].GetParameterBytes(false) is { Length: 16 } swayBytes
+            && BitConverter.ToInt32(swayBytes, 0) == 0 && BitConverter.ToSingle(swayBytes, 8) == 0.5f && BitConverter.ToInt32(swayBytes, 12) == -1 && additiveDropped.GetValueOrDefault(601) == 1
+            && ChrTae.Merge([new(0.1f, 0.9f, 601, 0, additive, false)], additiveAnim, new Dictionary<int, int> { [601] = 16 }, new Dictionary<int, TAE.EventGroup> { [601] = new(601) }, 1f, 1f).Count == 0);
+        // The types both engines read the same come along whatever the template has or the files' padding looks like.
+        var reach = new byte[32];
+        reach[0] = 1;
+        BitConverter.GetBytes(7.5f).CopyTo(reach, 4);
+        var knock = new byte[16];
+        knock[0] = 40;
+        var longHit = new byte[24];
+        longHit[0] = 3;
+        var alikeDropped = new Dictionary<int, int>();
+        var alike = ChrTae.Merge([new(0.1f, 0.9f, 760, 0, reach, false), new(0.2f, 0.9f, 226, 0, knock, false), new(0.3f, 0.9f, 1, 0, longHit, false), new(0.4f, 0.9f, 706, 0, new byte[16], false),
+                new(0.5f, 0.9f, 303, 0, new byte[16], false), new(0.5f, 0.9f, 603, 0, new byte[16], false)],
+            additiveAnim, new Dictionary<int, int> { [226] = 8, [1] = 16, [303] = 16 }, new Dictionary<int, TAE.EventGroup> { [1] = new(1), [303] = new(303) }, 1f, 1f, dropped: alikeDropped,
+            ds3Lengths: new Dictionary<int, int> { [1] = 24, [226] = 16 });
+        Check("TAE merge: a lunge that reaches its target (760), a knockback share (226) and a hit (1) come along whatever the template has or the padding looks like",
+            alike.Select(e => e.Type).SequenceEqual([760, 226, 1, 706]) && alike.All(e => e.Group is { } g && g.GroupType == e.Type) && alike[0].GetParameterBytes(false).SequenceEqual(reach)
+            && alike[1].GetParameterBytes(false)[0] == 40 && alike[2].GetParameterBytes(false) is { Length: 16 } hit && hit[0] == 3 && alike[3].GetParameterBytes(false)[4] == 0xFF);
+        Check("TAE merge: what means another thing in Elden Ring (303) or is a debug aid (603) stays out", alikeDropped.Keys.Order().SequenceEqual([303, 603]));
+        Check("TAE layouts: every type read alike is none that is read differently, converted or left out",
+            !ChrTae.ReadAlike.Keys.Any(t => ChrTae.ReadDifferently.Contains(t) || ChrTae.NeverPorted.Contains(t) || ChrTae.TemplateTypes.Contains(t) || FootEffects.IsFloorEvent(t)));
         // 1.0.5xx: Pontiff's right-hand cape stuck to his left = the template's cloth (c3570_c.hkx, its own skirt and tail
         // bones) kept in the chrbnd under DS3's model.
         Check("cloth: the template's cloth files are recognised and left out by default",
@@ -927,6 +949,7 @@ public static class EnemySelfTest
         ds3NpcRow["teamType"]!.Value = (byte)17;       // Watchdogs of Farron: a DS3 covenant team
         bool covenant = !ChrPort.CopyDs3Team(ds3NpcRow, erTemplateRow, erTeams) && Npc("teamType") is (byte)29;
         Check("NpcParam: DS3's team where Elden Ring has that team (29 Arena), the template's where it hasn't (17)", arena && covenant);
+        PhantomColours(Check);
         // The template model's lock-on dummy polys don't stay on a row that wears DS3's model (Dragonslayer Armour 240/90).
         var lockDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.TemplateDummyFields)
@@ -998,7 +1021,7 @@ public static class EnemySelfTest
             && (int)bossOnMob["multiPlayCorrectionParamId"]!.Value == 300 && (int)mobOnBoss["multiPlayCorrectionParamId"]!.Value == 100
             && (int)bossOnBoss["multiPlayCorrectionParamId"]!.Value == 310 && (int)bossOnNone["multiPlayCorrectionParamId"]!.Value == 300);
 
-        // DS3's damage taken on the template's row: the template's weaknesses go, the Pus of Man is weak to fire.
+        // DS3's damage taken on the template's row: the template's weaknesses go, DS3's own come (the Pus of Man's to fire).
         var rateDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.DamageRateFields)
             rateDef.Fields.Add(new PARAMDEF.Field(rateDef, PARAMDEF.DefType.f32, f));
@@ -1009,14 +1032,21 @@ public static class EnemySelfTest
             r["thunderDamageCutRate"]!.Value = 0.6f;
             return r;
         }
+        string[] regain = ["regainRate_PhysNeutral", "regainRate_PhysSlash", "regainRate_PhysBlow", "regainRate_PhysThrust",
+            "regainRate_Magic", "regainRate_Fire", "regainRate_Thunder", "regainRate_Dark"];
+        float[] pusOfMan = [1.15f, 1.16f, 1.13f, 1.17f, 1.17f, 1.88f, 1.04f, 0.6f];
+        var regainDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        foreach (var f in regain)
+            regainDef.Fields.Add(new PARAMDEF.Field(regainDef, PARAMDEF.DefType.f32, f));
+        var ds3Pus = new PARAM.Row(109000, "Pus of Man", regainDef);
+        for (int i = 0; i < regain.Length; i++)
+            ds3Pus[regain[i]]!.Value = pusOfMan[i];
         var pusRates = SkeletonRates(3);
-        ChrPort.SetDamageRates(1090, pusRates);
-        var hollowRates = SkeletonRates(4);
-        ChrPort.SetDamageRates(1100, hollowRates);
-        Check("damage rates: the template's weaknesses reset to 1, the Pus of Man takes 1.5x fire",
-            (float)pusRates["fireDamageCutRate"]!.Value == 1.5f && (float)pusRates["blowDamageCutRate"]!.Value == 1f
-            && (float)pusRates["thunderDamageCutRate"]!.Value == 1f
-            && ChrPort.DamageRateFields.All(f => (float)hollowRates[f]!.Value == 1f));
+        ChrPort.ClearDamageRates(pusRates);
+        bool cleanRates = ChrPort.DamageRateFields.All(f => (float)pusRates[f]!.Value == 1f);
+        ChrPort.CopyDs3Fields(ds3Pus, pusRates);
+        Check("damage rates: the template's weaknesses reset to 1, then DS3's own for all eight kinds (the Pus of Man takes 1.88x fire, 0.6x dark)",
+            cleanRates && ChrPort.DamageRateFields.Select(f => (float)pusRates[f]!.Value).SequenceEqual(pusOfMan));
         var sp3Def = new PARAMDEF { ParamType = "SP_EFFECT_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.DamageRateFields)
             sp3Def.Fields.Add(new PARAMDEF.Field(sp3Def, PARAMDEF.DefType.f32, f) { Default = 1f });
@@ -1285,16 +1315,133 @@ public static class EnemySelfTest
         ThrowRows.SelfTest(Check);
         AiSelfTest.Run(Check);
         ChrVariantsSelfTest.Run(Check);
+        FootfallsSelfTest.Run(Check);
         ChrFlowSelfTest.Run(Check);
         ChrLayersSelfTest.Run(Check);
         ChrFurSelfTest.Run(Check);
         ChrGhostSelfTest.Run(Check);
         ChrCrystalSelfTest.Run(Check);
+        ChrMailSelfTest.Run(Check);
+        ChrVeilSelfTest.Run(Check);
         ChrGraphTrimSelfTest.Run(Check);
         EventChains.SelfTest(Check);
         ScriptRulesSelfTest.Run(Check);
 
         Console.WriteLine(failures == 0 ? "enemy-selftest: all checks passed" : $"enemy-selftest: {failures} check(s) FAILED");
         return failures == 0 ? 0 : 1;
+    }
+
+    /// <summary>DS3's steps, landings and blows on the floor (<see cref="FootEffects"/>).</summary>
+    private static void FootEffectChecks(Action<string, bool> check)
+    {
+        static byte[] Floor(int number, int point, params byte[] flags) => [.. BitConverter.GetBytes(number), .. BitConverter.GetBytes(point), .. BitConverter.GetBytes(-1), .. flags];
+        static byte[] Old(int number, short point) => [.. BitConverter.GetBytes(number), .. BitConverter.GetBytes(point), .. new byte[10]];
+        var steps = new TAE.EventGroup(FootEffects.EventType);
+        var anim = new TAE.Animation(3000, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003000.hkx");
+        anim.EventGroups.Add(steps);
+        anim.Events.Add(new TAE.Event(0.2f, 0.3f, 792, 0, Floor(12, 420, 1, 0, 1, 0), false) { Group = steps });
+        anim.Events.Add(new TAE.Event(0.2f, 0.3f, 112, 0, Old(0, 400), false) { Group = steps });
+        anim.Events.Add(new TAE.Event(0.2f, 0.3f, 139, 0, new byte[16], false) { Group = steps });
+        var dropped = new Dictionary<int, int>();
+        var merged = ChrTae.Merge([new(0.7f, 0.8f, 792, 0, Floor(4, 401, 0, 1, 1, 0), false), new(1.1f, 1.2f, 112, 0, Old(21, 420), false),
+                new(1.5f, 1.6f, 112, 0, Old(110000, 3), false)], anim, new Dictionary<int, int> { [792] = 16 }, new Dictionary<int, TAE.EventGroup>(), 2f, 2f, dropped: dropped);
+        check("floor effects: the template's steps leave DS3's move, DS3's own come at their times and feet, its older event as Elden Ring's 792; a number DS3 shows nothing for is left out",
+            merged.Count == 2 && merged.All(e => e.Type == 792 && e.Group == steps) && merged[0].StartTime == 0.7f && merged[1].StartTime == 1.1f && dropped.GetValueOrDefault(112) == 1
+            && merged[0].GetParameterBytes(false).AsSpan().SequenceEqual(Floor(FootEffects.Column(4)!.Value, 401, 0, 1, 1, 0))
+            && merged[1].GetParameterBytes(false).AsSpan().SequenceEqual(Floor(FootEffects.Column(21)!.Value, 420, 1, 0, 1, 0)));
+        var columns = Enumerable.Range(1, 144).Select(n => FootEffects.Column(n)!.Value).ToList();
+        check("floor effects: every DS3 number has a column of its own that Elden Ring's table leaves free, inside its 200",
+            columns.Distinct().Count() == 144 && columns.All(c => c < 200) && columns.All(c => c is not (< 15 or >= 20 and < 25 or >= 30 and < 35 or >= 100 and < 105 or >= 110 and < 125 or >= 130 and < 135 or >= 140 and < 145))
+            && FootEffects.Column(0) is null && FootEffects.Column(145) is null && FootEffects.Column(110000) is null);
+
+        PARAM Table(string prefix, params (int Floor, (int Column, uint Effect)[] Cells)[] rows)
+        {
+            var def = new PARAMDEF { ParamType = "FOOT_SFX_PARAM_ST", DataVersion = 1, FormatVersion = 203, Unicode = true, Fields = [] };
+            for (int i = 0; i < 200; i++)
+                def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u32, prefix + i.ToString("00")));
+            var param = new PARAM { ParamType = def.ParamType, Rows = [] };
+            param.ApplyParamdef(def);
+            foreach (var (floor, cells) in rows)
+            {
+                var row = new PARAM.Row(floor, "", def);
+                foreach (var (column, effect) in cells)
+                    row.Cells[column].Value = effect;
+                param.Rows.Add(row);
+            }
+            return param;
+        }
+        // Stone (2) has the cobblestone's dust in Elden Ring, sand (3) no slide, 45 and 46 Elden Ring's own floors.
+        var er = Table("sfxId_", (2, [(1, 101001), (21, 102021), (31, 102031)]), (3, [(1, 103001), (21, 103021)]), (4, [(1, 102001)]),
+            (36, [(1, 123001)]), (46, [(1, 146001)]), (47, [(1, 147001)]));
+        var ds3 = Table("FootSfxId", (2, [(1, 102001), (31, 102031)]), (3, [(1, 103001), (31, 103031)]), (46, [(1, 146001)]), (47, [(1, 103001)]), (48, [(1, 123001)]));
+        string line = FootEffects.AddColumns(er, ds3);
+        FootEffects.AddColumns(er, ds3); // a second build
+        uint Cell(int floor, int column) => Convert.ToUInt32(er[floor]!.Cells[column].Value);
+        uint Ported(int floor, int number) => Cell(floor, FootEffects.Column(number)!.Value);
+        check("floor effects: each floor shows DS3's effect for DS3's number where Elden Ring has it, the nearest one there for one it lacks, and Elden Ring's own columns stay (" + line + ")",
+            Ported(2, 1) == 102001 && Ported(2, 31) == 102031 && Ported(2, 21) == 0 && Ported(3, 1) == 103001 && Ported(3, 31) == 103021 && Ported(4, 1) == 102001
+            && Cell(2, 1) == 101001 && Cell(2, 21) == 102021 && Cell(3, 31) == 0);
+        check("floor effects: the floors of our own (no fall damage) have rows, for the player's steps too; Elden Ring's scarlet swamp keeps its look, and DS3's 146 is not it",
+            er.Rows.Count == 8 && Cell(70, 1) == 103001 && Ported(70, 1) == 103001 && Cell(71, 1) == 123001 && Ported(46, 1) == 146001 && Ported(47, 1) == 147001 && Ported(36, 1) == 123001);
+    }
+
+    /// <summary>DS3's PhantomParam rows in Elden Ring's fields, and the rows characters are put on (<see cref="ChrPhantoms"/>).</summary>
+    private static void PhantomColours(Action<string, bool> check)
+    {
+        var ds3Def = new PARAMDEF { ParamType = "PHANTOM_PARAM_ST", Fields = [] };
+        var erDef = new PARAMDEF { ParamType = "PHANTOM_PARAM_ST", Fields = [] };
+        var names = new[] { "edgeColor", "frontColor", "diffMulColor", "specMulColor", "lightColor" };
+        for (int i = 1; i <= 5; i++)
+        {
+            ds3Def.Fields.Add(new PARAMDEF.Field(ds3Def, PARAMDEF.DefType.f32, $"Alpha{i}"));
+            erDef.Fields.Add(new PARAMDEF.Field(erDef, PARAMDEF.DefType.f32, names[i - 1] + "A"));
+            foreach (var c in "RGB")
+            {
+                ds3Def.Fields.Add(new PARAMDEF.Field(ds3Def, PARAMDEF.DefType.u8, $"{c}{i}"));
+                erDef.Fields.Add(new PARAMDEF.Field(erDef, PARAMDEF.DefType.u8, names[i - 1] + c));
+            }
+        }
+        foreach (var f in new[] { "GhostAlpha1", "GhostAlpha2" })
+            ds3Def.Fields.Add(new PARAMDEF.Field(ds3Def, PARAMDEF.DefType.f32, f));
+        ds3Def.Fields.Add(new PARAMDEF.Field(ds3Def, PARAMDEF.DefType.u8, "GhostType"));
+        foreach (var f in new[] { "alpha", "blendRate", "edgePower", "glowScale" })
+            erDef.Fields.Add(new PARAMDEF.Field(erDef, PARAMDEF.DefType.f32, f));
+        erDef.Fields.Add(new PARAMDEF.Field(erDef, PARAMDEF.DefType.u8, "blendType"));
+        var ds3 = new PARAM { ParamType = ds3Def.ParamType, Rows = [] };
+        ds3.ApplyParamdef(ds3Def);
+        // Pontiff's clone: DS3 row 33, "Purple/Grey (Ghost)".
+        var clone = new PARAM.Row(33, "ghost", ds3Def);
+        foreach (var (f, v) in new (string, object)[] { ("Alpha1", 1f), ("Alpha2", 0f), ("Alpha3", 0.1f), ("Alpha4", 0.2f), ("R1", (byte)190), ("G1", (byte)170),
+                     ("B1", (byte)255), ("R3", (byte)255), ("GhostAlpha1", 0.7f), ("GhostAlpha2", 1f), ("GhostType", (byte)1) })
+            clone[f]!.Value = v;
+        ds3.Rows.Add(clone);
+        var er = new PARAM { ParamType = erDef.ParamType, Rows = [] };
+        er.ApplyParamdef(erDef);
+        var own = new PARAM.Row(1, "", erDef);
+        own["edgePower"]!.Value = 5f;
+        own["glowScale"]!.Value = 3f;
+        er.Rows.Add(own);
+        bool added = ChrPhantoms.Write(er, ds3) == 1 && ChrPhantoms.Write(er, ds3) == 0;
+        var row = er[ChrPhantoms.RowBase + 33];
+        object? V(string f) => row?[f]?.Value;
+        check("phantom colours: DS3's edge, tint and shine in Elden Ring's fields, the added light at the glow scale, its see-through share, a plain rim",
+            added && V("edgeColorR") is (byte)190 && V("edgeColorG") is (byte)170 && V("edgeColorB") is (byte)255 && V("diffMulColorR") is (byte)255
+            && V("edgeColorA") is float edge && Math.Abs(edge - Maps.MapUnlitLight.Scale(null)) < 1e-6f && V("diffMulColorA") is 0.1f && V("specMulColorA") is 0.2f
+            && V("alpha") is 0.7f && V("blendRate") is 1f && V("blendType") is (byte)0 && V("edgePower") is 1f && V("glowScale") is 0f);
+        var ds3Npc = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        ds3Npc.Fields.Add(new PARAMDEF.Field(ds3Npc, PARAMDEF.DefType.s32, "PhantomParamId"));
+        var erNpc = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        erNpc.Fields.Add(new PARAMDEF.Field(erNpc, PARAMDEF.DefType.s32, "phantomShaderId"));
+        var results = new List<(bool Any, int Id)>();
+        foreach (int id in new[] { 33, 60, -1 })
+        {
+            var from = new PARAM.Row(1, "", ds3Npc);
+            from["PhantomParamId"]!.Value = id;
+            var to = new PARAM.Row(1, "", erNpc);
+            to["phantomShaderId"]!.Value = 202;
+            results.Add((ChrPhantoms.Apply(ds3, from, to), (int)to["phantomShaderId"]!.Value));
+        }
+        check("phantom colours: a character on DS3's row 33 draws with it; one on a row DS3 doesn't have, or none, is no phantom",
+            results.SequenceEqual([(true, ChrPhantoms.RowBase + 33), (false, -1), (false, -1)]));
     }
 }

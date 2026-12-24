@@ -379,6 +379,9 @@ public static class MapPorter
                 var regulation = ActionButtons.LoadRegulation(ctx);
                 var spEffect = regulation.Get("SpEffectParam") ?? throw new InvalidDataException("Elden Ring has no SpEffectParam");
                 var line = HitMaterials.AddRows(regulation.Get("HitMtrlParam") ?? throw new InvalidDataException("Elden Ring has no HitMtrlParam"), spEffect);
+                // What steps, landings and blows throw up from each floor, for DS3's characters (Enemies/FootEffects).
+                line += "; " + (regulation.Get("FootSfxParam") is { } footEffects && ctx.LoadParams(PorterGame.DarkSouls3).Get("FootSfxParam") is { } ds3FootEffects
+                    ? DarkSign.Porter.Enemies.FootEffects.AddColumns(footEffects, ds3FootEffects) : "FAIL floor effects: a game has no FootSfxParam; DS3's characters raise no dust");
                 // Wave survival's difficulty SpEffects (WaveRosters), worn by the co-op waves' characters.
                 line += "; " + WaveRosters.AddDifficultyEffects(spEffect);
                 regulation.Save(ctx.ModPath("regulation.bin"));
@@ -1271,7 +1274,8 @@ public static class MapPorter
                     models.ModelMeshes.TryGetValue(ModelNumber(model), out var meshes) && meshes.Any(m => m.Vertices > 0)
                         ? Vector3.Distance(meshes.Where(m => m.Vertices > 0).Select(m => m.Min).Aggregate(Vector3.Min),
                             meshes.Where(m => m.Vertices > 0).Select(m => m.Max).Aggregate(Vector3.Max)) / 2
-                        : null));
+                        : null,
+                    (model, radius) => models.ModelMeshes.TryGetValue(ModelNumber(model), out var meshes) && MapSkyDraw.IsDome(meshes, radius)));
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -1310,6 +1314,7 @@ public static class MapPorter
             report.AppendLine("  " + models.Skies.Summary);
             report.AppendLine("  " + models.SkyFades.Summary);
             report.AppendLine("  " + models.Unlit.Summary(models.UnlitScale));
+            report.AppendLine("  " + models.Drift.Summary);
             report.AppendLine("  " + models.FarFogs.Summary);
             report.AppendLine("  " + models.UnlitBlends.Summary);
             report.AppendLine("  " + models.HalfNormalStats.Summary);
@@ -1858,8 +1863,16 @@ public static class MapPorter
         catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"people: DS3's weapons unreadable ({ex.Message}); hostile humans' stand-ins are picked without regard to weapons"); }
         _quiet = QuietStandIns.Create(erNpc);
         if (_quiet is not null)
+        {
             try { _quiet.Ds3Think = ctx.LoadParams(PorterGame.DarkSouls3).Get("NpcThinkParam"); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"people: DS3 NpcThinkParam unavailable ({ex.Message}); DS3's people keep their stand-in's senses"); }
+            try
+            {
+                var ds3Params = ctx.LoadParams(PorterGame.DarkSouls3);
+                (_quiet.Ds3Npc, _quiet.Ds3Phantoms) = (ds3Params.Get("NpcParam"), ds3Params.Get(DarkSign.Porter.Enemies.ChrPhantoms.ParamName));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"people: DS3 phantom colours unavailable ({ex.Message}); DS3's phantoms draw as ordinary people"); }
+        }
         notes.Add(_quiet is not null ? $"stand-in battle music: stand-ins whose Elden Ring row has a threat level other than {_quiet.QuietLevel} get a quiet copy of it"
             : "stand-in battle music: Elden Ring's NpcParam threat levels unreadable; stand-ins keep their own (Elden Ring battle music possible)");
         _armour = null;

@@ -5,7 +5,7 @@ namespace DarkSign.Porter.Maps;
 
 /// <summary>
 /// Offline checks for DS3's sky pieces: their colour and strength (<see cref="MapUnlitLight"/>), the two-layer domes
-/// (<see cref="MapSkyDomes"/>) and the cloud cards (<see cref="MapSkyFades"/>).
+/// (<see cref="MapSkyDomes"/>), the cloud cards (<see cref="MapSkyFades"/>) and when they are drawn (<see cref="MapSkyDraw"/>).
 /// </summary>
 public static partial class MapPortChecks
 {
@@ -13,6 +13,53 @@ public static partial class MapPortChecks
 
     private static byte[] Gx14(float r, float g, float b, float power) =>
         new[] { r, g, b, power, 0f, 0f, 0f }.SelectMany(BitConverter.GetBytes).ToArray();
+
+    private static void SkyDrawn()
+    {
+        static MapModelPort.MeshInfo Mesh(string kind) => new("m", kind, 4, new Vector3(1), "");
+        List<MapModelPort.MeshInfo> dome = [Mesh("nolight"), Mesh("nolight-blend"), Mesh("nolight-add"), Mesh("none")];
+        Expect(MapSkyDraw.IsDome(dome, 13239), "Lothric's sky: a picture, cloud layers, the sun's glow and a mesh the port leaves out");
+        Expect(!MapSkyDraw.IsDome(dome, 900) && !MapSkyDraw.IsDome([.. dome, Mesh("opaque")], 13239) && !MapSkyDraw.IsDome([Mesh("nolight-blend")], 13239)
+               && !MapSkyDraw.IsDome([Mesh("none")], 13239), "not a painted card, lit land with haze on it, a cloud sea or an empty model");
+
+        // Every radius lies in front of its own row's depth, and the Kiln's two domes a kilometre apart don't tie.
+        Expect(new[] { 4096f, 7545, 10024, 11036, 14574, 23999 }.All(r => MapSkyDraw.IsOurs(MapSkyDraw.RowFor(r)) && MapSkyDraw.Depth(MapSkyDraw.RowFor(r) - MapSkyDraw.FirstRow) >= r)
+               && MapSkyDraw.IsOurs(MapSkyDraw.RowFor(99999)) && MapSkyDraw.RowFor(10024) < MapSkyDraw.RowFor(11036), "a row a kilometre");
+        Expect(MapDrawParams.TextureBySize.All(b => b.Behind == 0 ? b.Radius <= 64 : b.Behind >= MathF.Min(b.Radius, 32768))
+               && ObjectPort.DrawBySize.All(b => b.Behind == 0 ? b.Size <= 64 : b.Behind >= MathF.Min(b.Size, 32768)), "wide scenery sorts by its far side");
+        Expect(!MapDrawParams.IsOurs(MapSkyDraw.FirstRow + MapSkyDraw.Rows - 1) && !MapDrawParams.IsPieceRow(MapSkyDraw.FirstRow)
+               && ObjectPort.FirstDrawRow + ObjectPort.DrawBySize.Length <= MapDrawParams.LodRow && MapDrawParams.FirstRow + MapDrawParams.TextureBySize.Length <= ObjectPort.FirstDrawRow,
+            "the rows of skies, pieces, objects and LOD twins are apart");
+
+        var def = new PARAMDEF { ParamType = "PARTS_DRAW_PARAM_ST", DataVersion = 1 };
+        foreach (var (type, name) in new[] { (PARAMDEF.DefType.f32, "drawDist"), (PARAMDEF.DefType.f32, "zSortOffsetForNoFarClipDraw"), (PARAMDEF.DefType.s8, "isShadowDst"),
+                     (PARAMDEF.DefType.s8, "isDirLightShadowSrc"), (PARAMDEF.DefType.s8, "isPointLightShadowSrc") })
+            def.Fields.Add(new PARAMDEF.Field(def, type, name));
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, "isSkydomeDrawPhase") { BitSize = 1 });
+        var template = new PARAM.Row(MapDrawParams.TemplateRow, "", def);
+        foreach (var flag in new[] { "isShadowDst", "isDirLightShadowSrc", "isPointLightShadowSrc" })
+            template[flag].Value = (sbyte)1;
+        var param = new PARAM { ParamType = def.ParamType, Rows = [template] };
+        MapDrawParams.AddRow(param);
+        MapDrawParams.AddRow(param);
+        int Phase(int id) => Convert.ToInt32(param[id]!["isSkydomeDrawPhase"].Value);
+        float Sort(int id) => (float)param[id]!["zSortOffsetForNoFarClipDraw"].Value;
+        var skies = Enumerable.Range(MapSkyDraw.FirstRow, MapSkyDraw.Rows).ToList();
+        Expect(skies.All(id => param.Rows.Count(r => r.ID == id) == 1 && Phase(id) == 1 && Sort(id) == MapSkyDraw.Depth(id - MapSkyDraw.FirstRow) && (float)param[id]!["drawDist"].Value > 9000f
+                   && new[] { "isShadowDst", "isDirLightShadowSrc", "isPointLightShadowSrc" }.All(f => (sbyte)param[id]![f].Value == 0)),
+            "the skies' rows, once each: in the sky phase, sorted by radius, without shadows");
+        Expect(Enumerable.Range(0, MapDrawParams.TextureBySize.Length).All(i => new[] { 0, (int)MapDrawParams.LodOffset }.All(twin =>
+                   Phase(MapDrawParams.FirstRow + twin + i) == 0 && Sort(MapDrawParams.FirstRow + twin + i) == MapDrawParams.TextureBySize[i].Behind)),
+            "the pieces' rows and their LOD twins stay in the ordinary phase, sorted by their far side");
+
+        // On a map: its dome takes the sky's row, its cloud sea and its floor the pieces'.
+        var msb = new MSBE();
+        foreach (var name in new[] { "m009000", "m900300", "m000010" })
+            msb.Parts.MapPieces.Add(new MSBE.Part.MapPiece { Name = name + "_9000", ModelName = name, PartsDrawParamID = MapDrawParams.FirstRow });
+        var line = MapDrawParams.PointBySize(msb, m => m switch { "m009000" => 13728f, "m900300" => 10972f, _ => 10f }, (m, radius) => m == "m009000" && radius == 13728f);
+        Expect(msb.Parts.MapPieces.Select(p => p.PartsDrawParamID).SequenceEqual(new[] { MapSkyDraw.RowFor(13728), MapDrawParams.RowFor(10972), MapDrawParams.FirstRow })
+               && line.Contains("m009000_9000 (13.7 km") && line.Contains("1 wide piece"), line);
+    }
 
     private static void UnlitStrength()
     {
@@ -81,6 +128,38 @@ public static partial class MapPortChecks
                 Expect(inModel.SequenceEqual([1f, 3f]), $"the model's own GX14 agrees: {string.Join(", ", inModel)}");
             }
         }
+    }
+
+    private static byte[] Gx20(float u, float v) => new[] { u, v, 0f }.SelectMany(BitConverter.GetBytes).ToArray();
+
+    private static void CloudsDrift()
+    {
+        List<FLVER2.GXList> lists = [[new FLVER2.GXItem("GX20", 100, Gx20(0.006f, -2.3283064e-10f))], [new FLVER2.GXItem("GX20", 100, Gx20(float.NaN, 1))], [new FLVER2.GXItem("GXMD", 162, new byte[4])]];
+        Vector2 Of(int gx) => MapTextureDrift.Of(lists, new FLVER2.Material("m", "", 0) { GXIndex = gx });
+        Expect(Of(0) == new Vector2(0.006f, 0) && Of(1) == Vector2.Zero && Of(2) == Vector2.Zero && Of(-1) == Vector2.Zero, $"DS3's speed without its rounding leftover, none from a misread: {Of(0)} {Of(1)}");
+        Expect(MapTextureDrift.CardDrifts([new(100, 2, [0, -0.16f])]) && !MapTextureDrift.CardDrifts([new(95, 2, [0, 0]), new(90, 2, [1, 1])]), "a cloud card drifts by any of its three textures");
+
+        // A dome of one picture that drifts, and two bands of one cloud texture over it at speeds of their own.
+        var (port, hostBnd) = VisualPort(legacy: true);
+        port.FarFog = new Dictionary<string, MapFarFog.Piece> { ["000100"] = FarPiece(DomeFog, IrithyllMapFog, 8000) };
+        var ds3 = SyntheticFlver(0x20014, @"N:\FDP\data\Material\mtd\map\M[A]_NoLight.mtd", ("g_DiffuseTexture", @"N:\x\m30_00_sky_04_a.tif"));
+        ds3.GXLists[0].Add(new FLVER2.GXItem("GX20", 100, Gx20(0.0008f, 0)));
+        ds3.BufferLayouts[0].Insert(1, new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.VertexColor));
+        foreach (var v in ds3.Meshes[0].Vertices)
+            v.Colors.Add(new FLVER.VertexColor(0.4f, 1f, 1f, 1f));
+        foreach (var speed in new[] { new Vector2(0.015f, 0), new Vector2(0, -0.35f) })
+        {
+            ds3.Materials.Add(new FLVER2.Material("band", @"N:\FDP\data\Material\mtd\map\M[A]_al_NoLight.mtd", 0) { GXIndex = ds3.GXLists.Count });
+            ds3.Materials[^1].Textures.Add(new FLVER2.Texture("g_DiffuseTexture", @"N:\x\m30_00_sky_02_a.tif", Vector2.One, 0, 0, 0, 0, 0));
+            ds3.GXLists.Add([new FLVER2.GXItem("GX14", 101, Gx14(1, 1, 1, 2)), new FLVER2.GXItem("GX20", 100, Gx20(speed.X, speed.Y))]);
+            var band = FLVER2.Read(ds3.Write()).Meshes[0];
+            band.MaterialIndex = ds3.Materials.Count - 1;
+            ds3.Meshes.Add(band);
+        }
+        var flver = ConvertOne(port, hostBnd, FLVER2.Read(ds3.Write()));
+        var speeds = string.Join(" ", flver.Meshes.Select(m => MapTextureDrift.Of(flver.GXLists, flver.Materials[m.MaterialIndex])).Select(d => FormattableString.Invariant($"{d.X},{d.Y}")));
+        Expect(speeds == "0,0 0.015,0 0,-0.35 0,0 0,0 0.015,0 0,-0.35", $"the bands and their take-offs drift, the dome, its fog and its take-off don't: {speeds}");
+        Expect(port.Drift.Still.SequenceEqual([new("nolight", 1)]) && port.Drift.Summary.Contains("1 that DS3 moves stand still (nolight 1)"), $"counted: {port.Drift.Summary}");
     }
 
     // A DS3 dome (m30_00_00_00_009000's kind): two cloud pictures, a mask and an edge, each at a tiling of its own.

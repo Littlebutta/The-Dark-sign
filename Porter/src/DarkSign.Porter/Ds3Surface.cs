@@ -74,7 +74,7 @@ public static class Ds3Surface
     }
 
     /// <summary>The base colour closest to giving both the diffuse and the reflected light at metal share m.</summary>
-    private static Vector3 Colour(Vector3 scattered, Vector3 reflectance, float m)
+    internal static Vector3 Colour(Vector3 scattered, Vector3 reflectance, float m)
     {
         if (m <= 0f)
             return scattered;

@@ -121,9 +121,10 @@ public static partial class ChrGraphClips
     /// Move IDs both games' graphs have but use for different things, so DS3's move is no candidate for Elden Ring's state
     /// (every CustomManualSelectorGenerator of DS3's c1100 c9997 graph compared with Elden Ring's by name, 2026-12-24: 357
     /// of the 376 shared IDs carry the same name): 8030-8035 are DS3's smallest flinches by direction and Elden Ring's
-    /// small flinch from the front by height, 40000-40004 DS3's animation test and Elden Ring's additive layers.
+    /// small flinch from the front by height, 40005-40099 are DS3's animation test. 40000-40004 are the additive layers in both
+    /// (<see cref="ChrTae.AdditiveType"/>).
     /// </summary>
-    public static bool MeansAnotherMove(int id) => id is (>= 8030 and <= 8035) or (>= 40000 and <= 40099);
+    public static bool MeansAnotherMove(int id) => id is >= 8030 and <= 8035 || (id is >= 40000 and <= 40099 && !ChrTae.IsAdditiveLayer(id));
 
     /// <summary>
     /// For a character whose graph is trimmed again from the full one (<see cref="ChrGraphTrim"/>): each base-section move

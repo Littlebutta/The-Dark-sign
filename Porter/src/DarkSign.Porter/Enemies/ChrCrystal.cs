@@ -76,12 +76,20 @@ public static class ChrCrystal
     /// </summary>
     public static void Vertices(FLVER2 flver, IEnumerable<FLVER2.Mesh> meshes)
     {
+        var crystals = meshes.ToList();
+        foreach (var vertex in crystals.SelectMany(mesh => mesh.Vertices))
+            Facets(vertex);
+        White(flver, crystals);
+    }
+
+    /// <summary>The vertices Elden Ring's crystal shader reads, without a change to the normals.</summary>
+    internal static void White(FLVER2 flver, IEnumerable<FLVER2.Mesh> meshes)
+    {
         int layout = -1;
         foreach (var mesh in meshes)
         {
             foreach (var vertex in mesh.Vertices)
             {
-                Facets(vertex);
                 vertex.Colors.Clear();
                 vertex.Colors.AddRange([new FLVER.VertexColor(1f, 1f, 1f, 1f), new FLVER.VertexColor(1f, 1f, 0f, 0f)]);
                 while (vertex.UVs.Count < 2)

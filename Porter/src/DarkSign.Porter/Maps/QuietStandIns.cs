@@ -43,6 +43,10 @@ public sealed class QuietStandIns
     /// <summary>DS3's NpcThinkParam, for the people's think copies (null: they keep the stand-in's think row).</summary>
     public PARAM? Ds3Think { get; set; }
 
+    /// <summary>DS3's NpcParam and PhantomParam, for the people's phantom colours (<see cref="Enemies.ChrPhantoms"/>; null: none).</summary>
+    public PARAM? Ds3Npc { get; set; }
+    public PARAM? Ds3Phantoms { get; set; }
+
     /// <summary>
     /// DS3 think row -> DS3's battle goal and logic as the enemy port ported them (<see cref="EnemyPort.ChrMap.PersonGoals"/>),
     /// which the people's think copies take instead of their stand-in's (null or no entry: the stand-in's stay).
@@ -128,6 +132,10 @@ public sealed class QuietStandIns
     public string WriteParams(ParamStore regulation)
     {
         var line = Write(regulation.Get("NpcParam") ?? throw new InvalidDataException("no NpcParam"));
+        if (_people.Count > 0 && Ds3Phantoms is not null && regulation.Get(Enemies.ChrPhantoms.ParamName) is { } phantoms)
+            Enemies.ChrPhantoms.Write(phantoms, Ds3Phantoms);
+        else
+            Ds3Phantoms = null;
         if (_people.Count > 0 || _thinks.Count > 0)
             line += Environment.NewLine + "  " + WritePeople(regulation.Get("NpcParam")!, regulation.Get("NpcThinkParam"));
         return line;
@@ -136,7 +144,7 @@ public sealed class QuietStandIns
     /// <summary>Adds the people copies (DS3's team, DS3's senses) to the mod's NpcParam and NpcThinkParam.</summary>
     public string WritePeople(PARAM npc, PARAM? think)
     {
-        int rows = 0, thinks = 0, goals = 0;
+        int rows = 0, thinks = 0, goals = 0, coloured = 0;
         var teams = new SortedDictionary<string, int>();
         foreach (var (to, (from, team)) in _people.OrderBy(p => p.Key))
         {
@@ -149,6 +157,9 @@ public sealed class QuietStandIns
                     throw new InvalidDataException("NpcParam has no teamType");
                 if (row.Cells.FirstOrDefault(c => c.Def.InternalName.Equals("threatLv", StringComparison.OrdinalIgnoreCase)) is { Value: not null and not byte[] } threat)
                     threat.Value = Convert.ChangeType(_quiet, threat.Value.GetType());
+                // DS3's phantom colours or none, not the stand-in's (PersonRowBase and PersonStep leave DS3's row ID below).
+                if (Enemies.ChrPhantoms.Apply(Ds3Phantoms, Ds3Npc?[to % PersonStep], row))
+                    coloured++;
                 row.Name = $"[DS3 person] {source.Name}";
                 npc.Rows.Add(row);
                 rows++;
@@ -180,6 +191,7 @@ public sealed class QuietStandIns
         else if (_thinks.Count > 0)
             throw new InvalidDataException("the mod's regulation has no NpcThinkParam");
         return $"people: {rows} NpcParam copies on DS3's teams (Elden Ring team -> DS3 team: {string.Join(", ", teams.Select(t => $"{t.Key} x{t.Value}"))}), "
+               + $"{coloured} with DS3's phantom colours, "
                + $"{thinks} think copies with DS3's senses, {goals} on DS3's goal scripts";
     }
 

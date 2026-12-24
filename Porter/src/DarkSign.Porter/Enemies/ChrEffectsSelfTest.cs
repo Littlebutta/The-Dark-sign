@@ -274,6 +274,29 @@ public static class ChrEffectsSelfTest
         Check("template effects: the template's area scaling and stagger rules set what DS3's effects set; a bare marker and a counter don't",
             SpEffectPort.SetsDs3Value(erMech[7140]!) && SpEffectPort.SetsDs3Value(erMech[5360]!) && !SpEffectPort.SetsDs3Value(erMech[5400]!) && !SpEffectPort.SetsDs3Value(erMech[16000]!));
 
+        // The streaks behind a blade: DS3's effects between DS3's dummy polys, nothing of the template's left.
+        var ds3Attack = Param([.. Enumerable.Range(0, 8).SelectMany(n => new[] { n == 1 ? "Hit1_VfxId1" : $"Hit{n}_VfxId", $"Hit{n}_DummyPolyId0", $"Hit{n}_DummyPolyId1" }).Select(f => (f, S32))]);
+        var erAttack = Param([.. Enumerable.Range(0, 8).SelectMany(n => new[] { $"traceSfxId{n}", $"traceDmyIdHead{n}", $"traceDmyIdTail{n}" }).Select(f => (f, S32))]);
+        (string, object)[] noTrails = [.. ds3Attack.AppliedParamdef.Fields.Select(f => (f.InternalName, (object)-1))];
+        Add(ds3Attack, 1, "Dancer: fire sword, and one that isn't converted", [.. noTrails, ("Hit0_VfxId", 652705), ("Hit0_DummyPolyId0", 300), ("Hit0_DummyPolyId1", 301),
+            ("Hit1_VfxId1", 662020), ("Hit1_DummyPolyId0", 310), ("Hit1_DummyPolyId1", 311)]);
+        Add(ds3Attack, 2, "a kick: no trail, written as 0");
+        Add(ds3Attack, 3, "a plain sword", [.. noTrails, ("Hit0_VfxId", 401000), ("Hit0_DummyPolyId0", 320), ("Hit0_DummyPolyId1", 321)]);
+        for (int i = 1; i < 4; i++)
+            Add(erAttack, i, "the template's", ("traceSfxId0", 600031), ("traceDmyIdHead0", 100), ("traceDmyIdTail0", 101), ("traceSfxId2", 401000), ("traceDmyIdHead2", 7), ("traceDmyIdTail2", 8));
+        var trailEffects = new FxrPort.Result();
+        trailEffects.Effects[652705] = 800_652_705;
+        trailEffects.Effects[401000] = 800_401_000;
+        var trailsLeftOut = new SortedSet<int>();
+        string Trail(int id, FxrPort.Result? effects) => AttackParamPort.PortTrails(ds3Attack[id]!, erAttack[id]!, effects, trailsLeftOut) + ": "
+            + string.Join(" ", Enumerable.Range(0, 3).Select(n => $"{erAttack[id]![$"traceSfxId{n}"].Value}/{erAttack[id]![$"traceDmyIdHead{n}"].Value}/{erAttack[id]![$"traceDmyIdTail{n}"].Value}"));
+        Check("enemy attacks: a swing draws DS3's own trail between DS3's dummy polys, and none of the template's",
+            Trail(1, trailEffects) == "1: 800652705/300/301 -1/-1/-1 -1/-1/-1" && Trail(2, trailEffects) == "0: -1/-1/-1 -1/-1/-1 -1/-1/-1"
+            && Trail(3, trailEffects) == "1: 800401000/320/321 -1/-1/-1 -1/-1/-1" && trailsLeftOut.SequenceEqual([662020])
+            && AttackParamPort.TrailEffects(ds3Attack[1]!).SequenceEqual([652705, 662020]));
+        Check("enemy attacks: without ported effects the usual trail is Elden Ring's of the same number", Trail(3, null) == "1: 401000/320/321 -1/-1/-1 -1/-1/-1");
+        Check("attacks: whether a parry turns one aside is DS3's setting", AttackParamPort.Aliases["IsChargeAtk3"] == "isDisableParry");
+
         // One character's moves.
         var erEvents = new List<TAE.Event> { new(0, 1, 2, 0, new byte[32], false), new(0, 1, 96, 0, new byte[16], false) };
         var events = EffectEvents.ForTest(new() { [96] = [0] }, new() { [96] = Ints(0, 0, -1, 7) });

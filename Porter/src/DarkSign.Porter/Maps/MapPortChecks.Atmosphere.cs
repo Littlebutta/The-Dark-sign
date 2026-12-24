@@ -15,10 +15,51 @@ public static partial class MapPortChecks
         yield return ("stand-ins: a low-detail piece over detailed pieces it is never drawn with is left out; one with nothing under it stays", StandIns);
         yield return ("far views: a low-detail copy of an area with ordinary textures, drawn only from a lookout, is left out; the sky dome, a building shell and a piece drawn with most of what it covers stay", FarViews);
         yield return ("atmosphere: the slot's gparam takes DS3's sun and fog, no colour grading", Atmosphere);
+        yield return ("atmosphere: the picture's edges darken as DS3's do", PictureEdges);
         yield return ("atmosphere: the sun's direction turns with DS3's map offset, like the map's lamps and baked light", SunTurned);
         yield return ("light sets: parts name Elden Ring's sets (one set lights the whole frame; DS3's per-part sets flickered), and the draw params write any DS3 set something names", LightSets);
         yield return ("light sets: set 0, every set a map piece names and DS3's places carry DS3's own sun, second and local lights on the map's light scale, each once", Ds3OwnLights);
         yield return ("places: a DS3 place file is its base file with the variant's values over it (Midir's cave kept no light set 2 and drew black)", PlaceMerge);
+    }
+
+    private static void PictureEdges()
+    {
+        double corner = Math.Sqrt(1 + MapVignette.Side * MapVignette.Side);
+        foreach (var power in new[] { 0.2f, 0.3f, 0.35f, 0.4f })
+        {
+            float er = MapVignette.PowerFor(power);
+            double gap = Enumerable.Range(0, 101).Max(i => Math.Abs(MapVignette.Ds3(power, corner * i / 100) - MapVignette.EldenRing(er, MapVignette.Range, corner * i / 100)));
+            Expect(gap < 0.007 && Math.Abs(MapVignette.Ds3(power, MapVignette.Side) - MapVignette.EldenRing(er, MapVignette.Range, MapVignette.Side)) < 1e-6,
+                $"DS3's power {power} as Elden Ring's {er}: within {gap:0.0000} of the light everywhere, equal at the side edges");
+        }
+        Expect(MapVignette.PowerFor(0) == 0 && MapVignette.EldenRing(0, MapVignette.Range, corner) == 1, "no darkening where DS3 has none");
+        // The light reference's own numbers, at the port's lens (tan 0.5225): nothing on the screen, as its even fog shows.
+        Expect(MapVignette.EldenRing(0.4, 0.6, corner * 0.5225) == 1, "Elden Ring's formula agrees with the port's flat frames");
+
+        static GPARAM.Param F(string name, params object[] values)
+        {
+            var p = new GPARAM.Param(name, name, GPARAM.ParamType.Float);
+            for (int i = 0; i < values.Length; i++)
+            {
+                p.ValueIDs.Add(i * 10);
+                p.Values.Add(values[i]);
+            }
+            return p;
+        }
+        static GPARAM Draw(params GPARAM.Param[] tone)
+        {
+            var g = new GPARAM();
+            var group = new GPARAM.Group("Tone Map", "Tone Map");
+            group.Params.AddRange(tone);
+            g.Groups.Add(group);
+            return g;
+        }
+        var slot = Draw(F("GS Presents - Vignetting Power", 0.4f, 0.2f), F("GS Presents - Vignetting Range", 0.6f), F("GS Presents - Vignetting Shape", 0.2f), F("GS Presents - Vignetting Fov Dependence", 1f));
+        var note = MapVignette.Apply(slot, Draw(F("Yebis-Vignette Power", 0.35f)));
+        var now = slot.Groups[0].Params.SelectMany(p => p.Values).Cast<float>().ToList();
+        Expect(now.SequenceEqual([MapVignette.PowerFor(0.35f), MapVignette.PowerFor(0.35f), 2f, 0f, 0f]) && note!.Contains("side edges 76"), $"every value of the slot is DS3's: {string.Join(" ", now)} ({note})");
+        Expect(MapVignette.Apply(slot, Draw()) == "picture edges: as bright as the middle, as in DS3" && (float)slot.Groups[0].Params[0].Values[0] == 0, "none without DS3's number");
+        Expect(MapVignette.Apply(new GPARAM(), Draw()) is null && MapVignette.Apply(Draw(), Draw()) is null, "draw params without the numbers are left alone");
     }
 
     /// <summary>
