@@ -1802,9 +1802,11 @@ public static partial class ChrPort
             notes.Add($"{bulged} meshes of flowing goo pushed out by DS3's height map");
         bool seeThroughWanted = flver.Materials.Any(m => ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var draw) && draw.Blended);
         var made = ChrModel.Convert(flver, templateFlver, x, n, name => areas.GetValueOrDefault(name), glowing > 0 ? ChrGlow.Find(er) : null, rename,
-            ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null, fx?.EmberScale(x));
+            ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null);
         if (ChrModel.GlowDark > 0)
-            notes.Add($"{ChrModel.GlowDark} glow maps left dark: DS3 draws them at strength 0 until a SpEffect lights them");
+            notes.Add($"{ChrModel.GlowDark} glow maps left dark: DS3 draws them at strength 0");
+        if (ChrModel.GlowLive > 0)
+            notes.Add($"{ChrModel.GlowLive} ember glow maps a SpEffect can light ({Ds3Glow.LiveShader})");
         if (made.Where(m => m.Emissive is not null).ToList() is { Count: > 0 } shining)
             notes.Add($"glow strength and bloom, DS3's own: {string.Join(", ", shining.Select(m => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{m.Emissive} {m.Glow.Strength:0.###}/{m.Glow.Bloom:0.##}")).Distinct().Take(8))}");
         if (ChrModel.Flowing > 0)

@@ -96,14 +96,14 @@ public sealed class VfxPort
 
     /// <summary>
     /// Whether a DS3 row shows anything: an effect, hides the weapon, turns its character see-through (camouflage) or
-    /// into a phantom.
+    /// into a phantom, or changes how strongly it glows (<see cref="Ds3Glow"/>).
     /// Up to 1.0.973 a camouflage-only row counted as showing nothing and was left out with the SpEffect that named it:
     /// Sister Friede's vanishing (SpEffect 13210 from her attacks 3013/3020, vfx 60210: useCamouflage, seen from 5.5 m
     /// fading to gone at 4 m) never happened in Elden Ring (Devin, 8 Dec).
     /// </summary>
     public bool Visible(int ds3Id) => _ds3[ds3Id] is { } row && (FxrIds(ds3Id).Any() || ParamDefaults.Int(row, "isInvisibleWeapon") != 0
         || ParamDefaults.Int(row, "useCamouflage") != 0 || ParamDefaults.Int(row, "halfCamouflage") != 0
-        || Phantom(row) > 0);
+        || Phantom(row) > 0 || Ds3Glow.Lit(row) is not null);
 
     /// <summary>The Elden Ring ID for a DS3 row, porting it on first use; -1 when DS3 has no such row or it shows nothing.</summary>
     public int Port(int ds3Id)
@@ -140,6 +140,17 @@ public sealed class VfxPort
         {
             ParamDefaults.Copy(source, "PhantomType", row, "phantomParamOverwriteType");
             ParamDefaults.Set(row, "phantomParamOverwriteId", phantom);
+        }
+        // How strongly the character's ember maps glow while the effect lasts: the Watchers' swords catch fire (3), Friede's
+        // robe as Blackflame (16), Wolnir at the start (0.08). DS3 fades there from the strength before, in the row's own time
+        // (mostly 0.3 s); Elden Ring's row needs that strength as a number, which differs by character, so it changes at once
+        // (start = end, no time: Elden Ring's own form for a steady value, its rows 51850 and 51451).
+        if (Ds3Glow.Lit(source) is { } glow)
+        {
+            ParamDefaults.Set(row, "materialParamId", Ds3Glow.LiveParam);
+            ParamDefaults.Set(row, "materialParamInitValue", glow);
+            ParamDefaults.Set(row, "materialParamTargetValue", glow);
+            ParamDefaults.Set(row, "materialParamFadeTime", 0);
         }
         // DS3 has one enchant effect per row; Elden Ring's "add the weapon's enchant size to the ID" would ask for
         // effects that don't exist next to the ported one.
