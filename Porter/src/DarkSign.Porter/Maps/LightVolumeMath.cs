@@ -356,4 +356,129 @@ public static class LightVolumeMath
             if (!known[i] && source[i] >= 0)
                 Array.Copy(field, source[i] * channels, field, i * channels, channels);
     }
+
+    /// <summary>
+    /// How much a texel's coefficients lean on the plain mean of its points against the light the points should get:
+    /// enough to hold the directions no surface in the texel faces, too little to blur a floor's light into the wall's.
+    /// </summary>
+    public const float MeanWeight = 0.05f;
+
+    /// <summary>The surface (in texel faces) at which a texel takes as much from its surfaces as from the field under them.</summary>
+    public const float SurfaceHalf = 0.005f;
+
+    /// <summary>
+    /// Lays the light of surfaces (DS3's lightmaps) over a field of light coefficients (W, X, Y, Z, RGB each; Elden
+    /// Ring's shader adds up max(n . XYZ + W, 0)). Elden Ring reads a volume one texel off the surface along its normal,
+    /// so each point's light goes into the eight texels it will be read from there, by the weights it will be read with.
+    /// A texel in a corner is read by floor and walls alike: its coefficients are the ones that give each of its points
+    /// back its own light, by least squares, held by <see cref="MeanWeight"/> to the points' mean. Texels no surface
+    /// reads keep the field. Points are in the volume's own axes (<paramref name="toLocal"/>), directions stay the map's.
+    /// Returns the texels lit by surfaces.
+    /// </summary>
+    public static int LaySurfaces(float[] field, IReadOnlyList<MapSurfaceLight.Lit> points, Matrix4x4 toLocal, Vector3 origin, Vector3 texel,
+        int w, int h, int d, float scale)
+    {
+        // Per texel: 0 weight; 1-3 normal; 4-9 normal x normal; 10-12 light; 13-21 light x normal; 22-33 the coefficients.
+        const int stride = 34;
+        var slot = new int[w * h * d];
+        var sums = new float[stride * 1024];
+        int used = 0;
+        float face = MathF.Pow(texel.X * texel.Y * texel.Z, 2 / 3f);
+        Span<float> add = stackalloc float[stride];
+        foreach (var p in points)
+        {
+            var n = p.Normal;
+            var at = (Vector3.Transform(p.Position, toLocal) - origin) / texel;
+            if (at.X < -1 || at.Y < -1 || at.Z < -1 || at.X > w + 1 || at.Y > h + 1 || at.Z > d + 1)
+                continue;
+            at += Vector3.TransformNormal(n, toLocal) - new Vector3(0.5f);
+            var light = p.Light * scale;
+            var reaches = light * (p.Even + MathF.Max(Vector3.Dot(n, p.Directed), 0));
+            add[0] = 1;
+            (add[1], add[2], add[3]) = (n.X, n.Y, n.Z);
+            (add[4], add[5], add[6], add[7], add[8], add[9]) = (n.X * n.X, n.X * n.Y, n.X * n.Z, n.Y * n.Y, n.Y * n.Z, n.Z * n.Z);
+            for (int ch = 0; ch < 3; ch++)
+            {
+                add[10 + ch] = reaches[ch];
+                add[22 + ch] = light[ch] * p.Even;
+                for (int k = 0; k < 3; k++)
+                {
+                    add[13 + k * 3 + ch] = reaches[ch] * n[k];
+                    add[25 + k * 3 + ch] = light[ch] * p.Directed[k];
+                }
+            }
+            int x0 = (int)MathF.Floor(at.X), y0 = (int)MathF.Floor(at.Y), z0 = (int)MathF.Floor(at.Z);
+            float tx = at.X - x0, ty = at.Y - y0, tz = at.Z - z0, area = p.Area / face;
+            for (int c = 0; c < 8; c++)
+            {
+                float weight = area * ((c & 1) == 0 ? 1 - tx : tx) * ((c & 2) == 0 ? 1 - ty : ty) * ((c & 4) == 0 ? 1 - tz : tz);
+                if (weight <= 1e-6f)
+                    continue;
+                int x = Math.Clamp(x0 + (c & 1), 0, w - 1), y = Math.Clamp(y0 + (c >> 1 & 1), 0, h - 1), z = Math.Clamp(z0 + (c >> 2), 0, d - 1);
+                ref int s = ref slot[(z * h + y) * w + x];
+                if (s == 0)
+                {
+                    s = ++used;
+                    if (used * stride > sums.Length)
+                        Array.Resize(ref sums, sums.Length * 2);
+                }
+                var to = sums.AsSpan((s - 1) * stride, stride);
+                for (int i = 0; i < stride; i++)
+                    to[i] += weight * add[i];
+            }
+        }
+        Parallel.For(0, slot.Length, t =>
+        {
+            if (slot[t] == 0)
+                return;
+            var sum = sums.AsSpan((slot[t] - 1) * stride, stride);
+            Span<float> best = stackalloc float[12];
+            Fit(sum, best);
+            float share = sum[0] / (sum[0] + SurfaceHalf);
+            for (int i = 0; i < 12; i++)
+                field[t * 12 + i] = float.Lerp(field[t * 12 + i], best[i], share);
+        });
+        return used;
+    }
+
+    /// <summary>One texel's coefficients (W, X, Y, Z, RGB each) from the sums <see cref="LaySurfaces"/> keeps.</summary>
+    private static void Fit(ReadOnlySpan<float> sum, Span<float> best)
+    {
+        // (A + m I) u = b + m mean, everything per unit of weight; A = mean of (1, n)(1, n)^T. Solved by Cholesky.
+        double s = sum[0];
+        Span<double> a = stackalloc double[16];
+        a[0] = 1;
+        (a[4], a[8], a[12]) = (sum[1] / s, sum[2] / s, sum[3] / s);
+        (a[5], a[9], a[13]) = (sum[4] / s, sum[5] / s, sum[6] / s);
+        (a[10], a[14], a[15]) = (sum[7] / s, sum[8] / s, sum[9] / s);
+        for (int i = 0; i < 4; i++)
+            a[i * 5] += MeanWeight;
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j <= i; j++)
+            {
+                double v = a[i * 4 + j];
+                for (int k = 0; k < j; k++)
+                    v -= a[i * 4 + k] * a[j * 4 + k];
+                a[i * 4 + j] = i == j ? Math.Sqrt(Math.Max(v, 1e-9)) : v / a[j * 5];
+            }
+        Span<double> u = stackalloc double[4];
+        for (int ch = 0; ch < 3; ch++)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                u[i] = (sum[10 + i * 3 + ch] + MeanWeight * sum[22 + i * 3 + ch]) / s;
+                for (int k = 0; k < i; k++)
+                    u[i] -= a[i * 4 + k] * u[k];
+                u[i] /= a[i * 5];
+            }
+            for (int i = 3; i >= 0; i--)
+            {
+                for (int k = i + 1; k < 4; k++)
+                    u[i] -= a[k * 4 + i] * u[k];
+                u[i] /= a[i * 5];
+            }
+            for (int i = 0; i < 4; i++)
+                best[i * 3 + ch] = (float)u[i];
+        }
+    }
 }

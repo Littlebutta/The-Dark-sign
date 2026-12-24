@@ -53,52 +53,6 @@ public static class MapLightScale
     public static float? ShOf(GPARAM? g) =>
         g is null ? null : MapAtmosphere.Value<float>(MapAtmosphere.Group(g, "Dominant Light"), "Dominant Param  SH Color Scale");
 
-    /// <summary>
-    /// The colour DS3 gives a map's baked light: the draw params' "Dominant Light" group (DS3's editor calls it
-    /// DominantLightMap), "Dominant Sharpness R / G / B Scale". Returned as <c>Scales</c> as written and as
-    /// <c>Tint</c>, the same colour with its brightness (Rec. 709 luminance) at 1, so only the colour of the light
-    /// changes; null when the map has no such group or the colour is neutral.
-    /// <para>
-    /// <b>Why (2026-12-23, thread "Match DS3's blue shade, third start").</b> DS3's dark rooms are blue-grey where the
-    /// port's are neutral grey (launcher 1.0.1107, player-masked red over green against DS3's own shots of the same
-    /// spots: Firelink Shrine 1.02 vs 0.91, the Farron Keep crypt 1.11 vs 0.88). Every lit DS3 map material draws
-    /// a "DOL" lightmap (MTD switch g_GXFT_DominantLightMap, textures g_DOLTexture1/2), and this group is how a map
-    /// decodes it. Read from all 111 of DS3's draw param files (PC job BS3-1, reports/blue-shade-3 on
-    /// claude/blue-shade-ab-reports): 13 tilt the colour, and the two map bases that do are Firelink (m40_00:
-    /// 0.6 / 0.8 / 1, RGB Scale 1.2) and Farron Keep (m33_00: 0.8 / 1.1 / 1.1), exactly the two places with the
-    /// largest red over green gap. The bases the port matches already are neutral (1 / 1 / 1): the Cathedral of the
-    /// Deep (Rosaria 0.93 vs 0.90, the Cleansing Chapel 0.93 vs 0.98) and the High Wall (0.99 vs 1.05). SH R / G / B
-    /// Scale is 1 in every file. DS3's lightmap textures can't carry the colour: the first (dol_00) is grey at every
-    /// spot (R = G = B within 2 %).
-    /// </para>
-    /// <para>
-    /// The port draws none of DS3's lightmaps (no Elden Ring map shader reads one); the baked light volumes
-    /// (<see cref="MapBakedLight"/>, from DS3's probes) light those surfaces instead, so they take the colour
-    /// (<see cref="MapBakedLight.Encode"/>). The RGB Scale is left out: the volumes' brightness is set by the one light
-    /// scale and the SH share (<see cref="For(GPARAM?, GPARAM?, GPARAM?)"/>), measured in game against DS3 at 17
-    /// bonfires. Only the map's base file is read: one volume spans the whole map, so the place files' own tilts
-    /// (High Wall 0100/0110 0.9 / 0.8 / 0.5, Undead Settlement 0020/0030 0.9 / 0.98 / 1) aren't used.
-    /// Unproven: whether DS3 tints all of a lightmap's light or only its dominant (directional) part; if only that
-    /// part, this tints too strongly, which the in-game measurement at the same spots shows.
-    /// </para>
-    /// </summary>
-    public static (Vector3 Scales, Vector3 Tint)? BakedLightTint(GPARAM? g)
-    {
-        var group = g is null ? null : MapAtmosphere.Group(g, "Dominant Light");
-        if (group is null)
-            return null;
-        float? r = MapAtmosphere.Value<float>(group, "Dominant Param  Dominant Sharpness R Scale");
-        float? gr = MapAtmosphere.Value<float>(group, "Dominant Param  Dominant Sharpness G Scale");
-        float? b = MapAtmosphere.Value<float>(group, "Dominant Param  Dominant Sharpness B Scale");
-        if (r is not > 0 || gr is not > 0 || b is not > 0)
-            return null;
-        var scales = new Vector3(r.Value, gr.Value, b.Value);
-        if (MathF.Abs(scales.X - scales.Y) < 1e-3f && MathF.Abs(scales.Y - scales.Z) < 1e-3f)
-            return null;
-        float lum = 0.2126f * scales.X + 0.7152f * scales.Y + 0.0722f * scales.Z;
-        return (scales, scales / lum);
-    }
-
     /// <summary>The scale for a DS3 map's draw params <paramref name="ds3"/>; <paramref name="erReference"/> is the
     /// light reference's (m45_01), <paramref name="ds3Reference"/> the High Wall's DS3 file. Missing values fall back
     /// to the High Wall's, so a map without them is lit like the High Wall.</summary>

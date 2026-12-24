@@ -11,6 +11,8 @@ public static partial class MapPortChecks
     {
         yield return ("lightmaps: DS3's scale, offset, HDR scale and atlas corners are read as DS3's shaders use them", SurfaceDecode);
         yield return ("lightmaps: points stand evenly on a placed mesh with the light of their own texel", SurfaceScatter);
+        yield return ("lightmaps: Elden Ring reads each surface's own light back from the volume, in corners too, and the air keeps the probes'", SurfaceVolume);
+        yield return ("lightmaps: a room without probes is lit from its surfaces", SurfaceRoom);
         yield return ("lightmaps: the turn that puts light in front of the surfaces it was baked on is found", SurfaceTurn);
     }
 
@@ -84,5 +86,85 @@ public static partial class MapPortChecks
         }).ToList();
         var (degrees, leaning) = MapSurfaceLightDiag.Turn(points);
         Expect(MathF.Abs(degrees - 28) < 3 && leaning is > 0.7f and < 0.95f, $"found {degrees:0.0} degrees, leaning {leaning:0.00}");
+    }
+
+    /// <summary>A floor (y = 0, x and z -10 to 10) lit 1 from above and a wall (x = -10, facing +x) lit 0.1 evenly.</summary>
+    private static List<MapSurfaceLight.Lit> Corner()
+    {
+        var points = new List<MapSurfaceLight.Lit>();
+        for (float a = -9.75f; a < 10; a += 0.5f)
+            for (float b = -9.75f; b < 10; b += 0.5f)
+            {
+                points.Add(new(new Vector3(a, 0, b), Vector3.UnitY, new Vector3(1, 0.5f, 0.25f), 0, Vector3.UnitY, 0.25f));
+                points.Add(new(new Vector3(-10, b + 10, a), Vector3.UnitX, new Vector3(0.1f), 1, Vector3.Zero, 0.25f));
+            }
+        return points;
+    }
+
+    /// <summary>The light Elden Ring puts on a surface: the volume read one texel off it, max(n . XYZ + W, 0).</summary>
+    private static Vector3 ReadVolume(float[] field, Vector3 position, Vector3 normal, Vector3 origin, Vector3 texel, int w, int h, int d)
+    {
+        var at = (position - origin) / texel + normal - new Vector3(0.5f);
+        int x0 = (int)MathF.Floor(at.X), y0 = (int)MathF.Floor(at.Y), z0 = (int)MathF.Floor(at.Z);
+        var result = Vector3.Zero;
+        for (int ch = 0; ch < 3; ch++)
+        {
+            float sum = 0;
+            for (int c = 0; c < 8; c++)
+            {
+                int x = Math.Clamp(x0 + (c & 1), 0, w - 1), y = Math.Clamp(y0 + (c >> 1 & 1), 0, h - 1), z = Math.Clamp(z0 + (c >> 2), 0, d - 1);
+                float part = ((c & 1) == 0 ? 1 - (at.X - x0) : at.X - x0) * ((c & 2) == 0 ? 1 - (at.Y - y0) : at.Y - y0) * ((c & 4) == 0 ? 1 - (at.Z - z0) : at.Z - z0);
+                int o = ((z * h + y) * w + x) * 12 + ch;
+                sum += part * (field[o] + normal.X * field[o + 3] + normal.Y * field[o + 6] + normal.Z * field[o + 9]);
+            }
+            result[ch] = MathF.Max(sum, 0);
+        }
+        return result;
+    }
+
+    private static void SurfaceVolume()
+    {
+        const int n = 16;
+        var origin = new Vector3(-12, -4, -12);
+        var texel = new Vector3(1.5f);
+        var field = new float[n * n * n * 12];
+        for (int i = 0; i < field.Length; i += 12)
+            field[i] = field[i + 1] = field[i + 2] = 0.02f;
+        int laid = LightVolumeMath.LaySurfaces(field, Corner(), Matrix4x4.Identity, origin, texel, n, n, n, 2);
+        Expect(laid is > 300 and < 1200, $"{laid} texels lit");
+        var floor = ReadVolume(field, new Vector3(3, 0, 1), Vector3.UnitY, origin, texel, n, n, n);
+        Expect(Vector3.Distance(floor, new Vector3(2, 1, 0.5f)) < 0.05f, $"the open floor gets its own light, in its own colour, at the scale ({floor})");
+        var wall = ReadVolume(field, new Vector3(-10, 8, 1), Vector3.UnitX, origin, texel, n, n, n);
+        Expect(MathF.Abs(wall.X - 0.2f) < 0.01f, $"the wall gets its own ({wall})");
+        var foot = ReadVolume(field, new Vector3(-8.6f, 0, 1), Vector3.UnitY, origin, texel, n, n, n);
+        var low = ReadVolume(field, new Vector3(-10, 1.4f, 1), Vector3.UnitX, origin, texel, n, n, n);
+        Expect(MathF.Abs(foot.X - 2) < 0.3f && MathF.Abs(low.X - 0.2f) < 0.15f, $"in the corner, where both read the same texels, too: floor {foot.X:0.00}, wall {low.X:0.00}");
+        var air = ReadVolume(field, new Vector3(3, 9, 1), Vector3.UnitY, origin, texel, n, n, n);
+        Expect(MathF.Abs(air.X - 0.02f) < 1e-4f, $"the open air keeps the probes' light ({air})");
+    }
+
+    private static void SurfaceRoom()
+    {
+        // The corner as a room turned a quarter: its box's axes turn, its light stays the map's.
+        var area = new MapLightAreas.Area(104, new Vector3(0, -2, 0), new Vector3(0, 90, 0), new Vector3(24, 24, 24), 5, -1, null);
+        Expect(MapLightAreas.Bake(area, [], 0.01f, 800) is null, "nothing to light it with: no volume");
+        var room = MapLightAreas.Bake(area, [], 0.01f, 800, new MapSurfaceLight.Surfaces(Corner(), 0.3f));
+        Expect(room is not null, "surfaces alone give a room its volume");
+        var level = room!.Levels["high"];
+        var texel = new Vector3(area.Size.X / level.W, area.Size.Y / level.H, area.Size.Z / level.D);
+        var volumes = "WXYZ".Select(c => MapLightDiag.DecodeVolume(MapBakedLight.VolumeDds(HostVolumeDds(1, 2, 3, 4), level.W, level.H, level.D, level.Bc7[c]))!.Value).ToArray();
+        float Light(Vector3 position, Vector3 normal)
+        {
+            var toLocal = MapLightAreas.ToLocal(area.Position, area.Rotation);
+            var at = (Vector3.Transform(position, toLocal) - room.Min) / texel + Vector3.TransformNormal(normal, toLocal);
+            float C(int k)
+            {
+                var p = volumes[k].At((int)at.X, (int)at.Y, (int)at.Z);
+                return MapBakedLight.Decode(p.r, p.a);
+            }
+            return MathF.Max(C(0) + normal.X * C(1) + normal.Y * C(2) + normal.Z * C(3), 0);
+        }
+        Expect(MathF.Abs(Light(new Vector3(4, 0, -5), Vector3.UnitY) - 0.3f) < 0.03f && MathF.Abs(Light(new Vector3(-10, 9, -5), Vector3.UnitX) - 0.03f) < 0.005f,
+            $"floor {Light(new Vector3(4, 0, -5), Vector3.UnitY):0.000}, wall {Light(new Vector3(-10, 9, -5), Vector3.UnitX):0.000}");
     }
 }

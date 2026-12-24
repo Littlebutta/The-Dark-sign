@@ -322,4 +322,67 @@ public static class MapSurfaceLight
             }
         }
     }
+
+    /// <summary>
+    /// A point of a surface with its light as a volume holds it: <paramref name="Light"/> x (<paramref name="Even"/> +
+    /// max(n . <paramref name="Directed"/>, 0)), where Even is 1 - S and Directed S x D.
+    /// </summary>
+    public readonly record struct Lit(Vector3 Position, Vector3 Normal, Vector3 Light, float Even, Vector3 Directed, float Area);
+
+    /// <summary>A map's lightmap light, and Elden Ring volume light per unit of it.</summary>
+    public sealed record Surfaces(IReadOnlyList<Lit> Points, float Scale);
+
+    /// <summary>
+    /// Whether DS3 turns a piece's light directions by the map's offset (<see cref="MapNavmesh.MapOffset"/>): its frames
+    /// show a turn about the vertical per placement, either none or the offset's (Firelink: 28 degrees on m002050 and
+    /// m004650, none on m004603 and m004630). Light only reaches a surface from its front, so the turn is the one that
+    /// puts the piece's stored directions further in front of the surfaces they were baked on.
+    /// </summary>
+    public static bool Turned(IEnumerable<Point> piece, Matrix4x4 offset)
+    {
+        double none = 0, turned = 0;
+        foreach (var p in piece)
+        {
+            // Black is no direction, and black light no evidence.
+            if (p.Direction is { X: < -0.95f, Y: < -0.95f, Z: < -0.95f } || p.Light == Vector3.Zero)
+                continue;
+            none += Vector3.Dot(p.Normal, p.Direction);
+            turned += Vector3.Dot(p.Normal, Vector3.TransformNormal(p.Direction, offset));
+        }
+        return turned > none;
+    }
+
+    /// <summary>The points of one piece after another with the map's decode applied and their directions turned.</summary>
+    public static List<Lit> Light(IReadOnlyList<Point> points, Decode decode, Matrix4x4? offset, out int turnedPieces)
+    {
+        var turned = offset is { } o
+            ? points.GroupBy(p => p.Part).Where(g => Turned(g, o)).Select(g => g.Key).ToHashSet() : [];
+        turnedPieces = turned.Count;
+        var result = new List<Lit>(points.Count);
+        foreach (var p in points)
+        {
+            var (light, s) = p.Decoded(decode);
+            var d = p.Direction.LengthSquared() > 1e-8f ? Vector3.Normalize(p.Direction) : Vector3.Zero;
+            if (turned.Contains(p.Part))
+                d = Vector3.TransformNormal(d, offset!.Value);
+            result.Add(new Lit(p.Position, p.Normal, light, 1 - s, d * s, p.Area));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// port-maps step (inside <see cref="MapBakedLight.Build"/>): the map's lightmap light on the port's light scale. Like
+    /// every light that isn't a directional one it takes the lamps' share (<see cref="MapLampStrength.LampShare"/>).
+    /// </summary>
+    public static (Surfaces? Surfaces, string Line) Build(GameArchives ds3, MapId id, MSB3 msb, Func<Vector3, float> areaPer, float lightScale)
+    {
+        var tally = new Tally();
+        var points = Read(ds3, id, Pieces(msb), areaPer, tally);
+        if (points.Count == 0)
+            return (null, $"lightmaps: none read ({tally.Line}); surfaces keep the probes' light");
+        var decode = DecodeOf(MapLightScale.ReadDs3(ds3, id));
+        var lit = Light(points, decode, MapNavmesh.MapOffset(msb), out int turned);
+        return (new Surfaces(lit, lightScale * MapLampStrength.LampShare), "lightmaps: " + tally.Line + FormattableString.Invariant(
+            $"; {points.Count:N0} points; DS3's scale {decode.Scale.X:0.##}/{decode.Scale.Y:0.##}/{decode.Scale.Z:0.##}, offset {decode.Offset:0.##}; {turned} pieces' light turned by the map's offset"));
+    }
 }
