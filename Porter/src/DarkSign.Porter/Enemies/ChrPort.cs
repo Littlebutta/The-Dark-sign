@@ -2591,6 +2591,7 @@ public static partial class ChrPort
                 CopyDs3Stats(statSource, row);
                 int cleared = ClearTemplateOnly(row) + ClearTemplateDummies(row) + SetNeutral(row);
                 Footfalls.SetSize(statSource, row);
+                HitEffectPort.Point(er.Get("HitEffectSfxConceptParam"), row);
                 if (ChrPhantoms.Apply(ds3Phantoms, statSource, row))
                     Interlocked.Increment(ref PhantomRows);
                 if (coop is not null && SetCoopScaling(row, plan.Ds3.Boss, plan.Template.Boss, coop))
@@ -2692,12 +2693,15 @@ public static partial class ChrPort
         ["mprecoverbaseval"] = "mprecoverbasevel", ["falldamagedamp"] = "falldamagedump", ["parrydefense"] = "parrydefence",
         ["disableintiliazedead"] = "disableinitializedead", ["basictoughnessvalue"] = "toughness",
         ["resistfrost"] = "resistfreeze",
-        // DS3's defence materials (the hit sound and spark of whatever strikes the character) are Elden Ring's first
-        // and second SE/SFX materials; both games number them alike (the attack port already copies DS3's attack
-        // materials straight into defSeMaterial1/defSfxMaterial1).
-        ["material"] = "materialse1", ["materialsfx"] = "materialsfx1", ["materialweak"] = "materialseweak1",
-        ["materialsfxweak"] = "materialsfxweak1", ["submaterial"] = "materialse2", ["submaterialsfx"] = "materialsfx2",
-        ["submaterialweak"] = "materialseweak2", ["submaterialsfxweak"] = "materialsfxweak2",
+        // What a character is made of: the hit sound and what flies off it (HitEffectPort). There are two materials (skin
+        // and armour), each with one for its weak spots. Paramdex's names for DS3's four are misplaced. Both programs read the
+        // two of a kind in one function (DS3 +0x8abd12 and +0x9d6fd0, Elden Ring +0xd43cc0 and +0xd43cf0): DS3's 0x164 and
+        // 0x16C are Elden Ring's materials 1 and 2 (0x16C, 0x174), its 0x132 and 0x168 their weak spots (0x136, 0x170), and
+        // the values agree (109 flesh, 110 flesh's weak spot, 106 metal, 139 nothing). Up to 1.0.1218 they went by name, so
+        // every hit on a ported enemy looked and sounded like one on a weak spot, and one on armour like one on flesh.
+        ["submaterial"] = "materialse1", ["submaterialsfx"] = "materialsfx1", ["submaterialweak"] = "materialse2",
+        ["submaterialsfxweak"] = "materialsfx2", ["material"] = "materialseweak1", ["materialsfx"] = "materialsfxweak1",
+        ["materialweak"] = "materialseweak2", ["materialsfxweak"] = "materialsfxweak2",
         // What a character takes of each kind of damage. Paramdex calls DS3's fields "regainRate", but they are its damage
         // rates: the function that hands them to the damage formula is the same in both programs (2026-12-24, DS3 1.15.2
         // +0x637b00, Elden Ring 2.7.2 +0x68ae70), and DS3's weaknesses are in them (Pus of Man 1.88 fire, Lothric Knight
@@ -2832,7 +2836,7 @@ public static partial class ChrPort
         "autoFootEffectSfxId", "autoFootEffectDecalBaseId1", "autoFootEffectDecalBaseId2", "autoFootEffectDecalBaseId3",
         "residentMaterialExParamId00", "residentMaterialExParamId01", "residentMaterialExParamId02", "residentMaterialExParamId03",
         "residentMaterialExParamId04", "faceIconId", "roleNameId", "sleepCollectorItemLotId_enemy", "sleepCollectorItemLotId_map",
-        "chrDeadTutorialFlagId", "isWeakC", "isWeakD",
+        "chrDeadTutorialFlagId", "isWeakC", "isWeakD", "materialVariationValue", "materialVariationValue_Weak",
     ];
 
     /// <summary>

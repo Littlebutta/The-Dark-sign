@@ -473,6 +473,9 @@ public static partial class MovesetPort
         {
             Console.WriteLine($"map effects: DS3 map files not read ({e.GetType().Name}: {e.Message}); the maps get no DS3 effects");
         }
+        // What flies off DS3's enemies when they are hit.
+        var (ds3Npc, ds3HitMaterials, ds3HitEffects) = (ds3.Get("NpcParam"), ds3.Get("HitEffectSfxConceptParam"), ds3.Get("HitEffectSfxParam"));
+        wantedEffects.UnionWith(HitEffectPort.Wanted(ds3Npc, ds3HitMaterials, ds3HitEffects));
         FxrPort.Result effects;
         try { effects = FxrPort.Apply(ctx, erArchives, ds3EffectFiles, wantedEffects, VfxPort.Sized(ds3.Get("SpEffectVfxParam"))); }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -481,6 +484,7 @@ public static partial class MovesetPort
             Console.WriteLine($"effects: failed, moves keep Elden Ring effects ({e.GetType().Name}: {e.Message})");
             effects = new FxrPort.Result();
         }
+        Console.WriteLine(HitEffectPort.AddRows(er.Get("HitEffectSfxConceptParam"), er.Get("HitEffectSfxParam"), ds3Npc, ds3HitMaterials, ds3HitEffects, effects.Effects));
         if (mapEffects.Count > 0)
             try { Console.WriteLine(Maps.MapSfx.WriteTable(ctx, mapEffects, effects)); }
             catch (Exception e) when (e is not OutOfMemoryException) { Console.WriteLine($"map effects: table not written ({e.Message}); the maps get no DS3 effects"); }
