@@ -1291,6 +1291,7 @@ public static class EnemySelfTest
         ChrGhostSelfTest.Run(Check);
         ChrCrystalSelfTest.Run(Check);
         ChrMailSelfTest.Run(Check);
+        ChrVeilSelfTest.Run(Check);
         ChrGraphTrimSelfTest.Run(Check);
         EventChains.SelfTest(Check);
         ScriptRulesSelfTest.Run(Check);
