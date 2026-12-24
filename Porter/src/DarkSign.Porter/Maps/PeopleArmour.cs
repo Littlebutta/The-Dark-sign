@@ -30,12 +30,34 @@ namespace DarkSign.Porter.Maps;
 public sealed class PeopleArmour
 {
     /// <summary>
-    /// The body parts a piece hides: DS3's Mask00-97 and Elden Ring's invisibleFlag_SexVer00-95 count the same parts
-    /// (Elden Ring's def: 00-01 fringe, 02 sideburns, 03-04 crown, 05-06 back hair, 07 collar; both games hide 60-69
-    /// under every closed helm, 10-11 and 26-30 under gauntlets, 12-16 and 72 under leggings). Measured on the 17 pieces
-    /// both games name alike (Knight Helm, Black Knight Gauntlets ...): 2 to 11 of 96 flags differ for helms and hands.
+    /// The parts a piece hides: DS3's Mask00-97 and Elden Ring's invisibleFlag_SexVer00-95, by the number a part's meshes
+    /// have in their material names ("#NN#"). 0 to 16 are the body (<see cref="BodyParts"/>), 60 to 69 the hair, most
+    /// others pieces of armour (collars, cuffs, tails) that make room for another piece. Measured on the 17 pieces both
+    /// games name alike (Knight Helm, Black Knight Gauntlets ...): 2 to 11 of 96 flags differ for helms and hands.
     /// </summary>
     public const int HideFlags = 96;
+
+    /// <summary>
+    /// Elden Ring's numbers for the parts of the body and the beard, each with DS3's number for the same place. Read off both
+    /// games' bodies, heads and beards (fc_m/fc_f, fg_a_0100/3001/3002, 2026-12-24): Elden Ring has the jaw and the mouth
+    /// (1, 2) for DS3's lower face (1), the upper and lower half of an elbow (7, 9) for DS3's 9, and a right and a left hand
+    /// (11, 13) for DS3's 11. DS3's 7 and 13 are its people's shirt and trousers, its 2 a long beard.
+    /// <para>Up to 1.0.1218 a ported piece took these flags from the Elden Ring row that agreed with the most of DS3's 96
+    /// numbers. That left the face or scalp showing under 28 of the player's 95 DS3 helms (Lothric Knight, Havel's, Winged
+    /// Knight ...), the bare hands under 66 of 86 gauntlets and the elbows under 24 of 94 chest pieces, and took the neck away
+    /// from 5. Elden Ring's body lies within a few millimetres of DS3's (median 0 to 5 mm inside it, part by part), so what
+    /// DS3 leaves in place under a piece fits there too.</para>
+    /// </summary>
+    public static readonly (int Er, int Ds3)[] BodyParts =
+    [
+        (0, 0), (1, 1), (2, 1), (3, 3), (4, 4), (78, 1), (80, 1), (79, 2),
+        (5, 5), (6, 6), (7, 9), (8, 8), (9, 9), (10, 10), (11, 11), (13, 11), (12, 12), (14, 14), (15, 15), (16, 16),
+    ];
+
+    // Elden Ring's second torso (73), which nearly all of its chest pieces hide and DS3 doesn't have, and the long hair (74 to
+    // 76) of its own hairs: numbers DS3 has other parts at.
+    private const int SecondTorso = 73;
+    private static readonly HashSet<int> NotCompared = [.. BodyParts.Select(p => p.Er), SecondTorso, 74, 75, 76];
 
     /// <summary>Elden Ring's CharaInitParam rows end at 2,999,999.</summary>
     public const int CharaInitBase = 3_000_000;
@@ -422,19 +444,28 @@ public sealed class PeopleArmour
         return any ? flags : null;
     }
 
-    /// <summary>How many body parts two pieces hide differently.</summary>
-    public static int HideDistance(byte[] a, byte[] b)
+    /// <summary>How many parts two pieces hide differently, among the numbers both games have hair and armour parts at.</summary>
+    public static int HideDistance(byte[] a, byte[] b) =>
+        Enumerable.Range(0, Math.Min(a.Length, b.Length)).Count(i => a[i] != b[i] && !NotCompared.Contains(i));
+
+    /// <summary>
+    /// Makes a ported piece hide the parts of the body DS3's piece hides, and show the ones it shows
+    /// (<see cref="BodyParts"/>); the rest of its flags are its template's (<see cref="ProtectorTemplate(PARAM, int, byte[])"/>).
+    /// </summary>
+    public static void HideBody(PARAM.Row row, byte[]? ds3Hides)
     {
-        int d = 0;
-        for (int i = 0; i < Math.Min(a.Length, b.Length); i++)
-            d += a[i] != b[i] ? 1 : 0;
-        return d;
+        if (ds3Hides is null)
+            return;
+        foreach (var (er, ds3) in BodyParts)
+            SetCell(row, $"invisibleFlag_SexVer{er:D2}", ds3Hides[ds3]);
+        if (Cell(row, "equipModelCategory") == 2)
+            SetCell(row, $"invisibleFlag_SexVer{SecondTorso:D2}", 1);
     }
 
     /// <summary>
     /// The row a new piece copies, among Elden Ring's own rows of its slot. With <paramref name="ds3Hides"/>: the row
-    /// whose hide flags are nearest DS3's (fewest flags different), so an open DS3 helm (Hawkwood's Chain Helm: Elden
-    /// Ring's Chain Coif, 6 flags off) leaves the face and hair shown. Up to 1.0.42x every piece copied its slot's most
+    /// whose flags for hair and armour parts are nearest DS3's (fewest different), so a DS3 crown leaves the hair
+    /// shown; the body's own come from DS3 (<see cref="HideBody"/>). Up to 1.0.42x every piece copied its slot's most
     /// common pattern, a closed helm's (14 flags off the Chain Helm), which hid the head under open helms, hoods and
     /// crowns. Ties go to the more common pattern, then the lowest ID; without DS3 flags, the most common pattern.
     /// </summary>
@@ -477,8 +508,9 @@ public sealed class PeopleArmour
             if (protector[id] is not null || ProtectorTemplate(protector, piece.Category, piece.Hides, out var distance) is not { } template)
                 continue;
             if (distance >= 0)
-                Notes.Add($"armour {piece.Name} ({piece.Ds3Protector}): hides the body as Elden Ring's {template.Name} ({template.ID}) does, {distance} of {HideFlags} flags off DS3's");
+                Notes.Add($"armour {piece.Name} ({piece.Ds3Protector}): hides hair and armour parts as Elden Ring's {template.Name} ({template.ID}) does, {distance} of {HideFlags} flags off DS3's");
             var row = CopyRow(protector, template, id, piece.Name);
+            HideBody(row, piece.Hides);
             SetCell(row, "equipModelId", _models[piece.Ds3Model]);
             protector.Rows.Add(row);
             protectors++;
