@@ -657,6 +657,8 @@ public sealed class PeopleArmour
     /// Puts DS3's items and spells in a person's row, slot for slot (<see cref="ItemSlots"/>): a mapped goods row with
     /// DS3's count, and every other slot emptied, so the slot numbers DS3's AI picks name what DS3 put there and no
     /// stand-in's Elden Ring item or spell is left behind. A DS3 item or spell with no Elden Ring row empties its slot.
+    /// A count of 0 stays 0, as in 18 of Elden Ring's own rows: Halflight and the Painting Guardians have a flask slot
+    /// with nothing in it, so they never heal.
     /// </summary>
     public void Supply(PARAM.Row row, Look look, Func<int, int?> goods, Func<int, int?> spell)
     {
@@ -666,7 +668,7 @@ public sealed class PeopleArmour
                 var (ds3, count) = items[i];
                 int? er = ds3 > 0 ? goods(ds3) : null;
                 SetCell(row, ItemField(i), er ?? -1);
-                SetCell(row, ItemNumField(i), er is null ? 0 : Math.Clamp(count, 1, 255));
+                SetCell(row, ItemNumField(i), er is null ? 0 : Math.Clamp(count, 0, 255));
                 if (er is not null)
                     _items++;
                 else if (ds3 > 0)

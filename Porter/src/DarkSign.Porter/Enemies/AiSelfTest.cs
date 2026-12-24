@@ -353,6 +353,27 @@ public static class AiSelfTest
             && lo.Instructions[7] == Op(27, 2, 2, 0) && lo.Constants[HksChunk.Bx(lo.Instructions[1])].AsString == "TARGET_SELF" && lo.Instructions[2] == Op(0, 5, 1, 0)
             && LUAGNL.Read(wolfCommon.Files.First(f => f.ID == 1000000).Bytes).Globals.Contains("Ds3_IsLockOnTarget") && !ai.ReportLines().Any(l => l.Contains("engine_calls")));
 
+        // A call Elden Ring takes one value more of (AiPort.LongerCalls): "if r1 == 7 then ai:ChangeEquipItem(2) end; ai:Go()"
+        // of a DS3 person, with a jump to the call itself ("x and 2 or 3" ends on one) and one over it.
+        static uint jump(int from, int to) => Op(20, 0) | (uint)(to - from - 1 + 131071) << 6;
+        HksChunk.Function picks(int values) => new()
+        {
+            Constants = [HksChunk.Constant.Text("ChangeEquipItem"), HksChunk.Constant.Number(2), HksChunk.Constant.Number(7), HksChunk.Constant.Text("Go")],
+            Instructions =
+            [
+                Op(21, 0, 1, 252), jump(1, 7), Op(11, 3, 0, 250), LoadK(5, 1), jump(4, 6), LoadK(5, 2), Op(25, 3, values + 2, 1),
+                Op(11, 3, 0, 253), Op(25, 3, 2, 1), jump(9, 1), HksChunk.Return,
+            ],
+        };
+        var thief = HksChunk.Read(Script([], ("Thief_Act", picks(1)), ("Odd_Act", picks(2))));
+        int given = thief.AddArguments(AiPort.LongerCalls, out int notGiven);
+        var drink = thief.GlobalFunctions()["Thief_Act"];
+        Check("AI: a call Elden Ring takes one value more of gets it (a person's ChangeEquipItem: the quick items), and every jump still goes where it went",
+            given == 1 && notGiven == 1 && drink.Instructions.Count == 12 && HksChunk.Op(drink.Instructions[6]) == 1 && HksChunk.A(drink.Instructions[6]) == 6
+            && drink.Constants[HksChunk.Bx(drink.Instructions[6])].AsNumber == 0 && drink.Instructions[7] == Op(25, 3, 4, 1) && drink.Fixed[7] >= 7
+            && drink.Instructions[1] == jump(1, 8) && drink.Instructions[4] == jump(4, 6) && drink.Instructions[10] == jump(10, 1)
+            && thief.GlobalFunctions()["Odd_Act"].Instructions.SequenceEqual(picks(2).Instructions));
+
         // A way that ends short of the target: the shared functions of common_logic_func.lua learn DS3's acts.
         HksChunk.Function Acts(bool home)
         {
