@@ -1073,6 +1073,28 @@ public static class EnemySelfTest
         ChrPort.CopyDs3Fields(ds3Pus, pusRates);
         Check("damage rates: the template's weaknesses reset to 1, then DS3's own for all eight kinds (the Pus of Man takes 1.88x fire, 0.6x dark)",
             cleanRates && ChrPort.DamageRateFields.Select(f => (float)pusRates[f]!.Value).SequenceEqual(pusOfMan));
+        // Fields Paramdex names wrongly in DS3 (Ds3NpcRenames).
+        var ds3Misnamed = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        var erPlaced = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        (PARAMDEF.DefType T, string Ds3, string Er, object Value)[] misnamed =
+        [
+            (PARAMDEF.DefType.u8, "isSoulGetByBoss", "isHitRumble", (byte)1), (PARAMDEF.DefType.u8, "isMultModeBoss", "isSoulGetByBoss", (byte)0),
+            (PARAMDEF.DefType.f32, "maxAnkleAngle", "darkGuardCutRate", 60f), (PARAMDEF.DefType.u8, "subNpcType", "freezeGuardResist", (byte)75),
+            (PARAMDEF.DefType.s16, "staminaGuardDefVal", "paintRenderTargetSize", (short)64), (PARAMDEF.DefType.s8, "subClothUpdateOffset", "clothOffLodLevel", (sbyte)-1),
+        ];
+        foreach (var m in misnamed)
+        {
+            ds3Misnamed.Fields.Add(new PARAMDEF.Field(ds3Misnamed, m.T, m.Ds3));
+            erPlaced.Fields.Add(new PARAMDEF.Field(erPlaced, m.T, m.Er));
+        }
+        var ds3Hollow = new PARAM.Row(110000, "Hollow", ds3Misnamed);
+        var erHollow = new PARAM.Row(1, "template", erPlaced);
+        foreach (var m in misnamed)
+            ds3Hollow[m.Ds3]!.Value = m.Value;
+        erHollow["isSoulGetByBoss"]!.Value = (byte)1;
+        ChrPort.CopyDs3Fields(ds3Hollow, erHollow);
+        Check("NpcParam: DS3's misnamed fields by their place (a hollow's rumble bit isn't Elden Ring's \"souls come with the boss reward\", so killing it gives souls)",
+            misnamed.All(m => Equals(erHollow[m.Er]!.Value, m.Value)));
         var sp3Def = new PARAMDEF { ParamType = "SP_EFFECT_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.DamageRateFields)
             sp3Def.Fields.Add(new PARAMDEF.Field(sp3Def, PARAMDEF.DefType.f32, f) { Default = 1f });
