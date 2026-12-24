@@ -80,6 +80,16 @@ From `/shader/gxrenderershader` and `/shader/gxffxshader`, disassembled with `dx
 
 - **DS3's own numbers are too small as well as too large.** A Firelink lamp with reach 12 m and Sharpness 0.5 gets 1% of its light at half its reach, against DS3's 25%. So the lamps that seemed right were far too weak.
 
+## Directional lights (GXLightAcc_DDirLight1)
+
+    sun, second light:   diffuse = colour * saturate(N.L) / pi
+    local lights:        diffuse = colour * min((0.5 * N.L + 0.5)^2, 1) / pi
+
+- **The local lights wrap round exactly as in DS3.** So do their switches and the ambient occlusion weights, one per light.
+- **Elden Ring divides all four by pi, DS3 does not.** Elden Ring's lamps (above) are not divided by pi. So for the same numbers, a directional light is about 3 times weaker against a lamp in Elden Ring than in DS3, unless the CPU multiplies one of them first. That was not read; a frame capture would show it.
+- DS3 also takes off the part of the light that goes into reflections, `1 - specular colour^2`. Elden Ring's pass doesn't.
+- Sharpness is used only in the highlight here too, as `1 - 0.075 / sharpness`: a source size, as with the lamps.
+
 ## Fog (GXVolumetricFog_WriteInScattering, _SolveVolumetricFog, _SceneComposite)
 
     density = FixedDensity + height fog + fog volumes
