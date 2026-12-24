@@ -55,12 +55,12 @@ public static class ChrVeil
     private const string Fabric = "C_c2030__Fabric_snp_", Crystal = "C_Crystal__Glow_snp_", Ghost = "C_c2050__Ghost_snp_", Map = "Texture2D_";
 
     // DS3's veil shaders: the slot of the colour map, the IDs of the edge colour, the power and the summand in a model's
-    // GXMD item (from the shader's metaparam), and the shader's defaults for them.
+    // GXMD item (from the shader's metaparam), and the shader's defaults for them (the colour's 1 0.978 1, as light).
     private readonly record struct Shader(string Slot, bool Lit, int EdgeId, int PowerId, int BiasId, Vector3 Edge, float Power, float Bias);
     private static readonly Shader[] Shaders =
     [
-        new("Veill_snp_Texture2D_2_AlbedoMap_0", true, 91, 48, 49, new(1, 0.978f, 1), 0.8f, -0.1f),
-        new("Veill_NoLight_snp_Texture2D_2_AlbedoMap_0", false, 91, 48, 49, new(1, 0.978f, 1), 0.8f, -0.1f),
+        new("Veill_snp_Texture2D_2_AlbedoMap_0", true, 91, 48, 49, new(1, 0.952f, 1), 0.8f, -0.1f),
+        new("Veill_NoLight_snp_Texture2D_2_AlbedoMap_0", false, 91, 48, 49, new(1, 0.952f, 1), 0.8f, -0.1f),
         new("SAT_Equip_Veill_snp_Texture2D_5_AlbedoMap_0", true, 333, 336, 334, Vector3.One, 0.65f, 0.4f),
     ];
 
@@ -80,7 +80,7 @@ public static class ChrVeil
         var shader = Shaders.Single(s => s.Slot == slot.ParamName);
         var numbers = ChrFlow.Numbers(gxLists, material.GXIndex);
         float One(int id, float otherwise) => numbers.GetValueOrDefault(id) is { Length: 1 } n ? n[0] : otherwise;
-        var edge = numbers.GetValueOrDefault(shader.EdgeId) is { Length: 5 } c ? new Vector3(c[0], c[1], c[2]) * c[4] : shader.Edge;
+        var edge = ChrColour.Of(numbers, shader.EdgeId) ?? shader.Edge;
         var kind = draw is { BlendMode: 3 } ? Kind.Shadow : shader.Lit ? Kind.Lit : Kind.Unlit;
         return new Look(kind, edge, One(shader.PowerId, shader.Power), One(shader.BiasId, shader.Bias));
     }
@@ -226,8 +226,8 @@ public static class ChrVeil
                 Fabric + "0_float_10" => 0f,
 
                 // The glow map and the rim; the surface itself black (metal of no colour mirrors nothing) and not clear.
-                Crystal + "0_color_3" => new[] { unlit, unlit, unlit, 1f, 1f },
-                Crystal + "0_color_2" => new[] { look.RimLight.X * unlit, look.RimLight.Y * unlit, look.RimLight.Z * unlit, 1f, 1f },
+                Crystal + "0_color_3" => ChrColour.Write(new Vector3(unlit)),
+                Crystal + "0_color_2" => ChrColour.Write(look.RimLight * unlit),
                 Crystal + "0_float_5" => look.Rim.From,
                 Crystal + "0_float_8" => look.Rim.Power,
                 Crystal + "0_color_5" => new[] { 0f, 0f, 0f, 1f, 0f },

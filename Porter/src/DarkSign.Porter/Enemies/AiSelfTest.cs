@@ -393,6 +393,7 @@ public static class AiSelfTest
                      ("eye_BackOffsetDist", PARAMDEF.DefType.u16), ("eye_BeginDist", PARAMDEF.DefType.u16), ("actTypeOnFailedPath", PARAMDEF.DefType.u8), ("goalAction_ToCautionImportant", PARAMDEF.DefType.u8),
                      ("actTypeOnNonBtlFailedPath", PARAMDEF.DefType.u8), ("disableLocalSteering", PARAMDEF.DefType.u8), ("goalAction_ToDisappear", PARAMDEF.DefType.u8),
                      ("changeStateAction_ToNormal", PARAMDEF.DefType.u8), ("isGuard_Act", PARAMDEF.DefType.u8),
+                     ("useFall_onNormalCaution", PARAMDEF.DefType.u8), ("useFall_onSearchBattle", PARAMDEF.DefType.u8),
                      ("enableWeaponOnOff", PARAMDEF.DefType.u8), ("weaponOffSpecialEffectId", PARAMDEF.DefType.s32), ("weaponOnSpecialEffectId", PARAMDEF.DefType.s32),
                      ("weaponOffAnimId", PARAMDEF.DefType.s32), ("weaponOnAnimId", PARAMDEF.DefType.s32), ("soundBehaviorId01", PARAMDEF.DefType.s32) })
             erDef.Fields.Add(new PARAMDEF.Field(erDef, type, name));
@@ -403,7 +404,7 @@ public static class AiSelfTest
                      ("SoundTargetForgetTime", PARAMDEF.DefType.s16), ("Unk7", PARAMDEF.DefType.f32), ("goalAction_ToCaution", PARAMDEF.DefType.u8), ("goalAction_ToFind", PARAMDEF.DefType.u8),
                      ("eye_BackOffsetDist", PARAMDEF.DefType.s16), ("goalAction_ToDisappear", PARAMDEF.DefType.u8), ("actTypeOnFailedPath", PARAMDEF.DefType.u8), ("ear_angX", PARAMDEF.DefType.s16), ("ear_angY", PARAMDEF.DefType.s16),
                      ("changeStateAction_ToInterest", PARAMDEF.DefType.u8), ("changeStateAction_ToNormal", PARAMDEF.DefType.u8), ("Unk3", PARAMDEF.DefType.f32), ("Unk4", PARAMDEF.DefType.s16),
-                     ("Unk5", PARAMDEF.DefType.u8), ("Unk6", PARAMDEF.DefType.u8) })
+                     ("Unk5", PARAMDEF.DefType.u8), ("Unk6", PARAMDEF.DefType.u8), ("enableNaviFlg_Edge", PARAMDEF.DefType.u8), ("enableNaviFlg_EdgeOrdinary", PARAMDEF.DefType.u8) })
             ds3Def.Fields.Add(new PARAMDEF.Field(ds3Def, type, name));
         var erThink = new PARAM { Rows = [] };
         erThink.ApplyParamdef(erDef);
@@ -412,6 +413,7 @@ public static class AiSelfTest
         template["SightTargetForgetTime"]!.Value = 20f; template["SoundTargetForgetTime"]!.Value = 5f; template["MemoryTargetForgetTime"]!.Value = 7f;
         template["searchEye_dist"]!.Value = (ushort)35; template["searchEye_angY"]!.Value = (byte)20; template["isUpdateBattleSight"]!.Value = (byte)1;
         template["isGuard_Act"]!.Value = (byte)1; template["actTypeOnFailedPath"]!.Value = (byte)3; template["eye_BackOffsetDist"]!.Value = (ushort)9;
+        template["useFall_onNormalCaution"]!.Value = (byte)2;
         template["goalAction_ToSearchLv1"]!.Value = (byte)15; template["goalAction_ToSearchLv2"]!.Value = (byte)16;
         // The Soldier of Godrick's (c4311) sheathed weapon and sound reactions, as Crystal Sage's and the Abyss Watchers' rows had them in 1.0.640.
         template["enableWeaponOnOff"]!.Value = (byte)1; template["weaponOffSpecialEffectId"]!.Value = 13065; template["weaponOnSpecialEffectId"]!.Value = 13064;
@@ -426,6 +428,7 @@ public static class AiSelfTest
             r["goalID_ToCaution"]!.Value = 8f; r["goalID_toFind"]!.Value = 0.1f; r["SightTargetForgetTime"]!.Value = (short)0; r["SoundTargetForgetTime"]!.Value = (short)16448; r["Unk7"]!.Value = 2f; r["goalAction_ToCaution"]!.Value = (byte)1; r["goalAction_ToFind"]!.Value = (byte)3;
             r["ear_angX"]!.Value = (short)3; r["ear_angY"]!.Value = (short)2; r["changeStateAction_ToInterest"]!.Value = (byte)2; r["changeStateAction_ToNormal"]!.Value = (byte)4;
             r["Unk3"]!.Value = BitConverter.Int32BitsToSingle(1); r["Unk4"]!.Value = (short)256; r["Unk5"]!.Value = (byte)3; r["Unk6"]!.Value = (byte)0;
+            r["enableNaviFlg_Edge"]!.Value = (byte)1;
             ds3Think.Rows.Add(r);
         }
         var chrAi = ai.Port(2230, 7071, "Jailer", ds3Think, erThink.Rows.Select(r => r.ID).ToHashSet().Contains);
@@ -446,6 +449,8 @@ public static class AiSelfTest
         Check("AI: where sight starts and what an enemy does when it loses its target, hears something or can't get there come from DS3's places, not Paramdex's names",
             row is not null && Think("eye_BackOffsetDist") == 3 && Think("eye_BeginDist") == 2 && Think("goalAction_ToCautionImportant") == 4 && Think("goalAction_ToDisappear") == 3
             && Think("changeStateAction_ToNormal") == 0 && Think("actTypeOnNonBtlFailedPath") == 1 && Think("disableLocalSteering") == 1 && Think("isGuard_Act") == 0 && Think("actTypeOnFailedPath") == 0);
+        Check("AI: an enemy drops off ledges in a search or fight as DS3's Edge flag says, and not before",
+            row is not null && Think("useFall_onSearchBattle") == 2 && Think("useFall_onNormalCaution") == 0);
         AiPort.ApplyParams(erThink, ds3Think, 39010000, new AiPort.ChrAi(2230, [new AiPort.Think(223000, 1, null, null, "")], 1) { PathActs = true });
         Check("AI: DS3's act for a way that ends short only goes on rows whose shared scripts know it", erThink[1] is { } knows && Convert.ToInt32(knows["actTypeOnFailedPath"]!.Value) == PathActs.WaitShortly);
         erThink.Rows.RemoveAll(r => r.ID == 1);
