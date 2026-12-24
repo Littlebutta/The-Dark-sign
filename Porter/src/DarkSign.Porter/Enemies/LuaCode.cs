@@ -4,7 +4,7 @@ namespace DarkSign.Porter.Enemies;
 
 /// <summary>
 /// Writes Lua 5.0 instructions onto the end of a function of an AI script, for the rules the port adds to Elden Ring's
-/// shared scripts (<see cref="CalmUntilHurt"/>, <see cref="FindStep"/>). A rule starts where a jump leads to
+/// shared scripts (<see cref="FightRules"/>, <see cref="FindStep"/>, <see cref="OnlyEldenRing"/>). A rule starts where a jump leads to
 /// <see cref="Start"/>. Its questions are written as "go on if", each with the label to go to otherwise; labels are set with
 /// <see cref="Mark"/> and the jumps are filled in by <see cref="Done"/>. The function's first value (register 0) is the AI
 /// object every method is called on, as in all of the shared logic's functions.
@@ -59,6 +59,9 @@ internal sealed class LuaCode(HksChunk.Function f)
 
     /// <summary>Goes on if both registers hold the same.</summary>
     public void IfSame(uint a, uint b, string otherwise) => Question(OpEq | a << 15 | b << 6, otherwise);
+
+    /// <summary>Goes on if the first register holds less than the second.</summary>
+    public void IfLess(uint a, uint b, string otherwise) => Question(OpLt | a << 15 | b << 6, otherwise);
 
     /// <summary>Goes on if the register is at least (more than, for <paramref name="more"/>) this number.</summary>
     public void IfFrom(uint register, double value, string otherwise, bool more = false) =>

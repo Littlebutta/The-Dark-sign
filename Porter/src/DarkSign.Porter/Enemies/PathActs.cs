@@ -80,6 +80,9 @@ public static class PathActs
 
     internal static uint JumpTo(int from, int to) => OpJmp | (uint)(to - from - 1 + JumpZero) << 6;
 
+    /// <summary>The instruction a jump at this place leads to.</summary>
+    internal static int Target(int at, uint jump) => at + 1 + HksChunk.Bx(jump) - JumpZero;
+
     internal static uint Rk(int constant) => (uint)(constant + FirstConstant);
 
     internal static int Constant(HksChunk.Function f, HksChunk.Constant value)

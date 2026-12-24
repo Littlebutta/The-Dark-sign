@@ -38,6 +38,13 @@ public static class FindStep
         return true;
     }
 
+    /// <summary>Goes on in a script if the enemy is a ported one; its action (<see cref="Of"/>) is then in the register.</summary>
+    internal static void IfPorted(LuaCode lua, uint register, string otherwise)
+    {
+        lua.Ask(register, "GetExcelParam", 1, lua.G(Field));
+        lua.IfFrom(register, Own, otherwise);
+    }
+
     private static void Find(HksChunk.Function f, int last)
     {
         uint first = f.Instructions[last], action = (uint)HksChunk.A(first), r = action + 1;
@@ -45,8 +52,7 @@ public static class FindStep
         f.Instructions[last] = JumpTo(last, lua.Start);
         const string leave = "carries on", stay = "stands and looks", idle = "does nothing about it", away = "backs away", near = "backs away in a hurry", acts = "moves", end = "end";
 
-        lua.Ask(action, "GetExcelParam", 1, lua.G(Field));
-        lua.IfFrom(action, Own, leave);
+        IfPorted(lua, action, leave);
         lua.Ask(r, "GetCurrTargetState", 1);
         lua.Global(r + 1, "AI_TARGET_STATE__AWARE");
         lua.IfSame(r, r + 1, leave);
