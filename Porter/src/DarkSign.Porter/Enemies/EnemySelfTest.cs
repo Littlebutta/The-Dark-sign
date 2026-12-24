@@ -1474,6 +1474,15 @@ public static class EnemySelfTest
         own["glowScale"]!.Value = 3f;
         er.Rows.Add(own);
         bool added = ChrPhantoms.Write(er, ds3) == 1 && ChrPhantoms.Write(er, ds3) == 0;
+        // Magic Weapon: kind 1, DS3 rows 19 for a weapon and 50 for a shield.
+        ds3.Rows.Add(new PARAM.Row(19, "Magic Enhancement", ds3Def));
+        ds3.Rows.Add(new PARAM.Row(50, "Shield Enchantment", ds3Def));
+        ds3[19]!["B1"]!.Value = (byte)255;
+        ds3[50]!["B1"]!.Value = (byte)200;
+        int blue = ChrPhantoms.EnchantKind(ds3, 1), tints = ChrPhantoms.Write(er, ds3);
+        check("weapon buffs: DS3's tint of a buffed weapon or shield is a row where Elden Ring looks for a kind it doesn't use itself; none without DS3's row",
+            blue == 19 && tints == 4 && er[39]?["edgeColorB"]?.Value is (byte)255 && er[86]?["edgeColorB"]?.Value is (byte)200 && ChrPhantoms.EnchantKind(ds3, 0) == 0
+            && ChrPhantoms.EnchantKind(ds3, 4) == 0 && ChrPhantoms.EnchantKind(null, 1) == 0);
         var row = er[ChrPhantoms.RowBase + 33];
         object? V(string f) => row?[f]?.Value;
         check("phantom colours: DS3's edge, tint and shine in Elden Ring's fields, the added light at the glow scale, its see-through share, a plain rim",

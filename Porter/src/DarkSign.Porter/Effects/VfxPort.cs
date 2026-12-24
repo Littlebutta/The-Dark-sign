@@ -196,7 +196,7 @@ public sealed class VfxPort
         ParamDefaults.Fill(row, _defaults);
         foreach (var field in Cleared.Concat(EffectFields.Select(f => f.Er)))
             ParamDefaults.Set(row, field, -1);
-        // The enchant's tint on the weapon model is a PhantomParam row, numbered differently in each game.
+        // The tint of a buffed weapon; Port sets DS3's.
         ParamDefaults.Set(row, "soulParamIdForWepEnchant", 0);
         // "Add the weapon's / the character's size to the ID" only where every size was converted (BindPending).
         ParamDefaults.Set(row, "isUseOffsetEnchantSfxSize", 0);
@@ -247,6 +247,7 @@ public sealed class VfxPort
             ParamDefaults.Copy(source, "PhantomType", row, "phantomParamOverwriteType");
             ParamDefaults.Set(row, "phantomParamOverwriteId", phantom);
         }
+        ParamDefaults.Set(row, "soulParamIdForWepEnchant", Enemies.ChrPhantoms.EnchantKind(Ds3Phantoms, ParamDefaults.Int(source, "soulParamIdForWepEnchant1")));
         // How strongly the character's ember maps glow while the effect lasts: the Watchers' swords catch fire (3), Friede's
         // robe as Blackflame (16), Wolnir at the start (0.08). DS3 fades there from the strength before, in the row's own time
         // (mostly 0.3 s); Elden Ring's row needs that strength as a number, which differs by character, so it changes at once
