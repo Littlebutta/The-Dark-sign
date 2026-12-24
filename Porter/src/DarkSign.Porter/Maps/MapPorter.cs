@@ -1105,7 +1105,11 @@ public static class MapPorter
             models.SingleUseModels = ds3Msb.Parts.MapPieces.GroupBy(p => ModelNumber(p.ModelName), StringComparer.OrdinalIgnoreCase)
                 .Where(g => g.Count() == 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
-        models.UnlitScale = MapUnlitLight.Scale(MapLightScale.ExposureOf(MapLightScale.ReadDs3(ds3, ds3Id)));
+        {
+            var ds3Params = MapLightScale.ReadDs3(ds3, ds3Id);
+            models.UnlitScale = MapUnlitLight.Scale(MapLightScale.ExposureOf(ds3Params));
+            models.FarFog = ds3Params is null ? null : MapFarFog.Pieces(ds3Msb, ds3Params, ModelNumber);
+        }
         if (test != PieceTest.None)
             report.AppendLine(test switch
             {
@@ -1303,6 +1307,7 @@ public static class MapPorter
             report.AppendLine("  " + models.Skies.Summary);
             report.AppendLine("  " + models.SkyFades.Summary);
             report.AppendLine("  " + models.Unlit.Summary(models.UnlitScale));
+            report.AppendLine("  " + models.FarFogs.Summary);
             report.AppendLine("  " + models.UnlitBlends.Summary);
             report.AppendLine("  " + models.HalfNormalStats.Summary);
             report.AppendLine(models.TemplateSummary.Contains("lightmap=")
