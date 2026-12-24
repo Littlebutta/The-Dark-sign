@@ -8,14 +8,15 @@ namespace DarkSign.Porter.Maps;
 /// The rays that DS3's sun or moon throws past whatever stands before the sky: Irithyll's moonlight between its towers, the yellow
 /// beams of the Ringed City. Eleven of DS3's sixteen maps have them; the slots drew none, or their colosseum's.
 /// <para>
-/// Both games work alike. They keep the picture of what is far away (the sky), darker with the angle from the light, and smear it
-/// away from the light. Read from both programs and their shaders on 2026-12-24, with E the exposure, L the map's GlareLuminance, d the
-/// distance from the light as the tangent of the angle, and x the light after exposure:
+/// Both games work alike: they keep the picture of what is far away (the sky), darker with the angle from the light, and smear it
+/// away from the light. Read from both programs and their shaders on 2026-12-24, and DS3's side checked on a captured frame of Irithyll,
+/// whose every constant is this formula's. E is the exposure, L the map's GlareLuminance, d the angle from the light and x the light
+/// after exposure:
 /// <code>
 /// DS3:         mask  = [depth >= DistanceZ] * lerp(E, x, GlareRatio) * noise * (e^-a + 2 e^-2a + 4 e^-4a + 8 e^-8a) / 15
-///              a     = AngleAttenuation * tan(22.5) / 4 * d / (2 tan(21.5))
+///              a     = AngleAttenuation / 8 * tan(d), two thirds of it sideways
 ///              rays  = 0.708 * ShaftLength * 0.035 * L * colour * its fourth value * sat(cos(light, view) + 0.3)
-///                      * mean of mask(light + (p - light) / (1 + u)), weighted by 2^(-40 tan(22.5) u / ShaftLength)
+///                      * mean of mask(light + (p - light) / (1 + u)), weighted by 2^(-40 tan(21.5) u / ShaftLength)
 ///              laid over the picture after the tone curve with the glow (<see cref="MapBloom"/>): y + (1 - y) * (glow + rays)
 /// Elden Ring:  mask  = [depth >= MaskDepthThreshold] * (x * SkyMultiply + SkyAdd) * sat((cos(d) - cos(size)) / (1 - cos(size)))^power
 ///              rays  = mean of mask(light + (p - light) * 2^(-log2(BlurRange) q)), weighted by 2^(-FallOff q), q = 0 to 7/8;
@@ -33,21 +34,24 @@ public static class MapLightShafts
     /// <summary>
     /// Elden Ring's strength for a strength of 1 in DS3, whose rays go on after the tone curve: as for the glow
     /// (<see cref="MapBloom.Match"/>). With both formulas worked out on seven of DS3's pictures that have the light in view, 0.65 leaves
-    /// 0.3 to 5 of 255 where the rays are 2 to 19.
+    /// 0.3 to 5 of 255 where the rays are 2 to 19. On the captured frame's own sky the rays themselves are within 12 percent of DS3's.
     /// </summary>
     public const double Match = 0.65;
 
-    /// <summary>DS3's rays over an even mask, per unit of ShaftLength: tan(22.5) / 16 * 64 levels of light, summed along the ray.</summary>
+    /// <summary>DS3's rays over an even mask, per unit of ShaftLength: tan(21.5) / 16 * 314 / <see cref="Halvings"/> / ln 2, with
+    /// 314 the width of its glow's picture.</summary>
     public const double PerLength = 0.708;
 
-    /// <summary>How fast DS3's rays fade, per ShaftLength: 40 tan(22.5) halvings on the way from a point to twice its distance.</summary>
-    public const double Halvings = 40 * 0.41421356;
+    /// <summary>How fast DS3's rays fade, per ShaftLength: 40 tan(21.5) halvings on the way from a point to twice its distance from
+    /// the light. 21.5 degrees is half its lens.</summary>
+    public const double Halvings = 40 * 0.39391;
 
     /// <summary>How far Elden Ring looks along a ray, per ShaftLength: to where DS3's has faded to 1/64.</summary>
     public const double Reach = 6 / Halvings;
 
-    /// <summary>DS3's fall with the angle, per unit of AngleAttenuation, for the tangent of the angle.</summary>
-    public const double AngleScale = 0.41421356 / 4 / (2 * 0.39391);
+    /// <summary>DS3's fall with the angle, per unit of AngleAttenuation, for the tangent of the angle: 1/8 up and down, and two thirds of
+    /// that sideways, because it counts on its glow's 314 by 265 picture. Elden Ring's is round, so this is the middle of the two.</summary>
+    public const double AngleScale = 0.102;
 
     /// <summary>DS3 takes its rays away as the view turns from the light, by the cosine + 0.3: none past 107 degrees. Elden Ring's
     /// smooth step between these two angles is within 0.07 of it.</summary>
