@@ -31,8 +31,11 @@ public static class ScriptSounds
     /// "acfopsmvxbiyzegdw", which it names a sound's Wwise event from; DS3's events use the first eight).</summary>
     private const string Letters = "acfopsmv";
 
+    /// <summary>The letter of a sound type, or null for one DS3 has no sounds of.</summary>
+    public static char? Letter(int kind) => kind >= 0 && kind < Letters.Length ? Letters[kind] : null;
+
     /// <summary>The name of DS3's event for a sound type and number (5, 777777777: s777777777), or null for a type DS3 has none of.</summary>
-    public static string? Name(int kind, int id) => kind >= 0 && kind < Letters.Length ? $"{Letters[kind]}{id:D9}" : null;
+    public static string? Name(int kind, int id) => Letter(kind) is { } letter ? $"{letter}{id:D9}" : null;
 
     public enum Home { Main, Character, Map }
 
@@ -93,6 +96,11 @@ public static class ScriptSounds
             catch (Exception e) when (e is not OutOfMemoryException) { }
         return Homes(Of(scripts), events);
     }
+
+    /// <summary>The sounds the main bank gets for DS3's scripts: those its main files hold, and the boss banners' (<see cref="Maps.Ds3Banners"/>).</summary>
+    internal static List<(int Kind, int Id)> InMainBank(GameArchives ds3, IReadOnlyDictionary<string, (Fev.Event Event, string Fsb)> events) =>
+        [.. OfGame(ds3, events).Where(s => s.Home == Home.Main).Select(s => (s.Kind, s.Id))
+            .Concat(Maps.Ds3Banners.Sounds.Where(s => events.ContainsKey(Name(s.Kind, s.Id)!)))];
 
     /// <summary>Each of these sounds DS3 has an event of, with where DS3 keeps it.</summary>
     internal static List<(int Kind, int Id, Home Home, int Chr)> Homes(IEnumerable<(int Kind, int Id)> sounds,

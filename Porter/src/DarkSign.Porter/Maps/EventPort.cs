@@ -28,7 +28,7 @@ public sealed class EventPort
     /// <remarks>MusicRegion: a value an event uses only as the region of DS3's music lines (the shared boss events'
     /// track regions). The lines that start the event pass the region's switch flag there instead
     /// (<see cref="MapMusic.Plan.SwitchFor"/>), and the event's music lines set that flag.</remarks>
-    public enum Kind { Other, Entity, Flag, FlagRangeStart, FlagRangeEnd, Event, Area, Block, PackedMap, Cutscene, SpEffect, WarpPoint, ActionButton, ObjAct, MusicRegion, Message, PlaceName, NpcName, ItemLot, Think, Behavior, Sfx, Camera, Sound }
+    public enum Kind { Other, Entity, Flag, FlagRangeStart, FlagRangeEnd, Event, Area, Block, PackedMap, Cutscene, SpEffect, WarpPoint, ActionButton, ObjAct, MusicRegion, Message, PlaceName, NpcName, ItemLot, Think, Behavior, Sfx, Camera, Sound, Banner }
 
     private readonly Emedf _ds3, _er;
     private readonly IReadOnlyList<(MapId Ds3, MapId Er)> _maps;
@@ -295,6 +295,8 @@ public sealed class EventPort
     private static readonly Dictionary<string, (string Arg, long Value)> FixedArguments = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Destroy Object"] = ("Slot Number", 1),
+        // DS3's line without a banner shows the plain boss banner (Ds3Banners).
+        ["Handle Boss Defeat"] = ("Banner Type", Ds3Banners.Type(Ds3Banners.BossDefeated)),
         [DisguisedCheck] = ("State Info", DisguisedState),
     };
 
@@ -363,6 +365,9 @@ public sealed class EventPort
         // "Play SE": sounds the port numbers itself (ScriptSounds).
         if (n == "sound id")
             return Kind.Sound;
+        // "Display Banner", "Handle Boss Defeat and Display Banner": the games number them differently (Ds3Banners).
+        if (n == "banner type")
+            return Kind.Banner;
         // "Change Camera": LockCamParam rows (Enemies.LockCams).
         if (n is "normal camera id" or "locked camera id")
             return Kind.Camera;
@@ -821,6 +826,8 @@ public sealed class EventPort
                 }
                 Stats.IdsKept++;
                 return value;
+            case Kind.Banner:
+                return Ds3Banners.Type(value);
             case Kind.Sound:
                 if ((Ids ?? Ds3Ids.Current)?.Sound(value, ScriptSlot) is { } sound)
                 {

@@ -62,13 +62,17 @@ public static class SoundPort
     {
         if (!(ds3Event.MaxDistance > 0))
             return null;
-        float reach = Math.Min(ds3Event.MaxDistance, Everywhere);
+        // The menu's sounds ("v") have no place: whatever DS3 wrote as their distance never counted.
+        float reach = ds3Event.Is2D && ds3Event.Name.StartsWith('v') ? Everywhere : Math.Min(ds3Event.MaxDistance, Everywhere);
         var points = new List<(float Meters, float Gain)>();
         if (!ds3Event.Is2D)
             foreach (var (at, gain) in layer.Fade.OrderBy(p => p.At))
                 if (points.Count == 0 || at * reach > points[^1].Meters)
                     points.Add((at * reach, gain));
-        return new WwiseBank.Fade(points.Count >= 2 ? points : [(0, layer.Fade is [var (_, near), ..] ? near : 1), (reach, layer.Fade is [var (_, level), ..] ? level : 1)]);
+        return new WwiseBank.Fade(points.Count >= 2 ? points : [(0, layer.Fade is [var (_, near), ..] ? near : 1), (reach, layer.Fade is [var (_, level), ..] ? level : 1)])
+        {
+            Centered = ds3Event.Is2D,
+        };
     }
 
     /// <summary>The loop points a looping layer's wem gets: the DS3 sample's own, when it has them.</summary>
@@ -135,13 +139,13 @@ public static class SoundPort
         // The sounds DS3's scripts play that DS3 always has loaded, as the main bank is here.
         var ds3Events = Ds3Events(ctx, ds3Archives);
         int scripted = 0;
-        foreach (var s in ScriptSounds.OfGame(ds3Archives, ds3Events).Where(s => s.Home == ScriptSounds.Home.Main && Letter(s.Kind) is not null))
+        foreach (var s in ScriptSounds.InMainBank(ds3Archives, ds3Events))
             if (!todo.Contains((s.Kind, s.Id)) && !todo.Any(w => w.Kind == s.Kind && Number(w.Id) == Number(s.Id)))
             {
                 todo.Add((s.Kind, s.Id));
                 scripted++;
             }
-        Console.WriteLine($"sounds: {scripted} more that DS3's event scripts play");
+        Console.WriteLine($"sounds: {scripted} more that DS3's event scripts and boss banners play");
         if (todo.Count == 0)
             return result;
 
@@ -169,9 +173,9 @@ public static class SoundPort
         // definition, whose waves are random variants and can be named anything. Without an event, or when none of its
         // waves is a sample, the name rule: samples named like the sound, with variants b..h (c000001043, c000001043b...).
         string[] suffixes = ["", "b", "c", "d", "e", "f", "g", "h"];
-        var names = todo.SelectMany(w => suffixes.Select(v => $"{Letter(w.Kind)}{w.Id:D9}{v}")).ToHashSet();
+        var names = todo.SelectMany(w => suffixes.Select(v => ScriptSounds.Name(w.Kind, w.Id) + v)).ToHashSet();
         foreach (var w in todo)
-            if (ds3Events.TryGetValue($"{Letter(w.Kind)}{w.Id:D9}", out var known))
+            if (ds3Events.TryGetValue(ScriptSounds.Name(w.Kind, w.Id)!, out var known))
                 names.UnionWith(known.Event.Layers.SelectMany(l => l.Waves).Select(Fev.SampleName));
         var samples = Ds3Samples(ctx, ds3Archives, names);
         // A wave is the sample of its name in the event file's own bank (fdp_main.fev's waves are in fdp_main.fsb),
@@ -194,7 +198,7 @@ public static class SoundPort
         List<string> looping = [], unheldLoops = [];
         foreach (var (kind, id) in todo)
         {
-            char letter = Letter(kind)!.Value;
+            char letter = ScriptSounds.Letter(kind)!.Value;
             var name = $"{letter}{id:D9}";
             var ruleNames = suffixes.Select(v => name + v).ToList();
             // Each layer's samples, with how DS3 plays the layer (null without a DS3 event: as cloned).
