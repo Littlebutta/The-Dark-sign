@@ -247,7 +247,7 @@ public static class ChrTae
             // lesson: DS3 effect events were dropped silently wherever the template section had none).
             if (templateGroups.TryGetValue(type, out var proto) || otherGroups?.TryGetValue(type, out proto) == true)
                 g = proto!.GetClone();
-            else if (type is AdditiveType or Footfalls.EventType || ReadAlike.ContainsKey(type))
+            else if (type is AdditiveType or Footfalls.EventType || GroundMarks.IsMark(type) || ReadAlike.ContainsKey(type))
                 g = new TAE.EventGroup(type); // Elden Ring's own groups are the event type with GroupData0
             else
                 return null;
@@ -302,6 +302,15 @@ public static class ChrTae
             {
                 if (FootEffects.Convert(e.Type, e.GetParameterBytes(false)) is { } floor && Group(FootEffects.EventType) is { } floorGroup)
                     merged.Add(new TAE.Event(e.StartTime, e.EndTime, FootEffects.EventType, e.Unk04, floor, false) { Group = floorGroup });
+                else if (dropped is not null)
+                    dropped[e.Type] = dropped.GetValueOrDefault(e.Type) + 1;
+                continue;
+            }
+            // The marks DS3's attacks leave on the ground, on DS3's own rows (GroundMarks).
+            if (GroundMarks.IsMark(e.Type))
+            {
+                if (GroundMarks.Event(e.Type, e.GetParameterBytes(false)) is { } mark && Group(e.Type) is { } markGroup)
+                    merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, mark, false) { Group = markGroup });
                 else if (dropped is not null)
                     dropped[e.Type] = dropped.GetValueOrDefault(e.Type) + 1;
                 continue;

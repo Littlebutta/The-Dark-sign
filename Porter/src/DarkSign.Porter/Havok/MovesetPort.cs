@@ -1628,8 +1628,14 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
     private int _trails;
     private readonly SortedSet<int> _trailsLeftOut = [];
 
+    private readonly PARAM? _erNoise = er.Get(AttackNoise.Param), _ds3Noise = ds3.Get(AttackNoise.Param);
+    /// <summary>The noises ported attacks make (<see cref="AttackNoise"/>).</summary>
+    private readonly SortedSet<int> _noises = [];
+
     public string Summary => $"{_behaviors} behaviour rows ({_templateBehaviors} more from the templates, {_effectBehaviors} casting ported DS3 effects, " +
-                             $"{_bulletBehaviors} firing ported DS3 bullets), {_attacks} attack rows, {_trails} swing trails" +
+                             $"{_bulletBehaviors} firing ported DS3 bullets), {_attacks} attack rows, {_trails} swing trails, " +
+                             $"{_noises.Count(n => n >= AttackNoise.FirstNewId)} noises enemies hear as far as in DS3" +
+                             (_erNoise is null || _ds3Noise is null ? $" (FAIL: {(_erNoise is null ? "Elden Ring" : "DS3")}'s {AttackNoise.Param} can't be read, so DS3's swings are heard at Elden Ring's distances)" : "") +
                              (_trailsLeftOut.Count > 0 ? $" (effects not converted: {string.Join(", ", _trailsLeftOut)})" : "");
 
     private int _bulletBehaviors;
@@ -1936,8 +1942,17 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         row = CopyByName(source, row);
         KeepEldenRingMeaning(row, template);
         HitKinds.Attack(source, row);
+        foreach (var (from, to) in new[] { ("spawnAiSoundId", "AppearAiSoundId"), ("HitAiSoundId", "HitAiSoundId") })
+        {
+            int noise = AttackNoise.Port(_erNoise, _ds3Noise, ParamDefaults.Int(source, from));
+            ParamDefaults.Set(row, to, noise);
+            if (noise > 0)
+                _noises.Add(noise);
+        }
         if (attackParam == EnemyAttacks)
             SetBloodDecals(source, row);
+        if (GroundMarks.IdFor(ParamDefaults.Int(source, "decalId1")) is { } mark)
+            ParamDefaults.Set(row, "decalId1", mark);
         // The second half of the status rates (0x196): DS3 has it on the player's attacks; its enemies' rows say 0, which no
         // Elden Ring attack of an enemy does.
         ParamDefaults.Set(row, "statusAilmentAtkPowerCorrectRate_byPoint", ParamDefaults.Int(source, "darkSpCorrection") is > 0 and var points ? points : 100);
@@ -1990,7 +2005,7 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
     /// The blood an enemy's hit leaves on what it hits. DS3's decalId1 and decalId2 are Elden Ring's decalBaseId1 and
     /// decalBaseId2: both games' usual pair is 0 and 100 (2,749 of DS3's 4,198 enemy attacks, 8,962 of Elden Ring's
     /// 12,855), and -1 and -1 where a hit leaves none (projectiles, breath). DS3's 200 to 209, its larger splash, is 0 in
-    /// Elden Ring; the few elemental scorches (8,010,520...) name decals only DS3 has.
+    /// Elden Ring; the few elemental scorches (8,010,520...) are <see cref="GroundMarks"/>.
     /// </summary>
     internal static void SetBloodDecals(PARAM.Row ds3Attack, PARAM.Row row)
     {
@@ -2029,7 +2044,6 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
             ["thunSpCorrection"] = "spEffectAtkPowerCorrectRate_byDmg",
             ["atkPowForSfxSe"] = "atkPow_forSfx",
             ["atkDirForSfxSe"] = "atkDir_forSfx",
-            ["spawnAiSoundId"] = "AppearAiSoundId",
             // Paramdex's DS3 name is a guess. Both programs read this bit of the row (0x18A, second bit; 1 when an attack
             // has no row) in one place: a character in the parry window of its move (JumpTable 119, on DS3's parry moves
             // only) turns the attack that reaches it aside when the bit is 0 (DS3 +0x88225b, Elden Ring +0x44b201,

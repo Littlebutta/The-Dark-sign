@@ -37,7 +37,8 @@ namespace DarkSign.Porter.Maps;
 /// 392). They are drawn as DS3's shader does (Fujir_Nolight_OpacityBlend, read 2026-12-24): albedo * colour * power, seen
 /// through mask 1 * mask 2 * the vertex's fade. Each of the three textures has texture coordinates of its own
 /// (<see cref="UvShift"/>), and up to PR 317 the bake read all three at the first's. The colour and power
-/// (<see cref="MapUnlitLight"/>), 0.3 to 4 times, were missing too. Their scrolling isn't ported: they stand still.
+/// (<see cref="MapUnlitLight"/>), 0.3 to 4 times, were missing too. Since then they drift (<see cref="MapCloudDrift"/>): the
+/// fade is the vertices' and the texture, without it, repeats. A card that can't be drawn so keeps the bake described below.
 /// </para>
 /// <para>
 /// <b>What it does:</b> each such mesh gets a texture of its own that covers the mesh's UV range once. Its RGB is the
@@ -77,8 +78,13 @@ public static class MapSkyFades
     public sealed record Recipe(string Kind, string Albedo, Vector2 AlbedoScale, string? Mask1, Vector2 Mask1Scale,
         string? Mask2, Vector2 Mask2Scale, Vector2 UvMin, Vector2 UvSpan, byte[] Fade)
     {
+        /// <summary>How far the albedo's texture coordinates are from those the texture is laid out in.</summary>
+        public Vector2 AlbedoOffset { get; init; }
         public UvShift Mask1Uv { get; init; } = new(Vector2.Zero);
         public UvShift Mask2Uv { get; init; } = new(Vector2.Zero);
+
+        /// <summary>A drifting card's texture (<see cref="MapCloudDrift"/>): it repeats and holds no fade.</summary>
+        public bool Repeats => Fade.Length == 0;
     }
 
     /// <summary>Every baked texture any map port asked for, by name (the names hash their recipe, so maps share them).</summary>
@@ -89,6 +95,8 @@ public static class MapSkyFades
     {
         public int Meshes, Baked, Empty, TooWide, VertexFaded, Cards;
         public readonly SortedDictionary<string, int> Kinds = new(StringComparer.Ordinal);
+        /// <summary>The drifting cloud cards' textures, each with its drift (<see cref="MapCloudDrift.Describe"/>).</summary>
+        public readonly List<string> Drifting = [];
         public readonly List<string> Textures = [];
 
         public void Add(Stats other)
@@ -104,12 +112,14 @@ public static class MapSkyFades
                 foreach (var (k, n) in other.Kinds)
                     Kinds[k] = Kinds.GetValueOrDefault(k) + n;
                 Textures.AddRange(other.Textures);
+                Drifting.AddRange(other.Drifting);
             }
         }
 
         public string Summary =>
             $"sky fades: {Meshes} see-through sky meshes ({string.Join(", ", Kinds.Select(k => $"{k.Key} {k.Value}"))}); "
             + (VertexFaded > 0 ? $"{VertexFaded} drawn by Elden Ring's legacy sky material ({MapModelPort.LegacyBlendMatbin}) with DS3's own vertex fade, " : "")
+            + (Drifting.Count > 0 ? $"{Drifting.Count} soft cloud cards drift ({string.Join(", ", Drifting.Distinct().OrderBy(t => t, StringComparer.Ordinal))}), " : "")
             + $"{Baked} drawn with DS3's fade baked into a texture of their own"
             + (Cards > 0 ? $" ({Cards} of them soft cloud cards, M[A]_al_m_NoLight_Opacity)" : "") + $", {Empty} wholly faded out in DS3 and left out"
             + (TooWide > 0 ? $", {TooWide} with UVs over {MaxSpan:0} tiles (al_NoLight keeps the half-visible cut, others left out)" : "")
@@ -147,8 +157,11 @@ public static class MapSkyFades
     /// <param name="vertexFade">The kinds drawn by <see cref="MapModelPort.LegacyBlendMatbin"/>, which multiplies in the
     /// vertex colour alpha as DS3 does: those meshes aren't baked. They keep DS3's texture and fade, their UVs take the
     /// material's tiling (set to 1 x 1), and they're added to <paramref name="keepFade"/>. Null bakes every kind.</param>
+    /// <param name="cardsDrift">Whether that material draws the soft cloud cards too, which then drift
+    /// (<see cref="MapCloudDrift"/>) with their fade in the vertex colour, added to <paramref name="keepFade"/> as well.</param>
+    /// <param name="find">DS3's textures by name, to weigh a card's three speeds.</param>
     public static HashSet<FLVER2.Mesh> Apply(FLVER2 flver, Stats stats, Func<string, bool>? vertexFade = null,
-        HashSet<FLVER2.Mesh>? keepFade = null)
+        HashSet<FLVER2.Mesh>? keepFade = null, bool cardsDrift = false, Func<string, MapMasks.Mask?>? find = null)
     {
         var tooWide = new HashSet<FLVER2.Mesh>();
         var tiled = new HashSet<FLVER2.Material>();
@@ -196,6 +209,12 @@ public static class MapSkyFades
                 return list;
             }
             var uvs = Uvs(0);
+            if (cardsDrift && kind == "nolight-opacity" && Drift(flver, mesh, material, fadeUv >= 3 ? [uvs, Uvs(1), Uvs(2)] : [uvs, uvs, uvs], fades, find) is { } drifting)
+            {
+                keepFade?.Add(mesh);
+                stats.Drifting.Add(drifting);
+                continue;
+            }
             var min = new Vector2(uvs.Min(u => u.X), uvs.Min(u => u.Y));
             var max = new Vector2(uvs.Max(u => u.X), uvs.Max(u => u.Y));
             var span = Vector2.Max(max - min, new Vector2(1e-3f));
@@ -210,10 +229,8 @@ public static class MapSkyFades
             }
 
             var fade = Rasterise(mesh, uvs, fades, min, span);
-            static string Name(FLVER2.Texture? t) => t is null ? "" : Path.GetFileNameWithoutExtension(ItemText.Leaf(t.Path));
-            static Vector2 Scale(FLVER2.Texture? t) => t is null || t.TilingScale.X <= 0 || t.TilingScale.Y <= 0 ? Vector2.One : t.TilingScale;
-            var mask1 = kind == "nolight-opacity" ? material.Textures.FirstOrDefault(t => t.ParamName.Contains("OpacityTexture1", StringComparison.OrdinalIgnoreCase) && t.Path.Length > 0) : null;
-            var mask2 = kind == "nolight-opacity" ? material.Textures.FirstOrDefault(t => t.ParamName.Contains("OpacityTexture2", StringComparison.OrdinalIgnoreCase) && t.Path.Length > 0) : null;
+            var mask1 = kind == "nolight-opacity" ? OpacityMask(material, 1) : null;
+            var mask2 = kind == "nolight-opacity" ? OpacityMask(material, 2) : null;
             var recipe = new Recipe(kind, Name(albedoTexture), Scale(albedoTexture), mask1 is null ? null : Name(mask1), Scale(mask1),
                 mask2 is null ? null : Name(mask2), Scale(mask2), min, span, fade);
             // The masks' own texture coordinates: the vertex's second and third, when the fade comes after them.
@@ -235,26 +252,99 @@ public static class MapSkyFades
                     v.UVs.Add(Vector3.Zero);
                 v.UVs[0] = new Vector3(uv.X, uv.Y, 0);
             }
-            // Its own material: the DS3 one with the baked texture in the albedo slot, tiling 1 x 1, no other textures.
-            var copyName = material.Name + Suffix + name[^8..];
-            int index = flver.Materials.FindIndex(m => m.Name == copyName);
-            if (index < 0)
-            {
-                flver.Materials.Add(new FLVER2.Material
-                {
-                    Name = copyName, MTD = material.MTD, GXIndex = material.GXIndex, Index = material.Index,
-                    Textures = [new FLVER2.Texture(albedoTexture.ParamName, name + ".tif", Vector2.One, albedoTexture.TilingTypeU,
-                        albedoTexture.TilingTypeV, albedoTexture.Unk14, albedoTexture.Unk18, albedoTexture.Unk1C)],
-                });
-                index = flver.Materials.Count - 1;
-            }
-            mesh.MaterialIndex = index;
+            mesh.MaterialIndex = OwnMaterial(flver, material, albedoTexture, name, name[^8..], () => material.GXIndex);
         }
         foreach (var material in tiled)
             if (MapModelPort.Ds3Texture(material, "albedo") is { } t)
                 t.TilingScale = Vector2.One;
         return tooWide;
     }
+
+    private static string Name(FLVER2.Texture? t) => t is null ? "" : Path.GetFileNameWithoutExtension(ItemText.Leaf(t.Path));
+
+    private static Vector2 Scale(FLVER2.Texture? t) => t is null || t.TilingScale.X <= 0 || t.TilingScale.Y <= 0 ? Vector2.One : t.TilingScale;
+
+    private static FLVER2.Texture? OpacityMask(FLVER2.Material material, int number) =>
+        material.Textures.FirstOrDefault(t => t.ParamName.Contains("OpacityTexture" + number, StringComparison.OrdinalIgnoreCase) && t.Path.Length > 0);
+
+    /// <summary>The DS3 material with a texture made here in the albedo slot, tiling 1 x 1, and no other textures: its index.</summary>
+    private static int OwnMaterial(FLVER2 flver, FLVER2.Material material, FLVER2.Texture albedo, string texture, string mark, Func<int> gxIndex)
+    {
+        var name = material.Name + Suffix + mark;
+        int index = flver.Materials.FindIndex(m => m.Name == name);
+        if (index >= 0)
+            return index;
+        flver.Materials.Add(new FLVER2.Material
+        {
+            Name = name, MTD = material.MTD, GXIndex = gxIndex(), Index = material.Index,
+            Textures = [new FLVER2.Texture(albedo.ParamName, texture + ".tif", Vector2.One, albedo.TilingTypeU, albedo.TilingTypeV, albedo.Unk14, albedo.Unk18, albedo.Unk1C)],
+        });
+        return flver.Materials.Count - 1;
+    }
+
+    /// <summary>
+    /// Lets a soft cloud card drift (<see cref="MapCloudDrift"/>): its texture repeats, its fade goes into the vertex colour's
+    /// alpha and its drift into the GX list of a material of its own. Returns what the log says of it, or null when the card
+    /// stays baked.
+    /// </summary>
+    /// <param name="uvs">The albedo's, the first and the second mask's texture coordinates.</param>
+    private static string? Drift(FLVER2 flver, FLVER2.Mesh mesh, FLVER2.Material material, Vector2[][] uvs, float[] fades, Func<string, MapMasks.Mask?>? find)
+    {
+        if (MapModelPort.Ds3Texture(material, "albedo") is not { } albedo || OpacityMask(material, 1) is not { } first || OpacityMask(material, 2) is not { } second)
+            return null;
+        // The masks' coordinates carry the card, as they cut the cloud out. The albedo is all but plain; where it lies on the
+        // card differently, it follows the masks.
+        var at = uvs[1];
+        if (Even(at, uvs[2]) is not { } apart)
+            return null;
+        var speeds = MapTextureDrift.CardSpeeds(MapUnlitLight.ParamsOf(flver.GXLists, material));
+        MapCloudDrift.Layer[] layers = [new(Name(albedo), Scale(albedo), Even(at, uvs[0]) ?? Vector2.Zero, speeds[0]),
+            new(Name(first), Scale(first), Vector2.Zero, speeds[1]), new(Name(second), Scale(second), apart, speeds[2])];
+        if (MapCloudDrift.For(layers, find) is not { } plan)
+            return null;
+        // Near zero: a texture coordinate is a short of 1/2048 in the file.
+        var start = new Vector2(MathF.Floor(at.Min(u => u.X) / plan.Size.X), MathF.Floor(at.Min(u => u.Y) / plan.Size.Y));
+        var placed = at.Select(u => u / plan.Size - start).ToArray();
+        if (placed.Max(u => MathF.Max(u.X, u.Y)) > MaxSpan)
+            return null;
+
+        var recipe = new Recipe("nolight-opacity", layers[0].Name, plan.Scales[0], layers[1].Name, plan.Scales[1], layers[2].Name, plan.Scales[2], Vector2.Zero, plan.Size, [])
+            { AlbedoOffset = layers[0].Offset, Mask2Uv = new UvShift(apart) };
+        var name = NameFor(recipe);
+        Recipes.TryAdd(name, recipe);
+        for (int i = 0; i < mesh.Vertices.Count; i++)
+        {
+            var v = mesh.Vertices[i];
+            if (v.UVs.Count == 0)
+                v.UVs.Add(Vector3.Zero);
+            v.UVs[0] = new Vector3(placed[i].X, placed[i].Y, 0);
+            v.Colors.Clear();
+            v.Colors.Add(new FLVER.VertexColor(fades[i], 1f, 1f, 1f));
+        }
+        // Cards of one texture can move at speeds of their own.
+        var mark = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{name[^8..]}_{plan.Drift.X:R}_{plan.Drift.Y:R}");
+        mesh.MaterialIndex = OwnMaterial(flver, material, albedo, name, mark, () =>
+        {
+            flver.GXLists.Add(MapTextureDrift.With(flver.GXLists[material.GXIndex], plan.Drift));
+            return flver.GXLists.Count - 1;
+        });
+        return $"{layers[0].Name} {MapCloudDrift.Describe(plan)}";
+    }
+
+    /// <summary>How far some texture coordinates are from others, when that is the same everywhere (<see cref="Shift"/>).</summary>
+    private static Vector2? Even(Vector2[] from, Vector2[] to)
+    {
+        var off = to.Select((u, i) => u - from[i]).ToArray();
+        var (least, most) = (off.Aggregate(Vector2.Min), off.Aggregate(Vector2.Max));
+        // A unit or two of 2048 is DS3's own rounding.
+        if (most.X - least.X >= 0.002f || most.Y - least.Y >= 0.002f)
+            return null;
+        var same = (least + most) / 2;
+        return same.LengthSquared() < 1e-6f ? Vector2.Zero : same;
+    }
+
+    /// <summary>Whether a texture made here repeats, so that its layer may drift.</summary>
+    public static bool Repeats(string? texture) => texture is not null && Recipes.TryGetValue(texture, out var r) && r.Repeats;
 
     /// <summary>A recipe's texture name: its albedo + <see cref="Suffix"/> + 8 hex digits of everything it is made from.</summary>
     public static string NameFor(Recipe r)
@@ -267,6 +357,11 @@ public static class MapSkyFades
                          r.UvMin.X, r.UvMin.Y, r.UvSpan.X, r.UvSpan.Y })
                 w.Write(f);
             w.Write(r.Fade);
+            if (r.AlbedoOffset != Vector2.Zero)
+            {
+                w.Write(r.AlbedoOffset.X);
+                w.Write(r.AlbedoOffset.Y);
+            }
             foreach (var shift in new[] { r.Mask1Uv, r.Mask2Uv })
                 if (shift.Raster is not null || shift.Same != Vector2.Zero)
                 {
@@ -399,6 +494,10 @@ public static class MapSkyFades
     /// </summary>
     public const int MaxWidth = 2048, MaxHeight = 1024, MaxPixels = 2 << 20;
 
+    /// <summary>The longest side of a texture that repeats (<see cref="MapCloudDrift"/>). The cards of a map share theirs, as
+    /// it holds no card's fade, so it may be twice as high.</summary>
+    public const int RepeatSide = 2048;
+
     /// <summary>
     /// Makes a recipe's texture from its DS3 textures. Returns null when the albedo can't be read, and the caller
     /// then writes its usual stand-in.
@@ -428,25 +527,47 @@ public static class MapSkyFades
         var m2 = Mask(r.Mask2);
 
         // As many texels per tile as DS3's albedo has, over the mesh's UV range, within the size limits.
-        float wantW = aw * r.UvSpan.X * r.AlbedoScale.X, wantH = ah * r.UvSpan.Y * r.AlbedoScale.Y;
-        float shrink = MathF.Min(1f, MathF.Min(MaxWidth / MathF.Max(wantW, 1), MaxHeight / MathF.Max(wantH, 1)));
-        shrink = MathF.Min(shrink, MathF.Sqrt(MaxPixels / MathF.Max(wantW * wantH * shrink * shrink, 1)) * shrink);
-        int w = Math.Max(4, (int)MathF.Round(wantW * shrink / 4) * 4);
-        int h = Math.Max(4, (int)MathF.Round(wantH * shrink / 4) * 4);
+        var want = new Vector2(aw, ah) * r.UvSpan * r.AlbedoScale;
+        int w, h, samples = 1;
+        if (r.Repeats)
+        {
+            // The masks' texels count too. A repeat can hold more of them than fit (6 tiles of 2048), so each of its own takes
+            // several samples; it is a power of two on each side, as DS3's textures that repeat are.
+            foreach (var (m, scale) in new[] { (m1, r.Mask1Scale), (m2, r.Mask2Scale) })
+                if (m is { } own)
+                    want = Vector2.Max(want, new Vector2(own.W, own.H) * r.UvSpan * scale);
+            static int Side(float x) => (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Clamp(x, 4, RepeatSide));
+            (w, h) = (Side(want.X), Side(want.Y));
+            samples = Math.Clamp((int)MathF.Ceiling(MathF.Max(want.X / w, want.Y / h)), 1, 4);
+        }
+        else
+        {
+            float shrink = MathF.Min(1f, MathF.Min(MaxWidth / MathF.Max(want.X, 1), MaxHeight / MathF.Max(want.Y, 1)));
+            shrink = MathF.Min(shrink, MathF.Sqrt(MaxPixels / MathF.Max(want.X * want.Y * shrink * shrink, 1)) * shrink);
+            w = Math.Max(4, (int)MathF.Round(want.X * shrink / 4) * 4);
+            h = Math.Max(4, (int)MathF.Round(want.Y * shrink / 4) * 4);
+        }
 
         var rgba = new byte[w * h * 4];
         Parallel.For(0, h, y =>
         {
             for (int x = 0; x < w; x++)
             {
-                var at = new Vector2((x + 0.5f) / w, (y + 0.5f) / h);
-                var uv = r.UvMin + at * r.UvSpan;
-                var c = Sample(albedo, aw, ah, uv * r.AlbedoScale);
-                float a = c.W * SampleFade(r.Fade, at);
-                if (m1 is { } mm1)
-                    a *= Seen(mm1, (uv + r.Mask1Uv.At(at)) * r.Mask1Scale);
-                if (m2 is { } mm2)
-                    a *= Seen(mm2, (uv + r.Mask2Uv.At(at)) * r.Mask2Scale);
+                var c = Vector4.Zero;
+                float a = 0;
+                for (int k = 0; k < samples * samples; k++)
+                {
+                    var at = new Vector2((x + (k % samples + 0.5f) / samples) / w, (y + (k / samples + 0.5f) / samples) / h);
+                    var uv = r.UvMin + at * r.UvSpan;
+                    var colour = Sample(albedo, aw, ah, (uv + r.AlbedoOffset) * r.AlbedoScale);
+                    float seen = colour.W * (r.Repeats ? 1 : SampleFade(r.Fade, at));
+                    if (m1 is { } mm1)
+                        seen *= Seen(mm1, (uv + r.Mask1Uv.At(at)) * r.Mask1Scale);
+                    if (m2 is { } mm2)
+                        seen *= Seen(mm2, (uv + r.Mask2Uv.At(at)) * r.Mask2Scale);
+                    (c, a) = (c + colour, a + seen);
+                }
+                (c, a) = (c / (samples * samples), a / (samples * samples));
                 int i = (y * w + x) * 4;
                 rgba[i] = (byte)Math.Clamp(MathF.Round(c.X * 255), 0, 255);
                 rgba[i + 1] = (byte)Math.Clamp(MathF.Round(c.Y * 255), 0, 255);

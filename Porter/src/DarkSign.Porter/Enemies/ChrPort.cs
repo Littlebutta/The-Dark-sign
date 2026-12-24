@@ -431,6 +431,8 @@ public static partial class ChrPort
         public List<ChrMaterial> Materials = [];
         /// <summary>Both games' item names, read while DS3's archives are open, for the drops (<see cref="DropPort"/>).</summary>
         public DropPort.Names? ItemNames;
+        /// <summary>The new numbers of DS3's pictures of marks on the ground (<see cref="GroundMarks"/>); null when they weren't written.</summary>
+        public IReadOnlyDictionary<int, int>? MarkPictures;
         /// <summary>The effect, sound and ability port of this build (null: off or failed, the templates' stay).</summary>
         public ChrEffects? Effects;
         /// <summary>DS3's AI for the fully ported characters (<see cref="AiPort"/>): their NpcThinkParam rows, added by the params step.</summary>
@@ -857,6 +859,14 @@ public static partial class ChrPort
         mapLines.AddRange(unseen.Select(u => string.Join('\t', "unseen", $"c{u.Chr:D4}", "", "", "", u.Name.Replace('\t', ' '))));
         File.WriteAllLines(ctx.ModPath(EnemyPort.ChrMap.FileName), mapLines);
         WriteSpawnList(ctx, mapLines, catalog, plans.Where(p => p.Ds3.Boss).Select(p => $"c{p.Ds3.Chr:D4}").ToHashSet(), portedModels, testLines);
+        try
+        {
+            (var marks, result.MarkPictures, var line) = GroundMarks.WritePictures(ctx, erArchives, ds3Archives);
+            if (marks is not null)
+                written.Add(marks);
+            notes.Add(line);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"marks on the ground: pictures FAILED ({Describe(ex)})"); }
         if (fx is not null)
         {
             written.AddRange(fx.Written);
@@ -898,6 +908,7 @@ public static partial class ChrPort
         catch (Exception ex) when (ex is not OutOfMemoryException) { result.Notes.Add($"template effects: kept ({Describe(ex)})"); }
         Ds3FieldsCopied = TemplateFieldsCleared = RowsWithDs3Fields = Ds3TeamsCopied = CoopScalingSet = PhantomRows = DetailRows = 0;
         PARAM? ds3Phantoms = null;
+        result.Notes.Add(GroundMarks.AddRows(regulation.Get(GroundMarks.ParamName), ds3.Get(GroundMarks.ParamName), result.MarkPictures));
         result.Notes.Add(ChrDetail.AddRows(regulation.Get(ChrDetail.ParamName), ds3.Get(ChrDetail.Ds3ParamName)));
         try
         {

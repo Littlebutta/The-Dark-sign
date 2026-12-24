@@ -210,6 +210,13 @@ public sealed class MapModelPort
     public bool VertexFade(string kind) =>
         kind is "nolight-blend" or "nolight-add" && _templates.TryGetValue(kind, out var t) && t.Legacy;
 
+    /// <summary>Whether DS3's soft cloud cards are drawn by the material that can move them (<see cref="MapCloudDrift"/>).</summary>
+    public bool CardsDrift => _templates.TryGetValue("nolight-opacity", out var t) && t.Legacy;
+
+    /// <summary>Whether a layer's texture may move: it is DS3's own, or one made to repeat. A baked one holds DS3's fade,
+    /// which must stay where it is.</summary>
+    private bool MayDrift(string kind, string? albedo) => VertexFade(kind) || kind == "nolight-opacity" && CardsDrift && MapSkyFades.Repeats(albedo);
+
     /// <summary>True when a water template was found.</summary>
     public bool HasWater => _templates.ContainsKey("water");
 
@@ -1425,7 +1432,7 @@ public sealed class MapModelPort
         // A layer too wide to bake keeps the old half-visible cut (MapUnlitBlends).
         {
             var fadeStats = new MapSkyFades.Stats();
-            var tooWide = MapSkyFades.Apply(flver, fadeStats, VertexFade, keepAlpha);
+            var tooWide = MapSkyFades.Apply(flver, fadeStats, VertexFade, keepAlpha, CardsDrift, Masks);
             SkyFades.Add(fadeStats);
             var stats = new MapUnlitBlends.Stats();
             keepAlpha.UnionWith(MapUnlitBlends.Apply(flver, stats, tooWide));
@@ -1651,7 +1658,7 @@ public sealed class MapModelPort
             made[m] = material;
             var tm = template.Material;
             var drift = MapTextureDrift.Of(ds3GxLists, m);
-            bool cardDrifts = kind == "nolight-opacity" && MapTextureDrift.CardDrifts(MapUnlitLight.ParamsOf(ds3GxLists, m));
+            bool cardStands = kind == "nolight-opacity" && !MayDrift(kind, albedo) && MapTextureDrift.CardDrifts(MapUnlitLight.ParamsOf(ds3GxLists, m));
             m.Name = material.Name;
             m.MTD = ReplaceStem(tm.MTD, template.Matbin, material.Name);
             if (look is { } own)
@@ -1659,8 +1666,7 @@ public sealed class MapModelPort
                 var list = kind == MapSkyDomes.Kind
                     ? MapSkyDomes.GxList(template.GxList, MapUnlitLight.ParamsOf(ds3GxLists, m))
                     : MapUnlitLight.GxList(template.GxList, own, unlitScale);
-                // A layer drawn with DS3's own texture drifts; a baked one holds DS3's fade, which must stay where it is.
-                if (drift != Vector2.Zero && VertexFade(kind) && MapTextureDrift.Write(list, drift))
+                if (drift != Vector2.Zero && MayDrift(kind, albedo) && MapTextureDrift.Write(list, drift))
                 {
                     Drift.Drifts[$"{albedo ?? m.Name} ({kind})"] = drift;
                     drift = Vector2.Zero;
@@ -1675,7 +1681,7 @@ public sealed class MapModelPort
             }
             else
                 m.GXIndex = kinds.IndexOf(kind);
-            if (drift != Vector2.Zero || cardDrifts)
+            if (drift != Vector2.Zero || cardStands)
                 Drift.Still[kind] = Drift.Still.GetValueOrDefault(kind) + 1;
             m.Textures = tm.Textures
                 .Select(t => new FLVER2.Texture(t.ParamName, "", t.TilingScale, t.TilingTypeU, t.TilingTypeV, t.Unk14, t.Unk18, t.Unk1C))
@@ -1800,7 +1806,7 @@ public sealed class MapModelPort
             // A drifting layer's take-off drifts with it.
             Copy(mesh, MapFarFog.TakeOffKind, Slot(MapFarFog.TakeOffKind, seeThrough ? own!.Albedo : MapFarFog.White,
                 seeThrough && own!.Scale != default ? own.Scale : Vector2.One, new MapUnlitLight.Look(Vector3.Zero, 0),
-                seeThrough && VertexFade(template.Kind) ? MapTextureDrift.Of(flver.GXLists, flver.Materials[mesh.MaterialIndex]) : default), Math.Max(2, step + 1), i => fades?[i] ?? 1);
+                seeThrough && MayDrift(template.Kind, own!.Albedo) ? MapTextureDrift.Of(flver.GXLists, flver.Materials[mesh.MaterialIndex]) : default), Math.Max(2, step + 1), i => fades?[i] ?? 1);
         }
         lock (_materials)
             FarFogs.Add(model, plan, added);

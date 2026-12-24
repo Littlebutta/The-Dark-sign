@@ -390,4 +390,74 @@ public static partial class MapPortChecks
         var (plain, moved) = (Alpha(recipe), Alpha(recipe with { Mask1Uv = new MapSkyFades.UvShift(new Vector2(0.5f, 0)) }));
         Expect(plain is { Left: > 240, Right: < 15 } && moved is { Left: < 15, Right: > 240 }, $"the mask cuts where its own coordinates put it: {plain}, moved half a tile {moved}");
     }
+
+    private static void CloudCardsDrift()
+    {
+        // DS3's tilings: the High Wall's, the Dreg Heap's silhouettes, its valley's (1.3 beside 3) and the Ringed City's.
+        string Lengths(params float[][] tilings) => string.Join(" ", tilings.Select(t => MapCloudDrift.Repeat(t) is { } l ? l.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "none"));
+        var lengths = Lengths([5, 3, 6], [3, 2, 1.5f], [0.25f, 0.25f, 1], [1.3f, 1.3f, 3], [2, 1.4f, 1.5f], [0.01f, 1, 1]);
+        Expect(lengths == "1 2 4 2.31 3.5 none", $"the length after which all three textures come round: {lengths}");
+
+        // Waves along u: one texture that moves carries the picture with it; a plain one's speed counts for nothing.
+        static MapMasks.Mask Waves(float depth) => new(Enumerable.Range(0, 64 * 64).Select(i => 0.5f + depth * MathF.Sin((i % 64 + 0.5f) / 64 * MathF.Tau)).ToArray(), 64, 64);
+        var (rough, plain) = (Waves(0.5f), Waves(0));
+        var alone = MapCloudDrift.Follow([(rough, Vector2.One, Vector2.Zero, new Vector2(0.03f, 0)), (plain, Vector2.One, Vector2.Zero, new Vector2(-0.09f, 0))]);
+        Expect(Math.Abs(alone.Drift.X - 0.03f) < 0.002f && alone.Kept > 0.99f, $"one moving texture: {alone}");
+        var both = MapCloudDrift.Follow([(rough, Vector2.One, Vector2.Zero, new Vector2(0.03f, 0)), (rough, Vector2.One, Vector2.Zero, new Vector2(0.01f, 0))]);
+        Expect(both.Drift.X is > 0.015f and < 0.025f && both.Kept is > 0.5f and < 1, $"two alike at two speeds: between them, and not all of the change: {both}");
+
+        // A card through the port: DS3's fade in the third set of coordinates' bytes, three speeds, two masks.
+        FLVER2 Card(Vector2 secondMask)
+        {
+            var ds3 = SyntheticFlver(0x20014, @"N:\FDP\data\Material\mtd\map\M[A]_al_m_NoLight_Opacity.mtd",
+                ("Fujir_Nolight_OpacityBlend_snp_Texture2D_1_GSBlendMap_AlbedoMap_0", @"N:\x\m32_00_kumo_50_a.tif"),
+                ("Fujir_Nolight_OpacityBlend_snp_Texture2D_4_GSBlendMap_OpacityTexture1", @"N:\x\m32_00_kumo_02_m.tif"),
+                ("Fujir_Nolight_OpacityBlend_snp_Texture2D_5_GSBlendMap_OpacityTexture2", @"N:\x\m32_00_kumo_03_m.tif"));
+            ds3.GXLists[0].Clear();
+            ds3.GXLists[0].Add(new FLVER2.GXItem("GXMD", 162, MapUnlitLight.WriteGxmd([new(MapUnlitLight.ColourId, 11, [1, 1, 1, 1, 0.5f]), new(95, 2, [0.015f, 0]), new(100, 2, [0.02f, 0]), new(105, 2, [0.04f, 0.03f])])));
+            ds3.BufferLayouts[0].Add(new FLVER.LayoutMember(FLVER.LayoutType.Float2, FLVER.LayoutSemantic.UV, 1));
+            ds3.BufferLayouts[0].Add(new FLVER.LayoutMember(FLVER.LayoutType.Float2, FLVER.LayoutSemantic.UV, 2));
+            ds3.BufferLayouts[0].Add(new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.UV, 3));
+            float[] fades = [0, 0.4f, 1];
+            for (int i = 0; i < 3; i++)
+            {
+                var v = ds3.Meshes[0].Vertices[i];
+                var uv = new Vector3(i == 1 ? 2000 : 0, i == 2 ? 2000 : 0, 0);
+                v.UVs.Clear();
+                v.UVs.AddRange([uv, uv, uv * new Vector3(secondMask, 0) + new Vector3(614, 0, 0), new Vector3(fades[i], fades[i], 0), Vector3.Zero]);
+            }
+            return FLVER2.Read(ds3.Write());
+        }
+        var (port, hostBnd) = VisualPort(legacy: true);
+        port.FarFog = new Dictionary<string, MapFarFog.Piece> { ["000100"] = FarPiece(DomeFog, IrithyllMapFog, 8000) };
+        port.Masks = path => path.EndsWith("_a", StringComparison.Ordinal) ? plain : rough;
+        var flver = ConvertOne(port, hostBnd, Card(Vector2.One));
+        var drifts = flver.Meshes.Select(m => MapTextureDrift.Of(flver.GXLists, flver.Materials[m.MaterialIndex])).ToList();
+        Expect(drifts.Count == 2 && drifts[0] == drifts[1] && drifts[0].X is > 0.02f and < 0.04f, $"the card and its fog take-off drift alike, between its masks' speeds: {string.Join(" ", drifts)}");
+        var alphas = string.Join(" ", flver.Meshes[0].Vertices.Select(v => MathF.Round(v.Colors[0].A, 1).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        Expect(alphas == "0 0.4 1", $"DS3's fade is in the vertices: {alphas}");
+        var (name, recipe) = MapSkyFades.Recipes.Single(r => r.Value is { Repeats: true, Albedo: "m32_00_kumo_50_a", Mask2: "m32_00_kumo_03_m" });
+        Expect(port.Textures.Contains(name) && recipe.UvSpan == Vector2.One && Near(recipe.Mask2Uv.Same.X, 614 / 2048f), $"on one texture that repeats, the second mask as far off as DS3 has it: {recipe.UvSpan} {recipe.Mask2Uv.Same}");
+        Expect(port.Drift.Still.Count == 0 && port.SkyFades.Drifting.Count == 1 && port.SkyFades.Summary.Contains("1 soft cloud cards drift (m32_00_kumo_50_a 0.0"), $"counted: {port.SkyFades.Summary}");
+
+        // Masks that lie on the card differently have no texture that repeats for both: baked as it stands.
+        var (still, stillBnd) = VisualPort(legacy: true);
+        var baked = ConvertOne(still, stillBnd, Card(new Vector2(0.3f, 0.3f)));
+        Expect(MapTextureDrift.Of(baked.GXLists, baked.Materials[baked.Meshes[0].MaterialIndex]) == Vector2.Zero && still.Drift.Still.GetValueOrDefault("nolight-opacity") == 1
+               && still.SkyFades.Drifting.Count == 0 && still.SkyFades.Cards == 1, $"stands still, and the log says so: {still.Drift.Summary}");
+
+        // The texture: the masks at whole tiles, each once round, and no fade.
+        const int sz = 8;
+        TPF.Texture Tex(string n, Func<int, byte> grey)
+        {
+            var px = Enumerable.Range(0, sz * sz).SelectMany(i => new[] { grey(i % sz), grey(i % sz), grey(i % sz), (byte)255 }).ToArray();
+            return new TPF.Texture(n, 0, 0, WeaponTextures.Encode(px, sz, sz, BCnEncoder.Shared.CompressionFormat.Bc1, 71), TPF.TPFPlatform.PC);
+        }
+        var (cloud, mask) = (Tex("cloud", _ => 200), Tex("mask", x => x < sz / 2 ? (byte)255 : (byte)0));
+        var made = MapSkyFades.Build("tile", new MapSkyFades.Recipe("nolight-opacity", "cloud", Vector2.One, "mask", new Vector2(2, 1), null, Vector2.One, Vector2.Zero, Vector2.One, []),
+            n => n == "cloud" ? cloud : mask)!;
+        var (p, w, h) = MapSkyFades.Decode(made.Bytes);
+        var row = string.Concat(Enumerable.Range(0, 4).Select(i => p![h / 2 * w + w * (2 * i + 1) / 8].a > 128 ? "1" : "0"));
+        Expect(w == 16 && row == "1010", $"two tiles of the mask across, at the mask's own sharpness: {w} wide, {row}");
+    }
 }
