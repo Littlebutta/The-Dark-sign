@@ -116,9 +116,11 @@ public static partial class FxrPort
                 if (Get(child) is null)
                     return Fail(id, $"plays f{child} ({Reasons.GetValueOrDefault(child, "left out")})");
             var sounds = FxrSounds(info.Sounds).ToArray();
-            var map = JsonSerializer.Serialize(new Dictionary<string, Dictionary<string, int>>
+            var map = JsonSerializer.Serialize(new Dictionary<string, object>
             {
-                ["once"] = new() { ["all"] = 1 },
+                ["once"] = new Dictionary<string, int> { ["all"] = 1 },
+                ["strength"] = _ds3.Strengths([id]),
+                ["litModels"] = _ds3.LitModels(models),
                 ["held"] = StoppableSounds(info.HeldSounds ?? []),
                 ["sfx"] = children.ToDictionary(c => c.ToString(), c => ChrIdBase + c),
                 [((int)Kind.Texture).ToString()] = info.Textures.Where(t => t > 0).Distinct().ToDictionary(t => t.ToString(), t => _textureIds[t]),

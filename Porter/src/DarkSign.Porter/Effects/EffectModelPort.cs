@@ -119,6 +119,18 @@ public sealed partial class EffectModelPort
         return null;
     }
 
+    /// <summary>
+    /// Whether the scene's light alone lights a DS3 effect model (rubble, bones, blades): all its materials are lit
+    /// (S[ARSN]) and none glows (S[ARSN]_em). An unlit material (S[A]) draws in its own light.
+    /// </summary>
+    public static bool LitOnly(byte[] ds3Flver)
+    {
+        try { return FLVER2.Read(ds3Flver).Materials is { Count: > 0 } materials && materials.All(m => LitMaterial(m.MTD)); }
+        catch (Exception e) when (e is not OutOfMemoryException) { return false; }
+    }
+
+    internal static bool LitMaterial(string ds3Mtd) => Key(ds3Mtd) is var key && key.Contains("[arsn]") && !key.EndsWith("_em", StringComparison.Ordinal);
+
     /// <summary>The DS3 effect texture files (sfx\tex\sNNNNN.tpf IDs) a DS3 effect model's materials name.</summary>
     public static IEnumerable<int> TextureIds(byte[] ds3Flver)
     {
