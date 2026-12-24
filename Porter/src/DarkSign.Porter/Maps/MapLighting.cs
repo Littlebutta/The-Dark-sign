@@ -187,10 +187,11 @@ public static class MapLighting
         var ported = Convert(ds3Lights, hostLights?.Version ?? ErLightVersion, hostLights?.LongOffsets ?? true, out var skipped, offset, OffsetDegrees(ds3Msb));
         // One DS3 light scale for every map (MapLightScale), not the map's own sun.
         float lightScale = MapLightScale.For(ds3, er, ds3Id).Light;
+        var ds3Sharpness = ported.Lights.Select(l => l.Sharpness).ToList();
         foreach (var light in ported.Lights)
             MapLampStrength.Fit(light, lightScale);
         int lamps = ported.Lights.Count, points = ported.Lights.Count(l => l.Type == BTL.LightType.Point);
-        var strengths = MapLampStrength.Describe(lightScale) + "; " + MapLampShine.Describe(MapLampShine.Split(ported));
+        var strengths = MapLampStrength.Describe(lightScale) + "; " + MapLampShine.Describe(MapLampShine.Split(ported, ds3Sharpness));
         var target = ctx.ModPath(MapPorter.ModParts(ErLightPath(erId)));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         File.WriteAllBytes(target, DcxPack.Compress(ported.Write(), compression));

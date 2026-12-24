@@ -131,16 +131,19 @@ public static partial class MapPortChecks
         var btl = new BTL { Version = 18, LongOffsets = true };
         btl.Lights.Add(FlameLights.NewLamp("farron", "a"));
         btl.Lights.Add(FlameLights.NewLamp("fill", "b"));
+        btl.Lights.Add(FlameLights.NewLamp("candle", "c"));
         btl.Lights[0].Radius = 8;
         btl.Lights[0].SpecularPower = 1.5f;
         btl.Lights[0].DiffusePower = 2;
         btl.Lights[1].SpecularPower = 0;
+        btl.Lights[2].SpecularPower = 1;
         foreach (var light in btl.Lights)
             MapLampStrength.Fit(light, MathF.PI);
-        int shines = MapLampShine.Split(btl);
+        var shines = MapLampShine.Split(btl, [1, 1, 0.01f]);
         var back = BTL.Read(btl.Write()).Lights;
-        Expect(shines == 1 && back.Count == 3 && back.Select(l => l.Name).SequenceEqual(["farron", "fill", "farron" + MapLampShine.Suffix]), "only a lamp with a highlight gets a second one: " + string.Join(", ", back.Select(l => l.Name)));
-        var (wide, small) = (back[0], back[2]);
+        Expect(shines == (1, 1) && back.Select(l => l.Name).SequenceEqual(["farron", "fill", "candle", "farron" + MapLampShine.Suffix]), "only a lamp with a sharp highlight gets a second one: " + string.Join(", ", back.Select(l => l.Name)));
+        var (wide, small) = (back[0], back[3]);
+        Expect(MathF.Abs(back[2].SpecularPower - MapLampShine.SoftStrength) < 1e-4f && back[2].DiffusePower > 0, "a lamp DS3 caps to a soft highlight keeps it");
         Expect(wide.DiffusePower == 2 && wide.SpecularPower == 0 && MathF.Abs(wide.Sharpness - 0.28f * 8) < 1e-4f && wide.UnkC4 == 0, "the wide lamp keeps the light, without a highlight");
         Expect(small.DiffusePower == 0 && MathF.Abs(small.SpecularPower - 1.5f * MapLampShine.Strength) < 1e-4f && MathF.Abs(small.Sharpness - MapLampShine.SourceSize * 8) < 1e-4f
                && small.UnkC4 == MapLampShine.ViewDistance, "the small lamp only shines");

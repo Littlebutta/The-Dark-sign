@@ -30,6 +30,12 @@ namespace DarkSign.Porter.Maps;
 /// 0.040 on dark wet stone and from 0.20 to 0.10 on metal. One lamp with a weaker highlight gets to 0.057 and 0.13 at best,
 /// and shows none.
 /// </para>
+/// <para>
+/// DS3's Sharpness caps the power of a highlight at 100 times its value, so a lamp with a very small one shines softly on
+/// everything, however smooth. Half of DS3's effect lights have 0.01, which makes even a mirror dull; the map lamps read so
+/// far start at 0.3. Below <see cref="SoftBelow"/> the wide lamp is the closer one, at <see cref="SoftStrength"/> of the
+/// strength, and gets no small one.
+/// </para>
 /// </summary>
 public static class MapLampShine
 {
@@ -38,6 +44,12 @@ public static class MapLampShine
 
     /// <summary>How much stronger the lamp that only shines is than DS3's number (in Elden Ring's scale) says.</summary>
     public const float Strength = 34;
+
+    /// <summary>A lamp whose DS3 Sharpness is below this keeps its highlight: DS3 caps it to a soft one.</summary>
+    public const float SoftBelow = 0.15f;
+
+    /// <summary>What a soft lamp's highlight counts: Elden Ring smears it wider than DS3 does, so there is more of it.</summary>
+    public const float SoftStrength = 0.6f;
 
     /// <summary>
     /// How far off, in metres of view depth beyond the lamp's own reach, the shine is drawn (<see cref="MapLighting.NoViewLimit"/>
@@ -55,12 +67,20 @@ public static class MapLampShine
     /// Gives each lamp that has a highlight a second one in the same place that only shines, and takes the highlight off the
     /// first. To be called once the lamps have Elden Ring's strengths (<see cref="MapLampStrength.Fit"/>).
     /// </summary>
-    /// <returns>How many lamps shine.</returns>
-    public static int Split(BTL btl)
+    /// <param name="ds3Sharpness">Each lamp's Sharpness as DS3 has it (Fit puts the source size in its place).</param>
+    /// <returns>How many lamps shine, and how many keep a soft highlight of their own.</returns>
+    public static (int Shines, int Soft) Split(BTL btl, IReadOnlyList<float> ds3Sharpness)
     {
         var shines = new List<BTL.Light>();
-        foreach (var light in btl.Lights.Where(l => l.SpecularPower > 0 && l.Radius > 0))
+        int soft = 0;
+        foreach (var (light, sharpness) in btl.Lights.Zip(ds3Sharpness).Where(l => l.First.SpecularPower > 0 && l.First.Radius > 0))
         {
+            if (sharpness < SoftBelow)
+            {
+                light.SpecularPower *= SoftStrength;
+                soft++;
+                continue;
+            }
             var shine = light.Clone();
             shine.Name = light.Name + Suffix;
             shine.DiffusePower = 0;
@@ -73,10 +93,10 @@ public static class MapLampShine
             shines.Add(shine);
         }
         btl.Lights.AddRange(shines);
-        return shines.Count;
+        return (shines.Count, soft);
     }
 
     /// <summary>For the log.</summary>
-    public static string Describe(int shines) => string.Create(CultureInfo.InvariantCulture,
-        $"{shines} more lamps in the same places that only shine (source {SourceSize:0.##} x reach, {Strength:0.#} times as strong, up to {ViewDistance:0} m off), so DS3's highlights stay narrow");
+    public static string Describe((int Shines, int Soft) lamps) => string.Create(CultureInfo.InvariantCulture,
+        $"{lamps.Shines} more lamps in the same places that only shine (source {SourceSize:0.##} x reach, {Strength:0.#} times as strong, up to {ViewDistance:0} m off), so DS3's highlights stay narrow; {lamps.Soft} with a soft highlight in DS3 keep it");
 }
