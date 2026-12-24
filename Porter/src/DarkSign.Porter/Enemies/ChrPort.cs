@@ -1981,15 +1981,12 @@ public static partial class ChrPort
                     files.Outputs[hks] = (files.Outputs[hks].Path, changed);
                 notes.Add(note);
                 // DS3's rules Elden Ring's shared script lacks, for the marks this character carries, and DS3's reactions to a
-                // hit for every character whose borrowed ones were left out (ScriptRules).
-                IReadOnlyList<ScriptRules.Rule> rules = [.. fx?.Characters.GetValueOrDefault(n)?.Rules ?? [], .. reacts ? ScriptRules.Reactions : []];
-                if (rules.Count > 0)
-                {
-                    var (ruled, about) = ScriptRules.Apply(files.Outputs[hks].Bytes, sharedHks, rules);
-                    if (ruled is not null)
-                        files.Outputs[hks] = (files.Outputs[hks].Path, ruled);
-                    notes.Add(about);
-                }
+                // hit for every character whose borrowed ones were left out, and the ways every character has (ScriptRules).
+                IReadOnlyList<ScriptRules.Rule> rules = [.. fx?.Characters.GetValueOrDefault(n)?.Rules ?? [], .. reacts ? ScriptRules.Reactions : [], .. ScriptRules.Always];
+                var (ruled, about) = ScriptRules.Apply(files.Outputs[hks].Bytes, sharedHks, rules);
+                if (ruled is not null)
+                    files.Outputs[hks] = (files.Outputs[hks].Path, ruled);
+                notes.Add(about);
             }
             else if (fx?.Characters.GetValueOrDefault(n)?.Rules is { Count: > 0 } unwritten)
                 notes.Add($"FAIL {unwritten.Count} DS3 rules not written: the template c{t:D4} has no behaviour script of its own");

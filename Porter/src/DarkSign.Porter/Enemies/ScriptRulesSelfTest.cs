@@ -100,6 +100,7 @@ internal static class ScriptRulesSelfTest
             g["act"] = Say(a => Did.Add("act " + string.Join(" ", a)));
             g["Fire"] = Say(a => Did.Add((string)a[0]!));
             g["Replanning"] = Say(_ => Did.Add("replan"));
+            g["ExecAttack"] = Say(a => Did.Add($"attack {a[0]}"));
             g["SetVariable"] = Say(a => Did.Add($"{a[0]}={a[1]}"));
             g["GetRandomIndex"] = (Host)(_ => 2.0);
             g["GetDeathType"] = (Host)(_ => 0.0);
@@ -117,7 +118,7 @@ internal static class ScriptRulesSelfTest
                 return side >= 0 ? 1.0 : 0.0;
             });
             g["math"] = new Dictionary<string, object?> { ["random"] = (Host)(_ => 1.0) };
-            foreach (var f in ScriptRules.Rules.Concat(ScriptRules.Reactions).Select(r => r.Function).Distinct())
+            foreach (var f in ScriptRules.Rules.Concat(ScriptRules.Reactions).Concat(ScriptRules.Always).Select(r => r.Function).Distinct())
                 g[f] = (Host)(a => { if (f != "IsDead") Did.Add($"shared {f}({string.Join(",", a)})"); return f == "IsDead" ? Env.GetValueOrDefault(1000) <= 0 ? 1.0 : 0.0 : 7.0; });
         }
 
@@ -231,6 +232,27 @@ internal static class ScriptRulesSelfTest
             !ScriptRules.CanReact(Own(BehaviourCode.Build("ExecNewDamageDefault", 1, []))) && !ScriptRules.CanReact([1, 2, 3]) && ScriptRules.CanReact(null)
             && ScriptRules.CanReact(Own([.. new[] { ("ExecNewDamageDefault", 1), ("ExecJumpDamage", 3), ("ExecDamageExLarge", 1), ("ExecSaBreakDamage", 2),
                 ("ExecDamageDefault", 1), ("GetDirOfPlayableDamage", 2), ("IsExistAnime", 1) }.Select(f => BehaviourCode.Build(f.Item1, f.Item2, []))])));
+
+        // What every character does DS3's way, whatever moves it has.
+        var (always, alwaysNote) = ScriptRules.Apply(Own(), null, ScriptRules.Always);
+        var waiting = new Body();
+        waiting.LoadShared();
+        waiting.Script.Run(BehaviourScript.Read(always!).Main, []);
+        void Waits(string what, string want, string function, object?[] args, int[] effects, params (int, double)[] now)
+        {
+            var got = waiting.Ask(function, args, effects, now);
+            check($"every character: {what}{(got == want ? "" : $" ({got}, want {want})")}", got == want);
+        }
+        const int Seen = ScriptRules.SeenMark - ScriptRules.OwnBase;
+        Waits("a praying hollow that notices someone, or wants to move, stays on its knees", "= 0", "ExecTransToBattleFromIdleUnique", [700.0], [], (1008, 6), (106, 3000));
+        Waits("... and gets up when put to sleep, as Elden Ring's do", "shared ExecTransToBattleFromIdleUnique(700), = 7", "ExecTransToBattleFromIdleUnique", [700.0], [], (362, 1));
+        const string Passive = "shared ExecPassiveTransition(1,0,0,0), = 7";
+        Waits("one that sees its target from afar is marked for the map's scripts", $"act 2002 {ScriptRules.SeenMark}, {Passive}", "ExecPassiveTransition", [1.0, 0.0, 0.0, 0.0], [], (1008, 2));
+        Waits("... once while the mark lasts", Passive, "ExecPassiveTransition", [1.0, 0.0, 0.0, 0.0], [Seen], (1008, 2));
+        Waits("... not one that fights already", Passive, "ExecPassiveTransition", [1.0, 0.0, 0.0, 0.0], [], (1008, 6));
+        Waits("a guard attack is made from any stance", "attack 3104, = 1", "ExecAIAttack", [3104.0, 0.0], []);
+        Waits("... every other attack is the shared script's", "shared ExecAIAttack(3000,0), = 7", "ExecAIAttack", [3000.0, 0.0], []);
+        check($"every character: the report counts them ({alwaysNote})", alwaysNote.EndsWith($", {ScriptRules.Always.Count} its waiting pose, alert state and guard attacks", StringComparison.Ordinal));
 
         check("script rules: a character gets the rules of the marks it carries, all of them",
             ScriptRules.For(new HashSet<int> { 5741, 400 }).Select(r => r.Function).SequenceEqual(["ExecDamage", "ExecDeath"]) && ScriptRules.For(new HashSet<int> { 5712 }).Count == 0);

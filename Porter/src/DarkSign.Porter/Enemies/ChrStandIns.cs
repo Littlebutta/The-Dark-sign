@@ -20,7 +20,7 @@ namespace DarkSign.Porter.Enemies;
 /// reports/enemy-glitch-1129 round 3). An ID any DS3 or Elden Ring common AI script names keeps its stand-in, so an
 /// asked-for move never plays an empty clip (a rest pose that never ends).</item>
 /// <item><b>Played by the behaviour itself</b>: any other entry (W_Damage..., W_Turn..., a start state, a blend from
-/// another state): hit reactions, turns, deaths, falls the engine and the HKS pick. These play whatever the AI is, so
+/// another state): guard hits, steps, landings the engine and the HKS pick. These play whatever the AI is, so
 /// they keep the nearest DS3 move of the same kind, which is how the DS3 body reacts there.</item>
 /// <item><b>Looked for first</b> (<see cref="AsksFirst"/>): the behaviour script plays the move only if the character has it, and has an
 /// answer for a character that hasn't, the same in both games: no knockdown for a giant, no stagger of the stance for a
@@ -28,7 +28,9 @@ namespace DarkSign.Porter.Enemies;
 /// compared fell into a borrowed stance break, and Iudex Gundyr reeled from hits he shrugs off. Walking goes the same way: the script
 /// takes the first move there is of the calm walk 2300 and the fighting walk 2000, and most of DS3's enemies have only the second. Up to PR
 /// #612 the calm walk was filled with the nearest move by number, the RUN 2100, so 11 of 20 patrolled at a run (Gundyr, the Lothric Knight's
-/// kind), a calm run became a walk, and one that can't step sideways walked backwards instead. Where DS3 has no such move there is none.</item>
+/// kind), a calm run became a walk, and one that can't step sideways walked backwards instead. A plain death went the same way until PR #613: the
+/// script picks one of the variations at random, and those DS3 hasn't got were filled with a death by fire or a body flung away. Where DS3 has
+/// no such move there is none.</item>
 /// <item><b>Never asked for again</b> (<see cref="NewFlinch"/>): Elden Ring's own flinches, once the character reacts by DS3's rules
 /// (<see cref="ScriptRules.Reactions"/>).</item>
 /// </list>
@@ -61,13 +63,15 @@ public static partial class ChrStandIns
     /// and landing (7010, 7020, 7401, 76xx), DS3's flinches (8000-8025), blows that throw the body (8100-8130), a weak spot's (814x), a jump attack's
     /// (815x-817x), the lightest hit's (819x), a guard's second moves (8201, 8221), bounced and parried (83xx, 85xx), the
     /// second and third move of its own (8601...), a broken stance (870x), thrown off a mount (885x), twitches on top of a move (9000-9499; the
-    /// still pose 9500 they mix with stays), resisting sleep, collapsed in sleep.
+    /// still pose 9500 they mix with stays), the ways to die besides the plain one (10010 by fire, 10030 by a weak spot, 10040 blown up, 10050 flung,
+    /// 10060 upwards, 10100 and 10110 the plain death's variations, one of which is picked at random; each with its lying pose, + 1), resisting
+    /// sleep, dying in it, collapsed in sleep. Without them it takes the plain death 10000 and pose 10001, as DS3's script does.
     /// </summary>
     public static bool AsksFirst(int id) => id is 0 or (>= 2000 and <= 2003) or (>= 2030 and <= 2033) or (>= 2040 and <= 2043) or 2100 or 2130 or 2140 or 2300 or 2310
         or (>= 5000 and <= 5035) or 1020 or 1040 or 1700 or 1800 or 7010 or 7020 or 7401 or 7600 or 7610 or 7620
         or (>= 8000 and <= 8025) or 8100 or 8101 or 8110 or (>= 8120 and <= 8123) or 8130 or (>= 8140 and <= 8145) or (>= 8150 and <= 8179)
         or (>= 8190 and <= 8199) or 8201 or 8221 or 8300 or 8310 or 8500 or 8501 or (>= 8601 and <= 8609) or (>= 8700 and <= 8703)
-        or (>= 8851 and <= 8853) or (>= 9000 and <= 9499) or 12020 or 14110;
+        or (>= 8851 and <= 8853) or (>= 9000 and <= 9499) or (>= 10010 and <= 10199) or 12010 or 12011 or 12020 or 14110 or 14111;
 
     [GeneratedRegex(@"^a(\d{3})_(\d{6})$", RegexOptions.IgnoreCase)]
     private static partial Regex ClipName();
