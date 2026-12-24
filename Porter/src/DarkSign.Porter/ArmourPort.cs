@@ -296,6 +296,7 @@ public sealed class ArmourPort
                     bool hideFlag = fields[i].InternalName.StartsWith("invisibleFlag", StringComparison.Ordinal);
                     row.Cells[i].Value = value is byte[] b ? b.Clone() : hideFlag ? value : common[i] ?? value;
                 }
+                PeopleArmour.HideBody(row, PeopleArmour.Ds3Hides(source));
                 foreach (var (from, to) in Shared)
                     ParamDefaults.Copy(source, from, row, to);
                 // DS3 keeps bleed and frost apart; Elden Ring's robustness is one number for both.

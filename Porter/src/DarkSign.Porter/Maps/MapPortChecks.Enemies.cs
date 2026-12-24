@@ -671,8 +671,8 @@ public static partial class MapPortChecks
         PeopleArmour.WithModels().Arm(unarmed, armour.Looks[25100], _ => 1);
         Expect(unarmed.Cells.All(c => Convert.ToInt32(c.Value) is -1 or 0), "a look whose DS3 weapons weren't read leaves the row alone");
 
-        // Which body parts a piece hides: the nearest Elden Ring row's flags, not the slot's most common (a closed helm's),
-        // which hid Hawkwood's head under his open Chain Helm in 1.0.417.
+        // Which parts a piece hides: the body's as DS3 does, hair and armour parts as the nearest Elden Ring row does, not the
+        // slot's most common (a closed helm's), which hid Hawkwood's head under his open Chain Helm in 1.0.417.
         var protDef = new PARAMDEF { ParamType = "EQUIP_PARAM_PROTECTOR_ST", Fields = [] };
         protDef.Fields.Add(new PARAMDEF.Field(protDef, PARAMDEF.DefType.u8, "equipModelCategory"));
         protDef.Fields.Add(new PARAMDEF.Field(protDef, PARAMDEF.DefType.u16, "equipModelId"));
@@ -690,12 +690,12 @@ public static partial class MapPortChecks
                 row.Cells.First(c => c.Def.InternalName == $"invisibleFlag_SexVer{h:D2}").Value = (byte)1;
             return row;
         }
-        int[] closed = [0, 1, 2, 3, 4, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69], coif = [3, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69];
+        int[] closed = [0, 1, 2, 3, 4, 34, 37, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69], coif = [3, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69];
         var erProt = new PARAM { ParamType = "EQUIP_PARAM_PROTECTOR_ST", Rows =
             [Prot(40000, "Iron Helmet", 5, closed), Prot(50000, "Kaiden Helm", 5, closed), Prot(60000, "Drake Knight Helm", 5, closed),
              Prot(1100000, "Chain Coif", 5, [.. coif, 23]), Prot(1200000, "Crown", 5, 60), Prot(40100, "Leather Armor", 2, 7, 11)] };
         var chainHelm = new PARAM.Row(70000000, "Chain Helm", ds3Def);
-        foreach (var h in coif.Append(31).Append(32).Append(35))
+        foreach (var h in coif.Append(1).Append(31).Append(32).Append(35))
             chainHelm.Cells.First(c => c.Def.InternalName == $"Mask{h:D2}").Value = (byte)1;
         var ds3Hides = PeopleArmour.Ds3Hides(chainHelm);
         Expect(ds3Hides is { Length: PeopleArmour.HideFlags } && ds3Hides[3] == 1 && ds3Hides[0] == 0 && ds3Hides[60] == 1, "DS3's Mask flags are read");
@@ -704,6 +704,20 @@ public static partial class MapPortChecks
             $"an open DS3 helm hides the body as the nearest Elden Ring row does (got {PeopleArmour.ProtectorTemplate(erProt, 5, ds3Hides)?.Name}, {off} off)");
         Expect(PeopleArmour.ProtectorTemplate(erProt, 5, PeopleArmour.ErHides(Prot(1, "", 5, closed)))?.ID == 40000, "a closed helm still gets the closed pattern");
         Expect(PeopleArmour.ProtectorTemplate(erProt, 2, ds3Hides)?.ID == 40100, "only rows of the piece's own slot");
+        // The body: DS3's flags at Elden Ring's numbers for the same places, whatever the template hid.
+        string Hidden(int category, params int[] ds3)
+        {
+            var piece = Prot(2, "", category, category == 5 ? closed : [7, 11, 73, 50]);
+            var flags = new byte[PeopleArmour.HideFlags];
+            foreach (int i in ds3)
+                flags[i] = 1;
+            PeopleArmour.HideBody(piece, flags);
+            return string.Join(" ", PeopleArmour.ErHides(piece)!.Select((hidden, i) => (hidden, i)).Where(f => f.hidden != 0).Select(f => f.i));
+        }
+        Expect(Hidden(5, 1, 3) == "1 2 3 34 37 60 61 62 63 64 65 66 67 68 69 78 80", $"a helm over the lower face hides Elden Ring's jaw, mouth and short beards, and shows the eyes ({Hidden(5, 1, 3)})");
+        Expect(Hidden(1, 10, 11) == "10 11 13 50 73", $"gauntlets hide both hands ({Hidden(1, 10, 11)})");
+        Expect(Hidden(2, 6, 7, 8, 9) == "6 7 8 9 50 73", $"a chest piece hides both halves of the elbow, and shows the neck and hands DS3 shows ({Hidden(2, 6, 7, 8, 9)})");
+        Expect(Hidden(2, 7) == "50 73", $"DS3's shirt is no part of Elden Ring's body; its second torso stays hidden ({Hidden(2, 7)})");
         erProt.Rows.Add(Prot(PeopleArmour.ProtectorBase + 1, "ours", 5, coif));
         Expect(PeopleArmour.ProtectorTemplate(erProt, 5, ds3Hides)?.ID == 1100000, "rows the port added are never a template");
 
