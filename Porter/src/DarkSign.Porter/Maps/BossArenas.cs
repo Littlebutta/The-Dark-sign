@@ -171,6 +171,12 @@ public static class BossArenas
         /// waits for the first meeting (Emma dead, the Basin of Vows, the cutscene), so her music never began.
         /// </summary>
         public IReadOnlyList<int> Music { get; init; } = [];
+
+        /// <summary>
+        /// Those of <see cref="Wake"/> whose body a start event turns solid again (Change Character Collision State,
+        /// 2004[39], on). The map's wait turned it off, and on the F1 warp the start event itself never gets that far.
+        /// </summary>
+        public IReadOnlyList<int> Solid { get; init; } = [];
     }
 
     /// <summary>A fight placed in an Elden Ring map: its IDs moved to the slot and its arrival point.</summary>
@@ -243,6 +249,7 @@ public static class BossArenas
         /// moved like the scripts' flags), as the start event would once its own conditions passed.
         /// </summary>
         public IReadOnlyList<uint> Wake { get; init; } = [];
+        public IReadOnlyList<uint> Solid { get; init; } = [];
         public IReadOnlyList<(uint Entity, short Slot, int Name)> Bars { get; init; } = [];
         public IReadOnlyList<uint> Ds3StartFlags { get; init; } = [];
 
@@ -442,6 +449,7 @@ public static class BossArenas
             var bars = new List<(int, int, int)>();
             var flags = new List<int>();
             var music = new List<int>();
+            var solid = new List<int>();
             int warpPoint = 0, area = 0;
             foreach (var e in mapScript.Events.Where(e => e.ID != d.ID))
             {
@@ -467,6 +475,10 @@ public static class BossArenas
                     else if (ins.Bank == 2004 && ins.ID is 1 or 5 && ins.ArgData.Length >= 5 && ins.ArgData[4] == 1 && Literal(e, i, 0)
                              && Int(ins, 0) is var w && ds3.OwnsDs3Id(w) && !wake.Contains(w))
                         wake.Add(w);
+                    // Change Character Collision State (2004[39]): entity, state.
+                    else if (ins.Bank == 2004 && ins.ID == 39 && ins.ArgData.Length >= 5 && ins.ArgData[4] == 1 && Literal(e, i, 0)
+                             && Int(ins, 0) is var s && ds3.OwnsDs3Id(s) && !solid.Contains(s))
+                        solid.Add(s);
                     // Play Cutscene and Warp (All) Player(s) forms: the point at byte 8 (2002[09]: byte 16).
                     else if (ins.Bank == 2002 && warpPoint == 0 && (ins.ID is 2 or 4 or 6 or 11 or 12 ? 8 : ins.ID == 9 ? 16 : -1) is var at && at > 0
                              && Literal(e, i, at) && Int(ins, at) is var wp && ds3.OwnsDs3Id(wp))
@@ -484,7 +496,7 @@ public static class BossArenas
             }
             if (starts.Count == 0 || flags.Count == 0)
                 continue;
-            found.Add(new OwnStart(defeated, boss, starts, wake, bars, flags, warpPoint, area) { Music = music });
+            found.Add(new OwnStart(defeated, boss, starts, wake, bars, flags, warpPoint, area) { Music = music, Solid = wake.Where(solid.Contains).ToList() });
         }
         return found;
     }
@@ -1241,6 +1253,7 @@ public static class BossArenas
                 ArrivesInArea = f.ArrivesInArea && f.IntroArea <= 0,
                 PlaysOwnIntro = f.OwnIntro > 0,
                 Wake = f.Direct?.Wake.Select(w => Move((uint)w)).ToList() ?? [],
+                Solid = f.Direct?.Solid.Select(w => Move((uint)w)).ToList() ?? [],
                 Bars = f.Direct?.Bars.Select(b => (Move((uint)b.Entity), (short)b.Slot, (int)MapText.Name(b.Name))).ToList() ?? [],
                 Ds3StartFlags = f.Direct?.Flags.Select(x => (uint)x).ToList() ?? [],
                 WavePointEntity = wavePoint,
@@ -1367,13 +1380,15 @@ public static class BossArenas
                 // A fight the map's own events start: do what the start event does once its conditions pass (wake the
                 // boss and its party, show the bars, turn the fight's flags on). Elden Ring forms: 2004[05] Change
                 // Character Enable State and 2004[01] Set Character AI State (entity, state), 2003[11] Display Boss
-                // Health Bar (state, entity, slot, name).
+                // Health Bar (state, entity, slot, name), 2004[39] Change Character Collision State (entity, state).
                 foreach (var flag in a.Ds3StartFlags)
                     arrive.Instructions.Add(SetFlag(moveFlag is not null ? (uint)moveFlag(flag) : (uint)a.Ds3.MoveEntity((int)flag, a.Er), On));
                 foreach (var w in a.Wake)
                 {
                     arrive.Instructions.Add(RunEvents.Make(2004, 5, w, On));
                     arrive.Instructions.Add(RunEvents.Make(2004, 1, w, On));
+                    if (a.Solid.Contains(w))
+                        arrive.Instructions.Add(RunEvents.Make(2004, 39, w, On));
                 }
                 foreach (var (entity, slot, name) in a.Bars)
                     arrive.Instructions.Add(RunEvents.Make(2003, 11, (sbyte)1, entity, slot, name));

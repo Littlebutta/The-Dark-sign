@@ -107,6 +107,16 @@ public sealed class SpEffectPort
     private bool _equip;
     private int Rows => _equip ? 1 : _rows;
 
+    /// <summary>
+    /// Whether a row takes everything DS3's effect does: an enemy's always, and since 24 Dec 2026 also what an item, a
+    /// spell, a weapon art or a weapon's hit puts on a character. Until then only enemies' effects got the fields below
+    /// (<see cref="EnemyFields"/>), the stacking category and the character state, so most of DS3's player buffs were empty:
+    /// Power Within, Sacred Oath and Carthus Beacon added no damage, the bug pellets and Deep Protection cut none, Hidden
+    /// Body, Chameleon and the Young White Branch hid nobody, Spook muffled nothing, and two weapon buffs added up.
+    /// A ring or a piece of armour keeps its own list (<see cref="EquipRenamedFields"/>).
+    /// </summary>
+    private bool Whole => _full || !_equip;
+
     private static readonly (string Ds3, string Er)[] EquipRenamedFields =
     [
         ("Vigor", "addLifeForceStatus"), ("Attunement", "addWillpowerStatus"), ("Endurance", "addEndureStatus"),
@@ -169,9 +179,9 @@ public sealed class SpEffectPort
         return result;
     }
 
-    // Of the fuller copy's same-name fields, the ones an equipped effect takes: not the stacking category (DS3's
-    // numbers name other Elden Ring categories, so a ring could knock out an Elden Ring buff), not animation offsets
-    // or covenant (vow) switches.
+    // Of the fuller copy's same-name fields, the ones an equipped effect takes: not the stacking category (the numbers
+    // mean the same in both games, 151 body buff, 162 right weapon, but a ring stacks with everything in DS3), not
+    // animation offsets or covenant (vow) switches.
     private static readonly string[] EquipSharedFields =
         ["conditionHp", "lifeReductionRate", "lifeReductionType", "soulStealRate", "noDead", "bCurrHPIndependeMaxHP",
          "enableLifeTime", "isExtendSpEffectLife", "disablePoison", "disableBlood", "disableCurse",
@@ -484,7 +494,7 @@ public sealed class SpEffectPort
             return -1;
         }
         // An enemy's effect is ported even when it is a bare marker: its AI and the map scripts ask for it by ID.
-        if (kind is null && !_full && !HasValues(source) && !HasVisuals(source) && ErBase(source) < 0)
+        if (kind is null && !_full && !HasSharedValues(source) && !(_equip && HasValues(source)) && !HasVisuals(source) && ErBase(source) < 0)
         {
             // A marker the map scripts check (the Storm Ruler's Storm King hit puts 11421 on Yhorm, and his fight's
             // script waits for it): the weapon names the row the enemy port writes for the scripts' effects
@@ -496,8 +506,11 @@ public sealed class SpEffectPort
                 Note(ds3Id, source.Name, marker, "script marker", "a state the map or behaviour scripts check; its row is the enemy port's for the scripts");
                 return marker;
             }
-            Note(ds3Id, source.Name, -1, "skipped", "nothing Elden Ring can use (state, visuals or fields without an equivalent)");
-            return -1;
+            if (!HasValues(source) && !KeepsCharacterState(source))
+            {
+                Note(ds3Id, source.Name, -1, "skipped", "nothing Elden Ring can use (visuals or fields without an equivalent, or a state it never uses)");
+                return -1;
+            }
         }
 
         int baseId = _idOf is null ? NextBlock() : _idOf(ds3Id);
@@ -531,7 +544,7 @@ public sealed class SpEffectPort
                     Set(cell, kind is null || erField != "replaceSpEffectId" ? Port(Int(from, ds3Field))
                         : kind == Curse ? Int(_er[_statusTemplates[kind]]!, erField) // the death a full meter ends in
                         : -1);
-            if (_full && kind is null)
+            if (Whole && kind is null)
                 foreach (var (ds3Field, erField) in AccumulatorFields)
                     if (ParamDefaults.Int(from, ds3Field) is > 0 and var fires && ParamDefaults.Cell(row, erField) is { } cell)
                         Set(cell, Port(fires));
@@ -578,6 +591,23 @@ public sealed class SpEffectPort
         : _equip && Int(ds3, "stateInfo") is > 0 and var state && TalismanStates.TryGetValue(state, out var talisman) && _er[talisman] is not null ? talisman
         : -1;
 
+    /// <summary>Everything DS3's effect does beyond the fields every ported effect takes, as DS3 has it.</summary>
+    private void CopyWhole(PARAM.Row ds3, PARAM.Row row)
+    {
+        foreach (var field in FullSharedFields)
+            ParamDefaults.Copy(ds3, field, row, field);
+        foreach (var (d, e) in FullRenamedFields.Concat(EnemyQualifiers))
+            ParamDefaults.Copy(ds3, d, row, e);
+        foreach (var (d, e, _) in EnemyFields)
+            ParamDefaults.Copy(ds3, d, row, e);
+        ParamDefaults.Set(row, "throwCondition", ThrowCondition(ParamDefaults.Int(ds3, "throwCondition")));
+        // DS3 names how much of the sight on it an effect takes away (Hidden Body 90), Elden Ring how much is left
+        // (Unseen Form 0.1): the same field at 0xFC.
+        if (Number(ds3, "sightSearchEnemyCut") is > 0 and var cut)
+            ParamDefaults.Set(row, "sightSearchEnemyRate", Math.Max(0, 1 - cut / 100));
+        ParamDefaults.Set(row, "behaviorId", ParamDefaults.Int(ds3, "behaviorId") is > 0 and var behavior ? BehaviorRows?.Invoke(behavior) ?? -1 : -1);
+    }
+
     /// <summary>DS3 fields set on the row (not at their "no change" value) into Elden Ring's names.</summary>
     private static void CopyEquipRenamed(PARAM.Row ds3, PARAM.Row row, (string Ds3, string Er)[] fields)
     {
@@ -621,6 +651,18 @@ public sealed class SpEffectPort
             foreach (var (d, e) in RenamedFields)
                 if (ds3[d]?.Value is { } v and not byte[] && IsSet(d, Convert.ToDouble(v)))
                     CopyField(ds3, d, based, e);
+            if (Whole)
+            {
+                // Of Elden Ring's buff only the look, the icon and the state are kept: what it does is DS3's, also where
+                // DS3 does nothing. Perseverance's second step cut damage by 45% like its first (DS3: 15%), and a war cry
+                // without enough FP raised attack (DS3: only with enough).
+                foreach (var field in SharedFields.Where(f => !f.StartsWith("effectTarget", StringComparison.Ordinal)))
+                    CopyField(ds3, field, based, field);
+                foreach (var (d, e) in RenamedFields)
+                    CopyField(ds3, d, based, e);
+                CopyWhole(ds3, based);
+                ParamDefaults.Set(based, "changeStrengthPoint", 0); // Elden Ring's War Cry's own +5
+            }
             if (_equip)
             {
                 foreach (var field in EquipSharedFields)
@@ -648,21 +690,8 @@ public sealed class SpEffectPort
             CopyField(ds3, field, row, field);
         foreach (var (d, e) in RenamedFields)
             CopyField(ds3, d, row, e);
-        if (_full)
-        {
-            foreach (var field in FullSharedFields)
-                ParamDefaults.Copy(ds3, field, row, field);
-            foreach (var (d, e) in FullRenamedFields.Concat(EnemyQualifiers))
-                ParamDefaults.Copy(ds3, d, row, e);
-            foreach (var (d, e, _) in EnemyFields)
-                ParamDefaults.Copy(ds3, d, row, e);
-            ParamDefaults.Set(row, "throwCondition", ThrowCondition(ParamDefaults.Int(ds3, "throwCondition")));
-            // DS3 names how much of the sight on it an effect takes away (Hidden Body 90), Elden Ring how much is left
-            // (Unseen Form 0.1): the same field at 0xFC.
-            if (Number(ds3, "sightSearchEnemyCut") is > 0 and var cut)
-                ParamDefaults.Set(row, "sightSearchEnemyRate", Math.Max(0, 1 - cut / 100));
-            ParamDefaults.Set(row, "behaviorId", ParamDefaults.Int(ds3, "behaviorId") is > 0 and var behavior ? BehaviorRows?.Invoke(behavior) ?? -1 : -1);
-        }
+        if (Whole)
+            CopyWhole(ds3, row);
         else if (_equip)
         {
             foreach (var field in EquipSharedFields)
@@ -736,15 +765,32 @@ public sealed class SpEffectPort
     private IReadOnlySet<int>? _characterStates;
     private const int ToxicState = 5;
 
-    /// <summary>Whether an enemy's effect keeps its DS3 state (and is worth porting for it alone).</summary>
-    internal bool KeepsCharacterState(PARAM.Row ds3) => _full && CharacterStates.Contains(ParamDefaults.Int(ds3, "stateInfo"))
+    /// <summary>
+    /// Whether an effect keeps its DS3 state (and is worth porting for it alone): an enemy's, and what an item, a spell or
+    /// a weapon art gives the player (95 disguised, 8 unseen, 47 no sound and no fall damage, 54 silenced, 69 saved from
+    /// death, 133 reads messages and heals...: Elden Ring's own items use the same numbers for the same things).
+    /// </summary>
+    internal bool KeepsCharacterState(PARAM.Row ds3) => CharacterStates.Contains(State(ds3)) && (_full || !OnlineStates.Contains(State(ds3)))
         && !(Maps.Ds3DeathRules.Loaded?.HeldByEvents.Contains(ds3.ID) ?? false);
 
     private void KeepCharacterState(PARAM.Row ds3, PARAM.Row row)
     {
         if (KeepsCharacterState(ds3) && ParamDefaults.Cell(row, "stateInfo") is { } cell)
-            Set(cell, Int(ds3, "stateInfo"));
+            Set(cell, State(ds3));
     }
+
+    /// <summary>
+    /// An effect's state in Elden Ring's numbers. The one number that moved: DS3's 302 takes the player back to the last
+    /// bonfire (Homeward Bone, Darksign, Coiled Sword Fragment, the Homeward miracle); Elden Ring's Memory of Grace does it
+    /// with 16, on the same row the Darksign has in DS3 (3226).
+    /// </summary>
+    private static int State(PARAM.Row ds3) => ParamDefaults.Int(ds3, "stateInfo") is var state && state == 302 ? 16 : state;
+
+    /// <summary>
+    /// States that sign a player up with the game's servers to be sent into other worlds (188 defender, 189 and 330 invader:
+    /// DS3's covenant rings, Elden Ring's cipher rings). A ported item never does that.
+    /// </summary>
+    private static readonly HashSet<int> OnlineStates = [188, 189, 330];
 
     private HashSet<int>? _enchantStates;
 
@@ -776,7 +822,7 @@ public sealed class SpEffectPort
     public bool VisualsBound => Visuals is null || Visuals.IsBound;
 
     private bool HasValues(PARAM.Row ds3) =>
-        (_full && HasEnemyValues(ds3)) || HasSharedValues(ds3) || (_equip && (EquipRenamedFields.Concat(FullRenamedFields).Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
+        (Whole && HasEnemyValues(ds3)) || HasSharedValues(ds3) || (_equip && (EquipRenamedFields.Concat(FullRenamedFields).Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
                                             || EquipEffectFields.Any(f => ParamDefaults.Cell(ds3, f)?.Value is { } v and not byte[] && Convert.ToDouble(v) != 0)));
 
     private static bool HasSharedValues(PARAM.Row ds3)

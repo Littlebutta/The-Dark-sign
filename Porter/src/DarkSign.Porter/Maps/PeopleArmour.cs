@@ -242,7 +242,7 @@ public sealed class PeopleArmour
 
     /// <summary>
     /// One converted parts binder: the DS3 model and textures in the Elden Ring template binder's layout (TPF 100,
-    /// FLVER 200). DS3's cloth physics (Havok 2014) is left out, as for weapons.
+    /// FLVER 200), with DS3's moving cloth, capes and skirts (<see cref="Enemies.ClothPort"/>).
     /// </summary>
     /// <summary>
     /// Lets <see cref="ConvertBinder"/> draw each material as DS3's own MTD draws it (<see cref="Enemies.ChrBlend"/>:
@@ -259,7 +259,11 @@ public sealed class PeopleArmour
 
     private IReadOnlyDictionary<string, Enemies.ChrBlend.Ds3Draw>? _ds3Mtds;
     private GameArchives? _er, _ds3;
-    private int _hairCut, _seeThrough, _glowing, _sharedTextures, _mixed;
+    private int _hairCut, _seeThrough, _glowing, _sharedTextures, _mixed, _moving;
+    private readonly List<string> _stiff = [];
+
+    /// <summary>For the build's report: the files written with DS3's moving cloth, and those whose cloth couldn't be carried over, over every <see cref="ConvertBinder"/> so far.</summary>
+    public string ClothNote => $"{_moving} files with DS3's moving cloth" + (_stiff.Count > 0 ? $", FAIL {_stiff.Count} without it ({string.Join("; ", _stiff.Order(StringComparer.Ordinal).Take(4))}{(_stiff.Count > 4 ? "; ..." : "")})" : "");
 
     /// <summary>Materials cut out by their hair/edge shader alone, see-through ones, and textures taken from DS3's shared files, over every <see cref="ConvertBinder"/> so far.</summary>
     public (int HairCut, int SeeThrough, int Shared) MaterialCounts => (_hairCut, _seeThrough, _sharedTextures);
@@ -309,17 +313,26 @@ public sealed class PeopleArmour
                     if (Ds3Glow.Slot(m) is { } glowSlot && !shipped.Contains(Path.GetFileNameWithoutExtension(ItemText.Leaf(glowSlot.Path))))
                         glowSlot.Path = "";
                 var mtds = _ds3Mtds;
+                var (hkx, lists) = Enemies.ClothPort.FilesOf(source);
+                var (cloth, moving, clothNote) = Enemies.ClothPort.Prepare(hkx, lists, flver);
+                if (cloth is not null)
+                    Interlocked.Increment(ref _moving);
+                else if (clothNote is not null)
+                    lock (_stiff)
+                        _stiff.Add($"{newTag}{(lod ? "_L" : "")}: {clothNote}");
                 var seeThrough = mtds is not null && _er is not null
                     && flver.Materials.Any(m => mtds.TryGetValue(Enemies.ChrBlend.Key(m.MTD), out var draw) && draw.Blended)
                     ? Enemies.ChrBlend.Find(_er) : null;
                 own.AddRange(Enemies.ChrModel.Convert(flver, templateFlver, newTag + (lod ? "_L" : ""), textureName,
                     $@"N:\GR\data\Model\parts\FullBody\{newTag}\tex\", plainMaterials: true, erNodes: true, ds3Mtds: mtds, seeThrough: seeThrough,
-                    glow: _er is not null && flver.Materials.Any(m => Ds3Glow.Slot(m) is not null) ? Enemies.ChrGlow.Find(_er) : null));
+                    glow: _er is not null && flver.Materials.Any(m => Ds3Glow.Slot(m) is not null) ? Enemies.ChrGlow.Find(_er) : null, cloth: moving));
                 Interlocked.Add(ref _glowing, Enemies.ChrModel.Glowing);
                 Interlocked.Add(ref _hairCut, Enemies.ChrModel.HairCutOut);
                 Interlocked.Add(ref _seeThrough, Enemies.ChrModel.SeeThrough);
                 FlverMaterialNumbers.Apply(flver);
                 files.Add(new BinderFile(templateFlverFile.Flags, 200, folder + leaf, flver.Write()));
+                if (cloth is not null)
+                    files.AddRange(Enemies.ClothPort.PartFiles(cloth, lists!, flver, templateFlverFile.Flags, folder, newTag));
             }
             else if (TPF.Is(file.Bytes))
             {
@@ -419,7 +432,7 @@ public sealed class PeopleArmour
             }
         }
         return $"people armour: {written} armour binders written for {pieces.Count} DS3 armour pieces ({_converted.Count} converted, {failed} DS3 models failed; {shared} taken from the other sex's file because DS3's own holds no model; {already} pieces already ported with the player's armour; "
-               + $"{_hairCut} hair/edge materials cut out, {_seeThrough} see-through as DS3's MTDs draw them, {_glowing} glowing at DS3's strength, {_sharedTextures} textures from DS3's shared files, {_mixed} two-layer materials)";
+               + $"{_hairCut} hair/edge materials cut out, {_seeThrough} see-through as DS3's MTDs draw them, {_glowing} glowing at DS3's strength, {_sharedTextures} textures from DS3's shared files, {_mixed} two-layer materials, {ClothNote})";
     }
 
     /// <summary>DS3's hide flags of a protector row (Mask00-95), or null when the row has none.</summary>

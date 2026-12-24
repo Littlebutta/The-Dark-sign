@@ -229,7 +229,7 @@ public static class ChrEffectsSelfTest
             ChrEffects.ShowsOrChains(ds3Sp[11900]) && ChrEffects.ShowsOrChains(ds3Sp[11880]) && ChrEffects.ShowsOrChains(ds3Sp[11890]) && !ChrEffects.ShowsOrChains(ds3Sp[7000]));
 
         // What an enemy's effect does beyond the shared fields: stagger rules, frost auras, counters, sword hits.
-        (string, PARAMDEF.DefType)[] ds3More = [("dmgLv_S", U8), ("dmgLv_M", U8), ("behaviorId", S32), ("stateSpEffect0", S32), ("stateSpEffect1", S32), ("stateSpEffect2", S32),
+        (string, PARAMDEF.DefType)[] ds3More = [("iconId", S32), ("dmgLv_S", U8), ("dmgLv_M", U8), ("behaviorId", S32), ("stateSpEffect0", S32), ("stateSpEffect1", S32), ("stateSpEffect2", S32),
             ("stabilityVal", S32), ("addBehaviorJudgeId_condition", S32), ("Unk40", U8), ("Unk8", S16), ("sightSearchEnemyCut", F32), ("Unk1", F32)];
         (string, PARAMDEF.DefType)[] erMore = [("dmgLv_S", S8), ("dmgLv_M", S8), ("behaviorId", S32), ("accumuOverFireId", S32), ("accumuOverVal", S32), ("accumuUnderFireId", S32),
             ("accumuVal", S32), ("addBehaviorJudgeId_condition", S32), ("addBehaviorJudgeId_add", S16), ("dmypolyId", S16), ("sightSearchEnemyRate", F32), ("sightSearchRate", F32)];
@@ -281,6 +281,28 @@ public static class ChrEffectsSelfTest
             && ParamDefaults.Int(Mech(6100), "stateInfo") == 0);
         Check("template effects: the template's area scaling and stagger rules set what DS3's effects set; a bare marker and a counter don't",
             SpEffectPort.SetsDs3Value(erMech[7140]!) && SpEffectPort.SetsDs3Value(erMech[5360]!) && !SpEffectPort.SetsDs3Value(erMech[5400]!) && !SpEffectPort.SetsDs3Value(erMech[16000]!));
+
+        // What an item, a spell or a weapon art puts on the player takes the same fields (up to 1.0.1110 only the shared ones).
+        Er(503040, ("stateInfo", 95));
+        Er(3226, ("stateInfo", 16));
+        Er(510, ("stateInfo", 188));
+        Er(1650, ("spCategory", 1001), ("dmgLv_S", 1), ("dmgLv_M", 1), ("iconId", 20430));
+        Ds3(3870, "Item - Young White Branch", ("stateInfo", 95), ("sightSearchEnemyCut", 100f), ("effectEndurance", -1f), ("spCategory", 20), ("categoryPriority", 2));
+        Ds3(3220, "Item - Coiled Sword Fragment", ("stateInfo", 302));
+        Ds3(9010, "Ring - Blade of the Darkmoon", ("stateInfo", 188));
+        Ds3(9011, "a state Elden Ring never uses", ("stateInfo", 334));
+        Ds3(120751, "Weapon Art - Perserverence: Damage Replacement", ("effectEndurance", 1f), ("spCategory", 1001), ("categoryPriority", 2), ("dmgLv_S", 1));
+        var items = new SpEffectPort(erMech, ds3Mech, null, null, weapons);
+        var branch = erMech[items.Port(3870)];
+        Check("item SpEffects: DS3's disguise is Elden Ring's (state 95), hides from sight and takes the place of what it would in DS3",
+            branch is not null && ParamDefaults.Int(branch, "stateInfo") == 95 && Convert.ToSingle(branch["sightSearchEnemyRate"]!.Value) == 0f
+            && ParamDefaults.Int(branch, "spCategory") == 20 && ParamDefaults.Int(branch, "categoryPriority") == 2);
+        Check("item SpEffects: an effect that is only a state is ported (Homeward Bone, in the number Elden Ring's Memory of Grace has), one Elden Ring never uses isn't",
+            erMech[items.Port(3220)] is { } home && ParamDefaults.Int(home, "stateInfo") == 16 && items.Port(9011) == -1 && items.Port(5020) == -1);
+        Check("item SpEffects: a covenant ring's effect never signs the player up with the servers", items.PortEquipped(9010) == -1);
+        var lastStep = erMech[items.Port(120751)];
+        Check("item SpEffects: a weapon art that starts from Elden Ring's row for the icon does only what DS3's does",
+            lastStep is not null && ParamDefaults.Int(lastStep, "dmgLv_S") == 1 && ParamDefaults.Int(lastStep, "dmgLv_M") == 0 && ParamDefaults.Int(lastStep, "categoryPriority") == 2);
 
         // Status effects: Elden Ring's row for the status (a weapon's; for curse an enemy's, no weapon has one), DS3's numbers.
         (string, PARAMDEF.DefType)[] erMeters = [("poizonAttackPower", S32), ("bloodAttackPower", S32), ("curseAttackPower", S32), ("freezeAttackPower", S32), ("spAttribute", U8)];

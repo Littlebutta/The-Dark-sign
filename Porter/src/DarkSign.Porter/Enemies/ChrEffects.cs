@@ -122,6 +122,14 @@ public sealed class ChrEffects
 
     public IReadOnlyDictionary<int, Built> Characters => _built;
 
+    /// <summary>The sounds DS3's event scripts play from the characters' banks: DS3 character, DS3 sound, its new number.</summary>
+    public IEnumerable<(int Ds3Chr, int Ds3, int Er)> ScriptedSounds() =>
+        from built in _built.Values
+        from sound in _sounds?.Scripted(built.Plan.Ds3.Chr) ?? []
+        let number = built.Sounds?.Map(sound.Kind, sound.Id)
+        where number is not null
+        select (built.Plan.Ds3.Chr, sound.Id, number.Value);
+
     /// <summary>Files written straight into the mod folder (the sound banks), for the enemy port's manifest.</summary>
     public ConcurrentBag<string> Written { get; } = [];
 
@@ -463,7 +471,8 @@ public sealed class ChrEffects
         if (_sounds is not null)
         {
             var wantedSounds = ds3Events.Where(e => IsSoundType(e.Type)).Select(PortedSound).OfType<(int Kind, int Id)>()
-                .Concat(effects.Sounds.Select(id => (5, id))).Where(s => SoundPort.Letter(s.Item1) is not null).Distinct().ToList();
+                .Concat(effects.Sounds.Select(id => (5, id))).Concat(_sounds.Scripted(plan.Ds3.Chr))
+                .Where(s => SoundPort.Letter(s.Item1) is not null).Distinct().ToList();
             try
             {
                 sounds = _sounds.Build(plan, wantedSounds, effects.UnheldSounds);

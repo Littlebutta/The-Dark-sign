@@ -916,7 +916,7 @@ public static class EnemySelfTest
         // number it differently; Elden Ring-only fields that describe the template back to their default.
         var ds3All = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         var erAll = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
-        foreach (var (t, f) in new[] { (PARAMDEF.DefType.s16, "material"), (PARAMDEF.DefType.s16, "subMaterialSfx_weak"), (PARAMDEF.DefType.s16, "guardAngle"),
+        foreach (var (t, f) in new[] { (PARAMDEF.DefType.s16, "subMaterial"), (PARAMDEF.DefType.s16, "materialSfx_Weak"), (PARAMDEF.DefType.s16, "guardAngle"),
                      (PARAMDEF.DefType.s32, "weight"), (PARAMDEF.DefType.s16, "defPhys"), (PARAMDEF.DefType.s16, "SuperArmorDurability"),
                      (PARAMDEF.DefType.u8, "teamType"), (PARAMDEF.DefType.s32, "spEffectId0"), (PARAMDEF.DefType.s16, "DeactivateDistance"),
                      (PARAMDEF.DefType.s32, "basicToughnessValue"), (PARAMDEF.DefType.s16, "normalChangeModelId"), (PARAMDEF.DefType.s32, "Hp"),
@@ -931,7 +931,7 @@ public static class EnemySelfTest
                      (PARAMDEF.DefType.u8, "isWeakC", null), (PARAMDEF.DefType.s32, "autoFootEffectSfxId", -1) })
             erAll.Fields.Add(new PARAMDEF.Field(erAll, t, f) { Default = d ?? 0 });
         var ds3NpcRow = new PARAM.Row(1, "ds3 knight", ds3All);
-        foreach (var (f, val) in new (string, object)[] { ("material", (short)7), ("subMaterialSfx_weak", (short)139), ("guardAngle", (short)60), ("weight", 120),
+        foreach (var (f, val) in new (string, object)[] { ("subMaterial", (short)7), ("materialSfx_Weak", (short)139), ("guardAngle", (short)60), ("weight", 120),
                      ("defPhys", (short)100), ("SuperArmorDurability", (short)35), ("teamType", (byte)6), ("spEffectId0", 30030), ("DeactivateDistance", (short)0),
                      ("basicToughnessValue", 40), ("normalChangeModelId", (short)1100), ("Hp", 900), ("itemSearchRadius", 1.5f), ("parryDefense", (byte)30) })
             ds3NpcRow[f]!.Value = val;
@@ -1334,6 +1334,7 @@ public static class EnemySelfTest
         ChrMailSelfTest.Run(Check);
         ChrVeilSelfTest.Run(Check);
         ChrEmberSelfTest.Run(Check);
+        ClothSelfTest.Run(Check);
         Maps.PeopleFacesSelfTest.Run(Check);
         ChrGraphTrimSelfTest.Run(Check);
         EventChains.SelfTest(Check);

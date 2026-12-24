@@ -111,6 +111,9 @@ public static class WeaponPort
         foreach (var (from, to) in WeakRates)
             if (Field(er, to) is { Value: float } cell)
                 cell.Value = from is not null && Field(ds3, from)?.Value is float and > 0 and var rate ? rate : 1f;
+        // How long and wide a grease or a weapon spell burns on it: the size picks one of the enchant's effects.
+        if (Field(er, "enchantSfxSize") is not null && Field(ds3, "Unk34") is not null)
+            Set(er, "enchantSfxSize", VfxPort.ErEnchantSize(VfxPort.Ds3EnchantSize(ds3), Convert.ToInt32(Field(er, "enchantSfxSize")!.Value)));
         // A pyromancy flame casts pyromancies, which the spell port makes incantations (SpellPort: Elden Ring has
         // sorceries and incantations only), so it must cast incantations. DS3 marks a flame with enablePyromancy
         // (Pyromancy Flame 13400000: enablePyromancy 1, enableMiracle 0); Elden Ring's bit at that place,
