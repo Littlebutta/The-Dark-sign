@@ -13,10 +13,14 @@ namespace DarkSign.Porter.Maps;
 /// <para>
 /// <b>How.</b> Elden Ring's fog can't be switched off for one piece: every map shader adds it. It can be taken off again.
 /// The piece is drawn as before and comes out as <c>scene * T + F</c> (T what the fog lets through, F the fog's own light).
-/// Two more copies of its meshes follow, both on Elden Ring's legacy unlit material (GXFlver_Col), whose shader adds the
+/// More copies of its meshes follow, all on Elden Ring's legacy unlit material (GXFlver_Col), whose shader adds the
 /// same F:
 /// <list type="number">
-/// <item><b>DS3's fog</b>: a white copy in the row's own colour, mixed over the piece by the row's share at each vertex.</item>
+/// <item><b>DS3's fog</b>: a white copy in the colour of the row's distance fog, mixed over the piece by that fog's share at
+/// each vertex, and a second one for its height fog, in DS3's own order. One copy can't do for both: GXFlver_Col takes a
+/// vertex's alpha but not its colour, so a mesh has one colour. Lothric Castle's cliff over the Undead Settlement (m009210,
+/// 480 m tall) got the average of the bright mist at its foot and the dark haze at its top, twice too bright where it is
+/// seen (3101954, build b1224c).</item>
 /// <item><b>the take-off</b>: a black copy that is subtracted (g_BlendMode 5). A black surface under fog is F alone, so
 /// this leaves <c>scene * T</c>, whatever F is. Elden Ring draws its own eclipse sun this way
 /// (Eclipsesun_M[A]_al_NoLight).</item>
@@ -60,12 +64,18 @@ public static class MapFarFog
         /// <summary>The share both fogs hide together, and the light they give (before exposure) over a scene of a brightness.</summary>
         public (float Share, Vector3 Light) At(float distance, float y, float luma = SceneLuma)
         {
-            float d = Ds3Fog.CurveOf(Distance).Amount(distance), h = Height is { } row ? Ds3Fog.Height(row, MapHeight).Amount(y) : 0;
-            var light = Ds3Fog.Target(Distance.Colour, Distance.Contrast, luma) * (d * (1 - h));
-            if (h > 0)
-                light += Ds3Fog.Target(Height!.Value.Colour, Distance.Contrast, luma) * h;
-            return (1 - (1 - d) * (1 - h), light);
+            var (d, h) = SharesAt(distance, y);
+            var (haze, mist) = Lights(luma);
+            return (1 - (1 - d) * (1 - h), haze * (d * (1 - h)) + mist * h);
         }
+
+        /// <summary>The share each fog hides: the distance fog, and the height fog of what is left.</summary>
+        public (float Distance, float Height) SharesAt(float distance, float y) =>
+            (Ds3Fog.CurveOf(Distance).Amount(distance), Height is { } row ? Ds3Fog.Height(row, MapHeight).Amount(y) : 0);
+
+        /// <summary>The light each fog gives where it hides everything (before exposure), over a scene of a brightness.</summary>
+        public (Vector3 Distance, Vector3 Height) Lights(float luma = SceneLuma) =>
+            (Ds3Fog.Target(Distance.Colour, Distance.Contrast, luma), Height is { } row ? Ds3Fog.Target(row.Colour, Distance.Contrast, luma) : Vector3.Zero);
 
         /// <summary>Reads a row, or null when the file doesn't have it.</summary>
         public static Row? Read(GPARAM ds3, int id, float mapHeight) =>
@@ -85,23 +95,43 @@ public static class MapFarFog
         public float Through(float distance) => 1 - Fog.Amount(distance);
     }
 
+    /// <summary>
+    /// How much of the row's two fogs the copies draw. An unlit piece is made stronger by what Elden Ring's fog hides, so it
+    /// takes both whole. A lit one can't be, so what Elden Ring's fog hides already counts towards them.
+    /// </summary>
+    /// <param name="distance">The distance fog's share, and <paramref name="height"/> the height fog's over it.</param>
+    private static (float Distance, float Height) Parts(float distance, float height, float through, bool lit)
+    {
+        if (!lit)
+            return (1, 1);
+        // What is left of the scene should be (1 - distance)(1 - height), and is through * (1 - copy 1)(1 - copy 2).
+        static float Part(float want, float have, float share) => share < 1e-6f || have < 1e-6f ? 1 : Math.Clamp((1 - want / have) / share, 0.1f, 1);
+        float first = Part(1 - distance, through, distance);
+        return (first, Part((1 - distance) * (1 - height), through * (1 - first * distance), height));
+    }
+
     /// <summary>What one model's copies are drawn with.</summary>
     /// <param name="Lift">The strength an unlit piece gains, so that the fog's T cancels.</param>
     public sealed record Plan(Piece Piece, float Distance, float Through, float Lift)
     {
-        /// <summary>The fog copy of a mesh: its colour before the port's unlit strength, and each vertex's share.
-        /// Null when DS3's row gives this mesh nothing.</summary>
-        public (Vector3 Colour, float[] Shares)? Cover(IReadOnlyList<Vector3> positions, bool lit)
+        /// <summary>The fog copies of a mesh, the first drawn first: each one's colour before the port's unlit strength, and
+        /// each vertex's share. Empty when DS3's row gives this mesh nothing.</summary>
+        public IReadOnlyList<(Vector3 Colour, float[] Shares)> Covers(IReadOnlyList<Vector3> positions, bool lit)
         {
-            var at = positions.Select(p => Vector3.Transform(p, Piece.Place)).Select(p => (Fog: Piece.Own.At(Vector3.Distance(p, Piece.Eye), p.Y), p)).ToList();
-            float total = at.Sum(x => x.Fog.Share);
-            if (at.Count == 0 || total / at.Count < 1e-3f)
-                return null;
-            var light = at.Aggregate(Vector3.Zero, (sum, x) => sum + x.Fog.Light) / total;
-            // A lit piece can't be made stronger: what T already hides counts towards the row's share.
-            float mean = total / at.Count;
-            float part = lit ? Math.Clamp((1 - (1 - mean) / Through) / mean, 0.1f, 1) : 1;
-            return (light / (part * Through), at.Select(x => x.Fog.Share * part).ToArray());
+            var covers = new List<(Vector3, float[])>(2);
+            if (positions.Count == 0)
+                return covers;
+            var at = positions.Select(p => Vector3.Transform(p, Piece.Place)).Select(p => Piece.Own.SharesAt(Vector3.Distance(p, Piece.Eye), p.Y)).ToList();
+            var (distance, height) = Parts(at.Average(x => x.Distance), at.Average(x => x.Height), Through, lit);
+            var (haze, mist) = Piece.Own.Lights();
+            void Add(Vector3 light, float part, Func<(float Distance, float Height), float> share)
+            {
+                if (at.Average(share) >= 1e-3f)
+                    covers.Add((light / (part * Through), at.Select(x => share(x) * part).ToArray()));
+            }
+            Add(haze, distance, x => x.Distance);
+            Add(mist, height, x => x.Height);
+            return covers;
         }
     }
 
@@ -161,8 +191,10 @@ public static class MapFarFog
         if (through <= 0.02f)
             return null;
         var plan = new Plan(piece, distance, through, lit ? 1 : 1 / through);
-        var (share, light) = piece.Own.At(distance, y);
-        float mix = lit ? Math.Clamp(1 - (1 - share) / through, share * 0.1f, 1) : share;
+        var (_, light) = piece.Own.At(distance, y);
+        var (haze, mist) = piece.Own.SharesAt(distance, y);
+        var (hazePart, mistPart) = Parts(haze, mist, through, lit);
+        float left = (1 - haze * hazePart) * (1 - mist * mistPart);
         double without = 0, with = 0;
         foreach (var d in new[] { MathF.Max(0, distance - piece.Reach), distance, distance + piece.Reach })
         {
@@ -174,7 +206,7 @@ public static class MapFarFog
                 var (wantShare, wantLight) = piece.Own.At(d, y, luma);
                 var want = scene * (1 - wantShare) + wantLight;
                 without += Vector3.Distance(scene * t + Ds3Fog.Target(piece.Map.Distance.Colour, piece.Map.Distance.Contrast, luma) * (1 - t), want);
-                with += Vector3.Distance(scene * (t * plan.Lift * (1 - mix)) + light * (t / through), want);
+                with += Vector3.Distance(scene * (t * plan.Lift * left) + light * (t / through), want);
             }
         }
         return without / 9 > Worth && with < 0.7 * without ? plan : null;

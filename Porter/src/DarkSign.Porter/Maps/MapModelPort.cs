@@ -1653,7 +1653,7 @@ public sealed class MapModelPort
     }
 
     /// <summary>
-    /// The two copies of each mesh that draw DS3's own fog row on it (<see cref="MapFarFog"/>): DS3's fog, then the black one
+    /// The copies of each mesh that draw DS3's own fog row on it (<see cref="MapFarFog"/>): DS3's two fogs, then the black one
     /// that takes Elden Ring's off. A see-through mesh gets the take-off alone, through its own texture and fade.
     /// </summary>
     private void AddFogCopies(FLVER2 flver, MapFarFog.Plan plan, Dictionary<FLVER2.Mesh, MaterialTemplate> templates,
@@ -1715,14 +1715,15 @@ public sealed class MapModelPort
             if (template.Kind == "water")
                 continue;
             bool seeThrough = template.Kind is "nolight-blend" or "nolight-add" or "nolight-opacity" or "alpha" or "edge" or "edge-plain" or "nolight-edge" || MapWind.IsKind(template.Kind) || MapDs3Blends.CutOut(template.Kind);
-            if (!seeThrough && plan.Cover(mesh.Vertices.Select(v => v.Position).ToList(), lit: !MapUnlitLight.Applies(template.Kind)) is { } cover
-                && Math.Max(cover.Colour.X, Math.Max(cover.Colour.Y, cover.Colour.Z)) is > 0 and var strongest)
+            int step = 0;
+            foreach (var cover in seeThrough ? [] : plan.Covers(mesh.Vertices.Select(v => v.Position).ToList(), lit: !MapUnlitLight.Applies(template.Kind)))
             {
+                float strongest = Math.Max(cover.Colour.X, Math.Max(cover.Colour.Y, cover.Colour.Z));
                 // Three digits of colour: meshes of one piece share a material.
                 static float Short(float v) => MathF.Round(v, 3);
-                var c = cover.Colour / strongest;
+                var c = strongest > 0 ? cover.Colour / strongest : Vector3.Zero;
                 Copy(mesh, "nolight-blend", Slot("nolight-blend", MapFarFog.White, Vector2.One, new MapUnlitLight.Look(new Vector3(Short(c.X), Short(c.Y), Short(c.Z)), Short(strongest))),
-                    1, i => cover.Shares[i]);
+                    ++step, i => cover.Shares[i]);
             }
             var own = made.GetValueOrDefault(flver.Materials[mesh.MaterialIndex]);
             if (seeThrough && own is null)
@@ -1731,7 +1732,7 @@ public sealed class MapModelPort
             // A drifting layer's take-off drifts with it.
             Copy(mesh, MapFarFog.TakeOffKind, Slot(MapFarFog.TakeOffKind, seeThrough ? own!.Albedo : MapFarFog.White,
                 seeThrough && own!.Scale != default ? own.Scale : Vector2.One, new MapUnlitLight.Look(Vector3.Zero, 0),
-                seeThrough && VertexFade(template.Kind) ? MapTextureDrift.Of(flver.GXLists, flver.Materials[mesh.MaterialIndex]) : default), 2, i => fades?[i] ?? 1);
+                seeThrough && VertexFade(template.Kind) ? MapTextureDrift.Of(flver.GXLists, flver.Materials[mesh.MaterialIndex]) : default), Math.Max(2, step + 1), i => fades?[i] ?? 1);
         }
         lock (_materials)
             FarFogs.Add(model, plan, added);

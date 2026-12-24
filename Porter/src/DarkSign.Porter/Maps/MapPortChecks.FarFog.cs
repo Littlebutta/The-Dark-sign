@@ -18,6 +18,10 @@ public static partial class MapPortChecks
         new(new(0.59f, 0.55f, 0.51f, 0.5f), 234, -66.7f, -1, 1), 0),
         DomeFog = new(new(new(0.588f, 0.863f, 1, 0), 1000, 0, 1, 0.55f), new(new(2.6479f, 3.4704f, 4, 1), 233.3f, 1600, -0.01f, 1), -241.76f);
 
+    // The far castle over the Undead Settlement (m31 row 19).
+    private static readonly MapFarFog.Row CliffFog = new(new(new(0.176f, 0.235f, 0.275f, 0.8f), 200, 300, 1, 0),
+        new(new(0.326f, 0.375f, 0.39f, 1), 1.5f, -20, -0.01f, 1), -155);
+
     private static MapFarFog.Piece FarPiece(MapFarFog.Row own, Ds3Fog.Row map, float distance, float reach = 200) =>
         new(310, own, new MapFarFog.Row(map, null, 0), Ds3Fog.ToEldenRing(Ds3Fog.CurveOf(map)), Matrix4x4.CreateTranslation(distance, 0, 0), Vector3.Zero, reach);
 
@@ -25,22 +29,25 @@ public static partial class MapPortChecks
 
     private static void FarFogFormula()
     {
-        // What the game shows of a scene of light S: the piece, then the fog copy blended over it, then the black copy
+        // What the game shows of a scene of light S: the piece, then the fog copies blended over it, then the black copy
         // subtracted, each with the game's fog (through T, its light F) on it.
-        static Vector3 Shown(Vector3 scene, float through, Vector3 fog, Vector3 colour, float share)
-        {
-            var piece = scene * through + fog;
-            var covered = piece * (1 - share) + (colour * through + fog) * share;
-            return covered - fog;
-        }
-        Vector3[] at = [new(-10, -100, 0), new(10, -200, 0), new(0, -300, 0)];
-        foreach (var (name, own, map, distance, lit) in new[]
-                 { ("Irithyll's dome", DomeFog, IrithyllMapFog, 8000f, false), ("the High Wall's towers", TowerFog, HighWallFog, 1000f, true), ("an unlit tower", TowerFog, HighWallFog, 1000f, false) })
+        static Vector3 Shown(Vector3 scene, float through, Vector3 fog, IEnumerable<(Vector3 Colour, float Share)> covers) =>
+            covers.Aggregate(scene * through + fog, (shown, c) => shown * (1 - c.Share) + (c.Colour * through + fog) * c.Share) - fog;
+
+        // The cliff under Lothric Castle reaches from the haze at its top into the mist at its foot (m31 row 19): each has its
+        // own colour there, not the average of the two.
+        Vector3[] tower = [new(-10, -100, 0), new(10, -200, 0), new(0, -300, 0)], cliff = [new(0, 0, 0), new(5, -100, 0), new(0, -200, 0), new(-5, -250, 0), new(0, -300, 0), new(0, -400, 0)];
+        foreach (var (name, own, map, distance, lit, at) in new[]
+                 {
+                     ("Irithyll's dome", DomeFog, IrithyllMapFog, 8000f, false, tower), ("the High Wall's towers", TowerFog, HighWallFog, 1000f, true, tower),
+                     ("an unlit tower", TowerFog, HighWallFog, 1000f, false, tower), ("Lothric Castle's cliff", CliffFog, HighWallFog, 950f, true, cliff), ("an unlit cliff", CliffFog, HighWallFog, 950f, false, cliff),
+                 })
         {
             var piece = FarPiece(own, map, distance);
             var plan = MapFarFog.Of(piece, at, lit);
             Expect(plan is not null, $"{name}: worth its own row");
-            var cover = plan!.Cover(at, lit) ?? throw new Exception($"{name}: DS3's row gives no fog");
+            var covers = plan!.Covers(at, lit);
+            Expect(covers.Count == (own == DomeFog ? 1 : 2), $"{name}: a copy for each of the row's fogs, {covers.Count}");
             for (int i = 0; i < at.Length; i++)
             {
                 var place = Vector3.Transform(at[i], piece.Place);
@@ -49,11 +56,10 @@ public static partial class MapPortChecks
                     // The game's own fog light doesn't matter: right, five times too bright, or none.
                     foreach (var fog in new[] { new Vector3(0.1f, 0.2f, 0.3f), new Vector3(0.5f, 1, 1.5f), Vector3.Zero })
                     {
-                        var shown = Shown(scene * (lit ? 1 : plan.Lift), plan.Through, fog, cover.Colour, cover.Shares[i]);
+                        var shown = Shown(scene * (lit ? 1 : plan.Lift), plan.Through, fog, covers.Select(c => (c.Colour, c.Shares[i])));
                         var want = scene * (1 - share) + light;
-                        // The colour is the mesh's average, and a lit mesh counts what the map's fog already hides as one part
-                        // of every vertex's share.
-                        Expect(Vector3.Distance(shown, want) < 0.03f + (lit ? 0.1f : 0.02f) * want.Length(), $"{name}, vertex {i}, scene {scene}, fog {fog}: {shown}, DS3 {want}");
+                        // A lit mesh counts what the map's fog already hides as one part of every vertex's share.
+                        Expect(Vector3.Distance(shown, want) < 0.002f + (lit ? 0.06f : 0.005f) * Math.Max(want.Length(), scene.Length()), $"{name}, vertex {i}, scene {scene}, fog {fog}: {shown}, DS3 {want}");
                     }
             }
         }
