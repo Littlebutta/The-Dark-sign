@@ -97,11 +97,12 @@ public static class MapLightAreas
 
     /// <summary>
     /// Bakes one room: the probes in and near its box spread over a volume spanning the box in the box's own axes,
-    /// encoded like the map-wide volume (DS3's open sky <paramref name="sky"/> = <paramref name="hostAlpha"/>), and a
+    /// encoded like the map-wide volume (<paramref name="scale"/> Elden Ring light per DS3 unit, DS3's open sky
+    /// <paramref name="sky"/>), and a
     /// cube as bright as the room's median probe against open sky. Null when the box holds too few probes.
     /// <paramref name="tint"/> is DS3's colour for the map's baked light (<see cref="MapLightScale.BakedLightTint"/>).
     /// </summary>
-    public static MapBakedLight.Volume? Bake(Area area, IReadOnlyList<MapBakedLight.Probe> probes, float hostAlpha, float sky, Vector3? tint = null)
+    public static MapBakedLight.Volume? Bake(Area area, IReadOnlyList<MapBakedLight.Probe> probes, float scale, float sky, Vector3? tint = null)
     {
         var toLocal = ToLocal(area.Position, area.Rotation);
         var near = new List<(Vector3 Position, float[] Sh)>();
@@ -127,7 +128,6 @@ public static class MapLightAreas
         float texel = MathF.Max(MinTexel, MathF.Cbrt(size.X * size.Y * size.Z / MaxTexels));
         int hw = Round4(size.X / texel), hh = Round4(size.Y / texel), hd = Math.Max(4, (int)MathF.Round(size.Z / texel));
         var min = new Vector3(-size.X / 2, 0, -size.Z / 2);
-        float scale = hostAlpha / sky;
         var levels = new Dictionary<string, MapBakedLight.Level>();
         foreach (var (name, div) in new[] { ("high", 1), ("middle", 2), ("low", 4) })
         {
@@ -135,7 +135,7 @@ public static class MapLightAreas
             var step = new Vector3(size.X / w, size.Y / h, size.Z / d);
             float radius = MathF.Max(3 * MathF.Max(step.X, MathF.Max(step.Y, step.Z)), 4);
             var field = LightVolumeMath.Spread(near, min, step, w, h, d, 12, radius);
-            levels[name] = new MapBakedLight.Level(w, h, d, MapBakedLight.Encode(field, w, h, d, scale, hostAlpha, tint));
+            levels[name] = new MapBakedLight.Level(w, h, d, MapBakedLight.Encode(field, w, h, d, scale, tint));
         }
         inside.Sort();
         float median = inside[inside.Count / 2] / sky;
@@ -169,7 +169,7 @@ public static class MapLightAreas
     /// Numbers the layout already uses are skipped. Returns the rooms' volumes and a line for the log.
     /// </summary>
     public static (List<MapBakedLight.Volume> Volumes, string Line) Build(MSB3 ds3, IReadOnlyList<MapBakedLight.Probe> probes, MSBE msb,
-        MSBE.Region.EnvironmentMapPoint hostPoint, MSBE.Region.EnvironmentMapEffectBox hostBox, float hostAlpha, float sky,
+        MSBE.Region.EnvironmentMapPoint hostPoint, MSBE.Region.EnvironmentMapEffectBox hostBox, float scale, float sky,
         Vector3? tint = null)
     {
         var areas = Read(ds3);
@@ -187,7 +187,7 @@ public static class MapLightAreas
         // Rooms with points of their own first; a box that shares another's point is placed after.
         foreach (var area in areas.Where(a => a.SharesPoint < 0))
         {
-            if (Bake(area, probes, hostAlpha, sky, tint) is { } v)
+            if (Bake(area, probes, scale, sky, tint) is { } v)
             {
                 baked[area.Number] = v;
                 volumes.Add(v);
@@ -204,7 +204,7 @@ public static class MapLightAreas
                 if (area.SharesPoint >= 0)
                 {
                     // Its point's room had no light of its own: bake this one as a room.
-                    if (Bake(area with { SharesPoint = -1 }, probes, hostAlpha, sky, tint) is { } v)
+                    if (Bake(area with { SharesPoint = -1 }, probes, scale, sky, tint) is { } v)
                     {
                         baked[area.Number] = v;
                         volumes.Add(v);

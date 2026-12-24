@@ -824,7 +824,7 @@ public static class MapAtmosphere
     /// Ring, so the reference's 0.25 (half its sun) lit Firelink Shrine's halls, the Kiln and the Wolnir tomb 2 to 4
     /// times as brightly as DS3 (in game, 2026-12-23), and #511 switched it off on every set. Elden Ring's own maps leave
     /// it at 0 on set 0 (Stormveil's) and light the open sky through the light volume, which knows where a roof is:
-    /// DS3's baked sky light (<see cref="MapBakedLight"/>, made brighter for it, <see cref="MapBakedLight.AlphaPerDs3Sky"/>).
+    /// DS3's baked sky light (<see cref="MapBakedLight"/>, on the map's light scale, <see cref="MapBakedLight.LightScale"/>).
     /// DS3's own second light is its own per set and much weaker (0.1 on the High Wall's and Firelink's set 0, 0.3 to
     /// 0.42 in the Cathedral of the Deep), so the sets that carry DS3's lights keep it. Returns how many light sets had it on.
     /// </summary>

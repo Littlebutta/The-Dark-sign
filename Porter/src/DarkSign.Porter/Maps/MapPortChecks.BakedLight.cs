@@ -13,13 +13,13 @@ public static partial class MapPortChecks
     private static IEnumerable<(string Name, Action Test)> BakedLightChecks()
     {
         yield return ("baked light: BC7 volume encoding decodes back within a few steps", BakedBc7RoundTrip);
-        yield return ("baked light: BC7 keeps odd values (alpha 1 = the 3% floor of a dim map's volumes stays lit)", BakedBc7OddValues);
+        yield return ("baked light: BC7 keeps odd values; every texel's light comes back within half a BC7 step on Elden Ring's log curve", BakedBc7OddValues);
         yield return ("baked light: probes spread to near texels, the rest take the nearest", BakedSpread);
-        yield return ("baked light: indoors darker than open sky, open sky as bright as the host, Y about 0.87 of W", BakedEncoding);
+        yield return ("baked light: Elden Ring's encoding (2^(20 (a - 0.5)) * 2 (rgb - 0.5)): open sky and rooms at DS3's own share, Y about 0.87 of W", BakedEncoding);
         yield return ("baked light: DS3's probe terms read in DS3's order (up, z, x), z mirrored when the layout says so", BakedAxes);
         yield return ("baked light: probes move and turn by DS3's map offset", BakedOffset);
         yield return ("baked light: environment point/box over the probes, GIIV0900 textures added to the binder", BakedRegionAndBinder);
-        yield return ("baked light: open sky at DS3's share of the sun (map 1 unchanged, map 2 and 3 darker)", BakedSkyLevel);
+        yield return ("baked light: open sky on one light scale for every map (DS3's balance between maps), the host's even light shifted in stops", BakedSkyLevel);
         yield return ("baked light: DS3's per-map baked light colour (Dominant Light R/G/B) tints the volumes at the same brightness", BakedTint);
         yield return ("light areas: each DS3 room gets its own volume and darker reflection cube, in box order, shared points kept", LightAreas);
         yield return ("light areas: every volume's textures go into the binder under its own number", LightAreasBinder);
@@ -84,8 +84,9 @@ public static partial class MapPortChecks
                && MapLightDiag.DecodeVolume(MapBakedLight.VolumeDds(HostVolumeDds(1, 2, 3, 4), 4, 4, 1, floorBlock))!.Value.Px.All(p => p is { r: 255, g: 255, b: 255, a: 1 }),
             "the floor texel (white, alpha 1) comes back exactly");
 
-        // A dim map's volume (open sky alpha 42, the High Wall's): a dark corner at the 3% floor (1.26 -> alpha 1)
-        // next to light. Every order-0 texel keeps at least alpha 1.
+        // Light from 0 to about 0.5 on Elden Ring's curve: every texel comes back within half a BC7 step of its block
+        // (16 steps over the block's alpha; the steepest block here spans 3.5 stops, 45 alpha, so up to 8.5%); the dark
+        // corner (no light) stays at alpha 0, the curve's floor of 2^-10.
         int w = 8, h = 8, d = 2;
         var field = new float[w * h * d * 12];
         for (int z = 0; z < d; z++)
@@ -96,23 +97,32 @@ public static partial class MapPortChecks
                     float v = x < 4 ? 0 : 2 + x * y;
                     (field[o], field[o + 1], field[o + 2]) = (v, v * 0.95f, v * 1.1f);
                 }
-        var bc7 = MapBakedLight.Encode(field, w, h, d, 1, 42)['W'];
+        const float scale = 0.01f;
+        var bc7 = MapBakedLight.Encode(field, w, h, d, scale)['W'];
         var wv = MapLightDiag.DecodeVolume(MapBakedLight.VolumeDds(HostVolumeDds(1, 2, 3, 4), w, h, d, bc7))!.Value;
-        int dark = 0, darkAtFloor = 0;
+        float worst = 0;
         for (int z = 0; z < d; z++)
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
                 {
                     var p = wv.At(x, y, z);
-                    Expect(p.a >= 1, $"texel {x} {y} {z} alpha {p.a}: below the floor");
+                    float want = field[((z * h + y) * w + x) * 12 + 2] * scale;
+                    float got = MapBakedLight.Decode(p.b, p.a);
                     if (x < 4)
-                    {
-                        dark++;
-                        if (p.a == 1)
-                            darkAtFloor++;
-                    }
+                        Expect(p.a <= 1 && MathF.Abs(got) < 0.002f, $"dark texel {x} {y} {z}: alpha {p.a}, light {got}");
+                    else
+                        worst = MathF.Max(worst, MathF.Abs(got / want - 1));
                 }
-        Expect(darkAtFloor == dark, $"the dark corner sits at the floor, alpha 1: {darkAtFloor} of {dark}");
+        Expect(worst < 0.09f, $"lit texels back within half a BC7 step: worst {worst:P1}");
+
+        // The curve itself, from the shader: alpha 128 is 1.03, 121 is 0.70, 0 is 2^-10, and an exact texel round trip.
+        Expect(MathF.Abs(MapBakedLight.SizeOf(128) - 1.028f) < 0.002f && MathF.Abs(MapBakedLight.SizeOf(121) - 0.702f) < 0.002f
+               && MathF.Abs(MapBakedLight.SizeOf(0) - 1 / 1024f) < 1e-6f, "alpha is 20 stops over 255 steps");
+        var texel = MapBakedLight.Texel(0.30f, -0.12f, 0.05f);
+        Expect(MathF.Abs(MapBakedLight.Decode(texel.R, texel.A) - 0.30f) < 0.003f && MathF.Abs(MapBakedLight.Decode(texel.G, texel.A) + 0.12f) < 0.003f
+               && MathF.Abs(MapBakedLight.Decode(texel.B, texel.A) - 0.05f) < 0.003f && texel.R >= 248,
+            $"a texel (0.30, -0.12, 0.05) round trips: {texel}");
+        Expect(MapBakedLight.Texel(0, 0, 0) is { A: 0, R: 128, G: 128, B: 128 }, "no light is alpha 0, middle grey");
     }
 
     private static void BakedSpread()
@@ -169,20 +179,17 @@ public static partial class MapPortChecks
         var field = new float[w * h * d * 12];
         for (int i = 0; i < w * h * d; i++)
             field[i * 12] = field[i * 12 + 1] = field[i * 12 + 2] = 20;
-        const float hostAlpha = 56;
         (float R, float G, float B) Light(Vector3? tint)
         {
-            var bc7 = MapBakedLight.Encode(field, w, h, d, 1, hostAlpha, tint)['W'];
+            var bc7 = MapBakedLight.Encode(field, w, h, d, 0.01f, tint)['W'];
             var px = MapLightDiag.DecodeVolume(MapBakedLight.VolumeDds(HostVolumeDds(1, 2, 3, 4), w, h, d, bc7))!.Value.At(1, 1, 0);
-            // Back from Elden Ring's encoding: colour 128 + 127 * c / size, size on the curve (VolumeGamma).
-            float size = hostAlpha * MathF.Pow(px.a / hostAlpha, MapBakedLight.VolumeGamma);
-            float C(byte v) => (v - 127.5f) / 127.5f * size;
-            return (C(px.r), C(px.g), C(px.b));
+            // Back from Elden Ring's encoding (MapBakedLight.Decode).
+            return (MapBakedLight.Decode(px.r, px.a), MapBakedLight.Decode(px.g, px.a), MapBakedLight.Decode(px.b, px.a));
         }
         var plain = Light(null);
         var tinted = Light(firelink!.Value.Tint);
         float Lum((float R, float G, float B) c) => 0.2126f * c.R + 0.7152f * c.G + 0.0722f * c.B;
-        Expect(MathF.Abs(plain.R - plain.G) < 0.5f && MathF.Abs(plain.B - plain.G) < 0.5f, $"untinted stays grey ({plain})");
+        Expect(MathF.Abs(plain.R - plain.G) < 0.005f && MathF.Abs(plain.B - plain.G) < 0.005f && MathF.Abs(plain.G - 0.2f) < 0.012f, $"untinted stays grey at 0.2 ({plain})");
         Expect(MathF.Abs(tinted.R / tinted.G - 0.75f) < 0.03f && MathF.Abs(tinted.B / tinted.G - 1.25f) < 0.03f,
             $"tinted takes Firelink's colour: red / green {tinted.R / tinted.G:0.000}, blue / green {tinted.B / tinted.G:0.000}");
         Expect(MathF.Abs(Lum(tinted) / Lum(plain) - 1) < 0.05f, $"at the same brightness: {Lum(tinted):0.00} against {Lum(plain):0.00}");
@@ -190,7 +197,8 @@ public static partial class MapPortChecks
 
     private static void BakedEncoding()
     {
-        var vol = MapBakedLight.Bake(SyntheticProbes(), 56);
+        // 0.0007 light per DS3 unit: open sky (1000) at 0.70, the room (50) at 0.035, DS3's own 0.05 of it.
+        var vol = MapBakedLight.Bake(SyntheticProbes(), 0.0007f);
         var high = vol.Levels["high"];
         Expect(vol.Levels.Count == 3 && high.W % 4 == 0 && high.H % 4 == 0, $"three levels, high {high.W} x {high.H} x {high.D}");
         MapLightDiag.Volume Decode(char c) => MapLightDiag.DecodeVolume(MapBakedLight.VolumeDds(HostVolumeDds(1, 2, 3, 4), high.W, high.H, high.D, high.Bc7[c]))!.Value;
@@ -202,20 +210,17 @@ public static partial class MapPortChecks
         var (ix, iy, iz) = At(new Vector3(36, 2, 5));
         var outside = w.At(ox, oy, oz);
         var inside = w.At(ix, iy, iz);
-        Expect(Math.Abs(outside.a - 56) <= 6, $"open sky W alpha {outside.a}, host 56");
-        // The room at 0.05 of open sky is written on Elden Ring's curve: 56 x 0.05^(1/2.2) = 14 (straight: 2.8).
-        float roomWant = 56 * MathF.Pow(0.05f, 1 / MapBakedLight.VolumeGamma);
-        Expect(Math.Abs(inside.a - roomWant) <= 3 && inside.a < outside.a / 3, $"the room is darker, on Elden Ring's curve: W alpha {inside.a} against {outside.a} (want {roomWant:0.#})");
-        Expect(Math.Abs(MapBakedLight.CurveFactor(56, 56) - 1) < 1e-5f && Math.Abs(MapBakedLight.CurveFactor(0.2f * 19.6f, 19.6f) * 0.2f * 19.6f - 9.43f) < 0.05f,
-            "open sky is unchanged; Friede's hall floor at 0.2 of open sky (alpha 3.9 straight) becomes 9.4 of 19.6");
-        var roomUp = y.At(ix, iy, iz);
-        Expect(Math.Abs(roomUp.a / (float)inside.a - 0.2f) <= 0.12f, $"the room's up term keeps DS3's share of its order 0 (10 of 50): {roomUp.a} of {inside.a}");
-        Expect(outside.r >= 245 && outside.b < outside.r && outside.b >= 200, $"W colour 128 + 127 * c / max: {outside.r} {outside.g} {outside.b}");
+        float skyLight = MapBakedLight.Light(outside), roomLight = MapBakedLight.Light(inside);
+        Expect(MathF.Abs(skyLight / 0.70f - 1) < 0.07f && Math.Abs(outside.a - 121) <= 1, $"open sky W {skyLight:0.000} (alpha {outside.a}), want 0.70 (121)");
+        Expect(MathF.Abs(roomLight / skyLight - 0.05f) < 0.006f, $"the room keeps DS3's 0.05 of open sky: {roomLight:0.0000} against {skyLight:0.000}");
+        float RoomUp(MapLightDiag.Volume v, int x0, int y0, int z0) => MapBakedLight.Light(v.At(x0, y0, z0));
+        Expect(MathF.Abs(RoomUp(y, ix, iy, iz) / roomLight - 0.2f) < 0.03f, $"the room's up term keeps DS3's share of its order 0 (10 of 50): {RoomUp(y, ix, iy, iz):0.0000} of {roomLight:0.0000}");
+        Expect(outside.r >= 245 && Math.Abs(MapBakedLight.Decode(outside.b, outside.a) / MapBakedLight.Decode(outside.r, outside.a) - 0.8f) < 0.02f,
+            $"W colour 127.5 + 127.5 * c / size: {outside.r} {outside.g} {outside.b}");
         Expect(w.Px.All(p => p.r >= 120 && p.g >= 120 && p.b >= 120), "order 0 never goes below the middle grey");
-        var up = y.At(ox, oy, oz);
-        Expect(Math.Abs(up.a - outside.a * 0.87) <= 6, $"Y alpha {up.a} about 0.87 of W's {outside.a}");
-        Expect(Decode('X').At(ox, oy, oz).a <= 2, "no sideways light in X");
-
+        Expect(MathF.Abs(RoomUp(y, ox, oy, oz) / skyLight - 0.87f) < 0.03f, $"Y {RoomUp(y, ox, oy, oz):0.000} about 0.87 of W's {skyLight:0.000}");
+        var side = Decode('X').At(ox, oy, oz);
+        Expect(MathF.Abs(MapBakedLight.Decode(side.r, side.a)) < 0.002f, $"no sideways light in X ({side})");
     }
 
     private static BTPB SyntheticBtpb(int upTerm, float upSign, float zSign)
@@ -283,7 +288,7 @@ public static partial class MapPortChecks
 
     private static void BakedRegionAndBinder()
     {
-        var vol = MapBakedLight.Bake(SyntheticProbes(), 56);
+        var vol = MapBakedLight.Bake(SyntheticProbes(), 0.0007f);
         // The binder: the host's light volume W and reflection cube under their archive names.
         var bnd = new BND4();
         var host = MapId.Parse("m45_00_00_00");
@@ -319,20 +324,26 @@ public static partial class MapPortChecks
 
     private static void BakedSkyLevel()
     {
-        // Measured open sky and sun scales (port log 1.0.499): map 1 877 x 0.75, map 2 625 x 0.41, map 3 571 x 0.27.
-        float m1 = MapBakedLight.SkyAlpha(877, 0.6f / 0.8f);
-        float m2 = MapBakedLight.SkyAlpha(625, 0.5f / 1.23f);
-        float m3 = MapBakedLight.SkyAlpha(571, 0.4f / 1.5f);
-        // Twice the 1.0.499 balance since the fill light went out (2026-12-23, MapBakedLight.AlphaPerDs3Sky).
-        Expect(Math.Abs(m1 - 112) <= 3f, $"map 1 at twice its alpha 56 ({m1:0.0})");
-        Expect(m2 / 73 is > 0.5f and < 0.72f, $"map 2 at about 2/3.4 of the colosseum's ({m2:0.0} of 73)");
-        Expect(m3 / 89 is > 0.22f and < 0.36f, $"map 3 at about 2/7 of the colosseum's ({m3:0.0} of 89)");
+        // DS3's open skies and the maps' sky scales (MapLightScale): Firelink 877 x 0.813, the High Wall 625 x 0.407,
+        // the Cathedral 348 x 0.706. One light per DS3 unit for every map, so their open skies keep DS3's balance
+        // (within a factor of 3), where the fitted 2.2 curve put them 70 apart (0.70, 0.010, 0.0096).
+        float firelink = 877 * MapBakedLight.LightScale(0.813f);
+        float wall = 625 * MapBakedLight.LightScale(0.407f);
+        float cathedral = 348 * MapBakedLight.LightScale(0.706f);
+        Expect(MathF.Abs(firelink - 0.70f) < 0.01f, $"Firelink's open sky stays at 0.70 until the scale is measured ({firelink:0.000})");
+        Expect(MathF.Abs(wall / firelink - 625 * 0.407f / (877 * 0.813f)) < 1e-4f && firelink / cathedral < 3 && firelink / wall < 3,
+            $"the High Wall ({wall:0.000}) and the Cathedral ({cathedral:0.000}) on DS3's balance against Firelink");
 
-        // The colosseum's even light and cube are dimmed by the same share.
+        // The colosseum's even light is dimmed by the same share, in stops: 0.3 is 12.75 x log2 0.3 = 22 alpha down.
         var volume = new TPF.Texture("v_GIIV0000_00_W", 102, 0, HostVolumeDds(250, 230, 170, 60), TPF.TPFPlatform.PC);
         MapEnvironment.NeutraliseVolume(volume, 0.3f);
         var a = MapLightDiag.DecodeVolume(volume.Bytes)!.Value.At(0, 0, 0).a;
-        Expect(Math.Abs(a - 18) <= 1, $"even light alpha 60 x 0.3 = {a}");
+        Expect(Math.Abs(a - 38) <= 1 && MathF.Abs(MapBakedLight.SizeOf(a) / MapBakedLight.SizeOf(60) - 0.3f) < 0.02f,
+            $"even light alpha 60 at 0.3 of its light = {a}");
+        var bright = new TPF.Texture("v_GIIV0000_00_W", 102, 0, HostVolumeDds(250, 230, 170, 56), TPF.TPFPlatform.PC);
+        MapEnvironment.NeutraliseVolume(bright, 0.70f / MapBakedLight.DefaultHostSky);
+        var b = MapLightDiag.DecodeVolume(bright.Bytes)!.Value.At(0, 0, 0);
+        Expect(MathF.Abs(MapBakedLight.Light(b) / 0.70f - 1) < 0.07f, $"the colosseum's even light (alpha 56) raised to Firelink's open sky 0.70: alpha {b.a}");
         var cube = new TPF.Texture("c_GILM0000_00_rem", 115, 0, MapEnvironment.TestDds(MapEnvironment.DxgiBc6hUf16, MapEnvironment.Bc6hBlock(0.05f)), TPF.TPFPlatform.PC);
         MapEnvironment.NeutraliseCube(cube, 0.5f);
         Expect(Math.Abs(MapEnvironment.DecodeGrey(cube.Bytes) - 0.025f) < 0.002f, "reflection cube 0.05 x 0.5");
@@ -378,7 +389,7 @@ public static partial class MapPortChecks
         msb.Regions.EnvironmentMapPoints.Add(point);
         msb.Regions.EnvironmentMapEffectBoxes.Add(box);
         var probes = SyntheticProbes();
-        var (volumes, line) = MapLightAreas.Build(AreaLayout(), probes, msb, point, box, 56, MapBakedLight.OpenSky(probes));
+        var (volumes, line) = MapLightAreas.Build(AreaLayout(), probes, msb, point, box, 0.0007f, MapBakedLight.OpenSky(probes));
         return (volumes, line, msb);
     }
 
@@ -396,8 +407,9 @@ public static partial class MapPortChecks
         var w = MapLightDiag.DecodeVolume(MapBakedLight.VolumeDds(HostVolumeDds(1, 2, 3, 4), high.W, high.H, high.D, high.Bc7['W']))!.Value;
         var yh = yard.Levels["high"];
         var wy = MapLightDiag.DecodeVolume(MapBakedLight.VolumeDds(HostVolumeDds(1, 2, 3, 4), yh.W, yh.H, yh.D, yh.Bc7['W']))!.Value;
-        // The room's probes at 0.05 of open sky: alpha 56 x 0.05^(1/2.2) = 14 on Elden Ring's curve (MapBakedLight.VolumeGamma).
-        Expect(w.Px.Max(p => p.a) * 3 < wy.Px.Min(p => p.a), $"the room's volume is darker than the courtyard's ({w.Px.Max(p => p.a)} against {wy.Px.Min(p => p.a)})");
+        // The room's probes at 0.05 of open sky, as light (Elden Ring's curve, MapBakedLight.Decode).
+        float roomMax = w.Px.Max(p => MapBakedLight.Light(p)), yardMin = wy.Px.Min(p => MapBakedLight.Light(p));
+        Expect(roomMax * 3 < yardMin, $"the room's volume is darker than the courtyard's ({roomMax:0.0000} against {yardMin:0.000})");
 
         var boxes = msb.Regions.EnvironmentMapEffectBoxes.ToDictionary(b => b.Name);
         Expect(boxes.ContainsKey("Env_Box102") && boxes["Env_Box102"].UnkT0A == 100, "the box naming 100's point shares it");
@@ -412,7 +424,7 @@ public static partial class MapPortChecks
         Expect(!points.ContainsKey("Env_Point102"), "a box sharing a point gets none of its own");
 
         // Numbers the layout already uses are left alone.
-        var again = MapLightAreas.Build(AreaLayout(), SyntheticProbes(), msb, msb.Regions.EnvironmentMapPoints[0], msb.Regions.EnvironmentMapEffectBoxes[0], 56, 1000);
+        var again = MapLightAreas.Build(AreaLayout(), SyntheticProbes(), msb, msb.Regions.EnvironmentMapPoints[0], msb.Regions.EnvironmentMapEffectBoxes[0], 0.0007f, 1000);
         Expect(again.Volumes.Count == 0 && again.Line.Contains("already used"), $"a second run adds nothing: {again.Line}");
         Expect(MapLightAreas.NumberOf("Env_Box104") == 104 && MapLightAreas.NumberOf("Env_Box") == -1, "numbers read from names");
     }
@@ -420,7 +432,7 @@ public static partial class MapPortChecks
     private static void LightAreasBinder()
     {
         var (volumes, _, _) = BuildAreas();
-        var all = new List<MapBakedLight.Volume> { MapBakedLight.Bake(SyntheticProbes(), 56) };
+        var all = new List<MapBakedLight.Volume> { MapBakedLight.Bake(SyntheticProbes(), 0.0007f) };
         all.AddRange(volumes);
         var bnd = new BND4();
         var host = MapId.Parse("m45_02_00_00");
