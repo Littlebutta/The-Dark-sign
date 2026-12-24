@@ -141,9 +141,6 @@ public static class MapLightSets
     /// </summary>
     public const int HostCharacterSet = 100;
 
-    /// <summary>A light of an added set is kept within this many times the slot's sun (DS3's far-view sets go to 13 times).</summary>
-    public const float MaxOverSun = 8f;
-
     /// <summary>The lights of a set whose colour and strength DS3 sets per light set: the sun and the second directional light.</summary>
     public static readonly string[] SetLights =
     [
@@ -151,34 +148,15 @@ public static class MapLightSets
     ];
 
     /// <summary>
-    /// A DS3 light of set <paramref name="mine"/> on the slot's scale, where the slot's set 0 has <paramref name="slot"/>
-    /// for DS3's <paramref name="outdoor"/> (set 0). A set with a sun is an outdoor variant: each light is the slot's
-    /// own tinted by DS3's change of colour from set 0, its strength the slot's plus DS3's change from set 0 times
-    /// <paramref name="scale"/>, so a set that matches set 0 in DS3 matches it in the port (the slot's fill light is
-    /// stronger than DS3's, so a ratio would overshoot: Firelink's ladder set has 13 times set 0's). A set without a sun
-    /// (<paramref name="room"/>) is a room: its lights are DS3's own colours at DS3's strength times
-    /// <paramref name="scale"/> (the map's DS3 light scale, as for the lamps), never the slot's outdoor fill light.
-    /// </summary>
-    public static Vector4 SetLight(Vector4 slot, Vector4 outdoor, Vector4 mine, bool room, float scale, float cap)
-    {
-        static float Tint(float s, float o, float m) => o > 1e-4f ? Math.Clamp(s * m / o, 0f, 1f) : m;
-        if (room || outdoor.W <= 1e-4f)
-            return new Vector4(mine.X, mine.Y, mine.Z, Math.Min(mine.W * scale, cap));
-        return new Vector4(Tint(slot.X, outdoor.X, mine.X), Tint(slot.Y, outdoor.Y, mine.Y), Tint(slot.Z, outdoor.Z, mine.Z),
-            Math.Clamp(slot.W + (mine.W - outdoor.W) * scale, 0f, cap));
-    }
-
-    /// <summary>
     /// Adds to the slot's light sets every set in <paramref name="wanted"/> that DS3's draw params have and the host's
     /// lack: the sets DS3's map pieces and objects name (<see cref="Carry"/>) and the ones its cutscenes pick. Each new
-    /// set starts as a copy of the slot's set 0 and takes from DS3's set the sun's direction (turned by the map offset
-    /// like set 0's) and the colour and strength of the sun and of the second light (<see cref="SetLight"/>), so a room
-    /// DS3 lights without a sun (m45_00 set 1 "暗闇用", Friede's hall; m51_00 set 2, Darkeater Midir's cave) has no sun
-    /// in the port either, and DS3's second light and two local lights (<see cref="TakeDs3Lights"/>: Firelink's halls,
-    /// sets 30 to 32, are lit by a pale blue local light alone). Everything else (sharpness, occlusion weights, sky
-    /// colours) stays the slot's. A set only characters name, or a character set by DS3's numbering (100 to 199), is a copy of the slot's
-    /// <see cref="HostCharacterSet"/> with DS3's sun direction, as before (DS3's own character lights lit bosses like a
-    /// stage, #241). Values are kept in ID order. Returns the IDs added, the ones that took DS3's lights (every added set
+    /// set starts as a copy of the slot's set 0 and takes all four of DS3's lights (<see cref="TakeDs3Lights"/>), so a
+    /// room DS3 lights without a sun (m45_00 set 1 "暗闇用", Friede's hall; m51_00 set 2, Darkeater Midir's cave) has no
+    /// sun in the port either, and one it lights by a local light alone (Firelink's halls, sets 30 to 32, pale blue; the
+    /// High Wall's grass, sets 20 to 29) has that. Everything else (sharpness, occlusion weights, sky colours) stays the
+    /// slot's. A set only characters name (without a layout, a character set by DS3's numbering, 100 to 199) is a copy
+    /// of the slot's <see cref="HostCharacterSet"/> with DS3's sun direction, as before (DS3's own character lights lit
+    /// bosses like a stage, #241). Values are kept in ID order. Returns the IDs added, the ones that took DS3's lights (every added set
     /// but the character sets) and a line for the log (null when none).
     /// </summary>
     /// <param name="ds3Scale">The map's DS3 light scale (<see cref="MapLightScale.Scale.Light"/>); 0 = the slot's sun over DS3's.</param>
@@ -226,12 +204,13 @@ public static class MapLightSets
         }
         float slotSun = SlotValue(SetLights[0])?.W ?? 0, ds3Sun = Ds3Value(SetLights[0], 0)?.W ?? 0;
         float scale = ds3Scale > 0 ? ds3Scale : slotSun > 0 && ds3Sun > 0 ? slotSun / ds3Sun : 1f;
-        float cap = slotSun > 0 ? slotSun * MaxOverSun : float.MaxValue;
 
         foreach (var id in added)
         {
-            bool character = hostIds.Contains(HostCharacterSet)
-                             && ((characterSets?.Contains(id) ?? false) || id is >= 100 and < 200);
+            // The layout says which sets only characters name; DS3's numbering (100 to 199) only counts without a layout
+            // (cutscenes). DS3 lights whole rooms with sets of that range too: the High Wall's 130 to 138 (51 map pieces
+            // and objects), Irithyll's 110, the Dreg Heap's 150, Filianore's 120.
+            bool character = hostIds.Contains(HostCharacterSet) && (characterSets?.Contains(id) ?? id is >= 100 and < 200);
             if (character)
                 asCharacter.Add(id);
             int baseId = character ? HostCharacterSet : 0;
@@ -260,8 +239,8 @@ public static class MapLightSets
                     if (source is not null && si >= 0 && si < source.Values.Count && source.Values[si] is Vector2 a)
                         value = MapAtmosphere.SunTurn(a, sunTurnDegrees);
                 }
-                else if ((!character || darkFloor) && value is Vector4 slot && SetLights.Contains(p.Name1) && Ds3Value(p.Name1, id) is { } mine)
-                    value = SetLight(slot, Ds3Value(p.Name1, 0) ?? default, mine, room || darkFloor, scale, cap);
+                else if (darkFloor && value is Vector4 && SetLights.Contains(p.Name1) && Ds3Value(p.Name1, id) is { } mine)
+                    value = mine with { W = mine.W * scale };
                 // After every value whose ID is lower, so the IDs stay in order.
                 int insert = p.ValueIDs.Count;
                 for (int i = 0; i < p.ValueIDs.Count; i++)
@@ -277,11 +256,11 @@ public static class MapLightSets
                 if (p == light.Params[0])
                     at = insert;
             }
-            // Every set but a character set: DS3's second light and local lights at DS3's strengths on the map's scale.
+            // Every set but a character set: DS3's own lights at DS3's strengths on the map's scale.
             if (!character)
             {
                 ds3Lit.Add(id);
-                if (TakeDs3Lights(light, ds3Light, id, id, scale, cap, sunTurnDegrees) is { Count: > 0 } own)
+                if (TakeDs3Lights(light, ds3Light, id, id, scale, sunTurnDegrees) is { Count: > 0 } own)
                     ownLights.Add($"{id} ({string.Join(", ", own)})");
             }
             if (ownComments >= 0 && at >= 0)
@@ -297,11 +276,11 @@ public static class MapLightSets
             u.ValueIDs = [.. Ids(light).Order()];
 
         var names = added.Select(id => Ds3Name(id) is { Length: > 0 } n ? $"{id} ({n})" : id.ToString(inv));
-        return (added, ds3Lit, $"DS3 light sets {string.Join(", ", names)} added beside the host's {string.Join(", ", hostIds.Order())}: set 0 with DS3's sun direction and DS3's sun and second light"
-            + string.Create(inv, $" (rooms without a sun at DS3's strengths x{scale:0.###}: {(rooms.Count > 0 ? string.Join(", ", rooms) : "none")}; the rest as set 0 plus DS3's change from its set 0)")
+        return (added, ds3Lit, $"DS3 light sets {string.Join(", ", names)} added beside the host's {string.Join(", ", hostIds.Order())}"
+            + $" (rooms without a sun: {(rooms.Count > 0 ? string.Join(", ", rooms) : "none")})"
             + (asCharacter.Count > 0 ? $"; character and floor sets {string.Join(", ", asCharacter)} are copies of set {HostCharacterSet}" : "")
             + (darkFloors.Count > 0 ? $" (floors DS3 lights without a sun, so whoever stands on them has none: {string.Join(", ", darkFloors)})" : "")
-            + string.Create(inv, $"; DS3's second and local lights x{scale:0.###}: {(ownLights.Count > 0 ? string.Join("; ", ownLights) : "none give light")}"));
+            + string.Create(inv, $"; DS3's own lights x{scale:0.###}: {(ownLights.Count > 0 ? string.Join("; ", ownLights) : "none give light")}"));
     }
 
     /// <summary>The lights of a set: colour params (diffuse, specular), angle, and the switch that turns it on (none for the first two).</summary>
@@ -336,15 +315,17 @@ public static class MapLightSets
         return true;
     }
 
-    /// <summary>The most an added or carried light may give: <see cref="MaxOverSun"/> times the slot's sun (set 0).</summary>
-    public static float Cap(GPARAM.Group light) => ValueOf(light, SetLights[0], 0) is Vector4 { W: > 0 } sun ? sun.W * MaxOverSun : float.MaxValue;
-
     /// <summary>
-    /// Set <paramref name="id"/> of the slot's light sets takes DS3's set <paramref name="ds3Id"/>'s lights besides the
-    /// sun (<see cref="SetLightParams"/>: the second light and the two local lights, all directional and without a
-    /// shadow): DS3's colours at DS3's strengths times <paramref name="scale"/>, the map's one DS3 light scale its sun
-    /// and lamps are on (<see cref="MapLightScale"/>), with DS3's switches and directions (turned with the map).
-    /// <para>Up to now every set kept the light reference's (Caelid colosseum's) for these, and #511 switched its second
+    /// Set <paramref name="id"/> of the slot's light sets takes DS3's set <paramref name="ds3Id"/>'s lights
+    /// (<see cref="SetLightParams"/>: the sun, the second light and the two local lights, all directional; only the sun
+    /// casts a shadow): DS3's colours at DS3's strengths times <paramref name="scale"/>, the map's one DS3 light scale
+    /// its lamps are on (<see cref="MapLightScale"/>), with DS3's switches and directions (turned with the map).
+    /// <para>The sun too (2026-12-24): its strength was the light reference's times DS3's change from the High Wall, kept
+    /// between 0.25 and 3 times, and in a place file DS3's change from the base file was added on top of the place's own
+    /// sun, so it counted twice. The Cathedral's places with a sun of 1.5 (the base 3.8), Farron's with 0.5 (1),
+    /// Irithyll's with 0.4 (1.2) and the Painted World's with 0.2 (0.8) had no sun at all, Irithyll Dungeon's with 2
+    /// (1.5) had 2.5; and the Catacombs, whose sun DS3 leaves at 0, had the High Wall's.</para>
+    /// <para>Before, every set kept the light reference's (Caelid colosseum's) for the others, and #511 switched its second
     /// light (0.25, half its sun) off everywhere because it lit DS3's rooms 2 to 4 times as brightly as DS3: DS3's own
     /// were never carried. DS3's are weaker and its own per set: the High Wall's and Firelink's set 0 have a second
     /// light of 0.1, the Cathedral of the Deep's 0.3 to 0.42 (pale blue in every set), and DS3 lights rooms with local
@@ -352,11 +333,11 @@ public static class MapLightSets
     /// black with strength 1 stays black, so it gives none.</para>
     /// Returns a note per light that gives light.
     /// </summary>
-    public static List<string> TakeDs3Lights(GPARAM.Group light, GPARAM.Group ds3Light, int id, int ds3Id, float scale, float cap, float sunTurnDegrees)
+    public static List<string> TakeDs3Lights(GPARAM.Group light, GPARAM.Group ds3Light, int id, int ds3Id, float scale, float sunTurnDegrees)
     {
         var inv = CultureInfo.InvariantCulture;
         var notes = new List<string>();
-        for (int k = 1; k < SetLightParams.Length; k++)
+        for (int k = 0; k < SetLightParams.Length; k++)
         {
             var (diff, spec, angle, enable) = SetLightParams[k];
             Vector4? given = null;
@@ -364,7 +345,7 @@ public static class MapLightSets
             {
                 if (ValueOf(ds3Light, name, ds3Id) is not Vector4 m || ValueOf(light, name, id) is not Vector4)
                     continue;
-                var v = new Vector4(m.X, m.Y, m.Z, Math.Clamp(m.W * scale, 0f, cap));
+                var v = m with { W = MathF.Max(0f, m.W * scale) };
                 if (SetValue(light, name, id, v) && name == diff)
                     given = v;
             }
@@ -376,10 +357,13 @@ public static class MapLightSets
                 SetValue(light, enable, id, on);
             bool lit = enable is null || ValueOf(light, enable, id) is true;
             if (given is { } g && lit && Strength(g) > 1e-4f)
-                notes.Add(string.Create(inv, $"{(k == 1 ? "fill" : $"local {k - 1}")} {g.X:0.##} {g.Y:0.##} {g.Z:0.##} x{g.W:0.###}"));
+                notes.Add(string.Create(inv, $"{LightName(k)} {g.X:0.##} {g.Y:0.##} {g.Z:0.##} x{g.W:0.###}"));
         }
         return notes;
     }
+
+    /// <summary>A light of <see cref="SetLightParams"/> by its place in the list, for the log.</summary>
+    private static string LightName(int k) => k switch { 0 => "sun", 1 => "fill", _ => $"local {k - 1}" };
 
     /// <summary>How much light a colour value gives: its largest channel times its strength (W).</summary>
     public static float Strength(Vector4 v) => MathF.Max(0, MathF.Max(v.X, MathF.Max(v.Y, v.Z))) * MathF.Max(0, v.W);
@@ -390,11 +374,11 @@ public static class MapLightSets
     /// a light DS3 writes as black with W 1 counts as off), in the place's colour where it gives light. Null when DS3's
     /// place leaves the light as its base file has it.
     /// </summary>
-    public static Vector4? Shift(Vector4 slot, Vector4 ds3Base, Vector4 place, float scale, float cap)
+    public static Vector4? Shift(Vector4 slot, Vector4 ds3Base, Vector4 place, float scale)
     {
         if (Vector4.DistanceSquared(ds3Base, place) < 1e-8f)
             return null;
-        float e = Math.Clamp(Strength(slot) + (Strength(place) - Strength(ds3Base)) * scale, 0f, cap);
+        float e = MathF.Max(0f, Strength(slot) + (Strength(place) - Strength(ds3Base)) * scale);
         var colour = Strength(place) > 1e-4f ? new Vector3(place.X, place.Y, place.Z) : new Vector3(slot.X, slot.Y, slot.Z);
         float max = MathF.Max(colour.X, MathF.Max(colour.Y, colour.Z));
         if (max <= 1e-4f)
@@ -436,13 +420,12 @@ public static class MapLightSets
         float slotSun = Get(light, SetLights[0], 0) is Vector4 s0 ? s0.W : 0;
         float ds3Sun = Get(baseLight, SetLights[0], 0) is Vector4 d0 ? d0.W : 0;
         float scale = ds3Scale > 0 ? ds3Scale : slotSun > 0 && ds3Sun > 0 ? slotSun / ds3Sun : 1f;
-        float cap = slotSun > 0 ? slotSun * MaxOverSun : float.MaxValue;
         var inv = CultureInfo.InvariantCulture;
         var notes = new List<string>();
-        foreach (var id in hostOwned.Order())
+        foreach (var id in hostOwned.Where(id => !(ownLights?.Contains(id) ?? false)).Order())
         {
             var lights = new List<string>();
-            for (int k = 0; k < (ownLights?.Contains(id) ?? false ? 1 : SetLightParams.Length); k++)
+            for (int k = 0; k < SetLightParams.Length; k++)
             {
                 var (diff, spec, angle, enable) = SetLightParams[k];
                 bool changed = false;
@@ -454,13 +437,13 @@ public static class MapLightSets
                         continue;
                     if (switchedOff)
                         slot = slot with { W = 0 };
-                    if (Shift(slot, b, m, scale, cap) is not { } v || !Put(light, name, id, v))
+                    if (Shift(slot, b, m, scale) is not { } v || !Put(light, name, id, v))
                         continue;
                     changed = true;
                     if (name == diff)
                     {
                         diffuse = v.W;
-                        lights.Add(string.Create(inv, $"{(k == 0 ? "sun" : k == 1 ? "fill" : $"local {k - 1}")} {Strength(slot):0.###}->{v.W:0.###}"));
+                        lights.Add(string.Create(inv, $"{LightName(k)} {Strength(slot):0.###}->{v.W:0.###}"));
                     }
                 }
                 if (!changed)

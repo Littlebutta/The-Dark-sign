@@ -17,7 +17,7 @@ public static partial class MapPortChecks
         yield return ("atmosphere: the slot's gparam takes DS3's sun and fog colours, Stormveil's fog amounts, no colour grading", Atmosphere);
         yield return ("atmosphere: the sun's direction turns with DS3's map offset, like the map's lamps and baked light", SunTurned);
         yield return ("light sets: parts name Elden Ring's sets (one set lights the whole frame; DS3's per-part sets flickered), and the draw params write any DS3 set something names", LightSets);
-        yield return ("light sets: set 0, DS3's rooms and its places carry DS3's own second and local lights on the map's light scale; a switched-off light counts as none", Ds3OwnLights);
+        yield return ("light sets: set 0, every set a map piece names and DS3's places carry DS3's own sun, second and local lights on the map's light scale, each once", Ds3OwnLights);
         yield return ("places: a DS3 place file is its base file with the variant's values over it (Midir's cave kept no light set 2 and drew black)", PlaceMerge);
     }
 
@@ -266,8 +266,9 @@ public static partial class MapPortChecks
     /// <summary>
     /// The Cathedral of the Deep's case (BS3-4, 2026-12-23): DS3 set 0 has a pale blue second light of 0.3 and its
     /// second local light switched on but black; a room set (30, no sun) is lit by a local light of 1.7 alone; the
-    /// place file turns set 0's second local light pale blue at 0.2. The slot (the light reference's sets 0 and 100)
-    /// has a second light of 0.25 and 0.5 and a second local light of 0.5 switched off.
+    /// place file turns set 0's second local light pale blue at 0.2 and its sun down from 3.8 to 1.5. The slot (the light
+    /// reference's sets 0 and 100) has a second light of 0.25 and 0.5 and a second local light of 0.5 switched off. A
+    /// map piece also names set 130 (the High Wall's 130 to 138), which DS3's numbering would call a character set.
     /// </summary>
     private static void Ds3OwnLights()
     {
@@ -298,13 +299,13 @@ public static partial class MapPortChecks
             }
             return p;
         }
-        GPARAM Ds3(bool place)
+        GPARAM Ds3(bool place, float? sun = null)
         {
             var d = new GPARAM { Game = GPARAM.GPGame.DarkSouls3 };
             d.Groups.Add(G("LightSet",
-                D("Directional Light Angle0", GPARAM.ParamType.Float2, (0, new Vector2(-0.61f, -2.65f)), (30, new Vector2(-0.61f, -2.65f))),
-                D("Directional Light DiffColor0", GPARAM.ParamType.Float4, (0, new Vector4(1, 0.82f, 0.65f, 3.8f)), (30, new Vector4(1, 1, 1, 0))),
-                D("Directional Light DiffColor1", GPARAM.ParamType.Float4, (0, new Vector4(0.69f, 0.79f, 1, 0.3f)), (30, new Vector4(0.62f, 0.77f, 1, 0))),
+                D("Directional Light Angle0", GPARAM.ParamType.Float2, (0, new Vector2(-0.61f, -2.65f)), (30, new Vector2(-0.61f, -2.65f)), (130, new Vector2(-0.4f, 1))),
+                D("Directional Light DiffColor0", GPARAM.ParamType.Float4, (0, new Vector4(1, 0.82f, 0.65f, sun ?? (place ? 1.5f : 3.8f))), (30, new Vector4(1, 1, 1, 0)), (130, new Vector4(1, 0.9f, 0.8f, 40))),
+                D("Directional Light DiffColor1", GPARAM.ParamType.Float4, (0, new Vector4(0.69f, 0.79f, 1, 0.3f)), (30, new Vector4(0.62f, 0.77f, 1, 0)), (130, new Vector4(0.5f, 0.6f, 1, 0.7f))),
                 D("Directional Light SpecColor1", GPARAM.ParamType.Float4, (0, new Vector4(0.69f, 0.79f, 1, 0.3f)), (30, new Vector4(0.62f, 0.77f, 1, 0))),
                 D("Directional Light LocalLight DiffColor1", GPARAM.ParamType.Float4, (0, new Vector4(0, 0, 0, 1)), (30, new Vector4(0.81f, 0.88f, 1, 1.7f))),
                 D("Directional Light LocalLight DiffColor2", GPARAM.ParamType.Float4, (0, place ? new Vector4(0.752f, 0.907f, 1, 0.2f) : new Vector4(0, 0, 0, 1)), (30, new Vector4(0, 0, 0, 1))),
@@ -322,7 +323,16 @@ public static partial class MapPortChecks
 
         // The base file.
         var baseSlot = Slot();
-        var baseChanges = MapAtmosphere.Apply(baseSlot, Ds3(false), 0, 0, [0, 30], lightReference: reference);
+        var baseChanges = MapAtmosphere.Apply(baseSlot, Ds3(false), 0, 0, [0, 30, 130], characterSets: new HashSet<int>(), lightReference: reference);
+        var sun = (Vector4)V(baseSlot, "Directional Light DiffColor0", 0);
+        Expect(Near(sun.W, 3.8f * scale) && Near(sun.X, 1) && Near(sun.Y, 0.82f), $"set 0's sun is DS3's on the map's scale: {sun}");
+        var shared = (Vector4)V(baseSlot, "Directional Light DiffColor0", 130);
+        Expect(Near(shared.W, 40 * scale) && Near(shared.Y, 0.9f) && Near(((Vector4)V(baseSlot, "Directional Light DiffColor1", 130)).W, 0.7f * scale)
+               && (Vector2)V(baseSlot, "Directional Light Angle0", 130) == new Vector2(-0.4f, 1),
+            $"set 130, which a map piece names, has DS3's lights (no cap), not the character set's: {shared}");
+        var noSun = Slot();
+        MapAtmosphere.Apply(noSun, Ds3(false, sun: 0), 0, 0, [0, 30], lightReference: reference);
+        Expect(((Vector4)V(noSun, "Directional Light DiffColor0", 0)).W == 0, "a map whose sun DS3 leaves at 0 (the Catacombs) has none");
         var fill = (Vector4)V(baseSlot, "Directional Light DiffColor1", 0);
         Expect(Near(fill.W, 0.3f * scale) && fill.Z == 1 && Near(fill.X, 0.69f) && Near(((Vector4)V(baseSlot, "Directional Light SpecColor1", 0)).W, 0.3f * scale),
             $"set 0's second light is DS3's pale blue 0.3 on the map's scale, not the reference's 0.25 nor off: {fill}");
@@ -333,8 +343,8 @@ public static partial class MapPortChecks
         Expect(Near(room.W, 1.7f * scale) && Near(room.X, 0.81f) && (bool)V(baseSlot, "Directional Enable LocalLight1", 30)
                && ((Vector4)V(baseSlot, "Directional Light DiffColor0", 30)).W == 0 && ((Vector4)V(baseSlot, "Directional Light DiffColor1", 30)).W == 0,
             $"the room (no sun, no second light) is lit by DS3's own local light on the map's scale: {room}");
-        Expect(baseChanges.Any(c => c.StartsWith("set 0's second and local lights are DS3's") && c.Contains("fill 0.69 0.79 1"))
-               && baseChanges.Any(c => c.Contains("DS3's second and local lights x") && c.Contains("30 (local 1 0.81 0.88 1")),
+        Expect(baseChanges.Any(c => c.StartsWith("set 0's lights are DS3's") && c.Contains("sun 1 0.82 0.65") && c.Contains("fill 0.69 0.79 1"))
+               && baseChanges.Any(c => c.Contains("DS3's own lights x") && c.Contains("30 (local 1 0.81 0.88 1")),
             string.Join(" | ", baseChanges));
 
         // The place file: set 0's second local light is DS3's place's, not the reference's switched-off 0.5.
@@ -345,6 +355,8 @@ public static partial class MapPortChecks
         Expect(Near(local2.W, 0.2f * scale) && Near(local2.Y, 0.907f) && (bool)V(placeSlot, "Directional Enable LocalLight2", 0),
             $"the place's pale blue 0.2 on the map's scale, switched on: {local2} (was the reference's 0.5)");
         Expect(Near(((Vector4)V(placeSlot, "Directional Light DiffColor1", 0)).W, 0.3f * scale), "the place's second light is DS3's, taken once");
+        Expect(Near(((Vector4)V(placeSlot, "Directional Light DiffColor0", 0)).W, 1.5f * scale),
+            $"the place's sun is DS3's 1.5, not that less the base's 3.8 again (none): {V(placeSlot, "Directional Light DiffColor0", 0)}");
     }
 
     private static void LightSets()
@@ -381,7 +393,7 @@ public static partial class MapPortChecks
             D("Directional Enable LocalLight1", GPARAM.ParamType.BoolA, (0, true), (1, true), (4, false), (111, true))));
         ds3.Groups[0].Comments.AddRange(["MAP_メイン:Outside", "暗闇用", "", "ボス_娘　戦闘"]);
 
-        var changes = MapAtmosphere.Apply(host, ds3, 0, 0, [0, 1, 4, 100, 111, 120, 999], characterSets: new HashSet<int> { 4 });
+        var changes = MapAtmosphere.Apply(host, ds3, 0, 0, [0, 1, 4, 100, 111, 120, 999], characterSets: new HashSet<int> { 4, 111 });
         var light = MapAtmosphere.Group(host, "LightSet")!;
         Vector4 Colour(string name, int id) { var p = light.Params.Single(x => x.Name1 == name); return (Vector4)p.Values[p.ValueIDs.IndexOf(id)]; }
         Expect(light.Params.All(p => p.ValueIDs.SequenceEqual([0, 1, 4, 100, 111])), $"sets 1, 4 and 111 added in ID order; 100 stays the host's; 120 and 999 (not in DS3) left out ({string.Join(",", light.Params[0].ValueIDs)})");
@@ -395,14 +407,8 @@ public static partial class MapPortChecks
         Expect(Colour("Directional Light DiffColor0", 1).W == 0 && Colour("Directional Light DiffColor1", 1) == new Vector4(0.6f, 0.71f, 1, 0),
             $"a room DS3 lights without a sun (1, Friede's dark hall) has no sun and DS3's own second light ({Colour("Directional Light DiffColor0", 1)} / {Colour("Directional Light DiffColor1", 1)})");
         Expect(Colour("Directional Light DiffColor1", 111) == new Vector4(1, 1, 1, 0.05f) && Colour("Directional Light DiffColor1", 4) == new Vector4(1, 1, 1, 0.05f),
-            "a character set (111 by number, 4 named only by characters) is a copy of the host's set 100");
+            "a character set (111 and 4, named only by characters) is a copy of the host's set 100");
         Expect(Colour("Directional Light DiffColor0", 100) == new Vector4(1, 0.94f, 0.9f, 0.6f), "the host's set 100 is untouched");
-        // SetLight: an outdoor variant is the slot's light plus DS3's change from set 0 on the DS3 scale, capped; a room is DS3's own.
-        var variant = MapLightSets.SetLight(new Vector4(1, 0.94f, 0.9f, 0.6f), new Vector4(0.8f, 0.9f, 1, 0.8f), new Vector4(0.8f, 0.45f, 1, 1.2f), room: false, 0.75f, 4.8f);
-        Expect(MathF.Abs(variant.W - 0.9f) < 1e-4f && MathF.Abs(variant.Y - 0.47f) < 1e-4f && variant.X == 1 && variant.Z == 0.9f, $"a set with a sun 0.4 over set 0's and half its green: {variant}");
-        Expect(MapLightSets.SetLight(new Vector4(1, 1, 1, 0.6f), new Vector4(1, 1, 1, 0.8f), new Vector4(1, 1, 1, 13.4f), false, 0.75f, 4.8f).W == 4.8f, "a far-view set's sun is capped at 8 times the slot's");
-        var cave = MapLightSets.SetLight(new Vector4(1, 1, 1, 0.25f), new Vector4(0.62f, 0.83f, 0.98f, 0.05f), new Vector4(0.35f, 0.78f, 1, 0.1f), room: true, 0.353f, 5.6f);
-        Expect(cave.X == 0.35f && MathF.Abs(cave.W - 0.0353f) < 1e-4f, $"a room's second light is DS3's colour at DS3's strength on the DS3 scale, not the slot's fill light ({cave})");
         var enable = light.Params.Single(p => p.Name1 == "Directional Enable LocalLight1");
         Expect((bool)enable.Values[enable.ValueIDs.IndexOf(1)] && !(bool)enable.Values[enable.ValueIDs.IndexOf(111)], "the local light switches follow the copied set, not DS3's");
         var sharp = light.Params.Single(p => p.Name1 == "Directional Light Sharpness0");
@@ -410,7 +416,7 @@ public static partial class MapPortChecks
         var angle = light.Params.Single(p => p.Name1 == "Directional Light Angle0");
         Expect((Vector2)angle.Values[angle.ValueIDs.IndexOf(0)] == new Vector2(-0.79f, -1.22f) && (Vector2)angle.Values[angle.ValueIDs.IndexOf(1)] == new Vector2(-0.51f, 0.66f)
                && (Vector2)angle.Values[angle.ValueIDs.IndexOf(111)] == new Vector2(-0.79f, -1.57f), "each set keeps its own DS3 sun direction");
-        Expect(changes.Any(c => c.Contains("DS3 light sets 1 (暗闇用), 4, 111 (ボス_娘　戦闘) added") && c.Contains("rooms without a sun at DS3's strengths x0.75: 1;") && c.Contains("character and floor sets 4, 111 are copies of set 100")), string.Join(" | ", changes));
+        Expect(changes.Any(c => c.Contains("DS3 light sets 1 (暗闇用), 4, 111 (ボス_娘　戦闘) added") && c.Contains("rooms without a sun: 1)") && c.Contains("character and floor sets 4, 111 are copies of set 100")), string.Join(" | ", changes));
         Expect(changes.Any(c => c.Contains("strengths and occlusion weights are the light reference's")), string.Join(" | ", changes));
         var back = GPARAM.Read(host.Write());
         Expect(MapAtmosphere.Group(back, "LightSet")!.Params.All(p => p.Values.Count == 5), "the file reads back");
@@ -508,7 +514,7 @@ public static partial class MapPortChecks
         var baseLight = MapAtmosphere.Group(baseOnly, "LightSet")!.Params.Single(x => x.Name1 == "Directional Light DiffColor0");
         Expect((Vector4)baseLight.Values[baseLight.ValueIDs.IndexOf(100)] == new Vector4(1, 0.94f, 0.9f, 0.6f) && !baseChanges.Any(c => c.Contains("the place changes")),
             "the base file keeps Elden Ring's character light (#241)");
-        Expect(MapLightSets.Shift(new Vector4(1, 1, 1, 0.1f), new Vector4(0, 0, 0, 1), new Vector4(0.75f, 0.85f, 1, 0.3f), 1, 10) is { } off && MathF.Abs(off.W - 0.4f) < 1e-4f,
+        Expect(MapLightSets.Shift(new Vector4(1, 1, 1, 0.1f), new Vector4(0, 0, 0, 1), new Vector4(0.75f, 0.85f, 1, 0.3f), 1) is { } off && MathF.Abs(off.W - 0.4f) < 1e-4f,
             "a light DS3 writes black with strength 1 counts as off");
 
         // Parts: a map piece or object names DS3's set (DS3's default is the outdoor set 0), a floor Elden Ring's 100, a

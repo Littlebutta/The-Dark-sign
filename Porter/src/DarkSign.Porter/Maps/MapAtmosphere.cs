@@ -516,8 +516,8 @@ public static class MapAtmosphere
         float ds3Scale = 0;
         if (lightReference is not null)
         {
-            // DS3's light values are on one scale across maps (MapLightScale): the sun is DS3's on that scale, before
-            // the other light sets start from set 0 (MapLightSets.Add below).
+            // DS3's light values are on one scale across maps (MapLightScale). Elden Ring's own character sets have no
+            // DS3 lights: their sun is the reference's, moved as DS3's set 0 sun is from the High Wall's.
             var scale = MapLightScale.For(lightReference, ds3Reference, ds3);
             MapLightScale.ScaleSun(gparam, scale.Sun);
             changes.Add(scale.Text);
@@ -531,7 +531,7 @@ public static class MapAtmosphere
             changes.Add("light colours of set 0 from DS3's set 0 (strengths kept): " + string.Join("; ", coloured));
         if (light is not null && ds3Light is not null)
         {
-            // Set 0: only the sun's direction comes from DS3; its other values are the light reference's (see Lights).
+            // The sun's direction, for every set (Elden Ring's own character sets included).
             var turned = sunAngle is { } a0 ? SunTurn(a0, sunTurnDegrees) : (Vector2?)null;
             if (turned is { } angle)
                 SetAll(light, "Directional Light Angle0", v => v is Vector2 ? angle : v);
@@ -540,14 +540,14 @@ public static class MapAtmosphere
                   + (sunTurnDegrees != 0 ? string.Create(inv, $", turned {sunTurnDegrees:0.#} degrees with the map to {ta.X:F2},{ta.Y:F2} (sun yaw {ta.Y * 180 / MathF.PI:0} degrees, {SunHeight(ta):0} above the horizon)") : "")
                   + "; the light strengths and occlusion weights are the light reference's"
                 : "light set: DS3 has no sun direction; the host's kept");
-            // Set 0's lights besides the sun are DS3's own on the map's light scale (MapLightSets.TakeDs3Lights); in a
-            // place file DS3's place's, as ds3 is the base with the place laid over it.
+            // Set 0's lights are DS3's own on the map's light scale (MapLightSets.TakeDs3Lights); in a place file DS3's
+            // place's, as ds3 is the base with the place laid over it.
             var ds3Lit = new HashSet<int>();
             if (lightReference is not null && ds3Scale > 0)
             {
-                var own = MapLightSets.TakeDs3Lights(light, ds3Light, 0, 0, ds3Scale, MapLightSets.Cap(light), sunTurnDegrees);
+                var own = MapLightSets.TakeDs3Lights(light, ds3Light, 0, 0, ds3Scale, sunTurnDegrees);
                 ds3Lit.Add(0);
-                changes.Add(string.Create(inv, $"set 0's second and local lights are DS3's at its strengths x{ds3Scale:0.###}: ")
+                changes.Add(string.Create(inv, $"set 0's lights are DS3's at its strengths x{ds3Scale:0.###}: ")
                             + (own.Count > 0 ? string.Join(", ", own) : "none gives light"));
             }
             var hostOwned = MapLightSets.Ids(light);
