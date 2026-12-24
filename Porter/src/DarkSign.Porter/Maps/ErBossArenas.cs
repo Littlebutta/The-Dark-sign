@@ -342,7 +342,7 @@ public static class ErBossArenas
                 result.Add(a);
                 continue;
             }
-            var bosses = new List<MSBE.Part.Enemy> { boss };
+            var bosses = new List<WaveRosters.BossKind> { boss };
             bosses.AddRange(WaveRosters.FittingBosses(pool?.Bosses ?? [], a.Radius, boss.ModelName, a.Name, WaveRosters.Bosses - 1));
             var rosterNotes = new List<string>();
             var roster = WaveRosters.Place(msb, entityBase, boss, boss.Position, a.Point, a.Radius, kinds, bosses, graces, taken, ref rosterNumber, rosterNotes, floor);
@@ -609,6 +609,7 @@ public static class ErBossArenas
         var pool = WaveRosters.MixPool.Snapshot(arenas.Where(a => a.BossPart is not null)
             .Select(a => new WaveRosters.PoolBoss(a.BossPart!, a.Radius, a.Name, false)));
         notes.Add($"wave rosters: {pool.Kinds.Count} Dark Souls III enemy kinds and {pool.Bosses.Count(b => b.Ds3)} DS3 + {pool.Bosses.Count(b => !b.Ds3)} Elden Ring bosses to mix in");
+        int kitCopies = 0;
         foreach (var (map, modMsb, compression) in wroteMaps)
         {
             var mine = arenas.Where(a => a.Map == map).ToList();
@@ -639,6 +640,12 @@ public static class ErBossArenas
                 var (vanillaScript, scriptCompression) = er.ReadWithCompression(MapEvents.ScriptPath(map));
                 var own = File.Exists(modScript) ? EMEVD.Read(DCX.Decompress(File.ReadAllBytes(modScript))) : EMEVD.Read(vanillaScript);
                 int lines = WaveRosters.KeepOffAtLoad(own, EntityBase(map), groups);
+                // The DS3 bosses' own scripts, for the copies in this map's rosters.
+                var (copies, why) = BossKits.StartIn(own, mine.Select(a => arenas[a.Index]).Where(a => a.Roster is not null)
+                    .Select(a => (WaveRosters.ErActiveFlag(a.WaveIndex), a.Roster!.Kits)));
+                kitCopies += copies;
+                if (why.Length > 0)
+                    notes.Add($"{map}: DS3 bosses' own scripts not started: {why}");
                 if (groups.Count > 0 && lines == 0)
                     notes.Add($"{map}: the map script's constructor takes parameters; rosters not switched off at load");
                 File.WriteAllBytes(modScript, DcxPack.Compress(own.Write(), scriptCompression));
@@ -665,6 +672,6 @@ public static class ErBossArenas
         File.WriteAllLines(report, notes);
         return $"Elden Ring boss arenas: {arenas.Count} boss rooms in {maps} maps ({scripts} map scripts read), warp flags {RequestFlag(0)}+ "
                + $"({ListFile}; details in Work\\reports\\er-boss-arenas.txt); wave survival in {arenas.Count(a => a.WaveIndex >= 0)} of them "
-               + $"({arenas.Count(a => a.Roster is not null && a.WaveIndex >= 0)} with co-op rosters, {WaveListFile}): {string.Join(", ", arenas.Take(12).Select(a => a.Name))}{(arenas.Count > 12 ? ", ..." : "")}";
+               + $"({arenas.Count(a => a.Roster is not null && a.WaveIndex >= 0)} with co-op rosters, {WaveListFile}; {kitCopies} DS3 bosses with their fight's scripts): {string.Join(", ", arenas.Take(12).Select(a => a.Name))}{(arenas.Count > 12 ? ", ..." : "")}";
     }
 }

@@ -178,6 +178,7 @@ public static class MapPorter
         _arenas.Clear();
         WaveRosters.MixPool.Clear();
         WaveRosters.Revive.Clear();
+        BossKits.Clear();
         MapColourGrading.Clear();
         _partNames.Clear();
         _coverage.Clear();
@@ -486,7 +487,7 @@ public static class MapPorter
             Step(report, "map treasure", () => MapTreasure.Apply(ctx, ds3, ported.Select(p => p.Slot),
                 id => _partNames.GetValueOrDefault(id), lot => Ds3Ids.Current?.ItemLot(lot)));
             Step(report, "events", () => MapEvents.Port(ctx, ds3, er, ported.Select(p => p.Slot).ToList(), cutscenes, f => playedFlags = f, music,
-                er => _arenas.Where(a => a.Er == er && a.Roster is not null).Select(a => a.Roster!.Group).ToList()));
+                er => Numbered().Where(a => a.Er == er && a.Roster is not null).Select(a => (WaveRosters.ActiveFlag(a.Index), a.Roster!)).ToList()));
             Step(report, "boss banners", () => Ds3Banners.Apply(ctx, er));
         // DS3's weapon hiding in the player animations the ported scripts play (PlayerSceneWeapons): after port-weapons
         // has written c0000.anibnd (WaitForWeapons above).
@@ -547,8 +548,9 @@ public static class MapPorter
         // Only arenas of maps that made it, numbered in port order.
         // Their warp events go into common.emevd with the run events, so without the start map there are none.
         var hasRun = ported.Any(p => p.Slot.Ds3 == MapId.Parse("m40_00_00_00") && !p.Slot.Probe);
-        var arenas = _arenas.Where(a => hasRun && ported.Any(p => p.Slot.Er == a.Er)).Take(BossArenas.MaxFights)
+        List<BossArenas.Arena> Numbered() => _arenas.Where(a => ported.Any(p => p.Slot.Er == a.Er)).Take(BossArenas.MaxFights)
             .Select((a, i) => a with { Index = i }).ToList();
+        var arenas = hasRun ? Numbered() : [];
         File.WriteAllLines(ctx.ModPath(BossArenas.ListFile), BossArenas.ListLines(arenas));
         // The F1 menu's Cutscenes tab: like the arena warps, its events go into common.emevd with the run events.
         var chrNames = File.Exists(ctx.ModPath(EnemyPort.ChrMap.FileName)) ? EnemyPort.ChrMap.Parse(File.ReadAllLines(ctx.ModPath(EnemyPort.ChrMap.FileName))) : null;
@@ -1517,7 +1519,8 @@ public static class MapPorter
                     }
                 });
                 var rosterSources = new WaveRosters.Sources(partNames, id => WaveRosters.HpOf(ds3Npc, id), id => EnemyPort.TeamOf(ds3Npc, id),
-                    p => ground.Value is { Known: true } g ? g.Floor(p) : p.Y - 0.5f, _enemies is { } placedWith ? placedWith.Chooser.Unseen : null);
+                    p => ground.Value is { Known: true } g ? g.Floor(p) : p.Y - 0.5f, _enemies is { } placedWith ? placedWith.Chooser.Unseen : null,
+                    MapEvents.Kits(ctx, ds3));
                 var arenas = BossArenas.Place(layout.Msb, ds3Msb, fights, slot, notes, rosterSources);
                 _arenas.RemoveAll(a => a.Er == erId);
                 _arenas.AddRange(arenas);
@@ -1530,7 +1533,7 @@ public static class MapPorter
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             layout.Msb.Parts.Players.RemoveAll(p => p.EntityID % 10_000 >= BossArenas.FirstPointNumber && p.EntityID % 10_000 < BossArenas.FirstPointNumber + 30);
-            layout.Msb.Parts.Enemies.RemoveAll(p => p.EntityID % 10_000 is >= WaveRosters.FirstLocal and <= WaveRosters.LastLocal);
+            layout.Msb.Parts.Enemies.RemoveAll(p => WaveRosters.IsRosterLocal(p.EntityID % 10_000));
             layout.Msb.Regions.Others.RemoveAll(r => r.EntityID % 10_000 is >= WaveRosters.FirstReadyLocal and < WaveRosters.FirstReadyLocal + WaveRosters.MaxPerMap);
             report.AppendLine($"  boss arenas: FAILED ({ex.Message}); no boss warps for this map");
         }

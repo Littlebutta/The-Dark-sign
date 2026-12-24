@@ -73,16 +73,19 @@ x990-x999, which gets entity 45000990.
   A first encounter that waits on a flag only an NPC's dialogue sets (Friede: 74500300, set by Father Ariandel's
   talk) is opened by a common.emevd event when the player comes within 8 m of the talk prompt's character
   (`BossArenas.TalkGate`, events 1039291500+).
-- **Boss kits** (`Maps/BossKits.cs`, 2026-11-12): DS3 keeps part of each boss in the map script (Pontiff's
-  half-health clone, 13705880; Friede's stage swaps; Iudex Gundyr's sword pull), so a boss outside its DS3 map froze
-  at its phase change. Each fight's own events that only wait on its characters (no regions, objects, people or
-  warps; arena-only commands such as cutscenes, map effects, cameras and item lots are blanked) are added to
-  common.emevd for characters with fixed entity IDs, 1,190,000,000 + the DS3 entity, with the fight's flags in the
-  run block's reset range (1039292500+) and events 1039291600+. A kit's start waits until every kit character is
-  loaded, hides the companions a kit event brings in later, turns entry and first encounter on and then lets the
-  kit's events run. A boss placed in its home map keeps its map's own IDs and events, so kits never touch it.
-  `Mods\ER\darksign_boss_kits.tsv` tells the F1 spawner which entity a spawned boss and its companions get; the
-  `events:` log line counts kits and spawnable kits. The boss randomizer can place kit characters the same way.
+- **Boss kits** (`Maps/BossKits.cs`): DS3 keeps part of each boss in the map script (Pontiff's half-health clone,
+  13705880; Friede's stage swaps; the Nameless King after his dragon), so a copy of a boss outside its DS3 map stops at
+  its phase change. Each fight's own events that only wait on its characters (no objects, people or warps; arena-only
+  commands such as cutscenes, map effects, cameras and item lots are blanked; "the player is in the arena" counts as
+  true) become templates in common_func.emevd, events 1039291600+, that take the copy's characters and flags as
+  passed-in values. What can't work without the arena stays behind (`KeepRunning`: the Crystal Sage's teleports).
+  A map script starts them for each boss slot of its wave rosters with one Initialize Common Event line per event
+  (`StartIn`). Each waits for the arena's run flag, the slot's "out" flag (the wave sent this boss out) and "ready";
+  the kit's start hides the partners a kit event brings in later, applies what DS3's start event does to the characters
+  for good, and turns "ready" on; its end turns "done" on when DS3's defeat event would run, and the wave waits for that.
+  Flags: 60 per boss slot from 1039292500, off at every load and wave. The partners stand in the roster
+  (entity numbers 9860-9879). A boss in its home map keeps its map's own IDs and events, so kits never touch it.
+  The `events:` and `boss kits:` log lines count them, and name fights left out.
 
 Flags are in the block of the empty sea tile m60_39_29 (1039290000+), the way JortPob allocates its flags.
 

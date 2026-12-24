@@ -37,7 +37,7 @@ public static partial class MapPortChecks
             Enemy("c1000", Bonfires.TalkerNumber + 19, ""), // the last one a map can hold
             Enemy("c1000", Bonfires.TalkerNumber + 20, ""), // past the talkers: a dummy the scripts use
             Enemy("c7003", WaveRosters.FirstLocal, ""), // a wave roster copy of a boss freed from its room
-            Enemy("c7003", WaveRosters.LastLocal + 1, ""), // a roster group number, no roster enemy
+            Enemy("c7003", WaveRosters.LastPartnerLocal + 1, ""), // a ready circle's number, no roster enemy
             Enemy("c7003", 327, ""), // freed from a room collision, or a slip: warns
             Enemy("c7003", -1, ""), // no entity
             Enemy("c7003", 328, "h016100"), // on its floor
