@@ -602,6 +602,9 @@ public static partial class FxrPort
         return Path.GetExtension(leaf).ToLowerInvariant();
     }
 
+    /// <summary>The effect ID of an effect file in a binder ("f900839010.fxr"), or null for the binder's other files.</summary>
+    internal static int? EffectFileId(string name) => Ext(name) == ".fxr" && LeafId(name) is > 0 and var id ? id : null;
+
     private static int LeafId(string name)
     {
         var m = Digits().Match(ItemText.Leaf(name));

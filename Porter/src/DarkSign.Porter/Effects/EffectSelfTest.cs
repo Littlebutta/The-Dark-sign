@@ -539,6 +539,23 @@ public static class EffectSelfTest
         Check(spotRead is [{ Kind: "spot" } sr] && Near(sr.Strength, 2.55f) && Near(sr.Volume, 0),
             $"lights: an effect not named in map.lights keeps the spot light as converted: {string.Join(" ", spotRead.Select(x => x.ToString()))}");
 
+        // effect-audit: which fields of a param hold effects is read from the data, and an effect a map names that the
+        // mod lacks counts as missing.
+        var auditParam = Param(("vfxId", PARAMDEF.DefType.s32), ("count", PARAMDEF.DefType.s32), ("other", PARAMDEF.DefType.s32));
+        foreach (var (rowId, shows, times, number) in new[] { (1, 839010, 1, 5000), (2, 835040, 2, 839010), (3, 835042, 3, 6000), (4, -1, 2, 7000) })
+            Add(auditParam, rowId, ("vfxId", shows), ("count", times), ("other", number));
+        var known = new HashSet<int> { 1, 2, 3, 835040, 835042, 839010 };
+        Check(EffectAudit.ParamFields(auditParam, known.Contains).SequenceEqual(["vfxId"]), "effect-audit: a field of effect IDs is told from counts and other numbers");
+        var used = new EffectAudit.Uses();
+        used.Add(835042, EffectAudit.By.Param, "ModelSfxParam");
+        used.Add(835042, EffectAudit.By.Object, "m35_00 o350013");
+        used.Add(835042, EffectAudit.By.Object, "m35_00 o350013");
+        var (auditLine, lacks) = EffectAudit.Line(835042, "frpg_sfxbnd_m35_effect", 1, [], used.Of(835042));
+        Check(lacks && auditLine == "835042\tfrpg_sfxbnd_m35_effect\t1\tno\tObject: m35_00 o350013 x2; Param: ModelSfxParam", $"effect-audit: what names an effect, maps first ({auditLine})");
+        Check(!EffectAudit.Line(835042, "b", 0, ["sfxbnd_c7020"], used.Of(835042)).Missing && !EffectAudit.Line(1, "b", 0, [], []).Missing,
+            "effect-audit: an effect the mod has isn't missing, nor one nothing names");
+        Check(FxrPort.EffectFileId(@"N:\sfx\f800614420.fxr") == 800614420 && FxrPort.EffectFileId("s10020.tpf") is null, "effect-audit: effect files by name");
+
         Console.WriteLine(failures == 0 ? "effects-selftest: all checks passed" : $"effects-selftest: {failures} FAILED");
         return failures == 0 ? 0 : 1;
     }
