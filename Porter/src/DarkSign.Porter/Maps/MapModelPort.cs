@@ -645,7 +645,7 @@ public sealed class MapModelPort
     public static string Ds3Kind(FLVER2.Material material)
     {
         // "_Decal" at the end of a DS3 name is no decal lying on another surface: it says this surface can take blood
-        // (all 24 such materials are the plain shaders' "_Bloody" versions, whose g_BloodMaskTexture only a fight fills).
+        // (all 25 such materials are the plain shaders' "_Bloody" versions, whose g_BloodMaskTexture only a fight fills).
         // Up to 12-24 the port took the word for what it says and left them out: the hanging cloths of the Painted World,
         // banners, and objects made of nothing else.
         var mtd = Regex.Replace(Path.GetFileNameWithoutExtension(ItemText.Leaf(material.MTD ?? "")), "_Decal$", "", RegexOptions.IgnoreCase);
