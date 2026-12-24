@@ -535,6 +535,7 @@ public static class EnemyPort
             var template = who.Part as MSBE.Part.Enemy ?? fallbackTemplate ?? new MSBE.Part.Enemy();
             var part = (MSBE.Part.Enemy)template.DeepCopy();
             MsbPort.CopyCommon(src, part, ds3Id, erId);
+            EnemyDrawSwitches.Carry(src, part); // its shadows and fog as DS3 sets them, not the borrowed placement's
             part.EntityID = MapStates.EntityFor(states, MapStates.Kind.Enemy, src.Name, part.EntityID);
             MsbPort.ApplyGroups(part.Unk1);
             // Part names are model_instance, unique in the map.
@@ -630,6 +631,8 @@ public static class EnemyPort
             if (what.Boss)
                 notes.Add($"boss {what.Name} (entity {part.EntityID}) -> {who.Name} ({who.Model}, {who.Source})");
         }
+        if (placed > 0)
+            notes.Add(EnemyDrawSwitches.Line(msb.Parts.Enemies));
         if (onDs3Team > 0)
             notes.Add($"people: {onDs3Team} on copies of their Elden Ring rows with DS3's team and DS3's senses (QuietStandIns.ForPerson)");
         if (quieted > 0)
