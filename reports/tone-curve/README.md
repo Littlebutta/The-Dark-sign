@@ -17,14 +17,41 @@ fallback shader uses (`ToneMap_WriteSensitometricToneMappingTablePS`), and Yebis
 If one of its `ToneMapMode` values selects it, the port can use DS3's curve as it is. The number is not known yet.
 
 ## The grey black
-A black pixel reads the table's first entry, which stands for a little light, not none. With c = 0.75 the curve is very steep there:
+A black pixel reads the table's first entry, which stands for a little light, not none. With c = 0.75 the curve is very steep there. The
+result then goes through the map's colour grading table (16 steps per colour), which maps black to black but pulls near-black up or down.
 
-| table size | DS3's curve | port, c = 0.75 | c = 1.0 | c = 1.32 (before #509) |
+Entries of the grading tables the port uses (DS3's own, copied as they are; read 2026-12-24):
+
+| map (slot) | table | entry 0,0,0 | entry 1,1,1 |
+|---|---|---|---|
+| Firelink (m45_00) | m40 3 | 0 0 0 | 12 12 14 |
+| Farron (m45_04) | m33 2 | 0 0 0 | 13 13 15 |
+| Cathedral and Cleansing Chapel (m45_05) | m35 1 | 0 0 0 | 7 7 12 |
+| Flameless Shrine (m38_15) | m41 1 | 0 0 0 | 7 7 12 |
+| High Wall (m45_01) | m30 2 | 0 0 0 | 7 10 15 |
+
+One size of the tone table explains all the floors seen in the shots with every light off, **1024 entries**. (An earlier version of this page
+said 2048 or 4096, because it left the grading out.)
+
+| | black before grading | Firelink | Farron | Flameless |
 |---|---|---|---|---|
-| 2048 | 2.6 | 8.6 | 2.8 | 0.7 |
-| 4096 | 1.9 | 6.8 | 2.0 | 0.4 |
+| port, c = 0.75 | 10.9 | 7.7 7.7 9.0 | 8.3 8.3 9.6 | 4.5 4.5 7.7 |
+| **seen in the port** | | **8 8 8** | **8 8 10** | **4 3 8** |
+| DS3's curve | 3.6 | 2.5 2.5 3.0 | 2.8 2.8 3.2 | 1.5 1.5 2.5 |
 
-(of 255) In the shots, DS3's black is 2,2,2 and the port's 8,8,8. The colour grading tables are ruled out: all five map black to black.
+DS3's own black in the shots is 2 2 2. So the curve alone explains the grey, and the grading tables are right as they are.
+
+## DS3's settings per map
+Exposure and contrast differ by map, the curve type (2) and gamma (2.2) do not. The port uses one value for all.
+
+| contrast | maps |
+|---|---|
+| 0 | Undead Settlement |
+| 0.10 to 0.13 | Lothric Castle, Archdragon, Archives, Kiln, Dreg Heap |
+| 0.15 | High Wall, Cathedral, Catacombs, Irithyll Dungeon, Firelink |
+| 0.25 to 0.30 | Farron, Irithyll, Painted World, Ringed City |
+
+Exposure runs from 1.52 (Irithyll) to 2.4 (Archdragon); most maps have 2.0 to 2.3.
 
 ## What to expect
 `ToneSim.py` undoes the port's curve on the haze test's shots (13 spots, 52 views, effects at 0.13) and applies another one at its best exposure:
