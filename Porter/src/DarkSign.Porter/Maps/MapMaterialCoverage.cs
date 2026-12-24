@@ -42,7 +42,8 @@ public static class MapMaterialCoverage
         (new(@"^SandBlend(_2)?$"), null),
         (new(@"^(MultiBlend2_et1_nolight_MuitiBlendMask|Fujir_Nolight_OpacityBlend)$"), null),
         (new(@"^GXFlver_ColDifSpcBump(MulMask)?_SnowLt$"), "the snow on top"),
-        (new(@"^(GXFlver_ColDifSpcPom(MulMask)?|MultiBlend[234]_et1_p|pom|Shininess_B_Height_A_pom)$"), "the depth of its pattern"),
+        (new(@"^(GXFlver_ColDifSpcPom(MulMask)?(Env)?|MultiBlend2_et1_p|MultiBlend[23]_et1_e)$"), null),
+        (new(@"^(MultiBlend[34]_et1_p|pom|Shininess_B_Height_A_pom)$"), "the depth of its pattern"),
         (new(@"^(GXFlver_\w*EmiGlow|GXFlver_\w*Emi|MultiBlend2_et1_em)$"), null),
         (new(@"^MultiBlend2_et1_em_Mask2?$"), "the drift and pulse of its glow"),
         (new(@"^MultiBlend[234]_et1_(e|mt1|mp1)$"), "soft edges between its layers"),
@@ -147,6 +148,8 @@ public static class MapMaterialCoverage
             read.UnionWith(new[] { detail.Normal, detail.Gloss }.OfType<string>());
         if (MapSandBlends.Recipes.TryGetValue(name, out var sand))
             read.UnionWith(sand.Maps.Select(m => m.Name));
+        if (MapDs3Blends.Recipes.TryGetValue(name, out var own))
+            read.Add(own.Source);
     }
 
     // The maps a look is made of. Gloss and reflectance follow their colour map (MapSurfaces), lightmaps are the

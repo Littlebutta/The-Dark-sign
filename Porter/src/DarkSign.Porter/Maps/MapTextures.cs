@@ -156,6 +156,8 @@ public sealed class MapTextures
                 key.Add($"{detail.Normal}|{detail.Gloss}");
             if (MapSandBlends.Recipes.TryGetValue(name, out var sand))
                 key.Add(sand.Key);
+            if (MapDs3Blends.Recipes.TryGetValue(name, out var own))
+                key.Add($"{own.Source}|{own.Height}");
             // The DS3 character or object binder a texture would be borrowed from (Borrowed), when it names one.
             if (name.Length > 1 && name[0] is 'c' or 'C' or 'o' or 'O' or 'm' or 'M')
                 foreach (var source in BorrowSources(name, ds3.Contains, paths.Value))
@@ -215,8 +217,11 @@ public sealed class MapTextures
         // The desert's normal maps and masks (MapSandBlends).
         var sandRecipes = _needed.Select(kv => (Name: kv.Key, Map: kv.Value, Recipe: MapSandBlends.Recipes.GetValueOrDefault(kv.Key))).Where(x => x.Recipe is not null).ToList();
         skySources.UnionWith(sandRecipes.SelectMany(x => MapSandBlends.SourceNames(x.Recipe!, x.Map)));
+        // The textures DS3's own shaders read (MapDs3Blends).
+        var ownRecipes = _needed.Select(kv => (Name: kv.Key, Map: kv.Value, Recipe: MapDs3Blends.Recipes.GetValueOrDefault(kv.Key))).Where(x => x.Recipe is not null).ToList();
+        skySources.UnionWith(ownRecipes.SelectMany(x => MapDs3Blends.SourceNames(x.Recipe!, x.Map)));
         static bool Made(string name) => MapBlendEdges.Recipes.ContainsKey(name) || MapSurfaces.Recipes.ContainsKey(name) || MapSlopeBlends.Recipes.ContainsKey(name)
-            || MapSandBlends.Recipes.ContainsKey(name);
+            || MapSandBlends.Recipes.ContainsKey(name) || MapDs3Blends.Recipes.ContainsKey(name);
         bool Wanted(string name) => _needed.ContainsKey(name) || skySources.Contains(name);
         var areasRead = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void ReadArea(string area)
@@ -332,6 +337,9 @@ public sealed class MapTextures
             foreach (var x in sandRecipes)
                 if (MapSandBlends.Build(x.Name, x.Recipe!, n => Of(n, x.Map)) is { } made)
                     surfaces[x.Name] = made;
+            foreach (var x in ownRecipes)
+                if (MapDs3Blends.Build(x.Name, x.Recipe!, MapDs3Blends.SourceNames(x.Recipe!, x.Map).Select(FindSource).FirstOrDefault(t => t is not null)) is { } made)
+                    surfaces[x.Name] = made;
         }
         var glossOver = new Dictionary<string, TPF.Texture?>(StringComparer.OrdinalIgnoreCase);
         foreach (var (normal, reflectance) in _normals)
@@ -397,7 +405,8 @@ public sealed class MapTextures
                     t.Bytes = shiny;
                     Interlocked.Increment(ref glossed);
                 }
-                if (OpaqueNormal(t.Bytes) is not { } solid)
+                // A height some shader walks through stays (MapDs3Blends).
+                if (MapDs3Blends.Recipes.ContainsKey(t.Name) || OpaqueNormal(t.Bytes) is not { } solid)
                     return;
                 t.Bytes = solid;
                 if (t.Mipmaps != 0 && DdsMips.Read(solid) is { } info)

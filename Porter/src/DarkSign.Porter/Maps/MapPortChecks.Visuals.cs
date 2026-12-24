@@ -25,6 +25,7 @@ public static partial class MapPortChecks
         yield return ("visuals: one-layer DS3 meshes are solid whatever their vertex alpha; two-layer materials show the layer DS3's shader shows", Overlays);
         yield return ("visuals: DS3's layered materials stay whole on Elden Ring's layered shaders, mixed by DS3's own curves", LayeredMaterials);
         yield return ("visuals: DS3's stone whose floors and ledges wear another texture (RockBlend) takes Elden Ring's rock shader, by DS3's own numbers", SlopeBlends);
+        yield return ("visuals: DS3's bricks with depth and carpets with cut-out edges take DS3's own shaders, with DS3's textures, heights and numbers", Ds3Blends);
         yield return ("visuals: Gael's desert (SandBlend) takes Elden Ring's desert shader: DS3's ripples, waves, drifting gusts, blood and footprints", SandBlends);
         yield return ("visuals: DS3's bronze, iron and wet mud take Elden Ring's metal shaders with DS3's reflectance; stone keeps the plain ones", SurfaceShine);
         yield return ("visuals: DS3's glowing ice, roots and thrones give off DS3's light on Elden Ring's glowing shaders, two layers with their second one", SurfaceGlow);
@@ -664,6 +665,122 @@ public static partial class MapPortChecks
         // Without a picture for the tops, or without the template, the stone is drawn as before.
         ConvertOne(port, hostBnd, Stone(("1_GSBlendMap_AlbedoMap_0", "m40_00_RockSingle_a", 5), ("13_GSBlendMap_NormalMap_0", "m40_00_rock_46_n", 1)));
         Expect(port.Slopes is { Meshes: 3, Plain: 1 }, $"a stone with one picture is counted as plain ({port.Slopes.Summary})");
+    }
+
+    /// <summary>
+    /// The materials Elden Ring still has DS3's own shader for (MapDs3Blends): bricks with depth, of one layer, of two by a
+    /// mask and of two by vertex weights, and the layered carpets whose edges are cut out.
+    /// </summary>
+    private static void Ds3Blends()
+    {
+        var (port, hostBnd) = VisualPort(layered: true);
+        Expect(MapDs3Blends.Kinds.All(k => port.TemplateSummary.Contains(k + "=M[ARSN]_")), $"the templates are found ({port.TemplateSummary})");
+        MATBIN Written(MapModelPort from, string name) => from.MatbinFiles(1).Where(f => f.Name.Contains(name + ".", StringComparison.Ordinal)).Select(f => MATBIN.Read(f.Bytes)).Single();
+        string Map(MATBIN bin, string slot) => bin.Samplers.Single(x => x.Type.EndsWith("_GSBlendMap_" + slot, StringComparison.Ordinal)).Path;
+        string Source(MATBIN bin, string slot) => MapDs3Blends.Recipes.TryGetValue(Map(bin, slot), out var recipe) ? recipe.Source : "(" + Map(bin, slot) + ")";
+        Dictionary<int, float> Numbers(FLVER2 flver, FLVER2.Mesh mesh) =>
+            MapUnlitLight.ParamsOf(flver.GXLists, flver.Materials[mesh.MaterialIndex]).ToDictionary(p => p.Id, p => p.Values[0]);
+        static byte[] Gx(params object[] values) => values.SelectMany(v => v is int i ? BitConverter.GetBytes(i) : BitConverter.GetBytes((float)v)).ToArray();
+
+        // Brick walls of the GXFlver Pom shaders: one layer; two by a mask, one mesh mixed and one showing its second layer alone.
+        var ds3 = OverlayFlver();
+        var two = ds3.Meshes.First(m => m.MaterialIndex == 1);
+        ds3.Meshes.Clear();
+        ds3.Materials.RemoveRange(1, ds3.Materials.Count - 1);
+        FLVER2.Mesh Copy(int material, params float[] alpha)
+        {
+            var mesh = MapOverlays.Copy(two);
+            mesh.MaterialIndex = material;
+            for (int i = 0; i < mesh.Vertices.Count; i++)
+                mesh.Vertices[i].Colors[0] = new FLVER.VertexColor(alpha[i % alpha.Length], 1f, 1f, 1f);
+            ds3.Meshes.Add(mesh);
+            return mesh;
+        }
+        FLVER2.Material Brick(string mtd, params (string Param, string Texture)[] textures)
+        {
+            var m = new FLVER2.Material("brick", @"N:\FDP\data\Material\mtd\map\" + mtd + ".mtd", 0) { GXIndex = 0 };
+            foreach (var (param, texture) in textures)
+                m.Textures.Add(new FLVER2.Texture(param, $@"N:\x\{texture}.tif", new Vector2(2), 0, 0, 0, 0, 0));
+            return m;
+        }
+        ds3.Materials[0] = Brick("M[ARSN]_l_p", ("g_DiffuseTexture", "m40_00_brick_a"), ("g_BumpmapTexture", "m40_00_brick_n"), ("g_SpecularTexture", "m40_00_brick_r"));
+        ds3.Materials.Add(Brick("M[ARSN]_l_p_m", ("g_DiffuseTexture", "m40_00_brick_a"), ("g_BumpmapTexture", "m40_00_brick_n"), ("g_DiffuseTexture2", "m40_00_moss_a"),
+            ("g_BumpmapTexture2", "m40_00_moss_n"), ("g_SpecularTexture2", "Reflectance_010_010_010_r")));
+        ds3.GXLists.Clear();
+        ds3.GXLists.Add([new FLVER2.GXItem("GX01", 101, Gx(5f)), new FLVER2.GXItem("GX02", 100, Gx(0.015f, 0f, 0.58f, 8, 64, 0, 0, 0)), new FLVER2.GXItem("GX12", 100, Gx(0.02f, 0, 0, 0))]);
+        Copy(0, 1f);
+        Copy(1, 0.2f, 0.9f);
+        Copy(1, 1f);
+        var walls = ConvertOne(port, hostBnd, FLVER2.Read(ds3.Write()));
+        var used = walls.Meshes.Select(m => port.Materials.Single(x => x.Name == walls.Materials[m.MaterialIndex].Name)).ToList();
+        Expect(used.Count == 3 && used.All(m => m.Template.Kind == MapDs3Blends.Depth) && port.Ds3Blends is { Deep: 3, Cut: 0, Shallow: 0 },
+            $"all three on the depth shader ({string.Join(", ", used.Select(m => m.Template.Kind))}; {port.Ds3Blends.Summary})");
+        Expect(MapValidate.CheckFlverDraw(walls, port.TemplateLayouts()).ToList() is { Count: 0 }, "the validator accepts the converted model");
+        Expect(LayoutText(walls.BufferLayouts[walls.Meshes[0].VertexBuffers[0].LayoutIndex]) == "Position0:Float3 Normal0:UByte4 Tangent0:UByte4 VertexColor0:UByte4Norm VertexColor1:UByte4Norm UV0:Short2 UV1:UByte4Norm",
+            "the vertex layout the shader's inputs ask for");
+        var one = Written(port, used[0].Name);
+        Expect(Map(one, "AlbedoMap_0") == "m40_00_brick_a" && Source(one, "NormalMap_0") == "m40_00_brick_n" && Source(one, "ReflectanceMap_0") == "m40_00_brick_r" && one.Samplers.Single(x => x.Type.EndsWith("NormalMap_0")).Unk14 == new Vector2(2),
+            $"DS3's colour, normal map and reflectance ({string.Join(", ", one.Samplers.Select(x => x.Type + "=" + x.Path))})");
+        Expect(Map(one, "NormalMap_1") == MapModelPort.FlatNormal && walls.Meshes[0].Vertices.All(v => v.UVs[1].X == 0), "one layer: nothing lies over it, and its second walk ends at once");
+        var numbers = Numbers(walls, walls.Meshes[0]);
+        Expect(walls.GXLists[walls.Materials[walls.Meshes[0].MaterialIndex].GXIndex].Single(x => x.ID == "GXMD").Unk04 == 194
+               && numbers[86] == 0.015f && numbers[134] == 0 && numbers[139] == 64 && numbers[140] == 8, $"DS3's height and steps ({string.Join(", ", numbers)})");
+        var mixed = Written(port, used[1].Name);
+        numbers = Numbers(walls, walls.Meshes[1]);
+        Expect(Source(mixed, "NormalMap_1") == "m40_00_moss_n" && Map(mixed, "AlbedoMap_1") == "m40_00_moss_a" && numbers[86] == 0.015f && numbers[134] == 0.02f
+               && walls.Meshes[1].Vertices.Select(v => MathF.Round(v.UVs[1].X, 1)).SequenceEqual([0.2f, 0.9f, 0.2f, 0.9f]), "two layers by a mask: each with its own height, DS3's vertex alpha as the weight");
+        Expect(MathF.Abs(numbers[28] - MapBlendEdges.MaskFit(5).Sharpness) < 1e-4f, "mixed as the plain two-layer walls are");
+        numbers = Numbers(walls, walls.Meshes[2]);
+        Expect(Source(Written(port, used[2].Name), "NormalMap_0") == "m40_00_moss_n" && numbers[86] == 0.02f, $"a mesh that shows its second layer alone has that one's height ({numbers[86]})");
+        Expect(port.Normals[Map(one, "NormalMap_0")] == "m40_00_brick_r" && port.Textures.IsSupersetOf([Map(one, "NormalMap_0"), Map(one, "ReflectanceMap_0"), Map(mixed, "ReflectanceMap_1")]),
+            "the textures are written, and the gloss is converted under DS3's reflectance");
+
+        // DS3's own MultiBlend materials: the same shader under the same numbers, weights and edge texture.
+        FLVER2 Terrain(string mtd, string shader, int layers)
+        {
+            var f = BlendFlver();
+            f.Meshes.RemoveRange(1, f.Meshes.Count - 1);
+            f.Materials.RemoveRange(1, f.Materials.Count - 1);
+            var m = f.Materials[0];
+            m.MTD = @"N:\FDP\data\Material\mtd\map\MultiBlend\" + mtd + ".mtd";
+            m.Textures.RemoveAll(t => System.Text.RegularExpressions.Regex.Match(t.ParamName, @"Map_(\d)$") is { Success: true } x && int.Parse(x.Groups[1].Value) >= layers);
+            foreach (var t in m.Textures)
+                t.ParamName = t.ParamName.Replace("MultiBlend4_et1", shader);
+            for (int i = 0; i < 4; i++)
+                f.Meshes[0].Vertices[i].Colors[0] = new FLVER.VertexColor(i == 0 ? 0.25f : 1f, 1f, 1f, 1f);
+            f.Meshes[0].Vertices[0].UVs[2] = new Vector3(0.1f, 0.3f, 0);
+            f.GXLists.Clear();
+            f.GXLists.Add([new FLVER2.GXItem("GXMD", 194, Gxmd((27, 0.85f), (28, 2f), (53, 1.5f), (86, 0.03f), (134, 0.025f), (139, 32f), (140, 4f)))]);
+            return FLVER2.Read(f.Write());
+        }
+        var ground = ConvertOne(port, hostBnd, Terrain("M[ARSN]_2m_pom_l", "MultiBlend2_et1_p", 2));
+        var deep = port.Materials.Single(x => x.Name == ground.Materials[ground.Meshes.Single().MaterialIndex].Name);
+        numbers = Numbers(ground, ground.Meshes[0]);
+        Expect(deep.Template.Kind == MapDs3Blends.Depth && numbers[27] == 0.85f && numbers[28] == 2 && numbers[53] == 1.5f && numbers[86] == 0.03f && numbers[134] == 0.025f && numbers[139] == 32 && numbers[140] == 4,
+            $"DS3's numbers as they are ({deep.Template.Kind}: {string.Join(", ", numbers)})");
+        Expect(Map(Written(port, deep.Name), "BlendEdgeTexture") == "m40_00_mask_image_000" && MathF.Abs(ground.Meshes[0].Vertices[0].Colors[0].A - 0.25f) < 0.01f, "DS3's edge texture, and its vertex alpha scales the sharpness");
+        var carpet = ConvertOne(port, hostBnd, Terrain("M[ARSN]_3m_edg_l", "MultiBlend3_et1_e", 3));
+        var cut = port.Materials.Single(x => x.Name == carpet.Materials[carpet.Meshes.Single().MaterialIndex].Name);
+        var bin = Written(port, cut.Name);
+        Expect(cut.Template.Kind == MapDs3Blends.Edge3 && carpet.Meshes[0].Vertices.Count == 4 && Numbers(carpet, carpet.Meshes[0]).Keys.Order().SequenceEqual([27, 28, 53])
+               && carpet.GXLists[carpet.Materials[0].GXIndex].Single(x => x.ID == "GXMD").Unk04 == 163, $"the carpet stays whole on the cut-out shader ({cut.Template.Kind})");
+        Expect(Map(bin, "AlbedoMap_2") == "m40_00_ground_003_a" && Map(bin, "NormalMap_2") == "m40_00_ground_003_n" && bin.Params.Single(p => p.Name == "g_AlphaRef").Value is int[] and [10, 0]
+               && MathF.Abs(carpet.Meshes[0].Vertices[0].UVs[1].X - 0.1f) < 0.01f && MathF.Abs(carpet.Meshes[0].Vertices[0].UVs[1].Y - 0.3f) < 0.01f, "its three layers, their weights, and DS3's alpha cut");
+        Expect(MapDs3Blends.Recipes[Map(bin, "ReflectanceMap_1")].Source == "", "a layer without a reflectance map reads a made one");
+
+        // The textures: the height stays through the gloss conversion, and no reflectance map is ever the grey stand-in.
+        static byte[] Dds(byte r, byte g, byte b, byte a) => WeaponTextures.Encode(Enumerable.Range(0, 64).SelectMany(_ => new[] { r, g, b, a }).ToArray(), 8, 8, BCnEncoder.Shared.CompressionFormat.Bc7, 98);
+        var made = MapDs3Blends.Build("x_n", new MapDs3Blends.Recipe("n", true), new TPF.Texture("n", 106, 0, Dds(200, 90, 60, 77), TPF.TPFPlatform.PC))!;
+        var texel = MapSkyFades.Decode(Ds3Surface.Normal(made.Bytes, null, "Reflectance_060_060_060_r")!).Pixels![9];
+        Expect(Math.Abs(texel.a - 77) <= 3 && Math.Abs(texel.r - 200) <= 3 && Math.Abs(texel.b - 255 * Ds3Surface.Gloss(60 / 255f)) <= 6, $"height and slopes kept, gloss converted ({texel.r}, {texel.g}, {texel.b}, {texel.a})");
+        byte Flat(string source) => MapSkyFades.Decode(MapDs3Blends.Build("x_r", new MapDs3Blends.Recipe(source, false), null)!.Bytes).Pixels![5].g;
+        Expect(MapDs3Blends.Build("x_n", new MapDs3Blends.Recipe("n", true), null) is null && Math.Abs(Flat("m40_00_gone_r") - 56) <= 4 && Math.Abs(Flat("Reflectance_120_120_120_r") - 120) <= 4,
+            $"a missing reflectance map is plain stone's or the colour in its name ({Flat("m40_00_gone_r")}, {Flat("Reflectance_120_120_120_r")})");
+
+        // Without the templates they are drawn as before: one layer flat, the carpet a mesh per layer.
+        var (bare, bareBnd) = VisualPort();
+        ConvertOne(bare, bareBnd, FLVER2.Read(ds3.Write()));
+        Expect(bare.Materials.All(m => m.Template.Kind is "opaque" or "plain") && bare.Ds3Blends is { Deep: 0, Shallow: > 0 }, $"no template: plain walls, counted ({bare.Ds3Blends.Summary})");
     }
 
     /// <summary>
@@ -1506,6 +1623,16 @@ public static partial class MapPortChecks
                 if (name == "m12_06_657")
                     foreach (int f in new[] { 1, 3, 5, 6, 7, 8, 10, 11 })
                         bin.Params.Add(new MATBIN.Param { Name = $"M_AMSN_V__Mb2__Emissive_snp_0_float_{f}", Type = MATBIN.ParamType.Float, Value = 4f });
+                matbins[name].Bytes = bin.Write();
+            }
+            // DS3's own (MapDs3Blends): empty materials no vanilla piece uses.
+            string[] Own(int layers) => [.. Enumerable.Range(0, layers).SelectMany(k => new[] { $"{1 + k}_GSBlendMap_AlbedoMap_{k}", $"{13 + k}_GSBlendMap_NormalMap_{k}",
+                $"{5 + k}_GSBlendMap_ReflectanceMap_{k}", $"{9 + k}_GSBlendMap_ShininessMap_{k}" }), "0_GSBlendMap_BlendEdgeTexture"];
+            foreach (var (name, shader, count, cut) in new[] { ("M[ARSN]_2m_pom", "MultiBlend2_et1_p", 2, 0), ("M[ARSN]_2m_edg", "MultiBlend2_et1_e", 2, 10), ("M[ARSN]_3m_edg", "MultiBlend3_et1_e", 3, 10) })
+            {
+                AddLayered(name, shader, shader, 0, Own(count));
+                var bin = MATBIN.Read(matbins[name].Bytes);
+                bin.Params.Add(new MATBIN.Param { Name = "g_AlphaRef", Type = MATBIN.ParamType.Int2, Value = new[] { cut, 0 } });
                 matbins[name].Bytes = bin.Write();
             }
             // The stone with other tops (MapSlopeBlends): every sampler named "_0", its step in the MATBIN.

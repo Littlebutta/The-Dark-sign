@@ -163,21 +163,18 @@ public static class MapTerrainBlends
     /// </summary>
     private static int Mix(FLVER2 flver, FLVER2.Mesh mesh, FLVER2.Material material, int layers, int entry, MapLayeredMaterials.Plan plan)
     {
-        if (!MapLayeredMaterials.Fits(material) || Slot(material, "AlbedoMap", 0) is null)
+        if (Slot(material, "AlbedoMap", 0) is null)
+            return 0;
+        if (MapDs3Blends.OfTerrain(flver, material) is { } look && plan.Takes(look.Kind))
+            return MixOwn(flver, mesh, material, layers, entry, look, plan);
+        if (!MapLayeredMaterials.Fits(material))
             return 0;
         // The layers that show somewhere: a layer with no albedo leaves the ones below it bare, as in the split.
         var shown = Enumerable.Range(1, layers - 1)
             .Where(k => Slot(material, "AlbedoMap", k) is not null && mesh.Vertices.Any(v => Weight(v, entry, k - 1) > 1.5f / 255)).Prepend(0).ToList();
         if (shown.Count < 2 || !plan.Has(shown.Count))
             return 0;
-        var list = shown.Select(k =>
-        {
-            var albedo = Slot(material, "AlbedoMap", k)!;
-            var normal = Slot(material, "NormalMap", k);
-            return new MapLayeredMaterials.Layer(MapLayeredMaterials.Name(albedo), normal is null ? null : MapLayeredMaterials.Name(normal),
-                MapLayeredMaterials.Tiling(albedo), MapLayeredMaterials.Tiling(normal), LayerTints[k],
-                Slot(material, "ReflectanceMap", k) is { } reflectance ? MapLayeredMaterials.Name(reflectance) : null);
-        }).ToList();
+        var list = shown.Select(k => LayerOf(material, k)).ToList();
         var edge = material.Textures.FirstOrDefault(t => t.ParamName.EndsWith("BlendEdgeTexture", StringComparison.OrdinalIgnoreCase) && t.Path.Length > 0);
         var edgeName = edge is null ? null : MapLayeredMaterials.Name(edge);
         var (k, sharpness, scale) = MapLayeredMaterials.TerrainNumbers(flver, material);
@@ -198,6 +195,31 @@ public static class MapTerrainBlends
         plan.Keep(flver, mesh, new(list, MapBlendEdges.Register(edgeName, fit.Table), MapLayeredMaterials.Tiling(edge) * scale, fit.Slope, 0, 1, GlowScale: glows ? plan.GlowScale : 1),
             new(mesh.Vertices.Select(v => new Vector3(fit.Weight(W(v, 1)), shown.Count > 2 ? fit.Weight(W(v, 2)) : 0, shown.Count > 3 ? fit.Weight(W(v, 3)) : 0)).ToArray(), null));
         return shown.Count;
+    }
+
+    /// <summary>
+    /// The same on DS3's own shader for this very material (<see cref="MapDs3Blends"/>): every layer in its place with
+    /// DS3's weights, numbers and edge texture. A layer with no albedo has no weight.
+    /// </summary>
+    private static int MixOwn(FLVER2 flver, FLVER2.Mesh mesh, FLVER2.Material material, int layers, int entry, MapDs3Blends.Look look, MapLayeredMaterials.Plan plan)
+    {
+        bool Drawn(int k) => Slot(material, "AlbedoMap", k) is not null;
+        var list = Enumerable.Range(0, layers).Select(k => Drawn(k) ? k : 0).Select(k => LayerOf(material, k)).ToList();
+        var edge = material.Textures.FirstOrDefault(t => t.ParamName.EndsWith("BlendEdgeTexture", StringComparison.OrdinalIgnoreCase) && t.Path.Length > 0);
+        var (k, sharpness, scale) = MapLayeredMaterials.TerrainNumbers(flver, material);
+        float W(FLVER.Vertex v, int i) => i < layers && Drawn(i) ? Weight(v, entry, i - 1) : 0;
+        MapDs3Blends.Keep(flver, mesh, new(list, edge is null ? null : MapLayeredMaterials.Name(edge), MapLayeredMaterials.Tiling(edge), k, sharpness, scale), look,
+            new(mesh.Vertices.Select(v => new Vector3(W(v, 1), W(v, 2), W(v, 3))).ToArray(), mesh.Vertices.Select(MapOverlays.Alpha).ToArray()), plan, plan.Ds3Stats);
+        return layers;
+    }
+
+    private static MapLayeredMaterials.Layer LayerOf(FLVER2.Material material, int k)
+    {
+        var albedo = Slot(material, "AlbedoMap", k)!;
+        var normal = Slot(material, "NormalMap", k);
+        return new MapLayeredMaterials.Layer(MapLayeredMaterials.Name(albedo), normal is null ? null : MapLayeredMaterials.Name(normal),
+            MapLayeredMaterials.Tiling(albedo), MapLayeredMaterials.Tiling(normal), LayerTints[k],
+            Slot(material, "ReflectanceMap", k) is { } reflectance ? MapLayeredMaterials.Name(reflectance) : null);
     }
 
     /// <summary>Whether a DS3 material type is a two-layer sky dome ("M[A]_2m_NoLight_scroll"), not ground.</summary>

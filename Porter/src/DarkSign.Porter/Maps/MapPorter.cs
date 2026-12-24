@@ -1313,6 +1313,8 @@ public static class MapPorter
             report.AppendLine("  " + models.Blends.Summary);
             if (models.Slopes.Meshes + models.Slopes.Plain > 0)
                 report.AppendLine("  " + models.Slopes.Summary);
+            if (models.Ds3Blends.Deep + models.Ds3Blends.Cut + models.Ds3Blends.Shallow > 0)
+                report.AppendLine("  " + models.Ds3Blends.Summary);
             if (models.Sands.Meshes + models.Sands.Plain > 0)
                 report.AppendLine("  " + models.Sands.Summary);
             if (models.Windows.Deep > 0)

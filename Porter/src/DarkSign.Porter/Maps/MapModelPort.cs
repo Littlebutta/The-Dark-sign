@@ -48,7 +48,7 @@ public sealed class MapModelPort
 
     /// <summary>The kinds of template, in the order their GX lists and layouts are written.</summary>
     public static readonly string[] Kinds = ["opaque", "edge", "alpha", "nolight", "water", "nolight-blend", "nolight-edge", "nolight-add", "nolight-opacity", "edge-plain", "plain", "lightmap",
-        .. MapSurfaces.Matbins.Keys, .. MapGlow.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSlopeBlends.Kind, MapSandBlends.Kind, MapWindows.Kind, MapWind.Kind, MapWind.PlainKind, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
+        .. MapSurfaces.Matbins.Keys, .. MapGlow.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSlopeBlends.Kind, MapSandBlends.Kind, .. MapDs3Blends.Kinds, MapWindows.Kind, MapWind.Kind, MapWind.PlainKind, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
 
     /// <summary>The kinds the template search looks for in the template maps (water comes from <see cref="WaterBinders"/>).</summary>
     public static readonly string[] SearchedKinds = ["opaque", "edge", "alpha", "nolight"];
@@ -385,6 +385,9 @@ public sealed class MapModelPort
     /// <summary>What <see cref="MapSlopeBlends.Apply"/> did to this port's models, for the port log.</summary>
     public MapSlopeBlends.Stats Slopes { get; } = new();
 
+    /// <summary>What DS3's own shaders draw: bricks and stones with depth, carpets with cut-out edges (<see cref="MapDs3Blends"/>).</summary>
+    public MapDs3Blends.Stats Ds3Blends { get; } = new();
+
     /// <summary>What <see cref="MapSandBlends.Apply"/> did to this port's models, for the port log.</summary>
     public MapSandBlends.Stats Sands { get; } = new();
 
@@ -534,6 +537,10 @@ public sealed class MapModelPort
         // Gael's desert (SandBlend).
         if (!plain && MapSandBlends.Template(matbins, templates["opaque"].GxList) is { } sand)
             templates[sand.Kind] = sand;
+        // Bricks with depth and carpets with cut-out edges: DS3's own shaders, which Elden Ring still ships.
+        if (!plain)
+            foreach (var own in MapDs3Blends.Templates(matbins, templates["opaque"].GxList))
+                templates[own.Kind] = own;
         // Irithyll's windows (Interior).
         if (!plain && MapWindows.Template(matbins, templates["opaque"].GxList) is { } window)
             templates[window.Kind] = window;
@@ -1313,7 +1320,7 @@ public sealed class MapModelPort
         // Layered materials that stay whole on Elden Ring's layered shaders (MapLayeredMaterials). The piece tests that
         // write no material of their own keep one layer per mesh.
         var layered = new MapLayeredMaterials.Plan(VanillaMaterials || TemplateTextures ? [] : _templates.Keys)
-            { GlowScale = TintMaterials ? 0 : view?.UnlitScale ?? UnlitScale, TextureLook = TextureLook };
+            { GlowScale = TintMaterials ? 0 : view?.UnlitScale ?? UnlitScale, TextureLook = TextureLook, Ds3Stats = Ds3Blends };
         // Two-layer materials, while the DS3 materials and vertex colours are still there.
         HashSet<FLVER2.Mesh> keepAlpha;
         {
@@ -1333,6 +1340,7 @@ public sealed class MapModelPort
         }
         MapSlopeBlends.Apply(flver, Slopes, layered);
         MapSandBlends.Apply(flver, Sands, layered);
+        MapDs3Blends.Apply(flver, Ds3Blends, layered);
         // Sky domes: both layers under DS3's own dome shader (MapSkyDomes). Without it in Elden Ring's materials, the
         // layer that covers most of each dome mesh (the weights are still in DS3's vertex layout here).
         var domeWeights = new Dictionary<FLVER2.Mesh, int>();
@@ -1390,7 +1398,9 @@ public sealed class MapModelPort
 
         if (shines is not null)
             foreach (var (m, spec) in layered.Materials.ToList())
-                if (!spec.Glows)
+                if (spec.Ds3 is not null)
+                    continue; // Its shader makes metal from DS3's reflectance maps itself.
+                else if (!spec.Glows)
                     layered.Materials[m] = MapSurfaces.Shine(spec, shines, _templates.ContainsKey("blend" + spec.Layers.Count + MapSurfaces.MetalSuffix), Shine);
                 else if (spec.Layers.Any(l => l.Reflectance is not null && shines(l.Reflectance)))
                     Interlocked.Increment(ref Glows.Dull);
@@ -1446,7 +1456,7 @@ public sealed class MapModelPort
         {
             if (layered.Materials.TryGetValue(m, out var spec))
             {
-                foreach (var name in spec.Layers.SelectMany(l => new[] { l.Albedo, l.Normal, l.Glow?.Texture }).Append(spec.Edge).Append(spec.Sand?.Detail.Name).Append(spec.Sand?.Shape.Name))
+                foreach (var name in spec.Layers.SelectMany(l => new[] { l.Albedo, l.Normal, l.Glow?.Texture }).Append(spec.Edge).Append(spec.Sand?.Detail.Name).Append(spec.Sand?.Shape.Name).Concat(spec.Ds3 is null ? [] : spec.Layers.Select(l => l.Metal)))
                     MapMaterialCoverage.Read(read, name);
                 ConvertLayered(flver, m, spec, ds3Id);
                 continue;
@@ -1681,7 +1691,7 @@ public sealed class MapModelPort
             var template = templates[mesh];
             if (template.Kind == "water")
                 continue;
-            bool seeThrough = template.Kind is "nolight-blend" or "nolight-add" or "nolight-opacity" or "alpha" or "edge" or "edge-plain" or "nolight-edge" || MapWind.IsKind(template.Kind);
+            bool seeThrough = template.Kind is "nolight-blend" or "nolight-add" or "nolight-opacity" or "alpha" or "edge" or "edge-plain" or "nolight-edge" || MapWind.IsKind(template.Kind) || MapDs3Blends.CutOut(template.Kind);
             if (!seeThrough && plan.Cover(mesh.Vertices.Select(v => v.Position).ToList(), lit: !MapUnlitLight.Applies(template.Kind)) is { } cover
                 && Math.Max(cover.Colour.X, Math.Max(cover.Colour.Y, cover.Colour.Z)) is > 0 and var strongest)
             {

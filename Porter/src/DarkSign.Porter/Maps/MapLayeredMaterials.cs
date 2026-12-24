@@ -31,7 +31,7 @@ public static class MapLayeredMaterials
     /// <summary>The template kinds: two, three and four layers, and two with a metal map each (<see cref="MapSurfaces"/>).</summary>
     public static readonly string[] Kinds = ["blend2", "blend3", "blend4", "blend2" + MapSurfaces.MetalSuffix];
 
-    public static bool IsLayered(string kind) => kind.StartsWith("blend", StringComparison.Ordinal) || kind == MapSlopeBlends.Kind || kind == MapSandBlends.Kind;
+    public static bool IsLayered(string kind) => kind.StartsWith("blend", StringComparison.Ordinal) || kind == MapSlopeBlends.Kind || kind == MapSandBlends.Kind || MapDs3Blends.Is(kind);
 
     // [Mb2] and its metal version; the glowing one (MapGlow) is laid out and numbered as [Mb3].
     private static bool TwoLayers(string kind) => kind.StartsWith("blend2", StringComparison.Ordinal) && kind != MapGlow.LayeredKind;
@@ -51,11 +51,12 @@ public static class MapLayeredMaterials
     /// <paramref name="K"/> is the MATBIN's slope. <paramref name="Slope"/>: the second layer lies where the surface faces
     /// a direction instead (<see cref="MapSlopeBlends"/>); its normal map is the detail laid over both. <paramref name="GlowScale"/>: the strength of the port's glow over DS3's.
     /// <paramref name="Sand"/>: what the desert holds besides (<see cref="MapSandBlends"/>); its edge texture is the mask that mixes its layers.
+    /// <paramref name="Ds3"/>: drawn by one of DS3's own shaders (<see cref="MapDs3Blends"/>), whose layers' "metal" is DS3's reflectance map.
     /// </summary>
     public sealed record Spec(IReadOnlyList<Layer> Layers, string? Edge, Vector2 EdgeTiling, float K, float Sharpness, float EdgeScale, MapSlopeBlends.Step? Slope = null, float GlowScale = 1,
-        MapSandBlends.Sand? Sand = null)
+        MapSandBlends.Sand? Sand = null, MapDs3Blends.Look? Ds3 = null)
     {
-        public string Kind => Sand is not null ? MapSandBlends.Kind : Slope is not null ? MapSlopeBlends.Kind : Glows ? MapGlow.LayeredKind : "blend" + Layers.Count + (Layers.Any(l => l.Metal is not null) ? MapSurfaces.MetalSuffix : "");
+        public string Kind => Ds3 is not null ? Ds3.Kind : Sand is not null ? MapSandBlends.Kind : Slope is not null ? MapSlopeBlends.Kind : Glows ? MapGlow.LayeredKind : "blend" + Layers.Count + (Layers.Any(l => l.Metal is not null) ? MapSurfaces.MetalSuffix : "");
 
         public bool Glows => Layers.Any(l => l.Glow is not null);
 
@@ -68,6 +69,7 @@ public static class MapLayeredMaterials
                 static string V(Vector2 v) => N(v.X) + "," + N(v.Y);
                 return string.Join("|", Layers.Select(l => $"{l.Albedo}|{l.Normal}|{l.Reflectance}|{V(l.AlbedoTiling)}|{V(l.NormalTiling)}")
                     .Append($"{Kind}|{Edge}|{V(EdgeTiling)}|{N(K)}|{N(Sharpness)}|{N(EdgeScale)}" + (Slope is null ? "" : "|" + Slope.Key) + (Sand is null ? "" : "|" + Sand.Key)
+                        + (Ds3 is null ? "" : $"|{Ds3.Key}|" + string.Join("|", Layers.Select(l => l.Metal)))
                         + (Glows ? $"|{N(GlowScale)}|" + string.Join("|", Layers.Select(l => l.Glow is null ? "" : l.Glow.Key + "*" + N(l.Glow.Strength))) : "")));
             }
         }
@@ -91,6 +93,9 @@ public static class MapLayeredMaterials
         /// <summary>The strength of the port's glow over DS3's (<see cref="MapModelPort.UnlitScale"/>), and how a texture's mean is read (<see cref="MapGlow"/>).</summary>
         public float GlowScale { get; init; } = 1;
         public Func<string, MapWaters.Texel?>? TextureLook { get; init; }
+
+        /// <summary>Counts what goes on DS3's own shaders.</summary>
+        public MapDs3Blends.Stats? Ds3Stats { get; init; }
 
         public bool Has(int layers) => Takes("blend" + layers);
 
@@ -223,7 +228,7 @@ public static class MapLayeredMaterials
                && (TwoLayers(kind) || matbin.Params.Count(p => Slope.IsMatch(p.Name) && p.Value is float) == layers - 1);
     }
 
-    private static FLVER2.BufferLayout Layout(string kind)
+    internal static FLVER2.BufferLayout Layout(string kind)
     {
         var layout = new FLVER2.BufferLayout
         {
@@ -231,7 +236,7 @@ public static class MapLayeredMaterials
             new FLVER.LayoutMember(FLVER.LayoutType.UByte4, FLVER.LayoutSemantic.Normal, 0),
             new FLVER.LayoutMember(FLVER.LayoutType.UByte4, FLVER.LayoutSemantic.Tangent, 0),
         };
-        if (TwoLayers(kind))
+        if (TwoLayers(kind) || MapDs3Blends.Is(kind))
             layout.Add(new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.VertexColor, 0));
         layout.Add(new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.VertexColor, 1));
         layout.Add(new FLVER.LayoutMember(FLVER.LayoutType.Short2, FLVER.LayoutSemantic.UV, 0));
@@ -276,11 +281,12 @@ public static class MapLayeredMaterials
     /// <summary>The GX list of one material: the template's, with this material's blend numbers.</summary>
     public static FLVER2.GXList GxList(MapModelPort.MaterialTemplate template, Spec spec)
     {
-        if (!TwoLayers(template.Kind))
+        if (!TwoLayers(template.Kind) && spec.Ds3 is null)
             return template.GxList;
         var list = new FLVER2.GXList { TerminatorID = template.GxList.TerminatorID, TerminatorLength = template.GxList.TerminatorLength };
         foreach (var item in template.GxList)
-            list.Add(new FLVER2.GXItem(item.ID, item.Unk04, item.ID == "GXMD" ? BlendGxmd(spec.K, spec.Sharpness, spec.EdgeScale, template.Kind != "blend2") : (byte[])item.Data.Clone()));
+            list.Add(new FLVER2.GXItem(item.ID, item.Unk04, item.ID != "GXMD" ? (byte[])item.Data.Clone()
+                : spec.Ds3 is { } look ? MapDs3Blends.Gxmd(look, spec.K, spec.Sharpness, spec.EdgeScale) : BlendGxmd(spec.K, spec.Sharpness, spec.EdgeScale, template.Kind != "blend2")));
         return list;
     }
 
@@ -289,12 +295,13 @@ public static class MapLayeredMaterials
     {
         foreach (var sampler in matbin.Samplers)
         {
-            var (path, tiling) = (spec.Sand is not null ? MapSandBlends.SlotOf(sampler.Type) : spec.Slope is not null ? MapSlopeBlends.SlotOf(sampler.Type) : spec.Glows ? MapGlow.SlotOf(sampler.Type) : SlotOf(spec.Kind, sampler.Type)) switch
+            var (path, tiling) = (spec.Ds3 is not null ? MapDs3Blends.SlotOf(sampler.Type) : spec.Sand is not null ? MapSandBlends.SlotOf(sampler.Type) : spec.Slope is not null ? MapSlopeBlends.SlotOf(sampler.Type) : spec.Glows ? MapGlow.SlotOf(sampler.Type) : SlotOf(spec.Kind, sampler.Type)) switch
             {
                 ("albedo", var k) => (spec.Layers[k].Albedo, spec.Layers[k].AlbedoTiling),
                 ("normal", var k) => (spec.Layers[k].Normal ?? MapModelPort.FlatNormal, spec.Layers[k].NormalTiling),
                 ("metallic", var k) => (spec.Layers[k].Metal ?? MapModelPort.BlackMetallic, spec.Layers[k].AlbedoTiling),
                 ("glow", var k) => spec.Layers.ElementAtOrDefault(k)?.Glow is { Texture: { } light } glow ? (light, glow.Tiling) : (MapModelPort.BlackMetallic, Vector2.One),
+                ("unread", _) => (MapModelPort.BlackMetallic, Vector2.One),
                 _ => (spec.Edge ?? MapModelPort.LightmapEdge, spec.EdgeTiling),
             };
             sampler.Path = path;
@@ -309,7 +316,7 @@ public static class MapLayeredMaterials
                 param.Value = new[] { 1f, 1f, 1f };
             else if (param.Name == "g_GX_bEnableSSR" && param.Value is bool)
                 param.Value = false;
-            else if (spec.Slope is null && spec.Sand is null && !spec.Glows && !TwoLayers(spec.Kind) && Slope.IsMatch(param.Name) && param.Value is float)
+            else if (spec.Slope is null && spec.Sand is null && spec.Ds3 is null && !spec.Glows && !TwoLayers(spec.Kind) && Slope.IsMatch(param.Name) && param.Value is float)
                 param.Value = spec.K;
         }
         if (spec.Sand is { } sand)
@@ -322,7 +329,7 @@ public static class MapLayeredMaterials
 
     /// <summary>
     /// Writes a mesh's weights into vertices already in a layered template's layout (<see cref="MapModelPort.Conform"/>):
-    /// UV 1's bytes, and vertex colour 0's alpha on two layers.
+    /// UV 1's bytes, and vertex colour 0's alpha on two layers and on DS3's own shaders.
     /// </summary>
     public static void WriteWeights(FLVER2.Mesh mesh, string kind, Weights weights)
     {
@@ -333,7 +340,7 @@ public static class MapLayeredMaterials
             var w = weights.Layers[i];
             v.UVs[1] = new Vector3(C(w.X), C(w.Y), 0);
             v.UVs[2] = new Vector3(C(w.Z), 0, 0);
-            if (TwoLayers(kind))
+            if (TwoLayers(kind) || MapDs3Blends.Is(kind))
                 v.Colors[0] = new FLVER.VertexColor(C(weights.Alpha?[i] ?? 1f), 1f, 0f, 0f);
         }
     }
@@ -376,7 +383,7 @@ public static class MapLayeredMaterials
     public static float MaskContrast(FLVER2 flver, FLVER2.Material material) =>
         Item(flver, material, "GX01") is { Length: >= 4 } data && BitConverter.ToSingle(data, 0) is var c && float.IsFinite(c) && c is > 0 and <= 100 ? c : 1;
 
-    private static byte[]? Item(FLVER2 flver, FLVER2.Material material, string id) =>
+    internal static byte[]? Item(FLVER2 flver, FLVER2.Material material, string id) =>
         material.GXIndex >= 0 && material.GXIndex < flver.GXLists.Count ? flver.GXLists[material.GXIndex].FirstOrDefault(x => x.ID == id)?.Data : null;
 
     /// <summary>A DS3 texture path's bare name, and a tiling that is never zero.</summary>

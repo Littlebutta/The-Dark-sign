@@ -67,10 +67,10 @@
          held Maps\MapTextures.cs, which only decides what pixels to encode: each edit to it re-encoded every cached
          texture of the next build once (about 20 minutes on the 12-22 test PC). -->
     <CacheFingerprintTexture Include="WeaponTextures.cs" />
-    <CacheFingerprintAreaTextures Include="Maps\MapTextures.cs;Maps\MapSkyFades.cs;Maps\MapBlendEdges.cs;Maps\MapSurfaces.cs;Maps\MapSlopeBlends.cs;Maps\MapSandBlends.cs;Maps\DdsMips.cs;Ds3Surface.cs;WeaponTextures.cs;DcxPack.cs" />
+    <CacheFingerprintAreaTextures Include="Maps\MapTextures.cs;Maps\MapSkyFades.cs;Maps\MapBlendEdges.cs;Maps\MapSurfaces.cs;Maps\MapSlopeBlends.cs;Maps\MapSandBlends.cs;Maps\MapDs3Blends.cs;Maps\DdsMips.cs;Ds3Surface.cs;WeaponTextures.cs;DcxPack.cs" />
     <CacheFingerprintFootfalls Include="Enemies\Footfalls.cs" />
     <CacheFingerprintSound Include="Sounds\Fsb5.cs;Sounds\WwiseBank.cs" />
-    <CacheFingerprintMapCheck Include="Maps\MapValidate.Pieces.cs;Maps\MapModelPort.cs;Maps\MapLayeredMaterials.cs" />
+    <CacheFingerprintMapCheck Include="Maps\MapValidate.Pieces.cs;Maps\MapModelPort.cs;Maps\MapLayeredMaterials.cs;Maps\MapDs3Blends.cs" />
     <CacheFingerprintCollision Include="Maps\CollisionPort.cs;Maps\CollisionHulls.cs;Havok\HavokRelArrays.cs;Havok\HavokCaches.cs;..\..\third_party\HKX2\**\*.cs;..\..\third_party\HKX2\HKX2.csproj"
                                Exclude="..\..\third_party\**\obj\**;..\..\third_party\**\bin\**" />
     <!-- The libraries the animation converter runs, built from source with the porter: SoulsFormats, and HKLib with its
