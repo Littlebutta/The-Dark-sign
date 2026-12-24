@@ -1803,8 +1803,14 @@ public static partial class ChrPort
         if (ChrFlow.Bulge(flver, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(rename(name), StringComparison.OrdinalIgnoreCase))?.Bytes) is > 0 and var bulged)
             notes.Add($"{bulged} meshes of flowing goo pushed out by DS3's height map");
         bool seeThroughWanted = flver.Materials.Any(m => ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var draw) && draw.Blended);
+        // DS3's moving cloth (ClothPort). If it can't be carried over the meshes are drawn as before, stiff.
+        byte[]? ds3Cloth = ds3Chrbnd.Files.FirstOrDefault(f => IsClothFile(f.Name) && f.Name.EndsWith(".hkx", StringComparison.OrdinalIgnoreCase))?.Bytes;
+        byte[]? ds3ClothLists = ds3Chrbnd.Files.FirstOrDefault(f => IsClothFile(f.Name) && f.Name.EndsWith(".clm2", StringComparison.OrdinalIgnoreCase))?.Bytes;
+        var (moving, clothMeshes, clothNote) = plan.Method == Method.Full && plan.Stage > Stage.Model ? ClothPort.Prepare(ds3Cloth, ds3ClothLists, flver) : default;
+        if (clothNote is not null)
+            notes.Add(clothNote);
         var made = ChrModel.Convert(flver, templateFlver, x, n, name => areas.GetValueOrDefault(name), glowing > 0 ? ChrGlow.Find(er) : null, rename,
-            ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null);
+            ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null, clothMeshes);
         if (ChrModel.GlowDark > 0)
             notes.Add($"{ChrModel.GlowDark} glow maps left dark: DS3 draws them at strength 0");
         if (ChrModel.GlowLive > 0)
@@ -1844,6 +1850,8 @@ public static partial class ChrPort
         templateFlverFile.Bytes = flver.Write();
         if (chrbnd.Files.RemoveAll(f => IsClothFile(f.Name)) is > 0 and var cloth)
             notes.Add($"the template's cloth left out ({cloth} files): it simulates the template's own meshes and bones");
+        if (moving is not null)
+            ClothPort.AddFiles(chrbnd, templateFlverFile, moving, ds3ClothLists!, flver);
         var texbnd = binders.Keys.Where(k => k.EndsWith(".texbnd.dcx", StringComparison.OrdinalIgnoreCase))
             .OrderBy(k => k.Contains("_h", StringComparison.OrdinalIgnoreCase) ? 0 : 1).FirstOrDefault();
         (int W, int H) templateLargest = (0, 0);
@@ -1903,7 +1911,6 @@ public static partial class ChrPort
 
         if (plan.Method == Method.Full && plan.Stage > Stage.Model)
         {
-            var ds3Cloth = ds3Chrbnd.Files.FirstOrDefault(f => IsClothFile(f.Name) && f.Name.EndsWith(".hkx", StringComparison.OrdinalIgnoreCase))?.Bytes;
             var animated = PortAnimations(ds3, x, binders, n, notes, t, plan.Stage, plan.Stage == Stage.All ? fx : null, plan, ds3Cloth);
             files.Animations = animated;
 
@@ -2013,7 +2020,7 @@ public static partial class ChrPort
             var root = (hkRootLevelContainer)AnimPort.ReadEr(skeletonFile.Bytes, compendium);
             var skeleton = AnimPort.Container(root).m_skeletons.First()!;
             var merge = MergeSkeleton(skeleton, ds3Skeleton);
-            // Armour DS3's cloth moves (the port has no cloth) rides on the bone that cloth followed (ClothBones).
+            // Armour DS3's cloth moves rides on the bone that cloth followed whenever the cloth is off (ClothBones).
             if (ds3Cloth is not null)
                 try
                 {
@@ -2714,8 +2721,8 @@ public static partial class ChrPort
     /// Shared fields that keep the template's value (normalised names; a trailing '*' is a prefix): the ones another
     /// step sets (health and souls by stage, attacks, variant offset, effects, name, body capsule, display masks, drops),
     /// ones that number something differently in the two games (the team, which <see cref="CopyDs3Team"/> takes from DS3 only where Elden Ring has it; LOD, knockback
-    /// and model-swap rows; DS3's resident SpEffect IDs), and ones tied to what the body still borrows from the
-    /// template (cloth). The movement type and the rates of the numbered and weak body parts are DS3's: both programs
+    /// and model-swap rows; DS3's resident SpEffect IDs). Whether other characters' cloth collides with the body and how
+    /// far off its own is worked out are DS3's, as the cloth is (<see cref="ClothPort"/>). The movement type and the rates of the numbered and weak body parts are DS3's: both programs
     /// switch on the same movement types (DS3 1.15.2 +0x409d70 and +0x9db592, Elden Ring 2.7.2 +0x2c1de0 and +0x46051c; Elden
     /// Ring only adds 13), and the hit shapes are DS3's with their part numbers (<see cref="ChrHitShapes"/>; both games'
     /// heads are part 31). DS3's 0 deactivate distance would mean 0 m in
@@ -2726,8 +2733,7 @@ public static partial class ChrPort
     [
         "behaviorvariationid", "aithinkid", "nameid", "hp", "mp", "getsoul", "stamina", "humanitylotid", "gameclearspeffectid",
         "animidoffset", "ghostmodelid", "defaultlodparamid", "knockbackparamid", "teamtype", "npctype", "drawtype",
-        "vowtype0", "hitheight", "hitradius", "useragdollcamhit", "disableclothrigidhit",
-        "clothupdateoffset", "deactivatedistance", "lockcamparamid", "resisttoxic", "toxicguardresist",
+        "vowtype0", "hitheight", "hitradius", "useragdollcamhit", "deactivatedistance", "lockcamparamid", "resisttoxic", "toxicguardresist",
         "speffectid*", "dbgbehavior*", "normalchange*", "modeldispmask*", "itemlotid*",
     ];
 

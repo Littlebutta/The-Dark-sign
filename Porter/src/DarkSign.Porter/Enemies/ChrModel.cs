@@ -25,8 +25,8 @@ public static class ChrModel
 
     public static List<ChrMaterial> Convert(FLVER2 flver, FLVER2 template, int ds3Chr, int newChr, Func<string, long>? textureArea = null,
         ChrGlow.Template? glow = null, Func<string, string>? rename = null, IReadOnlyDictionary<string, ChrBlend.Ds3Draw>? ds3Mtds = null,
-        ChrGlow.Template? seeThrough = null) =>
-        Convert(flver, template, ds3Chr, newChr, true, true, textureArea, true, glow, rename, ds3Mtds, seeThrough);
+        ChrGlow.Template? seeThrough = null, IReadOnlySet<int>? cloth = null) =>
+        Convert(flver, template, ds3Chr, newChr, true, true, textureArea, true, glow, rename, ds3Mtds, seeThrough, cloth);
 
     /// <summary>From the last Convert on this thread: DS3 materials drawn on the glowing material.</summary>
     [ThreadStatic] public static int Glowing;
@@ -44,11 +44,11 @@ public static class ChrModel
     /// <param name="textureArea">Pixels of a texture by its new name (0 when unknown); picks the layer a two-layer material shows.</param>
     public static List<ChrMaterial> Convert(FLVER2 flver, FLVER2 template, int ds3Chr, int newChr, bool plainMaterials, bool erNodes,
         Func<string, long>? textureArea = null, bool erColours = true, ChrGlow.Template? glow = null, Func<string, string>? rename = null,
-        IReadOnlyDictionary<string, ChrBlend.Ds3Draw>? ds3Mtds = null, ChrGlow.Template? seeThrough = null)
+        IReadOnlyDictionary<string, ChrBlend.Ds3Draw>? ds3Mtds = null, ChrGlow.Template? seeThrough = null, IReadOnlySet<int>? cloth = null)
     {
         string oldTag = $"c{ds3Chr:D4}", newTag = $"c{newChr:D4}";
         return Convert(flver, template, newTag, rename ?? (n => TextureName(n, oldTag, newTag)), $@"N:\GR\data\Model\chr\{newTag}\tex\",
-            plainMaterials, erNodes, textureArea, erColours, glow, ds3Mtds, seeThrough);
+            plainMaterials, erNodes, textureArea, erColours, glow, ds3Mtds, seeThrough, cloth);
     }
 
     /// <summary>
@@ -56,10 +56,13 @@ public static class ChrModel
     /// <paramref name="rename"/> gives a DS3 texture name its new name, and plain materials say their textures are
     /// in <paramref name="textureFolder"/>.
     /// </summary>
+    /// <param name="cloth">The meshes a cloth of the character moves (<see cref="ClothPort.MeshesOf"/>): drawn by the cloth twin of their shader.</param>
     public static List<ChrMaterial> Convert(FLVER2 flver, FLVER2 template, string newTag, Func<string, string> rename, string textureFolder,
         bool plainMaterials, bool erNodes, Func<string, long>? textureArea = null, bool erColours = true, ChrGlow.Template? glow = null,
-        IReadOnlyDictionary<string, ChrBlend.Ds3Draw>? ds3Mtds = null, ChrGlow.Template? seeThrough = null)
+        IReadOnlyDictionary<string, ChrBlend.Ds3Draw>? ds3Mtds = null, ChrGlow.Template? seeThrough = null, IReadOnlySet<int>? cloth = null)
     {
+        // A material belongs to cloth meshes or to others, in every DS3 file (its MTD says _Cloth).
+        var clothMaterials = (cloth ?? new HashSet<int>()).Select(mesh => flver.Meshes[mesh].MaterialIndex).ToHashSet();
         GlowDark = GlowLive = 0;
         if (!ChrPort.HasBody(template) || flver.Materials.Count == 0)
             throw new InvalidDataException("the template or the DS3 model has nothing to draw");
@@ -83,7 +86,7 @@ public static class ChrModel
 
         var materials = new List<ChrMaterial>();
         int secondLayers = 0;
-        var plain = new Dictionary<(string?, string?, string?, bool, string?, System.Numerics.Vector2, (int, bool), (int, int), Ds3Glow.Look, ChrFlow.Look?, ChrFur.Look?, ChrGhost.Look?, ChrCrystal.Look?, ChrMail.Look?, ChrVeil.Look?), string>();
+        var plain = new Dictionary<(string?, string?, string?, bool, string?, System.Numerics.Vector2, (int, bool), (int, int), Ds3Glow.Look, ChrFlow.Look?, ChrFur.Look?, ChrGhost.Look?, ChrCrystal.Look?, ChrMail.Look?, ChrVeil.Look?, bool), string>();
         HashSet<int> furry = [], crystals = [];
         var glowGx = new Dictionary<string, int>();
         var ghosts = new Dictionary<int, ChrGhost.Look>();
@@ -129,8 +132,9 @@ public static class ChrModel
             var uvScale = albedoSlot?.TilingScale is { X: > 0, Y: > 0 } tiling ? tiling : System.Numerics.Vector2.One;
             // How DS3 draws it, from its own MTD (ChrBlend): see-through, cut out, or solid.
             ChrBlend.Ds3Draw? draw = ds3Mtds is not null && ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var d) ? d : null;
-            // DS3's crawling embers, drawn by a copy of the mesh once this one is done (ChrEmber).
-            if (plainMaterials && ChrEmber.Of(m, ds3GxLists, rename, name => textureArea is null || textureArea(name) > 0) is { } ember)
+            // DS3's crawling embers, drawn by a copy of the mesh once this one is done (ChrEmber). Not on cloth: nothing
+            // moves the copy with it, so its embers would hang in the air where the cape rests.
+            if (plainMaterials && !clothMaterials.Contains(i) && ChrEmber.Of(m, ds3GxLists, rename, name => textureArea is null || textureArea(name) > 0) is { } ember)
                 embers.Add(i, ember);
             // DS3's ghosts, on Elden Ring's ghost material (ChrGhost): neither their glow map nor their colour matters.
             var ghost = !plainMaterials ? null : ChrGhost.Of(m, ds3GxLists, draw, DrawsSecondLayer(flver, i), rename, name => textureArea is null || textureArea(name) > 0);
@@ -186,12 +190,12 @@ public static class ChrModel
             if (plainMaterials)
             {
                 // Meshes with the same textures share one material file.
-                var key = (albedo, normal, specular, alphaTest, emissive is null ? null : $"{lamp!.Matbin} {emissive}", uvScale, (blendMode, noDepth), (alphaRef, alphaSpread), shine, flow, coat, ghost, crystal, mail, veil);
+                var key = (albedo, normal, specular, alphaTest, emissive is null ? null : $"{lamp!.Matbin} {emissive}", uvScale, (blendMode, noDepth), (alphaRef, alphaSpread), shine, flow, coat, ghost, crystal, mail, veil, clothMaterials.Contains(i));
                 if (!plain.TryGetValue(key, out var name))
                 {
                     plain[key] = name = $"C[{newTag}]_ds3_{plain.Count}";
                     materials.Add(new ChrMaterial(emissive is not null ? lamp!.Matbin : blend ? seeThrough!.Matbin : coat is not null ? ChrFur.Matbin : ghost is not null ? ChrGhost.Matbin : crystal is not null ? ChrCrystal.Matbin : mail is not null ? ChrMail.Matbin : veil is not null ? ChrVeil.Matbin(veil) : ChrMaterial.PlainSource, name, albedo, normal, metallic)
-                        { Plain = true, AlphaTest = alphaTest, Reflectance = specular, TextureFolder = textureFolder, Emissive = emissive, UvScale = uvScale, BlendMode = blendMode, NoDepth = noDepth, AlphaRef = alphaRef, AlphaSpread = alphaSpread, Glow = shine, Flow = flow, Fur = coat, Ghost = ghost, Crystal = crystal, Mail = mail, Veil = veil });
+                        { Plain = true, Cloth = clothMaterials.Contains(i), AlphaTest = alphaTest, Reflectance = specular, TextureFolder = textureFolder, Emissive = emissive, UvScale = uvScale, BlendMode = blendMode, NoDepth = noDepth, AlphaRef = alphaRef, AlphaSpread = alphaSpread, Glow = shine, Flow = flow, Fur = coat, Ghost = ghost, Crystal = crystal, Mail = mail, Veil = veil });
                 }
                 m.MTD = $@"N:\GR\data\Material\mtd\Chr\matxml\{name}.matxml";
                 if (blend)
@@ -323,6 +327,7 @@ public static class ChrModel
         var burning = embers.Values.Distinct().Select((look, number) => (look, Name: $"C[{newTag}]_ds3_ember{number}")).ToDictionary(e => e.look, e => e.Name);
         materials.AddRange(burning.Select(e => new ChrMaterial(ChrEmber.Matbin, e.Value, null, null, null) { Plain = true, TextureFolder = textureFolder, Ember = e.Key }));
         Embers = ChrEmber.Shells(flver, embers.ToDictionary(e => e.Key, e => burning[e.Value]));
+        ClothPort.ThreeBuffers(flver, cloth ?? new HashSet<int>());
         Furry = furry.Count;
         Ghosts = ghosts.Count;
         Crystals = crystals.Count;
@@ -356,7 +361,8 @@ public static class ChrModel
     /// <para>How common: 107 of the 162 ported characters had such meshes (467 of 1,871), mostly as the hollow's pair
     /// (position, normal, tangent / bitangent, skin, colour, UV); ported armour too; no map piece or object in the
     /// samples. Elden Ring's own characters keep a mesh in one buffer or in three (the third holds a second position,
-    /// normal and tangent), never in two (60 vanilla characters read).</para>
+    /// normal and tangent), never in two (60 vanilla characters read). Those three are a mesh a cloth moves, and so are
+    /// DS3's two: <see cref="ClothPort.ThreeBuffers"/> splits the ones a cloth draws again.</para>
     /// <para>The members of a mesh's buffers are joined in buffer order into one layout (shared by every mesh with the
     /// same pair), and the mesh names one buffer with it. SoulsFormats keeps a mesh's vertices once whatever the
     /// buffers, so the vertex data itself does not change. Returns how many meshes were joined.</para>
@@ -725,6 +731,8 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
     public ChrEmber.Look? Ember { get; init; }
     /// <summary>A person's hair, eyebrows or beard: the material is Elden Ring's for them (<see cref="ChrHair"/>), and the maps are in their final form.</summary>
     public ChrHair.Look? Hair { get; init; }
+    /// <summary>A cloth moves the meshes drawn with it: the material is the cloth twin of its shader (<see cref="ClothPort.ClothShader"/>).</summary>
+    public bool Cloth { get; init; }
     /// <summary>The character it was made for: the name between the brackets of <see cref="NewMatbin"/> (c7128).</summary>
     public string Character => NewMatbin.IndexOf('[') is >= 0 and var from && NewMatbin.IndexOf(']') is var to && to > from ? NewMatbin[(from + 1)..to] : NewMatbin;
 
@@ -739,6 +747,8 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
             : Ember is not null ? ChrEmber.Apply(matbin, this, Ember)
             : Hair is not null ? ChrHair.Apply(matbin, this, Hair)
             : Fill(matbin);
+        if (Cloth)
+            ClothPort.ClothShader(matbin);
         matbin.SourcePath = matbin.SourcePath.Replace(ModelPort.MatbinName(matbin.SourcePath), NewMatbin, StringComparison.OrdinalIgnoreCase);
         return swapped;
     }

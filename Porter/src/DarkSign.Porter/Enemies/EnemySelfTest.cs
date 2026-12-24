@@ -1334,6 +1334,7 @@ public static class EnemySelfTest
         ChrMailSelfTest.Run(Check);
         ChrVeilSelfTest.Run(Check);
         ChrEmberSelfTest.Run(Check);
+        ClothSelfTest.Run(Check);
         Maps.PeopleFacesSelfTest.Run(Check);
         ChrGraphTrimSelfTest.Run(Check);
         EventChains.SelfTest(Check);
