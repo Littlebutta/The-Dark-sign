@@ -1457,8 +1457,8 @@ public static class EnemySelfTest
         check("floor effects: each floor shows DS3's effect for DS3's number where Elden Ring has it, the nearest one there for one it lacks, and Elden Ring's own columns stay (" + line + ")",
             Ported(2, 1) == 102001 && Ported(2, 31) == 102031 && Ported(2, 21) == 0 && Ported(3, 1) == 103001 && Ported(3, 31) == 103021 && Ported(4, 1) == 102001
             && Cell(2, 1) == 101001 && Cell(2, 21) == 102021 && Cell(3, 31) == 0);
-        check("floor effects: the floors of our own (no fall damage) have rows, for the player's steps too; Elden Ring's scarlet swamp keeps its look, and DS3's 146 is not it",
-            er.Rows.Count == 8 && Cell(70, 1) == 103001 && Ported(70, 1) == 103001 && Cell(71, 1) == 123001 && Ported(46, 1) == 146001 && Ported(47, 1) == 147001 && Ported(36, 1) == 123001);
+        check("floor effects: the floors of our own (no fall damage, the harmless swamp) have rows, for the player's steps too, with what Elden Ring's floor shows where DS3's effect is not in it; Elden Ring's scarlet swamp keeps its look, and DS3's 146 is not it",
+            er.Rows.Count == 6 + Maps.HitMaterials.Floors.Length && Cell(80, 1) == 123001 && Ported(80, 1) == 123001 && Cell(70, 21) == 102021 && Cell(70, 1) == 103001 && Ported(70, 1) == 103001 && Cell(71, 1) == 123001 && Ported(46, 1) == 146001 && Ported(47, 1) == 147001 && Ported(36, 1) == 123001);
     }
 
     /// <summary>DS3's PhantomParam rows in Elden Ring's fields, and the rows characters are put on (<see cref="ChrPhantoms"/>).</summary>

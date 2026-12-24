@@ -182,6 +182,7 @@ public static class MapPorter
         _viewWorld.Clear();
         _viewPieces.Clear();
         MapRoomBackdrops.Clear();
+        MapSkyLayers.Clear();
         _templates.Clear();
         _converted.Clear();
         _objects = null;
@@ -287,6 +288,9 @@ public static class MapPorter
         }
         if (!_viewWorld.IsEmpty)
             Step(report, "view lists", () => WriteViewLists(ctx, ds3));
+        // The skies' own see-through layers, beside their sky once its part is final.
+        if (ported.Count > 0)
+            Step(report, "sky layers", () => PlaceSkyLayers(ctx, ported.Select(p => p.Slot.Er)));
         // The objects' materials and textures: shared by every map, so they are added once, to every area's binder.
         if (_objects is not null && ported.Count > 0)
         {
@@ -387,6 +391,7 @@ public static class MapPorter
                 var regulation = ActionButtons.LoadRegulation(ctx);
                 var spEffect = regulation.Get("SpEffectParam") ?? throw new InvalidDataException("Elden Ring has no SpEffectParam");
                 var line = HitMaterials.AddRows(regulation.Get("HitMtrlParam") ?? throw new InvalidDataException("Elden Ring has no HitMtrlParam"), spEffect);
+                line += "; " + HitMaterials.AddSounds(regulation.GetPlain);
                 // What steps, landings and blows throw up from each floor, for DS3's characters (Enemies/FootEffects).
                 line += "; " + (regulation.Get("FootSfxParam") is { } footEffects && ctx.LoadParams(PorterGame.DarkSouls3).Get("FootSfxParam") is { } ds3FootEffects
                     ? DarkSign.Porter.Enemies.FootEffects.AddColumns(footEffects, ds3FootEffects) : "FAIL floor effects: a game has no FootSfxParam; DS3's characters raise no dust");
@@ -775,7 +780,9 @@ public static class MapPorter
             if (materials.Count > 0)
                 DarkSign.Porter.Enemies.ChrMaterial.Write(ctx, er, materials);
             var (goods, spell, ring) = PeopleSupplies(ctx, regulation, lines);
-            lines.Add(armour.WriteParams(regulation, PeopleWeapons(ctx, regulation, lines), goods, spell, ring));
+            var (man, woman, voices) = PeopleVoices.Apply(ctx, er, ds3, regulation);
+            lines.Add(voices);
+            lines.Add(armour.WriteParams(regulation, PeopleWeapons(ctx, regulation, lines), goods, spell, ring, (man, woman)));
             regulation.Save(ctx.ModPath("regulation.bin"));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -1213,6 +1220,26 @@ public static class MapPorter
                 missingModels.Add(mapPieces[i].Name);
                 report.AppendLine($"  model {mapPieces[i].Name}: left out ({failure})");
             }
+        try
+        {
+            // The skies' see-through layers (MapSkyLayers): numbered here, placed when the layouts are final.
+            if (main.Er != erId && main.Er != default)
+                foreach (var (sky, number) in MapSkyLayers.Number(erId, MapSkyLayers.Of(main.Er).Keys))
+                {
+                    var bnd = BND4.Read(DCX.Decompress(File.ReadAllBytes(ctx.ModPath(ModParts(ErMapBndPath(main.Er, MapSkyLayers.Of(main.Er)[sky])))), out var c));
+                    foreach (var f in bnd.Files)
+                        f.Name = f.Name.Replace(main.Er.ToString(), erId.ToString(), StringComparison.OrdinalIgnoreCase);
+                    File.WriteAllBytes(ctx.ModPath(ModParts(ErMapBndPath(erId, number))), DcxPack.Compress(bnd.Write(), c));
+                }
+            else
+                foreach (var (sky, number) in MapSkyLayers.Number(erId, models.SkyLayers.Keys))
+                    File.WriteAllBytes(ctx.ModPath(ModParts(ErMapBndPath(erId, number))), DcxPack.Compress(models.SkyLayerBinder(sky, number, hostBnd, erId, binderMap).Write(), bndCompression));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            report.AppendLine($"  sky layers: FAILED to write ({ex.Message}); the skies stand without them");
+            MapSkyLayers.Number(erId, []);
+        }
         foreach (var note in models.Notes.Distinct().Take(20))
             report.AppendLine($"  note: {note}");
         if (models.EmptyFlvers > 0)
@@ -1290,10 +1317,7 @@ public static class MapPorter
             try
             {
                 report.AppendLine("  " + MapDrawParams.PointBySize(layout.Msb, model =>
-                    models.ModelMeshes.TryGetValue(ModelNumber(model), out var meshes) && meshes.Any(m => m.Vertices > 0)
-                        ? Vector3.Distance(meshes.Where(m => m.Vertices > 0).Select(m => m.Min).Aggregate(Vector3.Min),
-                            meshes.Where(m => m.Vertices > 0).Select(m => m.Max).Aggregate(Vector3.Max)) / 2
-                        : null,
+                    models.ModelMeshes.TryGetValue(ModelNumber(model), out var meshes) ? MapModelPort.RadiusOf(meshes) : null,
                     (model, radius) => models.ModelMeshes.TryGetValue(ModelNumber(model), out var meshes) && MapSkyDraw.IsDome(meshes, radius)));
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -1838,6 +1862,26 @@ public static class MapPorter
         File.WriteAllLines(path, rows.DistinctBy(r => (r.Er, r.Piece)).OrderBy(r => r.Er.ToString(), StringComparer.Ordinal).ThenBy(r => r.Piece, StringComparer.Ordinal)
             .Select(r => $"{r.Er}\t{r.Piece}\t{r.Why}").Prepend("Elden Ring map\tpiece\twhy"));
         return $"far and low pieces earlier builds left out, now shown where DS3 shows them: {string.Join(", ", rows.GroupBy(r => r.Why.Split(" of ")[0]).Select(g => $"{g.Count()} {g.Key}"))} ({path})";
+    }
+
+    /// <summary>The "sky layers" step: the see-through layers' models placed over their skies in every ported layout (<see cref="MapSkyLayers"/>).</summary>
+    private static string PlaceSkyLayers(PorterContext ctx, IEnumerable<MapId> maps)
+    {
+        var lines = new List<string>();
+        int count = 0;
+        foreach (var er in maps.Where(er => MapSkyLayers.Of(er).Count > 0))
+        {
+            var path = ctx.ModPath(ModParts(MsbPath(er)));
+            if (!File.Exists(path))
+                continue;
+            var msb = MSBE.Read(DCX.Decompress(File.ReadAllBytes(path), out var compression));
+            var placed = MapSkyLayers.Place(msb, er);
+            File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
+            count += placed.Count;
+            lines.Add($"  {er}: {string.Join("; ", placed)}");
+        }
+        return $"sky layers: {count} models of clouds, moons and far fog drawn over the sky they belong to (Elden Ring draws a two-layer sky over them inside one model)"
+               + (lines.Count > 0 ? Environment.NewLine + string.Join(Environment.NewLine, lines) : "");
     }
 
     private static EnemyContext Enemies(PorterContext ctx, GameArchives ds3, GameArchives er, Options options, StringBuilder report)

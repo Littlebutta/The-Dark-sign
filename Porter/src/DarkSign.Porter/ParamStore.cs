@@ -153,6 +153,33 @@ public sealed class ParamStore
         return param;
     }
 
+    /// <summary>
+    /// The named param with each row as one run of bytes, for copying whole rows of a param Paramdex has no def for (the
+    /// WwiseValueToStrParam tables), or null if the game has none. <see cref="Save"/> writes it back like any other. A param
+    /// already loaded comes as it was loaded.
+    /// </summary>
+    public PARAM? GetPlain(string name)
+    {
+        if (_params.TryGetValue(name, out var cached))
+            return cached;
+        if (!_files.TryGetValue(name, out var file))
+            return null;
+        var param = PARAM.Read(file.Bytes);
+        if (param.DetectedSize is <= 0 or > int.MaxValue)
+            throw new InvalidDataException($"{_game.ShortName} {name}: the size of its rows can't be told ({param.Rows.Count} rows).");
+        param.ApplyParamdef(PlainDef(param));
+        _params[name] = param;
+        return param;
+    }
+
+    /// <summary>A def of one field that covers the whole row.</summary>
+    internal static PARAMDEF PlainDef(PARAM param)
+    {
+        var def = new PARAMDEF { ParamType = param.ParamType, DataVersion = param.ParamdefDataVersion, Unicode = true, Fields = [] };
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.dummy8, "row") { ArrayLength = (int)param.DetectedSize });
+        return def;
+    }
+
     /// <summary>The def has the param's type and row size, and differs only in its data version number.</summary>
     public static bool FitsButForVersion(PARAM param, PARAMDEF def) =>
         param.ParamType == def.ParamType && param.ParamdefDataVersion != def.DataVersion

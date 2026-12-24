@@ -475,7 +475,7 @@ public static class SoundPort
 
     // The wanted DS3 samples by name, each with the FSB it is in (file name without extension). The first of a name
     // is the one the name rule takes: loose files in the game's sound folder come before archived ones.
-    private static Dictionary<string, List<(string Fsb, Fsb5.Sample Sample)>> Ds3Samples(PorterContext ctx, GameArchives ds3, HashSet<string> names)
+    internal static Dictionary<string, List<(string Fsb, Fsb5.Sample Sample)>> Ds3Samples(PorterContext ctx, GameArchives ds3, HashSet<string> names)
     {
         var samples = new Dictionary<string, List<(string Fsb, Fsb5.Sample Sample)>>();
         int encryptedFiles = 0, encryptedSamples = 0;

@@ -549,9 +549,10 @@ public sealed class PeopleArmour
     /// without it the people keep their stand-in's weapons. <paramref name="goods"/> and <paramref name="spell"/> map
     /// DS3's goods and spells the same way (<see cref="Supply"/>); without them the stand-in's items and spells stay.
     /// <paramref name="ring"/> maps DS3's rings. The levels are always DS3's (<see cref="Level"/>).
+    /// <paramref name="voices"/> are the voiceTypes of DS3's men and women (<see cref="PeopleVoices"/>).
     /// </summary>
     public string WriteParams(ParamStore regulation, Func<int, int?>? weapon = null, Func<int, int?>? goods = null, Func<int, int?>? spell = null,
-        Func<int, int?>? ring = null)
+        Func<int, int?>? ring = null, (byte Man, byte Woman)? voices = null)
     {
         var protector = regulation.Get("EquipParamProtector") ?? throw new InvalidDataException("no EquipParamProtector");
         var charaInit = regulation.Get("CharaInitParam") ?? throw new InvalidDataException("no CharaInitParam");
@@ -585,6 +586,8 @@ public sealed class PeopleArmour
                 SetCell(row, Slots[i].ErField, look.Pieces[i] is { } p && _converted.Contains(p.Ds3Protector) ? ProtectorBase + p.Ds3Protector : -1);
             if (look.Sex >= 0)
                 SetCell(row, "npcPlayerSex", look.Sex);
+            if (voices is { } voice)
+                SetCell(row, "voiceType", Cell(row, "npcPlayerSex") == 0 ? voice.Woman : voice.Man);
             if (Faces?.FaceOf(look.Ds3CharaInit) is { } face)
             {
                 SetCell(row, "npcPlayerFaceGenId", face);
