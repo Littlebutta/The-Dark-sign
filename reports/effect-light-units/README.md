@@ -25,7 +25,7 @@ Reader: `lamps.py` (RenderDoc Python API, MIT, Baldur Karlsson). Effect files re
 
 ## Answers to the questions of 13:02Z that need no game
 
-**B.** `f839010-f612311-lights.json`: every field of the point light, 839010 and 612311 from DS3's files, 900839010 from the port (build b1224, the one the E shots
+**B.** `effect-lights.json`: every field of the point light, 839010 and 612311 from DS3's files, 900839010 from the port (build b1224, the one the E shots
 were made with). The candle's light differs from DS3's file only in these fields:
 
 | field | DS3 | port |
@@ -66,3 +66,14 @@ running build wrote at 05:48 (`map-sfx.tsv`) doesn't name them either. To be che
 
 `3501951/`: DS3's and the port's pictures at the four headings. The port's are from 12-23 12:46, a test build with the fog of PR 517, which was taken back since; there is
 none from a newer build yet.
+
+## All of DS3's object effect rows, and the wall torch (13:10Z)
+
+- `ds3-model-sfx-rows.tsv` now has all 129 rows with all ten places. `ds3-model-sfx-effects.tsv` turns it round: each of the 64 effects named, the DS3 effect files that hold it,
+  whether the port has it (build b1224), and the rows that name it.
+- **The wall torch, row 352000000 "Cathedral Church _ Indoor Torches": one effect, f800022** (200). Its light: 1 0.6275 0.3529, alpha rising to 0.03922 (10/255) over 5 s, specular alpha
+  0.11765 (30/255), reach 5 m, sharpness 1, float 7 0.6, flicker 0.875. By the rule that is colour^2 x 1 and x 3 for the specular, times the flicker. The DS3 frame has it: lamps 6, 8, 9,
+  11 and 13, reach 5, colour^2 x 0.88 to 0.98, specular exactly x 3. The port has this effect.
+- **f899999 exists in none of DS3's effect files** (common and the 14 maps I listed), and **f34 only in the Dreg Heap's**. So rows 1240001 and 1240002 can light nothing in the
+  Cathedral, and there is no light of f899999 to print; f34 has no light at all. 13 of the 64 effects named have no file.
+- In DS3's files but not in the port: 800062, 831020, 838040, 850000.
