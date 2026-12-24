@@ -26,9 +26,9 @@ static class P
         if (a[0] == "envspot") { EnvSpot(a[1], a[2], new Vector3(float.Parse(a[3], Inv), float.Parse(a[4], Inv), float.Parse(a[5], Inv)), a.Length > 6 ? a[6] : "00", a.Length > 7 ? a[7] : null); return 0; }
         if (a[0] == "blackcubes") { BlackCubes(a[1], a[2]); return 0; }
         if (a[0] == "volfix") { foreach (var f in a.Skip(3)) VolFix(f, Path.Combine(a[2], Path.GetFileName(f)), a[1]); return 0; }
-        if (a[0] == "nosfx") { // nosfx <msb.dcx> <out>: the layout without its SFX regions (placed effects)
+        if (a[0] == "nosfx") { // nosfx <msb.dcx> <out> [effect id]: the layout without its SFX regions (placed effects), or without that effect's
             var raw = File.ReadAllBytes(a[1]); var (inner, comp) = GameArchives.SplitCompression(raw);
-            var m = MSBE.Read(inner); int n = m.Regions.SFX.Count; m.Regions.SFX.Clear(); var w = m.Write();
+            var m = MSBE.Read(inner); int n = a.Length > 3 ? m.Regions.SFX.RemoveAll(x => x.EffectID == int.Parse(a[3])) : m.Regions.SFX.Count; if (a.Length <= 3) m.Regions.SFX.Clear(); var w = m.Write();
             File.WriteAllBytes(a[2], comp is null ? w : DcxPack.Compress(w, comp)); Console.WriteLine($"{Path.GetFileName(a[1])}: {n} SFX regions removed, {raw.Length} -> {new FileInfo(a[2]).Length} bytes"); return 0; }
         if (a[0] == "sfxnear") { // sfxnear <msb.dcx> x y z r: SFX regions near a point
             var m = MSBE.Read(File.ReadAllBytes(a[1])); var at = new Vector3(float.Parse(a[2], Inv), float.Parse(a[3], Inv), float.Parse(a[4], Inv)); float r = float.Parse(a[5], Inv);
@@ -40,6 +40,27 @@ static class P
                     foreach (var t in TPF.Read(fb).Textures) if (t.Name.Contains("GIIV") && t.Name.EndsWith("_W") && MapLightDiag.DecodeVolume(t.Bytes) is { } v)
                         line.Add($"{t.Name[t.Name.IndexOf("GIIV")..]} a0 {v.Px.Count(c => c.a == 0)} a1 {v.Px.Count(c => c.a == 1)} of {v.Px.Length}"); }
                 Console.WriteLine($"{Path.GetFileName(f)}: " + string.Join("; ", line)); } return 0; }
+        if (a[0] == "tpfinfo") { // tpfinfo <ffxbnd(.dcx)> <name part>...: format and mean texel of the matching effect textures (first is the binder)
+            var b = BND4.Read(DCX.Is(File.ReadAllBytes(a[1])) ? DCX.Decompress(File.ReadAllBytes(a[1])) : File.ReadAllBytes(a[1]));
+            foreach (var f in b.Files.Where(f => a.Skip(2).Any(x => f.Name.Contains(x, StringComparison.OrdinalIgnoreCase)))) {
+                var fb = DCX.Is(f.Bytes) ? DCX.Decompress(f.Bytes) : f.Bytes; if (!TPF.Is(fb)) continue; var t0 = TPF.Read(fb);
+                foreach (var t in t0.Textures) { var (off, dxgi) = MapEnvironment.Layout(t.Bytes); string four = System.Text.Encoding.ASCII.GetString(t.Bytes, 84, 4);
+                    Console.WriteLine($"{t.Name}: tpf format {t.Format} flags {t.Flags1} platform {t0.Platform} enc {t0.Encoding} | dds {BitConverter.ToInt32(t.Bytes, 16)}x{BitConverter.ToInt32(t.Bytes, 12)} mips {BitConverter.ToInt32(t.Bytes, 28)} fourcc {four} dxgi {dxgi} bytes {t.Bytes.Length}"); } } return 0; }
+        if (a[0] == "tpfpng") { // tpfpng <ffxbnd(.dcx)> <texture name> <out prefix>: decoded (BC7/BC1) as <prefix>-rgb.png and -a.png, with means
+            var raw = File.ReadAllBytes(a[1]); var b = BND4.Read(DCX.Is(raw) ? DCX.Decompress(raw) : raw);
+            foreach (var f in b.Files) { var fb = DCX.Is(f.Bytes) ? DCX.Decompress(f.Bytes) : f.Bytes; if (!TPF.Is(fb)) continue;
+                foreach (var t in TPF.Read(fb).Textures.Where(t => t.Name.Equals(a[2], StringComparison.OrdinalIgnoreCase))) {
+                    File.WriteAllBytes(a[3] + ".dds", t.Bytes); var (off, dxgi) = MapEnvironment.Layout(t.Bytes); int w = BitConverter.ToInt32(t.Bytes, 16), h = BitConverter.ToInt32(t.Bytes, 12);
+                    var fmt = dxgi is 98 or 99 ? BCnEncoder.Shared.CompressionFormat.Bc7 : BCnEncoder.Shared.CompressionFormat.Bc1WithAlpha; int size = ((w + 3) / 4) * ((h + 3) / 4) * (dxgi is 98 or 99 ? 16 : 8);
+                    if (off < 0) off = 128; var px = new BCnEncoder.Decoder.BcDecoder().DecodeRaw(t.Bytes.AsSpan(off, size).ToArray(), w, h, fmt);
+                    var rgb = new byte[w * h * 3]; var al = new byte[w * h]; for (int i = 0; i < px.Length; i++) { rgb[i * 3] = px[i].r; rgb[i * 3 + 1] = px[i].g; rgb[i * 3 + 2] = px[i].b; al[i] = px[i].a; }
+                    File.WriteAllBytes(a[3] + "-rgb.ppm", System.Text.Encoding.ASCII.GetBytes($"P6 {w} {h} 255\n").Concat(rgb).ToArray()); File.WriteAllBytes(a[3] + "-a.pgm", System.Text.Encoding.ASCII.GetBytes($"P5 {w} {h} 255\n").Concat(al).ToArray());
+                    double L(double v) => Math.Pow(v / 255.0, 2.2); Console.WriteLine($"{t.Name} {w}x{h} dxgi {dxgi}: mean rgb {px.Average(p => (p.r + p.g + p.b) / 3.0) / 255:0.000} alpha {px.Average(p => (double)p.a) / 255:0.000}; as rgb*a: read as stored {px.Average(p => (p.r + p.g + p.b) / 765.0 * p.a / 255.0):0.0000}, rgb from sRGB {px.Average(p => (L(p.r) + L(p.g) + L(p.b)) / 3 * p.a / 255.0):0.0000}; max a {px.Max(p => p.a)} max rgb {px.Max(p => p.r)}"); } } return 0; }
+        if (a[0] == "tpfformats") { // tpfformats <ffxbnd(.dcx)>: how many effect textures per format
+            var raw = File.ReadAllBytes(a[1]); var b = BND4.Read(DCX.Is(raw) ? DCX.Decompress(raw) : raw); var h = new Dictionary<string, int>();
+            foreach (var f in b.Files) { var fb = DCX.Is(f.Bytes) ? DCX.Decompress(f.Bytes) : f.Bytes; if (!TPF.Is(fb)) continue;
+                foreach (var t in TPF.Read(fb).Textures) { var (off, dxgi) = MapEnvironment.Layout(t.Bytes); var sfx = System.Text.RegularExpressions.Regex.Match(t.Name, "_[a-z]+$").Value; var k = $"{(t.Name.StartsWith("s900") || t.Name.StartsWith("s90") && t.Name.Length >= 7 ? "s90xxxx" : "other  ")} {sfx,-4} fmt {t.Format} {System.Text.Encoding.ASCII.GetString(t.Bytes, 84, 4)} dxgi {dxgi}"; h[k] = h.GetValueOrDefault(k) + 1; } }
+            foreach (var kv in h.OrderByDescending(x => x.Value)) Console.WriteLine($"{kv.Value,6}  {kv.Key}"); return 0; }
         Console.WriteLine("modes: probes, envspot, blackcubes"); return 1;
     }
 
@@ -158,6 +179,11 @@ static class P
             foreach (var t in tpf.Textures)
             {
                 int at = t.Name.IndexOf("GIIV", StringComparison.OrdinalIgnoreCase);
+                if (at >= 0 && mode == "zeroall") {   // every volume, W X Y Z, the host's too: no size, no light
+                    var (zo, zd) = MapEnvironment.Layout(t.Bytes); if (zo < 0 || zd is not (98 or 99)) { notes.Add($"{t.Name}: not BC7, kept"); continue; }
+                    var zp = new byte[64]; for (int i = 0; i < 16; i++) zp[i * 4] = zp[i * 4 + 1] = zp[i * 4 + 2] = 128;
+                    var zb = LightVolumeMath.EncodeBc7Volume(zp, 4, 4, 1); for (int i = zo; i + 16 <= t.Bytes.Length; i += 16) zb.CopyTo(t.Bytes, i);
+                    changed = true; notes.Add(t.Name[at..]); continue; }
                 if (at < 0 || !t.Name.EndsWith("_W", StringComparison.OrdinalIgnoreCase)) continue;
                 bool host = t.Name.Substring(at, 8).Equals("GIIV0000", StringComparison.OrdinalIgnoreCase);
                 if (host != (mode == "zerohost")) continue;
@@ -172,7 +198,8 @@ static class P
                     changed = true; notes.Add($"{t.Name}: alpha 0");
                     continue;
                 }
-                int floorAlpha = int.Parse(mode.Substring(5));
+                byte[] tint = mode.StartsWith("colour") ? mode.Substring(6).Split('-').Select(byte.Parse).ToArray() : null;   // colour170-170-255: W's colour replaced, alpha kept
+                int floorAlpha = tint is null ? int.Parse(mode.Substring(5)) : 0;
                 var key = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(t.Bytes));
                 if (!_fixCache.TryGetValue(key, out var fixedBytes))
                 {
@@ -185,13 +212,16 @@ static class P
                     {
                         var c = vol.Px[i];
                         rgba[i * 4] = c.r; rgba[i * 4 + 1] = c.g; rgba[i * 4 + 2] = c.b; rgba[i * 4 + 3] = c.a;
-                        if (c.a == 0) { rgba[i * 4 + 3] = (byte)floorAlpha; zeros++; }
+                        if (tint is not null) { rgba[i * 4] = tint[0]; rgba[i * 4 + 1] = tint[1]; rgba[i * 4 + 2] = tint[2]; zeros++; }
+                        else if (c.a == 0) { rgba[i * 4 + 3] = (byte)floorAlpha; zeros++; }
                     }
                     if (zeros == 0) { _fixCache[key] = null; notes.Add($"{t.Name}: no alpha-0 texels"); continue; }
                     var bc7 = LightVolumeMath.EncodeBc7Volume(rgba, vol.W, vol.H, vol.D);
                     fixedBytes = MapBakedLight.VolumeDds(t.Bytes, vol.W, vol.H, vol.D, bc7);
                     var check = MapLightDiag.DecodeVolume(fixedBytes)!.Value;
                     int still = check.Px.Count(c => c.a == 0);
+                    if (tint is not null) { double da = 0, dc = 0; for (int i = 0; i < check.Px.Length; i++) { da = Math.Max(da, Math.Abs(check.Px[i].a - vol.Px[i].a)); dc = Math.Max(dc, Math.Max(Math.Abs(check.Px[i].r - tint[0]), Math.Abs(check.Px[i].b - tint[2]))); }
+                        _fixCache[key] = fixedBytes; notes.Add($"{t.Name[at..]} {vol.W}x{vol.H}x{vol.D}: recoloured, largest alpha error {da}, largest colour error {dc}"); t.Bytes = fixedBytes; changed = true; continue; }
                     _fixCache[key] = fixedBytes;
                     notes.Add($"{t.Name} {vol.W}x{vol.H}x{vol.D}: {zeros} of {vol.Px.Length} texels alpha 0 -> {floorAlpha}; after encoding {still} still 0");
                 }
