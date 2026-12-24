@@ -14,6 +14,9 @@ namespace DarkSign.Porter.Maps;
 /// <item>DS3: every texture of the area's light binder (map/mXX/gi_env_mXX.tpfbhd) that isn't a lightmap, with its format,
 /// levels and light, beside the map's environment points and boxes and the draw params' "Env Map" rows.</item>
 /// <item>Elden Ring (Stormveil and the slots' hosts): each point's cube beside the light volume of the same number.</item>
+/// <item>Elden Ring's volume info (ivinfo, one 28-byte entry per point and time): whether it holds the light of the volume at
+/// the point, which its shader's reference brightness for the cube (g_ivShLuminance0) would be. Elden Ring multiplies a cube by
+/// the volume's light at the spot over that reference, or by nothing when the reference's fourth number is 0.</item>
 /// <item>Both: each cube against the light the same game baked at the same place (DS3's probes, Elden Ring's volume):
 /// the ratio of the two (so a DS3 cube can be written in Elden Ring's units without reading either shader's scale),
 /// whether they lean the same way (which axes and turn a cube uses), and how each level is blurred.</item>
@@ -99,7 +102,9 @@ public static class MapCubeDiag
                 foreach (var t in TPF.Read(inner).Textures)
                     textures[t.Name] = t;
         }
+        var info = IvInfo(er, map, line);
         var pairs = new List<Pair>();
+        var infoPairs = new List<(float[] Info, Vector4 Baked)>();
         int shown = 0;
         foreach (var (name, t) in textures.Where(x => x.Key.Contains("_GILM", StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.Key, StringComparer.Ordinal))
         {
@@ -112,13 +117,69 @@ public static class MapCubeDiag
             int number = PointOf(name);
             var baked = points.TryGetValue(number, out var point) && boxes[number].FirstOrDefault() is { } box
                 ? At(textures, name.Replace("GILM", "GIIV", StringComparison.OrdinalIgnoreCase).Replace("_rem", "", StringComparison.OrdinalIgnoreCase), box, point.Position) : null;
+            var words = info.GetValueOrDefault(number);
             if (baked is { } b)
+            {
                 pairs.Add(new Pair(name, sum, b));
+                if (words is not null)
+                    infoPairs.Add((words.Select(x => BitConverter.Int32BitsToSingle(x)).ToArray(), b));
+            }
             if (shown++ < 12)
-                line($"  {name}: {text}" + (baked is { } v ? $"; volume at the point {N(v.X)} (x y z {N(v.Y)} {N(v.Z)} {N(v.W)})" : ""));
+                line($"  {name}: {text}" + (baked is { } v ? $"; volume at the point {N(v.X)} (x y z {N(v.Y)} {N(v.Z)} {N(v.W)})" : "")
+                     + (words is null ? "" : $"; volume info {string.Join(" ", words.Select(Word))}"));
         }
         line($"  {shown} cubes");
+        // Which of an entry's numbers follow which of the volume's four (W, x, y, z), over the points: 1 = in step.
+        for (int i = 0; i < (infoPairs.Count < 4 ? 0 : infoPairs.Min(p => p.Info.Length)); i++)
+        {
+            var values = infoPairs.Select(p => (double)p.Info[i]).ToArray();
+            if (values.Any(x => !double.IsFinite(x)) || values.Max() - values.Min() < 1e-9)
+                continue;
+            line($"  volume info number {i}: in step with W x y z {string.Join(" ", Enumerable.Range(0, 4).Select(k => N(Correlation(values, infoPairs.Select(p => (double)p.Baked[k]).ToArray()))))}, "
+                 + $"over it {string.Join(" ", Enumerable.Range(0, 4).Select(k => N(Slope(values, infoPairs.Select(p => (double)p.Baked[k]).ToArray()))))}");
+        }
         Compare(pairs, "volume", line);
+    }
+
+    /// <summary>Each point's volume info entry for time 00 (high detail) as 32-bit words.</summary>
+    private static Dictionary<int, int[]> IvInfo(GameArchives er, MapId map, Action<string> line)
+    {
+        var found = new Dictionary<int, int[]>();
+        var path = MapBakedLight.IvInfoPath(map, "high");
+        if (!er.Contains(path))
+        {
+            line("  no volume info");
+            return found;
+        }
+        var files = BND4.Read(er.Read(path)).Files;
+        foreach (var f in files)
+        {
+            var m = Regex.Match(ItemText.Leaf(f.Name), @"GIIV(\d{4})_(\d\d)", RegexOptions.IgnoreCase);
+            if (!m.Success || m.Groups[2].Value != "00")
+                continue;
+            var bytes = DCX.Is(f.Bytes) ? DCX.Decompress(f.Bytes) : f.Bytes;
+            found[int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)] = [.. Enumerable.Range(0, bytes.Length / 4).Select(i => BitConverter.ToInt32(bytes, i * 4))];
+        }
+        line($"  volume info: {files.Count} entries, {found.Count} of time 00, e.g. {(files.Count > 0 ? ItemText.Leaf(files[0].Name) : "none")}");
+        return found;
+    }
+
+    /// <summary>A 32-bit word as the number it most likely is: a small whole number, else a float.</summary>
+    private static string Word(int w) => Math.Abs((long)w) < 65536 ? w.ToString(CultureInfo.InvariantCulture)
+        : BitConverter.Int32BitsToSingle(w).ToString("0.#####", CultureInfo.InvariantCulture);
+
+    private static double Correlation(double[] a, double[] b)
+    {
+        double ma = a.Average(), mb = b.Average();
+        double ab = a.Zip(b, (x, y) => (x - ma) * (y - mb)).Sum(), aa = a.Sum(x => (x - ma) * (x - ma)), bb = b.Sum(y => (y - mb) * (y - mb));
+        return aa <= 0 || bb <= 0 ? 0 : ab / Math.Sqrt(aa * bb);
+    }
+
+    /// <summary>The factor that brings <paramref name="b"/> closest to <paramref name="a"/>.</summary>
+    private static double Slope(double[] a, double[] b)
+    {
+        double bb = b.Sum(y => y * y);
+        return bb <= 0 ? 0 : a.Zip(b, (x, y) => x * y).Sum() / bb;
     }
 
     /// <summary>The light volume <paramref name="stem"/> (_W, _X, _Y, _Z) at a place, as brightness; null outside the box.</summary>

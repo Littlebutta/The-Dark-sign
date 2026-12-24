@@ -169,4 +169,60 @@ public sealed class EnvironmentCube
             l++;
         return l;
     }
+
+    /// <summary>The light seen along <paramref name="direction"/> at one level, blended between its face's texels.</summary>
+    private static Vector3 Sample(Vector3[][] faces, int size, Vector3 direction)
+    {
+        var (face, u, v) = FaceOf(direction);
+        float x = Math.Clamp((u + 1) / 2 * size - 0.5f, 0, size - 1), y = Math.Clamp((v + 1) / 2 * size - 0.5f, 0, size - 1);
+        int x0 = (int)x, y0 = (int)y, x1 = Math.Min(size - 1, x0 + 1), y1 = Math.Min(size - 1, y0 + 1);
+        var px = faces[face];
+        return Vector3.Lerp(Vector3.Lerp(px[y0 * size + x0], px[y0 * size + x1], x - x0),
+            Vector3.Lerp(px[y1 * size + x0], px[y1 * size + x1], x - x0), y - y0);
+    }
+
+    /// <summary>The face a direction looks at and where on it (-1 to 1): the other way round of <see cref="Texel"/>.</summary>
+    public static (int Face, float U, float V) FaceOf(Vector3 d)
+    {
+        var a = Vector3.Abs(d);
+        if (a.X >= a.Y && a.X >= a.Z)
+            return d.X > 0 ? (0, -d.Z / a.X, -d.Y / a.X) : (1, d.Z / a.X, -d.Y / a.X);
+        if (a.Y >= a.Z)
+            return d.Y > 0 ? (2, d.X / a.Y, d.Z / a.Y) : (3, d.X / a.Y, -d.Z / a.Y);
+        return d.Z > 0 ? (4, d.X / a.Z, -d.Y / a.Z) : (5, -d.X / a.Z, -d.Y / a.Z);
+    }
+
+    /// <summary>
+    /// This cube written in the shape (size, levels, BC6H) of <paramref name="host"/>, a DDS file of one of Elden Ring's:
+    /// turned by <paramref name="degrees"/> about the vertical, as the map it belongs to is, and its light times
+    /// <paramref name="scale"/>. <paramref name="sourceLevel"/> names the level of this cube each host level is taken from.
+    /// </summary>
+    public byte[] WriteAs(byte[] host, float degrees, Vector3 scale, Func<int, int> sourceLevel)
+    {
+        if (Read(host, out var why) is not { } shape || shape.Dxgi != MapEnvironment.DxgiBc6hUf16)
+            throw new InvalidDataException($"the host's reflection cube can't be written: {(why.Length > 0 ? why : $"format {MapEnvironment.Layout(host).Dxgi}")}");
+        // From the port's directions back into the cube's own.
+        var back = Matrix4x4.CreateRotationY(-degrees * MathF.PI / 180);
+        var result = (byte[])host.Clone();
+        for (int l = 0; l < shape.Levels; l++)
+        {
+            int level = Math.Clamp(sourceLevel(l), 0, Levels - 1), from = SizeOf(level), size = shape.SizeOf(l), side = Math.Max(1, (int)MathF.Ceiling(from / (float)size));
+            var faces = Enumerable.Range(0, 6).Select(f => Face(f, level)).ToArray();
+            int start = shape.Offset + shape._levelOffsets[l];
+            Parallel.For(0, 6, f =>
+            {
+                var px = new Vector3[size * size];
+                for (int i = 0; i < px.Length; i++)
+                {
+                    // Several looks per texel when this cube is finer, so nothing small is stepped over.
+                    var sum = Vector3.Zero;
+                    for (int s = 0; s < side * side; s++)
+                        sum += Sample(faces, from, Vector3.TransformNormal(Texel(f, i % size * side + s % side, i / size * side + s / side, size * side).Direction, back));
+                    px[i] = sum / (side * side) * scale;
+                }
+                Bc6hEncoder.Encode(px, size).CopyTo(result, start + f * shape._faceBytes);
+            });
+        }
+        return result;
+    }
 }
