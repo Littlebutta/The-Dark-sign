@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 using SoulsFormats;
 
@@ -515,47 +514,21 @@ public static partial class MapPortChecks
         var m30Fog = new Vector4(1 * 0.12f / MapAtmosphere.Ds3FogStrength, 0.932f * 0.12f / MapAtmosphere.Ds3FogStrength, 0.814f * 0.12f / MapAtmosphere.Ds3FogStrength, 0);
         Expect(Near(MapAtmosphere.Value<Vector4>(fog, "VolumetricFog DirLight DirectColor") ?? default, m30Fog with { W = MapAtmosphere.FogDirectStrength }),
             $"fog glow is DS3's colour times its own strength, at Stormveil's strength, not Caelid's red: {MapAtmosphere.Value<Vector4>(fog, "VolumetricFog DirLight DirectColor")}");
-        var m30Look = MapAtmosphere.FogMatch(new Vector4(1, 0.932f, 0.814f, 0.12f));
-        Expect(Near(MapAtmosphere.Value<Vector4>(fog, "VolumetricFog SkyLight SkyColor") ?? default, m30Look.Light)
-               && Near(MapAtmosphere.Value<Vector4>(fog, "VolumetricFog DirLight OppositeColor") ?? default, m30Look.Light),
-            $"the fog is lit as matched on screen to DS3's mix ({MapAtmosphere.Value<Vector4>(fog, "VolumetricFog SkyLight SkyColor")})");
+        var m30Lit = new Vector4(1, 0.932f, 0.814f, MapAtmosphere.Ds3FogLight);
+        Expect(Near(MapAtmosphere.Value<Vector4>(fog, "VolumetricFog SkyLight SkyColor") ?? default, m30Lit)
+               && Near(MapAtmosphere.Value<Vector4>(fog, "VolumetricFog DirLight OppositeColor") ?? default, m30Lit),
+            $"the fog is lit in DS3's fog colour as it is, at the measured strength, not scaled by how much it hides ({MapAtmosphere.Value<Vector4>(fog, "VolumetricFog SkyLight SkyColor")})");
         Expect(MapAtmosphere.Value<float>(fog, "VolumetricFog NearDepth") == MapAtmosphere.MinFogStart
                && MapAtmosphere.Value<float>(fog, "VolumetricFog SkyLight StartDist") == MapAtmosphere.MinFogStart,
             "no DS3 fog offset on m30: the fog and its light start where Elden Ring's fog does");
-        // DS3 mixes its fog colour on screen; Elden Ring's fog adds light (FogMatch). Read 2026-12-23: the Painted
-        // World snowfield (place 1), the chapel cellar (place 2), the Ringed City's dark grey (m51_01), the High
-        // Wall's thin cream (m30_00), a colour over 1 (m38_00 row 4).
-        static float GreyLight(Vector4 light) => (0.2126f * light.X + 0.7152f * light.Y + 0.0722f * light.Z) * light.W / MapAtmosphere.Ds3FogLight;
-        static float GreyScreen(Vector4 c) => MapAtmosphere.ToScreen(0.2126f * MapAtmosphere.ToLight(c.X) + 0.7152f * MapAtmosphere.ToLight(c.Y) + 0.0722f * MapAtmosphere.ToLight(c.Z));
-        var snow = new Vector4(0.431f, 0.49f, 0.549f, 1);
-        var snowLook = MapAtmosphere.FogMatch(snow);
-        Expect(snowLook.Hidden == 1 && MathF.Abs(snowLook.Light.Y * snowLook.Light.W - 1.6f * 0.49f) < 0.01f
-               && MathF.Abs(snowLook.Light.X / snowLook.Light.Y - MapAtmosphere.ToLight(0.431f) / MapAtmosphere.ToLight(0.49f)) < 0.005f,
-            $"snowfield: hides all, green lit as measured (1.6 x 0.49), red and blue as DS3's screen colour gives them: {snowLook}");
-        var looks = new (string Name, Vector4 Ds3)[]
-        {
-            ("snowfield", snow), ("cellar", new Vector4(0.175f, 0.256f, 0.307f, 0.921f)), ("Ringed City", new Vector4(0.188f, 0.196f, 0.204f, 0.55f)),
-            ("High Wall", new Vector4(1, 0.932f, 0.814f, 0.12f)), ("Archives", new Vector4(0.448f, 0.482f, 0.487f, 0.206f)),
-            ("Gravetender", new Vector4(0.462f, 0.572f, 0.71f, 0.538f)),
-        };
-        foreach (var (name, ds3Colour) in looks)
-        {
-            var look = MapAtmosphere.FogMatch(ds3Colour);
-            float fitted = MapAtmosphere.FogMixError(ds3Colour.W, GreyScreen(ds3Colour), look.Hidden, GreyLight(look.Light));
-            float before = MapAtmosphere.FogMixError(ds3Colour.W, GreyScreen(ds3Colour), ds3Colour.W, 1.6f * (0.2126f * ds3Colour.X + 0.7152f * ds3Colour.Y + 0.0722f * ds3Colour.Z) / MapAtmosphere.Ds3FogLight);
-            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"    fog match {name}: hides {look.Hidden:0.###} (DS3 {ds3Colour.W:0.###}), lit {look.Light.X:0.###} {look.Light.Y:0.###} {look.Light.Z:0.###} at {look.Light.W:0.###}, screen error {fitted * 255:0.0} (PR 516's way {before * 255:0.0})"));
-            Expect(fitted * 255 < 8 && fitted <= before + 1e-4f && GreyLight(look.Light) <= MapAtmosphere.ToLight(GreyScreen(ds3Colour)) + 1e-4f,
-                $"{name}: matched within 8 of 255 on screen, no worse than lighting the colour as it is, no brighter than DS3's colour ({fitted * 255:0.0} vs {before * 255:0.0})");
-        }
-        var cellar = MapAtmosphere.FogMatch(looks[1].Ds3);
-        var ringed = MapAtmosphere.FogMatch(looks[2].Ds3);
-        var hwLook = MapAtmosphere.FogMatch(looks[3].Ds3);
-        Expect(cellar.Hidden >= 0.9f && cellar.Light.Y * cellar.Light.W < 0.25f, $"the chapel cellar's dark fog: thick, lit at half PR 516's 0.41 or less: {cellar}");
-        Expect(ringed.Hidden > 0.6f && ringed.Light.Y * ringed.Light.W < 0.15f, $"the Ringed City's dark grey: hides more than DS3's 0.55, lit far darker: {ringed}");
-        Expect(hwLook.Hidden < 0.06f && hwLook.Light.W > 3f, $"the High Wall's thin cream: hides far less than DS3's 0.12, lit up to its colour: {hwLook}");
-        Expect(MapAtmosphere.FogMatch(new Vector4(0.5f, 0.5f, 0.5f, 0)).Hidden == 0, "a DS3 fog of strength 0 hides nothing");
-        Expect(MapAtmosphere.FogMatch(new Vector4(2.837f, 3.036f, 3.213f, 1)) is { Hidden: 1 } over && Near(over.Light, new Vector4(1, 1, 1, MapAtmosphere.Ds3FogLight)),
-            $"a colour over 1 shows as white: {MapAtmosphere.FogMatch(new Vector4(2.837f, 3.036f, 3.213f, 1))}");
+        // The fog's light is DS3's own colour (Painted World places, read 2026-12-23): the snowfield's whiteout as
+        // measured, the chapel cellar's dark blue (place 2) and the stone hall's grey (place 3) darker than it, a
+        // colour over 1 brought to 1 with its strength raised.
+        Expect(Near(MapAtmosphere.FogInScatter(new Vector4(0.431f, 0.49f, 0.549f, 1)), new Vector4(0.431f, 0.49f, 0.549f, MapAtmosphere.Ds3FogLight))
+               && Near(MapAtmosphere.FogInScatter(new Vector4(0.175f, 0.256f, 0.307f, 0.921f)), new Vector4(0.175f, 0.256f, 0.307f, MapAtmosphere.Ds3FogLight))
+               && Near(MapAtmosphere.FogInScatter(new Vector4(0.251f, 0.304f, 0.361f, 0.552f)), new Vector4(0.251f, 0.304f, 0.361f, MapAtmosphere.Ds3FogLight))
+               && Near(MapAtmosphere.FogInScatter(new Vector4(2.837f, 3.036f, 3.213f, 1)), new Vector4(2.837f / 3.213f, 3.036f / 3.213f, 1, MapAtmosphere.Ds3FogLight * 3.213f)),
+            "fog light: DS3's colour as it is; over 1 brought to 1 at a higher strength");
         var placeFog = G("Fog", P("Fog-Color", GPARAM.ParamType.Float4, new Vector4(0.251f, 0.304f, 0.361f, 0.552f)),
             P("Fog-heightColor", GPARAM.ParamType.Float4, new Vector4(0.514f, 0.62f, 0.749f, 1)),
             P("Fog-Dist", GPARAM.ParamType.Float, 100f), P("Fog-DistOffset", GPARAM.ParamType.Float, 15f));
@@ -567,7 +540,7 @@ public static partial class MapPortChecks
             P("VolumetricFog SkyLight StartDist", GPARAM.ParamType.Float, 3f)));
         MapAtmosphere.Apply(placeHost, placeDs3, 0);
         var placeVf = MapAtmosphere.Group(placeHost, "VolumetricFog");
-        Expect(Near(MapAtmosphere.Value<Vector4>(placeVf, "VolumetricFog SkyLight SkyColor") ?? default, MapAtmosphere.FogMatch(new Vector4(0.251f, 0.304f, 0.361f, 0.552f)).Light)
+        Expect(Near(MapAtmosphere.Value<Vector4>(placeVf, "VolumetricFog SkyLight SkyColor") ?? default, new Vector4(0.251f, 0.304f, 0.361f, MapAtmosphere.Ds3FogLight))
                && MapAtmosphere.Value<float>(placeVf, "VolumetricFog NearDepth") == 15f && MapAtmosphere.Value<float>(placeVf, "VolumetricFog SkyLight StartDist") == 15f,
             $"the stone hall's place: lit in its own grey, not its brighter height colour, and only from 15 m out ({MapAtmosphere.Value<Vector4>(placeVf, "VolumetricFog SkyLight SkyColor")}, {MapAtmosphere.Value<float>(placeVf, "VolumetricFog SkyLight StartDist")})");
         // Where the fog starts: DS3's distance fog offset, at most half the reach, at least Elden Ring's 0.1.
@@ -600,12 +573,7 @@ public static partial class MapPortChecks
         hwFog.Params[2].ValueIDs[4] = 310;
         var (hwDensity, _, _) = MapAtmosphere.DepthFog(0.12f, new MapAtmosphere.FogLayer(0, 100), 140);
         var haze = MapAtmosphere.FarHaze(hwFog, hwDensity, 140, new HashSet<int> { 300, 310 });
-        float farSea = MapAtmosphere.FogMatch(new Vector4(0.63f, 0.59f, 0.55f, 0.3f)).Hidden;
-        Expect(haze is { Row: 300 } h && h.Strength == farSea && farSea is > 0.2f and < 0.3f && MathF.Abs(h.End + MathF.Log(1 - farSea) / hwDensity) < 1,
-            $"the farthest far-scenery row sets the end depth, its strength matched on screen ({farSea}): {haze}");
-        var (hwMatched, _, _) = MapAtmosphere.DepthFog(MapAtmosphere.FogMatch(new Vector4(1, 0.93f, 0.81f, 0.12f)).Hidden, new MapAtmosphere.FogLayer(0, 100), 140);
-        Expect(MapAtmosphere.FarHaze(hwFog, hwMatched, 140, new HashSet<int> { 300, 310 }) is { Row: 300, End: MapAtmosphere.MaxFarHazeEnd },
-            $"with fog 0's matched (thinner) density the High Wall's far haze ends at the sky: {MapAtmosphere.FarHaze(hwFog, hwMatched, 140, new HashSet<int> { 300, 310 })}");
+        Expect(haze is { Row: 300 } h && MathF.Abs(h.End - 390.6f) < 1 && h.Strength == 0.3f, $"the farthest far-scenery row sets the end depth: {haze}");
         Expect(MapAtmosphere.FarHaze(pwFog, pwDensityOf(), 70, new HashSet<int> { 100, 200 }) is null, "no far-scenery row, no far haze (near rows 100 and 200 don't count)");
         Expect(MapAtmosphere.FarHaze(hwFog, hwDensity / 10, 140, new HashSet<int> { 300 }) is { End: MapAtmosphere.MaxFarHazeEnd }, "the end depth stops where the sky would dim");
         Expect(MapAtmosphere.FarHaze(hwFog, hwDensity, 140, new HashSet<int> { 310 }) is { Row: 310 } && MapAtmosphere.FarHaze(hwFog, hwDensity, 140, new HashSet<int>()) is null
