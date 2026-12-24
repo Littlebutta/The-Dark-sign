@@ -47,7 +47,7 @@ public static class MapAtmosphere
         var wanted = layout is null ? null : MapLightSets.Wanted(layout);
         var characters = wanted is null ? null : MapLightSets.CharacterOnly(layout!);
         var floors = wanted is null ? null : MapLightSets.FloorOnly(layout!);
-        var changes = Apply(gparam, ds3Draw, MapLighting.OffsetDegrees(ds3Msb), wanted, characters, reference, ds3Reference, Ds3Fog.FarRows(ds3Msb), floors,
+        var changes = Apply(gparam, ds3Draw, MapLighting.OffsetDegrees(ds3Msb), wanted, characters, reference, ds3Reference, floors,
             gradingLut: Grading(ds3Draw));
         var target = ctx.ModPath(MapPorter.ModParts(GparamPath(erId)));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -56,7 +56,7 @@ public static class MapAtmosphere
             lightSets.UnionWith(MapLightSets.Ids(written));
         if (layout is not null)
             changes.Add(WriteScenes(ctx, ds3, ds3Id, erId, ds3Msb, layout, hostBytes, compression, ds3.Read(source),
-                (host, draw) => Apply(host, draw, MapLighting.OffsetDegrees(ds3Msb), wanted, characters, reference, ds3Reference, Ds3Fog.FarRows(ds3Msb), floors,
+                (host, draw) => Apply(host, draw, MapLighting.OffsetDegrees(ds3Msb), wanted, characters, reference, ds3Reference, floors,
                     ds3Base: GPARAM.Read(ds3.Read(source)), gradingLut: Grading(draw))));
         return "atmosphere: " + string.Join("; ", changes);
 
@@ -397,7 +397,7 @@ public static class MapAtmosphere
     /// <param name="floorSets">The sets only floors name (<see cref="MapLightSets.FloorOnly"/>).</param>
     public static List<string> Apply(GPARAM gparam, GPARAM ds3, float sunTurnDegrees = 0,
         IEnumerable<int>? lightSets = null, IReadOnlySet<int>? characterSets = null, GPARAM? lightReference = null,
-        GPARAM? ds3Reference = null, IReadOnlySet<int>? farFogRows = null, IReadOnlySet<int>? floorSets = null,
+        GPARAM? ds3Reference = null, IReadOnlySet<int>? floorSets = null,
         GPARAM? ds3Base = null, int? gradingLut = null)
     {
         var inv = CultureInfo.InvariantCulture;
@@ -450,7 +450,7 @@ public static class MapAtmosphere
         else
             changes.Add("light set: none in " + (light is null ? "the host" : "DS3") + "; kept");
 
-        changes.Add(Ds3Fog.Apply(gparam, ds3, farFogRows));
+        changes.Add(Ds3Fog.Apply(gparam, ds3));
 
         if (Group(gparam, "ColorGrading") is { } grading)
         {

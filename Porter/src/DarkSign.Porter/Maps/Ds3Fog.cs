@@ -26,6 +26,13 @@ namespace DarkSign.Porter.Maps;
 /// a second layer with its own colour; it isn't ported.
 /// </para>
 /// <para>
+/// <b>One row for all.</b> Elden Ring has one fog by distance, so every slot takes DS3's fog row 0, which DS3 draws nearly
+/// everything with, the sky included (DS3's sky shaders have the same fog, and Elden Ring's covers the domes by what it
+/// hides at its end: reports/night-1129/game6). Pieces that name a row of their own (the far seas and towers, 300 and 310, and
+/// the domes of the Undead Settlement, Irithyll and Lothric Castle) can't get it from here: their difference belongs in the
+/// piece. The far haze that stood in for them, ending the fog farther out, hid 0.28 of the High Wall's sky where DS3 hides 0.12.
+/// </para>
+/// <para>
 /// <b>The colour.</b> Both games read their fog colour as an sRGB colour. For Elden Ring this was measured twice: opaque
 /// fog of 0.2 0.4 0.8 shows as 49 112 200 to 63 136 217 of 255 (sRGB: 51 102 204; reports/night-1129/game6), and PR 517,
 /// which decoded the colour itself, had it decoded twice (Gael's arena, Filianore's Rest and the Chapel room came
@@ -192,48 +199,9 @@ public static class Ds3Fog
         MapLightScale.ExposureOf(ds3) is > 0 and var e ? e : MapLightScale.Ds3ReferenceExposure,
         MapAtmosphere.Value<float>(MapAtmosphere.Group(ds3, "Tone Map"), "Yebis-FilmicContrast") ?? 0.15f);
 
-    /// <summary>The fog rows the DS3 layout's map pieces name (other than 0 and -1): the rows DS3 really draws scenery with.</summary>
-    public static HashSet<int> FarRows(MSB3 ds3Msb) =>
-        ds3Msb.Parts.MapPieces.Select(p => p.Gparam.FogParamID).Where(id => id > 0).ToHashSet();
-
-    /// <summary>A DS3 fog row counts as far scenery's when its Fog-DistOffset plus Fog-Dist is this far out or farther.</summary>
-    public const float FarRowDistance = 800;
-
-    /// <summary>The farthest the fog may keep thickening for far scenery: at 1000 m the sky at the horizon dimmed.</summary>
-    public const float MaxFarHazeEnd = 500;
-
-    /// <summary>
-    /// The far haze: where the fog ends so that DS3's far scenery is hazed too. DS3 fogs it by rows of its own, set on
-    /// those pieces: the High Wall's far sea (m9010xx, fog 300) at up to 0.3, its far towers (fog 310) at up to 0.5, while
-    /// fog 0 stops at 0.12. Elden Ring has one fog by distance, so it goes on, at its own density, until it hides what the
-    /// row reaching farthest hides, no farther than <see cref="MaxFarHazeEnd"/>. Null when the map has no such row; only rows
-    /// the map's own pieces name count (<see cref="FarRows"/>), as the files hold rows no piece uses.
-    /// <para>FogEndDepth is what moves the far view (in game on the High Wall, reports/night-1129 game3 and game6): the far
-    /// sea was 0% hidden with the end at 140 m, 42% at 500, 85% at 1000 and all of it at 2000, near walls never changed,
-    /// and FarDepth and analytical fog did nothing.</para>
-    /// </summary>
-    public static (int Row, float Hidden, float End)? FarHaze(GPARAM.Group? ds3Fog, ErFog fog, IReadOnlySet<int>? usedRows)
-    {
-        if (ds3Fog is null || fog.Density <= 0 || usedRows is null || usedRows.Count == 0)
-            return null;
-        (int Id, float Hidden, float Far)? best = null;
-        foreach (int id in usedRows.Where(id => id != 0).Order())
-        {
-            if (Read(ds3Fog, id) is not { Dist: > 0 } row)
-                continue;
-            float far = row.Dist + Math.Max(0, row.DistOffset), hidden = Math.Min(MaxOf(row.Colour.W, row.Alpha), MaxHidden);
-            if (far >= FarRowDistance && hidden > 0 && !(best is { } b && b.Far >= far))
-                best = (id, hidden, far);
-        }
-        if (best is not { } used)
-            return null;
-        float end = Math.Min(EndFor(used.Hidden, fog.Density, fog.Start), MaxFarHazeEnd);
-        return end > fog.End ? (used.Id, used.Hidden, end) : null;
-    }
-
     /// <summary>Writes DS3's fog into Elden Ring draw params in place, or keeps the host's when either side has none.
     /// Returns a note for the log.</summary>
-    public static string Apply(GPARAM gparam, GPARAM ds3, IReadOnlySet<int>? farRows = null)
+    public static string Apply(GPARAM gparam, GPARAM ds3)
     {
         var fog = MapAtmosphere.Group(gparam, "VolumetricFog");
         var ds3Fog = MapAtmosphere.Group(ds3, "Fog");
@@ -245,14 +213,12 @@ public static class Ds3Fog
         var er = ToEldenRing(curve);
         var (exposure, filmic) = ToneOf(ds3);
         var light = Light(row, exposure, filmic);
-        var far = FarHaze(ds3Fog, er, farRows);
-        float end = far?.End ?? er.End;
 
         void Set(string name, object value) => MapAtmosphere.SetAll(fog, "VolumetricFog " + name, _ => value);
         Set("Global FixedDensity", er.Density);
         Set("NearDepth", er.Start);
-        Set("FarDepth", end);
-        Set("FogEndDepth", end);
+        Set("FarDepth", er.End);
+        Set("FogEndDepth", er.End);
         Set("SkyLight SkyColor", light);
         // The light starts where the density does: air that hides without giving light would darken the view.
         Set("SkyLight StartDist", er.Start);
@@ -264,7 +230,6 @@ public static class Ds3Fog
 
         var inv = CultureInfo.InvariantCulture;
         string C(Vector4 v) => string.Create(inv, $"{v.X:F2} {v.Y:F2} {v.Z:F2}");
-        return string.Create(inv, $"fog: DS3 hides {curve.Max:0.##} from {curve.Start:0.#} m, halving every {1 / curve.Halvings:0.#} m, in {C(row.Colour)} at contrast {row.Contrast:0.##} (exposure {exposure:0.##}) -> density {er.Density:0.#####} to {er.End:0} m, lit {C(light)} at {light.W:0.###}")
-               + (far is { } f ? string.Create(inv, $"; far haze: DS3 fog {f.Row} hides {f.Hidden:0.##} of its far scenery, so the fog goes on to {f.End:0} m") : "");
+        return string.Create(inv, $"fog: DS3 hides {curve.Max:0.##} from {curve.Start:0.#} m, halving every {1 / curve.Halvings:0.#} m, in {C(row.Colour)} at contrast {row.Contrast:0.##} (exposure {exposure:0.##}) -> density {er.Density:0.#####} to {er.End:0} m, lit {C(light)} at {light.W:0.###}");
     }
 }

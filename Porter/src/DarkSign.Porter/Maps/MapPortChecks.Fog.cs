@@ -11,7 +11,6 @@ public static partial class MapPortChecks
         yield return ("fog curve: DS3's start, slope and ceiling in Elden Ring's fog", FogCurve);
         yield return ("fog light: the snowfield as measured, dark fogs darker, DS3's colour on screen", FogLight);
         yield return ("fog draw params: DS3's fog and none of Elden Ring's own terms", FogDrawParams);
-        yield return ("far haze: the fog goes on for DS3's far scenery rows", FogFarHaze);
     }
 
     // DS3's fog rows as its draw params have them (read 2026-12-24).
@@ -131,23 +130,5 @@ public static partial class MapPortChecks
                && V("DirLight DirectColor").W == 0 && V("DirLight OppositeColor").W == 0, "no height growth, no sun and no lamps in the fog, in every row");
         Expect(V("SkyLight SkyColor") == Ds3Fog.Light(IrithyllFog, 1.52f, 0.3f), $"lit by the sky term alone ({V("SkyLight SkyColor")})");
         Expect(note.Contains("DS3 hides 0.7 from 0.5 m"), note);
-    }
-
-    private static void FogFarHaze()
-    {
-        // The High Wall's fog 0, its far sea (row 300) and far towers (row 310), and two near rows no far piece uses.
-        var rows = G("Fog", P("Fog-Color", GPARAM.ParamType.Float4, HighWallFog.Colour, new Vector4(0.5f, 0.5f, 0.5f, 0.9f),
-                new Vector4(0.5f, 0.5f, 0.5f, 0.9f), new Vector4(0.63f, 0.59f, 0.55f, 0.3f), new Vector4(0.59f, 0.55f, 0.51f, 0.5f)),
-            P("Fog-Dist", GPARAM.ParamType.Float, 120f, 50f, 60f, 1850f, 850f), P("Fog-DistOffset", GPARAM.ParamType.Float, 20f, 10f, 10f, 1500f, 220f));
-        foreach (var p in rows.Params)
-            p.ValueIDs[4] = 310;
-        var fog = Ds3Fog.ToEldenRing(Ds3Fog.CurveOf(HighWallFog));
-        Expect(Ds3Fog.FarHaze(rows, fog, new HashSet<int> { 300, 310 }) is { Row: 300, Hidden: 0.3f, End: Ds3Fog.MaxFarHazeEnd }, "the farthest far row sets the end, no farther than where the sky dims");
-        var thick = fog with { Density = 0.001f };
-        Expect(Ds3Fog.FarHaze(rows, thick, new HashSet<int> { 300, 310 }) is { Row: 300 } h && MathF.Abs(thick.Amount(1e6f) - 0.12f) < 0.08f
-               && MathF.Abs((thick with { End = h.End }).Amount(1e6f) - 0.3f) < 1e-3f, "the fog ends where it hides the row's share");
-        Expect(Ds3Fog.FarHaze(rows, fog, new HashSet<int> { 100, 200 }) is null && Ds3Fog.FarHaze(rows, fog, new HashSet<int>()) is null && Ds3Fog.FarHaze(rows, fog, null) is null,
-            "near rows and rows no piece names don't count");
-        Expect(Ds3Fog.FarHaze(rows, fog with { End = 900 }, new HashSet<int> { 300 }) is null, "a fog that already goes farther keeps its end");
     }
 }
