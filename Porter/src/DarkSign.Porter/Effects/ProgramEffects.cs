@@ -6,11 +6,12 @@ namespace DarkSign.Porter;
 /// Ring 2.7.2 +0x49bdb0: 50, or 51 where the souls are given by a script; 51 only plays 50), and both turn it from the
 /// player towards the body the same way (DS3 +0x87edb0, Elden Ring +0x4b0890). DS3's is pale blue wisps, Elden Ring's golden.
 /// <para>Elden Ring's own worlds keep theirs: DS3's are converted under numbers of their own, listed here for the test menu's
-/// DLL, which has the program use them while a DS3 run is on (TestMenu/src/engineeffects.c).</para>
+/// DLL, which has the program use them while a DS3 run is on (TestMenu/src/engineeffects.c). The list also tells it to look up
+/// DS3's colours of wet bodies (<see cref="WetLook"/>).</para>
 /// </summary>
 public static class ProgramEffects
 {
-    /// <summary>The list the DLL reads: one line for each, "name, tab, effect number".</summary>
+    /// <summary>The list the DLL reads: one line for each, "name, tab, number".</summary>
     public const string FileName = "darksign_engine_effects.tsv";
 
     /// <summary>DS3's souls flying to the player: the plain one and the one a script's reward plays, next to each other in both
@@ -20,21 +21,29 @@ public static class ProgramEffects
     /// <summary>The DS3 effects to convert.</summary>
     public static IEnumerable<int> Wanted => [Souls, ScriptedSouls];
 
-    /// <summary>The list's lines for the effects that were converted; none unless both were.</summary>
-    public static IReadOnlyList<string> Lines(IReadOnlyDictionary<int, int> converted) =>
-        converted.TryGetValue(Souls, out var souls) && converted.TryGetValue(ScriptedSouls, out var scripted) && scripted == souls + 1
-            ? [$"souls\t{souls}"] : [];
+    /// <summary>The list's lines: the souls when both their effects were converted, and the wet look when its rows are in.</summary>
+    public static IReadOnlyList<string> Lines(IReadOnlyDictionary<int, int> converted, bool wetLook)
+    {
+        var lines = new List<string>();
+        if (HasSouls(converted))
+            lines.Add($"souls\t{converted[Souls]}");
+        if (wetLook)
+            lines.Add(WetLook.ListLine);
+        return lines;
+    }
+
+    private static bool HasSouls(IReadOnlyDictionary<int, int> converted) =>
+        converted.TryGetValue(Souls, out var souls) && converted.TryGetValue(ScriptedSouls, out var scripted) && scripted == souls + 1;
 
     /// <summary>Writes the list, or removes an earlier build's when nothing goes in; returns the line for the build log.</summary>
-    public static string Write(string path, IReadOnlyDictionary<int, int> converted)
+    public static string Write(string path, IReadOnlyDictionary<int, int> converted, bool wetLook)
     {
-        var lines = Lines(converted);
+        var lines = Lines(converted, wetLook);
         if (lines.Count == 0)
-        {
             File.Delete(path);
-            return "effects: DS3's souls flying to the player weren't converted; a DS3 run shows Elden Ring's golden ones";
-        }
-        File.WriteAllLines(path, lines);
-        return $"effects: in a DS3 run souls fly to the player as DS3's pale wisps (f{converted[Souls]})";
+        else
+            File.WriteAllLines(path, lines);
+        return HasSouls(converted) ? $"effects: in a DS3 run souls fly to the player as DS3's pale wisps (f{converted[Souls]})"
+            : "effects: DS3's souls flying to the player weren't converted; a DS3 run shows Elden Ring's golden ones";
     }
 }
