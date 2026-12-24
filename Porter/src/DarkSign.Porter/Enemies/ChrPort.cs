@@ -1803,6 +1803,8 @@ public static partial class ChrPort
             notes.Add($"{ChrModel.Ghosts} DS3 ghost materials on Elden Ring's ghost shader: smoke with a bright outline");
         if (ChrModel.Crystals > 0)
             notes.Add($"{ChrModel.Crystals} DS3 crystal materials on Elden Ring's crystal shader: glass, with DS3's glow");
+        if (ChrModel.Veiled > 0)
+            notes.Add($"{ChrModel.Veiled} DS3 veils in DS3's colours by viewing angle: {string.Join(", ", made.Where(m => m.Veil is not null).Select(m => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{m.Albedo} {m.Veil!.Kind} rim from {m.Veil.Rim.From:0.##} power {m.Veil.Rim.Power:0.##}")).Distinct())}");
         if (ChrModel.HairCutOut > 0)
             notes.Add($"{ChrModel.HairCutOut} hair/edge DS3 materials cut out by alpha (their MTD, shader or colour texture is hair, no g_AlphaRef)");
         if (ChrModel.SeeThrough > 0 || ChrModel.SeeThroughSolid > 0)
