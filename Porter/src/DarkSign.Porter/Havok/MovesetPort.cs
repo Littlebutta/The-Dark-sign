@@ -1938,6 +1938,8 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         HitKinds.Attack(source, row);
         if (attackParam == EnemyAttacks)
             SetBloodDecals(source, row);
+        if (GroundMarks.IdFor(ParamDefaults.Int(source, "decalId1")) is { } mark)
+            ParamDefaults.Set(row, "decalId1", mark);
         // The second half of the status rates (0x196): DS3 has it on the player's attacks; its enemies' rows say 0, which no
         // Elden Ring attack of an enemy does.
         ParamDefaults.Set(row, "statusAilmentAtkPowerCorrectRate_byPoint", ParamDefaults.Int(source, "darkSpCorrection") is > 0 and var points ? points : 100);
@@ -1990,7 +1992,7 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
     /// The blood an enemy's hit leaves on what it hits. DS3's decalId1 and decalId2 are Elden Ring's decalBaseId1 and
     /// decalBaseId2: both games' usual pair is 0 and 100 (2,749 of DS3's 4,198 enemy attacks, 8,962 of Elden Ring's
     /// 12,855), and -1 and -1 where a hit leaves none (projectiles, breath). DS3's 200 to 209, its larger splash, is 0 in
-    /// Elden Ring; the few elemental scorches (8,010,520...) name decals only DS3 has.
+    /// Elden Ring; the few elemental scorches (8,010,520...) are <see cref="GroundMarks"/>.
     /// </summary>
     internal static void SetBloodDecals(PARAM.Row ds3Attack, PARAM.Row row)
     {
