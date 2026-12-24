@@ -45,6 +45,10 @@ public static class ScriptMarks
         [5830] = 5830, [5832] = 5830, [5831] = 5833, [5833] = 5833,
         // Pushed aside by a roll, and not (while standing up...).
         [6000] = 6000, [6020] = 6020,
+        // Read off an enemy without a fight by the AI scripts all enemies share (non_battle_act.lua, common_platoon_func.lua),
+        // which are Elden Ring's for the ported ones too: run and don't walk on patrol (the scripts of eight
+        // DS3 maps put it on), stop at each point of a route, leave the formation. The same rows in both games.
+        [5000] = 5000, [5001] = 5001, [5002] = 5002,
         [Down] = Down, [Rolling] = 430, [InWater] = 4190, [Slowed] = Slowed, [SlowedMore] = SlowedMore,
     };
 
