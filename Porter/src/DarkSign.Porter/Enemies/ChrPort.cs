@@ -1769,6 +1769,8 @@ public static partial class ChrPort
         var mixed = new List<TPF.Texture>();
         var layers = ChrLayers.Bake(flver, ds3Mtds, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), mixed);
         var mail = ChrMail.Bake(flver, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), mixed);
+        int burning = ChrEmber.Bake(flver, ds3Mtds, paths => ChrSharedTextures.Find(ds3, paths, x).Select(f => f.Texture),
+            name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), mixed);
         if (mixed.Count > 0)
             sources.Add(new TPF { Platform = TPF.TPFPlatform.PC, Textures = mixed });
         if (layers.Count > 0)
@@ -1815,6 +1817,8 @@ public static partial class ChrPort
             notes.Add($"{ChrModel.Furry} DS3 fur materials on Elden Ring's fur shader, strands in the body's colour");
         if (ChrModel.Ghosts > 0)
             notes.Add($"{ChrModel.Ghosts} DS3 ghost materials on Elden Ring's ghost shader: smoke with a bright outline");
+        if (ChrModel.Embers > 0)
+            notes.Add($"{ChrModel.Embers} meshes copied for the embers that crawl over {burning} DS3 materials");
         if (ChrModel.Crystals > 0)
             notes.Add($"{ChrModel.Crystals} DS3 crystal materials on Elden Ring's crystal shader: glass, with DS3's glow");
         if (ChrModel.Veiled > 0)
