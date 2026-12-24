@@ -167,7 +167,7 @@ public static partial class MapPortChecks
             var param = new PARAM { ParamType = def.ParamType, Rows = [] };
             param.ApplyParamdef(def);
             param.Rows.Add(new PARAM.Row(MapDrawParams.TemplateRow, "", def));
-            return param[MapDrawParams.AddRow(param)]!;
+            return param[MapDrawParams.AddRow(param, [MapDrawParams.Lod.Vanilla])]!;
         }
         float Cell(PARAM.Row row, string name) => (float)row.Cells.Single(c => c.Def.InternalName == name).Value;
         var row = Row();
@@ -181,7 +181,7 @@ public static partial class MapPortChecks
         param.ApplyParamdef(def);
         param.Rows.Add(new PARAM.Row(MapDrawParams.TemplateRow, "", def));
         param.Rows.Add(new PARAM.Row(ObjectPort.FirstDrawRow, "object", def));
-        MapDrawParams.AddRow(param);
+        MapDrawParams.AddRow(param, [MapDrawParams.Lod.Vanilla]);
         var dists = Enumerable.Range(0, MapDrawParams.TextureBySize.Length).Select(i => Cell(param[MapDrawParams.FirstRow + i]!, "tex_lv01_BorderDist")).ToList();
         Expect(dists[0] == MapDrawParams.TextureDistance && dists.Zip(dists.Skip(1)).All(d => d.Second >= d.First) && dists.Distinct().Count() == 6, "one row per size, further out as pieces grow: " + string.Join(", ", dists));
         sbyte Flag(PARAM.Row r, string name) => (sbyte)r.Cells.Single(c => c.Def.InternalName == name).Value;
