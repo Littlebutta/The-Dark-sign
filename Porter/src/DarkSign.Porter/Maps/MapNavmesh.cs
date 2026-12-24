@@ -189,7 +189,17 @@ public static class MapNavmesh
         var meshes = new List<hkaiNavMesh?>();
         var named = new HashSet<string>();
         var faceData = new SortedDictionary<int, int>();
-        int rotated = 0, missing = 0, renumbered = 0, linkSetups = 0, done = 0;
+        int rotated = 0, missing = 0, renumbered = 0, done = 0;
+        var drops = new List<NavmeshLinks.Drops>();
+        var ladders = new List<NavmeshLinks.Ladders>();
+        // The faces DS3's scripts close and open (behind a door, on a broken bridge), by the navmesh they belong to.
+        var switched = (ds3List.NodeBanks ?? new Nva.NodeBankSection()).SelectMany(b => b.Faces).GroupBy(f => f.CollisionID)
+            .ToDictionary(g => g.Key, g => (IReadOnlySet<int>)g.Select(f => f.FaceIndex).ToHashSet());
+        int strangers = switched.Keys.Count(id => ds3List.Navmeshes.All(e => e.NameID != id));
+        if (strangers > 0)
+            notes.Add($"{strangers} of {switched.Count} navmeshes DS3's node banks name aren't in the list; no face of the map is kept closed");
+        // Without knowing which faces a script opens, none may stay closed for good.
+        IReadOnlySet<int>? Switched(Nva.Navmesh e) => strangers > 0 ? Enumerable.Range(0, Math.Max(0, e.FaceCount)).ToHashSet() : switched.GetValueOrDefault(e.NameID);
         long written = 0;
         for (int i = 0; i < ds3List.Navmeshes.Count; i++)
         {
@@ -210,12 +220,13 @@ public static class MapNavmesh
                 named.Add(stem);
                 try
                 {
-                    navmesh = NavmeshPort.Convert(Unpacked(file), settings.Xml, NavmeshList.Placement(entry) * world, layout);
+                    navmesh = NavmeshPort.Convert(Unpacked(file), settings.Xml, NavmeshList.Placement(entry) * world, layout, Switched(entry));
                     if (entry.Rotation.Length() > 1e-4f || Vector3.Distance(entry.Scale, Vector3.One) > 1e-4f)
                         rotated++;
                     foreach (var (value, count) in navmesh.FaceData)
                         faceData[value] = faceData.GetValueOrDefault(value) + count;
-                    linkSetups += navmesh.LinkSetups;
+                    drops.Add(navmesh.Drops);
+                    ladders.Add(navmesh.Ladders);
                     foreach (var note in navmesh.Notes)
                         notes.Add($"{stem}: {note}");
                     done++;
@@ -249,10 +260,14 @@ public static class MapNavmesh
             notes.Add($"{renumbered} entries shared a ModelID or had none; given new ones");
         notes.Add($"{rotated} of {done} navmeshes were turned or scaled into place, the rest only moved");
         if (faceData.Keys.Any(k => k != 0))
-            notes.Add($"DS3 face data (cleared: every face is plain ground): "
+            notes.Add($"DS3 face data (0x1 closed, 0x8 / 0x200000 costly and 0x4000 ladder kept, the rest cleared): "
                       + string.Join(", ", faceData.OrderByDescending(k => k.Value).Take(12).Select(k => $"0x{k.Key:X} x{k.Value}")));
-        if (linkSetups > 0)
-            notes.Add($"{linkSetups} DS3 jump and drop links left out (enemies won't jump or drop between ledges)");
+        if (drops.Sum(d => d.Total) > 0)
+            notes.Add($"{drops.Sum(d => d.Down)} drops (deepest {drops.Max(d => d.Deepest):0.0} m) and {drops.Sum(d => d.Across)} level links from DS3's list; "
+                      + $"{drops.Sum(d => d.Closed)} closed or only upwards, left out; {drops.Sum(d => d.Askew)} lie across their way; DS3's numbers on them: "
+                      + string.Join(", ", drops.SelectMany(d => d.Marks).GroupBy(m => m.Key).OrderByDescending(g => g.Sum(m => m.Value)).Take(8).Select(g => $"0x{g.Key:X} x{g.Sum(m => m.Value)}")));
+        if (ladders.Sum(l => l.Linked + l.Loose) > 0)
+            notes.Add($"{ladders.Sum(l => l.Linked)} ladders linked for enemies that climb; {ladders.Sum(l => l.Loose)} closed without a link (foot or head in another navmesh, or no rise)");
 
         // Two checks of the placement, on the map's own data: gate nodes lie on their navmesh's edges, and DS3's
         // characters stand over a navmesh face. Low numbers mean the navmeshes are not where the map is.
@@ -378,7 +393,7 @@ public static class MapNavmesh
         int strayConnectors = list.Connectors?.Count(c => !names.Contains(c.MainNameID) || !names.Contains(c.TargetNameID)) ?? 0;
         if (strayConnectors > 0)
             problems.Add($"{strayConnectors} connections name a navmesh the list doesn't have");
-        int strayGates = entries.Sum(e => e.GateNodes.Count(g => g.ConnectedNavmeshIndex < 0 || g.ConnectedNavmeshIndex >= entries.Count));
+        int strayGates = entries.Sum(e => e.GateNodes.Count(g => g.ConnectedNavmeshIndex < -1 || g.ConnectedNavmeshIndex >= entries.Count));
         if (strayGates > 0)
             problems.Add($"{strayGates} gate nodes lead to a position past the end of the list");
         return problems;
