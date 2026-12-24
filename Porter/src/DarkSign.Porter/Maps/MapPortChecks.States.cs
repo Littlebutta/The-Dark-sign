@@ -147,6 +147,8 @@ public static partial class MapPortChecks
         EnemyPort.Ds3Enemy Describe(MSB3.Part.Enemy e) => new(e.ModelName, e.NPCParamID, e.EntityID == 4000300 ? "Black Knight" : "Lothric Knight", false, false);
         var assets = new Dictionary<string, ObjectPort.Asset>(StringComparer.OrdinalIgnoreCase)
             { ["o302590"] = new() { Ds3Model = "o302590", Index = 7, Name = "AEG920_007", Converted = true } };
+        Expect(ObjectPort.LaterStateModels([(Ds3Id, ds3)]).SetEquals(["o302590"]) && ObjectPort.LaterStateModels([(MapId.Parse("m30_00_00_00"), ds3)]).Count == 0,
+            "an object only later states show is known as one; a map without states shows everything from the start");
         var layout = MsbPort.Convert(ds3, SyntheticHost(), Ds3Id, ErId);
         var enemies = EnemyPort.Place(ds3, layout.Msb, Ds3Id, ErId, new EnemyPort.Chooser(SyntheticCatalog(), null), Describe);
         var objects = ObjectPort.PlaceParts(ds3, layout.Msb, Ds3Id, ErId, m => assets.GetValueOrDefault(m));
@@ -171,8 +173,8 @@ public static partial class MapPortChecks
         var script = new EMEVD(EMEVD.Game.Sekiro);
         script.Events.Add(new EMEVD.Event(0));
         int added = MapStates.AddTo(script, info, plan);
-        Expect(added == 3 && MapStates.AddTo(script, info, plan) == 3 && script.Events.Count == 4
-               && script.Events[0].Instructions.Count(i => i.Bank == 2000 && i.ID == 0) == 3, "a load event and a watch event per ceremony, started once from event 0 (a rerun replaces them)");
+        Expect(added == 4 && MapStates.AddTo(script, info, plan) == 4 && script.Events.Count == 5
+               && script.Events[0].Instructions.Count(i => i.Bank == 2000 && i.ID == 0) == 4, "a load event, one some seconds later and a watch event per ceremony, started once from event 0 (a rerun replaces them)");
         var load = script.Events.Single(e => e.ID == MapStates.LoadEventId(info));
         uint F10 = MapStates.StateFlag(info, 10);
         // c10 block: skip it unless F10, then the first visit's parts off, end; then c0: the later state's parts off.
@@ -185,6 +187,20 @@ public static partial class MapPortChecks
         var offIn0 = load.Instructions.SkipWhile(i => !(i.Bank == 1000 && i.ID == 4)).Skip(1).ToList();
         Expect(offIn0.Count == 3 && offIn0.Count(i => i.Bank == 2004) == 2 && offIn0.Any(i => i.Bank == 2005 && i.ID == 3 && BitConverter.ToUInt32(i.ArgData, 0) == 45009000),
             "in ceremony 0 the Untended Graves' enemies and object are off");
+        // Some seconds later the later state's object is turned on and off again in ceremony 0; nothing visual switches in 10.
+        var settle = script.Events.Single(e => e.ID == MapStates.SettleEventId(info)).Instructions;
+        Expect(settle.Select(i => (i.Bank, i.ID)).SequenceEqual([(1001, 0), (1003, 1), (1000, 4), (2005, 3), (2005, 3)]) && settle[1].ArgData[0] == 1
+               && settle[3].ArgData[4] == 1 && settle[4].ArgData[4] == 0 && BitConverter.ToUInt32(settle[4].ArgData, 0) == 45009000,
+            $"the hidden object is turned off again once the map stands ({string.Join(" ", settle.Select(i => $"{i.Bank}[{i.ID}]"))})");
+        // A skip's lines fit its byte: 450 parts are cut into three skips, and every skip lands on the next one.
+        var many = new EMEVD(EMEVD.Game.Sekiro);
+        many.Events.Add(new EMEVD.Event(0));
+        MapStates.AddTo(many, info, Enumerable.Range(0, 450).Select(i => new MapStates.Toggle(MapStates.Kind.Asset, $"o{i}", (uint)(45009000 + i), 1)).ToList());
+        var cut = many.Events.Single(e => e.ID == MapStates.LoadEventId(info)).Instructions;
+        int at = 0, skips = 0;
+        for (; at < cut.Count && cut[at].Bank == 1003; at += 1 + cut[at].ArgData[0])
+            skips++;
+        Expect(skips == 3 && at == cut.Count && cut.Count == 454, $"{skips} skips over {cut.Count} lines end at line {at}");
         var watch10 = script.Events.Single(e => e.ID == MapStates.WatchEventId(info, 1));
         Expect(watch10.Instructions[0].Bank == 3 && watch10.Instructions[0].ID == 0 && watch10.Instructions[0].ArgData[1] == 0
                && watch10.Instructions[1].ArgData[1] == 1 && watch10.Instructions[^1].Bank == 1000 && watch10.Instructions[^1].ArgData[0] == 1
@@ -223,6 +239,7 @@ public static partial class MapPortChecks
         { "name": "IF Count Event Flags", "index": 10, "args": [ { "name": "Result Condition Group", "type": 3 }, { "name": "Target Event Flag Type", "type": 0 },
           { "name": "Starting Target Event Flag ID", "type": 2 }, { "name": "Ending Target Event Flag ID", "type": 2 }, { "name": "Comparison Type", "type": 3 }, { "name": "Count Threshold", "type": 5 } ] } ] },
       { "index": 1000, "instrs": [ { "name": "END Unconditionally", "index": 4, "args": [ { "name": "Execution End Type", "type": 0 } ] } ] },
+      { "index": 1001, "instrs": [ { "name": "WAIT Fixed Time (Seconds)", "index": 0, "args": [ { "name": "Number of Seconds", "type": 6 } ] } ] },
       { "index": 1003, "instrs": [ { "name": "SKIP IF Event Flag", "index": 1, "args": [ { "name": "Number Of Skipped Lines", "type": 0 },
           { "name": "Desired Flag State", "type": 0 }, { "name": "Target Event Flag Type", "type": 0 }, { "name": "Target Event Flag ID", "type": 2 } ] } ] },
       { "index": 2003, "instrs": [
