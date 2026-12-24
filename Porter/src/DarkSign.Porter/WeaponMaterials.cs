@@ -137,7 +137,7 @@ public static class WeaponMaterials
                 made.Add(new ChrMaterial(matbin, name, albedo, normal, metallic)
                 {
                     Plain = true, TextureFolder = $@"N:\GR\data\Model\parts\Weapon\{ModelPort.ModelTag(stem)}\tex\", UvScale = uvScale,
-                    Emissive = glow.Map, Glow = glow.Look, BlendMode = blend ? draw!.Value.ErBlendMode : 0, AlphaTest = cut, AlphaRef = alphaRef, AlphaSpread = alphaSpread,
+                    Emissive = glow.Map, Glow = glow.Look, BlendMode = blend ? draw!.Value.ErBlendMode : 0, NoDepth = blend && draw!.Value.NoDepth, AlphaTest = cut, AlphaRef = alphaRef, AlphaSpread = alphaSpread,
                 });
         }
         return made;
