@@ -11,9 +11,16 @@ namespace DarkSign.Porter.Enemies;
 ///
 /// For every fully ported enemy, the template effects that belong to the template are taken off the row first, the
 /// same way for all of them: a revival (state 143) always, and any effect fewer than <see cref="MinCharacters"/> of Elden
-/// Ring's characters carry (a Godskin's stance, a skeleton's revival, a pumpkin head's helmet). The shared ones (most
-/// of Elden Ring's enemies carry 90030, 90060, 5400...: resistances and common reactions) stay. Work\reports\
-/// enemy-template-effects.tsv lists what each template lost.
+/// Ring's characters carry (a Godskin's stance, a skeleton's revival, a pumpkin head's helmet).
+///
+/// Of the shared ones, every effect that sets something DS3's own effects also set comes off too (<see
+/// cref="SpEffectPort.SetsDs3Value"/>): the area scaling (7000-7190: health, stamina, attack and defence of the Elden
+/// Ring area the template lives in), the stagger rules (5300-5362: which hits make it flinch), status immunities and
+/// weaknesses, fake targets, fall damage, sight. DS3's row names its own of each, which the port now carries
+/// (<see cref="ChrEffects.ApplyNpc"/>), and an enemy with none in DS3 has none here. Up to 1.0.1110 they stayed,
+/// and 541 of 585 rows had their template's scaling instead of DS3's. What stays is what DS3 has no word for:
+/// Elden Ring's madness, sleep and scarlet rot immunities, and the bare markers its behaviour scripts and events read
+/// (5400, 5800, 4301...). Work\reports\enemy-template-effects.tsv lists what each template lost.
 /// </summary>
 public sealed class TemplateEffects
 {
@@ -51,8 +58,17 @@ public sealed class TemplateEffects
     public bool Revives(int effect) =>
         _spEffects?[effect] is { } row && row.Cells.FirstOrDefault(c => c.Def.InternalName == "stateInfo") is { Value: { } v } && Convert.ToInt32(v) == ReviveState;
 
+    /// <summary>
+    /// Elden Ring's golden eyes ("Enemy: Golden Eyes Chance (0.5%)" and "(1%)", Paramdex): now and then an enemy with one of
+    /// these loads with glowing eyes, more health and five times the runes. DS3 has nothing like it.
+    /// </summary>
+    public static readonly IReadOnlySet<int> GoldenEyes = new HashSet<int> { 5261, 5262 };
+
+    /// <summary>Whether a template effect changes something DS3's own effects also change (health, stagger, immunities).</summary>
+    public bool Ds3Has(int effect) => _spEffects?[effect] is { } row && SpEffectPort.SetsDs3Value(row);
+
     /// <summary>Whether a template effect is the template's own (taken off a ported row).</summary>
-    public bool TemplateOnly(int effect) => Revives(effect) || Characters(effect) < MinCharacters;
+    public bool TemplateOnly(int effect) => Revives(effect) || Characters(effect) < MinCharacters || GoldenEyes.Contains(effect) || Ds3Has(effect);
 
     /// <summary>Takes the template's own effects off a ported row; returns them.</summary>
     public List<int> Strip(PARAM.Row row, int templateNpc, string templateName)
@@ -77,9 +93,9 @@ public sealed class TemplateEffects
 
     public IEnumerable<string> ReportLines()
     {
-        yield return $"# template NpcParam\tname\ttemplate effects taken off its ported rows (effect: Elden Ring characters with it, revival)\t(kept: effects {MinCharacters}+ characters carry)";
+        yield return $"# template NpcParam\tname\ttemplate effects taken off its ported rows (effect: Elden Ring characters with it, revival, DS3 has its own)\t(kept: effects {MinCharacters}+ characters carry that DS3 has no counterpart of)";
         foreach (var (npc, (name, dropped)) in _byTemplate.OrderBy(t => t.Key))
             yield return string.Join('\t', npc, name.Replace('\t', ' '),
-                string.Join(" ", dropped.Select(id => $"{id}:{Characters(id)}{(Revives(id) ? " revival" : "")}")));
+                string.Join(" ", dropped.Select(id => $"{id}:{Characters(id)}{(Revives(id) ? " revival" : "")}{(Ds3Has(id) ? " ds3" : "")}")));
     }
 }

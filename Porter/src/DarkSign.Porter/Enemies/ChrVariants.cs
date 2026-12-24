@@ -22,7 +22,7 @@ namespace DarkSign.Porter.Enemies;
 /// <item><see cref="AddSectionFiles"/>: for each DS3 section other than 0, a file and TAE entry next to each template
 /// move whose ID DS3's section has its own animation for (the port then fills them with DS3's clip and events);</item>
 /// <item><see cref="AddSelectorClips"/>: those clips in the template's AnimIdOffset selectors;</item>
-/// <item>the row: DS3's offset effect is ported with its animIdOffset (SpEffectPort, ChrEffects.NpcEffectWanted), the
+/// <item>the row: DS3's offset effect is ported with its animIdOffset (SpEffectPort, ChrEffects.ApplyNpc), the
 /// template's own offset effects come off the row (a ported Cathedral Evangelist kept the template's 5402 and played
 /// section 2), and DS3's NpcParam animIdOffset is copied (ChrPort.PortParams).</item>
 /// </list>

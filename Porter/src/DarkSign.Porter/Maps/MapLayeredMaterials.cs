@@ -1,0 +1,333 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text.RegularExpressions;
+using SoulsFormats;
+
+namespace DarkSign.Porter.Maps;
+
+/// <summary>
+/// Draws DS3's layered map materials on Elden Ring's own layered map shaders, M[AMSN_V][Mb2], [Mb3] and [Mb4]: two to
+/// four albedo and normal maps on one mesh, mixed per pixel by vertex weights and an edge texture.
+/// <para>
+/// From 1.0.354 the port cut each such mesh into one mesh per layer along the line where a weight passes one half
+/// (<see cref="MapLayerContours"/>), because no use of the layered shaders was known: every place where DS3 fades snow
+/// into rock, moss into brick or sand into earth had a hard, straight edge. Elden Ring does use them (over 200 materials
+/// of its legacy dungeons), and they are the shaders DS3's MultiBlend ones grew into; what they read was taken from both
+/// games' compiled shaders and Elden Ring's map pieces on 2026-12-24:
+/// <list type="bullet">
+/// <item><b>Vertex layout</b>: position, normal, tangent, vertex colour 1 (white pieces hold red 1, alpha 1), one short
+/// UV that every layer tiles by itself, and four normalized bytes as UV 1: the weights of layers 2, 3 and 4. [Mb2] also
+/// has a vertex colour 0, whose alpha scales the sharpness of the step.</item>
+/// <item><b>GX list</b>: [Mb2] reads DS3's three blend numbers from GXMD (27 edge strength, 28 sharpness, 53 edge
+/// scale); [Mb3] and [Mb4] have GX00 alone, and one slope per layer in the MATBIN (float_6, float_4, float_2).</item>
+/// <item><b>Samplers</b>: [Mb3] and [Mb4] are told apart by texture number, not by the layer number in their names (see
+/// <see cref="SlopeSlots"/>).</item>
+/// </list>
+/// The mixing curves are in <see cref="MapBlendEdges"/>.
+/// </para>
+/// </summary>
+public static class MapLayeredMaterials
+{
+    /// <summary>The template kinds: two, three and four layers.</summary>
+    public static readonly string[] Kinds = ["blend2", "blend3", "blend4"];
+
+    public static bool IsLayered(string kind) => kind.StartsWith("blend", StringComparison.Ordinal);
+
+    /// <summary>One texture layer. <paramref name="Tint"/> is its colour under --tint-materials.</summary>
+    public sealed record Layer(string Albedo, string? Normal, Vector2 AlbedoTiling, Vector2 NormalTiling, string Tint);
+
+    /// <summary>
+    /// What one ported layered material holds. <paramref name="Edge"/> is the edge texture (DS3's, or one of
+    /// <see cref="MapBlendEdges.Recipes"/>), null for a flat one. Two layers: <paramref name="K"/>,
+    /// <paramref name="Sharpness"/> and <paramref name="EdgeScale"/> are GXMD 27, 28 and 53. Three and four:
+    /// <paramref name="K"/> is the MATBIN's slope.
+    /// </summary>
+    public sealed record Spec(IReadOnlyList<Layer> Layers, string? Edge, Vector2 EdgeTiling, float K, float Sharpness, float EdgeScale)
+    {
+        public string Kind => "blend" + Layers.Count;
+
+        /// <summary>Everything the material is made from, as text (equal text: one MATBIN).</summary>
+        public string Key
+        {
+            get
+            {
+                static string N(float v) => v.ToString("R", CultureInfo.InvariantCulture);
+                static string V(Vector2 v) => N(v.X) + "," + N(v.Y);
+                return string.Join("|", Layers.Select(l => $"{l.Albedo}|{l.Normal}|{V(l.AlbedoTiling)}|{V(l.NormalTiling)}")
+                    .Append($"{Kind}|{Edge}|{V(EdgeTiling)}|{N(K)}|{N(Sharpness)}|{N(EdgeScale)}"));
+            }
+        }
+    }
+
+    /// <summary>Per vertex: the weights of layers 2 to 4, and the alpha that scales the step's sharpness ([Mb2]; null = 1).</summary>
+    public sealed record Weights(Vector3[] Layers, float[]? Alpha);
+
+    /// <summary>The meshes of one model that stay whole on a layered material, found before the materials are converted.</summary>
+    public sealed class Plan
+    {
+        private readonly IReadOnlySet<string> _kinds;
+        private readonly Dictionary<string, int> _copies = new(StringComparer.Ordinal);
+
+        /// <param name="kinds">The template kinds there are (<see cref="Kinds"/>).</param>
+        public Plan(IEnumerable<string> kinds) => _kinds = kinds.Where(IsLayered).ToHashSet();
+
+        public Dictionary<FLVER2.Mesh, Weights> Meshes { get; } = new(ReferenceEqualityComparer.Instance);
+        public Dictionary<FLVER2.Material, Spec> Materials { get; } = new(ReferenceEqualityComparer.Instance);
+
+        public bool Has(int layers) => _kinds.Contains("blend" + layers);
+
+        /// <summary>Gives a mesh its own copy of its material (shared by meshes with an equal spec), drawn as <paramref name="spec"/>.</summary>
+        public void Keep(FLVER2 flver, FLVER2.Mesh mesh, Spec spec, Weights weights)
+        {
+            if (!_copies.TryGetValue(spec.Key, out int index))
+            {
+                var m = flver.Materials[mesh.MaterialIndex];
+                var copy = new FLVER2.Material
+                {
+                    Name = m.Name + "_mix", MTD = m.MTD, GXIndex = m.GXIndex, Index = m.Index,
+                    Textures = m.Textures.Select(t => MapOverlays.Clone(t, t.ParamName)).ToList(),
+                };
+                flver.Materials.Add(copy);
+                _copies[spec.Key] = index = flver.Materials.Count - 1;
+                Materials[copy] = spec;
+            }
+            mesh.MaterialIndex = index;
+            Meshes[mesh] = weights;
+        }
+    }
+
+    /// <summary>
+    /// Whether a DS3 layered material can go on the layered shaders: an opaque surface (they have no alpha test) whose
+    /// layers are mixed by vertex weights and an edge texture alone. DS3's _mt1 types mix by a second mask texture.
+    /// </summary>
+    public static bool Fits(FLVER2.Material material)
+    {
+        var mtd = Path.GetFileNameWithoutExtension(ItemText.Leaf(material.MTD ?? ""));
+        return MapModelPort.Ds3Kind(material) == "opaque" && !Regex.IsMatch(mtd, @"_edg(?![a-z])|mt1", RegexOptions.IgnoreCase);
+    }
+
+    // ---- Elden Ring's side: the templates ----
+
+    /// <summary>
+    /// Vanilla materials on each shader, tried in order (read from allmaterial and the legacy dungeons' map pieces
+    /// 2026-12-24). They are taken by name: which map pieces hold one depends on the map, their vertex layout and GX list
+    /// don't.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string[]> Matbins = new Dictionary<string, string[]>
+    {
+        ["blend2"] = ["m10_00_046", "m10_00_201"],
+        ["blend3"] = ["m10_00_859", "m10_00_860", "m10_00_861"],
+        ["blend4"] = ["m11_00_395", "m11_00_798", "m12_00_419", "m39_10_120", "m39_10_798", "m39_10_860"],
+    };
+
+    /// <summary>
+    /// Which layer each texture of [Mb3] and [Mb4] is, by its number ("..._Texture2D_8_GSBlendMap_AlbedoMap_1"), from the
+    /// shaders' own code: the numbers at the end of the names repeat and start at 1.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<int, (string Role, int Layer)> SlopeSlots = new Dictionary<int, (string, int)>
+    {
+        [8] = ("albedo", 0), [4] = ("albedo", 1), [0] = ("albedo", 2), [7] = ("albedo", 3),
+        [2] = ("normal", 0), [1] = ("normal", 1), [6] = ("normal", 2), [5] = ("normal", 3),
+        [3] = ("edge", 0),
+    };
+
+    private static readonly Regex TextureNumber = new(@"_Texture2D_(\d+)_");
+
+    /// <summary>What a sampler of a layered material holds, or null for one the port doesn't know.</summary>
+    public static (string Role, int Layer)? SlotOf(string kind, string sampler)
+    {
+        if (kind == "blend2")
+            return sampler.EndsWith("_BlendEdge", StringComparison.OrdinalIgnoreCase) ? ("edge", 0) : MapModelPort.LayerRole(sampler);
+        return TextureNumber.Match(sampler) is { Success: true } m && SlopeSlots.TryGetValue(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), out var slot)
+            ? slot : null;
+    }
+
+    /// <summary>The slope parameters of [Mb3] and [Mb4]: float_6 for layer 2, float_4 for layer 3, float_2 for layer 4.</summary>
+    private static readonly Regex Slope = new(@"_float_[246]$");
+
+    /// <summary>The templates of every layered kind these MATBINs have, laid out as Elden Ring's map pieces are.</summary>
+    public static IEnumerable<MapModelPort.MaterialTemplate> Templates(IReadOnlyDictionary<string, BinderFile> matbins, FLVER2.GXList terminatorFrom)
+    {
+        foreach (var kind in Kinds)
+            foreach (var name in Matbins[kind])
+            {
+                if (!matbins.TryGetValue(name, out var file) || Read(file) is not { } matbin || !Usable(kind, matbin))
+                    continue;
+                var gx = new FLVER2.GXList { TerminatorID = terminatorFrom.TerminatorID, TerminatorLength = terminatorFrom.TerminatorLength };
+                if (kind == "blend2")
+                    gx.Add(new FLVER2.GXItem("GXMD", 192, BlendGxmd(1, 1, 1)));
+                gx.Add(new FLVER2.GXItem("GX00", 102, Gx00()));
+                var material = new FLVER2.Material
+                {
+                    Name = name, MTD = matbin.SourcePath, GXIndex = 0, Index = 0,
+                    Textures = matbin.Samplers.Select(x => new FLVER2.Texture { ParamName = x.Type, Path = "" }).ToList(),
+                };
+                yield return new MapModelPort.MaterialTemplate(kind, name, file, material, gx, Layout(kind));
+                break;
+            }
+    }
+
+    private static MATBIN? Read(BinderFile file)
+    {
+        try { return MATBIN.Read(file.Bytes); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
+    }
+
+    private static bool Usable(string kind, MATBIN matbin)
+    {
+        var shader = Path.GetFileNameWithoutExtension(ItemText.Leaf(matbin.ShaderPath ?? ""));
+        int layers = kind[^1] - '0';
+        if (!shader.Equals($"M[AMSN_V][Mb{layers}]", StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(matbin.SourcePath))
+            return false;
+        var slots = matbin.Samplers.Select(s => SlotOf(kind, s.Type)).ToList();
+        var wanted = Enumerable.Range(0, layers).SelectMany(k => new[] { ("albedo", k), ("normal", k) }).Append(("edge", 0)).ToHashSet();
+        return slots.All(s => s is not null) && slots.Count == wanted.Count && wanted.SetEquals(slots.Select(s => s!.Value))
+               && (kind == "blend2" || matbin.Params.Count(p => Slope.IsMatch(p.Name) && p.Value is float) == layers - 1);
+    }
+
+    private static FLVER2.BufferLayout Layout(string kind)
+    {
+        var layout = new FLVER2.BufferLayout
+        {
+            new FLVER.LayoutMember(FLVER.LayoutType.Float3, FLVER.LayoutSemantic.Position, 0),
+            new FLVER.LayoutMember(FLVER.LayoutType.UByte4, FLVER.LayoutSemantic.Normal, 0),
+            new FLVER.LayoutMember(FLVER.LayoutType.UByte4, FLVER.LayoutSemantic.Tangent, 0),
+        };
+        if (kind == "blend2")
+            layout.Add(new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.VertexColor, 0));
+        layout.Add(new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.VertexColor, 1));
+        layout.Add(new FLVER.LayoutMember(FLVER.LayoutType.Short2, FLVER.LayoutSemantic.UV, 0));
+        layout.Add(new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.UV, 1));
+        return layout;
+    }
+
+    // GX00 of every plain and layered map material of Stormveil: three zeros, -1, six zeros.
+    private static byte[] Gx00()
+    {
+        var data = new byte[40];
+        BitConverter.GetBytes(-1).CopyTo(data, 12);
+        return data;
+    }
+
+    /// <summary>The GXMD of vanilla [Mb2] pieces: a count, then per value its number, its type and its floats (type 1: one, 11: five).</summary>
+    public static byte[] BlendGxmd(float k, float sharpness, float edgeScale)
+    {
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        w.Write(5);
+        foreach (int five in new[] { 101, 103 })
+        {
+            w.Write(five); w.Write(11);
+            for (int i = 0; i < 5; i++)
+                w.Write(1f);
+        }
+        foreach (var (id, value) in new[] { (27, k), (28, sharpness), (53, edgeScale) })
+        {
+            w.Write(id); w.Write(1); w.Write(value);
+        }
+        return ms.ToArray();
+    }
+
+    /// <summary>The GX list of one material: the template's, with this material's blend numbers.</summary>
+    public static FLVER2.GXList GxList(MapModelPort.MaterialTemplate template, Spec spec)
+    {
+        if (template.Kind != "blend2")
+            return template.GxList;
+        var list = new FLVER2.GXList { TerminatorID = template.GxList.TerminatorID, TerminatorLength = template.GxList.TerminatorLength };
+        foreach (var item in template.GxList)
+            list.Add(new FLVER2.GXItem(item.ID, item.Unk04, item.ID == "GXMD" ? BlendGxmd(spec.K, spec.Sharpness, spec.EdgeScale) : (byte[])item.Data.Clone()));
+        return list;
+    }
+
+    /// <summary>Points a copy of a template's MATBIN at a material's textures, tilings and slopes.</summary>
+    public static void Fill(MATBIN matbin, Spec spec)
+    {
+        foreach (var sampler in matbin.Samplers)
+        {
+            var (path, tiling) = SlotOf(spec.Kind, sampler.Type) switch
+            {
+                ("albedo", var k) => (spec.Layers[k].Albedo, spec.Layers[k].AlbedoTiling),
+                ("normal", var k) => (spec.Layers[k].Normal ?? MapModelPort.FlatNormal, spec.Layers[k].NormalTiling),
+                _ => (spec.Edge ?? MapModelPort.LightmapEdge, spec.EdgeTiling),
+            };
+            sampler.Path = path;
+            sampler.Unk14 = tiling;
+        }
+        foreach (var param in matbin.Params)
+        {
+            // Every layer on the mesh's UV as it is and untinted; the vanilla material's own numbers belong to its textures.
+            if (param.Name.StartsWith("group_", StringComparison.Ordinal) && param.Name.EndsWith("CommonUV-UVParam", StringComparison.Ordinal) && param.Value is float[] { Length: 2 })
+                param.Value = new[] { 1f, 1f };
+            else if (param.Name == "g_DiffuseMapColor" && param.Value is float[] { Length: 3 })
+                param.Value = new[] { 1f, 1f, 1f };
+            else if (param.Name == "g_GX_bEnableSSR" && param.Value is bool)
+                param.Value = false;
+            else if (spec.Kind != "blend2" && Slope.IsMatch(param.Name) && param.Value is float)
+                param.Value = spec.K;
+        }
+    }
+
+    /// <summary>
+    /// Writes a mesh's weights into vertices already in a layered template's layout (<see cref="MapModelPort.Conform"/>):
+    /// UV 1's bytes, and vertex colour 0's alpha on two layers.
+    /// </summary>
+    public static void WriteWeights(FLVER2.Mesh mesh, string kind, Weights weights)
+    {
+        static float C(float v) => Math.Clamp(v, 0f, 1f);
+        for (int i = 0; i < mesh.Vertices.Count; i++)
+        {
+            var v = mesh.Vertices[i];
+            var w = weights.Layers[i];
+            v.UVs[1] = new Vector3(C(w.X), C(w.Y), 0);
+            v.UVs[2] = new Vector3(C(w.Z), 0, 0);
+            if (kind == "blend2")
+                v.Colors[0] = new FLVER.VertexColor(C(weights.Alpha?[i] ?? 1f), 1f, 0f, 0f);
+        }
+    }
+
+    // ---- DS3's side: what a material's GX list says ----
+
+    /// <summary>
+    /// A DS3 terrain blend's edge strength, sharpness and edge scale: values 27, 28 and 53 of its GXMD (a count, then per
+    /// value its number, its type and its data). Every DS3 blend piece read so far has all three; most hold 1, 3.15 and 1,
+    /// which stand in for a list that can't be read.
+    /// </summary>
+    public static (float K, float Sharpness, float EdgeScale) TerrainNumbers(FLVER2 flver, FLVER2.Material material)
+    {
+        float k = 1, s = 3.15f, scale = 1;
+        if (Item(flver, material, "GXMD") is { Length: >= 4 } data)
+        {
+            int at = 4;
+            for (int n = BitConverter.ToInt32(data, 0); n > 0 && at + 12 <= data.Length; n--)
+            {
+                int id = BitConverter.ToInt32(data, at), type = BitConverter.ToInt32(data, at + 4);
+                float value = BitConverter.ToSingle(data, at + 8);
+                if (type == 1 && float.IsFinite(value))
+                    switch (id)
+                    {
+                        case 27: k = value; break;
+                        case 28: s = value; break;
+                        case 53: scale = value; break;
+                    }
+                // Types 0 to 5 hold that many floats (0 = one whole number), 11 holds five.
+                int floats = type switch { 0 or 1 => 1, >= 2 and <= 5 => type, 11 => 5, _ => 0 };
+                if (floats == 0)
+                    break;
+                at += 8 + 4 * floats;
+            }
+        }
+        return (Math.Max(k, 0), Math.Max(s, 0), scale > 0 ? scale : 1);
+    }
+
+    /// <summary>How hard a DS3 two-layer material's mask pushes the mix: the first number of its GX01, 1 when it has none.</summary>
+    public static float MaskContrast(FLVER2 flver, FLVER2.Material material) =>
+        Item(flver, material, "GX01") is { Length: >= 4 } data && BitConverter.ToSingle(data, 0) is var c && float.IsFinite(c) && c is > 0 and <= 100 ? c : 1;
+
+    private static byte[]? Item(FLVER2 flver, FLVER2.Material material, string id) =>
+        material.GXIndex >= 0 && material.GXIndex < flver.GXLists.Count ? flver.GXLists[material.GXIndex].FirstOrDefault(x => x.ID == id)?.Data : null;
+
+    /// <summary>A DS3 texture path's bare name, and a tiling that is never zero.</summary>
+    internal static string Name(FLVER2.Texture t) => Path.GetFileNameWithoutExtension(ItemText.Leaf(t.Path));
+
+    internal static Vector2 Tiling(FLVER2.Texture? t) => t is { TilingScale: { X: > 0, Y: > 0 } s } ? s : Vector2.One;
+}

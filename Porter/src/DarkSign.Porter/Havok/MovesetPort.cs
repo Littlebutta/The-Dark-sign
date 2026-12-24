@@ -1951,7 +1951,14 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
                 continue;
             try
             {
-                cell.Value = value is byte[] bytes ? bytes.Clone() : Convert.ChangeType(value, cell.Value.GetType());
+                cell.Value = value switch
+                {
+                    byte[] bytes => bytes.Clone(),
+                    // The same byte: Paramdex's DS3 def types GuardCutCancelRate unsigned (246, 236, 216), Elden Ring's
+                    // signed (-10, -20, -40). 159 enemy attacks that go through a guard lost it as out of range.
+                    byte b when cell.Value is sbyte => unchecked((sbyte)b),
+                    _ => Convert.ChangeType(value, cell.Value.GetType()),
+                };
             }
             catch (Exception e) when (e is InvalidCastException or OverflowException or FormatException)
             {

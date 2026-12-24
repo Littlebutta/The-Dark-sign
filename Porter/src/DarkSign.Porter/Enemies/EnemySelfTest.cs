@@ -326,9 +326,9 @@ public static class EnemySelfTest
         // hollows, c3060_* in c7049 like Elden Ring's own c3060, dummy_n in c7094 and a weapon).
         var shippedNames = new HashSet<string>(["c1105_body_a", "c1100_0203_a", "dummy_n", "SYSTEX_DummyNormal"], StringComparer.OrdinalIgnoreCase);
         var ownNames = ChrModel.OwnedNames(name => ChrModel.TextureName(name, "c1105", "c7007"), "c7007", shippedNames);
-        Check("shipped textures carry the character's own ID (own, borrowed, generic; engine textures and unshipped names kept)",
+        Check("shipped textures carry the character's own ID (own, borrowed, generic, engine dummies DS3 ships; unshipped names kept)",
             ownNames("c1105_body_a") == "c7007_body_a" && ownNames("c1100_0203_a") == "c7007_c1100_0203_a" && ownNames("dummy_n") == "c7007_dummy_n"
-            && ownNames("SYSTEX_DummyNormal") == "SYSTEX_DummyNormal" && ownNames("c1100_other_n") == "c1100_other_n"
+            && ownNames("SYSTEX_DummyNormal") == "c7007_SYSTEX_DummyNormal" && ownNames("SYSTEX_DummyBlood") == "SYSTEX_DummyBlood" && ownNames("c1100_other_n") == "c1100_other_n"
             && ChrModel.Owned(ChrModel.Owned("x_a", "BD_M_5000_L"), "BD_M_5000_L") == "BD_M_5000_L_x_a");
         Check("texture-name check: own tags and model keys of ported files",
             TextureNames.OwnTag("/chr/c7007_h.texbnd.dcx") == "c7007" && TextureNames.OwnTag("/parts/bd_f_5003_l.partsbnd.dcx") == "BD_F_5003_L"
@@ -897,6 +897,19 @@ public static class EnemySelfTest
         int lockCleared = ChrPort.ClearTemplateDummies(lockRow);
         Check("NpcParam: the template's lock-on points (lockGazePoint0-7, overlap camera dummy) go back to -1",
             lockCleared == 2 && lockRow.Cells.All(c => Convert.ToInt64(c.Value) == -1) && ChrPort.ClearTemplateDummies(lockRow) == 0);
+        // Elden Ring-only movement and stance fields act as DS3's engine does: stance comes back at once after the wait.
+        var neutralDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        foreach (var (f, _) in ChrPort.NeutralFields)
+            neutralDef.Fields.Add(new PARAMDEF.Field(neutralDef, f.EndsWith("Rate") ? PARAMDEF.DefType.f32 : PARAMDEF.DefType.u8, f));
+        var neutralRow = new PARAM.Row(5, "c4350 row", neutralDef);
+        neutralRow["saRecoveryRate"]!.Value = 0.29f;
+        neutralRow["retargetMoveRate"]!.Value = 1.3f;
+        neutralRow["specialTurnType"]!.Value = (byte)2;
+        neutralRow["isSkipWeakDamageAnim"]!.Value = (byte)0;
+        neutralRow["doesAlwaysUseSpecialTurn"]!.Value = (byte)0;
+        Check("NpcParam: the template's slow stance recovery, longer steps and special turn give way to what DS3's engine does",
+            ChrPort.SetNeutral(neutralRow) == 3 && neutralRow["saRecoveryRate"]!.Value is 99f && neutralRow["retargetMoveRate"]!.Value is 1f
+            && neutralRow["specialTurnType"]!.Value is (byte)0 && ChrPort.SetNeutral(neutralRow) == 0);
         // A template row that refers to another character's resources doesn't pass them on.
         var swapDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.ResourceSwapFields)
@@ -971,8 +984,8 @@ public static class EnemySelfTest
         var plainEffect = new PARAM.Row(30030, "NPC: Disable Curse", sp3Def);
         foreach (var f in ChrPort.DamageRateFields)
             plainEffect[f]!.Value = 1f;
-        Check("DS3 effects that change the damage a character takes come with it, others without a visible use don't",
-            ChrEffects.NpcEffectWanted(gaelPhantom) && !ChrEffects.NpcEffectWanted(plainEffect));
+        Check("DS3 effects a script puts on that change the damage a character takes start on its row, others without a visible use don't",
+            ChrEffects.ShowsOrChains(gaelPhantom) && !ChrEffects.ShowsOrChains(plainEffect));
 
         MATBIN Matbin(string source, params (string Type, string Path)[] samplers)
         {
@@ -1186,18 +1199,24 @@ public static class EnemySelfTest
             && lowTpf.Encoding == 1 && lowTpf.Flag2 == 3);
         var r1 = new TPF { Platform = TPF.TPFPlatform.PC };
         r1.Textures.Add(new TPF.Texture("c1100_body_r", 0, 0, dds16, TPF.TPFPlatform.PC));
-        var r2 = new TPF { Platform = TPF.TPFPlatform.PC };
-        r2.Textures.Add(new TPF.Texture("c1100_body_r", 0, 0, dds16, TPF.TPFPlatform.PC));
-        Check("converted textures get a flat metallic map only for fallback enemy-model F (the default reads metal from the reflectance map later)",
-            ChrModel.ConvertTpf(r1, 1100, 7000).Textures.Select(t => t.Name).SequenceEqual(["c7000_body_r"])
-            && ChrModel.ConvertTpf(r2, 1100, 7000, flatMetallic: true).Textures.Select(t => t.Name).SequenceEqual(["c7000_body_r", "c7000_body_m"]));
+        Check("converted textures are renamed and nothing else (ConvertSurfaces makes the metal maps, for the materials that draw with them)",
+            ChrModel.ConvertTpf(r1, 1100, 7000).Textures.Select(t => t.Name).SequenceEqual(["c7000_body_r"]));
+
+        // Textures outside the character binders: where a path points.
+        IEnumerable<string> Points(string path) => ChrSharedTextures.Sources(path, p => !p.EndsWith("_0003.tpfbhd") && !Enumerable.Range(4, 6).Any(n => p.EndsWith($"_{n:D4}.tpfbhd")));
+        Check("a texture no character has is looked for in the object, armour part or map its path or name points at, and in DS3's shared files",
+            Points(@"N:\FDP\data\Model\obj\o30\o302595\tex\o302595_c3140_1_a.tif").SequenceEqual(["/obj/o302595.objbnd.dcx"])
+            && Points(@"N:\FDP\data\Model\map\m30\tex\m30_ground_06_n.tif").SequenceEqual(["/map/m30/m30_0000.tpfbhd", "/map/m30/m30_0001.tpfbhd", "/map/m30/m30_0002.tpfbhd"])
+            && Points(@"N:\FDP\data\Model\parts\FullBody\BD_M_7000\tex\Chainmail_7000_a.tif").SequenceEqual(["/parts/bd_m_7000.partsbnd.dcx"])
+            && !Points(@"N:\FDP\data\Model\chr\c1240\tex\c1240_body_a.tif").Any() && !Points(@"N:\SPRJ\data\Other\SysTex\SYSTEX_DummyNormal.tga").Any()
+            && ChrSharedTextures.Common(["/other/systex.tpf.dcx", "/parts/common_body.tpf.dcx", "/chr/c1240.texbnd.dcx", "/parts/bd_m_7000.partsbnd.dcx"]).Count() == 2);
 
         // A texture that isn't a DDS file (1.0.347: the locusts' "%)!") is left out and named, so the binder can be written.
         var odd = new TPF { Platform = TPF.TPFPlatform.PC, Encoding = 1, Flag2 = 3 };
         odd.Textures.Add(new TPF.Texture("c6330_body_a", 0, 0, dds16, TPF.TPFPlatform.PC));
         odd.Textures.Add(new TPF.Texture { Name = "c6330_weapon_r", Format = 0, Bytes = [0x25, 0x29, 0x21, 0x00, .. new byte[200]] });
         var leftOut = new List<string>();
-        var oddConverted = ChrModel.ConvertTpf(odd, 6330, 7000, false, leftOut);
+        var oddConverted = ChrModel.ConvertTpf(odd, 6330, 7000, leftOut);
         bool written;
         try { _ = oddConverted.Write(); written = true; }
         catch (Exception) { written = false; }

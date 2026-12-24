@@ -40,12 +40,13 @@ const string Usage = """
       speffect-plan [equip] <DS3 id>...  dry run: how DS3 effects are ported (duration, state, icon, Elden Ring base); nothing written
       goods-plan                   dry run of the DS3 goods port on the game files (Work\\reports\\goods-port.tsv; nothing written to the mod)
       chr-survey <DS3|ER> <chr id>...  report an enemy's files, binders, AI scripts and params (enemy port step 1)
-      map-selftest                 offline checks of the map porter (no game files needed)
+      map-selftest [text]          offline checks of the map porter (no game files needed); with a text, only the checks whose name holds it
       map-states                   DS3 map states (ceremonies): which each map's scripts use, and the parts that switch (read only)
       sound-selftest               offline checks of how ported sounds are added to a Wwise bank (no game files needed)
       texture-selftest             offline checks of the DS3 reflectance -> Elden Ring metallic texture conversion and hidden weapon parts
       timing-selftest              offline checks that ported moves' combo/cancel windows don't cut DS3 swings short
       enemy-diag survey|unpack <file>...  enemy port diagnostics: every character's skeleton and animation IDs; decompress files
+      enemy-diag looks                  every DS3 character's materials: shader, blending, vertex colours, and where each texture is
       object-diag model <binder>...  a DS3 objbnd's or ported asset binder's models (how meshes hang on nodes), skeleton and TAE events
       object-anim-test <o304822>...  convert DS3 objects' animations into Work\\scratch\\object-anims as port-maps would, and read them back
       object-sound-test <o311500>...  build DS3 objects' sound banks into Work\\scratch\\object-sounds as port-maps would, and check them
@@ -112,11 +113,11 @@ try
 {
     // Checks that need no game folder run before the project root is looked up.
     if (argList[0].Equals("map-selftest", StringComparison.OrdinalIgnoreCase))
-        return DarkSign.Porter.Maps.MapSelfTest.Run();
+        return DarkSign.Porter.Maps.MapSelfTest.Run(argList.ElementAtOrDefault(1));
     if (argList[0].Equals("sound-selftest", StringComparison.OrdinalIgnoreCase))
         return SoundSelfTest.Run();
     if (argList[0].Equals("texture-selftest", StringComparison.OrdinalIgnoreCase))
-        return WeaponTextures.SelfTest() | WeaponHiddenParts.SelfTest() | WeaponNodes.SelfTest() | WeaponHold.SelfTest() | ShieldShape.SelfTest();
+        return Ds3Surface.SelfTest() | WeaponHiddenParts.SelfTest() | WeaponNodes.SelfTest() | WeaponHold.SelfTest() | ShieldShape.SelfTest();
     if (argList[0].Equals("timing-selftest", StringComparison.OrdinalIgnoreCase))
         return MoveTiming.SelfTest();
     if (argList[0].Equals("rando-selftest", StringComparison.OrdinalIgnoreCase))
