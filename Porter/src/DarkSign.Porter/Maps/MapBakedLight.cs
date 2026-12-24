@@ -204,21 +204,29 @@ public static class MapBakedLight
     }
 
     /// <summary>
+    /// DS3 light per unit of a .btpb coefficient: the file's 16-bit whole numbers read as fixed point with 1024 = 1.
+    /// <para><b>NOT MEASURED</b> (PC job BS3-6 reads it from a DS3 frame, with the DiffuseColorScale both games'
+    /// volume shaders multiply by, taken as 1 here). It makes DS3's open sky a quarter of its sun on the High Wall
+    /// (625 at SH Color Scale 0.5 beside 1.23) and 0.37 of it in the Undead Settlement, the balance of a clear day and
+    /// of Elden Ring's own colosseums (0.12 and 0.31). Not to be shipped before it is measured.</para>
+    /// </summary>
+    public const float Ds3ProbeUnit = 1 / 1024f;
+
+    /// <summary>
     /// Elden Ring volume light per unit of DS3 probe value, before the map's sky scale
     /// (<see cref="MapLightScale.Scale.Sky"/>): a texel's coefficients are DS3's probe coefficients times this times
-    /// that scale, as plain numbers (<see cref="Encode"/>). It stands for DS3's DiffuseColorScale over Elden Ring's
-    /// (the per-region number each game's volume shader multiplies the light by, set outside the shader) and Elden
-    /// Ring's division of its directional lights by pi, which the volumes don't have.
-    /// <para><b>NOT MEASURED.</b> Until frame captures read those numbers this is the value that keeps Firelink
-    /// Shrine's open sky where the port has had it (alpha 121, light 0.70 on Elden Ring's curve: DS3's 877 x sky scale
-    /// 0.813 x 0.00098), the one map whose outdoor light was judged right in play. Not to be shipped as it is.</para>
+    /// that scale, as plain numbers (<see cref="Encode"/>). It is the rule the lamps follow
+    /// (<see cref="MapLampStrength.LampShare"/>): the light scale is set on the sun, Elden Ring divides its directional
+    /// lights by pi and DS3 doesn't, and Elden Ring's volumes, like its lamps, aren't divided, so they take DS3's light
+    /// over pi. The sky scale holds the map's SH Color Scale over the High Wall's, whose own comes back in here.
     /// <para>Up to now the scale was 0.17 alpha per DS3 unit with brightness written on a 2.2 curve
     /// (AlphaPerDs3Sky, VolumeGamma), both fitted in game while the alpha was taken for a linear or 2.2 value.
     /// Read back with the real curve that put DS3's open skies, which are within a factor of 3 of each other,
-    /// a factor of 70 apart (Firelink 0.70, Farron Keep 0.11, the High Wall 0.010, the Cathedral 0.0096), and made
-    /// every dim place too dark against its own sky (Firelink's bonfire, DS3's 0.078 of open sky, came out at 0.011).</para>
+    /// a factor of 70 apart (Firelink 0.70, Farron Keep 0.11, the High Wall 0.010, the Cathedral 0.0096; now 0.111,
+    /// 0.079, 0.040 and 0.038), so Firelink's lit halls came out several times too bright and every place on the High
+    /// Wall and in the Cathedral too dark.</para>
     /// </summary>
-    public const float LightPerDs3Probe = 0.00098f;
+    public const float LightPerDs3Probe = Ds3ProbeUnit * MapLightScale.Ds3ReferenceSh * MapLampStrength.LampShare;
 
     /// <summary>Elden Ring volume light per unit of DS3 probe value on a map with sky scale <paramref name="skyScale"/>.</summary>
     public static float LightScale(float skyScale) => skyScale * LightPerDs3Probe;

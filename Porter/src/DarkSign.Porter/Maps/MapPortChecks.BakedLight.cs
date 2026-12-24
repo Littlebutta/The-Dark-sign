@@ -330,7 +330,8 @@ public static partial class MapPortChecks
         float firelink = 877 * MapBakedLight.LightScale(0.813f);
         float wall = 625 * MapBakedLight.LightScale(0.407f);
         float cathedral = 348 * MapBakedLight.LightScale(0.706f);
-        Expect(MathF.Abs(firelink - 0.70f) < 0.01f, $"Firelink's open sky stays at 0.70 until the scale is measured ({firelink:0.000})");
+        // DS3's 625 / 1024 at SH Color Scale 0.5, on the sun's light scale 0.407, over pi like the lamps.
+        Expect(MathF.Abs(wall - 625 / 1024f * 0.5f * 0.407f / MathF.PI) < 1e-4f, $"the High Wall's open sky is DS3's on the lamps' scale ({wall:0.0000})");
         Expect(MathF.Abs(wall / firelink - 625 * 0.407f / (877 * 0.813f)) < 1e-4f && firelink / cathedral < 3 && firelink / wall < 3,
             $"the High Wall ({wall:0.000}) and the Cathedral ({cathedral:0.000}) on DS3's balance against Firelink");
 
