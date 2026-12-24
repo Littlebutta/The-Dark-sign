@@ -29,9 +29,11 @@ namespace DarkSign.Porter.Maps;
 /// its child regions), with DS3's spot, shape and entity ID moved to the slot, and the new sound ID
 /// (<see cref="SoundId"/>). A region of another state of the map (off DS3's layer bit 0, <see cref="MapSfx"/>'s rule)
 /// is left out, as are regions whose sound DS3 has no event or sample for (counted in the report).</item>
+/// <item>the bank's number in the map's MapDefaultInfoParam row (<see cref="NameBanks"/>): Elden Ring loads a
+/// block's bank only when that row names it.</item>
+/// <item>the sounds DS3's scripts play from the map's files (<see cref="ScriptSounds"/>), numbered after the regions'.</item>
 /// </list>
-/// Unproven in game as of 2026-11-29: that Elden Ring loads a slot's bank by its map name (the survey shows which
-/// bank vanilla maps' ambience comes from), and that DS3's scripts never need to switch these regions (DS3's 2010[03]
+/// Unproven in game as of 2026-12-24: that DS3's scripts never need to switch these regions (DS3's 2010[03]
 /// lines on type 0 regions are not converted; the regions play from the start).
 /// </summary>
 public static class MapAmbientSound
@@ -204,14 +206,89 @@ public static class MapAmbientSound
     /// <summary>Elden Ring maps whose ambience the template is looked for in: the colosseum the slots are built from first.</summary>
     public static readonly string[] TemplateMaps = ["m45_00_00_00", "m10_00_00_00", "m11_00_00_00", "m35_00_00_00", "m16_00_00_00", "m14_00_00_00", "m12_03_00_00"];
 
-    /// <summary>The port-maps step: each ported slot's bank and Sound regions, then the sound index.</summary>
-    public static string Apply(PorterContext ctx, GameArchives ds3, GameArchives er, IReadOnlyList<MapSlots.Slot> slots)
+    /// <summary>The field of a map's MapDefaultInfoParam row that names its block's sound bank, and the param.</summary>
+    public const string BankField = "MapAdditionalSoundBankId", BankParam = MapSoundPlace.ParamName;
+
+    /// <summary>The number that field holds for a map: 45001 is cs_m45_001 (area * 1000 + block).</summary>
+    public static int BankNumber(MapId er) => er.Area * 1000 + er.Block;
+
+    /// <summary>
+    /// Names each map's bank in its MapDefaultInfoParam row (a map with no row gets a copy of row 0), and takes the
+    /// name out again where no bank was written. Elden Ring 2.7.2 loads "cs_m%02d_%03d" for a map only with the number
+    /// this field holds (its map load reads it at +0x14 of the row and stops at a negative one; 287 of the game's rows
+    /// have one: 11100000 holds 11010), so without it none of the ports' banks was ever loaded: Devin's sound log of
+    /// 1.0.824 names no cs_m bank. PR #376 (2026-11-30) described this fix but was merged without a changed file.
+    /// </summary>
+    public static string NameBanks(PARAM param, IEnumerable<(MapId Er, bool HasBank)> maps)
+    {
+        int named = 0, added = 0, cleared = 0;
+        foreach (var (er, hasBank) in maps.DistinctBy(m => m.Er))
+        {
+            int id = MapSoundPlace.RowId(er);
+            var row = param[id];
+            if (row is null)
+            {
+                if (!hasBank || param[0] is not { } basis)
+                    continue;
+                row = MapSoundPlace.Copy(param, basis, id, $"[DS3] {er}");
+                param.Rows.Add(row);
+                added++;
+            }
+            var cell = row[BankField];
+            if (hasBank)
+            {
+                cell.Value = BankNumber(er);
+                named++;
+            }
+            else if (System.Convert.ToInt32(cell.Value) == BankNumber(er))
+            {
+                cell.Value = -1;
+                cleared++;
+            }
+        }
+        param.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
+        return $"ambient sounds: {named} maps' banks named in {BankParam} ({added} rows added{(cleared > 0 ? $", {cleared} old names taken out" : "")})";
+    }
+
+    /// <summary>
+    /// The sounds this map's scripts play that its bank has to hold: those of DS3's map files, and those of a character
+    /// that isn't placed on the map (the dragon's roar at Archdragon Peak's altar), whose bank isn't loaded.
+    /// </summary>
+    internal static List<(int Kind, int Id)> Scripted(IEnumerable<(int Kind, int Id, ScriptSounds.Home Home, int Chr)> played, MSB3 ds3)
+    {
+        var placed = ds3.Parts.Enemies.Select(e => e.ModelName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. played.Where(s => s.Home == ScriptSounds.Home.Map || (s.Home == ScriptSounds.Home.Character && !placed.Contains($"c{s.Chr:D4}"))).Select(s => (s.Kind, s.Id))];
+    }
+
+    /// <summary>
+    /// What a map's bank holds: its regions' sounds and then those its scripts play, each under the slot's next number.
+    /// A sound keeps the letter of its type, which the script's line names too. One ID is one sound (a script's with
+    /// the number of a region's is that region's).
+    /// </summary>
+    internal static List<(int Key, string Ds3Name, string ErName)> Wanted(int slotIndex, IEnumerable<int> regions, IEnumerable<(int Kind, int Id)> scripted) =>
+        [.. regions.Select(id => (Kind: 0, Id: id)).Concat(scripted).DistinctBy(s => s.Id).Take(MaxPerSlot)
+            .Select((s, n) => (s.Id, ScriptSounds.Name(s.Kind, s.Id)!, ScriptSounds.Name(s.Kind, SoundId(slotIndex, n))!))];
+
+    /// <summary>The port-maps step: each ported slot's bank and Sound regions, then the sound index, the banks' names
+    /// in the params and the numbers of the sounds the scripts play.</summary>
+    /// <param name="characterSounds">The script-played sounds the enemy port put into the characters' banks.</param>
+    public static string Apply(PorterContext ctx, GameArchives ds3, GameArchives er, IReadOnlyList<MapSlots.Slot> slots,
+        IEnumerable<(int Ds3Chr, int Ds3, int Er)>? characterSounds = null)
     {
         ObjectSoundBanks.Clean(ctx, ManifestFile);
         var notes = new List<string>();
-        var banks = ObjectSoundBanks.CreateOn(ctx, ds3, er, Templates(er, TemplateMaps), ManifestFile, notes);
+        var events = SoundPort.Ds3Events(ctx, ds3);
+        var numbers = ScriptSounds.OfGame(ds3, events).Where(s => s.Home == ScriptSounds.Home.Main && SoundPort.Letter(s.Kind) is not null)
+            .Select(s => (Slot: ScriptSounds.Anywhere, Ds3: s.Id, Er: SoundPort.Number(s.Id)))
+            .Concat((characterSounds ?? []).Select(s => (Slot: ScriptSounds.Anywhere, s.Ds3, s.Er))).DistinctBy(n => n.Ds3).ToList();
+        var banks = ObjectSoundBanks.CreateOn(ctx, ds3, er, Templates(er, TemplateMaps), ManifestFile, notes, events);
         if (banks is null)
+        {
+            ScriptSounds.Write(ctx, numbers);
             return "ambient sounds: none added: " + string.Join("; ", notes);
+        }
+        var written = new List<(MapId Er, bool HasBank)>();
+        var commonFunc = ds3.Contains(MapEvents.CommonFunc) ? EMEVD.Read(ds3.Read(MapEvents.CommonFunc)) : null;
         var lines = new List<string> { $"ambient sounds: template {banks.TemplateName}" };
         var report = new StringBuilder("slot\tds3_map\tds3_sound\ter_sound\tregions\tstatus\n");
         var all = MapSlots.All.Select(s => s.Er).Distinct().ToList();
@@ -225,16 +302,21 @@ public static class MapAmbientSound
                 var ds3Msb = MSB3.Read(ds3.Read(MapPorter.MsbPath(slot.Ds3)));
                 var plan = PlanOf(ds3Msb);
                 int slotIndex = Math.Max(0, all.IndexOf(slot.Er));
-                var wanted = plan.Sounds.Take(MaxPerSlot).Select((ds3Sound, n) => (Key: ds3Sound, Ds3Name: Ds3Name(ds3Sound), ErName: ErName(SoundId(slotIndex, n)))).ToList();
+                var scripts = new[] { ds3.Contains(MapEvents.ScriptPath(slot.Ds3)) ? EMEVD.Read(ds3.Read(MapEvents.ScriptPath(slot.Ds3))) : null, commonFunc }.OfType<EMEVD>();
+                var scripted = Scripted(ScriptSounds.Homes(ScriptSounds.Of(scripts), events), ds3Msb);
+                var wanted = Wanted(slotIndex, plan.Sounds, scripted);
                 var result = banks.Build(BankName(slot.Er), wanted);
+                written.Add((slot.Er, result.File is not null));
                 var ids = wanted.Where(w => result.Ported.Contains(w.Key)).ToDictionary(w => w.Key, w => int.Parse(w.ErName[1..]));
                 var msb = MSBE.Read(DCX.Decompress(File.ReadAllBytes(path), out var compression));
                 var placed = Convert(ds3Msb, msb, slot.Ds3, slot.Er, ids);
                 File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
+                numbers.AddRange(scripted.Where(s => ids.ContainsKey(s.Id)).Select(s => (slot.Er.ToString(), s.Id, ids[s.Id])));
                 foreach (var w in wanted)
                     report.Append($"{slot.Er}\t{slot.Ds3}\t{w.Ds3Name}\t{(ids.ContainsKey(w.Key) ? w.ErName : "-")}\t{plan.Regions.Count(r => r.SoundID == w.Key)}\t" +
                                   $"{(ids.ContainsKey(w.Key) ? (result.Looping.Contains(w.Key) ? "loops" : "once") : banks.KnownName(w.Ds3Name) ? "no sample decoded" : "no DS3 event")}\n");
-                lines.Add($"ambient sounds: {slot.Ds3} -> {slot.Er}: {placed.Added} Sound regions (+{placed.Children} child regions), {ids.Count} of {plan.Sounds.Count} sounds in {result.Log}" +
+                lines.Add($"ambient sounds: {slot.Ds3} -> {slot.Er}: {placed.Added} Sound regions (+{placed.Children} child regions), {ids.Count} of {wanted.Count} sounds in {result.Log}" +
+                          (scripted.Count == 0 ? "" : $", {scripted.Count(s => ids.ContainsKey(s.Id))} of {scripted.Count} the scripts play") +
                           (placed.OtherState == 0 ? "" : $", {placed.OtherState} of another state of the map left out") +
                           (placed.Missing == 0 ? "" : $", {placed.Missing} regions left out (no sound: {string.Join(" ", placed.MissingBySound.OrderByDescending(k => k.Value).Take(8).Select(k => $"{Ds3Name(k.Key)} x{k.Value}"))})"));
             }
@@ -245,6 +327,16 @@ public static class MapAmbientSound
         }
         try { lines.Add("ambient sounds: " + banks.Finish(er)); }
         catch (Exception e) when (e is not OutOfMemoryException) { lines.Add($"ambient sounds: index FAILED: {e.Message}"); }
+        try
+        {
+            var regulation = ActionButtons.LoadRegulation(ctx);
+            lines.Add(NameBanks(regulation.Get(BankParam) ?? throw new InvalidDataException($"Elden Ring has no {BankParam}"), written));
+            regulation.Save(ctx.ModPath("regulation.bin"));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { lines.Add($"ambient sounds: banks not named, the maps stay silent: FAILED: {e.Message}"); }
+        ScriptSounds.Write(ctx, numbers);
+        lines.Add($"script sounds: {numbers.Count} numbers for the sounds DS3's scripts play ({numbers.Count(n => n.Slot == ScriptSounds.Anywhere)} in banks loaded anywhere): " +
+                  string.Join(" ", numbers.Take(24).Select(n => $"{n.Slot}:{n.Ds3}->{n.Er}")));
         var reportPath = ctx.WorkPath("reports", ReportFile);
         Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
         File.WriteAllText(reportPath, report.ToString());

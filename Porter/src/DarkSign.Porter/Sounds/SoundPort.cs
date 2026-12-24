@@ -18,6 +18,13 @@ public static class SoundPort
     public const int OwnBankNumber = 9990;
     public static string OwnBankName => $"cs_c{OwnBankNumber:D4}";
 
+    /// <summary>
+    /// The number a DS3 sound plays under in the main bank: IdBase + the ID, which leaves nine digits, the most Elden
+    /// Ring's sound names have. The few sounds of DS3's main files with nine digits themselves, which only its scripts
+    /// play (<see cref="ScriptSounds"/>), count without their first one: s777777777 is s977777777.
+    /// </summary>
+    public static int Number(int id) => IdBase + id % 100_000_000;
+
     /// <summary>Whether the ported sounds get Stop events: what lets an effect hold a sound while it lives (FxrPort).</summary>
 
     /// <summary>
@@ -36,9 +43,32 @@ public static class SoundPort
         pitchRandom = Math.Max(0, Clean(Fev.Cents(ds3Event.PitchRandom + layer.PitchRandom), 0.5f));
         bool loop = layer.Loops;
         int max = ds3Event.MaxPlaybacks;
-        return volume == 0 && pitch == 0 && volumeRandom == 0 && pitchRandom == 0 && !loop && max == 0
+        var fade = FadeOf(ds3Event, layer);
+        return volume == 0 && pitch == 0 && volumeRandom == 0 && pitchRandom == 0 && !loop && max == 0 && fade is null
             ? null
-            : new WwiseBank.Tuning(volume, pitch, volumeRandom, pitchRandom, loop, max);
+            : new WwiseBank.Tuning(volume, pitch, volumeRandom, pitchRandom, loop, max) { Fade = fade };
+    }
+
+    /// <summary>The farthest a ported sound is heard: DS3 gives "everywhere" as 10,000 m and more.</summary>
+    private const float Everywhere = 10_000;
+
+    /// <summary>
+    /// How a layer fades with distance, from DS3's event: its volume envelope up to the event's maximum distance (a
+    /// hollow's steps are gone at 24 m, Yhorm's at 160). Before 2026-12-24 every ported sound
+    /// took the fade of the Elden Ring swing it was cloned from, silent at 35 m. An event without an envelope, or one
+    /// DS3 plays in 2D, keeps its level up to that distance. Null when the event says no distance.
+    /// </summary>
+    internal static WwiseBank.Fade? FadeOf(Fev.Event ds3Event, Fev.Layer layer)
+    {
+        if (!(ds3Event.MaxDistance > 0))
+            return null;
+        float reach = Math.Min(ds3Event.MaxDistance, Everywhere);
+        var points = new List<(float Meters, float Gain)>();
+        if (!ds3Event.Is2D)
+            foreach (var (at, gain) in layer.Fade.OrderBy(p => p.At))
+                if (points.Count == 0 || at * reach > points[^1].Meters)
+                    points.Add((at * reach, gain));
+        return new WwiseBank.Fade(points.Count >= 2 ? points : [(0, layer.Fade is [var (_, near), ..] ? near : 1), (reach, layer.Fade is [var (_, level), ..] ? level : 1)]);
     }
 
     /// <summary>The loop points a looping layer's wem gets: the DS3 sample's own, when it has them.</summary>
@@ -47,7 +77,7 @@ public static class SoundPort
 
     /// <summary>The Stop event of a ported sound: its ID, DS3's fade-out, and Elden Ring's Stop action to copy.</summary>
     internal static WwiseBank.StopEvent StopOf(char letter, int id, Fev.Event? ds3Event, WwiseBank.HircObject? template) =>
-        StopOfNumber(letter, IdBase + id, ds3Event, template);
+        StopOfNumber(letter, Number(id), ds3Event, template);
 
     /// <summary>The Stop event of a sound ported under its own number (see ChrSounds.Numbering).</summary>
     internal static WwiseBank.StopEvent StopOfNumber(char letter, int number, Fev.Event? ds3Event, WwiseBank.HircObject? template) =>
@@ -64,7 +94,7 @@ public static class SoundPort
     {
         private readonly HashSet<(int Kind, int Id)> _ported = [];
 
-        public int? Map(int kind, int id) => _ported.Contains((kind, id)) ? IdBase + id : null;
+        public int? Map(int kind, int id) => _ported.Contains((kind, id)) ? Number(id) : null;
 
         internal void Add(int kind, int id) => _ported.Add((kind, id));
 
@@ -102,6 +132,16 @@ public static class SoundPort
         foreach (var stale in new[] { bankPath, IndexPath(ctx), ctx.ModPath("sd", OwnBankName + ".bnk"), ctx.ModPath("sd", "enus", OwnBankName + ".bnk") })
             if (File.Exists(stale))
                 File.Delete(stale);
+        // The sounds DS3's scripts play that DS3 always has loaded, as the main bank is here.
+        var ds3Events = Ds3Events(ctx, ds3Archives);
+        int scripted = 0;
+        foreach (var s in ScriptSounds.OfGame(ds3Archives, ds3Events).Where(s => s.Home == ScriptSounds.Home.Main && Letter(s.Kind) is not null))
+            if (!todo.Contains((s.Kind, s.Id)) && !todo.Any(w => w.Kind == s.Kind && Number(w.Id) == Number(s.Id)))
+            {
+                todo.Add((s.Kind, s.Id));
+                scripted++;
+            }
+        Console.WriteLine($"sounds: {scripted} more that DS3's event scripts play");
         if (todo.Count == 0)
             return result;
 
@@ -129,7 +169,6 @@ public static class SoundPort
         // definition, whose waves are random variants and can be named anything. Without an event, or when none of its
         // waves is a sample, the name rule: samples named like the sound, with variants b..h (c000001043, c000001043b...).
         string[] suffixes = ["", "b", "c", "d", "e", "f", "g", "h"];
-        var ds3Events = Ds3Events(ctx, ds3Archives);
         var names = todo.SelectMany(w => suffixes.Select(v => $"{Letter(w.Kind)}{w.Id:D9}{v}")).ToHashSet();
         foreach (var w in todo)
             if (ds3Events.TryGetValue($"{Letter(w.Kind)}{w.Id:D9}", out var known))
@@ -175,7 +214,7 @@ public static class SoundPort
             }
             if (layers.Count == 0 && ruleNames.Select(n => Pick(n, null)).OfType<Fsb5.Sample>().ToList() is { Count: > 0 } named)
                 layers.Add((named, null));
-            uint eventId = FxSoundExplore.Fnv1($"Play_{letter}{IdBase + id:D9}");
+            uint eventId = FxSoundExplore.Fnv1($"Play_{letter}{Number(id):D9}");
             if (layers.Count == 0) { reasons["no DS3 sample"] = reasons.GetValueOrDefault("no DS3 sample") + 1; missing.Add(name); continue; }
             if (bank.Has(eventId)) { reasons["event ID taken"] = reasons.GetValueOrDefault("event ID taken") + 1; continue; }
             // The Stop event Elden Ring posts to end the sound (Stop_<letter><ID>): one for every ported sound, as
