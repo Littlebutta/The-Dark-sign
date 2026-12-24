@@ -43,3 +43,26 @@ SFX regions names it, nor do the effects the port found on its objects. Only 30 
 the map's own lamp. I haven't found what plays f612311 in DS3.
 
 **C.** f612200, reach 0.7 m: `unk_ds3_p1_7`, `_8` and `_9` are 20 there and 10 in the other 46. Its diffuseMultiplier and specularMultiplier are 10 like all others.
+
+## Second effects of DS3's objects (asked 13:06Z)
+
+`ds3-model-sfx-rows.tsv`: DS3's ModelSfxParam, the seven of the nine rows that exist. A row holds up to **ten** effects, not four; 27 of the 129 rows name more than one.
+
+| row | effects (at dummy point) |
+|---|---|
+| 1240000 Candle ver00 | 839010 (200) |
+| 1240001 Candle Ver01 | 899999 (200), 34 (202), 34 (210), 34 (212, fifth place; the fourth is empty) |
+| 1240002 Candle Ver02 | 899999 (210), 34 (211), 34 (212), 34 (213, fifth place) |
+| 350010000 Cathedral candlestick A | 835040 (200) |
+| 350013000 Cathedral candlestick B | 835042 (200), 34 (201), 34 (202) |
+| 4665000 | 800022 (200) |
+| 4665001 | 851002 (200) |
+| 1240003, 350010001 | not in DS3's param |
+
+A reader that stops at the first empty place misses 1240001's and 1240002's last effect.
+
+**f614420 to f614423 are not in the port's files I have.** The installed test build b1224 (its one common effect binder, 1,291 ported effects) has no effect numbered 6144xx, and the list the
+running build wrote at 05:48 (`map-sfx.tsv`) doesn't name them either. To be checked again when that build is done.
+
+`3501951/`: DS3's and the port's pictures at the four headings. The port's are from 12-23 12:46, a test build with the fog of PR 517, which was taken back since; there is
+none from a newer build yet.
