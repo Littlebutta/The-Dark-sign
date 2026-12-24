@@ -479,7 +479,7 @@ public static class ChrModel
         return words(a).Intersect(words(b)).Count();
     }
 
-    private static List<FLVER2.SkeletonSet.Bone> SkeletonFromNodes(FLVER2 flver) =>
+    internal static List<FLVER2.SkeletonSet.Bone> SkeletonFromNodes(FLVER2 flver) =>
         flver.Nodes.Select((node, i) => new FLVER2.SkeletonSet.Bone(i)
         {
             ParentIndex = node.ParentIndex,
@@ -558,7 +558,7 @@ public static class ChrModel
     /// </summary>
     public static List<ChrMaterial> ConvertSurfaces(TPF textures, List<ChrMaterial> materials)
     {
-        static Ds3Surface.Surface? Of(ChrMaterial m) => m is { Plain: true, Albedo: not null, Ghost: null, Mail: null, Veil: null } ? new(m.Albedo, m.Reflectance, m.Normal) : null;
+        static Ds3Surface.Surface? Of(ChrMaterial m) => m is { Plain: true, Albedo: not null, Hair: null, Ghost: null, Mail: null, Veil: null } ? new(m.Albedo, m.Reflectance, m.Normal) : null;
         var before = new Dictionary<string, TPF.Texture>(StringComparer.OrdinalIgnoreCase);
         foreach (var t in textures.Textures)
             before.TryAdd(t.Name, t);
@@ -702,6 +702,8 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
     public ChrMail.Look? Mail { get; init; }
     /// <summary>A DS3 veil: the material is the Elden Ring one its kind is drawn with (<see cref="ChrVeil"/>).</summary>
     public ChrVeil.Look? Veil { get; init; }
+    /// <summary>A person's hair, eyebrows or beard: the material is Elden Ring's for them (<see cref="ChrHair"/>), and the maps are in their final form.</summary>
+    public ChrHair.Look? Hair { get; init; }
     /// <summary>The character it was made for: the name between the brackets of <see cref="NewMatbin"/> (c7128).</summary>
     public string Character => NewMatbin.IndexOf('[') is >= 0 and var from && NewMatbin.IndexOf(']') is var to && to > from ? NewMatbin[(from + 1)..to] : NewMatbin;
 
@@ -713,6 +715,7 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
             : Crystal is not null ? ChrCrystal.Apply(matbin, this, Crystal)
             : Mail is not null ? ChrMail.Apply(matbin, this, Mail)
             : Veil is not null ? ChrVeil.Apply(matbin, this, Veil)
+            : Hair is not null ? ChrHair.Apply(matbin, this, Hair)
             : Fill(matbin);
         matbin.SourcePath = matbin.SourcePath.Replace(ModelPort.MatbinName(matbin.SourcePath), NewMatbin, StringComparison.OrdinalIgnoreCase);
         return swapped;
@@ -794,7 +797,7 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
             .ThenBy(m => m.Normal, StringComparer.Ordinal).ThenBy(m => m.Metallic, StringComparer.Ordinal);
         foreach (var m in sorted.DistinctBy(m => m.NewMatbin, StringComparer.OrdinalIgnoreCase))
         {
-            if (!templates.TryGetValue(m.TemplateMatbin, out var templateFile) && m is { Plain: true, Fur: null, Ghost: null, Crystal: null, Mail: null, Veil: null })
+            if (!templates.TryGetValue(m.TemplateMatbin, out var templateFile) && m is { Plain: true, Fur: null, Ghost: null, Crystal: null, Mail: null, Veil: null, Hair: null })
                 // Not this game version's name for it: any plain character material will do, its values are reset.
                 templateFile = plainSource ??= templates.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Value)
                     .FirstOrDefault(f => MATBIN.Read(f.Bytes) is var mb && mb.ShaderPath.EndsWith(PlainShader, StringComparison.OrdinalIgnoreCase) && mb.Samplers.Count == 3);
