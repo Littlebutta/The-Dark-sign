@@ -13,6 +13,7 @@ public static partial class MapPortChecks
         yield return ("lightmaps: points stand evenly on a placed mesh with the light of their own texel", SurfaceScatter);
         yield return ("lightmaps: Elden Ring reads each surface's own light back from the volume, in corners too, and the air keeps the probes'", SurfaceVolume);
         yield return ("lightmaps: a room without probes is lit from its surfaces", SurfaceRoom);
+        yield return ("lightmaps: light from an atlas is turned by the map's offset, a piece's own lightmap isn't", SurfaceTurned);
         yield return ("lightmaps: the turn that puts light in front of the surfaces it was baked on is found", SurfaceTurn);
     }
 
@@ -68,9 +69,10 @@ public static partial class MapPortChecks
         var (l, s) = lit.Decoded(new MapSurfaceLight.Decode(new Vector3(1, 0.5f, 1), 0.3f));
         Expect(MathF.Abs(s - 0.5f) < 1e-4f && MathF.Abs(l.Y / l.X - 0.5f) < 1e-4f && lit.Direction.Y > 0.99f, $"sharpness 0.2 + offset 0.3 ({s}), the map's colour, light from above");
         // A placement lit from the atlas's right half sees only black.
+        Expect(points.All(p => !p.Atlas), "its own lightmap");
         points.Clear();
-        MapSurfaceLight.Scatter(mesh, Matrix4x4.Identity, 0, light, direction, new Vector2(0.6f, 0), new Vector2(0.3f, 1), _ => 1, points);
-        Expect(points.Count > 90 && points.All(p => p.Light == Vector3.Zero), "the atlas corner moves and scales the lightmap UV");
+        MapSurfaceLight.Scatter(mesh, Matrix4x4.Identity, 0, light, direction, new Vector2(0.6f, 0), new Vector2(0.3f, 1), _ => 1, points, true);
+        Expect(points.Count > 90 && points.All(p => p.Light == Vector3.Zero && p.Atlas), "the atlas corner moves and scales the lightmap UV");
     }
 
     private static void SurfaceTurn()
@@ -86,6 +88,25 @@ public static partial class MapPortChecks
         }).ToList();
         var (degrees, leaning) = MapSurfaceLightDiag.Turn(points);
         Expect(MathF.Abs(degrees - 28) < 3 && leaning is > 0.7f and < 0.95f, $"found {degrees:0.0} degrees, leaning {leaning:0.00}");
+
+        // Read through the sRGB curve the same directions bend; undone, they are the ones the bake wrote.
+        static float Read(float c) => c <= 0.04045f ? c / 12.92f : MathF.Pow((c + 0.055f) / 1.055f, 2.4f);
+        var d = Vector3.Normalize(new Vector3(0.3f, 0.8f, -0.5f));
+        var seen = new Vector3(Read((d.X + 1) / 2), Read((d.Y + 1) / 2), Read((d.Z + 1) / 2)) * 2 - Vector3.One;
+        var point = new MapSurfaceLight.Point(Vector3.Zero, Vector3.UnitY, Vector3.One, seen, 1, 0, 1, 0, Srgb: true);
+        Expect(Vector3.Distance(MapSurfaceLightDiag.Written(point), d) < 1e-3f && MapSurfaceLightDiag.Written(point with { Srgb = false }) == seen, "directions stored as sRGB");
+    }
+
+    private static void SurfaceTurned()
+    {
+        // Firelink's offset: DS3 turns the light of placements in an atlas by it, a piece's own lightmap not at all.
+        var point = new MapSurfaceLight.Point(Vector3.Zero, Vector3.UnitZ, Vector3.One, Vector3.UnitZ * 0.8f, 0, 0, 1, 3);
+        var offset = Matrix4x4.CreateRotationY(28 * MathF.PI / 180) * Matrix4x4.CreateTranslation(10, 20, 30);
+        var lit = MapSurfaceLight.Light([point, point with { Part = 4, Atlas = true }], new MapSurfaceLight.Decode(Vector3.One, 1), offset, out int turned);
+        Expect(turned == 1 && Vector3.Distance(lit[0].Directed, Vector3.UnitZ) < 1e-5f
+               && Vector3.Distance(lit[1].Directed, new Vector3(MathF.Sin(28 * MathF.PI / 180), 0, MathF.Cos(28 * MathF.PI / 180))) < 1e-5f, $"{turned} turned: {lit[0].Directed}, {lit[1].Directed}");
+        lit = MapSurfaceLight.Light([point with { Atlas = true }], MapSurfaceLight.Decode.Plain, null, out turned);
+        Expect(turned == 0 && lit[0].Directed == Vector3.Zero && lit[0].Even == 1, "a map without an offset turns nothing");
     }
 
     /// <summary>A floor (y = 0, x and z -10 to 10) lit 1 from above and a wall (x = -10, facing +x) lit 0.1 evenly.</summary>
