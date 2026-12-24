@@ -16,7 +16,7 @@ namespace DarkSign.Porter;
 /// <item>The ember shaders (SAT_Equip_em, C_ARSN_cinder_em, c5280LastBoss_em): GXMD value 338 times a number of the material
 /// file (float_2, 1). Their glow map is EmissiveMap_1; EmissiveMap_0 is the ramp their embers scroll through, which is
 /// animated and has no Elden Ring counterpart. A SpEffect's EmissiveIntensityScale takes the place of value 338 while it
-/// lasts (the Abyss Watchers' swords: 0 in the model, 3 in their second phase).</item>
+/// lasts (the Abyss Watchers' swords: 0 in the model, 3 in their second phase; Friede's robe: 0, 16 as Blackflame).</item>
 /// <item>C_ARSN_em: GXMD value 351 times the material file's float_1 (8).</item>
 /// </list>
 /// How much of it blooms is apart: the fourth value of the material file's g_GlowScale (1 on most, 0.5 on glowing skin), and
@@ -24,6 +24,11 @@ namespace DarkSign.Porter;
 /// <para><b>Elden Ring</b> (C[AMSN]_Glow and C[AMSN]_Glow[Int], the same formula) adds <c>glow map * color_1 * float_1</c>
 /// and blooms by g_GlowScale's fourth value. Its light is multiplied by another exposure than DS3's, so the strength is
 /// too (<see cref="MapUnlitLight.Scale(float?, float)"/>, the same rule the skies follow).</para>
+/// <para><b>While a SpEffect lasts</b> Elden Ring can set a number of a character's materials: SpEffectVfxParam names a
+/// MaterialExParam row, that row a label ("C[AMSN]EmissiveInt", row 10000, on 19 of Elden Ring's own effects), and a shader
+/// carries labels on its numbers as the CRC32 of their UTF-16 text (in its .metaparam, read 2026-12-24). C[AMSN]_Glow[Int]
+/// has that label on float_1; C[AMSN]_Glow has none. So ember maps go on the first, with value 338 alone in float_1 and
+/// everything else in color_1, and an effect's own value can take its place (<see cref="VfxPort"/>).</para>
 /// <para>Up to 1.0.111x every glowing part was drawn at the strength of the Elden Ring material it was copied from, and
 /// DS3's number was taken for the bloom: the Crystal Lizard (0.05) shone as strongly as the Soul of Cinder's armour (1).</para>
 /// </summary>
@@ -32,7 +37,20 @@ public static class Ds3Glow
     private const int EmberId = 338, MapId = 351;
 
     /// <summary>What a glowing material needs on Elden Ring's glowing shader: the glow map's strength and its bloom.</summary>
-    public readonly record struct Look(float Strength, float Bloom);
+    /// <param name="Strength">float_1, which a SpEffect can change.</param>
+    /// <param name="Unit">The brightness of color_1: what the strength is multiplied by whatever a SpEffect makes of it.</param>
+    public readonly record struct Look(float Strength, float Bloom, float Unit = 1);
+
+    /// <summary>Elden Ring's shader whose glow strength a SpEffect can change, and the MaterialExParam row that names it.</summary>
+    public const string LiveShader = "C[AMSN]_Glow[Int]";
+    public const int LiveParam = 10_000;
+
+    /// <summary>Whether a DS3 material is one of the ember shaders', whose glow strength a DS3 SpEffect can change.</summary>
+    public static bool IsEmber(FLVER2.Material material, IReadOnlyList<FLVER2.GXList> gxLists) => ChrFlow.Values(gxLists, material.GXIndex).ContainsKey(EmberId);
+
+    /// <summary>The glow strength a DS3 SpEffectVfxParam row gives the ember maps of its character while it lasts, or null when it sets none (-1, or 0 on rows from before the field).</summary>
+    public static float? Lit(PARAM.Row vfx) =>
+        vfx.Cells.FirstOrDefault(c => c.Def.InternalName.StartsWith("EmissiveIntensityScale", StringComparison.OrdinalIgnoreCase))?.Value is float f && f > 0 ? f : null;
 
     /// <summary>The slot of a DS3 material that names its steady glow map, or null when it has none of its own (a SYSTEX dummy is none).</summary>
     public static FLVER2.Texture? Slot(FLVER2.Material material)
@@ -48,17 +66,16 @@ public static class Ds3Glow
 
     /// <param name="gxLists">The DS3 model's own GX lists.</param>
     /// <param name="draw">What the DS3 material file says (<see cref="ChrBlend.Read"/>), or null when it was not read.</param>
-    /// <param name="ember">The EmissiveIntensityScale of a SpEffect the character always has, or null (<see cref="ChrEffects.EmberScale"/>).</param>
-    public static Look Of(FLVER2.Material material, IReadOnlyList<FLVER2.GXList> gxLists, ChrBlend.Ds3Draw? draw, float? ember = null)
+    public static Look Of(FLVER2.Material material, IReadOnlyList<FLVER2.GXList> gxLists, ChrBlend.Ds3Draw? draw)
     {
         var values = ChrFlow.Values(gxLists, material.GXIndex);
-        float own = values.TryGetValue(EmberId, out var e) ? ember ?? e
-            : values.TryGetValue(MapId, out var m) ? m
-            : Gx03(gxLists, material.GXIndex) ?? 1f;
-        float strength = MathF.Max(0, own) * (draw?.Emission ?? 1f) * MapUnlitLight.Scale(null);
+        bool ember = values.TryGetValue(EmberId, out var own);
+        if (!ember)
+            own = values.TryGetValue(MapId, out var m) ? m : Gx03(gxLists, material.GXIndex) ?? 1f;
+        float unit = (draw?.Emission ?? 1f) * MapUnlitLight.Scale(null);
         // A material file that was not read: only the MTDs named "Glow" bloom.
         float bloom = draw?.Bloom ?? (ChrBlend.Key(material.MTD).Contains("glow", StringComparison.Ordinal) ? 1f : 0f);
-        return new Look(strength, bloom);
+        return ember ? new Look(MathF.Max(0, own), bloom, unit) : new Look(MathF.Max(0, own) * unit, bloom);
     }
 
     /// <summary>The first value of the GX03 item of a DS3 material's GX list, or null.</summary>
@@ -101,10 +118,11 @@ public static class Ds3Glow
         {
             if (OwnNumber.Match(p.Name) is { Success: true } own)
             {
+                bool glow = own.Groups[3].Value == "1" && own.Groups[1].Value.StartsWith("Glow", StringComparison.Ordinal);
                 if (own.Groups[2].Value == "color")
-                    p.Value = new[] { 1f, 1f, 1f, 1f, 1f };
+                    p.Value = new[] { 1f, 1f, 1f, 1f, glow ? look.Unit : 1f };
                 else
-                    p.Value = own.Groups[3].Value == "1" && own.Groups[1].Value.StartsWith("Glow", StringComparison.Ordinal) ? look.Strength : 0f;
+                    p.Value = glow ? look.Strength : 0f;
             }
             else if (p.Name == "g_DiffuseMapColor")
                 p.Value = new[] { 1f, 1f, 1f };

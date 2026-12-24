@@ -71,7 +71,7 @@ public static class ChrEffectsSelfTest
             var none = new PARAM.Row(60220, "", vfxDef); // a visual that leaves the model's own strength: -1
             none["EmissiveIntensityScale"].Value = -1f;
             Check("ember glow: a DS3 visual that sets an emissive strength gives an ember glow map that one (3), one at -1 leaves the model's own",
-                ChrEffects.EmberScaleOf(watcherFire) == 3f && ChrEffects.EmberScaleOf(none) is null);
+                Ds3Glow.Lit(watcherFire) == 3f && Ds3Glow.Lit(none) is null);
         }
         Check("effect binder: a new one is empty and Elden Ring's kinds are known", layout.CanCreate && binder.Files.Count == 0 && layout.Known(".fxr") && layout.Known(".flver"));
         layout.Add(binder, ".ffxreslist", "f800000001.ffxreslist", [9]);
@@ -658,16 +658,23 @@ public static class ChrEffectsSelfTest
             ["c5160_c[arsn]_em_e_glow"] = ChrBlend.Read(File("C_ARSN_em", ("C_ARSN_em_snp_0_float_1", 8f), bloomScale)),
         };
         var ds3Angel = angel.Write();
-        List<ChrMaterial> Angel(float? ember) => ChrModel.Convert(FLVER2.Read(ds3Angel), glowTemplateModel, 6250, 7155, plainMaterials: true, erNodes: false, glow: glowTemplate, ds3Mtds: angelMtds, ember: ember);
-        var angelMade = Angel(null);
+        List<ChrMaterial> Angel(ChrGlow.Template template) => ChrModel.Convert(FLVER2.Read(ds3Angel), glowTemplateModel, 6250, 7155, plainMaterials: true, erNodes: false, glow: template, ds3Mtds: angelMtds);
+        var angelMade = Angel(glowTemplate);
         int angelDark = ChrModel.GlowDark;
-        var angelLit = Angel(3);
+        var angelLit = Angel(glowTemplate with { Live = glowTemplate with { Matbin = "C[c4980]_Glow[Int]" } });
         float unit = Maps.MapUnlitLight.Scale(null);
-        bool Look(ChrMaterial made, float strength, float bloom) => made.Emissive is not null && MathF.Abs(made.Glow.Strength - strength * unit) < 1e-4f && made.Glow.Bloom == bloom;
-        Check($"glow: DS3's strength of each material is the glow map's ({string.Join(" ", angelMade.Concat(angelLit).Select(m => $"{m.Glow.Strength / unit:0.###}/{m.Glow.Bloom}/{m.BlendMode}"))}), only a Glow shader blooms, a see-through glow stays see-through, one at 0 is dark until a SpEffect lights it",
+        bool Look(ChrMaterial made, float strength, float bloom) => made.Emissive is not null && MathF.Abs(made.Glow.Strength * made.Glow.Unit - strength * unit) < 1e-4f && made.Glow.Bloom == bloom;
+        Check($"glow: DS3's strength of each material is the glow map's ({string.Join(" ", angelMade.Concat(angelLit).Select(m => $"{m.Glow.Strength * m.Glow.Unit / unit:0.###}/{m.Glow.Bloom}/{m.BlendMode}"))}), only a Glow shader blooms, a see-through glow stays see-through; an ember one at 0 is on the shader a SpEffect can light, ready for DS3's number, and plain where Elden Ring has none",
             angelMade.Count == 4 && Look(angelMade[0], 0.15f, 0) && Look(angelMade[1], 0.045f, 0.5f) && angelMade[0].BlendMode == 0 && angelMade[1].BlendMode == 2
             && angelMade[2] is { Emissive: null, TemplateMatbin: ChrMaterial.PlainSource } && angelDark == 1 && Look(angelMade[3], 4, 0.5f)
-            && ChrModel.GlowDark == 0 && Look(angelLit[2], 3, 0.5f) && Look(angelLit[3], 4, 0.5f));
+            && ChrModel.GlowDark == 0 && Look(angelLit[2], 0, 0.5f) && angelLit[2] is { TemplateMatbin: "C[c4980]_Glow[Int]", Glow.Unit: var ready } && MathF.Abs(ready - unit) < 1e-4f
+            && Look(angelLit[3], 4, 0.5f) && angelLit[3].TemplateMatbin == "C[c3570]_Body_Glow");
+        var liveMatbin = new MATBIN { ShaderPath = @"N:\GR\data\Material\mtd\Chr\shader\C[AMSN]_Glow[Int].spx" };
+        foreach (var (name, value) in new (string, object)[] { ("color_0", new[] { 1f, 1f, 1f, 1f, 2f }), ("color_1", new[] { 1f, 1f, 1f, 1f, 1f }), ("float_0", 0.5f), ("float_1", 1f) })
+            liveMatbin.Params.Add(new MATBIN.Param { Name = "C_AMSN__Glow_Int__snp_0_" + name, Type = value is float ? MATBIN.ParamType.Float : MATBIN.ParamType.Float5, Value = value });
+        Ds3Glow.Neutral(liveMatbin, new Ds3Glow.Look(3, 1, 0.25f));
+        Check("glow: a strength a SpEffect can change stays DS3's number, and what the port adds is the glow colour's brightness, not the body colour's",
+            ((float[])liveMatbin.Params[0].Value)[4] == 1 && ((float[])liveMatbin.Params[1].Value)[4] == 0.25f && (float)liveMatbin.Params[2].Value == 0 && (float)liveMatbin.Params[3].Value == 3);
         int named = glowMade[0].Apply(glowMatbin);
         Ds3Glow.Neutral(tinted, new Ds3Glow.Look(2, 1));
         Check("glow: the copy names DS3's colour and glow textures, clears the slots DS3 has nothing for, and its numbers are DS3's: white at brightness 1, strength 1 (no GX03), full bloom for a Glow MTD that was not read",

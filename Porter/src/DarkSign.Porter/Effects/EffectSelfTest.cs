@@ -91,9 +91,10 @@ public static class EffectSelfTest
 
         // Visual rows.
         var ds3Vfx = Param([("midstSfxId", S32), ("InitSfxId", S32), ("finishSfxId", S32), ("midstSeId", S32), ("midstDmyId", S16), ("effectType", U8),
-            ("soulParamIdForWepEnchant1", U8), ("isInvisibleWeapon", U8), .. Enumerable.Range(0, 16).Select(k => ($"SpSfxId{k}", S32))]);
+            ("soulParamIdForWepEnchant1", U8), ("isInvisibleWeapon", U8), ("EmissiveIntensityScale", F32), .. Enumerable.Range(0, 16).Select(k => ($"SpSfxId{k}", S32))]);
         var erVfx = Param([("midstSfxId", S32), ("initSfxId", S32), ("finishSfxId", S32), ("midstSeId", S32), ("midstDmyId", S16), ("effectType", U8),
             ("soulParamIdForWepEnchant", U8), ("isInvisibleWeapon", U8), ("isUseOffsetEnchantSfxSize", U8), ("decalId1", S32),
+            ("materialParamId", S32), ("materialParamInitValue", F32), ("materialParamTargetValue", F32), ("materialParamFadeTime", F32),
             .. Enumerable.Range(0, 8).SelectMany(k => new[] { ($"enchantStartDmyId_{k}", S32), ($"enchantEndDmyId_{k}", S32) })]);
         for (int i = 0; i < 3; i++)
             Add(erVfx, 10 + i, ("midstSfxId", -1), ("initSfxId", -1), ("finishSfxId", -1), ("midstSeId", -1), ("decalId1", -1), ("effectType", 1),
@@ -101,11 +102,16 @@ public static class EffectSelfTest
         Add(ds3Vfx, 500, ("midstSfxId", 440151), ("InitSfxId", 440210), ("midstSeId", 777), ("midstDmyId", 220), ("effectType", 1), ("soulParamIdForWepEnchant1", 8));
         Add(ds3Vfx, 501, ("midstSfxId", 402000), ("effectType", 2), ("SpSfxId0", 206), ("SpSfxId1", 206));
         Add(ds3Vfx, 502, ("midstSeId", 5));
+        Add(ds3Vfx, 503, ("EmissiveIntensityScale", 3f));
+        Add(ds3Vfx, 504, ("midstSeId", 5), ("EmissiveIntensityScale", -1f));
         var vfx = new VfxPort(erVfx, ds3Vfx);
         int a = vfx.Port(500), b = vfx.Port(501);
         Check(a >= VfxPort.FirstNewId && b == a + 1 && vfx.Port(500) == a, "visual rows: new IDs from the base, the same DS3 row ported once");
         Check(vfx.Port(502) == -1 && vfx.Port(999) == -1, "visual rows: a row that shows nothing, or that DS3 lacks, is not ported");
         var rowA = erVfx[a];
+        Check(erVfx[vfx.Port(503)] is { } lit && ParamDefaults.Int(lit, "materialParamId") == Ds3Glow.LiveParam && (float)lit["materialParamInitValue"].Value == 3
+              && (float)lit["materialParamTargetValue"].Value == 3 && vfx.Port(504) == -1 && ParamDefaults.Int(rowA, "materialParamId") == -1,
+            "visual rows: a row that only changes how its character glows is ported, onto Elden Ring's glow strength (row 10000) at DS3's value; one at -1 changes nothing");
         Check(ParamDefaults.Int(rowA, "midstSfxId") == -1 && ParamDefaults.Int(rowA, "initSfxId") == -1, "visual rows: no DS3 effect number before the effects are converted");
         var converted = new FxrPort.Result();
         converted.Effects[440151] = FxrPort.IdBase + 440151;
