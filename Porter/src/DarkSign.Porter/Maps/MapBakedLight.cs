@@ -208,7 +208,7 @@ public static class MapBakedLight
     /// was judged right in play (Firelink Shrine on m45_00, "lighting on map 1 seems good", and no complaint since):
     /// its open sky 877 stands at alpha 56 beside a sun scaled by 0.75 (0.6 over DS3's 0.8): 56 / (877 * 0.75).
     /// <para>Doubled on 2026-12-23 (0.085 to 0.17), when the second directional light went out
-    /// (<see cref="MapAtmosphere.FillLightsOff"/>): that light, the light reference's sky fill, lit every room as brightly
+    /// (#511): that light, the light reference's sky fill, lit every room as brightly
     /// as open ground, and DS3's open ground got its sky light from it rather than from this volume. Measured in game
     /// against DS3's shots of the same 17 bonfires (luma median, 4 headings each; DS3 shots by ds3tool, the port's by
     /// ErRef, both at DS3's tone curve): fill on, mean |ln(port / DS3)| 0.47 both ways (the Kiln 3.7 times DS3's,

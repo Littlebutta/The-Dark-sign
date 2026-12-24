@@ -39,13 +39,10 @@ public static class MapLightScale
     /// <summary>The port's sun strength when the reference file can't be read (m45_01's light set 0).</summary>
     public const float ErReferenceSun = 0.5f;
 
-    /// <summary>The sun is kept within this many times the reference sun (a DS3 interior or cutscene with an odd sun).</summary>
-    public const float MinSun = 0.25f, MaxSun = 3f;
-
-    /// <param name="Light">Times DS3's strength for lamps (and DS3's sky light before <see cref="Sky"/>'s SH share).</param>
+    /// <param name="Light">Times DS3's strength for the lights of every light set and the lamps (and DS3's sky light before
+    /// <see cref="Sky"/>'s SH share).</param>
     /// <param name="Sky">Times DS3's probe brightness for the baked light (<see cref="MapBakedLight.SkyAlpha"/>).</param>
-    /// <param name="Sun">Times the reference's sun strength (1 on the High Wall).</param>
-    public sealed record Scale(float Light, float Sky, float Sun, string Text);
+    public sealed record Scale(float Light, float Sky, string Text);
 
     public static float? SunOf(GPARAM? g) =>
         g is null ? null : MapAtmosphere.Value<Vector4>(MapAtmosphere.Group(g, "LightSet"), "Directional Light DiffColor0")?.W;
@@ -113,16 +110,14 @@ public static class MapLightScale
         float refSh = Positive(ShOf(ds3Reference)) ?? Ds3ReferenceSh;
         float exposure = Positive(ExposureOf(ds3)) ?? refExposure;
         float sh = Positive(ShOf(ds3)) ?? refSh;
-        float sun = Positive(SunOf(ds3)) ?? refSun;
 
         float light = Math.Clamp(erSun / refSun * (exposure / refExposure), MapLampStrength.MinSunScale, MapLampStrength.MaxSunScale);
         float sky = light * (sh / refSh);
-        float sunTimes = Math.Clamp(sun / refSun * (exposure / refExposure), MinSun, MaxSun);
         var text = string.Create(CultureInfo.InvariantCulture,
             $"one light scale for every map, set by the High Wall: DS3 exposure {exposure:0.##} (High Wall {refExposure:0.##}), " +
-            $"lamps x{light:0.###}, sky light x{sky:0.###} (DS3 SH share {sh:0.##}, High Wall {refSh:0.##}), " +
-            $"sun {sun:0.##} -> {erSun * sunTimes:0.###} ({sunTimes:0.##} x the reference's {erSun:0.##})");
-        return new Scale(light, sky, sunTimes, text);
+            $"DS3's lights and lamps x{light:0.###}, sky light x{sky:0.###} (DS3 SH share {sh:0.##}, High Wall {refSh:0.##}), " +
+            $"sun {SunOf(ds3) ?? 0:0.##} -> {(SunOf(ds3) ?? 0) * light:0.###}");
+        return new Scale(light, sky, text);
     }
 
     /// <summary>Reads the three files and returns the map's scale (the High Wall's when the DS3 map has no draw params).</summary>
@@ -137,23 +132,6 @@ public static class MapLightScale
             return null;
         try { return GPARAM.Read(ds3.Read(path)); }
         catch (Exception e) when (e is not OutOfMemoryException) { return null; }
-    }
-
-    /// <summary>Multiplies the sun's two strengths (light set DiffColor0 / SpecColor0 W, every value ID) by
-    /// <paramref name="times"/>. Returns how many values changed.</summary>
-    public static int ScaleSun(GPARAM gparam, float times)
-    {
-        if (MathF.Abs(times - 1) < 1e-4f || MapAtmosphere.Group(gparam, "LightSet") is not { } light)
-            return 0;
-        int changed = 0;
-        foreach (var p in light.Params.Where(p => p.Name1 is "Directional Light DiffColor0" or "Directional Light SpecColor0"))
-            for (int i = 0; i < p.Values.Count; i++)
-                if (p.Values[i] is Vector4 v)
-                {
-                    p.Values[i] = v with { W = v.W * times };
-                    changed++;
-                }
-        return changed;
     }
 
     private static float? Positive(float? v) => v is > 0 ? v : null;
