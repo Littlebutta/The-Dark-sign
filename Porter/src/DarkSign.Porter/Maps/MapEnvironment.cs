@@ -62,8 +62,8 @@ public static class MapEnvironment
         if (binders.Count == 0)
             return $"environment light: the host {hostId} has no environment map binders; nothing written";
 
-        // The baked map-wide volume's open sky against the colosseum's, as light (MapBakedLight.HostSky): the even
-        // light kept for the far scenery and the reflection cubes go by the same scale.
+        // The baked map-wide volume's open sky against the colosseum's (MapBakedLight.SkyAlpha): the even light kept
+        // for the far scenery and the reflection cubes go by the same scale.
         float dim = baked is { Count: > 0 } ? baked[0].HostDim : 1;
         var volumes = new List<string>();
         var cubes = new List<string>();
@@ -142,9 +142,7 @@ public static class MapEnvironment
     /// <summary>
     /// Makes a BC7 light volume one even grey: every block becomes the same one-colour block, so every slice and
     /// size stays as it was. Returns "mean r g b a -> grey v alpha a", or "!reason" when the texture isn't BC7.
-    /// <paramref name="dim"/> scales the light: the alpha is a logarithm (<see cref="MapBakedLight.SizeOf"/>), so a
-    /// factor is a shift of 255 / 20 alpha per doubling. Up to now the alpha itself was multiplied, which on the real
-    /// curve took Firelink's even light from the colosseum's 0.020 (alpha 56) to 0.70 (121) for a factor of 2.2.
+    /// <paramref name="dim"/> scales the strength (alpha).
     /// </summary>
     public static string NeutraliseVolume(TPF.Texture t, float dim = 1)
     {
@@ -156,8 +154,7 @@ public static class MapEnvironment
         foreach (var c in px) { r += c.r; g += c.g; b += c.b; a += c.a; }
         double n = Math.Max(1, px.Length);
         byte grey = (byte)Math.Clamp(Math.Round(Math.Max(r, Math.Max(g, b)) / n), 0, 255);
-        double shift = dim > 0 ? 255.0 / MapBakedLight.AlphaStops * Math.Log2(dim) : -255;
-        byte alpha = (byte)Math.Clamp(Math.Round(a / n + shift), 0, 255);
+        byte alpha = (byte)Math.Clamp(Math.Round(a / n * dim), dim < 1 ? 1 : 0, 255);
         Fill(t.Bytes, offset, Bc7Block(grey, grey, grey, alpha));
         return FormattableString.Invariant($"mean {r / n:0} {g / n:0} {b / n:0} {a / n:0} -> grey {grey} alpha {alpha}");
     }
