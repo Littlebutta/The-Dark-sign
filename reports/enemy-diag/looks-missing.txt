@@ -1,0 +1,18 @@
+N:\FDP\data\Material\sat\images\Veil\m30_ground_06_n.tif	named by c6232	in NO DS3 FILE
+N:\FDP\data\Model\chr\c1240\tex\c1240_1404_a.tif	named by c1240	in NO DS3 FILE
+N:\FDP\data\Model\chr\c1240\tex\c1240_1404_n.tif	named by c1240	in NO DS3 FILE
+N:\FDP\data\Model\chr\c1240\tex\c1240_1404_r.tif	named by c1240	in NO DS3 FILE
+N:\FDP\data\Model\chr\c3140\tex\c3140_jarei_body_01_a.tif	named by c3140, c3141	in NO DS3 FILE
+N:\FDP\data\Model\chr\c3140\tex\c3140_jarei_body_01_n.tif	named by c3140, c3141	in NO DS3 FILE
+N:\FDP\data\Model\chr\c3140\tex\c3140_jarei_body_01_r.tif	named by c3140, c3141	in NO DS3 FILE
+N:\FDP\data\Model\chr\c3140\tex\o302595_c3140_1_a.tif	named by c3140, c3141	in /obj/o009990.objbnd.dcx
+N:\FDP\data\Model\chr\c3140\tex\o302595_c3140_1_n.tif	named by c3140, c3141	in /obj/o009990.objbnd.dcx
+N:\FDP\data\Model\chr\c3140\tex\o302595_c3140_1_r.tif	named by c3140, c3141	in /obj/o009990.objbnd.dcx
+N:\FDP\data\Model\chr\c3140\tex\o302595_c3140_2_a.tif	named by c3140, c3141	in /obj/o009990.objbnd.dcx
+N:\FDP\data\Model\chr\c3140\tex\o302595_c3140_2_n.tif	named by c3140, c3141	in /obj/o009990.objbnd.dcx
+N:\FDP\data\Model\chr\c3140\tex\o302595_c3140_2_r.tif	named by c3140, c3141	in /obj/o009990.objbnd.dcx
+N:\FDP\data\Model\chr\c3140\tex\o302595_c3140_a.tif	named by c3140, c3141	in /obj/o009990.objbnd.dcx
+N:\FDP\data\Model\chr\c3140\tex\o302595_c3140_n.tif	named by c3140, c3141	in /obj/o009990.objbnd.dcx
+N:\FDP\data\Model\chr\c3140\tex\o302595_c3140_r.tif	named by c3140, c3141	in /obj/o009990.objbnd.dcx
+N:\FDP\data\Model\chr\c5280\tex\c5280_mantle_e.tif	named by c5280	in NO DS3 FILE
+N:\LiveTokyo\data\model\common\tex\dummy128.tga	named by c1200	in NO DS3 FILE
