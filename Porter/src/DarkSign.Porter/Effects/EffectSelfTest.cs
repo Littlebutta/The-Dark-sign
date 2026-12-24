@@ -510,32 +510,31 @@ public static class EffectSelfTest
         Check(FxrPort.LookOf(1, family) is { Lights: 0, Glow: 1, IsFlame: true, Why: "flame" } && FxrPort.LookOf(3, family) is { IsFlame: false, Why: "carries its own light" },
             "looks: an effect takes the look of the effects it plays; one with its own light is not a flame");
 
-        // Point lights: DS3's are a tenth of Elden Ring's in the dark and half fade out within centimetres (falloff
-        // 0.01); with map.lights they take Elden Ring's settings (fxr-port.js erLight), without it they stay as converted.
+        // Point lights take the rule of the maps' lamps (fxr-port.js erLight, EffectStrength.LightOf) with map.lights;
+        // without it they stay as converted. The strength is the lamps', whatever that of the things the effect draws.
         var candle = js.FlameSample(839010, 5, 1, 0.6f, 0.3f, true, 0.01f);
-        var erLit = js.LightsOfConverted(js.Convert(candle, 900839010, $"{{{noSounds},\"lights\":{{\"all\":1}},\"strength\":{{\"all\":0.8715}}}}"));
+        var portLights = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{{{noSounds},\"lights\":{{\"all\":{EffectStrength.LightOf(null)},\"839012\":{EffectStrength.LightOf(2)}}},\"strength\":{{\"all\":0.8715}}}}");
+        var erLit = js.LightsOfConverted(js.Convert(candle, 900839010, portLights));
         var asRead = js.LightsOfConverted(js.Convert(candle, 900839010, $"{{{noSounds},\"lights\":{{}}}}"));
         static bool Near(float? v, float want) => v is { } x && Math.Abs(x - want) < 0.01f * Math.Max(1, want);
-        Check(erLit is [{ } l] && Near(l.Strength, 100) && Near(l.Adaptation, 1) && Near(l.Falloff, 0.25f) && Near(l.Radius, 3) && Near(l.Volume, 0.5f),
-            $"lights: a DS3 point light takes Elden Ring's settings (x10 strength, adaptation 1, volume 0.5) and DS3's tight falloff 0.01 becomes 0.25, a small pool (0.01 puts the light out in Elden Ring): {string.Join(" ", erLit.Select(x => x.ToString()))}");
-        // DS3's other lights (falloff 1, an ordinary falloff) keep DS3's value; a quarter of the radius (#234) spread
-        // a light of radius over 4 m almost evenly over its radius.
-        var wide = js.LightsOfConverted(js.Convert(js.FlameSample(839012, 5, 1, 0.6f, 0.3f, true, 1f), 900839012, $"{{{noSounds},\"lights\":{{\"all\":1}},\"strength\":{{\"all\":0.8715}}}}"));
-        Check(wide is [{ } o] && Near(o.Strength, 100) && Near(o.Falloff, 1),
-            $"lights: a DS3 light with an ordinary falloff (1) keeps it: {string.Join(" ", wide.Select(x => x.ToString()))}");
+        float lamp = Maps.MapLightScale.For(null, null, null).Light * Maps.MapLampStrength.LampShare * 2.55f;   // DS3's byte / 10, the library's / 25.5
+        Check(erLit is [{ } l] && Near(l.Strength / 10, lamp) && Near(l.Adaptation, 0) && Near(l.Falloff, 3 * Maps.MapLampStrength.SourceSize) && Near(l.Radius, 3) && Near(l.Volume, 0),
+            $"lights: a DS3 point light takes the map lamps' strength and source size, whatever DS3's falloff field says (0.01): {string.Join(" ", erLit.Select(x => x.ToString()))}");
+        var wide = js.LightsOfConverted(js.Convert(js.FlameSample(839012, 5, 1, 0.6f, 0.3f, true, 1f), 900839012, portLights));
+        Check(wide is [{ } o] && Near(o.Strength / 10, lamp * 2 / 2.3f) && Near(o.Falloff, 3 * Maps.MapLampStrength.SourceSize),
+            $"lights: one with 1 in that field falls off the same, and an effect of a map's own takes that map's exposure: {string.Join(" ", wide.Select(x => x.ToString()))}");
         Check(asRead is [{ } r] && Near(r.Strength, 10) && Near(r.Adaptation, 0) && Near(r.Falloff, 0.01f) && Near(r.Volume, 0),
             $"lights: an effect not named in map.lights keeps the light as converted: {string.Join(" ", asRead.Select(x => x.ToString()))}");
-        var dimmer = js.LightsOfConverted(js.Convert(candle, 900839010, $"{{{noSounds},\"lights\":{{\"all\":1}},\"strength\":{{\"all\":0.13}}}}"));
-        Check(dimmer is [{ } d2] && Near(d2.Strength, 100 * 0.13f / 0.8715f), $"lights: an effect's light follows the exposure with what it draws: {string.Join(" ", dimmer.Select(x => x.ToString()))}");
         var glowOnly = js.LightsOfConverted(js.Convert(js.FlameSample(839011, 5, 1, 0.6f, 0.3f, false), 900839011, $"{{{noSounds},\"lights\":{{\"all\":1}},\"strength\":{{\"all\":0.8715}}}}"));
         Check(glowOnly.Length == 0, "lights: an effect without a light gets none");
-        // Spot lights (Friede's hall windows, f845210/f845211): the same strength, dimming and glow in the air, which
-        // draws the light shaft inside the cone.
+        // Spot lights (Friede's hall windows, f845210/f845211): the same strength, and a glow in the air that draws the
+        // light shaft inside the cone.
         var window = js.SpotSample(845210);
-        var spotLit = js.LightsOfConverted(js.Convert(window, 900845210, $"{{{noSounds},\"lights\":{{\"all\":1}},\"strength\":{{\"all\":0.8715}}}}"));
+        var spotLit = js.LightsOfConverted(js.Convert(window, 900845210, portLights));
         var spotRead = js.LightsOfConverted(js.Convert(window, 900845210, $"{{{noSounds},\"lights\":{{}}}}"));
-        Check(spotLit is [{ Kind: "spot" } sl] && Near(sl.Strength, 25.5f) && Near(sl.Adaptation, 1) && Near(sl.Volume, 0.5f) && Near(sl.Radius, 48),
-            $"lights: a DS3 spot light takes Elden Ring's settings (x10 strength, adaptation 1, volume 0.5, reach kept): {string.Join(" ", spotLit.Select(x => x.ToString()))}");
+        Check(spotLit is [{ Kind: "spot" } sl] && Math.Abs(sl.Strength!.Value - 2.55f * EffectStrength.LightOf(null)) < 1e-3f && Near(sl.Adaptation, 0) && Near(sl.Volume, 0.5f) && Near(sl.Radius, 48),
+            $"lights: a DS3 spot light takes the same strength and glows in the air, reach kept: {string.Join(" ", spotLit.Select(x => x.ToString()))}");
         Check(spotRead is [{ Kind: "spot" } sr] && Near(sr.Strength, 2.55f) && Near(sr.Volume, 0),
             $"lights: an effect not named in map.lights keeps the spot light as converted: {string.Join(" ", spotRead.Select(x => x.ToString()))}");
 

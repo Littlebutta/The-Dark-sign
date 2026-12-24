@@ -119,10 +119,10 @@ public static partial class FxrPort
             var map = JsonSerializer.Serialize(new Dictionary<string, object>
             {
                 ["once"] = new Dictionary<string, int> { ["all"] = 1 },
-                // The lights an effect carries (a hollow's torch, a jailer's lantern, a burning boss) get Elden Ring's
-                // light settings, as the weapons' and maps' effects do since #234. Up to 1.0.111x they were left as DS3
-                // writes them, with a falloff of 0.01 that puts a light out in Elden Ring: no enemy lit the room round it.
-                ["lights"] = new Dictionary<string, int> { ["all"] = 1 },
+                // The lights an effect carries (a hollow's torch, a jailer's lantern, a burning boss) take the lamps'
+                // rule, as the weapons' and maps' effects do. Up to 1.0.111x they were left as DS3 writes them, with a
+                // source size of 0.01 that puts a light out in Elden Ring: no enemy lit the room round it.
+                ["lights"] = _ds3.Strengths([id], EffectStrength.LightOf),
                 ["strength"] = _ds3.Strengths([id]),
                 ["litModels"] = _ds3.LitModels(models),
                 ["held"] = StoppableSounds(info.HeldSounds ?? []),
