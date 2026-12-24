@@ -2675,7 +2675,7 @@ public static partial class ChrPort
         // What a character takes of each kind of damage. Paramdex calls DS3's fields "regainRate", but they are its damage
         // rates: the function that hands them to the damage formula is the same in both programs (2026-12-24, DS3 1.15.2
         // +0x637b00, Elden Ring 2.7.2 +0x68ae70), and DS3's weaknesses are in them (Pus of Man 1.88 fire, Lothric Knight
-        // 1.33 lightning, Dragonslayer Armour 0.17 lightning, Old Demon King 0.22 fire). Up to 1.0.1150 every ported
+        // 1.33 lightning, Nameless King 0.17 lightning, Demon Prince 0.22 fire). Up to 1.0.1187 every ported
         // enemy took all kinds alike.
         ["regainratephysneutral"] = "neutraldamagecutrate", ["regainratephysslash"] = "slashdamagecutrate",
         ["regainratephysblow"] = "blowdamagecutrate", ["regainratephysthrust"] = "thrustdamagecutrate",
