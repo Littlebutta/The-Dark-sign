@@ -11,9 +11,10 @@ namespace DarkSign.Porter.Enemies;
 /// transforms of some skeleton bones each frame from a simulated mesh: Iudex Gundyr's shoulder plates
 /// (XXX_L_/XXX_R_ shoulder001/002), his waist plates (XXX_*_kosiarmor) and the Pus of Man's arm (XXX_jyude...). Those
 /// bones hang off a helper (XXX_cloth) right under the root, and no DS3 animation has a track for them: the cloth is
-/// all that moves them. The port has no cloth (the template's simulates the template's meshes and is left out, and
-/// Havok Cloth 2014 does not convert), so these bones stood where they rest under the root while the body knelt,
-/// rolled and swung: Gundyr's shoulder plates hovered above him (1.0.640 playtest, 2026-11-25).
+/// all that moves them. The port had no cloth then, so these bones stood where they rest under the root while the body
+/// knelt, rolled and swung: Gundyr's shoulder plates hovered above him (1.0.640 playtest, 2026-11-25). Now the cloth is
+/// ported (<see cref="ClothPort"/>) and moves them again; this is where they are while it doesn't run (far away, or a
+/// cloth that can't be carried over).
 ///
 /// Each bone the cloth drives (its operator's triangle-bone pair names the bone by byte offset, 64 bytes per
 /// transform, into the cloth's transform set, which is the character's whole skeleton) is moved under the bone of

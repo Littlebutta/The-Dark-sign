@@ -247,6 +247,44 @@ public sealed class EventPort
     };
 
     /// <summary>
+    /// Lines both programs do the same thing for under the same number with the same arguments, though DarkScript3 names
+    /// them differently or doesn't know them. Read on 2026-12-24 in the two programs' own line tables (DS3 1.15.2 bank
+    /// 2004 at +0x7aa74c, bank 4 at +0x7ac5ec; Elden Ring 2.7.2 at +0x56976f and +0x56bba6), where DS3's still carries
+    /// its commands' names. The arguments pair by place.
+    /// <list type="bullet">
+    /// <item>2004[39] (character, off/on): DS3's own name is ChrCmd_SetColiEnable, Elden Ring's "Change Character
+    /// Collision State". DarkScript3 calls DS3's "Set Character Animation State", so all 242 lines were no-ops: bosses,
+    /// riders and enemies that wait hidden or on top of each other (the Storm King's rider, Lothric on his brother's
+    /// back, Friede's other forms) kept a solid body.</item>
+    /// <item>4[15] (group, character, dead/alive, comparison, share): the share form of 4[00] "IF Character Dead/Alive"
+    /// in both programs. DarkScript3 calls DS3's "IF Character DrawGroup State", and it counted as met: Wolnir called
+    /// his next skeletons without waiting for the last ones to die (13805824).</item>
+    /// <item>2004[54] (character, off/on): ChrCmd_SetAlwaysDraw, the same flag line in Elden Ring; unnamed there.</item>
+    /// <item>2004[57] (character): gives the character's breakable parts (2004[22]) their health back, the same code in
+    /// both; Wolnir's bracelets.</item>
+    /// </list>
+    /// </summary>
+    private static readonly HashSet<(int Bank, int Id)> SameLine = [(2004, 39), (4, 15), (2004, 54), (2004, 57)];
+
+    /// <summary>
+    /// DS3 2003[73] and its form shared online, 2003[75] (which flag, off/on): turns the running event's own flag on or
+    /// off (0x457bf0 answers the event's number for 1 and up). An ambush or a boss's phase notes with it that it has
+    /// happened while its event still runs. Elden Ring says it as Set Event Flag, 2003[66] and online 2003[69], with
+    /// flag type 2 (the event's own, with its slot) and number 0.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<int, int> OwnFlagLines = new Dictionary<int, int> { [73] = 66, [75] = 69 };
+
+    /// <summary>
+    /// DS3 4[28]: a character disguised (Chameleon, the Young White Branch) as the thing of one effect number. Elden Ring
+    /// has no such line, but asks for any character state with 4[34], and being disguised is state 95 in both games (DS3's
+    /// two items, Elden Ring's Mimic's Veil; <see cref="SpEffectPort"/> keeps it on DS3's). Which thing it is can't be
+    /// asked. The Ringed City's "Show Your Humanity" is DS3's one use of the line (m51_00 event 15105520, a ladder comes
+    /// down), and there every disguise is the humanity it asks for (MapMimicryEstablishmentParam 510000004: 1000 in 1000).
+    /// </summary>
+    private const string DisguisedCheck = "IF Character Chameleon";
+    public const int DisguisedState = 95;
+
+    /// <summary>
     /// Elden Ring arguments a DS3 instruction has nothing to fill, where Elden Ring's default (0) isn't what DS3's
     /// instruction does: (DS3 instruction) -> (Elden Ring argument, value). Request Asset Destruction's slot is 1 in
     /// Elden Ring's own scripts, and in DS3's calls of its 2005[01] that break a whole object.
@@ -254,6 +292,7 @@ public sealed class EventPort
     private static readonly Dictionary<string, (string Arg, long Value)> FixedArguments = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Destroy Object"] = ("Slot Number", 1),
+        [DisguisedCheck] = ("State Info", DisguisedState),
     };
 
     // DS3 "Number of Clients of Type" (SKIP 1003[14], GOTO 1003[15], END 1003[16]): Elden Ring only counts co-op
@@ -362,7 +401,20 @@ public sealed class EventPort
             return cached;
         Mapping? m = null;
         var from = _ds3.Get(bank, id);
-        if (from is not null)
+        if (from is not null && SameLine.Contains((bank, id)))
+        {
+            // Elden Ring's name for it, or DS3's where DarkScript3 has none.
+            var same = _er.Get(bank, id) ?? from;
+            if (same.Args.Count == from.Args.Count && same.Args.Zip(from.Args).All(p => p.First.Offset == p.Second.Offset && p.First.Size == p.Second.Size))
+                m = new Mapping(from, same, [.. Enumerable.Range(0, same.Args.Count)], [.. same.Args.Select(a => KindOf(a.Name))], false);
+        }
+        else if (from?.Name.Equals(DisguisedCheck, StringComparison.OrdinalIgnoreCase) == true)
+        {
+            // Group, character, effect number, is disguised -> group, character, state, should have, comparison, how many (1).
+            if (_er.Get(4, 34) is { Args.Count: 6 } state && from.Args.Count == 4)
+                m = new Mapping(from, state, [0, 1, -1, 3, -1, -1], [.. state.Args.Select(a => KindOf(a.Name))], false);
+        }
+        else if (from is not null)
         {
             var warpOnly = CutsceneWarps.Contains(from.Name);
             var to = warpOnly ? _er.Get(2003, 14)
@@ -877,7 +929,7 @@ public sealed class EventPort
     /// <summary>An Elden Ring instruction that does nothing (SKIP Unconditionally 0 lines), to keep a line in place.</summary>
     /// <remarks>Not WAIT 0 seconds, which this was until 2026-12-22: a wait evaluates the main condition group, which drops
     /// the conditions an event has gathered in its other groups so far. A DS3 condition with no Elden Ring form sitting
-    /// between a group's conditions and its use (Wolnir's 13805824: IF Character DrawGroup State) emptied the group, and
+    /// between a group's conditions and its use (4[15] in Wolnir's 13805824, before it had one) emptied the group, and
     /// an empty group passes at once. Elden Ring's own scripts never wait there (<see cref="EventLint"/>).</remarks>
     public static EMEVD.Instruction NoOp() => RunEvents.Make(1000, 3, (byte)0);
 
@@ -922,10 +974,8 @@ public sealed class EventPort
             {
                 var name = _ds3.Get(ins.Bank, ins.ID)?.Name ?? $"{ins.Bank}[{ins.ID}]";
                 Stats.Miss(name);
-                // Conditions and flow decide what the event does; without them it would do something else. A
-                // condition Elden Ring has no form of that only narrows a group which other conditions also fill
-                // counts as met (AssumedMet: Pontiff's phase 2 waits for "not in a draw group", 13705880).
-                if (ins.Bank < 2000 && !(AssumedMet.Contains(name) && SharesGroup(e, i)))
+                // Conditions and flow decide what the event does; without them it would do something else.
+                if (ins.Bank < 2000)
                 {
                     Stats.DroppedEvents.TryAdd(e.ID, $"line {i} {ins.Bank}[{ins.ID}] {name}");
                     return null;
@@ -967,32 +1017,6 @@ public sealed class EventPort
             result.Parameters.Add(new EMEVD.Parameter(p.InstructionIndex, targetByte, p.SourceStartByte, byteCount));
         }
         return result;
-    }
-
-    /// <summary>
-    /// DS3 conditions Elden Ring has no form of that only narrow a group: "IF Character DrawGroup State" waits until
-    /// a character is (not) in a draw group, which Elden Ring scripts don't ask. DS3's Pontiff waits for it next to
-    /// the event message that starts his second phase; without the event his phase change never happened.
-    /// </summary>
-    private static readonly HashSet<string> AssumedMet = new(StringComparer.OrdinalIgnoreCase) { "IF Character DrawGroup State" };
-
-    /// <summary>Whether a condition (first argument: its group) adds to a group another condition of the event also fills.</summary>
-    private static bool SharesGroup(EMEVD.Event e, int index)
-    {
-        var ins = e.Instructions[index];
-        if (ins.ArgData.Length < 1 || e.Parameters.Any(p => p.InstructionIndex == index && p.TargetStartByte == 0))
-            return false;
-        var group = (sbyte)ins.ArgData[0];
-        if (group == 0)
-            return false;
-        for (int k = 0; k < e.Instructions.Count; k++)
-        {
-            var other = e.Instructions[k];
-            // Bank 0-4 conditions start with their result group; 0[00] adds a whole group.
-            if (k != index && other.Bank is >= 0 and <= 5 && other.ArgData.Length > 0 && (sbyte)other.ArgData[0] == group)
-                return true;
-        }
-        return false;
     }
 
     /// <summary>One instruction in Elden Ring's form, or null when it has none.</summary>
@@ -1062,6 +1086,8 @@ public sealed class EventPort
             return (paired, null);
         if (ins.Bank == ScriptedDropBank && ins.ID == ScriptedDropId)
             return (ScriptedDrop(ins, parameterized), null);
+        if (ins.Bank == 2003 && OwnFlagLines.TryGetValue(ins.ID, out var ownFlag) && ins.ArgData.Length >= 2 && !parameterized && ins.ArgData[0] >= 1)
+            return (RunEvents.Make(2003, ownFlag, (byte)2, 0u, ins.ArgData[1]), null);
         // "WAIT For Network Approval": nothing to wait for outside an online session.
         if (ins.Bank == 1000 && ins.ID == 9)
             return (NoOp(), null);
