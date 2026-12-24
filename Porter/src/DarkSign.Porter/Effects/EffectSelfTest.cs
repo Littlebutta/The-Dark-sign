@@ -376,6 +376,25 @@ public static class EffectSelfTest
               && Hit(3, 3, 6, 5, 0).SequenceEqual([2, 12, 0, 6, 1]) && Hit(4, 4, 9, 3, 2).SequenceEqual([3, 13, 1, 3, 2])
               && Hit(5, 0, 3, 4, 4).SequenceEqual([3, 10, 0, 3, 1]) && Hit(6, 4, -1, -1, 0).SequenceEqual([3, 255, 0, 255, 1]),
             "hits: DS3's slash, strike, thrust and plain are one number lower, its elements, materials and sizes Elden Ring's; the weapon's own stays the weapon's");
+
+        // The noise an attack makes: DS3's distances under numbers that mean others in Elden Ring.
+        var ds3Noise = Param(("Radius", F32), ("lifeFrame", F32), ("bSpEffectEnable", U8), ("Type", U8), ("fakeTargetType", U8), ("InterestCategory", U8));
+        var erNoise = Param(("radius", F32), ("lifeFrame", F32), ("bSpEffectEnable", U8), ("type", U8), ("opposeTarget", U8), ("friendlyTarget", U8), ("rank", U8), ("aiSoundLevel", U8));
+        Add(ds3Noise, 2030, ("Radius", 8f), ("lifeFrame", 0.1f), ("fakeTargetType", 1));
+        Add(ds3Noise, 2300, ("Radius", 4f), ("fakeTargetType", 1));
+        Add(ds3Noise, 4010, ("Radius", 5f), ("fakeTargetType", 2), ("InterestCategory", 1));
+        Add(ds3Noise, 1500, ("Radius", 6f), ("fakeTargetType", 1), ("InterestCategory", 2));
+        Add(erNoise, 0, ("aiSoundLevel", 50));
+        Add(erNoise, 1500, ("radius", 7f), ("rank", 2));
+        Add(erNoise, 2030, ("radius", 20f), ("lifeFrame", 0.5f), ("opposeTarget", 1), ("aiSoundLevel", 80));
+        string Noise(int id)
+        {
+            int to = AttackNoise.Port(erNoise, ds3Noise, id);
+            return $"{to}: " + string.Join(" ", erNoise[to]?.Cells.Select(c => Convert.ToString(c.Value, System.Globalization.CultureInfo.InvariantCulture)) ?? []);
+        }
+        Check(Noise(2030) == "2002030: 8 0.1 0 0 1 0 0 80" && Noise(2030).StartsWith("2002030") && Noise(2300) == "2002300: 4 0 0 0 1 0 0 50"
+              && Noise(4010) == "2004010: 5 0 0 0 0 1 1 50" && Noise(1500).StartsWith("1500: 7") && Noise(0).StartsWith("0: ") && Noise(9999).StartsWith("0: ") && erNoise.Rows.Count == 6,
+            "noise: enemies hear DS3's attacks as far as in DS3, on rows of their own; lures keep Elden Ring's, and an unknown noise is silent");
         var ds3Shot = Param(("atkAttribute", U8), ("spAttribute", U8), ("Material_AttackMaterial", U8));
         int[] Shot(int id, int blow, int element, int material)
         {
