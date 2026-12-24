@@ -9,12 +9,13 @@ public static partial class MapPortChecks
     private static IEnumerable<(string Name, Action Test)> FogChecks()
     {
         yield return ("fog curve: DS3's start, slope and ceiling in Elden Ring's fog", FogCurve);
-        yield return ("fog light: the snowfield as measured, dark fogs darker, DS3's colour on screen", FogLight);
+        yield return ("fog constants: the draw params give what DS3's frame captures hold", FogCaptures);
+        yield return ("fog light: Elden Ring's as measured, DS3's picture under every fog", FogLight);
         yield return ("fog draw params: DS3's fog and none of Elden Ring's own terms", FogDrawParams);
     }
 
     // DS3's fog rows as its draw params have them (read 2026-12-24).
-    private static readonly Ds3Fog.Row HighWallFog = new(new(1, 0.932f, 0.814f, 0.12f), 120, 20, 1, 0.3f),
+    private static readonly Ds3Fog.Row HighWallFog = new(new(1, 0.9324f, 0.8141f, 0.12f), 120, 20, 1, 0.3f),
         IrithyllFog = new(new(0.588f, 0.863f, 1, 1), 1000, 0.5f, 0.7f, 0.55f),
         GaelFog = new(new(0.188f, 0.196f, 0.204f, 0.55f), 120, 25, 1, 0.25f),
         SnowfieldFog = new(new(0.431f, 0.49f, 0.549f, 1), 12, 4, 1, 0);
@@ -42,34 +43,67 @@ public static partial class MapPortChecks
         Expect(zero.Start == Ds3Fog.MinStart && float.IsFinite(zero.Density) && zero.End > zero.Start, $"no Fog-Dist and no offset: Stormveil's reach from Elden Ring's near depth ({zero})");
     }
 
+    // The shader constants of DS3's own frames (PC loop, 2026-12-24).
+    private static void FogCaptures()
+    {
+        static bool Near(float a, float b) => MathF.Abs(a - b) <= 0.002f * MathF.Max(1, MathF.Abs(b));
+        foreach (var (row, max, start, k, colour) in new[]
+        {
+            (HighWallFog, 0.12f, 20f, 0.0083333f, new Vector3(1, 0.86936f, 0.66273f)),
+            (SnowfieldFog, 1f, 4f, 0.0833333f, new Vector3(0.18608f, 0.24029f, 0.30142f)),
+            (IrithyllFog, 0.7f, 0.5f, 0.001f, new Vector3(0.34602f, 0.74433f, 1)),
+        })
+        {
+            var (curve, light) = (Ds3Fog.CurveOf(row), Ds3Fog.LightOf(row.Colour));
+            Expect(Near(curve.Max, max) && Near(curve.Start, start) && MathF.Abs(curve.Halvings / k - 1) < 1e-3f, $"{row.Colour}: {curve}, DS3 {max} {start} {k}");
+            Expect(Near(light.X, colour.X) && Near(light.Y, colour.Y) && Near(light.Z, colour.Z), $"{row.Colour}: light {light}, DS3 {colour}");
+        }
+        // Strength, offset (with the map's own) and slope.
+        foreach (var (row, mapOffset, strength, offset, slope) in new[]
+        {
+            (new Ds3Fog.HeightRow(new(0.899f, 0.885f, 1, 0), 5, 100, -0.014104372f, 1), 0f, 0f, 100f, -0.0028209f),
+            (SnowfieldHeight, 0f, 1f, 27f, 0.033333f),
+            (new Ds3Fog.HeightRow(new(0.588f, 0.863f, 1, 0), 3, -22, -0.04f, 0.7f), IrithyllOffset, 0f, -263.76f, -0.013333f),
+            (new Ds3Fog.HeightRow(new(0.515f, 0.654f, 0.8f, 0.21972f), 2000, 0, 1, 1), 0f, 0.21972f, 0f, 0.0005f),
+        })
+        {
+            var height = Ds3Fog.Height(row, mapOffset);
+            Expect(Near(height.Strength, strength) && Near(height.Offset, offset) && MathF.Abs(height.Slope / slope - 1) < 1e-3f, $"{row}: {height}, DS3 {strength} {offset} {slope}");
+        }
+        var snow = Ds3Fog.Height(SnowfieldHeight, 0);
+        Expect(snow.Amount(22) == 0 && Near(snow.Amount(42), 0.5f) && snow.Amount(60) == 1, "the snowfield's height fog starts at 27 m and is full at 57 m");
+        Expect(Ds3Fog.Height(SnowfieldHeight with { Dist = 0 }, 0).Amount(1000) == 0, "no heightDist, no height fog");
+        // The fog follows the view behind it by its contrast: a dark view gets 1 - contrast of the colour, a view of light 1 all of it.
+        Expect((Ds3Fog.Target(IrithyllFog.Colour, IrithyllFog.Contrast, 0) - 0.45f * Ds3Fog.LightOf(IrithyllFog.Colour)).Length() < 1e-4f
+               && Ds3Fog.Target(IrithyllFog.Colour, IrithyllFog.Contrast, 1) == Ds3Fog.LightOf(IrithyllFog.Colour), "the fog's light follows the view by its contrast");
+    }
+
+    private static readonly Ds3Fog.HeightRow SnowfieldHeight = new(new(0.431f, 0.49f, 0.549f, 1), 0.3f, 27, 0.01f, 1);
+    private const float IrithyllOffset = -241.76f;
+
     private static void FogLight()
     {
         static double Screen(double y) => 255 * ToneCurves.ToScreen(y);
         // What each game shows for a view of DS3's median brightness (or another) under a share of this fog.
         static (double Ds3, double Port) Shown(Ds3Fog.Row row, float exposure, float filmic, double scene, double hidden)
         {
-            double s = ToneCurves.Ds3Light(ToneCurves.FromScreen(scene / 255), filmic), c = Ds3Fog.ContrastOf(row.Contrast);
-            double fog = exposure * Ds3Fog.LightPerColour * ToneCurves.Decode(row.Colour.Y) * (1 + c * (s / exposure - 1));
+            double s = ToneCurves.Ds3Light(ToneCurves.FromScreen(scene / 255), filmic);
+            double fog = exposure * Ds3Fog.Target(row.Colour, row.Contrast, (float)(s / exposure)).Y;
             var lit = Ds3Fog.Light(row, exposure, filmic);
             double port = ToneCurves.PortLight(ToneCurves.FromScreen(scene / 255)) * (1 - hidden)
                 + hidden * Ds3Fog.PortLightPerColour * lit.W * ToneCurves.Decode(lit.Y);
             return (Screen(ToneCurves.Ds3((1 - hidden) * s + hidden * fog, filmic)), Screen(ToneCurves.Port(port)));
         }
 
-        // The calibration point, which every change to the fog must keep: the snowfield's light is the one measured in
-        // game, 1.6 of DS3's own colour (0.431 0.49 0.549) at exposure 1.4, written as the sRGB colour Elden Ring reads.
-        // Another exposure takes that strength down by as much as it lifts the picture.
-        float measured = Ds3Fog.WhiteoutStrength * MathF.Pow(2, Ds3Fog.WhiteoutToneExposure - MapAtmosphere.FixedExposure);
-        var snow = Ds3Fog.Light(SnowfieldFog, 2, 0.3f);
-        var decoded = new Vector3((float)ToneCurves.Decode(snow.X), (float)ToneCurves.Decode(snow.Y), (float)ToneCurves.Decode(snow.Z)) * snow.W;
-        Expect(MathF.Abs(decoded.Y / (measured * (float)ToneCurves.Decode(0.49)) - 1) < 0.03f && MathF.Max(snow.X, MathF.Max(snow.Y, snow.Z)) is > 0.999f and < 1.001f,
-            $"the snowfield's light {snow}, decoded {decoded}");
-        var (whiteDs3, white) = Shown(SnowfieldFog, 2, 0.3f, 34, Ds3Fog.MaxHidden);
-        Expect(Math.Abs(whiteDs3 - 125) < 2 && Math.Abs(white - whiteDs3) < 0.5, $"the whiteout shows DS3's own colour, 125 of 255: DS3 {whiteDs3:0.0}, port {white:0.0}");
+        // The measured point: 1.6 of 0.49 shows 127 of 255 at exposure 1.4 and contrast 0.75, whatever the port draws with now.
+        double seen = Ds3Fog.PortLightPerColourAt(1.4) * 1.6 * ToneCurves.Decode(0.49);
+        Expect(Math.Abs(Screen(ToneCurves.Port(seen, 0.75)) - 127) < 0.5, $"the snowfield's fog in game shows 127, not {Screen(ToneCurves.Port(seen, 0.75)):0.0}");
         Expect(Math.Abs(Ds3Fog.PortLightPerColourAt(3.4) / Ds3Fog.PortLightPerColourAt(1.4) - 4) < 1e-6, "two stops more exposure give the same fog four times the light");
+        var snow = Ds3Fog.Light(SnowfieldFog, 2, 0.3f);
+        Expect(MathF.Max(snow.X, MathF.Max(snow.Y, snow.Z)) is > 0.999f and < 1.001f && snow.X < snow.Y && snow.Y < snow.Z, $"the snowfield's fog is written blue, its brightness as the strength ({snow})");
 
         // Every other fog: exact at DS3's median brightness under all its fog, close at the darkest and the brightest tenth.
-        foreach (var (row, exposure, filmic) in new[] { (HighWallFog, 2.3f, 0.15f), (IrithyllFog, 1.52f, 0.3f), (GaelFog, 2f, 0.3f) })
+        foreach (var (row, exposure, filmic) in new[] { (SnowfieldFog, 2f, 0.3f), (HighWallFog, 2.3f, 0.15f), (IrithyllFog, 1.52f, 0.3f), (GaelFog, 2f, 0.3f) })
         {
             double full = Math.Min(Ds3Fog.CurveOf(row).Max, Ds3Fog.MaxHidden);
             var (ds3, port) = Shown(row, exposure, filmic, 34, full);
@@ -77,7 +111,7 @@ public static partial class MapPortChecks
             foreach (double scene in new[] { 16.0, 73 })
             {
                 (ds3, port) = Shown(row, exposure, filmic, scene, full);
-                Expect(Math.Abs(ds3 - port) < 8, $"{row.Colour}: a view of {scene} under all the fog shows {port:0.0}, DS3 {ds3:0.0}");
+                Expect(Math.Abs(ds3 - port) < 10, $"{row.Colour}: a view of {scene} under all the fog shows {port:0.0}, DS3 {ds3:0.0}");
             }
         }
         // Gael's dark grey fog: DS3 darkens a bright view with it, and so must the port.

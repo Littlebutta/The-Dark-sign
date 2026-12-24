@@ -51,7 +51,8 @@ public static class ToneCurves
     /// <inheritdoc cref="FromScreen"/>
     public static double ToScreen(double y) => Math.Pow(Math.Max(0, y), 1 / 2.2);
 
-    /// <summary>An sRGB colour channel as light and back: how both games read the colours in their draw params.</summary>
+    /// <summary>An sRGB colour channel as light and back: how Elden Ring reads the colours in its draw params (DS3 squares them:
+    /// <see cref="Ds3Fog.LightOf"/>).</summary>
     public static double Decode(double srgb) => srgb <= 0.04045 ? Math.Max(0, srgb) / 12.92 : Math.Pow((srgb + 0.055) / 1.055, 2.4);
 
     /// <inheritdoc cref="Decode"/>
