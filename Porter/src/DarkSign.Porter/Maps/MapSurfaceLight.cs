@@ -21,7 +21,9 @@ namespace DarkSign.Porter.Maps;
 /// <c>D = normalize(2 dol1.rgb - 1)</c> turned about the vertical, and the light on a surface with normal N is
 /// <c>L x ((1 - S) + S x saturate(N . D))</c>. HdrScale is three numbers per lightmap, kept in the file beside the
 /// texture (the TPF entry's float block, id 1020; 0.0024 to 2.26 within Firelink). The scales and the offset are the
-/// draw params' "Dominant Light" group. In a light volume's terms that is exactly even light W = L (1 - S) and
+/// draw params' "Dominant Light" group. The direction textures of Firelink, the High Wall and some other maps are stored
+/// as sRGB, so the shader gets directions bent towards (-1, -1, -1) and most of those floors get next to no baked light:
+/// that is DS3's picture (Firelink's frame has 0 on the bonfire floor), and is kept. In a light volume's terms that is exactly even light W = L (1 - S) and
 /// directed light XYZ = L S D: Elden Ring's shader adds up W + N . XYZ.
 /// </para>
 /// </summary>
@@ -43,8 +45,12 @@ public static class MapSurfaceLight
         return new Decode(new Vector3(V("R Scale", 1), V("G Scale", 1), V("B Scale", 1)) * V("RGB Scale", 1), V("Offset", 0));
     }
 
-    /// <summary>One point of a surface with DS3's lightmap values there, before the map's decode.</summary>
-    public readonly record struct Point(Vector3 Position, Vector3 Normal, Vector3 Light, Vector3 Direction, float Sharpness, float SunMask, float Area, int Part)
+    /// <summary>
+    /// One point of a surface with DS3's lightmap values there, before the map's decode. Atlas: the placement's light is
+    /// a corner of a shared atlas; Srgb: its direction texture is stored as sRGB (<see cref="MapSurfaceLightDiag"/>).
+    /// </summary>
+    public readonly record struct Point(Vector3 Position, Vector3 Normal, Vector3 Light, Vector3 Direction, float Sharpness, float SunMask, float Area, int Part,
+        bool Atlas = false, bool Srgb = false)
     {
         /// <summary>Even (W) and directed (XYZ, one vector for all channels) light: L (1 - S) and L S D.</summary>
         public (Vector3 L, float S) Decoded(Decode d) => (Light * d.Scale, Math.Clamp(Sharpness + d.Offset, 0, 1));
@@ -58,6 +64,7 @@ public static class MapSurfaceLight
         public int Width => width;
         public int Height => height;
         public Vector3 Hdr => hdr;
+        public bool Srgb => srgb;
 
         /// <summary>The texel values at a UV as the shader gets them: 0 to 1, bilinear, tiling.</summary>
         public Vector4 Sample(Vector2 uv)
@@ -189,7 +196,7 @@ public static class MapSurfaceLight
     /// <summary>
     /// DS3's lightmap light over the surfaces of <paramref name="pieces"/>: one point per <paramref name="areaPer"/> (a
     /// place in the map -> square metres), spread evenly along each mesh's close-up triangles. Directions are as stored
-    /// (<see cref="TurnOf"/> turns them). Works model by model, so only the models in flight hold their textures.
+    /// (<see cref="Light"/> turns them). Works model by model, so only the models in flight hold their textures.
     /// </summary>
     public static List<Point> Read(GameArchives ds3, MapId id, IReadOnlyList<MSB3.Part.MapPiece> pieces, Func<Vector3, float> areaPer, Tally tally)
     {
@@ -239,9 +246,10 @@ public static class MapSurfaceLight
                             continue;
                         }
                         Vector2 offset = Vector2.Zero, scale = Vector2.One;
+                        bool atlas = false;
                         if (corners.Of(piece.Name, material.Name) is { } corner && store.Contains($"{first}_atlas{corner.AtlasID:000}"))
                         {
-                            (offset, scale) = (corner.UVOffset, corner.UVScale);
+                            (offset, scale, atlas) = (corner.UVOffset, corner.UVScale, true);
                             first += $"_atlas{corner.AtlasID:000}";
                             second += $"_atlas{corner.AtlasID:000}";
                             Interlocked.Increment(ref tally.AtlasMaps);
@@ -254,7 +262,7 @@ public static class MapSurfaceLight
                             tally.MissingNames.TryAdd(first, 0);
                             continue;
                         }
-                        Scatter(mesh, world, index, light, direction, offset, scale, areaPer, points);
+                        Scatter(mesh, world, index, light, direction, offset, scale, areaPer, points, atlas);
                     }
                 if (points.Count > before)
                     Interlocked.Increment(ref tally.Lit);
@@ -273,7 +281,7 @@ public static class MapSurfaceLight
     /// the next point's share, so small triangles share a point and large ones get many, each standing for its share.
     /// </summary>
     public static void Scatter(FLVER2.Mesh mesh, Matrix4x4 world, int part, Image light, Image direction, Vector2 offset, Vector2 scale,
-        Func<Vector3, float> areaPer, List<Point> points)
+        Func<Vector3, float> areaPer, List<Point> points, bool atlas = false)
     {
         if (MapStandInTrim.MainFaces(mesh) is not { } faces)
             return;
@@ -318,7 +326,7 @@ public static class MapSurfaceLight
                 var second = direction.Sample(where);
                 var rgb = new Vector3(first.X, first.Y, first.Z);
                 points.Add(new Point(at[a] * r + at[b] * s + at[c] * t, up / length, rgb * rgb * light.Hdr,
-                    new Vector3(second.X, second.Y, second.Z) * 2 - Vector3.One, second.W, first.W, share, part));
+                    new Vector3(second.X, second.Y, second.Z) * 2 - Vector3.One, second.W, first.W, share, part, atlas, direction.Srgb));
             }
         }
     }
@@ -333,38 +341,21 @@ public static class MapSurfaceLight
     public sealed record Surfaces(IReadOnlyList<Lit> Points, float Scale);
 
     /// <summary>
-    /// Whether DS3 turns a piece's light directions by the map's offset (<see cref="MapNavmesh.MapOffset"/>): its frames
-    /// show a turn about the vertical per placement, either none or the offset's (Firelink: 28 degrees on m002050 and
-    /// m004650, none on m004603 and m004630). Light only reaches a surface from its front, so the turn is the one that
-    /// puts the piece's stored directions further in front of the surfaces they were baked on.
+    /// The points of one piece after another with the map's decode applied. DS3 turns the light directions of placements
+    /// lit from a shared atlas by the map's offset (<see cref="MapNavmesh.MapOffset"/>) and leaves those of a piece with
+    /// a lightmap of its own as they are: Firelink's frame has 28 degrees on all of its atlas pieces (m002050, m004650,
+    /// m004651, m004670, m004676) and 0 on all the others (m004603, m004630, m004677).
     /// </summary>
-    public static bool Turned(IEnumerable<Point> piece, Matrix4x4 offset)
-    {
-        double none = 0, turned = 0;
-        foreach (var p in piece)
-        {
-            // Black is no direction, and black light no evidence.
-            if (p.Direction is { X: < -0.95f, Y: < -0.95f, Z: < -0.95f } || p.Light == Vector3.Zero)
-                continue;
-            none += Vector3.Dot(p.Normal, p.Direction);
-            turned += Vector3.Dot(p.Normal, Vector3.TransformNormal(p.Direction, offset));
-        }
-        return turned > none;
-    }
-
-    /// <summary>The points of one piece after another with the map's decode applied and their directions turned.</summary>
     public static List<Lit> Light(IReadOnlyList<Point> points, Decode decode, Matrix4x4? offset, out int turnedPieces)
     {
-        var turned = offset is { } o
-            ? points.GroupBy(p => p.Part).Where(g => Turned(g, o)).Select(g => g.Key).ToHashSet() : [];
-        turnedPieces = turned.Count;
+        turnedPieces = offset is null ? 0 : points.Where(p => p.Atlas).Select(p => p.Part).Distinct().Count();
         var result = new List<Lit>(points.Count);
         foreach (var p in points)
         {
             var (light, s) = p.Decoded(decode);
             var d = p.Direction.LengthSquared() > 1e-8f ? Vector3.Normalize(p.Direction) : Vector3.Zero;
-            if (turned.Contains(p.Part))
-                d = Vector3.TransformNormal(d, offset!.Value);
+            if (p.Atlas && offset is { } turn)
+                d = Vector3.TransformNormal(d, turn);
             result.Add(new Lit(p.Position, p.Normal, light, 1 - s, d * s, p.Area));
         }
         return result;
