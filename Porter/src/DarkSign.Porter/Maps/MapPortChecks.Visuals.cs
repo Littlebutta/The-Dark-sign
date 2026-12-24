@@ -793,7 +793,7 @@ public static partial class MapPortChecks
         template.Cells.Single(c => c.Def.InternalName == "drawOnlyReflectCam").Value = (sbyte)1;
         param.Rows.Add(template);
         param.Rows.Add(new PARAM.Row(MapDrawParams.FirstRow, "stale", def));
-        var id = MapDrawParams.AddRow(param);
+        var id = MapDrawParams.AddRow(param, [MapDrawParams.Lod.Vanilla]);
         var row = param[id]!;
         Expect(id == MapDrawParams.FirstRow && param.Rows.Count(r => r.ID == id) == 1, "one row, replacing an earlier run's");
         Expect((float)row.Cells.Single(c => c.Def.InternalName == "drawDist").Value > 9000f
@@ -812,7 +812,7 @@ public static partial class MapPortChecks
         var param = new PARAM { ParamType = def.ParamType, Rows = [] };
         param.ApplyParamdef(def);
         param.Rows.Add(new PARAM.Row(MapDrawParams.TemplateRow, "", def));
-        MapDrawParams.AddRow(param);
+        MapDrawParams.AddRow(param, [MapDrawParams.Lod.Vanilla]);
         float Cell(int id, string name) => (float)param[id]!.Cells.Single(c => c.Def.InternalName == name).Value;
         Expect(Cell(MapDrawParams.FirstRow, "lv01_BorderDist") > 9000f, "the first row still never switches");
         Expect(Cell(MapDrawParams.LodRow, "lv01_BorderDist") == 30f && Cell(MapDrawParams.LodRow, "lv12_BorderDist") == 60f
@@ -824,7 +824,7 @@ public static partial class MapPortChecks
         // Every map piece row of ours gets a twin (rows by size, PR #187), replacing an earlier run's.
         param.Rows.Add(new PARAM.Row(MapDrawParams.FirstRow + 3, "by size", def));
         param.Rows.Add(new PARAM.Row(MapDrawParams.FirstRow + MapDrawParams.LodOffset + 9, "stale twin", def));
-        MapDrawParams.AddLodTwins(param, MapDrawParams.Lod.Vanilla);
+        MapDrawParams.AddLodTwins(param, [MapDrawParams.Lod.Vanilla]);
         Expect(Cell(MapDrawParams.FirstRow + 3 + MapDrawParams.LodOffset, "lv01_BorderDist") == 30f && param[MapDrawParams.FirstRow + 9 + MapDrawParams.LodOffset] is null
                && param.Rows.Count(r => r.ID == MapDrawParams.LodRow) == 1, "a twin per piece row, stale twins gone");
 

@@ -86,11 +86,10 @@ public static class MapLod
             Interlocked.Add(ref _l2, r.Lod2Triangles);
         }
 
-        public string Summary(MapDrawParams.Lod? lod) =>
+        public string Summary =>
             $"lower detail: {_withLod} of {_models} model files carry DS3's lower detail lists ({_full:N0} triangles at full detail, "
             + $"{_l1:N0} at level 1 ({Percent(_l1)}), {_l2:N0} at level 2 ({Percent(_l2)}); {_copies} lists copied into meshes that lacked a level); "
-            + (lod is null ? "not used (--no-lod): every piece is drawn at full detail at any distance"
-                : $"their pieces switch to them by distance ({lod}), the rest are drawn at full detail");
+            + "their pieces switch to them by distance, the rest are drawn at full detail";
 
         private string Percent(long n) => _full == 0 ? "-" : $"{100.0 * n / _full:F0}% of full";
     }

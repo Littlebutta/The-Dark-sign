@@ -200,6 +200,8 @@ public static class MapPorter
         var report = new StringBuilder();
         // DS3's map states (MapStates): which ceremonies each map's scripts switch it to, read before any map is built.
         report.AppendLine(MapStates.EnsureLoaded(ctx, ds3));
+        // DS3's distances for lower detail (LodParam), which every map and the regulation step use.
+        _lodDistances = MapLodDistances.Load(ctx);
         var ported = new List<(MapSlots.Slot Slot, int StartEntity)>();
         var textures = new Dictionary<string, MapTextures>(); // by Elden Ring area folder
         var materials = new List<BinderFile>();
@@ -345,7 +347,7 @@ public static class MapPorter
         if (ported.Count > 0)
             Step(report, "map piece draw settings", () =>
             {
-                var (row, note) = MapDrawParams.Write(ctx);
+                var (row, note) = MapDrawParams.Write(ctx, _lodDistances.Steps);
                 if (row != MapDrawParams.FirstRow)
                     foreach (var p in ported)
                         Repoint(ctx, p.Slot.Er, row);
@@ -1300,7 +1302,7 @@ public static class MapPorter
         if (test != PieceTest.VanillaModel && copied == 0)
         {
             report.AppendLine($"  load: {models.LoadSummary}");
-            report.AppendLine($"  {models.Lods.Summary(MapDrawParams.Lod.Vanilla)}");
+            report.AppendLine($"  {models.Lods.Summary}");
         }
         if (copied == 0)
         {
@@ -1488,16 +1490,12 @@ public static class MapPorter
         msb.Parts.MapPieces.RemoveAll(p => standIns.Contains(p.Name));
         var usedModels = msb.Parts.MapPieces.Select(p => p.ModelName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         msb.Models.MapPieces.RemoveAll(m => missingModels.Contains(m.Name) || (standIns.Count > 0 && !usedModels.Contains(m.Name)));
-        // Pieces whose model carries DS3's lower detail lists switch to them by distance (MapDrawParams.LodRow).
+        // Pieces whose model carries DS3's lower detail lists switch to them where DS3 does (MapLodDistances).
         {
-            int switching = 0;
+            var lodParams = ds3Msb.Parts.MapPieces.GroupBy(p => p.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => (int)g.First().LodParamID, StringComparer.Ordinal);
             lock (models.LodModels)
-                foreach (var piece in msb.Parts.MapPieces.Where(p => MapDrawParams.IsPieceRow(p.PartsDrawParamID) && models.LodModels.Contains(ModelNumber(p.ModelName))))
-                {
-                    piece.PartsDrawParamID += MapDrawParams.LodOffset;
-                    switching++;
-                }
-            report.AppendLine($"  lower detail by distance: {switching} of {msb.Parts.MapPieces.Count} map pieces (their PartsDrawParam row + {MapDrawParams.LodOffset}: {MapDrawParams.Lod.Vanilla})");
+                report.AppendLine("  " + _lodDistances.Point(msb, model => models.LodModels.Contains(ModelNumber(model)),
+                    part => lodParams.TryGetValue(part, out var lod) ? lod : null));
         }
         msb.Parts.Collisions.RemoveAll(p => missingCollisions.Contains(p.ModelName));
         msb.Parts.ConnectCollisions.RemoveAll(p => missingCollisions.Contains(p.ModelName)
@@ -1702,6 +1700,9 @@ public static class MapPorter
     private static readonly List<BossArenas.Arena> _arenas = [];
     /// <summary>Each ported map's DS3 -> Elden Ring part names, for the cutscene port (cutscenes name the parts they move).</summary>
     private static readonly Dictionary<MapId, Dictionary<string, string>> _partNames = [];
+
+    /// <summary>DS3's distances for lower detail, read once per run.</summary>
+    private static MapLodDistances _lodDistances = new([]);
     private static readonly Dictionary<MapId, HashSet<string>> _collisionNames = [];
     /// <summary>Each ported map's coverage row, for the side-by-side summary at the end of the run (<see cref="MapCoverage"/>).</summary>
     private static readonly List<MapCoverage.Row> _coverage = [];

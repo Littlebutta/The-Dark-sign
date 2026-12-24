@@ -41,6 +41,8 @@ public static partial class MapPortChecks
             yield return check;
         foreach (var check in FogChecks())
             yield return check;
+        foreach (var check in LodDistanceChecks())
+            yield return check;
         foreach (var check in FarFogChecks())
             yield return check;
         foreach (var check in AtmosphereChecks())

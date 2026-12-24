@@ -12,7 +12,8 @@ namespace DarkSign.Porter.Maps;
 /// The rows are made the way JortPob makes its rows (Paramanager.GeneratePartDrawParams): copies of vanilla row 1001
 /// with an unlimited draw distance. Row <see cref="FirstRow"/> never switches detail; its twin <see cref="LodOffset"/> up (<see cref="LodRow"/>) switches
 /// to DS3's own lower detail triangle lists (FLVER face sets LodLevel1 and LodLevel2, which DS3 ships inside most map
-/// models: 5,078 of them in Undead Settlement's) at <see cref="Lod"/>'s distances, the way vanilla Elden Ring's map
+/// models: 5,078 of them in Undead Settlement's) at <see cref="Lod.Vanilla"/>'s distances, and the blocks of twins above it at
+/// the longer ones DS3 gives its large pieces (<see cref="MapLodDistances"/>), the way vanilla Elden Ring's map
 /// pieces with such lists do (Stormveil's rows 2006, 2304 and 2404: lv01 30 m, lv12 60 m, cross-fade on; measured on
 /// Devin's regulation.bin 2026-11-12). Up to 1.0.417 every ported piece named the first row, so each map drew every
 /// triangle of every piece at full detail however far away it was: about 30 million vertices per map, which held map 3
@@ -26,7 +27,7 @@ public static class MapDrawParams
 {
     public const string ParamName = "PartsDrawParam";
     /// <summary>Our row; JortPob's start at 9000.</summary>
-    public const short FirstRow = 9400, LastRow = 9499;
+    public const short FirstRow = 9400, LastRow = 9599;
     /// <summary>JortPob's template row, "generic long distance lod".</summary>
     public const int TemplateRow = 1001;
     /// <summary>Stormveil's most common map piece row (239 of 343): used when the regulation can't be written.</summary>
@@ -47,6 +48,8 @@ public static class MapDrawParams
     /// map piece rows are FirstRow to FirstRow + 9 (texture distance by size), objects' FirstRow + 10 to + 19.
     /// </summary>
     public const int LodOffset = 20;
+    /// <summary>One block of twins per pair of distances (<see cref="MapLodDistances.Steps"/>), this many rows apart.</summary>
+    public const int LodBlockSize = 10, LodBlocks = (LastRow + 1 - FirstRow - LodOffset) / LodBlockSize;
     /// <summary>The twin of <see cref="FirstRow"/> that switches to lower detail lists.</summary>
     public const short LodRow = FirstRow + LodOffset;
 
@@ -60,8 +63,9 @@ public static class MapDrawParams
     /// </summary>
     public sealed record Lod(float Near, float Far, float NearBand = 1f, float FarBand = 2f)
     {
-        /// <summary>Vanilla Elden Ring's distances for map pieces with lower detail lists (default).</summary>
+        /// <summary>Vanilla Elden Ring's distances for map pieces with lower detail lists: the nearest the port uses.</summary>
         public static readonly Lod Vanilla = new(30f, 60f);
+        public string Short => $"{Near:F0}/{Far:F0} m";
         public override string ToString() => $"lower detail beyond {Near:F0} m, lowest beyond {Far:F0} m";
     }
 
@@ -131,8 +135,8 @@ public static class MapDrawParams
         return $"texture distance by size: pieces by radius, and how much further out they load full textures: {string.Join(", ", parts)}";
     }
 
-    /// <summary>Adds (or replaces) the rows (one per size of <see cref="TextureBySize"/>) and returns the first one's ID. Each gets an LOD twin at <see cref="Lod.Vanilla"/>'s distances (<see cref="AddLodTwins"/>).</summary>
-    public static short AddRow(PARAM param)
+    /// <summary>Adds (or replaces) the rows (one per size of <see cref="TextureBySize"/>) and returns the first one's ID. Each gets an LOD twin for every pair of distances in <paramref name="lods"/> (<see cref="AddLodTwins"/>).</summary>
+    public static short AddRow(PARAM param, IReadOnlyList<Lod> lods)
     {
         param.Rows.RemoveAll(r => r.ID >= FirstRow && r.ID < FirstRow + TextureBySize.Length);
         var template = param[TemplateRow] ?? param[VanillaRow] ?? param.Rows.FirstOrDefault()
@@ -162,31 +166,33 @@ public static class MapDrawParams
             }
             param.Rows.Add(row);
         }
-        AddLodTwins(param, Lod.Vanilla);
+        AddLodTwins(param, lods);
         param.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         return FirstRow;
     }
 
     /// <summary>
-    /// For every map piece row of ours (<see cref="IsPieceRow"/>), a twin <see cref="LodOffset"/> up with the same
-    /// settings that switches to DS3's lower detail lists at <paramref name="lod"/>'s distances.
+    /// For every map piece row of ours (<see cref="IsPieceRow"/>), one twin per pair of distances in <paramref name="lods"/>,
+    /// <see cref="LodOffset"/> up and a block apart, with the same settings, that switches to DS3's lower detail lists there.
     /// </summary>
-    public static void AddLodTwins(PARAM param, Lod lod)
+    public static void AddLodTwins(PARAM param, IReadOnlyList<Lod> lods)
     {
-        param.Rows.RemoveAll(r => IsPieceRow(r.ID - LodOffset));
+        param.Rows.RemoveAll(r => r.ID >= LodRow && r.ID <= LastRow);
         foreach (var row in param.Rows.Where(r => IsPieceRow(r.ID)).ToList())
-        {
-            var twin = new PARAM.Row(row) { ID = row.ID + LodOffset, Name = row.Name + ", lower detail by distance" };
-            Set(twin, "lv01_BorderDist", lod.Near);
-            Set(twin, "lv01_PlayDist", lod.NearBand);
-            Set(twin, "lv12_BorderDist", lod.Far);
-            Set(twin, "lv12_PlayDist", lod.FarBand);
-            Set(twin, "lv23_BorderDist", None);
-            Set(twin, "lv23_PlayDist", 0f);
-            // Vanilla's LOD rows fade one level into the next instead of popping.
-            Set(twin, "enableCrossFade", 1u);
-            param.Rows.Add(twin);
-        }
+            for (int block = 0; block < lods.Count; block++)
+            {
+                var lod = lods[block];
+                var twin = new PARAM.Row(row) { ID = row.ID + LodOffset + block * LodBlockSize, Name = $"{row.Name}, lower detail at {lod.Short}" };
+                Set(twin, "lv01_BorderDist", lod.Near);
+                Set(twin, "lv01_PlayDist", lod.NearBand);
+                Set(twin, "lv12_BorderDist", lod.Far);
+                Set(twin, "lv12_PlayDist", lod.FarBand);
+                Set(twin, "lv23_BorderDist", None);
+                Set(twin, "lv23_PlayDist", 0f);
+                // Vanilla's LOD rows fade one level into the next instead of popping.
+                Set(twin, "enableCrossFade", 1u);
+                param.Rows.Add(twin);
+            }
     }
 
     private static void Set(PARAM.Row row, string field, object value)
@@ -200,19 +206,20 @@ public static class MapDrawParams
     /// Writes the row into the mod's regulation and returns the ID map pieces should name. If that fails the pieces
     /// name a vanilla row instead, so they are never left pointing at a row that doesn't exist.
     /// </summary>
-    public static (short Row, string Note) Write(PorterContext ctx)
+    public static (short Row, string Note) Write(PorterContext ctx, IReadOnlyList<Lod> lods)
     {
         try
         {
             var regulation = ActionButtons.LoadRegulation(ctx);
             var param = regulation.Get(ParamName) ?? throw new InvalidDataException("Elden Ring has no PartsDrawParam");
             var template = param[TemplateRow] is not null ? TemplateRow : param[VanillaRow] is not null ? VanillaRow : param.Rows[0].ID;
-            var id = AddRow(param);
+            var id = AddRow(param, lods);
             regulation.Save(ctx.ModPath("regulation.bin"));
             return (id, $"map piece draw settings: PartsDrawParam row {id} (a copy of row {template}, unlimited draw distance, no LOD switching, "
                         + $"full textures within {TextureDistance:F0} m, "
                         + $"further for larger pieces: rows {id + 1} to {id + TextureBySize.Length - 1})"
-                        + $"; LOD twins (row + {LodOffset}) the same with DS3's {Lod.Vanilla} for models that have them");
+                        + $"; for models with DS3's lower detail lists, the same rows switching at "
+                        + string.Join(", ", lods.Select((lod, block) => $"{lod.Short} (row + {LodOffset + block * LodBlockSize})")));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
