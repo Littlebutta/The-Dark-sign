@@ -1600,6 +1600,16 @@ public static class MapPorter
             lightSets.Clear();
             report.AppendLine($"  atmosphere: FAILED: {ex.Message}; the host's colours stay");
         }
+        // DS3's height fog over them. A failure leaves the distance fog alone.
+        try
+        {
+            foreach (var line in MapMist.Write(ctx, MapMist.From(ds3), MapMist.From(er), ds3Id, erId, ds3Msb, MapMist.Built, File.WriteAllBytes))
+                report.AppendLine("  " + line);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            report.AppendLine($"  height fog: FAILED: {ex.Message}");
+        }
         // Parts on a light set the slot's draw params lack go back to the default (all of them when the atmosphere
         // wasn't written: the host's file has none of DS3's sets).
         report.AppendLine("  " + MapLightSets.Finish(msb, lightSets));

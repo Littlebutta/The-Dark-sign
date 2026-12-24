@@ -1,3 +1,4 @@
+using System.Numerics;
 using SoulsFormats;
 
 namespace DarkSign.Porter.Maps;
@@ -54,6 +55,51 @@ public static class MapFogVolumes
         var copy = (byte[])fvb.Clone();
         BitConverter.GetBytes(0).CopyTo(copy, CountOffset);
         return copy;
+    }
+
+    /// <summary>A file Elden Ring ships that boxes can be put into (<see cref="With"/>): five of them.</summary>
+    public static readonly string Template = PathOf(MapId.Parse("m19_70_00_00"), 0);
+
+    private const int TableOffset = 0xC, TableBase = 0x3C, ParamOffset = 0x20, PlaceOffset = 0x30, TurnOffset = 0x40, HalfOffset = 0x48;
+
+    /// <summary>
+    /// A fog volume file with these boxes, made from one of Elden Ring's: its names and entries stay, the first entries get the
+    /// boxes' row (the draw params' FogVolume number), place and half size, unturned, and the count follows. In an entry: the row
+    /// at 0x20, the centre at 0x30 in the layout's space, the turn at 0x40, the half extents at 0x48 (all read from m19_70's five, which a
+    /// frame capture matched).
+    /// </summary>
+    public static byte[] With(byte[] template, IReadOnlyList<Ds3FogBoxes.Box> boxes)
+    {
+        int room = Count(template) ?? throw new InvalidDataException("not a fog volume file this port can read (entry size at 0x14 is not 0x60)");
+        int table = TableBase + BitConverter.ToInt32(template, TableOffset);
+        if (boxes.Count > room || table < TableBase || table + room * EntrySize > template.Length)
+            throw new InvalidDataException($"{boxes.Count} fog boxes for a file with {room}");
+        var file = (byte[])template.Clone();
+        void Put(int at, params float[] values)
+        {
+            for (int i = 0; i < values.Length; i++)
+                BitConverter.GetBytes(values[i]).CopyTo(file, at + i * 4);
+        }
+        for (int i = 0; i < boxes.Count; i++)
+        {
+            int at = table + i * EntrySize;
+            var (row, centre, half) = boxes[i];
+            BitConverter.GetBytes(row).CopyTo(file, at + ParamOffset);
+            Put(at + PlaceOffset, centre.X, centre.Y, centre.Z);
+            Put(at + TurnOffset, 0);
+            Put(at + HalfOffset, half.X, half.Y, half.Z);
+        }
+        BitConverter.GetBytes(boxes.Count).CopyTo(file, CountOffset);
+        return file;
+    }
+
+    /// <summary>The row, centre and half size of each box in a file.</summary>
+    public static List<Ds3FogBoxes.Box> Read(byte[] fvb)
+    {
+        int count = Count(fvb) ?? 0, table = TableBase + BitConverter.ToInt32(fvb, TableOffset);
+        Vector3 At(int at) => new(BitConverter.ToSingle(fvb, at), BitConverter.ToSingle(fvb, at + 4), BitConverter.ToSingle(fvb, at + 8));
+        return Enumerable.Range(0, count).Select(i => table + i * EntrySize)
+            .Select(at => new Ds3FogBoxes.Box(BitConverter.ToInt32(fvb, at + ParamOffset), At(at + PlaceOffset), At(at + HalfOffset))).ToList();
     }
 
     /// <summary>The mod paths this step may write for a slot (for cleaning).</summary>

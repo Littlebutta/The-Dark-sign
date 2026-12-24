@@ -25,7 +25,7 @@ namespace DarkSign.Porter.Maps;
 /// </para>
 /// <para>
 /// DS3's side is <see cref="Ds3Fog"/>'s formula, read from its shader and frame captures: the distance fog, then the height
-/// fog over it, which row 0 of the port does without (Elden Ring's fog is by distance alone) and a copy can have.
+/// fog over it. Elden Ring's own fog has at most a layer of it (<see cref="Ds3HeightFog"/>); a copy has all of it.
 /// </para>
 /// <para>
 /// <b>Mist that grows upwards.</b> On a few maps row 0 itself has a height fog that thickens with height: it lays a quarter of its light
@@ -85,12 +85,12 @@ public static class MapFarFog
     /// <param name="Place">A part's place in the map.</param>
     /// <param name="Eye">The middle of the played area.</param>
     /// <param name="Reach">How far the player gets from it.</param>
-    public sealed record Piece(int RowId, Row Own, Row Map, Ds3Fog.ErFog Fog, Matrix4x4 Place, Vector3 Eye, float Reach)
+    /// <param name="Mist">The layer of the map's own file, if it has one.</param>
+    public sealed record Piece(int RowId, Row Own, Row Map, Ds3Fog.ErFog Fog, Matrix4x4 Place, Vector3 Eye, float Reach, Ds3HeightFog.Layer? Mist = null)
     {
-        /// <summary>T: what Elden Ring's fog lets through at a distance. Everything here takes it from this one place. It is
-        /// the port's formula; the game's density has read 0.6 to 4 times what was written in some slots
-        /// (reports/night-1129/game6), and a factor for that belongs here.</summary>
-        public float Through(float distance) => 1 - Fog.Amount(distance);
+        /// <summary>T: what Elden Ring's fog lets through at a distance and height (the eye's own when none is given). Everything
+        /// here takes it from this one place, and it is the port's formula.</summary>
+        public float Through(float distance, float? y = null) => (float)(1 - Ds3HeightFog.Hidden(Fog, Mist, Eye.Y, y ?? Eye.Y, distance));
     }
 
     /// <summary>What one model's copies are drawn with.</summary>
@@ -145,6 +145,7 @@ public static class MapFarFog
         bool upwards = map.Height is { } height && Ds3Fog.Height(height, mapHeight) is { Slope: > 0, Strength: > LeastMist };
         var er = Ds3Fog.ToEldenRing(Ds3Fog.CurveOf(map.Distance));
         var (eye, reach) = PlayedArea(ds3Msb);
+        var mist = new Lazy<Ds3HeightFog.Layer?>(() => MapMist.Built != MapMist.Form.Layer ? null : Ds3HeightFog.For(Ds3HeightFog.Places.Of(ds3Msb), 0, ds3).Layer);
         foreach (var parts in all.GroupBy(p => p.Model, StringComparer.OrdinalIgnoreCase))
         {
             var rows = parts.Select(p => p.Row).Distinct().ToList();
@@ -156,7 +157,7 @@ public static class MapFarFog
                 continue;
             // Several parts of one model share its vertices: the one at the middle distance stands for them.
             var place = parts.Select(p => p.Part).OrderBy(p => Vector3.Distance(p.Position, eye)).ElementAt(parts.Count() / 2);
-            pieces[parts.Key] = new Piece(rows[0], own, map, er, MapStandInTrim.World(place), eye, reach);
+            pieces[parts.Key] = new Piece(rows[0], own, map, er, MapStandInTrim.World(place), eye, reach, mist.Value);
         }
         return pieces;
     }
@@ -171,7 +172,7 @@ public static class MapFarFog
             return null;
         var at = positions.Select(p => Vector3.Transform(p, piece.Place)).Select(p => (Distance: Vector3.Distance(p, piece.Eye), p.Y)).OrderBy(x => x.Distance).ToList();
         var (distance, y) = at[at.Count / 2];
-        float through = piece.Through(distance);
+        float through = piece.Through(distance, y);
         if (through <= 0.02f)
             return null;
         var plan = new Plan(piece, distance, through, lit ? 1 : 1 / through);
@@ -180,7 +181,7 @@ public static class MapFarFog
         double without = 0, with = 0;
         foreach (var d in new[] { MathF.Max(0, distance - piece.Reach), distance, distance + piece.Reach })
         {
-            float t = piece.Through(d);
+            float t = piece.Through(d, y);
             // Over dark, middle and bright scenery: a fog as bright as the scene would hide how much of it is wrong.
             foreach (float luma in new[] { SceneLuma / 4, SceneLuma, SceneLuma * 3 })
             {
