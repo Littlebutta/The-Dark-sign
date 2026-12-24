@@ -10,11 +10,14 @@ namespace DarkSign.Porter.Maps;
 /// </summary>
 public static class MapSelfTest
 {
-    public static int Run()
+    /// <param name="only">Run only the checks whose name contains this.</param>
+    public static int Run(string? only = null)
     {
         var failures = 0;
         void Check(string name, Action test)
         {
+            if (only is not null && !name.Contains(only, StringComparison.OrdinalIgnoreCase))
+                return;
             try
             {
                 test();

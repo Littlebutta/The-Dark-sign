@@ -40,7 +40,7 @@ const string Usage = """
       speffect-plan [equip] <DS3 id>...  dry run: how DS3 effects are ported (duration, state, icon, Elden Ring base); nothing written
       goods-plan                   dry run of the DS3 goods port on the game files (Work\\reports\\goods-port.tsv; nothing written to the mod)
       chr-survey <DS3|ER> <chr id>...  report an enemy's files, binders, AI scripts and params (enemy port step 1)
-      map-selftest                 offline checks of the map porter (no game files needed)
+      map-selftest [text]          offline checks of the map porter (no game files needed); with a text, only the checks whose name holds it
       map-states                   DS3 map states (ceremonies): which each map's scripts use, and the parts that switch (read only)
       sound-selftest               offline checks of how ported sounds are added to a Wwise bank (no game files needed)
       texture-selftest             offline checks of the DS3 reflectance -> Elden Ring metallic texture conversion and hidden weapon parts
@@ -113,7 +113,7 @@ try
 {
     // Checks that need no game folder run before the project root is looked up.
     if (argList[0].Equals("map-selftest", StringComparison.OrdinalIgnoreCase))
-        return DarkSign.Porter.Maps.MapSelfTest.Run();
+        return DarkSign.Porter.Maps.MapSelfTest.Run(argList.ElementAtOrDefault(1));
     if (argList[0].Equals("sound-selftest", StringComparison.OrdinalIgnoreCase))
         return SoundSelfTest.Run();
     if (argList[0].Equals("texture-selftest", StringComparison.OrdinalIgnoreCase))

@@ -21,7 +21,8 @@ public static partial class MapPortChecks
         yield return ("visuals: test maps hold the host's own model, its own material, or the port's materials with vanilla textures", PieceTests);
         yield return ("visuals: plain templates take only the albedo-only shader (the piece tests' vanilla materials)", PlainTemplates);
         yield return ("visuals: DS3's reflection proxies, shadow casters and off-layer pieces are left out and reported", HelperPieces);
-        yield return ("visuals: one-layer DS3 meshes are solid whatever their vertex alpha; two-layer materials show the layer each triangle shows", Overlays);
+        yield return ("visuals: one-layer DS3 meshes are solid whatever their vertex alpha; two-layer materials show the layer DS3's shader shows", Overlays);
+        yield return ("visuals: DS3's layered materials stay whole on Elden Ring's layered shaders, mixed by DS3's own curves", LayeredMaterials);
         yield return ("visuals: a FLVER holding only a shadow caster is left out of its binder, the drawable FLVER beside it kept", ShadowOnlyFlver);
         yield return ("visuals: DS3 terrain blends (2m/3m/4m) draw each triangle with the layer DS3 shows there", TerrainBlends);
         yield return ("visuals: a triangle between two DS3 layers is cut along the layer's edge, not given whole to one (map 3's jagged floor patches)", LayerContours);
@@ -84,7 +85,7 @@ public static partial class MapPortChecks
         flver.Meshes.Clear();
         flver.Meshes.Add(Quad(0, [1f, 0.6f, 0.1f, 0.2f], 0));      // overlay: both triangles have a corner over half
         flver.Meshes.Add(Quad(0, [0.9f, 0.1f, 0.1f, 0.0f], 1));    // overlay: (0,1,2) has a corner at 0.9, (1,3,2) is cut
-        flver.Meshes.Add(Quad(1, [1f, 1f, 0f, 0f], 2));            // two-layer: (0,1,2) mostly brick, (1,3,2) mostly ash
+        flver.Meshes.Add(Quad(1, [0f, 0f, 1f, 1f], 2));            // two-layer: brick (alpha 0) turning into ash (alpha 1)
         flver.Meshes.Add(Quad(2, [1f, 1f, 1f, 1f], 0.9f));         // solid rock, 10 cm under the second overlay (what it fades into)
         flver.Meshes.Add(Quad(3, [0.3f, 0.3f, 0.3f, 0.3f], 4));    // grass: alpha is sway, untouched
         return FLVER2.Read(flver.Write());
@@ -124,9 +125,13 @@ public static partial class MapPortChecks
         var (wallPort, wallBnd) = VisualPort();
         Expect(Tris(ConvertOne(wallPort, wallBnd, wall).Meshes[0]) == 2, "a one-layer mesh at alpha 0 everywhere is drawn whole");
 
-        // DS3 mixes a two-layer material's layers by its blend mask, not by vertex alpha alone: a floor at alpha 0
-        // everywhere (Road of Sacrifices) is the first layer where the mask is dark and the second where it is light.
+        // DS3's shader: alpha 0 is the first layer alone and alpha 1 the second alone, whatever the mask says (up to
+        // 1.0.11xx the port had it the other way round); between them the mask pushes the mix.
         {
+            foreach (float m in new[] { 0f, 0.3f, 1f })
+                Expect(MapBlendEdges.SecondLayer(m, 0, 1) == 0 && MapBlendEdges.SecondLayer(m, 1, 1) == 1, $"mask {m}: alpha 0 shows the first layer, alpha 1 the second");
+            Expect(MapBlendEdges.SecondLayer(0.9f, 0.5f, 1) > 0.95f && MapBlendEdges.SecondLayer(0.1f, 0.5f, 1) < 0.05f, "at alpha 0.5 the mask decides");
+
             // A mask whose left half is dark and right half light, read on the vertex's last UV set.
             var grey = new float[16 * 16];
             for (int i = 0; i < grey.Length; i++)
@@ -134,19 +139,6 @@ public static partial class MapPortChecks
             var mask = new MapMasks.Mask(grey, 16, 16);
             Expect(MathF.Abs(mask.Coverage - 0.5f) < 1e-3f && mask.Levels == 2, $"the mask keeps its coverage and levels ({mask.Coverage}, {mask.Levels})");
             Expect(mask.Sample(new Vector2(0.25f, 0.5f), 0) < 0.2f && mask.Sample(new Vector2(0.75f, 0.5f), 1) >= 0.5f && mask.Sample(new Vector2(0.25f, 0.5f), 1) < 0.5f, "the mask is read at a UV, at any level");
-            FLVER2 Floor(float alpha)
-            {
-                var f = OverlayFlver();
-                f.Meshes.RemoveAll(m => m.MaterialIndex != 1);
-                f.Materials[1].Textures.Add(new FLVER2.Texture(MapOverlays.MaskParam, @"N:\x\m40_00_mask_m.tif", Vector2.One, 0, 0, 0, 0, 0));
-                foreach (var v in f.Meshes[0].Vertices)
-                {
-                    v.Colors[0] = new FLVER.VertexColor(alpha, 1f, 0f, 1f);
-                    // The mask's own UV set: x from 0.1 (dark) to 0.9 (light) across the quad.
-                    v.UVs.Add(new Vector3(0.1f + v.Position.X / 10 * 0.8f, 0.5f, 0));
-                }
-                return f;
-            }
             float Area(FLVER2.Mesh m)
             {
                 var t = m.FaceSets[0].Triangulate(true);
@@ -155,12 +147,14 @@ public static partial class MapPortChecks
                     a += Vector3.Cross(m.Vertices[t[i + 1]].Position - m.Vertices[t[i]].Position, m.Vertices[t[i + 2]].Position - m.Vertices[t[i]].Position).Length() / 2;
                 return a;
             }
-            var floor = Floor(0);
+            bool IsSecond(FLVER2 f, FLVER2.Mesh m) => f.Materials[m.MaterialIndex].Name.EndsWith(MapOverlays.SecondLayerSuffix);
+            // Without a layered template: cut where DS3's weight passes one half.
+            var floor = MaskedFloor(0.5f);
             var floorStats = new MapOverlays.Stats();
             MapOverlays.Apply(floor, floorStats, _ => mask);
-            Expect(floor.Meshes.Count == 2 && floorStats.NoMaskMeshes == 0, $"a floor at alpha 0 is split by its mask ({floor.Meshes.Count} meshes, {floorStats.Summary})");
-            var first = floor.Meshes.Single(m => !floor.Materials[m.MaterialIndex].Name.EndsWith(MapOverlays.SecondLayerSuffix));
-            var second = floor.Meshes.Single(m => floor.Materials[m.MaterialIndex].Name.EndsWith(MapOverlays.SecondLayerSuffix));
+            Expect(floor.Meshes.Count == 2 && floorStats.CutMeshes == 1 && floorStats.NoMaskMeshes == 0, $"a floor at alpha 0.5 is cut by its mask ({floor.Meshes.Count} meshes, {floorStats.Summary})");
+            var first = floor.Meshes.Single(m => !IsSecond(floor, m));
+            var second = floor.Meshes.Single(m => IsSecond(floor, m));
             Expect(MathF.Abs(Area(first) - 50) < 1 && MathF.Abs(Area(second) - 50) < 1, $"each layer takes the half its mask shows ({Area(first)}, {Area(second)} of 100)");
             Expect(first.Vertices.All(v => v.Position.X <= 5.01f) && second.Vertices.All(v => v.Position.X >= 4.99f), "the first layer lies where the mask is dark");
             // The quad's 10 m sides were halved until the cut could follow the mask, with no gap between neighbours.
@@ -168,7 +162,7 @@ public static partial class MapPortChecks
                     Vector3.Distance(first.Vertices[t[0]].Position, first.Vertices[t[1]].Position) <= 1f),
                 $"long sides are halved before the cut ({floorStats.RefinedTriangles} triangles added)");
             {
-                var refined = Floor(0).Meshes[0];
+                var refined = MaskedFloor(0).Meshes[0];
                 MapOverlays.Refine(refined, 3f);
                 var sides = new Dictionary<(Vector3, Vector3), int>();
                 var ix = refined.FaceSets[0].Indices;
@@ -182,36 +176,22 @@ public static partial class MapPortChecks
                 Expect(ix.Count / 3 > 2 && sides.All(k => k.Value == 1 && (Rim(k.Key) || sides.ContainsKey((k.Key.Item2, k.Key.Item1)))),
                     $"a refined mesh has a triangle on each side of every inner side ({ix.Count / 3} triangles)");
             }
-            // Vertex alpha 1 holds the mask back: the first layer everywhere.
-            var solid = Floor(1);
-            MapOverlays.Apply(solid, new MapOverlays.Stats(), _ => mask);
-            Expect(solid.Meshes.Count == 1 && solid.Meshes[0].MaterialIndex == 1, "at vertex alpha 1 the first layer shows whatever the mask says");
-            // No mask found: the vertex alpha alone, as before (alpha 0 = the second layer).
-            var bare = Floor(0);
-            var bareStats = new MapOverlays.Stats();
-            MapOverlays.Apply(bare, bareStats, _ => null);
-            Expect(bare.Meshes.Count == 1 && bare.Materials[bare.Meshes[0].MaterialIndex].Name.EndsWith(MapOverlays.SecondLayerSuffix) && bareStats.NoMaskMeshes == 1,
-                $"without its mask a mesh is split by vertex alpha ({bareStats.Summary})");
-            // Far terrain (High Wall's m901000 sheets): long triangles over a mask tiled many times, vertex alpha
-            // 0.4. DS3 mixes linearly, so the second layer shows on about mean(mask) x (1 - alpha) of the surface;
-            // up to 1.0.9xx the cut at one half left it all on the first layer (flat grey rock).
-            var noise = new float[64 * 64];
-            var rng = new Random(7);
-            for (int i = 0; i < noise.Length; i++)
-                noise[i] = MathF.Pow((float)rng.NextDouble(), 2f);
-            var noisy = new MapMasks.Mask(noise, 64, 64);
-            float mean = noise.Average();
-            var far = Floor(0.4f);
-            foreach (var v in far.Meshes[0].Vertices)
-                v.UVs[^1] = new Vector3(v.Position.X * 4.03f, v.Position.Z * 3.97f, 0);
-            var farStats = new MapOverlays.Stats();
-            MapOverlays.Apply(far, farStats, _ => noisy);
-            var farSecond = far.Meshes.SingleOrDefault(m => far.Materials[m.MaterialIndex].Name.EndsWith(MapOverlays.SecondLayerSuffix));
-            float farShare = farSecond is null ? 0 : Area(farSecond) / 100;
-            Expect(MathF.Abs(farShare - mean * 0.6f) < 0.05f && far.Meshes.Count == 2,
-                $"far terrain shows its second layer on DS3's share ({farShare:F3} against {mean * 0.6f:F3}; {farStats.Summary})");
-            Expect(Math.Abs(MapOverlays.AboveShare(0, 1, 1, 0.5f) - 0.75) < 1e-6 && Math.Abs(MapOverlays.AboveShare(0, 0, 1, 0.5f) - 0.25) < 1e-6,
-                "the share of a triangle above a level is exact");
+            // One layer in sight: drawn with it, whole, whatever the mask (the Road of Sacrifices' floor is its brick, with
+            // no moss; m45's far slopes at alpha 1 are their second layer), with and without a layered template.
+            foreach (var plan in new[] { null, new MapLayeredMaterials.Plan(["blend2"]) })
+            {
+                var brick = MaskedFloor(0);
+                var brickStats = new MapOverlays.Stats();
+                MapOverlays.Apply(brick, brickStats, _ => mask, plan);
+                Expect(brick.Meshes.Count == 1 && !IsSecond(brick, brick.Meshes[0]) && brickStats is { FirstLayerMeshes: 1, MixedMeshes: 0, CutMeshes: 0, RefinedTriangles: 0 },
+                    $"at alpha 0 the first layer shows, whole ({brickStats.Summary})");
+                var ashes = MaskedFloor(1);
+                var ashStats = new MapOverlays.Stats();
+                MapOverlays.Apply(ashes, ashStats, _ => mask, plan);
+                Expect(ashes.Meshes.Count == 1 && IsSecond(ashes, ashes.Meshes[0]) && ashStats is { SecondLayerMeshes: 1, MixedMeshes: 0, CutMeshes: 0 }
+                       && MathF.Abs(ashes.Meshes[0].Vertices[1].UVs[0].X - 2.25f) < 1e-3f,
+                    $"at alpha 1 the second layer shows, whole, on its own UV ({ashStats.Summary})");
+            }
         }
 
         // The second layer of the two-layer mesh brings its own textures, tiling and UVs.
@@ -219,7 +199,7 @@ public static partial class MapPortChecks
         Expect(albedo.SequenceEqual(["m40_00_brick_001_a", "m40_00_brick_001_a", "m40_00_brick_001_a", "m40_00_ash_332_a"]), $"albedos {string.Join(", ", albedo)}");
         var ash = plain.Materials.Single(x => x.Albedo == "m40_00_ash_332_a");
         Expect(ash.Normal == "m40_00_ash_332_n" && ash.Scale == new Vector2(0.5f), $"the second layer brings its normal map and tiling ({ash.Normal}, {ash.Scale})");
-        Expect(drawn.Meshes[3].Vertices.Any(v => MathF.Abs(v.UVs[0].X - 0.25f) < 0.01f), "the second layer is drawn with DS3's second UV");
+        Expect(drawn.Meshes[3].Vertices.Any(v => MathF.Abs(v.UVs[0].X - 2.25f) < 0.01f), "the second layer is drawn with DS3's second UV");
         Expect(Tris(drawn.Meshes[5]) == 2, "grass keeps every triangle");
         Expect(MapValidate.CheckFlverDraw(drawn, plain.TemplateLayouts()).ToList() is { Count: 0 }, "the validator accepts the converted model");
 
@@ -240,6 +220,171 @@ public static partial class MapPortChecks
             $"plain tints {string.Join(", ", ptints)}");
         Expect(ModelPort.CheckerDxt1(0xF800).Length == 128 + 16 * 16 * 8, "checker texture size");
         Expect(MapModelPort.Tints.All(x => x.Name.StartsWith("DKS_tint_")) && ModelPort.SolidDxt1(0xF800).Length == ModelPort.FlatNormalDds().Length, "tint textures");
+    }
+
+    /// <summary>One two-layer quad of 10 m at one vertex alpha, its mask on a UV set of its own: x from 0.1 to 0.9 across it.</summary>
+    private static FLVER2 MaskedFloor(float alpha)
+    {
+        var f = OverlayFlver();
+        f.Meshes.RemoveAll(m => m.MaterialIndex != 1);
+        f.Materials[1].Textures.Add(new FLVER2.Texture(MapOverlays.MaskParam, @"N:\x\m40_00_mask_m.tif", Vector2.One, 0, 0, 0, 0, 0));
+        foreach (var v in f.Meshes[0].Vertices)
+        {
+            v.Colors[0] = new FLVER.VertexColor(alpha, 1f, 0f, 1f);
+            v.UVs.Add(new Vector3(0.1f + v.Position.X / 10 * 0.8f, 0.5f, 0));
+        }
+        return f;
+    }
+
+    /// <summary>
+    /// The layered materials end to end: Elden Ring's formula with what the port writes gives DS3's mix, each layer's
+    /// textures and tilings are in the slots the shaders read them from, and meshes stay whole.
+    /// </summary>
+    private static void LayeredMaterials()
+    {
+        // The three and four layer shaders' step against DS3's, over weights and edges, at the numbers DS3's pieces hold.
+        foreach (var (k, s) in new[] { (1f, 3.15f), (1f, 1.5f), (0.85f, 10f), (0.68f, 0.94f), (0f, 0f) })
+        {
+            var fit = MapBlendEdges.TerrainFit(k, s);
+            float worst = 0, sum = 0;
+            for (int e = 0; e < 256; e += 15)
+                for (int w = 0; w <= 32; w++)
+                {
+                    float d = MathF.Abs(MapBlendEdges.SlopeLayer(fit.Weight(w / 32f), fit.Table[e] / 255f, fit.Slope) - MapBlendEdges.TerrainLayer(w / 32f, e / 255f, k, s));
+                    worst = MathF.Max(worst, d);
+                    sum += d;
+                }
+            Expect(sum / (18 * 33) < 0.03f && worst < 0.2f, $"k {k}, s {s}: Elden Ring's step is DS3's (mean difference {sum / (18 * 33):F3}, worst {worst:F2})");
+            Expect(fit.Table.All(g => MapBlendEdges.SlopeLayer(fit.Weight(0), g / 255f, fit.Slope) < 0.02f && MapBlendEdges.SlopeLayer(fit.Weight(1), g / 255f, fit.Slope) > 0.98f),
+                $"k {k}, s {s}: weight 0 hides a layer, weight 1 shows it, at every edge value");
+        }
+        // The two-layer shader against DS3's masked mix.
+        foreach (float c in new[] { 0.5f, 1f, 2f, 5f })
+        {
+            var fit = MapBlendEdges.MaskFit(c);
+            double sum = 0;
+            for (int m = 0; m < 256; m += 5)
+                for (int a = 0; a <= 32; a++)
+                    sum += Math.Pow(MapBlendEdges.TerrainLayer(a / 32f, fit.Table[m] / 255f, fit.K, fit.Sharpness) - MapBlendEdges.SecondLayer(m / 255f, a / 32f, c), 2);
+            // At 5 (the Painted World's far slopes) DS3's step runs from soft to hard over the mask; one sharpness is a compromise.
+            Expect(Math.Sqrt(sum / (52 * 33)) < (c > 2 ? 0.14 : 0.11), $"contrast {c}: the two-layer mix is DS3's (rms {Math.Sqrt(sum / (52 * 33)):F3})");
+        }
+
+        // Ground, wall and two-layer wall of m40.
+        var (port, hostBnd) = VisualPort(layered: true);
+        Expect(port.TemplateSummary.Contains("blend2=m10_00_046") && port.TemplateSummary.Contains("blend3=m10_00_859") && port.TemplateSummary.Contains("blend4=m11_00_395"),
+            $"the layered templates are found ({port.TemplateSummary})");
+        var ds3 = BlendFlver();
+        ds3.GXLists.Clear();
+        ds3.GXLists.Add([new FLVER2.GXItem("GXMD", 171, Gxmd((27, 0.85f), (28, 2f), (53, 1.5f)))]);
+        // The first quad also shows its third layer, the second not; the wall fades by vertex alpha.
+        ds3.Meshes[1].Vertices[2].UVs[2] = Vector3.Zero;
+        ds3.Meshes[0].Vertices[0].UVs[2] = new Vector3(0, 0.3f, 0);
+        ds3.Meshes[3].Vertices[0].Colors[0] = new FLVER.VertexColor(0.25f, 1f, 1f, 1f);
+        var flver = ConvertOne(port, hostBnd, FLVER2.Read(ds3.Write()));
+        Expect(flver.Meshes.Count == 4 && flver.Meshes.All(m => m.Vertices.Count == 4 && m.FaceSets[0].Triangulate(true).Count == 6), $"every mesh stays whole ({flver.Meshes.Count})");
+        var used = flver.Meshes.Select(m => port.Materials.Single(x => x.Name == flver.Materials[m.MaterialIndex].Name)).ToList();
+        Expect(used.Select(m => m.Template.Kind).SequenceEqual(["blend4", "blend3", "blend3", "blend2"]),
+            $"each mesh takes the shader with as many layers as it shows ({string.Join(", ", used.Select(m => m.Template.Kind))})");
+        Expect(used[1].Layers!.Layers.Select(l => l.Albedo).SequenceEqual(["m40_00_ground_001_a", "m40_00_ground_002_a", "m40_00_ground_004_a"]) && flver.Meshes[1].Vertices[0].UVs[1].Y > 0.2f,
+            "a layer no vertex shows is left out, and the next one takes its place");
+        Expect(port.Blends is { Meshes: 0, Cut: 0 } && port.Blends.Mixed is [_, _, 1, 2, 1], $"counted: {port.Blends.Summary}");
+        Expect(MapValidate.CheckFlverDraw(flver, port.TemplateLayouts()).ToList() is { Count: 0 }, "the validator accepts the converted model");
+
+        // Two layers: DS3's own numbers, in the places Elden Ring reads them from.
+        var wall = flver.Meshes[3];
+        var gx = flver.GXLists[flver.Materials[wall.MaterialIndex].GXIndex];
+        Expect(gx.Select(x => x.ID).SequenceEqual(["GXMD", "GX00"]) && gx[0].Data.Length == 96 && MapLayeredMaterials.TerrainNumbers(flver, flver.Materials[wall.MaterialIndex]) == (0.85f, 2f, 1.5f),
+            "the two-layer material's GX list holds DS3's edge strength, sharpness and edge scale");
+        Expect(wall.Vertices.Select(v => MathF.Round(v.UVs[1].X, 1)).SequenceEqual([0.9f, 0.6f, 0.3f, 0f]) && wall.Vertices.All(v => v.UVs[1].Y == 0 && v.UVs[2].X == 0),
+            $"the weights are UV 1's first byte ({string.Join(", ", wall.Vertices.Select(v => v.UVs[1].X))})");
+        Expect(MathF.Abs(wall.Vertices[0].Colors[0].A - 0.25f) < 0.01f && wall.Vertices[1].Colors[0].A == 1 && wall.Vertices.All(v => v.Colors[1] is { R: 1, G: 0, B: 0, A: 1 }),
+            "DS3's vertex alpha scales the sharpness (colour 0), colour 1 as vanilla");
+        var layoutText = LayoutText(flver.BufferLayouts[flver.Meshes[0].VertexBuffers[0].LayoutIndex]);
+        Expect(layoutText == "Position0:Float3 Normal0:UByte4 Tangent0:UByte4 VertexColor1:UByte4Norm UV0:Short2 UV1:UByte4Norm", $"four layers in the vanilla [Mb3]/[Mb4] vertex layout ({layoutText})");
+
+        // Four layers: each texture where the shader reads that layer, and the weights in DS3's order.
+        var matbins = port.MatbinFiles(0).ToDictionary(f => Path.GetFileNameWithoutExtension(ItemText.Leaf(f.Name)), f => MATBIN.Read(f.Bytes));
+        var four = matbins[used[0].Name];
+        string At(MATBIN m, int texture) => m.Samplers.Single(x => x.Type.Contains($"_Texture2D_{texture}_")) is var x ? $"{x.Path} {x.Unk14.X:0.##}" : "";
+        Expect(At(four, 8) == "m40_00_ground_001_a 3" && At(four, 4) == "m40_00_ground_002_a 1" && At(four, 0) == "m40_00_ground_003_a 0.5" && At(four, 7) == "m40_00_ground_004_a 1"
+               && At(four, 2) == "m40_00_ground_001_n 3" && At(four, 1) == "m40_00_ground_002_n 1" && At(four, 6) == "m40_00_ground_003_n 0.5" && At(four, 5) == "m40_00_ground_004_n 1",
+            $"each layer's albedo and normal in its slot, with its tiling ({string.Join(", ", four.Samplers.Select(x => x.Type + "=" + x.Path))})");
+        var spec = used[0].Layers!;
+        Expect(spec.Edge is { } edgeName && MapBlendEdges.Recipes[edgeName].Source == "m40_00_mask_image_000" && port.Textures.Contains(edgeName) && At(four, 3) == edgeName + " 1.5",
+            "the edge is baked from DS3's edge texture, at its scale");
+        Expect(four.Params.Where(p => p.Name.Contains("_float_")).All(p => (float)p.Value == spec.K) && four.Params.Where(p => p.Name.EndsWith("UVParam")).All(p => p.Value is float[] and [1, 1]),
+            "the slopes are the fitted one, no tiling of the vanilla material is left");
+        var ground = flver.Meshes[0];
+        var terrain = MapBlendEdges.TerrainFit(0.85f, 2f);
+        Expect(MathF.Abs(ground.Vertices[1].UVs[1].X - terrain.Weight(0.2f)) < 0.01f && MathF.Abs(ground.Vertices[0].UVs[1].Y - terrain.Weight(0.3f)) < 0.01f
+               && MathF.Abs(ground.Vertices[2].UVs[2].X - terrain.Weight(0.9f)) < 0.01f,
+            "layers 2, 3 and 4 have their weights in UV 1's bytes 1, 2 and 3");
+        foreach (var m in used)
+            Expect(m.Layers!.Layers.All(l => port.Textures.Contains(l.Albedo) && port.Textures.Contains(l.Normal!) && MapTextures.IsNormal(l.Normal!)), "every layer's textures go with the map");
+
+        // Two-layer material (ColDifSpcBumpMulMask): the alpha is the weight, the mask becomes the edge texture.
+        var (two, twoBnd) = VisualPort(layered: true);
+        var both = ConvertOne(two, twoBnd, OverlayFlver());
+        var mixed = both.Meshes.Select(m => (Mesh: m, Material: two.Materials.Single(x => x.Name == both.Materials[m.MaterialIndex].Name))).Single(x => x.Material.Template.Kind == "blend2");
+        Expect(both.Meshes.Count == 5 && two.Overlays is { MixedMeshes: 1, CutMeshes: 0, AlignedSecond: 1, NoMaskMeshes: 1 }, $"the two-layer wall stays whole ({two.Overlays.Summary})");
+        Expect(mixed.Mesh.Vertices.Select(v => v.UVs[1].X).SequenceEqual([0f, 0f, 1f, 1f]), "its weight is DS3's vertex alpha");
+        var mix = mixed.Material.Layers!;
+        Expect(mix.Layers[0].Albedo == "m40_00_brick_001_a" && mix.Layers[1] is { Albedo: "m40_00_ash_332_a", Normal: "m40_00_ash_332_n" } ash2
+               && Vector2.Distance(ash2.AlbedoTiling, new Vector2(1f)) < 0.01f,
+            $"brick under ash, the ash at its own tiling (0.5) on DS3's second UV (twice the first) ({mix.Layers[1]})");
+
+        // The mask on a UV of its own that covers the wall once: read at the vertices; one that repeats: the edge texture.
+        var dark = new MapMasks.Mask(Enumerable.Range(0, 256).Select(i => i % 16 < 8 ? 0f : 1f).ToArray(), 16, 16);
+        var plan = new MapLayeredMaterials.Plan(["blend2"]);
+        var once = MaskedFloor(0.5f);
+        var stats = new MapOverlays.Stats();
+        MapOverlays.Apply(once, stats, _ => dark, plan);
+        Expect(stats is { MixedMeshes: 1, VertexMask: 1 } && once.Meshes.Count == 1 && plan.Materials.Values.Single() is { Edge: null, K: 0 }
+               && plan.Meshes.Values.Single().Layers.Zip(once.Meshes[0].Vertices).All(x => x.Second.Position.X is > 4 and < 6 || (x.Second.Position.X > 5) == x.First.X > 0.5f),
+            $"a mask laid once over the wall is read at the vertices ({stats.Summary})");
+        var often = MaskedFloor(0.5f);
+        foreach (var v in often.Meshes[0].Vertices)
+            v.UVs[^1] = new Vector3(v.UVs[0].X * 4, v.UVs[0].Y * 3, 0);
+        plan = new MapLayeredMaterials.Plan(["blend2"]);
+        MapOverlays.Apply(often, stats = new MapOverlays.Stats(), _ => dark, plan);
+        var repeated = plan.Materials.Values.Single();
+        Expect(stats is { MixedMeshes: 1, VertexMask: 0, AlignedMask: 1, RefinedTriangles: 0 } && Vector2.Distance(repeated.EdgeTiling, new Vector2(4, 3)) < 0.01f
+               && MapBlendEdges.Recipes[repeated.Edge!].Source == "m40_00_mask_m",
+            $"a mask in step with the first layer is the edge texture, at its tiling ({stats.Summary}; {repeated.EdgeTiling})");
+
+        // What the layered shaders can't draw is still cut; a missing template too.
+        var cut = OverlayFlver();
+        cut.Materials[1].MTD = @"N:\FDP\data\Material\mtd\map\M[ARSN]_l_m_e.mtd";
+        MapOverlays.Apply(cut, stats = new MapOverlays.Stats(), null, new MapLayeredMaterials.Plan(["blend2"]));
+        Expect(stats is { CutMeshes: 1, MixedMeshes: 0 }, $"an alpha-tested two-layer material is cut ({stats.Summary})");
+
+        // The baked edge: the source's red through the table, one channel, or flat without a source.
+        var ramp = new byte[64 * 4];
+        for (int i = 0; i < 64; i++)
+            ramp[i * 4] = ramp[i * 4 + 1] = ramp[i * 4 + 2] = (byte)(i % 8 < 4 ? 0 : 255);
+        for (int i = 0; i < 64; i++)
+            ramp[i * 4 + 3] = 255;
+        var table = Enumerable.Range(0, 256).Select(i => (byte)(200 - i / 2)).ToArray();
+        var source = new TPF.Texture("m40_00_mask_m", 0, 0, WeaponTextures.Encode(ramp, 8, 8, BCnEncoder.Shared.CompressionFormat.Bc1, 71), TPF.TPFPlatform.PC);
+        var baked = MapBlendEdges.Build("DKSe_x", new MapBlendEdges.Recipe("m40_00_mask_m", table), source, out bool flat);
+        var (px, pw, _) = MapSkyFades.Decode(baked.Bytes);
+        Expect(!flat && baked.Format == 103 && pw == 8 && Math.Abs(px![0].r - 200) <= 2 && Math.Abs(px[7].r - 73) <= 2, $"the edge is baked through its table ({px?[0].r}, {px?[7].r})");
+        var none = MapBlendEdges.Build("DKSe_y", new MapBlendEdges.Recipe(null, table), null, out flat);
+        Expect(flat && Math.Abs(MapSkyFades.Decode(none.Bytes).Pixels![0].r - table[128]) <= 1, "no source: one flat value");
+    }
+
+    /// <summary>A GXMD of one-number values, as DS3's terrain blends hold it.</summary>
+    private static byte[] Gxmd(params (int Id, float Value)[] values)
+    {
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        w.Write(values.Length);
+        foreach (var (id, value) in values)
+        {
+            w.Write(id); w.Write(1); w.Write(value);
+        }
+        return ms.ToArray();
     }
 
     /// <summary>
@@ -683,7 +828,7 @@ public static partial class MapPortChecks
         Expect(port.Textures.All(t => !t.Contains("water")), "the DS3 water texture isn't asked for");
     }
 
-    private static (MapModelPort Port, BND4 HostBnd) VisualPort(bool plain = false, bool water = false, bool legacy = false, bool lightmap = false)
+    private static (MapModelPort Port, BND4 HostBnd) VisualPort(bool plain = false, bool water = false, bool legacy = false, bool lightmap = false, bool layered = false)
     {
         var matbins = new Dictionary<string, BinderFile>();
         var flvers = new List<FLVER2>();
@@ -722,6 +867,29 @@ public static partial class MapPortChecks
                 v.UVs.Add(Vector3.Zero);
             }
             flvers[^1] = FLVER2.Read(mb2.Write());
+        }
+        if (layered)
+        {
+            // The vanilla layered materials with their real sampler and parameter names (allmaterial, 2026-12-24); found by
+            // name, so no model of theirs is needed.
+            void AddLayered(string name, string shader, string prefix, int slopes, params string[] textures)
+            {
+                var bin = new MATBIN { ShaderPath = $@"N:\GR\data\Material\sat\OutputData\SPX\{shader}.spx", SourcePath = $@"N:\GR\data\Material\mtd\Map_{name[..6]}\matxml\{name}.matxml" };
+                foreach (var t in textures)
+                    bin.Samplers.Add(new MATBIN.Sampler { Type = $"{prefix}_snp_Texture2D_{t}", Path = @"N:\GR\x.tif", Unk14 = new Vector2(3) });
+                bin.Params.Add(new MATBIN.Param { Name = MapModelPort.NoShadowParam, Type = MATBIN.ParamType.Bool, Value = false });
+                foreach (int f in new[] { 6, 4, 2 }.Take(slopes))
+                    bin.Params.Add(new MATBIN.Param { Name = $"{prefix.Replace("V_Mb", "V__Mb")}_snp_0_float_{f}", Type = MATBIN.ParamType.Float, Value = 2f });
+                for (int g = 1; g <= slopes + 1; g++)
+                    bin.Params.Add(new MATBIN.Param { Name = $"group_{g}_CommonUV-UVParam", Type = MATBIN.ParamType.Float2, Value = new[] { 2f, 3f } });
+                matbins[name] = new(Binder.FileFlags.Flag1, matbins.Count, $@"N:\GR\data\INTERROOT_win64\material\matbin\Map_{name[..6]}\matxml\{name}.matbin", MATBIN.Read(bin.Write()).Write());
+            }
+            AddLayered("m10_00_046", "M[AMSN_V][Mb2]", "M_AMSN_V_Mb2_", 0, "1_GSBlendMap_AlbedoMap_0", "2_GSBlendMap_AlbedoMap_1", "13_GSBlendMap_NormalMap_0",
+                "14_GSBlendMap_NormalMap_1", "0_GSBlendMap__BlendEdge");
+            string[] three = ["8_GSBlendMap_AlbedoMap_1", "4_GSBlendMap_AlbedoMap_2", "0_GSBlendMap_AlbedoMap_3", "2_GSBlendMap_NormalMap_1", "1_GSBlendMap_NormalMap_2",
+                "6_GSBlendMap_NormalMap_3", "3_GSBlendMap_Mask1Map_4"];
+            AddLayered("m10_00_859", "M[AMSN_V][Mb3]", "M_AMSN_V_Mb3_", 2, three);
+            AddLayered("m11_00_395", "M[AMSN_V][Mb4]", "M_AMSN_V_Mb4_", 3, [.. three, "7_GSBlendMap_AlbedoMap_3", "5_GSBlendMap_NormalMap_3"]);
         }
         if (water)
             Add("m22_00_110", "M[MuddyWater]", "M_MuddyWater__snp_Texture2D_0_NormalMap_0", "M_MuddyWater__snp_Texture2D_2_NormalMap_0");
