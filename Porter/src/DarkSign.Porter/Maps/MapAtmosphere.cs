@@ -282,13 +282,27 @@ public static class MapAtmosphere
         catch (Exception e) when (e is not OutOfMemoryException) { return null; }
     }
 
-    /// <summary>The exposure every slot draws at, held fixed (<see cref="FixDs3Exposure"/>): m45_00's own 3.9 up to
-    /// 2026-12-23, now 1.4 with DS3's flatter tone curve (<see cref="Ds3ToneCurve"/>), which lifts the midtones.</summary>
-    public const float FixedExposure = 1.4f;
+    /// <summary>
+    /// The port's exposure in stops, held fixed (<see cref="FixDs3Exposure"/>): the one place it is set. It is the High Wall's;
+    /// every other slot's differs by its curve's gain only (<see cref="ExposureOf"/>, 0.05 stops at most), because DS3's own exposure per
+    /// map is in the lights already (<see cref="MapLightScale"/>). Everything that has to be as bright as in DS3 follows it by itself:
+    /// skies, glows and effects (<see cref="MapUnlitLight.Scale"/>) and the fog (<see cref="Ds3Fog.Light"/>).
+    /// <para>
+    /// 4.44 is what DS3's numbers give: the light DS3 shows at exposure 2.3 on the High Wall, over what the port has of
+    /// it (0.5 / 1.23 of the sun, spread over pi: 0.1295), times the gain of 1.22 that DS3's curve takes in Elden Ring
+    /// (<see cref="ToneCurves.FitOf"/>). Up to 2026-12-23 it was m45_00's own 3.9, then 1.4 with a flat Reinhard curve.
+    /// </para>
+    /// </summary>
+    public const float FixedExposure = 4.44f;
 
-    /// <summary>The contrast of the tone curve every slot draws with (GS Presents ToneMap-ReinhardContrast; Elden Ring's
-    /// own maps use 1.4 to 1.65, the light reference 1.32). See <see cref="Ds3ToneCurve"/>.</summary>
-    public const float ToneContrast = 0.75f;
+    /// <summary>The exposure of the slot of a DS3 map, in stops: <see cref="FixedExposure"/> and the difference its film contrast
+    /// makes to the curve's gain.</summary>
+    public static float ExposureOf(GPARAM? ds3) =>
+        FixedExposure + (float)Math.Log2(ToneCurves.FitOf(FilmicContrastOf(ds3)).Gain / ToneCurves.ReferenceGain);
+
+    /// <summary>A DS3 map's film contrast (0 to 0.30 by map), the High Wall's where the file has none.</summary>
+    public static float FilmicContrastOf(GPARAM? ds3) =>
+        (ds3 is null ? null : Value<float>(Group(ds3, "Tone Map"), "Yebis-FilmicContrast")) ?? ToneCurves.ReferenceContrast;
 
     /// <summary>The colour controls each slot takes from DS3's draw params (Elden Ring's name, DS3's, the value when DS3
     /// has none): saturation and value. DS3's hue stays out (0 on 12 maps, 1 on 2, its unit unknown in Elden Ring).</summary>
@@ -296,16 +310,16 @@ public static class MapAtmosphere
         [("GS Presents - ColorS", "Yebis-ColorS", 0.85f), ("GS Presents - ColorV", "Yebis-ColorV", 1f)];
 
     /// <summary>
-    /// DS3's picture: a flat tone curve, its own saturation, no colour fringing. Every slot drew with the light
-    /// reference's (Caelid colosseum's) curve: contrast 1.32, saturation 1, value 1.2 and chromatic aberration on. Against
-    /// DS3's own shots of the same places (Work\loop\ds3ref; 19 bonfires on 12 maps, 4 views each, 2026-12-23, scored by
-    /// Work\loop\tools\LookScore.ps1) the port had far more contrast than DS3 everywhere: its darkest tenth of each
-    /// frame (p10) averaged luma 6 against DS3's 16 while the brightest tenth matched (78 and 73), ln(p90/p10) 2.54
-    /// against DS3's 1.55, and midtones 22 against 34. Swapping only the draw params in game: contrast 0.9 at
-    /// exposure 3.9 lifted the shadows to DS3's (17) but the midtones past it (44); contrast 0.75 matches DS3's spread at
-    /// any exposure (1.58 to 1.62), and at exposure 1.4 its p10/p50/p90 (16/37/78) sit on DS3's (16/34/73). The
-    /// average per-place gap in p10/p50/p90 went from 14/21/37 to 10/18/29 and the red and blue casts closed a little
-    /// (saturation 0.85, DS3's own). Places DS3 lights by lamps or lightmaps the port cannot draw stay off either way.
+    /// DS3's picture: its own film curve, its own saturation, no colour fringing. DS3 draws every map with Yebis' film curve at
+    /// a contrast of the map's own (0 at the Undead Settlement, 0.15 on the High Wall, 0.30 in Irithyll and the Painted World).
+    /// Elden Ring still has that kind of curve as ToneMapMode 7, with ToneMap-Contrast, so each slot takes it at the contrast that
+    /// draws DS3's (<see cref="ToneCurves.FitOf"/>); the gain that goes with it is in the exposure (<see cref="ExposureOf"/>).
+    /// <para>
+    /// Before, every slot drew with Elden Ring's Reinhard curve (mode 8): the light reference's contrast of 1.32, far harder than
+    /// DS3, then 0.75 with exposure 1.4, fitted to DS3's shots of 19 bonfires (2026-12-23). That one lifts black to 11 of 255 (DS3
+    /// has 2), misses DS3's curve everywhere but in the middle, and hid lights that were wrong. With DS3's curve a light that is
+    /// right looks right, and one that is wrong shows (reports/tone-curve on claude/blue-shade-ab-reports).
+    /// </para>
     /// Returns a note for the log.
     /// </summary>
     public static string? Ds3ToneCurve(GPARAM gparam, GPARAM ds3)
@@ -315,8 +329,16 @@ public static class MapAtmosphere
         var ds3Tone = Group(ds3, "Tone Map");
         var inv = CultureInfo.InvariantCulture;
         var notes = new List<string>();
-        if (SetAll(tone, "GS Presents - ToneMap-ReinhardContrast", v => v is float ? ToneContrast : v) > 0)
-            notes.Add(string.Create(inv, $"contrast {ToneContrast}"));
+        float ds3Contrast = FilmicContrastOf(ds3);
+        float contrast = (float)ToneCurves.FitOf(ds3Contrast).Contrast;
+        bool mode = SetAll(tone, "GS Presents - ToneMap-ToneMapMode", v => v switch
+            {
+                byte => (byte)ToneCurves.PortMode, sbyte => (sbyte)ToneCurves.PortMode, short => (short)ToneCurves.PortMode,
+                int => ToneCurves.PortMode, uint => (uint)ToneCurves.PortMode, _ => v,
+            }) > 0;
+        bool set = SetAll(tone, "GS Presents - ToneMap-Contrast", v => v is float ? contrast : v) > 0;
+        notes.Add(mode && set ? string.Create(inv, $"film curve (mode {ToneCurves.PortMode}) at contrast {contrast:0.###} for DS3's {ds3Contrast:0.##}")
+            : "NO film curve: the draw params have no " + (mode ? "ToneMap-Contrast" : "ToneMap-ToneMapMode"));
         foreach (var (er, d, fallback) in Ds3ColourControls)
         {
             float value = Value<float>(ds3Tone, d) ?? fallback;
@@ -328,7 +350,7 @@ public static class MapAtmosphere
                 byte => (byte)0, sbyte => (sbyte)0, int => 0, uint => 0u, bool => false, _ => v,
             }) > 0)
             notes.Add("chromatic aberration off");
-        return notes.Count == 0 ? null : "tone curve as DS3's: " + string.Join(", ", notes);
+        return "tone curve as DS3's: " + string.Join(", ", notes);
     }
 
     /// <summary>
@@ -339,9 +361,10 @@ public static class MapAtmosphere
     /// 100 against DS3's 75-81 on 1.0.839, and 82 with auto exposure off at the same 3.9 (light1/L1). On 1.0.857 the same
     /// switch brought the Dreg Heap bonfire room to DS3's level (37 vs 34) and the Painted World start closer (light6f).
     /// The DS3 light scale (<see cref="MapLightScale"/>) already carries DS3's per-map exposure into the lamps, sky and
-    /// sun, so the ER exposure stays one value for every slot. Returns how many values changed.
+    /// sun, so the ER exposure stays one value for every slot but for the curve's gain (<see cref="ExposureOf"/>). Returns how many
+    /// values changed.
     /// </summary>
-    public static int FixDs3Exposure(GPARAM gparam)
+    public static int FixDs3Exposure(GPARAM gparam, GPARAM? ds3)
     {
         if (Group(gparam, "Tone Map") is not { } tone)
             return 0;
@@ -349,7 +372,8 @@ public static class MapAtmosphere
         {
             byte => (byte)0, sbyte => (sbyte)0, int => 0, uint => 0u, bool => false, _ => v,
         });
-        n += SetAll(tone, "GS Presents - ToneMap-Exposure", v => v is float ? FixedExposure : v);
+        float exposure = ExposureOf(ds3);
+        n += SetAll(tone, "GS Presents - ToneMap-Exposure", v => v is float ? exposure : v);
         return n;
     }
 
@@ -429,8 +453,8 @@ public static class MapAtmosphere
         var changes = new List<string>();
         if (lightReference is not null && UseReferenceLight(gparam, lightReference) is var copied && copied > 0)
             changes.Add($"light and exposure from {LightReference} (the High Wall slot's, the map that looks right): {copied} values");
-        if (lightReference is not null && FixDs3Exposure(gparam) is var fixedExposure && fixedExposure > 0)
-            changes.Add(string.Create(inv, $"exposure: fixed at {FixedExposure}, auto exposure off (DS3 never moves its exposure)"));
+        if (lightReference is not null && FixDs3Exposure(gparam, ds3) is var fixedExposure && fixedExposure > 0)
+            changes.Add(string.Create(inv, $"exposure: fixed at {ExposureOf(ds3):0.###} (the High Wall's {FixedExposure} and this curve's gain), auto exposure off (DS3 never moves its exposure)"));
         if (lightReference is not null && Ds3ToneCurve(gparam, ds3) is { } toneNote)
             changes.Add(toneNote);
         if (lightReference is not null && MapVignette.Apply(gparam, ds3) is { } edges)

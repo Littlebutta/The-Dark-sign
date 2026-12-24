@@ -76,8 +76,8 @@ public static class Ds3Fog
 
     /// <summary>
     /// The scene brightness the fog is matched at: DS3's median, 34 of 255 on average over its shots of 19 bonfires on 12
-    /// maps (2026-12-23). DS3's fog follows the scene behind it (contrast) and the games' tone curves differ, so one light
-    /// can only be exact for one scene brightness.
+    /// maps (2026-12-23). DS3's fog follows the scene behind it (contrast), so one light can only be exact for one scene
+    /// brightness.
     /// </summary>
     public const float SceneScreen = 34 / 255f;
 
@@ -150,25 +150,14 @@ public static class Ds3Fog
     public static float EndFor(float hidden, float density, float start) => start - MathF.Log(1 - hidden) / density;
 
     /// <summary>
-    /// The fog's light as Elden Ring's SkyColor (a colour and a strength): what makes a view of DS3's median
-    /// brightness (<see cref="SceneScreen"/>), under all the fog DS3 lays over it, show as it does in DS3. DS3's side is
-    /// its own formula, exposure and film curve; the port's side is the port's curve. While the two curves differ the
-    /// result isn't a plain factor: the port's curve lifts dark light (reports/tone-curve), so a dark fog needs less light
-    /// than its colour says. With DS3's curve in the port it becomes the colour times its contrast share, exact for every
-    /// view; until then a dark view under little of a bright fog comes out too light (16 of 255 under a quarter of the High
-    /// Wall's fog: 56 to DS3's 47).
+    /// The fog's light as Elden Ring's SkyColor (a colour and a strength): DS3's, by the rule of everything else that has its own
+    /// light (<see cref="MapUnlitLight.Scale"/>). Both games mix it in before their exposure, and the port draws with DS3's tone curve,
+    /// so it is exact for every view and every share of fog, but for the contrast: DS3's fog follows the view behind it, Elden Ring's
+    /// can't, so it is taken for a view of DS3's median brightness (<see cref="SceneScreen"/>).
     /// </summary>
     public static Vector4 Light(Row row, float exposure, float filmicContrast)
     {
-        double hidden = Math.Clamp(MaxOf(row.Colour.W, row.Alpha), 0.01, MaxHidden), median = MedianLight(exposure, filmicContrast), scene = median * exposure;
-        double Port(double ds3Light) => ToneCurves.PortLight(ToneCurves.Ds3(ds3Light, filmicContrast));
-        float Channel(float colour)
-        {
-            double mixed = Port((1 - hidden) * scene + hidden * exposure * Math.Max(0, colour));
-            return (float)(Math.Max(0, (mixed - (1 - hidden) * Port(scene)) / hidden) / PortExposure(MapAtmosphere.FixedExposure));
-        }
-        var ds3 = Target(row.Colour, row.Contrast, (float)median);
-        var light = new Vector3(Channel(ds3.X), Channel(ds3.Y), Channel(ds3.Z));
+        var light = Vector3.Max(Vector3.Zero, Target(row.Colour, row.Contrast, (float)MedianLight(exposure, filmicContrast))) * MapUnlitLight.Scale(exposure);
         float strength = Math.Max(light.X, Math.Max(light.Y, light.Z));
         if (strength <= 0)
             return Vector4.Zero;
@@ -213,7 +202,7 @@ public static class Ds3Fog
     /// Wall's where the file has none.</summary>
     public static (float Exposure, float FilmicContrast) ToneOf(GPARAM ds3) => (
         MapLightScale.ExposureOf(ds3) is > 0 and var e ? e : MapLightScale.Ds3ReferenceExposure,
-        MapAtmosphere.Value<float>(MapAtmosphere.Group(ds3, "Tone Map"), "Yebis-FilmicContrast") ?? 0.15f);
+        MapAtmosphere.FilmicContrastOf(ds3));
 
     /// <summary>Writes DS3's fog into Elden Ring draw params in place, or keeps the host's when either side has none.
     /// Returns a note for the log.</summary>
