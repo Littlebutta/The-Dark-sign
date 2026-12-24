@@ -21,6 +21,7 @@ public static partial class MapPortChecks
         yield return ("skies: a two-layer dome's clouds and fog are drawn after it, in a model of their own", SkyLayersApart);
         yield return ("skies: the same for a sky that is an object, switched together with its layers", ObjectSkyLayersApart);
         yield return ("skies: a cloud card's opacity masks keep their own texture coordinates", CloudCardMasks);
+        yield return ("skies: a soft cloud card drifts on a texture that repeats, its fade in its vertices", CloudCardsDrift);
         yield return ("layout: DS3 map pieces, collisions and players become Elden Ring parts that write and read back", Layout);
         yield return ("layout: the run start is the DS3 arrival point (entity x990-x999) with entity 45000990", LayoutStart);
         yield return ("layout: the run start is never beside an enemy (m30's Dancer point), people and dummies don't count", LayoutStartClear);
