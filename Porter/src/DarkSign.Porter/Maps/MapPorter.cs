@@ -1314,6 +1314,7 @@ public static class MapPorter
             report.AppendLine("  " + models.Skies.Summary);
             report.AppendLine("  " + models.SkyFades.Summary);
             report.AppendLine("  " + models.Unlit.Summary(models.UnlitScale));
+            report.AppendLine("  " + models.Drift.Summary);
             report.AppendLine("  " + models.FarFogs.Summary);
             report.AppendLine("  " + models.UnlitBlends.Summary);
             report.AppendLine("  " + models.HalfNormalStats.Summary);

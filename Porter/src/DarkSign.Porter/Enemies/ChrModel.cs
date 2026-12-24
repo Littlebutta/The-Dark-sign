@@ -84,9 +84,10 @@ public static class ChrModel
 
         var materials = new List<ChrMaterial>();
         int secondLayers = 0;
-        var plain = new Dictionary<(string?, string?, string?, bool, string?, System.Numerics.Vector2, int, (int, int), Ds3Glow.Look, ChrFlow.Look?, ChrFur.Look?, ChrGhost.Look?, ChrCrystal.Look?, ChrMail.Look?), string>();
+        var plain = new Dictionary<(string?, string?, string?, bool, string?, System.Numerics.Vector2, int, (int, int), Ds3Glow.Look, ChrFlow.Look?, ChrFur.Look?, ChrGhost.Look?, ChrCrystal.Look?, ChrMail.Look?, ChrVeil.Look?), string>();
         HashSet<int> furry = [], crystals = [];
         var ghosts = new Dictionary<int, ChrGhost.Look>();
+        var veils = new Dictionary<int, ChrVeil.Look>();
         int glowing = 0, glowGx = -1, seeThroughGx = -1, blended = 0, blendedSolid = 0, cutByShader = 0, flowing = 0, mailed = 0;
         for (int i = 0; i < flver.Materials.Count; i++)
         {
@@ -129,12 +130,14 @@ public static class ChrModel
             ChrBlend.Ds3Draw? draw = ds3Mtds is not null && ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var d) ? d : null;
             // DS3's ghosts, on Elden Ring's ghost material (ChrGhost): neither their glow map nor their colour matters.
             var ghost = !plainMaterials ? null : ChrGhost.Of(m, ds3GxLists, draw, DrawsSecondLayer(flver, i), rename, name => textureArea is null || textureArea(name) > 0);
+            // DS3's veils, whose colour changes with the angle they are seen at, on the Elden Ring shaders that mix one in (ChrVeil).
+            var veil = !plainMaterials ? null : ChrVeil.Of(m, ds3GxLists, draw, rename, name => textureArea is null || textureArea(name) > 0);
             // DS3's glow map (the Jailer's lantern, the Soul of Cinder's body and sword), if it is a texture the character
             // has, at DS3's strength. One DS3 draws at 0 (the Abyss Watchers' swords, lit only by their second phase's
             // SpEffect) is no glow at all.
             string? emissive = null;
             Ds3Glow.Look shine = default;
-            if (ghost is null && glow is not null && Ds3Glow.Slot(m) is { } glowSlot && rename(Path.GetFileNameWithoutExtension(ItemText.Leaf(glowSlot.Path))) is var glowMap
+            if (ghost is null && veil is null && glow is not null && Ds3Glow.Slot(m) is { } glowSlot && rename(Path.GetFileNameWithoutExtension(ItemText.Leaf(glowSlot.Path))) is var glowMap
                 && (textureArea is null || textureArea(glowMap) > 0))
             {
                 shine = Ds3Glow.Of(m, ds3GxLists, draw, ember);
@@ -146,7 +149,7 @@ public static class ChrModel
             // A glowing material DS3 draws see-through stays see-through (the Pilgrim Angel's feather fringe,
             // C[ARSN]_em_al_Glow, was drawn solid and glowing in 1.0.894); a plain one goes to the see-through material.
             bool glowBlend = emissive is not null && draw is { Blended: true } && !fur;
-            bool blend = draw is { Blended: true } && !fur && emissive is null && ghost is null;
+            bool blend = draw is { Blended: true } && !fur && emissive is null && ghost is null && veil is null;
             if (blend && (seeThrough is null || !plainMaterials))
             {
                 blendedSolid++;
@@ -157,9 +160,9 @@ public static class ChrModel
             bool hairCut = !IsAlphaTested(m.MTD) && !fur && draw is not { AlphaTested: true }
                 && (ChrBlend.CutsOut(m.MTD) || IsHairTexture(albedo));
             bool alphaTest = IsAlphaTested(m.MTD) || fur || draw is { AlphaTested: true } || hairCut;
-            int blendMode = blend || glowBlend || ghost is not null ? draw!.Value.ErBlendMode : 0;
-            var (alphaRef, alphaSpread) = blend || glowBlend || ghost is not null ? (Math.Max(1, draw!.Value.AlphaRef), 0) : alphaTest ? (draw ?? default).Cut : (0, 0);
-            if (blend || glowBlend || ghost is not null)
+            int blendMode = veil is not null ? 2 : blend || glowBlend || ghost is not null ? draw!.Value.ErBlendMode : 0;
+            var (alphaRef, alphaSpread) = blendMode > 0 ? (Math.Max(1, draw!.Value.AlphaRef), 0) : alphaTest ? (draw ?? default).Cut : (0, 0);
+            if (blendMode > 0)
                 alphaTest = false;
             else if (hairCut || (draw is { AlphaTested: true } && !IsAlphaTested(m.MTD) && !fur))
                 cutByShader++;
@@ -175,12 +178,12 @@ public static class ChrModel
             if (plainMaterials)
             {
                 // Meshes with the same textures share one material file.
-                var key = (albedo, normal, specular, alphaTest, emissive, uvScale, blendMode, (alphaRef, alphaSpread), shine, flow, coat, ghost, crystal, mail);
+                var key = (albedo, normal, specular, alphaTest, emissive, uvScale, blendMode, (alphaRef, alphaSpread), shine, flow, coat, ghost, crystal, mail, veil);
                 if (!plain.TryGetValue(key, out var name))
                 {
                     plain[key] = name = $"C[{newTag}]_ds3_{plain.Count}";
-                    materials.Add(new ChrMaterial(emissive is not null ? glow!.Matbin : blend ? seeThrough!.Matbin : coat is not null ? ChrFur.Matbin : ghost is not null ? ChrGhost.Matbin : crystal is not null ? ChrCrystal.Matbin : mail is not null ? ChrMail.Matbin : ChrMaterial.PlainSource, name, albedo, normal, metallic)
-                        { Plain = true, AlphaTest = alphaTest, Reflectance = specular, TextureFolder = textureFolder, Emissive = emissive, UvScale = uvScale, BlendMode = blendMode, AlphaRef = alphaRef, AlphaSpread = alphaSpread, Glow = shine, Flow = flow, Fur = coat, Ghost = ghost, Crystal = crystal, Mail = mail });
+                    materials.Add(new ChrMaterial(emissive is not null ? glow!.Matbin : blend ? seeThrough!.Matbin : coat is not null ? ChrFur.Matbin : ghost is not null ? ChrGhost.Matbin : crystal is not null ? ChrCrystal.Matbin : mail is not null ? ChrMail.Matbin : veil is not null ? ChrVeil.Matbin(veil) : ChrMaterial.PlainSource, name, albedo, normal, metallic)
+                        { Plain = true, AlphaTest = alphaTest, Reflectance = specular, TextureFolder = textureFolder, Emissive = emissive, UvScale = uvScale, BlendMode = blendMode, AlphaRef = alphaRef, AlphaSpread = alphaSpread, Glow = shine, Flow = flow, Fur = coat, Ghost = ghost, Crystal = crystal, Mail = mail, Veil = veil });
                 }
                 m.MTD = $@"N:\GR\data\Material\mtd\Chr\matxml\{name}.matxml";
                 if (blend)
@@ -237,6 +240,12 @@ public static class ChrModel
                 {
                     m.Textures = ChrMail.Textures();
                     mailed++;
+                    continue;
+                }
+                if (veil is not null)
+                {
+                    m.Textures = ChrVeil.Textures(veil);
+                    veils.Add(i, veil);
                     continue;
                 }
                 m.Textures = new[] { PlainAlbedo, PlainMetallic, PlainNormal }
@@ -301,11 +310,13 @@ public static class ChrModel
         ChrFur.Vertices(flver, flver.Meshes.Where(mesh => furry.Contains(mesh.MaterialIndex)));
         ChrGhost.Vertices(flver, ghosts);
         ChrCrystal.Vertices(flver, flver.Meshes.Where(mesh => crystals.Contains(mesh.MaterialIndex)));
+        ChrVeil.Vertices(flver, veils);
         BuffersJoined = OneVertexBuffer(flver);
         Furry = furry.Count;
         Ghosts = ghosts.Count;
         Crystals = crystals.Count;
         Mailed = mailed;
+        Veiled = veils.Count;
         SecondLayers = secondLayers;
         Glowing = glowing;
         SeeThrough = blended;
@@ -547,7 +558,7 @@ public static class ChrModel
     /// </summary>
     public static List<ChrMaterial> ConvertSurfaces(TPF textures, List<ChrMaterial> materials)
     {
-        static Ds3Surface.Surface? Of(ChrMaterial m) => m is { Plain: true, Albedo: not null, Ghost: null, Mail: null } ? new(m.Albedo, m.Reflectance, m.Normal) : null;
+        static Ds3Surface.Surface? Of(ChrMaterial m) => m is { Plain: true, Albedo: not null, Ghost: null, Mail: null, Veil: null } ? new(m.Albedo, m.Reflectance, m.Normal) : null;
         var before = new Dictionary<string, TPF.Texture>(StringComparer.OrdinalIgnoreCase);
         foreach (var t in textures.Textures)
             before.TryAdd(t.Name, t);
@@ -555,6 +566,7 @@ public static class ChrModel
         return [.. materials.Select(m => Of(m) is { } surface && made.TryGetValue(surface, out var now) ? m with { Albedo = now.Colour, Metallic = now.Metal } : m)
             .Select(m => m.Fur is { } fur ? m with { Fur = ChrFur.Maps(textures, fur, before) } : m)
             .Select(m => m.Ghost is { } ghost ? m with { Ghost = ChrGhost.Maps(textures, ghost, m.Character) } : m)
+            .Select(m => m.Veil is { } veil ? m with { Veil = ChrVeil.Maps(textures, veil, m, before) } : m)
             .Zip(materials, (m, old) => m.Crystal is { } crystal ? m with { Crystal = ChrCrystal.Maps(textures, crystal, old, before) } : m)];
     }
 
@@ -640,6 +652,8 @@ public static class ChrModel
     [ThreadStatic] public static int Crystals;
     /// <summary>From the last Convert on this thread: chain mail on Elden Ring's (<see cref="ChrMail"/>).</summary>
     [ThreadStatic] public static int Mailed;
+    /// <summary>From the last Convert on this thread: DS3 veils on Elden Ring's cloth, crystal and ghost shaders (<see cref="ChrVeil"/>).</summary>
+    [ThreadStatic] public static int Veiled;
     /// <summary>From the last Convert on this thread: glow maps left out because DS3 draws them at strength 0.</summary>
     [ThreadStatic] public static int GlowDark;
 }
@@ -686,6 +700,8 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
     public ChrCrystal.Look? Crystal { get; init; }
     /// <summary>DS3 chain mail: the material is Elden Ring's (<see cref="ChrMail"/>), and the maps are in their final form.</summary>
     public ChrMail.Look? Mail { get; init; }
+    /// <summary>A DS3 veil: the material is the Elden Ring one its kind is drawn with (<see cref="ChrVeil"/>).</summary>
+    public ChrVeil.Look? Veil { get; init; }
     /// <summary>The character it was made for: the name between the brackets of <see cref="NewMatbin"/> (c7128).</summary>
     public string Character => NewMatbin.IndexOf('[') is >= 0 and var from && NewMatbin.IndexOf(']') is var to && to > from ? NewMatbin[(from + 1)..to] : NewMatbin;
 
@@ -696,6 +712,7 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
             : Ghost is not null ? ChrGhost.Apply(matbin, this, Ghost)
             : Crystal is not null ? ChrCrystal.Apply(matbin, this, Crystal)
             : Mail is not null ? ChrMail.Apply(matbin, this, Mail)
+            : Veil is not null ? ChrVeil.Apply(matbin, this, Veil)
             : Fill(matbin);
         matbin.SourcePath = matbin.SourcePath.Replace(ModelPort.MatbinName(matbin.SourcePath), NewMatbin, StringComparison.OrdinalIgnoreCase);
         return swapped;
@@ -777,7 +794,7 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
             .ThenBy(m => m.Normal, StringComparer.Ordinal).ThenBy(m => m.Metallic, StringComparer.Ordinal);
         foreach (var m in sorted.DistinctBy(m => m.NewMatbin, StringComparer.OrdinalIgnoreCase))
         {
-            if (!templates.TryGetValue(m.TemplateMatbin, out var templateFile) && m is { Plain: true, Fur: null, Ghost: null, Crystal: null, Mail: null })
+            if (!templates.TryGetValue(m.TemplateMatbin, out var templateFile) && m is { Plain: true, Fur: null, Ghost: null, Crystal: null, Mail: null, Veil: null })
                 // Not this game version's name for it: any plain character material will do, its values are reset.
                 templateFile = plainSource ??= templates.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Value)
                     .FirstOrDefault(f => MATBIN.Read(f.Bytes) is var mb && mb.ShaderPath.EndsWith(PlainShader, StringComparison.OrdinalIgnoreCase) && mb.Samplers.Count == 3);
