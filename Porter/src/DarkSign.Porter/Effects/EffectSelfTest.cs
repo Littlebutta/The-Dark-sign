@@ -384,6 +384,17 @@ public static class EffectSelfTest
         Check(spotRead is [{ Kind: "spot" } sr] && Near(sr.Strength, 2.55f) && Near(sr.Volume, 0),
             $"lights: an effect not named in map.lights keeps the spot light as converted: {string.Join(" ", spotRead.Select(x => x.ToString()))}");
 
+        // A map wind: particles, cloth and plants at DS3's strengths, though Elden Ring's numbers sit one place on.
+        var winds = js.WindsOfConverted(js.Convert(js.WindSample(800081), 900800081, $"{{{noSounds},\"lights\":{{\"all\":1}}}}"));
+        Check(winds is [{ Length: 19 } n] && Near(n[0], 1) && Near(n[1], 3) && Near(n[6], 0.5f) && Near(n[7], 0.1f) && n[8..12].All(x => x == 0),
+            $"wind: DS3's particle and cloth strengths land where Elden Ring reads them: {string.Join(" ", winds.FirstOrDefault() ?? [])}");
+        // DS3's plant force: 0.15 |(3.5, 2)| / 30 = 0.0202. The steady part holds the least wind (0.2), the gust the rest (1.0).
+        float plants = Maps.MapWind.WindStrength * 0.15f * MathF.Sqrt(3.5f * 3.5f + 4) / 30;
+        Check(winds is [{ Length: 19 } p] && Near(p[2] * 3.5f, plants * 0.2f) && Near(p[14], plants) && Near(p[4], Maps.MapWind.Lean) && Near(p[15], Maps.MapWind.Lean),
+            "wind: the plants' share is DS3's force, its least wind always there and the rest in the gust, with the levers' lean");
+        Check(winds is [{ Length: 19 } g] && Near(g[12], 2 * 120 / 90f) && Near(g[16] + g[17], 2262 / 120f / 2) && g[18] == 0 && Near(g[13] / g[12], g[3]),
+            "wind: the gust moves and swells at DS3's pace");
+
         Console.WriteLine(failures == 0 ? "effects-selftest: all checks passed" : $"effects-selftest: {failures} FAILED");
         return failures == 0 ? 0 : 1;
     }

@@ -48,7 +48,7 @@ public sealed class MapModelPort
 
     /// <summary>The kinds of template, in the order their GX lists and layouts are written.</summary>
     public static readonly string[] Kinds = ["opaque", "edge", "alpha", "nolight", "water", "nolight-blend", "nolight-edge", "nolight-add", "nolight-opacity", "edge-plain", "plain", "lightmap",
-        .. MapSurfaces.Matbins.Keys, .. MapGlow.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSlopeBlends.Kind, MapSandBlends.Kind, MapWindows.Kind, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
+        .. MapSurfaces.Matbins.Keys, .. MapGlow.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSlopeBlends.Kind, MapSandBlends.Kind, MapWindows.Kind, MapWind.Kind, MapWind.PlainKind, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
 
     /// <summary>The kinds the template search looks for in the template maps (water comes from <see cref="WaterBinders"/>).</summary>
     public static readonly string[] SearchedKinds = ["opaque", "edge", "alpha", "nolight"];
@@ -391,6 +391,9 @@ public sealed class MapModelPort
     /// <summary>What became of DS3's lit windows (<see cref="MapWindows"/>), for the port log.</summary>
     public MapWindows.Stats Windows { get; } = new();
 
+    /// <summary>What the wind bends in this port's models (<see cref="MapWind"/>), for the port log.</summary>
+    public MapWind.Stats Plants { get; } = new();
+
     /// <summary>What <see cref="MapTerrainBlends.ApplySky"/> did to this port's models, for the port log.</summary>
     public MapTerrainBlends.SkyStats Skies { get; } = new();
 
@@ -534,6 +537,10 @@ public sealed class MapModelPort
         // Irithyll's windows (Interior).
         if (!plain && MapWindows.Template(matbins, templates["opaque"].GxList) is { } window)
             templates[window.Kind] = window;
+        // What the wind bends (DS3's _grass materials).
+        if (!plain)
+            foreach (var plant in MapWind.Templates(matbins, templates["opaque"].GxList))
+                templates[plant.Kind] = plant;
         return new MapModelPort(templates, headerFlver ?? flvers[0]);
     }
 
@@ -700,6 +707,9 @@ public sealed class MapModelPort
             return MapSkyDomes.Kind;
         if (kind == "nolight" && _templates.ContainsKey(MapWindows.Kind) && MapWindows.Is(material))
             return MapWindows.Kind;
+        if (kind == "edge" && MapWind.Is(material.MTD) && Ds3Texture(material, "albedo") is not null
+            && (Ds3Texture(material, "normal") is null ? MapWind.PlainKind : MapWind.Kind) is var plant && _templates.ContainsKey(plant))
+            return plant;
         return kind is "opaque" or "edge" && Ds3Texture(material, "normal") is null && _templates.ContainsKey(PlainKind(kind))
             ? PlainKind(kind) : kind;
     }
@@ -1588,6 +1598,8 @@ public sealed class MapModelPort
                 SetBoundingBox(mesh, flver.Header.Version);
                 continue;
             }
+            // How far the wind bends each vertex, from DS3's second UV. Far scenery stands still: its fog copies would not follow.
+            var levers = !MapWind.IsKind(template.Kind) ? null : farFog is null ? MapWind.Levers(mesh, bboxMax.Y - bboxMin.Y) : new float[mesh.Vertices.Count];
             var sourceLayouts = mesh.VertexBuffers.Where(b => b.LayoutIndex >= 0 && b.LayoutIndex < ds3Layouts.Count)
                 .SelectMany(b => ds3Layouts[b.LayoutIndex]).ToList();
             Conform(mesh, template.Layout, kinds.IndexOf(template.Kind), sourceLayouts, keepAlpha.Contains(mesh), template.Legacy,
@@ -1596,6 +1608,11 @@ public sealed class MapModelPort
                 MapWaters.HoldBack(mesh, water.Fit.Hold);
             if (layered.Meshes.TryGetValue(mesh, out var weights))
                 MapLayeredMaterials.WriteWeights(mesh, template.Kind, weights);
+            if (levers is not null)
+            {
+                MapWind.Write(mesh, levers);
+                Plants.Took(levers, MapWind.BackSides(mesh));
+            }
             SetBoundingBox(mesh, flver.Header.Version);
         }
         if (farFog is not null)
@@ -1664,7 +1681,7 @@ public sealed class MapModelPort
             var template = templates[mesh];
             if (template.Kind == "water")
                 continue;
-            bool seeThrough = template.Kind is "nolight-blend" or "nolight-add" or "nolight-opacity" or "alpha" or "edge" or "edge-plain" or "nolight-edge";
+            bool seeThrough = template.Kind is "nolight-blend" or "nolight-add" or "nolight-opacity" or "alpha" or "edge" or "edge-plain" or "nolight-edge" || MapWind.IsKind(template.Kind);
             if (!seeThrough && plan.Cover(mesh.Vertices.Select(v => v.Position).ToList(), lit: !MapUnlitLight.Applies(template.Kind)) is { } cover
                 && Math.Max(cover.Colour.X, Math.Max(cover.Colour.Y, cover.Colour.Z)) is > 0 and var strongest)
             {

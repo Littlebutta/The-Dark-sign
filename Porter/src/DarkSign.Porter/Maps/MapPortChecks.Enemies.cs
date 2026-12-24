@@ -452,13 +452,21 @@ public static partial class MapPortChecks
         Expect(effects is { Added: 1, OtherState: 1, Missing: 0 } && layout.Msb.Regions.SFX.Single().EffectID == FxrPort.IdBase + 830050,
             $"map effects: the eclipse sky's copy of the fog is left out ({effects})");
 
-        // DS3's WindSFX regions (the Painted World's blowing snow, 845010) are placed as SFX regions too.
+        // DS3's winds stay winds: one that blows in its own box (the Painted World's snowfield, 845010) and two that share a wind area.
         var windMsb = new MSB3();
-        windMsb.Regions.WindSFX.Add(new MSB3.Region.WindSFX { Name = "wind_snowfield", EffectID = 845010, MapStudioLayer = 0xFFFFFFFF, Shape = new MSB.Shape.Box(80, 20, 190) });
+        windMsb.Regions.WindSFX.Add(new MSB3.Region.WindSFX { Name = "wind_snowfield", EffectID = 845010, WindAreaName = "wind_snowfield", MapStudioLayer = 0xFFFFFFFF, Shape = new MSB.Shape.Box(80, 20, 190) });
+        foreach (var name in new[] { "wind way 1", "wind way 2" })
+            windMsb.Regions.WindSFX.Add(new MSB3.Region.WindSFX { Name = name, EffectID = 800081, WindAreaName = "wind box", Rotation = new System.Numerics.Vector3(0, 180, 0), MapStudioLayer = 0xFFFFFFFF, Shape = new MSB.Shape.Point() });
+        windMsb.Regions.WindAreas.Add(new MSB3.Region.WindArea { Name = "wind box", Position = new System.Numerics.Vector3(1, 2, 3), MapStudioLayer = 0xFFFFFFFF, Shape = new MSB.Shape.Box(100, 50, 40) });
         var windLayout = MsbPort.Convert(windMsb, SyntheticHost(), Ds3Id, ErId);
-        var wind = MapSfx.Convert(windMsb, windLayout.Msb, Ds3Id, ErId, new Dictionary<int, int> { [845010] = FxrPort.IdBase + 845010 });
-        Expect(wind.Added == 1 && windLayout.Msb.Regions.SFX.Single(r => r.Name.StartsWith(MapSfx.NamePrefix)).EffectID == FxrPort.IdBase + 845010
-               && MapSfx.Sources(windMsb).Single().EffectID == 845010, $"map effects: a WindSFX region is placed ({wind})");
+        var windIds = new Dictionary<int, int> { [845010] = FxrPort.IdBase + 845010, [800081] = FxrPort.IdBase + 800081 };
+        MapSfx.Convert(windMsb, windLayout.Msb, Ds3Id, ErId, windIds);
+        var wind = MapSfx.Convert(windMsb, windLayout.Msb, Ds3Id, ErId, windIds);
+        var blown = MSBE.Read(windLayout.Msb.Write()).Regions;
+        Expect(wind is { Added: 3, Winds: 3, WindAreas: 1 } && !blown.SFX.Any(r => r.Name.StartsWith(MapSfx.NamePrefix)) && blown.WindSFX.Count == 3 && blown.WindAreas.Count == 1, $"map effects: winds are placed as winds, once ({wind})");
+        Expect(blown.WindSFX.Single(r => r.EffectID == FxrPort.IdBase + 845010) is { UnkT08: -1, Shape: MSB.Shape.Box { Depth: 190 } or MSB.Shape.Box { Width: 80 } } snow && snow.WindAreaName == snow.Name, "a wind with a box of its own blows there");
+        Expect(blown.WindAreas.Single() is { Position: { X: 1, Y: 2, Z: 3 }, Shape: MSB.Shape.Box } box && blown.WindSFX.Where(r => r.EffectID == FxrPort.IdBase + 800081).ToList() is { Count: 2 } ways
+               && ways.All(w => w.WindAreaName == box.Name && w.Rotation.Y == 180), "winds that share an area name the one that is written, and keep their direction");
 
         // A map whose pieces don't use bit 0 for the base state keeps everything.
         foreach (var piece in ds3.Parts.MapPieces)

@@ -29,6 +29,7 @@ public static partial class MapPortChecks
         yield return ("visuals: DS3's bronze, iron and wet mud take Elden Ring's metal shaders with DS3's reflectance; stone keeps the plain ones", SurfaceShine);
         yield return ("visuals: DS3's glowing ice, roots and thrones give off DS3's light on Elden Ring's glowing shaders, two layers with their second one", SurfaceGlow);
         yield return ("visuals: Irithyll's lit windows (Interior) take Elden Ring's shader of that name, with DS3's rooms, depth and light", LitWindows);
+        yield return ("visuals: DS3's grass and leaves (_grass) take Elden Ring's plants, bent as far as DS3 bends them, their backs lit as DS3 lights them", Plants);
         yield return ("visuals: a FLVER holding only a shadow caster is left out of its binder, the drawable FLVER beside it kept", ShadowOnlyFlver);
         yield return ("visuals: DS3 terrain blends (2m/3m/4m) draw each triangle with the layer DS3 shows there", TerrainBlends);
         yield return ("visuals: a triangle between two DS3 layers is cut along the layer's edge, not given whole to one (map 3's jagged floor patches)", LayerContours);
@@ -787,6 +788,61 @@ public static partial class MapPortChecks
         // Without one of its textures the sand is drawn as before.
         ConvertOne(port, hostBnd, Desert("SandBlend", 0, floor[..6]));
         Expect(port.Sands is { Meshes: 3, Plain: 1 }, $"a sand without its gusts is counted as plain ({port.Sands.Summary})");
+    }
+
+    /// <summary>
+    /// DS3's plants on Elden Ring's: the lever of each vertex from DS3's bend and the model's height, a back of its own for a
+    /// mesh drawn from both sides, and a mesh nobody painted left standing.
+    /// </summary>
+    private static void Plants()
+    {
+        // A leaf card 16 m up a tree: its foot (bend 0) and its two tips. DS3's second UV holds phase, bend and speed.
+        FLVER2 Leaf(string mtd, bool bothSides, params float[] bends)
+        {
+            var ds3 = SyntheticFlver(0x20014, $@"N:\FDP\data\Material\mtd\map\{mtd}.mtd", ("g_DiffuseTexture", @"N:\x\m40_00_leaf_a.tif"), ("g_BumpmapTexture", @"N:\x\m40_00_leaf_n.tif"));
+            ds3.Header.BoundingBoxMax = new Vector3(10, 16, 10);
+            ds3.BufferLayouts[0] =
+            [
+                new FLVER.LayoutMember(FLVER.LayoutType.Float3, FLVER.LayoutSemantic.Position),
+                new FLVER.LayoutMember(FLVER.LayoutType.UByte4, FLVER.LayoutSemantic.Normal),
+                new FLVER.LayoutMember(FLVER.LayoutType.UByte4, FLVER.LayoutSemantic.Tangent),
+                new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.VertexColor, 1),
+                new FLVER.LayoutMember(FLVER.LayoutType.Short2, FLVER.LayoutSemantic.UV),
+                new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.UV, 1),
+            ];
+            for (int i = 0; i < 3; i++)
+            {
+                var v = ds3.Meshes[0].Vertices[i];
+                v.Tangents.RemoveAt(1);
+                v.Colors.Add(new FLVER.VertexColor(1f, 1f, 0f, 1f));
+                v.UVs.Add(new Vector3(bends[i] == 1 ? 1 : 0.3f, bends[i], 0));
+                v.UVs.Add(new Vector3(bends[i] == 1 ? 1 : 0.29f, 0, 0));
+            }
+            ds3.Meshes[0].FaceSets[0].CullBackfaces = !bothSides;
+            return FLVER2.Read(ds3.Write());
+        }
+        var (port, hostBnd) = VisualPort();
+        var made = ConvertOne(port, hostBnd, Leaf("M[ARSN]_e_grass", true, 0, 0.4f, 0.2f));
+        var mesh = made.Meshes.Single();
+        Expect(port.Materials.Single(x => x.Name == made.Materials[mesh.MaterialIndex].Name).Template.Kind == MapWind.Kind && MapValidate.CheckFlverDraw(made, port.TemplateLayouts()).ToList() is { Count: 0 },
+            "on Elden Ring's plant shader, and the validator accepts it");
+        // sqrt(16) * 0.4 * (10 * 0.4 + 1) = 8 of the 12 that a lever of 1 carries.
+        Expect(MathF.Abs(MapWind.Lever(0.4f, 16) - MathF.Sqrt(8f / 12)) < 1e-4f && MapWind.Lever(0.5f, 100) == 1 && MapWind.Lever(0, 16) == 0, "the lever carries DS3's travel, up to the most Elden Ring takes");
+        Expect(mesh.Vertices.Take(3).Select(v => v.UVs[1].Y).Zip([0, MapWind.Lever(0.4f, 16), MapWind.Lever(0.2f, 16)]).All(x => MathF.Abs(x.First - x.Second) < 0.005f)
+               && mesh.Vertices.All(v => v.UVs[1].X == 0), $"each vertex has its lever ({string.Join(" ", mesh.Vertices.Select(v => v.UVs[1].Y))})");
+        // What Elden Ring makes of it: 0.05 * force * (sway + lean) * lever^2 is DS3's sqrt(H) * force * (sway + 10 bend) * bend at full sway.
+        Expect(MathF.Abs(0.05f * MapWind.WindStrength * (1 + MapWind.Lean) * MathF.Pow(MapWind.Lever(0.4f, 16), 2) - 4 * (1 + 4) * 0.4f) < 0.01f, "both games' formulas give the same travel");
+        Expect(mesh.Vertices.Count == 6 && mesh.FaceSets.Single() is { CullBackfaces: true, TriangleStrip: false } faces && faces.Indices.SequenceEqual([0, 1, 2, 3, 5, 4]), "a back of its own, turned round");
+        Expect(mesh.Vertices[3] is { } back && back.Normal.Y < -0.95f && mesh.Vertices[0].Normal.Y > 0.95f && back.Tangents[0].X > 0.95f && back.Tangents[0].W * mesh.Vertices[0].Tangents[0].W < 0
+               && back.UVs[1] == mesh.Vertices[0].UVs[1], "the back's normal is the front's turned round, over the same bumps, and it sways along");
+
+        // Drawn from one side: no back. Nobody painted it: it stands still.
+        mesh = ConvertOne(port, hostBnd, Leaf("M[ARSN]_l_e_grass", false, 1, 1, 1)).Meshes.Single();
+        Expect(mesh.Vertices.Count == 3 && mesh.Vertices.All(v => v.UVs[1].Y == 0), "an unpainted mesh stands still, and one drawn from the front alone keeps its faces");
+        Expect(port.Plants is { Meshes: 2, Still: 1, Backs: 1 }, $"counted ({port.Plants.Summary})");
+        // What does not sway in DS3 stays on the plain cut-out shader.
+        made = ConvertOne(port, hostBnd, Leaf("M[ARSN]_e", true, 0, 0.4f, 0.2f));
+        Expect(port.Materials.Single(x => x.Name == made.Materials[made.Meshes.Single().MaterialIndex].Name).Template.Kind == "edge" && made.Meshes[0].Vertices.Count == 3, "a grate is no plant");
     }
 
     /// <summary>
@@ -1675,7 +1731,7 @@ public static partial class MapPortChecks
     private static void MeshLayoutAndBox()
     {
         var (port, hostBnd) = VisualPort();
-        Expect(string.Join(", ", port.TemplateSummary.Split(", ").Where(x => !x.StartsWith("plain=") && !x.StartsWith("edge-plain="))) == ("opaque=m10_00_004, edge=m10_00_207, alpha=m10_00_218, nolight=m10_00_003, nolight-blend=m10_00_003, nolight-edge=m10_00_207, nolight-add=m10_00_003, nolight-opacity=m10_00_003")
+        Expect(string.Join(", ", port.TemplateSummary.Split(", ").Where(x => !x.StartsWith("plain=") && !x.StartsWith("edge-plain=") && !x.StartsWith("grass"))) == ("opaque=m10_00_004, edge=m10_00_207, alpha=m10_00_218, nolight=m10_00_003, nolight-blend=m10_00_003, nolight-edge=m10_00_207, nolight-add=m10_00_003, nolight-opacity=m10_00_003")
                || MapModelPort.Kinds.All(k => port.TemplateSummary.Contains(k + "=")), $"templates {port.TemplateSummary}");
         Expect(port.TemplateSummary.Contains("opaque=m10_00_004"), $"the normal-mapped shader wins over albedo-only and overlay ones: {port.TemplateSummary}");
         Expect(MapModelPort.SearchedKinds.All(k => port.TemplateSummary.Contains(k + "=")), "every searched kind found (the albedo-only leaf template is looked for further when missing)");
