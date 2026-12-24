@@ -30,6 +30,7 @@ public static partial class MapPortChecks
         yield return ("visuals: DS3's bronze, iron and wet mud take Elden Ring's metal shaders with DS3's reflectance; stone keeps the plain ones", SurfaceShine);
         yield return ("visuals: DS3's glowing ice, roots and thrones give off DS3's light on Elden Ring's glowing shaders, two layers with their second one", SurfaceGlow);
         yield return ("visuals: Irithyll's lit windows (Interior) take Elden Ring's shader of that name, with DS3's rooms, depth and light", LitWindows);
+        yield return ("visuals: DS3's lava (FlowVertexOffset) glows and drifts on Elden Ring's cooling lava, and dies away at its shore", Lava);
         yield return ("visuals: DS3's grass and leaves (_grass) take Elden Ring's plants, bent as far as DS3 bends them, their backs lit as DS3 lights them", Plants);
         yield return ("visuals: a FLVER holding only a shadow caster is left out of its binder, the drawable FLVER beside it kept", ShadowOnlyFlver);
         yield return ("visuals: DS3 terrain blends (2m/3m/4m) draw each triangle with the layer DS3 shows there", TerrainBlends);
@@ -1010,6 +1011,53 @@ public static partial class MapPortChecks
     }
 
     /// <summary>
+    /// DS3's lava (m38_00 001580) on M[AMSN][magma]: its glow map as a mask that drifts at DS3's speed, the hue and strength in
+    /// the numbers, the shore in the vertices. Without Elden Ring's material it is a plain surface, as before.
+    /// </summary>
+    private static void Lava()
+    {
+        var ds3 = SyntheticFlver(0x20014, @"N:\FDP\data\Material\mtd\map\Special\M[FlowVertexOffset]_em.mtd",
+            ("FlowmapVertexOffset_em_snp_Texture2D_6_AlbedoMap_0", @"N:\x\m38_00_magma_01_a.tif"), ("FlowmapVertexOffset_em_snp_Texture2D_2_EmissiveMap_0", @"N:\x\m38_00_magma_01_e.tif"),
+            ("FlowmapVertexOffset_em_snp_Texture2D_4_FlowMap_0", @"N:\x\m38_00_magma_01_v.tif"), ("FlowmapVertexOffset_em_snp_Texture2D_3_NormalMap_0", @"N:\x\m38_00_magma_01_n.tif"),
+            ("FlowmapVertexOffset_em_snp_Texture2D_1_ReflectanceMap_0", @"N:\x\m38_00_Base_60_r.tif"));
+        ds3.Materials[0].Textures[1].TilingScale = new Vector2(2);
+        ds3.GXLists[0].Clear();
+        ds3.GXLists[0].Add(new FLVER2.GXItem("GXMD", 192, MapUnlitLight.WriteGxmd([new(45, 1, [-0.1f]), new(38, 1, [0.75f]), new(125, 1, [0.95f]), new(204, 2, [0.04f, 0.03f]), new(136, 3, [0.4f, 0.1f, 0.5f])])));
+        // DS3's layout: the waves in the second UV set, the glow's share in the third.
+        ds3.BufferLayouts[0].Add(new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.UV, 1));
+        ds3.BufferLayouts[0].Add(new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.UV, 2));
+        float[] shares = [0, 0.4f, 0.8f];
+        for (int i = 0; i < 3; i++)
+            ds3.Meshes[0].Vertices[i].UVs = [ds3.Meshes[0].Vertices[i].UVs[0], new Vector3(0.6f, 0.6f, 0), new Vector3(0.6f, 0, 0), new Vector3(shares[i], shares[i], 0), new Vector3(shares[i], 0, 0)];
+        var file = ds3.Write();
+
+        var (port, hostBnd) = VisualPort(layered: true);
+        port.UnlitScale = 0.5f;
+        port.TextureLook = path => path.Contains("magma_01_e", StringComparison.Ordinal) ? new MapWaters.Texel(new Vector3(0.2f, 0.05f, 0), 1, 0) : null;
+        var made = ConvertOne(port, hostBnd, FLVER2.Read(file));
+        var used = port.Materials.Single(x => x.Name == made.Materials[made.Meshes.Single().MaterialIndex].Name);
+        Expect(used.Template.Kind == MapLava.Kind && MapValidate.CheckFlverDraw(made, port.TemplateLayouts()).ToList() is { Count: 0 }, $"on the lava shader, and the validator accepts it ({used.Template.Kind})");
+        Expect(made.Meshes[0].Vertices.Select((v, i) => MathF.Abs(v.UVs[2].X - shares[i]) + MathF.Abs(v.UVs[1].X)).Max() < 0.01f, $"DS3's share of the glow at each vertex ({string.Join(" ", made.Meshes[0].Vertices.Select(v => v.UVs[2]))})");
+        var bin = port.MatbinFiles(1).Where(f => f.Name.Contains(used.Name + ".", StringComparison.Ordinal)).Select(f => MATBIN.Read(f.Bytes)).Single();
+        MATBIN.Sampler Sampler(int number) => bin.Samplers.Single(x => x.Type.Contains($"_Texture2D_{number}_", StringComparison.Ordinal));
+        object Param(string name) => bin.Params.Single(p => p.Name.EndsWith("_snp_0_" + name, StringComparison.Ordinal)).Value;
+        string mask = Sampler(0).Path;
+        Expect(MapLava.Recipes[mask] == "m38_00_magma_01_e" && Sampler(0).Unk14 == new Vector2(2) && Sampler(8).Path == "m38_00_magma_01_a" && Sampler(7).Path == "m38_00_magma_01_n" && Sampler(1).Path == MapModelPort.BlackMetallic, "DS3's picture and normal map, and its glow map as the mask");
+        Expect(Param("color_0") is float[] { Length: 5 } c && c[0] > 0.9999f && MathF.Abs(c[1] - 0.537f) < 0.002f && c[2] == 0 && c[4] == 1 && MathF.Abs((float)Param("float_1") - 0.475f) < 1e-5f, $"the glow's own hue, DS3's strength at the port's exposure ({string.Join(" ", (float[])Param("color_0"))}, {Param("float_1")})");
+        Expect(Param("float2_1") is float[] and [0.04f, 0.03f] && Param("float2_3") is float[] and [0f, 0f] && Param("float2_0") is float[] and [0f, 0f] && MathF.Abs(1.5f * (float)Param("float_2") - 1) < 1e-6f, "it drifts as DS3's, and nothing else of the shader's shows");
+        Expect(port.Textures.IsSupersetOf(["m38_00_magma_01_a", "m38_00_magma_01_n", mask]) && !port.Textures.Contains("m38_00_magma_01_v") && port.Normals.ContainsKey("m38_00_magma_01_n") && port.Lavas.Glowing == 1, $"written and counted ({port.Lavas.Summary})");
+
+        // The mask: the light of the strongest channel as a plain number, full in the other two.
+        var glow = WeaponTextures.Encode(Enumerable.Range(0, 64).SelectMany(_ => new byte[] { 188, 60, 0, 255 }).ToArray(), 8, 8, BCnEncoder.Shared.CompressionFormat.Bc7, 98);
+        var texel = MapSkyFades.Decode(MapLava.Build(mask, new TPF.Texture("g", 106, 0, glow, TPF.TPFPlatform.PC))!.Bytes).Pixels![9];
+        Expect(Math.Abs(texel.r - 128) <= 3 && texel.g >= 253 && texel.b >= 253 && MapLava.Build(mask, null) is null, $"the mask ({texel.r}, {texel.g}, {texel.b})");
+
+        var (bare, bareBnd) = VisualPort();
+        made = ConvertOne(bare, bareBnd, FLVER2.Read(file));
+        Expect(bare.Materials.Single().Template.Kind is "opaque" or "plain" && bare.Lavas.Glowing == 0, "without the shader, a plain surface as before");
+    }
+
+    /// <summary>
     /// A DS3 model with terrain blends as m40 has them (m000051, m900285): weights in a third UV member of four
     /// normalized bytes, every layer on UV 1 with its own tiling.
     /// </summary>
@@ -1650,6 +1698,15 @@ public static partial class MapPortChecks
             window.Params.Add(new MATBIN.Param { Name = "M_Interior__snp_0_float_0", Type = MATBIN.ParamType.Float, Value = 0.5f });
             window.Params.Add(new MATBIN.Param { Name = "M_Interior__snp_0_float2_0", Type = MATBIN.ParamType.Float2, Value = new[] { 0.1f, 0.1f } });
             matbins["m10_00_855"].Bytes = window.Write();
+            // The lava (MapLava), its numbers in the MATBIN.
+            AddLayered("m11_00_563", "M[AMSN][magma]", "M_AMSN_magma_", 0, "0_Mask3Map_4", "1_MetallicMap", "7_NormalMap_0", "8_AlbedoMap_0");
+            var magma = MATBIN.Read(matbins["m11_00_563"].Bytes);
+            magma.Params.Add(new MATBIN.Param { Name = "M_AMSN__magma__snp_0_color_0", Type = MATBIN.ParamType.Float5, Value = new[] { 1f, 0.251008f, 0.094128f, 1f, 2f } });
+            foreach (var (name, value) in new[] { ("float_1", 2f), ("float_2", 4f) })
+                magma.Params.Add(new MATBIN.Param { Name = "M_AMSN__magma__snp_0_" + name, Type = MATBIN.ParamType.Float, Value = value });
+            foreach (var (name, u, v) in new[] { ("float2_0", 0.045f, 0.045f), ("float2_1", 0.02f, 0.012f), ("float2_2", 0.5f, 0.5f), ("float2_3", 0.01f, 0.012f), ("float2_4", 0.2f, 0.2f) })
+                magma.Params.Add(new MATBIN.Param { Name = "M_AMSN__magma__snp_0_" + name, Type = MATBIN.ParamType.Float2, Value = new[] { u, v } });
+            matbins["m11_00_563"].Bytes = magma.Write();
             // The desert (MapSandBlends): three pictures, five normal maps and two masks, its numbers in the MATBIN.
             AddLayered("m11_00_404", "M[AMSN_V][Mb3][3Mask_T][Ov_N2_T][desert]", "M_AMSN_V_Mb3_3Mask_T_Ov_N2_T_desert_", 0, "1_AlbedoMap_1", "2_AlbedoMap_2", "8_AlbedoMap_3",
                 "4_NormalMap_0", "7_NormalMap_0", "5_NormalMap_1", "6_NormalMap_2", "15_NormalMap_3", "0_Mask3Map_2", "3_Mask1Map_4");

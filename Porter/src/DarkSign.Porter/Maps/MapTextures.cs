@@ -158,6 +158,8 @@ public sealed class MapTextures
                 key.Add(sand.Key);
             if (MapDs3Blends.Recipes.TryGetValue(name, out var own))
                 key.Add($"{own.Source}|{own.Height}");
+            if (MapLava.Recipes.TryGetValue(name, out var lava))
+                key.Add(lava);
             // The DS3 character or object binder a texture would be borrowed from (Borrowed), when it names one.
             if (name.Length > 1 && name[0] is 'c' or 'C' or 'o' or 'O' or 'm' or 'M')
                 foreach (var source in BorrowSources(name, ds3.Contains, paths.Value))
@@ -220,8 +222,11 @@ public sealed class MapTextures
         // The textures DS3's own shaders read (MapDs3Blends).
         var ownRecipes = _needed.Select(kv => (Name: kv.Key, Map: kv.Value, Recipe: MapDs3Blends.Recipes.GetValueOrDefault(kv.Key))).Where(x => x.Recipe is not null).ToList();
         skySources.UnionWith(ownRecipes.SelectMany(x => MapDs3Blends.SourceNames(x.Recipe!, x.Map)));
+        // The lava's glow as a mask (MapLava).
+        var lavaRecipes = _needed.Select(kv => (Name: kv.Key, Map: kv.Value, Glow: MapLava.Recipes.GetValueOrDefault(kv.Key))).Where(x => x.Glow is not null).ToList();
+        skySources.UnionWith(lavaRecipes.SelectMany(x => MapSurfaces.SourceNames(x.Glow!, x.Map)));
         static bool Made(string name) => MapBlendEdges.Recipes.ContainsKey(name) || MapSurfaces.Recipes.ContainsKey(name) || MapSlopeBlends.Recipes.ContainsKey(name)
-            || MapSandBlends.Recipes.ContainsKey(name) || MapDs3Blends.Recipes.ContainsKey(name);
+            || MapSandBlends.Recipes.ContainsKey(name) || MapDs3Blends.Recipes.ContainsKey(name) || MapLava.Recipes.ContainsKey(name);
         bool Wanted(string name) => _needed.ContainsKey(name) || skySources.Contains(name);
         var areasRead = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void ReadArea(string area)
@@ -339,6 +344,9 @@ public sealed class MapTextures
                     surfaces[x.Name] = made;
             foreach (var x in ownRecipes)
                 if (MapDs3Blends.Build(x.Name, x.Recipe!, MapDs3Blends.SourceNames(x.Recipe!, x.Map).Select(FindSource).FirstOrDefault(t => t is not null)) is { } made)
+                    surfaces[x.Name] = made;
+            foreach (var x in lavaRecipes)
+                if (MapLava.Build(x.Name, Of(x.Glow!, x.Map)) is { } made)
                     surfaces[x.Name] = made;
         }
         var glossOver = new Dictionary<string, TPF.Texture?>(StringComparer.OrdinalIgnoreCase);

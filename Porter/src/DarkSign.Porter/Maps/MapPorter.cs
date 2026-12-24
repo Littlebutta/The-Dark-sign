@@ -1319,6 +1319,8 @@ public static class MapPorter
                 report.AppendLine("  " + models.Sands.Summary);
             if (models.Windows.Deep > 0)
                 report.AppendLine("  " + models.Windows.Summary);
+            if (models.Lavas.Glowing > 0)
+                report.AppendLine("  " + models.Lavas.Summary);
             if (models.Plants.Meshes > 0)
                 report.AppendLine("  " + models.Plants.Summary);
             if (models.Waters.Surfaces + models.Waters.AsVanilla > 0)

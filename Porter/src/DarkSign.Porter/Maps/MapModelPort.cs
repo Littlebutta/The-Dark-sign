@@ -34,6 +34,9 @@ public sealed class MapModelPort
 
         /// <summary>A window with a lit room behind it (<see cref="MapWindows"/>).</summary>
         public MapWindows.Spec? Window { get; init; }
+
+        /// <summary>Lava (<see cref="MapLava"/>).</summary>
+        public MapLava.Spec? Lava { get; init; }
     }
 
     /// <summary>
@@ -48,7 +51,7 @@ public sealed class MapModelPort
 
     /// <summary>The kinds of template, in the order their GX lists and layouts are written.</summary>
     public static readonly string[] Kinds = ["opaque", "edge", "alpha", "nolight", "water", "nolight-blend", "nolight-edge", "nolight-add", "nolight-opacity", "edge-plain", "plain", "lightmap",
-        .. MapSurfaces.Matbins.Keys, .. MapGlow.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSlopeBlends.Kind, MapSandBlends.Kind, .. MapDs3Blends.Kinds, MapWindows.Kind, MapWind.Kind, MapWind.PlainKind, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
+        .. MapSurfaces.Matbins.Keys, .. MapGlow.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSlopeBlends.Kind, MapSandBlends.Kind, .. MapDs3Blends.Kinds, MapWindows.Kind, MapLava.Kind, MapWind.Kind, MapWind.PlainKind, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
 
     /// <summary>The kinds the template search looks for in the template maps (water comes from <see cref="WaterBinders"/>).</summary>
     public static readonly string[] SearchedKinds = ["opaque", "edge", "alpha", "nolight"];
@@ -394,6 +397,9 @@ public sealed class MapModelPort
     /// <summary>What became of DS3's lit windows (<see cref="MapWindows"/>), for the port log.</summary>
     public MapWindows.Stats Windows { get; } = new();
 
+    /// <summary>What became of DS3's lava (<see cref="MapLava"/>), for the port log.</summary>
+    public MapLava.Stats Lavas { get; } = new();
+
     /// <summary>What the wind bends in this port's models (<see cref="MapWind"/>), for the port log.</summary>
     public MapWind.Stats Plants { get; } = new();
 
@@ -544,6 +550,9 @@ public sealed class MapModelPort
         // Irithyll's windows (Interior).
         if (!plain && MapWindows.Template(matbins, templates["opaque"].GxList) is { } window)
             templates[window.Kind] = window;
+        // The lava of the Demon Ruins (FlowVertexOffset_em).
+        if (!plain && MapLava.Template(matbins, templates["opaque"].GxList) is { } lava)
+            templates[lava.Kind] = lava;
         // What the wind bends (DS3's _grass materials).
         if (!plain)
             foreach (var plant in MapWind.Templates(matbins, templates["opaque"].GxList))
@@ -714,6 +723,8 @@ public sealed class MapModelPort
             return MapSkyDomes.Kind;
         if (kind == "nolight" && _templates.ContainsKey(MapWindows.Kind) && MapWindows.Is(material))
             return MapWindows.Kind;
+        if (kind == "opaque" && _templates.ContainsKey(MapLava.Kind) && MapLava.Is(material))
+            return MapLava.Kind;
         if (kind == "edge" && MapWind.Is(material.MTD) && Ds3Texture(material, "albedo") is not null
             && (Ds3Texture(material, "normal") is null ? MapWind.PlainKind : MapWind.Kind) is var plant && _templates.ContainsKey(plant))
             return plant;
@@ -1473,6 +1484,11 @@ public sealed class MapModelPort
                 made[m] = ConvertWindow(m, template, ds3GxLists, ds3Id, kinds.IndexOf(kind), ownScale, read);
                 continue;
             }
+            if (kind == MapLava.Kind && !VanillaMaterials && !TemplateTextures)
+            {
+                made[m] = ConvertLava(m, template, ds3GxLists, ds3Id, kinds.IndexOf(kind), ownScale, read);
+                continue;
+            }
             // Water whose DS3 numbers can't be read is Elden Ring's own material as it is.
             if (VanillaMaterials || kind == MapWaters.Kind)
             {
@@ -1610,6 +1626,7 @@ public sealed class MapModelPort
             }
             // How far the wind bends each vertex, from DS3's second UV. Far scenery stands still: its fog copies would not follow.
             var levers = !MapWind.IsKind(template.Kind) ? null : farFog is null ? MapWind.Levers(mesh, bboxMax.Y - bboxMin.Y) : new float[mesh.Vertices.Count];
+            var lavaShares = template.Kind == MapLava.Kind ? MapLava.Shares(mesh) : null;
             var sourceLayouts = mesh.VertexBuffers.Where(b => b.LayoutIndex >= 0 && b.LayoutIndex < ds3Layouts.Count)
                 .SelectMany(b => ds3Layouts[b.LayoutIndex]).ToList();
             Conform(mesh, template.Layout, kinds.IndexOf(template.Kind), sourceLayouts, keepAlpha.Contains(mesh), template.Legacy,
@@ -1623,6 +1640,8 @@ public sealed class MapModelPort
                 MapWind.Write(mesh, levers);
                 Plants.Took(levers, MapWind.BackSides(mesh));
             }
+            if (lavaShares is not null)
+                MapLava.Write(mesh, lavaShares);
             SetBoundingBox(mesh, flver.Header.Version);
         }
         if (farFog is not null)
@@ -1810,6 +1829,29 @@ public sealed class MapModelPort
         if (!_materials.TryGetValue(key, out var material))
             _materials[key] = material = new NewMaterial($"DKS_{ds3Id.Digits}_{StableHash(key)}", template, spec.Room, spec.Normal ?? FlatNormal, null, null) { Window = spec };
         Windows.Took(spec);
+        m.Name = material.Name;
+        m.MTD = ReplaceStem(template.Material.MTD, template.Matbin, material.Name);
+        m.GXIndex = gxIndex;
+        m.Textures = template.Material.Textures.Select(t => new FLVER2.Texture { ParamName = t.ParamName, Path = "" }).ToList();
+        return material;
+    }
+
+    /// <summary>Turns a DS3 lava into Elden Ring's (called under the material lock).</summary>
+    private NewMaterial ConvertLava(FLVER2.Material m, MaterialTemplate template, List<FLVER2.GXList> ds3GxLists, MapId ds3Id, int gxIndex, float scale, HashSet<string> read)
+    {
+        var spec = MapLava.Of(m, ds3GxLists, TextureLook) with { Scale = scale };
+        if (TintMaterials && TintFor(m, TintPlain) is { } tint)
+            spec = spec with { Albedo = tint };
+        foreach (var name in new[] { spec.Albedo, spec.Normal, spec.Glow }.OfType<string>())
+            Textures.Add(name);
+        foreach (var name in new[] { spec.Albedo, spec.Normal, MapLava.Recipes[spec.Glow] }.OfType<string>())
+            MapMaterialCoverage.Read(read, name);
+        if (spec.Normal is not null)
+            NoteNormal(spec.Normal, null);
+        var key = template.Matbin + "|" + spec.Key;
+        if (!_materials.TryGetValue(key, out var material))
+            _materials[key] = material = new NewMaterial($"DKS_{ds3Id.Digits}_{StableHash(key)}", template, spec.Albedo, spec.Normal ?? FlatNormal, null, null) { Lava = spec };
+        Lavas.Took(spec);
         m.Name = material.Name;
         m.MTD = ReplaceStem(template.Material.MTD, template.Matbin, material.Name);
         m.GXIndex = gxIndex;
@@ -2076,7 +2118,9 @@ public sealed class MapModelPort
                 MapWaters.Fill(matbin, water);
             if (material.Window is { } window)
                 MapWindows.Fill(matbin, window);
-            foreach (var sampler in material.TemplateTextures || material.Layers is not null || material.Water is not null || material.Window is not null ? [] : matbin.Samplers)
+            if (material.Lava is { } lava)
+                MapLava.Fill(matbin, lava);
+            foreach (var sampler in material.TemplateTextures || material.Layers is not null || material.Water is not null || material.Window is not null || material.Lava is not null ? [] : matbin.Samplers)
             {
                 var role = material.Template.Legacy && sampler.Type == LegacyAlbedoSampler ? ("albedo", 0)
                     : material.Template.Kind == "lightmap" ? LayerRole(sampler.Type) : Role(sampler.Type);

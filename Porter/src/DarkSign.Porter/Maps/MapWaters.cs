@@ -71,6 +71,9 @@ public static class MapWaters
     /// <summary>A texture's mean: colour (linear) and alpha, and how far its red and green stray from it (a normal map's strength).</summary>
     public readonly record struct Texel(Vector3 Colour, float Alpha, float Relief);
 
+    /// <summary>The light a byte of a colour texture stands for (sRGB).</summary>
+    internal static double Linear(byte v) => v <= 10 ? v / 255.0 / 12.92 : Math.Pow((v / 255.0 + 0.055) / 1.055, 2.4);
+
     /// <summary>A texture's <see cref="Texel"/>, read from a level of about 256 texels.</summary>
     public static Texel? LookOf(byte[] dds)
     {
@@ -78,7 +81,6 @@ public static class MapWaters
         var (pixels, w, h) = MapSkyFades.Decode(DdsMips.Drop(dds, levels));
         if (pixels is null || w <= 0 || h <= 0)
             return null;
-        static double Linear(byte v) => v <= 10 ? v / 255.0 / 12.92 : Math.Pow((v / 255.0 + 0.055) / 1.055, 2.4);
         var linear = Enumerable.Range(0, 256).Select(i => Linear((byte)i)).ToArray();
         double r = 0, g = 0, b = 0, a = 0, x = 0, y = 0, xx = 0, yy = 0;
         foreach (var p in pixels)
