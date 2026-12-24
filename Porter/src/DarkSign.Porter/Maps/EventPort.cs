@@ -28,7 +28,7 @@ public sealed class EventPort
     /// <remarks>MusicRegion: a value an event uses only as the region of DS3's music lines (the shared boss events'
     /// track regions). The lines that start the event pass the region's switch flag there instead
     /// (<see cref="MapMusic.Plan.SwitchFor"/>), and the event's music lines set that flag.</remarks>
-    public enum Kind { Other, Entity, Flag, FlagRangeStart, FlagRangeEnd, Event, Area, Block, PackedMap, Cutscene, SpEffect, WarpPoint, ActionButton, SignType, ObjAct, MusicRegion, Message, PlaceName, NpcName, ItemLot, Think, Behavior, Sfx, Camera, Sound, Banner }
+    public enum Kind { Other, Entity, Flag, FlagRangeStart, FlagRangeEnd, Event, Area, Block, PackedMap, Cutscene, SpEffect, WarpPoint, ActionButton, SignType, ObjAct, MusicRegion, Message, PlaceName, NpcName, ItemLot, Think, Behavior, Sfx, Camera, Sound, Banner, MapContact }
 
     private readonly Emedf _ds3, _er;
     private readonly IReadOnlyList<(MapId Ds3, MapId Er)> _maps;
@@ -261,6 +261,17 @@ public sealed class EventPort
     /// those would never come up. The rest (a red duel sign, 2) mean the same.
     /// </summary>
     public static long SignType(long ds3) => ds3 switch { 0 => 20, 1 => 21, _ => ds3 };
+
+    /// <summary>
+    /// 2004[31], a character's contact with the map (floors and walls). Both games' DarkScript3 definitions call its value
+    /// "Disabled", but the programs read it the opposite way round: DS3 1.15.2 (+0x7ab7c8) takes 1 as "contact off", Elden
+    /// Ring 2.7.2 (+0x569efe, setter +0x3c8180) takes 0 as "contact off". The games' own scripts agree: DS3 gives 1 with
+    /// gravity off and 0 with gravity on (86 and 77 of 163 lines), Elden Ring 0 with gravity off and 1 with gravity on (14
+    /// and 28 of 42). Copied as it was, every enemy that climbs, drops or hangs before it attacks (common_func 20005202,
+    /// 20005205 and the like, some 250 of them) had its gravity back but no floor, and fell out of the map.
+    /// </summary>
+    private static bool IsMapContact(Emedf.Instr line, Emedf.Arg arg) =>
+        (line.Bank, line.Id) == (2004, 31) && arg.Name.Equals("Disabled", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Lines both programs do the same thing for under the same number with the same arguments, though DarkScript3 names
@@ -550,6 +561,8 @@ public sealed class EventPort
             // Elden Ring calls an area name a "Message ID" too: what DS3 says the value is decides.
             if (source[i] >= 0 && (kinds[i] == Kind.Other || KindOf(from.Args[source[i]].Name) == Kind.PlaceName))
                 kinds[i] = KindOf(from.Args[source[i]].Name);
+            if (source[i] >= 0 && IsMapContact(from, from.Args[source[i]]))
+                kinds[i] = Kind.MapContact;
         }
         return new Mapping(from, to, source, kinds, warpOnly);
     }
@@ -766,6 +779,8 @@ public sealed class EventPort
             return Music?.SwitchFor(value) ?? value;
         if (kind == Kind.SignType)
             return SignType(value); // 0 is a kind too: the white sign
+        if (kind == Kind.MapContact)
+            return value == 0 ? 1 : 0;
         if (value <= 0)
             return value;
         if (Override?.Invoke(value, kind) is { } over)
@@ -1206,6 +1221,8 @@ public sealed class EventPort
                         value = (long)BitConverter.Int32BitsToSingle((int)value);
                     else if (src.Type != 6 && arg.Type == 6)
                         value = BitConverter.SingleToInt32Bits(value);
+                    if (map.Kinds[i] == Kind.MapContact && paramBytes.Contains(src.Offset))
+                        Stats.Notes.Add($"FAIL event {_event?.ID}: 2004[31] takes its value from outside (DS3's own scripts never do), so it still means the opposite of DS3's");
                     value = Move(value, map.Kinds[i]);
                     break;
             }
