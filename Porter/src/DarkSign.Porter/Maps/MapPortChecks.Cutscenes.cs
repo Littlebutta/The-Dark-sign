@@ -19,7 +19,7 @@ public static partial class MapPortChecks
         yield return ("cutscenes: the cast resolves to the parts the map places or copies of models it loads (as Elden Ring casts); cutscene-only assets get hidden anchors; DS3 draw settings are left out", CutsceneCastResolve);
         yield return ("cutscenes: each cut's Havok file becomes cutNNNN\\a0000.hkx at ID NNNN*10000; files no cut plays are left out", CutsceneCutFiles);
         yield return ("cutscenes: events keep their own and their parent's timeline numbers when timelines are taken out or added (1.0.460 Friede crash)", CutsceneTimelineRelink);
-        yield return ("cutscenes: bones carry the Elden Ring part's name, effect events play converted DS3 effects, a solid model under the decal shader is drawn", CutsceneBonesAndEffects);
+        yield return ("cutscenes: bones carry the Elden Ring part's name, effect events play converted DS3 effects", CutsceneBonesAndEffects);
         yield return ("cutscenes: a cutscene warp to a player part gets an Elden Ring warp region (Other sphere at the part) and the script points at it", CutsceneWarpRegions);
         yield return ("cutscenes: DS3 light events keep the parameters Elden Ring has (ShadingModel dropped, a spot light's Width/Height become FovH/FovV); events mostly unknown are left out", CutsceneLightParams);
         yield return ("cutscenes: DS3 draw-setting events (199 light set, 215 post-process) become Elden Ring's 197 with both events' choices; light sets in the cutscene's file are listed", CutsceneDrawSettings);
@@ -520,23 +520,6 @@ public static partial class MapPortChecks
         Expect(left.Count == 4 && (int)left[3].Parameters[0].Value == 900700010 && stats.EffectsMapped == 1 && stats.EffectsLeftOut == 1
                && stats.EffectsMissing.SequenceEqual([700011]) && !CutsceneTimelineLinks.Problems(mqb).Any(),
             $"the converted effect is played, the other left out ({left.Count} events, {stats.EffectsMapped} mapped, {stats.EffectsLeftOut} left out)");
-
-        // A closed box of 150 vertices is solid; the same vertices all facing up are a surface patch (a decal).
-        FLVER2.Mesh Mesh(Func<int, Vector3> normal)
-        {
-            var mesh = new FLVER2.Mesh { Vertices = [] };
-            for (int i = 0; i < 150; i++)
-            {
-                var v = new FLVER.Vertex();
-                v.Positions.Add(new Vector3(i % 5, i / 5 % 5, i / 25));
-                v.Normals.Add(normal(i));
-                mesh.Vertices.Add(v);
-            }
-            return mesh;
-        }
-        Vector3[] faces = [Vector3.UnitX, -Vector3.UnitX, Vector3.UnitY, -Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitZ];
-        Expect(MapModelPort.IsSolid(Mesh(i => faces[i % 6])) && !MapModelPort.IsSolid(Mesh(_ => Vector3.UnitY)) && !MapModelPort.IsSolid(Mesh(_ => Vector3.Zero)),
-            "normals pointing every way: a solid; all one way, or none: a surface patch");
     }
 
     private static void CutsceneCutFiles()

@@ -635,7 +635,7 @@ public sealed class MapModelPort
     /// <summary>
     /// The kind of Elden Ring material a DS3 material maps to, from its MTD name: "opaque", "edge" (alpha tested:
     /// _e, _Alp, Edge), "alpha" (blended: _al), "nolight" (unlit: sky domes), or "none" for what an opaque surface
-    /// can't stand in for (additive glows, decals, fog cards, shadow-only casters, water, multiply layers), or
+    /// can't stand in for (additive glows, fog cards, shadow-only casters, water, multiply layers), or
     /// "nolight-blend" for an unlit see-through layer (M[A]_al_NoLight: the cloud bands, haze and far mountain rings
     /// around DS3's skies, see <see cref="MapUnlitBlends"/>). "none" meshes are left out of the model until those
     /// materials are ported. Unlit layers whose shape comes from opacity masks (M[A]_al_m_NoLight_Opacity: a cloud
@@ -644,11 +644,15 @@ public sealed class MapModelPort
     /// </summary>
     public static string Ds3Kind(FLVER2.Material material)
     {
-        var mtd = Path.GetFileNameWithoutExtension(ItemText.Leaf(material.MTD ?? ""));
+        // "_Decal" at the end of a DS3 name is no decal lying on another surface: it says this surface can take blood
+        // (all 24 such materials are the plain shaders' "_Bloody" versions, whose g_BloodMaskTexture only a fight fills).
+        // Up to 12-24 the port took the word for what it says and left them out: the hanging cloths of the Painted World,
+        // banners, and objects made of nothing else.
+        var mtd = Regex.Replace(Path.GetFileNameWithoutExtension(ItemText.Leaf(material.MTD ?? "")), "_Decal$", "", RegexOptions.IgnoreCase);
         bool noLight = mtd.Contains("NoLight", StringComparison.OrdinalIgnoreCase);
         // A water surface (M[ARSN]_Water_3normaltet in Firelink, M[ARSN]_Water_DL on the High Wall); not waterfalls,
         // which are flowing cards with their own textures.
-        if (Regex.IsMatch(mtd, @"water(?!fall)", RegexOptions.IgnoreCase) && !Regex.IsMatch(mtd, @"_add|decal|_mul|sfx", RegexOptions.IgnoreCase))
+        if (Regex.IsMatch(mtd, @"water(?!fall)", RegexOptions.IgnoreCase) && !Regex.IsMatch(mtd, @"_add|_mul|sfx", RegexOptions.IgnoreCase))
             return "water";
         // DS3's unlit additive glows (M[A]_add: High Wall's and Lothric Castle's sun glow m30_00_sky_06_a in the sky
         // piece m009000; M[A]_Add_NoLight light shafts): added, with their vertex fade baked in (MapSkyFades).
@@ -664,7 +668,7 @@ public sealed class MapModelPort
         // template's albedo, AET210_040_a, which no map's binder holds.
         if (IsInterior(mtd))
             return "nolight";
-        if (Regex.IsMatch(mtd, @"_add|decal|fog|shadow|_mul|water|sfx|ghost", RegexOptions.IgnoreCase))
+        if (Regex.IsMatch(mtd, @"_add|fog|shadow|_mul|water|sfx|ghost", RegexOptions.IgnoreCase))
             return "none";
         if (Regex.IsMatch(mtd, @"_al(?![a-z])", RegexOptions.IgnoreCase))
             return !noLight ? "alpha"
@@ -680,41 +684,6 @@ public sealed class MapModelPort
         if (Regex.IsMatch(mtd, @"_e(?![a-z])|_alp|edge", RegexOptions.IgnoreCase))
             return "edge";
         return "opaque";
-    }
-
-    /// <summary>Meshes under DS3's decal shader that are solid models and were drawn as ordinary surfaces (<see cref="IsSolid"/>).</summary>
-    public int SolidDecals;
-
-    public static bool IsDecalMaterial(FLVER2.Material material) =>
-        Path.GetFileNameWithoutExtension(ItemText.Leaf(material.MTD ?? "")).Contains("decal", StringComparison.OrdinalIgnoreCase)
-        && Ds3Kind(material) == "none";
-
-    /// <summary>
-    /// Whether a mesh is a closed, solid shape and not a surface patch: a decal lies on a surface, so its normals all
-    /// point much the same way (their mean is long); a solid's point every way and cancel out. Counted over at least
-    /// 100 vertices with a normal, and the shape must have some thickness on every axis.
-    /// </summary>
-    public static bool IsSolid(FLVER2.Mesh mesh)
-    {
-        var sum = Vector3.Zero;
-        var min = new Vector3(float.MaxValue);
-        var max = new Vector3(float.MinValue);
-        int n = 0;
-        foreach (var v in mesh.Vertices)
-        {
-            if (v.Positions.Count == 0)
-                continue;
-            min = Vector3.Min(min, v.Position);
-            max = Vector3.Max(max, v.Position);
-            if (v.Normals.Count == 0 || v.Normal.LengthSquared() < 0.25f)
-                continue;
-            sum += Vector3.Normalize(v.Normal);
-            n++;
-        }
-        if (n < 100)
-            return false;
-        var size = max - min;
-        return MathF.Min(size.X, MathF.Min(size.Y, size.Z)) >= 0.1f && sum.Length() / n < 0.35f;
     }
 
     /// <summary>The albedo-only counterpart of a lit kind: "edge" -> "edge-plain", "opaque" -> "plain".</summary>
@@ -915,7 +884,7 @@ public sealed class MapModelPort
             files.Add(new BinderFile(templateFile.Flags, templateFile.ID + files.Count, folder + leaf, written));
         }
         if (files.Count == 0)
-            throw new InvalidDataException("only effect, decal, water or shadow meshes, which have no Elden Ring material yet");
+            throw new InvalidDataException("only effect, water or shadow meshes, which have no Elden Ring material yet");
         if (allLod)
             lock (LodModels)
                 LodModels.Add(modelNumber);
@@ -965,9 +934,12 @@ public sealed class MapModelPort
         // object that moves stand in many nodes' spaces: no far scenery does.
         if (view?.Fog is { } fog)
             view = view with { Fog = keepNodes ? null : flver.Nodes.Count == 0 ? fog : fog with { Place = WorldTransforms(flver)[0] * fog.Place } };
+        var mtds = flver.Materials.Select(m => Path.GetFileNameWithoutExtension(ItemText.Leaf(m.MTD ?? ""))).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase).ToList();
         ConvertFlver(flver, ds3Id, shines: shines, view: view, seenAs: name);
         if (flver.Meshes.Count == 0)
-            throw new InvalidDataException("only effect, decal, water or shadow meshes, which have no Elden Ring material yet");
+            throw new InvalidDataException(mtds.Count == 0 ? "no mesh at all: DS3 shows only their effects or moves other things by them"
+                : $"only meshes no Elden Ring material fits yet ({string.Join(", ", mtds)})");
         for (int i = 0; i < flver.Materials.Count; i++)
             flver.Materials[i].Index = i;
         if (nodes is null)
@@ -1423,15 +1395,6 @@ public sealed class MapModelPort
                 meshTemplates[mesh] = _templates[mixed.Kind];
             else if (m is not null && TemplateFor(KindFor(m, shines, glows.GetValueOrDefault(m))) is { } t)
                 meshTemplates[mesh] = t;
-            else if (m is not null && IsDecalMaterial(m) && IsSolid(mesh) && Ds3Texture(m, "albedo") is not null)
-            {
-                // A whole solid model under DS3's decal shader (the double door of the Dancer's cathedral, o300370:
-                // 5,459 vertices, half a metre thick, M[ARSN]_Decal): drawn as an ordinary surface. Up to 1.0.47x it
-                // was left out as a decal, the object had nothing to draw and the doorway stood open.
-                meshTemplates[mesh] = _templates["opaque"];
-                lock (_materials)
-                    SolidDecals++;
-            }
             else
             {
                 flver.Meshes.Remove(mesh);

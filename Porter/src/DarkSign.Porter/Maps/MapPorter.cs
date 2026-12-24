@@ -294,6 +294,9 @@ public static class MapPorter
             Step(report, "cutscene models", _objects.ConvertCutsceneModels);
             materials.AddRange(_objects.Models.MatbinFiles(0));
             report.AppendLine("objects: " + _objects.Models.Shine.Summary);
+            if (_objects.Models.LeftOut.Count > 0)
+                report.AppendLine($"objects: meshes left out (no Elden Ring material for them yet): {_objects.Models.LeftOut.Values.Sum()} ("
+                                  + string.Join(", ", _objects.Models.LeftOut.OrderByDescending(k => k.Value).Select(k => $"{k.Key} x{k.Value}")) + ")");
             if (_objects.Models.Glows.Any)
                 report.AppendLine("objects: " + _objects.Models.Glows.Summary(_objects.Models.UnlitScale));
             Step(report, "object materials", () =>
@@ -1188,8 +1191,6 @@ public static class MapPorter
             }
         foreach (var note in models.Notes.Distinct().Take(20))
             report.AppendLine($"  note: {note}");
-        if (models.SolidDecals > 0)
-            report.AppendLine($"  solid models under DS3's decal shader: {models.SolidDecals} meshes drawn as ordinary surfaces");
         if (models.EmptyFlvers > 0)
             report.AppendLine($"  extra FLVERs: {models.EmptyFlvers} left out of their binders (only shadow casters, water or effects in them); the drawable FLVER beside each was kept");
         if (models.LeftOut.Count > 0)

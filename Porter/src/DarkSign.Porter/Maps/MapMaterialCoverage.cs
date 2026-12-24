@@ -34,6 +34,9 @@ public static class MapMaterialCoverage
     private static readonly (Regex Family, string? Missing)[] Known =
     [
         (new(@"^GXFlver_(Col|ColDif|ColDifSpcBump|ColDifSpcBumpMulMask|Grass|GrassSpcBump)$"), null),
+        // "Env" says only which reflection cube such a surface asks for: DS3 compiled the same program for it as for the
+        // plain one, with the same numbers.
+        (new(@"^GXFlver_ColDifSpcBump(MulMask)?Env$"), null),
         (new(@"^MultiBlend[234]_et1$"), null),
         (new(@"^RockBlend$"), null),
         (new(@"^SandBlend(_2)?$"), null),
@@ -43,8 +46,9 @@ public static class MapMaterialCoverage
         (new(@"^(GXFlver_\w*EmiGlow|GXFlver_\w*Emi|MultiBlend2_et1_em)$"), null),
         (new(@"^MultiBlend2_et1_em_Mask2?$"), "the drift and pulse of its glow"),
         (new(@"^MultiBlend[234]_et1_(e|mt1|mp1)$"), "soft edges between its layers"),
-        (new(@"^GXFlver_ColDifSpcBump(MulMask)?Env$"), "a reflection picture of its own"),
-        (new(@"^GXFlver_ColDifSpcBumpTr$"), "light shining through"),
+        // Its lit picture is the plain shader's; the light from behind goes into the G-buffer, which the see-through ones
+        // (_tr_al, 99 of 110 placed pieces: windows) never write.
+        (new(@"^GXFlver_ColDifSpcBumpTr$"), "a little light shining through (solid ones only)"),
         (new(@"^(GXFlver_SSS|SSSLightmap)$"), "light spreading under the surface"),
         (new(@"^Interior$"), null),
         (new(@"^GXFlver_Water\w*$"), "the picture on the water (its mean colour) and its third ripples"),
@@ -170,7 +174,7 @@ public static class MapMaterialCoverage
             var name = shader(g.Key);
             var (verdict, missing) = Judge(name);
             var kinds = g.SelectMany(u => u.Uses.Select(x => x.Drawn)).Distinct().Order(StringComparer.Ordinal).ToList();
-            // A material nothing draws is left out, whatever a rule says of its shader (DS3's decal cloths).
+            // A material nothing draws is left out, whatever a rule says of its shader.
             if (kinds is ["none"] && verdict is Verdict.Full or Verdict.Part)
                 (verdict, missing) = (Verdict.LeftOut, "all of it: the port can't draw it yet");
             double times = g.Sum(u => (double)u.Times * u.Uses.Count);
