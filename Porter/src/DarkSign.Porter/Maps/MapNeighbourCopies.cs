@@ -124,7 +124,7 @@ public static class MapNeighbourCopies
             part.EntityID = piece.EntityID;
             part.Gparam.LightSetID = piece.Gparam.LightSetID;
             part.Gparam.FogParamID = piece.Gparam.FogParamID;
-            MsbPort.ApplyPieceGroups(part.Unk1);
+            MapDrawGroups.Clear(part.Unk1);
             var model = asset.Name;
             int instance = 9000;
             while (names.Contains($"{model}_{instance:D4}"))

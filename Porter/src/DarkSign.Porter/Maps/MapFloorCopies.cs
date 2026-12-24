@@ -4,7 +4,7 @@ namespace DarkSign.Porter.Maps;
 
 /// <summary>
 /// DS3's floor copies (hit filter <see cref="MsbPort.Ds3FloorCopyFilter"/>) act, in the ported layout, as the floor they
-/// lie on: same display groups and the same connect collisions.
+/// lie on: the same connect collisions.
 /// <para>
 /// Why (Devin's playtest of the 2026-12-03 17:58 build, c57d1da: "the tunnel that leads to the catacombs after the abyss watcher fight does not
 /// load and is just a hole through the map"): DS3 lays a filter-24 copy over many of its floors, and over almost every
@@ -21,8 +21,8 @@ namespace DarkSign.Porter.Maps;
 /// Measured on every DS3 map (2026-12-04, <see cref="Find"/> over Devin's DS3 layouts and map-diag floor cells): 291
 /// filter-24 copies, 260 of them with one floor under at least <see cref="MinShare"/> of their cells; 19 of those floors
 /// are doorways (m30 2, m30_01 1, m33 13: every doorway into the Cathedral, the Catacombs and the Undead Settlement;
-/// m50 2, m51 1). So it is done for every copy on every map: a copy with a partner floor takes that floor's display groups
-/// and gets a copy of each of its connects. A copy that lies on no one floor keeps what it has.
+/// m50 2, m51 1). So it is done for every copy on every map: a copy with a partner floor gets a copy of each of its
+/// connects. What a copy shows is the view lists' (<see cref="MapViewLists"/>: what the floors it lies on show).
 /// </para>
 /// </summary>
 public static class MapFloorCopies
@@ -80,14 +80,13 @@ public static class MapFloorCopies
     }
 
     /// <summary>
-    /// Gives each copy in the ported layout its partner's display groups (Unk1 display and Unk2) and a copy of each of the
-    /// partner's connects. Run after <see cref="MapConnectDisplay.Apply"/>, which writes the partner's groups. Returns the
-    /// copies changed and the connects added.
+    /// Gives each copy in the ported layout a copy of each of its partner's connects, their lists included, so run it after
+    /// <see cref="MapViewLists.Apply"/>, which writes those (and what the copy itself shows). Returns the connects added.
     /// </summary>
-    public static (int Copies, int Connects) Apply(MSBE msb, IReadOnlyList<Copy> copies)
+    public static int AddConnects(MSBE msb, IReadOnlyList<Copy> copies)
     {
         msb.Parts.ConnectCollisions.RemoveAll(IsOurs);
-        int changed = 0, connects = 0;
+        int connects = 0;
         var names = msb.Parts.ConnectCollisions.Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var copy in copies)
         {
@@ -95,14 +94,6 @@ public static class MapFloorCopies
             var partner = msb.Parts.Collisions.FirstOrDefault(c => c.Name == copy.Partner);
             if (mine is null || partner is null)
                 continue;
-            if (partner.Unk1 is { } p1)
-                MapDrawGroups.Set(mine.Unk1, MapDrawGroups.Display(p1), MapDrawGroups.Draw(p1));
-            if (mine.Unk2 is { } u2 && partner.Unk2 is { } p2)
-            {
-                u2.Condition = p2.Condition;
-                Array.Copy(p2.DispGroups, u2.DispGroups, Math.Min(p2.DispGroups.Length, u2.DispGroups.Length));
-            }
-            changed++;
             int n = 0;
             foreach (var src in msb.Parts.ConnectCollisions.Where(c => c.CollisionName == partner.Name && !IsOurs(c)).ToList())
             {
@@ -119,10 +110,10 @@ public static class MapFloorCopies
                 connects++;
             }
         }
-        return (changed, connects);
+        return connects;
     }
 
     private static bool IsOurs(MSBE.Part.ConnectCollision c) =>
         c.Name.Length > 5 && c.Name[^5] == '_' && int.TryParse(c.Name[^4..], out var n)
-        && n >= ConnectInstance && n < MapConnectDisplay.NothingConnectInstance && c.InstanceID == n;
+        && n >= ConnectInstance && n < ConnectInstance + 100 && c.InstanceID == n;
 }

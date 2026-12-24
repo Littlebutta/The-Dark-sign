@@ -67,7 +67,7 @@ public static class MsbPort
             var part = (MSBE.Part.MapPiece)mapPieceTemplate.DeepCopy();
             CopyCommon(src, part, ds3Id, erId);
             part.EntityID = MapStates.EntityFor(states, MapStates.Kind.MapPiece, src.Name, part.EntityID);
-            ApplyPieceGroups(part.Unk1);
+            MapViewLists.Write(part.Unk1, src.DrawGroups);
             DrawNormally(part, MapDrawParams.FirstRow);
             msb.Parts.MapPieces.Add(part);
             AddModel(msb.Models.MapPieces, src.ModelName, mapPieceModel, erId);
@@ -79,14 +79,9 @@ public static class MsbPort
             notes.Add("most of this map's pieces are off DS3's base layer; layers are not used to leave pieces out");
 
         var remapped = new List<string>();
-        var unknownFilter = new List<string>();
+        var unknownFilter = new List<(MSB3.Part.Collision Src, MSBE.Part.Collision Part)>();
         foreach (var src in ds3.Parts.Collisions)
         {
-            if (!ErKnowsFilter(src.HitFilterID))
-            {
-                unknownFilter.Add($"{src.Name} (filter {src.HitFilterID})");
-                continue;
-            }
             var part = (MSBE.Part.Collision)collisionTemplate.DeepCopy();
             CopyCommon(src, part, ds3Id, erId);
             part.EntityID = MapStates.EntityFor(states, MapStates.Kind.Collision, src.Name, part.EntityID);
@@ -103,8 +98,19 @@ public static class MsbPort
             // every load: the copy of DS3's name the map text step writes (MapText). Unnamed ground is filled below.
             part.LocationTextID = MapText.CollisionPlace(src.MapNameID);
             msb.Parts.Collisions.Add(part);
+            if (!ErKnowsFilter(src.HitFilterID))
+            {
+                unknownFilter.Add((src, part));
+                continue;
+            }
             AddModel(msb.Models.Collisions, src.ModelName, collisionModel, erId);
         }
+        // A collision with a filter Elden Ring lacks keeps its place in the list, not its hit (MapViewLists.ToPlaceholder).
+        if (msb.Parts.Collisions.FirstOrDefault(c => unknownFilter.All(u => u.Part != c)) is { } ordinary)
+            foreach (var (_, part) in unknownFilter)
+                MapViewLists.ToPlaceholder(msb, part, ordinary);
+        else
+            msb.Parts.Collisions.Clear();
 
         int placesFilled = MapText.FillCollisionPlaces(msb.Parts.Collisions);
         if (placesFilled > 0)
@@ -112,7 +118,8 @@ public static class MsbPort
 
         if (unknownFilter.Count > 0)
             notes.Add($"hit filters: {unknownFilter.Count} DS3 collisions left out, their filter is one Elden Ring never uses and the layout "
-                      + $"would not read back: {string.Join(", ", unknownFilter.Take(12))}{(unknownFilter.Count > 12 ? ", ..." : "")}");
+                      + $"would not read back; a copy of another collision far below the map keeps their place in the list: "
+                      + $"{string.Join(", ", unknownFilter.Take(12).Select(u => $"{u.Src.Name} (filter {u.Src.HitFilterID})"))}{(unknownFilter.Count > 12 ? ", ..." : "")}");
         if (remapped.Count > 0)
             notes.Add($"hit filters: {remapped.Count} DS3 filter-{Ds3FloorCopyFilter} collisions written as normal floor ({(int)MSBE.Part.Collision.HitFilterType.Standard}): "
                       + $"{string.Join(", ", remapped.Take(12))}{(remapped.Count > 12 ? ", ..." : "")}");
@@ -170,7 +177,7 @@ public static class MsbPort
                       + (Guarded(ds3, start) ? "; every point has an enemy beside it" : ""));
         }
 
-        notes.Add("draw groups: off; every piece is drawn from everywhere, nothing is culled");
+        notes.Add("draw groups: DS3's on every piece; the view list step says what each floor shows (MapViewLists)");
 
         // Elden Ring's MSBs have one layer table entry list and reference models by index; SoulsFormats rebuilds
         // indices from names on write.
@@ -405,13 +412,6 @@ public static class MsbPort
         var underscore = name.LastIndexOf('_');
         return underscore >= 0 && int.TryParse(name[(underscore + 1)..], out var n) ? n : 0;
     }
-
-    /// <summary>
-    /// Map pieces and objects: no group masks, as every part the colosseums draw (483 assets) and JortPob's map pieces
-    /// have them, which Elden Ring draws from everywhere. (DS3's own culling groups hid the wrong things in game in
-    /// 1.0.414-1.0.417.)
-    /// </summary>
-    internal static void ApplyPieceGroups(MSBE.Part.UnkStruct1? unk1) => MapDrawGroups.Clear(unk1);
 
     /// <summary>Collisions, enemies and player points: every group on (drawn from everywhere, showing everything).</summary>
     internal static void ApplyGroups(MSBE.Part.UnkStruct1? unk1) => MapDrawGroups.SetAll(unk1);

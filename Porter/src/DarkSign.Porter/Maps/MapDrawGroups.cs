@@ -4,32 +4,23 @@ using SoulsFormats;
 namespace DarkSign.Porter.Maps;
 
 /// <summary>
-/// DS3's culling ("draw groups") carried into Elden Ring's part struct.
+/// The group lists of an Elden Ring part ("draw groups"), field by field. What the port writes into them, and the rule
+/// Elden Ring reads them by, is in <see cref="MapViewLists"/>.
 ///
-/// Both games hide map parts the same way: each collision lists the groups that are shown while the player stands on
-/// it, and a part is drawn only while one of its own groups is shown. DS3 names these piece.DrawGroups and
-/// collision.DispGroups (Smithbox's DS3 MSB meta; measured on m31: a piece is drawn from a median 10 of the map's 93
-/// collisions, and standing on one collision shows a median 655 of the map's 3,782 pieces).
-///
-/// Elden Ring keeps the groups in a 0xC8-byte struct that the porter's SoulsFormatsNEXT reads as three arrays,
+/// Elden Ring keeps them in a 0xC8-byte struct that the porter's SoulsFormatsNEXT reads as three arrays,
 /// "DisplayGroups" (8 words), "DrawGroups" (8) and "CollisionMask" (32), none of them understood. Smithbox's MSBE
 /// (vawser/Smithbox, src/Andre/SoulsFormats/.../MSBE/PartsParam.cs, DisplayDataStruct; documented in
 /// Smithbox.Data/Assets/MSB/ER/Meta/Part/Part.xml) decodes the same bytes as six 8-word arrays:
 /// <list type="number">
-/// <item>DisplayGroups: the groups shown while the player stands on this collision (SoulsFormatsNEXT DisplayGroups);</item>
+/// <item>DisplayGroups (SoulsFormatsNEXT DisplayGroups): the part is shown while the map shows one of these; empty means always;</item>
 /// <item>AltDisplayGroups (SoulsFormatsNEXT "DrawGroups");</item>
 /// <item>AltDisplayGroupsMask (CollisionMask words 0-7);</item>
-/// <item>DrawGroups: the part is drawn while any of these is shown (CollisionMask words 8-15);</item>
+/// <item>DrawGroups (CollisionMask words 8-15): a part that isn't shown stays loaded while the floors around the player show one of these;</item>
 /// <item>AltDrawGroups (CollisionMask words 16-23);</item>
 /// <item>AltDrawGroupsMask (CollisionMask words 24-31);</item>
 /// </list>
-/// then NoAltGroupMerge (Condition1) and UseAltGroups (Condition2): with UseAltGroups set, the game either swaps in the
-/// alternate groups or merges them in through the masks, depending on a game state.
-///
-/// Checked on vanilla Stormveil (m10_00_00_00) with this reading: every one of its 223 map pieces that has draw groups
-/// is drawn from at least one collision (a median 16 of 111). Read the other way, the way builds
-/// wrote DS3's masks up to 1.0.4xx (DS3 draw groups into the first array, display groups into the second), 105 of
-/// Stormveil's pieces would never be drawn, and the ported pieces' real draw groups stayed empty, so they never culled.
+/// then NoAltGroupMerge (Condition1) and UseAltGroups (Condition2): with UseAltGroups set, the bits outside a mask come
+/// from the alternate list. What a collision shows is not here but in its second struct (<c>Unk2</c>: number and groups).
 ///
 /// Parts are written so that both readings of the alternate groups give the same result: the alternate arrays are
 /// copies of the main ones and the masks keep every bit, with UseAltGroups set as 340 of Stormveil's 343 pieces have it.
@@ -46,9 +37,8 @@ public static class MapDrawGroups
     public static Span<uint> AltDrawMask(MSBE.Part.UnkStruct1 u) => u.CollisionMask.AsSpan(3 * Words, Words);
 
     /// <summary>
-    /// Writes a part's groups: <paramref name="display"/> (what standing on this collision shows; DS3 DispGroups) and
-    /// <paramref name="draw"/> (when this part is drawn; DS3 DrawGroups). A part with neither carries no masks at all,
-    /// as JortPob's parts and the colosseums' own have them, and is drawn from everywhere.
+    /// Writes a part's lists: <paramref name="display"/> (shown by) and <paramref name="draw"/> (kept loaded by). A part
+    /// with neither carries no masks at all, as JortPob's parts and the colosseums' own have them, and is always shown.
     /// </summary>
     public static void Set(MSBE.Part.UnkStruct1? u, ReadOnlySpan<uint> display, ReadOnlySpan<uint> draw)
     {

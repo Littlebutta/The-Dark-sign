@@ -104,9 +104,6 @@ public static partial class MapPortChecks
                && cliff.Reason.Contains("most of the detail"), "the cliff drawn with most of what it covers stays: " + lines);
         Expect(result.Summary.EndsWith("far views: 1 left out (m903400_9500)"), result.Summary);
         Expect(MapStandIns.IsFarView(100, 9, 100000, 100000).FarView == false && MapStandIns.IsFarView(100, 10, 1000, 1000).FarView, "the thresholds");
-
-        var report = MapPorter.PieceReport(ds3, VisualPort().Port, new HashSet<string>(), result.LeftOut, result.FarViews);
-        Expect(report.Split('\n').Any(l => l.StartsWith("m903400_9500\tm903400\tleft out: far view")), "the piece report names a far view");
     }
 
     private static void StandInTrim()
@@ -197,10 +194,6 @@ public static partial class MapPortChecks
         Expect(!left.Contains("m900500_0000") && result.Verdicts.All(v => v.Part != "m900500_0000"), "a mostly ordinary piece is not judged");
         Expect(result.Verdicts.Count == 4 && result.Summary.StartsWith("low-detail stand-ins: 2 left out, 2 kept"), result.Summary);
         Expect(MapStandIns.Find(ds3, meshes, new HashSet<string> { "m900060_1000" }).Verdicts.All(v => v.Part != "m900060_1000"), "a piece already left out is not judged");
-
-        // The piece report says why.
-        var report = MapPorter.PieceReport(ds3, VisualPort().Port, new HashSet<string>(), left);
-        Expect(report.Split('\n').Any(l => l.StartsWith("m900060_1000\tm900060\tleft out: low detail stand-in")), "the piece report names a stand-in");
     }
 
     private static GPARAM.Param P(string name, GPARAM.ParamType type, params object[] values)

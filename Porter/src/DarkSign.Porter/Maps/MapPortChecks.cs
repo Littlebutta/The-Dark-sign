@@ -54,6 +54,8 @@ public static partial class MapPortChecks
             yield return check;
         foreach (var check in CoverageChecks())
             yield return check;
+        foreach (var check in ViewListChecks())
+            yield return check;
         foreach (var check in DoorwayChecks())
             yield return check;
         foreach (var check in MusicChecks())
@@ -338,8 +340,7 @@ public static partial class MapPortChecks
         var piece = msb.Parts.MapPieces.Single();
         Expect(piece.Name == "m000100_0000" && piece.ModelName == "m000100" && piece.Position == new Vector3(1, 2, 3), "map piece fields");
         Expect(piece.EntityID == 45000100, $"map piece entity {piece.EntityID}");
-        Expect(piece.Unk1.DisplayGroups.Concat(piece.Unk1.DrawGroups).Concat(piece.Unk1.CollisionMask).All(g => g == 0),
-            "map pieces carry no groups by default (everything visible; DS3 culling went wrong in 1.0.417)");
+        Expect(MapDrawGroups.Display(piece.Unk1).SequenceEqual(SyntheticDs3().Parts.MapPieces[0].DrawGroups), "a map piece is shown by DS3's draw groups (MapViewLists)");
         Expect(piece.isUsePartsDrawParamID == 1 && piece.PartsDrawParamID == MapDrawParams.FirstRow, "map pieces name a PartsDrawParam row");
         var collision = msb.Parts.Collisions.Single();
         Expect((int)collision.HitFilterID == 8 && collision.Rotation == new Vector3(0, 90, 0), "collision fields");
@@ -431,14 +432,22 @@ public static partial class MapPortChecks
 
     private static void LayoutGroups()
     {
-        // DS3's groups land in Elden Ring's real fields (Smithbox's MSBE decoding, MapDrawGroups): the piece's DS3
-        // DrawGroups are its draw groups (CollisionMask words 8-15), its DispGroups its display groups; the alternate
-        // groups are copies and their masks keep every bit, so a swap or a merge changes nothing. DS3's load groups
-        // (BackreadGroups) have no Elden Ring field and are not written.
-        // Nothing culled: pieces without masks, collisions and enemies with every group on.
-        var all = MsbPort.Convert(SyntheticDs3(), SyntheticHost(), Ds3Id, ErId).Msb;
+        // A piece's DS3 DrawGroups land in the list Elden Ring shows it by and the one it stays loaded by (Smithbox's MSBE
+        // decoding, MapDrawGroups); the alternate lists are copies and their masks keep every bit, so a swap or a merge
+        // changes nothing. A piece without groups has no masks. Until the view list step has run, every floor shows all.
+        var ds3 = SyntheticDs3();
+        ds3.Parts.MapPieces[0].DrawGroups[3] = 0x40;
+        for (int w = 0; w < 8; w++)
+            if (w != 3)
+                ds3.Parts.MapPieces[0].DrawGroups[w] = 0;
+        var all = MsbPort.Convert(ds3, SyntheticHost(), Ds3Id, ErId).Msb;
         var a = all.Parts.MapPieces.Single().Unk1;
-        Expect(a.DisplayGroups.Concat(a.DrawGroups).Concat(a.CollisionMask).All(g => g == 0) && a.Condition2 == 0, "pieces carry no masks");
+        uint[] groups = [0, 0, 0, 0x40, 0, 0, 0, 0];
+        Expect(a.DisplayGroups.SequenceEqual(groups) && a.DrawGroups.SequenceEqual(groups) && a.Condition2 == 1
+               && a.CollisionMask.SequenceEqual([.. Enumerable.Repeat(0xFFFFFFFF, 8), .. groups, .. groups, .. Enumerable.Repeat(0xFFFFFFFF, 8)]), "a piece's groups, in all six lists");
+        Array.Clear(ds3.Parts.MapPieces[0].DrawGroups);
+        a = MsbPort.Convert(ds3, SyntheticHost(), Ds3Id, ErId).Msb.Parts.MapPieces.Single().Unk1;
+        Expect(a.DisplayGroups.Concat(a.DrawGroups).Concat(a.CollisionMask).All(g => g == 0) && a.Condition2 == 0, "a piece without groups carries no masks");
         Expect(all.Parts.Collisions.Single().Unk1.CollisionMask.All(g => g == 0xFFFFFFFF), "collisions show everything");
         Expect(all.Parts.Players.All(pl => pl.Unk1.CollisionMask.All(g => g == 0xFFFFFFFF)), "player points drawn from everywhere");
     }
