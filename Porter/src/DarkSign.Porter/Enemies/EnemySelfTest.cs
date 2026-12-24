@@ -148,7 +148,7 @@ public static class EnemySelfTest
             Check("section fallback: no cross-section borrow from a section's own TAE file", ChrPort.SectionFallback((1, 20002), 1, (1, 3000), hkxOf, holders) is null);
         }
 
-        // Cancel and super armor windows come from the DS3 move (ChrTae.AiCancelJumpTables), lethal ones as before.
+        // Cancel and super armor windows come from the DS3 move (ChrTae.JumpTable).
         {
             static TAE.Event Flag(float a, float b, int id) => new(a, b, 0, 0, [.. BitConverter.GetBytes(id), 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 6, 0, 0, 0], false);
             var template = new TAE.Animation(20003, new TAE.Animation.AnimMiniHeader.Standard(), "a000_020003.hkt");
@@ -162,12 +162,12 @@ public static class EnemySelfTest
             var ds3 = new List<TAE.Event> { Flag(0, 21, 24), Flag(21.9f, 22, 23), Flag(21.9f, 22, 86) };
             var revival = ChrTae.Merge(ds3, template, new Dictionary<int, int> { [0] = 16 }, new Dictionary<int, TAE.EventGroup>(), 22, 3.3f);
             var jts = revival.Select(e => (ChrTae.JumpTableId(e), e.StartTime)).ToList();
-            Check("cancels: the template's AI cancels and super armor go, DS3's come at DS3's times; other template flags stay (scaled)",
+            Check("cancels: the template's AI cancels and super armor go, DS3's come at DS3's times; the engine's foot IK flag stays (scaled)",
                 jts.Count == 4 && jts.Contains((24, 0f)) && jts.Contains((23, 21.9f)) && jts.Contains((86, 21.9f))
                 && jts.Any(j => j.Item1 == 28) && revival.All(e => e.Group == group));
         }
 
-        // Move windows (ChrTae.MoveJumpTables) and turn speeds (224) come from the DS3 move too (Friede's attacks, 1.0.973).
+        // Move windows (ChrTae.JumpTable) and turn speeds (224) come from the DS3 move too (Friede's attacks, 1.0.973).
         {
             static TAE.Event Flag(float a, float b, int id) => new(a, b, 0, 0, [.. BitConverter.GetBytes(id), 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 6, 0, 0, 0], false);
             static TAE.Event Turn(float a, float b, float speed, byte unk) => new(a, b, 224, 0, [.. BitConverter.GetBytes(speed), 0, unk, 0, 0], false);
@@ -185,12 +185,23 @@ public static class EnemySelfTest
                 e.Group = turnGroup;
                 template.Events.Add(e);
             }
-            var ds3 = new List<TAE.Event> { Flag(0.6f, 0.7f, 5), Flag(0.6f, 1.5f, 113), Turn(0, 0.8f, 360, 0), Turn(0.8f, 1.5f, 45, 0) };
+            foreach (var e in new[] { Flag(0, 1, 132), Flag(0, 1, 39), Flag(0.2f, 0.4f, 67) })
+            {
+                e.Group = jtGroup;
+                template.Events.Add(e);
+            }
+            // DS3's guard window names the guard row's BehaviorParam judge (910, the Lothric Knight's spear) and has
+            // leftovers in ArgD (0x55); its flag 0 does nothing.
+            var guard = new TAE.Event(0.2f, 2.8f, 0, 0, [3, 0, 0, 0, 0, 0, 0, 0, .. BitConverter.GetBytes(910), 6, 0x55, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], false);
+            var ds3 = new List<TAE.Event> { Flag(0.6f, 0.7f, 5), Flag(0.6f, 1.5f, 113), guard, Flag(0, 3, 0), Turn(0, 0.8f, 360, 0), Turn(0.8f, 1.5f, 45, 0) };
             var attack = ChrTae.Merge(ds3, template, new Dictionary<int, int> { [0] = 16, [224] = 8 }, new Dictionary<int, TAE.EventGroup>(), 3, 3);
             var turns = attack.Where(e => e.Type == 224).Select(e => (e.StartTime, BitConverter.ToSingle(e.GetParameterBytes(false), 0), e.GetParameterBytes(false)[5], e.GetParameterBytes(false).Length)).ToList();
             var jts = attack.Where(e => e.Type == 0).Select(e => (ChrTae.JumpTableId(e), e.StartTime)).ToList();
-            Check("move windows: DS3's parry (5) and height correction (113) at DS3's times, the template's parry gone, its other flags kept",
-                jts.Count == 3 && jts.Contains((5, 0.6f)) && jts.Contains((113, 0.6f)) && jts.Any(j => j.Item1 == 28) && !jts.Contains((5, 0f)));
+            var guardBytes = attack.FirstOrDefault(e => ChrTae.JumpTableId(e) == 3)?.GetParameterBytes(false);
+            Check("move windows: DS3's guard (3) comes with its behaviour judge at Elden Ring's length, the unused byte cleared",
+                guardBytes is { Length: 16 } && BitConverter.ToInt32(guardBytes, 8) == 910 && guardBytes[12] == 6 && guardBytes[13] == 0);
+            Check("move windows: DS3's parry (5) and height correction (113) at DS3's times; the template's parry, jump, hurtbox and invincibility windows gone, its foot IK flag kept, DS3's empty flag left out",
+                jts.Count == 4 && jts.Contains((5, 0.6f)) && jts.Contains((113, 0.6f)) && jts.Any(j => j.Item1 == 28) && !jts.Contains((5, 0f)));
             Check("turn speed: DS3's 360/45 deg/s at DS3's times, Elden Ring's 0xFF byte, template length; the template's turns gone",
                 turns.Count == 2 && turns.Contains((0f, 360f, (byte)0xFF, 8)) && turns.Contains((0.8f, 45f, (byte)0xFF, 8))
                 && attack.Where(e => e.Type == 224).All(e => e.Group == turnGroup));
@@ -462,42 +473,59 @@ public static class EnemySelfTest
         Check("TAE animation keys: 3000 in a000 -> (0,3000); 61003000 -> (61,3000)",
             ChrPort.AnimKey(3000, 0) == (0, 3000) && ChrPort.AnimKey(61003000, 0) == (61, 3000));
 
-        // TAE merge: template behaviour windows kept and scaled to DS3's length, DS3's other events added when they fit.
+        // TAE merge: the template's engine flags kept and scaled to DS3's length, DS3's events added when they fit.
+        static byte[] Jt(int id) { var b = new byte[16]; BitConverter.GetBytes(id).CopyTo(b, 0); return b; }
         var anim = new TAE.Animation(3000, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003000.hkx");
         var jumpTable = new TAE.EventGroup(0);
         anim.EventGroups.Add(jumpTable);
-        anim.Events.Add(new TAE.Event(1f, 2f, 0, 0, new byte[16], false) { Group = jumpTable });
+        anim.Events.Add(new TAE.Event(1f, 2f, 0, 0, Jt(28), false) { Group = jumpTable });
         anim.Events.Add(new TAE.Event(0.5f, 0.6f, 1, 0, new byte[48], false)); // template attack: replaced by DS3's
         var ds3Events = new List<TAE.Event>
         {
             new(0.7f, 0.9f, 1, 0, new byte[48], false), // DS3 attack, same size: kept
             new(0.1f, 0.2f, 2, 0, new byte[8], false), // wrong size for Elden Ring: dropped
-            new(0.3f, 0.4f, 0, 0, new byte[16], false), // DS3 jump table: the template's stays
+            new(0.3f, 0.4f, 0, 0, new byte[16], false), // DS3 jump table that does nothing: left out
         };
         var merged = ChrTae.Merge(ds3Events, anim, new Dictionary<int, int> { [0] = 16, [1] = 48, [2] = 12 },
             new Dictionary<int, TAE.EventGroup> { [1] = new TAE.EventGroup(1) }, 3f, 1.5f);
-        Check("TAE merge: template jump table kept and stretched to DS3's length (1-2s -> 2-4s)",
+        Check("TAE merge: the template's foot IK flag kept and stretched to DS3's length (1-2s -> 2-4s)",
             merged.Count(e => e.Type == 0) == 1 && merged.First(e => e.Type == 0) is { StartTime: 2f, EndTime: 4f });
         Check("TAE merge: DS3's attack replaces the template's, wrong-size events dropped",
             merged.Count(e => e.Type == 1) == 1 && merged.First(e => e.Type == 1).StartTime == 0.7f && merged.All(e => e.Type != 2));
         Check("TAE merge: every event has a group", merged.All(e => e.Group is not null));
         // A template death move's kill/disappear flags never ride on a DS3 move that doesn't die (Gundyr's stand-up
         // 20002 on c3060's death move 20002: JumpTable 12 Kill Character, 46 Disappear Character).
-        static byte[] Jt(int id) { var b = new byte[16]; BitConverter.GetBytes(id).CopyTo(b, 0); return b; }
         var deathAnim = new TAE.Animation(20002, new TAE.Animation.AnimMiniHeader.Standard(), "a000_020002.hkx");
         var deathJt = new TAE.EventGroup(0);
         deathAnim.EventGroups.Add(deathJt);
         foreach (var (id, t) in new[] { (12, 0.8f), (46, 4.9f), (28, 0f) })
             deathAnim.Events.Add(new TAE.Event(t, t + 0.1f, 0, 0, Jt(id), false) { Group = deathJt });
-        var lethalDropped = new Dictionary<int, int>();
         var standUp = ChrTae.Merge([new(3.6f, 4.6f, 231, 0, new byte[16], false)], deathAnim, new Dictionary<int, int> { [0] = 16 },
-            new Dictionary<int, TAE.EventGroup>(), 5f, 5f, lethalDropped: lethalDropped);
+            new Dictionary<int, TAE.EventGroup>(), 5f, 5f);
         Check("TAE merge: template JumpTables 12/46 (kill, disappear) left off a DS3 move that doesn't die; 28 kept",
-            standUp.Where(e => e.Type == 0).Select(ChrTae.JumpTableId).SequenceEqual([28]) && lethalDropped.Count == 2);
+            standUp.Where(e => e.Type == 0).Select(ChrTae.JumpTableId).SequenceEqual([28]));
         var dying = ChrTae.Merge([new(0.5f, 0.6f, 0, 0, Jt(12), false)], deathAnim, new Dictionary<int, int> { [0] = 16 },
             new Dictionary<int, TAE.EventGroup>(), 5f, 5f);
-        Check("TAE merge: a DS3 death move keeps the template's kill/disappear JumpTables",
-            dying.Where(e => e.Type == 0).Select(ChrTae.JumpTableId).OrderBy(i => i).SequenceEqual([12, 28, 46]));
+        Check("TAE merge: a DS3 death move dies at DS3's time, not the template's",
+            dying.Where(e => e.Type == 0).Select(e => (ChrTae.JumpTableId(e), e.StartTime)).OrderBy(i => i).SequenceEqual([(12, 0.5f), (28, 0f)]));
+        // A death move the graph trimming gave its own entry (no template events) kills too, but DS3's death move that only
+        // stands in for a template attack (the nearest move DS3 has) doesn't.
+        var ownDeath = new TAE.Animation(10030, new TAE.Animation.AnimMiniHeader.Standard(), "a000_010030.hkx");
+        Dictionary<int, TAE.EventGroup> jtGroups = new() { [0] = new TAE.EventGroup(0) };
+        Check("TAE merge: a DS3 death move with an entry of its own kills the character",
+            ChrTae.Merge([new(0.8f, 0.9f, 0, 0, Jt(12), false)], ownDeath, new Dictionary<int, int> { [0] = 16 }, jtGroups, 2f, 2f).Count(e => ChrTae.JumpTableId(e) == 12) == 1);
+        var lethalDropped = new Dictionary<int, int>();
+        var borrowed = new TAE.Animation(3009, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003009.hkx");
+        Check("TAE merge: a DS3 death move standing in for another move kills nobody, on a template death move it does",
+            ChrTae.Merge([new(0.8f, 0.9f, 0, 0, Jt(12), false), new(0.1f, 0.2f, 0, 0, Jt(7), false)], borrowed, new Dictionary<int, int> { [0] = 16 }, jtGroups, 2f, 2f,
+                lethalDropped: lethalDropped, standIn: true).Select(ChrTae.JumpTableId).SequenceEqual([7]) && lethalDropped.GetValueOrDefault(12) == 1
+            && ChrTae.Merge([new(0.8f, 0.9f, 0, 0, Jt(12), false)], deathAnim, new Dictionary<int, int> { [0] = 16 }, jtGroups, 2f, 2f, standIn: true).Any(e => ChrTae.JumpTableId(e) == 12));
+        // The bytes Elden Ring added to events both games have (ChrTae.AddErArguments).
+        var twist = new byte[48];
+        var fade = new byte[16];
+        ChrTae.AddErArguments(700, twist);
+        ChrTae.AddErArguments(193, fade);
+        Check("TAE merge: DS3's twist (700) and fade (193) events get the byte all of Elden Ring's own have", twist[21] == 0xFF && fade[8] == 1);
         // A map script's signal (type 231, the Hollow Soldier's burst telling common event 20005415 to swap in the Pus
         // of Man) comes along though the template's TAE has no event of the type, in a group of its own.
         var signalAnim = new TAE.Animation(3010, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003010.hkx");
@@ -549,7 +577,7 @@ public static class EnemySelfTest
         Check("TAE merge: DS3's SetAdditiveAnim (601) never comes along, even at Elden Ring's length with a template group",
             additiveMerged.Count == 0 && additiveDropped.GetValueOrDefault(601) == 1);
         Check("TAE layouts: types Elden Ring reads differently (601 additive, 193 opacity) are not admitted from other Elden Ring characters",
-            ChrTae.ReadDifferently.Contains(601) && ChrTae.ReadDifferently.Contains(193) && !ChrTae.ReadDifferently.Contains(5) && !ChrTae.ReadDifferently.Contains(1));
+            ChrTae.ReadDifferently.Contains(601) && ChrTae.ReadDifferently.Contains(64) && !ChrTae.ReadDifferently.Contains(5) && !ChrTae.ReadDifferently.Contains(1));
         // 1.0.5xx: Pontiff's right-hand cape stuck to his left = the template's cloth (c3570_c.hkx, its own skirt and tail
         // bones) kept in the chrbnd under DS3's model.
         Check("cloth: the template's cloth files are recognised and left out by default",
@@ -1246,6 +1274,7 @@ public static class EnemySelfTest
         AiSelfTest.Run(Check);
         ChrVariantsSelfTest.Run(Check);
         ChrFlowSelfTest.Run(Check);
+        ChrGraphTrimSelfTest.Run(Check);
         EventChains.SelfTest(Check);
 
         Console.WriteLine(failures == 0 ? "enemy-selftest: all checks passed" : $"enemy-selftest: {failures} check(s) FAILED");

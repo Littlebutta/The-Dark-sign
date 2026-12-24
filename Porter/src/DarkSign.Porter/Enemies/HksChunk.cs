@@ -209,6 +209,49 @@ public sealed class HksChunk
         return changed;
     }
 
+    /// <summary>
+    /// Calls <c>ai:method(X, TARGET_SELF)</c> become <c>function(ai, X)</c> for each method named (method -> function), in
+    /// place, so no jump moves: SELF, GETGLOBAL X, GETGLOBAL TARGET_SELF, CALL become MOVE, GETGLOBAL function, GETGLOBAL
+    /// X, CALL with one argument less. A call of any other shape stays and is counted in <paramref name="left"/>.
+    /// Returns how many calls changed.
+    /// </summary>
+    public int ReplaceMethodCalls(IReadOnlyDictionary<string, string> methods, out int left)
+    {
+        int changed = 0;
+        left = 0;
+        foreach (var f in Main.All())
+        {
+            string? global(uint ins, int register) => Op(ins) == 5 && A(ins) == register && Bx(ins) < f.Constants.Count ? f.Constants[Bx(ins)].AsString : null;
+            var code = f.Instructions;
+            for (int i = 0; i < code.Count; i++)
+            {
+                if (Op(code[i]) != 11 || C(code[i]) is var c && (c < 250 || c - 250 >= f.Constants.Count) || f.Constants[C(code[i]) - 250].AsString is not { } method
+                    || !methods.TryGetValue(method, out var function))
+                    continue;
+                int a = A(code[i]);
+                if (i + 3 >= code.Count || global(code[i + 1], a + 2) is null || global(code[i + 2], a + 3) != "TARGET_SELF"
+                    || Op(code[i + 3]) != 25 || A(code[i + 3]) != a || B(code[i + 3]) != 4)
+                {
+                    left++;
+                    continue;
+                }
+                int k = f.Constants.FindIndex(x => x.AsString == function);
+                if (k < 0)
+                {
+                    k = f.Constants.Count;
+                    f.Constants.Add(Constant.Text(function));
+                }
+                uint first = code[i + 1];
+                code[i] = ((uint)(a + 1) << 24) | ((uint)B(code[i]) << 15);
+                code[i + 1] = 5u | ((uint)a << 24) | ((uint)k << 6);
+                code[i + 2] = first;
+                code[i + 3] = (code[i + 3] & ~(0x1FFu << 15)) | (3u << 15);
+                changed++;
+            }
+        }
+        return changed;
+    }
+
     /// <summary>CLOSURE (opcode 34): A = register, Bx = index of the nested function.</summary>
     public const int ClosureOp = 34;
 

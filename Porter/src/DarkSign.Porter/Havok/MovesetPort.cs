@@ -1944,7 +1944,10 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         // (Paramdex's DS3 defs capitalise many fields Elden Ring's don't), plus the renames in Aliases.
         var fields = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         foreach (var c in Unique(from))
-            fields.TryAdd(Aliases.TryGetValue(c.Def.InternalName, out var renamed) ? renamed : c.Def.InternalName, c.Value);
+            // Paramdex's DS3 def types the guard materials signed: the Lothric Knight's spear guard reads -127 where the
+            // same row's defMaterialVal0 says 129 (metal), and lost its block sound as out of range.
+            fields.TryAdd(Aliases.TryGetValue(c.Def.InternalName, out var renamed) ? renamed : c.Def.InternalName,
+                c.Value is sbyte material and < -1 && c.Def.InternalName is "DefMaterial" or "DefSfxMaterial" ? unchecked((byte)material) : c.Value);
         foreach (var cell in Unique(to))
         {
             if (!fields.TryGetValue(cell.Def.InternalName, out var value) || value is null || cell.Value is null)
