@@ -69,7 +69,7 @@ enemies, and the wave flow runs in an event every player's game runs from the sa
 
 - **Roster**: 16 copies of the map's ordinary enemies (up to 8 kinds spread over their HP; the first slots hold the
   weakest) and 3 copies of the map's bosses (the arena's own first), on a ring around the boss's spot, in one entity
-  group (locals 9800-9859, group 9860+n). Every copy is built from the arena boss's own part (same room, draw groups,
+  group (locals 9800-9859, group 7960+n: Elden Ring takes a number for a group only when its thousands digit is 5-7). Every copy is built from the arena boss's own part (same room, draw groups,
   gparam) with only the character taken from the kind it copies; no map event names them.
 - **Ready circle**: a 3.5 m region (local 9880+n) at the arena's bonfire (a DS3 bonfire within 30 m, which becomes a
   grace and is lit once the boss is beaten), else 5-8 m in front of the arrival point. The two vendors stand 5.5 m to
