@@ -875,6 +875,8 @@ public static partial class MapPortChecks
         for (int i = 1; i < 4; i++) plainPlace.SceneGparam.EventIDs[i] = -1;
         var baseOnly = new MSB3.Part.Collision { Name = "h004900", ModelName = "h004900" };
         for (int i = 1; i < 4; i++) baseOnly.SceneGparam.EventIDs[i] = -1;
+        plainPlace.SceneGparam.Unk40 = -1;
+        baseOnly.SceneGparam.Unk40 = 12;
         sceneDs3.Parts.Collisions.AddRange([plainPlace, baseOnly]);
         foreach (var name in new[] { "h004800", "h004900" })
             sceneEr.Parts.Collisions.Add(new MSBE.Part.Collision { Name = name, ModelName = name });
@@ -886,6 +888,9 @@ public static partial class MapPortChecks
         Expect(Ids(sceneEr.Parts.Collisions[3].SceneGparam) == "4,-1,-1,-1", $"DS3's [4,-1,-1,-1] -> base 4 ({Ids(sceneEr.Parts.Collisions[3].SceneGparam)})");
         Expect(new[] { 1, 2, 4 }.All(i => sceneEr.Parts.Collisions[i].SceneGparam.GparamSubID_Base == -1 && sceneEr.Parts.Collisions[i].SceneGparam.GparamSubID_Override1 == -1),
             "a variant DS3 lacks, a collision with none and DS3's base-only [0,-1,-1,-1] name nothing (the map's own file, not the host's)");
+        Expect(sceneEr.Parts.Collisions[3].SceneGparam.TransitionTime == MapAtmosphere.DefaultChangeTime && sceneEr.Parts.Collisions[4].SceneGparam.TransitionTime == 12
+               && sceneEr.Parts.Collisions.All(c => c.SceneGparam.TransitionTime > 0),
+            "DS3's change time of -1 becomes one Elden Ring finishes, its own times stay, floors without a place included");
         Expect(MapAtmosphere.GparamPath(new MapId(19, 70, 0, 0), 3) == "/param/drawparam/m19_70_0300.gparam.dcx", "variant file name");
 
         // Nothing to take from DS3: the host's values stay.
