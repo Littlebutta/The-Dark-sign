@@ -326,9 +326,9 @@ public static class EnemySelfTest
         // hollows, c3060_* in c7049 like Elden Ring's own c3060, dummy_n in c7094 and a weapon).
         var shippedNames = new HashSet<string>(["c1105_body_a", "c1100_0203_a", "dummy_n", "SYSTEX_DummyNormal"], StringComparer.OrdinalIgnoreCase);
         var ownNames = ChrModel.OwnedNames(name => ChrModel.TextureName(name, "c1105", "c7007"), "c7007", shippedNames);
-        Check("shipped textures carry the character's own ID (own, borrowed, generic; engine textures and unshipped names kept)",
+        Check("shipped textures carry the character's own ID (own, borrowed, generic, engine dummies DS3 ships; unshipped names kept)",
             ownNames("c1105_body_a") == "c7007_body_a" && ownNames("c1100_0203_a") == "c7007_c1100_0203_a" && ownNames("dummy_n") == "c7007_dummy_n"
-            && ownNames("SYSTEX_DummyNormal") == "SYSTEX_DummyNormal" && ownNames("c1100_other_n") == "c1100_other_n"
+            && ownNames("SYSTEX_DummyNormal") == "c7007_SYSTEX_DummyNormal" && ownNames("SYSTEX_DummyBlood") == "SYSTEX_DummyBlood" && ownNames("c1100_other_n") == "c1100_other_n"
             && ChrModel.Owned(ChrModel.Owned("x_a", "BD_M_5000_L"), "BD_M_5000_L") == "BD_M_5000_L_x_a");
         Check("texture-name check: own tags and model keys of ported files",
             TextureNames.OwnTag("/chr/c7007_h.texbnd.dcx") == "c7007" && TextureNames.OwnTag("/parts/bd_f_5003_l.partsbnd.dcx") == "BD_F_5003_L"
@@ -1188,6 +1188,15 @@ public static class EnemySelfTest
         r1.Textures.Add(new TPF.Texture("c1100_body_r", 0, 0, dds16, TPF.TPFPlatform.PC));
         Check("converted textures are renamed and nothing else (ConvertSurfaces makes the metal maps, for the materials that draw with them)",
             ChrModel.ConvertTpf(r1, 1100, 7000).Textures.Select(t => t.Name).SequenceEqual(["c7000_body_r"]));
+
+        // Textures outside the character binders: where a path points.
+        IEnumerable<string> Points(string path) => ChrSharedTextures.Sources(path, p => !p.EndsWith("_0003.tpfbhd") && !Enumerable.Range(4, 6).Any(n => p.EndsWith($"_{n:D4}.tpfbhd")));
+        Check("a texture no character has is looked for in the object, armour part or map its path or name points at, and in DS3's shared files",
+            Points(@"N:\FDP\data\Model\obj\o30\o302595\tex\o302595_c3140_1_a.tif").SequenceEqual(["/obj/o302595.objbnd.dcx"])
+            && Points(@"N:\FDP\data\Model\map\m30\tex\m30_ground_06_n.tif").SequenceEqual(["/map/m30/m30_0000.tpfbhd", "/map/m30/m30_0001.tpfbhd", "/map/m30/m30_0002.tpfbhd"])
+            && Points(@"N:\FDP\data\Model\parts\FullBody\BD_M_7000\tex\Chainmail_7000_a.tif").SequenceEqual(["/parts/bd_m_7000.partsbnd.dcx"])
+            && !Points(@"N:\FDP\data\Model\chr\c1240\tex\c1240_body_a.tif").Any() && !Points(@"N:\SPRJ\data\Other\SysTex\SYSTEX_DummyNormal.tga").Any()
+            && ChrSharedTextures.Common(["/other/systex.tpf.dcx", "/parts/common_body.tpf.dcx", "/chr/c1240.texbnd.dcx", "/parts/bd_m_7000.partsbnd.dcx"]).Count() == 2);
 
         // A texture that isn't a DDS file (1.0.347: the locusts' "%)!") is left out and named, so the binder can be written.
         var odd = new TPF { Platform = TPF.TPFPlatform.PC, Encoding = 1, Flag2 = 3 };

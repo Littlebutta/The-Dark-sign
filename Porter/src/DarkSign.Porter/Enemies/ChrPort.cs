@@ -1739,6 +1739,16 @@ public static partial class ChrPort
                 sources.Add(TPF.Read(f.Bytes));
         foreach (var f in ds3Chrbnd.Files.Where(f => TPF.Is(f.Bytes)))
             sources.Add(TPF.Read(f.Bytes));
+        // What is still missing of the maps the port draws: DS3's shared, object, part and map textures.
+        var held = sources.SelectMany(p => p.Textures).Select(tx => tx.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var elsewhere = ChrSharedTextures.Find(ds3, ChrModel.DrawnTextures(flver).Where(path => !held.Contains(ChrSharedTextures.NameOf(path))));
+        if (elsewhere.Count > 0)
+        {
+            var shared = new TPF { Platform = TPF.TPFPlatform.PC };
+            shared.Textures.AddRange(elsewhere.Select(e => e.Texture));
+            sources.Add(shared);
+            notes.Add($"{elsewhere.Count} textures from outside DS3's character binders ({string.Join(", ", elsewhere.Take(8).Select(e => $"{e.Texture.Name} from {e.From}"))}{(elsewhere.Count > 8 ? ", ..." : "")})");
+        }
         // Every texture this character ships carries its own ID, borrowed and generic ones too (ChrModel.Owned).
         var shipped = sources.SelectMany(p => p.Textures).Select(tx => tx.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string oldChrTag = $"c{x:D4}", newChrTag = $"c{n:D4}";

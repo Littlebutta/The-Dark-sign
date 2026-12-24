@@ -125,7 +125,7 @@ public static class ChrModel
             var emissive = m.Textures
                 .Where(t => t.Path.Length > 0 && (t.ParamName.Equals("g_EmissiveTexture", StringComparison.Ordinal) || t.ParamName.Contains("_EmissiveMap_", StringComparison.Ordinal)))
                 .Select(t => rename(Path.GetFileNameWithoutExtension(ItemText.Leaf(t.Path))))
-                .FirstOrDefault(e => !e.StartsWith("SYSTEX", StringComparison.OrdinalIgnoreCase) && (textureArea is null || textureArea(e) > 0));
+                .FirstOrDefault(e => !e.Contains("SYSTEX", StringComparison.OrdinalIgnoreCase) && (textureArea is null || textureArea(e) > 0));
             if (glow is null)
                 emissive = null;
             // An ember material's glow map that DS3 only lights through a SpEffect the character doesn't start with
@@ -315,6 +315,13 @@ public static class ChrModel
         flver.Materials.SelectMany(m => m.Textures).Where(t => t.Path.Length > 0)
             .Select(t => Path.GetFileNameWithoutExtension(ItemText.Leaf(t.Path))).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The paths of the DS3 maps a ported character is drawn with: colour, reflectance, normal and glow (not the detail, blood and shininess ones).</summary>
+    public static List<string> DrawnTextures(FLVER2 flver) =>
+        flver.Materials.SelectMany(m => m.Textures)
+            .Where(t => t.Path.Length > 0 && !(t.ParamName.Contains("Emissive", StringComparison.Ordinal) && t.Path.Contains("SYSTEX", StringComparison.OrdinalIgnoreCase))
+                        && System.Text.RegularExpressions.Regex.IsMatch(t.ParamName, @"g_(Diffuse|Specular|Bumpmap|Emissive)Texture2?$|_(Albedo|Reflectance|Normal|Emissive)Map(_\d)?$"))
+            .Select(t => t.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
     /// <summary>The other characters whose textures a DS3 model uses, from its texture paths (chr\c2029\tex) and names (c6089_n).</summary>
     public static List<int> TextureOwners(FLVER2 flver, int ownChr)
     {
@@ -412,7 +419,7 @@ public static class ChrModel
     /// <summary>
     /// A shipped texture's name under its own model's tag: "c1100_0203_a" in the port of c1105 as c7007 becomes
     /// "c7007_c1100_0203_a", "dummy_n" in c7094 "c7094_dummy_n". Names that already start with the tag (the model's
-    /// own, renamed by <see cref="TextureName"/>) and engine textures (SYSTEX_*) stay.
+    /// own, renamed by <see cref="TextureName"/>) stay.
     /// <para>The game finds a texture by its name alone, across every texture binder it has loaded. Up to 1.0.410 a
     /// texture DS3 borrows from another character (c1100's, which six DS3 hollows wear) or names generically kept its
     /// DS3 name, so several ported characters, and Elden Ring's own c3060 and c3900, held the same name: 70 names
@@ -420,8 +427,7 @@ public static class ChrModel
     /// unloaded, the others could lose that texture.</para>
     /// </summary>
     public static string Owned(string name, string tag) =>
-        name.StartsWith(tag, StringComparison.OrdinalIgnoreCase) || name.StartsWith("SYSTEX", StringComparison.OrdinalIgnoreCase)
-            ? name : $"{tag}_{name}";
+        name.StartsWith(tag, StringComparison.OrdinalIgnoreCase) ? name : $"{tag}_{name}";
 
     /// <summary>
     /// <paramref name="rename"/>, then <see cref="Owned"/> for the DS3 textures this model ships (<paramref name="shipped"/>,
