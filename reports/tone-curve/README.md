@@ -110,3 +110,18 @@ compared with mode 8 at the same views (`ToneMode2.py`, which undoes the grading
 
 The camera stood turned at 3501950-0 with the installed lights (two patches left out above, still in `patches44.txt`) and at 3001950-270 with E (not measured).
 DS3's darker picture edges are not taken out. Skies, effects and fog in these shots are still written for 1.4 stops and look too bright.
+
+## The three light versions on this curve (2026-12-24, 4.44 stops, 9 spots, 36 views; `fer/`)
+
+F = DS3's own lights, E = F + DS3's baked light, R = E + DS3's reflection cubes. Patches of lit surface in stops of light against DS3 (0 = the same).
+Two of the 17 patches in `patches-FER.txt` are left out here because they didn't compare the same thing: "wall in the dark" 3501950-90 (DS3's haze effect stands in
+front of it and was left out of the port's shots) and "bench wall" 3501952-0 (another wall).
+
+| | F | E | R |
+|---|---|---|---|
+| median | +0.70 | **+0.50** | +0.60 |
+| mean | +0.70 | **+0.39** | +0.47 |
+| average miss | 0.77 | **0.53** | 0.55 |
+
+E is in the full build of 2026-12-24. The same two patches also stand in the exposure table above, and without them E at 4.44 reads +0.4 to +0.5 stops, so a little too
+bright. DS3's darker picture edges (in the full build, not in these shots) take part of that away. To be measured again on the full build before the exposure is touched.
