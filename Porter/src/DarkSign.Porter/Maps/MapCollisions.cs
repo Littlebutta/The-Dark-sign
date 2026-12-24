@@ -204,7 +204,7 @@ public static class MapCollisions
     /// collision time, and it runs while the map holds the shared turn, so every map after it waits (MapTurns). A file
     /// gives the same result for the same inputs, so the result is kept in the build cache under the DS3 file's bytes,
     /// <paramref name="inputs"/> (the host template, its compendium, the compression) and the code that converts it
-    /// ("Collision": CollisionPort, CollisionHulls, the HKLib hooks, Smithbox's HKX2 reader; "AnimLibraries": HKLib
+    /// ("Collision": CollisionPort, CollisionHulls, HitMaterials, the HKLib hooks, Smithbox's HKX2 reader; "AnimLibraries": HKLib
     /// and SoulsFormats). An empty DS3 file throws <see cref="EmptyCollisionException"/> every time (nothing is kept).
     /// </summary>
     internal static (byte[] Packed, int Triangles, long Written) ConvertFile(byte[] ds3File, ErCollisionTemplate? template, string inputs,
