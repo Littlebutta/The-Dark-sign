@@ -64,14 +64,24 @@ public static class Ds3Fog
 
     /// <summary>
     /// The SkyColor strength at which Elden Ring shows that colour as DS3 does (p50 122 to DS3's 126, PR 516 in game
-    /// 2026-12-23), and the tone settings it was measured with. A new tone contrast is followed by
-    /// <see cref="ToneCurves.Port"/>; a new exposure needs this measured again (the map selftest says so).
+    /// 2026-12-23), and the tone settings it was measured with. Other settings follow from it: the contrast through
+    /// <see cref="ToneCurves.Port"/>, the exposure through <see cref="PortLightPerColourAt"/>. UNPROVEN for the other maps: the
+    /// same strength read 2 to 4 times brighter in Gael's arena. FOG3's run O (opaque grey fog in every slot) measures it.
     /// </summary>
     public const float WhiteoutStrength = 1.6f, WhiteoutToneContrast = 0.75f, WhiteoutToneExposure = 1.4f;
 
-    /// <summary>The port's light (<see cref="ToneCurves.Port"/>'s x) for a fog of decoded colour 1 at strength 1.</summary>
-    public static readonly double PortLightPerColour =
-        ToneCurves.PortLight(ToneCurves.FromScreen(WhiteoutGrey), WhiteoutToneContrast) / (WhiteoutStrength * ToneCurves.Decode(WhiteoutGrey));
+    /// <summary>
+    /// The port's light (<see cref="ToneCurves.Port"/>'s x) for a fog of decoded colour 1 at strength 1, at an exposure
+    /// (GS Presents ToneMap-Exposure). The exposure counts in stops: one more doubles all light, the fog's included. Seen
+    /// where only the exposure changed (3.9, 3.15, 2.6; reports/night-1129/light1/L1): the floor's light changed by 1.64
+    /// and 1.45 and the sky's by 1.63 and 1.41, where stops give 1.68 and 1.46 and a plain factor 1.24 and 1.21.
+    /// </summary>
+    public static double PortLightPerColourAt(double exposure) =>
+        ToneCurves.PortLight(ToneCurves.FromScreen(WhiteoutGrey), WhiteoutToneContrast) / (WhiteoutStrength * ToneCurves.Decode(WhiteoutGrey))
+        * Math.Pow(2, exposure - WhiteoutToneExposure);
+
+    /// <summary><see cref="PortLightPerColourAt"/> the exposure every slot draws at.</summary>
+    public static readonly double PortLightPerColour = PortLightPerColourAt(MapAtmosphere.FixedExposure);
 
     /// <summary>
     /// The scene brightness the fog is matched at: DS3's median, 34 of 255 on average over its shots of 19 bonfires on 12

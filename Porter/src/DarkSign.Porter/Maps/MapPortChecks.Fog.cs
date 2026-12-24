@@ -58,15 +58,16 @@ public static partial class MapPortChecks
         }
 
         // The calibration point, which every change to the fog must keep: the snowfield's light is the one measured in
-        // game, 1.6 of DS3's own colour (0.431 0.49 0.549), written as the sRGB colour Elden Ring reads.
+        // game, 1.6 of DS3's own colour (0.431 0.49 0.549) at exposure 1.4, written as the sRGB colour Elden Ring reads.
+        // Another exposure takes that strength down by as much as it lifts the picture.
+        float measured = Ds3Fog.WhiteoutStrength * MathF.Pow(2, Ds3Fog.WhiteoutToneExposure - MapAtmosphere.FixedExposure);
         var snow = Ds3Fog.Light(SnowfieldFog, 2, 0.3f);
         var decoded = new Vector3((float)ToneCurves.Decode(snow.X), (float)ToneCurves.Decode(snow.Y), (float)ToneCurves.Decode(snow.Z)) * snow.W;
-        Expect(MathF.Abs(decoded.Y - Ds3Fog.WhiteoutStrength * (float)ToneCurves.Decode(0.49)) < 0.01f && MathF.Max(snow.X, MathF.Max(snow.Y, snow.Z)) is > 0.999f and < 1.001f,
+        Expect(MathF.Abs(decoded.Y / (measured * (float)ToneCurves.Decode(0.49)) - 1) < 0.03f && MathF.Max(snow.X, MathF.Max(snow.Y, snow.Z)) is > 0.999f and < 1.001f,
             $"the snowfield's light {snow}, decoded {decoded}");
         var (whiteDs3, white) = Shown(SnowfieldFog, 2, 0.3f, 34, Ds3Fog.MaxHidden);
         Expect(Math.Abs(whiteDs3 - 125) < 2 && Math.Abs(white - whiteDs3) < 0.5, $"the whiteout shows DS3's own colour, 125 of 255: DS3 {whiteDs3:0.0}, port {white:0.0}");
-        Expect(MapAtmosphere.FixedExposure == Ds3Fog.WhiteoutToneExposure,
-            "the port's exposure changed: the snowfield's fog strength (Ds3Fog.WhiteoutStrength) was measured at another and has to be measured again");
+        Expect(Math.Abs(Ds3Fog.PortLightPerColourAt(3.4) / Ds3Fog.PortLightPerColourAt(1.4) - 4) < 1e-6, "two stops more exposure give the same fog four times the light");
 
         // Every other fog: exact at DS3's median brightness under all its fog, close at the darkest and the brightest tenth.
         foreach (var (row, exposure, filmic) in new[] { (HighWallFog, 2.3f, 0.15f), (IrithyllFog, 1.52f, 0.3f), (GaelFog, 2f, 0.3f) })
