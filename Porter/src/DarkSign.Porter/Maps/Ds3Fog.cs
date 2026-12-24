@@ -215,6 +215,8 @@ public static class Ds3Fog
     /// <summary>
     /// DS3's height fog in the world. Read from the same captures: the slope is heightFogIntencity / heightDist, and the
     /// height counts from the map's own offset (MapOffset; Irithyll -22 in the file, -241.76 of offset, -263.76 in the shader).
+    /// The layout's own heights are world heights as they are (the camera stood at -261.9 by Irithyll's bonfire 3700954, -263.4
+    /// in the layout), so only the fog's height takes the offset.
     /// <para>UNPROVEN: fogAlpha thins it as it does the distance fog (1 wherever the captures had a height fog), and a heightDist of
     /// 0, which only rows with untouched values have, is no height fog.</para>
     /// </summary>
