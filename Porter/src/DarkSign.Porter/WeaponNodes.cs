@@ -54,16 +54,7 @@ public static class WeaponNodes
                 int node = NodeOf(mesh, v);
                 if (node < 0 || node >= worlds.Length)
                     continue;
-                var m = worlds[node];
-                for (int p = 0; p < v.Positions.Count; p++)
-                    v.Positions[p] = Vector3.Transform(v.Positions[p], m);
-                for (int n = 0; n < v.Normals.Count; n++)
-                    if (v.Normals[n] != Vector3.Zero)
-                        v.Normals[n] = Vector3.Normalize(Vector3.TransformNormal(v.Normals[n], m));
-                for (int t = 0; t < v.Tangents.Count; t++)
-                    v.Tangents[t] = Rotate(v.Tangents[t], m);
-                if (v.Bitangent != Vector4.Zero)
-                    v.Bitangent = Rotate(v.Bitangent, m);
+                Move(v, worlds[node]);
                 vertices++;
             }
         foreach (var d in flver.Dummies)
@@ -83,6 +74,20 @@ public static class WeaponNodes
             n.Scale = Vector3.One;
         }
         return $"baked node transforms into {vertices} vertices and {flver.Dummies.Count} dummies ({string.Join(", ", turned)})";
+    }
+
+    /// <summary>Moves a vertex, and turns what points out of it.</summary>
+    internal static void Move(FLVER.Vertex v, Matrix4x4 m)
+    {
+        for (int p = 0; p < v.Positions.Count; p++)
+            v.Positions[p] = Vector3.Transform(v.Positions[p], m);
+        for (int n = 0; n < v.Normals.Count; n++)
+            if (v.Normals[n] != Vector3.Zero)
+                v.Normals[n] = Vector3.Normalize(Vector3.TransformNormal(v.Normals[n], m));
+        for (int t = 0; t < v.Tangents.Count; t++)
+            v.Tangents[t] = Rotate(v.Tangents[t], m);
+        if (v.Bitangent != Vector4.Zero)
+            v.Bitangent = Rotate(v.Bitangent, m);
     }
 
     private static Vector4 Rotate(Vector4 t, Matrix4x4 m)

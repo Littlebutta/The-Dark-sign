@@ -192,6 +192,44 @@ public static class SoundSelfTest
         Check(plain.Props[0] == WwiseNode.Bits(-14f) && !plain.Props.ContainsKey(2) && plain.Ranges.Count == 0 && !WwiseNode.Read(b6.Get(9402)!)!.Props.ContainsKey(0x3A), "untuned one-shot layer as before");
         Check(plain.Limit(b6.Get(9404)!.Data).Max == 0 && limited.Limit(b6.Get(9414)!.Data).Max == 0, "no max playbacks: no instance limit");
         Check(limited.Props[0] == WwiseNode.Bits(-96f) && limited.Props[2] == WwiseNode.Bits(2400f), "level and pitch kept inside Wwise's limits");
+        // How far a sound carries: the template's actor-mixer has a 3D position and an attenuation (-3 dB at the sound,
+        // silent at 35 m); a layer with DS3's own fade gets an attenuation of its own, from the same level.
+        const uint At = 700;
+        const float NearLevel = -0.2921f; // -3 dB
+        static byte[] Curve(byte scaling, params (float X, float Y)[] points) =>
+            Cat([scaling], U16((ushort)points.Length), Cat(points.Select(p => Cat(F(p.X), F(p.Y), U32(4))).ToArray()));
+        var fading = Cat(U32(At), [0], [0, 0xFF, 1, 2, 0xFF, 0xFF, 0xFF, 3], Curve(2, (0, NearLevel), (35, -1)), Curve(2, (0, 0), (35, -1)), Curve(0, (0, 0), (35, 40)), U16(0));
+        var placedMixer = WwiseNode.Read(new WwiseBank.HircObject(7, M, mixer))!.WithAttenuation(mixer, At, 0x02)!;
+        var fadeObjs = objs.Select(o => o.t == 7 ? (t: (byte)7, d: placedMixer) : o).Prepend((t: (byte)14, d: fading)).ToArray();
+        var fadeBank = WwiseBank.Read(Cat(Sec("BKHD", Cat(U32(135), U32(1), new byte[8])), Sec("DIDX", Cat(U32(media), U32(0), U32(4))), Sec("DATA", [1, 2, 3, 4]),
+            Sec("HIRC", Cat(U32((uint)fadeObjs.Length), fadeObjs.SelectMany(o => Cat([o.t], U32((uint)o.d.Length), o.d)).ToArray()))));
+        var fadeChain = fadeBank.Chain(E)!.Value;
+        Check(fadeBank.AttenuationOf(fadeChain.Sound) is ({ Id: At }, 0x0A) && bank.AttenuationOf(chain.Sound) is null, "a sound's attenuation is its nearest positioned parent's; none in a bank without");
+        Check(WwiseBank.ReadAttenuation(fading) is ({ } fadeUse, { Count: 3 } fadeCurves) && fadeUse.SequenceEqual(new sbyte[] { 0, -1, 1, 2, -1, -1, -1 }) && fadeCurves[0].Points[1].X == 35
+              && WwiseBank.ReadAttenuation(fading[..^1]) is null, "attenuation curves read; a cut one doesn't");
+        WwiseBank.Tuning Fades(params (float, float)[] points) => new() { Fade = new WwiseBank.Fade(points) };
+        fadeBank.AddSound(fadeChain, 9501, [new WwiseBank.Layer(9503, 9504, [(9502u, 9005u, wem)]) { Tuning = Fades((0, 1), (80, 0.5f), (160, 0)) }], false);
+        fadeBank.AddSound(fadeChain, 9601, [new WwiseBank.Layer(9603, 9604, [(9602u, 9005u, wem)]) { Tuning = Fades((0, 1), (80, 0.5f), (160, 0)) }], false);
+        fadeBank.AddSound(fadeChain, 9701, [new WwiseBank.Layer(9703, 9704, [(9702u, 9005u, wem)]) { Tuning = Fades((0, 1), (600, 1)) }], false);
+        fadeBank.AddSound(fadeChain, 9801, [new WwiseBank.Layer(9803, 9804, [(9802u, 9005u, wem)])], false);
+        fadeBank.AddSound(fadeChain, 9901, [new WwiseBank.Layer(9903, 9904, [(9902u, 9005u, wem)]) { Tuning = new() { Fade = new WwiseBank.Fade([(0, 1), (600, 1)]) { Centered = true } } }], false);
+        void Faded(WwiseBank b, string what)
+        {
+            (sbyte[] Use, List<(byte Scaling, List<(float X, float Y, uint Shape)> Points)> Curves)? Of(uint play) =>
+                b.Chain(play) is { } c && b.AttenuationOf(c.Sound) is ({ } a, 0x0A) ? WwiseBank.ReadAttenuation(a.Data) : null;
+            Check(Of(9501) is { } far && far.Use.SequenceEqual(new sbyte[] { 0, -1, 1, -1, -1, -1, -1 })
+                  && far.Curves[0].Points.Select(p => p.X).SequenceEqual([0f, 80f, 160f]) && Near(far.Curves[0].Points[0].Y, NearLevel, 0.001f)
+                  && Near(far.Curves[0].Points[1].Y, (1 + NearLevel) / 2 - 1, 0.001f) && far.Curves[0].Points[2].Y == -1 && far.Curves[1].Points[1].X == 160,
+                what + ": DS3's fade from the template's level, its reverb stretched to the new reach, no low pass");
+            Check(b.AttenuationOf(b.Chain(9501)!.Value.Sound)?.Attenuation?.Id == b.AttenuationOf(b.Chain(9601)!.Value.Sound)?.Attenuation?.Id, what + ": two sounds that fade alike share an attenuation");
+            Check(Of(9701) is { } flat && flat.Curves[0].Points is [var near, var edge, var past] && near.Y == edge.Y && edge.X == 600 && past.X > 600 && past.Y == -1, what + ": the same level up to its reach, silent past it");
+            Check(b.AttenuationOf(b.Chain(9901)!.Value.Sound) is ({ } same, 0x08) && same.Id == b.AttenuationOf(b.Chain(9701)!.Value.Sound)?.Attenuation?.Id,
+                what + ": a 2D sound is heard in the middle");
+            Check(b.AttenuationOf(b.Chain(9801)!.Value.Sound)?.Attenuation?.Id == At, what + ": no fade given, the template's");
+        }
+        Check(fadeBank.FadesAdded == 2 && fadeBank.TuningsLost == 0, $"one attenuation per fade ({fadeBank.FadesAdded})");
+        Faded(WwiseBank.Read(fadeBank.Write()), "main bank");
+        Faded(WwiseBank.Read(fadeBank.WriteOwnBank(780)!), "own bank");
         // Loop points in a PCM wem: a "smpl" chunk with one loop between fmt and data; bad points leave it out.
         Check(Encoding.ASCII.GetString(wemLoop, 44, 4) == "smpl" && BitConverter.ToInt32(wemLoop, 48) == 60 && BitConverter.ToInt32(wemLoop, 52 + 28) == 1
               && BitConverter.ToInt32(wemLoop, 52 + 36 + 8) == 10 && BitConverter.ToInt32(wemLoop, 52 + 36 + 12) == 89
@@ -204,7 +242,8 @@ public static class SoundSelfTest
         // first with two wave files, the second with a "don't play" entry and one file), an event with two layers (the
         // first with an envelope), an event whose only layer has no sound, and a record whose layer doesn't read.
         static byte[] FevStr(string s) => Cat(U32((uint)s.Length + 1), Encoding.ASCII.GetBytes(s), [0]);
-        static byte[] FevEvent(uint name, Action<byte[]>? header, params byte[][] layers)
+        static byte[] FevEvent(uint name, Action<byte[]>? header, params byte[][] layers) => FevEventOver(0, name, header, layers);
+        static byte[] FevEventOver(uint parameter, uint name, Action<byte[]>? header, params byte[][] layers)
         {
             var head = new byte[0xA8];
             BitConverter.GetBytes(8).CopyTo(head, 0);
@@ -214,7 +253,7 @@ public static class SoundSelfTest
             BitConverter.GetBytes(0x40080000u).CopyTo(head, 72); // DS3's commonest flags: the one-shot bit set
             header?.Invoke(head);
             return Cat(head, U32((uint)layers.Length), Cat(layers),
-                U32(1), new byte[28], U32(0),                       // one parameter, no values after it
+                U32(1), U32(parameter), new byte[24], U32(0),       // one parameter, no values after it
                 U32(2), FevStr("playDistance"), U32(1), F(29f), FevStr("returnType"), U32(0), U32(1), // user properties
                 U32(1), FevStr("SE"));                              // category
         }
@@ -274,6 +313,44 @@ public static class SoundSelfTest
         Check(fe2 is not null && SoundPort.TuningOf(fe2, new Fev.Layer([])) is null, "a plain layer has no tuning");
         Check(Fev.Decibels(0) == -96 && Fev.Decibels(float.NaN) == -96 && Fev.Decibels(1) == 0 && Fev.Cents(float.NaN) == 0, "fev dB and cents of odd values");
         Check(Fev.SampleName("bank/fdp_main/sfx/s000525503.wav") == "s000525503" && Fev.SampleName("sfx\\b.wav") == "b" && Fev.SampleName("magic-atom") == "magic-atom", "fev wave names to sample names");
+        // Volume by distance: an unnamed envelope with 12 in its second field, whose points the EPRP chunk holds. It
+        // counts only over the event's "(distance)" parameter; other envelopes (the low pass above) don't.
+        string[] fadeStrings = [.. fevStrings, "(distance)", "speed"];
+        var fadeStrr = Cat(U32((uint)fadeStrings.Length), Cat(fadeStrings.Select((_, i) => U32((uint)fadeStrings.Take(i).Sum(s => s.Length + 1))).ToArray()),
+            Cat(fadeStrings.Select(s => Cat(Encoding.ASCII.GetBytes(s), [0])).ToArray()));
+        byte[] FadeLayer() => Cat(U16(2), U16(0xFFFF), U16(0), U16(1), U16(2), FevSound(0), envelope, Cat(U32(0xFFFFFFFF), FevStr(""), U32(0), U32(12), U32(0), U32(3), U32(1), U32(2), U32(3), U32(0), U32(1)));
+        void FarHeader(byte[] head) { F(80f).CopyTo(head, 60); U32(0x04080010).CopyTo(head, 52); }
+        void EarHeader(byte[] head) { F(80f).CopyTo(head, 60); U32(0x04080008).CopyTo(head, 52); }
+        var fadeLgcy = Cat(new byte[20], FevEventOver(7, 2, FarHeader, FadeLayer()), FevEventOver(8, 5, FarHeader, FadeLayer()), FevEventOver(7, 6, EarHeader, FadeLayer()),
+            U32(2), FevProps(1, 1, 0, 0), FevProps(1, 1, 0, 0), U32(2),
+            U32(3), U32(0), U32(1), U32(0), U32(100), FevStr("a.wav"), U32(0), U32(0), U32(100), U32(4), U32(1), U32(1), U32(0), U32(100), FevStr("c.wav"), U32(0), U32(2), U32(300), new byte[12]);
+        var eprp = Cat(U32(4), F(0.5f), F(0.9f), U32(1), F(0), F(1), U32(1), F(0.5f), F(0.25f), U32(1), F(1), F(0), U32(1));
+        var fadeFev = Fev.Read(FevFile(Riff("LGCY", fadeLgcy), Riff("EPRP", eprp), Riff("STRR", fadeStrr)));
+        Check(fadeFev.Events.TryGetValue("c000000001", out var far) && far.Layers[0].Fade.SequenceEqual([(0f, 1f), (0.5f, 0.25f), (1f, 0f)]) && !far.Is2D, "fev: a layer's volume over the distance");
+        Check(fadeFev.Events.TryGetValue("c000000002", out var bySpeed) && bySpeed.Layers[0].Fade.Count == 0, "fev: volume over another parameter is not a fade");
+        Check(far is not null && SoundPort.FadeOf(far, far.Layers[0]) is { } farFade && farFade.Points.SequenceEqual([(0f, 1f), (40f, 0.25f), (80f, 0f)])
+              && SoundPort.TuningOf(far, far.Layers[0])?.Fade?.Key == farFade.Key, "its fade in metres is part of the layer's tuning");
+        Check(fadeFev.Events.TryGetValue("c000000003", out var ear) && ear.Is2D && SoundPort.FadeOf(ear, ear.Layers[0])!.Points.SequenceEqual([(0f, 1f), (80f, 1f)])
+              && fe2 is not null && SoundPort.FadeOf(fe2, fe2.Layers[0]) is null, "a 2D event keeps its level to its reach; no reach, no fade");
+
+        Check(ear is not null && SoundPort.FadeOf(ear, ear.Layers[0])!.Centered && SoundPort.FadeOf(ear with { Name = "v000000003" }, ear.Layers[0])!.Points[^1].Meters == 10_000
+              && !SoundPort.FadeOf(far!, far!.Layers[0])!.Centered, "a 2D event is centred, a menu sound heard at any distance");
+
+        // The sounds DS3's scripts play (Play SE): written in a line, or passed to the event that holds it.
+        Check(ScriptSounds.Name(5, 777777777) == "s777777777" && ScriptSounds.Name(0, 1) == "a000000001" && ScriptSounds.Name(9, 1) is null, "script sound names by type");
+        Check(ScriptSounds.HomeOf("fdp_smain") == (ScriptSounds.Home.Main, 0) && ScriptSounds.HomeOf("fdp_c5220") == (ScriptSounds.Home.Character, 5220)
+              && ScriptSounds.HomeOf("fdp_sm32") == (ScriptSounds.Home.Map, 0), "where DS3 keeps a script's sound");
+        Check(SoundPort.Number(777777777) == 977777777 && SoundPort.Number(999999988) == 999999988 && SoundPort.Number(25503) == 900025503, "main bank numbers stay at nine digits");
+        static SoulsFormats.EMEVD.Instruction Line(int number, int id, params int[] values) => new(number, id, Cat(values.Select(v => U32((uint)v)).ToArray()));
+        var script = new SoulsFormats.EMEVD(SoulsFormats.EMEVD.Game.DarkSouls3);
+        var starter = new SoulsFormats.EMEVD.Event(0);
+        starter.Instructions.AddRange([Line(2010, 2, 5000, 5, 777777777), Line(2010, 2, 5000, 5, -1), Line(2000, 0, 0, 100, 5000, 321000001), Line(2000, 0, 1, 100, 5000, 321000002), Line(2000, 6, 100, 5000, 321000003), Line(2000, 0, 0, 101, 5, 9)]);
+        var played = new SoulsFormats.EMEVD.Event(100);
+        played.Instructions.AddRange([Line(1000, 0, 1), Line(2010, 2, 0, 1, 0)]);
+        played.Parameters.AddRange([new SoulsFormats.EMEVD.Parameter(1, 0, 0, 4), new SoulsFormats.EMEVD.Parameter(1, 8, 4, 4)]);
+        script.Events.AddRange([starter, played]);
+        Check(ScriptSounds.Of([script]).SequenceEqual([(1, 321000001), (1, 321000002), (1, 321000003), (5, 777777777)]), "script sounds written in a line and passed to an event: " + string.Join(" ", ScriptSounds.Of([script])));
+        Check(ScriptSounds.Parse(["# header", "*\t777777777\t977777777", "m45_05_00_00\t5\t6", "bad"]) is { Count: 2 } sounds && sounds[("*", 777777777)] == 977777777, "script sound table reads back");
         bool fevThrew = false;
         try
         {

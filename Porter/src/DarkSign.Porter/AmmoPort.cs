@@ -51,7 +51,7 @@ public static class AmmoPort
     private static readonly (string Ds3, string Er)[] Carried =
     [
         ("atkBaseStamina", "attackBaseStamina"), ("weight", "weight"), ("sellValue", "sellValue"), ("bowDistRate", "bowDistRate"),
-        ("atkMaterial", "atkMaterial"), ("isDragonSlayer", "isDragonSlayer"), ("isNormalAttackType", "isNormalAttackType"),
+        ("isDragonSlayer", "isDragonSlayer"), ("isNormalAttackType", "isNormalAttackType"),
         ("isBlowAttackType", "isBlowAttackType"), ("isSlashAttackType", "isSlashAttackType"), ("isThrustAttackType", "isThrustAttackType"),
     ];
 
@@ -153,6 +153,7 @@ public static class AmmoPort
                 copy.Cells[i].Value = template.Cells[i].Value is byte[] b ? b.Clone() : template.Cells[i].Value;
             foreach (var (from, to) in Elements.Concat(Carried))
                 ParamDefaults.Copy(row, Ds3Field(row, from), copy, to);
+            HitKinds.Weapon(row, copy, template, template);
             // DS3's status on hit replaces the template's (a Poison Arrow poisons, Elden Ring's plain Arrow's slots are empty).
             var onHit = Enumerable.Range(0, 3).Select(s => ParamDefaults.Int(row, $"spEffectBehaviorId{s}")).Where(e => e > 0)
                 .Select(portEffect).Where(e => e > 0).ToList();

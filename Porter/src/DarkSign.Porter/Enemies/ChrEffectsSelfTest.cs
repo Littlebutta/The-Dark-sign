@@ -71,7 +71,7 @@ public static class ChrEffectsSelfTest
             var none = new PARAM.Row(60220, "", vfxDef); // a visual that leaves the model's own strength: -1
             none["EmissiveIntensityScale"].Value = -1f;
             Check("ember glow: a DS3 visual that sets an emissive strength gives an ember glow map that one (3), one at -1 leaves the model's own",
-                ChrEffects.EmberScaleOf(watcherFire) == 3f && ChrEffects.EmberScaleOf(none) is null);
+                Ds3Glow.Lit(watcherFire) == 3f && Ds3Glow.Lit(none) is null && Ds3Glow.Burning(watcherFire) == 1f && Ds3Glow.Burning(none) is null);
         }
         Check("effect binder: a new one is empty and Elden Ring's kinds are known", layout.CanCreate && binder.Files.Count == 0 && layout.Known(".fxr") && layout.Known(".flver"));
         layout.Add(binder, ".ffxreslist", "f800000001.ffxreslist", [9]);
@@ -134,8 +134,8 @@ public static class ChrEffectsSelfTest
         Add(ds3Sp, 5, "[HKS] marker", ("maxHpRate", 1f), ("physDefRate", 1f), ("effectEndurance", 1f));
         Add(ds3Sp, 6, "taken", ("changeHpPoint", 5), ("maxHpRate", 1f), ("physDefRate", 1f));
         Add(erSp, ChrEffects.SpEffectId(6), "someone else's", ("iconId", -1));
-        var ds3Vfx = Param(("midstSfxId", S32), ("InitSfxId", S32), ("finishSfxId", S32), ("isInvisibleWeapon", U8));
-        var erVfx = Param(("midstSfxId", S32), ("initSfxId", S32), ("finishSfxId", S32), ("isInvisibleWeapon", U8));
+        var ds3Vfx = Param(("midstSfxId", S32), ("InitSfxId", S32), ("finishSfxId", S32), ("isInvisibleWeapon", U8), ("EmissiveIntensityScale", F32), ("CinderIntensityScale", F32));
+        var erVfx = Param(("midstSfxId", S32), ("initSfxId", S32), ("finishSfxId", S32), ("isInvisibleWeapon", U8), ("materialParamId", S32), ("materialParamInitValue", F32), ("materialParamTargetValue", F32));
         Add(erVfx, 1, "", ("midstSfxId", -1), ("initSfxId", -1), ("finishSfxId", -1));
         Add(ds3Vfx, 4000, "", ("midstSfxId", 500), ("InitSfxId", -1), ("finishSfxId", -1));
         var weapons = Param(("spEffectBehaviorId0", S32), ("spEffectBehaviorId1", S32), ("spEffectBehaviorId2", S32));
@@ -159,6 +159,14 @@ public static class ChrEffectsSelfTest
         sp.BindVisuals(bound);
         Check("enemy SpEffects: an effect that only shows something is ported with its visual row, which names the converted effect",
             lantern == 700_011_900 && lanternVfx > 0 && erVfx[lanternVfx] is { } vfxRow && ParamDefaults.Int(vfxRow, "midstSfxId") == 800_000_500);
+        // The Abyss Watchers' second phase (DS3 12240): one visual row that sets the glow and lights the embers.
+        Add(ds3Vfx, 50470, "", ("midstSfxId", -1), ("InitSfxId", -1), ("finishSfxId", -1), ("EmissiveIntensityScale", 3f), ("CinderIntensityScale", 1f));
+        Add(ds3Sp, 12240, "Abyss Watchers - burning", ("EffectVfx0", 50470), ("maxHpRate", 1f), ("physDefRate", 1f));
+        var watchers = erSp[sp.Port(12240)];
+        var shown = watchers is null ? [] : Enumerable.Range(0, 8).Select(k => ParamDefaults.Cell(watchers, k == 0 ? "vfxId" : $"vfxId{k}")).Where(c => c is not null && Convert.ToInt32(c.Value) > 0)
+            .Select(c => erVfx[Convert.ToInt32(c!.Value)]!).Select(v => (ParamDefaults.Int(v, "materialParamId"), Convert.ToSingle(v["materialParamTargetValue"].Value))).ToList();
+        Check($"enemy SpEffects: one that sets a boss's glow and lights the embers gets a visual row for each ({string.Join(" ", shown)})",
+            shown.SequenceEqual([(Ds3Glow.LiveParam, 3f), (ChrEmber.LiveParam, 1f)]));
         // Sister Friede's phase-2 revival (DS3 13132: state 143, nothing else); a DS3-only state stays out.
         Add(ds3Sp, 13132, "Sister Friede Ressurection Effect", ("stateInfo", 143), ("maxHpRate", 1f), ("physDefRate", 1f));
         Add(ds3Sp, 13133, "state only DS3 has", ("stateInfo", 334), ("changeHpPoint", 5), ("maxHpRate", 1f), ("physDefRate", 1f));
@@ -221,7 +229,7 @@ public static class ChrEffectsSelfTest
             ChrEffects.ShowsOrChains(ds3Sp[11900]) && ChrEffects.ShowsOrChains(ds3Sp[11880]) && ChrEffects.ShowsOrChains(ds3Sp[11890]) && !ChrEffects.ShowsOrChains(ds3Sp[7000]));
 
         // What an enemy's effect does beyond the shared fields: stagger rules, frost auras, counters, sword hits.
-        (string, PARAMDEF.DefType)[] ds3More = [("dmgLv_S", U8), ("dmgLv_M", U8), ("behaviorId", S32), ("stateSpEffect0", S32), ("stateSpEffect1", S32), ("stateSpEffect2", S32),
+        (string, PARAMDEF.DefType)[] ds3More = [("iconId", S32), ("dmgLv_S", U8), ("dmgLv_M", U8), ("behaviorId", S32), ("stateSpEffect0", S32), ("stateSpEffect1", S32), ("stateSpEffect2", S32),
             ("stabilityVal", S32), ("addBehaviorJudgeId_condition", S32), ("Unk40", U8), ("Unk8", S16), ("sightSearchEnemyCut", F32), ("Unk1", F32)];
         (string, PARAMDEF.DefType)[] erMore = [("dmgLv_S", S8), ("dmgLv_M", S8), ("behaviorId", S32), ("accumuOverFireId", S32), ("accumuOverVal", S32), ("accumuUnderFireId", S32),
             ("accumuVal", S32), ("addBehaviorJudgeId_condition", S32), ("addBehaviorJudgeId_add", S16), ("dmypolyId", S16), ("sightSearchEnemyRate", F32), ("sightSearchRate", F32)];
@@ -273,6 +281,52 @@ public static class ChrEffectsSelfTest
             && ParamDefaults.Int(Mech(6100), "stateInfo") == 0);
         Check("template effects: the template's area scaling and stagger rules set what DS3's effects set; a bare marker and a counter don't",
             SpEffectPort.SetsDs3Value(erMech[7140]!) && SpEffectPort.SetsDs3Value(erMech[5360]!) && !SpEffectPort.SetsDs3Value(erMech[5400]!) && !SpEffectPort.SetsDs3Value(erMech[16000]!));
+
+        // What an item, a spell or a weapon art puts on the player takes the same fields (up to 1.0.1110 only the shared ones).
+        Er(503040, ("stateInfo", 95));
+        Er(3226, ("stateInfo", 16));
+        Er(510, ("stateInfo", 188));
+        Er(1650, ("spCategory", 1001), ("dmgLv_S", 1), ("dmgLv_M", 1), ("iconId", 20430));
+        Ds3(3870, "Item - Young White Branch", ("stateInfo", 95), ("sightSearchEnemyCut", 100f), ("effectEndurance", -1f), ("spCategory", 20), ("categoryPriority", 2));
+        Ds3(3220, "Item - Coiled Sword Fragment", ("stateInfo", 302));
+        Ds3(9010, "Ring - Blade of the Darkmoon", ("stateInfo", 188));
+        Ds3(9011, "a state Elden Ring never uses", ("stateInfo", 334));
+        Ds3(120751, "Weapon Art - Perserverence: Damage Replacement", ("effectEndurance", 1f), ("spCategory", 1001), ("categoryPriority", 2), ("dmgLv_S", 1));
+        var items = new SpEffectPort(erMech, ds3Mech, null, null, weapons);
+        var branch = erMech[items.Port(3870)];
+        Check("item SpEffects: DS3's disguise is Elden Ring's (state 95), hides from sight and takes the place of what it would in DS3",
+            branch is not null && ParamDefaults.Int(branch, "stateInfo") == 95 && Convert.ToSingle(branch["sightSearchEnemyRate"]!.Value) == 0f
+            && ParamDefaults.Int(branch, "spCategory") == 20 && ParamDefaults.Int(branch, "categoryPriority") == 2);
+        Check("item SpEffects: an effect that is only a state is ported (Homeward Bone, in the number Elden Ring's Memory of Grace has), one Elden Ring never uses isn't",
+            erMech[items.Port(3220)] is { } home && ParamDefaults.Int(home, "stateInfo") == 16 && items.Port(9011) == -1 && items.Port(5020) == -1);
+        Check("item SpEffects: a covenant ring's effect never signs the player up with the servers", items.PortEquipped(9010) == -1);
+        var lastStep = erMech[items.Port(120751)];
+        Check("item SpEffects: a weapon art that starts from Elden Ring's row for the icon does only what DS3's does",
+            lastStep is not null && ParamDefaults.Int(lastStep, "dmgLv_S") == 1 && ParamDefaults.Int(lastStep, "dmgLv_M") == 0 && ParamDefaults.Int(lastStep, "categoryPriority") == 2);
+
+        // Status effects: Elden Ring's row for the status (a weapon's; for curse an enemy's, no weapon has one), DS3's numbers.
+        (string, PARAMDEF.DefType)[] erMeters = [("poizonAttackPower", S32), ("bloodAttackPower", S32), ("curseAttackPower", S32), ("freezeAttackPower", S32), ("spAttribute", U8)];
+        var ds3Status = Param([.. ds3Fields.Distinct().Select(f => (f, TypeOf(f))), ("registPoison", S32), ("registToxic", S32), ("registBlood", S32), ("registCurse", S32), ("registFrost", S32)]);
+        var erStatus = Param([.. erFields.Distinct().Concat(erMeters.Select(m => m.Item1)).Distinct().Select(f => (f, erMeters.FirstOrDefault(m => m.Item1 == f) is { Item1: not null } m ? m.Item2 : TypeOf(f)))]);
+        Add(erStatus, 6400, "", ("poizonAttackPower", 40), ("stateInfo", 2), ("effectEndurance", 90f), ("changeHpRate", 0.07f), ("changeHpPoint", 7), ("replaceSpEffectId", -1));
+        Add(erStatus, 23000, "", ("curseAttackPower", 100), ("stateInfo", 116), ("replaceSpEffectId", 70), ("spAttribute", 26));
+        Add(erStatus, 70, "", ("stateInfo", 117));
+        var hilt = Param(("spEffectBehaviorId0", S32), ("spEffectBehaviorId1", S32), ("spEffectBehaviorId2", S32));
+        Add(hilt, 1_000_000, "", ("spEffectBehaviorId0", 6400));
+        Add(ds3Status, 23019, "Basilisk mist", ("registCurse", 200), ("replaceSpEffectId", 33), ("stateInfo", 116));
+        Add(ds3Status, 33, "Petrified", ("stateInfo", 117));
+        Add(ds3Status, 21017, "NPC: Toxic", ("registToxic", 180), ("stateInfo", 5), ("effectEndurance", 300f), ("changeHpRate", 0.33f), ("changeHpPoint", 13));
+        Add(ds3Status, 3094, "Purging Stone", ("registCurse", -99999), ("stateInfo", 116));
+        var statuses = new SpEffectPort(erStatus, ds3Status, null, null, hilt, ChrEffects.SpEffectId, full: true);
+        var curse = erStatus[statuses.Port(23019)];
+        var toxic = erStatus[statuses.Port(21017)];
+        Check("status effects: DS3's curse fills Elden Ring's death blight meter and ends in its death",
+            curse is not null && ParamDefaults.Int(curse, "curseAttackPower") == 200 && ParamDefaults.Int(curse, "replaceSpEffectId") == 70 && ParamDefaults.Int(curse, "stateInfo") == 116);
+        Check("status effects: a full meter does what DS3's row says (toxic: 13 health and a third of a percent each second for 300 s)",
+            toxic is not null && ParamDefaults.Int(toxic, "poizonAttackPower") == 180 && ParamDefaults.Int(toxic, "changeHpPoint") == 13 && ParamDefaults.Int(toxic, "stateInfo") == 2
+            && Convert.ToSingle(toxic["changeHpRate"]!.Value) == 0.33f && Convert.ToSingle(toxic["effectEndurance"]!.Value) == 300f);
+        Check("status effects: a cure still empties the meter",
+            erStatus[statuses.Port(3094)] is { } cure && ParamDefaults.Int(cure, "curseAttackPower") == -99999);
 
         // The streaks behind a blade: DS3's effects between DS3's dummy polys, nothing of the template's left.
         var ds3Attack = Param([.. Enumerable.Range(0, 8).SelectMany(n => new[] { n == 1 ? "Hit1_VfxId1" : $"Hit{n}_VfxId", $"Hit{n}_DummyPolyId0", $"Hit{n}_DummyPolyId1" }).Select(f => (f, S32))]);
@@ -634,16 +688,23 @@ public static class ChrEffectsSelfTest
             ["c5160_c[arsn]_em_e_glow"] = ChrBlend.Read(File("C_ARSN_em", ("C_ARSN_em_snp_0_float_1", 8f), bloomScale)),
         };
         var ds3Angel = angel.Write();
-        List<ChrMaterial> Angel(float? ember) => ChrModel.Convert(FLVER2.Read(ds3Angel), glowTemplateModel, 6250, 7155, plainMaterials: true, erNodes: false, glow: glowTemplate, ds3Mtds: angelMtds, ember: ember);
-        var angelMade = Angel(null);
+        List<ChrMaterial> Angel(ChrGlow.Template template) => ChrModel.Convert(FLVER2.Read(ds3Angel), glowTemplateModel, 6250, 7155, plainMaterials: true, erNodes: false, glow: template, ds3Mtds: angelMtds);
+        var angelMade = Angel(glowTemplate);
         int angelDark = ChrModel.GlowDark;
-        var angelLit = Angel(3);
+        var angelLit = Angel(glowTemplate with { Live = glowTemplate with { Matbin = "C[c4980]_Glow[Int]" } });
         float unit = Maps.MapUnlitLight.Scale(null);
-        bool Look(ChrMaterial made, float strength, float bloom) => made.Emissive is not null && MathF.Abs(made.Glow.Strength - strength * unit) < 1e-4f && made.Glow.Bloom == bloom;
-        Check($"glow: DS3's strength of each material is the glow map's ({string.Join(" ", angelMade.Concat(angelLit).Select(m => $"{m.Glow.Strength / unit:0.###}/{m.Glow.Bloom}/{m.BlendMode}"))}), only a Glow shader blooms, a see-through glow stays see-through, one at 0 is dark until a SpEffect lights it",
+        bool Look(ChrMaterial made, float strength, float bloom) => made.Emissive is not null && MathF.Abs(made.Glow.Strength * made.Glow.Unit - strength * unit) < 1e-4f && made.Glow.Bloom == bloom;
+        Check($"glow: DS3's strength of each material is the glow map's ({string.Join(" ", angelMade.Concat(angelLit).Select(m => $"{m.Glow.Strength * m.Glow.Unit / unit:0.###}/{m.Glow.Bloom}/{m.BlendMode}"))}), only a Glow shader blooms, a see-through glow stays see-through; an ember one at 0 is on the shader a SpEffect can light, ready for DS3's number, and plain where Elden Ring has none",
             angelMade.Count == 4 && Look(angelMade[0], 0.15f, 0) && Look(angelMade[1], 0.045f, 0.5f) && angelMade[0].BlendMode == 0 && angelMade[1].BlendMode == 2
             && angelMade[2] is { Emissive: null, TemplateMatbin: ChrMaterial.PlainSource } && angelDark == 1 && Look(angelMade[3], 4, 0.5f)
-            && ChrModel.GlowDark == 0 && Look(angelLit[2], 3, 0.5f) && Look(angelLit[3], 4, 0.5f));
+            && ChrModel.GlowDark == 0 && Look(angelLit[2], 0, 0.5f) && angelLit[2] is { TemplateMatbin: "C[c4980]_Glow[Int]", Glow.Unit: var ready } && MathF.Abs(ready - unit) < 1e-4f
+            && Look(angelLit[3], 4, 0.5f) && angelLit[3].TemplateMatbin == "C[c3570]_Body_Glow");
+        var liveMatbin = new MATBIN { ShaderPath = @"N:\GR\data\Material\mtd\Chr\shader\C[AMSN]_Glow[Int].spx" };
+        foreach (var (name, value) in new (string, object)[] { ("color_0", new[] { 1f, 1f, 1f, 1f, 2f }), ("color_1", new[] { 1f, 1f, 1f, 1f, 1f }), ("float_0", 0.5f), ("float_1", 1f) })
+            liveMatbin.Params.Add(new MATBIN.Param { Name = "C_AMSN__Glow_Int__snp_0_" + name, Type = value is float ? MATBIN.ParamType.Float : MATBIN.ParamType.Float5, Value = value });
+        Ds3Glow.Neutral(liveMatbin, new Ds3Glow.Look(3, 1, 0.25f));
+        Check("glow: a strength a SpEffect can change stays DS3's number, and what the port adds is the glow colour's brightness, not the body colour's",
+            ((float[])liveMatbin.Params[0].Value)[4] == 1 && ((float[])liveMatbin.Params[1].Value)[4] == 0.25f && (float)liveMatbin.Params[2].Value == 0 && (float)liveMatbin.Params[3].Value == 3);
         int named = glowMade[0].Apply(glowMatbin);
         Ds3Glow.Neutral(tinted, new Ds3Glow.Look(2, 1));
         Check("glow: the copy names DS3's colour and glow textures, clears the slots DS3 has nothing for, and its numbers are DS3's: white at brightness 1, strength 1 (no GX03), full bloom for a Glow MTD that was not read",

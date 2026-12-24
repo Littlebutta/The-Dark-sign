@@ -137,7 +137,21 @@ public sealed class WwiseBank
     /// </summary>
     /// MaxInstances (above 0) limits how many of the layer may play at once over the whole game, as DS3's event's
     /// "max playbacks" does (<see cref="WwiseNode.WithLimit"/>), on the same node as the level.
-    public sealed record Tuning(float VolumeDb = 0, float PitchCents = 0, float VolumeRandomDb = 0, float PitchRandomCents = 0, bool Loop = false, int MaxInstances = 0);
+    public sealed record Tuning(float VolumeDb = 0, float PitchCents = 0, float VolumeRandomDb = 0, float PitchRandomCents = 0, bool Loop = false, int MaxInstances = 0)
+    {
+        /// <summary>How the layer fades with distance, or null to fade as the template does.</summary>
+        public Fade? Fade { get; init; }
+    }
+
+    /// <summary>A sound's linear volume at distances in metres, nearest first; silent past the last one.</summary>
+    public sealed record Fade(IReadOnlyList<(float Meters, float Gain)> Points)
+    {
+        /// <summary>Heard in the middle, whatever side it is on (a DS3 event in 2D).</summary>
+        public bool Centered { get; init; }
+
+        /// <summary>Two fades with the same key are the same.</summary>
+        public string Key => string.Join("_", Points.Select(p => FormattableString.Invariant($"{p.Meters:0.##}:{p.Gain:0.###}")));
+    }
 
     /// <summary>
     /// A Stop event for a new sound, as every Play_s/Play_c event of Elden Ring has one of the same number (14,097
@@ -324,6 +338,15 @@ public sealed class WwiseBank
             {
                 if (WwiseNode.Read(new HircObject(SoundType, soundId, sound)) is { } node) sound = node.WithProps(sound, [(WwiseNode.PropLoop, 0u)]);
                 else lost = true;
+            }
+            // How far it is heard, on the node the level is on. A template that plays in 2D (music) stays so.
+            if (tuning.Fade is { Points.Count: > 0 } fade && AttenuationOf(template.Sound) is var (fading, bits3d))
+            {
+                uint attenuation = FadeObject(fade, fading);
+                var (type, data) = newContainer is not null ? (RanSeqCntrType, newContainer.Data) : (SoundType, sound);
+                if (WwiseNode.Read(new HircObject(type, BitConverter.ToUInt32(data, 0), data))?.WithAttenuation(data, attenuation, fade.Centered ? (byte)(bits3d & ~SpatializationMode) : bits3d) is not { } faded) lost = true;
+                else if (newContainer is not null) newContainer.Data = faded;
+                else sound = faded;
             }
             if (lost) TuningsLost++;
         }
@@ -564,7 +587,133 @@ public sealed class WwiseBank
     }
 
     public const byte AttenuationType = 14;
-    private const byte PropAttenuation = 0x46;
+    private const byte PropAttenuation = WwiseNode.PropAttenuation;
+    // The 3D bits that say how a sound is placed between the speakers: 1 by its spot, 2 by spot and direction, 0 not at
+    // all (cs_main's menu sounds, on their actor-mixer 230258876).
+    private const byte SpatializationMode = 3;
+
+    /// <summary>
+    /// How a sound fades with distance: the attenuation and 3D bits of the nearest node, itself included, that has its
+    /// own positioning. Null when that is 2D or has no attenuation, or the nodes don't read. The object is null when
+    /// another bank holds it.
+    /// </summary>
+    public (HircObject? Attenuation, byte Bits3d)? AttenuationOf(HircObject sound)
+    {
+        var current = sound;
+        for (int depth = 0; depth < 16; depth++)
+        {
+            if (WwiseNode.Read(current) is not { } node)
+                return null;
+            if (node.Positioning(current.Data) is { } bits)
+                return (bits & 8) != 0 && node.Props.GetValueOrDefault(PropAttenuation) is var id and not 0
+                    ? (Get(id) is { Type: AttenuationType } found ? found : null, bits) : null;
+            if (Get(node.Parent(current.Data)) is not { } parent)
+                return null;
+            current = parent;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// What an attenuation object (bank version 135; wwiser) holds: which of its curves drives the dry volume, the two
+    /// aux sends, the low and high pass, the spread and the focus (-1: none), and the curves: a scaling byte and the
+    /// points (distance, value, and how it runs on to the next: 4 is a straight line). Volumes are stored as linear
+    /// volume minus 1 (scaling 2: -0.292 is -3 dB, -1 silence). Null when it doesn't read to its end.
+    /// </summary>
+    public static (sbyte[] Use, List<(byte Scaling, List<(float X, float Y, uint Shape)> Points)> Curves)? ReadAttenuation(byte[] data)
+    {
+        try
+        {
+            int at = 4;
+            if (data[at++] != 0)
+                at += 20; // the cone
+            var use = new sbyte[7];
+            for (int i = 0; i < use.Length; i++)
+                use[i] = (sbyte)data[at++];
+            var curves = new List<(byte, List<(float, float, uint)>)>();
+            int count = data[at++];
+            for (int c = 0; c < count; c++)
+            {
+                byte scaling = data[at];
+                int points = BitConverter.ToUInt16(data, at + 1);
+                at += 3;
+                var list = new List<(float, float, uint)>();
+                for (int p = 0; p < points; p++, at += 12)
+                    list.Add((BitConverter.ToSingle(data, at), BitConverter.ToSingle(data, at + 4), BitConverter.ToUInt32(data, at + 8)));
+                curves.Add((scaling, list));
+            }
+            return at + 2 == data.Length && use.All(u => u < count) ? (use, curves) : null; // no RTPCs
+        }
+        catch (Exception e) when (e is IndexOutOfRangeException or ArgumentException) { return null; }
+    }
+
+    private const uint StraightLine = 4;
+
+    /// <summary>How many fades were written as attenuations of their own.</summary>
+    public int FadesAdded { get; private set; }
+
+    // The attenuation that fades like this, made from the one the template uses: its level right at the sound and its
+    // aux sends (the reverb) stay, stretched to the new reach. Its low and high pass don't: they dull a swing 35 m away,
+    // where DS3's own low pass by distance is still near its top (0.82 of its range at the far end). The ID says what is in it, so the
+    // banks of two characters that both hold it hold the same object.
+    private uint FadeObject(Fade fade, HircObject? template)
+    {
+        string name = $"darksign_fade_{template?.Id ?? 0}_{fade.Key}";
+        uint id = FxSoundExplore.Fnv1(name);
+        while (Get(id) is { } taken)
+        {
+            if (taken.Type == AttenuationType)
+                return id;
+            id = FxSoundExplore.Fnv1(name += "_");
+        }
+        var basis = template is null ? null : ReadAttenuation(template.Data);
+        var near = basis is { } b && b.Use[0] >= 0 && b.Curves[b.Use[0]] is { Scaling: 2, Points: [var first, ..] } ? Math.Clamp(1 + first.Y, 0.05f, 1f) : 0.7079f;
+        float reach = fade.Points[^1].Meters;
+        var volume = fade.Points.Select(p => (X: p.Meters, Y: near * p.Gain - 1, Shape: StraightLine)).ToList();
+        if (volume[0].X > 0)
+            volume.Insert(0, (0, volume[0].Y, StraightLine));
+        if (fade.Points[^1].Gain > 0)
+            volume.Add((reach + Math.Max(0.5f, reach / 100), -1, StraightLine));
+        var use = new sbyte[] { 0, -1, 0, -1, -1, -1, -1 };
+        var curves = new List<(byte Scaling, List<(float X, float Y, uint Shape)> Points)> { (2, volume) };
+        if (basis is { } old && old.Use[0] >= 0)
+        {
+            float stretch = old.Curves[old.Use[0]].Points is [.., var last] && last.X > 0 ? reach / last.X : 1;
+            var moved = new Dictionary<sbyte, sbyte> { [old.Use[0]] = 0, [-1] = -1 };
+            foreach (int i in new[] { 1, 2, 5, 6 }) // the aux sends, the spread and the focus
+            {
+                if (!moved.TryGetValue(old.Use[i], out var to))
+                {
+                    to = moved[old.Use[i]] = (sbyte)curves.Count;
+                    var (scaling, points) = old.Curves[old.Use[i]];
+                    curves.Add((scaling, [.. points.Select(p => (p.X * stretch, p.Y, p.Shape))]));
+                }
+                use[i] = to;
+            }
+        }
+        var data = new MemoryStream();
+        data.Write(BitConverter.GetBytes(id));
+        data.WriteByte(0); // no cone
+        foreach (var u in use) data.WriteByte((byte)u);
+        data.WriteByte((byte)curves.Count);
+        foreach (var (scaling, points) in curves)
+        {
+            data.WriteByte(scaling);
+            data.Write(BitConverter.GetBytes((ushort)points.Count));
+            foreach (var (x, y, shape) in points)
+            {
+                data.Write(BitConverter.GetBytes(x));
+                data.Write(BitConverter.GetBytes(y));
+                data.Write(BitConverter.GetBytes(shape));
+            }
+        }
+        data.Write(new byte[2]); // no RTPCs
+        var made = new HircObject(AttenuationType, id, data.ToArray());
+        _objects.Insert(0, made); // before what names it, as in the game's banks
+        _byId[id] = made;
+        FadesAdded++;
+        return id;
+    }
     private const uint LanguageSfx = 393239870; // FNV-1 of "SFX": banks that aren't localized
 
     /// <summary>

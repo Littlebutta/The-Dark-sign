@@ -83,7 +83,11 @@ public sealed class AiPort
     public sealed record Think(int Ds3Think, int ErThink, int? Battle, int? Logic, string Note);
 
     /// <summary>A ported character's AI: its rows, and the one its NpcParam rows and the F1 spawn list use.</summary>
-    public sealed record ChrAi(int Ds3Chr, IReadOnlyList<Think> Rows, int Primary);
+    public sealed record ChrAi(int Ds3Chr, IReadOnlyList<Think> Rows, int Primary)
+    {
+        /// <summary>Whether Elden Ring's shared scripts were taught DS3's acts for a way that ends short (<see cref="PathActs"/>).</summary>
+        public bool PathActs { get; init; }
+    }
 
     // ---- Elden Ring ----
     private readonly BND4 _erCommon;
@@ -149,6 +153,9 @@ public sealed class AiPort
     public IReadOnlyDictionary<string, int> NewGoals => _newGoals;
     public IReadOnlyDictionary<string, int> NewLogics => _newLogics;
 
+    /// <summary>Whether Elden Ring's shared scripts know DS3's acts for a way that ends short (<see cref="PathActs"/>).</summary>
+    private readonly bool _pathActs;
+
     /// <param name="erCommon">Elden Ring's aicommon.luabnd.</param>
     /// <param name="erHas">Whether Elden Ring's archives hold this path (for free goal numbers).</param>
     /// <param name="ds3Binders">DS3's luabnds, aicommon first, then in the order a script is looked for.</param>
@@ -169,6 +176,9 @@ public sealed class AiPort
         _takenGoals.UnionWith(_erGoals.Values.Select(v => (int)v));
         _takenLogics.UnionWith(_erLogics.Values.Select(v => (int)v));
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (erCommon.Files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals(PathActs.Leaf, StringComparison.OrdinalIgnoreCase)) is { } logicFile && HksChunk.Is(logicFile.Bytes)
+            && HksChunk.Read(logicFile.Bytes) is var logic && (_pathActs = PathActs.Patch(logic)))
+            logicFile.Bytes = logic.Write();
         foreach (var f in erCommon.Files)
         {
             _erLeaves.Add(ItemText.Leaf(f.Name));
@@ -418,7 +428,7 @@ public sealed class AiPort
         if (rows.Count == 0)
             return null;
         var primary = rows.FirstOrDefault(r => r.Battle is > 0) ?? rows[0];
-        return new ChrAi(ds3Chr, rows, primary.ErThink);
+        return new ChrAi(ds3Chr, rows, primary.ErThink) { PathActs = _pathActs };
     }
 
     private static string Line(int chr, string name, int ds3Think, int erThink, string battle, string logic, string note) =>
@@ -1094,7 +1104,8 @@ public sealed class AiPort
         var shared = _battleScripts.Where(b => b.Value.Ids.Any(i => _sharedGoals.Contains(i.Ds3))).Select(b => b.Key)
             .OrderBy(s => _battleScripts[s].Path, StringComparer.Ordinal).ToList();
         var outputs = _outputs.Select(o => (o.Path, o.Bytes())).ToList();
-        if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0 && shared.Count == 0)
+        var orders = MarchingOrders();
+        if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0 && shared.Count == 0 && orders.Count == 0 && !_pathActs)
             return outputs;
         var bnd = _erCommon;
         var goalFile = bnd.Files.First(f => ItemText.Leaf(f.Name).Equals("goal_list.lua", StringComparison.OrdinalIgnoreCase));
@@ -1145,6 +1156,12 @@ public sealed class AiPort
             bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + leaf, Renumbered(s.File.Bytes, s.Leaf)));
             added.AddRange(s.AssignOrder);
         }
+        // The marching orders of DS3's groups (GroupLeaders): the engine calls them by name.
+        foreach (var (order, script) in orders)
+        {
+            bnd.Files.Add(new BinderFile(goalFile.Flags, id++, $"{dir}{GroupLeaders.OrderFor(order):D6}_platoon.lua", script.Write()));
+            added.AddRange(script.DefinedGlobals());
+        }
         bnd.Files.Sort((a, b) => a.ID.CompareTo(b.ID));
         if (bnd.Files.FirstOrDefault(f => f.Name.EndsWith(".luagnl", StringComparison.OrdinalIgnoreCase)) is { } gnlFile)
         {
@@ -1172,6 +1189,29 @@ public sealed class AiPort
         return outputs;
     }
 
+    /// <summary>
+    /// DS3's marching orders that Elden Ring has no script for, or another one under the same number (see
+    /// <see cref="GroupLeaders.Order"/>), by their DS3 number.
+    /// </summary>
+    private List<(int Order, HksChunk Script)> MarchingOrders()
+    {
+        var result = new List<(int, HksChunk)>();
+        _orderNotes.Clear();
+        var pattern = _erCommon.Files.FirstOrDefault(f => GroupLeaders.OrderOf(ItemText.Leaf(f.Name)) == GroupLeaders.SharedOrder);
+        foreach (var (order, script) in _ds3.Select(s => (Order: GroupLeaders.OrderOf(s.Leaf), Script: s))
+                     .Where(s => s.Order is { } n && GroupLeaders.OrderFor(n) != n).DistinctBy(s => s.Order).OrderBy(s => s.Order).Select(s => (s.Order!.Value, s.Script)))
+            if (pattern is not null && HksChunk.Is(pattern.Bytes) && GroupLeaders.Order(pattern.Bytes, script.Chunk, order) is { } chunk)
+            {
+                result.Add((order, chunk));
+                _orderNotes.Add($"{order} as {GroupLeaders.OrderFor(order)}");
+            }
+            else
+                _orderNotes.Add($"{order} NOT ported ({(pattern is null ? "Elden Ring's order 100 was not found" : "its script is not built as expected")}): its groups don't keep their places");
+        return result;
+    }
+
+    private readonly List<string> _orderNotes = [];
+
     /// <summary>Work\reports\enemy-ai.tsv: one line per ported NpcThinkParam row, then what was added and what is missing.</summary>
     public IEnumerable<string> ReportLines()
     {
@@ -1183,6 +1223,9 @@ public sealed class AiPort
         yield return $"# {_ds3Renamed.Count} DS3 common functions used under their own code beside Elden Ring's different ones: {string.Join(", ", _ds3Renamed.Select(r => $"{r.Key} -> {r.Value}"))}; reads renamed in {_renameRewrites.Count} scripts";
         yield return $"# {_engineCalls.Count} engine calls Elden Ring lacks, replaced with a function of the same meaning: {string.Join(", ", _engineCalls.Select(c => $"{c} -> {EngineCalls[c]}"))} in {string.Join(", ", _engineCallRewrites.Select(r => $"{r.Key} ({r.Value})"))}" +
                      (_engineCallsLeft > 0 ? $"; {_engineCallsLeft} calls of a shape the port can't replace (HksChunk.ReplaceMethodCalls): those scripts stop there" : "");
+        yield return _pathActs ? "# DS3's acts for a way that ends short of the target (wait, walk about) added to Elden Ring's shared scripts"
+            : $"# {PathActs.Leaf} doesn't hold the functions expected: enemies that can't reach their target carry on as if they could";
+        yield return $"# {_orderNotes.Count} DS3 marching orders of groups added to aicommon: {string.Join(", ", _orderNotes)}";
         yield return $"# {_sharedNotes.Count} goals another script switches to, also loaded with aicommon: {string.Join(", ", _sharedNotes)}";
         yield return $"# {_newGoals.Count} goal numbers added to goal_list: {string.Join(", ", _newGoals.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";
         yield return $"# {_newLogics.Count} logic numbers added to logic_list: {string.Join(", ", _newLogics.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";
@@ -1229,6 +1272,7 @@ public sealed class AiPort
                 row.Name = $"[DS3] {source.Name}";
                 CopyFields(row, source, targets);
                 ApplySenses(row, source);
+                SetInt(row, "actTypeOnFailedPath", ai.PathActs ? PathActs.Of(IntCell(source, "changeStateAction_ToInterest")) : 0);
             }
             if (ClearTemplateThink(row) > 0 && notes is not null && !notes.Any(n => n.StartsWith($"c{ai.Ds3Chr:D4} think:", StringComparison.Ordinal)))
                 notes.Add($"c{ai.Ds3Chr:D4} think: the template's weapon on/off, sound reactions or ranged-attack moves turned off (template row {templateThink})");
@@ -1291,6 +1335,15 @@ public sealed class AiPort
         return changed;
     }
 
+    /// <summary>
+    /// DS3 names in Paramdex's def that belong to another field: DS3's row is Elden Ring's 4 bytes earlier all the way
+    /// (<see cref="ApplySenses"/>), and what the def calls these is empty in every DS3 row. Copied by name, they made
+    /// DS3's enemies begin to see at their own middle, do nothing when they lost sight of the player and play a look-around
+    /// (1810) after every fight.
+    /// </summary>
+    private static readonly HashSet<string> Misnamed = new[] { "eye_BackOffsetDist", "eye_BeginDist", "actTypeOnFailedPath", "goalAction_ToDisappear",
+        "changeStateAction_ToNormal", "disableLocalSteering" }.Select(Norm).ToHashSet();
+
     private static string Norm(string s) => s.Replace("_", "").ToLowerInvariant();
 
     private static void CopyFields(PARAM.Row row, PARAM.Row source, IReadOnlyDictionary<string, int> targets)
@@ -1298,7 +1351,7 @@ public sealed class AiPort
         foreach (var cell in source.Cells)
         {
             var key = Norm(cell.Def.InternalName);
-            if (key is "logicid" or "battlegoalid" || key.StartsWith("pad") || key.Contains("reserve") || !targets.TryGetValue(key, out var at))
+            if (key is "logicid" or "battlegoalid" || key.StartsWith("pad") || key.Contains("reserve") || Misnamed.Contains(key) || !targets.TryGetValue(key, out var at))
                 continue;
             var to = row.Cells[at];
             if (cell.Value is byte[] || to.Value is byte[] || IsDecimal(cell.Value) != IsDecimal(to.Value))
@@ -1336,9 +1389,13 @@ public sealed class AiPort
             SetCell(row, "SoundTargetForgetTime", sound);
         if (Ds3Float("Unk7") is { } memory and >= 0)
             SetCell(row, "MemoryTargetForgetTime", memory);
-        foreach (var name in new[] { "searchEye_dist", "searchEye_angX", "searchEye_angY", "isUpdateBattleSight", "battleEye_updateDist", "battleEye_updateAngX", "battleEye_updateAngY" })
+        foreach (var name in new[] { "searchEye_dist", "searchEye_angX", "searchEye_angY", "isUpdateBattleSight", "battleEye_updateDist", "battleEye_updateAngX", "battleEye_updateAngY",
+                     // Elden Ring's own habits the template's row brought: walking home behind its shield, a place in a
+                     // caravan, a spirit's mind, walking through giants, leaping gaps (DS3's enemies have no such move).
+                     "isGuard_Act", "caravanRole", "isBuddyAI", "isNoAvoidHugeEnemy", "enableJumpMove", "enableJumpMove_onBattle", "backToHomeStuckAct" })
             SetCell(row, name, 0);
         SetCell(row, "disableDark", 1);
+        SetCell(row, "ear_listenLevel", 128); // as 2,107 of Elden Ring's 2,215 rows; the others hear less or nothing
         // What the enemy does when it has half noticed the player and isn't fighting yet. Both games' ai_define.lua
         // number the think fields the scripts read (AI_EXCEL_THINK_PARAM_TYPE__), and both games' common_logic_func.lua
         // turn the same action numbers into the same goals (0-5: stay, turn, walk over, back off...). DS3's target
@@ -1353,6 +1410,25 @@ public sealed class AiPort
             SetCell(row, "goalAction_ToSearchLv1", caution);
         if (Action("goalAction_ToFind") is { } find)
             SetCell(row, "goalAction_ToSearchLv2", find);
+        // The rest of DS3's row under the names Paramdex gives other fields, by place (each is 4 bytes further in Elden
+        // Ring). Both programs' tables behind GetExcelParam prove the three actions (DS3 +0xe35800, Elden Ring
+        // +0xd44a4d: 24 ToDisappear 0x9A / 0x9E, 26 ToCautionImportant 0x8F / 0x93, 28 ToNormal 0x9B / 0x9F), and both
+        // sight checks read the two distances in the same order (DS3 0x8A, 0x8C, Elden Ring 0x8E, 0x90): sight starts
+        // that far behind the enemy, and what is nearer to that point than the second isn't seen. 3 and 3 m on nearly
+        // every row, so the cone is several metres wide where the enemy stands.
+        foreach (var (from, to) in new[] { ("ear_angX", "eye_BackOffsetDist"), ("ear_angY", "eye_BeginDist"), ("changeStateAction_ToNormal", "goalAction_ToCautionImportant"),
+                     ("Unk5", "goalAction_ToDisappear"), ("Unk6", "changeStateAction_ToNormal") })
+            if (Action(from) is { } value and >= 0)
+                SetCell(row, to, value);
+        // What it does without a target when the way ends short (0x94 / 0x98: 0 stay, 1 walk about, in both games'
+        // ai_define.lua), and whether it walks straight at others instead of round them (0x99 / 0x9D).
+        SetCell(row, "actTypeOnNonBtlFailedPath", Ds3Float("Unk3") is { } about ? BitConverter.SingleToInt32Bits(about) & 0xFF : 0);
+        SetCell(row, "disableLocalSteering", Cell(ds3, "Unk4")?.Value is short straight ? straight >> 8 & 0xFF : 0);
+        // Whether it drops off ledges. DS3 marks the ground at a ledge (navmesh face data 0x40) and lets an enemy onto it
+        // by enableNaviFlg_Edge once it searches or fights, and by EdgeOrdinary before that (+0x3c0273; off in every
+        // row). Elden Ring asks at the drop itself (+0x2e2e57), with one field for either state: 0 never, 1 at a cost, 2 freely.
+        SetCell(row, "useFall_onSearchBattle", Action("enableNaviFlg_Edge") > 0 ? 2 : 0);
+        SetCell(row, "useFall_onNormalCaution", Action("enableNaviFlg_EdgeOrdinary") > 0 ? 2 : 0);
     }
 
     private static PARAM.Cell? Cell(PARAM.Row row, string name) =>

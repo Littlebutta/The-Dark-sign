@@ -34,6 +34,10 @@ public static class EnemyPort
     /// </summary>
     public const string InvisibleModel = Bonfires.TalkerModel;
 
+    /// <summary>An Elden Ring character nobody sees: the dummy (<see cref="InvisibleModel"/>) or a group's leader (<see cref="Enemies.GroupLeaders"/>).</summary>
+    public static bool IsInvisible(string? model) =>
+        model is not null && (model.Equals(InvisibleModel, StringComparison.OrdinalIgnoreCase) || Enemies.GroupLeaders.Is(model));
+
     /// <summary>One DS3 enemy as the port sees it.</summary>
     public sealed record Ds3Enemy(string Model, int NpcParam, string Name, bool Boss, bool Npc);
 
@@ -84,9 +88,8 @@ public static class EnemyPort
             return sameKind.FirstOrDefault() ?? _commonEnemy ?? _commonBoss;
         }
 
-        /// <summary>The DS3 character ported on Elden Ring's invisible dummy (<see cref="InvisibleModel"/>), if it was.</summary>
-        public ErEnemy? PortedUnseen(Ds3Enemy ds3) =>
-            _ported?.Find(ds3) is { } p && p.Model.Equals(InvisibleModel, StringComparison.OrdinalIgnoreCase) ? p : null;
+        /// <summary>The DS3 character ported on an unseen Elden Ring character (<see cref="IsInvisible"/>), if it was.</summary>
+        public ErEnemy? PortedUnseen(Ds3Enemy ds3) => _ported?.Find(ds3) is { } p && IsInvisible(p.Model) ? p : null;
 
         /// <summary>The ported DS3 character for this one, if the enemy porter made it.</summary>
         public ErEnemy? Ported(Ds3Enemy ds3) => _ported?.Find(ds3);
@@ -298,6 +301,8 @@ public static class EnemyPort
         /// <summary>The ported NpcThinkParam row for a DS3 row on whichever model it was ported with (the first listed), if any.</summary>
         public int? ThinkAny(int ds3Think) => _thinkAny.TryGetValue(ds3Think, out var t) ? t : null;
         private readonly Dictionary<int, int> _thinkAny = new();
+        // By DS3 model too: two DS3 characters use NpcParam 10030 (the group leader c0100 and the dummy c1000).
+        private readonly Dictionary<(int Npc, string Ds3Model), ErEnemy> _byNpcModel = new();
 
         public int Count => _byNpc.Count + _byModel.Count;
 
@@ -352,6 +357,8 @@ public static class EnemyPort
                 {
                     map._byNpc[ds3Npc] = enemy;
                     map._npcModels.Add(enemy.Model);
+                    if (p.Length > 6 && p[6].Length > 0)
+                        map._byNpcModel[(ds3Npc, p[6].ToLowerInvariant())] = enemy;
                 }
                 else if (p[0] == "chr")
                     map._byModel[p[1]] = enemy;
@@ -359,7 +366,9 @@ public static class EnemyPort
             return map;
         }
 
-        public ErEnemy? FindNpc(Ds3Enemy ds3) => _byNpc.TryGetValue(ds3.NpcParam, out var e) ? e with { Boss = ds3.Boss } : null;
+        public ErEnemy? FindNpc(Ds3Enemy ds3) =>
+            _byNpcModel.TryGetValue((ds3.NpcParam, ds3.Model.ToLowerInvariant()), out var own) ? own with { Boss = ds3.Boss }
+            : _byNpc.TryGetValue(ds3.NpcParam, out var e) ? e with { Boss = ds3.Boss } : null;
 
         /// <summary>
         /// For a person: their own NpcParam's row, or the model's row when the model was ported without per-NpcParam
@@ -369,8 +378,7 @@ public static class EnemyPort
             FindNpc(ds3) ?? (_byModel.TryGetValue(ds3.Model, out var m) && !_npcModels.Contains(m.Model) ? m with { Boss = ds3.Boss } : null);
 
         public ErEnemy? Find(Ds3Enemy ds3) =>
-            _byNpc.TryGetValue(ds3.NpcParam, out var e) ? e with { Boss = ds3.Boss }
-            : _byModel.TryGetValue(ds3.Model, out var m) ? m with { Boss = ds3.Boss } : null;
+            FindNpc(ds3) ?? (_byModel.TryGetValue(ds3.Model, out var m) ? m with { Boss = ds3.Boss } : null);
     }
 
     /// <param name="Npcs">DS3 people left out.</param>
@@ -419,7 +427,7 @@ public static class EnemyPort
         var walkers = ds3.Parts.Enemies.Where(e => !string.IsNullOrEmpty(e.WalkRouteName)).Select(e => e.Name)
             .Concat(ds3.Events.PlatoonInfo.Select(p => p.GroupPartsNames.FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? ""))
             .Where(n => n.Length > 0).ToHashSet(StringComparer.Ordinal);
-        int unseenPlaced = 0;
+        int unseenPlaced = 0, leaders = 0;
         foreach (var src in ds3.Parts.Enemies)
         {
             var what = describe(src);
@@ -471,12 +479,15 @@ public static class EnemyPort
             // A character DS3 never draws (a model with nothing to draw, the dummy c1000, the platoon leader c0100) stands
             // on Elden Ring's invisible dummy with DS3's rows, so the scripts that name it find it: the Twin Princes'
             // helper holds Lothric's health and the fight ends on it, dummies own the bullets traps fire. Up to 1.0.79x
-            // they were left out (a boss's kept a visible Elden Ring stand-in). One that walks a route or leads a
-            // platoon is left out still: the dummy has no animations to walk with, and would hold its platoon in place.
+            // they were left out (a boss's kept a visible Elden Ring stand-in). A platoon leader stands on Elden Ring's
+            // own, which walks (Enemies.GroupLeaders). Anything else that walks a route or leads a platoon is left out:
+            // the dummy has no animations to walk with, and would hold its platoon in place.
             else if (People.IsLogic(what.Model, what.Name) || chooser.Unseen(what))
             {
-                if (chooser.PortedUnseen(what) is { } dummy && !walkers.Contains(src.Name))
+                if (chooser.PortedUnseen(what) is { } dummy && (Enemies.GroupLeaders.Is(dummy.Model) || !walkers.Contains(src.Name)))
                 {
+                    if (Enemies.GroupLeaders.Is(dummy.Model))
+                        leaders++;
                     who = dummy;
                     invisible = true;
                 }
@@ -561,7 +572,10 @@ public static class EnemyPort
             // placement adds (an ambusher's waiting pose, a sleeper) are that enemy's, not this one's.
             if (who.Source == "ported DS3 character")
                 Array.Clear(part.SpEffectSetParamID);
-            part.BackupEventAnimID = -1;
+            // The pose DS3 has it wait in until it notices someone (700 and up: the Cathedral's thralls hang, Gundyr
+            // kneels). It is the character's own animation and both games keep it here; the game itself plays it, so an
+            // enemy that loads after the map's events ran waits as well. The stand-ins have no such DS3 animation.
+            part.BackupEventAnimID = who.Source == "ported DS3 character" && !invisible ? src.BackupEventAnimID : -1;
             part.CollisionPartName = collisions.Contains(src.CollisionName ?? "") ? src.CollisionName : "";
             if (seat is not null)
             {
@@ -613,7 +627,7 @@ public static class EnemyPort
             notes.Add($"{otherState} left out that belong to another state of the map (on no layer of a state DS3's scripts put the map in): "
                       + string.Join("; ", otherStateNames.OrderByDescending(n => n.Value).Take(12).Select(n => $"{n.Key} x{n.Value}")));
         if (unseenPlaced > 0)
-            notes.Add($"{unseenPlaced} DS3 characters DS3 never draws placed unseen, on Elden Ring's invisible dummy {InvisibleModel} with DS3's NpcParam rows (boss health holders, dummies the scripts use)");
+            notes.Add($"{unseenPlaced} DS3 characters DS3 never draws placed unseen, {unseenPlaced - leaders} on Elden Ring's invisible dummy {InvisibleModel} with DS3's NpcParam rows (boss health holders, dummies the scripts use) and {leaders} on its group leader {Enemies.GroupLeaders.Model} (patrols that walk together, groups woken by one watcher)");
         if (logic > 0)
             notes.Add($"{logic} DS3 logic characters left out (not ported on the invisible dummy, or walking a route / leading a platoon, or a target dummy on a body): DS3 shows nothing there");
         if (phantoms > 0)

@@ -57,11 +57,13 @@ public static class ModelPort
 
         var materials = new List<Enemies.ChrMaterial>();
         var files = new List<BinderFile>();
+        var clothFiles = new List<BinderFile>();
+        var moving = new HashSet<int>();
         var ds3Mtds = Enemies.ChrBlend.Ds3Mtds(ds3);
         var seeThrough = source.Files.Where(f => FLVER2.Is(f.Bytes)).SelectMany(f => FLVER2.Read(f.Bytes).Materials)
             .Any(m => ds3Mtds.TryGetValue(Enemies.ChrBlend.Key(m.MTD), out var draw) && draw.Blended) ? Enemies.ChrBlend.Find(er) : null;
-        // Parts DS3 hides with each model's idle animation (the Black Blade's scabbard), which can't come along: see
-        // WeaponHiddenParts. A LOD binder has no anibnd of its own; the main binder's says what to hide.
+        // Parts DS3 hides with each model's idle animation (the Black Blade's scabbard), for the models that animation doesn't
+        // come along for: see WeaponHiddenParts. A LOD binder has no anibnd of its own; the main binder's says what to hide.
         var hiddenByPart = new Dictionary<int, HashSet<string>>();
         BND4? mainParts = null;
         HashSet<string> HiddenBones(int part)
@@ -84,24 +86,57 @@ public static class ModelPort
             {
                 var flver = FLVER2.Read(file.Bytes);
                 var stem = Path.GetFileNameWithoutExtension(leaf);
+                int part = WeaponHiddenParts.PartOf(file.Name);
+                // The model moves by its own bones: DS3's animations come along (WeaponAnimPort) and hide what DS3 hides. The
+                // others get their nodes baked in, and what DS3's idle animation hides pulled together: a LOD, which has no
+                // animations of its own, and a shield turned onto Elden Ring's hold, which DS3's bones would move in DS3's.
+                bool turned = hold is { MatchShape: true } || hold is not null && !hold.TurnFor(part).IsIdentity;
+                bool moves = WeaponAnimPort.Ds3Binder(source, part) is not null;
+                if (moves && turned)
+                {
+                    moves = false;
+                    Console.WriteLine($"models: {oldTag} -> {newTag} {ItemText.Leaf(file.Name)}: keeps its idle pose: it is turned onto Elden Ring's shield hold, and DS3's animations are not");
+                }
+                if (moves)
+                    moving.Add(part);
+                if (moves && WeaponAnimPort.Weigh(flver) is > 0 and var weighed)
+                    Console.WriteLine($"models: {oldTag} -> {newTag} {ItemText.Leaf(file.Name)}: {weighed} meshes weighted to the node they hang on, which DS3's animations move");
+                var (clothHkx, clothLists) = part == 0 && !turned ? Enemies.ClothPort.FilesOf(source) : default;
+                var (cloth, clothMeshes, clothNote) = Enemies.ClothPort.Prepare(clothHkx, clothLists, flver);
+                if (clothNote is not null)
+                    Console.WriteLine($"models: {oldTag} -> {newTag}{(lod ? " LOD" : "")}: {clothNote}");
                 var hiddenMeshes = new List<int>();
-                var hiddenBones = HiddenBones(WeaponHiddenParts.PartOf(file.Name));
+                var hiddenBones = moves ? [] : HiddenBones(part);
                 if (WeaponHiddenParts.Collapse(flver, hiddenBones, hiddenMeshes) is > 0 and var moved)
                     Console.WriteLine($"models: {oldTag} -> {newTag}{(lod ? " LOD" : "")} {ItemText.Leaf(file.Name)}: hid {moved} vertices in meshes " +
                                       $"{string.Join(", ", hiddenMeshes)} on bones DS3's idle animation hides ({string.Join(", ", hiddenBones.Order())})");
-                ConvertFlver(flver, templateFlver, stem, oldTag, newTag, materials, WeaponMaterials.Find(er), ds3Mtds, seeThrough, hold?.TurnFor(WeaponHiddenParts.PartOf(file.Name)), shape,
-                    lod ? mainMatbins ?? [] : null);
+                ConvertFlver(flver, templateFlver, stem, oldTag, newTag, materials, WeaponMaterials.Find(er), ds3Mtds, seeThrough, hold?.TurnFor(part), shape,
+                    lod ? mainMatbins ?? [] : null, clothMeshes);
                 FlverMaterialNumbers.Apply(flver);
                 // One vertex buffer per mesh: DS3's two-buffer meshes made Elden Ring's ray tracing flicker (ChrModel.OneVertexBuffer).
+                // The ones a cloth moves have the three Elden Ring's cloth writes to.
                 Enemies.ChrModel.OneVertexBuffer(flver);
+                Enemies.ClothPort.ThreeBuffers(flver, clothMeshes ?? []);
                 files.Add(new BinderFile(file.Flags, file.ID, folder + leaf, flver.Write()));
+                if (cloth is not null)
+                {
+                    Enemies.ClothPort.MeshesOf(flver, cloth.Meshes, out var lost);
+                    if (lost.Count > 0)
+                        throw new InvalidDataException($"the converted model lacks {lost.Count} of the meshes its cloth moves ({lost[0].Node})");
+                    clothFiles = Enemies.ClothPort.PartFiles(cloth, clothLists!, flver, file.Flags, folder, newTag);
+                }
             }
             else if (TPF.Is(file.Bytes))
             {
                 files.Add(new BinderFile(file.Flags, file.ID, folder + leaf, ConvertTpf(TPF.Read(file.Bytes), oldTag, newTag).Write()));
             }
-            // Anything else (DS3 cloth physics, Havok 2014) is left out; Elden Ring can't load it.
         }
+        // DS3's own skeletons and idle animations; its moves come once the moveset port has numbered them (WeaponAnimPort). A
+        // cloth hangs on the same skeleton, so its own copy goes only where DS3 has no other.
+        var skeletons = WeaponAnimPort.Skeletons(source, moving, files.FirstOrDefault()?.Flags ?? SoulsFormats.Binder.FileFlags.Flag1, folder, newTag);
+        files.AddRange(skeletons);
+        files.AddRange(clothFiles.Where(f => !skeletons.Exists(s => s.ID == f.ID)));
+        files.Sort((a, b) => a.ID.CompareTo(b.ID));
 
         template.Files = files;
         return new ConvertedModel(template, compression, materials) { ShapeTurn = shape?.Turn };
@@ -110,7 +145,7 @@ public static class ModelPort
     private static void ConvertFlver(FLVER2 flver, FLVER2 template, string stem, string oldTag, string newTag,
         List<Enemies.ChrMaterial> materials, WeaponMaterials.Set erMaterials, IReadOnlyDictionary<string, Enemies.ChrBlend.Ds3Draw> ds3Mtds,
         Enemies.ChrGlow.Template? seeThrough, System.Numerics.Matrix4x4? holdTurn = null, ShapeState? shape = null,
-        IReadOnlyCollection<string>? lodOfMain = null)
+        IReadOnlyCollection<string>? lodOfMain = null, IReadOnlySet<int>? clothMeshes = null)
     {
         var bboxMin = flver.Header.BoundingBoxMin;
         var bboxMax = flver.Header.BoundingBoxMax;
@@ -158,7 +193,7 @@ public static class ModelPort
 
         SetNodeFlags(flver);
 
-        materials.AddRange(WeaponMaterials.Convert(flver, stem, name => TextureName(name, oldTag, newTag), erMaterials, seeThrough, ds3Mtds, lodOfMain));
+        materials.AddRange(WeaponMaterials.Convert(flver, stem, name => TextureName(name, oldTag, newTag), erMaterials, seeThrough, ds3Mtds, lodOfMain, clothMeshes));
 
         // Elden Ring vertices carry one tangent; DS3's second tangent (and its layout member) is dropped.
         foreach (var layout in flver.BufferLayouts)
@@ -214,7 +249,15 @@ public static class ModelPort
     {
         var dummyOwners = flver.Dummies.SelectMany(d => new[] { (int)d.ParentBoneIndex, (int)d.AttachBoneIndex }).Where(i => i >= 0).ToHashSet();
         var meshNodes = flver.Meshes.Select(m => m.NodeIndex).Where(i => i >= 0).ToHashSet();
+        // A weighted mesh names its bones in its vertices (its own list is empty in both games' weapons), and a bone hangs on
+        // the ones above it: all of those are bones, its own node is a mesh only (Elden Ring's WP_A_0800 and WP_A_0882).
+        var rigid = flver.Meshes.Where(m => !m.UseBoneWeights).Select(m => m.NodeIndex).ToHashSet();
         var bones = flver.Meshes.SelectMany(m => m.BoneIndices).Where(i => i >= 0).ToHashSet();
+        foreach (var mesh in flver.Meshes.Where(m => m.UseBoneWeights && m.BoneIndices.Count == 0))
+            foreach (var v in mesh.Vertices)
+                for (int k = 0; k < 4; k++)
+                    if (v.BoneWeights[k] > 0)
+                        for (int n = v.BoneIndices[k]; n >= 0 && n < flver.Nodes.Count && bones.Add(n); n = flver.Nodes[n].ParentIndex) { }
         for (int i = 0; i < flver.Nodes.Count; i++)
         {
             var node = flver.Nodes[i];
@@ -224,7 +267,7 @@ public static class ModelPort
             if (dummyOwners.Contains(i))
                 flags |= FLVER.Node.NodeFlags.DummyOwner;
             if (meshNodes.Contains(i))
-                flags |= FLVER.Node.NodeFlags.Mesh | FLVER.Node.NodeFlags.Bone;
+                flags |= FLVER.Node.NodeFlags.Mesh | (rigid.Contains(i) ? FLVER.Node.NodeFlags.Bone : 0);
             if (bones.Contains(i))
                 flags |= FLVER.Node.NodeFlags.Bone;
             node.Flags = flags;

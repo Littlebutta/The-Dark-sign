@@ -103,13 +103,13 @@ internal static class ChrGhostSelfTest
         bin = MATBIN.Read(bin.Write());
         T Value<T>(string name) => (T)bin.Params.Single(p => p.Name == name).Value;
         float F(int n) => Value<float>($"{own}float_{n}");
-        var colour = Value<float[]>(own + "color_1");
+        var colour = ChrColour.Drawn(Value<float[]>(own + "color_1"));
         double wrong = 0, spill = 0;
         for (int i = 0; i < 100; i++)
         {
             float facing = MathF.Sqrt(1 - MathF.Pow((i + 0.5f) / 100, 2)), smoke = i % 10 < 9 ? 0.02f : 0.32f;
             float rim = MathF.Pow(1 - Math.Clamp(facing - F(2), 0, 1), F(1)) * (F(22) - F(4)) + F(4), both = 0.5f + 0.5f * rim;
-            float drawn = (smoke * F(24) + both) * colour[2] * colour[4] * (F(20) * smoke + both) / Maps.MapUnlitLight.Scale(null);
+            float drawn = (smoke * F(24) + both) * colour.Z * (F(20) * smoke + both) / Maps.MapUnlitLight.Scale(null);
             float ds3 = smoke * 4 * Math.Clamp((1 - facing - 0.3f) * 3, 0, 1);
             wrong += Math.Abs(drawn - ds3) / 100;
             spill = Math.Max(spill, Math.Abs(both));

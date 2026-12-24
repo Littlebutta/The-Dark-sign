@@ -767,17 +767,32 @@ public static class EnemySelfTest
         // 1.0.567: the Dancer's veil (c5270[Veil].mtd, DS3 g_BlendMode 2) drew as a solid white sheet: every plain
         // material was written solid. DS3's MTD now decides (ChrBlend), and a blended one goes on the see-through template.
         var veilModel = Model(@"N:\FDP\data\Material\mtd\character\c5270[Veil].mtd");
-        var seeThrough = new ChrGlow.Template("C[c2100]_BD_MeshDecal", ChrBlend.AlphaShader,
-            ["C_AMSN__Alpha_snp_Texture2D_2_AlbedoMap_0", "C_AMSN__Alpha_snp_Texture2D_0_MetallicMap_0", "C_AMSN__Alpha_snp_Texture2D_7_NormalMap_4"],
-            new FLVER2.Material(), new FLVER2.GXList());
+        // Elden Ring's two materials of that shader: c2100's blood stains, a decal, and c2180's brows.
+        MATBIN AlphaBin(string name, bool decal)
+        {
+            var bin = new MATBIN { ShaderPath = @"N:\GR\data\Material\mtd\Chr\Shader\C[AMSN]_Alpha.spx", SourcePath = $@"N:\GR\data\Material\mtd\Chr\matxml\{name}.matxml" };
+            bin.Params.Add(new MATBIN.Param { Name = "g_BlendMode", Type = MATBIN.ParamType.Int, Value = 2 });
+            bin.Params.Add(new MATBIN.Param { Name = "g_AlphaRef", Type = MATBIN.ParamType.Int2, Value = new[] { 40, 0 } });
+            bin.Params.Add(new MATBIN.Param { Name = "g_GX_bMeshDecal", Type = MATBIN.ParamType.Bool, Value = decal });
+            bin.Params.Add(new MATBIN.Param { Name = "g_GX_bDisableDepthWrite", Type = MATBIN.ParamType.Bool, Value = false });
+            foreach (var slot in new[] { "2_AlbedoMap_0", "0_MetallicMap_0", "7_NormalMap_4" })
+                bin.Samplers.Add(new MATBIN.Sampler { Type = "C_AMSN__Alpha_snp_Texture2D_" + slot, Path = "" });
+            return bin;
+        }
+        var blendBin = AlphaBin("C[c2180]_Eyebrow_Transparence", false);
+        var seeThrough = ChrBlend.TemplateOf([("C[c2100]_BD_MeshDecal", AlphaBin("C[c2100]_BD_MeshDecal", true)), ("C[c2180]_Eyebrow_Transparence", blendBin)])!;
+        Check("the see-through template is a material that is drawn in front of what is behind it, not c2100's blood stain (a mesh decal: the only one before 2026-12-24), with the GX list of a plain material",
+            seeThrough is { Matbin: "C[c2180]_Eyebrow_Transparence", Samplers.Count: 3 } && ChrBlend.Score(blendBin) == 3 && ChrBlend.TemplateOf([("C[c2100]_BD_MeshDecal", AlphaBin("C[c2100]_BD_MeshDecal", true))]) is null
+            && seeThrough.GX.Single() is { ID: "GX00", Unk04: 102, Data.Length: 40 } gx00 && Enumerable.Range(0, 10).Select(k => BitConverter.ToInt32(gx00.Data, k * 4)).SequenceEqual([0, 0, 0, -1, 0, 0, 0, 0, 0, 0])
+            && ModelPort.MatbinName(seeThrough.Material.MTD) == "C[c2180]_Eyebrow_Transparence");
         var mtds = new Dictionary<string, ChrBlend.Ds3Draw>
         {
-            [ChrBlend.Key("c5270[Veil].mtd")] = new(2, 0), [ChrBlend.Key(@"x\c2170[Veil] .mtd")] = new(3, 0),
+            [ChrBlend.Key("c5270[Veil].mtd")] = new(2, 0, NoDepth: true), [ChrBlend.Key(@"x\c2170[Veil] .mtd")] = new(3, 0),
             [ChrBlend.Key("C[ARSN]_Add.mtd")] = new(4, 0), [ChrBlend.Key("C[ARSN]_e_Decal.mtd")] = new(0, 128), [ChrBlend.Key("Plain.mtd")] = new(0, 0),
         };
         var veilMade = ChrModel.Convert(veilModel, erTemplate, 5270, 7130, plainMaterials: true, erNodes: true, ds3Mtds: mtds, seeThrough: seeThrough);
         Check("a DS3 blended material (Dancer's veil) is a see-through copy: alpha blend, alpha cut 1, its own GX list and the template's samplers",
-            veilMade.Count == 1 && veilMade[0] is { TemplateMatbin: "C[c2100]_BD_MeshDecal", BlendMode: 2, AlphaRef: 1, AlphaTest: false, Plain: true }
+            veilMade.Count == 1 && veilMade[0] is { TemplateMatbin: "C[c2180]_Eyebrow_Transparence", BlendMode: 2, NoDepth: true, AlphaRef: 1, AlphaTest: false, Plain: true }
             && ChrModel.SeeThrough == 2 && veilModel.Materials.All(m => m.GXIndex == 1 && m.Textures[0].ParamName == seeThrough.Samplers[0])
             && veilModel.GXLists.Count == 2);
         var veilSolid = ChrModel.Convert(Model(@"N:\FDP\data\Material\mtd\character\c5270[Veil].mtd"), erTemplate, 5270, 7130, plainMaterials: true, erNodes: true, ds3Mtds: mtds);
@@ -854,15 +869,9 @@ public static class EnemySelfTest
         Check("DS3 blend modes: modulate becomes alpha, additive stays additive, an alpha cut with blend 0 cuts out, MTD keys ignore spaces and folders",
             mtds[ChrBlend.Key("c2170[Veil].mtd")] is { Blended: true, ErBlendMode: 2 } && mtds[ChrBlend.Key("C[ARSN]_Add.mtd")] is { ErBlendMode: 4 }
             && mtds[ChrBlend.Key("C[ARSN]_e_Decal.mtd")] is { Blended: false, AlphaTested: true } && mtds[ChrBlend.Key("plain.MTD")] is { Blended: false, AlphaTested: false });
-        var blendBin = new MATBIN { ShaderPath = @"N:\GR\data\Material\mtd\Chr\Shader\C[AMSN]_Alpha.spx", SourcePath = @"N:\x\C[c2100]_BD_MeshDecal.matxml" };
-        blendBin.Params.Add(new MATBIN.Param { Name = "g_BlendMode", Type = MATBIN.ParamType.Int, Value = 2 });
-        blendBin.Params.Add(new MATBIN.Param { Name = "g_AlphaRef", Type = MATBIN.ParamType.Int2, Value = new[] { 40, 0 } });
-        foreach (var smp in seeThrough.Samplers)
-            blendBin.Samplers.Add(new MATBIN.Sampler { Type = smp, Path = "" });
-        Check("the see-through template is found by shader with albedo, normal and metallic samplers", ChrBlend.Score(blendBin) == 3);
-        new ChrMaterial("C[c2100]_BD_MeshDecal", "C[c7130]_ds3_0", "c7130_veil_a", "c7130_veil_n", null) { Plain = true, BlendMode = 4, AlphaRef = 1, TextureFolder = @"N:\t\" }.Apply(blendBin);
-        Check("the copy takes DS3's blend mode and the alpha cut, and names DS3's textures",
-            blendBin.Params.First(p => p.Name == "g_BlendMode").Value is 4 && blendBin.Params.First(p => p.Name == "g_AlphaRef").Value is int[] { Length: 2 } r && r[0] == 1
+        new ChrMaterial(seeThrough.Matbin, "C[c7130]_ds3_0", "c7130_veil_a", "c7130_veil_n", null) { Plain = true, BlendMode = 4, NoDepth = true, AlphaRef = 1, TextureFolder = @"N:\t\" }.Apply(blendBin);
+        Check("the copy takes DS3's blend mode, its alpha cut and its word on the depth, and names DS3's textures",
+            blendBin.Params.First(p => p.Name == "g_BlendMode").Value is 4 && blendBin.Params.First(p => p.Name == "g_GX_bDisableDepthWrite").Value is true && blendBin.Params.First(p => p.Name == "g_AlphaRef").Value is int[] { Length: 2 } r && r[0] == 1
             && blendBin.Samplers[0].Path == @"N:\t\c7130_veil_a.tif" && blendBin.Samplers[2].Path == @"N:\t\c7130_veil_n.tif");
         Check("a one-layer material keeps its textures", firstLayer.Count == 1 && firstLayer[0].Albedo == "c7031_a" && ChrModel.SecondLayers == 0);
 
@@ -907,7 +916,7 @@ public static class EnemySelfTest
         // number it differently; Elden Ring-only fields that describe the template back to their default.
         var ds3All = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         var erAll = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
-        foreach (var (t, f) in new[] { (PARAMDEF.DefType.s16, "material"), (PARAMDEF.DefType.s16, "subMaterialSfx_weak"), (PARAMDEF.DefType.s16, "guardAngle"),
+        foreach (var (t, f) in new[] { (PARAMDEF.DefType.s16, "subMaterial"), (PARAMDEF.DefType.s16, "materialSfx_Weak"), (PARAMDEF.DefType.s16, "guardAngle"),
                      (PARAMDEF.DefType.s32, "weight"), (PARAMDEF.DefType.s16, "defPhys"), (PARAMDEF.DefType.s16, "SuperArmorDurability"),
                      (PARAMDEF.DefType.u8, "teamType"), (PARAMDEF.DefType.s32, "spEffectId0"), (PARAMDEF.DefType.s16, "DeactivateDistance"),
                      (PARAMDEF.DefType.s32, "basicToughnessValue"), (PARAMDEF.DefType.s16, "normalChangeModelId"), (PARAMDEF.DefType.s32, "Hp"),
@@ -922,7 +931,7 @@ public static class EnemySelfTest
                      (PARAMDEF.DefType.u8, "isWeakC", null), (PARAMDEF.DefType.s32, "autoFootEffectSfxId", -1) })
             erAll.Fields.Add(new PARAMDEF.Field(erAll, t, f) { Default = d ?? 0 });
         var ds3NpcRow = new PARAM.Row(1, "ds3 knight", ds3All);
-        foreach (var (f, val) in new (string, object)[] { ("material", (short)7), ("subMaterialSfx_weak", (short)139), ("guardAngle", (short)60), ("weight", 120),
+        foreach (var (f, val) in new (string, object)[] { ("subMaterial", (short)7), ("materialSfx_Weak", (short)139), ("guardAngle", (short)60), ("weight", 120),
                      ("defPhys", (short)100), ("SuperArmorDurability", (short)35), ("teamType", (byte)6), ("spEffectId0", 30030), ("DeactivateDistance", (short)0),
                      ("basicToughnessValue", 40), ("normalChangeModelId", (short)1100), ("Hp", 900), ("itemSearchRadius", 1.5f), ("parryDefense", (byte)30) })
             ds3NpcRow[f]!.Value = val;
@@ -1206,6 +1215,28 @@ public static class EnemySelfTest
                 && cap.m_flags == HKLib.hk2018.hknpShape.FlagsEnum.IS_CONVEX_SHAPE && cap.m_a.Y == 0.066488f);
         }
 
+        {
+            // A body of several hulls (the crabs' shells, Father Ariandel's chair), on DS3's own three-hull mesh.
+            var pieces = ChrPieceShapes.Composite(Maps.MapPortChecks.Ds3HullMesh());
+            var tree = ((HKLib.hk2018.hknpCompressedMeshShapeData)pieces.m_data!).m_meshTree;
+            var post = pieces.m_externShapes[0].m_shape as HKLib.hk2018.hknpConvexPolytopeShape;
+            Check("hit shapes: a DS3 body of three hulls becomes three shapes of one Elden Ring body, as c3060's weapons are written",
+                pieces.m_externShapes.Count == 3 && tree.m_primitives.Select((p, i) => p.m_indices.SequenceEqual(new[] { (byte)(4 * i), (byte)(4 * i), (byte)4, (byte)(4 * i) })).All(ok => ok)
+                && tree.m_sharedVerticesIndex.SequenceEqual(new ushort[] { 146, 0, 0, 0, 146, 0, 1, 0, 146, 0, 2, 0 }) && tree.m_sharedVertices.Count == 0
+                && tree.m_sections[0].m_nodes.Count == 5 && pieces.m_numShapeKeyBits == 3 && pieces.m_triangleIsInterior.m_storage.m_numBits == 5
+                && pieces.m_type == HKLib.hk2018.hknpShapeType.Enum.COMPRESSED_MESH && pieces.m_shapeTagCodecInfo == 0xFFFFFFFF
+                && pieces.m_externShapes.All(e => (BitConverter.SingleToInt32Bits(e.m_transform.M14) & 0xE) == 2));
+            Check("hit shapes: each piece is a whole hull: 8 corners, 6 four-sided faces, every corner behind every plane",
+                post is { m_vertices.Count: 8, m_faces.Count: 6, m_planes.Count: 6, m_indices.Count: 24, m_convexRadius: > 0.01f and < 0.06f }
+                && post.m_faces.All(f => f.m_numIndices == 4)
+                && post.m_planes.All(p => post.m_vertices.All(v => p.X * v.X + p.Y * v.Y + p.Z * v.Z + p.W < 1e-3f)));
+
+            var ball = ChrPieceShapes.Sphere(new HKX2.hknpSphereShape { m_vertices = [new System.Numerics.Vector4(12, 1, -3, 0)], m_convexRadius = 0.4f });
+            Check($"hit shapes: a DS3 sphere is a capsule of its radius ({ball.m_a.W:F4}) whose ends all but meet",
+                MathF.Abs(ball.m_a.W - 0.4f) < 1e-4f && ball.m_faces.Count == 6 && ball.m_vertices.Count == 8 && (ball.m_a - ball.m_b with { W = ball.m_a.W }).Length() < 0.01f
+                && ball.m_planes.All(p => MathF.Abs(p.X * 12 + p.Y - 3 * p.Z + p.W + 0.004f) < 1e-4f) && (int)ball.m_flags == 0x1C3);
+        }
+
         // Limb IK (ChrIk): Placidusax pins four limbs to target bones; Ariandel has the foot targets, not the hand ones.
         {
             HKLib.hk2018.hkbVariableBindingSet Bind(params (string Path, int Variable)[] to) => new()
@@ -1313,6 +1344,7 @@ public static class EnemySelfTest
         AmmoPort.SelfTest(Check);
         ItemAudit.SelfTest(Check);
         ThrowRows.SelfTest(Check);
+        ThrowVictims.SelfTest(Check);
         AiSelfTest.Run(Check);
         ChrVariantsSelfTest.Run(Check);
         FootfallsSelfTest.Run(Check);
@@ -1323,6 +1355,9 @@ public static class EnemySelfTest
         ChrCrystalSelfTest.Run(Check);
         ChrMailSelfTest.Run(Check);
         ChrVeilSelfTest.Run(Check);
+        ChrEmberSelfTest.Run(Check);
+        ClothSelfTest.Run(Check);
+        Maps.PeopleFacesSelfTest.Run(Check);
         ChrGraphTrimSelfTest.Run(Check);
         EventChains.SelfTest(Check);
         ScriptRulesSelfTest.Run(Check);

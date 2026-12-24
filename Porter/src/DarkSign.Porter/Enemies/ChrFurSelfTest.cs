@@ -7,6 +7,9 @@ namespace DarkSign.Porter.Enemies;
 /// <summary>Checks for <see cref="ChrFur"/>, part of enemy-selftest: the wolf's fur on Elden Ring's fur material.</summary>
 internal static class ChrFurSelfTest
 {
+    // The model's 1 0.5 0.25 at a brightness of 2, as light.
+    private static readonly Vector3 FurTint = new(2, 0.431f, 0.092f);
+
     public static void Run(Action<string, bool> check)
     {
         // Ariandel's wolf (c6040) as DS3 has it: strands on the first UV set, the body on the second, a third set of no
@@ -54,7 +57,7 @@ internal static class ChrFurSelfTest
         var made = ChrModel.Convert(wolf, template, 6040, 7128, plainMaterials: true, erNodes: true).Single();
         check($"DS3 fur goes on Elden Ring's fur material with the body's maps, tint and normal share ({made.TemplateMatbin}: {made.Fur})",
             ChrModel.Furry == 1 && made is { TemplateMatbin: ChrFur.Matbin, AlphaTest: true, Albedo: "c7128_Hair_01_a", Normal: "c7128_Hair_01_n" }
-            && made.Fur is { Body: "c7128_a", BodyNormal: "c7128_n", BodyNormalShare: 0.95f } look && look.Tint == new Vector3(2, 1, 0.5f)
+            && made.Fur is { Body: "c7128_a", BodyNormal: "c7128_n", BodyNormalShare: 0.95f } look && Vector3.Distance(look.Tint, FurTint) < 0.005f
             && look.BodyScale == Vector2.One && look.BodyNormalScale == new Vector2(0.01f));
 
         // Through the file: what the game reads back is the body on UV 0 and the strands on UV 2, two tangents, white and red.
@@ -97,7 +100,7 @@ internal static class ChrFurSelfTest
         var samplers = string.Join(" ", bin.Samplers.Where(s => s.Path.Length > 0).Select(s => $"{s.Type["C_Fur__snp_Texture2D_".Length..]}={ItemText.Leaf(s.Path)}@{s.Unk14.X:0.##}"));
         check($"the fur's material file names strands and body where Elden Ring's shader reads them, at DS3's brightness ({samplers})",
             named == 5 && samplers == $"8_AlbedoMap=c7128_a.tif@0 0_NormalMap=c7128_fur_n.tif@0.01 1_AlbedoMap=c7128_Hair_01_a.tif@0 3_MetallicMap={fur.Metallic}.tif@0 6_NormalMap=c7128_Hair_01_n.tif@0"
-            && Value("C_Fur__snp_0_color_0") is float[] and [2f, 1f, 0.5f, 1f, > 1.098f and < 1.1f] && Value("C_Fur__snp_0_float_4") is 0.95f && Value("C_Fur__snp_0_float_0") is 0f
+            && Value("C_Fur__snp_0_color_0") is float[] tinted && Vector3.Distance(ChrColour.Drawn(tinted) * 4.55f / 5, FurTint) < 0.005f && tinted[..4].All(v => v is >= 0 and <= 1) && Value("C_Fur__snp_0_float_4") is 0.95f && Value("C_Fur__snp_0_float_0") is 0f
             && bin.SourcePath.EndsWith(@"\" + fur.NewMatbin + ".matxml", StringComparison.Ordinal));
     }
 }

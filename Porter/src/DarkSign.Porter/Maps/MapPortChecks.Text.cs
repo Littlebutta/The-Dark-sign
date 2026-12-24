@@ -9,6 +9,7 @@ public static partial class MapPortChecks
     {
         yield return ("map text: a script's dialog, status and message lines name DS3's event text at 1,000,000,000 + the DS3 number, written in the line or passed in", TextInScripts);
         yield return ("map text: an area welcome line and a collision's positive area name point at DS3's place name, a negative one names its area, unnamed ground takes the map's main area", TextPlaces);
+        yield return ("boss banners: DS3's banner types become Elden Ring's, with HEIR OF FIRE DESTROYED and LORD OF CINDER FALLEN in rows of their own", TextBanners);
         yield return ("map text: a door's 'can't do that' message names DS3's event text and the prompt message is Elden Ring's", TextObjAct);
         yield return ("map text: DS3's text is merged into an Elden Ring text file, replacing an earlier run's and keeping Elden Ring's", TextMerge);
     }
@@ -106,6 +107,44 @@ public static partial class MapPortChecks
         Expect(idPort.Move(5810, EventPort.Kind.Behavior) == 1_600_005_810 && idPort.Move(830095, EventPort.Kind.Sfx) == 900_830_095
                && idPort.Move(5250, EventPort.Kind.Camera) == 900_005_250 && idPort.Move(7000, EventPort.Kind.Behavior) == 7000, "ported behaviours, effects and cameras move, others stay");
         Expect(idPort.Ids.Item(3, 2137) == 8_000_100 && idPort.Ids.Item(3, 350) is null && idPort.Ids.Item(9, 2137) is null, "items by type");
+    }
+
+    private static void TextBanners()
+    {
+        const string ds3 = """
+        { "main_classes": [ { "name": "Event", "index": 2003, "instrs": [
+            { "name": "Handle Boss Defeat", "index": 12, "args": [ { "name": "Entity ID", "type": 5, "default": 0 } ] },
+            { "name": "Handle Boss Defeat and Display Banner", "index": 74, "args": [ { "name": "Entity ID", "type": 5, "default": 0 }, { "name": "Banner Type", "type": 0, "default": 0 } ] } ] },
+          { "name": "Message", "index": 2007, "instrs": [ { "name": "Display Banner", "index": 2, "args": [ { "name": "Banner Type", "type": 0, "default": 0 } ] } ] } ] }
+        """;
+        const string er = """
+        { "main_classes": [ { "name": "Event", "index": 2003, "instrs": [
+            { "name": "Handle Boss Defeat and Display Banner", "index": 12, "args": [ { "name": "Entity ID", "type": 2, "default": 0 }, { "name": "Banner Type", "type": 0, "default": 8 } ] } ] },
+          { "name": "Message", "index": 2007, "instrs": [ { "name": "Display Banner", "index": 2, "args": [ { "name": "Banner Type", "type": 0, "default": 0 } ] } ] } ] }
+        """;
+        var erDefs = Emedf.Parse(er);
+        var port = new EventPort(Emedf.Parse(ds3), erDefs, [(Ds3Id, ErId)], new FlagMap());
+        var script = OneEvent(0, Ins(2003, 12, 0), Ins(2003, 74, 0, (byte)1), Ins(2003, 74, 0, (byte)22), Ins(2003, 74, 0, (byte)19), Ins(2007, 2, (byte)15), Ins(2007, 2, (byte)8));
+        port.Learn(script);
+        var lines = port.Convert(script, EMEVD.Game.Sekiro, MoveToSlot).Events[0].Instructions;
+        var types = lines.Select(l => Arg(l, "Banner Type", erDefs)).ToList();
+        Expect(lines.Take(4).All(l => l is { Bank: 2003, ID: 12 }) && types.SequenceEqual([23, 23, 24, 20, 33, 0]),
+            "DS3's plain boss line and its two boss banners, duty fulfilled, victory, and one Elden Ring lacks: " + string.Join(" ", types));
+
+        var def = new PARAMDEF { ParamType = "FE_TEXT_EFFECT_PARAM_ST", DataVersion = 1, FormatVersion = 203, Unicode = true, Fields = [] };
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s16, "resId"));
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s32, "textId"));
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s32, "seId"));
+        var param = new PARAM { ParamType = def.ParamType, Rows = [] };
+        param.ApplyParamdef(def);
+        foreach (var id in new[] { 1, 2, 3, 21 })
+            param.Rows.Add(new PARAM.Row(id, "", def));
+        Ds3Banners.AddRows(param);
+        Ds3Banners.AddRows(param);
+        Expect(param.Rows.Select(r => r.ID).SequenceEqual([1, 2, 3, 18, 19, 21]) && Convert.ToInt32(param[18]!["resId"].Value) == 3
+               && Convert.ToInt32(param[19]!["textId"].Value) == Ds3Banners.All[1].TextId && Convert.ToInt32(param[18]!["seId"].Value) == 988880000,
+            "a row each, once, sorted, with DS3's words and sound: " + string.Join(" ", param.Rows.Select(r => r.ID)));
+        Expect(Ds3Banners.All.Select(b => b.TextId).Distinct().Count() == 2 && Ds3Banners.All.All(b => MapText.IsOurs(b.TextId)), "the words have numbers of their own");
     }
 
     private static void TextPlaces()

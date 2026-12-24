@@ -104,6 +104,8 @@ public static partial class MapValidate
         });
         foreach (var mapReport in mapReports)
             report.Lines.AddRange(mapReport.Lines);
+        foreach (var (file, bytes) in MapTextureFiles.TooLong(Path.GetDirectoryName(ctx.ModPath("darksign_maps.tsv"))!))
+            report.Fail($"{file} is {bytes:N0} bytes, and the index beside it reaches {MapTextureFiles.MostBytes:N0}: what lies past that is never found");
         ValidateEvents(ctx, er, report, listed.Select(l => l.Er).FirstOrDefault());
         var commonEvents = CommonEventIds(ctx, er);
         foreach (var (_, erId) in listed)
@@ -262,25 +264,36 @@ public static partial class MapValidate
     private static HashSet<string> TextureNames(PorterContext ctx, GameArchives er, string areaFolder, Report report)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var good = new List<(int Entries, long Bytes)>();
         foreach (var bhd in Enumerable.Range(0, 10).Select(n => $"/map/{areaFolder}/{areaFolder}_{n:D4}.tpfbhd")
-                     .Prepend(MapTextures.CommonBinder(areaFolder)))
+                     .Concat(Enumerable.Range(0, MapTextureFiles.Parts).Select(n => MapTextureFiles.Header(areaFolder, n))))
         {
             var mod = ctx.ModPath(MapPorter.ModParts(bhd));
-            BXF4? bxf = null;
             if (File.Exists(mod))
             {
-                try { bxf = BXF4.Read(mod, mod[..^3] + "bdt"); }
+                try
+                {
+                    var index = MapTextureFiles.Read(mod);
+                    if (index.Problem.Length > 0)
+                        report.Fail($"{ItemText.Leaf(bhd)}: {index.Problem}; a map that uses one of them never finishes loading");
+                    else
+                        good.Add((index.Entries.Count, index.DataBytes));
+                    foreach (var e in index.Entries)
+                        names.Add(MapTextures.TextureNameOf(e.Name));
+                }
                 catch (Exception ex) { report.Fail($"{ItemText.Leaf(bhd)} doesn't read: {ex.Message}"); }
                 if (er.Contains(bhd))
                     CompareFormat(report, er, bhd, mod, split: true);
-                else if (bhd != MapTextures.CommonBinder(areaFolder))
+                else if (!bhd.Contains("/common/", StringComparison.Ordinal))
                     report.Warn($"{ItemText.Leaf(bhd)} is new (Elden Ring has no such file); if map textures are missing in game, this binder is not loaded");
             }
             else if (er.Contains(bhd))
-                bxf = BXF4.Read(er.Read(bhd), er.Read(bhd[..^3] + "bdt"));
-            foreach (var f in bxf?.Files ?? [])
-                names.Add(MapTextures.TextureNameOf(f.Name));
+                foreach (var f in BXF4.Read(er.Read(bhd), er.Read(bhd[..^3] + "bdt")).Files)
+                    names.Add(MapTextures.TextureNameOf(f.Name));
         }
+        if (good.Count > 0)
+            report.Ok(FormattableString.Invariant($"{areaFolder}: {good.Sum(g => g.Entries)} textures in {good.Count} files, all where their index says (")
+                      + string.Join(", ", good.Select(g => FormattableString.Invariant($"{g.Bytes / (double)MapTextureFiles.MostBytes * 4:0.00}"))) + " of the 4 GiB an index reaches)");
         return names;
     }
 

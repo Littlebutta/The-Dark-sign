@@ -36,7 +36,7 @@ public static class RandoSelfTest
         var msb = new MSBE();
         msb.Models.Enemies.Add(new MSBE.Model.Enemy { Name = "c1100", SibPath = @"N:\GR\data\Model\chr\c1100\sib\c1100.sib" });
         msb.Models.Enemies.Add(new MSBE.Model.Enemy { Name = "c5180", SibPath = @"N:\GR\data\Model\chr\c5180\sib\c5180.sib" });
-        msb.Parts.Enemies.Add(new MSBE.Part.Enemy { Name = "c1100_0000", ModelName = "c1100", EntityID = 45001000, NPCParamID = 110000, ThinkParamID = 110000 });
+        msb.Parts.Enemies.Add(new MSBE.Part.Enemy { Name = "c1100_0000", ModelName = "c1100", EntityID = 45001000, NPCParamID = 110000, ThinkParamID = 110000, BackupEventAnimID = 706 });
         msb.Parts.Enemies.Add(new MSBE.Part.Enemy { Name = "c5180_0000", ModelName = "c5180", EntityID = 45000800, NPCParamID = 518000, ThinkParamID = 518000 });
         msb.Parts.DummyEnemies.Add(new MSBE.Part.DummyEnemy { Name = "c1100_9000", ModelName = "c1100", EntityID = 45001003, NPCParamID = 110000 });
         var mine = swaps.Where(s => s.Map == "m45_00_00_00")
@@ -51,6 +51,7 @@ public static class RandoSelfTest
         var dummy = back.Parts.DummyEnemies.First(p => p.Name == "c1100_9000");
         Check(knight.ModelName == "c3000" && knight.NPCParamID == 30000000 && knight.ThinkParamID == 30000000,
             $"the knight's part is the new character after a write/read ({knight.ModelName}, {knight.NPCParamID}, {knight.ThinkParamID})");
+        Check(knight.BackupEventAnimID == -1, "the new character doesn't wait in the old one's pose");
         Check(boss.ModelName == "c2130" && boss.NPCParamID == 21300000 && boss.EntityID == 45000800,
             "the boss part keeps its entity (so the arena's scripts and defeat flag still find it)");
         Check(dummy.ModelName == "c1100", "a dummy enemy keeps its look");
