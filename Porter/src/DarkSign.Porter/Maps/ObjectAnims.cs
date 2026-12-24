@@ -40,6 +40,9 @@ namespace DarkSign.Porter.Maps;
 /// </summary>
 public static partial class ObjectAnims
 {
+    /// <summary>A DS3 animation binder with a skeleton and no animation in it: the object never leaves the pose it was made in.</summary>
+    public sealed class NoAnimationsException() : Exception("the animation binder has no animations");
+
     /// <summary>The vanilla door whose binder layout, skeleton file, TAE and collision settings the ported objects copy.</summary>
     public const string TemplateAsset = "/asset/aeg/aeg219/aeg219_000.geombnd.dcx";
     public const string TemplateCollision = "/asset/aeg/aeg219/aeg219_000_l.geomhkxbnd.dcx";
@@ -319,7 +322,7 @@ public static partial class ObjectAnims
             }
         }
         if (converted == 0 && !skeletonOnly)
-            throw new InvalidDataException(failed == 0 ? "the animation binder has no animations" : $"no animation converted ({string.Join("; ", errors.Take(2))})");
+            throw failed == 0 ? new NoAnimationsException() : new InvalidDataException($"no animation converted ({string.Join("; ", errors.Take(2))})");
 
         // One TAE entry per animation, in the template's format, with DS3's effect and sound events.
         var tae = TAE.Read(t.Tae);

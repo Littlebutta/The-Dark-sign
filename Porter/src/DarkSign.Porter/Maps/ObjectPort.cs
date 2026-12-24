@@ -120,6 +120,8 @@ public sealed class ObjectPort
         public bool Breaks;
         public int Hp = -1, Defense;
         public bool BreakByPlayerCollide;
+        /// <summary>DS3 ObjectParam isAnimBreak: it breaks by playing an animation, not into pieces.</summary>
+        public bool BreaksByAnimation;
         /// <summary>Its broken pieces: how many piece nodes the _1 model has, whether they have collision, and what became of them.</summary>
         public int Pieces, PieceBodies;
         public string BreakNote = "";
@@ -130,6 +132,8 @@ public sealed class ObjectPort
         /// <summary>DS3's ObjectParam marks it as something the player rides (a lift).</summary>
         public bool MoveObj;
         public string MovingNote = "";
+        /// <summary>Has an animation binder, but no animation in it: it stands in its own pose in DS3 too.</summary>
+        public bool NeverMoves;
         public int Animations, MovingBodies;
         /// <summary>Its sound bank's number (aegGGG_NNN = GGGNNN, <see cref="ObjectSounds"/>), and its sounds: DS3 ID -> new g ID.</summary>
         public int SoundBank = -1;
@@ -877,7 +881,8 @@ public sealed class ObjectPort
             asset.Defense = (int)Number(row, "Defense");
             asset.BreakByPlayerCollide = Number(row, "isBreakByPlayerCollide") != 0;
             // Breaking into pieces (not by an animation, which needs the moving port): see Breaks.
-            asset.Breaks = asset.Breakable && asset.Hp > 0 && Number(row, "isAnimBreak") == 0 && asset.LayersOf is null;
+            asset.BreaksByAnimation = Number(row, "isAnimBreak") != 0;
+            asset.Breaks = asset.Breakable && asset.Hp > 0 && !asset.BreaksByAnimation && asset.LayersOf is null;
             asset.Ladder = Number(row, "isLadder") != 0;
             asset.MoveObj = Number(row, "isMoveObj") != 0;
         }
@@ -917,6 +922,7 @@ public sealed class ObjectPort
                 asset.Animations = 0;
                 asset.MovingBodies = 0;
                 asset.MovingNote = $"stands still: {ex.Message}";
+                asset.NeverMoves = ex is ObjectAnims.NoAnimationsException;
             }
         }
         else if (asset.Animated)
@@ -1051,7 +1057,9 @@ public sealed class ObjectPort
     /// every ladder was left without one ("so nothing blocks the way"), and the player walked through ladders they
     /// could still climb (Devin, 2026-11-29). A ladder is thin and stands where DS3 stood it, in the pose its model
     /// is drawn in, so its collision matches what is seen. Other animated objects that stand still, and ObjAct
-    /// targets, stay without (their collision would be in the wrong pose); so do breakables not yet ported.
+    /// targets, stay without (their collision would be in the wrong pose); so do breakables not yet ported. One whose
+    /// binder holds no animation keeps its collision: it stands as DS3's does (o392200, o392300 and o962140 of the Irithyll
+    /// Dungeon and the Catacombs, up to 9 m wide, were walked through until 2026-12-24).
     /// </summary>
     private void StillCollision(Asset asset, BND4 bnd)
     {
@@ -1067,7 +1075,7 @@ public sealed class ObjectPort
             if (asset.Collision)
                 asset.CollisionNote = "breaks: " + asset.CollisionNote;
         }
-        else if (asset.Animated || asset.ObjActTarget)
+        else if (asset.Animated && !asset.NeverMoves || asset.ObjActTarget)
             asset.CollisionNote = "none: the object doesn't move here (see moves); it would block the way";
         else if (asset.Breakable)
             asset.CollisionNote = "none yet: the object breaks; it would block the way";
@@ -1082,6 +1090,7 @@ public sealed class ObjectPort
     private void ConvertCollision(Asset asset, BND4 bnd, Action<HKLib.hk2018.hkRootLevelContainer, List<string>>? adjust)
     {
         var hkxFiles = bnd.Files.Where(f => ItemText.Leaf(f.Name).EndsWith(".hkx", StringComparison.OrdinalIgnoreCase)).ToList();
+        hkxFiles.RemoveAll(f => ItemText.Leaf(f.Name).EndsWith("_c.hkx", StringComparison.OrdinalIgnoreCase)); // its cloth
         // A breaking object's broken pieces (oNNNNNN_1.hkx) are its _1 collision, not the whole object's.
         var piecesFile = asset.Breaks ? hkxFiles.FirstOrDefault(f => IsPieceFile(f, asset.Ds3Model, ".hkx")) : null;
         if (piecesFile is not null)
@@ -1928,7 +1937,7 @@ public sealed class ObjectPort
                 a.Radius.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), Clean(a.CollisionNote), a.Animated ? 1 : 0,
                 a.Moving ? "yes: " + Clean(a.MovingNote) : Clean(a.MovingNote), a.MoveObj ? 1 : 0,
                 a.Breaks && a.Collision ? $"yes: hp {a.Hp}, defence {a.Defense}" + (a.Invisible ? ", invisible" : "") + (a.BreakNote.Length > 0 ? ", " + Clean(a.BreakNote) : "")
-                    : a.Breakable ? "1 (does not break here)" : "0",
+                    : a.Breakable ? $"1 (does not break here: HP {a.Hp}{(a.BreakByPlayerCollide ? ", when walked into" : "")}{(a.BreaksByAnimation ? ", by an animation" : "")})" : "0",
                 a.Ladder ? 1 : 0, a.ObjActTarget ? 1 : 0, a.Textures.Count, Clean(a.Contents))).Append('\n');
         File.WriteAllText(_ctx.WorkPath("reports", ReportFile), report.ToString());
 
