@@ -56,7 +56,7 @@ const string Usage = """
       enemy-diag tae <anibnd> [from-to...]  a decompressed animation binder's TAE entries and events, and each file's length and blend hint
       enemy-diag bones <DS3 chr> [template] [built] | bones all  how a DS3 model hangs on its skeleton (rigid meshes, model vs skeleton rest, how far clips turn item bones)
       enemy-selftest               offline checks of the enemy porter (templates, IDs, skin indices, chr map, TAE merge, effects, SpEffects, sound events)
-      moveset-selftest             offline checks of how behaviour animation IDs are shared out among the ported movesets
+      moveset-selftest             offline checks of how behaviour animation IDs are shared out among the ported movesets, and of the weapons' own animations
       arts-selftest                offline checks of the weapon art port (hks patch, skill names)
       spells-selftest              offline checks of the spell port (IDs, FP costs, cast events)
       spells-plan                  dry run of the spell rows on the regulations only (no archives, no casts)
@@ -144,7 +144,7 @@ try
     if (argList[0].Equals("object-diag", StringComparison.OrdinalIgnoreCase) && argList.Count >= 3 && argList[1].Equals("collision", StringComparison.OrdinalIgnoreCase))
         return DarkSign.Porter.Maps.ObjectCollisionDiag.Run(argList.Skip(2).ToList());
     if (argList[0].Equals("moveset-selftest", StringComparison.OrdinalIgnoreCase))
-        return ClipBudget.SelfTest() + PlayerAnimBinders.SelfTest() == 0 ? 0 : 1;
+        return ClipBudget.SelfTest() + PlayerAnimBinders.SelfTest() + WeaponAnimPort.SelfTest() == 0 ? 0 : 1;
     if (argList[0].Equals("spells-selftest", StringComparison.OrdinalIgnoreCase))
         return SpellPort.SelfTest() + MovesetPort.SpellSelfTest() == 0 ? 0 : 1;
     if (argList[0].Equals("arts-selftest", StringComparison.OrdinalIgnoreCase))

@@ -222,6 +222,7 @@ public static partial class MovesetPort
                 erToDs3.TryAdd(erIds.First(), ds3Ids.First());
         var erSelectorIds = erSelectors.Values.SelectMany(v => v).ToHashSet();
         AddTwoHanded(erToDs3, erSelectorIds);
+        WeaponAnimPort.Start(erToDs3);
 
         // Each binder is read once (decompressing the large animation binder took a while).
         var (erMainBytes, erMainCompression) = erArchives.ReadWithCompression("/chr/c0000.anibnd.dcx");
@@ -792,6 +793,7 @@ public static partial class MovesetPort
                         float ds3Duration = AnimPort.Duration(ds3Bytes);
                         anim.Events = MergeEvents(s.Events, anim, templateGroups, erEventLengths, effectEvents, effects, soundPort, ds3Duration, out var stretch);
                         stretches[erId] = stretch;
+                        WeaponAnimPort.Play(section, erId, s.Number, s.HkxName);
                         timing.Add(TimingLine(section, groupName, erId, s, ds3Duration, erDuration, stretch));
                         converted++;
                     }
@@ -1450,7 +1452,8 @@ public static partial class MovesetPort
             (byte[])e.GetParameterBytes(false).Clone(), false) { Group = e.Group };
 
     /// <summary>A DS3 move: its animation file, events, and the file its TAE entry names (when that differs).</summary>
-    private sealed record Ds3Move(string HkxName, List<TAE.Event> Events, string? FileName = null);
+    /// <param name="Number">The entry's own number (section * 1,000,000 + ID), which DS3's weapons play their own animation by.</param>
+    private sealed record Ds3Move(string HkxName, List<TAE.Event> Events, string? FileName = null, int Number = 0);
 
     /// <summary>The DS3 animation for an ID, from the first section that has it, following imports to their file.</summary>
     private static Ds3Move? FindDs3(List<(int Section, TAE? Tae)> taes, BND4 ds3Main, int id, int depth = 0)
@@ -1478,7 +1481,7 @@ public static partial class MovesetPort
                     if (target is null)
                         return null;
                     var types = target.Events.Select(e => e.Type).ToHashSet();
-                    return target with { Events = [.. target.Events, .. anim.Events.Where(e => !types.Contains(e.Type))] };
+                    return target with { Events = [.. target.Events, .. anim.Events.Where(e => !types.Contains(e.Type))], Number = section * 1_000_000 + id };
                 }
                 // Imported motion: the file named by AnimFileName (e.g. a050_030000.hkt), with the source's events
                 // when the import carries hardly any of its own.
@@ -1488,10 +1491,10 @@ public static partial class MovesetPort
                     && BinderLeaf(ds3Main, $"a{int.Parse(m.Groups[1].Value):D2}.tae") is { } f
                     && TAE.Read(f.Bytes).Animations.FirstOrDefault(a => a.ID == int.Parse(m.Groups[2].Value)) is { } src)
                     events = src.Events;
-                return string.IsNullOrEmpty(hkx) ? null : new Ds3Move(hkx, events);
+                return string.IsNullOrEmpty(hkx) ? null : new Ds3Move(hkx, events, Number: section * 1_000_000 + id);
             }
             var named = (anim.AnimFileName ?? "").Replace(".hkt", ".hkx", StringComparison.OrdinalIgnoreCase);
-            return new Ds3Move($"a{section:D3}_{id:D6}.hkx", anim.Events, AnimName().IsMatch(named) ? named : null);
+            return new Ds3Move($"a{section:D3}_{id:D6}.hkx", anim.Events, AnimName().IsMatch(named) ? named : null, section * 1_000_000 + id);
         }
         return null;
     }
