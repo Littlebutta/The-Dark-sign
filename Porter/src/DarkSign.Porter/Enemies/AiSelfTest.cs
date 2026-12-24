@@ -209,6 +209,8 @@ public static class AiSelfTest
             && AiPort.RenumberSpEffectIds(othersChunk, Row, null, out _) == 2);
         Check("AI: what the player does by itself has one row in both games: rolling 440 is Elden Ring's 430, water 4300 is 4190, lying down stays 90; a weapon move's port knows them too",
             Row(440) == 430 && Row(4300) == 4190 && Row(90) == 90 && Row(4101) == 4101 && Row(100) is null && ScriptMarks.OfPlayer(440) && !ScriptMarks.OfPlayer(30));
+        Check("AI: what the shared scripts read off an enemy at rest (run on patrol, stop at each point, leave the formation) keeps its number for DS3's map scripts too",
+            new[] { 5000, 5001, 5002 }.All(id => ChrEffects.SpEffectId(id) == id && !ScriptMarks.OfPlayer(id)));
         Check("effects: the report port-weapons leaves names each effect's row; skipped ones and the header are none",
             SpEffectPort.ReadReport(["DS3 effect\tDS3 name\tElden Ring effect\thow\tdetail", "103504000\tMiracle - Replenishment\t690050400\tvalues\t", "3020\t\t-1\tskipped\tx"])
                 .SequenceEqual(new Dictionary<int, int> { [103504000] = 690050400 }));
@@ -421,6 +423,64 @@ public static class AiSelfTest
         Check("AI: at the end of its range it walks home whatever DS3's number is; scripts of another shape are left alone",
             new[] { 1, 3, 11, 12, 13 }.Select(n => Asked(pathFunctions["_COMMON_AddReturnLimitGoal"], n)).SequenceEqual(["home", "sideways", "home", "home", "home"])
             && !PathActs.Patch(HksChunk.Read(Script([], ("_COMMON_Add_On_FailedPathGoal", Reads("TARGET_SELF")), ("_COMMON_AddReturnLimitGoal", Acts(true))))));
+
+        // The shared fight logic in little: a target, or a search for one, is a fight.
+        HksChunk.Function FightLogic(string asks) => new()
+        {
+            Fixed = [.. new byte[7], 8, .. new byte[12]],
+            Constants = [HksChunk.Constant.Text("IsSearchTarget"), HksChunk.Constant.Text("TARGET_ENE_0"), HksChunk.Constant.Text(asks), HksChunk.Constant.Text("Fights")],
+            Instructions = [Op(11, 1, 0, K), Get(1, 3), Op(25, 1, 2, 2), Op(2, 2, 1, 0), Op(21, 1, 1, 2), PathActs.JumpTo(5, 10), Op(11, 2, 0, K + 2), Op(25, 2, 2, 2), Op(24, 2, 2, 0),
+                PathActs.JumpTo(9, 12), Get(3, 2), Op(25, 2, 1, 1), HksChunk.Return],
+        };
+        // What it does for an enemy with a target or none, its own effects, its target's and its health: the last global it calls.
+        static string Does(HksChunk.Function f, bool target, int own, int targets, double health)
+        {
+            var r = new object?[16];
+            r[0] = "ai";
+            string does = "nothing";
+            object? Value(int i) => i < K ? r[i] : (object?)f.Constants[i - K].AsString ?? f.Constants[i - K].AsNumber;
+            for (int at = 0, steps = 0; steps < 200; at++, steps++)
+            {
+                uint i = f.Instructions[at];
+                int a = HksChunk.A(i), b = HksChunk.B(i), c = HksChunk.C(i);
+                switch (HksChunk.Op(i))
+                {
+                    case 0: r[a] = r[b]; break;
+                    case 1: r[a] = f.Constants[HksChunk.Bx(i)].AsNumber; break;
+                    case 2: r[a] = b != 0; break;
+                    case 5: r[a] = f.Constants[HksChunk.Bx(i)].AsString; break;
+                    case 11: (r[a], r[a + 1]) = (Value(c), "ai"); break;
+                    case 20: at += HksChunk.Bx(i) - 131071; break;
+                    case 21: at += Equals(Value(b), Value(c)) != (a != 0) ? 1 : 0; break;
+                    case 23: at += (double)Value(b)! <= (double)Value(c)! != (a != 0) ? 1 : 0; break;
+                    case 24: at += (bool)r[b]! == (c != 0) ? 0 : 1; break;
+                    case 25:
+                        object? result = r[a] switch
+                        {
+                            "IsSearchTarget" => target,
+                            "IsSearchLowState" => false,
+                            "HasSpecialEffectId" => (double)r[a + 3]! == ((string)r[a + 2]! == "TARGET_SELF" ? own : targets),
+                            "GetHpRate" => health,
+                            var name => does = name + (b == 1 ? "" : " " + string.Join(" ", r[(a + 1)..(a + b)])),
+                        };
+                        if (c > 1)
+                            r[a] = result;
+                        break;
+                    default: return does + (b == 2 ? $", returns {r[a]}" : "");
+                }
+            }
+            return "no end";
+        }
+        var fightLogic = HksChunk.Read(Script([], ("_COMMON_SetBattleActLogic", FightLogic("IsSearchLowState"))));
+        bool calm = CalmUntilHurt.Patch(fightLogic);
+        var fight = HksChunk.Read(fightLogic.Write()).GlobalFunctions()["_COMMON_SetBattleActLogic"];
+        const int Crab = 700_012_043;
+        const string ignores = "_COMMON_AddNonBattleGoal ai 1 -1 False, returns True";
+        Check("AI: DS3's giant crab leaves you alone on dry land while it has three quarters of its health; in the water, where the map's script says so, hurt or without the mark it fights",
+            calm && Does(fight, true, Crab, 0, 1) == ignores && Does(fight, true, Crab, 0, 0.75) == ignores
+            && new[] { Does(fight, true, Crab, 4190, 1), Does(fight, true, Crab, 700_004_310, 1), Does(fight, true, Crab, 0, 0.74), Does(fight, true, 0, 0, 1) }.All(d => d == "Fights")
+            && Does(fight, false, Crab, 0, 1) == "nothing");
+        Check("AI: a fight logic of another shape is left alone", !CalmUntilHurt.Patch(HksChunk.Read(Script([], ("_COMMON_SetBattleActLogic", FightLogic("IsBattleState"))))));
 
         // Think rows: DS3's senses (same name and kind), the ported goal; a decimal field doesn't take a whole number.
         var erDef = new PARAMDEF { ParamType = "NPC_THINK_PARAM_ST", Fields = [] };

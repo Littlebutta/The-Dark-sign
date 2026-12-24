@@ -167,6 +167,9 @@ public sealed class AiPort
     /// <summary>Whether Elden Ring's shared scripts know DS3's acts for a way that ends short (<see cref="PathActs"/>).</summary>
     private readonly bool _pathActs;
 
+    private const int BackToChest = 11710;
+    private readonly bool _mimicsReturn, _calm;
+
     /// <param name="erCommon">Elden Ring's aicommon.luabnd.</param>
     /// <param name="erHas">Whether Elden Ring's archives hold this path (for free goal numbers).</param>
     /// <param name="ds3Binders">DS3's luabnds, aicommon first, then in the order a script is looked for.</param>
@@ -188,8 +191,13 @@ public sealed class AiPort
         _takenLogics.UnionWith(_erLogics.Values.Select(v => (int)v));
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         if (erCommon.Files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals(PathActs.Leaf, StringComparison.OrdinalIgnoreCase)) is { } logicFile && HksChunk.Is(logicFile.Bytes)
-            && HksChunk.Read(logicFile.Bytes) is var logic && (_pathActs = PathActs.Patch(logic)))
+            && HksChunk.Read(logicFile.Bytes) is var logic && ((_pathActs = PathActs.Patch(logic)) | (_calm = CalmUntilHurt.Patch(logic))))
             logicFile.Bytes = logic.Write();
+        // Elden Ring's shared idle script still sends whoever carries DS3's 11710 back into its chest (a mimic: move 3020),
+        // but its own row of that number is something else that nothing gives, so it is asked about the ported one.
+        if (erCommon.Files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals("non_battle_act.lua", StringComparison.OrdinalIgnoreCase)) is { } idleFile && HksChunk.Is(idleFile.Bytes)
+            && HksChunk.Read(idleFile.Bytes) is var idle && (_mimicsReturn = RenumberSpEffectIds(idle, id => id == BackToChest ? ChrEffects.SpEffectId(id) : null, null, out _) > 0))
+            idleFile.Bytes = idle.Write();
         foreach (var f in erCommon.Files)
         {
             _erLeaves.Add(ItemText.Leaf(f.Name));
@@ -1162,7 +1170,7 @@ public sealed class AiPort
             .OrderBy(s => _battleScripts[s].Path, StringComparer.Ordinal).ToList();
         var outputs = _outputs.Select(o => (o.Path, o.Bytes())).ToList();
         var orders = MarchingOrders();
-        if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0 && shared.Count == 0 && orders.Count == 0 && !_pathActs)
+        if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0 && shared.Count == 0 && orders.Count == 0 && !_pathActs && !_mimicsReturn && !_calm)
             return outputs;
         var bnd = _erCommon;
         var goalFile = bnd.Files.First(f => ItemText.Leaf(f.Name).Equals("goal_list.lua", StringComparison.OrdinalIgnoreCase));
@@ -1285,6 +1293,10 @@ public sealed class AiPort
                      (_longerCallsLeft > 0 ? $"; FAIL {_longerCallsLeft} calls with another number of values (HksChunk.AddArguments): Elden Ring refuses them and those scripts stop there" : "");
         yield return _pathActs ? "# DS3's acts for a way that ends short of the target (wait, walk about) added to Elden Ring's shared scripts"
             : $"# {PathActs.Leaf} doesn't hold the functions expected: enemies that can't reach their target carry on as if they could";
+        yield return _calm ? "# DS3's giant crabs leave you alone on dry land until they are hurt (added to Elden Ring's shared fight logic)"
+            : $"# FAIL {PathActs.Leaf}: Elden Ring's shared fight logic isn't the one expected, DS3's giant crabs come for you on dry land too";
+        yield return _mimicsReturn ? $"# mimics left alone go back into their chest: Elden Ring's shared idle script asks about the ported mark ({BackToChest})"
+            : $"# FAIL non_battle_act.lua doesn't ask about {BackToChest}: mimics left alone don't go back into their chest";
         yield return $"# {_orderNotes.Count} DS3 marching orders of groups added to aicommon: {string.Join(", ", _orderNotes)}";
         yield return $"# {_sharedNotes.Count} goals another script switches to, also loaded with aicommon: {string.Join(", ", _sharedNotes)}";
         yield return $"# {_newGoals.Count} goal numbers added to goal_list: {string.Join(", ", _newGoals.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";

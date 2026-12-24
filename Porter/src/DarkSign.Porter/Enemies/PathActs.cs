@@ -25,7 +25,8 @@ public static class PathActs
 
     public const string Leaf = "common_logic_func.lua";
     private const string OnFailedPath = "_COMMON_Add_On_FailedPathGoal", AtHomeLimit = "_COMMON_AddReturnLimitGoal", Ask = "GetActTypeOnFailedPathEnd";
-    private const int OpSelf = 11, OpGetGlobal = 5, OpJmp = 20, OpEq = 21, OpCall = 25, FirstConstant = 250, JumpZero = 131071;
+    private const int OpSelf = 11, OpGetGlobal = 5, OpEq = 21, OpCall = 25, JumpZero = 131071;
+    internal const int OpJmp = 20, FirstConstant = 250;
 
     /// <summary>
     /// Teaches Elden Ring's two functions the three numbers. In the first, a number none of its tests knows goes on to
@@ -77,11 +78,11 @@ public static class PathActs
         return null;
     }
 
-    private static uint JumpTo(int from, int to) => OpJmp | (uint)(to - from - 1 + JumpZero) << 6;
+    internal static uint JumpTo(int from, int to) => OpJmp | (uint)(to - from - 1 + JumpZero) << 6;
 
-    private static uint Rk(int constant) => (uint)(constant + FirstConstant);
+    internal static uint Rk(int constant) => (uint)(constant + FirstConstant);
 
-    private static int Constant(HksChunk.Function f, HksChunk.Constant value)
+    internal static int Constant(HksChunk.Function f, HksChunk.Constant value)
     {
         int at = f.Constants.IndexOf(value);
         if (at >= 0)
