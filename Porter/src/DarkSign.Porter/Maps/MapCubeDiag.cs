@@ -235,19 +235,30 @@ public static class MapCubeDiag
                     continue;
                 }
                 foreach (var t in TPF.Read(bytes).Textures)
-                {
-                    if (EnvironmentCube.Read(t.Bytes, out var why) is not { } cube)
-                    {
-                        line($"  {t.Name}: TPF format {t.Format} type {t.Type}, {why}");
-                        continue;
-                    }
-                    line($"  {t.Name}: TPF format {t.Format}, point {PointOf(t.Name)}, {CubeText(cube, out var sum)}");
-                    cubes.Add((t.Name, sum));
-                }
+                    Add(t);
             }
+        }
+        // The cubes themselves (found 2026-12-24 on the real files): /map/mXX/mXX_envmap.tpf.dcx, mXX_YY_GILMnnnn, 14 to 89 per area.
+        var envmap = $"/map/{area}/{area}_envmap.tpf.dcx";
+        if (ds3.Contains(envmap))
+        {
+            var raw = ds3.Read(envmap);
+            foreach (var t in TPF.Read(DCX.Is(raw) ? DCX.Decompress(raw) : raw).Textures.OrderBy(t => t.Name, StringComparer.Ordinal))
+                Add(t);
         }
         foreach (var map in maps)
             Ds3Map(ds3, map, cubes, maps.Count > 1, line);
+
+        void Add(TPF.Texture t)
+        {
+            if (EnvironmentCube.Read(t.Bytes, out var why) is not { } cube)
+            {
+                line($"  {t.Name}: TPF format {t.Format} type {t.Type}, {why}");
+                return;
+            }
+            line($"  {t.Name}: TPF format {t.Format}, point {PointOf(t.Name)}, {CubeText(cube, out var sum)}");
+            cubes.Add((t.Name, sum));
+        }
     }
 
     private static void Ds3Map(GameArchives ds3, MapId map, List<(string Name, EnvironmentCube.Sum Sum)> cubes, bool several, Action<string> line)
