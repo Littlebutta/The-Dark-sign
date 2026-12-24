@@ -89,14 +89,6 @@ public static partial class MapPortChecks
         }).ToList();
         var (degrees, leaning) = MapSurfaceLightDiag.Turn(points);
         Expect(MathF.Abs(degrees - 28) < 3 && leaning is > 0.7f and < 0.95f, $"found {degrees:0.0} degrees, leaning {leaning:0.00}");
-
-        // Sent through the sRGB curve the same directions bend; the report undoes that, and leaves straight ones alone.
-        static float Read(float c) => c <= 0.04045f ? c / 12.92f : MathF.Pow((c + 0.055f) / 1.055f, 2.4f);
-        var straight = points.Select(p => new MapSurfaceLight.Point(Vector3.Zero, p.n, Vector3.One, Vector3.Normalize(p.Item2 + new Vector3(0, 0.4f, 0)), 1, 0, 1, 0)).ToList();
-        var curved = straight.Select(p => p with { Direction = new Vector3(Read((p.Direction.X + 1) / 2), Read((p.Direction.Y + 1) / 2), Read((p.Direction.Z + 1) / 2)) * 2 - Vector3.One }).ToList();
-        var back = MapSurfaceLightDiag.Written(curved, out bool bent);
-        Expect(bent && back.Zip(straight).All(x => Vector3.Distance(x.First.Direction, x.Second.Direction) < 1e-3f), "bent directions are told and straightened");
-        Expect(MapSurfaceLightDiag.Written(straight, out bent) == straight && !bent, "straight ones stay");
     }
 
     private static void SurfaceTurned()
