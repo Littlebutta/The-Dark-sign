@@ -83,7 +83,7 @@ public static class ChrModel
 
         var materials = new List<ChrMaterial>();
         int secondLayers = 0;
-        var plain = new Dictionary<(string?, string?, string?, bool, string?, System.Numerics.Vector2, int, int, float, ChrFlow.Look?), string>();
+        var plain = new Dictionary<(string?, string?, string?, bool, string?, System.Numerics.Vector2, int, (int, int), float, ChrFlow.Look?), string>();
         int glowing = 0, glowGx = -1, seeThroughGx = -1, blended = 0, blendedSolid = 0, cutByShader = 0, flowing = 0;
         for (int i = 0; i < flver.Materials.Count; i++)
         {
@@ -155,7 +155,7 @@ public static class ChrModel
                 && (ChrBlend.CutsOut(m.MTD) || IsHairTexture(albedo));
             bool alphaTest = IsAlphaTested(m.MTD) || fur || draw is { AlphaTested: true } || hairCut;
             int blendMode = blend || glowBlend ? draw!.Value.ErBlendMode : 0;
-            int alphaRef = blend || glowBlend ? Math.Max(1, draw!.Value.AlphaRef) : 0;
+            var (alphaRef, alphaSpread) = blend || glowBlend ? (Math.Max(1, draw!.Value.AlphaRef), 0) : alphaTest ? (draw ?? default).Cut : (0, 0);
             if (blend || glowBlend)
                 alphaTest = false;
             else if (hairCut || (draw is { AlphaTested: true } && !IsAlphaTested(m.MTD) && !fur))
@@ -170,12 +170,12 @@ public static class ChrModel
             if (plainMaterials)
             {
                 // Meshes with the same textures share one material file.
-                var key = (albedo, normal, specular, alphaTest, emissive, uvScale, blendMode, alphaRef, glowScale, flow);
+                var key = (albedo, normal, specular, alphaTest, emissive, uvScale, blendMode, (alphaRef, alphaSpread), glowScale, flow);
                 if (!plain.TryGetValue(key, out var name))
                 {
                     plain[key] = name = $"C[{newTag}]_ds3_{plain.Count}";
                     materials.Add(new ChrMaterial(emissive is not null ? glow!.Matbin : blend ? seeThrough!.Matbin : ChrMaterial.PlainSource, name, albedo, normal, metallic)
-                        { Plain = true, AlphaTest = alphaTest, Reflectance = specular, TextureFolder = textureFolder, Emissive = emissive, UvScale = uvScale, BlendMode = blendMode, AlphaRef = alphaRef, GlowScale = glowScale, Flow = flow });
+                        { Plain = true, AlphaTest = alphaTest, Reflectance = specular, TextureFolder = textureFolder, Emissive = emissive, UvScale = uvScale, BlendMode = blendMode, AlphaRef = alphaRef, AlphaSpread = alphaSpread, GlowScale = glowScale, Flow = flow });
                 }
                 m.MTD = $@"N:\GR\data\Material\mtd\Chr\matxml\{name}.matxml";
                 if (blend)
@@ -634,6 +634,8 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
     /// <summary>DS3 draws it see-through: the Elden Ring blend mode (2 alpha, 4 additive) and alpha cut its copy gets (<see cref="ChrBlend"/>); 0 = solid.</summary>
     public int BlendMode { get; init; }
     public int AlphaRef { get; init; }
+    /// <summary>g_AlphaRef's second value, on a cut-out material (<see cref="ChrBlend.Ds3Draw.Cut"/>).</summary>
+    public int AlphaSpread { get; init; }
     /// <summary>The glow material's bloom strength, g_GlowScale's fourth value (<see cref="ChrModel.GlowScale"/>); below 0 keeps the template's.</summary>
     public float GlowScale { get; init; } = -1;
     /// <summary>DS3's glow map: the material is a copy of Elden Ring's glowing character material (<see cref="ChrGlow"/>).</summary>
@@ -679,7 +681,7 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
             foreach (var p in matbin.Params)
                 switch (p.Name)
                 {
-                    case "g_AlphaRef": p.Value = new[] { BlendMode > 0 ? AlphaRef : AlphaTest ? 50 : 0, 0 }; break;
+                    case "g_AlphaRef": p.Value = new[] { AlphaRef, AlphaSpread }; break;
                     case "g_BlendMode": p.Value = BlendMode; break;
                     case "C_AMSN__snp_0_color_0": p.Value = new[] { 1f, 1f, 1f, 1f, 1f }; break;
                     case "C_AMSN__snp_0_float_0" or "C_AMSN__snp_0_float_1": p.Value = 0f; break;
