@@ -51,6 +51,7 @@ internal static class ClothSelfTest
 
     private static void Part(Action<string, bool> check)
     {
+        check("a mesh's display numbers are read as DS3's files spell them", PartsDiag.Numbers("#36#skirt1_cloth").SequenceEqual([36]) && PartsDiag.Numbers("#68_#HR").SequenceEqual([68]) && PartsDiag.Numbers("iron").SequenceEqual([-1]));
         var flver = new FLVER2();
         flver.Meshes.AddRange([new FLVER2.Mesh(), new FLVER2.Mesh()]);
         byte[] lists = [.. "CLM2"u8, .. new byte[4], 1, 0, 1, 0, .. new byte[8], 2, 0, 0, 0, 0x28, .. new byte[11], 0x28, 0, 0, 0, .. new byte[32]];
