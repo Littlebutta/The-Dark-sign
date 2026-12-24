@@ -95,3 +95,18 @@ compared with mode 8 at the same views (`ToneMode2.py`, which undoes the grading
 | 8 | yes | Reinhard with contrast (the port today) |
 | 1, 2, 3, 6 | yes | not matched cleanly |
 | 4, 5, 9, 10, 11 | black | |
+
+## Exposure on mode 7, shot in game on 2026-12-24
+
+4.44 stops (the High Wall's gain of 1.22 included) is kept. 3.40 was calculated from the 4.44 shots (1.04 stops less light), not shot.
+`Patches.py` measures patches of floor, wall, carpet and snow with no sky or flame in them, in stops of light against DS3 (0 = the same).
+
+| version | patches | median | mean | average miss |
+|---|---|---|---|---|
+| installed lights, 4.44 | 11 | +0.50 | +0.39 | 1.10 |
+| E lights, 4.44 | 13 | +0.50 | -0.02 | 0.82 |
+| installed lights, 3.40 (calculated) | 11 | -0.54 | -0.65 | 1.11 |
+| E lights, 3.40 (calculated) | 13 | -0.54 | -1.06 | 1.06 |
+
+The camera stood turned at 3501950-0 with the installed lights (two patches left out above, still in `patches44.txt`) and at 3001950-270 with E (not measured).
+DS3's darker picture edges are not taken out. Skies, effects and fog in these shots are still written for 1.4 stops and look too bright.
