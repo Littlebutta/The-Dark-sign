@@ -61,6 +61,10 @@ static class P
             foreach (var f in b.Files) { var fb = DCX.Is(f.Bytes) ? DCX.Decompress(f.Bytes) : f.Bytes; if (!TPF.Is(fb)) continue;
                 foreach (var t in TPF.Read(fb).Textures) { var (off, dxgi) = MapEnvironment.Layout(t.Bytes); var sfx = System.Text.RegularExpressions.Regex.Match(t.Name, "_[a-z]+$").Value; var k = $"{(t.Name.StartsWith("s900") || t.Name.StartsWith("s90") && t.Name.Length >= 7 ? "s90xxxx" : "other  ")} {sfx,-4} fmt {t.Format} {System.Text.Encoding.ASCII.GetString(t.Bytes, 84, 4)} dxgi {dxgi}"; h[k] = h.GetValueOrDefault(k) + 1; } }
             foreach (var kv in h.OrderByDescending(x => x.Value)) Console.WriteLine($"{kv.Value,6}  {kv.Key}"); return 0; }
+        if (a[0] == "gpall") { // gpall <param name part> <gparam.dcx>...: every value with its light set / value ID
+            foreach (var f in a.Skip(2)) { var gp = GPARAM.Read(DCX.Decompress(File.ReadAllBytes(f)));
+                foreach (var g in gp.Groups) foreach (var pr in g.Params.Where(x => x.Name1.Contains(a[1], StringComparison.OrdinalIgnoreCase)))
+                    Console.WriteLine($"{Path.GetFileName(f)[..^11]} {pr.Name1} = " + string.Join(" ; ", pr.Values.Select((v, i) => $"{(pr.ValueIDs != null && i < pr.ValueIDs.Count ? pr.ValueIDs[i] : i)}:{v}"))); } return 0; }
         Console.WriteLine("modes: probes, envspot, blackcubes"); return 1;
     }
 

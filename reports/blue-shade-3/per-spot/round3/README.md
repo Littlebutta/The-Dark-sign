@@ -56,7 +56,7 @@ At Firelink and Farron the port cannot draw darker than 8. That adds an even gre
 ## The Cathedral's leftover light
 
 - With volumes, lamps, effect lights, sun and fog all off, the Chapel's walls are still lit and shaded (p50 14.8, B/G 1.27). `sheets/3501950.jpg` shows it in column B0V0.
-- m45_05's place files 0100, 0200 and 0300 have `Directional Enable LocalLight2` = True in their first light set, with DiffColor2 = 0.845 0.871 1 at **0.5**. In the other four slots of this test it is off.
+- m45_05's place files 0100, 0200 and 0300 have `Directional Enable LocalLight2` = True in their first light set, with DiffColor2 = 0.845 0.871 1 at **0.5**. In the other four slots every room light set has it off; only the character and floor sets, 1000 and 1100, have it on, as they do in all slots.
 - DS3 has that light too, as light sets 100 and up in m35_00_0000: 0.752 0.907 1 at **0.2**. Its set 0 has the switch on but the colour black.
 - The variants here did not switch LocalLight2 off, so this is a strong lead and not a proof. A run with it off would settle it.
 
