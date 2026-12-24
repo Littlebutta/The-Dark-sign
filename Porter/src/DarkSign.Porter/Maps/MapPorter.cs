@@ -705,8 +705,8 @@ public static class MapPorter
                 foreach (var ext in new[] { "tpfbhd", "tpfbdt" })
                     Delete(Local($"/map/{area}/{area}_{n:D4}.{ext}"));
         foreach (var area in ids.Select(i => i.AreaFolder).Distinct())
-            foreach (var ext in new[] { "tpfbhd", "tpfbdt" })
-                Delete(Local(MapTextures.CommonBinder(area)[..^6] + ext));
+            foreach (var path in MapTextureFiles.Paths(area))
+                Delete(Local(path));
         foreach (var area in ids.Select(i => i.AreaFolder).Distinct())
             Delete(Local($"/map/{area}/common/{area}_cgrading.tpf.dcx"));
         // The per-map copies of a new-ID slot outside its map folder (breakgeom, onav, draw params).

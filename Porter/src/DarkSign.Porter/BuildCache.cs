@@ -321,6 +321,10 @@ public static class BuildCache
     /// are copied. One entry is kept per <paramref name="group"/> (the newest), so the cache holds at most one copy of
     /// each area's binders, the one the mod folder links to.
     /// </para>
+    /// <para>
+    /// <paramref name="make"/> may leave an output out (an area's second texture file, <see cref="Maps.MapTextureFiles"/>):
+    /// the entry notes that, and the mod folder has no such file either.
+    /// </para>
     /// </summary>
     public static string GetOrMakeFiles(string kind, string group, Action<IncrementalHash> key, IReadOnlyList<string> outputs,
         Func<IReadOnlyList<string>, string> make)
@@ -332,6 +336,8 @@ public static class BuildCache
 
     private const string FilesEntryName = "entry.txt";
     private const string FilesEntryHeader = "darksign build cache files 1";
+    // In place of the size and time of an output the step didn't write.
+    private const string LeftOut = "-";
 
     internal static string GetOrMakeFilesAt(string dir, string kind, string group, string hex, IReadOnlyList<string> outputs,
         Func<IReadOnlyList<string>, string> make)
@@ -347,7 +353,7 @@ public static class BuildCache
             if (LinkAll(entry, names!, outputs))
             {
                 Interlocked.Increment(ref counter.Hits);
-                Interlocked.Add(ref counter.HitBytes, names.Sum(n => new FileInfo(Path.Combine(entry, n!)).Length));
+                Interlocked.Add(ref counter.HitBytes, names.Select(n => new FileInfo(Path.Combine(entry, n!))).Sum(f => f.Exists ? f.Length : 0));
                 var marker = new FileInfo(Path.Combine(entry, FilesEntryName));
                 if (DateTime.UtcNow - marker.LastWriteTimeUtc > TimeSpan.FromDays(1))
                     try { marker.LastWriteTimeUtc = DateTime.UtcNow; } catch (IOException) { } catch (UnauthorizedAccessException) { }
@@ -385,7 +391,7 @@ public static class BuildCache
             foreach (var f in made)
             {
                 var info = new FileInfo(f);
-                lines.Add($"{info.Name}\t{info.Length}\t{info.LastWriteTimeUtc.Ticks}");
+                lines.Add(info.Exists ? $"{info.Name}\t{info.Length}\t{info.LastWriteTimeUtc.Ticks}" : $"{info.Name}\t{LeftOut}\t{LeftOut}");
             }
             lines.Add("");
             File.WriteAllText(Path.Combine(temp, FilesEntryName), string.Join("\n", lines) + report, new UTF8Encoding(false));
@@ -405,8 +411,12 @@ public static class BuildCache
         var source = Directory.Exists(temp) ? temp : entry;
         for (int i = 0; i < outputs.Count; i++)
         {
+            var from = Path.Combine(source, names[i]!);
             Directory.CreateDirectory(Path.GetDirectoryName(outputs[i])!);
-            File.Copy(Path.Combine(source, names[i]!), outputs[i], overwrite: true);
+            if (File.Exists(from))
+                File.Copy(from, outputs[i], overwrite: true);
+            else
+                File.Delete(outputs[i]);
         }
         TryDeleteFolder(temp);
         return report;
@@ -432,6 +442,8 @@ public static class BuildCache
                 // The size and last-write time it was stored with: a write through the mod folder's link changes both
                 // or at least the time, and that copy is never linked again.
                 var info = new FileInfo(Path.Combine(entry, names[i]));
+                if (cols[1] == LeftOut && !info.Exists)
+                    continue;
                 if (!info.Exists || info.Length.ToString() != cols[1] || info.LastWriteTimeUtc.Ticks.ToString() != cols[2])
                     return null;
             }
@@ -458,6 +470,9 @@ public static class BuildCache
                 Directory.CreateDirectory(Path.GetDirectoryName(outputs[i])!);
                 if (File.Exists(outputs[i]))
                     File.Delete(outputs[i]);
+                // Left out by the step (ReadFilesEntry checked that this is so).
+                if (!File.Exists(from))
+                    continue;
                 if (!OperatingSystem.IsWindows() || !CreateHardLink(outputs[i], from, IntPtr.Zero))
                     File.Copy(from, outputs[i]);
             }
