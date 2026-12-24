@@ -40,8 +40,8 @@ public static partial class MapPortChecks
         foreach (var flag in new[] { "isShadowDst", "isDirLightShadowSrc", "isPointLightShadowSrc" })
             template[flag].Value = (sbyte)1;
         var param = new PARAM { ParamType = def.ParamType, Rows = [template] };
-        MapDrawParams.AddRow(param);
-        MapDrawParams.AddRow(param);
+        MapDrawParams.AddRow(param, [MapDrawParams.Lod.Vanilla]);
+        MapDrawParams.AddRow(param, [MapDrawParams.Lod.Vanilla]);
         int Phase(int id) => Convert.ToInt32(param[id]!["isSkydomeDrawPhase"].Value);
         float Sort(int id) => (float)param[id]!["zSortOffsetForNoFarClipDraw"].Value;
         var skies = Enumerable.Range(MapSkyDraw.FirstRow, MapSkyDraw.Rows).ToList();

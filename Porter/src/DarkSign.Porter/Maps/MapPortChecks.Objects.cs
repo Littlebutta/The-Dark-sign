@@ -876,7 +876,7 @@ public static partial class MapPortChecks
             new ObjectPort.Asset { Ds3Model = "o328000", Index = 7, Name = "AEG920_007", Converted = true, Radius = 14312, Dome = true },
             new ObjectPort.Asset { Ds3Model = "o328001", Index = 8, Name = "AEG920_008", Converted = true, Radius = 14312 },
         ]);
-        MapDrawParams.AddRow(drawParam);
+        MapDrawParams.AddRow(drawParam, [MapDrawParams.Lod.Vanilla]);
         skies.AddRows(assetParam, drawParam);
         Expect((int)assetParam[920007]["refDrawParamId"].Value == MapSkyDraw.RowFor(14312) && (int)assetParam[920008]["refDrawParamId"].Value == ObjectPort.DrawRowFor(14312),
             "an object that is a sky names a row of the skies'");

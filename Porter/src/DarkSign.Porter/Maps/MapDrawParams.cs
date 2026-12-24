@@ -237,7 +237,7 @@ public static class MapDrawParams
                         + $"full textures within {TextureDistance:F0} m, "
                         + $"further for larger pieces: rows {id + 1} to {id + TextureBySize.Length - 1})"
                         + $"; for models with DS3's lower detail lists, the same rows switching at "
-                        + string.Join(", ", lods.Select((lod, block) => $"{lod.Short} (row + {LodOffset + block * LodBlockSize})")))
+                        + string.Join(", ", lods.Select((lod, block) => $"{lod.Short} (row + {LodOffset + block * LodBlockSize})"))
                         + $"; skies: rows {MapSkyDraw.FirstRow} to {MapSkyDraw.FirstRow + MapSkyDraw.Rows - 1}, drawn first");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
