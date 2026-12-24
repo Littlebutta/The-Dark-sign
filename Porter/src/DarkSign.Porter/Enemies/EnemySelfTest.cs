@@ -1323,6 +1323,7 @@ public static class EnemySelfTest
         ChrCrystalSelfTest.Run(Check);
         ChrMailSelfTest.Run(Check);
         ChrVeilSelfTest.Run(Check);
+        Maps.PeopleFacesSelfTest.Run(Check);
         ChrGraphTrimSelfTest.Run(Check);
         EventChains.SelfTest(Check);
         ScriptRulesSelfTest.Run(Check);

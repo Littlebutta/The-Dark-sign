@@ -16,7 +16,7 @@ namespace DarkSign.Porter.Maps;
 /// Ring row of its slot that hides the body most like the DS3 piece does (<see cref="ProtectorTemplate"/>), naming the
 /// new model.</item>
 /// <item>The person gets a CharaInitParam row, <see cref="CharaInitBase"/> + the DS3 row: a copy of the Elden Ring
-/// person who stands in for them (their face, AI and NpcParam) wearing the DS3 pieces, with DS3's sex, and holding
+/// person who stands in for them (their AI and NpcParam) wearing the DS3 pieces, with DS3's sex and face (<see cref="PeopleFaces"/>), and holding
 /// DS3's weapons (<see cref="WeaponSlots"/>): the ported weapon (port-weapons' plan) or the Elden Ring weapon of the
 /// same name. A DS3 slot that is empty is emptied; a DS3 weapon with neither keeps the stand-in's weapon there and is
 /// named in the port log. Up to 1.0.403 every person held their stand-in's weapons (the Champion's Gravetender
@@ -106,6 +106,8 @@ public sealed class PeopleArmour
     /// <summary>Our CharaInit row -> the stand-in's own row it copies, filled as people are placed.</summary>
     public Dictionary<int, int> StandIns { get; } = [];
     public List<string> Notes { get; } = [];
+    /// <summary>The DS3 faces of these people; null: they keep their stand-in's.</summary>
+    public PeopleFaces? Faces { get; set; }
 
     public IReadOnlyDictionary<int, Look> Looks => _looks;
     public IReadOnlyDictionary<int, int> Models => _models;
@@ -468,7 +470,7 @@ public sealed class PeopleArmour
     {
         var protector = regulation.Get("EquipParamProtector") ?? throw new InvalidDataException("no EquipParamProtector");
         var charaInit = regulation.Get("CharaInitParam") ?? throw new InvalidDataException("no CharaInitParam");
-        int protectors = 0, looks = 0, noStandIn = 0;
+        int protectors = 0, looks = 0, faces = 0, noStandIn = 0;
         foreach (var piece in _looks.Values.SelectMany(l => l.Pieces).OfType<Piece>().DistinctBy(p => p.Ds3Protector).Where(p => _converted.Contains(p.Ds3Protector)))
         {
             var id = ProtectorBase + piece.Ds3Protector;
@@ -496,6 +498,13 @@ public sealed class PeopleArmour
                 SetCell(row, Slots[i].ErField, look.Pieces[i] is { } p && _converted.Contains(p.Ds3Protector) ? ProtectorBase + p.Ds3Protector : -1);
             if (look.Sex >= 0)
                 SetCell(row, "npcPlayerSex", look.Sex);
+            if (Faces?.FaceOf(look.Ds3CharaInit) is { } face)
+            {
+                SetCell(row, "npcPlayerFaceGenId", face);
+                if (Faces.HeadRow(protector, look.Pieces[0] is { } helm && _converted.Contains(helm.Ds3Protector) ? helm.Ds3Protector : 0) is { } head)
+                    SetCell(row, Slots[0].ErField, head);
+                faces++;
+            }
             if (weapon is not null)
                 Arm(row, look, weapon);
             if (goods is not null && spell is not null)
@@ -505,7 +514,7 @@ public sealed class PeopleArmour
         }
         protector.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         charaInit.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
-        return $"people armour: {protectors} EquipParamProtector rows, {looks} CharaInitParam rows (DS3 people in their armour)"
+        return $"people armour: {protectors} EquipParamProtector rows, {looks} CharaInitParam rows (DS3 people in their armour, {faces} with their DS3 face)"
                + (noStandIn > 0 ? $"; {noStandIn} stand-in rows missing" : "")
                + (weapon is null ? "; weapons: the stand-ins' own" : $"; weapons: {_armed} DS3 weapons held, {_emptied} slots emptied as in DS3, {_unmapped} DS3 weapons not ported (stand-in's kept)")
                + (goods is null || spell is null ? "; items and spells: the stand-ins' own"
@@ -603,7 +612,7 @@ public sealed class PeopleArmour
             }
     }
 
-    private static PARAM.Row CopyRow(PARAM param, PARAM.Row from, int id, string name)
+    internal static PARAM.Row CopyRow(PARAM param, PARAM.Row from, int id, string name)
     {
         var row = new PARAM.Row(id, name, param.AppliedParamdef);
         for (int i = 0; i < row.Cells.Count; i++)
