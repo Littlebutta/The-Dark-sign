@@ -133,16 +133,17 @@ function glows(action, litModels) {
 // MapLampStrength.cs has the formulas), so it takes the lamps' rule:
 // - Falloff: DS3's (1 - d / R)^2 has no setting. In Elden Ring unk_ds3_p2_0 is the size of the light source in metres, and
 //   0.28 of the reach draws DS3's curve. DS3 has 0.01 or 1 in this field and does not read it for the falloff. Up to
-//   1.0.111x the 0.01 lights took 0.25 m, chosen by eye with lights too strong for their reach: a torch of 4 m had 2% of
-//   its light left at 2 m, DS3's has 25%, so DS3's candles lit their arcades and the port's a patch of wall.
+//   1.0.111x the 0.01 lights took 0.25 m, chosen by eye with lights too strong for their reach: a light of 4 m had 2% of
+//   its strength left at 2 m, DS3's has 25% (the Cathedral's wall torches, f800022, reach 5 m, its candles, f839010, 2 m).
 // - Strength: the lamps' (map.lights, from EffectStrength.LightOf). It belongs to the lit scene and not to what the effect
 //   draws, so it does not follow the exposure. DS3 keeps a light's strength in its colour's fourth byte, 10 for a
 //   strength of 1 (PointUnit).
 // - No dimming in daylight (adaptation 0) and no glow in the air (volume density 0): DS3 has neither.
 // Colours, reach, flicker, shadows and fade times stay DS3's.
 const SourceSize = 0.28;
-// The fxr library reads a DS3 point light's strength as byte / 25.5 and a spot light's as byte / 10. That 10 is the unit for
-// both is inferred from its spot lights.
+// The fxr library reads a DS3 point light's strength as byte / 25.5 and a spot light's as byte / 10. The unit is 10 for both:
+// in a DS3 frame of the Cathedral (2026-12-24) the candle's bytes 10 and 60 give 1.0 and 6.0 times the squared colour, the
+// torch's 10 and 30 give 1.0 and 3.0.
 const PointUnit = 2.55;
 function erLight(light, strength) {
   light.diffuseMultiplier = anyValueMult(PointUnit * strength, light.diffuseMultiplier);
