@@ -18,6 +18,7 @@ public static partial class MapPortChecks
         yield return ("lighting: DS3 lamps move by the map offset onto the layout (Firelink's lights into the shrine)", LampsOffset);
         yield return ("lamps: DS3 strengths take the host's sun scale and stay inside what Elden Ring's own lamps do (the High Wall's statue and door spots)", LampStrengths);
         yield return ("lamp shine: a lamp's highlight is a small lamp of its own, as bright and narrow as DS3's (MapLampShine)", LampShine);
+        yield return ("sun shine: the sun and the room lights shine as tightly as DS3's (MapSunShine)", SunShine);
         yield return ("flame lights: a lamp like Stormveil's torch lamps stands at each DS3 flame; near flames share one, a warm DS3 lamp nearby means none", FlameLamps);
     }
 
@@ -126,6 +127,47 @@ public static partial class MapPortChecks
     }
 
     /// <summary>A lamp's highlight goes to a small lamp of its own; the light stays with the wide one.</summary>
+    private static void SunShine()
+    {
+        // How wide each game's highlight is on a surface of one gloss (the width of a GGX one, for a Blinn-Phong power too).
+        static float Ds3(float gloss, float sharpness)
+        {
+            float n = MathF.Pow(2, 13 * gloss), power = MathF.Max(n * sharpness / (0.01f * n + sharpness), 1);
+            return MathF.Sqrt(2 / (power + 2));
+        }
+        static float Er(float gloss, float sharpness)
+        {
+            float rough = 1 - 0.95f * MathF.Sqrt(Ds3Surface.Gloss(gloss) * (1 - 0.075f / sharpness));
+            return rough * rough;
+        }
+        foreach (float ds3 in new[] { 0.1f, 0.2f, 0.6f, 1, 5, 50 })
+        {
+            float s = MapSunShine.Sharpness(ds3), given = Er(0.45f, s) / Ds3(0.45f, ds3);
+            Expect(given is > 0.75f and < 1.4f, $"DS3's {ds3} becomes {s:0.###}: a highlight {given:0.00} times as wide as DS3's");
+        }
+        Expect(Enumerable.Range(-40, 100).Select(i => MathF.Pow(10, i / 20f)).Select(MapSunShine.Sharpness).ToList() is var all
+               && all.All(s => s is > 0.08f and < 0.36f) && all.Zip(all.Skip(1)).All(p => p.First <= p.Second) && MapSunShine.Sharpness(0) > 0.08f, "rising, and never where Elden Ring's formula gives no number");
+
+        static GPARAM.Group Set(params (string Name, float[] Values)[] lights)
+        {
+            var g = new GPARAM.Group("LightSet", "Light Set");
+            foreach (var (name, values) in lights)
+            {
+                var p = new GPARAM.Param(name, name, GPARAM.ParamType.Float);
+                p.Values.AddRange(values.Cast<object>());
+                p.ValueIDs.AddRange([0, 100]);
+                g.Params.Add(p);
+            }
+            return g;
+        }
+        var er = Set([.. MapSunShine.Params.Select(p => (p, new[] { 0.3f, 0.3f }))]);
+        var note = MapSunShine.Take(er, Set((MapSunShine.Params[0], [1, 2]), (MapSunShine.Params[3], [50, 50])), 100, 0);
+        float At(int light, int id) => (float)MapLightSets.ValueOf(er, MapSunShine.Params[light], id)!;
+        Expect(MathF.Abs(At(0, 100) - 0.17f) < 1e-4f && At(0, 0) == 0.3f && At(1, 100) == 0.3f && MathF.Abs(At(3, 100) - 0.354f) < 1e-4f && note == "sharpness 1->0.17 50->0.354",
+            $"the set asked for takes DS3's numbers, the rest stays ({At(0, 100)}, {At(0, 0)}, {At(1, 100)}, {At(3, 100)}; {note})");
+        Expect(MapSunShine.Take(er, Set(), 0, 0) is null, "nothing to take, nothing said");
+    }
+
     private static void LampShine()
     {
         var btl = new BTL { Version = 18, LongOffsets = true };
