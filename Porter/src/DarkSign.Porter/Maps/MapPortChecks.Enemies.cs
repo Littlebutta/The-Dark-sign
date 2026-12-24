@@ -199,8 +199,8 @@ public static partial class MapPortChecks
         ds3.Models.Enemies.Add(new MSB3.Model.Enemy { Name = "c5110" });
         ds3.Models.Enemies.Add(new MSB3.Model.Enemy { Name = "c0000" });
         var collision = ds3.Parts.Collisions[0].Name;
-        ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1240_0000", ModelName = "c1240", EntityID = 4000100, NPCParamID = 124000, CollisionName = collision, Position = new Vector3(1, 2, 3) });
-        ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1240_0001", ModelName = "c1240", EntityID = 0, NPCParamID = 124000, CollisionName = "h999999_0000" });
+        ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1240_0000", ModelName = "c1240", EntityID = 4000100, NPCParamID = 124000, CollisionName = collision, Position = new Vector3(1, 2, 3), ShadowSource = true, ShadowDest = true, Gparam = { FogParamID = -1 } });
+        ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1240_0001", ModelName = "c1240", EntityID = 0, NPCParamID = 124000, CollisionName = "h999999_0000", PointLightShadowSource = true, Gparam = { FogParamID = 1 } });
         ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c5110_0000", ModelName = "c5110", EntityID = 4000800, NPCParamID = 511000, CollisionName = collision });
         ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c0000_0000", ModelName = "c0000", EntityID = 4000700, NPCParamID = 1, TalkID = 100, CollisionName = collision });
         var layout = MsbPort.Convert(ds3, SyntheticHost(), Ds3Id, ErId);
@@ -223,6 +223,12 @@ public static partial class MapPortChecks
         Expect(layout.Msb.Models.Enemies.Select(m => m.Name).OrderBy(n => n).SequenceEqual(enemies.Select(e => e.ModelName).Distinct().OrderBy(n => n)),
             "every placed model needs a model entry");
         var back = MSBE.Read(layout.Msb.Write());
+        // The bytes Elden Ring's program reads: does the placement decide, and how (EnemyDrawSwitches).
+        (byte, byte, bool, byte, byte, bool, int) Switches(uint entity) => back.Parts.Enemies.Where(e => e.EntityID == entity)
+            .Select(e => (e.IsCascade3ShadowSrc, e.UnkE0F, e.IsShadowSrc, e.IsStaticShadowSrc, e.UnkE10, e.IsShadowDest, e.Gparam.FogParamID)).Single();
+        Expect(Switches(45000100) == (1, 1, true, 0, 1, true, -1), $"the knight casts from the sun only, takes shadows and stands in its floor's fog: {Switches(45000100)}");
+        Expect(Switches(0) == (1, 0, true, 1, 1, false, 0), $"the second one casts from lamps only, takes none and has the map's fog: {Switches(0)}");
+        Expect(result.Notes.Contains("enemy shadows: 3 as DS3 sets them, 1 cast from the sun, 1 from lamps, 2 take no shadow"), string.Join("|", result.Notes));
         Expect(back.Parts.Enemies.Count == 3 && back.Parts.Enemies.Any(e => e.EntityID == 45000800 && e.NPCParamID == boss.NPCParamID), "enemies don't read back");
     }
 

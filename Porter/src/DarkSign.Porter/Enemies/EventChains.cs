@@ -18,11 +18,11 @@ namespace DarkSign.Porter.Enemies;
 /// never began (1.0.614).
 /// </para>
 /// <para>
-/// So every state function the two scripts share by name takes DS3's hand-over: where each fires exactly one W_ state
-/// and they differ, the template's is replaced with DS3's, when the character's behaviour graph has that event (else
-/// the template's stays, and the report names it). The function's condition (when to hand over) stays the template's;
-/// only the destination changes. Functions with several hand-overs are compared as lists and changed only when both
-/// fire the same number of states, in order.
+/// So every state function the two scripts share by name does what DS3's does. Most only hand over when their animation ends:
+/// there the template's function stays and takes DS3's state, when the character's behaviour graph has that event (else the
+/// template's stays, and the report names it). Where either script's function chooses (by a SpEffect, a hit, a death, a
+/// throw of the dice) or only one of them hands over at all, DS3's is taken over whole (<see cref="ScriptStates"/>). A function
+/// that can't be taken over changes only when both fire the same number of states, in order.
 /// </para>
 /// </summary>
 public static partial class EventChains
@@ -39,11 +39,20 @@ public static partial class EventChains
         public List<Change> NoState { get; } = [];
         /// <summary>Functions both scripts have whose hand-overs can't be paired (different counts).</summary>
         public List<string> Unpaired { get; } = [];
+        /// <summary>Functions taken from DS3's script whole.</summary>
+        public List<string> Taken { get; } = [];
+        /// <summary>Functions that should have been, and what kept them from it.</summary>
+        public List<(string Function, string Why)> NotTaken { get; } = [];
+        /// <summary>DS3's states the template's script has no function for.</summary>
+        public List<string> Extra { get; } = [];
         public int Shared { get; set; }
 
         public string Summary() =>
-            $"{Changed.Count} of {Shared} scripted states hand over as DS3's do"
+            $"{Shared} scripted states do as DS3's: {Changed.Count + Taken.Count} changed from the template's"
             + (Changed.Count > 0 ? $" ({string.Join(", ", Changed.Take(8).Select(c => $"{Short(c.Function)} {c.From}->{c.To}"))}{(Changed.Count > 8 ? ", ..." : "")})" : "")
+            + (Taken.Count > 0 ? $", {Taken.Count} with DS3's own choices ({string.Join(", ", Taken.Take(8).Select(Short))}{(Taken.Count > 8 ? ", ..." : "")})" : "")
+            + (NotTaken.Count > 0 ? $"; FAIL {NotTaken.Count} states keep the template's choices, DS3's ask for something unknown ({string.Join(", ", NotTaken.Take(6).Select(n => $"{Short(n.Function)}: {n.Why}"))})" : "")
+            + (Extra.Count > 0 ? $"; {Extra.Count} DS3 states the template has none of ({string.Join(", ", Extra.Take(6).Select(Short))})" : "")
             + (NoState.Count > 0 ? $"; FAIL {NoState.Count} DS3 hand-overs to states the graph lacks, template's kept ({string.Join(", ", NoState.Take(6).Select(c => $"{Short(c.Function)}->{c.To}"))})" : "")
             + (Unpaired.Count > 0 ? $"; {Unpaired.Count} with hand-overs that don't pair ({string.Join(", ", Unpaired.Take(6).Select(Short))})" : "");
 
@@ -55,12 +64,28 @@ public static partial class EventChains
         f.Constants.Where(c => c.Type == 4 && c.Text is { } t && t.StartsWith("W_", StringComparison.Ordinal))
             .Select(c => c.Text!).Distinct(StringComparer.Ordinal).ToList();
 
-    /// <summary>Gives <paramref name="clone"/>'s state functions DS3's hand-overs (in place).</summary>
+    /// <summary>Whether a script function is a scripted state's.</summary>
+    internal static bool IsState(string function) => EventFunction().IsMatch(function);
+
+    private static int Number(string function) => int.Parse(function.AsSpan("Event".Length, function.Length - "Event_onUpdate".Length), System.Globalization.CultureInfo.InvariantCulture);
+
+    // Whether a hit, a death or an order of its AI takes the character out of the state (Elden Ring's c3061 can't be in its 20002).
+    private static bool Interruptible(BehaviourScript.Function f) => f.Constants.Any(c => c.Text == "EventCommonFunction");
+
+    // A state that asks for nothing but the end of its animation: the shared function, then at most one hand-over. Its numbers
+    // are 1, the question's (339) and its own (Elden Ring hands that to the shared function).
+    private static bool Plain(string name, BehaviourScript.Function f) => HandOvers(f).Count <= 1
+        && f.Constants.Where(c => c.Type == 4).All(c => c.Text is "EventCommonFunction" or "TRUE" or "env" or "Fire" or "アニメ終了か" || c.Text!.StartsWith("W_", StringComparison.Ordinal))
+        && f.Constants.Where(c => c is { Type: 3, Raw.Length: 4 }).Select(c => System.Buffers.Binary.BinaryPrimitives.ReadSingleBigEndian(c.Raw)).All(n => n is 1 or 339 || n == Number(name));
+
+    /// <summary>Makes <paramref name="clone"/>'s state functions do what DS3's do (in place).</summary>
     /// <param name="hasEvent">Whether the character's behaviour graph has an event of that name.</param>
-    public static Result Port(BehaviourScript clone, BehaviourScript ds3, Func<string, bool> hasEvent)
+    /// <param name="idOf">The ported row of a DS3 SpEffect (<see cref="ChrEffects.SpEffectId"/>).</param>
+    public static Result Port(BehaviourScript clone, BehaviourScript ds3, Func<string, bool> hasEvent, Func<int, int>? idOf = null)
     {
         var result = new Result();
         var ds3Named = ds3.Named();
+        var taken = new List<BehaviourScript.Function>();
         foreach (var (name, f) in clone.Named().Where(p => EventFunction().IsMatch(p.Key)).OrderBy(p => p.Key, StringComparer.Ordinal))
         {
             if (!ds3Named.TryGetValue(name, out var d))
@@ -68,6 +93,20 @@ public static partial class EventChains
             result.Shared++;
             var ours = HandOvers(f);
             var theirs = HandOvers(d);
+            if (!Plain(name, f) || !Plain(name, d) || ours.Count != theirs.Count || Interruptible(f) != Interruptible(d))
+            {
+                if (ScriptStates.Translate(d, Number(name), idOf ?? ChrEffects.SpEffectId, out var why) is not { } own)
+                    result.NotTaken.Add((name, why));
+                else if (theirs.FirstOrDefault(t => !hasEvent(t)) is { } missing)
+                    result.NotTaken.Add((name, $"{missing} is not in the graph"));
+                else
+                {
+                    (f.Head, f.Instructions, f.Code, f.Constants, f.Tail) = (own.Head, own.Instructions, own.Code, own.Constants, own.Tail);
+                    taken.Add(own);
+                    result.Taken.Add(name);
+                    continue;
+                }
+            }
             if (ours.SequenceEqual(theirs, StringComparer.Ordinal))
                 continue;
             if (ours.Count != theirs.Count)
@@ -91,6 +130,8 @@ public static partial class EventChains
                 result.Changed.Add(new Change(name, ours[i], theirs[i]));
             }
         }
+        ScriptStates.AddHelpers(clone, taken);
+        result.Extra.AddRange(ds3Named.Keys.Where(IsState).Where(n => !clone.Named().ContainsKey(n)).Order(StringComparer.Ordinal));
         return result;
     }
 
@@ -131,7 +172,7 @@ public static partial class EventChains
         }
         HashSet<string>? events = null;
         var result = Port(ours, theirs, name => (events ??= graphEvents()) is null || events.Contains(name));
-        return (result.Changed.Count > 0 ? ours.Write() : null, result.Summary());
+        return (result.Changed.Count + result.Taken.Count > 0 ? ours.Write() : null, result.Summary());
     }
 
     // ---- Self-test ----
@@ -177,7 +218,7 @@ public static partial class EventChains
         // DS3 c5110: the sword pull 20003 hands over to the stand-up 20002, 20002 to idle; 20004 to a state the graph lacks.
         var ds3 = Synthetic(("Event20002_onUpdate", ["EventCommonFunction", "Fire", "W_Idle"]),
             ("Event20003_onUpdate", ["EventCommonFunction", "Fire", "W_Event20002"]),
-            ("Event20004_onUpdate", ["Fire", "W_Event20099"]),
+            ("Event20004_onUpdate", ["EventCommonFunction", "Fire", "W_Event20099"]),
             ("Event20005_onUpdate", ["Fire", "W_Idle"]),
             ("Event30002_onUpdate", ["EventCommonFunction"]));
         var read = BehaviourScript.Read(template);
@@ -190,14 +231,16 @@ public static partial class EventChains
             To("Event20003_onUpdate") == "W_Event20002" && To("Event20002_onUpdate") == "W_Idle");
         check("behaviour script: a DS3 hand-over to a state the graph lacks keeps the template's and is reported",
             To("Event20004_onUpdate") == "W_Idle" && note.Contains("FAIL 1 DS3 hand-overs", StringComparison.Ordinal) && note.Contains("Event20004->W_Event20099", StringComparison.Ordinal));
-        check("behaviour script: hand-overs that don't pair are left and named",
-            To("Event20005_onUpdate") == "W_Idle W_Event30001" && note.Contains("1 with hand-overs that don't pair (Event20005)", StringComparison.Ordinal));
+        check("behaviour script: a state with another number of hand-overs, or that a hit can end in one game only, is DS3's whole",
+            To("Event20005_onUpdate") == "W_Idle" && note.Contains("2 with DS3's own choices (Event20002, Event20005)", StringComparison.Ordinal));
         check("behaviour script: the other constants stay (condition kept, only the destination changes)",
             named.TryGetValue("Event20003_onUpdate", out var f3) && f3.Constants.Select(c => c.Text ?? "").SequenceEqual(["EventCommonFunction", "TRUE", "env", "Fire", "W_Event20002", ""]));
+        // One DS3's function can't be taken for (its second state isn't in the graph) still has the states it can have, each once.
         check("behaviour script: swapped hand-overs change each constant once",
-            Port(BehaviourScript.Read(Synthetic(("Event1_onUpdate", ["W_A", "W_B"]))), BehaviourScript.Read(Synthetic(("Event1_onUpdate", ["W_B", "W_A"]))), _ => true) is var swap
-            && swap.Changed.Count == 2);
+            Port(BehaviourScript.Read(Synthetic(("Event1_onUpdate", ["W_A", "W_B", "W_C"]))), BehaviourScript.Read(Synthetic(("Event1_onUpdate", ["W_B", "W_A", "W_D"]))), to => to != "W_D")
+            is { Changed.Count: 2, NoState.Count: 1, Taken.Count: 0 });
         check("behaviour script: no DS3 script keeps the template's", Apply(template, null, () => graph).Bytes is null);
         check("behaviour script: the same hand-overs change nothing", Apply(ds3, ds3, () => graph).Bytes is null);
+        ScriptStates.SelfTest(check);
     }
 }

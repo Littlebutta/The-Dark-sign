@@ -89,6 +89,12 @@ internal static class ChrEmberSelfTest
         template.GXLists.Add([]);
         template.Materials.Add(new FLVER2.Material { Name = "body", MTD = @"N:\GR\data\Material\mtd\Chr\matxml\C[c3060]_Body.matxml" });
         template.Meshes.Add(new FLVER2.Mesh { MaterialIndex = 0, Vertices = [new FLVER.Vertex()], FaceSets = [new FLVER2.FaceSet { Indices = [0, 0, 0] }] });
+        // DS3's armour names the same maps, but the port draws none for it.
+        var armour = FLVER2.Read(model.Write());
+        ChrModel.Convert(armour, template, 5280, 7132, plainMaterials: true, erNodes: true, textureArea: name => name.Contains("ember") ? 0 : 256, ds3Mtds: draws);
+        int bare = ChrModel.Embers;
+        ChrModel.Convert(FLVER2.Read(model.Write()), template, 5280, 7132, plainMaterials: true, erNodes: true, ds3Mtds: draws);
+        check("embers: a model whose ember maps weren't drawn (all of DS3's armour) gets no copies", bare == 0 && ChrModel.Embers == 0 && armour.Meshes.Count == 3);
         var materials = ChrModel.ConvertSurfaces(own, ChrModel.Convert(model, template, 5280, 7132, plainMaterials: true, erNodes: true, textureArea: name => held.Contains(name) ? 256 : 0, ds3Mtds: draws));
         var back = FLVER2.Read(model.Write());
         var shells = back.Meshes.Skip(3).ToList();

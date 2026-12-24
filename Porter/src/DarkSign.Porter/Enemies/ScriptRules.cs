@@ -194,8 +194,8 @@ public static class ScriptRules
 
     private static readonly HashSet<int> NamedIds = [.. Rules.SelectMany(r => r.Named)];
 
-    /// <summary>Whether a rule asks for the DS3 SpEffect or puts it on.</summary>
-    public static bool Names(int ds3Id) => NamedIds.Contains(ds3Id);
+    /// <summary>Whether a rule asks for the DS3 SpEffect or puts it on, or a scripted state asks for it (<see cref="ScriptStates"/>).</summary>
+    public static bool Names(int ds3Id) => NamedIds.Contains(ds3Id) || ScriptStates.Asked.Contains(ds3Id);
 
     /// <summary>The Elden Ring ID of a DS3 SpEffect a rule names, or null.</summary>
     public static int? OwnId(int ds3Id) => Names(ds3Id) ? OwnBase + ds3Id : null;
