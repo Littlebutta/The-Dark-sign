@@ -37,6 +37,9 @@ public sealed class MapModelPort
 
         /// <summary>Lava (<see cref="MapLava"/>).</summary>
         public MapLava.Spec? Lava { get; init; }
+
+        /// <summary>DS3's number for the light a surface lets through (<see cref="MapTranslucency"/>).</summary>
+        public float? Through { get; init; }
     }
 
     /// <summary>
@@ -51,7 +54,7 @@ public sealed class MapModelPort
 
     /// <summary>The kinds of template, in the order their GX lists and layouts are written.</summary>
     public static readonly string[] Kinds = ["opaque", "edge", "alpha", "nolight", "water", "nolight-blend", "nolight-edge", "nolight-add", "nolight-opacity", "edge-plain", "plain", "lightmap",
-        .. MapSurfaces.Matbins.Keys, .. MapGlow.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSlopeBlends.Kind, MapSandBlends.Kind, MapEmbers.Kind, .. MapDs3Blends.Kinds, MapWindows.Kind, MapLava.Kind, MapWind.Kind, MapWind.PlainKind, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
+        .. MapSurfaces.Matbins.Keys, .. MapGlow.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSlopeBlends.Kind, MapSandBlends.Kind, MapEmbers.Kind, .. MapDs3Blends.Kinds, MapWindows.Kind, MapLava.Kind, .. MapTranslucency.Matbins.Keys, MapWind.Kind, MapWind.PlainKind, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
 
     /// <summary>The kinds the template search looks for in the template maps (water comes from <see cref="WaterBinders"/>).</summary>
     public static readonly string[] SearchedKinds = ["opaque", "edge", "alpha", "nolight"];
@@ -403,6 +406,9 @@ public sealed class MapModelPort
     /// <summary>What became of DS3's lava (<see cref="MapLava"/>), for the port log.</summary>
     public MapLava.Stats Lavas { get; } = new();
 
+    /// <summary>What lets light through (<see cref="MapTranslucency"/>), for the port log.</summary>
+    public MapTranslucency.Stats Translucent { get; } = new();
+
     /// <summary>What the wind bends in this port's models (<see cref="MapWind"/>), for the port log.</summary>
     public MapWind.Stats Plants { get; } = new();
 
@@ -559,6 +565,10 @@ public sealed class MapModelPort
         // The lava of the Demon Ruins (FlowVertexOffset_em).
         if (!plain && MapLava.Template(matbins, templates["opaque"].GxList) is { } lava)
             templates[lava.Kind] = lava;
+        // Wax, thin cloth and ash that let light through (GX05).
+        if (!plain)
+            foreach (var through in MapTranslucency.Templates(matbins, templates["opaque"].GxList))
+                templates[through.Kind] = through;
         // What the wind bends (DS3's _grass materials).
         if (!plain)
             foreach (var plant in MapWind.Templates(matbins, templates["opaque"].GxList))
@@ -760,6 +770,9 @@ public sealed class MapModelPort
         return shines is not null && _templates.ContainsKey(kind + MapSurfaces.MetalSuffix) && Ds3Texture(material, "albedo") is not null
                && MapSurfaces.Reflectance(material) is { } r && shines(r.Path) ? kind + MapSurfaces.MetalSuffix : kind;
     }
+
+    /// <summary>The kind that lets light through (<see cref="MapTranslucency"/>) for a plain one, when Elden Ring's materials have it.</summary>
+    private string? TranslucentKind(string kind) => MapTranslucency.For(kind) is { } own && _templates.ContainsKey(own) ? own : null;
 
     /// <summary>The template a DS3 kind is drawn with: its own, else opaque; a blended one with no template is left out.</summary>
     private MaterialTemplate? TemplateFor(string kind) =>
@@ -1452,6 +1465,13 @@ public sealed class MapModelPort
                 else if (spec.Layers.Any(l => l.Reflectance is not null && shines(l.Reflectance)))
                     Interlocked.Increment(ref Glows.Dull);
 
+        // What lets light through, while DS3's vertex colours and GX lists are still there. DS3's distant copies of a map (9xxxxx)
+        // stand where no lamp reaches, and most hold no more than their exporter's white.
+        string KindOf(FLVER2.Material m) => KindFor(m, shines, glows.GetValueOrDefault(m));
+        var through = VanillaMaterials || TemplateTextures || TintMaterials || model?.StartsWith('9') == true ? [] : MapTranslucency.Apply(flver,
+            (mesh, m) => !mesh.UseBoneWeights && !keepAlpha.Contains(mesh) && !layered.Materials.ContainsKey(m) && TranslucentKind(KindOf(m)) is not null, ds3GxLists, Translucent);
+        MaterialTemplate? TemplateOf(FLVER2.Material m) => through.ContainsKey(m) ? _templates[TranslucentKind(KindOf(m))!] : TemplateFor(KindOf(m));
+
         // Meshes whose DS3 material nothing here can draw are left out (see Ds3Kind).
         var meshTemplates = new Dictionary<FLVER2.Mesh, MaterialTemplate>();
         var dropped = new List<string>();
@@ -1460,7 +1480,7 @@ public sealed class MapModelPort
             var m = mesh.MaterialIndex >= 0 && mesh.MaterialIndex < flver.Materials.Count ? flver.Materials[mesh.MaterialIndex] : null;
             if (m is not null && layered.Materials.TryGetValue(m, out var mixed))
                 meshTemplates[mesh] = _templates[mixed.Kind];
-            else if (m is not null && TemplateFor(KindFor(m, shines, glows.GetValueOrDefault(m))) is { } t)
+            else if (m is not null && TemplateOf(m) is { } t)
                 meshTemplates[mesh] = t;
             else
             {
@@ -1510,7 +1530,7 @@ public sealed class MapModelPort
                 ConvertLayered(flver, m, spec, ds3Id);
                 continue;
             }
-            var template = lightmapped.Materials.Contains(m) ? _templates["lightmap"] : TemplateFor(KindFor(m, shines, glows.GetValueOrDefault(m))) ?? _templates["opaque"];
+            var template = lightmapped.Materials.Contains(m) ? _templates["lightmap"] : TemplateOf(m) ?? _templates["opaque"];
             var kind = template.Kind;
             if (kind == MapWaters.Kind && !VanillaMaterials && !TemplateTextures && ConvertWater(flver, m, template, ds3GxLists, ds3Id, kinds.IndexOf(kind), read) is { } wet)
             {
@@ -1599,18 +1619,20 @@ public sealed class MapModelPort
                 foreach (var t in layers.Names)
                     Textures.Add(t);
 
+            float? light = MapTranslucency.Is(kind) ? through[m] : null;
             // The unlit kinds share one template MATBIN; a cut-out card is its own material even on a shared texture.
             var key = string.Join("|", template.Kind is "nolight-edge" ? template.Matbin + "#edge"
                 : template.Kind is "nolight-blend" or "nolight-add" or "nolight-opacity" ? template.Matbin + "#" + template.Kind : template.Matbin, albedo, normal, scale.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
                 scale.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture))
-                      + (look is { } l ? $"|{l.Key}*{unlitScale.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}" : "") + (layers is null ? "" : "|" + layers.Key) + (glow is null ? "" : $"|{glow.Key}|{metal}");
+                      + (look is { } l ? $"|{l.Key}*{unlitScale.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}" : "") + (layers is null ? "" : "|" + layers.Key) + (glow is null ? "" : $"|{glow.Key}|{metal}")
+                      + (light is { } lets ? "|through" + lets.ToString("R", System.Globalization.CultureInfo.InvariantCulture) : "");
             if (!_materials.TryGetValue(key, out var material))
             {
                 // Named from what it holds, not from the order binders converted in, so every build names it the same.
                 // A DS3 material with no normal map (sky domes, some foliage) gets a flat one, not the template's own.
                 material = new NewMaterial($"DKS_{ds3Id.Digits}_{StableHash(key)}", template, albedo ?? "", normal ?? FlatNormal,
                     kind == "lightmap" ? LightmapDark : null, kind == "lightmap" ? normal ?? FlatNormal : null, scale, TemplateTextures, Metal: metal)
-                    { Look = look, LookScale = unlitScale, Dome = layers, Glow = glow };
+                    { Look = look, LookScale = unlitScale, Dome = layers, Glow = glow, Through = light };
                 _materials[key] = material;
             }
 
@@ -1748,7 +1770,7 @@ public sealed class MapModelPort
             var template = templates[mesh];
             if (template.Kind == "water")
                 continue;
-            bool seeThrough = template.Kind is "nolight-blend" or "nolight-add" or "nolight-opacity" or "alpha" or "edge" or "edge-plain" or "nolight-edge" || MapWind.IsKind(template.Kind) || MapDs3Blends.CutOut(template.Kind);
+            bool seeThrough = template.Kind is "nolight-blend" or "nolight-add" or "nolight-opacity" or "alpha" or "edge" or "edge-plain" or "nolight-edge" or MapTranslucency.EdgeKind || MapWind.IsKind(template.Kind) || MapDs3Blends.CutOut(template.Kind);
             int step = 0;
             foreach (var cover in seeThrough ? [] : plan.Covers(mesh.Vertices.Select(v => v.Position).ToList(), lit: !MapUnlitLight.Applies(template.Kind)))
             {
@@ -2186,7 +2208,7 @@ public sealed class MapModelPort
                 if (material.Template.Kind == "lightmap")
                     // Both layers on the DS3 texture's tiling; the vanilla template's own tiling (its textures') dropped.
                     sampler.Unk14 = material.Scale != default && material.Scale != Vector2.One ? material.Scale : Vector2.Zero;
-                else if (role is ("albedo" or "normal" or "metallic", 0) && material.Scale != default && (material.Scale != Vector2.One || material.Metal is not null || material.Glow is not null))
+                else if (role is ("albedo" or "normal" or "metallic", 0) && material.Scale != default && (material.Scale != Vector2.One || material.Metal is not null || material.Glow is not null || material.Through is not null))
                     sampler.Unk14 = material.Scale;
             }
             if (material.Dome is { } dome && !material.TemplateTextures)
@@ -2196,11 +2218,13 @@ public sealed class MapModelPort
                 Notes.Add($"{material.Template.Matbin} has no colour to set: {material.Name} (unlit) is drawn in its texture's own, not DS3's {look}");
             if (material.Glow is { } glow)
                 MapGlow.Fill(matbin, glow);
-            if (material.Template.Kind == "lightmap" || material.Metal is not null || material.Glow is not null)
+            if (material.Through is { } through)
+                MapTranslucency.Fill(material.Template.Kind, matbin, through);
+            if (material.Template.Kind == "lightmap" || material.Metal is not null || material.Glow is not null || material.Through is not null)
                 foreach (var param in matbin.Params)
                 {
                     // Every texture on UV 0 at scale 1 and no tint: both layers of the lightmap kind (as the swap test
-                    // set them, mb2/tool on reports/grey-tunnels), and a metal or glowing template, which is taken by its name.
+                    // set them, mb2/tool on reports/grey-tunnels), and a metal, glowing or translucent template, which is taken by its name.
                     if (param.Name.StartsWith("group_", StringComparison.Ordinal) && param.Name.EndsWith("CommonUV-UVParam", StringComparison.Ordinal)
                         && param.Value is float[] { Length: 2 })
                         param.Value = new[] { 1f, 1f };

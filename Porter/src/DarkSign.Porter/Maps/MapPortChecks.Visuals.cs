@@ -33,6 +33,7 @@ public static partial class MapPortChecks
         yield return ("visuals: Irithyll's lit windows (Interior) take Elden Ring's shader of that name, with DS3's rooms, depth and light", LitWindows);
         yield return ("visuals: DS3's lava (FlowVertexOffset) glows and drifts on Elden Ring's cooling lava, and dies away at its shore", Lava);
         yield return ("visuals: DS3's embers (MultiBlend2_et1_em_Mask) glow through their moving masks on Elden Ring's two-layer lava", Embers);
+        yield return ("visuals: DS3's surfaces that let light through (GX05 and green vertex colour) do so on Elden Ring's shader for it, cut where they turn dense", LightThrough);
         yield return ("visuals: DS3's grass and leaves (_grass) take Elden Ring's plants, bent as far as DS3 bends them, their backs lit as DS3 lights them", Plants);
         yield return ("visuals: a FLVER holding only a shadow caster is left out of its binder, the drawable FLVER beside it kept", ShadowOnlyFlver);
         yield return ("visuals: DS3 terrain blends (2m/3m/4m) draw each triangle with the layer DS3 shows there", TerrainBlends);
@@ -1012,6 +1013,73 @@ public static partial class MapPortChecks
         Expect(used.Template.Kind != MapWindows.Kind && used.Albedo == "M37_00_Outside_CedPlaceHolder_a" && made.Meshes[0].Vertices.Max(v => v.UVs[0].X) is 2048 or 1, $"without the shader, the flat picture as before ({used.Template.Kind})");
     }
 
+    /// <summary>DS3's light through surfaces: which parts of a mesh, how much, and on which of Elden Ring's shaders.</summary>
+    private static void LightThrough()
+    {
+        // Eight floor triangles side by side, each with its own green.
+        byte[] Floor(string mtd, float? scale, params float[] greens)
+        {
+            var ds3 = SyntheticFlver(0x20014, $@"N:\FDP\data\Material\mtd\map\{mtd}.mtd", ("g_DiffuseTexture", @"N:\x\m40_00_tile_301_a.tif"), ("g_BumpmapTexture", @"N:\x\m40_00_tile_301_n.tif"));
+            if (scale is { } times)
+                ds3.GXLists[0].Add(new FLVER2.GXItem("GX05", 100, [.. BitConverter.GetBytes(times), .. new byte[12]]));
+            ds3.BufferLayouts[0].Add(new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.VertexColor));
+            var mesh = ds3.Meshes[0];
+            var corners = mesh.Vertices.ToList();
+            mesh.Vertices.Clear();
+            foreach (var (green, at) in greens.Select((g, at) => (g, at)))
+                foreach (var corner in corners)
+                {
+                    var v = new FLVER.Vertex(corner);
+                    v.Positions[0] += new Vector3(20 * at, 0, 0);
+                    v.Colors.Add(new FLVER.VertexColor(1f, 1f, green, 1f));
+                    mesh.Vertices.Add(v);
+                }
+            mesh.FaceSets[0].Indices = [.. Enumerable.Range(0, mesh.Vertices.Count)];
+            mesh.FaceSets[0].TriangleStrip = false;
+            return ds3.Write();
+        }
+        List<(string Kind, float? Through, int Triangles, float From)> Of(MapModelPort port, FLVER2 made) => made.Meshes
+            .Select(m => (port.Materials.Single(x => x.Name == made.Materials[m.MaterialIndex].Name), m))
+            .Select(x => (x.Item1.Template.Kind, x.Item1.Through, x.m.FaceSets[0].Indices.Count / 3, x.m.Vertices.Min(v => v.Position.X))).OrderBy(x => x.Item4).ToList();
+        MATBIN Bin(MapModelPort port, string kind) => port.Materials.Where(x => x.Template.Kind == kind).Select(m => port.MatbinFiles(1).Single(f => f.Name.Contains(m.Name + ".", StringComparison.Ordinal))).Select(f => MATBIN.Read(f.Bytes)).Single();
+        object Param(MATBIN bin, string name) => bin.Params.Single(p => p.Name.EndsWith("_snp_0_" + name, StringComparison.Ordinal)).Value;
+
+        // The bonfire's floor: ash on three tiles, thin ash on one, bare stone on the rest.
+        var floor = Floor("M[ARSN]_l", 1, 0, 0, 0, 0, 0.32f, 1, 1, 0.98f);
+        var (port, hostBnd) = VisualPort(layered: true);
+        var made = ConvertOne(port, hostBnd, FLVER2.Read(floor));
+        var parts = Of(port, made);
+        Expect(parts is [("opaque", null, 4, 0), (MapTranslucency.Kind, 0.3f, 1, 80), (MapTranslucency.Kind, 1, 3, 100)], $"cut into what is dense and what lets light through ({string.Join(", ", parts)})");
+        Expect(MapValidate.CheckFlverDraw(made, port.TemplateLayouts()).ToList() is { Count: 0 }, "the validator accepts it");
+        Expect(port.Translucent is { Dense: 0 } stats && stats.Meshes.Values.Sum() == 2 && stats.Summary.Contains("1 at 0.3, 1 at 1"), $"counted ({port.Translucent.Summary})");
+
+        // Leaves of paper (_tr_e): cut out, their scale in GX05.
+        (port, hostBnd) = VisualPort(layered: true);
+        parts = Of(port, ConvertOne(port, hostBnd, FLVER2.Read(Floor("M[ARSN]_tr_e", 1.5f, 1, 1))));
+        Expect(parts is [(MapTranslucency.EdgeKind, 1.5f, 2, 0)], $"the scale of the material counts ({string.Join(", ", parts)})");
+        var paper = Bin(port, MapTranslucency.EdgeKind);
+        Expect(Param(paper, "float_3") is float through && MathF.Abs(through - 1.5f * MapTranslucency.PerDs3) < 1e-6f && Param(paper, "float_1") is 0f, $"Elden Ring's number for it, and no weave over it ({Param(paper, "float_3")}, {Param(paper, "float_1")})");
+        Expect(paper.Params.Single(p => p.Name == "g_AlphaRef").Value is int[] and [128, 0], "cut where the plain cut-out materials are");
+        Expect(paper.Samplers.Single(x => x.Type.EndsWith("_AlbedoMap_0", StringComparison.Ordinal)) is { Path: "m40_00_tile_301_a" } && paper.Samplers.Single(x => x.Type.EndsWith("_NormalMap_0", StringComparison.Ordinal)) is { Path: "m40_00_tile_301_n" }
+            && paper.Samplers.Single(x => x.Type.EndsWith("_NormalMap", StringComparison.Ordinal)) is { Path: "" }, "DS3's picture and normal map");
+
+        // What DS3's shader doesn't read (no GX05), what bends with bones, and builds without the shader: as before.
+        (port, hostBnd) = VisualPort(layered: true);
+        Expect(Of(port, ConvertOne(port, hostBnd, FLVER2.Read(Floor("M[ARSN]", null, 1, 1)))) is [("opaque", null, 2, 0)] && port.Translucent.Meshes.IsEmpty, "a plain material's white vertices say nothing");
+        (port, hostBnd) = VisualPort();
+        Expect(Of(port, ConvertOne(port, hostBnd, FLVER2.Read(floor))) is [("opaque", null, 8, 0)] && port.Translucent.Dense == 1, $"without the shader, dense and whole ({port.Translucent.Summary})");
+
+        // A lamp straight above and one at 60 degrees, at the softness the port's lamps have in Elden Ring.
+        foreach (float t in MapTranslucency.Steps)
+            foreach (float facing in new[] { 1f, 0.5f })
+            {
+                const float Soft = 0.8f;
+                float er = MapTranslucency.PerDs3 * t * Soft * Soft;
+                float have = (Soft * facing + 1 - Soft + er) / (1 + 2 * er), want = (facing + t) / (1 + 2 * t), dense = Soft * facing + 1 - Soft;
+                Expect(MathF.Abs(have / want - 1) < (facing == 1 ? 0.05f : 0.21f) && MathF.Abs(have - want) <= MathF.Abs(dense - want) + 1e-6f, $"DS3's light at {t} and {facing}: {have} for {want}");
+            }
+    }
+
     /// <summary>
     /// DS3's lava (m38_00 001580) on M[AMSN][magma]: its glow map as a mask that drifts at DS3's speed, the hue and strength in
     /// the numbers, the shore in the vertices. Without Elden Ring's material it is a plain surface, as before.
@@ -1846,6 +1914,16 @@ public static partial class MapPortChecks
             foreach (var (name, u, v) in new[] { ("float2_0", 0.045f, 0.045f), ("float2_1", 0.02f, 0.012f), ("float2_2", 0.5f, 0.5f), ("float2_3", 0.01f, 0.012f), ("float2_4", 0.2f, 0.2f) })
                 magma.Params.Add(new MATBIN.Param { Name = "M_AMSN__magma__snp_0_" + name, Type = MATBIN.ParamType.Float2, Value = new[] { u, v } });
             matbins["m11_00_563"].Bytes = magma.Write();
+            // What lets light through (MapTranslucency), its numbers in the MATBIN.
+            foreach (var (name, shader, cut) in new[] { ("AEG813_010", "M[AMSN_V][Ov_N][Translucency]", 0), ("m10_00_655", "M[AMSN_V][Ov_N][Translucency]_Edge", 20) })
+            {
+                AddLayered(name, shader, "M_AMSN_V_Ov_N_Translucency_" + (cut > 0 ? "_Edge" : ""), 0, "0_NormalMap", "2_AlbedoMap_0", "1_NormalMap_0");
+                var wax = MATBIN.Read(matbins[name].Bytes);
+                wax.Params.Add(new MATBIN.Param { Name = "g_AlphaRef", Type = MATBIN.ParamType.Int2, Value = new[] { cut, 0 } });
+                foreach (var (number, value) in new[] { ("float_1", 1.7f), ("float_3", 1f) })
+                    wax.Params.Add(new MATBIN.Param { Name = "M_AMSN_V__Ov_N__Translucency__snp_0_" + number, Type = MATBIN.ParamType.Float, Value = value });
+                matbins[name].Bytes = wax.Write();
+            }
             // The embers (MapEmbers): the two-layer lava.
             AddLayered("m11_00_346", "M[AMSN_V][Mb2][Ov_N][magma]", "M_AMSN_V_Mb2_Ov_N_magma_", 0, "2_GSBlendMap_AlbedoMap_1", "3_GSBlendMap_AlbedoMap_2", "0_GSBlendMap_NormalMap_1", "1_GSBlendMap_NormalMap_2",
                 "5_GSBlendMap_NormalMap_0", "4_GSBlendMap_Mask1Map_4", "7_GSBlendMap_Mask3Map_4");

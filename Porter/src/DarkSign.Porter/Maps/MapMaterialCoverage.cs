@@ -49,9 +49,9 @@ public static class MapMaterialCoverage
         (new(@"^MultiBlend2_et1_em_Mask$"), "the hues of its embers (one for all)"),
         (new(@"^MultiBlend2_et1_em_Mask2$"), "the hues of its embers (one for all), and the change from one of their patterns to the other"),
         (new(@"^MultiBlend[234]_et1_(e|mt1|mp1)$"), "soft edges between its layers"),
-        // Its lit picture is the plain shader's; the light from behind goes into the G-buffer, which the see-through ones
-        // (_tr_al, 99 of 110 placed pieces: windows) never write.
-        (new(@"^GXFlver_ColDifSpcBumpTr$"), "a little light shining through (solid ones only)"),
+        // The plain shader, and the light it lets through (MapTranslucency), which the see-through ones (_tr_al, 99 of 110
+        // placed pieces: windows) never write.
+        (new(@"^GXFlver_ColDifSpcBumpTr$"), null),
         (new(@"^(GXFlver_SSS|SSSLightmap)$"), "light spreading under the surface"),
         (new(@"^Interior$"), null),
         (new(@"^Veill$"), "the paler colour of a thin cloth seen from the side"),
