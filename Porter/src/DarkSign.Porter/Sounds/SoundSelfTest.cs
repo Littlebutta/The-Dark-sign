@@ -60,6 +60,7 @@ public static class SoundSelfTest
         foreach (var o in bank.Objects.Where(o => o.Type is 2 or 5 or 7)) Check(WwiseNode.Read(o) is not null, $"reads {o.Id}");
         var chain = bank.Chain(E)!.Value;
         Check(chain.Sound.Id == S, "chain sound");
+        Voices();
         var wem = WwiseBank.PcmWem(new short[100], 1, 44100);
         bank.AddSound(chain, 9001, 9002, 9003, 9004, 9005, wem, false);
         var out1 = bank.Write();
@@ -480,6 +481,57 @@ public static class SoundSelfTest
             if (Encoding.ASCII.GetString(bnk, at, 4) == tag)
                 return bnk[(at + 8)..(at + 8 + BitConverter.ToInt32(bnk, at + 4))];
         return [];
+    }
+
+    // Two voice events laid out as the players' are taken to be: each plays a switch container that picks a random container
+    // by the voice, a value with nothing to play included. DS3's man and woman get a branch in both: a cry in the hit's,
+    // silence in the strike's.
+    private static void Voices()
+    {
+        uint mixerId = 100, kept = FxSoundExplore.Fnv1("_50_NPC_Male_Young"), empty = FxSoundExplore.Fnv1("NPC_vc300"), group = FxSoundExplore.Fnv1(PeopleVoices.Group);
+        byte[] Pick(uint id, uint child) => Cat(U32(id), Base(mixerId, []), [0], U32(group), U32(kept), [0], U32(1), U32(child),
+            U32(2), U32(kept), U32(1), U32(child), U32(empty), U32(0), U32(1), U32(child), [0, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+        byte[] Random(uint id, uint parent, uint child) => Cat(U32(id), Base(parent, [(0, -14f)]), U16(1), U16(0), U16(0), new byte[12], U16(1), [0, 1, 0, 0], U32(1), U32(child),
+            U16(1), U32(child), U32(50000));
+        byte[] Sound(uint id, uint parent) => Cat(U32(id), U32(0x00040001), [0], U32(600), U32(4), [0], Base(parent, []));
+        byte[] Play(uint id, uint target) => Cat(U32(id), U16(0x0403), U32(target), [0], new byte[3], U32(1));
+        byte[] Event(string name, uint action) => Cat(U32(FxSoundExplore.Fnv1(name)), [1], U32(action));
+        var objects = new (byte Type, byte[] Data)[]
+        {
+            (2, Sound(301, 201)), (5, Random(201, 101, 301)), (6, Pick(101, 201)), (2, Sound(302, 202)), (5, Random(202, 102, 302)), (6, Pick(102, 202)),
+            (7, Cat(U32(mixerId), Base(0, []), U32(2), U32(101), U32(102))),
+            (3, Play(401, 101)), (4, Event("Play_c100008000", 401)), (3, Play(402, 102)), (4, Event("Play_c100008600", 402)),
+        };
+        var file = Cat(Sec("BKHD", Cat(U32(135), U32(1), new byte[8])), Sec("DIDX", Cat(U32(600), U32(0), U32(4))), Sec("DATA", [1, 2, 3, 4]),
+            Sec("HIRC", Cat(U32((uint)objects.Length), objects.SelectMany(o => Cat([o.Type], U32((uint)o.Data.Length), o.Data)).ToArray())));
+        var bank = WwiseBank.Read(file);
+        var asked = new List<int>();
+        var wem = WwiseBank.PcmWem([1, 2, 3], 1, 44100);
+        var result = PeopleVoices.AddTo(bank, (number, copy) =>
+        {
+            asked.Add(number);
+            uint at = 7000 + 10 * (uint)copy;
+            return new WwiseBank.Layer(0, at, [(at + 1, 7901, wem), (at + 2, 7902, wem)]);
+        });
+        Check(result == (2, 2, 2, 0) && asked.SequenceEqual([44441, 44442]), $"voices: a man's and a woman's cry for the hit, silence for the strike ({result}; asked {string.Join(" ", asked)})");
+        var written = bank.Write();
+        var after = WwiseBank.Read(written);
+        Check(after.Write().SequenceEqual(written), "voices: the new bank round trips");
+        uint man = FxSoundExplore.Fnv1("DS3_Man"), woman = FxSoundExplore.Fnv1("DS3_Woman");
+        string Branches(uint id) => WwiseBank.BranchesOf(after.Get(id)!) is { } b
+            ? $"{b.Default == kept} " + string.Join(" ", b.Branches.Select(x => $"{(x.Value == man ? "man" : x.Value == woman ? "woman" : x.Value == kept ? "kept" : "empty")}:{string.Join("+", x.Nodes)}")) : "unread";
+        Check(Branches(101) == "True kept:201 empty: man:7000 woman:7010", "voices: the hit's branches: " + Branches(101));
+        Check(Branches(102) == "True kept:202 empty: man: woman:", "voices: the strike's branches: " + Branches(102));
+        var container = after.Get(101)!;
+        var settings = WwiseBank.BranchesOf(container)!.SettingsAt;
+        Check(WwiseNode.Read(container)!.Children.SequenceEqual([201u, 7000u, 7010u]) && BitConverter.ToInt32(container.Data, settings) == 3 && container.Data.Length == settings + 4 + 3 * 14
+            && BitConverter.ToUInt32(container.Data, settings + 4 + 14) == 7000, "voices: the container lists its new children and their settings");
+        Check(WwiseNode.Read(after.Get(7010)!) is { } random && random.Parent(after.Get(7010)!.Data) == 101 && random.Children.SequenceEqual([7011u, 7012u])
+            && after.Media(7901) is not null && after.Objects.ToList().FindIndex(o => o.Id == 7010) < after.Objects.ToList().FindIndex(o => o.Id == 101), "voices: a cry's two takes hang under it, listed before it");
+        Check(!bank.AddBranch(bank.Get(101)!, man, null), "voices: a value a container has already is not added twice");
+        // Deaths, the long fall and the hits by weight; strikes and illnesses have none.
+        Check(string.Join(" ", new[] { 8000, 8001, 8002, 8003, 8004, 8006, 8007, 8100, 8103, 8104, 8300, 8500, 8600 }.Select(n => PeopleVoices.Cry(100_000_000 + n)))
+            == "44441 44443 44445 44445 44447 44445 44441 44447 44449 44447 0 0 0", "voices: which cry stands for which of Elden Ring's");
     }
 
     private static void Check(bool ok, string what)

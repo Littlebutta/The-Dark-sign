@@ -767,7 +767,9 @@ public static class MapPorter
             if (materials.Count > 0)
                 DarkSign.Porter.Enemies.ChrMaterial.Write(ctx, er, materials);
             var (goods, spell, ring) = PeopleSupplies(ctx, regulation, lines);
-            lines.Add(armour.WriteParams(regulation, PeopleWeapons(ctx, regulation, lines), goods, spell, ring));
+            var (man, woman, voices) = PeopleVoices.Apply(ctx, er, ds3, regulation);
+            lines.Add(voices);
+            lines.Add(armour.WriteParams(regulation, PeopleWeapons(ctx, regulation, lines), goods, spell, ring, (man, woman)));
             regulation.Save(ctx.ModPath("regulation.bin"));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

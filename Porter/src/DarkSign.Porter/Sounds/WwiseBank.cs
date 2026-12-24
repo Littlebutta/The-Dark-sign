@@ -291,15 +291,26 @@ public sealed class WwiseBank
     // One layer's Sounds and container go into the hierarchy; returns its Play action (the caller adds it with the event).
     private HircObject AddLayer((HircObject Event, HircObject Action, HircObject Sound) template, Layer layer, bool streamed)
     {
+        uint target = AddNodes(template.Sound, layer, streamed)!.Value;
+        var action = (byte[])template.Action.Data.Clone();
+        BitConverter.GetBytes(layer.ActionId).CopyTo(action, 0);
+        BitConverter.GetBytes(target).CopyTo(action, 6);
+        return new HircObject(ActionType, layer.ActionId, action);
+    }
+
+    // One layer's Sounds and container, cloned from a Sound; returns the node to play. The container hangs under the
+    // nearest actor-mixer above the template, or under the node given: null when that can't be done (nothing is added).
+    private uint? AddNodes(HircObject templateSound, Layer layer, bool streamed, HircObject? under = null)
+    {
         var (soundId, mediaId, wem) = layer.Sounds[0];
-        uint actionId = layer.ActionId, containerId = layer.ContainerId;
+        uint containerId = layer.ContainerId;
         // DS3 sounds come in variants (c000001043, c000001043b, c...c, ...d), played at random by FMOD: they become
         // extra Sounds in the new random container (only with a container of their own; the older layout keeps one).
         var variants = layer.Sounds.Skip(1).ToList();
         // Sound: ID, then AkBankSourceData: plugin (PCM), stream type (0 in the bank, 2 streamed), media ID and size.
         // A source-plugin template (e.g. Wwise Silence, plugin type 2) carries a u32 parameter size and its parameters
         // after that; a codec Sound has neither, and leaving them in makes Wwise reject the whole bank.
-        var sound = template.Sound.Data;
+        var sound = templateSound.Data;
         if ((BitConverter.ToUInt32(sound, 4) & 0xF) == 2)
             sound = [.. sound.AsSpan(0, 18), .. sound.AsSpan(22 + BitConverter.ToInt32(sound, 18))];
         else
@@ -316,12 +327,14 @@ public sealed class WwiseBank
         uint target = soundId;
         HircObject? insertBefore = null, newContainer = null;
         var allIds = new[] { soundId }.Concat(variants.Select(v => v.SoundId)).ToList();
-        if (ContainerFor(template.Sound, sound, allIds, containerId) is { } own)
+        if (ContainerFor(templateSound, sound, allIds, containerId, under) is { } own)
         {
             (newContainer, insertBefore, sound) = own;
             target = containerId;
             OwnContainerCount++;
         }
+        else if (under is not null)
+            return null;
         if (layer.Tuning is { } tuning)
         {
             // Level and pitch go on the layer's container, which every variant plays through; without one, on the
@@ -340,7 +353,7 @@ public sealed class WwiseBank
                 else lost = true;
             }
             // How far it is heard, on the node the level is on. A template that plays in 2D (music) stays so.
-            if (tuning.Fade is { Points.Count: > 0 } fade && AttenuationOf(template.Sound) is var (fading, bits3d))
+            if (tuning.Fade is { Points.Count: > 0 } fade && AttenuationOf(templateSound) is var (fading, bits3d))
             {
                 uint attenuation = FadeObject(fade, fading);
                 var (type, data) = newContainer is not null ? (RanSeqCntrType, newContainer.Data) : (SoundType, sound);
@@ -350,10 +363,6 @@ public sealed class WwiseBank
             }
             if (lost) TuningsLost++;
         }
-
-        var action = (byte[])template.Action.Data.Clone();
-        BitConverter.GetBytes(actionId).CopyTo(action, 0);
-        BitConverter.GetBytes(target).CopyTo(action, 6);
 
         var newSound = new HircObject(SoundType, soundId, sound);
         if (newContainer is not null)
@@ -383,7 +392,7 @@ public sealed class WwiseBank
         else
         {
             // A Sound added to its parent's list goes right before the parent; the rest go at the end.
-            var parent = AddChild(template.Sound, soundId);
+            var parent = AddChild(templateSound, soundId);
             if (parent is not null)
                 _objects.Insert(_objects.IndexOf(parent), newSound);
             else
@@ -393,8 +402,101 @@ public sealed class WwiseBank
         _byId[soundId] = newSound;
         if (!streamed && _media.TryAdd(mediaId, wem))
             _added.Add((mediaId, wem));
-        return new HircObject(ActionType, actionId, action);
+        return target;
     }
+
+    /// <summary>
+    /// What a switch container chooses by (<paramref name="Group"/>, a switch group's hash) and what it plays for each value
+    /// (a value's hash; no nodes: nothing). A value it doesn't list plays the default's. The offsets are those of the
+    /// branches' count and of the per-node settings' count after them.
+    /// </summary>
+    public sealed record SwitchBranches(uint Group, uint Default, IReadOnlyList<(uint Value, IReadOnlyList<uint> Nodes)> Branches, int BranchesAt, int SettingsAt);
+
+    /// <summary>A switch container's branches, null for another object or one that doesn't read.</summary>
+    public static SwitchBranches? BranchesOf(HircObject o)
+    {
+        if (o.Type != SwitchCntrType || WwiseNode.Read(o) is not { ChildrenAt: >= 0 } node)
+            return null;
+        var d = o.Data;
+        int at = node.ChildrenAt + 4 + 4 * node.Children.Count, p = at + 4;
+        var branches = new List<(uint, IReadOnlyList<uint>)>();
+        for (int i = 0, count = BitConverter.ToInt32(d, at); i < count; i++)
+        {
+            int nodes = BitConverter.ToInt32(d, p + 4);
+            branches.Add((BitConverter.ToUInt32(d, p), [.. Enumerable.Range(0, nodes).Select(n => BitConverter.ToUInt32(d, p + 8 + 4 * n))]));
+            p += 8 + 4 * nodes;
+        }
+        // Before the children: the group's type (0: a switch), the group, the default value, one flag.
+        return new SwitchBranches(BitConverter.ToUInt32(d, node.ChildrenAt - 9), BitConverter.ToUInt32(d, node.ChildrenAt - 5), branches, at, p);
+    }
+
+    /// <summary>
+    /// Gives a switch container a branch for a value it doesn't have: a random container of new Sounds, cloned from one it
+    /// already plays, or with no layer nothing at all (25,451 of the 40,455 branches in cs_main are empty like that).
+    /// False when the container has the value already or has no Sound to clone.
+    /// </summary>
+    public bool AddBranch(HircObject container, uint value, Layer? layer)
+    {
+        if (BranchesOf(container) is not { } before || before.Branches.Any(b => b.Value == value))
+            return false;
+        uint? node = null;
+        if (layer is not null)
+        {
+            var template = Below(container).FirstOrDefault(o => o.Type == SoundType && WwiseNode.Read(o) is { } n && Get(n.Parent(o.Data)) is { Type: RanSeqCntrType });
+            if (template is null || (node = AddNodes(template, layer, streamed: false, container)) is null)
+                return false;
+        }
+        var d = container.Data;
+        var after = BranchesOf(container)!; // the container's list of children has grown
+        int settings = BitConverter.ToInt32(d, after.SettingsAt);
+        using var data = new MemoryStream();
+        data.Write(d, 0, after.BranchesAt);
+        data.Write(BitConverter.GetBytes(after.Branches.Count + 1));
+        data.Write(d, after.BranchesAt + 4, after.SettingsAt - after.BranchesAt - 4);
+        data.Write(BitConverter.GetBytes(value));
+        data.Write(BitConverter.GetBytes(node is null ? 0 : 1));
+        if (node is { } played)
+            data.Write(BitConverter.GetBytes(played));
+        data.Write(BitConverter.GetBytes(settings + (node is null ? 0 : 1)));
+        data.Write(d, after.SettingsAt + 4, d.Length - after.SettingsAt - 4);
+        if (node is { } set)
+        {
+            // Its settings as all 1,601 in cs_main are: two flags, no fade out or in.
+            data.Write(BitConverter.GetBytes(set));
+            data.Write([0x00, 0x01, 0, 0, 0, 0, 0, 0, 0, 0]);
+        }
+        container.Data = data.ToArray();
+        BranchesAdded++;
+        return true;
+    }
+
+    /// <summary>How many branches were added to switch containers.</summary>
+    public int BranchesAdded { get; private set; }
+
+    /// <summary>What a node plays, itself included: its children, theirs and so on, those of its default branch first.</summary>
+    public IEnumerable<HircObject> Below(HircObject node)
+    {
+        var seen = new HashSet<uint>();
+        var next = new Stack<uint>([node.Id]);
+        while (next.TryPop(out uint id))
+        {
+            if (!seen.Add(id) || Get(id) is not { } o)
+                continue;
+            yield return o;
+            if (WwiseNode.Read(o) is not { } read)
+                continue;
+            var first = BranchesOf(o) is { } b ? b.Branches.Where(x => x.Value == b.Default).SelectMany(x => x.Nodes).ToHashSet() : [];
+            foreach (uint child in read.Children.OrderBy(first.Contains))
+                next.Push(child);
+        }
+    }
+
+    /// <summary>The nodes an event's Play actions play.</summary>
+    public IEnumerable<HircObject> Targets(uint eventId) =>
+        Get(eventId) is { Type: EventType } ev
+            ? EventActions(ev).Select(Get).Where(a => a is { Type: ActionType } && BitConverter.ToUInt16(a.Data, 4) == 0x0403)
+                .Select(a => Get(BitConverter.ToUInt32(a!.Data, 6))).OfType<HircObject>()
+            : [];
 
     /// <summary>The Sound each of an event's Play actions plays (see <see cref="Chain"/>), one per action.</summary>
     public IReadOnlyList<(HircObject Action, HircObject Sound)> Plays(uint eventId)
@@ -426,8 +528,10 @@ public sealed class WwiseBank
     // A random container of its own for a new Sound: a copy of the template Sound's container (its volume and
     // playback settings, without pitch and filters) holding just the new Sound, under the nearest actor-mixer above
     // it, which lists it. Returns the container, the actor-mixer (the container goes right before it) and the Sound
-    // data with its parent set to the container; null when the template isn't laid out that way.
-    private (HircObject Container, HircObject Mixer, byte[] Sound)? ContainerFor(HircObject templateSound, byte[] sound, IReadOnlyList<uint> soundIds, uint containerId)
+    // data with its parent set to the container; null when the template isn't laid out that way. With under, the
+    // container goes there instead of the actor-mixer.
+    private (HircObject Container, HircObject Mixer, byte[] Sound)? ContainerFor(HircObject templateSound, byte[] sound, IReadOnlyList<uint> soundIds, uint containerId,
+        HircObject? under = null)
     {
         uint soundId = soundIds[0];
         if (WwiseNode.Read(new HircObject(SoundType, soundId, sound)) is not { } soundNode
@@ -435,8 +539,8 @@ public sealed class WwiseBank
             || WwiseNode.Read(container) is not { PlaylistAt: >= 0 } containerNode)
             return null;
         // Up to the nearest actor-mixer (a container can sit under a switch or layer container first).
-        HircObject? mixer = null;
-        WwiseNode? mixerNode = null;
+        HircObject? mixer = under;
+        WwiseNode? mixerNode = under is null ? null : WwiseNode.Read(under) is { ChildrenAt: >= 0 } given ? given : null;
         var node = containerNode;
         var obj = container;
         for (int depth = 0; depth < 8 && mixer is null; depth++)
