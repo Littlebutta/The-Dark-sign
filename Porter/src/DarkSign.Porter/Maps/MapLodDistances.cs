@@ -16,7 +16,8 @@ namespace DarkSign.Porter.Maps;
 /// <para>
 /// Cost, in vertices drawn in every direction from the floors DS3 lets the player stand on (offline, 2026-12-24): up to 1.52
 /// times as many in the Cathedral, 1.26 in Irithyll, 1.21 in the Undead Settlement, at most 1.2 elsewhere. With DS3's own
-/// display lists, which hide what a wall hides, every map draws less than it did before both.
+/// display lists, which hide what a wall hides, every map measured draws less than it did before both. Filianore's Rest wasn't
+/// (at most twice as many, from the lowest count of all maps).
 /// </para>
 /// <para>
 /// Each different pair of distances is a block of PartsDrawParam rows (<see cref="MapDrawParams.AddLodTwins"/>), numbered from
