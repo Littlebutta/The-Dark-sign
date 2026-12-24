@@ -31,6 +31,15 @@ namespace DarkSign.Porter.Maps;
 /// aren't baked then; only the Opacity cards (UV fade and masks) still are, onto that material.
 /// </para>
 /// <para>
+/// <b>The cloud cards.</b> 83 of them on 10 maps: Archdragon Peak's sea of clouds (31), the Ringed City's cloud banks
+/// (12), the Dreg Heap's (8), the mist in Irithyll's valley, the clouds below the High Wall. They were left out from PR
+/// 317 to 2026-12-24, as the Painted World's "cloud tower" was taken for one; that was Elden Ring's own fog volume (PR
+/// 392). They are drawn as DS3's shader does (Fujir_Nolight_OpacityBlend, read 2026-12-24): albedo * colour * power, seen
+/// through mask 1 * mask 2 * the vertex's fade. Each of the three textures has texture coordinates of its own
+/// (<see cref="UvShift"/>), and up to PR 317 the bake read all three at the first's. The colour and power
+/// (<see cref="MapUnlitLight"/>), 0.3 to 4 times, were missing too. Their scrolling isn't ported: they stand still.
+/// </para>
+/// <para>
 /// <b>What it does:</b> each such mesh gets a texture of its own that covers the mesh's UV range once. Its RGB is the
 /// DS3 albedo at DS3's tiling, and its alpha is albedo alpha × the mesh's fade, rasterised in UV space. The Opacity
 /// cards also multiply in both opacity masks, at rest (DS3 scrolls them). The mesh's UVs are moved to 0..1 over that
@@ -55,9 +64,22 @@ public static class MapSkyFades
     /// <summary>The DS3 kinds whose fade is baked.</summary>
     public static bool Bakes(string kind) => kind is "nolight-blend" or "nolight-add" or "nolight-opacity";
 
+    /// <summary>
+    /// How far a mask's texture coordinates are from the albedo's: the same everywhere on most cards (0, or 614 of 2048), a
+    /// raster over the mesh (<see cref="FadeSize"/> square, x and y in turn) where they differ in shape.
+    /// </summary>
+    public sealed record UvShift(Vector2 Same, float[]? Raster = null)
+    {
+        public Vector2 At(Vector2 t) => Raster is null ? Same : new Vector2(SampleRaster(Raster, 2, 0, t), SampleRaster(Raster, 2, 1, t));
+    }
+
     /// <summary>How one baked texture is made, from DS3 textures read when the area's textures are written.</summary>
     public sealed record Recipe(string Kind, string Albedo, Vector2 AlbedoScale, string? Mask1, Vector2 Mask1Scale,
-        string? Mask2, Vector2 Mask2Scale, Vector2 UvMin, Vector2 UvSpan, byte[] Fade);
+        string? Mask2, Vector2 Mask2Scale, Vector2 UvMin, Vector2 UvSpan, byte[] Fade)
+    {
+        public UvShift Mask1Uv { get; init; } = new(Vector2.Zero);
+        public UvShift Mask2Uv { get; init; } = new(Vector2.Zero);
+    }
 
     /// <summary>Every baked texture any map port asked for, by name (the names hash their recipe, so maps share them).</summary>
     public static readonly ConcurrentDictionary<string, Recipe> Recipes = new(StringComparer.OrdinalIgnoreCase);
@@ -88,8 +110,8 @@ public static class MapSkyFades
         public string Summary =>
             $"sky fades: {Meshes} see-through sky meshes ({string.Join(", ", Kinds.Select(k => $"{k.Key} {k.Value}"))}); "
             + (VertexFaded > 0 ? $"{VertexFaded} drawn by Elden Ring's legacy sky material ({MapModelPort.LegacyBlendMatbin}) with DS3's own vertex fade, " : "")
-            + $"{Baked} drawn with DS3's fade baked into a texture of their own, {Empty} wholly faded out in DS3 and left out"
-            + (Cards > 0 ? $", {Cards} soft cloud cards (M[A]_al_m_NoLight_Opacity) left out" : "")
+            + $"{Baked} drawn with DS3's fade baked into a texture of their own"
+            + (Cards > 0 ? $" ({Cards} of them soft cloud cards, M[A]_al_m_NoLight_Opacity)" : "") + $", {Empty} wholly faded out in DS3 and left out"
             + (TooWide > 0 ? $", {TooWide} with UVs over {MaxSpan:0} tiles (al_NoLight keeps the half-visible cut, others left out)" : "")
             + (Textures.Count > 0 ? " (" + string.Join(", ", Textures.Distinct().OrderBy(t => t, StringComparer.Ordinal).Take(16)) + ")" : "");
     }
@@ -140,18 +162,6 @@ public static class MapSkyFades
                 continue;
             stats.Meshes++;
             stats.Kinds[kind] = stats.Kinds.GetValueOrDefault(kind) + 1;
-            // DS3's soft cloud cards (M[A]_al_m_NoLight_Opacity: Painted World m091020-22 are 500-1300 m wide and up to
-            // 416 m tall; kumo_50 cards on High Wall, Lothric Castle, Cathedral, Irithyll, Dungeon) are drawn by DS3's
-            // Fujir_Nolight_OpacityBlend shader, which Elden Ring doesn't have. Baked (#284) and drawn by the legacy
-            // sky material they showed as solid cloud walls with hard outlines (Devin, 1.0.69x Painted World, "cloud
-            // tower"). Left out on every map, as before #284.
-            if (kind == "nolight-opacity")
-            {
-                flver.Meshes.Remove(mesh);
-                stats.Cards++;
-                stats.Textures.Add(MapModelPort.Ds3Texture(material, "albedo") is { } cardTex ? Path.GetFileNameWithoutExtension(ItemText.Leaf(cardTex.Path)) : "?");
-                continue;
-            }
             var albedoTexture = MapModelPort.Ds3Texture(material, "albedo");
             int fadeUv = FadeUvIndex(flver, mesh);
             var fades = mesh.Vertices.Select(v => Fade(v, kind, fadeUv)).ToArray();
@@ -177,10 +187,15 @@ public static class MapSkyFades
             }
 
             // DS3's float UVs are in short units on some meshes (the Opacity cards' 1..2047), as Conform reads them.
-            var uvs = mesh.Vertices.Select(v => v.UVs.Count > 0 ? new Vector2(v.UVs[0].X, v.UVs[0].Y) : Vector2.Zero).ToArray();
-            if (uvs.Max(u => MathF.Max(MathF.Abs(u.X), MathF.Abs(u.Y))) > 15.99f)
-                for (int i = 0; i < uvs.Length; i++)
-                    uvs[i] /= 2048f;
+            Vector2[] Uvs(int k)
+            {
+                var list = mesh.Vertices.Select(v => v.UVs.Count > k ? new Vector2(v.UVs[k].X, v.UVs[k].Y) : Vector2.Zero).ToArray();
+                if (list.Max(u => MathF.Max(MathF.Abs(u.X), MathF.Abs(u.Y))) > MapModelPort.ShortUvLimit)
+                    for (int i = 0; i < list.Length; i++)
+                        list[i] /= 2048f;
+                return list;
+            }
+            var uvs = Uvs(0);
             var min = new Vector2(uvs.Min(u => u.X), uvs.Min(u => u.Y));
             var max = new Vector2(uvs.Max(u => u.X), uvs.Max(u => u.Y));
             var span = Vector2.Max(max - min, new Vector2(1e-3f));
@@ -201,9 +216,14 @@ public static class MapSkyFades
             var mask2 = kind == "nolight-opacity" ? material.Textures.FirstOrDefault(t => t.ParamName.Contains("OpacityTexture2", StringComparison.OrdinalIgnoreCase) && t.Path.Length > 0) : null;
             var recipe = new Recipe(kind, Name(albedoTexture), Scale(albedoTexture), mask1 is null ? null : Name(mask1), Scale(mask1),
                 mask2 is null ? null : Name(mask2), Scale(mask2), min, span, fade);
+            // The masks' own texture coordinates: the vertex's second and third, when the fade comes after them.
+            if (kind == "nolight-opacity" && fadeUv >= 3)
+                recipe = recipe with { Mask1Uv = Shift(mesh, uvs, Uvs(1), min, span), Mask2Uv = Shift(mesh, uvs, Uvs(2), min, span) };
             var name = NameFor(recipe);
             Recipes.TryAdd(name, recipe);
             stats.Baked++;
+            if (kind == "nolight-opacity")
+                stats.Cards++;
             stats.Textures.Add(recipe.Albedo);
 
             // The mesh's UVs over its own texture, once.
@@ -247,6 +267,14 @@ public static class MapSkyFades
                          r.UvMin.X, r.UvMin.Y, r.UvSpan.X, r.UvSpan.Y })
                 w.Write(f);
             w.Write(r.Fade);
+            foreach (var shift in new[] { r.Mask1Uv, r.Mask2Uv })
+                if (shift.Raster is not null || shift.Same != Vector2.Zero)
+                {
+                    w.Write(shift.Same.X);
+                    w.Write(shift.Same.Y);
+                    foreach (var f in shift.Raster ?? [])
+                        w.Write(f);
+                }
         }
         var hash = System.Security.Cryptography.SHA256.HashData(ms.ToArray());
         return r.Albedo + Suffix + Convert.ToHexString(hash, 0, 4).ToLowerInvariant();
@@ -257,7 +285,31 @@ public static class MapSkyFades
     /// (the highest where triangles overlap), then the gaps between triangles filled from their neighbours, so the
     /// texture's filtering at a triangle's edge doesn't pull in zero.
     /// </summary>
-    public static byte[] Rasterise(FLVER2.Mesh mesh, Vector2[] uvs, float[] fades, Vector2 min, Vector2 span)
+    public static byte[] Rasterise(FLVER2.Mesh mesh, Vector2[] uvs, float[] fades, Vector2 min, Vector2 span) =>
+        RasteriseValues(mesh, uvs, fades.Select(f => Math.Clamp(f, 0f, 1f)).ToArray(), min, span)
+            .Select(f => (byte)Math.Clamp(MathF.Round(f * 255f), 0, 255)).ToArray();
+
+    /// <summary>How far <paramref name="own"/> texture coordinates are from <paramref name="uvs"/> over a mesh.</summary>
+    public static UvShift Shift(FLVER2.Mesh mesh, Vector2[] uvs, Vector2[] own, Vector2 min, Vector2 span)
+    {
+        var x = own.Select((u, i) => u.X - uvs[i].X).ToArray();
+        var y = own.Select((u, i) => u.Y - uvs[i].Y).ToArray();
+        // A unit or two of 2048 is DS3's own rounding.
+        if (x.Max() - x.Min() < 0.002f && y.Max() - y.Min() < 0.002f)
+        {
+            var same = new Vector2((x.Max() + x.Min()) / 2, (y.Max() + y.Min()) / 2);
+            return new UvShift(same.LengthSquared() < 1e-6f ? Vector2.Zero : same);
+        }
+        var rx = RasteriseValues(mesh, uvs, x, min, span);
+        var ry = RasteriseValues(mesh, uvs, y, min, span);
+        var both = new float[rx.Length * 2];
+        for (int i = 0; i < rx.Length; i++)
+            (both[2 * i], both[2 * i + 1]) = (rx[i], ry[i]);
+        return new UvShift(Vector2.Zero, both);
+    }
+
+    /// <summary>A value of a mesh's vertices over its UV range, as <see cref="Rasterise"/> describes.</summary>
+    private static float[] RasteriseValues(FLVER2.Mesh mesh, Vector2[] uvs, float[] fades, Vector2 min, Vector2 span)
     {
         const int N = FadeSize;
         var value = new float[N * N];
@@ -286,7 +338,7 @@ public static class MapSkyFades
                 {
                     if (covered[y * N + x])
                         continue;
-                    float best = -1;
+                    float best = float.NegativeInfinity;
                     for (int dy = -1; dy <= 1; dy++)
                         for (int dx = -1; dx <= 1; dx++)
                         {
@@ -295,7 +347,7 @@ public static class MapSkyFades
                                 continue;
                             best = MathF.Max(best, value[yy * N + xx]);
                         }
-                    if (best >= 0)
+                    if (best > float.NegativeInfinity)
                     {
                         value[y * N + x] = best;
                         next[y * N + x] = true;
@@ -303,7 +355,7 @@ public static class MapSkyFades
                 }
             covered = next;
         }
-        return value.Select(f => (byte)Math.Clamp(MathF.Round(f * 255f), 0, 255)).ToArray();
+        return value;
     }
 
     private static void Fill(Vector2 p0, Vector2 p1, Vector2 p2, float f0, float f1, float f2, float[] value, bool[] covered, int n)
@@ -334,7 +386,7 @@ public static class MapSkyFades
                 const float Eps = -0.02f;
                 if (w0 < Eps || w1 < Eps || w2 < Eps)
                     continue;
-                float f = Math.Clamp(w0 * f0 + w1 * f1 + w2 * f2, 0f, 1f);
+                float f = Math.Clamp(w0 * f0 + w1 * f1 + w2 * f2, MathF.Min(f0, MathF.Min(f1, f2)), MathF.Max(f0, MathF.Max(f1, f2)));
                 int i = y * n + x;
                 value[i] = covered[i] ? MathF.Max(value[i], f) : f;
                 covered[i] = true;
@@ -360,12 +412,18 @@ public static class MapSkyFades
         var (albedo, aw, ah) = Decode(albedoTex.Bytes);
         if (albedo is null)
             return null;
-        (ColorRgba32[] P, int W, int H)? Mask(string? m)
+        (ColorRgba32[] P, int W, int H, bool Srgb)? Mask(string? m)
         {
             if (m is null || find(m) is not { } t)
                 return null;
             var (p, w, h) = Decode(t.Bytes);
-            return p is null ? null : (p, w, h);
+            return p is null ? null : (p, w, h, IsSrgb(t.Bytes));
+        }
+        // What the shader reads of a mask: the first channel, made linear when a colour texture serves as one.
+        static float Seen((ColorRgba32[] P, int W, int H, bool Srgb) m, Vector2 uv)
+        {
+            float x = Sample(m.P, m.W, m.H, uv).X;
+            return !m.Srgb ? x : x <= 0.04045f ? x / 12.92f : MathF.Pow((x + 0.055f) / 1.055f, 2.4f);
         }
         var m1 = Mask(r.Mask1);
         var m2 = Mask(r.Mask2);
@@ -378,22 +436,25 @@ public static class MapSkyFades
         int h = Math.Max(4, (int)MathF.Round(wantH * shrink / 4) * 4);
 
         var rgba = new byte[w * h * 4];
-        for (int y = 0; y < h; y++)
+        Parallel.For(0, h, y =>
+        {
             for (int x = 0; x < w; x++)
             {
-                var uv = r.UvMin + new Vector2((x + 0.5f) / w, (y + 0.5f) / h) * r.UvSpan;
+                var at = new Vector2((x + 0.5f) / w, (y + 0.5f) / h);
+                var uv = r.UvMin + at * r.UvSpan;
                 var c = Sample(albedo, aw, ah, uv * r.AlbedoScale);
-                float a = c.W * SampleFade(r.Fade, (uv - r.UvMin) / r.UvSpan);
+                float a = c.W * SampleFade(r.Fade, at);
                 if (m1 is { } mm1)
-                    a *= Sample(mm1.P, mm1.W, mm1.H, uv * r.Mask1Scale).X;
+                    a *= Seen(mm1, (uv + r.Mask1Uv.At(at)) * r.Mask1Scale);
                 if (m2 is { } mm2)
-                    a *= Sample(mm2.P, mm2.W, mm2.H, uv * r.Mask2Scale).X;
+                    a *= Seen(mm2, (uv + r.Mask2Uv.At(at)) * r.Mask2Scale);
                 int i = (y * w + x) * 4;
                 rgba[i] = (byte)Math.Clamp(MathF.Round(c.X * 255), 0, 255);
                 rgba[i + 1] = (byte)Math.Clamp(MathF.Round(c.Y * 255), 0, 255);
                 rgba[i + 2] = (byte)Math.Clamp(MathF.Round(c.Z * 255), 0, 255);
                 rgba[i + 3] = (byte)Math.Clamp(MathF.Round(a * 255), 0, 255);
             }
+        });
         // BC7 keeps a smooth alpha; sRGB when DS3's albedo was (BC1_UNORM_SRGB 72 and the like).
         int dxgi = IsSrgb(albedoTex.Bytes) ? 99 : 98;
         var dds = WeaponTextures.Encode(rgba, w, h, CompressionFormat.Bc7, dxgi);
@@ -457,13 +518,18 @@ public static class MapSkyFades
     }
 
     /// <summary>Bilinear, clamped, over the fade raster (0..1 across the mesh's UV range).</summary>
-    public static float SampleFade(byte[] fade, Vector2 t)
+    public static float SampleFade(byte[] fade, Vector2 t) => SampleGrid((x, y) => fade[y * FadeSize + x] / 255f, t);
+
+    /// <summary><see cref="SampleFade"/> of one of several values a raster holds per point.</summary>
+    private static float SampleRaster(float[] raster, int values, int k, Vector2 t) => SampleGrid((x, y) => raster[(y * FadeSize + x) * values + k], t);
+
+    private static float SampleGrid(Func<int, int, float> grid, Vector2 t)
     {
         const int N = FadeSize;
         float fx = Math.Clamp(t.X, 0, 1) * N - 0.5f, fy = Math.Clamp(t.Y, 0, 1) * N - 0.5f;
         int x0 = (int)MathF.Floor(fx), y0 = (int)MathF.Floor(fy);
         float tx = fx - x0, ty = fy - y0;
-        float At(int x, int y) => fade[Math.Clamp(y, 0, N - 1) * N + Math.Clamp(x, 0, N - 1)] / 255f;
+        float At(int x, int y) => grid(Math.Clamp(x, 0, N - 1), Math.Clamp(y, 0, N - 1));
         return float.Lerp(float.Lerp(At(x0, y0), At(x0 + 1, y0), tx), float.Lerp(At(x0, y0 + 1), At(x0 + 1, y0 + 1), tx), ty);
     }
 }

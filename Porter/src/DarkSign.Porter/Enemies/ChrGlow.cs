@@ -9,9 +9,9 @@ namespace DarkSign.Porter.Enemies;
 /// lantern light and blue effect of its DS3 SpEffects (see <see cref="ScriptEffects"/>), not its orange lantern.
 /// <para>The template is one of Elden Ring's own glowing character materials, found once per run: a C[...] MATBIN
 /// that samples albedo, normal and emissive maps (and nothing the port can't fill), preferring the plain glowing
-/// shader C[AMSN]_Glow, with the FLVER material and GX list its character uses for it. Its colour parameters are
-/// set to white, so the glow is the colour of DS3's own emissive texture (the Jailer's is orange). The weapon
-/// port does the same for weapons (<see cref="ModelPort.Emissive"/>).</para>
+/// shader C[AMSN]_Glow, with the FLVER material and GX list its character uses for it. Its own numbers are replaced
+/// by DS3's (<see cref="Ds3Glow"/>): white colours, so the glow is the colour of DS3's own emissive texture (the
+/// Jailer's is orange), at DS3's strength. The weapon port does the same for weapons (<see cref="WeaponMaterials"/>).</para>
 /// </summary>
 public static class ChrGlow
 {
@@ -104,24 +104,9 @@ public static class ChrGlow
 
     /// <summary>
     /// A colour parameter of the glowing material (g_DiffuseMapColor, C_AMSN__Glow_snp_0_color_N, g_GlowScale: a tint on
-    /// the albedo or the glow): its colour part (the first three values) is set to white, so DS3's textures keep their
-    /// own colours. Every other value (the strength in the fourth / fifth, the other parameters) stays Elden Ring's.
+    /// the albedo or the glow).
     /// </summary>
     public static bool IsColour(MATBIN.Param p) =>
         p.Value is float[] { Length: >= 3 } && (p.Name.Contains("color", StringComparison.OrdinalIgnoreCase) || p.Name.Contains("colour", StringComparison.OrdinalIgnoreCase)
                                                 || p.Name.Equals("g_GlowScale", StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>The colour parameters of a copied glowing material set to white (see <see cref="IsColour"/>); returns how many.</summary>
-    public static int Whiten(MATBIN matbin)
-    {
-        int n = 0;
-        foreach (var p in matbin.Params.Where(IsColour))
-        {
-            var v = (float[])((float[])p.Value).Clone();
-            v[0] = v[1] = v[2] = 1f;
-            p.Value = v;
-            n++;
-        }
-        return n;
-    }
 }

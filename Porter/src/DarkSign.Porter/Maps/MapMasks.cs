@@ -11,17 +11,14 @@ namespace DarkSign.Porter.Maps;
 /// <para>
 /// Elden Ring ships no such shader: its material list still holds MATBINs that name it (map\matxml\M[ARSN]_m and the
 /// like), but none of its 22 shader archives has a GXFlver_ColDifSpcBumpMulMask program, and a mesh given one of
-/// those MATBINs is not drawn (Road of Sacrifices' floor, 2026-11-26). Its own layered map shaders keep every layer
-/// on one UV set. So a ported two-layer mesh is still cut into one mesh per layer (<see cref="MapOverlays"/>), and
-/// this class gives the cut what DS3's shader reads: the mask's value where each vertex lies.
+/// those MATBINs is not drawn (Road of Sacrifices' floor, 2026-11-26). A ported two-layer mesh takes Elden Ring's own
+/// two-layer map shader with the mask baked into its edge texture (<see cref="MapOverlays"/>, <see cref="MapBlendEdges"/>);
+/// this class is for the meshes whose mask has to be read where each vertex lies.
 /// </para>
 /// <para>
 /// A mask is noise far finer than the mesh that carries it (a tile is a few metres, with detail down to
-/// centimetres), and a cut can only follow what the vertices sample. So each mesh reads the mask at the detail its
-/// triangles can carry (<see cref="Mask.LevelFor"/>, each level the plain mean of the finer one) to place its
-/// patches, and how much of it the second layer covers comes from the full mask (<see cref="MapOverlays.SecondLayerShare"/>).
-/// Up to 1.0.9xx each level was shifted to keep the full mask's share over one half and cut at one half, which left
-/// far terrain (vertex alpha 0.2-0.6) on its first layer only.
+/// centimetres), and vertices can only follow what they sample. So each mesh reads the mask at the detail its triangles
+/// can carry (<see cref="Mask.LevelFor"/>, each level the plain mean of the finer one).
 /// </para>
 /// </summary>
 public sealed class MapMasks
@@ -35,6 +32,7 @@ public sealed class MapMasks
     // Every texture of each area read so far, as stored (6.6 GB for the whole port): a mask is found by its name alone.
     private readonly Dictionary<string, Dictionary<string, BinderFile>> _areas = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, Lazy<Mask?>> _masks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Lazy<bool?>> _shines = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Lets go of what has been read (the maps are converted; up to 1.0.1074 it was held to the end of port-maps):
@@ -47,6 +45,7 @@ public sealed class MapMasks
         lock (masks._areas)
             masks._areas.Clear();
         masks._masks.Clear();
+        masks._shines.Clear();
     }
 
     private MapMasks(GameArchives ds3) => _ds3 = ds3;
@@ -73,7 +72,28 @@ public sealed class MapMasks
         return name.Length == 0 || id.Length < 6 ? null : Find(id[..6] + "_" + name);
     }
 
-    private Mask? Load(string name)
+    /// <summary>
+    /// Whether a DS3 reflectance map, by its texture path, reflects more than Elden Ring's non-metals
+    /// (<see cref="MapSurfaces.Shines(byte[])"/>); false when DS3's map texture binders don't hold it. For a piece of one
+    /// DS3 map, a name without its area is looked up in the map's own, as in <see cref="Find(string, MapId)"/>.
+    /// </summary>
+    public bool Shines(string texturePath, MapId? map = null)
+    {
+        var name = Path.GetFileNameWithoutExtension(ItemText.Leaf(texturePath));
+        if (name.Length == 0)
+            return false;
+        bool? Of(string n) => _shines.GetOrAdd(n, key => new Lazy<bool?>(() =>
+        {
+            if (MapSurfaces.Shines(key) is { } flat)
+                return flat;
+            try { return Texture(key) is { } t ? MapSurfaces.Shines(t.Bytes) : null; }
+            catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException or ArgumentException or IndexOutOfRangeException) { return null; }
+        })).Value;
+        return Of(name) ?? (map?.ToString() is { Length: >= 6 } id ? Of(id[..6] + "_" + name) : null) ?? false;
+    }
+
+    /// <summary>A DS3 map texture as DS3 stores it, from its own area's binders, or null.</summary>
+    private TPF.Texture? Texture(string name)
     {
         // DS3 map textures are named after the area they come from ("m33_00_...").
         if (name.Length < 3 || name[0] is not ('m' or 'M') || !char.IsDigit(name[1]) || !char.IsDigit(name[2]))
@@ -91,12 +111,15 @@ public sealed class MapMasks
                 _areas[folder] = area;
             }
         }
-        if (!area.TryGetValue(name, out var file))
-            return null;
+        return area.TryGetValue(name, out var file)
+            ? TPF.Read(DCX.Is(file.Bytes) ? DCX.Decompress(file.Bytes) : file.Bytes).Textures.FirstOrDefault() : null;
+    }
+
+    private Mask? Load(string name)
+    {
         try
         {
-            var tex = TPF.Read(DCX.Is(file.Bytes) ? DCX.Decompress(file.Bytes) : file.Bytes).Textures.FirstOrDefault();
-            if (tex is null)
+            if (Texture(name) is not { } tex)
                 return null;
             var (pixels, w, h) = MapSkyFades.Decode(tex.Bytes);
             if (pixels is null || w <= 0 || h <= 0)

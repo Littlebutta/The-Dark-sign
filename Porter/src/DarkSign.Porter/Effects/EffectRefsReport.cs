@@ -130,7 +130,7 @@ public static class EffectRefsReport
         string.Join(" ", rows.GroupBy(v => ParamDefaults.Int(v, field)).OrderByDescending(g => g.Count()).Take(5).Select(g => $"{g.Key}x{g.Count()}"));
 
     private static string Describe(object?[] values, PARAM param) =>
-        string.Join(" ", param.AppliedParamdef.Fields.Select((f, i) => (f.InternalName, Value: values[i])).Where(t => t.Value is not null && !IsZero(t.Value))
+        string.Join(" ", param.AppliedParamdef.Fields.Select((f, i) => (f.InternalName, Value: values[i])).Where(t => t.Value is not null and not byte[] && !IsZero(t.Value))
             .Select(t => $"{t.InternalName}={t.Value}"));
 
     private static string NonZero(PARAM.Row row) =>

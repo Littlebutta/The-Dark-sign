@@ -645,6 +645,8 @@ public static partial class ChrPort
                 notes.Add($"enemy AI: not ported ({Describe(ex)}); the templates' AI stays");
             }
         var usedThink = erThink?.Rows.Select(r => r.ID).ToHashSet() ?? [];
+        // The untrimmed behaviour graph every ported character's own is cut from (ChrGraphTrim).
+        ChrGraphTrim.Full = method == Method.Full ? ChrGraphTrim.ReadFull(erArchives, notes) : null;
 
         var mapLines = new List<string> { "# kind\tDS3\tElden Ring model\tNpcParam\tThinkParam\tname (written by DarkSignPorter port-maps, enemy port)" };
         var written = new List<string>();
@@ -1625,6 +1627,9 @@ public static partial class ChrPort
     /// </summary>
     private static readonly string[] ClonedFolders = ["/chr/", "/sfx/", "/action/script/"];
 
+    /// <summary>The behaviour script all enemies share.</summary>
+    private const string SharedScript = "/action/script/c9997.hks";
+
     // Whether a template animation file is additive (AnimPort.IsAdditive), from the build cache: the answer needs the
     // whole file read under the Havok lock, one thread at a time, and the enemy port asks it 16,000 times a build
     // (355 s of the characters' time in the 12-20 profile, nearly all of it waiting for the lock). Keyed by the file,
@@ -1714,8 +1719,7 @@ public static partial class ChrPort
         var flver = FLVER2.Read(ds3FlverFile.Bytes);
         var textureNames = ChrModel.TextureNames(flver);
         var textureOwners = ChrModel.TextureOwners(flver, x);
-        int glowing = flver.Materials.Count(m => m.Textures.Any(tx => tx.Path.Length > 0 && tx.ParamName.Contains("Emissive", StringComparison.OrdinalIgnoreCase)
-                                                                    && !ItemText.Leaf(tx.Path).StartsWith("SYSTEX", StringComparison.OrdinalIgnoreCase)));
+        int glowing = flver.Materials.Count(m => Ds3Glow.Slot(m) is not null);
 
         // DS3's textures, renamed to the new ID, in the new character's texture binders.
         bool ownFile = true;
@@ -1739,6 +1743,23 @@ public static partial class ChrPort
                 sources.Add(TPF.Read(f.Bytes));
         foreach (var f in ds3Chrbnd.Files.Where(f => TPF.Is(f.Bytes)))
             sources.Add(TPF.Read(f.Bytes));
+        // What is still missing of the maps the port draws: DS3's shared, object, part and map textures.
+        var held = sources.SelectMany(p => p.Textures).Select(tx => tx.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var elsewhere = ChrSharedTextures.Find(ds3, ChrModel.DrawnTextures(flver).Where(path => !held.Contains(ChrSharedTextures.NameOf(path))), x);
+        if (elsewhere.Count > 0)
+        {
+            var shared = new TPF { Platform = TPF.TPFPlatform.PC };
+            shared.Textures.AddRange(elsewhere.Select(e => e.Texture));
+            sources.Add(shared);
+            notes.Add($"{elsewhere.Count} textures from outside DS3's character binders ({string.Join(", ", elsewhere.Take(8).Select(e => $"{e.Texture.Name} from {e.From}"))}{(elsewhere.Count > 8 ? ", ..." : "")})");
+        }
+        var ds3Mtds = ChrBlend.Ds3Mtds(ds3);
+        var mixed = new List<TPF.Texture>();
+        var layers = ChrLayers.Bake(flver, ds3Mtds, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), mixed);
+        if (mixed.Count > 0)
+            sources.Add(new TPF { Platform = TPF.TPFPlatform.PC, Textures = mixed });
+        if (layers.Count > 0)
+            notes.Add($"two-layer materials: {string.Join("; ", layers)}");
         // Every texture this character ships carries its own ID, borrowed and generic ones too (ChrModel.Owned).
         var shipped = sources.SelectMany(p => p.Textures).Select(tx => tx.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string oldChrTag = $"c{x:D4}", newChrTag = $"c{n:D4}";
@@ -1750,7 +1771,7 @@ public static partial class ChrPort
         var tpfs = new List<TPF>();
         var notDds = new List<string>();
         foreach (var tpf in sources)
-            tpfs.Add(ChrModel.ConvertTpf(tpf, rename, !ownFile, notDds));
+            tpfs.Add(ChrModel.ConvertTpf(tpf, rename, notDds));
         if (notDds.Count > 0)
             notes.Add($"FAIL textures: {notDds.Count} DS3 textures are not DDS files and are left out: {string.Join("; ", notDds.Take(6))}{(notDds.Count > 6 ? "; ..." : "")}");
         // Materials whose colour texture the port does not find (another sampler name, or a path left to the DS3
@@ -1762,12 +1783,23 @@ public static partial class ChrPort
         var areas = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         foreach (var tx in tpfs.SelectMany(p => p.Textures).Where(tx => tx.Bytes.Length >= 20))
             areas.TryAdd(tx.Name, (long)BitConverter.ToInt32(tx.Bytes, 16) * BitConverter.ToInt32(tx.Bytes, 12));
-        var ds3Mtds = ChrBlend.Ds3Mtds(ds3);
+        if (ChrFlow.Bulge(flver, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(rename(name), StringComparison.OrdinalIgnoreCase))?.Bytes) is > 0 and var bulged)
+            notes.Add($"{bulged} meshes of flowing goo pushed out by DS3's height map");
         bool seeThroughWanted = flver.Materials.Any(m => ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var draw) && draw.Blended);
         var made = ChrModel.Convert(flver, templateFlver, x, n, name => areas.GetValueOrDefault(name), glowing > 0 ? ChrGlow.Find(er) : null, rename,
-            ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null, fx?.CinderLit(x) ?? true);
-        if (ChrModel.CinderDark > 0)
-            notes.Add($"{ChrModel.CinderDark} ember glow maps left dark: DS3 lights them only through a SpEffect this character doesn't start with");
+            ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null, fx?.EmberScale(x));
+        if (ChrModel.GlowDark > 0)
+            notes.Add($"{ChrModel.GlowDark} glow maps left dark: DS3 draws them at strength 0 until a SpEffect lights them");
+        if (made.Where(m => m.Emissive is not null).ToList() is { Count: > 0 } shining)
+            notes.Add($"glow strength and bloom, DS3's own: {string.Join(", ", shining.Select(m => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{m.Emissive} {m.Glow.Strength:0.###}/{m.Glow.Bloom:0.##}")).Distinct().Take(8))}");
+        if (ChrModel.Flowing > 0)
+            notes.Add($"{ChrModel.Flowing} flowing DS3 materials on Elden Ring's {ChrFlow.Shader}");
+        if (ChrModel.Furry > 0)
+            notes.Add($"{ChrModel.Furry} DS3 fur materials on Elden Ring's fur shader, strands in the body's colour");
+        if (ChrModel.Ghosts > 0)
+            notes.Add($"{ChrModel.Ghosts} DS3 ghost materials on Elden Ring's ghost shader: smoke with a bright outline");
+        if (ChrModel.Crystals > 0)
+            notes.Add($"{ChrModel.Crystals} DS3 crystal materials on Elden Ring's crystal shader: glass, with DS3's glow");
         if (ChrModel.HairCutOut > 0)
             notes.Add($"{ChrModel.HairCutOut} hair/edge DS3 materials cut out by alpha (their MTD, shader or colour texture is hair, no g_AlphaRef)");
         if (ChrModel.SeeThrough > 0 || ChrModel.SeeThroughSolid > 0)
@@ -1779,7 +1811,6 @@ public static partial class ChrPort
             notes.Add($"{ChrModel.VertexColoursSet} vertex colours set to Elden Ring's" + (ChrModel.SecondLayers > 0 ? $", {ChrModel.SecondLayers} two-layer materials show their larger layer" : ""));
         if (blank.Count > 0)
             notes.Add($"FAIL textures: {blank.Count} kinds of DS3 material name no colour texture the port reads ({string.Join("; ", blank.Take(6))}{(blank.Count > 6 ? "; ..." : "")})");
-        files.Materials.AddRange(made);
         notes.Add($"{flver.Meshes.Count} meshes, {flver.Materials.Count} DS3 materials on {made.Count} plain character materials"
                   + $" ({made.Count(m => m.AlphaTest)} cut-out, {flver.Materials.Count(m => ChrModel.MaskPrefix(m.Name).Length > 0)} with a display mask"
                   + (glowing > 0 ? ChrModel.Glowing > 0 ? $", {ChrModel.Glowing} glowing ones on Elden Ring's glowing material" + (glowing > ChrModel.Glowing ? $" ({glowing - ChrModel.Glowing} without their glow)" : "")
@@ -1798,10 +1829,13 @@ public static partial class ChrPort
                 foreach (var tx in TPF.Read(f.Bytes).Textures.Where(tx => tx.Bytes.Length >= 20))
                     if ((long)BitConverter.ToInt32(tx.Bytes, 16) * BitConverter.ToInt32(tx.Bytes, 12) > (long)templateLargest.W * templateLargest.H)
                         templateLargest = (BitConverter.ToInt32(tx.Bytes, 16), BitConverter.ToInt32(tx.Bytes, 12));
+        var shippedTextures = new List<string>();
         if (tpfs.Count > 0)
         {
             var merged = new TPF { Platform = TPF.TPFPlatform.PC, Encoding = 1, Flag2 = 3 };
             merged.Textures.AddRange(tpfs.SelectMany(p => p.Textures).DistinctBy(tx => tx.Name, StringComparer.OrdinalIgnoreCase));
+            made = ChrModel.ConvertSurfaces(merged, made);
+            shippedTextures.AddRange(merged.Textures.Select(tx => tx.Name));
             var target = texbnd is not null ? binders[texbnd].Bnd : chrbnd;
             var like = target.Files.FirstOrDefault(f => TPF.Is(f.Bytes)) ?? target.Files[0];
             var folder = like.Name[..^ItemText.Leaf(like.Name).Length];
@@ -1813,7 +1847,6 @@ public static partial class ChrPort
                 // the high-quality binder, which the game never read: every ported enemy drew blank (silver). They
                 // now are that one file (the template's textures are of no use to a DS3 model), in both binders,
                 // with metal read from DS3's reflectance maps the way the weapon port does it.
-                WeaponTextures.AddMetallicMaps(merged);
                 like.Bytes = merged.Write();
                 target.Files.RemoveAll(f => f != like && TPF.Is(f.Bytes));
                 where = "in the character's own texture file";
@@ -1838,8 +1871,9 @@ public static partial class ChrPort
                       + (templateLargest.W > 0 ? $" (the template's largest was {templateLargest.W}x{templateLargest.H})" : ""));
             notes.Add($"{merged.Textures.Count} DS3 textures {where}" + (textureOwners.Count > 0 ? $" (some from {string.Join(", ", textureOwners.Select(o => $"c{o:D4}"))})" : ""));
         }
+        files.Materials.AddRange(made);
         var have = tpfs.SelectMany(p => p.Textures).Select(tx => tx.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        have.UnionWith(have.Where(name => name.EndsWith("_r", StringComparison.OrdinalIgnoreCase)).Select(name => name[..^2] + "_m").ToList());
+        have.UnionWith(shippedTextures);
         var lacking = made.SelectMany(m => new[] { m.Albedo, m.Normal }).Where(t => t is not null && !have.Contains(t)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (lacking.Count > 0)
             notes.Add($"FAIL textures: {lacking.Count} named by the model are in no DS3 binder ({string.Join(", ", lacking.Take(4))}{(lacking.Count > 4 ? ", ..." : "")}); those meshes draw wrong or not at all");
@@ -1865,7 +1899,17 @@ public static partial class ChrPort
                 if (changed is not null)
                     files.Outputs[hks] = (files.Outputs[hks].Path, changed);
                 notes.Add(note);
+                // DS3's rules Elden Ring's shared script lacks, for the marks this character carries (ScriptRules).
+                if (fx?.Characters.GetValueOrDefault(n)?.Rules is { Count: > 0 } rules)
+                {
+                    var (ruled, about) = ScriptRules.Apply(files.Outputs[hks].Bytes, er.Contains(SharedScript) ? er.Read(SharedScript) : null, rules);
+                    if (ruled is not null)
+                        files.Outputs[hks] = (files.Outputs[hks].Path, ruled);
+                    notes.Add(about);
+                }
             }
+            else if (fx?.Characters.GetValueOrDefault(n)?.Rules is { Count: > 0 } unwritten)
+                notes.Add($"FAIL {unwritten.Count} DS3 rules not written: the template c{t:D4} has no behaviour script of its own");
         }
 
         foreach (var (path, (bnd, compression)) in binders.OrderBy(b => b.Key, StringComparer.Ordinal))
@@ -1990,6 +2034,39 @@ public static partial class ChrPort
                 notes.Add($"limb IK: the template's kept ({Describe(ex)})");
             }
 
+        // Every DS3 move Elden Ring's full enemy graph can play (ChrGraphTrim) gets a file and a TAE entry; the character's
+        // graph is trimmed again from the full one to its entries at the end. Without it (the template's graph is not a
+        // cut of the common one) the character is left with the states its template has.
+        HashSet<(int Section, int Id)>? playable = null;
+        var granted = new List<(int Section, int Id)>();
+        if (stage == Stage.All && plan is not null && plan.Method == Method.Full && binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var graphBehbnd))
+            try
+            {
+                playable = ChrGraphTrim.Playable(graphBehbnd.Bnd, out var why);
+                if (playable is null)
+                    notes.Add($"behaviour graph: the template's kept ({why}), so DS3 moves it has no state for can't play");
+                else if (anibnds.SelectMany(b => b.Value.Bnd.Files).FirstOrDefault(f => f.Name.EndsWith(".tae", StringComparison.OrdinalIgnoreCase) && TaeSection(f.Name) == 0) is { } taeFile)
+                {
+                    var tae = TAE.Read(taeFile.Bytes);
+                    var clipFiles = anibnds.SelectMany(b => b.Value.Bnd.Files.Select(f => (b.Value.Bnd, File: f, Leaf: ItemText.Leaf(f.Name).ToLowerInvariant())))
+                        .Where(p => AnimLeaf().IsMatch(p.Leaf)).Select(p => (p.Bnd, p.File, Key: LeafKey(p.Leaf))).ToList();
+                    var carriers = clipFiles.Where(p => p.Key.Item1 == 0).ToLookup(p => TemplateIsAdditive(cache, p.File.Bytes, Compendium(p.Bnd) ?? compendium), p => (p.Bnd, p.File, p.Key.Item2));
+                    var result = ChrGraphClips.AddPlayableMoves(tae, playable, clipFiles.Select(p => p.Key).ToHashSet(),
+                        [(wholeKeys, carriers[false].ToList()), (additiveKeys, carriers[true].ToList())]);
+                    granted = result.Files;
+                    if (granted.Count > 0)
+                        taeFile.Bytes = tae.Write();
+                    notes.Add($"DS3 moves Elden Ring's enemy graph can play that the template has no animation of: {granted.Count} given their own file"
+                              + (granted.Count > 0 ? $" ({ChrStandIns.Summary(granted.Select(k => k.Id))})" : "")
+                              + (result.Unmatched.Count > 0 ? $"; {result.Unmatched.Count} left out, the template has no clip of their kind to copy: {ChrStandIns.Summary(result.Unmatched.Select(k => k.Id))}" : ""));
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                notes.Add($"behaviour graph: the template's kept ({Describe(ex)})");
+                playable = null;
+            }
+
         // DS3 attacks, waiting poses and map-script moves the template has no slot for (ChrMoves): a file and TAE entry
         // each, filled below like any move, and a behaviour state once the events are in. Attacks only with DS3's AI,
         // which is what asks for them; the rest for DS3's map scripts, which force them.
@@ -2051,12 +2128,12 @@ public static partial class ChrPort
                 variants.Clear();
             }
 
-        // Clips the behaviour graph plays that the character has no animation for (ChrGraphClips): the template had
-        // them from another character's files, which a ported character no longer reads. Where DS3 has the move under
+        // Clips the behaviour graph plays that the character has no animation for (ChrGraphClips), when its graph can't be
+        // trimmed to its moves (above): the template had them from another character's files, which a ported character no longer reads. Where DS3 has the move under
         // the same ID, it gets a file of its own (filled below with DS3's clip like every move) and a TAE entry; its
         // other sections' clips play that file. A clip DS3 has no move of stays as it is: no stand-in move is played.
         var graphMissing = new List<(int Section, int Id)>();
-        if (stage == Stage.All && plan is not null && plan.Method == Method.Full
+        if (playable is null && stage == Stage.All && plan is not null && plan.Method == Method.Full
             && binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var clipBehbnd))
             try
             {
@@ -2240,7 +2317,8 @@ public static partial class ChrPort
                     }
                     var source = ChooseMove(AnimKey(anim.ID, section), ds3Additive.Contains(moves[content].Hkx) ? additiveKeys : wholeKeys) is { } own
                                  && moves[own].Hkx == moves[content].Hkx ? own : content;
-                    anim.Events = ChrTae.Merge(moves[source].Events, anim, lengths, groups, d.Ds3, d.Er, session, fx?.Groups, signals, unlaid, ds3Lengths, lethal);
+                    anim.Events = ChrTae.Merge(moves[source].Events, anim, lengths, groups, d.Ds3, d.Er, session, fx?.Groups, signals, unlaid, ds3Lengths, lethal,
+                        standIn: source.Item2 != AnimKey(anim.ID, section).Id);
                     changed = true;
                     merged++;
                 }
@@ -2266,11 +2344,45 @@ public static partial class ChrPort
         notes.Add($"{replaced} DS3 animations ({failed} failed; {filled} are the nearest DS3 move in place of a template move DS3 has no match for, {kept} template animations kept; {additive} additive flinch files matched with DS3 additive clips only), {merged} moves with DS3 events"
                   + (signals.Count > 0 ? $"; DS3 events kept that the template has no event of (231 map-script signal, 233 display mask change): {string.Join(" ", signals.OrderBy(p => p.Key).Select(p => $"{p.Key}x{p.Value}"))}" : "")
                   + (unlaid.Count > 0 ? $"; DS3 event types the template lays out differently or lacks, dropped: {string.Join(" ", unlaid.OrderByDescending(p => p.Value).ThenBy(p => p.Key).Take(8).Select(p => $"{p.Key}x{p.Value}"))}" : "")
-                  + (lethal.Count > 0 ? $"; template kill/disappear JumpTables left off DS3 moves that don't die: {string.Join(" ", lethal.OrderBy(p => p.Key).Select(p => $"JT{p.Key}x{p.Value}"))}" : ""));
+                  + (lethal.Count > 0 ? $"; kill/disappear JumpTables of DS3 moves standing in for another move left off: {string.Join(" ", lethal.OrderBy(p => p.Key).Select(p => $"JT{p.Key}x{p.Value}"))}" : ""));
         // RULE 4: DS3's own moves that found no place (no template move of their ID, no family ChrMoves adds states
         // for): the character can't play them, whatever DS3's AI or map scripts ask for.
         if (stage == Stage.All && LostMoves(moves, wholeKeys, chosen.Values) is { Count: > 0 } lost)
             notes.Add($"{lost.Count} DS3 moves with no place in the template (not playable): {LostSummary(lost)}");
+        // The character's graph: Elden Ring's full one, trimmed to the moves the character now has (ChrGraphTrim).
+        var stateOnly = new List<ChrMoves.Added>();
+        if (playable is not null && binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var trimBehbnd))
+            try
+            {
+                var entries = new List<((int, int) Key, (int, int)? File, (int, int)? Borrows)>();
+                foreach (var file in anibnds.SelectMany(b => b.Value.Bnd.Files).Where(f => f.Name.EndsWith(".tae", StringComparison.OrdinalIgnoreCase)))
+                {
+                    int section = TaeSection(file.Name);
+                    foreach (var anim in TAE.Read(file.Bytes).Animations)
+                        entries.Add((AnimKey(anim.ID, section), ErHkx(anim, section),
+                            anim.MiniHeader is TAE.Animation.AnimMiniHeader.ImportOtherAnim imp ? AnimKey(imp.ImportFromAnimID, section) : null));
+                }
+                var files = anibnds.SelectMany(b => b.Value.Bnd.Files).Select(f => ItemText.Leaf(f.Name).ToLowerInvariant()).Where(l => AnimLeaf().IsMatch(l)).Select(LeafKey).ToHashSet();
+                var has = ChrGraphTrim.Moves(entries, files);
+                // Moves DS3's AI asks for as attacks that Elden Ring's graph has for another use only (the side steps
+                // 6001-6003, which its own step goal asks for) keep an attack state too, as before.
+                var attackMoves = ChrGraphTrim.AttackMoves(ChrGraphTrim.Full!);
+                var donors = has.Where(k => k.Section == 0 && ChrMoves.IsAttack(k.Id) && attackMoves.Contains(k.Id)).Select(k => k.Id).Order().ToList();
+                if (donors.Count > 0)
+                    stateOnly = granted.Select(k => k.Id).Where(id => !attackMoves.Contains(id) && ChrMoves.FamilyOf(id)?.Machine == "Attack_SM" && ChrMoves.Wanted(id, true))
+                        .Except(extra.Select(e => e.Id)).Select(id => new ChrMoves.Added(id, donors.MinBy(d => (Math.Abs(d - id), d)))).ToList();
+                // The states ChrMoves copies for moves outside the common graph.
+                has.UnionWith(extra.Concat(stateOnly).Select(e => (0, e.Donor)));
+                if (ChrGraphTrim.Apply(trimBehbnd.Bnd, has) is { } graph)
+                    notes.Add($"behaviour graph: cut from Elden Ring's full one to the character's own moves: {graph.States} states (the template had {graph.StatesBefore}), {graph.Clips} clips ({graph.ClipsBefore})"
+                              + (graph.Gained.Count > 0 ? $"; state machines gained: {string.Join(", ", graph.Gained)}" : ""));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                notes.Add($"behaviour graph: the template's kept, DS3 moves it has no state for can't play ({Describe(ex)})");
+                stateOnly.Clear();
+            }
+        extra.AddRange(stateOnly);
         if (extra.Count > 0)
         {
             int states = 0;
@@ -2429,7 +2541,7 @@ public static partial class ChrPort
                 if (CopyDs3Team(statSource, row, ErTeams(npc)))
                     Interlocked.Increment(ref Ds3TeamsCopied);
                 CopyDs3Stats(statSource, row);
-                int cleared = ClearTemplateOnly(row) + ClearTemplateDummies(row);
+                int cleared = ClearTemplateOnly(row) + ClearTemplateDummies(row) + SetNeutral(row);
                 if (coop is not null && SetCoopScaling(row, plan.Ds3.Boss, plan.Template.Boss, coop))
                     Interlocked.Increment(ref CoopScalingSet);
                 Interlocked.Add(ref Ds3FieldsCopied, fields);
@@ -2740,6 +2852,38 @@ public static partial class ChrPort
         return cleared;
     }
 
+    /// <summary>
+    /// Elden Ring-only NpcParam fields that change how the character moves or takes hits, with the value that makes it
+    /// act as DS3's engine does (what DS3 does without the field). Up to 1.0.1110 the ported rows kept the template's.
+    /// <list type="bullet">
+    /// <item>saRecoveryRate: both games wait (1 + superArmorRecoverCorrection) x 5 s after a stance hit; DS3 then gives all
+    /// of it back at once, Elden Ring 45 x this rate per second (read in both programs, 2026-12-24: Elden Ring 2.7.2
+    /// 0x47F040, DS3 1.15.2 0x8A8B40). At the usual 0.29 a boss got 13 a second back, so his stance broke sooner.</item>
+    /// <item>retargetMoveRate: scales the ground its moves cover (1.3 on the Carthus swordsmen and the Ghrus, 0.85 on the
+    /// dogs) when its clips are retargeted from another character's; the port plays its own.</item>
+    /// <item>isSkipWeakDamageAnim: no flinch from a hit on a weak part.</item>
+    /// <item>doesAlwaysUseSpecialTurn, specialTurnType: Elden Ring's turning in place by a walk around, which DS3 lacks.</item>
+    /// </list>
+    /// </summary>
+    internal static readonly (string Field, double Value)[] NeutralFields =
+    [
+        ("saRecoveryRate", 99), ("retargetMoveRate", 1), ("isSkipWeakDamageAnim", 0), ("doesAlwaysUseSpecialTurn", 0), ("specialTurnType", 0),
+    ];
+
+    /// <summary>Sets every <see cref="NeutralFields"/> field; returns how many changed.</summary>
+    public static int SetNeutral(PARAM.Row er)
+    {
+        int changed = 0;
+        foreach (var (name, value) in NeutralFields)
+        {
+            if (Cell(er, name) is not { Value: not null and not byte[] } cell || Convert.ToDouble(cell.Value) == value)
+                continue;
+            Set(cell, value);
+            changed++;
+        }
+        return changed;
+    }
+
     public static int ClearTemplateOnly(PARAM.Row er)
     {
         int cleared = 0;
@@ -2857,7 +3001,7 @@ public static partial class ChrPort
     /// A ported row takes damage as DS3's character did: Elden Ring's per-kind damage rates all 1 (DS3's rows have none;
     /// the template's were its own weaknesses, the Giant Beast Skeleton's 1.4 strike / 0.6 lightning on the Pus of Man),
     /// then <see cref="Ds3Weaknesses"/>. DS3's own damage-changing effects (a phantom's 0.5) come on with its effects
-    /// (ChrEffects.NpcEffectWanted).
+    /// (ChrEffects.ApplyNpc).
     /// </summary>
     public static void SetDamageRates(int ds3Chr, PARAM.Row row)
     {

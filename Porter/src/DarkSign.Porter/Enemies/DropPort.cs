@@ -554,9 +554,7 @@ public sealed class DropPort
         var ds3 = _ds3Lots[from.Ds3Id];
         var row = new PARAM.Row(id, $"[DS3] {(string.IsNullOrWhiteSpace(ds3.Name) ? $"lot {from.Ds3Id}" : ds3.Name)}", table.AppliedParamdef);
         // What Elden Ring's own rows mostly hold (who the drop is rolled for in co-op, rarity) where DS3 says nothing.
-        for (int i = 0; i < row.Cells.Count; i++)
-            if (defaults[i] is { } common)
-                row.Cells[i].Value = common;
+        ParamDefaults.Fill(row, defaults);
         Set(row, "getItemFlagId", MoveFlag(from.Flag));
         Set(row, "cumulateNumFlagId", 0);
         Set(row, "cumulateNumMax", 0);

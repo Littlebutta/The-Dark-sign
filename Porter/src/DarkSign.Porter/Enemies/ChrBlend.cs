@@ -27,11 +27,27 @@ public static class ChrBlend
     public const string AlphaShader = "C[AMSN]_Alpha";
 
     /// <summary>
-    /// How DS3 draws one material: its MTD's g_BlendMode, the first value of its g_AlphaRef, and whether the MTD cuts
-    /// out by alpha some other way (<see cref="CutsOut"/>: a hair or edge shader, or an alpha-test switch).
+    /// How DS3 draws one material: its MTD's g_BlendMode, the two values of its g_AlphaRef (the alpha below which a
+    /// pixel is not drawn, and how far a screen pattern spreads that line), and whether the MTD cuts out by alpha some
+    /// other way (<see cref="CutsOut"/>: a hair or edge shader, or an alpha-test switch). <paramref name="Emission"/> and
+    /// <paramref name="Bloom"/> are what the file says of a glowing material (<see cref="Ds3Glow.Read"/>), <paramref name="Layers"/>
+    /// how its shader mixes two layers (<see cref="ChrLayers"/>), <paramref name="Ghost"/> a ghost's outline (<see cref="ChrGhost"/>).
     /// </summary>
-    public readonly record struct Ds3Draw(int BlendMode, int AlphaRef, bool CutOut = false)
+    public readonly record struct Ds3Draw(int BlendMode, int AlphaRef, bool CutOut = false, int AlphaSpread = 0, float Emission = 1, float Bloom = 0,
+        ChrLayers.Mix Layers = ChrLayers.Mix.None, ChrGhost.Edge? Ghost = null)
     {
+        /// <summary>The cut of a material DS3 cuts out without a g_AlphaRef (its hair): Elden Ring's own hair and fur use 50.</summary>
+        public const int DefaultCut = 50;
+
+        /// <summary>
+        /// The g_AlphaRef a solid, cut-out copy gets: DS3's own. Both games' shaders make the same test with it
+        /// (GXFlver_ColDifSpcBumpIbl_Bloody_Gbuf_[A] and C[AMSN]_Gbuf_[A], read 2026-12-24): a pixel is dropped when
+        /// alpha + pattern * spread is under the first value. 40 of DS3's character MTDs cut at 128 (every C[ARSN]_e
+        /// one), 13 at 50 (fur, the Df and P[ARSN]_SSS ones), C[ARSN]_di at 255 with a spread of 255 (a dither). Up to
+        /// 1.0.1110 all were cut at 50, which drew hair, fur and torn cloth thicker and harder edged than DS3's.
+        /// </summary>
+        public (int Ref, int Spread) Cut => AlphaRef > 0 ? (AlphaRef, AlphaSpread) : (DefaultCut, 0);
+
         /// <summary>Drawn see-through (alpha, modulate or additive blending).</summary>
         public bool Blended => BlendMode is 2 or 3 or 4 or 5 or 6 or 7 or 8;
 
@@ -81,16 +97,17 @@ public static class ChrBlend
 
     public static Ds3Draw Read(MTD mtd, string name = "")
     {
-        int blend = 0, alphaRef = 0;
+        int blend = 0, alphaRef = 0, alphaSpread = 0;
         bool alphaSwitch = false;
         foreach (var p in mtd.Params)
             if (p.Name == "g_BlendMode" && p.Value is int b)
                 blend = b;
             else if (p.Name == "g_AlphaRef" && p.Value is int[] { Length: > 0 } r)
-                alphaRef = r[0];
+                (alphaRef, alphaSpread) = (r[0], r.Length > 1 ? r[1] : 0);
             else if (p.Name.Contains("AlphaTest", StringComparison.OrdinalIgnoreCase) && p.Value is true or int and > 0)
                 alphaSwitch = true;
-        return new Ds3Draw(blend, alphaRef, alphaSwitch || CutsOut(mtd.ShaderPath ?? "") || CutsOut(name));
+        var (emission, bloom) = Ds3Glow.Read(mtd);
+        return new Ds3Draw(blend, alphaRef, alphaSwitch || CutsOut(mtd.ShaderPath ?? "") || CutsOut(name), alphaSpread, emission, bloom, ChrLayers.MixOf(mtd.ShaderPath), ChrGhost.Read(mtd));
     }
 
     /// <summary>

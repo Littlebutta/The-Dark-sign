@@ -116,9 +116,15 @@ public static partial class FxrPort
                 if (Get(child) is null)
                     return Fail(id, $"plays f{child} ({Reasons.GetValueOrDefault(child, "left out")})");
             var sounds = FxrSounds(info.Sounds).ToArray();
-            var map = JsonSerializer.Serialize(new Dictionary<string, Dictionary<string, int>>
+            var map = JsonSerializer.Serialize(new Dictionary<string, object>
             {
-                ["once"] = new() { ["all"] = 1 },
+                ["once"] = new Dictionary<string, int> { ["all"] = 1 },
+                // The lights an effect carries (a hollow's torch, a jailer's lantern, a burning boss) get Elden Ring's
+                // light settings, as the weapons' and maps' effects do since #234. Up to 1.0.111x they were left as DS3
+                // writes them, with a falloff of 0.01 that puts a light out in Elden Ring: no enemy lit the room round it.
+                ["lights"] = new Dictionary<string, int> { ["all"] = 1 },
+                ["strength"] = _ds3.Strengths([id]),
+                ["litModels"] = _ds3.LitModels(models),
                 ["held"] = StoppableSounds(info.HeldSounds ?? []),
                 ["sfx"] = children.ToDictionary(c => c.ToString(), c => ChrIdBase + c),
                 [((int)Kind.Texture).ToString()] = info.Textures.Where(t => t > 0).Distinct().ToDictionary(t => t.ToString(), t => _textureIds[t]),

@@ -109,9 +109,7 @@ public sealed class VfxPort
         while (_er[_next] is not null)
             _next++;
         var row = new PARAM.Row(_next++, source.Name ?? "", _er.AppliedParamdef);
-        for (int i = 0; i < row.Cells.Count; i++)
-            if (_defaults[i] is { } value)
-                row.Cells[i].Value = value;
+        ParamDefaults.Fill(row, _defaults);
         foreach (var (ds3Field, erField) in Fields)
             ParamDefaults.Copy(source, ds3Field, row, erField);
         // The span a weapon enchant is drawn along: sixteen dummy poly IDs (start / end pairs), in the same order in
@@ -177,7 +175,14 @@ public sealed class VfxPort
 /// <summary>Helpers for writing rows of an Elden Ring param from a DS3 row of a differently named def.</summary>
 internal static class ParamDefaults
 {
-    /// <summary>For each field, the value most rows of the param have (null for byte arrays and empty params).</summary>
+    /// <summary>
+    /// For each field, the value most rows of the param have (null for empty params). A byte array too: Paramdex types what
+    /// it doesn't know as padding, and the game reads some of it. SpEffectParam's "pad3" starts with the share of its stamina a
+    /// guarded hit costs (Smithbox names it guardStaminaMult): 1 on 11,338 of 11,353 rows, lower on the Greatshield Talisman
+    /// (0.8), Shield Grease (0.6), Barricade Shield (0.5) and Deflecting Hardtear (0.35). Up to PR #529 it stayed 0 on nearly
+    /// every ported effect, so an enemy that carries one, or a player wearing a DS3 ring, guarded without losing stamina.
+    /// SpEffectVfxParam's "pad" holds two fade rates (fadeOut/InRateCamouflage, 150).
+    /// </summary>
     public static object?[] Common(PARAM param, Func<PARAM.Row, bool>? own = null)
     {
         int cells = param.AppliedParamdef.Fields.Count;
@@ -187,11 +192,21 @@ internal static class ParamDefaults
             return result;
         for (int i = 0; i < cells; i++)
         {
-            if (rows[0].Cells[i].Value is null or byte[])
+            if (rows[0].Cells[i].Value is null)
                 continue;
-            result[i] = rows.GroupBy(r => r.Cells[i].Value!).OrderByDescending(g => g.Count()).First().Key;
+            result[i] = rows[0].Cells[i].Value is byte[]
+                ? rows.GroupBy(r => Convert.ToHexString((byte[])r.Cells[i].Value!)).OrderByDescending(g => g.Count()).First().First().Cells[i].Value
+                : rows.GroupBy(r => r.Cells[i].Value!).OrderByDescending(g => g.Count()).First().Key;
         }
         return result;
+    }
+
+    /// <summary>Starts a new row from the usual values (<see cref="Common"/>).</summary>
+    public static void Fill(PARAM.Row row, object?[] common)
+    {
+        for (int i = 0; i < row.Cells.Count; i++)
+            if (common[i] is { } usual)
+                row.Cells[i].Value = usual is byte[] bytes ? bytes.Clone() : usual;
     }
 
     /// <summary>Copies a field when both rows have it, converted to the target's type; out of range keeps the target's value.</summary>
@@ -209,6 +224,8 @@ internal static class ParamDefaults
                 // shootAngleXZ 226 is -30).
                 sbyte when value is byte b => unchecked((sbyte)b),
                 short when value is ushort u => unchecked((short)u),
+                // And the other way round (an effect's categoryPriority -56 is 200).
+                byte when value is sbyte b => unchecked((byte)b),
                 _ => Convert.ChangeType(Math.Round(Convert.ToDouble(value)), cell.Value.GetType()),
             };
         }

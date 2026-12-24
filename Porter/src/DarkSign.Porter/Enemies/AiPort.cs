@@ -600,7 +600,12 @@ public sealed class AiPort
                 Note(Missing, g + (_ds3Library.TryGetValue(g, out var l) ? $" (in DS3's {l.Leaf}, {WhyNot(l)})" : " (only another DS3 script defines it)"), by);
         }
         foreach (var name in strings.Distinct())
-            if (Regex.IsMatch(name, "^[A-Z][A-Za-z0-9_]{3,}$") && !_erStrings.Contains(name) && !_ds3Assigned.Contains(name) && !Defined(name)
+            if (EngineCalls.TryGetValue(name, out var engineCall))
+            {
+                _engineCalls.Add(name);
+                _liftedNames.Add(engineCall);
+            }
+            else if (Regex.IsMatch(name, "^[A-Z][A-Za-z0-9_]{3,}$") && !_erStrings.Contains(name) && !_ds3Assigned.Contains(name) && !Defined(name)
                 && !name.StartsWith("GOAL_", StringComparison.Ordinal))
                 Note(Unknown, name, by);
     }
@@ -627,6 +632,52 @@ public sealed class AiPort
         Needs(HksChunk.ReadGlobals(found.Function), new HashSet<string>(StringComparer.Ordinal) { name },
             found.Function.All().SelectMany(f => f.Constants).Select(c => c.AsString).OfType<string>(), $"{found.Script.Leaf} ({name})", null);
         return true;
+    }
+
+    /// <summary>
+    /// The engine calls (methods of the AI object, not Lua functions) DS3's program has and Elden Ring's lacks, with a
+    /// function that does the same through calls Elden Ring has. A script calling one stopped at it with an error, so the
+    /// enemy picked no act: the wolves of Ariandel (604000) ask <c>IsLockOnTarget(TARGET_ENE_0, TARGET_SELF)</c> whenever
+    /// their target is 8 to 20 m away, to circle a player who has them locked on. Found by looking up every method both
+    /// games' AI scripts call in both programs (2026-12-24): it is the only one an enemy reaches (IsLanding and
+    /// ChangeMoveAnimParam are in scripts no DS3 NpcThinkParam row names).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> EngineCalls = new Dictionary<string, string> { ["IsLockOnTarget"] = Ds3Prefix + "IsLockOnTarget" };
+
+    /// <summary>The engine calls of <see cref="EngineCalls"/> ported scripts make.</summary>
+    private readonly SortedSet<string> _engineCalls = new(StringComparer.Ordinal);
+    private readonly SortedDictionary<string, int> _engineCallRewrites = new(StringComparer.OrdinalIgnoreCase);
+    private int _engineCallsLeft;
+
+    /// <summary>
+    /// <code>function Ds3_IsLockOnTarget(ai, looker) return ai:IsInsideTargetEx(TARGET_SELF, looker, AI_DIR_TYPE_F, 45, 30) end</code>
+    /// A player who has an enemy locked on faces it: the enemy is in the 45 degrees in front of the player, within lock
+    /// distance. The only thing not told apart is a player who looks straight at the enemy without locking on.
+    /// </summary>
+    public static HksChunk.Function LockedOn(HksChunk.Function like)
+    {
+        const uint self = 11, call = 25, ret = 27;
+        static uint reg(int a) => (uint)a << 24;
+        var f = new HksChunk.Function
+        {
+            Constants = [HksChunk.Constant.Text("IsInsideTargetEx"), HksChunk.Constant.Text("TARGET_SELF"), HksChunk.Constant.Text("AI_DIR_TYPE_F"),
+                HksChunk.Constant.Number(45), HksChunk.Constant.Number(30)],
+            Instructions =
+            [
+                self | reg(2) | ((uint)MaxStack << 6),             // R2, R3 = ai.IsInsideTargetEx, ai (R0)
+                OpGetGlobal | reg(4) | (1u << 6),
+                reg(5) | (1u << 15),                               // R5 = looker (R1)
+                OpGetGlobal | reg(6) | (2u << 6),
+                HksChunk.LoadK(3) | reg(7),
+                HksChunk.LoadK(4) | reg(8),
+                call | reg(2) | (7u << 15) | (2u << 6),
+                ret | reg(2) | (2u << 15),
+                HksChunk.Return,
+            ],
+            Name = like.Name, Fixed = (byte[])like.Fixed.Clone(),
+        };
+        (f.Fixed[4], f.Fixed[5], f.Fixed[6], f.Fixed[7]) = (0, 2, 0, 9);   // no upvalues, two parameters, no "...", nine registers
+        return f;
     }
 
     /// <summary>The prefix a DS3 common function gets when it comes along beside Elden Ring's different one.</summary>
@@ -763,12 +814,16 @@ public sealed class AiPort
     private byte[] Renumbered(byte[] bytes, string leaf)
     {
         bool thinks = _thinkIds.Count > 0, effects = SpEffectPorted is not null;
-        if (!(thinks || effects || _ds3Renamed.Count > 0) || !HksChunk.Is(bytes))
+        if (!(thinks || effects || _ds3Renamed.Count > 0 || _engineCalls.Count > 0) || !HksChunk.Is(bytes))
             return bytes;
         var chunk = HksChunk.Read(bytes);
         int r = chunk.RenameGlobalReads(_ds3Renamed);
         if (r > 0)
             _renameRewrites[leaf] = r;
+        int e = chunk.ReplaceMethodCalls(EngineCalls, out int left);
+        _engineCallsLeft += left;
+        if (e > 0)
+            _engineCallRewrites[leaf] = e;
         int n = thinks ? RenumberThinkIds(chunk, _thinkIds) : 0;
         if (n > 0)
             _thinkRewrites[leaf] = n;
@@ -784,7 +839,7 @@ public sealed class AiPort
                 _spEffectIds.UnionWith(found);
             }
         }
-        return r + n + m == 0 ? bytes : chunk.Write();
+        return r + e + n + m == 0 ? bytes : chunk.Write();
     }
 
     // Lua 5.0 instructions (the AI files' "\x1bLua" 0x50 header): opcode bits 0-5, C bits 6-14, B bits 15-23, A bits
@@ -1061,6 +1116,12 @@ public sealed class AiPort
             bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + "ai_define_ds3.lua", list.Write()));
             added.AddRange(_liftedConstants.Keys);
         }
+        if (_engineCalls.Count > 0)
+        {
+            var functions = _engineCalls.Select(c => (EngineCalls[c], LockedOn(goals.Main))).ToList();
+            bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + "engine_calls_ds3.lua", HksChunk.Lifted(goals, functions).Write()));
+            added.AddRange(functions.Select(f => f.Item1));
+        }
         // Lifted functions before the DS3 files that came along whole: those files' main chunks call some of them as they
         // load (Gunda_battle.lua registers Gundyr's goal with RegisterTableGoal), and the binder loads in ID order. Up to
         // 2026-11-27 the lifted files came last, a nil call stopped Gunda_battle.lua loading, and Gundyr stood still.
@@ -1120,6 +1181,8 @@ public sealed class AiPort
         yield return $"# {_libraries.Count} DS3 common files added to aicommon: {string.Join(", ", _libraries.Select(l => l.Leaf))}";
         yield return $"# {_liftedNames.Count} DS3 functions lifted out of files that can't come along: {string.Join(", ", _lifted.SelectMany(l => l.Value.Select(f => $"{f.Name} ({l.Key.Leaf})")).Concat(_liftedConstants.Keys))}";
         yield return $"# {_ds3Renamed.Count} DS3 common functions used under their own code beside Elden Ring's different ones: {string.Join(", ", _ds3Renamed.Select(r => $"{r.Key} -> {r.Value}"))}; reads renamed in {_renameRewrites.Count} scripts";
+        yield return $"# {_engineCalls.Count} engine calls Elden Ring lacks, replaced with a function of the same meaning: {string.Join(", ", _engineCalls.Select(c => $"{c} -> {EngineCalls[c]}"))} in {string.Join(", ", _engineCallRewrites.Select(r => $"{r.Key} ({r.Value})"))}" +
+                     (_engineCallsLeft > 0 ? $"; {_engineCallsLeft} calls of a shape the port can't replace (HksChunk.ReplaceMethodCalls): those scripts stop there" : "");
         yield return $"# {_sharedNotes.Count} goals another script switches to, also loaded with aicommon: {string.Join(", ", _sharedNotes)}";
         yield return $"# {_newGoals.Count} goal numbers added to goal_list: {string.Join(", ", _newGoals.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";
         yield return $"# {_newLogics.Count} logic numbers added to logic_list: {string.Join(", ", _newLogics.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";

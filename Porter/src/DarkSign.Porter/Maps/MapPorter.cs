@@ -295,6 +295,7 @@ public static class MapPorter
             // Objects and map pieces only DS3's cutscenes use, before the materials and the table the cutscenes read.
             Step(report, "cutscene models", _objects.ConvertCutsceneModels);
             materials.AddRange(_objects.Models.MatbinFiles(0));
+            report.AppendLine("objects: " + _objects.Models.Shine.Summary);
             foreach (var areaTextures in textures.Values)
                 _objects.GiveTextures(areaTextures, ported[0].Slot.Ds3);
             Step(report, "object port", _objects.WriteReports);
@@ -1100,10 +1101,16 @@ public static class MapPorter
         {
             var masks = MapMasks.For(ds3);
             models.Masks = path => masks.Find(path, ds3Id);
+            models.Shines = path => masks.Shines(path, ds3Id);
             var lightmaps = MapLightmaps.For(ds3);
             models.Lightmaps = path => lightmaps.Find(path, ds3Id);
             models.SingleUseModels = ds3Msb.Parts.MapPieces.GroupBy(p => ModelNumber(p.ModelName), StringComparer.OrdinalIgnoreCase)
                 .Where(g => g.Count() == 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+        {
+            var ds3Params = MapLightScale.ReadDs3(ds3, ds3Id);
+            models.UnlitScale = MapUnlitLight.Scale(MapLightScale.ExposureOf(ds3Params));
+            models.FarFog = ds3Params is null ? null : MapFarFog.Pieces(ds3Msb, ds3Params, ModelNumber);
         }
         if (test != PieceTest.None)
             report.AppendLine(test switch
@@ -1116,7 +1123,7 @@ public static class MapPorter
         lock (_layouts)
             _layouts.UnionWith(models.TemplateLayouts());
         // The main slot this DS3 map's pieces were converted into, if this slot copies them (it waited for that slot).
-        (MapId Er, HashSet<string> Textures) main;
+        (MapId Er, HashSet<string> Textures, Dictionary<string, string> Normals) main;
         lock (_converted)
             _converted.TryGetValue(ds3Id, out main);
         turns.Give(MapTurns.Prepare, turn);
@@ -1284,12 +1291,12 @@ public static class MapPorter
                 report.AppendLine($"  tint (diagnostic): {name[9..]} = {marks}");
             }
         }
-        textures.Need(models.Textures, ds3Id);
+        textures.Need(models.Textures, ds3Id, models.Normals);
         int notesSoFar = models.Notes.Count;
         materials.AddRange(models.MatbinFiles(0));
         foreach (var note in models.Notes.Skip(notesSoFar).Distinct().Take(5))
             report.AppendLine($"  note: {note}");
-        report.AppendLine($"  sunlight: {models.Materials.Count(m => m.Template.Kind is "nolight" or "nolight-blend" or "nolight-edge" or "nolight-add" or "nolight-opacity")} unlit materials (sky domes and the layers around them) cast no shadow");
+        report.AppendLine($"  sunlight: {models.Materials.Count(m => m.Template.Kind == "nolight-edge" || MapUnlitLight.Applies(m.Template.Kind))} unlit materials (sky domes and the layers around them) cast no shadow");
         if (test != PieceTest.VanillaModel && copied == 0)
         {
             report.AppendLine($"  load: {models.LoadSummary}");
@@ -1299,8 +1306,11 @@ public static class MapPorter
         {
             report.AppendLine("  " + models.Overlays.Summary);
             report.AppendLine("  " + models.Blends.Summary);
+            report.AppendLine("  " + models.Shine.Summary);
             report.AppendLine("  " + models.Skies.Summary);
             report.AppendLine("  " + models.SkyFades.Summary);
+            report.AppendLine("  " + models.Unlit.Summary(models.UnlitScale));
+            report.AppendLine("  " + models.FarFogs.Summary);
             report.AppendLine("  " + models.UnlitBlends.Summary);
             report.AppendLine("  " + models.HalfNormalStats.Summary);
             report.AppendLine(models.TemplateSummary.Contains("lightmap=")
@@ -1308,10 +1318,10 @@ public static class MapPorter
                 : "  baked light: no Elden Ring two-layer blend template (M[AMSN_V][Mb2]) found; DS3's lightmaps are not carried");
         }
         if (copied > 0)
-            textures.Need(main.Textures, ds3Id);
+            textures.Need(main.Textures, ds3Id, main.Normals);
         else if (!slot.Probe && test == PieceTest.None)
             lock (_converted)
-                _converted[ds3Id] = (erId, models.Textures);
+                _converted[ds3Id] = (erId, models.Textures, models.Normals);
         report.AppendLine($"  time: {mapPieces.Count} map piece binders in {clock.Elapsed.TotalSeconds - waited:F0} s"
                           + (copied > 0 ? $" ({copied} copied from {main.Er})" : "") + $" on {Parallelism.Threads} threads"
                           + (waited >= 1 ? $" (then waited {waited:F0} s for the maps before it)" : ""));
@@ -1633,10 +1643,12 @@ public static class MapPorter
         {
             var maps = new List<MSB3>();
             var scripted = new List<(MapId, MSB3, EMEVD)>();
+            var views = new List<MapObjectViews.Map>();
             foreach (var slot in MapSlots.All.Where(s => !s.Probe && ds3.Contains(MsbPath(s.Ds3))))
             {
                 var msb = MSB3.Read(ds3.Read(MsbPath(slot.Ds3)));
                 maps.Add(msb);
+                views.Add(new MapObjectViews.Map(slot.Ds3, msb, MapLightScale.ReadDs3(ds3, slot.Ds3)));
                 try
                 {
                     if (ds3.Contains(MapEvents.ScriptPath(slot.Ds3)))
@@ -1664,7 +1676,7 @@ public static class MapPorter
             {
                 report.AppendLine($"  note: DS3 common_func unreadable ({ex.Message}); ladders its events animate stand still");
             }
-            return _objects = new ObjectPort(ctx, ds3, er, models.Fresh(), method, maps, objectParam, MapCollisions.LastTemplate, scripted, ds3Common)
+            return _objects = new ObjectPort(ctx, ds3, er, models.Fresh(), method, maps, objectParam, MapCollisions.LastTemplate, scripted, ds3Common, views)
             {
                 Ds3ObjActParam = objActParam,
             };
@@ -1938,7 +1950,7 @@ public static class MapPorter
 
     private static readonly Dictionary<MapId, (MapModelPort, BND4, DCX.CompressionInfo, MapId)> _templates = new();
     // The main slot each DS3 map's map pieces were converted into this run, and the textures they use.
-    private static readonly Dictionary<MapId, (MapId Er, HashSet<string> Textures)> _converted = new();
+    private static readonly Dictionary<MapId, (MapId Er, HashSet<string> Textures, Dictionary<string, string> Normals)> _converted = new();
 
     public const string LayoutsFile = "darksign_map_layouts.txt";
     private static readonly HashSet<string> _layouts = new();
