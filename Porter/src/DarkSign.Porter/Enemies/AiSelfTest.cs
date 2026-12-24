@@ -447,6 +447,17 @@ public static class AiSelfTest
         var chrAi = ai.Port(2230, 7071, "Jailer", ds3Think, erThink.Rows.Select(r => r.ID).ToHashSet().Contains);
         Check("AI: a think row per DS3 row of the character, the first with a ported goal is the one the spawn list uses",
             chrAi is { Rows.Count: 2 } && chrAi.Primary == 7071 * 10000 + AiPort.ThinkOffset && chrAi.Rows[1].Battle == AiPort.NoBattleGoal);
+        // Rows DS3's maps lend a character: row 0 (idle) and one of a character that isn't ported; not another ported one's.
+        var idle = new PARAM.Row(0, "", ds3Def);
+        idle["battleGoalId"]!.Value = 555555; idle["logicId"]!.Value = 10000;
+        ds3Think.Rows.Insert(0, idle);
+        var lent = AiPort.Borrowed(2290, [0, 223000, 229000, 777700], new HashSet<int> { 2290 }, ds3Think);
+        var lentAi = ai.Port(2290, 7080, "Dog", ds3Think, _ => false, lent);
+        Check("AI: a character also gets the rows DS3's maps lend it, numbered after its own; another ported character's stays with that one",
+            lent.SequenceEqual([0, 223000]) && AiPort.Borrowed(2290, [0, 223000], new HashSet<int> { 2290, 2230 }, ds3Think).SequenceEqual([0])
+            && lentAi is { Rows.Count: 2 } && lentAi.Rows[0] is { Ds3Think: 0, Battle: AiPort.NoBattleGoal } && lentAi.Rows[0].ErThink == 7080 * 10000 + AiPort.ThinkOffset + 100
+            && lentAi.Rows[1].ErThink == 7080 * 10000 + AiPort.ThinkOffset + 101 && lentAi.Primary == lentAi.Rows[1].ErThink);
+        ds3Think.Rows.Remove(idle);
         int rows = chrAi is null ? 0 : AiPort.ApplyParams(erThink, ds3Think, 39010000, chrAi);
         var row = erThink[70719000];
         Check("AI: the think row is the template's with DS3's senses and the ported goal and logic; a goal no DS3 script defines is no goal, not the template's",

@@ -290,11 +290,11 @@ public sealed class AiPort
     /// 1.0.851 every DS3 script's numbers counted for every enemy, which names nearly every attack ID (PR #381 left
     /// out 0-3 moves per enemy).
     /// </summary>
-    public HashSet<int> AskableFor(int ds3Chr, PARAM ds3Think, int min, int max)
+    public HashSet<int> AskableFor(int ds3Chr, PARAM ds3Think, int min, int max, IEnumerable<int>? borrowed = null)
     {
         var scripts = new HashSet<Script>(_ds3.Where(s => s.Common));
         var own = new List<Script>();
-        foreach (var row in ds3Think.Rows.Where(r => r.ID / 100 == ds3Chr))
+        foreach (var row in RowsOf(ds3Chr, ds3Think, borrowed))
         {
             int battle = IntCell(row, "battleGoalId"), logic = IntCell(row, "logicId");
             if (battle > 0)
@@ -394,22 +394,40 @@ public sealed class AiPort
     // ---- One character ----
 
     /// <summary>
+    /// The NpcThinkParam rows DS3's maps give a character that are neither its own (row / 100 = character) nor any
+    /// other ported character's: row 0, DS3's row without a battle goal (Rosaria's Fingers as grubs, the naked hollow at
+    /// Firelink Shrine, the Stray Demon that only heats up, Filianore as a husk: 7 placements), and the Undead dogs'
+    /// 202201 on two Irithyll dogs. Up to the full build b1224c such a placement took the character's first row, so the
+    /// ones DS3 leaves idle attacked. A row that is another ported character's is found with that one (ChrMap.ThinkAny).
+    /// </summary>
+    public static List<int> Borrowed(int ds3Chr, IEnumerable<int> placed, IReadOnlySet<int> portedChrs, PARAM ds3Think) =>
+        placed.Where(id => id >= 0 && id / 100 != ds3Chr && (id == 0 || !portedChrs.Contains(id / 100)) && ds3Think[id] is not null).Distinct().Order().ToList();
+
+    private static List<PARAM.Row> RowsOf(int ds3Chr, PARAM ds3Think, IEnumerable<int>? borrowed) =>
+        ds3Think.Rows.Where(r => r.ID / 100 == ds3Chr).OrderBy(r => r.ID)
+            .Concat((borrowed ?? []).Select(id => ds3Think[id]).OfType<PARAM.Row>().Where(r => r.ID / 100 != ds3Chr)).ToList();
+
+    /// <summary>
     /// The AI of one fully ported character: a row for each of DS3's NpcThinkParam rows of the character, with the
     /// goal and logic scripts ported (once each, however many characters share them). <paramref name="thinkTaken"/>
-    /// says whether Elden Ring's NpcThinkParam already has a row ID.
+    /// says whether Elden Ring's NpcThinkParam already has a row ID. <paramref name="borrowed"/>: rows of no ported
+    /// character that DS3's maps give this one (<see cref="Borrowed"/>), numbered after its own.
     /// </summary>
-    public ChrAi? Port(int ds3Chr, int newChr, string name, PARAM ds3Think, Func<int, bool> thinkTaken)
+    public ChrAi? Port(int ds3Chr, int newChr, string name, PARAM ds3Think, Func<int, bool> thinkTaken, IEnumerable<int>? borrowed = null)
     {
         var rows = new List<Think>();
-        foreach (var row in ds3Think.Rows.Where(r => r.ID / 100 == ds3Chr).OrderBy(r => r.ID))
+        int lent = 0;
+        foreach (var row in RowsOf(ds3Chr, ds3Think, borrowed))
         {
-            int erThink = newChr * 10000 + ThinkOffset + row.ID % 100;
+            int erThink = newChr * 10000 + ThinkOffset + (row.ID / 100 == ds3Chr ? row.ID % 100 : 100 + lent++);
             if (thinkTaken(erThink))
             {
                 Report.Add(Line(ds3Chr, name, row.ID, -1, "-", "-", "Elden Ring already has NpcThinkParam " + erThink));
                 continue;
             }
-            _thinkIds[row.ID] = erThink;
+            // Row 0 is every idle character's: a script that names 0 means no row.
+            if (row.ID > 0)
+                _thinkIds.TryAdd(row.ID, erThink);
             int battle = IntCell(row, "battleGoalId"), logic = IntCell(row, "logicId");
             var (erBattle, battleNote) = battle > 0 ? PortBattle(battle) : (battle, "");
             // A goal no DS3 script defines did nothing in DS3 either (the rows numbered x50/x90/x98/x99 that map

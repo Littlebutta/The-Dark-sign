@@ -433,10 +433,27 @@ public static partial class MapPortChecks
         Expect(result11.Notes.Any(n => n.Contains("1 on its group leader c0100")) && table11.All(t => !t.Contains("\t4000730\t"))
                && !WaveRosters.Drawn("c0100") && !WaveRosters.Drawn("c1000") && WaveRosters.Drawn("c1240"), "it is counted as unseen, and neither the randomizer nor the waves use it");
         Expect(SpawnListHasNoDummy(), "the F1 spawn list offers no invisible character");
+
+        // A helper that attacks unseen (UnseenHelpers, the Demon Prince's orbs): a character of its own with nothing to
+        // draw, on its own rows and script even when it walks a route, still not offered to the randomizer.
+        ds3.Parts.Enemies.Single(e => e.EntityID == 4000100).WalkRouteName = "route A";
+        var helperChooser = new EnemyPort.Chooser(SyntheticCatalog(), EnemyPort.ChrMap.Parse(["unseen\tc1240\t\t\t\tDemon Prince - Orb",
+            "npc\t124000\tc7105\t71050000\t71059000\tDemon Prince - Orb\tc1240", "chr\tc1240\tc7105\t71050000\t71059000\tDemon Prince - Orb",
+            "think\t124000\tc7105\t71059000\tDemon Prince - Orb"]));
+        var layout12 = MsbPort.Convert(ds3, SyntheticHost(), Ds3Id, ErId);
+        var table12 = new List<string>();
+        var result12 = EnemyPort.Place(ds3, layout12.Msb, Ds3Id, ErId, helperChooser,
+            e => new EnemyPort.Ds3Enemy(e.ModelName, e.NPCParamID, e.ModelName == "c1240" ? "Demon Prince - Dummy Entity - Orb" : e.ModelName, false,
+                e.ModelName == "c0000" || e.TalkID > 0), table: table12);
+        var orb = layout12.Msb.Parts.Enemies.FirstOrDefault(e => e.EntityID == 45000100);
+        Expect(orb is { ModelName: "c7105", NPCParamID: 71050000, ThinkParamID: 71059000 },
+            $"an unseen helper stands as its own ported character with its own script (got {orb?.ModelName}/{orb?.NPCParamID}/{orb?.ThinkParamID})");
+        Expect(result12.Notes.Any(n => n.Contains("1 as helpers that attack unseen")) && table12.All(t => !t.Contains("\t4000100\t")),
+            "it is counted as a helper and not offered to the randomizer");
     }
 
     private static bool SpawnListHasNoDummy() =>
-        Enemies.SpawnList.Lines(["chr\tc1240\tc1000\t70500000\t1\tTwin Princes Helper", "chr\tc1400\tc7001\t70010000\t70010000\tFire Keeper"], [],
+        Enemies.SpawnList.Lines(["chr\tc1240\tc1000\t70500000\t1\tTwin Princes Helper", "unseen\tc5021\t\t\t\tOrb", "chr\tc5021\tc7105\t71050000\t71059000\tOrb", "chr\tc1400\tc7001\t70010000\t70010000\tFire Keeper"], [],
             new HashSet<string>(), new HashSet<string> { "c7001" }) is var lines
         && lines.Count(l => l.StartsWith("DS3\t")) == 1 && lines.All(l => !l.Contains("\tc1000\t"));
 
