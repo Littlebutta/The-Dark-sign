@@ -59,6 +59,8 @@ public static class MapBakedLight
         public required Dictionary<string, Level> Levels { get; init; }
         /// <summary>How bright the reflection cube is made, against the host's even grey (the probes' median).</summary>
         public float CubeScale { get; init; } = 1;
+        /// <summary>DS3's own cube for the place (<see cref="MapReflections"/>), used instead of the even grey one.</summary>
+        public MapReflections.Reflection? Reflection { get; set; }
         /// <summary>The map-wide volume only: its open sky against the host colosseum's, as light (<see cref="HostSky"/>). <see cref="MapEnvironment.Write"/> dims the host's even light for the far scenery and its
         /// reflection cube by it, so the map is lit on one scale inside and outside the probed area.</summary>
         public float HostDim { get; init; } = 1;
@@ -581,7 +583,7 @@ public static class MapBakedLight
         var added = new List<BinderFile>();
         foreach (var volume in volumes)
             if (volume.Levels.TryGetValue(level, out var lv) && !bnd.Files.Any(f => f.Name.Contains(volume.Tag, StringComparison.OrdinalIgnoreCase)))
-                added.AddRange(Copies(bnd, volume, lv, hostTag));
+                added.AddRange(Copies(bnd, volume, level, lv, hostTag));
         int id = bnd.Files.Count == 0 ? 0 : bnd.Files.Max(f => f.ID) + 1;
         foreach (var f in added)
         {
@@ -592,7 +594,7 @@ public static class MapBakedLight
     }
 
     /// <summary>One volume's copies of the host point's light volume textures and reflection cube.</summary>
-    private static List<BinderFile> Copies(BND4 bnd, Volume volume, Level lv, string hostTag)
+    private static List<BinderFile> Copies(BND4 bnd, Volume volume, string level, Level lv, string hostTag)
     {
         var added = new List<BinderFile>();
         foreach (var file in bnd.Files)
@@ -618,6 +620,11 @@ public static class MapBakedLight
                 if (!lv.Bc7.TryGetValue(letter, out var data))
                     continue;
                 t.Bytes = VolumeDds(t.Bytes, lv.W, lv.H, lv.D, data);
+            }
+            else if (volume.Reflection is { } reflection)
+            {
+                t.Bytes = reflection.Write(t.Bytes, level == "high" ? MapReflections.HighSize : MapReflections.LowSize, MapReflections.Levels);
+                t.Mipmaps = MapReflections.Levels;
             }
             else
                 ScaleCube(t, volume.CubeScale);
@@ -652,6 +659,15 @@ public static class MapBakedLight
     public static string WriteIvInfo(PorterContext ctx, GameArchives er, MapId hostId, MapId erId, Volume? volume) =>
         WriteIvInfo(ctx, er, hostId, erId, volume is null ? [] : [volume]);
 
+    /// <summary>An entry of the volume info binder, compressed or not, for a point with DS3's cube (<see cref="MapReflections.NoLightRatio"/>).</summary>
+    private static byte[] NoRatio(byte[] file)
+    {
+        if (!DCX.Is(file))
+            return MapReflections.NoLightRatio(file);
+        var (bytes, compression) = GameArchives.SplitCompression(file);
+        return DcxPack.Compress(MapReflections.NoLightRatio(bytes), compression);
+    }
+
     /// <summary><see cref="WriteIvInfo(PorterContext, GameArchives, MapId, MapId, Volume?)"/> with entries for every volume's point.</summary>
     public static string WriteIvInfo(PorterContext ctx, GameArchives er, MapId hostId, MapId erId, IReadOnlyList<Volume> volumes)
     {
@@ -673,7 +689,12 @@ public static class MapBakedLight
             var copies = new List<BinderFile>();
             var ours = volumes.Select(v => v.Number.ToString("D4")).ToHashSet();
             foreach (var f in bnd.Files)
+            {
                 f.Name = NewIdFiles.Renamed(f.Name, hostId, erId);
+                // The host's own point shows the map's cube too (MapEnvironment.Write).
+                if (volume.Reflection is not null)
+                    f.Bytes = NoRatio(f.Bytes);
+            }
             foreach (var v in volumes)
                 foreach (var f in bnd.Files.ToList())
                 {
@@ -685,7 +706,7 @@ public static class MapBakedLight
                     int fa = first.IndexOf("GIIV", StringComparison.OrdinalIgnoreCase);
                     if (fa < 0 || first.Substring(fa + 4, 4) != f.Name.Substring(at + 4, 4))
                         continue;
-                    copies.Add(new BinderFile(f.Flags, 0, f.Name[..(at + 4)] + v.Number.ToString("D4") + f.Name[(at + 8)..], (byte[])f.Bytes.Clone()));
+                    copies.Add(new BinderFile(f.Flags, 0, f.Name[..(at + 4)] + v.Number.ToString("D4") + f.Name[(at + 8)..], v.Reflection is null ? (byte[])f.Bytes.Clone() : NoRatio(f.Bytes)));
                 }
             int id = bnd.Files.Count == 0 ? 0 : bnd.Files.Max(f => f.ID) + 1;
             foreach (var c in copies)
