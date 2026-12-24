@@ -125,35 +125,21 @@ public static partial class MapPortChecks
 
     private static void LampStrengths()
     {
-        // The High Wall's lamps as DS3's light file holds them: a plaza statue spot, the spot aimed at Vordt's door
-        // from 154 m away, the steep-falloff statue spot, and an ordinary lamp.
-        BTL.Light Lamp(string name, BTL.LightType type, float power, float reach, float sharpness) =>
-            new() { Name = name, Type = type, DiffusePower = power, SpecularPower = power, Radius = reach, Sharpness = sharpness };
-        var statue = Lamp("statue spot 001", BTL.LightType.Spot, 20, 23, 20);
-        var door = Lamp("door spot", BTL.LightType.Spot, 4, 240, 20);
-        var steep = Lamp("statue spot", BTL.LightType.Spot, 40, 23, 0.3f);
-        var plain = Lamp("corridor", BTL.LightType.Point, 1.2f, 7, 0.5f);
-        var specOnly = new BTL.Light { Name = "spec", Type = BTL.LightType.Point, DiffusePower = 0, SpecularPower = 30, Radius = 10, Sharpness = 20 };
-        Expect(MathF.Abs(MapLampStrength.Air(statue) - 438.1f) < 0.5f && MathF.Abs(MapLampStrength.Surface(statue) - 19.32f) < 0.05f
-               && MathF.Abs(MapLampStrength.Air(door) - 914.3f) < 0.5f,
-            $"DS3's spots as measured: statue air {MapLampStrength.Air(statue)}, surface {MapLampStrength.Surface(statue)}, door air {MapLampStrength.Air(door)}");
-        // Stormveil's strongest (spot_食堂の窓A001: 6, reach 20 m, sharpness 1.5) is the limit itself.
-        var stormveil = Lamp("spot_食堂の窓A001", BTL.LightType.Spot, 6, 20, 1.5f);
-        Expect(MapLampStrength.Fit(stormveil, 1) is null && stormveil.DiffusePower == 6, "Elden Ring's own strongest lamp passes unchanged");
+        // Elden Ring's curve with the ported source size against DS3's (1 - d/R)^2, for a short and a long reach.
+        foreach (var reach in new[] { 4f, 12f, 60f })
+            foreach (var share in new[] { 0.1f, 0.25f, 0.5f, 0.75f, 0.9f, 1f })
+                Expect(MathF.Abs(MapLampStrength.ErFalloff(share * reach, reach, MapLampStrength.SourceSize * reach) - MapLampStrength.Ds3Falloff(share * reach, reach)) < 0.11f,
+                    $"a {reach} m lamp at {share} of its reach falls off as DS3's");
+        // What DS3's own numbers did in Elden Ring: 20 floods a hall, 0.5 leaves nothing of a 12 m lamp.
+        Expect(MapLampStrength.ErFalloff(5, 10, 20) > 0.7f && MapLampStrength.ErFalloff(6, 12, 0.5f) < 0.01f, "DS3's Sharpness is no falloff");
 
         const float sun = 0.5f / 1.23f;   // the colosseum's sun over the High Wall's
-        var changes = new[] { statue, door, steep, plain, specOnly }.Select(l => MapLampStrength.Fit(l, sun)).ToList();
-        Expect(changes[3] is null && MathF.Abs(plain.DiffusePower - 1.2f * sun) < 1e-4f, $"an ordinary lamp only takes the sun scale ({plain.DiffusePower})");
-        Expect(changes[0] is { Why: "light along its reach", Before: 20 } && MathF.Abs(MapLampStrength.Air(statue) - MapLampStrength.ErMaxAir) < 0.01f
-               && MapLampStrength.Surface(statue) <= MapLampStrength.ErMaxSurface && statue.DiffusePower is > 3 and < 3.5f && statue.SpecularPower == statue.DiffusePower,
-            $"the statue spot comes down to Elden Ring's limit ({statue.DiffusePower})");
-        Expect(changes[1] is not null && door.DiffusePower < 0.35f && MathF.Abs(MapLampStrength.Air(door) - MapLampStrength.ErMaxAir) < 0.01f,
-            $"the 240 m door spot comes down the most ({door.DiffusePower})");
-        Expect(changes[2] is not null && MapLampStrength.Air(steep) <= MapLampStrength.ErMaxAir + 0.01f && MapLampStrength.Surface(steep) <= MapLampStrength.ErMaxSurface,
-            "a strong lamp with a steep falloff is measured with its falloff");
-        Expect(changes[4] is { Why: "light on surfaces" } && specOnly.DiffusePower == 0 && MathF.Abs(MapLampStrength.Surface(specOnly) - MapLampStrength.ErMaxSurface) < 0.01f,
-            "a lamp that only lights reflections is measured by that strength");
-        Expect(statue.Radius == 23 && statue.Sharpness == 20, "reach and falloff stay DS3's");
+        var statue = new BTL.Light { Name = "statue spot 001", Type = BTL.LightType.Spot, DiffusePower = 20, SpecularPower = 10, Radius = 23, Sharpness = 20 };
+        MapLampStrength.Fit(statue, sun);
+        Expect(MathF.Abs(statue.DiffusePower - 20 * sun / MathF.PI) < 1e-4f && MathF.Abs(statue.SpecularPower * 2 - statue.DiffusePower) < 1e-4f,
+            $"a lamp takes the light scale over pi, whatever its strength ({statue.DiffusePower})");
+        Expect(statue.Radius == 23 && MathF.Abs(statue.Sharpness - 0.28f * 23) < 1e-4f, "the reach stays DS3's and the source size follows it");
+        Expect(MapLampStrength.Describe(sun).Contains("times 0.129") && MapLampStrength.Describe(sun).Contains("0.28 x reach"), MapLampStrength.Describe(sun));
 
         GPARAM Sun(float strength, bool ds3)
         {
@@ -165,8 +151,6 @@ public static partial class MapPortChecks
         Expect(MapLampStrength.SunScale(null, Sun(1.23f, true)) == 1 && MapLampStrength.SunScale(Sun(0.5f, false), new GPARAM()) == 1, "sun scale: 1 when either file has no sun");
         Expect(MapLampStrength.SunScale(Sun(0.5f, false), Sun(50, true)) == MapLampStrength.MinSunScale
                && MapLampStrength.SunScale(Sun(5, false), Sun(0.5f, true)) == MapLampStrength.MaxSunScale, "sun scale: kept inside its range");
-        Expect(MapLampStrength.Describe(sun, changes.OfType<MapLampStrength.Change>().ToList(), 5).Contains("4 of 5 turned down")
-               && MapLampStrength.Describe(1, [], 3).Contains("every lamp is inside"), "the log line names what was turned down");
     }
 
     private static void FlameLamps()
@@ -250,7 +234,6 @@ public static partial class MapPortChecks
                && alone.DiffuseColor.B == 120 && alone.UnkA0.SequenceEqual(new byte[] { 0, 0, 2, 0 }),
             "the lamp has the settings of Elden Ring's torch lamps");
         Expect(MapLighting.IsLive(alone) && alone.UnkC0.SequenceEqual(MapLighting.LiveLamp) && !ReferenceEquals(alone.UnkC0, MapLighting.LiveLamp), "the flame lamp is drawn live");
-        Expect(MapLampStrength.Fit(FlameLights.NewLamp("x", "y"), 1) is null, "a flame lamp is inside Elden Ring's limits");
         Expect(!alone.Unk00.SequenceEqual(table.Unk00) && alone.Unk00.Any(b => b != 0), "each lamp carries its own ID bytes");
         var read = BTL.Read(btl.Write());
         Expect(read.Lights.Count == 4 && read.Lights[3].Name == alone.Name && read.Lights[3].Unk00.SequenceEqual(alone.Unk00) && read.Lights[3].Radius == alone.Radius,
