@@ -79,6 +79,8 @@ public static class MapDiag
             return MapWorldDiag.Run(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("view-lists", StringComparison.OrdinalIgnoreCase))
             return MapViewLists.Diag(ctx, args.Skip(1).ToList());
+        if (args.Count > 0 && args[0].Equals("split-textures", StringComparison.OrdinalIgnoreCase))
+            return MapTextureFiles.Diag(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("people-flags", StringComparison.OrdinalIgnoreCase))
         {
             // Writes only Mods\ER\darksign_people_flags.txt (what port-maps writes at the end), from the built mod files,
@@ -110,6 +112,7 @@ public static class MapDiag
             Console.Error.WriteLine("map-diag music [DS3 map ID...]     (DS3's sound regions, the script events that switch music and what starts them)");
             Console.Error.WriteLine("map-diag world [DS3 map ID...]     (every map's pieces, collisions and walkable floor in DS3's shared world space, TSVs)");
             Console.Error.WriteLine("map-diag view-lists [stay|drop|near|old] (what the built layouts show from each floor; keep hidden pieces loaded, drop them, or show everything near from everywhere as before the lists)");
+            Console.Error.WriteLine("map-diag split-textures [area...]  (a finished build's texture files: moves what passed 4 GiB of an area's first file into the next, then checks every texture's place)");
             Console.Error.WriteLine("map-diag streaks [DS3 map ID...]   (stretched or broken triangles in the built mod's map piece models, against DS3's)");
             Console.Error.WriteLine("map-diag object-events [DS3 map ID...] (each object's ObjAct events and script events, and whether the port keeps them)");
             return 1;

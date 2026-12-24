@@ -102,22 +102,22 @@ public sealed class MapTextures
     /// <summary>
     /// Where the ported textures go. Elden Ring ships no map area texture binders (its map textures are in the asset
     /// texture archives), but it loads map/mXX/common/mXX_0000.tpfbhd when one exists: JortPob puts its textures there.
+    /// This is the first of the four files the game reads; what doesn't fit goes into the next (<see cref="MapTextureFiles"/>).
     /// </summary>
-    public static string CommonBinder(string areaFolder) => $"/map/{areaFolder}/common/{areaFolder}_0000.tpfbhd";
+    public static string CommonBinder(string areaFolder) => MapTextureFiles.Header(areaFolder, 0);
 
     public string Write(PorterContext ctx, GameArchives ds3, GameArchives er)
     {
-        var target = CommonBinder(_er.AreaFolder);
-        var bhdPath = ctx.ModPath(MapPorter.ModParts(target));
-        var bdtPath = ctx.ModPath(MapPorter.ModParts(target[..^3] + "bdt"));
+        var targets = MapTextureFiles.Paths(_er.AreaFolder).ToList();
+        var paths = targets.Select(t => ctx.ModPath(MapPorter.ModParts(t))).ToList();
         // A full run (it deleted its outputs first) gets the area's binders from the build cache when an earlier build
         // made them from the same inputs: linked into the mod folder, not read from DS3, re-encoded and written again
         // (BuildCache.GetOrMakeFiles). A --only run adds to what an earlier run wrote, and Elden Ring's own binder (it has
         // none today) is read first: those are made here as before.
-        if (er.Contains(target) || File.Exists(bhdPath) || File.Exists(bdtPath))
-            return WriteBinder(ctx, ds3, er, bhdPath, bdtPath);
-        return BuildCache.GetOrMakeFiles("area-textures", _er.AreaFolder, key => CacheKey(key, ds3), [bhdPath, bdtPath],
-            files => WriteBinder(ctx, ds3, er, files[0], files[1]));
+        if (targets.Any(er.Contains) || paths.Any(File.Exists))
+            return WriteBinder(ctx, ds3, er, paths);
+        return BuildCache.GetOrMakeFiles("area-textures", _er.AreaFolder, key => CacheKey(key, ds3), paths,
+            files => WriteBinder(ctx, ds3, er, files));
     }
 
     /// <summary>
@@ -194,7 +194,7 @@ public sealed class MapTextures
     /// </summary>
     private static byte[] FlatDullNormal() => ModelPort.SolidDxt1(0x8400);
 
-    private string WriteBinder(PorterContext ctx, GameArchives ds3, GameArchives er, string writeBhd, string writeBdt)
+    private string WriteBinder(PorterContext ctx, GameArchives ds3, GameArchives er, IReadOnlyList<string> writeTo)
     {
         // Every DS3 texture the models need, by name. A texture usually sits in its own map's area; DS3 map
         // textures are named after the area they come from (m40_00_...), so another area is tried by that prefix.
@@ -251,14 +251,12 @@ public sealed class MapTextures
 
         var area = _er.AreaFolder;
         var target = CommonBinder(area);
-        var bhdPath = ctx.ModPath(MapPorter.ModParts(target));
-        var bdtPath = ctx.ModPath(MapPorter.ModParts(target[..^3] + "bdt"));
         var textures = new SortedDictionary<string, TPF.Texture>(StringComparer.OrdinalIgnoreCase);
         // Full copies read back from a binder an earlier run wrote: already at that run's size, never cut again.
         var kept = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        void Keep(byte[] bhd, byte[] bdt)
+        void Keep(BXF4 bxf)
         {
-            foreach (var f in BXF4.Read(bhd, bdt).Files)
+            foreach (var f in bxf.Files)
             {
                 var name = TextureNameOf(f.Name);
                 if (name.EndsWith("_l", StringComparison.OrdinalIgnoreCase))
@@ -272,10 +270,12 @@ public sealed class MapTextures
             }
         }
         // Elden Ring's own binder when it has one (it doesn't today), then what an earlier --only run wrote.
-        if (er.Contains(target))
-            Keep(er.Read(target), er.Read(target[..^3] + "bdt"));
-        if (File.Exists(bhdPath) && File.Exists(bdtPath))
-            Keep(File.ReadAllBytes(bhdPath), File.ReadAllBytes(bdtPath));
+        var headers = Enumerable.Range(0, MapTextureFiles.Parts).Select(n => MapTextureFiles.Header(area, n)).ToList();
+        foreach (var path in headers.Where(er.Contains))
+            Keep(BXF4.Read(er.Read(path), er.Read(MapTextureFiles.DataOf(path))));
+        foreach (var path in headers.Select(h => ctx.ModPath(MapPorter.ModParts(h))))
+            if (File.Exists(path) && File.Exists(MapTextureFiles.DataOf(path)))
+                Keep(BXF4.Read(path, MapTextureFiles.DataOf(path)));
 
         // A DS3 texture by name, for the sky layers' baked textures (MapSkyFades), which are made from one or three.
         TPF.Texture? FindSource(string n)
@@ -443,10 +443,10 @@ public sealed class MapTextures
         sources.Clear();
         decoded.Clear();
         borrowed.Clear();
-        var bxf = BuildBinder(toWrite, EntryCompression, 0, 1, kept, release: true);
-        Directory.CreateDirectory(Path.GetDirectoryName(writeBhd)!);
-        bxf.Write(writeBhd, writeBdt);
-        var summary = $"textures {area}: {added} DS3 textures, {texturesInAll} in all, in {target.TrimStart('/')}";
+        int parts = MapTextureFiles.Write(BuildBinder(toWrite, EntryCompression, 0, 1, kept, release: true), writeTo);
+        var summary = $"textures {area}: {added} DS3 textures, {texturesInAll} in all, in {target.TrimStart('/')}"
+                      + (parts > 1 ? $" and the {parts - 1} after it, since one file's index reaches 4096 MB" : "")
+                      + $" ({string.Join(", ", writeTo.Where((_, i) => i % 2 == 1).Take(parts).Select(f => Mb(new FileInfo(f).Length)))} MB)";
         if (borrowedCount > 0)
             summary += $"; {borrowedCount} borrowed from DS3 character or object binders";
         if (baked > 0 || bakeFailed.Count > 0)
