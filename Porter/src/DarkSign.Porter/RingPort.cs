@@ -131,9 +131,7 @@ public static class RingPort
                 continue;
             }
             var er = new PARAM.Row(id, name, erAcc.AppliedParamdef);
-            for (int i = 0; i < er.Cells.Count; i++)
-                if (common[i] is { } usual)
-                    er.Cells[i].Value = usual;
+            ParamDefaults.Fill(er, common);
             // The effect: DS3's row in Elden Ring's numbering (the ring does nothing when it can't be carried).
             int effect = ds3Effect > 0 ? portEffect(ds3Effect) : -1;
             ParamDefaults.Set(er, "refId", effect);

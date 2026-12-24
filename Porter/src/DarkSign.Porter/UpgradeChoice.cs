@@ -74,9 +74,7 @@ public static class UpgradeChoice
         // (a blank row has every multiplier at 0, see SpEffectPort).
         var common = ParamDefaults.Common(effects, r => r.ID < SpEffectPort.FirstNewId);
         var effect = new PARAM.Row(SpEffect, "[Dark Sign] Smithing Choice", effects.AppliedParamdef);
-        for (int i = 0; i < effect.Cells.Count; i++)
-            if (common[i] is { } usual)
-                effect.Cells[i].Value = usual;
+        ParamDefaults.Fill(effect, common);
         ParamDefaults.Set(effect, "effectEndurance", 1);
         foreach (var chain in new[] { "replaceSpEffectId", "cycleOccurrenceSpEffectId", "atkOccurrenceSpEffectId" })
             ParamDefaults.Set(effect, chain, -1);
