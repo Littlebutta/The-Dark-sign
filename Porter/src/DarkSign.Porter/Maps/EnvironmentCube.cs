@@ -192,12 +192,29 @@ public sealed class EnvironmentCube
         return d.Z > 0 ? (4, d.X / a.Z, -d.Y / a.Z) : (5, -d.X / a.Z, -d.Y / a.Z);
     }
 
+    /// <summary>An empty BC6H cube of another size and number of levels, with <paramref name="host"/>'s header otherwise.</summary>
+    public static byte[] Shaped(byte[] host, int size, int levels)
+    {
+        var (offset, dxgi) = MapEnvironment.Layout(host);
+        if (offset < 0 || dxgi != MapEnvironment.DxgiBc6hUf16)
+            throw new InvalidDataException($"the host's reflection cube isn't BC6H (format {dxgi})");
+        var dds = new byte[offset + 6 * Enumerable.Range(0, levels).Sum(l => LevelBytes(dxgi, Math.Max(1, size >> l)))];
+        host.AsSpan(0, offset).CopyTo(dds);
+        void Set(int at, int value) => BinaryPrimitives.WriteInt32LittleEndian(dds.AsSpan(at), value);
+        Set(12, size);
+        Set(16, size);
+        Set(20, LevelBytes(dxgi, size));
+        Set(28, levels);
+        return dds;
+    }
+
     /// <summary>
     /// This cube written in the shape (size, levels, BC6H) of <paramref name="host"/>, a DDS file of one of Elden Ring's:
     /// turned by <paramref name="degrees"/> about the vertical, as the map it belongs to is, and its light times
-    /// <paramref name="scale"/>. <paramref name="sourceLevel"/> names the level of this cube each host level is taken from.
+    /// <paramref name="scale"/>. <paramref name="sourceLevel"/> names the level of this cube each host level is taken from;
+    /// between two levels the two are mixed, as a shader mixes them.
     /// </summary>
-    public byte[] WriteAs(byte[] host, float degrees, Vector3 scale, Func<int, int> sourceLevel)
+    public byte[] WriteAs(byte[] host, float degrees, Vector3 scale, Func<int, float> sourceLevel)
     {
         if (Read(host, out var why) is not { } shape || shape.Dxgi != MapEnvironment.DxgiBc6hUf16)
             throw new InvalidDataException($"the host's reflection cube can't be written: {(why.Length > 0 ? why : $"format {MapEnvironment.Layout(host).Dxgi}")}");
@@ -206,8 +223,10 @@ public sealed class EnvironmentCube
         var result = (byte[])host.Clone();
         for (int l = 0; l < shape.Levels; l++)
         {
-            int level = Math.Clamp(sourceLevel(l), 0, Levels - 1), from = SizeOf(level), size = shape.SizeOf(l), side = Math.Max(1, (int)MathF.Ceiling(from / (float)size));
-            var faces = Enumerable.Range(0, 6).Select(f => Face(f, level)).ToArray();
+            float wanted = Math.Clamp(sourceLevel(l), 0, Levels - 1);
+            int level = (int)wanted, size = shape.SizeOf(l), side = Math.Max(1, (int)MathF.Ceiling(SizeOf(level) / (float)size));
+            var sharp = Enumerable.Range(0, 6).Select(f => Face(f, level)).ToArray();
+            var soft = wanted > level ? Enumerable.Range(0, 6).Select(f => Face(f, level + 1)).ToArray() : null;
             int start = shape.Offset + shape._levelOffsets[l];
             Parallel.For(0, 6, f =>
             {
@@ -217,7 +236,11 @@ public sealed class EnvironmentCube
                     // Several looks per texel when this cube is finer, so nothing small is stepped over.
                     var sum = Vector3.Zero;
                     for (int s = 0; s < side * side; s++)
-                        sum += Sample(faces, from, Vector3.TransformNormal(Texel(f, i % size * side + s % side, i / size * side + s / side, size * side).Direction, back));
+                    {
+                        var look = Vector3.TransformNormal(Texel(f, i % size * side + s % side, i / size * side + s / side, size * side).Direction, back);
+                        var light = Sample(sharp, SizeOf(level), look);
+                        sum += soft is null ? light : Vector3.Lerp(light, Sample(soft, SizeOf(level + 1), look), wanted - level);
+                    }
                     px[i] = sum / (side * side) * scale;
                 }
                 Bc6hEncoder.Encode(px, size).CopyTo(result, start + f * shape._faceBytes);

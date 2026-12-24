@@ -69,6 +69,14 @@ public static class MapEnvironment
         var cubes = new List<string>();
         int volumeCount = 0, cubeCount = 0, bakedFiles = 0;
         var skipped = new List<string>();
+        // The far scenery's cube: DS3's for open ground where the map has cubes, else the host's as one even grey.
+        string Cube(TPF.Texture t)
+        {
+            if (baked is not { Count: > 0 } || baked[0].Reflection is not { } reflection || EnvironmentCube.Read(t.Bytes, out _) is not { } shape || shape.Dxgi != DxgiBc6hUf16)
+                return NeutraliseCube(t, dim);
+            t.Bytes = reflection.Write(t.Bytes, shape.Size, shape.Levels);
+            return $"DS3's cube {reflection.Number}";
+        }
         foreach (var path in binders)
         {
             var (bytes, compression) = er.ReadWithCompression(path);
@@ -83,7 +91,7 @@ public static class MapEnvironment
                 {
                     var name = t.Name ?? "";
                     var result = name.Contains("_GIIV", StringComparison.OrdinalIgnoreCase) ? NeutraliseVolume(t, dim)
-                        : name.Contains("_GILM", StringComparison.OrdinalIgnoreCase) ? NeutraliseCube(t, dim)
+                        : name.Contains("_GILM", StringComparison.OrdinalIgnoreCase) ? Cube(t)
                         : null;
                     if (result is null)
                         continue;
@@ -117,7 +125,7 @@ public static class MapEnvironment
             File.WriteAllBytes(target, DcxPack.Compress(bnd.Write(), compression));
         }
         var line = $"environment light: {binders.Count} environment map binders written from {hostId}'s with {volumeCount} light volume textures and "
-                   + $"{cubeCount} reflection cubes made one even grey (the colosseum's colour and arena taken out)"
+                   + $"{cubeCount} reflection cubes made {(baked is { Count: > 0 } && baked[0].Reflection is not null ? "even grey and DS3's own" : "one even grey")} (the colosseum's colour and arena taken out)"
                    + (Math.Abs(dim - 1) > 0.005f ? FormattableString.Invariant($", at {dim:0.00} of the colosseum's strength (DS3's sky against its sun)") : "");
         if (volumes.Count > 0)
             line += $"; e.g. {volumes[0]}";

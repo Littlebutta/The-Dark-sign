@@ -12,6 +12,7 @@ public static partial class MapPortChecks
         yield return ("reflection cubes: BC6H writing keeps light within a few percent, bright or dark", CubeBc6h);
         yield return ("reflection cubes: written in the host's shape, turned with the map and scaled", CubeWrite);
         yield return ("reflection cubes: a texture's name gives its environment point", CubePoints);
+        yield return ("reflection cubes: every room gets the cube DS3's draw params name, on the light scale, in Stormveil's shape", CubesGiven);
     }
 
     /// <summary>A cube DDS (DX10 header) from each level's pixel data, written face by face.</summary>
@@ -132,6 +133,65 @@ public static partial class MapPortChecks
                 Expect(Vector3.Distance(lean, turned) < 0.05f, $"{size} px, level {l}: leans {lean}, not {turned}");
             }
         }
+    }
+
+    private static void CubesGiven()
+    {
+        // DS3's levels on Elden Ring's: ends together, DS3's last used level is 6.
+        Expect(Enumerable.Range(0, 6).Select(l => MapReflections.SourceLevel(l, 6)).SequenceEqual([0, 1.3f, 2.6f, 3.9f, 5.2f, 6]), "levels of a 6-level cube");
+        Expect(MapReflections.SourceLevel(4, 5) == 6 && MathF.Abs(MapReflections.SourceLevel(2, 5) - 3.25f) < 1e-5f, "levels of a 5-level cube");
+
+        // One even light per level (1 to 8), so a written level shows which of DS3's it came from.
+        EnvironmentCube Even(float light) => EnvironmentCube.Read(CubeDds(10, 128, 8, (_, l) =>
+        {
+            int s = 128 >> l;
+            var px = new byte[s * s * 8];
+            for (int i = 0; i < s * s * 4; i++)
+                BinaryPrimitives.WriteHalfLittleEndian(px.AsSpan(i * 2), (Half)(light * (l + 1)));
+            return px;
+        }), out _)!;
+        var (volumes, _, msb) = BuildAreas();
+        volumes.Insert(0, MapBakedLight.Bake(SyntheticProbes(), 56));
+        msb.Regions.EnvironmentMapPoints.Add(new SoulsFormats.MSBE.Region.EnvironmentMapPoint { Name = MapBakedLight.PointName, UnkT24 = 128, UnkT28 = 6 });
+        var cubes = new Dictionary<int, EnvironmentCube> { [100] = Even(1), [200] = Even(10) };
+        // Box 101 has no cube of its own: DS3 names 100's, at half strength.
+        var rows = new Dictionary<int, (int, float)> { [100] = (100, 1), [101] = (100, 0.5f), [200] = (200, 1) };
+        var line = MapReflections.Give(volumes, msb, AreaLayout(), cubes, rows, 0.4f, 0);
+        var given = volumes.ToDictionary(v => v.Number, v => v.Reflection!);
+        Expect(given.Values.All(r => r is not null) && given[100].Number == 100 && given[101].Number == 100 && given[200].Number == 200, line);
+        float scale = 0.4f / MathF.PI;
+        Expect(MathF.Abs(given[100].Scale - scale) < 1e-6f && MathF.Abs(given[101].Scale - scale / 2) < 1e-6f, $"on DS3's light scale over pi, times the box's own strength: {given[101].Scale}");
+        var points = msb.Regions.EnvironmentMapPoints.ToDictionary(p => MapLightAreas.NumberOf(p.Name));
+        Expect(points[101].Position == new Vector3(31, 1, 5) && points[101].UnkT24 == 64 && points[101].UnkT28 == 5, "the point stands where DS3 took the cube, and names its size");
+
+        var host = MapEnvironment.TestDds(MapEnvironment.DxgiBc6hUf16, MapEnvironment.Bc6hBlock(0.5f));
+        BinaryPrimitives.WriteInt32LittleEndian(host.AsSpan(112), 0xFE00);
+        BinaryPrimitives.WriteInt32LittleEndian(host.AsSpan(136), 4);
+        foreach (var (level, size) in new[] { ("high", 128), ("low", 64) })
+        {
+            var bnd = new SoulsFormats.BND4();
+            SoulsFormats.TPF One(string name, byte[] dds, byte format) => new() { Textures = { new SoulsFormats.TPF.Texture(name, format, 0, dds, SoulsFormats.TPF.TPFPlatform.PC) } };
+            foreach (var (name, dds, format) in new[] { ("m45_00_00_00_GIIV0000_00_W", HostVolumeDds(250, 230, 170, 50), (byte)102), ("m45_00_00_00_GILM0000_00_rem", host, (byte)115) })
+                bnd.Files.Add(new SoulsFormats.BinderFile(SoulsFormats.Binder.FileFlags.Flag1, bnd.Files.Count, $@"N:\GR\data\INTERROOT_win64\map\m45_00_00_00\tex\Envmap\{level}\00\{name}.tpf", One(name, dds, format).Write()));
+            MapBakedLight.AddTo(bnd, volumes, $"/map/m45/m45_00_00_00/m45_00_00_00_envmap_00_{level}_00.tpfbnd.dcx", MapId.Parse("m45_00_00_00"), MapId.Parse("m11_70_00_00"));
+            var t = SoulsFormats.TPF.Read(bnd.Files.Single(f => f.Name.Contains("GILM0200")).Bytes).Textures[0];
+            var cube = EnvironmentCube.Read(t.Bytes, out var why);
+            Expect(cube is not null && cube.Size == size && cube.Levels == 5 && t.Mipmaps == 5, $"{level}: {why} {cube?.Size} px, {t.Mipmaps} levels");
+            for (int l = 0; l < 5; l++)
+            {
+                float got = cube!.Measure(l).Mean.X, want = 10 * (MapReflections.SourceLevel(l, 5) + 1) * scale;
+                Expect(MathF.Abs(got / want - 1) < 0.03f, $"{level} level {l}: {got}, not {want}");
+            }
+        }
+
+        var entry = new byte[28];
+        foreach (var (at, v) in new[] { (8, 0.1f), (12, 0.2f), (16, 0.3f), (20, 0.02f), (24, 1f) })
+            BinaryPrimitives.WriteSingleLittleEndian(entry.AsSpan(at), v);
+        entry[0] = 1;
+        var off = MapReflections.NoLightRatio(entry);
+        Expect(off[0] == 1 && off.AsSpan(8, 16).IndexOfAnyExcept((byte)0) < 0 && BinaryPrimitives.ReadSingleLittleEndian(off.AsSpan(24)) == 1, "only the light's four numbers go");
+
+        Expect(MapReflections.Give(volumes, msb, AreaLayout(), new Dictionary<int, EnvironmentCube>(), rows, 0.4f, 0).Contains("no reflection cubes"), "a map without cubes keeps the even grey ones");
     }
 
     private static void CubePoints()
