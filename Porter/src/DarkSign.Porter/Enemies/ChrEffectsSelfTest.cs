@@ -112,8 +112,9 @@ public static class ChrEffectsSelfTest
             && convertedFxr.AsSpan().IndexOf(BitConverter.GetBytes(950_001f)) >= 0 && convertedFxr.AsSpan().IndexOf(BitConverter.GetBytes(30f)) < 0);
         ds3Fx.Fxr[504] = new FxrPort.Ds3File(new BinderFile(Binder.FileFlags.Flag1, 504, @"N:\FDP\data\Sfx\effect\f000000504.fxr", js.FlameSample(504, 30, 1, 0.6f, 0.3f, true, 0.01f)), "test");
         var torchLight = js.LightsOfConverted(converter.Get(504)!.Fxr);
-        Check($"enemy effects: the light an effect carries (a hollow's torch) gets Elden Ring's settings and lights the room, as a weapon's does ({string.Join(" ", torchLight.Select(x => x.ToString()))})",
-            torchLight is [{ Adaptation: 1, Falloff: 0.25f, Volume: 0.5f }]);
+        Check($"enemy effects: the light an effect carries (a hollow's torch) takes the lamps' rule and lights the room, as a weapon's does ({string.Join(" ", torchLight.Select(x => x.ToString()))})",
+            torchLight is [{ Adaptation: 0, Volume: 0, Strength: { } lit, Falloff: { } size, Radius: { } reach }]
+            && MathF.Abs(lit - 25.5f * EffectStrength.LightOf(null)) < 1e-3f && MathF.Abs(size - Maps.MapLampStrength.SourceSize * reach) < 1e-3f);
         var (second, _) = layout.Create();
         var again = converter.AddTo(second, [501], layout);
         Check("enemy effects: an effect is the same bytes in every character's binder",

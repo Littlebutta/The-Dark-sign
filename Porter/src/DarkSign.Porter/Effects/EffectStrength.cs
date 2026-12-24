@@ -28,8 +28,11 @@ namespace DarkSign.Porter;
 /// its own light, that is every sprite, trail, line and particle, and effect models with an unlit or glowing material.
 /// Not a heat shimmer or a blur (they draw the scene itself; dimmed, a shimmer is a black square), not a Multiply layer
 /// (a filter over the scene), and not a model with lit materials only (S[ARSN]: rubble, bones, 117 of the 146 materials
-/// of DS3's effect models), which the scene's light lights already. The point and spot lights an effect carries follow it
-/// too, from the strength they were measured at.
+/// of DS3's effect models), which the scene's light lights already.
+/// </para>
+/// <para>
+/// <b>The lights an effect carries</b> light the scene as a map's lamps do, so they take the lamps' strength and not
+/// this one (<see cref="LightOf"/>).
 /// </para>
 /// <para>
 /// <b>Elden Ring's own effects</b> (the player's vanilla spells, fire and hits) are not touched. They are made for the
@@ -44,6 +47,13 @@ public static partial class EffectStrength
     /// <summary>The strength of an effect over DS3's, for a DS3 map's exposure (null: the High Wall's, for an effect that
     /// shows on any map).</summary>
     public static float Of(float? ds3Exposure, float exposure = MapAtmosphere.FixedExposure) => MapUnlitLight.Scale(ds3Exposure, exposure);
+
+    /// <summary>
+    /// The strength of a light a DS3 effect carries (a torch, a candle, a spell) over DS3's: the port's light scale over pi,
+    /// as for a lamp of the map (<see cref="MapLampStrength.Fit"/>). It lights the scene, whose light does not depend on the
+    /// port's exposure.
+    /// </summary>
+    public static float LightOf(float? ds3Exposure) => MapLightScale.At(ds3Exposure) * MapLampStrength.LampShare;
 
     [GeneratedRegex(@"_m(\d\d)_", RegexOptions.IgnoreCase)]
     private static partial Regex AreaInName();

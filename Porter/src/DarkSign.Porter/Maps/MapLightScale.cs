@@ -74,6 +74,10 @@ public static class MapLightScale
         return new Scale(light, sky, text);
     }
 
+    /// <summary>The scale for the lights of a map with this DS3 exposure (<see cref="Scale.Light"/>), with the High Wall's
+    /// measured values; without an exposure, the High Wall's own.</summary>
+    public static float At(float? ds3Exposure) => ErReferenceSun / Ds3ReferenceSun * (Positive(ds3Exposure) ?? Ds3ReferenceExposure) / Ds3ReferenceExposure;
+
     /// <summary>Reads the three files and returns the map's scale (the High Wall's when the DS3 map has no draw params).</summary>
     public static Scale For(GameArchives ds3, GameArchives er, MapId ds3Id) =>
         For(MapAtmosphere.ReadLightReference(er), ReadDs3(ds3, Ds3Reference), ReadDs3(ds3, ds3Id));
