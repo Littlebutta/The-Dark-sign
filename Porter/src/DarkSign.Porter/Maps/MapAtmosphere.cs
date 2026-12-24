@@ -14,6 +14,7 @@ namespace DarkSign.Porter.Maps;
 /// with the sun's direction from DS3's light set 0 (the one nearly every DS3 map piece names), turned by DS3's map
 /// offset (<see cref="SunTurn"/>).</item>
 /// <item>VolumetricFog: the Elden Ring fog that draws DS3's distance fog (<see cref="Ds3Fog"/>).</item>
+/// <item>The darker edges of DS3's picture (<see cref="MapVignette"/>).</item>
 /// <item>ColorGrading off, so no colosseum's tint is laid over DS3's colours.</item>
 /// </list>
 /// Bloom and every other group stay the host's.
@@ -432,6 +433,8 @@ public static class MapAtmosphere
             changes.Add(string.Create(inv, $"exposure: fixed at {FixedExposure}, auto exposure off (DS3 never moves its exposure)"));
         if (lightReference is not null && Ds3ToneCurve(gparam, ds3) is { } toneNote)
             changes.Add(toneNote);
+        if (lightReference is not null && MapVignette.Apply(gparam, ds3) is { } edges)
+            changes.Add(edges);
         float ds3Scale = 0;
         if (lightReference is not null)
         {
