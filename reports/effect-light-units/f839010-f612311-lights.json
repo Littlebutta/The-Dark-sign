@@ -1,0 +1,278 @@
+{
+ "839010": [
+  {
+   "path": "/root/nodes[0]/nodes[1]/configs[0]/appearance",
+   "type": 609,
+   "diffuseColor": [
+    0.47058823704719543,
+    0.3137255012989044,
+    0.19607843458652496,
+    0.03921568766236305
+   ],
+   "specularColor": [
+    0.47058823704719543,
+    0.3137255012989044,
+    0.19607843458652496,
+    0.23529411852359772
+   ],
+   "radius": 2,
+   "unk_ds3_p1_3": 1,
+   "unk_ds3_p1_4": 1,
+   "unk_ds3_p1_5": 1,
+   "unk_ds3_p1_6": 1,
+   "unk_ds3_p1_7": 10,
+   "unk_ds3_p1_8": 10,
+   "unk_ds3_p1_9": 10,
+   "unk_ds3_p2_0": 0.009999999776482582,
+   "unk_ds3_p2_1": 1,
+   "unk_sdt_p2_2": 1,
+   "diffuseMultiplier": 10,
+   "specularMultiplier": 10,
+   "unk_ds3_f1_0": 1,
+   "unk_ds3_f1_1": 0,
+   "unk_ds3_f2_0": 0,
+   "jitterAndFlicker": false,
+   "jitterAcceleration": 1,
+   "unk_ds3_f2_3": 0.0010000000474974513,
+   "jitterX": 0,
+   "jitterY": 0,
+   "jitterZ": 0,
+   "flickerIntervalMin": 1,
+   "flickerIntervalMax": 1.100000023841858,
+   "flickerBrightness": 1,
+   "shadows": false,
+   "separateSpecular": true,
+   "fadeOutTime": 1,
+   "shadowDarkness": 0.800000011920929,
+   "unk_ds3_f2_15": 0,
+   "unk_ds3_f2_16": 2,
+   "unk_ds3_f2_17": 1,
+   "unk_ds3_f2_18": 0,
+   "unk_ds3_f2_19": 0,
+   "unk_ds3_f2_20": 0,
+   "unk_ds3_f2_21": 0,
+   "unk_ds3_f2_22": 100,
+   "unk_ds3_f2_23": 0,
+   "maxViewDistance": 80,
+   "volumeDensity": 0,
+   "unk_sdt_f2_25": 0,
+   "phaseFunction": true,
+   "asymmetryParam": 0.75,
+   "adaptationExponent": 0,
+   "unk_er_f2_29": 1,
+   "unk_er_f2_30": 1,
+   "unk_er_f2_31": 1,
+   "unk_er_f2_32": 0,
+   "unk_nr_f2_33": 0,
+   "unk_ds3_f2_12": 0.5
+  }
+ ],
+ "900839010": [
+  {
+   "path": "/root/nodes[0]/nodes[1]/configs[0]/appearance",
+   "type": 609,
+   "diffuseColor": [
+    0.47058823704719543,
+    0.3137255012989044,
+    0.19607843458652496,
+    0.03921568766236305
+   ],
+   "specularColor": [
+    0.47058823704719543,
+    0.3137255012989044,
+    0.19607843458652496,
+    0.23529411852359772
+   ],
+   "radius": 2,
+   "unk_ds3_p1_3": 1,
+   "unk_ds3_p1_4": 1,
+   "unk_ds3_p1_5": 1,
+   "unk_ds3_p1_6": 1,
+   "unk_ds3_p1_7": 10,
+   "unk_ds3_p1_8": 10,
+   "unk_ds3_p1_9": 10,
+   "unk_ds3_p2_0": 0.25,
+   "unk_ds3_p2_1": 1,
+   "unk_sdt_p2_2": 1,
+   "diffuseMultiplier": 100,
+   "specularMultiplier": 100,
+   "unk_ds3_f1_0": 1,
+   "unk_ds3_f1_1": 0,
+   "unk_ds3_f2_0": 0,
+   "jitterAndFlicker": false,
+   "jitterAcceleration": 1,
+   "unk_ds3_f2_3": 0.0010000000474974513,
+   "jitterX": 0,
+   "jitterY": 0,
+   "jitterZ": 0,
+   "flickerIntervalMin": 1,
+   "flickerIntervalMax": 1.100000023841858,
+   "flickerBrightness": 1,
+   "shadows": false,
+   "separateSpecular": true,
+   "fadeOutTime": 1,
+   "shadowDarkness": 0.800000011920929,
+   "unk_ds3_f2_15": 0,
+   "unk_ds3_f2_16": 2,
+   "unk_ds3_f2_17": 1,
+   "unk_ds3_f2_18": 0,
+   "unk_ds3_f2_19": 0,
+   "unk_ds3_f2_20": 0,
+   "unk_ds3_f2_21": 0,
+   "unk_ds3_f2_22": 100,
+   "unk_ds3_f2_23": 0,
+   "maxViewDistance": 80,
+   "volumeDensity": 0.5,
+   "unk_sdt_f2_25": 0,
+   "phaseFunction": true,
+   "asymmetryParam": 0.75,
+   "adaptationExponent": 1,
+   "unk_er_f2_29": 1,
+   "unk_er_f2_30": 1,
+   "unk_er_f2_31": 1,
+   "unk_er_f2_32": 0,
+   "unk_nr_f2_33": 0,
+   "unk_ds3_f2_12": 1
+  }
+ ],
+ "612311": [
+  {
+   "path": "/root/nodes[0]/nodes[0]/configs[0]/appearance",
+   "type": 609,
+   "diffuseColor": {
+    "function": "Linear",
+    "loop": false,
+    "keyframes": [
+     {
+      "position": 0,
+      "value": [
+       1,
+       0.6313725709915161,
+       0.3686274588108063,
+       0
+      ]
+     },
+     {
+      "position": 0.10000000149011612,
+      "value": [
+       1,
+       0.6313725709915161,
+       0.3686274588108063,
+       0.250980406999588
+      ]
+     },
+     {
+      "position": 0.4000000059604645,
+      "value": [
+       1,
+       0.6313725709915161,
+       0.3686274588108063,
+       0.250980406999588
+      ]
+     },
+     {
+      "position": 1,
+      "value": [
+       1,
+       0.6313725709915161,
+       0.3686274588108063,
+       0
+      ]
+     }
+    ]
+   },
+   "specularColor": {
+    "function": "Linear",
+    "loop": false,
+    "keyframes": [
+     {
+      "position": 0,
+      "value": [
+       1,
+       0.6313725709915161,
+       0.3686274588108063,
+       0
+      ]
+     },
+     {
+      "position": 0.10000000149011612,
+      "value": [
+       1,
+       0.6313725709915161,
+       0.3686274588108063,
+       0.250980406999588
+      ]
+     },
+     {
+      "position": 0.4000000059604645,
+      "value": [
+       1,
+       0.6313725709915161,
+       0.3686274588108063,
+       0.250980406999588
+      ]
+     },
+     {
+      "position": 1,
+      "value": [
+       1,
+       0.6313725709915161,
+       0.3686274588108063,
+       0
+      ]
+     }
+    ]
+   },
+   "radius": 4,
+   "unk_ds3_p1_3": 0,
+   "unk_ds3_p1_4": 1,
+   "unk_ds3_p1_5": 1,
+   "unk_ds3_p1_6": 1,
+   "unk_ds3_p1_7": 10,
+   "unk_ds3_p1_8": 10,
+   "unk_ds3_p1_9": 10,
+   "unk_ds3_p2_0": 0.009999999776482582,
+   "unk_ds3_p2_1": 1,
+   "unk_sdt_p2_2": 1,
+   "diffuseMultiplier": 10,
+   "specularMultiplier": 10,
+   "unk_ds3_f1_0": 1,
+   "unk_ds3_f1_1": 0,
+   "unk_ds3_f2_0": 1,
+   "jitterAndFlicker": false,
+   "jitterAcceleration": 1,
+   "unk_ds3_f2_3": 0.0010000000474974513,
+   "jitterX": 0.009999999776482582,
+   "jitterY": 0.029999999329447746,
+   "jitterZ": 0.009999999776482582,
+   "flickerIntervalMin": 0.800000011920929,
+   "flickerIntervalMax": 3,
+   "flickerBrightness": 0.30000001192092896,
+   "shadows": false,
+   "separateSpecular": false,
+   "fadeOutTime": 0.3333333333333333,
+   "shadowDarkness": 0.800000011920929,
+   "unk_ds3_f2_15": 0,
+   "unk_ds3_f2_16": 2,
+   "unk_ds3_f2_17": 1,
+   "unk_ds3_f2_18": 0,
+   "unk_ds3_f2_19": 0,
+   "unk_ds3_f2_20": 0,
+   "unk_ds3_f2_21": 0,
+   "unk_ds3_f2_22": 100,
+   "unk_ds3_f2_23": 0,
+   "maxViewDistance": 0,
+   "volumeDensity": 0,
+   "unk_sdt_f2_25": 0,
+   "phaseFunction": true,
+   "asymmetryParam": 0.75,
+   "adaptationExponent": 0,
+   "unk_er_f2_29": 1,
+   "unk_er_f2_30": 1,
+   "unk_er_f2_31": 1,
+   "unk_er_f2_32": 0,
+   "unk_nr_f2_33": 0,
+   "unk_ds3_f2_12": 0.20000000298023224
+  }
+ ]
+}

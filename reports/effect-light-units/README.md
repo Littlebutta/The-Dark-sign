@@ -22,3 +22,24 @@ view position (0-2), 1/R^2 (3), diffuse rgb (4-6), 7, specular rgb (8-10), 11, s
   unk_ds3_p2_0 0.01, unk_ds3_f2_12 0.2, multipliers 10, no flicker. By the rule one particle peaks at colour^2 x 6.4 = 6.4 2.55 0.87. To be checked at heading 90.
 
 Reader: `lamps.py` (RenderDoc Python API, MIT, Baldur Karlsson). Effect files read with the fxr library (EvenTorset).
+
+## Answers to the questions of 13:02Z that need no game
+
+**B.** `f839010-f612311-lights.json`: every field of the point light, 839010 and 612311 from DS3's files, 900839010 from the port (build b1224, the one the E shots
+were made with). The candle's light differs from DS3's file only in these fields:
+
+| field | DS3 | port |
+|---|---|---|
+| diffuseMultiplier, specularMultiplier | 10 | 100 |
+| unk_ds3_p2_0 (Elden Ring: size of the source) | 0.01 | 0.25 |
+| adaptationExponent | 0 | 1 |
+| volumeDensity | 0 | 0.5 |
+| unk_ds3_f2_12 | 0.5 | 1 |
+
+So the light is in the ported file, and stronger than DS3's. Why it lights nothing isn't answered by the file; that takes question A's frame.
+
+**f612311 is not in the port at all.** It isn't in the common effect binder, and not in the port's list of map and object effects (`map-sfx.tsv`): none of the Cathedral's
+SFX regions names it, nor do the effects the port found on its objects. Only 30 of the 184 effects in DS3's m35 binder are in the port. So where the port's wall torches light a wall, that light is probably
+the map's own lamp. I haven't found what plays f612311 in DS3.
+
+**C.** f612200, reach 0.7 m: `unk_ds3_p1_7`, `_8` and `_9` are 20 there and 10 in the other 46. Its diffuseMultiplier and specularMultiplier are 10 like all others.
