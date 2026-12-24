@@ -72,7 +72,7 @@ public sealed class BulletPort
         "maxVellocity", "minVellocity", "accelTime", "homingBeginDist", "hitRadius", "hitRadiusMax", "spreadTime", "expDelay",
         "dmgHitRecordLifeTime", "externalForce", "numShoot", "homingAngle", "shootAngle", "shootAngleInterval", "shootAngleXInterval",
         "damageDamp", "fireDamageDamp", "thunderDamageDamp", "staminaDamp", "knockbackDamp", "shootAngleXZ", "lockShootLimitAng",
-        "atkAttribute", "spAttribute", "Material_AttackType", "Material_AttackMaterial", "launchConditionType",
+        "Material_AttackType", "launchConditionType",
         "isAttackSFX", "isEndlessHit", "isPenetrateMap", "isHitBothTeam", "isUseMultiDmyPolyIfPlace", "isHitForceMagic",
         "isIgnoreSfxIfHitWater", "isIgnoreMoveStateIfHitWater", "isHitDarkForceMagic", "darkDamageDamp",
     ];
@@ -145,6 +145,7 @@ public sealed class BulletPort
             ParamDefaults.Copy(source, Ds3Name(source, field), row, field);
         foreach (var (ds3Field, erField) in Renamed)
             ParamDefaults.Copy(source, ds3Field, row, erField);
+        HitKinds.Bullet(source, row);
         // DS3 keeps these as one bit per field; Elden Ring as a 3-bit number in the same bits.
         ParamDefaults.Set(row, "FollowType", Bits(source, "FollowType0", "FollowType1", "FollowType2"));
         ParamDefaults.Set(row, "EmittePosType", Bits(source, "EmittePosType0", "EmittePosType1", "EmittePosType2"));
