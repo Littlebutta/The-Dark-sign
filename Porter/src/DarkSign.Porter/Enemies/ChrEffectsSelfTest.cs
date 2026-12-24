@@ -342,12 +342,12 @@ public static class ChrEffectsSelfTest
         trailEffects.Effects[652705] = 800_652_705;
         trailEffects.Effects[401000] = 800_401_000;
         var trailsLeftOut = new SortedSet<int>();
-        string Trail(int id, FxrPort.Result? effects) => AttackParamPort.PortTrails(ds3Attack[id]!, erAttack[id]!, effects, trailsLeftOut) + ": "
+        string Trail(int id, FxrPort.Result? effects) => SwingTrails.Write(erAttack[id]!, SwingTrails.OfAttack(ds3Attack[id]!), effects, trailsLeftOut) + ": "
             + string.Join(" ", Enumerable.Range(0, 3).Select(n => $"{erAttack[id]![$"traceSfxId{n}"].Value}/{erAttack[id]![$"traceDmyIdHead{n}"].Value}/{erAttack[id]![$"traceDmyIdTail{n}"].Value}"));
         Check("enemy attacks: a swing draws DS3's own trail between DS3's dummy polys, and none of the template's",
             Trail(1, trailEffects) == "1: 800652705/300/301 -1/-1/-1 -1/-1/-1" && Trail(2, trailEffects) == "0: -1/-1/-1 -1/-1/-1 -1/-1/-1"
             && Trail(3, trailEffects) == "1: 800401000/320/321 -1/-1/-1 -1/-1/-1" && trailsLeftOut.SequenceEqual([662020])
-            && AttackParamPort.TrailEffects(ds3Attack[1]!).SequenceEqual([652705, 662020]));
+            && SwingTrails.Effects(SwingTrails.OfAttack(ds3Attack[1]!)).SequenceEqual([652705, 662020]));
         Check("enemy attacks: without ported effects the usual trail is Elden Ring's of the same number", Trail(3, null) == "1: 401000/320/321 -1/-1/-1 -1/-1/-1");
         Check("attacks: whether a parry turns one aside is DS3's setting", AttackParamPort.Aliases["IsChargeAtk3"] == "isDisableParry");
 

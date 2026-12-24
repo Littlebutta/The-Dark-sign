@@ -25,10 +25,15 @@ public sealed class Ds3EffectRefs
     /// <summary>FXR IDs a weapon plays on its own model while held (EquipParamWeapon's resident effects).</summary>
     public HashSet<int> ResidentFxr { get; } = [];
 
-    /// <summary>FXR IDs attacks draw behind the blade (<see cref="AttackParamPort.TrailEffects"/>): enemies' only.</summary>
+    /// <summary>FXR IDs drawn behind the blade (<see cref="SwingTrails"/>): an enemy's attacks', a weapon's own.</summary>
     public HashSet<int> TrailFxr { get; } = [];
 
-    public IEnumerable<int> Fxr => VisualFxr.Concat(BulletFxr).Concat(ResidentFxr).Concat(TrailFxr).Distinct();
+    /// <summary>The colours the SpEffects give the trails (<see cref="SwingTrails.Offset"/>; 0: plain).</summary>
+    public HashSet<int> TrailKinds { get; } = [0];
+
+    /// <summary>Everything found, the trails in the colours the same walk found.</summary>
+    public IEnumerable<int> Fxr => VisualFxr.Concat(BulletFxr).Concat(ResidentFxr)
+        .Concat(TrailFxr.SelectMany(fxr => TrailKinds.Select(kind => fxr + SwingTrails.Offset(kind)))).Distinct();
 
     /// <summary>
     /// A DS3 weapon's resident effects: up to four (effect, dummy poly on the weapon model) pairs. Paramdex's DS3 def
@@ -68,7 +73,10 @@ public sealed class Ds3EffectRefs
     {
         for (int k = 0; k < 8; k++)
             if (ParamDefaults.Int(spEffect, $"EffectVfx{k}") is > 0 and var vfx && _vfx?[vfx] is { } visual)
+            {
                 VisualFxr.UnionWith(VfxPort.Ds3EffectFields.Select(f => ParamDefaults.Int(visual, f)).Where(f => f > 0));
+                TrailKinds.Add(ParamDefaults.Int(visual, SwingTrails.Ds3KindField));
+            }
         foreach (var chain in new[] { "replaceSpEffectId", "cycleOccurenceSpEffectId", "atkOccurenceSpEffectId" })
             AddSpEffect(ParamDefaults.Int(spEffect, chain));
     }
@@ -91,7 +99,7 @@ public sealed class Ds3EffectRefs
             return;
         for (int i = 0; i < 5; i++)
             AddSpEffect(ParamDefaults.Int(row, $"spEffect{i}"));
-        TrailFxr.UnionWith(AttackParamPort.TrailEffects(row));
+        TrailFxr.UnionWith(SwingTrails.Effects(SwingTrails.OfAttack(row)));
     }
 
     /// <summary>Everything a behaviour variation's rows fire: attacks (0), bullets (1), SpEffects (2).</summary>
@@ -111,7 +119,7 @@ public sealed class Ds3EffectRefs
         }
     }
 
-    /// <summary>A weapon's own references: effects worn and on hit, and its behaviour variation.</summary>
+    /// <summary>A weapon's own references: effects worn and on hit, its behaviour variation, what its model and its swings show.</summary>
     public void AddWeapon(PARAM.Row ds3Weapon)
     {
         for (int s = 0; s < 3; s++)
@@ -121,5 +129,6 @@ public sealed class Ds3EffectRefs
         }
         AddVariation(ParamDefaults.Int(ds3Weapon, "behaviorVariationId"));
         ResidentFxr.UnionWith(Resident(ds3Weapon).Select(r => r.Fxr));
+        TrailFxr.UnionWith(SwingTrails.Effects(SwingTrails.OfWeapon(ds3Weapon)));
     }
 }
