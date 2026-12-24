@@ -2331,6 +2331,20 @@ public static class MapPorter
         {
             commonNote = $"DS3 common: FAILED ({ex.Message}); only the new-game setup events run";
         }
+        // The embered state DS3's own program keeps, which its summon signs and invaders wait for (EmberState).
+        string emberNote;
+        try
+        {
+            var regulation = ActionButtons.LoadRegulation(ctx);
+            var goods = Ds3Ids.Current?.Item(3, EmberState.Ds3Goods) is long item ? (int)item : -1;
+            emberNote = EmberState.AddTo(common, EmberState.Chain(regulation.Get("EquipParamGoods"), regulation.Get("SpEffectParam"), goods),
+                MapEvents.SpEffectRows(ctx)?.Invoke(EmberState.Ds3Effect),
+                arenas.Select(a => a.Ds3Defeated > 0 ? (uint)flagPort.Move(a.Ds3Defeated, EventPort.Kind.Flag) : a.Defeated));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            emberNote = $"embered: FAILED ({ex.Message}); an Ember only heals, and DS3's summon signs and invaders never come";
+        }
         // DS3's map states (MapStates): one event per switching map turns its scripts' ceremony requests into its state.
         MapStates.EnsureLoaded(ctx, ds3);
         var statesNote = MapStates.AddManagers(common, MapStates.All().Where(m => MapSlots.ForDs3(m.Ds3) is not null));
@@ -2343,6 +2357,6 @@ public static class MapPorter
                + $"{arenas.Count} boss arena warps ({string.Join(", ", arenas.Select(a => $"{a.Name} flag {BossArenas.RequestFlag(a.Index)}"))}); "
                + $"{cutscenes.Count} F1 cutscene events ({string.Join(", ", cutscenes.Select(c => $"{c.ErName} {c.Label} flag {CutsceneMenu.RequestFlag(c.Index)}"))})"
                + $"; {respawnWarps} warps into ported maps clear the respawn flag {BonfireRespawn.FollowsFlag} first"
-               + "\n  " + setupNote + "\n  " + commonNote + "\n  " + upgradeNote + "\n  " + statesNote + "\n  " + showNote;
+               + "\n  " + setupNote + "\n  " + commonNote + "\n  " + upgradeNote + "\n  " + emberNote + "\n  " + statesNote + "\n  " + showNote;
     }
 }
