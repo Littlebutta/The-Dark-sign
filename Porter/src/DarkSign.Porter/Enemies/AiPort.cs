@@ -672,6 +672,21 @@ public sealed class AiPort
     /// </summary>
     public static readonly IReadOnlyDictionary<string, string> EngineCalls = new Dictionary<string, string> { ["IsLockOnTarget"] = Ds3Prefix + "IsLockOnTarget" };
 
+    /// <summary>
+    /// The engine calls both programs have but Elden Ring's takes one value more of: the values DS3's scripts give and the
+    /// number to add. Elden Ring checks the count first (the call object's own +0x2f1af0, 2.7.2: "is it 2?") and refuses
+    /// the call otherwise, so the script stopped there: <c>ai:ChangeEquipItem(slot)</c>, with which 55 of DS3's people's
+    /// scripts take an item in hand before the use input, never drank Estus, threw a knife or cast Halflight's spears.
+    /// Elden Ring's own use_item.lua adds ITEM_SLOTTYPE_SHORTCUT (0, the quick items; 1 is the pouch). Found by comparing
+    /// the count of every call in DS3's AI scripts with the counts both programs register (2026-12-24); the only other
+    /// one, CheckDoesExistPath, is in four shared scripts Elden Ring has its own copies of.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, (int Given, double Added)> LongerCalls =
+        new Dictionary<string, (int, double)> { ["ChangeEquipItem"] = (1, 0) };
+
+    private readonly SortedDictionary<string, int> _longerCallRewrites = new(StringComparer.OrdinalIgnoreCase);
+    private int _longerCallsLeft;
+
     /// <summary>The engine calls of <see cref="EngineCalls"/> ported scripts make.</summary>
     private readonly SortedSet<string> _engineCalls = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, int> _engineCallRewrites = new(StringComparer.OrdinalIgnoreCase);
@@ -842,7 +857,7 @@ public sealed class AiPort
     private byte[] Renumbered(byte[] bytes, string leaf)
     {
         bool thinks = _thinkIds.Count > 0, effects = SpEffectPorted is not null;
-        if (!(thinks || effects || _ds3Renamed.Count > 0 || _engineCalls.Count > 0) || !HksChunk.Is(bytes))
+        if (!HksChunk.Is(bytes))
             return bytes;
         var chunk = HksChunk.Read(bytes);
         int r = chunk.RenameGlobalReads(_ds3Renamed);
@@ -852,6 +867,10 @@ public sealed class AiPort
         _engineCallsLeft += left;
         if (e > 0)
             _engineCallRewrites[leaf] = e;
+        int g = chunk.AddArguments(LongerCalls, out int refused);
+        _longerCallsLeft += refused;
+        if (g > 0)
+            _longerCallRewrites[leaf] = g;
         int n = thinks ? RenumberThinkIds(chunk, _thinkIds) : 0;
         if (n > 0)
             _thinkRewrites[leaf] = n;
@@ -867,7 +886,7 @@ public sealed class AiPort
                 _spEffectIds.UnionWith(found);
             }
         }
-        return r + e + n + m == 0 ? bytes : chunk.Write();
+        return r + e + g + n + m == 0 ? bytes : chunk.Write();
     }
 
     // Lua 5.0 instructions (the AI files' "\x1bLua" 0x50 header): opcode bits 0-5, C bits 6-14, B bits 15-23, A bits
@@ -1241,6 +1260,9 @@ public sealed class AiPort
         yield return $"# {_ds3Renamed.Count} DS3 common functions used under their own code beside Elden Ring's different ones: {string.Join(", ", _ds3Renamed.Select(r => $"{r.Key} -> {r.Value}"))}; reads renamed in {_renameRewrites.Count} scripts";
         yield return $"# {_engineCalls.Count} engine calls Elden Ring lacks, replaced with a function of the same meaning: {string.Join(", ", _engineCalls.Select(c => $"{c} -> {EngineCalls[c]}"))} in {string.Join(", ", _engineCallRewrites.Select(r => $"{r.Key} ({r.Value})"))}" +
                      (_engineCallsLeft > 0 ? $"; {_engineCallsLeft} calls of a shape the port can't replace (HksChunk.ReplaceMethodCalls): those scripts stop there" : "");
+        yield return $"# {_longerCallRewrites.Values.Sum()} calls in {_longerCallRewrites.Count} scripts given the value Elden Ring asks for on top of DS3's ({string.Join(", ", LongerCalls.Keys)}): " +
+                     $"{string.Join(", ", _longerCallRewrites.Select(r => $"{r.Key} ({r.Value})"))}" +
+                     (_longerCallsLeft > 0 ? $"; FAIL {_longerCallsLeft} calls with another number of values (HksChunk.AddArguments): Elden Ring refuses them and those scripts stop there" : "");
         yield return _pathActs ? "# DS3's acts for a way that ends short of the target (wait, walk about) added to Elden Ring's shared scripts"
             : $"# {PathActs.Leaf} doesn't hold the functions expected: enemies that can't reach their target carry on as if they could";
         yield return $"# {_orderNotes.Count} DS3 marching orders of groups added to aicommon: {string.Join(", ", _orderNotes)}";

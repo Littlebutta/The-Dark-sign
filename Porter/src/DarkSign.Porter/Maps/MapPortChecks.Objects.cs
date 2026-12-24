@@ -705,8 +705,9 @@ public static partial class MapPortChecks
         var still = new MSB3.Part.Object { Name = "o450740_7500", ModelName = "o450740", EntityID = 4501502, MapStudioLayer = 1 };
         msb.Parts.Objects.Add(bridge);
         msb.Parts.Objects.Add(still);
-        // Entity 9600 is taken, so the first new number is 9601.
+        // Entity 9600 and group 7900 are taken, so the first new numbers are 9601 and 7901.
         msb.Regions.Events.Add(new MSB3.Region.Event { Name = "taken", EntityID = 4509600 });
+        still.EntityGroups[0] = 4500000 + EntityGroups.FirstPose;
         static EMEVD.Instruction Line(int bank, int id, int entity, int anim) =>
             new(bank, id, [.. BitConverter.GetBytes(entity), .. BitConverter.GetBytes(anim), 1, 0, 0, 0]);
         var script = new EMEVD(EMEVD.Game.DarkSouls3);
@@ -722,8 +723,10 @@ public static partial class MapPortChecks
         script.Events.Add(passed);
 
         var plan = ScriptPoses.Make(msb, script, ds3Id);
-        Expect(plan.Copies.Count == 2 && plan.Copies.All(c => c.PartName == "o459001_7000" && c.GroupLocal == 9601) && plan.Copies.Select(c => c.Anim).Order().SequenceEqual([1, 2]),
+        Expect(plan.Copies.Count == 2 && plan.Copies.All(c => c.PartName == "o459001_7000" && c.GroupLocal == EntityGroups.FirstPose + 1) && plan.Copies.Select(c => c.Anim).Order().SequenceEqual([1, 2]),
             $"the bridge gets copies for poses 1 and 2 in one group (got {string.Join("; ", plan.Copies)})");
+        Expect(plan.Copies.All(c => c.Local == 9601 + c.Anim - 1 && EntityGroups.IsGroup(erId.EntityBase + c.GroupLocal) && !EntityGroups.IsGroup(erId.EntityBase + c.Local)),
+            "Elden Ring takes the group's number for a group and the copies' for single entities");
         Expect(plan.Sites.Count == 3 && !plan.Sites.ContainsKey((4501502, 3)) && !plan.Sites.ContainsKey((4501500, 5)),
             "a site for each pose asked of the posed part; none for an unposed part or a parameterized line");
         Expect(plan.Sites[(4506500, 0)].Steps.Single() is { CopyLocal: null, Ds3PartEntity: 4501500 }, "its own pose turns the part back on");
@@ -732,18 +735,18 @@ public static partial class MapPortChecks
         var fall = events.Single(x => x.ID == erId.EntityBase + plan.Sites[(4506500, 1)].EventLocal);
         int copy1 = erId.EntityBase + plan.Copies.Single(c => c.Anim == 1).Local;
         Expect(fall.Instructions.Count == 3 && fall.Instructions.All(i => i.Bank == 2005 && i.ID == 3)
-               && BitConverter.ToInt32(fall.Instructions[0].ArgData, 0) == erId.EntityBase + 9601 && fall.Instructions[0].ArgData[4] == 0
+               && BitConverter.ToInt32(fall.Instructions[0].ArgData, 0) == erId.EntityBase + EntityGroups.FirstPose + 1 && fall.Instructions[0].ArgData[4] == 0
                && BitConverter.ToInt32(fall.Instructions[1].ArgData, 0) == 19701500 && fall.Instructions[1].ArgData[4] == 0
                && BitConverter.ToInt32(fall.Instructions[2].ArgData, 0) == copy1 && fall.Instructions[2].ArgData[4] == 1,
             "the fall's event hides the copies' group and the bridge, then shows the fallen copy");
-        Expect(ctor.Count == 1 && BitConverter.ToInt32(ctor[0].ArgData, 0) == erId.EntityBase + 9601, "the constructor hides the copies' group");
+        Expect(ctor.Count == 1 && BitConverter.ToInt32(ctor[0].ArgData, 0) == erId.EntityBase + EntityGroups.FirstPose + 1, "the constructor hides the copies' group");
 
         var placedMsb = new MSBE();
         var placed = ObjectPort.PlaceParts(msb, placedMsb, ds3Id, erId, key => key.Contains('@') || key == "o459001" || key == "o450740"
             ? new ObjectPort.Asset { Ds3Model = key, Index = key.Contains("@1") ? 3 : key.Contains("@2") ? 4 : key.Contains("@0") ? 2 : key == "o459001" ? 0 : 1, Name = key.Contains("@1") ? "AEG920_003" : key.Contains("@2") ? "AEG920_004" : key.Contains("@0") ? "AEG920_002" : key == "o459001" ? "AEG920_000" : "AEG920_001", Converted = true }
             : null, objActs: false, plan);
         var copyPart = placedMsb.Parts.Assets.FirstOrDefault(a => a.EntityID == copy1);
-        Expect(copyPart is { ModelName: "AEG920_003" } && copyPart.EntityGroupIDs[0] == erId.EntityBase + 9601 && copyPart.EntityGroupIDs.Skip(1).All(g => g == 0),
+        Expect(copyPart is { ModelName: "AEG920_003" } && copyPart.EntityGroupIDs[0] == erId.EntityBase + EntityGroups.FirstPose + 1 && copyPart.EntityGroupIDs.Skip(1).All(g => g == 0),
             $"the fallen copy is placed with its entity and only its group ({string.Join(" ", placed.Notes)})");
 
         var defs = Emedf.Parse(Ds3Defs);

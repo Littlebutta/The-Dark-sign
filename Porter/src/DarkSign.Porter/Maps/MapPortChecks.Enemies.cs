@@ -50,7 +50,7 @@ public static partial class MapPortChecks
 
     private static void PeopleSuppliesAndAi()
     {
-        // DS3's Halflight (CharaInit 21800): items 1-2 Estus-like goods with no Elden Ring row, 3 Ritual Spear Fragment,
+        // DS3's Halflight (CharaInit 21800): item 1 an Estus slot with none in it, 2 an item with no Elden Ring row, 3 Ritual Spear Fragment,
         // 4 Divine Spear Fragment; his stand-in's row carries an Elden Ring item and spell of its own.
         var def = new PARAMDEF { ParamType = "CHARA_INIT_PARAM", Fields = [] };
         for (int i = 0; i < PeopleArmour.ItemSlots; i++)
@@ -67,22 +67,24 @@ public static partial class MapPortChecks
         PeopleArmour.SetCell(row, PeopleArmour.SpellField(0), 4000);
         var items = Enumerable.Repeat((-1, 0), PeopleArmour.ItemSlots).ToList();
         items[0] = (100021, 0);
+        items[1] = (9999, 3);
         items[2] = (650, 99);
         items[3] = (651, 99);
         var spells = Enumerable.Repeat(-1, PeopleArmour.SpellSlots).ToList();
         spells[1] = 1200000;
         spells[2] = 7503006;
         var halflight = new PeopleArmour.Look(21800, "Halflight", 1, [null, null, null, null], null, items, spells);
-        var goods = new Dictionary<int, int> { [650] = 4000650, [651] = 4000651 };
+        var goods = new Dictionary<int, int> { [650] = 4000650, [651] = 4000651, [100021] = PeopleArmour.Flasks[100021] };
         var plan = PeopleArmour.WithModels();
         plan.Supply(row, halflight, g => goods.TryGetValue(g, out var er) ? er : null, s => s == 1200000 ? SpellPort.NewId(s) : null);
         Expect(Get(PeopleArmour.ItemField(2)) == 4000650 && Get(PeopleArmour.ItemNumField(2)) == 99
                && Get(PeopleArmour.ItemField(3)) == 4000651, "DS3's items keep their slot (DS3's AI picks them by number)");
-        Expect(Get(PeopleArmour.ItemField(0)) == -1 && Get(PeopleArmour.ItemNumField(0)) == 0, "a DS3 item with no Elden Ring goods empties its slot");
+        Expect(Get(PeopleArmour.ItemField(0)) == PeopleArmour.Flasks[100021] && Get(PeopleArmour.ItemNumField(0)) == 0, "a flask slot DS3 leaves at 0 stays at 0 (Halflight never heals)");
+        Expect(Get(PeopleArmour.ItemField(1)) == -1 && Get(PeopleArmour.ItemNumField(1)) == 0, "a DS3 item with no Elden Ring goods empties its slot");
         Expect(Get(PeopleArmour.ItemField(4)) == -1 && Get(PeopleArmour.ItemNumField(4)) == 0, "the stand-in's own item is gone");
         Expect(Get(PeopleArmour.SpellField(0)) == -1 && Get(PeopleArmour.SpellField(1)) == 3001200 && Get(PeopleArmour.SpellField(2)) == -1,
             "spells: the stand-in's gone, a ported DS3 spell in its slot, an unported one empty");
-        Expect(plan.SupplyCounts == (2, 1, 1, 1), $"counted: {plan.SupplyCounts}");
+        Expect(plan.SupplyCounts == (3, 1, 1, 1), $"counted: {plan.SupplyCounts}");
         var untouched = new PARAM.Row(1, "", def);
         PeopleArmour.SetCell(untouched, PeopleArmour.ItemField(0), 1001);
         PeopleArmour.WithModels().Supply(untouched, new PeopleArmour.Look(1, "", 0, [null, null, null, null]), _ => 1, _ => 1);

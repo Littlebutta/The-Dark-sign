@@ -252,6 +252,60 @@ public sealed class HksChunk
         return changed;
     }
 
+    /// <summary>
+    /// Calls <c>ai:method(...)</c> with as many values as <paramref name="methods"/> says get one more number after them
+    /// (method -> values given, number added): a LOADK before the CALL, and every jump over it goes one instruction
+    /// further (one to the CALL itself lands on the LOADK). A call with another count, or with an open one ("..."), stays
+    /// and is counted in <paramref name="left"/>. Returns how many calls changed.
+    /// </summary>
+    public int AddArguments(IReadOnlyDictionary<string, (int Given, double Added)> methods, out int left)
+    {
+        int changed = 0;
+        left = 0;
+        foreach (var f in Main.All())
+        {
+            var code = f.Instructions;
+            for (int i = 0; i < code.Count; i++)
+            {
+                if (Op(code[i]) != 11 || C(code[i]) is var c && (c < 250 || c - 250 >= f.Constants.Count) || f.Constants[C(code[i]) - 250].AsString is not { } method
+                    || !methods.TryGetValue(method, out var more))
+                    continue;
+                int a = A(code[i]), added = a + 2 + more.Given;   // Ra the function, Ra+1 ai, then the values
+                int call = code.FindIndex(i + 1, x => Op(x) is 25 or 26 && A(x) == a);
+                if (call < 0 || B(code[call]) != more.Given + 2 || added >= 250)
+                {
+                    left++;
+                    continue;
+                }
+                int k = f.Constants.FindIndex(x => x.AsNumber == more.Added);
+                if (k < 0)
+                {
+                    k = f.Constants.Count;
+                    f.Constants.Add(Constant.Number(more.Added));
+                }
+                code[call] = (code[call] & ~(0x1FFu << 15)) | ((uint)(more.Given + 3) << 15);
+                InsertBefore(code, call, LoadK(k) | ((uint)added << 24));
+                f.Fixed[7] = (byte)Math.Max(f.Fixed[7], added + 1);   // maxstacksize
+                changed++;
+            }
+        }
+        return changed;
+    }
+
+    /// <summary>Puts an instruction in at <paramref name="at"/>; jumps (JMP, FORLOOP, TFORPREP) keep their targets, and one to <paramref name="at"/> reaches the new one.</summary>
+    private static void InsertBefore(List<uint> code, int at, uint instruction)
+    {
+        const int zero = 131071;
+        for (int i = 0; i < code.Count; i++)
+        {
+            if (Op(code[i]) is not (20 or 28 or 30))
+                continue;
+            int target = i + 1 + Bx(code[i]) - zero, from = i >= at ? i + 1 : i, to = target > at ? target + 1 : target;
+            code[i] = (code[i] & ~(0x3FFFFu << 6)) | ((uint)(to - from - 1 + zero) << 6);
+        }
+        code.Insert(at, instruction);
+    }
+
     /// <summary>CLOSURE (opcode 34): A = register, Bx = index of the nested function.</summary>
     public const int ClosureOp = 34;
 

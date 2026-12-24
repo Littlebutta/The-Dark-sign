@@ -48,8 +48,15 @@ public static class WaveRosters
         ds3Msb.Parts.Objects.Where(o => o.EntityID - ds3.Ds3EntityBase is >= Bonfires.AssetNumber and < Bonfires.AssetNumber + 20)
             .Select(o => o.Position).ToList();
 
-    /// <summary>Slot entity numbers in each slot map (local): characters, then one group and one ready circle per arena.</summary>
-    public const int FirstLocal = 9800, LastLocal = 9859, FirstGroupLocal = 9860, FirstReadyLocal = 9880, MaxPerMap = 20;
+    /// <summary>
+    /// Slot entity numbers in each slot map (local): characters, then one group and one ready circle per arena. The
+    /// group's is one Elden Ring takes for a group (<see cref="EntityGroups"/>); up to 2026-12-24 it was 9860 and up, and
+    /// no line that named the roster's group did anything.
+    /// </summary>
+    public const int FirstLocal = 9800, LastLocal = 9859, FirstGroupLocal = EntityGroups.FirstWave, LastGroupLocal = EntityGroups.LastWave, FirstReadyLocal = 9880, MaxPerMap = 20;
+
+    /// <summary>Where the groups were numbered up to 2026-12-24, for lines of an earlier build.</summary>
+    private const int OldGroupLocal = 9860;
 
     // ---- Flags: the saved range 4000-4999 of the run's block (JortPob's layout), so a load keeps the run's state.
     /// <summary>On while arena i runs co-op waves (the wave warp turns it on, any other arena warp all of them off).</summary>
@@ -346,8 +353,13 @@ public static class WaveRosters
             return null;
         }
         int number = arenaNumber;
-        uint group = entityBase + (uint)(FirstGroupLocal + number), ready = entityBase + (uint)(FirstReadyLocal + number);
-        if (taken.Contains(group) || taken.Contains(ready))
+        uint ready = entityBase + (uint)(FirstReadyLocal + number);
+        // The next group number no part of the map is in (Elden Ring's own maps may use some of these).
+        var groups = msb.Parts.GetEntries().SelectMany(p => p.EntityGroupIDs ?? []).ToHashSet();
+        uint group = entityBase + FirstGroupLocal;
+        while (group < entityBase + LastGroupLocal && (taken.Contains(group) || groups.Contains(group)))
+            group++;
+        if (taken.Contains(group) || groups.Contains(group) || taken.Contains(ready))
         {
             notes.Add($"wave rosters: {name}: entity {group} or {ready} already used in the map; left out");
             return null;
@@ -711,7 +723,8 @@ public static class WaveRosters
             script.Events.Insert(0, constructor);
         }
         bool Ours(EMEVD.Instruction i) => i.Bank == 2004 && i.ID == 5 && i.ArgData.Length >= 5 && i.ArgData[4] == 0
-            && BitConverter.ToUInt32(i.ArgData, 0) is var id && id >= entityBase + FirstGroupLocal && id < entityBase + FirstGroupLocal + MaxPerMap;
+            && BitConverter.ToUInt32(i.ArgData, 0) is var id
+            && (id >= entityBase + FirstGroupLocal && id <= entityBase + LastGroupLocal || id >= entityBase + OldGroupLocal && id < entityBase + OldGroupLocal + MaxPerMap);
         // Only lines past the constructor's parameters' targets are touched (a constructor has no parameters in practice).
         if (constructor.Parameters.Count > 0)
             return 0;

@@ -106,8 +106,12 @@ public sealed class ObjectPort
         public bool Dome;
         /// <summary>No map shows it from the start, only in a later state (<see cref="MapStates"/>): the eclipse's sky.</summary>
         public bool OtherState;
+        /// <summary>A sky whose see-through layers stand in an asset of their own (<see cref="MapSkyLayers"/>).</summary>
+        public bool LayersApart;
+        /// <summary>The sky whose see-through layers this asset is (<see cref="ConvertSkyLayers"/>); null for every other asset.</summary>
+        public Asset? LayersOf { get; init; }
         /// <summary>The PartsDrawParam row it is drawn with.</summary>
-        public short DrawRow => !Dome ? DrawRowFor(Radius) : OtherState ? MapSkyDraw.OtherStateRow : MapSkyDraw.RowFor(Radius);
+        public short DrawRow => LayersOf is { } sky ? MapSkyDraw.LayerRowFor(sky.DrawRow) : !Dome ? DrawRowFor(Radius) : OtherState ? MapSkyDraw.OtherStateRow : MapSkyDraw.RowFor(Radius);
         public bool Animated, Breakable, Ladder, ObjActTarget;
         /// <summary>
         /// It breaks in Elden Ring as in DS3 (<see cref="Breaks"/>): DS3's hit points and defence in its row, its
@@ -179,6 +183,8 @@ public sealed class ObjectPort
     public MapModelPort Models => _models;
     public IReadOnlyCollection<Asset> Assets => _assets.Values;
     public int FirstGroup { get; }
+    /// <summary>The asset index the layers of the sky with index 0 would have (<see cref="ConvertSkyLayers"/>).</summary>
+    private int FirstLayersIndex { get; }
     /// <summary>The first sound group the objects' banks are named in (<see cref="ObjectSounds.SoundGroup"/>).</summary>
     public int FirstSoundGroup { get; }
     public List<string> Notes { get; } = [];
@@ -225,8 +231,11 @@ public sealed class ObjectPort
         if (views is not null)
             Notes.Add(MapObjectViews.Summary(plain.Values));
         int total = names.Count + poses.Count + cutsceneOnly.Count + far.Count;
-        FirstGroup = FreeGroup(er.Entries.Select(e => e.Path), (total + 999) / 1000);
         int groups = (total + 999) / 1000;
+        // Room for a layers asset per asset (ConvertSkyLayers), numbered by its sky so that a run that ports a few maps
+        // gives the numbers a full build does; the group between is the neighbour copies' (ConvertNeighbourCopies).
+        FirstGroup = FreeGroup(er.Entries.Select(e => e.Path), 2 * groups + 1);
+        FirstLayersIndex = 1000 * (groups + 1);
         FirstSoundGroup = ObjectSounds.FirstGroupWanted;
         try
         {
@@ -469,6 +478,56 @@ public sealed class ObjectPort
                + $"({wanted.Count(a => a.Converted && a.Ds3Model.StartsWith('o'))} objects, {wanted.Count(a => a.Converted && a.Ds3Model.StartsWith('m'))} map pieces)"
                + (failed.Count == 0 ? "" : $"; FAILED {failed.Count}: "
                    + string.Join("; ", failed.GroupBy(a => a.Failure ?? "?").OrderByDescending(g => g.Count()).Take(4).Select(g => $"{g.Count()} x {g.Key} (e.g. {g.First().Ds3Model})")));
+    }
+
+    /// <summary>The key of the asset that holds the see-through layers of the sky with this key.</summary>
+    public static string LayersKey(string sky) => sky + "~layers";
+
+    /// <summary>
+    /// Builds an asset for the see-through layers of every sky converted in this run that would draw over them
+    /// (<see cref="MapSkyLayers"/>): the same DS3 object, converted again with only those layers left, its nodes and
+    /// animation included, so the layers of a sky that turns turn with it. Run once after every map is placed, before
+    /// <see cref="WriteReports"/> and <see cref="WriteParams"/>. Returns sky asset -> layers asset, for
+    /// <see cref="MapSkyLayers.Place"/>, and a line for the port log.
+    /// </summary>
+    public (IReadOnlyDictionary<string, string> Layers, string Note) ConvertSkyLayers()
+    {
+        var wanted = new List<Asset>();
+        foreach (var (key, sky) in _assets.Where(a => a.Value.LayersApart && a.Value.Converted).OrderBy(a => a.Value.Index).ToList())
+        {
+            int index = FirstLayersIndex + sky.Index;
+            var layers = new Asset
+            {
+                Ds3Model = sky.Ds3Model, View = sky.View, Index = index, Name = AssetName(FirstGroup, index), LayersOf = sky,
+                OtherState = sky.OtherState, CutsceneBones = sky.CutsceneBones,
+            };
+            _assets[LayersKey(key)] = layers;
+            wanted.Add(layers);
+        }
+        if (wanted.Count == 0)
+            return (new Dictionary<string, string>(), "object skies: none has see-through layers under a two-layer sky");
+        ConvertAll(wanted);
+        var made = wanted.Where(a => a.Converted).ToList();
+        var failed = wanted.Where(a => !a.Converted).ToList();
+        return (made.ToDictionary(a => a.LayersOf!.Name, a => a.Name),
+            "object skies: see-through layers in an asset of their own for "
+            + string.Join(", ", made.Select(a => $"{Label(a.LayersOf!)} ({a.LayersOf!.Name}, {a.LayersOf.Meshes} meshes; layers {a.Name}, {a.Meshes})"))
+            + (failed.Count == 0 ? "" : $"; FAILED (their clouds are missing): {string.Join("; ", failed.Select(a => $"{Label(a.LayersOf!)}: {a.Failure}"))}"));
+    }
+
+    /// <summary>
+    /// Leaves a sky's see-through layers to the asset they get of their own, or keeps only them in that asset
+    /// (<see cref="MapSkyLayers.Part"/>); every other model stays as it is.
+    /// </summary>
+    private void PartSky(Asset asset, FLVER2 flver, BND4 bnd)
+    {
+        if (asset.LayersOf is not null)
+        {
+            if (!MapSkyLayers.Part(flver, _models.KindOf, layers: true))
+                throw new InvalidDataException("the sky has no see-through layers to part");
+        }
+        else if (!asset.CutsceneOnly && IsDome(asset, flver, bnd))
+            asset.LayersApart = MapSkyLayers.Part(flver, _models.KindOf, layers: false);
     }
 
     private void ConvertAll(List<Asset> wanted)
@@ -818,7 +877,7 @@ public sealed class ObjectPort
             asset.Defense = (int)Number(row, "Defense");
             asset.BreakByPlayerCollide = Number(row, "isBreakByPlayerCollide") != 0;
             // Breaking into pieces (not by an animation, which needs the moving port): see Breaks.
-            asset.Breaks = asset.Breakable && asset.Hp > 0 && Number(row, "isAnimBreak") == 0;
+            asset.Breaks = asset.Breakable && asset.Hp > 0 && Number(row, "isAnimBreak") == 0 && asset.LayersOf is null;
             asset.Ladder = Number(row, "isLadder") != 0;
             asset.MoveObj = Number(row, "isMoveObj") != 0;
         }
@@ -882,7 +941,7 @@ public sealed class ObjectPort
         Converted result;
         try
         {
-            result = ConvertBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags, asset.View);
+            result = ConvertBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags, null, out _, view: asset.View, converted: f => PartSky(asset, f, bnd));
             if (asset.Far && !_models.InOwnFog(asset.View!.Name))
             {
                 asset.Spare = true;
@@ -911,6 +970,8 @@ public sealed class ObjectPort
             asset.CollisionNote = "none: only DS3's cutscenes use it";
         else if (asset.NeighbourCopy)
             asset.CollisionNote = "none: a low-detail copy of a neighbour map (its map's collision stays)";
+        else if (asset.LayersOf is not null)
+            asset.CollisionNote = "none: a sky's see-through layers";
         else
             StillCollision(asset, bnd);
         return true;
@@ -1096,13 +1157,14 @@ public sealed class ObjectPort
         var bank = ObjectSounds.BankOf(FirstSoundGroup, asset.Index);
         var anims = cutscenePose
             ? ObjectAnims.Build(bnd, asset.Name, template, rename, cutsceneBones: Ds3Model(bnd, asset.Ds3Model))
+            : asset.LayersOf is not null ? ObjectAnims.Build(bnd, asset.Name, template, rename) // its sky plays the sounds and effects
             : ObjectAnims.Build(bnd, asset.Name, template, rename, _effects, played => played.Take(ObjectSounds.MaxPerAsset).Select((id, n) => (id, n)).ToDictionary(x => x.id, x => ObjectSounds.SoundId(bank, x.n)));
         if (anims.Sounds.Count > 0)
         {
             asset.SoundBank = bank;
             asset.Sounds = anims.Sounds;
         }
-        var result = ConvertBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags, rename, out var nodeNote, view: asset.View);
+        var result = ConvertBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags, rename, out var nodeNote, view: asset.View, converted: f => PartSky(asset, f, bnd));
         var nodeNames = result.Flver.Nodes.Select(n => n.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var unmatched = anims.Bones.Skip(1).Where(b => !nodeNames.Contains(b)).ToList();
         result.Binder.Files.Add(new BinderFile(_fileFlags, 400, ObjectAnims.AnibndName(asset.Name), anims.Anibnd));
@@ -1122,6 +1184,8 @@ public sealed class ObjectPort
             asset.CollisionNote = "off (DS3's ObjectParam unreadable)";
         else if (asset.CutsceneOnly)
             asset.CollisionNote = "none: only DS3's cutscenes use it";
+        else if (asset.LayersOf is not null)
+            asset.CollisionNote = "none: a sky's see-through layers";
         else if (cutscenePose)
         {
             // As a still object's (Convert): the bodies stay where DS3 put them.
@@ -1158,8 +1222,10 @@ public sealed class ObjectPort
     /// (the DS3 root to the asset name, as in <see cref="ObjectAnims.Build"/>); a node named after the asset is added
     /// when none is, as Elden Ring's door has one. Null: a still object (meshes baked onto the root).</param>
     /// <param name="view">What of its look belongs to its map (<see cref="MapObjectViews"/>).</param>
+    /// <param name="converted">What to change in the finished model before it is written.</param>
     public static Converted ConvertBinder(BND4 objbnd, string ds3Model, string assetName, MapModelPort models, BND4 template, Binder.FileFlags flags,
-        IReadOnlyDictionary<string, string>? moving, out string? nodeNote, Action<FLVER2>? prepare = null, MapObjectViews.View? view = null)
+        IReadOnlyDictionary<string, string>? moving, out string? nodeNote, Action<FLVER2>? prepare = null, MapObjectViews.View? view = null,
+        Action<FLVER2>? converted = null)
     {
         var file = MainModelFile(objbnd, ds3Model);
         var flver = FLVER2.Read(file.Bytes);
@@ -1183,6 +1249,7 @@ public sealed class ObjectPort
         FlverMaterialNumbers.Apply(flver);
         // One vertex buffer per mesh: DS3's two-buffer meshes made Elden Ring's ray tracing flicker (ChrModel.OneVertexBuffer).
         Enemies.ChrModel.OneVertexBuffer(flver);
+        converted?.Invoke(flver);
         binder.Files.Add(new BinderFile(flags, 200, $@"N:\GR\data\INTERROOT_win64\asset\aeg\{lower[..6]}\{lower}\sib\{lower}.flver", flver.Write()));
         return new Converted(binder, flver, textures);
     }
@@ -1429,9 +1496,18 @@ public sealed class ObjectPort
     /// <summary>Notes how large a converted object is and whether it is a sky, which its DS3 model says.</summary>
     private static void Measure(Asset asset, FLVER2 flver, BND4 objbnd)
     {
-        asset.Radius = Vector3.Distance(flver.Header.BoundingBoxMin, flver.Header.BoundingBoxMax) / 2;
-        asset.Dome = asset.Radius >= MapSkyDraw.MinRadius && MapSkyDraw.IsDome(MapModelPort.Describe(Ds3Model(objbnd, asset.Ds3Model)), asset.Radius);
+        asset.Radius = Radius(flver);
+        asset.Dome = IsDome(asset, flver, objbnd);
     }
+
+    private static float Radius(FLVER2 flver) => Vector3.Distance(flver.Header.BoundingBoxMin, flver.Header.BoundingBoxMax) / 2;
+
+    private static bool IsDome(Asset asset, FLVER2 flver, BND4 objbnd) =>
+        Radius(flver) >= MapSkyDraw.MinRadius && MapSkyDraw.IsDome(MapModelPort.Describe(Ds3Model(objbnd, asset.Ds3Model)), Radius(flver));
+
+    /// <summary>What the reports call an asset: its DS3 object, and what of it.</summary>
+    private static string Label(Asset a) => a.LayersOf is { } sky ? Label(sky) + " see-through layers"
+        : a.Pose >= 0 ? $"{a.Ds3Model} pose {a.Pose}" : a.Far ? a.View!.Name : a.Ds3Model;
 
     public static short DrawRowFor(float radius)
     {
@@ -1760,7 +1836,7 @@ public sealed class ObjectPort
         regulation.Save(_ctx.ModPath("regulation.bin"));
         return $"object params: {added} AssetEnvironmentGeometryParam rows (copies of row {(hadTemplate ? TemplateRow : assetParam.Rows[0].ID)}), "
                + (drawParam is null ? "no draw distance rows" : $"draw distance rows {FirstDrawRow}-{FirstDrawRow + DrawBySize.Length - 1} by size")
-               + (_assets.Values.Where(a => a.Converted && a.Dome).Select(a => $"{a.Ds3Model} ({a.Radius / 1000:0.0} km, row {a.DrawRow}{(a.OtherState ? ", a later state's: behind every other sky" : "")})").ToList() is { Count: > 0 } skies
+               + (_assets.Values.Where(a => a.Converted && a.Dome).Select(a => $"{Label(a)} ({a.Radius / 1000:0.0} km, row {a.DrawRow}{(a.OtherState ? ", a later state's: behind every other sky" : "")})").ToList() is { Count: > 0 } skies
                    ? $"; skies drawn first, in Elden Ring's sky phase: {string.Join(", ", skies)}" : "")
                + string.Concat(objActNotes.Select(n => "\n  " + n));
     }
@@ -1844,11 +1920,11 @@ public sealed class ObjectPort
         var tried = _assets.Values.Where(a => a.Tried && !a.Spare).OrderBy(a => a.Index).ToList();
         File.WriteAllLines(_ctx.ModPath(TableFile),
             ["# DS3 object\tElden Ring asset\tasset row\tcollision (written by DarkSignPorter port-maps)",
-             .. tried.Where(a => a.Converted && a.Pose < 0 && !a.Far).Select(a => $"{a.Ds3Model}\t{a.PlacedModel}\t{a.PlacedRow}\t{(a.Collision ? 1 : 0)}")]);
+             .. tried.Where(a => a.Converted && a.Pose < 0 && !a.Far && a.LayersOf is null).Select(a => $"{a.Ds3Model}\t{a.PlacedModel}\t{a.PlacedRow}\t{(a.Collision ? 1 : 0)}")]);
 
         var report = new StringBuilder("DS3 object\tasset\tparts placed\tresult\tmeshes\tdummy points\tradius\tcollision\tanimated\tmoves in Elden Ring\tlift\tbreaks\tladder\tObjAct target\ttextures\tobjbnd holds\n");
         foreach (var a in tried)
-            report.Append(string.Join('\t', a.Pose >= 0 ? $"{a.Ds3Model} pose {a.Pose}" : a.Far ? a.View!.Name : a.Ds3Model, a.PlacedModel, a.Placed, a.Converted ? "ok" : "FAILED: " + Clean(a.Failure), a.Meshes, a.Dummies,
+            report.Append(string.Join('\t', Label(a), a.PlacedModel, a.Placed, a.Converted ? "ok" : "FAILED: " + Clean(a.Failure), a.Meshes, a.Dummies,
                 a.Radius.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), Clean(a.CollisionNote), a.Animated ? 1 : 0,
                 a.Moving ? "yes: " + Clean(a.MovingNote) : Clean(a.MovingNote), a.MoveObj ? 1 : 0,
                 a.Breaks && a.Collision ? $"yes: hp {a.Hp}, defence {a.Defense}" + (a.Invisible ? ", invisible" : "") + (a.BreakNote.Length > 0 ? ", " + Clean(a.BreakNote) : "")

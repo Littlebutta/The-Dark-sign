@@ -281,6 +281,80 @@ public static partial class MapPortChecks
         finally { MapSkyLayers.Clear(); }
     }
 
+    private static void ObjectSkyLayersApart()
+    {
+        // The Profaned Capital's sky in small, as an object: a see-through layer that comes before the two-layer dome.
+        var ds3 = DomeFlver();
+        ds3.Materials.Add(new FLVER2.Material("ring", @"N:\FDP\data\Material\mtd\map\M[A]_al_NoLight.mtd", 0) { GXIndex = 0 });
+        ds3.Materials[1].Textures.Add(new FLVER2.Texture("g_DiffuseTexture", @"N:\x\o008961_Aurora_03_a.tif", Vector2.One, 0, 0, 0, 0, 0));
+        var ring = FLVER2.Read(ds3.Write()).Meshes[0];
+        ring.MaterialIndex = 1;
+        ds3.Meshes.Insert(0, ring);
+        ds3.Nodes[0].Name = "o008961";
+        var objbnd = new BND4 { Files = [new BinderFile(Binder.FileFlags.Flag1, 200, @"N:\x\o008961.flver", ds3.Write())] };
+        var (port, _) = VisualPort(legacy: true, dome: true);
+        string Kinds(FLVER2 flver) => string.Join(" ", flver.Meshes.Select(m => port.Materials.Single(x => x.Name == flver.Materials[m.MaterialIndex].Name).Template.Kind));
+        foreach (bool moving in new[] { false, true })
+        {
+            FLVER2 One(string name, bool layers) => FLVER2.Read(ObjectPort.ConvertBinder(objbnd, "o008961", name, port, new BND4 { Version = "07D7R6" }, Binder.FileFlags.Flag1,
+                moving ? new Dictionary<string, string> { ["o008961"] = name } : null, out _, converted: f => Expect(MapSkyLayers.Part(f, port.KindOf, layers), "it has layers to part")).Binder.Files.Single().Bytes);
+            FLVER2 sky = One("AEG921_016", false), top = One("AEG924_016", true);
+            Expect(Kinds(sky) == MapSkyDomes.Kind && Kinds(top) == "nolight-blend", $"the dome alone and its layer alone (moving {moving}): {Kinds(sky)} / {Kinds(top)}");
+            Expect(sky.Nodes.Count == top.Nodes.Count && sky.Nodes.Any(n => n.Name == "AEG921_016") && top.Nodes.Any(n => n.Name == "AEG924_016"), "each on the object's nodes, named after itself");
+            Expect(new[] { sky, top }.All(f => f.Materials.Count == 1 && MapValidate.CheckFlverDraw(f, port.TemplateLayouts()).ToList() is { Count: 0 }), "the validator accepts both");
+        }
+        var asset = new ObjectPort.Asset { Ds3Model = "o008961", Index = 1016, Name = "AEG921_016", Dome = true, Radius = 12000 };
+        var layersAsset = new ObjectPort.Asset { Ds3Model = "o008961", Index = 4016, Name = "AEG924_016", LayersOf = asset };
+        Expect(layersAsset.DrawRow == MapSkyDraw.LayerRowFor(MapSkyDraw.RowFor(12000)), $"the layers' row is half a kilometre before the sky's: {layersAsset.DrawRow}");
+        asset.OtherState = true;
+        Expect(layersAsset.DrawRow == MapSkyDraw.LayerRowFor(MapSkyDraw.OtherStateRow), "and stays with it behind every other sky");
+
+        // In the layout: Gael's sky (switched by its groups), Archdragon Peak's (by its own number), one that nothing switches.
+        uint Id(int local) => (uint)(ErId.EntityBase + local);
+        var msb = new MSBE();
+        MSBE.Part.Asset Add(string name, uint entity, uint group = 0)
+        {
+            var part = ObjectPort.NewPart();
+            part.ModelName = name[..10];
+            part.Name = part.UnkT54PartName = part.UnkPartNames[4] = part.UnkPartNames[5] = name;
+            part.InstanceID = 9000;
+            part.EntityID = entity;
+            part.EntityGroupIDs = [group, 0, 0, 0, 0, 0, 0, 0];
+            part.Position = new Vector3(1, 2, 3);
+            msb.Parts.Assets.Add(part);
+            return part;
+        }
+        var gael = Add("AEG921_016_9000", Id(1820), Id(6820));
+        var peak = Add("AEG921_017_9000", Id(3850));
+        Add("AEG921_018_9000", 0);
+        Add("AEG920_001_9000", Id(1));
+        var layers = new Dictionary<string, string> { ["AEG921_016"] = "AEG924_016", ["AEG921_017"] = "AEG924_017", ["AEG921_018"] = "AEG924_018" };
+        try
+        {
+            var placed = MapSkyLayers.Place(msb, ErId, layers);
+            MSBE.Part.Asset Of(string model) => msb.Parts.Assets.Single(a => a.ModelName == model);
+            Expect(placed.Count == 3 && msb.Parts.Assets.Count == 7 && msb.Models.Assets.Count(m => m.Name.StartsWith("AEG924_", StringComparison.Ordinal)) == 3, $"one beside each sky: {string.Join("; ", placed)}");
+            Expect(Of("AEG924_016") is { Name: "AEG924_016_9000", UnkT54PartName: "AEG924_016_9000", Position.Z: 3 } g && g.UnkPartNames[4] == g.Name && g.EntityGroupIDs[0] == Id(6820) && g.EntityID != gael.EntityID && g.EntityID != 0,
+                "a copy of its sky under its own name and number, in its sky's groups");
+            Expect(Of("AEG924_018").EntityID == 0 && Of("AEG924_018").EntityGroupIDs.All(x => x == 0), "no number for the layers of a sky without one");
+            uint both = peak.EntityGroupIDs[0];
+            Expect(EntityGroups.IsGroup(both) && Of("AEG924_017").EntityGroupIDs[0] == both && both != gael.EntityGroupIDs[1], $"Archdragon Peak's sky and its layers share a group: {both}");
+
+            var script = new EMEVD(EMEVD.Game.Sekiro);
+            var e = new EMEVD.Event(1);
+            e.Instructions.AddRange([ScriptPoses.Enable((int)peak.EntityID, false), ScriptPoses.Enable((int)Id(1), true), ScriptPoses.Enable((int)Id(6820), true), ScriptPoses.Enable((int)peak.EntityID, true)]);
+            e.Parameters.Add(new EMEVD.Parameter(3, 0, 0, 4));
+            script.Events.Add(e);
+            Expect(MapSkyLayers.SwitchTogether(script, ErId) == 1
+                   && e.Instructions.Select(i => BitConverter.ToUInt32(i.ArgData, 0)).SequenceEqual([both, Id(1), Id(6820), peak.EntityID]) && e.Instructions[0].ArgData[4] == 0,
+                "a line that switches the sky switches both; others, and one that takes its number from outside, stay");
+            MapStates.Toggle toggle = new(MapStates.Kind.Asset, "o008960_0000", gael.EntityID, 1);
+            Expect(MapSkyLayers.With(ErId, [toggle]).Select(t => (t.Kind, t.Entity)).SequenceEqual([(MapStates.Kind.Asset, gael.EntityID), (MapStates.Kind.Asset, Of("AEG924_016").EntityID)]),
+                "a map state that shows the sky shows its layers");
+        }
+        finally { MapSkyLayers.Clear(); }
+    }
+
     private static void CloudCardMasks()
     {
         // Two triangles of one mesh; the mask's coordinates lie 0.3 to the right of the albedo's on every corner.
