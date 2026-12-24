@@ -1188,6 +1188,7 @@ public static class MapPorter
             report.AppendLine($"  meshes left out (no Elden Ring material for them yet): {models.LeftOut.Values.Sum()} ("
                               + string.Join(", ", models.LeftOut.OrderByDescending(k => k.Value).Select(k => $"{k.Key} x{k.Value}")) + ")");
         // DS3's low-detail stand-ins, judged now that every model's meshes are known. A failure keeps them all.
+        List<MapWorldFloor.Cell>? walkable = null;
         var standIns = new HashSet<string>(StringComparer.Ordinal);
         var farViews = new HashSet<string>(StringComparer.Ordinal);
         var cutsceneOnlyPieces = new HashSet<string>(StringComparer.Ordinal);
@@ -1227,6 +1228,7 @@ public static class MapPorter
                     floor = null;
                     report.AppendLine($"  low-detail stand-ins: floor not read ({ex.Message}); no backdrops, every far view left out");
                 }
+                walkable = floor;
                 var judged = MapStandIns.Find(ds3Msb, models.ModelMeshes, skip, floor);
                 _standInWorld[ds3Id] = (erId, judged, ds3Msb.Parts.ConnectCollisions.Select(c => c.MapID.ToArray()).ToList(), ds3Msb, floor);
                 standIns = judged.LeftOut;
@@ -1253,6 +1255,25 @@ public static class MapPorter
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 report.AppendLine($"  low-detail stand-ins: FAILED ({ex.Message}); all kept");
+            }
+        }
+        // DS3's baked shade on walls and floors that nothing here shades: hidden cards (MapSunCards), with the pieces that stay.
+        if (copied == 0 && test == PieceTest.None)
+        {
+            var cardClock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var gone = ds3Msb.Parts.MapPieces.Where(p => standIns.Contains(p.Name) || missingModels.Contains(p.ModelName)).Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+                foreach (var line in MapSunCards.Port(ds3, ds3Id, ds3Msb, layout.Msb, erId, walkable ?? MapWorldFloor.Sample(ds3, ds3Id, ds3Msb), gone, (number, binder) =>
+                    File.WriteAllBytes(ctx.ModPath(ModParts(ErMapBndPath(erId, number))),
+                        DcxPack.Compress(models.ConvertBinder(binder, hostBnd, ds3Id, erId, number, binderMap).Write(), bndCompression))))
+                    report.AppendLine("  " + line);
+                report.AppendLine($"  time: baked shade {cardClock.Elapsed.TotalSeconds:F0} s");
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                layout.Msb.Parts.MapPieces.RemoveAll(MapSunCards.IsCards);
+                report.AppendLine($"  baked shade: FAILED ({ex.Message}); surfaces keep only the shade the port's pieces cast");
             }
         }
         try

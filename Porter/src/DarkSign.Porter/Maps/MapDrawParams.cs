@@ -180,6 +180,8 @@ public static class MapDrawParams
             param.Rows.Add(row);
         }
         AddLodTwins(param, Lod.Vanilla);
+        param.Rows.RemoveAll(r => r.ID == MapSunCards.DrawRow);
+        param.Rows.Add(MapSunCards.Row(param[FirstRow]!));
         MapSkyDraw.AddRows(param, param[FirstRow + TextureBySize.Length - 1]!);
         param.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         return FirstRow;
