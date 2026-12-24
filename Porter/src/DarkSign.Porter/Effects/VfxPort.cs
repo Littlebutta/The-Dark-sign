@@ -102,9 +102,17 @@ public sealed class VfxPort
     private static readonly (string Ds3, string Er)[] EffectFields =
         [("midstSfxId", "midstSfxId"), ("InitSfxId", "initSfxId"), ("finishSfxId", "finishSfxId")];
 
-    // DS3 references that mean something else (or nothing) in Elden Ring: armour swaps, decals, sounds, material params.
-    private static readonly string[] Cleared =
-        ["midstSeId", "initSeId", "finishSeId", "transformProtectorId", "decalId1", "decalId2", "materialParamId"];
+    /// <summary>
+    /// The sounds a row plays while its effect lasts, when it starts and when it ends: the hum of a resin or of Magic Weapon,
+    /// the crackle of a burning body, the poison's bubbling (97 of DS3's rows, nearly all a loop the game holds until the
+    /// effect is over). Both games play them as effect sounds (Play_s...): Elden Ring's bank has the numbers in its own rows
+    /// as that kind only. Up to 1.0.1218 they were cleared, and every DS3 buff and ailment was silent.
+    /// </summary>
+    private static readonly (string Ds3, string Er)[] SoundFields =
+        [("midstSeId", "midstSeId"), ("InitSeId", "initSeId"), ("finishSeId", "finishSeId")];
+
+    // DS3 references that mean something else (or nothing) in Elden Ring: armour swaps, decals, material params.
+    private static readonly string[] Cleared = ["transformProtectorId", "decalId1", "decalId2", "materialParamId"];
 
     private readonly PARAM _er, _ds3;
     private readonly object?[] _defaults;
@@ -147,6 +155,10 @@ public sealed class VfxPort
     /// <summary>The DS3 FXR IDs a DS3 row plays (start, while it lasts, end).</summary>
     public IEnumerable<int> FxrIds(int ds3Id) =>
         _ds3[ds3Id] is { } row ? Ds3EffectFields.Select(f => ParamDefaults.Int(row, f)).Where(id => id > 0) : [];
+
+    /// <summary>The DS3 effect sounds DS3's rows play. The sound port puts them all in the main bank, whichever rows are ported.</summary>
+    public IEnumerable<int> SoundIds =>
+        _ds3.Rows.SelectMany(r => SoundFields.Select(f => ParamDefaults.Int(r, f.Ds3))).Where(id => id > 0).Distinct();
 
     /// <summary>DS3's PhantomParam once its rows are in Elden Ring's (<see cref="Enemies.ChrPhantoms"/>); null: no phantom colours.</summary>
     public PARAM? Ds3Phantoms { get; set; }
@@ -194,7 +206,7 @@ public sealed class VfxPort
             _next++;
         var row = new PARAM.Row(_next++, name, _er.AppliedParamdef);
         ParamDefaults.Fill(row, _defaults);
-        foreach (var field in Cleared.Concat(EffectFields.Select(f => f.Er)))
+        foreach (var field in Cleared.Concat(EffectFields.Concat(SoundFields).Select(f => f.Er)))
             ParamDefaults.Set(row, field, -1);
         // The tint of a buffed weapon; Port sets DS3's.
         ParamDefaults.Set(row, "soulParamIdForWepEnchant", 0);
@@ -257,6 +269,10 @@ public sealed class VfxPort
         foreach (var (ds3Field, erField) in EffectFields)
             if (ParamDefaults.Int(source, ds3Field) is > 0 and var fxr)
                 _pending.Add((row, erField, fxr, SizeOf(source, ds3Field)));
+        // A number DS3 has no sound of is in no bank of ours either: it stays silent in both games.
+        foreach (var (ds3Field, erField) in SoundFields)
+            if (ParamDefaults.Int(source, ds3Field) is > 0 and var sound)
+                ParamDefaults.Set(row, erField, SoundPort.Number(sound));
         Add(row);
         if (_effects is not null)
             BindPending();

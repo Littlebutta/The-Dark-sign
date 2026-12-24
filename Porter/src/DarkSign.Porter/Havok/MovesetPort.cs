@@ -523,7 +523,8 @@ public static partial class MovesetPort
         {
             sounds = soundSample is null ? new SoundPort.Result()
                 : SoundPort.Apply(ctx, erArchives, ds3Archives, ds3SectionEvents.Select(SoundPort.Sound).OfType<(int, int)>()
-                    .Concat(effects.Sounds.Select(id => (5, id))), templateSounds, effects.UnheldSounds); // 5: s-sounds, the ones effects play
+                    .Concat(effects.Sounds.Select(id => (5, id))), templateSounds, effects.UnheldSounds, // 5: s-sounds, the ones effects play
+                        spEffects?.Visuals?.SoundIds);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
