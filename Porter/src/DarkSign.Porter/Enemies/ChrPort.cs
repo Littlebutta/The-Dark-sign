@@ -1798,6 +1798,8 @@ public static partial class ChrPort
             notes.Add($"{ChrModel.Furry} DS3 fur materials on Elden Ring's fur shader, strands in the body's colour");
         if (ChrModel.Ghosts > 0)
             notes.Add($"{ChrModel.Ghosts} DS3 ghost materials on Elden Ring's ghost shader: smoke with a bright outline");
+        if (ChrModel.Crystals > 0)
+            notes.Add($"{ChrModel.Crystals} DS3 crystal materials on Elden Ring's crystal shader: glass, with DS3's glow");
         if (ChrModel.HairCutOut > 0)
             notes.Add($"{ChrModel.HairCutOut} hair/edge DS3 materials cut out by alpha (their MTD, shader or colour texture is hair, no g_AlphaRef)");
         if (ChrModel.SeeThrough > 0 || ChrModel.SeeThroughSolid > 0)

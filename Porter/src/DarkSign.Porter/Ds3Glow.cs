@@ -80,7 +80,7 @@ public static class Ds3Glow
             else if (p.Name == "g_GlowScale" && p.Value is float[] { Length: 4 } scale)
                 bloom = scale[3];
         var shader = Path.GetFileNameWithoutExtension(ItemText.Leaf((mtd.ShaderPath ?? "").Replace('/', '\\')));
-        bool blooms = shader.Contains("Glow", StringComparison.OrdinalIgnoreCase)
+        bool blooms = shader.Contains("Glow", StringComparison.OrdinalIgnoreCase) || shader.Equals("RecursiveCrystal", StringComparison.OrdinalIgnoreCase)
                       || (!shader.StartsWith("GXFlver", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(shader, "_em(_cloth)?$", RegexOptions.IgnoreCase));
         return (emission, blooms ? bloom : 0);
     }

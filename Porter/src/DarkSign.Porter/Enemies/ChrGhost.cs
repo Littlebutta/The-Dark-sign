@@ -1,5 +1,4 @@
 using System.Numerics;
-using BCnEncoder.Shared;
 using DarkSign.Porter.Maps;
 using SoulsFormats;
 
@@ -116,21 +115,11 @@ public static class ChrGhost
     /// The maps the ghost draws with, added to <paramref name="textures"/>: the smoke's alpha as a colour (Elden Ring's
     /// shader reads its pattern's red), and white for the glow map the pattern is multiplied by.
     /// </summary>
-    public static Look Maps(TPF textures, Look look, string tag)
+    public static Look Maps(TPF textures, Look look, string character)
     {
-        TPF.Texture? Held(string name) => textures.Textures.FirstOrDefault(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-        if (Held(look.Smoke) is not { } smoke)
+        if (textures.Textures.FirstOrDefault(t => t.Name.Equals(look.Smoke, StringComparison.OrdinalIgnoreCase)) is not { } smoke)
             return look;
-        string pattern = $"{(look.Smoke.EndsWith("_a", StringComparison.OrdinalIgnoreCase) ? look.Smoke[..^2] : look.Smoke)}_ghost_m", white = $"{tag}_ghost_white_m";
-        if (Held(pattern) is null)
-        {
-            var map = WeaponTextures.Decode(smoke.Bytes);
-            var grey = map.Pixels.SelectMany(p => new[] { p.a, p.a, p.a, byte.MaxValue }).ToArray();
-            textures.Textures.Add(new TPF.Texture(pattern, 103, 0, WeaponTextures.Encode(grey, map.Width, map.Height, CompressionFormat.Bc4, 80), TPF.TPFPlatform.PC));
-        }
-        if (Held(white) is null)
-            textures.Textures.Add(new TPF.Texture(white, 0, 0, ModelPort.SolidDxt1(0xFFFF), TPF.TPFPlatform.PC));
-        return look with { Smoke = pattern, White = white };
+        return look with { Smoke = ChrMaps.Alpha(textures, look.Smoke, smoke, "_ghost_m"), White = ChrMaps.White(textures, character) };
     }
 
     /// <summary>Fills a copy of <see cref="Matbin"/> with a DS3 ghost's smoke and outline, and returns how many samplers name a DS3 texture.</summary>
