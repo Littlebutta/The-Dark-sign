@@ -242,9 +242,9 @@ public static class MapLightSets
     private static GPARAM.Param? ParamOf(GPARAM.Group g, string name) => g.Params.FirstOrDefault(x => x.Name1 == name);
 
     /// <summary>A param's value for light set <paramref name="id"/>, or null.</summary>
-    public static object? ValueOf(GPARAM.Group g, string name, int id)
+    public static object? ValueOf(GPARAM.Group? g, string name, int id)
     {
-        var p = ParamOf(g, name);
+        var p = g is null ? null : ParamOf(g, name);
         int i = p?.ValueIDs.IndexOf(id) ?? -1;
         return p is not null && i >= 0 && i < p.Values.Count ? p.Values[i] : null;
     }

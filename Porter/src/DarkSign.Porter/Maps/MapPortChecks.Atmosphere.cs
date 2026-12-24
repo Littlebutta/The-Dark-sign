@@ -16,10 +16,47 @@ public static partial class MapPortChecks
         yield return ("far views: a low-detail copy of an area with ordinary textures, drawn only from a lookout, is left out; the sky dome, a building shell and a piece drawn with most of what it covers stay", FarViews);
         yield return ("atmosphere: the slot's gparam takes DS3's sun and fog, no colour grading", Atmosphere);
         yield return ("atmosphere: the picture's edges darken as DS3's do", PictureEdges);
+        yield return ("atmosphere: corners are shaded with DS3's numbers, where the map's file leaves them to the game's shared one", CornerShading);
         yield return ("atmosphere: the sun's direction turns with DS3's map offset, like the map's lamps and baked light", SunTurned);
         yield return ("light sets: parts name Elden Ring's sets (one set lights the whole frame; DS3's per-part sets flickered), and the draw params write any DS3 set something names", LightSets);
         yield return ("light sets: set 0, every set a map piece names and DS3's places carry DS3's own sun, second and local lights on the map's light scale, each once", Ds3OwnLights);
         yield return ("places: a DS3 place file is its base file with the variant's values over it (Midir's cave kept no light set 2 and drew black)", PlaceMerge);
+    }
+
+    private static void CornerShading()
+    {
+        const string offset = "SSAO - Edit-Ver2 AO Offset", samples = "SSAO - Edit-Ver2 Sample Offset", normal = "SSAO - Edit-UseNormal", own = "SSAO - Elden Ring's own";
+        static GPARAM Draw(params (string Name, GPARAM.ParamType Type, object Value)[] values)
+        {
+            var g = new GPARAM { Game = GPARAM.GPGame.Sekiro };
+            g.Groups.Add(new GPARAM.Group("Tone Map", "Tone Map"));
+            var group = new GPARAM.Group("SSAO Editor", "SSAO");
+            foreach (var (name, type, value) in values)
+            {
+                var p = new GPARAM.Param(name, name, type);
+                p.Values.Add(value);
+                p.ValueIDs.Add(0);
+                group.Params.Add(p);
+            }
+            g.Groups.Add(group);
+            g.Unk3s.Add(new GPARAM.Unk3(1) { ValueIDs = values.Length > 0 ? [0] : [] });
+            return g;
+        }
+        var bases = new MapCornerShading.Bases(
+            Draw((samples, GPARAM.ParamType.Float, 5f), (offset, GPARAM.ParamType.Float, -0.25f), (normal, GPARAM.ParamType.BoolA, true), (own, GPARAM.ParamType.Float, 7f)),
+            Draw((samples, GPARAM.ParamType.Float, 1.5f), (offset, GPARAM.ParamType.Float, 0f), (normal, GPARAM.ParamType.BoolA, true)));
+        object? Value(GPARAM g, string name) => MapLightSets.ValueOf(MapAtmosphere.Group(g, "SSAO"), name, 0);
+        var slot = Draw();
+        var note = MapCornerShading.Apply(slot, Draw(), bases);
+        Expect(Value(slot, samples) is 1.5f && Value(slot, offset) is 0f && Value(slot, normal) is true && Value(slot, own) is 7f && slot.Unk3s[0].ValueIDs.SequenceEqual([0]),
+            $"an empty group takes Elden Ring's layout and DS3's shared numbers ({note})");
+        Expect(note == "corner shading: DS3's (Sample Offset 1.5, AO Offset 0)", note);
+        MapCornerShading.Apply(slot, Draw((samples, GPARAM.ParamType.Float, 3f)), bases);
+        Expect(Value(slot, samples) is 3f && Value(slot, offset) is 0f, "a DS3 map's own number comes before the shared one");
+        Expect(Value(bases.EldenRing, samples) is 5f, "Elden Ring's shared file is left as it is");
+        var untouched = Draw();
+        Expect(MapCornerShading.Apply(untouched, Draw(), null).Contains("mapbase.gparam wasn't found") && MapAtmosphere.Group(untouched, "SSAO")!.Params.Count == 0
+               && MapCornerShading.Apply(new GPARAM(), Draw(), bases).Contains("no place for it"), "without the files or the group nothing is written, and the log says so");
     }
 
     private static void PictureEdges()

@@ -15,6 +15,7 @@ namespace DarkSign.Porter.Maps;
 /// offset (<see cref="SunTurn"/>).</item>
 /// <item>VolumetricFog: the Elden Ring fog that draws DS3's distance fog (<see cref="Ds3Fog"/>).</item>
 /// <item>The darker edges of DS3's picture (<see cref="MapVignette"/>).</item>
+/// <item>SSAO: DS3's soft shade in corners (<see cref="MapCornerShading"/>).</item>
 /// <item>ColorGrading off, so no colosseum's tint is laid over DS3's colours.</item>
 /// </list>
 /// Bloom and every other group stay the host's.
@@ -45,10 +46,11 @@ public static class MapAtmosphere
         var ds3Draw = GPARAM.Read(ds3.Read(source));
         var reference = ReadLightReference(er);
         var ds3Reference = MapLightScale.ReadDs3(ds3, MapLightScale.Ds3Reference);
+        var bases = MapCornerShading.Read(er, ds3);
         var wanted = layout is null ? null : MapLightSets.Wanted(layout);
         var characters = wanted is null ? null : MapLightSets.CharacterOnly(layout!);
         var changes = Apply(gparam, ds3Draw, MapLighting.OffsetDegrees(ds3Msb), wanted, characters, reference, ds3Reference,
-            gradingLut: Grading(ds3Draw));
+            gradingLut: Grading(ds3Draw), bases: bases);
         var target = ctx.ModPath(MapPorter.ModParts(GparamPath(erId)));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         File.WriteAllBytes(target, DcxPack.Compress(gparam.Write(), compression));
@@ -57,7 +59,7 @@ public static class MapAtmosphere
         if (layout is not null)
             changes.Add(WriteScenes(ctx, ds3, ds3Id, erId, ds3Msb, layout, hostBytes, compression, ds3.Read(source),
                 (host, draw) => Apply(host, draw, MapLighting.OffsetDegrees(ds3Msb), wanted, characters, reference, ds3Reference,
-                    gradingLut: Grading(draw))));
+                    gradingLut: Grading(draw), bases: bases)));
         return "atmosphere: " + string.Join("; ", changes);
 
         // DS3's colour grading table for these draw params, carried to the slot's area file (MapColourGrading).
@@ -416,9 +418,10 @@ public static class MapAtmosphere
     /// <param name="lightSets">The light sets the layout's parts name: DS3's sets among them that the host lacks are
     /// added (<see cref="MapLightSets.Add"/>).</param>
     /// <param name="characterSets">The sets only characters name (<see cref="MapLightSets.CharacterOnly"/>).</param>
+    /// <param name="bases">Both games' shared draw params, for what the maps' own files leave empty.</param>
     public static List<string> Apply(GPARAM gparam, GPARAM ds3, float sunTurnDegrees = 0,
         IEnumerable<int>? lightSets = null, IReadOnlySet<int>? characterSets = null, GPARAM? lightReference = null,
-        GPARAM? ds3Reference = null, int? gradingLut = null)
+        GPARAM? ds3Reference = null, int? gradingLut = null, MapCornerShading.Bases? bases = null)
     {
         var inv = CultureInfo.InvariantCulture;
         string C(Vector4 v) => string.Create(inv, $"{v.X:F2} {v.Y:F2} {v.Z:F2}");
@@ -431,6 +434,8 @@ public static class MapAtmosphere
             changes.Add(toneNote);
         if (lightReference is not null && MapVignette.Apply(gparam, ds3) is { } edges)
             changes.Add(edges);
+        if (lightReference is not null)
+            changes.Add(MapCornerShading.Apply(gparam, ds3, bases));
         // DS3's light values are on one scale across maps (MapLightScale); every light set takes DS3's lights on it.
         var scale = MapLightScale.For(lightReference, ds3Reference, ds3);
         changes.Add(scale.Text);
