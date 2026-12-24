@@ -324,6 +324,10 @@ public static partial class MapPortChecks
                 P("Directional Light LocalLight DiffColor1", GPARAM.ParamType.Float4, new Vector4(0.76f, 0.82f, 1, 0), new Vector4(0.76f, 0.82f, 1, 0)),
                 P("Directional Light LocalLight DiffColor2", GPARAM.ParamType.Float4, new Vector4(0.845f, 0.871f, 1, 0.5f), new Vector4(0.885f, 0.845f, 1, 0.5f)),
                 P("Directional Light LocalLight Angle2", GPARAM.ParamType.Float2, new Vector2(0, 0), new Vector2(0, 0)),
+                P("Directional Light SsaoWeight0", GPARAM.ParamType.Float, 1f, 1f),
+                P("Directional Light SsaoWeight1", GPARAM.ParamType.Float, 0f, 0f),
+                P("Directional Light SsaoWeight2", GPARAM.ParamType.Float, 0.65f, 0.65f),
+                P("Directional Light SsaoWeight3", GPARAM.ParamType.Float, 1f, 1f),
                 P("Directional Enable LocalLight1", GPARAM.ParamType.BoolA, false, false),
                 P("Directional Enable LocalLight2", GPARAM.ParamType.BoolA, false, false)));
             // A second value of set 0's switch, for another time of day (m45_00 has four).
@@ -355,6 +359,9 @@ public static partial class MapPortChecks
                 D("Directional Light LocalLight DiffColor1", GPARAM.ParamType.Float4, (0, new Vector4(0, 0, 0, 1)), (30, new Vector4(0.81f, 0.88f, 1, 1.7f))),
                 D("Directional Light LocalLight DiffColor2", GPARAM.ParamType.Float4, (0, place ? new Vector4(0.752f, 0.907f, 1, 0.2f) : new Vector4(0, 0, 0, 1)), (30, new Vector4(0, 0, 0, 1))),
                 D("Directional Light LocalLight Angle2", GPARAM.ParamType.Float2, (0, new Vector2(-1.2f, 0.4f)), (30, new Vector2(0, 0))),
+                D("Directional Light SsaoWeight0", GPARAM.ParamType.Float, (0, 0.65f), (30, 1f)),
+                D("Directional Light SsaoWeight1", GPARAM.ParamType.Float, (0, 0.5f), (30, 1f)),
+                D("Directional Light SsaoWeight2", GPARAM.ParamType.Float, (0, 1f), (30, 0.4f)),
                 D("Directional Enable LocalLight1", GPARAM.ParamType.BoolA, (0, true), (30, true)),
                 D("Directional Enable LocalLight2", GPARAM.ParamType.BoolA, (0, true), (30, false))));
             d.Groups[0].Comments.AddRange(["", ""]);
@@ -389,6 +396,9 @@ public static partial class MapPortChecks
         Expect(Near(room.W, 1.7f * scale) && Near(room.X, 0.81f) && (bool)V(baseSlot, "Directional Enable LocalLight1", 30)
                && ((Vector4)V(baseSlot, "Directional Light DiffColor0", 30)).W == 0 && ((Vector4)V(baseSlot, "Directional Light DiffColor1", 30)).W == 0,
             $"the room (no sun, no second light) is lit by DS3's own local light on the map's scale: {room}");
+        float[] Weights(int id) => [.. MapLightSets.SetLightParams.Select(l => (float)V(baseSlot, l.Occlusion, id))];
+        Expect(Weights(0).SequenceEqual([0.65f, 0.5f, 1, 1]) && Weights(30).SequenceEqual([1, 1, 0.4f, 1]),
+            $"corners dim each light by DS3's own weight, not the reference's 1, 0, 0.65, 1; one DS3 doesn't write stays: {string.Join(" ", Weights(0))} / {string.Join(" ", Weights(30))}");
         Expect(baseChanges.Any(c => c.StartsWith("the slot's own light sets take DS3's lights") && c.Contains("sun 1 0.82 0.65") && c.Contains("fill 0.69 0.79 1"))
                && baseChanges.Any(c => c.Contains("DS3's own lights x") && c.Contains("30 (local 1 0.81 0.88 1")),
             string.Join(" | ", baseChanges));
@@ -477,7 +487,6 @@ public static partial class MapPortChecks
         Expect((Vector2)angle.Values[angle.ValueIDs.IndexOf(0)] == new Vector2(-0.79f, -1.22f) && (Vector2)angle.Values[angle.ValueIDs.IndexOf(1)] == new Vector2(-0.51f, 0.66f)
                && (Vector2)angle.Values[angle.ValueIDs.IndexOf(111)] == new Vector2(-0.79f, -1.57f), "each set keeps its own DS3 sun direction");
         Expect(changes.Any(c => c.Contains("DS3 light sets 1 (暗闇用), 4, 111 (ボス_娘　戦闘) added") && c.Contains("rooms without a sun: 1)") && c.Contains("character sets 4, 111 are copies of set 100")), string.Join(" | ", changes));
-        Expect(changes.Any(c => c.Contains("the occlusion weights are the light reference's")), string.Join(" | ", changes));
         var back = GPARAM.Read(host.Write());
         Expect(MapAtmosphere.Group(back, "LightSet")!.Params.All(p => p.Values.Count == 5), "the file reads back");
 

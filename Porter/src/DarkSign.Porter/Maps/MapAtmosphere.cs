@@ -242,10 +242,10 @@ public static class MapAtmosphere
     /// <para>Later rounds (flicker-ab6 and 11, 2026-11-26) overturned this: the flicker stayed with the host's own draw
     /// params and came from character meshes with two vertex buffers (PR #310). Since 2026-12-24 every light set has
     /// DS3's own lights (<see cref="MapLightSets.HostSets"/>, <see cref="MapLightSets.Add"/>) on the one light scale
-    /// (<see cref="MapLightScale"/>); occlusion weights, sharpness and sky colours are still the light reference's
+    /// (<see cref="MapLightScale"/>) and DS3's occlusion weights; sharpness and sky colours are still the light reference's
     /// (<see cref="LightReference"/>).</para>
     /// </summary>
-    public const string Lights = "DS3's lights (sun, second and local lights) and tone curve; the light reference's (m45_01) exposure and occlusion weights";
+    public const string Lights = "DS3's lights (sun, second and local lights) and tone curve; the light reference's (m45_01) exposure";
 
     /// <summary>
     /// The Elden Ring draw params every slot takes its light and exposure from (2026-11-27, Devin: "Map 2 looks better
@@ -447,11 +447,10 @@ public static class MapAtmosphere
             changes.Add(sunAngle is { } sa && turned is { } ta
                 ? string.Create(inv, $"sun direction {sa.X:F2},{sa.Y:F2} from DS3 light set 0")
                   + (sunTurnDegrees != 0 ? string.Create(inv, $", turned {sunTurnDegrees:0.#} degrees with the map to {ta.X:F2},{ta.Y:F2} (sun yaw {ta.Y * 180 / MathF.PI:0} degrees, {SunHeight(ta):0} above the horizon)") : "")
-                  + "; the occlusion weights are the light reference's"
                 : "light set: DS3 has no sun direction; the host's kept");
             // The slot's own sets, then DS3's others. In a place file these are DS3's place's: ds3 is its base file with the
             // place laid over it.
-            changes.Add(string.Create(inv, $"the slot's own light sets take DS3's lights x{scale.Light:0.###}: ")
+            changes.Add(string.Create(inv, $"the slot's own light sets take DS3's lights x{scale.Light:0.###} and occlusion weights: ")
                         + string.Join("; ", MapLightSets.HostSets(light, ds3Light, scale.Light, sunTurnDegrees)));
             if (lightSets is not null && MapLightSets.Add(gparam, ds3, lightSets, sunTurnDegrees, scale.Light, characterSets).Note is { } added)
                 changes.Add(added);

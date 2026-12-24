@@ -126,7 +126,7 @@ public static class MapLightSets
     /// set starts as a copy of the slot's set 0 and takes all four of DS3's lights (<see cref="TakeDs3Lights"/>), so a
     /// room DS3 lights without a sun (m45_00 set 1 "暗闇用", Friede's hall; m51_00 set 2, Darkeater Midir's cave) has no
     /// sun in the port either, and one it lights by a local light alone (Firelink's halls, sets 30 to 32, pale blue; the
-    /// High Wall's grass, sets 20 to 29) has that. Everything else (sharpness, occlusion weights, sky colours) stays the
+    /// High Wall's grass, sets 20 to 29) has that. Everything else (sharpness, sky colours) stays the
     /// slot's. Floor sets are no exception: they light whoever stands there. A set only characters name is a copy of the
     /// slot's <see cref="HostCharacterSet"/>. Values are kept in ID order. Returns the IDs added and a line for the log
     /// (null when none).
@@ -223,13 +223,17 @@ public static class MapLightSets
             + string.Create(inv, $"; DS3's own lights x{scale:0.###}: {(ownLights.Count > 0 ? string.Join("; ", ownLights) : "none give light")}"));
     }
 
-    /// <summary>The lights of a set: colour params (diffuse, specular), angle, and the switch that turns it on (none for the first two).</summary>
-    public static readonly (string Diff, string Spec, string Angle, string? Enable)[] SetLightParams =
+    /// <summary>
+    /// The lights of a set: colour params (diffuse, specular), angle, how much the screen's occlusion picture (the soft
+    /// shade in corners) dims it, and the switch that turns it on (none for the first two). Both games' shaders dim each
+    /// light by 1 + weight x (occlusion - 1).
+    /// </summary>
+    public static readonly (string Diff, string Spec, string Angle, string Occlusion, string? Enable)[] SetLightParams =
     [
-        ("Directional Light DiffColor0", "Directional Light SpecColor0", "Directional Light Angle0", null),
-        ("Directional Light DiffColor1", "Directional Light SpecColor1", "Directional Light Angle1", null),
-        ("Directional Light LocalLight DiffColor1", "Directional Light LocalLight SpecColor1", "Directional Light LocalLight Angle1", "Directional Enable LocalLight1"),
-        ("Directional Light LocalLight DiffColor2", "Directional Light LocalLight SpecColor2", "Directional Light LocalLight Angle2", "Directional Enable LocalLight2"),
+        ("Directional Light DiffColor0", "Directional Light SpecColor0", "Directional Light Angle0", "Directional Light SsaoWeight0", null),
+        ("Directional Light DiffColor1", "Directional Light SpecColor1", "Directional Light Angle1", "Directional Light SsaoWeight1", null),
+        ("Directional Light LocalLight DiffColor1", "Directional Light LocalLight SpecColor1", "Directional Light LocalLight Angle1", "Directional Light SsaoWeight2", "Directional Enable LocalLight1"),
+        ("Directional Light LocalLight DiffColor2", "Directional Light LocalLight SpecColor2", "Directional Light LocalLight Angle2", "Directional Light SsaoWeight3", "Directional Enable LocalLight2"),
     ];
 
     /// <summary>The switch that makes the second light follow the camera (Elden Ring's character sets have it on).</summary>
@@ -265,7 +269,11 @@ public static class MapLightSets
     /// Set <paramref name="id"/> of the slot's light sets takes DS3's set <paramref name="ds3Id"/>'s lights
     /// (<see cref="SetLightParams"/>: the sun, the second light and the two local lights, all directional; only the sun
     /// casts a shadow): DS3's colours at DS3's strengths times <paramref name="scale"/>, the map's one DS3 light scale
-    /// its lamps are on (<see cref="MapLightScale"/>), with DS3's switches and directions (turned with the map).
+    /// its lamps are on (<see cref="MapLightScale"/>), with DS3's switches, directions (turned with the map) and
+    /// occlusion weights.
+    /// <para>The weights (2026-12-24): every set had the light reference's, 1 for the sun, 0 for the second light and 0.65
+    /// and 1 for the local ones. DS3's are its own per set, most often 0.6 to 0.8 for the sun outdoors, 0.5 to 0.77 for
+    /// the second light and 1 for both in rooms, so corners in the sun were too dark and the second light filled them.</para>
     /// <para>The sun too (2026-12-24): its strength was the light reference's times DS3's change from the High Wall, kept
     /// between 0.25 and 3 times, and in a place file DS3's change from the base file was added on top of the place's own
     /// sun, so it counted twice. The Cathedral's places with a sun of 1.5 (the base 3.8), Farron's with 0.5 (1),
@@ -285,7 +293,7 @@ public static class MapLightSets
         var notes = new List<string>();
         for (int k = 0; k < SetLightParams.Length; k++)
         {
-            var (diff, spec, angle, enable) = SetLightParams[k];
+            var (diff, spec, angle, occlusion, enable) = SetLightParams[k];
             Vector4? given = null;
             foreach (var name in new[] { diff, spec })
             {
@@ -297,6 +305,8 @@ public static class MapLightSets
             }
             if (ValueOf(ds3Light, angle, ds3Id) is Vector2 a)
                 SetValue(light, angle, id, MapAtmosphere.SunTurn(a, sunTurnDegrees));
+            if (ValueOf(ds3Light, occlusion, ds3Id) is float weight)
+                SetValue(light, occlusion, id, weight);
             if (k == 1 && ValueOf(ds3Light, FollowCamera, ds3Id) is bool follow)
                 SetValue(light, FollowCamera, id, follow);
             if (enable is not null && ValueOf(ds3Light, enable, ds3Id) is bool on)
