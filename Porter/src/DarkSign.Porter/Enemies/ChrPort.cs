@@ -1791,6 +1791,8 @@ public static partial class ChrPort
             notes.Add($"glow strength and bloom, DS3's own: {string.Join(", ", shining.Select(m => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{m.Emissive} {m.Glow.Strength:0.###}/{m.Glow.Bloom:0.##}")).Distinct().Take(8))}");
         if (ChrModel.Flowing > 0)
             notes.Add($"{ChrModel.Flowing} flowing DS3 materials on Elden Ring's {ChrFlow.Shader}");
+        if (ChrModel.Furry > 0)
+            notes.Add($"{ChrModel.Furry} DS3 fur materials on Elden Ring's fur shader, strands in the body's colour");
         if (ChrModel.HairCutOut > 0)
             notes.Add($"{ChrModel.HairCutOut} hair/edge DS3 materials cut out by alpha (their MTD, shader or colour texture is hair, no g_AlphaRef)");
         if (ChrModel.SeeThrough > 0 || ChrModel.SeeThroughSolid > 0)

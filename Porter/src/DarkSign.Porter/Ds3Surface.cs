@@ -372,7 +372,7 @@ public static class Ds3Surface
     /// and BC3 blocks keep DS3's own compression: only the two blue end colours of each block move, so the normals stay
     /// exactly DS3's and nothing is encoded again.
     /// </summary>
-    private static byte[]? GlossMap(byte[] dds, List<Level>? reflectances)
+    private static byte[]? GlossMap(byte[] dds, List<Level>? reflectances, int always = 0)
     {
         if (dds.Length < 128)
             return null;
@@ -392,7 +392,7 @@ public static class Ds3Surface
                 {
                     if (at + size > result.Length)
                         return result;
-                    int curve = reflected is null ? 0 : Curve(Peak(reflected.At(x, y, bw, bh)));
+                    int curve = reflected is null ? always : Curve(Peak(reflected.At(x, y, bw, bh)));
                     var block = result.AsSpan(at, size);
                     if (format.Format == CompressionFormat.Bc7)
                         Bc7Blue(block, curve);
@@ -407,7 +407,12 @@ public static class Ds3Surface
 
     // Gloss curves by reflectance: 0 for 0.04 and up, then one for each halving down to 0.0025 and less.
     private static readonly float[] CurveReflectance = [NonMetal, 0.028f, 0.02f, 0.014f, 0.01f, 0.007f, 0.005f, 0.0035f, 0.0025f];
-    private static readonly byte[][] Curves = [.. CurveReflectance.Select(r => Enumerable.Range(0, 256).Select(g => ToByte(Gloss(g / 255f, r))).ToArray())];
+    // The one after them gives every gloss a half (FlatGloss).
+    private static readonly byte[][] Curves = [.. CurveReflectance.Select(r => Enumerable.Range(0, 256).Select(g => ToByte(Gloss(g / 255f, r))).ToArray()),
+        [.. Enumerable.Repeat((byte)128, 256)]];
+
+    /// <summary>A normal map whose gloss is a half everywhere, for a shader that multiplies it into another one's (<see cref="Enemies.ChrFur"/>); null for a format this can't change.</summary>
+    internal static byte[]? FlatGloss(byte[] normal) => GlossMap(normal, null, CurveReflectance.Length);
 
     private static int Curve(float reflectance) =>
         reflectance >= NonMetal ? 0 : Math.Clamp((int)MathF.Round(2f * MathF.Log2(NonMetal / MathF.Max(reflectance, 0.0001f))), 0, CurveReflectance.Length - 1);

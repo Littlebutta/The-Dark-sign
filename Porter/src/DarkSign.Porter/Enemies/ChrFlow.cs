@@ -48,19 +48,31 @@ public static class ChrFlow
 
     /// <summary>
     /// The numbers a DS3 material gives its shader, by ID: its GX list's GXMD item is a count, then an ID, a type and a
-    /// value each (Gundyr's goo: 17 = -0.15, 104 = 1.3, 45 = 0.5, 38 = 0.35, all of type 1, one float).
+    /// value each (Gundyr's goo: 17 = -0.15, 104 = 1.3, 45 = 0.5, 38 = 0.35, all of type 1, one float; type 11 is a
+    /// colour of five, the last its brightness).
     /// </summary>
-    public static Dictionary<int, float> Values(IReadOnlyList<FLVER2.GXList> gxLists, int index)
+    public static Dictionary<int, float[]> Numbers(IReadOnlyList<FLVER2.GXList> gxLists, int index)
     {
-        var values = new Dictionary<int, float>();
+        var numbers = new Dictionary<int, float[]>();
         if (index < 0 || index >= gxLists.Count || gxLists[index].FirstOrDefault(g => g.ID == "GXMD")?.Data is not { Length: >= 4 } data)
-            return values;
+            return numbers;
         int count = BitConverter.ToInt32(data, 0);
-        for (int i = 0, at = 4; i < count && at + 12 <= data.Length && BitConverter.ToInt32(data, at + 4) == 1; i++, at += 12)
-            if (BitConverter.ToSingle(data, at + 8) is var value && float.IsFinite(value))
-                values[BitConverter.ToInt32(data, at)] = value;
-        return values;
+        for (int i = 0, at = 4; i < count && at + 8 <= data.Length; i++)
+        {
+            int length = BitConverter.ToInt32(data, at + 4) switch { 1 => 1, 11 => 5, _ => 0 };
+            if (length == 0 || at + 8 + length * 4 > data.Length)
+                break;
+            var value = Enumerable.Range(0, length).Select(k => BitConverter.ToSingle(data, at + 8 + k * 4)).ToArray();
+            if (value.All(float.IsFinite))
+                numbers[BitConverter.ToInt32(data, at)] = value;
+            at += 8 + length * 4;
+        }
+        return numbers;
     }
+
+    /// <summary>The single ones of a DS3 material's <see cref="Numbers"/>.</summary>
+    public static Dictionary<int, float> Values(IReadOnlyList<FLVER2.GXList> gxLists, int index) =>
+        Numbers(gxLists, index).Where(n => n.Value.Length == 1).ToDictionary(n => n.Key, n => n.Value[0]);
 
     /// <summary>
     /// Pushes the vertices of a DS3 model's flowing meshes out as DS3's vertex shader does at time 0, and returns how
@@ -104,9 +116,11 @@ public static class ChrFlow
     /// <summary>
     /// Turns a filled plain character MATBIN (C[AMSN].spx) into the flowing one: the shader, its samplers and numbers
     /// under the names its metaparam lists, plus the flow map. The material's one UV scale tiles every sampler of
-    /// its group, so the flow map's own scale undoes it.
+    /// its group that has no scale of its own (0 0), so the flow map names its own. (That a sampler's own scale replaces
+    /// the group's, not multiplies it: C[c4000]_Blue has 50 x 50 on both, C[c2010]_BD_Metal 20 and 30. The first
+    /// version of this undid the group's scale here, which would have stretched the flow map 35 times.)
     /// </summary>
-    public static void Apply(MATBIN matbin, Look look, string textureFolder, Vector2 uvScale)
+    public static void Apply(MATBIN matbin, Look look, string textureFolder)
     {
         matbin.ShaderPath = matbin.ShaderPath.Replace("C[AMSN].spx", Shader + ".spx", StringComparison.OrdinalIgnoreCase);
         foreach (var sampler in matbin.Samplers)
@@ -114,7 +128,7 @@ public static class ChrFlow
             sampler.Type = ModelPort.SlotKind(sampler.Type) switch { "albedo" => Albedo, "metallic" => Metallic, "normal" => Normal, _ => sampler.Type };
             sampler.Key = Key(sampler.Type);
         }
-        matbin.Samplers.Insert(0, new MATBIN.Sampler { Type = Vector, Key = Key(Vector), Path = $"{textureFolder}{look.Vector}.tif", Unk14 = new Vector2(1 / uvScale.X, 1 / uvScale.Y) });
+        matbin.Samplers.Insert(0, new MATBIN.Sampler { Type = Vector, Key = Key(Vector), Path = $"{textureFolder}{look.Vector}.tif", Unk14 = Vector2.One });
         foreach (var param in matbin.Params.Where(p => p.Name.StartsWith("C_AMSN__snp_0_", StringComparison.Ordinal)).ToList())
         {
             param.Name = param.Name.Replace("C_AMSN__snp_", "C_AMSN__Flow_snp_", StringComparison.Ordinal);
