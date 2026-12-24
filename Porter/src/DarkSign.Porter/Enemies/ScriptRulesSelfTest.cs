@@ -85,6 +85,8 @@ internal static class ScriptRulesSelfTest
         public readonly HashSet<int> Effects = [];
         public readonly Dictionary<int, double> Env = [];
         public readonly List<string> Did = [];
+        /// <summary>The moves it has, for the functions that look.</summary>
+        public readonly HashSet<int> Moves = [];
 
         /// <summary>The game's shared functions as stand-ins that only say they were asked, with what.</summary>
         public void LoadShared()
@@ -102,8 +104,20 @@ internal static class ScriptRulesSelfTest
             g["GetRandomIndex"] = (Host)(_ => 2.0);
             g["GetDeathType"] = (Host)(_ => 0.0);
             g["IsSpDamageAllowed"] = (Host)(_ => 1.0);
+            g["IsExistAnime"] = (Host)(a => Moves.Contains((int)(double)a[0]!) ? 1.0 : 0.0);
+            // The side it was hit from (222: 3 = behind, the move after the front one), or the front, or none.
+            double Side(int first) => Env.GetValueOrDefault(222) == 3 && Moves.Contains(first + 1) ? 3 : Moves.Contains(first) ? 2 : -1;
+            g["GetDirOfPlayableDamage"] = (Host)(a => Side((int)(double)a[0]!));
+            g["ExecDamageDefault"] = (Host)(a =>
+            {
+                int first = 7990 + 10 * (int)(double)a[0]!;
+                var side = Side(first);
+                if (side >= 0)
+                    Did.Add($"flinch {first}{(side == 3 ? " from behind" : "")}");
+                return side >= 0 ? 1.0 : 0.0;
+            });
             g["math"] = new Dictionary<string, object?> { ["random"] = (Host)(_ => 1.0) };
-            foreach (var f in ScriptRules.Rules.Select(r => r.Function).Distinct())
+            foreach (var f in ScriptRules.Rules.Concat(ScriptRules.Reactions).Select(r => r.Function).Distinct())
                 g[f] = (Host)(a => { if (f != "IsDead") Did.Add($"shared {f}({string.Join(",", a)})"); return f == "IsDead" ? Env.GetValueOrDefault(1000) <= 0 ? 1.0 : 0.0 : 7.0; });
         }
 
@@ -179,6 +193,44 @@ internal static class ScriptRulesSelfTest
         body.LoadShared();
         body.Script.Run(script.Main, []);
         Expect("the script run again after the shared one has its rules in front again", Hit + "W_Event20000, = 1", "ExecDamage", two, [5741], large);
+
+        // DS3's reactions to a hit, for every character: which move, from the moves it has.
+        var (reacting, reactingNote) = ScriptRules.Apply(Own(), null, [.. ScriptRules.For(new HashSet<int> { 5710 }), .. ScriptRules.Reactions]);
+        var hollow = new Body();
+        hollow.LoadShared();
+        // The shared functions that find nothing to play.
+        foreach (var f in (string[])["ExecDamageExLarge", "ExecSpDamage", "ExecWeakDamage"])
+            hollow.Script.Globals[f] = (Host)(_ => 0.0);
+        hollow.Script.Run(BehaviourScript.Read(reacting!).Main, []);
+        void Reacts(string what, string want, string function, object?[] args, int[] moves, int[] effects, params (int, double)[] now)
+        {
+            hollow.Moves.Clear();
+            hollow.Moves.UnionWith(moves);
+            var got = hollow.Ask(function, args, effects, now);
+            check($"hit reactions: {what}{(got == want ? "" : $" ({got}, want {want})")}", got == want);
+        }
+        int[] all = [8000, 8001, 8010, 8011, 8020, 8021, 8100, 8101, 8700, 8701], few = [8020, 8021];
+        Reacts("a light hit is DS3's small flinch", "flinch 8000, = 1", "ExecNewDamageDefault", [1.0], all, []);
+        Reacts("... from behind", "flinch 8000 from behind, = 1", "ExecNewDamageDefault", [1.0], all, [], (222, 3));
+        Reacts("... nothing for a character DS3 gives only the large one", "= 0", "ExecNewDamageDefault", [1.0], few, []);
+        Reacts("... the large one for a large hit", "flinch 8020, = 1", "ExecNewDamageDefault", [3.0], few, []);
+        Reacts("the lightest hit makes no one flinch", "= 0", "ExecNewDamageDefault", [2.0], all, [], (236, 8));
+        Reacts("Vordt's own rule comes first", "= 0", "ExecNewDamageDefault", [3.0], all, [5710]);
+        Reacts("a jump attack is no more than its hit", "= 0", "ExecJumpDamage", [4.0, 0.0, 1.0], all, [], (1116, 1));
+        Reacts("a small blow throws a body that has only the large fall", "act 141 5, act 159 0, replan, W_DamageLargeBlow, = 1", "ExecDamageExLarge", [7.0], [8101], []);
+        Reacts("a large blow, one that has only the small", "act 141 4, act 159 0, replan, W_DamageSmallBlow, = 1", "ExecDamageExLarge", [4.0], [8100], []);
+        Reacts("a broken stance staggers from the side of the hit", "IndexDamageDirection=3, act 141 3, replan, W_SABreak, = 1", "ExecSaBreakDamage", [1.0, 1.0], all, [], (329, 1), (222, 3));
+        Reacts("... without a move for it, the largest flinch there is", "flinch 8020, = 1", "ExecSaBreakDamage", [1.0, 1.0], few, [], (329, 1));
+        Reacts("... or a smaller one", "flinch 8000, = 1", "ExecSaBreakDamage", [1.0, 1.0], [8000], [], (329, 1));
+        Reacts("... or nothing", "= 0", "ExecSaBreakDamage", [1.0, 1.0], [], [], (329, 1));
+        Reacts("... Vordt keeps his", "= 0", "ExecSaBreakDamage", [1.0, 1.0], all, [5710], (329, 1));
+        Reacts("a stance that holds is left to the shared script", "shared ExecSaBreakDamage(1,1), = 7", "ExecSaBreakDamage", [1.0, 1.0], all, []);
+        Reacts("... and so is a fall the character has", "= 0", "ExecDamageExLarge", [7.0], all, []);
+        check($"hit reactions: the report counts them ({reactingNote})", reactingNote.Contains($", {ScriptRules.Reactions.Count} of them its reactions to a hit", StringComparison.Ordinal));
+        check("hit reactions: none without every shared function they need",
+            !ScriptRules.CanReact(Own(BehaviourCode.Build("ExecNewDamageDefault", 1, []))) && !ScriptRules.CanReact([1, 2, 3]) && ScriptRules.CanReact(null)
+            && ScriptRules.CanReact(Own([.. new[] { ("ExecNewDamageDefault", 1), ("ExecJumpDamage", 3), ("ExecDamageExLarge", 1), ("ExecSaBreakDamage", 2),
+                ("ExecDamageDefault", 1), ("GetDirOfPlayableDamage", 2), ("IsExistAnime", 1) }.Select(f => BehaviourCode.Build(f.Item1, f.Item2, []))])));
 
         check("script rules: a character gets the rules of the marks it carries, all of them",
             ScriptRules.For(new HashSet<int> { 5741, 400 }).Select(r => r.Function).SequenceEqual(["ExecDamage", "ExecDeath"]) && ScriptRules.For(new HashSet<int> { 5712 }).Count == 0);
