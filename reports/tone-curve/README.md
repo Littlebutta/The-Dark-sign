@@ -68,3 +68,30 @@ because with it a wrong light shows up as a wrong light.
 
 ## Next
 `RunTone3.ps1`: the same view with modes 1 to 9, to find the one that draws DS3's curve; then that mode at three exposures.
+
+# Update, 2026-12-24 in the morning: DS3's real curve, and the mode that can draw it
+
+**DS3's curve**, read from its own shader (Yebis) and constants in captured frames. It replaces the "probably" above:
+
+    x = scene x exposure x vignette, at least 0.000061
+    y = (1 - e^(-a x)) (1 - b e^(-a x))^2, then bloom, ColorS, ^(1/2.2), the grading table
+
+| FilmicContrast | a | b | Elden Ring's contrast that fits | gain | misses by (of 255) |
+|---|---|---|---|---|---|
+| 0.12 (Lothric Castle) | 2.030 | 0.348 | 0.28 | 1.23 | 1.4 |
+| 0.15 (High Wall) | 2.110 | 0.380 | 0.32 | 1.22 | 1.5 |
+| 0.30 (Painted World) | 2.399 | 0.514 | 0.48 | 1.18 | 1.5 |
+
+For the other maps a and b are interpolated: contrast 0 -> 0.14, 0.10 -> 0.26, 0.13 -> 0.29, 0.25 -> 0.43. Only 0, the Undead Settlement, lies outside the
+three measured points.
+
+**ToneMapMode 7 is Elden Ring's sensitometric curve**, and `ToneMap-Contrast` is its contrast. Each mode was shot on another map in one game start and
+compared with mode 8 at the same views (`ToneMode2.py`, which undoes the grading table and mode 8's curve first):
+
+| mode | picture | best match |
+|---|---|---|
+| 0 | yes | filmic, misses by 0.7 |
+| **7** | yes | **sensitometric with the contrast set, misses by 0.6** |
+| 8 | yes | Reinhard with contrast (the port today) |
+| 1, 2, 3, 6 | yes | not matched cleanly |
+| 4, 5, 9, 10, 11 | black | |

@@ -1,0 +1,12 @@
+4001950 m45_00_CGrading0003: filmic 0.7 | sensitometric .5 8.3 | sensitometric .32 10.4 | reinhard 13.7 | reinhard plain 13.7 
+    ungraded mode 8 -> this mode: 12>0 24>0 36>1 48>8 60>17 72>31 84>51 96>75 108>91 120>118
+4501951 -: sensitometric .32 10.8 | reinhard plain 12.1 | sensitometric .5 12.1 | reinhard 12.2 | sensitometric 0 14.7 
+    ungraded mode 8 -> this mode: 72>70 84>69 96>73 108>79 120>91 132>98 144>97 156>97 168>106
+3801950 -: sensitometric .32 0.6 | sensitometric .5 1.6 | reinhard plain 2.4 | reinhard 2.4 | sensitometric 0 2.4 
+    ungraded mode 8 -> this mode: 12>6 24>10 36>14 48>23 60>31 72>43 84>54 96>69 108>81 120>100 132>114 144>137 156>151
+3001950 m45_01_CGrading0002: reinhard plain 10.5 | reinhard 10.5 | sensitometric .32 11.1 | sensitometric 0 11.4 | gamma of 1 12.1 
+    ungraded mode 8 -> this mode: 36>28 48>32 60>41 72>48 84>55 96>65 108>77 120>93 132>116 144>120 156>129 168>138 180>149 192>137
+3011952 m45_03_CGrading0002: reinhard 1.6 | reinhard plain 1.6 | sensitometric 0 1.6 | gamma of 1 1.6 | linear 1.6 
+    ungraded mode 8 -> this mode: 36>21 48>28 60>37 72>48 84>57 96>67 108>82 120>92 132>113 144>123
+3101950 m45_02_CGrading0001: mode 8 itself 3.7 | exp 1-e^-2x 5.6 | gamma of 1 11.2 | linear 11.2 | sensitometric 0 11.2 
+    ungraded mode 8 -> this mode: 24>27 36>37 48>43 60>53 72>64 84>76 96>85 108>99 120>111 132>134 144>126 156>129
