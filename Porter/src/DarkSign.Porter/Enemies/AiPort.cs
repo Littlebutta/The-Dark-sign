@@ -168,7 +168,7 @@ public sealed class AiPort
     private readonly bool _pathActs;
 
     private const int BackToChest = 11710;
-    private readonly bool _mimicsReturn, _calm;
+    private readonly bool _mimicsReturn, _calm, _finds;
 
     /// <param name="erCommon">Elden Ring's aicommon.luabnd.</param>
     /// <param name="erHas">Whether Elden Ring's archives hold this path (for free goal numbers).</param>
@@ -191,7 +191,7 @@ public sealed class AiPort
         _takenLogics.UnionWith(_erLogics.Values.Select(v => (int)v));
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         if (erCommon.Files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals(PathActs.Leaf, StringComparison.OrdinalIgnoreCase)) is { } logicFile && HksChunk.Is(logicFile.Bytes)
-            && HksChunk.Read(logicFile.Bytes) is var logic && ((_pathActs = PathActs.Patch(logic)) | (_calm = CalmUntilHurt.Patch(logic))))
+            && HksChunk.Read(logicFile.Bytes) is var logic && ((_pathActs = PathActs.Patch(logic)) | (_calm = CalmUntilHurt.Patch(logic)) | (_finds = FindStep.Patch(logic))))
             logicFile.Bytes = logic.Write();
         // Elden Ring's shared idle script still sends whoever carries DS3's 11710 back into its chest (a mimic: move 3020),
         // but its own row of that number is something else that nothing gives, so it is asked about the ported one.
@@ -1170,7 +1170,7 @@ public sealed class AiPort
             .OrderBy(s => _battleScripts[s].Path, StringComparer.Ordinal).ToList();
         var outputs = _outputs.Select(o => (o.Path, o.Bytes())).ToList();
         var orders = MarchingOrders();
-        if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0 && shared.Count == 0 && orders.Count == 0 && !_pathActs && !_mimicsReturn && !_calm)
+        if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0 && shared.Count == 0 && orders.Count == 0 && !_pathActs && !_mimicsReturn && !_calm && !_finds)
             return outputs;
         var bnd = _erCommon;
         var goalFile = bnd.Files.First(f => ItemText.Leaf(f.Name).Equals("goal_list.lua", StringComparison.OrdinalIgnoreCase));
@@ -1295,6 +1295,8 @@ public sealed class AiPort
             : $"# {PathActs.Leaf} doesn't hold the functions expected: enemies that can't reach their target carry on as if they could";
         yield return _calm ? "# DS3's giant crabs leave you alone on dry land until they are hurt (added to Elden Ring's shared fight logic)"
             : $"# FAIL {PathActs.Leaf}: Elden Ring's shared fight logic isn't the one expected, DS3's giant crabs come for you on dry land too";
+        yield return _finds ? "# DS3's enemies that see you from farther away than they fight walk up, run up, stare or back away (added to Elden Ring's shared fight logic)"
+            : $"# FAIL {PathActs.Leaf}: Elden Ring's shared fight logic isn't the one expected, DS3's enemies do nothing about you until you are near enough to fight";
         yield return _mimicsReturn ? $"# mimics left alone go back into their chest: Elden Ring's shared idle script asks about the ported mark ({BackToChest})"
             : $"# FAIL non_battle_act.lua doesn't ask about {BackToChest}: mimics left alone don't go back into their chest";
         yield return $"# {_orderNotes.Count} DS3 marching orders of groups added to aicommon: {string.Join(", ", _orderNotes)}";
@@ -1475,13 +1477,14 @@ public sealed class AiPort
         // Ring dropped FIND for two search levels (SEARCH, SEARCH2) read as goalAction_ToSearchLv1 / Lv2 (29, 30). The
         // ported row kept the template's search actions (Elden Ring's, 15 / 16 on the 50 rows built on trolls and
         // dragons), so a DS3 enemy that half noticed the player went searching the way its Elden Ring template does.
-        // Now the first search level takes DS3's caution action and the second DS3's find action.
+        // Now the first search level takes DS3's caution action and the second DS3's find action, marked as a ported
+        // enemy's (FindStep): the shared logic acts by it when the enemy sees you from farther away than it fights.
         double? Action(string name) => Cell(ds3, name)?.Value is { } v and not byte[]
             ? System.Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture) : null;
         if (Action("goalAction_ToCaution") is { } caution)
             SetCell(row, "goalAction_ToSearchLv1", caution);
         if (Action("goalAction_ToFind") is { } find)
-            SetCell(row, "goalAction_ToSearchLv2", find);
+            SetCell(row, "goalAction_ToSearchLv2", FindStep.Of((int)find));
         // The rest of DS3's row under the names Paramdex gives other fields, by place (each is 4 bytes further in Elden
         // Ring). Both programs' tables behind GetExcelParam prove the three actions (DS3 +0xe35800, Elden Ring
         // +0xd44a4d: 24 ToDisappear 0x9A / 0x9E, 26 ToCautionImportant 0x8F / 0x93, 28 ToNormal 0x9B / 0x9F), and both

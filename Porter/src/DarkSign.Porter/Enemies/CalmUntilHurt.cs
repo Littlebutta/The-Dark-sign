@@ -14,7 +14,7 @@ public static class CalmUntilHurt
     private const int Mark = 12043, InWater = 4300, InPlace = 4310;
     private const double Healthy = 0.75;
     private const string Function = "_COMMON_SetBattleActLogic";
-    private const uint OpBool = 2, OpGetGlobal = 5, OpSelf = 11, OpEq = 21, OpLe = 23, OpTest = 24, OpCall = 25;
+    private const uint OpBool = 2, OpSelf = 11, OpEq = 21;
 
     /// <summary>
     /// Adds the rule where DS3 has it: before the function's first question about what an enemy with a target does.
@@ -26,48 +26,30 @@ public static class CalmUntilHurt
             return false;
         // The instruction that starts the question becomes a jump to the rule, which ends with it and jumps back.
         uint first = f.Instructions[at], r = (uint)HksChunk.A(first), hasTarget = (uint)HksChunk.B(f.Instructions[at + 1]);
-        var code = f.Instructions;
-        var leave = new List<int>();
-        f.Instructions[at] = JumpTo(at, code.Count);
-
-        void Leave() { leave.Add(code.Count); code.Add(0); }
-        void Global(uint to, string name) => code.Add(OpGetGlobal | to << 24 | (uint)Constant(f, HksChunk.Constant.Text(name)) << 6);
-        void Number(uint to, double value) => code.Add(HksChunk.LoadK(Constant(f, HksChunk.Constant.Number(value))) | to << 24);
-        void Self(string name) => code.Add(OpSelf | r << 24 | Rk(Constant(f, HksChunk.Constant.Text(name))) << 6);
-        void Call(uint values, uint results) => code.Add(OpCall | r << 24 | (values + 1) << 15 | (results + 1) << 6);
-        void Carries(string who, int ds3Id, uint leaveIf)
+        var lua = new LuaCode(f);
+        f.Instructions[at] = JumpTo(at, lua.Start);
+        const string fight = "it fights";
+        lua.Raw(first);
+        lua.IfSame(hasTarget, r, fight);
+        foreach (var (who, ds3Id, carries) in new[] { ("TARGET_SELF", Mark, true), ("TARGET_ENE_0", InWater, false), ("TARGET_ENE_0", InPlace, false) })
         {
-            Self("HasSpecialEffectId");
-            Global(r + 2, who);
-            Number(r + 3, ChrEffects.SpEffectId(ds3Id));
-            Call(3, 1);
-            code.Add(OpTest | r << 24 | r << 15 | leaveIf << 6);
-            Leave();
+            lua.Ask(r, "HasSpecialEffectId", 1, lua.G(who), lua.N(ChrEffects.SpEffectId(ds3Id)));
+            lua.IfIs(r, carries, fight);
         }
-
-        code.Add(first);
-        code.Add(OpEq | hasTarget << 15 | r << 6);
-        Leave();
-        Carries("TARGET_SELF", Mark, 0);
-        Carries("TARGET_ENE_0", InWater, 1);
-        Carries("TARGET_ENE_0", InPlace, 1);
-        Self("GetHpRate");
-        Global(r + 2, "TARGET_SELF");
-        Call(2, 1);
-        code.Add(OpLe | Rk(Constant(f, HksChunk.Constant.Number(Healthy))) << 15 | r << 6);
-        Leave();
-        Global(r, "_COMMON_AddNonBattleGoal");
-        code.Add((r + 1) << 24); // MOVE: the AI, the function's first value
-        Number(r + 2, 1);
-        Number(r + 3, -1);
-        code.Add(OpBool | (r + 4) << 24);
-        Call(4, 0);
-        code.Add(first); // true
-        code.Add(HksChunk.Return & 0x3F | r << 24 | 2 << 15);
-        foreach (int i in leave)
-            code[i] = JumpTo(i, code.Count);
-        code.Add(first);
-        code.Add(JumpTo(code.Count, at + 1));
+        lua.Ask(r, "GetHpRate", 1, lua.G("TARGET_SELF"));
+        lua.IfFrom(r, Healthy, fight);
+        lua.Global(r, "_COMMON_AddNonBattleGoal");
+        lua.Copy(r + 1, 0);
+        lua.Number(r + 2, 1);
+        lua.Number(r + 3, -1);
+        lua.Bool(r + 4, false);
+        lua.Call(r, 4);
+        lua.Raw(first); // true
+        lua.Raw(HksChunk.Return & 0x3F | r << 24 | 2 << 15);
+        lua.Mark(fight);
+        lua.Raw(first);
+        lua.GoTo(at + 1);
+        lua.Done(r + 5);
         return true;
     }
 
@@ -76,7 +58,7 @@ public static class CalmUntilHurt
     {
         string? Name(uint i) => HksChunk.Op(i) == OpSelf && HksChunk.C(i) - FirstConstant is >= 0 and var k && k < f.Constants.Count ? f.Constants[k].AsString : null;
         // The registers the rule uses are free there, and a constant's number has nine bits.
-        if (f.Constants.Count + 16 > 0x1FF - FirstConstant || f.Instructions.FirstOrDefault(i => Name(i) == "IsSearchTarget") is var target && target == 0)
+        if (!LuaCode.Fits(f, 16) || f.Instructions.FirstOrDefault(i => Name(i) == "IsSearchTarget") is var target && target == 0)
             return null;
         for (int i = 0; i + 3 < f.Instructions.Count; i++)
         {
