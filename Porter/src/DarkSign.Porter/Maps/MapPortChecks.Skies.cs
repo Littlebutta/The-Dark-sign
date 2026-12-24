@@ -5,7 +5,7 @@ namespace DarkSign.Porter.Maps;
 
 /// <summary>
 /// Offline checks for DS3's sky pieces: their colour and strength (<see cref="MapUnlitLight"/>), the two-layer domes
-/// (<see cref="MapSkyDomes"/>) and the cloud cards (<see cref="MapSkyFades"/>).
+/// (<see cref="MapSkyDomes"/>), the cloud cards (<see cref="MapSkyFades"/>) and when they are drawn (<see cref="MapSkyDraw"/>).
 /// </summary>
 public static partial class MapPortChecks
 {
@@ -13,6 +13,53 @@ public static partial class MapPortChecks
 
     private static byte[] Gx14(float r, float g, float b, float power) =>
         new[] { r, g, b, power, 0f, 0f, 0f }.SelectMany(BitConverter.GetBytes).ToArray();
+
+    private static void SkyDrawn()
+    {
+        static MapModelPort.MeshInfo Mesh(string kind) => new("m", kind, 4, new Vector3(1), "");
+        List<MapModelPort.MeshInfo> dome = [Mesh("nolight"), Mesh("nolight-blend"), Mesh("nolight-add"), Mesh("none")];
+        Expect(MapSkyDraw.IsDome(dome, 13239), "Lothric's sky: a picture, cloud layers, the sun's glow and a mesh the port leaves out");
+        Expect(!MapSkyDraw.IsDome(dome, 900) && !MapSkyDraw.IsDome([.. dome, Mesh("opaque")], 13239) && !MapSkyDraw.IsDome([Mesh("nolight-blend")], 13239)
+               && !MapSkyDraw.IsDome([Mesh("none")], 13239), "not a painted card, lit land with haze on it, a cloud sea or an empty model");
+
+        // Every radius lies in front of its own row's depth, and the Kiln's two domes a kilometre apart don't tie.
+        Expect(new[] { 4096f, 7545, 10024, 11036, 14574, 23999 }.All(r => MapSkyDraw.IsOurs(MapSkyDraw.RowFor(r)) && MapSkyDraw.Depth(MapSkyDraw.RowFor(r) - MapSkyDraw.FirstRow) >= r)
+               && MapSkyDraw.IsOurs(MapSkyDraw.RowFor(99999)) && MapSkyDraw.RowFor(10024) < MapSkyDraw.RowFor(11036), "a row a kilometre");
+        Expect(MapDrawParams.TextureBySize.All(b => b.Behind == 0 ? b.Radius <= 64 : b.Behind >= MathF.Min(b.Radius, 32768))
+               && ObjectPort.DrawBySize.All(b => b.Behind == 0 ? b.Size <= 64 : b.Behind >= MathF.Min(b.Size, 32768)), "wide scenery sorts by its far side");
+        Expect(!MapDrawParams.IsOurs(MapSkyDraw.FirstRow + MapSkyDraw.Rows - 1) && !MapDrawParams.IsPieceRow(MapSkyDraw.FirstRow)
+               && ObjectPort.FirstDrawRow + ObjectPort.DrawBySize.Length <= MapDrawParams.LodRow && MapDrawParams.FirstRow + MapDrawParams.TextureBySize.Length <= ObjectPort.FirstDrawRow,
+            "the rows of skies, pieces, objects and LOD twins are apart");
+
+        var def = new PARAMDEF { ParamType = "PARTS_DRAW_PARAM_ST", DataVersion = 1 };
+        foreach (var (type, name) in new[] { (PARAMDEF.DefType.f32, "drawDist"), (PARAMDEF.DefType.f32, "zSortOffsetForNoFarClipDraw"), (PARAMDEF.DefType.s8, "isShadowDst"),
+                     (PARAMDEF.DefType.s8, "isDirLightShadowSrc"), (PARAMDEF.DefType.s8, "isPointLightShadowSrc") })
+            def.Fields.Add(new PARAMDEF.Field(def, type, name));
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, "isSkydomeDrawPhase") { BitSize = 1 });
+        var template = new PARAM.Row(MapDrawParams.TemplateRow, "", def);
+        foreach (var flag in new[] { "isShadowDst", "isDirLightShadowSrc", "isPointLightShadowSrc" })
+            template[flag].Value = (sbyte)1;
+        var param = new PARAM { ParamType = def.ParamType, Rows = [template] };
+        MapDrawParams.AddRow(param);
+        MapDrawParams.AddRow(param);
+        int Phase(int id) => Convert.ToInt32(param[id]!["isSkydomeDrawPhase"].Value);
+        float Sort(int id) => (float)param[id]!["zSortOffsetForNoFarClipDraw"].Value;
+        var skies = Enumerable.Range(MapSkyDraw.FirstRow, MapSkyDraw.Rows).ToList();
+        Expect(skies.All(id => param.Rows.Count(r => r.ID == id) == 1 && Phase(id) == 1 && Sort(id) == MapSkyDraw.Depth(id - MapSkyDraw.FirstRow) && (float)param[id]!["drawDist"].Value > 9000f
+                   && new[] { "isShadowDst", "isDirLightShadowSrc", "isPointLightShadowSrc" }.All(f => (sbyte)param[id]![f].Value == 0)),
+            "the skies' rows, once each: in the sky phase, sorted by radius, without shadows");
+        Expect(Enumerable.Range(0, MapDrawParams.TextureBySize.Length).All(i => new[] { 0, (int)MapDrawParams.LodOffset }.All(twin =>
+                   Phase(MapDrawParams.FirstRow + twin + i) == 0 && Sort(MapDrawParams.FirstRow + twin + i) == MapDrawParams.TextureBySize[i].Behind)),
+            "the pieces' rows and their LOD twins stay in the ordinary phase, sorted by their far side");
+
+        // On a map: its dome takes the sky's row, its cloud sea and its floor the pieces'.
+        var msb = new MSBE();
+        foreach (var name in new[] { "m009000", "m900300", "m000010" })
+            msb.Parts.MapPieces.Add(new MSBE.Part.MapPiece { Name = name + "_9000", ModelName = name, PartsDrawParamID = MapDrawParams.FirstRow });
+        var line = MapDrawParams.PointBySize(msb, m => m switch { "m009000" => 13728f, "m900300" => 10972f, _ => 10f }, (m, radius) => m == "m009000" && radius == 13728f);
+        Expect(msb.Parts.MapPieces.Select(p => p.PartsDrawParamID).SequenceEqual(new[] { MapSkyDraw.RowFor(13728), MapDrawParams.RowFor(10972), MapDrawParams.FirstRow })
+               && line.Contains("m009000_9000 (13.7 km") && line.Contains("1 wide piece"), line);
+    }
 
     private static void UnlitStrength()
     {

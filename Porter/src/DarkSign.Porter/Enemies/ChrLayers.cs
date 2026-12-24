@@ -62,7 +62,7 @@ public static class ChrLayers
             var stem = Stem(ChrSharedTextures.NameOf(second.Path)) + "_mix";
             for (int number = 2; made.Any(t => t.Name.StartsWith(stem + "_", StringComparison.OrdinalIgnoreCase)); number++)
                 stem = $"{Stem(ChrSharedTextures.NameOf(second.Path))}_mix{number}";
-            var triangles = meshes.SelectMany(mesh => Triangles(mesh, mix)).ToList();
+            var triangles = meshes.SelectMany(mesh => Triangles(mesh, mix, v => v.Colors[0].A)).ToList();
             float mean = 0;
             foreach (var (slot, letter) in new[] { ("g_DiffuseTexture", 'a'), ("g_SpecularTexture", 'r'), ("g_BumpmapTexture", 'n') })
             {
@@ -107,7 +107,7 @@ public static class ChrLayers
     /// <summary>A triangle on the UVs, with the second layer's vertex alpha at its corners.</summary>
     public readonly record struct Triangle(Vector2 A, Vector2 B, Vector2 C, Vector3 Alpha, Mix Mix);
 
-    private static IEnumerable<Triangle> Triangles(FLVER2.Mesh mesh, Mix mix)
+    internal static IEnumerable<Triangle> Triangles(FLVER2.Mesh mesh, Mix mix, Func<FLVER.Vertex, float> alpha)
     {
         if (mesh.FaceSets.Count == 0)
             yield break;
@@ -116,7 +116,7 @@ public static class ChrLayers
         {
             var (a, b, c) = (mesh.Vertices[indices[i]], mesh.Vertices[indices[i + 1]], mesh.Vertices[indices[i + 2]]);
             static Vector2 Uv(FLVER.Vertex v) => new(v.UVs[0].X, v.UVs[0].Y);
-            yield return new Triangle(Uv(a), Uv(b), Uv(c), new(a.Colors[0].A, b.Colors[0].A, c.Colors[0].A), mix);
+            yield return new Triangle(Uv(a), Uv(b), Uv(c), new(alpha(a), alpha(b), alpha(c)), mix);
         }
     }
 

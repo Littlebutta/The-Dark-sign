@@ -877,6 +877,16 @@ public static partial class MapPortChecks
         // Again: nothing doubles.
         port.AddRows(assetParam, drawParam);
         Expect(assetParam.Rows.Count == 7 && drawParam.Rows.Count == 1 + ObjectPort.DrawBySize.Length, "a second pass replaces the rows");
+        // A sky (Archdragon Peak's) takes its row of Elden Ring's sky phase, once those rows are there; land as wide doesn't.
+        var skies = ObjectPort.ForRows(
+        [
+            new ObjectPort.Asset { Ds3Model = "o328000", Index = 7, Name = "AEG920_007", Converted = true, Radius = 14312, Dome = true },
+            new ObjectPort.Asset { Ds3Model = "o328001", Index = 8, Name = "AEG920_008", Converted = true, Radius = 14312 },
+        ]);
+        MapDrawParams.AddRow(drawParam);
+        skies.AddRows(assetParam, drawParam);
+        Expect((int)assetParam[920007]["refDrawParamId"].Value == MapSkyDraw.RowFor(14312) && (int)assetParam[920008]["refDrawParamId"].Value == ObjectPort.DrawRowFor(14312),
+            "an object that is a sky names a row of the skies'");
         // Without PartsDrawParam the objects keep the template's row.
         var alone = new PARAM { ParamType = assetDef.ParamType, Rows = [new PARAM.Row(template)] };
         port.AddRows(alone, null);

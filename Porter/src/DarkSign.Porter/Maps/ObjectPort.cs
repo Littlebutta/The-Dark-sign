@@ -102,6 +102,8 @@ public sealed class ObjectPort
         public string CollisionNote = "";
         public int Meshes, Dummies, Placed;
         public float Radius;
+        /// <summary>A sky (<see cref="MapSkyDraw.IsDome"/>): Archdragon Peak's, Gael's, the eclipse.</summary>
+        public bool Dome;
         public bool Animated, Breakable, Ladder, ObjActTarget;
         /// <summary>
         /// It breaks in Elden Ring as in DS3 (<see cref="Breaks"/>): DS3's hit points and defence in its row, its
@@ -883,7 +885,7 @@ public sealed class ObjectPort
             AddPieces(asset, bnd, result.Binder);
         asset.Meshes = result.Flver.Meshes.Count;
         asset.Dummies = result.Flver.Dummies.Count;
-        asset.Radius = Vector3.Distance(result.Flver.Header.BoundingBoxMin, result.Flver.Header.BoundingBoxMax) / 2;
+        Measure(asset, result.Flver, bnd);
         asset.Textures = result.Textures.Keys.ToList();
         KeepTextures(_textures, asset.Name, result.Textures);
         Write(GeomBndPath(asset.Name), DcxPack.Compress(result.Binder.Write(), _compression));
@@ -962,7 +964,7 @@ public sealed class ObjectPort
         asset.MovingNote = $"posed: DS3 animation {asset.Pose} baked in ({pose.Count} bones posed, {moved} vertices moved)";
         asset.Meshes = result.Flver.Meshes.Count;
         asset.Dummies = result.Flver.Dummies.Count;
-        asset.Radius = Vector3.Distance(result.Flver.Header.BoundingBoxMin, result.Flver.Header.BoundingBoxMax) / 2;
+        Measure(asset, result.Flver, bnd);
         asset.Textures = result.Textures.Keys.ToList();
         KeepTextures(_textures, asset.Name, result.Textures);
         Write(GeomBndPath(asset.Name), DcxPack.Compress(result.Binder.Write(), _compression));
@@ -1097,7 +1099,7 @@ public sealed class ObjectPort
                            + (unmatched.Count > 0 ? $"; bones with no model node: {string.Join(" ", unmatched.Take(4))}" : "");
         asset.Meshes = result.Flver.Meshes.Count;
         asset.Dummies = result.Flver.Dummies.Count;
-        asset.Radius = Vector3.Distance(result.Flver.Header.BoundingBoxMin, result.Flver.Header.BoundingBoxMax) / 2;
+        Measure(asset, result.Flver, bnd);
         asset.Textures = result.Textures.Keys.ToList();
         KeepTextures(_textures, asset.Name, result.Textures);
         Write(GeomBndPath(asset.Name), DcxPack.Compress(result.Binder.Write(), _compression));
@@ -1396,13 +1398,26 @@ public sealed class ObjectPort
 
     // ---- Params ----
 
-    /// <summary>Draw distance by size, JortPob's table (Const.ASSET_LOD_VALUES) with every distance doubled: size, distance, fade.</summary>
-    public static readonly (float Size, float Distance, float Fade)[] DrawBySize =
+    /// <summary>
+    /// Draw distance by size, JortPob's table (Const.ASSET_LOD_VALUES) with every distance doubled: size, distance, fade.
+    /// Behind: how much further than its middle a wide object counts when see-through surfaces are sorted, as for map
+    /// pieces (<see cref="MapDrawParams.TextureBySize"/>, <see cref="MapSkyDraw"/>).
+    /// </summary>
+    public static readonly (float Size, float Distance, float Fade, float Behind)[] DrawBySize =
     [
-        (1f, 64f, 8f), (3f, 128f, 16f), (7f, 256f, 32f), (14f, 512f, 64f), (22f, 1024f, 64f), (float.MaxValue, 99999f, 0f),
+        (1f, 64f, 8f, 0f), (3f, 128f, 16f, 0f), (7f, 256f, 32f, 0f), (14f, 512f, 64f, 0f), (22f, 1024f, 64f, 0f), (64f, 99999f, 0f, 0f),
+        (256f, 99999f, 0f, 256f), (1024f, 99999f, 0f, 1024f), (4096f, 99999f, 0f, 4096f), (float.MaxValue, 99999f, 0f, 32768f),
     ];
+
     /// <summary>The PartsDrawParam rows of <see cref="DrawBySize"/>, after the map pieces' row.</summary>
     public const short FirstDrawRow = MapDrawParams.FirstRow + 10;
+
+    /// <summary>Notes how large a converted object is and whether it is a sky, which its DS3 model says.</summary>
+    private static void Measure(Asset asset, FLVER2 flver, BND4 objbnd)
+    {
+        asset.Radius = Vector3.Distance(flver.Header.BoundingBoxMin, flver.Header.BoundingBoxMax) / 2;
+        asset.Dome = asset.Radius >= MapSkyDraw.MinRadius && MapSkyDraw.IsDome(MapModelPort.Describe(Ds3Model(objbnd, asset.Ds3Model)), asset.Radius);
+    }
 
     public static short DrawRowFor(float radius)
     {
@@ -1429,6 +1444,7 @@ public sealed class ObjectPort
                 Set(row, "lv01_PlayDist", 0f);
                 Set(row, "drawDist", DrawBySize[i].Distance);
                 Set(row, "drawFadeRange", DrawBySize[i].Fade);
+                Set(row, "zSortOffsetForNoFarClipDraw", DrawBySize[i].Behind);
                 Set(row, "tex_lv01_BorderDist", 256f);
                 Set(row, "tex_lv01_PlayDist", 32f);
                 Set(row, "IncludeLodMapLv", (sbyte)0);
@@ -1454,7 +1470,7 @@ public sealed class ObjectPort
         {
             var row = new PARAM.Row(template) { ID = asset.Row, Name = $"[DS3] {asset.Ds3Model}" };
             if (drawRows)
-                Set(row, "refDrawParamId", (int)DrawRowFor(asset.Radius));
+                Set(row, "refDrawParamId", asset.Dome && drawParam[MapSkyDraw.RowFor(asset.Radius)] is { } sky ? sky.ID : DrawRowFor(asset.Radius));
             Set(row, "hitCreateType", (sbyte)0);
             // Elden Ring's own moving assets (the door 219000, the lift 219020) have collision and behaviorType 0;
             // JortPob's still ones 1 with collision.
@@ -1730,6 +1746,8 @@ public sealed class ObjectPort
         regulation.Save(_ctx.ModPath("regulation.bin"));
         return $"object params: {added} AssetEnvironmentGeometryParam rows (copies of row {(hadTemplate ? TemplateRow : assetParam.Rows[0].ID)}), "
                + (drawParam is null ? "no draw distance rows" : $"draw distance rows {FirstDrawRow}-{FirstDrawRow + DrawBySize.Length - 1} by size")
+               + (_assets.Values.Where(a => a.Converted && a.Dome).Select(a => $"{a.Ds3Model} ({a.Radius / 1000:0.0} km, row {MapSkyDraw.RowFor(a.Radius)})").ToList() is { Count: > 0 } skies
+                   ? $"; skies drawn first, in Elden Ring's sky phase: {string.Join(", ", skies)}" : "")
                + string.Concat(objActNotes.Select(n => "\n  " + n));
     }
 
