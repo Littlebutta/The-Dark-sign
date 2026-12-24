@@ -84,8 +84,8 @@ public static class ChrModel
 
         var materials = new List<ChrMaterial>();
         int secondLayers = 0;
-        var plain = new Dictionary<(string?, string?, string?, bool, string?, System.Numerics.Vector2, int, (int, int), Ds3Glow.Look, ChrFlow.Look?, ChrFur.Look?, ChrGhost.Look?), string>();
-        var furry = new HashSet<int>();
+        var plain = new Dictionary<(string?, string?, string?, bool, string?, System.Numerics.Vector2, int, (int, int), Ds3Glow.Look, ChrFlow.Look?, ChrFur.Look?, ChrGhost.Look?, ChrCrystal.Look?), string>();
+        HashSet<int> furry = [], crystals = [];
         var ghosts = new Dictionary<int, ChrGhost.Look>();
         int glowing = 0, glowGx = -1, seeThroughGx = -1, blended = 0, blendedSolid = 0, cutByShader = 0, flowing = 0;
         for (int i = 0; i < flver.Materials.Count; i++)
@@ -165,18 +165,20 @@ public static class ChrModel
             // see-through has no such Elden Ring shader and stays on that material.
             var flow = blend || emissive is not null ? null : ChrFlow.Of(m, ds3GxLists, rename);
             var coat = !plainMaterials || emissive is not null ? null : ChrFur.Of(m, ds3GxLists, rename, name => textureArea is null || textureArea(name) > 0);
+            // DS3's crystals are glass with the scene behind them, on Elden Ring's crystal material (ChrCrystal).
+            var crystal = !plainMaterials || emissive is not null || ghost is not null ? null : ChrCrystal.Of(m, ds3GxLists, draw, rename, name => textureArea is null || textureArea(name) > 0);
             // "#01#": the display mask the mesh belongs to (NpcParam modelDispMask1), the same in both games.
             m.Name = $"{MaskPrefix(m.Name)}{newTag}_{i}";
             m.GXIndex = 0;
             if (plainMaterials)
             {
                 // Meshes with the same textures share one material file.
-                var key = (albedo, normal, specular, alphaTest, emissive, uvScale, blendMode, (alphaRef, alphaSpread), shine, flow, coat, ghost);
+                var key = (albedo, normal, specular, alphaTest, emissive, uvScale, blendMode, (alphaRef, alphaSpread), shine, flow, coat, ghost, crystal);
                 if (!plain.TryGetValue(key, out var name))
                 {
                     plain[key] = name = $"C[{newTag}]_ds3_{plain.Count}";
-                    materials.Add(new ChrMaterial(emissive is not null ? glow!.Matbin : blend ? seeThrough!.Matbin : coat is not null ? ChrFur.Matbin : ghost is not null ? ChrGhost.Matbin : ChrMaterial.PlainSource, name, albedo, normal, metallic)
-                        { Plain = true, AlphaTest = alphaTest, Reflectance = specular, TextureFolder = textureFolder, Emissive = emissive, UvScale = uvScale, BlendMode = blendMode, AlphaRef = alphaRef, AlphaSpread = alphaSpread, Glow = shine, Flow = flow, Fur = coat, Ghost = ghost });
+                    materials.Add(new ChrMaterial(emissive is not null ? glow!.Matbin : blend ? seeThrough!.Matbin : coat is not null ? ChrFur.Matbin : ghost is not null ? ChrGhost.Matbin : crystal is not null ? ChrCrystal.Matbin : ChrMaterial.PlainSource, name, albedo, normal, metallic)
+                        { Plain = true, AlphaTest = alphaTest, Reflectance = specular, TextureFolder = textureFolder, Emissive = emissive, UvScale = uvScale, BlendMode = blendMode, AlphaRef = alphaRef, AlphaSpread = alphaSpread, Glow = shine, Flow = flow, Fur = coat, Ghost = ghost, Crystal = crystal });
                 }
                 m.MTD = $@"N:\GR\data\Material\mtd\Chr\matxml\{name}.matxml";
                 if (blend)
@@ -221,6 +223,12 @@ public static class ChrModel
                 {
                     m.Textures = ChrGhost.Textures();
                     ghosts.Add(i, ghost);
+                    continue;
+                }
+                if (crystal is not null)
+                {
+                    m.Textures = ChrCrystal.Textures();
+                    crystals.Add(i);
                     continue;
                 }
                 m.Textures = new[] { PlainAlbedo, PlainMetallic, PlainNormal }
@@ -280,9 +288,11 @@ public static class ChrModel
                 }
         ChrFur.Vertices(flver, flver.Meshes.Where(mesh => furry.Contains(mesh.MaterialIndex)));
         ChrGhost.Vertices(flver, ghosts);
+        ChrCrystal.Vertices(flver, flver.Meshes.Where(mesh => crystals.Contains(mesh.MaterialIndex)));
         BuffersJoined = OneVertexBuffer(flver);
         Furry = furry.Count;
         Ghosts = ghosts.Count;
+        Crystals = crystals.Count;
         SecondLayers = secondLayers;
         Glowing = glowing;
         SeeThrough = blended;
@@ -531,7 +541,8 @@ public static class ChrModel
         var made = Ds3Surface.Convert(textures, materials.Select(Of).OfType<Ds3Surface.Surface>());
         return [.. materials.Select(m => Of(m) is { } surface && made.TryGetValue(surface, out var now) ? m with { Albedo = now.Colour, Metallic = now.Metal } : m)
             .Select(m => m.Fur is { } fur ? m with { Fur = ChrFur.Maps(textures, fur, before) } : m)
-            .Select(m => m.Ghost is { } ghost ? m with { Ghost = ChrGhost.Maps(textures, ghost, m.NewMatbin[(m.NewMatbin.IndexOf('[') + 1)..m.NewMatbin.IndexOf(']')]) } : m)];
+            .Select(m => m.Ghost is { } ghost ? m with { Ghost = ChrGhost.Maps(textures, ghost, m.Character) } : m)
+            .Zip(materials, (m, old) => m.Crystal is { } crystal ? m with { Crystal = ChrCrystal.Maps(textures, crystal, old, before) } : m)];
     }
 
     /// <summary>
@@ -612,6 +623,8 @@ public static class ChrModel
     [ThreadStatic] public static int Furry;
     /// <summary>From the last Convert on this thread: ghosts on Elden Ring's ghost shader (<see cref="ChrGhost"/>).</summary>
     [ThreadStatic] public static int Ghosts;
+    /// <summary>From the last Convert on this thread: crystals on Elden Ring's crystal shader (<see cref="ChrCrystal"/>).</summary>
+    [ThreadStatic] public static int Crystals;
     /// <summary>From the last Convert on this thread: glow maps left out because DS3 draws them at strength 0.</summary>
     [ThreadStatic] public static int GlowDark;
 }
@@ -654,11 +667,18 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
     public ChrFur.Look? Fur { get; init; }
     /// <summary>A DS3 ghost: the material is Elden Ring's ghost material (<see cref="ChrGhost"/>).</summary>
     public ChrGhost.Look? Ghost { get; init; }
+    /// <summary>A DS3 crystal: the material is Elden Ring's crystal material (<see cref="ChrCrystal"/>).</summary>
+    public ChrCrystal.Look? Crystal { get; init; }
+    /// <summary>The character it was made for: the name between the brackets of <see cref="NewMatbin"/> (c7128).</summary>
+    public string Character => NewMatbin.IndexOf('[') is >= 0 and var from && NewMatbin.IndexOf(']') is var to && to > from ? NewMatbin[(from + 1)..to] : NewMatbin;
 
     /// <summary>The new material, made from <paramref name="matbin"/> (changed in place), and how many samplers now name a DS3 texture.</summary>
     public int Apply(MATBIN matbin)
     {
-        int swapped = Fur is not null ? ChrFur.Apply(matbin, this, Fur) : Ghost is not null ? ChrGhost.Apply(matbin, this, Ghost) : Fill(matbin);
+        int swapped = Fur is not null ? ChrFur.Apply(matbin, this, Fur)
+            : Ghost is not null ? ChrGhost.Apply(matbin, this, Ghost)
+            : Crystal is not null ? ChrCrystal.Apply(matbin, this, Crystal)
+            : Fill(matbin);
         matbin.SourcePath = matbin.SourcePath.Replace(ModelPort.MatbinName(matbin.SourcePath), NewMatbin, StringComparison.OrdinalIgnoreCase);
         return swapped;
     }
@@ -739,7 +759,7 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
             .ThenBy(m => m.Normal, StringComparer.Ordinal).ThenBy(m => m.Metallic, StringComparer.Ordinal);
         foreach (var m in sorted.DistinctBy(m => m.NewMatbin, StringComparer.OrdinalIgnoreCase))
         {
-            if (!templates.TryGetValue(m.TemplateMatbin, out var templateFile) && m is { Plain: true, Fur: null, Ghost: null })
+            if (!templates.TryGetValue(m.TemplateMatbin, out var templateFile) && m is { Plain: true, Fur: null, Ghost: null, Crystal: null })
                 // Not this game version's name for it: any plain character material will do, its values are reset.
                 templateFile = plainSource ??= templates.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Value)
                     .FirstOrDefault(f => MATBIN.Read(f.Bytes) is var mb && mb.ShaderPath.EndsWith(PlainShader, StringComparison.OrdinalIgnoreCase) && mb.Samplers.Count == 3);

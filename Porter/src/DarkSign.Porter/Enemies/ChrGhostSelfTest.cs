@@ -117,7 +117,7 @@ internal static class ChrGhostSelfTest
         var samplers = string.Join(" ", bin.Samplers.Where(s => !s.Path.EndsWith("own.tif", StringComparison.Ordinal)).Select(s => $"{s.Type["C_c2050__Ghost_snp_Texture2D_".Length..]}={ItemText.Leaf(s.Path)}@{s.Unk14.X:0.##}"));
         check($"the ghost shader draws DS3's outline ({wrong:0.0000} off on average, {spill:0.0000} left in the alpha; {samplers})",
             wrong < 0.012 && spill < 0.003 && F(17) == 0 && F(18) == 0 && F(22) == F(3) && Value<bool>(own + "bool_3") && Value<bool>(own + "bool_4")
-            && samplers == "4_EmissiveMap=c7129_ghost_white_m.tif@1 8_AlbedoMap=BD_Ghost_Scroll_2_ghost_m.tif@8"
+            && samplers == "4_EmissiveMap=c7129_white_m.tif@1 8_AlbedoMap=BD_Ghost_Scroll_2_ghost_m.tif@8"
             && Value<float[]>(own + "float2_4") is [-0.07f, -0.07f] && Value<float[]>("g_GlowScale") is [1f, 1f, 1f, 0.7f] && Value<int[]>("g_AlphaRef") is [1, 0]
             && Value<float[]>("group_3_CommonUV-UVParam") is [1f, 1f]);
     }
