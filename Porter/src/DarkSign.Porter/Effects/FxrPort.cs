@@ -620,7 +620,7 @@ public static partial class FxrPort
     internal sealed class FxrScript
     {
         /// <summary>A point light of a converted effect (<see cref="LightsOfConverted"/>); null where not read.</summary>
-        public sealed record ConvertedLight(float? Strength, float? Adaptation, float? Falloff, float? Radius, float? Volume, string? Kind = null);
+        public sealed record ConvertedLight(float? Strength, float? Adaptation, float? Falloff, float? Radius, float? Volume, string? Kind = null, float? Shine = null);
 
         public sealed record Info(int[] Sfx, int[] Textures, int[] Models, int[] Anibnds, int[] Sounds, int[]? HeldSounds = null, int[]? UnheldSounds = null,
             int Lights = 0, int Glow = 0, float[]? GlowColour = null);
@@ -675,9 +675,9 @@ public static partial class FxrPort
             JsonSerializer.Deserialize<float[]>(_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("strengthsOfConverted"), _engine.Intrinsics.Uint8Array.Construct(bytes)).AsString())!;
 
         /// <summary>For the self-tests: a small DS3 effect that draws one additive billboard in a colour and, with
-        /// <paramref name="light"/>, carries a point light of radius 3 with that falloff.</summary>
-        public byte[] FlameSample(int id, int texture, float r, float g, float b, bool light, float falloff = 1) =>
-            (byte[])_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("flameSample"), id, texture, r, g, b, light, falloff).ToObject()!;
+        /// <paramref name="light"/>, carries a point light of radius 3 with that falloff and a highlight <paramref name="shine"/> times the light.</summary>
+        public byte[] FlameSample(int id, int texture, float r, float g, float b, bool light, float falloff = 1, float shine = 1) =>
+            (byte[])_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("flameSample"), id, texture, r, g, b, light, falloff, shine).ToObject()!;
 
         /// <summary>For the self-tests: a small DS3 effect that carries one spot light, as Friede's hall windows do.</summary>
         public byte[] SpotSample(int id) =>

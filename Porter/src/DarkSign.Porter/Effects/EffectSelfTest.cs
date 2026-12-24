@@ -524,6 +524,10 @@ public static class EffectSelfTest
         var wide = js.LightsOfConverted(js.Convert(js.FlameSample(839012, 5, 1, 0.6f, 0.3f, true, 1f), 900839012, portLights));
         Check(wide is [{ } o] && Near(o.Strength / 10, lamp * 2 / 2.3f) && Near(o.Falloff, 3 * Maps.MapLampStrength.SourceSize),
             $"lights: one with 1 in that field falls off the same, and an effect of a map's own takes that map's exposure: {string.Join(" ", wide.Select(x => x.ToString()))}");
+        Check(erLit is [{ } soft] && wide is [{ } narrow] && Near(soft.Shine / soft.Strength, 0.6f) && Near(narrow.Shine / narrow.Strength, 0.25f),
+            "lights: the highlight, smeared over a source metres wide, is turned down, a narrow one of DS3's (1) more than a soft one (0.01)");
+        var torch = js.LightsOfConverted(js.Convert(js.FlameSample(800022, 5, 1, 0.6f, 0.3f, true, 1f, 3), 900800022, portLights));
+        Check(torch is [{ } t] && Near(t.Shine / t.Strength, 3 * 0.25f), "lights: a highlight of its own strength (the torches': three times the light) keeps it");
         Check(asRead is [{ } r] && Near(r.Strength, 10) && Near(r.Adaptation, 0) && Near(r.Falloff, 0.01f) && Near(r.Volume, 0),
             $"lights: an effect not named in map.lights keeps the light as converted: {string.Join(" ", asRead.Select(x => x.ToString()))}");
         var glowOnly = js.LightsOfConverted(js.Convert(js.FlameSample(839011, 5, 1, 0.6f, 0.3f, false), 900839011, $"{{{noSounds},\"lights\":{{\"all\":1}},\"strength\":{{\"all\":0.8715}}}}"));

@@ -139,8 +139,16 @@ function glows(action, litModels) {
 //   draws, so it does not follow the exposure. DS3 keeps a light's strength in its colour's fourth byte, 10 for a
 //   strength of 1 (PointUnit).
 // - No dimming in daylight (adaptation 0) and no glow in the air (volume density 0): DS3 has neither.
+// - Highlight: Elden Ring smears it over the source, which is metres wide here, so there is more of it than in DS3 and it is
+//   turned down. How far depends on what DS3 does with the same field: it caps the highlight's power at 100 times the value.
+//   0.01 (half of the lights, the bonfires and candles among them) makes it as wide and soft as it gets, on a mirror too; 1 leaves
+//   a narrow one. The best strengths for each, by both formulas over floors, walls and columns round lights of 1.5 to 6 m
+//   reach on stone, wet stone and metal, bring the difference to DS3 from 0.103 to 0.094 and from 0.189 to 0.111 (highlight
+//   three times the diffuse light, as the torches have). A second small light for the narrow ones, as the maps' lamps get,
+//   would reach 0.103: too little for twice the lights.
 // Colours, reach, flicker, shadows and fade times stay DS3's.
 const SourceSize = 0.28;
+const SoftBelow = 0.15, SoftShine = 0.6, NarrowShine = 0.25;
 // The fxr library reads a DS3 point light's strength as byte / 25.5 and a spot light's as byte / 10. The unit is 10 for both:
 // in a DS3 frame of the Cathedral (2026-12-24) the candle's bytes 10 and 60 give 1.0 and 6.0 times the squared colour, the
 // torch's 10 and 30 give 1.0 and 3.0.
@@ -148,6 +156,13 @@ const PointUnit = 2.55;
 function erLight(light, strength) {
   light.diffuseMultiplier = anyValueMult(PointUnit * strength, light.diffuseMultiplier);
   light.specularMultiplier = anyValueMult(PointUnit * strength, light.specularMultiplier);
+  if (!light.separateSpecular) {
+    // One colour and strength for both: the highlight gets its own, so that it can be turned down alone.
+    light.separateSpecular = true;
+    light.specularColor = light.diffuseColor;
+    light.specularMultiplier = light.diffuseMultiplier;
+  }
+  light.specularMultiplier = anyValueMult(largest(light.unk_ds3_p2_0) < SoftBelow ? SoftShine : NarrowShine, light.specularMultiplier);
   light.adaptationExponent = 0;
   light.unk_ds3_p2_0 = anyValueMult(SourceSize, light.radius);
   light.volumeDensity = 0;
@@ -189,11 +204,13 @@ export function lookOfElden(bytes) {
 
 // For the self-tests: a small DS3 effect that draws one additive billboard in a colour and, with light set, carries
 // a point light of radius 3 with that falloff (unk_ds3_p2_0; half of DS3's lights have 0.01, the rest 1).
-export function flameSample(id, texture, r, g, b, light, falloff = 1) {
+export function flameSample(id, texture, r, g, b, light, falloff = 1, shine = 1) {
   const fxr = new FXR(id);
   // A node draws one thing, so the light gets a node of its own.
   fxr.root.nodes.push(new BasicNode([new BillboardEx({ texture, blendMode: BlendMode.Add, color1: [r, g, b, 1] })]));
-  if (light) fxr.root.nodes.push(new BasicNode([new PointLight({ radius: 3, unk_ds3_p2_0: falloff })]));
+  // DS3 keeps the strengths in the colours' fourth values; one colour for both unless the highlight's is another.
+  const lit = shine === 1 ? {} : { diffuseColor: [1, 1, 1, 1 / shine], specularColor: [1, 1, 1, 1], separateSpecular: true };
+  if (light) fxr.root.nodes.push(new BasicNode([new PointLight({ radius: 3, unk_ds3_p2_0: falloff, ...lit })]));
   return new Uint8Array(fxr.toArrayBuffer(Game.DarkSouls3));
 }
 
@@ -214,6 +231,8 @@ export function lightsOfConverted(bytes) {
     strength: largest(a.diffuseMultiplier), adaptation: a.adaptationExponent,
     falloff: a instanceof PointLight ? largest(a.unk_ds3_p2_0) : null,
     radius: a instanceof PointLight ? largest(a.radius) : largest(a.far), volume: a.volumeDensity,
+    // The highlight's strength, on the scale of the light's.
+    shine: a.separateSpecular ? largest(a.specularMultiplier) * colourOf(a.specularColor)[3] / colourOf(a.diffuseColor)[3] : null,
   })));
 }
 
