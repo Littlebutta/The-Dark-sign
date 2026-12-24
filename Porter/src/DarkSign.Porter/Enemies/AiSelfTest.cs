@@ -433,10 +433,10 @@ public static class AiSelfTest
                 PathActs.JumpTo(9, 12), Get(3, 2), Op(25, 2, 1, 1), HksChunk.Return],
         };
         // What it does for an enemy with a target or none, its own effects, its target's and its health: the last global it calls.
-        static string Does(HksChunk.Function f, bool target, int own, int targets, double health)
+        static string Does(HksChunk.Function f, bool target, int own, int targets, double health, int action = 0, int state = 0, double distance = 0, double level = 0)
         {
-            var r = new object?[16];
-            r[0] = "ai";
+            var r = new object?[32];
+            (r[0], r[1]) = ("ai", level);
             string does = "nothing";
             object? Value(int i) => i < K ? r[i] : (object?)f.Constants[i - K].AsString ?? f.Constants[i - K].AsNumber;
             for (int at = 0, steps = 0; steps < 200; at++, steps++)
@@ -450,8 +450,10 @@ public static class AiSelfTest
                     case 2: r[a] = b != 0; break;
                     case 5: r[a] = f.Constants[HksChunk.Bx(i)].AsString; break;
                     case 11: (r[a], r[a + 1]) = (Value(c), "ai"); break;
+                    case 13: r[a] = (double)Value(b)! - (double)Value(c)!; break;
                     case 20: at += HksChunk.Bx(i) - 131071; break;
                     case 21: at += Equals(Value(b), Value(c)) != (a != 0) ? 1 : 0; break;
+                    case 22: at += (double)Value(b)! < (double)Value(c)! != (a != 0) ? 1 : 0; break;
                     case 23: at += (double)Value(b)! <= (double)Value(c)! != (a != 0) ? 1 : 0; break;
                     case 24: at += (bool)r[b]! == (c != 0) ? 0 : 1; break;
                     case 25:
@@ -461,6 +463,10 @@ public static class AiSelfTest
                             "IsSearchLowState" => false,
                             "HasSpecialEffectId" => (double)r[a + 3]! == ((string)r[a + 2]! == "TARGET_SELF" ? own : targets),
                             "GetHpRate" => health,
+                            "GetExcelParam" => (double)action,
+                            "GetCurrTargetState" => state == 2 ? "AI_TARGET_STATE__AWARE" : "another",
+                            "IsMemoryState" => state == 1,
+                            "GetDist" => distance,
                             var name => does = name + (b == 1 ? "" : " " + string.Join(" ", r[(a + 1)..(a + b)])),
                         };
                         if (c > 1)
@@ -481,6 +487,39 @@ public static class AiSelfTest
             && new[] { Does(fight, true, Crab, 4190, 1), Does(fight, true, Crab, 700_004_310, 1), Does(fight, true, Crab, 0, 0.74), Does(fight, true, 0, 0, 1) }.All(d => d == "Fights")
             && Does(fight, false, Crab, 0, 1) == "nothing");
         Check("AI: a fight logic of another shape is left alone", !CalmUntilHurt.Patch(HksChunk.Read(Script([], ("_COMMON_SetBattleActLogic", FightLogic("IsBattleState"))))));
+
+        // What an enemy does that sees you from farther away than it fights: Elden Ring's function in little (it asks for
+        // the states it knows, then carries on), and the one that acts by the higher search level's action.
+        const string level2 = "AI_EXCEL_THINK_PARAM_TYPE__goalAction_ToSearchLv2";
+        static HksChunk.Function Carrying(string asks) => new()
+        {
+            Fixed = [.. new byte[7], 9, .. new byte[12]],
+            Constants = [HksChunk.Constant.Text(asks), HksChunk.Constant.Text("Remembers"), HksChunk.Constant.Text("_COMMON_AddNonBattleGoal"), HksChunk.Constant.Number(-1)],
+            Instructions = [Op(11, 4, 0, K), Op(25, 4, 2, 2), Op(24, 4, 4, 0), PathActs.JumpTo(3, 7), Get(1, 4), Op(25, 4, 1, 1), PathActs.JumpTo(6, 13),
+                Get(2, 4), Op(0, 5, 0, 0), 1u | 3u << 6 | 6u << 24, 1u | 3u << 6 | 7u << 24, Op(2, 8, 1, 0), Op(25, 4, 5, 1), HksChunk.Return],
+        };
+        var searching = new HksChunk.Function
+        {
+            Fixed = [.. new byte[7], 6, .. new byte[12]],
+            Constants = [HksChunk.Constant.Text("GetExcelParam"), HksChunk.Constant.Text(level2), HksChunk.Constant.Number(0), HksChunk.Constant.Text("Searches")],
+            Instructions = [Op(11, 3, 0, K), Get(1, 5), Op(25, 3, 3, 2), 1u | 2u << 6 | 4u << 24, Get(3, 4), Op(0, 5, 3, 0), Op(25, 4, 2, 1), HksChunk.Return],
+        };
+        var findLogic = HksChunk.Read(Script([], ("_COMMON_AddBattleGoal", Carrying("IsMemoryState")), ("_COMMON_AddCautionAndFindGoal", searching)));
+        bool finds = FindStep.Patch(findLogic);
+        var findFunctions = HksChunk.Read(findLogic.Write()).GlobalFunctions();
+        string Sees(int action, double distance = 20, int state = 2) => Does(findFunctions["_COMMON_AddBattleGoal"], true, 0, 0, 1, action, state, distance);
+        const string carriesOn = "_COMMON_AddNonBattleGoal ai -1 -1 True", stares = "AddTopGoal ai GOAL_COMMON_Stay 1 0 TARGET_ENE_0";
+        Check("AI: a DS3 enemy that sees you from farther away than it fights stares, walks up, runs up, backs away or does nothing, as DS3's number says",
+            finds && Sees(101) == stares && Sees(104) == stares && Sees(100) == "_COMMON_AddNonBattleGoal ai 1 -1 False"
+            && Sees(102) == "AddTopGoal ai GOAL_COMMON_MoveToSomewhere -1 TARGET_ENE_0 AI_DIR_TYPE_CENTER 1 TARGET_SELF True"
+            && Sees(103) == "AddTopGoal ai GOAL_COMMON_MoveToSomewhere -1 TARGET_ENE_0 AI_DIR_TYPE_CENTER 1 TARGET_SELF False"
+            && Sees(102, 1.5) == stares && Sees(103, 1.2) == stares && Sees(105) == stares && Sees(105, 1) == stares
+            && Sees(105, 0.5) == "AddTopGoal ai GOAL_COMMON_LeaveTarget -1 TARGET_ENE_0 1 TARGET_ENE_0 True -1"
+            && Sees(105, 0.4) == "AddTopGoal ai GOAL_COMMON_LeaveTarget -1 TARGET_ENE_0 1 TARGET_SELF False -1");
+        Check("AI: Elden Ring's own enemies carry on there, a DS3 one does in any other state, and both search by the number they had",
+            Sees(2) == carriesOn && Sees(16) == carriesOn && Sees(102, state: 0) == carriesOn && Sees(102, state: 1) == "Remembers"
+            && Does(findFunctions["_COMMON_AddCautionAndFindGoal"], true, 0, 0, 1, 103) == "Searches 3" && Does(findFunctions["_COMMON_AddCautionAndFindGoal"], true, 0, 0, 1, 16) == "Searches 16"
+            && !FindStep.Patch(HksChunk.Read(Script([], ("_COMMON_AddBattleGoal", Carrying("IsBattleState")), ("_COMMON_AddCautionAndFindGoal", searching)))));
 
         // Think rows: DS3's senses (same name and kind), the ported goal; a decimal field doesn't take a whole number.
         var erDef = new PARAMDEF { ParamType = "NPC_THINK_PARAM_ST", Fields = [] };
@@ -569,7 +608,7 @@ public static class AiSelfTest
             && Convert.ToInt32(row["weaponOffAnimId"]!.Value) == -1 && Convert.ToInt32(row["soundBehaviorId01"]!.Value) == -1
             && AiPort.WeaponStateEffects(template).Order().SequenceEqual([13064, 13065]));
         Check("AI: Elden Ring's search levels take DS3's caution and find actions, not the template's search",
-            row is not null && Convert.ToInt32(row["goalAction_ToSearchLv1"]!.Value) == 1 && Convert.ToInt32(row["goalAction_ToSearchLv2"]!.Value) == 3);
+            row is not null && Convert.ToInt32(row["goalAction_ToSearchLv1"]!.Value) == 1 && Convert.ToInt32(row["goalAction_ToSearchLv2"]!.Value) == 103);
 
         // The chr map carries the think rows, by DS3 row and model; the map port gives a placement its own.
         var map = EnemyPort.ChrMap.Parse(["chr\tc2230\tc7071\t70710000\t70719000\tJailer", "think\t223005\tc7071\t70719005\tJailer"]);
