@@ -7,8 +7,9 @@ namespace DarkSign.Porter;
 /// <summary>
 /// Weapon parts DS3 hides with the weapon's own animation. Some DS3 weapons keep a whole scabbard in model 0 (the Black
 /// Blade's WP_A_0503.flver, on bone "Case") and hide it with the idle animation in their parts .anibnd
-/// (a999_000000.hkx scales Case to 0.0001); only the Hold stance scales it back. Elden Ring can't load that Havok 2014
-/// anibnd, so the port leaves it out, and the scabbard showed along the blade ("hitting them with a stick"). Here every
+/// (a999_000000.hkx scales Case to 0.0001); only the Hold stance scales it back. Without that animation the scabbard
+/// showed along the blade ("hitting them with a stick"). The models themselves get it since <see cref="WeaponAnimPort"/>;
+/// this is for the ones that can't: the LODs, which have no animations, and turned shields. Here every
 /// bone the idle animation scales to almost nothing (and the bones under it) is read, and the vertices on those bones
 /// are pulled to the bone, as the scale does in DS3: the part is still there, but draws nothing.
 /// </summary>

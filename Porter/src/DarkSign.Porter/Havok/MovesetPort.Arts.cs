@@ -909,6 +909,7 @@ public static partial class MovesetPort
                     anim.Events = MergeEvents(source.Events, anim, templateGroups, erEventLengths, effectEvents, effects, soundPort, ds3Duration, out var stretch);
                     sources[erId] = (source.Events, ds3Duration);
                     stretches[erId] = stretch;
+                    WeaponAnimPort.Play(section, erId, source.Number, source.HkxName);
                     timing.Add(TimingLine(section, label, erId, source, ds3Duration, erDuration, stretch));
                     kept.Add(anim);
                 }
@@ -1184,6 +1185,9 @@ public static partial class MovesetPort
         int high = row["pad"]?.Value is byte[] { Length: > 0 } pad ? pad[0] : 0;
         return low | high << 8;
     }
+
+    /// <summary>The TAE section an art's moves are in: Elden Ring plays art N from section 600 + N.</summary>
+    internal static int ArtSection(PARAM.Row row) => 600 + ArtId(row);
 
     internal static void SetArtId(PARAM.Row row, int id)
     {
