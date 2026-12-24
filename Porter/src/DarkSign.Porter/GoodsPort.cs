@@ -24,7 +24,7 @@ namespace DarkSign.Porter;
 public static class GoodsPort
 {
     /// <summary>
-    /// New goods rows are 4,000,000 + the DS3 ID (DS3's non-spell goods stop at 9035): above Elden Ring's own goods
+    /// New goods rows are 4,000,000 + the DS3 ID (DS3's non-spell goods stop at 9035, the ones only its people carry at 100,021): above Elden Ring's own goods
     /// (to 2,220,010) and the spells' 3,000,000 + Magic ID / 1000, below the ID goods can still be held at
     /// (<see cref="ItemPorts.InlineHandleIdLimit"/>; 90,000,000 + DS3 ID through 1.0.851 was past it).
     /// </summary>
@@ -68,6 +68,8 @@ public static class GoodsPort
         ("disableMutliDropShare", "disableMultiDropShare"), ("disableUseAtOutofColiseum", "disableUseAtOutOfColiseum"),
         ("VagrantItemLotId", "vagrantItemLotId"), ("VagrantBonusEneDropItemLotId", "vagrantBonusEneDropItemLotId"),
         ("vagrantItemeneDropItemLotId", "vagrantItemEneDropItemLotId"),
+        // Which flask it is: 0 none, 1 health, 2 FP in both games (an item built on a flask's row must not count as one).
+        ("SuppleItemType", "suppleType"),
     ];
 
     // Same name, same meaning: what the item weighs, sells for, stacks to, and when it can be used.
@@ -79,6 +81,14 @@ public static class GoodsPort
         "isSuppleItem", "isFullSuppleItem", "isEnhance", "isFixItem", "disableUseAtColiseum", "canMultiUse", "isApplySpecialEffect",
         "refCategory",
     ];
+
+    /// <summary>
+    /// The goods DS3's people carry (CharaInitParam item_01-10). A nameless one among them is an item only they use,
+    /// which the player never sees: the blue flask of every person who fights (100000, 30% of their FP, never empty).
+    /// </summary>
+    public static HashSet<int> CarriedByPeople(PARAM? charaInit) =>
+        charaInit is null ? [] : charaInit.Rows.SelectMany(r => Enumerable.Range(0, Maps.PeopleArmour.ItemSlots)
+            .Select(i => ParamDefaults.Int(r, Ds3Field(r, Maps.PeopleArmour.ItemField(i))))).Where(id => id > 0).ToHashSet();
 
     /// <summary>A DS3 goods row and what the port did with it.</summary>
     public sealed record Line(int Ds3Id, string Name, int ErId, string How, string Detail);
@@ -102,7 +112,7 @@ public static class GoodsPort
         var refs = new Refs(run.SpEffects, attacks, bullets);
         var swaps = new List<(int Er, int Ds3, string Name)>();
         var lines = Port(ds3Goods, erGoods, spells, ds3Names.Count > 0 ? ds3Names : DropPort.RowNames(ds3Goods),
-            erNames.Count > 0 ? erNames : DropPort.RowNames(erGoods), refs, run, text, swaps);
+            erNames.Count > 0 ? erNames : DropPort.RowNames(erGoods), refs, run, text, swaps, CarriedByPeople(run.Ds3.Get("CharaInitParam")));
         try
         {
             Console.WriteLine(UpgradeChoice.AddItems(run, erGoods, erNames.Count > 0 ? erNames : DropPort.RowNames(erGoods), swaps));
@@ -175,8 +185,10 @@ public static class GoodsPort
     }
 
     /// <summary>The port proper, on params and names alone (offline checks call it with small params).</summary>
+    /// <param name="carried">The goods DS3's people carry (<see cref="CarriedByPeople"/>): the nameless ones get a row too, without text or icon, and stay out of the player's lists.</param>
     public static List<Line> Port(PARAM ds3Goods, PARAM erGoods, IReadOnlySet<int> spells, IReadOnlyDictionary<int, string> ds3Names,
-        IReadOnlyDictionary<int, string> erNames, Refs refs, ItemPortRun? run, Text? text, List<(int Er, int Ds3, string Name)>? swaps = null)
+        IReadOnlyDictionary<int, string> erNames, Refs refs, ItemPortRun? run, Text? text, List<(int Er, int Ds3, string Name)>? swaps = null,
+        IReadOnlySet<int>? carried = null)
     {
         var lines = new List<Line>();
         var erByName = new Dictionary<string, int>();
@@ -196,6 +208,19 @@ public static class GoodsPort
         {
             int ds3 = source.ID;
             var name = ds3Names.GetValueOrDefault(ds3, "");
+            if (ds3 > 0 && !RealName(name) && !spells.Contains(ds3) && carried?.Contains(ds3) == true && !Maps.PeopleArmour.Flasks.ContainsKey(ds3)
+                && ItemPorts.Holdable(FirstNewId + ds3) && erIds.Add(FirstNewId + ds3))
+            {
+                var (like, reason) = templates.For(source);
+                var own = Copy(like, FirstNewId + ds3, "[DS3] an item of DS3's people", erGoods.AppliedParamdef);
+                var what = new List<string> { $"only DS3's people carry it; template {like.ID} ({reason})" };
+                CopyDs3(source, own);
+                Refer(source, own, refs, what);
+                added.Add(own);
+                ds3Sort[own.ID] = (ParamDefaults.Int(source, "sortId"), ds3);
+                lines.Add(new Line(ds3, "", own.ID, "people's row", string.Join("; ", what)));
+                continue;
+            }
             if (ds3 <= 0 || !RealName(name))
                 continue;
             if (spells.Contains(ds3))
@@ -323,6 +348,7 @@ public static class GoodsPort
     public static string Summary(List<Line> lines) =>
         $"goods: {lines.Count(l => l.How == "new row")} DS3 goods ported as new rows, {lines.Count(l => l.How == "Elden Ring item")} are Elden Ring's item of the same name, " +
         $"{lines.Count(l => l.How == "Elden Ring equivalent")} its equivalent (Estus, titanite...; {lines.Count(l => l.How == "DS3 upgrade row")} titanite as DS3 rows the lots and shops give), {lines.Count(l => l.How == "spell")} spells left to the spell port" +
+        (lines.Count(l => l.How == "people's row") is > 0 and var p ? $", {p} only DS3's people carry" : "") +
         (lines.Count(l => l.How == "FAIL") is > 0 and var f ? $", {f} FAILED" : "") + $" (report: Work\\reports\\{ReportFile})";
 
     /// <summary>"estusflask3" -> "estusflask": DS3's flask upgrades are rows named "Estus Flask+3".</summary>
@@ -514,13 +540,13 @@ public static class GoodsPort
             return row;
         }
         var ds3 = Param(("refId1", S32), ("behaviorId", S32), ("weight", F32), ("sellValue", S32), ("iconId", S16), ("maxNum", S16), ("maxRepNum", S16),
-            ("goodsType", U8), ("refCategory", U8), ("goodsUseAnim", S8), ("isConsume", U8), ("isDrop", U8), ("fpConsume", S16), ("replaceItemId", S32));
+            ("goodsType", U8), ("refCategory", U8), ("goodsUseAnim", S8), ("isConsume", U8), ("isDrop", U8), ("fpConsume", S16), ("replaceItemId", S32), ("SuppleItemType", U8));
         var er = Param(("refId_default", S32), ("refId_1", S32), ("behaviorId", S32), ("weight", F32), ("sellValue", S32), ("iconId", U16), ("maxNum", S16),
             ("maxRepositoryNum", S16), ("goodsType", U8), ("refCategory", U8), ("goodsUseAnim", U8), ("isConsume", U8), ("isDiscard", U8), ("isDrop", U8),
-            ("consumeMP", S16), ("replaceItemId", S32), ("sortId", S32));
+            ("consumeMP", S16), ("replaceItemId", S32), ("sortId", S32), ("suppleType", U8));
         // Elden Ring: a key item, a drunk consumable (SpEffect, anim 0), a thrown one (bullet, anim 7), the flask and stones.
         Add(er, 8000, ("goodsType", 1), ("isConsume", 0), ("iconId", 100), ("refId_default", -1), ("goodsUseAnim", 254), ("sortId", 5));
-        Add(er, 1000, ("goodsType", 0), ("isConsume", 1), ("iconId", 101), ("refCategory", 2), ("refId_default", 1234), ("goodsUseAnim", 0), ("sortId", 6));
+        Add(er, 1000, ("goodsType", 0), ("isConsume", 1), ("iconId", 101), ("refCategory", 2), ("refId_default", 1234), ("goodsUseAnim", 0), ("sortId", 6), ("suppleType", 1));
         Add(er, 1700, ("goodsType", 0), ("isConsume", 1), ("iconId", 102), ("refCategory", 1), ("refId_default", 555), ("goodsUseAnim", 7), ("behaviorId", 99));
         Add(er, 10100, ("iconId", 103));
         Add(er, 10104, ("iconId", 104));
@@ -537,14 +563,22 @@ public static class GoodsPort
         Add(ds3, 1300000, ("iconId", 9));
         Add(ds3, 260, ("iconId", 2260));
         Add(ds3, 999, ("iconId", 1));
+        // Nameless goods: the blue flask DS3's people carry (built on Elden Ring's row with the same use), their Estus
+        // (PeopleArmour.Flasks), and one nobody carries.
+        Add(ds3, 100000, ("goodsType", 0), ("isConsume", 0), ("iconId", 11), ("refCategory", 2), ("refId1", 224690), ("goodsUseAnim", 0), ("SuppleItemType", 0));
+        Add(ds3, 100021, ("goodsType", 0), ("goodsUseAnim", 0));
+        Add(ds3, 100099, ("goodsType", 0), ("goodsUseAnim", 0));
         var ds3Names = new Dictionary<int, string> { [2000] = "Small Lothric Banner", [240] = "Ember", [290] = "Throwing Knife", [202] = "Estus Flask+2",
             [1000] = "Titanite Shard", [1300000] = "Soul Arrow", [260] = "Green Blossom", [999] = "%null%" };
         var refs = new Refs(null, null, null);
         var swaps = new List<(int Er, int Ds3, string Name)>();
-        var lines = Port(ds3, er, new HashSet<int> { 1300000 }, ds3Names, erNames, refs, null, null, swaps);
+        var lines = Port(ds3, er, new HashSet<int> { 1300000 }, ds3Names, erNames, refs, null, null, swaps, new HashSet<int> { 100000, 100021 });
         var byId = lines.Where(l => l.How != "DS3 upgrade row").ToDictionary(l => l.Ds3Id);
         PARAM.Row? key = er[FirstNewId + 2000], ember = er[FirstNewId + 240], knife = er[FirstNewId + 290];
-        check(lines.Count(l => l.How != "DS3 upgrade row") == 7 && !lines.Any(l => l.Ds3Id == 999), "goods: every named DS3 row has a line, the unnamed one none");
+        check(lines.Count(l => l.How != "DS3 upgrade row") == 8 && !lines.Any(l => l.Ds3Id == 999), "goods: every named DS3 row has a line, the unnamed one none");
+        check(byId[100000].How == "people's row" && er[FirstNewId + 100000] is { } blue && ParamDefaults.Int(blue, "isConsume") == 0 && ParamDefaults.Int(blue, "suppleType") == 0
+            && ItemPorts.Holdable(blue.ID) && er[FirstNewId + 100021] is null && er[FirstNewId + 100099] is null,
+            "goods: a nameless item DS3's people carry gets a row of its own; their Estus (Elden Ring's people have the same) and one nobody carries get none");
         var shardRow = er[FirstNewId + 1000];
         check(key is not null && key.ID == 4_002_000 && ItemPorts.Holdable(key.ID) && ItemPorts.Holdable(UpgradeChoice.Ds3Item) && ItemPorts.Holdable(UpgradeChoice.ErItem)
             && UpgradeChoice.ErItem < FirstNewId && UpgradeChoice.Ds3Item > 3_100_000,

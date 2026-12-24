@@ -906,7 +906,8 @@ public static class MapPorter
 
     /// <summary>
     /// DS3 goods ID -> the Elden Ring goods a ported person carries (the ported item, else the Elden Ring item of the
-    /// same name: the drops' rule, <see cref="DarkSign.Porter.Enemies.DropPort.ItemMap"/>), and DS3 spell ID -> the
+    /// same name: the drops' rule, <see cref="DarkSign.Porter.Enemies.DropPort.ItemMap"/>; for the nameless items only
+    /// people have, <see cref="PeopleArmour.Flasks"/> or their own row, <see cref="GoodsPort.CarriedByPeople"/>), and DS3 spell ID -> the
     /// spell port's row (<see cref="SpellPort.NewId"/>), only rows the regulation has. Both null (the stand-ins' own
     /// items and spells) when the tables can't be read.
     /// </summary>
@@ -927,7 +928,9 @@ public static class MapPorter
             if (rings is not null)
                 items.Add(DarkSign.Porter.Enemies.DropPort.Kind.Ring, new Dictionary<int, string>(), new Dictionary<int, string>(), rings.Rows.Select(r => r.ID));
             return (ds3 => PeopleArmour.Flasks.TryGetValue(ds3, out var flask) && erGoods[flask] is not null ? flask
-                    : items.Map(DarkSign.Porter.Enemies.DropPort.Kind.Goods, ds3)?.Id,
+                    : items.Map(DarkSign.Porter.Enemies.DropPort.Kind.Goods, ds3)?.Id
+                      // An item only DS3's people carry has no name to go by, just its row.
+                      ?? (ds3 > 0 && erGoods[GoodsPort.FirstNewId + ds3] is not null ? GoodsPort.FirstNewId + ds3 : null),
                 ds3 => ds3 > 0 && magic?[SpellPort.NewId(ds3)] is not null ? SpellPort.NewId(ds3) : null,
                 rings is null ? null : ds3 => items.Map(DarkSign.Porter.Enemies.DropPort.Kind.Ring, ds3)?.Id);
         }
