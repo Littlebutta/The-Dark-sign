@@ -402,7 +402,7 @@ public static class MapPorter
             Step(report, "map effects", () => MapSfx.Apply(ctx, ds3, ported.Select(p => p.Slot)));
             // DS3's ambient sounds (wind, water, creaks): a bank per slot and Sound regions (MapAmbientSound). After the
             // object sounds, so both lists of banks end up in the sound index.
-            Step(report, "ambient sounds", () => MapAmbientSound.Apply(ctx, ds3, er, ported.Select(p => p.Slot).ToList()));
+            Step(report, "ambient sounds", () => MapAmbientSound.Apply(ctx, ds3, er, ported.Select(p => p.Slot).ToList(), enemyPort?.Effects?.ScriptedSounds()));
             // The effects DS3's objects carry (candle flames), on the asset rows written above.
             if (_objects is not null)
                 Step(report, "object effects", () => ObjectSfx.Apply(ctx, ds3, ported.Select(p => p.Slot), MapSfx.ReadTable(ctx),
@@ -487,6 +487,7 @@ public static class MapPorter
                 id => _partNames.GetValueOrDefault(id), lot => Ds3Ids.Current?.ItemLot(lot)));
             Step(report, "events", () => MapEvents.Port(ctx, ds3, er, ported.Select(p => p.Slot).ToList(), cutscenes, f => playedFlags = f, music,
                 er => _arenas.Where(a => a.Er == er && a.Roster is not null).Select(a => a.Roster!.Group).ToList()));
+            Step(report, "boss banners", () => Ds3Banners.Apply(ctx, er));
         // DS3's weapon hiding in the player animations the ported scripts play (PlayerSceneWeapons): after port-weapons
         // has written c0000.anibnd (WaitForWeapons above).
         if (ported.Count > 0)

@@ -91,9 +91,11 @@ public static class EffectSelfTest
 
         // Visual rows.
         var ds3Vfx = Param([("midstSfxId", S32), ("InitSfxId", S32), ("finishSfxId", S32), ("midstSeId", S32), ("midstDmyId", S16), ("effectType", U8),
-            ("soulParamIdForWepEnchant1", U8), ("isInvisibleWeapon", U8), ("EmissiveIntensityScale", F32), ("CinderIntensityScale", F32), .. Enumerable.Range(0, 16).Select(k => ($"SpSfxId{k}", S32))]);
+            ("soulParamIdForWepEnchant1", U8), ("isInvisibleWeapon", U8), ("EmissiveIntensityScale", F32), ("CinderIntensityScale", F32),
+            ("isGauntletProtectorId", U8), ("Unk1", U8), ("Unk2", U8), ("Unk3", U8), ("Unk4", U8), ("existEffectForLarge", U8), .. Enumerable.Range(0, 16).Select(k => ($"SpSfxId{k}", S32))]);
         var erVfx = Param([("midstSfxId", S32), ("initSfxId", S32), ("finishSfxId", S32), ("midstSeId", S32), ("midstDmyId", S16), ("effectType", U8),
             ("soulParamIdForWepEnchant", U8), ("isInvisibleWeapon", U8), ("isUseOffsetEnchantSfxSize", U8), ("decalId1", S32),
+            ("isMidstFullbody", U8), ("isInitFullbody", U8), ("isFinishFullbody", U8), ("isVisibleDeadChr", U8), ("existEffectForLarge", U8),
             ("materialParamId", S32), ("materialParamInitValue", F32), ("materialParamTargetValue", F32), ("materialParamFadeTime", F32),
             .. Enumerable.Range(0, 8).SelectMany(k => new[] { ($"enchantStartDmyId_{k}", S32), ($"enchantEndDmyId_{k}", S32) })]);
         for (int i = 0; i < 3; i++)
@@ -106,6 +108,10 @@ public static class EffectSelfTest
         Add(ds3Vfx, 504, ("midstSeId", 5), ("EmissiveIntensityScale", -1f));
         Add(ds3Vfx, 505, ("CinderIntensityScale", 1f));
         Add(ds3Vfx, 506, ("CinderIntensityScale", 1f), ("EmissiveIntensityScale", 3f));
+        Add(ds3Vfx, 507, ("midstSfxId", 4051), ("midstDmyId", -1), ("isGauntletProtectorId", 1), ("Unk2", 1));
+        Add(ds3Vfx, 508, ("midstSfxId", 303001), ("effectType", 1), ("Unk4", 1));
+        Add(ds3Vfx, 509, ("midstSfxId", 303011), ("effectType", 1), ("Unk4", 1));
+        Add(ds3Vfx, 510, ("midstSfxId", 4010), ("InitSfxId", 4012), ("midstDmyId", -1), ("isGauntletProtectorId", 1), ("existEffectForLarge", 1));
         var vfx = new VfxPort(erVfx, ds3Vfx);
         int a = vfx.Port(500), b = vfx.Port(501);
         Check(a >= VfxPort.FirstNewId && b == a + 1 && vfx.Port(500) == a, "visual rows: new IDs from the base, the same DS3 row ported once");
@@ -132,6 +138,73 @@ public static class EffectSelfTest
         Check(ParamDefaults.Int(rowB, "enchantStartDmyId_0") == 206 && ParamDefaults.Int(rowB, "enchantEndDmyId_0") == 206 && ParamDefaults.Int(rowB, "enchantStartDmyId_1") == -1,
             "visual rows: DS3's own span is kept in order (start, end)");
         Check(vfx.Port(501) == b && ParamDefaults.Int(rowB, "midstSfxId") == -1, "visual rows: bound rows keep an unconverted effect empty");
+
+        var body = erVfx[vfx.Port(507)]!;
+        Check(ParamDefaults.Int(body, "isMidstFullbody") == 1 && ParamDefaults.Int(body, "isInitFullbody") == 0 && ParamDefaults.Int(body, "isFinishFullbody") == 1
+              && ParamDefaults.Int(body, "midstDmyId") == -1 && ParamDefaults.Int(rowA, "isMidstFullbody") == 0, "visual rows: DS3's poison or frost is drawn over the whole body");
+        converted.Effects[303001] = FxrPort.IdBase + 303001;
+        converted.Effects[303011] = FxrPort.IdBase + 303011;
+        converted.Sizes[(303001, VfxPort.SizedBy.Weapon)] = 990_000_000;
+        var (sized, single) = (erVfx[vfx.Port(508)]!, erVfx[vfx.Port(509)]!);
+        Check(VfxPort.Sized(ds3Vfx).SetEquals([(303001, VfxPort.SizedBy.Weapon), (303011, VfxPort.SizedBy.Weapon), (4010, VfxPort.SizedBy.Body), (4012, VfxPort.SizedBy.BodyEnds)]) && ParamDefaults.Int(sized, "midstSfxId") == 990_000_000 && ParamDefaults.Int(sized, "isUseOffsetEnchantSfxSize") == 1
+              && ParamDefaults.Int(single, "midstSfxId") == FxrPort.IdBase + 303011 && ParamDefaults.Int(single, "isUseOffsetEnchantSfxSize") == 0,
+            "visual rows: a grease burns in the weapon's size when all its sizes were converted, else in one");
+        converted.Effects[4010] = FxrPort.IdBase + 4010;
+        converted.Sizes[(4010, VfxPort.SizedBy.Body)] = 990_000_010;
+        converted.Sizes[(4012, VfxPort.SizedBy.BodyEnds)] = 990_000_020;
+        var poison = erVfx[vfx.Port(510)]!;
+        Check(ParamDefaults.Int(poison, "midstSfxId") == 990_000_010 && ParamDefaults.Int(poison, "initSfxId") == 990_000_020 && ParamDefaults.Int(poison, "existEffectForLarge") == 1
+              && ParamDefaults.Int(body, "existEffectForLarge") == 0, "visual rows: poison comes in the character's size, its first moment too");
+        var ds3Has = new HashSet<int> { 303001, 303002, 303004, 303006, 4010, 14010 };
+        var files = FxrPort.SizeFiles([(303001, VfxPort.SizedBy.Weapon), (303011, VfxPort.SizedBy.Weapon)], ds3Has.Contains);
+        Check(FxrPort.SizeFiles([(4010, VfxPort.SizedBy.Body)], ds3Has.Contains).Select(f => (f.Id, f.Source)).SequenceEqual([(990_000_000, 4010), (990_000_001, 14010), (990_000_002, 4010)]),
+            "sized effects: Elden Ring's +1 is DS3's +10,000 and +2 its +20,000, or the first size where DS3 has none");
+        Check(files.Select(f => f.Id - 990_000_000).SequenceEqual(Enumerable.Range(0, 9)) && files.Select(f => f.Source - 303001).SequenceEqual([0, 1, 1, 3, 3, 5, 0, 5, 3])
+              && files.All(f => f.Family.Fxr == 303001), $"weapon enchants: an effect for each of Elden Ring's nine weapon sizes, from the nearest DS3 has ({string.Join(" ", files.Select(f => f.Source))})");
+        Check(VfxPort.ErEnchantSize(0, 6) == 6 && VfxPort.ErEnchantSize(0, 7) == 0 && VfxPort.ErEnchantSize(4, 3) == 4 && VfxPort.ErEnchantSize(5, 0) == 7,
+            "weapon enchants: a ported weapon has DS3's size; a dagger keeps Elden Ring's small one, a fist its own");
+
+        // Blood and sparks: DS3's effects behind the material numbers both games share.
+        var ds3Npcs = Param(("materialSfx", S16), ("subMaterialSfx", S16), ("materialSfx_Weak", S16), ("subMaterialSfx_weak", S16));
+        Add(ds3Npcs, 1, ("materialSfx", 110), ("subMaterialSfx", 109), ("materialSfx_Weak", 139), ("subMaterialSfx_weak", 106));
+        Add(ds3Npcs, 2, ("materialSfx", 151), ("subMaterialSfx", 150), ("materialSfx_Weak", 139), ("subMaterialSfx_weak", 139));
+        var ds3Concepts = Param([.. Enumerable.Range(0, 30).Select(i => ($"SfxConceptId{i}", S16))]);
+        Add(ds3Concepts, 106, ("SfxConceptId0", 10), ("SfxConceptId4", 20), ("SfxConceptId6", 20));
+        Add(ds3Concepts, 109, ("SfxConceptId0", 210), ("SfxConceptId4", 210), ("SfxConceptId6", 210));
+        Add(ds3Concepts, 110, ("SfxConceptId0", 210), ("SfxConceptId1", 210), ("SfxConceptId4", 210), ("SfxConceptId5", 210), ("SfxConceptId6", 210), ("SfxConceptId7", 210));
+        Add(ds3Concepts, 139);
+        Add(ds3Concepts, 150, ("SfxConceptId0", 520));
+        var ds3Hits = Param([.. Enumerable.Range(0, 16).Select(i => ($"HitSfxId{i}", S32))]);
+        foreach (int id in new[] { 10, 20, 210, 211, 520 })
+            Add(ds3Hits, id, [.. Enumerable.Range(0, 15).Select(i => ($"HitSfxId{i}", (object)(200_000 + id * 100 + i % 5)))]);
+        string[] classes = ["atkIron", "atkLeather", "atkWood", "atkBody", "atkStone", "atkNone"], sizes = ["Normal", "S", "L", "Specific1", "Specific2"];
+        var erConcepts = Param([.. classes.SelectMany(c => new[] { ($"{c}_1", S16), ($"{c}_2", S16) })]);
+        foreach (int id in new[] { 106, 109, 110, 139, 145 })
+            Add(erConcepts, id, ("atkIron_2", 200));
+        var erHits = Param([.. new[] { "Slash", "Blow", "Thrust", "Neutral" }.SelectMany(b => sizes.Select(s => ($"{b}_{s}", S32)))]);
+        Add(erHits, 200, ("Slash_Normal", 220001));
+        var hitFxr = HitEffectPort.Wanted(ds3Npcs, ds3Concepts, ds3Hits).ToDictionary(id => id, id => FxrPort.IdBase + id);
+        string hitLine = HitEffectPort.AddRows(erConcepts, erHits, ds3Npcs, ds3Concepts, ds3Hits, hitFxr);
+        HitEffectPort.AddRows(erConcepts, erHits, ds3Npcs, ds3Concepts, ds3Hits, hitFxr); // a second build
+        Check(hitFxr.Count == 25 && erConcepts.Rows.Select(r => r.ID).SequenceEqual([106, 109, 110, 139, 145, 1106, 1109, 1110, 1150]) && erHits.Rows.Select(r => r.ID).SequenceEqual([200, 10010, 10020, 10210, 10211, 10520]),
+            $"hit effects: DS3's rows beside Elden Ring's, with the blood settings that follow a row ({hitLine})");
+        Check(ParamDefaults.Int(erConcepts[1106]!, "atkIron_1") == 10010 && ParamDefaults.Int(erConcepts[1106]!, "atkStone_1") == 10010 && ParamDefaults.Int(erConcepts[1106]!, "atkLeather_1") == 10020
+              && ParamDefaults.Int(erConcepts[1110]!, "atkBody_2") == 10210 && ParamDefaults.Int(erConcepts[1109]!, "atkBody_2") == 0 && ParamDefaults.Int(erConcepts[1109]!, "atkNone_1") == 0,
+            "hit effects: sparks off metal, blood off flesh, twice as much off a weak spot");
+        Check(ParamDefaults.Int(erHits[10210]!, "Slash_S") == 900_221_000 && ParamDefaults.Int(erHits[10210]!, "Slash_Normal") == 900_221_001 && ParamDefaults.Int(erHits[10210]!, "Thrust_L") == 900_221_002
+              && ParamDefaults.Int(erHits[10210]!, "Neutral_Normal") == 0, "hit effects: DS3 counts small, normal, large; Elden Ring normal, small, large");
+        var erNpcs = Param([.. new[] { "Se1", "Sfx1", "Se_Weak1", "Sfx_Weak1", "Se2", "Sfx2", "Se_Weak2", "Sfx_Weak2" }.Select(f => ("material" + f, PARAMDEF.DefType.u16))]);
+        string Made(int ds3)
+        {
+            var npc = Add(erNpcs, ds3);
+            Enemies.ChrPort.CopyDs3Fields(ds3Npcs[ds3]!, npc);
+            foreach (var kind in new[] { "1", "_Weak1", "2", "_Weak2" })
+                ParamDefaults.Set(npc, "materialSe" + kind, ParamDefaults.Int(npc, "materialSfx" + kind)); // alike on every DS3 row
+            HitEffectPort.Point(erConcepts, npc);
+            return string.Join(" ", npc.Cells.Select(c => c.Value));
+        }
+        Check(Made(1) == "109 1109 110 1110 106 1106 139 139", $"hit effects: a hollow soldier is flesh with a weak spot, and metal where its armour is ({Made(1)})");
+        Check(Made(2) == "145 1150 145 145 139 139 139 139", $"hit effects: a material Elden Ring doesn't have keeps DS3's look and gets the nearest sound ({Made(2)})");
 
         // Bullets.
         var ds3Bullets = Param(("atkBullet_Id", S32), ("sfxIdBullet", S32), ("sfxIdHit", S32), ("sfxIdFlick", S32), ("life", F32), ("hitBulletId", S32),

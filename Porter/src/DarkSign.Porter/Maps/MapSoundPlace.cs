@@ -86,7 +86,7 @@ public static class MapSoundPlace
 
     private static string Describe(PARAM.Row row) => string.Join(", ", Fields.Select(f => $"{f} {row[f].Value}"));
 
-    private static PARAM.Row Copy(PARAM param, PARAM.Row source, int id, string name)
+    internal static PARAM.Row Copy(PARAM param, PARAM.Row source, int id, string name)
     {
         var row = new PARAM.Row(id, name, param.AppliedParamdef);
         for (int i = 0; i < row.Cells.Count; i++)
