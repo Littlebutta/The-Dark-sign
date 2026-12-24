@@ -142,7 +142,7 @@ public sealed class MapTextures
             key.Add(_normals.TryGetValue(name, out var over) ? "normal over " + over : "");
             if (MapSkyFades.Recipes.TryGetValue(name, out var r))
             {
-                key.Add($"{r.Kind}|{r.Albedo}|{V(r.AlbedoScale)}|{r.Mask1}|{V(r.Mask1Scale)}|{r.Mask2}|{V(r.Mask2Scale)}|{V(r.UvMin)}|{V(r.UvSpan)}");
+                key.Add($"{r.Kind}|{r.Albedo}|{V(r.AlbedoScale)}|{r.Mask1}|{V(r.Mask1Scale)}|{r.Mask2}|{V(r.Mask2Scale)}|{V(r.UvMin)}|{V(r.UvSpan)}" + (r.Repeats ? $"|repeats {V(r.AlbedoOffset)} {V(r.Mask2Uv.Same)}" : ""));
                 key.Add(r.Fade);
             }
             if (MapBlendEdges.Recipes.TryGetValue(name, out var edge))
