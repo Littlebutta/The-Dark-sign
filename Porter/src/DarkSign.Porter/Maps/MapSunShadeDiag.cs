@@ -168,7 +168,7 @@ public static class MapSunShadeDiag
                 continue;
             float Close(Vector3 p) => MathF.Max(0.02f, 0.02f * Vector3.DistanceSquared(p, part.Position) / 900);
             View(MapSurfaceLight.Read(ds3, map, pieces, p => MathF.Min(1, Close(p)), new MapSurfaceLight.Tally()), fine, part.Position, i => pieces[i].Name,
-                Path.Combine(dir, $"sun-shade-{part.EntityID}.png"), line);
+                Path.Combine(dir, $"sun-shade-{part.EntityID}.png"), line, rays => Each(ds3, map, msb, rays.Take));
         }
     }
 
@@ -191,9 +191,11 @@ public static class MapSunShadeDiag
     /// The sun on what stands around a spot, as a picture: points as dots, near ones over far ones. The camera stands
     /// where the test shots' does, 4 m behind and 2 m over the spot; heading 0 looks along -z, 90 along -x.
     /// </summary>
-    private static void View(IReadOnlyList<MapSurfaceLight.Point> points, MapSunShade fine, Vector3 spot, Func<int, string> name, string file, Action<string> line)
+    private static void View(IReadOnlyList<MapSurfaceLight.Point> points, MapSunShade fine, Vector3 spot, Func<int, string> name, string file, Action<string> line, Action<Rays> cast)
     {
         var seen = Look(fine, points);
+        var rays = new Rays(fine.Sun);
+        var asked = new List<(int Heading, int Part, int First, int Count, double Share)>();
         int columns = Rules.Length + 1, wide = ViewWidth * columns, high = ViewHeight * 4;
         var picture = new byte[(wide * 3 + 1) * high];
         for (int row = 0; row < 4; row++)
@@ -214,12 +216,87 @@ public static class MapSunShadeDiag
                 }
             }
             var held = owner.Where(o => o >= 0).ToList();
+            foreach (var g in held.Where(o => seen[o].Weight > 0 && seen[o].Mask < 0.25f).GroupBy(o => points[o].Part).OrderByDescending(g => g.Count()).Take(5))
+            {
+                var of = g.ToList();
+                int step = Math.Max(1, of.Count / 300), first = rays.Count;
+                for (int i = 0; i < of.Count; i += step)
+                    rays.Add(points[of[i]].Position, points[of[i]].Normal);
+                asked.Add((row * 90, g.Key, first, rays.Count - first, of.Count / (double)held.Count));
+            }
             line($"    heading {row * 90}: " + string.Join("; ", held.GroupBy(o => points[o].Part).OrderByDescending(g => g.Count()).Take(8).Select(g =>
                 $"{name(g.Key)} {P(g.Count() / (double)held.Count)} of the view, DS3's sun {P(g.Average(o => seen[o].Weight > 0 ? seen[o].Mask : 0))}, by rule "
                 + string.Join("/", Rules.Select(r => r.Casts.Aggregate(0, (b, k) => b | 1 << (int)k)).Select(bits => (g.Count(o => seen[o].Weight > 0 && (seen[o].By & bits) == 0) * 100.0 / g.Count()).ToString("0", CultureInfo.InvariantCulture))))));
         }
+        cast(rays);
+        line("    what stands between these pieces and the sun, where DS3 has shade (share of the spots, metres from surface to caster, the caster's radius; back = only its back faces the sun):");
+        foreach (var (heading, part, first, count, share) in asked)
+            line($"      heading {heading}, {name(part)} ({P(share)} of the view in DS3's shade): {rays.Text(first, count)}");
         File.WriteAllBytes(file, MapLightDiag.Png(picture, wide, high));
         line($"    picture {Path.GetFileName(file)}: rows heading 0, 90, 180, 270; columns DS3's mask, then shade cast by {string.Join(", ", Rules.Select(r => r.Name))}");
+    }
+
+    /// <summary>Lines from surface points to the sun, and every face they pass through.</summary>
+    public sealed class Rays(Vector3 sun)
+    {
+        private readonly Vector3 _right = Vector3.Normalize(Vector3.Cross(MathF.Abs(sun.Y) > 0.99f ? Vector3.UnitX : Vector3.UnitY, sun));
+        private readonly List<(Vector3 From, float X, float Y)> _rays = [];
+        private readonly Dictionary<(int, int), List<int>> _cells = [];
+        private readonly System.Collections.Concurrent.ConcurrentBag<(int Ray, string Piece, float Radius, MapSunShade.Caster Kind, bool Back, float Distance)> _hits = [];
+        private Vector3 Up => Vector3.Cross(sun, _right);
+        private const float Side = 2;
+
+        public int Count => _rays.Count;
+
+        /// <summary>A line from 5 cm off a surface.</summary>
+        public void Add(Vector3 point, Vector3 normal)
+        {
+            var from = point + normal * 0.05f;
+            float x = Vector3.Dot(from, _right), y = Vector3.Dot(from, Up);
+            var cell = ((int)MathF.Floor(x / Side), (int)MathF.Floor(y / Side));
+            if (!_cells.TryGetValue(cell, out var list))
+                _cells[cell] = list = [];
+            list.Add(_rays.Count);
+            _rays.Add((from, x, y));
+        }
+
+        public void Take(string piece, float radius, MapSunShade.Face f)
+        {
+            Vector3 View(Vector3 p) => new(Vector3.Dot(p, _right), Vector3.Dot(p, Up), Vector3.Dot(p, sun));
+            var (a, b, c) = (View(f.A), View(f.B), View(f.C));
+            float area = (b.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (b.Y - a.Y);
+            if (!(MathF.Abs(area) > 1e-9f))
+                return;
+            int x0 = (int)MathF.Floor(MathF.Min(a.X, MathF.Min(b.X, c.X)) / Side), x1 = (int)MathF.Floor(MathF.Max(a.X, MathF.Max(b.X, c.X)) / Side);
+            int y0 = (int)MathF.Floor(MathF.Min(a.Y, MathF.Min(b.Y, c.Y)) / Side), y1 = (int)MathF.Floor(MathF.Max(a.Y, MathF.Max(b.Y, c.Y)) / Side);
+            // A face over more cells than there are lines' cells: those are looked through instead.
+            var cells = (long)(x1 - x0 + 1) * (y1 - y0 + 1) > _cells.Count
+                ? _cells.Where(k => k.Key.Item1 >= x0 && k.Key.Item1 <= x1 && k.Key.Item2 >= y0 && k.Key.Item2 <= y1).Select(k => k.Value)
+                : Enumerable.Range(x0, x1 - x0 + 1).SelectMany(x => Enumerable.Range(y0, y1 - y0 + 1).Select(y => _cells.GetValueOrDefault((x, y)))).Where(l => l is not null).Select(l => l!);
+            foreach (var list in cells)
+                foreach (var i in list)
+                {
+                    var (from, x, y) = _rays[i];
+                    float u = ((x - a.X) * (c.Y - a.Y) - (c.X - a.X) * (y - a.Y)) / area, v = ((b.X - a.X) * (y - a.Y) - (x - a.X) * (b.Y - a.Y)) / area;
+                    float distance = a.Z + u * (b.Z - a.Z) + v * (c.Z - a.Z) - Vector3.Dot(from, sun);
+                    if (u >= 0 && v >= 0 && u + v <= 1 && distance > 0.1f)
+                        _hits.Add((i, piece, radius, f.Kind, !f.TwoSided && Vector3.Dot(f.Normal, sun) < 0, distance));
+                }
+        }
+
+        /// <summary>What shades the lines from <paramref name="first"/> on: how near the nearest caster is that Elden Ring draws (opaque or
+        /// alpha-tested, its drawn side to the sun, not too large), and the pieces that shade most of them.</summary>
+        public string Text(int first, int count)
+        {
+            var hits = _hits.Where(h => h.Ray >= first && h.Ray < first + count).ToList();
+            var nearest = hits.Where(h => h.Kind is MapSunShade.Caster.Front or MapSunShade.Caster.Cut && !h.Back).GroupBy(h => h.Ray).Select(g => g.Min(h => h.Distance)).ToList();
+            string Share(int n) => P(n / (double)Math.Max(1, count));
+            var bounds = new[] { 0f, 10, 32, 100, 300, float.MaxValue };
+            var spread = Enumerable.Range(0, 5).Select(i => $"{(i == 4 ? "over 300" : $"up to {bounds[i + 1]:0}")} m {Share(nearest.Count(d => d >= bounds[i] && d < bounds[i + 1]))}");
+            var top = hits.GroupBy(h => (h.Piece, h.Kind, h.Back)).Select(g => (g.Key, Rays: g.Select(h => h.Ray).Distinct().Count(), Median: g.Select(h => h.Distance).Order().ElementAt(g.Count() / 2), g.First().Radius))
+                .OrderByDescending(g => g.Rays).Take(6).Select(g => $"{g.Key.Piece}{(g.Key.Kind == MapSunShade.Caster.Front ? "" : $" {g.Key.Kind}")}{(g.Key.Back ? " back" : "")} {Share(g.Rays)} at {g.Median:0} m r {g.Radius:0}");
+            return $"nearest caster {string.Join(", ", spread)}, none {Share(count - nearest.Count)}; {string.Join(", ", top)}";
+        }
     }
 
     /// <summary>The point seen in each pixel, or -1: surfaces show only the side they are drawn on.</summary>
@@ -251,7 +328,15 @@ public static class MapSunShadeDiag
     }
 
     /// <summary>Draws every casting piece of the map's base state into the views. Returns how many cast.</summary>
-    private static int Draw(GameArchives ds3, MapId map, MSB3 msb, MapSunShade fine, IReadOnlyList<MapSunShade> round)
+    private static int Draw(GameArchives ds3, MapId map, MSB3 msb, MapSunShade fine, IReadOnlyList<MapSunShade> round) => Each(ds3, map, msb, (_, _, face) =>
+    {
+        fine.Draw(face);
+        foreach (var view in round)
+            view.Draw(face.A, face.B, face.C, MapSunShade.Caster.Front);
+    });
+
+    /// <summary>Hands every casting face of the map's base state over, with its piece and that piece's radius, from many threads. Returns how many pieces cast.</summary>
+    private static int Each(GameArchives ds3, MapId map, MSB3 msb, Action<string, float, MapSunShade.Face> take)
     {
         bool layerOk = MsbPort.BaseLayerMeans(msb);
         var casting = msb.Parts.MapPieces.Where(p => MsbPort.HelperKind(p, layerOk) is null or MsbPort.ShadowOnly).ToList();
@@ -267,13 +352,9 @@ public static class MapSunShadeDiag
                 foreach (var flver in models)
                 {
                     var scale = piece.Scale == Vector3.Zero ? 1f : MathF.Max(MathF.Abs(piece.Scale.X), MathF.Max(MathF.Abs(piece.Scale.Y), MathF.Abs(piece.Scale.Z)));
-                    bool big = Vector3.Distance(flver.Header.BoundingBoxMin, flver.Header.BoundingBoxMax) / 2 * scale > MapDrawParams.NoSunShadowRadius;
-                    foreach (var face in MapSunShade.Faces(flver, MapStandInTrim.World(piece), piece.IsShadowOnly, big))
-                    {
-                        fine.Draw(face);
-                        foreach (var view in round)
-                            view.Draw(face.A, face.B, face.C, MapSunShade.Caster.Front);
-                    }
+                    float radius = Vector3.Distance(flver.Header.BoundingBoxMin, flver.Header.BoundingBoxMax) / 2 * scale;
+                    foreach (var face in MapSunShade.Faces(flver, MapStandInTrim.World(piece), piece.IsShadowOnly, radius > MapDrawParams.NoSunShadowRadius))
+                        take(piece.Name, radius, face);
                 }
         });
         return casting.Count;

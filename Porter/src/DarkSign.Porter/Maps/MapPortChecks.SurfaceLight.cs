@@ -123,6 +123,14 @@ public static partial class MapPortChecks
         var seen = new[] { new MapSunShadeDiag.Seen(2, 0, 0, 0, default), new MapSunShadeDiag.Seen(1, 1, Bit(MapSunShade.Caster.Front), 0, default), new MapSunShadeDiag.Seen(1, 0.5f, Bit(MapSunShade.Caster.Back), 0, default) };
         Expect(MapSunShadeDiag.Sum(seen, [MapSunShade.Caster.Front]) == (4, 1.5, 2.5, 1) && MapSunShadeDiag.Sum(seen, [MapSunShade.Caster.Front, MapSunShade.Caster.Back]) == (4, 1.5, 2, 1.5), "sun too much and too little");
 
+        // The wall as the ground's spots see it: 2 m behind it the line to the sun meets it 2.83 m on; past its shade nothing.
+        var rays = new MapSunShadeDiag.Rays(sun);
+        rays.Add(new(-2, 0, 10), Vector3.UnitY);
+        rays.Add(new(-9, 0, 10), Vector3.UnitY);
+        foreach (var face in MapSunShade.Faces(Wall(Vector3.UnitX, "M[ARSN]_l.mtd", true), Matrix4x4.Identity, false, false))
+            rays.Take("wall", 10, face);
+        Expect(rays.Text(0, 1).Contains("up to 10 m 100.0%") && rays.Text(0, 1).Contains("wall 100.0% at 3 m") && rays.Text(1, 1).Contains("none 100.0%"), rays.Text(0, 2));
+
         // Two walls ahead at heading 90 (along -x): the nearer covers the farther's middle; one turned away isn't seen.
         List<MapSurfaceLight.Point> Card(float x, float half, Vector3 normal, int part) => [.. Enumerable.Range(0, 1600).Select(i =>
             new MapSurfaceLight.Point(new Vector3(x, 2 + (i / 40 / 39f * 2 - 1) * half, (i % 40 / 39f * 2 - 1) * half + (part == 1 ? 1 : 0)), normal, Vector3.Zero, Vector3.UnitY, 0, 1, half * half / 400, part))];
