@@ -326,6 +326,13 @@ public sealed class PeopleArmour
         // ("BD_M_5000_L_..."), so no two files the game may hold at once share a texture name.
         var shipped = held.Keys.Concat(added.Select(t => t.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var textureName = Enemies.ChrModel.OwnedNames(Rename, newTag + (lod ? "_L" : ""), shipped);
+        // The pixels of each by that name: a layer DS3 adds from a map of its own (a glow, a veil, crawling embers) is only
+        // made when the binder has the map. Up to 1.0.13xx nothing asked, and every piece got a second copy of its meshes for
+        // the embers of DS3's Lords of Cinder (all of DS3's armour names their maps, at strength 0), without a texture.
+        var areas = held.Values.DistinctBy(t => textureName(t.Name), StringComparer.OrdinalIgnoreCase).Where(t => t.Bytes.Length >= 20)
+            .ToDictionary(t => textureName(t.Name), t => (long)BitConverter.ToInt32(t.Bytes, 16) * BitConverter.ToInt32(t.Bytes, 12), StringComparer.OrdinalIgnoreCase);
+        foreach (var t in added.Where(t => t.Bytes.Length >= 20))
+            areas.TryAdd(textureName(t.Name), (long)BitConverter.ToInt32(t.Bytes, 16) * BitConverter.ToInt32(t.Bytes, 12));
         var own = new List<Enemies.ChrMaterial>();
         TPF? textures = null;
         string textureLeaf = $"{newTag}{(lod ? "_L" : "")}.tpf";
@@ -353,7 +360,7 @@ public sealed class PeopleArmour
                     && flver.Materials.Any(m => mtds.TryGetValue(Enemies.ChrBlend.Key(m.MTD), out var draw) && draw.Blended)
                     ? Enemies.ChrBlend.Find(_er) : null;
                 own.AddRange(Enemies.ChrModel.Convert(flver, templateFlver, newTag + (lod ? "_L" : ""), textureName,
-                    $@"N:\GR\data\Model\parts\FullBody\{newTag}\tex\", plainMaterials: true, erNodes: true, ds3Mtds: mtds, seeThrough: seeThrough,
+                    $@"N:\GR\data\Model\parts\FullBody\{newTag}\tex\", plainMaterials: true, erNodes: true, textureArea: name => areas.GetValueOrDefault(name), ds3Mtds: mtds, seeThrough: seeThrough,
                     glow: _er is not null && flver.Materials.Any(m => Ds3Glow.Slot(m) is not null) ? Enemies.ChrGlow.Find(_er) : null, cloth: moving));
                 Interlocked.Add(ref _glowing, Enemies.ChrModel.Glowing);
                 Interlocked.Add(ref _hairCut, Enemies.ChrModel.HairCutOut);

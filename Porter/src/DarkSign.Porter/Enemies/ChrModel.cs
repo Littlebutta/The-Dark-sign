@@ -133,8 +133,9 @@ public static class ChrModel
             // How DS3 draws it, from its own MTD (ChrBlend): see-through, cut out, or solid.
             ChrBlend.Ds3Draw? draw = ds3Mtds is not null && ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var d) ? d : null;
             // DS3's crawling embers, drawn by a copy of the mesh once this one is done (ChrEmber). Not on cloth: nothing
-            // moves the copy with it, so its embers would hang in the air where the cape rests.
-            if (plainMaterials && !clothMaterials.Contains(i) && ChrEmber.Of(m, ds3GxLists, rename, name => textureArea is null || textureArea(name) > 0) is { } ember)
+            // moves the copy with it, so its embers would hang in the air where the cape rests. Only with the maps the port
+            // draws for them (ChrEmber.Bake): all of DS3's armour names embers too, at strength 0, and no effect of DS3's lights them.
+            if (plainMaterials && !clothMaterials.Contains(i) && ChrEmber.Of(m, ds3GxLists, rename, name => textureArea is not null && textureArea(name) > 0) is { } ember)
                 embers.Add(i, ember);
             // DS3's ghosts, on Elden Ring's ghost material (ChrGhost): neither their glow map nor their colour matters.
             var ghost = !plainMaterials ? null : ChrGhost.Of(m, ds3GxLists, draw, DrawsSecondLayer(flver, i), rename, name => textureArea is null || textureArea(name) > 0);
