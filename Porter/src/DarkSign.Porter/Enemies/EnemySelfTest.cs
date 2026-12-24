@@ -1215,6 +1215,28 @@ public static class EnemySelfTest
                 && cap.m_flags == HKLib.hk2018.hknpShape.FlagsEnum.IS_CONVEX_SHAPE && cap.m_a.Y == 0.066488f);
         }
 
+        {
+            // A body of several hulls (the crabs' shells, Father Ariandel's chair), on DS3's own three-hull mesh.
+            var pieces = ChrPieceShapes.Composite(Maps.MapPortChecks.Ds3HullMesh());
+            var tree = ((HKLib.hk2018.hknpCompressedMeshShapeData)pieces.m_data!).m_meshTree;
+            var post = pieces.m_externShapes[0].m_shape as HKLib.hk2018.hknpConvexPolytopeShape;
+            Check("hit shapes: a DS3 body of three hulls becomes three shapes of one Elden Ring body, as c3060's weapons are written",
+                pieces.m_externShapes.Count == 3 && tree.m_primitives.Select((p, i) => p.m_indices.SequenceEqual(new[] { (byte)(4 * i), (byte)(4 * i), (byte)4, (byte)(4 * i) })).All(ok => ok)
+                && tree.m_sharedVerticesIndex.SequenceEqual(new ushort[] { 146, 0, 0, 0, 146, 0, 1, 0, 146, 0, 2, 0 }) && tree.m_sharedVertices.Count == 0
+                && tree.m_sections[0].m_nodes.Count == 5 && pieces.m_numShapeKeyBits == 3 && pieces.m_triangleIsInterior.m_storage.m_numBits == 5
+                && pieces.m_type == HKLib.hk2018.hknpShapeType.Enum.COMPRESSED_MESH && pieces.m_shapeTagCodecInfo == 0xFFFFFFFF
+                && pieces.m_externShapes.All(e => (BitConverter.SingleToInt32Bits(e.m_transform.M14) & 0xE) == 2));
+            Check("hit shapes: each piece is a whole hull: 8 corners, 6 four-sided faces, every corner behind every plane",
+                post is { m_vertices.Count: 8, m_faces.Count: 6, m_planes.Count: 6, m_indices.Count: 24, m_convexRadius: > 0.01f and < 0.06f }
+                && post.m_faces.All(f => f.m_numIndices == 4)
+                && post.m_planes.All(p => post.m_vertices.All(v => p.X * v.X + p.Y * v.Y + p.Z * v.Z + p.W < 1e-3f)));
+
+            var ball = ChrPieceShapes.Sphere(new HKX2.hknpSphereShape { m_vertices = [new System.Numerics.Vector4(12, 1, -3, 0)], m_convexRadius = 0.4f });
+            Check($"hit shapes: a DS3 sphere is a capsule of its radius ({ball.m_a.W:F4}) whose ends all but meet",
+                MathF.Abs(ball.m_a.W - 0.4f) < 1e-4f && ball.m_faces.Count == 6 && ball.m_vertices.Count == 8 && (ball.m_a - ball.m_b with { W = ball.m_a.W }).Length() < 0.01f
+                && ball.m_planes.All(p => MathF.Abs(p.X * 12 + p.Y - 3 * p.Z + p.W + 0.004f) < 1e-4f) && (int)ball.m_flags == 0x1C3);
+        }
+
         // Limb IK (ChrIk): Placidusax pins four limbs to target bones; Ariandel has the foot targets, not the hand ones.
         {
             HKLib.hk2018.hkbVariableBindingSet Bind(params (string Path, int Variable)[] to) => new()
