@@ -131,8 +131,13 @@ public static class EffectSelfTest
         vfx.Bind(converted);
         Check(ParamDefaults.Int(rowA, "midstSfxId") == FxrPort.IdBase + 440151 && ParamDefaults.Int(rowA, "initSfxId") == -1,
             "visual rows: a converted effect gets its new ID, an unconverted one stays empty");
-        Check(ParamDefaults.Int(rowA, "midstSeId") == -1 && ParamDefaults.Int(rowA, "soulParamIdForWepEnchant") == 0 && ParamDefaults.Int(rowA, "isUseOffsetEnchantSfxSize") == 0
-              && ParamDefaults.Int(rowA, "midstDmyId") == 220, "visual rows: DS3 sound and tint references cleared, dummy poly kept, no size offset");
+        Check(ParamDefaults.Int(rowA, "midstSeId") == SoundPort.Number(777) && ParamDefaults.Int(erVfx[b]!, "midstSeId") == -1 && vfx.SoundIds.Order().SequenceEqual([5, 777]),
+            "visual rows: the sound a DS3 row plays while its effect lasts, under its number in the ported bank");
+        List<(int, int)> bankList = [(1, 777), (5, 999_999_994)];
+        Check(SoundPort.More(bankList, [(5, 777), (5, 777), (5, 99_999_994), (5, 5)]) == 2 && bankList.Count == 4,
+            "visual rows: their sounds join the bank's list once each, never two under one number");
+        Check(ParamDefaults.Int(rowA, "soulParamIdForWepEnchant") == 0 && ParamDefaults.Int(rowA, "isUseOffsetEnchantSfxSize") == 0
+              && ParamDefaults.Int(rowA, "midstDmyId") == 220, "visual rows: DS3 tint reference cleared, dummy poly kept, no size offset");
         Check(ParamDefaults.Int(rowA, "enchantStartDmyId_0") == 10300 && ParamDefaults.Int(rowA, "enchantStartDmyId_1") == 11300,
             "visual rows: an enchant without a span of its own takes Elden Ring's usual blade span");
         var rowB = erVfx[b];
