@@ -76,12 +76,18 @@ public static class MapDrawParams
     /// at the same 128 m, so on a large floor or building whose middle is 128 m away the textures under the
     /// player's feet were the low detail ones (Devin, 2026-11-12: floor and building textures not always at full
     /// detail). Which point of a piece the game measures from is unconfirmed; with the radius added, the near edge of
-    /// a large piece is never further than the small pieces' distance. Rows FirstRow + 1 to + 5 sit below the
+    /// a large piece is never further than the small pieces' distance. Rows FirstRow + 1 to + 8 sit below the
     /// objects' rows (<see cref="ObjectPort.FirstDrawRow"/> = FirstRow + 10).
+    /// <para>
+    /// Behind: how much further away than its middle a piece counts when see-through surfaces are sorted (metres), for
+    /// pieces wide enough to stand around the player. It is never less than the radius, so a cloud sea, a mountain ring
+    /// or a lake is drawn before the effects in front of it, wherever its middle lies (<see cref="MapSkyDraw"/>).
+    /// </para>
     /// </summary>
-    public static readonly (float Radius, float Extra)[] TextureBySize =
+    public static readonly (float Radius, float Extra, float Behind)[] TextureBySize =
     [
-        (16f, 0f), (32f, 32f), (64f, 64f), (128f, 128f), (256f, 256f), (float.MaxValue, 512f),
+        (16f, 0f, 0f), (32f, 32f, 0f), (64f, 64f, 0f), (128f, 128f, 128f), (256f, 256f, 256f),
+        (1024f, 512f, 1024f), (4096f, 512f, 4096f), (16384f, 512f, 16384f), (float.MaxValue, 512f, 32768f),
     ];
 
     /// <summary>
@@ -100,7 +106,7 @@ public static class MapDrawParams
     /// </summary>
     public const float NoSunShadowRadius = 256f;
 
-    /// <summary>The row for a map piece of this radius (metres).</summary>
+    /// <summary>The row for a map piece of this radius (metres), a sky apart (<see cref="MapSkyDraw.RowFor"/>).</summary>
     public static short RowFor(float radius)
     {
         for (int i = 0; i < TextureBySize.Length; i++)
@@ -112,23 +118,33 @@ public static class MapDrawParams
     /// <summary>
     /// Points each map piece of a layout that names <see cref="FirstRow"/> at the row for its size: the radius of its
     /// model's box (<paramref name="radiusOf"/>, null when unknown, which keeps the row) times the piece's largest scale.
-    /// Returns a line for the log.
+    /// A sky (<paramref name="isDome"/>, asked with the model and that radius) takes its row of the sky phase
+    /// (<see cref="MapSkyDraw"/>). Returns a line for the log.
     /// </summary>
-    public static string PointBySize(MSBE msb, Func<string, float?> radiusOf)
+    public static string PointBySize(MSBE msb, Func<string, float?> radiusOf, Func<string, float, bool>? isDome = null)
     {
         var counts = new int[TextureBySize.Length];
+        var domes = new List<string>();
         foreach (var piece in msb.Parts.MapPieces)
         {
             if (piece.PartsDrawParamID != FirstRow || radiusOf(piece.ModelName) is not { } radius)
                 continue;
             var scale = piece.Scale == Vector3.Zero ? 1f : MathF.Max(MathF.Abs(piece.Scale.X), MathF.Max(MathF.Abs(piece.Scale.Y), MathF.Abs(piece.Scale.Z)));
+            if (isDome?.Invoke(piece.ModelName, radius * scale) == true)
+            {
+                piece.PartsDrawParamID = MapSkyDraw.RowFor(radius * scale);
+                domes.Add($"{piece.Name} ({radius * scale / 1000:0.0} km, row {piece.PartsDrawParamID})");
+                continue;
+            }
             var row = RowFor(radius * scale);
             piece.PartsDrawParamID = row;
             counts[row - FirstRow]++;
         }
         var parts = Enumerable.Range(0, counts.Length).Where(i => counts[i] > 0)
             .Select(i => $"{counts[i]} {(i == 0 ? $"up to {TextureBySize[0].Radius:0} m" : i == counts.Length - 1 ? $"over {TextureBySize[i - 1].Radius:0} m" : $"up to {TextureBySize[i].Radius:0} m")} (+{TextureBySize[i].Extra:0} m)");
-        return $"texture distance by size: pieces by radius, and how much further out they load full textures: {string.Join(", ", parts)}";
+        return $"texture distance by size: pieces by radius, and how much further out they load full textures: {string.Join(", ", parts)}"
+               + (counts.Where((_, i) => TextureBySize[i].Behind > 0).Sum() is > 0 and var wide ? $"; {wide} wide pieces sort by their far side, behind the effects before them" : "")
+               + (domes.Count > 0 ? $"; skies drawn first, in Elden Ring's sky phase: {string.Join(", ", domes)}" : "");
     }
 
     /// <summary>Adds (or replaces) the rows (one per size of <see cref="TextureBySize"/>) and returns the first one's ID. Each gets an LOD twin at <see cref="Lod.Vanilla"/>'s distances (<see cref="AddLodTwins"/>).</summary>
@@ -154,6 +170,7 @@ public static class MapDrawParams
             // Whatever the template says, the row must not turn a piece into a shadow or reflection proxy.
             Set(row, "isShadowOnly", (sbyte)0);
             Set(row, "drawOnlyReflectCam", (sbyte)0);
+            Set(row, "zSortOffsetForNoFarClipDraw", TextureBySize[i].Behind);
             if (TextureBySize[i].Radius > NoSunShadowRadius)
             {
                 row.Name += ": far scenery, casts no sun shadow";
@@ -163,6 +180,7 @@ public static class MapDrawParams
             param.Rows.Add(row);
         }
         AddLodTwins(param, Lod.Vanilla);
+        MapSkyDraw.AddRows(param, param[FirstRow + TextureBySize.Length - 1]!);
         param.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         return FirstRow;
     }
@@ -189,7 +207,7 @@ public static class MapDrawParams
         }
     }
 
-    private static void Set(PARAM.Row row, string field, object value)
+    internal static void Set(PARAM.Row row, string field, object value)
     {
         var cell = row.Cells.FirstOrDefault(c => c.Def.InternalName == field);
         if (cell is not null)
@@ -212,7 +230,8 @@ public static class MapDrawParams
             return (id, $"map piece draw settings: PartsDrawParam row {id} (a copy of row {template}, unlimited draw distance, no LOD switching, "
                         + $"full textures within {TextureDistance:F0} m, "
                         + $"further for larger pieces: rows {id + 1} to {id + TextureBySize.Length - 1})"
-                        + $"; LOD twins (row + {LodOffset}) the same with DS3's {Lod.Vanilla} for models that have them");
+                        + $"; LOD twins (row + {LodOffset}) the same with DS3's {Lod.Vanilla} for models that have them"
+                        + $"; skies: rows {MapSkyDraw.FirstRow} to {MapSkyDraw.FirstRow + MapSkyDraw.Rows - 1}, drawn first");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

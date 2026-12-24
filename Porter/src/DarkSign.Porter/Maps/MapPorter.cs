@@ -1271,7 +1271,8 @@ public static class MapPorter
                     models.ModelMeshes.TryGetValue(ModelNumber(model), out var meshes) && meshes.Any(m => m.Vertices > 0)
                         ? Vector3.Distance(meshes.Where(m => m.Vertices > 0).Select(m => m.Min).Aggregate(Vector3.Min),
                             meshes.Where(m => m.Vertices > 0).Select(m => m.Max).Aggregate(Vector3.Max)) / 2
-                        : null));
+                        : null,
+                    (model, radius) => models.ModelMeshes.TryGetValue(ModelNumber(model), out var meshes) && MapSkyDraw.IsDome(meshes, radius)));
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
