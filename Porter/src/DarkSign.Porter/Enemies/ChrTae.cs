@@ -26,12 +26,13 @@ public static class ChrTae
 {
     /// <summary>
     /// Types the template's own events are looked at for: the engine flags of <see cref="TemplateJumpTables"/> (0), and
-    /// ID-based SpEffects, sounds and effects, which stay when nothing converts DS3's. DS3's events of these types come
+    /// ID-based SpEffects, sounds and effects, which stay when nothing converts DS3's (a move DS3 has none of also keeps
+    /// Elden Ring's own marks, <see cref="ScriptMarks.KeptOnStandIn"/>). DS3's events of these types come
     /// along by their own rules (<see cref="JumpTable"/>, <see cref="TurnSpeedType"/>, <see cref="ChrEffects.Session"/>).
     /// 608 AnimSpeedGradient was in this list up to PR #521: it speeds the template's own clip up and down, and
     /// stretched onto DS3's clip it changed the pace of DS3's move.
     /// </summary>
-    public static readonly HashSet<int> TemplateTypes = [0, 67, 800, 96, 112, 128, 129, 133, 139, 224, 792, 907];
+    public static readonly HashSet<int> TemplateTypes = [0, 66, 67, 302, 331, 401, 800, 96, 112, 128, 129, 133, 139, 224, 792, 907];
 
     /// <summary>
     /// JumpTable (type 0) flags kept from the template's entry on DS3's clip: what Elden Ring's engine wants of the slot
@@ -198,7 +199,8 @@ public static class ChrTae
         // Elden Ring's extra SetTurnSpeed byte, as the template's own events set it (0xFF in every Elden Ring TAE read).
         byte turnArg = anim.Events.Where(e => e.Type == TurnSpeedType && e.GetParameterBytes(false).Length >= 6)
             .GroupBy(e => e.GetParameterBytes(false)[5]).OrderByDescending(g => g.Count()).Select(g => (byte?)g.Key).FirstOrDefault() ?? 0xFF;
-        foreach (var e in anim.Events.Where(e => TemplateTypes.Contains(e.Type) && fx?.DropsTemplate(e) != true))
+        bool window = ds3Events.Any(e => e.Type is 66 or 67 && e.GetParameterBytes(false) is { Length: >= 4 } p && BitConverter.ToInt32(p, 0) == ScriptMarks.CriticalWindow);
+        foreach (var e in anim.Events.Where(e => TemplateTypes.Contains(e.Type) && fx?.DropsTemplate(e, standIn, window) != true))
         {
             if (e.Type == TurnSpeedType || (e.Type == 0 && !TemplateJumpTables.Contains(JumpTableId(e))))
                 continue;
@@ -230,7 +232,7 @@ public static class ChrTae
                 continue;
             }
             // DS3's effects, SpEffects, projectiles and own sounds, converted (ChrEffects); one that can't be is dropped.
-            if (fx is not null && fx.Convert(e) is var (fate, type, converted) && fate != ChrEffects.Session.Fate.Other)
+            if (fx is not null && fx.Convert(e, anim.ID) is var (fate, type, converted) && fate != ChrEffects.Session.Fate.Other)
             {
                 if (fate == ChrEffects.Session.Fate.Add && Group(type) is { } own)
                     merged.Add(new TAE.Event(e.StartTime, e.EndTime, type, e.Unk04, converted!, false) { Group = own });

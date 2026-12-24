@@ -140,9 +140,7 @@ public sealed class BulletPort
         var row = new PARAM.Row(_next++, source.Name ?? "", _er.AppliedParamdef);
         // Registered before its references are followed, so bullets that name each other (or themselves) end.
         _ported[ds3Id] = row.ID;
-        for (int i = 0; i < row.Cells.Count; i++)
-            if (_defaults[i] is { } value)
-                row.Cells[i].Value = value;
+        ParamDefaults.Fill(row, _defaults);
         foreach (var field in Shared)
             ParamDefaults.Copy(source, Ds3Name(source, field), row, field);
         foreach (var (ds3Field, erField) in Renamed)

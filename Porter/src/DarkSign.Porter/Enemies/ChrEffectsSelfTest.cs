@@ -123,7 +123,7 @@ public static class ChrEffectsSelfTest
         static PARAMDEF.DefType TypeOf(string f) => f.EndsWith("Rate", StringComparison.Ordinal) || f == "effectEndurance" ? F32 : S32;
         var (ds3Fields, erFields) = SpEffectPort.TestFields;
         var ds3Sp = Param([.. ds3Fields.Distinct().Select(f => (f, TypeOf(f)))]);
-        var erSp = Param([.. erFields.Distinct().Select(f => (f, TypeOf(f))), ("iconId", S32), ("erOnly", U8)]);
+        var erSp = Param([.. erFields.Distinct().Select(f => (f, TypeOf(f))), ("iconId", S32), ("erOnly", U8), ("invocationConditionsStateChange1", S32)]);
         for (int i = 0; i < 3; i++)
             Add(erSp, 10 + i, "", ("iconId", -1), ("erOnly", 4), ("maxHpRate", 1f), ("physicsDiffenceRate", 1f), ("replaceSpEffectId", -1));
         Add(ds3Sp, 11880, "Jailer - HP Reduction", ("maxHpRate", 0.9f), ("physDefRate", 0.5f), ("lifeReductionRate", 0.25f), ("effectEndurance", 10f), ("replaceSpEffectId", 11890),
@@ -166,6 +166,35 @@ public static class ChrEffectsSelfTest
         Check("enemy SpEffects: a revival (state 143) is ported with its state even when it has nothing else; other DS3 states stay out",
             revive == 700_013_132 && ParamDefaults.Int(erSp[revive]!, "stateInfo") == 143
             && other == 700_013_133 && ParamDefaults.Int(erSp[other]!, "stateInfo") == 0);
+        // Marks the game's shared behaviour script reads: DS3 5830 (a skeleton that rises again, with glowing eyes).
+        Add(ds3Sp, 5830, "Skeleton revival", ("stateInfo", 143), ("spCategory", 110), ("categoryPriority", 2), ("EffectVfx0", 4000), ("maxHpRate", 1f), ("physDefRate", 1f));
+        Add(ds3Sp, 5832, "Skeleton revival, no glow", ("stateInfo", 143), ("spCategory", 110), ("categoryPriority", 2), ("maxHpRate", 1f), ("physDefRate", 1f));
+        Add(erSp, 5830, "Elden Ring's own", ("stateInfo", 143), ("spCategory", 110), ("categoryPriority", 2), ("maxHpRate", 1f), ("erOnly", 4));
+        int skeleton = sp.Port(5830), swordsman = sp.Port(5832), glow = sp.ShownBeside(5830);
+        Check("script marks: a mark becomes Elden Ring's own row, untouched; what DS3's shows is a row beside it that waits for the mark's state and has no category",
+            skeleton == 5830 && swordsman == 5830 && erSp.Rows.Count(r => r.ID == 5830) == 1 && erSp[5830]!.Name == "Elden Ring's own" && erSp[700_005_832] is null
+            && glow == 700_005_830 && erSp[glow] is { } glowRow && ParamDefaults.Int(glowRow, "invocationConditionsStateChange1") == 143
+            && ParamDefaults.Int(glowRow, "spCategory") == 0 && ParamDefaults.Int(glowRow, "stateInfo") == 0 && sp.ShownBeside(5832) == -1);
+        Check("script marks: DS3's many fire-recoil numbers are Elden Ring's one; a number with another meaning in Elden Ring's script gets a new ID; every mark is one the script can hold (a 32-bit float)",
+            new[] { 5701, 5709, 5714, 5720 }.All(id => ChrEffects.SpEffectId(id) == 5700) && ChrEffects.SpEffectId(5831) == 5833 && ChrEffects.SpEffectId(5712) == 5712
+            && new[] { 5719, 5721, 5730, 5741 }.All(id => ChrEffects.SpEffectId(id) == 700_000_000 + id) && ScriptMarks.All.All(id => ScriptMarks.ErId(id) is > 0 and < 1 << 24));
+        Check("enemy SpEffects: a throw condition takes Elden Ring's number (parried 2 is 10, falling 4 is 2, soul drain 6 is 3, can't be thrown stays 1)",
+            new[] { 0, 1, 2, 4, 5, 6 }.Select(SpEffectPort.ThrowCondition).SequenceEqual([0, 1, 10, 2, 0, 3]));
+        // A field Paramdex types as padding: SpEffectParam's "pad3" starts with the stamina a guarded hit costs (1 = all of it).
+        var padDef = new PARAMDEF { ParamType = "TEST" };
+        padDef.Fields.Add(new PARAMDEF.Field(padDef, F32, "maxHpRate"));
+        padDef.Fields.Add(new PARAMDEF.Field(padDef, PARAMDEF.DefType.dummy8, "pad3") { ArrayLength = 8 });
+        var padded = new PARAM { ParamType = padDef.ParamType, Rows = [] };
+        padded.ApplyParamdef(padDef);
+        byte[] one = [0, 0, 128, 63, 0, 0, 0, 0];
+        for (int i = 0; i < 3; i++)
+            padded.Rows.Add(new PARAM.Row(i, "", padDef));
+        padded.Rows[0]["pad3"].Value = one;
+        padded.Rows[2]["pad3"].Value = one.Clone();
+        var fresh = new PARAM.Row(9, "", padDef);
+        ParamDefaults.Fill(fresh, ParamDefaults.Common(padded));
+        Check("new rows: what Elden Ring keeps in a field Paramdex calls padding comes along too, as a copy (a 0 there took the stamina cost off every guarded hit)",
+            fresh["pad3"].Value is byte[] pad && pad.SequenceEqual(one) && !ReferenceEquals(pad, padded.Rows[0]["pad3"].Value));
         // Weapon effects (no Elden Ring row to start from): 1.0.353, a blank row put every damage multiplier at 0.
         var weaponErSp = Param([.. erFields.Distinct().Select(f => (f, TypeOf(f))), ("iconId", S32), ("erOnly", U8), ("defPlayerDmgCorrectRate_Physics", F32)]);
         for (int i = 0; i < 3; i++)
@@ -283,6 +312,23 @@ public static class ChrEffectsSelfTest
             new Dictionary<int, TAE.EventGroup> { [67] = new TAE.EventGroup(67), [2] = new TAE.EventGroup(2) });
         Check($"TAE merge with effects: the template's effect is replaced by DS3's, DS3's SpEffect and projectile are added with groups from other Elden Ring files ({string.Join(",", merged.Select(e => e.Type))})",
             merged.Select(e => e.Type).SequenceEqual([96, 67, 2, 0]) && BitConverter.ToInt32(merged[0].GetParameterBytes(false), 0) == 800_000_500 && merged.All(e => e.Group is not null));
+        // SpEffects on moves: DS3's own come with DS3's move, the template's (its super armour 13082, its critical window 36,
+        // its hit rules 40) go; a move DS3 has none of keeps Elden Ring's marks.
+        Add(ds3Sp, 30, "parried", ("maxHpRate", 1f), ("physDefRate", 1f), ("effectEndurance", 0.1f));
+        TAE.Event Sp(int id, float start = 0, int type = 67) => new(start, start + 0.5f, type, 0, Ints(id, 0), false) { Group = new TAE.EventGroup(type) };
+        var windows = new List<TAE.Event> { new(0.2f, 1.6f, 67, 0, Ints(30, 0), false), new(0.3f, 0.4f, 67, 0, Ints(11880, 0), false) };
+        var stanceSession = fx.Open(plan with { NewChr = 7006 }, [], windows, notes);
+        string Marks(long entry, List<TAE.Event> ds3, bool standIn)
+        {
+            var broken = new TAE.Animation(entry, new TAE.Animation.AnimMiniHeader.Standard(), "a000_008700.hkx");
+            broken.Events.AddRange([Sp(36), Sp(40), Sp(13082), Sp(5025, 0, 66), Sp(50, 0, 66)]);
+            var all = ChrTae.Merge(ds3, broken, new Dictionary<int, int> { [67] = 8, [66] = 8 }, new Dictionary<int, TAE.EventGroup>(), 2f, 2f, stanceSession, standIn: standIn);
+            return string.Join(" ", all.Select(e => BitConverter.ToInt32(e.GetParameterBytes(false), 0)).Order());
+        }
+        Check("enemy moves: a DS3 move has DS3's SpEffects only, its critical window as Elden Ring's stance-break mark on 87xx and its parry mark elsewhere",
+            Marks(8700, windows, false) == "36 700011880" && Marks(8500, windows, false) == "30 700011880" && Marks(3000, [], false) == "" && Marks(1_008_703, windows, false) == "36 700011880");
+        Check("enemy moves: a move filled with the nearest DS3 one keeps Elden Ring's marks, not the template's own effects; DS3's critical window replaces the template's",
+            Marks(8700, [], true) == "36 40 50" && Marks(8700, windows, true) == "36 40 50 700011880" && stanceSession.Built.TemplateSpEffects > 0);
         var floor = new TAE.Event(0, 1, 131, 0, Ints(8, 511001001, 0, 0), false);
         Check("enemy sounds: a DS3 floor-material sound event (kind 8, Corrupted Gundyr's steps) is ported as the c-sound of its ID, not left with DS3's kind",
             fx.PortedSound(floor) == (1, 511001001) && fx.PortedSound(ds3Events[5]) == (1, 128000100) && ChrEffects.IsOwnSoundKind(ChrEffects.FloorSoundKind));
