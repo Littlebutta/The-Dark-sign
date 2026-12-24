@@ -254,7 +254,7 @@ public static partial class MapPortChecks
         Event(14005809,
             I(2004, 1, 4005800, (byte)0),
             I(2002, 4, 40000000, 0u, 4002802, (byte)40, (byte)0, 10000),
-            I(2004, 1, 4000800, (byte)1), I(2004, 1, 4005800, (byte)1),
+            I(2004, 1, 4000800, (byte)1), I(2004, 1, 4005800, (byte)1), I(2004, 39, 4000800, (byte)1), I(2004, 39, 4005800, (byte)0),
             I(2003, 11, (sbyte)1, 4000800, (short)0, 905160),
             I(2003, 62, 14005805, (byte)1));
         Event(14000800,
@@ -291,6 +291,7 @@ public static partial class MapPortChecks
             $"Wolnir: defeated {wolnir.Defeated}, start {string.Join(",", wolnir.StartEvents)}, warp {wolnir.WarpPoint}");
         Expect(wolnir.Flags.SequenceEqual([14005805]) && wolnir.Wake.SequenceEqual([4000800, 4005800]), "Wolnir wakes himself and his skeleton group and turns the entry flag on");
         Expect(wolnir.Bars.SequenceEqual([(4000800, 0, 905160)]), "Wolnir's bar");
+        Expect(wolnir.Solid.SequenceEqual([4000800]), "his start turns his own body collision back on, not his skeletons'");
         var dancer = own.Single(o => o.Boss == 4000899);
         Expect(dancer.Defeated == 14000890 && dancer.StartEvents.SequenceEqual([14005890]) && dancer.Area == 4002895 && dancer.WarpPoint == 0,
             $"Dancer: start {string.Join(",", dancer.StartEvents)} (not the summon's join), area {dancer.Area} (the last before her bar)");
@@ -329,6 +330,8 @@ public static partial class MapPortChecks
         int bar = arrive.FindIndex(i => i.Bank == 2003 && i.ID == 11 && i.ArgData.Length == 16 && i.ArgData[0] == 1
                                         && BitConverter.ToUInt32(i.ArgData, 4) == ErId.EntityBase + 800 && BitConverter.ToInt32(i.ArgData, 12) == MapText.Name(905160));
         Expect(entry > 0 && wake > entry && ai > wake && bar > ai && bar < arrive.Count - 1, $"arrive: entry {entry}, wake {wake}, ai {ai}, bar {bar}");
+        var solid = arrive.Where(i => i.Bank == 2004 && i.ID == 39).ToList();
+        Expect(solid.Count == 1 && BitConverter.ToUInt32(solid[0].ArgData, 0) == ErId.EntityBase + 800 && solid[0].ArgData[4] == 1, "the arrive event turns his body collision on");
         Expect(!arrive.Any(i => i.Bank == 3 && i.ID == 2), "landing on a warp point, the arrive event doesn't wait for an area");
 
         // A start's music regions: their switch flags turned on after the bar (Dancer's music, 1.0.863).

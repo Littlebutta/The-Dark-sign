@@ -393,7 +393,7 @@ public static class WaveRosters
             c.ThinkParamID = kind.ThinkParamID;
             c.CharaInitID = kind.CharaInitID;
             c.SpEffectSetParamID = (int[])kind.SpEffectSetParamID.Clone();
-            c.BackupEventAnimID = kind.BackupEventAnimID;
+            c.BackupEventAnimID = -1; // a wave comes to fight: no kneeling or lying in wait, as the kind's own spot may have it
             c.ChrActivateCondParamID = kind.ChrActivateCondParamID;
             c.TalkID = boss.TalkID < 0 ? -1 : 0; // no talk script (Elden Ring's own layouts write -1, the ported ones 0)
             c.PlatoonID = 0;
