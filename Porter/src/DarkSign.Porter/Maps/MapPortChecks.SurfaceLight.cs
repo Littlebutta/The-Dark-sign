@@ -70,6 +70,12 @@ public static partial class MapPortChecks
         var lit = points.First(p => p.Light.X > 0.4f);
         var (l, s) = lit.Decoded(new MapSurfaceLight.Decode(new Vector3(1, 0.5f, 1), 0.3f));
         Expect(MathF.Abs(s - 0.5f) < 1e-4f && MathF.Abs(l.Y / l.X - 0.5f) < 1e-4f && lit.Direction.Y > 0.99f, $"sharpness 0.2 + offset 0.3 ({s}), the map's colour, light from above");
+        // One corner whose place in the lightmap is no number: the other triangle's points alone are left, all of them with a light.
+        var (broken, _, _) = LitQuad();
+        broken.Vertices[1].UVs[1] = new Vector3(float.NaN, 0, 0);
+        var kept = new List<MapSurfaceLight.Point>();
+        MapSurfaceLight.Scatter(broken, Matrix4x4.CreateScale(2), 7, light, direction, Vector2.Zero, Vector2.One, _ => 2, kept);
+        Expect(kept.Count is > 90 and < 110 && kept.All(p => float.IsFinite(p.Light.X) && float.IsFinite(p.SunMask)), $"{kept.Count} points beside a broken corner");
         // A placement lit from the atlas's right half sees only black.
         Expect(points.All(p => !p.Atlas), "its own lightmap");
         points.Clear();
