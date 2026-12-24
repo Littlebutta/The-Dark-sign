@@ -36,6 +36,7 @@ public static class MapMaterialCoverage
         (new(@"^GXFlver_(Col|ColDif|ColDifSpcBump|ColDifSpcBumpMulMask|Grass|GrassSpcBump)$"), null),
         (new(@"^MultiBlend[234]_et1$"), null),
         (new(@"^RockBlend$"), null),
+        (new(@"^SandBlend(_2)?$"), null),
         (new(@"^(MultiBlend2_et1_nolight_MuitiBlendMask|Fujir_Nolight_OpacityBlend)$"), null),
         (new(@"^GXFlver_ColDifSpcBump(MulMask)?_SnowLt$"), "the snow on top"),
         (new(@"^(GXFlver_ColDifSpcPom(MulMask)?|MultiBlend[234]_et1_p|pom|Shininess_B_Height_A_pom)$"), "the depth of its pattern"),
@@ -140,6 +141,8 @@ public static class MapMaterialCoverage
             read.Add(source);
         if (MapSlopeBlends.Recipes.TryGetValue(name, out var detail))
             read.UnionWith(new[] { detail.Normal, detail.Gloss }.OfType<string>());
+        if (MapSandBlends.Recipes.TryGetValue(name, out var sand))
+            read.UnionWith(sand.Maps.Select(m => m.Name));
     }
 
     // The maps a look is made of. Gloss and reflectance follow their colour map (MapSurfaces), lightmaps are the

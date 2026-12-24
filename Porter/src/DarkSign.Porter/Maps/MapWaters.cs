@@ -18,7 +18,7 @@ namespace DarkSign.Porter.Maps;
 /// <item><b>DS3</b> (<see cref="Surface.At"/>): the scene behind, tinted by an unlit murk of the depth (d metres of water hide
 /// 1 - 1 / (1 + k d) of it), then a share z of it replaced by the lit picture, plus reflection and highlight. Where the
 /// water is shallower than its edge depth, all but the murk fades out. The murk's colour is squared like every DS3 light
-/// colour: raw, Smouldering Lake's dark water couldn't be as dark as Devin's DS3 photograph of it.</item>
+/// colour: a frame of DS3 holds the squares of what the file of Firelink's pool (m40 000011) says, and one over its edge depths.</item>
 /// <item><b>Elden Ring</b> (<see cref="Fit.At"/>): the scene behind times exp(-absorption d), a share of it replaced by a lit
 /// colour, plus reflection and highlight, all fading in with depth.</item>
 /// </list>

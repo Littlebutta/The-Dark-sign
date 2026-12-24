@@ -154,6 +154,8 @@ public sealed class MapTextures
                 key.Add($"{pair.Colour}|{pair.Reflectance}");
             if (MapSlopeBlends.Recipes.TryGetValue(name, out var detail))
                 key.Add($"{detail.Normal}|{detail.Gloss}");
+            if (MapSandBlends.Recipes.TryGetValue(name, out var sand))
+                key.Add(sand.Key);
             // The DS3 character or object binder a texture would be borrowed from (Borrowed), when it names one.
             if (name.Length > 1 && name[0] is 'c' or 'C' or 'o' or 'O' or 'm' or 'M')
                 foreach (var source in BorrowSources(name, ds3.Contains, paths.Value))
@@ -210,7 +212,11 @@ public sealed class MapTextures
         // The stone's second normal maps (MapSlopeBlends).
         var detailRecipes = _needed.Select(kv => (Name: kv.Key, Map: kv.Value, Recipe: MapSlopeBlends.Recipes.GetValueOrDefault(kv.Key))).Where(x => x.Recipe is not null).ToList();
         skySources.UnionWith(detailRecipes.SelectMany(x => MapSlopeBlends.SourceNames(x.Recipe!, x.Map)));
-        static bool Made(string name) => MapBlendEdges.Recipes.ContainsKey(name) || MapSurfaces.Recipes.ContainsKey(name) || MapSlopeBlends.Recipes.ContainsKey(name);
+        // The desert's normal maps and masks (MapSandBlends).
+        var sandRecipes = _needed.Select(kv => (Name: kv.Key, Map: kv.Value, Recipe: MapSandBlends.Recipes.GetValueOrDefault(kv.Key))).Where(x => x.Recipe is not null).ToList();
+        skySources.UnionWith(sandRecipes.SelectMany(x => MapSandBlends.SourceNames(x.Recipe!, x.Map)));
+        static bool Made(string name) => MapBlendEdges.Recipes.ContainsKey(name) || MapSurfaces.Recipes.ContainsKey(name) || MapSlopeBlends.Recipes.ContainsKey(name)
+            || MapSandBlends.Recipes.ContainsKey(name);
         bool Wanted(string name) => _needed.ContainsKey(name) || skySources.Contains(name);
         var areasRead = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void ReadArea(string area)
@@ -322,6 +328,10 @@ public sealed class MapTextures
                 if (MapSlopeBlends.Build(x.Name, x.Normal, x.Gloss) is { } made)
                     surfaces[x.Name] = made;
             });
+            // One at a time: each is drawn and coded on every core by itself.
+            foreach (var x in sandRecipes)
+                if (MapSandBlends.Build(x.Name, x.Recipe!, n => Of(n, x.Map)) is { } made)
+                    surfaces[x.Name] = made;
         }
         var glossOver = new Dictionary<string, TPF.Texture?>(StringComparer.OrdinalIgnoreCase);
         foreach (var (normal, reflectance) in _normals)

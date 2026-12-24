@@ -25,6 +25,7 @@ public static partial class MapPortChecks
         yield return ("visuals: one-layer DS3 meshes are solid whatever their vertex alpha; two-layer materials show the layer DS3's shader shows", Overlays);
         yield return ("visuals: DS3's layered materials stay whole on Elden Ring's layered shaders, mixed by DS3's own curves", LayeredMaterials);
         yield return ("visuals: DS3's stone whose floors and ledges wear another texture (RockBlend) takes Elden Ring's rock shader, by DS3's own numbers", SlopeBlends);
+        yield return ("visuals: Gael's desert (SandBlend) takes Elden Ring's desert shader: DS3's ripples, waves, drifting gusts, blood and footprints", SandBlends);
         yield return ("visuals: DS3's bronze, iron and wet mud take Elden Ring's metal shaders with DS3's reflectance; stone keeps the plain ones", SurfaceShine);
         yield return ("visuals: DS3's glowing ice, roots and thrones give off DS3's light on Elden Ring's glowing shaders, two layers with their second one", SurfaceGlow);
         yield return ("visuals: a FLVER holding only a shadow caster is left out of its binder, the drawable FLVER beside it kept", ShadowOnlyFlver);
@@ -664,6 +665,130 @@ public static partial class MapPortChecks
     }
 
     /// <summary>
+    /// DS3's SandBlend on Elden Ring's desert shader: DS3's numbers, the vertex weights and the slopes in made textures, the
+    /// drifting ones in the layers that drift, and a print (blood, footprints) as the third layer.
+    /// </summary>
+    private static void SandBlends()
+    {
+        // Gael's floor's numbers, as its GXMD has them.
+        var numbers = MapSandBlends.Numbers.Of([new(141, 1, [2f]), new(140, 1, [0.75f]), new(195, 1, [0.5f]), new(194, 1, [0.8f]), new(207, 2, [0.01f, 0.011f]), new(83, 11, [0.235f, 0.235f, 0.235f, 1, 1])]);
+        Expect(numbers == MapSandBlends.Numbers.Of([]), $"an unread number is Gael's floor's ({numbers})");
+        Expect(numbers.Waves(1, 0.5f) == 1 && numbers.Waves(0, 0.5f) == 0 && MathF.Abs(numbers.Waves(0.7f, 0.4f) - 1.75f * (0.7f - 0.41f * 2 * 0.3f)) < 1e-5f, "the waves' share");
+        Expect(numbers.Gust(0.5f, 0, 0.5f) == 0 && MathF.Abs(numbers.Gust(0.5f, 0.8f, 0.4f) - 1.8f * (0.4f - 0.5f * 0.41f * 0.6f)) < 1e-5f, "a gust's share");
+        Expect(MapSandBlends.Over(0.5f, 0.3f) == 0.3f && MapSandBlends.Over(0.7f, 0.5f) == 0.7f, "a flat map laid over or under another leaves it as it is");
+        // What drifts times what stays: with every value as often in both textures, the slope Elden Ring shows is DS3's on the average.
+        var even = Enumerable.Repeat(1 / 256f, 256).ToArray();
+        var gusts = new MapSandBlends.Gusts(numbers, even, even);
+        double got = 0, want = 0, off = 0;
+        for (int g = 0; g < 256; g++)
+            for (int p = 0; p < 256; p += 5)
+            {
+                float shown = gusts.Share(0.5f, p / 255f) * (gusts.Slope(g / 255f) - 0.5f), real = numbers.Gust(0.5f, g / 255f, p / 255f) * (MapSandBlends.GustSlope - 0.5f);
+                (got, want, off) = (got + shown, want + real, off + Math.Abs(shown - real));
+            }
+        Expect(Math.Abs(got / want - 1) < 0.05 && off / Math.Abs(want) < 0.25, $"the gusts' two halves make DS3's gust (mean {got / want:P0}, off by {off / Math.Abs(want):P0})");
+        Expect(gusts.Slope(0) == 0.5f && gusts.Slope(1) < 0.01f && gusts.Share(0, 0.5f) == 0, "no slope between gusts, all of a normal map's room in one, none without the weight");
+        Expect(MapSandBlends.Tint(new Vector3(0.28f), 0.04f) is { X: > 0.95f and <= 1 } && MapSandBlends.Tint(new Vector3(0.28f), 0.235f).X is > 1.2f and < 1.4f, "DS3's broad highlight goes into the colour");
+
+        var (port, hostBnd) = VisualPort(layered: true);
+        Expect(port.TemplateSummary.Contains("sand=m11_00_404"), $"the desert template is found ({port.TemplateSummary})");
+        FLVER2 Desert(string shader, float turn, params (int Slot, string Texture, float X, float Y)[] textures)
+        {
+            var ds3 = BlendFlver();
+            ds3.Meshes.RemoveRange(1, ds3.Meshes.Count - 1);
+            bool printed = shader == "SandBlend_2";
+            var layout = ds3.BufferLayouts[0];
+            layout.RemoveAll(x => x.Semantic == FLVER.LayoutSemantic.UV);
+            layout.AddRange(Enumerable.Range(0, printed ? 3 : 2).Select(i => new FLVER.LayoutMember(FLVER.LayoutType.Float2, FLVER.LayoutSemantic.UV, i)));
+            layout.AddRange(Enumerable.Range(printed ? 3 : 2, 3).Select(i => new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.UV, i)));
+            // The quad takes a twentieth of the UV: textures over its square repeat 16 times, so they are small.
+            foreach (var v in ds3.Meshes[0].Vertices)
+            {
+                var uv = v.UVs[0] / 20;
+                v.UVs.Clear();
+                v.UVs.Add(uv);
+                v.UVs.Add(uv * 10);
+                if (printed)
+                    v.UVs.Add(new Vector3(uv.X * MathF.Cos(turn) - uv.Y * MathF.Sin(turn), uv.X * MathF.Sin(turn) + uv.Y * MathF.Cos(turn), 0) * 4);
+                foreach (float weight in new[] { 0.7f, 0.5f, v.Positions[0].X / 10 })
+                    v.UVs.AddRange([new Vector3(weight, 0, 0), Vector3.Zero]);
+            }
+            var m = new FLVER2.Material("sand", @"N:\FDP\data\Material\mtd\map\Special\M[SandBlendA]_l.mtd", 0) { GXIndex = 0 };
+            foreach (var (slot, texture, x, y) in textures)
+                m.Textures.Add(new FLVER2.Texture($"{shader}_snp_Texture2D_{slot}_GSBlendMap_Map_{slot}", $@"N:\x\{texture}.tif", new Vector2(x, y), 0, 0, 0, 0, 0));
+            ds3.Materials.Clear();
+            ds3.Materials.Add(m);
+            ds3.Meshes[0].MaterialIndex = 0;
+            return FLVER2.Read(ds3.Write());
+        }
+        (int, string, float, float)[] floor = [(1, "m51_01_sabaku_02_a", 50, 50), (3, "m51_01_sabaku_11_n", 33, 33), (14, "m51_01_sabaku_04_n", 25, 25), (5, "m51_01_sabaku_05_n", 18, 18),
+            (0, "m51_01_sabaku_06_n", 100, 100), (6, "m51_01_sabaku_07_n", 2, 5), (4, "m51_00_sand_mask_01_m", 40, 20), (2, "m51_00_sand_mask_01_m", 5, 6)];
+        MATBIN Written(FLVER2 made)
+        {
+            var used = port.Materials.Single(x => x.Name == made.Materials[made.Meshes.Single().MaterialIndex].Name);
+            Expect(used.Template.Kind == MapSandBlends.Kind, $"on the desert shader ({used.Template.Kind})");
+            Expect(MapValidate.CheckFlverDraw(made, port.TemplateLayouts()).ToList() is { Count: 0 }, "the validator accepts the converted model");
+            return port.MatbinFiles(1).Where(f => f.Name.Contains(used.Name + ".", StringComparison.Ordinal)).Select(f => MATBIN.Read(f.Bytes)).Single();
+        }
+        static MATBIN.Sampler Sampler(MATBIN from, int number) => from.Samplers.Single(x => x.Type.Contains($"_Texture2D_{number}_", StringComparison.Ordinal));
+        static object Param(MATBIN from, string name) => from.Params.Single(p => p.Name.EndsWith("_snp_0_" + name, StringComparison.Ordinal)).Value;
+        static MapSandBlends.Recipe Recipe(MATBIN.Sampler s, string part) =>
+            MapSandBlends.Recipes.TryGetValue(s.Path, out var r) && r.Part == part ? r : throw new Exception($"{s.Type} holds {s.Path}, not the sand's {part}");
+
+        // Open sand: ground, waves, gusts; the shape and the ripples on top.
+        var bin = Written(ConvertOne(port, hostBnd, Desert("SandBlend", 0, [.. floor, (13, "m51_01_sabaku_03_n", 1, 1)])));
+        Expect(new[] { 1, 2, 8 }.All(k => Sampler(bin, k) is { Path: "m51_01_sabaku_02_a", Unk14: { X: 50, Y: 50 } }), "one picture in all three layers");
+        Expect(Recipe(Sampler(bin, 5), "ground").Look.Grain is { Name: "m51_01_sabaku_11_n", Tiling: { X: 330, Y: 330 } } && Sampler(bin, 5).Unk14 == new Vector2(25), "the grain, on DS3's second UV set, is ten times finer");
+        Expect(Sampler(bin, 6) is { Path: "m51_01_sabaku_05_n", Unk14: { X: 18, Y: 18 } } && Sampler(bin, 7) is { Path: "m51_01_sabaku_06_n", Unk14: { X: 100, Y: 100 } }, "waves over the ground, ripples on top");
+        Expect(Recipe(Sampler(bin, 15), "gusts").Weights is null && Sampler(bin, 15).Unk14 == new Vector2(5, 6) && Param(bin, "float2_1") is float[] and [0.01f, 0.011f], "the gusts drift at DS3's speed");
+        Expect(Param(bin, "float2_3") is float[] and [0f, 0f] && Param(bin, "float2_2") is float[] and [0f, 0f] && Param(bin, "float_7") is 0f && Param(bin, "float_3") is 1f && Param(bin, "float_5") is 1f, "the ground and the waves stay");
+        Expect(MathF.Abs(1.4f * 2 * (float)Param(bin, "float_0") - 1) < 1e-6f && MathF.Abs(1.4f * 2 * (float)Param(bin, "float_4") - 1) < 1e-6f, "each step is the mask itself");
+        var mask = Recipe(Sampler(bin, 0), "mask");
+        var shape = Recipe(Sampler(bin, 4), "shape");
+        Expect(Sampler(bin, 0).Unk14 == new Vector2(16) && Sampler(bin, 4).Unk14 == new Vector2(16) && shape.Maps.Any(m => m.Name == "m51_01_sabaku_03_n"), "both over the mesh's own square, the dunes in the shape");
+        Expect(port.Textures.Contains(Sampler(bin, 0).Path) && port.Textures.Contains(Sampler(bin, 4).Path) && port.Textures.Contains(Sampler(bin, 7).Path) && port.Normals.ContainsKey("m51_01_sabaku_05_n")
+               && !port.Normals.ContainsKey(Sampler(bin, 5).Path) && port.Sands is { Meshes: 1, Printed: 0, Plain: 0 }, $"all written and counted ({port.Sands.Summary})");
+        Expect(bin.Params.Single(p => p.Name == "g_DiffuseMapColor").Value is float[] { Length: 3 } tint && tint[0] > 1.1f, "brighter by DS3's highlight");
+
+        // The textures themselves, from flat DS3 ones: patches and gust texture at 100 of 255, the rest without slope.
+        static TPF.Texture Flat(byte v) => new("x", 102, 0, WeaponTextures.Encode(Enumerable.Range(0, 64).SelectMany(_ => new[] { v, v, v, (byte)255 }).ToArray(), 8, 8, BCnEncoder.Shared.CompressionFormat.Bc7, 98), TPF.TPFPlatform.PC);
+        (float X, float Y) Texel(MapSandBlends.Recipe recipe, float across)
+        {
+            var made = MapSandBlends.Build("x", recipe, name => Flat(name.EndsWith("_m", StringComparison.Ordinal) ? (byte)100 : name == "m51_01_sabaku_05_n" ? (byte)200 : (byte)128))
+                ?? throw new Exception(recipe.Part + " wasn't made");
+            var (pixels, w, h) = MapSkyFades.Decode(made.Bytes);
+            var at = recipe.Weights is { } weights ? (weights.Min + new Vector2(across, 0.5f) / weights.Tiling) * weights.Tiling : new Vector2(across, 0.5f);
+            var c = pixels![(int)((at.Y - MathF.Floor(at.Y)) * h) * w + (int)((at.X - MathF.Floor(at.X)) * w)];
+            return (c.r / 255f, c.g / 255f);
+        }
+        float patch = 100 / 255f, blown = numbers.Gust(0.5f, patch, patch);
+        var middle = Texel(mask, 0.5f);
+        Expect(MathF.Abs(middle.X - numbers.Waves(0.7f, patch)) < 0.03f, $"the mask holds the waves' share ({middle.X:F2})");
+        Expect(blown > 0 && MathF.Abs(middle.Y * (0.5f - Texel(Recipe(Sampler(bin, 15), "gusts"), 0.5f).X) - blown * (0.5f - MapSandBlends.GustSlope)) < 0.02f, "mask and drifting map make DS3's gust");
+
+        // Blood on the ground: the third layer is the print, on its own tiling; the ground goes on top, the waves into the shape.
+        bin = Written(ConvertOne(port, hostBnd, Desert("SandBlend_2", 0, [.. floor, (8, "m51_01_Blood_01_a", 2, 2)])));
+        Expect(Sampler(bin, 8) is { Path: "m51_01_Blood_01_a", Unk14: { X: 8, Y: 8 } } && Sampler(bin, 1).Path == "m51_01_sabaku_02_a", $"the blood on its own UV set's tiling ({Sampler(bin, 8).Unk14})");
+        Expect(Sampler(bin, 5).Path == "m51_01_sabaku_06_n" && Recipe(Sampler(bin, 6), "gusts").Weights is null && Recipe(Sampler(bin, 15), "gusts").Weights is not null && Recipe(Sampler(bin, 7), "ground") is not null,
+            "ripples, gusts, gusts under the print, the ground on top");
+        Expect(Param(bin, "float_3") is float strength && MathF.Abs(strength - (1 - numbers.Waves(0.7f, 0.5f))) < 0.02f, $"the ground is as strong as the waves leave it ({Param(bin, "float_3")})");
+        mask = Recipe(Sampler(bin, 0), "mask");
+        // The weight goes from 0 to 1 across the quad, which takes 0.78 of its square.
+        Expect(Texel(mask, 0.2f).Y < 0.02f && Texel(mask, 0.85f).Y > 0.98f && MathF.Abs(Texel(mask, 0.6f).Y - numbers.Blood(0.5f + 0.1f / 0.78f)) < 0.08f, "the print's share follows its vertex weight");
+        // The waves (200 of 255) are in the shape by their share, less what a gust flattens.
+        float waves = (200 - 128) / 255f * numbers.Waves(0.7f, patch) * (1 - (1 - 2 * MapSandBlends.GustSlope) * blown);
+        Expect(MathF.Abs(Texel(Recipe(Sampler(bin, 4), "shape"), 0.5f).X - 0.5f - waves) < 0.03f, $"the waves are in the shape ({Texel(Recipe(Sampler(bin, 4), "shape"), 0.5f).X - 0.5f:F2}, DS3 {waves:F2})");
+        // Footprints along a trail: turned against the ground, so drawn over the mesh's square.
+        bin = Written(ConvertOne(port, hostBnd, Desert("SandBlend_2", 0.6f, [.. floor, (8, "m51_01_Footprints_00_a", 2, 2)])));
+        Expect(Recipe(Sampler(bin, 8), "print").Weights is { Print: not null } trail && MathF.Abs(trail.Turns() - 4) < 0.1f && Sampler(bin, 8).Unk14 == new Vector2(16), "a turned print is drawn along its trail");
+        Expect(port.Sands is { Meshes: 3, Printed: 2, Plain: 0 }, $"counted ({port.Sands.Summary})");
+
+        // Without one of its textures the sand is drawn as before.
+        ConvertOne(port, hostBnd, Desert("SandBlend", 0, floor[..6]));
+        Expect(port.Sands is { Meshes: 3, Plain: 1 }, $"a sand without its gusts is counted as plain ({port.Sands.Summary})");
+    }
+
+    /// <summary>
     /// A DS3 model with terrain blends as m40 has them (m000051, m900285): weights in a third UV member of four
     /// normalized bytes, every layer on UV 1 with its own tiling.
     /// </summary>
@@ -1287,6 +1412,16 @@ public static partial class MapPortChecks
             rock.Params.Add(new MATBIN.Param { Name = "M_Rock__m12__snp_0_float3_0", Type = MATBIN.ParamType.Float3, Value = new[] { 0f, 5.5f, 0f } });
             rock.Params.Add(new MATBIN.Param { Name = "M_Rock__m12__snp_0_float_1", Type = MATBIN.ParamType.Float, Value = 0.4f });
             matbins["m12_00_402"].Bytes = rock.Write();
+            // The desert (MapSandBlends): three pictures, five normal maps and two masks, its numbers in the MATBIN.
+            AddLayered("m11_00_404", "M[AMSN_V][Mb3][3Mask_T][Ov_N2_T][desert]", "M_AMSN_V_Mb3_3Mask_T_Ov_N2_T_desert_", 0, "1_AlbedoMap_1", "2_AlbedoMap_2", "8_AlbedoMap_3",
+                "4_NormalMap_0", "7_NormalMap_0", "5_NormalMap_1", "6_NormalMap_2", "15_NormalMap_3", "0_Mask3Map_2", "3_Mask1Map_4");
+            var desert = MATBIN.Read(matbins["m11_00_404"].Bytes);
+            foreach (int f in new[] { 0, 1, 3, 4, 5, 7, 9, 10 })
+                desert.Params.Add(new MATBIN.Param { Name = $"M_AMSN_V__Mb3__3Mask_T__Ov_N2_T__desert__snp_0_float_{f}", Type = MATBIN.ParamType.Float, Value = 0.65f });
+            foreach (int f in new[] { 1, 2, 3 })
+                desert.Params.Add(new MATBIN.Param { Name = $"M_AMSN_V__Mb3__3Mask_T__Ov_N2_T__desert__snp_0_float2_{f}", Type = MATBIN.ParamType.Float2, Value = new[] { 0.008f, 0.025f } });
+            desert.Params.Add(new MATBIN.Param { Name = "g_DiffuseMapColor", Type = MATBIN.ParamType.Float3, Value = new[] { 1f, 1f, 1f } });
+            matbins["m11_00_404"].Bytes = desert.Write();
         }
         if (water)
         {

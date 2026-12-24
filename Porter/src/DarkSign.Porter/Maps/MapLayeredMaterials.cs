@@ -31,7 +31,7 @@ public static class MapLayeredMaterials
     /// <summary>The template kinds: two, three and four layers, and two with a metal map each (<see cref="MapSurfaces"/>).</summary>
     public static readonly string[] Kinds = ["blend2", "blend3", "blend4", "blend2" + MapSurfaces.MetalSuffix];
 
-    public static bool IsLayered(string kind) => kind.StartsWith("blend", StringComparison.Ordinal) || kind == MapSlopeBlends.Kind;
+    public static bool IsLayered(string kind) => kind.StartsWith("blend", StringComparison.Ordinal) || kind == MapSlopeBlends.Kind || kind == MapSandBlends.Kind;
 
     // [Mb2] and its metal version; the glowing one (MapGlow) is laid out and numbered as [Mb3].
     private static bool TwoLayers(string kind) => kind.StartsWith("blend2", StringComparison.Ordinal) && kind != MapGlow.LayeredKind;
@@ -50,10 +50,12 @@ public static class MapLayeredMaterials
     /// <paramref name="Sharpness"/> and <paramref name="EdgeScale"/> are GXMD 27, 28 and 53. Three and four, and two that glow:
     /// <paramref name="K"/> is the MATBIN's slope. <paramref name="Slope"/>: the second layer lies where the surface faces
     /// a direction instead (<see cref="MapSlopeBlends"/>); its normal map is the detail laid over both. <paramref name="GlowScale"/>: the strength of the port's glow over DS3's.
+    /// <paramref name="Sand"/>: what the desert holds besides (<see cref="MapSandBlends"/>); its edge texture is the mask that mixes its layers.
     /// </summary>
-    public sealed record Spec(IReadOnlyList<Layer> Layers, string? Edge, Vector2 EdgeTiling, float K, float Sharpness, float EdgeScale, MapSlopeBlends.Step? Slope = null, float GlowScale = 1)
+    public sealed record Spec(IReadOnlyList<Layer> Layers, string? Edge, Vector2 EdgeTiling, float K, float Sharpness, float EdgeScale, MapSlopeBlends.Step? Slope = null, float GlowScale = 1,
+        MapSandBlends.Sand? Sand = null)
     {
-        public string Kind => Slope is not null ? MapSlopeBlends.Kind : Glows ? MapGlow.LayeredKind : "blend" + Layers.Count + (Layers.Any(l => l.Metal is not null) ? MapSurfaces.MetalSuffix : "");
+        public string Kind => Sand is not null ? MapSandBlends.Kind : Slope is not null ? MapSlopeBlends.Kind : Glows ? MapGlow.LayeredKind : "blend" + Layers.Count + (Layers.Any(l => l.Metal is not null) ? MapSurfaces.MetalSuffix : "");
 
         public bool Glows => Layers.Any(l => l.Glow is not null);
 
@@ -65,7 +67,7 @@ public static class MapLayeredMaterials
                 static string N(float v) => v.ToString("R", CultureInfo.InvariantCulture);
                 static string V(Vector2 v) => N(v.X) + "," + N(v.Y);
                 return string.Join("|", Layers.Select(l => $"{l.Albedo}|{l.Normal}|{l.Reflectance}|{V(l.AlbedoTiling)}|{V(l.NormalTiling)}")
-                    .Append($"{Kind}|{Edge}|{V(EdgeTiling)}|{N(K)}|{N(Sharpness)}|{N(EdgeScale)}" + (Slope is null ? "" : "|" + Slope.Key)
+                    .Append($"{Kind}|{Edge}|{V(EdgeTiling)}|{N(K)}|{N(Sharpness)}|{N(EdgeScale)}" + (Slope is null ? "" : "|" + Slope.Key) + (Sand is null ? "" : "|" + Sand.Key)
                         + (Glows ? $"|{N(GlowScale)}|" + string.Join("|", Layers.Select(l => l.Glow is null ? "" : l.Glow.Key + "*" + N(l.Glow.Strength))) : "")));
             }
         }
@@ -287,7 +289,7 @@ public static class MapLayeredMaterials
     {
         foreach (var sampler in matbin.Samplers)
         {
-            var (path, tiling) = (spec.Slope is not null ? MapSlopeBlends.SlotOf(sampler.Type) : spec.Glows ? MapGlow.SlotOf(sampler.Type) : SlotOf(spec.Kind, sampler.Type)) switch
+            var (path, tiling) = (spec.Sand is not null ? MapSandBlends.SlotOf(sampler.Type) : spec.Slope is not null ? MapSlopeBlends.SlotOf(sampler.Type) : spec.Glows ? MapGlow.SlotOf(sampler.Type) : SlotOf(spec.Kind, sampler.Type)) switch
             {
                 ("albedo", var k) => (spec.Layers[k].Albedo, spec.Layers[k].AlbedoTiling),
                 ("normal", var k) => (spec.Layers[k].Normal ?? MapModelPort.FlatNormal, spec.Layers[k].NormalTiling),
@@ -307,10 +309,12 @@ public static class MapLayeredMaterials
                 param.Value = new[] { 1f, 1f, 1f };
             else if (param.Name == "g_GX_bEnableSSR" && param.Value is bool)
                 param.Value = false;
-            else if (spec.Slope is null && !spec.Glows && !TwoLayers(spec.Kind) && Slope.IsMatch(param.Name) && param.Value is float)
+            else if (spec.Slope is null && spec.Sand is null && !spec.Glows && !TwoLayers(spec.Kind) && Slope.IsMatch(param.Name) && param.Value is float)
                 param.Value = spec.K;
         }
-        if (spec.Slope is { } step)
+        if (spec.Sand is { } sand)
+            MapSandBlends.Fill(matbin, sand);
+        else if (spec.Slope is { } step)
             MapSlopeBlends.Fill(matbin, step);
         else if (spec.Glows)
             MapGlow.Fill(matbin, spec);

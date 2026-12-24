@@ -45,7 +45,7 @@ public sealed class MapModelPort
 
     /// <summary>The kinds of template, in the order their GX lists and layouts are written.</summary>
     public static readonly string[] Kinds = ["opaque", "edge", "alpha", "nolight", "water", "nolight-blend", "nolight-edge", "nolight-add", "nolight-opacity", "edge-plain", "plain", "lightmap",
-        .. MapSurfaces.Matbins.Keys, .. MapGlow.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSlopeBlends.Kind, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
+        .. MapSurfaces.Matbins.Keys, .. MapGlow.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSlopeBlends.Kind, MapSandBlends.Kind, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
 
     /// <summary>The kinds the template search looks for in the template maps (water comes from <see cref="WaterBinders"/>).</summary>
     public static readonly string[] SearchedKinds = ["opaque", "edge", "alpha", "nolight"];
@@ -382,6 +382,9 @@ public sealed class MapModelPort
     /// <summary>What <see cref="MapSlopeBlends.Apply"/> did to this port's models, for the port log.</summary>
     public MapSlopeBlends.Stats Slopes { get; } = new();
 
+    /// <summary>What <see cref="MapSandBlends.Apply"/> did to this port's models, for the port log.</summary>
+    public MapSandBlends.Stats Sands { get; } = new();
+
     /// <summary>What <see cref="MapTerrainBlends.ApplySky"/> did to this port's models, for the port log.</summary>
     public MapTerrainBlends.SkyStats Skies { get; } = new();
 
@@ -519,6 +522,9 @@ public sealed class MapModelPort
         // DS3's stone whose floors and ledges wear another texture (RockBlend).
         if (!plain && MapSlopeBlends.Template(matbins, templates["opaque"].GxList) is { } slope)
             templates[slope.Kind] = slope;
+        // Gael's desert (SandBlend).
+        if (!plain && MapSandBlends.Template(matbins, templates["opaque"].GxList) is { } sand)
+            templates[sand.Kind] = sand;
         return new MapModelPort(templates, headerFlver ?? flvers[0]);
     }
 
@@ -1332,6 +1338,7 @@ public sealed class MapModelPort
             Blends.Add(stats);
         }
         MapSlopeBlends.Apply(flver, Slopes, layered);
+        MapSandBlends.Apply(flver, Sands, layered);
         // Sky domes: both layers under DS3's own dome shader (MapSkyDomes). Without it in Elden Ring's materials, the
         // layer that covers most of each dome mesh (the weights are still in DS3's vertex layout here).
         var domeWeights = new Dictionary<FLVER2.Mesh, int>();
@@ -1454,7 +1461,7 @@ public sealed class MapModelPort
         {
             if (layered.Materials.TryGetValue(m, out var spec))
             {
-                foreach (var name in spec.Layers.SelectMany(l => new[] { l.Albedo, l.Normal, l.Glow?.Texture }).Append(spec.Edge))
+                foreach (var name in spec.Layers.SelectMany(l => new[] { l.Albedo, l.Normal, l.Glow?.Texture }).Append(spec.Edge).Append(spec.Sand?.Detail.Name).Append(spec.Sand?.Shape.Name))
                     MapMaterialCoverage.Read(read, name);
                 ConvertLayered(flver, m, spec, ds3Id);
                 continue;
@@ -1719,7 +1726,9 @@ public sealed class MapModelPort
             if (layer.Normal is null)
                 continue;
             Textures.Add(layer.Normal);
-            NoteNormal(layer.Normal, layer.Reflectance);
+            // The sand's own have no gloss to convert.
+            if (!MapSandBlends.Recipes.ContainsKey(layer.Normal))
+                NoteNormal(layer.Normal, layer.Reflectance);
         }
         if (spec.Glows)
             Glows.Took(spec.Kind, [.. spec.Layers.Select(l => l.Glow)]);
@@ -1727,6 +1736,12 @@ public sealed class MapModelPort
         spec = spec with { Layers = spec.Layers.Select(l => l with { Reflectance = null }).ToList() };
         if (spec.Edge is not null)
             Textures.Add(spec.Edge);
+        if (spec.Sand is { } sand)
+        {
+            Textures.UnionWith([sand.Shape.Name, sand.Detail.Name]);
+            if (!MapSandBlends.Recipes.ContainsKey(sand.Detail.Name))
+                NoteNormal(sand.Detail.Name, null);
+        }
         var key = template.Matbin + "|" + spec.Key;
         if (!_materials.TryGetValue(key, out var material))
             _materials[key] = material = new NewMaterial($"DKS_{ds3Id.Digits}_{StableHash(key)}", template, spec.Layers[0].Albedo,
