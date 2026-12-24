@@ -1166,10 +1166,23 @@ public sealed class ObjectPort
             if (flver.Nodes.Count > 0 && flver.Nodes.All(n => !assetName.Equals(n.Name, StringComparison.OrdinalIgnoreCase)))
                 flver.Nodes.Add(new FLVER.Node { Name = assetName, ParentIndex = -1, FirstChildIndex = -1, NextSiblingIndex = -1, PreviousSiblingIndex = -1 });
         }
-        nodeNote = models.ConvertObject(flver, MaterialId, keepNodes: moving is not null);
+        var textures = OwnTextures(objbnd);
+        nodeNote = models.ConvertObject(flver, MaterialId, keepNodes: moving is not null, Shines(textures, models));
         if (moving is null && flver.Nodes.Count > 0 && flver.Nodes.All(n => !n.Name.Equals(assetName, StringComparison.OrdinalIgnoreCase)))
             flver.Nodes[0].Name = assetName;
 
+        var lower = assetName.ToLowerInvariant();
+        var binder = NewBinder(template);
+        FlverMaterialNumbers.Apply(flver);
+        // One vertex buffer per mesh: DS3's two-buffer meshes made Elden Ring's ray tracing flicker (ChrModel.OneVertexBuffer).
+        Enemies.ChrModel.OneVertexBuffer(flver);
+        binder.Files.Add(new BinderFile(flags, 200, $@"N:\GR\data\INTERROOT_win64\asset\aeg\{lower[..6]}\{lower}\sib\{lower}.flver", flver.Write()));
+        return new Converted(binder, flver, textures);
+    }
+
+    /// <summary>The textures an objbnd carries, by name.</summary>
+    private static Dictionary<string, TPF.Texture> OwnTextures(BND4 objbnd)
+    {
         var textures = new Dictionary<string, TPF.Texture>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in objbnd.Files.Where(f => ItemText.Leaf(f.Name).EndsWith(".tpf", StringComparison.OrdinalIgnoreCase)))
         {
@@ -1183,15 +1196,18 @@ public sealed class ObjectPort
                 // An unreadable texture file leaves grey stand-ins, not a missing object.
             }
         }
-
-        var lower = assetName.ToLowerInvariant();
-        var binder = NewBinder(template);
-        FlverMaterialNumbers.Apply(flver);
-        // One vertex buffer per mesh: DS3's two-buffer meshes made Elden Ring's ray tracing flicker (ChrModel.OneVertexBuffer).
-        Enemies.ChrModel.OneVertexBuffer(flver);
-        binder.Files.Add(new BinderFile(flags, 200, $@"N:\GR\data\INTERROOT_win64\asset\aeg\{lower[..6]}\{lower}\sib\{lower}.flver", flver.Write()));
-        return new Converted(binder, flver, textures);
+        return textures;
     }
+
+    /// <summary>
+    /// Whether a reflectance map of an object needs a metal map (<see cref="MapModelPort.Shines"/>): the object's own, else
+    /// the map texture of that name.
+    /// </summary>
+    private static Func<string, bool> Shines(Dictionary<string, TPF.Texture> own, MapModelPort models) => path =>
+    {
+        var name = Path.GetFileNameWithoutExtension(ItemText.Leaf(path));
+        return own.TryGetValue(name, out var texture) ? MapSurfaces.Shines(texture.Bytes) : models.Shines?.Invoke(path) ?? false;
+    };
 
     /// <summary>The collision binder JortPob writes next to an asset: one low-detail .hkx under file ID 300.</summary>
     /// <summary>
@@ -1221,7 +1237,7 @@ public sealed class ObjectPort
         try
         {
             var flver = FLVER2.Read(file.Bytes);
-            _models.ConvertObject(flver, MaterialId, keepNodes: true);
+            _models.ConvertObject(flver, MaterialId, keepNodes: true, Shines(OwnTextures(objbnd), _models));
             FlverMaterialNumbers.Apply(flver);
             Enemies.ChrModel.OneVertexBuffer(flver);
             var lower = asset.Name.ToLowerInvariant();
@@ -1350,7 +1366,7 @@ public sealed class ObjectPort
         lock (_textures)
             foreach (var (name, (_, texture)) in _textures)
                 area.Provide(name, texture);
-        area.Need(_models.Textures, anyDs3Map);
+        area.Need(_models.Textures, anyDs3Map, _models.Normals);
     }
 
     /// <summary>
