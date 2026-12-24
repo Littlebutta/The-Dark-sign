@@ -100,7 +100,9 @@ public sealed class ChrEffects
         public Dictionary<string, int> Events = [];
         public int NpcEffects, NpcEffectsSkipped;
         /// <summary>DS3 effects its row names that DS3's scripts only take off (left out), and ones they only put on (added).</summary>
-        public List<int> ScriptDropped = [], ScriptAdded = [], CategoryDropped = [];
+        public List<int> ScriptDropped = [], ScriptAdded = [];
+        /// <summary>Effects DS3's scripts put on in the place of one the enemy starts with (<see cref="TakeAnothersPlace"/>), left to the script.</summary>
+        public List<int> ScriptLater = [];
         /// <summary>AI state markers DS3's scripts put on, left out of the row.</summary>
         public List<int> ScriptMarkers = [];
         /// <summary>Effects DS3's scripts put on that don't last (<see cref="Lasts"/>): what a script does at a moment, left out of the row.</summary>
@@ -624,34 +626,46 @@ public sealed class ChrEffects
         || (ParamDefaults.Int(ds3Effect, "animIdOffset") > 0);
 
     /// <summary>
-    /// DS3's rule that a character shows one effect of a category (spCategory), the one of highest categoryPriority,
-    /// applied when the row is built. The 1.0.340 test spawn of the Jailer (test menu "fx?" watch, the game's live
-    /// SpEffect list) carried all three of its category-100 lights at once, 11900 cyan (priority 1), 11899 orange (4)
-    /// and 11902 blue (2), although the ported rows name their category: Elden Ring doesn't sort out effects an
-    /// NpcParam row starts with by category. So only the winner of each category goes into the ported row; effects
-    /// without a category all stay, and of equal priorities the first named stays.
-    /// <para>Only effects that do nothing but show are sorted out here. One that changes the enemy always stays: both
-    /// games pick between those themselves, by the same rule (read in both programs, 2026-12-24). Category 1001, the
-    /// stagger rules, keeps every effect and uses the one of the lowest priority number, those of state 120 only while
-    /// poise holds, so the 79 DS3 rows with two of them need both; 1000 and 1002 use the lowest number. Up to 1.0.1110
-    /// this rule also took the animation offset (5404, 5405) off four Ringed Knights and a Jailer, which then played
-    /// another variant's moves.</para>
+    /// Whether two different effects of a character clash, so the newer one takes the older one's place. Read in both
+    /// programs (2026-12-24, Elden Ring 2.7.2 and DS3 1.15.2, the same in both for every category DS3 uses): in spCategory
+    /// 100 only at equal categoryPriority; in 110, 130 to 133, 140 and 150 to 174 always; in any other never.
+    /// <para>So a character shows several effects of one category at once. DS3's Jailer has three in category 100, his
+    /// cyan lantern 11900 (priority 1), blue eyes 11902 (2) and orange iron 11899 (4), and 11895 shows the same three as
+    /// one effect. From 1.0.341 to 1.0.1110 the port kept only the highest priority of each category on a row, because the
+    /// live list of 1.0.340 held all three where one was expected: that list was right, and the Jailer lost his lantern
+    /// and his eyes. No DS3 row names two effects that clash, so every one it names goes on the ported row.</para>
     /// </summary>
-    public static (List<int> Kept, List<int> Dropped) OnePerCategory(IReadOnlyList<int> ids, Func<int, PARAM.Row?> row)
+    public static bool Clash(PARAM.Row a, PARAM.Row b)
     {
-        int Category(int id) => row(id) is { } r && !SpEffectPort.HasEnemyValues(r) ? ParamDefaults.Int(r, "spCategory") : 0;
-        var winners = new Dictionary<int, (int Id, int Priority)>();
-        foreach (var id in ids.Distinct())
+        if (a.ID == b.ID)
+            return false;
+        int category = ParamDefaults.Int(a, "spCategory");
+        if (category != ParamDefaults.Int(b, "spCategory"))
+            return false;
+        return category is 110 or (>= 130 and <= 133) or 140 or (>= 150 and <= 174)
+               || (category == 100 && ParamDefaults.Int(a, "categoryPriority") == ParamDefaults.Int(b, "categoryPriority"));
+    }
+
+    /// <summary>
+    /// The effects DS3's scripts put on an enemy (<paramref name="added"/>) that would clash with one it already starts
+    /// with (<see cref="Clash"/>): they come later in DS3 and take that one's place then. The row keeps the first, and the
+    /// converted script puts the later one on when DS3's does (the Old Demon King: his row's 10572, and 10575 only once
+    /// the player comes back to the fight).
+    /// </summary>
+    public static List<int> TakeAnothersPlace(IReadOnlyList<int> own, IEnumerable<int> added, Func<int, PARAM.Row?> row)
+    {
+        var starts = own.Select(row).OfType<PARAM.Row>().ToList();
+        var later = new List<int>();
+        foreach (var id in added)
         {
-            int category = Category(id);
-            if (category <= 0)
+            if (row(id) is not { } effect)
                 continue;
-            int priority = ParamDefaults.Int(row(id)!, "categoryPriority");
-            if (!winners.TryGetValue(category, out var best) || priority > best.Priority)
-                winners[category] = (id, priority);
+            if (starts.Any(s => Clash(s, effect)))
+                later.Add(id);
+            else
+                starts.Add(effect);
         }
-        var dropped = ids.Distinct().Where(id => Category(id) is > 0 and var c && winners[c].Id != id).ToList();
-        return ([.. ids.Distinct().Except(dropped)], dropped);
+        return later;
     }
 
     /// <summary>
@@ -689,8 +703,9 @@ public sealed class ChrEffects
             }
             if (_ds3SpEffects is { } ds3Sp)
             {
-                (ds3Effects, var lost) = OnePerCategory(ds3Effects, id => ds3Sp[id]);
-                built.CategoryDropped = [.. built.CategoryDropped.Union(lost)];
+                var later = TakeAnothersPlace([.. ds3Effects.Where(id => !scriptAdded.Contains(id))], ds3Effects.Where(scriptAdded.Contains), id => ds3Sp[id]);
+                ds3Effects = [.. ds3Effects.Except(later)];
+                built.ScriptLater = [.. built.ScriptLater.Union(later)];
             }
             foreach (var id in ds3Effects)
             {
@@ -774,7 +789,7 @@ public sealed class ChrEffects
         {
             "new chr\tDS3 chr\tname\teffects ported\teffects wanted\teffect binder\tleft out (reason: count)\tSpEffects cast by moves ported\tcast\tNpcParam effects\tNpcParam effects skipped\t" +
             "sounds ported\tsounds wanted\tsound bank\tsounds left out\tevents added\tevents dropped\ttemplate events dropped\tevents by kind\tnote\t" +
-            "NpcParam effects DS3 scripts only take off (left out)\teffects DS3 scripts put on (added)\teffects that lose to another of their category (left out)\tAI state markers DS3 scripts put on (left out of the row)\tone-off effects DS3 scripts put on (left out of the row)",
+            "NpcParam effects DS3 scripts only take off (left out)\teffects DS3 scripts put on (added)\teffects DS3 scripts put on in the place of another (left to the script)\tAI state markers DS3 scripts put on (left out of the row)\tone-off effects DS3 scripts put on (left out of the row)",
         };
         foreach (var b in _built.Values.OrderBy(b => b.Plan.NewChr))
             lines.Add(string.Join('\t', $"c{b.Plan.NewChr:D4}", $"c{b.Plan.Ds3.Chr:D4}", b.Plan.Ds3.Name.Replace('\t', ' '), b.EffectsPorted, b.EffectsWanted,
@@ -786,7 +801,7 @@ public sealed class ChrEffects
                 b.EventsAdded, b.EventsDropped, b.TemplateDropped,
                 string.Join("; ", b.Events.OrderBy(e => e.Key).Select(e => $"{e.Key}: {e.Value}")), b.Note,
                 string.Join(" ", b.ScriptDropped.Order()), string.Join(" ", b.ScriptAdded.Order()),
-                string.Join(" ", b.CategoryDropped.Order()), string.Join(" ", b.ScriptMarkers.Order()), string.Join(" ", b.ScriptMoments.Order())));
+                string.Join(" ", b.ScriptLater.Order()), string.Join(" ", b.ScriptMarkers.Order()), string.Join(" ", b.ScriptMoments.Order())));
         foreach (var (id, reason) in _converter.Reasons.OrderBy(r => r.Key).Take(400))
             lines.Add($"# f{id}: {reason}");
         _sp?.WriteReport(_ctx, "enemy-speffects.tsv");

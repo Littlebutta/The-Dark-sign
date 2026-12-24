@@ -139,7 +139,7 @@ public static class ChrEffectsSelfTest
         int drain = sp.Port(11880);
         var drainRow = erSp[drain];
         Check("enemy SpEffects: the new ID is 700,000,000 + the DS3 ID, one row (no upgrade rows)", drain == 700_011_880 && erSp[drain + 1] is null && erSp.Rows.Count(r => r.ID >= 700_000_000 && r.ID <= 700_011_880) == 2);
-        Check("enemy SpEffects: DS3's values, defence, life drain and category (one effect of a category shows: the Jailer's lights) included, over Elden Ring's usual values for its own fields",
+        Check("enemy SpEffects: DS3's values, defence, life drain and category included, over Elden Ring's usual values for its own fields",
             drainRow is not null && Convert.ToSingle(drainRow["maxHpRate"].Value) == 0.9f && Convert.ToSingle(drainRow["physicsDiffenceRate"].Value) == 0.5f
             && Convert.ToSingle(drainRow["lifeReductionRate"].Value) == 0.25f && ParamDefaults.Int(drainRow, "erOnly") == 4 && ParamDefaults.Int(drainRow, "iconId") == -1
             && ParamDefaults.Int(drainRow, "spCategory") == 100 && ParamDefaults.Int(drainRow, "categoryPriority") == 4);
@@ -357,16 +357,33 @@ public static class ChrEffectsSelfTest
         var pontiffFx = scripts.Apply(514000, [5404, 10642]);
         Check("scripts: Pontiff's row gains the sword auras his script puts on him and never takes off",
             pontiffFx.Added.SequenceEqual([10640, 10641]) && pontiffFx.Dropped.Count == 0 && pontiffFx.Effects.SequenceEqual([5404, 10642, 10640, 10641]));
-        // One effect of a category: the Jailer's three lights in category 100, orange 11899 has the highest priority.
-        Add(ds3Sp, 11899, "Jailer - Weapon VFX", ("spCategory", 100), ("categoryPriority", 4));
-        Add(ds3Sp, 11902, "Jailer - Eye VFX", ("spCategory", 100), ("categoryPriority", 2));
-        Add(ds3Sp, 11903, "Jailer - Lantern light", ("spCategory", 100), ("categoryPriority", 1));
-        var (kept, lost) = ChrEffects.OnePerCategory([11903, 11899, 11902, 7000, 11899, 424242], id => ds3Sp[id]);
-        Check("category: of the Jailer's three lights in one category only the highest priority (orange 11899) stays; effects without a category stay",
-            kept.SequenceEqual([11899, 7000, 424242]) && lost.SequenceEqual([11903, 11902]));
-        Add(ds3Sp, 5404, "Animation ID Offset 1", ("spCategory", 100), ("animIdOffset", 1_000_000), ("maxHpRate", 1f), ("physDefRate", 1f));
-        Check("category: an effect that does more than show (a Ringed Knight's animation offset 5404 beside a light of its category) stays",
-            ChrEffects.OnePerCategory([5404, 11903], id => ds3Sp[id]) is { Kept: [5404, 11903], Dropped.Count: 0 });
+        // Effects of one category: the Jailer's three (100, three priorities) all show; Wolnir's whole and broken bracelet
+        // (165) and the Old Demon King's two fires (155) take each other's place; the stagger rules (1001) never do.
+        var orange = Add(ds3Sp, 11899, "Jailer - Weapon VFX", ("spCategory", 100), ("categoryPriority", 4));
+        var eyes = Add(ds3Sp, 11902, "Jailer - Eye VFX", ("spCategory", 100), ("categoryPriority", 2));
+        var cyan = Add(ds3Sp, 11901, "Jailer - Lantern VFX", ("spCategory", 100), ("categoryPriority", 1));
+        var handmaid = Add(ds3Sp, 11904, "Jailer", ("spCategory", 100), ("categoryPriority", 1));
+        var bracelet = Add(ds3Sp, 12250, "", ("spCategory", 165), ("categoryPriority", 1));
+        var broken = Add(ds3Sp, 12251, "", ("spCategory", 165), ("categoryPriority", 2));
+        var poise = Add(ds3Sp, 5362, "", ("spCategory", 1001), ("categoryPriority", 1));
+        var poise2 = Add(ds3Sp, 5363, "", ("spCategory", 1001), ("categoryPriority", 1));
+        Check("category: the Jailer's lantern, eyes and iron (100, three priorities) don't clash; equal priorities in 100 do, any in 165 do, none in 1001; an effect never clashes with itself",
+            !ChrEffects.Clash(orange, eyes) && !ChrEffects.Clash(orange, cyan) && !ChrEffects.Clash(eyes, cyan) && ChrEffects.Clash(cyan, handmaid)
+            && ChrEffects.Clash(bracelet, broken) && !ChrEffects.Clash(poise, poise2) && !ChrEffects.Clash(bracelet, orange) && !ChrEffects.Clash(bracelet, bracelet));
+        Add(ds3Sp, 10572, "Self-Enhancement", ("spCategory", 155), ("categoryPriority", 2));
+        Add(ds3Sp, 10575, "", ("spCategory", 155), ("categoryPriority", 2));
+        Check("category: an effect a script puts on in the place of one the enemy starts with (the Old Demon King's 10575 for 10572) is left to the script",
+            ChrEffects.TakeAnothersPlace([10572, 11901], [10575, 11899], id => ds3Sp[id]).SequenceEqual([10575]));
+        // Wolnir: 13805813 waits for a bracelet's health (4[06]) and only then puts the broken one's effect on.
+        var braceletEvent = new EMEVD.Event(13805813);
+        braceletEvent.Instructions.Add(new EMEVD.Instruction(4, 6, Ints(0x00000000, 3800800, 40, 0, 1)));
+        braceletEvent.Instructions.Add(new EMEVD.Instruction(ScriptEffects.Bank, ScriptEffects.SetId, Ints(3800800, 12251)));
+        var wolnirStart = new EMEVD.Event(13805810);
+        wolnirStart.Instructions.Add(new EMEVD.Instruction(ScriptEffects.Bank, ScriptEffects.SetId, Ints(3800800, 12250)));
+        var wolnirMap = new EMEVD();
+        wolnirMap.Events.AddRange([braceletEvent, wolnirStart]);
+        var wolnirFx = ScriptEffects.From([wolnirMap], new Dictionary<int, HashSet<int>> { [3800800] = [516000] }, new Dictionary<int, int> { [516000] = 1 }).Apply(516000, []);
+        Check("scripts: an effect set only after a body part's health runs out (Wolnir's broken bracelet) stays out of the row", wolnirFx.Added.SequenceEqual([12250]));
         var aura = Add(ds3Sp, 10640, "Pontiff - Heat Up", ("EffectVfx0", 4000), ("maxHpRate", 1f), ("physDefRate", 1f), ("effectEndurance", -1f));
         var pontiffNpc = Add(ds3Npc, 514000, "Pontiff", ("spEffectId0", 7000), ("spEffectId1", -1), ("spEffectId2", -1), ("spEffectId3", -1));
         var pontiffRow = Add(erNpc, 71050000, "Pontiff", ("spEffectID0", 5400), ("spEffectID1", -1), ("spEffectID2", -1), ("spEffectID3", -1),
