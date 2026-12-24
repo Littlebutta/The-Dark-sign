@@ -29,7 +29,12 @@ namespace DarkSign.Porter.Maps;
 /// </para>
 /// <para>
 /// DS3's side is <see cref="Ds3Fog"/>'s formula, read from its shader and frame captures: the distance fog, then the height
-/// fog over it, which row 0 of the port does without (Elden Ring's fog is by distance alone) and a copy can have.
+/// fog over it. Elden Ring's own fog has at most a layer of it (<see cref="Ds3HeightFog"/>); a copy has all of it.
+/// </para>
+/// <para>
+/// <b>Mist that grows upwards.</b> On a few maps row 0 itself has a height fog that thickens with height: it lays a quarter of its light
+/// over Farron Keep's sky, less over the Grand Archives', and darkens Filianore's Rest's. Elden Ring's fog has nothing of the
+/// kind, so there the far pieces in row 0 are drawn in it the same way (only models used once: a copy fits one place).
 /// </para>
 /// <para>
 /// A copy's fog is fixed, while the camera moves: it is right for scenery far enough away. Which pieces those are is
@@ -57,6 +62,9 @@ public static class MapFarFog
 
     /// <summary>The least change of light (DS3's, before exposure) worth two more copies.</summary>
     public const float Worth = 0.005f;
+
+    /// <summary>The least share of a mist that grows upwards worth giving far scenery in row 0.</summary>
+    public const float LeastMist = 0.05f;
 
     /// <summary>One fog row of DS3's draw params: its distance fog and the height fog over it (<see cref="Ds3Fog"/>).</summary>
     public sealed record Row(Ds3Fog.Row Distance, Ds3Fog.HeightRow? Height, float MapHeight)
@@ -87,12 +95,12 @@ public static class MapFarFog
     /// <param name="Place">A part's place in the map.</param>
     /// <param name="Eye">The middle of the played area.</param>
     /// <param name="Reach">How far the player gets from it.</param>
-    public sealed record Piece(int RowId, Row Own, Row Map, Ds3Fog.ErFog Fog, Matrix4x4 Place, Vector3 Eye, float Reach)
+    /// <param name="Mist">The layer of the map's own file, if it has one.</param>
+    public sealed record Piece(int RowId, Row Own, Row Map, Ds3Fog.ErFog Fog, Matrix4x4 Place, Vector3 Eye, float Reach, Ds3HeightFog.Layer? Mist = null)
     {
-        /// <summary>T: what Elden Ring's fog lets through at a distance. Everything here takes it from this one place. It is
-        /// the port's formula; the game's density has read 0.6 to 4 times what was written in some slots
-        /// (reports/night-1129/game6), and a factor for that belongs here.</summary>
-        public float Through(float distance) => 1 - Fog.Amount(distance);
+        /// <summary>T: what Elden Ring's fog lets through at a distance and height (the eye's own when none is given). Everything
+        /// here takes it from this one place, and it is the port's formula.</summary>
+        public float Through(float distance, float? y = null) => (float)(1 - Ds3HeightFog.Hidden(Fog, Mist, Eye.Y, y ?? Eye.Y, distance));
     }
 
     /// <summary>
@@ -150,8 +158,9 @@ public static class MapFarFog
     }
 
     /// <summary>
-    /// The models of a map whose parts name a fog row of their own that differs from row 0, by model number. A model whose
-    /// parts name several rows is left to row 0 (rooms' pieces; no far piece does).
+    /// The models of a map whose parts name a fog row of their own that differs from row 0, by model number, and where row 0 has a
+    /// mist that grows upwards the models used once in it. A model whose parts name several rows is left to row 0 (rooms'
+    /// pieces; no far piece does).
     /// </summary>
     public static Dictionary<string, Piece> Pieces(MSB3 ds3Msb, GPARAM ds3, Func<string, string> modelNumber) =>
         Pieces(ds3Msb, ds3, ds3Msb.Parts.MapPieces.Select(p => (modelNumber(p.ModelName), p.Gparam.FogParamID, (MSB3.Part)p)));
@@ -163,16 +172,22 @@ public static class MapFarFog
         float mapHeight = MapNavmesh.MapOffset(ds3Msb)?.Translation.Y ?? 0;
         if (Row.Read(ds3, 0, mapHeight) is not { } map)
             return pieces;
+        bool upwards = map.Height is { } height && Ds3Fog.Height(height, mapHeight) is { Slope: > 0, Strength: > LeastMist };
         var er = Ds3Fog.ToEldenRing(Ds3Fog.CurveOf(map.Distance));
         var (eye, reach) = PlayedArea(ds3Msb);
+        var mist = new Lazy<Ds3HeightFog.Layer?>(() => MapMist.Built != MapMist.Form.Layer ? null : Ds3HeightFog.For(Ds3HeightFog.Places.Of(ds3Msb), 0, ds3).Layer);
         foreach (var parts in all.GroupBy(p => p.Model, StringComparer.OrdinalIgnoreCase))
         {
             var rows = parts.Select(p => p.Row).Distinct().ToList();
-            if (rows is not [> 0] || Row.Read(ds3, rows[0], mapHeight) is not { } own || own == map)
+            if (rows is [<= 0] && upwards && parts.Select(p => p.Part).ToList() is [MSB3.Part.MapPiece])
+                rows[0] = 0;
+            else if (rows is not [> 0])
+                continue;
+            if (Row.Read(ds3, rows[0], mapHeight) is not { } own || own == map && rows[0] > 0)
                 continue;
             // Several parts of one model share its vertices: the one at the middle distance stands for them.
             var place = parts.Select(p => p.Part).OrderBy(p => Vector3.Distance(p.Position, eye)).ElementAt(parts.Count() / 2);
-            pieces[parts.Key] = new Piece(rows[0], own, map, er, MapStandInTrim.World(place), eye, reach);
+            pieces[parts.Key] = new Piece(rows[0], own, map, er, MapStandInTrim.World(place), eye, reach, mist.Value);
         }
         return pieces;
     }
@@ -187,7 +202,7 @@ public static class MapFarFog
             return null;
         var at = positions.Select(p => Vector3.Transform(p, piece.Place)).Select(p => (Distance: Vector3.Distance(p, piece.Eye), p.Y)).OrderBy(x => x.Distance).ToList();
         var (distance, y) = at[at.Count / 2];
-        float through = piece.Through(distance);
+        float through = piece.Through(distance, y);
         if (through <= 0.02f)
             return null;
         var plan = new Plan(piece, distance, through, lit ? 1 : 1 / through);
@@ -198,7 +213,7 @@ public static class MapFarFog
         double without = 0, with = 0;
         foreach (var d in new[] { MathF.Max(0, distance - piece.Reach), distance, distance + piece.Reach })
         {
-            float t = piece.Through(d);
+            float t = piece.Through(d, y);
             // Over dark, middle and bright scenery: a fog as bright as the scene would hide how much of it is wrong.
             foreach (float luma in new[] { SceneLuma / 4, SceneLuma, SceneLuma * 3 })
             {

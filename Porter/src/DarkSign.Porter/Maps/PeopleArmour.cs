@@ -109,13 +109,37 @@ public sealed class PeopleArmour
     public static string ItemNumField(int i) => $"itemNum_{i + 1:D2}";
     public static string SpellField(int i) => $"equip_Spell_{i + 1:D2}";
 
+    /// <summary>
+    /// The levels in a CharaInitParam row: DS3's field and Elden Ring's (attunement is Elden Ring's mind, luck its arcane).
+    /// A person's health, attack and defence are worked out from these, not from its NpcParam row: Vargram, vigor 28 (910
+    /// health) on area scaling 3.367, has the 3,063 the game shows for him, with 1,551 in his row as in every person's.
+    /// </summary>
+    public static readonly (string Ds3, string Er)[] LevelFields =
+    [
+        ("soulLvl", "soulLv"), ("baseVit", "baseVit"), ("baseWil", "baseWil"), ("baseEnd", "baseEnd"), ("baseStr", "baseStr"),
+        ("baseDex", "baseDex"), ("baseMag", "baseMag"), ("baseFai", "baseFai"), ("baseLuc", "baseLuc"),
+    ];
+
+    /// <summary>Ring slots both games have (DS3's fifth holds the covenant).</summary>
+    public const int RingSlots = 4;
+    private static string Ds3RingField(int i) => $"equip_Accessory{i + 1}";
+    public static string RingField(int i) => $"equip_Accessory{i + 1:D2}";
+
+    /// <summary>
+    /// DS3's Estus only its people carry, as the flask Elden Ring's people carry: the same heal (30% and 50% of their
+    /// health) and the same empty row after the last one. Without a row their slot was empty and nobody ever healed.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<int, int> Flasks = new Dictionary<int, int> { [100010] = 50200, [100011] = 50201, [100020] = 50202, [100021] = 50203 };
+
     /// <param name="Hides">DS3's hide flags (<see cref="Ds3Hides"/>), or null when the DS3 row has none.</param>
     public sealed record Piece(int Ds3Protector, int Category, int Ds3Model, string Name, byte[]? Hides = null);
     /// <param name="Weapons">DS3's value of each of <see cref="WeaponSlots"/> (-1 empty); null: not read, the stand-in's are kept.</param>
     /// <param name="Items">DS3's goods and count in each of the <see cref="ItemSlots"/> item slots; null: not read, the stand-in's are kept.</param>
     /// <param name="Spells">DS3's spell in each of the <see cref="SpellSlots"/> spell slots; null: not read, the stand-in's are kept.</param>
+    /// <param name="Levels">DS3's value of each of <see cref="LevelFields"/>; null: not read, the stand-in's are kept.</param>
+    /// <param name="Rings">DS3's ring in each of the <see cref="RingSlots"/> slots (-1 empty); null: not read, the stand-in's are kept.</param>
     public sealed record Look(int Ds3CharaInit, string Name, int Sex, IReadOnlyList<Piece?> Pieces, IReadOnlyList<int>? Weapons = null,
-        IReadOnlyList<(int Id, int Count)>? Items = null, IReadOnlyList<int>? Spells = null);
+        IReadOnlyList<(int Id, int Count)>? Items = null, IReadOnlyList<int>? Spells = null, IReadOnlyList<int>? Levels = null, IReadOnlyList<int>? Rings = null);
 
     private readonly Dictionary<int, Look> _looks = [];
     /// <summary>DS3 armour model -> its new number (one number for every slot of a DS3 set, so shared textures keep matching).</summary>
@@ -133,6 +157,10 @@ public sealed class PeopleArmour
 
     /// <summary>The CharaInit row a DS3 person placed with this DS3 row wears, or null when it has no look.</summary>
     public int? LookFor(int ds3CharaInit) => _looks.ContainsKey(ds3CharaInit) ? CharaInitBase + ds3CharaInit : null;
+
+    /// <summary>The vigor DS3 gives the person of this row; 0 when it isn't known.</summary>
+    public int VigorOf(int ds3CharaInit) =>
+        _looks.GetValueOrDefault(ds3CharaInit)?.Levels is { } levels ? Math.Max(0, levels[Array.FindIndex(LevelFields, f => f.Ds3 == "baseVit")]) : 0;
 
     public static int Cell(PARAM.Row row, string name) =>
         row.Cells.FirstOrDefault(c => c.Def.InternalName.Equals(name, StringComparison.OrdinalIgnoreCase))?.Value is { } v and not byte[]
@@ -182,7 +210,9 @@ public sealed class PeopleArmour
             }
             plan._looks[id] = new Look(id, row.Name ?? "", Cell(row, "NpcPlayerSex"), pieces, WeaponSlots.Select(w => Cell(row, w.Field)).ToList(),
                 Enumerable.Range(0, ItemSlots).Select(i => (Cell(row, ItemField(i)), Cell(row, ItemNumField(i)))).ToList(),
-                Enumerable.Range(0, SpellSlots).Select(i => Cell(row, SpellField(i))).ToList());
+                Enumerable.Range(0, SpellSlots).Select(i => Cell(row, SpellField(i))).ToList(),
+                LevelFields.Select(f => Cell(row, f.Ds3)).ToList(),
+                Enumerable.Range(0, RingSlots).Select(i => Cell(row, Ds3RingField(i))).ToList());
         }
         return plan;
     }
@@ -518,12 +548,14 @@ public sealed class PeopleArmour
     /// <paramref name="weapon"/> maps a DS3 weapon or ammunition ID to the Elden Ring row the person holds (null: none);
     /// without it the people keep their stand-in's weapons. <paramref name="goods"/> and <paramref name="spell"/> map
     /// DS3's goods and spells the same way (<see cref="Supply"/>); without them the stand-in's items and spells stay.
+    /// <paramref name="ring"/> maps DS3's rings. The levels are always DS3's (<see cref="Level"/>).
     /// </summary>
-    public string WriteParams(ParamStore regulation, Func<int, int?>? weapon = null, Func<int, int?>? goods = null, Func<int, int?>? spell = null)
+    public string WriteParams(ParamStore regulation, Func<int, int?>? weapon = null, Func<int, int?>? goods = null, Func<int, int?>? spell = null,
+        Func<int, int?>? ring = null)
     {
         var protector = regulation.Get("EquipParamProtector") ?? throw new InvalidDataException("no EquipParamProtector");
         var charaInit = regulation.Get("CharaInitParam") ?? throw new InvalidDataException("no CharaInitParam");
-        int protectors = 0, looks = 0, faces = 0, noStandIn = 0;
+        int protectors = 0, looks = 0, faces = 0, noStandIn = 0, levelled = 0;
         HideNumbers.MarkElden(protector);
         foreach (var piece in _looks.Values.SelectMany(l => l.Pieces).OfType<Piece>().DistinctBy(p => p.Ds3Protector).Where(p => _converted.Contains(p.Ds3Protector)))
         {
@@ -564,6 +596,10 @@ public sealed class PeopleArmour
                 Arm(row, look, weapon);
             if (goods is not null && spell is not null)
                 Supply(row, look, goods, spell);
+            if (ring is not null)
+                Wear(row, look, ring);
+            if (Level(row, look))
+                levelled++;
             charaInit.Rows.Add(row);
             looks++;
         }
@@ -573,7 +609,35 @@ public sealed class PeopleArmour
                + (noStandIn > 0 ? $"; {noStandIn} stand-in rows missing" : "")
                + (weapon is null ? "; weapons: the stand-ins' own" : $"; weapons: {_armed} DS3 weapons held, {_emptied} slots emptied as in DS3, {_unmapped} DS3 weapons not ported (stand-in's kept)")
                + (goods is null || spell is null ? "; items and spells: the stand-ins' own"
-                   : $"; items: {_items} DS3 goods carried, {_itemsMissing} not ported (slot left empty); spells: {_spells} DS3 spells, {_spellsMissing} not ported (slot left empty)");
+                   : $"; items: {_items} DS3 goods carried, {_itemsMissing} not ported (slot left empty); spells: {_spells} DS3 spells, {_spellsMissing} not ported (slot left empty)")
+               + $"; {levelled} at DS3's levels" + (ring is null ? "" : $", {_rings} DS3 rings worn");
+    }
+
+    /// <summary>Puts DS3's levels in a person's row; false when they weren't read or the row has none of the fields.</summary>
+    public static bool Level(PARAM.Row row, Look look)
+    {
+        if (look.Levels is not { } levels)
+            return false;
+        bool any = false;
+        for (int i = 0; i < LevelFields.Length && i < levels.Count; i++)
+            if (levels[i] > 0)
+                any |= SetCell(row, LevelFields[i].Er, levels[i]);
+        return any;
+    }
+
+    private int _rings;
+
+    /// <summary>Puts DS3's rings in a person's row, slot for slot, and empties the others (Hodrick's two Tearstone rings).</summary>
+    public void Wear(PARAM.Row row, Look look, Func<int, int?> ring)
+    {
+        if (look.Rings is not { } rings)
+            return;
+        for (int i = 0; i < RingSlots && i < rings.Count; i++)
+        {
+            int? er = rings[i] > 0 ? ring(rings[i]) : null;
+            if (SetCell(row, RingField(i), er ?? -1) && er is not null)
+                _rings++;
+        }
     }
 
     private int _items, _itemsMissing, _spells, _spellsMissing;
@@ -617,6 +681,32 @@ public sealed class PeopleArmour
                         Notes.Add($"spell {ds3} ({look.Name}, {SpellField(i)}): no ported DS3 spell; the slot is left empty");
                 }
             }
+    }
+
+    /// <summary>
+    /// The Elden Ring level at which a person's weapon hits as hard as DS3's does at its own (the last two digits of a
+    /// weapon number: Sirris's estoc is +8, 1.8 times its attack). Both games keep the rates in ReinforceParamWeapon, one
+    /// row per level from the weapon's type on, but Elden Ring's rise faster (DS3's +4 is 1.4 times the attack, a ported
+    /// weapon's <see cref="WeaponUpgrades"/> 1.58 and its +3 1.46), so the level nearest in attack is taken. 0 when a row is missing. Up to the first full build every
+    /// person held theirs at +0.
+    /// </summary>
+    public static int WeaponLevel(PARAM ds3Weapons, PARAM? ds3Levels, int ds3, PARAM erWeapons, PARAM? erLevels, int er)
+    {
+        const int Most = 25;
+        int level = ds3 >= 1_000_000 ? ds3 % 100 : 0;
+        if (level == 0 || er % 100 != 0 || ds3Weapons[ds3 - level] is not { } from || erWeapons[er] is not { } to)
+            return 0;
+        static double Rate(PARAM? levels, int row) =>
+            levels?[row]?.Cells.FirstOrDefault(c => c.Def.InternalName == "physicsAtkRate")?.Value is { } v and not byte[] ? System.Convert.ToDouble(v) : double.NaN;
+        double wanted = Rate(ds3Levels, Cell(from, "reinforceTypeId") + level);
+        if (double.IsNaN(wanted))
+            return 0;
+        int type = Cell(to, "reinforceTypeId"), best = 0;
+        double off = double.PositiveInfinity;
+        for (int k = 0; k <= Most && Rate(erLevels, type + k) is var rate && !double.IsNaN(rate); k++)
+            if (Math.Abs(rate - wanted) < off - 1e-4)
+                (best, off) = (k, Math.Abs(rate - wanted));
+        return best;
     }
 
     private int _armed, _emptied, _unmapped;

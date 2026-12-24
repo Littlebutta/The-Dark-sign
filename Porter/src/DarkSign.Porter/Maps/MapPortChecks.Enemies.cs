@@ -20,6 +20,7 @@ public static partial class MapPortChecks
         yield return ("people: versions DS3's scripts switch on and off are all placed (the scripts pick one: Hawkwood's dice roll)", PeopleScriptedVersions);
         yield return ("people: DS3 humans with a DS3 look stand as an Elden Ring person wearing it; the rest stay out", PeopleArmourPlacement);
         yield return ("people: DS3's items and spells, slot for slot, and DS3's goal scripts on the think copy (Halflight cast no spears on Inquisitor Ghiza's items and AI, 2026-12-04)", PeopleSuppliesAndAi);
+        yield return ("people: DS3's name, health, souls, drops, effects, levels and rings, not the stand-in's (Sirris had 6 times her health, 2026-12-24)", PeopleDs3Values);
                 yield return ("enemies: placed at DS3's spot with the DS3 entity moved to the slot, on its collision, and read back", EnemyPlacement);
         yield return ("validate: an enemy with no collision warns; bonfire talkers and wave roster enemies, which name none on purpose, are counted apart", EnemyFloorCheck);
     }

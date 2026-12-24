@@ -92,7 +92,24 @@ public static partial class MapPortChecks
         var pieces = MapFarFog.Pieces(msb, ds3, MapPorter.ModelNumber);
         Expect(pieces.Keys.SequenceEqual(["903100"]) && pieces["903100"] is { RowId: 310, Own.Distance.Dist: 850 } p0 && p0.Place.Translation == new Vector3(0, -70, 0),
             $"the pieces with a row of their own: {string.Join(", ", pieces.Select(p => p.Key + " " + p.Value.RowId))}");
+
+        // Farron Keep's row 0 has a mist that grows upwards: its sky and far land take it, a piece players stand at doesn't, and
+        // neither does a model used twice.
+        var farron = FogDs3(FarronFog);
+        var own = MapAtmosphere.Group(farron, "Fog")!;
+        own.Params.Add(P("Fog-heightColor", GPARAM.ParamType.Float4, new Vector4(0.749f, 0.752f, 0.766f, 0.245f)));
+        foreach (var (name, value) in new[] { ("heightDist", 1.8f), ("HeightOffset", 30f), ("heightFogIntencity", 0.01f) })
+            own.Params.Add(P("Fog-" + name, GPARAM.ParamType.Float, value));
+        msb.Parts.MapPieces.Add(new MSB3.Part.MapPiece { Name = "m900110_2000", ModelName = "m900110" });
+        msb.Parts.MapPieces.Add(new MSB3.Part.MapPiece { Name = "m000100_0001", ModelName = "m000100", Position = new Vector3(5, 0, 0) });
+        pieces = MapFarFog.Pieces(msb, farron, MapPorter.ModelNumber);
+        Expect(string.Join(" ", pieces.Keys.Order()) == "000101 900110" && pieces.Values.All(p => p.RowId == 0), $"row 0's own mist: {string.Join(" ", pieces.Keys.Order())}");
+        Vector3[] sky = [new(-3000, 500, 0), new(3000, 1500, 0), new(0, 3000, 0)], near = [new(-10, 0, 0), new(10, 60, 0), new(0, 30, 0)];
+        Expect(MapFarFog.Of(pieces["900110"], sky, lit: false) is { } dome && Near(dome.Piece.Own.At(3000, 1500).Share, 1 - 0.65f * 0.755f, 0.01f), "the sky takes a quarter of the mist over the distance fog");
+        Expect(MapFarFog.Of(pieces["000101"], near, lit: true) is null, "a piece near by keeps the map's fog");
     }
+
+    private static readonly Ds3Fog.Row FarronFog = new(new(0.506f, 0.49f, 0.456f, 0.35f), 30, 15, 1, 0.4f);
 
     private static void FarFogCopies()
     {

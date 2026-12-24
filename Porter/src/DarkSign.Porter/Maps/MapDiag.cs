@@ -95,6 +95,8 @@ public static class MapDiag
             Console.WriteLine($"map-diag people-flags: {PeopleFlags.Write(ctx, erMaps, erDefs)} flags in {ctx.ModPath(PeopleFlags.ListFile)}");
             return 0;
         }
+        if (args.Count > 0 && args[0].Equals("mist", StringComparison.OrdinalIgnoreCase))
+            return MapMistDiag.Run(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("people", StringComparison.OrdinalIgnoreCase))
             return MapPeopleDiag.Run(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("music", StringComparison.OrdinalIgnoreCase))
@@ -115,6 +117,7 @@ public static class MapDiag
             Console.Error.WriteLine("map-diag stand-ins [DS3 map ID...] (low-detail stand-ins and far views the port leaves out, from DS3's files)");
             Console.Error.WriteLine("map-diag people [DS3 map ID...]    (DS3's people: rows, DS3 teams, team script lines; what the built mod placed and its teams)");
             Console.Error.WriteLine("map-diag people-flags              (writes Mods\\ER\\darksign_people_flags.txt for the in-game people flag log, from the built mod)");
+            Console.Error.WriteLine("map-diag mist <DS3 map ID|all> <box|layer|probe x,y,z|off> (DS3's height fog on the built mod: fog boxes, a fog layer, test boxes round a spot, as built)");
             Console.Error.WriteLine("map-diag music [DS3 map ID...]     (DS3's sound regions, the script events that switch music and what starts them)");
             Console.Error.WriteLine("map-diag world [DS3 map ID...]     (every map's pieces, collisions and walkable floor in DS3's shared world space, TSVs)");
             Console.Error.WriteLine("map-diag view-lists [stay|drop|near|old] (what the built layouts show from each floor; keep hidden pieces loaded, drop them, or show everything near from everywhere as before the lists)");

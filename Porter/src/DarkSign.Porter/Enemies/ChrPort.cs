@@ -878,7 +878,8 @@ public static partial class ChrPort
     /// here leaves the files but takes the characters back out of darksign_chr_map.tsv... it can't, the maps are
     /// already placed; so rows are added even when a part fails, and the report says what didn't.
     /// </summary>
-    public static string ApplyParams(PorterContext ctx, GameArchives erArchives, Result result)
+    /// <param name="people">The placed DS3 people: their rows are written along, with the enemies' effects and drops.</param>
+    public static string ApplyParams(PorterContext ctx, GameArchives erArchives, Result result, Maps.QuietStandIns? people = null)
     {
         if (result.Params.Count == 0)
             return "enemies: nothing to add";
@@ -921,6 +922,10 @@ public static partial class ChrPort
                 result.Notes.Add($"c{plan.Ds3.Chr:D4} {plan.Ds3.Name}: params failed ({Describe(ex)})");
             }
         }
+        string peopleLine = "";
+        if (people is { HasRows: true })
+            try { peopleLine = "\n  " + people.WriteParams(regulation, ds3, drops); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { result.Notes.Add($"people: DS3's values not written ({Describe(ex)}); the stand-in step tries again without DS3's drops"); }
         if (regulation.Get("LockCamParam") is { } erCams && ds3.Get("LockCamParam") is { } ds3Cams)
             try
             {
@@ -993,7 +998,7 @@ public static partial class ChrPort
         return $"enemies: {rows + fallback} NpcParam rows ({fallback} plain template copies; {RowsWithDs3Fields} with DS3's own values in " +
                $"{Ds3FieldsCopied} shared fields and {TemplateFieldsCleared} template-only fields cleared, {Ds3TeamsCopied} on DS3's own team, {PhantomRows} with DS3's phantom colours, {CoopScalingSet} given their kind's co-op scaling), {thinkRows} NpcThinkParam rows (DS3 AI), {attacks.Summary}" +
                $"{(failed > 0 ? $", {failed} characters' params failed (first: {result.Notes.FirstOrDefault(n => n.Contains("params failed")) ?? ""})" : "")}" +
-               $"{(result.Notes.FirstOrDefault(n => n.Contains("attacks not ported")) is { } a ? $"; {a}" : "")}" + effects + dropSummary;
+               $"{(result.Notes.FirstOrDefault(n => n.Contains("attacks not ported")) is { } a ? $"; {a}" : "")}" + effects + dropSummary + peopleLine;
     }
 
     /// <summary>The F1 menu's spawn list; a failure only costs the menu its list (it falls back to a built-in one).</summary>
@@ -2783,6 +2788,23 @@ public static partial class ChrPort
         // A is its voidborn, B its undead, C and D its dragons, and E and F are on none of its characters. By name DS3's
         // hollows were voidborn and the Abyss's undead. WeaponPort.WeakRates gives DS3's weapons the same kinds.
         ["isdemon"] = "isweaka", ["isweaksaint"] = "isweakb", ["isweaka"] = "isweakf", ["isweakb"] = "isweake",
+        // Fields Paramdex names wrongly in DS3 (2026-12-24). From 0x100 to 0x15b every DS3 field sits 4 bytes before Elden
+        // Ring's (bits and all), from 0x170 to 0x223 8 bytes; these were the ones whose name said otherwise, and both
+        // programs read each pair the same way. DS3's 0x149 bit 4, set on 790 of its 1,077 rows, is "shake the controller
+        // when hit" (DS3 1.15.2 +0x9d0070, Elden Ring 2.7.2 +0x44febd). By name it became Elden Ring's isSoulGetByBoss,
+        // which means "a boss: his souls come with the boss reward" (+0x595a97), and a row with it gives nothing when
+        // killed (+0x652cc5): no souls and no wisps flying to the player from 601 kinds of ported enemy. DS3's own bit for
+        // that is 0x159 bit 0 (+0x485805 and +0x899286).
+        ["issoulgetbyboss"] = "ishitrumble", ["ismultmodeboss"] = "issoulgetbyboss",
+        ["ismultilingual"] = "issmoothturn",            // 0x149 bit 5: +0x3cfe96, +0x322c60
+        ["maxankleangle"] = "darkguardcutrate",         // 0x1bc: +0x637320, +0x68a690
+        ["subnpctype"] = "freezeguardresist",           // 0x1da: 0, 60, 75, 80... on the rows that guard
+        ["footankle"] = "maxanklepitchangle",           // 0x1d4: how far a foot tilts to the ground (+0x9a2f9f, +0x4198c2)
+        ["behmemsize"] = "isuselowhitfootik",           // 0x159 bit 2: the giants', dragons' and big demons' feet
+        ["unk4"] = "iscalculatepvpdamage",              // 0x159 bit 3: +0x633385, +0x684092
+        // The size of the texture blood, water and dirt are painted on (256 for most, 64 to 128 for small ones; +0x8aa092,
+        // +0x4cfa61), and the model detail from which cloth stands still (-1 on nearly all: never; +0x88f0f2, +0x3f2b82).
+        ["staminaguarddefval"] = "paintrendertargetsize", ["subclothupdateoffset"] = "clothofflodlevel",
     };
 
     /// <summary>
