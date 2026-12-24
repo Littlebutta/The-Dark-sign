@@ -263,7 +263,10 @@ public sealed class PeopleArmour
         Interlocked.Add(ref _sharedTextures, added.Count);
         if (_ds3Mtds is { } layered)
             foreach (var model in models.Values)
+            {
                 Interlocked.Add(ref _mixed, Enemies.ChrLayers.Bake(model, layered, held.GetValueOrDefault, added).Count);
+                Interlocked.Add(ref _mixed, Enemies.ChrMail.Bake(model, held.GetValueOrDefault, added).Count);
+            }
         // Every texture the binder ships carries this file's own tag (ChrModel.Owned): the low-detail copy its own
         // ("BD_M_5000_L_..."), so no two files the game may hold at once share a texture name.
         var shipped = held.Keys.Concat(added.Select(t => t.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);

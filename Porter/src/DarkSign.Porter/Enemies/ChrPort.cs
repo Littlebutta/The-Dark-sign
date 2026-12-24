@@ -1756,10 +1756,13 @@ public static partial class ChrPort
         var ds3Mtds = ChrBlend.Ds3Mtds(ds3);
         var mixed = new List<TPF.Texture>();
         var layers = ChrLayers.Bake(flver, ds3Mtds, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), mixed);
+        var mail = ChrMail.Bake(flver, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), mixed);
         if (mixed.Count > 0)
             sources.Add(new TPF { Platform = TPF.TPFPlatform.PC, Textures = mixed });
         if (layers.Count > 0)
             notes.Add($"two-layer materials: {string.Join("; ", layers)}");
+        if (mail.Count > 0)
+            notes.Add($"chain mail on Elden Ring's: {string.Join("; ", mail)}");
         // Every texture this character ships carries its own ID, borrowed and generic ones too (ChrModel.Owned).
         var shipped = sources.SelectMany(p => p.Textures).Select(tx => tx.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string oldChrTag = $"c{x:D4}", newChrTag = $"c{n:D4}";
