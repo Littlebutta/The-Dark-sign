@@ -15,9 +15,12 @@ namespace DarkSign.Porter.Maps;
 /// offset (<see cref="SunTurn"/>).</item>
 /// <item>VolumetricFog: the Elden Ring fog that draws DS3's distance fog (<see cref="Ds3Fog"/>).</item>
 /// <item>The darker edges of DS3's picture (<see cref="MapVignette"/>).</item>
+/// <item>Bloom: DS3's glow round bright things (<see cref="MapBloom"/>).</item>
+/// <item>LightShaft: the rays of DS3's sun or moon (<see cref="MapLightShafts"/>).</item>
+/// <item>Lens Simulation off: DS3 doesn't blur its far views and skies (<see cref="MapLensBlur"/>).</item>
 /// <item>ColorGrading off, so no colosseum's tint is laid over DS3's colours.</item>
 /// </list>
-/// Bloom and every other group stay the host's.
+/// Every other group stays the host's.
 /// </summary>
 public static class MapAtmosphere
 {
@@ -456,6 +459,12 @@ public static class MapAtmosphere
             changes.Add(toneNote);
         if (lightReference is not null && MapVignette.Apply(gparam, ds3) is { } edges)
             changes.Add(edges);
+        if (lightReference is not null && MapBloom.Apply(gparam, ds3) is { } glow)
+            changes.Add(glow);
+        if (lightReference is not null && MapLightShafts.Apply(gparam, ds3) is { } rays)
+            changes.Add(rays);
+        if (lightReference is not null && MapLensBlur.Apply(gparam) is { } lens)
+            changes.Add(lens);
         // DS3's light values are on one scale across maps (MapLightScale); every light set takes DS3's lights on it.
         var scale = MapLightScale.For(lightReference, ds3Reference, ds3);
         changes.Add(scale.Text);

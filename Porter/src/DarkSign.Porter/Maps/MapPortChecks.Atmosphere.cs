@@ -16,6 +16,9 @@ public static partial class MapPortChecks
         yield return ("far views: a low-detail copy of an area with ordinary textures, drawn only from a lookout, is left out; the sky dome, a building shell and a piece drawn with most of what it covers stay", FarViews);
         yield return ("atmosphere: the slot's gparam takes DS3's sun and fog, no colour grading", Atmosphere);
         yield return ("atmosphere: the picture's edges darken as DS3's do", PictureEdges);
+        yield return ("atmosphere: bright things glow as DS3's do", BrightGlow);
+        yield return ("atmosphere: the sun and the moon throw DS3's rays", SkyRays);
+        yield return ("atmosphere: far views and skies aren't blurred", NoLensBlur);
         yield return ("atmosphere: the sun's direction turns with DS3's map offset, like the map's lamps and baked light", SunTurned);
         yield return ("light sets: parts name Elden Ring's sets (one set lights the whole frame; DS3's per-part sets flickered), and the draw params write any DS3 set something names", LightSets);
         yield return ("light sets: set 0, every set a map piece names and DS3's places carry DS3's own sun, second and local lights on the map's light scale, each once", Ds3OwnLights);
@@ -60,6 +63,135 @@ public static partial class MapPortChecks
         Expect(now.SequenceEqual([MapVignette.PowerFor(0.35f), MapVignette.PowerFor(0.35f), 2f, 0f, 0f]) && note!.Contains("side edges 76"), $"every value of the slot is DS3's: {string.Join(" ", now)} ({note})");
         Expect(MapVignette.Apply(slot, Draw()) == "picture edges: as bright as the middle, as in DS3" && (float)slot.Groups[0].Params[0].Values[0] == 0, "none without DS3's number");
         Expect(MapVignette.Apply(new GPARAM(), Draw()) is null && MapVignette.Apply(Draw(), Draw()) is null, "draw params without the numbers are left alone");
+    }
+
+    private static void BrightGlow()
+    {
+        static GPARAM.Param P(string name, GPARAM.ParamType type, object value, params int[] ids)
+        {
+            var p = new GPARAM.Param(name, name, type) { TimeOfDay = [.. ids.Select(_ => 0f)] };
+            p.ValueIDs.AddRange(ids);
+            p.Values.AddRange(ids.Select(_ => value));
+            return p;
+        }
+        static GPARAM Draw(params (string Long, string Short, GPARAM.Param[] Params)[] groups)
+        {
+            var g = new GPARAM { Game = GPARAM.GPGame.Sekiro };
+            foreach (var (name, shortName, ps) in groups)
+            {
+                g.Unk3s.Add(new GPARAM.Unk3(g.Groups.Count) { ValueIDs = [.. ps.SelectMany(p => p.ValueIDs).Distinct()] });
+                var group = new GPARAM.Group(name, shortName);
+                group.Params.AddRange(ps);
+                g.Groups.Add(group);
+            }
+            return g;
+        }
+        // The High Wall's and Irithyll's numbers.
+        static GPARAM Ds3(float luminance, float threshold, int levels, float radius, float contrast) => Draw(
+            ("Bloom[Yebis]", "Bloom", [P("Yebis-GlareLuminance", GPARAM.ParamType.Float, luminance, 0), P("Yebis-GlareThreshold", GPARAM.ParamType.Float, threshold, 0),
+                P("Yebis-GlareNumLevels", GPARAM.ParamType.IntA, levels, 0), P("Yebis-GlareBloomGaussianRadiusScale", GPARAM.ParamType.Float, radius, 0)]),
+            ("Tone Map[Yebis]", "Tone Map", [P("Yebis-FilmicContrast", GPARAM.ParamType.Float, contrast, 0)]));
+        var wall = MapBloom.For(Ds3(6, 0.3f, 8, 1.5f, 0.15f))!.Value;
+        var irithyll = MapBloom.For(Ds3(3, 0.5f, 6, 0.5f, 0.3f))!.Value;
+        Expect(Math.Abs(wall.Strength - 0.928) < 0.001 && Math.Abs(wall.Threshold - 0.366) < 0.001 && wall.Radius == 1.5f, $"the High Wall's glow: {wall}");
+        Expect(Math.Abs(irithyll.Strength - 0.348) < 0.001 && Math.Abs(irithyll.Threshold - 0.59) < 0.001 && irithyll.Radius == 0.5f, $"Irithyll's glow: {irithyll}");
+
+        var slot = Draw(("Tone Map[Yebis]", "Tone Map", [P("GS Presents - ToneMap-Exposure", GPARAM.ParamType.Float, 1.4f, 0, 10)]), ("Bloom[Yebis]", "Bloom", []));
+        var note = MapBloom.Apply(slot, Ds3(6, 0.3f, 8, 1.5f, 0.15f));
+        MapBloom.Apply(slot, Ds3(6, 0.3f, 8, 1.5f, 0.15f));
+        var back = GPARAM.Read(slot.Write());
+        var bloom = MapAtmosphere.Group(back, "Bloom")!;
+        var ids = back.Unk3s.Single(u => u.GroupIndex == back.Groups.IndexOf(bloom)).ValueIDs;
+        Expect(bloom.Params.Count == 9 && ids.SequenceEqual([0, 10]) && bloom.Params.All(p => p.ValueIDs.SequenceEqual([0, 10]) && p.Values.Distinct().Count() == 1),
+            $"nine values, once each, for every value ID of the tone curve: {bloom.Params.Count}, IDs {string.Join(" ", ids)}");
+        var values = bloom.Params.Select(p => Convert.ToDouble(p.Values[0])).ToList();
+        Expect(values.Zip([1, 8, wall.Strength, wall.Threshold, 1, 1.5, 0, 1, 0.8]).All(v => Math.Abs(v.First - v.Second) < 1e-5) && note!.Contains("strength 0.928"),
+            $"DS3's glow after a write and a read: {string.Join(" ", values)} ({note})");
+        Expect(MapBloom.Apply(slot, Draw()) == "glow: none, as in DS3" && Convert.ToInt32(MapAtmosphere.Group(slot, "Bloom")!.Params[0].Values[0]) == 0, "none without DS3's numbers");
+        Expect(MapBloom.Apply(Draw(("Bloom[Yebis]", "Bloom", [])), Ds3(6, 0.3f, 8, 1.5f, 0.15f)) is null && MapBloom.Apply(new GPARAM(), Draw()) is null, "draw params without the groups are left alone");
+    }
+
+    private static void NoLensBlur()
+    {
+        var tone = new GPARAM.Param("GS Presents - ToneMap-Exposure", "Exposure", GPARAM.ParamType.Float) { TimeOfDay = [0f, 0f] };
+        tone.ValueIDs.AddRange([0, 10]);
+        tone.Values.AddRange([1.4f, 1.4f]);
+        var slot = new GPARAM { Game = GPARAM.GPGame.Sekiro };
+        slot.Groups.Add(new GPARAM.Group("Tone Map[Yebis]", "Tone Map"));
+        slot.Groups[0].Params.Add(tone);
+        slot.Unk3s.Add(new GPARAM.Unk3(0) { ValueIDs = [0, 10] });
+        Expect(MapLensBlur.Apply(slot) is null, "draw params without the group are left alone");
+        slot.Groups.Add(new GPARAM.Group("[GS]Lens Simulation", "Lens Simulation"));
+        var note = MapLensBlur.Apply(slot);
+        var lens = MapAtmosphere.Group(GPARAM.Read(slot.Write()), "Lens Simulation")!;
+        Expect(note is not null && lens.Params.Count == 27 && lens.Params[0].Name1 == "[GS]Lens Simulation Param  Enable"
+               && lens.Params.All(p => p.ValueIDs.SequenceEqual([0, 10])) && lens.Params[0].Values.All(v => Convert.ToInt32(v) == 0),
+            $"the blur is off for every value ID: {lens.Params.Count} settings, {string.Join(" ", lens.Params[0].Values)} ({note})");
+    }
+
+    private static void SkyRays()
+    {
+        static GPARAM.Param P(string name, GPARAM.ParamType type, object value)
+        {
+            var p = new GPARAM.Param(name, name, type) { TimeOfDay = [0f] };
+            p.ValueIDs.Add(0);
+            p.Values.Add(value);
+            return p;
+        }
+        static GPARAM Draw(params (string Long, string Short, GPARAM.Param[] Params)[] groups)
+        {
+            var g = new GPARAM { Game = GPARAM.GPGame.Sekiro };
+            foreach (var (name, shortName, ps) in groups)
+            {
+                g.Unk3s.Add(new GPARAM.Unk3(g.Groups.Count) { ValueIDs = [.. ps.SelectMany(p => p.ValueIDs).Distinct()] });
+                var group = new GPARAM.Group(name, shortName);
+                group.Params.AddRange(ps);
+                g.Groups.Add(group);
+            }
+            return g;
+        }
+        static GPARAM Ds3(Vector4 colour, float length, float ratio, float depth, float angle, float noise, float up, float yaw, float luminance, float exposure, float contrast, byte on = 1) => Draw(
+            ("Bloom[Yebis]", "Bloom", [P("Yebis-GlareLuminance", GPARAM.ParamType.Float, luminance)]),
+            ("Tone Map[Yebis]", "Tone Map", [P("Yebis-FilmicContrast", GPARAM.ParamType.Float, contrast), P("Yebis-ToneMapExposure", GPARAM.ParamType.Float, exposure)]),
+            ("LightShaft[Yebis]", "LightShaft", [P("Yebis-LightShaft Enable", GPARAM.ParamType.Byte, on), P("Yebis-ColorScale", GPARAM.ParamType.Float4, colour), P("Yebis-ShaftLength", GPARAM.ParamType.Float, length),
+                P("Yebis-GlareRatio", GPARAM.ParamType.Float, ratio), P("Yebis-AngleAttenuation", GPARAM.ParamType.Float, angle), P("Yebis-NoiseMask", GPARAM.ParamType.Float, noise),
+                P("Yebis-LighShaft RadX", GPARAM.ParamType.Float, up), P("Yebis-LighShaft RadY", GPARAM.ParamType.Float, yaw), P("Yebis-LighShaft DistanceZ", GPARAM.ParamType.Float, depth)]));
+        // Irithyll's moon and the Ringed City's sun.
+        var irithyll = Ds3(new(0.501961f, 0.784314f, 1, 10.006042f), 4, 0.95f, 2000, 20, 0, 17, -164, 3, 1.52f, 0.3f);
+        var city = Ds3(new(1, 1, 0.501961f, 6), 0.8f, 0.99f, 1600, 0, 0, 20, 96, 6, 2, 0.3f);
+        var moon = MapLightShafts.For(irithyll)!.Value;
+        var sun = MapLightShafts.For(city)!.Value;
+        // DS3's angles as written, up negative like a light set's sun.
+        Expect(Math.Abs(moon.Angle.X + 0.2967f) < 1e-3f && Math.Abs(moon.Angle.Y + 2.8623f) < 1e-3f && Math.Abs(sun.Angle.Y - 1.6755f) < 1e-3f, $"the rays come from DS3's own direction: {moon.Angle}, {sun.Angle}");
+        Expect(sun.Power == 0 && Math.Abs(sun.Sky - 0.65 * 0.708 * 0.8 * 0.035 * 6 * 6 * 0.99) < 1e-3, $"without a fall by the angle the strength is the formula's: {sun}");
+        Expect(sun.Constant > 0 && Math.Abs(sun.Constant / sun.Sky - 0.01 / 0.99 * 2 * ToneCurves.FitOf(0.3).Gain) < 1e-4, "the part that isn't the sky's own light is DS3's exposure in the port's light");
+        Expect(moon.Power is > 60 and < 150 && moon.Sky < 0.65 * 0.708 * 4 * 0.035 * 3 * 10 * 0.95 * 0.6, $"the moon's rays stay near it: {moon}");
+        var (range, falloff) = (moon.Range, moon.FallOff);
+        // Along one ray: Elden Ring's weights at DS3's places (u = 2^(octaves q) - 1). Its tail is longer; on DS3's captured frame and
+        // pictures a steeper falloff that evens the averages out comes no closer.
+        double octaves = Math.Log2(range), total = 0, er = 0, ds3 = 0, ds3Total = 0;
+        for (double q = 0; q < 1; q += 0.001)
+            (total, er) = (total + Math.Pow(2, -falloff * q), er + Math.Pow(2, -falloff * q) * (Math.Pow(2, octaves * q) - 1));
+        for (double u = 0; u < 5; u += 0.001)
+            (ds3Total, ds3) = (ds3Total + Math.Pow(2, -MapLightShafts.Halvings * u / 4), ds3 + Math.Pow(2, -MapLightShafts.Halvings * u / 4) * u);
+        Expect(Math.Abs(er / total - ds3 / ds3Total) < 0.3 * ds3 / ds3Total, $"the rays are about as long as DS3's: {er / total:0.###} of the way from the light on average, DS3 {ds3 / ds3Total:0.###}");
+        for (double degrees = 0; degrees <= 180; degrees += 5)
+        {
+            double t = Math.Clamp((degrees * Math.PI / 180 - MapLightShafts.FadeBegin) / (MapLightShafts.FadeEnd - MapLightShafts.FadeBegin), 0, 1);
+            Expect(Math.Abs(1 - t * t * (3 - 2 * t) - Math.Clamp(Math.Cos(degrees * Math.PI / 180) + 0.3, 0, 1)) < 0.08, $"turned {degrees} degrees away the rays are as strong as DS3's");
+        }
+        Expect(MapLightShafts.NoiseMean(0) == 1 && Math.Abs(MapLightShafts.NoiseMean(1) - Math.Pow(0.75, 4)) < 1e-9 && MapLightShafts.NoiseMean(6) < MapLightShafts.NoiseMean(1), "more noise takes more of the rays away");
+
+        var slot = Draw(("Tone Map", "Tone Map", [P("GS Presents - ToneMap-Contrast", GPARAM.ParamType.Float, 0.5f)]),
+            ("LightShaft[Yebis]", "LightShaft", [P("GS Presents - LightShaft Enable", GPARAM.ParamType.BoolB, true), P("Another", GPARAM.ParamType.Float, 1f)]));
+        var note = MapLightShafts.Apply(slot, irithyll);
+        var back = MapAtmosphere.Group(GPARAM.Read(slot.Write()), "LightShaft")!;
+        object Now(string name) => back.Params.Single(p => p.Name2 == name).Values.Single();
+        Expect(back.Params.Count == 23 && Now("Enable") is true && Now("Sky Multiply Color") is Vector4 { W: > 0 } && (float)Now("ShaftBlurRange") == range && (float)Now("MaskDepthThreshold") == 2000 && note!.Contains("17 above the horizon"),
+            $"the slot's group holds DS3's rays: {note}");
+        var off = Ds3(Vector4.One, 3, 0.4f, 5000, 12, 1, 24, -48, 6, 2.2f, 0.12f, on: 0);
+        Expect(MapLightShafts.Apply(slot, off) == "sun and moon rays: none, as in DS3" && MapAtmosphere.Group(slot, "LightShaft")!.Params[0].Values[0] is false, "none on the maps where DS3 turns them off");
+        Expect(MapLightShafts.Apply(new GPARAM(), irithyll) is null, "draw params without the group are left alone");
     }
 
     /// <summary>
