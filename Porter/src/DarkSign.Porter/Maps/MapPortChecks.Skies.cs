@@ -130,6 +130,38 @@ public static partial class MapPortChecks
         }
     }
 
+    private static byte[] Gx20(float u, float v) => new[] { u, v, 0f }.SelectMany(BitConverter.GetBytes).ToArray();
+
+    private static void CloudsDrift()
+    {
+        List<FLVER2.GXList> lists = [[new FLVER2.GXItem("GX20", 100, Gx20(0.006f, -2.3283064e-10f))], [new FLVER2.GXItem("GX20", 100, Gx20(float.NaN, 1))], [new FLVER2.GXItem("GXMD", 162, new byte[4])]];
+        Vector2 Of(int gx) => MapTextureDrift.Of(lists, new FLVER2.Material("m", "", 0) { GXIndex = gx });
+        Expect(Of(0) == new Vector2(0.006f, 0) && Of(1) == Vector2.Zero && Of(2) == Vector2.Zero && Of(-1) == Vector2.Zero, $"DS3's speed without its rounding leftover, none from a misread: {Of(0)} {Of(1)}");
+        Expect(MapTextureDrift.CardDrifts([new(100, 2, [0, -0.16f])]) && !MapTextureDrift.CardDrifts([new(95, 2, [0, 0]), new(90, 2, [1, 1])]), "a cloud card drifts by any of its three textures");
+
+        // A dome of one picture that drifts, and two bands of one cloud texture over it at speeds of their own.
+        var (port, hostBnd) = VisualPort(legacy: true);
+        port.FarFog = new Dictionary<string, MapFarFog.Piece> { ["000100"] = FarPiece(DomeFog, IrithyllMapFog, 8000) };
+        var ds3 = SyntheticFlver(0x20014, @"N:\FDP\data\Material\mtd\map\M[A]_NoLight.mtd", ("g_DiffuseTexture", @"N:\x\m30_00_sky_04_a.tif"));
+        ds3.GXLists[0].Add(new FLVER2.GXItem("GX20", 100, Gx20(0.0008f, 0)));
+        ds3.BufferLayouts[0].Insert(1, new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.VertexColor));
+        foreach (var v in ds3.Meshes[0].Vertices)
+            v.Colors.Add(new FLVER.VertexColor(0.4f, 1f, 1f, 1f));
+        foreach (var speed in new[] { new Vector2(0.015f, 0), new Vector2(0, -0.35f) })
+        {
+            ds3.Materials.Add(new FLVER2.Material("band", @"N:\FDP\data\Material\mtd\map\M[A]_al_NoLight.mtd", 0) { GXIndex = ds3.GXLists.Count });
+            ds3.Materials[^1].Textures.Add(new FLVER2.Texture("g_DiffuseTexture", @"N:\x\m30_00_sky_02_a.tif", Vector2.One, 0, 0, 0, 0, 0));
+            ds3.GXLists.Add([new FLVER2.GXItem("GX14", 101, Gx14(1, 1, 1, 2)), new FLVER2.GXItem("GX20", 100, Gx20(speed.X, speed.Y))]);
+            var band = FLVER2.Read(ds3.Write()).Meshes[0];
+            band.MaterialIndex = ds3.Materials.Count - 1;
+            ds3.Meshes.Add(band);
+        }
+        var flver = ConvertOne(port, hostBnd, FLVER2.Read(ds3.Write()));
+        var speeds = string.Join(" ", flver.Meshes.Select(m => MapTextureDrift.Of(flver.GXLists, flver.Materials[m.MaterialIndex])).Select(d => FormattableString.Invariant($"{d.X},{d.Y}")));
+        Expect(speeds == "0,0 0.015,0 0,-0.35 0,0 0,0 0.015,0 0,-0.35", $"the bands and their take-offs drift, the dome, its fog and its take-off don't: {speeds}");
+        Expect(port.Drift.Still.SequenceEqual([new("nolight", 1)]) && port.Drift.Summary.Contains("1 that DS3 moves stand still (nolight 1)"), $"counted: {port.Drift.Summary}");
+    }
+
     // A DS3 dome (m30_00_00_00_009000's kind): two cloud pictures, a mask and an edge, each at a tiling of its own.
     private static FLVER2 DomeFlver()
     {

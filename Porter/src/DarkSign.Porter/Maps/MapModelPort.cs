@@ -131,7 +131,8 @@ public sealed class MapModelPort
     /// </para>
     /// <para>
     /// <b>What it does:</b> those kinds are written with this matbin (renamed per material), GX14/GX20 as s83200 and
-    /// DS3's sky models have them, and DS3's layout. Cloud bands, haze and glows keep DS3's own texture, UVs and fade
+    /// DS3's sky models have them (DS3's colour, power and drift: <see cref="MapUnlitLight"/>,
+    /// <see cref="MapTextureDrift"/>), and DS3's layout. Cloud bands, haze and glows keep DS3's own texture, UVs and fade
     /// (vertex colour white, alpha = DS3's fade; see <see cref="MapSkyFades"/>); the soft cloud cards keep their baked
     /// texture, whose alpha holds their UV fade and masks. Without the matbin the old M[A]_NoLight path is used and the
     /// template summary in the port log says so.
@@ -261,6 +262,9 @@ public sealed class MapModelPort
 
     /// <summary>The colours and powers DS3 draws this port's unlit materials with, for the port log.</summary>
     public MapUnlitLight.Stats Unlit { get; } = new();
+
+    /// <summary>Which textures drift as DS3's do, for the port log.</summary>
+    public MapTextureDrift.Stats Drift { get; } = new();
 
     /// <summary>
     /// Finds a DS3 baked lightmap by its texture path (<see cref="MapLightmaps.Find"/>), for the "lightmap" kind: a plain
@@ -1471,17 +1475,28 @@ public sealed class MapModelPort
 
             made[m] = material;
             var tm = template.Material;
+            var drift = MapTextureDrift.Of(ds3GxLists, m);
+            bool cardDrifts = kind == "nolight-opacity" && MapTextureDrift.CardDrifts(MapUnlitLight.ParamsOf(ds3GxLists, m));
             m.Name = material.Name;
             m.MTD = ReplaceStem(tm.MTD, template.Matbin, material.Name);
             if (look is { } own)
             {
-                flver.GXLists.Add(kind == MapSkyDomes.Kind
+                var list = kind == MapSkyDomes.Kind
                     ? MapSkyDomes.GxList(template.GxList, MapUnlitLight.ParamsOf(ds3GxLists, m))
-                    : MapUnlitLight.GxList(template.GxList, own, unlitScale));
+                    : MapUnlitLight.GxList(template.GxList, own, unlitScale);
+                // A layer drawn with DS3's own texture drifts; a baked one holds DS3's fade, which must stay where it is.
+                if (drift != Vector2.Zero && VertexFade(kind) && MapTextureDrift.Write(list, drift))
+                {
+                    Drift.Drifts[$"{albedo ?? m.Name} ({kind})"] = drift;
+                    drift = Vector2.Zero;
+                }
+                flver.GXLists.Add(list);
                 m.GXIndex = flver.GXLists.Count - 1;
             }
             else
                 m.GXIndex = kinds.IndexOf(kind);
+            if (drift != Vector2.Zero || cardDrifts)
+                Drift.Still[kind] = Drift.Still.GetValueOrDefault(kind) + 1;
             m.Textures = tm.Textures
                 .Select(t => new FLVER2.Texture(t.ParamName, "", t.TilingScale, t.TilingTypeU, t.TilingTypeV, t.Unk14, t.Unk18, t.Unk1C))
                 .ToList();
@@ -1518,11 +1533,12 @@ public sealed class MapModelPort
         Dictionary<FLVER2.Material, NewMaterial> made, List<string> kinds, MapId ds3Id, string model, float unlitScale)
     {
         var slots = new Dictionary<string, int>(StringComparer.Ordinal);
-        int Slot(string kind, string albedo, Vector2 scale, MapUnlitLight.Look look)
+        int Slot(string kind, string albedo, Vector2 scale, MapUnlitLight.Look look, Vector2 drift = default)
         {
             var template = _templates[kind];
             var key = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{template.Matbin}#{kind}|{albedo}|{scale.X:R}|{scale.Y:R}|{look.Key}*{unlitScale:R}");
-            if (slots.TryGetValue(key, out int slot))
+            var slotKey = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{key}|{drift.X:R}|{drift.Y:R}");
+            if (slots.TryGetValue(slotKey, out int slot))
                 return slot;
             NewMaterial? material;
             lock (_materials)
@@ -1533,13 +1549,16 @@ public sealed class MapModelPort
                 if (albedo != MapFarFog.White)
                     Textures.Add(albedo);
             }
-            flver.GXLists.Add(MapUnlitLight.GxList(template.GxList, look, unlitScale));
+            var list = MapUnlitLight.GxList(template.GxList, look, unlitScale);
+            if (drift != Vector2.Zero)
+                MapTextureDrift.Write(list, drift);
+            flver.GXLists.Add(list);
             flver.Materials.Add(new FLVER2.Material
             {
                 Name = material.Name, MTD = ReplaceStem(template.Material.MTD, template.Matbin, material.Name), GXIndex = flver.GXLists.Count - 1,
                 Textures = template.Material.Textures.Select(t => new FLVER2.Texture(t.ParamName, "", t.TilingScale, t.TilingTypeU, t.TilingTypeV, t.Unk14, t.Unk18, t.Unk1C)).ToList(),
             });
-            return slots[key] = flver.Materials.Count - 1;
+            return slots[slotKey] = flver.Materials.Count - 1;
         }
 
         Matrix4x4.Invert(plan.Piece.Place, out var toModel);
@@ -1582,8 +1601,10 @@ public sealed class MapModelPort
             if (seeThrough && own is null)
                 continue;
             var fades = seeThrough ? mesh.Vertices.Select(MapOverlays.Alpha).ToArray() : null;
+            // A drifting layer's take-off drifts with it.
             Copy(mesh, MapFarFog.TakeOffKind, Slot(MapFarFog.TakeOffKind, seeThrough ? own!.Albedo : MapFarFog.White,
-                seeThrough && own!.Scale != default ? own.Scale : Vector2.One, new MapUnlitLight.Look(Vector3.Zero, 0)), 2, i => fades?[i] ?? 1);
+                seeThrough && own!.Scale != default ? own.Scale : Vector2.One, new MapUnlitLight.Look(Vector3.Zero, 0),
+                seeThrough && VertexFade(template.Kind) ? MapTextureDrift.Of(flver.GXLists, flver.Materials[mesh.MaterialIndex]) : default), 2, i => fades?[i] ?? 1);
         }
         lock (_materials)
             FarFogs.Add(model, plan, added);
