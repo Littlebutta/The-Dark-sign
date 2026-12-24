@@ -294,9 +294,27 @@ public static class EffectSelfTest
               && ParamDefaults.Int(scythe, "residentSfxId_1") == FxrPort.IdBase + 303151 && ParamDefaults.Int(scythe, "residentSfx_DmyId_1") == 300,
             "resident effects: Friede's Great Scythe keeps DS3's always-on frost on its main scythe");
         // What the program plays by itself: the DLL's list, only with both of the souls effects next to each other.
-        Check(ProgramEffects.Lines(new Dictionary<int, int> { [50] = FxrPort.IdBase + 50, [51] = FxrPort.IdBase + 51 }) is ["souls\t900000050"]
-              && ProgramEffects.Lines(new Dictionary<int, int> { [50] = FxrPort.IdBase + 50 }).Count == 0,
+        Check(ProgramEffects.Lines(new Dictionary<int, int> { [50] = FxrPort.IdBase + 50, [51] = FxrPort.IdBase + 51 }, wetLook: true) is ["souls\t900000050", "wet\t30"]
+              && ProgramEffects.Lines(new Dictionary<int, int> { [50] = FxrPort.IdBase + 50 }, wetLook: false).Count == 0,
             "program effects: DS3's souls flying to the player are listed for the DLL when both their effects were converted");
+        // Wet, muddy, frosted and iron bodies: DS3's rows beside Elden Ring's, and the effects that paint them.
+        var ds3Wet = Param([.. new[] { "R1", "G1", "B1", "R2", "G2", "B2", "WetCorrection" }.Select(f => (f, U8)), .. new[] { "Alpha1", "Alpha2", "WetRate" }.Select(f => (f, F32))]);
+        foreach (int id in new[] { 1, 2, 4, 6, 10 })
+            Add(ds3Wet, id, ("R1", 28), ("G1", 20), ("B1", 5), ("Alpha1", 0.85f), ("R2", 28), ("G2", 22), ("B2", 15), ("Alpha2", 0.7f), ("WetRate", 0.8f), ("WetCorrection", 140));
+        var erWet = Param([.. new[] { "baseColorR", "baseColorG", "baseColorB", "metallic", "shininess" }.Select(f => (f, U8)), .. new[] { "baseColorA", "metallicRate", "shininessRate" }.Select(f => (f, F32))]);
+        for (int id = 0; id < 20; id++)
+            Add(erWet, id, ("baseColorG", id), ("baseColorA", id == 2 ? 0.6f : 0f));
+        WetLook.AddRows(erWet, ds3Wet);
+        var (wetAdded, _) = WetLook.AddRows(erWet, ds3Wet); // a second build
+        var mud = erWet[32]!;
+        Check(wetAdded && erWet.Rows.Count == 24 && ParamDefaults.Int(erWet[2]!, "baseColorG") == 2 && Convert.ToSingle(mud["baseColorA"].Value) == 0.85f
+              && ParamDefaults.Int(mud, "baseColorR") is > 28 and < 70 && ParamDefaults.Int(mud, "baseColorB") < 28 && ParamDefaults.Int(mud, "metallic") is > 60 and < 180
+              && WetLook.AddRows(erWet, null).Added == false,
+            $"wet look: DS3's swamp mud is a row of its own ({string.Join(" ", mud.Cells.Select(c => c.Value))}), Elden Ring's swamp keeps its green");
+        var wetEffects = Param(("stateInfo", S32), ("Unk23", U8));
+        Check(WetLook.Type(Add(wetEffects, 130000, ("stateInfo", 281))) == 1 && WetLook.Type(Add(wetEffects, 130010, ("stateInfo", 281), ("Unk23", 1))) == 2
+              && WetLook.Type(Add(wetEffects, 102430300, ("stateInfo", 325), ("Unk23", 6))) == 9 && WetLook.Type(Add(wetEffects, 24110, ("stateInfo", 260), ("Unk23", 6))) == 0,
+            "wet look: DS3's water, swamp and Iron Flesh paint the body, a frost weapon's build-up doesn't");
         // The streak behind the blade: the weapon's own trails, and every buff's colour of them.
         var ds3Swings = Param([.. Enumerable.Range(0, 8).SelectMany(n => new[] { $"Group{n}_AtkVfxId", $"Group{n}_DummyPolyId0", $"Group{n}_DummyPolyId1" }).Select(f => (f, S32))]);
         var erSwings = Param([.. Enumerable.Range(0, 8).SelectMany(n => new[] { $"traceSfxId{n}", $"traceDmyIdHead{n}", $"traceDmyIdTail{n}" }).Select(f => (f, S32))]);

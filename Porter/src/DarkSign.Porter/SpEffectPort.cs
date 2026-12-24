@@ -345,7 +345,7 @@ public sealed class SpEffectPort
     /// <summary>For the self-tests: every field the port reads on a DS3 row and writes on an Elden Ring one.</summary>
     internal static (string[] Ds3, string[] Er) TestFields =>
         ([.. SharedFields, .. FullSharedFields, .. RenamedFields.Select(f => f.Ds3), .. FullRenamedFields.Select(f => f.Ds3), .. ChainFields.Select(f => f.Ds3),
-                .. StatusFields.Select(f => f.Ds3), .. Ds3VfxFields, "stateInfo"],
+                .. StatusFields.Select(f => f.Ds3), .. Ds3VfxFields, "stateInfo", "Unk23"],
             [.. SharedFields, .. FullSharedFields, .. RenamedFields.Select(f => f.Er), .. FullRenamedFields.Select(f => f.Er), .. ChainFields.Select(f => f.Er),
                 .. ErStatusFields, .. Enumerable.Range(0, 8).Select(ErVfxField), "stateInfo"]);
 
@@ -711,10 +711,15 @@ public sealed class SpEffectPort
             for (int k = 0; k < 8; k++)
                 if (ParamDefaults.Cell(row, ErVfxField(k)) is { } vfx)
                     Set(vfx, Visuals.Port(ParamDefaults.Int(ds3, Ds3VfxFields[k])));
-            // The embers of a Lord of Cinder take a visual row of their own, in the first place that is left.
-            if (Ds3VfxFields.Select(f => Visuals.Embers(ParamDefaults.Int(ds3, f))).FirstOrDefault(id => id > 0) is > 0 and var embers
-                && Enumerable.Range(0, 8).Select(k => ParamDefaults.Cell(row, ErVfxField(k))).FirstOrDefault(c => c is not null && System.Convert.ToInt32(c.Value) <= 0) is { } free)
-                Set(free, embers);
+            // The embers of a Lord of Cinder and a wet or iron body take a visual row of their own, in the first place that is left.
+            void Beside(int visual)
+            {
+                if (visual > 0 && Enumerable.Range(0, 8).Select(k => ParamDefaults.Cell(row, ErVfxField(k))).FirstOrDefault(c => c is not null && System.Convert.ToInt32(c.Value) <= 0) is { } free)
+                    Set(free, visual);
+            }
+            Beside(Ds3VfxFields.Select(f => Visuals.Embers(ParamDefaults.Int(ds3, f))).FirstOrDefault(id => id > 0));
+            if (WetLook.Type(ds3) is > 0 and var wet)
+                Beside(Visuals.Wet(wet));
             // A weapon enchant is only drawn while the effect is in an enchant state (stateInfo: 28 magic weapon, 62
             // fire, 151 lightning, 152 resin, 158 shield...). The two games share those numbers; a DS3 state is kept
             // only when Elden Ring's own enchants use the same one, so no DS3-only state reaches the game.
@@ -810,7 +815,7 @@ public sealed class SpEffectPort
     private readonly PARAM? _erVfx;
 
     private bool HasVisuals(PARAM.Row ds3) =>
-        Visuals is not null && Ds3VfxFields.Select(f => ParamDefaults.Int(ds3, f)).Any(id => Visuals.Visible(id) || Visuals.Burns(id));
+        Visuals is not null && (WetLook.Type(ds3) > 0 || Ds3VfxFields.Select(f => ParamDefaults.Int(ds3, f)).Any(id => Visuals.Visible(id) || Visuals.Burns(id)));
 
     /// <summary>
     /// Gives the ported visual rows the Elden Ring IDs of their converted effects. The effect port runs after the

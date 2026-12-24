@@ -17,7 +17,22 @@ void dks_souls_code(uint32_t effect, uint8_t code[DKS_SOULS_CODE_SIZE]);
 /* Reads one line of Mods\ER\darksign_engine_effects.tsv ("souls<TAB>900000050"); the effect number, 0 = not that line. */
 uint32_t dks_souls_line(const char *line);
 
-/* Starts the background thread that switches the effect with the DS3 run (Windows only). */
+/* The function that looks up the look of wet bodies (WetAspectParam) by its number: 9 bytes that stay, 14 bytes that fill in
+   an answer the function it calls overwrites, and that call. The 14 make room for "DS3's rows are so much higher". */
+#define DKS_WET_CODE_SIZE 32
+#define DKS_WET_ROOM 9
+#define DKS_WET_CALL 23
+
+/* Whether these bytes are that function's. Pure, for the tests. */
+int dks_is_wet_function(const uint8_t code[DKS_WET_CODE_SIZE]);
+
+/* Its code for looking up the rows of water, poison swamp, mud and frost (1-4) this much higher. Pure, for the tests. */
+void dks_wet_code(const uint8_t original[DKS_WET_CODE_SIZE], uint8_t shift, uint8_t code[DKS_WET_CODE_SIZE]);
+
+/* Reads one line of the list ("wet<TAB>30"); how much higher DS3's rows are, 0 = not that line. */
+uint8_t dks_wet_line(const char *line);
+
+/* Starts the background thread that switches both with the DS3 run (Windows only). */
 void dks_engineeffects_start(void);
 
 #ifdef __cplusplus
