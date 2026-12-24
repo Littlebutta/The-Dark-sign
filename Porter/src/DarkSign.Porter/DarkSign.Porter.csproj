@@ -59,7 +59,7 @@
        re-encoding (MapTextures.OpaqueNormal, WeaponTextures); "Sound" = DS3 sample decoding (SoundPort.Pcm); "Footfalls" =
        when an enemy's feet come down (Footfalls.OfAll); "MapCheck" =
        the map check's piece model checks (MapValidate.Pieces.cs, and MapModelPort.cs for the vertex layouts);
-       "Collision" = map collision conversion (CollisionPort, CollisionHulls, the HKLib hooks and Smithbox's HKX2 reader
+       "Collision" = map collision conversion (CollisionPort, CollisionHulls, HitMaterials (the floor each triangle names), the HKLib hooks and Smithbox's HKX2 reader
        it runs, as one digest). -->
   <ItemGroup>
     <CacheFingerprintAnim Include="Havok\**\*.cs;..\..\third_party\SoulsAssetPipeline-HKX\*.cs" />
@@ -71,7 +71,7 @@
     <CacheFingerprintFootfalls Include="Enemies\Footfalls.cs" />
     <CacheFingerprintSound Include="Sounds\Fsb5.cs;Sounds\WwiseBank.cs" />
     <CacheFingerprintMapCheck Include="Maps\MapValidate.Pieces.cs;Maps\MapModelPort.cs;Maps\MapLayeredMaterials.cs" />
-    <CacheFingerprintCollision Include="Maps\CollisionPort.cs;Maps\CollisionHulls.cs;Havok\HavokRelArrays.cs;Havok\HavokCaches.cs;..\..\third_party\HKX2\**\*.cs;..\..\third_party\HKX2\HKX2.csproj"
+    <CacheFingerprintCollision Include="Maps\CollisionPort.cs;Maps\CollisionHulls.cs;Maps\HitMaterials.cs;Havok\HavokRelArrays.cs;Havok\HavokCaches.cs;..\..\third_party\HKX2\**\*.cs;..\..\third_party\HKX2\HKX2.csproj"
                                Exclude="..\..\third_party\**\obj\**;..\..\third_party\**\bin\**" />
     <!-- The libraries the animation converter runs, built from source with the porter: SoulsFormats, and HKLib with its
          serializer and type data. The SDK stamps the commit being built into every assembly (its informational

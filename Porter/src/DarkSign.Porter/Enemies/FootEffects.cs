@@ -107,12 +107,15 @@ public static class FootEffects
         var floors = ds3.Rows.Where(r => r.ID is > 0 and < 100 && !Empty(r)).GroupBy(r => (int)HitMaterials.Map((uint)r.ID))
             .ToDictionary(g => g.Key, g => g.OrderBy(r => r.ID == g.Key ? 0 : 1).ThenBy(r => r.ID).First());
         er.Rows.RemoveAll(r => HitMaterials.IsOwn(r.ID));
-        foreach (int id in HitMaterials.OwnRows)
+        foreach (var ours in HitMaterials.Floors)
         {
-            var row = new PARAM.Row(id, "[DS3] " + (floors.TryGetValue(id, out var from) ? $"floor {from.ID}" : "floor"), er.AppliedParamdef);
-            // The player's steps ask Elden Ring's own columns: DS3's effects under DS3's numbers.
+            var row = new PARAM.Row(ours.Row, "[DS3] " + ours.Name, er.AppliedParamdef);
+            floors.TryGetValue(ours.Row, out var from);
+            var like = er[ours.Like];
+            // The player's steps ask Elden Ring's own columns: DS3's effects under DS3's numbers, or those of the Elden Ring
+            // floor this one starts from.
             foreach (int column in SharedColumns.SelectMany(s => Enumerable.Range(s.From, s.Count)))
-                row.Cells[column].Value = Read(from, column) is var effect && known.Contains(effect) ? effect : 0u;
+                row.Cells[column].Value = Read(from, column) is var effect && known.Contains(effect) ? effect : Read(like, column);
             er.Rows.Add(row);
         }
         er.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
