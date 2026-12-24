@@ -230,14 +230,15 @@ public sealed class PeopleArmour
     {
         _ds3Mtds = Enemies.ChrBlend.Ds3Mtds(ds3);
         _er = er;
+        _ds3 = ds3;
     }
 
     private IReadOnlyDictionary<string, Enemies.ChrBlend.Ds3Draw>? _ds3Mtds;
-    private GameArchives? _er;
-    private int _hairCut, _seeThrough, _glowing;
+    private GameArchives? _er, _ds3;
+    private int _hairCut, _seeThrough, _glowing, _sharedTextures, _mixed;
 
-    /// <summary>Materials cut out by their hair/edge shader alone and see-through ones, over every <see cref="ConvertBinder"/> so far.</summary>
-    public (int HairCut, int SeeThrough) MaterialCounts => (_hairCut, _seeThrough);
+    /// <summary>Materials cut out by their hair/edge shader alone, see-through ones, and textures taken from DS3's shared files, over every <see cref="ConvertBinder"/> so far.</summary>
+    public (int HairCut, int SeeThrough, int Shared) MaterialCounts => (_hairCut, _seeThrough, _sharedTextures);
 
     public BND4 ConvertBinder(BND4 source, BND4 template, string prefix, char gender, int ds3Model, int newModel, bool lod, List<Enemies.ChrMaterial> materials)
     {
@@ -249,20 +250,32 @@ public sealed class PeopleArmour
         var folder = templateFlverFile.Name[..leafStart].Replace(templateTag, newTag, StringComparison.OrdinalIgnoreCase);
         var tpfFlags = template.Files.FirstOrDefault(f => TPF.Is(f.Bytes))?.Flags ?? templateFlverFile.Flags;
         var files = new List<BinderFile>();
+        var models = source.Files.Where(f => FLVER2.Is(f.Bytes)).ToDictionary(f => f, f => FLVER2.Read(f.Bytes));
+        var held = source.Files.Where(f => TPF.Is(f.Bytes)).SelectMany(f => TPF.Read(f.Bytes).Textures).DistinctBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(t => t.Name, StringComparer.OrdinalIgnoreCase);
+        // Textures the models draw with that DS3 keeps outside the piece's own file, as ported characters get them
+        // (ChrSharedTextures): DS3's chain mail is in /other/systex.tpf.dcx, its ghosts' in /parts/common_body.tpf.dcx. Up to
+        // 1.0.111x a ported piece's model named them and no file the port wrote had them. Then the mix of the piece's
+        // two-layer materials (ChrLayers).
+        var added = _ds3 is null ? [] : Shared(_ds3, models.Values.SelectMany(Enemies.ChrModel.DrawnTextures).Where(path => !held.ContainsKey(Enemies.ChrSharedTextures.NameOf(path))));
+        foreach (var t in added)
+            held.TryAdd(t.Name, t);
+        Interlocked.Add(ref _sharedTextures, added.Count);
+        if (_ds3Mtds is { } layered)
+            foreach (var model in models.Values)
+                Interlocked.Add(ref _mixed, Enemies.ChrLayers.Bake(model, layered, held.GetValueOrDefault, added).Count);
         // Every texture the binder ships carries this file's own tag (ChrModel.Owned): the low-detail copy its own
         // ("BD_M_5000_L_..."), so no two files the game may hold at once share a texture name.
-        var shipped = source.Files.Where(f => TPF.Is(f.Bytes)).SelectMany(f => TPF.Read(f.Bytes).Textures).Select(t => t.Name)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var shipped = held.Keys.Concat(added.Select(t => t.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var textureName = Enemies.ChrModel.OwnedNames(Rename, newTag + (lod ? "_L" : ""), shipped);
         var own = new List<Enemies.ChrMaterial>();
         TPF? textures = null;
-        string textureLeaf = "";
+        string textureLeaf = $"{newTag}{(lod ? "_L" : "")}.tpf";
         foreach (var file in source.Files)
         {
             var leaf = Rename(ItemText.Leaf(file.Name));
-            if (FLVER2.Is(file.Bytes))
+            if (models.TryGetValue(file, out var flver))
             {
-                var flver = FLVER2.Read(file.Bytes);
                 // Material names and texture folders: the low-detail copy names its own materials (its textures are the _l ones).
                 // A glow map no file here holds would draw white.
                 foreach (var m in flver.Materials)
@@ -292,6 +305,9 @@ public sealed class PeopleArmour
         }
         if (!files.Any(f => f.ID == 200))
             throw new InvalidDataException("the DS3 binder has no model");
+        if (added.Count > 0)
+            (textures ??= new TPF { Platform = TPF.TPFPlatform.PC, Encoding = 1, Flag2 = 3 }).Textures
+                .AddRange(Enemies.ChrModel.ConvertTpf(new TPF { Platform = TPF.TPFPlatform.PC, Textures = added }, textureName).Textures);
         // DS3's metal and shine (Ds3Surface). Up to PR #519 all DS3 armour, the player's and the people's, had a flat "not
         // metal" map over DS3's colours, which are near black wherever the surface is metal: plate, mail and buckles were
         // drawn dark grey and without a glint.
@@ -303,6 +319,16 @@ public sealed class PeopleArmour
         materials.AddRange(own);
         template.Files = files.OrderBy(f => f.ID).ToList();
         return template;
+    }
+
+    // The low-detail models name low-detail copies ("..._a_l"); where DS3 has none in a shared file, the full one takes that name.
+    private static List<TPF.Texture> Shared(GameArchives ds3, IEnumerable<string> paths)
+    {
+        var wanted = paths.DistinctBy(Enemies.ChrSharedTextures.NameOf, StringComparer.OrdinalIgnoreCase).ToList();
+        var found = Enemies.ChrSharedTextures.Find(ds3, wanted).Select(t => t.Texture).ToList();
+        var low = wanted.Select(Enemies.ChrSharedTextures.NameOf).Where(name => name.EndsWith("_l", StringComparison.OrdinalIgnoreCase) && !found.Any(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase)));
+        found.AddRange(Enemies.ChrSharedTextures.Find(ds3, low.Select(name => name[..^2])).Select(t => new TPF.Texture(t.Texture.Name + "_l", t.Texture.Format, t.Texture.Flags1, t.Texture.Bytes, t.Texture.Platform)).ToList());
+        return found;
     }
 
     /// <summary>Converts and writes every planned model (male and female, high and low detail); returns the report line.</summary>
@@ -366,7 +392,7 @@ public sealed class PeopleArmour
             }
         }
         return $"people armour: {written} armour binders written for {pieces.Count} DS3 armour pieces ({_converted.Count} converted, {failed} DS3 models failed; {shared} taken from the other sex's file because DS3's own holds no model; {already} pieces already ported with the player's armour; "
-               + $"{_hairCut} hair/edge materials cut out, {_seeThrough} see-through as DS3's MTDs draw them, {_glowing} glowing at DS3's strength)";
+               + $"{_hairCut} hair/edge materials cut out, {_seeThrough} see-through as DS3's MTDs draw them, {_glowing} glowing at DS3's strength, {_sharedTextures} textures from DS3's shared files, {_mixed} two-layer materials)";
     }
 
     /// <summary>DS3's hide flags of a protector row (Mask00-95), or null when the row has none.</summary>

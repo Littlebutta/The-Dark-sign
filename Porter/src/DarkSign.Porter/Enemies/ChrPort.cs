@@ -1750,6 +1750,13 @@ public static partial class ChrPort
             sources.Add(shared);
             notes.Add($"{elsewhere.Count} textures from outside DS3's character binders ({string.Join(", ", elsewhere.Take(8).Select(e => $"{e.Texture.Name} from {e.From}"))}{(elsewhere.Count > 8 ? ", ..." : "")})");
         }
+        var ds3Mtds = ChrBlend.Ds3Mtds(ds3);
+        var mixed = new List<TPF.Texture>();
+        var layers = ChrLayers.Bake(flver, ds3Mtds, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), mixed);
+        if (mixed.Count > 0)
+            sources.Add(new TPF { Platform = TPF.TPFPlatform.PC, Textures = mixed });
+        if (layers.Count > 0)
+            notes.Add($"two-layer materials: {string.Join("; ", layers)}");
         // Every texture this character ships carries its own ID, borrowed and generic ones too (ChrModel.Owned).
         var shipped = sources.SelectMany(p => p.Textures).Select(tx => tx.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string oldChrTag = $"c{x:D4}", newChrTag = $"c{n:D4}";
@@ -1775,7 +1782,6 @@ public static partial class ChrPort
             areas.TryAdd(tx.Name, (long)BitConverter.ToInt32(tx.Bytes, 16) * BitConverter.ToInt32(tx.Bytes, 12));
         if (ChrFlow.Bulge(flver, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(rename(name), StringComparison.OrdinalIgnoreCase))?.Bytes) is > 0 and var bulged)
             notes.Add($"{bulged} meshes of flowing goo pushed out by DS3's height map");
-        var ds3Mtds = ChrBlend.Ds3Mtds(ds3);
         bool seeThroughWanted = flver.Materials.Any(m => ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var draw) && draw.Blended);
         var made = ChrModel.Convert(flver, templateFlver, x, n, name => areas.GetValueOrDefault(name), glowing > 0 ? ChrGlow.Find(er) : null, rename,
             ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null, fx?.EmberScale(x));

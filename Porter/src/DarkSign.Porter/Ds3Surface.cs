@@ -264,6 +264,13 @@ public static class Ds3Surface
         Maps.DdsMips.Read(dds) is { BlockBytes: 0, PixelBytes: 4, Faces: 1 } info ? Uncompressed(dds, info)
         : [.. WeaponTextures.DecodeLevels(dds).Select(l => new Level(l.Pixels, l.Width, l.Height))];
 
+    /// <summary>A DS3 map's largest level, decoded.</summary>
+    internal static (ColorRgba32[] Pixels, int Width, int Height) Decode(byte[] dds)
+    {
+        var top = Read(dds)[0];
+        return (top.Pixels, top.Width, top.Height);
+    }
+
     /// <summary>The levels of a map with four plain bytes per texel (BCnEncoder reads only the first level of those).</summary>
     private static List<Level> Uncompressed(byte[] dds, Maps.DdsMips.Info info)
     {
@@ -488,11 +495,11 @@ public static class Ds3Surface
 
     private static Vector3 Linear(ColorRgba32 c) => new(LinearOf[c.r], LinearOf[c.g], LinearOf[c.b]);
 
-    private static float ToLinear(float v) => v <= 0.04045f ? v / 12.92f : MathF.Pow((v + 0.055f) / 1.055f, 2.4f);
+    internal static float ToLinear(float v) => v <= 0.04045f ? v / 12.92f : MathF.Pow((v + 0.055f) / 1.055f, 2.4f);
 
-    private static float ToSrgb(float v) => v <= 0.0031308f ? v * 12.92f : 1.055f * MathF.Pow(v, 1f / 2.4f) - 0.055f;
+    internal static float ToSrgb(float v) => v <= 0.0031308f ? v * 12.92f : 1.055f * MathF.Pow(v, 1f / 2.4f) - 0.055f;
 
-    private static byte ToByte(float v) => (byte)Math.Clamp(MathF.Round(v * 255f), 0, 255);
+    internal static byte ToByte(float v) => (byte)Math.Clamp(MathF.Round(v * 255f), 0, 255);
 
     /// <summary>Offline check (no game files): the solved surfaces reflect and scatter what DS3's do, and a normal map's
     /// gloss changes while its normals don't.</summary>
