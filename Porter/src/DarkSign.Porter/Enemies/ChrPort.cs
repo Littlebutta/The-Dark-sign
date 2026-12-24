@@ -896,8 +896,9 @@ public static partial class ChrPort
         TemplateEffects? templateFx = null;
         try { templateFx = new TemplateEffects(regulation.Get("NpcParam")!, regulation.Get("SpEffectParam")); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { result.Notes.Add($"template effects: kept ({Describe(ex)})"); }
-        Ds3FieldsCopied = TemplateFieldsCleared = RowsWithDs3Fields = Ds3TeamsCopied = CoopScalingSet = PhantomRows = 0;
+        Ds3FieldsCopied = TemplateFieldsCleared = RowsWithDs3Fields = Ds3TeamsCopied = CoopScalingSet = PhantomRows = DetailRows = 0;
         PARAM? ds3Phantoms = null;
+        result.Notes.Add(ChrDetail.AddRows(regulation.Get(ChrDetail.ParamName), ds3.Get(ChrDetail.Ds3ParamName)));
         try
         {
             ds3Phantoms = ChrPhantoms.Share(regulation, ds3);
@@ -996,7 +997,7 @@ public static partial class ChrPort
         }
         WriteReport(ctx, result);
         return $"enemies: {rows + fallback} NpcParam rows ({fallback} plain template copies; {RowsWithDs3Fields} with DS3's own values in " +
-               $"{Ds3FieldsCopied} shared fields and {TemplateFieldsCleared} template-only fields cleared, {Ds3TeamsCopied} on DS3's own team, {PhantomRows} with DS3's phantom colours, {CoopScalingSet} given their kind's co-op scaling), {thinkRows} NpcThinkParam rows (DS3 AI), {attacks.Summary}" +
+               $"{Ds3FieldsCopied} shared fields and {TemplateFieldsCleared} template-only fields cleared, {Ds3TeamsCopied} on DS3's own team, {PhantomRows} with DS3's phantom colours, {DetailRows} with DS3's detail distances, {CoopScalingSet} given their kind's co-op scaling), {thinkRows} NpcThinkParam rows (DS3 AI), {attacks.Summary}" +
                $"{(failed > 0 ? $", {failed} characters' params failed (first: {result.Notes.FirstOrDefault(n => n.Contains("params failed")) ?? ""})" : "")}" +
                $"{(result.Notes.FirstOrDefault(n => n.Contains("attacks not ported")) is { } a ? $"; {a}" : "")}" + effects + dropSummary + peopleLine;
     }
@@ -2664,6 +2665,8 @@ public static partial class ChrPort
                 HitEffectPort.Point(er.Get("HitEffectSfxConceptParam"), row);
                 if (ChrPhantoms.Apply(ds3Phantoms, statSource, row))
                     Interlocked.Increment(ref PhantomRows);
+                if (ChrDetail.Point(er.Get(ChrDetail.ParamName), statSource, row))
+                    Interlocked.Increment(ref DetailRows);
                 if (coop is not null && SetCoopScaling(row, plan.Ds3.Boss, plan.Template.Boss, coop))
                     Interlocked.Increment(ref CoopScalingSet);
                 Interlocked.Add(ref Ds3FieldsCopied, fields);
@@ -2810,7 +2813,8 @@ public static partial class ChrPort
     /// <summary>
     /// Shared fields that keep the template's value (normalised names; a trailing '*' is a prefix): the ones another
     /// step sets (health and souls by stage, attacks, variant offset, effects, name, body capsule, display masks, drops),
-    /// ones that number something differently in the two games (the team, which <see cref="CopyDs3Team"/> takes from DS3 where it means the same; LOD, knockback
+    /// ones that number something differently in the two games (the team, which <see cref="CopyDs3Team"/> takes from DS3 where
+    /// it means the same; the detail distances, which are <see cref="ChrDetail"/>'s; knockback
     /// and model-swap rows; DS3's resident SpEffect IDs). Whether other characters' cloth collides with the body and how
     /// far off its own is worked out are DS3's, as the cloth is (<see cref="ClothPort"/>). The movement type and the rates of the numbered and weak body parts are DS3's: both programs
     /// switch on the same movement types (DS3 1.15.2 +0x409d70 and +0x9db592, Elden Ring 2.7.2 +0x2c1de0 and +0x46051c; Elden
@@ -2832,6 +2836,9 @@ public static partial class ChrPort
 
     /// <summary>Rows with DS3's phantom colours (<see cref="ChrPhantoms"/>, for the summary line).</summary>
     public static int PhantomRows;
+
+    /// <summary>Rows with DS3's detail and draw distances (<see cref="ChrDetail"/>, for the summary line).</summary>
+    public static int DetailRows;
 
     /// <summary>
     /// The teams that mean the same in both games: each program's table of who fights whom (DS3 1.15.2 +0x45b7660, 34
