@@ -857,13 +857,25 @@ public static partial class ChrPort
         TemplateEffects? templateFx = null;
         try { templateFx = new TemplateEffects(regulation.Get("NpcParam")!, regulation.Get("SpEffectParam")); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { result.Notes.Add($"template effects: kept ({Describe(ex)})"); }
-        Ds3FieldsCopied = TemplateFieldsCleared = RowsWithDs3Fields = Ds3TeamsCopied = CoopScalingSet = 0;
+        Ds3FieldsCopied = TemplateFieldsCleared = RowsWithDs3Fields = Ds3TeamsCopied = CoopScalingSet = PhantomRows = 0;
+        PARAM? ds3Phantoms = null;
+        try
+        {
+            ds3Phantoms = ChrPhantoms.Share(regulation, ds3);
+            result.Notes.Add(ds3Phantoms is null ? $"phantom colours: no {ChrPhantoms.ParamName} in one of the games; phantoms draw as ordinary characters"
+                : $"phantom colours: DS3's {ds3Phantoms.Rows.Count} {ChrPhantoms.ParamName} rows at {ChrPhantoms.RowBase:N0} + DS3's row");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            ds3Phantoms = null;
+            result.Notes.Add($"phantom colours: FAILED ({Describe(ex)}); phantoms draw as ordinary characters");
+        }
         var coop = CoopScaling(regulation.Get("NpcParam")!, result.Params.Select(p => p.Plan.Template));
         foreach (var (plan, npcRows) in result.Params)
         {
             try
             {
-                rows += PortParams(regulation, ds3, attacks, plan, npcRows, result.Notes, drops, fx, templateFx, coop);
+                rows += PortParams(regulation, ds3, attacks, plan, npcRows, result.Notes, drops, fx, templateFx, coop, ds3Phantoms);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -941,7 +953,7 @@ public static partial class ChrPort
         }
         WriteReport(ctx, result);
         return $"enemies: {rows + fallback} NpcParam rows ({fallback} plain template copies; {RowsWithDs3Fields} with DS3's own values in " +
-               $"{Ds3FieldsCopied} shared fields and {TemplateFieldsCleared} template-only fields cleared, {Ds3TeamsCopied} on DS3's own team, {CoopScalingSet} given their kind's co-op scaling), {thinkRows} NpcThinkParam rows (DS3 AI), {attacks.Summary}" +
+               $"{Ds3FieldsCopied} shared fields and {TemplateFieldsCleared} template-only fields cleared, {Ds3TeamsCopied} on DS3's own team, {PhantomRows} with DS3's phantom colours, {CoopScalingSet} given their kind's co-op scaling), {thinkRows} NpcThinkParam rows (DS3 AI), {attacks.Summary}" +
                $"{(failed > 0 ? $", {failed} characters' params failed (first: {result.Notes.FirstOrDefault(n => n.Contains("params failed")) ?? ""})" : "")}" +
                $"{(result.Notes.FirstOrDefault(n => n.Contains("attacks not ported")) is { } a ? $"; {a}" : "")}" + effects + dropSummary;
     }
@@ -2498,7 +2510,7 @@ public static partial class ChrPort
     /// </summary>
     private static int PortParams(ParamStore er, ParamStore ds3, AttackParamPort attacks, Plan plan, IReadOnlyDictionary<int, int> npcRows,
         List<string>? notes = null, DropPort? drops = null, ChrEffects? fx = null, TemplateEffects? templateFx = null,
-        IReadOnlyDictionary<bool, long>? coop = null)
+        IReadOnlyDictionary<bool, long>? coop = null, PARAM? ds3Phantoms = null)
     {
         var npc = er.Get("NpcParam")!;
         var ds3Npc = ds3.Get("NpcParam");
@@ -2551,6 +2563,8 @@ public static partial class ChrPort
                     Interlocked.Increment(ref Ds3TeamsCopied);
                 CopyDs3Stats(statSource, row);
                 int cleared = ClearTemplateOnly(row) + ClearTemplateDummies(row) + SetNeutral(row);
+                if (ChrPhantoms.Apply(ds3Phantoms, statSource, row))
+                    Interlocked.Increment(ref PhantomRows);
                 if (coop is not null && SetCoopScaling(row, plan.Ds3.Boss, plan.Template.Boss, coop))
                     Interlocked.Increment(ref CoopScalingSet);
                 Interlocked.Add(ref Ds3FieldsCopied, fields);
@@ -2678,6 +2692,9 @@ public static partial class ChrPort
 
     /// <summary>Rows whose DS3 team <see cref="CopyDs3Team"/> took (for the summary line).</summary>
     public static int Ds3TeamsCopied;
+
+    /// <summary>Rows with DS3's phantom colours (<see cref="ChrPhantoms"/>, for the summary line).</summary>
+    public static int PhantomRows;
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PARAM, IReadOnlySet<int>> _erTeams = new();
 
