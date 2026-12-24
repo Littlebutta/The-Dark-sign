@@ -20,11 +20,12 @@ namespace DarkSign.Porter.Maps;
 ///   in map space. <see cref="NavmeshPort"/> moves each mesh, so the entries here are at the identity.
 /// - Gate nodes (the points where two navmeshes meet, with the walking cost between a navmesh's gates) have the
 ///   same layout in both games and name navmeshes by position in the list, so they carry over; the o set's point
-///   at the o half.
+///   at the o half. A gate that leads out of the map names no navmesh (a position below 0). Both games' loaders
+///   (Elden Ring 2.7.2 +0xc2ce90, DS3 1.15.2 +0xdb4400) read such a gate as one that is closed for now.
 /// - FaceDataIndex is the running total of the face counts in list order; Unk4C = 1 marks an entry without faces.
 /// - Elden Ring's list has a map UID (Section 11), kept from the host map's list.
 /// Left out: node banks (faces an event script closes and opens, e.g. behind a door; their entity IDs are DS3's),
-/// level connectors (joins to other maps) and DS3's jump and drop links, which Elden Ring keeps as edges in the mesh.
+/// level connectors (joins to other maps). DS3's drops and ladders are in the mesh files (<see cref="NavmeshLinks"/>).
 /// </summary>
 public static class NavmeshList
 {
@@ -96,7 +97,7 @@ public static class NavmeshList
             if (ds3.Navmeshes[i].NameID != -1 && !position.TryAdd(ds3.Navmeshes[i].NameID, i))
                 notes.Add($"DS3 NameID {ds3.Navmeshes[i].NameID} is used twice; connections go to the first");
 
-        int gates = 0, droppedGates = 0, gatesToFaceless = 0;
+        int gates = 0, openGates = 0, closedGates = 0, lostGates = 0, gatesToFaceless = 0;
         // An entry DS3 gave faces that came out of the conversion with none (its file failed or is missing).
         bool LostFaces(int index) => entries[index].Faces == 0 && ds3.Navmeshes[index].FaceCount > 0;
         foreach (bool oSet in new[] { false, true })
@@ -119,46 +120,43 @@ public static class NavmeshList
                     Unk50 = 0xFF01,
                     Unk54 = template?.Unk54 ?? 0, Unk58 = template?.Unk58 ?? 0, Unk5C = template?.Unk5C ?? 0,
                 };
-                foreach (var gate in source.GateNodes)
-                {
-                    // A gate leads to a navmesh by its position in the list. DS3's own lists have gates that lead to
-                    // navmeshes without faces (2 of 78 on the High Wall, 4 of 144 / 158 / 160 elsewhere), and DS3's
-                    // game reads them so: they are kept as they are. Only a gate that leads outside the list, or on or
-                    // to a navmesh that lost its faces in the conversion (DS3 had faces there), is bad.
-                    int target = gate.ConnectedNavmeshIndex;
-                    if (target < 0 || target >= count || LostFaces(i) || LostFaces(target))
+                // A mesh that lost its faces in the conversion has nothing to walk on, so nothing may lead through it.
+                if (LostFaces(i))
+                    lostGates += oSet ? 0 : source.GateNodes.Count;
+                else
+                    foreach (var gate in source.GateNodes)
                     {
-                        if (!oSet)
-                            droppedGates++;
-                        continue;
-                    }
-                    entry.GateNodes.Add(new Nva.GateNode
-                    {
-                        Position = Vector3.Transform(gate.Position, toMap),
-                        ConnectedNavmeshIndex = (short)(oSet ? target + count : target),
-                        NodeSubID = gate.NodeSubID,
-                        NeighbourGateNodeCosts = [.. gate.NeighbourGateNodeCosts],
-                        Unk14 = gate.Unk14,
-                    });
-                    if (!oSet)
-                    {
+                        // A gate leads to a navmesh by its position in the list. It names its partner there, and its
+                        // costs to the other gates of its own navmesh, by their positions too, so a gate is never
+                        // taken out. One that leads to another map names none, in DS3's own lists as in Elden
+                        // Ring's, and stays closed. A gate to a navmesh without faces is kept as DS3 has it.
+                        int target = gate.ConnectedNavmeshIndex;
+                        bool leadsOut = target < 0 || target >= count, lost = !leadsOut && LostFaces(target);
+                        entry.GateNodes.Add(new Nva.GateNode
+                        {
+                            Position = Vector3.Transform(gate.Position, toMap),
+                            ConnectedNavmeshIndex = (short)(leadsOut || lost ? -1 : oSet ? target + count : target),
+                            NodeSubID = leadsOut || lost ? (short)-1 : gate.NodeSubID,
+                            NeighbourGateNodeCosts = [.. gate.NeighbourGateNodeCosts],
+                            Unk14 = gate.Unk14,
+                        });
+                        if (oSet)
+                            continue;
                         gates++;
-                        if (entries[target].Faces == 0)
+                        if (leadsOut)
+                            openGates++;
+                        else if (lost)
+                            closedGates++;
+                        else if (entries[target].Faces == 0)
                             gatesToFaceless++;
                     }
-                }
-                // A gate's costs to the other gates of its navmesh, and its partner gate, are named by position, so
-                // dropping one would shift the rest: a list that lost any is written without gate nodes.
                 list.Navmeshes.Add(entry);
             }
-        if (droppedGates > 0)
-        {
-            foreach (var entry in list.Navmeshes)
-                entry.GateNodes.Clear();
-            notes.Add($"{droppedGates} of {gates + droppedGates} gate nodes lead outside the list or to a navmesh that lost its faces in the conversion; the list is written without gate nodes");
-            gates = 0;
-        }
-        else if (gatesToFaceless > 0)
+        if (openGates > 0)
+            notes.Add($"{openGates} of {gates} gate nodes lead to another map; kept, closed");
+        if (closedGates + lostGates > 0)
+            notes.Add($"{closedGates} gate nodes closed and {lostGates} left out: their navmesh lost its faces in the conversion");
+        if (gatesToFaceless > 0)
             notes.Add($"{gatesToFaceless} of {gates} gate nodes lead to a navmesh without faces, as in DS3's own list; kept");
 
         int total = 0;

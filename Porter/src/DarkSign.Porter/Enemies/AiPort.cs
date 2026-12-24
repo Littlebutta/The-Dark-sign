@@ -1393,6 +1393,11 @@ public sealed class AiPort
         // ai_define.lua), and whether it walks straight at others instead of round them (0x99 / 0x9D).
         SetCell(row, "actTypeOnNonBtlFailedPath", Ds3Float("Unk3") is { } about ? BitConverter.SingleToInt32Bits(about) & 0xFF : 0);
         SetCell(row, "disableLocalSteering", Cell(ds3, "Unk4")?.Value is short straight ? straight >> 8 & 0xFF : 0);
+        // Whether it drops off ledges. DS3 marks the ground at a ledge (navmesh face data 0x40) and lets an enemy onto it
+        // by enableNaviFlg_Edge once it searches or fights, and by EdgeOrdinary before that (+0x3c0273; off in every
+        // row). Elden Ring asks at the drop itself (+0x2e2e57), with one field for either state: 0 never, 1 at a cost, 2 freely.
+        SetCell(row, "useFall_onSearchBattle", Action("enableNaviFlg_Edge") > 0 ? 2 : 0);
+        SetCell(row, "useFall_onNormalCaution", Action("enableNaviFlg_EdgeOrdinary") > 0 ? 2 : 0);
     }
 
     private static PARAM.Cell? Cell(PARAM.Row row, string name) =>
