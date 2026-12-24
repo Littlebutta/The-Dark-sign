@@ -59,6 +59,28 @@ public static class MapViewLists
 
         /// <summary>Collisions of closed rooms (<see cref="FreeRoomCharacters"/>).</summary>
         public IReadOnlySet<string> Rooms { get; init; } = new HashSet<string>();
+
+        /// <summary>The pieces builds up to 1.0.111x left out or hid by script, with why (<see cref="Mode.Near"/>).</summary>
+        public IReadOnlyDictionary<string, string> LeftOutBefore { get; init; } = new Dictionary<string, string>();
+    }
+
+    /// <summary>What the built layouts can be switched to without a build (<see cref="Diag"/>).</summary>
+    public enum Mode
+    {
+        /// <summary>As built: DS3's lists, and a piece that isn't shown stays loaded.</summary>
+        Stay,
+
+        /// <summary>DS3's lists, and Elden Ring drops what isn't shown by the floors around the player.</summary>
+        Drop,
+
+        /// <summary>
+        /// Everything is always shown, as before the lists, but for the far views, low copies and cutscene pieces those
+        /// builds left out: they keep DS3's lists. For a build whose lists hide something they shouldn't.
+        /// </summary>
+        Near,
+
+        /// <summary>Like <see cref="Near"/>, with those pieces out of the way (<see cref="PlaceholderDrop"/> below the map). For a build whose lists hide nothing.</summary>
+        Old,
     }
 
     /// <summary>What one map's layout gets.</summary>
@@ -292,52 +314,115 @@ public static class MapViewLists
         return new Written(pieces, assets, alwaysShown, host, msb.Parts.Collisions.Count, doorways, FreeRoomCharacters(msb, rooms));
     }
 
+    /// <summary>Work\\reports: the pieces <see cref="Mode.Near"/> and <see cref="Mode.Old"/> treat apart (Elden Ring map, piece, why).</summary>
+    public const string LeftOutReport = "map-left-out-before.tsv";
+
     /// <summary>
-    /// "map-diag view-lists [stay|drop]": what the built layouts' view lists hold; with a word, rewrites whether a piece
-    /// that isn't shown stays loaded (as a build writes it) or is dropped by the floors around the player, without a
-    /// build. Returns the exit code.
+    /// "map-diag view-lists [stay|drop|near|old]": what the built layouts' view lists hold; with a word, rewrites them to
+    /// that <see cref="Mode"/> without a build, from any other. Returns the exit code.
     /// </summary>
     public static int Diag(PorterContext ctx, IReadOnlyList<string> args)
     {
-        bool? stay = args.Count == 0 ? null : args[0].ToLowerInvariant() switch
-        {
-            "stay" => true,
-            "drop" => false,
-            _ => throw new ArgumentException("map-diag view-lists [stay|drop]"),
-        };
+        Mode? mode = null;
+        if (args.Count > 0)
+            mode = Enum.TryParse<Mode>(args[0], true, out var word) && Enum.IsDefined(word) ? word
+                : throw new ArgumentException("map-diag view-lists [stay|drop|near|old]");
+        var before = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        if (mode is Mode.Near or Mode.Old)
+            foreach (var row in File.ReadAllLines(ctx.WorkPath("reports", LeftOutReport)).Skip(1).Select(l => l.Split('\t')))
+                (before.TryGetValue(row[0], out var names) ? names : before[row[0]] = new HashSet<string>(StringComparer.Ordinal)).Add(row[1]);
+        using var archives = ctx.OpenArchives(PorterGame.EldenRing);  // registers Oodle for the mod's files
         foreach (var slot in MapSlots.All.Where(s => !s.Probe))
         {
             var path = ctx.ModPath(MapPorter.MsbPath(slot.Er).TrimStart('/').Split('/'));
             if (!File.Exists(path))
                 continue;
             var msb = MSBE.Read(DCX.Decompress(File.ReadAllBytes(path), out var compression));
-            var (always, listed, staying) = StayLoaded(msb, stay);
-            Console.WriteLine($"{slot.Ds3} -> {slot.Er}: group {always} is always on; {listed} pieces and objects have a list, {staying} of them stay loaded while hidden; "
-                              + $"{msb.Parts.MapPieces.Count + msb.Parts.Assets.Count - listed} always shown");
-            if (stay is not null)
+            if (msb.Parts.Collisions.Select(c => c.Unk2.Condition).Distinct().Count() != 1)
+            {
+                Console.WriteLine($"{slot.Ds3} -> {slot.Er}: built without view lists, left as it is");
+                continue;
+            }
+            Console.WriteLine($"{slot.Ds3} -> {slot.Er}: {Switch(msb, mode, before.GetValueOrDefault(slot.Er.ToString()) ?? [])}");
+            if (mode is not null)
                 File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
         }
         return 0;
     }
 
-    /// <summary>Counts a written layout's parts with a list, and those that stay loaded while hidden, after setting that to <paramref name="stay"/>.</summary>
-    public static (int Always, int Listed, int Staying) StayLoaded(MSBE msb, bool? stay)
+    /// <summary>What <see cref="Switch"/> found or left in a layout.</summary>
+    public sealed record State(int Always, int Listed, int Staying, int ShownEverywhere, int OutOfTheWay)
     {
-        int always = msb.Parts.Collisions.FirstOrDefault()?.Unk2.Condition ?? -1, listed = 0, staying = 0;
+        public override string ToString() => $"group {Always} is always on; {Listed} pieces and objects shown only from DS3's floors, {Staying} of them loaded while hidden; "
+                                             + $"{ShownEverywhere} with a DS3 list shown from everywhere, {OutOfTheWay} moved out of the way";
+    }
+
+    /// <summary>
+    /// Counts a written layout's parts by how they are shown, after setting them to <paramref name="mode"/> (null: as they
+    /// are). DS3's list is read back from the draw groups, which every mode keeps.
+    /// </summary>
+    public static State Switch(MSBE msb, Mode? mode, IReadOnlySet<string> leftOutBefore)
+    {
+        int always = msb.Parts.Collisions.FirstOrDefault()?.Unk2.Condition ?? -1, listed = 0, staying = 0, everywhere = 0, away = 0;
         if (always < 0)
-            return (always, 0, 0);
-        foreach (var u in msb.Parts.MapPieces.Select(p => p.Unk1).Concat(msb.Parts.Assets.Select(a => a.Unk1)))
+            return new State(always, 0, 0, 0, 0);
+        var parts = msb.Parts.MapPieces.Select(p => ((MSBE.Part)p, p.Unk1)).Concat(msb.Parts.Assets.Select(a => ((MSBE.Part)a, a.Unk1))).ToList();
+        uint[] ListOf(MSBE.Part.UnkStruct1 u)
         {
-            var groups = MapDrawGroups.Display(u).ToArray();
+            var groups = Copy(MapDrawGroups.IsEmpty(MapDrawGroups.Display(u)) ? MapDrawGroups.Draw(u) : MapDrawGroups.Display(u));
+            groups[always / 32] &= ~(1u << (always % 32));
+            return groups;
+        }
+        var apart = mode is Mode.Near or Mode.Old ? Twins(msb, a => ListOf(a.Unk1), all: mode is Mode.Near) : [];
+        apart.UnionWith(leftOutBefore);
+        foreach (var (part, u) in parts)
+        {
+            var groups = ListOf(u);
             if (MapDrawGroups.IsEmpty(groups))
                 continue;
-            listed++;
-            if (stay is { } s)
-                MapDrawGroups.Set(u, groups, s ? With(groups, always) : groups);
-            if ((MapDrawGroups.Draw(u)[always / 32] & (1u << (always % 32))) != 0)
+            if (mode is { } m)
+            {
+                bool low = part.Position.Y < -PlaceholderDrop / 2, own = m is Mode.Stay or Mode.Drop || apart.Contains(part.Name);
+                MapDrawGroups.Set(u, own ? groups : [], m is Mode.Drop ? groups : With(groups, always));
+                if (low != (m is Mode.Old && own))
+                    part.Position += new Vector3(0, low ? PlaceholderDrop : -PlaceholderDrop, 0);
+            }
+            if (MapDrawGroups.IsEmpty(MapDrawGroups.Display(u)))
+                everywhere++;
+            else
+                listed++;
+            if (!MapDrawGroups.IsEmpty(MapDrawGroups.Display(u)) && (MapDrawGroups.Draw(u)[always / 32] & (1u << (always % 32))) != 0)
                 staying++;
+            if (part.Position.Y < -PlaceholderDrop / 2)
+                away++;
         }
-        return (always, listed, staying);
+        return new State(always, listed, staying, everywhere, away);
+    }
+
+    /// <summary>
+    /// Objects DS3 has twice at one place with lists that share no group, so it never draws both (Gael's night sky dome,
+    /// o517010_9000 and _9100): all of them, or all but the one the most floors show.
+    /// </summary>
+    private static HashSet<string> Twins(MSBE msb, Func<MSBE.Part.Asset, uint[]> listOf, bool all)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        // In whole centimetres, wherever the last switch left them.
+        static (int X, int Y, int Z) Place(Vector3 at) =>
+            ((int)MathF.Round(at.X * 100), (int)MathF.Round((at.Y < -PlaceholderDrop / 2 ? at.Y + PlaceholderDrop : at.Y) * 100), (int)MathF.Round(at.Z * 100));
+        foreach (var group in msb.Parts.Assets.GroupBy(a => (a.ModelName, Place(a.Position), a.Rotation, a.Scale)).Where(g => g.Count() > 1))
+        {
+            var twins = group.Select(a => (a.Name, List: listOf(a))).Where(t => !MapDrawGroups.IsEmpty(t.List))
+                .OrderByDescending(t => msb.Parts.Collisions.Count(c => MapDrawGroups.DrawnFrom(t.List, c.Unk2.DispGroups))).ToList();
+            var kept = new List<uint[]>();
+            foreach (var (name, list) in twins)
+                if (kept.Count > 0 && kept.All(k => !MapDrawGroups.DrawnFrom(k, list)))
+                    result.Add(name);
+                else
+                    kept.Add(list);
+            if (all && twins.Any(t => result.Contains(t.Name)))
+                result.UnionWith(twins.Select(t => t.Name));
+        }
+        return result;
     }
 
     private static void WriteList(MSBE.Part.UnkStruct2? u, uint[] shows, int number)

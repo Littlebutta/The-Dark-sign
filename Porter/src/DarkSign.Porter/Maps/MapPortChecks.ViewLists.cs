@@ -25,6 +25,35 @@ public static partial class MapPortChecks
         (shows ?? new uint[8]).CopyTo(p.DispGroups, 0);
     }
 
+    /// <summary>"map-diag view-lists" rewrites a built layout to each mode and back, in any order.</summary>
+    private static void ViewListModes(MSBE wall)
+    {
+        // Gael's night sky: one dome from the hall, its twin from the yard.
+        foreach (var (name, list) in new[] { ("AEG200_000_9000", Bits(3)), ("AEG200_000_9001", Bits(255)) })
+        {
+            var dome = ObjectPort.NewPart();
+            (dome.Name, dome.ModelName, dome.Position) = (name, "AEG200_000", new Vector3(5, 5, 5));
+            MapDrawGroups.Set(dome.Unk1, list, Bits([0, .. Enumerable.Range(1, 255).Where(b => (list[b / 32] & (1u << (b % 32))) != 0)]));
+            wall.Parts.Assets.Add(dome);
+        }
+        var before = new HashSet<string> { "m980010_0000" };
+        string Lists() => string.Join(" ", wall.Parts.MapPieces.Select(p => (p.Name, p.Unk1, p.Position)).Concat(wall.Parts.Assets.Select(a => (a.Name, a.Unk1, a.Position)))
+            .Select(p => $"{p.Name}:{string.Join(",", p.Unk1.DisplayGroups)}/{string.Join(",", p.Unk1.CollisionMask)}@{p.Position}"));
+        string built = Lists();
+        MapViewLists.State Set(MapViewLists.Mode? mode) => MapViewLists.Switch(wall, mode, before);
+        Expect(Set(null) == new MapViewLists.State(0, 7, 7, 0, 0) && Lists() == built, $"reading changes nothing: {Set(null)}");
+        Expect(Set(MapViewLists.Mode.Drop) == new MapViewLists.State(0, 7, 0, 0, 0), $"drop: {Set(null)}");
+        // The low copy of the castle and both domes keep DS3's lists.
+        Expect(Set(MapViewLists.Mode.Near) == new MapViewLists.State(0, 3, 3, 4, 0), $"near: {Set(null)}");
+        // The low copy and the dome fewer floors show are out of the way (their lists stay, for the way back).
+        Expect(Set(MapViewLists.Mode.Old) is { OutOfTheWay: 2, ShownEverywhere: 5 } && wall.Parts.MapPieces.Single(p => p.Name == "m980010_0000").Position.Y < -4000
+               && wall.Parts.Assets.Single(a => a.Name == "AEG200_000_9000").Position.Y == 5, $"old: {Set(null)}");
+        Expect(Set(MapViewLists.Mode.Old).OutOfTheWay == 2 && Set(MapViewLists.Mode.Near).OutOfTheWay == 0, "twice moves nothing twice, and near puts them back");
+        Set(MapViewLists.Mode.Old);
+        Expect(Set(MapViewLists.Mode.Stay) == new MapViewLists.State(0, 7, 7, 0, 0) && Lists() == built, "stay puts back what the build wrote");
+        wall.Parts.Assets.RemoveAll(a => a.ModelName == "AEG200_000");
+    }
+
     /// <summary>
     /// The High Wall and Lothric Castle in small. High Wall: a hall (group 3), a yard (group 200) and the low copy of the
     /// castle (group 40), which the hall's floor shows and the doorway's hides; a floor copy over both floors, with no
@@ -135,8 +164,7 @@ public static partial class MapPortChecks
         Expect(result is { Pieces: 3, Assets: 2, HostLists: 0 } && result.Freed.Count == 0 && wallMsb.Parts.Enemies[0].CollisionPartName == "" && wallMsb.Parts.Enemies[1].CollisionPartName == "h000200",
             $"three pieces and two objects have lists, the character in the closed room names no floor: {result}");
 
-        Expect(MapViewLists.StayLoaded(wallMsb, null) == (0, 5, 5) && MapViewLists.StayLoaded(wallMsb, false) == (0, 5, 0) && MapViewLists.StayLoaded(wallMsb, true) == (0, 5, 5),
-            $"staying loaded can be switched on the written layout: {MapViewLists.StayLoaded(wallMsb, null)}");
+        ViewListModes(wallMsb);
 
         var written = new Dictionary<MapId, (MapViewLists.MapData, MSBE)> { [wallId] = (world[0], wallMsb), [castleId] = (world[1], castleMsb) };
         var ids = world.Select(m => m.Ds3).ToList();

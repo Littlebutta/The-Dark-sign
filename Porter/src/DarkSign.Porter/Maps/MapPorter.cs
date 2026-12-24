@@ -178,6 +178,7 @@ public static class MapPorter
         _partNames.Clear();
         _coverage.Clear();
         _viewWorld.Clear();
+        _viewPieces.Clear();
         MapRoomBackdrops.Clear();
         _templates.Clear();
         _converted.Clear();
@@ -1186,6 +1187,8 @@ public static class MapPorter
         else
         {
             var rooms = new HashSet<string>(StringComparer.Ordinal);
+            var before = new Dictionary<string, string>(StringComparer.Ordinal);
+            MapStandIns.Result? judged = null;
             List<MapWorldFloor.Cell>? floor = null;
             try
             {
@@ -1194,15 +1197,26 @@ public static class MapPorter
                     .Where(p => missingModels.Contains(p.ModelName) || MsbPort.HelperKind(p, layers) is not null)
                     .Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
                 floor = MapWorldFloor.Sample(ds3, ds3Id, ds3Msb);
-                var backdrops = MapStandIns.Find(ds3Msb, models.ModelMeshes, skip, floor).Backdrops;
+                judged = MapStandIns.Find(ds3Msb, models.ModelMeshes, skip, floor);
+                var backdrops = judged.Backdrops;
                 rooms.UnionWith(backdrops.Values.SelectMany(v => v));
+                // What the builds before the lists left out, for "map-diag view-lists near|old".
+                var cast = MapCutscenePieces.CastCollisions(ds3).GetValueOrDefault(ds3Id) ?? [];
+                foreach (var name in MapCutscenePieces.Find(ds3Msb, MapCutscenePieces.CutsceneOnly(ds3Msb, cast)).Keys)
+                    before[name] = "cutscene only";
+                foreach (var name in judged.LeftOut)
+                    before.TryAdd(name, judged.FarViews.Contains(name) ? "far view" : "low-detail stand-in");
+                foreach (var name in backdrops.Keys)
+                    before.TryAdd(name, "backdrop of a closed room");
                 report.AppendLine($"  closed rooms: {rooms.Count} collisions" + (rooms.Count == 0 ? "" : $" ({string.Join("; ", backdrops.Select(b => $"{b.Key} seen only from {string.Join("/", b.Value)}"))})"));
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 report.AppendLine($"  closed rooms: FAILED ({ex.Message}); characters in them keep their collision's name");
             }
-            _viewWorld[ds3Id] = new MapViewLists.MapData(ds3Id, erId, ds3Msb) { Floor = floor ?? [], Rooms = rooms };
+            _viewWorld[ds3Id] = new MapViewLists.MapData(ds3Id, erId, ds3Msb) { Floor = floor ?? [], Rooms = rooms, LeftOutBefore = before };
+            if (judged is not null)
+                _viewPieces[ds3Id] = judged.Pieces;
         }
         try
         {
@@ -1668,6 +1682,9 @@ public static class MapPorter
     /// <summary>Each map this run ported, for the "view lists" step.</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<MapId, MapViewLists.MapData> _viewWorld = new();
 
+    /// <summary>Each of those maps' piece boxes, to tell its low copies of a neighbour (<see cref="MapViewLists.LeftOutReport"/>).</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<MapId, IReadOnlyList<MapStandIns.PieceBox>> _viewPieces = new();
+
     /// <summary>
     /// The "view lists" step (<see cref="MapViewLists"/>): what each floor and doorway shows, as DS3 lists it, written into
     /// every layout this run ported and checked against DS3's own by Elden Ring's rule.
@@ -1697,6 +1714,7 @@ public static class MapPorter
             written[map.Ds3] = (map, msb);
             lines.Add("  " + MapViewLists.Line(map, plans[map.Ds3], result) + $"; {copyConnects} doorways repeated on floor copies");
         }
+        lines.Add("  " + WriteLeftOutBefore(ctx, written.Values.Select(w => w.Data).ToList()));
         var ids = world.Select(m => m.Ds3).ToList();
         long missing = 0, extra = 0;
         foreach (var (id, (map, _)) in written.OrderBy(w => w.Key.ToString(), StringComparer.Ordinal))
@@ -1709,6 +1727,20 @@ public static class MapPorter
         return $"view lists: what each floor shows, as DS3 lists it, written into {written.Count} maps; "
                + $"against DS3: {missing:N0} pieces missing, {extra:N0} extra ({clock.Elapsed.TotalSeconds:F0} s)"
                + string.Concat(lines.Select(l => Environment.NewLine + l));
+    }
+
+    /// <summary>Writes the pieces the builds before the lists left out or hid, for "map-diag view-lists near|old" (<see cref="MapViewLists.Mode"/>).</summary>
+    private static string WriteLeftOutBefore(PorterContext ctx, IReadOnlyList<MapViewLists.MapData> maps)
+    {
+        var rows = maps.SelectMany(m => m.LeftOutBefore.Select(p => (m.Er, Piece: p.Key, Why: p.Value))).ToList();
+        var copies = MapNeighbourCopies.Find([.. maps.Where(m => _viewPieces.ContainsKey(m.Ds3))
+            .Select(m => new MapConnectDisplay.MapData(m.Ds3, m.Er, m.Msb, _viewPieces[m.Ds3], m.Floor))]);
+        rows.AddRange(copies.Select(c => (c.Er, c.Piece, $"low copy of {c.NeighbourEr}")));
+        var path = ctx.WorkPath("reports", MapViewLists.LeftOutReport);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllLines(path, rows.DistinctBy(r => (r.Er, r.Piece)).OrderBy(r => r.Er.ToString(), StringComparer.Ordinal).ThenBy(r => r.Piece, StringComparer.Ordinal)
+            .Select(r => $"{r.Er}\t{r.Piece}\t{r.Why}").Prepend("Elden Ring map\tpiece\twhy"));
+        return $"far and low pieces earlier builds left out, now shown where DS3 shows them: {string.Join(", ", rows.GroupBy(r => r.Why.Split(" of ")[0]).Select(g => $"{g.Count()} {g.Key}"))} ({path})";
     }
 
     private static EnemyContext Enemies(PorterContext ctx, GameArchives ds3, GameArchives er, Options options, StringBuilder report)
