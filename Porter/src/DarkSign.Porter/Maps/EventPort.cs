@@ -28,7 +28,7 @@ public sealed class EventPort
     /// <remarks>MusicRegion: a value an event uses only as the region of DS3's music lines (the shared boss events'
     /// track regions). The lines that start the event pass the region's switch flag there instead
     /// (<see cref="MapMusic.Plan.SwitchFor"/>), and the event's music lines set that flag.</remarks>
-    public enum Kind { Other, Entity, Flag, FlagRangeStart, FlagRangeEnd, Event, Area, Block, PackedMap, Cutscene, SpEffect, WarpPoint, ActionButton, ObjAct, MusicRegion, Message, PlaceName, NpcName, ItemLot, Think, Behavior, Sfx, Camera, Sound, Banner }
+    public enum Kind { Other, Entity, Flag, FlagRangeStart, FlagRangeEnd, Event, Area, Block, PackedMap, Cutscene, SpEffect, WarpPoint, ActionButton, SignType, ObjAct, MusicRegion, Message, PlaceName, NpcName, ItemLot, Think, Behavior, Sfx, Camera, Sound, Banner }
 
     private readonly Emedf _ds3, _er;
     private readonly IReadOnlyList<(MapId Ds3, MapId Er)> _maps;
@@ -247,7 +247,20 @@ public sealed class EventPort
         // the 9 lines over 3 maps were no-ops: the Dreg Heap's rubble ledge and stained glass never gave way under
         // the player (15005510, 15005520), so there was no fall into the church below.
         ["Destroy Object"] = "Request Asset Destruction",
+        // DS3's sign and invasion for a player who isn't embered; Elden Ring asks for no such state (SignType).
+        ["Place NPC Summon Sign (Works For Non-Embered Players)"] = PlaceSign,
     };
+
+    private const string PlaceSign = "Place NPC Summon Sign";
+
+    /// <summary>
+    /// The kinds of sign "Place NPC Summon Sign" (2003[25] in both games) can place, from the programs' own tables (DS3
+    /// 1.15.2 +0x464c0f0, 22 kinds; Elden Ring 2.7.2 +0x3b18230, 31 kinds, with Japanese names). DS3 lends a character of
+    /// the map the kinds players use, 0 "white summon" and 1 "red invasion"; Elden Ring has kinds of their own for that, 20
+    /// "white summon_NPC" and 21 "red invasion A_NPC". Its 0 and 1 are for players online, so a sign ported as one of
+    /// those would never come up. The rest (a red duel sign, 2) mean the same.
+    /// </summary>
+    public static long SignType(long ds3) => ds3 switch { 0 => 20, 1 => 21, _ => ds3 };
 
     /// <summary>
     /// Lines both programs do the same thing for under the same number with the same arguments, though DarkScript3 names
@@ -298,7 +311,13 @@ public sealed class EventPort
         // DS3's line without a banner shows the plain boss banner (Ds3Banners).
         ["Handle Boss Defeat"] = ("Banner Type", Ds3Banners.Type(Ds3Banners.BossDefeated)),
         [DisguisedCheck] = ("State Info", DisguisedState),
+        // Elden Ring's extra argument: 1 asks for the effect its own open-air and dungeon areas put on the player where
+        // signs are allowed (state 418, read at +0x50acd0). DS3's maps have none; their scripts decide where signs appear.
+        [PlaceSign] = (SignRestricted, 0),
+        ["Place NPC Summon Sign (Works For Non-Embered Players)"] = (SignRestricted, 0),
     };
+
+    private const string SignRestricted = "Should Multiplayer Restrictions Apply";
 
     // DS3 "Number of Clients of Type" (SKIP 1003[14], GOTO 1003[15], END 1003[16]): Elden Ring only counts co-op
     // clients (1003[09], [109], [10]). Client type 0 (Co-op) becomes that. Type 1 is the host (see HostCount), always
@@ -368,6 +387,9 @@ public sealed class EventPort
         // "Display Banner", "Handle Boss Defeat and Display Banner": the games number them differently (Ds3Banners).
         if (n == "banner type")
             return Kind.Banner;
+        // "Place NPC Summon Sign": so are the kinds of sign (SignType).
+        if (n == "sign type")
+            return Kind.SignType;
         // "Change Camera": LockCamParam rows (Enemies.LockCams).
         if (n is "normal camera id" or "locked camera id")
             return Kind.Camera;
@@ -742,6 +764,8 @@ public sealed class EventPort
         PlaceRanges();
         if (kind == Kind.MusicRegion)
             return Music?.SwitchFor(value) ?? value;
+        if (kind == Kind.SignType)
+            return SignType(value); // 0 is a kind too: the white sign
         if (value <= 0)
             return value;
         if (Override?.Invoke(value, kind) is { } over)

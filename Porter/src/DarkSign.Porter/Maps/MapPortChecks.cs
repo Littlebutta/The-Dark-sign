@@ -72,7 +72,7 @@ public static partial class MapPortChecks
             yield return check;
         foreach (var check in AmbientChecks())
             yield return check;
-        foreach (var check in SetupChecks())
+        foreach (var check in SetupChecks().Concat(SummonChecks()))
             yield return check;
         foreach (var check in ReverbChecks())
             yield return check;

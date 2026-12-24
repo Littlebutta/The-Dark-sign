@@ -200,6 +200,19 @@ public sealed class VfxPort
 
     private readonly Dictionary<float, int> _embers = [];
 
+    /// <summary>The Elden Ring row that paints a character wet, frosted or iron while an effect lasts (<see cref="WetLook"/>).</summary>
+    public int Wet(byte type)
+    {
+        if (_wet.TryGetValue(type, out var done))
+            return done;
+        var row = NewRow("DS3 wet look");
+        ParamDefaults.Set(row, "wetAspectType", type);
+        Add(row);
+        return _wet[type] = row.ID;
+    }
+
+    private readonly Dictionary<byte, int> _wet = [];
+
     private PARAM.Row NewRow(string name)
     {
         while (_er[_next] is not null)

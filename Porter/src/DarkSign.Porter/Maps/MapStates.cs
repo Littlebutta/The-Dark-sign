@@ -44,6 +44,10 @@ public static class MapStates
     private static Dictionary<MapId, MapInfo> _maps = new();
     private static string? _loaded;
 
+    /// <summary>Whether the map shows a part of this layer mask as a new game finds it (ceremony 0).</summary>
+    public static bool ShownFirst(MapId ds3, uint layer) =>
+        For(ds3) is not { Switches: true } info || (layer & 1u << info.LayerOf(0)) != 0;
+
     /// <summary>The DS3 map's ceremonies, or null when CeremonyParam wasn't read or names none for it.</summary>
     public static MapInfo? For(MapId ds3)
     {
@@ -117,7 +121,8 @@ public static class MapStates
     public static uint ManagerEventId(MapInfo info) => RunEvents.FlagBlock + 3820 + (uint)MapIndex(info.Ds3);
     public static uint LoadEventId(MapInfo info) => RunEvents.FlagBlock + 3800 + (uint)MapIndex(info.Ds3);
     public static uint WatchEventId(MapInfo info, int reachableIndex) => RunEvents.FlagBlock + 3600 + (uint)(MapIndex(info.Ds3) * 10 + reachableIndex);
-    public static bool IsOurs(long id) => id >= RunEvents.FlagBlock + 3600 && id < RunEvents.FlagBlock + 3840;
+    public static uint SettleEventId(MapInfo info) => RunEvents.FlagBlock + 3840 + (uint)MapIndex(info.Ds3);
+    public static bool IsOurs(long id) => id >= RunEvents.FlagBlock + 3600 && id < RunEvents.FlagBlock + 3860;
 
     /// <summary>Whether a map's ceremonies fit the flag and event numbers (16 maps, 19 ceremonies, 10 used).</summary>
     public static bool Fits(MapInfo info) => MapIndex(info.Ds3) is >= 0 and < 16 && info.Layers.Count(l => l.Key != 0) < PerMap && info.Reachable.Count <= 10;
@@ -317,6 +322,18 @@ public static class MapStates
     // ---- events ----
 
     private const byte On = 1, Off = 0, FlagType = 0, EndPlain = 0, EndRestart = 1, Greater = 2;
+
+    /// <summary>The most lines one skip passes over.</summary>
+    private const int MaxSkip = 200;
+
+    /// <summary>
+    /// Seconds into the map after which hidden objects and map pieces are turned off once more. The eclipse's sky was
+    /// seen in the normal state (<see cref="MapSkyDraw"/>) though the load event turns it off, with the right entity and
+    /// flags. Read in eldenring.exe (2026-12-24): 2005[03] finds only objects of a map block that is already active,
+    /// says nothing when it finds none, and reaches the drawn model through a queue later. Which of the two loses it is
+    /// not known; asking again once the map stands covers both.
+    /// </summary>
+    private const float SettleTime = 3f;
     private static EMEVD.Instruction Make(int bank, int id, params object[] args) => RunEvents.Make(bank, id, args);
     private static EMEVD.Instruction SetFlag(uint flag, byte state) => Make(2003, 66, FlagType, flag, state);
     private static EMEVD.Instruction BatchSet(uint first, uint last, byte state) => Make(2003, 22, first, last, state);
@@ -345,7 +362,8 @@ public static class MapStates
     /// <summary>
     /// The map script's state events: one that turns off, as the map loads, the parts its ceremony doesn't show; and
     /// one per ceremony that, when the map comes into that ceremony while it is loaded (Archdragon Peak's bell),
-    /// turns on what that ceremony shows and off what it doesn't. Started from the script's event 0. Returns how many
+    /// turns on what that ceremony shows and off what it doesn't. A third turns the hidden objects and map pieces off
+    /// again some seconds into the map (<see cref="SettleTime"/>). Started from the script's event 0. Returns how many
     /// events were added.
     /// </summary>
     public static int AddTo(EMEVD script, MapInfo info, IReadOnlyList<Toggle> plan)
@@ -357,17 +375,30 @@ public static class MapStates
             return 0;
         List<Toggle> Hidden(int c) => plan.Where(t => (t.Layer & 1u << info.LayerOf(c)) == 0).ToList();
 
-        var load = new EMEVD.Event(LoadEventId(info), EMEVD.Event.RestBehaviorType.Default);
-        // Every other ceremony first, each ending the event; ceremony 0 (no state flag on) last.
-        foreach (var c in info.Reachable.Where(c => c != 0))
+        // Every other ceremony first, each ending the event; ceremony 0 (no state flag on) last. A skip counts its lines
+        // in a byte, so long lists are cut.
+        void AddByCeremony(EMEVD.Event e, Func<Toggle, IEnumerable<EMEVD.Instruction>> off)
         {
-            var hide = Hidden(c);
-            load.Instructions.Add(Make(1003, 1, (byte)(hide.Count + 1), Off, FlagType, StateFlag(info, c)));
-            load.Instructions.AddRange(hide.Select(t => Switch(t, false)));
-            load.Instructions.Add(End(EndPlain));
+            foreach (var c in info.Reachable.Where(c => c != 0))
+                foreach (var lines in Hidden(c).SelectMany(off).Append(End(EndPlain)).Chunk(MaxSkip))
+                {
+                    e.Instructions.Add(Make(1003, 1, (byte)lines.Length, Off, FlagType, StateFlag(info, c)));
+                    e.Instructions.AddRange(lines);
+                }
+            e.Instructions.AddRange(Hidden(0).SelectMany(off));
         }
-        load.Instructions.AddRange(Hidden(0).Select(t => Switch(t, false)));
+        var load = new EMEVD.Event(LoadEventId(info), EMEVD.Event.RestBehaviorType.Default);
+        AddByCeremony(load, t => [Switch(t, false)]);
         var events = new List<EMEVD.Event> { load };
+
+        // On and off in one go: off alone does nothing for a part that counts as off already.
+        if (plan.Any(t => t.Kind is Kind.Asset or Kind.MapPiece))
+        {
+            var settle = new EMEVD.Event(SettleEventId(info), EMEVD.Event.RestBehaviorType.Default);
+            settle.Instructions.Add(Make(1001, 0, SettleTime));
+            AddByCeremony(settle, t => t.Kind is Kind.Asset or Kind.MapPiece ? [Switch(t, true), Switch(t, false)] : []);
+            events.Add(settle);
+        }
 
         for (int k = 0; k < info.Reachable.Count; k++)
         {

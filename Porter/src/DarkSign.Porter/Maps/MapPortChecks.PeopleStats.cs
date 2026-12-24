@@ -32,14 +32,14 @@ public static partial class MapPortChecks
         // Elden Ring's people: the shared effects (5400, 90100) on both; area scaling 19365, an eye glow 18699, a pose
         // 9857 and lips 9630 on Millicent's.
         PARAM ErNpc() => PeopleParam("NPC_PARAM_ST",
-            [("threatLv", U32, 1u), ("teamType", U8, (byte)0), ("nameId", S32, 0), ("getSoul", U32, 0u), ("isSoulGetByBoss", U8, (byte)0), ("disableRespawn", U8, (byte)0),
+            [("threatLv", U32, 1u), ("teamType", U8, (byte)0), ("nameId", S32, 0), ("getSoul", U32, 0u), ("isSoulGetByBoss", U8, (byte)0), ("isHitRumble", U8, (byte)0), ("disableRespawn", U8, (byte)0),
                 ("isEnableNeckTurn", U8, (byte)0), ("disableInitializeDead", U8, (byte)0), ("isWeakF", U8, (byte)0), ("roleNameId", S32, -1), ("hp", U32, 1551u), ("itemLotId_enemy", S32, -1),
                 ("itemLotId_map", S32, -1), ("GameClearSpEffectID", S32, 0), .. slots("spEffectID")],
             (523480030, [("nameId", 134800), ("roleNameId", 7), ("itemLotId_map", 111800), ("GameClearSpEffectID", 19508), ("spEffectID0", 5400), ("spEffectID3", 19365),
                 ("spEffectID13", 90100), ("spEffectID20", 9857), ("spEffectID21", 18699), ("spEffectID22", 9630)]),
             (523600034, [("nameId", 136000), ("spEffectID0", 5400), ("spEffectID13", 90100)]));
         var ds3Npc = PeopleParam("NPC_PARAM_ST",
-            [("NameId", S32, 0), ("getSoul", U32, 0u), ("isSoulGetByBoss", U8, (byte)0), ("disableRespawn", U8, (byte)0), ("isEnableNeckTurn", U8, (byte)0),
+            [("NameId", S32, 0), ("getSoul", U32, 0u), ("isSoulGetByBoss", U8, (byte)0), ("isMultModeBoss", U8, (byte)0), ("disableRespawn", U8, (byte)0), ("isEnableNeckTurn", U8, (byte)0),
                 ("disableIntiliazeDead", U8, (byte)0), ("isWeakA", U8, (byte)0), ("Hp", U32, 0u), ("GameClearSpEffectID", S32, 0), .. slots("spEffectId")],
             (25203, [("NameId", 8000), ("getSoul", 1000), ("isSoulGetByBoss", 1), ("disableRespawn", 1), ("isWeakA", 1), ("GameClearSpEffectID", 7430), ("spEffectId3", 225203), ("spEffectId31", 999)]));
         var effects = PeopleParam("SP_EFFECT_PARAM_ST",
@@ -62,7 +62,7 @@ public static partial class MapPortChecks
         var stats = new PeopleStats(npc, ds3Npc, effects, erGraph, ds3Graph);
         var line = quiet.WritePeople(npc, null, stats);
         var sirris = npc[hostile]!;
-        Expect(Get(sirris, "nameId") == MapText.Base + 8000 && Get(sirris, "getSoul") == 1000 && Get(sirris, "isSoulGetByBoss") == 1 && Get(sirris, "disableRespawn") == 1
+        Expect(Get(sirris, "nameId") == MapText.Base + 8000 && Get(sirris, "getSoul") == 1000 && Get(sirris, "isSoulGetByBoss") == 0 && Get(sirris, "isHitRumble") == 1 && Get(sirris, "disableRespawn") == 1
                && Get(sirris, "isWeakF") == 1 && Get(sirris, "roleNameId") == -1 && Get(sirris, "teamType") == 6, "DS3's name, souls, settings and weakness, no Elden Ring title");
         Expect(Get(sirris, "itemLotId_map") == -1 && Get(sirris, "itemLotId_enemy") == -1 && Get(sirris, "hp") == 1551, "the stand-in's drops are not hers; the health field nobody reads stays Elden Ring's");
         int health = PeopleStats.HealthBase + 27;

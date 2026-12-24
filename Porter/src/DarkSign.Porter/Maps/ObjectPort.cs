@@ -104,6 +104,10 @@ public sealed class ObjectPort
         public float Radius;
         /// <summary>A sky (<see cref="MapSkyDraw.IsDome"/>): Archdragon Peak's, Gael's, the eclipse.</summary>
         public bool Dome;
+        /// <summary>No map shows it from the start, only in a later state (<see cref="MapStates"/>): the eclipse's sky.</summary>
+        public bool OtherState;
+        /// <summary>The PartsDrawParam row it is drawn with.</summary>
+        public short DrawRow => !Dome ? DrawRowFor(Radius) : OtherState ? MapSkyDraw.OtherStateRow : MapSkyDraw.RowFor(Radius);
         public bool Animated, Breakable, Ladder, ObjActTarget;
         /// <summary>
         /// It breaks in Elden Ring as in DS3 (<see cref="Breaks"/>): DS3's hit points and defence in its row, its
@@ -254,6 +258,10 @@ public sealed class ObjectPort
             _assets[MapObjectViews.Key(far[i].Model, far[i].Map)] = new Asset { Ds3Model = far[i].Model, Index = index, Name = AssetName(FirstGroup, index), View = far[i].View };
         }
 
+        var later = LaterStateModels((views ?? []).Select(v => (v.Id, v.Msb)));
+        foreach (var asset in _assets.Values.Where(a => !a.CutsceneOnly))
+            asset.OtherState = later.Contains(asset.Ds3Model);
+
         // Models DS3's cutscenes move by their bones keep their nodes and get a skeleton, moving in play or not.
         foreach (var model in CutsceneCast.BonedModels(ds3, MapSlots.All.Where(s => !s.Probe).Select(s => s.Ds3), Notes))
             if (_assets.TryGetValue(model, out var boned))
@@ -295,6 +303,12 @@ public sealed class ObjectPort
             _assets[asset.Ds3Model] = asset;
         FirstGroup = FirstGroupWanted;
     }
+
+    /// <summary>The object models no map shows from the start, only in a later state of it (<see cref="MapStates.ShownFirst"/>).</summary>
+    public static HashSet<string> LaterStateModels(IEnumerable<(MapId Ds3, MSB3 Msb)> maps) =>
+        maps.SelectMany(m => m.Msb.Parts.Objects.Select(o => (o.ModelName, First: MapStates.ShownFirst(m.Ds3, o.MapStudioLayer))))
+            .GroupBy(o => o.ModelName, StringComparer.OrdinalIgnoreCase).Where(g => g.All(o => !o.First)).Select(g => g.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The object models DS3's map scripts register as ladders: the object part (or entity group) named by a
@@ -1470,7 +1484,7 @@ public sealed class ObjectPort
         {
             var row = new PARAM.Row(template) { ID = asset.Row, Name = $"[DS3] {asset.Ds3Model}" };
             if (drawRows)
-                Set(row, "refDrawParamId", asset.Dome && drawParam[MapSkyDraw.RowFor(asset.Radius)] is { } sky ? sky.ID : DrawRowFor(asset.Radius));
+                Set(row, "refDrawParamId", drawParam[asset.DrawRow] is { } own ? own.ID : DrawRowFor(asset.Radius));
             Set(row, "hitCreateType", (sbyte)0);
             // Elden Ring's own moving assets (the door 219000, the lift 219020) have collision and behaviorType 0;
             // JortPob's still ones 1 with collision.
@@ -1746,7 +1760,7 @@ public sealed class ObjectPort
         regulation.Save(_ctx.ModPath("regulation.bin"));
         return $"object params: {added} AssetEnvironmentGeometryParam rows (copies of row {(hadTemplate ? TemplateRow : assetParam.Rows[0].ID)}), "
                + (drawParam is null ? "no draw distance rows" : $"draw distance rows {FirstDrawRow}-{FirstDrawRow + DrawBySize.Length - 1} by size")
-               + (_assets.Values.Where(a => a.Converted && a.Dome).Select(a => $"{a.Ds3Model} ({a.Radius / 1000:0.0} km, row {MapSkyDraw.RowFor(a.Radius)})").ToList() is { Count: > 0 } skies
+               + (_assets.Values.Where(a => a.Converted && a.Dome).Select(a => $"{a.Ds3Model} ({a.Radius / 1000:0.0} km, row {a.DrawRow}{(a.OtherState ? ", a later state's: behind every other sky" : "")})").ToList() is { Count: > 0 } skies
                    ? $"; skies drawn first, in Elden Ring's sky phase: {string.Join(", ", skies)}" : "")
                + string.Concat(objActNotes.Select(n => "\n  " + n));
     }

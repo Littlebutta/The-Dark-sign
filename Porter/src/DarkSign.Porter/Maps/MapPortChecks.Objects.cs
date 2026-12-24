@@ -890,6 +890,11 @@ public static partial class MapPortChecks
         skies.AddRows(assetParam, drawParam);
         Expect((int)assetParam[920007]["refDrawParamId"].Value == MapSkyDraw.RowFor(14312) && (int)assetParam[920008]["refDrawParamId"].Value == ObjectPort.DrawRowFor(14312),
             "an object that is a sky names a row of the skies'");
+        // The eclipse's sky, which no map shows from the start, lies behind every other.
+        var eclipse = ObjectPort.ForRows([new ObjectPort.Asset { Ds3Model = "o008960", Index = 7, Name = "AEG920_007", Converted = true, Radius = 13858, Dome = true, OtherState = true }]);
+        eclipse.AddRows(assetParam, drawParam);
+        Expect((int)assetParam[920007]["refDrawParamId"].Value == MapSkyDraw.OtherStateRow && MapSkyDraw.IsOurs(MapSkyDraw.OtherStateRow) && MapSkyDraw.OtherStateRow > MapSkyDraw.RowFor(14574),
+            "a sky of another state of the map is drawn before (behind) DS3's largest dome");
         // Without PartsDrawParam the objects keep the template's row.
         var alone = new PARAM { ParamType = assetDef.ParamType, Rows = [new PARAM.Row(template)] };
         port.AddRows(alone, null);

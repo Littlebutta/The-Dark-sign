@@ -28,6 +28,15 @@ namespace DarkSign.Porter.Maps;
 /// far scenery's own haze (<see cref="MapFarFog"/>) and wide water lie behind what happens in front of them. The domes stay
 /// where DS3 has them: Elden Ring's follow the camera (isTraceCameraXZ), DS3's stand still.
 /// </para>
+/// <para>
+/// <b>The eclipse's sky (seen 2026-12-24 on the c2-N shots):</b> five maps hold a second sky, o008960, for the time after
+/// the Lords are enthroned (<see cref="MapStates"/>). In the sky phase the depth is the row's alone and nearer domes don't
+/// cover farther ones, so of two skies in one row the wrong one can lie on top: orange over the Undead Settlement and
+/// the High Wall (both skies in the 14 km row), and by its rows also over Lothric Castle (15 km against the eclipse's 14),
+/// though the map's script turns it off. On the Road of Sacrifices the map's own sky (12 km) lay on top and was DS3's,
+/// cloud for cloud. A sky no map shows from the start therefore takes the last row (<see cref="OtherStateRow"/>), behind
+/// every other: it can only be seen once the map's own sky is turned off, which is when DS3 shows it.
+/// </para>
 /// </summary>
 public static class MapSkyDraw
 {
@@ -61,6 +70,9 @@ public static class MapSkyDraw
             i++;
         return (short)(FirstRow + i);
     }
+
+    /// <summary>The row, behind every other sky's, for a sky that only another state of its map shows. DS3's largest dome (14.6 km) is far from it.</summary>
+    public const short OtherStateRow = FirstRow + Rows - 1;
 
     public static bool IsOurs(int id) => id >= FirstRow && id < FirstRow + Rows;
 

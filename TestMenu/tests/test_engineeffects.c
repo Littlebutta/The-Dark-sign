@@ -1,0 +1,73 @@
+#include "engineeffects.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int failures;
+#define CHECK(cond) do { if (!(cond)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #cond); failures++; } } while (0)
+
+int main(void)
+{
+    /* 900000050 = 0x35A4E932. */
+    static const uint8_t expected[DKS_SOULS_CODE_SIZE] =
+        {0x0F, 0xB6, 0xC2, 0x05, 0x32, 0xE9, 0xA4, 0x35, 0x89, 0x01, 0x48, 0x8B, 0xC1, 0xC3, 0x90, 0x90};
+    uint8_t code[DKS_SOULS_CODE_SIZE];
+    dks_souls_code(900000050u, code);
+    CHECK(memcmp(code, expected, sizeof code) == 0);
+#if defined(__x86_64__) && defined(__linux__)
+    /* The function itself, called as the game does (rcx = where to, dl = a script's reward). */
+    extern void *mmap(void *, unsigned long, int, int, int, long);
+    uint8_t *page = mmap(0, 4096, 7, 0x22, -1, 0);
+    if (page != (uint8_t *)-1) {
+        memcpy(page, code, sizeof code);
+        uint32_t *(__attribute__((ms_abi)) *souls)(uint32_t *, uint8_t);
+        memcpy(&souls, &page, sizeof souls);
+        uint32_t got = 0;
+        CHECK(souls(&got, 0) == &got && got == 900000050u);
+        CHECK(souls(&got, 1) == &got && got == 900000051u);
+    }
+#endif
+    CHECK(dks_souls_line("souls\t900000050\r\n") == 900000050u);
+    CHECK(dks_souls_line("souls\t") == 0);
+    CHECK(dks_souls_line("other\t5") == 0);
+    CHECK(dks_souls_line("") == 0);
+
+    /* The wet look's function: with DS3's rows, 1-4 are looked up 30 higher, anything else as it is. */
+    uint8_t wet[DKS_WET_CODE_SIZE] = {
+        0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0xC7, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0x48,
+        0xC7, 0x41, 0x08, 0x00, 0x00, 0x00, 0x00, 0xE8, 0x84, 0x01, 0x00, 0x00, 0x48, 0x8B, 0xC3, 0x48};
+    uint8_t ds3[DKS_WET_CODE_SIZE];
+    CHECK(dks_is_wet_function(wet));
+    dks_wet_code(wet, 30, ds3);
+    CHECK(!dks_is_wet_function(ds3));
+    CHECK(memcmp(ds3, wet, DKS_WET_ROOM) == 0 && memcmp(ds3 + DKS_WET_CALL, wet + DKS_WET_CALL, DKS_WET_CODE_SIZE - DKS_WET_CALL) == 0);
+#if defined(__x86_64__) && defined(__linux__)
+    uint8_t *place = mmap(0, 4096, 7, 0x22, -1, 0);
+    if (place != (uint8_t *)-1) {
+        /* The rest of the function (add rsp,20h / pop rbx / ret) and a stand-in for the lookup: mov [rcx],edx /
+           mov [rcx+8],rcx / ret. */
+        static const uint8_t rest[] = {0x83, 0xC4, 0x20, 0x5B, 0xC3};
+        static const uint8_t lookup[] = {0x89, 0x11, 0x48, 0x89, 0x49, 0x08, 0xC3};
+        struct { int32_t id; void *row; } got;
+        void *(__attribute__((ms_abi)) *row)(void *, int32_t);
+        memcpy(&row, &place, sizeof row);
+        memcpy(place + DKS_WET_CODE_SIZE, rest, sizeof rest);
+        memcpy(place + DKS_WET_CALL + 5 + 0x184, lookup, sizeof lookup);
+        for (int version = 0; version < 3; version++) { /* Elden Ring's, DS3's, and the one that skips the changed bytes */
+            memcpy(place, version == 1 ? ds3 : wet, DKS_WET_CODE_SIZE);
+            if (version == 2) {
+                place[DKS_WET_ROOM] = 0xEB;
+                place[DKS_WET_ROOM + 1] = DKS_WET_CALL - DKS_WET_ROOM - 2;
+            }
+            for (int id = -1; id < 21; id++)
+                CHECK(row(&got, id) == &got && got.row == &got && got.id == (version == 1 && id >= 1 && id <= 4 ? id + 30 : id));
+        }
+    }
+#endif
+    CHECK(dks_wet_line("wet\t30\r\n") == 30);
+    CHECK(dks_wet_line("wet\t300") == 0);
+    CHECK(dks_wet_line("souls\t900000050") == 0 && dks_souls_line("wet\t30") == 0);
+    if (!failures)
+        printf("engineeffects: all checks passed\n");
+    return failures != 0;
+}

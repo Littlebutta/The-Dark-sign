@@ -29,7 +29,10 @@ public sealed class PeopleStats
     /// </summary>
     private static readonly (string Ds3, string Er)[] Fields =
     [
-        ("getSoul", "getSoul"), ("isSoulGetByBoss", "isSoulGetByBoss"), ("disableRespawn", "disableRespawn"),
+        ("getSoul", "getSoul"), ("disableRespawn", "disableRespawn"),
+        // By place, not by Paramdex's DS3 names: "souls come with the boss reward" is DS3's isMultModeBoss, and its
+        // isSoulGetByBoss shakes the controller (ChrPort.Ds3NpcRenames). By name most people gave no souls.
+        ("isMultModeBoss", "isSoulGetByBoss"), ("isSoulGetByBoss", "isHitRumble"),
         ("isEnableNeckTurn", "isEnableNeckTurn"), ("disableIntiliazeDead", "disableInitializeDead"),
         ("isWeakA", "isWeakF"), // hollows, which some weapons hurt more (ChrPort.Ds3NpcRenames)
     ];

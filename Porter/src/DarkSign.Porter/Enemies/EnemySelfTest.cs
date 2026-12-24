@@ -967,14 +967,16 @@ public static class EnemySelfTest
         Check("NpcParam: team, resident effects, model swaps, health, DS3's 0 deactivate distance and a float into a byte field stay the template's",
             Npc("teamType") is (byte)26 && Npc("spEffectID0") is 5000 && Npc("normalChangeModelId") is (short)-1 && Npc("hp") is 2000u
             && Npc("deactivateDist") is (short)-1 && Npc("itemSearchRadius") is (byte)3);
-        // DS3's team where Elden Ring has it (the Abyss Watchers' red-eyed add, DS3 304002, is on 29 "Arena": it fights
-        // the main Watcher too; 1.0.973 built it on the template's 6); a team Elden Ring never uses keeps the template's.
-        var erTeams = new HashSet<int> { 2, 6, 7, 24, 26, 29 };
-        ds3NpcRow["teamType"]!.Value = (byte)29;
-        bool arena = ChrPort.CopyDs3Team(ds3NpcRow, erTemplateRow, erTeams) && Npc("teamType") is (byte)29;
-        ds3NpcRow["teamType"]!.Value = (byte)17;       // Watchdogs of Farron: a DS3 covenant team
-        bool covenant = !ChrPort.CopyDs3Team(ds3NpcRow, erTemplateRow, erTeams) && Npc("teamType") is (byte)29;
-        Check("NpcParam: DS3's team where Elden Ring has that team (29 Arena), the template's where it hasn't (17)", arena && covenant);
+        // DS3's team where it means the same in Elden Ring's table (the Abyss Watchers' red-eyed add, DS3 304002, is on 29
+        // "Arena": it fights the main Watcher too; 1.0.973 built it on the template's 6), also when none of Elden Ring's
+        // own rows is on it (15, the Undead Settlement's naked hollows); a number Elden Ring gave to others isn't taken.
+        bool Takes(byte team)
+        {
+            ds3NpcRow["teamType"]!.Value = team;
+            return ChrPort.CopyDs3Team(ds3NpcRow, erTemplateRow) && Npc("teamType") is byte now && now == team;
+        }
+        Check("NpcParam: DS3's team where it means the same (29 Arena, 15), the template's where the number is another's (9)",
+            Takes(29) && Takes(15) && !Takes(9) && Npc("teamType") is (byte)15);
         PhantomColours(Check);
         // The template model's lock-on dummy polys don't stay on a row that wears DS3's model (Dragonslayer Armour 240/90).
         var lockDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };

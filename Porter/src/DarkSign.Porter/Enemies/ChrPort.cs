@@ -2656,7 +2656,7 @@ public static partial class ChrPort
             if (plan.Stage == Stage.All && ds3Npc?[ds3Id] is { } statSource)
             {
                 int fields = CopyDs3Fields(statSource, row);
-                if (CopyDs3Team(statSource, row, ErTeams(npc)))
+                if (CopyDs3Team(statSource, row))
                     Interlocked.Increment(ref Ds3TeamsCopied);
                 CopyDs3Stats(statSource, row);
                 int cleared = ClearTemplateOnly(row) + ClearTemplateDummies(row) + SetNeutral(row);
@@ -2810,7 +2810,7 @@ public static partial class ChrPort
     /// <summary>
     /// Shared fields that keep the template's value (normalised names; a trailing '*' is a prefix): the ones another
     /// step sets (health and souls by stage, attacks, variant offset, effects, name, body capsule, display masks, drops),
-    /// ones that number something differently in the two games (the team, which <see cref="CopyDs3Team"/> takes from DS3 only where Elden Ring has it; LOD, knockback
+    /// ones that number something differently in the two games (the team, which <see cref="CopyDs3Team"/> takes from DS3 where it means the same; LOD, knockback
     /// and model-swap rows; DS3's resident SpEffect IDs). Whether other characters' cloth collides with the body and how
     /// far off its own is worked out are DS3's, as the cloth is (<see cref="ClothPort"/>). The movement type and the rates of the numbered and weak body parts are DS3's: both programs
     /// switch on the same movement types (DS3 1.15.2 +0x409d70 and +0x9db592, Elden Ring 2.7.2 +0x2c1de0 and +0x46051c; Elden
@@ -2833,30 +2833,28 @@ public static partial class ChrPort
     /// <summary>Rows with DS3's phantom colours (<see cref="ChrPhantoms"/>, for the summary line).</summary>
     public static int PhantomRows;
 
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PARAM, IReadOnlySet<int>> _erTeams = new();
-
     /// <summary>
-    /// The teams Elden Ring's own NpcParam rows are on (not the ported "[DS3]" rows), read once per param: 0-11, 24,
-    /// 26-30, 33 and 47+ in 2.7.2. A DS3 team outside this set has no Elden Ring meaning to keep.
+    /// The teams that mean the same in both games: each program's table of who fights whom (DS3 1.15.2 +0x45b7660, 34
+    /// teams; Elden Ring 2.7.2 +0x3b1f0e0, 79 teams) gives them the same answer against each other. Only 30 differs, and
+    /// only for DS3's objects. Teams 8 to 12 and 23 are nobody's friend or enemy in DS3 (bonfires), and Elden Ring gave
+    /// those numbers to others.
     /// </summary>
-    internal static IReadOnlySet<int> ErTeams(PARAM npcParam) =>
-        _erTeams.GetValue(npcParam, p => p.Rows.Where(r => r.Name?.StartsWith("[DS3]", StringComparison.Ordinal) != true)
-            .Select(r => Maps.PeopleArmour.Cell(r, "teamType")).Where(t => t >= 0).ToHashSet());
+    internal static bool SharedTeam(int team) => team is >= 1 and <= 7 or >= 13 and <= 22 or >= 24 and <= 33;
 
     /// <summary>
-    /// The DS3 row's team, when Elden Ring has that team too. The two games share the team table (DS3 team 29 "Arena"
+    /// The DS3 row's team, when it means the same in Elden Ring (<see cref="SharedTeam"/>). DS3 team 29 "Arena"
     /// fights everyone; Elden Ring puts its Colosseum rows 41009200 / 57009200 on 29; 24 Darkwraiths and Lycanthropes,
-    /// who fight the other enemies; 7 bosses; 2 white phantoms; 33 crabs and grave wardens). The rows kept the
+    /// who fight the other enemies; 7 bosses; 2 white phantoms; 33 crabs and grave wardens. The rows kept the
     /// template's team (6 for most), so the Abyss Watchers' red-eyed add (DS3 304002, team 29) fought on the boss's
     /// side like the others instead of turning on the main Watcher (1.0.973 playtest, built row 70860002 on team 6).
-    /// DS3 teams Elden Ring never uses (12, 13, 15-18, 31, 32: covenant and mad-phantom teams) keep the template's.
-    /// DS3's people are put on Elden Ring's friendly team afterwards (<see cref="MakePeopleFriendly"/>).
-    /// Team table: DS3 Cheat Engine table by igromanru (Dark-Souls-III-Cheat-Engine-Guide, archive DS3_v1.2.4_2020.CT).
+    /// Teams none of Elden Ring's own rows is on (13, 15-18, 31, 32) kept the template's as well at first, though its
+    /// table still has them: the Undead Settlement's naked hollows (15) among them.
+    /// Team names: DS3 Cheat Engine table by igromanru (Dark-Souls-III-Cheat-Engine-Guide, archive DS3_v1.2.4_2020.CT).
     /// </summary>
-    public static bool CopyDs3Team(PARAM.Row ds3, PARAM.Row er, IReadOnlySet<int> erTeams)
+    public static bool CopyDs3Team(PARAM.Row ds3, PARAM.Row er)
     {
         int team = Maps.PeopleArmour.Cell(ds3, "teamType");
-        if (team < 0 || !erTeams.Contains(team) || Maps.PeopleArmour.Cell(er, "teamType") == team)
+        if (!SharedTeam(team) || Maps.PeopleArmour.Cell(er, "teamType") == team)
             return false;
         return Maps.PeopleArmour.SetCell(er, "teamType", team);
     }
