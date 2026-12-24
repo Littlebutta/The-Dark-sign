@@ -37,7 +37,7 @@ public sealed class ChrEffects
     /// 100,000,000): Elden Ring's own row for a mark its shared behaviour script reads (<see cref="ScriptMarks"/>), a new one
     /// for every other. Moves, AI, map scripts, dialogue and NpcParam rows all ask here, so they agree.
     /// </summary>
-    public static int SpEffectId(int ds3Id) => ScriptMarks.ErId(ds3Id) ?? (ds3Id is > 0 and < 300_000_000 ? SpEffectBase + ds3Id : -1);
+    public static int SpEffectId(int ds3Id) => ScriptMarks.ErId(ds3Id) ?? ScriptRules.OwnId(ds3Id) ?? (ds3Id is > 0 and < 300_000_000 ? SpEffectBase + ds3Id : -1);
 
     /// <summary>TAE events that cast SpEffects: Elden Ring's parameter length and where the IDs are (see MovesetPort.SpEffectEvents).</summary>
     internal static readonly Dictionary<int, (int Length, int[] Ids)> SpEffectEvents = new()
@@ -113,8 +113,10 @@ public sealed class ChrEffects
         public List<int> ScriptMarkers = [];
         /// <summary>Effects DS3's scripts put on that don't last (<see cref="Lasts"/>): what a script does at a moment, left out of the row.</summary>
         public List<int> ScriptMoments = [];
-        /// <summary>DS3 marks of its rows that the game's shared behaviour script reads (<see cref="Enemies.ScriptMarks"/>).</summary>
+        /// <summary>DS3 marks of its rows that the behaviour scripts read (<see cref="Enemies.ScriptMarks"/>, <see cref="ScriptRules"/>).</summary>
         public List<int> Marks = [];
+        /// <summary>DS3's rules for the marks of its rows and moves that go into its own behaviour script.</summary>
+        public IReadOnlyList<ScriptRules.Rule> Rules = [];
         public string Note = "";
     }
 
@@ -444,19 +446,21 @@ public sealed class ChrEffects
         var effects = new FxrPort.Result();
         var cast = new Dictionary<int, int>();
         var refs = _refs?.Fresh();
+        var carried = new HashSet<int>();
         foreach (var npcId in plan.Ds3.NpcParams)
             if (refs is not null && _ds3Npc?[npcId] is { } row)
             {
-                for (int k = 0; k < 32; k++)
-                    refs.AddSpEffect(ParamDefaults.Int(row, $"spEffectId{k}"));
-                // Effects DS3's map scripts put on it (Pontiff's sword auras): their effects go in its binder too.
-                foreach (var id in _scripts?.Set(npcId) ?? new HashSet<int>())
-                    refs.AddSpEffect(id);
+                // Its own effects, and those DS3's map scripts put on it (Pontiff's sword auras): their effects go in its binder too.
+                var on = Enumerable.Range(0, 32).Select(k => ParamDefaults.Int(row, $"spEffectId{k}")).Concat(_scripts?.Set(npcId) ?? new HashSet<int>()).ToList();
+                carried.UnionWith(on);
+                on.ForEach(refs.AddSpEffect);
                 refs.AddVariation(ParamDefaults.Int(row, "behaviorVariationId"));
             }
         built.Cast = MovesetPort.TaeSpEffects(ds3Events).ToHashSet();
         foreach (var id in built.Cast)
             refs?.AddSpEffect(id);
+        carried.UnionWith(built.Cast);
+        built.Rules = ScriptRules.For(carried);
         var wanted = _events.Ids(ds3Events).Concat(refs?.Fxr ?? []).Where(id => id > 0).ToHashSet();
         built.EffectsWanted = wanted.Count;
         var lockWatch = System.Diagnostics.Stopwatch.StartNew();
@@ -488,7 +492,7 @@ public sealed class ChrEffects
             foreach (var id in built.Cast)
             {
                 var name = (_ds3SpEffects?[id]?.Name ?? "").TrimStart();
-                cast[id] = name.StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase) && ScriptMarks.ErId(id) is null ? -1 : _planned?.Port(id) ?? -1;
+                cast[id] = name.StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase) && !ScriptMarks.Read(id) ? -1 : _planned?.Port(id) ?? -1;
             }
             built.CastPorted = cast.Count(c => c.Value > 0);
             Timing.Add("enemy effects, one at a time (held)", lockWatch.Elapsed);
@@ -589,9 +593,10 @@ public sealed class ChrEffects
         // The effects the moves cast were given their IDs when the files were built; their rows are added here.
         if (_sp is not null)
             foreach (var built in _built.Values.OrderBy(b => b.Plan.NewChr))
-                foreach (var id in built.Cast.Order())
-                    if (!((_ds3SpEffects?[id]?.Name ?? "").TrimStart().StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase)))
-                        _sp.Port(id);
+                foreach (var id in built.Cast.Where(id => ScriptMarks.Read(id)
+                             || !(_ds3SpEffects?[id]?.Name ?? "").TrimStart().StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase))
+                             .Concat(built.Rules.SelectMany(r => r.Named)).Distinct().Order()) // what a rule asks for or puts on: 11420 comes from the player's weapon
+                    _sp.Port(id);
         if (_sp is not null && ScriptSpEffectIds.Count > 0)
         {
             int ported = 0, missing = 0;
@@ -602,7 +607,7 @@ public sealed class ChrEffects
                     missing++;
                     continue;
                 }
-                if (IsScriptMarker(row))
+                if (IsScriptMarker(row) && !ScriptMarks.Read(id))
                     continue;
                 if (_sp.Port(id) > 0)
                     ported++;
@@ -732,7 +737,7 @@ public sealed class ChrEffects
                 if (_ds3SpEffects?[id] is not { } effect)
                     continue;
                 bool ownEffect = own.Contains(id);
-                bool mark = ScriptMarks.ErId(id) is not null;
+                bool mark = ScriptMarks.Read(id);
                 bool shows = ownEffect ? mark || !IsScriptMarker(effect) : ShowsOrChains(effect);
                 if (!shows && scriptAdded.Contains(id) && AiSpEffectIds.Contains(id))
                 {
@@ -823,7 +828,7 @@ public sealed class ChrEffects
             "new chr\tDS3 chr\tname\teffects ported\teffects wanted\teffect binder\tleft out (reason: count)\tSpEffects cast by moves ported\tcast\tNpcParam effects\tNpcParam effects skipped\t" +
             "sounds ported\tsounds wanted\tsound bank\tsounds left out\tevents added\tevents dropped\ttemplate events dropped\tevents by kind\tnote\t" +
             "NpcParam effects DS3 scripts only take off (left out)\teffects DS3 scripts put on (added)\teffects DS3 scripts put on in the place of another (left to the script)\tAI state markers DS3 scripts put on (left out of the row)\tone-off effects DS3 scripts put on (left out of the row)\t" +
-            "marks the shared behaviour script reads (DS3>Elden Ring)\ttemplate SpEffects left off DS3 moves",
+            "marks the behaviour scripts read (DS3>Elden Ring)\ttemplate SpEffects left off DS3 moves\tDS3 rules in its own behaviour script",
         };
         foreach (var b in _built.Values.OrderBy(b => b.Plan.NewChr))
             lines.Add(string.Join('\t', $"c{b.Plan.NewChr:D4}", $"c{b.Plan.Ds3.Chr:D4}", b.Plan.Ds3.Name.Replace('\t', ' '), b.EffectsPorted, b.EffectsWanted,
@@ -836,7 +841,8 @@ public sealed class ChrEffects
                 string.Join("; ", b.Events.OrderBy(e => e.Key).Select(e => $"{e.Key}: {e.Value}")), b.Note,
                 string.Join(" ", b.ScriptDropped.Order()), string.Join(" ", b.ScriptAdded.Order()),
                 string.Join(" ", b.ScriptLater.Order()), string.Join(" ", b.ScriptMarkers.Order()), string.Join(" ", b.ScriptMoments.Order()),
-                string.Join(" ", b.Marks.Order().Select(m => ScriptMarks.ErId(m) == m ? $"{m}" : $"{m}>{ScriptMarks.ErId(m)}")), b.TemplateSpEffects));
+                string.Join(" ", b.Marks.Order().Select(m => SpEffectId(m) == m ? $"{m}" : $"{m}>{SpEffectId(m)}")), b.TemplateSpEffects,
+                string.Join("; ", b.Rules.Select(r => $"{string.Join("+", r.Marks)} {r.Function}"))));
         foreach (var (id, reason) in _converter.Reasons.OrderBy(r => r.Key).Take(400))
             lines.Add($"# f{id}: {reason}");
         _sp?.WriteReport(_ctx, "enemy-speffects.tsv");

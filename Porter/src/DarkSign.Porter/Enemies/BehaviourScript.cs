@@ -155,6 +155,20 @@ public sealed class BehaviourScript
             WriteFunction(o, child);
     }
 
+    /// <summary>A function's debug data (<see cref="Function.Tail"/>) with line entries for <paramref name="added"/> more instructions at its end.</summary>
+    internal static byte[] WithLines(byte[] tail, int instructions, int added)
+    {
+        int pos = 24;
+        ReadString(tail, ref pos);
+        ReadString(tail, ref pos);
+        pos += checked(instructions * 4);
+        if (pos > tail.Length)
+            throw new InvalidDataException($"behaviour script debug data ends at {tail.Length}, wanted {pos} bytes");
+        byte[] more = [.. tail[..pos], .. new byte[added * 4], .. tail[pos..]];
+        BinaryPrimitives.WriteUInt32BigEndian(more.AsSpan(4), (uint)(instructions + added));
+        return more;
+    }
+
     /// <summary>Every named function, by name (the first of a name wins).</summary>
     public Dictionary<string, Function> Named()
     {
