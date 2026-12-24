@@ -1,0 +1,214 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text;
+using SoulsFormats;
+
+namespace DarkSign.Porter.Maps;
+
+/// <summary>
+/// "map-diag sun-shade [DS3 map...]": where the sun reaches a map's walls and floors in DS3 (the mask baked into its
+/// lightmaps, dol_00.a) against where the port's geometry lets it through (<see cref="MapSunShade"/>), read-only, to
+/// Work\reports\map-diag\sun-shade.txt and sun-shade-pieces.tsv.
+/// <list type="bullet">
+/// <item>The sun's direction: the share of surfaces on which mask and geometry agree, for the sun all the way round.</item>
+/// <item>The shade: how much sun DS3 has, and how much too much and too little the port would have, by what casts.</item>
+/// <item>How much of the excess sits on pieces DS3 keeps wholly out of the sun, which a light set without a sun would settle.</item>
+/// <item>The bonfires: the same within 40 m, with the pieces that get the most sun they shouldn't.</item>
+/// </list>
+/// Not counted: objects, and other maps' pieces seen from this one.
+/// </summary>
+public static class MapSunShadeDiag
+{
+    private const float FineCell = 0.25f, CoarseCell = 1;
+    private const int MaxFine = 48_000_000, MaxCoarse = 6_000_000;
+    /// <summary>Surfaces the sun only grazes get next to none of it and shade themselves in any shadow map.</summary>
+    private const float Grazing = 0.1f;
+
+    /// <summary>What the port could let cast the sun's shadows, from least to most.</summary>
+    public static readonly (string Name, MapSunShade.Caster[] Casts)[] Rules =
+    [
+        ("sides that face the sun", [MapSunShade.Caster.Cut, MapSunShade.Caster.Front]),
+        ("sides that face away", [MapSunShade.Caster.Cut, MapSunShade.Caster.Back]),
+        ("both sides", [MapSunShade.Caster.Cut, MapSunShade.Caster.Front, MapSunShade.Caster.Back]),
+        ("both sides, large pieces too", [MapSunShade.Caster.Cut, MapSunShade.Caster.Front, MapSunShade.Caster.Back, MapSunShade.Caster.Big]),
+        ("and DS3's shadow-only pieces", [MapSunShade.Caster.Cut, MapSunShade.Caster.Front, MapSunShade.Caster.Back, MapSunShade.Caster.Big, MapSunShade.Caster.Only]),
+    ];
+
+    public static int Run(PorterContext ctx, List<string> args)
+    {
+        var maps = args.Count > 0 ? args.Select(MapId.Parse).ToList() : MapSlots.All.Select(s => s.Ds3).Distinct().ToList();
+        var report = new StringBuilder();
+        var pieces = new StringBuilder("map\tpart\tlightSet\tarea\tsunward\tds3Sun\t" + string.Join('\t', Rules.Select(r => "over: " + r.Name)) + "\n");
+        void Line(string s) { report.AppendLine(s); Console.WriteLine(s); }
+        using var ds3 = ctx.OpenArchives(PorterGame.DarkSouls3);
+        Line("Sun in m2 of surface square to it. DS3: by its baked mask. Over and under: sun the port would have and DS3 hasn't, and the other way round, as a share of all surfaces turned to the sun.");
+        foreach (var map in maps)
+            try { Map(ds3, map, Line, pieces); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Line($"  failed: {ex.GetType().Name}: {ex.Message}"); }
+        var dir = ctx.WorkPath("reports", "map-diag");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "sun-shade.txt"), report.ToString());
+        File.WriteAllText(Path.Combine(dir, "sun-shade-pieces.tsv"), pieces.ToString());
+        Console.WriteLine($"reports: {Path.Combine(dir, "sun-shade.txt")}, sun-shade-pieces.tsv");
+        return 0;
+    }
+
+    private static string N(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+    private static string P(double v) => (v * 100).ToString("0.0", CultureInfo.InvariantCulture) + "%";
+
+    /// <summary>One point's sun: how much surface it stands for square to the light, DS3's mask, and what shades it.</summary>
+    public readonly record struct Seen(float Weight, float Mask, int By, int Part, Vector3 Position);
+
+    /// <summary>Sun too much and too little by a rule, and DS3's own.</summary>
+    public static (double Total, double Ds3, double Over, double Under) Sum(IEnumerable<Seen> points, IReadOnlyList<MapSunShade.Caster> casts)
+    {
+        int bits = casts.Aggregate(0, (b, k) => b | 1 << (int)k);
+        double total = 0, own = 0, over = 0, under = 0;
+        foreach (var p in points)
+        {
+            total += p.Weight;
+            own += p.Weight * p.Mask;
+            if ((p.By & bits) == 0)
+                over += p.Weight * (1 - p.Mask);
+            else
+                under += p.Weight * p.Mask;
+        }
+        return (total, own, over, under);
+    }
+
+    private static void Map(GameArchives ds3, MapId map, Action<string> line, StringBuilder table)
+    {
+        var msb = MSB3.Read(ds3.Read(MapPorter.MsbPath(map)));
+        var light = MapAtmosphere.Group(MapLightScale.ReadDs3(ds3, map) ?? new GPARAM(), "LightSet");
+        float offset = MapLighting.OffsetDegrees(msb);
+        Vector2 Angle(int set) => light is not null && MapLightSets.ValueOf(light, "Directional Light Angle0", set) is Vector2 a ? a : default;
+        var angle = Angle(0);
+        line($"--- {map}: DS3's sun {N(MapAtmosphere.SunHeight(angle))} degrees up, yaw {N(angle.Y * 180 / MathF.PI)}; map offset {N(offset)} degrees");
+        if (light is null || MapAtmosphere.SunHeight(angle) <= 0)
+        {
+            line("  no sun over the horizon");
+            return;
+        }
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var pieces = MapSurfaceLight.Pieces(msb);
+        var points = MapSurfaceLight.Read(ds3, map, pieces, _ => 1f, new MapSurfaceLight.Tally());
+        if (points.Count == 0)
+        {
+            line("  no lightmaps");
+            return;
+        }
+        var angles = points.GroupBy(p => pieces[p.Part].Gparam.LightSetID).Select(g => (Set: (int)g.Key, Angle: Angle(g.Key), Area: g.Sum(p => (double)p.Area)))
+            .Where(s => s.Angle != default && Vector2.Distance(s.Angle, angle) > 0.02f).OrderByDescending(s => s.Area).ToList();
+        if (angles.Count > 0)
+            line("  light sets of pieces with another sun: " + string.Join(", ", angles.Take(6).Select(s => $"{s.Set} ({N(MapAtmosphere.SunHeight(s.Angle))} up, yaw {N(s.Angle.Y * 180 / MathF.PI)}, {s.Area:N0} m2)")));
+
+        // The sun with the map's turn, up close; and all the way round, coarsely.
+        var turned = MapAtmosphere.SunTurn(angle, offset);
+        var fine = new MapSunShade(MapSunShade.ToSun(turned), points.Select(p => p.Position), FineCell, MaxFine);
+        var round = new List<(string Name, MapSunShade View)>();
+        void Round(string name, float yaw) =>
+            round.Add((name, new MapSunShade(MapSunShade.ToSun(angle with { Y = yaw }), points.Where((_, i) => i % 7 == 0).Select(p => p.Position), CoarseCell, MaxCoarse)));
+        Round("turned with the map", turned.Y);
+        if (offset != 0)
+            Round("as written", angle.Y);
+        for (int d = 15; d < 360; d += 15)
+            Round($"{d}", turned.Y + d * MathF.PI / 180);
+        int casting = Draw(ds3, map, msb, fine, round.Select(r => r.View).ToList());
+        line($"  {points.Count:N0} points, {casting} casting pieces, cells of {N(fine.Cell)} m, {clock.Elapsed.TotalSeconds:0} s");
+
+        line("  sun and geometry agree (half right by chance 50%): " + string.Join(", ", round.Select((r, i) => $"{(i < round.Count - 23 ? r.Name : "+" + r.Name)} {P(Agree(r.View, points))}")));
+
+        var seen = new Seen[points.Count];
+        Parallel.For(0, points.Count, Parallelism.Options, i =>
+        {
+            var p = points[i];
+            float facing = Vector3.Dot(p.Normal, fine.Sun);
+            seen[i] = facing < Grazing ? default : new Seen(p.Area * facing, p.SunMask, fine.ShadedBy(p.Position, p.Normal), p.Part, p.Position);
+        });
+        var toSun = seen.Where(s => s.Weight > 0).ToList();
+        var all = Sum(toSun, []);
+        line($"  surfaces turned to the sun {all.Total:N0} m2; DS3's sun reaches {P(all.Ds3 / all.Total)}");
+        foreach (var rule in Rules)
+        {
+            var s = Sum(toSun, rule.Casts);
+            line($"    shade cast by {rule.Name}: over {P(s.Over / s.Total)}, under {P(s.Under / s.Total)}");
+        }
+        var lit = toSun.Where(s => s.Mask < 0.25f && s.By == 0).Sum(s => (double)s.Weight);
+        line($"    in DS3's shade with nothing of this map towards the sun: {P(lit / all.Total)}");
+        line($"    in DS3's sun behind both sides of a surface: {P(toSun.Where(s => s.Mask > 0.75f && (s.By & 3) == 3).Sum(s => (double)s.Weight) / all.Total)}; behind alpha-tested surfaces alone: {P(toSun.Where(s => s.Mask > 0.75f && s.By == 1 << (int)MapSunShade.Caster.Cut).Sum(s => (double)s.Weight) / all.Total)}");
+
+        var byPart = toSun.GroupBy(s => s.Part).Select(g => (Part: g.Key, Points: g.ToList())).ToList();
+        foreach (var rule in Rules.Where((_, i) => i is 0 or 2 or 4))
+        {
+            var over = byPart.Select(p => Sum(p.Points, rule.Casts)).ToList();
+            double sum = Math.Max(1e-9, over.Sum(o => o.Over));
+            line($"    of the excess with shade cast by {rule.Name}, on pieces DS3 gives less sun than 2/5/10%: "
+                 + string.Join(" ", new[] { 0.02, 0.05, 0.1 }.Select(t => P(over.Where(o => o.Ds3 / o.Total < t).Sum(o => o.Over) / sum))));
+        }
+        var areas = points.GroupBy(p => p.Part).ToDictionary(g => g.Key, g => g.Sum(p => (double)p.Area));
+        foreach (var (part, of) in byPart)
+        {
+            var own = Sum(of, []);
+            table.AppendLine(string.Join('\t', [map.ToString(), pieces[part].Name, pieces[part].Gparam.LightSetID.ToString(), N(areas[part]), N(own.Total), N(own.Ds3 / own.Total),
+                .. Rules.Select(r => N(Sum(of, r.Casts).Over / own.Total))]));
+        }
+        foreach (var part in msb.Parts.GetEntries().Where(p => p.EntityID % 1000 is >= 950 and < 960 && p is not MSB3.Part.MapPiece).OrderBy(p => p.EntityID))
+        {
+            var near = toSun.Where(s => Vector3.Distance(s.Position, part.Position) < 40).ToList();
+            if (near.Count == 0)
+                continue;
+            var own = Sum(near, []);
+            line($"  spot {part.EntityID}: {own.Total:N0} m2, DS3's sun {P(own.Ds3 / own.Total)}; over/under by rule "
+                 + string.Join(", ", Rules.Select(r => Sum(near, r.Casts)).Select(s => $"{P(s.Over / s.Total)}/{P(s.Under / s.Total)}"))
+                 + "; most excess (both sides) on " + string.Join(", ", near.GroupBy(s => s.Part).Select(g => (Name: pieces[g.Key].Name, Sum: Sum(g, Rules[2].Casts)))
+                     .OrderByDescending(g => g.Sum.Over).Take(4).Select(g => $"{g.Name} {g.Sum.Over:N0} m2")));
+        }
+    }
+
+    /// <summary>Draws every casting piece of the map's base state into the views. Returns how many cast.</summary>
+    private static int Draw(GameArchives ds3, MapId map, MSB3 msb, MapSunShade fine, IReadOnlyList<MapSunShade> round)
+    {
+        bool layerOk = MsbPort.BaseLayerMeans(msb);
+        var casting = msb.Parts.MapPieces.Where(p => MsbPort.HelperKind(p, layerOk) is null or MsbPort.ShadowOnly).ToList();
+        Parallel.ForEach(casting.GroupBy(x => MapPorter.ModelNumber(x.ModelName), StringComparer.OrdinalIgnoreCase), Parallelism.Options, group =>
+        {
+            var path = MapPorter.Ds3MapBndPath(map, group.Key);
+            if (!ds3.Contains(path))
+                return;
+            List<FLVER2> models;
+            try { models = BND4.Read(ds3.Read(path)).Files.Where(f => FLVER2.Is(f.Bytes)).Select(f => FLVER2.Read(f.Bytes)).ToList(); }
+            catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException) { return; }
+            foreach (var piece in group)
+                foreach (var flver in models)
+                {
+                    var scale = piece.Scale == Vector3.Zero ? 1f : MathF.Max(MathF.Abs(piece.Scale.X), MathF.Max(MathF.Abs(piece.Scale.Y), MathF.Abs(piece.Scale.Z)));
+                    bool big = Vector3.Distance(flver.Header.BoundingBoxMin, flver.Header.BoundingBoxMax) / 2 * scale > MapDrawParams.NoSunShadowRadius;
+                    foreach (var face in MapSunShade.Faces(flver, MapStandInTrim.World(piece), piece.IsShadowOnly, big))
+                    {
+                        fine.Draw(face);
+                        foreach (var view in round)
+                            view.Draw(face.A, face.B, face.C, MapSunShade.Caster.Front);
+                    }
+                }
+        });
+        return casting.Count;
+    }
+
+    /// <summary>How often the baked mask and the geometry agree for a sun: the mean of the shares right in DS3's shade and in its sun.</summary>
+    public static double Agree(MapSunShade view, IReadOnlyList<MapSurfaceLight.Point> points)
+    {
+        double shade = 0, shadeRight = 0, sun = 0, sunRight = 0;
+        for (int i = 0, step = Math.Max(1, points.Count / 400_000); i < points.Count; i += step)
+        {
+            var p = points[i];
+            if (Vector3.Dot(p.Normal, view.Sun) < 0.3f || p.SunMask is > 0.25f and < 0.75f)
+                continue;
+            bool hit = view.ShadedBy(p.Position, p.Normal) != 0;
+            if (p.SunMask < 0.5f)
+                (shade, shadeRight) = (shade + 1, shadeRight + (hit ? 1 : 0));
+            else
+                (sun, sunRight) = (sun + 1, sunRight + (hit ? 0 : 1));
+        }
+        return ((shade > 0 ? shadeRight / shade : 0.5) + (sun > 0 ? sunRight / sun : 0.5)) / 2;
+    }
+}
