@@ -31,6 +31,7 @@ const string Usage = """
       matbin-info <name filter>                show Elden Ring material definitions
       effect-models [DS3 fxr id...]            report the DS3 effects that use models (and their materials) next to Elden Ring's effect models
       effect-refs [DS3 weapon id...]           report the effects DS3's params tie to each weapon (SpEffect visuals, bullets) and dry-run their port; params only
+      effect-audit                             list every DS3 effect: what in DS3 names it (maps, objects, scripts, enemies, params) and whether the built mod has it
       weapons-plan                 decide which DS3 weapons to port and as which Elden Ring class
       port-weapons                 build the weapon rows into TheDarkSign\Mods\ER\regulation.bin
       validate-mod                 check the built mod offline: params, TAE, animations, clips, sounds, effects
@@ -208,6 +209,7 @@ try
         "explore-fx-sound" => FxSoundExplore.Run(ctx),
         "effect-models" => EffectModelSurvey.Run(ctx, argList[1..]),
         "effect-refs" => EffectRefsReport.Run(ctx, argList[1..]),
+        "effect-audit" => EffectAudit.Run(ctx),
         "spells-plan" => SpellPort.DryRun(ctx),
         "check-sound-bank" => SoundBankCheck.Run(ctx),
         "sound-probe" => SoundProbe.Run(ctx, argList[1..]),
