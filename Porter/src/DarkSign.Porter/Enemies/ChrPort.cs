@@ -903,7 +903,7 @@ public static partial class ChrPort
             {
                 var throws = ThrowRows.Port(erThrow, ds3.Get("ThrowParam"),
                     result.Params.Where(p => p.Plan.Method != Method.Stats && p.Plan.NewChr > 0).Select(p => (p.Plan.TemplateChr, p.Plan.NewChr, p.Plan.Ds3.Chr)));
-                result.Notes.Add($"throws: {throws.Copied} template backstab, riposte and grab rows and {throws.Ds3Grabs} DS3 grabs for {throws.Characters} ported characters (ThrowParam {ThrowRows.Base:N0}+)");
+                result.Notes.Add($"throws: {throws.Copied} template backstab and riposte rows and {throws.Ds3Grabs} DS3 grabs for {throws.Characters} ported characters (ThrowParam {ThrowRows.Base:N0}+)");
             }
             catch (Exception ex) when (ex is not OutOfMemoryException) { result.Notes.Add($"throws: not ported ({Describe(ex)}); ported enemies can't be backstabbed, riposted or grab"); }
         int friendly = MakePeopleFriendly(regulation.Get("NpcParam")!, result.Params);
@@ -1769,6 +1769,8 @@ public static partial class ChrPort
         var mixed = new List<TPF.Texture>();
         var layers = ChrLayers.Bake(flver, ds3Mtds, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), mixed);
         var mail = ChrMail.Bake(flver, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), mixed);
+        int burning = ChrEmber.Bake(flver, ds3Mtds, paths => ChrSharedTextures.Find(ds3, paths, x).Select(f => f.Texture),
+            name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), mixed);
         if (mixed.Count > 0)
             sources.Add(new TPF { Platform = TPF.TPFPlatform.PC, Textures = mixed });
         if (layers.Count > 0)
@@ -1801,10 +1803,17 @@ public static partial class ChrPort
         if (ChrFlow.Bulge(flver, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(rename(name), StringComparison.OrdinalIgnoreCase))?.Bytes) is > 0 and var bulged)
             notes.Add($"{bulged} meshes of flowing goo pushed out by DS3's height map");
         bool seeThroughWanted = flver.Materials.Any(m => ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var draw) && draw.Blended);
+        // DS3's moving cloth (ClothPort). If it can't be carried over the meshes are drawn as before, stiff.
+        var (ds3Cloth, ds3ClothLists) = ClothPort.FilesOf(ds3Chrbnd);
+        var (moving, clothMeshes, clothNote) = plan.Method == Method.Full && plan.Stage > Stage.Model ? ClothPort.Prepare(ds3Cloth, ds3ClothLists, flver) : default;
+        if (clothNote is not null)
+            notes.Add(clothNote);
         var made = ChrModel.Convert(flver, templateFlver, x, n, name => areas.GetValueOrDefault(name), glowing > 0 ? ChrGlow.Find(er) : null, rename,
-            ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null, fx?.EmberScale(x));
+            ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null, clothMeshes);
         if (ChrModel.GlowDark > 0)
-            notes.Add($"{ChrModel.GlowDark} glow maps left dark: DS3 draws them at strength 0 until a SpEffect lights them");
+            notes.Add($"{ChrModel.GlowDark} glow maps left dark: DS3 draws them at strength 0");
+        if (ChrModel.GlowLive > 0)
+            notes.Add($"{ChrModel.GlowLive} ember glow maps a SpEffect can light ({Ds3Glow.LiveShader})");
         if (made.Where(m => m.Emissive is not null).ToList() is { Count: > 0 } shining)
             notes.Add($"glow strength and bloom, DS3's own: {string.Join(", ", shining.Select(m => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{m.Emissive} {m.Glow.Strength:0.###}/{m.Glow.Bloom:0.##}")).Distinct().Take(8))}");
         if (ChrModel.Flowing > 0)
@@ -1813,6 +1822,8 @@ public static partial class ChrPort
             notes.Add($"{ChrModel.Furry} DS3 fur materials on Elden Ring's fur shader, strands in the body's colour");
         if (ChrModel.Ghosts > 0)
             notes.Add($"{ChrModel.Ghosts} DS3 ghost materials on Elden Ring's ghost shader: smoke with a bright outline");
+        if (ChrModel.Embers > 0)
+            notes.Add($"{ChrModel.Embers} meshes copied for the embers that crawl over {burning} DS3 materials");
         if (ChrModel.Crystals > 0)
             notes.Add($"{ChrModel.Crystals} DS3 crystal materials on Elden Ring's crystal shader: glass, with DS3's glow");
         if (ChrModel.Veiled > 0)
@@ -1838,6 +1849,8 @@ public static partial class ChrPort
         templateFlverFile.Bytes = flver.Write();
         if (chrbnd.Files.RemoveAll(f => IsClothFile(f.Name)) is > 0 and var cloth)
             notes.Add($"the template's cloth left out ({cloth} files): it simulates the template's own meshes and bones");
+        if (moving is not null)
+            ClothPort.AddFiles(chrbnd, templateFlverFile, moving, ds3ClothLists!, flver);
         var texbnd = binders.Keys.Where(k => k.EndsWith(".texbnd.dcx", StringComparison.OrdinalIgnoreCase))
             .OrderBy(k => k.Contains("_h", StringComparison.OrdinalIgnoreCase) ? 0 : 1).FirstOrDefault();
         (int W, int H) templateLargest = (0, 0);
@@ -1897,7 +1910,6 @@ public static partial class ChrPort
 
         if (plan.Method == Method.Full && plan.Stage > Stage.Model)
         {
-            var ds3Cloth = ds3Chrbnd.Files.FirstOrDefault(f => IsClothFile(f.Name) && f.Name.EndsWith(".hkx", StringComparison.OrdinalIgnoreCase))?.Bytes;
             var animated = PortAnimations(ds3, x, binders, n, notes, t, plan.Stage, plan.Stage == Stage.All ? fx : null, plan, ds3Cloth);
             files.Animations = animated;
 
@@ -2007,7 +2019,7 @@ public static partial class ChrPort
             var root = (hkRootLevelContainer)AnimPort.ReadEr(skeletonFile.Bytes, compendium);
             var skeleton = AnimPort.Container(root).m_skeletons.First()!;
             var merge = MergeSkeleton(skeleton, ds3Skeleton);
-            // Armour DS3's cloth moves (the port has no cloth) rides on the bone that cloth followed (ClothBones).
+            // Armour DS3's cloth moves rides on the bone that cloth followed whenever the cloth is off (ClothBones).
             if (ds3Cloth is not null)
                 try
                 {
@@ -2579,6 +2591,7 @@ public static partial class ChrPort
                 CopyDs3Stats(statSource, row);
                 int cleared = ClearTemplateOnly(row) + ClearTemplateDummies(row) + SetNeutral(row);
                 Footfalls.SetSize(statSource, row);
+                HitEffectPort.Point(er.Get("HitEffectSfxConceptParam"), row);
                 if (ChrPhantoms.Apply(ds3Phantoms, statSource, row))
                     Interlocked.Increment(ref PhantomRows);
                 if (coop is not null && SetCoopScaling(row, plan.Ds3.Boss, plan.Template.Boss, coop))
@@ -2680,12 +2693,15 @@ public static partial class ChrPort
         ["mprecoverbaseval"] = "mprecoverbasevel", ["falldamagedamp"] = "falldamagedump", ["parrydefense"] = "parrydefence",
         ["disableintiliazedead"] = "disableinitializedead", ["basictoughnessvalue"] = "toughness",
         ["resistfrost"] = "resistfreeze",
-        // DS3's defence materials (the hit sound and spark of whatever strikes the character) are Elden Ring's first
-        // and second SE/SFX materials; both games number them alike (the attack port already copies DS3's attack
-        // materials straight into defSeMaterial1/defSfxMaterial1).
-        ["material"] = "materialse1", ["materialsfx"] = "materialsfx1", ["materialweak"] = "materialseweak1",
-        ["materialsfxweak"] = "materialsfxweak1", ["submaterial"] = "materialse2", ["submaterialsfx"] = "materialsfx2",
-        ["submaterialweak"] = "materialseweak2", ["submaterialsfxweak"] = "materialsfxweak2",
+        // What a character is made of: the hit sound and what flies off it (HitEffectPort). There are two materials (skin
+        // and armour), each with one for its weak spots. Paramdex's names for DS3's four are misplaced. Both programs read the
+        // two of a kind in one function (DS3 +0x8abd12 and +0x9d6fd0, Elden Ring +0xd43cc0 and +0xd43cf0): DS3's 0x164 and
+        // 0x16C are Elden Ring's materials 1 and 2 (0x16C, 0x174), its 0x132 and 0x168 their weak spots (0x136, 0x170), and
+        // the values agree (109 flesh, 110 flesh's weak spot, 106 metal, 139 nothing). Up to 1.0.1218 they went by name, so
+        // every hit on a ported enemy looked and sounded like one on a weak spot, and one on armour like one on flesh.
+        ["submaterial"] = "materialse1", ["submaterialsfx"] = "materialsfx1", ["submaterialweak"] = "materialse2",
+        ["submaterialsfxweak"] = "materialsfx2", ["material"] = "materialseweak1", ["materialsfx"] = "materialsfxweak1",
+        ["materialweak"] = "materialseweak2", ["materialsfxweak"] = "materialsfxweak2",
         // What a character takes of each kind of damage. Paramdex calls DS3's fields "regainRate", but they are its damage
         // rates: the function that hands them to the damage formula is the same in both programs (2026-12-24, DS3 1.15.2
         // +0x637b00, Elden Ring 2.7.2 +0x68ae70), and DS3's weaknesses are in them (Pus of Man 1.88 fire, Lothric Knight
@@ -2708,8 +2724,8 @@ public static partial class ChrPort
     /// Shared fields that keep the template's value (normalised names; a trailing '*' is a prefix): the ones another
     /// step sets (health and souls by stage, attacks, variant offset, effects, name, body capsule, display masks, drops),
     /// ones that number something differently in the two games (the team, which <see cref="CopyDs3Team"/> takes from DS3 only where Elden Ring has it; LOD, knockback
-    /// and model-swap rows; DS3's resident SpEffect IDs), and ones tied to what the body still borrows from the
-    /// template (cloth). The movement type and the rates of the numbered and weak body parts are DS3's: both programs
+    /// and model-swap rows; DS3's resident SpEffect IDs). Whether other characters' cloth collides with the body and how
+    /// far off its own is worked out are DS3's, as the cloth is (<see cref="ClothPort"/>). The movement type and the rates of the numbered and weak body parts are DS3's: both programs
     /// switch on the same movement types (DS3 1.15.2 +0x409d70 and +0x9db592, Elden Ring 2.7.2 +0x2c1de0 and +0x46051c; Elden
     /// Ring only adds 13), and the hit shapes are DS3's with their part numbers (<see cref="ChrHitShapes"/>; both games'
     /// heads are part 31). DS3's 0 deactivate distance would mean 0 m in
@@ -2720,8 +2736,7 @@ public static partial class ChrPort
     [
         "behaviorvariationid", "aithinkid", "nameid", "hp", "mp", "getsoul", "stamina", "humanitylotid", "gameclearspeffectid",
         "animidoffset", "ghostmodelid", "defaultlodparamid", "knockbackparamid", "teamtype", "npctype", "drawtype",
-        "vowtype0", "hitheight", "hitradius", "useragdollcamhit", "disableclothrigidhit",
-        "clothupdateoffset", "deactivatedistance", "lockcamparamid", "resisttoxic", "toxicguardresist",
+        "vowtype0", "hitheight", "hitradius", "useragdollcamhit", "deactivatedistance", "lockcamparamid", "resisttoxic", "toxicguardresist",
         "speffectid*", "dbgbehavior*", "normalchange*", "modeldispmask*", "itemlotid*",
     ];
 
@@ -2821,7 +2836,7 @@ public static partial class ChrPort
         "autoFootEffectSfxId", "autoFootEffectDecalBaseId1", "autoFootEffectDecalBaseId2", "autoFootEffectDecalBaseId3",
         "residentMaterialExParamId00", "residentMaterialExParamId01", "residentMaterialExParamId02", "residentMaterialExParamId03",
         "residentMaterialExParamId04", "faceIconId", "roleNameId", "sleepCollectorItemLotId_enemy", "sleepCollectorItemLotId_map",
-        "chrDeadTutorialFlagId", "isWeakC", "isWeakD",
+        "chrDeadTutorialFlagId", "isWeakC", "isWeakD", "materialVariationValue", "materialVariationValue_Weak",
     ];
 
     /// <summary>

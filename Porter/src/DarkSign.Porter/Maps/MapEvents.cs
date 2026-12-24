@@ -72,6 +72,7 @@ public static class MapEvents
             var template = erTemplate(slot);
             port.MusicMap = slot.Ds3;
             port.ScriptMap = slot.Ds3;
+            port.ScriptSlot = slot.Er;
             var poses = scriptPoses?.Invoke(slot.Ds3) ?? ScriptPoses.Plan.Empty;
             // The characters left out on a map state no script picks: their region checks and talk flags (LeftOutPeople).
             var left = slot.Probe ? LeftOutPeople.None : leftOut?.Invoke(slot.Ds3) ?? LeftOutPeople.None;
@@ -137,6 +138,7 @@ public static class MapEvents
             var before = commonPort.Stats.ToString();
             commonPort.MusicMap = null;
             commonPort.ScriptMap = null;
+            commonPort.ScriptSlot = null;
             var converted = commonPort.Convert(source, erCommon.Format, flags.Event);
             erCommon.Events.AddRange(converted.Events);
 

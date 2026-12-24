@@ -271,6 +271,9 @@ public static class Ds3Surface
         return (top.Pixels, top.Width, top.Height);
     }
 
+    /// <summary>All of a DS3 map's levels, decoded, largest first.</summary>
+    internal static IEnumerable<(ColorRgba32[] Pixels, int Width, int Height)> Levels(byte[] dds) => Read(dds).Select(l => (l.Pixels, l.Width, l.Height));
+
     /// <summary>The levels of a map with four plain bytes per texel (BCnEncoder reads only the first level of those).</summary>
     private static List<Level> Uncompressed(byte[] dds, Maps.DdsMips.Info info)
     {

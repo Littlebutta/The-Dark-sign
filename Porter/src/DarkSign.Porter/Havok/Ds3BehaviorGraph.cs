@@ -37,6 +37,10 @@ public sealed class Ds3BehaviorGraph
     public IReadOnlyDictionary<int, State> ByAnim { get; private init; } = new Dictionary<int, State>();
     public int States { get; private init; }
 
+    /// <summary>Every CustomManualSelectorGenerator by name ("ThrowDeath70810_CMSG"): the animation it plays and whether its
+    /// clip loops. States that hold a blend of selectors (the throws) are only found this way.</summary>
+    public IReadOnlyDictionary<string, (int AnimId, bool Looping)> Selectors { get; private init; } = new Dictionary<string, (int, bool)>();
+
     private const int NodeName = 56, SelectorAnim = 156, SelectorEnd = 160, ClipMode = 190,
         StateTransitions = 80, StateGenerator = 88, StateName = 96, StateId = 104,
         TransitionArray = 16, TransitionSize = 72, TransitionEvent = 48, TransitionTo = 52, EventNames = 16;
@@ -142,7 +146,12 @@ public sealed class Ds3BehaviorGraph
                 }
             byAnim.TryAdd(anim, new State(Text(offset + StateName) ?? "", machine, anim, Int(generator + SelectorEnd), looping, next));
         }
-        return new Ds3BehaviorGraph { ByAnim = byAnim, States = found.Count };
+        var selectors = new Dictionary<string, (int, bool)>(StringComparer.Ordinal);
+        for (int i = 0; i < objects.Count; i++)
+            if (objects[i].Class == "CustomManualSelectorGenerator" && Text(starts[i] + NodeName) is { Length: > 0 } selector)
+                selectors.TryAdd(selector, (Int(starts[i] + SelectorAnim),
+                    Pointers(i).Where(to => ClassAt(to) == "hkbClipGenerator").Any(clip => at + clip + ClipMode < d.Length && d[at + clip + ClipMode] == 1)));
+        return new Ds3BehaviorGraph { ByAnim = byAnim, States = found.Count, Selectors = selectors };
     }
 
     private static string Ascii(byte[] d, int offset)

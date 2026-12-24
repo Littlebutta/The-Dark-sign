@@ -40,7 +40,7 @@ public static partial class MapPortChecks
         var big = Room(-30);
         var notes = new List<string>();
         // A DS3 kind and two DS3 bosses to mix in: one from a small arena (fits), one from a huge one (Midir-like: doesn't).
-        var ds3Kind = new MSBE.Part.Enemy { Name = "c1100_0000", ModelName = "c1100", NPCParamID = 11000000, ThinkParamID = 1 };
+        var ds3Kind = new MSBE.Part.Enemy { Name = "c1100_0000", ModelName = "c1100", NPCParamID = 11000000, ThinkParamID = 1, BackupEventAnimID = 700 };
         var pool = new WaveRosters.MixPool([ds3Kind], [
             new WaveRosters.PoolBoss(new MSBE.Part.Enemy { Name = "c5000_0000", ModelName = "c5000", NPCParamID = 50000000 }, 20f, "Vordt", true),
             new WaveRosters.PoolBoss(new MSBE.Part.Enemy { Name = "c6200_0000", ModelName = "c6200", NPCParamID = 62000000 }, 60f, "Midir", true),
@@ -61,6 +61,7 @@ public static partial class MapPortChecks
         var bossSlots = big.Parts.Enemies.Where(e => e.EntityID is >= 10009800 + WaveRosters.Regular and <= 10009859).OrderBy(e => e.EntityID).Select(e => e.ModelName).ToList();
         Expect(ordinary.All(e => e.ModelName is "c4310" or "c3000" or "c1100" && e.TalkID <= 0) && ordinary.Any(e => e.ModelName == "c1100") && ordinary[0].ModelName == "c1100",
             $"ordinary slots mix the map's enemies (not the talking one) with DS3's, weakest first: {string.Join(" ", ordinary.Select(e => e.ModelName))}");
+        Expect(ordinary.All(e => e.BackupEventAnimID == -1), "a kind that waits in a pose on its own map doesn't in a wave");
         Expect(bossSlots.SequenceEqual(["c2130", "c5000", "c2120"]), $"boss slots: the room's own, then a DS3 and an Elden Ring boss that fit (not Midir's size): {string.Join(" ", bossSlots)}");
         Expect(new[] { "c1100", "c5000", "c2120" }.All(m => big.Models.Enemies.Any(x => x.Name == m)), "models of other maps' kinds are listed in the layout");
         Expect(WaveRosters.FittingBosses(pool.Bosses, 70, "c2130", "Big room", 2).Count == 2 && WaveRosters.FittingBosses(pool.Bosses, 10, "c2130", "x", 2).Count == 0,

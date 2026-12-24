@@ -137,7 +137,7 @@ public static class WeaponMaterials
                 made.Add(new ChrMaterial(matbin, name, albedo, normal, metallic)
                 {
                     Plain = true, TextureFolder = $@"N:\GR\data\Model\parts\Weapon\{ModelPort.ModelTag(stem)}\tex\", UvScale = uvScale,
-                    Emissive = glow.Map, Glow = glow.Look, BlendMode = blend ? draw!.Value.ErBlendMode : 0, AlphaTest = cut, AlphaRef = alphaRef, AlphaSpread = alphaSpread,
+                    Emissive = glow.Map, Glow = glow.Look, BlendMode = blend ? draw!.Value.ErBlendMode : 0, NoDepth = blend && draw!.Value.NoDepth, AlphaTest = cut, AlphaRef = alphaRef, AlphaSpread = alphaSpread,
                 });
         }
         return made;
@@ -211,8 +211,8 @@ public static class WeaponMaterials
         made[2].Apply(glowMb);
         object Number(MATBIN mb, string name) => mb.Params.Single(p => p.Name == name).Value;
         Check(((float[])Number(plainMb, "C_AMSN__snp_0_color_0")).SequenceEqual([1f, 1f, 1f, 1f, 1f]) && (float)Number(plainMb, "C_AMSN__snp_0_float_0") == 0f
-              && ((float[])Number(glowMb, "C_AMSN__Glow_Int__snp_0_color_1")).SequenceEqual([1f, 1f, 1f, 1f, 1f])
-              && MathF.Abs((float)Number(glowMb, "C_AMSN__Glow_Int__snp_0_float_1") - 0.4f * Maps.MapUnlitLight.Scale(null)) < 1e-4f
+              && (float[])Number(glowMb, "C_AMSN__Glow_Int__snp_0_color_1") is [1f, 1f, 1f, 1f, var bright]
+              && MathF.Abs((float)Number(glowMb, "C_AMSN__Glow_Int__snp_0_float_1") * bright - 0.4f * Maps.MapUnlitLight.Scale(null)) < 1e-4f
               && ((float[])Number(glowMb, "g_GlowScale")).SequenceEqual([1f, 1f, 1f, 1f]) && ((int[])Number(glowMb, "g_AlphaRef")).SequenceEqual([128, 0])
               && plainMb.Samplers[0].Path == @"N:\GR\data\Model\parts\Weapon\WP_A_9250\tex\WP_A_9250_a.tif" && glowMb.Samplers[3].Path.EndsWith(@"\WP_A_9250_flag_em.tif")
               && glowMb.SourcePath.EndsWith(@"\P[WP_A_9250_mat2]_metal.matxml"),

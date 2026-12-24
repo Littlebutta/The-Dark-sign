@@ -561,7 +561,10 @@ public static class EnemyPort
             // placement adds (an ambusher's waiting pose, a sleeper) are that enemy's, not this one's.
             if (who.Source == "ported DS3 character")
                 Array.Clear(part.SpEffectSetParamID);
-            part.BackupEventAnimID = -1;
+            // The pose DS3 has it wait in until it notices someone (700 and up: the Cathedral's thralls hang, Gundyr
+            // kneels). It is the character's own animation and both games keep it here; the game itself plays it, so an
+            // enemy that loads after the map's events ran waits as well. The stand-ins have no such DS3 animation.
+            part.BackupEventAnimID = who.Source == "ported DS3 character" && !invisible ? src.BackupEventAnimID : -1;
             part.CollisionPartName = collisions.Contains(src.CollisionName ?? "") ? src.CollisionName : "";
             if (seat is not null)
             {
