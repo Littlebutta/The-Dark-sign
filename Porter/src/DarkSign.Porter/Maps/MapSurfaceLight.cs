@@ -21,9 +21,10 @@ namespace DarkSign.Porter.Maps;
 /// <c>D = normalize(2 dol1.rgb - 1)</c> turned about the vertical, and the light on a surface with normal N is
 /// <c>L x ((1 - S) + S x saturate(N . D))</c>. HdrScale is three numbers per lightmap, kept in the file beside the
 /// texture (the TPF entry's float block, id 1020; 0.0024 to 2.26 within Firelink). The scales and the offset are the
-/// draw params' "Dominant Light" group. The direction textures of Firelink, the High Wall and some other maps are stored
-/// as sRGB, so the shader gets directions bent towards (-1, -1, -1) and most of those floors get next to no baked light:
-/// that is DS3's picture (Firelink's frame has 0 on the bonfire floor), and is kept. In a light volume's terms that is exactly even light W = L (1 - S) and
+/// draw params' "Dominant Light" group. Six areas' directions (Firelink, High Wall and Lothric Castle,
+/// Undead Settlement, Archdragon Peak, the Archives, the Cathedral) went through the sRGB curve in DS3's bake, which its
+/// shaders don't undo: they get directions bent towards (-1, -1, -1), and most of those floors next to no baked light.
+/// That is DS3's picture (Firelink's frame has 0 on the bonfire floor), and is kept. In a light volume's terms that is exactly even light W = L (1 - S) and
 /// directed light XYZ = L S D: Elden Ring's shader adds up W + N . XYZ.
 /// </para>
 /// </summary>
@@ -47,10 +48,10 @@ public static class MapSurfaceLight
 
     /// <summary>
     /// One point of a surface with DS3's lightmap values there, before the map's decode. Atlas: the placement's light is
-    /// a corner of a shared atlas; Srgb: its direction texture is stored as sRGB (<see cref="MapSurfaceLightDiag"/>).
+    /// a corner of a shared atlas.
     /// </summary>
     public readonly record struct Point(Vector3 Position, Vector3 Normal, Vector3 Light, Vector3 Direction, float Sharpness, float SunMask, float Area, int Part,
-        bool Atlas = false, bool Srgb = false)
+        bool Atlas = false)
     {
         /// <summary>Even (W) and directed (XYZ, one vector for all channels) light: L (1 - S) and L S D.</summary>
         public (Vector3 L, float S) Decoded(Decode d) => (Light * d.Scale, Math.Clamp(Sharpness + d.Offset, 0, 1));
@@ -64,7 +65,6 @@ public static class MapSurfaceLight
         public int Width => width;
         public int Height => height;
         public Vector3 Hdr => hdr;
-        public bool Srgb => srgb;
 
         /// <summary>The texel values at a UV as the shader gets them: 0 to 1, bilinear, tiling.</summary>
         public Vector4 Sample(Vector2 uv)
@@ -326,7 +326,7 @@ public static class MapSurfaceLight
                 var second = direction.Sample(where);
                 var rgb = new Vector3(first.X, first.Y, first.Z);
                 points.Add(new Point(at[a] * r + at[b] * s + at[c] * t, up / length, rgb * rgb * light.Hdr,
-                    new Vector3(second.X, second.Y, second.Z) * 2 - Vector3.One, second.W, first.W, share, part, atlas, direction.Srgb));
+                    new Vector3(second.X, second.Y, second.Z) * 2 - Vector3.One, second.W, first.W, share, part, atlas));
             }
         }
     }
