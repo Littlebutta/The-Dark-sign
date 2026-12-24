@@ -344,35 +344,39 @@ public static class MapSurfaceLight
     /// The points of one piece after another with the map's decode applied. DS3 turns the light directions of placements
     /// lit from a shared atlas by the map's offset (<see cref="MapNavmesh.MapOffset"/>) and leaves those of a piece with
     /// a lightmap of its own as they are: Firelink's frame has 28 degrees on all of its atlas pieces (m002050, m004650,
-    /// m004651, m004670, m004676) and 0 on all the others (m004603, m004630, m004677).
+    /// m004651, m004670, m004676) and 0 on all the others (m004603, m004630, m004677). So do Cleansing Chapel's (59
+    /// degrees on 40 atlas draws, 0 on 90 others) and Irithyll's (179 on 121, 0 on 66). A surface over the floor of one
+    /// of the map's <paramref name="places"/> takes that place's decode.
     /// </summary>
-    public static List<Lit> Light(IReadOnlyList<Point> points, Decode decode, Matrix4x4? offset, out int turnedPieces)
+    public static List<Lit> Light(IReadOnlyList<Point> points, Decode decode, Matrix4x4? offset, out int turnedPieces, MapLightPlaces? places = null)
     {
         turnedPieces = offset is null ? 0 : points.Where(p => p.Atlas).Select(p => p.Part).Distinct().Count();
-        var result = new List<Lit>(points.Count);
-        foreach (var p in points)
+        var result = new Lit[points.Count];
+        Parallel.For(0, points.Count, Parallelism.Options, i =>
         {
-            var (light, s) = p.Decoded(decode);
+            var p = points[i];
+            var place = places?.At(p.Position, p.Normal);
+            var (light, s) = p.Decoded(place?.Decode ?? decode);
             var d = p.Direction.LengthSquared() > 1e-8f ? Vector3.Normalize(p.Direction) : Vector3.Zero;
             if (p.Atlas && offset is { } turn)
                 d = Vector3.TransformNormal(d, turn);
-            result.Add(new Lit(p.Position, p.Normal, light, 1 - s, d * s, p.Area));
-        }
-        return result;
+            result[i] = new Lit(p.Position, p.Normal, light * (place?.Light ?? 1), 1 - s, d * s, p.Area);
+        });
+        return [.. result];
     }
 
     /// <summary>
     /// port-maps step (inside <see cref="MapBakedLight.Build"/>): the map's lightmap light on the port's light scale. Like
     /// every light that isn't a directional one it takes the lamps' share (<see cref="MapLampStrength.LampShare"/>).
     /// </summary>
-    public static (Surfaces? Surfaces, string Line) Build(GameArchives ds3, MapId id, MSB3 msb, Func<Vector3, float> areaPer, float lightScale)
+    public static (Surfaces? Surfaces, string Line) Build(GameArchives ds3, MapId id, MSB3 msb, Func<Vector3, float> areaPer, float lightScale, MapLightPlaces? places = null)
     {
         var tally = new Tally();
         var points = Read(ds3, id, Pieces(msb), areaPer, tally);
         if (points.Count == 0)
             return (null, $"lightmaps: none read ({tally.Line}); surfaces keep the probes' light");
         var decode = DecodeOf(MapLightScale.ReadDs3(ds3, id));
-        var lit = Light(points, decode, MapNavmesh.MapOffset(msb), out int turned);
+        var lit = Light(points, decode, MapNavmesh.MapOffset(msb), out int turned, places);
         return (new Surfaces(lit, lightScale * MapLampStrength.LampShare), "lightmaps: " + tally.Line + FormattableString.Invariant(
             $"; {points.Count:N0} points; DS3's scale {decode.Scale.X:0.##}/{decode.Scale.Y:0.##}/{decode.Scale.Z:0.##}, offset {decode.Offset:0.##}; {turned} pieces' light turned by the map's offset"));
     }

@@ -472,10 +472,17 @@ public static class MapBakedLight
         if (all > probes.Count)
             notes.Add($"{all - probes.Count:N0} probes left out, lit from under a floor");
         MapSurfaceLight.Surfaces? surfaces = null;
+        float ds3Sky = OpenSky(probes);
         if (ds3Msb is not null)
         {
             var (_, _, texel) = Extent(probes);
-            var (read, surfaceLine) = MapSurfaceLight.Build(ds3, ds3Id, ds3Msb, MapLightAreas.AreaPerPoint(ds3Msb, texel), lightScale.Light);
+            var (places, placesLine) = MapLightPlaces.Read(ds3, ds3Id, ds3Msb);
+            if (places is not null)
+            {
+                notes.Add(placesLine!);
+                probes = [.. probes.Select(p => places.At(p.Position) is { } place && place.Probes != 1 ? p with { Sh = [.. p.Sh.Select(c => c * place.Probes)] } : p)];
+            }
+            var (read, surfaceLine) = MapSurfaceLight.Build(ds3, ds3Id, ds3Msb, MapLightAreas.AreaPerPoint(ds3Msb, texel), lightScale.Light, places);
             surfaces = read;
             notes.Add(surfaceLine);
         }
@@ -509,7 +516,7 @@ public static class MapBakedLight
             line += "\n  light areas: no DS3 layout to read rooms from";
         else
         {
-            var (areas, areaLine) = MapLightAreas.Build(ds3Msb, probes, msb, templatePoint, templateBox, scale, OpenSky(probes), surfaces);
+            var (areas, areaLine) = MapLightAreas.Build(ds3Msb, probes, msb, templatePoint, templateBox, scale, ds3Sky, surfaces);
             volumes.AddRange(areas);
             line += "\n  " + areaLine;
         }

@@ -121,7 +121,10 @@ public static class MapSurfaceLightDiag
         }
         PieceTable(map, pieces, told, bentParts, offsetDegrees, line, table);
         Floors(ds3, map, msb, lit, decode, sh, offsetDegrees, line);
-        Bonfires(msb, points, decode, offsetDegrees, line);
+        var (places, placesLine) = MapLightPlaces.Read(ds3, map, msb);
+        if (places is not null)
+            line($"  {placesLine}; they hold on {points.Count(p => places.At(p.Position, p.Normal) is not null) * 100.0 / points.Count:0.0}% of the surfaces");
+        Bonfires(msb, points, decode, places, offsetDegrees, line);
     }
 
     private static string Best(IEnumerable<MapSurfaceLight.Point> points)
@@ -293,7 +296,7 @@ public static class MapSurfaceLightDiag
         return light * ((1 - s) + s * Math.Clamp(Vector3.Dot(normal, d), 0, 1));
     }
 
-    private static void Bonfires(MSB3 msb, List<MapSurfaceLight.Point> points, MapSurfaceLight.Decode decode, float offsetDegrees, Action<string> line)
+    private static void Bonfires(MSB3 msb, List<MapSurfaceLight.Point> points, MapSurfaceLight.Decode decode, MapLightPlaces? places, float offsetDegrees, Action<string> line)
     {
         foreach (var part in msb.Parts.GetEntries().Where(p => p.EntityID % 1000 is >= 950 and < 960 && p is not MSB3.Part.MapPiece).OrderBy(p => p.EntityID))
         {
@@ -304,19 +307,21 @@ public static class MapSurfaceLightDiag
             {
                 if (of.Count == 0)
                     return "none";
-                Vector3 light = Vector3.Zero, none = Vector3.Zero, turned = Vector3.Zero, d = Vector3.Zero;
-                float s = 0, mask = 0;
+                Vector3 light = Vector3.Zero, drawn = Vector3.Zero, d = Vector3.Zero;
+                float s = 0, mask = 0, own = 0;
                 foreach (var p in of)
                 {
                     light += p.Light;
-                    none += On(p, p.Normal, decode, 0);
-                    turned += On(p, p.Normal, decode, offsetDegrees);
+                    var place = places?.At(p.Position, p.Normal);
+                    var here = On(p, p.Normal, place?.Decode ?? decode, p.Atlas ? offsetDegrees : 0) * (place?.Light ?? 1);
+                    drawn += here;
+                    own += place is null ? 0 : 1;
                     d += p.Direction;
                     s += p.Sharpness;
                     mask += p.SunMask;
                 }
                 float n = of.Count;
-                return $"{of.Count} points, L {N(light / n)}, light {N(none / n)} (turned {N(turned / n)}), direction {N(d / n)}, sharpness {N(s / n)}, mask {N(mask / n)}";
+                return $"{of.Count} points, L {N(light / n)}, light {N(drawn / n)}{(own > 0 ? $" ({own / n:P0} by a place's own settings)" : "")}, direction {N(d / n)}, sharpness {N(s / n)}, mask {N(mask / n)}";
             }
             line($"  spot {part.EntityID} ({N(part.Position)}): floor {Of(floor)}; walls {Of(wall)}");
         }
