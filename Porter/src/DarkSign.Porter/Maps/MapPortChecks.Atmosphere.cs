@@ -16,6 +16,7 @@ public static partial class MapPortChecks
         yield return ("far views: a low-detail copy of an area with ordinary textures, drawn only from a lookout, is left out; the sky dome, a building shell and a piece drawn with most of what it covers stay", FarViews);
         yield return ("atmosphere: the slot's gparam takes DS3's sun and fog, no colour grading", Atmosphere);
         yield return ("atmosphere: the picture's edges darken as DS3's do", PictureEdges);
+        yield return ("atmosphere: bright things glow as DS3's do", BrightGlow);
         yield return ("atmosphere: the sun's direction turns with DS3's map offset, like the map's lamps and baked light", SunTurned);
         yield return ("light sets: parts name Elden Ring's sets (one set lights the whole frame; DS3's per-part sets flickered), and the draw params write any DS3 set something names", LightSets);
         yield return ("places: a DS3 place file is its base file with the variant's values over it (Midir's cave kept no light set 2 and drew black)", PlaceMerge);
@@ -59,6 +60,52 @@ public static partial class MapPortChecks
         Expect(now.SequenceEqual([MapVignette.PowerFor(0.35f), MapVignette.PowerFor(0.35f), 2f, 0f, 0f]) && note!.Contains("side edges 76"), $"every value of the slot is DS3's: {string.Join(" ", now)} ({note})");
         Expect(MapVignette.Apply(slot, Draw()) == "picture edges: as bright as the middle, as in DS3" && (float)slot.Groups[0].Params[0].Values[0] == 0, "none without DS3's number");
         Expect(MapVignette.Apply(new GPARAM(), Draw()) is null && MapVignette.Apply(Draw(), Draw()) is null, "draw params without the numbers are left alone");
+    }
+
+    private static void BrightGlow()
+    {
+        static GPARAM.Param P(string name, GPARAM.ParamType type, object value, params int[] ids)
+        {
+            var p = new GPARAM.Param(name, name, type) { TimeOfDay = [.. ids.Select(_ => 0f)] };
+            p.ValueIDs.AddRange(ids);
+            p.Values.AddRange(ids.Select(_ => value));
+            return p;
+        }
+        static GPARAM Draw(params (string Long, string Short, GPARAM.Param[] Params)[] groups)
+        {
+            var g = new GPARAM { Game = GPARAM.GPGame.Sekiro };
+            foreach (var (name, shortName, ps) in groups)
+            {
+                g.Unk3s.Add(new GPARAM.Unk3(g.Groups.Count) { ValueIDs = [.. ps.SelectMany(p => p.ValueIDs).Distinct()] });
+                var group = new GPARAM.Group(name, shortName);
+                group.Params.AddRange(ps);
+                g.Groups.Add(group);
+            }
+            return g;
+        }
+        // The High Wall's and Irithyll's numbers.
+        static GPARAM Ds3(float luminance, float threshold, int levels, float radius, float contrast) => Draw(
+            ("Bloom[Yebis]", "Bloom", [P("Yebis-GlareLuminance", GPARAM.ParamType.Float, luminance, 0), P("Yebis-GlareThreshold", GPARAM.ParamType.Float, threshold, 0),
+                P("Yebis-GlareNumLevels", GPARAM.ParamType.IntA, levels, 0), P("Yebis-GlareBloomGaussianRadiusScale", GPARAM.ParamType.Float, radius, 0)]),
+            ("Tone Map[Yebis]", "Tone Map", [P("Yebis-FilmicContrast", GPARAM.ParamType.Float, contrast, 0)]));
+        var wall = MapGlow.For(Ds3(6, 0.3f, 8, 1.5f, 0.15f))!.Value;
+        var irithyll = MapGlow.For(Ds3(3, 0.5f, 6, 0.5f, 0.3f))!.Value;
+        Expect(Math.Abs(wall.Strength - 0.928) < 0.001 && Math.Abs(wall.Threshold - 0.366) < 0.001 && wall.Radius == 1.5f, $"the High Wall's glow: {wall}");
+        Expect(Math.Abs(irithyll.Strength - 0.348) < 0.001 && Math.Abs(irithyll.Threshold - 0.59) < 0.001 && irithyll.Radius == 0.5f, $"Irithyll's glow: {irithyll}");
+
+        var slot = Draw(("Tone Map[Yebis]", "Tone Map", [P("GS Presents - ToneMap-Exposure", GPARAM.ParamType.Float, 1.4f, 0, 10)]), ("Bloom[Yebis]", "Bloom", []));
+        var note = MapGlow.Apply(slot, Ds3(6, 0.3f, 8, 1.5f, 0.15f));
+        MapGlow.Apply(slot, Ds3(6, 0.3f, 8, 1.5f, 0.15f));
+        var back = GPARAM.Read(slot.Write());
+        var bloom = MapAtmosphere.Group(back, "Bloom")!;
+        var ids = back.Unk3s.Single(u => u.GroupIndex == back.Groups.IndexOf(bloom)).ValueIDs;
+        Expect(bloom.Params.Count == 9 && ids.SequenceEqual([0, 10]) && bloom.Params.All(p => p.ValueIDs.SequenceEqual([0, 10]) && p.Values.Distinct().Count() == 1),
+            $"nine values, once each, for every value ID of the tone curve: {bloom.Params.Count}, IDs {string.Join(" ", ids)}");
+        var values = bloom.Params.Select(p => Convert.ToDouble(p.Values[0])).ToList();
+        Expect(values.Zip([1, 8, wall.Strength, wall.Threshold, 1, 1.5, 0, 1, 0.8]).All(v => Math.Abs(v.First - v.Second) < 1e-5) && note!.Contains("strength 0.928"),
+            $"DS3's glow after a write and a read: {string.Join(" ", values)} ({note})");
+        Expect(MapGlow.Apply(slot, Draw()) == "glow: none, as in DS3" && Convert.ToInt32(MapAtmosphere.Group(slot, "Bloom")!.Params[0].Values[0]) == 0, "none without DS3's numbers");
+        Expect(MapGlow.Apply(Draw(("Bloom[Yebis]", "Bloom", [])), Ds3(6, 0.3f, 8, 1.5f, 0.15f)) is null && MapGlow.Apply(new GPARAM(), Draw()) is null, "draw params without the groups are left alone");
     }
 
     /// <summary>
