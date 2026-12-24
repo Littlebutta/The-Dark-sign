@@ -17,6 +17,8 @@ namespace DarkSign.Porter.Maps;
 /// <item>Elden Ring's volume info (ivinfo, one 28-byte entry per point and time): whether it holds the light of the volume at
 /// the point, which its shader's reference brightness for the cube (g_ivShLuminance0) would be. Elden Ring multiplies a cube by
 /// the volume's light at the spot over that reference, or by nothing when the reference's fourth number is 0.</item>
+/// <item>DS3, as numbers for reading elsewhere (cube-places.tsv, see <see cref="Places"/>): what each cube shows and which way
+/// it is brightest, with the probes, lamps and sun around it, and the probes over and under the places characters stand.</item>
 /// <item>Both: each cube against the light the same game baked at the same place (DS3's probes, Elden Ring's volume):
 /// the ratio of the two (so a DS3 cube can be written in Elden Ring's units without reading either shader's scale),
 /// whether they lean the same way (which axes and turn a cube uses), and how each level is blurred.</item>
@@ -31,6 +33,7 @@ public static class MapCubeDiag
     {
         var maps = args.Count > 0 ? args.Select(MapId.Parse).ToList() : MapSlots.All.Select(s => s.Ds3).Distinct().ToList();
         var r = new StringBuilder();
+        var places = new StringBuilder(PlacesHeader);
         void Line(string s) { r.AppendLine(s); Console.WriteLine(s); }
         void Section(string title, Action body)
         {
@@ -44,12 +47,15 @@ public static class MapCubeDiag
                 Section($"ER {map}", () => ErMap(er, map, Line));
         using (var ds3 = ctx.OpenArchives(PorterGame.DarkSouls3))
             foreach (var area in maps.GroupBy(m => m.AreaFolder))
-                Section($"DS3 {area.Key}", () => Ds3Area(ds3, area.Key, [.. area], Line));
+                Section($"DS3 {area.Key}", () => Ds3Area(ds3, area.Key, [.. area], Line, places));
 
         var dir = ctx.WorkPath("reports", "map-diag");
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, "cubes.txt");
         File.WriteAllText(path, r.ToString());
+        Console.WriteLine($"report: {path}");
+        path = Path.Combine(dir, "cube-places.tsv");
+        File.WriteAllText(path, places.ToString());
         Console.WriteLine($"report: {path}");
         return 0;
     }
@@ -215,12 +221,13 @@ public static class MapCubeDiag
         return new BCnEncoder.Decoder.BcDecoder().DecodeRaw(block, 4, 4, CompressionFormat.Bc7)[y % 4 * 4 + x % 4];
     }
 
-    private static void Ds3Area(GameArchives ds3, string area, List<MapId> maps, Action<string> line)
+    private static void Ds3Area(GameArchives ds3, string area, List<MapId> maps, Action<string> line, StringBuilder places)
     {
         var bhd = $"/map/{area}/gi_env_{area}.tpfbhd";
         var others = new[] { $"/map/{area}/{area}_envmap.tpf.dcx", $"/map/{area}/{area}_envmap.tpfbhd", $"/map/{area}/gi_envm_{area}.tpfbhd" }.Where(ds3.Contains).ToList();
         line($"  {bhd}: {(ds3.Contains(bhd) ? "there" : "missing")}{(others.Count > 0 ? "; also " + string.Join(", ", others) : "")}");
         var cubes = new List<(string Name, EnvironmentCube.Sum Sum)>();
+        var pictures = new Dictionary<string, EnvironmentCube>(StringComparer.OrdinalIgnoreCase);
         if (ds3.Contains(bhd))
         {
             var files = BXF4.Read(ds3.Read(bhd), ds3.Read(bhd[..^3] + "bdt")).Files;
@@ -247,7 +254,10 @@ public static class MapCubeDiag
                 Add(t);
         }
         foreach (var map in maps)
+        {
             Ds3Map(ds3, map, cubes, maps.Count > 1, line);
+            Places(ds3, map, pictures, places);
+        }
 
         void Add(TPF.Texture t)
         {
@@ -258,8 +268,83 @@ public static class MapCubeDiag
             }
             line($"  {t.Name}: TPF format {t.Format}, point {PointOf(t.Name)}, {CubeText(cube, out var sum)}");
             cubes.Add((t.Name, sum));
+            pictures[t.Name] = cube;
         }
     }
+
+    private const string PlacesHeader =
+        "# Places in the layout's space, directions too. Brightness is luminance; probes are in the probe file's own numbers.\n"
+        + "# map\tid\toffset degrees\tsun elevation\tsun yaw (radians, turned with the map)\tsun strength\n"
+        + "# cube\tname\tx y z\trotation\tmean\tlean x y z\tbrightest direction x y z\tits brightness\tfaces +x -x +y -y +z -z\n"
+        + "# probe\tfrom the cube's point x y z\tW X Y Z\tsun share (of 1024)\n"
+        + "# lamp\tfrom the cube's point x y z\treach\tbrightness of its colour x strength\tkind\n"
+        + "# stand\tkind\tx y z\theight:W:Y:sun share of each probe within 1.5 m sideways and 4 m up or down\n";
+
+    /// <summary>
+    /// One DS3 map's cubes with what stands around each: the probes within 2.5 m sideways and 4 m up or down, the lamps within
+    /// 25 m and the sun, so that a cube's axes can be read off things whose direction is known. And the probes over and under
+    /// the feet of every character and start point: DS3's probes are lit from every side, so one under a floor with nothing
+    /// beneath it is lit from below, which no room above it is.
+    /// </summary>
+    private static void Places(GameArchives ds3, MapId map, Dictionary<string, EnvironmentCube> pictures, StringBuilder o)
+    {
+        var msb = MSB3.Read(ds3.Read(MapPorter.MsbPath(map)));
+        float turn = MapLighting.OffsetDegrees(msb);
+        var light = MapLightScale.ReadDs3(ds3, map) is { } gparam ? MapAtmosphere.Group(gparam, "LightSet") : null;
+        var sun = MapAtmosphere.SunTurn(MapAtmosphere.Value<Vector2>(light, "Directional Light Angle0") ?? default, turn);
+        var colour = MapAtmosphere.Value<Vector4>(light, "Directional Light DiffColor0") ?? default;
+        o.Append($"map\t{map}\t{N(turn)}\t{N(sun.X)}\t{N(sun.Y)}\t{N(EnvironmentCube.Sum.Lum(new Vector3(colour.X, colour.Y, colour.Z)) * colour.W)}\n");
+        var probes = MapBakedLight.ProbePath(ds3, map) is { } path ? MapBakedLight.ReadProbes(BTPB.Read(ds3.Read(path)), msb, []) : [];
+        // Probes by 4 m column, so each place looks at a few of the hundreds of thousands.
+        var columns = probes.ToLookup(p => ((int)MathF.Floor(p.Position.X / 4), (int)MathF.Floor(p.Position.Z / 4)));
+        IEnumerable<MapBakedLight.Probe> Around(Vector3 at, float reach)
+        {
+            int x = (int)MathF.Floor(at.X / 4), z = (int)MathF.Floor(at.Z / 4);
+            return from dx in Enumerable.Range(-1, 3) from dz in Enumerable.Range(-1, 3) from p in columns[(x + dx, z + dz)]
+                   let d = p.Position - at where d.X * d.X + d.Z * d.Z <= reach * reach && MathF.Abs(d.Y) <= 4 select p;
+        }
+        static float Part(MapBakedLight.Probe p, int k) => EnvironmentCube.Sum.Lum(new Vector3(p.Sh[k], p.Sh[k + 1], p.Sh[k + 2]));
+
+        var lights = MapLighting.Ds3LightPath(map, 0) is { } lamps && ds3.Contains(lamps)
+            ? MapLighting.Convert(BTL.Read(ds3.Read(lamps)).Lights, 18, true, out _, MapNavmesh.MapOffset(msb), turn).Lights : [];
+        foreach (var point in msb.Regions.EnvironmentMapPoints.OrderBy(p => p.Name, StringComparer.Ordinal))
+        {
+            var name = $"{map.ToString()[..6]}_GILM{MapLightAreas.NumberOf(point.Name):D4}";
+            if (!pictures.TryGetValue(name, out var cube))
+                continue;
+            var sum = cube.Measure(cube.LevelNear(32));
+            int level = cube.LevelNear(16), size = cube.SizeOf(level);
+            var (best, direction) = (-1f, Vector3.Zero);
+            var faces = new double[6];
+            for (int f = 0; f < 6; f++)
+            {
+                var px = cube.Face(f, level);
+                for (int i = 0; i < px.Length; i++)
+                {
+                    float l = EnvironmentCube.Sum.Lum(px[i]);
+                    faces[f] += l / px.Length;
+                    if (l > best)
+                        (best, direction) = (l, EnvironmentCube.Texel(f, i % size, i / size, size).Direction);
+                }
+            }
+            o.Append($"cube\t{name}\t{N(point.Position)}\t{N(point.Rotation)}\t{N(EnvironmentCube.Sum.Lum(sum.Mean))}\t{N(sum.Lean)}\t{N(direction)}\t{N(best)}\t{string.Join(" ", faces.Select(N))}\n");
+            foreach (var p in Around(point.Position, 2.5f))
+                o.Append($"probe\t{N1(p.Position - point.Position)}\t{N1(Part(p, 0))} {N1(Part(p, 3))} {N1(Part(p, 6))} {N1(Part(p, 9))}\t{p.SunMask}\n");
+            foreach (var l in lights.Where(l => Vector3.Distance(l.Position, point.Position) < 25).OrderBy(l => Vector3.Distance(l.Position, point.Position)))
+                o.Append($"lamp\t{N1(l.Position - point.Position)}\t{N1(l.Radius)}\t"
+                         + $"{N(EnvironmentCube.Sum.Lum(new Vector3(l.DiffuseColor.R, l.DiffuseColor.G, l.DiffuseColor.B)) / 255 * l.DiffusePower)}\t{l.Type}\n");
+        }
+        foreach (var (kind, at) in msb.Parts.Enemies.Select(e => ("enemy", e.Position)).Concat(msb.Parts.Players.Select(p => ("start", p.Position))).Distinct())
+        {
+            var near = Around(at, 1.5f).OrderBy(p => p.Position.Y)
+                .Select(p => $"{N1(p.Position.Y - at.Y)}:{N1(Part(p, 0))}:{N1(Part(p, 6))}:{p.SunMask}").ToList();
+            if (near.Count > 0)
+                o.Append($"stand\t{kind}\t{N1(at)}\t{string.Join(" ", near)}\n");
+        }
+    }
+
+    private static string N1(float v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+    private static string N1(Vector3 v) => $"{N1(v.X)} {N1(v.Y)} {N1(v.Z)}";
 
     private static void Ds3Map(GameArchives ds3, MapId map, List<(string Name, EnvironmentCube.Sum Sum)> cubes, bool several, Action<string> line)
     {
