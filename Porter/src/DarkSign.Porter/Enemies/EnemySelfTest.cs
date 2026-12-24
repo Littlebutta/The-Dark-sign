@@ -949,6 +949,7 @@ public static class EnemySelfTest
         ds3NpcRow["teamType"]!.Value = (byte)17;       // Watchdogs of Farron: a DS3 covenant team
         bool covenant = !ChrPort.CopyDs3Team(ds3NpcRow, erTemplateRow, erTeams) && Npc("teamType") is (byte)29;
         Check("NpcParam: DS3's team where Elden Ring has that team (29 Arena), the template's where it hasn't (17)", arena && covenant);
+        PhantomColours(Check);
         // The template model's lock-on dummy polys don't stay on a row that wears DS3's model (Dragonslayer Armour 240/90).
         var lockDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.TemplateDummyFields)
@@ -1382,5 +1383,65 @@ public static class EnemySelfTest
             && Cell(2, 1) == 101001 && Cell(2, 21) == 102021 && Cell(3, 31) == 0);
         check("floor effects: the floors of our own (no fall damage) have rows, for the player's steps too; Elden Ring's scarlet swamp keeps its look, and DS3's 146 is not it",
             er.Rows.Count == 8 && Cell(70, 1) == 103001 && Ported(70, 1) == 103001 && Cell(71, 1) == 123001 && Ported(46, 1) == 146001 && Ported(47, 1) == 147001 && Ported(36, 1) == 123001);
+    }
+
+    /// <summary>DS3's PhantomParam rows in Elden Ring's fields, and the rows characters are put on (<see cref="ChrPhantoms"/>).</summary>
+    private static void PhantomColours(Action<string, bool> check)
+    {
+        var ds3Def = new PARAMDEF { ParamType = "PHANTOM_PARAM_ST", Fields = [] };
+        var erDef = new PARAMDEF { ParamType = "PHANTOM_PARAM_ST", Fields = [] };
+        var names = new[] { "edgeColor", "frontColor", "diffMulColor", "specMulColor", "lightColor" };
+        for (int i = 1; i <= 5; i++)
+        {
+            ds3Def.Fields.Add(new PARAMDEF.Field(ds3Def, PARAMDEF.DefType.f32, $"Alpha{i}"));
+            erDef.Fields.Add(new PARAMDEF.Field(erDef, PARAMDEF.DefType.f32, names[i - 1] + "A"));
+            foreach (var c in "RGB")
+            {
+                ds3Def.Fields.Add(new PARAMDEF.Field(ds3Def, PARAMDEF.DefType.u8, $"{c}{i}"));
+                erDef.Fields.Add(new PARAMDEF.Field(erDef, PARAMDEF.DefType.u8, names[i - 1] + c));
+            }
+        }
+        foreach (var f in new[] { "GhostAlpha1", "GhostAlpha2" })
+            ds3Def.Fields.Add(new PARAMDEF.Field(ds3Def, PARAMDEF.DefType.f32, f));
+        ds3Def.Fields.Add(new PARAMDEF.Field(ds3Def, PARAMDEF.DefType.u8, "GhostType"));
+        foreach (var f in new[] { "alpha", "blendRate", "edgePower", "glowScale" })
+            erDef.Fields.Add(new PARAMDEF.Field(erDef, PARAMDEF.DefType.f32, f));
+        erDef.Fields.Add(new PARAMDEF.Field(erDef, PARAMDEF.DefType.u8, "blendType"));
+        var ds3 = new PARAM { ParamType = ds3Def.ParamType, Rows = [] };
+        ds3.ApplyParamdef(ds3Def);
+        // Pontiff's clone: DS3 row 33, "Purple/Grey (Ghost)".
+        var clone = new PARAM.Row(33, "ghost", ds3Def);
+        foreach (var (f, v) in new (string, object)[] { ("Alpha1", 1f), ("Alpha2", 0f), ("Alpha3", 0.1f), ("Alpha4", 0.2f), ("R1", (byte)190), ("G1", (byte)170),
+                     ("B1", (byte)255), ("R3", (byte)255), ("GhostAlpha1", 0.7f), ("GhostAlpha2", 1f), ("GhostType", (byte)1) })
+            clone[f]!.Value = v;
+        ds3.Rows.Add(clone);
+        var er = new PARAM { ParamType = erDef.ParamType, Rows = [] };
+        er.ApplyParamdef(erDef);
+        var own = new PARAM.Row(1, "", erDef);
+        own["edgePower"]!.Value = 5f;
+        own["glowScale"]!.Value = 3f;
+        er.Rows.Add(own);
+        bool added = ChrPhantoms.Write(er, ds3) == 1 && ChrPhantoms.Write(er, ds3) == 0;
+        var row = er[ChrPhantoms.RowBase + 33];
+        object? V(string f) => row?[f]?.Value;
+        check("phantom colours: DS3's edge, tint and shine in Elden Ring's fields, the added light at the glow scale, its see-through share, a plain rim",
+            added && V("edgeColorR") is (byte)190 && V("edgeColorG") is (byte)170 && V("edgeColorB") is (byte)255 && V("diffMulColorR") is (byte)255
+            && V("edgeColorA") is float edge && Math.Abs(edge - Maps.MapUnlitLight.Scale(null)) < 1e-6f && V("diffMulColorA") is 0.1f && V("specMulColorA") is 0.2f
+            && V("alpha") is 0.7f && V("blendRate") is 1f && V("blendType") is (byte)0 && V("edgePower") is 1f && V("glowScale") is 0f);
+        var ds3Npc = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        ds3Npc.Fields.Add(new PARAMDEF.Field(ds3Npc, PARAMDEF.DefType.s32, "PhantomParamId"));
+        var erNpc = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        erNpc.Fields.Add(new PARAMDEF.Field(erNpc, PARAMDEF.DefType.s32, "phantomShaderId"));
+        var results = new List<(bool Any, int Id)>();
+        foreach (int id in new[] { 33, 60, -1 })
+        {
+            var from = new PARAM.Row(1, "", ds3Npc);
+            from["PhantomParamId"]!.Value = id;
+            var to = new PARAM.Row(1, "", erNpc);
+            to["phantomShaderId"]!.Value = 202;
+            results.Add((ChrPhantoms.Apply(ds3, from, to), (int)to["phantomShaderId"]!.Value));
+        }
+        check("phantom colours: a character on DS3's row 33 draws with it; one on a row DS3 doesn't have, or none, is no phantom",
+            results.SequenceEqual([(true, ChrPhantoms.RowBase + 33), (false, -1), (false, -1)]));
     }
 }

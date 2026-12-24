@@ -87,14 +87,23 @@ public sealed class VfxPort
     public IEnumerable<int> FxrIds(int ds3Id) =>
         _ds3[ds3Id] is { } row ? Ds3EffectFields.Select(f => ParamDefaults.Int(row, f)).Where(id => id > 0) : [];
 
+    /// <summary>DS3's PhantomParam once its rows are in Elden Ring's (<see cref="Enemies.ChrPhantoms"/>); null: no phantom colours.</summary>
+    public PARAM? Ds3Phantoms { get; set; }
+
+    /// <summary>The Elden Ring PhantomParam row a DS3 row draws its character with while it lasts (the Untrue White Ring's 80), or -1.</summary>
+    private int Phantom(PARAM.Row source) =>
+        ParamDefaults.Int(source, "PhantomType") > 0 ? Enemies.ChrPhantoms.For(Ds3Phantoms, ParamDefaults.Int(source, "PhantomParamId")) : -1;
+
     /// <summary>
-    /// Whether a DS3 row shows anything: an effect, hides the weapon, or turns its character see-through (camouflage).
+    /// Whether a DS3 row shows anything: an effect, hides the weapon, turns its character see-through (camouflage) or
+    /// into a phantom.
     /// Up to 1.0.973 a camouflage-only row counted as showing nothing and was left out with the SpEffect that named it:
     /// Sister Friede's vanishing (SpEffect 13210 from her attacks 3013/3020, vfx 60210: useCamouflage, seen from 5.5 m
     /// fading to gone at 4 m) never happened in Elden Ring (Devin, 8 Dec).
     /// </summary>
     public bool Visible(int ds3Id) => _ds3[ds3Id] is { } row && (FxrIds(ds3Id).Any() || ParamDefaults.Int(row, "isInvisibleWeapon") != 0
-        || ParamDefaults.Int(row, "useCamouflage") != 0 || ParamDefaults.Int(row, "halfCamouflage") != 0);
+        || ParamDefaults.Int(row, "useCamouflage") != 0 || ParamDefaults.Int(row, "halfCamouflage") != 0
+        || Phantom(row) > 0);
 
     /// <summary>The Elden Ring ID for a DS3 row, porting it on first use; -1 when DS3 has no such row or it shows nothing.</summary>
     public int Port(int ds3Id)
@@ -127,6 +136,11 @@ public sealed class VfxPort
         ParamDefaults.Set(row, "soulParamIdForWepEnchant", 0);
         foreach (var field in Cleared)
             ParamDefaults.Set(row, field, -1);
+        if (Phantom(source) is > 0 and var phantom)
+        {
+            ParamDefaults.Copy(source, "PhantomType", row, "phantomParamOverwriteType");
+            ParamDefaults.Set(row, "phantomParamOverwriteId", phantom);
+        }
         // DS3 has one enchant effect per row; Elden Ring's "add the weapon's enchant size to the ID" would ask for
         // effects that don't exist next to the ported one.
         ParamDefaults.Set(row, "isUseOffsetEnchantSfxSize", 0);
