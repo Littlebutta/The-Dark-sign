@@ -193,6 +193,8 @@ public static partial class MapPortChecks
         var (msb, ds3, src, boss) = RosterMap();
         var kinds = WaveRosters.Kinds(msb, ds3, src, new HashSet<int> { Ds3Id.Ds3EntityBase + 800 });
         Expect(kinds.Count == 2 && kinds[0].NPCParamID == 110000 && kinds[1].NPCParamID == 120000, $"two kinds, weakest first (no person, no invisible dummy): {string.Join(", ", kinds.Select(k => k.NPCParamID))}");
+        var seen = WaveRosters.Kinds(msb, ds3, src with { Unseen = m => m == "c1200" }, new HashSet<int> { Ds3Id.Ds3EntityBase + 800 });
+        Expect(seen.Count == 1 && seen[0].NPCParamID == 110000, "a helper DS3 never draws is no kind for a wave");
         var erKinds = WaveRosters.ErKinds(msb, new HashSet<uint>(), src.HpOf, _ => 6);
         Expect(erKinds.Count > 0 && erKinds.All(k => WaveRosters.Drawn(k.ModelName)), $"an Elden Ring room's kinds leave the invisible dummy out: {string.Join(", ", erKinds.Select(k => k.ModelName))}");
         var dummySlot = new MSBE.Part.Enemy { Name = "c1000_9812", ModelName = EnemyPort.InvisibleModel, NPCParamID = 1810003100, EntityID = (uint)(ErId.EntityBase + 9812) };

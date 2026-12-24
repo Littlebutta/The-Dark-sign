@@ -337,9 +337,29 @@ public static class BossSpawns
         return lines;
     }
 
+    /// <summary>
+    /// A spawned character with the ThinkParam ported from its own DS3 row: the chr map lists those by the Elden Ring
+    /// model. Up to the full build b1224c they were looked up by DS3's, which never matched, so every spawned character
+    /// thought with its model's first row (Friede in her second stage with her first's).
+    /// </summary>
+    internal static EnemyPort.ErEnemy? WithThink(EnemyPort.ChrMap map, EnemyPort.ErEnemy? ported, int ds3Think) =>
+        ported is null ? null : ported with { ThinkParam = map.Think(ds3Think, ported.Model) ?? map.ThinkAny(ds3Think) ?? ported.ThinkParam };
+
     /// <summary>A ported person's look: the CharaInitParam row of its Elden Ring placement; 0 for anyone else.</summary>
     public static int Look(EnemyPort.ErEnemy? ported) =>
         ported is { Part: MSBE.Part.Enemy part } && BossKits.IsPerson(ported.Model) ? part.CharaInitID : 0;
+
+    /// <summary>
+    /// The fight without its unseen helpers (<see cref="Enemies.UnseenHelpers"/>, the Demon Prince's orbs): the map's
+    /// scripts bring them to the boss when it attacks, and the menu runs none of those, so they would fire from where
+    /// they stand. One the fight shows a bar for or watches stays (Lothric on his brother's back).
+    /// </summary>
+    internal static Fight WithoutHelpers(Fight f, Func<string, bool> unseen)
+    {
+        var used = f.Steps.SelectMany(s => s.Do.OfType<ShowBar>().Select(b => b.Entity))
+            .Concat(f.Steps.Select(s => s.When switch { HpAtMost h => h.Entity, HasEffect x => x.Entity, _ => 0 })).ToHashSet();
+        return Without(f, f.Characters.Skip(1).Where(c => unseen(c.Model) && !used.Contains(c.Ds3Entity)).Select(c => c.Ds3Entity).ToHashSet());
+    }
 
     /// <summary>The fight without some of its characters (not the boss), and without the steps and actions on them.</summary>
     internal static Fight Without(Fight f, IReadOnlySet<int> dropped)

@@ -212,9 +212,10 @@ public static class WaveRosters
         IReadOnlyList<string> Kinds);
 
     /// <summary>What the roster needs from the DS3 side: part names (DS3 -&gt; slot), a DS3 NpcParam row's HP and team,
-    /// and the map's floor (<see cref="MapGround.Floor"/>: null when the map's collision couldn't be read).</summary>
+    /// the map's floor (<see cref="MapGround.Floor"/>: null when the map's collision couldn't be read), and whether DS3
+    /// never draws a model (a helper that attacks unseen is nothing to fight).</summary>
     public sealed record Sources(IReadOnlyDictionary<string, string> PartNames, Func<int, float> HpOf, Func<int, int> TeamOf,
-        Func<Vector3, float?>? Floor = null);
+        Func<Vector3, float?>? Floor = null, Func<string, bool>? Unseen = null);
 
     /// <summary>A DS3 NpcParam row's HP (field hp), or 0 when the row or field isn't there; 1 when the param wasn't read.</summary>
     public static float HpOf(PARAM? npcParam, int id)
@@ -258,7 +259,7 @@ public static class WaveRosters
                 continue;
             if (e.ModelName is null || e.ModelName.StartsWith("c0000", StringComparison.OrdinalIgnoreCase))
                 continue;
-            if (!HostileTeam(src.TeamOf(e.NPCParamID)))
+            if (src.Unseen?.Invoke(e.ModelName) == true || !HostileTeam(src.TeamOf(e.NPCParamID)))
                 continue;
             if (!src.PartNames.TryGetValue(e.Name, out var erName) || !slotByName.TryGetValue(erName, out var part) || part.TalkID != 0 || !Drawn(part.ModelName))
                 continue;

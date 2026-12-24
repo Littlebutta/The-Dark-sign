@@ -1473,7 +1473,7 @@ public static class MapPorter
                     }
                 });
                 var rosterSources = new WaveRosters.Sources(partNames, id => WaveRosters.HpOf(ds3Npc, id), id => EnemyPort.TeamOf(ds3Npc, id),
-                    p => ground.Value is { Known: true } g ? g.Floor(p) : p.Y - 0.5f);
+                    p => ground.Value is { Known: true } g ? g.Floor(p) : p.Y - 0.5f, _enemies is { } placedWith ? placedWith.Chooser.Unseen : null);
                 var arenas = BossArenas.Place(layout.Msb, ds3Msb, fights, slot, notes, rosterSources);
                 _arenas.RemoveAll(a => a.Er == erId);
                 _arenas.AddRange(arenas);

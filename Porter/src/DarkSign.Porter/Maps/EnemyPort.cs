@@ -64,7 +64,10 @@ public static class EnemyPort
         }
 
         /// <summary>DS3 never draws this enemy's model (<see cref="ChrMap.Unseen"/>).</summary>
-        public bool Unseen(Ds3Enemy ds3) => _ported?.Unseen(ds3.Model) == true;
+        public bool Unseen(Ds3Enemy ds3) => Unseen(ds3.Model);
+
+        /// <summary>DS3 never draws this model (<see cref="ChrMap.Unseen"/>).</summary>
+        public bool Unseen(string ds3Model) => _ported?.Unseen(ds3Model) == true;
 
         public ErEnemy? Choose(Ds3Enemy ds3)
         {
@@ -88,8 +91,11 @@ public static class EnemyPort
             return sameKind.FirstOrDefault() ?? _commonEnemy ?? _commonBoss;
         }
 
-        /// <summary>The DS3 character ported on an unseen Elden Ring character (<see cref="IsInvisible"/>), if it was.</summary>
-        public ErEnemy? PortedUnseen(Ds3Enemy ds3) => _ported?.Find(ds3) is { } p && IsInvisible(p.Model) ? p : null;
+        /// <summary>
+        /// The DS3 character ported unseen, if it was: on an unseen Elden Ring character (<see cref="IsInvisible"/>), or as a
+        /// character of its own with nothing to draw (<see cref="Enemies.UnseenHelpers"/>).
+        /// </summary>
+        public ErEnemy? PortedUnseen(Ds3Enemy ds3) => _ported?.Find(ds3) is { } p && (IsInvisible(p.Model) || Unseen(ds3)) ? p : null;
 
         /// <summary>The ported DS3 character for this one, if the enemy porter made it.</summary>
         public ErEnemy? Ported(Ds3Enemy ds3) => _ported?.Find(ds3);
@@ -427,7 +433,7 @@ public static class EnemyPort
         var walkers = ds3.Parts.Enemies.Where(e => !string.IsNullOrEmpty(e.WalkRouteName)).Select(e => e.Name)
             .Concat(ds3.Events.PlatoonInfo.Select(p => p.GroupPartsNames.FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? ""))
             .Where(n => n.Length > 0).ToHashSet(StringComparer.Ordinal);
-        int unseenPlaced = 0, leaders = 0;
+        int unseenPlaced = 0, leaders = 0, helpers = 0;
         foreach (var src in ds3.Parts.Enemies)
         {
             var what = describe(src);
@@ -484,10 +490,12 @@ public static class EnemyPort
             // the dummy has no animations to walk with, and would hold its platoon in place.
             else if (People.IsLogic(what.Model, what.Name) || chooser.Unseen(what))
             {
-                if (chooser.PortedUnseen(what) is { } dummy && (Enemies.GroupLeaders.Is(dummy.Model) || !walkers.Contains(src.Name)))
+                if (chooser.PortedUnseen(what) is { } dummy && (!dummy.Model.Equals(InvisibleModel, StringComparison.OrdinalIgnoreCase) || !walkers.Contains(src.Name)))
                 {
                     if (Enemies.GroupLeaders.Is(dummy.Model))
                         leaders++;
+                    else if (!IsInvisible(dummy.Model))
+                        helpers++;
                     who = dummy;
                     invisible = true;
                 }
@@ -575,7 +583,7 @@ public static class EnemyPort
             // The pose DS3 has it wait in until it notices someone (700 and up: the Cathedral's thralls hang, Gundyr
             // kneels). It is the character's own animation and both games keep it here; the game itself plays it, so an
             // enemy that loads after the map's events ran waits as well. The stand-ins have no such DS3 animation.
-            part.BackupEventAnimID = who.Source == "ported DS3 character" && !invisible ? src.BackupEventAnimID : -1;
+            part.BackupEventAnimID = who.Source == "ported DS3 character" && !IsInvisible(who.Model) ? src.BackupEventAnimID : -1;
             part.CollisionPartName = collisions.Contains(src.CollisionName ?? "") ? src.CollisionName : "";
             if (seat is not null)
             {
@@ -627,7 +635,7 @@ public static class EnemyPort
             notes.Add($"{otherState} left out that belong to another state of the map (on no layer of a state DS3's scripts put the map in): "
                       + string.Join("; ", otherStateNames.OrderByDescending(n => n.Value).Take(12).Select(n => $"{n.Key} x{n.Value}")));
         if (unseenPlaced > 0)
-            notes.Add($"{unseenPlaced} DS3 characters DS3 never draws placed unseen, {unseenPlaced - leaders} on Elden Ring's invisible dummy {InvisibleModel} with DS3's NpcParam rows (boss health holders, dummies the scripts use) and {leaders} on its group leader {Enemies.GroupLeaders.Model} (patrols that walk together, groups woken by one watcher)");
+            notes.Add($"{unseenPlaced} DS3 characters DS3 never draws placed unseen, {unseenPlaced - leaders - helpers} on Elden Ring's invisible dummy {InvisibleModel} with DS3's NpcParam rows (boss health holders, dummies the scripts use), {leaders} on its group leader {Enemies.GroupLeaders.Model} (patrols that walk together, groups woken by one watcher) and {helpers} as helpers that attack unseen (the Demon Prince's and the Demon Clerics' fire orbs, the Judicators' spirits)");
         if (logic > 0)
             notes.Add($"{logic} DS3 logic characters left out (not ported on the invisible dummy, or walking a route / leading a platoon, or a target dummy on a body): DS3 shows nothing there");
         if (phantoms > 0)
