@@ -23,7 +23,7 @@ namespace DarkSign.Porter.Maps;
 ///              added to the light before the tone curve
 /// </code>
 /// DS3's angles are the world's own, not turned with the map's offset like its light sets': written as they are they point at the moon of
-/// Irithyll and the sun of the Undead Settlement in DS3's pictures.
+/// Irithyll and the sun of Archdragon Peak in DS3's pictures.
 /// </para>
 /// </summary>
 public static class MapLightShafts
