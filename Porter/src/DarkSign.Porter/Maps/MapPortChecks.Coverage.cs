@@ -180,7 +180,7 @@ public static partial class MapPortChecks
         var map = new MapCoverage.Row(MapId.Parse("m40_00_00_00"), MapId.Parse("m45_00_00_00"), "Firelink Shrine") { PiecesDs3 = 3, PiecesWritten = 3, Materials = rows };
         Expect(MapCoverage.Warnings([map]) is [var w] && w.Contains("SomeNewBlend"), "and the build's summary warns about it");
         var tsv = MapMaterialCoverage.Tsv(rows).TrimEnd('\n').Split('\n');
-        Expect(tsv.Length == rows.Count + 1 && tsv.All(l => l.Split('\t').Length == 9), "one table row per material, every row as wide as the header");
+        Expect(tsv.Length == rows.Count + 1 && tsv.All(l => l.Split('\t').Length == 10) && unknown[0].Models == $"{model} x3", $"one table row per material, every row as wide as the header, with the models that wear it ({unknown[0].Models})");
     }
 
     private static void EmptySideParts()

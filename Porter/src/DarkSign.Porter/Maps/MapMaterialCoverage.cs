@@ -167,16 +167,22 @@ public static class MapMaterialCoverage
 
     // ---- The report ----
 
+    private const int ModelsNamed = 8;
+
     /// <summary>One DS3 material on one map: how often it is placed and what became of it.</summary>
-    public sealed record Row(string Where, string Mtd, string Shader, Verdict Verdict, string Missing, string Drawn, int Pieces, long Vertices, string Unread);
+    public sealed record Row(string Where, string Mtd, string Shader, Verdict Verdict, string Missing, string Drawn, int Pieces, long Vertices, string Unread)
+    {
+        /// <summary>The models that wear it, those with the most of it first, a few at most: where to look, and which file to take.</summary>
+        public string Models { get; init; } = "";
+    }
 
     /// <param name="placed">How many times a model stands in the map.</param>
     /// <param name="shader">The DS3 shader of a material (by its MTD name), or null when DS3's material files don't have it.</param>
     public static List<Row> Rows(string where, Seen seen, Func<string, int> placed, Func<string, string?> shader)
     {
-        var uses = seen.Models.Select(m => (Times: placed(m.Key), Uses: m.Value.ToList())).Where(m => m.Times > 0)
+        var uses = seen.Models.Select(m => (Model: m.Key, Times: placed(m.Key), Uses: m.Value.ToList())).Where(m => m.Times > 0)
             .SelectMany(m => m.Uses.GroupBy(u => u.Mtd, StringComparer.OrdinalIgnoreCase)
-                .Select(g => (Mtd: g.Key, m.Times, Vertices: g.Sum(u => (long)u.Vertices) * m.Times, Uses: g.ToList())));
+                .Select(g => (Mtd: g.Key, m.Model, m.Times, Vertices: g.Sum(u => (long)u.Vertices) * m.Times, Uses: g.ToList())));
         var rows = new List<Row>();
         foreach (var g in uses.GroupBy(u => u.Mtd, StringComparer.OrdinalIgnoreCase))
         {
@@ -190,7 +196,11 @@ public static class MapMaterialCoverage
             var unread = g.SelectMany(u => u.Uses.SelectMany(x => x.Unread.Select(s => (Slot: s, u.Times)))).GroupBy(x => x.Slot)
                 .Select(x => (Slot: x.Key, Share: x.Sum(y => (double)y.Times) / times)).OrderByDescending(x => x.Share).ThenBy(x => x.Slot, StringComparer.Ordinal);
             rows.Add(new Row(where, g.Key, name is null ? "" : Family(name), verdict, missing, string.Join(",", kinds), g.Sum(u => u.Times), g.Sum(u => u.Vertices),
-                string.Join(", ", unread.Select(x => x.Slot + " " + Math.Ceiling(100 * x.Share).ToString("F0", CultureInfo.InvariantCulture) + "%"))));
+                string.Join(", ", unread.Select(x => x.Slot + " " + Math.Ceiling(100 * x.Share).ToString("F0", CultureInfo.InvariantCulture) + "%")))
+            {
+                Models = string.Join(", ", g.OrderByDescending(u => u.Vertices).ThenBy(u => u.Model, StringComparer.Ordinal).Take(ModelsNamed)
+                    .Select(u => string.Create(CultureInfo.InvariantCulture, $"{u.Model} x{u.Times}"))) + (g.Count() > ModelsNamed ? $" and {g.Count() - ModelsNamed} more" : ""),
+            });
         }
         return rows.OrderBy(r => r.Verdict switch { Verdict.Unknown => 0, Verdict.LeftOut => 1, Verdict.Part => 2, _ => 3 })
             .ThenByDescending(r => r.Vertices).ThenBy(r => r.Mtd, StringComparer.Ordinal).ToList();
@@ -199,10 +209,10 @@ public static class MapMaterialCoverage
     /// <summary>The table, every map after the other.</summary>
     public static string Tsv(IEnumerable<Row> rows)
     {
-        var sb = new StringBuilder("map\tDS3 material\tDS3 shader\tport\tmissing\tdrawn as\tplaced pieces\tvertices\ttexture maps never read (share of its meshes)\n");
+        var sb = new StringBuilder("map\tDS3 material\tDS3 shader\tport\tmissing\tdrawn as\tplaced pieces\tvertices\ttexture maps never read (share of its meshes)\tmodels\n");
         foreach (var r in rows)
             sb.AppendJoin('\t', r.Where, r.Mtd, r.Shader, r.Verdict switch { Verdict.Unknown => "UNKNOWN", Verdict.LeftOut => "left out", Verdict.Part => "in part", _ => "full" },
-                r.Missing, r.Drawn, r.Pieces.ToString(CultureInfo.InvariantCulture), r.Vertices.ToString(CultureInfo.InvariantCulture), r.Unread).Append('\n');
+                r.Missing, r.Drawn, r.Pieces.ToString(CultureInfo.InvariantCulture), r.Vertices.ToString(CultureInfo.InvariantCulture), r.Unread, r.Models).Append('\n');
         return sb.ToString();
     }
 
