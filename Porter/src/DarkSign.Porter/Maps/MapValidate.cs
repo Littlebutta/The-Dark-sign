@@ -548,7 +548,7 @@ public static partial class MapValidate
     /// <summary>FLVER problems that crash or garble the game: indices out of range, empty buffers, broken layouts.</summary>
     /// <summary>Why the game won't draw this map piece part in the main camera, or null.</summary>
     public static string? CheckPieceDraw(MSBE.Part.MapPiece part) =>
-        part.DrawOnlyReflectCam ? "drawn only in reflections (DrawOnlyReflectCam)"
+        part.DrawOnlyReflectCam && !MapSunCards.IsCards(part) ? "drawn only in reflections (DrawOnlyReflectCam)"
         : part.IsShadowOnly ? "drawn only into shadows (IsShadowOnly)"
         : part.isUsePartsDrawParamID == 0 ? "names no PartsDrawParam row (isUsePartsDrawParamID 0), as only reflection proxies do"
         : part.Unk1 is { } u && u.Condition2 == 0 && u.DisplayGroups.Concat(u.DrawGroups).Any(g => g != 0)

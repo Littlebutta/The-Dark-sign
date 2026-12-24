@@ -801,6 +801,9 @@ public static partial class MapPortChecks
         Expect((sbyte)row.Cells.Single(c => c.Def.InternalName == "drawOnlyReflectCam").Value == 0, "never a reflection proxy");
         Expect((float)param[MapDrawParams.TemplateRow]!.Cells.Single(c => c.Def.InternalName == "drawDist").Value == 120f, "the template row is untouched");
         Expect(param[MapDrawParams.LodRow] is not null, "an LOD twin beside it");
+        sbyte ShadowOnly(int of) => (sbyte)param[of]!.Cells.Single(c => c.Def.InternalName == "isShadowOnly").Value;
+        Expect(param.Rows.Count(r => r.ID == MapSunCards.DrawRow) == 1 && ShadowOnly(MapSunCards.DrawRow) == 1 && ShadowOnly(MapDrawParams.FirstRow) == 0
+               && MapSunCards.DrawRow > MapDrawParams.LodRow + 9 && MapDrawParams.IsOurs(MapSunCards.DrawRow), "the shade cards' own row is the only one drawn into shadows alone");
     }
 
     private static void LowerDetail()
