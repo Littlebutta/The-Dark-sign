@@ -196,17 +196,20 @@ public static class EffectSelfTest
         Check(WeaponPort.Ds3HoldFor(7, 11, 3, 13, erHolds) == (null, null), "holds: a hold Elden Ring never uses stays the template's");
 
         // DS3's poise damage, crit, parry window, guard and hit material on the ported weapon, not the template's;
-        // the template's Elden Ring enemy bonus rates gone.
-        var ds3Stats = Param(("saWeaponDamage", S16), ("throwAtkRate", S16), ("parryDamageLife", S16), ("defMaterial", S16), ("enableParry", U8), ("guardLevel", U8));
+        // DS3's rates against kinds of enemy in place of the template's.
+        var ds3Stats = Param(("saWeaponDamage", S16), ("throwAtkRate", S16), ("parryDamageLife", S16), ("defMaterial", S16), ("enableParry", U8), ("guardLevel", U8),
+            ("antiDemonDamageRate", F32), ("antHollowDamageRate", F32));
         var erStats = Param(("saWeaponDamage", F32), ("throwAtkRate", S16), ("parryDamageLife", S16), ("defSeMaterial1", PARAMDEF.DefType.u16), ("enableParry", U8),
-            ("guardLevel", S8), ("weakA_DamageRate", F32), ("wepmotionCategory", U8));
-        var ds3Dagger = Add(ds3Stats, 1000000, ("saWeaponDamage", 8), ("throwAtkRate", 30), ("parryDamageLife", 14), ("defMaterial", 3), ("enableParry", 1), ("guardLevel", 1));
+            ("guardLevel", S8), ("weakA_DamageRate", F32), ("weakD_DamageRate", F32), ("weakF_DamageRate", F32), ("wepmotionCategory", U8));
+        var ds3Dagger = Add(ds3Stats, 1000000, ("saWeaponDamage", 8), ("throwAtkRate", 30), ("parryDamageLife", 14), ("defMaterial", 3), ("enableParry", 1), ("guardLevel", 1),
+            ("antiDemonDamageRate", 1f), ("antHollowDamageRate", 1.2f));
         var erCopy = Add(erStats, 80000000, ("saWeaponDamage", 12f), ("throwAtkRate", 130), ("parryDamageLife", -1), ("defSeMaterial1", 50), ("enableParry", 0),
-            ("guardLevel", 3), ("weakA_DamageRate", 1.2f), ("wepmotionCategory", 33));
+            ("guardLevel", 3), ("weakA_DamageRate", 1.2f), ("weakD_DamageRate", 1.3f), ("weakF_DamageRate", 1f), ("wepmotionCategory", 33));
         Check(WeaponPort.CopyShared(ds3Dagger, erCopy) == 6 && (float)erCopy["saWeaponDamage"].Value == 8f && Convert.ToInt32(erCopy["throwAtkRate"].Value) == 30
               && Convert.ToInt32(erCopy["parryDamageLife"].Value) == 14 && Convert.ToInt32(erCopy["defSeMaterial1"].Value) == 3 && Convert.ToInt32(erCopy["enableParry"].Value) == 1
-              && Convert.ToInt32(erCopy["guardLevel"].Value) == 1 && (float)erCopy["weakA_DamageRate"].Value == 1f && Convert.ToInt32(erCopy["wepmotionCategory"].Value) == 33,
-            "weapons: DS3's poise damage, crit, parry window, guard and block sound replace the template's; its bonus rates go; its class stays");
+              && Convert.ToInt32(erCopy["guardLevel"].Value) == 1 && (float)erCopy["weakA_DamageRate"].Value == 1f
+              && (float)erCopy["weakD_DamageRate"].Value == 1f && (float)erCopy["weakF_DamageRate"].Value == 1.2f && Convert.ToInt32(erCopy["wepmotionCategory"].Value) == 33,
+            "weapons: DS3's poise damage, crit, parry window, guard and block sound replace the template's; its bonus rates give way to DS3's (hollows, kind F); its class stays");
 
         // A DS3 pyromancy flame (enablePyromancy, no miracle bit) casts Elden Ring incantations (the spell port's pyromancies).
         var ds3Catalyst = Param(("enableMagic", U8), ("enablePyromancy", U8), ("enableMiracle", U8));
