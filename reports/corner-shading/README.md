@@ -60,3 +60,9 @@ DS3's AOFields (a second kind of shading by ball-shaped blockers round character
 | Chapel | 0.71 | 0.80 | 0.93 | 0.99 | 0.942 |
 
 The port's own pictures (Firelink E, 3301950) follow once the full build has freed the memory. At three floor points of the port's Firelink frame it was 0.96, 0.85 and 0.97.
+
+## The shadow groups of both mapbase files
+
+`er-mapbase-shadow.txt`, `ds3-mapbase-shadow.txt`, `ds3-default-shadow.txt`: every value. `Directional Shadow Color` is 0 0 0 255 in DS3 (black, both files). Elden Ring's group has no
+value of that name. What the shaders get as FC_ShadowColor is in the README of reports/er-sunlight for Elden Ring (1 1 1: shade takes the sun away completely).
+DS3's sun shadow map covers near distances only (cascades end at 2, 8 and 15 m, fade from 10 m on over 50 m in mapbase), Elden Ring's 32, 160, 900 and 3000 m; a map's own file may say otherwise.
