@@ -398,7 +398,7 @@ public static partial class ChrPort
         var model = plan.Method == Method.Stats ? plan.Template.Model : $"c{plan.NewChr:D4}";
         var name = plan.Ds3.Name.Replace('\t', ' ');
         foreach (var (ds3Npc, erNpc) in npcRows.OrderBy(r => r.Key))
-            yield return string.Join('\t', "npc", ds3Npc, model, erNpc, thinkParam, name);
+            yield return string.Join('\t', "npc", ds3Npc, model, erNpc, thinkParam, name, $"c{plan.Ds3.Chr:D4}");
         if (npcRows.Count > 0)
             yield return string.Join('\t', "chr", $"c{plan.Ds3.Chr:D4}", model,
                 npcRows.TryGetValue(plan.Ds3.Default, out var main) ? main : npcRows.OrderBy(r => r.Key).First().Value, thinkParam, name);
@@ -538,10 +538,15 @@ public static partial class ChrPort
                     unseen?.Invoke(ds3Chr);
                     // Ported all the same, on Elden Ring's own invisible dummy (UnseenTemplate) with DS3's NpcParam rows:
                     // DS3's scripts name these characters (the Twin Princes' helper holds Lothric's health and the fight
-                    // ends on it; dummies own the bullets traps fire), so they must exist, unseen as in DS3.
+                    // ends on it; dummies own the bullets traps fire), so they must exist, unseen as in DS3. The one that
+                    // leads groups stands on Elden Ring's own group leader, which walks and sees (GroupLeaders).
                     if (ds3Chr.NpcParams.Count > 0 && ids.TryGetValue(ds3Chr.Chr, out var unseenChr))
                     {
-                        plans.Add(new Plan(ds3Chr, UnseenTemplate, ChrId(UnseenTemplate.Model), 0, Method.Stats, unseenChr));
+                        bool leads = ds3Chr.Chr == GroupLeaders.Ds3Chr && erArchives.Contains($"/chr/{GroupLeaders.Model}.chrbnd.dcx");
+                        if (ds3Chr.Chr == GroupLeaders.Ds3Chr && !leads)
+                            notes.Add($"c{ds3Chr.Chr:D4} {ds3Chr.Name}: Elden Ring's {GroupLeaders.Model} was not found; groups that walk together stay where they stand");
+                        var stand = leads ? GroupLeaders.Template : UnseenTemplate;
+                        plans.Add(new Plan(ds3Chr, stand, ChrId(stand.Model), 0, Method.Stats, unseenChr));
                         continue;
                     }
                 }
@@ -708,7 +713,8 @@ public static partial class ChrPort
             }
             result.Params.Add((effective, npcRows));
             AiPort.ChrAi? chrAi = null;
-            if (ai is not null && ds3Think is not null && files is not null && effective.Method == Method.Full)
+            bool leader = ReferenceEquals(plan.Template, GroupLeaders.Template);
+            if (ai is not null && ds3Think is not null && (files is not null && effective.Method == Method.Full || leader))
                 try
                 {
                     chrAi = ai.Port(plan.Ds3.Chr, plan.NewChr, plan.Ds3.Name, ds3Think, usedThink.Contains);
@@ -724,21 +730,22 @@ public static partial class ChrPort
                 }
             mapLines.AddRange(MapLines(effective, npcRows, chrAi?.Primary ?? effective.Template.ThinkParam));
             if (chrAi is not null)
-                mapLines.AddRange(chrAi.Rows.Select(r => string.Join('\t', "think", r.Ds3Think, $"c{plan.NewChr:D4}", r.ErThink, plan.Ds3.Name.Replace('\t', ' '))));
+                mapLines.AddRange(chrAi.Rows.Select(r => string.Join('\t', "think", r.Ds3Think, leader ? GroupLeaders.Model : $"c{plan.NewChr:D4}", r.ErThink, plan.Ds3.Name.Replace('\t', ' '))));
             result.Characters++;
             result.NpcRows += npcRows.Count;
             result.Animations += files?.Animations ?? 0;
             switch (effective.Method)
             {
                 case Method.Full: result.Full++; break;
-                case Method.Stats when ReferenceEquals(plan.Template, UnseenTemplate): break;
+                case Method.Stats when leader || ReferenceEquals(plan.Template, UnseenTemplate): break;
                 default: result.Stats++; break;
             }
-            if (ReferenceEquals(plan.Template, UnseenTemplate))
+            if (leader || ReferenceEquals(plan.Template, UnseenTemplate))
             {
                 result.Unseen++;
-                result.Lines.Add(Line(plan.Ds3, effective, "unseen",
-                    $"DS3 never draws it (its model has no meshes): Elden Ring's invisible dummy {UnseenTemplate.Model} with DS3's NpcParam rows (health, team), no AI or moves"));
+                result.Lines.Add(Line(plan.Ds3, effective, "unseen", leader
+                    ? $"DS3 never draws it: Elden Ring's own unseen group leader {GroupLeaders.Model} with DS3's NpcParam rows and {(chrAi is null ? "Elden Ring's senses" : $"DS3's senses ({chrAi.Rows.Count} NpcThinkParam rows)")}; it walks the routes of the groups that patrol together"
+                    : $"DS3 never draws it (its model has no meshes): Elden Ring's invisible dummy {UnseenTemplate.Model} with DS3's NpcParam rows (health, team), no AI or moves"));
                 continue;
             }
             result.Lines.Add(Line(plan.Ds3, effective, effective.Method.ToString().ToLowerInvariant(),

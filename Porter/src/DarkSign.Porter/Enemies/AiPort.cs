@@ -1104,7 +1104,8 @@ public sealed class AiPort
         var shared = _battleScripts.Where(b => b.Value.Ids.Any(i => _sharedGoals.Contains(i.Ds3))).Select(b => b.Key)
             .OrderBy(s => _battleScripts[s].Path, StringComparer.Ordinal).ToList();
         var outputs = _outputs.Select(o => (o.Path, o.Bytes())).ToList();
-        if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0 && shared.Count == 0 && !_pathActs)
+        var orders = MarchingOrders();
+        if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0 && shared.Count == 0 && orders.Count == 0 && !_pathActs)
             return outputs;
         var bnd = _erCommon;
         var goalFile = bnd.Files.First(f => ItemText.Leaf(f.Name).Equals("goal_list.lua", StringComparison.OrdinalIgnoreCase));
@@ -1155,6 +1156,12 @@ public sealed class AiPort
             bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + leaf, Renumbered(s.File.Bytes, s.Leaf)));
             added.AddRange(s.AssignOrder);
         }
+        // The marching orders of DS3's groups (GroupLeaders): the engine calls them by name.
+        foreach (var (order, script) in orders)
+        {
+            bnd.Files.Add(new BinderFile(goalFile.Flags, id++, $"{dir}{GroupLeaders.OrderFor(order):D6}_platoon.lua", script.Write()));
+            added.AddRange(script.DefinedGlobals());
+        }
         bnd.Files.Sort((a, b) => a.ID.CompareTo(b.ID));
         if (bnd.Files.FirstOrDefault(f => f.Name.EndsWith(".luagnl", StringComparison.OrdinalIgnoreCase)) is { } gnlFile)
         {
@@ -1182,6 +1189,29 @@ public sealed class AiPort
         return outputs;
     }
 
+    /// <summary>
+    /// DS3's marching orders that Elden Ring has no script for, or another one under the same number (see
+    /// <see cref="GroupLeaders.Order"/>), by their DS3 number.
+    /// </summary>
+    private List<(int Order, HksChunk Script)> MarchingOrders()
+    {
+        var result = new List<(int, HksChunk)>();
+        _orderNotes.Clear();
+        var pattern = _erCommon.Files.FirstOrDefault(f => GroupLeaders.OrderOf(ItemText.Leaf(f.Name)) == GroupLeaders.SharedOrder);
+        foreach (var (order, script) in _ds3.Select(s => (Order: GroupLeaders.OrderOf(s.Leaf), Script: s))
+                     .Where(s => s.Order is { } n && GroupLeaders.OrderFor(n) != n).DistinctBy(s => s.Order).OrderBy(s => s.Order).Select(s => (s.Order!.Value, s.Script)))
+            if (pattern is not null && HksChunk.Is(pattern.Bytes) && GroupLeaders.Order(pattern.Bytes, script.Chunk, order) is { } chunk)
+            {
+                result.Add((order, chunk));
+                _orderNotes.Add($"{order} as {GroupLeaders.OrderFor(order)}");
+            }
+            else
+                _orderNotes.Add($"{order} NOT ported ({(pattern is null ? "Elden Ring's order 100 was not found" : "its script is not built as expected")}): its groups don't keep their places");
+        return result;
+    }
+
+    private readonly List<string> _orderNotes = [];
+
     /// <summary>Work\reports\enemy-ai.tsv: one line per ported NpcThinkParam row, then what was added and what is missing.</summary>
     public IEnumerable<string> ReportLines()
     {
@@ -1195,6 +1225,7 @@ public sealed class AiPort
                      (_engineCallsLeft > 0 ? $"; {_engineCallsLeft} calls of a shape the port can't replace (HksChunk.ReplaceMethodCalls): those scripts stop there" : "");
         yield return _pathActs ? "# DS3's acts for a way that ends short of the target (wait, walk about) added to Elden Ring's shared scripts"
             : $"# {PathActs.Leaf} doesn't hold the functions expected: enemies that can't reach their target carry on as if they could";
+        yield return $"# {_orderNotes.Count} DS3 marching orders of groups added to aicommon: {string.Join(", ", _orderNotes)}";
         yield return $"# {_sharedNotes.Count} goals another script switches to, also loaded with aicommon: {string.Join(", ", _sharedNotes)}";
         yield return $"# {_newGoals.Count} goal numbers added to goal_list: {string.Join(", ", _newGoals.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";
         yield return $"# {_newLogics.Count} logic numbers added to logic_list: {string.Join(", ", _newLogics.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";

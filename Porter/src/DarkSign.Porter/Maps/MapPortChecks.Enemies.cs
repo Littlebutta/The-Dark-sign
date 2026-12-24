@@ -415,6 +415,23 @@ public static partial class MapPortChecks
         EnemyPort.Place(ds3, layout10.Msb, Ds3Id, ErId, dummyChooser,
             e => new EnemyPort.Ds3Enemy(e.ModelName, e.NPCParamID, e.ModelName, false, e.ModelName == "c0000" || e.TalkID > 0));
         Expect(layout10.Msb.Parts.Enemies.All(e => e.EntityID != 45000730), "an invisible character that walks a route is left out (the dummy can't walk)");
+
+        // Ported on Elden Ring's own group leader (GroupLeaders): the leader of a patrol stands there, on DS3's rows, and walks.
+        // NpcParam 10000 stands for 10030, which DS3 uses on the leader and on the dummy c1000: the row of its own model counts.
+        var leaderChooser = new EnemyPort.Chooser(SyntheticCatalog(), EnemyPort.ChrMap.Parse(["unseen\tc0100\t\t\t\tPatrol Leader",
+            "npc\t10000\tc0100\t70510000\t70519000\tPatrol Leader\tc0100", "chr\tc0100\tc0100\t70510000\t70519000\tPatrol Leader",
+            "think\t10010\tc0100\t70519010\tPatrol Leader", "npc\t10000\tc1000\t70520000\t1\tDummy\tc1000", "chr\tc1000\tc1000\t70520000\t1\tDummy"]));
+        ds3.Parts.Enemies.Single(e => e.EntityID == 4000730).ThinkParamID = 10010;
+        var layout11 = MsbPort.Convert(ds3, SyntheticHost(), Ds3Id, ErId);
+        var parts11 = new Dictionary<string, string>();
+        var table11 = new List<string>();
+        var result11 = EnemyPort.Place(ds3, layout11.Msb, Ds3Id, ErId, leaderChooser,
+            e => new EnemyPort.Ds3Enemy(e.ModelName, e.NPCParamID, e.ModelName, false, e.ModelName == "c0000" || e.TalkID > 0), table: table11, partNames: parts11);
+        var leader = layout11.Msb.Parts.Enemies.FirstOrDefault(e => e.EntityID == 45000730);
+        Expect(leader is { ModelName: "c0100", NPCParamID: 70510000, ThinkParamID: 70519010 } && parts11.ContainsKey("c0100_0000"),
+            $"a group's leader that walks a route is Elden Ring's own leader with DS3's rows (got {leader?.ModelName}/{leader?.NPCParamID}/{leader?.ThinkParamID})");
+        Expect(result11.Notes.Any(n => n.Contains("1 on its group leader c0100")) && table11.All(t => !t.Contains("\t4000730\t"))
+               && !WaveRosters.Drawn("c0100") && !WaveRosters.Drawn("c1000") && WaveRosters.Drawn("c1240"), "it is counted as unseen, and neither the randomizer nor the waves use it");
         Expect(SpawnListHasNoDummy(), "the F1 spawn list offers no invisible character");
     }
 

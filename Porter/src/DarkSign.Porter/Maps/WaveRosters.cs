@@ -226,13 +226,13 @@ public static class WaveRosters
     }
 
     /// <summary>
-    /// Whether a character is drawn at all. A roster slot on Elden Ring's invisible dummy (c1000, <see cref="EnemyPort.InvisibleModel"/>:
+    /// Whether a character is drawn at all (neither the talk dummy nor a group's unseen leader is). A roster slot on Elden Ring's invisible dummy (c1000, <see cref="EnemyPort.InvisibleModel"/>:
     /// DS3's and Elden Ring's logic characters, such as the Judicator's and the wolf pack's "Patrol Leader" and Elden
     /// Ring's talk dummy) is nothing to fight, and it never dies: 6 of the Grave Warden Duelist room's 19 slots stood on
     /// it, and with every visible enemy dead wave 1 never ended (in game on 1.0.1095's content, 2026-12-23).
     /// </summary>
     public static bool Drawn(string? model) =>
-        !string.IsNullOrEmpty(model) && !string.Equals(model, EnemyPort.InvisibleModel, StringComparison.OrdinalIgnoreCase);
+        !string.IsNullOrEmpty(model) && !EnemyPort.IsInvisible(model);
 
     /// <summary>The wave roster slots on a model that is never drawn (<see cref="Drawn"/>): a build that has any fails map-validate.</summary>
     public static List<string> Undrawn(IEnumerable<MSBE.Part.Enemy> enemies, long entityBase) =>

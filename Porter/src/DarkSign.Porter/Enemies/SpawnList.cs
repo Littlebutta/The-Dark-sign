@@ -69,8 +69,8 @@ public static class SpawnList
             // chr, DS3 model, Elden Ring model, NpcParam, ThinkParam, name
             if (line.StartsWith('#') || p.Length < 6 || p[0] != "chr" || !int.TryParse(p[3], out var npc) || !int.TryParse(p[4], out var think))
                 continue;
-            // A character DS3 never draws (ported on the invisible dummy): nothing to see if spawned.
-            if (p[2].Equals(EnemyPort.InvisibleModel, StringComparison.OrdinalIgnoreCase))
+            // A character DS3 never draws (ported on an unseen Elden Ring character): nothing to see if spawned.
+            if (EnemyPort.IsInvisible(p[2]))
                 continue;
             var boss = ds3Bosses.Contains(p[1]);
             var entry = Line("DS3", p[2], npc, think, boss, p[5], portedModels.Contains(p[2]));

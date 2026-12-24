@@ -291,7 +291,10 @@ public static partial class MapPortChecks
         Expect(RegionPort.MoveType(0, [1, 1]) == 1 && RegionPort.MoveType(0, [1, 0]) == 0 && RegionPort.MoveType(5, [1]) == 5 && RegionPort.MoveType(0, []) == 0,
             "a plain route takes the move type its enemies agree on; a route with its own kind keeps it");
         var platoon = msb.Events.PlatoonInfo.Single();
-        Expect(platoon.GroupPartsNames[0] == walker.Name && platoon.GroupPartsNames[1] is not null && platoon.PlatoonIDScriptActivate == 7, "the platoon names the ported enemy parts");
+        Expect(platoon.GroupPartsNames[0] == walker.Name && platoon.GroupPartsNames[1] is not null && platoon.PlatoonIDScriptActivate == 900007,
+            "the platoon names the ported enemy parts and its marching order under the number it has in Elden Ring");
+        Expect(Enemies.GroupLeaders.OrderFor(-1) == -1 && Enemies.GroupLeaders.OrderFor(0) == 0 && Enemies.GroupLeaders.OrderFor(100) == 100 && Enemies.GroupLeaders.OrderFor(300) == 900300,
+            "both games share order 100; DS3's 300 is not Elden Ring's caravan");
         var generator = msb.Events.Generators.Single();
         Expect(generator.EntityID == 45003100 && generator.MaxNum == 3 && generator.MaxInterval == 4, "the generator keeps its entity ID and numbers");
         Expect(generator.SpawnRegionNames[0] == "spawn 1" && generator.SpawnPartNames[0] == msb.Parts.Enemies.Single(e => e.EntityID == 45000101).Name, "and names the ported point and enemy");
