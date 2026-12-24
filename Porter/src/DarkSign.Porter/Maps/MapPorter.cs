@@ -1826,8 +1826,16 @@ public static class MapPorter
         catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"people: DS3's weapons unreadable ({ex.Message}); hostile humans' stand-ins are picked without regard to weapons"); }
         _quiet = QuietStandIns.Create(erNpc);
         if (_quiet is not null)
+        {
             try { _quiet.Ds3Think = ctx.LoadParams(PorterGame.DarkSouls3).Get("NpcThinkParam"); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"people: DS3 NpcThinkParam unavailable ({ex.Message}); DS3's people keep their stand-in's senses"); }
+            try
+            {
+                var ds3Params = ctx.LoadParams(PorterGame.DarkSouls3);
+                (_quiet.Ds3Npc, _quiet.Ds3Phantoms) = (ds3Params.Get("NpcParam"), ds3Params.Get(DarkSign.Porter.Enemies.ChrPhantoms.ParamName));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"people: DS3 phantom colours unavailable ({ex.Message}); DS3's phantoms draw as ordinary people"); }
+        }
         notes.Add(_quiet is not null ? $"stand-in battle music: stand-ins whose Elden Ring row has a threat level other than {_quiet.QuietLevel} get a quiet copy of it"
             : "stand-in battle music: Elden Ring's NpcParam threat levels unreadable; stand-ins keep their own (Elden Ring battle music possible)");
         _armour = null;

@@ -155,8 +155,8 @@ function glows(action, litModels) {
 // - Volume density, the faint glow a light gives the air around it: 0.5 for 2,788 of Elden Ring's lights, 0 for all
 //   of DS3's. Now 0.5 (0 changed nothing measurable in the same test).
 // Colours, radius, flicker, shadows and fade times stay DS3's.
-// The strength was set and measured at exposure 1.4, where an effect's strength is 0.87 of DS3's (EffectStrength.cs), and
-// follows the exposure from there as everything else an effect draws: 11.5 x 0.87 = 10.
+// The strength was set and measured at exposure 1.4 with a flat Reinhard curve, where an effect's strength was 0.87 of DS3's, and
+// follows the exposure from there as everything else an effect draws (EffectStrength.cs): 11.5 x 0.87 = 10 then.
 const LightStrength = 11.5;
 const TightFalloff = 0.25;
 function erLight(light, strength) {

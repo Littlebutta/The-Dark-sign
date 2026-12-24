@@ -63,9 +63,9 @@ public static partial class MapPortChecks
 
     private static void UnlitStrength()
     {
-        // 2.3 (High Wall's exposure) over 2 to the port's stops: 0.872 at 1.4, 0.13 at 4.15.
-        Expect(Near(MapUnlitLight.Scale(2.3f, 1.4f), 0.8715f, 1e-3f) && Near(MapUnlitLight.Scale(2.3f, 4.15f), 0.1296f, 1e-3f),
-            $"the High Wall's: {MapUnlitLight.Scale(2.3f, 1.4f)} at 1.4 stops, {MapUnlitLight.Scale(2.3f, 4.15f)} at 4.15");
+        // 2.3 (High Wall's exposure) and the film curve's gain of 1.22 over 2 to the port's stops: 0.266 at 3.4, 0.129 at 4.44.
+        Expect(Near(MapUnlitLight.Scale(2.3f, 3.4f), 0.2658f, 1e-3f) && Near(MapUnlitLight.Scale(2.3f, 4.44f), 0.1293f, 1e-3f),
+            $"the High Wall's: {MapUnlitLight.Scale(2.3f, 3.4f)} at 3.4 stops, {MapUnlitLight.Scale(2.3f, 4.44f)} at 4.44");
         Expect(Near(MapUnlitLight.Scale(1.52f, 1.4f) / MapUnlitLight.Scale(2.3f, 1.4f), 1.52f / 2.3f), "it follows the DS3 map's own exposure");
         Expect(MapUnlitLight.Scale(null) == MapUnlitLight.Scale(MapLightScale.Ds3ReferenceExposure) && MapUnlitLight.Scale(0) == MapUnlitLight.Scale(null),
             "a map without an exposure takes the High Wall's");
