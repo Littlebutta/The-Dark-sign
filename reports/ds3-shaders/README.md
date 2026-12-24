@@ -1,4 +1,4 @@
-# What DS3's own shaders do with lamps, effects and fog (2026-12-24)
+# What DS3's and Elden Ring's own shaders do with lamps, effects and fog (2026-12-24)
 
 These are formulas read from the compiled shaders in Devin's DS3 install: `/shader/gxrenderershader`, `/shader/gxffxshader`. They were unpacked with SoulsFormats and disassembled with Windows' `D3DDisassemble` by `Work\loop\tools\dxdis`. The disassembly itself stays on the PC; only the formulas are here. Nothing from the shaders is shipped.
 
@@ -21,7 +21,7 @@ Spot light, two shading modes. z is the distance along the axis and r the distan
 
 A second point light shader (GXLightAcc_DPointLight) uses `max(1/d^2 - 1/R^2, 0)`. The tiled shader does not.
 
-**What this means for the port:** it copies DS3's Sharpness into Elden Ring's field of the same name. The porter's notes read that field as `(1 - d/R)^(1/sharpness)`. If that is right, 0.5 gives exactly DS3's curve and 20 gives an almost even light out to the radius. That fits what we see: lamps look right at Firelink and Farron (0.5) and flood Lothric Castle's hall (20). Elden Ring's side is not confirmed yet.
+**What this means for the port:** see Elden Ring's lamps below. The porter's old reading of Elden Ring's Sharpness, `(1 - d/R)^(1/sharpness)`, is wrong.
 
 ## Directional lights (GXLightAcc_DDirLight1, the deferred pass for lit surfaces)
 
@@ -42,8 +42,8 @@ Four lights: 0 the sun, 1 the second light, 2 and 3 the two local lights.
     rgb = (particle colour * texture rgb)^2 * colour scale
     alpha = particle alpha * texture alpha * depth fade * distance fade
 
-- **DS3 squares the colour.** The numbers in an effect file are screen-like values, and the shader turns them into light with a power of 2.
-- The Cathedral haze is 0.51 0.745 1 in the file, so DS3 draws 0.26 0.56 1. If Elden Ring uses the number as it is, it gets twice the red and a third more green: brighter and greyer.
+- **Both games do this the same way.** Elden Ring's sprite shader has the same square, the same colour scale and the same blend types, then multiplies by its pre-exposure. So the port's thick haze is not a colour conversion problem (an earlier version of this page suggested it might be).
+- In both, the square is taken of the colour divided by its length, times the length: `(c / |c| * texture)^2 * |c|`.
 - Alpha is not squared.
 
 ## Fog (GXLightComposite, and the same code in the sprite shader)
@@ -57,3 +57,41 @@ Four lights: 0 the sun, 1 the second light, 2 and 3 the two local lights.
 - **This runs on the lit scene, before tone mapping.** It also applies to every effect sprite.
 - The fog's target can follow the scene's own brightness, through FogCol.w. With w = 0 it is a plain colour.
 - FogCol may already have been converted by the CPU, so a DS3 Fog-Color number is not necessarily the value in this formula.
+
+# Elden Ring's side
+
+From `/shader/gxrenderershader` and `/shader/gxffxshader`, disassembled with `dxcompiler`.
+
+## Lamps (GXRend_TileBasedLighting)
+
+    u     = d * w                      (w: the fourth value of the lamp's diffuse colour)
+    k     = (1.4 / (u + 1.4))^2
+    light = DiffColor * max((1 - k) * N.L + k, 0) * saturate(1 - d^2 / R^2) / (1 + 0.7 * u^2)
+
+- A spot multiplies this by `1 - r^2` across its cone (DS3's: `(1 - r^2)^2`).
+- **This is a light source with a size.** w is almost certainly 1 / Sharpness, which makes Sharpness the size of the source in metres. That step happens on the CPU and was not read. It fits every in-game test so far: 0.01 puts a light out, 0.25 to 1 are small pools, 20 stays even out to the radius.
+- **Sharpness is an absolute size, so no single number can copy DS3's falloff.** DS3's curve depends only on d/R. The closest match is Sharpness = 0.28 * R:
+
+| d/R | 0.1 | 0.25 | 0.5 | 0.75 | 0.9 |
+|---|---|---|---|---|---|
+| DS3, (1 - d/R)^2 | 0.81 | 0.56 | 0.25 | 0.06 | 0.01 |
+| Elden Ring at 0.27 R | 0.90 | 0.59 | 0.22 | 0.07 | 0.02 |
+| Elden Ring at 0.30 R | 0.92 | 0.63 | 0.26 | 0.08 | 0.03 |
+
+- **DS3's own numbers are too small as well as too large.** A Firelink lamp with reach 12 m and Sharpness 0.5 gets 1% of its light at half its reach, against DS3's 25%. So the lamps that seemed right were far too weak.
+
+## Fog (GXVolumetricFog_WriteInScattering, _SolveVolumetricFog, _SceneComposite)
+
+    density = FixedDensity + height fog + fog volumes
+    height fog = HeightFogDensity * exp(-k * h)              (h above the offset; 2 - exp(-k * |h|) below it)
+    T      = exp(-sum of density along the view depth)
+    light  = sum of density * T * (sky light + sun light) * start fade * PreExposure
+    out    = scene * T + light
+
+- **Sky light is one constant colour** (AmbientColor, from SkyColor), dimmed only by its own height setting. The shader does not multiply it by baked light, the sky or anything about the place. A difference between places has to come from the CPU's AmbientColor, from PreExposure, or from density.
+- Fog so thick that nothing shows through is AmbientColor * PreExposure.
+- Sun light is `(Direct * (0.5 + 0.5 cos) + Opposite * (0.5 - 0.5 cos)) / 2 pi`, with cos the angle between the view and the sun, times the shadow picture.
+- Past FarDepth the fog stops growing, unless EnableAnalyticalFog is on. Then it goes on to FogEndDepth.
+- The whole thing is added to the lit scene before tone mapping, as in DS3.
+
+**Both games' fog is an exponential in distance**, which makes DS3's portable by formula. DS3 has `amount = max * (1 - 2^(-k * (d - start)))`. With `max` at 1, Elden Ring's FixedDensity = k * ln 2 with the start distances at `start` gives the same curve. Below 1, Elden Ring can match its start and its ceiling by ending the fog early: density = max * k * ln 2, and the end at `start - ln(1 - max) / density`. One difference stays: DS3 measures horizontal distance, Elden Ring view depth.
