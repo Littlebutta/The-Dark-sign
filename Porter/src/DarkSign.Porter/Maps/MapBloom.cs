@@ -68,33 +68,22 @@ public static class MapBloom
     /// </summary>
     public static string? Apply(GPARAM gparam, GPARAM ds3)
     {
-        if (MapAtmosphere.Group(gparam, "Bloom") is not { } bloom
-            || MapAtmosphere.Group(gparam, "Tone Map")?.Params.FirstOrDefault(p => p.ValueIDs.Count > 0) is not { } tone)
-            return null;
         var glow = For(ds3);
-        bloom.Params.Clear();
-        void Add(string name, string shortName, GPARAM.ParamType type, object value)
-        {
-            var p = new GPARAM.Param(name, shortName, type) { TimeOfDay = tone.TimeOfDay is null ? null : [.. tone.TimeOfDay] };
-            p.ValueIDs.AddRange(tone.ValueIDs);
-            p.Values.AddRange(tone.ValueIDs.Select(_ => value));
-            bloom.Params.Add(p);
-        }
-        Add("Gs Presents【Bloom】 Enable", "Enable", GPARAM.ParamType.IntA, glow is null ? 0 : 1);
-        Add("Gs Presents-GlareNumLevels", "GlareNumLevels", GPARAM.ParamType.IntB, Levels);
-        Add("Gs Presents-Glare Luminance", "Glare Luminance", GPARAM.ParamType.Float, glow?.Strength ?? 0f);
-        Add("Gs Presents-Glare Threshold", "Glare Threshold", GPARAM.ParamType.Float, glow?.Threshold ?? 1f);
-        Add("Gs Presents-GlareBloom Alpha", "GlareBloom Alpha", GPARAM.ParamType.Float, 1f);
-        Add("Gs Presents-GlareBloom GaussianRadiusScale", "GlareBloom GaussianRadiusScale", GPARAM.ParamType.Float, glow?.Radius ?? 1f);
-        Add("Gs Presents-GlareBloom Sturate Ctrl", "GlareBloom Saturate Ctrl", GPARAM.ParamType.Float, 0f);
-        Add("Gs Presents-GlareBloom Smooth", "GlareBloom Smooth", GPARAM.ParamType.Float, 1f);
-        // How much of the last frame's glow stays: Elden Ring's own, against flicker.
-        Add("Gs Presents-GlareBloom FeedbackWeight", "GlareBloom FeedbackWeight", GPARAM.ParamType.Float, 0.8f);
-        int at = gparam.Groups.IndexOf(bloom);
-        var ids = gparam.Unk3s.FirstOrDefault(u => u.GroupIndex == at);
-        if (ids is null)
-            gparam.Unk3s.Add(ids = new GPARAM.Unk3(at));
-        ids.ValueIDs = [.. tone.ValueIDs];
+        MapDrawGroup.Setting Set(string name, string shortName, GPARAM.ParamType type, object value) => new(name, shortName, type, value);
+        if (!MapDrawGroup.Fill(gparam, "Bloom",
+            [
+                Set("Gs Presents【Bloom】 Enable", "Enable", GPARAM.ParamType.IntA, glow is null ? 0 : 1),
+                Set("Gs Presents-GlareNumLevels", "GlareNumLevels", GPARAM.ParamType.IntB, Levels),
+                Set("Gs Presents-Glare Luminance", "Glare Luminance", GPARAM.ParamType.Float, glow?.Strength ?? 0f),
+                Set("Gs Presents-Glare Threshold", "Glare Threshold", GPARAM.ParamType.Float, glow?.Threshold ?? 1f),
+                Set("Gs Presents-GlareBloom Alpha", "GlareBloom Alpha", GPARAM.ParamType.Float, 1f),
+                Set("Gs Presents-GlareBloom GaussianRadiusScale", "GlareBloom GaussianRadiusScale", GPARAM.ParamType.Float, glow?.Radius ?? 1f),
+                Set("Gs Presents-GlareBloom Sturate Ctrl", "GlareBloom Saturate Ctrl", GPARAM.ParamType.Float, 0f),
+                Set("Gs Presents-GlareBloom Smooth", "GlareBloom Smooth", GPARAM.ParamType.Float, 1f),
+                // How much of the last frame's glow stays: Elden Ring's own, against flicker.
+                Set("Gs Presents-GlareBloom FeedbackWeight", "GlareBloom FeedbackWeight", GPARAM.ParamType.Float, 0.8f),
+            ]))
+            return null;
         return glow is not { } g ? "glow: none, as in DS3" : string.Create(CultureInfo.InvariantCulture,
             $"glow: DS3's (luminance {MapAtmosphere.Value<float>(MapAtmosphere.Group(ds3, "Bloom"), "Yebis-GlareLuminance"):0.##} on {LevelsOf(MapAtmosphere.Group(ds3, "Bloom"))} levels) as strength {g.Strength:0.###} from a light of {g.Threshold:0.###} on, {Levels} levels of radius {g.Radius:0.##} (Elden Ring's worlds: 0.25 from 1 on)");
     }
