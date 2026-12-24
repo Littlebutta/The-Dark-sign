@@ -81,10 +81,12 @@ Elden Ring respects the start distances. In the jail the fog adds 28, and starti
 | 3701953 | 87 | 81 | 102 | 92 |
 | 3701954 | 66 | 56 | 85 | 53 |
 | 3701955 | 20 | 14 | 25 | 25 |
-| 3701956 | 26 | 17 | 41 | 41 |
+| 3701956 (beast in frame) | 26 | 17 | 41 | 41 |
 | 3701957 | 68 | 63 | 78 | 65 |
 | 3701958 | 98 | 63 | 95 | 75 |
 
+- DS3's frame at the church, heading 0, is an item window, so the 14 is too low. Its other three headings average 19, and the port's average 108 there.
+- **The fog's colour is off in Irithyll:** DS3's distance is a dark grey-teal, PR 517's is a light sky blue (`irithyll.jpg`, 3701953, 3701954 and 3701957).
 - The church and 3701956 are not fog: they stay the same without it. The live lamps are the likely cause; the lamp test covers the church.
 - Outdoors the fog adds 10 to 32. 3701958 needs it. 3701953, 3701954 and 3701957 overshoot with it.
 - b516 was not shot in Irithyll, so there is no before for PR 517 alone.
