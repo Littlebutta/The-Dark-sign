@@ -25,7 +25,10 @@ namespace DarkSign.Porter.Enemies;
 /// <item><b>Looked for first</b> (<see cref="AsksFirst"/>): the behaviour script plays the move only if the character has it, and has an
 /// answer for a character that hasn't, the same in both games: no knockdown for a giant, no stagger of the stance for a
 /// hollow, no war cry on seeing an enemy. A stand-in says yes where DS3 says no, so up to PR #611 14 of 20 characters
-/// compared fell into a borrowed stance break, and Iudex Gundyr reeled from hits he shrugs off. Where DS3 has no such move there is none.</item>
+/// compared fell into a borrowed stance break, and Iudex Gundyr reeled from hits he shrugs off. Walking goes the same way: the script
+/// takes the first move there is of the calm walk 2300 and the fighting walk 2000, and most of DS3's enemies have only the second. Up to PR
+/// #612 the calm walk was filled with the nearest move by number, the RUN 2100, so 11 of 20 patrolled at a run (Gundyr, the Lothric Knight's
+/// kind), a calm run became a walk, and one that can't step sideways walked backwards instead. Where DS3 has no such move there is none.</item>
 /// <item><b>Never asked for again</b> (<see cref="NewFlinch"/>): Elden Ring's own flinches, once the character reacts by DS3's rules
 /// (<see cref="ScriptRules.Reactions"/>).</item>
 /// </list>
@@ -51,14 +54,17 @@ public static partial class ChrStandIns
 
     /// <summary>
     /// The moves Elden Ring's shared script plays only after asking whether the character has them (IsExistAnime,
-    /// GetDirOfPlayableDamage, GetRandomIndex over every function of c9997.hks, 2026-12-24), but for those of <see cref="NewFlinch"/>, the turn 5000 and
-    /// falling asleep, which DS3's characters have or need: in and out of a fight (1020, 1040, 1700), being summoned (1800), falling
+    /// GetDirOfPlayableDamage, GetRandomIndex over every function of c9997.hks, 2026-12-24), but for those of <see cref="NewFlinch"/> and
+    /// falling asleep, which DS3 has none of and Elden Ring's weapons ask for: standing calm (0), in and out of a fight (1020, 1040, 1700), being summoned (1800), walking and
+    /// running in a fight, on guard, about to parry and calm (its move tables, the same in both games: 200x 2100, 203x 2130, 204x 2140, 2300 2310), turning
+    /// (5000 + 10 for calm, 20 on guard, 30 about to parry, + the direction), falling
     /// and landing (7010, 7020, 7401, 76xx), DS3's flinches (8000-8025), blows that throw the body (8100-8130), a weak spot's (814x), a jump attack's
     /// (815x-817x), the lightest hit's (819x), a guard's second moves (8201, 8221), bounced and parried (83xx, 85xx), the
     /// second and third move of its own (8601...), a broken stance (870x), thrown off a mount (885x), twitches on top of a move (9000-9499; the
     /// still pose 9500 they mix with stays), resisting sleep, collapsed in sleep.
     /// </summary>
-    public static bool AsksFirst(int id) => id is 1020 or 1040 or 1700 or 1800 or 7010 or 7020 or 7401 or 7600 or 7610 or 7620
+    public static bool AsksFirst(int id) => id is 0 or (>= 2000 and <= 2003) or (>= 2030 and <= 2033) or (>= 2040 and <= 2043) or 2100 or 2130 or 2140 or 2300 or 2310
+        or (>= 5000 and <= 5035) or 1020 or 1040 or 1700 or 1800 or 7010 or 7020 or 7401 or 7600 or 7610 or 7620
         or (>= 8000 and <= 8025) or 8100 or 8101 or 8110 or (>= 8120 and <= 8123) or 8130 or (>= 8140 and <= 8145) or (>= 8150 and <= 8179)
         or (>= 8190 and <= 8199) or 8201 or 8221 or 8300 or 8310 or 8500 or 8501 or (>= 8601 and <= 8609) or (>= 8700 and <= 8703)
         or (>= 8851 and <= 8853) or (>= 9000 and <= 9499) or 12020 or 14110;

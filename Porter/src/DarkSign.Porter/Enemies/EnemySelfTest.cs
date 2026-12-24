@@ -248,14 +248,14 @@ public static class EnemySelfTest
 
             // Moves the behaviour script looks for before it plays them: a stand-in would say yes where DS3 says no.
             List<((int, int) Key, (int, int)? File, (int, int)? Borrows)> hits =
-                [((0, 8020), (0, 8020), null), ((0, 8030), (0, 8030), null), ((0, 8040), (0, 8020), null), ((0, 8700), (0, 8700), null), ((0, 8100), (0, 8100), null), ((0, 5000), null, (0, 8100))];
+                [((0, 8020), (0, 8020), null), ((0, 8030), (0, 8030), null), ((0, 8040), (0, 8020), null), ((0, 8700), (0, 8700), null), ((0, 8100), (0, 8100), null), ((0, 6000), null, (0, 8100))];
             bool refused((int Section, int Id) k) => ChrStandIns.NewFlinch(k.Id) || ChrStandIns.AsksFirst(k.Id) && k.Id != 8020;
             var (hitFiles, hitEntries) = ChrStandIns.Drops([(0, 8020), (0, 8030), (0, 8700), (0, 8100)], hits, _ => true, new HashSet<int>(), null, refused);
             Check("moves the script looks for: Elden Ring's flinches and a stance break DS3 hasn't got go, one that plays another's file too, that file and one a move borrows whole stay",
                 hitFiles.SetEquals([(0, 8030), (0, 8700)]) && hitEntries.SetEquals([(0, 8030), (0, 8040), (0, 8700)]));
-            Check("moves the script looks for: 8030-8057 are Elden Ring's flinches; it looks for DS3's flinches, blows and twitches, not for a guard's hit or the still pose",
+            Check("moves the script looks for: 8030-8057 are Elden Ring's flinches; it looks for walks, turns, DS3's flinches, blows and twitches, not for the fighting stance, a guard's hit or the still pose",
                 ChrStandIns.NewFlinch(8030) && ChrStandIns.NewFlinch(8057) && !ChrStandIns.NewFlinch(8038) && !ChrStandIns.NewFlinch(8060) && !ChrStandIns.NewFlinch(8020)
-                && new[] { 1020, 8000, 8023, 8101, 8140, 8703, 9000, 9322 }.All(ChrStandIns.AsksFirst) && !new[] { 0, 5000, 8200, 8410, 8600, 9500, 10000, 12000 }.Any(ChrStandIns.AsksFirst));
+                && new[] { 0, 1020, 2002, 2300, 5010, 8000, 8023, 8101, 8140, 8703, 9000, 9322 }.All(ChrStandIns.AsksFirst) && !new[] { 20, 700, 3000, 6001, 8200, 8410, 8600, 9500, 10000, 12000 }.Any(ChrStandIns.AsksFirst));
         }
         var moveTae = new TAE { Format = TAE.TAEFormat.DS3, Animations = [] };
         var idleEvents = new List<TAE.Event> { new(0, 1, 16, 0, new byte[16], false) };
