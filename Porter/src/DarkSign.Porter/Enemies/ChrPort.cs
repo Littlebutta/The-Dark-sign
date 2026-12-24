@@ -2283,6 +2283,10 @@ public static partial class ChrPort
                         && fx.Lengths.TryGetValue(type, out var erLengths) && erLengths.Contains(length))
                         pooledLengths[type] = length;
         }
+        // The additive layers DS3 has a clip for and the character now plays it (ChrTae.AdditiveType).
+        var layers = Enumerable.Range(0, ChrTae.LayerCount).Where(l => (0, ChrTae.FirstLayerClip + l) is var clip && chosen.TryGetValue(clip, out var from) && from == clip).ToHashSet();
+        if (layers.Count > 0)
+            notes.Add($"DS3 clips layered on top of the body's moves: {string.Join(", ", layers.Order().Select(l => $"a000_{ChrTae.FirstLayerClip + l:D6}"))}");
         // The template file that holds each DS3 animation (a file filled with DS3's move of its own ID first).
         var holders = SameIdHolders(chosen, k => moves[k].Hkx);
         int repointed = 0;
@@ -2318,7 +2322,7 @@ public static partial class ChrPort
                     var source = ChooseMove(AnimKey(anim.ID, section), ds3Additive.Contains(moves[content].Hkx) ? additiveKeys : wholeKeys) is { } own
                                  && moves[own].Hkx == moves[content].Hkx ? own : content;
                     anim.Events = ChrTae.Merge(moves[source].Events, anim, lengths, groups, d.Ds3, d.Er, session, fx?.Groups, signals, unlaid, ds3Lengths, lethal,
-                        standIn: source.Item2 != AnimKey(anim.ID, section).Id);
+                        standIn: source.Item2 != AnimKey(anim.ID, section).Id, layers: layers);
                     changed = true;
                     merged++;
                 }
@@ -2342,7 +2346,7 @@ public static partial class ChrPort
         if (repointed > 0)
             notes.Add($"section fallback: {repointed} template entries that borrowed another move's file now play DS3's move of their own ID (DS3 plays the base move for a section it has no move of)");
         notes.Add($"{replaced} DS3 animations ({failed} failed; {filled} are the nearest DS3 move in place of a template move DS3 has no match for, {kept} template animations kept; {additive} additive flinch files matched with DS3 additive clips only), {merged} moves with DS3 events"
-                  + (signals.Count > 0 ? $"; DS3 events kept that the template has no event of (231 map-script signal, 233 display mask change): {string.Join(" ", signals.OrderBy(p => p.Key).Select(p => $"{p.Key}x{p.Value}"))}" : "")
+                  + (signals.Count > 0 ? $"; DS3 events kept that the template has no event of (ChrTae.ReadAlike): {string.Join(" ", signals.OrderBy(p => p.Key).Select(p => $"{p.Key}x{p.Value}"))}" : "")
                   + (unlaid.Count > 0 ? $"; DS3 event types the template lays out differently or lacks, dropped: {string.Join(" ", unlaid.OrderByDescending(p => p.Value).ThenBy(p => p.Key).Take(8).Select(p => $"{p.Key}x{p.Value}"))}" : "")
                   + (lethal.Count > 0 ? $"; kill/disappear JumpTables of DS3 moves standing in for another move left off: {string.Join(" ", lethal.OrderBy(p => p.Key).Select(p => $"JT{p.Key}x{p.Value}"))}" : ""));
         // RULE 4: DS3's own moves that found no place (no template move of their ID, no family ChrMoves adds states

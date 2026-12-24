@@ -566,19 +566,40 @@ public static class EnemySelfTest
         Check("carrying: the first ranked template with a move set is taken over one with a single animation",
             ChrPort.CarryPick([1, 300, 900], c => c) == 1 && ChrPort.CarryPick([0, 1, 5], c => c) == 1 && ChrPort.CarryPick([0, 0], c => c) is null);
 
-        // 1.0.5xx: the High Wall's Winged Knight vanished after its attacks. #226 let DS3's 601 SetAdditiveAnim events in
-        // (other Elden Ring characters use the type at DS3's length), and Elden Ring plays the animation their last field
-        // names, which DS3 leaves 0. They never come along, even where the template's TAE has the type.
+        // DS3's additive layers (601 SetAdditiveAnim, ChrTae.AdditiveType): with the last field, Elden Ring's SpEffect to
+        // ask for, at -1 (always), and only where the character has the layer's clip.
         var additive = new byte[16];
         BitConverter.GetBytes(1f).CopyTo(additive, 4);
+        BitConverter.GetBytes(0.5f).CopyTo(additive, 8);
+        var second = (byte[])additive.Clone();
+        second[0] = 1;
         var additiveDropped = new Dictionary<int, int>();
         var additiveAnim = new TAE.Animation(3000, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003000.hkx");
-        var additiveMerged = ChrTae.Merge([new(0.1f, 0.9f, 601, 0, additive, false)], additiveAnim, new Dictionary<int, int> { [601] = 16 },
-            new Dictionary<int, TAE.EventGroup> { [601] = new(601) }, 1f, 1f, dropped: additiveDropped);
-        Check("TAE merge: DS3's SetAdditiveAnim (601) never comes along, even at Elden Ring's length with a template group",
-            additiveMerged.Count == 0 && additiveDropped.GetValueOrDefault(601) == 1);
-        Check("TAE layouts: types Elden Ring reads differently (601 additive, 193 opacity) are not admitted from other Elden Ring characters",
-            ChrTae.ReadDifferently.Contains(601) && ChrTae.ReadDifferently.Contains(64) && !ChrTae.ReadDifferently.Contains(5) && !ChrTae.ReadDifferently.Contains(1));
+        var additiveMerged = ChrTae.Merge([new(0.1f, 0.9f, 601, 0, additive, false), new(0.1f, 0.9f, 601, 0, second, false)], additiveAnim, new Dictionary<int, int>(),
+            new Dictionary<int, TAE.EventGroup>(), 1f, 1f, dropped: additiveDropped, layers: new HashSet<int> { 0 });
+        Check("TAE merge: DS3's additive layer (601) acts without a SpEffect, a layer with no clip is left alone",
+            additiveMerged.Count == 1 && additiveMerged[0] is { Group.GroupType: 601 } && additiveMerged[0].GetParameterBytes(false) is { Length: 16 } swayBytes
+            && BitConverter.ToInt32(swayBytes, 0) == 0 && BitConverter.ToSingle(swayBytes, 8) == 0.5f && BitConverter.ToInt32(swayBytes, 12) == -1 && additiveDropped.GetValueOrDefault(601) == 1
+            && ChrTae.Merge([new(0.1f, 0.9f, 601, 0, additive, false)], additiveAnim, new Dictionary<int, int> { [601] = 16 }, new Dictionary<int, TAE.EventGroup> { [601] = new(601) }, 1f, 1f).Count == 0);
+        // The types both engines read the same come along whatever the template has or the files' padding looks like.
+        var reach = new byte[32];
+        reach[0] = 1;
+        BitConverter.GetBytes(7.5f).CopyTo(reach, 4);
+        var knock = new byte[16];
+        knock[0] = 40;
+        var longHit = new byte[24];
+        longHit[0] = 3;
+        var alikeDropped = new Dictionary<int, int>();
+        var alike = ChrTae.Merge([new(0.1f, 0.9f, 760, 0, reach, false), new(0.2f, 0.9f, 226, 0, knock, false), new(0.3f, 0.9f, 1, 0, longHit, false), new(0.4f, 0.9f, 706, 0, new byte[16], false),
+                new(0.5f, 0.9f, 303, 0, new byte[16], false), new(0.5f, 0.9f, 603, 0, new byte[16], false)],
+            additiveAnim, new Dictionary<int, int> { [226] = 8, [1] = 16, [303] = 16 }, new Dictionary<int, TAE.EventGroup> { [1] = new(1), [303] = new(303) }, 1f, 1f, dropped: alikeDropped,
+            ds3Lengths: new Dictionary<int, int> { [1] = 24, [226] = 16 });
+        Check("TAE merge: a lunge that reaches its target (760), a knockback share (226) and a hit (1) come along whatever the template has or the padding looks like",
+            alike.Select(e => e.Type).SequenceEqual([760, 226, 1, 706]) && alike.All(e => e.Group is { } g && g.GroupType == e.Type) && alike[0].GetParameterBytes(false).SequenceEqual(reach)
+            && alike[1].GetParameterBytes(false)[0] == 40 && alike[2].GetParameterBytes(false) is { Length: 16 } hit && hit[0] == 3 && alike[3].GetParameterBytes(false)[4] == 0xFF);
+        Check("TAE merge: what means another thing in Elden Ring (303) or is a debug aid (603) stays out", alikeDropped.Keys.Order().SequenceEqual([303, 603]));
+        Check("TAE layouts: every type read alike is none that is read differently, converted or left out",
+            !ChrTae.ReadAlike.Keys.Any(t => ChrTae.ReadDifferently.Contains(t) || ChrTae.NeverPorted.Contains(t) || ChrTae.TemplateTypes.Contains(t) || FootEffects.IsFloorEvent(t)));
         // 1.0.5xx: Pontiff's right-hand cape stuck to his left = the template's cloth (c3570_c.hkx, its own skirt and tail
         // bones) kept in the chrbnd under DS3's model.
         Check("cloth: the template's cloth files are recognised and left out by default",
