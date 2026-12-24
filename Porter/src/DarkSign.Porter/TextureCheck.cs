@@ -52,13 +52,13 @@ public static class TextureCheck
         if (convert)
         {
             var erWeapons = ctx.LoadParams(PorterGame.EldenRing).Get("EquipParamWeapon")!;
-            var mats = new ConcurrentBag<(int Order, List<ModelPort.NewMaterial> List)>();
+            var mats = new ConcurrentBag<(int Order, List<Enemies.ChrMaterial> List)>();
             Parallel.For(0, plans.Count, Parallelism.Options, i =>
             {
                 var plan = plans[i];
                 int ds3Model = Convert.ToInt32(ds3Weapons[plan.Ds3Id]!["equipModelId"].Value);
                 int templateModel = Convert.ToInt32(erWeapons[plan.TemplateId!.Value]!["equipModelId"].Value);
-                var mine = new List<ModelPort.NewMaterial>();
+                var mine = new List<Enemies.ChrMaterial>();
                 foreach (var lod in new[] { false, true })
                     if (ModelPort.Convert(ds3, er, ds3Model, templateModel, plan.NewModelId!.Value, lod,
                             mainMatbins: lod ? mine.Select(m => m.NewMatbin).ToList() : null) is { } model)

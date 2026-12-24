@@ -1716,8 +1716,7 @@ public static partial class ChrPort
         var flver = FLVER2.Read(ds3FlverFile.Bytes);
         var textureNames = ChrModel.TextureNames(flver);
         var textureOwners = ChrModel.TextureOwners(flver, x);
-        int glowing = flver.Materials.Count(m => m.Textures.Any(tx => tx.Path.Length > 0 && tx.ParamName.Contains("Emissive", StringComparison.OrdinalIgnoreCase)
-                                                                    && !ItemText.Leaf(tx.Path).StartsWith("SYSTEX", StringComparison.OrdinalIgnoreCase)));
+        int glowing = flver.Materials.Count(m => Ds3Glow.Slot(m) is not null);
 
         // DS3's textures, renamed to the new ID, in the new character's texture binders.
         bool ownFile = true;
@@ -1779,9 +1778,11 @@ public static partial class ChrPort
         var ds3Mtds = ChrBlend.Ds3Mtds(ds3);
         bool seeThroughWanted = flver.Materials.Any(m => ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var draw) && draw.Blended);
         var made = ChrModel.Convert(flver, templateFlver, x, n, name => areas.GetValueOrDefault(name), glowing > 0 ? ChrGlow.Find(er) : null, rename,
-            ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null, fx?.CinderLit(x) ?? true);
-        if (ChrModel.CinderDark > 0)
-            notes.Add($"{ChrModel.CinderDark} ember glow maps left dark: DS3 lights them only through a SpEffect this character doesn't start with");
+            ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null, fx?.EmberScale(x));
+        if (ChrModel.GlowDark > 0)
+            notes.Add($"{ChrModel.GlowDark} glow maps left dark: DS3 draws them at strength 0 until a SpEffect lights them");
+        if (made.Where(m => m.Emissive is not null).ToList() is { Count: > 0 } shining)
+            notes.Add($"glow strength and bloom, DS3's own: {string.Join(", ", shining.Select(m => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{m.Emissive} {m.Glow.Strength:0.###}/{m.Glow.Bloom:0.##}")).Distinct().Take(8))}");
         if (ChrModel.Flowing > 0)
             notes.Add($"{ChrModel.Flowing} flowing DS3 materials on Elden Ring's {ChrFlow.Shader}");
         if (ChrModel.HairCutOut > 0)

@@ -224,7 +224,7 @@ public sealed class PeopleArmour
     /// Lets <see cref="ConvertBinder"/> draw each material as DS3's own MTD draws it (<see cref="Enemies.ChrBlend"/>:
     /// see-through, cut out, or solid), as ported characters do. Up to 1.0.792 armour and the people's looks went by
     /// the MTD's name alone: a hair or blended MTD without "_e" / "_al" in its name drew solid (the Fire Keeper's hair
-    /// as ribbons).
+    /// as ribbons). Glow maps are drawn too (<see cref="Ds3Glow"/>); up to 1.0.111x all armour was drawn without them.
     /// </summary>
     public void UseDs3Materials(GameArchives ds3, GameArchives er)
     {
@@ -234,7 +234,7 @@ public sealed class PeopleArmour
 
     private IReadOnlyDictionary<string, Enemies.ChrBlend.Ds3Draw>? _ds3Mtds;
     private GameArchives? _er;
-    private int _hairCut, _seeThrough;
+    private int _hairCut, _seeThrough, _glowing;
 
     /// <summary>Materials cut out by their hair/edge shader alone and see-through ones, over every <see cref="ConvertBinder"/> so far.</summary>
     public (int HairCut, int SeeThrough) MaterialCounts => (_hairCut, _seeThrough);
@@ -264,12 +264,18 @@ public sealed class PeopleArmour
             {
                 var flver = FLVER2.Read(file.Bytes);
                 // Material names and texture folders: the low-detail copy names its own materials (its textures are the _l ones).
+                // A glow map no file here holds would draw white.
+                foreach (var m in flver.Materials)
+                    if (Ds3Glow.Slot(m) is { } glowSlot && !shipped.Contains(Path.GetFileNameWithoutExtension(ItemText.Leaf(glowSlot.Path))))
+                        glowSlot.Path = "";
                 var mtds = _ds3Mtds;
                 var seeThrough = mtds is not null && _er is not null
                     && flver.Materials.Any(m => mtds.TryGetValue(Enemies.ChrBlend.Key(m.MTD), out var draw) && draw.Blended)
                     ? Enemies.ChrBlend.Find(_er) : null;
                 own.AddRange(Enemies.ChrModel.Convert(flver, templateFlver, newTag + (lod ? "_L" : ""), textureName,
-                    $@"N:\GR\data\Model\parts\FullBody\{newTag}\tex\", plainMaterials: true, erNodes: true, ds3Mtds: mtds, seeThrough: seeThrough));
+                    $@"N:\GR\data\Model\parts\FullBody\{newTag}\tex\", plainMaterials: true, erNodes: true, ds3Mtds: mtds, seeThrough: seeThrough,
+                    glow: _er is not null && flver.Materials.Any(m => Ds3Glow.Slot(m) is not null) ? Enemies.ChrGlow.Find(_er) : null));
+                Interlocked.Add(ref _glowing, Enemies.ChrModel.Glowing);
                 Interlocked.Add(ref _hairCut, Enemies.ChrModel.HairCutOut);
                 Interlocked.Add(ref _seeThrough, Enemies.ChrModel.SeeThrough);
                 FlverMaterialNumbers.Apply(flver);
@@ -360,7 +366,7 @@ public sealed class PeopleArmour
             }
         }
         return $"people armour: {written} armour binders written for {pieces.Count} DS3 armour pieces ({_converted.Count} converted, {failed} DS3 models failed; {shared} taken from the other sex's file because DS3's own holds no model; {already} pieces already ported with the player's armour; "
-               + $"{_hairCut} hair/edge materials cut out, {_seeThrough} see-through as DS3's MTDs draw them)";
+               + $"{_hairCut} hair/edge materials cut out, {_seeThrough} see-through as DS3's MTDs draw them, {_glowing} glowing at DS3's strength)";
     }
 
     /// <summary>DS3's hide flags of a protector row (Mask00-95), or null when the row has none.</summary>

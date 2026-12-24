@@ -29,9 +29,10 @@ public static class ChrBlend
     /// <summary>
     /// How DS3 draws one material: its MTD's g_BlendMode, the two values of its g_AlphaRef (the alpha below which a
     /// pixel is not drawn, and how far a screen pattern spreads that line), and whether the MTD cuts out by alpha some
-    /// other way (<see cref="CutsOut"/>: a hair or edge shader, or an alpha-test switch).
+    /// other way (<see cref="CutsOut"/>: a hair or edge shader, or an alpha-test switch). <paramref name="Emission"/> and
+    /// <paramref name="Bloom"/> are what the file says of a glowing material (<see cref="Ds3Glow.Read"/>).
     /// </summary>
-    public readonly record struct Ds3Draw(int BlendMode, int AlphaRef, bool CutOut = false, int AlphaSpread = 0)
+    public readonly record struct Ds3Draw(int BlendMode, int AlphaRef, bool CutOut = false, int AlphaSpread = 0, float Emission = 1, float Bloom = 0)
     {
         /// <summary>The cut of a material DS3 cuts out without a g_AlphaRef (its hair): Elden Ring's own hair and fur use 50.</summary>
         public const int DefaultCut = 50;
@@ -103,7 +104,8 @@ public static class ChrBlend
                 (alphaRef, alphaSpread) = (r[0], r.Length > 1 ? r[1] : 0);
             else if (p.Name.Contains("AlphaTest", StringComparison.OrdinalIgnoreCase) && p.Value is true or int and > 0)
                 alphaSwitch = true;
-        return new Ds3Draw(blend, alphaRef, alphaSwitch || CutsOut(mtd.ShaderPath ?? "") || CutsOut(name), alphaSpread);
+        var (emission, bloom) = Ds3Glow.Read(mtd);
+        return new Ds3Draw(blend, alphaRef, alphaSwitch || CutsOut(mtd.ShaderPath ?? "") || CutsOut(name), alphaSpread, emission, bloom);
     }
 
     /// <summary>
