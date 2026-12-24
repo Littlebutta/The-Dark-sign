@@ -22,60 +22,59 @@ namespace DarkSign.Porter.Maps;
 /// <para>
 /// DS3's distance fog knows nothing of height, sun or lamps, so Elden Ring's terms for them are off
 /// (<see cref="Apply"/>): its height growth (up to twice the density below the play height; the High Wall's jail stood
-/// at 2.09x), its sunward and shaded glow, and lamp light scattered in the fog. DS3's own height fog (Fog-height...) is
-/// a second layer with its own colour; it isn't ported.
+/// at 2.09x), its sunward and shaded glow, and lamp light scattered in the fog.
+/// </para>
+/// <para>
+/// <b>DS3's height fog</b> comes after the distance fog, over its result, with its own colour and the same contrast
+/// (<see cref="Height"/>): it covers what lies above or below a height, however near. Elden Ring's fog can't do that, so it isn't
+/// in the draw params.
 /// </para>
 /// <para>
 /// <b>One row for all.</b> Elden Ring has one fog by distance, so every slot takes DS3's fog row 0, which DS3 draws nearly
 /// everything with, the sky included (DS3's sky shaders have the same fog, and Elden Ring's covers the domes by what it
 /// hides at its end: reports/night-1129/game6). Pieces that name a row of their own (the far seas and towers, 300 and 310, and
-/// the domes of the Undead Settlement, Irithyll and Lothric Castle) can't get it from here: their difference belongs in the
-/// piece. The far haze that stood in for them, ending the fog farther out, hid 0.28 of the High Wall's sky where DS3 hides 0.12.
+/// the domes of the Undead Settlement and Irithyll) can't get it from here: they have to be drawn with it. The far haze that stood in for them, ending the fog farther out, hid 0.28 of the High Wall's sky where DS3 hides 0.12.
 /// </para>
 /// <para>
-/// <b>The colour.</b> Both games read their fog colour as an sRGB colour. For Elden Ring this was measured twice: opaque
-/// fog of 0.2 0.4 0.8 shows as 49 112 200 to 63 136 217 of 255 (sRGB: 51 102 204; reports/night-1129/game6), and PR 517,
-/// which decoded the colour itself, had it decoded twice (Gael's arena, Filianore's Rest and the Chapel room came
-/// out brighter from a darker light: FOG2). So the colour is written encoded.
+/// <b>The colour.</b> DS3's shader gets the draw params' colour squared, channel by channel. Elden Ring reads its fog colour as an
+/// sRGB colour, measured twice: opaque fog of 0.2 0.4 0.8 shows as 49 112 200 to 63 136 217 of 255 (sRGB: 51 102 204;
+/// reports/night-1129/game6), and PR 517, which decoded the colour itself, had it decoded twice (Gael's arena, Filianore's
+/// Rest and the Chapel room came out brighter from a darker light: FOG2). So the light is worked out in DS3's squares
+/// and written sRGB-encoded.
 /// </para>
 /// </summary>
 public static class Ds3Fog
 {
-    // ---- What DS3's CPU does to the draw params before the shader sees them. Not in the shader, so not read yet: the
-    // ---- DS3 frame captures (High Wall, snowfield, Irithyll) give these. Everything else here follows from them.
+    // ---- What DS3's CPU does to the draw params before the shader sees them. Read from frame captures of DS3 at the High
+    // ---- Wall, the Painted World's snowfield and flower field, and Irithyll (2026-12-24, by the PC loop): all four agree.
 
-    /// <summary>k times Fog-Dist: how many times the clear share halves over Fog-Dist. UNPROVEN: 1 fits the
-    /// snowfield (its fog was right at 0.0576 per metre, this gives 0.0578), where a thicker fog would look the same.</summary>
+    /// <summary>k times Fog-Dist: how many times the clear share halves over Fog-Dist.</summary>
     public const float HalvingsPerDist = 1;
 
-    /// <summary>The shader's max. UNPROVEN: the colour's fourth value times fogAlpha (0.7 in Irithyll, 1 on the other
-    /// maps' fog 0).</summary>
+    /// <summary>The shader's max: the colour's fourth value times fogAlpha (0.7 in Irithyll).</summary>
     public static float MaxOf(float colourW, float fogAlpha) => Math.Clamp(colourW * fogAlpha, 0, 1);
 
-    /// <summary>The shader's contrast. UNPROVEN: fogContrast, 0 on exactly the two places with the whiteout's plain
-    /// colour and 0.15 to 0.55 elsewhere.</summary>
+    /// <summary>The shader's contrast: fogContrast.</summary>
     public static float ContrastOf(float fogContrast) => Math.Clamp(fogContrast, 0, 1);
 
-    /// <summary>
-    /// DS3's fog light for a decoded colour of 1, before exposure. Solved, not read: DS3's whiteout (0.431 0.49 0.549,
-    /// contrast 0, exposure 2) shows as its own colour (126 of 255 for 0.49, red over green 0.88, blue over green 1.12), and
-    /// this is what DS3's film curve needs for that.
-    /// </summary>
-    public static readonly double LightPerColour =
-        ToneCurves.Ds3Light(ToneCurves.FromScreen(WhiteoutGrey), WhiteoutFilmicContrast) / (WhiteoutExposure * ToneCurves.Decode(WhiteoutGrey));
+    /// <summary>The shader's colour, distance and height fog alike: the draw params' squared per channel. Values over 1 are
+    /// kept (Irithyll's sky: 4 becomes 16).</summary>
+    public static Vector3 LightOf(Vector4 colour) => new(colour.X * colour.X, colour.Y * colour.Y, colour.Z * colour.Z);
 
-    // ---- The one measured point both games share: the Painted World's snowfield (place 1), all fog.
+    /// <summary>The light DS3 mixes a view towards, before exposure: the fog's colour, following the view's own luminance
+    /// (<paramref name="scene"/>, before exposure too) by the row's fogContrast. Distance and height fog alike.</summary>
+    public static Vector3 Target(Vector4 colour, float fogContrast, float scene) =>
+        LightOf(colour) * (1 + ContrastOf(fogContrast) * (scene - 1));
 
-    /// <summary>The snowfield's fog colour (green), and the exposure and film contrast DS3 draws the Painted World with.</summary>
-    public const float WhiteoutGrey = 0.49f, WhiteoutExposure = 2, WhiteoutFilmicContrast = 0.3f;
+    // ---- How bright Elden Ring draws its fog: one measured point.
 
     /// <summary>
-    /// The SkyColor strength at which Elden Ring shows that colour as DS3 does (p50 122 to DS3's 126, PR 516 in game
-    /// 2026-12-23), and the tone settings it was measured with. Other settings follow from it: the contrast through
-    /// <see cref="ToneCurves.Port"/>, the exposure through <see cref="PortLightPerColourAt"/>. UNPROVEN for the other maps: the
-    /// same strength read 2 to 4 times brighter in Gael's arena. FOG3's run O (opaque grey fog in every slot) measures it.
+    /// The snowfield in game with PR 516 (2026-12-23): SkyColor 0.431 0.49 0.549 at strength 1.6 showed black rock far behind the
+    /// fog as 127 of 255 (green), at these tone settings. Other settings follow from it: the contrast through
+    /// <see cref="ToneCurves.Port"/>, the exposure through <see cref="PortLightPerColourAt"/>. UNPROVEN for the other maps: the same
+    /// strength read 2 to 4 times brighter in Gael's arena. FOG3's run O (opaque grey fog in every slot) measures it.
     /// </summary>
-    public const float WhiteoutStrength = 1.6f, WhiteoutToneContrast = 0.75f, WhiteoutToneExposure = 1.4f;
+    public const float MeasuredColour = 0.49f, MeasuredStrength = 1.6f, MeasuredScreen = 127 / 255f, MeasuredContrast = 0.75f, MeasuredExposure = 1.4f;
 
     /// <summary>
     /// The port's light (<see cref="ToneCurves.Port"/>'s x) for a fog of decoded colour 1 at strength 1, at an exposure
@@ -84,8 +83,8 @@ public static class Ds3Fog
     /// and 1.45 and the sky's by 1.63 and 1.41, where stops give 1.68 and 1.46 and a plain factor 1.24 and 1.21.
     /// </summary>
     public static double PortLightPerColourAt(double exposure) =>
-        ToneCurves.PortLight(ToneCurves.FromScreen(WhiteoutGrey), WhiteoutToneContrast) / (WhiteoutStrength * ToneCurves.Decode(WhiteoutGrey))
-        * Math.Pow(2, exposure - WhiteoutToneExposure);
+        ToneCurves.PortLight(ToneCurves.FromScreen(MeasuredScreen), MeasuredContrast) / (MeasuredStrength * ToneCurves.Decode(MeasuredColour))
+        * Math.Pow(2, exposure - MeasuredExposure);
 
     /// <summary><see cref="PortLightPerColourAt"/> the exposure every slot draws at.</summary>
     public static readonly double PortLightPerColour = PortLightPerColourAt(MapAtmosphere.FixedExposure);
@@ -176,22 +175,52 @@ public static class Ds3Fog
     /// </summary>
     public static Vector4 Light(Row row, float exposure, float filmicContrast)
     {
-        double hidden = Math.Clamp(MaxOf(row.Colour.W, row.Alpha), 0.01, MaxHidden), contrast = ContrastOf(row.Contrast);
-        double scene = ToneCurves.Ds3Light(ToneCurves.FromScreen(SceneScreen), filmicContrast);
+        double hidden = Math.Clamp(MaxOf(row.Colour.W, row.Alpha), 0.01, MaxHidden), median = MedianLight(exposure, filmicContrast), scene = median * exposure;
         double Port(double ds3Light) => ToneCurves.PortLight(ToneCurves.Ds3(ds3Light, filmicContrast));
         float Channel(float colour)
         {
-            double fog = exposure * LightPerColour * ToneCurves.Decode(colour) * (1 + contrast * (scene / exposure - 1));
-            double mixed = Port((1 - hidden) * scene + hidden * Math.Max(0, fog));
+            double mixed = Port((1 - hidden) * scene + hidden * exposure * Math.Max(0, colour));
             return (float)(Math.Max(0, (mixed - (1 - hidden) * Port(scene)) / hidden) / PortLightPerColour);
         }
-        var light = new Vector3(Channel(row.Colour.X), Channel(row.Colour.Y), Channel(row.Colour.Z));
+        var ds3 = Target(row.Colour, row.Contrast, (float)median);
+        var light = new Vector3(Channel(ds3.X), Channel(ds3.Y), Channel(ds3.Z));
         float strength = Math.Max(light.X, Math.Max(light.Y, light.Z));
         if (strength <= 0)
             return Vector4.Zero;
         light /= strength;
         return new Vector4((float)ToneCurves.Encode(light.X), (float)ToneCurves.Encode(light.Y), (float)ToneCurves.Encode(light.Z), strength);
     }
+
+    /// <summary>The light, before exposure, that DS3 shows as its median brightness (<see cref="SceneScreen"/>).</summary>
+    public static double MedianLight(float exposure, float filmicContrast) =>
+        ToneCurves.Ds3Light(ToneCurves.FromScreen(SceneScreen), filmicContrast) / exposure;
+
+    /// <summary>One row of DS3's height fog, as written. The colour's fourth value is its strength.</summary>
+    public readonly record struct HeightRow(Vector4 Colour, float Dist, float Offset, float Intensity, float Alpha);
+
+    /// <summary>DS3's height fog as its shader gets it: it grows from the height <paramref name="Offset"/>, upwards when
+    /// <paramref name="Slope"/> is over 0 and downwards when it is under.</summary>
+    public readonly record struct HeightCurve(float Strength, float Offset, float Slope)
+    {
+        /// <summary>The share of the view the fog takes at a height, at any distance.</summary>
+        public float Amount(float y) => Math.Clamp(Math.Clamp((y - Offset) * Slope, 0, 1) * Strength, 0, 1);
+    }
+
+    /// <summary>A height fog row of DS3's Fog group, or null when it has no height colour.</summary>
+    public static HeightRow? ReadHeight(GPARAM.Group? ds3Fog, int id = 0) =>
+        At<Vector4>(ds3Fog, "Fog-heightColor", id) is not { } colour ? null
+            : new HeightRow(colour, At<float>(ds3Fog, "Fog-heightDist", id) ?? 0, At<float>(ds3Fog, "Fog-HeightOffset", id) ?? 0,
+                At<float>(ds3Fog, "Fog-heightFogIntencity", id) ?? 0, At<float>(ds3Fog, "Fog-fogAlpha", id) ?? 1);
+
+    /// <summary>
+    /// DS3's height fog in the world. Read from the same captures: the slope is heightFogIntencity / heightDist, and the
+    /// height counts from the map's own offset (MapOffset; Irithyll -22 in the file, -241.76 of offset, -263.76 in the shader).
+    /// <para>UNPROVEN: fogAlpha thins it as it does the distance fog (1 wherever the captures had a height fog), and a heightDist of
+    /// 0, which only rows with untouched values have, is no height fog.</para>
+    /// </summary>
+    public static HeightCurve Height(HeightRow row, float mapOffsetY) => row.Dist > 0
+        ? new HeightCurve(MaxOf(row.Colour.W, row.Alpha), row.Offset + mapOffsetY, row.Intensity / row.Dist)
+        : new HeightCurve(0, row.Offset + mapOffsetY, 0);
 
     /// <summary>The exposure and film contrast a DS3 map is drawn with (<see cref="MapLightScale.ExposureOf"/>); the High
     /// Wall's where the file has none.</summary>
