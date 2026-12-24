@@ -39,7 +39,7 @@ public sealed class MapModelPort
 
     /// <summary>The kinds of template, in the order their GX lists and layouts are written.</summary>
     public static readonly string[] Kinds = ["opaque", "edge", "alpha", "nolight", "water", "nolight-blend", "nolight-edge", "nolight-add", "nolight-opacity", "edge-plain", "plain", "lightmap",
-        .. MapSurfaces.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSkyDomes.Kind];
+        .. MapSurfaces.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
 
     /// <summary>The kinds the template search looks for in the template maps (water comes from <see cref="WaterBinders"/>).</summary>
     public static readonly string[] SearchedKinds = ["opaque", "edge", "alpha", "nolight"];
@@ -245,6 +245,12 @@ public sealed class MapModelPort
     /// exposure). The High Wall's until a map sets its own: models placed on many maps (objects) keep that.
     /// </summary>
     public float UnlitScale { get; set; } = MapUnlitLight.Scale(null);
+
+    /// <summary>The models whose parts name a fog row of their own, by model number (<see cref="MapFarFog.Pieces"/>).</summary>
+    public IReadOnlyDictionary<string, MapFarFog.Piece>? FarFog { get; set; }
+
+    /// <summary>What was done for them, for the port log.</summary>
+    public MapFarFog.Stats FarFogs { get; } = new();
 
     /// <summary>The colours and powers DS3 draws this port's unlit materials with, for the port log.</summary>
     public MapUnlitLight.Stats Unlit { get; } = new();
@@ -462,6 +468,7 @@ public sealed class MapModelPort
             templates["nolight-blend"] = legacy with { Kind = "nolight-blend" };
             templates["nolight-add"] = legacy with { Kind = "nolight-add" };
             templates["nolight-opacity"] = legacy with { Kind = "nolight-opacity" };
+            templates[MapFarFog.TakeOffKind] = legacy with { Kind = MapFarFog.TakeOffKind };
         }
         // DS3's two-layer domes take DS3's own dome shader, which Elden Ring still ships (MapSkyDomes).
         if (MapSkyDomes.Template(matbins, (unlit ?? templates["opaque"]).GxList) is { } dome)
@@ -1349,6 +1356,19 @@ public sealed class MapModelPort
         foreach (var mesh in lightmapped.Mixes.Keys)
             meshTemplates[mesh] = _templates["lightmap"];
 
+        // Far scenery in a fog row of its own (MapFarFog): an unlit piece is made stronger by what Elden Ring's fog hides.
+        MapFarFog.Plan? farFog = null;
+        if (model is not null && FarFog?.GetValueOrDefault(model) is { } farPiece && !VanillaMaterials && !TemplateTextures && _templates.ContainsKey(MapFarFog.TakeOffKind))
+        {
+            farFog = MapFarFog.Of(farPiece, flver.Meshes.SelectMany(x => x.Vertices).Select(v => v.Position).ToList(),
+                lit: !meshTemplates.Values.Any(t => MapUnlitLight.Applies(t.Kind)));
+            if (farFog is null)
+                lock (_materials)
+                    FarFogs.Kept.Add(model);
+        }
+        float unlitScale = UnlitScale * (farFog?.Lift ?? 1);
+        var made = new Dictionary<FLVER2.Material, NewMaterial>(ReferenceEqualityComparer.Instance);
+
         // Binders convert in parallel; the shared material table, texture list and notes are changed under a lock.
         lock (_materials)
         {
@@ -1423,17 +1443,18 @@ public sealed class MapModelPort
             var key = string.Join("|", template.Kind is "nolight-edge" ? template.Matbin + "#edge"
                 : template.Kind is "nolight-blend" or "nolight-add" or "nolight-opacity" ? template.Matbin + "#" + template.Kind : template.Matbin, albedo, normal, scale.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
                 scale.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture))
-                      + (look is { } l ? $"|{l.Key}*{UnlitScale.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}" : "") + (layers is null ? "" : "|" + layers.Key);
+                      + (look is { } l ? $"|{l.Key}*{unlitScale.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}" : "") + (layers is null ? "" : "|" + layers.Key);
             if (!_materials.TryGetValue(key, out var material))
             {
                 // Named from what it holds, not from the order binders converted in, so every build names it the same.
                 // A DS3 material with no normal map (sky domes, some foliage) gets a flat one, not the template's own.
                 material = new NewMaterial($"DKS_{ds3Id.Digits}_{StableHash(key)}", template, albedo ?? "", normal ?? FlatNormal,
                     kind == "lightmap" ? LightmapDark : null, kind == "lightmap" ? normal ?? FlatNormal : null, scale, TemplateTextures, Metal: metal)
-                    { Look = look, LookScale = UnlitScale, Dome = layers };
+                    { Look = look, LookScale = unlitScale, Dome = layers };
                 _materials[key] = material;
             }
 
+            made[m] = material;
             var tm = template.Material;
             m.Name = material.Name;
             m.MTD = ReplaceStem(tm.MTD, template.Matbin, material.Name);
@@ -1441,7 +1462,7 @@ public sealed class MapModelPort
             {
                 flver.GXLists.Add(kind == MapSkyDomes.Kind
                     ? MapSkyDomes.GxList(template.GxList, MapUnlitLight.ParamsOf(ds3GxLists, m))
-                    : MapUnlitLight.GxList(template.GxList, own, UnlitScale));
+                    : MapUnlitLight.GxList(template.GxList, own, unlitScale));
                 m.GXIndex = flver.GXLists.Count - 1;
             }
             else
@@ -1470,6 +1491,87 @@ public sealed class MapModelPort
                 MapLayeredMaterials.WriteWeights(mesh, template.Kind, weights);
             SetBoundingBox(mesh, flver.Header.Version);
         }
+        if (farFog is not null)
+            AddFogCopies(flver, farFog, meshTemplates, made, kinds, ds3Id, model!);
+    }
+
+    /// <summary>
+    /// The two copies of each mesh that draw DS3's own fog row on it (<see cref="MapFarFog"/>): DS3's fog, then the black one
+    /// that takes Elden Ring's off. A see-through mesh gets the take-off alone, through its own texture and fade.
+    /// </summary>
+    private void AddFogCopies(FLVER2 flver, MapFarFog.Plan plan, Dictionary<FLVER2.Mesh, MaterialTemplate> templates,
+        Dictionary<FLVER2.Material, NewMaterial> made, List<string> kinds, MapId ds3Id, string model)
+    {
+        var slots = new Dictionary<string, int>(StringComparer.Ordinal);
+        int Slot(string kind, string albedo, Vector2 scale, MapUnlitLight.Look look)
+        {
+            var template = _templates[kind];
+            var key = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{template.Matbin}#{kind}|{albedo}|{scale.X:R}|{scale.Y:R}|{look.Key}*{UnlitScale:R}");
+            if (slots.TryGetValue(key, out int slot))
+                return slot;
+            NewMaterial? material;
+            lock (_materials)
+            {
+                if (!_materials.TryGetValue(key, out material))
+                    _materials[key] = material = new NewMaterial($"DKS_{ds3Id.Digits}_{StableHash(key)}", template, albedo, FlatNormal, null, null, scale)
+                        { Look = look, LookScale = UnlitScale };
+                if (albedo != MapFarFog.White)
+                    Textures.Add(albedo);
+            }
+            flver.GXLists.Add(MapUnlitLight.GxList(template.GxList, look, UnlitScale));
+            flver.Materials.Add(new FLVER2.Material
+            {
+                Name = material.Name, MTD = ReplaceStem(template.Material.MTD, template.Matbin, material.Name), GXIndex = flver.GXLists.Count - 1,
+                Textures = template.Material.Textures.Select(t => new FLVER2.Texture(t.ParamName, "", t.TilingScale, t.TilingTypeU, t.TilingTypeV, t.Unk14, t.Unk18, t.Unk1C)).ToList(),
+            });
+            return slots[key] = flver.Materials.Count - 1;
+        }
+
+        Matrix4x4.Invert(plan.Piece.Place, out var toModel);
+        var eye = Vector3.Transform(plan.Piece.Eye, toModel);
+        int added = 0;
+        void Copy(FLVER2.Mesh mesh, string kind, int slot, int step, Func<int, float> alpha)
+        {
+            var copy = MapOverlays.Copy(mesh);
+            for (int i = 0; i < copy.Vertices.Count; i++)
+            {
+                var v = copy.Vertices[i];
+                v.Positions = [Vector3.Lerp(v.Position, eye, MapFarFog.Closer * step)];
+                v.Colors = [new FLVER.VertexColor(alpha(i), 1f, 1f, 1f)];
+                v.UVs = [v.UVs.Count > 0 ? v.UVs[0] : Vector3.Zero];
+                v.Tangents.Clear();
+            }
+            copy.MaterialIndex = slot;
+            copy.VertexBuffers = [new FLVER2.VertexBuffer(kinds.IndexOf(kind))];
+            SetBoundingBox(copy, flver.Header.Version);
+            flver.Meshes.Add(copy);
+            added++;
+        }
+
+        foreach (var mesh in flver.Meshes.ToList())
+        {
+            var template = templates[mesh];
+            if (template.Kind == "water")
+                continue;
+            bool seeThrough = template.Kind is "nolight-blend" or "nolight-add" or "nolight-opacity" or "alpha" or "edge" or "edge-plain" or "nolight-edge";
+            if (!seeThrough && plan.Cover(mesh.Vertices.Select(v => v.Position).ToList(), lit: !MapUnlitLight.Applies(template.Kind)) is { } cover
+                && Math.Max(cover.Colour.X, Math.Max(cover.Colour.Y, cover.Colour.Z)) is > 0 and var strongest)
+            {
+                // Three digits of colour: meshes of one piece share a material.
+                static float Short(float v) => MathF.Round(v, 3);
+                var c = cover.Colour / strongest;
+                Copy(mesh, "nolight-blend", Slot("nolight-blend", MapFarFog.White, Vector2.One, new MapUnlitLight.Look(new Vector3(Short(c.X), Short(c.Y), Short(c.Z)), Short(strongest))),
+                    1, i => cover.Shares[i]);
+            }
+            var own = made.GetValueOrDefault(flver.Materials[mesh.MaterialIndex]);
+            if (seeThrough && own is null)
+                continue;
+            var fades = seeThrough ? mesh.Vertices.Select(MapOverlays.Alpha).ToArray() : null;
+            Copy(mesh, MapFarFog.TakeOffKind, Slot(MapFarFog.TakeOffKind, seeThrough ? own!.Albedo : MapFarFog.White,
+                seeThrough && own!.Scale != default ? own.Scale : Vector2.One, new MapUnlitLight.Look(Vector3.Zero, 0)), 2, i => fades?[i] ?? 1);
+        }
+        lock (_materials)
+            FarFogs.Add(model, plan, added);
     }
 
     /// <summary>
@@ -1811,6 +1913,9 @@ public sealed class MapModelPort
             if (material.Template.Kind == "nolight-add")
                 foreach (var param in SetUnlitAdd(matbin))
                     Notes.Add($"{material.Template.Matbin} has no {param}: {material.Name} (an additive unlit sky glow) may draw solid");
+            if (material.Template.Kind == MapFarFog.TakeOffKind)
+                foreach (var param in SetParams(matbin, MapFarFog.TakeOffParams))
+                    Notes.Add($"{material.Template.Matbin} has no {param}: {material.Name} (takes Elden Ring's fog off far scenery) may draw black");
             // The legacy sky material has no shadow switch: it is blended and unlit, which casts none.
             if (material.Template.Kind is "nolight" or "nolight-blend" or "nolight-edge" or "nolight-add" or "nolight-opacity" or MapSkyDomes.Kind && !material.Template.Legacy)
             {
