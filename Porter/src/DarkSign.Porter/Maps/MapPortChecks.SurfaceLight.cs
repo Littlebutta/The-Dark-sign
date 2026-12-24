@@ -15,6 +15,7 @@ public static partial class MapPortChecks
         yield return ("lightmaps: a room without probes is lit from its surfaces", SurfaceRoom);
         yield return ("lightmaps: light from an atlas is turned by the map's offset, a piece's own lightmap isn't", SurfaceTurned);
         yield return ("lightmaps: surfaces and probes over a place's floors take that place's settings", SurfacePlaces);
+        yield return ("sun shade: a wall shades by the side it shows the sun, and mask and geometry agree under DS3's sun", SunShade);
         yield return ("lightmaps: the turn that puts light in front of the surfaces it was baked on is found", SurfaceTurn);
     }
 
@@ -74,6 +75,53 @@ public static partial class MapPortChecks
         points.Clear();
         MapSurfaceLight.Scatter(mesh, Matrix4x4.Identity, 0, light, direction, new Vector2(0.6f, 0), new Vector2(0.3f, 1), _ => 1, points, true);
         Expect(points.Count > 90 && points.All(p => p.Light == Vector3.Zero && p.Atlas), "the atlas corner moves and scales the lightmap UV");
+    }
+
+    private static void SunShade()
+    {
+        // A sun 45 degrees up over +x: a 4 m wall at x = 0 shades the ground from x = 0 back to x = -4.
+        var angle = new Vector2(-MathF.PI / 4, MathF.PI / 2);
+        var sun = MapSunShade.ToSun(angle);
+        Expect(Vector3.Distance(sun, new Vector3(MathF.Sqrt(0.5f), MathF.Sqrt(0.5f), 0)) < 1e-5f, $"{sun}");
+        FLVER2 Wall(Vector3 normal, string mtd, bool cull)
+        {
+            var flver = new FLVER2();
+            flver.Materials.Add(new FLVER2.Material("wall", mtd, 0));
+            var mesh = new FLVER2.Mesh { MaterialIndex = 0 };
+            foreach (var c in new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) })
+                mesh.Vertices.Add(new FLVER.Vertex { Positions = [new Vector3(0, c.Y * 4, c.X * 20)], Normals = [normal], UVs = [Vector3.Zero] });
+            mesh.FaceSets.Add(new FLVER2.FaceSet(FLVER2.FaceSet.FSFlags.None, false, cull, 0, [0, 1, 2, 0, 2, 3]));
+            flver.Meshes.Add(mesh);
+            return flver;
+        }
+        var ground = Enumerable.Range(0, 2000).Select(i => new Vector3(-10 + i % 50 * 0.4f, 0, i / 50 * 0.5f)).ToList();
+        int By(Vector3 at, FLVER2 wall, bool only = false, bool big = false)
+        {
+            var view = new MapSunShade(sun, ground, 0.25f, 1_000_000);
+            foreach (var face in MapSunShade.Faces(wall, Matrix4x4.Identity, only, big))
+                view.Draw(face);
+            return view.ShadedBy(at, Vector3.UnitY);
+        }
+        static int Bit(MapSunShade.Caster k) => 1 << (int)k;
+        var behind = new Vector3(-2, 0, 10);
+        Expect(By(behind, Wall(Vector3.UnitX, "M[ARSN]_l.mtd", true)) == Bit(MapSunShade.Caster.Front) && By(behind, Wall(-Vector3.UnitX, "M[ARSN]_l.mtd", true)) == Bit(MapSunShade.Caster.Back), "a wall drawn towards the sun, and one drawn away from it");
+        Expect(By(behind, Wall(Vector3.UnitX, "M[ARSN]_l.mtd", false)) == (Bit(MapSunShade.Caster.Front) | Bit(MapSunShade.Caster.Back)) && By(behind, Wall(Vector3.UnitX, "M[ARSN]_l_e.mtd", true)) == Bit(MapSunShade.Caster.Cut)
+               && By(behind, Wall(Vector3.UnitX, "M[ARSN]_l.mtd", true), only: true) == Bit(MapSunShade.Caster.Only) && By(behind, Wall(Vector3.UnitX, "M[ARSN]_l.mtd", true), big: true) == Bit(MapSunShade.Caster.Big)
+               && By(behind, Wall(Vector3.UnitX, "M[A]_NoLight.mtd", true)) == 0, "two-sided, alpha-tested, shadow-only, large and unlit ones");
+        Expect(By(new(-5, 0, 10), Wall(Vector3.UnitX, "M[ARSN]_l.mtd", true)) == 0 && By(new(2, 0, 10), Wall(Vector3.UnitX, "M[ARSN]_l.mtd", true)) == 0, "past the shade and before the wall");
+
+        // The ground's own mask from that sun: the agreement is whole there, and not for a sun a quarter turn on.
+        var points = ground.Where(p => p.X is < -4.5f or > -3.5f and < -0.5f or > 0.5f).Select(p => new MapSurfaceLight.Point(p, Vector3.UnitY, Vector3.Zero, Vector3.UnitY, 0, p.X is > -4 and < 0 ? 0 : 1, 1, 0)).ToList();
+        double Agree(float turn)
+        {
+            var view = new MapSunShade(MapSunShade.ToSun(angle with { Y = angle.Y + turn }), ground, 0.25f, 1_000_000);
+            foreach (var face in MapSunShade.Faces(Wall(Vector3.UnitX, "M[ARSN]_l.mtd", false), Matrix4x4.Identity, false, false))
+                view.Draw(face);
+            return MapSunShadeDiag.Agree(view, points);
+        }
+        Expect(Agree(0) > 0.98 && Agree(MathF.PI / 2) < 0.6 && Agree(MathF.PI) < 0.55, $"{Agree(0):0.00} {Agree(MathF.PI / 2):0.00} {Agree(MathF.PI):0.00}");
+        var seen = new[] { new MapSunShadeDiag.Seen(2, 0, 0, 0, default), new MapSunShadeDiag.Seen(1, 1, Bit(MapSunShade.Caster.Front), 0, default), new MapSunShadeDiag.Seen(1, 0.5f, Bit(MapSunShade.Caster.Back), 0, default) };
+        Expect(MapSunShadeDiag.Sum(seen, [MapSunShade.Caster.Front]) == (4, 1.5, 2.5, 1) && MapSunShadeDiag.Sum(seen, [MapSunShade.Caster.Front, MapSunShade.Caster.Back]) == (4, 1.5, 2, 1.5), "sun too much and too little");
     }
 
     private static void SurfaceTurn()
