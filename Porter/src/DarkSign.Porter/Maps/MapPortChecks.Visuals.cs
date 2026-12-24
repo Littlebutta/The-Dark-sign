@@ -828,7 +828,7 @@ public static partial class MapPortChecks
         Expect(port.Textures.All(t => !t.Contains("water")), "the DS3 water texture isn't asked for");
     }
 
-    private static (MapModelPort Port, BND4 HostBnd) VisualPort(bool plain = false, bool water = false, bool legacy = false, bool lightmap = false, bool layered = false)
+    private static (MapModelPort Port, BND4 HostBnd) VisualPort(bool plain = false, bool water = false, bool legacy = false, bool lightmap = false, bool layered = false, bool dome = false)
     {
         var matbins = new Dictionary<string, BinderFile>();
         var flvers = new List<FLVER2>();
@@ -839,6 +839,8 @@ public static partial class MapPortChecks
                 matbin.Samplers.Add(new MATBIN.Sampler { Type = s, Path = @"N:\GR\data\Other\SysTex\SYSTEX_Dummy.tif" });
             // As every vanilla map material has it: off (the material's meshes cast shadows).
             matbin.Params.Add(new MATBIN.Param { Name = MapModelPort.NoShadowParam, Type = MATBIN.ParamType.Bool, Value = false });
+            if (shader == "M[A]_NoLight")
+                matbin.Params.Add(new MATBIN.Param { Name = "M_A__NoLight_snp_0_color_0", Type = MATBIN.ParamType.Float5, Value = new[] { 1f, 1, 1, 1, 0.3f } });
             matbins[name] = new(Binder.FileFlags.Flag1, matbins.Count, $@"N:\GR\data\INTERROOT_win64\material\matbin\Map_m10_00\matxml\{name}.matbin", MATBIN.Read(matbin.Write()).Write());
             flvers.Add(SyntheticFlver(0x2001A, $@"N:\GR\data\Material\mtd\Map_m10_00\matxml\{name}.matxml"));
         }
@@ -901,8 +903,23 @@ public static partial class MapPortChecks
             bin.Params.Add(new MATBIN.Param { Name = "g_GX_bDisableDepthWrite", Type = MATBIN.ParamType.Bool, Value = true });
             bin.Params.Add(new MATBIN.Param { Name = "g_BlendMode", Type = MATBIN.ParamType.Int, Value = 2 });
             bin.Params.Add(new MATBIN.Param { Name = "g_AlphaRef", Type = MATBIN.ParamType.Int2, Value = new[] { 0, 0 } });
+            bin.Params.Add(new MATBIN.Param { Name = "g_DiffuseColor", Type = MATBIN.ParamType.Float3, Value = new[] { 1f, 1, 1 } });
+            bin.Params.Add(new MATBIN.Param { Name = "g_DiffuseColorPower", Type = MATBIN.ParamType.Float, Value = 1f });
+            bin.Params.Add(new MATBIN.Param { Name = "g_DiffuseColor_UseCAParam", Type = MATBIN.ParamType.Bool, Value = true });
+            bin.Params.Add(new MATBIN.Param { Name = "g_DiffuseColorPower_UseCAParam", Type = MATBIN.ParamType.Bool, Value = true });
             bin.Samplers.Add(new MATBIN.Sampler { Type = MapModelPort.LegacyAlbedoSampler, Path = "", Unk14 = Vector2.One });
             matbins["M[A]_al_NoLight"] = new(Binder.FileFlags.Flag1, matbins.Count, @"N:\GR\data\INTERROOT_win64\material\matbin\map\matxml\M[A]_al_NoLight.matbin", MATBIN.Read(bin.Write()).Write());
+        }
+        if (dome)
+        {
+            // Elden Ring's copy of DS3's two-layer dome material (allmaterial, 2026-12-24); no vanilla map piece uses it.
+            var bin = new MATBIN { ShaderPath = $@"N:\GR\data\Material\spx\{MapSkyDomes.Shader}.spx", SourcePath = $@"N:\GR\data\Material\mtd\map\matxml\{MapSkyDomes.Matbin}.matxml" };
+            bin.Params.Add(new MATBIN.Param { Name = "g_GX_bOverrideCAParam", Type = MATBIN.ParamType.Bool, Value = true });
+            bin.Params.Add(new MATBIN.Param { Name = MapModelPort.NoShadowParam, Type = MATBIN.ParamType.Bool, Value = false });
+            bin.Params.Add(new MATBIN.Param { Name = "g_DiffuseMapColor", Type = MATBIN.ParamType.Float3, Value = new[] { 1f, 1, 1 } });
+            foreach (var sampler in new[] { "0_GSBlendMap_ShininessMap_0", "1_GSBlendMap_AlbedoMap_0", "2_GSBlendMap_AlbedoMap_1", "3_GSBlendMap_BlendEdgeTexture" })
+                bin.Samplers.Add(new MATBIN.Sampler { Type = $"{MapSkyDomes.Shader}_snp_Texture2D_{sampler}", Path = "", Unk14 = Vector2.One });
+            matbins[MapSkyDomes.Matbin] = new(Binder.FileFlags.Flag1, matbins.Count, $@"N:\GR\data\INTERROOT_win64\material\matbin\map\matxml\{MapSkyDomes.Matbin}.matbin", MATBIN.Read(bin.Write()).Write());
         }
         var hostBnd = new BND4();
         hostBnd.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 200, @"N:\GR\data\Model\map\m45_00_00_00\m45_00_00_00_001000\sib\m45_00_00_00_001000.flver", flvers[0].Write()));
@@ -1115,7 +1132,7 @@ public static partial class MapPortChecks
                  {
                      ("M[ARSN]", "opaque"), ("M[ARSN]_l", "opaque"), ("M[ARSN]_4m_et1_l", "opaque"), ("M[ARSN]_e", "edge"), ("M[ARSN]_l_e", "edge"),
                      ("M[ARSN]_e_grass", "edge"), ("M[ARSN]_Alp", "edge"), ("M[A]_NoLight", "nolight"), ("M[A]_2m_NoLight_scroll", "nolight"), ("M[A]_NoLight_e", "nolight-edge"),
-                     ("M[A]_al_NoLight", "nolight-blend"), ("M[A]_al_m_NoLight_Opacity", "nolight-opacity"), ("M[A]_add", "nolight-add"), ("M[ARSN]_al", "alpha"), ("M[A]_Add_NoLight", "nolight-add"),
+                     ("M[A]_al_NoLight", "nolight-blend"), ("M[A]_al_m_NoLight_Opacity", "nolight-opacity"), ("M[A]_add", "nolight-add"), ("M[ARSN]_al", "alpha"), ("M[A]_al_Moon", "nolight-blend"), ("M[A]_al", "alpha"), ("M[A]_Add_NoLight", "nolight-add"),
                      ("M[ARSN]_Decal", "none"), ("M[Shadow]", "none"), ("M[ARSN]_Water_3normaltet", "water"), ("M[ARSN]_Water_DL", "water"), ("M[A]_Waterfall_add", "none"), ("M[Fog]", "none"),
                      ("M[Interior]", "nolight"),
                  })
@@ -1220,8 +1237,8 @@ public static partial class MapPortChecks
             }
             cards.Meshes.Add(glow);
             var cardsOut = ConvertOne(cardsPort, cardsBnd, FLVER2.Read(cards.Write()));
-            Expect(cardsOut.Meshes.Count == 1 && cardsPort.SkyFades.Cards == 1,
-                $"the cloud card is left out (drew as a solid wall), the sun glow is drawn: {cardsOut.Meshes.Count} / {cardsPort.SkyFades.Summary}");
+            Expect(cardsOut.Meshes.Count == 2 && cardsPort.SkyFades is { Cards: 1, Baked: 2 },
+                $"the cloud card and the sun glow are both drawn: {cardsOut.Meshes.Count} / {cardsPort.SkyFades.Summary}");
             var glowMat = cardsPort.Materials.FirstOrDefault(m => m.Template.Kind == "nolight-add");
             Expect(glowMat is not null && glowMat.Albedo.StartsWith("m30_00_sky_06_a" + MapSkyFades.Suffix),
                 $"kinds and baked textures: {string.Join(", ", cardsPort.Materials.Select(m => m.Template.Kind + " " + m.Albedo))}");
@@ -1257,8 +1274,8 @@ public static partial class MapPortChecks
             var mat = legacyOut.Materials[legacyOut.Meshes[0].MaterialIndex];
             var gx = legacyOut.GXLists[mat.GXIndex];
             Expect(mat.MTD.EndsWith(@"\map\matxml\" + legacyMats[0].Name + ".matxml", StringComparison.Ordinal)
-                   && string.Join(" ", gx.Select(g => $"{g.ID}:{g.Unk04}:{Convert.ToHexString(g.Data)}")) == "GX14:101:0000803F0000803F0000803F0000803F000000000000000000000000 GX20:100:000000000000000000000000",
-                $"the legacy material path and s83200's GX list: {mat.MTD} / {string.Join(" ", gx.Select(g => $"{g.ID}:{g.Unk04}:{Convert.ToHexString(g.Data)}"))}");
+                   && string.Join(" ", gx.Select(g => $"{g.ID}:{g.Unk04}:{Convert.ToHexString(g.Data)}")) == $"GX14:101:0000803F0000803F0000803F{Convert.ToHexString(BitConverter.GetBytes(legacyPort.UnlitScale))}000000000000000000000000 GX20:100:000000000000000000000000",
+                $"the legacy material path and s83200's GX list, at the map's unlit strength: {mat.MTD} / {string.Join(" ", gx.Select(g => $"{g.ID}:{g.Unk04}:{Convert.ToHexString(g.Data)}"))}");
             Expect(LayoutText(legacyOut.BufferLayouts[legacyOut.Meshes[0].VertexBuffers[0].LayoutIndex]) == "Position0:Float3 Normal0:UByte4 VertexColor1:UByte4Norm UV0:Short2",
                 $"DS3's (and s83200's) vertex layout: {LayoutText(legacyOut.BufferLayouts[legacyOut.Meshes[0].VertexBuffers[0].LayoutIndex])}");
             var legacyBin = MATBIN.Read(legacyPort.MatbinFiles(0).Single().Bytes);

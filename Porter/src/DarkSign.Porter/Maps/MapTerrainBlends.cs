@@ -201,7 +201,7 @@ public static class MapTerrainBlends
     /// <summary>What <see cref="ApplySky"/> did, for the port log.</summary>
     public sealed class SkyStats
     {
-        public int Meshes, SecondLayer, OwnUv;
+        public int Meshes, SecondLayer, OwnUv, Blended;
         public readonly List<string> Shown = [];
 
         public void Add(SkyStats other)
@@ -209,12 +209,13 @@ public static class MapTerrainBlends
             Interlocked.Add(ref Meshes, other.Meshes);
             Interlocked.Add(ref SecondLayer, other.SecondLayer);
             Interlocked.Add(ref OwnUv, other.OwnUv);
+            Interlocked.Add(ref Blended, other.Blended);
             lock (Shown)
                 Shown.AddRange(other.Shown);
         }
 
         public string Summary =>
-            $"sky domes: {Meshes} two-layer meshes, {SecondLayer} show their second layer ({OwnUv} on its own texture coordinates, DS3's UV 2)"
+            $"sky domes: {Meshes} two-layer meshes, {Blended} drawn with both layers by DS3's own dome shader ({MapSkyDomes.Shader}), {SecondLayer} show their second layer ({OwnUv} on its own texture coordinates, DS3's UV 2)"
             + (Shown.Count > 0 ? " (" + string.Join(", ", Shown.Distinct().Take(12)) + ")" : "");
     }
 
@@ -236,8 +237,12 @@ public static class MapTerrainBlends
     /// drew sky_01 on UV 1, so the whole dome showed one smeared middle row of it: the streaky cyan sky under a
     /// starry cap in Devin's 2026-11-20 screenshot.
     /// </para>
+    /// <para>
+    /// Since 2026-12-24 this is only for a dome <see cref="MapSkyDomes"/> can't draw (one of its four textures missing, or
+    /// Elden Ring's materials without DS3's dome shader): <paramref name="blended"/> names the meshes it does draw.
+    /// </para>
     /// </summary>
-    public static void ApplySky(FLVER2 flver, SkyStats stats)
+    public static void ApplySky(FLVER2 flver, SkyStats stats, Func<FLVER2.Mesh, bool>? blended = null)
     {
         var layerMaterials = new Dictionary<int, int>();
         foreach (var mesh in flver.Meshes)
@@ -248,6 +253,8 @@ public static class MapTerrainBlends
             if (!IsSkyBlend(material.MTD))
                 continue;
             stats.Meshes++;
+            if (blended?.Invoke(mesh) == true)
+                continue;
             int entry = WeightEntry(flver, mesh);
             if (entry < 0 || mesh.Vertices.Any(v => v.UVs.Count < entry + 1) || Slot(material, "AlbedoMap", 1) is null)
                 continue;
