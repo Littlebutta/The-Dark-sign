@@ -254,6 +254,9 @@ public sealed class PeopleArmour
         var shipped = source.Files.Where(f => TPF.Is(f.Bytes)).SelectMany(f => TPF.Read(f.Bytes).Textures).Select(t => t.Name)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var textureName = Enemies.ChrModel.OwnedNames(Rename, newTag + (lod ? "_L" : ""), shipped);
+        var own = new List<Enemies.ChrMaterial>();
+        TPF? textures = null;
+        string textureLeaf = "";
         foreach (var file in source.Files)
         {
             var leaf = Rename(ItemText.Leaf(file.Name));
@@ -265,7 +268,7 @@ public sealed class PeopleArmour
                 var seeThrough = mtds is not null && _er is not null
                     && flver.Materials.Any(m => mtds.TryGetValue(Enemies.ChrBlend.Key(m.MTD), out var draw) && draw.Blended)
                     ? Enemies.ChrBlend.Find(_er) : null;
-                materials.AddRange(Enemies.ChrModel.Convert(flver, templateFlver, newTag + (lod ? "_L" : ""), textureName,
+                own.AddRange(Enemies.ChrModel.Convert(flver, templateFlver, newTag + (lod ? "_L" : ""), textureName,
                     $@"N:\GR\data\Model\parts\FullBody\{newTag}\tex\", plainMaterials: true, erNodes: true, ds3Mtds: mtds, seeThrough: seeThrough));
                 Interlocked.Add(ref _hairCut, Enemies.ChrModel.HairCutOut);
                 Interlocked.Add(ref _seeThrough, Enemies.ChrModel.SeeThrough);
@@ -273,10 +276,25 @@ public sealed class PeopleArmour
                 files.Add(new BinderFile(templateFlverFile.Flags, 200, folder + leaf, flver.Write()));
             }
             else if (TPF.Is(file.Bytes))
-                files.Add(new BinderFile(tpfFlags, 100, folder + leaf, Enemies.ChrModel.ConvertTpf(TPF.Read(file.Bytes), textureName, flatMetallic: true).Write()));
+            {
+                var tpf = Enemies.ChrModel.ConvertTpf(TPF.Read(file.Bytes), textureName);
+                if (textures is null)
+                    (textures, textureLeaf) = (tpf, leaf);
+                else
+                    textures.Textures.AddRange(tpf.Textures);
+            }
         }
         if (!files.Any(f => f.ID == 200))
             throw new InvalidDataException("the DS3 binder has no model");
+        // DS3's metal and shine (Ds3Surface). Up to PR #519 all DS3 armour, the player's and the people's, had a flat "not
+        // metal" map over DS3's colours, which are near black wherever the surface is metal: plate, mail and buckles were
+        // drawn dark grey and without a glint.
+        if (textures is not null)
+        {
+            own = Enemies.ChrModel.ConvertSurfaces(textures, own);
+            files.Add(new BinderFile(tpfFlags, 100, folder + textureLeaf, textures.Write()));
+        }
+        materials.AddRange(own);
         template.Files = files.OrderBy(f => f.ID).ToList();
         return template;
     }

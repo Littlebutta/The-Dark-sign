@@ -164,12 +164,12 @@ public static class ChrModel
             if (plainMaterials)
             {
                 // Meshes with the same textures share one material file.
-                var key = (albedo, normal, metallic, alphaTest, emissive, uvScale, blendMode, alphaRef, glowScale);
+                var key = (albedo, normal, specular, alphaTest, emissive, uvScale, blendMode, alphaRef, glowScale);
                 if (!plain.TryGetValue(key, out var name))
                 {
                     plain[key] = name = $"C[{newTag}]_ds3_{plain.Count}";
                     materials.Add(new ChrMaterial(emissive is not null ? glow!.Matbin : blend ? seeThrough!.Matbin : ChrMaterial.PlainSource, name, albedo, normal, metallic)
-                        { Plain = true, AlphaTest = alphaTest, TextureFolder = textureFolder, Emissive = emissive, UvScale = uvScale, BlendMode = blendMode, AlphaRef = alphaRef, GlowScale = glowScale });
+                        { Plain = true, AlphaTest = alphaTest, Reflectance = specular, TextureFolder = textureFolder, Emissive = emissive, UvScale = uvScale, BlendMode = blendMode, AlphaRef = alphaRef, GlowScale = glowScale });
                 }
                 m.MTD = $@"N:\GR\data\Material\mtd\Chr\matxml\{name}.matxml";
                 if (blend)
@@ -434,19 +434,18 @@ public static class ChrModel
     public static string TextureName(string name, string oldTag, string newTag) =>
         name.Replace(oldTag, newTag, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>DS3 textures renamed to the new ID; with <paramref name="flatMetallic"/> plus a flat _m (metallic) map per _r (reflectance) map.</summary>
     public static bool IsDds(byte[]? bytes) => bytes is { Length: >= 128 } && bytes[0] == 'D' && bytes[1] == 'D' && bytes[2] == 'S' && bytes[3] == ' ';
 
-    public static TPF ConvertTpf(TPF tpf, int ds3Chr, int newChr, bool flatMetallic = false, List<string>? leftOut = null)
+    /// <summary>DS3 textures renamed to the new ID (<see cref="ConvertSurfaces"/> then turns them into Elden Ring's).</summary>
+    public static TPF ConvertTpf(TPF tpf, int ds3Chr, int newChr, List<string>? leftOut = null)
     {
         string oldTag = $"c{ds3Chr:D4}", newTag = $"c{newChr:D4}";
-        return ConvertTpf(tpf, n => TextureName(n, oldTag, newTag), flatMetallic, leftOut);
+        return ConvertTpf(tpf, n => TextureName(n, oldTag, newTag), leftOut);
     }
 
     /// <summary>The same for any texture binder: <paramref name="rename"/> gives each texture its new name.</summary>
-    public static TPF ConvertTpf(TPF tpf, Func<string, string> rename, bool flatMetallic = false, List<string>? leftOut = null)
+    public static TPF ConvertTpf(TPF tpf, Func<string, string> rename, List<string>? leftOut = null)
     {
-        var added = new List<TPF.Texture>();
         // A texture that isn't a DDS file stops the whole binder's write (SoulsFormats reads each PC texture's DDS
         // header): 1.0.347, c6330 Big Locust ("%)!") and c6331 Small Locust ("??|") built on Elden Ring bodies.
         // A console texture gets its DDS header back; anything else is left out and named.
@@ -470,11 +469,20 @@ public static class ChrModel
         {
             t.Name = rename(t.Name);
             t.Platform = TPF.TPFPlatform.PC;
-            if (flatMetallic && t.Name.EndsWith("_r", StringComparison.OrdinalIgnoreCase))
-                added.Add(new TPF.Texture(t.Name[..^2] + "_m", 103, 0, ModelPort.BlackBc4Dds(), TPF.TPFPlatform.PC));
         }
-        tpf.Textures.AddRange(added);
         return tpf;
+    }
+
+    /// <summary>
+    /// Turns the DS3 textures the materials draw with into Elden Ring's (<see cref="Ds3Surface"/>), in <paramref name="textures"/>,
+    /// and gives the materials with the colour and metal textures they now use. Every one gets a metal map: an unset
+    /// sampler, or one that names a texture no file has, is drawn with whatever the game last had there.
+    /// </summary>
+    public static List<ChrMaterial> ConvertSurfaces(TPF textures, List<ChrMaterial> materials)
+    {
+        static Ds3Surface.Surface? Of(ChrMaterial m) => m.Plain && m.Albedo is not null ? new(m.Albedo, m.Reflectance, m.Normal) : null;
+        var made = Ds3Surface.Convert(textures, materials.Select(Of).OfType<Ds3Surface.Surface>());
+        return [.. materials.Select(m => Of(m) is { } surface && made.TryGetValue(surface, out var now) ? m with { Albedo = now.Colour, Metallic = now.Metal } : m)];
     }
 
     /// <summary>
@@ -602,6 +610,8 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
 
     public bool Plain { get; init; }
     public bool AlphaTest { get; init; }
+    /// <summary>DS3's reflectance map by its new name, before <see cref="ChrModel.ConvertSurfaces"/> made the metal map of it.</summary>
+    public string? Reflectance { get; init; }
     /// <summary>DS3 draws it see-through: the Elden Ring blend mode (2 alpha, 4 additive) and alpha cut its copy gets (<see cref="ChrBlend"/>); 0 = solid.</summary>
     public int BlendMode { get; init; }
     public int AlphaRef { get; init; }

@@ -100,61 +100,117 @@ public static class Ds3Surface
         return smooth * smooth;
     }
 
+    /// <summary>One DS3 material's maps, by texture name: its colour, reflectance (null: a plain non-metal) and normal map.</summary>
+    public readonly record struct Surface(string Colour, string? Reflectance, string? Normal);
+
     /// <summary>
-    /// Converts a DS3 texture file's surfaces in place: an _m (metal) map for every _r, the matching _a recoloured, and
-    /// every normal map's gloss. Textures are replaced, never changed in place, so a shared one is not converted twice.
-    /// A texture that can't be read keeps what DS3 gave it, and is named in the log.
+    /// Converts a DS3 texture file whose materials use maps of one name together (weapons: WP_A_0201_a with
+    /// WP_A_0201_r): an _m (metal) map for every _r, the matching _a recoloured, and every normal map's gloss.
     /// </summary>
     public static void Convert(TPF tpf)
     {
-        var byName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < tpf.Textures.Count; i++)
-            byName.TryAdd(tpf.Textures[i].Name, i);
-        int count = tpf.Textures.Count;
-        var reflectances = new Dictionary<string, List<Level>>(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < count; i++)
-        {
-            // A LOD texture carries the LOD mark after the map letter (WP_A_9020_r_l -> WP_A_9020_m_l), as Elden Ring's do.
-            if (Split(tpf.Textures[i].Name, 'r') is not { } name || byName.ContainsKey($"{name.Stem}_m{name.Lod}"))
-                continue;
-            byte[] metal = ModelPort.BlackBc4Dds();
-            try
-            {
-                var reflectance = Read(tpf.Textures[i].Bytes);
-                reflectances[name.Stem + name.Lod] = reflectance;
-                // The two maps are one answer: without a colour texture to write, the surface stays a non-metal.
-                if (byName.TryGetValue($"{name.Stem}_a{name.Lod}", out int a) && WeaponTextures.AlbedoFormat(tpf.Textures[a].Bytes) is { } format
-                    && MetalMaps(Read(tpf.Textures[a].Bytes), reflectance, format) is { } maps)
-                {
-                    metal = maps.Metal;
-                    tpf.Textures[a] = With(tpf.Textures[a], maps.Albedo);
-                }
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                Console.Error.WriteLine($"warning: {tpf.Textures[i].Name}: kept a flat metallic map ({ex.GetType().Name}: {ex.Message})");
-            }
-            tpf.Textures.Add(new TPF.Texture($"{name.Stem}_m{name.Lod}", 103, 0, metal, TPF.TPFPlatform.PC));
-        }
-        for (int i = 0; i < count; i++)
-        {
-            if (Split(tpf.Textures[i].Name, 'n') is not { } name)
-                continue;
-            try
-            {
-                if (GlossMap(tpf.Textures[i].Bytes, reflectances.GetValueOrDefault(name.Stem + name.Lod)) is { } glossed)
-                    tpf.Textures[i] = With(tpf.Textures[i], glossed);
-                else
-                    Console.Error.WriteLine($"warning: {tpf.Textures[i].Name}: DS3's gloss kept as it is (unknown texture format)");
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                Console.Error.WriteLine($"warning: {tpf.Textures[i].Name}: DS3's gloss kept as it is ({ex.GetType().Name}: {ex.Message})");
-            }
-        }
+        var names = tpf.Textures.Select(t => t.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var stems = tpf.Textures.Select(t => Split(t.Name, 'r')).OfType<(string Stem, string Lod)>().Where(n => !names.Contains($"{n.Stem}_m{n.Lod}")).ToList();
+        Convert(tpf, stems.Select(n => new Surface($"{n.Stem}_a{n.Lod}", $"{n.Stem}_r{n.Lod}", $"{n.Stem}_n{n.Lod}")));
     }
 
-    private static TPF.Texture With(TPF.Texture t, byte[] dds) => new(t.Name, t.Format, t.Flags1, dds, t.Platform);
+    /// <summary>
+    /// Converts a DS3 texture file for the materials that draw with it, and gives the colour and metal texture each of
+    /// them now uses. The two are one answer (<see cref="Solve"/>), so they are made per pair of DS3 maps: DS3 often draws
+    /// several outfits over one reflectance map (c1240's three bodies), and now and then one colour over two. Textures are
+    /// replaced, never changed in place, so a shared one is not converted twice. One that can't be read keeps what DS3
+    /// gave it, as a non-metal, and is named in the log.
+    /// </summary>
+    public static Dictionary<Surface, (string Colour, string Metal)> Convert(TPF tpf, IEnumerable<Surface> surfaces)
+    {
+        var at = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < tpf.Textures.Count; i++)
+            at.TryAdd(tpf.Textures[i].Name, i);
+        var original = tpf.Textures.ToList();
+        var read = new Dictionary<string, List<Level>>(StringComparer.OrdinalIgnoreCase);
+        List<Level>? Map(string? name)
+        {
+            if (name is null)
+                return null;
+            if (read.TryGetValue(name, out var known))
+                return known;
+            if (!at.TryGetValue(name, out int i))
+                return Flat(name) is { } flat ? read[name] = flat : null;
+            return read[name] = Read(original[i].Bytes);
+        }
+
+        var made = new Dictionary<Surface, (string, string)>();
+        var glossed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var taken = original.Select(t => t.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var all = surfaces.Distinct().ToList();
+        foreach (var colour in all.GroupBy(s => s.Colour, StringComparer.OrdinalIgnoreCase))
+        {
+            var (stem, lod) = Split(colour.Key, 'a') ?? (colour.Key, "");
+            bool first = true;
+            foreach (var pair in colour.GroupBy(s => s.Reflectance, StringComparer.OrdinalIgnoreCase))
+            {
+                // The first keeps the colour's name; a second reflectance under the same colour is a pair of its own.
+                string metalName = $"{stem}_m{lod}", colourName = colour.Key;
+                for (int number = 2; !taken.Add(metalName) || (!first && taken.Contains(colourName)); number++)
+                    (metalName, colourName) = ($"{stem}_{number}_m{lod}", first ? colour.Key : $"{stem}_{number}_a{lod}");
+                bool keeps = first;
+                first = false;
+                taken.Add(colourName);
+                (byte[] Metal, byte[] Colour)? maps = null;
+                if (at.TryGetValue(colour.Key, out int a))
+                {
+                    try
+                    {
+                        if (Map(pair.Key) is { } reflectance && WeaponTextures.AlbedoFormat(original[a].Bytes) is { } format)
+                            maps = MetalMaps(Map(colour.Key)!, reflectance, format);
+                    }
+                    catch (Exception ex) when (ex is not OutOfMemoryException)
+                    {
+                        Console.Error.WriteLine($"warning: {colour.Key} over {pair.Key}: drawn as a non-metal ({ex.GetType().Name}: {ex.Message})");
+                    }
+                    var recoloured = new TPF.Texture(colourName, original[a].Format, original[a].Flags1, maps?.Colour ?? original[a].Bytes, original[a].Platform);
+                    if (keeps)
+                        tpf.Textures[a] = recoloured;
+                    else
+                        tpf.Textures.Add(recoloured);
+                }
+                tpf.Textures.Add(new TPF.Texture(metalName, 103, 0, maps?.Metal ?? ModelPort.BlackBc4Dds(), TPF.TPFPlatform.PC));
+                foreach (var surface in pair)
+                    made[surface] = (at.ContainsKey(colour.Key) ? colourName : colour.Key, metalName);
+            }
+        }
+
+        // Every normal map's gloss, over the reflectance of the first material that draws with it.
+        var over = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var surface in all.Where(s => s.Normal is not null))
+            over.TryAdd(surface.Normal!, surface.Reflectance);
+        foreach (var t in original)
+        {
+            if ((!over.ContainsKey(t.Name) && Split(t.Name, 'n') is null) || !glossed.Add(t.Name))
+                continue;
+            int i = tpf.Textures.FindIndex(x => ReferenceEquals(x, t));
+            if (i < 0)
+                continue;
+            try
+            {
+                if (GlossMap(t.Bytes, Map(over.GetValueOrDefault(t.Name))) is { } dds)
+                    tpf.Textures[i] = new TPF.Texture(t.Name, t.Format, t.Flags1, dds, t.Platform);
+                else
+                    Console.Error.WriteLine($"warning: {t.Name}: DS3's gloss kept as it is (unknown texture format)");
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Console.Error.WriteLine($"warning: {t.Name}: DS3's gloss kept as it is ({ex.GetType().Name}: {ex.Message})");
+            }
+        }
+        return made;
+    }
+
+    /// <summary>DS3's flat reflectance maps say their colour in their name (Reflectance_060_060_060_r, the Pus of Man's) and are in no character's files.</summary>
+    private static List<Level>? Flat(string name) =>
+        System.Text.RegularExpressions.Regex.Match(name, @"Reflectance_(\d{3})_(\d{3})_(\d{3})", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } m
+            ? [new Level([new ColorRgba32((byte)int.Parse(m.Groups[1].Value), (byte)int.Parse(m.Groups[2].Value), (byte)int.Parse(m.Groups[3].Value), 255)], 1, 1)]
+            : null;
 
     /// <summary>"WP_A_9020_r_l" with letter 'r' -> ("WP_A_9020", "_l"); null for another map.</summary>
     private static (string Stem, string Lod)? Split(string name, char letter)
@@ -478,6 +534,22 @@ public static class Ds3Surface
         }
         var reread = TPF.Read(tpf.Write());
         Check(reread.Textures.Count == 6, "TPF round-trips with 6 textures");
+
+        // Materials that share maps, as c1240's three bodies do one reflectance: a metal map for each colour, one colour
+        // over two reflectances twice, a flat reflectance DS3 gives by name only, and one no file has.
+        var shared = new TPF { Platform = TPF.TPFPlatform.PC, Encoding = 1, Flag2 = 3 };
+        foreach (var name in new[] { "body_a", "body2_a" })
+            shared.Textures.Add(new TPF.Texture(name, 0, 0, WeaponTextures.Encode(a, n, n, CompressionFormat.Bc1, 72), TPF.TPFPlatform.PC));
+        shared.Textures.Add(new TPF.Texture("body_r", 0, 0, WeaponTextures.Encode(r, n, n, CompressionFormat.Bc1, 72), TPF.TPFPlatform.PC));
+        shared.Textures.Add(new TPF.Texture("body_n", 0, 0, WeaponTextures.Encode(normal, n, n, CompressionFormat.Bc7, 98), TPF.TPFPlatform.PC));
+        Surface one = new("body_a", "body_r", "body_n"), two = new("body2_a", "body_r", "body_n"), flat = new("body_a", "Reflectance_060_060_060_r", "body_n"), lost = new("skin_a", "skin_r", null);
+        var made = Convert(shared, [one, two, one, flat, lost]);
+        byte First(string name) => WeaponTextures.Decode(shared.Textures.Single(t => t.Name == name).Bytes).Pixels[0].r;
+        Check(made[one] == ("body_a", "body_m") && made[two] == ("body2_a", "body2_m") && First("body_m") > 240 && First("body2_m") > 240 && First("body_a") > 150 && First("body2_a") > 150,
+            "two colours over one reflectance each get their own metal map and colour");
+        Check(made[flat] == ("body_2_a", "body_2_m") && First("body_2_a") < 100, $"the same colour over a second reflectance, given by name only (60 60 60), is a pair of its own ({First("body_2_a")})");
+        Check(made[lost] == ("skin_a", "skin_m") && First("skin_m") == 0 && !shared.Textures.Any(t => t.Name == "skin_a"), "a colour no file has still gets a (non-metal) metal map");
+        Check(shared.Textures.Select(t => t.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == shared.Textures.Count, "no texture name twice");
 
         // LOD layout: Elden Ring's LOD binders name textures <main name>_l and draw with
         // the main model's MATBIN.

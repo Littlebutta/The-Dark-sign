@@ -1186,18 +1186,15 @@ public static class EnemySelfTest
             && lowTpf.Encoding == 1 && lowTpf.Flag2 == 3);
         var r1 = new TPF { Platform = TPF.TPFPlatform.PC };
         r1.Textures.Add(new TPF.Texture("c1100_body_r", 0, 0, dds16, TPF.TPFPlatform.PC));
-        var r2 = new TPF { Platform = TPF.TPFPlatform.PC };
-        r2.Textures.Add(new TPF.Texture("c1100_body_r", 0, 0, dds16, TPF.TPFPlatform.PC));
-        Check("converted textures get a flat metallic map only for fallback enemy-model F (the default reads metal from the reflectance map later)",
-            ChrModel.ConvertTpf(r1, 1100, 7000).Textures.Select(t => t.Name).SequenceEqual(["c7000_body_r"])
-            && ChrModel.ConvertTpf(r2, 1100, 7000, flatMetallic: true).Textures.Select(t => t.Name).SequenceEqual(["c7000_body_r", "c7000_body_m"]));
+        Check("converted textures are renamed and nothing else (ConvertSurfaces makes the metal maps, for the materials that draw with them)",
+            ChrModel.ConvertTpf(r1, 1100, 7000).Textures.Select(t => t.Name).SequenceEqual(["c7000_body_r"]));
 
         // A texture that isn't a DDS file (1.0.347: the locusts' "%)!") is left out and named, so the binder can be written.
         var odd = new TPF { Platform = TPF.TPFPlatform.PC, Encoding = 1, Flag2 = 3 };
         odd.Textures.Add(new TPF.Texture("c6330_body_a", 0, 0, dds16, TPF.TPFPlatform.PC));
         odd.Textures.Add(new TPF.Texture { Name = "c6330_weapon_r", Format = 0, Bytes = [0x25, 0x29, 0x21, 0x00, .. new byte[200]] });
         var leftOut = new List<string>();
-        var oddConverted = ChrModel.ConvertTpf(odd, 6330, 7000, false, leftOut);
+        var oddConverted = ChrModel.ConvertTpf(odd, 6330, 7000, leftOut);
         bool written;
         try { _ = oddConverted.Write(); written = true; }
         catch (Exception) { written = false; }
