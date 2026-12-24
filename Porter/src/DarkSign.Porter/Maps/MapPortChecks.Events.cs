@@ -11,6 +11,7 @@ public static partial class MapPortChecks
         yield return ("event port: map entities, map flags and global flags move; warps go to the DS3 map's slot", EventIdMoves);
         yield return ("event port: DS3 names for instructions Elden Ring has under another name convert (enemy generators, collision switches, the backread wait), not no-ops or dropped events", EventSameInstructionRenames);
         yield return ("event port: lines both programs number alike but DarkScript3 names wrongly or not at all convert by place (body collision, dead share, always drawn, parts healed), and an event's own flag line becomes Elden Ring's", EventSameLines);
+        yield return ("event port: a character's contact with the map goes off and on where DS3's does (Elden Ring reads the line's value the other way round)", EventMapContact);
         yield return ("event port: DS3's check for a disguised character asks Elden Ring for state 95 (the Ringed City's Show Your Humanity, m51 event 15105520)", EventDisguise);
         yield return ("event port: unknown commands become no-ops, unknown conditions drop the event and its start", EventDrops);
         yield return ("event port: event parameters follow their argument and values passed in move by kind", EventParameters);
@@ -104,6 +105,31 @@ public static partial class MapPortChecks
         Expect(i[4] is { Bank: 2004, ID: 57 } && BitConverter.ToInt32(i[4].ArgData, 0) == 45000802, "parts healed");
         Expect(i[5] is { Bank: 2003, ID: 66 } && i[5].ArgData[0] == 2 && BitConverter.ToInt32(i[5].ArgData, 4) == 0 && i[5].ArgData[8] == 1, "the event's own flag on");
         Expect(i[6] is { Bank: 2003, ID: 69 } && i[6].ArgData[0] == 2 && BitConverter.ToInt32(i[6].ArgData, 4) == 0 && i[6].ArgData[8] == 0, "the event's own flag off, online");
+    }
+
+    private static void EventMapContact()
+    {
+        var defs = Emedf.Parse("""
+            { "main_classes": [ { "index": 2004, "instrs": [
+                { "name": "Set Character Gravity", "index": 10, "args": [ { "name": "Entity ID", "type": 5 }, { "name": "Disabled/Enabled", "type": 0 } ] },
+                { "name": "Set Character MapHit", "index": 31, "args": [ { "name": "Entity ID", "type": 5 }, { "name": "Disabled", "type": 0, "default": 1 } ] } ] } ] }
+            """);
+        var ds3 = new EMEVD(EMEVD.Game.DarkSouls3);
+        var hang = new EMEVD.Event(14000400, EMEVD.Event.RestBehaviorType.Default);
+        hang.Instructions.Add(Ins(2004, 10, 4000800, (byte)0)); // hanging: no gravity, no contact
+        hang.Instructions.Add(Ins(2004, 31, 4000800, (byte)1));
+        hang.Instructions.Add(Ins(2004, 10, 4000800, (byte)1)); // dropped: both back
+        hang.Instructions.Add(Ins(2004, 31, 4000800, (byte)0));
+        var passed = new EMEVD.Event(14000401, EMEVD.Event.RestBehaviorType.Default);
+        passed.Instructions.Add(Ins(2004, 31, 0, (byte)0));
+        passed.Parameters.Add(new EMEVD.Parameter(0, 4, 4, 1));
+        ds3.Events.AddRange([hang, passed]);
+        var port = new EventPort(defs, defs, [(Ds3Id, ErId)], new FlagMap());
+        port.Learn(ds3);
+        var i = port.Convert(ds3, EMEVD.Game.Sekiro, MoveToSlot).Events[0].Instructions;
+        Expect(i.Select(l => (l.ID, (int)l.ArgData[4])).SequenceEqual([(10, 0), (31, 0), (10, 1), (31, 1)]),
+            $"off with gravity off, on with gravity on ({string.Join(", ", i.Select(l => $"[{l.ID}] {l.ArgData[4]}"))})");
+        Expect(port.Stats.Notes.Count(n => n.StartsWith("FAIL event 14000401")) == 1, $"a value from outside is reported ({string.Join(" | ", port.Stats.Notes)})");
     }
 
     private static void EventKeptFlagBlocks()
