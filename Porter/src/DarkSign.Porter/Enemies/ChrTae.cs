@@ -228,10 +228,12 @@ public static class ChrTae
     /// none without it.</param>
     /// <param name="standIn">The entry's file holds the nearest DS3 move, of another ID, for want of DS3's own
     /// (see <see cref="LethalJumpTables"/>).</param>
+    /// <param name="steps">When a foot of the character comes down in the move, and which (<see cref="Footfalls"/>).</param>
     public static List<TAE.Event> Merge(List<TAE.Event> ds3Events, TAE.Animation anim, IReadOnlyDictionary<int, int> erLengths,
         IReadOnlyDictionary<int, TAE.EventGroup> templateGroups, float ds3Duration, float erDuration, ChrEffects.Session? fx = null,
         IReadOnlyDictionary<int, TAE.EventGroup>? otherGroups = null, Dictionary<int, int>? kept = null, Dictionary<int, int>? dropped = null,
-        IReadOnlyDictionary<int, int>? ds3Lengths = null, Dictionary<int, int>? lethalDropped = null, bool standIn = false, IReadOnlySet<int>? layers = null)
+        IReadOnlyDictionary<int, int>? ds3Lengths = null, Dictionary<int, int>? lethalDropped = null, bool standIn = false, IReadOnlySet<int>? layers = null,
+        IReadOnlyList<(float Time, int Dummy)>? steps = null)
     {
         float scale = ds3Duration > 0 && erDuration > 0 ? ds3Duration / erDuration : 1;
         var merged = new List<TAE.Event>();
@@ -245,7 +247,7 @@ public static class ChrTae
             // lesson: DS3 effect events were dropped silently wherever the template section had none).
             if (templateGroups.TryGetValue(type, out var proto) || otherGroups?.TryGetValue(type, out proto) == true)
                 g = proto!.GetClone();
-            else if (type == AdditiveType || ReadAlike.ContainsKey(type))
+            else if (type is AdditiveType or Footfalls.EventType || ReadAlike.ContainsKey(type))
                 g = new TAE.EventGroup(type); // Elden Ring's own groups are the event type with GroupData0
             else
                 return null;
@@ -340,6 +342,13 @@ public static class ChrTae
             AddErArguments(e.Type, bytes);
             merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, bytes, false) { Group = group });
         }
+        if (steps is { Count: > 0 } && Group(Footfalls.EventType) is { } stepGroup)
+            foreach (var (time, dummy) in steps)
+            {
+                var step = Footfalls.Event(time, dummy);
+                step.Group = stepGroup;
+                merged.Add(step);
+            }
         return merged.OrderBy(e => e.StartTime).ToList();
     }
 }
