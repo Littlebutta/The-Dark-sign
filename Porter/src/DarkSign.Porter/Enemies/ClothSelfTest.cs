@@ -46,6 +46,27 @@ internal static class ClothSelfTest
 
         Model(check);
         Material(check);
+        Part(check);
+    }
+
+    private static void Part(Action<string, bool> check)
+    {
+        check("a mesh's display numbers are read as DS3's files spell them", PartsDiag.Numbers("#36#skirt1_cloth").SequenceEqual([36]) && PartsDiag.Numbers("#68_#HR").SequenceEqual([68]) && PartsDiag.Numbers("iron").SequenceEqual([-1]));
+        var flver = new FLVER2();
+        flver.Meshes.AddRange([new FLVER2.Mesh(), new FLVER2.Mesh()]);
+        byte[] lists = [.. "CLM2"u8, .. new byte[4], 1, 0, 1, 0, .. new byte[8], 2, 0, 0, 0, 0x28, .. new byte[11], 0x28, 0, 0, 0, .. new byte[32]];
+        var files = ClothPort.PartFiles(ClothPort.Convert(Cape(), mask => mask + 8), lists, flver, Binder.FileFlags.Flag1, @"N:\parts\BD_M_5000\", "BD_M_5000");
+        var inner = BND4.Read(files[0].Bytes);
+        hkRootLevelContainer skeleton, cloth;
+        lock (AnimPort.HavokLock)
+            (skeleton, cloth) = (Maps.CollisionPort.Read(inner.Files.Single().Bytes), Maps.CollisionPort.Read(files[2].Bytes));
+        check($"an armour piece's or hair's cloth is three files, the first with its skeleton alone ({string.Join(", ", files.Select(f => $"{f.ID} {ItemText.Leaf(f.Name)}"))})",
+            files.Select(f => (f.ID, f.Name)).SequenceEqual([(400, @"N:\parts\BD_M_5000\BD_M_5000.anibnd"), (700, @"N:\parts\BD_M_5000\BD_M_5000_c.clm2"), (900, @"N:\parts\BD_M_5000\BD_M_5000_c.hkx")])
+            && inner.Files[0] is { ID: 1000000, Name: @"N:\parts\BD_M_5000\hkx\Skeleton.hkx" } && files[1].Bytes.SequenceEqual(lists)
+            && skeleton.m_namedVariants is [{ m_variant: hkaAnimationContainer { m_skeletons: [{ m_bones.Count: Bones }] } }]);
+        check($"it runs with the mesh it is part of, under that mesh's new number ({ClothPort.Cloths(cloth).Single().m_name})", ClothPort.Cloths(cloth).Single().m_name == "#09#_cape");
+        var bnd = new BND4 { Files = [new(Binder.FileFlags.Flag1, 200, "BD_M_5000.flver", []), .. files] };
+        check("and is found in the binder by its files' names", ClothPort.FilesOf(bnd) is var (hkx, clm2) && hkx == files[2].Bytes && clm2 == files[1].Bytes);
     }
 
     private static void Model(Action<string, bool> check)

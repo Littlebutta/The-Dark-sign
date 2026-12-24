@@ -159,12 +159,25 @@ internal static class PeopleFacesSelfTest
             new FLVER2.Material { Name = "#78#", MTD = @"N:\GR\data\Material\mtd\parts\matxml\P[FG_A_3002]_Cut.matxml", Textures = [new("P_Hair__snp_Texture2D_0_Mask3Map", "", Vector2.One, 0, 0, 0, 0, 0)] },
             new FLVER2.Material { Name = "#79#", MTD = @"N:\GR\data\Material\mtd\parts\matxml\P[FG_A_3002]_Blend.matxml", Textures = [new("P_Hair__snp_Texture2D_0_Mask3Map", "", Vector2.One, 0, 0, 0, 0, 0)] },
         ]);
+        // The same beard with a third mesh, a moving plait in the first one's material (in a copy of its own, as DS3 has them).
+        var plait = FLVER2.Read(beard.Write());
+        plait.Materials.Add(new FLVER2.Material { Name = "#01#plait", MTD = plait.Materials[0].MTD, GXIndex = 0, Textures = [.. plait.Materials[0].Textures] });
+        plait.Meshes.Add(FLVER2.Read(beard.Write()).Meshes[0]);
+        plait.Meshes[2].MaterialIndex = 2;
+        ChrModel.OneVertexBuffer(plait);
+        var held = TPF.Read(textures.Write());
+
         var made = ChrHair.Convert(beard, template, "FG_A_3200", textures, draws, new Dictionary<string, int> { ["P[FG_A_3002]_Cut"] = 0, ["P[FG_A_3002]_Blend"] = 2 }, mask => PeopleFaces.Mask("beard", mask));
         var back = FLVER2.Read(beard.Write());
         check($"a DS3 beard on Elden Ring's hair materials: cut and blended apart, white vertices, positions apart ({string.Join("; ", made.Select(m => $"{m.NewMatbin} from {m.TemplateMatbin} {m.Hair}"))}; {string.Join(" ", back.Materials.Select(m => m.Name))})",
             made.Select(m => (m.TemplateMatbin, m.Hair?.Blended, m.Hair?.AlphaRef)).SequenceEqual([("P[FG_A_3002]_Cut", (bool?)false, (int?)128), ("P[FG_A_3002]_Blend", true, 1)]) && textures.Textures.Count == 2
             && back.Materials.Select(m => m.Name).SequenceEqual(["#78#near", "#79#long"]) && back.Materials.Select(m => ModelPort.MatbinName(m.MTD)).SequenceEqual(made.Select(m => m.NewMatbin))
             && back.Meshes.All(m => m.VertexBuffers.Count == 2 && m.Vertices.All(v => v.Colors.Single() is { R: 1, A: 1 } && v.Position.Z == 0.101f)) && back.Header.Version == 0x2001A);
+
+        var moving = ChrHair.Convert(plait, template, "FG_A_3200", held, draws, new Dictionary<string, int> { ["P[FG_A_3002]_Cut"] = 0, ["P[FG_A_3002]_Blend"] = 2 }, mask => mask, new HashSet<int> { 2 });
+        check($"a moving plait has a material of its own on the same maps ({string.Join("; ", moving.Select(m => $"{m.NewMatbin} {m.Cloth}"))})", moving.Select(m => m.Cloth).SequenceEqual([false, false, true])
+            && moving[2].Hair == moving[0].Hair && moving.Select(m => m.NewMatbin).Distinct().Count() == 3 && plait.Materials.Select(m => ModelPort.MatbinName(m.MTD)).SequenceEqual(moving.Select(m => m.NewMatbin))
+            && plait.Meshes.Select(m => m.VertexBuffers.Count).SequenceEqual([1, 1, 3]) && held.Textures.Count == 2);
 
         var look = made[0].Hair!;
         ColorRgba32[] Decoded(string name) => Ds3Surface.Decode(textures.Textures.Single(t => t.Name == name).Bytes).Pixels;

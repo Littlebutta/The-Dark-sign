@@ -36,20 +36,30 @@ public static class ClothPort
     public sealed record Drawn(string Node, int Place, int Vertices);
 
     /// <summary>What a cloth file holds, for the build's notes.</summary>
-    public sealed record Result(byte[] Bytes, int Cloths, int Particles, List<Drawn> Meshes);
+    public sealed record Result(byte[] Bytes, int Cloths, int Particles, List<Drawn> Meshes)
+    {
+        /// <summary>The skeleton the cloth hangs on in a file of its own, which Elden Ring's armour and hair with cloth carry beside it.</summary>
+        public byte[] Skeleton { get; init; } = [];
+    }
 
     // Kinds of cloth buffer (hclBufferDefinition.m_type): the simulated mesh, its last positions, a drawn mesh.
     private const int SimBuffer = 1, PreviousBuffer = 2, DrawnBuffer = 4;
 
     /// <summary>DS3's cloth file as Elden Ring's.</summary>
-    public static Result Convert(byte[] ds3Hkx)
+    /// <param name="mask">The number a mesh is shown and hidden by, from DS3's: a cloth whose name starts with one (#66#_…) runs while it is shown.</param>
+    public static Result Convert(HKX2.hkRootLevelContainer ds3, Func<int, int>? mask = null)
     {
-        var root = Copy(Maps.CollisionPort.ReadDs3(ds3Hkx));
+        var root = Copy(ds3);
         var cloths = Cloths(root).ToList();
-        byte[] bytes;
+        if (mask is not null)
+            foreach (var cloth in cloths)
+                cloth.m_name = ChrHair.MaskName(cloth.m_name ?? "", mask);
+        var skeleton = new hkRootLevelContainer { m_namedVariants = [.. root.m_namedVariants.Where(v => v.m_variant is hkaAnimationContainer)] };
         lock (AnimPort.HavokLock)
-            bytes = Maps.CollisionPort.Write(root, xml: false);
-        return new Result(bytes, cloths.Count, cloths.Sum(c => c.m_simClothDatas.Sum(s => s!.m_particleDatas.Count)), DrawnBy(root));
+            return new Result(Maps.CollisionPort.Write(root, xml: false), cloths.Count, cloths.Sum(c => c.m_simClothDatas.Sum(s => s!.m_particleDatas.Count)), DrawnBy(root))
+            {
+                Skeleton = Maps.CollisionPort.Write(skeleton, xml: false),
+            };
     }
 
     /// <summary>
@@ -57,13 +67,13 @@ public static class ClothPort
     /// meshes it draws. Nothing but a note when there is no cloth to move or it can't be carried over whole. Read
     /// from the DS3 model before it is converted: that makes one vertex buffer of the two that tell a cloth mesh.
     /// </summary>
-    public static (Result? Cloth, HashSet<int>? Meshes, string? Note) Prepare(byte[]? ds3Hkx, byte[]? ds3Clm2, FLVER2 ds3Model)
+    public static (Result? Cloth, HashSet<int>? Meshes, string? Note) Prepare(byte[]? ds3Hkx, byte[]? ds3Clm2, FLVER2 ds3Model, Func<int, int>? mask = null)
     {
         if (ds3Hkx is null || ds3Clm2 is null)
             return default;
         try
         {
-            var cloth = Convert(ds3Hkx);
+            var cloth = Convert(Maps.CollisionPort.ReadDs3(ds3Hkx), mask);
             var meshes = MeshesOf(ds3Model, cloth.Meshes, out var lost);
             if (lost.Count > 0)
                 return (null, null, $"FAIL moving cloth left out: the model lacks {lost.Count} of the {cloth.Meshes.Count} meshes it draws ({string.Join(", ", lost.Take(4).Select(d => $"{d.Node} {d.Place}, {d.Vertices} vertices"))})");
@@ -86,6 +96,34 @@ public static class ClothPort
         bnd.Files.Add(new BinderFile(model.Flags, ClothId, stem + "_c.hkx", cloth.Bytes));
         bnd.Files.Add(new BinderFile(model.Flags, ListsId, stem + "_c.clm2", Lists(ds3Clm2, flver.Meshes.Count)));
         bnd.Files.Sort((a, b) => a.ID.CompareTo(b.ID));
+    }
+
+    /// <summary>A binder's two cloth files, or nothing for the one it lacks.</summary>
+    public static (byte[]? Hkx, byte[]? Clm2) FilesOf(BND4 bnd)
+    {
+        byte[]? Find(string ending) => bnd.Files.FirstOrDefault(f => ChrPort.IsClothFile(f.Name) && f.Name.EndsWith(ending, StringComparison.OrdinalIgnoreCase))?.Bytes;
+        return (Find(".hkx"), Find(".clm2"));
+    }
+
+    // Their places in the binder of an armour piece or hair, where Elden Ring has a third: the skeleton, in a binder of
+    // its own. Every one of its pieces with cloth has it, no piece without; DS3's have none.
+    private const int PartSkeletonId = 400, PartListsId = 700, PartClothId = 900, SkeletonId = 1000000;
+
+    /// <summary>
+    /// The cloth's files for an armour piece's or hair's binder. The low-detail copy's have the piece's own name too, without the _L.
+    /// </summary>
+    /// <param name="folder">The model's folder in the binder's names, with its last backslash.</param>
+    /// <param name="tag">The piece, "BD_M_5000".</param>
+    public static List<BinderFile> PartFiles(Result cloth, byte[] ds3Clm2, FLVER2 flver, Binder.FileFlags flags, string folder, string tag)
+    {
+        var skeleton = new BND4 { Version = "07D7R6", Format = Binder.Format.IDs | Binder.Format.Names1 | Binder.Format.Names2 | Binder.Format.Compression, Unicode = true, Extended = 4 };
+        skeleton.Files.Add(new BinderFile(flags, SkeletonId, $@"{folder}hkx\Skeleton.hkx", cloth.Skeleton));
+        return
+        [
+            new(flags, PartSkeletonId, $"{folder}{tag}.anibnd", skeleton.Write()),
+            new(flags, PartListsId, $"{folder}{tag}_c.clm2", Lists(ds3Clm2, flver.Meshes.Count)),
+            new(flags, PartClothId, $"{folder}{tag}_c.hkx", cloth.Bytes),
+        ];
     }
 
     public static IEnumerable<hclClothData> Cloths(hkRootLevelContainer root) =>
