@@ -1526,6 +1526,7 @@ public static class MapPorter
                              baked = volumes;
                              return line;
                          }),
+                         ("reflections", () => MapReflections.Port(ds3, er, ds3Id, msb, ds3Msb, baked)),
                          ("environment light", () => MapEnvironment.Write(ctx, er, erId, hostId, baked)),
                          ("light volume info", () => MapBakedLight.WriteIvInfo(ctx, er, hostId, erId, baked)),
                          ("lamps", () => MapLighting.PortLights(ctx, ds3, er, ds3Id, erId, hostId, ds3Msb)),
