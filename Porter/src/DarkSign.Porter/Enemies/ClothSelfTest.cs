@@ -32,6 +32,9 @@ internal static class ClothSelfTest
         uint[] Marks(int i) => [.. cloth.m_operators[i]!.m_usedTransformSets.Single().m_transformSetUsage.m_perComponentTransformTrackers[0].m_read.m_storage.m_words];
         check("the bones they read", Marks(0).SequenceEqual([1u << 3 | 1u << 5, 1u << 1]) && Marks(2).SequenceEqual([1u << 7, 0u])
             && cloth.m_operators[0]!.m_usedTransformSets[0].m_transformSetUsage.m_perComponentFlags.SequenceEqual(new byte[] { 9, 0 }));
+        uint[] Of(hclOperator op) => [.. ClothPort.Uses(op, cloth).Bones.Single().m_transformSetUsage.m_perComponentTransformTrackers[0] is var t && op is hclMeshBoneDeformOperator ? t.m_written.m_storage.m_words : t.m_read.m_storage.m_words];
+        check("a skin without a list of bones reads all, and bones moved by several triangles are those with triangles (Elden Ring's wp_a_0800, wp_a_0882)",
+            Of(new hclObjectSpaceSkinPNOperator()).SequenceEqual([uint.MaxValue, 0xFFu]) && Of(new hclMeshBoneDeformOperator { m_inputBufferIdx = 1, m_triangleBoneStartForBone = [0, 2, 2, 2, 5, 5] }).SequenceEqual([1u | 1u << 3, 0u]));
         var state = cloth.m_clothStateDatas[0]!;
         check("a state runs its operators in DS3's order", state.m_dependencyGraph is { m_branches: [{ } branch], m_multiThreadable: false } graph && branch.m_stateOperatorIndices.SequenceEqual([0, 1, 2, 3, 4])
             && graph.m_children[0].SequenceEqual([1]) && graph.m_children[4].Count == 0 && graph.m_parents[4].SequenceEqual([3]) && cloth.m_clothStateDatas[1]!.m_dependencyGraph!.m_branches.Count == 0);

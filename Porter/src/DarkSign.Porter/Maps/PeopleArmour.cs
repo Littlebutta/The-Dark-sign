@@ -32,8 +32,7 @@ public sealed class PeopleArmour
     /// <summary>
     /// The parts a piece hides: DS3's Mask00-97 and Elden Ring's invisibleFlag_SexVer00-95, by the number a part's meshes
     /// have in their material names ("#NN#"). 0 to 16 are the body (<see cref="BodyParts"/>), 60 to 69 the hair, most
-    /// others pieces of armour (collars, cuffs, tails) that make room for another piece. Measured on the 17 pieces both
-    /// games name alike (Knight Helm, Black Knight Gauntlets ...): 2 to 11 of 96 flags differ for helms and hands.
+    /// others pieces of armour (collars, cuffs, tails) that make room for another piece (<see cref="HideNumbers"/>).
     /// </summary>
     public const int HideFlags = 96;
 
@@ -54,10 +53,8 @@ public sealed class PeopleArmour
         (5, 5), (6, 6), (7, 9), (8, 8), (9, 9), (10, 10), (11, 11), (13, 11), (12, 12), (14, 14), (15, 15), (16, 16),
     ];
 
-    // Elden Ring's second torso (73), which nearly all of its chest pieces hide and DS3 doesn't have, and the long hair (74 to
-    // 76) of its own hairs: numbers DS3 has other parts at.
+    // Elden Ring's second torso, which nearly all of its chest pieces hide and DS3 doesn't have.
     private const int SecondTorso = 73;
-    private static readonly HashSet<int> NotCompared = [.. BodyParts.Select(p => p.Er), SecondTorso, 74, 75, 76];
 
     /// <summary>Elden Ring's CharaInitParam rows end at 2,999,999.</summary>
     public const int CharaInitBase = 3_000_000;
@@ -314,7 +311,9 @@ public sealed class PeopleArmour
                         glowSlot.Path = "";
                 var mtds = _ds3Mtds;
                 var (hkx, lists) = Enemies.ClothPort.FilesOf(source);
-                var (cloth, moving, clothNote) = Enemies.ClothPort.Prepare(hkx, lists, flver);
+                foreach (var m in flver.Materials)
+                    m.Name = Enemies.ChrHair.MaskName(m.Name, HideNumbers.Of);
+                var (cloth, moving, clothNote) = Enemies.ClothPort.Prepare(hkx, lists, flver, HideNumbers.Of);
                 if (cloth is not null)
                     Interlocked.Increment(ref _moving);
                 else if (clothNote is not null)
@@ -441,6 +440,9 @@ public sealed class PeopleArmour
     /// <summary>Elden Ring's hide flags of a protector row (invisibleFlag_SexVer00-95), or null when the row has none.</summary>
     public static byte[]? ErHides(PARAM.Row row) => Hides(row, "invisibleFlag_SexVer");
 
+    /// <summary>Elden Ring's hide flag of a part number.</summary>
+    public static string HideField(int number) => $"invisibleFlag_SexVer{number:D2}";
+
     private static byte[]? Hides(PARAM.Row row, string prefix)
     {
         var flags = new byte[HideFlags];
@@ -457,28 +459,35 @@ public sealed class PeopleArmour
         return any ? flags : null;
     }
 
-    /// <summary>How many parts two pieces hide differently, among the numbers both games have hair and armour parts at.</summary>
-    public static int HideDistance(byte[] a, byte[] b) =>
-        Enumerable.Range(0, Math.Min(a.Length, b.Length)).Count(i => a[i] != b[i] && !NotCompared.Contains(i));
+    /// <summary>
+    /// How many flags of an Elden Ring row differ from a DS3 piece's: those of the armour parts its slot hides
+    /// (<see cref="HideNumbers.Flags"/>) and, for a helm, of the hair (60 to 69), which both games cut alike.
+    /// </summary>
+    public static int HideDistance(byte[] er, byte[] ds3, int category) =>
+        HideNumbers.Flags(category, ds3).Count(f => f.Key < HideNumbers.FirstOwn && er[f.Key] != f.Value) + (category == 5 ? Enumerable.Range(60, 10).Count(i => er[i] != ds3[i]) : 0);
 
     /// <summary>
-    /// Makes a ported piece hide the parts of the body DS3's piece hides, and show the ones it shows
-    /// (<see cref="BodyParts"/>); the rest of its flags are its template's (<see cref="ProtectorTemplate(PARAM, int, byte[])"/>).
+    /// Makes a ported piece hide the parts DS3's piece hides, and show the ones it shows: of the body (<see cref="BodyParts"/>)
+    /// and of the other pieces (<see cref="HideNumbers"/>). The rest of its flags, for parts only Elden Ring has and its hair,
+    /// are its template's (<see cref="ProtectorTemplate(PARAM, int, byte[])"/>).
     /// </summary>
-    public static void HideBody(PARAM.Row row, byte[]? ds3Hides)
+    public static void HideParts(PARAM.Row row, byte[]? ds3Hides)
     {
         if (ds3Hides is null)
             return;
+        int category = Cell(row, "equipModelCategory");
         foreach (var (er, ds3) in BodyParts)
-            SetCell(row, $"invisibleFlag_SexVer{er:D2}", ds3Hides[ds3]);
-        if (Cell(row, "equipModelCategory") == 2)
-            SetCell(row, $"invisibleFlag_SexVer{SecondTorso:D2}", 1);
+            SetCell(row, HideField(er), ds3Hides[ds3]);
+        if (category == 2)
+            SetCell(row, HideField(SecondTorso), 1);
+        foreach (var (er, hidden) in HideNumbers.Flags(category, ds3Hides))
+            SetCell(row, HideField(er), hidden);
     }
 
     /// <summary>
     /// The row a new piece copies, among Elden Ring's own rows of its slot. With <paramref name="ds3Hides"/>: the row
     /// whose flags for hair and armour parts are nearest DS3's (fewest different), so a DS3 crown leaves the hair
-    /// shown; the body's own come from DS3 (<see cref="HideBody"/>). Up to 1.0.42x every piece copied its slot's most
+    /// shown; most come from DS3 itself (<see cref="HideParts"/>). Up to 1.0.42x every piece copied its slot's most
     /// common pattern, a closed helm's (14 flags off the Chain Helm), which hid the head under open helms, hoods and
     /// crowns. Ties go to the more common pattern, then the lowest ID; without DS3 flags, the most common pattern.
     /// </summary>
@@ -498,7 +507,7 @@ public sealed class PeopleArmour
         if (ds3Hides is null)
             return patterns[0].OrderBy(r => r.ID).First();
         var best = patterns
-            .Select((g, rank) => (Group: g, Rank: rank, Distance: ErHides(g.First()) is { } er ? HideDistance(er, ds3Hides) : int.MaxValue))
+            .Select((g, rank) => (Group: g, Rank: rank, Distance: ErHides(g.First()) is { } er ? HideDistance(er, ds3Hides, category) : int.MaxValue))
             .OrderBy(x => x.Distance).ThenBy(x => x.Rank).First();
         distance = best.Distance;
         return best.Group.OrderBy(r => r.ID).First();
@@ -515,15 +524,16 @@ public sealed class PeopleArmour
         var protector = regulation.Get("EquipParamProtector") ?? throw new InvalidDataException("no EquipParamProtector");
         var charaInit = regulation.Get("CharaInitParam") ?? throw new InvalidDataException("no CharaInitParam");
         int protectors = 0, looks = 0, faces = 0, noStandIn = 0;
+        HideNumbers.MarkElden(protector);
         foreach (var piece in _looks.Values.SelectMany(l => l.Pieces).OfType<Piece>().DistinctBy(p => p.Ds3Protector).Where(p => _converted.Contains(p.Ds3Protector)))
         {
             var id = ProtectorBase + piece.Ds3Protector;
             if (protector[id] is not null || ProtectorTemplate(protector, piece.Category, piece.Hides, out var distance) is not { } template)
                 continue;
             if (distance >= 0)
-                Notes.Add($"armour {piece.Name} ({piece.Ds3Protector}): hides hair and armour parts as Elden Ring's {template.Name} ({template.ID}) does, {distance} of {HideFlags} flags off DS3's");
+                Notes.Add($"armour {piece.Name} ({piece.Ds3Protector}): hides hair as Elden Ring's {template.Name} ({template.ID}) does, {distance} flags off DS3's");
             var row = CopyRow(protector, template, id, piece.Name);
-            HideBody(row, piece.Hides);
+            HideParts(row, piece.Hides);
             SetCell(row, "equipModelId", _models[piece.Ds3Model]);
             protector.Rows.Add(row);
             protectors++;
