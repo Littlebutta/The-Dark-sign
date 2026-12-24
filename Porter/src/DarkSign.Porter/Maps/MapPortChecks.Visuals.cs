@@ -26,6 +26,7 @@ public static partial class MapPortChecks
         yield return ("visuals: DS3's layered materials stay whole on Elden Ring's layered shaders, mixed by DS3's own curves", LayeredMaterials);
         yield return ("visuals: DS3's stone whose floors and ledges wear another texture (RockBlend) takes Elden Ring's rock shader, by DS3's own numbers", SlopeBlends);
         yield return ("visuals: DS3's bronze, iron and wet mud take Elden Ring's metal shaders with DS3's reflectance; stone keeps the plain ones", SurfaceShine);
+        yield return ("visuals: DS3's glowing ice, roots and thrones give off DS3's light on Elden Ring's glowing shaders, two layers with their second one", SurfaceGlow);
         yield return ("visuals: a FLVER holding only a shadow caster is left out of its binder, the drawable FLVER beside it kept", ShadowOnlyFlver);
         yield return ("visuals: DS3 terrain blends (2m/3m/4m) draw each triangle with the layer DS3 shows there", TerrainBlends);
         yield return ("visuals: a triangle between two DS3 layers is cut along the layer's edge, not given whole to one (map 3's jagged floor patches)", LayerContours);
@@ -473,6 +474,106 @@ public static partial class MapPortChecks
         Expect(MapSurfaces.Build(pair, null, null, out _) is null, "no colour texture: nothing is made");
     }
 
+    /// <summary>
+    /// DS3's glowing materials: OverlayFlver's rock as Firelink's thrones and the Painted World's ice have them (a glow map
+    /// at GX03's strength), and BlendFlver's two-layer wall as the snow over the Painted World's stone (M[ARSN]_l_m_em).
+    /// </summary>
+    private static void SurfaceGlow()
+    {
+        static FLVER2 Rock(string mtd, float strength, string? glow = @"N:\x\m45_00_uji_01_a.tif", string? reflectance = null)
+        {
+            var f = OverlayFlver();
+            f.Meshes.RemoveAll(m => m.MaterialIndex != 2);
+            var rock = f.Materials[2];
+            rock.MTD = $@"N:\FDP\data\Material\mtd\map\{mtd}.mtd";
+            rock.Textures[0].TilingScale = new Vector2(2);
+            rock.Textures.Add(new FLVER2.Texture("g_BumpmapTexture", @"N:\x\m40_00_rock_n.tif", new Vector2(2), 0, 0, 0, 0, 0));
+            if (glow is not null)
+                rock.Textures.Add(new FLVER2.Texture("g_EmissiveTexture", glow, new Vector2(3), 0, 0, 0, 0, 0));
+            if (reflectance is not null)
+                rock.Textures.Add(new FLVER2.Texture("g_SpecularTexture", $@"N:\x\{reflectance}.tif", Vector2.One, 0, 0, 0, 0, 0));
+            f.GXLists.Clear();
+            f.GXLists.Add([new FLVER2.GXItem("GX03", 100, BitConverter.GetBytes(strength).Concat(new byte[12]).ToArray())]);
+            rock.GXIndex = 0;
+            return FLVER2.Read(f.Write());
+        }
+        var (port, hostBnd) = VisualPort(layered: true);
+        Expect(new[] { "opaque-glow=m16_00_267", "opaque-bloom=m10_00_335", "blend2-glow=m12_06_657" }.All(port.TemplateSummary.Contains), $"the glowing templates are found ({port.TemplateSummary})");
+        port.UnlitScale = 0.5f;
+        port.Shines = path => path.Contains("bronze");
+        (FLVER2 Flver, MapModelPort.NewMaterial Material, FLVER2.GXList Gx) Made(FLVER2 ds3)
+        {
+            var f = ConvertOne(port, hostBnd, ds3);
+            var slot = f.Materials[f.Meshes.Single().MaterialIndex];
+            Expect(MapValidate.CheckFlverDraw(f, port.TemplateLayouts()).ToList() is { Count: 0 }, "the validator accepts the converted model");
+            return (f, port.Materials.Single(x => x.Name == slot.Name), f.GXLists[slot.GXIndex]);
+        }
+        MATBIN Bin(MapModelPort.NewMaterial m) => MATBIN.Read(port.MatbinFiles(0).Single(f => Path.GetFileNameWithoutExtension(ItemText.Leaf(f.Name)) == m.Name).Bytes);
+        static string At(MATBIN m, int texture) => m.Samplers.Single(x => x.Type.Contains($"_Texture2D_{texture}_")) is var x ? $"{x.Path} {x.Unk14.X:0.##}" : "";
+        static float Number(FLVER2.GXList gx, int id) => MapUnlitLight.ReadGxmd(gx.Single(x => x.ID == "GXMD").Data)!.Single(p => p.Id == id).Values[0];
+
+        // One layer: the glow map at its own tiling, DS3's strength times the port's scale, no tint of the vanilla material.
+        var ice = Made(Rock("M[ARSN]_l_em", 0.15f));
+        var bin = Bin(ice.Material);
+        Expect(ice.Material.Template.Kind == MapGlow.Kind && At(bin, 4) == "m45_00_uji_01_a 3" && At(bin, 3) == "m40_00_rock_a 2" && At(bin, 1) == "m40_00_rock_n 2" && At(bin, 2) == MapModelPort.BlackMetallic + " 2",
+            $"ice glows by its own map ({ice.Material.Template.Kind}; {string.Join(", ", bin.Samplers.Select(x => x.Path))})");
+        Expect(ice.Gx[0].Unk04 == 141 && MathF.Abs(Number(ice.Gx, 244) - 0.075f) < 1e-5f && Number(ice.Gx, 248) == 1 && Number(ice.Gx, 239) == 0 && port.Textures.Contains("m45_00_uji_01_a"),
+            $"at DS3's strength over the port's exposure ({Number(ice.Gx, 244)})");
+        Expect(bin.Params.Where(p => p.Name == "g_DiffuseMapColor").All(p => p.Value is float[] and [1, 1, 1]) && bin.Params.Where(p => p.Name.EndsWith("UVParam")).All(p => p.Value is float[] and [1, 1]),
+            "with none of the vanilla material's tint and tiling");
+        // Two strengths of one picture share a MATBIN; the strength is the model's.
+        var brighter = Made(Rock("M[ARSN]_em", 0.3f));
+        Expect(brighter.Material == ice.Material && MathF.Abs(Number(brighter.Gx, 244) - 0.15f) < 1e-5f, "another strength is the same material");
+        var bronze = Made(Rock("M[ARSN]_em", 0.3f, reflectance: "m40_00_bronze_r"));
+        Expect(bronze.Material.Template.Kind == MapGlow.Kind && At(Bin(bronze.Material), 2).StartsWith("DKSm_") && At(Bin(bronze.Material), 3).StartsWith("DKSm_"), "a glowing metal keeps its metal map");
+        // The thrones bloom; strength 0 and DS3's dummy glow nothing.
+        var throne = Made(Rock("M[ARSN]_l_em_Glow", 1));
+        Expect(throne.Material.Template.Kind == MapGlow.BloomKind && throne.Gx[0].Unk04 == 143 && Number(throne.Gx, 244) == 0.5f && Number(throne.Gx, 246) == 0
+               && Bin(throne.Material).Params.Single(p => p.Name == "g_GlowScale").Value is float[] and [1, 1, 1, 1], "a throne blooms");
+        Expect(Made(Rock("M[ARSN]_em", 0)).Material.Template.Kind == "opaque" && Made(Rock("M[ARSN]_em", 1, @"N:\x\SYSTEX_DummyEmissive.tif")).Material.Template.Kind == "opaque", "no strength or no map: an ordinary surface");
+        Expect(port.Glows is { Single: 3, Blooming: 1, Layered: 0 } && port.Glows.Without.IsEmpty, $"counted: {port.Glows.Summary(0.5f)}");
+        // A cut-out has no glowing shader: drawn lit, and the log says so.
+        Made(Rock("M[ARSN]_em_e", 0.3f));
+        Expect(port.Glows.Without.Values.Sum() == 1, $"a cut-out without its glow is counted ({port.Glows.Summary(0.5f)})");
+
+        // Two layers: M[ARSN]_l_m_em showed its first layer alone up to 1.0.112x.
+        static FLVER2 Snow(params (int Layer, string Name)[] glows)
+        {
+            var f = BlendFlver();
+            f.Meshes.RemoveAll(m => m.MaterialIndex != 2);
+            var wall = f.Materials[2];
+            wall.MTD = @"N:\FDP\data\Material\mtd\map\MultiBlend\M[ARSN]_l_m_em.mtd";
+            foreach (var t in wall.Textures)
+                t.ParamName = t.ParamName.Replace("MultiBlend2_et1", "MultiBlend2_et1_em");
+            foreach (var (layer, name) in glows)
+                wall.Textures.Add(new FLVER2.Texture($"MultiBlend2_et1_em_snp_Texture2D_{layer + 3}_GSBlendMap_EmissiveMap_{layer}", $@"N:\x\{name}.tif", new Vector2(4), 0, 0, 0, 0, 0));
+            f.GXLists.Clear();
+            f.GXLists.Add([new FLVER2.GXItem("GXMD", 183, Gxmd((27, 1.2f), (28, 3.2f), (53, 2f), (91, 0.25f)))]);
+            wall.GXIndex = 0;
+            return FLVER2.Read(f.Write());
+        }
+        var snow = Made(Snow((0, "m45_00_black_01_a"), (1, "m45_00_ice_W00_a")));
+        bin = Bin(snow.Material);
+        float P(string name) => (float)bin.Params.Single(p => p.Name.EndsWith("_snp_0_" + name)).Value;
+        var fit = MapBlendEdges.TerrainFit(1.2f, 3.25f);
+        Expect(snow.Material.Template.Kind == MapGlow.LayeredKind && port.Glows.Layered == 1 && port.Blends.Mixed[2] == 1, $"snow over stone stays whole, with both layers ({snow.Material.Template.Kind})");
+        Expect(At(bin, 2) == "m40_00_wall_011_a 1" && At(bin, 3) == "m40_00_wall_013_a 1" && At(bin, 0) == "m40_00_wall_011_n 1" && At(bin, 1) == "m40_00_wall_013_n 1"
+               && At(bin, 6) == "m45_00_black_01_a 4" && At(bin, 7) == "m45_00_ice_W00_a 4" && At(bin, 8) == MapModelPort.BlackMetallic + " 1"
+               && MapBlendEdges.Recipes[bin.Samplers.Single(x => x.Type.Contains("_Texture2D_4_")).Path].Source == "m40_00_mask_image_000" && At(bin, 4).EndsWith(" 2"),
+            $"each layer's textures and glow where the shader reads them ({string.Join(", ", bin.Samplers.Select(x => x.Type[^16..] + "=" + x.Path))})");
+        Expect(P("float_1") == fit.Slope && P("float_3") == 0.125f && P("float_7") == 0.125f && P("float_6") == 0 && P("float_11") == 0 && P("float_5") == 0 && P("float_8") == 0,
+            $"the step and the strengths are DS3's, the third glow is off ({P("float_1")} {P("float_3")} {P("float_7")})");
+        var mesh = snow.Flver.Meshes.Single();
+        Expect(mesh.Vertices.Select((v, i) => MathF.Abs(v.UVs[1].X - fit.Weight(new[] { 0.9f, 0.6f, 0.3f, 0f }[i]))).All(d => d < 0.01f) && mesh.Vertices.All(v => v.UVs.Count == 5 && v.UVs[1].Y == 0 && v.UVs[2].X == 0 && v.UVs[4].X == 0),
+            "the second layer's weights, and none for the third glow");
+        Expect(snow.Gx.Select(x => x.ID).SequenceEqual(["GX00"]) && LayoutText(snow.Flver.BufferLayouts[mesh.VertexBuffers[0].LayoutIndex]).EndsWith("UV0:Short2 UV1:UByte4Norm UV2:UByte4Norm"), "its numbers are in the MATBIN, its layout the shader's");
+        Expect(new[] { "m45_00_black_01_a", "m45_00_ice_W00_a", "m40_00_wall_013_a" }.All(port.Textures.Contains), "its textures go with the map");
+        // One layer that glows leaves the other dark; without the shader the snow is still there.
+        bin = Bin(Made(Snow((1, "m45_00_ice_W00_a"))).Material);
+        Expect(P("float_3") == 0 && P("float_7") == 0.125f && At(bin, 6) == MapModelPort.BlackMetallic + " 1", "only the snow glows");
+        Expect(Made(Snow()).Material.Template.Kind == "blend2", "no glow map: the plain two-layer shader");
+    }
+
     /// <summary>A GXMD of one-number values, as DS3's terrain blends hold it.</summary>
     private static byte[] Gxmd(params (int Id, float Value)[] values)
     {
@@ -640,7 +741,7 @@ public static partial class MapPortChecks
             "SoulsFormats reads the four weight bytes as two UV entries (c0, c1 and c2, c3)");
         Expect(MapTerrainBlends.WeightEntry(ds3, ds3.Meshes[0]) == 2, "the weights are UV entry 2");
         foreach (var (mtd, n) in new[] { ("M[ARSN]_4m_l", 4), ("MultiBlend\\M[ARSN]_2m_et1_l", 2), ("M[ARSN]_3m", 3), ("M[ARSN]_l_m", 0), ("M[ARSN]_l", 0), ("M[ARSN]_m", 0),
-                                         ("M[ARSN]_2m_pom_l", 2), ("M[A]_2m_NoLight_scroll", 0) })
+                                         ("M[ARSN]_2m_pom_l", 2), ("M[A]_2m_NoLight_scroll", 0), ("M[ARSN]_l_m_em", 2), ("M[ARSN]_m_em_Mask2", 2), ("M[ARSN]_l_em", 0) })
             Expect(MapTerrainBlends.LayerCount(mtd) == n, $"{mtd} has {MapTerrainBlends.LayerCount(mtd)} layers, not {n}");
 
         var (port, hostBnd) = VisualPort();
@@ -1162,6 +1263,22 @@ public static partial class MapPortChecks
                 "4_GSBlendMap_MetallicMap_0", "13_GSBlendMap_NormalMap_0", "14_GSBlendMap_NormalMap_1", "0_GSBlendMap__BlendEdge");
             AddLayered("m14_00_245", "M[AMSN]", "M_AMSN_", 0, "0_AlbedoMap_0", "2_MetallicMap_0", "1_NormalMap_0");
             AddLayered("m11_00_130", "M[AMSN]_Edge", "M_AMSN__Edge", 0, "3_AlbedoMap_0", "2_MetallicMap_0", "1_NormalMap_0");
+            // The glowing ones (MapGlow): the two-layer shader's glow maps are named "AlbedoMap", its numbers are in the MATBIN.
+            AddLayered("m16_00_267", "M[AMSN]_Emissive", "M_AMSN__Emissive", 0, "3_AlbedoMap_0", "2_MetallicMap_0", "1_NormalMap_0", "4_EmissiveMap_0");
+            AddLayered("m10_00_335", "M[AMSN_V]_Emissive_Glow", "M_AMSN_V__Emissive_Glow", 0, "2_AlbedoMap_0", "1_NormalMap_0", "4_EmissiveMap_0");
+            AddLayered("m12_06_657", "M[AMSN_V][Mb2]_Emissive", "M_AMSN_V_Mb2__Emissive", 0, "6_GSBlendMap_AlbedoMap", "7_GSBlendMap_AlbedoMap", "8_GSBlendMap_AlbedoMap",
+                "2_GSBlendMap_AlbedoMap_1", "3_GSBlendMap_AlbedoMap_2", "0_GSBlendMap_NormalMap_1", "1_GSBlendMap_NormalMap_2", "4_GSBlendMap_Mask1Map_4");
+            foreach (var name in new[] { "m16_00_267", "m10_00_335", "m12_06_657" })
+            {
+                var bin = MATBIN.Read(matbins[name].Bytes);
+                bin.Params.Add(new MATBIN.Param { Name = "g_DiffuseMapColor", Type = MATBIN.ParamType.Float3, Value = new[] { 1f, 0.59f, 0.28f } });
+                if (name == "m10_00_335")
+                    bin.Params.Add(new MATBIN.Param { Name = "g_GlowScale", Type = MATBIN.ParamType.Float4, Value = new[] { 1f, 1f, 1f, 0.7f } });
+                if (name == "m12_06_657")
+                    foreach (int f in new[] { 1, 3, 5, 6, 7, 8, 10, 11 })
+                        bin.Params.Add(new MATBIN.Param { Name = $"M_AMSN_V__Mb2__Emissive_snp_0_float_{f}", Type = MATBIN.ParamType.Float, Value = 4f });
+                matbins[name].Bytes = bin.Write();
+            }
             // The stone with other tops (MapSlopeBlends): every sampler named "_0", its step in the MATBIN.
             AddLayered("m12_00_402", "M[Rock][m12]", "M_Rock_m12_", 2, "0_AlbedoMap_0", "2_AlbedoMap_0", "1_NormalMap_0", "4_NormalMap_0");
             var rock = MATBIN.Read(matbins["m12_00_402"].Bytes);

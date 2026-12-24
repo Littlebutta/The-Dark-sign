@@ -38,6 +38,10 @@ public static class MapTerrainBlends
 
     // "M[ARSN]_4m_l", "MultiBlend\M[ARSN]_2m_et1_l", "M[ARSN]_3m": the digit is the number of layers.
     private static readonly Regex BlendMtd = new(@"_([2-4])m(?![a-z])", RegexOptions.IgnoreCase);
+    // The glowing two-layer blends don't say "2m" ("M[ARSN]_m_em", "M[ARSN]_l_m_em", "M[ARSN]_m_em_Mask2": MultiBlend2_et1_em).
+    // Up to 1.0.112x they were taken for one-layer materials: over a thousand pieces of the Painted World and the
+    // Smouldering Lake showed their first layer alone (stone without its snow).
+    private static readonly Regex GlowMtd = new(@"_m_em(?![a-z])", RegexOptions.IgnoreCase);
     // Unlit or scrolling "2m" materials are sky domes (m009000 of m31 and m40: "M[A]_2m_NoLight_scroll"), whose two
     // layers are cloud textures the sky shader cross-fades and scrolls, not ground painted per vertex. Splitting one by
     // its blend bytes drew the 1.0.366 dome as a patchwork of sky and cloud triangles (blue shards over map 3's church).
@@ -52,7 +56,7 @@ public static class MapTerrainBlends
     {
         var name = Path.GetFileNameWithoutExtension(ItemText.Leaf(mtd ?? ""));
         var m = BlendMtd.Match(name);
-        return m.Success && !NotGround.IsMatch(name) ? m.Groups[1].Value[0] - '0' : 0;
+        return NotGround.IsMatch(name) ? 0 : m.Success ? m.Groups[1].Value[0] - '0' : GlowMtd.IsMatch(name) ? 2 : 0;
     }
 
     /// <summary>The layer (from 1) a material is the copy for, or 0 for a terrain blend's own material.</summary>
@@ -154,7 +158,7 @@ public static class MapTerrainBlends
     /// <summary>
     /// Keeps a mesh whole on the layered material that holds the layers its weights show, and returns how many that
     /// is; 0 when it must be split (or shows its first layer alone, which the split leaves whole too). Two layers take
-    /// DS3's numbers as they are; three and four take the fitted slope and edge texture
+    /// DS3's numbers as they are; three and four, and two that glow, take the fitted slope and edge texture
     /// (<see cref="MapBlendEdges.TerrainFit"/>), their sharpness from the mesh's mean vertex alpha.
     /// </summary>
     private static int Mix(FLVER2 flver, FLVER2.Mesh mesh, FLVER2.Material material, int layers, int entry, MapLayeredMaterials.Plan plan)
@@ -178,7 +182,11 @@ public static class MapTerrainBlends
         var edgeName = edge is null ? null : MapLayeredMaterials.Name(edge);
         var (k, sharpness, scale) = MapLayeredMaterials.TerrainNumbers(flver, material);
         float W(FLVER.Vertex v, int i) => i < shown.Count ? Weight(v, entry, shown[i] - 1) : 0;
-        if (shown.Count == 2)
+        // Two layers that give off light: a shader of its own, which mixes as the three-layer one does.
+        if (shown.Count == 2 && plan.Takes(MapGlow.LayeredKind))
+            list = list.Select((l, i) => MapGlow.Layer(material, flver.GXLists, shown[i], plan.TextureLook) is { } glow ? l with { Glow = glow } : l).ToList();
+        bool glows = list.Any(l => l.Glow is not null);
+        if (shown.Count == 2 && !glows)
         {
             plan.Keep(flver, mesh, new(list, edgeName, MapLayeredMaterials.Tiling(edge), k, sharpness, scale),
                 new(mesh.Vertices.Select(v => new Vector3(W(v, 1), 0, 0)).ToArray(), mesh.Vertices.Select(MapOverlays.Alpha).ToArray()));
@@ -187,8 +195,8 @@ public static class MapTerrainBlends
         // In steps of a quarter, so meshes that differ by a hair share a material.
         float mean = MathF.Round(sharpness * mesh.Vertices.Average(MapOverlays.Alpha) * 4) / 4;
         var fit = MapBlendEdges.TerrainFit(k, mean);
-        plan.Keep(flver, mesh, new(list, MapBlendEdges.Register(edgeName, fit.Table), MapLayeredMaterials.Tiling(edge) * scale, fit.Slope, 0, 1),
-            new(mesh.Vertices.Select(v => new Vector3(fit.Weight(W(v, 1)), fit.Weight(W(v, 2)), shown.Count > 3 ? fit.Weight(W(v, 3)) : 0)).ToArray(), null));
+        plan.Keep(flver, mesh, new(list, MapBlendEdges.Register(edgeName, fit.Table), MapLayeredMaterials.Tiling(edge) * scale, fit.Slope, 0, 1, GlowScale: glows ? plan.GlowScale : 1),
+            new(mesh.Vertices.Select(v => new Vector3(fit.Weight(W(v, 1)), shown.Count > 2 ? fit.Weight(W(v, 2)) : 0, shown.Count > 3 ? fit.Weight(W(v, 3)) : 0)).ToArray(), null));
         return shown.Count;
     }
 

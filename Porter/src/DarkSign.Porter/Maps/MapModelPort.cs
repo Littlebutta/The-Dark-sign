@@ -28,6 +28,9 @@ public sealed class MapModelPort
 
         /// <summary>A water surface's numbers and ripples (<see cref="MapWaters"/>).</summary>
         public MapWaters.Spec? Water { get; init; }
+
+        /// <summary>The light a one-layer surface gives off (<see cref="MapGlow"/>); its strength is in the GX list.</summary>
+        public MapGlow.Map? Glow { get; init; }
     }
 
     /// <summary>
@@ -42,7 +45,7 @@ public sealed class MapModelPort
 
     /// <summary>The kinds of template, in the order their GX lists and layouts are written.</summary>
     public static readonly string[] Kinds = ["opaque", "edge", "alpha", "nolight", "water", "nolight-blend", "nolight-edge", "nolight-add", "nolight-opacity", "edge-plain", "plain", "lightmap",
-        .. MapSurfaces.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSlopeBlends.Kind, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
+        .. MapSurfaces.Matbins.Keys, .. MapGlow.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSlopeBlends.Kind, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
 
     /// <summary>The kinds the template search looks for in the template maps (water comes from <see cref="WaterBinders"/>).</summary>
     public static readonly string[] SearchedKinds = ["opaque", "edge", "alpha", "nolight"];
@@ -247,6 +250,9 @@ public sealed class MapModelPort
 
     /// <summary>What <see cref="MapSurfaces"/> did to this port's materials, for the port log.</summary>
     public MapSurfaces.Stats Shine { get; } = new();
+
+    /// <summary>What <see cref="MapGlow"/> did to this port's materials, for the port log.</summary>
+    public MapGlow.Stats Glows { get; } = new();
 
     /// <summary>Every converted model's DS3 materials and what became of them (<see cref="MapMaterialCoverage"/>).</summary>
     public MapMaterialCoverage.Seen Seen { get; } = new();
@@ -501,9 +507,10 @@ public sealed class MapModelPort
         if (MapSkyDomes.Template(matbins, (unlit ?? templates["opaque"]).GxList) is { } dome)
             templates[MapSkyDomes.Kind] = dome;
         // DS3's layered ground, walls and moss: Elden Ring's own two, three and four layer map materials. Its metal and wet
-        // surfaces: the shaders with a metal map.
+        // surfaces: the shaders with a metal map. What gives off light: the glowing shaders.
         if (!plain)
-            foreach (var byName in MapLayeredMaterials.Templates(matbins, templates["opaque"].GxList).Concat(MapSurfaces.Templates(matbins, templates["opaque"].GxList)))
+            foreach (var byName in MapLayeredMaterials.Templates(matbins, templates["opaque"].GxList).Concat(MapSurfaces.Templates(matbins, templates["opaque"].GxList))
+                         .Concat(MapGlow.Templates(matbins, templates["opaque"].GxList)))
                 templates[byName.Kind] = byName;
         // DS3's stone whose floors and ledges wear another texture (RockBlend).
         if (!plain && MapSlopeBlends.Template(matbins, templates["opaque"].GxList) is { } slope)
@@ -710,11 +717,19 @@ public sealed class MapModelPort
 
     /// <summary>
     /// <see cref="KindFor(FLVER2.Material)"/>, on the shader with a metal map when the material shines
-    /// (<see cref="MapSurfaces"/>): bronze, iron, wet mud, glazed tile.
+    /// (<see cref="MapSurfaces"/>): bronze, iron, wet mud, glazed tile; on a glowing one, metal map or not, when it gives off
+    /// light (<see cref="MapGlow"/>).
     /// </summary>
-    private string KindFor(FLVER2.Material material, Func<string, bool>? shines)
+    private string KindFor(FLVER2.Material material, Func<string, bool>? shines, MapGlow.Map? glow)
     {
         var kind = KindFor(material);
+        if (glow is not null && kind is "opaque" or "plain" && Ds3Texture(material, "albedo") is not null)
+        {
+            if (glow.Blooms && _templates.ContainsKey(MapGlow.BloomKind))
+                return MapGlow.BloomKind;
+            if (_templates.ContainsKey(MapGlow.Kind))
+                return MapGlow.Kind;
+        }
         return shines is not null && _templates.ContainsKey(kind + MapSurfaces.MetalSuffix) && Ds3Texture(material, "albedo") is not null
                && MapSurfaces.Reflectance(material) is { } r && shines(r.Path) ? kind + MapSurfaces.MetalSuffix : kind;
     }
@@ -1295,7 +1310,8 @@ public sealed class MapModelPort
         }
         // Layered materials that stay whole on Elden Ring's layered shaders (MapLayeredMaterials). The piece tests that
         // write no material of their own keep one layer per mesh.
-        var layered = new MapLayeredMaterials.Plan(VanillaMaterials || TemplateTextures ? [] : _templates.Keys);
+        var layered = new MapLayeredMaterials.Plan(VanillaMaterials || TemplateTextures ? [] : _templates.Keys)
+            { GlowScale = TintMaterials ? 0 : view?.UnlitScale ?? UnlitScale, TextureLook = TextureLook };
         // Two-layer materials, while the DS3 materials and vertex colours are still there.
         HashSet<FLVER2.Mesh> keepAlpha;
         {
@@ -1360,9 +1376,19 @@ public sealed class MapModelPort
         flver.GXLists = kinds.Select(k => _templates[k].GxList).ToList();
         flver.BufferLayouts = kinds.Select(k => CopyLayout(_templates[k].Layout)).ToList();
 
+        // What gives off light by itself (the layered materials have theirs in their spec).
+        var glows = new Dictionary<FLVER2.Material, MapGlow.Map>(ReferenceEqualityComparer.Instance);
+        if (!VanillaMaterials && !TemplateTextures && !TintMaterials)
+            foreach (var m in flver.Materials.Where(m => !layered.Materials.ContainsKey(m)))
+                if (MapGlow.Of(m, ds3GxLists, TextureLook) is { } glow)
+                    glows[m] = glow;
+
         if (shines is not null)
             foreach (var (m, spec) in layered.Materials.ToList())
-                layered.Materials[m] = MapSurfaces.Shine(spec, shines, _templates.ContainsKey("blend" + spec.Layers.Count + MapSurfaces.MetalSuffix), Shine);
+                if (!spec.Glows)
+                    layered.Materials[m] = MapSurfaces.Shine(spec, shines, _templates.ContainsKey("blend" + spec.Layers.Count + MapSurfaces.MetalSuffix), Shine);
+                else if (spec.Layers.Any(l => l.Reflectance is not null && shines(l.Reflectance)))
+                    Interlocked.Increment(ref Glows.Dull);
 
         // Meshes whose DS3 material nothing here can draw are left out (see Ds3Kind).
         var meshTemplates = new Dictionary<FLVER2.Mesh, MaterialTemplate>();
@@ -1372,7 +1398,7 @@ public sealed class MapModelPort
             var m = mesh.MaterialIndex >= 0 && mesh.MaterialIndex < flver.Materials.Count ? flver.Materials[mesh.MaterialIndex] : null;
             if (m is not null && layered.Materials.TryGetValue(m, out var mixed))
                 meshTemplates[mesh] = _templates[mixed.Kind];
-            else if (m is not null && TemplateFor(KindFor(m, shines)) is { } t)
+            else if (m is not null && TemplateFor(KindFor(m, shines, glows.GetValueOrDefault(m))) is { } t)
                 meshTemplates[mesh] = t;
             else if (m is not null && IsDecalMaterial(m) && IsSolid(mesh) && Ds3Texture(m, "albedo") is not null)
             {
@@ -1424,12 +1450,12 @@ public sealed class MapModelPort
         {
             if (layered.Materials.TryGetValue(m, out var spec))
             {
-                foreach (var name in spec.Layers.SelectMany(l => new[] { l.Albedo, l.Normal }).Append(spec.Edge))
+                foreach (var name in spec.Layers.SelectMany(l => new[] { l.Albedo, l.Normal, l.Glow?.Texture }).Append(spec.Edge))
                     MapMaterialCoverage.Read(read, name);
                 ConvertLayered(flver, m, spec, ds3Id);
                 continue;
             }
-            var template = lightmapped.Materials.Contains(m) ? _templates["lightmap"] : TemplateFor(KindFor(m, shines)) ?? _templates["opaque"];
+            var template = lightmapped.Materials.Contains(m) ? _templates["lightmap"] : TemplateFor(KindFor(m, shines, glows.GetValueOrDefault(m))) ?? _templates["opaque"];
             var kind = template.Kind;
             if (kind == MapWaters.Kind && !VanillaMaterials && !TemplateTextures && ConvertWater(flver, m, template, ds3GxLists, ds3Id, kinds.IndexOf(kind), read) is { } wet)
             {
@@ -1461,7 +1487,19 @@ public sealed class MapModelPort
             MapMaterialCoverage.Read(read, normal);
             var reflectance = NameOf(MapSurfaces.Reflectance(m));
             string? metal = null;
-            if (kind.EndsWith(MapSurfaces.MetalSuffix, StringComparison.Ordinal))
+            var glow = glows.GetValueOrDefault(m);
+            if (glow is not null && !MapGlow.Is(kind))
+            {
+                Glows.Without.AddOrUpdate(kind, 1, (_, n) => n + 1);
+                glow = null;
+            }
+            else if (glow is not null)
+            {
+                Glows.Took(kind, glow);
+                MapMaterialCoverage.Read(read, glow.Texture);
+            }
+            if (kind.EndsWith(MapSurfaces.MetalSuffix, StringComparison.Ordinal)
+                || kind == MapGlow.Kind && shines is not null && MapSurfaces.Reflectance(m) is { } shine && shines(shine.Path))
             {
                 var recipe = MapSurfaces.Register(albedo!, reflectance!);
                 Shine.Pair(recipe);
@@ -1474,7 +1512,7 @@ public sealed class MapModelPort
             if (albedo is null)
                 Notes.Add($"{ItemText.Leaf(m.MTD)} ({m.Name}) has no albedo texture; it keeps the template's");
             if (!TemplateTextures)
-                foreach (var t in new[] { albedo, normal, metal })
+                foreach (var t in new[] { albedo, normal, metal, glow?.Texture })
                     if (t is not null)
                         Textures.Add(t);
             if (!TemplateTextures && normal is not null)
@@ -1500,14 +1538,14 @@ public sealed class MapModelPort
             var key = string.Join("|", template.Kind is "nolight-edge" ? template.Matbin + "#edge"
                 : template.Kind is "nolight-blend" or "nolight-add" or "nolight-opacity" ? template.Matbin + "#" + template.Kind : template.Matbin, albedo, normal, scale.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
                 scale.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture))
-                      + (look is { } l ? $"|{l.Key}*{unlitScale.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}" : "") + (layers is null ? "" : "|" + layers.Key);
+                      + (look is { } l ? $"|{l.Key}*{unlitScale.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}" : "") + (layers is null ? "" : "|" + layers.Key) + (glow is null ? "" : $"|{glow.Key}|{metal}");
             if (!_materials.TryGetValue(key, out var material))
             {
                 // Named from what it holds, not from the order binders converted in, so every build names it the same.
                 // A DS3 material with no normal map (sky domes, some foliage) gets a flat one, not the template's own.
                 material = new NewMaterial($"DKS_{ds3Id.Digits}_{StableHash(key)}", template, albedo ?? "", normal ?? FlatNormal,
                     kind == "lightmap" ? LightmapDark : null, kind == "lightmap" ? normal ?? FlatNormal : null, scale, TemplateTextures, Metal: metal)
-                    { Look = look, LookScale = unlitScale, Dome = layers };
+                    { Look = look, LookScale = unlitScale, Dome = layers, Glow = glow };
                 _materials[key] = material;
             }
 
@@ -1520,6 +1558,11 @@ public sealed class MapModelPort
                 flver.GXLists.Add(kind == MapSkyDomes.Kind
                     ? MapSkyDomes.GxList(template.GxList, MapUnlitLight.ParamsOf(ds3GxLists, m))
                     : MapUnlitLight.GxList(template.GxList, own, unlitScale));
+                m.GXIndex = flver.GXLists.Count - 1;
+            }
+            else if (glow is not null)
+            {
+                flver.GXLists.Add(MapGlow.GxList(template, glow, ownScale));
                 m.GXIndex = flver.GXLists.Count - 1;
             }
             else
@@ -1650,11 +1693,15 @@ public sealed class MapModelPort
             Textures.Add(layer.Albedo);
             if (layer.Metal is not null)
                 Textures.Add(layer.Metal);
+            if (layer.Glow is { } glow)
+                Textures.Add(glow.Texture);
             if (layer.Normal is null)
                 continue;
             Textures.Add(layer.Normal);
             NoteNormal(layer.Normal, layer.Reflectance);
         }
+        if (spec.Glows)
+            Glows.Took(spec.Kind, [.. spec.Layers.Select(l => l.Glow)]);
         // Told now: two materials that differ in a reflectance map alone, which the plain shaders don't read, are one.
         spec = spec with { Layers = spec.Layers.Select(l => l with { Reflectance = null }).ToList() };
         if (spec.Edge is not null)
@@ -1982,7 +2029,7 @@ public sealed class MapModelPort
                 if (material.Template.Kind == "lightmap")
                     // Both layers on the DS3 texture's tiling; the vanilla template's own tiling (its textures') dropped.
                     sampler.Unk14 = material.Scale != default && material.Scale != Vector2.One ? material.Scale : Vector2.Zero;
-                else if (role is ("albedo" or "normal" or "metallic", 0) && material.Scale != default && (material.Scale != Vector2.One || material.Metal is not null))
+                else if (role is ("albedo" or "normal" or "metallic", 0) && material.Scale != default && (material.Scale != Vector2.One || material.Metal is not null || material.Glow is not null))
                     sampler.Unk14 = material.Scale;
             }
             if (material.Dome is { } dome && !material.TemplateTextures)
@@ -1990,11 +2037,13 @@ public sealed class MapModelPort
                     Notes.Add($"{material.Template.Matbin} has no sampler for a dome's {role} texture: {material.Name} shows it without");
             if (material.Look is { } look && !MapUnlitLight.Write(matbin, look, material.LookScale))
                 Notes.Add($"{material.Template.Matbin} has no colour to set: {material.Name} (unlit) is drawn in its texture's own, not DS3's {look}");
-            if (material.Template.Kind == "lightmap" || material.Metal is not null)
+            if (material.Glow is { } glow)
+                MapGlow.Fill(matbin, glow);
+            if (material.Template.Kind == "lightmap" || material.Metal is not null || material.Glow is not null)
                 foreach (var param in matbin.Params)
                 {
                     // Every texture on UV 0 at scale 1 and no tint: both layers of the lightmap kind (as the swap test
-                    // set them, mb2/tool on reports/grey-tunnels), and a metal template, which is taken by its name.
+                    // set them, mb2/tool on reports/grey-tunnels), and a metal or glowing template, which is taken by its name.
                     if (param.Name.StartsWith("group_", StringComparison.Ordinal) && param.Name.EndsWith("CommonUV-UVParam", StringComparison.Ordinal)
                         && param.Value is float[] { Length: 2 })
                         param.Value = new[] { 1f, 1f };

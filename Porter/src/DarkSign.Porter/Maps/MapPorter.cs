@@ -294,6 +294,8 @@ public static class MapPorter
             Step(report, "cutscene models", _objects.ConvertCutsceneModels);
             materials.AddRange(_objects.Models.MatbinFiles(0));
             report.AppendLine("objects: " + _objects.Models.Shine.Summary);
+            if (_objects.Models.Glows.Any)
+                report.AppendLine("objects: " + _objects.Models.Glows.Summary(_objects.Models.UnlitScale));
             Step(report, "object materials", () =>
             {
                 _objectMaterials = MapMaterialCoverage.Rows("objects", _objects.Models.Seen, _objects.TimesPlaced, Ds3Shaders(ds3));
@@ -1307,6 +1309,8 @@ public static class MapPorter
             if (models.Waters.Surfaces + models.Waters.AsVanilla > 0)
                 report.AppendLine("  " + models.Waters.Summary);
             report.AppendLine("  " + models.Shine.Summary);
+            if (models.Glows.Any)
+                report.AppendLine("  " + models.Glows.Summary(models.UnlitScale));
             report.AppendLine("  " + models.Skies.Summary);
             report.AppendLine("  " + models.SkyFades.Summary);
             report.AppendLine("  " + models.Unlit.Summary(models.UnlitScale));
