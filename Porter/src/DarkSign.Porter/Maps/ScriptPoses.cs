@@ -21,7 +21,9 @@ namespace DarkSign.Porter.Maps;
 /// event's parameters are left as they were.
 ///
 /// New entities and events take map-local numbers from <see cref="FirstLocal"/> up that the DS3 map uses for nothing,
-/// below the music zones (<see cref="MapMusic.ZoneLocal"/>).
+/// below the music zones (<see cref="MapMusic.ZoneLocal"/>); the groups take theirs from <see cref="EntityGroups.FirstPose"/>
+/// up, because Elden Ring only takes a number for a group when its thousands digit is 5, 6 or 7. Up to 2026-12-24 they
+/// were numbered with the entities, so no line hid a copy and the hanging bridges hung beside the intact ones.
 /// </summary>
 public static class ScriptPoses
 {
@@ -66,12 +68,18 @@ public static class ScriptPoses
             .ToList();
 
         var used = UsedLocals(msb, script, ds3Id);
-        int next = FirstLocal;
+        int next = FirstLocal, nextGroup = EntityGroups.FirstPose;
         int? Take()
         {
             while (next <= LastLocal && used.Contains(next))
                 next++;
             return next <= LastLocal ? next++ : null;
+        }
+        int? TakeGroup()
+        {
+            while (nextGroup <= EntityGroups.LastPose && used.Contains(nextGroup))
+                nextGroup++;
+            return nextGroup <= EntityGroups.LastPose ? nextGroup++ : null;
         }
 
         var copies = new List<Copy>();
@@ -84,7 +92,7 @@ public static class ScriptPoses
                     continue;
                 if (!groups.TryGetValue(part.Name, out var group))
                 {
-                    if (Take() is not { } g)
+                    if (TakeGroup() is not { } g)
                     {
                         full = true;
                         continue;
@@ -122,7 +130,7 @@ public static class ScriptPoses
             sites[(target, anim)] = new Site(target, anim, eventLocal, steps);
         }
         if (full)
-            notes.Add($"script poses: map-local numbers {FirstLocal}-{LastLocal} ran out; some poses are left as they were");
+            notes.Add($"script poses: map-local numbers {FirstLocal}-{LastLocal} (groups {EntityGroups.FirstPose}-{EntityGroups.LastPose}) ran out; some poses are left as they were");
         return new Plan(copies, sites, notes);
     }
 

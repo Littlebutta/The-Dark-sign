@@ -209,6 +209,9 @@ public static partial class MapPortChecks
         var copies = msb.Parts.Enemies.Where(e => r.Regular.Contains(e.EntityID) || r.Bosses.Contains(e.EntityID)).ToList();
         Expect(copies.Count == 19 && copies.All(c => c.EntityGroupIDs[0] == r.Group && c.EntityGroupIDs.Skip(1).All(g => g == 0)),
             "every copy in the roster's group only (not the source's 5100 or the boss's 5800)");
+        Expect(EntityGroups.IsGroup(r.Group) && EntityGroups.IsGroup(r.Group - r.Group % 10_000 + WaveRosters.LastGroupLocal)
+               && !copies.Any(c => EntityGroups.IsGroup(c.EntityID)) && !EntityGroups.IsGroup(r.ReadyArea),
+            $"Elden Ring takes {r.Group} for a group, and no copy's own number");
         Expect(copies.Select(c => c.Name).Distinct().Count() == 19 && copies.All(c => c.TalkID <= 0), "unique names, no talk");
         var first = copies.Single(c => c.EntityID == r.Regular[0]);
         var last = copies.Single(c => c.EntityID == r.Regular[^1]);
@@ -375,7 +378,7 @@ public static partial class MapPortChecks
 
     private static WaveRosters.Roster SampleRoster() =>
         new(Enumerable.Range(0, WaveRosters.Regular).Select(k => (uint)(ErId.EntityBase + WaveRosters.FirstLocal + k)).ToList(),
-            [(uint)(ErId.EntityBase + 9816), (uint)(ErId.EntityBase + 9817)], (uint)(ErId.EntityBase + 9860), (uint)(ErId.EntityBase + 9880), new Vector3(1, 2, 3), ["c1100/110000"]);
+            [(uint)(ErId.EntityBase + 9816), (uint)(ErId.EntityBase + 9817)], (uint)(ErId.EntityBase + WaveRosters.FirstGroupLocal), (uint)(ErId.EntityBase + 9880), new Vector3(1, 2, 3), ["c1100/110000"]);
 
     private static void WaveRosterFlow()
     {

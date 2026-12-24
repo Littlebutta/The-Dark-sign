@@ -897,7 +897,7 @@ public sealed class MapModelPort
     }
 
     /// <summary>The template kind a converted mesh was written with, told by its vertex layout (one per kind).</summary>
-    private string KindOf(FLVER2.Mesh converted) => Kinds.Where(_templates.ContainsKey).ElementAt(converted.VertexBuffers[0].LayoutIndex);
+    public string KindOf(FLVER2.Mesh converted) => Kinds.Where(_templates.ContainsKey).ElementAt(converted.VertexBuffers[0].LayoutIndex);
 
     /// <summary>Half the diagonal of the box round a model's meshes, or null for a model with none.</summary>
     public static float? RadiusOf(IEnumerable<MeshInfo> meshes)
