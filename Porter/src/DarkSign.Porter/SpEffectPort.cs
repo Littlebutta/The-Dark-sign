@@ -28,10 +28,14 @@ public sealed class SpEffectPort
     private static string ErVfxField(int k) => k == 0 ? "vfxId" : $"vfxId{k}";
 
     /// <summary>
-    /// DS3 effects the ported maps' scripts set, clear or check (MapEvents.ScriptSpEffects), set by port-weapons before
-    /// the weapons are ported: a weapon effect that is only such a marker names the scripts' row (PortNew).
+    /// DS3 effects the ported maps' scripts set, clear or check (MapEvents.ScriptSpEffects) and the enemies' AI scripts ask
+    /// about (AiPort.AskedEffects), set by port-weapons before the weapons are ported: a weapon effect that is only such a
+    /// marker names the scripts' row (PortNew).
     /// </summary>
     public static IReadOnlySet<int> ScriptMarkers { get; set; } = new HashSet<int>();
+
+    /// <summary>Those of them the enemies' AI scripts ask about.</summary>
+    public static IReadOnlySet<int> AskedByAi { get; set; } = new HashSet<int>();
 
     /// <summary>First ID of the ported effects; each takes a block of 100.</summary>
     public const int FirstNewId = 690_000_000;
@@ -477,7 +481,7 @@ public sealed class SpEffectPort
             return -1;
         }
         // A mark the game's shared behaviour script reads: Elden Ring's own row for it, never a copy (Enemies/ScriptMarks.cs).
-        if (_full && Enemies.ScriptMarks.ErId(ds3Id) is { } own && _er[own] is not null)
+        if ((_full || Enemies.ScriptMarks.OfPlayer(ds3Id)) && Enemies.ScriptMarks.ErId(ds3Id) is { } own && _er[own] is not null)
         {
             if (HasVisuals(source))
                 _besides[ds3Id] = ShownRow(Enemies.ChrEffects.SpEffectBase + ds3Id, source, ParamDefaults.Int(_er[own]!, "stateInfo"));
@@ -499,11 +503,12 @@ public sealed class SpEffectPort
             // A marker the map scripts check (the Storm Ruler's Storm King hit puts 11421 on Yhorm, and his fight's
             // script waits for it): the weapon names the row the enemy port writes for the scripts' effects
             // (700,000,000 + the DS3 ID), so the hit and the script meet on one row. Up to 1.0.58x it was skipped and
-            // the Storm King never weakened Yhorm.
+            // the Storm King never weakened Yhorm. The stance of a weapon art (100130, 100150) is one for the AI of DS3's
+            // people: they strike out of the stance only while they carry it.
             if (_idOf is null && (ScriptMarkers.Contains(ds3Id) || Enemies.ScriptRules.Names(ds3Id)))
             {
                 int marker = Enemies.ChrEffects.SpEffectId(ds3Id);
-                Note(ds3Id, source.Name, marker, "script marker", "a state the map or behaviour scripts check; its row is the enemy port's for the scripts");
+                Note(ds3Id, source.Name, marker, "script marker", "a state the map, behaviour or AI scripts check; its row is the enemy port's for the scripts");
                 return marker;
             }
             if (!HasValues(source) && !KeepsCharacterState(source))
@@ -1020,7 +1025,28 @@ public sealed class SpEffectPort
         return 0;
     }
 
-    public void WriteReport(PorterContext ctx, string file = "weapon-effects.tsv")
+    public const string ReportFile = "weapon-effects.tsv";
+
+    /// <summary>
+    /// The Elden Ring row of every DS3 effect the weapons, moves, spells and items give, from the report port-weapons wrote
+    /// (its rows are numbered as they come, so only the report knows them). Empty when there is none.
+    /// </summary>
+    public static Dictionary<int, int> ReadReport(PorterContext ctx)
+    {
+        var path = ctx.WorkPath("reports", ReportFile);
+        return File.Exists(path) ? ReadReport(File.ReadLines(path)) : [];
+    }
+
+    internal static Dictionary<int, int> ReadReport(IEnumerable<string> lines)
+    {
+        var rows = new Dictionary<int, int>();
+        foreach (var line in lines)
+            if (line.Split('\t') is [var ds3, _, var er, ..] && int.TryParse(ds3, out var d) && int.TryParse(er, out var e) && d > 0 && e > 0)
+                rows[d] = e;
+        return rows;
+    }
+
+    public void WriteReport(PorterContext ctx, string file = ReportFile)
     {
         var path = ctx.WorkPath("reports", file);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);

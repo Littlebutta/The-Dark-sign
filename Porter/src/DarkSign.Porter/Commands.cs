@@ -273,8 +273,12 @@ public static class Commands
         // the effects DS3's weapon arts cast.
         SpEffectPort? spEffects = null;
         // The effects the ported maps' scripts check: a weapon effect that is only such a marker names their row.
-        try { SpEffectPort.ScriptMarkers = Maps.MapEvents.ScriptSpEffects(ctx, ds3Archives, Maps.MapSlots.All.Where(s => !s.Probe).ToList()); }
+        var markers = new SortedSet<int>();
+        try { markers.UnionWith(Maps.MapEvents.ScriptSpEffects(ctx, ds3Archives, Maps.MapSlots.All.Where(s => !s.Probe).ToList())); }
         catch (Exception e) when (e is not OutOfMemoryException) { Console.WriteLine($"weapon effects: the scripts' effects not read ({e.GetType().Name}: {e.Message})"); }
+        try { markers.UnionWith(SpEffectPort.AskedByAi = Enemies.AiPort.AskedEffects(ds3Archives)); }
+        catch (Exception e) when (e is not OutOfMemoryException) { Console.WriteLine($"FAIL weapon effects: DS3's AI scripts not read, so DS3's people don't follow up out of a weapon art's stance ({e.GetType().Name}: {e.Message})"); }
+        SpEffectPort.ScriptMarkers = markers;
         try
         {
             using var _ = Timing.Stage("weapon effects");

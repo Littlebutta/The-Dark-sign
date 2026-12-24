@@ -43,10 +43,21 @@ public sealed class AiPort
     public const string InterruptCall = "GetSpecialEffectActivateInterruptType";
 
     /// <summary>
-    /// Whether a DS3 SpEffect gets a ported row a script may be pointed at (in DS3's SpEffectParam, not a "[HKS]"
-    /// marker). Null (the effect port is off): the scripts keep DS3's numbers.
+    /// The Elden Ring row of a DS3 SpEffect a script asks about, null for one the port has no row for (the script then keeps
+    /// DS3's number). Null itself (the effect port is off): the scripts keep every number.
     /// </summary>
-    public Func<int, bool>? SpEffectPorted { get; set; }
+    public Func<int, int?>? SpEffectRow { get; set; }
+
+    /// <summary>
+    /// The row a script's SpEffect number stands for, whoever it asks about: Elden Ring's own of the same meaning
+    /// (<see cref="ScriptMarks"/>: rolling, standing in water), the one the weapon, spell or item that gives it has
+    /// (<see cref="SpEffectPort.ReadReport(PorterContext)"/>), or the enemy port's (<see cref="ChrEffects.SpEffectId"/>).
+    /// </summary>
+    /// <param name="ds3Has">Whether DS3's SpEffectParam has it.</param>
+    /// <param name="items">What DS3's weapons, moves, spells and items give, DS3 ID to Elden Ring row.</param>
+    public static int? RowOf(int ds3Id, Func<int, bool> ds3Has, IReadOnlyDictionary<int, int> items) =>
+        !ds3Has(ds3Id) ? null
+        : ScriptMarks.ErId(ds3Id) ?? (items.TryGetValue(ds3Id, out var item) ? item : ChrEffects.SpEffectId(ds3Id) is > 0 and var id ? id : null);
 
     public const string ReportFile = "enemy-ai.tsv";
     public const string CommonPath = "/script/aicommon.luabnd.dcx";
@@ -140,7 +151,7 @@ public sealed class AiPort
     private readonly Dictionary<int, int> _thinkIds = [];
     private readonly SortedDictionary<string, int> _thinkRewrites = new(StringComparer.OrdinalIgnoreCase);
     private readonly SortedDictionary<string, int> _spEffectRewrites = new(StringComparer.OrdinalIgnoreCase);
-    private readonly SortedSet<int> _spEffectIds = [];
+    private readonly SortedSet<int> _spEffectIds = [], _itemEffectIds = [];
     private int _spEffectSkipped;
 
     /// <summary>The DS3 SpEffects the written scripts were pointed at the ported rows of: the params step ports their rows.</summary>
@@ -334,9 +345,7 @@ public sealed class AiPort
     {
         var (bytes, compression) = er.ReadWithCompression(CommonPath);
         var erCommon = BND4.Read(bytes);
-        var binders = ds3.Entries.Select(e => e.Path).OfType<string>()
-            .Where(p => p.StartsWith("/script/", StringComparison.OrdinalIgnoreCase) && p.EndsWith(".luabnd.dcx", StringComparison.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(BinderOrder).ThenBy(p => p, StringComparer.OrdinalIgnoreCase)
+        var binders = ScriptPaths(ds3).OrderBy(BinderOrder).ThenBy(p => p, StringComparer.OrdinalIgnoreCase)
             .Select(p => (p, BND4.Read(ds3.Read(p)))).ToList();
         if (!binders.Any(b => b.p.Contains("aicommon", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("DS3's /script/aicommon.luabnd.dcx was not found");
@@ -856,7 +865,7 @@ public sealed class AiPort
     /// </summary>
     private byte[] Renumbered(byte[] bytes, string leaf)
     {
-        bool thinks = _thinkIds.Count > 0, effects = SpEffectPorted is not null;
+        bool thinks = _thinkIds.Count > 0;
         if (!HksChunk.Is(bytes))
             return bytes;
         var chunk = HksChunk.Read(bytes);
@@ -875,15 +884,16 @@ public sealed class AiPort
         if (n > 0)
             _thinkRewrites[leaf] = n;
         int m = 0;
-        if (effects)
+        if (SpEffectRow is { } rowOf)
         {
-            var found = new SortedSet<int>();
-            m = RenumberSpEffectIds(chunk, SpEffectPorted!, found, out int skipped);
+            var found = new SortedDictionary<int, int>();
+            m = RenumberSpEffectIds(chunk, rowOf, found, out int skipped);
             _spEffectSkipped += skipped;
             if (m > 0)
             {
                 _spEffectRewrites[leaf] = m;
-                _spEffectIds.UnionWith(found);
+                foreach (var (id, row) in found)
+                    (row == ChrEffects.SpEffectId(id) ? _spEffectIds : _itemEffectIds).Add(id);
             }
         }
         return r + e + g + n + m == 0 ? bytes : chunk.Write();
@@ -897,51 +907,40 @@ public sealed class AiPort
     private static int B(uint i) => (int)((i >> 15) & 0x1FF);
     private static int C(uint i) => (int)((i >> 6) & 0x1FF);
 
-    /// <summary>
-    /// Whether a target global names the script's own side: itself, its event target, its team leader or a friend
-    /// (not the player). TARGET_TEAM_LEADER is the enemy a helper serves: Pontiff Sulyvahn's spirit clone
-    /// (514010, BlackOldKingPhantom_Act30-32) checks Pontiff's 5025/5026/5033/10634 that way. Up to 1.0.567 those checks
-    /// kept DS3's numbers while Pontiff's moves put on the ported rows (700,000,000 + ID), so they were never true.
-    /// </summary>
-    public static bool OwnSide(string? target) =>
-        target is "TARGET_SELF" or "TARGET_EVENT" or "TARGET_TEAM_LEADER" || (target?.StartsWith("TARGET_FRI", StringComparison.Ordinal) ?? false);
-
     private enum Field { Bx, B, C }
 
     /// <summary>
-    /// Renumbers the DS3 SpEffect IDs the chunk's scripts check on their own side to <see cref="ChrEffects.SpEffectId"/>:
+    /// Renumbers the DS3 SpEffect IDs the chunk's scripts ask about to <paramref name="rowOf"/>'s rows:
     /// <list type="bullet">
-    /// <item>the ID argument of <see cref="SpEffectCalls"/> (self:HasSpecialEffectId(TARGET_SELF, 5020)) when the target
-    /// is TARGET_SELF / TARGET_EVENT / TARGET_TEAM_LEADER / TARGET_FRI*, both loaded inside the call (a global and a number constant);</item>
-    /// <item>a number compared with <see cref="InterruptCall"/>'s result (== 13020) when the chunk observes that ID only
-    /// on its own side.</item>
+    /// <item>the ID argument of <see cref="SpEffectCalls"/> (self:HasSpecialEffectId(TARGET_SELF, 5020)), loaded inside the
+    /// call as a number constant;</item>
+    /// <item>a number compared with <see cref="InterruptCall"/>'s result (== 13020) when the chunk observes that ID.</item>
     /// </list>
+    /// It makes no difference who is asked about. Up to PR #607 only the script's own side was renumbered (itself, its event
+    /// target, its leader, its friends) and a question about the opponent kept DS3's number, as if the player still carried
+    /// DS3's effects: Gundyr never followed up on a hit that marked the player (12301, 12302), Midir's bridge fire (16571 to
+    /// 16576) went unseen, the crabs of the Road of Sacrifices never knew anyone in their water.
     /// Only the instructions that pass the ID are changed: a number constant the function also uses for something else
     /// (an animation ID) keeps its value there, the ported number becomes a constant of its own. Returns how many
-    /// instructions changed; <paramref name="found"/> gets the DS3 IDs, <paramref name="skipped"/> counts comparisons
-    /// left alone because the new constant couldn't be named by the instruction.
+    /// instructions changed; <paramref name="found"/> gets the DS3 IDs and their rows, <paramref name="skipped"/> counts
+    /// comparisons left alone because the new constant couldn't be named by the instruction.
     /// </summary>
-    public static int RenumberSpEffectIds(HksChunk chunk, Func<int, bool> ported, ISet<int>? found, out int skipped)
+    public static int RenumberSpEffectIds(HksChunk chunk, Func<int, int?> rowOf, IDictionary<int, int>? found, out int skipped)
     {
         skipped = 0;
-        var functions = chunk.Main.All().Where(f => f.Constants.Any(c => c.AsString is { } s && (SpEffectCalls.Contains(s) || s == InterruptCall))).ToList();
-        var calls = new List<(HksChunk.Function F, int At, Field Field, int Id, bool Own, bool Observe)>();
-        var compares = new List<(HksChunk.Function F, int At, Field Field, int Id)>();
-        foreach (var f in functions)
-            Scan(f, calls, compares);
-        bool Portable(int id) => id is > 0 and < 300_000_000 && ported(id);
-        var observedOwn = calls.Where(c => c.Observe && c.Own).Select(c => c.Id).ToHashSet();
-        var observedOther = calls.Where(c => c.Observe && !c.Own).Select(c => c.Id).ToHashSet();
-        var edits = calls.Where(c => c.Own && Portable(c.Id)).Select(c => (c.F, c.At, c.Field, c.Id))
-            .Concat(compares.Where(c => observedOwn.Contains(c.Id) && !observedOther.Contains(c.Id) && Portable(c.Id)))
-            .Distinct().ToList();
+        var (calls, compares) = Asked(chunk);
+        int Row(int id) => rowOf(id) is { } row && row != id ? row : -1;
+        var observed = calls.Where(c => c.Observe).Select(c => c.Id).ToHashSet();
+        var edits = calls.Select(c => (c.F, c.At, c.Field, c.Id))
+            .Concat(compares.Where(c => observed.Contains(c.Id)))
+            .Where(e => Row(e.Id) > 0).Distinct().ToList();
         int n = 0;
         foreach (var group in edits.GroupBy(e => e.F))
         {
             var f = group.Key;
             foreach (var byConstant in group.GroupBy(e => KIndex(f.Instructions[e.At], e.Field)))
             {
-                int k = byConstant.Key, id = byConstant.First().Id, newId = ChrEffects.SpEffectId(id);
+                int k = byConstant.Key, id = byConstant.First().Id, newId = Row(id);
                 int uses = Uses(f, k);
                 int target;
                 if (uses == byConstant.Count())
@@ -976,13 +975,34 @@ public sealed class AiPort
                         };
                         f.Instructions[e.At] = code;
                     }
-                    found?.Add(e.Id);
+                    if (found is not null)
+                        found[e.Id] = newId;
                     n++;
                 }
             }
         }
         return n;
     }
+
+    private static (List<(HksChunk.Function F, int At, Field Field, int Id, bool Observe)> Calls, List<(HksChunk.Function F, int At, Field Field, int Id)> Compares) Asked(HksChunk chunk)
+    {
+        var calls = new List<(HksChunk.Function, int, Field, int, bool)>();
+        var compares = new List<(HksChunk.Function, int, Field, int)>();
+        foreach (var f in chunk.Main.All().Where(f => f.Constants.Any(c => c.AsString is { } s && (SpEffectCalls.Contains(s) || s == InterruptCall))))
+            Scan(f, calls, compares);
+        return (calls, compares);
+    }
+
+    /// <summary>The DS3 SpEffects the scripts of these files ask about, of anyone.</summary>
+    public static SortedSet<int> AskedEffects(IEnumerable<BND4> scripts) =>
+        [.. scripts.SelectMany(b => b.Files).Where(f => HksChunk.Is(f.Bytes)).SelectMany(f => Asked(HksChunk.Read(f.Bytes)).Calls).Select(c => c.Id)];
+
+    /// <summary>The same for all of DS3's AI scripts.</summary>
+    public static SortedSet<int> AskedEffects(GameArchives ds3) => AskedEffects(ScriptPaths(ds3).Select(p => BND4.Read(ds3.Read(p))));
+
+    private static IEnumerable<string> ScriptPaths(GameArchives ds3) => ds3.Entries.Select(e => e.Path).OfType<string>()
+        .Where(p => p.StartsWith("/script/", StringComparison.OrdinalIgnoreCase) && p.EndsWith(".luabnd.dcx", StringComparison.OrdinalIgnoreCase))
+        .Distinct(StringComparer.OrdinalIgnoreCase);
 
     private static int KIndex(uint code, Field field) => field switch { Field.Bx => HksChunk.Bx(code), Field.B => B(code) - MaxStack, _ => C(code) - MaxStack };
 
@@ -1005,7 +1025,7 @@ public sealed class AiPort
 
     // One pass over the function's instructions, in order, knowing for each register what last wrote it: a global
     // (GETGLOBAL), a number constant (LOADK), a method looked up by SELF, or InterruptCall's result.
-    private static void Scan(HksChunk.Function f, List<(HksChunk.Function, int, Field, int, bool, bool)> calls, List<(HksChunk.Function, int, Field, int)> compares)
+    private static void Scan(HksChunk.Function f, List<(HksChunk.Function, int, Field, int, bool)> calls, List<(HksChunk.Function, int, Field, int)> compares)
     {
         const int Regs = 256;
         var global = new string?[Regs];
@@ -1073,7 +1093,7 @@ public sealed class AiPort
                     int self = written[a];
                     if (name is not null && SpEffectCalls.Contains(name) && (b == 0 || b >= 4) && a + 3 < Regs
                         && loadK[a + 3] is var at and >= 0 && at > self && written[a + 2] > self && Number(HksChunk.Bx(f.Instructions[at])) is { } id)
-                        calls.Add((f, at, Field.Bx, id, OwnSide(global[a + 2]), name == ObserveCall));
+                        calls.Add((f, at, Field.Bx, id, name == ObserveCall));
                     ClearFrom(a);
                     if (name == InterruptCall && c != 1)
                     {
@@ -1270,9 +1290,9 @@ public sealed class AiPort
         yield return $"# {_newGoals.Count} goal numbers added to goal_list: {string.Join(", ", _newGoals.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";
         yield return $"# {_newLogics.Count} logic numbers added to logic_list: {string.Join(", ", _newLogics.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";
         yield return $"# DS3 think rows the scripts check for ({ThinkCall}), renumbered to the ported rows in {_thinkRewrites.Count} scripts: {string.Join(", ", _thinkRewrites.Select(r => $"{r.Key} ({r.Value})"))}";
-        yield return SpEffectPorted is null
+        yield return SpEffectRow is null
                 ? "# DS3 SpEffects the scripts check for kept as DS3's: the enemy effect port is off, no ported rows to point at"
-                : $"# {_spEffectIds.Count} DS3 SpEffects the scripts check on themselves / their event target / friends, renumbered to the ported rows (700,000,000 + ID) in {_spEffectRewrites.Count} scripts" +
+                : $"# {_spEffectIds.Count} DS3 SpEffects the scripts ask about, renumbered to the ported rows (700,000,000 + ID) and {_itemEffectIds.Count} to the rows of what gives them (items, spells, weapon moves, Elden Ring's own: {string.Join(", ", _itemEffectIds)}) in {_spEffectRewrites.Count} scripts" +
                   $"{(_spEffectSkipped > 0 ? $" ({_spEffectSkipped} comparisons left as DS3's: no room for the constant)" : "")}: " +
                   $"{string.Join(", ", _spEffectRewrites.Select(r => $"{r.Key} ({r.Value})"))}; IDs {string.Join(", ", _spEffectIds)}";
         foreach (var (what, by) in Missing)
