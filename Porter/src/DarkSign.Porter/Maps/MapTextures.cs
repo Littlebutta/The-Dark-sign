@@ -172,11 +172,12 @@ public sealed class MapTextures
                 key.Add(t.Bytes);
             }
         // The flat textures every area binder holds (and the stand-in for a texture DS3 doesn't have).
-        key.Add($"{MapModelPort.BlackMetallic}|{MapModelPort.FlatNormal}|{MapModelPort.LightmapDark}|{MapModelPort.LightmapEdge}");
+        key.Add($"{MapModelPort.BlackMetallic}|{MapModelPort.FlatNormal}|{MapModelPort.LightmapDark}|{MapModelPort.LightmapEdge}|{MapFarFog.White}");
         key.Add(ModelPort.BlackBc4Dds());
         key.Add(ModelPort.FlatNormalDds());
         key.Add(ModelPort.SolidDxt1(MapModelPort.LightmapDarkRgb565));
         key.Add(ModelPort.SolidDxt1(0x8410));
+        key.Add(ModelPort.SolidDxt1(0xFFFF));
     }
 
     private string WriteBinder(PorterContext ctx, GameArchives ds3, GameArchives er, string writeBhd, string writeBdt)
@@ -339,6 +340,7 @@ public sealed class MapTextures
         textures[MapModelPort.FlatNormal] = new TPF.Texture(MapModelPort.FlatNormal, 0, 0, ModelPort.FlatNormalDds(), TPF.TPFPlatform.PC);
         // The "lightmap" kind's second layer and blend edge (MapModelPort.Lightmaps).
         textures[MapModelPort.LightmapDark] = new TPF.Texture(MapModelPort.LightmapDark, 0, 0, ModelPort.SolidDxt1(MapModelPort.LightmapDarkRgb565), TPF.TPFPlatform.PC);
+        textures[MapFarFog.White] = new TPF.Texture(MapFarFog.White, 0, 0, ModelPort.SolidDxt1(0xFFFF), TPF.TPFPlatform.PC);
         textures[MapModelPort.LightmapEdge] = new TPF.Texture(MapModelPort.LightmapEdge, 0, 0, ModelPort.SolidDxt1(0x8410), TPF.TPFPlatform.PC);
 
         // What the textures take in graphics memory (summed below), before the textures are let go.
