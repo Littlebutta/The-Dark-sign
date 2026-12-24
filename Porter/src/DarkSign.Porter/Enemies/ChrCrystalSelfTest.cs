@@ -7,6 +7,9 @@ namespace DarkSign.Porter.Enemies;
 /// <summary>Checks for <see cref="ChrCrystal"/>, part of enemy-selftest: the Crystal Lizard's back on Elden Ring's crystal material.</summary>
 internal static class ChrCrystalSelfTest
 {
+    // The model's 1 0.5 1, and its 1 1 0.5 at a brightness of 2, as light.
+    private static readonly Vector3 Tint = new(1, 0.216f, 1), GlowLight = new(2, 2, 0.431f);
+
     public static void Run(Action<string, bool> check)
     {
         // The lizard's crystal as DS3 has it, its numbers in the GXMD item: tint, glow, how clear, how far the scene moves.
@@ -56,7 +59,7 @@ internal static class ChrCrystalSelfTest
             ds3Mtds: new Dictionary<string, ChrBlend.Ds3Draw> { ["c[crystal]"] = ChrBlend.Read(mtd, "C[Crystal].mtd") }).Single();
         check($"a DS3 crystal goes on Elden Ring's crystal material with its own numbers ({made.TemplateMatbin}: {made.Crystal})",
             ChrModel.Crystals == 1 && made is { TemplateMatbin: ChrCrystal.Matbin, BlendMode: 0, Emissive: null, Character: "c7130" }
-            && made.Crystal is { Clear: 0.8f, Bend: -0.01f, Glow: "c7130_crystal_em", Bloom: 0.5f } look && look.Tint == new Vector3(1, 0.5f, 1) && look.GlowColour == new Vector3(2, 2, 1));
+            && made.Crystal is { Clear: 0.8f, Bend: -0.01f, Glow: "c7130_crystal_em", Bloom: 0.5f } look && Vector3.Distance(look.Tint, Tint) < 0.005f && Vector3.Distance(look.GlowColour, GlowLight) < 0.005f);
 
         // Through the file: a normal of +Z is read as (-1, -1): back along the tangent (+X) and along normal x tangent x -1 (-Y).
         var back = FLVER2.Read(lizard.Write());
@@ -100,13 +103,13 @@ internal static class ChrCrystalSelfTest
         bin = MATBIN.Read(bin.Write());
         T Value<T>(string name) => (T)bin.Params.Single(p => p.Name == name).Value;
         float F(int n) => Value<float>($"{own}float_{n}");
-        Vector3 Colour(int n) => Value<float[]>($"{own}color_{n}") is var c ? new Vector3(c[0], c[1], c[2]) * c[4] : default;
+        Vector3 Colour(int n) => ChrColour.Drawn(Value<float[]>($"{own}color_{n}"));
         float ShowsThrough(float mask, float facing) => Math.Clamp(F(6) * mask + F(20) + MathF.Pow(1 - Math.Clamp(facing - F(13), 0, 1), F(12)) * (F(19) - F(20)), 0, 1);
         var glow = Colour(3) / Maps.MapUnlitLight.Scale(null);
         var samplers = string.Join(" ", bin.Samplers.Where(s => !s.Path.EndsWith("own.tif", StringComparison.Ordinal)).Select(s => $"{s.Type[slot.Length..]}={ItemText.Leaf(s.Path)}"));
         check($"the crystal shader shows the scene, the tint and the glow as DS3's does ({ShowsThrough(0.5f, 0.2f):0.00}, {Colour(5) * 4.55f}, {glow}; {samplers})",
             new[] { 0.1f, 0.5f, 1f }.All(facing => Math.Abs(ShowsThrough(0.5f, facing) - 0.4f) < 1e-4f) && F(7) == -0.01f && F(0) == 0 && Colour(2) == Vector3.Zero
-            && Vector3.Distance(Colour(5) * 4.55f, new Vector3(1, 0.5f, 1)) < 1e-4f && Vector3.Distance(glow, new Vector3(2, 2, 1)) < 1e-4f
+            && Vector3.Distance(Colour(5) * 4.55f, Tint) < 0.005f && Vector3.Distance(glow, GlowLight) < 0.005f && Value<float[]>($"{own}color_3")[..4].All(v => v is >= 0 and <= 1)
             && Value<float[]>("g_GlowScale") is [1f, 1f, 1f, 0.5f] && Math.Abs(128 / 255f + F(4) - Ds3Surface.Gloss(0.5f)) < 1e-4f
             && samplers.Contains("1_AlbedoMap=c7130_white_m.tif") && samplers.Contains("3_Mask1Map=c7130_crystal_clear_m.tif") && samplers.Contains("4_EmissiveMap=c7130_crystal_em.tif")
             && samplers.Contains("5_AlbedoMap=c7130_crystal_a.tif") && samplers.Contains("6_MetallicMap=c7130_crystal_m.tif") && samplers.Contains("7_NormalMap=c7130_crystal_crystal_n.tif"));

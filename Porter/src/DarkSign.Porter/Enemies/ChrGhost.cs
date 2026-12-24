@@ -134,7 +134,6 @@ public static class ChrGhost
         var (power, bias) = Curve(look.Edge.Start, look.Edge.Slope);
         // The curve's value where the surface faces the camera is taken off, so the rim is 0 there and 1 at the outline.
         float facing = MathF.Pow(bias, power), floor = -1 - 2 * Rim * facing / (1 - facing), rim = floor + 2 * Rim / (1 - facing);
-        var edge = look.Edge.Colour;
         foreach (var p in matbin.Params)
             p.Value = p.Name switch
             {
@@ -144,7 +143,7 @@ public static class ChrGhost
                 "group_3_CommonUV-UVParam" => new[] { 1f, 1f },
                 // The glow map counts in the alpha, and the pattern is multiplied into it.
                 Prefix + "0_bool_3" or Prefix + "0_bool_4" => true,
-                Prefix + "0_color_1" => new[] { edge.X, edge.Y, edge.Z, 1f, Brightness },
+                Prefix + "0_color_1" => ChrColour.Write(look.Edge.Colour * Brightness),
                 Prefix + "0_float_1" => power,
                 Prefix + "0_float_2" => bias,
                 Prefix + "0_float_3" or Prefix + "0_float_22" => rim,

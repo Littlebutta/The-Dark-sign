@@ -1,5 +1,6 @@
 using System.Numerics;
 using BCnEncoder.Shared;
+using DarkSign.Porter.Maps;
 using SoulsFormats;
 
 namespace DarkSign.Porter.Enemies;
@@ -77,13 +78,14 @@ internal static class ChrVeilSelfTest
             ChrModel.Veiled == Veils.Length && made.Select(m => (m.TemplateMatbin, m.Veil?.Kind, m.BlendMode)).SequenceEqual(Veils.Select(v => (v.Matbin, (ChrVeil.Kind?)v.Kind, 2)))
             && back.Meshes.Select(Colours).SequenceEqual(["1", "1", "0+1", "1", "1"]) && back.Meshes.All(mesh => mesh.Vertices.All(x => x.UVs[0].Y == 0.5f)));
 
+        // The spirits darken red, green and blue each from an angle of its own, which one alpha can only follow in the middle.
         for (int i = 0; i < Veils.Length; i++)
         {
             var bin = Vanilla(Veils[i].Kind);
             made[i].Apply(bin);
             bin = MATBIN.Read(bin.Write());
             var (off, text) = Compare(bin, made[i], textures, Veils[i]);
-            check($"a DS3 veil in Elden Ring's shader, against DS3's formula ({Veils[i].Name}): {off:0.000} off at most ({text})", off < (Veils[i].Kind == ChrVeil.Kind.Lit ? 0.035f : 0.06f));
+            check($"a DS3 veil in Elden Ring's shader, against DS3's formula ({Veils[i].Name}): {off:0.000} off at most ({text})", off < Veils[i].Kind switch { ChrVeil.Kind.Lit => 0.035f, ChrVeil.Kind.Unlit => 0.06f, _ => 0.08f });
         }
     }
 
@@ -92,13 +94,13 @@ internal static class ChrVeilSelfTest
     {
         var prefix = bin.Samplers[0].Type[..bin.Samplers[0].Type.IndexOf("Texture2D_", StringComparison.Ordinal)];
         float F(int n) => (float)bin.Params.Single(p => p.Name == $"{prefix}0_float_{n}").Value;
-        Vector3 Colour(int n) => (float[])bin.Params.Single(p => p.Name == $"{prefix}0_color_{n}").Value is var c ? new Vector3(c[0], c[1], c[2]) * c[4] : default;
+        Vector3 Colour(int n) => (float[])bin.Params.Single(p => p.Name == $"{prefix}0_color_{n}").Value is var c ? ChrColour.Drawn(c) : default;
         Vector3 Map(string type) => Ds3Surface.Decode(textures.Textures.First(t => t.Name == Path.GetFileNameWithoutExtension(ItemText.Leaf(bin.Samplers.Single(s => s.Type == $"{prefix}Texture2D_{type}").Path))).Bytes).Pixels[0] is var p
             ? new(Ds3Surface.ToLinear(p.r / 255f), Ds3Surface.ToLinear(p.g / 255f), Ds3Surface.ToLinear(p.b / 255f)) : default;
         float Rise(float facing, float from, float power) => MathF.Pow(1 - Math.Clamp(facing - from, 0, 1), power);
 
         var map = new Vector3(Ds3Surface.ToLinear(veil.Map[0] / 255f), Ds3Surface.ToLinear(veil.Map[1] / 255f), Ds3Surface.ToLinear(veil.Map[2] / 255f));
-        var edge = new Vector3(veil.Edge[0], veil.Edge[1], veil.Edge[2]) * veil.Edge[4];
+        var edge = MaterialColours.OfGxmd(new Vector3(veil.Edge[0], veil.Edge[1], veil.Edge[2])) * veil.Edge[4];
         float worst = 0;
         List<string> text = [];
         foreach (float facing in new[] { 0.95f, 0.8f, 0.6f, 0.4f, 0.2f, 0.05f })
