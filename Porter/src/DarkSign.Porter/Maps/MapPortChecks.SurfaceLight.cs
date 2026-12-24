@@ -122,6 +122,16 @@ public static partial class MapPortChecks
         Expect(Agree(0) > 0.98 && Agree(MathF.PI / 2) < 0.6 && Agree(MathF.PI) < 0.55, $"{Agree(0):0.00} {Agree(MathF.PI / 2):0.00} {Agree(MathF.PI):0.00}");
         var seen = new[] { new MapSunShadeDiag.Seen(2, 0, 0, 0, default), new MapSunShadeDiag.Seen(1, 1, Bit(MapSunShade.Caster.Front), 0, default), new MapSunShadeDiag.Seen(1, 0.5f, Bit(MapSunShade.Caster.Back), 0, default) };
         Expect(MapSunShadeDiag.Sum(seen, [MapSunShade.Caster.Front]) == (4, 1.5, 2.5, 1) && MapSunShadeDiag.Sum(seen, [MapSunShade.Caster.Front, MapSunShade.Caster.Back]) == (4, 1.5, 2, 1.5), "sun too much and too little");
+
+        // Two walls ahead at heading 90 (along -x): the nearer covers the farther's middle; one turned away isn't seen.
+        List<MapSurfaceLight.Point> Card(float x, float half, Vector3 normal, int part) => [.. Enumerable.Range(0, 1600).Select(i =>
+            new MapSurfaceLight.Point(new Vector3(x, 2 + (i / 40 / 39f * 2 - 1) * half, (i % 40 / 39f * 2 - 1) * half + (part == 1 ? 1 : 0)), normal, Vector3.Zero, Vector3.UnitY, 0, 1, half * half / 400, part))];
+        List<MapSurfaceLight.Point> cards = [.. Card(-20, 6, Vector3.UnitX, 0), .. Card(-10, 1, Vector3.UnitX, 1), .. Card(-5, 6, -Vector3.UnitX, 2)];
+        var dots = MapSunShadeDiag.Dots(cards, Vector3.Zero, MathF.PI / 2, 160, 90);
+        int At(int x, int y) => dots[y * 160 + x] is var o && o < 0 ? -1 : cards[o].Part;
+        Expect(!dots.Any(o => o >= 0 && cards[o].Part == 2) && At(80, 20) == 0 && Enumerable.Range(0, 160).Any(x => At(x, 45) == 1), "near over far, no backs");
+        double middle = Enumerable.Range(0, 160).Where(x => At(x, 45) == 1).Average();
+        Expect(middle > 82, $"looking west (along -x), north (+z) is on the right ({middle:0})");
     }
 
     private static void SurfaceTurn()
