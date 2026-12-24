@@ -28,13 +28,19 @@ namespace DarkSign.Porter.Maps;
 /// </summary>
 public static class MapLayeredMaterials
 {
-    /// <summary>The template kinds: two, three and four layers.</summary>
-    public static readonly string[] Kinds = ["blend2", "blend3", "blend4"];
+    /// <summary>The template kinds: two, three and four layers, and two with a metal map each (<see cref="MapSurfaces"/>).</summary>
+    public static readonly string[] Kinds = ["blend2", "blend3", "blend4", "blend2" + MapSurfaces.MetalSuffix];
 
     public static bool IsLayered(string kind) => kind.StartsWith("blend", StringComparison.Ordinal);
 
-    /// <summary>One texture layer. <paramref name="Tint"/> is its colour under --tint-materials.</summary>
-    public sealed record Layer(string Albedo, string? Normal, Vector2 AlbedoTiling, Vector2 NormalTiling, string Tint);
+    private static bool TwoLayers(string kind) => kind.StartsWith("blend2", StringComparison.Ordinal);
+
+    /// <summary>
+    /// One texture layer. <paramref name="Tint"/> is its colour under --tint-materials, <paramref name="Reflectance"/>
+    /// DS3's reflectance map, <paramref name="Metal"/> the metal map made from it when the layer shines
+    /// (<see cref="MapSurfaces.Shine"/>).
+    /// </summary>
+    public sealed record Layer(string Albedo, string? Normal, Vector2 AlbedoTiling, Vector2 NormalTiling, string Tint, string? Reflectance = null, string? Metal = null);
 
     /// <summary>
     /// What one ported layered material holds. <paramref name="Edge"/> is the edge texture (DS3's, or one of
@@ -44,7 +50,7 @@ public static class MapLayeredMaterials
     /// </summary>
     public sealed record Spec(IReadOnlyList<Layer> Layers, string? Edge, Vector2 EdgeTiling, float K, float Sharpness, float EdgeScale)
     {
-        public string Kind => "blend" + Layers.Count;
+        public string Kind => "blend" + Layers.Count + (Layers.Any(l => l.Metal is not null) ? MapSurfaces.MetalSuffix : "");
 
         /// <summary>Everything the material is made from, as text (equal text: one MATBIN).</summary>
         public string Key
@@ -53,7 +59,7 @@ public static class MapLayeredMaterials
             {
                 static string N(float v) => v.ToString("R", CultureInfo.InvariantCulture);
                 static string V(Vector2 v) => N(v.X) + "," + N(v.Y);
-                return string.Join("|", Layers.Select(l => $"{l.Albedo}|{l.Normal}|{V(l.AlbedoTiling)}|{V(l.NormalTiling)}")
+                return string.Join("|", Layers.Select(l => $"{l.Albedo}|{l.Normal}|{l.Reflectance}|{V(l.AlbedoTiling)}|{V(l.NormalTiling)}")
                     .Append($"{Kind}|{Edge}|{V(EdgeTiling)}|{N(K)}|{N(Sharpness)}|{N(EdgeScale)}"));
             }
         }
@@ -118,6 +124,7 @@ public static class MapLayeredMaterials
         ["blend2"] = ["m10_00_046", "m10_00_201"],
         ["blend3"] = ["m10_00_859", "m10_00_860", "m10_00_861"],
         ["blend4"] = ["m11_00_395", "m11_00_798", "m12_00_419", "m39_10_120", "m39_10_798", "m39_10_860"],
+        ["blend2-metal"] = ["m12_00_773", "m16_00_516", "m35_00_076", "m11_00_302"],
     };
 
     /// <summary>
@@ -136,8 +143,11 @@ public static class MapLayeredMaterials
     /// <summary>What a sampler of a layered material holds, or null for one the port doesn't know.</summary>
     public static (string Role, int Layer)? SlotOf(string kind, string sampler)
     {
-        if (kind == "blend2")
-            return sampler.EndsWith("_BlendEdge", StringComparison.OrdinalIgnoreCase) ? ("edge", 0) : MapModelPort.LayerRole(sampler);
+        if (TwoLayers(kind))
+            return sampler.EndsWith("_BlendEdge", StringComparison.OrdinalIgnoreCase) ? ("edge", 0)
+                // Both metal maps of M[AMSN][Mb2] are named "..._MetallicMap_0": texture 3 is the first layer's, 4 the second's.
+                : MapModelPort.LayerRole(sampler) is ("metallic", _) ? ("metallic", sampler.Contains("_Texture2D_4_", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                : MapModelPort.LayerRole(sampler);
         return TextureNumber.Match(sampler) is { Success: true } m && SlopeSlots.TryGetValue(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), out var slot)
             ? slot : null;
     }
@@ -154,20 +164,22 @@ public static class MapLayeredMaterials
                 if (!matbins.TryGetValue(name, out var file) || Read(file) is not { } matbin || !Usable(kind, matbin))
                     continue;
                 var gx = new FLVER2.GXList { TerminatorID = terminatorFrom.TerminatorID, TerminatorLength = terminatorFrom.TerminatorLength };
-                if (kind == "blend2")
-                    gx.Add(new FLVER2.GXItem("GXMD", 192, BlendGxmd(1, 1, 1)));
+                if (TwoLayers(kind))
+                    gx.Add(new FLVER2.GXItem("GXMD", 192, BlendGxmd(1, 1, 1, kind != "blend2")));
                 gx.Add(new FLVER2.GXItem("GX00", 102, Gx00()));
-                var material = new FLVER2.Material
-                {
-                    Name = name, MTD = matbin.SourcePath, GXIndex = 0, Index = 0,
-                    Textures = matbin.Samplers.Select(x => new FLVER2.Texture { ParamName = x.Type, Path = "" }).ToList(),
-                };
-                yield return new MapModelPort.MaterialTemplate(kind, name, file, material, gx, Layout(kind));
+                yield return new MapModelPort.MaterialTemplate(kind, name, file, Slot(name, matbin), gx, Layout(kind));
                 break;
             }
     }
 
-    private static MATBIN? Read(BinderFile file)
+    /// <summary>A FLVER material slot for a vanilla material taken by name, with every texture its MATBIN has.</summary>
+    internal static FLVER2.Material Slot(string name, MATBIN matbin) => new()
+    {
+        Name = name, MTD = matbin.SourcePath, GXIndex = 0, Index = 0,
+        Textures = matbin.Samplers.Select(x => new FLVER2.Texture { ParamName = x.Type, Path = "" }).ToList(),
+    };
+
+    internal static MATBIN? Read(BinderFile file)
     {
         try { return MATBIN.Read(file.Bytes); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
@@ -176,13 +188,14 @@ public static class MapLayeredMaterials
     private static bool Usable(string kind, MATBIN matbin)
     {
         var shader = Path.GetFileNameWithoutExtension(ItemText.Leaf(matbin.ShaderPath ?? ""));
-        int layers = kind[^1] - '0';
-        if (!shader.Equals($"M[AMSN_V][Mb{layers}]", StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(matbin.SourcePath))
+        int layers = kind["blend".Length] - '0';
+        bool metal = kind.EndsWith(MapSurfaces.MetalSuffix, StringComparison.Ordinal);
+        if (!shader.Equals($"M[{(metal ? "AMSN" : "AMSN_V")}][Mb{layers}]", StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(matbin.SourcePath))
             return false;
         var slots = matbin.Samplers.Select(s => SlotOf(kind, s.Type)).ToList();
-        var wanted = Enumerable.Range(0, layers).SelectMany(k => new[] { ("albedo", k), ("normal", k) }).Append(("edge", 0)).ToHashSet();
+        var wanted = Enumerable.Range(0, layers).SelectMany(k => new[] { ("albedo", k), ("normal", k) }.Concat(metal ? [("metallic", k)] : [])).Append(("edge", 0)).ToHashSet();
         return slots.All(s => s is not null) && slots.Count == wanted.Count && wanted.SetEquals(slots.Select(s => s!.Value))
-               && (kind == "blend2" || matbin.Params.Count(p => Slope.IsMatch(p.Name) && p.Value is float) == layers - 1);
+               && (TwoLayers(kind) || matbin.Params.Count(p => Slope.IsMatch(p.Name) && p.Value is float) == layers - 1);
     }
 
     private static FLVER2.BufferLayout Layout(string kind)
@@ -193,7 +206,7 @@ public static class MapLayeredMaterials
             new FLVER.LayoutMember(FLVER.LayoutType.UByte4, FLVER.LayoutSemantic.Normal, 0),
             new FLVER.LayoutMember(FLVER.LayoutType.UByte4, FLVER.LayoutSemantic.Tangent, 0),
         };
-        if (kind == "blend2")
+        if (TwoLayers(kind))
             layout.Add(new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.VertexColor, 0));
         layout.Add(new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.VertexColor, 1));
         layout.Add(new FLVER.LayoutMember(FLVER.LayoutType.Short2, FLVER.LayoutSemantic.UV, 0));
@@ -202,40 +215,47 @@ public static class MapLayeredMaterials
     }
 
     // GX00 of every plain and layered map material of Stormveil: three zeros, -1, six zeros.
-    private static byte[] Gx00()
+    internal static byte[] Gx00()
     {
         var data = new byte[40];
         BitConverter.GetBytes(-1).CopyTo(data, 12);
         return data;
     }
 
-    /// <summary>The GXMD of vanilla [Mb2] pieces: a count, then per value its number, its type and its floats (type 1: one, 11: five).</summary>
-    public static byte[] BlendGxmd(float k, float sharpness, float edgeScale)
+    /// <summary>A GXMD item's data: a count, then per value its number, its type and its floats (type 1: one, 11: five).</summary>
+    internal static byte[] Gxmd(params (int Id, float[] Value)[] values)
     {
         using var ms = new MemoryStream();
         using var w = new BinaryWriter(ms);
-        w.Write(5);
-        foreach (int five in new[] { 101, 103 })
+        w.Write(values.Length);
+        foreach (var (id, value) in values)
         {
-            w.Write(five); w.Write(11);
-            for (int i = 0; i < 5; i++)
-                w.Write(1f);
-        }
-        foreach (var (id, value) in new[] { (27, k), (28, sharpness), (53, edgeScale) })
-        {
-            w.Write(id); w.Write(1); w.Write(value);
+            w.Write(id);
+            w.Write(value.Length == 5 ? 11 : value.Length);
+            foreach (float v in value)
+                w.Write(v);
         }
         return ms.ToArray();
+    }
+
+    /// <summary>
+    /// The GXMD of vanilla [Mb2] pieces: a tint of five ones per layer and the three blend numbers. With metal maps, the
+    /// shader's own list (its metaparam) goes on with a metal offset per layer, 0 as in every vanilla metal material.
+    /// </summary>
+    public static byte[] BlendGxmd(float k, float sharpness, float edgeScale, bool metal = false)
+    {
+        (int, float[])[] values = [(101, [1, 1, 1, 1, 1]), (103, [1, 1, 1, 1, 1]), (27, [k]), (28, [sharpness]), (53, [edgeScale])];
+        return Gxmd(metal ? [.. values, (127, [0]), (130, [0])] : values);
     }
 
     /// <summary>The GX list of one material: the template's, with this material's blend numbers.</summary>
     public static FLVER2.GXList GxList(MapModelPort.MaterialTemplate template, Spec spec)
     {
-        if (template.Kind != "blend2")
+        if (!TwoLayers(template.Kind))
             return template.GxList;
         var list = new FLVER2.GXList { TerminatorID = template.GxList.TerminatorID, TerminatorLength = template.GxList.TerminatorLength };
         foreach (var item in template.GxList)
-            list.Add(new FLVER2.GXItem(item.ID, item.Unk04, item.ID == "GXMD" ? BlendGxmd(spec.K, spec.Sharpness, spec.EdgeScale) : (byte[])item.Data.Clone()));
+            list.Add(new FLVER2.GXItem(item.ID, item.Unk04, item.ID == "GXMD" ? BlendGxmd(spec.K, spec.Sharpness, spec.EdgeScale, template.Kind != "blend2") : (byte[])item.Data.Clone()));
         return list;
     }
 
@@ -248,6 +268,7 @@ public static class MapLayeredMaterials
             {
                 ("albedo", var k) => (spec.Layers[k].Albedo, spec.Layers[k].AlbedoTiling),
                 ("normal", var k) => (spec.Layers[k].Normal ?? MapModelPort.FlatNormal, spec.Layers[k].NormalTiling),
+                ("metallic", var k) => (spec.Layers[k].Metal ?? MapModelPort.BlackMetallic, spec.Layers[k].AlbedoTiling),
                 _ => (spec.Edge ?? MapModelPort.LightmapEdge, spec.EdgeTiling),
             };
             sampler.Path = path;
@@ -262,7 +283,7 @@ public static class MapLayeredMaterials
                 param.Value = new[] { 1f, 1f, 1f };
             else if (param.Name == "g_GX_bEnableSSR" && param.Value is bool)
                 param.Value = false;
-            else if (spec.Kind != "blend2" && Slope.IsMatch(param.Name) && param.Value is float)
+            else if (!TwoLayers(spec.Kind) && Slope.IsMatch(param.Name) && param.Value is float)
                 param.Value = spec.K;
         }
     }
@@ -280,7 +301,7 @@ public static class MapLayeredMaterials
             var w = weights.Layers[i];
             v.UVs[1] = new Vector3(C(w.X), C(w.Y), 0);
             v.UVs[2] = new Vector3(C(w.Z), 0, 0);
-            if (kind == "blend2")
+            if (TwoLayers(kind))
                 v.Colors[0] = new FLVER.VertexColor(C(weights.Alpha?[i] ?? 1f), 1f, 0f, 0f);
         }
     }

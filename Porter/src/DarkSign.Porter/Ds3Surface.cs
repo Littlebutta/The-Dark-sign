@@ -206,10 +206,42 @@ public static class Ds3Surface
         return made;
     }
 
+    /// <summary>
+    /// One colour map's metal map and recoloured copy under one reflectance map, for a caller that keeps and names its
+    /// textures itself (the maps, <see cref="Maps.MapSurfaces"/>). Null when nothing on it reflects more than a non-metal,
+    /// or when there is no reflectance (no map, and no colour in its <paramref name="name"/>). An uncompressed colour map (DS3
+    /// has a few small ones) comes back as BC7.
+    /// </summary>
+    public static (byte[] Metal, byte[] Colour)? Pair(byte[] colour, byte[]? reflectance, string? name) =>
+        (reflectance is null ? name is null ? null : Flat(name) : Read(reflectance)) is { } reflected
+            ? MetalMaps(Read(colour), reflected, WeaponTextures.AlbedoFormat(colour) ?? (CompressionFormat.Bc7, 98)) : null;
+
+    /// <summary>
+    /// One normal map with Elden Ring's gloss, over the reflectance map (or flat reflectance by <paramref name="name"/>) it
+    /// is drawn with; null for a format this can't change.
+    /// </summary>
+    public static byte[]? Normal(byte[] normal, byte[]? reflectance, string? name)
+    {
+        List<Level>? reflected = null;
+        if (reflectance is not null)
+        {
+            // One reflectance per block of the normal map is all that is read: DS3's larger levels need no decoding.
+            int blocks = normal.Length < 128 ? 1 : Math.Max(1, Math.Max(BitConverter.ToInt32(normal, 16), BitConverter.ToInt32(normal, 12)) / 4);
+            int drop = Maps.DdsMips.Read(reflectance) is { } info ? Math.Max(0, (int)MathF.Ceiling(MathF.Log2(Math.Max(info.Width, info.Height) / (float)blocks))) : 0;
+            reflected = Read(Maps.DdsMips.Drop(reflectance, drop, 4));
+        }
+        else if (name is not null)
+            reflected = Flat(name);
+        return GlossMap(normal, reflected);
+    }
+
     /// <summary>DS3's flat reflectance maps say their colour in their name (Reflectance_060_060_060_r, the Pus of Man's) and are in no character's files.</summary>
-    private static List<Level>? Flat(string name) =>
+    private static List<Level>? Flat(string name) => FlatColour(name) is { } c ? [new Level([c], 1, 1)] : null;
+
+    /// <summary>The colour a flat reflectance map has in its name, or null for another map.</summary>
+    internal static ColorRgba32? FlatColour(string name) =>
         System.Text.RegularExpressions.Regex.Match(name, @"Reflectance_(\d{3})_(\d{3})_(\d{3})", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } m
-            ? [new Level([new ColorRgba32((byte)int.Parse(m.Groups[1].Value), (byte)int.Parse(m.Groups[2].Value), (byte)int.Parse(m.Groups[3].Value), 255)], 1, 1)]
+            ? new ColorRgba32((byte)int.Parse(m.Groups[1].Value), (byte)int.Parse(m.Groups[2].Value), (byte)int.Parse(m.Groups[3].Value), 255)
             : null;
 
     /// <summary>"WP_A_9020_r_l" with letter 'r' -> ("WP_A_9020", "_l"); null for another map.</summary>
@@ -228,7 +260,27 @@ public static class Ds3Surface
     }
 
     /// <summary>A DS3 map's own mip levels, largest first. A map without them stands for all of its sizes.</summary>
-    private static List<Level> Read(byte[] dds) => [.. WeaponTextures.DecodeLevels(dds).Select(l => new Level(l.Pixels, l.Width, l.Height))];
+    private static List<Level> Read(byte[] dds) =>
+        Maps.DdsMips.Read(dds) is { BlockBytes: 0, PixelBytes: 4, Faces: 1 } info ? Uncompressed(dds, info)
+        : [.. WeaponTextures.DecodeLevels(dds).Select(l => new Level(l.Pixels, l.Width, l.Height))];
+
+    /// <summary>The levels of a map with four plain bytes per texel (BCnEncoder reads only the first level of those).</summary>
+    private static List<Level> Uncompressed(byte[] dds, Maps.DdsMips.Info info)
+    {
+        // Red comes first unless the header says otherwise: DXGI's B8G8R8 formats, or red's mask in the old header.
+        bool blueFirst = info.DataOffset == 148 ? BitConverter.ToInt32(dds, 128) is >= 87 and <= 93 : BitConverter.ToUInt32(dds, 92) == 0x00FF0000;
+        var levels = new List<Level>();
+        int at = info.DataOffset;
+        for (int level = 0; level < info.Mips; level++)
+        {
+            int w = Math.Max(1, info.Width >> level), h = Math.Max(1, info.Height >> level);
+            var pixels = new ColorRgba32[w * h];
+            for (int i = 0; i < pixels.Length; i++, at += 4)
+                pixels[i] = blueFirst ? new ColorRgba32(dds[at + 2], dds[at + 1], dds[at], dds[at + 3]) : new ColorRgba32(dds[at], dds[at + 1], dds[at + 2], dds[at + 3]);
+            levels.Add(new Level(pixels, w, h));
+        }
+        return levels;
+    }
 
     /// <summary>
     /// The _m map and the recoloured _a for a reflectance map. The metal share depends on both maps, and DS3's

@@ -171,7 +171,8 @@ public static class MapTerrainBlends
             var albedo = Slot(material, "AlbedoMap", k)!;
             var normal = Slot(material, "NormalMap", k);
             return new MapLayeredMaterials.Layer(MapLayeredMaterials.Name(albedo), normal is null ? null : MapLayeredMaterials.Name(normal),
-                MapLayeredMaterials.Tiling(albedo), MapLayeredMaterials.Tiling(normal), LayerTints[k]);
+                MapLayeredMaterials.Tiling(albedo), MapLayeredMaterials.Tiling(normal), LayerTints[k],
+                Slot(material, "ReflectanceMap", k) is { } reflectance ? MapLayeredMaterials.Name(reflectance) : null);
         }).ToList();
         var edge = material.Textures.FirstOrDefault(t => t.ParamName.EndsWith("BlendEdgeTexture", StringComparison.OrdinalIgnoreCase) && t.Path.Length > 0);
         var edgeName = edge is null ? null : MapLayeredMaterials.Name(edge);
