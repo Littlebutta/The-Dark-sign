@@ -49,8 +49,13 @@ public static class Ds3Glow
     public static bool IsEmber(FLVER2.Material material, IReadOnlyList<FLVER2.GXList> gxLists) => ChrFlow.Values(gxLists, material.GXIndex).ContainsKey(EmberId);
 
     /// <summary>The glow strength a DS3 SpEffectVfxParam row gives the ember maps of its character while it lasts, or null when it sets none (-1, or 0 on rows from before the field).</summary>
-    public static float? Lit(PARAM.Row vfx) =>
-        vfx.Cells.FirstOrDefault(c => c.Def.InternalName.StartsWith("EmissiveIntensityScale", StringComparison.OrdinalIgnoreCase))?.Value is float f && f > 0 ? f : null;
+    public static float? Lit(PARAM.Row vfx) => Scale(vfx, "EmissiveIntensityScale");
+
+    /// <summary>The amount of crawling embers (<see cref="Enemies.ChrEmber"/>) such a row gives its character while it lasts, or null when it sets none.</summary>
+    public static float? Burning(PARAM.Row vfx) => Scale(vfx, "CinderIntensityScale");
+
+    private static float? Scale(PARAM.Row vfx, string field) =>
+        vfx.Cells.FirstOrDefault(c => c.Def.InternalName.StartsWith(field, StringComparison.OrdinalIgnoreCase))?.Value is float f && f > 0 ? f : null;
 
     /// <summary>The slot of a DS3 material that names its steady glow map, or null when it has none of its own (a SYSTEX dummy is none).</summary>
     public static FLVER2.Texture? Slot(FLVER2.Material material)

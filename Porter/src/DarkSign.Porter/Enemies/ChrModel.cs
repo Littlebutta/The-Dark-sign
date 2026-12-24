@@ -88,6 +88,7 @@ public static class ChrModel
         var glowGx = new Dictionary<string, int>();
         var ghosts = new Dictionary<int, ChrGhost.Look>();
         var veils = new Dictionary<int, ChrVeil.Look>();
+        var embers = new Dictionary<int, ChrEmber.Look>();
         int glowing = 0, seeThroughGx = -1, blended = 0, blendedSolid = 0, cutByShader = 0, flowing = 0, mailed = 0;
         for (int i = 0; i < flver.Materials.Count; i++)
         {
@@ -128,6 +129,9 @@ public static class ChrModel
             var uvScale = albedoSlot?.TilingScale is { X: > 0, Y: > 0 } tiling ? tiling : System.Numerics.Vector2.One;
             // How DS3 draws it, from its own MTD (ChrBlend): see-through, cut out, or solid.
             ChrBlend.Ds3Draw? draw = ds3Mtds is not null && ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var d) ? d : null;
+            // DS3's crawling embers, drawn by a copy of the mesh once this one is done (ChrEmber).
+            if (plainMaterials && ChrEmber.Of(m, ds3GxLists, rename, name => textureArea is null || textureArea(name) > 0) is { } ember)
+                embers.Add(i, ember);
             // DS3's ghosts, on Elden Ring's ghost material (ChrGhost): neither their glow map nor their colour matters.
             var ghost = !plainMaterials ? null : ChrGhost.Of(m, ds3GxLists, draw, DrawsSecondLayer(flver, i), rename, name => textureArea is null || textureArea(name) > 0);
             // DS3's veils, whose colour changes with the angle they are seen at, on the Elden Ring shaders that mix one in (ChrVeil).
@@ -315,6 +319,9 @@ public static class ChrModel
         ChrCrystal.Vertices(flver, flver.Meshes.Where(mesh => crystals.Contains(mesh.MaterialIndex)));
         ChrVeil.Vertices(flver, veils);
         BuffersJoined = OneVertexBuffer(flver);
+        var burning = embers.Values.Distinct().Select((look, number) => (look, Name: $"C[{newTag}]_ds3_ember{number}")).ToDictionary(e => e.look, e => e.Name);
+        materials.AddRange(burning.Select(e => new ChrMaterial(ChrEmber.Matbin, e.Value, null, null, null) { Plain = true, TextureFolder = textureFolder, Ember = e.Key }));
+        Embers = ChrEmber.Shells(flver, embers.ToDictionary(e => e.Key, e => burning[e.Value]));
         Furry = furry.Count;
         Ghosts = ghosts.Count;
         Crystals = crystals.Count;
@@ -570,6 +577,7 @@ public static class ChrModel
             .Select(m => m.Fur is { } fur ? m with { Fur = ChrFur.Maps(textures, fur, before) } : m)
             .Select(m => m.Ghost is { } ghost ? m with { Ghost = ChrGhost.Maps(textures, ghost, m.Character) } : m)
             .Select(m => m.Veil is { } veil ? m with { Veil = ChrVeil.Maps(textures, veil, m, before) } : m)
+            .Select(m => m.Ember is { } ember ? m with { Ember = ember with { White = ChrMaps.White(textures, m.Character) } } : m)
             .Zip(materials, (m, old) => m.Crystal is { } crystal ? m with { Crystal = ChrCrystal.Maps(textures, crystal, old, before) } : m)];
     }
 
@@ -655,6 +663,8 @@ public static class ChrModel
     [ThreadStatic] public static int Crystals;
     /// <summary>From the last Convert on this thread: chain mail on Elden Ring's (<see cref="ChrMail"/>).</summary>
     [ThreadStatic] public static int Mailed;
+    /// <summary>From the last Convert on this thread: meshes copied for DS3's crawling embers (<see cref="ChrEmber"/>).</summary>
+    [ThreadStatic] public static int Embers;
     /// <summary>From the last Convert on this thread: DS3 veils on Elden Ring's cloth, crystal and ghost shaders (<see cref="ChrVeil"/>).</summary>
     [ThreadStatic] public static int Veiled;
     /// <summary>From the last Convert on this thread: glow maps left out because DS3 draws them at strength 0.</summary>
@@ -708,6 +718,8 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
     public ChrMail.Look? Mail { get; init; }
     /// <summary>A DS3 veil: the material is the Elden Ring one its kind is drawn with (<see cref="ChrVeil"/>).</summary>
     public ChrVeil.Look? Veil { get; init; }
+    /// <summary>DS3's crawling embers: the material of a copy of the mesh that draws them alone (<see cref="ChrEmber"/>).</summary>
+    public ChrEmber.Look? Ember { get; init; }
     /// <summary>A person's hair, eyebrows or beard: the material is Elden Ring's for them (<see cref="ChrHair"/>), and the maps are in their final form.</summary>
     public ChrHair.Look? Hair { get; init; }
     /// <summary>The character it was made for: the name between the brackets of <see cref="NewMatbin"/> (c7128).</summary>
@@ -721,6 +733,7 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
             : Crystal is not null ? ChrCrystal.Apply(matbin, this, Crystal)
             : Mail is not null ? ChrMail.Apply(matbin, this, Mail)
             : Veil is not null ? ChrVeil.Apply(matbin, this, Veil)
+            : Ember is not null ? ChrEmber.Apply(matbin, this, Ember)
             : Hair is not null ? ChrHair.Apply(matbin, this, Hair)
             : Fill(matbin);
         matbin.SourcePath = matbin.SourcePath.Replace(ModelPort.MatbinName(matbin.SourcePath), NewMatbin, StringComparison.OrdinalIgnoreCase);
@@ -803,7 +816,7 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
             .ThenBy(m => m.Normal, StringComparer.Ordinal).ThenBy(m => m.Metallic, StringComparer.Ordinal);
         foreach (var m in sorted.DistinctBy(m => m.NewMatbin, StringComparer.OrdinalIgnoreCase))
         {
-            if (!templates.TryGetValue(m.TemplateMatbin, out var templateFile) && m is { Plain: true, Fur: null, Ghost: null, Crystal: null, Mail: null, Veil: null, Hair: null })
+            if (!templates.TryGetValue(m.TemplateMatbin, out var templateFile) && m is { Plain: true, Fur: null, Ghost: null, Crystal: null, Mail: null, Veil: null, Ember: null, Hair: null })
                 // Not this game version's name for it: any plain character material will do, its values are reset.
                 templateFile = plainSource ??= templates.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Value)
                     .FirstOrDefault(f => MATBIN.Read(f.Bytes) is var mb && mb.ShaderPath.EndsWith(PlainShader, StringComparison.OrdinalIgnoreCase) && mb.Samplers.Count == 3);
