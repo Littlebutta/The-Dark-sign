@@ -223,6 +223,9 @@ public static class RandoApply
                 missing++;
                 continue;
             }
+            // The pose the old character waited in is one of its own animations; the new one may not have it.
+            if (!string.Equals(enemy.ModelName, s.Model, StringComparison.OrdinalIgnoreCase))
+                enemy.BackupEventAnimID = -1;
             enemy.ModelName = s.Model;
             enemy.NPCParamID = s.NpcParam;
             if (s.ThinkParam > 0)

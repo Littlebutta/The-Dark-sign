@@ -235,7 +235,7 @@ public static class Commands
         var paramsTime = Timing.Stage("params");
         var ds3 = ds3Store.Get("EquipParamWeapon")!;
         var erWeapons = erStore.Get("EquipParamWeapon")!;
-        var added = WeaponPort.Apply(plans, ds3, erWeapons);
+        var added = WeaponPort.Apply(plans, ds3, erWeapons, new ScalingStats(ds3Store.Get("AttackElementCorrectParam"), erStore.Get("AttackElementCorrectParam")));
         paramsTime.Dispose();
         Console.WriteLine($"added {added} weapon rows ({plans.Count(p => p.Status == "port")} weapons with their affinities)");
 

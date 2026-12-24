@@ -51,6 +51,16 @@ public sealed class Ds3Ids
     /// <summary>The LockCamParam copy of a DS3 camera row (Enemies.LockCams), or null.</summary>
     public long? Camera(long ds3) => _cameras.TryGetValue(ds3, out var er) ? er : null;
 
+    private Dictionary<(string Slot, long Ds3), long> _sounds = [];
+
+    /// <summary>The number of a DS3 sound the scripts play (<see cref="ScriptSounds"/>): the slot's own bank's, else one heard anywhere; or null.</summary>
+    public long? Sound(long ds3, MapId? slot) =>
+        slot is { } map && _sounds.TryGetValue((map.ToString(), ds3), out var own) ? own
+        : _sounds.TryGetValue((ScriptSounds.Anywhere, ds3), out var er) ? er : null;
+
+    /// <summary>For the offline checks: the sound table.</summary>
+    public Ds3Ids WithSounds(Dictionary<(string Slot, long Ds3), long> sounds) { _sounds = sounds; return this; }
+
     /// <summary>For the offline checks: the camera table.</summary>
     public Ds3Ids WithCameras(Dictionary<long, long> cameras) { _cameras = cameras; return this; }
 
@@ -74,7 +84,7 @@ public sealed class Ds3Ids
     {
         var chrPath = ctx.ModPath(EnemyPort.ChrMap.FileName);
         var chrMap = File.Exists(chrPath) ? EnemyPort.ChrMap.Parse(File.ReadAllLines(chrPath)) : null;
-        return Current = new Ds3Ids(Enemies.DropPort.ReadScriptLots(ctx), chrMap, items) { _behaviors = ReadTable(ctx, ScriptBehaviorsFile), _sfx = MapSfx.ReadTable(ctx), _cameras = ReadTable(ctx, Enemies.LockCams.TableFile) };
+        return Current = new Ds3Ids(Enemies.DropPort.ReadScriptLots(ctx), chrMap, items) { _behaviors = ReadTable(ctx, ScriptBehaviorsFile), _sfx = MapSfx.ReadTable(ctx), _sounds = ScriptSounds.Read(ctx), _cameras = ReadTable(ctx, Enemies.LockCams.TableFile) };
     }
 
     /// <summary>The ItemLotParam_map row a DS3 lot the scripts award was ported to, or null.</summary>

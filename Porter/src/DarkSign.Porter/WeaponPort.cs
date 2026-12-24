@@ -71,8 +71,11 @@ public static class WeaponPort
     [
         ("weaponWeightRate", "weaponWeightRate"), ("attackThrowEscape", "attackThrowEscape"), ("parryDamageLife", "parryDamageLife"),
         ("saWeaponDamage", "saWeaponDamage"), ("saDurability", "saDurability"), ("guardAngle", "guardAngle"),
-        ("throwAtkRate", "throwAtkRate"), ("bowDistRate", "bowDistRate"), ("atkMaterial", "atkMaterial"),
-        ("defMaterial", "defSeMaterial1"), ("defSfxMaterial", "defSfxMaterial1"), ("overStrength", "overStrength"),
+        ("throwAtkRate", "throwAtkRate"), ("bowDistRate", "bowDistRate"),
+        // What sounds and what flies off when it blocks. The second is the field Paramdex calls Unk6 (0x106, four bytes
+        // before Elden Ring's, as its neighbours are): 100 metal, 104 a metal shield, 105 a wooden one. defSfxMaterial
+        // (0xE7) is 0 on all 2,515 weapons, and Elden Ring's row 0 is no material: ported weapons blocked without sparks.
+        ("defMaterial", "defSeMaterial1"), ("Unk6", "defSfxMaterial1"), ("overStrength", "overStrength"),
         ("guardCutCancelRate", "guardCutCancelRate"), ("guardLevel", "guardLevel"),
         ("slashGuardCutRate", "slashGuardCutRate"), ("blowGuardCutRate", "blowGuardCutRate"), ("thrustGuardCutRate", "thrustGuardCutRate"),
         ("poisonGuardResist", "poisonGuardResist"), ("bloodGuardResist", "bloodGuardResist"), ("curseGuardResist", "curseGuardResist"),
@@ -108,6 +111,9 @@ public static class WeaponPort
         foreach (var (from, to) in WeakRates)
             if (Field(er, to) is { Value: float } cell)
                 cell.Value = from is not null && Field(ds3, from)?.Value is float and > 0 and var rate ? rate : 1f;
+        // How long and wide a grease or a weapon spell burns on it: the size picks one of the enchant's effects.
+        if (Field(er, "enchantSfxSize") is not null && Field(ds3, "Unk34") is not null)
+            Set(er, "enchantSfxSize", VfxPort.ErEnchantSize(VfxPort.Ds3EnchantSize(ds3), Convert.ToInt32(Field(er, "enchantSfxSize")!.Value)));
         // A pyromancy flame casts pyromancies, which the spell port makes incantations (SpellPort: Elden Ring has
         // sorceries and incantations only), so it must cast incantations. DS3 marks a flame with enablePyromancy
         // (Pyromancy Flame 13400000: enablePyromancy 1, enableMiracle 0); Elden Ring's bit at that place,
@@ -252,9 +258,10 @@ public static class WeaponPort
     }
 
     /// <summary>Adds the planned weapons (and their affinity variants) to Elden Ring's EquipParamWeapon.</summary>
-    public static int Apply(IEnumerable<WeaponPlan> plans, PARAM ds3, PARAM er)
+    public static int Apply(IEnumerable<WeaponPlan> plans, PARAM ds3, PARAM er, ScalingStats? stats = null)
     {
         int added = 0;
+        int rescaled = 0;
         var erById = er.Rows.ToDictionary(r => r.ID);
         // Holds Elden Ring's own weapons use (before the ported rows are added).
         var erHolds = er.Rows.SelectMany(r => new[] { r["wepmotionOneHandId"], r["wepmotionBothHandId"] })
@@ -285,6 +292,9 @@ public static class WeaponPort
                 }
 
                 CopyShared(source, row);
+                HitKinds.Weapon(source, row, templateRow, templateBase);
+                if (offset == 0 && stats?.Weapon(source, row) == true)
+                    rescaled++;
 
                 // References to the template's own rows (originEquipWep..originEquipWep25: the weapon an affinity or
                 // reinforcement reverts to) follow the copy, else removing an affinity handed out the template weapon.
@@ -343,6 +353,7 @@ public static class WeaponPort
         if (looks.Count > 0)
             Console.WriteLine($"weapons: {looks.Count} weapons Elden Ring has by name get a look-only copy with DS3's model for DS3's people: {string.Join(", ", looks)}");
         er.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
+        Console.WriteLine($"weapons: {rescaled} weapons and catalysts scale each kind of damage with DS3's stats instead of their template's ({stats?.Added ?? 0} new AttackElementCorrectParam rows)");
         Console.WriteLine($"weapons: {holdNotes.Count} weapons stand and walk in DS3's hold instead of their template's (one-handed/two-handed): {string.Join("; ", holdNotes)}");
         return added;
     }
