@@ -35,7 +35,7 @@ public static class BehaviourCode
     public sealed record Step(IReadOnlyList<Test[]> When, IReadOnlyList<Call> Do, End End = End.GoOn, Expr? Value = null);
 
     internal const int OpCall = 2, OpEq = 4, OpMove = 7, OpReturn = 9, OpLoadK = 25, OpSetGlobal = 27, OpJmp = 28, OpLe = 58, OpClosure = 66,
-        OpCallNoArgs = 69, OpGetField = 73, OpData = 76, OpGetGlobalMem = 91;
+        OpCallConstant = 3, OpCallNoArgs = 69, OpGetField = 73, OpData = 76, OpGetGlobalMem = 91;
 
     /// <summary>The largest whole number up to which a 32-bit float holds every ID.</summary>
     public const int MaxId = 1 << 24;
@@ -94,14 +94,37 @@ public static class BehaviourCode
         public void Global(int register, string name)
         {
             int k = Text(name);
+            Code.Add(Abx(OpGetGlobalMem, Register(register), k));
+            Code.Add(Abx(OpData, 0x14, Cache(name)));
+        }
+
+        // The two nil constants the game keeps a global's place in.
+        private int Cache(string name)
+        {
             if (!_caches.TryGetValue(name, out int cache))
             {
                 cache = Add(new BehaviourScript.Constant(0, [], null));
                 Add(new BehaviourScript.Constant(0, [], null));
                 _caches[name] = cache;
             }
-            Code.Add(Abx(OpGetGlobalMem, Register(register), k));
-            Code.Add(Abx(OpData, 0x14, cache));
+            return cache;
+        }
+
+        /// <summary>The instruction at <paramref name="at"/> reads another global.</summary>
+        public void Rename(int at, string name)
+        {
+            if (at < 0 || at + 1 >= Code.Count || Code[at] >> 25 != OpGetGlobalMem || Code[at + 1] >> 25 != OpData)
+                throw new InvalidDataException($"behaviour function reads no global at instruction {at}");
+            Code[at] = Abx(OpGetGlobalMem, (int)(Code[at] & 0xFF), Text(name));
+            Code[at + 1] = Abx(OpData, (int)(Code[at + 1] & 0xFF), Cache(name));
+        }
+
+        /// <summary>The instruction at <paramref name="at"/> loads another number.</summary>
+        public void Reload(int at, double value)
+        {
+            if (at < 0 || Code[at] >> 25 != OpLoadK)
+                throw new InvalidDataException($"behaviour function loads no constant at instruction {at}");
+            Code[at] = Abx(OpLoadK, (int)(Code[at] & 0xFF), Number(value));
         }
 
         public void SetGlobal(int register, string name) => Code.Add(Abx(OpSetGlobal, Register(register), Text(name)));
@@ -221,11 +244,7 @@ public static class BehaviourCode
     public static void Replace(BehaviourScript script, IReadOnlyList<BehaviourScript.Function> replacements, Func<string, string> former, Func<string, string> current)
     {
         var main = script.Main;
-        if (main.Code.Length < 4 || BinaryPrimitives.ReadUInt32BigEndian(main.Code.AsSpan(main.Code.Length - 4)) != Abc(OpReturn, 0, 1, 0))
-            throw new InvalidDataException("the behaviour script's main chunk doesn't end in a plain return");
-        if (BinaryPrimitives.ReadUInt32BigEndian(main.Head.AsSpan(9)) < 2)
-            throw new InvalidDataException("the behaviour script's main chunk has fewer than two registers");
-        var w = new Writer(main);
+        var w = AtTheEnd(main, registers: 2);
         foreach (var f in replacements)
         {
             // if F ~= current(F) then former(F) = F; F = the new function; current(F) = F end
@@ -241,6 +260,36 @@ public static class BehaviourCode
             w.Land(over);
             main.Functions.Add(f);
         }
+        Finish(main, w);
+    }
+
+    /// <summary>Gives a script global functions of names nothing else has.</summary>
+    public static void Define(BehaviourScript script, IReadOnlyList<BehaviourScript.Function> functions)
+    {
+        if (functions.Count == 0)
+            return;
+        var main = script.Main;
+        var w = AtTheEnd(main, registers: 1);
+        foreach (var f in functions)
+        {
+            w.Closure(0, main.Functions.Count);
+            w.SetGlobal(0, f.Name!);
+            main.Functions.Add(f);
+        }
+        Finish(main, w);
+    }
+
+    private static Writer AtTheEnd(BehaviourScript.Function main, int registers)
+    {
+        if (main.Code.Length < 4 || BinaryPrimitives.ReadUInt32BigEndian(main.Code.AsSpan(main.Code.Length - 4)) != Abc(OpReturn, 0, 1, 0))
+            throw new InvalidDataException("the behaviour script's main chunk doesn't end in a plain return");
+        if (BinaryPrimitives.ReadUInt32BigEndian(main.Head.AsSpan(9)) < registers)
+            throw new InvalidDataException($"the behaviour script's main chunk has fewer than {registers} registers");
+        return new Writer(main);
+    }
+
+    private static void Finish(BehaviourScript.Function main, Writer w)
+    {
         main.Code = [.. main.Code[..^4], .. w.Bytes(), .. main.Code[^4..]];
         main.Constants = w.Constants;
         main.Tail = BehaviourScript.WithLines(main.Tail, (int)main.Instructions, w.Code.Count);

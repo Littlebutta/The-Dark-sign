@@ -70,7 +70,10 @@ public sealed class PorterContext
     {
         if (game == PorterGame.EldenRing)
             AddOodle(GameDir(game));
-        return GameArchives.Open(game, GameDir(game), Data);
+        var archives = GameArchives.Open(game, GameDir(game), Data);
+        if (game == PorterGame.DarkSouls3)
+            Enemies.ScriptStates.Learn(archives.Contains, archives.Read);
+        return archives;
     }
 
     // Elden Ring's DCX files are Oodle-compressed, and the game ships the only copy of oo2core on the PC. It is
