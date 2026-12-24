@@ -91,9 +91,11 @@ public static class EffectSelfTest
 
         // Visual rows.
         var ds3Vfx = Param([("midstSfxId", S32), ("InitSfxId", S32), ("finishSfxId", S32), ("midstSeId", S32), ("midstDmyId", S16), ("effectType", U8),
-            ("soulParamIdForWepEnchant1", U8), ("isInvisibleWeapon", U8), ("EmissiveIntensityScale", F32), ("CinderIntensityScale", F32), .. Enumerable.Range(0, 16).Select(k => ($"SpSfxId{k}", S32))]);
+            ("soulParamIdForWepEnchant1", U8), ("isInvisibleWeapon", U8), ("EmissiveIntensityScale", F32), ("CinderIntensityScale", F32),
+            ("isGauntletProtectorId", U8), ("Unk1", U8), ("Unk2", U8), ("Unk3", U8), ("Unk4", U8), ("existEffectForLarge", U8), .. Enumerable.Range(0, 16).Select(k => ($"SpSfxId{k}", S32))]);
         var erVfx = Param([("midstSfxId", S32), ("initSfxId", S32), ("finishSfxId", S32), ("midstSeId", S32), ("midstDmyId", S16), ("effectType", U8),
             ("soulParamIdForWepEnchant", U8), ("isInvisibleWeapon", U8), ("isUseOffsetEnchantSfxSize", U8), ("decalId1", S32),
+            ("isMidstFullbody", U8), ("isInitFullbody", U8), ("isFinishFullbody", U8), ("isVisibleDeadChr", U8), ("existEffectForLarge", U8),
             ("materialParamId", S32), ("materialParamInitValue", F32), ("materialParamTargetValue", F32), ("materialParamFadeTime", F32),
             .. Enumerable.Range(0, 8).SelectMany(k => new[] { ($"enchantStartDmyId_{k}", S32), ($"enchantEndDmyId_{k}", S32) })]);
         for (int i = 0; i < 3; i++)
@@ -106,6 +108,10 @@ public static class EffectSelfTest
         Add(ds3Vfx, 504, ("midstSeId", 5), ("EmissiveIntensityScale", -1f));
         Add(ds3Vfx, 505, ("CinderIntensityScale", 1f));
         Add(ds3Vfx, 506, ("CinderIntensityScale", 1f), ("EmissiveIntensityScale", 3f));
+        Add(ds3Vfx, 507, ("midstSfxId", 4051), ("midstDmyId", -1), ("isGauntletProtectorId", 1), ("Unk2", 1));
+        Add(ds3Vfx, 508, ("midstSfxId", 303001), ("effectType", 1), ("Unk4", 1));
+        Add(ds3Vfx, 509, ("midstSfxId", 303011), ("effectType", 1), ("Unk4", 1));
+        Add(ds3Vfx, 510, ("midstSfxId", 4010), ("InitSfxId", 4012), ("midstDmyId", -1), ("isGauntletProtectorId", 1), ("existEffectForLarge", 1));
         var vfx = new VfxPort(erVfx, ds3Vfx);
         int a = vfx.Port(500), b = vfx.Port(501);
         Check(a >= VfxPort.FirstNewId && b == a + 1 && vfx.Port(500) == a, "visual rows: new IDs from the base, the same DS3 row ported once");
@@ -132,6 +138,31 @@ public static class EffectSelfTest
         Check(ParamDefaults.Int(rowB, "enchantStartDmyId_0") == 206 && ParamDefaults.Int(rowB, "enchantEndDmyId_0") == 206 && ParamDefaults.Int(rowB, "enchantStartDmyId_1") == -1,
             "visual rows: DS3's own span is kept in order (start, end)");
         Check(vfx.Port(501) == b && ParamDefaults.Int(rowB, "midstSfxId") == -1, "visual rows: bound rows keep an unconverted effect empty");
+
+        var body = erVfx[vfx.Port(507)]!;
+        Check(ParamDefaults.Int(body, "isMidstFullbody") == 1 && ParamDefaults.Int(body, "isInitFullbody") == 0 && ParamDefaults.Int(body, "isFinishFullbody") == 1
+              && ParamDefaults.Int(body, "midstDmyId") == -1 && ParamDefaults.Int(rowA, "isMidstFullbody") == 0, "visual rows: DS3's poison or frost is drawn over the whole body");
+        converted.Effects[303001] = FxrPort.IdBase + 303001;
+        converted.Effects[303011] = FxrPort.IdBase + 303011;
+        converted.Sizes[(303001, VfxPort.SizedBy.Weapon)] = 990_000_000;
+        var (sized, single) = (erVfx[vfx.Port(508)]!, erVfx[vfx.Port(509)]!);
+        Check(VfxPort.Sized(ds3Vfx).SetEquals([(303001, VfxPort.SizedBy.Weapon), (303011, VfxPort.SizedBy.Weapon), (4010, VfxPort.SizedBy.Body), (4012, VfxPort.SizedBy.BodyEnds)]) && ParamDefaults.Int(sized, "midstSfxId") == 990_000_000 && ParamDefaults.Int(sized, "isUseOffsetEnchantSfxSize") == 1
+              && ParamDefaults.Int(single, "midstSfxId") == FxrPort.IdBase + 303011 && ParamDefaults.Int(single, "isUseOffsetEnchantSfxSize") == 0,
+            "visual rows: a grease burns in the weapon's size when all its sizes were converted, else in one");
+        converted.Effects[4010] = FxrPort.IdBase + 4010;
+        converted.Sizes[(4010, VfxPort.SizedBy.Body)] = 990_000_010;
+        converted.Sizes[(4012, VfxPort.SizedBy.BodyEnds)] = 990_000_020;
+        var poison = erVfx[vfx.Port(510)]!;
+        Check(ParamDefaults.Int(poison, "midstSfxId") == 990_000_010 && ParamDefaults.Int(poison, "initSfxId") == 990_000_020 && ParamDefaults.Int(poison, "existEffectForLarge") == 1
+              && ParamDefaults.Int(body, "existEffectForLarge") == 0, "visual rows: poison comes in the character's size, its first moment too");
+        var ds3Has = new HashSet<int> { 303001, 303002, 303004, 303006, 4010, 14010 };
+        var files = FxrPort.SizeFiles([(303001, VfxPort.SizedBy.Weapon), (303011, VfxPort.SizedBy.Weapon)], ds3Has.Contains);
+        Check(FxrPort.SizeFiles([(4010, VfxPort.SizedBy.Body)], ds3Has.Contains).Select(f => (f.Id, f.Source)).SequenceEqual([(990_000_000, 4010), (990_000_001, 14010), (990_000_002, 4010)]),
+            "sized effects: Elden Ring's +1 is DS3's +10,000 and +2 its +20,000, or the first size where DS3 has none");
+        Check(files.Select(f => f.Id - 990_000_000).SequenceEqual(Enumerable.Range(0, 9)) && files.Select(f => f.Source - 303001).SequenceEqual([0, 1, 1, 3, 3, 5, 0, 5, 3])
+              && files.All(f => f.Family.Fxr == 303001), $"weapon enchants: an effect for each of Elden Ring's nine weapon sizes, from the nearest DS3 has ({string.Join(" ", files.Select(f => f.Source))})");
+        Check(VfxPort.ErEnchantSize(0, 6) == 6 && VfxPort.ErEnchantSize(0, 7) == 0 && VfxPort.ErEnchantSize(4, 3) == 4 && VfxPort.ErEnchantSize(5, 0) == 7,
+            "weapon enchants: a ported weapon has DS3's size; a dagger keeps Elden Ring's small one, a fist its own");
 
         // Bullets.
         var ds3Bullets = Param(("atkBullet_Id", S32), ("sfxIdBullet", S32), ("sfxIdHit", S32), ("sfxIdFlick", S32), ("life", F32), ("hitBulletId", S32),
