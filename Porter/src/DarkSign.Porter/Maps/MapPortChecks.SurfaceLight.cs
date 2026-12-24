@@ -14,6 +14,7 @@ public static partial class MapPortChecks
         yield return ("lightmaps: Elden Ring reads each surface's own light back from the volume, in corners too, and the air keeps the probes'", SurfaceVolume);
         yield return ("lightmaps: a room without probes is lit from its surfaces", SurfaceRoom);
         yield return ("lightmaps: light from an atlas is turned by the map's offset, a piece's own lightmap isn't", SurfaceTurned);
+        yield return ("lightmaps: surfaces and probes over a place's floors take that place's settings", SurfacePlaces);
         yield return ("lightmaps: the turn that puts light in front of the surfaces it was baked on is found", SurfaceTurn);
     }
 
@@ -108,6 +109,42 @@ public static partial class MapPortChecks
                && Vector3.Distance(lit[1].Directed, new Vector3(MathF.Sin(28 * MathF.PI / 180), 0, MathF.Cos(28 * MathF.PI / 180))) < 1e-5f, $"{turned} turned: {lit[0].Directed}, {lit[1].Directed}");
         lit = MapSurfaceLight.Light([point with { Atlas = true }], MapSurfaceLight.Decode.Plain, null, out turned);
         Expect(turned == 0 && lit[0].Directed == Vector3.Zero && lit[0].Even == 1, "a map without an offset turns nothing");
+    }
+
+    private static void SurfacePlaces()
+    {
+        // Archdragon Peak's numbers: 0.9 with offset 0.85, its place 1 0.1 with 0.01 and here a darker exposure and half the probes.
+        GPARAM File(float exposure, float scale, float offset, float sh)
+        {
+            var g = new GPARAM { Game = GPARAM.GPGame.DarkSouls3 };
+            GPARAM.Param F(string name, float v) => P("Dominant Param  " + name, GPARAM.ParamType.Float, v);
+            g.Groups.Add(G("Dominant Light", F("Dominant Sharpness RGB Scale", scale), F("Dominant Sharpness Offset", offset), F("SH Color Scale", sh)));
+            g.Groups.Add(G("Tone Map", P("Yebis-ToneMapExposure", GPARAM.ParamType.Float, exposure)));
+            return g;
+        }
+        var map = File(2.4f, 0.9f, 0.85f, 1);
+        Expect(MapLightPlaces.Of(2, map, File(2.4f, 0.9f, 0.85f, 1), null) is null, "a place with the map's own values is none");
+        var place = MapLightPlaces.Of(1, map, File(1.2f, 0.1f, 0.01f, 0.5f), null)!.Value;
+        Expect(MathF.Abs(place.Light - 0.5f) < 1e-4f && MathF.Abs(place.Probes - 0.25f) < 1e-4f && place.Decode.Offset == 0.01f, $"{place}");
+
+        // Two floors side by side at y 0, the place's from x 0 on; the map's own passes under it at y -8.
+        static IReadOnlyList<(Vector3, Vector3, Vector3)> Floor(float x0, float x1, float y) =>
+            [(new(x0, y, 0), new(x1, y, 0), new(x1, y, 40)), (new(x0, y, 0), new(x1, y, 40), new(x0, y, 40))];
+        var places = new MapLightPlaces([place], [(0, Floor(-40, 0, 0)), (1, Floor(0, 40, 0)), (0, Floor(0, 40, -8))]);
+        Expect(places.At(new(20, 0, 20), Vector3.UnitY)?.Sub == 1 && places.At(new(20, 12, 20), -Vector3.UnitY)?.Sub == 1, "the place's floor and the ceiling over it");
+        Expect(places.At(new(-20, 0, 20), Vector3.UnitY) is null && places.At(new(20, -8, 20), Vector3.UnitY) is null && places.At(new(20, -2, 20), -Vector3.UnitY) is null, "the map's floors beside and below it");
+        Expect(places.At(new(0, 3, 20), Vector3.UnitX * 2)?.Sub == 1 && places.At(new(0, 3, 20), Vector3.UnitX * -2) is null, "a wall belongs to the room it faces");
+        Expect(places.At(new(43, 1, 20))?.Sub == 1 && places.At(new(60, 1, 20)) is null, "a spot past the floor's edge takes the nearest floor, far from any the map's");
+        var copied = new MapLightPlaces([place], [(0, Floor(0, 40, 0)), (1, Floor(0, 40, 0))]);
+        Expect(copied.At(new(20, 1, 20))?.Sub == 1, "a floor lying on another that names no place");
+        // A tile smaller than a cell still counts.
+        var small = new MapLightPlaces([place], [(1, [(new(0.1f, 0, 0.1f), new(0.3f, 0, 0.1f), new(0.1f, 0, 0.3f))])]);
+        Expect(small.At(new(0.2f, 1, 0.2f))?.Sub == 1, "a floor of small triangles");
+
+        var point = new MapSurfaceLight.Point(new(20, 0, 20), Vector3.UnitY, Vector3.One, Vector3.UnitY, 0.19f, 0, 1, 0);
+        var lit = MapSurfaceLight.Light([point, point with { Position = new(-20, 0, 20) }], MapSurfaceLight.DecodeOf(map), null, out _, places);
+        Expect(MathF.Abs(lit[0].Light.X - 0.05f) < 1e-5f && MathF.Abs(lit[0].Even - 0.8f) < 1e-4f && MathF.Abs(lit[1].Light.X - 0.9f) < 1e-5f && lit[1].Even == 0,
+            $"each by its own place's numbers: {lit[0]}, {lit[1]}");
     }
 
     /// <summary>A floor (y = 0, x and z -10 to 10) lit 1 from above and a wall (x = -10, facing +x) lit 0.1 evenly.</summary>
