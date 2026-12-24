@@ -540,16 +540,29 @@ public static class MapAtmosphere
                   + (sunTurnDegrees != 0 ? string.Create(inv, $", turned {sunTurnDegrees:0.#} degrees with the map to {ta.X:F2},{ta.Y:F2} (sun yaw {ta.Y * 180 / MathF.PI:0} degrees, {SunHeight(ta):0} above the horizon)") : "")
                   + "; the light strengths and occlusion weights are the light reference's"
                 : "light set: DS3 has no sun direction; the host's kept");
+            // Set 0's lights besides the sun are DS3's own on the map's light scale (MapLightSets.TakeDs3Lights); in a
+            // place file DS3's place's, as ds3 is the base with the place laid over it.
+            var ds3Lit = new HashSet<int>();
+            if (lightReference is not null && ds3Scale > 0)
+            {
+                var own = MapLightSets.TakeDs3Lights(light, ds3Light, 0, 0, ds3Scale, MapLightSets.Cap(light), sunTurnDegrees);
+                ds3Lit.Add(0);
+                changes.Add(string.Create(inv, $"set 0's second and local lights are DS3's at its strengths x{ds3Scale:0.###}: ")
+                            + (own.Count > 0 ? string.Join(", ", own) : "none gives light"));
+            }
             var hostOwned = MapLightSets.Ids(light);
             // After set 0 is done: the other sets start from it.
-            if (lightSets is not null && MapLightSets.Add(gparam, ds3, lightSets, sunTurnDegrees, characterSets, ds3Scale, floorSets).Note is { } sets)
+            if (lightSets is not null && MapLightSets.Add(gparam, ds3, lightSets, sunTurnDegrees, characterSets, ds3Scale, floorSets) is { Note: { } sets } addedSets)
+            {
                 changes.Add(sets);
+                ds3Lit.UnionWith(addedSets.Ds3Lit);
+            }
             // A place file (ds3 = DS3's base with the place's values laid over it): the host's own sets the place
             // changes take DS3's change (MapLightSets.PlaceShift).
-            if (ds3Base is not null && MapLightSets.PlaceShift(gparam, ds3Base, ds3, hostOwned, sunTurnDegrees, ds3Scale) is { } shifted)
+            if (ds3Base is not null && MapLightSets.PlaceShift(gparam, ds3Base, ds3, hostOwned, sunTurnDegrees, ds3Scale, ds3Lit) is { } shifted)
                 changes.Add(shifted);
-            if (lightReference is not null && FillLightsOff(light) is var off && off > 0)
-                changes.Add($"second light (an even sky fill with no shadow) off on {off} light sets: the baked light carries the sky (MapAtmosphere.FillLightsOff)");
+            if (lightReference is not null && FillLightsOff(light, ds3Lit) is var off && off > 0)
+                changes.Add($"second light (the light reference's even fill with no shadow) off on {off} character light sets (MapAtmosphere.FillLightsOff)");
         }
         else
             changes.Add("light set: none in " + (light is null ? "the host" : "DS3") + "; kept");
@@ -805,22 +818,23 @@ public static class MapAtmosphere
     public static readonly string[] FillLights = ["Directional Light DiffColor1", "Directional Light SpecColor1"];
 
     /// <summary>
-    /// Switches the second directional light off on every light set (strength, the colour's W, to 0; its colour kept).
-    /// It casts no shadow and has no baked mask in Elden Ring, so it lights a room as brightly as open ground: the
-    /// light reference's 0.25 (half its sun) lit Firelink Shrine's halls, the Kiln and the Wolnir tomb 2 to 4 times as
-    /// brightly as DS3 (in game, 2026-12-23; with it off they are on DS3's). DS3's own second light is weak (0.1 beside
-    /// a sun of 0.8 to 3.8) and DS3 masks its lights with the baked light, which Elden Ring cannot draw. Elden Ring's
-    /// own maps leave it at 0 too (Stormveil's set 0), and light the open sky through the light volume, which knows
-    /// where a roof is: DS3's baked sky light (<see cref="MapBakedLight"/>, made brighter for it,
-    /// <see cref="MapBakedLight.AlphaPerDs3Sky"/>). Returns how many light sets had it on.
+    /// Switches the second directional light off on every light set that doesn't carry DS3's own (<paramref name="ds3Lit"/>,
+    /// <see cref="MapLightSets.TakeDs3Lights"/>): the host's character sets and their copies, which hold the light
+    /// reference's (strength, the colour's W, to 0; its colour kept). It casts no shadow and has no baked mask in Elden
+    /// Ring, so the reference's 0.25 (half its sun) lit Firelink Shrine's halls, the Kiln and the Wolnir tomb 2 to 4
+    /// times as brightly as DS3 (in game, 2026-12-23), and #511 switched it off on every set. Elden Ring's own maps leave
+    /// it at 0 on set 0 (Stormveil's) and light the open sky through the light volume, which knows where a roof is:
+    /// DS3's baked sky light (<see cref="MapBakedLight"/>, made brighter for it, <see cref="MapBakedLight.AlphaPerDs3Sky"/>).
+    /// DS3's own second light is its own per set and much weaker (0.1 on the High Wall's and Firelink's set 0, 0.3 to
+    /// 0.42 in the Cathedral of the Deep), so the sets that carry DS3's lights keep it. Returns how many light sets had it on.
     /// </summary>
-    public static int FillLightsOff(GPARAM.Group light)
+    public static int FillLightsOff(GPARAM.Group light, IReadOnlySet<int>? ds3Lit = null)
     {
         var on = new HashSet<int>();
         foreach (var name in FillLights)
             if (light.Params.FirstOrDefault(x => x.Name1 == name) is { } p)
                 for (int i = 0; i < p.Values.Count; i++)
-                    if (p.Values[i] is Vector4 c && c.W != 0)
+                    if (p.Values[i] is Vector4 c && c.W != 0 && !(ds3Lit?.Contains(p.ValueIDs[i]) ?? false))
                     {
                         on.Add(p.ValueIDs[i]);
                         p.Values[i] = c with { W = 0 };
