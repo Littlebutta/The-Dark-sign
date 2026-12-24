@@ -138,21 +138,28 @@ public static class EffectSelfTest
             ("spEffectId0", S32), ("shootAngleXZ", U8), ("isPenetrate", U8), ("FollowType0", U8), ("FollowType1", U8), ("FollowType2", U8),
             ("EmittePosType0", U8), ("EmittePosType1", U8), ("EmittePosType2", U8), ("IsAttackSfx", U8), ("bulletEmitter_bulletId", S32),
             ("bulletEmitter_ShootInterval0", F32), ("magicDamageDamp", U8), ("spEffectIdForShooter", S32),
-            ("IsInheritEffectToChild", U8), ("IsInheritSpeedToChild", U8), ("IsLockModule", U8), ("IsInheritLifeToChild", U8), ("IsPosHitBullet", U8));
+            ("IsInheritEffectToChild", U8), ("IsInheritSpeedToChild", U8), ("IsLockModule", U8), ("IsInheritLifeToChild", U8), ("IsPosHitBullet", U8),
+            ("launchConditionType", U8), ("autoSearchNpcThinkId", S32), ("LimitBulletParamId", S32), ("IsEmittedBullet", U8), ("IsAttachAttackSfx", U8), ("IsDisableIntScale", U8));
         var erBullets = Param(("atkId_Bullet", S32), ("sfxId_Bullet", S32), ("sfxId_Hit", S32), ("sfxId_Flick", S32), ("life", F32), ("HitBulletID", S32),
             ("spEffectId0", S32), ("shootAngleXZ", S8), ("isPenetrateChr", U8), ("isPenetrateObj", U8), ("FollowType", U8), ("EmittePosType", U8),
             ("isAttackSFX", U8), ("intervalCreateBulletId", S32), ("intervalCreateTimeMin", F32), ("spelDamageDamp", S8), ("spEffectIDForShooter", S32),
             ("seId_Bullet1", S32), ("assetNo_Hit", S32), ("spBulletDistUpRate", F32),
-            ("isInheritSfxToChild", U8), ("isInheritSpeedToChild", U8), ("isEnableAutoHoming", U8));
+            ("isInheritSfxToChild", U8), ("isInheritSpeedToChild", U8), ("isEnableAutoHoming", U8),
+            ("launchConditionType", U8), ("autoSearchNPCThinkID", S32), ("createLimitGroupId", U8), ("isOwnerOverrideInitAngle", U8), ("isDisableHitSfx_byChrAndObj", U8), ("isNonDependenceMagicForFunnleNum", U8));
+        var ds3Limits = Param(("maxAmmount", U8));
+        Add(ds3Limits, 0);
+        Add(ds3Limits, 4, ("maxAmmount", 1));
+        var erLimits = Param(("limitNum_byGroup", U8), ("isLimitEachOwner", U8));
+        Add(erLimits, 4, ("limitNum_byGroup", 5), ("isLimitEachOwner", 1));
         for (int i = 0; i < 3; i++)
             Add(erBullets, 1 + i, ("atkId_Bullet", 1), ("life", 3f), ("isPenetrateChr", 1), ("isPenetrateObj", 1), ("spBulletDistUpRate", 1f), ("seId_Bullet1", 123), ("assetNo_Hit", 9));
         Add(ds3Bullets, 100063200, ("atkBullet_Id", 2513106), ("sfxIdBullet", 440034), ("sfxIdHit", 440033), ("life", 0.3f), ("hitBulletId", 100063201),
             ("shootAngleXZ", 226), ("EmittePosType1", 1), ("FollowType0", 1), ("FollowType2", 1), ("IsAttackSfx", 1), ("magicDamageDamp", 50), ("spEffectId0", 6904),
-            ("IsInheritLifeToChild", 1), ("IsPosHitBullet", 1), ("IsLockModule", 1));
+            ("IsInheritLifeToChild", 1), ("IsPosHitBullet", 1), ("IsLockModule", 1), ("launchConditionType", 255), ("autoSearchNpcThinkId", 10000), ("LimitBulletParamId", 4), ("IsDisableIntScale", 1));
         Add(ds3Bullets, 100063201, ("sfxIdHit", 440033), ("hitBulletId", 100063200), ("bulletEmitter_bulletId", 100063201), ("bulletEmitter_ShootInterval0", 0.06f), ("isPenetrate", 1),
-            ("IsInheritEffectToChild", 1), ("IsInheritSpeedToChild", 1));
+            ("IsInheritEffectToChild", 1), ("IsInheritSpeedToChild", 1), ("launchConditionType", 254), ("IsEmittedBullet", 1), ("IsAttachAttackSfx", 1));
         var attacks = new List<int>();
-        var bullets = new BulletPort(erBullets, ds3Bullets, null, id => { attacks.Add(id); return id + 7; });
+        var bullets = new BulletPort(erBullets, ds3Bullets, null, id => { attacks.Add(id); return id + 7; }, erLimits, ds3Limits);
         int wave = bullets.Port(100063200);
         var w = erBullets[wave];
         int hit = ParamDefaults.Int(w, "HitBulletID");
@@ -175,8 +182,16 @@ public static class EffectSelfTest
         Check(ParamDefaults.Int(w, "sfxId_Bullet") == FxrPort.IdBase + 440034 && ParamDefaults.Int(w, "sfxId_Hit") == -1 && ParamDefaults.Int(w, "sfxId_Flick") == -1,
             "bullets: a converted effect gets its new ID, an unconverted one stays empty");
         Check(bullets.Port(5) == -1, "bullets: a bullet DS3 lacks is not ported");
-        Check(BulletPort.LaunchCondition(255) == 0 && BulletPort.LaunchCondition(254) == 0 && BulletPort.LaunchCondition(4) == 4 && BulletPort.LaunchCondition(0) == 0,
-            "bullets: DS3-only follow-up conditions (255 hit ground or enemy, 254 life ran out) become Elden Ring's 0, the shared ones stay");
+        Check(BulletPort.LaunchCondition(4) == 4 && BulletPort.LaunchCondition(0) == 0 && ParamDefaults.Int(w, "launchConditionType") == 5 && ParamDefaults.Int(h, "launchConditionType") == 4,
+            "bullets: DS3's follow-ups for a hit (255) and for a life that ran out (254) are Elden Ring's 5 and 4, the shared ones stay");
+        Check(ParamDefaults.Int(w, "autoSearchNPCThinkID") == BulletPort.Seeker && ParamDefaults.Int(h, "autoSearchNPCThinkID") == 0, "bullets: a soul mass hovers and seeks with Elden Ring's think row, others don't");
+        int group = ParamDefaults.Int(w, "createLimitGroupId");
+        Check(group == BulletPort.FirstLimit + 1 && erLimits[group] is { } limit && ParamDefaults.Int(limit, "limitNum_byGroup") == 1 && ParamDefaults.Int(limit, "isLimitEachOwner") == 1
+              && ParamDefaults.Int(erLimits[4]!, "limitNum_byGroup") == 5 && ParamDefaults.Int(h, "createLimitGroupId") == 0,
+            "bullets: DS3's most at a time comes along in a group of its own, Elden Ring's groups stay");
+        Check(ParamDefaults.Int(w, "isNonDependenceMagicForFunnleNum") == 1 && ParamDefaults.Int(h, "isOwnerOverrideInitAngle") == 1 && ParamDefaults.Int(h, "isDisableHitSfx_byChrAndObj") == 1
+              && ParamDefaults.Int(h, "isNonDependenceMagicForFunnleNum") == 0 && ParamDefaults.Int(w, "isOwnerOverrideInitAngle") == 0,
+            "bullets: the owner's aim, no hit effect and fixed number flags come along");
         // The Moonlight Greatsword's charged wave in DS3 (a158:30320) and the same event as Elden Ring writes one.
         var ds3Event = Convert.FromHexString("88270000000000006A00000000000000FFFF0000000000000000000000000000");
         Check(Convert.ToHexString(BulletPort.ConvertEvent(ds3Event)) == "88270000000000006A000000000000000000FF00000000000000000000000000",
