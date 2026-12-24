@@ -333,6 +333,8 @@ public static partial class FxrPort
         }
         if (sizes.Count > 0)
             Console.WriteLine($"effects: {string.Join(", ", result.Sizes.Keys.GroupBy(k => k.By).Select(g => $"{g.Count()} by {g.Key} size"))}, {sizes.Count} files");
+        if (effects.ContainsKey(SwingTrails.Common))
+            Console.WriteLine($"effects: {CopyErEffects(erBinders, SwingTrails.ErOnly, added)} colours of the swing trail are Elden Ring's own");
         foreach (var (old, newId) in models.Where(m => effects.Values.Any(e => e.Info.Models.Contains(m.Key))).OrderBy(m => m.Value))
         {
             var leaf = Digits().Replace(ItemText.Leaf(ds3.Resources[(Kind.Model, old)].File.Name), newId.ToString(), 1);
@@ -380,6 +382,31 @@ public static partial class FxrPort
         Console.WriteLine($"effects: {result.Effects.Count} DS3 effects ported ({string.Join(", ", added.Select(a => $"{a.Value} {a.Key}"))}), " +
                           $"{failed.Count} left out (missing, with animated or unconvertible models, or unconvertible)");
         return result;
+    }
+
+    /// <summary>Elden Ring's own effects once more under a ported number (IdBase + theirs), each with its resource list; those it
+    /// doesn't have are passed over.</summary>
+    private static int CopyErEffects(List<ErBinder> binders, IEnumerable<int> ids, Dictionary<string, int> added)
+    {
+        int copied = 0;
+        var files = binders.SelectMany(b => b.Bnd.Files).ToLookup(f => (Ext(f.Name), LeafId(f.Name)));
+        foreach (var id in ids)
+        {
+            if (files[(".fxr", id)].FirstOrDefault() is not { } source || files[(".ffxreslist", id)].FirstOrDefault() is not { } list)
+                continue;
+            Add(binders, ".fxr", $"f{IdBase + id:D9}.fxr", Renumbered(source.Bytes, IdBase + id), added);
+            Add(binders, ".ffxreslist", $"f{IdBase + id:D9}.ffxreslist", list.Bytes, added);
+            copied++;
+        }
+        return copied;
+    }
+
+    /// <summary>A copy of an effect with another number, which stands at 0x0C of the file in both games.</summary>
+    internal static byte[] Renumbered(byte[] fxr, int id)
+    {
+        var copy = (byte[])fxr.Clone();
+        BitConverter.GetBytes(id).CopyTo(copy, 0x0C);
+        return copy;
     }
 
     // The sized effects' own IDs, past IdBase + any DS3 ID (they have six digits).

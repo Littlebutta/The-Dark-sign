@@ -152,7 +152,7 @@ public static partial class MovesetPort
         return true;
     }
 
-    private static int _taeEffectEvents, _bulletEvents, _soundsDropped, _guardWindows, _guardMoves, _guardUnmapped;
+    private static int _taeEffectEvents, _bulletEvents, _trailsOff, _soundsDropped, _guardWindows, _guardMoves, _guardUnmapped;
 
     /// <summary>TAE JumpTable (type 0) ID both games open while a move guards; its argument (offset 8) is the guard's
     /// behaviour judge.</summary>
@@ -268,7 +268,7 @@ public static partial class MovesetPort
         Console.WriteLine($"moveset: DS3 parry judges {string.Join(" ", Ds3ParryJudges.Order())} -> Elden Ring {ErParryJudge}");
         TaeEffects = spEffects;
         EngineEffects = HksEffectIds(spEffects is null ? null : LoadHks(ctx));
-        _taeEffectEvents = _bulletEvents = _soundsDropped = _guardWindows = _guardMoves = _guardUnmapped = 0;
+        _taeEffectEvents = _bulletEvents = _trailsOff = _soundsDropped = _guardWindows = _guardMoves = _guardUnmapped = 0;
         ErBulletLengths = [];
         // Param changes wait until every file is written, so a failure leaves the weapons on their template moveset.
         var pointWeapons = new List<Action>();
@@ -416,12 +416,14 @@ public static partial class MovesetPort
         if (bullets is not null)
             wantedEffects.UnionWith(weaponRefs.BulletFxr);
         wantedEffects.UnionWith(weaponRefs.ResidentFxr);
+        // The streak behind the blade, plain and in every buff's colour: any buff can be put on any weapon.
+        wantedEffects.UnionWith(SwingTrails.InEveryColour(weaponRefs.TrailFxr, ds3EffectFiles.Has));
         // What the other ported items (goods, rings, armour, spells: ItemPorts) show.
         if (items is not null)
             wantedEffects.UnionWith(items.WantedEffects);
         Console.WriteLine($"effects: {wantedEffects.Count} DS3 effects wanted: move events, {weaponRefs.VisualFxr.Count} shown by {weaponRefs.SpEffects.Count} SpEffects" +
                           $"{(spEffects?.Visuals is null ? " (visuals off)" : "")}, {weaponRefs.BulletFxr.Count} by {weaponRefs.Bullets.Count} bullets{(bullets is null ? " (bullets off)" : "")}, " +
-                          $"{weaponRefs.ResidentFxr.Count} on weapon models");
+                          $"{weaponRefs.ResidentFxr.Count} on weapon models, {weaponRefs.TrailFxr.Count} swing trails");
         // DS3's map effects (Firelink's candles, fog, light shafts): port-maps places them as SFX regions once they
         // are converted here, into the same common binder (MapSfx).
         Maps.MapSfx.ClearTable(ctx);
@@ -499,6 +501,7 @@ public static partial class MovesetPort
         // The effects a DS3 weapon plays on its own model while held (the Dancer's Enchanted Swords' fire and dark, the
         // Demon's Scar's flame blade), on the same dummy polys of the ported model.
         pointWeapons.Add(() => Console.WriteLine($"effects: {ResidentEffects(ports, ds3Weapons, erWeapons, effects)} weapons play DS3 effects on their model"));
+        pointWeapons.Add(() => Console.WriteLine(SwingTrails.PortWeapons(ports, ds3Weapons, erWeapons, effects)));
         effectsTime.Dispose();
 
         // DS3's sounds, the same way: every character and effect sound the sections play, under new IDs.
@@ -980,7 +983,7 @@ public static partial class MovesetPort
                           $"{clipFixes} behaviour clip limits fitted, {early} still exit before DS3 does; per move: {timingReport}");
         Console.WriteLine($"moveset: animation files: {animFiles.Added} added over c0000_a9x and {animFiles.OverflowNames} (each binder takes {ClipBudget.AnimFileLimit}); " +
                           $"{sharedMovesets} movesets play {sharedMoves} moves from another moveset's file (no room for a file of their own)");
-        Console.WriteLine($"moveset: {portedGroups} movesets ported, {skippedGroups} skipped; attacks: {attackPort.Summary}; {_taeEffectEvents} DS3 SpEffect events with ported effects; " +
+        Console.WriteLine($"moveset: {portedGroups} movesets ported, {skippedGroups} skipped; attacks: {attackPort.Summary}; {_taeEffectEvents} DS3 SpEffect events with ported effects, {_trailsOff} that switch the weapon's streak off; " +
                           $"{wideCategories.Count} weapons on categories above 255 (mod DLL)");
         Console.WriteLine($"sounds: {_soundsDropped} DS3 sound events left out of the moves (no ported sound for their ID)");
         Console.WriteLine($"effects: {_effectGroupsAdded} moves got an effect event group their template section has none of (DS3 effects there were dropped before)");
@@ -1098,6 +1101,9 @@ public static partial class MovesetPort
     // TAE 712 OverrideWeaponModelLocations, same layout in both games (DSAnimStudio templates): 4 right-hand models then
     // 4 left-hand models, each (u8 AbsorpPosParamCondition, s8 ChangeType), then IsEnabledWhile1Handing / 2Handing R / L.
     private const int OverrideWeaponModelLocations = 712;
+
+    /// <summary>DSAnimStudio's DisableDefaultWeaponTrail (<see cref="SwingTrails"/>), in both games.</summary>
+    private const int WeaponTrailOff = 790;
     // ChangeType 5 is "Friede's Scythe Override", hardcoded in DS3's engine by weapon ID: it is how Friede's art takes the
     // second scythe off the back into the left hand. Elden Ring doesn't know the ported weapon's ID, so the event did
     // nothing; see FixModelOverride.
@@ -1240,6 +1246,20 @@ public static partial class MovesetPort
                 }
                 merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, BulletPort.ConvertEvent(bytes), false) { Group = bulletGroup });
                 _bulletEvents++;
+                continue;
+            }
+            // The weapon's own streak switched off, in moves that draw one of their own or none (790; it has no parameters). The
+            // rule below takes a type along only where the template's moves have it at the same length.
+            if (e.Type == WeaponTrailOff)
+            {
+                if (!TryGroup(e.Type, out var trailGroup))
+                {
+                    trailGroup = new TAE.EventGroup(e.Type);
+                    anim.EventGroups.Add(trailGroup);
+                    groupOf[e.Type] = trailGroup;
+                }
+                merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, new byte[16], false) { Group = trailGroup });
+                _trailsOff++;
                 continue;
             }
             // A DS3 sound event the sound port has no sound for (DS3's placeholder IDs such as c999999992, or a sound
@@ -1595,7 +1615,7 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
     /// status build-up a weapon's hit carries.</summary>
     public bool FullHitEffects { get; init; }
 
-    /// <summary>The converted effects an attack's swing trails name (<see cref="PortTrails"/>). Set before the first
+    /// <summary>The converted effects an attack's swing trails name (<see cref="SwingTrails"/>). Set before the first
     /// attack is ported.</summary>
     public FxrPort.Result? Trails { get; init; }
 
@@ -1918,7 +1938,7 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         // The stats an art's attack scales with instead of its weapon's.
         if (_scaling.Port(ParamDefaults.Int(source, "atkElementCorrectId")) is { } stats)
             ParamDefaults.Set(row, "overwriteAttackElementCorrectId", stats);
-        _trails += PortTrails(source, row, Trails, _trailsLeftOut);
+        _trails += SwingTrails.Write(row, SwingTrails.OfAttack(source), Trails, _trailsLeftOut);
         // DS3 names these spEffect0-4, Elden Ring spEffectId0-4: the effect a hit applies (an art's frost or poison).
         // The template's own hit effects (its status build-up) don't belong to the DS3 weapon.
         for (int i = 0; i < 5; i++)
@@ -1934,55 +1954,6 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         _attacks++;
         return _attackIds[ds3Id] = id;
     }
-
-    /// <summary>
-    /// The streak a swing draws behind the blade: up to eight, each an effect stretched between two dummy polys. Both
-    /// games keep them at the same place in the row (0xA8 on, three numbers each); Paramdex calls DS3's Hit&lt;n&gt;_VfxId
-    /// and Hit&lt;n&gt;_DummyPolyId0/1, Elden Ring's traceSfxId, traceDmyIdHead and traceDmyIdTail. 1,606 of DS3's 4,198
-    /// enemy attacks have one; its weapons' rows have none (the player's trails are events of the moves).
-    /// <para>Up to PR #546 a ported attack kept the trail of the Elden Ring attack it started from: another character's
-    /// effect between dummy polys DS3's model has somewhere else or not at all, streaks on attacks DS3 gives none, and none
-    /// on many it does. The usual trail has the same number in both games (401000) but is another effect: DS3's is one
-    /// faint band that lasts 0.13 s, Elden Ring's three that last 0.2 to 0.3 s and bend the picture. So DS3's is
-    /// converted like any other; Elden Ring's stands in for it only where no effects are ported at all.</para>
-    /// </summary>
-    /// <returns>How many trails the attack has now.</returns>
-    internal static int PortTrails(PARAM.Row ds3Attack, PARAM.Row row, FxrPort.Result? effects, ISet<int> leftOut)
-    {
-        int trails = 0;
-        for (int n = 0; n < TrailCount; n++)
-        {
-            var (ds3Fxr, head, tail) = Trail(ds3Attack, n);
-            int fxr = -1;
-            if (ds3Fxr > 0)
-            {
-                fxr = effects?.Map(ds3Fxr) ?? (ds3Fxr == CommonTrail ? CommonTrail : -1);
-                if (fxr > 0)
-                    trails++;
-                else
-                    leftOut.Add(ds3Fxr);
-            }
-            ParamDefaults.Set(row, $"traceSfxId{n}", fxr);
-            ParamDefaults.Set(row, $"traceDmyIdHead{n}", fxr > 0 ? head : -1);
-            ParamDefaults.Set(row, $"traceDmyIdTail{n}", fxr > 0 ? tail : -1);
-        }
-        return trails;
-    }
-
-    private const int TrailCount = 8;
-
-    /// <summary>The effect of most trails in both games, each with its own under this number.</summary>
-    internal const int CommonTrail = 401000;
-
-    /// <summary>The effects a DS3 attack's swing trails show.</summary>
-    internal static IEnumerable<int> TrailEffects(PARAM.Row ds3Attack) =>
-        Enumerable.Range(0, TrailCount).Select(n => Trail(ds3Attack, n).Fxr).Where(fxr => fxr > 0);
-
-    /// <summary>A DS3 attack's nth swing trail: its effect (0 or less: none) and the dummy polys it runs between.</summary>
-    private static (int Fxr, int Head, int Tail) Trail(PARAM.Row ds3Attack, int n) =>
-        // Paramdex's DS3 def names the second one Hit1_VfxId1.
-        (ParamDefaults.Int(ds3Attack, n == 1 ? "Hit1_VfxId1" : $"Hit{n}_VfxId"),
-            ParamDefaults.Int(ds3Attack, $"Hit{n}_DummyPolyId0"), ParamDefaults.Int(ds3Attack, $"Hit{n}_DummyPolyId1"));
 
     private static bool StructurallyEqual(PARAM.Row a, PARAM.Row b) => a.Cells.Count == b.Cells.Count;
 

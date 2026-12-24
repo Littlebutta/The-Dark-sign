@@ -42,6 +42,9 @@ public sealed class VfxPort
         // Within, Magic Barrier and the like, most without a dummy poly. Up to 1.0.1218 they were left at 0, and those
         // effects stood at the feet.
         ("isGauntletProtectorId", "isMidstFullbody"), ("Unk1", "isInitFullbody"), ("Unk2", "isFinishFullbody"), ("Unk3", "isVisibleDeadChr"),
+        // The colour a buff gives the swing trail (SwingTrails.Offset): the same kinds in both games. Up to 1.0.1218 a burning or
+        // crackling weapon drew the plain streak.
+        (SwingTrails.Ds3KindField, SwingTrails.ErKindField),
     ];
 
     /// <summary>
@@ -160,7 +163,7 @@ public sealed class VfxPort
     /// fading to gone at 4 m) never happened in Elden Ring (Devin, 8 Dec).
     /// </summary>
     public bool Visible(int ds3Id) => _ds3[ds3Id] is { } row && (FxrIds(ds3Id).Any() || ParamDefaults.Int(row, "isInvisibleWeapon") != 0
-        || ParamDefaults.Int(row, "useCamouflage") != 0 || ParamDefaults.Int(row, "halfCamouflage") != 0
+        || ParamDefaults.Int(row, SwingTrails.Ds3KindField) > 0 || ParamDefaults.Int(row, "useCamouflage") != 0 || ParamDefaults.Int(row, "halfCamouflage") != 0
         || Phantom(row) > 0 || Ds3Glow.Lit(row) is not null);
 
     /// <summary>Whether a DS3 row lights its character's crawling embers.</summary>
