@@ -225,7 +225,7 @@ public static class MapRoomBackdrops
         var rooms = For(er);
         for (int k = 0; k < rooms.Count; k++)
         {
-            var e = Event(first + k, rooms[k]);
+            var e = Event(first + k, rooms[k] with { Backdrops = MapSkyLayers.With(er, rooms[k].Backdrops), Sky = MapSkyLayers.With(er, rooms[k].Sky) });
             script.Events.Add(e);
             constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, (uint)e.ID, 0u));   // Initialize Event
         }

@@ -183,6 +183,7 @@ public static class MapPorter
         _coverage.Clear();
         _standInWorld.Clear();
         MapRoomBackdrops.Clear();
+        MapSkyLayers.Clear();
         _templates.Clear();
         _converted.Clear();
         _objects = null;
@@ -289,6 +290,9 @@ public static class MapPorter
         // One map alone still needs the step when it has a backdrop (shown only from its room).
         if (_standInWorld.Count > 1 || _standInWorld.Values.Any(v => v.Judged.Backdrops.Count > 0))
             Step(report, "world stand-ins", () => WorldDoorways(ctx, ds3));
+        // The skies' own see-through layers, beside their sky once its part is final.
+        if (ported.Count > 0)
+            Step(report, "sky layers", () => PlaceSkyLayers(ctx, ported.Select(p => p.Slot.Er)));
         // The objects' materials and textures: shared by every map, so they are added once, to every area's binder.
         if (_objects is not null && ported.Count > 0)
         {
@@ -1205,6 +1209,26 @@ public static class MapPorter
                 missingModels.Add(mapPieces[i].Name);
                 report.AppendLine($"  model {mapPieces[i].Name}: left out ({failure})");
             }
+        try
+        {
+            // The skies' see-through layers (MapSkyLayers): numbered here, placed when the layouts are final.
+            if (main.Er != erId && main.Er != default)
+                foreach (var (sky, number) in MapSkyLayers.Number(erId, MapSkyLayers.Of(main.Er).Keys))
+                {
+                    var bnd = BND4.Read(DCX.Decompress(File.ReadAllBytes(ctx.ModPath(ModParts(ErMapBndPath(main.Er, MapSkyLayers.Of(main.Er)[sky])))), out var c));
+                    foreach (var f in bnd.Files)
+                        f.Name = f.Name.Replace(main.Er.ToString(), erId.ToString(), StringComparison.OrdinalIgnoreCase);
+                    File.WriteAllBytes(ctx.ModPath(ModParts(ErMapBndPath(erId, number))), DcxPack.Compress(bnd.Write(), c));
+                }
+            else
+                foreach (var (sky, number) in MapSkyLayers.Number(erId, models.SkyLayers.Keys))
+                    File.WriteAllBytes(ctx.ModPath(ModParts(ErMapBndPath(erId, number))), DcxPack.Compress(models.SkyLayerBinder(sky, number, hostBnd, erId, binderMap).Write(), bndCompression));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            report.AppendLine($"  sky layers: FAILED to write ({ex.Message}); the skies stand without them");
+            MapSkyLayers.Number(erId, []);
+        }
         foreach (var note in models.Notes.Distinct().Take(20))
             report.AppendLine($"  note: {note}");
         if (models.SolidDecals > 0)
@@ -1298,10 +1322,7 @@ public static class MapPorter
             try
             {
                 report.AppendLine("  " + MapDrawParams.PointBySize(layout.Msb, model =>
-                    models.ModelMeshes.TryGetValue(ModelNumber(model), out var meshes) && meshes.Any(m => m.Vertices > 0)
-                        ? Vector3.Distance(meshes.Where(m => m.Vertices > 0).Select(m => m.Min).Aggregate(Vector3.Min),
-                            meshes.Where(m => m.Vertices > 0).Select(m => m.Max).Aggregate(Vector3.Max)) / 2
-                        : null,
+                    models.ModelMeshes.TryGetValue(ModelNumber(model), out var meshes) ? MapModelPort.RadiusOf(meshes) : null,
                     (model, radius) => models.ModelMeshes.TryGetValue(ModelNumber(model), out var meshes) && MapSkyDraw.IsDome(meshes, radius)));
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -1866,6 +1887,26 @@ public static class MapPorter
                + $"a neighbour's pieces only through a doorway that shows them in DS3 ({clock.Elapsed.TotalSeconds:F0} s); {string.Join("; ", plan.Notes)}"
                + (failed.IsEmpty ? "" : $"; floor not read for {string.Join(", ", failed)}")
                + $"; report {report}"
+               + (lines.Count > 0 ? Environment.NewLine + string.Join(Environment.NewLine, lines) : "");
+    }
+
+    /// <summary>The "sky layers" step: the see-through layers' models placed over their skies in every ported layout (<see cref="MapSkyLayers"/>).</summary>
+    private static string PlaceSkyLayers(PorterContext ctx, IEnumerable<MapId> maps)
+    {
+        var lines = new List<string>();
+        int count = 0;
+        foreach (var er in maps.Where(er => MapSkyLayers.Of(er).Count > 0))
+        {
+            var path = ctx.ModPath(ModParts(MsbPath(er)));
+            if (!File.Exists(path))
+                continue;
+            var msb = MSBE.Read(DCX.Decompress(File.ReadAllBytes(path), out var compression));
+            var placed = MapSkyLayers.Place(msb, er);
+            File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
+            count += placed.Count;
+            lines.Add($"  {er}: {string.Join("; ", placed)}");
+        }
+        return $"sky layers: {count} models of clouds, moons and far fog drawn over the sky they belong to (Elden Ring draws a two-layer sky over them inside one model)"
                + (lines.Count > 0 ? Environment.NewLine + string.Join(Environment.NewLine, lines) : "");
     }
 

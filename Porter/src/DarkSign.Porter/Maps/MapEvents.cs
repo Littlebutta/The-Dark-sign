@@ -106,7 +106,7 @@ public static class MapEvents
             // DS3's music: the events that start and stop each of the map's tracks (MapMusic).
             int musicEvents = slot.Probe || music is null ? 0 : music.AddTo(script, slot.Er);
             // DS3's map states: turn off what the ceremony the map loads in doesn't show, switch on a change (MapStates).
-            int stateEvents = slot.Probe || stateParts is null || MapStates.For(slot.Ds3) is not { } states ? 0 : MapStates.AddTo(script, states, stateParts(slot));
+            int stateEvents = slot.Probe || stateParts is null || MapStates.For(slot.Ds3) is not { } states ? 0 : MapStates.AddTo(script, states, MapSkyLayers.With(slot.Er, stateParts(slot)));
             // DS3's room backdrops: shown only while the player stands in their room, the sky around it hidden there (MapRoomBackdrops).
             int roomEvents = slot.Probe ? 0 : MapRoomBackdrops.AddTo(script, slot.Er);
             scripts[slot.Er] = script;

@@ -856,6 +856,14 @@ public sealed class MapModelPort
             // The template's file ID (200 in every vanilla map piece binder), not a count from 0.
             // One vertex buffer per mesh: DS3's two-buffer meshes made Elden Ring's ray tracing flicker (ChrModel.OneVertexBuffer).
             Enemies.ChrModel.OneVertexBuffer(flver);
+            // A sky's see-through layers, in a model of their own that is drawn after it (MapSkyLayers).
+            if (MapSkyDraw.IsDome(described, RadiusOf(described) ?? 0) && MapSkyLayers.TakeOut(flver, KindOf) is { } skyLayers)
+                lock (SkyLayers)
+                {
+                    if (!SkyLayers.TryGetValue(modelNumber, out var taken))
+                        SkyLayers[modelNumber] = taken = [];
+                    taken.Add(skyLayers);
+                }
             var written = flver.Write();
             Count(flver, written.Length);
             files.Add(new BinderFile(templateFile.Flags, templateFile.ID + files.Count, folder + leaf, written));
@@ -868,20 +876,49 @@ public sealed class MapModelPort
         if (emptyFlvers.Count > 0)
             lock (_materials)
                 EmptyFlvers += emptyFlvers.Count;
-        var binder = new BND4
-        {
-            Version = hostTemplate.Version,
-            Format = hostTemplate.Format,
-            BigEndian = hostTemplate.BigEndian,
-            BitBigEndian = hostTemplate.BitBigEndian,
-            Unicode = hostTemplate.Unicode,
-            Extended = hostTemplate.Extended,
-            Unk04 = hostTemplate.Unk04,
-            Unk05 = hostTemplate.Unk05,
-            Files = files,
-        };
-        return binder;
+        return LikeTemplate(hostTemplate, files);
     }
+
+    /// <summary>The see-through layers taken out of each sky (<see cref="MapSkyLayers"/>), by the sky's model number.</summary>
+    public Dictionary<string, List<FLVER2>> SkyLayers { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The binder of a sky's layers (<see cref="SkyLayers"/>) under their own model number.</summary>
+    public BND4 SkyLayerBinder(string sky, string modelNumber, BND4 hostTemplate, MapId erId, MapId? hostId = null)
+    {
+        var templateFile = hostTemplate.Files.First(f => FLVER2.Is(f.Bytes));
+        var folder = ModelFolder(templateFile, erId, modelNumber, hostId);
+        return LikeTemplate(hostTemplate, SkyLayers[sky].Select((flver, i) =>
+        {
+            var name = $"{erId}_{modelNumber}" + (i == 0 ? "" : $"_{i}");
+            if (flver.Nodes.Count == 1)
+                flver.Nodes[0].Name = name;
+            return new BinderFile(templateFile.Flags, templateFile.ID + i, folder + name + ".flver", flver.Write());
+        }).ToList());
+    }
+
+    /// <summary>The template kind a converted mesh was written with, told by its vertex layout (one per kind).</summary>
+    private string KindOf(FLVER2.Mesh converted) => Kinds.Where(_templates.ContainsKey).ElementAt(converted.VertexBuffers[0].LayoutIndex);
+
+    /// <summary>Half the diagonal of the box round a model's meshes, or null for a model with none.</summary>
+    public static float? RadiusOf(IEnumerable<MeshInfo> meshes)
+    {
+        var drawn = meshes.Where(m => m.Vertices > 0).ToList();
+        return drawn.Count == 0 ? null : Vector3.Distance(drawn.Select(m => m.Min).Aggregate(Vector3.Min), drawn.Select(m => m.Max).Aggregate(Vector3.Max)) / 2;
+    }
+
+    /// <summary>A binder with these files and everything else as the host's template binder has it.</summary>
+    private static BND4 LikeTemplate(BND4 hostTemplate, List<BinderFile> files) => new()
+    {
+        Version = hostTemplate.Version,
+        Format = hostTemplate.Format,
+        BigEndian = hostTemplate.BigEndian,
+        BitBigEndian = hostTemplate.BitBigEndian,
+        Unicode = hostTemplate.Unicode,
+        Extended = hostTemplate.Extended,
+        Unk04 = hostTemplate.Unk04,
+        Unk05 = hostTemplate.Unk05,
+        Files = files,
+    };
 
     /// <summary>
     /// Converts a DS3 object model (obj/oNNNNNN.objbnd) in place into a model an Elden Ring asset can draw, with the
@@ -1231,18 +1268,7 @@ public sealed class MapModelPort
     {
         var templateFile = hostTemplate.Files.First(f => FLVER2.Is(f.Bytes));
         var name = ModelFolder(templateFile, erId, modelNumber, hostId) + $"{erId}_{modelNumber}.flver";
-        return new BND4
-        {
-            Version = hostTemplate.Version,
-            Format = hostTemplate.Format,
-            BigEndian = hostTemplate.BigEndian,
-            BitBigEndian = hostTemplate.BitBigEndian,
-            Unicode = hostTemplate.Unicode,
-            Extended = hostTemplate.Extended,
-            Unk04 = hostTemplate.Unk04,
-            Unk05 = hostTemplate.Unk05,
-            Files = [new BinderFile(templateFile.Flags, templateFile.ID, name, templateFile.Bytes)],
-        };
+        return LikeTemplate(hostTemplate, [new BinderFile(templateFile.Flags, templateFile.ID, name, templateFile.Bytes)]);
     }
 
     /// <param name="model">The map piece's model number ("000080"), to find its placements in <see cref="OverlayBacking"/>; null for objects.</param>
