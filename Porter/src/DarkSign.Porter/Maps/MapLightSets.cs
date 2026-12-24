@@ -305,14 +305,20 @@ public static class MapLightSets
         return p is not null && i >= 0 && i < p.Values.Count ? p.Values[i] : null;
     }
 
+    /// <summary>Sets a param's value for light set <paramref name="id"/> at every time of day: some of a slot's params hold
+    /// one value per time (m45_00's LocalLight2 switch: four for each set), DS3's hold one. False when there is none.</summary>
     private static bool SetValue(GPARAM.Group g, string name, int id, object value)
     {
-        var p = ParamOf(g, name);
-        int i = p?.ValueIDs.IndexOf(id) ?? -1;
-        if (p is null || i < 0 || i >= p.Values.Count || p.Values[i].GetType() != value.GetType())
+        if (ParamOf(g, name) is not { } p)
             return false;
-        p.Values[i] = value;
-        return true;
+        bool set = false;
+        for (int i = 0; i < p.Values.Count && i < p.ValueIDs.Count; i++)
+            if (p.ValueIDs[i] == id && p.Values[i].GetType() == value.GetType())
+            {
+                p.Values[i] = value;
+                set = true;
+            }
+        return set;
     }
 
     /// <summary>

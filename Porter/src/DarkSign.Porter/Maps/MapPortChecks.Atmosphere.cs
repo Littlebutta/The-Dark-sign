@@ -285,6 +285,10 @@ public static partial class MapPortChecks
                 P("Directional Light LocalLight Angle2", GPARAM.ParamType.Float2, new Vector2(0, 0), new Vector2(0, 0)),
                 P("Directional Enable LocalLight1", GPARAM.ParamType.BoolA, false, false),
                 P("Directional Enable LocalLight2", GPARAM.ParamType.BoolA, false, false)));
+            // A second value of set 0's switch, for another time of day (m45_00 has four).
+            var local2 = h.Groups[0].Params.Single(p => p.Name1 == "Directional Enable LocalLight2");
+            local2.ValueIDs.Add(0);
+            local2.Values.Add(false);
             h.Groups[0].Comments.AddRange(["", ""]);
             h.Unk3s.Add(new GPARAM.Unk3(0) { ValueIDs = [0, 100] });
             return h;
@@ -354,6 +358,8 @@ public static partial class MapPortChecks
         var local2 = (Vector4)V(placeSlot, "Directional Light LocalLight DiffColor2", 0);
         Expect(Near(local2.W, 0.2f * scale) && Near(local2.Y, 0.907f) && (bool)V(placeSlot, "Directional Enable LocalLight2", 0),
             $"the place's pale blue 0.2 on the map's scale, switched on: {local2} (was the reference's 0.5)");
+        var switches = MapAtmosphere.Group(placeSlot, "LightSet")!.Params.Single(p => p.Name1 == "Directional Enable LocalLight2");
+        Expect(switches.Values.Where((_, i) => switches.ValueIDs[i] == 0).All(v => (bool)v), "DS3's switch goes to every time of day");
         Expect(Near(((Vector4)V(placeSlot, "Directional Light DiffColor1", 0)).W, 0.3f * scale), "the place's second light is DS3's, taken once");
         Expect(Near(((Vector4)V(placeSlot, "Directional Light DiffColor0", 0)).W, 1.5f * scale),
             $"the place's sun is DS3's 1.5, not that less the base's 3.8 again (none): {V(placeSlot, "Directional Light DiffColor0", 0)}");
