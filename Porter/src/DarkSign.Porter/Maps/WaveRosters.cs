@@ -212,9 +212,10 @@ public static class WaveRosters
         IReadOnlyList<string> Kinds);
 
     /// <summary>What the roster needs from the DS3 side: part names (DS3 -&gt; slot), a DS3 NpcParam row's HP and team,
-    /// and the map's floor (<see cref="MapGround.Floor"/>: null when the map's collision couldn't be read).</summary>
+    /// the map's floor (<see cref="MapGround.Floor"/>: null when the map's collision couldn't be read), and whether DS3
+    /// never draws a model (a helper that attacks unseen is nothing to fight).</summary>
     public sealed record Sources(IReadOnlyDictionary<string, string> PartNames, Func<int, float> HpOf, Func<int, int> TeamOf,
-        Func<Vector3, float?>? Floor = null);
+        Func<Vector3, float?>? Floor = null, Func<string, bool>? Unseen = null);
 
     /// <summary>A DS3 NpcParam row's HP (field hp), or 0 when the row or field isn't there; 1 when the param wasn't read.</summary>
     public static float HpOf(PARAM? npcParam, int id)
@@ -226,13 +227,13 @@ public static class WaveRosters
     }
 
     /// <summary>
-    /// Whether a character is drawn at all. A roster slot on Elden Ring's invisible dummy (c1000, <see cref="EnemyPort.InvisibleModel"/>:
+    /// Whether a character is drawn at all (neither the talk dummy nor a group's unseen leader is). A roster slot on Elden Ring's invisible dummy (c1000, <see cref="EnemyPort.InvisibleModel"/>:
     /// DS3's and Elden Ring's logic characters, such as the Judicator's and the wolf pack's "Patrol Leader" and Elden
     /// Ring's talk dummy) is nothing to fight, and it never dies: 6 of the Grave Warden Duelist room's 19 slots stood on
     /// it, and with every visible enemy dead wave 1 never ended (in game on 1.0.1095's content, 2026-12-23).
     /// </summary>
     public static bool Drawn(string? model) =>
-        !string.IsNullOrEmpty(model) && !string.Equals(model, EnemyPort.InvisibleModel, StringComparison.OrdinalIgnoreCase);
+        !string.IsNullOrEmpty(model) && !EnemyPort.IsInvisible(model);
 
     /// <summary>The wave roster slots on a model that is never drawn (<see cref="Drawn"/>): a build that has any fails map-validate.</summary>
     public static List<string> Undrawn(IEnumerable<MSBE.Part.Enemy> enemies, long entityBase) =>
@@ -258,7 +259,7 @@ public static class WaveRosters
                 continue;
             if (e.ModelName is null || e.ModelName.StartsWith("c0000", StringComparison.OrdinalIgnoreCase))
                 continue;
-            if (!HostileTeam(src.TeamOf(e.NPCParamID)))
+            if (src.Unseen?.Invoke(e.ModelName) == true || !HostileTeam(src.TeamOf(e.NPCParamID)))
                 continue;
             if (!src.PartNames.TryGetValue(e.Name, out var erName) || !slotByName.TryGetValue(erName, out var part) || part.TalkID != 0 || !Drawn(part.ModelName))
                 continue;
@@ -393,7 +394,7 @@ public static class WaveRosters
             c.ThinkParamID = kind.ThinkParamID;
             c.CharaInitID = kind.CharaInitID;
             c.SpEffectSetParamID = (int[])kind.SpEffectSetParamID.Clone();
-            c.BackupEventAnimID = kind.BackupEventAnimID;
+            c.BackupEventAnimID = -1; // a wave comes to fight: no kneeling or lying in wait, as the kind's own spot may have it
             c.ChrActivateCondParamID = kind.ChrActivateCondParamID;
             c.TalkID = boss.TalkID < 0 ? -1 : 0; // no talk script (Elden Ring's own layouts write -1, the ported ones 0)
             c.PlatoonID = 0;

@@ -235,7 +235,7 @@ public static class Commands
         var paramsTime = Timing.Stage("params");
         var ds3 = ds3Store.Get("EquipParamWeapon")!;
         var erWeapons = erStore.Get("EquipParamWeapon")!;
-        var added = WeaponPort.Apply(plans, ds3, erWeapons);
+        var added = WeaponPort.Apply(plans, ds3, erWeapons, new ScalingStats(ds3Store.Get("AttackElementCorrectParam"), erStore.Get("AttackElementCorrectParam")));
         paramsTime.Dispose();
         Console.WriteLine($"added {added} weapon rows ({plans.Count(p => p.Status == "port")} weapons with their affinities)");
 
@@ -343,6 +343,9 @@ public static class Commands
             foreach (var file in MovesetPort.OutputFiles(ctx).Where(File.Exists))
                 File.Delete(file);
         }
+        // The animations the weapons carry themselves (a whip's lash, a bow's bend), under the ported moves' numbers.
+        using (Timing.Stage("weapon animations"))
+            WeaponAnimPort.AddMoves(ctx, ds3Archives, plans, ds3, erWeapons, erStore.Get("SwordArtsParam"));
         // The spells' rows come with their cast animations in the moveset port; when that didn't run they are added
         // here with Elden Ring's casts and without converted effects, so the items the text, icons and lots name exist.
         if (!SpellPort.Applied && SpellPort.Planned.Count > 0)

@@ -40,6 +40,9 @@ public static partial class FxrPort
         /// (<see cref="Look"/>): for the lamps the map port places at DS3's flames (Maps.FlameLights).</summary>
         public Dictionary<int, Look> Looks { get; } = [];
 
+        /// <summary>The DS3 effects that come in sizes (<see cref="VfxPort.Sized"/>): the ID of size 0, followed by those of the others.</summary>
+        public Dictionary<(int Fxr, VfxPort.SizedBy By), int> Sizes { get; } = [];
+
         /// <summary>The Elden Ring ID for a DS3 effect, or null when it wasn't ported.</summary>
         public int? Map(int ds3Id) => Effects.TryGetValue(ds3Id, out var id) ? id : null;
     }
@@ -113,7 +116,8 @@ public static partial class FxrPort
     /// <summary>Converts the DS3 effects with these IDs (and everything they reference) and adds them to Elden Ring.
     /// An effect that needs anything that can't be ported (a missing file, a model, a failed conversion) is left out,
     /// with every effect that references it, so the caller keeps Elden Ring's events there.</summary>
-    public static Result Apply(PorterContext ctx, GameArchives erArchives, Ds3Effects ds3, IEnumerable<int> wanted)
+    /// <param name="sized">The effects that come in sizes, by the ID of size 0 (<see cref="VfxPort.Sized"/>).</param>
+    public static Result Apply(PorterContext ctx, GameArchives erArchives, Ds3Effects ds3, IEnumerable<int> wanted, IReadOnlySet<(int Fxr, VfxPort.SizedBy By)>? sized = null)
     {
         var result = new Result();
         // A common effect binder from an earlier build would still replace Elden Ring's (with that build's effects,
@@ -123,6 +127,11 @@ public static partial class FxrPort
         var queue = new Queue<int>(wanted.Where(id => id > 0).Distinct());
         if (queue.Count == 0)
             return result;
+        // The other sizes of the effects asked for, as far as DS3 has them.
+        var asked = queue.ToHashSet();
+        var families = (sized ?? new HashSet<(int, VfxPort.SizedBy)>()).Where(s => asked.Contains(s.Fxr)).Order().ToList();
+        foreach (var id in families.SelectMany(s => VfxPort.Sizes(s.By).SelectMany(k => k).Select(k => s.Fxr + k)).Distinct().Where(ds3.Fxr.ContainsKey))
+            queue.Enqueue(id);
 
         var js = new FxrScript();
         var erBinders = ErBinders(erArchives);
@@ -231,7 +240,7 @@ public static partial class FxrPort
         var strengths = ds3.Strengths(effects.Keys);
         var litModels = ds3.LitModels(effects.Values.SelectMany(e => e.Info.Models));
         Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"effects: drawn at {strengths["all"]:0.###} of DS3's strength (DS3's exposure over the port's), a map's own at {strengths.Values.Min():0.###} to {strengths.Values.Max():0.###}; {litModels.Count} lit effect models keep DS3's"));
+            $"effects: drawn at {strengths["all"]:0.###} of DS3's strength (whatever the port's exposure), a map's own at {strengths.Values.Min():0.###} to {strengths.Values.Max():0.###}; {litModels.Count} lit effect models keep DS3's"));
         var mapJson = JsonSerializer.Serialize(new Dictionary<string, object>
         {
             ["once"] = new Dictionary<string, int> { ["all"] = 1 },
@@ -302,7 +311,7 @@ public static partial class FxrPort
         var lit = effects.Where(e => e.Value.Info.Lights > 0).OrderBy(e => e.Key).ToList();
         if (lit.Count > 0)
             Console.WriteLine($"effects: {lit.Count} DS3 effects carry {lit.Sum(e => e.Value.Info.Lights)} point and spot lights ({string.Join(" ", lit.Take(12).Select(e => $"f{e.Key}"))}{(lit.Count > 12 ? " ..." : "")}); " +
-                              ("set up as Elden Ring's own (strength x10 at exposure 1.4, dimmed in daylight; DS3's small pools keep a tight falloff of 0.25)"));
+                              ("set up as Elden Ring's own (strength x10, dimmed in daylight; DS3's small pools keep a tight falloff of 0.25)"));
 
         // 4. Add the effects, their resource lists and their textures to Elden Ring's common effect binder.
         var added = new Dictionary<string, int>();
@@ -314,6 +323,16 @@ public static partial class FxrPort
             result.UnheldSounds.UnionWith(Unheld(effects[id].Info));
             Add(erBinders, ".fxr", $"f{IdBase + id:D9}.fxr", converted[id], added);
         }
+        // Every size of an effect in IDs of its own, one after the other: next to the effect's own ID DS3 has others.
+        var sizes = SizeFiles(families, effects.ContainsKey);
+        foreach (var (id, source, family) in sizes)
+        {
+            Add(erBinders, ".fxr", $"f{id:D9}.fxr", js.Convert(effects[source].Bytes, id, mapJson), added);
+            if (!result.Sizes.ContainsKey(family))
+                result.Sizes[family] = id;
+        }
+        if (sizes.Count > 0)
+            Console.WriteLine($"effects: {string.Join(", ", result.Sizes.Keys.GroupBy(k => k.By).Select(g => $"{g.Count()} by {g.Key} size"))}, {sizes.Count} files");
         foreach (var (old, newId) in models.Where(m => effects.Values.Any(e => e.Info.Models.Contains(m.Key))).OrderBy(m => m.Value))
         {
             var leaf = Digits().Replace(ItemText.Leaf(ds3.Resources[(Kind.Model, old)].File.Name), newId.ToString(), 1);
@@ -340,8 +359,8 @@ public static partial class FxrPort
             }
             Add(erBinders, ".tpf", leaf, bytes, added);
         }
-        foreach (var id in effects.Keys.Order())
-            AddResourceList(erBinders, IdBase + id,
+        foreach (var (newId, id) in effects.Keys.Order().Select(id => (IdBase + id, id)).Concat(sizes.Select(s => (s.Id, s.Source))))
+            AddResourceList(erBinders, newId,
                 TexturesOf(effects[id].Info).SelectMany(t => textureNames[t]).Select(n => n + ".tif")
                     .Concat(effects[id].Info.Models.Where(models.ContainsKey).Distinct().Select(m => $"s{models[m]:D5}.sib"))
                     // Elden Ring's lists name an animated model's skeleton too (f000450940: s88880_skeleton.hkt).
@@ -362,6 +381,17 @@ public static partial class FxrPort
                           $"{failed.Count} left out (missing, with animated or unconvertible models, or unconvertible)");
         return result;
     }
+
+    // The sized effects' own IDs, past IdBase + any DS3 ID (they have six digits).
+    private const int SizeBase = 990_000_000, SizeStep = 10;
+
+    /// <summary>
+    /// The files of the effects that come in sizes: for each whose first size was converted, one for every number Elden Ring
+    /// can add, in that order, made from the DS3 effect nearest to it (<see cref="VfxPort.Sizes"/>).
+    /// </summary>
+    internal static List<(int Id, int Source, (int Fxr, VfxPort.SizedBy By) Family)> SizeFiles(IReadOnlyList<(int Fxr, VfxPort.SizedBy By)> families, Func<int, bool> converted) =>
+        [.. families.SelectMany((family, i) => !converted(family.Fxr) ? []
+            : VfxPort.Sizes(family.By).Select((from, size) => (SizeBase + i * SizeStep + size, family.Fxr + from.First(k => converted(family.Fxr + k)), family)))];
 
     private static readonly List<(string Path, Task Write)> Pending = [];
 

@@ -60,6 +60,10 @@ public static class MapDiag
             return EnvMaps(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("lightvol", StringComparison.OrdinalIgnoreCase))
             return MapLightDiag.Run(ctx, args.Skip(1).ToList());
+        if (args.Count > 0 && args[0].Equals("lightmaps", StringComparison.OrdinalIgnoreCase))
+            return MapSurfaceLightDiag.Run(ctx, args.Skip(1).ToList());
+        if (args.Count > 0 && args[0].Equals("sun-shade", StringComparison.OrdinalIgnoreCase))
+            return MapSunShadeDiag.Run(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("collision", StringComparison.OrdinalIgnoreCase))
             return MapCollisionDiag.Run(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("ground", StringComparison.OrdinalIgnoreCase))
@@ -77,6 +81,8 @@ public static class MapDiag
             return MapStreaksDiag.Run(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("world", StringComparison.OrdinalIgnoreCase))
             return MapWorldDiag.Run(ctx, args.Skip(1).ToList());
+        if (args.Count > 0 && args[0].Equals("split-textures", StringComparison.OrdinalIgnoreCase))
+            return MapTextureFiles.Diag(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("people-flags", StringComparison.OrdinalIgnoreCase))
         {
             // Writes only Mods\ER\darksign_people_flags.txt (what port-maps writes at the end), from the built mod files,
@@ -101,12 +107,15 @@ public static class MapDiag
             Console.Error.WriteLine("map-diag gparam [[ds3:|er:]map ID...] (default: the slots' hosts, Stormveil and the DS3 maps)");
             Console.Error.WriteLine("map-diag envmap [ER map ID...]     (default: the slots' hosts and Stormveil)");
             Console.Error.WriteLine("map-diag lightvol [ER map ID...]   (light volumes, ivinfo, lightmap materials; DS3 light probes and lightmaps)");
+            Console.Error.WriteLine("map-diag lightmaps [DS3 map ID...] (DS3's lightmaps: scales, directions and their turn, light on floors against the probes)");
+            Console.Error.WriteLine("map-diag sun-shade [DS3 map ID...] [--view bonfire ID ...] (DS3's baked sun mask against the shade the port's geometry casts)");
             Console.Error.WriteLine("map-diag collision [DS3 map ID...] [--at x,y,z ...]   (h/l body settings, collision parts, ground under points)");
             Console.Error.WriteLine("map-diag stand-ins [DS3 map ID...] (low-detail stand-ins and far views the port leaves out, from DS3's files)");
             Console.Error.WriteLine("map-diag people [DS3 map ID...]    (DS3's people: rows, DS3 teams, team script lines; what the built mod placed and its teams)");
             Console.Error.WriteLine("map-diag people-flags              (writes Mods\\ER\\darksign_people_flags.txt for the in-game people flag log, from the built mod)");
             Console.Error.WriteLine("map-diag music [DS3 map ID...]     (DS3's sound regions, the script events that switch music and what starts them)");
             Console.Error.WriteLine("map-diag world [DS3 map ID...]     (every map's pieces, collisions and walkable floor in DS3's shared world space, TSVs)");
+            Console.Error.WriteLine("map-diag split-textures [area...]  (a finished build's texture files: moves what passed 4 GiB of an area's first file into the next, then checks every texture's place)");
             Console.Error.WriteLine("map-diag streaks [DS3 map ID...]   (stretched or broken triangles in the built mod's map piece models, against DS3's)");
             Console.Error.WriteLine("map-diag object-events [DS3 map ID...] (each object's ObjAct events and script events, and whether the port keeps them)");
             return 1;

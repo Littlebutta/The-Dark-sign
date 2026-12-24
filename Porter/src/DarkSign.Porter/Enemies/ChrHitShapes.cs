@@ -22,9 +22,10 @@ namespace DarkSign.Porter.Enemies;
 ///
 /// DS3 (Havok 2014) and Elden Ring (2018) both use hknp physics, so DS3's ragdoll converts almost field for field:
 /// <list type="bullet">
-/// <item>bodies: DS3's capsules and hulls (<see cref="Maps.CollisionPort.ConvertConvex"/>), positions, collision filter
-/// info (both games use the same layer scheme: Gundyr's pelvis 0x8020 = c3060's), materials, motion properties and
-/// mass; every other body field as the template's first body has it (keyframed, no attachment);</item>
+/// <item>bodies: DS3's capsules and hulls (<see cref="Maps.CollisionPort.ConvertConvex"/>), its spheres and its bodies of
+/// several hulls (<see cref="ChrPieceShapes"/>), positions, collision filter info (both games use the same layer
+/// scheme: Gundyr's pelvis 0x8020 = c3060's), materials, motion properties and mass; every other body field as the
+/// template's first body has it (keyframed, no attachment);</item>
 /// <item>constraints: each DS3 joint on a clone of the template's joint of the same kind (ragdoll / limited hinge,
 /// wrapped as breakable as the template wraps it), with DS3's pivots, limits and motor targets;</item>
 /// <item>skeletons: the animation skeleton copy becomes the ported one (the merged skeleton the anibnd carries, so the
@@ -84,7 +85,14 @@ public static class ChrHitShapes
         foreach (var b in ds3Rag.m_bodyCinfos)
         {
             var body = Clone(proto);
-            body.m_shape = Shape(b.m_shape) ?? throw new InvalidDataException($"DS3 body {b.m_name}: unsupported shape {b.m_shape?.GetType().Name}");
+            try
+            {
+                body.m_shape = Shape(b.m_shape) ?? throw new InvalidDataException($"unsupported shape {b.m_shape?.GetType().Name}");
+            }
+            catch (InvalidDataException ex)
+            {
+                throw new InvalidDataException($"DS3 body {b.m_name}: {ex.Message}", ex);
+            }
             body.m_name = b.m_name;
             body.m_position = b.m_position;
             body.m_orientation = b.m_orientation;
@@ -326,9 +334,11 @@ public static class ChrHitShapes
 
     private static hknpShape? Shape(Ds3.hknpShape? shape)
     {
-        hknpConvexPolytopeShape? made = shape switch
+        hknpShape? made = shape switch
         {
             Ds3.hknpCapsuleShape cap => Capsule(cap),
+            Ds3.hknpSphereShape sphere => ChrPieceShapes.Sphere(sphere),
+            Ds3.hknpCompressedMeshShape pieces => ChrPieceShapes.Composite(pieces),
             Ds3.hknpConvexPolytopeShape hull => Maps.CollisionPort.ConvertConvex(hull),
             _ => null,
         };

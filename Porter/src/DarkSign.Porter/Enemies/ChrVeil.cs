@@ -7,11 +7,11 @@ namespace DarkSign.Porter.Enemies;
 
 /// <summary>
 /// DS3's veils (Veill.spx: Yorshka's veil and the Jailers' white hoods; Veill_NoLight.spx: the Dancer's veil, sleeves and
-/// waist cloth, and the Murkman Spirits) on Elden Ring's materials.
+/// waist cloth, and the Murkman Spirits; SAT_Equip_Veill.spx: the veils of DS3's armour) on Elden Ring's materials.
 /// <para>What DS3 draws (read from its compiled shaders 2026-12-24): a thin cloth whose colour changes with the angle it
 /// is seen at, <c>saturate(map * F + edge colour * (1 - F))</c> with <c>F = (saturate(N.V) + float_2) ^ float_1</c>. F is
 /// over 1 where the cloth faces the camera, so it is darker than its map there and goes to the edge colour where it
-/// turns away. The alpha is the map's. Veill.spx lights that colour; Veill_NoLight.spx draws it as it is.</para>
+/// turns away. The alpha is the map's. Veill.spx and SAT_Equip_Veill.spx light that colour; Veill_NoLight.spx draws it as it is.</para>
 /// <para>Elden Ring's shader of Rennala's dress (C[c2030]_Fabric.spx, variant 0) mixes the same way:
 /// <c>lerp(colour, edge map, float_25 * (1 - saturate(N.V - float_23)) ^ float_24)</c>, lit. A lit veil is drawn with it,
 /// from two maps: what DS3's formula gives seen from the front, and at the edge (<see cref="Maps"/>). An unlit one goes on
@@ -52,13 +52,17 @@ public static class ChrVeil
         public Vector3 Colour(Vector3 map, float facing) => Vector3.Clamp(map * Share(facing) + Edge * (1 - Share(facing)), Vector3.Zero, Vector3.One);
     }
 
-    private const string Ds3Lit = "Veill_snp_", Ds3Unlit = "Veill_NoLight_snp_";
     private const string Fabric = "C_c2030__Fabric_snp_", Crystal = "C_Crystal__Glow_snp_", Ghost = "C_c2050__Ghost_snp_", Map = "Texture2D_";
 
-    // The IDs of the shader's own numbers in a model's GXMD item (from its metaparam), and the shader's defaults for them.
-    private const int EdgeId = 91, PowerId = 48, BiasId = 49;
-    private const float DefaultPower = 0.8f, DefaultBias = -0.1f;
-    private static readonly Vector3 DefaultEdge = new(1, 0.978f, 1);
+    // DS3's veil shaders: the slot of the colour map, the IDs of the edge colour, the power and the summand in a model's
+    // GXMD item (from the shader's metaparam), and the shader's defaults for them (the colour's 1 0.978 1, as light).
+    private readonly record struct Shader(string Slot, bool Lit, int EdgeId, int PowerId, int BiasId, Vector3 Edge, float Power, float Bias);
+    private static readonly Shader[] Shaders =
+    [
+        new("Veill_snp_Texture2D_2_AlbedoMap_0", true, 91, 48, 49, new(1, 0.952f, 1), 0.8f, -0.1f),
+        new("Veill_NoLight_snp_Texture2D_2_AlbedoMap_0", false, 91, 48, 49, new(1, 0.952f, 1), 0.8f, -0.1f),
+        new("SAT_Equip_Veill_snp_Texture2D_5_AlbedoMap_0", true, 333, 336, 334, Vector3.One, 0.65f, 0.4f),
+    ];
 
     // The dress's shader multiplies the cloth's colour by a second, tiled map and this.
     private const float TileBrightness = 4.55f;
@@ -70,14 +74,15 @@ public static class ChrVeil
     /// <param name="held">Whether the character has a texture of that new name.</param>
     public static Look? Of(FLVER2.Material material, IReadOnlyList<FLVER2.GXList> gxLists, ChrBlend.Ds3Draw? draw, Func<string, string> rename, Func<string, bool> held)
     {
-        if (draw is not { Blended: true } || material.Textures.FirstOrDefault(t => t.ParamName is Ds3Lit + Map + "2_AlbedoMap_0" or Ds3Unlit + Map + "2_AlbedoMap_0") is not { Path.Length: > 0 } slot
+        if (draw is not { Blended: true } || material.Textures.FirstOrDefault(t => Shaders.Any(s => s.Slot == t.ParamName)) is not { Path.Length: > 0 } slot
             || rename(ChrSharedTextures.NameOf(slot.Path)) is not { } name || !held(name))
             return null;
+        var shader = Shaders.Single(s => s.Slot == slot.ParamName);
         var numbers = ChrFlow.Numbers(gxLists, material.GXIndex);
         float One(int id, float otherwise) => numbers.GetValueOrDefault(id) is { Length: 1 } n ? n[0] : otherwise;
-        var edge = numbers.GetValueOrDefault(EdgeId) is { Length: 5 } c ? new Vector3(c[0], c[1], c[2]) * c[4] : DefaultEdge;
-        var kind = draw is { BlendMode: 3 } ? Kind.Shadow : slot.ParamName.StartsWith(Ds3Unlit, StringComparison.Ordinal) ? Kind.Unlit : Kind.Lit;
-        return new Look(kind, edge, One(PowerId, DefaultPower), One(BiasId, DefaultBias));
+        var edge = ChrColour.Of(numbers, shader.EdgeId) ?? shader.Edge;
+        var kind = draw is { BlendMode: 3 } ? Kind.Shadow : shader.Lit ? Kind.Lit : Kind.Unlit;
+        return new Look(kind, edge, One(shader.PowerId, shader.Power), One(shader.BiasId, shader.Bias));
     }
 
     /// <summary>The vanilla material a veil is copied from.</summary>
@@ -199,6 +204,7 @@ public static class ChrVeil
             p.Value = p.Name switch
             {
                 "g_BlendMode" => material.BlendMode,
+                "g_GX_bDisableDepthWrite" => material.NoDepth,
                 "g_AlphaRef" => new[] { material.AlphaRef, material.AlphaSpread },
                 "g_DiffuseMapColor" => new[] { 1f, 1f, 1f },
                 "g_GlowScale" => new[] { 1f, 1f, 1f, 0f },
@@ -220,8 +226,8 @@ public static class ChrVeil
                 Fabric + "0_float_10" => 0f,
 
                 // The glow map and the rim; the surface itself black (metal of no colour mirrors nothing) and not clear.
-                Crystal + "0_color_3" => new[] { unlit, unlit, unlit, 1f, 1f },
-                Crystal + "0_color_2" => new[] { look.RimLight.X * unlit, look.RimLight.Y * unlit, look.RimLight.Z * unlit, 1f, 1f },
+                Crystal + "0_color_3" => ChrColour.Write(new Vector3(unlit)),
+                Crystal + "0_color_2" => ChrColour.Write(look.RimLight * unlit),
                 Crystal + "0_float_5" => look.Rim.From,
                 Crystal + "0_float_8" => look.Rim.Power,
                 Crystal + "0_color_5" => new[] { 0f, 0f, 0f, 1f, 0f },

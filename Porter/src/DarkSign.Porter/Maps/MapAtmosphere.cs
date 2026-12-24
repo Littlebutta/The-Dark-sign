@@ -50,8 +50,7 @@ public static class MapAtmosphere
         var ds3Reference = MapLightScale.ReadDs3(ds3, MapLightScale.Ds3Reference);
         var wanted = layout is null ? null : MapLightSets.Wanted(layout);
         var characters = wanted is null ? null : MapLightSets.CharacterOnly(layout!);
-        var floors = wanted is null ? null : MapLightSets.FloorOnly(layout!);
-        var changes = Apply(gparam, ds3Draw, MapLighting.OffsetDegrees(ds3Msb), wanted, characters, reference, ds3Reference, floors,
+        var changes = Apply(gparam, ds3Draw, MapLighting.OffsetDegrees(ds3Msb), wanted, characters, reference, ds3Reference,
             gradingLut: Grading(ds3Draw));
         var target = ctx.ModPath(MapPorter.ModParts(GparamPath(erId)));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -60,8 +59,8 @@ public static class MapAtmosphere
             lightSets.UnionWith(MapLightSets.Ids(written));
         if (layout is not null)
             changes.Add(WriteScenes(ctx, ds3, ds3Id, erId, ds3Msb, layout, hostBytes, compression, ds3.Read(source),
-                (host, draw) => Apply(host, draw, MapLighting.OffsetDegrees(ds3Msb), wanted, characters, reference, ds3Reference, floors,
-                    ds3Base: GPARAM.Read(ds3.Read(source)), gradingLut: Grading(draw))));
+                (host, draw) => Apply(host, draw, MapLighting.OffsetDegrees(ds3Msb), wanted, characters, reference, ds3Reference,
+                    gradingLut: Grading(draw))));
         return "atmosphere: " + string.Join("; ", changes);
 
         // DS3's colour grading table for these draw params, carried to the slot's area file (MapColourGrading).
@@ -244,13 +243,12 @@ public static class MapAtmosphere
     /// tracer reacts to is not known, so none of them is changed. The sun's direction is kept, because the shadows
     /// must fall the way DS3's baked light expects.
     /// <para>Later rounds (flicker-ab6 and 11, 2026-11-26) overturned this: the flicker stayed with the host's own draw
-    /// params and came from character meshes with two vertex buffers (PR #310). Set 0 still keeps the light
-    /// reference's strengths and exposure (<see cref="LightReference"/>), because that is the look Devin finds right;
-    /// since 2026-12-23 its sun and second light have DS3's colours (<see cref="Ds3LightColours"/>: the goal is DS3's
-    /// look, and the reference's colours put a cyan cast on every map). The sets DS3's rooms name are added with DS3's
-    /// sun and second light (<see cref="MapLightSets.Add"/>).</para>
+    /// params and came from character meshes with two vertex buffers (PR #310). Since 2026-12-24 every light set has
+    /// DS3's own lights (<see cref="MapLightSets.HostSets"/>, <see cref="MapLightSets.Add"/>) on the one light scale
+    /// (<see cref="MapLightScale"/>); occlusion weights, sharpness and sky colours are still the light reference's
+    /// (<see cref="LightReference"/>).</para>
     /// </summary>
-    public const string Lights = "the light reference's (m45_01) light strengths, DS3's sun direction, light colours and tone curve, no second (fill) light";
+    public const string Lights = "DS3's lights (sun, second and local lights) and tone curve; the light reference's (m45_01) exposure and occlusion weights";
 
     /// <summary>
     /// The Elden Ring draw params every slot takes its light and exposure from (2026-11-27, Devin: "Map 2 looks better
@@ -289,7 +287,8 @@ public static class MapAtmosphere
     /// The port's exposure in stops, held fixed (<see cref="FixDs3Exposure"/>): the one place it is set. It is the High Wall's;
     /// every other slot's differs by its curve's gain only (<see cref="ExposureOf"/>, 0.05 stops at most), because DS3's own exposure per
     /// map is in the lights already (<see cref="MapLightScale"/>). Everything that has to be as bright as in DS3 follows it by itself:
-    /// skies, glows and effects (<see cref="MapUnlitLight.Scale"/>) and the fog (<see cref="Ds3Fog.Light"/>).
+    /// skies and glows (<see cref="MapUnlitLight.Scale"/>) and the fog (<see cref="Ds3Fog.Light"/>). Effects don't: Elden Ring's
+    /// exposure doesn't reach them (<see cref="EffectStrength"/>).
     /// <para>
     /// 4.44 is what DS3's numbers give: the light DS3 shows at exposure 2.3 on the High Wall, over what the port has of
     /// it (0.5 / 1.23 of the sun, spread over pi: 0.1295), times the gain of 1.22 that DS3's curve takes in Elden Ring
@@ -445,11 +444,9 @@ public static class MapAtmosphere
     /// <param name="lightSets">The light sets the layout's parts name: DS3's sets among them that the host lacks are
     /// added (<see cref="MapLightSets.Add"/>).</param>
     /// <param name="characterSets">The sets only characters name (<see cref="MapLightSets.CharacterOnly"/>).</param>
-    /// <param name="floorSets">The sets only floors name (<see cref="MapLightSets.FloorOnly"/>).</param>
     public static List<string> Apply(GPARAM gparam, GPARAM ds3, float sunTurnDegrees = 0,
         IEnumerable<int>? lightSets = null, IReadOnlySet<int>? characterSets = null, GPARAM? lightReference = null,
-        GPARAM? ds3Reference = null, IReadOnlySet<int>? floorSets = null,
-        GPARAM? ds3Base = null, int? gradingLut = null)
+        GPARAM? ds3Reference = null, int? gradingLut = null)
     {
         var inv = CultureInfo.InvariantCulture;
         string C(Vector4 v) => string.Create(inv, $"{v.X:F2} {v.Y:F2} {v.Z:F2}");
@@ -468,43 +465,30 @@ public static class MapAtmosphere
             changes.Add(rays);
         if (lightReference is not null && MapLensBlur.Apply(gparam) is { } lens)
             changes.Add(lens);
-        float ds3Scale = 0;
-        if (lightReference is not null)
-        {
-            // DS3's light values are on one scale across maps (MapLightScale): the sun is DS3's on that scale, before
-            // the other light sets start from set 0 (MapLightSets.Add below).
-            var scale = MapLightScale.For(lightReference, ds3Reference, ds3);
-            MapLightScale.ScaleSun(gparam, scale.Sun);
-            changes.Add(scale.Text);
-            ds3Scale = scale.Light;
-        }
+        // DS3's light values are on one scale across maps (MapLightScale); every light set takes DS3's lights on it.
+        var scale = MapLightScale.For(lightReference, ds3Reference, ds3);
+        changes.Add(scale.Text);
 
         var ds3Light = Group(ds3, "LightSet");
         var sunAngle = Value<Vector2>(ds3Light, "Directional Light Angle0");
         var light = Group(gparam, "LightSet");
-        if (light is not null && ds3Light is not null && Ds3LightColours(light, ds3Light) is { Count: > 0 } coloured)
-            changes.Add("light colours of set 0 from DS3's set 0 (strengths kept): " + string.Join("; ", coloured));
         if (light is not null && ds3Light is not null)
         {
-            // Set 0: only the sun's direction comes from DS3; its other values are the light reference's (see Lights).
+            // The sun's direction, for every set (Elden Ring's own character sets included).
             var turned = sunAngle is { } a0 ? SunTurn(a0, sunTurnDegrees) : (Vector2?)null;
             if (turned is { } angle)
                 SetAll(light, "Directional Light Angle0", v => v is Vector2 ? angle : v);
             changes.Add(sunAngle is { } sa && turned is { } ta
                 ? string.Create(inv, $"sun direction {sa.X:F2},{sa.Y:F2} from DS3 light set 0")
                   + (sunTurnDegrees != 0 ? string.Create(inv, $", turned {sunTurnDegrees:0.#} degrees with the map to {ta.X:F2},{ta.Y:F2} (sun yaw {ta.Y * 180 / MathF.PI:0} degrees, {SunHeight(ta):0} above the horizon)") : "")
-                  + "; the light strengths and occlusion weights are the light reference's"
+                  + "; the occlusion weights are the light reference's"
                 : "light set: DS3 has no sun direction; the host's kept");
-            var hostOwned = MapLightSets.Ids(light);
-            // After set 0 is done: the other sets start from it.
-            if (lightSets is not null && MapLightSets.Add(gparam, ds3, lightSets, sunTurnDegrees, characterSets, ds3Scale, floorSets).Note is { } sets)
-                changes.Add(sets);
-            // A place file (ds3 = DS3's base with the place's values laid over it): the host's own sets the place
-            // changes take DS3's change (MapLightSets.PlaceShift).
-            if (ds3Base is not null && MapLightSets.PlaceShift(gparam, ds3Base, ds3, hostOwned, sunTurnDegrees, ds3Scale) is { } shifted)
-                changes.Add(shifted);
-            if (lightReference is not null && FillLightsOff(light) is var off && off > 0)
-                changes.Add($"second light (an even sky fill with no shadow) off on {off} light sets: the baked light carries the sky (MapAtmosphere.FillLightsOff)");
+            // The slot's own sets, then DS3's others. In a place file these are DS3's place's: ds3 is its base file with the
+            // place laid over it.
+            changes.Add(string.Create(inv, $"the slot's own light sets take DS3's lights x{scale.Light:0.###}: ")
+                        + string.Join("; ", MapLightSets.HostSets(light, ds3Light, scale.Light, sunTurnDegrees)));
+            if (lightSets is not null && MapLightSets.Add(gparam, ds3, lightSets, sunTurnDegrees, scale.Light, characterSets).Note is { } added)
+                changes.Add(added);
         }
         else
             changes.Add("light set: none in " + (light is null ? "the host" : "DS3") + "; kept");
@@ -543,71 +527,6 @@ public static class MapAtmosphere
             return null;
         int i = Math.Max(0, p.ValueIDs.IndexOf(0));
         return p.Values[i] is T t ? t : null;
-    }
-
-    /// <summary>
-    /// The lights whose colour set 0 takes from DS3's set 0 (<see cref="Ds3LightColours"/>): the sun and the second
-    /// directional light, diffuse and specular.
-    /// </summary>
-    public static readonly string[] Ds3ColouredLights = MapLightSets.SetLights;
-
-    /// <summary>
-    /// Gives set 0's sun and second light DS3's colours, keeping their strengths (W, the light reference's on the one
-    /// light scale, <see cref="MapLightScale"/>). Up to now set 0 kept the light reference's colours too (see
-    /// <see cref="Lights"/>), Caelid colosseum's: a green-white sun (0.90 0.95 0.89) and a blue fill (0.79 0.91 0.94)
-    /// on every map, where DS3's High Wall has a warm sun (1 0.95 0.87) and a grey-blue fill (0.70 0.78 0.87). Against
-    /// DS3's own shots of the same places (Work\loop\ds3ref, 2026-12-23) the port's sunlit ground had a cyan cast: red
-    /// over green 0.83 where DS3 has 0.92, blue over green 0.96 against 0.92; DS3's sun over the reference's moves red
-    /// over green by 1.12 and blue over green by 0.97, which is that gap. The other sets start from set 0
-    /// (<see cref="MapLightSets.Add"/>: an outdoor variant is set 0 tinted by DS3's change from set 0), so they take
-    /// DS3's colours with it. Returns a note per light changed.
-    /// </summary>
-    public static List<string> Ds3LightColours(GPARAM.Group light, GPARAM.Group ds3Light)
-    {
-        var inv = CultureInfo.InvariantCulture;
-        var notes = new List<string>();
-        foreach (var name in Ds3ColouredLights)
-        {
-            if (Value<Vector4>(ds3Light, name) is not { } c || light.Params.FirstOrDefault(x => x.Name1 == name) is not { } p)
-                continue;
-            Vector4? before = null;
-            for (int i = 0; i < p.Values.Count; i++)
-                if (p.ValueIDs[i] == 0 && p.Values[i] is Vector4 old)
-                {
-                    before ??= old;
-                    p.Values[i] = new Vector4(c.X, c.Y, c.Z, old.W);
-                }
-            if (before is { } b)
-                notes.Add(string.Create(inv, $"{name.Replace("Directional Light ", "")} {b.X:F2} {b.Y:F2} {b.Z:F2} -> {c.X:F2} {c.Y:F2} {c.Z:F2}"));
-        }
-        return notes;
-    }
-
-    /// <summary>The second directional light's colours (diffuse and specular): an even light from the sky, no shadow.</summary>
-    public static readonly string[] FillLights = ["Directional Light DiffColor1", "Directional Light SpecColor1"];
-
-    /// <summary>
-    /// Switches the second directional light off on every light set (strength, the colour's W, to 0; its colour kept).
-    /// It casts no shadow and has no baked mask in Elden Ring, so it lights a room as brightly as open ground: the
-    /// light reference's 0.25 (half its sun) lit Firelink Shrine's halls, the Kiln and the Wolnir tomb 2 to 4 times as
-    /// brightly as DS3 (in game, 2026-12-23; with it off they are on DS3's). DS3's own second light is weak (0.1 beside
-    /// a sun of 0.8 to 3.8) and DS3 masks its lights with the baked light, which Elden Ring cannot draw. Elden Ring's
-    /// own maps leave it at 0 too (Stormveil's set 0), and light the open sky through the light volume, which knows
-    /// where a roof is: DS3's baked sky light (<see cref="MapBakedLight"/>, made brighter for it,
-    /// <see cref="MapBakedLight.AlphaPerDs3Sky"/>). Returns how many light sets had it on.
-    /// </summary>
-    public static int FillLightsOff(GPARAM.Group light)
-    {
-        var on = new HashSet<int>();
-        foreach (var name in FillLights)
-            if (light.Params.FirstOrDefault(x => x.Name1 == name) is { } p)
-                for (int i = 0; i < p.Values.Count; i++)
-                    if (p.Values[i] is Vector4 c && c.W != 0)
-                    {
-                        on.Add(p.ValueIDs[i]);
-                        p.Values[i] = c with { W = 0 };
-                    }
-        return on.Count;
     }
 
     /// <summary>Sets every value (each ID and time of day) of a param. Returns how many were set.</summary>

@@ -313,6 +313,19 @@ public static class CollisionHulls
     public static List<Primitive> HullFaces(IReadOnlyList<Vector3> input)
     {
         var faces = new List<Primitive>();
+        foreach (var (_, _, on) in HullPolygons(input))
+            for (int c = 1; c + 1 < on.Count; c += 2)
+                faces.Add(new Primitive(c + 2 < on.Count ? [on[0], on[c], on[c + 1], on[c + 2]] : [on[0], on[c], on[c + 1]]));
+        return faces;
+    }
+
+    /// <summary>
+    /// The whole faces of the convex hull of some points: each one's outward normal, its distance from the origin along
+    /// that normal, and its corners in order, anticlockwise seen from outside. See <see cref="HullFaces"/>.
+    /// </summary>
+    public static List<(Vector3 Normal, float D, List<Vector3> Corners)> HullPolygons(IReadOnlyList<Vector3> input)
+    {
+        var faces = new List<(Vector3 Normal, float D, List<Vector3> Corners)>();
         var points = new List<Vector3>();
         var min = input.Aggregate(Vector3.Min);
         var max = input.Aggregate(Vector3.Max);
@@ -376,8 +389,7 @@ public static class CollisionHulls
                     }
                     if (on.Count < 3)
                         continue;
-                    for (int c = 1; c + 1 < on.Count; c += 2)
-                        faces.Add(new Primitive(c + 2 < on.Count ? [on[0], on[c], on[c + 1], on[c + 2]] : [on[0], on[c], on[c + 1]]));
+                    faces.Add((normal, d, on));
                 }
         // A real hull closes: fewer than four faces means the points were flat after all.
         return planes.Count >= 4 ? faces : [];

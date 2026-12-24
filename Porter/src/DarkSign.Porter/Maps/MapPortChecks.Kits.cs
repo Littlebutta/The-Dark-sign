@@ -230,6 +230,15 @@ public static partial class MapPortChecks
         Expect(cols[3] == "c7140:71400000:71400000:0:0:0:0,c7140:71400001:71400000:0:1:4:1", cols[3]);
         Expect(cols[4] == $"start>b:0:0:{MapText.Base + 905140};start>m:m000371000.wav;hp:0:0.5>m:m000371001.wav,b:1:1:{MapText.Base + 905141},c:1", cols[4]);
         Expect(BossSpawns.Lines(fights, c => c.Ds3Entity == 4000850 ? Ported(c) : null, null, n => n).Count == 1, "an unported partner: no line");
+        // The unseen helpers a boss attacks with stay out (only the map's scripts bring them to it), unless the fight shows a bar for one.
+        var orb = f with { Characters = [.. f.Characters, new BossSpawns.Character(4000852, "c5021", 502100, 502100, default, false)] };
+        Expect(BossSpawns.WithoutHelpers(orb, m => m == "c5021").Characters.Count == 2 && BossSpawns.WithoutHelpers(orb, _ => true).Characters.Count == 2
+               && BossSpawns.WithoutHelpers(orb, _ => false).Characters.Count == 3, "an unseen helper without a bar stays out of a spawned fight");
+        // Each character thinks with its own DS3 row, listed by the Elden Ring model (Friede's second stage).
+        var thinks = EnemyPort.ChrMap.Parse(["npc\t514001\tc7140\t71400001\t71409000\tPontiff", "think\t514000\tc7140\t71409000\tPontiff", "think\t514010\tc7140\t71409010\tPontiff"]);
+        var stage = new EnemyPort.ErEnemy("c7140", 71400001, 71409000, "Pontiff", true, "test");
+        Expect(BossSpawns.WithThink(thinks, stage, 514010)?.ThinkParam == 71409010 && BossSpawns.WithThink(thinks, stage, 999999)?.ThinkParam == 71409000
+               && BossSpawns.WithThink(thinks, null, 514010) is null, "a spawned character keeps its own row's script");
     }
 
     private static void SpawnPeople()

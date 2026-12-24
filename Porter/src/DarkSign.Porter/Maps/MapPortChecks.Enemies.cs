@@ -344,8 +344,8 @@ public static partial class MapPortChecks
         ds3.Models.Enemies.Add(new MSB3.Model.Enemy { Name = "c1400" });
         ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c0000_0000", ModelName = "c0000", EntityID = 4000700, NPCParamID = 22000, TalkID = 22000, CollisionName = collision, Position = new Vector3(4, 5, 6) });
         ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c0000_0001", ModelName = "c0000", EntityID = 4000710, NPCParamID = 23000, CollisionName = collision });
-        ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1400_0000", ModelName = "c1400", EntityID = 4000720, NPCParamID = 140000, TalkID = 14000, CollisionName = collision });
-        ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1240_0000", ModelName = "c1240", EntityID = 4000100, NPCParamID = 124000, CollisionName = collision });
+        ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1400_0000", ModelName = "c1400", EntityID = 4000720, NPCParamID = 140000, TalkID = 14000, CollisionName = collision, BackupEventAnimID = 700 });
+        ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1240_0000", ModelName = "c1240", EntityID = 4000100, NPCParamID = 124000, CollisionName = collision, BackupEventAnimID = 700 });
         EnemyPort.Ds3Enemy Describe(MSB3.Part.Enemy e) => new(e.ModelName, e.NPCParamID, e.ModelName == "c1240" ? "Lothric Knight" : e.Name, false, e.ModelName == "c0000" || e.TalkID > 0);
         var chooser = new EnemyPort.Chooser(SyntheticCatalog(), null);
 
@@ -362,6 +362,9 @@ public static partial class MapPortChecks
         Expect(result4.People == 1 && result4.Npcs == 2 && layout4.Msb.Parts.Enemies.All(e => e.ModelName != "c0000")
                && layout4.Msb.Parts.Enemies.Any(e => e.EntityID == 45000720 && e.ModelName == "c7001"),
             $"default: people {result4.People}, left out {result4.Npcs}; only the ported Fire Keeper should stand");
+        Expect(layout4.Msb.Parts.Enemies.First(e => e.ModelName == "c7001").BackupEventAnimID == 700
+               && layout4.Msb.Parts.Enemies.First(e => e.EntityID == 45000100).BackupEventAnimID == -1,
+            "a ported character waits in the pose DS3 has it wait in, an Elden Ring stand-in in none");
 
         // DS3's logic characters (platoon leader c0100, target dummies) get no Elden Ring enemy.
         Expect(EnemyPort.People.IsLogic("c0100", "Patrol Leader - Collective Patrol") && EnemyPort.People.IsLogic("c1240", "City Map Sniper Platoon target dummy character")
@@ -412,11 +415,45 @@ public static partial class MapPortChecks
         EnemyPort.Place(ds3, layout10.Msb, Ds3Id, ErId, dummyChooser,
             e => new EnemyPort.Ds3Enemy(e.ModelName, e.NPCParamID, e.ModelName, false, e.ModelName == "c0000" || e.TalkID > 0));
         Expect(layout10.Msb.Parts.Enemies.All(e => e.EntityID != 45000730), "an invisible character that walks a route is left out (the dummy can't walk)");
+
+        // Ported on Elden Ring's own group leader (GroupLeaders): the leader of a patrol stands there, on DS3's rows, and walks.
+        // NpcParam 10000 stands for 10030, which DS3 uses on the leader and on the dummy c1000: the row of its own model counts.
+        var leaderChooser = new EnemyPort.Chooser(SyntheticCatalog(), EnemyPort.ChrMap.Parse(["unseen\tc0100\t\t\t\tPatrol Leader",
+            "npc\t10000\tc0100\t70510000\t70519000\tPatrol Leader\tc0100", "chr\tc0100\tc0100\t70510000\t70519000\tPatrol Leader",
+            "think\t10010\tc0100\t70519010\tPatrol Leader", "npc\t10000\tc1000\t70520000\t1\tDummy\tc1000", "chr\tc1000\tc1000\t70520000\t1\tDummy"]));
+        ds3.Parts.Enemies.Single(e => e.EntityID == 4000730).ThinkParamID = 10010;
+        var layout11 = MsbPort.Convert(ds3, SyntheticHost(), Ds3Id, ErId);
+        var parts11 = new Dictionary<string, string>();
+        var table11 = new List<string>();
+        var result11 = EnemyPort.Place(ds3, layout11.Msb, Ds3Id, ErId, leaderChooser,
+            e => new EnemyPort.Ds3Enemy(e.ModelName, e.NPCParamID, e.ModelName, false, e.ModelName == "c0000" || e.TalkID > 0), table: table11, partNames: parts11);
+        var leader = layout11.Msb.Parts.Enemies.FirstOrDefault(e => e.EntityID == 45000730);
+        Expect(leader is { ModelName: "c0100", NPCParamID: 70510000, ThinkParamID: 70519010 } && parts11.ContainsKey("c0100_0000"),
+            $"a group's leader that walks a route is Elden Ring's own leader with DS3's rows (got {leader?.ModelName}/{leader?.NPCParamID}/{leader?.ThinkParamID})");
+        Expect(result11.Notes.Any(n => n.Contains("1 on its group leader c0100")) && table11.All(t => !t.Contains("\t4000730\t"))
+               && !WaveRosters.Drawn("c0100") && !WaveRosters.Drawn("c1000") && WaveRosters.Drawn("c1240"), "it is counted as unseen, and neither the randomizer nor the waves use it");
         Expect(SpawnListHasNoDummy(), "the F1 spawn list offers no invisible character");
+
+        // A helper that attacks unseen (UnseenHelpers, the Demon Prince's orbs): a character of its own with nothing to
+        // draw, on its own rows and script even when it walks a route, still not offered to the randomizer.
+        ds3.Parts.Enemies.Single(e => e.EntityID == 4000100).WalkRouteName = "route A";
+        var helperChooser = new EnemyPort.Chooser(SyntheticCatalog(), EnemyPort.ChrMap.Parse(["unseen\tc1240\t\t\t\tDemon Prince - Orb",
+            "npc\t124000\tc7105\t71050000\t71059000\tDemon Prince - Orb\tc1240", "chr\tc1240\tc7105\t71050000\t71059000\tDemon Prince - Orb",
+            "think\t124000\tc7105\t71059000\tDemon Prince - Orb"]));
+        var layout12 = MsbPort.Convert(ds3, SyntheticHost(), Ds3Id, ErId);
+        var table12 = new List<string>();
+        var result12 = EnemyPort.Place(ds3, layout12.Msb, Ds3Id, ErId, helperChooser,
+            e => new EnemyPort.Ds3Enemy(e.ModelName, e.NPCParamID, e.ModelName == "c1240" ? "Demon Prince - Dummy Entity - Orb" : e.ModelName, false,
+                e.ModelName == "c0000" || e.TalkID > 0), table: table12);
+        var orb = layout12.Msb.Parts.Enemies.FirstOrDefault(e => e.EntityID == 45000100);
+        Expect(orb is { ModelName: "c7105", NPCParamID: 71050000, ThinkParamID: 71059000 },
+            $"an unseen helper stands as its own ported character with its own script (got {orb?.ModelName}/{orb?.NPCParamID}/{orb?.ThinkParamID})");
+        Expect(result12.Notes.Any(n => n.Contains("1 as helpers that attack unseen")) && table12.All(t => !t.Contains("\t4000100\t")),
+            "it is counted as a helper and not offered to the randomizer");
     }
 
     private static bool SpawnListHasNoDummy() =>
-        Enemies.SpawnList.Lines(["chr\tc1240\tc1000\t70500000\t1\tTwin Princes Helper", "chr\tc1400\tc7001\t70010000\t70010000\tFire Keeper"], [],
+        Enemies.SpawnList.Lines(["chr\tc1240\tc1000\t70500000\t1\tTwin Princes Helper", "unseen\tc5021\t\t\t\tOrb", "chr\tc5021\tc7105\t71050000\t71059000\tOrb", "chr\tc1400\tc7001\t70010000\t70010000\tFire Keeper"], [],
             new HashSet<string>(), new HashSet<string> { "c7001" }) is var lines
         && lines.Count(l => l.StartsWith("DS3\t")) == 1 && lines.All(l => !l.Contains("\tc1000\t"));
 
@@ -663,8 +700,8 @@ public static partial class MapPortChecks
         PeopleArmour.WithModels().Arm(unarmed, armour.Looks[25100], _ => 1);
         Expect(unarmed.Cells.All(c => Convert.ToInt32(c.Value) is -1 or 0), "a look whose DS3 weapons weren't read leaves the row alone");
 
-        // Which body parts a piece hides: the nearest Elden Ring row's flags, not the slot's most common (a closed helm's),
-        // which hid Hawkwood's head under his open Chain Helm in 1.0.417.
+        // Which parts a piece hides: the body's as DS3 does, hair and armour parts as the nearest Elden Ring row does, not the
+        // slot's most common (a closed helm's), which hid Hawkwood's head under his open Chain Helm in 1.0.417.
         var protDef = new PARAMDEF { ParamType = "EQUIP_PARAM_PROTECTOR_ST", Fields = [] };
         protDef.Fields.Add(new PARAMDEF.Field(protDef, PARAMDEF.DefType.u8, "equipModelCategory"));
         protDef.Fields.Add(new PARAMDEF.Field(protDef, PARAMDEF.DefType.u16, "equipModelId"));
@@ -682,20 +719,63 @@ public static partial class MapPortChecks
                 row.Cells.First(c => c.Def.InternalName == $"invisibleFlag_SexVer{h:D2}").Value = (byte)1;
             return row;
         }
-        int[] closed = [0, 1, 2, 3, 4, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69], coif = [3, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69];
+        int[] closed = [0, 1, 2, 3, 4, 34, 37, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69], coif = [3, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69];
         var erProt = new PARAM { ParamType = "EQUIP_PARAM_PROTECTOR_ST", Rows =
             [Prot(40000, "Iron Helmet", 5, closed), Prot(50000, "Kaiden Helm", 5, closed), Prot(60000, "Drake Knight Helm", 5, closed),
              Prot(1100000, "Chain Coif", 5, [.. coif, 23]), Prot(1200000, "Crown", 5, 60), Prot(40100, "Leather Armor", 2, 7, 11)] };
         var chainHelm = new PARAM.Row(70000000, "Chain Helm", ds3Def);
-        foreach (var h in coif.Append(31).Append(32).Append(35))
+        foreach (var h in coif.Append(1).Append(31).Append(32).Append(35))
             chainHelm.Cells.First(c => c.Def.InternalName == $"Mask{h:D2}").Value = (byte)1;
         var ds3Hides = PeopleArmour.Ds3Hides(chainHelm);
         Expect(ds3Hides is { Length: PeopleArmour.HideFlags } && ds3Hides[3] == 1 && ds3Hides[0] == 0 && ds3Hides[60] == 1, "DS3's Mask flags are read");
         Expect(PeopleArmour.ProtectorTemplate(erProt, 5)?.ID == 40000, "without DS3 flags: the slot's most common pattern, lowest ID");
-        Expect(PeopleArmour.ProtectorTemplate(erProt, 5, ds3Hides, out var off)?.ID == 1100000 && off == 4,
-            $"an open DS3 helm hides the body as the nearest Elden Ring row does (got {PeopleArmour.ProtectorTemplate(erProt, 5, ds3Hides)?.Name}, {off} off)");
-        Expect(PeopleArmour.ProtectorTemplate(erProt, 5, PeopleArmour.ErHides(Prot(1, "", 5, closed)))?.ID == 40000, "a closed helm still gets the closed pattern");
+        // Its low collars (31 and 32 hidden) are Elden Ring's 33 and 34; its 23, 32 and 37 are the high ones.
+        Expect(PeopleArmour.ProtectorTemplate(erProt, 5, ds3Hides, out var off)?.ID == 1100000 && off == 3,
+            $"an open DS3 helm hides the hair as the nearest Elden Ring row does (got {PeopleArmour.ProtectorTemplate(erProt, 5, ds3Hides)?.Name}, {off} off)");
+        var closedDs3 = new byte[PeopleArmour.HideFlags];
+        foreach (int h in closed.Where(h => h >= 60).Append(33).Append(35))
+            closedDs3[h] = 1;
+        Expect(PeopleArmour.ProtectorTemplate(erProt, 5, closedDs3)?.ID == 40000, "a closed helm still gets the closed pattern");
         Expect(PeopleArmour.ProtectorTemplate(erProt, 2, ds3Hides)?.ID == 40100, "only rows of the piece's own slot");
+        // The body: DS3's flags at Elden Ring's numbers for the same places, whatever the template hid.
+        int[] bodyOnly = [.. Enumerable.Range(0, 17), 50, .. Enumerable.Range(60, 10), 73, 78, 79, 80];
+        string Hidden(int category, params int[] ds3)
+        {
+            var piece = Prot(2, "", category, category == 5 ? closed : [7, 11, 73, 50]);
+            var flags = new byte[PeopleArmour.HideFlags];
+            foreach (int i in ds3)
+                flags[i] = 1;
+            PeopleArmour.HideParts(piece, flags);
+            return string.Join(" ", PeopleArmour.ErHides(piece)!.Select((hidden, i) => (hidden, i)).Where(f => f.hidden != 0 && bodyOnly.Contains(f.i)).Select(f => f.i));
+        }
+        Expect(Hidden(5, 1, 3) == "1 2 3 60 61 62 63 64 65 66 67 68 69 78 80", $"a helm over the lower face hides Elden Ring's jaw, mouth and short beards, and shows the eyes ({Hidden(5, 1, 3)})");
+        Expect(Hidden(1, 10, 11) == "10 11 13 50 73", $"gauntlets hide both hands ({Hidden(1, 10, 11)})");
+        Expect(Hidden(2, 6, 7, 8, 9) == "6 7 8 9 73", $"a chest piece hides both halves of the elbow, and shows the neck and hands DS3 shows ({Hidden(2, 6, 7, 8, 9)})");
+        Expect(Hidden(2, 7) == "73", $"DS3's shirt is no part of Elden Ring's body; its second torso stays hidden ({Hidden(2, 7)})");
+        // The parts of the other pieces (HideNumbers). What both games' rows for a bare head, body, arms and legs hide: DS3's
+        // parts must show alike under either.
+        (int Category, int[] Ds3, int[] Er, int[] Parts)[] bare =
+        [
+            (5, [30, 32, 35], [23, 33, 37, 75], [30, 31, 32, 33, 34, 35]),
+            (2, [20, 22, 40, 41, 43, 44, 50, 51, 54, 57, 72, 74, 75, 76], [22, 41, 42, 43, 45, 47, 48, 49, 52, 54, 56, 58, 73], [20, 21, 22, 23, 40, 41, 42, 43, 50, 51, 52, 53, 54, 55, 56, 57, 58, 72, 73]),
+            (1, [25, 27], [24, 25, 27, 31], [25, 26, 27, 28]),
+            (6, [12, 37, 70], [71], [36, 37, 70, 71]),
+        ];
+        foreach (var (category, theirHides, erHides, parts) in bare)
+        {
+            var (theirs, ours) = (Prot(10000, "bare", category, erHides), Prot(PeopleArmour.ProtectorBase + 2, "", category));
+            var flags = new byte[PeopleArmour.HideFlags];
+            foreach (int i in theirHides)
+                flags[i] = 1;
+            HideNumbers.MarkElden(new PARAM { ParamType = "EQUIP_PARAM_PROTECTOR_ST", Rows = [theirs, ours] });
+            Expect(PeopleArmour.ErHides(ours)!.All(f => f == 0), "a ported piece's row isn't taken for one of Elden Ring's");
+            PeopleArmour.HideParts(ours, flags);
+            string Shown(PARAM.Row row) => string.Join(" ", parts.Where(n => PeopleArmour.ErHides(row)![HideNumbers.Of(n)] == 0));
+            var wanted = string.Join(" ", parts.Where(n => !theirHides.Contains(n)));
+            Expect(Shown(ours) == wanted && Shown(theirs) == wanted, $"nothing worn in slot {category} shows DS3's parts {wanted} (DS3's row: {Shown(ours)}; Elden Ring's: {Shown(theirs)})");
+        }
+        Expect(string.Join(" ", new[] { 20, 21, 22, 23, 25, 26, 36, 51, 52, 57, 58, 66 }.Select(HideNumbers.Of)) == "81 20 82 21 83 26 84 52 51 58 57 66", "a part's new number");
+        Expect(Enemies.ChrHair.MaskName("#36#skirt1_cloth", HideNumbers.Of) == "#84#skirt1_cloth" && Enemies.ChrHair.MaskName("iron", HideNumbers.Of) == "iron", "in its material's name; a part without a number is always shown");
         erProt.Rows.Add(Prot(PeopleArmour.ProtectorBase + 1, "ours", 5, coif));
         Expect(PeopleArmour.ProtectorTemplate(erProt, 5, ds3Hides)?.ID == 1100000, "rows the port added are never a template");
 

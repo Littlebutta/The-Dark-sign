@@ -47,7 +47,7 @@ public static class ChrFur
         if (!ChrModel.IsFur(material.MTD) || Slot(material, "_AlbedoMap_1") is not { } body || !held(NameOf(body, rename)))
             return null;
         var numbers = ChrFlow.Numbers(gxLists, material.GXIndex);
-        var tint = numbers.GetValueOrDefault(TintId) is { Length: 5 } c ? new Vector3(c[0], c[1], c[2]) * c[4] : Vector3.One;
+        var tint = ChrColour.Of(numbers, TintId) ?? Vector3.One;
         float share = numbers.GetValueOrDefault(NormalShareId) is { Length: 1 } n ? n[0] : DefaultNormalShare;
         var normal = Slot(material, "_NormalMap_1") is { } slot && held(NameOf(slot, rename)) ? slot : null;
         return new Look(NameOf(body, rename), normal is null ? null : NameOf(normal, rename), Scale(body), normal is null ? Vector2.One : Scale(normal), share, tint);
@@ -143,7 +143,7 @@ public static class ChrFur
                 "g_AlphaRef" => new[] { material.AlphaRef, material.AlphaSpread },
                 "group_1_CommonUV-UVParam" => new[] { material.UvScale.X, material.UvScale.Y },
                 "group_2_CommonUV-UVParam" => new[] { look.BodyScale.X, look.BodyScale.Y },
-                Prefix + "0_color_0" => new[] { look.Tint.X, look.Tint.Y, look.Tint.Z, 1f, Ds3Brightness / ErBrightness },
+                Prefix + "0_color_0" => ChrColour.Write(look.Tint * (Ds3Brightness / ErBrightness)),
                 Prefix + "0_float_4" => look.BodyNormalShare,
                 _ => p.Value,
             };

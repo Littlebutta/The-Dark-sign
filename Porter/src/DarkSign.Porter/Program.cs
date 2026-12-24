@@ -47,6 +47,8 @@ const string Usage = """
       timing-selftest              offline checks that ported moves' combo/cancel windows don't cut DS3 swings short
       enemy-diag survey|unpack <file>...  enemy port diagnostics: every character's skeleton and animation IDs; decompress files
       enemy-diag looks                  every DS3 character's materials: shader, blending, vertex colours, and where each texture is
+      enemy-diag cloth                  the cloth port on every cloth file of both games: Elden Ring's against the rules, DS3's converted (read only)
+      enemy-diag parts                  the numbers both games' armour, bodies, faces and hair are shown and hidden by, and which parts have moving cloth (read only)
       object-diag model <binder>...  a DS3 objbnd's or ported asset binder's models (how meshes hang on nodes), skeleton and TAE events
       object-anim-test <o304822>...  convert DS3 objects' animations into Work\\scratch\\object-anims as port-maps would, and read them back
       object-sound-test <o311500>...  build DS3 objects' sound banks into Work\\scratch\\object-sounds as port-maps would, and check them
@@ -54,12 +56,13 @@ const string Usage = """
       enemy-diag tae <anibnd> [from-to...]  a decompressed animation binder's TAE entries and events, and each file's length and blend hint
       enemy-diag bones <DS3 chr> [template] [built] | bones all  how a DS3 model hangs on its skeleton (rigid meshes, model vs skeleton rest, how far clips turn item bones)
       enemy-selftest               offline checks of the enemy porter (templates, IDs, skin indices, chr map, TAE merge, effects, SpEffects, sound events)
-      moveset-selftest             offline checks of how behaviour animation IDs are shared out among the ported movesets
+      moveset-selftest             offline checks of how behaviour animation IDs are shared out among the ported movesets, and of the weapons' own animations
       arts-selftest                offline checks of the weapon art port (hks patch, skill names)
       spells-selftest              offline checks of the spell port (IDs, FP costs, cast events)
       spells-plan                  dry run of the spell rows on the regulations only (no archives, no casts)
       anim-selftest                offline checks of the bone retargeting (rest-pose corrections) and spline rotation rewrite
       weapon-diag bones            how each shared player bone rests in both games and how its DS3 rotation is carried over
+      weapon-diag anims            the animations both games' weapons carry themselves: whips, bows, flags (read only)
       effects-selftest             offline checks of the effect visual, bullet and resident effect ports
       map-survey [map ids]         report both games' map files for the ported slots (layouts, binders, textures, events)
       cutscene-survey [names] [er:names]  report DS3 remo and Elden Ring cutscene binders (layout, MQB timeline, Havok)
@@ -141,7 +144,7 @@ try
     if (argList[0].Equals("object-diag", StringComparison.OrdinalIgnoreCase) && argList.Count >= 3 && argList[1].Equals("collision", StringComparison.OrdinalIgnoreCase))
         return DarkSign.Porter.Maps.ObjectCollisionDiag.Run(argList.Skip(2).ToList());
     if (argList[0].Equals("moveset-selftest", StringComparison.OrdinalIgnoreCase))
-        return ClipBudget.SelfTest() + PlayerAnimBinders.SelfTest() == 0 ? 0 : 1;
+        return ClipBudget.SelfTest() + PlayerAnimBinders.SelfTest() + WeaponAnimPort.SelfTest() == 0 ? 0 : 1;
     if (argList[0].Equals("spells-selftest", StringComparison.OrdinalIgnoreCase))
         return SpellPort.SelfTest() + MovesetPort.SpellSelfTest() == 0 ? 0 : 1;
     if (argList[0].Equals("arts-selftest", StringComparison.OrdinalIgnoreCase))

@@ -67,6 +67,9 @@ public static partial class ChrPort
     /// lowest row picked that one: the menu spawned an invisible enemy under the dummy's name (2026-11-27 playtest).</param>
     public sealed record Ds3Chr(int Chr, string Name, bool Boss, SortedSet<int> NpcParams, SortedSet<int>? People = null, int Default = 0)
     {
+        /// <summary>The NpcThinkParam rows DS3's maps place it with.</summary>
+        public SortedSet<int> Thinks { get; init; } = [];
+
         public static bool IsDummyName(string name) => name.Contains("Dummy", StringComparison.OrdinalIgnoreCase);
     }
 
@@ -93,7 +96,11 @@ public static partial class ChrPort
     }
 
     /// <summary>The choice for one DS3 character.</summary>
-    public sealed record Plan(Ds3Chr Ds3, EnemyPort.ErEnemy Template, int TemplateChr, double BoneMatch, Method Method, int NewChr, Stage Stage = Stage.All);
+    public sealed record Plan(Ds3Chr Ds3, EnemyPort.ErEnemy Template, int TemplateChr, double BoneMatch, Method Method, int NewChr, Stage Stage = Stage.All)
+    {
+        /// <summary>An unseen helper with moves of its own (<see cref="UnseenHelpers"/>): built like any character, with nothing to draw.</summary>
+        public bool Unseen { get; init; }
+    }
 
     /// <summary>
     /// How far a character's port goes. Every ported character is <see cref="All"/>; the others are the test set
@@ -173,7 +180,11 @@ public static partial class ChrPort
     /// "Head" bone when it has one (the Imp 0.96, the Jailer 2.20, Lorian 4.29).
     /// Moves is how many animations a DS3 character's own binders (and its base's) hold; -1 = not counted.
     /// </summary>
-    public sealed record Shape(IReadOnlyList<string> Names, IReadOnlyList<short> Parents, float Size = 0, float Head = 0, int Moves = -1);
+    public sealed record Shape(IReadOnlyList<string> Names, IReadOnlyList<short> Parents, float Size = 0, float Head = 0, int Moves = -1)
+    {
+        /// <summary>DS3 never draws it, but it fights: an unseen helper (<see cref="UnseenHelpers"/>).</summary>
+        public bool Unseen { get; init; }
+    }
 
     /// <summary>
     /// How many DS3 bones land on a bone the template has (the same count <see cref="MergeSkeleton"/> reports as
@@ -398,7 +409,7 @@ public static partial class ChrPort
         var model = plan.Method == Method.Stats ? plan.Template.Model : $"c{plan.NewChr:D4}";
         var name = plan.Ds3.Name.Replace('\t', ' ');
         foreach (var (ds3Npc, erNpc) in npcRows.OrderBy(r => r.Key))
-            yield return string.Join('\t', "npc", ds3Npc, model, erNpc, thinkParam, name);
+            yield return string.Join('\t', "npc", ds3Npc, model, erNpc, thinkParam, name, $"c{plan.Ds3.Chr:D4}");
         if (npcRows.Count > 0)
             yield return string.Join('\t', "chr", $"c{plan.Ds3.Chr:D4}", model,
                 npcRows.TryGetValue(plan.Ds3.Default, out var main) ? main : npcRows.OrderBy(r => r.Key).First().Value, thinkParam, name);
@@ -408,7 +419,7 @@ public static partial class ChrPort
 
     public sealed class Result
     {
-        public int Characters, Full, Stats, Unseen, Failed, Animations, NpcRows, Tests;
+        public int Characters, Full, Stats, Unseen, Helpers, Failed, Animations, NpcRows, Tests;
         public List<string> Lines = [];
         public List<string> Notes = [];
         /// <summary>What the params step adds once port-weapons has written regulation.bin.</summary>
@@ -435,7 +446,7 @@ public static partial class ChrPort
         public string? Problem => FailureSummary(Failed, Full, Notes);
 
         public string Summary => $"{Characters} DS3 characters: {Full} with DS3 model and animations, " +
-                                 $"{Stats} on an Elden Ring body, {Unseen} unseen on Elden Ring's invisible dummy, {Failed} fell back; {Animations} DS3 animations, {NpcRows} NpcParam rows";
+                                 $"{Stats} on an Elden Ring body, {Unseen} unseen on Elden Ring's own unseen characters, {Helpers} unseen helpers with their DS3 attacks, {Failed} fell back; {Animations} DS3 animations, {NpcRows} NpcParam rows";
     }
 
     /// <summary>The marker of a "files failed" note (<see cref="Build"/> writes them, <see cref="FailureSummary"/> reads them).</summary>
@@ -514,7 +525,7 @@ public static partial class ChrPort
         Parallel.ForEach(characters, Parallelism.Options, c => ds3Shapes[c.Chr] = Ds3ShapeOf(ds3Archives, c.Chr));
         // Characters with no moves of their own play those of the character with their skeleton (PickAnimationDonors).
         AnimationDonors.Clear();
-        foreach (var (chr, donor) in PickAnimationDonors(ds3Shapes.Where(p => p.Value is not null).ToDictionary(p => p.Key, p => p.Value!)))
+        foreach (var (chr, donor) in PickAnimationDonors(ds3Shapes.Where(p => p.Value is { Unseen: false }).ToDictionary(p => p.Key, p => p.Value!)))
         {
             AnimationDonors[chr] = donor;
             var name = characters.FirstOrDefault(c => c.Chr == chr)?.Name ?? "";
@@ -533,26 +544,34 @@ public static partial class ChrPort
             if (ds3Shapes.GetValueOrDefault(ds3Chr.Chr) is not { } shape || PickTemplate(ds3Chr, shape, catalog, ErShape) is not { } pick || !ids.TryGetValue(ds3Chr.Chr, out var newChr))
             {
                 // A model with nothing to draw: DS3 never shows this character (a boss's helper, a spell's source).
-                if (ds3Shapes.GetValueOrDefault(ds3Chr.Chr) is null && ds3Archives.Contains($"/chr/c{ds3Chr.Chr:D4}.chrbnd.dcx"))
+                if (ds3Shapes.GetValueOrDefault(ds3Chr.Chr) is null or { Unseen: true } && ds3Archives.Contains($"/chr/c{ds3Chr.Chr:D4}.chrbnd.dcx"))
                 {
                     unseen?.Invoke(ds3Chr);
                     // Ported all the same, on Elden Ring's own invisible dummy (UnseenTemplate) with DS3's NpcParam rows:
                     // DS3's scripts name these characters (the Twin Princes' helper holds Lothric's health and the fight
-                    // ends on it; dummies own the bullets traps fire), so they must exist, unseen as in DS3.
+                    // ends on it; dummies own the bullets traps fire), so they must exist, unseen as in DS3. The one that
+                    // leads groups stands on Elden Ring's own group leader, which walks and sees (GroupLeaders).
                     if (ds3Chr.NpcParams.Count > 0 && ids.TryGetValue(ds3Chr.Chr, out var unseenChr))
                     {
-                        plans.Add(new Plan(ds3Chr, UnseenTemplate, ChrId(UnseenTemplate.Model), 0, Method.Stats, unseenChr));
+                        bool leads = ds3Chr.Chr == GroupLeaders.Ds3Chr && erArchives.Contains($"/chr/{GroupLeaders.Model}.chrbnd.dcx");
+                        if (ds3Chr.Chr == GroupLeaders.Ds3Chr && !leads)
+                            notes.Add($"c{ds3Chr.Chr:D4} {ds3Chr.Name}: Elden Ring's {GroupLeaders.Model} was not found; groups that walk together stay where they stand");
+                        var stand = leads ? GroupLeaders.Template : UnseenTemplate;
+                        plans.Add(new Plan(ds3Chr, stand, ChrId(stand.Model), 0, Method.Stats, unseenChr));
                         continue;
                     }
                 }
                 skipped?.Invoke(ds3Chr);
                 continue;
             }
+            if (shape.Unseen)
+                unseen?.Invoke(ds3Chr);
             // No template fits (too few of DS3's bones): the character is carried by the best one that has
             // animations of its own or its base's (Rykard's Corpse, the Ancient Wyvern's best by size, has none).
             // It must also have a move set to put DS3's moves in (CarryMinMoves): in 1.0.501 the Ancient Wyvern and the
             // Pilgrim Butterfly sat on Rykard's Corpse, whose base has one animation, and so had one move.
-            if (pick.Match < MinBoneMatch && method != Method.Stats)
+            // An unseen helper's handful of bones fits nearly every template, so the match says nothing about the moves.
+            if ((pick.Match < MinBoneMatch || shape.Unseen) && method != Method.Stats)
             {
                 int Files(EnemyPort.ErEnemy t) => fileChrs.GetOrAdd(ChrId(t.Model), c => FileChr(c, chr => AnimationCount(erArchives, chr)));
                 var order = RankTemplates(ds3Chr, shape, catalog, ErShape);
@@ -570,6 +589,11 @@ public static partial class ChrPort
                 // A variant (c3061) keeps its animations and behaviour in its base character (c3060): the new
                 // character is built from the base's files, which are complete.
                 int files = fileChrs.GetOrAdd(templateChr, c => FileChr(c, chr => AnimationCount(erArchives, chr)));
+                if (files < 0 && shape.Unseen)
+                {
+                    plans.Add(OnDummy(ds3Chr, newChr));
+                    continue;
+                }
                 if (files < 0)
                 {
                     notes.Add($"c{ds3Chr.Chr:D4} {ds3Chr.Name}: template {pick.Template.Model} and its base have no animations; using an Elden Ring body");
@@ -581,10 +605,13 @@ public static partial class ChrPort
                 else
                     templateChr = files;
             }
-            plans.Add(new Plan(ds3Chr, pick.Template, templateChr, boneMatch, chosen, newChr));
+            plans.Add(new Plan(ds3Chr, pick.Template, templateChr, boneMatch, chosen, newChr) { Unseen = shape.Unseen });
         }
         return plans;
     }
+
+    /// <summary>The plan of a character DS3 never draws that stands on Elden Ring's invisible dummy (<see cref="UnseenTemplate"/>).</summary>
+    private static Plan OnDummy(Ds3Chr ds3, int newChr) => new(ds3, UnseenTemplate, ChrId(UnseenTemplate.Model), 0, Method.Stats, newChr);
 
     /// <summary>
     /// Step 1 (port-maps, side by side with port-weapons): plans every DS3 character placed in DS3's maps, builds and
@@ -620,6 +647,7 @@ public static partial class ChrPort
         // DS3's AI (AiPort): every fully ported character thinks with DS3's goal scripts; null keeps the templates'.
         AiPort? ai = null;
         PARAM? ds3Think = null, erThink = null;
+        var borrowed = new Dictionary<int, List<int>>();
         if (method == Method.Full)
             try
             {
@@ -632,9 +660,13 @@ public static partial class ChrPort
                 // Template moves only the AI or a map script asks for by number get no stand-in unless a script names them.
                 // Each character's own scripts only (AiPort.AskableFor), worked out before the files are built side by side.
                 var askable = new Dictionary<int, IReadOnlySet<int>>();
-                foreach (var chr in plans.Select(p => p.Ds3.Chr).Distinct())
-                    if (ds3Think.Rows.Any(r => r.ID / 100 == chr))
-                        askable[chr] = ai.AskableFor(chr, ds3Think, 0, 999_999);
+                var ported = plans.Where(p => p.Method == Method.Full).Select(p => p.Ds3.Chr).ToHashSet();
+                foreach (var ds3 in plans.Select(p => p.Ds3).DistinctBy(c => c.Chr))
+                {
+                    borrowed[ds3.Chr] = AiPort.Borrowed(ds3.Chr, ds3.Thinks, ported, ds3Think);
+                    if (borrowed[ds3.Chr].Count > 0 || ds3Think.Rows.Any(r => r.ID / 100 == ds3.Chr))
+                        askable[ds3.Chr] = ai.AskableFor(ds3.Chr, ds3Think, 0, 999_999, borrowed[ds3.Chr]);
+                }
                 ChrStandIns.Named = askable;
                 // The scripts' SpEffect checks point at the rows the effect port adds (700,000,000 + DS3 ID).
                 if (fx is not null && ctx.LoadParams(PorterGame.DarkSouls3).Get("SpEffectParam") is { } ds3Sp)
@@ -681,9 +713,10 @@ public static partial class ChrPort
                 if (b.Files is null)
                 {
                     // Files failed: this character falls back to the template's body (C) instead of a stand-in.
-                    notes.Add($"c{plan.Ds3.Chr:D4} {plan.Ds3.Name}{FilesFailed}{b.Error}); using the template's body");
+                    // An unseen helper goes back to the invisible dummy: nobody may stand where DS3 shows nothing.
+                    notes.Add($"c{plan.Ds3.Chr:D4} {plan.Ds3.Name}{FilesFailed}{b.Error}); using {(plan.Unseen ? "the invisible dummy, without its attacks" : "the template's body")}");
                     result.Failed++;
-                    effective = plan with { Method = Method.Stats };
+                    effective = plan.Unseen ? OnDummy(plan.Ds3, plan.NewChr) : plan with { Method = Method.Stats };
                 }
                 else
                     files = b.Files;
@@ -708,10 +741,11 @@ public static partial class ChrPort
             }
             result.Params.Add((effective, npcRows));
             AiPort.ChrAi? chrAi = null;
-            if (ai is not null && ds3Think is not null && files is not null && effective.Method == Method.Full)
+            bool leader = ReferenceEquals(plan.Template, GroupLeaders.Template);
+            if (ai is not null && ds3Think is not null && (files is not null && effective.Method == Method.Full || leader))
                 try
                 {
-                    chrAi = ai.Port(plan.Ds3.Chr, plan.NewChr, plan.Ds3.Name, ds3Think, usedThink.Contains);
+                    chrAi = ai.Port(plan.Ds3.Chr, plan.NewChr, plan.Ds3.Name, ds3Think, usedThink.Contains, borrowed.GetValueOrDefault(plan.Ds3.Chr));
                     if (chrAi is not null)
                     {
                         usedThink.UnionWith(chrAi.Rows.Select(r => r.ErThink));
@@ -724,25 +758,29 @@ public static partial class ChrPort
                 }
             mapLines.AddRange(MapLines(effective, npcRows, chrAi?.Primary ?? effective.Template.ThinkParam));
             if (chrAi is not null)
-                mapLines.AddRange(chrAi.Rows.Select(r => string.Join('\t', "think", r.Ds3Think, $"c{plan.NewChr:D4}", r.ErThink, plan.Ds3.Name.Replace('\t', ' '))));
+                mapLines.AddRange(chrAi.Rows.Select(r => string.Join('\t', "think", r.Ds3Think, leader ? GroupLeaders.Model : $"c{plan.NewChr:D4}", r.ErThink, plan.Ds3.Name.Replace('\t', ' '))));
             result.Characters++;
             result.NpcRows += npcRows.Count;
             result.Animations += files?.Animations ?? 0;
             switch (effective.Method)
             {
                 case Method.Full: result.Full++; break;
-                case Method.Stats when ReferenceEquals(plan.Template, UnseenTemplate): break;
+                case Method.Stats when leader || ReferenceEquals(effective.Template, UnseenTemplate): break;
                 default: result.Stats++; break;
             }
-            if (ReferenceEquals(plan.Template, UnseenTemplate))
+            if (leader || ReferenceEquals(effective.Template, UnseenTemplate))
             {
                 result.Unseen++;
-                result.Lines.Add(Line(plan.Ds3, effective, "unseen",
-                    $"DS3 never draws it (its model has no meshes): Elden Ring's invisible dummy {UnseenTemplate.Model} with DS3's NpcParam rows (health, team), no AI or moves"));
+                result.Lines.Add(Line(plan.Ds3, effective, "unseen", leader
+                    ? $"DS3 never draws it: Elden Ring's own unseen group leader {GroupLeaders.Model} with DS3's NpcParam rows and {(chrAi is null ? "Elden Ring's senses" : $"DS3's senses ({chrAi.Rows.Count} NpcThinkParam rows)")}; it walks the routes of the groups that patrol together"
+                    : $"DS3 never draws it (its model has no meshes): Elden Ring's invisible dummy {UnseenTemplate.Model} with DS3's NpcParam rows (health, team), no AI or moves"));
                 continue;
             }
+            if (effective.Unseen)
+                result.Helpers++;
             result.Lines.Add(Line(plan.Ds3, effective, effective.Method.ToString().ToLowerInvariant(),
-                (files is not null && effective.Method != Method.Stats && plan.BoneMatch < MinBoneMatch
+                (effective.Unseen ? "DS3 never draws it: an unseen helper with DS3's moves, attacks and scripts; " : "")
+                + (files is not null && effective.Method != Method.Stats && plan.BoneMatch < MinBoneMatch
                     ? $"carried by its template (bone match {plan.BoneMatch:0.00}): the model, moves, AI, effects and sounds are DS3's, the hit shapes the template's; "
                     : "")
                 + (files?.Note ?? "")));
@@ -903,7 +941,7 @@ public static partial class ChrPort
             {
                 var throws = ThrowRows.Port(erThrow, ds3.Get("ThrowParam"),
                     result.Params.Where(p => p.Plan.Method != Method.Stats && p.Plan.NewChr > 0).Select(p => (p.Plan.TemplateChr, p.Plan.NewChr, p.Plan.Ds3.Chr)));
-                result.Notes.Add($"throws: {throws.Copied} template backstab, riposte and grab rows and {throws.Ds3Grabs} DS3 grabs for {throws.Characters} ported characters (ThrowParam {ThrowRows.Base:N0}+)");
+                result.Notes.Add($"throws: {throws.Copied} template backstab and riposte rows and {throws.Ds3Grabs} DS3 grabs for {throws.Characters} ported characters (ThrowParam {ThrowRows.Base:N0}+)");
             }
             catch (Exception ex) when (ex is not OutOfMemoryException) { result.Notes.Add($"throws: not ported ({Describe(ex)}); ported enemies can't be backstabbed, riposted or grab"); }
         int friendly = MakePeopleFriendly(regulation.Get("NpcParam")!, result.Params);
@@ -1201,6 +1239,7 @@ public static partial class ChrPort
                 else if (!Ds3Chr.IsDummyName(name) && (known.Default == 0 || e.NPCParamID < known.Default))
                     byChr[chr] = known = known with { Name = name, Default = e.NPCParamID };
                 known.NpcParams.Add(e.NPCParamID);
+                known.Thinks.Add(e.ThinkParamID);
                 // A row DS3 also places as an enemy somewhere stays an enemy's (hostile wins: nothing friendly should hit).
                 if (person && !hostile.Contains((chr, e.NPCParamID)))
                     known.People!.Add(e.NPCParamID);
@@ -1214,7 +1253,8 @@ public static partial class ChrPort
     }
 
     /// <summary>The bone (node) names of a character's model, or null when it has no readable model.</summary>
-    public static IReadOnlyList<string>? FlverBones(GameArchives archives, int chr)
+    /// <param name="undrawn">Also those of a model with nothing to draw.</param>
+    public static IReadOnlyList<string>? FlverBones(GameArchives archives, int chr, bool undrawn = false)
     {
         var path = $"/chr/c{chr:D4}.chrbnd.dcx";
         if (chr <= 0 || !archives.Contains(path))
@@ -1228,7 +1268,7 @@ public static partial class ChrPort
             var flver = FLVER2.Read(file.Bytes);
             // A model with nothing to draw (an invisible dummy, or c0000, whose body comes from equipment) can't carry or
             // be replaced by another model: treated as having no model.
-            if (!HasBody(flver))
+            if (!undrawn && !HasBody(flver))
                 return null;
             return flver.Nodes.Select(n => n.Name ?? "").ToList();
         }
@@ -1274,8 +1314,14 @@ public static partial class ChrPort
     /// <summary>A DS3 character's shape: its animation skeleton (its own or its base's); its model's bones without one; null without a model.</summary>
     public static Shape? Ds3ShapeOf(GameArchives ds3, int chr)
     {
+        bool unseen = false;
         if (FlverBones(ds3, chr) is not { } model)
-            return null;
+        {
+            // Nothing to draw: a helper that fights unseen has moves of its own, a dummy hasn't (UnseenHelpers).
+            if (!UnseenHelpers.Is(ds3, chr) || FlverBones(ds3, chr, undrawn: true) is not { } bones)
+                return null;
+            (model, unseen) = (bones, true);
+        }
         try
         {
             Shape? found = null;
@@ -1294,12 +1340,12 @@ public static partial class ChrPort
                     }
                 }
             if (found is not null)
-                return found with { Moves = moves };
+                return found with { Moves = moves, Unseen = unseen };
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
         }
-        return new Shape(model, []);
+        return new Shape(model, []) { Unseen = unseen };
     }
 
     /// <summary>A skeleton's size in its rest pose (see <see cref="Shape"/>): the box diagonal and the head height.</summary>
@@ -1769,6 +1815,8 @@ public static partial class ChrPort
         var mixed = new List<TPF.Texture>();
         var layers = ChrLayers.Bake(flver, ds3Mtds, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), mixed);
         var mail = ChrMail.Bake(flver, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), mixed);
+        int burning = ChrEmber.Bake(flver, ds3Mtds, paths => ChrSharedTextures.Find(ds3, paths, x).Select(f => f.Texture),
+            name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), mixed);
         if (mixed.Count > 0)
             sources.Add(new TPF { Platform = TPF.TPFPlatform.PC, Textures = mixed });
         if (layers.Count > 0)
@@ -1801,45 +1849,36 @@ public static partial class ChrPort
         if (ChrFlow.Bulge(flver, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(rename(name), StringComparison.OrdinalIgnoreCase))?.Bytes) is > 0 and var bulged)
             notes.Add($"{bulged} meshes of flowing goo pushed out by DS3's height map");
         bool seeThroughWanted = flver.Materials.Any(m => ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var draw) && draw.Blended);
-        var made = ChrModel.Convert(flver, templateFlver, x, n, name => areas.GetValueOrDefault(name), glowing > 0 ? ChrGlow.Find(er) : null, rename,
-            ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null, fx?.EmberScale(x));
-        if (ChrModel.GlowDark > 0)
-            notes.Add($"{ChrModel.GlowDark} glow maps left dark: DS3 draws them at strength 0 until a SpEffect lights them");
-        if (made.Where(m => m.Emissive is not null).ToList() is { Count: > 0 } shining)
-            notes.Add($"glow strength and bloom, DS3's own: {string.Join(", ", shining.Select(m => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{m.Emissive} {m.Glow.Strength:0.###}/{m.Glow.Bloom:0.##}")).Distinct().Take(8))}");
-        if (ChrModel.Flowing > 0)
-            notes.Add($"{ChrModel.Flowing} flowing DS3 materials on Elden Ring's {ChrFlow.Shader}");
-        if (ChrModel.Furry > 0)
-            notes.Add($"{ChrModel.Furry} DS3 fur materials on Elden Ring's fur shader, strands in the body's colour");
-        if (ChrModel.Ghosts > 0)
-            notes.Add($"{ChrModel.Ghosts} DS3 ghost materials on Elden Ring's ghost shader: smoke with a bright outline");
-        if (ChrModel.Crystals > 0)
-            notes.Add($"{ChrModel.Crystals} DS3 crystal materials on Elden Ring's crystal shader: glass, with DS3's glow");
-        if (ChrModel.Veiled > 0)
-            notes.Add($"{ChrModel.Veiled} DS3 veils in DS3's colours by viewing angle: {string.Join(", ", made.Where(m => m.Veil is not null).Select(m => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{m.Albedo} {m.Veil!.Kind} rim from {m.Veil.Rim.From:0.##} power {m.Veil.Rim.Power:0.##}")).Distinct())}");
-        if (ChrModel.HairCutOut > 0)
-            notes.Add($"{ChrModel.HairCutOut} hair/edge DS3 materials cut out by alpha (their MTD, shader or colour texture is hair, no g_AlphaRef)");
-        if (ChrModel.SeeThrough > 0 || ChrModel.SeeThroughSolid > 0)
-            notes.Add($"{ChrModel.SeeThrough} see-through DS3 materials blended as DS3 blends them"
-                      + (ChrModel.SeeThroughSolid > 0 ? $", {ChrModel.SeeThroughSolid} drawn solid (no see-through Elden Ring material, or not convertible)" : ""));
-        if (ChrModel.BuffersJoined > 0)
-            notes.Add($"{ChrModel.BuffersJoined} meshes' vertex buffers joined into one (DS3 splits them in two; ray tracing flickered)");
-        if (ChrModel.VertexColoursSet > 0 || ChrModel.SecondLayers > 0)
-            notes.Add($"{ChrModel.VertexColoursSet} vertex colours set to Elden Ring's" + (ChrModel.SecondLayers > 0 ? $", {ChrModel.SecondLayers} two-layer materials show their larger layer" : ""));
-        if (blank.Count > 0)
-            notes.Add($"FAIL textures: {blank.Count} kinds of DS3 material name no colour texture the port reads ({string.Join("; ", blank.Take(6))}{(blank.Count > 6 ? "; ..." : "")})");
-        notes.Add($"{flver.Meshes.Count} meshes, {flver.Materials.Count} DS3 materials on {made.Count} plain character materials"
-                  + $" ({made.Count(m => m.AlphaTest)} cut-out, {flver.Materials.Count(m => ChrModel.MaskPrefix(m.Name).Length > 0)} with a display mask"
-                  + (glowing > 0 ? ChrModel.Glowing > 0 ? $", {ChrModel.Glowing} glowing ones on Elden Ring's glowing material" + (glowing > ChrModel.Glowing ? $" ({glowing - ChrModel.Glowing} without their glow)" : "")
-                      : $", {glowing} glowing ones drawn without their glow" : "") + ")"
-                  + $"; node flags {string.Join(" ", flver.Nodes.GroupBy(node => (int)node.Flags).OrderBy(g => g.Key).Select(g => $"{g.Key}x{g.Count()}"))}");
+        // DS3's moving cloth (ClothPort). If it can't be carried over the meshes are drawn as before, stiff.
+        var (ds3Cloth, ds3ClothLists) = ClothPort.FilesOf(ds3Chrbnd);
+        var (moving, clothMeshes, clothNote) = plan.Method == Method.Full && plan.Stage > Stage.Model ? ClothPort.Prepare(ds3Cloth, ds3ClothLists, flver) : default;
+        if (clothNote is not null)
+            notes.Add(clothNote);
+        if (plan.Unseen)
+            UnseenHelpers.Convert(flver, templateFlver);
+        var made = plan.Unseen ? [] : ChrModel.Convert(flver, templateFlver, x, n, name => areas.GetValueOrDefault(name), glowing > 0 ? ChrGlow.Find(er) : null, rename,
+            ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null, clothMeshes);
+        if (plan.Unseen)
+            notes.Add($"nothing to draw, as in DS3: {flver.Nodes.Count} bones and {flver.Dummies.Count} dummy points");
+        else
+            DrawNotes(notes, flver, made, burning, glowing, blank);
         if (FlverMaterialNumbers.Apply(flver) is > 0 and var numbered)
             notes.Add($"{numbered} materials numbered as Elden Ring numbers them ({flver.Materials.Select(m => m.Index).Distinct().Count()} distinct)");
         templateFlverFile.Bytes = flver.Write();
         if (chrbnd.Files.RemoveAll(f => IsClothFile(f.Name)) is > 0 and var cloth)
             notes.Add($"the template's cloth left out ({cloth} files): it simulates the template's own meshes and bones");
+        if (moving is not null)
+            ClothPort.AddFiles(chrbnd, templateFlverFile, moving, ds3ClothLists!, flver);
         var texbnd = binders.Keys.Where(k => k.EndsWith(".texbnd.dcx", StringComparison.OrdinalIgnoreCase))
             .OrderBy(k => k.Contains("_h", StringComparison.OrdinalIgnoreCase) ? 0 : 1).FirstOrDefault();
+        if (plan.Unseen)
+            foreach (var (path, binder) in binders.Where(b => b.Key.EndsWith(".texbnd.dcx", StringComparison.OrdinalIgnoreCase)))
+                foreach (var f in binder.Bnd.Files.Where(f => TPF.Is(f.Bytes)))
+                {
+                    var tpf = TPF.Read(f.Bytes);
+                    UnseenHelpers.Trim(tpf, $"c{n:D4}_unused{(path.EndsWith("_l.texbnd.dcx", StringComparison.OrdinalIgnoreCase) ? "_l" : "")}");
+                    f.Bytes = tpf.Write();
+                }
         (int W, int H) templateLargest = (0, 0);
         if (texbnd is not null)
             foreach (var f in binders[texbnd].Bnd.Files.Where(f => TPF.Is(f.Bytes)))
@@ -1897,7 +1936,6 @@ public static partial class ChrPort
 
         if (plan.Method == Method.Full && plan.Stage > Stage.Model)
         {
-            var ds3Cloth = ds3Chrbnd.Files.FirstOrDefault(f => IsClothFile(f.Name) && f.Name.EndsWith(".hkx", StringComparison.OrdinalIgnoreCase))?.Bytes;
             var animated = PortAnimations(ds3, x, binders, n, notes, t, plan.Stage, plan.Stage == Stage.All ? fx : null, plan, ds3Cloth);
             files.Animations = animated;
 
@@ -1933,6 +1971,45 @@ public static partial class ChrPort
             files.Outputs.Add((path, DcxPack.Compress(bnd.Write(), compression)));
         files.Note = string.Join("; ", notes);
         return files;
+    }
+
+    /// <summary>What the last model conversion on this thread (<see cref="ChrModel.Convert"/>) did with DS3's materials, for the report.</summary>
+    private static void DrawNotes(List<string> notes, FLVER2 flver, List<ChrMaterial> made, int burning, int glowing, List<string> blank)
+    {
+        if (ChrModel.GlowDark > 0)
+            notes.Add($"{ChrModel.GlowDark} glow maps left dark: DS3 draws them at strength 0");
+        if (ChrModel.GlowLive > 0)
+            notes.Add($"{ChrModel.GlowLive} ember glow maps a SpEffect can light ({Ds3Glow.LiveShader})");
+        if (made.Where(m => m.Emissive is not null).ToList() is { Count: > 0 } shining)
+            notes.Add($"glow strength and bloom, DS3's own: {string.Join(", ", shining.Select(m => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{m.Emissive} {m.Glow.Strength:0.###}/{m.Glow.Bloom:0.##}")).Distinct().Take(8))}");
+        if (ChrModel.Flowing > 0)
+            notes.Add($"{ChrModel.Flowing} flowing DS3 materials on Elden Ring's {ChrFlow.Shader}");
+        if (ChrModel.Furry > 0)
+            notes.Add($"{ChrModel.Furry} DS3 fur materials on Elden Ring's fur shader, strands in the body's colour");
+        if (ChrModel.Ghosts > 0)
+            notes.Add($"{ChrModel.Ghosts} DS3 ghost materials on Elden Ring's ghost shader: smoke with a bright outline");
+        if (ChrModel.Embers > 0)
+            notes.Add($"{ChrModel.Embers} meshes copied for the embers that crawl over {burning} DS3 materials");
+        if (ChrModel.Crystals > 0)
+            notes.Add($"{ChrModel.Crystals} DS3 crystal materials on Elden Ring's crystal shader: glass, with DS3's glow");
+        if (ChrModel.Veiled > 0)
+            notes.Add($"{ChrModel.Veiled} DS3 veils in DS3's colours by viewing angle: {string.Join(", ", made.Where(m => m.Veil is not null).Select(m => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{m.Albedo} {m.Veil!.Kind} rim from {m.Veil.Rim.From:0.##} power {m.Veil.Rim.Power:0.##}")).Distinct())}");
+        if (ChrModel.HairCutOut > 0)
+            notes.Add($"{ChrModel.HairCutOut} hair/edge DS3 materials cut out by alpha (their MTD, shader or colour texture is hair, no g_AlphaRef)");
+        if (ChrModel.SeeThrough > 0 || ChrModel.SeeThroughSolid > 0)
+            notes.Add($"{ChrModel.SeeThrough} see-through DS3 materials blended as DS3 blends them"
+                      + (ChrModel.SeeThroughSolid > 0 ? $", {ChrModel.SeeThroughSolid} drawn solid (no see-through Elden Ring material, or not convertible)" : ""));
+        if (ChrModel.BuffersJoined > 0)
+            notes.Add($"{ChrModel.BuffersJoined} meshes' vertex buffers joined into one (DS3 splits them in two; ray tracing flickered)");
+        if (ChrModel.VertexColoursSet > 0 || ChrModel.SecondLayers > 0)
+            notes.Add($"{ChrModel.VertexColoursSet} vertex colours set to Elden Ring's" + (ChrModel.SecondLayers > 0 ? $", {ChrModel.SecondLayers} two-layer materials show their larger layer" : ""));
+        if (blank.Count > 0)
+            notes.Add($"FAIL textures: {blank.Count} kinds of DS3 material name no colour texture the port reads ({string.Join("; ", blank.Take(6))}{(blank.Count > 6 ? "; ..." : "")})");
+        notes.Add($"{flver.Meshes.Count} meshes, {flver.Materials.Count} DS3 materials on {made.Count} plain character materials"
+                  + $" ({made.Count(m => m.AlphaTest)} cut-out, {flver.Materials.Count(m => ChrModel.MaskPrefix(m.Name).Length > 0)} with a display mask"
+                  + (glowing > 0 ? ChrModel.Glowing > 0 ? $", {ChrModel.Glowing} glowing ones on Elden Ring's glowing material" + (glowing > ChrModel.Glowing ? $" ({glowing - ChrModel.Glowing} without their glow)" : "")
+                      : $", {glowing} glowing ones drawn without their glow" : "") + ")"
+                  + $"; node flags {string.Join(" ", flver.Nodes.GroupBy(node => (int)node.Flags).OrderBy(g => g.Key).Select(g => $"{g.Key}x{g.Count()}"))}");
     }
 
     /// <summary>
@@ -2007,7 +2084,7 @@ public static partial class ChrPort
             var root = (hkRootLevelContainer)AnimPort.ReadEr(skeletonFile.Bytes, compendium);
             var skeleton = AnimPort.Container(root).m_skeletons.First()!;
             var merge = MergeSkeleton(skeleton, ds3Skeleton);
-            // Armour DS3's cloth moves (the port has no cloth) rides on the bone that cloth followed (ClothBones).
+            // Armour DS3's cloth moves rides on the bone that cloth followed whenever the cloth is off (ClothBones).
             if (ds3Cloth is not null)
                 try
                 {
@@ -2579,6 +2656,7 @@ public static partial class ChrPort
                 CopyDs3Stats(statSource, row);
                 int cleared = ClearTemplateOnly(row) + ClearTemplateDummies(row) + SetNeutral(row);
                 Footfalls.SetSize(statSource, row);
+                HitEffectPort.Point(er.Get("HitEffectSfxConceptParam"), row);
                 if (ChrPhantoms.Apply(ds3Phantoms, statSource, row))
                     Interlocked.Increment(ref PhantomRows);
                 if (coop is not null && SetCoopScaling(row, plan.Ds3.Boss, plan.Template.Boss, coop))
@@ -2680,12 +2758,15 @@ public static partial class ChrPort
         ["mprecoverbaseval"] = "mprecoverbasevel", ["falldamagedamp"] = "falldamagedump", ["parrydefense"] = "parrydefence",
         ["disableintiliazedead"] = "disableinitializedead", ["basictoughnessvalue"] = "toughness",
         ["resistfrost"] = "resistfreeze",
-        // DS3's defence materials (the hit sound and spark of whatever strikes the character) are Elden Ring's first
-        // and second SE/SFX materials; both games number them alike (the attack port already copies DS3's attack
-        // materials straight into defSeMaterial1/defSfxMaterial1).
-        ["material"] = "materialse1", ["materialsfx"] = "materialsfx1", ["materialweak"] = "materialseweak1",
-        ["materialsfxweak"] = "materialsfxweak1", ["submaterial"] = "materialse2", ["submaterialsfx"] = "materialsfx2",
-        ["submaterialweak"] = "materialseweak2", ["submaterialsfxweak"] = "materialsfxweak2",
+        // What a character is made of: the hit sound and what flies off it (HitEffectPort). There are two materials (skin
+        // and armour), each with one for its weak spots. Paramdex's names for DS3's four are misplaced. Both programs read the
+        // two of a kind in one function (DS3 +0x8abd12 and +0x9d6fd0, Elden Ring +0xd43cc0 and +0xd43cf0): DS3's 0x164 and
+        // 0x16C are Elden Ring's materials 1 and 2 (0x16C, 0x174), its 0x132 and 0x168 their weak spots (0x136, 0x170), and
+        // the values agree (109 flesh, 110 flesh's weak spot, 106 metal, 139 nothing). Up to 1.0.1218 they went by name, so
+        // every hit on a ported enemy looked and sounded like one on a weak spot, and one on armour like one on flesh.
+        ["submaterial"] = "materialse1", ["submaterialsfx"] = "materialsfx1", ["submaterialweak"] = "materialse2",
+        ["submaterialsfxweak"] = "materialsfx2", ["material"] = "materialseweak1", ["materialsfx"] = "materialsfxweak1",
+        ["materialweak"] = "materialseweak2", ["materialsfxweak"] = "materialsfxweak2",
         // What a character takes of each kind of damage. Paramdex calls DS3's fields "regainRate", but they are its damage
         // rates: the function that hands them to the damage formula is the same in both programs (2026-12-24, DS3 1.15.2
         // +0x637b00, Elden Ring 2.7.2 +0x68ae70), and DS3's weaknesses are in them (Pus of Man 1.88 fire, Lothric Knight
@@ -2708,8 +2789,8 @@ public static partial class ChrPort
     /// Shared fields that keep the template's value (normalised names; a trailing '*' is a prefix): the ones another
     /// step sets (health and souls by stage, attacks, variant offset, effects, name, body capsule, display masks, drops),
     /// ones that number something differently in the two games (the team, which <see cref="CopyDs3Team"/> takes from DS3 only where Elden Ring has it; LOD, knockback
-    /// and model-swap rows; DS3's resident SpEffect IDs), and ones tied to what the body still borrows from the
-    /// template (cloth). The movement type and the rates of the numbered and weak body parts are DS3's: both programs
+    /// and model-swap rows; DS3's resident SpEffect IDs). Whether other characters' cloth collides with the body and how
+    /// far off its own is worked out are DS3's, as the cloth is (<see cref="ClothPort"/>). The movement type and the rates of the numbered and weak body parts are DS3's: both programs
     /// switch on the same movement types (DS3 1.15.2 +0x409d70 and +0x9db592, Elden Ring 2.7.2 +0x2c1de0 and +0x46051c; Elden
     /// Ring only adds 13), and the hit shapes are DS3's with their part numbers (<see cref="ChrHitShapes"/>; both games'
     /// heads are part 31). DS3's 0 deactivate distance would mean 0 m in
@@ -2720,8 +2801,7 @@ public static partial class ChrPort
     [
         "behaviorvariationid", "aithinkid", "nameid", "hp", "mp", "getsoul", "stamina", "humanitylotid", "gameclearspeffectid",
         "animidoffset", "ghostmodelid", "defaultlodparamid", "knockbackparamid", "teamtype", "npctype", "drawtype",
-        "vowtype0", "hitheight", "hitradius", "useragdollcamhit", "disableclothrigidhit",
-        "clothupdateoffset", "deactivatedistance", "lockcamparamid", "resisttoxic", "toxicguardresist",
+        "vowtype0", "hitheight", "hitradius", "useragdollcamhit", "deactivatedistance", "lockcamparamid", "resisttoxic", "toxicguardresist",
         "speffectid*", "dbgbehavior*", "normalchange*", "modeldispmask*", "itemlotid*",
     ];
 
@@ -2821,7 +2901,7 @@ public static partial class ChrPort
         "autoFootEffectSfxId", "autoFootEffectDecalBaseId1", "autoFootEffectDecalBaseId2", "autoFootEffectDecalBaseId3",
         "residentMaterialExParamId00", "residentMaterialExParamId01", "residentMaterialExParamId02", "residentMaterialExParamId03",
         "residentMaterialExParamId04", "faceIconId", "roleNameId", "sleepCollectorItemLotId_enemy", "sleepCollectorItemLotId_map",
-        "chrDeadTutorialFlagId", "isWeakC", "isWeakD",
+        "chrDeadTutorialFlagId", "isWeakC", "isWeakD", "materialVariationValue", "materialVariationValue_Weak",
     ];
 
     /// <summary>

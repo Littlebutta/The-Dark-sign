@@ -19,16 +19,17 @@ namespace DarkSign.Porter.Maps;
 ///
 /// So the mesh keeps its faces and edges (the list's connections between navmeshes name them by index), its vertices
 /// are moved into map space by the list entry's placement, the face tree is built anew over the moved faces
-/// (<see cref="NavFaceTree"/>) and put in a mediator, and the cluster graph, the streaming sets and the link setups
-/// are left out. Face data is cleared unless asked for: Elden Ring reads its bits as impassable, gated, lava and so
-/// on (Smithbox: CS::CSChrCostModifier), and what DS3's bits mean to Elden Ring is not known.
+/// (<see cref="NavFaceTree"/>) and put in a mediator, and the cluster graph and the streaming sets are left out. The
+/// drops go over as link setups and the ladders become links (<see cref="NavmeshLinks"/>). Of the face data only the
+/// marks both programs read alike stay (DS3 SprjChrCostModifier +0x3c0020 and +0x3c0110, Elden Ring CSChrCostModifier
+/// +0x2e1c70 and +0x2e2550): closed, costly and ladder.
 /// </summary>
 public static class NavmeshPort
 {
     /// <param name="FaceData">How many faces carry each face data value in the DS3 file (before any clearing).</param>
     /// <param name="Mesh">The converted mesh as read back from <paramref name="Bytes"/>, in map space.</param>
     public sealed record Result(byte[] Bytes, int Faces, int Edges, int Vertices, IReadOnlyDictionary<int, int> FaceData,
-        int LinkSetups, IReadOnlyList<string> Notes, hkaiNavMesh Mesh);
+        NavmeshLinks.Drops Drops, NavmeshLinks.Ladders Ladders, IReadOnlyList<string> Notes, hkaiNavMesh Mesh);
 
     /// <summary>
     /// How many ints of data each face and edge of the host map's own navmeshes carry. The game reads a face's data
@@ -45,7 +46,8 @@ public static class NavmeshPort
 
     /// <param name="placement">Where the navmesh list puts the mesh in the ported map; null leaves it where it is.</param>
     /// <param name="layout">The host map's face and edge data layout; null for the minimum.</param>
-    public static Result Convert(byte[] ds3Hkx, bool xml = true, Matrix4x4? placement = null, Layout? layout = null)
+    /// <param name="switched">Faces DS3's scripts close and open. The port doesn't switch them, so they stay open.</param>
+    public static Result Convert(byte[] ds3Hkx, bool xml = true, Matrix4x4? placement = null, Layout? layout = null, IReadOnlySet<int>? switched = null)
     {
         var notes = new List<string>();
         var ds3 = ReadDs3(ds3Hkx);
@@ -58,25 +60,29 @@ public static class NavmeshPort
             int value = source.m_faceData is { } data && f * striding < data.Count ? data[f * striding] : 0;
             faceData[value] = faceData.GetValueOrDefault(value) + 1;
         }
-        int links = ds3.m_namedVariants?.Select(v => v.m_variant).OfType<Ds3.hkaiUserEdgeSetupArray>().Sum(a => a.m_edgeSetups?.Count ?? 0) ?? 0;
 
-        var er = Convert(ds3, placement ?? Matrix4x4.Identity, notes, layout);
+        var (er, drops, ladders) = Convert(ds3, placement ?? Matrix4x4.Identity, notes, layout, switched);
         var bytes = CollisionPort.Write(er, xml);
 
         // Read back and compare, so a serializer problem shows up in the porter and not in the game.
         var reread = CollisionPort.Read(bytes);
         var before = Count(ds3);
         var after = Count(reread);
-        if (before.Faces != after.Faces || before.Edges != after.Edges || before.Vertices != after.Vertices)
+        // A ladder's link is an edge pair with vertices of its own.
+        if (before.Faces != after.Faces || before.Edges + 2 * ladders.Linked != after.Edges || before.Vertices + 4 * ladders.Linked != after.Vertices)
             throw new InvalidDataException($"navmesh changed in conversion: {before} -> {after}");
         var mesh = reread.m_namedVariants.Select(v => v.m_variant).OfType<hkaiNavMesh>().First();
         var mediator = reread.m_namedVariants.Select(v => v.m_variant).OfType<hkaiStaticTreeNavMeshQueryMediator>().FirstOrDefault();
         if (NavFaceTree.Check(mediator?.m_tree, mesh) is { } problem)
             throw new InvalidDataException($"face tree: {problem}");
-        return new Result(bytes, after.Faces, after.Edges, after.Vertices, faceData, links, notes, mesh);
+        int setups = reread.m_namedVariants.Select(v => v.m_variant).OfType<hkaiUserEdgeSetupArray>().Sum(a => a.m_edgeSetups.Count);
+        if (setups != drops.Down + drops.Across)
+            throw new InvalidDataException($"{drops.Down + drops.Across} links written, {setups} read back");
+        return new Result(bytes, after.Faces, before.Edges, after.Vertices, faceData, drops, ladders, notes, mesh);
     }
 
-    public static hkRootLevelContainer Convert(Ds3.hkRootLevelContainer ds3, Matrix4x4 placement, List<string> notes, Layout? layout = null)
+    public static (hkRootLevelContainer Root, NavmeshLinks.Drops Drops, NavmeshLinks.Ladders Ladders) Convert(Ds3.hkRootLevelContainer ds3, Matrix4x4 placement,
+        List<string> notes, Layout? layout = null, IReadOnlySet<int>? switched = null)
     {
         var source = ds3.m_namedVariants?.Select(v => v.m_variant).OfType<Ds3.hkaiNavMesh>().FirstOrDefault()
                      ?? throw new InvalidDataException("no hkaiNavMesh in the DS3 navmesh file");
@@ -86,13 +92,18 @@ public static class NavmeshPort
         if ((source.m_streamingSets?.Count ?? 0) > 0)
             notes.Add($"{source.m_streamingSets!.Count} streaming sets left out (the navmesh list holds the connections)");
         mesh.m_streamingSets.Clear();
-        // DS3's face data values mean something else in Elden Ring: every face is plain ground.
         for (int i = 0; i < mesh.m_faceData.Count; i++)
-            mesh.m_faceData[i] = 0;
+            mesh.m_faceData[i] = i % Math.Max(1, mesh.m_faceDataStriding) != 0 ? 0
+                : mesh.m_faceData[i] & (switched?.Contains(i / Math.Max(1, mesh.m_faceDataStriding)) == true ? NavmeshLinks.Kept & ~NavmeshLinks.Closed : NavmeshLinks.Kept);
         layout ??= Layout.Minimum;
         (mesh.m_faceData, mesh.m_faceDataStriding) = Restride(mesh.m_faceData, mesh.m_faceDataStriding, Math.Max(1, layout.FaceDataStriding), mesh.m_faces.Count);
         (mesh.m_edgeData, mesh.m_edgeDataStriding) = Restride(mesh.m_edgeData, mesh.m_edgeDataStriding, layout.EdgeDataStriding, mesh.m_edges.Count);
         Place(mesh, placement, notes);
+        var ladders = NavmeshLinks.AddLadders(mesh);
+        var (setups, drops) = NavmeshLinks.Convert(ds3.m_namedVariants!.Select(v => v.m_variant).OfType<Ds3.hkaiUserEdgeSetupArray>().SelectMany(a => a.m_edgeSetups ?? []), placement);
+        // The edges the game makes of the setups carry their number in the mesh's edge data.
+        if (setups is not null && mesh.m_edgeDataStriding == 0)
+            (mesh.m_edgeData, mesh.m_edgeDataStriding) = Restride(mesh.m_edgeData, 0, 1, mesh.m_edges.Count);
 
         var root = new hkRootLevelContainer();
         root.m_namedVariants.Add(new hkRootLevelContainer.NamedVariant { m_name = "hkaiNavMesh", m_className = "hkaiNavMesh", m_variant = mesh });
@@ -104,7 +115,9 @@ public static class NavmeshPort
                 m_className = "hkaiStaticTreeNavMeshQueryMediator",
                 m_variant = new hkaiStaticTreeNavMeshQueryMediator { m_navMesh = mesh, m_tree = tree },
             });
-        return root;
+        if (setups is not null)
+            root.m_namedVariants.Add(new hkRootLevelContainer.NamedVariant { m_name = "hkaiUserEdgeSetupArray", m_className = "hkaiUserEdgeSetupArray", m_variant = setups });
+        return (root, drops, ladders);
     }
 
     /// <summary>Per-item data widened to at least <paramref name="atLeast"/> ints an item, the new ints zero.</summary>

@@ -39,6 +39,8 @@ public static partial class MapPortChecks
             yield return check;
         foreach (var check in LightingChecks())
             yield return check;
+        foreach (var check in SurfaceLightChecks())
+            yield return check;
         foreach (var check in BakedLightChecks())
             yield return check;
         foreach (var check in FogChecks())
@@ -108,7 +110,7 @@ public static partial class MapPortChecks
             string[] ours = [ctx.ModPath("map", "mapstudio", "m50_00_00_00.msb.dcx"), ctx.ModPath("map", "mapstudio", "m45_02_00_99.msb.dcx"), ctx.ModPath("map", "m45", "m45_01_00_00", "h45_01_00_00.hkxbhd"),
                 ctx.ModPath("map", "mapstudio", "m11_70_00_00.msb.dcx"), ctx.ModPath("map", "m11", "m11_70_00_00", "f11_70_00_00.hkxbhd"),
                 ctx.ModPath("map", "worldmsblist.worldloadlistlist.dcx"), ctx.ModPath("map", "breakgeom", "lod0", "m50_00_00_00_lod0.breakgeom.dcx"),
-                ctx.ModPath("map", "m45", "m45_0000.tpfbhd"), ctx.ModPath("event", "common.emevd.dcx"), ctx.ModPath("event", "common_func.emevd.dcx"),
+                ctx.ModPath("map", "m45", "m45_0000.tpfbhd"), ctx.ModPath("map", "m45", "common", "m45_0000.tpfbdt"), ctx.ModPath("map", "m38", "common", "m38_0003.tpfbhd"), ctx.ModPath("event", "common.emevd.dcx"), ctx.ModPath("event", "common_func.emevd.dcx"),
                 ctx.ModPath("event", "m51_00_00_00.emevd.dcx"), ctx.ModPath("material", "allmaterial_dlc01.matbinbnd.dcx"), ctx.ModPath("material", "allmaterial.matbinbnd.dcx"),
                 ctx.ModPath("msg", "engus", "menu_dlc02.msgbnd.dcx"), ctx.ModPath("darksign_flags.tsv"), ctx.ModPath("darksign_maps.tsv"), ctx.ModPath(BossKits.FileName)];
             string[] theirs = [ctx.ModPath("regulation.bin"), ctx.ModPath("darksign_chr_map.tsv"), ctx.ModPath("material", "allmaterial_dlc02.matbinbnd.dcx"),
@@ -574,6 +576,18 @@ public static partial class MapPortChecks
             Run("BB");
             Expect(Directory.GetDirectories(Path.Combine(cacheDir, "files-check"), "m45-*").Select(Path.GetFileName).SequenceEqual(["m45-BB"]) && Outputs(),
                 "build cache files: a group keeps only its newest entry");
+            // A step that leaves one of its files out: the mod folder has none either, not an earlier build's.
+            string First(string hex) => BuildCache.GetOrMakeFilesAt(cacheDir, "files-check", "m45", hex, [outA, outB], files =>
+            {
+                makes++;
+                File.WriteAllBytes(files[0], [4, 5]);
+                return "one file";
+            });
+            makes = 0;
+            Expect(First("CC") == "one file" && File.ReadAllBytes(outA).SequenceEqual(new byte[] { 4, 5 }) && !File.Exists(outB), "build cache files: a file the step left out isn't there");
+            File.WriteAllBytes(outB, bigB);
+            Expect(First("CC") == "one file" && makes == 1 && File.ReadAllBytes(outA).SequenceEqual(new byte[] { 4, 5 }) && !File.Exists(outB),
+                "build cache files: read back, the file left out is taken away");
         }
         finally
         {
@@ -839,6 +853,7 @@ public static partial class MapPortChecks
         Expect(inner.All(t => t.Format == 103 && t.Bytes.AsSpan().SequenceEqual(ModelPort.BlackBc4Dds())), "texture binder TPF keeps the format and pixels");
         Expect(MapTextures.EntryCompression.Type == DCX.Type.DCX_KRAK, "the game's builds compress the entries with Kraken");
         Expect(MapTextures.CommonBinder("m45") == "/map/m45/common/m45_0000.tpfbhd", "texture binder path");
+        TextureFiles();
         // A normal map with a DS3 layer height in alpha is written solid; one that is solid already is left alone.
         {
             var px = new byte[16 * 16 * 4];

@@ -23,7 +23,7 @@ public static class ChrCrystal
 {
     /// <summary>
     /// How a crystal is drawn: how much of the scene shows through where its colour map's alpha is 1, how far that is
-    /// moved, its tint, and its glow map (by its new name, null for none) with its colour and bloom.
+    /// moved, its tint, and its glow map (by its new name, null for none) with its colour (both as light) and bloom.
     /// </summary>
     public sealed record Look(float Clear, float Bend, Vector3 Tint, string? Glow, Vector3 GlowColour, float Bloom)
     {
@@ -57,7 +57,7 @@ public static class ChrCrystal
         if (!material.Textures.Any(t => t.ParamName.StartsWith(Ds3, StringComparison.Ordinal)))
             return null;
         var numbers = ChrFlow.Numbers(gxLists, material.GXIndex);
-        Vector3 Colour(int id) => numbers.GetValueOrDefault(id) is { Length: 5 } c ? new Vector3(c[0], c[1], c[2]) * c[4] : Vector3.One;
+        Vector3 Colour(int id) => ChrColour.Of(numbers, id) ?? Vector3.One;
         float One(int id, float otherwise) => numbers.GetValueOrDefault(id) is { Length: 1 } n ? n[0] : otherwise;
         var glowSlot = material.Textures.FirstOrDefault(t => t.Path.Length > 0 && t.ParamName == Ds3 + "Texture2D_5_ShininessMap_0");
         var colour = Colour(GlowId);
@@ -182,8 +182,8 @@ public static class ChrCrystal
                 "g_AlphaRef" => new[] { 0, 0 },
                 "g_DiffuseMapColor" => new[] { 1f, 1f, 1f },
                 "g_GlowScale" => new[] { 1f, 1f, 1f, look.Bloom },
-                Prefix + "0_color_5" => new[] { look.Tint.X, look.Tint.Y, look.Tint.Z, 1f, 1 / InsideBrightness },
-                Prefix + "0_color_3" => new[] { glow.X, glow.Y, glow.Z, 1f, 1f },
+                Prefix + "0_color_5" => ChrColour.Write(look.Tint / InsideBrightness),
+                Prefix + "0_color_3" => ChrColour.Write(glow),
                 // The rim, and how deep the texture inside lies.
                 Prefix + "0_color_2" => new[] { 0f, 0f, 0f, 1f, 0f },
                 Prefix + "0_float_0" => 0f,

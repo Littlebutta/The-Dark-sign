@@ -72,6 +72,7 @@ public static class MapEvents
             var template = erTemplate(slot);
             port.MusicMap = slot.Ds3;
             port.ScriptMap = slot.Ds3;
+            port.ScriptSlot = slot.Er;
             var poses = scriptPoses?.Invoke(slot.Ds3) ?? ScriptPoses.Plan.Empty;
             // The characters left out on a map state no script picks: their region checks and talk flags (LeftOutPeople).
             var left = slot.Probe ? LeftOutPeople.None : leftOut?.Invoke(slot.Ds3) ?? LeftOutPeople.None;
@@ -137,6 +138,7 @@ public static class MapEvents
             var before = commonPort.Stats.ToString();
             commonPort.MusicMap = null;
             commonPort.ScriptMap = null;
+            commonPort.ScriptSlot = null;
             var converted = commonPort.Convert(source, erCommon.Format, flags.Event);
             erCommon.Events.AddRange(converted.Events);
 
@@ -622,14 +624,13 @@ public static class MapEvents
             EnemyPort.ErEnemy? Ported(BossKits.Character c)
             {
                 var ds3Enemy = new EnemyPort.Ds3Enemy(c.Model, c.NpcParam, "", true, false);
-                var er = map.FindNpc(ds3Enemy) ?? map.Find(ds3Enemy);
-                return er is null ? null : er with { ThinkParam = map.Think(c.ThinkParam, c.Model) ?? er.ThinkParam };
+                return BossSpawns.WithThink(map, map.FindNpc(ds3Enemy) ?? map.Find(ds3Enemy), c.ThinkParam);
             }
             lines = BossKits.Lines(kits, Ported);
             // Standalone boss spawns: partners, bars, music and later stages the F1 menu runs itself (TestMenu
             // bossfight.c), since event scripts never see F1-spawned characters.
             spawnNotes.Clear();
-            var fights = BossSpawns.Plan(ds3, spawnNotes, MapPorter.Ds3NpcName);
+            var fights = BossSpawns.Plan(ds3, spawnNotes, MapPorter.Ds3NpcName).Select(f => BossSpawns.WithoutHelpers(f, map.Unseen)).ToList();
             // A person (c0000) is the stand-in its ported map placed, with that placement's look.
             var layouts = new Dictionary<MapId, MSBE?>();
             EnemyPort.ErEnemy? Placed(BossSpawns.Character c)

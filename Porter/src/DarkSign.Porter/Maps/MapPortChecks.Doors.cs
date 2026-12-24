@@ -256,7 +256,7 @@ public static partial class MapPortChecks
     /// vertices, three hull primitives whose records sit in the shared-vertex index list. A lift's platform is stored
     /// the same way.
     /// </summary>
-    private static Ds3.hknpCompressedMeshShape Ds3HullMesh()
+    internal static Ds3.hknpCompressedMeshShape Ds3HullMesh()
     {
         var domain = new Ds3.hkAabb { m_min = new Vector4(-1.04f, 0, -0.1f, 1), m_max = new Vector4(1.04f, 2.94f, 0.1f, 1) };
         Ds3.hkcdStaticTreeCodec3Axis4 Node(byte x, byte y, byte z, byte data) => new() { m_xyz_0 = x, m_xyz_1 = y, m_xyz_2 = z, m_data = data };

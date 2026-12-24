@@ -222,6 +222,7 @@ public static partial class MovesetPort
                 erToDs3.TryAdd(erIds.First(), ds3Ids.First());
         var erSelectorIds = erSelectors.Values.SelectMany(v => v).ToHashSet();
         AddTwoHanded(erToDs3, erSelectorIds);
+        WeaponAnimPort.Start(erToDs3);
 
         // Each binder is read once (decompressing the large animation binder took a while).
         var (erMainBytes, erMainCompression) = erArchives.ReadWithCompression("/chr/c0000.anibnd.dcx");
@@ -352,7 +353,7 @@ public static partial class MovesetPort
                 && (Has(ds3Id) || paired && erId is >= 32000 and < 33000 && ds3Id is >= 34000 and < 35000 && Has(ds3Id - 1000)));
             return new(clipMoves.Count, lean);
         }
-        int clipIdsFree = Math.Max(0, ClipBudget.Limit - nextInternalId + 1 - ClipBudget.ArtReserve - (SpellPort.Planned.Count > 0 ? ClipBudget.SpellReserve : 0));
+        int clipIdsFree = Math.Max(0, ClipBudget.Limit - nextInternalId + 1 - ClipBudget.ArtReserve - (SpellPort.Planned.Count > 0 ? ClipBudget.SpellReserve : 0) - Enemies.ThrowVictims.Reserve);
         // A class's moveset is only built for weapons that don't get their own; an own moveset left out sends its
         // weapons to their class's, which may then need building, so this repeats until nothing more is left out.
         var modes = new Dictionary<(int Ds3Section, int Ds3ArtSection, int TemplateSection), ClipBudget.Mode>();
@@ -391,6 +392,9 @@ public static partial class MovesetPort
         // DS3's spells (SpellPort): their cast animations' events and their params' effects are converted with the rest.
         var spells = SpellPort.Planned;
         ds3SectionEvents.AddRange(SpellCastEvents(ds3Main, Ds3Tae, spells));
+        // The player's side of DS3's grabs (ThrowVictims): what is held, dies, struggles and gets free, with their effects.
+        var throwMoves = VictimMoves(ds3Archives, ds3);
+        ds3SectionEvents.AddRange(VictimEvents(Ds3Tae, throwMoves));
         var wantedEffects = effectEvents.Ids(ds3SectionEvents).ToHashSet();
         // The effects that aren't in a move's own effect events: what the weapons' SpEffects look like (worn, on hit,
         // cast by a move or a behaviour) and what their bullets show. These rows are ported as the moves convert, after
@@ -470,14 +474,18 @@ public static partial class MovesetPort
         {
             Console.WriteLine($"map effects: DS3 map files not read ({e.GetType().Name}: {e.Message}); the maps get no DS3 effects");
         }
+        // What flies off DS3's enemies when they are hit.
+        var (ds3Npc, ds3HitMaterials, ds3HitEffects) = (ds3.Get("NpcParam"), ds3.Get("HitEffectSfxConceptParam"), ds3.Get("HitEffectSfxParam"));
+        wantedEffects.UnionWith(HitEffectPort.Wanted(ds3Npc, ds3HitMaterials, ds3HitEffects));
         FxrPort.Result effects;
-        try { effects = FxrPort.Apply(ctx, erArchives, ds3EffectFiles, wantedEffects); }
+        try { effects = FxrPort.Apply(ctx, erArchives, ds3EffectFiles, wantedEffects, VfxPort.Sized(ds3.Get("SpEffectVfxParam"))); }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             // Moves keep Elden Ring's effect events.
             Console.WriteLine($"effects: failed, moves keep Elden Ring effects ({e.GetType().Name}: {e.Message})");
             effects = new FxrPort.Result();
         }
+        Console.WriteLine(HitEffectPort.AddRows(er.Get("HitEffectSfxConceptParam"), er.Get("HitEffectSfxParam"), ds3Npc, ds3HitMaterials, ds3HitEffects, effects.Effects));
         if (mapEffects.Count > 0)
             try { Console.WriteLine(Maps.MapSfx.WriteTable(ctx, mapEffects, effects)); }
             catch (Exception e) when (e is not OutOfMemoryException) { Console.WriteLine($"map effects: table not written ({e.Message}); the maps get no DS3 effects"); }
@@ -785,6 +793,7 @@ public static partial class MovesetPort
                         float ds3Duration = AnimPort.Duration(ds3Bytes);
                         anim.Events = MergeEvents(s.Events, anim, templateGroups, erEventLengths, effectEvents, effects, soundPort, ds3Duration, out var stretch);
                         stretches[erId] = stretch;
+                        WeaponAnimPort.Play(section, erId, s.Number, s.HkxName);
                         timing.Add(TimingLine(section, groupName, erId, s, ds3Duration, erDuration, stretch));
                         converted++;
                     }
@@ -950,6 +959,19 @@ public static partial class MovesetPort
                 report.Write(ctx);
                 SpellPort.Applied = true;
             }
+        int victimMoves = 0;
+        if (throwMoves.Count > 0)
+            using (Timing.Stage("grabbed player"))
+                try
+                {
+                    victimMoves = PortVictims(erArchives, erMain, animFiles, Ds3Tae, ds3Hkx, ds3Skeleton, erSkeleton, behavior, throwMoves, ref nextInternalId, effectEvents, effects, soundPort);
+                }
+                catch (Exception e) when (e is not OutOfMemoryException)
+                {
+                    Console.WriteLine($"grabs: DS3's moves of the grabbed player failed ({e.GetType().Name}: {e.Message})");
+                    foreach (var line in (e.StackTrace ?? "").Split('\n').Take(8))
+                        Console.WriteLine("  " + line.Trim());
+                }
         var timingReport = ctx.WorkPath("reports", "moveset-timing.tsv");
         Directory.CreateDirectory(Path.GetDirectoryName(timingReport)!);
         File.WriteAllLines(timingReport, timing);
@@ -983,7 +1005,7 @@ public static partial class MovesetPort
                 .Concat(wideCategories.Select(e => $"{e.Key}\t{e.Value}")));
         else
             File.Delete(table);
-        if (portedGroups == 0 && artResult.Arts == 0 && spellCasts == 0)
+        if (portedGroups == 0 && artResult.Arts == 0 && spellCasts == 0 && victimMoves == 0)
             return;
         using var output = new MemoryStream();
         new HavokBinarySerializer().Write(behavior, output);
@@ -1430,7 +1452,8 @@ public static partial class MovesetPort
             (byte[])e.GetParameterBytes(false).Clone(), false) { Group = e.Group };
 
     /// <summary>A DS3 move: its animation file, events, and the file its TAE entry names (when that differs).</summary>
-    private sealed record Ds3Move(string HkxName, List<TAE.Event> Events, string? FileName = null);
+    /// <param name="Number">The entry's own number (section * 1,000,000 + ID), which DS3's weapons play their own animation by.</param>
+    private sealed record Ds3Move(string HkxName, List<TAE.Event> Events, string? FileName = null, int Number = 0);
 
     /// <summary>The DS3 animation for an ID, from the first section that has it, following imports to their file.</summary>
     private static Ds3Move? FindDs3(List<(int Section, TAE? Tae)> taes, BND4 ds3Main, int id, int depth = 0)
@@ -1458,7 +1481,7 @@ public static partial class MovesetPort
                     if (target is null)
                         return null;
                     var types = target.Events.Select(e => e.Type).ToHashSet();
-                    return target with { Events = [.. target.Events, .. anim.Events.Where(e => !types.Contains(e.Type))] };
+                    return target with { Events = [.. target.Events, .. anim.Events.Where(e => !types.Contains(e.Type))], Number = section * 1_000_000 + id };
                 }
                 // Imported motion: the file named by AnimFileName (e.g. a050_030000.hkt), with the source's events
                 // when the import carries hardly any of its own.
@@ -1468,10 +1491,10 @@ public static partial class MovesetPort
                     && BinderLeaf(ds3Main, $"a{int.Parse(m.Groups[1].Value):D2}.tae") is { } f
                     && TAE.Read(f.Bytes).Animations.FirstOrDefault(a => a.ID == int.Parse(m.Groups[2].Value)) is { } src)
                     events = src.Events;
-                return string.IsNullOrEmpty(hkx) ? null : new Ds3Move(hkx, events);
+                return string.IsNullOrEmpty(hkx) ? null : new Ds3Move(hkx, events, Number: section * 1_000_000 + id);
             }
             var named = (anim.AnimFileName ?? "").Replace(".hkt", ".hkx", StringComparison.OrdinalIgnoreCase);
-            return new Ds3Move($"a{section:D3}_{id:D6}.hkx", anim.Events, AnimName().IsMatch(named) ? named : null);
+            return new Ds3Move($"a{section:D3}_{id:D6}.hkx", anim.Events, AnimName().IsMatch(named) ? named : null, section * 1_000_000 + id);
         }
         return null;
     }
@@ -1859,6 +1882,11 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
     private PARAM.Row? TemplateAttack(PARAM.Row? behavior) =>
         behavior is not null && Convert.ToInt32(behavior["refType"].Value) == 0 ? _erAttack[Convert.ToInt32(behavior["refId"].Value)] : null;
 
+    /// <summary>The enemies' attacks (weapons use AtkParam_Pc).</summary>
+    private const string EnemyAttacks = "AtkParam_Npc";
+
+    private object?[]? _usualAttack;
+
     private int PortAttack(int ds3Id, PARAM.Row? erBase = null)
     {
         if (ds3Id <= 0 || _ds3Attack[ds3Id] is not { } source)
@@ -1868,15 +1896,28 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         int id = _erAttack[ds3Id] is null ? ds3Id : 700_000_000 + ds3Id % 100_000_000;
         while (_erAttack[id] is not null)
             id++;
-        // Start from an Elden Ring attack of the template weapon (its fields DS3 lacks: isAddBaseAtk, regain, decals,
-        // dmgLevel_vsPlayer...), then lay every DS3 field over it.
+        // The fields DS3 lacks. A weapon's start from an attack of the template weapon (isAddBaseAtk, regain, decals,
+        // dmgLevel_vsPlayer...). An enemy's start from the usual values: the template's attack is another creature's, and
+        // up to 1.0.119x its status build-up (five times the usual on 805 attacks of eight characters), its shockwaves that
+        // miss whoever is in the air and its parry reach came along. Then every DS3 field is laid over it.
         var row = new PARAM.Row(id, source.Name ?? "", _erAttack.AppliedParamdef);
-        if (erBase is not null && StructurallyEqual(erBase, row))
+        if (attackParam == EnemyAttacks)
+            ParamDefaults.Fill(row, _usualAttack ??= ParamDefaults.Common(_erAttack));
+        else if (erBase is not null && StructurallyEqual(erBase, row))
             for (int i = 0; i < row.Cells.Count; i++)
                 row.Cells[i].Value = erBase.Cells[i].Value is byte[] b ? b.Clone() : erBase.Cells[i].Value;
         var template = row.Cells.Select(c => c.Value is byte[] b ? b.Clone() : c.Value).ToArray();
         row = CopyByName(source, row);
         KeepEldenRingMeaning(row, template);
+        HitKinds.Attack(source, row);
+        if (attackParam == EnemyAttacks)
+            SetBloodDecals(source, row);
+        // The second half of the status rates (0x196): DS3 has it on the player's attacks; its enemies' rows say 0, which no
+        // Elden Ring attack of an enemy does.
+        ParamDefaults.Set(row, "statusAilmentAtkPowerCorrectRate_byPoint", ParamDefaults.Int(source, "darkSpCorrection") is > 0 and var points ? points : 100);
+        // The stats an art's attack scales with instead of its weapon's.
+        if (_scaling.Port(ParamDefaults.Int(source, "atkElementCorrectId")) is { } stats)
+            ParamDefaults.Set(row, "overwriteAttackElementCorrectId", stats);
         _trails += PortTrails(source, row, Trails, _trailsLeftOut);
         // DS3 names these spEffect0-4, Elden Ring spEffectId0-4: the effect a hit applies (an art's frost or poison).
         // The template's own hit effects (its status build-up) don't belong to the DS3 weapon.
@@ -1949,8 +1990,8 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
     /// Attack fields both games name alike but where DS3's values mean something else (or nothing) in Elden Ring.
     /// Copied by name, every ported row (all ported enemies and weapons) carried decalId1 0 / decalId2 100 (DS3 decal
     /// rows; vanilla Elden Ring uses -1 or 4366xx), regainableSlotId 0/1 (vanilla always -1), atkAttribute 4 (vanilla
-    /// 0-3, 254) and spAttribute 1-9 (DS3's element enum; Elden Ring's is 0, 10-26, 254). These rows keep the template
-    /// or default value instead. Suspected (unproven) cause of the player's chest armour vanishing under ported hits.
+    /// 0-3, 254) and spAttribute 1-9 (DS3's element enum; Elden Ring's is 0, 10-26, 254). The decals and the slot keep the
+    /// template or default value instead; what kind of hit it is comes from DS3's numbers (<see cref="HitKinds"/>).
     /// </summary>
     internal static void KeepEldenRingMeaning(PARAM.Row row, object?[] template)
     {
@@ -1961,11 +2002,23 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
                 return;
             row.Cells[i].Value = template[i];
         }
-        Keep("decalId1", v => v >= 0 && v < 100_000);
-        Keep("decalId2", v => v >= 0 && v < 100_000);
+        Keep("decalId1", v => v >= 0);
+        Keep("decalId2", v => v >= 0);
         Keep("regainableSlotId", v => v >= 0);
-        Keep("atkAttribute", v => v > 3 && v != 254);
-        Keep("spAttribute", v => v is > 0 and < 10);
+    }
+
+    private readonly ScalingStats _scaling = new(ds3.Get("AttackElementCorrectParam"), er.Get("AttackElementCorrectParam"));
+
+    /// <summary>
+    /// The blood an enemy's hit leaves on what it hits. DS3's decalId1 and decalId2 are Elden Ring's decalBaseId1 and
+    /// decalBaseId2: both games' usual pair is 0 and 100 (2,749 of DS3's 4,198 enemy attacks, 8,962 of Elden Ring's
+    /// 12,855), and -1 and -1 where a hit leaves none (projectiles, breath). DS3's 200 to 209, its larger splash, is 0 in
+    /// Elden Ring; the few elemental scorches (8,010,520...) name decals only DS3 has.
+    /// </summary>
+    internal static void SetBloodDecals(PARAM.Row ds3Attack, PARAM.Row row)
+    {
+        ParamDefaults.Set(row, "decalBaseId1", ParamDefaults.Int(ds3Attack, "decalId1") is >= 0 and < 1000 ? 0 : -1);
+        ParamDefaults.Set(row, "decalBaseId2", ParamDefaults.Int(ds3Attack, "decalId2") is > 0 and < 1000 ? 100 : -1);
     }
 
     /// <summary>
@@ -1984,7 +2037,19 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
             ["Blowing"] = "blowingCorrection",
             ["damageLevel"] = "dmgLevel",
             ["DefMaterial"] = "defSeMaterial1",
-            ["DefSfxMaterial"] = "defSfxMaterial1",
+            // What flies off a guard: DS3 keeps it in the field Paramdex calls defMaterialVal0 (0x180, Elden Ring's
+            // defSfxMaterial1), with the same numbers on all 29 guards that have a block sound. DefSfxMaterial (0x7B) is 0
+            // on every row; ported from there, no enemy's shield or blade threw sparks when it blocked.
+            ["defMaterialVal0"] = "defSfxMaterial1",
+            ["defMaterialVal1"] = "defSeMaterial2",
+            ["defMaterialVal2"] = "defSfxMaterial2",
+            // How much of the status build-up, and of what a hit's effects do, an attack carries (0x18C to 0x192, read by the
+            // same code in both programs: DS3 +0x9fc67e, Elden Ring +0x4f5677). DS3 halves them on 344 of the player's
+            // attacks (weapons in both hands, off-hand swings) and gives 490 none; ported attacks had the template's.
+            ["physSpCorrection"] = "statusAilmentAtkPowerCorrectRate",
+            ["magSpCorrection"] = "spEffectAtkPowerCorrectRate_byPoint",
+            ["fireSpCorrection"] = "spEffectAtkPowerCorrectRate_byRate",
+            ["thunSpCorrection"] = "spEffectAtkPowerCorrectRate_byDmg",
             ["atkPowForSfxSe"] = "atkPow_forSfx",
             ["atkDirForSfxSe"] = "atkDir_forSfx",
             ["spawnAiSoundId"] = "AppearAiSoundId",
@@ -2011,7 +2076,7 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
             // Paramdex's DS3 def types the guard materials signed: the Lothric Knight's spear guard reads -127 where the
             // same row's defMaterialVal0 says 129 (metal), and lost its block sound as out of range.
             fields.TryAdd(Aliases.TryGetValue(c.Def.InternalName, out var renamed) ? renamed : c.Def.InternalName,
-                c.Value is sbyte material and < -1 && c.Def.InternalName is "DefMaterial" or "DefSfxMaterial" ? unchecked((byte)material) : c.Value);
+                c.Value is sbyte material and < -1 && c.Def.InternalName is "DefMaterial" ? unchecked((byte)material) : c.Value);
         foreach (var cell in Unique(to))
         {
             if (!fields.TryGetValue(cell.Def.InternalName, out var value) || value is null || cell.Value is null)
