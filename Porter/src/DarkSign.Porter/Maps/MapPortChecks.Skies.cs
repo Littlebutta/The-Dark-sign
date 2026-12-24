@@ -44,6 +44,9 @@ public static partial class MapPortChecks
         MapDrawParams.AddRow(param);
         int Phase(int id) => Convert.ToInt32(param[id]!["isSkydomeDrawPhase"].Value);
         float Sort(int id) => (float)param[id]!["zSortOffsetForNoFarClipDraw"].Value;
+        var layerRows = Enumerable.Range(MapSkyDraw.FirstLayerRow, MapSkyDraw.Rows).ToList();
+        Expect(layerRows.All(id => param.Rows.Count(r => r.ID == id) == 1 && Phase(id) == 1 && Sort(id) == Sort(id + MapSkyDraw.Rows) - 500) && MapSkyDraw.LayerRowFor(MapSkyDraw.RowFor(13728)) == MapSkyDraw.RowFor(13728) - MapSkyDraw.Rows
+               && MapSkyDraw.LayerRowFor(MapDrawParams.FirstRow) == MapDrawParams.FirstRow && MapSkyDraw.FirstLayerRow >= 9000, "a sky's layers lie half a kilometre before it, behind the next nearer sky");
         var skies = Enumerable.Range(MapSkyDraw.FirstRow, MapSkyDraw.Rows).ToList();
         Expect(skies.All(id => param.Rows.Count(r => r.ID == id) == 1 && Phase(id) == 1 && Sort(id) == MapSkyDraw.Depth(id - MapSkyDraw.FirstRow) && (float)param[id]!["drawDist"].Value > 9000f
                    && new[] { "isShadowDst", "isDirLightShadowSrc", "isPointLightShadowSrc" }.All(f => (sbyte)param[id]![f].Value == 0)),
@@ -223,6 +226,55 @@ public static partial class MapPortChecks
         var (single, singleBnd) = VisualPort();
         ConvertOne(single, singleBnd, DomeFlver());
         Expect(single.Materials.Single().Template.Kind == "nolight" && single.Skies is { Blended: 0, Meshes: 1 }, $"{single.Skies.Summary}");
+    }
+
+    private static void SkyLayersApart()
+    {
+        const string Blend = "nolight-blend", Off = MapFarFog.TakeOffKind;
+        Expect(MapSkyLayers.Needed([Blend, "nolight", MapSkyDomes.Kind]) && MapSkyLayers.Needed([MapSkyDomes.Kind, Blend, Off]) && MapSkyLayers.Needed([Blend, "nolight-opacity", "nolight"]),
+            "Firelink's cloud ring, the Undead Settlement's fog copies and the Kiln's cloud sheets would be lost");
+        Expect(!MapSkyLayers.Needed(["nolight", Blend, "nolight-add", Blend]) && !MapSkyLayers.Needed(["nolight", MapSkyDomes.Kind]) && !MapSkyLayers.Needed([Blend, Blend]),
+            "the High Wall's sky draws its layers last as it is; a sky without layers and a cloud sea have nothing to part");
+
+        // Firelink's sky in small: a cloud ring that comes before the two-layer dome in the file, 12 km across, in a fog row of its own.
+        var (port, hostBnd) = VisualPort(legacy: true, dome: true);
+        port.FarFog = new Dictionary<string, MapFarFog.Piece> { ["009000"] = FarPiece(DomeFog, IrithyllMapFog, 8000) };
+        var ds3 = DomeFlver();
+        ds3.Materials.Add(new FLVER2.Material("ring", @"N:\FDP\data\Material\mtd\map\M[A]_al_NoLight.mtd", 0) { GXIndex = 0 });
+        ds3.Materials[1].Textures.Add(new FLVER2.Texture("g_DiffuseTexture", @"N:\x\m40_00_sky_50_a.tif", Vector2.One, 0, 0, 0, 0, 0));
+        var ring = FLVER2.Read(ds3.Write()).Meshes[0];
+        ring.MaterialIndex = 1;
+        ds3.Meshes.Insert(0, ring);
+        foreach (var v in ds3.Meshes.SelectMany(m => m.Vertices))
+            v.Position *= 6000 / 5f;
+        BND4 One(FLVER2 flver) => new() { Files = [new BinderFile(Binder.FileFlags.Flag1, 0, @"N:\x\m40_00_00_00_009000.flver", flver.Write())] };
+        var sky = FLVER2.Read(BND4.Read(port.ConvertBinder(One(ds3), hostBnd, Ds3Id, ErId, "009000").Write()).Files.Single().Bytes);
+        Expect(port.SkyLayers.Keys.SequenceEqual(["009000"]), $"the sky's layers are taken out: {MapModelPort.RadiusOf(port.ModelMeshes["009000"])} m, {string.Join(" ", port.ModelMeshes["009000"].Select(m => m.Kind))}");
+        var file = BND4.Read(port.SkyLayerBinder("009000", "997000", hostBnd, ErId).Write()).Files.Single();
+        var layers = FLVER2.Read(file.Bytes);
+        string Kinds(FLVER2 flver) => string.Join(" ", flver.Meshes.Select(m => port.Materials.Single(x => x.Name == flver.Materials[m.MaterialIndex].Name).Template.Kind));
+        Expect(Kinds(sky) == MapSkyDomes.Kind && Kinds(layers) == $"{Blend} {Off} {Blend} {Off}", $"the dome alone, and its ring and fog copies: {Kinds(sky)} / {Kinds(layers)}");
+        Expect(sky.Materials.Count == 1 && layers.Materials.Count == layers.Meshes.Select(m => m.MaterialIndex).Distinct().Count(), "each with its own materials only");
+        Expect(file.Name.EndsWith($"{ErId}_997000.flver") && layers.Nodes[0].Name == $"{ErId}_997000", $"named after their model: {file.Name} {layers.Nodes[0].Name}");
+        Expect(new[] { sky, layers }.All(f => MapValidate.CheckFlverDraw(f, port.TemplateLayouts()).ToList() is { Count: 0 }), "the validator accepts both");
+
+        // In the layout: beside the sky, a row nearer, and switched with it.
+        var msb = new MSBE();
+        msb.Models.MapPieces.Add(new MSBE.Model.MapPiece { Name = "m009000" });
+        msb.Parts.MapPieces.Add(new MSBE.Part.MapPiece { Name = "m009000_1000", ModelName = "m009000", PartsDrawParamID = MapSkyDraw.RowFor(12000), Position = new Vector3(403, 7, 338), EntityID = (uint)(ErId.EntityBase + 9003) });
+        msb.Parts.MapPieces.Add(new MSBE.Part.MapPiece { Name = "m000010_1000", ModelName = "m000010", PartsDrawParamID = MapDrawParams.FirstRow });
+        MapSkyLayers.Number(ErId, port.SkyLayers.Keys);
+        try
+        {
+            var placed = MapSkyLayers.Place(msb, ErId);
+            var part = msb.Parts.MapPieces.Single(p => p.ModelName == "m997000");
+            Expect(placed.Count == 1 && msb.Parts.MapPieces.Count == 3 && part is { Name: "m997000_1000", Position.X: 403 } && part.PartsDrawParamID == MapSkyDraw.LayerRowFor(MapSkyDraw.RowFor(12000))
+                   && msb.Models.MapPieces.Any(m => m.Name == "m997000") && part.EntityID == (uint)(ErId.EntityBase + 9599), $"placed over the sky: {string.Join("; ", placed)}");
+            MapStates.Toggle toggle = new(MapStates.Kind.MapPiece, "m009000_1000", (uint)(ErId.EntityBase + 9003), 1), other = toggle with { Entity = (uint)(ErId.EntityBase + 9004) };
+            Expect(MapSkyLayers.With(ErId, [toggle, other]).Select(t => t.Entity - (uint)ErId.EntityBase).SequenceEqual(new uint[] { 9003, 9004, 9599 }) && MapSkyLayers.With(ErId, new[] { toggle.Entity }).Count == 2,
+                "what switches the sky switches its layers");
+        }
+        finally { MapSkyLayers.Clear(); }
     }
 
     private static void CloudCardMasks()
