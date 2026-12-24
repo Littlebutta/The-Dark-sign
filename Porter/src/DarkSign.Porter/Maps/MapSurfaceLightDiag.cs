@@ -14,8 +14,9 @@ namespace DarkSign.Porter.Maps;
 /// <item>The files: formats, HDR scales, how many placements find theirs.</item>
 /// <item>The directions: light can only come from in front of the surface it was baked on, so the angle about the
 /// vertical that best puts the stored directions in front of their surfaces is the turn DS3 gives them
-/// (vDominantRotateParam). Measured on the directions the bake wrote (<see cref="Written"/>). Per piece in the table,
-/// with every field of the piece that might decide it.</item>
+/// (vDominantRotateParam). Per piece in the table, with every field of the piece that might decide it. Only a check:
+/// on the six areas with darkened directions it finds little (<see cref="MapSurfaceLight"/>), and the rule comes from
+/// DS3's frames.</item>
 /// <item>The size: the lightmap's light on floors against DS3's light probe just above, both by DS3's formulas.</item>
 /// <item>The bonfires: the baked light on the floor around each, to compare with a DS3 frame.</item>
 /// </list>
@@ -26,7 +27,7 @@ public static class MapSurfaceLightDiag
     {
         var maps = args.Count > 0 ? args.Select(MapId.Parse).ToList() : MapSlots.All.Select(s => s.Ds3).Distinct().ToList();
         var report = new StringBuilder();
-        var pieces = new StringBuilder("map\tpart\tpoints\tturnFound\tleaning\tatNone\tatOffset\tverdict\tatlas\tbent\tcopies\tfields\n");
+        var pieces = new StringBuilder("map\tpart\tpoints\tturnFound\tleaning\tatNone\tatOffset\tverdict\tatlas\tcopies\tfields\n");
         void Line(string s) { report.AppendLine(s); Console.WriteLine(s); }
         using var ds3 = ctx.OpenArchives(PorterGame.DarkSouls3);
         foreach (var area in maps.GroupBy(m => m.AreaFolder))
@@ -108,18 +109,14 @@ public static class MapSurfaceLightDiag
             points.Where(p => p.Direction.Length() > 0.3f).Select(p => p with { Direction = Vector3.Normalize(p.Direction) }).ToList();
         var told = Units(lit.Where(p => !None(p)));
         line($"  mean direction on floors {N(Mean(told.Where(p => p.Normal.Y > 0.9f)))}; on ceilings {N(Mean(told.Where(p => p.Normal.Y < -0.9f)))}; on walls facing +x {N(Mean(told.Where(p => p.Normal.X > 0.9f)))}, +z {N(Mean(told.Where(p => p.Normal.Z > 0.9f)))}");
-        var written = lit.Where(p => !None(p)).GroupBy(p => p.Part).Select(g => (Part: g.Key, Points: Written([.. g], out bool bent), Bent: bent)).ToList();
-        var bentParts = written.Where(w => w.Bent).Select(w => w.Part).ToHashSet();
-        told = Units(written.SelectMany(w => w.Points));
-        line($"  directions that went through the sRGB curve: on {bentParts.Count} of {written.Count} pieces; as the bake wrote them, length {Spread(written.SelectMany(w => w.Points).Select(p => p.Direction.Length()))}; "
-             + string.Join("; ", told.GroupBy(p => (p.Atlas, Bent: bentParts.Contains(p.Part))).OrderBy(g => g.Key).Select(g =>
-                 $"{(g.Key.Atlas ? "atlas" : "own lightmap")}{(g.Key.Bent ? ", bent" : "")}: best turn {Best(g)}, in front with no turn {Front([.. g], Vector3.One, 0)}, with the offset {Front([.. g], Vector3.One, offsetDegrees)}")));
+        line("  " + string.Join("; ", told.GroupBy(p => p.Atlas).OrderBy(g => g.Key).Select(g =>
+            $"{(g.Key ? "atlas (DS3 turns it by the offset)" : "own lightmap (DS3 doesn't turn it)")}: best turn {Best(g)}, in front with no turn {Front([.. g], Vector3.One, 0)}, with the offset {Front([.. g], Vector3.One, offsetDegrees)}")));
         foreach (var (name, flip) in new[] { ("as stored", Vector3.One), ("x mirrored", new Vector3(-1, 1, 1)), ("y mirrored", new Vector3(1, -1, 1)) })
         {
             var (turn, leaning) = Turn(told.Select(p => (p.Normal, p.Direction * flip)));
             line($"  {name}: best turn {turn:0} degrees (leaning {leaning:0.00}); in front of the surface, no turn {Front(told, flip, 0)}, the map's offset {Front(told, flip, offsetDegrees)}");
         }
-        PieceTable(map, pieces, told, bentParts, offsetDegrees, line, table);
+        PieceTable(map, pieces, told, offsetDegrees, line, table);
         Floors(ds3, map, msb, lit, decode, sh, offsetDegrees, line);
         var (places, placesLine) = MapLightPlaces.Read(ds3, map, msb);
         if (places is not null)
@@ -131,24 +128,6 @@ public static class MapSurfaceLightDiag
     {
         var (turn, leaning) = Turn(points.Select(p => (p.Normal, p.Direction)));
         return $"{turn:0} degrees (leaning {leaning:0.00})";
-    }
-
-    /// <summary>
-    /// A piece's directions as the bake wrote them. Some maps' went through the sRGB curve on the way into the texture,
-    /// which bends them towards (-1, -1, -1); DS3's shaders read them so, but only the ones the bake meant tell which way
-    /// they are turned. Directions have length 1, so the reading whose lengths are nearer to 1 is the bake's.
-    /// </summary>
-    public static List<MapSurfaceLight.Point> Written(List<MapSurfaceLight.Point> piece, out bool bent)
-    {
-        static float Curve(float c) => c <= 0.0031308f ? MathF.Max(c, 0) * 12.92f : 1.055f * MathF.Pow(c, 1 / 2.4f) - 0.055f;
-        static float Off(List<MapSurfaceLight.Point> points) => points.Select(p => MathF.Abs(p.Direction.Length() - 1)).Order().ElementAt(points.Count / 2);
-        var undone = piece.Select(p =>
-        {
-            var c = (p.Direction + Vector3.One) / 2;
-            return p with { Direction = new Vector3(Curve(c.X), Curve(c.Y), Curve(c.Z)) * 2 - Vector3.One };
-        }).ToList();
-        bent = piece.Count > 0 && Off(undone) < Off(piece);
-        return bent ? undone : piece;
     }
 
     private static Vector3 Mean(IEnumerable<MapSurfaceLight.Point> points)
@@ -192,7 +171,7 @@ public static class MapSurfaceLightDiag
     }
 
     /// <summary>Each piece's own turn, and which of its fields tells the turned pieces from the others.</summary>
-    private static void PieceTable(MapId map, List<MSB3.Part.MapPiece> pieces, List<MapSurfaceLight.Point> told, HashSet<int> bentParts, float offsetDegrees,
+    private static void PieceTable(MapId map, List<MSB3.Part.MapPiece> pieces, List<MapSurfaceLight.Point> told, float offsetDegrees,
         Action<string> line, StringBuilder table)
     {
         var copies = pieces.GroupBy(p => p.ModelName).ToDictionary(g => g.Key, g => g.Count());
@@ -209,14 +188,13 @@ public static class MapSurfaceLightDiag
             var fields = Fields(piece);
             fields["(copies of the model)"] = copies[piece.ModelName] > 1 ? "more" : "one";
             fields["(atlas)"] = g.Any(p => p.Atlas) ? "yes" : "no";
-            fields["(directions bent)"] = bentParts.Contains(g.Key) ? "yes" : "no";
             fields["(turn y)"] = piece.Rotation.Y == 0 ? "0" : MathF.Abs(MathF.IEEERemainder(piece.Rotation.Y - offsetDegrees, 360)) < 0.5f ? "the offset's" : "other";
             fields["(name's last digits)"] = Regex.Match(piece.Name, @"_(\d+)$").Groups[1].Value is { Length: > 3 } s ? s[..1] + "xxx" : "none";
             fields["(at the origin)"] = piece.Position == Vector3.Zero ? "yes" : "no";
             if (sure)
                 known.Add((toOffset < toNone, fields));
             table.AppendLine(string.Join('\t', map, piece.Name, g.Count(), N(MathF.Round(degrees, 1)), N(Math.Round(leaning, 2)), N(Math.Round(none, 3)), N(Math.Round(offset, 3)),
-                sure ? toOffset < toNone ? "offset" : "none" : "", g.Any(p => p.Atlas) ? "yes" : "no", bentParts.Contains(g.Key) ? "yes" : "no", copies[piece.ModelName],
+                sure ? toOffset < toNone ? "offset" : "none" : "", g.Any(p => p.Atlas) ? "yes" : "no", copies[piece.ModelName],
                 string.Join(' ', fields.Where(f => !f.Key.StartsWith('(')).Select(f => $"{f.Key}={f.Value}"))));
         }
         line($"  pieces whose turn is clear: {known.Count(k => k.Turned)} by the map's offset, {known.Count(k => !k.Turned)} not at all");

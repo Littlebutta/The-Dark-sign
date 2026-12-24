@@ -21,10 +21,11 @@ namespace DarkSign.Porter.Maps;
 /// <c>D = normalize(2 dol1.rgb - 1)</c> turned about the vertical, and the light on a surface with normal N is
 /// <c>L x ((1 - S) + S x saturate(N . D))</c>. HdrScale is three numbers per lightmap, kept in the file beside the
 /// texture (the TPF entry's float block, id 1020; 0.0024 to 2.26 within Firelink). The scales and the offset are the
-/// draw params' "Dominant Light" group. Six areas' directions (Firelink, High Wall and Lothric Castle,
-/// Undead Settlement, Archdragon Peak, the Archives, the Cathedral) went through the sRGB curve in DS3's bake, which its
-/// shaders don't undo: they get directions bent towards (-1, -1, -1), and most of those floors next to no baked light.
-/// That is DS3's picture (Firelink's frame has 0 on the bonfire floor), and is kept. In a light volume's terms that is exactly even light W = L (1 - S) and
+/// draw params' "Dominant Light" group. Six areas' direction textures (Firelink, High Wall and Lothric
+/// Castle, Undead Settlement, Archdragon Peak, the Archives, the Cathedral) are darker than a direction can be: they read
+/// as k (D + 1) / 2 with k well below 1 (0.39 and 0.32 on two floor pixels of Firelink's frame, whose D then points
+/// straight up). DS3's shaders take them as they are, so D leans towards (-1, -1, -1) and most of those floors get next to
+/// no baked light. That is DS3's picture (its frame has 0 on both pixels), and is kept. In a light volume's terms that is exactly even light W = L (1 - S) and
 /// directed light XYZ = L S D: Elden Ring's shader adds up W + N . XYZ.
 /// </para>
 /// </summary>
