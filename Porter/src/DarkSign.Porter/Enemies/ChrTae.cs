@@ -3,14 +3,15 @@ using SoulsFormats;
 namespace DarkSign.Porter.Enemies;
 
 /// <summary>
-/// The TAE events of a template animation whose clip was replaced by a DS3 one (enemy port, method A). Events that
-/// drive the template's behaviour and AI (combo/cancel windows, turning, invincibility...) and the template's sounds
-/// and effects stay, stretched from the template clip's length to the DS3 clip's. DS3's events come along where both
+/// The TAE events of a template animation whose clip was replaced by a DS3 one (enemy port, method A). The move's own
+/// windows (cancels, guard, parry, super armor, invincibility, turning...) are DS3's at DS3's times; the engine flags
+/// Elden Ring sets for the slot (<see cref="TemplateJumpTables"/>) and, where nothing converts DS3's, the template's
+/// sounds and effects stay, stretched from the template clip's length to the DS3 clip's. DS3's other events come along where both
 /// games lay the event out the same (its attacks, which now find DS3's attack data in the character's own behaviour
 /// variation, and the rest), joining the template's event group for that type. With a <see cref="ChrEffects.Session"/>
 /// (the full port) the effect events and the character's own sounds are DS3's instead of the template's, and DS3's
 /// SpEffect and projectile events come along converted.
-/// <para>DS3 events whose type the template's TAE lacks but Elden Ring lays out the same (<see cref="SharedTypes"/>)
+/// <para>DS3 events whose type the template's TAE lacks but Elden Ring reads the same (<see cref="ReadAlike"/>)
 /// come along too, in a group of their own when no Elden Ring TAE has one: DS3's map scripts wait on them (type 231,
 /// the event message the Hollow Soldier's burst move 3010 sends so common event 20005415 swaps it for the Pus of
 /// Man). Type 233
@@ -23,12 +24,25 @@ namespace DarkSign.Porter.Enemies;
 /// </summary>
 public static class ChrTae
 {
-    /// <summary>Kept from the template: behaviour windows (0 JumpTable, 67, 608, 800) and ID-based sounds/effects; the
-    /// move's own windows (<see cref="MoveJumpTables"/>) and turn speeds (<see cref="TurnSpeedType"/>) come from DS3.</summary>
-    public static readonly HashSet<int> TemplateTypes = [0, 67, 608, 800, 96, 112, 128, 129, 133, 139, 224, 792, 907];
+    /// <summary>
+    /// Types the template's own events are looked at for: the engine flags of <see cref="TemplateJumpTables"/> (0), and
+    /// ID-based SpEffects, sounds and effects, which stay when nothing converts DS3's (a move DS3 has none of also keeps
+    /// Elden Ring's own marks, <see cref="ScriptMarks.KeptOnStandIn"/>). DS3's events of these types come
+    /// along by their own rules (<see cref="JumpTable"/>, <see cref="TurnSpeedType"/>, <see cref="ChrEffects.Session"/>).
+    /// 608 AnimSpeedGradient was in this list up to PR #521: it speeds the template's own clip up and down, and
+    /// stretched onto DS3's clip it changed the pace of DS3's move. The floor effects 112, 139 and 792 were too up to
+    /// PR #538: <see cref="FootEffects"/> brings DS3's; and 800, which multiplies the movement of the template's own clip.
+    /// </summary>
+    public static readonly HashSet<int> TemplateTypes = [0, 66, 67, 302, 331, 401, 96, 128, 129, 133, 224, 907];
 
-    /// <summary>Whether a <see cref="SharedTypes"/> type comes along.</summary>
-    public static bool Shared(int type) => SharedTypes.ContainsKey(type);
+    /// <summary>
+    /// JumpTable (type 0) flags kept from the template's entry on DS3's clip: what Elden Ring's engine wants of the slot
+    /// and DS3 has no flag for or uses elsewhere. 28 Disable Foot IK (Elden Ring's own moves set it 5 times as often as
+    /// DS3's), 71 Poise Break Unrecoverable (on every template's stance-broken reaction 8700; 1 of 16 DS3 characters
+    /// sets it), and 98, 135 and 140, which neither game's TAE template names (30001, the critical hits 4100/11000/11010,
+    /// and 1840). Every other flag comes from the DS3 move (<see cref="JumpTable"/>).
+    /// </summary>
+    public static readonly HashSet<int> TemplateJumpTables = [28, 71, 98, 135, 140];
 
     public const int DrawMaskType = 233;
 
@@ -37,42 +51,93 @@ public static class ChrTae
     /// (DSAnimStudio TAE.Template.ER.xml / TAE.Template.DS3.xml): 12 Kill Character / Death State, 40 Temporary Death
     /// State, 46 Disappear Character / Permanently Disable Character, 47 Kill Character (No Item Drop) / Death2,
     /// 69 Throw Death Transition, 92 Sky Death Warp / Warp Anim Root After Death.
-    /// <para>A template entry keeps its own JumpTables on the DS3 animation its file now holds, and an entry ID can
-    /// mean another move in each game. Corrupted Gundyr's 20002 is DS3's stand-up after the sword pull (its TAE sends
-    /// the message 40 that starts the fight), but c3060's 20002 is a death move: Kill Character at 0.83 s and Disappear
-    /// Character at 4.97 s. So the moment the stand-up ended his invincibility he died, his boss bar showed empty and he
-    /// vanished (probe 16 run B, probe 18 B1/B2, 1.0.620). These flags now stay only when the DS3 move itself carries
-    /// one of them (a DS3 death move on a template death move), for every enemy and every move.</para>
+    /// <para>An entry ID can mean another move in each game. Corrupted Gundyr's 20002 is DS3's stand-up after the sword
+    /// pull (its TAE sends the message 40 that starts the fight), but c3060's 20002 is a death move: Kill Character at
+    /// 0.83 s and Disappear Character at 4.97 s. So the moment the stand-up ended his invincibility he died, his boss bar
+    /// showed empty and he vanished (probe 16 run B, probe 18 B1/B2, 1.0.620). The template's are never kept: DS3's own
+    /// come with DS3's move, at DS3's times. A DS3 death move that only stands in for a template move of another ID brings
+    /// them only to a template death move, so nothing dies of a borrowed clip.</para>
     /// </summary>
     public static readonly HashSet<int> LethalJumpTables = [12, 40, 46, 47, 69, 92];
 
     /// <summary>
-    /// JumpTable (type 0) flags that say when a move may be broken off, named alike and laid out alike
-    /// (ChrActionFlag: s32 FlagType, f32 ArgA, s32 ArgB, u8 ArgC, u8 ArgD, s16 StateInfo) in both games' TAE templates
-    /// (DSAnimStudio TAE.Template.ER.xml / TAE.Template.DS3.xml): 23 Cancel - AI Combo Attack, 24 Super Armor / Hyper
-    /// Armor, 78 Cancel - AI Movement, 79 Cancel - AI Dodge/Step, 86 Cancel - AI Attack.
-    /// <para>These come from the DS3 move, never the template entry: the template's windows, stretched to DS3's clip,
-    /// say when the template's own move may be broken off, not DS3's. DS3's revival holds super armor 0-21 s and opens
-    /// the AI cancels at 21.9 s; the template entry had no super armor and cancels at 13.7 s. The Demon Prince's revival (DS3 20002/20003,
-    /// 22 s) heals the survivor (SpEffect 15037, changeHpRate -100), hardens it (15042) and gives it its second move set
-    /// (5404, +1,000,000) at 17.867 s; the template's AI cancels sat at 13.7-16.1 s of it, so the AI broke the revival
-    /// off first and the Demon Prince came back with 1 HP and died at the first hit (1.0.851, slot 6c). For every
-    /// enemy and every move.</para>
+    /// A DS3 JumpTable event's parameters in Elden Ring's layout, or null when the flag does nothing (0). Both games lay
+    /// it out alike (ChrActionFlag: s32 FlagType, f32 ArgA, s32 ArgB, u8 ArgC, u8 ArgD, s16 StateInfo), and every flag
+    /// DS3's characters use has the same name in both games' TAE templates (DSAnimStudio TAE.Template.DS3.xml /
+    /// TAE.Template.ER.xml; 38 flags over 16 DS3 characters, 2026-12-24). ArgD holds leftovers in DS3's files (0x55, 0xAA,
+    /// 0xFF...) and 0 in all of Elden Ring's, so it is written 0.
+    /// <para>Every flag times a window of the move itself, so all of them come from the DS3 move, never the template
+    /// entry: a template window stretched to DS3's clip times the template's own move. What went wrong each time some
+    /// did not:</para>
+    /// <list type="bullet">
+    /// <item>AI cancels and super armor (23, 24, 78, 79, 86): the Demon Prince's revival (DS3 20002/20003, 22 s) heals the
+    /// survivor (SpEffect 15037), hardens it (15042) and gives it its second move set (5404) at 17.867 s; the template's
+    /// cancels sat at 13.7-16.1 s, so the AI broke it off first and he came back with 1 HP (1.0.851, slot 6c).</item>
+    /// <item>Parry (5), turning (7), invincible (8), collision, gravity, lock-on and fall windows (19, 27, 49, 50, 51), height
+    /// correction (113): Sister Friede's attacks kept c7134's parry and lock-on windows and her steps lost their no-fall
+    /// window (Devin, 8 Dec, 1.0.973).</item>
+    /// <item>Guarding (3, whose ArgB is the BehaviorParam judge of the guard row, which the ported rows keep): dropped for
+    /// every character up to PR #521, so no shield, sword or spear guard of 34 kinds of DS3 enemy blocked anything; and
+    /// the templates' lower-body invincibility for jumps (132), hurtbox-off (39) and invincibility (67, 94) windows sat on
+    /// DS3 moves that have none.</item>
+    /// </list>
+    /// For every enemy and every move.
     /// </summary>
-    public static readonly HashSet<int> AiCancelJumpTables = [23, 24, 78, 79, 86];
+    public static byte[]? JumpTable(byte[] ds3, int length)
+    {
+        if (ds3.Length < 4 || BitConverter.ToInt32(ds3, 0) == 0)
+            return null;
+        var bytes = (byte[])ds3.Clone();
+        Array.Resize(ref bytes, Math.Max(length, 16));
+        bytes[13] = 0;
+        return bytes.Length == length ? bytes : bytes[..length];
+    }
 
     /// <summary>
-    /// Every JumpTable (type 0) flag that times a window of the move itself and that both games' TAE templates
-    /// (DSAnimStudio TAE.Template.DS3.xml / TAE.Template.ER.xml) name alike: the AI cancels and super armor above, 5 Parry
-    /// Possible / Get-Parried Window, 7 Disable Turning, 8 Invincible / Flag As Dodging, 19 Disable Map Collision,
-    /// 27 Ignore / Disable Gravity, 49 Disable Lock-On, 50 Disable push (capsule) collision, 51 Disable Falling / Fall
-    /// Motion, 113 Height Correction. They come from the DS3 move, never the template entry, for the same reason as
-    /// the cancels: a template window stretched to DS3's clip times the template's own move. Up to 1.0.973 only the
-    /// cancels did: Sister Friede's attacks kept c7134's parry and lock-on windows at the template's times, lost
-    /// DS3's height correction (113) and her steps their no-fall window (51) (Devin, 8 Dec: "movement and attacks
-    /// don't look to be working very well"). For every enemy and every move.
+    /// Bytes Elden Ring added to an event both games have, which its own events all set alike and DS3's leave 0 (compared
+    /// over 16 DS3 and 12 Elden Ring characters, 2026-12-24): 193 SetOpacityKeyframe's byte 8 is 1 in all 508, and 700
+    /// EnableTwistModifier's byte 21 (after TargetType) is 0xFF in all 3262 with TargetType 0. DS3's events get them; 224's
+    /// is set with its turn speed (<see cref="TurnSpeed"/>). Elden Ring's own code gives an event from a file older than
+    /// the field these same values (it compares the file's version, word 0x1A of what an event handler is given, in the
+    /// handlers of 193, 224 and 706, game 2.7.2): 706 ChrTurnSpeed_ForLock's byte 4 is 0xFF then.
     /// </summary>
-    public static readonly HashSet<int> MoveJumpTables = [.. AiCancelJumpTables, 5, 7, 8, 19, 27, 49, 50, 51, 113];
+    public static void AddErArguments(int type, byte[] bytes)
+    {
+        if (type == 193 && bytes.Length > 8 && bytes[8] == 0)
+            bytes[8] = 1;
+        else if (type == 700 && bytes.Length > 21 && bytes[20] == 0 && bytes[21] == 0)
+            bytes[21] = 0xFF;
+        else if (type == 706 && bytes.Length > 4 && bytes[4] == 0)
+            bytes[4] = 0xFF;
+    }
+
+    /// <summary>
+    /// SetAdditiveAnim (type 601): s32 layer, f32 weight at its start, f32 weight at its end. Both games' shared enemy graph
+    /// has five additive layers under Master_Blend (AddBlend1-5) that loop the clips 40000-40004 on top of whatever the
+    /// body plays, each with the weight variable AddBlend00-04 this event sets: the sway of Iudex Gundyr's body, the
+    /// Winged Knight's wings and 11 more characters' (their a000_040000, 5-14 s long). Elden Ring's event has a fourth
+    /// field, a SpEffect the character must have for it to act, or a negative number for always (handler 0x425ED0, game
+    /// 2.7.2; its own c4310 asks for 13061). DS3 leaves it 0, which no character ever has, so up to PR #538 the events
+    /// were left out as another feature's; written -1 they act as in DS3. A layer comes along only with its clip: a weight
+    /// on a layer with nothing to play would add an empty pose to the body.
+    /// </summary>
+    public const int AdditiveType = 601;
+
+    /// <summary>The clips of the additive layers <see cref="AdditiveType"/> sets the weights of.</summary>
+    public static bool IsAdditiveLayer(int animation) => animation is >= FirstLayerClip and < FirstLayerClip + LayerCount;
+
+    public const int FirstLayerClip = 40000, LayerCount = 5;
+
+    /// <summary>A DS3 SetAdditiveAnim event's parameters in Elden Ring's layout, null for a layer not among <paramref name="layers"/>.</summary>
+    public static byte[]? Additive(byte[] ds3, IReadOnlySet<int>? layers)
+    {
+        if (ds3.Length < 12 || layers?.Contains(BitConverter.ToInt32(ds3, 0)) != true)
+            return null;
+        var bytes = new byte[16];
+        Array.Copy(ds3, bytes, 12);
+        BitConverter.GetBytes(-1).CopyTo(bytes, 12);
+        return bytes;
+    }
 
     /// <summary>
     /// SetTurnSpeed (type 224): f32 TurnSpeed, bool IsLockOnCheck in both games; Elden Ring adds a u8 (DSAnimStudio:
@@ -101,22 +166,47 @@ public static class ChrTae
     /// <summary>
     /// Event types both games have whose Elden Ring layout reads a field DS3 always writes 0 or doesn't have
     /// (DSAnimStudio's TAE.Template.DS3.xml / TAE.Template.ER.xml, compared field by field 2026-11-20). They come along
-    /// only where the template itself uses the type, never just because another Elden Ring character does.
-    /// 601 SetAdditiveAnim never comes along: Elden Ring plays the animation its last field names, which DS3 leaves 0
-    /// (the Winged Knight's 258 such events in 1.0.5xx, after #226 let ER-wide types in, played animation 0 on top of
-    /// every move).
+    /// only where the template itself uses the type, never just because another Elden Ring character does. The ones the
+    /// game's own code settles are in <see cref="ReadAlike"/> (522, 706) or converted (224, 601).
     /// </summary>
-    public static readonly HashSet<int> ReadDifferently = [64, 65, 95, 119, 123, 132, 145, 193, 224, 522, 601, 604, 606, 706, 10096, 10130, 10137, 10138];
+    public static readonly HashSet<int> ReadDifferently = [64, 65, 95, 119, 123, 132, 145, 224, 601, 604, 606, 10096, 10130, 10137, 10138];
 
-    /// <summary>DS3 event types that never come along (see <see cref="ReadDifferently"/>).</summary>
-    public static readonly HashSet<int> NeverPorted = [601];
+    /// <summary>
+    /// DS3 event types that never come along: 303 plays an animation by number in DS3 and sets the standing pose's kind in
+    /// Elden Ring; 237 is a sound for the AI DS3's engine doesn't obey and Elden Ring's does; 603, 604 and 800 are debug
+    /// aids left in the files (DSAnimStudio: DebugAnimSpeed, TestParam, DebugMovementMultiplier; obeyed, 603 would hold the
+    /// Lothric Knight's a002 swings in the air for four seconds each). DS3's 770-772 and 786 name parts of its own graphs or
+    /// have no counterpart, and are left to the rule for unknown types.
+    /// </summary>
+    public static readonly HashSet<int> NeverPorted = [237, 303, 603, 604, 800];
 
-    /// <summary>DS3 event types Elden Ring reads the same, with their parameter length, kept even when the template's TAE has none.</summary>
-    public static readonly IReadOnlyDictionary<int, int> SharedTypes = new Dictionary<int, int>
+    /// <summary>
+    /// Event types both engines obey and read the same, with the number of parameter bytes they read. Which types an
+    /// engine obeys is in the jump tables of its event dispatchers (DS3 1.15.2 0x9B2D23.., Elden Ring 2.7.2 0x42E79D..),
+    /// the fields are DSAnimStudio's TAE templates of both games, compared up to the last field that isn't fixed to 0, and
+    /// 522 and 706 were read in Elden Ring's own handlers. A DS3 event of these types always comes along: in a group of its
+    /// own when no Elden Ring TAE has one, and whatever length the files' padding gives it (<see cref="Layout"/>). Up to PR
+    /// #538 a type came along only when the template used it at the same length, so 38 characters lost some: the Lesser
+    /// Crab's 22 hits and the Skittish Wolf's 9 (type 1, their few events read 8 bytes long), Gael's behaviours (5), the
+    /// lunges that stretch to reach the target (760), the fades (193) and knockback shares (226) of others.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<int, int> ReadAlike = new Dictionary<int, int>
     {
-        [231] = 16, // RequestMsgMapList: the event message a map script's "Character Has Event Message" waits on
-        [DrawMaskType] = 32, // ChangeChrDrawMask: one u8 per display mask bit (both games' TAE templates)
+        [1] = 16, [5] = 8, [16] = 0, [17] = 0, [113] = 0, [193] = 8, [225] = 1, [226] = 1, [228] = 8, [231] = 4, [DrawMaskType] = 32,
+        [236] = 9, [300] = 16, [304] = 8, [307] = 12, [310] = 2, [311] = 3, [312] = 32, [500] = 2, [522] = 4, [600] = 4, [602] = 12,
+        [700] = 40, [703] = 1, [705] = 4, [706] = 4, [711] = 32, [713] = 32, [730] = 8, [760] = 24, [781] = 1, [790] = 0, [791] = 0, [795] = 8,
     };
+
+    /// <summary>A <see cref="ReadAlike"/> event's parameters at <paramref name="length"/> bytes (at least what both games
+    /// read), or null when the DS3 event is too short or holds something in its padding.</summary>
+    public static byte[]? Alike(int type, byte[] ds3, int length)
+    {
+        if (!ReadAlike.TryGetValue(type, out int read) || ds3.Length < read || ds3.Skip(read).Any(b => b != 0))
+            return null;
+        var bytes = new byte[Math.Max(length, (read + 15) / 16 * 16)];
+        Array.Copy(ds3, bytes, read);
+        return bytes;
+    }
 
     /// <summary>
     /// Each event type's parameter length: the most common one among the events (the longer on a tie). A TAE file
@@ -134,10 +224,16 @@ public static class ChrTae
     /// <param name="ds3Lengths">Each type's usual length in the DS3 character. With it, a DS3 event comes along when
     /// its type's usual length is the template's, written at that length (padding cut or added); without it, only an
     /// event whose own length is the template's.</param>
+    /// <param name="layers">The additive layers whose clip the character has from DS3 (see <see cref="AdditiveType"/>);
+    /// none without it.</param>
+    /// <param name="standIn">The entry's file holds the nearest DS3 move, of another ID, for want of DS3's own
+    /// (see <see cref="LethalJumpTables"/>).</param>
+    /// <param name="steps">When a foot of the character comes down in the move, and which (<see cref="Footfalls"/>).</param>
     public static List<TAE.Event> Merge(List<TAE.Event> ds3Events, TAE.Animation anim, IReadOnlyDictionary<int, int> erLengths,
         IReadOnlyDictionary<int, TAE.EventGroup> templateGroups, float ds3Duration, float erDuration, ChrEffects.Session? fx = null,
         IReadOnlyDictionary<int, TAE.EventGroup>? otherGroups = null, Dictionary<int, int>? kept = null, Dictionary<int, int>? dropped = null,
-        IReadOnlyDictionary<int, int>? ds3Lengths = null, Dictionary<int, int>? lethalDropped = null)
+        IReadOnlyDictionary<int, int>? ds3Lengths = null, Dictionary<int, int>? lethalDropped = null, bool standIn = false, IReadOnlySet<int>? layers = null,
+        IReadOnlyList<(float Time, int Dummy)>? steps = null)
     {
         float scale = ds3Duration > 0 && erDuration > 0 ? ds3Duration / erDuration : 1;
         var merged = new List<TAE.Event>();
@@ -151,26 +247,21 @@ public static class ChrTae
             // lesson: DS3 effect events were dropped silently wherever the template section had none).
             if (templateGroups.TryGetValue(type, out var proto) || otherGroups?.TryGetValue(type, out proto) == true)
                 g = proto!.GetClone();
-            else if (Shared(type))
+            else if (type is AdditiveType or Footfalls.EventType || ReadAlike.ContainsKey(type))
                 g = new TAE.EventGroup(type); // Elden Ring's own groups are the event type with GroupData0
             else
                 return null;
             anim.EventGroups.Add(g);
             return groupOf[type] = g;
         }
-        bool ds3Dies = ds3Events.Any(e => LethalJumpTables.Contains(JumpTableId(e)));
+        bool templateDies = anim.Events.Any(e => LethalJumpTables.Contains(JumpTableId(e)));
         // Elden Ring's extra SetTurnSpeed byte, as the template's own events set it (0xFF in every Elden Ring TAE read).
         byte turnArg = anim.Events.Where(e => e.Type == TurnSpeedType && e.GetParameterBytes(false).Length >= 6)
             .GroupBy(e => e.GetParameterBytes(false)[5]).OrderByDescending(g => g.Count()).Select(g => (byte?)g.Key).FirstOrDefault() ?? 0xFF;
-        foreach (var e in anim.Events.Where(e => TemplateTypes.Contains(e.Type) && fx?.DropsTemplate(e) != true))
+        bool window = ds3Events.Any(e => e.Type is 66 or 67 && e.GetParameterBytes(false) is { Length: >= 4 } p && BitConverter.ToInt32(p, 0) == ScriptMarks.CriticalWindow);
+        foreach (var e in anim.Events.Where(e => TemplateTypes.Contains(e.Type) && fx?.DropsTemplate(e, standIn, window) != true))
         {
-            if (!ds3Dies && LethalJumpTables.Contains(JumpTableId(e)))
-            {
-                if (lethalDropped is not null)
-                    lethalDropped[JumpTableId(e)] = lethalDropped.GetValueOrDefault(JumpTableId(e)) + 1;
-                continue;
-            }
-            if (MoveJumpTables.Contains(JumpTableId(e)) || e.Type == TurnSpeedType)
+            if (e.Type == TurnSpeedType || (e.Type == 0 && !TemplateJumpTables.Contains(JumpTableId(e))))
                 continue;
             merged.Add(new TAE.Event(e.StartTime * scale, e.EndTime * scale, e.Type, e.Unk04, (byte[])e.GetParameterBytes(false).Clone(), false)
                 { Group = e.Group });
@@ -186,23 +277,33 @@ public static class ChrTae
                         { Group = turnGroup });
                 continue;
             }
-            // DS3's own move windows: cancels, super armor and the rest of MoveJumpTables, at the template's ChrActionFlag length.
-            if (MoveJumpTables.Contains(JumpTableId(e)))
+            // DS3's own move windows (see JumpTable), at the template's ChrActionFlag length.
+            if (e.Type == 0)
             {
-                if (erLengths.TryGetValue(0, out int jtLength) && jtLength >= 4 && Group(0) is { } jtGroup)
+                int flag = JumpTableId(e);
+                if (standIn && !templateDies && LethalJumpTables.Contains(flag))
                 {
-                    var jt = (byte[])e.GetParameterBytes(false).Clone();
-                    if (jt.Length != jtLength)
-                        Array.Resize(ref jt, jtLength);
-                    merged.Add(new TAE.Event(e.StartTime, e.EndTime, 0, e.Unk04, jt, false) { Group = jtGroup });
+                    if (lethalDropped is not null)
+                        lethalDropped[flag] = lethalDropped.GetValueOrDefault(flag) + 1;
                 }
+                else if (JumpTable(e.GetParameterBytes(false), erLengths.TryGetValue(0, out int jtLength) && jtLength >= 16 ? jtLength : 16) is { } jt && Group(0) is { } jtGroup)
+                    merged.Add(new TAE.Event(e.StartTime, e.EndTime, 0, e.Unk04, jt, false) { Group = jtGroup });
                 continue;
             }
             // DS3's effects, SpEffects, projectiles and own sounds, converted (ChrEffects); one that can't be is dropped.
-            if (fx is not null && fx.Convert(e) is var (fate, type, converted) && fate != ChrEffects.Session.Fate.Other)
+            if (fx is not null && fx.Convert(e, anim.ID) is var (fate, type, converted) && fate != ChrEffects.Session.Fate.Other)
             {
                 if (fate == ChrEffects.Session.Fate.Add && Group(type) is { } own)
                     merged.Add(new TAE.Event(e.StartTime, e.EndTime, type, e.Unk04, converted!, false) { Group = own });
+                continue;
+            }
+            // DS3's dust and splashes, at its own times and feet (FootEffects).
+            if (FootEffects.IsFloorEvent(e.Type))
+            {
+                if (FootEffects.Convert(e.Type, e.GetParameterBytes(false)) is { } floor && Group(FootEffects.EventType) is { } floorGroup)
+                    merged.Add(new TAE.Event(e.StartTime, e.EndTime, FootEffects.EventType, e.Unk04, floor, false) { Group = floorGroup });
+                else if (dropped is not null)
+                    dropped[e.Type] = dropped.GetValueOrDefault(e.Type) + 1;
                 continue;
             }
             if (TemplateTypes.Contains(e.Type))
@@ -215,11 +316,14 @@ public static class ChrTae
             }
             var bytes = e.GetParameterBytes(false);
             bool known = erLengths.TryGetValue(e.Type, out var length);
-            if (!known && Shared(e.Type) && SharedTypes.TryGetValue(e.Type, out length))
+            // DS3's additive layers, and the types both engines read the same whatever length the padding gives them.
+            if ((e.Type == AdditiveType ? Additive(bytes, layers) : Alike(e.Type, bytes, length)) is { } alike && Group(e.Type) is { } alikeGroup)
             {
-                known = true;
-                if (length == bytes.Length && kept is not null)
+                if (!known && kept is not null)
                     kept[e.Type] = kept.GetValueOrDefault(e.Type) + 1;
+                AddErArguments(e.Type, alike);
+                merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, alike, false) { Group = alikeGroup });
+                continue;
             }
             // The odd-length events are the same layout with the reader's padding guess off by 8 (see Layout).
             if (known && ds3Lengths is not null && ds3Lengths.TryGetValue(e.Type, out var usual) && usual == length && bytes.Length != length
@@ -228,14 +332,23 @@ public static class ChrTae
                 bytes = (byte[])bytes.Clone();
                 Array.Resize(ref bytes, length);
             }
-            if (!known || length != bytes.Length || Group(e.Type) is not { } group)
+            if (e.Type == AdditiveType || !known || length != bytes.Length || Group(e.Type) is not { } group)
             {
                 if (dropped is not null)
                     dropped[e.Type] = dropped.GetValueOrDefault(e.Type) + 1;
                 continue;
             }
-            merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, (byte[])bytes.Clone(), false) { Group = group });
+            bytes = (byte[])bytes.Clone();
+            AddErArguments(e.Type, bytes);
+            merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, bytes, false) { Group = group });
         }
+        if (steps is { Count: > 0 } && Group(Footfalls.EventType) is { } stepGroup)
+            foreach (var (time, dummy) in steps)
+            {
+                var step = Footfalls.Event(time, dummy);
+                step.Group = stepGroup;
+                merged.Add(step);
+            }
         return merged.OrderBy(e => e.StartTime).ToList();
     }
 }

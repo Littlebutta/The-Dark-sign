@@ -60,8 +60,13 @@ public sealed class ScriptEffects
         return phased is null ? new HashSet<int>() : phased.Where(id => unphased?.Contains(id) != true).ToHashSet();
     }
 
-    /// <summary>The conditions that wait for a phase: 4[02] Character HP Ratio, 4[05] Character Has SpEffect, 4[14] Character HP Value.</summary>
-    public static bool WaitsForPhase(EMEVD.Instruction ins) => ins.Bank == 4 && ins.ID is 2 or 5 or 14;
+    /// <summary>
+    /// The conditions that wait for a phase: 4[02] Character HP Ratio, 4[05] Character Has SpEffect, 4[06] NPC Part HP,
+    /// 4[14] Character HP Value. A part's health is one too: High Lord Wolnir's 13805813 waits for a bracelet to break and
+    /// then swaps its effect (12250 for 12251, 12252 for 12253, 12254 for 12255), the Curse-rotted Greatwood's 13105825 to
+    /// 13105835 wait for its sacs.
+    /// </summary>
+    public static bool WaitsForPhase(EMEVD.Instruction ins) => ins.Bank == 4 && ins.ID is 2 or 5 or 6 or 14;
 
     /// <summary>
     /// The conditions after which a "Clear SpEffect" ends a state the enemy starts in rather than taking the effect off

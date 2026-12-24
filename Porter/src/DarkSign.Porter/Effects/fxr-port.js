@@ -1,5 +1,5 @@
 // DarkSign porter adapter for @cccode/fxr: reads a DS3 effect, renumbers it and its resources, writes it for Elden Ring.
-import { FXR, Game, ProxyNode, GenericNode, NodeType, Action, SFXReference, BasicNode, BillboardEx, NodeSound, BlendMode, PointLight, SpotLight, anyValueMult } from './fxr.js';
+import { FXR, Game, ProxyNode, GenericNode, NodeType, Action, SFXReference, BasicNode, BillboardEx, NodeSound, BlendMode, PointLight, SpotLight, Distortion, RadialBlur, Model, anyValueMult } from './fxr.js';
 
 export function inspect(bytes) {
   const fxr = FXR.read(bytes, Game.DarkSouls3);
@@ -60,10 +60,13 @@ function audios(node) {
 }
 
 // map: { "sfx": {old: new}, "0": textures, "1": models, "2": anibnds, "3": sounds, "once": held sounds play once,
-//        "held": DS3 sounds that stay held although "once" is set }
+//        "held": DS3 sounds that stay held although "once" is set,
+//        "strength": how bright an effect is drawn over DS3 { DS3 effect ID or "all": strength } (EffectStrength.cs),
+//        "litModels": DS3 models with lit materials only }
 export function convert(bytes, newId, mapJson) {
   const map = JSON.parse(mapJson);
   const fxr = FXR.read(bytes, Game.DarkSouls3);
+  const strength = map.strength?.[fxr.id] ?? map.strength?.all ?? 1;
   fxr.id = newId;
   // A node's sound (action 75: sound, a number, a flag). With the flag set the sound runs for as long as the node
   // lives; Elden Ring ends it with the sound's Stop event when the node is gone (inferred: see FxrPort's
@@ -89,8 +92,13 @@ export function convert(bytes, newId, mapJson) {
   // With map.lights, the point and spot lights DS3's effects carry get Elden Ring's light settings (erLight, erSpot).
   if (map.lights?.all)
     for (const action of fxr.root.walkActions())
-      if (action instanceof PointLight) erLight(action);
-      else if (action instanceof SpotLight) erSpot(action);
+      if (action instanceof PointLight) erLight(action, strength);
+      else if (action instanceof SpotLight) erSpot(action, strength);
+  // Before the models are renumbered: map.litModels has DS3's numbers.
+  if (strength !== 1)
+    for (const action of fxr.root.walkActions())
+      if (glows(action, map.litModels ?? {}))
+        action.rgbMultiplier = anyValueMult(strength, action.rgbMultiplier);
   fxr.root.remapResources((type, resource) => map[type]?.[resource] ?? resource);
   const sfx = map.sfx ?? {};
   for (const node of fxr.root.walk()) {
@@ -103,6 +111,19 @@ export function convert(bytes, newId, mapJson) {
     }
   }
   return new Uint8Array(fxr.toArrayBuffer(Game.EldenRing));
+}
+
+// Whether an action draws in its own light and so follows the exposure (EffectStrength.cs says why). Every action DS3's
+// effects draw with has an rgbMultiplier, but for the light shaft (LightShaft, f000700014), which Elden Ring lacks.
+function glows(action, litModels) {
+  if (!action || typeof action !== 'object' || !('rgbMultiplier' in action)) return false;
+  // A heat shimmer and a blur draw the scene itself.
+  if (action instanceof Distortion || action instanceof RadialBlur) return false;
+  // The scene's light lights these.
+  if (action instanceof Model && litModels[largest(action.model)]) return false;
+  // A filter over the scene.
+  const mode = typeof action.blendMode === 'number' ? action.blendMode : action.blendMode?.value;
+  return mode !== BlendMode.Multiply;
 }
 
 // A DS3 point light (a weapon's glow, a spell, a candle) set up the way Elden Ring sets up its own. Measured on the
@@ -134,10 +155,13 @@ export function convert(bytes, newId, mapJson) {
 // - Volume density, the faint glow a light gives the air around it: 0.5 for 2,788 of Elden Ring's lights, 0 for all
 //   of DS3's. Now 0.5 (0 changed nothing measurable in the same test).
 // Colours, radius, flicker, shadows and fade times stay DS3's.
+// The strength was set and measured at exposure 1.4, where an effect's strength is 0.87 of DS3's (EffectStrength.cs), and
+// follows the exposure from there as everything else an effect draws: 11.5 x 0.87 = 10.
+const LightStrength = 11.5;
 const TightFalloff = 0.25;
-function erLight(light) {
-  light.diffuseMultiplier = anyValueMult(10, light.diffuseMultiplier);
-  light.specularMultiplier = anyValueMult(10, light.specularMultiplier);
+function erLight(light, strength) {
+  light.diffuseMultiplier = anyValueMult(LightStrength * strength, light.diffuseMultiplier);
+  light.specularMultiplier = anyValueMult(LightStrength * strength, light.specularMultiplier);
   light.adaptationExponent = 1;
   const falloff = largest(light.unk_ds3_p2_0 ?? 1);
   if (!(falloff >= 0.5))
@@ -153,9 +177,9 @@ function erLight(light) {
 // (2026-11-20 playtest: "missing the light shaft from the window", "I cant see the ground like i should in ds3").
 // Converted as read, they had a tenth of an Elden Ring light's strength in the dark and no volume density, so Elden
 // Ring drew neither the shaft (the lit air inside the cone) nor the patch. A spot light has no falloff value to set.
-function erSpot(light) {
-  light.diffuseMultiplier = anyValueMult(10, light.diffuseMultiplier);
-  light.specularMultiplier = anyValueMult(10, light.specularMultiplier);
+function erSpot(light, strength) {
+  light.diffuseMultiplier = anyValueMult(LightStrength * strength, light.diffuseMultiplier);
+  light.specularMultiplier = anyValueMult(LightStrength * strength, light.specularMultiplier);
   light.adaptationExponent = 1;
   light.volumeDensity = 0.5;
 }
@@ -223,4 +247,22 @@ function largest(value) {
 // For the self-tests: the lighting mode of each billboard of a converted (Elden Ring) effect.
 export function lightingOfConverted(bytes) {
   return JSON.stringify([...FXR.read(bytes, Game.EldenRing).root.walkActions()].filter(a => a instanceof BillboardEx).map(a => a.lighting));
+}
+
+// For the self-tests: a DS3 effect with a billboard in each blend mode given, a heat shimmer, a blur and two models, all
+// at strength 2.
+export function strengthSample(id, texture, blendModesJson, model, model2) {
+  const fxr = new FXR(id);
+  const add = action => fxr.root.nodes.push(new BasicNode([action]));
+  for (const blendMode of JSON.parse(blendModesJson)) add(new BillboardEx({ texture, blendMode, rgbMultiplier: 2 }));
+  add(new Distortion({ rgbMultiplier: 2 }));
+  add(new RadialBlur({ rgbMultiplier: 2 }));
+  add(new Model({ model, rgbMultiplier: 2 }));
+  add(new Model({ model: model2, rgbMultiplier: 2 }));
+  return new Uint8Array(fxr.toArrayBuffer(Game.DarkSouls3));
+}
+
+// For the self-tests: the strengths of a converted (Elden Ring) effect's actions, in order.
+export function strengthsOfConverted(bytes) {
+  return JSON.stringify([...FXR.read(bytes, Game.EldenRing).root.walkActions()].filter(a => a && typeof a === 'object' && 'rgbMultiplier' in a).map(a => largest(a.rgbMultiplier)));
 }

@@ -56,7 +56,8 @@
   <!-- Build cache fingerprints (BuildCache.CodeFingerprint): the SHA-256 of the source files a cached step runs, compiled
        in as assembly metadata, so changing that code gives the step's cache entries new keys and nothing stale is read.
        "Anim" = the animation converter (AnimPort.ConvertTimed and the Havok code it calls); "Texture" = the texture
-       re-encoding (MapTextures.OpaqueNormal, WeaponTextures); "Sound" = DS3 sample decoding (SoundPort.Pcm); "MapCheck" =
+       re-encoding (MapTextures.OpaqueNormal, WeaponTextures); "Sound" = DS3 sample decoding (SoundPort.Pcm); "Footfalls" =
+       when an enemy's feet come down (Footfalls.OfAll); "MapCheck" =
        the map check's piece model checks (MapValidate.Pieces.cs, and MapModelPort.cs for the vertex layouts);
        "Collision" = map collision conversion (CollisionPort, CollisionHulls, the HKLib hooks and Smithbox's HKX2 reader
        it runs, as one digest). -->
@@ -66,9 +67,10 @@
          held Maps\MapTextures.cs, which only decides what pixels to encode: each edit to it re-encoded every cached
          texture of the next build once (about 20 minutes on the 12-22 test PC). -->
     <CacheFingerprintTexture Include="WeaponTextures.cs" />
-    <CacheFingerprintAreaTextures Include="Maps\MapTextures.cs;Maps\MapSkyFades.cs;Maps\DdsMips.cs;WeaponTextures.cs;DcxPack.cs" />
+    <CacheFingerprintAreaTextures Include="Maps\MapTextures.cs;Maps\MapSkyFades.cs;Maps\MapBlendEdges.cs;Maps\MapSurfaces.cs;Maps\DdsMips.cs;Ds3Surface.cs;WeaponTextures.cs;DcxPack.cs" />
+    <CacheFingerprintFootfalls Include="Enemies\Footfalls.cs" />
     <CacheFingerprintSound Include="Sounds\Fsb5.cs;Sounds\WwiseBank.cs" />
-    <CacheFingerprintMapCheck Include="Maps\MapValidate.Pieces.cs;Maps\MapModelPort.cs" />
+    <CacheFingerprintMapCheck Include="Maps\MapValidate.Pieces.cs;Maps\MapModelPort.cs;Maps\MapLayeredMaterials.cs" />
     <CacheFingerprintCollision Include="Maps\CollisionPort.cs;Maps\CollisionHulls.cs;Havok\HavokRelArrays.cs;Havok\HavokCaches.cs;..\..\third_party\HKX2\**\*.cs;..\..\third_party\HKX2\HKX2.csproj"
                                Exclude="..\..\third_party\**\obj\**;..\..\third_party\**\bin\**" />
     <!-- The libraries the animation converter runs, built from source with the porter: SoulsFormats, and HKLib with its
@@ -125,6 +127,7 @@
     <ItemGroup>
       <_DsFpAnim Include="@(CacheFingerprintAnim)" Hash="$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#13;&#10;', '&#10;')), 'Sha256'))" />
       <_DsFpSound Include="@(CacheFingerprintSound)" Hash="$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#13;&#10;', '&#10;')), 'Sha256'))" />
+      <_DsFpFootfalls Include="@(CacheFingerprintFootfalls)" Hash="$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#13;&#10;', '&#10;')), 'Sha256'))" />
       <_DsFpTexture Include="@(CacheFingerprintTexture)" Hash="$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#13;&#10;', '&#10;')), 'Sha256'))" />
       <_DsFpAreaTextures Include="@(CacheFingerprintAreaTextures)" Hash="$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#13;&#10;', '&#10;')), 'Sha256'))" />
       <_DsFpMapCheck Include="@(CacheFingerprintMapCheck)" Hash="$([MSBuild]::StableStringHash($([System.IO.File]::ReadAllText('%(FullPath)').Replace('&#13;&#10;', '&#10;')), 'Sha256'))" />
@@ -135,6 +138,10 @@
       <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
         <_Parameter1>CacheFingerprint.Sound</_Parameter1>
         <_Parameter2>@(_DsFpSound->'%(Filename)%(Extension)=%(Hash)', ';')</_Parameter2>
+      </AssemblyAttribute>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>CacheFingerprint.Footfalls</_Parameter1>
+        <_Parameter2>@(_DsFpFootfalls->'%(Filename)%(Extension)=%(Hash)', ';')</_Parameter2>
       </AssemblyAttribute>
       <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
         <_Parameter1>CacheFingerprint.AnimLibraries</_Parameter1>

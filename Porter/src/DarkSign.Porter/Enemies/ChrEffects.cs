@@ -32,8 +32,12 @@ public sealed class ChrEffects
     public const string ReportFile = "enemy-effects.tsv";
     private const int BulletEvent = 2;
 
-    /// <summary>The Elden Ring ID of a DS3 SpEffect an enemy uses (DS3's go up to 160,000,000; Elden Ring's own stay below 100,000,000).</summary>
-    public static int SpEffectId(int ds3Id) => ds3Id is > 0 and < 300_000_000 ? SpEffectBase + ds3Id : -1;
+    /// <summary>
+    /// The Elden Ring ID of a DS3 SpEffect an enemy uses (DS3's go up to 160,000,000; Elden Ring's own stay below
+    /// 100,000,000): Elden Ring's own row for a mark its shared behaviour script reads (<see cref="ScriptMarks"/>), a new one
+    /// for every other. Moves, AI, map scripts, dialogue and NpcParam rows all ask here, so they agree.
+    /// </summary>
+    public static int SpEffectId(int ds3Id) => ScriptMarks.ErId(ds3Id) ?? ScriptRules.OwnId(ds3Id) ?? (ds3Id is > 0 and < 300_000_000 ? SpEffectBase + ds3Id : -1);
 
     /// <summary>TAE events that cast SpEffects: Elden Ring's parameter length and where the IDs are (see MovesetPort.SpEffectEvents).</summary>
     internal static readonly Dictionary<int, (int Length, int[] Ids)> SpEffectEvents = new()
@@ -97,14 +101,22 @@ public sealed class ChrEffects
         public int CastPorted;
         public ChrSounds.Result? Sounds;
         public int EventsAdded, EventsDropped, TemplateDropped;
+        /// <summary>The template's own SpEffects left off moves that play a DS3 animation (<see cref="Enemies.ScriptMarks.KeptOnStandIn"/>).</summary>
+        public int TemplateSpEffects;
         public Dictionary<string, int> Events = [];
         public int NpcEffects, NpcEffectsSkipped;
         /// <summary>DS3 effects its row names that DS3's scripts only take off (left out), and ones they only put on (added).</summary>
-        public List<int> ScriptDropped = [], ScriptAdded = [], CategoryDropped = [];
+        public List<int> ScriptDropped = [], ScriptAdded = [];
+        /// <summary>Effects DS3's scripts put on in the place of one the enemy starts with (<see cref="TakeAnothersPlace"/>), left to the script.</summary>
+        public List<int> ScriptLater = [];
         /// <summary>AI state markers DS3's scripts put on, left out of the row.</summary>
         public List<int> ScriptMarkers = [];
         /// <summary>Effects DS3's scripts put on that don't last (<see cref="Lasts"/>): what a script does at a moment, left out of the row.</summary>
         public List<int> ScriptMoments = [];
+        /// <summary>DS3 marks of its rows that the behaviour scripts read (<see cref="Enemies.ScriptMarks"/>, <see cref="ScriptRules"/>).</summary>
+        public List<int> Marks = [];
+        /// <summary>DS3's rules for the marks of its rows and moves that go into its own behaviour script.</summary>
+        public IReadOnlyList<ScriptRules.Rule> Rules = [];
         public string Note = "";
     }
 
@@ -114,44 +126,36 @@ public sealed class ChrEffects
     public PARAM? Ds3Vfx { get; set; }
 
     /// <summary>
-    /// Whether a DS3 character's ember glow maps are lit from the start. DS3 draws a [cinder] material's glow map
-    /// (C[ARSN][cinder]_em_Glow) only at the strength a SpEffect's visual sets (SpEffectVfxParam EmissiveIntensityScale,
-    /// CinderIntensityScale; 0 = dark). The Abyss Watchers' swords (c3040_WP_A_0620_em, the molten blade) light only in
-    /// their second phase, when event 13305814 sets SpEffect 12240 (vfx 50470: emissive 3, cinder 1); the Soul of
-    /// Cinder's row carries 12110 (vfx 50330/50331), so his embers glow from the start. Elden Ring's glow material is
-    /// always lit, so up to 1.0.949 the Watchers fought with molten swords from the first second (Devin, 4 Dec).
-    /// Elden Ring has one model for all of a character's rows, so the glow is lit only when every NpcParam row of the
-    /// character starts with an effect that lights it (the Soul of Cinder, Lorian); a character with any row that starts
-    /// dark stays dark. Up to 1.0.973 one lit row was enough: Friede's phase-2/3 row 602001 carries 13202 (vfx 60220, a
-    /// faint ember), so her robe glowed fully from her intro cutscene on (the cutscene casts that row's part 4500800),
-    /// though DS3's phase-1 row 602000 has no glow (Devin, 8 Dec). Lit when DS3's params are not read.
+    /// The strength DS3 gives a character's ember glow maps (<see cref="Ds3Glow"/>, GXMD 338) from its start by a SpEffect,
+    /// or null for the model's own. A SpEffect's visual can carry one (SpEffectVfxParam EmissiveIntensityScale; -1 = none).
+    /// The Abyss Watchers' swords (c3040_WP_A_0620_em, the molten blade) are 0 in the model and light only in their second
+    /// phase, when event 13305814 sets SpEffect 12240 (vfx 50470: 3); the Soul of Cinder's embers are 1 in the model.
+    /// Elden Ring has one model for all of a character's rows, so a SpEffect counts only when every NpcParam row of the
+    /// character starts with one that sets a strength. Up to 1.0.949 every such map was lit (the Watchers fought with molten
+    /// swords from the first second; Devin, 4 Dec), up to 1.0.973 one row was enough (Friede's robe glowed from her intro
+    /// cutscene on; Devin, 8 Dec), and up to 1.0.111x a character went all dark or all lit, whatever its model's numbers say.
     /// </summary>
-    public bool CinderLit(int ds3Chr)
+    public float? EmberScale(int ds3Chr)
     {
         if (_ds3Npc is null || _ds3SpEffects is null || Ds3Vfx is null)
-            return true;
-        bool Lights(int id) => id > 0 && _ds3SpEffects[id] is { } sp && sp.Cells.Any(c =>
-            (c.Def.InternalName.StartsWith("EffectVfx", StringComparison.OrdinalIgnoreCase) || c.Def.InternalName.StartsWith("vfxId", StringComparison.OrdinalIgnoreCase))
-            && System.Convert.ToInt32(c.Value) is > 0 and var vfx && Ds3Vfx[vfx] is { } v && LightsEmbers(v));
-        bool any = false, someDark = false, gated = false;
+            return null;
+        float? Scale(int id) => id > 0 && _ds3SpEffects[id] is { } sp ? sp.Cells.Where(c =>
+                c.Def.InternalName.StartsWith("EffectVfx", StringComparison.OrdinalIgnoreCase) || c.Def.InternalName.StartsWith("vfxId", StringComparison.OrdinalIgnoreCase))
+            .Select(c => System.Convert.ToInt32(c.Value) is > 0 and var vfx && Ds3Vfx[vfx] is { } v ? EmberScaleOf(v) : null).Max() : null;
+        float? least = null;
         foreach (var row in _ds3Npc.Rows.Where(r => r.ID / 100 == ds3Chr))
         {
-            bool lit = row.Cells.Where(c => c.Def.InternalName.StartsWith("spEffectID", StringComparison.OrdinalIgnoreCase))
-                .Any(c => Lights(System.Convert.ToInt32(c.Value)));
-            any |= lit;
-            someDark |= !lit;
-            gated |= _scripts?.Set(row.ID).Any(Lights) == true;
+            if (row.Cells.Where(c => c.Def.InternalName.StartsWith("spEffectID", StringComparison.OrdinalIgnoreCase))
+                    .Select(c => Scale(System.Convert.ToInt32(c.Value))).Max() is not { } own)
+                return null;
+            least = MathF.Min(least ?? own, own);
         }
-        // Every row lit: lit. Some row lit, some dark: dark (one model for all rows). No row lit: dark only when DS3's
-        // scripts light it later; with no SpEffect of DS3's found to light it, it stays as before (lit).
-        return any ? !someDark : !gated;
+        return least;
     }
 
-    /// <summary>Whether a DS3 SpEffectVfxParam row turns a character's glow maps on (EmissiveIntensityScale or CinderIntensityScale above 0).</summary>
-    public static bool LightsEmbers(PARAM.Row vfx) => vfx.Cells.Any(c =>
-        (c.Def.InternalName.StartsWith("EmissiveIntensityScale", StringComparison.OrdinalIgnoreCase)
-         || c.Def.InternalName.StartsWith("CinderIntensityScale", StringComparison.OrdinalIgnoreCase))
-        && c.Value is float f && f > 0);
+    /// <summary>The strength a DS3 SpEffectVfxParam row gives a character's ember glow maps (EmissiveIntensityScale), or null when it sets none.</summary>
+    public static float? EmberScaleOf(PARAM.Row vfx) =>
+        vfx.Cells.FirstOrDefault(c => c.Def.InternalName.StartsWith("EmissiveIntensityScale", StringComparison.OrdinalIgnoreCase))?.Value is float f && f >= 0 ? f : null;
 
 
     /// <summary>Files written straight into the mod folder (the sound banks), for the enemy port's manifest.</summary>
@@ -299,9 +303,20 @@ public sealed class ChrEffects
 
         public enum Fate { Other, Drop, Add }
 
-        /// <summary>Whether a template event is dropped from a move that now plays a DS3 animation.</summary>
-        public bool DropsTemplate(TAE.Event e)
+        /// <summary>
+        /// Whether a template event is dropped from a move that now plays a DS3 animation. standIn: the nearest DS3 move, for want
+        /// of one of the same ID; window: DS3's events bring a critical window of their own.
+        /// </summary>
+        public bool DropsTemplate(TAE.Event e, bool standIn = false, bool window = false)
         {
+            if (SpEffectEvents.ContainsKey(e.Type))
+            {
+                int id = e.GetParameterBytes(false) is { Length: >= 4 } p ? BitConverter.ToInt32(p, 0) : -1;
+                if (standIn && ScriptMarks.KeptOnStandIn(id) && !(window && id is ScriptMarks.CriticalWindow or ScriptMarks.StanceBreakWindow))
+                    return false;
+                Built.TemplateSpEffects++;
+                return true;
+            }
             bool drop = IsEffectType(e.Type) || (HasSounds && IsSoundType(e.Type) && SoundPort.Sound(e) is { } s && IsOwnSoundKind(s.Kind));
             if (drop)
                 Built.TemplateDropped++;
@@ -314,9 +329,9 @@ public sealed class ChrEffects
         /// is one of those and can't be carried (a DS3 ID left in would name something unrelated). Other: not this
         /// port's business.
         /// </summary>
-        public (Fate Fate, int Type, byte[]? Bytes) Convert(TAE.Event e)
+        public (Fate Fate, int Type, byte[]? Bytes) Convert(TAE.Event e, long animId = 0)
         {
-            var result = ConvertEvent(e);
+            var result = ConvertEvent(e, animId);
             if (result.Fate != Fate.Other)
             {
                 var what = e.Type == BulletEvent ? "projectile" : IsEffectType(e.Type) ? "effect" : IsSoundType(e.Type) ? "sound" : "SpEffect";
@@ -328,7 +343,7 @@ public sealed class ChrEffects
             return result;
         }
 
-        private (Fate Fate, int Type, byte[]? Bytes) ConvertEvent(TAE.Event e)
+        private (Fate Fate, int Type, byte[]? Bytes) ConvertEvent(TAE.Event e, long animId)
         {
             var bytes = e.GetParameterBytes(false);
             if (IsEffectType(e.Type))
@@ -345,7 +360,7 @@ public sealed class ChrEffects
                         continue;
                     if (!_cast.TryGetValue(id, out var newId) || newId <= 0)
                         return (Fate.Drop, e.Type, null);
-                    BitConverter.GetBytes(newId).CopyTo(er, offset);
+                    BitConverter.GetBytes(ScriptMarks.Window(newId, animId)).CopyTo(er, offset);
                     any = true;
                 }
                 return any ? (Fate.Add, e.Type, er) : (Fate.Drop, e.Type, null);
@@ -431,19 +446,21 @@ public sealed class ChrEffects
         var effects = new FxrPort.Result();
         var cast = new Dictionary<int, int>();
         var refs = _refs?.Fresh();
+        var carried = new HashSet<int>();
         foreach (var npcId in plan.Ds3.NpcParams)
             if (refs is not null && _ds3Npc?[npcId] is { } row)
             {
-                for (int k = 0; k < 32; k++)
-                    refs.AddSpEffect(ParamDefaults.Int(row, $"spEffectId{k}"));
-                // Effects DS3's map scripts put on it (Pontiff's sword auras): their effects go in its binder too.
-                foreach (var id in _scripts?.Set(npcId) ?? new HashSet<int>())
-                    refs.AddSpEffect(id);
+                // Its own effects, and those DS3's map scripts put on it (Pontiff's sword auras): their effects go in its binder too.
+                var on = Enumerable.Range(0, 32).Select(k => ParamDefaults.Int(row, $"spEffectId{k}")).Concat(_scripts?.Set(npcId) ?? new HashSet<int>()).ToList();
+                carried.UnionWith(on);
+                on.ForEach(refs.AddSpEffect);
                 refs.AddVariation(ParamDefaults.Int(row, "behaviorVariationId"));
             }
         built.Cast = MovesetPort.TaeSpEffects(ds3Events).ToHashSet();
         foreach (var id in built.Cast)
             refs?.AddSpEffect(id);
+        carried.UnionWith(built.Cast);
+        built.Rules = ScriptRules.For(carried);
         var wanted = _events.Ids(ds3Events).Concat(refs?.Fxr ?? []).Where(id => id > 0).ToHashSet();
         built.EffectsWanted = wanted.Count;
         var lockWatch = System.Diagnostics.Stopwatch.StartNew();
@@ -470,11 +487,12 @@ public sealed class ChrEffects
                         _ported[ds3Id] = newId;
                 }
             }
-            // The SpEffects its moves cast: a script marker ("[HKS] ...") means nothing to Elden Ring's scripts.
+            // The SpEffects its moves cast: a script marker ("[HKS] ...") Elden Ring has no counterpart of (ScriptMarks)
+            // means nothing to its scripts.
             foreach (var id in built.Cast)
             {
                 var name = (_ds3SpEffects?[id]?.Name ?? "").TrimStart();
-                cast[id] = name.StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase) ? -1 : _planned?.Port(id) ?? -1;
+                cast[id] = name.StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase) && !ScriptMarks.Read(id) ? -1 : _planned?.Port(id) ?? -1;
             }
             built.CastPorted = cast.Count(c => c.Value > 0);
             Timing.Add("enemy effects, one at a time (held)", lockWatch.Elapsed);
@@ -559,7 +577,7 @@ public sealed class ChrEffects
             notes.Add($"enemy effects: SpEffects not ported ({ChrPort.Describe(e)})");
             _sp = null;
         }
-        _attacks = new AttackParamPort(regulation, ds3, "BehaviorParam", "AtkParam_Npc") { Effects = _sp, FullHitEffects = true };
+        _attacks = new AttackParamPort(regulation, ds3, "BehaviorParam", "AtkParam_Npc") { Effects = _sp, FullHitEffects = true, Trails = effects };
         try
         {
             _bullets = _attacks.Bullets = new BulletPort(regulation, ds3, _sp, _attacks.PortBulletAttack);
@@ -569,12 +587,16 @@ public sealed class ChrEffects
         {
             notes.Add($"enemy effects: projectiles not ported ({ChrPort.Describe(e)})");
         }
+        // An effect that fires a behaviour row at intervals (Vordt's frost breath, Wolnir's miasma) names the ported one.
+        if (_sp is not null)
+            _sp.BehaviorRows = _attacks.PortScriptRow;
         // The effects the moves cast were given their IDs when the files were built; their rows are added here.
         if (_sp is not null)
             foreach (var built in _built.Values.OrderBy(b => b.Plan.NewChr))
-                foreach (var id in built.Cast.Order())
-                    if (!((_ds3SpEffects?[id]?.Name ?? "").TrimStart().StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase)))
-                        _sp.Port(id);
+                foreach (var id in built.Cast.Where(id => ScriptMarks.Read(id)
+                             || !(_ds3SpEffects?[id]?.Name ?? "").TrimStart().StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase))
+                             .Concat(built.Rules.SelectMany(r => r.Named)).Distinct().Order()) // what a rule asks for or puts on: 11420 comes from the player's weapon
+                    _sp.Port(id);
         if (_sp is not null && ScriptSpEffectIds.Count > 0)
         {
             int ported = 0, missing = 0;
@@ -585,7 +607,7 @@ public sealed class ChrEffects
                     missing++;
                     continue;
                 }
-                if (row.Name is { } name && name.TrimStart().StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase))
+                if (IsScriptMarker(row) && !ScriptMarks.Read(id))
                     continue;
                 if (_sp.Port(id) > 0)
                     ported++;
@@ -601,11 +623,6 @@ public sealed class ChrEffects
     }
 
     /// <summary>
-    /// Whether an effect on a DS3 NpcParam row is carried over: one that shows something, chains to another effect
-    /// or changes health over time. Effects that only scale the enemy's stats (DS3's area and new game plus
-    /// scaling) are left to the template's own, which would otherwise scale it twice.
-    /// </summary>
-    /// <summary>
     /// Whether a DS3 effect stays on for good once applied (effectEndurance below 0). Only such an effect a script puts
     /// on an enemy is part of how the enemy looks or is (Pontiff's sword auras 10640 / 10641: -1), and goes into its
     /// ported row. One that is over at once or after a time is something the script does at that moment:
@@ -617,7 +634,13 @@ public sealed class ChrEffects
     public static bool Lasts(PARAM.Row ds3Effect) =>
         ParamDefaults.Cell(ds3Effect, "effectEndurance")?.Value is not { } time || time is byte[] || Convert.ToDouble(time) < 0;
 
-    public static bool NpcEffectWanted(PARAM.Row ds3Effect) =>
+    /// <summary>
+    /// Whether an effect a map script puts on the enemy is part of how it starts and goes onto its row: one that shows,
+    /// chains or changes health. A script's stat, stagger or sense change (an enemy that ignores hits until its fight
+    /// starts) is left to the converted script, which puts it on and takes it off when DS3's does. The row's own effects
+    /// all come along (<see cref="ApplyNpc"/>).
+    /// </summary>
+    public static bool ShowsOrChains(PARAM.Row ds3Effect) =>
         Enumerable.Range(0, 8).Any(k => ParamDefaults.Int(ds3Effect, $"EffectVfx{k}") > 0)
         || new[] { "replaceSpEffectId", "cycleOccurenceSpEffectId", "atkOccurenceSpEffectId" }.Any(f => ParamDefaults.Int(ds3Effect, f) > 0)
         || ParamDefaults.Int(ds3Effect, "changeHpPoint") != 0
@@ -628,30 +651,64 @@ public sealed class ChrEffects
         || (ParamDefaults.Int(ds3Effect, "animIdOffset") > 0);
 
     /// <summary>
-    /// DS3's rule that a character shows one effect of a category (spCategory), the one of highest categoryPriority,
-    /// applied when the row is built. The 1.0.340 test spawn of the Jailer (test menu "fx?" watch, the game's live
-    /// SpEffect list) carried all three of its category-100 lights at once, 11900 cyan (priority 1), 11899 orange (4)
-    /// and 11902 blue (2), although the ported rows name their category: Elden Ring doesn't sort out effects an
-    /// NpcParam row starts with by category. So only the winner of each category goes into the ported row; effects
-    /// without a category all stay, and of equal priorities the first named stays.
+    /// Whether two different effects of a character clash, so the newer one takes the older one's place. Read in both
+    /// programs (2026-12-24, Elden Ring 2.7.2 and DS3 1.15.2, the same in both for every category DS3 uses): in spCategory
+    /// 100 only at equal categoryPriority; in 110, 130 to 133, 140 and 150 to 174 always; in any other never.
+    /// <para>So a character shows several effects of one category at once. DS3's Jailer has three in category 100, his
+    /// cyan lantern 11900 (priority 1), blue eyes 11902 (2) and orange iron 11899 (4), and 11895 shows the same three as
+    /// one effect. From 1.0.341 to 1.0.1110 the port kept only the highest priority of each category on a row, because the
+    /// live list of 1.0.340 held all three where one was expected: that list was right, and the Jailer lost his lantern
+    /// and his eyes. No DS3 row names two effects that clash, so every one it names goes on the ported row.</para>
     /// </summary>
-    public static (List<int> Kept, List<int> Dropped) OnePerCategory(IReadOnlyList<int> ids, Func<int, PARAM.Row?> row)
+    public static bool Clash(PARAM.Row a, PARAM.Row b)
     {
-        int Category(int id) => row(id) is { } r ? ParamDefaults.Int(r, "spCategory") : 0;
-        var winners = new Dictionary<int, (int Id, int Priority)>();
-        foreach (var id in ids.Distinct())
-        {
-            int category = Category(id);
-            if (category <= 0)
-                continue;
-            int priority = ParamDefaults.Int(row(id)!, "categoryPriority");
-            if (!winners.TryGetValue(category, out var best) || priority > best.Priority)
-                winners[category] = (id, priority);
-        }
-        var dropped = ids.Distinct().Where(id => Category(id) is > 0 and var c && winners[c].Id != id).ToList();
-        return ([.. ids.Distinct().Except(dropped)], dropped);
+        if (a.ID == b.ID)
+            return false;
+        int category = ParamDefaults.Int(a, "spCategory");
+        if (category != ParamDefaults.Int(b, "spCategory"))
+            return false;
+        return category is 110 or (>= 130 and <= 133) or 140 or (>= 150 and <= 174)
+               || (category == 100 && ParamDefaults.Int(a, "categoryPriority") == ParamDefaults.Int(b, "categoryPriority"));
     }
 
+    /// <summary>
+    /// The effects DS3's scripts put on an enemy (<paramref name="added"/>) that would clash with one it already starts
+    /// with (<see cref="Clash"/>): they come later in DS3 and take that one's place then. The row keeps the first, and the
+    /// converted script puts the later one on when DS3's does (the Old Demon King: his row's 10572, and 10575 only once
+    /// the player comes back to the fight).
+    /// </summary>
+    public static List<int> TakeAnothersPlace(IReadOnlyList<int> own, IEnumerable<int> added, Func<int, PARAM.Row?> row)
+    {
+        var starts = own.Select(row).OfType<PARAM.Row>().ToList();
+        var later = new List<int>();
+        foreach (var id in added)
+        {
+            if (row(id) is not { } effect)
+                continue;
+            if (starts.Any(s => Clash(s, effect)))
+                later.Add(id);
+            else
+                starts.Add(effect);
+        }
+        return later;
+    }
+
+    /// <summary>
+    /// Whether a DS3 effect is one only DS3's behaviour scripts read ("[HKS] ..." in Paramdex's names): it says nothing to
+    /// Elden Ring's.
+    /// </summary>
+    internal static bool IsScriptMarker(PARAM.Row ds3Effect) => (ds3Effect.Name ?? "").TrimStart().StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Puts DS3's own effects on a ported row, every one its DS3 row names (they do what DS3's do, or are the markers its
+    /// AI and the map scripts ask for), plus the ones DS3's scripts start it with; and the character's effect binder and
+    /// sound bank. Up to 1.0.1110 the ones that "only scale the enemy's stats" were left out and the template's kept, so
+    /// every ported enemy had the health and attack of the Elden Ring area its template comes from: a High Wall hollow
+    /// soldier, built on a Farum Azula skeleton, had 6.56 times its base health and hit 3.53 times as hard, where DS3's
+    /// High Wall gives 1.12 and 1.11; a peasant hollow 7.33 and 3.8 for 1.27 and 1.26; the Ringed City's vagabonds 1.66
+    /// and 1.49 for 5.42 and 2.54 (all 585 ported rows compared, 2026-12-24). So with the stagger rules: 378 rows flinched
+    /// or stood still like their template. The template's effects of the same kind come off (<see cref="TemplateEffects"/>).
+    /// </summary>
     public void ApplyNpc(PARAM.Row row, PARAM.Row? ds3Row, ChrPort.Plan plan)
     {
         if (!_built.TryGetValue(plan.NewChr, out var built))
@@ -671,14 +728,17 @@ public sealed class ChrEffects
             }
             if (_ds3SpEffects is { } ds3Sp)
             {
-                (ds3Effects, var lost) = OnePerCategory(ds3Effects, id => ds3Sp[id]);
-                built.CategoryDropped = [.. built.CategoryDropped.Union(lost)];
+                var later = TakeAnothersPlace([.. ds3Effects.Where(id => !scriptAdded.Contains(id))], ds3Effects.Where(scriptAdded.Contains), id => ds3Sp[id]);
+                ds3Effects = [.. ds3Effects.Except(later)];
+                built.ScriptLater = [.. built.ScriptLater.Union(later)];
             }
             foreach (var id in ds3Effects)
             {
                 if (_ds3SpEffects?[id] is not { } effect)
                     continue;
-                bool shows = NpcEffectWanted(effect);
+                bool ownEffect = own.Contains(id);
+                bool mark = ScriptMarks.Read(id);
+                bool shows = ownEffect ? mark || !IsScriptMarker(effect) : ShowsOrChains(effect);
                 if (!shows && scriptAdded.Contains(id) && AiSpEffectIds.Contains(id))
                 {
                     // A state the map scripts switch on later, not part of how the enemy starts.
@@ -693,22 +753,38 @@ public sealed class ChrEffects
                         built.ScriptMoments.Add(id);
                     continue;
                 }
-                // The row's own effect a map script checks (Ds3DeathRules: CRIMSONBAT 15200 lets the Demons die at 1 HP).
-                bool scriptChecked = own.Contains(id) && ScriptSpEffectIds.Contains(id);
-                if (!(shows || scriptChecked || AiSpEffectIds.Contains(id)) || _sp.Port(id) is not (> 0 and var newId))
+                if (!(shows || AiSpEffectIds.Contains(id)) || _sp.Port(id) is not (> 0 and var newId))
                 {
                     built.NpcEffectsSkipped++;
                     continue;
                 }
-                if (!have.Add(newId))
-                    continue;
+                if (mark && !built.Marks.Contains(id))
+                    built.Marks.Add(id);
+                // A mark that also shows something (the glowing eyes of a skeleton that will rise) has a row for that beside
+                // Elden Ring's; the mark goes first, because the other shows only while the mark's state is on.
+                if (!Give(newId, id) || (_sp.ShownBeside(id) is > 0 and var beside && !Give(beside, id)))
+                    break;
+            }
+
+            // False when the row has no free slot left.
+            bool Give(int effect, int ds3Id)
+            {
+                if (!have.Add(effect))
+                    return true;
                 int free = Enumerable.Range(0, 32).FirstOrDefault(j => ParamDefaults.Cell(row, $"spEffectID{j}") is not null && ParamDefaults.Int(row, $"spEffectID{j}") <= 0, -1);
                 if (free < 0)
-                    break;
-                ParamDefaults.Set(row, $"spEffectID{free}", newId);
+                {
+                    built.Note = $"NpcParam {row.ID}: its 32 effect slots are full, DS3's {ds3Id} and later ones are left out";
+                    return false;
+                }
+                ParamDefaults.Set(row, $"spEffectID{free}", effect);
                 built.NpcEffects++;
+                return true;
             }
         }
+        // New game plus: DS3's own scaling (74xx, 75xx), not the template's area's.
+        if (_sp is not null && ds3Row is not null && ParamDefaults.Cell(ds3Row, "GameClearSpEffectID") is not null)
+            ParamDefaults.Set(row, "GameClearSpEffectID", _sp.Port(ParamDefaults.Int(ds3Row, "GameClearSpEffectID")));
         if (built.HasBinder)
             ParamDefaults.Set(row, "SfxResBankId", plan.NewChr);
         if (built.Sounds is { BankFile: not null })
@@ -751,7 +827,8 @@ public sealed class ChrEffects
         {
             "new chr\tDS3 chr\tname\teffects ported\teffects wanted\teffect binder\tleft out (reason: count)\tSpEffects cast by moves ported\tcast\tNpcParam effects\tNpcParam effects skipped\t" +
             "sounds ported\tsounds wanted\tsound bank\tsounds left out\tevents added\tevents dropped\ttemplate events dropped\tevents by kind\tnote\t" +
-            "NpcParam effects DS3 scripts only take off (left out)\teffects DS3 scripts put on (added)\teffects that lose to another of their category (left out)\tAI state markers DS3 scripts put on (left out of the row)\tone-off effects DS3 scripts put on (left out of the row)",
+            "NpcParam effects DS3 scripts only take off (left out)\teffects DS3 scripts put on (added)\teffects DS3 scripts put on in the place of another (left to the script)\tAI state markers DS3 scripts put on (left out of the row)\tone-off effects DS3 scripts put on (left out of the row)\t" +
+            "marks the behaviour scripts read (DS3>Elden Ring)\ttemplate SpEffects left off DS3 moves\tDS3 rules in its own behaviour script",
         };
         foreach (var b in _built.Values.OrderBy(b => b.Plan.NewChr))
             lines.Add(string.Join('\t', $"c{b.Plan.NewChr:D4}", $"c{b.Plan.Ds3.Chr:D4}", b.Plan.Ds3.Name.Replace('\t', ' '), b.EffectsPorted, b.EffectsWanted,
@@ -763,7 +840,9 @@ public sealed class ChrEffects
                 b.EventsAdded, b.EventsDropped, b.TemplateDropped,
                 string.Join("; ", b.Events.OrderBy(e => e.Key).Select(e => $"{e.Key}: {e.Value}")), b.Note,
                 string.Join(" ", b.ScriptDropped.Order()), string.Join(" ", b.ScriptAdded.Order()),
-                string.Join(" ", b.CategoryDropped.Order()), string.Join(" ", b.ScriptMarkers.Order()), string.Join(" ", b.ScriptMoments.Order())));
+                string.Join(" ", b.ScriptLater.Order()), string.Join(" ", b.ScriptMarkers.Order()), string.Join(" ", b.ScriptMoments.Order()),
+                string.Join(" ", b.Marks.Order().Select(m => SpEffectId(m) == m ? $"{m}" : $"{m}>{SpEffectId(m)}")), b.TemplateSpEffects,
+                string.Join("; ", b.Rules.Select(r => $"{string.Join("+", r.Marks)} {r.Function}"))));
         foreach (var (id, reason) in _converter.Reasons.OrderBy(r => r.Key).Take(400))
             lines.Add($"# f{id}: {reason}");
         _sp?.WriteReport(_ctx, "enemy-speffects.tsv");

@@ -24,9 +24,11 @@ public sealed class MapTextures
 
     public int Count => _needed.Count;
 
-    /// <summary>Notes the textures one DS3 map's models use.</summary>
-    public void Need(IEnumerable<string> textures, MapId ds3)
+    /// <summary>Notes the textures one DS3 map's models use, and which of them are normal maps (<see cref="MapModelPort.Normals"/>).</summary>
+    public void Need(IEnumerable<string> textures, MapId ds3, IReadOnlyDictionary<string, string>? normals = null)
     {
+        foreach (var (normal, reflectance) in normals ?? new Dictionary<string, string>())
+            MapModelPort.NoteNormal(_normals, normal, reflectance);
         if (!_byMap.TryGetValue(ds3.ToString(), out var ofMap))
             _byMap[ds3.ToString()] = ofMap = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var t in textures)
@@ -36,14 +38,8 @@ public sealed class MapTextures
         }
     }
 
-    // Every texture some ported material reads as its normal map. Texture names are one space for all areas.
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> NormalNames = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>Notes that a ported material reads this texture as its normal map (see <see cref="OpaqueNormal"/>).</summary>
-    public static void NoteNormal(string name) => NormalNames.TryAdd(name, 0);
-
-    /// <summary>Whether a ported material reads this texture as its normal map.</summary>
-    public static bool IsNormal(string name) => NormalNames.ContainsKey(name);
+    // Every texture some ported material of the area reads as its normal map, and the reflectance map drawn with it ("" = none).
+    private readonly Dictionary<string, string> _normals = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// A DS3 normal map with its alpha made solid, or null when it already is (or can't be read).
@@ -143,12 +139,19 @@ public sealed class MapTextures
         {
             key.Add(name);
             key.Add(map.ToString());
-            key.Add(IsNormal(name) ? "normal" : "");
+            key.Add(_normals.TryGetValue(name, out var over) ? "normal over " + over : "");
             if (MapSkyFades.Recipes.TryGetValue(name, out var r))
             {
                 key.Add($"{r.Kind}|{r.Albedo}|{V(r.AlbedoScale)}|{r.Mask1}|{V(r.Mask1Scale)}|{r.Mask2}|{V(r.Mask2Scale)}|{V(r.UvMin)}|{V(r.UvSpan)}");
                 key.Add(r.Fade);
             }
+            if (MapBlendEdges.Recipes.TryGetValue(name, out var edge))
+            {
+                key.Add(edge.Source ?? "");
+                key.Add(edge.Table);
+            }
+            if (MapSurfaces.Recipes.TryGetValue(name, out var pair))
+                key.Add($"{pair.Colour}|{pair.Reflectance}");
             // The DS3 character or object binder a texture would be borrowed from (Borrowed), when it names one.
             if (name.Length > 1 && name[0] is 'c' or 'C' or 'o' or 'O' or 'm' or 'M')
                 foreach (var source in BorrowSources(name, ds3.Contains, paths.Value))
@@ -167,12 +170,21 @@ public sealed class MapTextures
                 key.Add(t.Bytes);
             }
         // The flat textures every area binder holds (and the stand-in for a texture DS3 doesn't have).
-        key.Add($"{MapModelPort.BlackMetallic}|{MapModelPort.FlatNormal}|{MapModelPort.LightmapDark}|{MapModelPort.LightmapEdge}");
+        key.Add($"{MapModelPort.BlackMetallic}|{MapModelPort.FlatNormal}|{MapModelPort.LightmapDark}|{MapModelPort.LightmapEdge}|{MapFarFog.White}");
         key.Add(ModelPort.BlackBc4Dds());
         key.Add(ModelPort.FlatNormalDds());
+        key.Add(FlatDullNormal());
         key.Add(ModelPort.SolidDxt1(MapModelPort.LightmapDarkRgb565));
         key.Add(ModelPort.SolidDxt1(0x8410));
+        key.Add(ModelPort.SolidDxt1(0xFFFF));
     }
+
+    /// <summary>
+    /// <see cref="MapModelPort.FlatNormal"/>: straight up and no gloss (blue 0). DS3's shaders for materials with no normal map have no
+    /// highlight either; up to 1.0.112x the flat map's blue was the 0.5 of a flat map's third axis, which Elden Ring reads
+    /// as polished stone.
+    /// </summary>
+    private static byte[] FlatDullNormal() => ModelPort.SolidDxt1(0x8400);
 
     private string WriteBinder(PorterContext ctx, GameArchives ds3, GameArchives er, string writeBhd, string writeBdt)
     {
@@ -184,6 +196,16 @@ public sealed class MapTextures
         var sources = new Dictionary<string, BinderFile>(StringComparer.OrdinalIgnoreCase);
         var skySources = _needed.Keys.Select(n => MapSkyFades.Recipes.TryGetValue(n, out var r) ? r : null).OfType<MapSkyFades.Recipe>()
             .SelectMany(r => new[] { r.Albedo, r.Mask1, r.Mask2 }).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // The DS3 edge and mask textures the layered materials' edge textures are made from (MapBlendEdges).
+        var edgeRecipes = _needed.Select(kv => (Name: kv.Key, Map: kv.Value, Recipe: MapBlendEdges.Recipes.GetValueOrDefault(kv.Key))).Where(x => x.Recipe is not null).ToList();
+        skySources.UnionWith(edgeRecipes.SelectMany(x => MapBlendEdges.SourceNames(x.Recipe!, x.Map)));
+        // The DS3 colour and reflectance maps the metal surfaces' textures are made from, and the reflectance maps the
+        // normal maps' gloss is converted under (MapSurfaces).
+        var surfaceRecipes = _needed.Select(kv => (Map: kv.Value, Recipe: MapSurfaces.Recipes.GetValueOrDefault(kv.Key))).Where(x => x.Recipe is not null)
+            .DistinctBy(x => x.Recipe!.ColourName, StringComparer.OrdinalIgnoreCase).Select(x => (x.Map, Recipe: x.Recipe!)).ToList();
+        skySources.UnionWith(surfaceRecipes.SelectMany(x => MapSurfaces.SourceNames(x.Recipe.Colour, x.Map).Concat(MapSurfaces.SourceNames(x.Recipe.Reflectance, x.Map))));
+        skySources.UnionWith(_normals.Where(kv => kv.Value.Length > 0 && _needed.ContainsKey(kv.Key)).SelectMany(kv => MapSurfaces.SourceNames(kv.Value, _needed[kv.Key])));
+        static bool Made(string name) => MapBlendEdges.Recipes.ContainsKey(name) || MapSurfaces.Recipes.ContainsKey(name);
         bool Wanted(string name) => _needed.ContainsKey(name) || skySources.Contains(name);
         var areasRead = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void ReadArea(string area)
@@ -197,12 +219,14 @@ public sealed class MapTextures
         }
         foreach (var ds3Area in _needed.Values.Select(m => m.AreaFolder).Distinct())
             ReadArea(ds3Area);
-        foreach (var name in _needed.Keys.Where(n => !sources.ContainsKey(n)).ToList())
+        foreach (var name in _needed.Keys.Where(n => !sources.ContainsKey(n) && !Made(n)).ToList())
             if (name.Length > 3 && name[0] is 'm' or 'M' && char.IsDigit(name[1]) && char.IsDigit(name[2]))
                 ReadArea("m" + name[1..3]);
         // Textures a map piece or object borrows from a character or an object (Father Ariandel's bowl o459050 has no
         // textures of its own in its objbnd; the Painted World's corpses wear c1399's): looked up in that binder.
-        var borrowed = Borrowed(ds3, _needed.Keys.Where(n => !sources.ContainsKey(n) && !_provided.ContainsKey(n)).ToList());
+        var borrowed = Borrowed(ds3, _needed.Keys.Where(n => !sources.ContainsKey(n) && !_provided.ContainsKey(n) && !Made(n))
+            .Concat(surfaceRecipes.SelectMany(x => new[] { x.Recipe.Colour, x.Recipe.Reflectance }).Where(n => !sources.ContainsKey(n) && !_provided.ContainsKey(n) && Ds3Surface.FlatColour(n) is null))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList());
 
         var area = _er.AreaFolder;
         var target = CommonBinder(area);
@@ -256,6 +280,43 @@ public sealed class MapTextures
             decoded[name] = tpf.Textures.FirstOrDefault(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? tpf.Textures.FirstOrDefault();
         });
 
+        // The layered materials' edge textures, each made from one DS3 texture (MapBlendEdges). Their sources are found one
+        // at a time (that can read another area's binder), then decoded and encoded side by side.
+        var edges = new System.Collections.Concurrent.ConcurrentDictionary<string, TPF.Texture>(StringComparer.OrdinalIgnoreCase);
+        int flatEdges = 0;
+        {
+            var found = edgeRecipes.ToDictionary(x => x.Name, x => MapBlendEdges.SourceNames(x.Recipe!, x.Map).Select(FindSource).FirstOrDefault(t => t is not null),
+                StringComparer.OrdinalIgnoreCase);
+            Parallel.ForEach(edgeRecipes, Parallelism.Options, x =>
+            {
+                edges[x.Name] = MapBlendEdges.Build(x.Name, x.Recipe!, found[x.Name], out bool flat);
+                if (flat)
+                    Interlocked.Increment(ref flatEdges);
+            });
+        }
+
+        // The metal surfaces' colour and metal maps (MapSurfaces), and the reflectance map each normal map needs: found one
+        // at a time for the same reason, then made side by side.
+        var surfaces = new System.Collections.Concurrent.ConcurrentDictionary<string, TPF.Texture>(StringComparer.OrdinalIgnoreCase);
+        int metalPairs = 0, plainPairs = 0;
+        {
+            TPF.Texture? Of(string name, MapId map) =>
+                Ds3Surface.FlatColour(name) is not null ? null : MapSurfaces.SourceNames(name, map).Select(FindSource).FirstOrDefault(t => t is not null);
+            var found = surfaceRecipes.Select(x => (x.Recipe, Colour: Of(x.Recipe.Colour, x.Map), Reflectance: Of(x.Recipe.Reflectance, x.Map))).ToList();
+            Parallel.ForEach(found, Parallelism.Options, x =>
+            {
+                if (MapSurfaces.Build(x.Recipe, x.Colour, x.Reflectance, out bool plain) is not { } made)
+                    return;
+                surfaces[x.Recipe.ColourName] = made.Colour;
+                surfaces[x.Recipe.MetalName] = made.Metal;
+                Interlocked.Increment(ref plain ? ref plainPairs : ref metalPairs);
+            });
+        }
+        var glossOver = new Dictionary<string, TPF.Texture?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (normal, reflectance) in _normals)
+            if (reflectance.Length > 0 && Ds3Surface.FlatColour(reflectance) is null && _needed.TryGetValue(normal, out var map) && !glossOver.ContainsKey(reflectance))
+                glossOver[reflectance] = MapSurfaces.SourceNames(reflectance, map).Select(FindSource).FirstOrDefault(t => t is not null);
+
         int added = 0, baked = 0;
         var missing = new List<string>();
         var bakeFailed = new List<string>();
@@ -275,6 +336,8 @@ public sealed class MapTextures
                 }
                 baked++;
             }
+            else if (edges.TryGetValue(name, out var edge) || surfaces.TryGetValue(name, out edge))
+                texture = edge;
             else if (_provided.TryGetValue(name, out var given) || borrowed.TryGetValue(name, out given))
                 texture = new TPF.Texture(name, given.Format, given.Flags1, given.Bytes, TPF.TPFPlatform.PC) { Type = given.Type, Mipmaps = given.Mipmaps };
             else if (decoded.TryGetValue(name, out var read))
@@ -295,12 +358,24 @@ public sealed class MapTextures
             kept.Remove(name);
             added++;
         }
-        // Normal maps the way Elden Ring's are: no height in alpha (OpaqueNormal).
-        int opaqued = 0;
+        // Normal maps the way Elden Ring's are: its own gloss curve in blue (Ds3Surface), no height in alpha (OpaqueNormal).
+        int opaqued = 0, glossed = 0, glossKept = 0;
         {
-            var normals = textures.Where(kv => IsNormal(kv.Key) && !kept.Contains(kv.Key)).Select(kv => kv.Value).ToList();
+            var absent = missing.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var normals = textures.Where(kv => _normals.ContainsKey(kv.Key) && !kept.Contains(kv.Key) && !absent.Contains(kv.Key)).Select(kv => kv.Value).ToList();
             Parallel.ForEach(normals, Parallelism.Options, t =>
             {
+                byte[]? shiny = null;
+                var over = _normals[t.Name];
+                try { shiny = Ds3Surface.Normal(t.Bytes, glossOver.GetValueOrDefault(over)?.Bytes, over.Length > 0 ? over : null); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { Console.Error.WriteLine($"warning: {t.Name}: DS3's gloss kept as it is ({ex.GetType().Name}: {ex.Message})"); }
+                if (shiny is null)
+                    Interlocked.Increment(ref glossKept);
+                else
+                {
+                    t.Bytes = shiny;
+                    Interlocked.Increment(ref glossed);
+                }
                 if (OpaqueNormal(t.Bytes) is not { } solid)
                     return;
                 t.Bytes = solid;
@@ -311,9 +386,10 @@ public sealed class MapTextures
         }
         // The flat metallic map every ported map material points at (Elden Ring reads metallic, DS3 had none).
         textures[MapModelPort.BlackMetallic] = new TPF.Texture(MapModelPort.BlackMetallic, 103, 0, ModelPort.BlackBc4Dds(), TPF.TPFPlatform.PC);
-        textures[MapModelPort.FlatNormal] = new TPF.Texture(MapModelPort.FlatNormal, 0, 0, ModelPort.FlatNormalDds(), TPF.TPFPlatform.PC);
+        textures[MapModelPort.FlatNormal] = new TPF.Texture(MapModelPort.FlatNormal, 0, 0, FlatDullNormal(), TPF.TPFPlatform.PC);
         // The "lightmap" kind's second layer and blend edge (MapModelPort.Lightmaps).
         textures[MapModelPort.LightmapDark] = new TPF.Texture(MapModelPort.LightmapDark, 0, 0, ModelPort.SolidDxt1(MapModelPort.LightmapDarkRgb565), TPF.TPFPlatform.PC);
+        textures[MapFarFog.White] = new TPF.Texture(MapFarFog.White, 0, 0, ModelPort.SolidDxt1(0xFFFF), TPF.TPFPlatform.PC);
         textures[MapModelPort.LightmapEdge] = new TPF.Texture(MapModelPort.LightmapEdge, 0, 0, ModelPort.SolidDxt1(0x8410), TPF.TPFPlatform.PC);
 
         // What the textures take in graphics memory (summed below), before the textures are let go.
@@ -338,6 +414,13 @@ public sealed class MapTextures
         if (baked > 0 || bakeFailed.Count > 0)
             summary += $"; {baked} sky layer textures with DS3's fade baked in"
                        + (bakeFailed.Count > 0 ? $" ({bakeFailed.Count} whose DS3 albedo wasn't found, written see-through: {string.Join(", ", bakeFailed.Take(20))})" : "");
+        if (edges.Count > 0)
+            summary += $"; {edges.Count} layer edge textures made from DS3's blend edges and masks"
+                       + (flatEdges > 0 ? $" ({flatEdges} flat: they name no DS3 texture, or one that wasn't found)" : "");
+        if (metalPairs + plainPairs > 0)
+            summary += $"; {metalPairs} metal and wet surfaces made from DS3's colour and reflectance maps"
+                       + (plainPairs > 0 ? $" ({plainPairs} more reflect no more than stone, or their reflectance map wasn't found)" : "");
+        summary += $"; DS3's gloss converted to Elden Ring's in {glossed} normal maps" + (glossKept > 0 ? $" ({glossKept} in a format the porter can't change)" : "");
         summary += $"; {opaqued} normal maps with a DS3 layer height in alpha written solid, as Elden Ring's are";
         if (missing.Count > 0)
             summary += $"; {missing.Count} not found in DS3 and given a grey stand-in ({string.Join(", ", missing.Take(60))}{(missing.Count > 60 ? ", ..." : "")})";

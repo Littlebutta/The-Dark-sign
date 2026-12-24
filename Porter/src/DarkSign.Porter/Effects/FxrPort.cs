@@ -227,10 +227,17 @@ public static partial class FxrPort
                                   : $"{kept} keep it held: Elden Ring ends the ported sound with its Stop event when the effect ends" +
                                     (kept < held.Count ? $"; {held.Count - kept} play theirs once (not a ported sound)" : "")));
         }
-        var mapJson = JsonSerializer.Serialize(new Dictionary<string, Dictionary<string, int>>
+        // How bright they are drawn (EffectStrength), and which of their models the scene lights instead.
+        var strengths = ds3.Strengths(effects.Keys);
+        var litModels = ds3.LitModels(effects.Values.SelectMany(e => e.Info.Models));
+        Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"effects: drawn at {strengths["all"]:0.###} of DS3's strength (DS3's exposure over the port's), a map's own at {strengths.Values.Min():0.###} to {strengths.Values.Max():0.###}; {litModels.Count} lit effect models keep DS3's"));
+        var mapJson = JsonSerializer.Serialize(new Dictionary<string, object>
         {
-            ["once"] = new() { ["all"] = 1 },
-            ["lights"] = new() { ["all"] = 1 },
+            ["once"] = new Dictionary<string, int> { ["all"] = 1 },
+            ["lights"] = new Dictionary<string, int> { ["all"] = 1 },
+            ["strength"] = strengths,
+            ["litModels"] = litModels,
             ["held"] = stoppable,
             ["sfx"] = effects.Keys.ToDictionary(id => id.ToString(), id => IdBase + id),
             [((int)Kind.Texture).ToString()] = textures.ToDictionary(t => t.Key.ToString(), t => t.Value),
@@ -295,7 +302,7 @@ public static partial class FxrPort
         var lit = effects.Where(e => e.Value.Info.Lights > 0).OrderBy(e => e.Key).ToList();
         if (lit.Count > 0)
             Console.WriteLine($"effects: {lit.Count} DS3 effects carry {lit.Sum(e => e.Value.Info.Lights)} point and spot lights ({string.Join(" ", lit.Take(12).Select(e => $"f{e.Key}"))}{(lit.Count > 12 ? " ..." : "")}); " +
-                              ("set up as Elden Ring's own (strength x10, dimmed in daylight; DS3's small pools keep a tight falloff of 0.25)"));
+                              ("set up as Elden Ring's own (strength x10 at exposure 1.4, dimmed in daylight; DS3's small pools keep a tight falloff of 0.25)"));
 
         // 4. Add the effects, their resource lists and their textures to Elden Ring's common effect binder.
         var added = new Dictionary<string, int>();
@@ -469,12 +476,33 @@ public static partial class FxrPort
         internal Dictionary<int, Ds3File> Fxr { get; } = [];
         internal Dictionary<(Kind, int), Ds3File> Resources { get; } = [];
 
+        /// <summary>DS3's exposure by map area (<see cref="EffectStrength.Exposures"/>).</summary>
+        internal Dictionary<int, float> Exposures { get; init; } = [];
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<int, bool> _lit = new();
+
         public bool Has(int fxrId) => Fxr.ContainsKey(fxrId);
+
+        /// <summary>fxr-port.js's map.strength for these effects: "all", and each effect of a map's own binder at that
+        /// map's exposure (<see cref="EffectStrength"/>).</summary>
+        internal Dictionary<string, float> Strengths(IEnumerable<int> ids)
+        {
+            var strengths = new Dictionary<string, float> { ["all"] = EffectStrength.Of(null) };
+            foreach (var id in ids.Order())
+                if (Fxr.TryGetValue(id, out var file) && EffectStrength.AreaOf(file.Binder) is { } area && Exposures.TryGetValue(area, out var exposure))
+                    strengths[id.ToString()] = EffectStrength.Of(exposure);
+            return strengths;
+        }
+
+        /// <summary>fxr-port.js's map.litModels: the ones of these DS3 models that the scene lights (<see cref="EffectModelPort.LitOnly"/>).</summary>
+        internal Dictionary<string, int> LitModels(IEnumerable<int> models) =>
+            models.Where(m => m > 0).Distinct().Order()
+                .Where(m => _lit.GetOrAdd(m, id => Resources.TryGetValue((Kind.Model, id), out var file) && EffectModelPort.LitOnly(file.File.Bytes)))
+                .ToDictionary(m => m.ToString(), _ => 1);
     }
 
     public static Ds3Effects Ds3Index(GameArchives ds3)
     {
-        var index = new Ds3Effects();
+        var index = new Ds3Effects { Exposures = EffectStrength.Exposures(ds3) };
         foreach (var entry in ds3.Entries.Where(e => e.Path is { } p && p.StartsWith("/sfx/") && p.EndsWith(".ffxbnd.dcx", StringComparison.OrdinalIgnoreCase))
                      .OrderBy(e => e.Path!.Contains("common", StringComparison.OrdinalIgnoreCase) ? 0 : 1).ThenBy(e => e.Path, StringComparer.Ordinal))
         {
@@ -574,6 +602,14 @@ public static partial class FxrPort
         /// <summary>For the self-tests: a small DS3 effect with one texture that plays another effect (child > 0).</summary>
         public byte[] Sample(int id, int child, int texture, int heldSound = 0, int blendMode = 2) =>
             (byte[])_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("sample"), id, child, texture, heldSound, blendMode).ToObject()!;
+
+        /// <summary>For the self-tests: a DS3 effect with a billboard in each blend mode, a heat shimmer, a blur and two models, all at strength 2.</summary>
+        public byte[] StrengthSample(int id, int texture, int[] blendModes, int model, int model2) =>
+            (byte[])_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("strengthSample"), id, texture, JsonSerializer.Serialize(blendModes), model, model2).ToObject()!;
+
+        /// <summary>For the self-tests: the strengths (rgbMultiplier) of a converted effect's actions, in order.</summary>
+        public float[] StrengthsOfConverted(byte[] bytes) =>
+            JsonSerializer.Deserialize<float[]>(_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("strengthsOfConverted"), _engine.Intrinsics.Uint8Array.Construct(bytes)).AsString())!;
 
         /// <summary>For the self-tests: a small DS3 effect that draws one additive billboard in a colour and, with
         /// <paramref name="light"/>, carries a point light of radius 3 with that falloff.</summary>

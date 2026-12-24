@@ -19,18 +19,18 @@ namespace DarkSign.Porter.Maps;
 /// so an overlay can't stand solid where DS3 shows the ground under it even if the Elden Ring shader ignores the
 /// channel.</item>
 /// <item><b>Two-layer materials</b> (M[ARSN]_m, _l_m, _l_p_m, _p_m: GXFlver_ColDifSpcBumpMulMask): alpha is the
-/// weight of the first layer (g_DiffuseTexture on UV 1) over the second (g_DiffuseTexture2 on UV 2, its own tiling).
-/// m000080's ash-covered brick has alpha 0 on all 55,785 vertices: it is ash (the second layer, m40_00_o329222_332)
-/// with the plain brick overlay above it fading in. Elden Ring has no matching two-layer map shader in use (one mesh
-/// in all of Stormveil names [Mb2], and it blends by mask), so each triangle takes the layer its corners mostly
-/// show: the mesh is split in two, the second half drawn with the second layer's textures, UVs and tangents. A triangle
-/// whose corners disagree is cut along the line where the first layer's weight passes <see cref="FirstLayerFrom"/>
-/// (<see cref="MapLayerContours"/>).
-/// <para>Up to 1.0.681 the weight was the vertex alpha alone. But DS3 mixes the layers per pixel by a blend mask
-/// texture (<see cref="MapMasks"/>), and most two-layer meshes have one alpha on every vertex (0 on the Road of
-/// Sacrifices' floor), so a whole floor showed its second layer: moss with none of DS3's brick. The weight is now
-/// the mask read where each vertex lies times one minus its alpha (<see cref="SecondLayerScore"/>), and each mesh gives
-/// its second layer the share of its surface DS3's linear mix shows of it (<see cref="SecondLayerShare"/>).</para></item>
+/// weight of the second layer (g_DiffuseTexture2 on UV 2, its own tiling) over the first (g_DiffuseTexture on UV 1),
+/// pushed up or down per pixel by a blend mask texture. This is the formula of DS3's compiled shader
+/// (<see cref="MapBlendEdges.SecondLayer"/>, read 2026-12-24): <b>alpha 0 is the first layer alone, alpha 1 the second
+/// alone, whatever the mask says</b>. From 1.0.341 to 1.0.11xx the port had it the other way round (first alpha alone,
+/// then mask x (1 - alpha)), reasoned from pictures: the walls of the Road of Sacrifices wore moss DS3 doesn't show there,
+/// Firelink's brick was drawn as ash, and the far hills of the High Wall and the Painted World were bare rock.
+/// <para>A mesh with one layer in sight is drawn with it. One that mixes stays whole on Elden Ring's two-layer map
+/// shader ([Mb2], <see cref="MapLayeredMaterials"/>), its weight the alpha and its edge texture made from the mask
+/// (<see cref="MapBlendEdges.MaskFit"/>). That shader reads one UV set, and DS3 three: the second layer's and the mask's
+/// are written as tilings of the first (<see cref="UvScale"/>). A mask too large to repeat over the mesh is read at the
+/// vertices instead. Only what has no such template (alpha-tested types) is still cut in two along the line where the
+/// second layer's weight passes one half (<see cref="MapLayerContours"/>).</para></item>
 /// </list>
 /// Terrain blends (_2m/_3m/_4m, GSBlendMap: alpha 1 everywhere) are drawn by layer in <see cref="MapTerrainBlends"/>; grass (vertex colour sways it), snow, water and
 /// scrolling materials keep their alpha meaning to themselves and are not touched.
@@ -41,8 +41,8 @@ public static class MapOverlays
     /// <summary>A triangle whose three corners are all below this alpha is left out of an overlay mesh.</summary>
     public const float OverlayCut = 0.5f;
 
-    /// <summary>A two-layer triangle whose corners average at least this alpha shows the first layer.</summary>
-    public const float FirstLayerFrom = 0.5f;
+    /// <summary>Where a two-layer mesh has to be cut, the second layer covers the first from this weight.</summary>
+    public const float SecondLayerFrom = 0.5f;
 
     public enum Kind { None, Overlay, TwoLayer }
 
@@ -71,50 +71,51 @@ public static class MapOverlays
     /// <summary>What <see cref="Apply"/> did to one model, for the port log.</summary>
     public sealed class Stats
     {
-        public int TwoLayerMeshes, SecondLayerTriangles, TwoLayerTriangles;
-        /// <summary>Two-layer meshes whose blend mask was not found: split by vertex alpha alone.</summary>
+        /// <summary>Two-layer meshes, and how each was drawn: with one layer, mixed by Elden Ring's shader, or cut in two.</summary>
+        public int TwoLayerMeshes, FirstLayerMeshes, SecondLayerMeshes, MixedMeshes, CutMeshes;
+        /// <summary>Of the mixed ones: how the second layer's and the mask's UV sets were written as tilings of the first.</summary>
+        public int AlignedSecond, AlignedMask, VertexMask;
+        /// <summary>Mixing two-layer meshes whose material names no blend mask.</summary>
         public int NoMaskMeshes;
-        /// <summary>Triangles added to masked meshes so the cut can follow the mask (<see cref="Refine"/>).</summary>
+        /// <summary>Triangles of the cut meshes, and of them the second layer's.</summary>
+        public int SecondLayerTriangles, TwoLayerTriangles;
+        /// <summary>Triangles added so the vertices can follow a mask (<see cref="Refine"/>).</summary>
         public int RefinedTriangles;
         /// <summary>One-layer meshes with vertex alpha under 1 drawn solid.</summary>
         public int SolidOverlayMeshes;
 
-        /// <summary>Area of the masked two-layer meshes, and of it the second layer's share by DS3's mix (m2 x 1000).</summary>
-        public long MaskedArea, SecondLayerArea;
-
-        public void AddShare(float area, float share)
-        {
-            Interlocked.Add(ref MaskedArea, (long)(area * 1000));
-            Interlocked.Add(ref SecondLayerArea, (long)(area * share * 1000));
-        }
-
         public void Add(Stats other)
         {
-            Interlocked.Add(ref MaskedArea, other.MaskedArea);
-            Interlocked.Add(ref SecondLayerArea, other.SecondLayerArea);
-            Interlocked.Add(ref SolidOverlayMeshes, other.SolidOverlayMeshes);
             Interlocked.Add(ref TwoLayerMeshes, other.TwoLayerMeshes);
+            Interlocked.Add(ref FirstLayerMeshes, other.FirstLayerMeshes);
+            Interlocked.Add(ref SecondLayerMeshes, other.SecondLayerMeshes);
+            Interlocked.Add(ref MixedMeshes, other.MixedMeshes);
+            Interlocked.Add(ref CutMeshes, other.CutMeshes);
+            Interlocked.Add(ref AlignedSecond, other.AlignedSecond);
+            Interlocked.Add(ref AlignedMask, other.AlignedMask);
+            Interlocked.Add(ref VertexMask, other.VertexMask);
+            Interlocked.Add(ref NoMaskMeshes, other.NoMaskMeshes);
             Interlocked.Add(ref SecondLayerTriangles, other.SecondLayerTriangles);
             Interlocked.Add(ref TwoLayerTriangles, other.TwoLayerTriangles);
-            Interlocked.Add(ref NoMaskMeshes, other.NoMaskMeshes);
             Interlocked.Add(ref RefinedTriangles, other.RefinedTriangles);
+            Interlocked.Add(ref SolidOverlayMeshes, other.SolidOverlayMeshes);
         }
 
         public string Summary =>
             $"vertex alpha: {SolidOverlayMeshes} one-layer meshes with vertex alpha under 1 drawn solid (DS3 draws them); "
-            + $"{TwoLayerMeshes} two-layer meshes split by layer ({SecondLayerTriangles:N0} of {TwoLayerTriangles:N0} triangles show the second layer; "
-            + $"{TwoLayerMeshes - NoMaskMeshes} by DS3's blend mask, {NoMaskMeshes} by vertex alpha alone, their mask not found; "
-            + $"{RefinedTriangles:N0} triangles added so the cuts follow the masks; second layer on "
-            + $"{(MaskedArea > 0 ? 100.0 * SecondLayerArea / MaskedArea : 0):F1}% of {MaskedArea / 1000:N0} m2 of masked surface)";
+            + $"{TwoLayerMeshes} two-layer meshes: {FirstLayerMeshes} show the first layer alone (alpha 0), {SecondLayerMeshes} the second alone (alpha 1), "
+            + $"{MixedMeshes} mixed softly by Elden Ring's two-layer material (second layer in line with the first on {AlignedSecond}, mask on {AlignedMask}, "
+            + $"mask read at the vertices on {VertexMask}, no mask named on {NoMaskMeshes}), {CutMeshes} cut in two "
+            + $"({SecondLayerTriangles:N0} of {TwoLayerTriangles:N0} triangles show the second layer); {RefinedTriangles:N0} triangles added so vertices follow the masks";
     }
 
     /// <summary>
-    /// Rewrites a DS3 FLVER's two-layer meshes in place (before the materials are converted): each triangle takes the
-    /// layer its corners show, cut along the line between them (<see cref="MapLayerContours"/>). One-layer meshes are
+    /// Rewrites a DS3 FLVER's two-layer meshes in place (before the materials are converted): each is drawn with the one
+    /// layer it shows, kept whole on a layered material (<paramref name="plan"/>), or cut in two. One-layer meshes are
     /// left as they are, drawn solid: their vertex alpha is not a fade (Firelink Shrine's tunnel walls, Undead
     /// Settlement's houses). Returns the meshes whose vertex alpha the converted vertices should keep (none here).
     /// </summary>
-    public static HashSet<FLVER2.Mesh> Apply(FLVER2 flver, Stats stats, Func<string, MapMasks.Mask?>? masks = null)
+    public static HashSet<FLVER2.Mesh> Apply(FLVER2 flver, Stats stats, Func<string, MapMasks.Mask?>? masks = null, MapLayeredMaterials.Plan? plan = null)
     {
         var keepAlpha = new HashSet<FLVER2.Mesh>();
         var secondLayer = new Dictionary<int, int>();   // material index -> its second-layer copy
@@ -123,64 +124,186 @@ public static class MapOverlays
             if (mesh.MaterialIndex < 0 || mesh.MaterialIndex >= flver.Materials.Count || mesh.Vertices.Count == 0)
                 continue;
             var material = flver.Materials[mesh.MaterialIndex];
-            switch (KindOf(material))
-            {
-                case Kind.Overlay:
-                    if (mesh.Vertices.Any(v => Alpha(v) < 0.999f))
-                        stats.SolidOverlayMeshes++;
-                    break;
+            var kind = KindOf(material);
+            if (kind == Kind.Overlay && mesh.Vertices.Any(v => Alpha(v) < 0.999f))
+                stats.SolidOverlayMeshes++;
+            if (kind != Kind.TwoLayer)
+                continue;
 
-                case Kind.TwoLayer:
-                    if (!secondLayer.TryGetValue(mesh.MaterialIndex, out var second))
-                    {
-                        flver.Materials.Add(SecondLayer(material));
-                        secondLayer[mesh.MaterialIndex] = second = flver.Materials.Count - 1;
-                    }
-                    // Part 1 is the first layer (its weight at least half), part 0 the second; cut along the line between them.
-                    var mask = material.Textures.FirstOrDefault(t => t.ParamName == MaskParam && t.Path.Length > 0) is { } maskTexture
-                        ? masks?.Invoke(maskTexture.Path) : null;
-                    if (mask is null)
-                        stats.NoMaskMeshes++;
-                    // The mask can only be followed where the mesh has vertices: a slab top of two triangles would
-                    // be cut into one long wedge, so sides the mask could change along are halved first.
-                    if (mask is not null && mesh.Vertices.Any(v => Alpha(v) < 0.999f))
-                        stats.RefinedTriangles += Refine(mesh, MaskSide);
-                    Func<FLVER.Vertex, float> weight = v => Alpha(v);
-                    if (mask is not null)
-                    {
-                        int level = mask.LevelFor(MaskStep(mesh));
-                        float share = SecondLayerShare(mesh, mask);
-                        float above = ScoreThreshold(mesh, v => SecondLayerScore(v, mask, level), share);
-                        weight = v => FirstLayerWeight(SecondLayerScore(v, mask, level), above);
-                        stats.AddShare(MeshArea(mesh), share);
-                    }
-                    var split = MapLayerContours.Split(mesh, 2, (v, _) => weight(v), _ => true, FirstLayerFrom, true, out _);
-                    int toSecond = MapLayerContours.Triangles(mesh, split[0]);
-                    var copy = Copy(mesh);
-                    stats.TwoLayerMeshes++;
-                    stats.SecondLayerTriangles += toSecond;
-                    stats.TwoLayerTriangles += toSecond + MapLayerContours.Triangles(mesh, split[1]);
-                    Use(mesh, split[1]);
-                    Use(copy, split[0]);
-                    if (copy.FaceSets.Any(f => f.Indices.Count > 0))
-                    {
-                        copy.MaterialIndex = second;
-                        foreach (var v in copy.Vertices)
-                        {
-                            // The second layer's UV (DS3's UV 2) and tangent take the first's place.
-                            if (v.UVs.Count > 1)
-                                v.UVs[0] = v.UVs[1];
-                            if (v.Tangents.Count > 1)
-                                v.Tangents[0] = v.Tangents[1];
-                        }
-                        flver.Meshes.Insert(flver.Meshes.IndexOf(mesh) + 1, copy);
-                    }
-                    if (mesh.FaceSets.All(f => f.Indices.Count == 0))
-                        flver.Meshes.Remove(mesh);
-                    break;
+            stats.TwoLayerMeshes++;
+            if (mesh.Vertices.Max(Alpha) <= 1.5f / 255)
+            {
+                stats.FirstLayerMeshes++;
+                continue;
             }
+            int Second()
+            {
+                if (!secondLayer.TryGetValue(mesh.MaterialIndex, out var second))
+                {
+                    flver.Materials.Add(SecondLayer(material));
+                    secondLayer[mesh.MaterialIndex] = second = flver.Materials.Count - 1;
+                }
+                return second;
+            }
+            if (mesh.Vertices.Min(Alpha) >= 1 - 1.5f / 255)
+            {
+                mesh.MaterialIndex = Second();
+                UseSecondUv(mesh);
+                stats.SecondLayerMeshes++;
+                continue;
+            }
+            var maskTexture = material.Textures.FirstOrDefault(t => t.ParamName == MaskParam && t.Path.Length > 0);
+            if (maskTexture is null)
+                stats.NoMaskMeshes++;
+            float contrast = MapLayeredMaterials.MaskContrast(flver, material);
+            if (plan is not null && plan.Has(2) && MapLayeredMaterials.Fits(material) && MapModelPort.Ds3Texture(material, "albedo") is not null)
+            {
+                Mix(flver, mesh, material, maskTexture, contrast, stats, masks, plan);
+                stats.MixedMeshes++;
+                continue;
+            }
+
+            // Cut in two: part 1 is the second layer, part 0 the first.
+            var weight = SecondLayerWeight(mesh, maskTexture, contrast, stats, masks);
+            var split = MapLayerContours.Split(mesh, 2, (v, _) => weight(v), _ => true, SecondLayerFrom, true, out _);
+            int toSecond = MapLayerContours.Triangles(mesh, split[1]);
+            var copy = Copy(mesh);
+            stats.CutMeshes++;
+            stats.SecondLayerTriangles += toSecond;
+            stats.TwoLayerTriangles += toSecond + MapLayerContours.Triangles(mesh, split[0]);
+            Use(mesh, split[0]);
+            Use(copy, split[1]);
+            if (copy.FaceSets.Any(f => f.Indices.Count > 0))
+            {
+                copy.MaterialIndex = Second();
+                UseSecondUv(copy);
+                flver.Meshes.Insert(flver.Meshes.IndexOf(mesh) + 1, copy);
+            }
+            if (mesh.FaceSets.All(f => f.Indices.Count == 0))
+                flver.Meshes.Remove(mesh);
         }
         return keepAlpha;
+    }
+
+    /// <summary>The second layer's UV (DS3's UV 2) and tangent take the first's place.</summary>
+    private static void UseSecondUv(FLVER2.Mesh mesh)
+    {
+        foreach (var v in mesh.Vertices)
+        {
+            if (v.UVs.Count > 1)
+                v.UVs[0] = v.UVs[1];
+            if (v.Tangents.Count > 1)
+                v.Tangents[0] = v.Tangents[1];
+        }
+    }
+
+    /// <summary>
+    /// DS3's weight of the second layer at a mesh's vertices, the mask read at the detail the mesh can carry (its sides
+    /// are halved first where the mask could change along them).
+    /// </summary>
+    private static Func<FLVER.Vertex, float> SecondLayerWeight(FLVER2.Mesh mesh, FLVER2.Texture? maskTexture, float contrast, Stats stats, Func<string, MapMasks.Mask?>? masks)
+    {
+        if (maskTexture is null || masks?.Invoke(maskTexture.Path) is not { } mask)
+            return v => MapBlendEdges.SecondLayer(0.5f, Alpha(v), contrast);
+        stats.RefinedTriangles += Refine(mesh, MaskSide);
+        var tiling = MapLayeredMaterials.Tiling(maskTexture);
+        int level = mask.LevelFor(MaskStep(mesh) * MathF.Max(tiling.X, tiling.Y));
+        return v => MapBlendEdges.SecondLayer(mask.Sample(MaskUv(v) * tiling, level), Alpha(v), contrast);
+    }
+
+    /// <summary>A mask that repeats at least this often over a mesh has its place taken by its pattern (see <see cref="Mix"/>).</summary>
+    public const float MaskRepeats = 1.5f;
+
+    /// <summary>
+    /// Keeps a two-layer mesh whole on Elden Ring's two-layer material. Its shader puts both layers and the edge texture on
+    /// one UV set, each with a tiling. DS3's second layer and mask have UV sets of their own, which are often the first
+    /// one scaled: then the tiling is exact. Where they are not, a texture that repeats over the mesh keeps DS3's size of
+    /// pattern (not its place); a mask that hardly repeats says where the second layer lies, so its weight is worked out
+    /// at the vertices and the edge texture is flat.
+    /// </summary>
+    private static void Mix(FLVER2 flver, FLVER2.Mesh mesh, FLVER2.Material material, FLVER2.Texture? maskTexture, float contrast, Stats stats,
+        Func<string, MapMasks.Mask?>? masks, MapLayeredMaterials.Plan plan)
+    {
+        FLVER2.Texture? Texture(string param) => material.Textures.FirstOrDefault(t => t.ParamName == param && t.Path.Length > 0);
+        static Vector2 First(FLVER.Vertex v) => v.UVs.Count > 0 ? new Vector2(v.UVs[0].X, v.UVs[0].Y) : default;
+        static Vector2 Second(FLVER.Vertex v) => v.UVs.Count > 1 ? new Vector2(v.UVs[1].X, v.UVs[1].Y) : First(v);
+        MapLayeredMaterials.Layer Layer(string albedo, string normal, string reflectance, Vector2 scale, string tint)
+        {
+            var a = Texture(albedo)!;
+            var n = Texture(normal);
+            return new(MapLayeredMaterials.Name(a), n is null ? null : MapLayeredMaterials.Name(n),
+                MapLayeredMaterials.Tiling(a) * scale, MapLayeredMaterials.Tiling(n) * scale, tint,
+                Texture(reflectance) is { } r ? MapLayeredMaterials.Name(r) : null);
+        }
+        var second = UvScale(mesh, First, Second, out bool aligned);
+        if (aligned)
+            stats.AlignedSecond++;
+        MapLayeredMaterials.Layer[] layers =
+        [
+            Layer("g_DiffuseTexture", "g_BumpmapTexture", "g_SpecularTexture", Vector2.One, "DKS_tint_red"),
+            Layer("g_DiffuseTexture2", "g_BumpmapTexture2", "g_SpecularTexture2", second, "DKS_tint_magenta"),
+        ];
+
+        var maskScale = maskTexture is null ? Vector2.One : UvScale(mesh, First, MaskUv, out aligned);
+        var maskTiling = MapLayeredMaterials.Tiling(maskTexture);
+        var span = Span(mesh, MaskUv) * maskTiling;
+        if (maskTexture is null || aligned || MathF.Max(span.X, span.Y) >= MaskRepeats || masks?.Invoke(maskTexture.Path) is null)
+        {
+            if (maskTexture is not null && aligned)
+                stats.AlignedMask++;
+            var fit = MapBlendEdges.MaskFit(contrast);
+            var edge = MapBlendEdges.Register(maskTexture is null ? null : MapLayeredMaterials.Name(maskTexture), fit.Table);
+            plan.Keep(flver, mesh, new(layers, edge, maskTiling * maskScale, fit.K, fit.Sharpness, 1),
+                new(mesh.Vertices.Select(v => new Vector3(Alpha(v), 0, 0)).ToArray(), null));
+            return;
+        }
+        stats.VertexMask++;
+        var weight = SecondLayerWeight(mesh, maskTexture, contrast, stats, masks);
+        plan.Keep(flver, mesh, new(layers, null, Vector2.One, 0, 0, 1),
+            new(mesh.Vertices.Select(v => new Vector3(weight(v), 0, 0)).ToArray(), null));
+    }
+
+    /// <summary>How far a UV set runs over a mesh.</summary>
+    private static Vector2 Span(FLVER2.Mesh mesh, Func<FLVER.Vertex, Vector2> uv)
+    {
+        Vector2 min = new(float.MaxValue), max = new(float.MinValue);
+        foreach (var v in mesh.Vertices)
+            (min, max) = (Vector2.Min(min, uv(v)), Vector2.Max(max, uv(v)));
+        return max - min;
+    }
+
+    /// <summary>
+    /// The tiling of a mesh's first UV set that stands for another: the slope of one over the other per axis where they
+    /// run in step (<paramref name="aligned"/>: over 98% of the variation explained on both axes), else the ratio of
+    /// their density over the mesh's triangles, the same on both axes.
+    /// </summary>
+    public static Vector2 UvScale(FLVER2.Mesh mesh, Func<FLVER.Vertex, Vector2> first, Func<FLVER.Vertex, Vector2> other, out bool aligned)
+    {
+        double n = mesh.Vertices.Count;
+        (double Slope, double Fit) Axis(Func<Vector2, double> of)
+        {
+            double sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+            foreach (var v in mesh.Vertices)
+            {
+                double x = of(first(v)), y = of(other(v));
+                sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y;
+            }
+            double xx = sxx - sx * sx / n, yy = syy - sy * sy / n, xy = sxy - sx * sy / n;
+            return xx > 1e-9 && yy > 1e-9 ? (xy / xx, xy * xy / (xx * yy)) : (0, 0);
+        }
+        var u = Axis(p => p.X);
+        var w = Axis(p => p.Y);
+        aligned = u.Fit > 0.98 && w.Fit > 0.98;
+        if (aligned)
+            return new Vector2(MathF.Abs((float)u.Slope), MathF.Abs((float)w.Slope));
+        double a = 0, b = 0;
+        foreach (var (i, j, k) in FullTriangles(mesh, 20000))
+            foreach (var (p, q) in new[] { (i, j), (j, k), (k, i) })
+            {
+                a += Vector2.DistanceSquared(first(mesh.Vertices[p]), first(mesh.Vertices[q]));
+                b += Vector2.DistanceSquared(other(mesh.Vertices[p]), other(mesh.Vertices[q]));
+            }
+        return a > 1e-12 && b > 1e-12 ? new Vector2((float)Math.Clamp(Math.Sqrt(b / a), 1e-3, 1e3)) : Vector2.One;
     }
 
     /// <summary>The texture slot of a two-layer material's blend mask.</summary>
@@ -197,111 +320,6 @@ public static class MapOverlays
         var uv = v.UVs[v.UVs.Count >= 3 ? v.UVs.Count - 1 : 0];
         return new Vector2(uv.X, uv.Y);
     }
-
-    /// <summary>
-    /// DS3's weight of the second layer at a vertex: the blend mask there (at <paramref name="level"/>, the local
-    /// mean over the detail the mesh can carry) held back by the vertex alpha (alpha 1 = first layer whatever the
-    /// mask says).
-    /// </summary>
-    public static float SecondLayerScore(FLVER.Vertex v, MapMasks.Mask mask, int level) =>
-        mask.Sample(MaskUv(v), level) * (1 - Alpha(v));
-
-    /// <summary>
-    /// The weight the cut reads (first layer from one half): the first layer where the score is at most
-    /// <paramref name="above"/>, the second where it is higher, linear in the score so the cut follows the line where
-    /// the score crosses it.
-    /// </summary>
-    public static float FirstLayerWeight(float score, float above) => 0.5f + (above - score) / 2;
-
-    /// <summary>
-    /// The share of a two-layer mesh's surface DS3 shows of its second layer: the mean, by area, of the full-detail
-    /// mask times one minus the vertex alpha, read at points spread over every triangle.
-    /// <para>
-    /// Up to 1.0.9xx each vertex took the second layer where that weight passed one half. DS3 mixes the layers
-    /// linearly, and its far terrain (High Wall's m901000-m901005 sheets, kilometres wide, triangles tens of metres
-    /// long over a mask tiled 16 x 20 times) has vertex alphas of 0.2-0.6 under a mask that is mostly dark, so the
-    /// weight almost never passed one half: forest and water (the second layer) never showed and the far land was
-    /// flat grey rock. The cut now gives the second layer this share of each mesh instead (<see cref="ScoreThreshold"/>).
-    /// </para>
-    /// </summary>
-    public static float SecondLayerShare(FLVER2.Mesh mesh, MapMasks.Mask mask)
-    {
-        double sum = 0, area = 0;
-        foreach (var (a, b, c) in FullTriangles(mesh, 20000))
-        {
-            var va = mesh.Vertices[a]; var vb = mesh.Vertices[b]; var vc = mesh.Vertices[c];
-            float size = TriangleArea(va.Position, vb.Position, vc.Position);
-            if (size <= 0)
-                continue;
-            Vector2 ua = MaskUv(va), ub = MaskUv(vb), uc = MaskUv(vc);
-            float aa = 1 - Alpha(va), ab = 1 - Alpha(vb), ac = 1 - Alpha(vc);
-            double w = 0;
-            int n = 0;
-            // Points on a barycentric grid inside the triangle (6 steps a side: 28 points).
-            const int steps = 6;
-            for (int i = 0; i <= steps; i++)
-                for (int j = 0; i + j <= steps; j++, n++)
-                {
-                    float x = (i + 1f / 3) / (steps + 1f), y = (j + 1f / 3) / (steps + 1f), z = 1 - x - y;
-                    w += mask.Sample(ua * x + ub * y + uc * z, 0) * (aa * x + ab * y + ac * z);
-                }
-            sum += size * w / n;
-            area += size;
-        }
-        return area > 0 ? (float)Math.Clamp(sum / area, 0, 1) : 0;
-    }
-
-    /// <summary>
-    /// The score above which a share <paramref name="share"/> of the mesh's surface lies, the score taken as linear
-    /// across each triangle (as the cut takes it).
-    /// </summary>
-    public static float ScoreThreshold(FLVER2.Mesh mesh, Func<FLVER.Vertex, float> score, float share)
-    {
-        if (share <= 1e-4f)
-            return 1f;
-        var tris = new List<(float Area, float A, float B, float C)>();
-        var scores = mesh.Vertices.Select(score).ToArray();
-        foreach (var (a, b, c) in FullTriangles(mesh, 50000))
-        {
-            float size = TriangleArea(mesh.Vertices[a].Position, mesh.Vertices[b].Position, mesh.Vertices[c].Position);
-            if (size > 0)
-                tris.Add((size, scores[a], scores[b], scores[c]));
-        }
-        if (tris.Count == 0)
-            return 1f;
-        double total = tris.Sum(t => (double)t.Area);
-        double Above(float at) => tris.Sum(t => t.Area * AboveShare(t.A, t.B, t.C, at)) / total;
-        float lo = -1e-3f, hi = 1f;
-        for (int i = 0; i < 40; i++)
-        {
-            float mid = (lo + hi) / 2;
-            if (Above(mid) > share)
-                lo = mid;
-            else
-                hi = mid;
-        }
-        return (lo + hi) / 2;
-    }
-
-    /// <summary>The share of a triangle whose linear value (corners a, b, c) is above <paramref name="at"/>.</summary>
-    public static double AboveShare(float a, float b, float c, float at)
-    {
-        Span<float> f = [a, b, c];
-        f.Sort();
-        if (at <= f[0])
-            return 1;
-        if (at >= f[2])
-            return 0;
-        if (at <= f[1])
-            return f[1] - f[0] < 1e-9f && f[2] - f[0] < 1e-9f ? 0.5 : 1 - (double)(at - f[0]) * (at - f[0]) / ((double)(f[1] - f[0]) * (f[2] - f[0]));
-        return (double)(f[2] - at) * (f[2] - at) / ((double)(f[2] - f[1]) * (f[2] - f[0]));
-    }
-
-    private static float TriangleArea(Vector3 a, Vector3 b, Vector3 c) => Vector3.Cross(b - a, c - a).Length() / 2;
-
-    /// <summary>The area of a mesh's full-detail triangles.</summary>
-    public static float MeshArea(FLVER2.Mesh mesh) =>
-        FullTriangles(mesh, int.MaxValue).Sum(t => TriangleArea(mesh.Vertices[t.A].Position, mesh.Vertices[t.B].Position, mesh.Vertices[t.C].Position));
 
     /// <summary>The full-detail triangles of a mesh, every one or an even spread of about <paramref name="most"/>.</summary>
     private static IEnumerable<(int A, int B, int C)> FullTriangles(FLVER2.Mesh mesh, int most)

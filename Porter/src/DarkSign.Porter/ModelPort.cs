@@ -5,12 +5,13 @@ namespace DarkSign.Porter;
 
 /// <summary>
 /// Converts a DS3 weapon model binder (parts\wp_a_NNNN.partsbnd) into an Elden Ring one under a new model ID.
-/// Geometry and textures come from DS3; the binder layout, FLVER header, GX list and material slots come from the
-/// Elden Ring template weapon, since those are what Elden Ring's renderer expects.
+/// Geometry and textures come from DS3; the binder layout and FLVER header come from the Elden Ring template weapon, the
+/// materials and GX lists from Elden Ring's plain weapon materials (<see cref="WeaponMaterials"/>), since those are what
+/// Elden Ring's renderer expects.
 /// </summary>
 public static class ModelPort
 {
-    public sealed record ConvertedModel(BND4 Binder, DCX.CompressionInfo Compression, List<NewMaterial> Materials)
+    public sealed record ConvertedModel(BND4 Binder, DCX.CompressionInfo Compression, List<Enemies.ChrMaterial> Materials)
     {
         /// <summary>For a shield: the turn ShieldShape chose from the main model (identity when none), for its LOD.</summary>
         public System.Numerics.Matrix4x4? ShapeTurn { get; init; }
@@ -20,79 +21,6 @@ public static class ModelPort
     private sealed class ShapeState
     {
         public System.Numerics.Matrix4x4? Turn;
-    }
-
-    /// <summary>
-    /// A material the converted model needs: a copy of a template MATBIN pointed at the textures (TPF names) the
-    /// DS3 material used.
-    /// </summary>
-    public sealed record NewMaterial(string TemplateMatbin, string NewMatbin, string Albedo, string Normal, string Metallic,
-        string? Emissive = null);
-
-    /// <summary>
-    /// An Elden Ring weapon material that glows (its MATBIN samples an emissive map of the weapon's own), with the
-    /// FLVER material and GX list its weapon uses for it. DS3 materials that glow (Friede's frozen blade, _em maps)
-    /// get a copy of it, since the plain template material has no emissive slot and drops the glow.
-    /// </summary>
-    public sealed record EmissiveTemplate(string Matbin, FLVER2.Material Material, FLVER2.GXList GX);
-
-    private static readonly object EmissiveLock = new();
-    private static EmissiveTemplate? _emissive;
-    private static bool _emissiveSearched;
-
-    /// <summary>
-    /// Finds the emissive template once per run.
-    /// </summary>
-    public static EmissiveTemplate? Emissive(GameArchives er)
-    {
-        lock (EmissiveLock)
-        {
-            if (_emissiveSearched)
-                return _emissive;
-            _emissiveSearched = true;
-            var candidates = new List<(string Name, string Tag, int Score)>();
-            foreach (var binder in Explore.MaterialBinders)
-                foreach (var f in BND4.Read(er.Read(binder)).Files)
-                {
-                    var name = Path.GetFileNameWithoutExtension(ItemText.Leaf(f.Name));
-                    if (!name.StartsWith("P[WP_A_", StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    var tag = TagIn(name);
-                    if (tag.Length != 9)
-                        continue;
-                    var own = MATBIN.Read(f.Bytes).Samplers
-                        .Where(smp => smp.Path.Contains(tag[..9], StringComparison.OrdinalIgnoreCase)).Select(smp => smp.Type).ToList();
-                    bool Has(string kind) => own.Any(t => t.Contains(kind, StringComparison.OrdinalIgnoreCase));
-                    // Only the slots the port fills may point at the weapon's own textures.
-                    if (Has("Emissive") && Has("Albedo") && Has("Normal")
-                        && own.All(t => SlotKind(t) is not null))
-                    {
-                        // Prefer Elden Ring's plain glowing weapon shader (C[AMSN]_Glow[Int], 2026-11-08 survey: 41
-                        // candidates, mostly this one) with a metallic map of its own, over rune/crystal/detail shaders.
-                        var shader = Path.GetFileNameWithoutExtension(MATBIN.Read(f.Bytes).ShaderPath);
-                        int score = (shader.Equals("C[AMSN]_Glow[Int]", StringComparison.OrdinalIgnoreCase) ? 2 : 0) + (Has("Metallic") ? 1 : 0);
-                        candidates.Add((name, tag[..9], score));
-                    }
-                }
-            foreach (var (name, tag, _) in candidates.DistinctBy(c => c.Name).OrderByDescending(c => c.Score).ThenBy(c => c.Name, StringComparer.Ordinal))
-            {
-                var path = PartsPath(int.Parse(tag[5..]));
-                if (!er.Contains(path))
-                    continue;
-                foreach (var f in BND4.Read(er.Read(path)).Files.Where(f => FLVER2.Is(f.Bytes)))
-                {
-                    var flver = FLVER2.Read(f.Bytes);
-                    var mat = flver.Materials.FirstOrDefault(m => MatbinName(m.MTD).Equals(name, StringComparison.OrdinalIgnoreCase));
-                    if (mat is null || mat.GXIndex < 0 || mat.GXIndex >= flver.GXLists.Count)
-                        continue;
-                    _emissive = new EmissiveTemplate(name, mat, flver.GXLists[mat.GXIndex]);
-                    Console.WriteLine($"models: glowing DS3 materials use Elden Ring's {name} ({candidates.Count} candidates)");
-                    return _emissive;
-                }
-            }
-            Console.WriteLine("models: no Elden Ring emissive weapon material found; glowing DS3 materials stay plain");
-            return null;
-        }
     }
 
     /// <summary>Which of the port's textures a MATBIN sampler type takes, or null if none.</summary>
@@ -127,8 +55,11 @@ public static class ModelPort
         string oldTag = $"WP_A_{ds3Model:D4}", tmplTag = $"WP_A_{templateModel:D4}", newTag = $"WP_A_{newModel:D4}";
         var folder = templateFlverName[..(templateFlverName.Replace('/', '\\').LastIndexOf('\\') + 1)].Replace(tmplTag, newTag);
 
-        var materials = new List<NewMaterial>();
+        var materials = new List<Enemies.ChrMaterial>();
         var files = new List<BinderFile>();
+        var ds3Mtds = Enemies.ChrBlend.Ds3Mtds(ds3);
+        var seeThrough = source.Files.Where(f => FLVER2.Is(f.Bytes)).SelectMany(f => FLVER2.Read(f.Bytes).Materials)
+            .Any(m => ds3Mtds.TryGetValue(Enemies.ChrBlend.Key(m.MTD), out var draw) && draw.Blended) ? Enemies.ChrBlend.Find(er) : null;
         // Parts DS3 hides with each model's idle animation (the Black Blade's scabbard), which can't come along: see
         // WeaponHiddenParts. A LOD binder has no anibnd of its own; the main binder's says what to hide.
         var hiddenByPart = new Dictionary<int, HashSet<string>>();
@@ -158,7 +89,7 @@ public static class ModelPort
                 if (WeaponHiddenParts.Collapse(flver, hiddenBones, hiddenMeshes) is > 0 and var moved)
                     Console.WriteLine($"models: {oldTag} -> {newTag}{(lod ? " LOD" : "")} {ItemText.Leaf(file.Name)}: hid {moved} vertices in meshes " +
                                       $"{string.Join(", ", hiddenMeshes)} on bones DS3's idle animation hides ({string.Join(", ", hiddenBones.Order())})");
-                ConvertFlver(flver, templateFlver, stem, oldTag, newTag, materials, Emissive(er), hold?.TurnFor(WeaponHiddenParts.PartOf(file.Name)), shape,
+                ConvertFlver(flver, templateFlver, stem, oldTag, newTag, materials, WeaponMaterials.Find(er), ds3Mtds, seeThrough, hold?.TurnFor(WeaponHiddenParts.PartOf(file.Name)), shape,
                     lod ? mainMatbins ?? [] : null);
                 FlverMaterialNumbers.Apply(flver);
                 // One vertex buffer per mesh: DS3's two-buffer meshes made Elden Ring's ray tracing flicker (ChrModel.OneVertexBuffer).
@@ -177,7 +108,8 @@ public static class ModelPort
     }
 
     private static void ConvertFlver(FLVER2 flver, FLVER2 template, string stem, string oldTag, string newTag,
-        List<NewMaterial> materials, EmissiveTemplate? emissive, System.Numerics.Matrix4x4? holdTurn = null, ShapeState? shape = null,
+        List<Enemies.ChrMaterial> materials, WeaponMaterials.Set erMaterials, IReadOnlyDictionary<string, Enemies.ChrBlend.Ds3Draw> ds3Mtds,
+        Enemies.ChrGlow.Template? seeThrough, System.Numerics.Matrix4x4? holdTurn = null, ShapeState? shape = null,
         IReadOnlyCollection<string>? lodOfMain = null)
     {
         var bboxMin = flver.Header.BoundingBoxMin;
@@ -224,65 +156,9 @@ public static class ModelPort
             AllSkeletons = SkeletonFromNodes(flver),
         };
 
-        // One GX list from the template (Elden Ring's single GX00 v102 entry) for every material.
-        flver.GXLists = [template.GXLists[0]];
-
         SetNodeFlags(flver);
 
-        var templateMaterial = template.Materials[0];
-        var templateMatbin = MatbinName(templateMaterial.MTD);
-        for (int i = 0; i < flver.Materials.Count; i++)
-        {
-            var m = flver.Materials[i];
-            // "_mat1", not "_1": a second material must not share a name with a model's "_1" part.
-            var suffix = flver.Materials.Count > 1 ? $"_mat{i}" : "";
-            var newMatbin = templateMatbin.Replace(TagIn(templateMatbin), stem + suffix);
-
-            // The textures this DS3 material really uses (often the main model's, even on a "_1" part).
-            // Plain materials name slots g_DiffuseTexture etc.; emissive (_em) ones use SAT_..._AlbedoMap_0 etc.
-            string? Ds3Texture(string classic, string sat) => m.Textures.FirstOrDefault(t => t.Path.Length > 0
-                    && (t.ParamName == classic || t.ParamName.EndsWith(sat, StringComparison.Ordinal))) is { } t
-                ? TextureName(Path.GetFileNameWithoutExtension(ItemText.Leaf(t.Path)), oldTag, newTag)
-                : null;
-            var albedo = Ds3Texture("g_DiffuseTexture", "_AlbedoMap_0") ?? stem + "_a";
-            var normal = Ds3Texture("g_BumpmapTexture", "_NormalMap_0") ?? stem + "_n";
-            var specular = Ds3Texture("g_SpecularTexture", "_ReflectanceMap_0");
-            var metallic = specular is not null && specular.EndsWith("_r", StringComparison.OrdinalIgnoreCase)
-                ? specular[..^2] + "_m"
-                : stem + "_m";
-
-            // A DS3 glow map of the weapon's own (not a SYSTEX dummy) means the material glows.
-            var glow = m.Textures.Where(t => t.Path.Length > 0 && t.ParamName.Contains("Emissive", StringComparison.OrdinalIgnoreCase))
-                .Select(t => Path.GetFileNameWithoutExtension(ItemText.Leaf(t.Path)))
-                .FirstOrDefault(n => !n.StartsWith("SYSTEX", StringComparison.OrdinalIgnoreCase));
-
-            m.Name = stem + suffix;
-            m.GXIndex = 0;
-            var source = templateMaterial;
-            var sourceMatbin = templateMatbin;
-            if (glow is not null && emissive is not null)
-            {
-                source = emissive.Material;
-                sourceMatbin = emissive.Matbin;
-                newMatbin = sourceMatbin.Replace(TagIn(sourceMatbin), stem + suffix);
-                if (flver.GXLists.Count == 1)
-                    flver.GXLists.Add(emissive.GX);
-                m.GXIndex = 1;
-            }
-            m.MTD = source.MTD.Replace(TagIn(sourceMatbin), stem + suffix);
-            m.Textures = source.Textures
-                .Select(t => new FLVER2.Texture(t.ParamName, "", t.TilingScale, t.TilingTypeU, t.TilingTypeV, t.Unk14, t.Unk18, t.Unk1C))
-                .ToList();
-            // A LOD model draws with its main model's MATBIN, as Elden Ring's own do.
-            if (lodOfMain is not null && LodMatbin(newMatbin, stem, suffix, lodOfMain) is { } shared)
-            {
-                m.Name = TagIn(shared) + suffix;
-                m.MTD = m.MTD.Replace(MatbinName(m.MTD), shared);
-                continue;
-            }
-            materials.Add(new NewMaterial(sourceMatbin, newMatbin, albedo, normal, metallic,
-                glow is null ? null : TextureName(glow, oldTag, newTag)));
-        }
+        materials.AddRange(WeaponMaterials.Convert(flver, stem, name => TextureName(name, oldTag, newTag), erMaterials, seeThrough, ds3Mtds, lodOfMain));
 
         // Elden Ring vertices carry one tangent; DS3's second tangent (and its layout member) is dropped.
         foreach (var layout in flver.BufferLayouts)
@@ -320,17 +196,11 @@ public static class ModelPort
         // Culling boxes in Elden Ring's form, from the (baked) vertices.
         WeaponNodes.SetBounds(flver);
 
-        // Elden Ring's weapon shader blends its detail layers (rust, bone, leather...) by vertex colour, and its own
-        // weapons all carry one colour (1,0,0,1). DS3's vertex colours mean something else (most are (1,0,0.41,1)),
-        // which mixed a detail layer over the DS3 texture (Friede's scythe came out rust grey). Every ported vertex
-        // takes the template weapon's colour.
-        if (template.Meshes.SelectMany(m => m.Vertices).FirstOrDefault(v => v.Colors.Count > 0) is { } tv)
-        {
-            var color = tv.Colors[0];
-            foreach (var vertex in flver.Meshes.SelectMany(m => m.Vertices))
-                for (int c = 0; c < vertex.Colors.Count; c++)
-                    vertex.Colors[c] = new FLVER.VertexColor(color.A, color.R, color.G, color.B);
-        }
+        // Elden Ring's weapons all carry one vertex colour, (1,0,0,1), and its plain shader reads the red. DS3's mean
+        // something else (most are (1,0,0.41,1)), so every ported vertex takes Elden Ring's.
+        foreach (var vertex in flver.Meshes.SelectMany(m => m.Vertices))
+            for (int c = 0; c < vertex.Colors.Count; c++)
+                vertex.Colors[c] = new FLVER.VertexColor(1f, 1f, 0f, 0f);
     }
 
     /// <summary>
@@ -372,13 +242,13 @@ public static class ModelPort
 
     /// <summary>
     /// Renames textures to the new model and adds an _m (metallic) map for each _r (reflectance) map, since Elden
-    /// Ring's weapon shader reads metallic where DS3's read reflectance (see <see cref="WeaponTextures"/>).
+    /// Ring's weapon shader reads metallic where DS3's read reflectance (see <see cref="Ds3Surface"/>).
     /// </summary>
     private static TPF ConvertTpf(TPF tpf, string oldTag, string newTag)
     {
         foreach (var t in tpf.Textures)
             t.Name = TextureName(t.Name, oldTag, newTag);
-        WeaponTextures.AddMetallicMaps(tpf);
+        Ds3Surface.Convert(tpf);
         return tpf;
     }
 
@@ -475,11 +345,9 @@ public static class ModelPort
     }
 
     /// <summary>
-    /// Adds a MATBIN for each new material to Elden Ring's DLC02 material binder: a copy of the template weapon's
-    /// MATBIN whose own-texture samplers (albedo, normal, metallic) point at the new model's textures. Shared detail
-    /// textures (parts\tex\AAT100_*) are kept.
+    /// Adds a MATBIN for each new material (<see cref="WeaponMaterials"/>) to Elden Ring's DLC02 material binder.
     /// </summary>
-    public static void WriteMaterials(PorterContext ctx, GameArchives er, IEnumerable<NewMaterial> materials)
+    public static void WriteMaterials(PorterContext ctx, GameArchives er, IEnumerable<Enemies.ChrMaterial> materials)
     {
         const string Target = "/material/allmaterial_dlc02.matbinbnd.dcx";
         var (bytes, compression) = er.ReadWithCompression(Target);
@@ -496,7 +364,7 @@ public static class ModelPort
     }
 
     /// <summary>The new MATBINs (binder files without IDs yet, and the MATBIN itself) for the ported materials.</summary>
-    public static List<(BinderFile File, MATBIN Matbin)> BuildMaterials(GameArchives er, IEnumerable<NewMaterial> materials)
+    public static List<(BinderFile File, MATBIN Matbin)> BuildMaterials(GameArchives er, IEnumerable<Enemies.ChrMaterial> materials)
     {
         // Every template MATBIN, by name, from all three binders.
         var templates = new Dictionary<string, BinderFile>(StringComparer.OrdinalIgnoreCase);
@@ -513,24 +381,7 @@ public static class ModelPort
                 continue;
             }
             var matbin = MATBIN.Read(templateFile.Bytes);
-            var templateTag = TagIn(m.TemplateMatbin);
-            foreach (var sampler in matbin.Samplers.Where(smp => smp.Path.Contains(templateTag, StringComparison.OrdinalIgnoreCase)))
-            {
-                var texture = SlotKind(sampler.Type) switch
-                {
-                    "emissive" => m.Emissive,
-                    "albedo" => m.Albedo,
-                    "normal" => m.Normal,
-                    "metallic" => m.Metallic,
-                    _ => null,
-                };
-                if (texture is null)
-                    continue;
-                var leaf = ItemText.Leaf(sampler.Path);
-                var folder = sampler.Path[..^leaf.Length].Replace(templateTag, ModelTag(texture), StringComparison.OrdinalIgnoreCase);
-                sampler.Path = folder + texture + Path.GetExtension(leaf);
-            }
-            matbin.SourcePath = matbin.SourcePath.Replace(templateTag, TagIn(m.NewMatbin), StringComparison.OrdinalIgnoreCase);
+            m.Apply(matbin);
             var name = templateFile.Name.Replace(m.TemplateMatbin, m.NewMatbin, StringComparison.OrdinalIgnoreCase);
             built.Add((new BinderFile(templateFile.Flags, 0, name, matbin.Write()), matbin));
         }
@@ -541,10 +392,10 @@ public static class ModelPort
     public static string MatbinName(string mtd) => Path.GetFileNameWithoutExtension(ItemText.Leaf(mtd));
 
     // "WP_A_9000_1_L" -> "WP_A_9000"
-    private static string ModelTag(string stem) => stem.Length >= 9 ? stem[..9] : stem;
+    public static string ModelTag(string stem) => stem.Length >= 9 ? stem[..9] : stem;
 
     // The model tag inside a material name: "P[WP_A_0200]_Metal" -> "WP_A_0200".
-    private static string TagIn(string matbin)
+    public static string TagIn(string matbin)
     {
         int open = matbin.IndexOf('['), close = matbin.IndexOf(']');
         return open >= 0 && close > open ? matbin[(open + 1)..close] : matbin;

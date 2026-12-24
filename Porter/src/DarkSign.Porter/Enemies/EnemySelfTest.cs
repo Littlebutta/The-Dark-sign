@@ -148,7 +148,7 @@ public static class EnemySelfTest
             Check("section fallback: no cross-section borrow from a section's own TAE file", ChrPort.SectionFallback((1, 20002), 1, (1, 3000), hkxOf, holders) is null);
         }
 
-        // Cancel and super armor windows come from the DS3 move (ChrTae.AiCancelJumpTables), lethal ones as before.
+        // Cancel and super armor windows come from the DS3 move (ChrTae.JumpTable).
         {
             static TAE.Event Flag(float a, float b, int id) => new(a, b, 0, 0, [.. BitConverter.GetBytes(id), 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 6, 0, 0, 0], false);
             var template = new TAE.Animation(20003, new TAE.Animation.AnimMiniHeader.Standard(), "a000_020003.hkt");
@@ -162,12 +162,12 @@ public static class EnemySelfTest
             var ds3 = new List<TAE.Event> { Flag(0, 21, 24), Flag(21.9f, 22, 23), Flag(21.9f, 22, 86) };
             var revival = ChrTae.Merge(ds3, template, new Dictionary<int, int> { [0] = 16 }, new Dictionary<int, TAE.EventGroup>(), 22, 3.3f);
             var jts = revival.Select(e => (ChrTae.JumpTableId(e), e.StartTime)).ToList();
-            Check("cancels: the template's AI cancels and super armor go, DS3's come at DS3's times; other template flags stay (scaled)",
+            Check("cancels: the template's AI cancels and super armor go, DS3's come at DS3's times; the engine's foot IK flag stays (scaled)",
                 jts.Count == 4 && jts.Contains((24, 0f)) && jts.Contains((23, 21.9f)) && jts.Contains((86, 21.9f))
                 && jts.Any(j => j.Item1 == 28) && revival.All(e => e.Group == group));
         }
 
-        // Move windows (ChrTae.MoveJumpTables) and turn speeds (224) come from the DS3 move too (Friede's attacks, 1.0.973).
+        // Move windows (ChrTae.JumpTable) and turn speeds (224) come from the DS3 move too (Friede's attacks, 1.0.973).
         {
             static TAE.Event Flag(float a, float b, int id) => new(a, b, 0, 0, [.. BitConverter.GetBytes(id), 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 6, 0, 0, 0], false);
             static TAE.Event Turn(float a, float b, float speed, byte unk) => new(a, b, 224, 0, [.. BitConverter.GetBytes(speed), 0, unk, 0, 0], false);
@@ -185,12 +185,23 @@ public static class EnemySelfTest
                 e.Group = turnGroup;
                 template.Events.Add(e);
             }
-            var ds3 = new List<TAE.Event> { Flag(0.6f, 0.7f, 5), Flag(0.6f, 1.5f, 113), Turn(0, 0.8f, 360, 0), Turn(0.8f, 1.5f, 45, 0) };
+            foreach (var e in new[] { Flag(0, 1, 132), Flag(0, 1, 39), Flag(0.2f, 0.4f, 67) })
+            {
+                e.Group = jtGroup;
+                template.Events.Add(e);
+            }
+            // DS3's guard window names the guard row's BehaviorParam judge (910, the Lothric Knight's spear) and has
+            // leftovers in ArgD (0x55); its flag 0 does nothing.
+            var guard = new TAE.Event(0.2f, 2.8f, 0, 0, [3, 0, 0, 0, 0, 0, 0, 0, .. BitConverter.GetBytes(910), 6, 0x55, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], false);
+            var ds3 = new List<TAE.Event> { Flag(0.6f, 0.7f, 5), Flag(0.6f, 1.5f, 113), guard, Flag(0, 3, 0), Turn(0, 0.8f, 360, 0), Turn(0.8f, 1.5f, 45, 0) };
             var attack = ChrTae.Merge(ds3, template, new Dictionary<int, int> { [0] = 16, [224] = 8 }, new Dictionary<int, TAE.EventGroup>(), 3, 3);
             var turns = attack.Where(e => e.Type == 224).Select(e => (e.StartTime, BitConverter.ToSingle(e.GetParameterBytes(false), 0), e.GetParameterBytes(false)[5], e.GetParameterBytes(false).Length)).ToList();
             var jts = attack.Where(e => e.Type == 0).Select(e => (ChrTae.JumpTableId(e), e.StartTime)).ToList();
-            Check("move windows: DS3's parry (5) and height correction (113) at DS3's times, the template's parry gone, its other flags kept",
-                jts.Count == 3 && jts.Contains((5, 0.6f)) && jts.Contains((113, 0.6f)) && jts.Any(j => j.Item1 == 28) && !jts.Contains((5, 0f)));
+            var guardBytes = attack.FirstOrDefault(e => ChrTae.JumpTableId(e) == 3)?.GetParameterBytes(false);
+            Check("move windows: DS3's guard (3) comes with its behaviour judge at Elden Ring's length, the unused byte cleared",
+                guardBytes is { Length: 16 } && BitConverter.ToInt32(guardBytes, 8) == 910 && guardBytes[12] == 6 && guardBytes[13] == 0);
+            Check("move windows: DS3's parry (5) and height correction (113) at DS3's times; the template's parry, jump, hurtbox and invincibility windows gone, its foot IK flag kept, DS3's empty flag left out",
+                jts.Count == 4 && jts.Contains((5, 0.6f)) && jts.Contains((113, 0.6f)) && jts.Any(j => j.Item1 == 28) && !jts.Contains((5, 0f)));
             Check("turn speed: DS3's 360/45 deg/s at DS3's times, Elden Ring's 0xFF byte, template length; the template's turns gone",
                 turns.Count == 2 && turns.Contains((0f, 360f, (byte)0xFF, 8)) && turns.Contains((0.8f, 45f, (byte)0xFF, 8))
                 && attack.Where(e => e.Type == 224).All(e => e.Group == turnGroup));
@@ -326,9 +337,9 @@ public static class EnemySelfTest
         // hollows, c3060_* in c7049 like Elden Ring's own c3060, dummy_n in c7094 and a weapon).
         var shippedNames = new HashSet<string>(["c1105_body_a", "c1100_0203_a", "dummy_n", "SYSTEX_DummyNormal"], StringComparer.OrdinalIgnoreCase);
         var ownNames = ChrModel.OwnedNames(name => ChrModel.TextureName(name, "c1105", "c7007"), "c7007", shippedNames);
-        Check("shipped textures carry the character's own ID (own, borrowed, generic; engine textures and unshipped names kept)",
+        Check("shipped textures carry the character's own ID (own, borrowed, generic, engine dummies DS3 ships; unshipped names kept)",
             ownNames("c1105_body_a") == "c7007_body_a" && ownNames("c1100_0203_a") == "c7007_c1100_0203_a" && ownNames("dummy_n") == "c7007_dummy_n"
-            && ownNames("SYSTEX_DummyNormal") == "SYSTEX_DummyNormal" && ownNames("c1100_other_n") == "c1100_other_n"
+            && ownNames("SYSTEX_DummyNormal") == "c7007_SYSTEX_DummyNormal" && ownNames("SYSTEX_DummyBlood") == "SYSTEX_DummyBlood" && ownNames("c1100_other_n") == "c1100_other_n"
             && ChrModel.Owned(ChrModel.Owned("x_a", "BD_M_5000_L"), "BD_M_5000_L") == "BD_M_5000_L_x_a");
         Check("texture-name check: own tags and model keys of ported files",
             TextureNames.OwnTag("/chr/c7007_h.texbnd.dcx") == "c7007" && TextureNames.OwnTag("/parts/bd_f_5003_l.partsbnd.dcx") == "BD_F_5003_L"
@@ -462,42 +473,60 @@ public static class EnemySelfTest
         Check("TAE animation keys: 3000 in a000 -> (0,3000); 61003000 -> (61,3000)",
             ChrPort.AnimKey(3000, 0) == (0, 3000) && ChrPort.AnimKey(61003000, 0) == (61, 3000));
 
-        // TAE merge: template behaviour windows kept and scaled to DS3's length, DS3's other events added when they fit.
+        // TAE merge: the template's engine flags kept and scaled to DS3's length, DS3's events added when they fit.
+        static byte[] Jt(int id) { var b = new byte[16]; BitConverter.GetBytes(id).CopyTo(b, 0); return b; }
         var anim = new TAE.Animation(3000, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003000.hkx");
         var jumpTable = new TAE.EventGroup(0);
         anim.EventGroups.Add(jumpTable);
-        anim.Events.Add(new TAE.Event(1f, 2f, 0, 0, new byte[16], false) { Group = jumpTable });
+        anim.Events.Add(new TAE.Event(1f, 2f, 0, 0, Jt(28), false) { Group = jumpTable });
         anim.Events.Add(new TAE.Event(0.5f, 0.6f, 1, 0, new byte[48], false)); // template attack: replaced by DS3's
         var ds3Events = new List<TAE.Event>
         {
             new(0.7f, 0.9f, 1, 0, new byte[48], false), // DS3 attack, same size: kept
             new(0.1f, 0.2f, 2, 0, new byte[8], false), // wrong size for Elden Ring: dropped
-            new(0.3f, 0.4f, 0, 0, new byte[16], false), // DS3 jump table: the template's stays
+            new(0.3f, 0.4f, 0, 0, new byte[16], false), // DS3 jump table that does nothing: left out
         };
         var merged = ChrTae.Merge(ds3Events, anim, new Dictionary<int, int> { [0] = 16, [1] = 48, [2] = 12 },
             new Dictionary<int, TAE.EventGroup> { [1] = new TAE.EventGroup(1) }, 3f, 1.5f);
-        Check("TAE merge: template jump table kept and stretched to DS3's length (1-2s -> 2-4s)",
+        Check("TAE merge: the template's foot IK flag kept and stretched to DS3's length (1-2s -> 2-4s)",
             merged.Count(e => e.Type == 0) == 1 && merged.First(e => e.Type == 0) is { StartTime: 2f, EndTime: 4f });
         Check("TAE merge: DS3's attack replaces the template's, wrong-size events dropped",
             merged.Count(e => e.Type == 1) == 1 && merged.First(e => e.Type == 1).StartTime == 0.7f && merged.All(e => e.Type != 2));
         Check("TAE merge: every event has a group", merged.All(e => e.Group is not null));
+        FootEffectChecks(Check);
         // A template death move's kill/disappear flags never ride on a DS3 move that doesn't die (Gundyr's stand-up
         // 20002 on c3060's death move 20002: JumpTable 12 Kill Character, 46 Disappear Character).
-        static byte[] Jt(int id) { var b = new byte[16]; BitConverter.GetBytes(id).CopyTo(b, 0); return b; }
         var deathAnim = new TAE.Animation(20002, new TAE.Animation.AnimMiniHeader.Standard(), "a000_020002.hkx");
         var deathJt = new TAE.EventGroup(0);
         deathAnim.EventGroups.Add(deathJt);
         foreach (var (id, t) in new[] { (12, 0.8f), (46, 4.9f), (28, 0f) })
             deathAnim.Events.Add(new TAE.Event(t, t + 0.1f, 0, 0, Jt(id), false) { Group = deathJt });
-        var lethalDropped = new Dictionary<int, int>();
         var standUp = ChrTae.Merge([new(3.6f, 4.6f, 231, 0, new byte[16], false)], deathAnim, new Dictionary<int, int> { [0] = 16 },
-            new Dictionary<int, TAE.EventGroup>(), 5f, 5f, lethalDropped: lethalDropped);
+            new Dictionary<int, TAE.EventGroup>(), 5f, 5f);
         Check("TAE merge: template JumpTables 12/46 (kill, disappear) left off a DS3 move that doesn't die; 28 kept",
-            standUp.Where(e => e.Type == 0).Select(ChrTae.JumpTableId).SequenceEqual([28]) && lethalDropped.Count == 2);
+            standUp.Where(e => e.Type == 0).Select(ChrTae.JumpTableId).SequenceEqual([28]));
         var dying = ChrTae.Merge([new(0.5f, 0.6f, 0, 0, Jt(12), false)], deathAnim, new Dictionary<int, int> { [0] = 16 },
             new Dictionary<int, TAE.EventGroup>(), 5f, 5f);
-        Check("TAE merge: a DS3 death move keeps the template's kill/disappear JumpTables",
-            dying.Where(e => e.Type == 0).Select(ChrTae.JumpTableId).OrderBy(i => i).SequenceEqual([12, 28, 46]));
+        Check("TAE merge: a DS3 death move dies at DS3's time, not the template's",
+            dying.Where(e => e.Type == 0).Select(e => (ChrTae.JumpTableId(e), e.StartTime)).OrderBy(i => i).SequenceEqual([(12, 0.5f), (28, 0f)]));
+        // A death move the graph trimming gave its own entry (no template events) kills too, but DS3's death move that only
+        // stands in for a template attack (the nearest move DS3 has) doesn't.
+        var ownDeath = new TAE.Animation(10030, new TAE.Animation.AnimMiniHeader.Standard(), "a000_010030.hkx");
+        Dictionary<int, TAE.EventGroup> jtGroups = new() { [0] = new TAE.EventGroup(0) };
+        Check("TAE merge: a DS3 death move with an entry of its own kills the character",
+            ChrTae.Merge([new(0.8f, 0.9f, 0, 0, Jt(12), false)], ownDeath, new Dictionary<int, int> { [0] = 16 }, jtGroups, 2f, 2f).Count(e => ChrTae.JumpTableId(e) == 12) == 1);
+        var lethalDropped = new Dictionary<int, int>();
+        var borrowed = new TAE.Animation(3009, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003009.hkx");
+        Check("TAE merge: a DS3 death move standing in for another move kills nobody, on a template death move it does",
+            ChrTae.Merge([new(0.8f, 0.9f, 0, 0, Jt(12), false), new(0.1f, 0.2f, 0, 0, Jt(7), false)], borrowed, new Dictionary<int, int> { [0] = 16 }, jtGroups, 2f, 2f,
+                lethalDropped: lethalDropped, standIn: true).Select(ChrTae.JumpTableId).SequenceEqual([7]) && lethalDropped.GetValueOrDefault(12) == 1
+            && ChrTae.Merge([new(0.8f, 0.9f, 0, 0, Jt(12), false)], deathAnim, new Dictionary<int, int> { [0] = 16 }, jtGroups, 2f, 2f, standIn: true).Any(e => ChrTae.JumpTableId(e) == 12));
+        // The bytes Elden Ring added to events both games have (ChrTae.AddErArguments).
+        var twist = new byte[48];
+        var fade = new byte[16];
+        ChrTae.AddErArguments(700, twist);
+        ChrTae.AddErArguments(193, fade);
+        Check("TAE merge: DS3's twist (700) and fade (193) events get the byte all of Elden Ring's own have", twist[21] == 0xFF && fade[8] == 1);
         // A map script's signal (type 231, the Hollow Soldier's burst telling common event 20005415 to swap in the Pus
         // of Man) comes along though the template's TAE has no event of the type, in a group of its own.
         var signalAnim = new TAE.Animation(3010, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003010.hkx");
@@ -537,19 +566,40 @@ public static class EnemySelfTest
         Check("carrying: the first ranked template with a move set is taken over one with a single animation",
             ChrPort.CarryPick([1, 300, 900], c => c) == 1 && ChrPort.CarryPick([0, 1, 5], c => c) == 1 && ChrPort.CarryPick([0, 0], c => c) is null);
 
-        // 1.0.5xx: the High Wall's Winged Knight vanished after its attacks. #226 let DS3's 601 SetAdditiveAnim events in
-        // (other Elden Ring characters use the type at DS3's length), and Elden Ring plays the animation their last field
-        // names, which DS3 leaves 0. They never come along, even where the template's TAE has the type.
+        // DS3's additive layers (601 SetAdditiveAnim, ChrTae.AdditiveType): with the last field, Elden Ring's SpEffect to
+        // ask for, at -1 (always), and only where the character has the layer's clip.
         var additive = new byte[16];
         BitConverter.GetBytes(1f).CopyTo(additive, 4);
+        BitConverter.GetBytes(0.5f).CopyTo(additive, 8);
+        var second = (byte[])additive.Clone();
+        second[0] = 1;
         var additiveDropped = new Dictionary<int, int>();
         var additiveAnim = new TAE.Animation(3000, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003000.hkx");
-        var additiveMerged = ChrTae.Merge([new(0.1f, 0.9f, 601, 0, additive, false)], additiveAnim, new Dictionary<int, int> { [601] = 16 },
-            new Dictionary<int, TAE.EventGroup> { [601] = new(601) }, 1f, 1f, dropped: additiveDropped);
-        Check("TAE merge: DS3's SetAdditiveAnim (601) never comes along, even at Elden Ring's length with a template group",
-            additiveMerged.Count == 0 && additiveDropped.GetValueOrDefault(601) == 1);
-        Check("TAE layouts: types Elden Ring reads differently (601 additive, 193 opacity) are not admitted from other Elden Ring characters",
-            ChrTae.ReadDifferently.Contains(601) && ChrTae.ReadDifferently.Contains(193) && !ChrTae.ReadDifferently.Contains(5) && !ChrTae.ReadDifferently.Contains(1));
+        var additiveMerged = ChrTae.Merge([new(0.1f, 0.9f, 601, 0, additive, false), new(0.1f, 0.9f, 601, 0, second, false)], additiveAnim, new Dictionary<int, int>(),
+            new Dictionary<int, TAE.EventGroup>(), 1f, 1f, dropped: additiveDropped, layers: new HashSet<int> { 0 });
+        Check("TAE merge: DS3's additive layer (601) acts without a SpEffect, a layer with no clip is left alone",
+            additiveMerged.Count == 1 && additiveMerged[0] is { Group.GroupType: 601 } && additiveMerged[0].GetParameterBytes(false) is { Length: 16 } swayBytes
+            && BitConverter.ToInt32(swayBytes, 0) == 0 && BitConverter.ToSingle(swayBytes, 8) == 0.5f && BitConverter.ToInt32(swayBytes, 12) == -1 && additiveDropped.GetValueOrDefault(601) == 1
+            && ChrTae.Merge([new(0.1f, 0.9f, 601, 0, additive, false)], additiveAnim, new Dictionary<int, int> { [601] = 16 }, new Dictionary<int, TAE.EventGroup> { [601] = new(601) }, 1f, 1f).Count == 0);
+        // The types both engines read the same come along whatever the template has or the files' padding looks like.
+        var reach = new byte[32];
+        reach[0] = 1;
+        BitConverter.GetBytes(7.5f).CopyTo(reach, 4);
+        var knock = new byte[16];
+        knock[0] = 40;
+        var longHit = new byte[24];
+        longHit[0] = 3;
+        var alikeDropped = new Dictionary<int, int>();
+        var alike = ChrTae.Merge([new(0.1f, 0.9f, 760, 0, reach, false), new(0.2f, 0.9f, 226, 0, knock, false), new(0.3f, 0.9f, 1, 0, longHit, false), new(0.4f, 0.9f, 706, 0, new byte[16], false),
+                new(0.5f, 0.9f, 303, 0, new byte[16], false), new(0.5f, 0.9f, 603, 0, new byte[16], false)],
+            additiveAnim, new Dictionary<int, int> { [226] = 8, [1] = 16, [303] = 16 }, new Dictionary<int, TAE.EventGroup> { [1] = new(1), [303] = new(303) }, 1f, 1f, dropped: alikeDropped,
+            ds3Lengths: new Dictionary<int, int> { [1] = 24, [226] = 16 });
+        Check("TAE merge: a lunge that reaches its target (760), a knockback share (226) and a hit (1) come along whatever the template has or the padding looks like",
+            alike.Select(e => e.Type).SequenceEqual([760, 226, 1, 706]) && alike.All(e => e.Group is { } g && g.GroupType == e.Type) && alike[0].GetParameterBytes(false).SequenceEqual(reach)
+            && alike[1].GetParameterBytes(false)[0] == 40 && alike[2].GetParameterBytes(false) is { Length: 16 } hit && hit[0] == 3 && alike[3].GetParameterBytes(false)[4] == 0xFF);
+        Check("TAE merge: what means another thing in Elden Ring (303) or is a debug aid (603) stays out", alikeDropped.Keys.Order().SequenceEqual([303, 603]));
+        Check("TAE layouts: every type read alike is none that is read differently, converted or left out",
+            !ChrTae.ReadAlike.Keys.Any(t => ChrTae.ReadDifferently.Contains(t) || ChrTae.NeverPorted.Contains(t) || ChrTae.TemplateTypes.Contains(t) || FootEffects.IsFloorEvent(t)));
         // 1.0.5xx: Pontiff's right-hand cape stuck to his left = the template's cloth (c3570_c.hkx, its own skirt and tail
         // bones) kept in the chrbnd under DS3's model.
         Check("cloth: the template's cloth files are recognised and left out by default",
@@ -749,6 +799,20 @@ public static class EnemySelfTest
             && plainMade.Single() is { AlphaTest: false } && ChrModel.HairCutOut == 0
             && ChrBlend.Read(hairMtd, "x.mtd") is { AlphaTested: true, Blended: false } && !ChrBlend.Read(new SoulsFormats.MTD { ShaderPath = "C[ARSN].spx" }, "C[ARSN].mtd").AlphaTested
             && ChrBlend.CutsOut("P[ARSN]_e.mtd") && !ChrBlend.CutsOut("C[ARSN]_Cloth.mtd") && !ChrModel.IsHairTexture("c1310_a"));
+        // DS3's own alpha cut on the cut-out copies: 128 on C[ARSN]_e_Decal (all were cut at 50 up to 1.0.1110), 255 with
+        // a dither of 255 on C[ARSN]_di, 50 on hair, whose MTD names none.
+        var ditherMtd = new SoulsFormats.MTD { ShaderPath = "C[ARSN].spx" };
+        ditherMtd.Params.Add(new SoulsFormats.MTD.Param { Name = "g_AlphaRef", Type = SoulsFormats.MTD.ParamType.Int2, Value = new[] { 255, 255 } });
+        var ditherDraw = ChrBlend.Read(ditherMtd, "C[ARSN]_di.mtd");
+        string Cut(string mtd)
+        {
+            var mb = new MATBIN { ShaderPath = @"N:\x\C[AMSN].spx", SourcePath = @"N:\x\C[c3250]_Horse_Body.matxml", Params = [new MATBIN.Param { Name = "g_AlphaRef", Type = MATBIN.ParamType.Int2, Value = new[] { 1, 1 } }] };
+            ChrModel.Convert(Model($@"N:\FDP\data\Material\mtd\character\{mtd}.mtd"), erTemplate, 1310, 7031, plainMaterials: true, erNodes: true,
+                ds3Mtds: new Dictionary<string, ChrBlend.Ds3Draw>(mtds) { [ChrBlend.Key("C[ARSN]_di.mtd")] = ditherDraw }).Single().Apply(mb);
+            return string.Join(",", (int[])mb.Params[0].Value);
+        }
+        var cuts = new[] { "C[ARSN]_e_Decal", "C[ARSN]_di", "C[ARSN]_Hair", "C[ARSN]" }.Select(Cut).ToList();
+        Check($"a cut-out material is cut at DS3's own alpha: {string.Join(" / ", cuts)}", cuts.SequenceEqual(["128,0", "255,255", "50,0", "0,0"]));
         // DS3 keeps some meshes' vertices in two buffers (c1430's cape, chestpiece and tunic); Elden Ring's ray tracing
         // flickered over the whole scene with one such model on the map. Each mesh ends with one buffer.
         var split = Model(@"N:\FDP\data\Material\mtd\character\C[ARSN]_e_Decal.mtd");
@@ -885,6 +949,7 @@ public static class EnemySelfTest
         ds3NpcRow["teamType"]!.Value = (byte)17;       // Watchdogs of Farron: a DS3 covenant team
         bool covenant = !ChrPort.CopyDs3Team(ds3NpcRow, erTemplateRow, erTeams) && Npc("teamType") is (byte)29;
         Check("NpcParam: DS3's team where Elden Ring has that team (29 Arena), the template's where it hasn't (17)", arena && covenant);
+        PhantomColours(Check);
         // The template model's lock-on dummy polys don't stay on a row that wears DS3's model (Dragonslayer Armour 240/90).
         var lockDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.TemplateDummyFields)
@@ -897,6 +962,19 @@ public static class EnemySelfTest
         int lockCleared = ChrPort.ClearTemplateDummies(lockRow);
         Check("NpcParam: the template's lock-on points (lockGazePoint0-7, overlap camera dummy) go back to -1",
             lockCleared == 2 && lockRow.Cells.All(c => Convert.ToInt64(c.Value) == -1) && ChrPort.ClearTemplateDummies(lockRow) == 0);
+        // Elden Ring-only movement and stance fields act as DS3's engine does: stance comes back at once after the wait.
+        var neutralDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        foreach (var (f, _) in ChrPort.NeutralFields)
+            neutralDef.Fields.Add(new PARAMDEF.Field(neutralDef, f.EndsWith("Rate") ? PARAMDEF.DefType.f32 : PARAMDEF.DefType.u8, f));
+        var neutralRow = new PARAM.Row(5, "c4350 row", neutralDef);
+        neutralRow["saRecoveryRate"]!.Value = 0.29f;
+        neutralRow["retargetMoveRate"]!.Value = 1.3f;
+        neutralRow["specialTurnType"]!.Value = (byte)2;
+        neutralRow["isSkipWeakDamageAnim"]!.Value = (byte)0;
+        neutralRow["doesAlwaysUseSpecialTurn"]!.Value = (byte)0;
+        Check("NpcParam: the template's slow stance recovery, longer steps and special turn give way to what DS3's engine does",
+            ChrPort.SetNeutral(neutralRow) == 3 && neutralRow["saRecoveryRate"]!.Value is 99f && neutralRow["retargetMoveRate"]!.Value is 1f
+            && neutralRow["specialTurnType"]!.Value is (byte)0 && ChrPort.SetNeutral(neutralRow) == 0);
         // A template row that refers to another character's resources doesn't pass them on.
         var swapDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.ResourceSwapFields)
@@ -943,7 +1021,7 @@ public static class EnemySelfTest
             && (int)bossOnMob["multiPlayCorrectionParamId"]!.Value == 300 && (int)mobOnBoss["multiPlayCorrectionParamId"]!.Value == 100
             && (int)bossOnBoss["multiPlayCorrectionParamId"]!.Value == 310 && (int)bossOnNone["multiPlayCorrectionParamId"]!.Value == 300);
 
-        // DS3's damage taken on the template's row: the template's weaknesses go, the Pus of Man is weak to fire.
+        // DS3's damage taken on the template's row: the template's weaknesses go, DS3's own come (the Pus of Man's to fire).
         var rateDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.DamageRateFields)
             rateDef.Fields.Add(new PARAMDEF.Field(rateDef, PARAMDEF.DefType.f32, f));
@@ -954,14 +1032,21 @@ public static class EnemySelfTest
             r["thunderDamageCutRate"]!.Value = 0.6f;
             return r;
         }
+        string[] regain = ["regainRate_PhysNeutral", "regainRate_PhysSlash", "regainRate_PhysBlow", "regainRate_PhysThrust",
+            "regainRate_Magic", "regainRate_Fire", "regainRate_Thunder", "regainRate_Dark"];
+        float[] pusOfMan = [1.15f, 1.16f, 1.13f, 1.17f, 1.17f, 1.88f, 1.04f, 0.6f];
+        var regainDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        foreach (var f in regain)
+            regainDef.Fields.Add(new PARAMDEF.Field(regainDef, PARAMDEF.DefType.f32, f));
+        var ds3Pus = new PARAM.Row(109000, "Pus of Man", regainDef);
+        for (int i = 0; i < regain.Length; i++)
+            ds3Pus[regain[i]]!.Value = pusOfMan[i];
         var pusRates = SkeletonRates(3);
-        ChrPort.SetDamageRates(1090, pusRates);
-        var hollowRates = SkeletonRates(4);
-        ChrPort.SetDamageRates(1100, hollowRates);
-        Check("damage rates: the template's weaknesses reset to 1, the Pus of Man takes 1.5x fire",
-            (float)pusRates["fireDamageCutRate"]!.Value == 1.5f && (float)pusRates["blowDamageCutRate"]!.Value == 1f
-            && (float)pusRates["thunderDamageCutRate"]!.Value == 1f
-            && ChrPort.DamageRateFields.All(f => (float)hollowRates[f]!.Value == 1f));
+        ChrPort.ClearDamageRates(pusRates);
+        bool cleanRates = ChrPort.DamageRateFields.All(f => (float)pusRates[f]!.Value == 1f);
+        ChrPort.CopyDs3Fields(ds3Pus, pusRates);
+        Check("damage rates: the template's weaknesses reset to 1, then DS3's own for all eight kinds (the Pus of Man takes 1.88x fire, 0.6x dark)",
+            cleanRates && ChrPort.DamageRateFields.Select(f => (float)pusRates[f]!.Value).SequenceEqual(pusOfMan));
         var sp3Def = new PARAMDEF { ParamType = "SP_EFFECT_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.DamageRateFields)
             sp3Def.Fields.Add(new PARAMDEF.Field(sp3Def, PARAMDEF.DefType.f32, f) { Default = 1f });
@@ -971,8 +1056,8 @@ public static class EnemySelfTest
         var plainEffect = new PARAM.Row(30030, "NPC: Disable Curse", sp3Def);
         foreach (var f in ChrPort.DamageRateFields)
             plainEffect[f]!.Value = 1f;
-        Check("DS3 effects that change the damage a character takes come with it, others without a visible use don't",
-            ChrEffects.NpcEffectWanted(gaelPhantom) && !ChrEffects.NpcEffectWanted(plainEffect));
+        Check("DS3 effects a script puts on that change the damage a character takes start on its row, others without a visible use don't",
+            ChrEffects.ShowsOrChains(gaelPhantom) && !ChrEffects.ShowsOrChains(plainEffect));
 
         MATBIN Matbin(string source, params (string Type, string Path)[] samplers)
         {
@@ -1186,18 +1271,36 @@ public static class EnemySelfTest
             && lowTpf.Encoding == 1 && lowTpf.Flag2 == 3);
         var r1 = new TPF { Platform = TPF.TPFPlatform.PC };
         r1.Textures.Add(new TPF.Texture("c1100_body_r", 0, 0, dds16, TPF.TPFPlatform.PC));
-        var r2 = new TPF { Platform = TPF.TPFPlatform.PC };
-        r2.Textures.Add(new TPF.Texture("c1100_body_r", 0, 0, dds16, TPF.TPFPlatform.PC));
-        Check("converted textures get a flat metallic map only for fallback enemy-model F (the default reads metal from the reflectance map later)",
-            ChrModel.ConvertTpf(r1, 1100, 7000).Textures.Select(t => t.Name).SequenceEqual(["c7000_body_r"])
-            && ChrModel.ConvertTpf(r2, 1100, 7000, flatMetallic: true).Textures.Select(t => t.Name).SequenceEqual(["c7000_body_r", "c7000_body_m"]));
+        Check("converted textures are renamed and nothing else (ConvertSurfaces makes the metal maps, for the materials that draw with them)",
+            ChrModel.ConvertTpf(r1, 1100, 7000).Textures.Select(t => t.Name).SequenceEqual(["c7000_body_r"]));
+
+        // Textures outside the character binders: where a path points.
+        IEnumerable<string> Points(string path) => ChrSharedTextures.Sources(path, p => !p.EndsWith("_0003.tpfbhd") && !Enumerable.Range(4, 6).Any(n => p.EndsWith($"_{n:D4}.tpfbhd")));
+        Check("a texture no character has is looked for in the object, armour part or map its path or name points at, and in DS3's shared files",
+            Points(@"N:\FDP\data\Model\obj\o30\o302595\tex\o302595_c3140_1_a.tif").SequenceEqual(["/obj/o302595.objbnd.dcx"])
+            && Points(@"N:\FDP\data\Model\map\m30\tex\m30_ground_06_n.tif").SequenceEqual(["/map/m30/m30_0000.tpfbhd", "/map/m30/m30_0001.tpfbhd", "/map/m30/m30_0002.tpfbhd"])
+            && Points(@"N:\FDP\data\Model\parts\FullBody\BD_M_7000\tex\Chainmail_7000_a.tif").SequenceEqual(["/parts/bd_m_7000.partsbnd.dcx"])
+            && !Points(@"N:\FDP\data\Model\chr\c1240\tex\c1240_body_a.tif").Any() && !Points(@"N:\SPRJ\data\Other\SysTex\SYSTEX_DummyNormal.tga").Any()
+            && ChrSharedTextures.Common(["/other/systex.tpf.dcx", "/parts/common_body.tpf.dcx", "/chr/c1240.texbnd.dcx", "/parts/bd_m_7000.partsbnd.dcx"]).Count() == 2);
+
+        // The wyvern's skin is in an object placed on its maps (o009990 on m32_00), not one its name points at.
+        var wyvernMap = new MSB3();
+        wyvernMap.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c3140_0000", ModelName = "c3140" });
+        foreach (var o in new[] { "o009990", "o320100", "o009990" })
+            wyvernMap.Parts.Objects.Add(new MSB3.Part.Object { Name = $"{o}_{wyvernMap.Parts.Objects.Count:D4}", ModelName = o });
+        var otherMap = new MSB3();
+        otherMap.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1240_0000", ModelName = "c1240" });
+        otherMap.Parts.Objects.Add(new MSB3.Part.Object { Name = "o000100_0000", ModelName = "o000100" });
+        var sharedObjects = ChrSharedTextures.SharedObjects([wyvernMap, otherMap]);
+        Check("a texture found nowhere else is looked for in DS3's shared objects (o00...) on the maps the character stands on",
+            sharedObjects.Count == 2 && sharedObjects[3140].SequenceEqual(["o009990"]) && sharedObjects[1240].SequenceEqual(["o000100"]));
 
         // A texture that isn't a DDS file (1.0.347: the locusts' "%)!") is left out and named, so the binder can be written.
         var odd = new TPF { Platform = TPF.TPFPlatform.PC, Encoding = 1, Flag2 = 3 };
         odd.Textures.Add(new TPF.Texture("c6330_body_a", 0, 0, dds16, TPF.TPFPlatform.PC));
         odd.Textures.Add(new TPF.Texture { Name = "c6330_weapon_r", Format = 0, Bytes = [0x25, 0x29, 0x21, 0x00, .. new byte[200]] });
         var leftOut = new List<string>();
-        var oddConverted = ChrModel.ConvertTpf(odd, 6330, 7000, false, leftOut);
+        var oddConverted = ChrModel.ConvertTpf(odd, 6330, 7000, leftOut);
         bool written;
         try { _ = oddConverted.Write(); written = true; }
         catch (Exception) { written = false; }
@@ -1212,9 +1315,133 @@ public static class EnemySelfTest
         ThrowRows.SelfTest(Check);
         AiSelfTest.Run(Check);
         ChrVariantsSelfTest.Run(Check);
+        FootfallsSelfTest.Run(Check);
+        ChrFlowSelfTest.Run(Check);
+        ChrLayersSelfTest.Run(Check);
+        ChrFurSelfTest.Run(Check);
+        ChrGhostSelfTest.Run(Check);
+        ChrCrystalSelfTest.Run(Check);
+        ChrMailSelfTest.Run(Check);
+        ChrVeilSelfTest.Run(Check);
+        ChrGraphTrimSelfTest.Run(Check);
         EventChains.SelfTest(Check);
+        ScriptRulesSelfTest.Run(Check);
 
         Console.WriteLine(failures == 0 ? "enemy-selftest: all checks passed" : $"enemy-selftest: {failures} check(s) FAILED");
         return failures == 0 ? 0 : 1;
+    }
+
+    /// <summary>DS3's steps, landings and blows on the floor (<see cref="FootEffects"/>).</summary>
+    private static void FootEffectChecks(Action<string, bool> check)
+    {
+        static byte[] Floor(int number, int point, params byte[] flags) => [.. BitConverter.GetBytes(number), .. BitConverter.GetBytes(point), .. BitConverter.GetBytes(-1), .. flags];
+        static byte[] Old(int number, short point) => [.. BitConverter.GetBytes(number), .. BitConverter.GetBytes(point), .. new byte[10]];
+        var steps = new TAE.EventGroup(FootEffects.EventType);
+        var anim = new TAE.Animation(3000, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003000.hkx");
+        anim.EventGroups.Add(steps);
+        anim.Events.Add(new TAE.Event(0.2f, 0.3f, 792, 0, Floor(12, 420, 1, 0, 1, 0), false) { Group = steps });
+        anim.Events.Add(new TAE.Event(0.2f, 0.3f, 112, 0, Old(0, 400), false) { Group = steps });
+        anim.Events.Add(new TAE.Event(0.2f, 0.3f, 139, 0, new byte[16], false) { Group = steps });
+        var dropped = new Dictionary<int, int>();
+        var merged = ChrTae.Merge([new(0.7f, 0.8f, 792, 0, Floor(4, 401, 0, 1, 1, 0), false), new(1.1f, 1.2f, 112, 0, Old(21, 420), false),
+                new(1.5f, 1.6f, 112, 0, Old(110000, 3), false)], anim, new Dictionary<int, int> { [792] = 16 }, new Dictionary<int, TAE.EventGroup>(), 2f, 2f, dropped: dropped);
+        check("floor effects: the template's steps leave DS3's move, DS3's own come at their times and feet, its older event as Elden Ring's 792; a number DS3 shows nothing for is left out",
+            merged.Count == 2 && merged.All(e => e.Type == 792 && e.Group == steps) && merged[0].StartTime == 0.7f && merged[1].StartTime == 1.1f && dropped.GetValueOrDefault(112) == 1
+            && merged[0].GetParameterBytes(false).AsSpan().SequenceEqual(Floor(FootEffects.Column(4)!.Value, 401, 0, 1, 1, 0))
+            && merged[1].GetParameterBytes(false).AsSpan().SequenceEqual(Floor(FootEffects.Column(21)!.Value, 420, 1, 0, 1, 0)));
+        var columns = Enumerable.Range(1, 144).Select(n => FootEffects.Column(n)!.Value).ToList();
+        check("floor effects: every DS3 number has a column of its own that Elden Ring's table leaves free, inside its 200",
+            columns.Distinct().Count() == 144 && columns.All(c => c < 200) && columns.All(c => c is not (< 15 or >= 20 and < 25 or >= 30 and < 35 or >= 100 and < 105 or >= 110 and < 125 or >= 130 and < 135 or >= 140 and < 145))
+            && FootEffects.Column(0) is null && FootEffects.Column(145) is null && FootEffects.Column(110000) is null);
+
+        PARAM Table(string prefix, params (int Floor, (int Column, uint Effect)[] Cells)[] rows)
+        {
+            var def = new PARAMDEF { ParamType = "FOOT_SFX_PARAM_ST", DataVersion = 1, FormatVersion = 203, Unicode = true, Fields = [] };
+            for (int i = 0; i < 200; i++)
+                def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u32, prefix + i.ToString("00")));
+            var param = new PARAM { ParamType = def.ParamType, Rows = [] };
+            param.ApplyParamdef(def);
+            foreach (var (floor, cells) in rows)
+            {
+                var row = new PARAM.Row(floor, "", def);
+                foreach (var (column, effect) in cells)
+                    row.Cells[column].Value = effect;
+                param.Rows.Add(row);
+            }
+            return param;
+        }
+        // Stone (2) has the cobblestone's dust in Elden Ring, sand (3) no slide, 45 and 46 Elden Ring's own floors.
+        var er = Table("sfxId_", (2, [(1, 101001), (21, 102021), (31, 102031)]), (3, [(1, 103001), (21, 103021)]), (4, [(1, 102001)]),
+            (36, [(1, 123001)]), (46, [(1, 146001)]), (47, [(1, 147001)]));
+        var ds3 = Table("FootSfxId", (2, [(1, 102001), (31, 102031)]), (3, [(1, 103001), (31, 103031)]), (46, [(1, 146001)]), (47, [(1, 103001)]), (48, [(1, 123001)]));
+        string line = FootEffects.AddColumns(er, ds3);
+        FootEffects.AddColumns(er, ds3); // a second build
+        uint Cell(int floor, int column) => Convert.ToUInt32(er[floor]!.Cells[column].Value);
+        uint Ported(int floor, int number) => Cell(floor, FootEffects.Column(number)!.Value);
+        check("floor effects: each floor shows DS3's effect for DS3's number where Elden Ring has it, the nearest one there for one it lacks, and Elden Ring's own columns stay (" + line + ")",
+            Ported(2, 1) == 102001 && Ported(2, 31) == 102031 && Ported(2, 21) == 0 && Ported(3, 1) == 103001 && Ported(3, 31) == 103021 && Ported(4, 1) == 102001
+            && Cell(2, 1) == 101001 && Cell(2, 21) == 102021 && Cell(3, 31) == 0);
+        check("floor effects: the floors of our own (no fall damage) have rows, for the player's steps too; Elden Ring's scarlet swamp keeps its look, and DS3's 146 is not it",
+            er.Rows.Count == 8 && Cell(70, 1) == 103001 && Ported(70, 1) == 103001 && Cell(71, 1) == 123001 && Ported(46, 1) == 146001 && Ported(47, 1) == 147001 && Ported(36, 1) == 123001);
+    }
+
+    /// <summary>DS3's PhantomParam rows in Elden Ring's fields, and the rows characters are put on (<see cref="ChrPhantoms"/>).</summary>
+    private static void PhantomColours(Action<string, bool> check)
+    {
+        var ds3Def = new PARAMDEF { ParamType = "PHANTOM_PARAM_ST", Fields = [] };
+        var erDef = new PARAMDEF { ParamType = "PHANTOM_PARAM_ST", Fields = [] };
+        var names = new[] { "edgeColor", "frontColor", "diffMulColor", "specMulColor", "lightColor" };
+        for (int i = 1; i <= 5; i++)
+        {
+            ds3Def.Fields.Add(new PARAMDEF.Field(ds3Def, PARAMDEF.DefType.f32, $"Alpha{i}"));
+            erDef.Fields.Add(new PARAMDEF.Field(erDef, PARAMDEF.DefType.f32, names[i - 1] + "A"));
+            foreach (var c in "RGB")
+            {
+                ds3Def.Fields.Add(new PARAMDEF.Field(ds3Def, PARAMDEF.DefType.u8, $"{c}{i}"));
+                erDef.Fields.Add(new PARAMDEF.Field(erDef, PARAMDEF.DefType.u8, names[i - 1] + c));
+            }
+        }
+        foreach (var f in new[] { "GhostAlpha1", "GhostAlpha2" })
+            ds3Def.Fields.Add(new PARAMDEF.Field(ds3Def, PARAMDEF.DefType.f32, f));
+        ds3Def.Fields.Add(new PARAMDEF.Field(ds3Def, PARAMDEF.DefType.u8, "GhostType"));
+        foreach (var f in new[] { "alpha", "blendRate", "edgePower", "glowScale" })
+            erDef.Fields.Add(new PARAMDEF.Field(erDef, PARAMDEF.DefType.f32, f));
+        erDef.Fields.Add(new PARAMDEF.Field(erDef, PARAMDEF.DefType.u8, "blendType"));
+        var ds3 = new PARAM { ParamType = ds3Def.ParamType, Rows = [] };
+        ds3.ApplyParamdef(ds3Def);
+        // Pontiff's clone: DS3 row 33, "Purple/Grey (Ghost)".
+        var clone = new PARAM.Row(33, "ghost", ds3Def);
+        foreach (var (f, v) in new (string, object)[] { ("Alpha1", 1f), ("Alpha2", 0f), ("Alpha3", 0.1f), ("Alpha4", 0.2f), ("R1", (byte)190), ("G1", (byte)170),
+                     ("B1", (byte)255), ("R3", (byte)255), ("GhostAlpha1", 0.7f), ("GhostAlpha2", 1f), ("GhostType", (byte)1) })
+            clone[f]!.Value = v;
+        ds3.Rows.Add(clone);
+        var er = new PARAM { ParamType = erDef.ParamType, Rows = [] };
+        er.ApplyParamdef(erDef);
+        var own = new PARAM.Row(1, "", erDef);
+        own["edgePower"]!.Value = 5f;
+        own["glowScale"]!.Value = 3f;
+        er.Rows.Add(own);
+        bool added = ChrPhantoms.Write(er, ds3) == 1 && ChrPhantoms.Write(er, ds3) == 0;
+        var row = er[ChrPhantoms.RowBase + 33];
+        object? V(string f) => row?[f]?.Value;
+        check("phantom colours: DS3's edge, tint and shine in Elden Ring's fields, the added light at the glow scale, its see-through share, a plain rim",
+            added && V("edgeColorR") is (byte)190 && V("edgeColorG") is (byte)170 && V("edgeColorB") is (byte)255 && V("diffMulColorR") is (byte)255
+            && V("edgeColorA") is float edge && Math.Abs(edge - Maps.MapUnlitLight.Scale(null)) < 1e-6f && V("diffMulColorA") is 0.1f && V("specMulColorA") is 0.2f
+            && V("alpha") is 0.7f && V("blendRate") is 1f && V("blendType") is (byte)0 && V("edgePower") is 1f && V("glowScale") is 0f);
+        var ds3Npc = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        ds3Npc.Fields.Add(new PARAMDEF.Field(ds3Npc, PARAMDEF.DefType.s32, "PhantomParamId"));
+        var erNpc = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        erNpc.Fields.Add(new PARAMDEF.Field(erNpc, PARAMDEF.DefType.s32, "phantomShaderId"));
+        var results = new List<(bool Any, int Id)>();
+        foreach (int id in new[] { 33, 60, -1 })
+        {
+            var from = new PARAM.Row(1, "", ds3Npc);
+            from["PhantomParamId"]!.Value = id;
+            var to = new PARAM.Row(1, "", erNpc);
+            to["phantomShaderId"]!.Value = 202;
+            results.Add((ChrPhantoms.Apply(ds3, from, to), (int)to["phantomShaderId"]!.Value));
+        }
+        check("phantom colours: a character on DS3's row 33 draws with it; one on a row DS3 doesn't have, or none, is no phantom",
+            results.SequenceEqual([(true, ChrPhantoms.RowBase + 33), (false, -1), (false, -1)]));
     }
 }

@@ -1,0 +1,201 @@
+using System.Globalization;
+using System.Numerics;
+using SoulsFormats;
+
+namespace DarkSign.Porter.Maps;
+
+/// <summary>
+/// DS3's own fog on far scenery. DS3 gives a map piece a fog row of its own (its part's FogParamID): the far seas and
+/// towers of the High Wall and Lothric Castle (300, 310), the domes of Irithyll, the Undead Settlement and the Ringed
+/// City, Irithyll's far mountains. Elden Ring has one fog for a whole view, which takes DS3's row 0 (<see cref="Ds3Fog"/>),
+/// so those pieces were drawn under the wrong one. The worst is Irithyll: its row 0 hides 0.7 of what is far, and its
+/// dome, whose row has no distance fog, would be a bright teal instead of a night sky.
+/// <para>
+/// <b>How.</b> Elden Ring's fog can't be switched off for one piece: every map shader adds it. It can be taken off again.
+/// The piece is drawn as before and comes out as <c>scene * T + F</c> (T what the fog lets through, F the fog's own light).
+/// Two more copies of its meshes follow, both on Elden Ring's legacy unlit material (GXFlver_Col), whose shader adds the
+/// same F:
+/// <list type="number">
+/// <item><b>DS3's fog</b>: a white copy in the row's own colour, mixed over the piece by the row's share at each vertex.</item>
+/// <item><b>the take-off</b>: a black copy that is subtracted (g_BlendMode 5). A black surface under fog is F alone, so
+/// this leaves <c>scene * T</c>, whatever F is. Elden Ring draws its own eclipse sun this way
+/// (Eclipsesun_M[A]_al_NoLight).</item>
+/// </list>
+/// T is undone in the piece's strength when it is unlit, and in the fog copy's share when it is lit.
+/// </para>
+/// <para>
+/// DS3's side is <see cref="Ds3Fog"/>'s formula, read from its shader and frame captures: the distance fog, then the height
+/// fog over it, which row 0 of the port does without (Elden Ring's fog is by distance alone) and a copy can have.
+/// </para>
+/// <para>
+/// A copy's fog is fixed, while the camera moves: it is right for scenery far enough away. Which pieces those are is
+/// worked out (<see cref="Of"/>): the fixed fog must come closer to DS3's than Elden Ring's row 0 does, from the middle
+/// of the played area and from both its ends. Pieces of rooms with a fog row of their own don't pass, and keep row 0.
+/// </para>
+/// </summary>
+public static class MapFarFog
+{
+    /// <summary>The template kind of the take-off copy; the fog copy is an ordinary "nolight-blend".</summary>
+    public const string TakeOffKind = "nolight-sub";
+
+    /// <summary>The white texture both copies are drawn with, in every area's texture binder.</summary>
+    public const string White = "DKS_white_a";
+
+    /// <summary>What the take-off copy sets in its MATBIN: subtracted, as Elden Ring's Eclipsesun_M[A]_al_NoLight.</summary>
+    public static readonly (string Name, object Value)[] TakeOffParams = [("g_BlendMode", 5), ("g_GX_bDisableDepthWrite", true)];
+
+    /// <summary>The brightness of far scenery that the row's colour is taken at (its contrast dims it with the scene), in
+    /// DS3's light before exposure: skies and sunlit far land are 0.1 to 0.4.</summary>
+    public const float SceneLuma = 0.2f;
+
+    /// <summary>How much closer to the eye each copy lies than the one it covers, as a share of the distance.</summary>
+    public const float Closer = 0.002f;
+
+    /// <summary>The least change of light (DS3's, before exposure) worth two more copies.</summary>
+    public const float Worth = 0.005f;
+
+    /// <summary>One fog row of DS3's draw params: its distance fog and the height fog over it (<see cref="Ds3Fog"/>).</summary>
+    public sealed record Row(Ds3Fog.Row Distance, Ds3Fog.HeightRow? Height, float MapHeight)
+    {
+        /// <summary>The share both fogs hide together, and the light they give (before exposure) over a scene of a brightness.</summary>
+        public (float Share, Vector3 Light) At(float distance, float y, float luma = SceneLuma)
+        {
+            float d = Ds3Fog.CurveOf(Distance).Amount(distance), h = Height is { } row ? Ds3Fog.Height(row, MapHeight).Amount(y) : 0;
+            var light = Ds3Fog.Target(Distance.Colour, Distance.Contrast, luma) * (d * (1 - h));
+            if (h > 0)
+                light += Ds3Fog.Target(Height!.Value.Colour, Distance.Contrast, luma) * h;
+            return (1 - (1 - d) * (1 - h), light);
+        }
+
+        /// <summary>Reads a row, or null when the file doesn't have it.</summary>
+        public static Row? Read(GPARAM ds3, int id, float mapHeight) =>
+            MapAtmosphere.Group(ds3, "Fog") is { } fog && Ds3Fog.Read(fog, id) is { } row ? new Row(row, Ds3Fog.ReadHeight(fog, id), mapHeight) : null;
+    }
+
+    /// <summary>The fog of one model: the row its parts name, where it stands and where it is seen from.</summary>
+    /// <param name="Fog">Elden Ring's own fog there, as the port writes it.</param>
+    /// <param name="Place">A part's place in the map.</param>
+    /// <param name="Eye">The middle of the played area.</param>
+    /// <param name="Reach">How far the player gets from it.</param>
+    public sealed record Piece(int RowId, Row Own, Row Map, Ds3Fog.ErFog Fog, Matrix4x4 Place, Vector3 Eye, float Reach)
+    {
+        /// <summary>T: what Elden Ring's fog lets through at a distance. Everything here takes it from this one place. It is
+        /// the port's formula; the game's density has read 0.6 to 4 times what was written in some slots
+        /// (reports/night-1129/game6), and a factor for that belongs here.</summary>
+        public float Through(float distance) => 1 - Fog.Amount(distance);
+    }
+
+    /// <summary>What one model's copies are drawn with.</summary>
+    /// <param name="Lift">The strength an unlit piece gains, so that the fog's T cancels.</param>
+    public sealed record Plan(Piece Piece, float Distance, float Through, float Lift)
+    {
+        /// <summary>The fog copy of a mesh: its colour before the port's unlit strength, and each vertex's share.
+        /// Null when DS3's row gives this mesh nothing.</summary>
+        public (Vector3 Colour, float[] Shares)? Cover(IReadOnlyList<Vector3> positions, bool lit)
+        {
+            var at = positions.Select(p => Vector3.Transform(p, Piece.Place)).Select(p => (Fog: Piece.Own.At(Vector3.Distance(p, Piece.Eye), p.Y), p)).ToList();
+            float total = at.Sum(x => x.Fog.Share);
+            if (at.Count == 0 || total / at.Count < 1e-3f)
+                return null;
+            var light = at.Aggregate(Vector3.Zero, (sum, x) => sum + x.Fog.Light) / total;
+            // A lit piece can't be made stronger: what T already hides counts towards the row's share.
+            float mean = total / at.Count;
+            float part = lit ? Math.Clamp((1 - (1 - mean) / Through) / mean, 0.1f, 1) : 1;
+            return (light / (part * Through), at.Select(x => x.Fog.Share * part).ToArray());
+        }
+    }
+
+    /// <summary>
+    /// Where the player gets to in a DS3 map: the middle of its enemies' and players' places, and the distance within which
+    /// nine in ten of them stand.
+    /// </summary>
+    public static (Vector3 Eye, float Reach) PlayedArea(MSB3 ds3Msb)
+    {
+        var at = ds3Msb.Parts.Enemies.Select(e => e.Position).Concat(ds3Msb.Parts.Players.Select(p => p.Position)).ToList();
+        if (at.Count == 0)
+            return (Vector3.Zero, 0);
+        float Middle(Func<Vector3, float> axis) => at.Select(axis).Order().ElementAt(at.Count / 2);
+        var eye = new Vector3(Middle(p => p.X), Middle(p => p.Y), Middle(p => p.Z));
+        return (eye, at.Select(p => Vector3.Distance(p, eye)).Order().ElementAt(at.Count * 9 / 10));
+    }
+
+    /// <summary>
+    /// The models of a map whose parts name a fog row of their own that differs from row 0, by model number. A model whose
+    /// parts name several rows is left to row 0 (rooms' pieces; no far piece does).
+    /// </summary>
+    public static Dictionary<string, Piece> Pieces(MSB3 ds3Msb, GPARAM ds3, Func<string, string> modelNumber) =>
+        Pieces(ds3Msb, ds3, ds3Msb.Parts.MapPieces.Select(p => (modelNumber(p.ModelName), p.Gparam.FogParamID, (MSB3.Part)p)));
+
+    /// <summary>The same for any of the map's parts (its objects: <see cref="MapObjectViews"/>), each with its model and fog row.</summary>
+    public static Dictionary<string, Piece> Pieces(MSB3 ds3Msb, GPARAM ds3, IEnumerable<(string Model, int Row, MSB3.Part Part)> all)
+    {
+        var pieces = new Dictionary<string, Piece>(StringComparer.OrdinalIgnoreCase);
+        float mapHeight = MapNavmesh.MapOffset(ds3Msb)?.Translation.Y ?? 0;
+        if (Row.Read(ds3, 0, mapHeight) is not { } map)
+            return pieces;
+        var er = Ds3Fog.ToEldenRing(Ds3Fog.CurveOf(map.Distance));
+        var (eye, reach) = PlayedArea(ds3Msb);
+        foreach (var parts in all.GroupBy(p => p.Model, StringComparer.OrdinalIgnoreCase))
+        {
+            var rows = parts.Select(p => p.Row).Distinct().ToList();
+            if (rows is not [> 0] || Row.Read(ds3, rows[0], mapHeight) is not { } own || own == map)
+                continue;
+            // Several parts of one model share its vertices: the one at the middle distance stands for them.
+            var place = parts.Select(p => p.Part).OrderBy(p => Vector3.Distance(p.Position, eye)).ElementAt(parts.Count() / 2);
+            pieces[parts.Key] = new Piece(rows[0], own, map, er, MapStandInTrim.World(place), eye, reach);
+        }
+        return pieces;
+    }
+
+    /// <summary>
+    /// How a model's own fog is drawn, or null when Elden Ring's row 0 does better: the piece is too near for a fog that
+    /// doesn't follow the camera, or both rows look alike there.
+    /// </summary>
+    public static Plan? Of(Piece piece, IReadOnlyCollection<Vector3> positions, bool lit)
+    {
+        if (positions.Count == 0)
+            return null;
+        var at = positions.Select(p => Vector3.Transform(p, piece.Place)).Select(p => (Distance: Vector3.Distance(p, piece.Eye), p.Y)).OrderBy(x => x.Distance).ToList();
+        var (distance, y) = at[at.Count / 2];
+        float through = piece.Through(distance);
+        if (through <= 0.02f)
+            return null;
+        var plan = new Plan(piece, distance, through, lit ? 1 : 1 / through);
+        var (share, light) = piece.Own.At(distance, y);
+        float mix = lit ? Math.Clamp(1 - (1 - share) / through, share * 0.1f, 1) : share;
+        double without = 0, with = 0;
+        foreach (var d in new[] { MathF.Max(0, distance - piece.Reach), distance, distance + piece.Reach })
+        {
+            float t = piece.Through(d);
+            // Over dark, middle and bright scenery: a fog as bright as the scene would hide how much of it is wrong.
+            foreach (float luma in new[] { SceneLuma / 4, SceneLuma, SceneLuma * 3 })
+            {
+                var scene = new Vector3(luma);
+                var (wantShare, wantLight) = piece.Own.At(d, y, luma);
+                var want = scene * (1 - wantShare) + wantLight;
+                without += Vector3.Distance(scene * t + Ds3Fog.Target(piece.Map.Distance.Colour, piece.Map.Distance.Contrast, luma) * (1 - t), want);
+                with += Vector3.Distance(scene * (t * plan.Lift * (1 - mix)) + light * (t / through), want);
+            }
+        }
+        return without / 9 > Worth && with < 0.7 * without ? plan : null;
+    }
+
+    /// <summary>What was done, for the port log.</summary>
+    public sealed class Stats
+    {
+        public readonly SortedDictionary<string, string> Drawn = new(StringComparer.OrdinalIgnoreCase);
+        public readonly SortedSet<string> Kept = new(StringComparer.OrdinalIgnoreCase);
+        public int Meshes;
+
+        public void Add(string model, Plan plan, int meshes)
+        {
+            Meshes += meshes;
+            var (share, _) = plan.Piece.Own.At(plan.Distance, Vector3.Transform(Vector3.Zero, plan.Piece.Place).Y);
+            Drawn[model] = string.Create(CultureInfo.InvariantCulture, $"row {plan.Piece.RowId} at {plan.Distance:0} m: DS3 hides {share:0.##}, the map's fog {1 - plan.Through:0.##}");
+        }
+
+        public string Summary =>
+            $"far fog: {Drawn.Count} models in the fog row DS3 gives them ({Meshes} meshes more)" + (Drawn.Count > 0 ? ": " + string.Join("; ", Drawn.Take(16).Select(d => $"{d.Key} {d.Value}")) + (Drawn.Count > 16 ? "; ..." : "") : "")
+            + $"; {Kept.Count} with a row of their own stay in the map's (near, or alike there)";
+    }
+}

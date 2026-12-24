@@ -25,7 +25,10 @@ public sealed class Ds3EffectRefs
     /// <summary>FXR IDs a weapon plays on its own model while held (EquipParamWeapon's resident effects).</summary>
     public HashSet<int> ResidentFxr { get; } = [];
 
-    public IEnumerable<int> Fxr => VisualFxr.Concat(BulletFxr).Concat(ResidentFxr).Distinct();
+    /// <summary>FXR IDs attacks draw behind the blade (<see cref="AttackParamPort.TrailEffects"/>): enemies' only.</summary>
+    public HashSet<int> TrailFxr { get; } = [];
+
+    public IEnumerable<int> Fxr => VisualFxr.Concat(BulletFxr).Concat(ResidentFxr).Concat(TrailFxr).Distinct();
 
     /// <summary>
     /// A DS3 weapon's resident effects: up to four (effect, dummy poly on the weapon model) pairs. Paramdex's DS3 def
@@ -88,6 +91,7 @@ public sealed class Ds3EffectRefs
             return;
         for (int i = 0; i < 5; i++)
             AddSpEffect(ParamDefaults.Int(row, $"spEffect{i}"));
+        TrailFxr.UnionWith(AttackParamPort.TrailEffects(row));
     }
 
     /// <summary>Everything a behaviour variation's rows fire: attacks (0), bullets (1), SpEffects (2).</summary>

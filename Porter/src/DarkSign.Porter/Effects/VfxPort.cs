@@ -87,14 +87,23 @@ public sealed class VfxPort
     public IEnumerable<int> FxrIds(int ds3Id) =>
         _ds3[ds3Id] is { } row ? Ds3EffectFields.Select(f => ParamDefaults.Int(row, f)).Where(id => id > 0) : [];
 
+    /// <summary>DS3's PhantomParam once its rows are in Elden Ring's (<see cref="Enemies.ChrPhantoms"/>); null: no phantom colours.</summary>
+    public PARAM? Ds3Phantoms { get; set; }
+
+    /// <summary>The Elden Ring PhantomParam row a DS3 row draws its character with while it lasts (the Untrue White Ring's 80), or -1.</summary>
+    private int Phantom(PARAM.Row source) =>
+        ParamDefaults.Int(source, "PhantomType") > 0 ? Enemies.ChrPhantoms.For(Ds3Phantoms, ParamDefaults.Int(source, "PhantomParamId")) : -1;
+
     /// <summary>
-    /// Whether a DS3 row shows anything: an effect, hides the weapon, or turns its character see-through (camouflage).
+    /// Whether a DS3 row shows anything: an effect, hides the weapon, turns its character see-through (camouflage) or
+    /// into a phantom.
     /// Up to 1.0.973 a camouflage-only row counted as showing nothing and was left out with the SpEffect that named it:
     /// Sister Friede's vanishing (SpEffect 13210 from her attacks 3013/3020, vfx 60210: useCamouflage, seen from 5.5 m
     /// fading to gone at 4 m) never happened in Elden Ring (Devin, 8 Dec).
     /// </summary>
     public bool Visible(int ds3Id) => _ds3[ds3Id] is { } row && (FxrIds(ds3Id).Any() || ParamDefaults.Int(row, "isInvisibleWeapon") != 0
-        || ParamDefaults.Int(row, "useCamouflage") != 0 || ParamDefaults.Int(row, "halfCamouflage") != 0);
+        || ParamDefaults.Int(row, "useCamouflage") != 0 || ParamDefaults.Int(row, "halfCamouflage") != 0
+        || Phantom(row) > 0);
 
     /// <summary>The Elden Ring ID for a DS3 row, porting it on first use; -1 when DS3 has no such row or it shows nothing.</summary>
     public int Port(int ds3Id)
@@ -109,9 +118,7 @@ public sealed class VfxPort
         while (_er[_next] is not null)
             _next++;
         var row = new PARAM.Row(_next++, source.Name ?? "", _er.AppliedParamdef);
-        for (int i = 0; i < row.Cells.Count; i++)
-            if (_defaults[i] is { } value)
-                row.Cells[i].Value = value;
+        ParamDefaults.Fill(row, _defaults);
         foreach (var (ds3Field, erField) in Fields)
             ParamDefaults.Copy(source, ds3Field, row, erField);
         // The span a weapon enchant is drawn along: sixteen dummy poly IDs (start / end pairs), in the same order in
@@ -129,6 +136,11 @@ public sealed class VfxPort
         ParamDefaults.Set(row, "soulParamIdForWepEnchant", 0);
         foreach (var field in Cleared)
             ParamDefaults.Set(row, field, -1);
+        if (Phantom(source) is > 0 and var phantom)
+        {
+            ParamDefaults.Copy(source, "PhantomType", row, "phantomParamOverwriteType");
+            ParamDefaults.Set(row, "phantomParamOverwriteId", phantom);
+        }
         // DS3 has one enchant effect per row; Elden Ring's "add the weapon's enchant size to the ID" would ask for
         // effects that don't exist next to the ported one.
         ParamDefaults.Set(row, "isUseOffsetEnchantSfxSize", 0);
@@ -177,7 +189,14 @@ public sealed class VfxPort
 /// <summary>Helpers for writing rows of an Elden Ring param from a DS3 row of a differently named def.</summary>
 internal static class ParamDefaults
 {
-    /// <summary>For each field, the value most rows of the param have (null for byte arrays and empty params).</summary>
+    /// <summary>
+    /// For each field, the value most rows of the param have (null for empty params). A byte array too: Paramdex types what
+    /// it doesn't know as padding, and the game reads some of it. SpEffectParam's "pad3" starts with the share of its stamina a
+    /// guarded hit costs (Smithbox names it guardStaminaMult): 1 on 11,338 of 11,353 rows, lower on the Greatshield Talisman
+    /// (0.8), Shield Grease (0.6), Barricade Shield (0.5) and Deflecting Hardtear (0.35). Up to PR #529 it stayed 0 on nearly
+    /// every ported effect, so an enemy that carries one, or a player wearing a DS3 ring, guarded without losing stamina.
+    /// SpEffectVfxParam's "pad" holds two fade rates (fadeOut/InRateCamouflage, 150).
+    /// </summary>
     public static object?[] Common(PARAM param, Func<PARAM.Row, bool>? own = null)
     {
         int cells = param.AppliedParamdef.Fields.Count;
@@ -187,11 +206,21 @@ internal static class ParamDefaults
             return result;
         for (int i = 0; i < cells; i++)
         {
-            if (rows[0].Cells[i].Value is null or byte[])
+            if (rows[0].Cells[i].Value is null)
                 continue;
-            result[i] = rows.GroupBy(r => r.Cells[i].Value!).OrderByDescending(g => g.Count()).First().Key;
+            result[i] = rows[0].Cells[i].Value is byte[]
+                ? rows.GroupBy(r => Convert.ToHexString((byte[])r.Cells[i].Value!)).OrderByDescending(g => g.Count()).First().First().Cells[i].Value
+                : rows.GroupBy(r => r.Cells[i].Value!).OrderByDescending(g => g.Count()).First().Key;
         }
         return result;
+    }
+
+    /// <summary>Starts a new row from the usual values (<see cref="Common"/>).</summary>
+    public static void Fill(PARAM.Row row, object?[] common)
+    {
+        for (int i = 0; i < row.Cells.Count; i++)
+            if (common[i] is { } usual)
+                row.Cells[i].Value = usual is byte[] bytes ? bytes.Clone() : usual;
     }
 
     /// <summary>Copies a field when both rows have it, converted to the target's type; out of range keeps the target's value.</summary>
@@ -209,6 +238,8 @@ internal static class ParamDefaults
                 // shootAngleXZ 226 is -30).
                 sbyte when value is byte b => unchecked((sbyte)b),
                 short when value is ushort u => unchecked((short)u),
+                // And the other way round (an effect's categoryPriority -56 is 200).
+                byte when value is sbyte b => unchecked((byte)b),
                 _ => Convert.ChangeType(Math.Round(Convert.ToDouble(value)), cell.Value.GetType()),
             };
         }

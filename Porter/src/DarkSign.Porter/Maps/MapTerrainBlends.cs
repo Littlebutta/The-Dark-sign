@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text.RegularExpressions;
 using SoulsFormats;
 
@@ -20,12 +21,11 @@ namespace DarkSign.Porter.Maps;
 /// (1, 1, 0, 0) corners show is layer 2. The edge texture (BlendEdgeTexture) sharpens each step around half
 /// strength, so a layer with weight of at least <see cref="LayerFrom"/> covers the ones below it.</item>
 /// </list>
-/// Elden Ring has no matching shader in use (one mesh in all of Stormveil names [Mb2], none [Mb3] or [Mb4], and
-/// those blend by a mask texture and a different per-vertex value), so each spot is drawn with the one layer its
-/// weights show: the mesh is split into one mesh per layer, each with that layer's albedo, normal map and tiling in
-/// the first layer's texture slots. A triangle whose corners disagree is cut along the line where the weight passes
-/// <see cref="LayerFrom"/> (<see cref="MapLayerContours"/>); up to 1.0.46x it went whole to one layer, which drew the
-/// edges of painted patches as jagged shards (the Undead Settlement's sand paths).
+/// Each such mesh stays whole on Elden Ring's own layered map shader ([Mb2], [Mb3] or [Mb4], by the number of layers its
+/// weights show), which mixes the layers per pixel as DS3 does (<see cref="MapLayeredMaterials"/>). Up to 1.0.11xx the port
+/// knew no use of those shaders and split the mesh into one mesh per layer, cut along the line where the weight passes
+/// <see cref="LayerFrom"/> (<see cref="MapLayerContours"/>): every soft fade of DS3 (snow into rock, sand into earth) was a
+/// hard edge. The cut remains for what the layered shaders can't draw (<see cref="MapLayeredMaterials.Fits"/>).
 /// </para>
 /// </summary>
 public static class MapTerrainBlends
@@ -66,6 +66,8 @@ public static class MapTerrainBlends
     public sealed class Stats
     {
         public int Meshes, Triangles, NoWeights, Cut;
+        /// <summary>Meshes kept whole on Elden Ring's layered materials, by their number of layers (index 2 to 4).</summary>
+        public readonly int[] Mixed = new int[5];
         public readonly int[] LayerTriangles = new int[4];
 
         public void Add(Stats other)
@@ -76,10 +78,13 @@ public static class MapTerrainBlends
             Interlocked.Add(ref Cut, other.Cut);
             for (int i = 0; i < LayerTriangles.Length; i++)
                 Interlocked.Add(ref LayerTriangles[i], other.LayerTriangles[i]);
+            for (int i = 0; i < Mixed.Length; i++)
+                Interlocked.Add(ref Mixed[i], other.Mixed[i]);
         }
 
         public string Summary =>
-            $"terrain blends: {Meshes} meshes drawn by layer, {Triangles:N0} triangles: "
+            $"terrain blends: {Mixed.Sum()} meshes mixed softly by Elden Ring's layered materials ({Mixed[2]} of two layers, {Mixed[3]} of three, {Mixed[4]} of four); "
+            + $"{Meshes} meshes drawn by layer, {Triangles:N0} triangles: "
             + string.Join(", ", LayerTriangles.Select((n, i) => $"layer {i + 1} {n:N0}"))
             + $"; {Cut:N0} DS3 triangles cut along a layer's edge"
             + (NoWeights > 0 ? $"; {NoWeights} without blend weights show their first layer" : "");
@@ -87,9 +92,10 @@ public static class MapTerrainBlends
 
     /// <summary>
     /// Splits every terrain blend mesh of a DS3 FLVER (still with DS3's vertex layouts and materials) into one mesh
-    /// per layer it shows. Layer 0 stays in the mesh itself; the others are copies with their own material.
+    /// per layer it shows. Layer 0 stays in the mesh itself; the others are copies with their own material. A mesh
+    /// <paramref name="plan"/> can take stays whole instead (<see cref="Mix"/>).
     /// </summary>
-    public static void Apply(FLVER2 flver, Stats stats)
+    public static void Apply(FLVER2 flver, Stats stats, MapLayeredMaterials.Plan? plan = null)
     {
         var layerMaterials = new Dictionary<(int Material, int Layer), int>();
         foreach (var mesh in flver.Meshes.ToList())
@@ -104,6 +110,11 @@ public static class MapTerrainBlends
             if (entry < 0 || mesh.Vertices.Any(v => v.UVs.Count < entry + 2))
             {
                 stats.NoWeights++;
+                continue;
+            }
+            if (plan is not null && Mix(flver, mesh, material, layers, entry, plan) is var mixed and > 1)
+            {
+                stats.Mixed[mixed]++;
                 continue;
             }
             // Layers with no albedo can't be drawn; their triangles go to the layer under them.
@@ -137,6 +148,50 @@ public static class MapTerrainBlends
         }
     }
 
+    // --tint-materials: a colour per layer (MapModelPort.Tints).
+    private static readonly string[] LayerTints = ["DKS_tint_blue", "DKS_tint_orange", "DKS_tint_white", "DKS_tint_purple"];
+
+    /// <summary>
+    /// Keeps a mesh whole on the layered material that holds the layers its weights show, and returns how many that
+    /// is; 0 when it must be split (or shows its first layer alone, which the split leaves whole too). Two layers take
+    /// DS3's numbers as they are; three and four take the fitted slope and edge texture
+    /// (<see cref="MapBlendEdges.TerrainFit"/>), their sharpness from the mesh's mean vertex alpha.
+    /// </summary>
+    private static int Mix(FLVER2 flver, FLVER2.Mesh mesh, FLVER2.Material material, int layers, int entry, MapLayeredMaterials.Plan plan)
+    {
+        if (!MapLayeredMaterials.Fits(material) || Slot(material, "AlbedoMap", 0) is null)
+            return 0;
+        // The layers that show somewhere: a layer with no albedo leaves the ones below it bare, as in the split.
+        var shown = Enumerable.Range(1, layers - 1)
+            .Where(k => Slot(material, "AlbedoMap", k) is not null && mesh.Vertices.Any(v => Weight(v, entry, k - 1) > 1.5f / 255)).Prepend(0).ToList();
+        if (shown.Count < 2 || !plan.Has(shown.Count))
+            return 0;
+        var list = shown.Select(k =>
+        {
+            var albedo = Slot(material, "AlbedoMap", k)!;
+            var normal = Slot(material, "NormalMap", k);
+            return new MapLayeredMaterials.Layer(MapLayeredMaterials.Name(albedo), normal is null ? null : MapLayeredMaterials.Name(normal),
+                MapLayeredMaterials.Tiling(albedo), MapLayeredMaterials.Tiling(normal), LayerTints[k],
+                Slot(material, "ReflectanceMap", k) is { } reflectance ? MapLayeredMaterials.Name(reflectance) : null);
+        }).ToList();
+        var edge = material.Textures.FirstOrDefault(t => t.ParamName.EndsWith("BlendEdgeTexture", StringComparison.OrdinalIgnoreCase) && t.Path.Length > 0);
+        var edgeName = edge is null ? null : MapLayeredMaterials.Name(edge);
+        var (k, sharpness, scale) = MapLayeredMaterials.TerrainNumbers(flver, material);
+        float W(FLVER.Vertex v, int i) => i < shown.Count ? Weight(v, entry, shown[i] - 1) : 0;
+        if (shown.Count == 2)
+        {
+            plan.Keep(flver, mesh, new(list, edgeName, MapLayeredMaterials.Tiling(edge), k, sharpness, scale),
+                new(mesh.Vertices.Select(v => new Vector3(W(v, 1), 0, 0)).ToArray(), mesh.Vertices.Select(MapOverlays.Alpha).ToArray()));
+            return 2;
+        }
+        // In steps of a quarter, so meshes that differ by a hair share a material.
+        float mean = MathF.Round(sharpness * mesh.Vertices.Average(MapOverlays.Alpha) * 4) / 4;
+        var fit = MapBlendEdges.TerrainFit(k, mean);
+        plan.Keep(flver, mesh, new(list, MapBlendEdges.Register(edgeName, fit.Table), MapLayeredMaterials.Tiling(edge) * scale, fit.Slope, 0, 1),
+            new(mesh.Vertices.Select(v => new Vector3(fit.Weight(W(v, 1)), fit.Weight(W(v, 2)), shown.Count > 3 ? fit.Weight(W(v, 3)) : 0)).ToArray(), null));
+        return shown.Count;
+    }
+
     /// <summary>Whether a DS3 material type is a two-layer sky dome ("M[A]_2m_NoLight_scroll"), not ground.</summary>
     public static bool IsSkyBlend(string mtd)
     {
@@ -147,7 +202,7 @@ public static class MapTerrainBlends
     /// <summary>What <see cref="ApplySky"/> did, for the port log.</summary>
     public sealed class SkyStats
     {
-        public int Meshes, SecondLayer, OwnUv;
+        public int Meshes, SecondLayer, OwnUv, Blended;
         public readonly List<string> Shown = [];
 
         public void Add(SkyStats other)
@@ -155,12 +210,13 @@ public static class MapTerrainBlends
             Interlocked.Add(ref Meshes, other.Meshes);
             Interlocked.Add(ref SecondLayer, other.SecondLayer);
             Interlocked.Add(ref OwnUv, other.OwnUv);
+            Interlocked.Add(ref Blended, other.Blended);
             lock (Shown)
                 Shown.AddRange(other.Shown);
         }
 
         public string Summary =>
-            $"sky domes: {Meshes} two-layer meshes, {SecondLayer} show their second layer ({OwnUv} on its own texture coordinates, DS3's UV 2)"
+            $"sky domes: {Meshes} two-layer meshes, {Blended} drawn with both layers by DS3's own dome shader ({MapSkyDomes.Shader}), {SecondLayer} show their second layer ({OwnUv} on its own texture coordinates, DS3's UV 2)"
             + (Shown.Count > 0 ? " (" + string.Join(", ", Shown.Distinct().Take(12)) + ")" : "");
     }
 
@@ -182,8 +238,12 @@ public static class MapTerrainBlends
     /// drew sky_01 on UV 1, so the whole dome showed one smeared middle row of it: the streaky cyan sky under a
     /// starry cap in Devin's 2026-11-20 screenshot.
     /// </para>
+    /// <para>
+    /// Since 2026-12-24 this is only for a dome <see cref="MapSkyDomes"/> can't draw (one of its four textures missing, or
+    /// Elden Ring's materials without DS3's dome shader): <paramref name="blended"/> names the meshes it does draw.
+    /// </para>
     /// </summary>
-    public static void ApplySky(FLVER2 flver, SkyStats stats)
+    public static void ApplySky(FLVER2 flver, SkyStats stats, Func<FLVER2.Mesh, bool>? blended = null)
     {
         var layerMaterials = new Dictionary<int, int>();
         foreach (var mesh in flver.Meshes)
@@ -194,6 +254,8 @@ public static class MapTerrainBlends
             if (!IsSkyBlend(material.MTD))
                 continue;
             stats.Meshes++;
+            if (blended?.Invoke(mesh) == true)
+                continue;
             int entry = WeightEntry(flver, mesh);
             if (entry < 0 || mesh.Vertices.Any(v => v.UVs.Count < entry + 1) || Slot(material, "AlbedoMap", 1) is null)
                 continue;
