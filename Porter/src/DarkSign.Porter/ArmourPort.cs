@@ -296,7 +296,7 @@ public sealed class ArmourPort
                     bool hideFlag = fields[i].InternalName.StartsWith("invisibleFlag", StringComparison.Ordinal);
                     row.Cells[i].Value = value is byte[] b ? b.Clone() : hideFlag ? value : common[i] ?? value;
                 }
-                PeopleArmour.HideBody(row, PeopleArmour.Ds3Hides(source));
+                PeopleArmour.HideParts(row, PeopleArmour.Ds3Hides(source));
                 foreach (var (from, to) in Shared)
                     ParamDefaults.Copy(source, from, row, to);
                 // DS3 keeps bleed and frost apart; Elden Ring's robustness is one number for both.
@@ -332,6 +332,7 @@ public sealed class ArmourPort
         erProtector.Rows.RemoveAll(r => ids.Contains(r.ID));
         erProtector.Rows.AddRange(rows);
         erProtector.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
+        HideNumbers.MarkElden(erProtector);
         return $"armour: {added} EquipParamProtector rows ({_pieces.Count(p => p.HasRow && p.Wearable)} the player can wear, with DS3's weight, defence, resistances and poise)"
                + (noTemplate > 0 ? $"; {noTemplate} without an Elden Ring row of their slot to start from left out" : "");
     }
