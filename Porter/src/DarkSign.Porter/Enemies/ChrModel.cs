@@ -38,6 +38,9 @@ public static class ChrModel
     /// <summary>From the last Convert on this thread: DS3 materials cut out by alpha only because their MTD, shader or colour texture is hair / an alpha-tested shader (<see cref="ChrBlend.CutsOut"/>).</summary>
     [ThreadStatic] public static int HairCutOut;
 
+    /// <summary>From the last Convert on this thread: DS3 materials put on Elden Ring's flowing material (<see cref="ChrFlow"/>).</summary>
+    [ThreadStatic] public static int Flowing;
+
     /// <param name="textureArea">Pixels of a texture by its new name (0 when unknown); picks the layer a two-layer material shows.</param>
     public static List<ChrMaterial> Convert(FLVER2 flver, FLVER2 template, int ds3Chr, int newChr, bool plainMaterials, bool erNodes,
         Func<string, long>? textureArea = null, bool erColours = true, ChrGlow.Template? glow = null, Func<string, string>? rename = null,
@@ -80,8 +83,8 @@ public static class ChrModel
 
         var materials = new List<ChrMaterial>();
         int secondLayers = 0;
-        var plain = new Dictionary<(string?, string?, string?, bool, string?, System.Numerics.Vector2, int, int, float), string>();
-        int glowing = 0, glowGx = -1, seeThroughGx = -1, blended = 0, blendedSolid = 0, cutByShader = 0;
+        var plain = new Dictionary<(string?, string?, string?, bool, string?, System.Numerics.Vector2, int, int, float, ChrFlow.Look?), string>();
+        int glowing = 0, glowGx = -1, seeThroughGx = -1, blended = 0, blendedSolid = 0, cutByShader = 0, flowing = 0;
         for (int i = 0; i < flver.Materials.Count; i++)
         {
             var m = flver.Materials[i];
@@ -158,18 +161,21 @@ public static class ChrModel
             else if (hairCut || (draw is { AlphaTested: true } && !IsAlphaTested(m.MTD) && !fur))
                 cutByShader++;
             float glowScale = emissive is null ? -1 : GlowScale(m.MTD, GxStrength(ds3GxLists, m.GXIndex));
+            // DS3's flowing goo (Gundyr's second phase) on Elden Ring's flowing material; one that glows or is
+            // see-through has no such Elden Ring shader and stays on that material.
+            var flow = blend || emissive is not null ? null : ChrFlow.Of(m, ds3GxLists, rename);
             // "#01#": the display mask the mesh belongs to (NpcParam modelDispMask1), the same in both games.
             m.Name = $"{MaskPrefix(m.Name)}{newTag}_{i}";
             m.GXIndex = 0;
             if (plainMaterials)
             {
                 // Meshes with the same textures share one material file.
-                var key = (albedo, normal, specular, alphaTest, emissive, uvScale, blendMode, alphaRef, glowScale);
+                var key = (albedo, normal, specular, alphaTest, emissive, uvScale, blendMode, alphaRef, glowScale, flow);
                 if (!plain.TryGetValue(key, out var name))
                 {
                     plain[key] = name = $"C[{newTag}]_ds3_{plain.Count}";
                     materials.Add(new ChrMaterial(emissive is not null ? glow!.Matbin : blend ? seeThrough!.Matbin : ChrMaterial.PlainSource, name, albedo, normal, metallic)
-                        { Plain = true, AlphaTest = alphaTest, Reflectance = specular, TextureFolder = textureFolder, Emissive = emissive, UvScale = uvScale, BlendMode = blendMode, AlphaRef = alphaRef, GlowScale = glowScale });
+                        { Plain = true, AlphaTest = alphaTest, Reflectance = specular, TextureFolder = textureFolder, Emissive = emissive, UvScale = uvScale, BlendMode = blendMode, AlphaRef = alphaRef, GlowScale = glowScale, Flow = flow });
                 }
                 m.MTD = $@"N:\GR\data\Material\mtd\Chr\matxml\{name}.matxml";
                 if (blend)
@@ -196,6 +202,12 @@ public static class ChrModel
                     m.GXIndex = glowGx;
                     m.Textures = glow!.Samplers.Select(n => new FLVER2.Texture(n, "", System.Numerics.Vector2.One, 0, 0, 0, 0, 0)).ToList();
                     glowing++;
+                    continue;
+                }
+                if (flow is not null)
+                {
+                    m.Textures = ChrFlow.Textures(uvScale);
+                    flowing++;
                     continue;
                 }
                 m.Textures = new[] { PlainAlbedo, PlainMetallic, PlainNormal }
@@ -259,6 +271,7 @@ public static class ChrModel
         SeeThrough = blended;
         SeeThroughSolid = blendedSolid;
         HairCutOut = cutByShader;
+        Flowing = flowing;
         return materials;
     }
 
@@ -315,11 +328,11 @@ public static class ChrModel
         flver.Materials.SelectMany(m => m.Textures).Where(t => t.Path.Length > 0)
             .Select(t => Path.GetFileNameWithoutExtension(ItemText.Leaf(t.Path))).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The paths of the DS3 maps a ported character is drawn with: colour, reflectance, normal and glow (not the detail, blood and shininess ones).</summary>
+    /// <summary>The paths of the DS3 maps a ported character is drawn with: colour, reflectance, normal, glow, and flowing goo's flow and height (not the detail, blood and shininess ones).</summary>
     public static List<string> DrawnTextures(FLVER2 flver) =>
         flver.Materials.SelectMany(m => m.Textures)
             .Where(t => t.Path.Length > 0 && !(t.ParamName.Contains("Emissive", StringComparison.Ordinal) && t.Path.Contains("SYSTEX", StringComparison.OrdinalIgnoreCase))
-                        && System.Text.RegularExpressions.Regex.IsMatch(t.ParamName, @"g_(Diffuse|Specular|Bumpmap|Emissive)Texture2?$|_(Albedo|Reflectance|Normal|Emissive)Map(_\d)?$"))
+                        && System.Text.RegularExpressions.Regex.IsMatch(t.ParamName, @"g_(Diffuse|Specular|Bumpmap|Emissive)Texture2?$|_(Albedo|Reflectance|Normal|Emissive|Flow|Displacement)Map(_\d)?$"))
             .Select(t => t.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>The other characters whose textures a DS3 model uses, from its texture paths (chr\c2029\tex) and names (c6089_n).</summary>
@@ -630,6 +643,9 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
     /// <summary>How many times a plain material's textures repeat across the UVs (DS3's albedo tiling; 1 1 for most).</summary>
     public System.Numerics.Vector2 UvScale { get; init; } = System.Numerics.Vector2.One;
 
+    /// <summary>DS3's flowing goo: the material is Elden Ring's flowing character material (<see cref="ChrFlow"/>).</summary>
+    public ChrFlow.Look? Flow { get; init; }
+
     /// <summary>The new material, made from <paramref name="matbin"/> (changed in place), and how many samplers now name a DS3 texture.</summary>
     public int Apply(MATBIN matbin)
     {
@@ -669,6 +685,11 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
                     case "C_AMSN__snp_0_float_0" or "C_AMSN__snp_0_float_1": p.Value = 0f; break;
                     case "group_1_CommonUV-UVParam": p.Value = new[] { UvScale.X, UvScale.Y }; break;
                 }
+        if (Plain && Flow is not null)
+        {
+            ChrFlow.Apply(matbin, Flow, TextureFolder, UvScale);
+            swapped++;
+        }
         matbin.SourcePath = matbin.SourcePath.Replace(ModelPort.MatbinName(matbin.SourcePath), NewMatbin, StringComparison.OrdinalIgnoreCase);
         return swapped;
     }

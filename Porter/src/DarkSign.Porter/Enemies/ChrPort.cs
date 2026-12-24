@@ -1772,12 +1772,16 @@ public static partial class ChrPort
         var areas = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         foreach (var tx in tpfs.SelectMany(p => p.Textures).Where(tx => tx.Bytes.Length >= 20))
             areas.TryAdd(tx.Name, (long)BitConverter.ToInt32(tx.Bytes, 16) * BitConverter.ToInt32(tx.Bytes, 12));
+        if (ChrFlow.Bulge(flver, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(rename(name), StringComparison.OrdinalIgnoreCase))?.Bytes) is > 0 and var bulged)
+            notes.Add($"{bulged} meshes of flowing goo pushed out by DS3's height map");
         var ds3Mtds = ChrBlend.Ds3Mtds(ds3);
         bool seeThroughWanted = flver.Materials.Any(m => ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var draw) && draw.Blended);
         var made = ChrModel.Convert(flver, templateFlver, x, n, name => areas.GetValueOrDefault(name), glowing > 0 ? ChrGlow.Find(er) : null, rename,
             ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null, fx?.CinderLit(x) ?? true);
         if (ChrModel.CinderDark > 0)
             notes.Add($"{ChrModel.CinderDark} ember glow maps left dark: DS3 lights them only through a SpEffect this character doesn't start with");
+        if (ChrModel.Flowing > 0)
+            notes.Add($"{ChrModel.Flowing} flowing DS3 materials on Elden Ring's {ChrFlow.Shader}");
         if (ChrModel.HairCutOut > 0)
             notes.Add($"{ChrModel.HairCutOut} hair/edge DS3 materials cut out by alpha (their MTD, shader or colour texture is hair, no g_AlphaRef)");
         if (ChrModel.SeeThrough > 0 || ChrModel.SeeThroughSolid > 0)
