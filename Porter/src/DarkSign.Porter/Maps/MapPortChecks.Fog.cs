@@ -98,14 +98,18 @@ public static partial class MapPortChecks
             double fog = exposure * Ds3Fog.Target(row.Colour, row.Contrast, (float)(s / exposure)).Y;
             var lit = Ds3Fog.Light(row, exposure, filmic);
             double port = ToneCurves.PortLight(ToneCurves.FromScreen(scene / 255)) * (1 - hidden)
-                + hidden * Ds3Fog.PortLightPerColour * lit.W * ToneCurves.Decode(lit.Y);
+                + hidden * Ds3Fog.PortExposure(MapAtmosphere.FixedExposure) * lit.W * ToneCurves.Decode(lit.Y);
             return (Screen(ToneCurves.Ds3((1 - hidden) * s + hidden * fog, filmic)), Screen(ToneCurves.Port(port)));
         }
 
-        // The measured point: 1.6 of 0.49 shows 127 of 255 at exposure 1.4 and contrast 0.75, whatever the port draws with now.
-        double seen = Ds3Fog.PortLightPerColourAt(1.4) * 1.6 * ToneCurves.Decode(0.49);
-        Expect(Math.Abs(Screen(ToneCurves.Port(seen, 0.75)) - 127) < 0.5, $"the snowfield's fog in game shows 127, not {Screen(ToneCurves.Port(seen, 0.75)):0.0}");
-        Expect(Math.Abs(Ds3Fog.PortLightPerColourAt(3.4) / Ds3Fog.PortLightPerColourAt(1.4) - 4) < 1e-6, "two stops more exposure give the same fog four times the light");
+        // Elden Ring's own opaque fogs, 0.5 grey at four strengths (29 November, exposure 3.9, contrast 1.32): the High Wall's light
+        // started 3 m out and the Undead Settlement's 20 m, in a fog of 0.05 per metre that hid from the camera on.
+        foreach (var (start, shown) in new[] { (3, new[] { 70, 142, 219, 247 }), (20, new[] { 39, 86, 165, 233 }) })
+            foreach (var (strength, screen) in new[] { 0.03, 0.125, 0.5, 2 }.Zip(shown))
+            {
+                double seen = Screen(ToneCurves.Port(Ds3Fog.PortExposure(3.9) * strength * ToneCurves.Decode(0.5) * Math.Exp(-0.05 * start), 1.32));
+                Expect(Math.Abs(seen - screen) < 20, $"opaque grey fog of strength {strength} from {start} m shows {seen:0}, in game {screen}");
+            }
         var snow = Ds3Fog.Light(SnowfieldFog, 2, 0.3f);
         Expect(MathF.Max(snow.X, MathF.Max(snow.Y, snow.Z)) is > 0.999f and < 1.001f && snow.X < snow.Y && snow.Y < snow.Z, $"the snowfield's fog is written blue, its brightness as the strength ({snow})");
 

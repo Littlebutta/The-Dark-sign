@@ -35,7 +35,7 @@ public static class ToneCurves
     }
 
     /// <summary>The port's curve: Elden Ring's ReinhardContrast at <see cref="MapAtmosphere.ToneContrast"/>. x is the
-    /// light in the curve's own unit, 1 showing as half the picture's range.</summary>
+    /// light after exposure (<see cref="Ds3Fog.PortExposure"/>), 1 giving half the picture's light.</summary>
     public static double Port(double x, double contrast = MapAtmosphere.ToneContrast)
     {
         double p = Math.Pow(Math.Max(0, x), contrast);
