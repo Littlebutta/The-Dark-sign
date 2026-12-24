@@ -271,10 +271,10 @@ public static class EffectSelfTest
         Check(js.LightingOfConverted(js.Convert(glow, 900830051, portMap)) is [-1], "lighting: an additive DS3 billboard (a glow) stays unlit");
 
         // How bright an effect is drawn (EffectStrength): everything it draws in its own light follows the exposure.
-        Check(MathF.Abs(EffectStrength.Of(null) * MathF.Pow(2, Maps.MapAtmosphere.FixedExposure) - Maps.MapLightScale.Ds3ReferenceExposure) < 1e-3f
-              && MathF.Abs(EffectStrength.Of(null, 1.4f) - 0.872f) < 1e-3f && MathF.Abs(EffectStrength.Of(null, 4.15f) - 0.13f) < 1e-3f
+        Check(MathF.Abs(EffectStrength.Of(null) * MathF.Pow(2, Maps.MapAtmosphere.FixedExposure) - Maps.MapLightScale.Ds3ReferenceExposure * (float)Maps.ToneCurves.ReferenceGain) < 1e-3f
+              && MathF.Abs(EffectStrength.Of(null, 3.4f) - 0.266f) < 1e-3f && MathF.Abs(EffectStrength.Of(null, 4.44f) - 0.129f) < 1e-3f
               && MathF.Abs(EffectStrength.Of(2f, 1.4f) / EffectStrength.Of(null, 1.4f) - 2 / 2.3f) < 1e-3f,
-            $"effect strength: DS3's exposure over the port's ({EffectStrength.Of(null, 1.4f):0.###} at 1.4, {EffectStrength.Of(null, 4.15f):0.###} at 4.15), a map's own at its exposure");
+            $"effect strength: DS3's exposure over the port's ({EffectStrength.Of(null, 3.4f):0.###} at 3.4, {EffectStrength.Of(null, 4.44f):0.###} at 4.44), a map's own at its exposure");
         Check(EffectStrength.AreaOf("/sfx/frpg_sfxbnd_m35_effect.ffxbnd.dcx") == 35 && EffectStrength.AreaOf("/sfx/frpg_sfxbnd_commoneffects_effect.ffxbnd.dcx") is null
               && EffectStrength.AreaOf("/sfx/frpg_sfxbnd_dlc1_effect.ffxbnd.dcx") is null && EffectStrength.AreaOf("/sfx/frpg_sfxbnd_c1280.ffxbnd.dcx") is null,
             "effect strength: an effect of a map's own binder takes that map's exposure");

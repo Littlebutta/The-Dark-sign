@@ -12,6 +12,7 @@ public static partial class MapPortChecks
         yield return ("fog constants: the draw params give what DS3's frame captures hold", FogCaptures);
         yield return ("fog light: Elden Ring's as measured, DS3's picture under every fog", FogLight);
         yield return ("fog draw params: DS3's fog and none of Elden Ring's own terms", FogDrawParams);
+        yield return ("tone curve: DS3's film curve for every map's contrast, one exposure", FilmCurve);
     }
 
     // DS3's fog rows as its draw params have them (read 2026-12-24).
@@ -63,8 +64,9 @@ public static partial class MapPortChecks
             "Elden Ring reads a fog colour in 8 bits, to the power 2.2");
         foreach (double light in new[] { 0.02, 0.24, 0.869 })
             Expect(Math.Abs(ToneCurves.Decode(ToneCurves.Encode(light)) / light - 1) < 0.03, $"a light of {light} written and read back: {ToneCurves.Decode(ToneCurves.Encode(light))}");
-        // DS3's film curve at the two contrasts read: half light in, on screen.
-        Expect(Math.Abs(ToneCurves.Ds3(0.5, 0.15) - 0.4907) < 1e-3 && Math.Abs(ToneCurves.Ds3(0.5, 0.3) - 0.4989) < 1e-3, "DS3's film curve");
+        // DS3's film curve at the three contrasts read, for half light in.
+        Expect(Math.Abs(ToneCurves.Ds3(0.5, 0.12) - 0.4876) < 1e-3 && Math.Abs(ToneCurves.Ds3(0.5, 0.15) - 0.4907) < 1e-3 && Math.Abs(ToneCurves.Ds3(0.5, 0.3) - 0.4989) < 1e-3,
+            $"DS3's film curve ({ToneCurves.Ds3(0.5, 0.12):0.0000} {ToneCurves.Ds3(0.5, 0.15):0.0000} {ToneCurves.Ds3(0.5, 0.3):0.0000})");
         // Strength, offset (with the map's own) and slope.
         foreach (var (row, mapOffset, strength, offset, slope) in new[]
         {
@@ -94,46 +96,80 @@ public static partial class MapPortChecks
         // What each game shows for a view of DS3's median brightness (or another) under a share of this fog.
         static (double Ds3, double Port) Shown(Ds3Fog.Row row, float exposure, float filmic, double scene, double hidden)
         {
+            var (contrast, gain) = ToneCurves.FitOf(filmic);
             double s = ToneCurves.Ds3Light(ToneCurves.FromScreen(scene / 255), filmic);
             double fog = exposure * Ds3Fog.Target(row.Colour, row.Contrast, (float)(s / exposure)).Y;
             var lit = Ds3Fog.Light(row, exposure, filmic);
-            double port = ToneCurves.PortLight(ToneCurves.FromScreen(scene / 255)) * (1 - hidden)
-                + hidden * Ds3Fog.PortExposure(MapAtmosphere.FixedExposure) * lit.W * ToneCurves.Decode(lit.Y);
-            return (Screen(ToneCurves.Ds3((1 - hidden) * s + hidden * fog, filmic)), Screen(ToneCurves.Port(port)));
+            double port = s * gain * (1 - hidden) + hidden * Ds3Fog.PortExposure(MapAtmosphere.ExposureOf(ToneOf(exposure, filmic))) * lit.W * ToneCurves.Decode(lit.Y);
+            return (Screen(ToneCurves.Ds3((1 - hidden) * s + hidden * fog, filmic)), Screen(ToneCurves.Port(port, contrast)));
         }
+        // Elden Ring's Reinhard curve (ToneMapMode 8), which the test fogs below were shot with.
+        static double Reinhard(double x, double contrast) => Math.Pow(x, contrast) / (1 + Math.Pow(x, contrast));
 
         // Elden Ring's own opaque fogs, 0.5 grey at four strengths (29 November, exposure 3.9, contrast 1.32): the High Wall's light
         // started 3 m out and the Undead Settlement's 20 m, in a fog of 0.05 per metre that hid from the camera on.
         foreach (var (start, shown) in new[] { (3, new[] { 70, 142, 219, 247 }), (20, new[] { 39, 86, 165, 233 }) })
             foreach (var (strength, screen) in new[] { 0.03, 0.125, 0.5, 2 }.Zip(shown))
             {
-                double seen = Screen(ToneCurves.Port(Ds3Fog.PortExposure(3.9) * strength * ToneCurves.Decode(0.5) * Math.Exp(-0.05 * start), 1.32));
+                double seen = Screen(Reinhard(Ds3Fog.PortExposure(3.9) * strength * ToneCurves.Decode(0.5) * Math.Exp(-0.05 * start), 1.32));
                 Expect(Math.Abs(seen - screen) < 20, $"opaque grey fog of strength {strength} from {start} m shows {seen:0}, in game {screen}");
             }
-        // The same grey at half strength, at the port's own exposure and curve: 142 to 144 on every map without a grading table
-        // (24 December, 16 views at Irithyll, the Smouldering Lake, the snowfield and Gael's arena).
-        double grey = Screen(ToneCurves.Port(Ds3Fog.PortExposure(1.4) * 0.5 * ToneCurves.Decode(0.5), 0.75));
-        Expect(Math.Abs(grey - 143.5) < 1.5, $"an opaque grey fog of strength 0.5 shows {grey:0.0}, in game 142 to 144");
+        // The same grey at half strength, contrast 0.75 (24 December): 142 to 144 at exposure 1.4 on every map without a grading table
+        // (16 views at Irithyll, the Smouldering Lake, the snowfield and Gael's arena), 166 one stop up (the snowfield).
+        foreach (var (stops, screen) in new[] { (1.4, 143.5), (2.4, 166) })
+        {
+            double grey = Screen(Reinhard(Ds3Fog.PortExposure(stops) * 0.5 * ToneCurves.Decode(0.5), 0.75));
+            Expect(Math.Abs(grey - screen) < 2.5, $"an opaque grey fog of strength 0.5 at exposure {stops} shows {grey:0.0}, in game {screen}");
+        }
         var snow = Ds3Fog.Light(SnowfieldFog, 2, 0.3f);
         Expect(MathF.Max(snow.X, MathF.Max(snow.Y, snow.Z)) is > 0.999f and < 1.001f && snow.X < snow.Y && snow.Y < snow.Z, $"the snowfield's fog is written blue, its brightness as the strength ({snow})");
 
-        // Every fog: exact at DS3's median brightness under all of it. At the darkest and the brightest tenth it is off by as much as
-        // the port's tone curve differs from DS3's there (High Wall, a view of 73: 120 to DS3's 131).
+        // Every fog, under a quarter of it, half and all: DS3's picture at its median brightness, as close as the tone curves are. A
+        // darker or brighter view is off by what DS3's contrast makes of it (High Wall, a view of 73: 128 to DS3's 131).
         foreach (var (row, exposure, filmic) in new[] { (SnowfieldFog, 2f, 0.3f), (HighWallFog, 2.3f, 0.15f), (IrithyllFog, 1.52f, 0.3f), (GaelFog, 2f, 0.3f) })
         {
             double full = Math.Min(Ds3Fog.CurveOf(row).Max, Ds3Fog.MaxHidden);
-            var (ds3, port) = Shown(row, exposure, filmic, 34, full);
-            Expect(Math.Abs(ds3 - port) < 0.5, $"{row.Colour}: a median view under all the fog shows {port:0.0}, DS3 {ds3:0.0}");
-            foreach (double scene in new[] { 16.0, 73 })
-            {
-                (ds3, port) = Shown(row, exposure, filmic, scene, full);
-                Expect(Math.Abs(ds3 - port) < 12, $"{row.Colour}: a view of {scene} under all the fog shows {port:0.0}, DS3 {ds3:0.0}");
-            }
+            foreach (var (scene, least) in new[] { (34.0, 3.5), (16, 4.5), (73, 4.5) })
+                foreach (double share in new[] { 0.25, 0.5, 1 })
+                {
+                    var (ds3, port) = Shown(row, exposure, filmic, scene, full * share);
+                    Expect(Math.Abs(ds3 - port) < least, $"{row.Colour}: a view of {scene} under {share} of the fog shows {port:0.0}, DS3 {ds3:0.0}");
+                }
         }
         // Gael's dark grey fog: DS3 darkens a bright view with it, and so must the port.
         var (_, dim) = Shown(GaelFog, 2, 0.3f, 73, 0.4);
         Expect(dim < 73, $"a dark fog darkens a bright view ({dim:0.0})");
         Expect(Ds3Fog.Light(new(new(0, 0, 0, 0.5f), 60, 10, 1, 0), 2, 0.3f) is { W: 0 } or { X: >= 0 }, "a black fog gives no negative light");
+    }
+
+    /// <summary>A DS3 map's tone settings.</summary>
+    private static GPARAM ToneOf(float exposure, float filmic)
+    {
+        var ds3 = new GPARAM { Game = GPARAM.GPGame.DarkSouls3 };
+        ds3.Groups.Add(G("Tone Map", P("Yebis-ToneMapExposure", GPARAM.ParamType.Float, exposure), P("Yebis-FilmicContrast", GPARAM.ParamType.Float, filmic)));
+        return ds3;
+    }
+
+    private static void FilmCurve()
+    {
+        static double Screen(double y) => 255 * ToneCurves.ToScreen(y);
+        foreach (var (exposure, filmic) in new[] { (2.2f, 0f), (2.4f, 0.1f), (2.3f, 0.12f), (2f, 0.13f), (2.3f, 0.15f), (2.3f, 0.25f), (1.52f, 0.3f) })
+        {
+            var (contrast, gain) = ToneCurves.FitOf(filmic);
+            for (double x = 0.0005; x < 12; x *= 1.2)
+            {
+                double ds3 = Screen(ToneCurves.Ds3(x, filmic)), port = Screen(ToneCurves.Port(gain * x, contrast));
+                Expect(Math.Abs(ds3 - port) < (ds3 < 145 ? 2.4 : 5.2), $"contrast {filmic}: a light DS3 shows as {ds3:0.0} is {port:0.0} in the port");
+            }
+            // An unlit surface of DS3's light 0.2 (a sky, an effect), at the exposure the map's slot is written with.
+            var map = ToneOf(exposure, filmic);
+            double shown = Screen(ToneCurves.Port(Ds3Fog.PortExposure(MapAtmosphere.ExposureOf(map)) * 0.2 * MapUnlitLight.Scale(exposure), contrast));
+            Expect(Math.Abs(shown - Screen(ToneCurves.Ds3(0.2 * exposure, filmic))) < 5.2, $"contrast {filmic}, exposure {exposure}: a sky of 0.2 shows {shown:0.0}, DS3 {Screen(ToneCurves.Ds3(0.2 * exposure, filmic)):0.0}");
+        }
+        Expect(MapAtmosphere.ExposureOf(ToneOf(2.3f, 0.15f)) == MapAtmosphere.FixedExposure && MapAtmosphere.ExposureOf(null) == MapAtmosphere.FixedExposure, "the High Wall's exposure is the one set, and a map without tone settings takes it");
+        Expect(MathF.Abs(MapAtmosphere.ExposureOf(ToneOf(2, 0.3f)) - MapAtmosphere.FixedExposure + 0.0481f) < 1e-3f, "another contrast's gain is in its exposure");
+        // DS3's black: its shader lets no light under 0.000061 through (seen as 2 of 255 after the grading table).
+        Expect(Screen(ToneCurves.Port(0.000061 * 1.22, 0.32)) < 4, "black stays black");
     }
 
     private static GPARAM FogHost()
