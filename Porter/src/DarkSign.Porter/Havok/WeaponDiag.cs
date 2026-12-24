@@ -35,10 +35,12 @@ public static class WeaponDiag
         string mode = args.Count > 0 ? args[0].ToLowerInvariant() : "";
         if (mode == "bones")
             return BoneDiag.Run(ctx);
+        if (mode == "anims")
+            return WeaponAnimDiag.Run(ctx);
         if (ids.Count == 0 && mode is not ("tae" or "flver"))
         {
             Console.WriteLine("usage: weapon-diag <Elden Ring weapon row ID> [more IDs]  (ported weapons are 80000000 + 10000 * n)\n" +
-                              "       weapon-diag tae <section> [ds3:<section>] ...    weapon-diag flver <model> [ds3:<model>] ...    weapon-diag bones");
+                              "       weapon-diag tae <section> [ds3:<section>] ...    weapon-diag flver <model> [ds3:<model>] ...    weapon-diag bones    weapon-diag anims");
             return 1;
         }
         TAE.ValidateEventBank = false;

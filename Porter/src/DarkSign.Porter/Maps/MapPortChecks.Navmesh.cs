@@ -17,7 +17,9 @@ public static partial class MapPortChecks
         yield return ("navmesh: a DS3 file becomes an Elden Ring one: faces and edges kept, face tree in a mediator, no cluster graph (XML)", () => NavmeshFile(xml: true));
         yield return ("navmesh: a DS3 file becomes an Elden Ring one: faces and edges kept, face tree in a mediator, no cluster graph (binary)", () => NavmeshFile(xml: false));
         yield return ("navmesh: the list entry's turn and move are applied to the mesh, and the tree holds the moved faces", NavmeshPlaced);
-        yield return ("navmesh: face data is cleared by default and kept when asked", NavmeshFaceData);
+        yield return ("navmesh: of DS3's face marks the ones Elden Ring reads alike stay, except on faces DS3's scripts open", NavmeshFaceData);
+        yield return ("navmesh: DS3's drops go over as link setups in map space, numbered as Elden Ring's drops, and never lead up", NavmeshDrops);
+        yield return ("navmesh: a ladder gets a link from foot to head and its own faces are closed", NavmeshLadder);
         yield return ("navmesh: a face tree over a large mesh holds every face once, inside its leaf", NavmeshTree);
         yield return ("navmesh list: the Elden Ring and DS3 layouts write and read back", NavmeshListRoundTrip);
         yield return ("navmesh list: DS3 entries get Elden Ring's NameIDs, an o set, their gates and renumbered connections", NavmeshListConvert);
@@ -31,7 +33,7 @@ public static partial class MapPortChecks
     /// A DS3 navmesh file as the game's are (Smithbox's survey): the mesh, a cluster graph, a bare AABB tree beside the
     /// mesh, and jump/drop link setups. Two triangles over a 10 m square in the mesh's own space.
     /// </summary>
-    internal static byte[] SyntheticDs3Navmesh(bool withFaces = true)
+    internal static byte[] SyntheticDs3Navmesh(bool withFaces = true, bool withLinks = true)
     {
         Ds3.hkaiNavMeshEdge Edge(int a, int b, uint oppositeEdge = 0xFFFFFFFF, uint oppositeFace = 0xFFFFFFFF) => new()
         {
@@ -79,13 +81,14 @@ public static partial class MapPortChecks
         };
         var links = new Ds3.hkaiUserEdgeSetupArray
         {
-            m_edgeSetups =
+            m_edgeSetups = !withLinks ? [] :
             [
                 new Ds3.hkaiUserEdgeUtilsUserEdgeSetup
                 {
                     m_obbA = new Ds3.hkaiUserEdgeUtilsObb { m_transform = Matrix4x4.Identity, m_halfExtents = new(1, 1, 1, 0) },
-                    m_obbB = new Ds3.hkaiUserEdgeUtilsObb { m_transform = Matrix4x4.Identity, m_halfExtents = new(1, 1, 1, 0) },
+                    m_obbB = new Ds3.hkaiUserEdgeUtilsObb { m_transform = Matrix4x4.CreateTranslation(0, -2.5f, 2), m_halfExtents = new(1, 1, 1, 0) },
                     m_worldUpA = new(0, 1, 0, 0), m_worldUpB = new(0, 1, 0, 0),
+                    m_direction = Ds3.UserEdgeDirection.USER_EDGE_BIDIRECTIONAL, m_userDataA = 5,
                 },
             ],
         };
@@ -110,10 +113,10 @@ public static partial class MapPortChecks
     {
         var result = NavmeshPort.Convert(SyntheticDs3Navmesh(), xml);
         Expect(result.Faces == 2 && result.Edges == 6 && result.Vertices == 4, $"counts {result.Faces}/{result.Edges}/{result.Vertices}");
-        Expect(result.LinkSetups == 1, $"link setups {result.LinkSetups}");
+        Expect(result.Drops is { Down: 1, Total: 1 } && result.Ladders is { Linked: 0, Loose: 0 }, $"links {result.Drops}, {result.Ladders}");
         var root = CollisionPort.Read(result.Bytes);
         var classes = root.m_namedVariants.Select(v => v.m_className).ToList();
-        Expect(classes.SequenceEqual(["hkaiNavMesh", "hkaiStaticTreeNavMeshQueryMediator"]), "root objects: " + string.Join(", ", classes));
+        Expect(classes.SequenceEqual(["hkaiNavMesh", "hkaiStaticTreeNavMeshQueryMediator", "hkaiUserEdgeSetupArray"]), "root objects: " + string.Join(", ", classes));
         var mesh = root.m_namedVariants.Select(v => v.m_variant).OfType<HKLib.hk2018.hkaiNavMesh>().Single();
         Expect(Math.Abs(mesh.m_edges[0].m_userEdgeCost - 1.5f) < 1e-3f, $"edge cost {mesh.m_edges[0].m_userEdgeCost}");
         Expect(mesh.m_edges[1].m_oppositeEdge == 3 && mesh.m_edges[1].m_oppositeFace == 1, "edge links");
@@ -125,7 +128,7 @@ public static partial class MapPortChecks
         Expect(NavFaceTree.Check(mediator.m_tree, mesh) is null, "tree: " + NavFaceTree.Check(mediator.m_tree, mesh));
 
         // A file without faces holds only its mesh, as the game's empty files do.
-        var empty = CollisionPort.Read(NavmeshPort.Convert(SyntheticDs3Navmesh(withFaces: false), xml).Bytes);
+        var empty = CollisionPort.Read(NavmeshPort.Convert(SyntheticDs3Navmesh(withFaces: false, withLinks: false), xml).Bytes);
         Expect(empty.m_namedVariants.Select(v => v.m_className).SequenceEqual(["hkaiNavMesh"]), "empty file's root objects");
     }
 
@@ -152,13 +155,75 @@ public static partial class MapPortChecks
 
     private static void NavmeshFaceData()
     {
+        // 7 holds the closed mark and two nothing reads; 0x10000 is a door the port doesn't switch.
         var cleared = NavmeshPort.Convert(SyntheticDs3Navmesh());
-        Expect(cleared.Mesh.m_faceData.SequenceEqual([0, 0]), "cleared: " + string.Join(",", cleared.Mesh.m_faceData));
+        Expect(cleared.Mesh.m_faceData.SequenceEqual([NavmeshLinks.Closed, 0]), "kept marks: " + string.Join(",", cleared.Mesh.m_faceData));
+        Expect(NavmeshPort.Convert(SyntheticDs3Navmesh(), switched: new HashSet<int> { 0 }).Mesh.m_faceData.SequenceEqual([0, 0]), "a face DS3's scripts open stays open");
         Expect(cleared.FaceData.Count == 2 && cleared.FaceData[7] == 1 && cleared.FaceData[0x10000] == 1, "DS3 values reported");
         // A host whose meshes carry two ints a face and one an edge: the ported mesh is widened with zeros.
         var wide = NavmeshPort.Convert(SyntheticDs3Navmesh(), true, null, new NavmeshPort.Layout(2, 1)).Mesh;
-        Expect(wide.m_faceDataStriding == 2 && wide.m_faceData.SequenceEqual([0, 0, 0, 0]), "widened face data: " + string.Join(",", wide.m_faceData));
+        Expect(wide.m_faceDataStriding == 2 && wide.m_faceData.SequenceEqual([NavmeshLinks.Closed, 0, 0, 0]), "widened face data: " + string.Join(",", wide.m_faceData));
         Expect(wide.m_edgeDataStriding == 1 && wide.m_edgeData.Count == 6 && wide.m_edgeData.All(v => v == 0), "widened edge data");
+    }
+
+    private static void NavmeshDrops()
+    {
+        // Scaled by 2, turned a quarter about Y ((0, 0, 1) -> (1, 0, 0)), then moved: the far end 2.5 m down and 2 m along
+        // is 5 m down and 4 m along X.
+        var entry = new Nva.Navmesh { Position = new Vector3(100, 5, -200), Rotation = new Vector3(0, MathF.PI / 2, 0), Scale = new Vector3(2, 2, 2) };
+        var result = NavmeshPort.Convert(SyntheticDs3Navmesh(), false, NavmeshList.Placement(entry));
+        var link = CollisionPort.Read(result.Bytes).m_namedVariants.Select(v => v.m_variant).OfType<HKLib.hk2018.hkaiUserEdgeSetupArray>().Single().m_edgeSetups.Single();
+        var b = link.m_obbB.m_transform;
+        Expect(Vector3.Distance(link.m_obbA.m_transform.Translation, new Vector3(100, 5, -200)) < 1e-3f && Vector3.Distance(b.Translation, new Vector3(104, 0, -200)) < 1e-3f,
+            $"ends at {link.m_obbA.m_transform.Translation} and {b.Translation}");
+        Expect(Vector3.Distance(new Vector3(b.M31, b.M32, b.M33), Vector3.UnitX) < 1e-3f && Math.Abs(link.m_obbB.m_halfExtents.X - 2) < 1e-3f, $"box {b}, {link.m_obbB.m_halfExtents}");
+        // 5 m down: a drop (0x4) of 50 tenths, usable from A to B only although DS3's link says both ways.
+        Expect(link.m_userDataA == (0x4 | 50 << 8) && link.m_userDataB == link.m_userDataA, $"number 0x{link.m_userDataA:X}");
+        Expect(link.m_direction == HKLib.hk2018.hkaiUserEdgeUtils.UserEdgeDirection.USER_EDGE_A_TO_B, $"direction {link.m_direction}");
+        Expect(result.Drops is { Down: 1, Closed: 0, Askew: 0 } && Math.Abs(result.Drops.Deepest - 5) < 1e-3f && result.Drops.Marks[5] == 1, $"{result.Drops}");
+
+        Ds3.hkaiUserEdgeUtilsUserEdgeSetup Setup(float y, Ds3.UserEdgeDirection way) => new()
+        {
+            m_obbA = new Ds3.hkaiUserEdgeUtilsObb { m_transform = Matrix4x4.Identity, m_halfExtents = Vector4.One },
+            m_obbB = new Ds3.hkaiUserEdgeUtilsObb { m_transform = Matrix4x4.CreateTranslation(0, y, 1), m_halfExtents = Vector4.One },
+            m_direction = way,
+        };
+        // Up only, closed, and level: the first two are left out and the third is plain ground.
+        var (setups, drops) = NavmeshLinks.Convert([Setup(3, Ds3.UserEdgeDirection.USER_EDGE_A_TO_B), Setup(-3, Ds3.UserEdgeDirection.USER_EDGE_BLOCKED),
+            Setup(0.1f, Ds3.UserEdgeDirection.USER_EDGE_BIDIRECTIONAL)], Matrix4x4.Identity);
+        Expect(drops is { Down: 0, Across: 1, Closed: 2 } && setups!.m_edgeSetups.Single() is { m_userDataA: 0, m_direction: HKLib.hk2018.hkaiUserEdgeUtils.UserEdgeDirection.USER_EDGE_BIDIRECTIONAL }, $"{drops}");
+    }
+
+    private static void NavmeshLadder()
+    {
+        // Floor (z 0..5), a ladder of two faces rising 4 m within 0.2 m, a landing behind it. Every quad's edge 2 meets the next one's edge 0.
+        var mesh = new HKLib.hk2018.hkaiNavMesh { m_faceDataStriding = 1 };
+        float[] z = [0, 5, 5.1f, 5.2f, 10], y = [0, 0, 2, 4, 4];
+        for (int i = 0; i < 4; i++)
+        {
+            mesh.m_faces.Add(new HKLib.hk2018.hkaiNavMesh.Face { m_startEdgeIndex = i * 4, m_numEdges = 4, m_startUserEdgeIndex = -1 });
+            mesh.m_vertices.AddRange([new(0, y[i], z[i], 1), new(1, y[i], z[i], 1), new(1, y[i + 1], z[i + 1], 1), new(0, y[i + 1], z[i + 1], 1)]);
+            for (int e = 0; e < 4; e++)
+                mesh.m_edges.Add(new HKLib.hk2018.hkaiNavMesh.Edge
+                {
+                    m_a = i * 4 + e, m_b = i * 4 + (e + 1) % 4,
+                    m_oppositeFace = e == 2 && i < 3 ? (uint)i + 1 : e == 0 && i > 0 ? (uint)i - 1 : uint.MaxValue,
+                    m_oppositeEdge = e == 2 && i < 3 ? (uint)(i + 1) * 4 : e == 0 && i > 0 ? (uint)(i - 1) * 4 + 2 : uint.MaxValue,
+                });
+        }
+        mesh.m_faceData = [0, NavmeshLinks.Ladder, NavmeshLinks.Ladder, 0];
+        Expect(NavmeshLinks.AddLadders(mesh) is { Linked: 1, Loose: 0 }, "one ladder");
+        Expect(mesh.m_faceData.SequenceEqual([0, NavmeshLinks.Ladder | NavmeshLinks.Closed, NavmeshLinks.Ladder | NavmeshLinks.Closed, 0]), "face data " + string.Join(",", mesh.m_faceData));
+        Expect(mesh.m_edges.Count == 18 && mesh.m_faces[0] is { m_startUserEdgeIndex: 16, m_numUserEdges: 1 } && mesh.m_faces[3] is { m_startUserEdgeIndex: 17, m_numUserEdges: 1 }
+               && mesh.m_faces[1].m_numUserEdges == 0, "the faces at foot and head name the link");
+        var (up, back) = (mesh.m_edges[16], mesh.m_edges[17]);
+        Expect(up is { m_oppositeEdge: 17, m_oppositeFace: 3 } && back is { m_oppositeEdge: 16, m_oppositeFace: 0 } && (int)up.m_flags == 0x14, "each is the other's opposite");
+        Expect(mesh.m_vertices[up.m_a].Y == 0 && mesh.m_vertices[back.m_b].Y == 4 && mesh.m_vertices.Count == 20, "its ends lie at foot and head");
+        Expect(mesh.m_edgeDataStriding == 1 && mesh.m_edgeData.Count == 18 && mesh.m_edgeData[16] == 8 && mesh.m_edgeData[17] == 8 && mesh.m_edgeData.Take(16).All(v => v == 0), "edge data");
+
+        // A ladder whose head lies in another navmesh is closed and has no link.
+        mesh.m_faceData = [0, 0, 0, NavmeshLinks.Ladder];
+        Expect(NavmeshLinks.AddLadders(mesh) is { Linked: 0, Loose: 1 } && mesh.m_faceData[3] == (NavmeshLinks.Ladder | NavmeshLinks.Closed) && mesh.m_edges.Count == 18, "a loose ladder");
     }
 
     private static void NavmeshTree()
@@ -271,13 +336,14 @@ public static partial class MapPortChecks
     private static void NavmeshListMissing()
     {
         var ds3 = Nva.Read(SyntheticDs3List().Write());
-        // The second navmesh has no file: its connections go, and with a gate lost the list has no gates at all.
+        // The second navmesh has no file: its connections and its gates go, and the first one's gate to it is closed.
         var result = NavmeshList.Convert(ds3, ErId, [new(1, 2, 6), new(200, 0, 0), new(300, 2, 6)], Matrix4x4.Identity, null);
         var list = Nva.Read(result.List.Write());
         Expect(list.Navmeshes.Count == 6 && list.Navmeshes[1].Unk4C == 1 && list.Navmeshes[4].Unk4C == 1 && list.Navmeshes[0].Unk4C == 0, "entries without faces are marked");
-        Expect(list.Connectors.Count == 0 && list.Navmeshes.All(e => e.GateNodes.Count == 0), "connections and gates");
+        Expect(list.Connectors.Count == 0 && list.Navmeshes[1].GateNodes.Count == 0 && list.Navmeshes[4].GateNodes.Count == 0, "connections and gates");
+        Expect(new[] { 0, 3 }.All(i => list.Navmeshes[i].GateNodes.Single() is { ConnectedNavmeshIndex: -1, NodeSubID: -1 }), "the gate to the lost navmesh is closed");
         Expect(list.Navmeshes.Select(e => e.FaceDataIndex).SequenceEqual([0, 2, 2, 4, 6, 6]), "face data index");
-        Expect(result.Notes.Any(n => n.Contains("without gate nodes")) && result.Notes.Any(n => n.Contains("2 connections")), string.Join(" | ", result.Notes));
+        Expect(result.Notes.Any(n => n.Contains("1 gate nodes closed and 1 left out")) && result.Notes.Any(n => n.Contains("2 connections")), string.Join(" | ", result.Notes));
     }
 
     private static void NavmeshListFacelessGates()
@@ -289,13 +355,20 @@ public static partial class MapPortChecks
         source.Navmeshes[2].FaceCount = 0;
         source.Navmeshes[0].GateNodes.Add(new Nva.GateNode { Position = new Vector3(0, 0, 10), ConnectedNavmeshIndex = 2, NodeSubID = 0,
             NeighbourGateNodeCosts = [500, 0, .. Enumerable.Repeat((short)-1, 14)] });
+        // And a gate to another map, which names no navmesh: 2 to 10 on ten of the sixteen maps. Up to b1224c one such
+        // gate cleared every gate of its map.
+        source.Navmeshes[1].GateNodes.Insert(0, new Nva.GateNode { Position = new Vector3(30, 0, 0), ConnectedNavmeshIndex = -1, NodeSubID = -1,
+            NeighbourGateNodeCosts = [0, 900, .. Enumerable.Repeat((short)-1, 14)] });
+        source.Navmeshes[0].GateNodes[0].NodeSubID = 1;
         var ds3 = Nva.Read(source.Write());
         var result = NavmeshList.Convert(ds3, ErId, [new(1, 2, 6), new(200, 2, 6), new(300, 0, 0)], Matrix4x4.Identity, null);
         var list = Nva.Read(result.List.Write());
-        Expect(list.Navmeshes[0].GateNodes.Count == 2 && list.Navmeshes[1].GateNodes.Count == 1, $"gates kept: {list.Navmeshes[0].GateNodes.Count}, {list.Navmeshes[1].GateNodes.Count}");
+        Expect(list.Navmeshes[0].GateNodes.Count == 2 && list.Navmeshes[1].GateNodes.Count == 2, $"gates kept: {list.Navmeshes[0].GateNodes.Count}, {list.Navmeshes[1].GateNodes.Count}");
         Expect(list.Navmeshes[0].GateNodes[1].ConnectedNavmeshIndex == 2 && list.Navmeshes[3].GateNodes[1].ConnectedNavmeshIndex == 5
                && list.Navmeshes[0].GateNodes[1].NeighbourGateNodeCosts[0] == 500, "the gate to the faceless navmesh, as DS3 has it");
-        Expect(result.Notes.Any(n => n.Contains("1 of 3 gate nodes lead to a navmesh without faces")) && !result.Notes.Any(n => n.Contains("without gate nodes")),
+        Expect(new[] { 1, 4 }.All(i => list.Navmeshes[i].GateNodes[0] is { ConnectedNavmeshIndex: -1, NodeSubID: -1 } && list.Navmeshes[i].GateNodes[1].ConnectedNavmeshIndex == i - 1)
+               && list.Navmeshes[0].GateNodes[0].NodeSubID == 1, "the gate to another map is closed and its neighbours keep their numbers");
+        Expect(result.Notes.Any(n => n.Contains("1 of 4 gate nodes lead to a navmesh without faces")) && result.Notes.Any(n => n.Contains("1 of 4 gate nodes lead to another map")),
             string.Join(" | ", result.Notes));
     }
 
@@ -333,7 +406,10 @@ public static partial class MapPortChecks
         var notes = string.Join(" | ", result.Notes);
         Expect(notes.Contains("2 of 2 gate nodes lie on their navmesh") && notes.Contains("2 of 3 DS3 characters"), notes);
         Expect(notes.Contains("1 DS3 navmesh files aren't in DS3's list") && notes.Contains("1 list entries have no file") && notes.Contains("1 of 2 navmeshes were turned"), notes);
-        Expect(notes.Contains("0x7 x2") && notes.Contains("2 DS3 jump and drop links"), notes);
+        Expect(notes.Contains("0x7 x2") && notes.Contains("2 drops (deepest 2.5 m)"), notes);
+        // The list's node bank holds the first mesh's face 0, so the closed mark stays on the second mesh only.
+        var marks = new[] { 1, 2 }.Select(i => CollisionPort.Read(result.Binder.Files[i].Bytes).m_namedVariants.Select(v => v.m_variant).OfType<HKLib.hk2018.hkaiNavMesh>().Single().m_faceData[0]);
+        Expect(marks.SequenceEqual([0, NavmeshLinks.Closed]), "closed marks: " + string.Join(",", marks));
 
         // map-validate's check of the pair passes, and catches a list that names a file the binder lacks or misnames an entry.
         Expect(MapNavmesh.Check(result.Binder, result.List, ErId).Count == 0, string.Join(" | ", MapNavmesh.Check(result.Binder, result.List, ErId)));

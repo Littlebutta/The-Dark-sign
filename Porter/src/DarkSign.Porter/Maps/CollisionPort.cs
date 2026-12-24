@@ -348,9 +348,14 @@ public static class CollisionPort
             });
     }
 
-    /// <summary>Non-empty hkRelArrays (hull vertices, planes, faces, indices) of the file's distinct convex shapes.</summary>
+    /// <summary>
+    /// Non-empty hkRelArrays (hull vertices, planes, faces, indices) of the file's distinct convex shapes, the pieces of
+    /// bodies made of several shapes included.
+    /// </summary>
     public static int RelArrayFields(hkRootLevelContainer root) =>
-        Bodies(root).Select(b => b.m_shape).OfType<hknpConvexShape>().Distinct().Sum(s =>
+        Bodies(root).Select(b => b.m_shape)
+            .SelectMany(s => s is hknpCompressedMeshShape mesh ? mesh.m_externShapes.Select(e => e.m_shape) : [s])
+            .OfType<hknpConvexShape>().Distinct().Sum(s =>
             (s.m_vertices.Count > 0 ? 1 : 0)
             + (s is hknpConvexPolytopeShape p ? (p.m_planes.Count > 0 ? 1 : 0) + (p.m_faces.Count > 0 ? 1 : 0) + (p.m_indices.Count > 0 ? 1 : 0) : 0));
 
@@ -501,7 +506,7 @@ public static class CollisionPort
         return er;
     }
 
-    private static hknpCompressedMeshShapeData ConvertData(Ds3.hknpCompressedMeshShapeData ds3, bool keepSimdTree)
+    internal static hknpCompressedMeshShapeData ConvertData(Ds3.hknpCompressedMeshShapeData ds3, bool keepSimdTree)
     {
         var src = ds3.m_meshTree;
         var tree = new hknpCompressedMeshShapeTree
