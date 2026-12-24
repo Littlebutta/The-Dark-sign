@@ -28,6 +28,7 @@ public static partial class MapPortChecks
         yield return ("visuals: Gael's desert (SandBlend) takes Elden Ring's desert shader: DS3's ripples, waves, drifting gusts, blood and footprints", SandBlends);
         yield return ("visuals: DS3's bronze, iron and wet mud take Elden Ring's metal shaders with DS3's reflectance; stone keeps the plain ones", SurfaceShine);
         yield return ("visuals: DS3's glowing ice, roots and thrones give off DS3's light on Elden Ring's glowing shaders, two layers with their second one", SurfaceGlow);
+        yield return ("visuals: Irithyll's lit windows (Interior) take Elden Ring's shader of that name, with DS3's rooms, depth and light", LitWindows);
         yield return ("visuals: a FLVER holding only a shadow caster is left out of its binder, the drawable FLVER beside it kept", ShadowOnlyFlver);
         yield return ("visuals: DS3 terrain blends (2m/3m/4m) draw each triangle with the layer DS3 shows there", TerrainBlends);
         yield return ("visuals: a triangle between two DS3 layers is cut along the layer's edge, not given whole to one (map 3's jagged floor patches)", LayerContours);
@@ -789,6 +790,53 @@ public static partial class MapPortChecks
     }
 
     /// <summary>
+    /// DS3's M[Interior] on Elden Ring's: the same numbers, the rooms' repeat in the UV, DS3's glass and its light at the
+    /// port's exposure. Without Elden Ring's material the picture is drawn flat, as before.
+    /// </summary>
+    private static void LitWindows()
+    {
+        FLVER2 Window(params MapUnlitLight.Param[] numbers)
+        {
+            var ds3 = SyntheticFlver(0x20014, @"N:\FDP\data\Material\mtd\map\M[Interior].mtd", ("Interior_snp_Texture2D_1_EmissiveMap_0", @"N:\x\M37_00_Outside_CedPlaceHolder_a.tif"),
+                ("Interior_snp_Texture2D_0_NormalMap_0", @"N:\x\m37_00_win_08_n.tif"), ("Interior_snp_Texture2D_2_ReflectanceMap_0", @"N:\x\M37_00_Outside_CedPlaceHolder_r.tif"));
+            ds3.Materials[0].Textures[1].TilingScale = new Vector2(3);
+            ds3.GXLists[0].Clear();
+            ds3.GXLists[0].Add(new FLVER2.GXItem("GXMD", 166, MapUnlitLight.WriteGxmd([.. numbers])));
+            return FLVER2.Read(ds3.Write());
+        }
+        // The window of m37_00 000211, but over 2 x 3 rooms.
+        MapUnlitLight.Param[] own = [new(146, 11, [0.654f, 0.8f, 1, 1, 0.1f]), new(148, 1, [0.7f]), new(127, 2, [0.1f, 0.2f]), new(147, 2, [2f, 3f])];
+        var (port, hostBnd) = VisualPort(layered: true);
+        port.UnlitScale = 0.5f;
+        port.TextureLook = path => path.Contains("PlaceHolder_r", StringComparison.Ordinal) ? new MapWaters.Texel(new Vector3(0.2f), 1, 0) : null;
+        Expect(port.TemplateSummary.Contains("window=m10_00_855"), $"the window template is found ({port.TemplateSummary})");
+        var made = ConvertOne(port, hostBnd, Window(own));
+        var used = port.Materials.Single(x => x.Name == made.Materials[made.Meshes.Single().MaterialIndex].Name);
+        Expect(used.Template.Kind == MapWindows.Kind && MapValidate.CheckFlverDraw(made, port.TemplateLayouts()).ToList() is { Count: 0 }, $"on the window shader, and the validator accepts it ({used.Template.Kind})");
+        var corners = made.Meshes[0].Vertices.Select(v => v.UVs[0]).ToList();
+        Expect(MathF.Abs(corners.Max(c => c.X) - corners.Min(c => c.X) - 2 * 2048) < 2 && MathF.Abs(corners.Max(c => c.Y) - corners.Min(c => c.Y) - 3 * 2048) < 2
+               || MathF.Abs(corners.Max(c => c.X) - corners.Min(c => c.X) - 2) < 0.01f && MathF.Abs(corners.Max(c => c.Y) - corners.Min(c => c.Y) - 3) < 0.01f, $"its UV goes over 2 x 3 rooms ({string.Join(" ", corners)})");
+        MATBIN Written(string name) => port.MatbinFiles(1).Where(f => f.Name.Contains(name + ".", StringComparison.Ordinal)).Select(f => MATBIN.Read(f.Bytes)).Single();
+        var bin = Written(used.Name);
+        MATBIN.Sampler Sampler(int number) => bin.Samplers.Single(x => x.Type.Contains($"_Texture2D_{number}_", StringComparison.Ordinal));
+        object Param(string name) => bin.Params.Single(p => p.Name.EndsWith("_snp_0_" + name, StringComparison.Ordinal)).Value;
+        Expect(Sampler(1) is { Path: "M37_00_Outside_CedPlaceHolder_a", Unk14: { X: 1, Y: 1 } } && Sampler(2).Path == "M37_00_Outside_CedPlaceHolder_r" && Sampler(0) is { Path: "m37_00_win_08_n", Unk14: { X: 1.5f, Y: 1 } },
+            "room, glass and the glass's normal map, whose three repeats stay three over the wider UV");
+        Expect(Param("float_0") is 0.7f && Param("float2_0") is float[] and [0.1f, 0.2f], "DS3's depth and bend");
+        Expect(Param("color_0") is float[] { Length: 5 } c && c[0] == 0.654f && c[1] == 0.8f && MathF.Abs(c[4] - 0.1f * 0.8f * 0.5f) < 1e-5f, "DS3's light, less what the glass reflects, at the port's exposure");
+        Expect(port.Textures.IsSupersetOf(["M37_00_Outside_CedPlaceHolder_a", "M37_00_Outside_CedPlaceHolder_r", "m37_00_win_08_n"]) && port.Normals.ContainsKey("m37_00_win_08_n") && port.Windows.Deep == 1, $"written and counted ({port.Windows.Summary})");
+        // What the model doesn't say is DS3's default; the UV stays.
+        made = ConvertOne(port, hostBnd, Window());
+        bin = Written(made.Materials[made.Meshes.Single().MaterialIndex].Name);
+        Expect(Param("float_0") is 1f && Param("color_0") is float[] and [1f, 1f, 1f, ..] && Sampler(0).Unk14 == new Vector2(3), "DS3's defaults");
+
+        (port, hostBnd) = VisualPort();
+        made = ConvertOne(port, hostBnd, Window(own));
+        used = port.Materials.Single(x => x.Name == made.Materials[made.Meshes.Single().MaterialIndex].Name);
+        Expect(used.Template.Kind != MapWindows.Kind && used.Albedo == "M37_00_Outside_CedPlaceHolder_a" && made.Meshes[0].Vertices.Max(v => v.UVs[0].X) is 2048 or 1, $"without the shader, the flat picture as before ({used.Template.Kind})");
+    }
+
+    /// <summary>
     /// A DS3 model with terrain blends as m40 has them (m000051, m900285): weights in a third UV member of four
     /// normalized bytes, every layer on UV 1 with its own tiling.
     /// </summary>
@@ -1412,6 +1460,13 @@ public static partial class MapPortChecks
             rock.Params.Add(new MATBIN.Param { Name = "M_Rock__m12__snp_0_float3_0", Type = MATBIN.ParamType.Float3, Value = new[] { 0f, 5.5f, 0f } });
             rock.Params.Add(new MATBIN.Param { Name = "M_Rock__m12__snp_0_float_1", Type = MATBIN.ParamType.Float, Value = 0.4f });
             matbins["m12_00_402"].Bytes = rock.Write();
+            // The lit window (MapWindows): room and glass are both named "AlbedoMap".
+            AddLayered("m10_00_855", "M[Interior]", "M_Interior_", 0, "0_NormalMap", "1_AlbedoMap", "2_AlbedoMap");
+            var window = MATBIN.Read(matbins["m10_00_855"].Bytes);
+            window.Params.Add(new MATBIN.Param { Name = "M_Interior__snp_0_color_0", Type = MATBIN.ParamType.Float5, Value = new[] { 0.995164f, 0.995164f, 0.995164f, 0.5f, 1f } });
+            window.Params.Add(new MATBIN.Param { Name = "M_Interior__snp_0_float_0", Type = MATBIN.ParamType.Float, Value = 0.5f });
+            window.Params.Add(new MATBIN.Param { Name = "M_Interior__snp_0_float2_0", Type = MATBIN.ParamType.Float2, Value = new[] { 0.1f, 0.1f } });
+            matbins["m10_00_855"].Bytes = window.Write();
             // The desert (MapSandBlends): three pictures, five normal maps and two masks, its numbers in the MATBIN.
             AddLayered("m11_00_404", "M[AMSN_V][Mb3][3Mask_T][Ov_N2_T][desert]", "M_AMSN_V_Mb3_3Mask_T_Ov_N2_T_desert_", 0, "1_AlbedoMap_1", "2_AlbedoMap_2", "8_AlbedoMap_3",
                 "4_NormalMap_0", "7_NormalMap_0", "5_NormalMap_1", "6_NormalMap_2", "15_NormalMap_3", "0_Mask3Map_2", "3_Mask1Map_4");

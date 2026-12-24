@@ -31,6 +31,9 @@ public sealed class MapModelPort
 
         /// <summary>The light a one-layer surface gives off (<see cref="MapGlow"/>); its strength is in the GX list.</summary>
         public MapGlow.Map? Glow { get; init; }
+
+        /// <summary>A window with a lit room behind it (<see cref="MapWindows"/>).</summary>
+        public MapWindows.Spec? Window { get; init; }
     }
 
     /// <summary>
@@ -45,7 +48,7 @@ public sealed class MapModelPort
 
     /// <summary>The kinds of template, in the order their GX lists and layouts are written.</summary>
     public static readonly string[] Kinds = ["opaque", "edge", "alpha", "nolight", "water", "nolight-blend", "nolight-edge", "nolight-add", "nolight-opacity", "edge-plain", "plain", "lightmap",
-        .. MapSurfaces.Matbins.Keys, .. MapGlow.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSlopeBlends.Kind, MapSandBlends.Kind, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
+        .. MapSurfaces.Matbins.Keys, .. MapGlow.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSlopeBlends.Kind, MapSandBlends.Kind, MapWindows.Kind, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
 
     /// <summary>The kinds the template search looks for in the template maps (water comes from <see cref="WaterBinders"/>).</summary>
     public static readonly string[] SearchedKinds = ["opaque", "edge", "alpha", "nolight"];
@@ -385,6 +388,9 @@ public sealed class MapModelPort
     /// <summary>What <see cref="MapSandBlends.Apply"/> did to this port's models, for the port log.</summary>
     public MapSandBlends.Stats Sands { get; } = new();
 
+    /// <summary>What became of DS3's lit windows (<see cref="MapWindows"/>), for the port log.</summary>
+    public MapWindows.Stats Windows { get; } = new();
+
     /// <summary>What <see cref="MapTerrainBlends.ApplySky"/> did to this port's models, for the port log.</summary>
     public MapTerrainBlends.SkyStats Skies { get; } = new();
 
@@ -525,6 +531,9 @@ public sealed class MapModelPort
         // Gael's desert (SandBlend).
         if (!plain && MapSandBlends.Template(matbins, templates["opaque"].GxList) is { } sand)
             templates[sand.Kind] = sand;
+        // Irithyll's windows (Interior).
+        if (!plain && MapWindows.Template(matbins, templates["opaque"].GxList) is { } window)
+            templates[window.Kind] = window;
         return new MapModelPort(templates, headerFlver ?? flvers[0]);
     }
 
@@ -649,11 +658,10 @@ public sealed class MapModelPort
         // as M[A]_al_NoLight (GXFlver_Col, blended), though its name doesn't say so. Lit, it was a dark disc.
         if (Regex.IsMatch(mtd, @"^M\[A\]_al_Moon$", RegexOptions.IgnoreCase))
             return "nolight-blend";
-        // DS3's painted views through a window (M[Interior]: 37 materials on 594 placed pieces in Irithyll, all of them
-        // showing M37_00_Outside_CedPlaceHolder_a or _10_a): the picture is the material's emissive map, it has no
-        // albedo, and DS3's interior shader shifts it with the view to fake depth. Elden Ring has no such shader. Up to
-        // 12-21 they were "opaque" and kept the lit template's albedo, AET210_040_a, which no map's binder holds. Drawn
-        // unlit with the picture as its albedo (see Ds3Texture), the window shows DS3's view, glowing as in DS3, flat.
+        // DS3's lit rooms behind glass (M[Interior]: 37 materials on 594 placed pieces in Irithyll): the picture is the
+        // material's emissive map, it has no albedo. They take Elden Ring's own shader of that name (MapWindows, KindFor);
+        // without it, the picture unlit and flat (see Ds3Texture). Up to 12-21 they were "opaque" and kept the lit
+        // template's albedo, AET210_040_a, which no map's binder holds.
         if (IsInterior(mtd))
             return "nolight";
         if (Regex.IsMatch(mtd, @"_add|decal|fog|shadow|_mul|water|sfx|ghost", RegexOptions.IgnoreCase))
@@ -721,6 +729,8 @@ public sealed class MapModelPort
         var kind = Ds3Kind(material);
         if (kind == "nolight" && _templates.ContainsKey(MapSkyDomes.Kind) && MapSkyDomes.Is(material))
             return MapSkyDomes.Kind;
+        if (kind == "nolight" && _templates.ContainsKey(MapWindows.Kind) && MapWindows.Is(material))
+            return MapWindows.Kind;
         return kind is "opaque" or "edge" && Ds3Texture(material, "normal") is null && _templates.ContainsKey(PlainKind(kind))
             ? PlainKind(kind) : kind;
     }
@@ -1331,6 +1341,8 @@ public sealed class MapModelPort
         }
         // DS3's mirror floors and faded shores, while DS3's vertex colours are still there.
         MapWaters.Prepare(flver, keepAlpha);
+        if (!VanillaMaterials && !TemplateTextures)
+            MapWindows.Prepare(flver, m => KindFor(m) == MapWindows.Kind);
         // Terrain blends: whole, or one mesh per layer it shows (the weights are still in DS3's vertex layout here).
         {
             var stats = new MapTerrainBlends.Stats();
@@ -1471,6 +1483,11 @@ public sealed class MapModelPort
             if (kind == MapWaters.Kind && !VanillaMaterials && !TemplateTextures && ConvertWater(flver, m, template, ds3GxLists, ds3Id, kinds.IndexOf(kind), read) is { } wet)
             {
                 made[m] = wet;
+                continue;
+            }
+            if (kind == MapWindows.Kind && !VanillaMaterials && !TemplateTextures)
+            {
+                made[m] = ConvertWindow(m, template, ds3GxLists, ds3Id, kinds.IndexOf(kind), ownScale, read);
                 continue;
             }
             // Water whose DS3 numbers can't be read is Elden Ring's own material as it is.
@@ -1786,6 +1803,30 @@ public sealed class MapModelPort
 
     private bool? _waterFits;
 
+    /// <summary>Turns a DS3 window with a lit room behind it into Elden Ring's (called under the material lock).</summary>
+    private NewMaterial ConvertWindow(FLVER2.Material m, MaterialTemplate template, List<FLVER2.GXList> ds3GxLists, MapId ds3Id, int gxIndex, float scale, HashSet<string> read)
+    {
+        var spec = MapWindows.Of(m, ds3GxLists, TextureLook) with { Scale = scale };
+        if (TintMaterials && TintFor(m, TintPlain) is { } tint)
+            spec = spec with { Room = tint };
+        foreach (var name in new[] { spec.Room, spec.Normal, spec.Reflectance }.OfType<string>())
+        {
+            Textures.Add(name);
+            MapMaterialCoverage.Read(read, name);
+        }
+        if (spec.Normal is not null)
+            NoteNormal(spec.Normal, null);
+        var key = template.Matbin + "|" + spec.Key;
+        if (!_materials.TryGetValue(key, out var material))
+            _materials[key] = material = new NewMaterial($"DKS_{ds3Id.Digits}_{StableHash(key)}", template, spec.Room, spec.Normal ?? FlatNormal, null, null) { Window = spec };
+        Windows.Took(spec);
+        m.Name = material.Name;
+        m.MTD = ReplaceStem(template.Material.MTD, template.Matbin, material.Name);
+        m.GXIndex = gxIndex;
+        m.Textures = template.Material.Textures.Select(t => new FLVER2.Texture { ParamName = t.ParamName, Path = "" }).ToList();
+        return material;
+    }
+
     /// <summary>
     /// The meshes of a converted model drawn with DS3's baked light (the "lightmap" kind) and how lit each of their
     /// vertices is, with the DS3 materials they use. A mesh qualifies when the template exists, its model is placed
@@ -2043,7 +2084,9 @@ public sealed class MapModelPort
                 MapLayeredMaterials.Fill(matbin, material.Layers);
             if (material.Water is { } water)
                 MapWaters.Fill(matbin, water);
-            foreach (var sampler in material.TemplateTextures || material.Layers is not null || material.Water is not null ? [] : matbin.Samplers)
+            if (material.Window is { } window)
+                MapWindows.Fill(matbin, window);
+            foreach (var sampler in material.TemplateTextures || material.Layers is not null || material.Water is not null || material.Window is not null ? [] : matbin.Samplers)
             {
                 var role = material.Template.Legacy && sampler.Type == LegacyAlbedoSampler ? ("albedo", 0)
                     : material.Template.Kind == "lightmap" ? LayerRole(sampler.Type) : Role(sampler.Type);

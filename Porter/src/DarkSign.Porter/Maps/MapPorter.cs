@@ -1308,6 +1308,8 @@ public static class MapPorter
                 report.AppendLine("  " + models.Slopes.Summary);
             if (models.Sands.Meshes + models.Sands.Plain > 0)
                 report.AppendLine("  " + models.Sands.Summary);
+            if (models.Windows.Deep > 0)
+                report.AppendLine("  " + models.Windows.Summary);
             if (models.Waters.Surfaces + models.Waters.AsVanilla > 0)
                 report.AppendLine("  " + models.Waters.Summary);
             report.AppendLine("  " + models.Shine.Summary);

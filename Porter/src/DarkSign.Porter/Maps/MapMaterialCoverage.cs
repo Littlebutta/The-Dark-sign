@@ -46,7 +46,7 @@ public static class MapMaterialCoverage
         (new(@"^GXFlver_ColDifSpcBump(MulMask)?Env$"), "a reflection picture of its own"),
         (new(@"^GXFlver_ColDifSpcBumpTr$"), "light shining through"),
         (new(@"^(GXFlver_SSS|SSSLightmap)$"), "light spreading under the surface"),
-        (new(@"^Interior$"), "the depth behind the window (a flat picture)"),
+        (new(@"^Interior$"), null),
         (new(@"^GXFlver_Water\w*$"), "the picture on the water (its mean colour) and its third ripples"),
     ];
 
