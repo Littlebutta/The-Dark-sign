@@ -17,6 +17,7 @@ namespace DarkSign.Porter.Maps;
 /// <item>The darker edges of DS3's picture (<see cref="MapVignette"/>).</item>
 /// <item>Bloom: DS3's glow round bright things (<see cref="MapBloom"/>).</item>
 /// <item>LightShaft: the rays of DS3's sun or moon (<see cref="MapLightShafts"/>).</item>
+/// <item>Lens Simulation off: DS3 doesn't blur its far views and skies (<see cref="MapLensBlur"/>).</item>
 /// <item>ColorGrading off, so no colosseum's tint is laid over DS3's colours.</item>
 /// </list>
 /// Every other group stays the host's.
@@ -465,6 +466,8 @@ public static class MapAtmosphere
             changes.Add(glow);
         if (lightReference is not null && MapLightShafts.Apply(gparam, ds3) is { } rays)
             changes.Add(rays);
+        if (lightReference is not null && MapLensBlur.Apply(gparam) is { } lens)
+            changes.Add(lens);
         float ds3Scale = 0;
         if (lightReference is not null)
         {

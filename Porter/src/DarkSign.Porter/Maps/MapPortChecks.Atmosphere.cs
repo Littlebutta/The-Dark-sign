@@ -18,6 +18,7 @@ public static partial class MapPortChecks
         yield return ("atmosphere: the picture's edges darken as DS3's do", PictureEdges);
         yield return ("atmosphere: bright things glow as DS3's do", BrightGlow);
         yield return ("atmosphere: the sun and the moon throw DS3's rays", SkyRays);
+        yield return ("atmosphere: far views and skies aren't blurred", NoLensBlur);
         yield return ("atmosphere: the sun's direction turns with DS3's map offset, like the map's lamps and baked light", SunTurned);
         yield return ("light sets: parts name Elden Ring's sets (one set lights the whole frame; DS3's per-part sets flickered), and the draw params write any DS3 set something names", LightSets);
         yield return ("places: a DS3 place file is its base file with the variant's values over it (Midir's cave kept no light set 2 and drew black)", PlaceMerge);
@@ -107,6 +108,24 @@ public static partial class MapPortChecks
             $"DS3's glow after a write and a read: {string.Join(" ", values)} ({note})");
         Expect(MapBloom.Apply(slot, Draw()) == "glow: none, as in DS3" && Convert.ToInt32(MapAtmosphere.Group(slot, "Bloom")!.Params[0].Values[0]) == 0, "none without DS3's numbers");
         Expect(MapBloom.Apply(Draw(("Bloom[Yebis]", "Bloom", [])), Ds3(6, 0.3f, 8, 1.5f, 0.15f)) is null && MapBloom.Apply(new GPARAM(), Draw()) is null, "draw params without the groups are left alone");
+    }
+
+    private static void NoLensBlur()
+    {
+        var tone = new GPARAM.Param("GS Presents - ToneMap-Exposure", "Exposure", GPARAM.ParamType.Float) { TimeOfDay = [0f, 0f] };
+        tone.ValueIDs.AddRange([0, 10]);
+        tone.Values.AddRange([1.4f, 1.4f]);
+        var slot = new GPARAM { Game = GPARAM.GPGame.Sekiro };
+        slot.Groups.Add(new GPARAM.Group("Tone Map[Yebis]", "Tone Map"));
+        slot.Groups[0].Params.Add(tone);
+        slot.Unk3s.Add(new GPARAM.Unk3(0) { ValueIDs = [0, 10] });
+        Expect(MapLensBlur.Apply(slot) is null, "draw params without the group are left alone");
+        slot.Groups.Add(new GPARAM.Group("[GS]Lens Simulation", "Lens Simulation"));
+        var note = MapLensBlur.Apply(slot);
+        var lens = MapAtmosphere.Group(GPARAM.Read(slot.Write()), "Lens Simulation")!;
+        Expect(note is not null && lens.Params.Count == 27 && lens.Params[0].Name1 == "[GS]Lens Simulation Param  Enable"
+               && lens.Params.All(p => p.ValueIDs.SequenceEqual([0, 10])) && lens.Params[0].Values.All(v => Convert.ToInt32(v) == 0),
+            $"the blur is off for every value ID: {lens.Params.Count} settings, {string.Join(" ", lens.Params[0].Values)} ({note})");
     }
 
     private static void SkyRays()
