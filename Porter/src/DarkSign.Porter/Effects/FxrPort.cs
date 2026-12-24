@@ -240,7 +240,7 @@ public static partial class FxrPort
         var strengths = ds3.Strengths(effects.Keys);
         var litModels = ds3.LitModels(effects.Values.SelectMany(e => e.Info.Models));
         Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"effects: drawn at {strengths["all"]:0.###} of DS3's strength (DS3's exposure over the port's), a map's own at {strengths.Values.Min():0.###} to {strengths.Values.Max():0.###}; {litModels.Count} lit effect models keep DS3's"));
+            $"effects: drawn at {strengths["all"]:0.###} of DS3's strength (whatever the port's exposure), a map's own at {strengths.Values.Min():0.###} to {strengths.Values.Max():0.###}; {litModels.Count} lit effect models keep DS3's"));
         var mapJson = JsonSerializer.Serialize(new Dictionary<string, object>
         {
             ["once"] = new Dictionary<string, int> { ["all"] = 1 },
@@ -311,7 +311,7 @@ public static partial class FxrPort
         var lit = effects.Where(e => e.Value.Info.Lights > 0).OrderBy(e => e.Key).ToList();
         if (lit.Count > 0)
             Console.WriteLine($"effects: {lit.Count} DS3 effects carry {lit.Sum(e => e.Value.Info.Lights)} point and spot lights ({string.Join(" ", lit.Take(12).Select(e => $"f{e.Key}"))}{(lit.Count > 12 ? " ..." : "")}); " +
-                              ("set up as Elden Ring's own (strength x10 at exposure 1.4, dimmed in daylight; DS3's small pools keep a tight falloff of 0.25)"));
+                              ("set up as Elden Ring's own (strength x10, dimmed in daylight; DS3's small pools keep a tight falloff of 0.25)"));
 
         // 4. Add the effects, their resource lists and their textures to Elden Ring's common effect binder.
         var added = new Dictionary<string, int>();

@@ -8,13 +8,38 @@ namespace DarkSign.Porter.Maps;
 public static class ToneCurves
 {
     /// <summary>
-    /// DS3's film curve for a map's Yebis-FilmicContrast: (1 - e^(-a x)) * (1 - b e^(-a x))^2. Read from DS3's own frames
-    /// (PC loop, 2026-12-24): a 2.11 and b 0.380 at contrast 0.15 (High Wall), 2.3985 and 0.514 at 0.30 (snowfield). The contrasts
-    /// between, and the two maps outside (0 and 0.10), are taken on the line through those two.
+    /// DS3's film curve by Yebis-FilmicContrast, and the Elden Ring curve closest to it. A and B are read from DS3's own frames
+    /// (PC loop, 2026-12-24: Lothric Castle 0.12, High Wall 0.15, the Painted World 0.30). Contrast and Gain are least squares on
+    /// screen from black to white (reports/tone-curve on claude/blue-shade-ab-reports has the same). Contrasts between lie on the
+    /// line. NOT MEASURED: 0, the Undead Settlement's, is the line of the first two carried on; another guess at it moves the
+    /// picture by 4 of 255 at most, in bright parts.
+    /// </summary>
+    private static readonly (double Filmic, double A, double B, double Contrast, double Gain)[] Film =
+    [
+        (0, 1.710, 0.220, 0.15, 1.23),
+        (0.12, 2.030, 0.348, 0.28, 1.23),
+        (0.15, 2.110, 0.380, 0.32, 1.22),
+        (0.30, 2.399, 0.514, 0.48, 1.18),
+    ];
+
+    /// <summary>A map's row of <see cref="Film"/>. The contrast is kept to the range of DS3's maps.</summary>
+    private static (double A, double B, double Contrast, double Gain) FilmOf(double filmicContrast)
+    {
+        double f = Math.Clamp(filmicContrast, Film[0].Filmic, Film[^1].Filmic);
+        int i = 0;
+        while (i < Film.Length - 2 && f > Film[i + 1].Filmic)
+            i++;
+        var (p, q) = (Film[i], Film[i + 1]);
+        double t = (f - p.Filmic) / (q.Filmic - p.Filmic);
+        return (p.A + t * (q.A - p.A), p.B + t * (q.B - p.B), p.Contrast + t * (q.Contrast - p.Contrast), p.Gain + t * (q.Gain - p.Gain));
+    }
+
+    /// <summary>
+    /// DS3's film curve (Yebis) for a map's Yebis-FilmicContrast: (1 - e^(-a x)) * (1 - b e^(-a x))^2, read from its shader.
     /// </summary>
     public static double Ds3(double x, double filmicContrast)
     {
-        double t = (filmicContrast - 0.15) / 0.15, a = 2.11 + t * (2.3985 - 2.11), b = 0.380 + t * (0.514 - 0.380);
+        var (a, b, _, _) = FilmOf(filmicContrast);
         double left = Math.Exp(-a * Math.Max(0, x)), toe = 1 - b * left;
         return (1 - left) * toe * toe;
     }
@@ -34,20 +59,42 @@ public static class ToneCurves
         return (lo + hi) / 2;
     }
 
-    /// <summary>The port's curve: Elden Ring's ReinhardContrast at <see cref="MapAtmosphere.ToneContrast"/>. x is the
-    /// light after exposure (<see cref="Ds3Fog.PortExposure"/>), 1 giving half the picture's light.</summary>
-    public static double Port(double x, double contrast = MapAtmosphere.ToneContrast)
+    /// <summary>
+    /// The port's curve: Elden Ring's sensitometric one (ToneMapMode <see cref="PortMode"/>), which is DS3's kind of film curve
+    /// with other numbers. x is the light after exposure (<see cref="Ds3Fog.PortExposure"/>), and the contrast is ToneMap-Contrast.
+    /// Read from Elden Ring's shader (ToneMap_WriteSensitometricToneMappingTablePS) and found again in game: with contrast
+    /// 0.32 set, the picture is within 0.6 of 255 of this (PC loop, 2026-12-24).
+    /// </summary>
+    public static double Port(double x, double contrast)
     {
-        double p = Math.Pow(Math.Max(0, x), contrast);
-        return p / (1 + p);
+        x = Math.Max(0, x);
+        return (1 - contrast) * (1 - Math.Pow(2, -1.4427 * x)) + contrast * Math.Pow(1 - Math.Pow(2, -4.45667 * x), 3);
     }
 
-    /// <summary>The light the port shows as <paramref name="y"/>.</summary>
-    public static double PortLight(double y, double contrast = MapAtmosphere.ToneContrast)
+    /// <summary>The value of GS Presents ToneMap-ToneMapMode that draws <see cref="Port"/>. Of the others 8 is Reinhard with a
+    /// contrast (Elden Ring's own maps, and the port up to 2026-12-24), 0 another film curve, and 4, 5, 9, 10 and 11 draw black.</summary>
+    public const int PortMode = 7;
+
+    /// <summary>What makes Elden Ring's film curve DS3's: its contrast, and what the light is multiplied by before it.</summary>
+    public readonly record struct Fit(double Contrast, double Gain);
+
+    /// <summary>
+    /// The fit for a map's Yebis-FilmicContrast. The two games' formulas differ a little, so it is the closest one: the picture is
+    /// within about 2 of 255 of DS3's up to 145, and within 5 above, where only skies and flames are.
+    /// </summary>
+    public static Fit FitOf(double filmicContrast)
     {
-        y = Math.Clamp(y, 0, 0.995);
-        return Math.Pow(y / (1 - y), 1 / contrast);
+        var (_, _, contrast, gain) = FilmOf(filmicContrast);
+        return new(contrast, gain);
     }
+
+    /// <summary>The High Wall's Yebis-FilmicContrast, the map that <see cref="MapAtmosphere.FixedExposure"/> is given for; a map
+    /// without one takes it.</summary>
+    public const float ReferenceContrast = 0.15f;
+
+    /// <summary>The High Wall's gain. A map's own difference from it is in its exposure (<see cref="MapAtmosphere.ExposureOf"/>), so
+    /// this one alone is what a light written for DS3's brightness has to count with (<see cref="MapUnlitLight.Scale"/>).</summary>
+    public static readonly double ReferenceGain = FitOf(ReferenceContrast).Gain;
 
     /// <summary>A screen value (0 to 1) as picture light and back: both games end on a 2.2 gamma.</summary>
     public static double FromScreen(double screen) => Math.Pow(Math.Max(0, screen), 2.2);
