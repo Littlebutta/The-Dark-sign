@@ -80,6 +80,41 @@ From `/shader/gxrenderershader` and `/shader/gxffxshader`, disassembled with `dx
 
 - **DS3's own numbers are too small as well as too large.** A Firelink lamp with reach 12 m and Sharpness 0.5 gets 1% of its light at half its reach, against DS3's 25%. So the lamps that seemed right were far too weak.
 
+## Baked light volumes (GXEnvMapRegion[Box][Diff])
+
+Each volume is four textures, X, Y, Z and W. With a and rgb read as 0 to 1:
+
+    coefficient = 2^(20 * (a - 0.5)) * 2 * (rgb - 0.5)          for each of X, Y, Z and W
+    light       = max(n.x * X + n.y * Y + n.z * Z + W, 0)       (n: the surface normal in world space)
+    out         = EnvColorConvert * (light * DiffuseColorScale) * PreExposure
+
+- **Alpha is a logarithm.** It spans 20 stops: one byte step is 0.078 stop, a factor of 1.056. It is neither linear nor a 2.2 curve.
+
+| alpha byte | 0 | 34 | 43 | 47 | 65 | 87 | 121 | 128 | 200 |
+|---|---|---|---|---|---|---|---|---|---|
+| size of the light | 0.0010 | 0.0062 | 0.0101 | 0.0125 | 0.0331 | 0.111 | 0.70 | 1.03 | 51 |
+
+- So to write a coefficient c (r, g, b): size = the largest of |r|, |g|, |b|, alpha = (log2(size) + 10) / 20, rgb = 0.5 + 0.5 * c / size.
+- **There is no division by pi and no spherical harmonics constant.** The four coefficients are used as they are, so they must already be the light a surface receives. The directional lights in the pass above are divided by pi; this is not.
+- EnvColorConvert is a 3 x 3 colour matrix from the scene constants, DiffuseColorScale a number per region. Neither value is in the shader.
+- **The texture is sampled one voxel off the surface**, along the normal, with ordinary filtering. The filter mixes alpha as stored, so in stops.
+- **Blending between volumes:** each box is drawn as its own shape and outputs its light with a weight. The weight is a smooth step over the box's fade distance, from 0 at its faces to 1 inside, times a fade rate. Within one draw there is no mixing with other boxes. Further in than the fade distance the weight is 1, so with ordinary alpha blending the box drawn last wins there outright. The draw order and the blend state come from the CPU.
+- A second variant of the shader, `[Lerp]`, mixes two sets of textures, which looks like the change between times of day.
+
+**DS3's own volumes are linear.** GXEnvMapRegion_IvDiff reads plain numbers and does `max(dot((n, 1), coefficients), 0) * DiffuseColorScale * (1 - specular colour^2)`.
+
+**What the port writes today** is alpha = sky alpha * (brightness / open sky)^(1/2.2). Read back with the real curve:
+
+| map | open sky's alpha | its light in Elden Ring | DS3's open sky |
+|---|---|---|---|
+| Firelink m40 | 121 | 0.70 | 877 |
+| Kiln m41 | 89 | 0.13 | 741 |
+| Farron m33 | 87 | 0.11 | 628 |
+| High Wall m30 | 43 | 0.010 | 625 |
+| Cathedral m35 | 42 | 0.0095 | 348 |
+
+DS3's skies are within a factor of 3 of each other, the port's within a factor of 70. Inside one map the dim places are too dark against its sky: 0.078 of open sky at Firelink's bonfire comes out as about 0.011.
+
 ## Directional lights (GXLightAcc_DDirLight1)
 
     sun, second light:   diffuse = colour * saturate(N.L) / pi
