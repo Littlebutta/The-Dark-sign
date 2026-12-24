@@ -1,0 +1,264 @@
+Sun in m2 of surface square to it. DS3: by its baked mask. Over and under: sun the port would have and DS3 hasn't, and the other way round, as a share of all surfaces turned to the sun.
+--- m40_00_00_00: DS3's sun 33 degrees up, yaw 89; map offset 28 degrees
+  baked shade: sun of light set -1/100 (33 degrees up, over 16,136 floor samples), up to 48 m from them: 158,758 cards (49,897 whole, 108,861 along edges, cells of 0.25 m) shade 17,528 m2 seen from the sun; 421 m2 dark in front of a lit surface and 6,980 specks left
+  baked shade: sun of light set -1/100 (33 degrees up, over 16,136 floor samples), up to 256 m from them: 24,387 cards (16,398 whole, 7,989 along edges, cells of 1 m) shade 44,662 m2 seen from the sun; 967 m2 dark in front of a lit surface and 0 specks left
+  baked shade: sun of light set -1/100 (33 degrees up, over 16,136 floor samples), up to 1500 m from them: 2,223 cards (1,003 whole, 1,220 along edges, cells of 4 m) shade 35,054 m2 seen from the sun; 1,536 m2 dark in front of a lit surface and 0 specks left
+  96 pieces of cards, 403,196 triangles, drawn side reversed, 17 s
+  2,677,592 points, 4055 casting pieces, cells of 0.25 m, 38 s
+  sun and geometry agree (half right by chance 50%): turned with the map 91.9%, as written 88.8%, +15 85.8%, +30 80.0%, +45 72.7%, +60 65.2%, +75 60.7%, +90 58.4%, +105 57.6%, +120 58.4%, +135 60.8%, +150 60.7%, +165 60.2%, +180 58.9%, +195 58.2%, +210 56.0%, +225 56.6%, +240 63.3%, +255 70.8%, +270 74.8%, +285 78.4%, +300 82.1%, +315 86.0%, +330 88.4%, +345 92.0%
+  surfaces turned to the sun 864,892 m2; DS3's sun reaches 27.9%
+    shade cast by sides that face the sun: over 15.5%, under 5.4%
+    shade cast by sides that face away: over 25.3%, under 4.2%
+    shade cast by both sides: over 14.9%, under 5.5%
+    shade cast by both sides, large pieces too: over 4.8%, under 7.0%
+    shade cast by and DS3's shadow-only pieces: over 4.8%, under 7.0%
+    shade cast by sides that face the sun and the port's shade cards: over 3.8%, under 6.7%
+    in DS3's shade with nothing of this map towards the sun: 0.9%
+    in DS3's sun behind both sides of a surface: 0.9%; behind alpha-tested surfaces alone: 0.6%
+    of the excess with shade cast by sides that face the sun, on pieces DS3 gives less sun than 2/5/10%: 0.5% 0.9% 1.8%
+    of the excess with shade cast by both sides, on pieces DS3 gives less sun than 2/5/10%: 0.3% 0.6% 1.1%
+    of the excess with shade cast by and DS3's shadow-only pieces, on pieces DS3 gives less sun than 2/5/10%: 0.8% 1.7% 3.6%
+    of the excess with shade cast by sides that face the sun and the port's shade cards, on pieces DS3 gives less sun than 2/5/10%: 0.3% 0.6% 1.7%
+  spot 4000950: 28,339 m2, DS3's sun 7.2%; over/under by rule 5.6%/2.0%, 8.2%/1.7%, 5.3%/2.0%, 5.3%/2.0%, 5.3%/2.0%, 2.8%/2.1%; most excess (both sides) on m004571_1000 590 m2, m004570_1000 144 m2, m004344_1000 81 m2, m004560_1000 78 m2
+  spot 4000951: 13,760 m2, DS3's sun 26.1%; over/under by rule 9.6%/3.8%, 26.1%/3.4%, 8.6%/3.9%, 8.6%/3.9%, 8.6%/3.9%, 7.3%/4.2%; most excess (both sides) on m001067_1000 116 m2, m001061_1000 101 m2, m000091_1000 97 m2, m001068_1000 89 m2
+  spot 4000952: 16,918 m2, DS3's sun 25.4%; over/under by rule 17.8%/6.0%, 29.5%/4.9%, 17.8%/6.0%, 17.8%/6.0%, 17.8%/6.0%, 10.1%/7.4%; most excess (both sides) on m000052_1000 1,401 m2, m000071_1000 194 m2, m000079_1000 132 m2, m001173_1000 104 m2
+  spot 4000953: 11,474 m2, DS3's sun 17.0%; over/under by rule 6.8%/10.1%, 7.3%/9.9%, 5.2%/10.2%, 5.2%/10.2%, 5.2%/10.2%, 3.4%/10.7%; most excess (both sides) on m000057_1000 126 m2, m005590_1000 53 m2, m001001_1000 48 m2, m005501_1000 40 m2
+  spot 4000954: 16,918 m2, DS3's sun 25.4%; over/under by rule 17.8%/6.0%, 29.5%/4.9%, 17.8%/6.0%, 17.8%/6.0%, 17.8%/6.0%, 10.1%/7.4%; most excess (both sides) on m000052_1000 1,401 m2, m000071_1000 194 m2, m000079_1000 132 m2, m001173_1000 104 m2
+  spot 4001950: 28,323 m2, DS3's sun 7.2%; over/under by rule 5.6%/2.0%, 8.2%/1.7%, 5.3%/2.0%, 5.3%/2.0%, 5.3%/2.0%, 2.8%/2.1%; most excess (both sides) on m004571_1000 590 m2, m004570_1000 144 m2, m004344_1000 81 m2, m004560_1000 78 m2
+  spot 4001951: 13,757 m2, DS3's sun 26.1%; over/under by rule 9.6%/3.8%, 26.1%/3.4%, 8.6%/3.9%, 8.6%/3.9%, 8.6%/3.9%, 7.3%/4.2%; most excess (both sides) on m001067_1000 116 m2, m001061_1000 101 m2, m000091_1000 97 m2, m001068_1000 89 m2
+  spot 4001952: 16,918 m2, DS3's sun 25.4%; over/under by rule 17.8%/6.0%, 29.5%/4.9%, 17.8%/6.0%, 17.8%/6.0%, 17.8%/6.0%, 10.1%/7.4%; most excess (both sides) on m000052_1000 1,401 m2, m000071_1000 194 m2, m000079_1000 132 m2, m001173_1000 104 m2
+  spot 4001953: 11,550 m2, DS3's sun 17.1%; over/under by rule 6.8%/10.1%, 7.3%/9.9%, 5.2%/10.2%, 5.2%/10.2%, 5.2%/10.2%, 3.4%/10.7%; most excess (both sides) on m000057_1000 127 m2, m005590_1000 53 m2, m001001_1000 48 m2, m005501_1000 40 m2
+  spot 4001954: 16,918 m2, DS3's sun 25.4%; over/under by rule 17.8%/6.0%, 29.5%/4.9%, 17.8%/6.0%, 17.8%/6.0%, 17.8%/6.0%, 10.1%/7.4%; most excess (both sides) on m000052_1000 1,401 m2, m000071_1000 194 m2, m000079_1000 132 m2, m001173_1000 104 m2
+  spot 4001955: 28,323 m2, DS3's sun 7.2%; over/under by rule 5.6%/2.0%, 8.2%/1.7%, 5.3%/2.0%, 5.3%/2.0%, 5.3%/2.0%, 2.8%/2.1%; most excess (both sides) on m004571_1000 590 m2, m004570_1000 144 m2, m004344_1000 81 m2, m004560_1000 78 m2
+--- m30_00_00_00: DS3's sun 44 degrees up, yaw -55; map offset 0 degrees
+  light sets of pieces with another sun: 310 (16 up, yaw -41, 10,144,756 m2), 130 (34 up, yaw 73, 825,786 m2), 300 (6 up, yaw -105, 765,746 m2), 137 (8 up, yaw 58, 446,038 m2), 138 (16 up, yaw 62, 112,870 m2), 23 (44.999 up, yaw 90, 7,309 m2)
+  baked shade: sun of light set -1/50 (44 degrees up, over 10,627 floor samples), up to 48 m from them: 263,790 cards (115,248 whole, 148,542 along edges, cells of 0.25 m) shade 61,814 m2 seen from the sun; 6,924 m2 dark in front of a lit surface and 5,701 specks left
+  baked shade: sun of light set -1/50 (44 degrees up, over 10,627 floor samples), up to 256 m from them: 57,415 cards (44,111 whole, 13,304 along edges, cells of 1 m) shade 172,644 m2 seen from the sun; 40,251 m2 dark in front of a lit surface and 0 specks left
+  baked shade: sun of light set -1/50 (44 degrees up, over 10,627 floor samples), up to 1500 m from them: 27,101 cards (20,617 whole, 6,484 along edges, cells of 4 m) shade 873,447 m2 seen from the sun; 34,848 m2 dark in front of a lit surface and 0 specks left
+  160 pieces of cards, 738,435 triangles, drawn side reversed, 13 s
+  16,403,809 points, 2272 casting pieces, cells of 0.385 m, 35 s
+  sun and geometry agree (half right by chance 50%): turned with the map 84.8%, +15 84.5%, +30 81.7%, +45 79.0%, +60 76.5%, +75 74.4%, +90 72.7%, +105 72.6%, +120 72.6%, +135 72.3%, +150 72.4%, +165 72.2%, +180 71.8%, +195 71.5%, +210 70.7%, +225 70.7%, +240 70.9%, +255 71.4%, +270 72.7%, +285 75.0%, +300 76.7%, +315 78.7%, +330 80.8%, +345 82.9%
+  surfaces turned to the sun 6,424,988 m2; DS3's sun reaches 37.4%
+    shade cast by sides that face the sun: over 45.1%, under 2.6%
+    shade cast by sides that face away: over 46.3%, under 2.4%
+    shade cast by both sides: over 45.0%, under 2.6%
+    shade cast by both sides, large pieces too: over 10.2%, under 10.4%
+    shade cast by and DS3's shadow-only pieces: over 9.7%, under 10.6%
+    shade cast by sides that face the sun and the port's shade cards: over 9.7%, under 4.9%
+    in DS3's shade with nothing of this map towards the sun: 1.0%
+    in DS3's sun behind both sides of a surface: 0.5%; behind alpha-tested surfaces alone: 0.6%
+    of the excess with shade cast by sides that face the sun, on pieces DS3 gives less sun than 2/5/10%: 0.3% 1.1% 2.7%
+    of the excess with shade cast by both sides, on pieces DS3 gives less sun than 2/5/10%: 0.2% 1.0% 2.5%
+    of the excess with shade cast by and DS3's shadow-only pieces, on pieces DS3 gives less sun than 2/5/10%: 0.6% 3.2% 9.5%
+    of the excess with shade cast by sides that face the sun and the port's shade cards, on pieces DS3 gives less sun than 2/5/10%: 0.1% 0.1% 1.0%
+  spot 3000950: 8,525 m2, DS3's sun 20.5%; over/under by rule 28.4%/2.7%, 27.7%/2.6%, 22.3%/3.0%, 22.3%/3.0%, 22.3%/3.0%, 11.7%/6.2%; most excess (both sides) on m000700_1000 247 m2, m001200_1000 159 m2, m000702_1000 149 m2, m000812_1000 148 m2
+  spot 3000951: 12,310 m2, DS3's sun 11.1%; over/under by rule 3.8%/9.4%, 3.1%/9.1%, 1.8%/9.5%, 1.8%/9.5%, 1.8%/9.5%, 0.6%/9.7%; most excess (both sides) on m900203_1000 57 m2, m900085_5000 52 m2, m005031_5000 24 m2, m980005_9500 22 m2
+  spot 3000952: 11,881 m2, DS3's sun 7.4%; over/under by rule 8.5%/3.0%, 9.4%/3.0%, 6.3%/3.1%, 6.3%/3.1%, 6.3%/3.1%, 2.0%/3.9%; most excess (both sides) on m007228_2000 144 m2, m001250_1003 130 m2, m007034_2000 129 m2, m007020_2000 67 m2
+  spot 3000954: 28,367 m2, DS3's sun 7.9%; over/under by rule 1.1%/7.0%, 3.2%/6.5%, 1.1%/7.0%, 1.1%/7.0%, 0.3%/7.6%, 0.3%/7.1%; most excess (both sides) on m900065_4000 100 m2, m101121_6000 57 m2, m980006_9500 32 m2, m001260_5001 24 m2
+  spot 3000955: 17,694 m2, DS3's sun 12.4%; over/under by rule 9.3%/7.8%, 13.8%/7.0%, 8.5%/7.8%, 8.5%/7.8%, 8.5%/7.8%, 1.8%/8.8%; most excess (both sides) on m900220_5000 840 m2, m000800_1000 174 m2, m000732_1000 96 m2, m000930_1000 90 m2
+  spot 3001950: 8,466 m2, DS3's sun 20.5%; over/under by rule 28.4%/2.7%, 27.8%/2.6%, 22.4%/3.0%, 22.4%/3.0%, 22.4%/3.0%, 11.8%/6.2%; most excess (both sides) on m000700_1000 247 m2, m001200_1000 159 m2, m000702_1000 149 m2, m000812_1000 148 m2
+  spot 3001951: 12,518 m2, DS3's sun 11.2%; over/under by rule 3.8%/9.6%, 3.2%/9.2%, 1.9%/9.7%, 1.9%/9.7%, 1.9%/9.7%, 0.5%/9.9%; most excess (both sides) on m900203_1000 59 m2, m900085_5000 53 m2, m980005_9500 29 m2, m005031_5000 24 m2
+  spot 3001952: 11,947 m2, DS3's sun 7.5%; over/under by rule 8.6%/3.0%, 9.4%/3.0%, 6.3%/3.1%, 6.3%/3.1%, 6.3%/3.1%, 2.0%/3.9%; most excess (both sides) on m007228_2000 144 m2, m001250_1003 131 m2, m007034_2000 131 m2, m007020_2000 68 m2
+  spot 3001954: 28,367 m2, DS3's sun 7.9%; over/under by rule 1.1%/7.0%, 3.2%/6.5%, 1.1%/7.0%, 1.1%/7.0%, 0.3%/7.6%, 0.3%/7.1%; most excess (both sides) on m900065_4000 100 m2, m101121_6000 57 m2, m980006_9500 32 m2, m001260_5001 24 m2
+  spot 3001955: 17,600 m2, DS3's sun 12.5%; over/under by rule 9.4%/7.8%, 13.9%/6.9%, 8.6%/7.8%, 8.6%/7.8%, 8.6%/7.8%, 1.8%/8.8%; most excess (both sides) on m900220_5000 851 m2, m000800_1000 175 m2, m000732_1000 96 m2, m000930_1000 90 m2
+--- m31_00_00_00: DS3's sun 29 degrees up, yaw 38; map offset -156 degrees
+  light sets of pieces with another sun: 1 (25 up, yaw 4, 31,170 m2), 6 (25 up, yaw 4, 16,810 m2)
+  baked shade: sun of light set -1/0/100 (29 degrees up, over 30,801 floor samples), up to 48 m from them: 625,965 cards (111,632 whole, 514,333 along edges, cells of 0.25 m) shade 62,166 m2 seen from the sun; 9,620 m2 dark in front of a lit surface and 19,335 specks left
+  baked shade: sun of light set -1/0/100 (29 degrees up, over 30,801 floor samples), up to 256 m from them: 48,340 cards (37,584 whole, 10,756 along edges, cells of 1 m) shade 215,318 m2 seen from the sun; 23,502 m2 dark in front of a lit surface and 0 specks left
+  baked shade: sun of light set -1/0/100 (29 degrees up, over 30,801 floor samples), up to 1500 m from them: 21,182 cards (12,196 whole, 8,986 along edges, cells of 4 m) shade 787,124 m2 seen from the sun; 83,664 m2 dark in front of a lit surface and 0 specks left
+  baked shade: sun of light set 101 (25 degrees up, over 2,216 floor samples), up to 48 m from them: 251,613 cards (52,069 whole, 199,544 along edges, cells of 0.25 m) shade 23,808 m2 seen from the sun; 4,416 m2 dark in front of a lit surface and 11,449 specks left
+  baked shade: sun of light set 101 (25 degrees up, over 2,216 floor samples), up to 256 m from them: 46,248 cards (21,942 whole, 24,306 along edges, cells of 1 m) shade 148,143 m2 seen from the sun; 14,972 m2 dark in front of a lit surface and 0 specks left
+  215 pieces of cards, 2,350,418 triangles, drawn side reversed, 15 s
+  13,544,815 points, 3782 casting pieces, cells of 0.337 m, 39 s
+  sun and geometry agree (half right by chance 50%): turned with the map 78.3%, as written 66.7%, +15 79.2%, +30 79.8%, +45 80.7%, +60 82.1%, +75 83.1%, +90 78.5%, +105 74.5%, +120 71.2%, +135 68.6%, +150 67.3%, +165 66.4%, +180 66.0%, +195 65.2%, +210 64.5%, +225 64.0%, +240 62.6%, +255 62.6%, +270 64.2%, +285 67.4%, +300 70.0%, +315 71.2%, +330 73.5%, +345 76.2%
+  surfaces turned to the sun 4,724,900 m2; DS3's sun reaches 38.8%
+    shade cast by sides that face the sun: over 47.6%, under 2.1%
+    shade cast by sides that face away: over 49.7%, under 1.6%
+    shade cast by both sides: over 47.1%, under 2.2%
+    shade cast by both sides, large pieces too: over 10.6%, under 12.5%
+    shade cast by and DS3's shadow-only pieces: over 10.6%, under 12.5%
+    shade cast by sides that face the sun and the port's shade cards: over 7.1%, under 4.7%
+    in DS3's shade with nothing of this map towards the sun: 1.4%
+    in DS3's sun behind both sides of a surface: 0.7%; behind alpha-tested surfaces alone: 0.0%
+    of the excess with shade cast by sides that face the sun, on pieces DS3 gives less sun than 2/5/10%: 0.1% 0.3% 0.4%
+    of the excess with shade cast by both sides, on pieces DS3 gives less sun than 2/5/10%: 0.1% 0.1% 0.2%
+    of the excess with shade cast by and DS3's shadow-only pieces, on pieces DS3 gives less sun than 2/5/10%: 0.2% 0.4% 0.6%
+    of the excess with shade cast by sides that face the sun and the port's shade cards, on pieces DS3 gives less sun than 2/5/10%: 0.1% 0.2% 0.4%
+  spot 3100950: 6,740 m2, DS3's sun 30.0%; over/under by rule 23.6%/6.4%, 28.2%/6.5%, 20.2%/7.9%, 20.2%/7.9%, 20.2%/7.9%, 12.6%/11.6%; most excess (both sides) on m005811_1000 279 m2, m006010_1001 189 m2, m006010_1000 161 m2, m000105_1000 104 m2
+  spot 3100951: 7,703 m2, DS3's sun 0.0%; over/under by rule 0.0%/0.0%, 5.0%/0.0%, 0.0%/0.0%, 0.0%/0.0%, 0.0%/0.0%, 0.0%/0.0%; most excess (both sides) on m008300_7000 0 m2, m008301_7000 0 m2, m008303_7000 0 m2, m008304_7000 0 m2
+  spot 3100952: 21,807 m2, DS3's sun 14.8%; over/under by rule 10.9%/7.4%, 17.0%/6.7%, 10.5%/7.5%, 8.6%/8.4%, 8.6%/8.4%, 5.1%/9.2%; most excess (both sides) on m903400_9500 633 m2, m007110_2000 204 m2, m003650_2000 190 m2, m007104_2000 168 m2
+  spot 3100953: 17,762 m2, DS3's sun 18.8%; over/under by rule 11.6%/8.3%, 11.9%/8.7%, 10.0%/9.1%, 7.2%/11.3%, 7.2%/11.3%, 6.0%/11.0%; most excess (both sides) on m903400_9500 580 m2, m007220_4000 125 m2, m000105_4001 109 m2, m007374_4000 90 m2
+  spot 3100954: 4,631 m2, DS3's sun 27.3%; over/under by rule 25.3%/5.0%, 30.2%/4.1%, 19.4%/5.5%, 19.4%/5.5%, 19.4%/5.5%, 11.0%/11.0%; most excess (both sides) on m007810_1000 321 m2, m005810_1000 135 m2, m007815_1000 99 m2, m005901_1000 62 m2
+  spot 3101950: 6,721 m2, DS3's sun 30.0%; over/under by rule 23.5%/6.3%, 28.1%/6.4%, 20.2%/7.8%, 20.2%/7.9%, 20.2%/7.9%, 12.6%/11.6%; most excess (both sides) on m005811_1000 270 m2, m006010_1001 189 m2, m006010_1000 161 m2, m000105_1000 104 m2
+  spot 3101951: 7,793 m2, DS3's sun 0.0%; over/under by rule 0.0%/0.0%, 5.0%/0.0%, 0.0%/0.0%, 0.0%/0.0%, 0.0%/0.0%, 0.0%/0.0%; most excess (both sides) on m008300_7000 0 m2, m008301_7000 0 m2, m008303_7000 0 m2, m008304_7000 0 m2
+  spot 3101952: 21,709 m2, DS3's sun 14.9%; over/under by rule 10.9%/7.4%, 17.1%/6.7%, 10.5%/7.5%, 8.6%/8.4%, 8.6%/8.4%, 5.2%/9.2%; most excess (both sides) on m903400_9500 633 m2, m007110_2000 204 m2, m003650_2000 190 m2, m007104_2000 167 m2
+  spot 3101953: 17,804 m2, DS3's sun 18.9%; over/under by rule 11.6%/8.3%, 11.9%/8.7%, 10.0%/9.1%, 7.3%/11.3%, 7.3%/11.3%, 6.1%/11.0%; most excess (both sides) on m903400_9500 582 m2, m007220_4000 125 m2, m000105_4001 109 m2, m007374_4000 90 m2
+  spot 3101954: 4,572 m2, DS3's sun 27.3%; over/under by rule 25.3%/5.0%, 30.2%/4.2%, 19.3%/5.5%, 19.3%/5.5%, 19.3%/5.5%, 11.0%/11.0%; most excess (both sides) on m007810_1000 321 m2, m005810_1000 130 m2, m007815_1000 99 m2, m005901_1000 62 m2
+--- m45_00_00_00: DS3's sun 45 degrees up, yaw -70; map offset 0 degrees
+  light sets of pieces with another sun: 5 (35 up, yaw -4, 25,340 m2), 1 (29 up, yaw 38, 4,429 m2)
+  failed: InvalidDataException: the map's faces don't say which side is drawn (10,705,158 of 31,361,563 one way)
+--- m30_01_00_00: DS3's sun 31 degrees up, yaw -119; map offset 0 degrees
+  light sets of pieces with another sun: 130 (36 up, yaw -180, 336,696 m2), 131 (44 up, yaw -55, 62 m2)
+  baked shade: sun of light set -1/0/50 (31 degrees up, over 10,032 floor samples), up to 48 m from them: 196,787 cards (73,026 whole, 123,761 along edges, cells of 0.25 m) shade 30,796 m2 seen from the sun; 576 m2 dark in front of a lit surface and 3,117 specks left
+  baked shade: sun of light set -1/0/50 (31 degrees up, over 10,032 floor samples), up to 256 m from them: 53,571 cards (26,846 whole, 26,725 along edges, cells of 1 m) shade 86,852 m2 seen from the sun; 8,535 m2 dark in front of a lit surface and 0 specks left
+  baked shade: sun of light set -1/0/50 (31 degrees up, over 10,032 floor samples), up to 1500 m from them: 2,051 cards (562 whole, 1,489 along edges, cells of 4 m) shade 28,164 m2 seen from the sun; 5,328 m2 dark in front of a lit surface and 0 specks left
+  114 pieces of cards, 538,879 triangles, drawn side reversed, 11 s
+  3,457,653 points, 2197 casting pieces, cells of 0.25 m, 22 s
+  sun and geometry agree (half right by chance 50%): turned with the map 89.6%, +15 84.0%, +30 78.0%, +45 71.3%, +60 66.6%, +75 63.9%, +90 61.8%, +105 59.7%, +120 57.7%, +135 55.2%, +150 54.2%, +165 52.9%, +180 51.8%, +195 52.2%, +210 54.7%, +225 55.4%, +240 57.5%, +255 59.6%, +270 63.1%, +285 65.9%, +300 70.0%, +315 75.8%, +330 82.0%, +345 88.2%
+  surfaces turned to the sun 1,015,951 m2; DS3's sun reaches 20.9%
+    shade cast by sides that face the sun: over 18.2%, under 4.4%
+    shade cast by sides that face away: over 23.0%, under 3.6%
+    shade cast by both sides: over 16.8%, under 4.5%
+    shade cast by both sides, large pieces too: over 11.3%, under 7.0%
+    shade cast by and DS3's shadow-only pieces: over 11.3%, under 7.0%
+    shade cast by sides that face the sun and the port's shade cards: over 5.4%, under 8.5%
+    in DS3's shade with nothing of this map towards the sun: 0.6%
+    in DS3's sun behind both sides of a surface: 0.5%; behind alpha-tested surfaces alone: 0.2%
+    of the excess with shade cast by sides that face the sun, on pieces DS3 gives less sun than 2/5/10%: 2.6% 3.9% 6.4%
+    of the excess with shade cast by both sides, on pieces DS3 gives less sun than 2/5/10%: 1.1% 2.2% 4.3%
+    of the excess with shade cast by and DS3's shadow-only pieces, on pieces DS3 gives less sun than 2/5/10%: 1.7% 3.3% 6.3%
+    of the excess with shade cast by sides that face the sun and the port's shade cards, on pieces DS3 gives less sun than 2/5/10%: 0.4% 1.3% 2.7%
+  spot 3010950: 13,813 m2, DS3's sun 3.5%; over/under by rule 5.2%/1.2%, 5.3%/1.2%, 2.9%/1.3%, 2.9%/1.3%, 2.9%/1.3%, 0.9%/1.8%; most excess (both sides) on m306202_2000 38 m2, m090400_2002 35 m2, m203323_2000 32 m2, m306410_2001 26 m2
+  spot 3010951: 7,231 m2, DS3's sun 1.1%; over/under by rule 0.1%/1.1%, 0.1%/1.1%, 0.1%/1.1%, 0.1%/1.1%, 0.1%/1.1%, 0.0%/1.1%; most excess (both sides) on m144001_4000 2 m2, m144220_4000 2 m2, m144000_4000 1 m2, m980011_9000 0 m2
+  spot 3010952: 14,451 m2, DS3's sun 17.2%; over/under by rule 21.9%/4.5%, 24.1%/4.1%, 18.4%/5.0%, 18.4%/5.0%, 18.4%/5.0%, 6.0%/9.5%; most excess (both sides) on m203400_2000 229 m2, m980006_9000 196 m2, m203292_2000 119 m2, m090400_2005 96 m2
+  spot 3011950: 13,963 m2, DS3's sun 3.8%; over/under by rule 5.5%/1.3%, 5.6%/1.2%, 3.1%/1.3%, 3.1%/1.3%, 3.1%/1.3%, 1.0%/1.9%; most excess (both sides) on m306202_2000 38 m2, m203323_2000 37 m2, m090400_2002 35 m2, m306410_2001 35 m2
+  spot 3011951: 7,216 m2, DS3's sun 1.1%; over/under by rule 0.1%/1.1%, 0.1%/1.1%, 0.1%/1.1%, 0.1%/1.1%, 0.1%/1.1%, 0.0%/1.1%; most excess (both sides) on m144001_4000 2 m2, m144220_4000 2 m2, m144000_4000 1 m2, m980011_9000 0 m2
+  spot 3011952: 14,451 m2, DS3's sun 17.2%; over/under by rule 21.9%/4.5%, 24.1%/4.1%, 18.4%/5.0%, 18.4%/5.0%, 18.4%/5.0%, 6.0%/9.5%; most excess (both sides) on m203400_2000 229 m2, m980006_9000 196 m2, m203292_2000 119 m2, m090400_2005 96 m2
+--- m33_00_00_00: DS3's sun 41 degrees up, yaw 25; map offset -79 degrees
+  failed: InvalidDataException: the map's faces don't say which side is drawn (11,524,676 of 57,128,756 one way)
+--- m35_00_00_00: DS3's sun 35 degrees up, yaw -152; map offset 59 degrees
+  light sets of pieces with another sun: 211 (33 up, yaw -152, 1,448 m2)
+  baked shade: sun of light set 100 (33 degrees up, over 30,299 floor samples), up to 48 m from them: 191,915 cards (85,909 whole, 106,006 along edges, cells of 0.25 m) shade 38,481 m2 seen from the sun; 2,134 m2 dark in front of a lit surface and 5,150 specks left
+  baked shade: sun of light set 100 (33 degrees up, over 30,299 floor samples), up to 256 m from them: 71,930 cards (26,099 whole, 45,831 along edges, cells of 1 m) shade 129,895 m2 seen from the sun; 13,934 m2 dark in front of a lit surface and 0 specks left
+  baked shade: sun of light set 100 (33 degrees up, over 30,299 floor samples), up to 1500 m from them: 10,175 cards (5,377 whole, 4,798 along edges, cells of 4 m) shade 505,021 m2 seen from the sun; 43,040 m2 dark in front of a lit surface and 0 specks left
+  113 pieces of cards, 610,974 triangles, drawn side reversed, 23 s
+  6,261,258 points, 4261 casting pieces, cells of 0.25 m, 52 s
+  sun and geometry agree (half right by chance 50%): turned with the map 81.3%, as written 77.9%, +15 80.3%, +30 79.4%, +45 79.2%, +60 79.1%, +75 78.5%, +90 76.2%, +105 73.0%, +120 70.8%, +135 71.1%, +150 70.5%, +165 69.5%, +180 69.1%, +195 68.9%, +210 68.8%, +225 69.5%, +240 70.8%, +255 71.8%, +270 73.6%, +285 75.9%, +300 77.7%, +315 80.1%, +330 81.2%, +345 81.6%
+  surfaces turned to the sun 2,782,314 m2; DS3's sun reaches 47.9%
+    shade cast by sides that face the sun: over 36.0%, under 2.6%
+    shade cast by sides that face away: over 37.4%, under 2.4%
+    shade cast by both sides: over 35.5%, under 2.7%
+    shade cast by both sides, large pieces too: over 11.4%, under 10.4%
+    shade cast by and DS3's shadow-only pieces: over 11.3%, under 10.4%
+    shade cast by sides that face the sun and the port's shade cards: over 7.4%, under 5.1%
+    in DS3's shade with nothing of this map towards the sun: 1.7%
+    in DS3's sun behind both sides of a surface: 1.0%; behind alpha-tested surfaces alone: 0.2%
+    of the excess with shade cast by sides that face the sun, on pieces DS3 gives less sun than 2/5/10%: 0.8% 1.0% 1.5%
+    of the excess with shade cast by both sides, on pieces DS3 gives less sun than 2/5/10%: 0.2% 0.4% 0.8%
+    of the excess with shade cast by and DS3's shadow-only pieces, on pieces DS3 gives less sun than 2/5/10%: 0.3% 0.7% 1.8%
+    of the excess with shade cast by sides that face the sun and the port's shade cards, on pieces DS3 gives less sun than 2/5/10%: 0.6% 0.8% 1.8%
+  spot 3500950: 25,271 m2, DS3's sun 8.0%; over/under by rule 1.6%/7.3%, 2.0%/7.2%, 1.5%/7.3%, 1.5%/7.3%, 1.5%/7.3%, 0.8%/7.4%; most excess (both sides) on m001009_2000 90 m2, m000628_5001 67 m2, m000626_5000 42 m2, m001006_2000 22 m2
+  spot 3500951: 11,908 m2, DS3's sun 2.8%; over/under by rule 14.6%/2.2%, 0.8%/2.4%, 0.7%/2.5%, 0.7%/2.5%, 0.1%/2.5%, 3.9%/2.2%; most excess (both sides) on m000580_9003 18 m2, m000636_5000 15 m2, m901010_9003 13 m2, m000570_9000 12 m2
+  spot 3500952: 6,328 m2, DS3's sun 12.8%; over/under by rule 36.3%/2.0%, 27.7%/2.7%, 22.5%/2.8%, 22.5%/2.8%, 11.0%/4.4%, 3.7%/3.2%; most excess (both sides) on m000636_5000 1,068 m2, m000723_1000 82 m2, m000724_1000 52 m2, m000720_1000 29 m2
+  spot 3500953: 7,193 m2, DS3's sun 10.4%; over/under by rule 6.3%/9.2%, 6.0%/9.2%, 5.4%/9.2%, 3.6%/9.9%, 3.6%/9.9%, 4.2%/9.5%; most excess (both sides) on m601351_6000 138 m2, m008525_2000 104 m2, m008500_2000 85 m2, m008520_2000 19 m2
+  spot 3501950: 25,271 m2, DS3's sun 8.0%; over/under by rule 1.6%/7.3%, 2.0%/7.2%, 1.5%/7.3%, 1.5%/7.3%, 1.5%/7.3%, 0.8%/7.4%; most excess (both sides) on m001009_2000 90 m2, m000628_5001 67 m2, m000626_5000 42 m2, m001006_2000 22 m2
+  spot 3501951: 11,916 m2, DS3's sun 2.8%; over/under by rule 14.6%/2.2%, 0.8%/2.4%, 0.7%/2.5%, 0.7%/2.5%, 0.1%/2.5%, 3.9%/2.2%; most excess (both sides) on m000580_9003 18 m2, m000636_5000 14 m2, m901010_9003 13 m2, m000570_9000 12 m2
+  spot 3501952: 6,331 m2, DS3's sun 12.7%; over/under by rule 36.3%/2.0%, 27.7%/2.7%, 22.4%/2.8%, 22.4%/2.8%, 11.0%/4.4%, 3.7%/3.2%; most excess (both sides) on m000636_5000 1,068 m2, m000723_1000 82 m2, m000724_1000 52 m2, m000720_1000 29 m2
+  spot 3501953: 7,212 m2, DS3's sun 10.5%; over/under by rule 6.3%/9.2%, 6.0%/9.2%, 5.4%/9.2%, 3.6%/10.0%, 3.6%/10.0%, 4.2%/9.6%; most excess (both sides) on m601351_6000 138 m2, m008525_2000 104 m2, m008500_2000 85 m2, m008520_2000 19 m2
+--- m38_00_00_00: DS3's sun 27 degrees up, yaw -8; map offset 75.4 degrees
+  failed: InvalidDataException: the map's faces don't say which side is drawn (12,232,785 of 79,444,781 one way)
+--- m37_00_00_00: DS3's sun 30 degrees up, yaw 26; map offset 179.2 degrees
+  light sets of pieces with another sun: 8 (30 up, yaw 50, 1,147,528 m2), 2 (90 up, yaw 50, 20,776 m2), 1 (34 up, yaw -65, 5,490 m2)
+  baked shade: sun of light set -1/0/100/101 (30 degrees up, over 48,038 floor samples), up to 48 m from them: 861,809 cards (166,841 whole, 694,968 along edges, cells of 0.25 m) shade 101,996 m2 seen from the sun; 1,171 m2 dark in front of a lit surface and 18,152 specks left
+  baked shade: sun of light set -1/0/100/101 (30 degrees up, over 48,038 floor samples), up to 256 m from them: 24,896 cards (7,146 whole, 17,750 along edges, cells of 1 m) shade 47,821 m2 seen from the sun; 41 m2 dark in front of a lit surface and 0 specks left
+  baked shade: sun of light set -1/0/100/101 (30 degrees up, over 48,038 floor samples), up to 1500 m from them: 126 cards (32 whole, 94 along edges, cells of 4 m) shade 4,487 m2 seen from the sun; 16 m2 dark in front of a lit surface and 0 specks left
+  220 pieces of cards, 2,021,231 triangles, drawn side reversed, 10 s
+  6,316,093 points, 6632 casting pieces, cells of 0.25 m, 26 s
+  sun and geometry agree (half right by chance 50%): turned with the map 87.0%, as written 58.8%, +15 84.9%, +30 82.6%, +45 79.7%, +60 76.7%, +75 72.6%, +90 69.8%, +105 65.5%, +120 62.4%, +135 56.3%, +150 58.5%, +165 57.5%, +180 58.8%, +195 59.7%, +210 62.3%, +225 67.2%, +240 74.1%, +255 77.6%, +270 78.2%, +285 78.3%, +300 79.1%, +315 79.7%, +330 81.7%, +345 84.4%
+  surfaces turned to the sun 1,705,922 m2; DS3's sun reaches 45.5%
+    shade cast by sides that face the sun: over 11.3%, under 5.0%
+    shade cast by sides that face away: over 18.4%, under 3.7%
+    shade cast by both sides: over 11.3%, under 5.0%
+    shade cast by both sides, large pieces too: over 9.0%, under 5.6%
+    shade cast by and DS3's shadow-only pieces: over 9.0%, under 5.6%
+    shade cast by sides that face the sun and the port's shade cards: over 2.4%, under 6.0%
+    in DS3's shade with nothing of this map towards the sun: 1.2%
+    in DS3's sun behind both sides of a surface: 1.9%; behind alpha-tested surfaces alone: 0.2%
+    of the excess with shade cast by sides that face the sun, on pieces DS3 gives less sun than 2/5/10%: 2.2% 6.3% 13.3%
+    of the excess with shade cast by both sides, on pieces DS3 gives less sun than 2/5/10%: 2.2% 6.3% 13.3%
+    of the excess with shade cast by and DS3's shadow-only pieces, on pieces DS3 gives less sun than 2/5/10%: 0.6% 5.3% 13.8%
+    of the excess with shade cast by sides that face the sun and the port's shade cards, on pieces DS3 gives less sun than 2/5/10%: 0.8% 3.4% 13.1%
+  spot 3700950: 5,829 m2, DS3's sun 9.7%; over/under by rule 33.6%/4.0%, 38.1%/3.3%, 33.5%/4.0%, 33.5%/4.0%, 33.5%/4.0%, 2.8%/7.1%; most excess (both sides) on m001000_1000 882 m2, m000763_3000 439 m2, m000998_1000 424 m2, m000999_1000 74 m2
+  spot 3700951: 5,376 m2, DS3's sun 7.6%; over/under by rule 2.8%/4.5%, 12.5%/3.8%, 2.8%/4.5%, 2.8%/4.5%, 2.8%/4.5%, 0.6%/4.8%; most excess (both sides) on m000740_6000 151 m2, m000534_3003 0 m2, m000520_3000 0 m2, m000520_3001 0 m2
+  spot 3700952: 13,551 m2, DS3's sun 15.9%; over/under by rule 3.1%/11.9%, 9.0%/10.6%, 3.0%/11.9%, 3.0%/11.9%, 3.0%/11.9%, 1.3%/12.5%; most excess (both sides) on m000764_3000 216 m2, m012710_6000 112 m2, m000754_3001 30 m2, m000755_3007 23 m2
+  spot 3700953: 5,178 m2, DS3's sun 22.2%; over/under by rule 45.7%/5.3%, 65.1%/1.7%, 45.7%/5.3%, 45.7%/5.3%, 45.7%/5.3%, 7.2%/13.8%; most excess (both sides) on m000773_3000 1,304 m2, m007008_3000 337 m2, m000698_3000 185 m2, m000870_3000 68 m2
+  spot 3700954: 8,565 m2, DS3's sun 9.5%; over/under by rule 9.8%/4.4%, 13.4%/4.2%, 9.8%/4.4%, 9.8%/4.4%, 9.8%/4.4%, 2.9%/5.7%; most excess (both sides) on m000912_1000 149 m2, m003000_1000 111 m2, m000941_1000 73 m2, m000902_1000 66 m2
+  spot 3700955: 5,946 m2, DS3's sun 9.2%; over/under by rule 16.7%/3.5%, 25.0%/3.1%, 16.7%/3.5%, 16.7%/3.5%, 16.7%/3.5%, 1.9%/5.4%; most excess (both sides) on m000420_9000 551 m2, m003107_9003 207 m2, m003107_9002 147 m2, m003107_9001 31 m2
+  spot 3700956: 3,857 m2, DS3's sun 36.1%; over/under by rule 33.9%/7.9%, 39.2%/6.9%, 33.6%/8.1%, 33.6%/8.1%, 33.6%/8.1%, 12.7%/14.7%; most excess (both sides) on m000708_3000 740 m2, m000737_3000 116 m2, m000700_3000 98 m2, m000699_3000 90 m2
+  spot 3700957: 12,477 m2, DS3's sun 44.7%; over/under by rule 11.9%/19.4%, 22.6%/15.6%, 11.9%/19.4%, 11.7%/19.4%, 11.7%/19.4%, 5.0%/20.9%; most excess (both sides) on m004521_1000 344 m2, m003000_1000 116 m2, m000917_1007 113 m2, m000917_1000 95 m2
+  spot 3700958: 2,818 m2, DS3's sun 29.0%; over/under by rule 39.4%/3.7%, 50.7%/2.1%, 39.4%/3.7%, 39.4%/3.7%, 39.4%/3.7%, 16.0%/8.9%; most excess (both sides) on m000998_1000 610 m2, m001007_1000 308 m2, m001006_1003 77 m2, m001006_1000 50 m2
+  spot 3701950: 5,827 m2, DS3's sun 9.7%; over/under by rule 33.7%/4.0%, 38.1%/3.3%, 33.6%/4.0%, 33.6%/4.0%, 33.6%/4.0%, 2.8%/7.1%; most excess (both sides) on m001000_1000 882 m2, m000763_3000 439 m2, m000998_1000 425 m2, m000999_1000 76 m2
+  spot 3701951: 5,376 m2, DS3's sun 7.6%; over/under by rule 2.8%/4.5%, 12.5%/3.8%, 2.8%/4.5%, 2.8%/4.5%, 2.8%/4.5%, 0.6%/4.8%; most excess (both sides) on m000740_6000 151 m2, m000534_3003 0 m2, m000520_3000 0 m2, m000520_3001 0 m2
+  spot 3701952: 13,795 m2, DS3's sun 16.3%; over/under by rule 3.2%/12.1%, 9.1%/10.9%, 3.0%/12.2%, 3.0%/12.2%, 3.0%/12.2%, 1.3%/12.8%; most excess (both sides) on m000764_3000 222 m2, m012710_6000 114 m2, m000754_3001 32 m2, m000755_3007 25 m2
+  spot 3701953: 5,170 m2, DS3's sun 22.2%; over/under by rule 45.7%/5.3%, 65.1%/1.8%, 45.7%/5.3%, 45.7%/5.3%, 45.7%/5.3%, 7.2%/13.8%; most excess (both sides) on m000773_3000 1,302 m2, m007008_3000 337 m2, m000698_3000 185 m2, m000870_3000 68 m2
+  spot 3701954: 8,565 m2, DS3's sun 9.5%; over/under by rule 9.8%/4.4%, 13.4%/4.2%, 9.8%/4.4%, 9.8%/4.4%, 9.8%/4.4%, 2.9%/5.7%; most excess (both sides) on m000912_1000 149 m2, m003000_1000 111 m2, m000941_1000 73 m2, m000902_1000 66 m2
+  spot 3701955: 5,939 m2, DS3's sun 9.2%; over/under by rule 16.7%/3.6%, 25.0%/3.1%, 16.7%/3.6%, 16.7%/3.6%, 16.7%/3.6%, 1.9%/5.5%; most excess (both sides) on m000420_9000 551 m2, m003107_9003 207 m2, m003107_9002 147 m2, m003107_9001 31 m2
+  spot 3701956: 3,857 m2, DS3's sun 36.1%; over/under by rule 33.9%/7.9%, 39.2%/6.9%, 33.6%/8.1%, 33.6%/8.1%, 33.6%/8.1%, 12.7%/14.7%; most excess (both sides) on m000708_3000 740 m2, m000737_3000 116 m2, m000700_3000 98 m2, m000699_3000 90 m2
+  spot 3701957: 12,477 m2, DS3's sun 44.7%; over/under by rule 11.9%/19.4%, 22.6%/15.6%, 11.9%/19.4%, 11.7%/19.4%, 11.7%/19.4%, 5.0%/20.9%; most excess (both sides) on m004521_1000 344 m2, m003000_1000 116 m2, m000917_1007 113 m2, m000917_1000 95 m2
+  spot 3701958: 2,818 m2, DS3's sun 29.0%; over/under by rule 39.4%/3.7%, 50.7%/2.1%, 39.4%/3.7%, 39.4%/3.7%, 39.4%/3.7%, 16.0%/8.9%; most excess (both sides) on m000998_1000 610 m2, m001007_1000 308 m2, m001006_1003 77 m2, m001006_1000 50 m2
+--- m39_00_00_00: DS3's sun 30 degrees up, yaw 122; map offset -81.3 degrees
+  light sets of pieces with another sun: 50 (30 up, yaw 130, 59,549 m2), 40 (3 up, yaw -40, 17,487 m2)
+  baked shade: sun of light set 100 (27 degrees up, over 14,221 floor samples), up to 48 m from them: 111,622 cards (56,386 whole, 55,236 along edges, cells of 0.25 m) shade 55,765 m2 seen from the sun; 254 m2 dark in front of a lit surface and 449 specks left
+  baked shade: sun of light set 100 (27 degrees up, over 14,221 floor samples), up to 256 m from them: 5,884 cards (3,872 whole, 2,012 along edges, cells of 1 m) shade 23,535 m2 seen from the sun; 1,464 m2 dark in front of a lit surface and 0 specks left
+  baked shade: sun of light set 100 (27 degrees up, over 14,221 floor samples), up to 1500 m from them: 0 cards (0 whole, 0 along edges, cells of 4 m) shade 0 m2 seen from the sun; 0 m2 dark in front of a lit surface and 0 specks left
+  84 pieces of cards, 281,018 triangles, drawn side reversed, 13 s
+  1,088,236 points, 1956 casting pieces, cells of 0.25 m, 31 s
+  sun and geometry agree (half right by chance 50%): turned with the map 82.2%, as written 85.4%, +15 86.4%, +30 85.6%, +45 84.9%, +60 85.0%, +75 85.7%, +90 84.9%, +105 84.1%, +120 82.4%, +135 80.8%, +150 80.0%, +165 81.2%, +180 82.9%, +195 82.1%, +210 75.1%, +225 61.8%, +240 54.0%, +255 52.0%, +270 50.8%, +285 50.6%, +300 53.0%, +315 60.5%, +330 69.7%, +345 78.7%
+  surfaces turned to the sun 264,671 m2; DS3's sun reaches 4.5%
+    shade cast by sides that face the sun: over 35.6%, under 0.7%
+    shade cast by sides that face away: over 37.5%, under 0.5%
+    shade cast by both sides: over 29.5%, under 0.7%
+    shade cast by both sides, large pieces too: over 5.9%, under 1.5%
+    shade cast by and DS3's shadow-only pieces: over 5.9%, under 1.5%
+    shade cast by sides that face the sun and the port's shade cards: over 31.7%, under 0.9%
+    in DS3's shade with nothing of this map towards the sun: 5.5%
+    in DS3's sun behind both sides of a surface: 0.3%; behind alpha-tested surfaces alone: 0.0%
+    of the excess with shade cast by sides that face the sun, on pieces DS3 gives less sun than 2/5/10%: 36.4% 95.6% 97.2%
+    of the excess with shade cast by both sides, on pieces DS3 gives less sun than 2/5/10%: 26.2% 95.0% 96.7%
+    of the excess with shade cast by and DS3's shadow-only pieces, on pieces DS3 gives less sun than 2/5/10%: 42.9% 85.9% 86.3%
+    of the excess with shade cast by sides that face the sun and the port's shade cards, on pieces DS3 gives less sun than 2/5/10%: 37.7% 95.7% 97.1%
+  spot 3900950: 5,230 m2, DS3's sun 0.2%; over/under by rule 16.3%/0.2%, 3.6%/0.1%, 0.8%/0.2%, 0.8%/0.2%, 0.8%/0.2%, 16.2%/0.2%; most excess (both sides) on m000360_5000 12 m2, m000150_3009 8 m2, m000115_2000 7 m2, m000355_5000 6 m2
+  spot 3900951: 6,470 m2, DS3's sun 0.0%; over/under by rule 34.1%/0.0%, 10.2%/0.0%, 9.2%/0.0%, 9.2%/0.0%, 9.2%/0.0%, 34.1%/0.0%; most excess (both sides) on m000280_7000 285 m2, m000294_7000 92 m2, m000281_7007 26 m2, m000290_7009 23 m2
+  spot 3900952: 11,283 m2, DS3's sun 4.6%; over/under by rule 27.8%/1.4%, 37.9%/1.0%, 27.3%/1.4%, 0.0%/4.6%, 0.0%/4.6%, 21.3%/2.2%; most excess (both sides) on m000301_4000 691 m2, m000310_4000 361 m2, m000302_4000 324 m2, m000304_4000 285 m2
+  spot 3901950: 5,230 m2, DS3's sun 0.2%; over/under by rule 16.3%/0.2%, 3.6%/0.1%, 0.8%/0.2%, 0.8%/0.2%, 0.8%/0.2%, 16.2%/0.2%; most excess (both sides) on m000360_5000 12 m2, m000150_3009 8 m2, m000115_2000 7 m2, m000355_5000 6 m2
+  spot 3901951: 6,470 m2, DS3's sun 0.0%; over/under by rule 34.1%/0.0%, 10.2%/0.0%, 9.2%/0.0%, 9.2%/0.0%, 9.2%/0.0%, 34.1%/0.0%; most excess (both sides) on m000280_7000 285 m2, m000294_7000 92 m2, m000281_7007 26 m2, m000290_7009 23 m2
+  spot 3901952: 11,283 m2, DS3's sun 4.6%; over/under by rule 27.8%/1.4%, 37.9%/1.0%, 27.3%/1.4%, 0.0%/4.6%, 0.0%/4.6%, 21.3%/2.2%; most excess (both sides) on m000301_4000 691 m2, m000310_4000 361 m2, m000302_4000 324 m2, m000304_4000 285 m2
+--- m34_01_00_00: DS3's sun 37 degrees up, yaw -121; map offset 0 degrees
+  light sets of pieces with another sun: 40 (44 up, yaw -55, 21,849 m2)
+  baked shade: sun of light set -1/100 (37 degrees up, over 13,569 floor samples), up to 48 m from them: 164,212 cards (41,975 whole, 122,237 along edges, cells of 0.25 m) shade 18,239 m2 seen from the sun; 600 m2 dark in front of a lit surface and 12,101 specks left
+  baked shade: sun of light set -1/100 (37 degrees up, over 13,569 floor samples), up to 256 m from them: 16,743 cards (5,827 whole, 10,916 along edges, cells of 1 m) shade 17,864 m2 seen from the sun; 1,709 m2 dark in front of a lit surface and 0 specks left
+  baked shade: sun of light set -1/100 (37 degrees up, over 13,569 floor samples), up to 1500 m from them: 0 cards (0 whole, 0 along edges, cells of 4 m) shade 0 m2 seen from the sun; 0 m2 dark in front of a lit surface and 0 specks left
+  107 pieces of cards, 377,248 triangles, drawn side reversed, 13 s
+  2,185,471 points, 2848 casting pieces, cells of 0.25 m, 27 s
+  sun and geometry agree (half right by chance 50%): turned with the map 86.3%, +15 80.2%, +30 73.5%, +45 67.9%, +60 66.4%, +75 66.7%, +90 61.3%, +105 60.3%, +120 59.2%, +135 57.0%, +150 57.8%, +165 58.2%, +180 58.6%, +195 60.0%, +210 61.5%, +225 62.0%, +240 63.0%, +255 64.8%, +270 68.1%, +285 72.0%, +300 73.6%, +315 79.3%, +330 83.3%, +345 86.7%
+  surfaces turned to the sun 562,246 m2; DS3's sun reaches 21.6%
+    shade cast by sides that face the sun: over 8.3%, under 5.9%
+    shade cast by sides that face away: over 14.2%, under 5.1%
+    shade cast by both sides: over 7.6%, under 5.9%
+    shade cast by both sides, large pieces too: over 7.6%, under 5.9%
+    shade cast by and DS3's shadow-only pieces: over 7.6%, under 5.9%
+    shade cast by sides that face the sun and the port's shade cards: over 4.5%, under 6.7%
+    in DS3's shade with nothing of this map towards the sun: 1.2%
+    in DS3's sun behind both sides of a surface: 2.4%; behind alpha-tested surfaces alone: 0.5%
+    of the excess with shade cast by sides that face the sun, on pieces DS3 gives less sun than 2/5/10%: 5.0% 9.4% 13.6%
+    of the excess with shade cast by both sides, on pieces DS3 gives less sun than 2/5/10%: 2.2% 6.3% 10.0%
+    of the excess with shade cast by and DS3's shadow-only pieces, on pieces DS3 gives less sun than 2/5/10%: 2.1% 6.3% 9.9%
+    of the excess with shade cast by sides that face the sun and the port's shade cards, on pieces DS3 gives less sun than 2/5/10%: 0.8% 3.4% 5.8%
+  spot 3410950: 11,926 m2, DS3's sun 1.1%; over/under by rule 6.5%/0.7%, 1.3%/0.7%, 0.8%/0.7%, 0.8%/0.7%, 0.6%/0.7%, 0.4%/0.9%; most excess (both sides) on m900403_9001 75 m2, m105500_3001 8 m2, m105520_3000 5 m2, m105410_3005 4 m2
+  spot 3410951: 16,839 m2, DS3's sun 0.2%; over/under by rule 0.0%/0.2%, 0.0%/0.2%, 0.0%/0.2%, 0.0%/0.2%, 0.0%/0.2%, 0.0%/0.2%; most excess (both sides) on m100000_1000 0 m2, m100008_4000 0 m2, m100010_1000 0 m2, m100011_1000 0 m2
+  spot 3411950: 11,957 m2, DS3's sun 1.1%; over/under by rule 6.5%/0.7%, 1.3%/0.7%, 0.8%/0.7%, 0.8%/0.7%, 0.6%/0.7%, 0.4%/0.9%; most excess (both sides) on m900403_9001 74 m2, m105500_3001 8 m2, m105520_3000 5 m2, m105410_3005 4 m2
+  spot 3411951: 16,930 m2, DS3's sun 0.2%; over/under by rule 0.0%/0.2%, 0.0%/0.2%, 0.0%/0.2%, 0.0%/0.2%, 0.0%/0.2%, 0.0%/0.2%; most excess (both sides) on m100000_1000 0 m2, m100008_4000 0 m2, m100010_1000 0 m2, m100011_1000 0 m2
+--- m32_00_00_00: DS3's sun 40 degrees up, yaw 67; map offset 0 degrees
+  light sets of pieces with another sun: 360 (54 up, yaw 25, 979,496 m2)
+  failed: InvalidDataException: the map's faces don't say which side is drawn (5,276,291 of 34,406,792 one way)
+--- m41_00_00_00: DS3's sun 26 degrees up, yaw 24; map offset 0 degrees
+  failed: InvalidDataException: the map's faces don't say which side is drawn (1,405,594 of 11,561,929 one way)
+--- m50_00_00_00: DS3's sun 32 degrees up, yaw 142; map offset 0 degrees
+  light sets of pieces with another sun: 150 (37 up, yaw 105, 453 m2)
+  failed: InvalidDataException: the map's faces don't say which side is drawn (9,824,353 of 61,733,646 one way)
+--- m51_00_00_00: DS3's sun 48 degrees up, yaw 120; map offset 0 degrees
+  light sets of pieces with another sun: 300 (33 up, yaw 128, 65,376 m2), 1 (29 up, yaw 38, 48,147 m2)
+  failed: InvalidDataException: the map's faces don't say which side is drawn (16,256,783 of 75,648,543 one way)
+--- m51_01_00_00: DS3's sun 26 degrees up, yaw -125; map offset 0 degrees
+  light sets of pieces with another sun: 10 (30 up, yaw -131, 13,793 m2)
+  failed: InvalidDataException: the map's faces don't say which side is drawn (8,627,935 of 11,459,830 one way)

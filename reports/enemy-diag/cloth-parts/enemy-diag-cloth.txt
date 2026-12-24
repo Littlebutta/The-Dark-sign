@@ -1,0 +1,203 @@
+cloth: /chr/c2110.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /chr/c2130.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /chr/c2140.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c2180.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /chr/c3050.chrbnd.dcx: 1 operators against the rules (hclBoneSpaceSkinPNTOperator Skin Update Vertex: Elden Ring 2/2:2,2,2,0:False bones 0:9,0:164x0.0.80000.0.0.0|164x0.0.80000.0.0.0|164x0.0.0.0.0.0;164x0.0.0.0.0.0|164x0.0.0.0.0.0|164x0.0.0.0.0.0, by the rules 2/2:6,6,6,0:False bones 0:9,0:164x0.0.80000.0.0.0|164x0.0.80000.0.0.0|164x0.0.0.0.0.0;164x0.0.0.0.0.0|164x0.0.0.0.0.0|164x0.0.0.0.0.0), 0 meshes not found
+cloth: /chr/c3070.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c3150.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c3400.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c3650.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /chr/c3700.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /chr/c3701.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /chr/c3702.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /chr/c4110.chrbnd.dcx: 1 operators against the rules (hclBoneSpaceSkinPNTOperator Skin Update Vertex: Elden Ring 2/2:2,2,2,0:False bones 0:9,0:139x0.0.1000.0.0|139x0.0.1000.0.0|139x0.0.0.0.0;139x0.0.0.0.0|139x0.0.0.0.0|139x0.0.0.0.0, by the rules 2/2:6,6,6,0:False bones 0:9,0:139x0.0.1000.0.0|139x0.0.1000.0.0|139x0.0.0.0.0;139x0.0.0.0.0|139x0.0.0.0.0|139x0.0.0.0.0), 0 meshes not found
+cloth: /chr/c4382.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c4450.chrbnd.dcx: 4 operators against the rules (hclCopyVerticesOperator Gather "c4450_rope2_cloth" to "Previous Positions c4450_rope2_cloth": Elden Ring 0/0:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 0/0:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /chr/c4570.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /chr/c4600.chrbnd.dcx: 4 operators against the rules (hclCopyVerticesOperator Gather "c4600_Hair_02" to "Previous Positions c4600_Hair_02": Elden Ring 0/0:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 0/0:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /chr/c4601.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /chr/c4604.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /chr/c4720.chrbnd.dcx: 1 operators against the rules (hclSimulateOperator Anim: Elden Ring  bones , by the rules 4294967295/4294967295:15,6,0,0:False bones ), 0 meshes not found
+cloth: /chr/c4721.chrbnd.dcx: 1 operators against the rules (hclSimulateOperator Anim: Elden Ring  bones , by the rules 4294967295/4294967295:15,6,0,0:False bones ), 0 meshes not found
+cloth: /chr/c4730.chrbnd.dcx: 4 operators against the rules (hclCopyVerticesOperator Gather "c4730_Spear_Fur" to "Previous Positions c4730_Spear_Fur": Elden Ring 0/0:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 0/0:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /chr/c4800.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c5040.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /chr/c5051.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c5070.chrbnd.dcx: 10 operators against the rules (hclCopyVerticesOperator Anim_VertexGather: Elden Ring 1/1:1,1,0,0:False 3/3:2,2,0,0:False bones , by the rules 1/1:1,1,0,0:False 3/3:6,6,0,0:False bones ), 0 meshes not found
+cloth: /chr/c5080.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c5081.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c5120.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c5230.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c5240.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c5250.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c5251.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c5280.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c5300.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /chr/c5311.chrbnd.dcx: 1 operators against the rules (hclBoneSpaceSkinPNTOperator Skin Update Vertex: Elden Ring 2/2:2,2,2,0:False bones 0:9,0:105x0.80.0.0|105x0.80.0.0|105x0.0.0.0;105x0.0.0.0|105x0.0.0.0|105x0.0.0.0, by the rules 2/2:6,6,6,0:False bones 0:9,0:105x0.80.0.0|105x0.80.0.0|105x0.0.0.0;105x0.0.0.0|105x0.0.0.0|105x0.0.0.0), 0 meshes not found
+cloth: /chr/c5320.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /chr/c5390.chrbnd.dcx: 4 operators against the rules (hclCopyVerticesOperator Gather "c5390_Hair_02" to "Previous Positions c5390_Hair_02": Elden Ring 0/0:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 0/0:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /chr/c5391.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /chr/c5450.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c5710.chrbnd.dcx: 1 operators against the rules (hclBoneSpaceSkinPNTOperator Skin Update Vertex: Elden Ring 2/2:2,2,2,0:False bones 0:9,0:139x0.0.1000.0.0|139x0.0.1000.0.0|139x0.0.0.0.0;139x0.0.0.0.0|139x0.0.0.0.0|139x0.0.0.0.0, by the rules 2/2:6,6,6,0:False bones 0:9,0:139x0.0.1000.0.0|139x0.0.1000.0.0|139x0.0.0.0.0;139x0.0.0.0.0|139x0.0.0.0.0|139x0.0.0.0.0), 0 meshes not found
+cloth: /chr/c5830.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /chr/c5860.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c5880.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c5900.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /chr/c5910.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /chr/c6231.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /chr/c6232.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /chr/c8901.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /chr/c8905.chrbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /parts/am_f_2310.partsbnd.dcx: 8 operators against the rules (hclCopyVerticesOperator Gather "AM_EnokiPlane_L" to "Previous Positions AM_EnokiPlane_L": Elden Ring 0/0:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 0/0:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/am_f_2310_l.partsbnd.dcx: 8 operators against the rules (hclCopyVerticesOperator Gather "AM_EnokiPlane_L" to "Previous Positions AM_EnokiPlane_L": Elden Ring 0/0:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 0/0:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/am_m_2310.partsbnd.dcx: 8 operators against the rules (hclCopyVerticesOperator Gather "AM_EnokiPlane_L" to "Previous Positions AM_EnokiPlane_L": Elden Ring 0/0:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 0/0:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/am_m_2310_l.partsbnd.dcx: 8 operators against the rules (hclCopyVerticesOperator Gather "AM_EnokiPlane_L" to "Previous Positions AM_EnokiPlane_L": Elden Ring 0/0:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 0/0:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_f_1390.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNTOperator Skin Update Vertex: Elden Ring 2/2:2,2,2,0:False bones 0:9,0:115x100.100.0.0|115x100.100.0.0|115x0.0.0.0;115x0.0.0.0|115x0.0.0.0|115x0.0.0.0, by the rules 2/2:6,6,6,0:False bones 0:9,0:115x100.100.0.0|115x100.100.0.0|115x0.0.0.0;115x0.0.0.0|115x0.0.0.0|115x0.0.0.0), 0 meshes not found
+cloth: /parts/bd_f_1390_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNTOperator Skin Update Vertex: Elden Ring 2/2:2,2,2,0:False bones 0:9,0:115x100.100.0.0|115x100.100.0.0|115x0.0.0.0;115x0.0.0.0|115x0.0.0.0|115x0.0.0.0, by the rules 2/2:6,6,6,0:False bones 0:9,0:115x100.100.0.0|115x100.100.0.0|115x0.0.0.0;115x0.0.0.0|115x0.0.0.0|115x0.0.0.0), 0 meshes not found
+cloth: /parts/bd_f_1420.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_f_1420_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_f_1425.partsbnd.dcx: 1 operators against the rules (hclUpdateSomeVertexFramesOperator UpdateVertexFrames Op: Elden Ring 2/2:1,2,0,0:False bones , by the rules 2/2:1,3,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_f_1425_l.partsbnd.dcx: 1 operators against the rules (hclUpdateSomeVertexFramesOperator UpdateVertexFrames Op: Elden Ring 2/2:1,2,0,0:False bones , by the rules 2/2:1,3,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_f_1426.partsbnd.dcx: 1 operators against the rules (hclUpdateSomeVertexFramesOperator UpdateVertexFrames Op: Elden Ring 2/2:1,2,0,0:False bones , by the rules 2/2:1,3,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_f_1426_l.partsbnd.dcx: 1 operators against the rules (hclUpdateSomeVertexFramesOperator UpdateVertexFrames Op: Elden Ring 2/2:1,2,0,0:False bones , by the rules 2/2:1,3,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_f_1427.partsbnd.dcx: 1 operators against the rules (hclUpdateSomeVertexFramesOperator UpdateVertexFrames Op: Elden Ring 2/2:1,2,0,0:False bones , by the rules 2/2:1,3,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_f_1427_l.partsbnd.dcx: 1 operators against the rules (hclUpdateSomeVertexFramesOperator UpdateVertexFrames Op: Elden Ring 2/2:1,2,0,0:False bones , by the rules 2/2:1,3,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_f_1630.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_f_1630_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_f_1631.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /parts/bd_f_1631_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /parts/bd_f_2130.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_f_2130_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_f_2135.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_f_2135_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_f_2200.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_f_2200_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_f_2310.partsbnd.dcx: 4 operators against the rules (hclCopyVerticesOperator Gather "BD_EnokiPlane" to "Previous Positions BD_EnokiPlane": Elden Ring 0/0:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 0/0:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_f_2310_l.partsbnd.dcx: 4 operators against the rules (hclCopyVerticesOperator Gather "BD_EnokiPlane" to "Previous Positions BD_EnokiPlane": Elden Ring 0/0:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 0/0:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_m_1130.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_1130_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_1131.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_1131_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_1140.partsbnd.dcx: 2 operators against the rules (hclUpdateAllVertexFramesOperator UpdateVertexFrames Op: Elden Ring 2/2:1,6,0,0:True bones , by the rules 2/2:1,7,0,0:True bones ), 0 meshes not found
+cloth: /parts/bd_m_1140_l.partsbnd.dcx: 2 operators against the rules (hclUpdateAllVertexFramesOperator UpdateVertexFrames Op: Elden Ring 2/2:1,6,0,0:True bones , by the rules 2/2:1,7,0,0:True bones ), 0 meshes not found
+cloth: /parts/bd_m_1190.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceMeshMeshDeformPNOperator MeshDeform: Elden Ring 1/1:1,0,0,0:True 3/3:2,2,0,0:False bones , by the rules 1/1:1,0,0,0:True 3/3:6,6,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_m_1190_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceMeshMeshDeformPNOperator MeshDeform: Elden Ring 1/1:1,0,0,0:True 3/3:2,2,0,0:False bones , by the rules 1/1:1,0,0,0:True 3/3:6,6,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_m_1191.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceMeshMeshDeformPNOperator MeshDeform: Elden Ring 1/1:1,0,0,0:True 3/3:2,2,0,0:False bones , by the rules 1/1:1,0,0,0:True 3/3:6,6,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_m_1191_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceMeshMeshDeformPNOperator MeshDeform: Elden Ring 1/1:1,0,0,0:True 3/3:2,2,0,0:False bones , by the rules 1/1:1,0,0,0:True 3/3:6,6,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_m_1320.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_1320_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_1390.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNTOperator Skin Update Vertex: Elden Ring 2/2:2,2,2,0:False bones 0:9,0:115x100.100.0.0|115x100.100.0.0|115x0.0.0.0;115x0.0.0.0|115x0.0.0.0|115x0.0.0.0, by the rules 2/2:6,6,6,0:False bones 0:9,0:115x100.100.0.0|115x100.100.0.0|115x0.0.0.0;115x0.0.0.0|115x0.0.0.0|115x0.0.0.0), 0 meshes not found
+cloth: /parts/bd_m_1390_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNTOperator Skin Update Vertex: Elden Ring 2/2:2,2,2,0:False bones 0:9,0:115x100.100.0.0|115x100.100.0.0|115x0.0.0.0;115x0.0.0.0|115x0.0.0.0|115x0.0.0.0, by the rules 2/2:6,6,6,0:False bones 0:9,0:115x100.100.0.0|115x100.100.0.0|115x0.0.0.0;115x0.0.0.0|115x0.0.0.0|115x0.0.0.0), 0 meshes not found
+cloth: /parts/bd_m_1425.partsbnd.dcx: 1 operators against the rules (hclUpdateSomeVertexFramesOperator UpdateVertexFrames Op: Elden Ring 2/2:1,2,0,0:False bones , by the rules 2/2:1,3,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_m_1425_l.partsbnd.dcx: 1 operators against the rules (hclUpdateSomeVertexFramesOperator UpdateVertexFrames Op: Elden Ring 2/2:1,2,0,0:False bones , by the rules 2/2:1,3,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_m_1426.partsbnd.dcx: 1 operators against the rules (hclUpdateSomeVertexFramesOperator UpdateVertexFrames Op: Elden Ring 2/2:1,2,0,0:False bones , by the rules 2/2:1,3,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_m_1426_l.partsbnd.dcx: 1 operators against the rules (hclUpdateSomeVertexFramesOperator UpdateVertexFrames Op: Elden Ring 2/2:1,2,0,0:False bones , by the rules 2/2:1,3,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_m_1510.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_1510_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_1511.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_1511_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_1520.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_1520_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_1570.partsbnd.dcx: 1 operators against the rules (hclUpdateAllVertexFramesOperator UpdateVertexFrames Op: Elden Ring 6/6:1,6,0,0:True bones , by the rules 6/6:1,7,0,0:True bones ), 0 meshes not found
+cloth: /parts/bd_m_1570_l.partsbnd.dcx: 1 operators against the rules (hclUpdateAllVertexFramesOperator UpdateVertexFrames Op: Elden Ring 6/6:1,6,0,0:True bones , by the rules 6/6:1,7,0,0:True bones ), 0 meshes not found
+cloth: /parts/bd_m_1630.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /parts/bd_m_1630_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /parts/bd_m_1631.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /parts/bd_m_1631_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /parts/bd_m_1750.partsbnd.dcx: 1 operators against the rules (hclUpdateSomeVertexFramesOperator UpdateVertexFrames Op: Elden Ring 2/2:1,2,0,0:False bones , by the rules 2/2:1,3,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_m_1750_l.partsbnd.dcx: 1 operators against the rules (hclUpdateSomeVertexFramesOperator UpdateVertexFrames Op: Elden Ring 2/2:1,2,0,0:False bones , by the rules 2/2:1,3,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_m_1790.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /parts/bd_m_1790_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /parts/bd_m_2120.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_2120_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_2125.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_2125_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_2131.partsbnd.dcx: InvalidOperationException Oodle decompressed 0 bytes, expected 9341292.
+cloth: /parts/bd_m_2200.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_2200_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_2310.partsbnd.dcx: 4 operators against the rules (hclCopyVerticesOperator Gather "BD_EnokiPlane" to "Previous Positions BD_EnokiPlane": Elden Ring 0/0:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 0/0:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_m_2310_l.partsbnd.dcx: 4 operators against the rules (hclCopyVerticesOperator Gather "BD_EnokiPlane" to "Previous Positions BD_EnokiPlane": Elden Ring 0/0:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 0/0:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/bd_m_2860.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_2860_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/fc_m_0105.partsbnd.dcx: 0 operators against the rules, 2 meshes not found (Drawn { Node = hair_cloth, Place = 0, Vertices = 1780 })
+cloth: /parts/fc_m_0105_l.partsbnd.dcx: 0 operators against the rules, 2 meshes not found (Drawn { Node = hair_cloth, Place = 0, Vertices = 1780 })
+cloth: /parts/hd_m_1320.partsbnd.dcx: 2 operators against the rules (hclCopyVerticesOperator Gather "HD_M_1320_CrownCloth" to "Previous Positions HD_M_1320_CrownCloth": Elden Ring 1/1:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 1/1:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/hd_m_1320_l.partsbnd.dcx: 2 operators against the rules (hclCopyVerticesOperator Gather "HD_M_1320_CrownCloth" to "Previous Positions HD_M_1320_CrownCloth": Elden Ring 1/1:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 1/1:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/hd_m_1390.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNTOperator Skin Update Vertex: Elden Ring 2/2:2,2,2,0:False bones 0:9,0:115x0.5000.6000.0|115x0.5000.6000.0|115x0.0.0.0;115x0.0.0.0|115x0.0.0.0|115x0.0.0.0, by the rules 2/2:6,6,6,0:False bones 0:9,0:115x0.5000.6000.0|115x0.5000.6000.0|115x0.0.0.0;115x0.0.0.0|115x0.0.0.0|115x0.0.0.0), 0 meshes not found
+cloth: /parts/hd_m_1390_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNTOperator Skin Update Vertex: Elden Ring 2/2:2,2,2,0:False bones 0:9,0:115x0.5000.6000.0|115x0.5000.6000.0|115x0.0.0.0;115x0.0.0.0|115x0.0.0.0|115x0.0.0.0, by the rules 2/2:6,6,6,0:False bones 0:9,0:115x0.5000.6000.0|115x0.5000.6000.0|115x0.0.0.0;115x0.0.0.0|115x0.0.0.0|115x0.0.0.0), 0 meshes not found
+cloth: /parts/hd_m_1395.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNTOperator Skin Update Vertex: Elden Ring 2/2:2,2,2,0:False bones 0:9,0:115x0.5000.6000.0|115x0.5000.6000.0|115x0.0.0.0;115x0.0.0.0|115x0.0.0.0|115x0.0.0.0, by the rules 2/2:6,6,6,0:False bones 0:9,0:115x0.5000.6000.0|115x0.5000.6000.0|115x0.0.0.0;115x0.0.0.0|115x0.0.0.0|115x0.0.0.0), 0 meshes not found
+cloth: /parts/hd_m_1395_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNTOperator Skin Update Vertex: Elden Ring 2/2:2,2,2,0:False bones 0:9,0:115x0.5000.6000.0|115x0.5000.6000.0|115x0.0.0.0;115x0.0.0.0|115x0.0.0.0|115x0.0.0.0, by the rules 2/2:6,6,6,0:False bones 0:9,0:115x0.5000.6000.0|115x0.5000.6000.0|115x0.0.0.0;115x0.0.0.0|115x0.0.0.0|115x0.0.0.0), 0 meshes not found
+cloth: /parts/hd_m_1600.partsbnd.dcx: 4 operators against the rules (hclCopyVerticesOperator Gather "HD_LongHair" to "Previous Positions HD_LongHair": Elden Ring 0/0:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 0/0:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/hd_m_1600_l.partsbnd.dcx: 4 operators against the rules (hclCopyVerticesOperator Gather "HD_LongHair" to "Previous Positions HD_LongHair": Elden Ring 0/0:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 0/0:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/hd_m_1630.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /parts/hd_m_1630_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPOperator is not known
+cloth: /parts/hd_m_1750.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/hd_m_1750_l.partsbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/hd_m_1770.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNTOperator Skin Update Vertex: Elden Ring 2/2:2,2,2,0:False bones 0:9,0:133x0.400000.1000000.0.0|133x0.400000.1000000.0.0|133x0.0.0.0.0;133x0.0.0.0.0|133x0.0.0.0.0|133x0.0.0.0.0, by the rules 2/2:6,6,6,0:False bones 0:9,0:133x0.400000.1000000.0.0|133x0.400000.1000000.0.0|133x0.0.0.0.0;133x0.0.0.0.0|133x0.0.0.0.0|133x0.0.0.0.0), 0 meshes not found
+cloth: /parts/hd_m_1770_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNTOperator Skin Update Vertex: Elden Ring 2/2:2,2,2,0:False bones 0:9,0:133x0.400000.1000000.0.0|133x0.400000.1000000.0.0|133x0.0.0.0.0;133x0.0.0.0.0|133x0.0.0.0.0|133x0.0.0.0.0, by the rules 2/2:6,6,6,0:False bones 0:9,0:133x0.400000.1000000.0.0|133x0.400000.1000000.0.0|133x0.0.0.0.0;133x0.0.0.0.0|133x0.0.0.0.0|133x0.0.0.0.0), 0 meshes not found
+cloth: /parts/hd_m_1775.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNTOperator Skin Update Vertex: Elden Ring 2/2:2,2,2,0:False bones 0:9,0:133x0.400000.1000000.0.0|133x0.400000.1000000.0.0|133x0.0.0.0.0;133x0.0.0.0.0|133x0.0.0.0.0|133x0.0.0.0.0, by the rules 2/2:6,6,6,0:False bones 0:9,0:133x0.400000.1000000.0.0|133x0.400000.1000000.0.0|133x0.0.0.0.0;133x0.0.0.0.0|133x0.0.0.0.0|133x0.0.0.0.0), 0 meshes not found
+cloth: /parts/hd_m_1775_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNTOperator Skin Update Vertex: Elden Ring 2/2:2,2,2,0:False bones 0:9,0:133x0.400000.1000000.0.0|133x0.400000.1000000.0.0|133x0.0.0.0.0;133x0.0.0.0.0|133x0.0.0.0.0|133x0.0.0.0.0, by the rules 2/2:6,6,6,0:False bones 0:9,0:133x0.400000.1000000.0.0|133x0.400000.1000000.0.0|133x0.0.0.0.0;133x0.0.0.0.0|133x0.0.0.0.0|133x0.0.0.0.0), 0 meshes not found
+cloth: /parts/hd_m_2830.partsbnd.dcx: 3 operators against the rules (hclObjectSpaceSkinPNTOperator Skin Update Vertex: Elden Ring 2/2:2,2,2,0:False bones 0:9,0:119x0.0.60000.0|119x0.0.60000.0|119x0.0.0.0;119x0.0.0.0|119x0.0.0.0|119x0.0.0.0, by the rules 2/2:6,6,6,0:False bones 0:9,0:119x0.0.60000.0|119x0.0.60000.0|119x0.0.0.0;119x0.0.0.0|119x0.0.0.0|119x0.0.0.0), 0 meshes not found
+cloth: /parts/hd_m_2830_l.partsbnd.dcx: 3 operators against the rules (hclObjectSpaceSkinPNTOperator Skin Update Vertex: Elden Ring 2/2:2,2,2,0:False bones 0:9,0:119x0.0.60000.0|119x0.0.60000.0|119x0.0.0.0;119x0.0.0.0|119x0.0.0.0|119x0.0.0.0, by the rules 2/2:6,6,6,0:False bones 0:9,0:119x0.0.60000.0|119x0.0.60000.0|119x0.0.0.0;119x0.0.0.0|119x0.0.0.0|119x0.0.0.0), 0 meshes not found
+cloth: /parts/hd_m_2860.partsbnd.dcx: 2 operators against the rules (hclCopyVerticesOperator Gather "HD_M_1320_CrownCloth" to "Previous Positions HD_M_1320_CrownCloth": Elden Ring 1/1:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 1/1:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/hd_m_2860_l.partsbnd.dcx: 2 operators against the rules (hclCopyVerticesOperator Gather "HD_M_1320_CrownCloth" to "Previous Positions HD_M_1320_CrownCloth": Elden Ring 1/1:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 1/1:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/hd_m_2861.partsbnd.dcx: 2 operators against the rules (hclCopyVerticesOperator Gather "HD_M_1325_HelmetCloth" to "Previous Positions HD_M_1325_HelmetCloth": Elden Ring 1/1:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 1/1:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/hd_m_2861_l.partsbnd.dcx: 2 operators against the rules (hclCopyVerticesOperator Gather "HD_M_1325_HelmetCloth" to "Previous Positions HD_M_1325_HelmetCloth": Elden Ring 1/1:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 1/1:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/lg_f_1425.partsbnd.dcx: 1 operators against the rules (hclUpdateSomeVertexFramesOperator UpdateVertexFrames Op: Elden Ring 2/2:1,2,0,0:False bones , by the rules 2/2:1,3,0,0:False bones ), 0 meshes not found
+cloth: /parts/lg_f_1425_l.partsbnd.dcx: 1 operators against the rules (hclUpdateSomeVertexFramesOperator UpdateVertexFrames Op: Elden Ring 2/2:1,2,0,0:False bones , by the rules 2/2:1,3,0,0:False bones ), 0 meshes not found
+cloth: /parts/lg_f_2310.partsbnd.dcx: 2 operators against the rules (hclCopyVerticesOperator Gather "LG_EnokiPlane_R_51" to "Previous Positions LG_EnokiPlane_R_51": Elden Ring 1/1:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 1/1:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/lg_f_2310_l.partsbnd.dcx: 2 operators against the rules (hclCopyVerticesOperator Gather "LG_EnokiPlane_R_51" to "Previous Positions LG_EnokiPlane_R_51": Elden Ring 1/1:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 1/1:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/lg_m_1425.partsbnd.dcx: 1 operators against the rules (hclUpdateSomeVertexFramesOperator UpdateVertexFrames Op: Elden Ring 2/2:1,2,0,0:False bones , by the rules 2/2:1,3,0,0:False bones ), 0 meshes not found
+cloth: /parts/lg_m_1425_l.partsbnd.dcx: 1 operators against the rules (hclUpdateSomeVertexFramesOperator UpdateVertexFrames Op: Elden Ring 2/2:1,2,0,0:False bones , by the rules 2/2:1,3,0,0:False bones ), 0 meshes not found
+cloth: /parts/lg_m_1480.partsbnd.dcx: 2 operators against the rules (hclObjectSpaceMeshMeshDeformPNOperator MeshDeform: Elden Ring 1/1:1,0,0,0:True 2/2:2,2,0,0:False bones , by the rules 1/1:1,0,0,0:True 2/2:6,6,0,0:False bones ), 0 meshes not found
+cloth: /parts/lg_m_1480_l.partsbnd.dcx: 2 operators against the rules (hclObjectSpaceMeshMeshDeformPNOperator MeshDeform: Elden Ring 1/1:1,0,0,0:True 2/2:2,2,0,0:False bones , by the rules 1/1:1,0,0,0:True 2/2:6,6,0,0:False bones ), 0 meshes not found
+cloth: /parts/lg_m_1710.partsbnd.dcx: 0 operators against the rules, 1 meshes not found (Drawn { Node = LG_Fur, Place = 0, Vertices = 104 })
+cloth: /parts/lg_m_1710_l.partsbnd.dcx: 0 operators against the rules, 1 meshes not found (Drawn { Node = LG_Fur, Place = 0, Vertices = 104 })
+cloth: /parts/lg_m_2310.partsbnd.dcx: 2 operators against the rules (hclCopyVerticesOperator Gather "LG_EnokiPlane_R_51" to "Previous Positions LG_EnokiPlane_R_51": Elden Ring 1/1:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 1/1:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/lg_m_2310_l.partsbnd.dcx: 2 operators against the rules (hclCopyVerticesOperator Gather "LG_EnokiPlane_R_51" to "Previous Positions LG_EnokiPlane_R_51": Elden Ring 1/1:1,0,0,0:False 3/3:2,0,0,0:False bones , by the rules 1/1:1,0,0,0:False 3/3:6,0,0,0:False bones ), 0 meshes not found
+cloth: /parts/wp_a_0800.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:4xf|4xf|4x0;4x0|4x0|4x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:4x0|4x0|4x0;4x0|4x0|4x0), 0 meshes not found
+cloth: /parts/wp_a_0800_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:4xf|4xf|4x0;4x0|4x0|4x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:4x0|4x0|4x0;4x0|4x0|4x0), 0 meshes not found
+cloth: /parts/wp_a_0882.partsbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /parts/wp_a_0882_l.partsbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /parts/wp_a_0921.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:4xf|4xf|4x0;4x0|4x0|4x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:4x0|4x0|4x0;4x0|4x0|4x0), 0 meshes not found
+cloth: /parts/wp_a_0921_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:4xf|4xf|4x0;4x0|4x0|4x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:4x0|4x0|4x0;4x0|4x0|4x0), 0 meshes not found
+cloth: /parts/wp_a_1003.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:4xf|4xf|4x0;4x0|4x0|4x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:4x0|4x0|4x0;4x0|4x0|4x0), 0 meshes not found
+cloth: /parts/wp_a_1003_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:4xf|4xf|4x0;4x0|4x0|4x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:4x0|4x0|4x0;4x0|4x0|4x0), 0 meshes not found
+cloth: /parts/wp_a_1250.partsbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /parts/wp_a_1250_l.partsbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /parts/wp_a_1251.partsbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /parts/wp_a_1251_l.partsbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /parts/wp_a_1252.partsbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /parts/wp_a_1252_l.partsbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /parts/wp_a_1253.partsbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /parts/wp_a_1253_l.partsbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /parts/wp_a_1255.partsbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /parts/wp_a_1255_l.partsbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /parts/wp_a_1257.partsbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /parts/wp_a_1257_l.partsbnd.dcx: InvalidDataException cloth operator hclMeshBoneDeformOperator is not known
+cloth: /parts/wp_a_1330.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:4xf|4xf|4x0;4x0|4x0|4x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:4x0|4x0|4x0;4x0|4x0|4x0), 0 meshes not found
+cloth: /parts/wp_a_1330_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:4xf|4xf|4x0;4x0|4x0|4x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:4x0|4x0|4x0;4x0|4x0|4x0), 0 meshes not found
+cloth: /parts/wp_a_1331.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:4xf|4xf|4x0;4x0|4x0|4x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:4x0|4x0|4x0;4x0|4x0|4x0), 0 meshes not found
+cloth: /parts/wp_a_1331_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:4xf|4xf|4x0;4x0|4x0|4x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:4x0|4x0|4x0;4x0|4x0|4x0), 0 meshes not found
+cloth: /parts/wp_a_1332.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:4xf|4xf|4x0;4x0|4x0|4x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:4x0|4x0|4x0;4x0|4x0|4x0), 0 meshes not found
+cloth: /parts/wp_a_1332_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:4xf|4xf|4x0;4x0|4x0|4x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:4x0|4x0|4x0;4x0|4x0|4x0), 0 meshes not found
+cloth: /parts/wp_a_1333.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:4xf|4xf|4x0;4x0|4x0|4x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:4x0|4x0|4x0;4x0|4x0|4x0), 0 meshes not found
+cloth: /parts/wp_a_1333_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:4xf|4xf|4x0;4x0|4x0|4x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:4x0|4x0|4x0;4x0|4x0|4x0), 0 meshes not found
+cloth: /parts/wp_a_1337.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:4xf|4xf|4x0;4x0|4x0|4x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:4x0|4x0|4x0;4x0|4x0|4x0), 0 meshes not found
+cloth: /parts/wp_a_1337_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:4xf|4xf|4x0;4x0|4x0|4x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:4x0|4x0|4x0;4x0|4x0|4x0), 0 meshes not found
+cloth: /parts/wp_a_1343.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:4xf|4xf|4x0;4x0|4x0|4x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:4x0|4x0|4x0;4x0|4x0|4x0), 0 meshes not found
+cloth: /parts/wp_a_1343_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:4xf|4xf|4x0;4x0|4x0|4x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:4x0|4x0|4x0;4x0|4x0|4x0), 0 meshes not found
+cloth: /parts/wp_a_2103.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:7x7f|7x7f|7x0;7x0|7x0|7x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:7x0|7x0|7x0;7x0|7x0|7x0), 0 meshes not found
+cloth: /parts/wp_a_2103_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:7x7f|7x7f|7x0;7x0|7x0|7x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:7x0|7x0|7x0;7x0|7x0|7x0), 0 meshes not found
+cloth: /parts/wp_a_2106.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:3x7|3x7|3x0;3x0|3x0|3x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:3x0|3x0|3x0;3x0|3x0|3x0), 0 meshes not found
+cloth: /parts/wp_a_2106_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:3x7|3x7|3x0;3x0|3x0|3x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:3x0|3x0|3x0;3x0|3x0|3x0), 0 meshes not found
+cloth: /parts/wp_a_2221.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:7x7f|7x7f|7x0;7x0|7x0|7x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:7x0|7x0|7x0;7x0|7x0|7x0), 0 meshes not found
+cloth: /parts/wp_a_2221_l.partsbnd.dcx: 1 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:7x7f|7x7f|7x0;7x0|7x0|7x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:7x0|7x0|7x0;7x0|7x0|7x0), 0 meshes not found
+cloth: /parts/wp_a_3011.partsbnd.dcx: 2 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:2x3|2x3|2x0;2x0|2x0|2x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:2x0|2x0|2x0;2x0|2x0|2x0), 0 meshes not found
+cloth: /parts/wp_a_3011_l.partsbnd.dcx: 2 operators against the rules (hclObjectSpaceSkinPNOperator Skin Op: Elden Ring 0/0:6,6,0,0:False bones 0:9,0:2x3|2x3|2x0;2x0|2x0|2x0, by the rules 0/0:6,6,0,0:False bones 0:9,0:2x0|2x0|2x0;2x0|2x0|2x0), 0 meshes not found
+cloth: Elden Ring: 1343 cloth files, 4192 cloths, 45655 operators
+cloth: /chr/c2100.chrbnd.dcx: InvalidDataException cloth operator hclBoneSpaceMeshMeshDeformPNOperator is not known
+cloth: /parts/bd_m_1000.partsbnd.dcx: 0 operators against the rules, 8 meshes not found (Drawn { Node = fcloak3, Place = 0, Vertices = 1441 })
+cloth: /parts/bd_m_1000_l.partsbnd.dcx: 0 operators against the rules, 8 meshes not found (Drawn { Node = fcloak3, Place = 0, Vertices = 1441 })
+cloth: DS3: 333 cloth files, 1063 cloths, 11219 operators
+cloth: 200 files failed

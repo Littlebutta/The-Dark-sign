@@ -1,0 +1,335 @@
+ok    m45_00_00_00: run start c0000_9990 at <273.19577, -56.22, 606.2837>
+WARN  m45_00_00_00: the nearest collision part is 745 m from the run start
+ok    m45_00_00_00: layout reads back: 4051 map pieces, 45 collisions, 21 player points
+ok    m45_00_00_00: 135 enemies, 16 characters; standing on no named collision as meant: 5 bonfire talkers, 0 wave roster enemies
+ok    m45_00_00_00: the distant view m45_00_00_99 is empty: no Elden Ring sky or Erdtree over the map
+ok    m45_00_00_00: 2896 regions, 34 patrol routes, 0 generators
+ok    m45_00_00_00: 512 objects, 52 assets
+ok    m45_00_00_00: every map piece part has ordinary draw flags
+ok    m45_00_00_00: map pieces name PartsDrawParam row 9389, 9400, 9401, 9402, 9403, 9404, 9405, 9406, 9407, 9420, 9421, 9422, 9423, 9424, which the regulation has
+ok    m45_00_00_00_000010.mapbnd.dcx: the model's binder file ID is 200, as in vanilla
+ok    m45_00_00_00: 331 of 331 map piece models read back (1281 materials)
+ok    m45_00_00_00: every map piece mesh is in a vertex layout its material accepts, with Elden Ring's culling box
+ok    m45_00_00_00: collision h: 44 files; 5 sampled files read back
+ok    m45_00_00_00: collision l: 45 files; 5 sampled files read back
+ok    m45_00_00_00: navmesh binder reads back (90 navmesh files)
+ok    m45_00_00_00: navmesh list names 45 navmeshes in each set (16041 faces, 58 connections); every one has its file, and the sampled files match it
+ok    m45_01_00_00: run start c0000_9990 at <-16.68, 41.23, -13.09>
+ok    m45_01_00_00: layout reads back: 2264 map pieces, 91 collisions, 21 player points
+ok    m45_01_00_00: 208 enemies, 23 characters; standing on no named collision as meant: 5 bonfire talkers, 0 wave roster enemies
+ok    m45_01_00_00: the distant view m45_01_00_99 is empty: no Elden Ring sky or Erdtree over the map
+ok    m45_01_00_00: 4035 regions, 124 patrol routes, 0 generators
+ok    m45_01_00_00: 2507 objects, 158 assets
+ok    m45_01_00_00: every map piece part has ordinary draw flags
+ok    m45_01_00_00: map pieces name PartsDrawParam row 9389, 9400, 9401, 9402, 9403, 9404, 9405, 9406, 9407, 9420, 9421, 9422, 9423, 9424, which the regulation has
+ok    m45_01_00_00_000500.mapbnd.dcx: the model's binder file ID is 200, as in vanilla
+ok    m45_01_00_00: 596 of 596 map piece models read back (3669 materials)
+ok    m45_01_00_00: every map piece mesh is in a vertex layout its material accepts, with Elden Ring's culling box
+ok    m45_01_00_00: collision h: 94 files; 5 sampled files read back
+ok    m45_01_00_00: collision l: 94 files; 5 sampled files read back
+ok    m45_01_00_00: navmesh binder reads back (182 navmesh files)
+ok    m45_01_00_00: navmesh list names 91 navmeshes in each set (13672 faces, 130 connections); every one has its file, and the sampled files match it
+ok    m45_02_00_00: run start c0000_9990 at <200.17638, -194.89, -714.0845>
+WARN  m45_02_00_00: the nearest collision part is 201 m from the run start
+ok    m45_02_00_00: layout reads back: 3780 map pieces, 93 collisions, 14 player points
+ok    m45_02_00_00: 183 enemies, 19 characters; standing on no named collision as meant: 5 bonfire talkers, 0 wave roster enemies
+ok    m45_02_00_00: the distant view m45_02_00_99 is empty: no Elden Ring sky or Erdtree over the map
+ok    m45_02_00_00: 4718 regions, 189 patrol routes, 1 generators
+ok    m45_02_00_00: 2580 objects, 118 assets
+ok    m45_02_00_00: every map piece part has ordinary draw flags
+ok    m45_02_00_00: map pieces name PartsDrawParam row 9389, 9403, 9404, 9405, 9406, 9407, 9420, 9421, 9422, 9423, 9424, 9425, 9426, 9427, which the regulation has
+ok    m45_02_00_00_000080.mapbnd.dcx: the model's binder file ID is 200, as in vanilla
+ok    m45_02_00_00: 464 of 464 map piece models read back (2299 materials)
+ok    m45_02_00_00: every map piece mesh is in a vertex layout its material accepts, with Elden Ring's culling box
+ok    m45_02_00_00: collision h: 100 files; 5 sampled files read back
+ok    m45_02_00_00: collision l: 100 files; 5 sampled files read back
+ok    m45_02_00_00: navmesh binder reads back (186 navmesh files)
+ok    m45_02_00_00: navmesh list names 93 navmeshes in each set (27142 faces, 130 connections); every one has its file, and the sampled files match it
+ok    m19_70_00_00: run start c0000_9990 at <-239.94, 27.38, -230.08>
+WARN  m19_70_00_00: the nearest collision part is 332 m from the run start
+ok    m19_70_00_00: layout reads back: 5889 map pieces, 187 collisions, 23 player points
+ok    m19_70_00_00: 336 enemies, 20 characters; standing on no named collision as meant: 8 bonfire talkers, 0 wave roster enemies
+ok    m19_70_00_00: Elden Ring has no distant view m19_70_00_99: no Elden Ring sky over the map
+ok    m19_70_00_00: 3614 regions, 94 patrol routes, 0 generators
+ok    m19_70_00_00: 1095 objects, 134 assets
+ok    m19_70_00_00: every map piece part has ordinary draw flags
+ok    m19_70_00_00: map pieces name PartsDrawParam row 9389, 9400, 9401, 9402, 9403, 9404, 9420, 9421, 9422, 9423, 9424, 9425, 9426, 9427, which the regulation has
+ok    m19_70_00_00_000020.mapbnd.dcx: the model's binder file ID is 200, as in vanilla
+ok    m19_70_00_00: 456 of 456 map piece models read back (1309 materials)
+ok    m19_70_00_00: every map piece mesh is in a vertex layout its material accepts, with Elden Ring's culling box
+ok    m19_70_00_00: collision h: 199 files; 5 sampled files read back
+ok    m19_70_00_00: collision l: 197 files; 5 sampled files read back
+ok    m19_70_00_00: navmesh binder reads back (374 navmesh files)
+ok    m19_70_00_00: navmesh list names 187 navmeshes in each set (31705 faces, 224 connections); every one has its file, and the sampled files match it
+ok    m45_03_00_00: run start c0000_9990 at <-99.14, 59.84, 222.81>
+WARN  m45_03_00_00: the nearest collision part is 244 m from the run start
+ok    m45_03_00_00: layout reads back: 2196 map pieces, 71 collisions, 9 player points
+ok    m45_03_00_00: 100 enemies, 14 characters; standing on no named collision as meant: 3 bonfire talkers, 0 wave roster enemies
+ok    m45_03_00_00: Elden Ring has no distant view m45_03_00_99: no Elden Ring sky over the map
+ok    m45_03_00_00: 2334 regions, 64 patrol routes, 0 generators
+ok    m45_03_00_00: 1077 objects, 80 assets
+ok    m45_03_00_00: every map piece part has ordinary draw flags
+ok    m45_03_00_00: map pieces name PartsDrawParam row 9390, 9400, 9401, 9402, 9403, 9404, 9405, 9406, 9407, 9420, 9421, 9422, 9423, 9426, which the regulation has
+WARN  no vanilla map piece binder under /map/m45/m45_03_00_00/ to compare with
+ok    m45_03_00_00: 588 of 588 map piece models read back (3276 materials)
+ok    m45_03_00_00: every map piece mesh is in a vertex layout its material accepts, with Elden Ring's culling box
+ok    m45_03_00_00: collision h: 114 files; 5 sampled files read back
+ok    m45_03_00_00: collision l: 114 files; 5 sampled files read back
+ok    m45_03_00_00: navmesh binder reads back (142 navmesh files)
+ok    m45_03_00_00: navmesh list names 71 navmeshes in each set (4883 faces, 150 connections); every one has its file, and the sampled files match it
+ok    m45_04_00_00: run start c0000_9990 at <-21.178375, -237.03, -559.51355>
+WARN  m45_04_00_00: the nearest collision part is 332 m from the run start
+ok    m45_04_00_00: layout reads back: 2385 map pieces, 180 collisions, 24 player points
+WARN  m45_04_00_00: 5 enemies have no collision to stand on (they may fall; one freed from a room collision is meant to: see the map's "characters on a room collision" line in the port-maps log)
+ok    m45_04_00_00: 301 enemies, 26 characters; standing on no named collision as meant: 9 bonfire talkers, 0 wave roster enemies
+ok    m45_04_00_00: Elden Ring has no distant view m45_04_00_99: no Elden Ring sky over the map
+ok    m45_04_00_00: 2051 regions, 81 patrol routes, 0 generators
+ok    m45_04_00_00: 1417 objects, 97 assets
+ok    m45_04_00_00: every map piece part has ordinary draw flags
+ok    m45_04_00_00: map pieces name PartsDrawParam row 9387, 9400, 9401, 9402, 9403, 9404, 9405, 9407, 9420, 9421, 9422, 9423, 9424, which the regulation has
+WARN  no vanilla map piece binder under /map/m45/m45_04_00_00/ to compare with
+ok    m45_04_00_00: 471 of 471 map piece models read back (3042 materials)
+ok    m45_04_00_00: every map piece mesh is in a vertex layout its material accepts, with Elden Ring's culling box
+ok    m45_04_00_00: collision h: 189 files; 5 sampled files read back
+ok    m45_04_00_00: collision l: 189 files; 5 sampled files read back
+ok    m45_04_00_00: navmesh binder reads back (360 navmesh files)
+ok    m45_04_00_00: navmesh list names 180 navmeshes in each set (46755 faces, 346 connections); every one has its file, and the sampled files match it
+ok    m45_05_00_00: run start c0000_9990 at <-258.94897, -205.62, -598.3001>
+ok    m45_05_00_00: layout reads back: 4245 map pieces, 116 collisions, 14 player points
+ok    m45_05_00_00: 298 enemies, 24 characters; standing on no named collision as meant: 4 bonfire talkers, 0 wave roster enemies
+ok    m45_05_00_00: Elden Ring has no distant view m45_05_00_99: no Elden Ring sky over the map
+ok    m45_05_00_00: 4120 regions, 100 patrol routes, 24 generators
+ok    m45_05_00_00: 2315 objects, 98 assets
+ok    m45_05_00_00: every map piece part has ordinary draw flags
+ok    m45_05_00_00: map pieces name PartsDrawParam row 9389, 9420, 9421, 9422, 9423, 9424, 9425, 9426, 9427, which the regulation has
+WARN  no vanilla map piece binder under /map/m45/m45_05_00_00/ to compare with
+ok    m45_05_00_00: 593 of 593 map piece models read back (2776 materials)
+ok    m45_05_00_00: every map piece mesh is in a vertex layout its material accepts, with Elden Ring's culling box
+ok    m45_05_00_00: collision h: 118 files; 5 sampled files read back
+ok    m45_05_00_00: collision l: 118 files; 5 sampled files read back
+ok    m45_05_00_00: navmesh binder reads back (232 navmesh files)
+ok    m45_05_00_00: navmesh list names 116 navmeshes in each set (10732 faces, 214 connections); every one has its file, and the sampled files match it
+ok    m38_10_00_00: run start c0000_9990 at <359.99152, -274.29797, -697.29315>
+ok    m38_10_00_00: layout reads back: 3964 map pieces, 123 collisions, 22 player points
+WARN  m38_10_00_00: 22 enemies have no collision to stand on (they may fall; one freed from a room collision is meant to: see the map's "characters on a room collision" line in the port-maps log)
+ok    m38_10_00_00: 278 enemies, 24 characters; standing on no named collision as meant: 6 bonfire talkers, 19 wave roster enemies
+ok    m38_10_00_00: Elden Ring has no distant view m38_10_00_99: no Elden Ring sky over the map
+ok    m38_10_00_00: 3392 regions, 74 patrol routes, 3 generators
+ok    m38_10_00_00: 1133 objects, 63 assets
+ok    m38_10_00_00: every map piece part has ordinary draw flags
+ok    m38_10_00_00: map pieces name PartsDrawParam row 9400, 9401, 9402, 9420, 9421, 9422, 9423, 9424, 9425, which the regulation has
+WARN  no vanilla map piece binder under /map/m38/m38_10_00_00/ to compare with
+ok    m38_10_00_00: 310 of 310 map piece models read back (1162 materials)
+ok    m38_10_00_00: every map piece mesh is in a vertex layout its material accepts, with Elden Ring's culling box
+ok    m38_10_00_00: collision h: 147 files; 5 sampled files read back
+ok    m38_10_00_00: collision l: 147 files; 5 sampled files read back
+ok    m38_10_00_00: navmesh binder reads back (246 navmesh files)
+ok    m38_10_00_00: navmesh list names 123 navmeshes in each set (41765 faces, 232 connections); every one has its file, and the sampled files match it
+ok    m38_11_00_00: run start c0000_9990 at <467.69473, -232.76, -1031.9851>
+ok    m38_11_00_00: layout reads back: 6632 map pieces, 63 collisions, 23 player points
+ok    m38_11_00_00: 224 enemies, 25 characters; standing on no named collision as meant: 9 bonfire talkers, 0 wave roster enemies
+ok    m38_11_00_00: Elden Ring has no distant view m38_11_00_99: no Elden Ring sky over the map
+ok    m38_11_00_00: 3784 regions, 118 patrol routes, 0 generators
+ok    m38_11_00_00: 451 objects, 93 assets
+ok    m38_11_00_00: every map piece part has ordinary draw flags
+ok    m38_11_00_00: map pieces name PartsDrawParam row 9389, 9400, 9401, 9402, 9403, 9404, 9420, 9421, 9422, 9423, 9424, 9425, 9426, 9427, which the regulation has
+WARN  no vanilla map piece binder under /map/m38/m38_11_00_00/ to compare with
+ok    m38_11_00_00: 580 of 580 map piece models read back (2042 materials)
+ok    m38_11_00_00: every map piece mesh is in a vertex layout its material accepts, with Elden Ring's culling box
+ok    m38_11_00_00: collision h: 67 files; 5 sampled files read back
+ok    m38_11_00_00: collision l: 67 files; 5 sampled files read back
+ok    m38_11_00_00: navmesh binder reads back (126 navmesh files)
+ok    m38_11_00_00: navmesh list names 63 navmeshes in each set (21358 faces, 112 connections); every one has its file, and the sampled files match it
+ok    m38_12_00_00: run start c0000_9990 at <150.7138, -324.26, -880.5016>
+ok    m38_12_00_00: layout reads back: 1956 map pieces, 57 collisions, 9 player points
+ok    m38_12_00_00: 163 enemies, 19 characters; standing on no named collision as meant: 3 bonfire talkers, 0 wave roster enemies
+ok    m38_12_00_00: Elden Ring has no distant view m38_12_00_99: no Elden Ring sky over the map
+ok    m38_12_00_00: 3206 regions, 117 patrol routes, 1 generators
+ok    m38_12_00_00: 1607 objects, 105 assets
+ok    m38_12_00_00: every map piece part has ordinary draw flags
+ok    m38_12_00_00: map pieces name PartsDrawParam row 9402, 9420, 9421, 9422, 9423, 9425, 9426, 9427, which the regulation has
+WARN  no vanilla map piece binder under /map/m38/m38_12_00_00/ to compare with
+ok    m38_12_00_00: 354 of 354 map piece models read back (1954 materials)
+ok    m38_12_00_00: every map piece mesh is in a vertex layout its material accepts, with Elden Ring's culling box
+ok    m38_12_00_00: collision h: 64 files; 5 sampled files read back
+ok    m38_12_00_00: collision l: 64 files; 5 sampled files read back
+ok    m38_12_00_00: navmesh binder reads back (114 navmesh files)
+ok    m38_12_00_00: navmesh list names 57 navmeshes in each set (18638 faces, 88 connections); every one has its file, and the sampled files match it
+ok    m38_13_00_00: run start c0000_9990 at <34.96, 146.18001, 338.56>
+WARN  m38_13_00_00: the nearest collision part is 349 m from the run start
+ok    m38_13_00_00: layout reads back: 2846 map pieces, 79 collisions, 8 player points
+ok    m38_13_00_00: 101 enemies, 15 characters; standing on no named collision as meant: 2 bonfire talkers, 0 wave roster enemies
+ok    m38_13_00_00: Elden Ring has no distant view m38_13_00_99: no Elden Ring sky over the map
+ok    m38_13_00_00: 2854 regions, 77 patrol routes, 0 generators
+ok    m38_13_00_00: 1141 objects, 75 assets
+ok    m38_13_00_00: every map piece part has ordinary draw flags
+ok    m38_13_00_00: map pieces name PartsDrawParam row 9400, 9401, 9402, 9403, 9404, 9420, 9421, 9422, 9423, which the regulation has
+WARN  no vanilla map piece binder under /map/m38/m38_13_00_00/ to compare with
+ok    m38_13_00_00: 428 of 428 map piece models read back (2651 materials)
+ok    m38_13_00_00: every map piece mesh is in a vertex layout its material accepts, with Elden Ring's culling box
+ok    m38_13_00_00: collision h: 80 files; 5 sampled files read back
+ok    m38_13_00_00: collision l: 80 files; 5 sampled files read back
+ok    m38_13_00_00: navmesh binder reads back (158 navmesh files)
+ok    m38_13_00_00: navmesh list names 79 navmeshes in each set (8172 faces, 152 connections); every one has its file, and the sampled files match it
+ok    m38_14_00_00: run start c0000_9990 at <63.14, 77.15, 371.65>
+WARN  m38_14_00_00: the nearest collision part is 377 m from the run start
+ok    m38_14_00_00: layout reads back: 3265 map pieces, 59 collisions, 18 player points
+ok    m38_14_00_00: 106 enemies, 10 characters; standing on no named collision as meant: 4 bonfire talkers, 0 wave roster enemies
+ok    m38_14_00_00: Elden Ring has no distant view m38_14_00_99: no Elden Ring sky over the map
+ok    m38_14_00_00: 2258 regions, 36 patrol routes, 4 generators
+ok    m38_14_00_00: 924 objects, 65 assets
+ok    m38_14_00_00: every map piece part has ordinary draw flags
+ok    m38_14_00_00: map pieces name PartsDrawParam row 9400, 9401, 9402, 9403, 9404, 9405, 9406, 9407, 9421, which the regulation has
+WARN  no vanilla map piece binder under /map/m38/m38_14_00_00/ to compare with
+ok    m38_14_00_00: 857 of 857 map piece models read back (5106 materials)
+ok    m38_14_00_00: every map piece mesh is in a vertex layout its material accepts, with Elden Ring's culling box
+ok    m38_14_00_00: collision h: 76 files; 5 sampled files read back
+ok    m38_14_00_00: collision l: 75 files; 5 sampled files read back
+ok    m38_14_00_00: navmesh binder reads back (116 navmesh files)
+ok    m38_14_00_00: navmesh list names 59 navmeshes in each set (23267 faces, 116 connections); every one has its file, and the sampled files match it
+ok    m38_15_00_00: run start c0000_9990 at <-112.07, 1578.33, -304.31>
+WARN  m38_15_00_00: the nearest collision part is 324 m from the run start
+ok    m38_15_00_00: layout reads back: 475 map pieces, 16 collisions, 13 player points
+ok    m38_15_00_00: 6 enemies, 4 characters; standing on no named collision as meant: 3 bonfire talkers, 0 wave roster enemies
+ok    m38_15_00_00: Elden Ring has no distant view m38_15_00_99: no Elden Ring sky over the map
+ok    m38_15_00_00: 700 regions, 0 patrol routes, 0 generators
+ok    m38_15_00_00: 194 objects, 12 assets
+ok    m38_15_00_00: every map piece part has ordinary draw flags
+ok    m38_15_00_00: map pieces name PartsDrawParam row 9386, 9387, 9400, 9401, 9402, 9403, 9404, 9406, 9420, 9421, 9422, 9423, 9424, 9425, which the regulation has
+WARN  no vanilla map piece binder under /map/m38/m38_15_00_00/ to compare with
+ok    m38_15_00_00: 122 of 122 map piece models read back (510 materials)
+ok    m38_15_00_00: every map piece mesh is in a vertex layout its material accepts, with Elden Ring's culling box
+ok    m38_15_00_00: collision h: 17 files; 5 sampled files read back
+ok    m38_15_00_00: collision l: 17 files; 5 sampled files read back
+ok    m38_15_00_00: navmesh binder reads back (32 navmesh files)
+ok    m38_15_00_00: navmesh list names 16 navmeshes in each set (7246 faces, 18 connections); every one has its file, and the sampled files match it
+ok    m11_70_00_00: run start c0000_9990 at <62.54, 214.6, 257.78>
+WARN  m11_70_00_00: the nearest collision part is 265 m from the run start
+ok    m11_70_00_00: layout reads back: 3653 map pieces, 126 collisions, 12 player points
+ok    m11_70_00_00: 206 enemies, 13 characters; standing on no named collision as meant: 4 bonfire talkers, 0 wave roster enemies
+ok    m11_70_00_00: Elden Ring has no distant view m11_70_00_99: no Elden Ring sky over the map
+ok    m11_70_00_00: 4063 regions, 47 patrol routes, 25 generators
+ok    m11_70_00_00: 403 objects, 67 assets
+ok    m11_70_00_00: every map piece part has ordinary draw flags
+ok    m11_70_00_00: map pieces name PartsDrawParam row 9386, 9388, 9400, 9401, 9402, 9403, 9404, 9405, 9420, 9421, 9422, 9423, 9424, 9425, 9426, which the regulation has
+ok    m11_70_00_00_000100.mapbnd.dcx: the model's binder file ID is 200, as in vanilla
+ok    m11_70_00_00: 279 of 279 map piece models read back (1551 materials)
+ok    m11_70_00_00: every map piece mesh is in a vertex layout its material accepts, with Elden Ring's culling box
+ok    m11_70_00_00: collision h: 133 files; 5 sampled files read back
+ok    m11_70_00_00: collision l: 132 files; 5 sampled files read back
+ok    m11_70_00_00: navmesh binder reads back (250 navmesh files)
+ok    m11_70_00_00: navmesh list names 126 navmeshes in each set (25109 faces, 134 connections); every one has its file, and the sampled files match it
+ok    m11_72_00_00: run start c0000_9990 at <-392.96, -51.26, -253.72>
+WARN  m11_72_00_00: the nearest collision part is 269 m from the run start
+ok    m11_72_00_00: layout reads back: 6286 map pieces, 166 collisions, 22 player points
+WARN  m11_72_00_00: 1 enemies have no collision to stand on (they may fall; one freed from a room collision is meant to: see the map's "characters on a room collision" line in the port-maps log)
+ok    m11_72_00_00: 216 enemies, 17 characters; standing on no named collision as meant: 6 bonfire talkers, 19 wave roster enemies
+ok    m11_72_00_00: Elden Ring has no distant view m11_72_00_99: no Elden Ring sky over the map
+ok    m11_72_00_00: 3574 regions, 73 patrol routes, 1 generators
+ok    m11_72_00_00: 524 objects, 65 assets
+ok    m11_72_00_00: every map piece part has ordinary draw flags
+ok    m11_72_00_00: map pieces name PartsDrawParam row 9383, 9385, 9400, 9401, 9402, 9403, 9404, 9405, 9406, 9420, 9421, 9422, 9423, 9424, 9425, which the regulation has
+ok    m11_72_00_00_000004.mapbnd.dcx: the model's binder file ID is 200, as in vanilla
+ok    m11_72_00_00: 594 of 594 map piece models read back (2090 materials)
+ok    m11_72_00_00: every map piece mesh is in a vertex layout its material accepts, with Elden Ring's culling box
+ok    m11_72_00_00: collision h: 165 files; 5 sampled files read back
+ok    m11_72_00_00: collision l: 165 files; 5 sampled files read back
+ok    m11_72_00_00: navmesh binder reads back (332 navmesh files)
+ok    m11_72_00_00: navmesh list names 166 navmeshes in each set (21222 faces, 192 connections); every one has its file, and the sampled files match it
+ok    m11_73_00_00: run start c0000_9990 at <263.52, 476.23, -37.93>
+WARN  m11_73_00_00: the nearest collision part is 266 m from the run start
+ok    m11_73_00_00: layout reads back: 769 map pieces, 39 collisions, 14 player points
+ok    m11_73_00_00: 27 enemies, 7 characters; standing on no named collision as meant: 2 bonfire talkers, 0 wave roster enemies
+ok    m11_73_00_00: Elden Ring has no distant view m11_73_00_99: no Elden Ring sky over the map
+ok    m11_73_00_00: 243 regions, 2 patrol routes, 0 generators
+ok    m11_73_00_00: 34 objects, 27 assets
+ok    m11_73_00_00: every map piece part has ordinary draw flags
+ok    m11_73_00_00: map pieces name PartsDrawParam row 9400, 9401, 9402, 9405, 9407, which the regulation has
+WARN  no vanilla map piece binder under /map/m11/m11_73_00_00/ to compare with
+ok    m11_73_00_00: 48 of 48 map piece models read back (221 materials)
+ok    m11_73_00_00: every map piece mesh is in a vertex layout its material accepts, with Elden Ring's culling box
+ok    m11_73_00_00: collision h: 39 files; 5 sampled files read back
+ok    m11_73_00_00: collision l: 39 files; 5 sampled files read back
+ok    m11_73_00_00: navmesh binder reads back (78 navmesh files)
+ok    m11_73_00_00: navmesh list names 39 navmeshes in each set (7740 faces, 32 connections); every one has its file, and the sampled files match it
+ok    common.emevd: DS3 run events in place
+ok    m45_00_00_00: event script reads back (118 events)
+ok    m45_01_00_00: event script reads back (85 events)
+ok    m45_02_00_00: event script reads back (95 events)
+ok    m19_70_00_00: event script reads back (130 events)
+ok    m45_03_00_00: event script reads back (42 events)
+ok    m45_04_00_00: event script reads back (105 events)
+ok    m45_05_00_00: event script reads back (88 events)
+ok    m38_10_00_00: event script reads back (90 events)
+ok    m38_11_00_00: event script reads back (108 events)
+ok    m38_12_00_00: event script reads back (65 events)
+ok    m38_13_00_00: event script reads back (38 events)
+ok    m38_14_00_00: event script reads back (53 events)
+ok    m38_15_00_00: event script reads back (23 events)
+ok    m11_70_00_00: 1 common event(s) started with the map-event line, which starts nothing, as DS3's own script does: 1038291022
+ok    m11_70_00_00: event script reads back (79 events)
+ok    m11_72_00_00: event script reads back (110 events)
+ok    m11_73_00_00: event script reads back (32 events)
+ok    common_func.emevd: 158 ported DS3 common events
+ok    action buttons: all 38 ActionButtonParam rows the ported scripts use are in the regulation
+ok    spawn lists: all 428 spawnable characters (F1 list, wave survival, boss fights) have their NpcParam and NpcThinkParam rows and chrbnd, anibnd and behbnd
+ok    map registry: 7 map(s) added (m38_13_00_00, m38_14_00_00, m38_15_00_00, m45_03_00_00, m45_04_00_00, m45_05_00_00, m11_73_00_00); 96/96 base dungeon lines, 118/192 blocks, 27/28 areas, 6 open-world areas as in the game
+ok    m45_00_00_00: in the map registry (worldmsblist)
+ok    m45_01_00_00: in the map registry (worldmsblist)
+ok    m45_02_00_00: in the map registry (worldmsblist)
+ok    m19_70_00_00: in the map registry (worldmsblist)
+ok    m45_03_00_00: in the map registry (worldmsblist)
+ok    m45_04_00_00: in the map registry (worldmsblist)
+ok    m45_05_00_00: in the map registry (worldmsblist)
+ok    m38_10_00_00: in the map registry (worldmsblist)
+ok    m38_11_00_00: in the map registry (worldmsblist)
+ok    m38_12_00_00: in the map registry (worldmsblist)
+ok    m38_13_00_00: in the map registry (worldmsblist)
+ok    m38_14_00_00: in the map registry (worldmsblist)
+ok    m38_15_00_00: in the map registry (worldmsblist)
+ok    m11_70_00_00: in the map registry (worldmsblist)
+ok    m11_72_00_00: in the map registry (worldmsblist)
+ok    m11_73_00_00: in the map registry (worldmsblist)
+ok    flag alloc list legacymap.eventflagalloclist.dcx: 83 maps, indices 0-148
+ok    flag alloc list legacymap_dlc02.eventflagalloclist.dcx: 20 maps, indices 150-186
+ok    flag alloc list openmap.eventflagalloclist.dcx: 32 maps, indices 200-332
+ok    flag alloc list openmap_dlc02.eventflagalloclist.dcx: 9 maps, indices 350-358
+ok    flag block 45000xxx (m45_00_00_00 map flags (e.g. boss defeated)): m45_00_00_00 is in no flag allocation list but is in the map registry, like the colosseums, whose flags the game keeps
+ok    flag block 45010xxx (m45_01_00_00 map flags (e.g. boss defeated)): m45_01_00_00 is in no flag allocation list but is in the map registry, like the colosseums, whose flags the game keeps
+ok    flag block 45020xxx (m45_02_00_00 map flags (e.g. boss defeated)): m45_02_00_00 is in no flag allocation list but is in the map registry, like the colosseums, whose flags the game keeps
+WARN  flag block 1030290xxx (ported DS3 global flags / common events (darksign_flags.tsv)): tile m60_30_29_00 is in no flag allocation list (the in-game flagcheck decides; JortPob's sea-tile flags kept in the 2026-11-08 test)
+WARN  flag block 1030292xxx (ported DS3 global flags / common events (darksign_flags.tsv)): tile m60_30_29_00 is in no flag allocation list (the in-game flagcheck decides; JortPob's sea-tile flags kept in the 2026-11-08 test)
+WARN  flag block 1030294xxx (ported DS3 global flags / common events (darksign_flags.tsv)): tile m60_30_29_00 is in no flag allocation list (the in-game flagcheck decides; JortPob's sea-tile flags kept in the 2026-11-08 test)
+WARN  flag block 1030295xxx (ported DS3 global flags / common events (darksign_flags.tsv)): tile m60_30_29_00 is in no flag allocation list (the in-game flagcheck decides; JortPob's sea-tile flags kept in the 2026-11-08 test)
+WARN  flag block 1030297xxx (ported DS3 global flags / common events (darksign_flags.tsv)): tile m60_30_29_00 is in no flag allocation list (the in-game flagcheck decides; JortPob's sea-tile flags kept in the 2026-11-08 test)
+WARN  flag block 1030298xxx (ported DS3 global flags / common events (darksign_flags.tsv)): tile m60_30_29_00 is in no flag allocation list (the in-game flagcheck decides; JortPob's sea-tile flags kept in the 2026-11-08 test)
+WARN  flag block 1030299xxx (ported DS3 global flags / common events (darksign_flags.tsv)): tile m60_30_29_00 is in no flag allocation list (the in-game flagcheck decides; JortPob's sea-tile flags kept in the 2026-11-08 test)
+WARN  flag block 1031290xxx (ported DS3 global flags / common events (darksign_flags.tsv)): tile m60_31_29_00 is in no flag allocation list (the in-game flagcheck decides; JortPob's sea-tile flags kept in the 2026-11-08 test)
+WARN  flag block 1032290xxx (ported DS3 global flags / common events (darksign_flags.tsv)): tile m60_32_29_00 is in no flag allocation list (the in-game flagcheck decides; JortPob's sea-tile flags kept in the 2026-11-08 test)
+WARN  flag block 1033290xxx (ported DS3 global flags / common events (darksign_flags.tsv)): tile m60_33_29_00 is in no flag allocation list (the in-game flagcheck decides; JortPob's sea-tile flags kept in the 2026-11-08 test)
+WARN  flag block 1038291xxx (ported DS3 global flags / common events (darksign_flags.tsv)): tile m60_38_29_00 is in no flag allocation list (the in-game flagcheck decides; JortPob's sea-tile flags kept in the 2026-11-08 test)
+WARN  flag block 1039290xxx (DS3 run active flag (saved)): tile m60_39_29_00 is in no flag allocation list (the in-game flagcheck decides; JortPob's sea-tile flags kept in the 2026-11-08 test)
+WARN  flag block 1039291xxx (run event IDs): tile m60_39_29_00 is in no flag allocation list (the in-game flagcheck decides; JortPob's sea-tile flags kept in the 2026-11-08 test)
+WARN  flag block 1039292xxx (F1 menu start/leave/warp request flags): tile m60_39_29_00 is in no flag allocation list (the in-game flagcheck decides; JortPob's sea-tile flags kept in the 2026-11-08 test)
+WARN  flag block 1039295xxx (DS3 music switch and playing flags (MapMusic)): tile m60_39_29_00 is in no flag allocation list (the in-game flagcheck decides; JortPob's sea-tile flags kept in the 2026-11-08 test)
+ok    people flags: 1200 quest/hostility flags of the placed people listed in darksign_people_flags.txt for the in-game log
+ok    enemy port: every DS3 enemy model it planned was built
+WARN  texture names: texture dummy128_m is in 3 files of different models (c7015_h.texbnd.dcx, lg_m_5002_l.partsbnd.dcx, lg_m_5002.partsbnd.dcx); when one unloads the others can lose it
+WARN  texture names: c7015_h.texbnd.dcx: 1 textures without the file's own name (dummy128_m); a name Elden Ring also uses would be shared
+WARN  texture names: c7015_l.texbnd.dcx: 1 textures without the file's own name (dummy128_m_l); a name Elden Ring also uses would be shared
+WARN  texture names: c7097_h.texbnd.dcx: 1 textures without the file's own name (c3140_jarei_body_01_m); a name Elden Ring also uses would be shared
+WARN  texture names: c7097_l.texbnd.dcx: 1 textures without the file's own name (c3140_jarei_body_01_m_l); a name Elden Ring also uses would be shared
+WARN  texture names: c7999_h.texbnd.dcx: 23 textures without the file's own name (c3900_AM_a, c3900_AM_m, c3900_AM_n, c3900_BD_a); a name Elden Ring also uses would be shared
+WARN  texture names: c7999_l.texbnd.dcx: 23 textures without the file's own name (c3900_AM_a_l, c3900_AM_m_l, c3900_AM_n_l, c3900_BD_a_l); a name Elden Ring also uses would be shared
+WARN  texture names: hd_m_5110.partsbnd.dcx: 1 textures without the file's own name (HD_1500_F_d_m); a name Elden Ring also uses would be shared
+WARN  texture names: hd_m_5110_l.partsbnd.dcx: 1 textures without the file's own name (HD_1500_F_d_m); a name Elden Ring also uses would be shared
+WARN  texture names: lg_m_5002.partsbnd.dcx: 1 textures without the file's own name (dummy128_m); a name Elden Ring also uses would be shared
+WARN  texture names: lg_m_5002_l.partsbnd.dcx: 1 textures without the file's own name (dummy128_m); a name Elden Ring also uses would be shared
+WARN  coverage: enemies with nothing to stand in: m45_01_00_00 (High Wall of Lothric) 1, m45_02_00_00 (Undead Settlement) 6, m19_70_00_00 (Painted World of Ariandel) 7, m45_04_00_00 (Road of Sacrifices / Farron Keep) 7, m45_05_00_00 (Cathedral of the Deep) 4, m38_10_00_00 (Catacombs of Carthus / Smouldering Lake) 3, m38_11_00_00 (Irithyll of the Boreal Valley) 6, m38_13_00_00 (Grand Archives) 2, m11_70_00_00 (The Dreg Heap) 3, m11_72_00_00 (The Ringed City) 4; 0 on m45_00_00_00, m45_03_00_00, m38_12_00_00, m38_14_00_00, m38_15_00_00, m11_73_00_00
+WARN  coverage: m45_00_00_00 (Firelink Shrine / Cemetery of Ash): DS3 material unknown to the port, drawn as a plain surface:  (): 21 placed, 105 vertices
+WARN  coverage: m19_70_00_00 (Painted World of Ariandel): DS3 material unknown to the port, drawn as a plain surface: Rotten (M[Rotten]_l): 1 placed, 860 vertices, never read: AlbedoMap_1 100%, BlendEdgeTexture 100%, FlowMap_0 100%, NormalMap_1 100%
+WARN  coverage: m45_03_00_00 (Lothric Castle): DS3 material unknown to the port, drawn as a plain surface:  (): 3 placed, 2,590 vertices
+WARN  coverage: m45_04_00_00 (Road of Sacrifices / Farron Keep): DS3 material unknown to the port, drawn as a plain surface:  (): 1 placed, 2,650 vertices
+WARN  coverage: m38_10_00_00 (Catacombs of Carthus / Smouldering Lake): DS3 material unknown to the port, drawn as a plain surface: FlowmapVertexOffset_em (M[FlowVertexOffset]_em): 2 placed, 1,862 vertices, never read: EmissiveMap_0 100%, FlowMap_0 100%, ReflectanceMap_0 100%
+WARN  coverage: m38_14_00_00 (Archdragon Peak): DS3 material unknown to the port, drawn as a plain surface:  (): 2 placed, 924 vertices
+map-validate: 0 FAIL, 57 WARN

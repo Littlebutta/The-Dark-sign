@@ -1,0 +1,459 @@
+map	DS3 material	DS3 shader	port	missing	drawn as	placed pieces	vertices	texture maps never read (share of its meshes)
+m40_00_00_00			UNKNOWN	DS3's material files don't have it	opaque	21	105	
+m40_00_00_00	M[ARSN]_3m_edg_l	MultiBlend3_et1_e	in part	soft edges between its layers	opaque	1	1241	BlendEdgeTexture 100%
+m40_00_00_00	M[ARSN]_Water_3normaltet	GXFlver_WaterBumpTri	in part	the picture on the water (its mean colour) and its third ripples	water	3	475	
+m40_00_00_00	M[ARSN]_l	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	3783	26399981	
+m40_00_00_00	M[ARSN]_e_grass	GXFlver_GrassSpcBump	full		edge	216	1161598	
+m40_00_00_00	M[ARSN]_e	GXFlver_ColDifSpcBump	full		edge	115	889112	
+m40_00_00_00	M[ARSN]_l_e	GXFlver_ColDifSpcBump	full		edge	238	684305	
+m40_00_00_00	M[ARSN]_m	GXFlver_ColDifSpcBumpMulMask	full		blend2	15	557640	
+m40_00_00_00	M[ARSN]_l_m	GXFlver_ColDifSpcBumpMulMask	full		blend2,opaque	10	433582	BlendMaskTexture 85%, BumpmapTexture2 77%, DiffuseTexture2 77%, BumpmapTexture 8%, DiffuseTexture 8%
+m40_00_00_00	M[ARSN]	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	195	362858	
+m40_00_00_00	M[ARSN]_2m_l	MultiBlend2_et1	full		blend2,opaque	48	303401	AlbedoMap_1 4%, BlendEdgeTexture 4%, NormalMap_1 4%
+m40_00_00_00	M[ARSN]_4m_l	MultiBlend4_et1	full		blend2-metal,blend3,blend4,opaque	31	100568	AlbedoMap_3 37%, NormalMap_3 37%, AlbedoMap_2 22%, NormalMap_2 22%, BlendEdgeTexture 7%
+m40_00_00_00	M[ARSN]_l_env	GXFlver_ColDifSpcBumpEnv	full		opaque-metal	2	55892	
+m40_00_00_00	M[A]_e_grass	GXFlver_Grass	full		edge	10	29990	
+m40_00_00_00	M[ARSN]_3m_l	MultiBlend3_et1	full		blend3	7	21273	
+m40_00_00_00	M[A]_al_NoLight	GXFlver_Col	full		nolight-blend	6	9677	
+m40_00_00_00	M[ARSN]_l_em_Glow	GXFlver_ColDifSpcBumpEmiGlow	full		opaque-bloom	3	7978	
+m40_00_00_00	P[ARSN]	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	1	4147	
+m40_00_00_00	M[A]_2m_NoLight_scroll	MultiBlend2_et1_nolight_MuitiBlendMask	full		nolight-dome	1	4042	
+m40_00_00_00	M[ARSN]_em_Glow	GXFlver_ColDifSpcBumpEmiGlow	full		opaque-bloom	3	2634	
+m40_00_00_00	M[ARSN]_l_al	GXFlver_ColDifSpcBump	full		alpha	3	1135	
+m40_00_00_00	M[A]_NoLight	GXFlver_Col	full		nolight	1	307	
+m30_00_00_00	M[ARSN]_l_snow	GXFlver_ColDifSpcBump_SnowLt	in part	the snow on top	opaque-metal	11	53372	SnowHeightTexture 100%
+m30_00_00_00	M[ARSN]_Water_DL	GXFlver_WaterBumpTri	in part	the picture on the water (its mean colour) and its third ripples	water	3	11309	
+m30_00_00_00	M[ARSN]_3m_edg_l	MultiBlend3_et1_e	in part	soft edges between its layers	opaque	2	10387	BlendEdgeTexture 50%
+m30_00_00_00	M[ARSN]_tr	GXFlver_ColDifSpcBumpTr	in part	a little light shining through (solid ones only)	opaque	2	1392	
+m30_00_00_00	M[ARSN]_p_m	GXFlver_ColDifSpcPomMulMask	in part	the depth of its pattern	blend2	1	1055	
+m30_00_00_00	M[ARSN]_l_m_snow	GXFlver_ColDifSpcBumpMulMask_SnowLt	in part	the snow on top	opaque	2	1016	BlendMaskTexture 100%, BumpmapTexture2 100%, DiffuseTexture2 100%, SnowHeightTexture 100%
+m30_00_00_00	M[ARSN]_l	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	2096	27973132	
+m30_00_00_00	M[ARSN]_l_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	238	2122742	
+m30_00_00_00	M[ARSN]_e_grass	GXFlver_GrassSpcBump	full		edge	34	573526	
+m30_00_00_00	M[ARSN]_2m_l	MultiBlend2_et1	full		blend2,blend2-metal,opaque,opaque-metal	158	427148	AlbedoMap_1 10%, NormalMap_1 10%, BlendEdgeTexture 4%
+m30_00_00_00	M[ARSN]_3m_l	MultiBlend3_et1	full		blend2,blend2-metal,blend3,opaque	194	313285	AlbedoMap_2 15%, NormalMap_2 15%, AlbedoMap_1 14%, NormalMap_1 14%, BlendEdgeTexture 12%
+m30_00_00_00	M[ARSN]_l_env	GXFlver_ColDifSpcBumpEnv	full		opaque,opaque-metal	6	203087	
+m30_00_00_00	M[ARSN]	GXFlver_ColDifSpcBump	full		opaque	25	134221	
+m30_00_00_00	M[ARSN]_l_e_env	GXFlver_ColDifSpcBumpEnv	full		edge-metal	19	115627	
+m30_00_00_00	M[ARSN]_4m_l	MultiBlend4_et1	full		blend2,blend2-metal,blend3,blend4,opaque	27	109349	AlbedoMap_3 47%, NormalMap_3 47%, AlbedoMap_1 25%, AlbedoMap_2 25%, NormalMap_2 25%, BlendEdgeTexture 22%, NormalMap_1 19%
+m30_00_00_00	M[A]_e_grass	GXFlver_Grass	full		edge	1	83514	
+m30_00_00_00	M[ARSN]_l_m	GXFlver_ColDifSpcBumpMulMask	full		blend2,opaque	29	53870	BlendMaskTexture 24%, BumpmapTexture 15%, DiffuseTexture 15%, BumpmapTexture2 3%, DiffuseTexture2 3%
+m30_00_00_00	M[A]_l_e_grass	GXFlver_Grass	full		edge	4	45617	
+m30_00_00_00	M[ARSN]_2m_et1_l	MultiBlend2_et1	full		blend2-metal,opaque	3	18290	AlbedoMap_1 34%, BlendEdgeTexture 34%, NormalMap_1 34%
+m30_00_00_00	M[ARSN]_l_al	GXFlver_ColDifSpcBump	full		alpha	2	10792	
+m30_00_00_00	M[ARSN]_m	GXFlver_ColDifSpcBumpMulMask	full		blend2	3	2679	
+m30_00_00_00	M[ARSN]_l_e_grass	GXFlver_GrassSpcBump	full		edge	1	2300	
+m30_00_00_00	M[A]_al_NoLight	GXFlver_Col	full		nolight-blend	1	1410	
+m30_00_00_00	M[A]_al_m_NoLight_Opacity	Fujir_Nolight_OpacityBlend	full		nolight-opacity	1	1124	
+m30_00_00_00	M[A]_NoLight	GXFlver_Col	full		nolight	1	456	
+m30_00_00_00	M[A]	GXFlver_ColDif	full		plain	3	347	
+m30_00_00_00	M[A]_al	GXFlver_ColDif	full		alpha	2	310	
+m30_00_00_00	M[A]_add	GXFlver_ColDif	full		nolight-add	1	289	
+m30_00_00_00	M[ARSN]_al	GXFlver_ColDifSpcBump	full		alpha	2	57	
+m31_00_00_00	M[Shadow]	GXFlver_Shadow	left out	a shadow caster, never seen	none	698	2488105	
+m31_00_00_00	M[Shadow]_e	GXFlver_ShadowA	left out	a shadow caster, never seen	none	115	28750	DiffuseTexture 100%
+m31_00_00_00	M[ARSN]_l_p_m	GXFlver_ColDifSpcPomMulMask	in part	the depth of its pattern	blend2,opaque	10	42559	BlendMaskTexture 16%, DiffuseTexture 8%
+m31_00_00_00	M[ARSN]_2m_pom_l	MultiBlend2_et1_p	in part	the depth of its pattern	blend2	31	12523	
+m31_00_00_00	M[ARSN]_l_p	GXFlver_ColDifSpcPom	in part	the depth of its pattern	opaque	37	4247	
+m31_00_00_00	M[ARSN]_p_m	GXFlver_ColDifSpcPomMulMask	in part	the depth of its pattern	blend2	2	2299	
+m31_00_00_00	M[ARSN]_Water_DL	GXFlver_WaterBumpTri	in part	the picture on the water (its mean colour) and its third ripples	water	3	219	
+m31_00_00_00	M[ARSN]_l	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	2874	28883037	
+m31_00_00_00	M[ARSN]_e_grass	GXFlver_GrassSpcBump	full		edge	338	2984372	
+m31_00_00_00	M[ARSN]_l_m	GXFlver_ColDifSpcBumpMulMask	full		blend2,blend2-metal,opaque	81	1679779	BlendMaskTexture 20%, BumpmapTexture2 8%, DiffuseTexture2 8%, DiffuseTexture 3%, BumpmapTexture 1%
+m31_00_00_00	M[ARSN]	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	805	1653875	
+m31_00_00_00	M[ARSN]_2m_l	MultiBlend2_et1	full		blend2,blend2-metal,opaque,opaque-metal	269	877372	BlendEdgeTexture 1%, AlbedoMap_1 1%, NormalMap_1 1%
+m31_00_00_00	M[ARSN]_l_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	662	589583	
+m31_00_00_00	M[A]_e_grass	GXFlver_Grass	full		edge	61	380598	
+m31_00_00_00	M[ARSN]_3m_l	MultiBlend3_et1	full		blend3,opaque	46	205146	AlbedoMap_2 2%, BlendEdgeTexture 2%, NormalMap_2 2%
+m31_00_00_00	M[A]	GXFlver_ColDif	full		plain	178	202154	
+m31_00_00_00	M[ARSN]_l_al	GXFlver_ColDifSpcBump	full		alpha	130	56720	
+m31_00_00_00	M[A]_l_e_grass	GXFlver_Grass	full		edge	4	45617	
+m31_00_00_00	M[ARSN]_4m_l	MultiBlend4_et1	full		blend4	11	43429	
+m31_00_00_00	M[ARSN]_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	317	38285	
+m31_00_00_00	M[ARSN]_2m_et1_l	MultiBlend2_et1	full		blend2,blend2-metal,opaque	15	26090	AlbedoMap_1 20%, BlendEdgeTexture 20%, NormalMap_1 20%
+m31_00_00_00	M[A]_e	GXFlver_ColDif	full		edge	2	19104	
+m31_00_00_00	M[ARSN]_2m	MultiBlend2_et1	full		blend2	1	9267	
+m31_00_00_00	M[ARSN]_m	GXFlver_ColDifSpcBumpMulMask	full		blend2	4	5495	
+m31_00_00_00	M[ARSN]_l_e_grass	GXFlver_GrassSpcBump	full		edge	7	4373	
+m31_00_00_00	M[ARSN]_3m_et1_l	MultiBlend3_et1	full		blend2,blend3	3	2658	AlbedoMap_1 34%, NormalMap_1 34%
+m31_00_00_00	M[A]_2m_NoLight_scroll	MultiBlend2_et1_nolight_MuitiBlendMask	full		nolight-dome	1	1645	
+m31_00_00_00	M[ARSN]_4m_et1_l	MultiBlend4_et1	full		blend4	2	1575	
+m31_00_00_00	M[A]_al_NoLight	GXFlver_Col	full		nolight-blend	1	959	
+m31_00_00_00	M[ARSN]_al	GXFlver_ColDifSpcBump	full		alpha	2	57	
+m45_00_00_00	M[Rotten]_l	Rotten	UNKNOWN	everything but one layer	opaque	1	860	AlbedoMap_1 100%, BlendEdgeTexture 100%, FlowMap_0 100%, NormalMap_1 100%
+m45_00_00_00	M[ARSN]_SSS_e	GXFlver_SSS	in part	light spreading under the surface	edge	1	33830	
+m45_00_00_00	M[ARSN]_2m_edg_l	MultiBlend2_et1_e	in part	soft edges between its layers	opaque-metal	1	28241	
+m45_00_00_00	M[ARSN]_e_Cloth_Decal	GXFlver_ColDifSpcBumpTr	in part	a little light shining through (solid ones only)	edge	8	13256	
+m45_00_00_00	M[ARSN]_Water_3normaltet	GXFlver_WaterBumpTri	in part	the picture on the water (its mean colour) and its third ripples	water	4	5102	
+m45_00_00_00	M[ARSN]_3m_edg	MultiBlend3_et1_e	in part	soft edges between its layers	opaque	2	392	BlendEdgeTexture 100%
+m45_00_00_00	M[ARSN]	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	1018	6578423	
+m45_00_00_00	M[ARSN]_l	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	914	6384569	
+m45_00_00_00	M[ARSN]_2m_l	MultiBlend2_et1	full		blend2,blend2-metal,opaque	2663	5447563	AlbedoMap_1 1%, BlendEdgeTexture 1%, NormalMap_1 1%
+m45_00_00_00	M[ARSN]_l_m	GXFlver_ColDifSpcBumpMulMask	full		blend2,opaque	545	3602077	BlendMaskTexture 9%, BumpmapTexture2 6%, DiffuseTexture2 6%
+m45_00_00_00	M[ARSN]_l_e_grass	GXFlver_GrassSpcBump	full		edge	96	3074145	
+m45_00_00_00	M[ARSN]_l_em	GXFlver_ColDifSpcBumpEmi	full		opaque-glow	240	2018547	
+m45_00_00_00	M[ARSN]_l_m_em	MultiBlend2_et1_em	full		blend2-glow,opaque-glow	511	1856200	BlendEdgeTexture 2%
+m45_00_00_00	M[ARSN]_2m	MultiBlend2_et1	full		blend2,blend2-metal,opaque,opaque-metal	188	845606	BlendEdgeTexture 11%, AlbedoMap_1 2%, NormalMap_1 2%
+m45_00_00_00	M[ARSN]_l_e	GXFlver_ColDifSpcBump	full		edge	52	563289	
+m45_00_00_00	M[A]_e	GXFlver_ColDif	full		edge	319	485925	
+m45_00_00_00	M[ARSN]_3m_l	MultiBlend3_et1	full		blend2,blend3	53	463985	
+m45_00_00_00	M[ARSN]_em	GXFlver_ColDifSpcBumpEmi	full		opaque-glow	23	198056	
+m45_00_00_00	M[ARSN]_m_em	MultiBlend2_et1_em	full		blend2-glow,blend2-metal	17	158696	EmissiveMap_0 6%, EmissiveMap_1 6%
+m45_00_00_00	M[ARSN]_al	GXFlver_ColDifSpcBump	full		alpha	21	155914	
+m45_00_00_00	M[ARSN]_m	GXFlver_ColDifSpcBumpMulMask	full		blend2	204	143572	
+m45_00_00_00	M[ARSN]_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	70	112743	
+m45_00_00_00	M[ARSN]_e_grass	GXFlver_GrassSpcBump	full		edge	1	88647	
+m45_00_00_00	M[A]_NoLight_e	GXFlver_Col	full		nolight-edge	1	17729	
+m45_00_00_00	M[A]_2m_NoLight_scroll	MultiBlend2_et1_nolight_MuitiBlendMask	full		nolight-dome	1	7051	
+m45_00_00_00	M[ARSN]_3m	MultiBlend3_et1	full		blend2,blend3	41	6955	AlbedoMap_2 91%, NormalMap_2 91%
+m45_00_00_00	M[ARSN]_4m_l	MultiBlend4_et1	full		blend3,blend4	6	4677	AlbedoMap_2 38%, NormalMap_2 38%
+m45_00_00_00	M[A]_al_m_NoLight_Opacity	Fujir_Nolight_OpacityBlend	full		nolight-opacity	3	4420	
+m45_00_00_00	M[ARSN]_2m_et1_l	MultiBlend2_et1	full		blend2-metal	1	2974	
+m45_00_00_00	M[ARSN]_l_al	GXFlver_ColDifSpcBump	full		alpha	3	2778	
+m45_00_00_00	M[ARSN]_4m	MultiBlend4_et1	full		blend3,blend4	2	677	AlbedoMap_2 50%, NormalMap_2 50%
+m45_00_00_00	M[A]_NoLight	GXFlver_Col	full		nolight	2	459	
+m30_01_00_00			UNKNOWN	DS3's material files don't have it	opaque	3	2590	
+m30_01_00_00	M[ARSN]_3m_edg_l	MultiBlend3_et1_e	in part	soft edges between its layers	opaque	5	26139	BlendEdgeTexture 100%
+m30_01_00_00	M[ARSN]_p_m	GXFlver_ColDifSpcPomMulMask	in part	the depth of its pattern	blend2	2	2110	
+m30_01_00_00	M[ARSN]_tr	GXFlver_ColDifSpcBumpTr	in part	a little light shining through (solid ones only)	opaque	1	696	
+m30_01_00_00	M[ARSN]_l	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	2106	23232495	
+m30_01_00_00	M[ARSN]_l_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	218	1380673	
+m30_01_00_00	M[ARSN]_e_grass	GXFlver_GrassSpcBump	full		edge	11	207710	
+m30_01_00_00	M[ARSN]_2m_l	MultiBlend2_et1	full		blend2,blend2-metal,opaque,opaque-metal	195	156873	AlbedoMap_1 19%, BlendEdgeTexture 15%, NormalMap_1 13%
+m30_01_00_00	M[ARSN]	GXFlver_ColDifSpcBump	full		opaque	23	86656	
+m30_01_00_00	M[ARSN]_l_env	GXFlver_ColDifSpcBumpEnv	full		opaque,opaque-metal	7	69156	
+m30_01_00_00	M[ARSN]_2m_et1_l	MultiBlend2_et1	full		blend2,blend2-metal,opaque	48	51646	AlbedoMap_1 25%, NormalMap_1 25%, BlendEdgeTexture 24%
+m30_01_00_00	M[ARSN]_3m_l	MultiBlend3_et1	full		blend2,blend3,opaque	41	46674	AlbedoMap_2 10%, AlbedoMap_1 8%, NormalMap_1 8%, NormalMap_2 8%, BlendEdgeTexture 5%
+m30_01_00_00	M[ARSN]_4m_l	MultiBlend4_et1	full		blend3	14	22478	AlbedoMap_2 100%, NormalMap_2 100%
+m30_01_00_00	M[A]_l_e_grass	GXFlver_Grass	full		edge	1	14556	
+m30_01_00_00	M[ARSN]_3m_et1_l	MultiBlend3_et1	full		blend2	2	7700	AlbedoMap_2 67%, NormalMap_2 67%, AlbedoMap_1 34%, NormalMap_1 34%
+m30_01_00_00	M[ARSN]_m	GXFlver_ColDifSpcBumpMulMask	full		blend2	6	5379	
+m30_01_00_00	M[ARSN]_l_m	GXFlver_ColDifSpcBumpMulMask	full		blend2	3	4138	
+m30_01_00_00	M[A]_al_NoLight	GXFlver_Col	full		nolight-blend	1	1170	
+m30_01_00_00	M[A]_al_m_NoLight_Opacity	Fujir_Nolight_OpacityBlend	full		nolight-opacity	1	1124	
+m30_01_00_00	M[ARSN]_em	GXFlver_ColDifSpcBumpEmi	full		opaque-glow	37	1016	
+m30_01_00_00	M[ARSN]_4m_et1_l	MultiBlend4_et1	full		opaque	2	693	AlbedoMap_1 100%, AlbedoMap_2 100%, AlbedoMap_3 100%, BlendEdgeTexture 100%, NormalMap_1 100%, NormalMap_2 100%, NormalMap_3 100%
+m30_01_00_00	M[A]_NoLight	GXFlver_Col	full		nolight	1	456	
+m30_01_00_00	M[A]_add	GXFlver_ColDif	full		nolight-add	1	289	
+m30_01_00_00	M[ARSN]_al	GXFlver_ColDifSpcBump	full		alpha	2	58	
+m30_01_00_00	M[A]_al	GXFlver_ColDif	full		alpha	1	30	
+m33_00_00_00			UNKNOWN	DS3's material files don't have it	opaque-metal	1	2650	
+m33_00_00_00	M[ARSN]_Water_DL	GXFlver_WaterBumpTri	in part	the picture on the water (its mean colour) and its third ripples	water	12	3829	
+m33_00_00_00	M[ARSN]_p_m	GXFlver_ColDifSpcPomMulMask	in part	the depth of its pattern	blend2	1	1055	
+m33_00_00_00	M[ARSN]_Water_3normaltet	GXFlver_WaterBumpTri	in part	the picture on the water (its mean colour) and its third ripples	water	1	649	
+m33_00_00_00	M[ARSN]_l	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	934	35136975	
+m33_00_00_00	M[ARSN]	GXFlver_ColDifSpcBump	full		opaque	982	10180149	
+m33_00_00_00	M[ARSN]_3m	MultiBlend3_et1	full		blend2,blend3	379	8533686	
+m33_00_00_00	M[ARSN]_2m	MultiBlend2_et1	full		blend2,opaque	567	5190599	AlbedoMap_1 5%, NormalMap_1 5%, BlendEdgeTexture 5%
+m33_00_00_00	M[ARSN]_2m_l	MultiBlend2_et1	full		blend2,opaque	424	3168045	AlbedoMap_1 5%, NormalMap_1 5%, BlendEdgeTexture 3%
+m33_00_00_00	M[A]_e	GXFlver_ColDif	full		edge	923	2575922	
+m33_00_00_00	M[A]_e_grass	GXFlver_Grass	full		edge	250	1700064	
+m33_00_00_00	M[ARSN]_l_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	103	1313480	
+m33_00_00_00	M[ARSN]_l_m	GXFlver_ColDifSpcBumpMulMask	full		blend2,blend2-metal,opaque,opaque-metal	46	1093822	BlendMaskTexture 35%, DiffuseTexture2 22%, BumpmapTexture 14%, BumpmapTexture2 14%, DiffuseTexture 14%
+m33_00_00_00	M[ARSN]_3m_l	MultiBlend3_et1	full		blend2,blend3	230	872614	AlbedoMap_2 1%, NormalMap_2 1%, AlbedoMap_1 1%, NormalMap_1 1%
+m33_00_00_00	M[ARSN]_e	GXFlver_ColDifSpcBump	full		edge	429	162852	
+m33_00_00_00	M[ARSN]_l_al	GXFlver_ColDifSpcBump	full		alpha	10	34836	
+m33_00_00_00	M[ARSN]_4m_l	MultiBlend4_et1	full		blend2,blend3,blend4	6	5995	AlbedoMap_2 29%, NormalMap_2 29%
+m33_00_00_00	M[ARSN]_m	GXFlver_ColDifSpcBumpMulMask	full		blend2	1	2679	
+m33_00_00_00	M[A]_2m_NoLight_scroll	MultiBlend2_et1_nolight_MuitiBlendMask	full		nolight-dome	1	1825	
+m33_00_00_00	M[A]	GXFlver_ColDif	full		plain	4	161	
+m35_00_00_00	M[ARSN]_3m_edg_l	MultiBlend3_et1_e	in part	soft edges between its layers	opaque	23	13481	BlendEdgeTexture 70%, AlbedoMap_2 22%, AlbedoMap_1 5%, NormalMap_1 5%, NormalMap_2 5%
+m35_00_00_00	M[ARSN]_l_p	GXFlver_ColDifSpcPom	in part	the depth of its pattern	opaque,opaque-metal	5	4571	
+m35_00_00_00	M[ARSN]_p_m	GXFlver_ColDifSpcPomMulMask	in part	the depth of its pattern	blend2	1	1192	
+m35_00_00_00	M[ARSN]_Water_DL	GXFlver_WaterBumpTri	in part	the picture on the water (its mean colour) and its third ripples	water	5	548	
+m35_00_00_00	M[ARSN]_Water	GXFlver_WaterBumpTri	in part	the picture on the water (its mean colour) and its third ripples	water	1	235	
+m35_00_00_00	M[ARSN]_Water_3normaltet	GXFlver_WaterBumpTri	in part	the picture on the water (its mean colour) and its third ripples	water	1	79	
+m35_00_00_00	M[ARSN]_l	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	3325	56237101	
+m35_00_00_00	M[ARSN]_l_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	745	16822871	
+m35_00_00_00	M[ARSN]_e_grass	GXFlver_GrassSpcBump	full		edge	404	2893633	
+m35_00_00_00	M[ARSN]	GXFlver_ColDifSpcBump	full		opaque	174	1871196	
+m35_00_00_00	M[ARSN]_l_m	GXFlver_ColDifSpcBumpMulMask	full		blend2,opaque,opaque-metal	203	1512710	BlendMaskTexture 6%, DiffuseTexture 3%, DiffuseTexture2 3%, BumpmapTexture 2%, BumpmapTexture2 2%
+m35_00_00_00	M[ARSN]_3m_et1	MultiBlend3_et1	full		blend3	27	125701	
+m35_00_00_00	M[ARSN]_2m_l	MultiBlend2_et1	full		blend2-metal	16	114464	
+m35_00_00_00	M[ARSN]_4m_l	MultiBlend4_et1	full		blend3,blend4	12	72120	AlbedoMap_2 8%, NormalMap_2 8%
+m35_00_00_00	M[ARSN]_l_al	GXFlver_ColDifSpcBump	full		alpha	160	58485	
+m35_00_00_00	M[ARSN]_4m_et1_l	MultiBlend4_et1	full		blend4	1	43672	
+m35_00_00_00	M[A]_e	GXFlver_ColDif	full		edge	3	20528	
+m35_00_00_00	M[ARSN]_2m_et1	MultiBlend2_et1	full		blend2	17	16038	
+m35_00_00_00	M[A]_al	GXFlver_ColDif	full		alpha	2	10266	
+m35_00_00_00	M[ARSN]_e	GXFlver_ColDifSpcBump	full		edge	7	9448	
+m35_00_00_00	M[ARSN]_3m_l	MultiBlend3_et1	full		blend3	1	4101	
+m35_00_00_00	M[ARSN]_2m_et1_l	MultiBlend2_et1	full		blend2-metal	1	3712	
+m35_00_00_00	M[ARSN]_m	GXFlver_ColDifSpcBumpMulMask	full		blend2	1	2785	
+m35_00_00_00	M[A]_2m_NoLight_scroll	MultiBlend2_et1_nolight_MuitiBlendMask	full		nolight-dome	1	1752	
+m35_00_00_00	M[A]_al_m_NoLight_Opacity	Fujir_Nolight_OpacityBlend	full		nolight-opacity	2	1332	
+m35_00_00_00	M[A]_al_Moon	GXFlver_Col	full		nolight-blend	1	559	
+m35_00_00_00	M[A]	GXFlver_ColDif	full		plain	1	88	
+m35_00_00_00	M[A]_al_NoLight	GXFlver_Col	full		nolight-blend	1	76	
+m35_00_00_00	M[ARSN]_al	GXFlver_ColDifSpcBump	full		alpha	1	58	
+m38_00_00_00	M[FlowVertexOffset]_em	FlowmapVertexOffset_em	UNKNOWN	everything but one layer	opaque	2	1862	EmissiveMap_0 100%, FlowMap_0 100%, ReflectanceMap_0 100%
+m38_00_00_00	M[ARSN]_m_em_Mask	MultiBlend2_et1_em_Mask	in part	the drift and pulse of its glow	blend2-glow	54	604584	
+m38_00_00_00	M[ARSN]_snow	GXFlver_ColDifSpcBump_SnowLt	in part	the snow on top	opaque	8	25472	SnowHeightTexture 100%
+m38_00_00_00	M[ARSN]_m_em_Mask2	MultiBlend2_et1_em_Mask2	in part	the drift and pulse of its glow	blend2-glow	54	18684	EmissiveMask_1 100%
+m38_00_00_00	M[ARSN]_Water_DL	GXFlver_WaterBumpTri	in part	the picture on the water (its mean colour) and its third ripples	water	6	3689	
+m38_00_00_00	M[ARSN]_p	GXFlver_ColDifSpcPom	in part	the depth of its pattern	opaque	1	305	
+m38_00_00_00	M[ARSN]	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	2914	46828546	
+m38_00_00_00	M[ARSN]_2m	MultiBlend2_et1	full		blend2,opaque	1732	11553821	NormalMap_1 7%, AlbedoMap_1 4%, BlendEdgeTexture 2%
+m38_00_00_00	M[ARSN]_m_em	MultiBlend2_et1_em	full		blend2-glow	363	7118999	
+m38_00_00_00	M[ARSN]_l	GXFlver_ColDifSpcBump	full		opaque	53	1726058	
+m38_00_00_00	M[ARSN]_m	GXFlver_ColDifSpcBumpMulMask	full		blend2,blend2-metal,opaque,opaque-metal	210	851973	BlendMaskTexture 44%, BumpmapTexture 41%, DiffuseTexture 41%, BumpmapTexture2 3%, DiffuseTexture2 3%
+m38_00_00_00	M[A]_e_grass	GXFlver_Grass	full		edge	306	599720	
+m38_00_00_00	M[ARSN]_4m_et1	MultiBlend4_et1	full		blend4	4	100384	
+m38_00_00_00	M[ARSN]_e	GXFlver_ColDifSpcBump	full		edge	106	67032	
+m38_00_00_00	M[ARSN]_l_m	GXFlver_ColDifSpcBumpMulMask	full		blend2-metal,opaque	3	45884	BlendMaskTexture 60%, BumpmapTexture 40%, DiffuseTexture 40%
+m38_00_00_00	M[ARSN]_3m	MultiBlend3_et1	full		blend3	2	24787	
+m38_00_00_00	M[ARSN]_2m_l	MultiBlend2_et1	full		blend2,opaque	9	9085	AlbedoMap_1 34%, BlendEdgeTexture 34%, NormalMap_1 34%
+m38_00_00_00	M[ARSN]_al	GXFlver_ColDifSpcBump	full		alpha	1	4125	
+m38_00_00_00	P[ARSN]	GXFlver_ColDifSpcBump	full		opaque	1	894	
+m38_00_00_00	M[A]_NoLight	GXFlver_Col	full		nolight	2	231	
+m38_00_00_00	M[ARSN]_l_e	GXFlver_ColDifSpcBump	full		edge	2	8	
+m38_00_00_00	M[ARSN]_em	GXFlver_ColDifSpcBumpEmi	full		opaque-glow	1	4	
+m37_00_00_00	M[ARSN]_p	GXFlver_ColDifSpcPom	in part	the depth of its pattern	opaque,opaque-metal	86	122922	
+m37_00_00_00	M[ARSN]_3m_edg	MultiBlend3_et1_e	in part	soft edges between its layers	opaque	3	8478	BlendEdgeTexture 100%
+m37_00_00_00	M[ARSN]_Water_3normaltet	GXFlver_WaterBumpTri	in part	the picture on the water (its mean colour) and its third ripples	alpha,water	6	4785	
+m37_00_00_00	M[ARSN]_p_m	GXFlver_ColDifSpcPomMulMask	in part	the depth of its pattern	blend2	2	2316	
+m37_00_00_00	M[ARSN]_l_p_m	GXFlver_ColDifSpcPomMulMask	in part	the depth of its pattern	blend2,blend2-metal,opaque-metal	6	2103	BlendMaskTexture 17%, BumpmapTexture 17%, DiffuseTexture 17%
+m37_00_00_00	M[ARSN]_l_p	GXFlver_ColDifSpcPom	in part	the depth of its pattern	opaque,opaque-metal	7	1743	
+m37_00_00_00	M[ARSN]_tr_al	GXFlver_ColDifSpcBumpTr	in part	a little light shining through (solid ones only)	alpha	36	780	
+m37_00_00_00	M[ARSN]_al_tr	GXFlver_ColDifSpcBumpTr	in part	a little light shining through (solid ones only)	alpha	2	303	
+m37_00_00_00	M[ARSN]_l	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	4433	21991646	
+m37_00_00_00	M[ARSN]_l_m	GXFlver_ColDifSpcBumpMulMask	full		blend2,blend2-metal,opaque,opaque-metal	1372	6266657	BlendMaskTexture 6%, DiffuseTexture2 2%, BumpmapTexture2 2%, BumpmapTexture 1%, DiffuseTexture 1%
+m37_00_00_00	M[ARSN]	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	1129	5457495	
+m37_00_00_00	M[ARSN]_m	GXFlver_ColDifSpcBumpMulMask	full		blend2,opaque	221	1470989	BlendMaskTexture 22%, BumpmapTexture 21%, DiffuseTexture 21%
+m37_00_00_00	M[ARSN]_l_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	232	894346	
+m37_00_00_00	M[ARSN]_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	108	275993	
+m37_00_00_00	M[ARSN]_l_e_grass	GXFlver_GrassSpcBump	full		edge	20	94278	
+m37_00_00_00	M[ARSN]_e_grass	GXFlver_GrassSpcBump	full		edge	8	89518	
+m37_00_00_00	P[ARSN]	GXFlver_ColDifSpcBump	full		opaque	2	50248	
+m37_00_00_00	M[ARSN]_2m	MultiBlend2_et1	full		blend2	83	40749	
+m37_00_00_00	M[A]	GXFlver_ColDif	full		plain	7	40461	
+m37_00_00_00	M[A]_NoLight_e	GXFlver_Col	full		nolight-edge	3	31840	
+m37_00_00_00	M[ARSN]_3m_et1_l	MultiBlend3_et1	full		blend3	1	12060	
+m37_00_00_00	M[ARSN]_al	GXFlver_ColDifSpcBump	full		alpha	6	11832	
+m37_00_00_00	M[Interior]	Interior	full		window	594	11477	
+m37_00_00_00	M[A]_e	GXFlver_ColDif	full		edge	59	6949	
+m37_00_00_00	M[A]_NoLight	GXFlver_Col	full		nolight	85	4550	
+m37_00_00_00	M[ARSN]_3m	MultiBlend3_et1	full		blend3	1	4399	
+m37_00_00_00	M[A]_2m_NoLight_scroll	MultiBlend2_et1_nolight_MuitiBlendMask	full		nolight-dome	1	3585	
+m37_00_00_00	P[ARSN]_e	GXFlver_ColDifSpcBump	full		edge-metal	6	2316	
+m37_00_00_00	M[A]_al_m_NoLight_Opacity	Fujir_Nolight_OpacityBlend	full		nolight-opacity	3	1916	
+m37_00_00_00	M[ARSN]_al_Decal	GXFlver_ColDifSpcBump	full		alpha	2	614	
+m37_00_00_00	M[ARSN]_3m_l	MultiBlend3_et1	full		blend3	1	595	
+m37_00_00_00	M[A]_al_NoLight	GXFlver_Col	full		nolight-blend	5	515	
+m37_00_00_00	M[ARSN]_e_Decal	GXFlver_ColDifSpcBump	full		edge-metal	6	354	
+m37_00_00_00	M[A]_add	GXFlver_ColDif	full		nolight-add	1	140	
+m37_00_00_00	M[A]_al	GXFlver_ColDif	full		alpha	1	72	
+m39_00_00_00	M[Shadow]	GXFlver_Shadow	left out	a shadow caster, never seen	none	5	59423	
+m39_00_00_00	M[ARSN]_SSS	GXFlver_SSS	in part	light spreading under the surface	opaque-metal	93	3772824	
+m39_00_00_00	M[ARSN]_Water_DL	GXFlver_WaterBumpTri	in part	the picture on the water (its mean colour) and its third ripples	water	8	17771	
+m39_00_00_00	M[ARSN]_l_p	GXFlver_ColDifSpcPom	in part	the depth of its pattern	opaque	43	11739	
+m39_00_00_00	M[ARSN]_l	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	1092	6978028	
+m39_00_00_00	M[ARSN]	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	206	6325692	
+m39_00_00_00	M[ARSN]_l_em	GXFlver_ColDifSpcBumpEmi	full		opaque-glow	63	3883306	
+m39_00_00_00	M[ARSN]_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	321	3804849	
+m39_00_00_00	M[ARSN]_2m_et1_l	MultiBlend2_et1	full		blend2,blend2-metal,opaque	789	2510006	BlendEdgeTexture 33%, AlbedoMap_1 20%, NormalMap_1 1%
+m39_00_00_00	M[ARSN]_e_grass	GXFlver_GrassSpcBump	full		edge	12	821544	
+m39_00_00_00	M[ARSN]_2m_l	MultiBlend2_et1	full		blend2,blend2-metal,opaque	289	677080	BlendEdgeTexture 5%, NormalMap_1 5%
+m39_00_00_00	M[ARSN]_l_env	GXFlver_ColDifSpcBumpEnv	full		opaque	28	485524	
+m39_00_00_00	M[ARSN]_3m_l	MultiBlend3_et1	full		blend2,blend3	92	193966	AlbedoMap_2 5%, NormalMap_2 5%, NormalMap_1 3%, AlbedoMap_1 2%
+m39_00_00_00	M[ARSN]_2m	MultiBlend2_et1	full		blend2,blend2-metal	94	99830	
+m39_00_00_00	M[ARSN]_l_m	GXFlver_ColDifSpcBumpMulMask	full		blend2	31	62765	
+m39_00_00_00	M[ARSN]_l_e	GXFlver_ColDifSpcBump	full		edge	142	55286	
+m39_00_00_00	M[ARSN]_m	GXFlver_ColDifSpcBumpMulMask	full		blend2	1	22783	
+m39_00_00_00	M[ARSN]_3m_et1_l	MultiBlend3_et1	full		blend2,blend3,opaque	7	2762	AlbedoMap_2 34%, NormalMap_2 34%, AlbedoMap_1 12%, BlendEdgeTexture 12%, NormalMap_1 12%
+m39_00_00_00	M[A]_al_m_NoLight_Opacity	Fujir_Nolight_OpacityBlend	full		nolight-opacity	1	1400	
+m39_00_00_00	M[A]_al	GXFlver_ColDif	full		alpha	3	1013	
+m39_00_00_00	M[ARSN]_2m_et1	MultiBlend2_et1	full		blend2-metal	1	926	
+m39_00_00_00	M[ARSN]_em	GXFlver_ColDifSpcBumpEmi	full		opaque-glow	1	4	
+m34_01_00_00	M[ARSN]_3m_edg_l	MultiBlend3_et1_e	in part	soft edges between its layers	opaque	3	6044	BlendEdgeTexture 100%
+m34_01_00_00	M[ARSN]_4m_edg_l	MultiBlend4_et1_e	in part	soft edges between its layers	opaque	1	1454	BlendEdgeTexture 100%
+m34_01_00_00	M[ARSN]_l	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	2823	38277348	
+m34_01_00_00	M[ARSN]_2m_l	MultiBlend2_et1	full		blend2,blend2-metal,opaque	342	748425	AlbedoMap_1 7%, NormalMap_1 7%, BlendEdgeTexture 5%
+m34_01_00_00	M[ARSN]_l_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	231	505869	
+m34_01_00_00	M[ARSN]_e_grass	GXFlver_GrassSpcBump	full		edge	8	164145	
+m34_01_00_00	M[ARSN]_l_al	GXFlver_ColDifSpcBump	full		alpha	4	22399	
+m34_01_00_00	M[ARSN]_l_m	GXFlver_ColDifSpcBumpMulMask	full		blend2,blend2-metal,opaque	28	16717	BlendMaskTexture 20%, BumpmapTexture 20%, DiffuseTexture 20%
+m34_01_00_00	M[ARSN]_em	GXFlver_ColDifSpcBumpEmi	full		opaque-glow	6	5146	
+m34_01_00_00	M[ARSN]_3m_l	MultiBlend3_et1	full		blend2,blend3	6	4061	AlbedoMap_1 15%, AlbedoMap_2 15%, NormalMap_1 15%, NormalMap_2 15%
+m34_01_00_00	M[ARSN]_2m_et1_l	MultiBlend2_et1	full		blend2,opaque	23	3870	AlbedoMap_1 5%, BlendEdgeTexture 5%, NormalMap_1 5%
+m34_01_00_00	M[ARSN]_l_env	GXFlver_ColDifSpcBumpEnv	full		opaque	3	1920	
+m34_01_00_00	M[ARSN]_4m_l	MultiBlend4_et1	full		blend4	6	1860	
+m34_01_00_00	M[ARSN]_4m_et1_l	MultiBlend4_et1	full		blend2,opaque	4	326	AlbedoMap_2 100%, AlbedoMap_3 100%, NormalMap_2 100%, NormalMap_3 100%, AlbedoMap_1 58%, BlendEdgeTexture 58%, NormalMap_1 58%
+m34_01_00_00	M[A]	GXFlver_ColDif	full		plain	2	11	
+m32_00_00_00			UNKNOWN	DS3's material files don't have it	opaque	2	924	
+m32_00_00_00	M[ARSN]_e_tr	GXFlver_ColDifSpcBumpTr	in part	a little light shining through (solid ones only)	edge	2	93077	
+m32_00_00_00	M[ARSN]_2m_et1_mt1_l	MultiBlend2_et1_mt1	in part	soft edges between its layers	opaque-metal	2	4472	BlendEdgeTexture 100%, BlendMaskTexture 100%, AlbedoMap_1 50%, NormalMap_1 50%
+m32_00_00_00	M[ARSN]_4m_et1_mt1_l	MultiBlend4_et1_mt1	in part	soft edges between its layers	opaque	10	4170	BlendEdgeTexture 100%, BlendMaskTexture 80%, AlbedoMap_1 60%, AlbedoMap_2 60%, AlbedoMap_3 60%, NormalMap_1 60%, NormalMap_2 60%, NormalMap_3 60%
+m32_00_00_00	M[ARSN]_l_p_m	GXFlver_ColDifSpcPomMulMask	in part	the depth of its pattern	opaque,opaque-metal	2	123	BlendMaskTexture 100%, DiffuseTexture 100%, BumpmapTexture 50%
+m32_00_00_00	M[ARSN]_4m_vmt1_l	MultiBlend4_et1_mt1	in part	soft edges between its layers	opaque	2	109	AlbedoMap_1 100%, AlbedoMap_2 100%, AlbedoMap_3 100%, BlendEdgeTexture 100%, BlendMaskTexture 100%, NormalMap_1 100%, NormalMap_2 100%, NormalMap_3 100%
+m32_00_00_00	M[ARSN]_l_p	GXFlver_ColDifSpcPom	in part	the depth of its pattern	opaque	2	62	
+m32_00_00_00	M[ARSN]_3m_vmp1_l	MultiBlend3_et1_mp1	in part	soft edges between its layers	opaque	2	16	AlbedoMap_1 100%, AlbedoMap_2 100%, NormalMap_1 100%, NormalMap_2 100%
+m32_00_00_00	M[ARSN]_l	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	2941	38617572	
+m32_00_00_00	M[ARSN]_2m_et1_l	MultiBlend2_et1	full		blend2,blend2-metal,opaque,opaque-metal	273	3739877	AlbedoMap_1 6%, BlendEdgeTexture 6%, NormalMap_1 6%
+m32_00_00_00	M[ARSN]_e_grass	GXFlver_GrassSpcBump	full		edge	67	2026165	
+m32_00_00_00	M[ARSN]_2m_l	MultiBlend2_et1	full		blend2,blend2-metal,opaque,opaque-metal	1066	949731	AlbedoMap_1 6%, BlendEdgeTexture 5%, NormalMap_1 3%
+m32_00_00_00	M[ARSN]_l_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	49	805288	
+m32_00_00_00	M[ARSN]_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	156	719745	
+m32_00_00_00	M[ARSN]_3m_l	MultiBlend3_et1	full		blend2,blend3,opaque	1144	433546	AlbedoMap_2 48%, NormalMap_2 48%, AlbedoMap_1 46%, NormalMap_1 46%, BlendEdgeTexture 44%
+m32_00_00_00	M[ARSN]	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	68	403153	
+m32_00_00_00	M[ARSN]_4m_et1_l	MultiBlend4_et1	full		blend2,blend3,blend4,opaque,opaque-metal	16	61586	AlbedoMap_3 83%, NormalMap_3 83%, AlbedoMap_2 77%, NormalMap_2 77%, AlbedoMap_1 30%, BlendEdgeTexture 24%, NormalMap_1 24%
+m32_00_00_00	M[ARSN]_4m_l	MultiBlend4_et1	full		blend2,blend3,blend4,opaque	121	56497	AlbedoMap_3 70%, NormalMap_3 70%, AlbedoMap_1 58%, NormalMap_1 58%, AlbedoMap_2 15%, NormalMap_2 15%, BlendEdgeTexture 10%
+m32_00_00_00	M[ARSN]_3m_et1_l	MultiBlend3_et1	full		blend2,blend2-metal,blend3,opaque	24	44534	AlbedoMap_1 27%, NormalMap_1 24%, AlbedoMap_2 4%, BlendEdgeTexture 4%, NormalMap_2 4%
+m32_00_00_00	M[A]_al_m_NoLight_Opacity	Fujir_Nolight_OpacityBlend	full		nolight-opacity	14	42350	
+m32_00_00_00	M[ARSN]_2m_et1	MultiBlend2_et1	full		blend2	1	14097	
+m32_00_00_00	M[ARSN]_l_m	GXFlver_ColDifSpcBumpMulMask	full		blend2,blend2-metal,opaque,opaque-metal	11	4783	BlendMaskTexture 22%, BumpmapTexture 15%, DiffuseTexture 15%, BumpmapTexture2 8%, DiffuseTexture2 8%
+m32_00_00_00	M[A]	GXFlver_ColDif	full		plain	10	40	
+m41_00_00_00	M[ARSN]_3m_edg_l	MultiBlend3_et1_e	in part	soft edges between its layers	opaque	1	1139	BlendEdgeTexture 100%
+m41_00_00_00	M[ARSN]_l	GXFlver_ColDifSpcBump	full		opaque	313	11311642	
+m41_00_00_00	M[ARSN]_l_m	GXFlver_ColDifSpcBumpMulMask	full		blend2,blend2-metal,opaque,opaque-metal	207	2509972	BlendMaskTexture 14%
+m41_00_00_00	M[ARSN]_2m_l	MultiBlend2_et1	full		blend2	83	1253285	
+m41_00_00_00	M[A]_e_grass	GXFlver_Grass	full		edge	6	430623	
+m41_00_00_00	M[ARSN]_4m_l	MultiBlend4_et1	full		blend3,blend4	21	391350	AlbedoMap_3 18%, NormalMap_3 18%, AlbedoMap_2 9%, NormalMap_2 9%
+m41_00_00_00	M[ARSN]_m	GXFlver_ColDifSpcBumpMulMask	full		blend2	6	223056	
+m41_00_00_00	M[ARSN]_3m_l	MultiBlend3_et1	full		blend2,blend3	45	196462	AlbedoMap_1 21%, NormalMap_1 21%
+m41_00_00_00	M[ARSN]_l_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	26	166513	
+m41_00_00_00	M[ARSN]_em_e	GXFlver_ColDifSpcBumpEmi	full		edge	6	158156	EmissiveTexture 100%
+m41_00_00_00	M[ARSN]	GXFlver_ColDifSpcBump	full		opaque-metal	2	33431	
+m41_00_00_00	M[ARSN]_l_env	GXFlver_ColDifSpcBumpEnv	full		opaque	2	28322	
+m41_00_00_00	M[A]	GXFlver_ColDif	full		plain	1	27563	
+m41_00_00_00	M[A]_2m_NoLight_scroll	MultiBlend2_et1_nolight_MuitiBlendMask	full		nolight-dome	1	3713	
+m41_00_00_00	M[A]_al_NoLight	GXFlver_Col	full		nolight-blend	3	2025	
+m41_00_00_00	M[A]_NoLight	GXFlver_Col	full		nolight	2	949	
+m41_00_00_00	M[A]_e	GXFlver_ColDif	full		edge	1	164	
+m41_00_00_00	M[ARSN]_e	GXFlver_ColDifSpcBump	full		edge	5	92	
+m50_00_00_00	M[ARSN]_Water_DL	GXFlver_WaterBumpTri	in part	the picture on the water (its mean colour) and its third ripples	water	3	835	
+m50_00_00_00	M[ARSN]_l	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	2552	39047878	
+m50_00_00_00	M[ARSN]_l_m	GXFlver_ColDifSpcBumpMulMask	full		blend2,opaque	813	17214535	BlendMaskTexture 13%, BumpmapTexture 1%, BumpmapTexture2 1%, DiffuseTexture 1%, DiffuseTexture2 1%
+m50_00_00_00	M[ARSN]_2m_l	MultiBlend2_et1	full		blend2,opaque	1019	8587389	AlbedoMap_1 1%, BlendEdgeTexture 1%, NormalMap_1 1%
+m50_00_00_00	M[ARSN]	GXFlver_ColDifSpcBump	full		opaque	393	3927029	
+m50_00_00_00	M[ARSN]_3m_l	MultiBlend3_et1	full		blend2,blend3,opaque	375	1904902	AlbedoMap_1 19%, NormalMap_1 19%, AlbedoMap_2 3%, NormalMap_2 3%, BlendEdgeTexture 2%
+m50_00_00_00	M[ARSN]_l_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	457	1087055	
+m50_00_00_00	M[RockBlendA]_l	RockBlend	full		slope	59	271738	
+m50_00_00_00	M[A]_l_e_grass	GXFlver_Grass	full		edge	187	267333	
+m50_00_00_00	M[ARSN]_4m_l	MultiBlend4_et1	full		blend4	6	151776	
+m50_00_00_00	M[ARSN]_l_al	GXFlver_ColDifSpcBump	full		alpha	28	99357	
+m50_00_00_00	M[ARSN]_2m	MultiBlend2_et1	full		blend2	5	88270	
+m50_00_00_00	M[ARSN]_l_env	GXFlver_ColDifSpcBumpEnv	full		opaque,opaque-metal	18	24286	
+m50_00_00_00	M[ARSN]_2m_et1_l	MultiBlend2_et1	full		blend2,opaque	9	5515	AlbedoMap_1 10%, NormalMap_1 10%
+m50_00_00_00	M[A]_NoLight	GXFlver_Col	full		nolight	9	4127	
+m50_00_00_00	M[A]_al_m_NoLight_Opacity	Fujir_Nolight_OpacityBlend	full		nolight-opacity	3	3858	
+m50_00_00_00	M[A]_al_NoLight	GXFlver_Col	full		nolight-blend	7	3363	
+m50_00_00_00	M[A]	GXFlver_ColDif	full		plain	1	3343	
+m50_00_00_00	M[ARSN]_l_al_grass	GXFlver_GrassSpcBump	full		alpha	5	1275	
+m50_00_00_00	M[A]_2m_NoLight_scroll	MultiBlend2_et1_nolight_MuitiBlendMask	full		nolight-dome	1	338	
+m50_00_00_00	C[ARSN]_e_Cloth	GXFlver_ColDifSpcBump	full		edge	3	121	
+m50_00_00_00	M[ARSN]_al	GXFlver_ColDifSpcBump	full		alpha	1	20	
+m51_00_00_00	M[ARSN]_Water	GXFlver_WaterBumpTri	in part	the picture on the water (its mean colour) and its third ripples	water	1	14265	
+m51_00_00_00	M[ARSN]_tr_al	GXFlver_ColDifSpcBumpTr	in part	a little light shining through (solid ones only)	alpha	61	1358	
+m51_00_00_00	M[ARSN]_3m_edg_l	MultiBlend3_et1_e	in part	soft edges between its layers	opaque	3	663	BlendEdgeTexture 100%
+m51_00_00_00	M[ARSN]_Water_DL	GXFlver_WaterBumpTri	in part	the picture on the water (its mean colour) and its third ripples	water	1	194	
+m51_00_00_00	M[ARSN]_l	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	3871	48255522	
+m51_00_00_00	M[RockBlendA]_l	RockBlend	full		slope	1365	10849436	
+m51_00_00_00	M[ARSN]	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	206	10187218	
+m51_00_00_00	M[ARSN]_l_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	846	8538679	
+m51_00_00_00	M[ARSN]_2m_l	MultiBlend2_et1	full		blend2,opaque	263	3636561	BlendEdgeTexture 57%, AlbedoMap_1 53%, NormalMap_1 52%
+m51_00_00_00	M[ARSN]_l_e_grass	GXFlver_GrassSpcBump	full		edge	147	3360669	
+m51_00_00_00	M[ARSN]_l_m	GXFlver_ColDifSpcBumpMulMask	full		blend2,blend2-metal,opaque	160	2779074	DiffuseTexture 5%, BlendMaskTexture 4%
+m51_00_00_00	M[RockBlendA]	RockBlend	full		slope	188	2141979	
+m51_00_00_00	M[ARSN]_l_env	GXFlver_ColDifSpcBumpEnv	full		opaque	20	266717	
+m51_00_00_00	M[ARSN]_3m_l	MultiBlend3_et1	full		blend2,blend3,opaque	57	150693	AlbedoMap_2 28%, NormalMap_2 25%, NormalMap_1 9%, BlendEdgeTexture 7%, AlbedoMap_1 6%
+m51_00_00_00	M[A]	GXFlver_ColDif	full		plain	16	140377	
+m51_00_00_00	M[A]_e	GXFlver_ColDif	full		edge	6	62668	
+m51_00_00_00	M[ARSN]_2m	MultiBlend2_et1	full		opaque	44	47608	AlbedoMap_1 100%, BlendEdgeTexture 100%, NormalMap_1 100%
+m51_00_00_00	M[ARSN]_l_al	GXFlver_ColDifSpcBump	full		alpha	16	40994	
+m51_00_00_00	M[A]_l_e_grass	GXFlver_Grass	full		edge	1	28250	
+m51_00_00_00	M[A]_al_m_NoLight_Opacity	Fujir_Nolight_OpacityBlend	full		nolight-opacity	6	8107	
+m51_00_00_00	M[A]_NoLight_e	GXFlver_Col	full		nolight-edge	1	2226	
+m51_00_00_00	M[A]_NoLight	GXFlver_Col	full		nolight	3	2021	
+m51_00_00_00	M[ARSN]_2m_et1_l	MultiBlend2_et1	full		blend2,opaque	10	711	NormalMap_1 50%, BlendEdgeTexture 20%
+m51_00_00_00	M[A]_al_NoLight	GXFlver_Col	full		nolight-blend	3	423	
+m51_00_00_00	M[A]_2m_NoLight_scroll	MultiBlend2_et1_nolight_MuitiBlendMask	full		nolight-dome	2	275	
+m51_00_00_00	M[ARSN]_4m_l	MultiBlend4_et1	full		blend3,blend4	4	38	AlbedoMap_2 75%, NormalMap_2 75%
+m51_00_00_00	M[ARSN]_e	GXFlver_ColDifSpcBump	full		edge	1	12	
+m51_01_00_00	M[ARSN]_tr	GXFlver_ColDifSpcBumpTr	in part	a little light shining through (solid ones only)	opaque	1	319	
+m51_01_00_00	M[RockBlendA]_l	RockBlend	full		slope	621	13405791	
+m51_01_00_00	M[ARSN]_l	GXFlver_ColDifSpcBump	full		opaque	331	3365751	
+m51_01_00_00	M[SandBlendA]_l	SandBlend	full		sand	1	98116	
+m51_01_00_00	M[ARSN]	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	2	69889	
+m51_01_00_00	M[RockBlendA]	RockBlend	full		slope	2	45113	
+m51_01_00_00	M[ARSN]_2m_l	MultiBlend2_et1	full		blend2	51	26416	
+m51_01_00_00	M[A]_al_m_NoLight_Opacity	Fujir_Nolight_OpacityBlend	full		nolight-opacity	1	10109	
+m51_01_00_00	M[ARSN]_l_e	GXFlver_ColDifSpcBump	full		edge	5	7946	
+m51_01_00_00	M[SandBlendB]_l	SandBlend_2	full		sand	1	1701	
+m51_01_00_00	M[A]_al_NoLight	GXFlver_Col	full		nolight-blend	1	16	
+objects	C[Fur]	Fur_FDP	UNKNOWN	everything but one layer	opaque	17	300109	
+objects	M[ARSN][cinder]_e	C_ARSN_cinder	UNKNOWN	everything but one layer	edge,edge-metal	5	42540	
+objects	o001030_PhantomSword	GXFlver_Sword	UNKNOWN	everything but one layer	plain	25	41925	
+objects	P_WP[ARSN]	GXFlver_Equip	UNKNOWN	everything but one layer	opaque,opaque-metal	2	32543	
+objects	M[ARSN][cinder]	C_ARSN_cinder	UNKNOWN	everything but one layer	opaque	1	11776	
+objects	M[BloodBlend]	BloodBlend	UNKNOWN	everything but one layer	opaque	4	5992	AlbedoMap_1 100%, BlendEdgeTexture 100%, Blood_BlendMask 100%, Blood_BlendMask2 100%, FlowMap_0 100%, NormalMap_1 100%, NormalMap_2 100%, NormalMap_3 100%
+objects	M[Veil] 	Veill	UNKNOWN	everything but one layer	opaque	6	5242	
+objects	P_BD[ARSN]	SAT_Equip	UNKNOWN	everything but one layer	opaque-metal	1	4652	
+objects	P_LG[ARSN]	SAT_Equip	UNKNOWN	everything but one layer	opaque-metal	1	3381	
+objects	P_AM[ARSN]	SAT_Equip	UNKNOWN	everything but one layer	opaque-metal	1	1574	
+objects	P_HD[ARSN]	SAT_Equip	UNKNOWN	everything but one layer	opaque-metal	1	898	
+objects	P_BD[ARSN]_Cloth	SAT_Equip	UNKNOWN	everything but one layer	opaque-metal	1	311	
+objects	M[A]_2m_NoLight	MultiBlend2_et1_nolight	UNKNOWN	everything but one layer	nolight	1	196	
+objects	M[DSB]		UNKNOWN	DS3's material files don't have it	opaque	1	101	
+objects	P_BD[ARSN]_e_Cloth	SAT_Equip	UNKNOWN	everything but one layer	edge-metal	1	75	
+objects	M[DSB]_Alp_1bit		UNKNOWN	DS3's material files don't have it	edge	1	55	
+objects	P_BD[ARSN]_e	SAT_Equip	UNKNOWN	everything but one layer	edge-metal	1	21	
+objects	M[ARSN]_tr	GXFlver_ColDifSpcBumpTr	in part	a little light shining through (solid ones only)	opaque,opaque-metal	3521	3635100	
+objects	M[ARSN]_e_tr	GXFlver_ColDifSpcBumpTr	in part	a little light shining through (solid ones only)	edge	2858	1771284	
+objects	M[ARSN]_tr_e	GXFlver_ColDifSpcBumpTr	in part	a little light shining through (solid ones only)	edge	50	571061	
+objects	M[ARSN]_2m_edg	MultiBlend2_et1_e	in part	soft edges between its layers	opaque,opaque-metal	19	213055	
+objects	C[ARSN]_SSS_e	GXFlver_SSS	in part	light spreading under the surface	edge	16	211328	
+objects	C[ARSN]_SSS	GXFlver_SSS	in part	light spreading under the surface	opaque,opaque-metal	18	49531	
+objects	M[ARSN]_e_Cloth_Decal	GXFlver_ColDifSpcBumpTr	in part	a little light shining through (solid ones only)	edge,edge-metal	88	25490	
+objects	M[ARSN]_SSS_e	GXFlver_SSS	in part	light spreading under the surface	edge	3	13446	
+objects	M[ARSN]_l_p_m	GXFlver_ColDifSpcPomMulMask	in part	the depth of its pattern	blend2	3	10325	
+objects	M[ARSN]_SSS	GXFlver_SSS	in part	light spreading under the surface	opaque-metal	1	8969	
+objects	M[ARSN]_4m_edg_l	MultiBlend4_et1_e	in part	soft edges between its layers	opaque	2	8231	BlendEdgeTexture 100%
+objects	M[ARSN]_tr_al	GXFlver_ColDifSpcBumpTr	in part	a little light shining through (solid ones only)	alpha	18	6054	
+objects	M[ARSN]_al_tr	GXFlver_ColDifSpcBumpTr	in part	a little light shining through (solid ones only)	alpha	18	4182	
+objects	M[ARSN]_l_p	GXFlver_ColDifSpcPom	in part	the depth of its pattern	opaque	2	1174	
+objects	M[ARSN]_p_m	GXFlver_ColDifSpcPomMulMask	in part	the depth of its pattern	blend2-metal	1	16	
+objects	M[ARSN]	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	10001	51697898	
+objects	M[ARSN]_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	3963	26744598	
+objects	M[ARSN]_l	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	1336	21255252	
+objects	M[ARSN]_Decal	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	1291	7123966	
+objects	M[ARSN]_m	GXFlver_ColDifSpcBumpMulMask	full		blend2,opaque	85	3862373	BlendMaskTexture 3%, BumpmapTexture2 2%, DiffuseTexture 2%, DiffuseTexture2 2%
+objects	M[ARSN]_2m	MultiBlend2_et1	full		blend2,blend2-metal,opaque,opaque-metal	472	3241863	NormalMap_1 5%, AlbedoMap_1 5%, BlendEdgeTexture 5%
+objects	M[ARSN]_l_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	624	3215142	
+objects	C[ARSN]	GXFlver_ColDifSpcBump	full		opaque	50	2904504	
+objects	C[ARSN]_e	GXFlver_ColDifSpcBump	full		edge,edge-metal	168	2644776	
+objects	P[ARSN]	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	273	750351	
+objects	M[ARSN]_em	GXFlver_ColDifSpcBumpEmi	full		opaque-glow	179	406919	
+objects	M[A]_add	GXFlver_ColDif	full		nolight-add	130	319842	
+objects	M[ARSN]_2m_l	MultiBlend2_et1	full		blend2,opaque	54	282413	AlbedoMap_1 8%, NormalMap_1 8%, BlendEdgeTexture 6%
+objects	M[ARSN]_e_Decal	GXFlver_ColDifSpcBump	full		edge,edge-metal	139	214930	
+objects	M[ARSN]_2m_et1	MultiBlend2_et1	full		blend2,blend2-metal,opaque,opaque-metal	48	195539	AlbedoMap_1 11%, BlendEdgeTexture 11%, NormalMap_1 5%
+objects	C[ARSN]_al	GXFlver_ColDifSpcBump	full		alpha	37	190180	
+objects	M[RockBlendA]	RockBlend	full		slope	7	152202	
+objects	C[ARSN]_Decal	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	40	109070	
+objects	C[ARSN]_e_Cloth	GXFlver_ColDifSpcBump	full		edge,edge-metal	146	87029	
+objects	M[ARSN]_l_m	GXFlver_ColDifSpcBumpMulMask	full		blend2,opaque	35	86045	BlendMaskTexture 4%, BumpmapTexture2 4%
+objects	M[A]_al_m_NoLight_Opacity	Fujir_Nolight_OpacityBlend	full		nolight-opacity	12	66781	
+objects	M[ARSN]_2m_et1_l	MultiBlend2_et1	full		blend2,opaque	11	66326	
+objects	M[A]_2m_NoLight_scroll	MultiBlend2_et1_nolight_MuitiBlendMask	full		nolight-dome	11	63200	
+objects	C[ARSN]_e_Cloth_Decal	GXFlver_ColDifSpcBump	full		edge	41	62800	
+objects	M[ARSN]_3m	MultiBlend3_et1	full		blend2,blend3	4	55788	AlbedoMap_2 34%, NormalMap_2 34%
+objects	M[ARSN]_m_em	MultiBlend2_et1_em	full		blend2-glow	39	54457	
+objects	M[ARSN]_em_Glow	GXFlver_ColDifSpcBumpEmiGlow	full		opaque,opaque-bloom	87	40364	
+objects	M[A]_al_NoLight	GXFlver_Col	full		nolight-blend	8	38380	
+objects	P[ARSN]_e	GXFlver_ColDifSpcBump	full		edge	21	29505	
+objects	C[ARSN]_Cloth_Decal	GXFlver_ColDifSpcBump	full		opaque	3	20631	
+objects	M[A]	GXFlver_ColDif	full		plain	37	17091	
+objects	M[ARSN]_e_grass	GXFlver_GrassSpcBump	full		edge	21	16922	
+objects	M[A]_e	GXFlver_ColDif	full		edge	3	13156	
+objects	M[ARSN]_4m_l	MultiBlend4_et1	full		blend4	1	12754	
+objects	m32_[A]_al_NoLight	GXFlver_Col	full		nolight-blend	1	11972	
+objects	M[ARSN]_d	GXFlver_ColDifSpcBump	full		opaque,opaque-metal	4	10607	
+objects	M[ARSN]_al	GXFlver_ColDifSpcBump	full		alpha	9	7641	
+objects	M[RockBlendA]_l	RockBlend	full		slope	2	6997	
+objects	M[ARSN]_3m_l	MultiBlend3_et1	full		blend2,blend3	5	5497	AlbedoMap_1 15%, NormalMap_1 15%
+objects	M[ARSN]_em_Decal	GXFlver_ColDifSpcBumpEmi	full		opaque-glow	129	5160	
+objects	C[ARSN]_e_Decal	GXFlver_ColDifSpcBump	full		edge,edge-metal	6	5009	
+objects	M[A]_al	GXFlver_ColDif	full		alpha	8	4124	
+objects	M[A]_NoLight	GXFlver_Col	full		nolight	4	984	
+objects	M[A]_NoLight_e	GXFlver_Col	full		nolight-edge	2	12	
