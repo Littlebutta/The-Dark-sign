@@ -62,6 +62,7 @@ const string Usage = """
       spells-plan                  dry run of the spell rows on the regulations only (no archives, no casts)
       anim-selftest                offline checks of the bone retargeting (rest-pose corrections) and spline rotation rewrite
       weapon-diag bones            how each shared player bone rests in both games and how its DS3 rotation is carried over
+      weapon-diag anims            the animations both games' weapons carry themselves: whips, bows, flags (read only)
       effects-selftest             offline checks of the effect visual, bullet and resident effect ports
       map-survey [map ids]         report both games' map files for the ported slots (layouts, binders, textures, events)
       cutscene-survey [names] [er:names]  report DS3 remo and Elden Ring cutscene binders (layout, MQB timeline, Havok)
