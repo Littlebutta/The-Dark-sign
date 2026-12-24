@@ -60,6 +60,8 @@ public static class MapDiag
             return EnvMaps(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("lightvol", StringComparison.OrdinalIgnoreCase))
             return MapLightDiag.Run(ctx, args.Skip(1).ToList());
+        if (args.Count > 0 && args[0].Equals("lightmaps", StringComparison.OrdinalIgnoreCase))
+            return MapSurfaceLightDiag.Run(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("collision", StringComparison.OrdinalIgnoreCase))
             return MapCollisionDiag.Run(ctx, args.Skip(1).ToList());
         if (args.Count > 0 && args[0].Equals("ground", StringComparison.OrdinalIgnoreCase))
@@ -101,6 +103,7 @@ public static class MapDiag
             Console.Error.WriteLine("map-diag gparam [[ds3:|er:]map ID...] (default: the slots' hosts, Stormveil and the DS3 maps)");
             Console.Error.WriteLine("map-diag envmap [ER map ID...]     (default: the slots' hosts and Stormveil)");
             Console.Error.WriteLine("map-diag lightvol [ER map ID...]   (light volumes, ivinfo, lightmap materials; DS3 light probes and lightmaps)");
+            Console.Error.WriteLine("map-diag lightmaps [DS3 map ID...] (DS3's lightmaps: scales, directions and their turn, light on floors against the probes)");
             Console.Error.WriteLine("map-diag collision [DS3 map ID...] [--at x,y,z ...]   (h/l body settings, collision parts, ground under points)");
             Console.Error.WriteLine("map-diag stand-ins [DS3 map ID...] (low-detail stand-ins and far views the port leaves out, from DS3's files)");
             Console.Error.WriteLine("map-diag people [DS3 map ID...]    (DS3's people: rows, DS3 teams, team script lines; what the built mod placed and its teams)");

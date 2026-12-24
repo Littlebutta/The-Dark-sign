@@ -1,0 +1,88 @@
+using System.Numerics;
+using BCnEncoder.Shared;
+using SoulsFormats;
+
+namespace DarkSign.Porter.Maps;
+
+/// <summary>Offline checks for DS3's lightmaps (<see cref="MapSurfaceLight"/>): the decode and the points on a surface.</summary>
+public static partial class MapPortChecks
+{
+    private static IEnumerable<(string Name, Action Test)> SurfaceLightChecks()
+    {
+        yield return ("lightmaps: DS3's scale, offset, HDR scale and atlas corners are read as DS3's shaders use them", SurfaceDecode);
+        yield return ("lightmaps: points stand evenly on a placed mesh with the light of their own texel", SurfaceScatter);
+        yield return ("lightmaps: the turn that puts light in front of the surfaces it was baked on is found", SurfaceTurn);
+    }
+
+    private static void SurfaceDecode()
+    {
+        // Firelink Shrine's values (m40_00_0000), as its frame shows them: 1.2 x 0.6 / 0.8 / 1, offset 1.
+        var gp = new GPARAM { Game = GPARAM.GPGame.DarkSouls3 };
+        GPARAM.Param F(string name, float v) => P("Dominant Param  Dominant Sharpness " + name, GPARAM.ParamType.Float, v);
+        gp.Groups.Add(G("Dominant Light", F("Offset", 1), F("RGB Scale", 1.2f), F("R Scale", 0.6f), F("G Scale", 0.8f), F("B Scale", 1)));
+        var decode = MapSurfaceLight.DecodeOf(gp);
+        Expect(Vector3.Distance(decode.Scale, new Vector3(0.72f, 0.96f, 1.2f)) < 1e-5f && decode.Offset == 1, $"Firelink: {decode}");
+        Expect(MapSurfaceLight.DecodeOf(new GPARAM { Game = GPARAM.GPGame.DarkSouls3 }) == MapSurfaceLight.Decode.Plain, "a map without the group: plain numbers");
+        var t = new TPF.Texture { FloatStruct = new TPF.FloatStruct { Unk00 = MapSurfaceLight.HdrScaleBlock, Values = [0.5f, 0.25f, 2] } };
+        Expect(MapSurfaceLight.HdrScale(t) == new Vector3(0.5f, 0.25f, 2) && MapSurfaceLight.HdrScale(new TPF.Texture()) is null, "the HDR scale is the entry's float block 1020");
+
+        var btab = new BTAB { Entries = [] };
+        btab.Entries.Add(new BTAB.Entry { PartName = "m000110_1000", MaterialName = "stone", AtlasID = 1, UVOffset = new Vector2(0.5f, 0), UVScale = new Vector2(0.25f) });
+        btab.Entries.Add(new BTAB.Entry { PartName = "m000110_1000", MaterialName = "moss", AtlasID = 2, UVOffset = new Vector2(0, 0.5f), UVScale = new Vector2(0.25f) });
+        btab.Entries.Add(new BTAB.Entry { PartName = "m000110_1001", MaterialName = "stone", AtlasID = 3 });
+        var corners = new MapSurfaceLight.Corners(btab);
+        Expect(corners.Of("M000110_1000", "Moss")?.AtlasID == 2 && corners.Of("m000110_1000", "other") is null && corners.Of("m000110_1001", "other")?.AtlasID == 3
+               && corners.Of("m000111_1000", "stone") is null, "each placement's material takes its own corner of the atlas");
+    }
+
+    private static (FLVER2.Mesh Mesh, MapSurfaceLight.Image Light, MapSurfaceLight.Image Direction) LitQuad()
+    {
+        // A 10 x 10 m floor whose second UV runs 0 to 1; the lightmap's left half is bright, its right half black.
+        var mesh = new FLVER2.Mesh();
+        foreach (var c in new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) })
+            mesh.Vertices.Add(new FLVER.Vertex { Positions = [new Vector3(c.X * 10, 0, c.Y * 10)], Normals = [Vector3.UnitY], UVs = [Vector3.Zero, new Vector3(c, 0)] });
+        mesh.FaceSets.Add(new FLVER2.FaceSet(FLVER2.FaceSet.FSFlags.None, false, true, 0, [0, 1, 2, 0, 2, 3]));
+        var first = Enumerable.Range(0, 64).Select(i => i % 8 < 4 ? new ColorRgba32(128, 128, 128, 255) : new ColorRgba32(0, 0, 0, 0)).ToArray();
+        // Straight up: (0.5, 1, 0.5).
+        var second = Enumerable.Repeat(new ColorRgba32(128, 255, 128, 51), 64).ToArray();
+        return (mesh, new MapSurfaceLight.Image(first, 8, 8, new Vector3(2, 2, 2), false), new MapSurfaceLight.Image(second, 8, 8, Vector3.One, false));
+    }
+
+    private static void SurfaceScatter()
+    {
+        var (mesh, light, direction) = LitQuad();
+        var points = new List<MapSurfaceLight.Point>();
+        // Twice as large, moved by 100 m: 400 m2 at one point per 2 m2.
+        MapSurfaceLight.Scatter(mesh, Matrix4x4.CreateScale(2) * Matrix4x4.CreateTranslation(100, 5, 0), 7, light, direction, Vector2.Zero, Vector2.One, _ => 2, points);
+        Expect(Math.Abs(points.Count - 200) <= 1 && points.All(p => MathF.Abs(p.Position.Y - 5) < 1e-3f && p.Position.X is >= 100 and <= 120 && Vector3.Distance(p.Normal, Vector3.UnitY) < 1e-3f && p.Part == 7),
+            $"{points.Count} points for 400 m2 at 2 m2 each");
+        foreach (var x in new[] { 100, 110 })
+            foreach (var z in new[] { 0, 10 })
+                Expect(points.Count(p => p.Position.X >= x && p.Position.X < x + 10 && p.Position.Z >= z && p.Position.Z < z + 10) is >= 45 and <= 55, "spread evenly over the quarters");
+        // 0.5 squared x the HDR scale 2.
+        Expect(points.Where(p => p.Position.X is > 102 and < 108).All(p => MathF.Abs(p.Light.X - 0.504f) < 0.002f && p.SunMask == 1)
+               && points.Where(p => p.Position.X is > 112 and < 118).All(p => p.Light == Vector3.Zero && p.SunMask == 0), "each point has its own texel's light, squared, times the HDR scale");
+        var lit = points.First(p => p.Light.X > 0.4f);
+        var (l, s) = lit.Decoded(new MapSurfaceLight.Decode(new Vector3(1, 0.5f, 1), 0.3f));
+        Expect(MathF.Abs(s - 0.5f) < 1e-4f && MathF.Abs(l.Y / l.X - 0.5f) < 1e-4f && lit.Direction.Y > 0.99f, $"sharpness 0.2 + offset 0.3 ({s}), the map's colour, light from above");
+        // A placement lit from the atlas's right half sees only black.
+        points.Clear();
+        MapSurfaceLight.Scatter(mesh, Matrix4x4.Identity, 0, light, direction, new Vector2(0.6f, 0), new Vector2(0.3f, 1), _ => 1, points);
+        Expect(points.Count > 90 && points.All(p => p.Light == Vector3.Zero), "the atlas corner moves and scales the lightmap UV");
+    }
+
+    private static void SurfaceTurn()
+    {
+        // Walls facing every way, each lit by light stored 28 degrees off (Firelink's map offset) and scattered by up to 60 degrees.
+        var stored = Matrix4x4.CreateRotationY(-28 * MathF.PI / 180);
+        var random = new Random(1);
+        var points = Enumerable.Range(0, 2000).Select(i =>
+        {
+            var n = Vector3.TransformNormal(Vector3.UnitZ, Matrix4x4.CreateRotationY(i * 0.7f));
+            var d = Vector3.TransformNormal(n, Matrix4x4.CreateRotationY((float)(random.NextDouble() * 2 - 1) * MathF.PI / 3));
+            return (n, Vector3.TransformNormal(d, stored));
+        }).ToList();
+        var (degrees, leaning) = MapSurfaceLightDiag.Turn(points);
+        Expect(MathF.Abs(degrees - 28) < 3 && leaning is > 0.7f and < 0.95f, $"found {degrees:0.0} degrees, leaning {leaning:0.00}");
+    }
+}

@@ -33,6 +33,8 @@ public static partial class MapPortChecks
             yield return check;
         foreach (var check in LightingChecks())
             yield return check;
+        foreach (var check in SurfaceLightChecks())
+            yield return check;
         foreach (var check in BakedLightChecks())
             yield return check;
         foreach (var check in AtmosphereChecks())
