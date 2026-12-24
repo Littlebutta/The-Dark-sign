@@ -51,7 +51,7 @@ public sealed class MapModelPort
 
     /// <summary>The kinds of template, in the order their GX lists and layouts are written.</summary>
     public static readonly string[] Kinds = ["opaque", "edge", "alpha", "nolight", "water", "nolight-blend", "nolight-edge", "nolight-add", "nolight-opacity", "edge-plain", "plain", "lightmap",
-        .. MapSurfaces.Matbins.Keys, .. MapGlow.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSlopeBlends.Kind, MapSandBlends.Kind, .. MapDs3Blends.Kinds, MapWindows.Kind, MapLava.Kind, MapWind.Kind, MapWind.PlainKind, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
+        .. MapSurfaces.Matbins.Keys, .. MapGlow.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSlopeBlends.Kind, MapSandBlends.Kind, MapEmbers.Kind, .. MapDs3Blends.Kinds, MapWindows.Kind, MapLava.Kind, MapWind.Kind, MapWind.PlainKind, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
 
     /// <summary>The kinds the template search looks for in the template maps (water comes from <see cref="WaterBinders"/>).</summary>
     public static readonly string[] SearchedKinds = ["opaque", "edge", "alpha", "nolight"];
@@ -397,6 +397,9 @@ public sealed class MapModelPort
     /// <summary>What became of DS3's lit windows (<see cref="MapWindows"/>), for the port log.</summary>
     public MapWindows.Stats Windows { get; } = new();
 
+    /// <summary>What became of DS3's embers (<see cref="MapEmbers"/>), for the port log.</summary>
+    public MapEmbers.Stats Embers { get; } = new();
+
     /// <summary>What became of DS3's lava (<see cref="MapLava"/>), for the port log.</summary>
     public MapLava.Stats Lavas { get; } = new();
 
@@ -543,6 +546,9 @@ public sealed class MapModelPort
         // Gael's desert (SandBlend).
         if (!plain && MapSandBlends.Template(matbins, templates["opaque"].GxList) is { } sand)
             templates[sand.Kind] = sand;
+        // The glowing floors and roots of the Demon Ruins (MultiBlend2_et1_em_Mask).
+        if (!plain && MapEmbers.Template(matbins, templates["opaque"].GxList) is { } fire)
+            templates[fire.Kind] = fire;
         // Bricks with depth and carpets with cut-out edges: DS3's own shaders, which Elden Ring still ships.
         if (!plain)
             foreach (var own in MapDs3Blends.Templates(matbins, templates["opaque"].GxList))
@@ -1471,6 +1477,8 @@ public sealed class MapModelPort
         {
             if (layered.Materials.TryGetValue(m, out var spec))
             {
+                foreach (var name in spec.Embers is { } fire ? MapEmbers.Reads(fire) : [])
+                    MapMaterialCoverage.Read(read, name);
                 foreach (var name in spec.Layers.SelectMany(l => new[] { l.Albedo, l.Normal, l.Glow?.Texture }).Append(spec.Edge).Append(spec.Sand?.Detail.Name).Append(spec.Sand?.Shape.Name).Concat(spec.Ds3 is null ? [] : spec.Layers.Select(l => l.Metal)))
                     MapMaterialCoverage.Read(read, name);
                 ConvertLayered(flver, m, spec, ds3Id);
@@ -1763,6 +1771,11 @@ public sealed class MapModelPort
         }
         if (spec.Glows)
             Glows.Took(spec.Kind, [.. spec.Layers.Select(l => l.Glow)]);
+        if (spec.Embers is { } embers)
+        {
+            Textures.Add(embers.Texture);
+            Embers.Took(embers, spec.GlowScale);
+        }
         // Told now: two materials that differ in a reflectance map alone, which the plain shaders don't read, are one.
         spec = spec with { Layers = spec.Layers.Select(l => l with { Reflectance = null }).ToList() };
         if (spec.Edge is not null)

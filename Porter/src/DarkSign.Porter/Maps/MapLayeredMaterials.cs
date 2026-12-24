@@ -33,8 +33,8 @@ public static class MapLayeredMaterials
 
     public static bool IsLayered(string kind) => kind.StartsWith("blend", StringComparison.Ordinal) || kind == MapSlopeBlends.Kind || kind == MapSandBlends.Kind || MapDs3Blends.Is(kind);
 
-    // [Mb2] and its metal version; the glowing one (MapGlow) is laid out and numbered as [Mb3].
-    private static bool TwoLayers(string kind) => kind.StartsWith("blend2", StringComparison.Ordinal) && kind != MapGlow.LayeredKind;
+    // [Mb2] and its metal version; the glowing ones (MapGlow, MapEmbers) are laid out and numbered as [Mb3].
+    private static bool TwoLayers(string kind) => kind.StartsWith("blend2", StringComparison.Ordinal) && kind is not (MapGlow.LayeredKind or MapEmbers.Kind);
 
     /// <summary>
     /// One texture layer. <paramref name="Tint"/> is its colour under --tint-materials, <paramref name="Reflectance"/>
@@ -52,11 +52,12 @@ public static class MapLayeredMaterials
     /// a direction instead (<see cref="MapSlopeBlends"/>); its normal map is the detail laid over both. <paramref name="GlowScale"/>: the strength of the port's glow over DS3's.
     /// <paramref name="Sand"/>: what the desert holds besides (<see cref="MapSandBlends"/>); its edge texture is the mask that mixes its layers.
     /// <paramref name="Ds3"/>: drawn by one of DS3's own shaders (<see cref="MapDs3Blends"/>), whose layers' "metal" is DS3's reflectance map.
+    /// <paramref name="Embers"/>: the light it gives off through a moving mask (<see cref="MapEmbers"/>), instead of its layers' glow.
     /// </summary>
     public sealed record Spec(IReadOnlyList<Layer> Layers, string? Edge, Vector2 EdgeTiling, float K, float Sharpness, float EdgeScale, MapSlopeBlends.Step? Slope = null, float GlowScale = 1,
-        MapSandBlends.Sand? Sand = null, MapDs3Blends.Look? Ds3 = null)
+        MapSandBlends.Sand? Sand = null, MapDs3Blends.Look? Ds3 = null, MapEmbers.Spec? Embers = null)
     {
-        public string Kind => Ds3 is not null ? Ds3.Kind : Sand is not null ? MapSandBlends.Kind : Slope is not null ? MapSlopeBlends.Kind : Glows ? MapGlow.LayeredKind : "blend" + Layers.Count + (Layers.Any(l => l.Metal is not null) ? MapSurfaces.MetalSuffix : "");
+        public string Kind => Embers is not null ? MapEmbers.Kind : Ds3 is not null ? Ds3.Kind : Sand is not null ? MapSandBlends.Kind : Slope is not null ? MapSlopeBlends.Kind : Glows ? MapGlow.LayeredKind : "blend" + Layers.Count + (Layers.Any(l => l.Metal is not null) ? MapSurfaces.MetalSuffix : "");
 
         public bool Glows => Layers.Any(l => l.Glow is not null);
 
@@ -70,7 +71,8 @@ public static class MapLayeredMaterials
                 return string.Join("|", Layers.Select(l => $"{l.Albedo}|{l.Normal}|{l.Reflectance}|{V(l.AlbedoTiling)}|{V(l.NormalTiling)}")
                     .Append($"{Kind}|{Edge}|{V(EdgeTiling)}|{N(K)}|{N(Sharpness)}|{N(EdgeScale)}" + (Slope is null ? "" : "|" + Slope.Key) + (Sand is null ? "" : "|" + Sand.Key)
                         + (Ds3 is null ? "" : $"|{Ds3.Key}|" + string.Join("|", Layers.Select(l => l.Metal)))
-                        + (Glows ? $"|{N(GlowScale)}|" + string.Join("|", Layers.Select(l => l.Glow is null ? "" : l.Glow.Key + "*" + N(l.Glow.Strength))) : "")));
+                        + (Glows ? $"|{N(GlowScale)}|" + string.Join("|", Layers.Select(l => l.Glow is null ? "" : l.Glow.Key + "*" + N(l.Glow.Strength))) : "")
+                        + (Embers is null ? "" : $"|{N(GlowScale)}|{Embers.Key}")));
             }
         }
     }
@@ -295,13 +297,15 @@ public static class MapLayeredMaterials
     {
         foreach (var sampler in matbin.Samplers)
         {
-            var (path, tiling) = (spec.Ds3 is not null ? MapDs3Blends.SlotOf(sampler.Type) : spec.Sand is not null ? MapSandBlends.SlotOf(sampler.Type) : spec.Slope is not null ? MapSlopeBlends.SlotOf(sampler.Type) : spec.Glows ? MapGlow.SlotOf(sampler.Type) : SlotOf(spec.Kind, sampler.Type)) switch
+            var (path, tiling) = (spec.Embers is not null ? MapEmbers.SlotOf(sampler.Type) : spec.Ds3 is not null ? MapDs3Blends.SlotOf(sampler.Type) : spec.Sand is not null ? MapSandBlends.SlotOf(sampler.Type) : spec.Slope is not null ? MapSlopeBlends.SlotOf(sampler.Type) : spec.Glows ? MapGlow.SlotOf(sampler.Type) : SlotOf(spec.Kind, sampler.Type)) switch
             {
                 ("albedo", var k) => (spec.Layers[k].Albedo, spec.Layers[k].AlbedoTiling),
                 ("normal", var k) => (spec.Layers[k].Normal ?? MapModelPort.FlatNormal, spec.Layers[k].NormalTiling),
                 ("metallic", var k) => (spec.Layers[k].Metal ?? MapModelPort.BlackMetallic, spec.Layers[k].AlbedoTiling),
                 ("glow", var k) => spec.Layers.ElementAtOrDefault(k)?.Glow is { Texture: { } light } glow ? (light, glow.Tiling) : (MapModelPort.BlackMetallic, Vector2.One),
                 ("unread", _) => (MapModelPort.BlackMetallic, Vector2.One),
+                ("flat", _) => (MapModelPort.FlatNormal, Vector2.One),
+                ("embers", _) => (spec.Embers!.Texture, spec.Embers.Tiling),
                 _ => (spec.Edge ?? MapModelPort.LightmapEdge, spec.EdgeTiling),
             };
             sampler.Path = path;
@@ -316,10 +320,12 @@ public static class MapLayeredMaterials
                 param.Value = new[] { 1f, 1f, 1f };
             else if (param.Name == "g_GX_bEnableSSR" && param.Value is bool)
                 param.Value = false;
-            else if (spec.Slope is null && spec.Sand is null && spec.Ds3 is null && !spec.Glows && !TwoLayers(spec.Kind) && Slope.IsMatch(param.Name) && param.Value is float)
+            else if (spec.Slope is null && spec.Sand is null && spec.Ds3 is null && spec.Embers is null && !spec.Glows && !TwoLayers(spec.Kind) && Slope.IsMatch(param.Name) && param.Value is float)
                 param.Value = spec.K;
         }
-        if (spec.Sand is { } sand)
+        if (spec.Embers is { } embers)
+            MapEmbers.Fill(matbin, embers, spec.K, spec.GlowScale);
+        else if (spec.Sand is { } sand)
             MapSandBlends.Fill(matbin, sand);
         else if (spec.Slope is { } step)
             MapSlopeBlends.Fill(matbin, step);

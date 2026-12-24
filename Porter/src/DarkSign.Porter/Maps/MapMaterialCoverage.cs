@@ -46,7 +46,8 @@ public static class MapMaterialCoverage
         (new(@"^(GXFlver_ColDifSpcPom(MulMask)?(Env)?|MultiBlend2_et1_p|MultiBlend[23]_et1_e)$"), null),
         (new(@"^(MultiBlend[34]_et1_p|pom|Shininess_B_Height_A_pom)$"), "the depth of its pattern"),
         (new(@"^(GXFlver_\w*EmiGlow|GXFlver_\w*Emi|MultiBlend2_et1_em)$"), null),
-        (new(@"^MultiBlend2_et1_em_Mask2?$"), "the drift and pulse of its glow"),
+        (new(@"^MultiBlend2_et1_em_Mask$"), "the hues of its embers (one for all)"),
+        (new(@"^MultiBlend2_et1_em_Mask2$"), "the hues of its embers (one for all), and the change from one of their patterns to the other"),
         (new(@"^MultiBlend[234]_et1_(e|mt1|mp1)$"), "soft edges between its layers"),
         // Its lit picture is the plain shader's; the light from behind goes into the G-buffer, which the see-through ones
         // (_tr_al, 99 of 110 placed pieces: windows) never write.

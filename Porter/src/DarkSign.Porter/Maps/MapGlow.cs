@@ -16,7 +16,7 @@ namespace DarkSign.Porter.Maps;
 /// <item>The same with "Glow" in its name: it blooms too, by the material file's g_GlowScale (1 in every map material).</item>
 /// <item>MultiBlend2_et1_em (M[ARSN]_m_em, _l_m_em): <c>lerp(EmissiveMap_0, EmissiveMap_1, w) * GXMD 91</c>, w = the terrain
 /// blends' own weight of the second layer (<see cref="MapBlendEdges.TerrainLayer"/>). Its _Mask versions multiply that by
-/// one or two mask textures that drift and pulse; the port takes the masks' mean.</item>
+/// one or two mask textures that drift and pulse (<see cref="MapEmbers"/>; without its shader, the masks' mean).</item>
 /// </list>
 /// Those two-layer materials don't say "2m" as the terrain blends do, so the port also drew them with their first layer
 /// alone: over a thousand pieces of the Painted World and the Smouldering Lake had lost the snow on their stone
@@ -73,19 +73,25 @@ public static class MapGlow
     /// <summary>The glow of layer <paramref name="k"/> of a DS3 MultiBlend2_et1_em material, or null when it is none or the layer has no glow map.</summary>
     public static Map? Layer(FLVER2.Material m, IReadOnlyList<FLVER2.GXList> gxLists, int k, Func<string, MapWaters.Texel?>? look = null)
     {
-        if (Named(m.Textures.FirstOrDefault(t => t.ParamName.EndsWith($"GSBlendMap_EmissiveMap_{k}", StringComparison.OrdinalIgnoreCase))) is not { } map)
+        if (Slot(m, k) is not { } map)
             return null;
         float strength = MapUnlitLight.ParamsOf(gxLists, m).FirstOrDefault(p => p.Id == StrengthId && p.Type == 1) is { Values: { } v } && float.IsFinite(v[0]) ? v[0] : 1;
         var masks = m.Textures.Where(t => t.ParamName.Contains("_EmissiveMask", StringComparison.OrdinalIgnoreCase) && Named(t) is not null)
-            .Select(t => look?.Invoke(t.Path)?.Colour.X).OfType<float>().ToList();
+            .Select(t => look?.Invoke(t.Path)?.Red).OfType<float>().ToList();
         if (masks.Count > 0)
             strength *= masks.Average();
         return strength > 0 ? new Map(MapLayeredMaterials.Name(map), MapLayeredMaterials.Tiling(map), strength) : null;
     }
 
-    // DS3 fills a slot that has nothing to say with a SYSTEX dummy.
-    private static FLVER2.Texture? Named(FLVER2.Texture? t) =>
-        t is { Path.Length: > 0 } && !MapLayeredMaterials.Name(t).StartsWith("SYSTEX", StringComparison.OrdinalIgnoreCase) ? t : null;
+    /// <summary>The glow map of layer <paramref name="k"/> of a two-layer material, or null.</summary>
+    internal static FLVER2.Texture? Slot(FLVER2.Material m, int k) =>
+        Named(m.Textures.FirstOrDefault(t => t.ParamName.EndsWith($"GSBlendMap_EmissiveMap_{k}", StringComparison.OrdinalIgnoreCase)));
+
+    private static FLVER2.Texture? Named(FLVER2.Texture? t) => t is not null && IsNamed(t) ? t : null;
+
+    /// <summary>Whether a slot holds a texture of its own: DS3 fills one that has nothing to say with a SYSTEX dummy.</summary>
+    internal static bool IsNamed(FLVER2.Texture t) =>
+        t.Path.Length > 0 && !MapLayeredMaterials.Name(t).StartsWith("SYSTEX", StringComparison.OrdinalIgnoreCase);
 
     // ---- Elden Ring's side: the templates ----
 
@@ -151,18 +157,22 @@ public static class MapGlow
     private static readonly Regex GlowSampler = new(@"_EmissiveMap_0$", RegexOptions.IgnoreCase), TextureNumber = new(@"_Texture2D_(\d+)_");
 
     /// <summary>What a sampler of the two-layer shader holds, by texture number (its three glow maps are all named "AlbedoMap"), or null for one it doesn't have.</summary>
-    public static (string Role, int Layer)? SlotOf(string sampler) => TextureNumber.Match(sampler) is { Success: true } m ? m.Groups[1].Value switch
+    public static (string Role, int Layer)? SlotOf(string sampler) => TextureNumberOf(sampler) switch
     {
-        "2" => ("albedo", 0),
-        "3" => ("albedo", 1),
-        "0" => ("normal", 0),
-        "1" => ("normal", 1),
-        "4" => ("edge", 0),
-        "6" => ("glow", 0),
-        "7" => ("glow", 1),
-        "8" => ("glow", 2),
+        2 => ("albedo", 0),
+        3 => ("albedo", 1),
+        0 => ("normal", 0),
+        1 => ("normal", 1),
+        4 => ("edge", 0),
+        6 => ("glow", 0),
+        7 => ("glow", 1),
+        8 => ("glow", 2),
         _ => null,
-    } : null;
+    };
+
+    /// <summary>The number in a sampler's name ("..._Texture2D_8_AlbedoMap_1" is 8), or -1.</summary>
+    internal static int TextureNumberOf(string sampler) =>
+        TextureNumber.Match(sampler) is { Success: true } m ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : -1;
 
     // The third glow (float_6, its step float_10) and a term of the surface DS3 has nothing for (float_5, 8 and 11).
     private static readonly IReadOnlyDictionary<string, float> Off = new Dictionary<string, float>

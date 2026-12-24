@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using SoulsFormats;
 
@@ -31,6 +32,7 @@ public static partial class MapPortChecks
         yield return ("visuals: DS3's glowing ice, roots and thrones give off DS3's light on Elden Ring's glowing shaders, two layers with their second one", SurfaceGlow);
         yield return ("visuals: Irithyll's lit windows (Interior) take Elden Ring's shader of that name, with DS3's rooms, depth and light", LitWindows);
         yield return ("visuals: DS3's lava (FlowVertexOffset) glows and drifts on Elden Ring's cooling lava, and dies away at its shore", Lava);
+        yield return ("visuals: DS3's embers (MultiBlend2_et1_em_Mask) glow through their moving masks on Elden Ring's two-layer lava", Embers);
         yield return ("visuals: DS3's grass and leaves (_grass) take Elden Ring's plants, bent as far as DS3 bends them, their backs lit as DS3 lights them", Plants);
         yield return ("visuals: a FLVER holding only a shadow caster is left out of its binder, the drawable FLVER beside it kept", ShadowOnlyFlver);
         yield return ("visuals: DS3 terrain blends (2m/3m/4m) draw each triangle with the layer DS3 shows there", TerrainBlends);
@@ -1058,6 +1060,143 @@ public static partial class MapPortChecks
     }
 
     /// <summary>
+    /// The Demon Ruins' floor and roots (m38_00 004006) on M[AMSN_V][Mb2][Ov_N][magma]: what Elden Ring's shader makes of the
+    /// port's numbers and texture is held to DS3's own formula, over the picture and over time.
+    /// </summary>
+    private static void Embers()
+    {
+        // Two layers, only one of which glows, under one mask (that drifts) or two (that take turns).
+        static FLVER2 Floor(int glowing, params string[] masks)
+        {
+            var f = BlendFlver();
+            f.Meshes.RemoveAll(m => m.MaterialIndex != 2);
+            var m = f.Materials[2];
+            string type = masks.Length == 2 ? "MultiBlend2_et1_em_Mask2" : "MultiBlend2_et1_em_Mask";
+            m.MTD = $@"N:\FDP\data\Material\mtd\map\MultiBlend\M[ARSN]_m_em_Mask{(masks.Length == 2 ? "2" : "")}.mtd";
+            foreach (var t in m.Textures)
+                t.ParamName = t.ParamName.Replace("MultiBlend2_et1", type);
+            for (int k = 0; k < 2; k++)
+                m.Textures.Add(new FLVER2.Texture($"{type}_snp_Texture2D_{k + 3}_GSBlendMap_EmissiveMap_{k}", $@"N:\x\m38_00_{(k == glowing ? "fire" : "black")}_em.tif", Vector2.One, 0, 0, 0, 0, 0));
+            // The material lists the second mask first, as DS3's does.
+            for (int k = masks.Length - 1; k >= 0; k--)
+                m.Textures.Add(new FLVER2.Texture(masks.Length == 2 ? $"{type}_snp_Texture2D_{(k == 0 ? 11 : 8)}_GSBlendMap_EmissiveMask_{k}" : $"{type}_snp_Texture2D_7_GSBlendMap_EmissiveMask", $@"N:\x\{masks[k]}.tif", Vector2.One, 0, 0, 0, 0, 0));
+            f.GXLists.Clear();
+            f.GXLists.Add([new FLVER2.GXItem("GXMD", masks.Length == 2 ? 197 : 188, MapUnlitLight.WriteGxmd([new(27, 1, [1]), new(28, 1, [3.15f]), new(53, 1, [1]), new(91, 1, [masks.Length == 2 ? 9 : 5.75f]),
+                .. masks.Length == 2 ? new MapUnlitLight.Param[] { new(153, 1, [0.2f]), new(161, 2, [0.001f, 0.001f]), new(166, 2, [-0.001f, -0.001f]) } : [new(95, 2, [0.01f, 0.02f])]]))]);
+            m.GXIndex = 0;
+            return FLVER2.Read(f.Write());
+        }
+        // Small DS3 textures: a fire of one hue, a black one, and two masks of different brightness.
+        const int Size = 64;
+        static TPF.Texture Texture(Func<int, int, (int R, int G, int B)> at)
+        {
+            var rgba = new byte[Size * Size * 4];
+            for (int i = 0; i < Size * Size; i++)
+            {
+                var (r, g, b) = at(i % Size, i / Size);
+                (rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3]) = ((byte)r, (byte)g, (byte)b, 255);
+            }
+            return new TPF.Texture("t", 102, 0, WeaponTextures.Encode(rgba, Size, Size, BCnEncoder.Shared.CompressionFormat.Bc7, 98), TPF.TPFPlatform.PC);
+        }
+        static int Wave(double v, int from, int to) => (int)Math.Round(from + (to - from) * (0.5 + 0.5 * Math.Sin(v * 2 * Math.PI / Size)));
+        var files = new Dictionary<string, TPF.Texture>
+        {
+            ["m38_00_fire_em"] = Texture((x, y) => (Wave(x + 2 * y, 40, 188), Wave(x + 2 * y, 40, 188) * 2 / 5, 0)),
+            ["m38_00_black_em"] = Texture((_, _) => (0, 0, 0)),
+            ["m38_00_Base_m"] = Texture((x, y) => (Wave(2 * x - y, 60, 200), 0, 0)),
+            ["m38_00_Base_02_m"] = Texture((x, y) => (Wave(x + y, 10, 80), 0, 0)),
+        };
+        var pixels = files.ToDictionary(f => f.Key, f => MapSkyFades.Decode(f.Value.Bytes).Pixels!);
+        double Mask(string name, double u, double v)
+        {
+            static int I(double c) => ((int)Math.Floor(c * Size) % Size + Size) % Size;
+            return pixels[name][I(v) * Size + I(u)].r / 255.0;
+        }
+        var (port, hostBnd) = VisualPort(layered: true);
+        Expect(port.TemplateSummary.Contains("blend2-embers=m11_00_346"), $"the template is found ({port.TemplateSummary})");
+        port.UnlitScale = 0.5f;
+        port.TextureLook = path => files.TryGetValue(Path.GetFileNameWithoutExtension(ItemText.Leaf(path)), out var t) ? MapWaters.LookOf(t.Bytes) : null;
+
+        foreach (var (glowing, masks) in new (int, string[])[] { (1, ["m38_00_Base_m"]), (0, ["m38_00_Base_m", "m38_00_Base_02_m"]) })
+        {
+            var made = ConvertOne(port, hostBnd, Floor(glowing, masks));
+            var mesh = made.Meshes.Single();
+            var used = port.Materials.Single(x => x.Name == made.Materials[mesh.MaterialIndex].Name);
+            Expect(used.Template.Kind == MapEmbers.Kind && MapValidate.CheckFlverDraw(made, port.TemplateLayouts()).ToList() is { Count: 0 }, $"on the two-layer lava, and the validator accepts it ({used.Template.Kind})");
+            // The glow follows its own layer: BlendFlver's second layer weighs 0.9, 0.6, 0.3 and 0.
+            var shares = mesh.Vertices.Select(v => v.UVs[2].X * v.UVs[2].X).ToArray();
+            Expect(glowing == 1 ? shares[0] > 0.95f && shares[3] == 0 && shares[1] > shares[2] : shares[0] < 0.05f && shares[3] == 1 && shares[1] < shares[2], $"each vertex lets its layer's share through ({string.Join(" ", shares)})");
+            var bin = MATBIN.Read(port.MatbinFiles(1).Single(f => f.Name.Contains(used.Name + ".", StringComparison.Ordinal)).Bytes);
+            MATBIN.Sampler Sampler(int number) => bin.Samplers.Single(x => x.Type.Contains($"_Texture2D_{number}_", StringComparison.Ordinal));
+            float[] Pair(string name) => (float[])bin.Params.Single(p => p.Name.EndsWith("_snp_0_" + name, StringComparison.Ordinal)).Value;
+            float One(string name) => (float)bin.Params.Single(p => p.Name.EndsWith("_snp_0_" + name, StringComparison.Ordinal)).Value;
+            Expect(Sampler(2).Path == "m40_00_wall_011_a" && Sampler(3).Path == "m40_00_wall_013_a" && Sampler(0).Path == "m40_00_wall_011_n" && Sampler(1).Path == "m40_00_wall_013_n" && Sampler(5).Path == MapModelPort.FlatNormal
+                   && One("float_4") == 0 && One("float_1") == MapBlendEdges.TerrainFit(1, 3.25f).Slope && MapBlendEdges.Recipes.ContainsKey(Sampler(4).Path), "each layer's textures where the shader reads them, and nothing over them");
+            string name = Sampler(7).Path;
+            Expect(port.Textures.Contains(name) && port.Embers.Looks.ContainsKey("m38_00_fire_em"), $"written and counted ({port.Embers.Summary})");
+            var texture = MapEmbers.Build(name, MapEmbers.Recipes[name], n => files.GetValueOrDefault(n))!;
+            var (made3, w, h) = MapSkyFades.Decode(texture.Bytes);
+            // Elden Ring's shader, with red filtered as the game does.
+            (double R, double G, double B) Read(double u, double v)
+            {
+                double x = u * w - 0.5, y = v * h - 0.5;
+                (double R, double G, double B) P(double px, double py) => made3![((int)py % h + h) % h * w + ((int)px % w + w) % w] is var p ? (p.r / 255.0, p.g / 255.0, p.b / 255.0) : default;
+                double fx = x - Math.Floor(x), fy = y - Math.Floor(y);
+                var (a, b, c, d) = (P(Math.Floor(x), Math.Floor(y)), P(Math.Floor(x) + 1, Math.Floor(y)), P(Math.Floor(x), Math.Floor(y) + 1), P(Math.Floor(x) + 1, Math.Floor(y) + 1));
+                double L(double p, double q, double r, double s) => (p * (1 - fx) + q * fx) * (1 - fy) + (r * (1 - fx) + s * fx) * fy;
+                return (L(a.R, b.R, c.R, d.R), L(a.G, b.G, c.G, d.G), L(a.B, b.B, c.B, d.B));
+            }
+            double Er(double u, double v, double t)
+            {
+                double red = Read((u + t * Pair("float2_1")[0]) * Pair("float2_2")[0], (v + t * Pair("float2_1")[1]) * Pair("float2_2")[1]).R;
+                var still = Read(u, v);
+                return red * still.G * Math.Pow(Math.Max(One("float_3") * still.B, 0.001), (still.G + 0.5) * One("float_8")) * Math.Pow(Pair("color_0")[0], 2.2);
+            }
+            // DS3's, at the port's exposure.
+            double Ds3(double u, double v, double t)
+            {
+                double light = MapWaters.Linear(pixels["m38_00_fire_em"][(int)(v * Size) * Size + (int)(u * Size)].r) * 0.5;
+                if (masks.Length == 1)
+                    return light * 5.75 * Mask(masks[0], u + t * 0.01, v + t * 0.02);
+                double s = Math.Abs(2 * (t * 0.2 - Math.Floor(t * 0.2)) - 1);
+                s = s * s * (3 - 2 * s);
+                return light * 9 * (Mask(masks[0], u, v) * (1 - s) + Mask(masks[1], u, v) * s);
+            }
+            double off = 0, all = 0, sumEr = 0, sumDs3 = 0;
+            var beats = new List<(double Er, double Ds3)>();
+            // Whole texels of drift, so that both read the middle of one.
+            foreach (double t in masks.Length == 1 ? new[] { 0, 100.0 / 64, 700.0 / 64, 5000.0 / 64 } : [0, 0.7, 1.3, 2.5, 3.6, 5, 6.3])
+            {
+                double e = 0, d = 0;
+                for (int i = 0; i < Size * Size; i += 7)
+                {
+                    double u = (i % Size + 0.5) / Size, v = (i / Size + 0.5) / Size;
+                    double er = Er(u, v, t), ds3 = Ds3(u, v, t);
+                    (off, all, e, d) = (off + (er - ds3) * (er - ds3), all + ds3 * ds3, e + er, d + ds3);
+                }
+                beats.Add((e, d));
+                (sumEr, sumDs3) = (sumEr + e, sumDs3 + d);
+            }
+            double error = Math.Sqrt(off / all);
+            Expect(error < (masks.Length == 1 ? 0.1 : 0.35) && Math.Abs(sumEr / sumDs3 - 1) < 0.05 && beats.All(b => Math.Abs(b.Er / b.Ds3 - 1) < 0.12),
+                string.Create(CultureInfo.InvariantCulture, $"DS3's light, everywhere and at every moment (off by {error:0.###} in mean square, in all {sumEr / sumDs3:0.###}, by moments {string.Join(" ", beats.Select(b => (b.Er / b.Ds3).ToString("0.###", CultureInfo.InvariantCulture)))})"));
+            Expect(masks.Length == 1 || beats[0].Ds3 / beats[3].Ds3 < 0.5 && beats[0].Er / beats[3].Er < 0.5, "it swells and fades as DS3's");
+            // Its smaller copies hold the mean of the light.
+            var small = DdsMips.Read(texture.Bytes) is { } levels ? MapSkyFades.Decode(DdsMips.Drop(texture.Bytes, 4, 1)).Pixels! : [];
+            double mean = made3!.Average(p => p.b * p.b), meanSmall = small.Average(p => p.b * p.b);
+            Expect(small.Length == 16 && Math.Abs(meanSmall / mean - 1) < 0.06, $"the light stays as bright from afar ({small.Length} texels, {meanSmall / mean:0.###})");
+            Expect(MathF.Abs(MathF.Pow(Pair("color_0")[1], 2.2f) - 0.15f) < 0.03f && MapEmbers.Build(name, MapEmbers.Recipes[name], n => n.Contains("Base") ? null : files[n]) is null, "the fire's own hue; nothing without its masks");
+        }
+
+        // Two fires at once don't fit, and without the shader the glow stays as it was.
+        var both = Floor(1, "m38_00_Base_m");
+        foreach (var t in both.Materials.SelectMany(m => m.Textures).Where(t => t.Path.Contains("black_em")))
+            t.Path = @"N:\x\m38_00_fire_em.tif";
+        var plain = ConvertOne(port, hostBnd, both);
+        Expect(port.Materials.Single(x => x.Name == plain.Materials[plain.Meshes.Single().MaterialIndex].Name).Template.Kind == MapGlow.LayeredKind, "two glowing layers keep the glowing shader");
+    }
+
+    /// <summary>
     /// A DS3 model with terrain blends as m40 has them (m000051, m900285): weights in a third UV member of four
     /// normalized bytes, every layer on UV 1 with its own tiling.
     /// </summary>
@@ -1707,6 +1846,16 @@ public static partial class MapPortChecks
             foreach (var (name, u, v) in new[] { ("float2_0", 0.045f, 0.045f), ("float2_1", 0.02f, 0.012f), ("float2_2", 0.5f, 0.5f), ("float2_3", 0.01f, 0.012f), ("float2_4", 0.2f, 0.2f) })
                 magma.Params.Add(new MATBIN.Param { Name = "M_AMSN__magma__snp_0_" + name, Type = MATBIN.ParamType.Float2, Value = new[] { u, v } });
             matbins["m11_00_563"].Bytes = magma.Write();
+            // The embers (MapEmbers): the two-layer lava.
+            AddLayered("m11_00_346", "M[AMSN_V][Mb2][Ov_N][magma]", "M_AMSN_V_Mb2_Ov_N_magma_", 0, "2_GSBlendMap_AlbedoMap_1", "3_GSBlendMap_AlbedoMap_2", "0_GSBlendMap_NormalMap_1", "1_GSBlendMap_NormalMap_2",
+                "5_GSBlendMap_NormalMap_0", "4_GSBlendMap_Mask1Map_4", "7_GSBlendMap_Mask3Map_4");
+            var embers = MATBIN.Read(matbins["m11_00_346"].Bytes);
+            embers.Params.Add(new MATBIN.Param { Name = "M_AMSN_V__Mb2__Ov_N__magma__snp_0_color_0", Type = MATBIN.ParamType.Float5, Value = new[] { 0.999416f, 0.320526f, 0f, 1f, 1f } });
+            foreach (var (name, value) in new[] { ("float_1", 1f), ("float_3", 2f), ("float_4", 0.6f), ("float_8", 6f) })
+                embers.Params.Add(new MATBIN.Param { Name = "M_AMSN_V__Mb2__Ov_N__magma__snp_0_" + name, Type = MATBIN.ParamType.Float, Value = value });
+            foreach (int f in Enumerable.Range(0, 5))
+                embers.Params.Add(new MATBIN.Param { Name = $"M_AMSN_V__Mb2__Ov_N__magma__snp_0_float2_{f}", Type = MATBIN.ParamType.Float2, Value = new[] { 16f, 0.03f } });
+            matbins["m11_00_346"].Bytes = embers.Write();
             // The desert (MapSandBlends): three pictures, five normal maps and two masks, its numbers in the MATBIN.
             AddLayered("m11_00_404", "M[AMSN_V][Mb3][3Mask_T][Ov_N2_T][desert]", "M_AMSN_V_Mb3_3Mask_T_Ov_N2_T_desert_", 0, "1_AlbedoMap_1", "2_AlbedoMap_2", "8_AlbedoMap_3",
                 "4_NormalMap_0", "7_NormalMap_0", "5_NormalMap_1", "6_NormalMap_2", "15_NormalMap_3", "0_Mask3Map_2", "3_Mask1Map_4");

@@ -207,10 +207,11 @@ public static class MapTerrainBlends
             (k, sharpness) = (r.K, r.K);
         float W(FLVER.Vertex v, int i) => i < shown.Count ? MathF.Min(1, Weight(v, entry, shown[i] - 1) * (rot?.Gain ?? 1)) : 0;
         // Two layers that give off light: a shader of its own, which mixes as the three-layer one does.
-        if (shown.Count == 2 && plan.Takes(MapGlow.LayeredKind))
+        var embers = shown.Count == 2 && plan.Takes(MapEmbers.Kind) ? MapEmbers.Of(material, flver.GXLists, shown[0], shown[1], plan.TextureLook) : null;
+        if (embers is null && shown.Count == 2 && plan.Takes(MapGlow.LayeredKind))
             list = list.Select((l, i) => MapGlow.Layer(material, flver.GXLists, shown[i], plan.TextureLook) is { } glow ? l with { Glow = glow } : l).ToList();
         bool glows = list.Any(l => l.Glow is not null);
-        if (shown.Count == 2 && !glows)
+        if (shown.Count == 2 && !glows && embers is null)
         {
             plan.Keep(flver, mesh, new(list, edgeName, MapLayeredMaterials.Tiling(edge), k, sharpness, scale),
                 new(mesh.Vertices.Select(v => new Vector3(W(v, 1), 0, 0)).ToArray(), mesh.Vertices.Select(MapOverlays.Alpha).ToArray()));
@@ -219,8 +220,10 @@ public static class MapTerrainBlends
         // In steps of a quarter, so meshes that differ by a hair share a material.
         float mean = MathF.Round(sharpness * mesh.Vertices.Average(MapOverlays.Alpha) * 4) / 4;
         var fit = MapBlendEdges.TerrainFit(k, mean);
-        plan.Keep(flver, mesh, new(list, MapBlendEdges.Register(edgeName, fit.Table), MapLayeredMaterials.Tiling(edge) * scale, fit.Slope, 0, 1, GlowScale: glows ? plan.GlowScale : 1),
-            new(mesh.Vertices.Select(v => new Vector3(fit.Weight(W(v, 1)), shown.Count > 2 ? fit.Weight(W(v, 2)) : 0, shown.Count > 3 ? fit.Weight(W(v, 3)) : 0)).ToArray(), null));
+        plan.Keep(flver, mesh, new(list, MapBlendEdges.Register(edgeName, fit.Table), MapLayeredMaterials.Tiling(edge) * scale, fit.Slope, 0, 1, GlowScale: glows || embers is not null ? plan.GlowScale : 1, Embers: embers),
+            new(mesh.Vertices.Select(v => new Vector3(fit.Weight(W(v, 1)), shown.Count > 2 ? fit.Weight(W(v, 2)) : 0,
+                // The embers' shader reads there how much of their light each vertex lets through.
+                embers?.Share(W(v, 1), k, sharpness * MapOverlays.Alpha(v)) ?? (shown.Count > 3 ? fit.Weight(W(v, 3)) : 0))).ToArray(), null));
         return shown.Count;
     }
 

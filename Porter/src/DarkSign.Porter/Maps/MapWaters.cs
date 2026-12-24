@@ -69,7 +69,11 @@ public static class MapWaters
     }
 
     /// <summary>A texture's mean: colour (linear) and alpha, and how far its red and green stray from it (a normal map's strength).</summary>
-    public readonly record struct Texel(Vector3 Colour, float Alpha, float Relief);
+    public readonly record struct Texel(Vector3 Colour, float Alpha, float Relief)
+    {
+        /// <summary>The mean of red as a plain number, as the shaders read a mask.</summary>
+        public float Red { get; init; }
+    }
 
     /// <summary>The light a byte of a colour texture stands for (sRGB).</summary>
     internal static double Linear(byte v) => v <= 10 ? v / 255.0 / 12.92 : Math.Pow((v / 255.0 + 0.055) / 1.055, 2.4);
@@ -90,7 +94,7 @@ public static class MapWaters
         }
         double n = pixels.Length;
         double spread = xx / n - x / n * (x / n) + yy / n - y / n * (y / n);
-        return new(new((float)(r / n), (float)(g / n), (float)(b / n)), (float)(a / n / 255), (float)(Math.Sqrt(Math.Max(spread, 0)) / 127.5));
+        return new(new((float)(r / n), (float)(g / n), (float)(b / n)), (float)(a / n / 255), (float)(Math.Sqrt(Math.Max(spread, 0)) / 127.5)) { Red = (float)(x / n / 255) };
     }
 
     /// <summary>The light on a map's floors in DS3: its sun on level ground, and the rest.</summary>
