@@ -32,8 +32,12 @@ public sealed class ChrEffects
     public const string ReportFile = "enemy-effects.tsv";
     private const int BulletEvent = 2;
 
-    /// <summary>The Elden Ring ID of a DS3 SpEffect an enemy uses (DS3's go up to 160,000,000; Elden Ring's own stay below 100,000,000).</summary>
-    public static int SpEffectId(int ds3Id) => ds3Id is > 0 and < 300_000_000 ? SpEffectBase + ds3Id : -1;
+    /// <summary>
+    /// The Elden Ring ID of a DS3 SpEffect an enemy uses (DS3's go up to 160,000,000; Elden Ring's own stay below
+    /// 100,000,000): Elden Ring's own row for a mark its shared behaviour script reads (<see cref="ScriptMarks"/>), a new one
+    /// for every other. Moves, AI, map scripts, dialogue and NpcParam rows all ask here, so they agree.
+    /// </summary>
+    public static int SpEffectId(int ds3Id) => ScriptMarks.ErId(ds3Id) ?? (ds3Id is > 0 and < 300_000_000 ? SpEffectBase + ds3Id : -1);
 
     /// <summary>TAE events that cast SpEffects: Elden Ring's parameter length and where the IDs are (see MovesetPort.SpEffectEvents).</summary>
     internal static readonly Dictionary<int, (int Length, int[] Ids)> SpEffectEvents = new()
@@ -97,6 +101,8 @@ public sealed class ChrEffects
         public int CastPorted;
         public ChrSounds.Result? Sounds;
         public int EventsAdded, EventsDropped, TemplateDropped;
+        /// <summary>The template's own SpEffects left off moves that play a DS3 animation (<see cref="Enemies.ScriptMarks.KeptOnStandIn"/>).</summary>
+        public int TemplateSpEffects;
         public Dictionary<string, int> Events = [];
         public int NpcEffects, NpcEffectsSkipped;
         /// <summary>DS3 effects its row names that DS3's scripts only take off (left out), and ones they only put on (added).</summary>
@@ -107,6 +113,8 @@ public sealed class ChrEffects
         public List<int> ScriptMarkers = [];
         /// <summary>Effects DS3's scripts put on that don't last (<see cref="Lasts"/>): what a script does at a moment, left out of the row.</summary>
         public List<int> ScriptMoments = [];
+        /// <summary>DS3 marks of its rows that the game's shared behaviour script reads (<see cref="Enemies.ScriptMarks"/>).</summary>
+        public List<int> Marks = [];
         public string Note = "";
     }
 
@@ -293,9 +301,20 @@ public sealed class ChrEffects
 
         public enum Fate { Other, Drop, Add }
 
-        /// <summary>Whether a template event is dropped from a move that now plays a DS3 animation.</summary>
-        public bool DropsTemplate(TAE.Event e)
+        /// <summary>
+        /// Whether a template event is dropped from a move that now plays a DS3 animation. standIn: the nearest DS3 move, for want
+        /// of one of the same ID; window: DS3's events bring a critical window of their own.
+        /// </summary>
+        public bool DropsTemplate(TAE.Event e, bool standIn = false, bool window = false)
         {
+            if (SpEffectEvents.ContainsKey(e.Type))
+            {
+                int id = e.GetParameterBytes(false) is { Length: >= 4 } p ? BitConverter.ToInt32(p, 0) : -1;
+                if (standIn && ScriptMarks.KeptOnStandIn(id) && !(window && id is ScriptMarks.CriticalWindow or ScriptMarks.StanceBreakWindow))
+                    return false;
+                Built.TemplateSpEffects++;
+                return true;
+            }
             bool drop = IsEffectType(e.Type) || (HasSounds && IsSoundType(e.Type) && SoundPort.Sound(e) is { } s && IsOwnSoundKind(s.Kind));
             if (drop)
                 Built.TemplateDropped++;
@@ -308,9 +327,9 @@ public sealed class ChrEffects
         /// is one of those and can't be carried (a DS3 ID left in would name something unrelated). Other: not this
         /// port's business.
         /// </summary>
-        public (Fate Fate, int Type, byte[]? Bytes) Convert(TAE.Event e)
+        public (Fate Fate, int Type, byte[]? Bytes) Convert(TAE.Event e, long animId = 0)
         {
-            var result = ConvertEvent(e);
+            var result = ConvertEvent(e, animId);
             if (result.Fate != Fate.Other)
             {
                 var what = e.Type == BulletEvent ? "projectile" : IsEffectType(e.Type) ? "effect" : IsSoundType(e.Type) ? "sound" : "SpEffect";
@@ -322,7 +341,7 @@ public sealed class ChrEffects
             return result;
         }
 
-        private (Fate Fate, int Type, byte[]? Bytes) ConvertEvent(TAE.Event e)
+        private (Fate Fate, int Type, byte[]? Bytes) ConvertEvent(TAE.Event e, long animId)
         {
             var bytes = e.GetParameterBytes(false);
             if (IsEffectType(e.Type))
@@ -339,7 +358,7 @@ public sealed class ChrEffects
                         continue;
                     if (!_cast.TryGetValue(id, out var newId) || newId <= 0)
                         return (Fate.Drop, e.Type, null);
-                    BitConverter.GetBytes(newId).CopyTo(er, offset);
+                    BitConverter.GetBytes(ScriptMarks.Window(newId, animId)).CopyTo(er, offset);
                     any = true;
                 }
                 return any ? (Fate.Add, e.Type, er) : (Fate.Drop, e.Type, null);
@@ -464,11 +483,12 @@ public sealed class ChrEffects
                         _ported[ds3Id] = newId;
                 }
             }
-            // The SpEffects its moves cast: a script marker ("[HKS] ...") means nothing to Elden Ring's scripts.
+            // The SpEffects its moves cast: a script marker ("[HKS] ...") Elden Ring has no counterpart of (ScriptMarks)
+            // means nothing to its scripts.
             foreach (var id in built.Cast)
             {
                 var name = (_ds3SpEffects?[id]?.Name ?? "").TrimStart();
-                cast[id] = name.StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase) ? -1 : _planned?.Port(id) ?? -1;
+                cast[id] = name.StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase) && ScriptMarks.ErId(id) is null ? -1 : _planned?.Port(id) ?? -1;
             }
             built.CastPorted = cast.Count(c => c.Value > 0);
             Timing.Add("enemy effects, one at a time (held)", lockWatch.Elapsed);
@@ -712,7 +732,8 @@ public sealed class ChrEffects
                 if (_ds3SpEffects?[id] is not { } effect)
                     continue;
                 bool ownEffect = own.Contains(id);
-                bool shows = ownEffect ? !IsScriptMarker(effect) : ShowsOrChains(effect);
+                bool mark = ScriptMarks.ErId(id) is not null;
+                bool shows = ownEffect ? mark || !IsScriptMarker(effect) : ShowsOrChains(effect);
                 if (!shows && scriptAdded.Contains(id) && AiSpEffectIds.Contains(id))
                 {
                     // A state the map scripts switch on later, not part of how the enemy starts.
@@ -732,16 +753,28 @@ public sealed class ChrEffects
                     built.NpcEffectsSkipped++;
                     continue;
                 }
-                if (!have.Add(newId))
-                    continue;
+                if (mark && !built.Marks.Contains(id))
+                    built.Marks.Add(id);
+                // A mark that also shows something (the glowing eyes of a skeleton that will rise) has a row for that beside
+                // Elden Ring's; the mark goes first, because the other shows only while the mark's state is on.
+                if (!Give(newId, id) || (_sp.ShownBeside(id) is > 0 and var beside && !Give(beside, id)))
+                    break;
+            }
+
+            // False when the row has no free slot left.
+            bool Give(int effect, int ds3Id)
+            {
+                if (!have.Add(effect))
+                    return true;
                 int free = Enumerable.Range(0, 32).FirstOrDefault(j => ParamDefaults.Cell(row, $"spEffectID{j}") is not null && ParamDefaults.Int(row, $"spEffectID{j}") <= 0, -1);
                 if (free < 0)
                 {
-                    built.Note = $"NpcParam {row.ID}: its 32 effect slots are full, DS3's {id} and later ones are left out";
-                    break;
+                    built.Note = $"NpcParam {row.ID}: its 32 effect slots are full, DS3's {ds3Id} and later ones are left out";
+                    return false;
                 }
-                ParamDefaults.Set(row, $"spEffectID{free}", newId);
+                ParamDefaults.Set(row, $"spEffectID{free}", effect);
                 built.NpcEffects++;
+                return true;
             }
         }
         // New game plus: DS3's own scaling (74xx, 75xx), not the template's area's.
@@ -789,7 +822,8 @@ public sealed class ChrEffects
         {
             "new chr\tDS3 chr\tname\teffects ported\teffects wanted\teffect binder\tleft out (reason: count)\tSpEffects cast by moves ported\tcast\tNpcParam effects\tNpcParam effects skipped\t" +
             "sounds ported\tsounds wanted\tsound bank\tsounds left out\tevents added\tevents dropped\ttemplate events dropped\tevents by kind\tnote\t" +
-            "NpcParam effects DS3 scripts only take off (left out)\teffects DS3 scripts put on (added)\teffects DS3 scripts put on in the place of another (left to the script)\tAI state markers DS3 scripts put on (left out of the row)\tone-off effects DS3 scripts put on (left out of the row)",
+            "NpcParam effects DS3 scripts only take off (left out)\teffects DS3 scripts put on (added)\teffects DS3 scripts put on in the place of another (left to the script)\tAI state markers DS3 scripts put on (left out of the row)\tone-off effects DS3 scripts put on (left out of the row)\t" +
+            "marks the shared behaviour script reads (DS3>Elden Ring)\ttemplate SpEffects left off DS3 moves",
         };
         foreach (var b in _built.Values.OrderBy(b => b.Plan.NewChr))
             lines.Add(string.Join('\t', $"c{b.Plan.NewChr:D4}", $"c{b.Plan.Ds3.Chr:D4}", b.Plan.Ds3.Name.Replace('\t', ' '), b.EffectsPorted, b.EffectsWanted,
@@ -801,7 +835,8 @@ public sealed class ChrEffects
                 b.EventsAdded, b.EventsDropped, b.TemplateDropped,
                 string.Join("; ", b.Events.OrderBy(e => e.Key).Select(e => $"{e.Key}: {e.Value}")), b.Note,
                 string.Join(" ", b.ScriptDropped.Order()), string.Join(" ", b.ScriptAdded.Order()),
-                string.Join(" ", b.ScriptLater.Order()), string.Join(" ", b.ScriptMarkers.Order()), string.Join(" ", b.ScriptMoments.Order())));
+                string.Join(" ", b.ScriptLater.Order()), string.Join(" ", b.ScriptMarkers.Order()), string.Join(" ", b.ScriptMoments.Order()),
+                string.Join(" ", b.Marks.Order().Select(m => ScriptMarks.ErId(m) == m ? $"{m}" : $"{m}>{ScriptMarks.ErId(m)}")), b.TemplateSpEffects));
         foreach (var (id, reason) in _converter.Reasons.OrderBy(r => r.Key).Take(400))
             lines.Add($"# f{id}: {reason}");
         _sp?.WriteReport(_ctx, "enemy-speffects.tsv");

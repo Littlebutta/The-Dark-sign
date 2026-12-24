@@ -81,6 +81,10 @@ public sealed class SpEffectPort
         ("thunderAtkPowerRate", "thunderAttackPowerRate"), ("physAtkPower", "physicsAttackPower"),
         ("magicAtkPower", "magicAttackPower"), ("fireAtkPower", "fireAttackPower"), ("thunderAtkPower", "thunderAttackPower"),
         ("darkAtkPower", "darkAttackPower"),
+        // The poise damage taken: Elden Ring's Bull-Goat's Talisman raises poise with it (0.75). DS3 gives it to the Wolf Rings
+        // (0.96 to 0.91), two weapons' own effects (0.85: the Lothric Knight Long Spear's 130090900 and 130220700) and its bosses. Up
+        // to PR #529 only enemies' effects took it, so a Wolf Ring had nothing to give and was left out.
+        ("poiseRate", "toughnessDamageCutRate"),
     ];
 
     // Effects that start other effects: ported too, so the chain stays DS3's.
@@ -241,7 +245,7 @@ public sealed class SpEffectPort
     /// at 0x15E is the frost damage percentage next to the bleed one, "Unk1" at 0x168 the sight rate of the "AI Visual
     /// Distance Change" effects, "Unk8" at 0x16E the dummy poly. After that Elden Ring's fields come in DS3's order:
     /// "stateSpEffect0-3" and "stabilityVal" are the accumulator (an effect that counts up and starts another one),
-    /// "poiseRate" the poise damage taken, "Unk17" the dark attack next to dark defence, "UnkDamageRate0-3" the slash,
+    /// "Unk17" the dark attack next to dark defence, "UnkDamageRate0-3" the slash,
     /// strike, thrust and standard attack, "Unk30" the stance damage taken, "Unk36" the damage to objects, "Unk40" the number added
     /// to a hit's behaviour judge when its condition is met. Compared on both games' defs and rows, 2026-12-24.</para>
     /// </summary>
@@ -260,7 +264,7 @@ public sealed class SpEffectPort
         ("hearingSearchEnemyCut", "hearingSearchEnemyRate", 1), ("targetPriority", "targetPriority", 0),
         ("fallDamageRate", "fallDamageRate", 1), ("throwCondition", "throwCondition", 0), ("moveType", "moveType", 0),
         ("defFlickPower", "defFlickPower", 0), ("changeSuperArmorPoint", "changeSuperArmorPoint", 0),
-        ("poiseRate", "toughnessDamageCutRate", 1), ("Unk30", "saReceiveDamageRate", 1),
+        ("Unk30", "saReceiveDamageRate", 1),
         ("Unk16", "darkDiffence", 0), ("Unk17", "darkAttackRate", 1), ("Unk36", "defObjDmgCorrectRate", 1),
         ("UnkDamageRate0", "slashAttackRate", 1), ("UnkDamageRate1", "blowAttackRate", 1),
         ("UnkDamageRate2", "thrustAttackRate", 1), ("UnkDamageRate3", "neutralAttackRate", 1),
@@ -272,6 +276,13 @@ public sealed class SpEffectPort
             ($"{kind.ToLowerInvariant()}UnkRate", $"atkPlayerDmgCorrectRate_{ErKind(kind)}", 1),
         }),
     ];
+
+    /// <summary>
+    /// DS3's throw condition in Elden Ring's numbers: the two games number them differently (1 can't be thrown in both; DS3 2
+    /// parried, 4 falling, 6 soul drain are Elden Ring's 10, 2 and 3, as rows 30, 32, 35 and 37 of both show). DS3's 5, the
+    /// Hornet Ring's stronger critical hits, has none.
+    /// </summary>
+    internal static int ThrowCondition(int ds3) => ds3 switch { 1 => 1, 2 => 10, 4 => 2, 6 => 3, _ => 0 };
 
     private static string ErKind(string kind) => kind == "Phys" ? "Physics" : kind;
 
@@ -394,12 +405,44 @@ public sealed class SpEffectPort
         }
     }
 
+    private readonly Dictionary<int, int> _besides = new();
+
+    /// <summary>
+    /// The row that shows what a DS3 mark shows (<see cref="Enemies.ScriptMarks"/>), to stand beside Elden Ring's row for the
+    /// mark, which shows nothing; -1 when there is none.
+    /// </summary>
+    public int ShownBeside(int ds3Id) => _besides.GetValueOrDefault(ds3Id, -1);
+
+    // Only the visuals of a DS3 effect, for as long as the character is in the mark's state (Elden Ring's effects 13851 and
+    // 13852 wait for states 71 and 72 with the same field). No category: it would take the mark's place.
+    private int ShownRow(int id, PARAM.Row ds3, int state)
+    {
+        if (_er[id] is not null)
+            return id;
+        var row = ValuesRow(id, ds3);
+        foreach (var field in new[] { "spCategory", "categoryPriority", "stateInfo" })
+            ParamDefaults.Set(row, field, 0);
+        if (state > 0)
+            ParamDefaults.Set(row, "invocationConditionsStateChange1", state);
+        _er.Rows.Add(row);
+        _er.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
+        return id;
+    }
+
     private int PortNew(int ds3Id, bool statusOnly)
     {
         if (_ds3[ds3Id] is not { } source)
         {
             Note(ds3Id, "", -1, "skipped", "not in DS3's SpEffectParam");
             return -1;
+        }
+        // A mark the game's shared behaviour script reads: Elden Ring's own row for it, never a copy (Enemies/ScriptMarks.cs).
+        if (_full && Enemies.ScriptMarks.ErId(ds3Id) is { } own && _er[own] is not null)
+        {
+            if (HasVisuals(source))
+                _besides[ds3Id] = ShownRow(Enemies.ChrEffects.SpEffectBase + ds3Id, source, ParamDefaults.Int(_er[own]!, "stateInfo"));
+            Note(ds3Id, source.Name, own, "script mark", $"Elden Ring's own row of the same meaning{(_besides.TryGetValue(ds3Id, out var beside) ? $"; what it shows is {beside}" : "")}");
+            return own;
         }
         var status = StatusFields.Where(f => Int(source, f.Ds3) > 0).ToList();
         string? kind = status.Count > 0 ? status[0].Er : null;
@@ -564,9 +607,7 @@ public sealed class SpEffectPort
         // enemies it hit take and deal no damage. Weapon effects did this from #71 until 1.0.353 (only enemy effects
         // started from the usual values).
         _common ??= ParamDefaults.Common(_er, r => r.ID < FirstNewId);
-        for (int i = 0; i < row.Cells.Count; i++)
-            if (_common[i] is { } usual)
-                row.Cells[i].Value = usual;
+        ParamDefaults.Fill(row, _common);
         foreach (var (_, e) in ChainFields)
             ParamDefaults.Set(row, e, -1);
         foreach (var field in SharedFields)
@@ -581,6 +622,7 @@ public sealed class SpEffectPort
                 ParamDefaults.Copy(ds3, d, row, e);
             foreach (var (d, e, _) in EnemyFields)
                 ParamDefaults.Copy(ds3, d, row, e);
+            ParamDefaults.Set(row, "throwCondition", ThrowCondition(ParamDefaults.Int(ds3, "throwCondition")));
             // DS3 names how much of the sight on it an effect takes away (Hidden Body 90), Elden Ring how much is left
             // (Unseen Form 0.1): the same field at 0xFC.
             if (Number(ds3, "sightSearchEnemyCut") is > 0 and var cut)

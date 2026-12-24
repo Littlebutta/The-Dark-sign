@@ -71,7 +71,7 @@ public static class EnemyLooksDiag
                 foreach (var t in ChrSharedTextures.Textures(ds3, path))
                     held.TryAdd(t.Name, owner == c.Chr ? "own" : $"c{owner:D4}");
         var drawn = ChrModel.DrawnTextures(flver).Where(p => !held.ContainsKey(ChrSharedTextures.NameOf(p))).ToList();
-        foreach (var (texture, from) in ChrSharedTextures.Find(ds3, drawn))
+        foreach (var (texture, from) in ChrSharedTextures.Find(ds3, drawn, c.Chr))
             held.TryAdd(texture.Name, from);
         foreach (var path in drawn.Where(p => !held.ContainsKey(ChrSharedTextures.NameOf(p))))
             missing.GetOrAdd(path, _ => []).Add($"c{c.Chr:D4}");

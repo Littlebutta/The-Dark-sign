@@ -35,10 +35,10 @@ public static class ChrSharedTextures
                          && (p.StartsWith("/other/", StringComparison.OrdinalIgnoreCase) || p.StartsWith("/parts/", StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>
-    /// The textures of <paramref name="texturePaths"/> (as the model names them) found outside the character binders,
-    /// each with the DS3 file it came from. The object is new: the caller may rename it.
+    /// The textures of <paramref name="texturePaths"/> (as the model of <paramref name="chr"/> names them) found outside
+    /// the character binders, each with the DS3 file it came from. The object is new: the caller may rename it.
     /// </summary>
-    public static List<(TPF.Texture Texture, string From)> Find(GameArchives ds3, IEnumerable<string> texturePaths)
+    public static List<(TPF.Texture Texture, string From)> Find(GameArchives ds3, IEnumerable<string> texturePaths, int chr = 0)
     {
         var found = new List<(TPF.Texture, string)>();
         foreach (var path in texturePaths.DistinctBy(NameOf, StringComparer.OrdinalIgnoreCase))
@@ -47,6 +47,8 @@ public static class ChrSharedTextures
             var hit = CommonOf(ds3).Select(source => (Texture: Held(ds3, source).GetValueOrDefault(name), Source: source)).FirstOrDefault(h => h.Texture is not null);
             if (hit.Texture is null)
                 hit = Sources(path, ds3.Contains).Select(source => (Texture: One(ds3, source, name), Source: source)).FirstOrDefault(h => h.Texture is not null);
+            if (hit.Texture is null && chr > 0)
+                hit = MapObjects(ds3, chr).Where(source => Names(ds3, source).Contains(name)).Select(source => (Texture: One(ds3, source, name), Source: source)).FirstOrDefault(h => h.Texture is not null);
             if (hit.Texture is { } t)
                 found.Add((new TPF.Texture(t.Name, t.Format, t.Flags1, t.Bytes, t.Platform), hit.Source));
         }
@@ -54,6 +56,59 @@ public static class ChrSharedTextures
     }
 
     public static string NameOf(string texturePath) => Path.GetFileNameWithoutExtension(ItemText.Leaf(texturePath));
+
+    /// <summary>
+    /// The shared objects (numbered below o010000) DS3 places on the maps a character stands on. DS3 loads their textures
+    /// with the map and a character there can draw with them: the Ancient Wyvern's skin (c3140 and c3141, o302595_c3140_*)
+    /// is only in o009990, an object placed on m30_00, m30_01 and m32_00, the three maps with a wyvern, 6 km under the
+    /// ground on the last. Up to 1.0.111x those bodies drew blank.
+    /// </summary>
+    internal static Dictionary<int, SortedSet<string>> SharedObjects(IEnumerable<MSB3> maps)
+    {
+        var byChr = new Dictionary<int, SortedSet<string>>();
+        foreach (var map in maps)
+        {
+            var objects = map.Parts.Objects.Select(o => o.ModelName.ToLowerInvariant()).Where(o => o.Length == 7 && o.StartsWith("o00", StringComparison.Ordinal)).ToHashSet();
+            foreach (int chr in map.Parts.Enemies.Select(e => ChrPort.ChrId(e.ModelName)).Distinct())
+            {
+                if (!byChr.TryGetValue(chr, out var known))
+                    byChr[chr] = known = new(StringComparer.Ordinal);
+                known.UnionWith(objects);
+            }
+        }
+        return byChr;
+    }
+
+    private static readonly object MapsLock = new();
+    private static Dictionary<int, SortedSet<string>>? _sharedObjects;
+
+    private static IEnumerable<string> MapObjects(GameArchives ds3, int chr)
+    {
+        lock (MapsLock)
+            _sharedObjects ??= SharedObjects(MapSlots.Ds3Maps.Select(m => MapPorter.MsbPath(MapId.Parse(m.Id))).Where(ds3.Contains).Select(path =>
+            {
+                try { return MSB3.Read(ds3.Read(path)); }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    Console.Error.WriteLine($"warning: {path} not read ({ex.GetType().Name}: {ex.Message})");
+                    return new MSB3();
+                }
+            }));
+        return _sharedObjects.TryGetValue(chr, out var objects) ? objects.Select(ObjectPort.ObjBndPath).Where(ds3.Contains) : [];
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<HashSet<string>>> ObjectNames = new(StringComparer.OrdinalIgnoreCase);
+
+    // The names of an object's textures: several characters ask for the same objects.
+    private static HashSet<string> Names(GameArchives ds3, string path) => ObjectNames.GetOrAdd(path, p => new(() =>
+    {
+        try { return Textures(ds3, p).Select(t => t.Name).ToHashSet(StringComparer.OrdinalIgnoreCase); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Console.Error.WriteLine($"warning: {p}: textures not read ({ex.GetType().Name}: {ex.Message})");
+            return [];
+        }
+    })).Value;
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<Dictionary<string, TPF.Texture>>> Read = new(StringComparer.OrdinalIgnoreCase);
     private static List<string>? _common;
