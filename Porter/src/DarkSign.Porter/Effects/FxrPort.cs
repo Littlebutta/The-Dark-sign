@@ -108,12 +108,26 @@ public static partial class FxrPort
     private static IEnumerable<int> Unheld(FxrScript.Info info) =>
         FxrSounds(info.UnheldSounds ?? info.Sounds);
 
+    /// <summary>These effects and every effect they play, directly or through another.</summary>
+    internal static SortedSet<int> WithChildren(IEnumerable<int> ids, Func<int, IEnumerable<int>> plays)
+    {
+        var all = new SortedSet<int>();
+        var queue = new Queue<int>(ids);
+        while (queue.TryDequeue(out var id))
+            if (id > 0 && all.Add(id))
+                foreach (var child in plays(id))
+                    queue.Enqueue(child);
+        return all;
+    }
+
     internal sealed record Ds3File(BinderFile File, string Binder);
 
     /// <summary>Converts the DS3 effects with these IDs (and everything they reference) and adds them to Elden Ring.
     /// An effect that needs anything that can't be ported (a missing file, a model, a failed conversion) is left out,
-    /// with every effect that references it, so the caller keeps Elden Ring's events there.</summary>
-    public static Result Apply(PorterContext ctx, GameArchives erArchives, Ds3Effects ds3, IEnumerable<int> wanted)
+    /// with every effect that references it, so the caller keeps Elden Ring's events there. The effects of
+    /// <paramref name="mapEffects"/> (and what they play) stand in DS3's maps and are drawn at the strength of the light
+    /// there (fxr-port.js, SceneStrength).</summary>
+    public static Result Apply(PorterContext ctx, GameArchives erArchives, Ds3Effects ds3, IEnumerable<int> wanted, IEnumerable<int>? mapEffects = null)
     {
         var result = new Result();
         // A common effect binder from an earlier build would still replace Elden Ring's (with that build's effects,
@@ -227,8 +241,13 @@ public static partial class FxrPort
                                   : $"{kept} keep it held: Elden Ring ends the ported sound with its Stop event when the effect ends" +
                                     (kept < held.Count ? $"; {held.Count - kept} play theirs once (not a ported sound)" : "")));
         }
+        // The maps' effects with every effect they play.
+        var scene = WithChildren(mapEffects ?? [], id => effects.TryGetValue(id, out var e) ? e.Info.Sfx : []);
+        if (scene.Count > 0)
+            Console.WriteLine($"effects: {scene.Count(effects.ContainsKey)} DS3 effects stand in the maps and are drawn at the strength of the maps' light (x0.13)");
         var mapJson = JsonSerializer.Serialize(new Dictionary<string, Dictionary<string, int>>
         {
+            ["scene"] = scene.ToDictionary(id => id.ToString(), _ => 1),
             ["once"] = new() { ["all"] = 1 },
             ["lights"] = new() { ["all"] = 1 },
             ["held"] = stoppable,
@@ -574,6 +593,14 @@ public static partial class FxrPort
         /// <summary>For the self-tests: a small DS3 effect with one texture that plays another effect (child > 0).</summary>
         public byte[] Sample(int id, int child, int texture, int heldSound = 0, int blendMode = 2) =>
             (byte[])_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("sample"), id, child, texture, heldSound, blendMode).ToObject()!;
+
+        /// <summary>For the self-tests: a DS3 effect with a billboard (rgb multiplier 2) in each blend mode and a heat shimmer.</summary>
+        public byte[] SceneSample(int id, int texture, params int[] blendModes) =>
+            (byte[])_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("sceneSample"), id, texture, JsonSerializer.Serialize(blendModes)).ToObject()!;
+
+        /// <summary>For the self-tests: the rgb multipliers of a converted effect, in order.</summary>
+        public float[] RgbOfConverted(byte[] bytes) =>
+            JsonSerializer.Deserialize<float[]>(_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("rgbOfConverted"), _engine.Intrinsics.Uint8Array.Construct(bytes)).AsString())!;
 
         /// <summary>For the self-tests: a small DS3 effect that draws one additive billboard in a colour and, with
         /// <paramref name="light"/>, carries a point light of radius 3 with that falloff.</summary>

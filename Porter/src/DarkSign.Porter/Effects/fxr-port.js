@@ -1,5 +1,5 @@
 // DarkSign porter adapter for @cccode/fxr: reads a DS3 effect, renumbers it and its resources, writes it for Elden Ring.
-import { FXR, Game, ProxyNode, GenericNode, NodeType, Action, SFXReference, BasicNode, BillboardEx, NodeSound, BlendMode, PointLight, SpotLight, anyValueMult } from './fxr.js';
+import { FXR, Game, ProxyNode, GenericNode, NodeType, Action, SFXReference, BasicNode, BillboardEx, NodeSound, BlendMode, PointLight, SpotLight, Distortion, RadialBlur, anyValueMult } from './fxr.js';
 
 export function inspect(bytes) {
   const fxr = FXR.read(bytes, Game.DarkSouls3);
@@ -64,6 +64,7 @@ function audios(node) {
 export function convert(bytes, newId, mapJson) {
   const map = JSON.parse(mapJson);
   const fxr = FXR.read(bytes, Game.DarkSouls3);
+  const ds3Id = fxr.id;
   fxr.id = newId;
   // A node's sound (action 75: sound, a number, a flag). With the flag set the sound runs for as long as the node
   // lives; Elden Ring ends it with the sound's Stop event when the node is gone (inferred: see FxrPort's
@@ -91,6 +92,10 @@ export function convert(bytes, newId, mapJson) {
     for (const action of fxr.root.walkActions())
       if (action instanceof PointLight) erLight(action);
       else if (action instanceof SpotLight) erSpot(action);
+  // map.scene: the DS3 effects that stand in DS3's maps (SFX regions, objects, bonfires, map scripts, cutscenes).
+  if (map.scene?.[ds3Id])
+    for (const action of fxr.root.walkActions())
+      dimForScene(action);
   fxr.root.remapResources((type, resource) => map[type]?.[resource] ?? resource);
   const sfx = map.sfx ?? {};
   for (const node of fxr.root.walk()) {
@@ -103,6 +108,26 @@ export function convert(bytes, newId, mapJson) {
     }
   }
   return new Uint8Array(fxr.toArrayBuffer(Game.EldenRing));
+}
+
+// How bright an effect of DS3's maps is drawn, against DS3. Both games draw an effect's colour the same way (their
+// sprite shaders, read 2026-12-24: colour and texture squared, times the colour scale, added to the lit scene before the
+// tone curve), so an effect keeps its place in the picture only if it is scaled like the light around it. The port lights
+// DS3's maps at 0.5 / 1.23 of DS3's sun (MapLightScale) and Elden Ring's shaders divide that light by pi, DS3's do not:
+// 0.13 in all. Left at DS3's strength, the maps' haze, smoke and flames were about 7 times too bright: the Cathedral's
+// faint blue veil (f835030) stood in thick puffs, and smoke covered the High Wall's bonfire and the Grand Archives.
+// In game against DS3's shots (13 bonfires, 4 views each, corrected lamps in all): median brightness gap 13.7 at 0.38 and
+// 12.4 at 0.13, where the mean difference is 0.1.
+// Weapons', spells' and enemies' effects are not in map.scene: they also show in Elden Ring's own world, whose effects
+// are 2 to 6 times stronger than DS3's.
+const SceneStrength = 0.13;
+function dimForScene(action) {
+  // Heat shimmer and blur draw the scene itself (their multiplier dims it: a black square round the bonfire), and a
+  // Multiply layer is a filter over it; both keep their values.
+  if (!action || typeof action !== 'object' || !('rgbMultiplier' in action) || action instanceof Distortion || action instanceof RadialBlur) return;
+  const mode = typeof action.blendMode === 'number' ? action.blendMode : action.blendMode?.value;
+  if (mode === BlendMode.Multiply) return;
+  action.rgbMultiplier = anyValueMult(SceneStrength, action.rgbMultiplier);
 }
 
 // A DS3 point light (a weapon's glow, a spell, a candle) set up the way Elden Ring sets up its own. Measured on the
@@ -223,4 +248,17 @@ function largest(value) {
 // For the self-tests: the lighting mode of each billboard of a converted (Elden Ring) effect.
 export function lightingOfConverted(bytes) {
   return JSON.stringify([...FXR.read(bytes, Game.EldenRing).root.walkActions()].filter(a => a instanceof BillboardEx).map(a => a.lighting));
+}
+
+// For the self-tests: a DS3 effect with a billboard in each blend mode given and a heat shimmer.
+export function sceneSample(id, texture, blendModesJson) {
+  const fxr = new FXR(id);
+  for (const blendMode of JSON.parse(blendModesJson)) fxr.root.nodes.push(new BasicNode([new BillboardEx({ texture, blendMode, rgbMultiplier: 2 })]));
+  fxr.root.nodes.push(new BasicNode([new Distortion({ rgbMultiplier: 2 })]));
+  return new Uint8Array(fxr.toArrayBuffer(Game.DarkSouls3));
+}
+
+// For the self-tests: the rgb multipliers of a converted (Elden Ring) effect, in order.
+export function rgbOfConverted(bytes) {
+  return JSON.stringify([...FXR.read(bytes, Game.EldenRing).root.walkActions()].filter(a => a && typeof a === 'object' && 'rgbMultiplier' in a).map(a => largest(a.rgbMultiplier)));
 }

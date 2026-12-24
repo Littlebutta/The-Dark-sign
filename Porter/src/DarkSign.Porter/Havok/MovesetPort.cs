@@ -471,7 +471,7 @@ public static partial class MovesetPort
             Console.WriteLine($"map effects: DS3 map files not read ({e.GetType().Name}: {e.Message}); the maps get no DS3 effects");
         }
         FxrPort.Result effects;
-        try { effects = FxrPort.Apply(ctx, erArchives, ds3EffectFiles, wantedEffects); }
+        try { effects = FxrPort.Apply(ctx, erArchives, ds3EffectFiles, wantedEffects, mapEffects); }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             // Moves keep Elden Ring's effect events.

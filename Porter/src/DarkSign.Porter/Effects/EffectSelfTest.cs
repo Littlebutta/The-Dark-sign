@@ -270,6 +270,15 @@ public static class EffectSelfTest
         Check(js.LightingOfConverted(js.Convert(unk6, 900830052, portMap)) is [-1], "lighting: a DS3 Unk6 billboard (fog card) stays unlit too");
         Check(js.LightingOfConverted(js.Convert(glow, 900830051, portMap)) is [-1], "lighting: an additive DS3 billboard (a glow) stays unlit");
 
+        // An effect of DS3's maps is drawn at the strength of the maps' light (x0.13); a Multiply layer and a heat shimmer
+        // work on the scene behind them and keep theirs. A weapon's effect keeps DS3's.
+        var layers = js.SceneSample(835030, 5, 2, 3, 4, 6, 7);
+        var inMap = js.RgbOfConverted(js.Convert(layers, 900835030, $"{{{noSounds},\"scene\":{{\"835030\":1}}}}"));
+        Check(inMap.Length == 6 && inMap.Zip([0.26f, 2, 0.26f, 0.26f, 0.26f, 2]).All(p => MathF.Abs(p.First - p.Second) < 1e-3f),
+            $"map effects: dimmed with the maps' light, but not a filter over the scene or a heat shimmer ({string.Join(" ", inMap)})");
+        Check(js.RgbOfConverted(js.Convert(layers, 900835030, $"{{{noSounds},\"scene\":{{\"1\":1}}}}")).All(v => MathF.Abs(v - 2) < 1e-3f), "map effects: an effect the maps don't use keeps DS3's strength");
+        Check(FxrPort.WithChildren([1, 5], id => id == 1 ? [2, 3] : id == 3 ? [1, 4] : []).SequenceEqual([1, 2, 3, 4, 5]), "map effects: what they play counts with them");
+
         // What an effect does to the light around it, for the lamps the map port places at DS3's flames: a flame
         // glows (additive) warm without a light of its own; smoke doesn't glow; an effect it plays counts with it.
         var flame = js.Inspect(js.FlameSample(839010, 5, 1, 0.6f, 0.3f, false));
