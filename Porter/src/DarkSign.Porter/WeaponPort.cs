@@ -71,8 +71,11 @@ public static class WeaponPort
     [
         ("weaponWeightRate", "weaponWeightRate"), ("attackThrowEscape", "attackThrowEscape"), ("parryDamageLife", "parryDamageLife"),
         ("saWeaponDamage", "saWeaponDamage"), ("saDurability", "saDurability"), ("guardAngle", "guardAngle"),
-        ("throwAtkRate", "throwAtkRate"), ("bowDistRate", "bowDistRate"), ("atkMaterial", "atkMaterial"),
-        ("defMaterial", "defSeMaterial1"), ("defSfxMaterial", "defSfxMaterial1"), ("overStrength", "overStrength"),
+        ("throwAtkRate", "throwAtkRate"), ("bowDistRate", "bowDistRate"),
+        // What sounds and what flies off when it blocks. The second is the field Paramdex calls Unk6 (0x106, four bytes
+        // before Elden Ring's, as its neighbours are): 100 metal, 104 a metal shield, 105 a wooden one. defSfxMaterial
+        // (0xE7) is 0 on all 2,515 weapons, and Elden Ring's row 0 is no material: ported weapons blocked without sparks.
+        ("defMaterial", "defSeMaterial1"), ("Unk6", "defSfxMaterial1"), ("overStrength", "overStrength"),
         ("guardCutCancelRate", "guardCutCancelRate"), ("guardLevel", "guardLevel"),
         ("slashGuardCutRate", "slashGuardCutRate"), ("blowGuardCutRate", "blowGuardCutRate"), ("thrustGuardCutRate", "thrustGuardCutRate"),
         ("poisonGuardResist", "poisonGuardResist"), ("bloodGuardResist", "bloodGuardResist"), ("curseGuardResist", "curseGuardResist"),
@@ -285,6 +288,7 @@ public static class WeaponPort
                 }
 
                 CopyShared(source, row);
+                HitKinds.Weapon(source, row, templateRow, templateBase);
 
                 // References to the template's own rows (originEquipWep..originEquipWep25: the weapon an affinity or
                 // reinforcement reverts to) follow the copy, else removing an affinity handed out the template weapon.

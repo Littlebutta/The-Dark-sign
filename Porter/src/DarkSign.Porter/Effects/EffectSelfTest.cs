@@ -211,6 +211,52 @@ public static class EffectSelfTest
               && (float)erCopy["weakD_DamageRate"].Value == 1f && (float)erCopy["weakF_DamageRate"].Value == 1.2f && Convert.ToInt32(erCopy["wepmotionCategory"].Value) == 33,
             "weapons: DS3's poise damage, crit, parry window, guard and block sound replace the template's; its bonus rates give way to DS3's (hollows, kind F); its class stays");
 
+        // What kind of hit an attack, a bullet and a weapon deal: DS3's numbers in Elden Ring's.
+        var ds3Hit = Param(("AtkAttribute", U8), ("spAttribute", S8), ("atkMaterial", S8), ("atkPowForSfxSe", U8));
+        var erHit = Param(("atkAttribute", U8), ("spAttribute", U8), ("spAttributeVariationValue", U8), ("atkMaterial", U8), ("atkPow_forSfx", U8));
+        int[] Hit(int id, int blow, int element, int material, int size)
+        {
+            var to = Add(erHit, id, ("atkAttribute", 253), ("spAttribute", 22), ("spAttributeVariationValue", 3), ("atkMaterial", 4), ("atkPow_forSfx", 4));
+            HitKinds.Attack(Add(ds3Hit, id, ("AtkAttribute", blow), ("spAttribute", element), ("atkMaterial", material), ("atkPowForSfxSe", size)), to);
+            return to.Cells.Select(c => Convert.ToInt32(c.Value)).ToArray();
+        }
+        Check(Hit(1, 1, 1, 0, 1).SequenceEqual([0, 0, 0, 0, 0]) && Hit(2, 2, 2, 1, 2).SequenceEqual([1, 11, 0, 6, 2])
+              && Hit(3, 3, 6, 5, 0).SequenceEqual([2, 12, 0, 6, 1]) && Hit(4, 4, 9, 3, 2).SequenceEqual([3, 13, 1, 3, 2])
+              && Hit(5, 0, 3, 4, 4).SequenceEqual([3, 10, 0, 3, 1]) && Hit(6, 4, -1, -1, 0).SequenceEqual([3, 255, 0, 255, 1]),
+            "hits: DS3's slash, strike, thrust and plain are one number lower, its elements, materials and sizes Elden Ring's; the weapon's own stays the weapon's");
+        var ds3Shot = Param(("atkAttribute", U8), ("spAttribute", U8), ("Material_AttackMaterial", U8));
+        int[] Shot(int id, int blow, int element, int material)
+        {
+            var to = Add(ds3Shot, 100 + id, ("atkAttribute", 254), ("spAttribute", 254), ("Material_AttackMaterial", 254));
+            HitKinds.Bullet(Add(ds3Shot, id, ("atkAttribute", blow), ("spAttribute", element), ("Material_AttackMaterial", material)), to);
+            return to.Cells.Select(c => Convert.ToInt32(c.Value)).ToArray();
+        }
+        Check(Shot(1, 4, 2, 5).SequenceEqual([3, 11, 6]) && Shot(2, 0, 0, 0).SequenceEqual([254, 254, 0]) && Shot(3, 3, 255, 6).SequenceEqual([2, 254, 6]),
+            "hits: a bullet without a kind or element of its own keeps its attack's");
+        var erEffect = Param(("stateInfo", S32), ("poizonAttackPower", S32), ("bloodAttackPower", S32), ("freezeAttackPower", S32), ("spAttribute", U8), ("spAttributeVariationValue", U8));
+        var ds3Effect = Param(("spAttribute", U8));
+        int[] Status(int id, int ds3Element, params (string, object)[] values)
+        {
+            var to = Add(erEffect, id, values);
+            HitKinds.Effect(Add(ds3Effect, id, ("spAttribute", ds3Element)), to);
+            return to.Cells.TakeLast(2).Select(c => Convert.ToInt32(c.Value)).ToArray();
+        }
+        Check(Status(1, 4, ("bloodAttackPower", 33)).SequenceEqual([22, 0]) && Status(2, 4, ("stateInfo", 2)).SequenceEqual([20, 0])
+              && Status(3, 1, ("freezeAttackPower", 60)).SequenceEqual([23, 0]) && Status(4, 9, ("stateInfo", 61)).SequenceEqual([13, 1])
+              && Status(5, 0).SequenceEqual([254, 0]),
+            "hits: each status effect has Elden Ring's own element, a weapon's coating the element of its damage");
+        var armament = Param(("atkAttribute", U8), ("atkAttribute2", U8), ("spAttribute", U8), ("spAttributeVariationValue", U8), ("atkMaterial", U8),
+            ("isNormalAttackType", U8), ("isSlashAttackType", U8), ("isThrustAttackType", U8));
+        var darkBlade = Add(armament, 1, ("spAttribute", 9), ("isSlashAttackType", 1), ("isThrustAttackType", 1));
+        PARAM.Row Blade(int id, int element) => Add(armament, id, ("atkAttribute", 3), ("atkAttribute2", 3), ("spAttribute", element), ("atkMaterial", 4));
+        var (standard, fire) = (Blade(10, 0), Blade(20, 11));
+        var (onStandard, onFire) = (Blade(11, 0), Blade(21, 11));
+        HitKinds.Weapon(darkBlade, onStandard, standard, standard);
+        HitKinds.Weapon(darkBlade, onFire, fire, standard);
+        Check(onStandard.Cells.Take(5).Select(c => Convert.ToInt32(c.Value)).SequenceEqual([0, 2, 13, 1, 0])
+              && onFire.Cells.Take(5).Select(c => Convert.ToInt32(c.Value)).SequenceEqual([0, 2, 11, 0, 0]),
+            "hits: a weapon has DS3's blows, element and material; an affinity's element stays Elden Ring's");
+
         // A DS3 pyromancy flame (enablePyromancy, no miracle bit) casts Elden Ring incantations (the spell port's pyromancies).
         var ds3Catalyst = Param(("enableMagic", U8), ("enablePyromancy", U8), ("enableMiracle", U8));
         var erCatalyst = Param(("enableMagic", U8), ("enableSorcery", U8), ("enableMiracle", U8));
