@@ -53,6 +53,19 @@ public static class ChrFur
         return new Look(NameOf(body, rename), normal is null ? null : NameOf(normal, rename), Scale(body), normal is null ? Vector2.One : Scale(normal), share, tint);
     }
 
+    /// <summary>
+    /// What DS3's fur multiplies its strands with, as one colour, for a shader that reads the strands alone (the furs among
+    /// DS3's map objects). Null for another material.
+    /// </summary>
+    /// <param name="bodyOf">A texture's mean colour, linear; a brown coat's when it isn't known.</param>
+    public static Vector3? OneColour(FLVER2.Material material, IReadOnlyList<FLVER2.GXList> gxLists, Func<string, Vector3?> bodyOf)
+    {
+        if (!ChrModel.IsFur(material.MTD ?? ""))
+            return null;
+        var body = (Slot(material, "_AlbedoMap_1") is { } slot ? bodyOf(slot.Path) : null) ?? new Vector3(0.12f, 0.1f, 0.08f);
+        return Ds3Brightness * body * (ChrColour.Of(ChrFlow.Numbers(gxLists, material.GXIndex), TintId) ?? Vector3.One);
+    }
+
     /// <summary>The FLVER textures of a fur material, in the order Elden Ring's own fur meshes list them (c2100, c4080).</summary>
     public static List<FLVER2.Texture> Textures() =>
         [.. new[] { Body, BodyNormal, Strand, Prefix + "Texture2D_2_AlbedoMap", Metallic, Prefix + "Texture2D_4_NormalMap", StrandNormal }

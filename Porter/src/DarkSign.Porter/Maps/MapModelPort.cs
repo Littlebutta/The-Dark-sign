@@ -38,6 +38,12 @@ public sealed class MapModelPort
         /// <summary>Lava (<see cref="MapLava"/>).</summary>
         public MapLava.Spec? Lava { get; init; }
 
+        /// <summary>What the picture is multiplied with (<see cref="Enemies.ChrFur.OneColour"/>), linear.</summary>
+        public Vector3? Tint { get; init; }
+
+        /// <summary>How often DS3 repeats the normal map, where that isn't as often as the picture; null: as <see cref="Scale"/>.</summary>
+        public Vector2? NormalScale { get; init; }
+
         /// <summary>DS3's number for the light a surface lets through (<see cref="MapTranslucency"/>).</summary>
         public float? Through { get; init; }
     }
@@ -724,7 +730,8 @@ public sealed class MapModelPort
             return "nolight-edge";
         if (noLight)
             return "nolight";
-        if (Regex.IsMatch(mtd, @"_e(?![a-z])|_alp|edge", RegexOptions.IgnoreCase))
+        // Fur (C[Fur], 17 of DS3's objects) is cards of strands their picture cuts out, though the name doesn't say so.
+        if (Regex.IsMatch(mtd, @"_e(?![a-z])|_alp|edge", RegexOptions.IgnoreCase) || Enemies.ChrModel.IsFur(mtd))
             return "edge";
         return "opaque";
     }
@@ -1594,6 +1601,9 @@ public sealed class MapModelPort
             var scale = albedoTexture?.TilingScale ?? Vector2.One;
             if (scale.X <= 0 || scale.Y <= 0)
                 scale = Vector2.One;
+            // The grain of a floor board can repeat more often than its picture (g_BumpmapTexture has a tiling of its own).
+            Vector2? normalScale = kind is not "lightmap" && Ds3Texture(m, "normal")?.TilingScale is { X: > 0, Y: > 0 } tiles && tiles != scale ? tiles : null;
+            var tinted = Enemies.ChrFur.OneColour(m, ds3GxLists, path => TextureLook?.Invoke(path)?.Colour);
             if (albedo is null)
                 Notes.Add($"{ItemText.Leaf(m.MTD)} ({m.Name}) has no albedo texture; it keeps the template's");
             if (!TemplateTextures)
@@ -1625,14 +1635,16 @@ public sealed class MapModelPort
                 : template.Kind is "nolight-blend" or "nolight-add" or "nolight-opacity" ? template.Matbin + "#" + template.Kind : template.Matbin, albedo, normal, scale.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
                 scale.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture))
                       + (look is { } l ? $"|{l.Key}*{unlitScale.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}" : "") + (layers is null ? "" : "|" + layers.Key) + (glow is null ? "" : $"|{glow.Key}|{metal}")
-                      + (light is { } lets ? "|through" + lets.ToString("R", System.Globalization.CultureInfo.InvariantCulture) : "");
+                      + (light is { } lets ? "|through" + lets.ToString("R", System.Globalization.CultureInfo.InvariantCulture) : "")
+                      + (normalScale is { } grain ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"|normal*{grain.X:R},{grain.Y:R}") : "")
+                      + (tinted is { } coat ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"|tint{coat.X:R},{coat.Y:R},{coat.Z:R}") : "");
             if (!_materials.TryGetValue(key, out var material))
             {
                 // Named from what it holds, not from the order binders converted in, so every build names it the same.
                 // A DS3 material with no normal map (sky domes, some foliage) gets a flat one, not the template's own.
                 material = new NewMaterial($"DKS_{ds3Id.Digits}_{StableHash(key)}", template, albedo ?? "", normal ?? FlatNormal,
                     kind == "lightmap" ? LightmapDark : null, kind == "lightmap" ? normal ?? FlatNormal : null, scale, TemplateTextures, Metal: metal)
-                    { Look = look, LookScale = unlitScale, Dome = layers, Glow = glow, Through = light };
+                    { Look = look, LookScale = unlitScale, Dome = layers, Glow = glow, Through = light, NormalScale = normalScale, Tint = tinted };
                 _materials[key] = material;
             }
 
@@ -2208,6 +2220,8 @@ public sealed class MapModelPort
                 if (material.Template.Kind == "lightmap")
                     // Both layers on the DS3 texture's tiling; the vanilla template's own tiling (its textures') dropped.
                     sampler.Unk14 = material.Scale != default && material.Scale != Vector2.One ? material.Scale : Vector2.Zero;
+                else if (role is ("normal", 0) && material.NormalScale is { } grain)
+                    sampler.Unk14 = grain;
                 else if (role is ("albedo" or "normal" or "metallic", 0) && material.Scale != default && (material.Scale != Vector2.One || material.Metal is not null || material.Glow is not null || material.Through is not null))
                     sampler.Unk14 = material.Scale;
             }
@@ -2231,6 +2245,8 @@ public sealed class MapModelPort
                     if (param.Name == "g_DiffuseMapColor" && param.Value is float[] { Length: 3 })
                         param.Value = new[] { 1f, 1f, 1f };
                 }
+            if (material.Tint is { } coat && matbin.Params.FirstOrDefault(p => p.Name == "g_DiffuseMapColor" && p.Value is float[] { Length: 3 }) is { } colour)
+                colour.Value = new[] { coat.X, coat.Y, coat.Z };
             if (material.Template.Kind is "nolight-blend" or "nolight-opacity")
                 foreach (var param in SetUnlitBlend(matbin))
                     Notes.Add($"{material.Template.Matbin} has no {param}: {material.Name} (a see-through unlit sky layer) may draw solid");

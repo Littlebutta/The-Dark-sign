@@ -53,6 +53,8 @@ public static class MapMaterialCoverage
         // placed pieces: windows) never write.
         (new(@"^GXFlver_ColDifSpcBumpTr$"), null),
         (new(@"^(GXFlver_SSS|SSSLightmap)$"), "light spreading under the surface"),
+        (new(@"^Fur_FDP$"), "the coat's own pattern (its mean colour)"),
+        (new(@"^BloodBlend$"), "the pool of blood on it"),
         (new(@"^Interior$"), null),
         (new(@"^Veill$"), "the paler colour of a thin cloth seen from the side"),
         (new(@"^FlowmapVertexOffset_em$"), "the flow of its picture (the glow alone drifts)"),

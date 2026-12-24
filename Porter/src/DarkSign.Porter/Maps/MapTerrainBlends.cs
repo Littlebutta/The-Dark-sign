@@ -51,6 +51,10 @@ public static class MapTerrainBlends
     // slots named "Rotten_snp_Texture2D_7_AlbedoMap_1". Until 2026-12-24 it showed its snow alone.
     private static readonly Regex RottenMtd = new(@"^M\[Rotten\]", RegexOptions.IgnoreCase);
 
+    // The floor under Friede (M[BloodBlend], three objects of the Painted World): tiles and snow mixed by the numbers of every
+    // two-layer material, with a pool of blood over them that spreads by masks of its own. The blood is not drawn yet.
+    private static readonly Regex BloodMtd = new(@"^M\[BloodBlend\]", RegexOptions.IgnoreCase);
+
     /// <summary>
     /// How many layers a DS3 terrain blend material type has, or 0 for any other material (sky domes included: their
     /// layers keep the first one, as every build up to 1.0.353 drew them).
@@ -59,7 +63,7 @@ public static class MapTerrainBlends
     {
         var name = Path.GetFileNameWithoutExtension(ItemText.Leaf(mtd ?? ""));
         var m = BlendMtd.Match(name);
-        return NotGround.IsMatch(name) ? 0 : m.Success ? m.Groups[1].Value[0] - '0' : GlowMtd.IsMatch(name) || RottenMtd.IsMatch(name) ? 2 : 0;
+        return NotGround.IsMatch(name) ? 0 : m.Success ? m.Groups[1].Value[0] - '0' : GlowMtd.IsMatch(name) || RottenMtd.IsMatch(name) || BloodMtd.IsMatch(name) ? 2 : 0;
     }
 
     /// <summary>

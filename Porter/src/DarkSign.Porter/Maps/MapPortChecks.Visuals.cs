@@ -1020,6 +1020,7 @@ public static partial class MapPortChecks
         byte[] Floor(string mtd, float? scale, params float[] greens)
         {
             var ds3 = SyntheticFlver(0x20014, $@"N:\FDP\data\Material\mtd\map\{mtd}.mtd", ("g_DiffuseTexture", @"N:\x\m40_00_tile_301_a.tif"), ("g_BumpmapTexture", @"N:\x\m40_00_tile_301_n.tif"));
+            ds3.Materials[0].Textures[1].TilingScale = new Vector2(3, 6);
             if (scale is { } times)
                 ds3.GXLists[0].Add(new FLVER2.GXItem("GX05", 100, [.. BitConverter.GetBytes(times), .. new byte[12]]));
             ds3.BufferLayouts[0].Add(new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.VertexColor));
@@ -1044,6 +1045,8 @@ public static partial class MapPortChecks
         MATBIN Bin(MapModelPort port, string kind) => port.Materials.Where(x => x.Template.Kind == kind).Select(m => port.MatbinFiles(1).Single(f => f.Name.Contains(m.Name + ".", StringComparison.Ordinal))).Select(f => MATBIN.Read(f.Bytes)).Single();
         object Param(MATBIN bin, string name) => bin.Params.Single(p => p.Name.EndsWith("_snp_0_" + name, StringComparison.Ordinal)).Value;
 
+        Vector2 Tiling(MATBIN bin, string sampler) => bin.Samplers.Single(x => x.Type.EndsWith(sampler, StringComparison.Ordinal)).Unk14;
+
         // The bonfire's floor: ash on three tiles, thin ash on one, bare stone on the rest.
         var floor = Floor("M[ARSN]_l", 1, 0, 0, 0, 0, 0.32f, 1, 1, 0.98f);
         var (port, hostBnd) = VisualPort(layered: true);
@@ -1062,12 +1065,25 @@ public static partial class MapPortChecks
         Expect(paper.Params.Single(p => p.Name == "g_AlphaRef").Value is int[] and [128, 0], "cut where the plain cut-out materials are");
         Expect(paper.Samplers.Single(x => x.Type.EndsWith("_AlbedoMap_0", StringComparison.Ordinal)) is { Path: "m40_00_tile_301_a" } && paper.Samplers.Single(x => x.Type.EndsWith("_NormalMap_0", StringComparison.Ordinal)) is { Path: "m40_00_tile_301_n" }
             && paper.Samplers.Single(x => x.Type.EndsWith("_NormalMap", StringComparison.Ordinal)) is { Path: "" }, "DS3's picture and normal map");
+        Expect(Tiling(paper, "_AlbedoMap_0") == Vector2.One && Tiling(paper, "_NormalMap_0") == new Vector2(3, 6), "each repeated as often as DS3 repeats it");
 
         // What DS3's shader doesn't read (no GX05), what bends with bones, and builds without the shader: as before.
         (port, hostBnd) = VisualPort(layered: true);
         Expect(Of(port, ConvertOne(port, hostBnd, FLVER2.Read(Floor("M[ARSN]", null, 1, 1)))) is [("opaque", null, 2, 0)] && port.Translucent.Meshes.IsEmpty, "a plain material's white vertices say nothing");
         (port, hostBnd) = VisualPort();
         Expect(Of(port, ConvertOne(port, hostBnd, FLVER2.Read(floor))) is [("opaque", null, 8, 0)] && port.Translucent.Dense == 1, $"without the shader, dense and whole ({port.Translucent.Summary})");
+        Expect(Tiling(Bin(port, "opaque"), "_AlbedoMap_0") == Vector2.Zero && Tiling(Bin(port, "opaque"), "_NormalMap_0") == new Vector2(3, 6), "a plain material's normal map repeats on its own too");
+
+        // Fur on an object: cut into its strands, in the colour DS3 multiplies them with.
+        (port, hostBnd) = VisualPort(layered: true);
+        port.TextureLook = path => path.Contains("wolf_a", StringComparison.Ordinal) ? new MapWaters.Texel(new Vector3(0.1f, 0.05f, 0.02f), 1, 0) : null;
+        var fur = SyntheticFlver(0x20014, @"N:\FDP\data\Material\mtd\character\C[Fur].mtd", ("Fur_FDP_snp_Texture2D_2_AlbedoMap_1", @"N:\x\wolf_a.tif"),
+            ("Fur_FDP_snp_Texture2D_1_AlbedoMap_0", @"N:\x\wolf_hair_a.tif"), ("Fur_FDP_snp_Texture2D_3_NormalMap_0", @"N:\x\wolf_hair_n.tif"));
+        fur.GXLists[0].Clear();
+        fur.GXLists[0].Add(new FLVER2.GXItem("GXMD", 1, MapUnlitLight.WriteGxmd([new(362, 11, [0.5f, 1, 1, 1, 1])])));
+        made = ConvertOne(port, hostBnd, FLVER2.Read(fur.Write()));
+        var strands = port.Materials.Single();
+        Expect(strands is { Template.Kind: "edge", Albedo: "wolf_hair_a", Normal: "wolf_hair_n", Tint: { } coat } && MathF.Abs(coat.Y - 0.25f) < 1e-5f && MathF.Abs(coat.Z - 0.1f) < 1e-5f && coat.X is > 0.05f and < 0.5f, $"fur in strands ({strands.Template.Kind} {strands.Tint})");
 
         // A lamp straight above and one at 60 degrees, at the softness the port's lamps have in Elden Ring.
         foreach (float t in MapTranslucency.Steps)
@@ -1342,7 +1358,7 @@ public static partial class MapPortChecks
             "SoulsFormats reads the four weight bytes as two UV entries (c0, c1 and c2, c3)");
         Expect(MapTerrainBlends.WeightEntry(ds3, ds3.Meshes[0]) == 2, "the weights are UV entry 2");
         foreach (var (mtd, n) in new[] { ("M[ARSN]_4m_l", 4), ("MultiBlend\\M[ARSN]_2m_et1_l", 2), ("M[ARSN]_3m", 3), ("M[ARSN]_l_m", 0), ("M[ARSN]_l", 0), ("M[ARSN]_m", 0),
-                                         ("M[ARSN]_2m_pom_l", 2), ("M[A]_2m_NoLight_scroll", 0), ("M[ARSN]_l_m_em", 2), ("M[ARSN]_m_em_Mask2", 2), ("M[ARSN]_l_em", 0), ("M[Rotten]_l", 2) })
+                                         ("M[ARSN]_2m_pom_l", 2), ("M[A]_2m_NoLight_scroll", 0), ("M[ARSN]_l_m_em", 2), ("M[BloodBlend]", 2), ("M[ARSN]_m_em_Mask2", 2), ("M[ARSN]_l_em", 0), ("M[Rotten]_l", 2) })
             Expect(MapTerrainBlends.LayerCount(mtd) == n, $"{mtd} has {MapTerrainBlends.LayerCount(mtd)} layers, not {n}");
 
         var (port, hostBnd) = VisualPort();
