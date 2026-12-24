@@ -569,6 +569,9 @@ public sealed class ChrEffects
         {
             notes.Add($"enemy effects: projectiles not ported ({ChrPort.Describe(e)})");
         }
+        // An effect that fires a behaviour row at intervals (Vordt's frost breath, Wolnir's miasma) names the ported one.
+        if (_sp is not null)
+            _sp.BehaviorRows = _attacks.PortScriptRow;
         // The effects the moves cast were given their IDs when the files were built; their rows are added here.
         if (_sp is not null)
             foreach (var built in _built.Values.OrderBy(b => b.Plan.NewChr))
@@ -585,7 +588,7 @@ public sealed class ChrEffects
                     missing++;
                     continue;
                 }
-                if (row.Name is { } name && name.TrimStart().StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase))
+                if (IsScriptMarker(row))
                     continue;
                 if (_sp.Port(id) > 0)
                     ported++;
@@ -601,11 +604,6 @@ public sealed class ChrEffects
     }
 
     /// <summary>
-    /// Whether an effect on a DS3 NpcParam row is carried over: one that shows something, chains to another effect
-    /// or changes health over time. Effects that only scale the enemy's stats (DS3's area and new game plus
-    /// scaling) are left to the template's own, which would otherwise scale it twice.
-    /// </summary>
-    /// <summary>
     /// Whether a DS3 effect stays on for good once applied (effectEndurance below 0). Only such an effect a script puts
     /// on an enemy is part of how the enemy looks or is (Pontiff's sword auras 10640 / 10641: -1), and goes into its
     /// ported row. One that is over at once or after a time is something the script does at that moment:
@@ -617,7 +615,13 @@ public sealed class ChrEffects
     public static bool Lasts(PARAM.Row ds3Effect) =>
         ParamDefaults.Cell(ds3Effect, "effectEndurance")?.Value is not { } time || time is byte[] || Convert.ToDouble(time) < 0;
 
-    public static bool NpcEffectWanted(PARAM.Row ds3Effect) =>
+    /// <summary>
+    /// Whether an effect a map script puts on the enemy is part of how it starts and goes onto its row: one that shows,
+    /// chains or changes health. A script's stat, stagger or sense change (an enemy that ignores hits until its fight
+    /// starts) is left to the converted script, which puts it on and takes it off when DS3's does. The row's own effects
+    /// all come along (<see cref="ApplyNpc"/>).
+    /// </summary>
+    public static bool ShowsOrChains(PARAM.Row ds3Effect) =>
         Enumerable.Range(0, 8).Any(k => ParamDefaults.Int(ds3Effect, $"EffectVfx{k}") > 0)
         || new[] { "replaceSpEffectId", "cycleOccurenceSpEffectId", "atkOccurenceSpEffectId" }.Any(f => ParamDefaults.Int(ds3Effect, f) > 0)
         || ParamDefaults.Int(ds3Effect, "changeHpPoint") != 0
@@ -634,10 +638,16 @@ public sealed class ChrEffects
     /// and 11902 blue (2), although the ported rows name their category: Elden Ring doesn't sort out effects an
     /// NpcParam row starts with by category. So only the winner of each category goes into the ported row; effects
     /// without a category all stay, and of equal priorities the first named stays.
+    /// <para>Only effects that do nothing but show are sorted out here. One that changes the enemy always stays: both
+    /// games pick between those themselves, by the same rule (read in both programs, 2026-12-24). Category 1001, the
+    /// stagger rules, keeps every effect and uses the one of the lowest priority number, those of state 120 only while
+    /// poise holds, so the 79 DS3 rows with two of them need both; 1000 and 1002 use the lowest number. Up to 1.0.1110
+    /// this rule also took the animation offset (5404, 5405) off four Ringed Knights and a Jailer, which then played
+    /// another variant's moves.</para>
     /// </summary>
     public static (List<int> Kept, List<int> Dropped) OnePerCategory(IReadOnlyList<int> ids, Func<int, PARAM.Row?> row)
     {
-        int Category(int id) => row(id) is { } r ? ParamDefaults.Int(r, "spCategory") : 0;
+        int Category(int id) => row(id) is { } r && !SpEffectPort.HasEnemyValues(r) ? ParamDefaults.Int(r, "spCategory") : 0;
         var winners = new Dictionary<int, (int Id, int Priority)>();
         foreach (var id in ids.Distinct())
         {
@@ -652,6 +662,22 @@ public sealed class ChrEffects
         return ([.. ids.Distinct().Except(dropped)], dropped);
     }
 
+    /// <summary>
+    /// Whether a DS3 effect is one only DS3's behaviour scripts read ("[HKS] ..." in Paramdex's names): it says nothing to
+    /// Elden Ring's.
+    /// </summary>
+    internal static bool IsScriptMarker(PARAM.Row ds3Effect) => (ds3Effect.Name ?? "").TrimStart().StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Puts DS3's own effects on a ported row, every one its DS3 row names (they do what DS3's do, or are the markers its
+    /// AI and the map scripts ask for), plus the ones DS3's scripts start it with; and the character's effect binder and
+    /// sound bank. Up to 1.0.1110 the ones that "only scale the enemy's stats" were left out and the template's kept, so
+    /// every ported enemy had the health and attack of the Elden Ring area its template comes from: a High Wall hollow
+    /// soldier, built on a Farum Azula skeleton, had 6.56 times its base health and hit 3.53 times as hard, where DS3's
+    /// High Wall gives 1.12 and 1.11; a peasant hollow 7.33 and 3.8 for 1.27 and 1.26; the Ringed City's vagabonds 1.66
+    /// and 1.49 for 5.42 and 2.54 (all 585 ported rows compared, 2026-12-24). So with the stagger rules: 378 rows flinched
+    /// or stood still like their template. The template's effects of the same kind come off (<see cref="TemplateEffects"/>).
+    /// </summary>
     public void ApplyNpc(PARAM.Row row, PARAM.Row? ds3Row, ChrPort.Plan plan)
     {
         if (!_built.TryGetValue(plan.NewChr, out var built))
@@ -678,7 +704,8 @@ public sealed class ChrEffects
             {
                 if (_ds3SpEffects?[id] is not { } effect)
                     continue;
-                bool shows = NpcEffectWanted(effect);
+                bool ownEffect = own.Contains(id);
+                bool shows = ownEffect ? !IsScriptMarker(effect) : ShowsOrChains(effect);
                 if (!shows && scriptAdded.Contains(id) && AiSpEffectIds.Contains(id))
                 {
                     // A state the map scripts switch on later, not part of how the enemy starts.
@@ -693,9 +720,7 @@ public sealed class ChrEffects
                         built.ScriptMoments.Add(id);
                     continue;
                 }
-                // The row's own effect a map script checks (Ds3DeathRules: CRIMSONBAT 15200 lets the Demons die at 1 HP).
-                bool scriptChecked = own.Contains(id) && ScriptSpEffectIds.Contains(id);
-                if (!(shows || scriptChecked || AiSpEffectIds.Contains(id)) || _sp.Port(id) is not (> 0 and var newId))
+                if (!(shows || AiSpEffectIds.Contains(id)) || _sp.Port(id) is not (> 0 and var newId))
                 {
                     built.NpcEffectsSkipped++;
                     continue;
@@ -704,11 +729,17 @@ public sealed class ChrEffects
                     continue;
                 int free = Enumerable.Range(0, 32).FirstOrDefault(j => ParamDefaults.Cell(row, $"spEffectID{j}") is not null && ParamDefaults.Int(row, $"spEffectID{j}") <= 0, -1);
                 if (free < 0)
+                {
+                    built.Note = $"NpcParam {row.ID}: its 32 effect slots are full, DS3's {id} and later ones are left out";
                     break;
+                }
                 ParamDefaults.Set(row, $"spEffectID{free}", newId);
                 built.NpcEffects++;
             }
         }
+        // New game plus: DS3's own scaling (74xx, 75xx), not the template's area's.
+        if (_sp is not null && ds3Row is not null && ParamDefaults.Cell(ds3Row, "GameClearSpEffectID") is not null)
+            ParamDefaults.Set(row, "GameClearSpEffectID", _sp.Port(ParamDefaults.Int(ds3Row, "GameClearSpEffectID")));
         if (built.HasBinder)
             ParamDefaults.Set(row, "SfxResBankId", plan.NewChr);
         if (built.Sounds is { BankFile: not null })

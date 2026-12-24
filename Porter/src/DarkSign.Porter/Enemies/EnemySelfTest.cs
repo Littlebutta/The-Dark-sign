@@ -897,6 +897,19 @@ public static class EnemySelfTest
         int lockCleared = ChrPort.ClearTemplateDummies(lockRow);
         Check("NpcParam: the template's lock-on points (lockGazePoint0-7, overlap camera dummy) go back to -1",
             lockCleared == 2 && lockRow.Cells.All(c => Convert.ToInt64(c.Value) == -1) && ChrPort.ClearTemplateDummies(lockRow) == 0);
+        // Elden Ring-only movement and stance fields act as DS3's engine does: stance comes back at once after the wait.
+        var neutralDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        foreach (var (f, _) in ChrPort.NeutralFields)
+            neutralDef.Fields.Add(new PARAMDEF.Field(neutralDef, f.EndsWith("Rate") ? PARAMDEF.DefType.f32 : PARAMDEF.DefType.u8, f));
+        var neutralRow = new PARAM.Row(5, "c4350 row", neutralDef);
+        neutralRow["saRecoveryRate"]!.Value = 0.29f;
+        neutralRow["retargetMoveRate"]!.Value = 1.3f;
+        neutralRow["specialTurnType"]!.Value = (byte)2;
+        neutralRow["isSkipWeakDamageAnim"]!.Value = (byte)0;
+        neutralRow["doesAlwaysUseSpecialTurn"]!.Value = (byte)0;
+        Check("NpcParam: the template's slow stance recovery, longer steps and special turn give way to what DS3's engine does",
+            ChrPort.SetNeutral(neutralRow) == 3 && neutralRow["saRecoveryRate"]!.Value is 99f && neutralRow["retargetMoveRate"]!.Value is 1f
+            && neutralRow["specialTurnType"]!.Value is (byte)0 && ChrPort.SetNeutral(neutralRow) == 0);
         // A template row that refers to another character's resources doesn't pass them on.
         var swapDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.ResourceSwapFields)
@@ -971,8 +984,8 @@ public static class EnemySelfTest
         var plainEffect = new PARAM.Row(30030, "NPC: Disable Curse", sp3Def);
         foreach (var f in ChrPort.DamageRateFields)
             plainEffect[f]!.Value = 1f;
-        Check("DS3 effects that change the damage a character takes come with it, others without a visible use don't",
-            ChrEffects.NpcEffectWanted(gaelPhantom) && !ChrEffects.NpcEffectWanted(plainEffect));
+        Check("DS3 effects a script puts on that change the damage a character takes start on its row, others without a visible use don't",
+            ChrEffects.ShowsOrChains(gaelPhantom) && !ChrEffects.ShowsOrChains(plainEffect));
 
         MATBIN Matbin(string source, params (string Type, string Path)[] samplers)
         {
