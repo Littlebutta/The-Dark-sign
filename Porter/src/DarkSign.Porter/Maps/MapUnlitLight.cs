@@ -21,22 +21,21 @@ namespace DarkSign.Porter.Maps;
 /// <para>
 /// <b>The strength.</b> Both games multiply a view by a fixed exposure before their tone curve: DS3 by its draw params'
 /// Yebis-ToneMapExposure (1.5 to 2.4 by map), Elden Ring by 2 to the power of its ToneMap-Exposure (stops: a capture shows
-/// 1.4 as 2.639, with no other pre-exposure). So an unlit surface is as bright as in DS3 at DS3's light times
-/// <c>DS3's exposure / 2^exposure</c> (<see cref="Scale(float?, float)"/>). It follows <see cref="MapAtmosphere.FixedExposure"/>
-/// by itself: 0.87 on the High Wall at 1.4, 0.13 at 4.15. With DS3's own tone curve in the port that is exact. With the
-/// port's curve (<see cref="MapAtmosphere.ToneContrast"/> 0.75) it is right where DS3's skies are (155 of 255), darker
-/// tones come out a little lighter and brighter ones a little brighter still. Checked on the High Wall without fog
-/// (fog2-F0, exposure 1.4): its sky drew at 0.7 to 1.5 times what the bare texture times 2.64 gives, so Elden Ring adds no
-/// factor of its own.
+/// 1.4 as 2.639, with no other pre-exposure). DS3's film curve in Elden Ring takes a gain with it (<see cref="ToneCurves.FitOf"/>).
+/// So an unlit surface is as bright as in DS3 at DS3's light times <c>DS3's exposure * gain / 2^exposure</c>
+/// (<see cref="Scale(float?, float)"/>). It follows <see cref="MapAtmosphere.FixedExposure"/> by itself: 0.129 on the High Wall at
+/// 4.44, which is also what the port has of DS3's lights, and 0.27 at 3.4. Checked on the High Wall without fog (fog2-F0,
+/// exposure 1.4): its sky drew at 0.7 to 1.5 times what the bare texture times 2.64 gives, so Elden Ring adds no factor of its own.
 /// </para>
 /// </summary>
 public static class MapUnlitLight
 {
     /// <summary>The strength of an unlit surface in the port over its DS3 light.</summary>
     /// <param name="ds3Exposure">The DS3 map's exposure (<see cref="MapLightScale.ExposureOf"/>); null takes the High Wall's.</param>
-    /// <param name="exposure">The port's exposure, in stops.</param>
+    /// <param name="exposure">The port's exposure on the High Wall, in stops. Another slot's differs by its curve's gain, and its light
+    /// needs that gain too, so the two cancel out and the High Wall's gain is right for all.</param>
     public static float Scale(float? ds3Exposure, float exposure = MapAtmosphere.FixedExposure) =>
-        (ds3Exposure is > 0 and var e ? e : MapLightScale.Ds3ReferenceExposure) / MathF.Pow(2, exposure);
+        (ds3Exposure is > 0 and var e ? e : MapLightScale.Ds3ReferenceExposure) * (float)ToneCurves.ReferenceGain / MathF.Pow(2, exposure);
 
     /// <summary>The template kinds that are drawn unlit, and so take DS3's colour and power. A cut-out card
     /// ("nolight-edge") is drawn by a lit template (<see cref="MapModelPort.Create"/>).</summary>

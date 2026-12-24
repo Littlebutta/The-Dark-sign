@@ -88,11 +88,13 @@ public static class WeaponMaterials
     /// Puts every material of a DS3 weapon model on an Elden Ring one, and returns the materials it needs written.
     /// <paramref name="stem"/> names the model ("WP_A_9250_1"), <paramref name="rename"/> gives a DS3 texture its new name.
     /// A LOD model (<paramref name="lodOfMain"/>: the main model's material names) draws with its main model's materials,
-    /// as Elden Ring's own do.
+    /// as Elden Ring's own do. <paramref name="clothMeshes"/>: the meshes a cloth moves, drawn by the cloth twin of the shader.
     /// </summary>
     public static List<ChrMaterial> Convert(FLVER2 flver, string stem, Func<string, string> rename, Set er, ChrGlow.Template? seeThrough,
-        IReadOnlyDictionary<string, ChrBlend.Ds3Draw> ds3Mtds, IReadOnlyCollection<string>? lodOfMain = null)
+        IReadOnlyDictionary<string, ChrBlend.Ds3Draw> ds3Mtds, IReadOnlyCollection<string>? lodOfMain = null, IReadOnlySet<int>? clothMeshes = null)
     {
+        // A material belongs to meshes a cloth moves or to others, in every DS3 file (its MTD says _Cloth).
+        var cloth = (clothMeshes ?? new HashSet<int>()).Select(i => flver.Meshes[i].MaterialIndex).ToHashSet();
         var made = new List<ChrMaterial>();
         var ds3GxLists = flver.GXLists.ToList();
         flver.GXLists = [];
@@ -136,7 +138,7 @@ public static class WeaponMaterials
             if (shared is null)
                 made.Add(new ChrMaterial(matbin, name, albedo, normal, metallic)
                 {
-                    Plain = true, TextureFolder = $@"N:\GR\data\Model\parts\Weapon\{ModelPort.ModelTag(stem)}\tex\", UvScale = uvScale,
+                    Plain = true, Cloth = cloth.Contains(i), TextureFolder = $@"N:\GR\data\Model\parts\Weapon\{ModelPort.ModelTag(stem)}\tex\", UvScale = uvScale,
                     Emissive = glow.Map, Glow = glow.Look, BlendMode = blend ? draw!.Value.ErBlendMode : 0, NoDepth = blend && draw!.Value.NoDepth, AlphaTest = cut, AlphaRef = alphaRef, AlphaSpread = alphaSpread,
                 });
         }

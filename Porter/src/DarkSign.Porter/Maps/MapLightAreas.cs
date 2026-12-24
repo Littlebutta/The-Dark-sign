@@ -41,6 +41,8 @@ public static class MapLightAreas
     /// <summary>Texels in a room's high detail volume at most, and the smallest texel (DS3's probes are 1.5 to 2 m apart).</summary>
     public const int MaxTexels = 120_000;
     public const float MinTexel = 1f;
+    /// <summary>A room without probes gets light of its own from this many points of its surfaces.</summary>
+    public const int MinPoints = 100;
     /// <summary>How far outside its box a probe still shapes the edge of a room's volume.</summary>
     public const float Margin = 3f;
     /// <summary>
@@ -90,18 +92,37 @@ public static class MapLightAreas
     public static bool Within(Vector3 local, Vector3 size, float grow = 0) =>
         MathF.Abs(local.X) <= size.X / 2 + grow && MathF.Abs(local.Z) <= size.Z / 2 + grow && local.Y >= -grow && local.Y <= size.Y + grow;
 
+    /// <summary>The high detail texel of a room this size.</summary>
+    private static float Texel(Vector3 size) => MathF.Max(MinTexel, MathF.Cbrt(size.X * size.Y * size.Z / MaxTexels));
+
+    /// <summary>
+    /// How much surface one point of lightmap light stands for (<see cref="MapSurfaceLight.Read"/>): at least four points
+    /// on a texel's face, by the finest volume that lights the place.
+    /// </summary>
+    public static Func<Vector3, float> AreaPerPoint(MSB3 ds3, float mapTexel)
+    {
+        var rooms = Read(ds3).Select(a => (ToLocal: ToLocal(a.Position, a.Rotation), a.Size, Texel: Texel(a.Size))).OrderBy(r => r.Texel).ToArray();
+        return p =>
+        {
+            foreach (var (toLocal, size, texel) in rooms)
+                if (texel < mapTexel && Within(Vector3.Transform(p, toLocal), size, 2 * texel))
+                    return texel * texel / 4;
+            return mapTexel * mapTexel / 4;
+        };
+    }
+
     private static int Round4(float v) => Math.Max(4, (int)MathF.Round(v / 4) * 4);
 
-    /// <summary>The brightness of a probe (largest channel of order 0), as <see cref="MapBakedLight.Bake"/> measures it.</summary>
-    private static float Bright(MapBakedLight.Probe p) => MathF.Max(p.Sh[0], MathF.Max(p.Sh[1], p.Sh[2]));
+    private static float Bright(MapBakedLight.Probe p) => MapBakedLight.Brightness(p.Sh);
 
     /// <summary>
     /// Bakes one room: the probes in and near its box spread over a volume spanning the box in the box's own axes,
-    /// encoded like the map-wide volume (DS3's open sky <paramref name="sky"/> = <paramref name="hostAlpha"/>), and a
+    /// encoded like the map-wide volume (<paramref name="scale"/> Elden Ring light per DS3 unit, DS3's open sky
+    /// <paramref name="sky"/>), and a
     /// cube as bright as the room's median probe against open sky. Null when the box holds too few probes.
-    /// <paramref name="tint"/> is DS3's colour for the map's baked light (<see cref="MapLightScale.BakedLightTint"/>).
+    /// <paramref name="surfaces"/> is DS3's lightmap light, laid over the probes'; it is enough for a room without probes.
     /// </summary>
-    public static MapBakedLight.Volume? Bake(Area area, IReadOnlyList<MapBakedLight.Probe> probes, float hostAlpha, float sky, Vector3? tint = null)
+    public static MapBakedLight.Volume? Bake(Area area, IReadOnlyList<MapBakedLight.Probe> probes, float scale, float sky, MapSurfaceLight.Surfaces? surfaces = null)
     {
         var toLocal = ToLocal(area.Position, area.Rotation);
         var near = new List<(Vector3 Position, float[] Sh)>();
@@ -120,25 +141,27 @@ public static class MapLightAreas
                     noSun++;
             }
         }
-        if (inside.Count < MinProbes)
+        var size = area.Size;
+        float texel = Texel(size);
+        var lit = surfaces?.Points.Where(p => Within(Vector3.Transform(p.Position, toLocal), size, 2 * texel)).ToList();
+        if (inside.Count < MinProbes && !(lit?.Count >= MinPoints))
             return null;
 
-        var size = area.Size;
-        float texel = MathF.Max(MinTexel, MathF.Cbrt(size.X * size.Y * size.Z / MaxTexels));
         int hw = Round4(size.X / texel), hh = Round4(size.Y / texel), hd = Math.Max(4, (int)MathF.Round(size.Z / texel));
         var min = new Vector3(-size.X / 2, 0, -size.Z / 2);
-        float scale = hostAlpha / sky;
         var levels = new Dictionary<string, MapBakedLight.Level>();
+        int laid = 0;
         foreach (var (name, div) in new[] { ("high", 1), ("middle", 2), ("low", 4) })
         {
             int w = Round4(hw / (float)div), h = Round4(hh / (float)div), d = Math.Max(1, (int)MathF.Round(hd / (float)div));
             var step = new Vector3(size.X / w, size.Y / h, size.Z / d);
             float radius = MathF.Max(3 * MathF.Max(step.X, MathF.Max(step.Y, step.Z)), 4);
-            var field = LightVolumeMath.Spread(near, min, step, w, h, d, 12, radius);
-            levels[name] = new MapBakedLight.Level(w, h, d, MapBakedLight.Encode(field, w, h, d, scale, hostAlpha, tint));
+            var (field, texels) = MapBakedLight.Field(near, scale, lit, surfaces?.Scale ?? 0, toLocal, min, step, w, h, d, radius);
+            laid = Math.Max(laid, texels);
+            levels[name] = new MapBakedLight.Level(w, h, d, MapBakedLight.Encode(field, w, h, d, 1));
         }
         inside.Sort();
-        float median = inside[inside.Count / 2] / sky;
+        float median = inside.Count == 0 ? 0 : inside[inside.Count / 2] / sky;
         var high = levels["high"];
         return new MapBakedLight.Volume
         {
@@ -148,7 +171,7 @@ public static class MapLightAreas
             Levels = levels,
             CubeScale = Math.Clamp(median, MinCube, 1f),
             Summary = FormattableString.Invariant(
-                $"{area.Number}: {size.X:0}x{size.Y:0}x{size.Z:0} m, {inside.Count} probes ({noSun} without sun), median {median:0.000} of open sky, {high.W}x{high.H}x{high.D} texels"),
+                $"{area.Number}: {size.X:0}x{size.Y:0}x{size.Z:0} m, {inside.Count} probes ({noSun} without sun), median {median:0.000} of open sky, {high.W}x{high.H}x{high.D} texels, {laid} lit by lightmaps"),
         };
     }
 
@@ -169,8 +192,8 @@ public static class MapLightAreas
     /// Numbers the layout already uses are skipped. Returns the rooms' volumes and a line for the log.
     /// </summary>
     public static (List<MapBakedLight.Volume> Volumes, string Line) Build(MSB3 ds3, IReadOnlyList<MapBakedLight.Probe> probes, MSBE msb,
-        MSBE.Region.EnvironmentMapPoint hostPoint, MSBE.Region.EnvironmentMapEffectBox hostBox, float hostAlpha, float sky,
-        Vector3? tint = null)
+        MSBE.Region.EnvironmentMapPoint hostPoint, MSBE.Region.EnvironmentMapEffectBox hostBox, float scale, float sky,
+        MapSurfaceLight.Surfaces? surfaces = null)
     {
         var areas = Read(ds3);
         if (areas.Count == 0)
@@ -187,7 +210,7 @@ public static class MapLightAreas
         // Rooms with points of their own first; a box that shares another's point is placed after.
         foreach (var area in areas.Where(a => a.SharesPoint < 0))
         {
-            if (Bake(area, probes, hostAlpha, sky, tint) is { } v)
+            if (Bake(area, probes, scale, sky, surfaces) is { } v)
             {
                 baked[area.Number] = v;
                 volumes.Add(v);
@@ -204,7 +227,7 @@ public static class MapLightAreas
                 if (area.SharesPoint >= 0)
                 {
                     // Its point's room had no light of its own: bake this one as a room.
-                    if (Bake(area with { SharesPoint = -1 }, probes, hostAlpha, sky, tint) is { } v)
+                    if (Bake(area with { SharesPoint = -1 }, probes, scale, sky, surfaces) is { } v)
                     {
                         baked[area.Number] = v;
                         volumes.Add(v);
@@ -244,7 +267,7 @@ public static class MapLightAreas
 
         var line = $"light areas: {volumes.Count} of DS3's {areas.Count + clashes.Count} rooms got a light volume and reflection cube of their own"
                    + (shared > 0 ? $", {shared} more boxes share one" : "")
-                   + (empty.Count > 0 ? $"; {empty.Count} left out with fewer than {MinProbes} probes ({string.Join(", ", empty.Take(8))})" : "")
+                   + (empty.Count > 0 ? $"; {empty.Count} left out with fewer than {MinProbes} probes and no lightmaps ({string.Join(", ", empty.Take(8))})" : "")
                    + (clashes.Count > 0 ? $"; {clashes.Count} skipped, their number already used ({string.Join(", ", clashes)})" : "");
         if (volumes.Count > 0)
         {

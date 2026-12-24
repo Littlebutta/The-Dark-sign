@@ -277,7 +277,7 @@ public static class RegionPort
                 continue;
             var platoon = new MSBE.Event.PlatoonInfo();
             FillEvent(src, platoon);
-            platoon.PlatoonIDScriptActivate = src.PlatoonIDScriptActivate;
+            platoon.PlatoonIDScriptActivate = Enemies.GroupLeaders.OrderFor(src.PlatoonIDScriptActivate);
             platoon.State = src.State;
             for (int i = 0; i < members.Count && i < platoon.GroupPartsNames.Length; i++)
                 platoon.GroupPartsNames[i] = members[i];

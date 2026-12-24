@@ -624,14 +624,13 @@ public static class MapEvents
             EnemyPort.ErEnemy? Ported(BossKits.Character c)
             {
                 var ds3Enemy = new EnemyPort.Ds3Enemy(c.Model, c.NpcParam, "", true, false);
-                var er = map.FindNpc(ds3Enemy) ?? map.Find(ds3Enemy);
-                return er is null ? null : er with { ThinkParam = map.Think(c.ThinkParam, c.Model) ?? er.ThinkParam };
+                return BossSpawns.WithThink(map, map.FindNpc(ds3Enemy) ?? map.Find(ds3Enemy), c.ThinkParam);
             }
             lines = BossKits.Lines(kits, Ported);
             // Standalone boss spawns: partners, bars, music and later stages the F1 menu runs itself (TestMenu
             // bossfight.c), since event scripts never see F1-spawned characters.
             spawnNotes.Clear();
-            var fights = BossSpawns.Plan(ds3, spawnNotes, MapPorter.Ds3NpcName);
+            var fights = BossSpawns.Plan(ds3, spawnNotes, MapPorter.Ds3NpcName).Select(f => BossSpawns.WithoutHelpers(f, map.Unseen)).ToList();
             // A person (c0000) is the stand-in its ported map placed, with that placement's look.
             var layouts = new Dictionary<MapId, MSBE?>();
             EnemyPort.ErEnemy? Placed(BossSpawns.Character c)

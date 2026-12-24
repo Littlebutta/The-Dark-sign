@@ -290,11 +290,11 @@ public sealed class AiPort
     /// 1.0.851 every DS3 script's numbers counted for every enemy, which names nearly every attack ID (PR #381 left
     /// out 0-3 moves per enemy).
     /// </summary>
-    public HashSet<int> AskableFor(int ds3Chr, PARAM ds3Think, int min, int max)
+    public HashSet<int> AskableFor(int ds3Chr, PARAM ds3Think, int min, int max, IEnumerable<int>? borrowed = null)
     {
         var scripts = new HashSet<Script>(_ds3.Where(s => s.Common));
         var own = new List<Script>();
-        foreach (var row in ds3Think.Rows.Where(r => r.ID / 100 == ds3Chr))
+        foreach (var row in RowsOf(ds3Chr, ds3Think, borrowed))
         {
             int battle = IntCell(row, "battleGoalId"), logic = IntCell(row, "logicId");
             if (battle > 0)
@@ -394,22 +394,40 @@ public sealed class AiPort
     // ---- One character ----
 
     /// <summary>
+    /// The NpcThinkParam rows DS3's maps give a character that are neither its own (row / 100 = character) nor any
+    /// other ported character's: row 0, DS3's row without a battle goal (Rosaria's Fingers as grubs, the naked hollow at
+    /// Firelink Shrine, the Stray Demon that only heats up, Filianore as a husk: 7 placements), and the Undead dogs'
+    /// 202201 on two Irithyll dogs. Up to the full build b1224c such a placement took the character's first row, so the
+    /// ones DS3 leaves idle attacked. A row that is another ported character's is found with that one (ChrMap.ThinkAny).
+    /// </summary>
+    public static List<int> Borrowed(int ds3Chr, IEnumerable<int> placed, IReadOnlySet<int> portedChrs, PARAM ds3Think) =>
+        placed.Where(id => id >= 0 && id / 100 != ds3Chr && (id == 0 || !portedChrs.Contains(id / 100)) && ds3Think[id] is not null).Distinct().Order().ToList();
+
+    private static List<PARAM.Row> RowsOf(int ds3Chr, PARAM ds3Think, IEnumerable<int>? borrowed) =>
+        ds3Think.Rows.Where(r => r.ID / 100 == ds3Chr).OrderBy(r => r.ID)
+            .Concat((borrowed ?? []).Select(id => ds3Think[id]).OfType<PARAM.Row>().Where(r => r.ID / 100 != ds3Chr)).ToList();
+
+    /// <summary>
     /// The AI of one fully ported character: a row for each of DS3's NpcThinkParam rows of the character, with the
     /// goal and logic scripts ported (once each, however many characters share them). <paramref name="thinkTaken"/>
-    /// says whether Elden Ring's NpcThinkParam already has a row ID.
+    /// says whether Elden Ring's NpcThinkParam already has a row ID. <paramref name="borrowed"/>: rows of no ported
+    /// character that DS3's maps give this one (<see cref="Borrowed"/>), numbered after its own.
     /// </summary>
-    public ChrAi? Port(int ds3Chr, int newChr, string name, PARAM ds3Think, Func<int, bool> thinkTaken)
+    public ChrAi? Port(int ds3Chr, int newChr, string name, PARAM ds3Think, Func<int, bool> thinkTaken, IEnumerable<int>? borrowed = null)
     {
         var rows = new List<Think>();
-        foreach (var row in ds3Think.Rows.Where(r => r.ID / 100 == ds3Chr).OrderBy(r => r.ID))
+        int lent = 0;
+        foreach (var row in RowsOf(ds3Chr, ds3Think, borrowed))
         {
-            int erThink = newChr * 10000 + ThinkOffset + row.ID % 100;
+            int erThink = newChr * 10000 + ThinkOffset + (row.ID / 100 == ds3Chr ? row.ID % 100 : 100 + lent++);
             if (thinkTaken(erThink))
             {
                 Report.Add(Line(ds3Chr, name, row.ID, -1, "-", "-", "Elden Ring already has NpcThinkParam " + erThink));
                 continue;
             }
-            _thinkIds[row.ID] = erThink;
+            // Row 0 is every idle character's: a script that names 0 means no row.
+            if (row.ID > 0)
+                _thinkIds.TryAdd(row.ID, erThink);
             int battle = IntCell(row, "battleGoalId"), logic = IntCell(row, "logicId");
             var (erBattle, battleNote) = battle > 0 ? PortBattle(battle) : (battle, "");
             // A goal no DS3 script defines did nothing in DS3 either (the rows numbered x50/x90/x98/x99 that map
@@ -1104,7 +1122,8 @@ public sealed class AiPort
         var shared = _battleScripts.Where(b => b.Value.Ids.Any(i => _sharedGoals.Contains(i.Ds3))).Select(b => b.Key)
             .OrderBy(s => _battleScripts[s].Path, StringComparer.Ordinal).ToList();
         var outputs = _outputs.Select(o => (o.Path, o.Bytes())).ToList();
-        if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0 && shared.Count == 0 && !_pathActs)
+        var orders = MarchingOrders();
+        if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0 && shared.Count == 0 && orders.Count == 0 && !_pathActs)
             return outputs;
         var bnd = _erCommon;
         var goalFile = bnd.Files.First(f => ItemText.Leaf(f.Name).Equals("goal_list.lua", StringComparison.OrdinalIgnoreCase));
@@ -1155,6 +1174,12 @@ public sealed class AiPort
             bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + leaf, Renumbered(s.File.Bytes, s.Leaf)));
             added.AddRange(s.AssignOrder);
         }
+        // The marching orders of DS3's groups (GroupLeaders): the engine calls them by name.
+        foreach (var (order, script) in orders)
+        {
+            bnd.Files.Add(new BinderFile(goalFile.Flags, id++, $"{dir}{GroupLeaders.OrderFor(order):D6}_platoon.lua", script.Write()));
+            added.AddRange(script.DefinedGlobals());
+        }
         bnd.Files.Sort((a, b) => a.ID.CompareTo(b.ID));
         if (bnd.Files.FirstOrDefault(f => f.Name.EndsWith(".luagnl", StringComparison.OrdinalIgnoreCase)) is { } gnlFile)
         {
@@ -1182,6 +1207,29 @@ public sealed class AiPort
         return outputs;
     }
 
+    /// <summary>
+    /// DS3's marching orders that Elden Ring has no script for, or another one under the same number (see
+    /// <see cref="GroupLeaders.Order"/>), by their DS3 number.
+    /// </summary>
+    private List<(int Order, HksChunk Script)> MarchingOrders()
+    {
+        var result = new List<(int, HksChunk)>();
+        _orderNotes.Clear();
+        var pattern = _erCommon.Files.FirstOrDefault(f => GroupLeaders.OrderOf(ItemText.Leaf(f.Name)) == GroupLeaders.SharedOrder);
+        foreach (var (order, script) in _ds3.Select(s => (Order: GroupLeaders.OrderOf(s.Leaf), Script: s))
+                     .Where(s => s.Order is { } n && GroupLeaders.OrderFor(n) != n).DistinctBy(s => s.Order).OrderBy(s => s.Order).Select(s => (s.Order!.Value, s.Script)))
+            if (pattern is not null && HksChunk.Is(pattern.Bytes) && GroupLeaders.Order(pattern.Bytes, script.Chunk, order) is { } chunk)
+            {
+                result.Add((order, chunk));
+                _orderNotes.Add($"{order} as {GroupLeaders.OrderFor(order)}");
+            }
+            else
+                _orderNotes.Add($"{order} NOT ported ({(pattern is null ? "Elden Ring's order 100 was not found" : "its script is not built as expected")}): its groups don't keep their places");
+        return result;
+    }
+
+    private readonly List<string> _orderNotes = [];
+
     /// <summary>Work\reports\enemy-ai.tsv: one line per ported NpcThinkParam row, then what was added and what is missing.</summary>
     public IEnumerable<string> ReportLines()
     {
@@ -1195,6 +1243,7 @@ public sealed class AiPort
                      (_engineCallsLeft > 0 ? $"; {_engineCallsLeft} calls of a shape the port can't replace (HksChunk.ReplaceMethodCalls): those scripts stop there" : "");
         yield return _pathActs ? "# DS3's acts for a way that ends short of the target (wait, walk about) added to Elden Ring's shared scripts"
             : $"# {PathActs.Leaf} doesn't hold the functions expected: enemies that can't reach their target carry on as if they could";
+        yield return $"# {_orderNotes.Count} DS3 marching orders of groups added to aicommon: {string.Join(", ", _orderNotes)}";
         yield return $"# {_sharedNotes.Count} goals another script switches to, also loaded with aicommon: {string.Join(", ", _sharedNotes)}";
         yield return $"# {_newGoals.Count} goal numbers added to goal_list: {string.Join(", ", _newGoals.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";
         yield return $"# {_newLogics.Count} logic numbers added to logic_list: {string.Join(", ", _newLogics.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";

@@ -92,10 +92,10 @@ public static class EffectSelfTest
         // Visual rows.
         var ds3Vfx = Param([("midstSfxId", S32), ("InitSfxId", S32), ("finishSfxId", S32), ("midstSeId", S32), ("midstDmyId", S16), ("effectType", U8),
             ("soulParamIdForWepEnchant1", U8), ("isInvisibleWeapon", U8), ("EmissiveIntensityScale", F32), ("CinderIntensityScale", F32),
-            ("isGauntletProtectorId", U8), ("Unk1", U8), ("Unk2", U8), ("Unk3", U8), ("Unk4", U8), ("existEffectForLarge", U8), .. Enumerable.Range(0, 16).Select(k => ($"SpSfxId{k}", S32))]);
+            ("isGauntletProtectorId", U8), ("Unk1", U8), ("Unk2", U8), ("Unk3", U8), ("Unk4", U8), ("existEffectForLarge", U8), (SwingTrails.Ds3KindField, U8), .. Enumerable.Range(0, 16).Select(k => ($"SpSfxId{k}", S32))]);
         var erVfx = Param([("midstSfxId", S32), ("initSfxId", S32), ("finishSfxId", S32), ("midstSeId", S32), ("midstDmyId", S16), ("effectType", U8),
             ("soulParamIdForWepEnchant", U8), ("isInvisibleWeapon", U8), ("isUseOffsetEnchantSfxSize", U8), ("decalId1", S32),
-            ("isMidstFullbody", U8), ("isInitFullbody", U8), ("isFinishFullbody", U8), ("isVisibleDeadChr", U8), ("existEffectForLarge", U8),
+            ("isMidstFullbody", U8), ("isInitFullbody", U8), ("isFinishFullbody", U8), ("isVisibleDeadChr", U8), ("existEffectForLarge", U8), (SwingTrails.ErKindField, U8),
             ("materialParamId", S32), ("materialParamInitValue", F32), ("materialParamTargetValue", F32), ("materialParamFadeTime", F32),
             .. Enumerable.Range(0, 8).SelectMany(k => new[] { ($"enchantStartDmyId_{k}", S32), ($"enchantEndDmyId_{k}", S32) })]);
         for (int i = 0; i < 3; i++)
@@ -109,6 +109,7 @@ public static class EffectSelfTest
         Add(ds3Vfx, 505, ("CinderIntensityScale", 1f));
         Add(ds3Vfx, 506, ("CinderIntensityScale", 1f), ("EmissiveIntensityScale", 3f));
         Add(ds3Vfx, 507, ("midstSfxId", 4051), ("midstDmyId", -1), ("isGauntletProtectorId", 1), ("Unk2", 1));
+        Add(ds3Vfx, 511, (SwingTrails.Ds3KindField, 2));
         Add(ds3Vfx, 508, ("midstSfxId", 303001), ("effectType", 1), ("Unk4", 1));
         Add(ds3Vfx, 509, ("midstSfxId", 303011), ("effectType", 1), ("Unk4", 1));
         Add(ds3Vfx, 510, ("midstSfxId", 4010), ("InitSfxId", 4012), ("midstDmyId", -1), ("isGauntletProtectorId", 1), ("existEffectForLarge", 1));
@@ -287,6 +288,29 @@ public static class EffectSelfTest
         Check(MovesetPort.ResidentEffects([new WeaponPlan(10180000, "Friede's Great Scythe", 50, 1, "t", 81190000, 9119, "port")], ds3Weapons, erWeapons, converted) == 1
               && ParamDefaults.Int(scythe, "residentSfxId_1") == FxrPort.IdBase + 303151 && ParamDefaults.Int(scythe, "residentSfx_DmyId_1") == 300,
             "resident effects: Friede's Great Scythe keeps DS3's always-on frost on its main scythe");
+        // The streak behind the blade: the weapon's own trails, and every buff's colour of them.
+        var ds3Swings = Param([.. Enumerable.Range(0, 8).SelectMany(n => new[] { $"Group{n}_AtkVfxId", $"Group{n}_DummyPolyId0", $"Group{n}_DummyPolyId1" }).Select(f => (f, S32))]);
+        var erSwings = Param([.. Enumerable.Range(0, 8).SelectMany(n => new[] { $"traceSfxId{n}", $"traceDmyIdHead{n}", $"traceDmyIdTail{n}" }).Select(f => (f, S32))]);
+        (string, object)[] noSwing = [.. ds3Swings.AppliedParamdef.Fields.Select(f => (f.InternalName, (object)-1))];
+        var plow = Add(ds3Swings, 9100000, [.. noSwing, ("Group0_AtkVfxId", 401000), ("Group0_DummyPolyId0", 300), ("Group1_AtkVfxId", 401000), ("Group1_DummyPolyId0", 310), ("Group1_DummyPolyId1", 311)]);
+        Add(ds3Swings, 100000, noSwing);
+        for (int i = 0; i < 2; i++)
+            foreach (var affinity in new[] { 0, 100 })
+                Add(erSwings, 80000000 + i * 10000 + affinity, ("traceSfxId0", 401000), ("traceDmyIdHead0", 300), ("traceDmyIdTail0", 304));
+        converted.Effects[401000] = FxrPort.IdBase + 401000;
+        var swings = SwingTrails.PortWeapons([new WeaponPlan(9100000, "Four-Pronged Plow", 50, 1, "t", 80000000, 9000, "port"), new WeaponPlan(100000, "Fists", 50, 1, "t", 80010000, 9001, "port")],
+            ds3Swings, erSwings, converted);
+        string Swing(int id) => string.Join(" ", Enumerable.Range(0, 3).Select(n => $"{erSwings[id]![$"traceSfxId{n}"].Value}/{erSwings[id]![$"traceDmyIdHead{n}"].Value}/{erSwings[id]![$"traceDmyIdTail{n}"].Value}"));
+        Check(swings.Contains("1 weapons draw") && Swing(80000100) == "900401000/300/-1 900401000/310/311 -1/-1/-1" && Swing(80000000) == Swing(80000100) && Swing(80010000) == "-1/-1/-1 -1/-1/-1 -1/-1/-1",
+            $"swing trails: a weapon draws DS3's own between DS3's dummy polys, whatever its template had, and none where DS3 has none ({Swing(80000100)})");
+        Check(SwingTrails.Offset(0) == 0 && SwingTrails.Offset(1) == 10_000 && SwingTrails.Offset(3) == 12_000 && SwingTrails.Offset(10) == 19_000 && SwingTrails.Offset(28) == 37_000 && SwingTrails.Offset(29) == 0
+              && SwingTrails.InEveryColour(SwingTrails.Effects(SwingTrails.OfWeapon(plow)), id => id is 412000 or 413000).SequenceEqual([401000, 412000, 413000])
+              && SwingTrails.ErOnly.First() == 421000 && SwingTrails.ErOnly.Last() == 438000,
+            "swing trails: a buff's colour is a fixed distance from the plain trail, in both games alike");
+        var fxrHead = new byte[0x20];
+        Check(BitConverter.ToInt32(FxrPort.Renumbered(fxrHead, 900421000), 0x0C) == 900421000 && fxrHead[0x0C] == 0, "swing trails: Elden Ring's own colours get a number next to the ported trail");
+        Check(erVfx[vfx.Port(511)] is { } burning && ParamDefaults.Int(burning, SwingTrails.ErKindField) == 2 && ParamDefaults.Int(rowA, SwingTrails.ErKindField) == 0,
+            "visual rows: a fire buff colours the trail");
         // Holds (stand / walk pose): DS3's where Elden Ring uses the value, weapon grips only for the two-handed one.
         var erHolds = new HashSet<int> { 0, 2, 3, 10, 12, 13, 14, 15, 16 };
         Check(WeaponPort.Ds3HoldFor(0, 13, 3, 13, erHolds) == (0, null), "holds: a DS3 scythe is carried at the side as in DS3, not on the shoulder like Elden Ring's scythes");
@@ -451,11 +475,10 @@ public static class EffectSelfTest
         Check(js.LightingOfConverted(js.Convert(unk6, 900830052, portMap)) is [-1], "lighting: a DS3 Unk6 billboard (fog card) stays unlit too");
         Check(js.LightingOfConverted(js.Convert(glow, 900830051, portMap)) is [-1], "lighting: an additive DS3 billboard (a glow) stays unlit");
 
-        // How bright an effect is drawn (EffectStrength): everything it draws in its own light follows the exposure.
-        Check(MathF.Abs(EffectStrength.Of(null) * MathF.Pow(2, Maps.MapAtmosphere.FixedExposure) - Maps.MapLightScale.Ds3ReferenceExposure) < 1e-3f
-              && MathF.Abs(EffectStrength.Of(null, 1.4f) - 0.872f) < 1e-3f && MathF.Abs(EffectStrength.Of(null, 4.15f) - 0.13f) < 1e-3f
-              && MathF.Abs(EffectStrength.Of(2f, 1.4f) / EffectStrength.Of(null, 1.4f) - 2 / 2.3f) < 1e-3f,
-            $"effect strength: DS3's exposure over the port's ({EffectStrength.Of(null, 1.4f):0.###} at 1.4, {EffectStrength.Of(null, 4.15f):0.###} at 4.15), a map's own at its exposure");
+        // How bright an effect is drawn (EffectStrength): by DS3's exposure of its map, never by the port's.
+        Check(MathF.Abs(EffectStrength.Of(null) - 0.872f) < 1e-3f && EffectStrength.Of(0) == EffectStrength.Of(null)
+              && MathF.Abs(EffectStrength.Of(2f) / EffectStrength.Of(null) - 2 / 2.3f) < 1e-3f,
+            $"effect strength: 0.87 of DS3's on the High Wall whatever the port's exposure ({EffectStrength.Of(null):0.###}), a map's own by its DS3 exposure");
         Check(EffectStrength.AreaOf("/sfx/frpg_sfxbnd_m35_effect.ffxbnd.dcx") == 35 && EffectStrength.AreaOf("/sfx/frpg_sfxbnd_commoneffects_effect.ffxbnd.dcx") is null
               && EffectStrength.AreaOf("/sfx/frpg_sfxbnd_dlc1_effect.ffxbnd.dcx") is null && EffectStrength.AreaOf("/sfx/frpg_sfxbnd_c1280.ffxbnd.dcx") is null,
             "effect strength: an effect of a map's own binder takes that map's exposure");

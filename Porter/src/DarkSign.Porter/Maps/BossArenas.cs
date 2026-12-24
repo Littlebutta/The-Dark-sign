@@ -1159,9 +1159,12 @@ public static class BossArenas
         var ds3BossMembers = fightList.SelectMany(f => Members(ds3Msb, f.Boss)).ToHashSet();
         var kinds = rosters is null ? [] : WaveRosters.Kinds(msb, ds3Msb, rosters, ds3BossMembers);
         var bonfires = WaveRosters.BonfirePositions(ds3Msb, ds3);
+        // A helper that attacks unseen is no boss for a wave (Lothric on his brother's back, the Demon Prince's orbs).
+        var unseen = rosters is not { Unseen: { } drawnNever } ? []
+            : ds3Msb.Parts.Enemies.Where(e => drawnNever(e.ModelName)).Select(e => rosters.PartNames.GetValueOrDefault(e.Name)).OfType<string>().ToHashSet();
         var bossParts = fightList
             .Select(f => Members(ds3Msb, f.Boss).Select(m => (uint)ds3.MoveEntity(m, er)).ToHashSet())
-            .Select(ms => msb.Parts.Enemies.Where(e => ms.Contains(e.EntityID)).OrderBy(e => e.EntityID).FirstOrDefault())
+            .Select(ms => msb.Parts.Enemies.Where(e => ms.Contains(e.EntityID) && !unseen.Contains(e.Name)).OrderBy(e => e.EntityID).FirstOrDefault())
             .OfType<MSBE.Part.Enemy>().DistinctBy(e => (e.ModelName, e.NPCParamID)).ToList();
         foreach (var f in fightList)
         {

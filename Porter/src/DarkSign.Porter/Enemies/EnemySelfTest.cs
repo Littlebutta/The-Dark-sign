@@ -670,6 +670,23 @@ public static class EnemySelfTest
         // A model with nothing to draw is neither a template nor ported (the 6 "files failed" of 2026-11-07).
         Check("an empty model has no body", !ChrPort.HasBody(new FLVER2()));
 
+        // One that has attacks of its own is ported all the same, with DS3's bones and dummy points (UnseenHelpers).
+        Check("an unseen character with attacks of its own is a helper, one with other moves only isn't",
+            UnseenHelpers.HasAttacks([@"N:\FDP\chr\c5021\hkx\a000_003010.hkx"]) && !UnseenHelpers.HasAttacks([@"N:\FDP\chr\c0100\hkx\a000_000000.hkx", "skeleton.hkx"]));
+        var undrawn = new FLVER2();
+        undrawn.Header.Version = 0x20014;
+        undrawn.Nodes.Add(new FLVER.Node { Name = "Master" });
+        undrawn.Nodes.Add(new FLVER.Node { Name = "Orb", ParentIndex = 0 });
+        undrawn.Dummies.Add(new FLVER.Dummy { ReferenceID = 100, ParentBoneIndex = 1, AttachBoneIndex = 1 });
+        undrawn.Materials.Add(new FLVER2.Material());
+        var erHeader = new FLVER2();
+        erHeader.Header.Version = 0x2001A;
+        UnseenHelpers.Convert(undrawn, erHeader);
+        var undrawnBack = FLVER2.Read(undrawn.Write());
+        Check("its model reads back as Elden Ring's with bones and dummy points and nothing to draw",
+            undrawnBack is { Header.Version: 0x2001A, Meshes.Count: 0, Materials.Count: 0, GXLists.Count: 0, Nodes.Count: 2, Dummies.Count: 1 }
+            && undrawnBack.Dummies[0].ReferenceID == 100 && undrawnBack.Skeletons.AllSkeletons.Count == 2 && !ChrPort.HasBody(undrawnBack));
+
         // Variants: Elden Ring's c3061 keeps its animations in c3060, DS3's c2191 plays c2190's (2026-11-07: 21 ports on
         // c3061 had 0 DS3 animations).
         var anims = new Dictionary<int, int> { [3060] = 190, [4150] = 117 };
