@@ -45,7 +45,7 @@ namespace DarkSign.Porter.Maps;
 public static partial class PlayerEventAnims
 {
     public const string Machine = "Event_SM";
-    private const string MainBinder = "/chr/c0000.anibnd.dcx", BehaviorBinder = "/chr/c0000.behbnd.dcx", Script = "/action/script/c0000.hks";
+    internal const string MainBinder = "/chr/c0000.anibnd.dcx", BehaviorBinder = "/chr/c0000.behbnd.dcx", Script = "/action/script/c0000.hks";
 
     /// <summary>A DS3 animation to bring over: its DS3 state, the clip file it plays (an entry may borrow another's), its entry.</summary>
     public sealed record Item(int Id, Ds3BehaviorGraph.State State, TAE.Animation Entry, int SourceId);

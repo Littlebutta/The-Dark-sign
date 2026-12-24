@@ -12,12 +12,16 @@ namespace DarkSign.Porter.Enemies;
 /// shader C[AMSN]_Glow, with the FLVER material and GX list its character uses for it. Its own numbers are replaced
 /// by DS3's (<see cref="Ds3Glow"/>): white colours, so the glow is the colour of DS3's own emissive texture (the
 /// Jailer's is orange), at DS3's strength. The weapon port does the same for weapons (<see cref="WeaponMaterials"/>).</para>
+/// <para>A second one, on C[AMSN]_Glow[Int], is for the glow maps whose strength a SpEffect changes in a fight
+/// (<see cref="Ds3Glow"/>): the Abyss Watchers' swords, Yhorm's machete, Friede's robe, the Demon Prince.</para>
 /// </summary>
 public static class ChrGlow
 {
     /// <summary>A glowing Elden Ring character material: its MATBIN, sampler types, the FLVER material and GX list.</summary>
     public sealed record Template(string Matbin, string Shader, IReadOnlyList<string> Samplers, FLVER2.Material Material, FLVER2.GXList GX)
     {
+        /// <summary>The same kind of material on the shader whose glow a SpEffect can change; null when none was found.</summary>
+        public Template? Live { get; init; }
         public string? Sampler(string kind) => Samplers.FirstOrDefault(s => ModelPort.SlotKind(s) == kind);
     }
 
@@ -35,7 +39,11 @@ public static class ChrGlow
             _searched = true;
             try
             {
-                _found = Search(er);
+                var candidates = Candidates(er);
+                bool live(MATBIN m) => ShaderOf(m).Equals(Ds3Glow.LiveShader, StringComparison.OrdinalIgnoreCase);
+                _found = Search(er, candidates, "glowing DS3 materials stay plain");
+                var second = Search(er, candidates.Where(c => live(c.Matbin)).ToList(), "a SpEffect changes no glow");
+                _found = _found is null ? second : _found with { Live = second };
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
@@ -51,7 +59,7 @@ public static class ChrGlow
         var kinds = matbin.Samplers.Select(s => ModelPort.SlotKind(s.Type)).ToList();
         if (kinds.Any(k => k is null) || !kinds.Contains("emissive") || !kinds.Contains("albedo") || !kinds.Contains("normal"))
             return null;
-        var shader = Path.GetFileNameWithoutExtension(ItemText.Leaf(matbin.ShaderPath));
+        var shader = ShaderOf(matbin);
         // 2026-11-11 survey of Elden Ring's 321 glowing character materials: 47 on C[AMSN]_Glow, all with the plain
         // character samplers plus an EmissiveMap; most have white colours and a full g_GlowScale.
         bool neutral = matbin.Params.Where(IsColour).All(p => ((float[])p.Value).Take(3).All(v => v == 1f))
@@ -60,7 +68,9 @@ public static class ChrGlow
                + (kinds.Contains("metallic") ? 1 : 0) + (neutral ? 1 : 0);
     }
 
-    private static Template? Search(GameArchives er)
+    private static string ShaderOf(MATBIN matbin) => Path.GetFileNameWithoutExtension(ItemText.Leaf(matbin.ShaderPath));
+
+    private static List<(string Name, MATBIN Matbin, int Score)> Candidates(GameArchives er)
     {
         var candidates = new List<(string Name, MATBIN Matbin, int Score)>();
         foreach (var binder in Explore.MaterialBinders.Where(er.Contains))
@@ -73,6 +83,11 @@ public static class ChrGlow
                 if (Score(matbin) is { } score)
                     candidates.Add((name, matbin, score));
             }
+        return candidates;
+    }
+
+    private static Template? Search(GameArchives er, List<(string Name, MATBIN Matbin, int Score)> candidates, string without)
+    {
         foreach (var (name, matbin, _) in candidates.DistinctBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
                      .OrderByDescending(c => c.Score).ThenBy(c => c.Name, StringComparer.Ordinal).Take(40))
         {
@@ -89,14 +104,14 @@ public static class ChrGlow
                 var mat = flver.Materials.FirstOrDefault(m => ModelPort.MatbinName(m.MTD).Equals(name, StringComparison.OrdinalIgnoreCase));
                 if (mat is null || mat.GXIndex < 0 || mat.GXIndex >= flver.GXLists.Count)
                     continue;
-                var shader = Path.GetFileNameWithoutExtension(ItemText.Leaf(matbin.ShaderPath));
+                var shader = ShaderOf(matbin);
                 var template = new Template(name, shader, matbin.Samplers.Select(s => s.Type).ToList(), mat, flver.GXLists[mat.GXIndex]);
                 Console.WriteLine($"enemies: glowing DS3 materials use Elden Ring's {name} ({shader}; samplers {string.Join(", ", template.Samplers)}; " +
                                   $"params {string.Join(", ", matbin.Params.Select(p => $"{p.Name}={Format(p.Value)}"))}; {candidates.Count} candidates)");
                 return template;
             }
         }
-        Console.WriteLine($"enemies: no glowing Elden Ring character material found ({candidates.Count} candidates); glowing DS3 materials stay plain");
+        Console.WriteLine($"enemies: no glowing Elden Ring character material found ({candidates.Count} candidates); {without}");
         return null;
     }
 

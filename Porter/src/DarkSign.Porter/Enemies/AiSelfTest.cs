@@ -340,12 +340,59 @@ public static class AiSelfTest
             && lo.Instructions[7] == Op(27, 2, 2, 0) && lo.Constants[HksChunk.Bx(lo.Instructions[1])].AsString == "TARGET_SELF" && lo.Instructions[2] == Op(0, 5, 1, 0)
             && LUAGNL.Read(wolfCommon.Files.First(f => f.ID == 1000000).Bytes).Globals.Contains("Ds3_IsLockOnTarget") && !ai.ReportLines().Any(l => l.Contains("engine_calls")));
 
+        // A way that ends short of the target: the shared functions of common_logic_func.lua learn DS3's acts.
+        HksChunk.Function Acts(bool home)
+        {
+            // number == 0 / 1 / 3 as Elden Ring tests them: EQ, a jump to the next test, AddSubGoal(<the goal for it>).
+            var f = new HksChunk.Function { Constants = [HksChunk.Constant.Text("GetActTypeOnFailedPathEnd"), HksChunk.Constant.Number(1), HksChunk.Constant.Number(3),
+                HksChunk.Constant.Text("AddSubGoal"), HksChunk.Constant.Text("home"), HksChunk.Constant.Text("sideways")] };
+            f.Fixed[7] = 18;
+            const int to = 131071;
+            f.Instructions = [Op(21, 0, K + 1, 2), 20u | (uint)(to + 3) << 6, Op(11, 6, 1, K + 3), Get(4, 8), 20u | (uint)(to + 4) << 6,
+                Op(21, 0, K + 2, 2), 20u | (uint)(to + 2) << 6, Op(11, 6, 1, K + 3), Get(5, 8), HksChunk.Return];
+            if (home)
+                f.Constants[3] = HksChunk.Constant.Text("AddTopGoal");
+            return f;
+        }
+        string? Asked(HksChunk.Function f, int number)
+        {
+            string? goal = null;
+            for (int at = 0, steps = 0; steps < 100; at++, steps++)
+            {
+                uint i = f.Instructions[at];
+                if (i == HksChunk.Return)
+                    return goal;
+                if (HksChunk.Op(i) == 21 && f.Constants[HksChunk.B(i) - K].AsNumber == number)
+                    at++;
+                else if (HksChunk.Op(i) == 20)
+                    at += HksChunk.Bx(i) - 131071;
+                else if (HksChunk.Op(i) == 5)
+                    goal = f.Constants[HksChunk.Bx(i)].AsString;
+                else if (HksChunk.Op(i) == 1 && HksChunk.A(i) == 9)
+                    goal += " " + f.Constants[HksChunk.Bx(i)].AsNumber;
+            }
+            return "no end";
+        }
+        var pathLogic = HksChunk.Read(Script([], ("_COMMON_Add_On_FailedPathGoal", Acts(false)), ("_COMMON_AddReturnLimitGoal", Acts(true))));
+        bool taught = PathActs.Patch(pathLogic);
+        var pathFunctions = HksChunk.Read(pathLogic.Write()).GlobalFunctions();
+        Check("AI: an enemy that can't reach its target waits, walks about or walks home as DS3's number says, and Elden Ring's own numbers stay",
+            taught && new[] { 0, 1, 3, 11, 12, 13 }.Select(n => Asked(pathFunctions["_COMMON_Add_On_FailedPathGoal"], n)).SequenceEqual([null, "home", "sideways",
+                "GOAL_COMMON_Wait_On_FailedPath -1", "GOAL_COMMON_Wait_On_FailedPath 2", "GOAL_COMMON_WalkAround_On_FailedPath -1"])
+            && Enumerable.Range(0, 5).Select(PathActs.Of).SequenceEqual([0, 11, 12, 13, 1]));
+        Check("AI: at the end of its range it walks home whatever DS3's number is; scripts of another shape are left alone",
+            new[] { 1, 3, 11, 12, 13 }.Select(n => Asked(pathFunctions["_COMMON_AddReturnLimitGoal"], n)).SequenceEqual(["home", "sideways", "home", "home", "home"])
+            && !PathActs.Patch(HksChunk.Read(Script([], ("_COMMON_Add_On_FailedPathGoal", Reads("TARGET_SELF")), ("_COMMON_AddReturnLimitGoal", Acts(true))))));
+
         // Think rows: DS3's senses (same name and kind), the ported goal; a decimal field doesn't take a whole number.
         var erDef = new PARAMDEF { ParamType = "NPC_THINK_PARAM_ST", Fields = [] };
         foreach (var (name, type) in new[] { ("battleGoalID", PARAMDEF.DefType.s32), ("logicId", PARAMDEF.DefType.s32), ("eye_dist", PARAMDEF.DefType.u16), ("ear_dist", PARAMDEF.DefType.f32),
                      ("SightTargetForgetTime", PARAMDEF.DefType.f32), ("SoundTargetForgetTime", PARAMDEF.DefType.f32), ("MemoryTargetForgetTime", PARAMDEF.DefType.f32),
                      ("searchEye_dist", PARAMDEF.DefType.u16), ("searchEye_angY", PARAMDEF.DefType.u8), ("isUpdateBattleSight", PARAMDEF.DefType.u8), ("disableDark", PARAMDEF.DefType.u8),
                      ("goalAction_ToSearchLv1", PARAMDEF.DefType.u8), ("goalAction_ToSearchLv2", PARAMDEF.DefType.u8),
+                     ("eye_BackOffsetDist", PARAMDEF.DefType.u16), ("eye_BeginDist", PARAMDEF.DefType.u16), ("actTypeOnFailedPath", PARAMDEF.DefType.u8), ("goalAction_ToCautionImportant", PARAMDEF.DefType.u8),
+                     ("actTypeOnNonBtlFailedPath", PARAMDEF.DefType.u8), ("disableLocalSteering", PARAMDEF.DefType.u8), ("goalAction_ToDisappear", PARAMDEF.DefType.u8),
+                     ("changeStateAction_ToNormal", PARAMDEF.DefType.u8), ("isGuard_Act", PARAMDEF.DefType.u8),
                      ("enableWeaponOnOff", PARAMDEF.DefType.u8), ("weaponOffSpecialEffectId", PARAMDEF.DefType.s32), ("weaponOnSpecialEffectId", PARAMDEF.DefType.s32),
                      ("weaponOffAnimId", PARAMDEF.DefType.s32), ("weaponOnAnimId", PARAMDEF.DefType.s32), ("soundBehaviorId01", PARAMDEF.DefType.s32) })
             erDef.Fields.Add(new PARAMDEF.Field(erDef, type, name));
@@ -353,7 +400,10 @@ public static class AiSelfTest
         foreach (var (name, type) in new[] { ("battleGoalId", PARAMDEF.DefType.s32), ("logicId", PARAMDEF.DefType.s32), ("eye_dist", PARAMDEF.DefType.s16), ("ear_dist", PARAMDEF.DefType.s16),
                      // Paramdex's DS3 names for Elden Ring's SightTargetForgetTime, ear_dist, the two halves of SoundTargetForgetTime and MemoryTargetForgetTime.
                      ("goalID_ToCaution", PARAMDEF.DefType.f32), ("goalID_toFind", PARAMDEF.DefType.f32), ("SightTargetForgetTime", PARAMDEF.DefType.s16),
-                     ("SoundTargetForgetTime", PARAMDEF.DefType.s16), ("Unk7", PARAMDEF.DefType.f32), ("goalAction_ToCaution", PARAMDEF.DefType.u8), ("goalAction_ToFind", PARAMDEF.DefType.u8) })
+                     ("SoundTargetForgetTime", PARAMDEF.DefType.s16), ("Unk7", PARAMDEF.DefType.f32), ("goalAction_ToCaution", PARAMDEF.DefType.u8), ("goalAction_ToFind", PARAMDEF.DefType.u8),
+                     ("eye_BackOffsetDist", PARAMDEF.DefType.s16), ("goalAction_ToDisappear", PARAMDEF.DefType.u8), ("actTypeOnFailedPath", PARAMDEF.DefType.u8), ("ear_angX", PARAMDEF.DefType.s16), ("ear_angY", PARAMDEF.DefType.s16),
+                     ("changeStateAction_ToInterest", PARAMDEF.DefType.u8), ("changeStateAction_ToNormal", PARAMDEF.DefType.u8), ("Unk3", PARAMDEF.DefType.f32), ("Unk4", PARAMDEF.DefType.s16),
+                     ("Unk5", PARAMDEF.DefType.u8), ("Unk6", PARAMDEF.DefType.u8) })
             ds3Def.Fields.Add(new PARAMDEF.Field(ds3Def, type, name));
         var erThink = new PARAM { Rows = [] };
         erThink.ApplyParamdef(erDef);
@@ -361,6 +411,7 @@ public static class AiSelfTest
         template["battleGoalID"]!.Value = 390000; template["logicId"]!.Value = 10000; template["eye_dist"]!.Value = (ushort)30; template["ear_dist"]!.Value = 0.5f;
         template["SightTargetForgetTime"]!.Value = 20f; template["SoundTargetForgetTime"]!.Value = 5f; template["MemoryTargetForgetTime"]!.Value = 7f;
         template["searchEye_dist"]!.Value = (ushort)35; template["searchEye_angY"]!.Value = (byte)20; template["isUpdateBattleSight"]!.Value = (byte)1;
+        template["isGuard_Act"]!.Value = (byte)1; template["actTypeOnFailedPath"]!.Value = (byte)3; template["eye_BackOffsetDist"]!.Value = (ushort)9;
         template["goalAction_ToSearchLv1"]!.Value = (byte)15; template["goalAction_ToSearchLv2"]!.Value = (byte)16;
         // The Soldier of Godrick's (c4311) sheathed weapon and sound reactions, as Crystal Sage's and the Abyss Watchers' rows had them in 1.0.640.
         template["enableWeaponOnOff"]!.Value = (byte)1; template["weaponOffSpecialEffectId"]!.Value = 13065; template["weaponOnSpecialEffectId"]!.Value = 13064;
@@ -373,6 +424,8 @@ public static class AiSelfTest
             var r = new PARAM.Row(id, "Jailer", ds3Def);
             r["battleGoalId"]!.Value = goal; r["logicId"]!.Value = 10000; r["eye_dist"]!.Value = (short)18; r["ear_dist"]!.Value = (short)7;
             r["goalID_ToCaution"]!.Value = 8f; r["goalID_toFind"]!.Value = 0.1f; r["SightTargetForgetTime"]!.Value = (short)0; r["SoundTargetForgetTime"]!.Value = (short)16448; r["Unk7"]!.Value = 2f; r["goalAction_ToCaution"]!.Value = (byte)1; r["goalAction_ToFind"]!.Value = (byte)3;
+            r["ear_angX"]!.Value = (short)3; r["ear_angY"]!.Value = (short)2; r["changeStateAction_ToInterest"]!.Value = (byte)2; r["changeStateAction_ToNormal"]!.Value = (byte)4;
+            r["Unk3"]!.Value = BitConverter.Int32BitsToSingle(1); r["Unk4"]!.Value = (short)256; r["Unk5"]!.Value = (byte)3; r["Unk6"]!.Value = (byte)0;
             ds3Think.Rows.Add(r);
         }
         var chrAi = ai.Port(2230, 7071, "Jailer", ds3Think, erThink.Rows.Select(r => r.ID).ToHashSet().Contains);
@@ -389,6 +442,13 @@ public static class AiSelfTest
             row is not null && (float)row["ear_dist"]!.Value == 0.1f && (float)row["SightTargetForgetTime"]!.Value == 8f && (float)row["SoundTargetForgetTime"]!.Value == 3f
             && (float)row["MemoryTargetForgetTime"]!.Value == 2f && Convert.ToInt32(row["searchEye_dist"]!.Value) == 0 && Convert.ToInt32(row["searchEye_angY"]!.Value) == 0
             && Convert.ToInt32(row["isUpdateBattleSight"]!.Value) == 0 && Convert.ToInt32(row["disableDark"]!.Value) == 1);
+        int Think(string field) => Convert.ToInt32(row![field]!.Value);
+        Check("AI: where sight starts and what an enemy does when it loses its target, hears something or can't get there come from DS3's places, not Paramdex's names",
+            row is not null && Think("eye_BackOffsetDist") == 3 && Think("eye_BeginDist") == 2 && Think("goalAction_ToCautionImportant") == 4 && Think("goalAction_ToDisappear") == 3
+            && Think("changeStateAction_ToNormal") == 0 && Think("actTypeOnNonBtlFailedPath") == 1 && Think("disableLocalSteering") == 1 && Think("isGuard_Act") == 0 && Think("actTypeOnFailedPath") == 0);
+        AiPort.ApplyParams(erThink, ds3Think, 39010000, new AiPort.ChrAi(2230, [new AiPort.Think(223000, 1, null, null, "")], 1) { PathActs = true });
+        Check("AI: DS3's act for a way that ends short only goes on rows whose shared scripts know it", erThink[1] is { } knows && Convert.ToInt32(knows["actTypeOnFailedPath"]!.Value) == PathActs.WaitShortly);
+        erThink.Rows.RemoveAll(r => r.ID == 1);
         Check("AI: no template weapon on/off (draw move 20021, weapon-off effect 13065) or template sound reactions on a ported think row",
             row is not null && Convert.ToInt32(row["enableWeaponOnOff"]!.Value) == 0 && Convert.ToInt32(row["weaponOffSpecialEffectId"]!.Value) == -1
             && Convert.ToInt32(row["weaponOnSpecialEffectId"]!.Value) == -1 && Convert.ToInt32(row["weaponOnAnimId"]!.Value) == -1

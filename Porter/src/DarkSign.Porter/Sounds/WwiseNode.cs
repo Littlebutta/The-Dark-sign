@@ -16,6 +16,10 @@ public sealed class WwiseNode
     /// instead).</summary>
     public const byte PropLoop = 0x3A;
 
+    /// <summary>The attenuation object (type 14) that says how the node fades with distance; it counts on the node
+    /// whose positioning overrides its parent's.</summary>
+    public const byte PropAttenuation = 0x46;
+
     public required byte Type { get; init; }
     /// <summary>Offset of the u32 direct parent ID.</summary>
     public int ParentAt { get; init; }
@@ -64,6 +68,9 @@ public sealed class WwiseNode
     /// 3,882 nodes with one); its Pitch ranges mostly go both ways (Min below 0, Max above, in 13,749 of 15,297).</summary>
     public Dictionary<byte, (float Min, float Max)> Ranges { get; init; } = [];
     public uint Parent(byte[] data) => BitConverter.ToUInt32(data, ParentAt);
+
+    /// <summary>The node's own 3D bits, 0 when it is 2D, or null when it takes its parent's positioning.</summary>
+    public byte? Positioning(byte[] data) => (data[PropsEnd] & 1) == 0 ? null : (data[PropsEnd] & 2) == 0 ? (byte)0 : data[PropsEnd + 1];
 
     public static float AsFloat(uint bits) => BitConverter.Int32BitsToSingle((int)bits);
     public static uint Bits(float value) => (uint)BitConverter.SingleToInt32Bits(value);
@@ -252,6 +259,28 @@ public sealed class WwiseNode
             bundle.Write(BitConverter.GetBytes(max));
         }
         return [.. data.AsSpan(0, PropsAt), .. bundle.ToArray(), .. data.AsSpan(PropsEnd)];
+    }
+
+    /// <summary>
+    /// The data with an attenuation of its own instead of the parent's: the attenuation property, and the positioning
+    /// bytes behind the property bundle saying "override the parent" and "3D" with <paramref name="bits3d"/> (how it is
+    /// spatialized; bit 3 turns the attenuation on). Elden Ring's containers that have their own hold the same (a
+    /// 03 0A or 03 09 there and property 0x46: over 900 in cs_main). Null when the node is positioned in 2D itself.
+    /// </summary>
+    public byte[]? WithAttenuation(byte[] data, uint attenuation, byte bits3d)
+    {
+        byte bits = data[PropsEnd];
+        byte[] placed;
+        if ((bits & 1) == 0)
+            placed = [.. data.AsSpan(0, PropsEnd), (byte)(bits | 3), (byte)(bits3d | 8), .. data.AsSpan(PropsEnd + 1)];
+        else if ((bits & 2) != 0)
+        {
+            placed = (byte[])data.Clone();
+            placed[PropsEnd + 1] = (byte)(bits3d | 8);
+        }
+        else
+            return null;
+        return WithProps(placed, [(PropAttenuation, attenuation)]);
     }
 
     /// <summary>The data with the given properties (and their random ranges) taken out of the property bundle.</summary>
