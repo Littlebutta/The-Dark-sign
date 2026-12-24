@@ -749,6 +749,20 @@ public static class EnemySelfTest
             && plainMade.Single() is { AlphaTest: false } && ChrModel.HairCutOut == 0
             && ChrBlend.Read(hairMtd, "x.mtd") is { AlphaTested: true, Blended: false } && !ChrBlend.Read(new SoulsFormats.MTD { ShaderPath = "C[ARSN].spx" }, "C[ARSN].mtd").AlphaTested
             && ChrBlend.CutsOut("P[ARSN]_e.mtd") && !ChrBlend.CutsOut("C[ARSN]_Cloth.mtd") && !ChrModel.IsHairTexture("c1310_a"));
+        // DS3's own alpha cut on the cut-out copies: 128 on C[ARSN]_e_Decal (all were cut at 50 up to 1.0.1110), 255 with
+        // a dither of 255 on C[ARSN]_di, 50 on hair, whose MTD names none.
+        var ditherMtd = new SoulsFormats.MTD { ShaderPath = "C[ARSN].spx" };
+        ditherMtd.Params.Add(new SoulsFormats.MTD.Param { Name = "g_AlphaRef", Type = SoulsFormats.MTD.ParamType.Int2, Value = new[] { 255, 255 } });
+        var ditherDraw = ChrBlend.Read(ditherMtd, "C[ARSN]_di.mtd");
+        string Cut(string mtd)
+        {
+            var mb = new MATBIN { ShaderPath = @"N:\x\C[AMSN].spx", SourcePath = @"N:\x\C[c3250]_Horse_Body.matxml", Params = [new MATBIN.Param { Name = "g_AlphaRef", Type = MATBIN.ParamType.Int2, Value = new[] { 1, 1 } }] };
+            ChrModel.Convert(Model($@"N:\FDP\data\Material\mtd\character\{mtd}.mtd"), erTemplate, 1310, 7031, plainMaterials: true, erNodes: true,
+                ds3Mtds: new Dictionary<string, ChrBlend.Ds3Draw>(mtds) { [ChrBlend.Key("C[ARSN]_di.mtd")] = ditherDraw }).Single().Apply(mb);
+            return string.Join(",", (int[])mb.Params[0].Value);
+        }
+        var cuts = new[] { "C[ARSN]_e_Decal", "C[ARSN]_di", "C[ARSN]_Hair", "C[ARSN]" }.Select(Cut).ToList();
+        Check($"a cut-out material is cut at DS3's own alpha: {string.Join(" / ", cuts)}", cuts.SequenceEqual(["128,0", "255,255", "50,0", "0,0"]));
         // DS3 keeps some meshes' vertices in two buffers (c1430's cape, chestpiece and tunic); Elden Ring's ray tracing
         // flickered over the whole scene with one such model on the map. Each mesh ends with one buffer.
         var split = Model(@"N:\FDP\data\Material\mtd\character\C[ARSN]_e_Decal.mtd");
