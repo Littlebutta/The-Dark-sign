@@ -31,6 +31,9 @@ public static class AiSelfTest
         Instructions = [.. globals.Select((_, k) => Get(k)), HksChunk.Return],
     };
 
+    /// <summary>A function that only loads a number (a marching order's place).</summary>
+    private static HksChunk.Function Places(double place) => new() { Constants = [HksChunk.Constant.Number(place)], Instructions = [HksChunk.LoadK(0), HksChunk.Return] };
+
     /// <summary>A script: optional GETGLOBAL pairs in its main chunk (registrations), then "function name() ... end" per function.</summary>
     private static byte[] Script(string[] mainReads, params (string Name, HksChunk.Function Body)[] functions)
     {
@@ -212,6 +215,7 @@ public static class AiSelfTest
             (1000, "goal_list.lua", List(("GOAL_COMMON_Wait", 2000), ("GOAL_ErOwn_223000_Battle", 223000))),
             (1001, "logic_list.lua", List(("LOGIC_ID_Common10000", 10000))),
             (1002, "common_func.lua", Script([], ("Common_Func", Reads("A")))),
+            (1003, "000100_platoon.lua", Script([], ("Platoon000100_Initialize", Reads()), ("Platoon000100_Activate", Places(1)), ("Platoon000100_Update", Reads("Platoon_Common_Act")))),
             (1000000, "aiCommon.luagnl", new LUAGNL(false, true) { Globals = ["GOAL_COMMON_Wait", "Common_Func"] }.Write()),
             (1000001, "aiCommon.luainfo", new LUAINFO(false, true) { Goals = [new LUAINFO.Goal(2000, "Wait", false, false)] }.Write()));
         // DS3: the Jailer's goal is 223000 too; its battle script needs DS3's enemy step goal (a function goal in its
@@ -225,7 +229,8 @@ public static class AiSelfTest
             (1003, "enemy_step.lua", Script([], ("EnemyStep_Activate", Reads("Common_Func")))),
             (1000000, "aiCommon.luagnl", new LUAGNL(false, true) { Globals = ["GOAL_Jailer_223000_Battle"] }.Write()));
         var ds3Map = Binder((1100, "223000_battle.lua", Script(["RegisterTableGoal", "GOAL_Jailer_223000_Battle"],
-            ("Jailer223000_Act01", Reads("GOAL_EnemyStep", "DS3Only_Helper", "Common_Func")))));
+            ("Jailer223000_Act01", Reads("GOAL_EnemyStep", "DS3Only_Helper", "Common_Func")))),
+            (1101, "000300_platoon.lua", Script([], ("Platoon000300_Activate", Places(3.5)), ("Platoon000300_Update", Reads("Platoon_Common_Act")))));
         var ai = new AiPort(erCommon, new DCX.NoCompressionInfo(), _ => false, [("/script/aicommon.luabnd.dcx", ds3Common), ("/script/m39_00_00_00.luabnd.dcx", ds3Map)]);
         var (battle, note) = ai.PortBattle(223000);
         Check($"AI: a DS3 goal whose number Elden Ring uses moves to a free one ({battle}, {note})", battle == AiPort.FirstRemapped);
@@ -262,6 +267,14 @@ public static class AiSelfTest
         var leaves = commonBnd?.Files.Select(f => ItemText.Leaf(f.Name)).ToList() ?? [];
         Check($"AI: aicommon gets DS3's common file and the lifted helper, never DS3's common_func.lua whole ({string.Join(",", leaves)})",
             leaves.Contains("enemy_step.lua") && leaves.Contains("common_func_ds3.lua") && leaves.Count(l => l == "common_func.lua") == 1);
+        // A group's marching order (GroupLeaders): DS3's 300 is another one than Elden Ring's.
+        var order = commonBnd?.Files.FirstOrDefault(f => ItemText.Leaf(f.Name) == "900300_platoon.lua") is { } orderFile ? HksChunk.Read(orderFile.Bytes) : null;
+        var shared100 = commonBnd?.Files.FirstOrDefault(f => ItemText.Leaf(f.Name) == "000100_platoon.lua") is { } sharedFile ? HksChunk.Read(sharedFile.Bytes) : null;
+        Check($"AI: a DS3 group's marching order comes under a number of its own, with DS3's places and Elden Ring's functions ({string.Join(",", order?.DefinedGlobals() ?? [])})",
+            order is not null && order.DefinedGlobals().SequenceEqual(["Platoon900300_Initialize", "Platoon900300_Activate", "Platoon900300_Update"])
+            && order.GlobalFunctions()["Platoon900300_Activate"].Constants.Single().AsNumber == 3.5
+            && shared100?.GlobalFunctions()["Platoon000100_Activate"].Constants.Single().AsNumber == 1
+            && LUAGNL.Read(commonBnd!.Files.First(f => f.ID == 1000000).Bytes).Globals.Contains("Platoon900300_Activate"));
         // DS3 files that come along whole call lifted functions as they load (Gunda_battle.lua: RegisterTableGoal):
         // the binder loads in ID order, so lifted files must come first (Gundyr stood still on 1.0.718).
         var byLeaf = commonBnd?.Files.ToDictionary(f => ItemText.Leaf(f.Name), f => f.ID) ?? [];
