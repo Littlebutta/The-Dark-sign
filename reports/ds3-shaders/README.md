@@ -136,7 +136,37 @@ DS3's skies are within a factor of 3 of each other, the port's within a factor o
 - **Sky light is one constant colour** (AmbientColor, from SkyColor), dimmed only by its own height setting. The shader does not multiply it by baked light, the sky or anything about the place. A difference between places has to come from the CPU's AmbientColor, from PreExposure, or from density.
 - Fog so thick that nothing shows through is AmbientColor * PreExposure.
 - Sun light is `(Direct * (0.5 + 0.5 cos) + Opposite * (0.5 - 0.5 cos)) / 2 pi`, with cos the angle between the view and the sun, times the shadow picture.
-- Past FarDepth the fog stops growing, unless EnableAnalyticalFog is on. Then it goes on to FogEndDepth.
+- Past FarDepth the fog goes on to FogEndDepth when the shader's EnableAnalyticalFog constant is on, and stops when it is off. **That constant is not the draw param of the same name:** on the High Wall, with the draw param off and FarDepth at 140, raising FogEndDepth from 140 to 2000 took the far sea from 0% to 100% fogged (reports/night-1129, game 3). So the game turns it on by itself there. The frame captures should show when.
 - The whole thing is added to the lit scene before tone mapping, as in DS3.
 
 **Both games' fog is an exponential in distance**, which makes DS3's portable by formula. DS3 has `amount = max * (1 - 2^(-k * (d - start)))`. With `max` at 1, Elden Ring's FixedDensity = k * ln 2 with the start distances at `start` gives the same curve. Below 1, Elden Ring can match its start and its ceiling by ending the fog early: density = max * k * ln 2, and the end at `start - ln(1 - max) / density`. One difference stays: DS3 measures horizontal distance, Elden Ring view depth.
+
+## Reflection cubes (GXEnvMapRegion, specular; 2026-12-24)
+
+g is the surface's gloss (0 to 1), N its normal, V the way to the camera, R the reflected direction.
+
+| | DS3 (`GXEnvMapRegion`, `_Pcc`) | Elden Ring (`[Box][Spc...]`, then `GXLightDeferredAOWithSsr`) |
+|---|---|---|
+| cube level | min(6.5 * (1 - g), **6**) | M * (1 - g), with M = `g_envMapMipmapLevelNum0`, set by the CPU |
+| scale | `g_envMapColorScale` (CPU) | `g_envMapColorScale` (CPU) * light ratio * colour matrix (CPU) * PreExposure (CPU) |
+| surface | F0 + (1 - F0) * (1 - N.V)^5 * g^2, with F0 = the G-buffer's specular colour squared | F0 * A + B, with A and B from a table by N.V and g, and F0 = 0.04 mixed to the surface colour by metalness |
+| edge | times saturate(1 + R.N)^2 | nothing of the kind |
+| screen reflections | not in this pass | mixed in over the cube, by their own weight |
+| ambient occlusion | not in this pass | multiplies the result |
+
+- **The light ratio (Elden Ring only).** The cube is made brighter or darker to follow the baked light at the spot: the luminance of the light
+  volume there in direction R / 2, divided by a reference luminance in the same direction, `g_ivShLuminance0` (CPU). It is off when that constant's
+  fourth number is 0. **So wrong light volumes also make wrong reflections**, by the same factor, unless the switch is off for the port's boxes. The
+  frame captures show its value.
+- **The room's box.** Both games have variants with and without the correction (`Pcc`), and do it the same way: the ray is followed to the wall of an
+  oriented box (its own matrices, separate from the box that decides where the region applies), and the cube is read from
+  that point minus the capture origin (`g_envMapRegionPccOrigin`). If the hit point falls outside that box, the reflection is black but still
+  covers what is under it. The CPU picks the variant.
+- **Overlapping boxes.** The same as for the volumes, and the same in both games: each box writes its reflection with a weight, smoothstep(distance to the
+  nearest face / fade distance) * `g_envMapFadeRate`. Inside the fade distance's reach the weight is 1. Boxes drawn later cover earlier ones. Order and
+  blend state come from the CPU.
+- Elden Ring's `[Lerp]` variants mix two cubes (two times of day).
+
+**For porting DS3's cubes:** the level formulas agree when M is 6.5 and the cube has 7 levels, except that DS3 stops at level 6. The filtering of each
+level is baked into the file, so whether DS3's level 3 is as blurred as Elden Ring's level 3 has to be checked on the files. DS3's own cubes hold no
+light ratio, so they need the switch off or a matching reference.
