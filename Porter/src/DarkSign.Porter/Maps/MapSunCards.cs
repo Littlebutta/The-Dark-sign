@@ -5,19 +5,20 @@ using SoulsFormats;
 namespace DarkSign.Porter.Maps;
 
 /// <summary>
-/// DS3's baked shade, carried by hidden cards: a wall or floor that DS3 keeps out of the sun, and that nothing the port
-/// draws shades, gets a card between it and the sun that is drawn into the sun's shadow map and nowhere else.
+/// DS3's baked shade, carried by hidden cards: a wall or floor that DS3 keeps out of the sun gets a card between it and
+/// the sun that is drawn into the sun's shadow map and nowhere else.
 /// <para>
 /// <b>Why.</b> DS3 shades its sun on walls and floors with one thing, the mask baked into their lightmaps (dol_00.a).
-/// Elden Ring has no such mask for a map piece: its sun is shaded by what stands in its shadow map. Much of DS3's shade has
-/// nothing to cast it there. At Halfway Fortress 73% of the shaded rock wall has no piece of the map between it and the sun
-/// (map-diag sun-shade, 2026-12-24), whatever is let cast: DS3 baked something into the mask that it didn't ship. Pieces
-/// over <see cref="MapDrawParams.NoSunShadowRadius"/> don't cast either, their own dark sides included. So rocks that are
-/// dark blue in DS3 stood orange in the port.
+/// Elden Ring has no such mask for a map piece: its sun is shaded by what stands in its shadow map. The map's own pieces
+/// can't stand in for the mask, either way round. Much of DS3's shade has nothing to cast it: at Halfway Fortress 73% of the
+/// shaded rock wall has no piece of the map between it and the sun (map-diag sun-shade, 2026-12-24), so rocks that are dark
+/// blue in DS3 stood orange in the port. And where they do cast, DS3 often has sun: columns and boulders in the open at
+/// 3301956 lay under the shadows of trees. In DS3 only a few hundred of its 48,000 map pieces cast a shadow in play
+/// (<see cref="MapSunShade.Casts"/>), so only they do in the port, and the cards carry all of the mask.
 /// </para>
 /// <para>
-/// <b>How.</b> The map is looked at from its sun (<see cref="MapSunShade"/>). In every cell the surfaces the port leaves in
-/// the sun are read with DS3's mask. Where the mask is dark a card goes <see cref="Stand"/> metres over the surface, so who
+/// <b>How.</b> The map is looked at from its sun (<see cref="MapSunShade"/>). In every cell the surfaces that no casting
+/// piece shades are read with DS3's mask. Where the mask is dark a card goes <see cref="Stand"/> metres over the surface, so who
 /// stands there is in the shade too, as DS3's light probes have it, but never before a surface DS3 has in the sun: cards lie
 /// behind the last of those. The edge between dark and lit follows the mask between the cells' middles. Fine cells lie where
 /// the player gets close, coarse ones further out (<see cref="Rings"/>).
@@ -49,6 +50,9 @@ public static class MapSunCards
     /// <summary>Up to how far from the floor (metres) which cells are used, and how many a view may have.</summary>
     public static readonly (float Reach, float Cell, int Most)[] Rings = [(48, 0.25f, 16_000_000), (256, 1, 4_000_000), (1500, 4, 4_000_000)];
 
+    /// <summary>What <see cref="Tally.Before"/> is sorted by: up to 0.5 m is a copy of the same surface, more is something else.</summary>
+    public static readonly float[] Gaps = [0.5f, 2, 8, float.MaxValue];
+
     /// <summary>One sun of a map: the way to it, the floors under it and the light sets that hold it.</summary>
     public sealed record Sun(Vector3 To, IReadOnlyList<Vector3> Floor, IReadOnlyList<int> Sets);
 
@@ -59,8 +63,11 @@ public static class MapSunCards
     public sealed class Tally
     {
         public int Edge, Whole, Specks, Crossed;
-        /// <summary>Square metres seen from the sun: shaded by cards; dark in DS3 but before a surface it has in the sun, so left as it is.</summary>
-        public double Shaded, Before;
+        /// <summary>Square metres seen from the sun: shaded by cards, and under spots of sun smaller than <see cref="Least"/> between them.</summary>
+        public double Shaded, Flecks;
+        /// <summary>Square metres where the sun meets a surface that is dark in DS3 but has one behind it that DS3 has in the sun, so
+        /// it stays in the sun: by how far behind it that one lies (up to each of <see cref="Gaps"/> metres).</summary>
+        public readonly double[] Before = new double[Gaps.Length];
     }
 
     /// <summary>A map's cards and the log lines.</summary>
@@ -121,7 +128,7 @@ public static class MapSunCards
                 from = outer;
             }
         }
-        MapSunShade.Each(ds3, map, pieces, (_, _, face) =>
+        MapSunShade.Each(ds3, map, pieces.Where(MapSunShade.Casts), (_, _, face) =>
         {
             foreach (var (_, _, sheet) in sheets)
                 sheet.Cast(face);
@@ -135,7 +142,7 @@ public static class MapSunCards
             var own = new Tally();
             var made = sheet.Cards(own);
             cards.AddRange(made);
-            lines.Add(FormattableString.Invariant($"baked shade: sun of light set {string.Join("/", sun.Sets)} ({MathF.Asin(sun.To.Y) * 180 / MathF.PI:0} degrees up, over {sun.Floor.Count:N0} floor samples), up to {reach:0} m from them: {made.Count:N0} cards ({own.Whole:N0} whole, {own.Edge:N0} along edges, cells of {sheet.Cell:0.##} m) shade {own.Shaded:N0} m2 seen from the sun; {own.Before:N0} m2 dark in front of a lit surface and {own.Specks:N0} specks left"));
+            lines.Add(FormattableString.Invariant($"baked shade: sun of light set {string.Join("/", sun.Sets)} ({MathF.Asin(sun.To.Y) * 180 / MathF.PI:0} degrees up, over {sun.Floor.Count:N0} floor samples), up to {reach:0} m from them: {made.Count:N0} cards ({own.Whole:N0} whole, {own.Edge:N0} along edges, cells of {sheet.Cell:0.##} m) shade {own.Shaded:N0} m2 seen from the sun; {own.Specks:N0} specks of shade left out, {own.Flecks:N0} m2 of specks of sun in it; dark but before a surface DS3 has in the sun, so lit: {string.Join(", ", own.Before.Select((b, i) => $"{(i + 1 < Gaps.Length ? $"up to {Gaps[i]:0.#}" : "over " + $"{Gaps[^2]:0.#}")} m {b:N0} m2"))}"));
         }
         return new Result(cards, lines);
     }
@@ -382,16 +389,32 @@ public static class MapSunCards
 
         private readonly MapSunShade _view;
         private readonly Func<Vector3, bool> _own;
+        /// <summary>The dark surfaces that may lie behind all lit ones of their cell.</summary>
         private readonly ThreadLocal<List<Spot>> _spots = new(() => [], trackAllValues: true);
+        /// <summary>Each cell's last surface that DS3 has in the sun, with its mask (<see cref="Key"/>), and how far to the sun its first dark one lies.</summary>
+        private readonly long[] _lit;
+        private readonly float[] _top;
 
         /// <param name="own">The places this sheet makes cards for; the others only say where DS3 has sun.</param>
-        public Sheet(Vector3 toSun, IEnumerable<Vector3> over, float cell, int maxCells, Func<Vector3, bool> own) =>
+        public Sheet(Vector3 toSun, IEnumerable<Vector3> over, float cell, int maxCells, Func<Vector3, bool> own)
+        {
             (_view, _own) = (new MapSunShade(toSun, over, cell, maxCells), own);
+            (_lit, _top) = (new long[_view.Width * _view.Height], new float[_view.Width * _view.Height]);
+            Array.Fill(_lit, Key(float.PositiveInfinity, 0));
+            Array.Fill(_top, float.NegativeInfinity);
+        }
+
+        /// <summary>A lit surface as one number, so that threads can swap it at once: the smaller, the further from the sun, and of two as far the one with more sun.</summary>
+        private static long Key(float to, float mask) => (long)Ordered(BitConverter.SingleToInt32Bits(to)) << 32 | (uint)(int.MaxValue - BitConverter.SingleToInt32Bits(MathF.Max(0, mask)));
+        private static float To(long key) => BitConverter.Int32BitsToSingle(Ordered((int)(key >> 32)));
+        private static float Mask(long key) => BitConverter.Int32BitsToSingle(int.MaxValue - (int)(uint)key);
+        /// <summary>A float's bits as a whole number in the same order as the floats, and back.</summary>
+        private static int Ordered(int bits) => bits ^ (bits >> 31 & int.MaxValue);
 
         public float Cell => _view.Cell;
 
         /// <summary>
-        /// A face of the port's: sides that face the sun cast, as Elden Ring's sun shadow pass leaves backs out. What is
+        /// A face of a piece that casts: sides that face the sun do, as Elden Ring's sun shadow pass leaves backs out. What is
         /// alpha-tested casts too, but with holes, so the surfaces behind it count as open to the sun here.
         /// </summary>
         public void Cast(in MapSunShade.Face f)
@@ -406,7 +429,24 @@ public static class MapSunCards
             {
                 if (sheet._view.ReachOf(MapSunShade.Caster.Front, cell) > to + Same)
                     return;
-                into.Add(new Spot(cell, to, mask.Sample(a * (1 - u - v) + b * u + c * v).W, sheet._own(sheet._view.Place(cell % sheet._view.Width, cell / sheet._view.Width, to))));
+                float sun = mask.Sample(a * (1 - u - v) + b * u + c * v).W;
+                ref long lit = ref sheet._lit[cell];
+                if (sun >= Dark)
+                {
+                    long key = Key(to, sun);
+                    for (long seen = Volatile.Read(ref lit); key < seen;)
+                        if (Interlocked.CompareExchange(ref lit, key, seen) is var was && was == seen)
+                            break;
+                        else
+                            seen = was;
+                    return;
+                }
+                bool own = sheet._own(sheet._view.Place(cell % sheet._view.Width, cell / sheet._view.Width, to));
+                if (own)
+                    MapSunShade.Raise(ref sheet._top[cell], to);
+                // Whatever comes later, the last lit surface only moves further back: a dark one before it needs no keeping.
+                if (to <= To(Volatile.Read(ref lit)))
+                    into.Add(new Spot(cell, to, sun, own));
             }
         }
 
@@ -423,33 +463,33 @@ public static class MapSunCards
         public List<Card> Cards(Tally tally)
         {
             int wide = _view.Width, high = _view.Height;
-            // The last surface of each cell that DS3 has in the sun, and the first dark one behind it: its card shades all behind.
-            var lit = new float[wide * high];
+            // Behind the last surface of each cell that DS3 has in the sun, the first dark one: its card shades all behind.
+            var lit = new float[_lit.Length];
             var dark = new float[lit.Length];
             var mask = new float[lit.Length];
             var own = new bool[lit.Length];
-            Array.Fill(lit, float.PositiveInfinity);
-            Array.Fill(dark, float.NegativeInfinity);
-            foreach (var s in _spots.Values.SelectMany(l => l))
-                if (s.Mask >= Dark && (s.To < lit[s.Cell] || s.To == lit[s.Cell] && s.Mask > mask[s.Cell]))
-                    (lit[s.Cell], mask[s.Cell]) = (s.To, s.Mask);
             float area = _view.Cell * _view.Cell;
+            for (int i = 0; i < lit.Length; i++)
+            {
+                (lit[i], mask[i], dark[i]) = (To(_lit[i]), Mask(_lit[i]), float.NegativeInfinity);
+                if (_top[i] - lit[i] is var gap && gap > Same)
+                    tally.Before[Array.FindIndex(Gaps, g => gap <= g)] += area;
+            }
             foreach (var s in _spots.Values.SelectMany(l => l))
-                if (s.Mask < Dark)
-                {
-                    if (s.To >= lit[s.Cell] - Same)
-                    {
-                        if (s.Own && s.To > lit[s.Cell] + Same)
-                            tally.Before += area;
-                    }
-                    else if (s.To > dark[s.Cell] || s.To == dark[s.Cell] && s.Mask < mask[s.Cell])
-                        (dark[s.Cell], mask[s.Cell], own[s.Cell]) = (s.To, s.Mask, s.Own);
-                }
+                if (s.To < lit[s.Cell] - Same && (s.To > dark[s.Cell] || s.To == dark[s.Cell] && s.Mask < mask[s.Cell]))
+                    (dark[s.Cell], mask[s.Cell], own[s.Cell]) = (s.To, s.Mask, s.Own);
             _spots.Dispose();
-            DropSpecks(own, wide, high, Math.Max(1, (int)MathF.Ceiling(Least / area)), tally);
+            int least = Math.Max(1, (int)MathF.Ceiling(Least / area));
 
             bool IsDark(int i) => own[i];
             bool IsLit(int i) => dark[i] == float.NegativeInfinity && lit[i] < float.PositiveInfinity;
+            Patches(own.Length, IsLit, wide, high, least, patch => tally.Flecks += patch.Count * area);
+            Patches(own.Length, IsDark, wide, high, least, patch =>
+            {
+                foreach (int c in patch)
+                    own[c] = false;
+                tally.Specks++;
+            });
             float sine = MathF.Max(0.25f, _view.Sun.Y), step = MathF.Max(MostStep, 8 * _view.Cell);
             var cards = new List<Card>();
             Card Make(IEnumerable<Vector2> corners, float nearest, float before)
@@ -607,16 +647,16 @@ public static class MapSunCards
             return corners.Select((c, i) => (c, a: sides[(i + corners.Count - 1) % corners.Count], b: sides[i])).Select(t => t.c + (t.a + t.b) * by / MathF.Max(0.2f, 1 + Vector2.Dot(t.a, t.b))).ToList();
         }
 
-        /// <summary>Takes patches of fewer than <paramref name="least"/> cells out.</summary>
-        private static void DropSpecks(bool[] own, int wide, int high, int least, Tally tally)
+        /// <summary>Hands over the patches of fewer than <paramref name="least"/> cells that are of a kind.</summary>
+        private static void Patches(int cells, Func<int, bool> kind, int wide, int high, int least, Action<List<int>> small)
         {
             if (least <= 1)
                 return;
-            var seen = new bool[own.Length];
+            var seen = new bool[cells];
             var patch = new List<int>();
-            for (int start = 0; start < own.Length; start++)
+            for (int start = 0; start < cells; start++)
             {
-                if (!own[start] || seen[start])
+                if (seen[start] || !kind(start))
                     continue;
                 patch.Clear();
                 patch.Add(start);
@@ -626,7 +666,7 @@ public static class MapSunCards
                     int c = patch[i], x = c % wide, y = c / wide;
                     void Next(int n)
                     {
-                        if (!own[n] || seen[n])
+                        if (seen[n] || !kind(n))
                             return;
                         seen[n] = true;
                         patch.Add(n);
@@ -636,11 +676,8 @@ public static class MapSunCards
                     if (y > 0) Next(c - wide);
                     if (y + 1 < high) Next(c + wide);
                 }
-                if (patch.Count >= least)
-                    continue;
-                foreach (int c in patch)
-                    own[c] = false;
-                tally.Specks++;
+                if (patch.Count < least)
+                    small(patch);
             }
         }
     }

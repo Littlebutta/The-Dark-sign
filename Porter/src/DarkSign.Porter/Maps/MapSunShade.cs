@@ -17,9 +17,10 @@ public sealed class MapSunShade
     /// (a wall modelled only on the side players see shows the sun its back, and a shadow pass that leaves backs out
     /// lets the light through it), Cut alpha-tested surfaces, Big pieces over <see cref="MapDrawParams.NoSunShadowRadius"/>,
     /// which the port keeps out of the sun's shadows, Only DS3's pieces and materials that are nothing but shadow casters,
-    /// which the port leaves out, Card the port's own that carry DS3's mask (<see cref="MapSunCards"/>).
+    /// which the port leaves out, Card the port's own that carry DS3's mask (<see cref="MapSunCards"/>), and Source, on top
+    /// of their kind above, the sides that face the sun of the pieces that cast in DS3 and in the port (<see cref="Casts"/>).
     /// </summary>
-    public enum Caster { Front, Back, Cut, Big, Only, Card }
+    public enum Caster { Front, Back, Cut, Big, Only, Card, Source }
 
     public static readonly int Casters = Enum.GetValues<Caster>().Length;
 
@@ -103,16 +104,18 @@ public sealed class MapSunShade
 
     private readonly struct Farthest(float[] reach) : ITake
     {
-        public void At(int cell, float to, float u, float v)
+        public void At(int cell, float to, float u, float v) => Raise(ref reach[cell], to);
+    }
+
+    /// <summary>Raises a held number to <paramref name="to"/> if that is more. Threads may do it at once.</summary>
+    public static void Raise(ref float held, float to)
+    {
+        for (float seen = held; to > seen;)
         {
-            ref float held = ref reach[cell];
-            for (float seen = held; to > seen;)
-            {
-                float was = Interlocked.CompareExchange(ref held, to, seen);
-                if (was.Equals(seen))
-                    break;
-                seen = was;
-            }
+            float was = Interlocked.CompareExchange(ref held, to, seen);
+            if (was.Equals(seen))
+                break;
+            seen = was;
         }
     }
 
@@ -197,6 +200,13 @@ public sealed class MapSunShade
         if (!front || f.TwoSided)
             Draw(f.A, f.B, f.C, Caster.Back);
     }
+
+    /// <summary>
+    /// Whether a map piece casts a shadow in play: DS3's own switch, and it is off on nearly all of them (Road of Sacrifices:
+    /// all 2,542 pieces; Undead Settlement: all but 201). Their shade is in the lightmaps' masks (<see cref="MapSunCards"/>).
+    /// Pieces over <see cref="MapDrawParams.NoSunShadowRadius"/> don't cast in the port whatever this says.
+    /// </summary>
+    public static bool Casts(MSB3.Part.MapPiece piece) => piece.ShadowSource;
 
     /// <summary>The pieces of a map's base state that can cast, DS3's shadow-only ones among them.</summary>
     public static List<MSB3.Part.MapPiece> Casting(MSB3 msb)

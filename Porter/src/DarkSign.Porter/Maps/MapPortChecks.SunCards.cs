@@ -19,10 +19,12 @@ public static partial class MapPortChecks
     private static MapSurfaceLight.Image MaskImage(Func<int, byte> alpha) =>
         new(Enumerable.Range(0, 64).Select(i => new ColorRgba32(0, 0, 0, alpha(i % 8))).ToArray(), 8, 8, Vector3.One, false);
 
-    private static (List<MapSunCards.Card> Cards, MapSunCards.Tally Tally, Vector3 Sun) CardFloor()
+    /// <param name="backwards">The surfaces come in the other order, as threads may hand them over.</param>
+    /// <param name="roof">A piece that casts hangs over a part of the dark half.</param>
+    private static (List<MapSunCards.Card> Cards, MapSunCards.Tally Tally, Vector3 Sun) CardFloor(bool backwards = false, bool roof = false)
     {
-        // A sun 45 degrees up over +x. A 40 x 40 m floor, dark in DS3 up to x = 0 and lit from there; over it things that
-        // cast nothing in the port: a lit ledge over the dark half, a dark one over the lit half; and a dark speck far off.
+        // A sun 45 degrees up over +x. A 40 x 40 m floor, dark in DS3 up to x = 0 and lit from there; over it a lit ledge
+        // over the dark half, a dark one over the lit half; and a dark speck far off. None of them casts.
         var sun = MapSunShade.ToSun(new Vector2(-MathF.PI / 4, MathF.PI / 2));
         (Vector3, Vector3, Vector3, Vector3) Level(float x0, float x1, float z0, float z1, float y) => (new(x0, y, z0), new(x1, y, z0), new(x1, y, z1), new(x0, y, z1));
         var floor = Level(-20, 20, 0, 40, 0);
@@ -32,12 +34,20 @@ public static partial class MapPortChecks
             take(q.A, q.B, q.C, new(0, 0), new(1, 0), new(1, 1));
             take(q.A, q.C, q.D, new(0, 0), new(1, 1), new(0, 1));
         }
-        Quad(floor, (a, b, c, _, _, _) => sheet.Cast(new MapSunShade.Face(a, b, c, Vector3.UnitY, false, MapSunShade.Caster.Front)));
+        if (roof)
+            Quad(Level(-18, -14, 20, 24, 2), (a, b, c, _, _, _) => sheet.Cast(new MapSunShade.Face(a, b, c, Vector3.UnitY, false, MapSunShade.Caster.Front)));
         void Surface((Vector3, Vector3, Vector3, Vector3) q, MapSurfaceLight.Image mask) => Quad(q, (a, b, c, ua, ub, uc) => sheet.Receive(a, b, c, Vector3.UnitY, mask, ua, ub, uc));
-        Surface(floor, MaskImage(x => x < 4 ? (byte)0 : (byte)255));
-        Surface(Level(-12, -8, 10, 14, 3), MaskImage(_ => 255));
-        Surface(Level(8, 12, 10, 14, 3), MaskImage(_ => 0));
-        Surface(Level(30, 30.5f, 0, 0.5f, 0), MaskImage(_ => 0));
+        List<Action> surfaces =
+        [
+            () => Surface(floor, MaskImage(x => x < 4 ? (byte)0 : (byte)255)),
+            () => Surface(Level(-12, -8, 10, 14, 3), MaskImage(_ => 255)),
+            () => Surface(Level(8, 12, 10, 14, 3), MaskImage(_ => 0)),
+            () => Surface(Level(30, 30.5f, 0, 0.5f, 0), MaskImage(_ => 0)),
+        ];
+        if (backwards)
+            surfaces.Reverse();
+        foreach (var surface in surfaces)
+            surface();
         var tally = new MapSunCards.Tally();
         return (sheet.Cards(tally), tally, sun);
     }
@@ -65,9 +75,15 @@ public static partial class MapPortChecks
         Expect(wrong == 0, $"the floor is dark up to x = 0 and lit from there: {wrong} of {spots} spots wrong ({last})");
         Expect(Shaded(-10, 1.8f, 30) && Shaded(-17, 1.8f, 30) && !Shaded(4, 1.8f, 30), "who stands in the dark half is shaded, who stands in the lit one isn't");
         Expect(!Shaded(-10, 3, 12) && !Shaded(-11.5f, 3, 13.5f), "the lit ledge over the dark half stays in the sun, its cards hang below it");
-        Expect(tally is { Specks: 1, Before: > 8 and < 14 } && tally.Shaded > 800 * sun.Y && tally.Shaded < 830 * sun.Y, $"{tally.Specks} specks, {tally.Before:0.0} m2 left before lit ground, {tally.Shaded:0.0} m2 shaded");
+        Expect(tally.Specks == 1 && tally.Before is [0, 0, > 8 and < 14, 0] && tally.Shaded > 800 * sun.Y && tally.Shaded < 830 * sun.Y,
+            $"{tally.Specks} specks, {string.Join("/", tally.Before)} m2 left before lit ground, {tally.Shaded:0.0} m2 shaded");
         Expect(tally.Whole < 200, $"{tally.Whole} whole cards for 400 m2 cells of 0.25 m");
         Expect(!Shaded(10, 0, 12), "no card before the dark ledge, which would shade the lit ground behind it");
+        var (other, otherTally, _) = CardFloor(backwards: true);
+        Expect(other.Count == cards.Count && other.Zip(cards).All(p => p.First.Corners.SequenceEqual(p.Second.Corners)) && otherTally.Before.SequenceEqual(tally.Before), "the same cards whatever order the surfaces come in");
+        var (_, roofTally, _) = CardFloor(roof: true);
+        Expect(tally.Shaded - roofTally.Shaded is > 8 and < 13, $"no cards where a casting piece shades already: {tally.Shaded - roofTally.Shaded:0.0} m2 less");
+        Expect(MapSunShade.Casts(new MSB3.Part.MapPiece { ShadowSource = true }) && !MapSunShade.Casts(new MSB3.Part.MapPiece()), "a piece casts where DS3 has it cast");
     }
 
     private static void SunCardEdges()
