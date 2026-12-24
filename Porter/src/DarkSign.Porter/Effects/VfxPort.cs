@@ -32,11 +32,69 @@ public sealed class VfxPort
         ("midstDmyId", "midstDmyId"), ("initDmyId", "initDmyId"), ("finishDmyId", "finishDmyId"),
         ("effectType", "effectType"),
         ("playCategory", "playCategory"), ("playPriority", "playPriority"),
-        ("existEffectForLarge", "existEffectForLarge"), ("existEffectForSoul", "existEffectForSoul"),
+        ("existEffectForSoul", "existEffectForSoul"),
         ("existInvisibleAtCamouflage", "effectInvisibleAtCamouflage"), ("useCamouflage", "useCamouflage"),
         ("invisibleAtFriendCamouflage", "invisibleAtFriendCamouflage"), ("halfCamouflage", "halfCamouflage"),
         ("isInvisibleWeapon", "isInvisibleWeapon"), ("isSilence", "isSilence"),
+        // The next bits after isSilence, in the same order in both games; Paramdex's DS3 names for them are guesses. The
+        // first three draw the effect over a player's whole body instead of at one dummy poly (read alike by both programs:
+        // DS3 0x9e15eb, Elden Ring 0x47b0c1). DS3's 28 rows with the first are its poison, toxic, frostbite, maggots, Power
+        // Within, Magic Barrier and the like, most without a dummy poly. Up to 1.0.1218 they were left at 0, and those
+        // effects stood at the feet.
+        ("isGauntletProtectorId", "isMidstFullbody"), ("Unk1", "isInitFullbody"), ("Unk2", "isFinishFullbody"), ("Unk3", "isVisibleDeadChr"),
     ];
+
+    /// <summary>
+    /// What picks one of several sizes of an effect. Both games add a number to the effect's ID: the size of the weapon it
+    /// burns on, or of the character it is on (NpcParam's sfxSize, 0 to 2, DS3's in a ported row).
+    /// </summary>
+    public enum SizedBy
+    {
+        /// <summary>The weapon: DS3's bit Paramdex calls Unk4, Elden Ring's isUseOffsetEnchantSfxSize, on the same rows of both
+        /// games (62 303001, 151 303011, 152 303061).</summary>
+        Weapon,
+
+        /// <summary>The character: existEffectForLarge, on poison, frostbite, corrosion and the like. DS3 adds 20,000 for size 1 and
+        /// 10,000 for 2 (table at 0x2991fc8), Elden Ring 2 and 1 (0x2bc5880).</summary>
+        Body,
+
+        /// <summary>The effects a <see cref="Body"/> row starts and ends with: Elden Ring adds the size to these too, DS3 doesn't.</summary>
+        BodyEnds,
+    }
+
+    private static SizedBy? SizeOf(PARAM.Row ds3Row, string ds3Field) =>
+        ParamDefaults.Int(ds3Row, "existEffectForLarge") != 0 ? ds3Field == "midstSfxId" ? SizedBy.Body : SizedBy.BodyEnds
+        : ParamDefaults.Int(ds3Row, "Unk4") != 0 && ds3Field == "midstSfxId" ? SizedBy.Weapon : null;
+
+    /// <summary>The DS3 effects that come in sizes, by the ID of size 0.</summary>
+    public static HashSet<(int Fxr, SizedBy By)> Sized(PARAM? ds3Vfx) =>
+        [.. (ds3Vfx?.Rows ?? []).SelectMany(r => Ds3EffectFields.Select(f => (Fxr: ParamDefaults.Int(r, f), By: SizeOf(r, f))))
+            .Where(s => s is { Fxr: > 0, By: not null }).Select(s => (s.Fxr, s.By!.Value))];
+
+    private const int Ds3Fist = 5, ErSmall = 6, ErFist = 7;
+
+    /// <summary>
+    /// The DS3 effects for each number Elden Ring can add, from 0 up, as what to add to the DS3 ID, best first. A weapon's 0 to 4
+    /// are the same in both games: most weapons, greatswords and great axes, ultra greatswords, clubs, great clubs. DS3's 5 is
+    /// the Caestus, 7 in Elden Ring, whose own 5 is empty; its 6 (daggers, hand axes) and 8 (the staffs of its colossal foes) are new.
+    /// </summary>
+    public static int[][] Sizes(SizedBy by) => by switch
+    {
+        SizedBy.Weapon => [[0], [1, 0], [2, 1, 0], [3, 0], [4, 3, 0], [Ds3Fist, 0], [0], [Ds3Fist, 0], [4, 3, 2, 0]],
+        SizedBy.Body => [[0], [10_000, 0], [20_000, 0]],
+        _ => [[0], [0], [0]],
+    };
+
+    /// <summary>
+    /// A DS3 weapon's size, the high byte of the field Paramdex calls Unk34: it stands before the weapon type, where Elden Ring
+    /// has DerivationLevelType and enchantSfxSize. 1 on greatswords and great axes, 2 on Lorian's and the Fume sword, 3 on
+    /// clubs, 4 on great clubs, 5 on the Caestus.
+    /// </summary>
+    public static int Ds3EnchantSize(PARAM.Row ds3Weapon) => ParamDefaults.Int(ds3Weapon, "Unk34") >> 8 & 0xFF;
+
+    /// <summary>The Elden Ring size of a ported weapon. DS3's daggers and hand axes (0) keep Elden Ring's small size for its own greases.</summary>
+    public static int ErEnchantSize(int ds3Size, int templateSize) =>
+        ds3Size switch { 0 => templateSize == ErSmall ? ErSmall : 0, >= Ds3Fist => ErFist, _ => ds3Size };
 
     private static readonly (string Ds3, string Er)[] EffectFields =
         [("midstSfxId", "midstSfxId"), ("InitSfxId", "initSfxId"), ("finishSfxId", "finishSfxId")];
@@ -48,9 +106,9 @@ public sealed class VfxPort
     private readonly PARAM _er, _ds3;
     private readonly object?[] _defaults;
     private readonly Dictionary<int, int> _ported = [];
-    private readonly List<(PARAM.Row Row, string Field, int Ds3Fxr)> _pending = [];
+    private readonly List<(PARAM.Row Row, string Field, int Ds3Fxr, SizedBy? By)> _pending = [];
     private int _next = FirstNewId;
-    private int _bound, _unbound;
+    private int _bound, _unbound, _sized;
 
     public VfxPort(ParamStore er, ParamStore ds3)
         : this(er.Get("SpEffectVfxParam") ?? throw new InvalidDataException("Elden Ring has no SpEffectVfxParam"),
@@ -137,9 +195,9 @@ public sealed class VfxPort
             ParamDefaults.Set(row, field, -1);
         // The enchant's tint on the weapon model is a PhantomParam row, numbered differently in each game.
         ParamDefaults.Set(row, "soulParamIdForWepEnchant", 0);
-        // DS3 has one enchant effect per row; Elden Ring's "add the weapon's enchant size to the ID" would ask for
-        // effects that don't exist next to the ported one.
+        // "Add the weapon's / the character's size to the ID" only where every size was converted (BindPending).
         ParamDefaults.Set(row, "isUseOffsetEnchantSfxSize", 0);
+        ParamDefaults.Set(row, "existEffectForLarge", 0);
         return row;
     }
 
@@ -194,7 +252,7 @@ public sealed class VfxPort
             SetMaterial(row, Ds3Glow.LiveParam, glow);
         foreach (var (ds3Field, erField) in EffectFields)
             if (ParamDefaults.Int(source, ds3Field) is > 0 and var fxr)
-                _pending.Add((row, erField, fxr));
+                _pending.Add((row, erField, fxr, SizeOf(source, ds3Field)));
         Add(row);
         if (_effects is not null)
             BindPending();
@@ -214,9 +272,16 @@ public sealed class VfxPort
 
     private void BindPending()
     {
-        foreach (var (row, field, fxr) in _pending)
+        foreach (var (row, field, fxr, sized) in _pending)
         {
-            if (_effects!.Map(fxr) is { } id)
+            if (sized is { } by && _effects!.Sizes.TryGetValue((fxr, by), out var first))
+            {
+                ParamDefaults.Set(row, field, first);
+                ParamDefaults.Set(row, by == SizedBy.Weapon ? "isUseOffsetEnchantSfxSize" : "existEffectForLarge", 1);
+                _bound++;
+                _sized++;
+            }
+            else if (_effects!.Map(fxr) is { } id)
             {
                 ParamDefaults.Set(row, field, id);
                 _bound++;
@@ -227,7 +292,7 @@ public sealed class VfxPort
         _pending.Clear();
     }
 
-    public string Summary => $"{Count} visual rows, {_bound} effects shown, {_unbound} left empty (effect not converted)";
+    public string Summary => $"{Count} visual rows, {_bound} effects shown ({_sized} by the weapon's or the character's size), {_unbound} left empty (effect not converted)";
 }
 
 /// <summary>Helpers for writing rows of an Elden Ring param from a DS3 row of a differently named def.</summary>
