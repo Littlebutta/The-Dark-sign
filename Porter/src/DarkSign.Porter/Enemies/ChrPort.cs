@@ -903,7 +903,7 @@ public static partial class ChrPort
             {
                 var throws = ThrowRows.Port(erThrow, ds3.Get("ThrowParam"),
                     result.Params.Where(p => p.Plan.Method != Method.Stats && p.Plan.NewChr > 0).Select(p => (p.Plan.TemplateChr, p.Plan.NewChr, p.Plan.Ds3.Chr)));
-                result.Notes.Add($"throws: {throws.Copied} template backstab, riposte and grab rows and {throws.Ds3Grabs} DS3 grabs for {throws.Characters} ported characters (ThrowParam {ThrowRows.Base:N0}+)");
+                result.Notes.Add($"throws: {throws.Copied} template backstab and riposte rows and {throws.Ds3Grabs} DS3 grabs for {throws.Characters} ported characters (ThrowParam {ThrowRows.Base:N0}+)");
             }
             catch (Exception ex) when (ex is not OutOfMemoryException) { result.Notes.Add($"throws: not ported ({Describe(ex)}); ported enemies can't be backstabbed, riposted or grab"); }
         int friendly = MakePeopleFriendly(regulation.Get("NpcParam")!, result.Params);
@@ -1769,6 +1769,8 @@ public static partial class ChrPort
         var mixed = new List<TPF.Texture>();
         var layers = ChrLayers.Bake(flver, ds3Mtds, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), mixed);
         var mail = ChrMail.Bake(flver, name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), mixed);
+        int burning = ChrEmber.Bake(flver, ds3Mtds, paths => ChrSharedTextures.Find(ds3, paths, x).Select(f => f.Texture),
+            name => sources.SelectMany(p => p.Textures).FirstOrDefault(tx => tx.Name.Equals(name, StringComparison.OrdinalIgnoreCase)), mixed);
         if (mixed.Count > 0)
             sources.Add(new TPF { Platform = TPF.TPFPlatform.PC, Textures = mixed });
         if (layers.Count > 0)
@@ -1802,9 +1804,11 @@ public static partial class ChrPort
             notes.Add($"{bulged} meshes of flowing goo pushed out by DS3's height map");
         bool seeThroughWanted = flver.Materials.Any(m => ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var draw) && draw.Blended);
         var made = ChrModel.Convert(flver, templateFlver, x, n, name => areas.GetValueOrDefault(name), glowing > 0 ? ChrGlow.Find(er) : null, rename,
-            ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null, fx?.EmberScale(x));
+            ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null);
         if (ChrModel.GlowDark > 0)
-            notes.Add($"{ChrModel.GlowDark} glow maps left dark: DS3 draws them at strength 0 until a SpEffect lights them");
+            notes.Add($"{ChrModel.GlowDark} glow maps left dark: DS3 draws them at strength 0");
+        if (ChrModel.GlowLive > 0)
+            notes.Add($"{ChrModel.GlowLive} ember glow maps a SpEffect can light ({Ds3Glow.LiveShader})");
         if (made.Where(m => m.Emissive is not null).ToList() is { Count: > 0 } shining)
             notes.Add($"glow strength and bloom, DS3's own: {string.Join(", ", shining.Select(m => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{m.Emissive} {m.Glow.Strength:0.###}/{m.Glow.Bloom:0.##}")).Distinct().Take(8))}");
         if (ChrModel.Flowing > 0)
@@ -1813,6 +1817,8 @@ public static partial class ChrPort
             notes.Add($"{ChrModel.Furry} DS3 fur materials on Elden Ring's fur shader, strands in the body's colour");
         if (ChrModel.Ghosts > 0)
             notes.Add($"{ChrModel.Ghosts} DS3 ghost materials on Elden Ring's ghost shader: smoke with a bright outline");
+        if (ChrModel.Embers > 0)
+            notes.Add($"{ChrModel.Embers} meshes copied for the embers that crawl over {burning} DS3 materials");
         if (ChrModel.Crystals > 0)
             notes.Add($"{ChrModel.Crystals} DS3 crystal materials on Elden Ring's crystal shader: glass, with DS3's glow");
         if (ChrModel.Veiled > 0)

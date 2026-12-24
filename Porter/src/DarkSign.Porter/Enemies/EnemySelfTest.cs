@@ -1313,6 +1313,7 @@ public static class EnemySelfTest
         AmmoPort.SelfTest(Check);
         ItemAudit.SelfTest(Check);
         ThrowRows.SelfTest(Check);
+        ThrowVictims.SelfTest(Check);
         AiSelfTest.Run(Check);
         ChrVariantsSelfTest.Run(Check);
         FootfallsSelfTest.Run(Check);
@@ -1323,6 +1324,7 @@ public static class EnemySelfTest
         ChrCrystalSelfTest.Run(Check);
         ChrMailSelfTest.Run(Check);
         ChrVeilSelfTest.Run(Check);
+        ChrEmberSelfTest.Run(Check);
         Maps.PeopleFacesSelfTest.Run(Check);
         ChrGraphTrimSelfTest.Run(Check);
         EventChains.SelfTest(Check);

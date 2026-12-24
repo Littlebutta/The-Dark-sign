@@ -96,14 +96,66 @@ public sealed class VfxPort
 
     /// <summary>
     /// Whether a DS3 row shows anything: an effect, hides the weapon, turns its character see-through (camouflage) or
-    /// into a phantom.
+    /// into a phantom, or changes how strongly it glows (<see cref="Ds3Glow"/>).
     /// Up to 1.0.973 a camouflage-only row counted as showing nothing and was left out with the SpEffect that named it:
     /// Sister Friede's vanishing (SpEffect 13210 from her attacks 3013/3020, vfx 60210: useCamouflage, seen from 5.5 m
     /// fading to gone at 4 m) never happened in Elden Ring (Devin, 8 Dec).
     /// </summary>
     public bool Visible(int ds3Id) => _ds3[ds3Id] is { } row && (FxrIds(ds3Id).Any() || ParamDefaults.Int(row, "isInvisibleWeapon") != 0
         || ParamDefaults.Int(row, "useCamouflage") != 0 || ParamDefaults.Int(row, "halfCamouflage") != 0
-        || Phantom(row) > 0);
+        || Phantom(row) > 0 || Ds3Glow.Lit(row) is not null);
+
+    /// <summary>Whether a DS3 row lights its character's crawling embers.</summary>
+    public bool Burns(int ds3Id) => ds3Id > 0 && _ds3[ds3Id] is { } row && Ds3Glow.Burning(row) is not null;
+
+    /// <summary>
+    /// The Elden Ring row that lights a character's crawling embers (<see cref="Enemies.ChrEmber"/>) while a DS3 row lasts, or
+    /// -1 when it doesn't: a row of its own, because an Elden Ring row sets one number of a material and most of these DS3
+    /// rows already set the glow (<see cref="Ds3Glow.Lit"/>).
+    /// </summary>
+    public int Embers(int ds3Id)
+    {
+        if (ds3Id <= 0 || _ds3[ds3Id] is not { } source || Ds3Glow.Burning(source) is not { } amount)
+            return -1;
+        if (_embers.TryGetValue(amount, out var done))
+            return done;
+        var row = NewRow("DS3 embers");
+        SetMaterial(row, Enemies.ChrEmber.LiveParam, amount);
+        Add(row);
+        return _embers[amount] = row.ID;
+    }
+
+    private readonly Dictionary<float, int> _embers = [];
+
+    private PARAM.Row NewRow(string name)
+    {
+        while (_er[_next] is not null)
+            _next++;
+        var row = new PARAM.Row(_next++, name, _er.AppliedParamdef);
+        ParamDefaults.Fill(row, _defaults);
+        foreach (var field in Cleared.Concat(EffectFields.Select(f => f.Er)))
+            ParamDefaults.Set(row, field, -1);
+        // The enchant's tint on the weapon model is a PhantomParam row, numbered differently in each game.
+        ParamDefaults.Set(row, "soulParamIdForWepEnchant", 0);
+        // DS3 has one enchant effect per row; Elden Ring's "add the weapon's enchant size to the ID" would ask for
+        // effects that don't exist next to the ported one.
+        ParamDefaults.Set(row, "isUseOffsetEnchantSfxSize", 0);
+        return row;
+    }
+
+    private void Add(PARAM.Row row)
+    {
+        _er.Rows.Add(row);
+        _er.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
+    }
+
+    private static void SetMaterial(PARAM.Row row, int param, float value)
+    {
+        ParamDefaults.Set(row, "materialParamId", param);
+        ParamDefaults.Set(row, "materialParamInitValue", value);
+        ParamDefaults.Set(row, "materialParamTargetValue", value);
+        ParamDefaults.Set(row, "materialParamFadeTime", 0);
+    }
 
     /// <summary>The Elden Ring ID for a DS3 row, porting it on first use; -1 when DS3 has no such row or it shows nothing.</summary>
     public int Port(int ds3Id)
@@ -115,10 +167,7 @@ public sealed class VfxPort
         if (!Visible(ds3Id))
             return _ported[ds3Id] = -1;
         var source = _ds3[ds3Id]!;
-        while (_er[_next] is not null)
-            _next++;
-        var row = new PARAM.Row(_next++, source.Name ?? "", _er.AppliedParamdef);
-        ParamDefaults.Fill(row, _defaults);
+        var row = NewRow(source.Name ?? "");
         foreach (var (ds3Field, erField) in Fields)
             ParamDefaults.Copy(source, ds3Field, row, erField);
         // The span a weapon enchant is drawn along: sixteen dummy poly IDs (start / end pairs), in the same order in
@@ -132,26 +181,21 @@ public sealed class VfxPort
         else if (_enchantSpans.TryGetValue(ParamDefaults.Int(source, "effectType"), out var span))
             for (int k = 0; k < 16; k++)
                 ParamDefaults.Set(row, SpanFields[k], span[k]);
-        // The enchant's tint on the weapon model is a PhantomParam row, numbered differently in each game.
-        ParamDefaults.Set(row, "soulParamIdForWepEnchant", 0);
-        foreach (var field in Cleared)
-            ParamDefaults.Set(row, field, -1);
         if (Phantom(source) is > 0 and var phantom)
         {
             ParamDefaults.Copy(source, "PhantomType", row, "phantomParamOverwriteType");
             ParamDefaults.Set(row, "phantomParamOverwriteId", phantom);
         }
-        // DS3 has one enchant effect per row; Elden Ring's "add the weapon's enchant size to the ID" would ask for
-        // effects that don't exist next to the ported one.
-        ParamDefaults.Set(row, "isUseOffsetEnchantSfxSize", 0);
+        // How strongly the character's ember maps glow while the effect lasts: the Watchers' swords catch fire (3), Friede's
+        // robe as Blackflame (16), Wolnir at the start (0.08). DS3 fades there from the strength before, in the row's own time
+        // (mostly 0.3 s); Elden Ring's row needs that strength as a number, which differs by character, so it changes at once
+        // (start = end, no time: Elden Ring's own form for a steady value, its rows 51850 and 51451).
+        if (Ds3Glow.Lit(source) is { } glow)
+            SetMaterial(row, Ds3Glow.LiveParam, glow);
         foreach (var (ds3Field, erField) in EffectFields)
-        {
-            ParamDefaults.Set(row, erField, -1);
             if (ParamDefaults.Int(source, ds3Field) is > 0 and var fxr)
                 _pending.Add((row, erField, fxr));
-        }
-        _er.Rows.Add(row);
-        _er.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
+        Add(row);
         if (_effects is not null)
             BindPending();
         return _ported[ds3Id] = row.ID;
