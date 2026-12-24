@@ -323,6 +323,9 @@ public static class MapSurfaceLight
                 if (!(length > 1e-6f))
                     continue;
                 var where = (uv[a] * r + uv[b] * s + uv[c] * t) * scale + offset;
+                // A UV that is no number would make the light of a whole volume texel one.
+                if (!float.IsFinite(where.X) || !float.IsFinite(where.Y))
+                    continue;
                 var first = light.Sample(where);
                 var second = direction.Sample(where);
                 var rgb = new Vector3(first.X, first.Y, first.Z);

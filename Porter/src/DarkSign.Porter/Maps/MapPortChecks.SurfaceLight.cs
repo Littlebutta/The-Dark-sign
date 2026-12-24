@@ -70,6 +70,12 @@ public static partial class MapPortChecks
         var lit = points.First(p => p.Light.X > 0.4f);
         var (l, s) = lit.Decoded(new MapSurfaceLight.Decode(new Vector3(1, 0.5f, 1), 0.3f));
         Expect(MathF.Abs(s - 0.5f) < 1e-4f && MathF.Abs(l.Y / l.X - 0.5f) < 1e-4f && lit.Direction.Y > 0.99f, $"sharpness 0.2 + offset 0.3 ({s}), the map's colour, light from above");
+        // One corner whose place in the lightmap is no number: the other triangle's points alone are left, all of them with a light.
+        var (broken, _, _) = LitQuad();
+        broken.Vertices[1].UVs[1] = new Vector3(float.NaN, 0, 0);
+        var kept = new List<MapSurfaceLight.Point>();
+        MapSurfaceLight.Scatter(broken, Matrix4x4.CreateScale(2), 7, light, direction, Vector2.Zero, Vector2.One, _ => 2, kept);
+        Expect(kept.Count is > 90 and < 110 && kept.All(p => float.IsFinite(p.Light.X) && float.IsFinite(p.SunMask)), $"{kept.Count} points beside a broken corner");
         // A placement lit from the atlas's right half sees only black.
         Expect(points.All(p => !p.Atlas), "its own lightmap");
         points.Clear();
@@ -122,6 +128,24 @@ public static partial class MapPortChecks
         Expect(Agree(0) > 0.98 && Agree(MathF.PI / 2) < 0.6 && Agree(MathF.PI) < 0.55, $"{Agree(0):0.00} {Agree(MathF.PI / 2):0.00} {Agree(MathF.PI):0.00}");
         var seen = new[] { new MapSunShadeDiag.Seen(2, 0, 0, 0, default), new MapSunShadeDiag.Seen(1, 1, Bit(MapSunShade.Caster.Front), 0, default), new MapSunShadeDiag.Seen(1, 0.5f, Bit(MapSunShade.Caster.Back), 0, default) };
         Expect(MapSunShadeDiag.Sum(seen, [MapSunShade.Caster.Front]) == (4, 1.5, 2.5, 1) && MapSunShadeDiag.Sum(seen, [MapSunShade.Caster.Front, MapSunShade.Caster.Back]) == (4, 1.5, 2, 1.5), "sun too much and too little");
+
+        // The wall as the ground's spots see it: 2 m behind it the line to the sun meets it 2.83 m on; past its shade nothing.
+        var rays = new MapSunShadeDiag.Rays(sun);
+        rays.Add(new(-2, 0, 10), Vector3.UnitY);
+        rays.Add(new(-9, 0, 10), Vector3.UnitY);
+        foreach (var face in MapSunShade.Faces(Wall(Vector3.UnitX, "M[ARSN]_l.mtd", true), Matrix4x4.Identity, false, false))
+            rays.Take("wall", 10, face);
+        Expect(rays.Text(0, 1).Contains("up to 10 m 100.0%") && rays.Text(0, 1).Contains("wall 100.0% at 3 m") && rays.Text(1, 1).Contains("none 100.0%"), rays.Text(0, 2));
+
+        // Two walls ahead at heading 90 (along -x): the nearer covers the farther's middle; one turned away isn't seen.
+        List<MapSurfaceLight.Point> Card(float x, float half, Vector3 normal, int part) => [.. Enumerable.Range(0, 1600).Select(i =>
+            new MapSurfaceLight.Point(new Vector3(x, 2 + (i / 40 / 39f * 2 - 1) * half, (i % 40 / 39f * 2 - 1) * half + (part == 1 ? 1 : 0)), normal, Vector3.Zero, Vector3.UnitY, 0, 1, half * half / 400, part))];
+        List<MapSurfaceLight.Point> cards = [.. Card(-20, 6, Vector3.UnitX, 0), .. Card(-10, 1, Vector3.UnitX, 1), .. Card(-5, 6, -Vector3.UnitX, 2)];
+        var dots = MapSunShadeDiag.Dots(cards, Vector3.Zero, MathF.PI / 2, 160, 90);
+        int At(int x, int y) => dots[y * 160 + x] is var o && o < 0 ? -1 : cards[o].Part;
+        Expect(!dots.Any(o => o >= 0 && cards[o].Part == 2) && At(80, 20) == 0 && Enumerable.Range(0, 160).Any(x => At(x, 45) == 1), "near over far, no backs");
+        double middle = Enumerable.Range(0, 160).Where(x => At(x, 45) == 1).Average();
+        Expect(middle > 82, $"looking west (along -x), north (+z) is on the right ({middle:0})");
     }
 
     private static void SurfaceTurn()
