@@ -179,8 +179,8 @@ public static partial class MapPortChecks
         Expect(Out(11).OfType<TalkPort.Op>().Where(o => o.Code == 0x98).All(o => o.Kids.All(k => k is TalkPort.Lit { Value: 1 })) && Out(2).OfType<TalkPort.Op>().Where(o => o.Code == 0x98).All(o => o.Kids.All(k => k is TalkPort.Lit { Value: 1 })),
             "both waits read 1 and 1");
         Expect(Out(3).OfType<TalkPort.Call>().Any(c => c.Args is [TalkPort.Lit { Value: 1_074_000_135 }]), "the request flag is still read, at its moved number");
-        Expect(stats.EffectsMoved == 1 && bossOut.OfType<TalkPort.Call>().Any(c => c.Args is [TalkPort.Lit { Value: 700_013_133 }]),
-            "a DS3 character effect asked of the speaker is its ported number 700,013,133");
+        Expect(stats.EffectsMoved == 1 && bossOut.OfType<TalkPort.Call>().Any(c => c.Args is [TalkPort.Lit { Value: 16_013_133 }]),
+            "a DS3 character effect asked of the speaker is its ported number (16,013,133: a mark her behaviour script reads, too)");
     }
 
     private static IEnumerable<TalkPort.Node> Walk(TalkPort.Node n)

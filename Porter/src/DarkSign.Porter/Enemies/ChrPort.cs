@@ -1627,6 +1627,9 @@ public static partial class ChrPort
     /// </summary>
     private static readonly string[] ClonedFolders = ["/chr/", "/sfx/", "/action/script/"];
 
+    /// <summary>The behaviour script all enemies share.</summary>
+    private const string SharedScript = "/action/script/c9997.hks";
+
     // Whether a template animation file is additive (AnimPort.IsAdditive), from the build cache: the answer needs the
     // whole file read under the Havok lock, one thread at a time, and the enemy port asks it 16,000 times a build
     // (355 s of the characters' time in the 12-20 profile, nearly all of it waiting for the lock). Keyed by the file,
@@ -1892,7 +1895,17 @@ public static partial class ChrPort
                 if (changed is not null)
                     files.Outputs[hks] = (files.Outputs[hks].Path, changed);
                 notes.Add(note);
+                // DS3's rules Elden Ring's shared script lacks, for the marks this character carries (ScriptRules).
+                if (fx?.Characters.GetValueOrDefault(n)?.Rules is { Count: > 0 } rules)
+                {
+                    var (ruled, about) = ScriptRules.Apply(files.Outputs[hks].Bytes, er.Contains(SharedScript) ? er.Read(SharedScript) : null, rules);
+                    if (ruled is not null)
+                        files.Outputs[hks] = (files.Outputs[hks].Path, ruled);
+                    notes.Add(about);
+                }
             }
+            else if (fx?.Characters.GetValueOrDefault(n)?.Rules is { Count: > 0 } unwritten)
+                notes.Add($"FAIL {unwritten.Count} DS3 rules not written: the template c{t:D4} has no behaviour script of its own");
         }
 
         foreach (var (path, (bnd, compression)) in binders.OrderBy(b => b.Key, StringComparer.Ordinal))

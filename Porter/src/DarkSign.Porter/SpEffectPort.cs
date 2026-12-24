@@ -460,10 +460,10 @@ public sealed class SpEffectPort
             // script waits for it): the weapon names the row the enemy port writes for the scripts' effects
             // (700,000,000 + the DS3 ID), so the hit and the script meet on one row. Up to 1.0.58x it was skipped and
             // the Storm King never weakened Yhorm.
-            if (_idOf is null && ScriptMarkers.Contains(ds3Id))
+            if (_idOf is null && (ScriptMarkers.Contains(ds3Id) || Enemies.ScriptRules.Names(ds3Id)))
             {
                 int marker = Enemies.ChrEffects.SpEffectId(ds3Id);
-                Note(ds3Id, source.Name, marker, "script marker", "a state the map scripts check; its row is the enemy port's for the scripts");
+                Note(ds3Id, source.Name, marker, "script marker", "a state the map or behaviour scripts check; its row is the enemy port's for the scripts");
                 return marker;
             }
             Note(ds3Id, source.Name, -1, "skipped", "nothing Elden Ring can use (state, visuals or fields without an equivalent)");
