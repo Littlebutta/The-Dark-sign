@@ -1742,7 +1742,7 @@ public static partial class ChrPort
             sources.Add(TPF.Read(f.Bytes));
         // What is still missing of the maps the port draws: DS3's shared, object, part and map textures.
         var held = sources.SelectMany(p => p.Textures).Select(tx => tx.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var elsewhere = ChrSharedTextures.Find(ds3, ChrModel.DrawnTextures(flver).Where(path => !held.Contains(ChrSharedTextures.NameOf(path))));
+        var elsewhere = ChrSharedTextures.Find(ds3, ChrModel.DrawnTextures(flver).Where(path => !held.Contains(ChrSharedTextures.NameOf(path))), x);
         if (elsewhere.Count > 0)
         {
             var shared = new TPF { Platform = TPF.TPFPlatform.PC };

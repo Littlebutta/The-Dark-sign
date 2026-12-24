@@ -1253,6 +1253,18 @@ public static class EnemySelfTest
             && !Points(@"N:\FDP\data\Model\chr\c1240\tex\c1240_body_a.tif").Any() && !Points(@"N:\SPRJ\data\Other\SysTex\SYSTEX_DummyNormal.tga").Any()
             && ChrSharedTextures.Common(["/other/systex.tpf.dcx", "/parts/common_body.tpf.dcx", "/chr/c1240.texbnd.dcx", "/parts/bd_m_7000.partsbnd.dcx"]).Count() == 2);
 
+        // The wyvern's skin is in an object placed on its maps (o009990 on m32_00), not one its name points at.
+        var wyvernMap = new MSB3();
+        wyvernMap.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c3140_0000", ModelName = "c3140" });
+        foreach (var o in new[] { "o009990", "o320100", "o009990" })
+            wyvernMap.Parts.Objects.Add(new MSB3.Part.Object { Name = $"{o}_{wyvernMap.Parts.Objects.Count:D4}", ModelName = o });
+        var otherMap = new MSB3();
+        otherMap.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1240_0000", ModelName = "c1240" });
+        otherMap.Parts.Objects.Add(new MSB3.Part.Object { Name = "o000100_0000", ModelName = "o000100" });
+        var sharedObjects = ChrSharedTextures.SharedObjects([wyvernMap, otherMap]);
+        Check("a texture found nowhere else is looked for in DS3's shared objects (o00...) on the maps the character stands on",
+            sharedObjects.Count == 2 && sharedObjects[3140].SequenceEqual(["o009990"]) && sharedObjects[1240].SequenceEqual(["o000100"]));
+
         // A texture that isn't a DDS file (1.0.347: the locusts' "%)!") is left out and named, so the binder can be written.
         var odd = new TPF { Platform = TPF.TPFPlatform.PC, Encoding = 1, Flag2 = 3 };
         odd.Textures.Add(new TPF.Texture("c6330_body_a", 0, 0, dds16, TPF.TPFPlatform.PC));
