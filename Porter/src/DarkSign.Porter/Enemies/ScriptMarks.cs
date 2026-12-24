@@ -86,7 +86,7 @@ public static class ScriptMarks
     /// character has itself, none does: DS3's own come with it (super armour windows, counter-hit windows, buffs, marks for its
     /// AI). Up to PR #529 the template's stayed too, stretched to DS3's length, so an attack shrugged off hits, glowed or
     /// changed its owner's senses when the template's attack of that number does. A move DS3 has none of, filled with the
-    /// nearest DS3 one, keeps what Elden Ring's rules want of it (the critical window of a stance break).
+    /// nearest DS3 one, keeps what Elden Ring's rules want of it (the critical window of a broken guard).
     /// </summary>
     public static bool KeptOnStandIn(int erId) => ErMoveMarks.Contains(erId);
 }

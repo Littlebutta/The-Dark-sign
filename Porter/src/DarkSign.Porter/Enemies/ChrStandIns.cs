@@ -22,6 +22,12 @@ namespace DarkSign.Porter.Enemies;
 /// <item><b>Played by the behaviour itself</b>: any other entry (W_Damage..., W_Turn..., a start state, a blend from
 /// another state): hit reactions, turns, deaths, falls the engine and the HKS pick. These play whatever the AI is, so
 /// they keep the nearest DS3 move of the same kind, which is how the DS3 body reacts there.</item>
+/// <item><b>Looked for first</b> (<see cref="AsksFirst"/>): the behaviour script plays the move only if the character has it, and has an
+/// answer for a character that hasn't, the same in both games: no knockdown for a giant, no stagger of the stance for a
+/// hollow, no war cry on seeing an enemy. A stand-in says yes where DS3 says no, so up to PR #611 14 of 20 characters
+/// compared fell into a borrowed stance break, and Iudex Gundyr reeled from hits he shrugs off. Where DS3 has no such move there is none.</item>
+/// <item><b>Never asked for again</b> (<see cref="NewFlinch"/>): Elden Ring's own flinches, once the character reacts by DS3's rules
+/// (<see cref="ScriptRules.Reactions"/>).</item>
 /// </list>
 /// Method (RULE 3): the state machine layout (hkbStateMachine states, wildcard and state transitions, the graph's event
 /// name list) is Havok's, read with HKLib; the W_Attack&lt;id&gt; / W_Event&lt;id&gt; convention is Elden Ring's, as
@@ -35,6 +41,27 @@ public static partial class ChrStandIns
     /// template's AI, which may ask for any template move, so it keeps every stand-in.
     /// </summary>
     public static IReadOnlyDictionary<int, IReadOnlySet<int>>? Named { get; set; }
+
+    /// <summary>
+    /// Elden Ring's flinches by the way the weapon swung (small 8030-8037, middle 8040-8047, large 8050-8057). Its script raises a hit
+    /// that sets off blood loss or frostbite to one of them where they exist, so they go even though nothing else asks. DS3's 8030-8033, a
+    /// smallest flinch its script never plays, are another thing (<see cref="ChrGraphClips.MeansAnotherMove"/>).
+    /// </summary>
+    public static bool NewFlinch(int id) => id is >= 8030 and <= 8057 && id % 10 <= 7;
+
+    /// <summary>
+    /// The moves Elden Ring's shared script plays only after asking whether the character has them (IsExistAnime,
+    /// GetDirOfPlayableDamage, GetRandomIndex over every function of c9997.hks, 2026-12-24), but for those of <see cref="NewFlinch"/>, the turn 5000 and
+    /// falling asleep, which DS3's characters have or need: in and out of a fight (1020, 1040, 1700), being summoned (1800), falling
+    /// and landing (7010, 7020, 7401, 76xx), DS3's flinches (8000-8025), blows that throw the body (8100-8130), a weak spot's (814x), a jump attack's
+    /// (815x-817x), the lightest hit's (819x), a guard's second moves (8201, 8221), bounced and parried (83xx, 85xx), the
+    /// second and third move of its own (8601...), a broken stance (870x), thrown off a mount (885x), twitches on top of a move (9000-9499; the
+    /// still pose 9500 they mix with stays), resisting sleep, collapsed in sleep.
+    /// </summary>
+    public static bool AsksFirst(int id) => id is 1020 or 1040 or 1700 or 1800 or 7010 or 7020 or 7401 or 7600 or 7610 or 7620
+        or (>= 8000 and <= 8025) or 8100 or 8101 or 8110 or (>= 8120 and <= 8123) or 8130 or (>= 8140 and <= 8145) or (>= 8150 and <= 8179)
+        or (>= 8190 and <= 8199) or 8201 or 8221 or 8300 or 8310 or 8500 or 8501 or (>= 8601 and <= 8609) or (>= 8700 and <= 8703)
+        or (>= 8851 and <= 8853) or (>= 9000 and <= 9499) or 12020 or 14110;
 
     [GeneratedRegex(@"^a(\d{3})_(\d{6})$", RegexOptions.IgnoreCase)]
     private static partial Regex ClipName();
@@ -148,17 +175,21 @@ public static partial class ChrStandIns
     /// (<paramref name="askedOnly"/> and not in <paramref name="named"/>), and no entry that stays borrows one of those
     /// entries. <paramref name="entries"/>: every TAE entry as (its key, the file it plays or null when it plays another
     /// entry whole, the entry it borrows from). <paramref name="isStandIn"/>: the file's own move is not DS3's.
+    /// <paramref name="refused"/>: moves the character is to say it hasn't got (<see cref="AsksFirst"/>, <see cref="NewFlinch"/>). Their
+    /// entries go whatever else plays their file, but for one that another move borrows whole.
     /// </summary>
     public static (HashSet<(int Section, int Id)> Files, HashSet<(int Section, int Id)> Entries) Drops(
         IEnumerable<(int Section, int Id)> files,
         IReadOnlyList<((int Section, int Id) Key, (int Section, int Id)? File, (int Section, int Id)? Borrows)> entries,
-        Func<(int Section, int Id), bool> isStandIn, IReadOnlySet<int> askedOnly, IReadOnlySet<int>? named)
+        Func<(int Section, int Id), bool> isStandIn, IReadOnlySet<int> askedOnly, IReadOnlySet<int>? named,
+        Func<(int Section, int Id), bool>? refused = null)
     {
         var dropFiles = new HashSet<(int, int)>();
         var dropEntries = new HashSet<(int, int)>();
-        if (named is null)
-            return (dropFiles, dropEntries); // the templates' AI: it may ask for any of the template's moves
-        bool unasked((int Section, int Id) k) => isStandIn(k) && askedOnly.Contains(k.Id) && !named.Contains(k.Id);
+        bool gone((int Section, int Id) k) => refused?.Invoke(k) == true;
+        // Without DS3's AI (named is null) the template's may ask for any of the template's moves.
+        bool unasked((int Section, int Id) k) => gone(k) || named is not null && isStandIn(k) && askedOnly.Contains(k.Id) && !named.Contains(k.Id);
+        dropEntries.UnionWith(entries.Select(e => e.Key).Where(gone));
         foreach (var file in files)
         {
             if (!unasked(file))
@@ -183,7 +214,7 @@ public static partial class ChrStandIns
                         dropFiles.Remove(f);
                 }
             foreach (var e in entries)
-                if (dropEntries.Contains(e.Key) && e.File is { } f && !dropFiles.Contains(f) && dropEntries.Remove(e.Key))
+                if (dropEntries.Contains(e.Key) && !gone(e.Key) && e.File is { } f && !dropFiles.Contains(f) && dropEntries.Remove(e.Key))
                     changed = true;
         }
         return (dropFiles, dropEntries);

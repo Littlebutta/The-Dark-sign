@@ -959,12 +959,12 @@ public static partial class ChrPort
             result.Notes.Add($"script behaviours: {moved.Count} of the {result.ScriptBehaviors.Count} behaviour rows the DS3 scripts fire ported (BehaviorParam {AttackParamPort.ScriptRowBase:N0} + the DS3 row)");
         }
         // Backstabs, ripostes and grabs: ThrowParam rows under the new character IDs (ThrowRows).
-        if (regulation.Get("ThrowParam") is { } erThrow)
+        if (regulation.Get("ThrowParam") is { } erThrow && ds3.Get("ThrowParam") is { } ds3Throw)
             try
             {
-                var throws = ThrowRows.Port(erThrow, ds3.Get("ThrowParam"),
+                var throws = ThrowRows.Port(erThrow, ds3Throw,
                     result.Params.Where(p => p.Plan.Method != Method.Stats && p.Plan.NewChr > 0).Select(p => (p.Plan.TemplateChr, p.Plan.NewChr, p.Plan.Ds3.Chr)));
-                result.Notes.Add($"throws: {throws.Copied} template backstab and riposte rows and {throws.Ds3Grabs} DS3 grabs for {throws.Characters} ported characters (ThrowParam {ThrowRows.Base:N0}+)");
+                result.Notes.Add($"throws: {throws.Criticals} rows for DS3's backstabs and critical hits, {throws.Ds3Grabs} DS3 grabs and {throws.Copied} of the templates' for {throws.Characters} ported characters (ThrowParam {ThrowRows.Base:N0}+); {throws.Unhurt} can't be backstabbed or riposted, as in DS3");
             }
             catch (Exception ex) when (ex is not OutOfMemoryException) { result.Notes.Add($"throws: not ported ({Describe(ex)}); ported enemies can't be backstabbed, riposted or grab"); }
         int friendly = MakePeopleFriendly(regulation.Get("NpcParam")!, result.Params);
@@ -1959,7 +1959,12 @@ public static partial class ChrPort
 
         if (plan.Method == Method.Full && plan.Stage > Stage.Model)
         {
-            var animated = PortAnimations(ds3, x, binders, n, notes, t, plan.Stage, plan.Stage == Stage.All ? fx : null, plan, ds3Cloth);
+            // The character's own behaviour script, which its rules go in below; DS3's hit reactions want all of them there.
+            var hksPath = $"/action/script/c{n:D4}.hks";
+            int hks = files.Outputs.FindIndex(o => o.Path.Equals(hksPath, StringComparison.OrdinalIgnoreCase));
+            var sharedHks = er.Contains(SharedScript) ? er.Read(SharedScript) : null;
+            bool reacts = hks >= 0 && ScriptRules.CanReact(sharedHks);
+            var animated = PortAnimations(ds3, x, binders, n, notes, ref reacts, t, plan.Stage, plan.Stage == Stage.All ? fx : null, plan, ds3Cloth);
             files.Animations = animated;
 
             // DS3's own hit shapes on the ported skeleton, in place of the template's (ChrHitShapes).
@@ -1967,8 +1972,6 @@ public static partial class ChrPort
 
             // The scripted moves hand over to the states DS3's behaviour script names (Gundyr's sword pull 20003 on to
             // his stand-up 20002, which starts his fight), not the template's (EventChains).
-            var hksPath = $"/action/script/c{n:D4}.hks";
-            int hks = files.Outputs.FindIndex(o => o.Path.Equals(hksPath, StringComparison.OrdinalIgnoreCase));
             if (hks >= 0)
             {
                 var ds3Hks = $"/action/script/c{x:D4}.hks";
@@ -1977,10 +1980,12 @@ public static partial class ChrPort
                 if (changed is not null)
                     files.Outputs[hks] = (files.Outputs[hks].Path, changed);
                 notes.Add(note);
-                // DS3's rules Elden Ring's shared script lacks, for the marks this character carries (ScriptRules).
-                if (fx?.Characters.GetValueOrDefault(n)?.Rules is { Count: > 0 } rules)
+                // DS3's rules Elden Ring's shared script lacks, for the marks this character carries, and DS3's reactions to a
+                // hit for every character whose borrowed ones were left out (ScriptRules).
+                IReadOnlyList<ScriptRules.Rule> rules = [.. fx?.Characters.GetValueOrDefault(n)?.Rules ?? [], .. reacts ? ScriptRules.Reactions : []];
+                if (rules.Count > 0)
                 {
-                    var (ruled, about) = ScriptRules.Apply(files.Outputs[hks].Bytes, er.Contains(SharedScript) ? er.Read(SharedScript) : null, rules);
+                    var (ruled, about) = ScriptRules.Apply(files.Outputs[hks].Bytes, sharedHks, rules);
                     if (ruled is not null)
                         files.Outputs[hks] = (files.Outputs[hks].Path, ruled);
                     notes.Add(about);
@@ -2040,20 +2045,24 @@ public static partial class ChrPort
     /// the same IDs, with their TAE events merged (template's behaviour windows, sounds and effects, stretched to the
     /// DS3 move's length; DS3's attacks and the rest where both games lay the event out the same).
     /// </summary>
+    /// <param name="reacts">Whether the character's script can carry DS3's reactions to a hit (<see cref="ScriptRules.Reactions"/>); after it,
+    /// whether its moves are DS3's own for them: the graph has DS3's flinches and the borrowed moves are left out.</param>
     private static int PortAnimations(GameArchives ds3, int x, Dictionary<string, (BND4 Bnd, DCX.CompressionInfo Compression)> binders, int n, List<string> notes,
-        int templateChr = 0, Stage stage = Stage.All, ChrEffects? fx = null, Plan? plan = null, byte[]? ds3Cloth = null)
+        ref bool reacts, int templateChr = 0, Stage stage = Stage.All, ChrEffects? fx = null, Plan? plan = null, byte[]? ds3Cloth = null)
     {
         // The character's converted animations and template checks come from one file (BuildCache.Bundle), saved
         // again once its animations are done.
         var cache = BuildCache.Bundle.Open($"enemy-anims-c{x:D4}-as-c{n:D4}-{stage}");
-        int replaced = PortAnimations(cache, ds3, x, binders, n, notes, templateChr, stage, fx, plan, ds3Cloth);
+        int replaced = PortAnimations(cache, ds3, x, binders, n, notes, ref reacts, templateChr, stage, fx, plan, ds3Cloth);
         cache.Save();
         return replaced;
     }
 
     private static int PortAnimations(BuildCache.Bundle cache, GameArchives ds3, int x, Dictionary<string, (BND4 Bnd, DCX.CompressionInfo Compression)> binders,
-        int n, List<string> notes, int templateChr, Stage stage, ChrEffects? fx, Plan? plan, byte[]? ds3Cloth)
+        int n, List<string> notes, ref bool reacts, int templateChr, Stage stage, ChrEffects? fx, Plan? plan, byte[]? ds3Cloth)
     {
+        bool canReact = reacts;
+        reacts = false;
         // A DS3 variant (c2191) plays its base's animations (c2190): its own files first, then the base's.
         var ds3Files = Ds3AnimationSources(x).SelectMany(chr => ds3.Entries
                 .Where(e => e.Path is { } p && Regex.IsMatch(ItemText.Leaf(p), $@"^c{chr:D4}(_.*)?\.anibnd\.dcx$", RegexOptions.IgnoreCase))
@@ -2286,11 +2295,15 @@ public static partial class ChrPort
         // They are taken out after the TAE merge, so the template's event layouts still count every entry.
         var unasked = new HashSet<(int Section, int Id)>();
         var unaskedEntries = new HashSet<(int Section, int Id)>();
-        if (stage == Stage.All && plan is not null && plan.Method == Method.Full && ChrStandIns.Named is { } namedBy
-            && namedBy.TryGetValue(x, out var named) && binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var standInBehbnd))
+        // Files of moves the character is to say it hasn't got, still played by a move that stays (the template's 8600 plays 8050's).
+        var borrowedOnly = new HashSet<(int Section, int Id)>();
+        var named = ChrStandIns.Named?.GetValueOrDefault(x);
+        canReact &= playable is not null;
+        if (stage == Stage.All && plan is not null && plan.Method == Method.Full && (named is not null || canReact)
+            && binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var standInBehbnd))
             try
             {
-                var askedOnly = ChrStandIns.AskedOnly(standInBehbnd.Bnd);
+                IReadOnlySet<int> askedOnly = named is null ? new HashSet<int>() : ChrStandIns.AskedOnly(standInBehbnd.Bnd);
                 // DS3 has no move of the ID (in the slot's section or the base one): the file would hold a stand-in or the template's own move.
                 bool standIn((int Section, int Id) k) => !moveKeys.Contains(k) && !moveKeys.Contains((0, k.Id));
                 var taeFiles = anibnds.SelectMany(b => b.Value.Bnd.Files.Where(f => f.Name.EndsWith(".tae", StringComparison.OrdinalIgnoreCase)).Select(f => (b.Value.Bnd, File: f))).ToList();
@@ -2307,15 +2320,29 @@ public static partial class ChrPort
                 }
                 var clipFiles = anibnds.SelectMany(b => b.Value.Bnd.Files.Select(f => (b.Value.Bnd, File: f, Leaf: ItemText.Leaf(f.Name).ToLowerInvariant())))
                     .Where(p => AnimLeaf().IsMatch(p.Leaf)).Select(p => (p.Bnd, p.File, Key: LeafKey(p.Leaf))).ToList();
-                var (dropFiles, dropEntries) = ChrStandIns.Drops(clipFiles.Select(c => c.Key), entries, standIn, askedOnly, named);
+                // What the behaviour script looks for before it plays it, where DS3's character hasn't got it, and Elden Ring's own flinches.
+                bool refused((int Section, int Id) k) => ChrStandIns.NewFlinch(k.Id) || ChrStandIns.AsksFirst(k.Id) && standIn(k);
+                var (dropFiles, dropEntries) = ChrStandIns.Drops(clipFiles.Select(c => c.Key), entries, standIn, askedOnly, named, canReact ? refused : null);
                 unasked.UnionWith(dropFiles);
                 unaskedEntries.UnionWith(dropEntries);
-                int keptStandIns = clipFiles.Count(c => !dropFiles.Contains(c.Key) && standIn(c.Key));
-                var keptNamed = clipFiles.Where(c => !dropFiles.Contains(c.Key) && standIn(c.Key) && askedOnly.Contains(c.Key.Item2) && named.Contains(c.Key.Item2))
+                if (canReact)
+                {
+                    reacts = true;
+                    borrowedOnly.UnionWith(clipFiles.Select(c => c.Key).Where(k => refused(k) && !dropFiles.Contains(k)));
+                    var left = dropEntries.Where(refused).Select(k => k.Id).ToHashSet();
+                    var still = entries.Where(e => refused(e.Key) && !dropEntries.Contains(e.Key)).Select(e => e.Key.Item2).ToList();
+                    notes.Add($"reactions DS3's script finds the character has no move for: {left.Count} left out"
+                              + (left.Count > 0 ? $" ({ChrStandIns.Summary(left)})" : "")
+                              + (still.Count > 0 ? $"; {still.Count} stay because another move borrows them ({ChrStandIns.Summary(still)})" : ""));
+                    dropEntries.RemoveWhere(refused);
+                    dropFiles.RemoveWhere(refused);
+                }
+                int keptStandIns = clipFiles.Count(c => !unasked.Contains(c.Key) && standIn(c.Key));
+                var keptNamed = clipFiles.Where(c => !unasked.Contains(c.Key) && standIn(c.Key) && askedOnly.Contains(c.Key.Item2) && named?.Contains(c.Key.Item2) == true)
                     .Select(c => c.Key.Item2).Distinct().ToList();
                 notes.Add($"template moves DS3 has no move of: {dropEntries.Count} that only the AI or a map script asks for by number, and no script names, left out ({dropFiles.Count} files)"
                           + (dropEntries.Count > 0 ? $": {ChrStandIns.Summary(dropEntries.Select(k => k.Id))}" : "")
-                          + $"; {keptStandIns} the behaviour plays itself (reactions, turns, deaths) or a script names keep the nearest DS3 move"
+                          + $"; {keptStandIns} the behaviour plays itself (guards, turns, deaths) or a script names keep the nearest DS3 move"
                           + (keptNamed.Count > 0 ? $" (asked for by number and named by this enemy's AI scripts: {ChrStandIns.Summary(keptNamed)})" : ""));
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -2444,6 +2471,13 @@ public static partial class ChrPort
                         (hkxKey, d, content) = (fallback, fd, fc);
                         repointed++;
                     }
+                    // A file named after a move the character hasn't got: the one that holds the same DS3 animation under its own name instead.
+                    if (borrowedOnly.Contains(hkxKey) && holders.TryGetValue(moves[content].Hkx, out var holder) && !borrowedOnly.Contains(holder)
+                        && !unasked.Contains(holder) && (section == 0 || holder.Item1 == section) && anim.MiniHeader is TAE.Animation.AnimMiniHeader.Standard borrower)
+                    {
+                        borrower.ImportsHKX = true;
+                        borrower.ImportHKXSourceAnimID = holder.Item1 * ChrVariants.SectionStep + holder.Item2;
+                    }
                     var source = ChooseMove(AnimKey(anim.ID, section), ds3Additive.Contains(moves[content].Hkx) ? additiveKeys : wholeKeys) is { } own
                                  && moves[own].Hkx == moves[content].Hkx ? own : content;
                     var steps = falls.GetValueOrDefault($"a{moves[content].Hkx.Section:D3}_{moves[content].Hkx.Id:D6}.hkx");
@@ -2456,7 +2490,15 @@ public static partial class ChrPort
                 if (changed)
                     file.Bytes = tae.Write();
             }
-        if (unasked.Count > 0)
+        foreach (var file in borrowedOnly.Count == 0 ? [] : anibnds.SelectMany(b => b.Value.Bnd.Files).Where(f => f.Name.EndsWith(".tae", StringComparison.OrdinalIgnoreCase)))
+            try
+            {
+                int section = TaeSection(file.Name);
+                borrowedOnly.ExceptWith(TAE.Read(file.Bytes).Animations.Where(a => !unaskedEntries.Contains(AnimKey(a.ID, section))).Select(a => ErHkx(a, section)).OfType<(int, int)>());
+            }
+            catch (Exception) { borrowedOnly.Clear(); }
+        unasked.UnionWith(borrowedOnly);
+        if (unasked.Count + unaskedEntries.Count > 0)
             foreach (var (_, (bnd, _)) in anibnds)
             {
                 bnd.Files.RemoveAll(f => AnimLeaf().IsMatch(ItemText.Leaf(f.Name).ToLowerInvariant()) && unasked.Contains(LeafKey(ItemText.Leaf(f.Name).ToLowerInvariant())));
