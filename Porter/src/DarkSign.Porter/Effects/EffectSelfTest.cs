@@ -293,6 +293,10 @@ public static class EffectSelfTest
         Check(MovesetPort.ResidentEffects([new WeaponPlan(10180000, "Friede's Great Scythe", 50, 1, "t", 81190000, 9119, "port")], ds3Weapons, erWeapons, converted) == 1
               && ParamDefaults.Int(scythe, "residentSfxId_1") == FxrPort.IdBase + 303151 && ParamDefaults.Int(scythe, "residentSfx_DmyId_1") == 300,
             "resident effects: Friede's Great Scythe keeps DS3's always-on frost on its main scythe");
+        // What the program plays by itself: the DLL's list, only with both of the souls effects next to each other.
+        Check(ProgramEffects.Lines(new Dictionary<int, int> { [50] = FxrPort.IdBase + 50, [51] = FxrPort.IdBase + 51 }) is ["souls\t900000050"]
+              && ProgramEffects.Lines(new Dictionary<int, int> { [50] = FxrPort.IdBase + 50 }).Count == 0,
+            "program effects: DS3's souls flying to the player are listed for the DLL when both their effects were converted");
         // The streak behind the blade: the weapon's own trails, and every buff's colour of them.
         var ds3Swings = Param([.. Enumerable.Range(0, 8).SelectMany(n => new[] { $"Group{n}_AtkVfxId", $"Group{n}_DummyPolyId0", $"Group{n}_DummyPolyId1" }).Select(f => (f, S32))]);
         var erSwings = Param([.. Enumerable.Range(0, 8).SelectMany(n => new[] { $"traceSfxId{n}", $"traceDmyIdHead{n}", $"traceDmyIdTail{n}" }).Select(f => (f, S32))]);
