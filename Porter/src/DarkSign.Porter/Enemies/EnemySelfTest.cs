@@ -1021,7 +1021,7 @@ public static class EnemySelfTest
             && (int)bossOnMob["multiPlayCorrectionParamId"]!.Value == 300 && (int)mobOnBoss["multiPlayCorrectionParamId"]!.Value == 100
             && (int)bossOnBoss["multiPlayCorrectionParamId"]!.Value == 310 && (int)bossOnNone["multiPlayCorrectionParamId"]!.Value == 300);
 
-        // DS3's damage taken on the template's row: the template's weaknesses go, the Pus of Man is weak to fire.
+        // DS3's damage taken on the template's row: the template's weaknesses go, DS3's own come (the Pus of Man's to fire).
         var rateDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.DamageRateFields)
             rateDef.Fields.Add(new PARAMDEF.Field(rateDef, PARAMDEF.DefType.f32, f));
@@ -1032,14 +1032,21 @@ public static class EnemySelfTest
             r["thunderDamageCutRate"]!.Value = 0.6f;
             return r;
         }
+        string[] regain = ["regainRate_PhysNeutral", "regainRate_PhysSlash", "regainRate_PhysBlow", "regainRate_PhysThrust",
+            "regainRate_Magic", "regainRate_Fire", "regainRate_Thunder", "regainRate_Dark"];
+        float[] pusOfMan = [1.15f, 1.16f, 1.13f, 1.17f, 1.17f, 1.88f, 1.04f, 0.6f];
+        var regainDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        foreach (var f in regain)
+            regainDef.Fields.Add(new PARAMDEF.Field(regainDef, PARAMDEF.DefType.f32, f));
+        var ds3Pus = new PARAM.Row(109000, "Pus of Man", regainDef);
+        for (int i = 0; i < regain.Length; i++)
+            ds3Pus[regain[i]]!.Value = pusOfMan[i];
         var pusRates = SkeletonRates(3);
-        ChrPort.SetDamageRates(1090, pusRates);
-        var hollowRates = SkeletonRates(4);
-        ChrPort.SetDamageRates(1100, hollowRates);
-        Check("damage rates: the template's weaknesses reset to 1, the Pus of Man takes 1.5x fire",
-            (float)pusRates["fireDamageCutRate"]!.Value == 1.5f && (float)pusRates["blowDamageCutRate"]!.Value == 1f
-            && (float)pusRates["thunderDamageCutRate"]!.Value == 1f
-            && ChrPort.DamageRateFields.All(f => (float)hollowRates[f]!.Value == 1f));
+        ChrPort.ClearDamageRates(pusRates);
+        bool cleanRates = ChrPort.DamageRateFields.All(f => (float)pusRates[f]!.Value == 1f);
+        ChrPort.CopyDs3Fields(ds3Pus, pusRates);
+        Check("damage rates: the template's weaknesses reset to 1, then DS3's own for all eight kinds (the Pus of Man takes 1.88x fire, 0.6x dark)",
+            cleanRates && ChrPort.DamageRateFields.Select(f => (float)pusRates[f]!.Value).SequenceEqual(pusOfMan));
         var sp3Def = new PARAMDEF { ParamType = "SP_EFFECT_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.DamageRateFields)
             sp3Def.Fields.Add(new PARAMDEF.Field(sp3Def, PARAMDEF.DefType.f32, f) { Default = 1f });
@@ -1308,6 +1315,7 @@ public static class EnemySelfTest
         ThrowRows.SelfTest(Check);
         AiSelfTest.Run(Check);
         ChrVariantsSelfTest.Run(Check);
+        FootfallsSelfTest.Run(Check);
         ChrFlowSelfTest.Run(Check);
         ChrLayersSelfTest.Run(Check);
         ChrFurSelfTest.Run(Check);

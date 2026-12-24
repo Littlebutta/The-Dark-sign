@@ -29,8 +29,8 @@ public static class FootEffects
     /// bytes (ignore the point's angle, follow it, stay on it) and a spawn condition.</summary>
     public const int EventType = 792;
 
-    /// <summary>DS3's older event for the same (SpawnFFX_FloorDetermined): s32 number, s16 body point. Elden Ring's
-    /// characters only ever name number 0 with it, which takes NpcParam autoFootEffectSfxId instead.</summary>
+    /// <summary>DS3's older event for the same (SpawnFFX_FloorDetermined): s32 number, s16 body point. In Elden
+    /// Ring it is every footfall, with number 0: it takes NpcParam autoFootEffectSfxId (<see cref="Footfalls"/>).</summary>
     public const int OldEventType = 112;
 
     /// <summary>Elden Ring's footprint decals at the template's steps; DS3 has no such event.</summary>

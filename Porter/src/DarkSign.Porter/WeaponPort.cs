@@ -84,13 +84,18 @@ public static class WeaponPort
     ];
 
     /// <summary>
-    /// Elden Ring's per-kind enemy bonus rates (weakA-F_DamageRate). DS3's own (antiDemon/Undead/Hollow/Abyssal) don't
-    /// line up with them, so a ported weapon has none rather than the template's.
+    /// Elden Ring's damage rates against each kind of enemy, with DS3's rate for the kind DS3's characters have there
+    /// (Enemies.ChrPort.Ds3NpcRenames): the Black Knights' weapons against demons, Blessed ones against the reanimated,
+    /// the Hollowslayer against hollows, Farron's greatswords against the Abyss's. C and D are Elden Ring's dragons, which
+    /// DS3 has no rate for (1, not the template's).
     /// </summary>
-    internal static readonly string[] TemplateWeakRates =
-        ["weakA_DamageRate", "weakB_DamageRate", "weakC_DamageRate", "weakD_DamageRate", "weakE_DamageRate", "weakF_DamageRate"];
+    internal static readonly (string? Ds3, string Er)[] WeakRates =
+    [
+        ("antiDemonDamageRate", "weakA_DamageRate"), ("antUndeadDamageRate", "weakB_DamageRate"), (null, "weakC_DamageRate"),
+        (null, "weakD_DamageRate"), ("antAbyssalDamageRate", "weakE_DamageRate"), ("antHollowDamageRate", "weakF_DamageRate"),
+    ];
 
-    /// <summary>Copies <see cref="SharedFields"/> from the DS3 row and resets <see cref="TemplateWeakRates"/>; returns fields copied.</summary>
+    /// <summary>Copies <see cref="SharedFields"/> and <see cref="WeakRates"/> from the DS3 row; returns fields copied.</summary>
     public static int CopyShared(PARAM.Row ds3, PARAM.Row er)
     {
         int copied = 0;
@@ -100,9 +105,9 @@ public static class WeaponPort
                 Set(er, to, Convert.ToDouble(v));
                 copied++;
             }
-        foreach (var rate in TemplateWeakRates)
-            if (Field(er, rate) is { Value: float } cell)
-                cell.Value = 1f;
+        foreach (var (from, to) in WeakRates)
+            if (Field(er, to) is { Value: float } cell)
+                cell.Value = from is not null && Field(ds3, from)?.Value is float and > 0 and var rate ? rate : 1f;
         // A pyromancy flame casts pyromancies, which the spell port makes incantations (SpellPort: Elden Ring has
         // sorceries and incantations only), so it must cast incantations. DS3 marks a flame with enablePyromancy
         // (Pyromancy Flame 13400000: enablePyromancy 1, enableMiracle 0); Elden Ring's bit at that place,
