@@ -12,6 +12,7 @@ public static partial class MapPortChecks
         yield return ("co-op waves: the roster copies the map's ordinary enemies (weakest first) and its bosses into the boss's room, one group, a ready circle at the bonfire", WaveRosterPlace);
         yield return ("co-op waves: roster copies stand on copies of their rows with disableInitializeDead on (a wave's reload brings them back alive), IDs from the row alone, written, checked, reverted", WaveRosterRevive);
         yield return ("co-op waves: the flow event breaks until every player stands in the ready circle, begins with a synced flag and an area reload, ends when every slot on is dead", WaveRosterFlow);
+        yield return ("co-op waves: a boss with stages brings its partners, off until its scripts want them, and the wave waits for the end of its fight", WaveRosterKits);
         yield return ("co-op waves: difficulty SpEffects (damage taken from and dealt to players, lasting) added to SpEffectParam, ours replaced, the game's refused", WaveRosterDifficulty);
         yield return ("co-op waves: the wave warp turns this arena's run on and the count to 0, other warps turn every run off, the list carries the flags", WaveRosterWarps);
         yield return ("co-op waves in Elden Ring boss rooms: a wave point at the boss, a roster of the map's own enemies, the boss beaten for the load and noted, small rooms left out", WaveRosterErRooms);
@@ -441,6 +442,70 @@ public static partial class MapPortChecks
         Expect(ins.Count(i => i.Bank == 3 && i.ID == 0 && U(i, 4) == WaveRosters.ActiveFlag(4) && i.ArgData[1] == 0) == 2
                && ins.Any(i => i.Bank == 1003 && i.ID == 2 && U(i, 4) == WaveRosters.ActiveFlag(4) && i.ArgData[0] == 1 && i.ArgData[1] == 0 && ins.IndexOf(i) > skip),
             "a run ended mid-break or mid-fight sends the event back to its wait (the test menu turns the run flag off)");
+    }
+
+    private static void WaveRosterKits()
+    {
+        var (kit, _, _) = Templates(SyntheticCommon()); // PontiffLike: the boss 4000850 and his clone 4000851
+        var (msb, _, _, boss) = RosterMap();
+        var kinds = msb.Parts.Enemies.Where(e => e.ModelName is "c1100" or "c1200").Take(2).ToList();
+        var clone = new MSBE.Part.Enemy { Name = "c5160_0001", ModelName = "c5160", EntityID = (uint)(ErId.EntityBase + 851), NPCParamID = 516001 };
+        var notes = new List<string>();
+        var whole = WaveRosters.BossKind.Of(boss, kit, id => id == 4000850 ? boss : id == 4000851 ? clone : null, notes);
+        Expect(whole.Kit == kit && whole.Part == boss && whole.Partners!.SequenceEqual([clone]) && notes.Count == 0, "the fight's boss and partner from the layout");
+        var plain = WaveRosters.BossKind.Of(boss, kit, id => id == 4000850 ? boss : null, notes);
+        Expect(plain.Kit is null && plain.Part == boss && notes.Single().Contains("4000851"), "a partner missing from the layout: the boss alone, and the log says who");
+
+        var taken = new HashSet<uint>(msb.Parts.GetEntries().Select(p => p.EntityID).Where(e => e > 0));
+        int number = 0;
+        var r = WaveRosters.Place(msb, ErId, boss, boss.Position, new Vector3(0, 10, 20), 30, kinds, [whole], [], taken, ref number, notes)!;
+        Expect(r.Kits.Select(k => k.Slot).SequenceEqual([0, 1, 2]) && r.Kits.All(k => k.Boss == r.Bosses[k.Slot] && k.Companions.Count == 1), "every boss slot's copy has a partner of its own");
+        var partners = msb.Parts.Enemies.Where(e => r.Kits.Any(k => k.Companions.Contains(e.EntityID))).ToList();
+        Expect(partners.Count == 3 && partners.All(p => p.EntityID % 10_000 is >= WaveRosters.FirstPartnerLocal and <= WaveRosters.LastPartnerLocal && p.EntityGroupIDs[0] == r.Group
+                                                       && p.NPCParamID == WaveRosters.Revive.LowBase + 516001), "partners: numbers of their own, the roster's group, a row a reload brings back");
+        Expect(partners.All(p => r.Kits.Any(k => k.Companions[0] == p.EntityID && Vector3.Distance(p.Position, msb.Parts.Enemies.Single(e => e.EntityID == k.Boss).Position) < 8f)), "beside their boss");
+        var (missing, _) = WaveRosters.Revive.Check(msb.Parts.Enemies, ErId.EntityBase, _ => null);
+        Expect(missing.Count == 22, $"map-validate looks at the partners' rows too ({missing.Count})");
+        Expect(WaveRosters.FirstPartnerLocal > WaveRosters.LastLocal && WaveRosters.LastPartnerLocal < WaveRosters.FirstReadyLocal, "partners' numbers clear of the slots' and the ready circles'");
+
+        // No numbers left for a partner: the slot's copy comes without the fight's scripts.
+        for (int local = WaveRosters.FirstPartnerLocal; local <= WaveRosters.LastPartnerLocal; local++)
+            taken.Add((uint)(ErId.EntityBase + local));
+        notes.Clear();
+        var full = WaveRosters.Place(msb, ErId, boss, boss.Position, new Vector3(0, 10, 20), 30, kinds, [whole], [], taken, ref number, notes)!;
+        Expect(full.Bosses.Count == 3 && full.Kits.Count == 0 && notes.Any(n => n.Contains("no entity numbers")), "no room for partners: the bosses alone, and the log says so");
+
+        // Not started by any map script: the wave goes by each boss's own death, partners off all the same.
+        List<EMEVD.Instruction> Flow() => EMEVD.Read(new EMEVD(EMEVD.Game.Sekiro) { Events = { WaveRosters.FlowEvent(4, ErId, r) } }.Write()).Events.Single().Instructions;
+        var before = Flow();
+        Expect(before[0] is { Bank: 1003, ID: 0 } && before.Count(i => i is { Bank: 4, ID: 0 } && U(i, 4) == r.Bosses[0]) == 4
+               && r.Kits.All(k => before.Any(i => i is { Bank: 2004, ID: 5 } && U(i, 0) == k.Companions[0] && i.ArgData[4] == 0)), "without its scripts a boss is a boss of one stage");
+
+        // Started for the first slot only.
+        var script = new EMEVD(EMEVD.Game.Sekiro) { StringData = System.Text.Encoding.Unicode.GetBytes("common_func.emevd\0"), LinkedFileOffsets = [0] };
+        BossKits.StartIn(script, [(WaveRosters.ActiveFlag(4), [r.Kits[0]])]);
+        var ins = Flow();
+        Expect(ins[0] is { Bank: 2003, ID: 22 } && U(ins[0], 0) == BossKits.Out(0) && U(ins[0], 4) >= BossKits.SlotFlag(2, BossKits.SlotFlags - 1) && ins[0].ArgData[8] == 0
+               && ins[1] is { Bank: 2003, ID: 22 } && U(ins[1], 0) == BossKits.FirstEvent && ins[2] is { Bank: 1003, ID: 0 }, "the kits' flags go off at every load and wave, before the run's wait");
+        int fight = ins.FindIndex(i => i.Bank == 2003 && i.ID == 70);
+        int off = ins.FindIndex(i => i is { Bank: 2004, ID: 5 } && U(i, 0) == r.Kits[0].Companions[0]);
+        var ons = Enumerable.Range(0, ins.Count).Where(n => ins[n] is { Bank: 2004, ID: 5 } && U(ins[n], 0) == r.Bosses[0] && ins[n].ArgData[4] == 1).ToList();
+        Expect(off > fight && ons.Count == 4 && ons.All(on => on > off), "after the reload the partner goes off before its boss comes out");
+        foreach (var on in ons)
+        {
+            int sent = on + (ins[on + 2] is { Bank: 2004, ID: 8 } ? 3 : 2);
+            Expect(ins[on - 1] is { Bank: 1000, ID: 1 } && ins[on - 1].ArgData[0] == sent - on + 3 && ins[sent] is { Bank: 2003, ID: 66 } && U(ins[sent], 4) == BossKits.Out(0) && ins[sent].ArgData[8] == 1
+                   && ins[sent + 1] is { Bank: 3, ID: 0 } && (sbyte)ins[sent + 1].ArgData[0] == 5 && U(ins[sent + 1], 4) == BossKits.Done(0)
+                   && ins[sent + 2] is { Bank: 1000, ID: 3 } && ins[sent + 3] is { Bank: 2004, ID: 5 } && ins[sent + 3].ArgData[4] == 0,
+                $"the boss out, its scripts told, the wave's end waits for theirs (line {on})");
+        }
+        Expect(!ins.Any(i => i is { Bank: 4, ID: 0 } && U(i, 4) == r.Bosses[0]) && ins.Count(i => i is { Bank: 4, ID: 0 } && U(i, 4) == r.Bosses[1]) == 4,
+            "its own death no longer ends the wave (the Storm King's isn't the Nameless King's); a slot without scripts still goes by it");
+        var limits = ins.Where(i => i is { Bank: 1, ID: 0 }).Select(i => ((sbyte)i.ArgData[0], BitConverter.ToSingle(i.ArgData, 4))).ToList();
+        Expect(limits.SequenceEqual([((sbyte)7, WaveRosters.FightLimitSeconds), ((sbyte)-7, WaveRosters.KitFightLimitSeconds)])
+               && ins.Any(i => i is { Bank: 3, ID: 0 } && (sbyte)i.ArgData[0] == 7 && i.ArgData[1] == 0 && U(i, 4) == BossKits.Out(0)), "a fight with stages gets longer before the wave gives up on it");
+        BossKits.Clear();
+        WaveRosters.Revive.Clear();
     }
 
     private static void WaveRosterWarps()

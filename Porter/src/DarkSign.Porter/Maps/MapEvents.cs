@@ -185,7 +185,7 @@ public static class MapEvents
     /// <param name="cutscenes">DS3 cutscene ID -> Elden Ring ID of each cutscene the cutscene port converted (<see cref="CutscenePort"/>); null or empty: none.</param>
     public static string Port(PorterContext ctx, GameArchives ds3, GameArchives er, IReadOnlyList<MapSlots.Slot> slots,
         IReadOnlyDictionary<int, int>? cutscenes = null, Action<Dictionary<int, SortedSet<uint>>>? playedFlags = null,
-        MapMusic.Plan? music = null, Func<MapId, IReadOnlyList<uint>>? rosterGroups = null)
+        MapMusic.Plan? music = null, Func<MapId, IReadOnlyList<(uint RunFlag, WaveRosters.Roster Roster)>>? rosters = null)
     {
         Func<long, long?>? playable = cutscenes is { Count: > 0 } c ? id => c.TryGetValue((int)Math.Min(id, int.MaxValue), out var n) ? n : null : null;
         var ds3Defs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common")));
@@ -336,16 +336,19 @@ public static class MapEvents
             spNote += (spNote.Length > 0 ? "\n  " : "") + $"held people's poses: {string.Join("; ", heldNotes.Distinct().Take(8))}";
         // Boss kits go through the same buttons, so their action button rows are written with the maps'.
         (EMEVD Common, DCX.CompressionInfo Compression, string Note)? kits = null;
-        string KitNote(Exception ex) => $"boss kits: not added ({ex.Message}); bosses outside their DS3 map run no map scripts";
         string kitNote = "";
-        try
+        void MakeKits(ActionButtons? with)
         {
-            kits = PortKits(ctx, ds3, er, ds3Defs, erDefs, flags, buttons, spEffects, slots);
+            (kits, kitNote) = (null, "");
+            try { kits = PortKits(ctx, ds3, er, result.CommonFunc, ds3Defs, erDefs, flags, with, spEffects, slots); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                BossKits.Clear();
+                result.CommonFunc.Events.RemoveAll(e => BossKits.IsKitEvent(e.ID));
+                kitNote = $"boss kits: not added ({ex.Message}); bosses outside their DS3 map run no map scripts";
+            }
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            kitNote = KitNote(ex);
-        }
+        MakeKits(buttons);
         if (buttons is not null && regulation is not null)
         {
             try
@@ -358,15 +361,7 @@ public static class MapEvents
                 buttonNote = $"action buttons: FAILED to write rows ({ex.Message}); converting again without them";
                 flags = FlagMap.Load(flagPath);
                 result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, null, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf, heldAnims, LeftOutOf, heldPeople);
-                try
-                {
-                    kits = PortKits(ctx, ds3, er, ds3Defs, erDefs, flags, null, spEffects, slots);
-                }
-                catch (Exception kitEx) when (kitEx is not OutOfMemoryException)
-                {
-                    kits = null;
-                    kitNote = KitNote(kitEx);
-                }
+                MakeKits(null);
             }
         }
         if (kits is { } k)
@@ -374,17 +369,23 @@ public static class MapEvents
             File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts("/event/common.emevd.dcx")), DcxPack.Compress(k.Common.Write(), k.Compression));
             kitNote = k.Note;
         }
-        int rosterLines = 0;
+        int rosterLines = 0, kitCopies = 0;
         foreach (var slot in slots)
             if (result.Scripts.TryGetValue(slot.Er, out var script))
             {
-                // Wave survival's rosters off from the load (WaveRosters.KeepOffAtLoad).
-                if (rosterGroups?.Invoke(slot.Er) is { Count: > 0 } groups)
-                    rosterLines += WaveRosters.KeepOffAtLoad(script, (uint)slot.Er.EntityBase, groups);
+                // Wave survival's rosters off from the load (WaveRosters.KeepOffAtLoad), their bosses' own scripts started.
+                if (rosters?.Invoke(slot.Er) is { Count: > 0 } arenas)
+                {
+                    rosterLines += WaveRosters.KeepOffAtLoad(script, (uint)slot.Er.EntityBase, arenas.Select(a => a.Roster.Group));
+                    var (copies, why) = BossKits.StartIn(script, arenas.Select(a => (a.RunFlag, a.Roster.Kits)));
+                    kitCopies += copies;
+                    if (why.Length > 0)
+                        kitNote += $"\n    {slot.Er}: bosses' own scripts not started: {why}";
+                }
                 File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(ScriptPath(slot.Er))), DcxPack.Compress(script.Write(), Template(slot).Compression));
             }
         if (rosterLines > 0)
-            kitNote = (kitNote is null ? "" : kitNote + "; ") + $"wave rosters switched off at load in the map scripts ({rosterLines} groups)";
+            kitNote += (kitNote.Length > 0 ? "\n  " : "") + $"wave rosters switched off at load in the map scripts ({rosterLines} groups), {kitCopies} of their bosses with their fight's scripts";
         File.WriteAllBytes(modCommon, DcxPack.Compress(result.CommonFunc.Write(), commonCompression));
         // What keeps each cutscene from playing again, for the F1 menu's "Clear played cutscenes".
         var played = CutsceneFlags.Played(erDefs, result.Scripts.Values.Append(result.CommonFunc), CutsceneMenu.IsMenuEvent);
@@ -591,23 +592,45 @@ public static class MapEvents
 
     private static List<BossKits.Kit>? _kits;
     private static readonly List<string> _kitNotes = [];
+    private static readonly object KitLock = new();
 
     /// <summary>Every DS3 boss's kit (<see cref="BossKits"/>), read once per run.</summary>
     public static List<BossKits.Kit> Kits(PorterContext ctx, GameArchives ds3)
     {
-        if (_kits is not null)
-            return _kits;
-        var defs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common")));
-        _kitNotes.Clear();
-        return _kits = BossKits.Plan(ds3, defs, null, _kitNotes);
+        lock (KitLock) // the layouts ask side by side
+        {
+            if (_kits is not null)
+                return _kits;
+            var defs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common")));
+            _kitNotes.Clear();
+            return _kits = BossKits.Plan(ds3, defs, null, _kitNotes, (map, msb) => DeathEvents(ctx, ds3, map, msb));
+        }
+    }
+
+    /// <summary>The events <see cref="Ds3DeathRules"/> adds to one DS3 map's script and starts from its event 0 (none when they can't be read).</summary>
+    private static List<EMEVD.Event> DeathEvents(PorterContext ctx, GameArchives ds3, MapId map, MSB3 msb)
+    {
+        try
+        {
+            if (Ds3DeathRules.Load(ds3) is not { } rules)
+                return [];
+            _ds3NpcEffects ??= ReadNpcEffects(ctx);
+            return rules.Events(EMEVD.Read(ds3.Read(ScriptPath(map))), msb, map, row => _ds3NpcEffects.GetValueOrDefault(row) ?? []);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _kitNotes.Add($"{map}: deaths DS3's behaviour script decides not read ({ex.Message})");
+            return [];
+        }
     }
 
     /// <summary>
-    /// The boss kits in Elden Ring's common.emevd (the mod's copy when another step changed it), and
-    /// darksign_boss_kits.tsv for the F1 spawner. Returns the script to write and a summary.
+    /// The boss kits as templates in common_func.emevd (<see cref="BossKits.AddTo"/>), what an earlier build put in
+    /// common.emevd taken out again, and the F1 spawner's standalone fights (<see cref="BossSpawns"/>). Returns the
+    /// common.emevd to write and a summary.
     /// </summary>
     private static (EMEVD Common, DCX.CompressionInfo Compression, string Note) PortKits(PorterContext ctx, GameArchives ds3,
-        GameArchives er, Emedf ds3Defs, Emedf erDefs, FlagMap flags, ActionButtons? buttons, Func<long, long?>? spEffects,
+        GameArchives er, EMEVD commonFunc, Emedf ds3Defs, Emedf erDefs, FlagMap flags, ActionButtons? buttons, Func<long, long?>? spEffects,
         IReadOnlyList<MapSlots.Slot> slots)
     {
         const string Common = "/event/common.emevd.dcx";
@@ -615,9 +638,8 @@ public static class MapEvents
         var (vanilla, compression) = er.ReadWithCompression(Common);
         var common = EMEVD.Read(File.Exists(modCommon) ? DCX.Decompress(File.ReadAllBytes(modCommon)) : vanilla);
         var kits = Kits(ctx, ds3);
-        var note = BossKits.AddTo(common, kits, ds3Defs, erDefs, flags, spEffects, buttons);
-        // The F1 spawner's table: only kits whose every character the enemy port ported can be spawned whole.
-        var lines = new List<string>();
+        BossKits.RemoveFrom(common);
+        var note = BossKits.AddTo(commonFunc, kits, ds3Defs, erDefs, flags, spEffects, buttons);
         var spawnLines = new List<string>();
         var spawnNotes = new List<string>();
         var mapPath = ctx.ModPath(EnemyPort.ChrMap.FileName);
@@ -629,7 +651,6 @@ public static class MapEvents
                 var ds3Enemy = new EnemyPort.Ds3Enemy(c.Model, c.NpcParam, "", true, false);
                 return BossSpawns.WithThink(map, map.FindNpc(ds3Enemy) ?? map.Find(ds3Enemy), c.ThinkParam);
             }
-            lines = BossKits.Lines(kits, Ported);
             // Standalone boss spawns: partners, bars, music and later stages the F1 menu runs itself (TestMenu
             // bossfight.c), since event scripts never see F1-spawned characters.
             spawnNotes.Clear();
@@ -660,7 +681,8 @@ public static class MapEvents
                 ? Placed(c) : Ported(new BossKits.Character(c.Ds3Entity, c.Model, c.NpcParam, c.ThinkParam));
             spawnLines = BossSpawns.Lines(fights, PortedSpawn, spEffects, n => n > 0 ? MapText.Base + n : n);
         }
-        File.WriteAllLines(ctx.ModPath(BossKits.FileName), lines);
+        if (File.Exists(ctx.ModPath(BossKits.FileName)))
+            File.Delete(ctx.ModPath(BossKits.FileName)); // an earlier build's; nothing reads it
         File.WriteAllLines(ctx.ModPath(BossSpawns.FileName), spawnLines);
         // Every fight's leader in the F1 spawn list, which wave survival picks its bosses from (two bosses on one model).
         var listPath = ctx.ModPath(Enemies.SpawnList.FileName);
@@ -676,6 +698,6 @@ public static class MapEvents
         var kitNotes = _kitNotes.Count > 0 ? "\n    " + string.Join("\n    ", _kitNotes) : "";
         var standalone = $"; standalone boss spawns: {Math.Max(0, spawnLines.Count - 1)} bosses ({BossSpawns.FileName})"
             + (spawnNotes.Count > 0 ? "\n    " + string.Join("\n    ", spawnNotes) : "");
-        return (common, compression, $"{note}; {Math.Max(0, lines.Count - 1)} spawnable from F1 ({BossKits.FileName}){kitNotes}{standalone}");
+        return (common, compression, $"{note}{kitNotes}{standalone}");
     }
 }
