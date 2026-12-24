@@ -274,7 +274,7 @@ public static class ChrEffectsSelfTest
         var anim = new TAE.Animation(3000, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003000.hkx");
         var jump = new TAE.EventGroup(0);
         anim.EventGroups.Add(jump);
-        anim.Events.Add(new TAE.Event(1f, 2f, 0, 0, new byte[16], false) { Group = jump });
+        anim.Events.Add(new TAE.Event(1f, 2f, 0, 0, [28, .. new byte[15]], false) { Group = jump });
         anim.Events.Add(new TAE.Event(0.5f, 0.6f, 96, 0, Ints(450100, 0, -1, 7), false) { Group = new TAE.EventGroup(96) });
         var merged = ChrTae.Merge(ds3Events, anim, new Dictionary<int, int> { [0] = 16 }, new Dictionary<int, TAE.EventGroup>(), 2f, 2f, session,
             new Dictionary<int, TAE.EventGroup> { [67] = new TAE.EventGroup(67), [2] = new TAE.EventGroup(2) });

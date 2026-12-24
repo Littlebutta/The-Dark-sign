@@ -274,6 +274,15 @@ public static partial class ChrMoves
                 continue;
             var donor = sm.m_states.FirstOrDefault(s => s.m_name == $"Attack{a.Donor}" && s.m_generator is CustomManualSelectorGenerator)
                         ?? sm.m_states.FirstOrDefault(s => s.m_generator is CustomManualSelectorGenerator c && c.m_animId == a.Donor);
+            int donorId = a.Donor;
+            if (donor is null)
+            {
+                // The nearest move's state is in another machine (the attacks out of a guard 3100-3104 are Guard_SM's):
+                // the nearest state this machine has.
+                donor = sm.m_states.Where(s => s.m_generator is CustomManualSelectorGenerator c && s.m_name?.EndsWith(c.m_animId.ToString(), StringComparison.Ordinal) == true)
+                    .MinBy(s => Math.Abs(((CustomManualSelectorGenerator)s.m_generator!).m_animId - a.Id));
+                donorId = (donor?.m_generator as CustomManualSelectorGenerator)?.m_animId ?? a.Donor;
+            }
             if (donor?.m_generator is not CustomManualSelectorGenerator donorSelector)
                 continue;
             int nextState = sm.m_states.Count == 0 ? 0 : sm.m_states.Max(s => s.m_stateId) + 1;
@@ -282,7 +291,7 @@ public static partial class ChrMoves
             // Names follow the donor's (Attack3010 / Attack3010_CMSG, IdleUnique700 / IdleUnique700_CMSG,
             // IdleUniqueToIdle1700 / TransToIdles1700_CMSG, Event20000 / Event20000_CMSG).
             string Renamed(string? name, string fallback) =>
-                name is not null && name.Contains(a.Donor.ToString(), StringComparison.Ordinal) ? name.Replace(a.Donor.ToString(), a.Id.ToString(), StringComparison.Ordinal) : fallback;
+                name is not null && name.Contains(donorId.ToString(), StringComparison.Ordinal) ? name.Replace(donorId.ToString(), a.Id.ToString(), StringComparison.Ordinal) : fallback;
             var selector = HavokGraph.ShallowCopy(donorSelector);
             selector.m_animId = a.Id;
             selector.m_name = Renamed(donorSelector.m_name, $"Attack{a.Id}_CMSG");
@@ -323,9 +332,9 @@ public static partial class ChrMoves
                 var eventName = strings.m_eventNames[t.m_eventId];
                 // Only the wildcard events (W_Attack3010, W_Event3010, W_IdleUnique700...): a named blend from
                 // another state (IdleToIdleUnique1750_to_IdleUnique700) is the donor's own and stays with it.
-                if (!eventName.StartsWith("W_", StringComparison.Ordinal) || !eventName.EndsWith(a.Donor.ToString(), StringComparison.Ordinal))
+                if (!eventName.StartsWith("W_", StringComparison.Ordinal) || !eventName.EndsWith(donorId.ToString(), StringComparison.Ordinal))
                     continue;
-                var newName = eventName[..^a.Donor.ToString().Length] + a.Id;
+                var newName = eventName[..^donorId.ToString().Length] + a.Id;
                 int eventId = strings.m_eventNames.IndexOf(newName);
                 if (eventId < 0)
                 {
