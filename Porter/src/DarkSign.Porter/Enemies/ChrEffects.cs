@@ -114,44 +114,36 @@ public sealed class ChrEffects
     public PARAM? Ds3Vfx { get; set; }
 
     /// <summary>
-    /// Whether a DS3 character's ember glow maps are lit from the start. DS3 draws a [cinder] material's glow map
-    /// (C[ARSN][cinder]_em_Glow) only at the strength a SpEffect's visual sets (SpEffectVfxParam EmissiveIntensityScale,
-    /// CinderIntensityScale; 0 = dark). The Abyss Watchers' swords (c3040_WP_A_0620_em, the molten blade) light only in
-    /// their second phase, when event 13305814 sets SpEffect 12240 (vfx 50470: emissive 3, cinder 1); the Soul of
-    /// Cinder's row carries 12110 (vfx 50330/50331), so his embers glow from the start. Elden Ring's glow material is
-    /// always lit, so up to 1.0.949 the Watchers fought with molten swords from the first second (Devin, 4 Dec).
-    /// Elden Ring has one model for all of a character's rows, so the glow is lit only when every NpcParam row of the
-    /// character starts with an effect that lights it (the Soul of Cinder, Lorian); a character with any row that starts
-    /// dark stays dark. Up to 1.0.973 one lit row was enough: Friede's phase-2/3 row 602001 carries 13202 (vfx 60220, a
-    /// faint ember), so her robe glowed fully from her intro cutscene on (the cutscene casts that row's part 4500800),
-    /// though DS3's phase-1 row 602000 has no glow (Devin, 8 Dec). Lit when DS3's params are not read.
+    /// The strength DS3 gives a character's ember glow maps (<see cref="Ds3Glow"/>, GXMD 338) from its start by a SpEffect,
+    /// or null for the model's own. A SpEffect's visual can carry one (SpEffectVfxParam EmissiveIntensityScale; -1 = none).
+    /// The Abyss Watchers' swords (c3040_WP_A_0620_em, the molten blade) are 0 in the model and light only in their second
+    /// phase, when event 13305814 sets SpEffect 12240 (vfx 50470: 3); the Soul of Cinder's embers are 1 in the model.
+    /// Elden Ring has one model for all of a character's rows, so a SpEffect counts only when every NpcParam row of the
+    /// character starts with one that sets a strength. Up to 1.0.949 every such map was lit (the Watchers fought with molten
+    /// swords from the first second; Devin, 4 Dec), up to 1.0.973 one row was enough (Friede's robe glowed from her intro
+    /// cutscene on; Devin, 8 Dec), and up to 1.0.111x a character went all dark or all lit, whatever its model's numbers say.
     /// </summary>
-    public bool CinderLit(int ds3Chr)
+    public float? EmberScale(int ds3Chr)
     {
         if (_ds3Npc is null || _ds3SpEffects is null || Ds3Vfx is null)
-            return true;
-        bool Lights(int id) => id > 0 && _ds3SpEffects[id] is { } sp && sp.Cells.Any(c =>
-            (c.Def.InternalName.StartsWith("EffectVfx", StringComparison.OrdinalIgnoreCase) || c.Def.InternalName.StartsWith("vfxId", StringComparison.OrdinalIgnoreCase))
-            && System.Convert.ToInt32(c.Value) is > 0 and var vfx && Ds3Vfx[vfx] is { } v && LightsEmbers(v));
-        bool any = false, someDark = false, gated = false;
+            return null;
+        float? Scale(int id) => id > 0 && _ds3SpEffects[id] is { } sp ? sp.Cells.Where(c =>
+                c.Def.InternalName.StartsWith("EffectVfx", StringComparison.OrdinalIgnoreCase) || c.Def.InternalName.StartsWith("vfxId", StringComparison.OrdinalIgnoreCase))
+            .Select(c => System.Convert.ToInt32(c.Value) is > 0 and var vfx && Ds3Vfx[vfx] is { } v ? EmberScaleOf(v) : null).Max() : null;
+        float? least = null;
         foreach (var row in _ds3Npc.Rows.Where(r => r.ID / 100 == ds3Chr))
         {
-            bool lit = row.Cells.Where(c => c.Def.InternalName.StartsWith("spEffectID", StringComparison.OrdinalIgnoreCase))
-                .Any(c => Lights(System.Convert.ToInt32(c.Value)));
-            any |= lit;
-            someDark |= !lit;
-            gated |= _scripts?.Set(row.ID).Any(Lights) == true;
+            if (row.Cells.Where(c => c.Def.InternalName.StartsWith("spEffectID", StringComparison.OrdinalIgnoreCase))
+                    .Select(c => Scale(System.Convert.ToInt32(c.Value))).Max() is not { } own)
+                return null;
+            least = MathF.Min(least ?? own, own);
         }
-        // Every row lit: lit. Some row lit, some dark: dark (one model for all rows). No row lit: dark only when DS3's
-        // scripts light it later; with no SpEffect of DS3's found to light it, it stays as before (lit).
-        return any ? !someDark : !gated;
+        return least;
     }
 
-    /// <summary>Whether a DS3 SpEffectVfxParam row turns a character's glow maps on (EmissiveIntensityScale or CinderIntensityScale above 0).</summary>
-    public static bool LightsEmbers(PARAM.Row vfx) => vfx.Cells.Any(c =>
-        (c.Def.InternalName.StartsWith("EmissiveIntensityScale", StringComparison.OrdinalIgnoreCase)
-         || c.Def.InternalName.StartsWith("CinderIntensityScale", StringComparison.OrdinalIgnoreCase))
-        && c.Value is float f && f > 0);
+    /// <summary>The strength a DS3 SpEffectVfxParam row gives a character's ember glow maps (EmissiveIntensityScale), or null when it sets none.</summary>
+    public static float? EmberScaleOf(PARAM.Row vfx) =>
+        vfx.Cells.FirstOrDefault(c => c.Def.InternalName.StartsWith("EmissiveIntensityScale", StringComparison.OrdinalIgnoreCase))?.Value is float f && f >= 0 ? f : null;
 
 
     /// <summary>Files written straight into the mod folder (the sound banks), for the enemy port's manifest.</summary>

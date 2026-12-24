@@ -117,7 +117,7 @@ try
     if (argList[0].Equals("sound-selftest", StringComparison.OrdinalIgnoreCase))
         return SoundSelfTest.Run();
     if (argList[0].Equals("texture-selftest", StringComparison.OrdinalIgnoreCase))
-        return Ds3Surface.SelfTest() | WeaponHiddenParts.SelfTest() | WeaponNodes.SelfTest() | WeaponHold.SelfTest() | ShieldShape.SelfTest();
+        return Ds3Surface.SelfTest() | WeaponMaterials.SelfTest() | WeaponHiddenParts.SelfTest() | WeaponNodes.SelfTest() | WeaponHold.SelfTest() | ShieldShape.SelfTest();
     if (argList[0].Equals("timing-selftest", StringComparison.OrdinalIgnoreCase))
         return MoveTiming.SelfTest();
     if (argList[0].Equals("rando-selftest", StringComparison.OrdinalIgnoreCase))

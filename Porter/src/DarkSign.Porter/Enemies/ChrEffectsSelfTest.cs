@@ -68,11 +68,10 @@ public static class ChrEffectsSelfTest
             var watcherFire = new PARAM.Row(50470, "", vfxDef); // DS3 12240's visual: emissive 3, cinder 1
             watcherFire["EmissiveIntensityScale"].Value = 3f;
             watcherFire["CinderIntensityScale"].Value = 1f;
-            var redEye = new PARAM.Row(50471, "", vfxDef); // an effect only (630462 on dummy 199)
-            redEye["midstSfxId"].Value = 630462;
-            Check("ember glow: a DS3 visual that sets emissive/cinder strength lights a [cinder] glow map, an effect-only one doesn't; only [cinder] MTDs are gated",
-                ChrEffects.LightsEmbers(watcherFire) && !ChrEffects.LightsEmbers(redEye)
-                && ChrModel.IsCinder(@"N:\FDP\data\Material\mtd\character\C[ARSN][cinder]_em_Glow.mtd") && !ChrModel.IsCinder(@"C[ARSN]_em_Glow.mtd"));
+            var none = new PARAM.Row(60220, "", vfxDef); // a visual that leaves the model's own strength: -1
+            none["EmissiveIntensityScale"].Value = -1f;
+            Check("ember glow: a DS3 visual that sets an emissive strength gives an ember glow map that one (3), one at -1 leaves the model's own",
+                ChrEffects.EmberScaleOf(watcherFire) == 3f && ChrEffects.EmberScaleOf(none) is null);
         }
         Check("effect binder: a new one is empty and Elden Ring's kinds are known", layout.CanCreate && binder.Files.Count == 0 && layout.Known(".fxr") && layout.Known(".flver"));
         layout.Add(binder, ".ffxreslist", "f800000001.ffxreslist", [9]);
@@ -483,8 +482,8 @@ public static class ChrEffectsSelfTest
             ChrModel.Glowing == 1 && glowMade.Count == 2 && glowMade[0] is { TemplateMatbin: "C[c3570]_Body_Glow", Emissive: "c7071_weapon_e" }
             && glowMade[1] is { TemplateMatbin: ChrMaterial.PlainSource, Emissive: null }
             && glowModel.Materials[0].GXIndex == 1 && glowModel.GXLists.Count == 2 && glowModel.Materials[0].Textures.Count == 4 && glowModel.Materials[1].GXIndex == 0);
-        // The Soul of Cinder's mantle: EmissiveMap_0 names c5280_mantle_e, which no binder holds (1.0.353: a white strip),
-        // EmissiveMap_1 its _em ember map; a material whose only glow map is missing glows not at all.
+        // The Soul of Cinder's mantle: EmissiveMap_0 is the ramp its embers scroll through (c5280_mantle_e, which no binder
+        // holds; 1.0.353: a white strip), EmissiveMap_1 its _em glow map; a material whose only glow map is missing glows not at all.
         var cinder = new FLVER2();
         cinder.Header.Version = 0x20014;
         cinder.Nodes.Add(new FLVER.Node { Name = "Master" });
@@ -492,7 +491,7 @@ public static class ChrEffectsSelfTest
         cinder.Materials.Add(new FLVER2.Material { Name = "mantle", MTD = @"N:\FDP\data\Material\mtd\character\C[ARSN][cinder]_em_e_Glow.mtd", Textures =
         [
             new FLVER2.Texture("C_ARSN_cinder_em_snp_Texture2D_5_AlbedoMap_0", @"N:\FDP\data\Model\chr\c5280\tex\c5280_mantle_a.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
-            new FLVER2.Texture("C_ARSN_cinder_em_snp_Texture2D_0_EmissiveMap_0", @"N:\FDP\data\Model\chr\c5280\tex\c5280_mantle_e.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
+            new FLVER2.Texture("C_ARSN_cinder_em_snp_Texture2D_0_EmissiveMap_0", @"N:\FDP\data\Model\chr\c5280\tex\c5280_mantle_ramp.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
             new FLVER2.Texture("C_ARSN_cinder_em_snp_Texture2D_6_EmissiveMap_1", @"N:\FDP\data\Model\chr\c5280\tex\c5280_mantle_em.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
         ] });
         cinder.Materials.Add(new FLVER2.Material { Name = "hood", MTD = @"N:\FDP\data\Material\mtd\character\C[ARSN]_em_Glow.mtd", Textures =
@@ -500,40 +499,58 @@ public static class ChrEffectsSelfTest
             new FLVER2.Texture("g_DiffuseTexture", @"N:\FDP\data\Model\chr\c5280\tex\c5280_HD_a.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
             new FLVER2.Texture("g_EmissiveTexture", @"N:\FDP\data\Model\chr\c5280\tex\c5280_HD_e.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
         ] });
-        var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "c7121_mantle_a", "c7121_mantle_em", "c7121_HD_a" };
+        var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "c7121_mantle_a", "c7121_mantle_em", "c7121_mantle_ramp", "c7121_HD_a" };
         var cinderMade = ChrModel.Convert(cinder, glowTemplateModel, 5280, 7121, plainMaterials: true, erNodes: false, textureArea: name => held.Contains(name) ? 1024 : 0, glow: glowTemplate);
-        Check($"glow: of two glow maps the one the character has is used (Cinder's mantle: _em, not the missing _e); one whose only glow map is missing gets none ({string.Join(" ", cinderMade.Select(c => c.Emissive ?? "-"))})",
+        Check($"glow: an ember material's steady glow map is used, not its embers' ramp (Cinder's mantle: _em, not _e); one whose only glow map is missing gets none ({string.Join(" ", cinderMade.Select(c => c.Emissive ?? "-"))})",
             cinderMade.Count == 2 && cinderMade[0].Emissive == "c7121_mantle_em" && cinderMade[1].Emissive is null && ChrModel.Glowing == 1);
-        // The Pilgrim Angel (DS3 c6250): wings on C[ARSN]_em (no bloom in DS3, GX03 0.15) and a feather fringe on
-        // C[ARSN]_em_al_Glow (see-through, GX03 0.045). 1.0.894 drew both solid at the template's full glow: white blobs.
+        // The Pilgrim Angel (DS3 c6250): wings on C[ARSN]_em (GX03 0.15, a shader that doesn't bloom) and a feather fringe on
+        // C[ARSN]_em_al_Glow (see-through, GX03 0.045). 1.0.894 drew both solid at Elden Ring's own strength: white blobs.
+        // An ember material is drawn at GXMD 338 (0 on the Watchers' swords, unless a SpEffect gives it 3), C_ARSN_em at 351 x 8.
         var angel = new FLVER2();
         angel.Header.Version = 0x20014;
         angel.Nodes.Add(new FLVER.Node { Name = "Master" });
-        angel.GXLists.Add(new FLVER2.GXList());
-        FLVER2.GXList Gx03(float v) { var l = new FLVER2.GXList(); l.Add(new FLVER2.GXItem("GX03", 100, BitConverter.GetBytes(v).Concat(new byte[8]).ToArray())); return l; }
-        angel.GXLists.Add(Gx03(0.15f));
-        angel.GXLists.Add(Gx03(0.045f));
-        foreach (var (mtd, gx) in new[] { (@"N:\FDP\data\Material\mtd\character\C[ARSN]_em.mtd", 1), (@"N:\FDP\data\Material\mtd\character\C[ARSN]_em_al_Glow.mtd", 2) })
-            angel.Materials.Add(new FLVER2.Material { Name = "wings", MTD = mtd, GXIndex = gx, Textures =
+        FLVER2.GXList Gx03(float v) => [new FLVER2.GXItem("GX03", 100, [.. BitConverter.GetBytes(v), .. new byte[8]])];
+        FLVER2.GXList Gxmd(int id, float v) => [new FLVER2.GXItem("GXMD", 258, [.. BitConverter.GetBytes(1), .. BitConverter.GetBytes(id), .. BitConverter.GetBytes(1), .. BitConverter.GetBytes(v)])];
+        angel.GXLists.AddRange([Gx03(0.15f), Gx03(0.045f), Gxmd(338, 0), Gxmd(351, 0.5f)]);
+        foreach (var (mtd, map, gx) in new[] { ("C[ARSN]_em", "g_EmissiveTexture", 0), ("C[ARSN]_em_al_Glow", "g_EmissiveTexture", 1),
+                     ("C[ARSN][cinder]_em_Glow", "C_ARSN_cinder_em_snp_Texture2D_6_EmissiveMap_1", 2), ("c5160_C[ARSN]_em_e_Glow", "C_ARSN_em_snp_Texture2D_6_EmissiveMap_0", 3) })
+            angel.Materials.Add(new FLVER2.Material { Name = "wings", MTD = $@"N:\FDP\data\Material\mtd\character\{mtd}.mtd", GXIndex = gx, Textures =
             [
                 new FLVER2.Texture("g_DiffuseTexture", @"N:\FDP\chr\c6250\tex\c6250_Wings_a.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
-                new FLVER2.Texture("g_EmissiveTexture", @"N:\FDP\chr\c6250\tex\c6250_Wings_em.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
+                new FLVER2.Texture(map, @"N:\FDP\chr\c6250\tex\c6250_Wings_em.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
             ] });
-        var angelMtds = new Dictionary<string, ChrBlend.Ds3Draw> { ["c[arsn]_em"] = new(0, 0), ["c[arsn]_em_al_glow"] = new(2, 0) };
-        var angelMade = ChrModel.Convert(angel, glowTemplateModel, 6250, 7155, plainMaterials: true, erNodes: false, glow: glowTemplate, ds3Mtds: angelMtds);
-        Check($"glow: DS3's per-material strength (GX03) scales the bloom, a non-Glow MTD gets none, a see-through glow stays see-through ({string.Join(" ", angelMade.Select(c => $"{c.GlowScale}/{c.BlendMode}"))})",
-            angelMade.Count == 2 && angelMade[0] is { GlowScale: 0f, BlendMode: 0 } && MathF.Abs(angelMade[1].GlowScale - 0.036f) < 1e-4f && angelMade[1].BlendMode == 2
-            && ChrModel.GlowScale(@"x\C[ARSN]_em_Glow.mtd", 5f) == 1f && ChrModel.GlowScale(@"x\C[ARSN]_em_Glow.mtd", null) == ChrModel.TemplateGlowScale);
-        var angelMatbin = new MATBIN { ShaderPath = glowMatbin.ShaderPath, SourcePath = glowMatbin.SourcePath };
-        angelMatbin.Samplers.AddRange(glowMatbin.Samplers.Select(x => new MATBIN.Sampler { Type = x.Type, Path = x.Path }));
-        angelMatbin.Params.Add(new MATBIN.Param { Name = "g_GlowScale", Type = MATBIN.ParamType.Float4, Value = new[] { 1f, 1f, 1f, 0.8f } });
-        angelMade[0].Apply(angelMatbin);
-        Check("glow: the copy's g_GlowScale carries the strength", ((float[])angelMatbin.Params[0].Value).SequenceEqual([1f, 1f, 1f, 0f]));
+        MTD File(string shader, params (string Name, object Value)[] numbers)
+        {
+            var mtd = new MTD { ShaderPath = $@"N:\FDP\data\Material\sat\OutputData\SPX\{shader}.spx", Params = [] };
+            foreach (var (name, value) in numbers)
+                mtd.Params.Add(new MTD.Param { Name = name, Value = value });
+            return mtd;
+        }
+        var bloomScale = ("g_GlowScale", (object)new[] { 1f, 1f, 1f, 0.5f });
+        var angelMtds = new Dictionary<string, ChrBlend.Ds3Draw>
+        {
+            ["c[arsn]_em"] = ChrBlend.Read(File("GXFlver_ColDifSpcBumpEmiIbl_Bloody", bloomScale)),
+            ["c[arsn]_em_al_glow"] = ChrBlend.Read(File("GXFlver_ColDifSpcBumpEmiIblGlow_Bloody", ("g_BlendMode", 2), bloomScale)),
+            ["c[arsn][cinder]_em_glow"] = ChrBlend.Read(File("C_ARSN_cinder_em", ("C_ARSN_cinder_em_snp_0_float_1", 2f), ("C_ARSN_cinder_em_snp_0_float_2", 1f), bloomScale)),
+            ["c5160_c[arsn]_em_e_glow"] = ChrBlend.Read(File("C_ARSN_em", ("C_ARSN_em_snp_0_float_1", 8f), bloomScale)),
+        };
+        var ds3Angel = angel.Write();
+        List<ChrMaterial> Angel(float? ember) => ChrModel.Convert(FLVER2.Read(ds3Angel), glowTemplateModel, 6250, 7155, plainMaterials: true, erNodes: false, glow: glowTemplate, ds3Mtds: angelMtds, ember: ember);
+        var angelMade = Angel(null);
+        int angelDark = ChrModel.GlowDark;
+        var angelLit = Angel(3);
+        float unit = Maps.MapUnlitLight.Scale(null);
+        bool Look(ChrMaterial made, float strength, float bloom) => made.Emissive is not null && MathF.Abs(made.Glow.Strength - strength * unit) < 1e-4f && made.Glow.Bloom == bloom;
+        Check($"glow: DS3's strength of each material is the glow map's ({string.Join(" ", angelMade.Concat(angelLit).Select(m => $"{m.Glow.Strength / unit:0.###}/{m.Glow.Bloom}/{m.BlendMode}"))}), only a Glow shader blooms, a see-through glow stays see-through, one at 0 is dark until a SpEffect lights it",
+            angelMade.Count == 4 && Look(angelMade[0], 0.15f, 0) && Look(angelMade[1], 0.045f, 0.5f) && angelMade[0].BlendMode == 0 && angelMade[1].BlendMode == 2
+            && angelMade[2] is { Emissive: null, TemplateMatbin: ChrMaterial.PlainSource } && angelDark == 1 && Look(angelMade[3], 4, 0.5f)
+            && ChrModel.GlowDark == 0 && Look(angelLit[2], 3, 0.5f) && Look(angelLit[3], 4, 0.5f));
         int named = glowMade[0].Apply(glowMatbin);
-        Check("glow: the copy names DS3's colour and glow textures, clears the slots DS3 has nothing for, and its glow colour is white with Elden Ring's strength kept",
+        Ds3Glow.Neutral(tinted, new Ds3Glow.Look(2, 1));
+        Check("glow: the copy names DS3's colour and glow textures, clears the slots DS3 has nothing for, and its numbers are DS3's: white at brightness 1, strength 1 (no GX03), full bloom for a Glow MTD that was not read",
             named == 2 && glowMatbin.Samplers[3].Path.EndsWith(@"\c7071_weapon_e.tif") && glowMatbin.Samplers[0].Path.EndsWith(@"\c7071_weapon_a.tif") && glowMatbin.Samplers[1].Path == ""
-            && ChrGlow.Whiten(tinted) == 1 && ((float[])tinted.Params[0].Value).SequenceEqual([1f, 1f, 1f, 1f, 3f])
-            && ((float[])glowMatbin.Params[2].Value).SequenceEqual([1f, 1f, 1f, 0.8f]) && (float)glowMatbin.Params[1].Value == 0.15f);
+            && ((float[])tinted.Params[0].Value).SequenceEqual([1f, 1f, 1f, 1f, 1f])
+            && ((float[])glowMatbin.Params[2].Value).SequenceEqual([1f, 1f, 1f, 1f]) && (float)glowMatbin.Params[1].Value == unit);
         var noGlow = new FLVER2();
         noGlow.Header.Version = 0x20014;
         noGlow.Nodes.Add(new FLVER.Node { Name = "Master" });

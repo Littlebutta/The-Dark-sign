@@ -458,12 +458,12 @@ public static class Commands
         var models = ported.Select(plan => (
             Ds3Model: Convert.ToInt32(ds3Weapons[plan.Ds3Id]!["equipModelId"].Value),
             TemplateModel: Convert.ToInt32(erWeapons[plan.TemplateId!.Value]!["equipModelId"].Value))).ToList();
-        var results = new (List<ModelPort.NewMaterial> Materials, bool Converted, string? Failure)[ported.Count];
+        var results = new (List<Enemies.ChrMaterial> Materials, bool Converted, string? Failure)[ported.Count];
         Parallel.For(0, ported.Count, Parallelism.Options, i =>
         {
             var plan = ported[i];
             var (ds3Model, templateModel) = models[i];
-            var mine = new List<ModelPort.NewMaterial>();
+            var mine = new List<Enemies.ChrMaterial>();
             bool done = false;
             try
             {
@@ -498,6 +498,7 @@ public static class Commands
         var failed = results.Where(r => r.Failure is not null).Select(r => r.Failure!).ToList();
         ModelPort.WriteMaterials(ctx, er, materials);
         Console.WriteLine($"models: {converted} converted, {failed.Count} failed");
+        Console.WriteLine("models: " + WeaponMaterials.Summary(materials));
         foreach (var f in failed)
             Console.WriteLine($"  failed: {f}");
     }
