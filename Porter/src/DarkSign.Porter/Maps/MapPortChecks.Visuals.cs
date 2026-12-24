@@ -868,7 +868,7 @@ public static partial class MapPortChecks
         Expect(Sampler(bin, 0).Unk14 == new Vector2(16) && Sampler(bin, 4).Unk14 == new Vector2(16) && shape.Maps.Any(m => m.Name == "m51_01_sabaku_03_n"), "both over the mesh's own square, the dunes in the shape");
         Expect(port.Textures.Contains(Sampler(bin, 0).Path) && port.Textures.Contains(Sampler(bin, 4).Path) && port.Textures.Contains(Sampler(bin, 7).Path) && port.Normals.ContainsKey("m51_01_sabaku_05_n")
                && !port.Normals.ContainsKey(Sampler(bin, 5).Path) && port.Sands is { Meshes: 1, Printed: 0, Plain: 0 }, $"all written and counted ({port.Sands.Summary})");
-        Expect(bin.Params.Single(p => p.Name == "g_DiffuseMapColor").Value is float[] { Length: 3 } tint && tint[0] > 1.1f, "brighter by DS3's highlight");
+        Expect(bin.Params.Single(p => p.Name == "g_DiffuseMapColor").Value is float[] { Length: 3 } tint && MathF.Abs(tint[0] - 0.96f) < 0.001f, "painted as DS3's, which reflects no more than ordinary stone");
 
         // The textures themselves, from flat DS3 ones: patches and gust texture at 100 of 255, the rest without slope.
         static TPF.Texture Flat(byte v) => new("x", 102, 0, WeaponTextures.Encode(Enumerable.Range(0, 64).SelectMany(_ => new[] { v, v, v, (byte)255 }).ToArray(), 8, 8, BCnEncoder.Shared.CompressionFormat.Bc7, 98), TPF.TPFPlatform.PC);
@@ -1043,7 +1043,7 @@ public static partial class MapPortChecks
         object Param(string name) => bin.Params.Single(p => p.Name.EndsWith("_snp_0_" + name, StringComparison.Ordinal)).Value;
         string mask = Sampler(0).Path;
         Expect(MapLava.Recipes[mask] == "m38_00_magma_01_e" && Sampler(0).Unk14 == new Vector2(2) && Sampler(8).Path == "m38_00_magma_01_a" && Sampler(7).Path == "m38_00_magma_01_n" && Sampler(1).Path == MapModelPort.BlackMetallic, "DS3's picture and normal map, and its glow map as the mask");
-        Expect(Param("color_0") is float[] { Length: 5 } c && c[0] > 0.9999f && MathF.Abs(c[1] - 0.537f) < 0.002f && c[2] == 0 && c[4] == 1 && MathF.Abs((float)Param("float_1") - 0.475f) < 1e-5f, $"the glow's own hue, DS3's strength at the port's exposure ({string.Join(" ", (float[])Param("color_0"))}, {Param("float_1")})");
+        Expect(Param("color_0") is float[] { Length: 5 } c && c[0] > 0.9999f && MathF.Abs(c[1] - 0.5325f) < 0.002f && c[2] == 0 && c[4] == 1 && MathF.Abs((float)Param("float_1") - 0.475f) < 1e-5f, $"the glow's own hue, DS3's strength at the port's exposure ({string.Join(" ", (float[])Param("color_0"))}, {Param("float_1")})");
         Expect(Param("float2_1") is float[] and [0.04f, 0.03f] && Param("float2_3") is float[] and [0f, 0f] && Param("float2_0") is float[] and [0f, 0f] && MathF.Abs(1.5f * (float)Param("float_2") - 1) < 1e-6f, "it drifts as DS3's, and nothing else of the shader's shows");
         Expect(port.Textures.IsSupersetOf(["m38_00_magma_01_a", "m38_00_magma_01_n", mask]) && !port.Textures.Contains("m38_00_magma_01_v") && port.Normals.ContainsKey("m38_00_magma_01_n") && port.Lavas.Glowing == 1, $"written and counted ({port.Lavas.Summary})");
 
@@ -1571,7 +1571,7 @@ public static partial class MapPortChecks
         Expect(Ripples(2) == "m40_00_water_01_n" && Ripples(0) == "m40_00_water_02_n" && port.Textures.IsSupersetOf(["m40_00_water_01_n", "m40_00_water_02_n"]), "the stronger ripples are the full ones, the others laid over them");
         Expect(Value("group_10_CommonUV-UVParam") is float[] { } g1 && g1.SequenceEqual([5f, 5f]) && Value("group_11_CommonUV-UVParam") is float[] { } g2 && MathF.Abs(g2[0] - 25) < 0.1f, "each at its DS3 size, the second's own UV set counted in");
         Expect(Value("_float_11") is 1f && Value("float2_2") is float[] { } d1 && d1.SequenceEqual([0.001f, 0.001f]) && Value("float2_4") is float[] { } d2 && MathF.Abs(d2[0] + 0.0002f) < 1e-5f, "at DS3's drift in a second");
-        Expect(Value("color_0") is float[] { Length: 5 } c && c[2] > c[1] && c[1] > c[0] && c[4] == 1 && Value("float3_2") is float[] { } none && none.All(v => v == 0), "in DS3's colour, the template's own murk gone");
+        Expect(Value("color_0") is float[] { Length: 5 } c && c[2] > c[1] && c[1] > c[0] && c[0] == spec.Fit.Colour.X && c[4] == 1 && Value("float3_2") is float[] { } none && none.All(v => v == 0), "in DS3's colour, the template's own murk gone");
         Expect(port.Textures.All(t => !t.EndsWith("_a", StringComparison.Ordinal)), "its picture is a colour now, not a texture");
 
         // Irithyll's wet marble: all picture and opaque at any depth is a floor, not water.

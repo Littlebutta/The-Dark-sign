@@ -22,7 +22,7 @@ namespace DarkSign.Porter.Maps;
 /// swell, both drifting, turn into one fixed slope (<see cref="GustSlope"/>) where a gust is (<see cref="Numbers.Gust"/>:
 /// the second weight times a second, fast drifting reading of the same texture). The ground is then laid over the ripples.
 /// "Laid over" is Photoshop's overlay (<see cref="Over"/>), which near flat is a sum. The gloss is the grain's blue, and the
-/// whole surface reflects 0.235.</item>
+/// whole surface reflects 0.04, as ordinary stone does (written 0.235, a colour picked on a screen: <see cref="MaterialColours"/>).</item>
 /// <item><b>Elden Ring</b>: three albedo and three drifting normal maps, mixed by the X and Y of a mask texture
 /// (sat(1 - 1.4 K (2 (1 - mask) - noise))), plus two more normal maps added on top. No vertex weights, no reflectance.</item>
 /// </list>
@@ -66,7 +66,7 @@ public static class MapSandBlends
         {
             float F(int id, float missing) => values.FirstOrDefault(p => p.Id == id && p.Type == 1) is { Values: { } v } && float.IsFinite(v[0]) ? v[0] : missing;
             Vector2 F2(int id, Vector2 missing) => values.FirstOrDefault(p => p.Id == id && p.Type == 2) is { Values: { } v } && float.IsFinite(v[0] + v[1]) ? new(v[0], v[1]) : missing;
-            float reflectance = values.FirstOrDefault(p => p.Id == 83 && p.Type == 11) is { Values: { } c } && float.IsFinite(c[0]) ? c[0] : 0.235f;
+            float reflectance = values.FirstOrDefault(p => p.Id == 83 && p.Type == 11) is { Values: { } c } && float.IsFinite(c[0]) ? MaterialColours.OfGxmd(c[0]) : MaterialColours.OfGxmd(0.235f);
             return new(F(141, 2), F(140, 0.75f), F(195, 0.5f), F(194, 0.8f), F(227, 1), F(228, 3.15f),
                 F2(181, new(0.0008f, 0)), F2(182, new(0.0003f)), F2(207, new(0.01f, 0.011f)), Math.Clamp(reflectance, 0, 1));
         }
@@ -313,10 +313,10 @@ public static class MapSandBlends
     }
 
     /// <summary>
-    /// How much brighter Elden Ring's sand has to be painted. Its shader reflects 0.04 at most, DS3's sand 0.235, in a
-    /// highlight so broad (gloss 0.2, Blinn-Phong power 6) that it is a second diffuse light more than a shine: about
-    /// three quarters of it come back over the hemisphere. That light goes into the colour, and what DS3 takes from the
-    /// colour for it comes off.
+    /// How much brighter Elden Ring's sand has to be painted. Its shader reflects 0.04 and no more. DS3's sand can reflect
+    /// more by its number (none of the game's does), in a highlight so broad (gloss 0.2, Blinn-Phong power 6) that it is a
+    /// second diffuse light more than a shine: about three quarters of it come back over the hemisphere. That light goes
+    /// into the colour, and what DS3 takes from the colour for what is reflected comes off.
     /// </summary>
     public static Vector3 Tint(Vector3 colour, float reflectance)
     {
@@ -505,8 +505,8 @@ public static class MapSandBlends
         var sources = recipe.Maps.DistinctBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(m => m.Name, m => find(m.Name), StringComparer.OrdinalIgnoreCase);
         if (sources.Values.Any(t => t is null) || Draw(recipe, m => sources[m.Name]!) is not var (rgba, w, h))
             return null;
-        // Two channels are enough: with a reflectance of 0.04 the gloss in a normal map's blue is hardly seen (Tint has DS3's
-        // highlight). BC5 keeps two better than BC7 does, and a 4096 texture of it is coded in seconds, not minutes.
+        // Two channels are enough: with a reflectance of 0.04 the gloss in a normal map's blue is hardly seen.
+        // BC5 keeps two better than BC7 does, and a 4096 texture of it is coded in seconds, not minutes.
         var (format, dxgi, tpf) = recipe.Part == "print" ? (CompressionFormat.Bc1, 72, (byte)0) : (CompressionFormat.Bc5, 83, TpfTwoChannels);
         return new TPF.Texture(name, tpf, 0, WeaponTextures.Encode(rgba, w, h, format, dxgi), TPF.TPFPlatform.PC);
     }

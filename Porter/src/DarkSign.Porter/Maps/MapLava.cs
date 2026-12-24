@@ -140,8 +140,11 @@ public static class MapLava
             else if (param.Name == "g_DiffuseMapColor" && param.Value is float[] { Length: 3 })
                 param.Value = new[] { 1f, 1f, 1f };
             else if (IsParam(param, "color_0"))
-                // The game reads it as a colour picked on a screen; the strength is float_1, which it takes as it is.
-                param.Value = new[] { Srgb(lava.Hue.X), Srgb(lava.Hue.Y), Srgb(lava.Hue.Z), 1f, 1f };
+            {
+                // The strength is float_1, which the game takes as it is.
+                var picked = MaterialColours.Picked(lava.Hue);
+                param.Value = new[] { picked.X, picked.Y, picked.Z, 1f, 1f };
+            }
             else if (IsParam(param, "float_1"))
                 param.Value = lava.Strength * lava.Scale;
             else if (IsParam(param, "float_2"))
@@ -154,12 +157,6 @@ public static class MapLava
                 param.Value = new[] { 0f, 0f };
             else if (IsParam(param, "float2_2") || IsParam(param, "float2_4"))
                 param.Value = new[] { 1f, 1f };
-    }
-
-    private static float Srgb(float linear)
-    {
-        linear = Math.Clamp(linear, 0, 1);
-        return linear <= 0.0031308f ? linear * 12.92f : 1.055f * MathF.Pow(linear, 1 / 2.4f) - 0.055f;
     }
 
     // ---- The glow as a mask ----

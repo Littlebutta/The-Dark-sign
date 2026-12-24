@@ -90,8 +90,11 @@ public static partial class MapPortChecks
             [new FLVER2.GXItem("GX14", 101, Gx14(float.NaN, 1, 1, 1))],
         ];
         MapUnlitLight.Look? Of(int gx) => MapUnlitLight.Read(lists, new FLVER2.Material("m", "", 0) { GXIndex = gx });
-        Expect(Of(0) == new MapUnlitLight.Look(new Vector3(1, 0.237f, 0.115f), 31) && Of(1) == new MapUnlitLight.Look(new Vector3(0.93f, 0.67f, 0.29f), 1.5f),
-            $"the colour and power from GX14 and from GXMD: {Of(0)} / {Of(1)}");
+        Expect(Of(0) == new MapUnlitLight.Look(new Vector3(1, 0.237f, 0.115f), 31) && Of(1) is { Power: 1.5f } picked
+               && new[] { picked.Colour.X, picked.Colour.Y, picked.Colour.Z }.Zip([237, 170, 73]).All(c => Near(c.First, MathF.Pow(c.Second / 255f, 2.2f))),
+            $"the colour and power from GX14 as they are, the colour of GXMD as the light it stands for: {Of(0)} / {Of(1)}");
+        Expect(Near(MaterialColours.OfGxmd(0.235f), 0.04f) && Near(MaterialColours.OfGxmd(MaterialColours.Picked(0.2f) + 1e-4f), 0.2f, 0.003f) && MaterialColours.Picked(1) == 1 && MaterialColours.OfGxmd(-1) == 0,
+            "a colour picked on a screen and back; DS3's 0.235 is the reflectance of ordinary stone");
         Expect(Of(2) is null && Of(3) is null && Of(-1) is null, "none where the model names none, or it isn't a number");
 
         // Through the port: Elden Ring's unlit material (a dome of one layer) and its legacy sky material (the moon).
@@ -116,7 +119,8 @@ public static partial class MapPortChecks
             var powers = port.MatbinFiles(0).Select(f => MATBIN.Read(f.Bytes)).Select(bin =>
             {
                 if (kind == "nolight")
-                    return bin.Params.Single(p => p.Name.EndsWith("_color_0")).Value is float[] c && c.Take(4).SequenceEqual([1f, 0.5f, 0.25f, 1f]) ? c[4] : -1;
+                    return bin.Params.Single(p => p.Name.EndsWith("_color_0")).Value is float[] c
+                        && c.Take(4).Zip([1f, MathF.Pow(0.5f, 1 / 2.2f), MathF.Pow(0.25f, 1 / 2.2f), 1f]).All(x => Near(x.First, x.Second)) ? c[4] : -1; // the game squares it
                 object V(string name) => bin.Params.Single(p => p.Name == name).Value;
                 return ((float[])V("g_DiffuseColor")).SequenceEqual([1f, 0.5f, 0.25f]) && !(bool)V("g_DiffuseColor_UseCAParam") && !(bool)V("g_DiffuseColorPower_UseCAParam")
                     ? (float)V("g_DiffuseColorPower") : -1;
@@ -198,8 +202,8 @@ public static partial class MapPortChecks
         Expect(string.Join(" ", bin.Samplers.Select(s => $"{s.Path}:{s.Unk14.X}x{s.Unk14.Y}")) == "m30_00_kumo_00_s:3x1 m30_00_sky_00_a:1x1 m30_00_kumo_01_a:2x1 m30_00_kumo_02_e:4x2",
             $"its four textures at DS3's tilings: {string.Join(" ", bin.Samplers.Select(s => s.Path + ":" + s.Unk14))}");
         var colour = (float[])bin.Params.Single(p => p.Name == "g_DiffuseMapColor").Value;
-        Expect(colour.Zip([0.9f, 0.6f, 0.3f]).All(p => Near(p.First, p.Second)) && !(bool)bin.Params.Single(p => p.Name == "g_GX_bOverrideCAParam").Value,
-            $"DS3's colour x power 2 x strength 0.5, the model's numbers used: {string.Join(", ", colour)}");
+        Expect(colour.Zip([MathF.Pow(229 / 255f, 2.2f), 0.6f * 0.6f * MathF.Pow(0.6f, 0.2f), MathF.Pow(76 / 255f, 2.2f)]).All(p => Near(p.First, p.Second)) && !(bool)bin.Params.Single(p => p.Name == "g_GX_bOverrideCAParam").Value,
+            $"the light of DS3's colour x power 2 x strength 0.5, the model's numbers used: {string.Join(", ", colour)}");
         Expect((bool)bin.Params.Single(p => p.Name == MapModelPort.NoShadowParam).Value, "a sky casts no shadow");
         Expect(new[] { "m30_00_kumo_00_s", "m30_00_kumo_01_a", "m30_00_kumo_02_e" }.All(port.Textures.Contains), $"every layer's texture is asked for: {string.Join(", ", port.Textures)}");
 

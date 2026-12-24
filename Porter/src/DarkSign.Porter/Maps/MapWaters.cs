@@ -450,12 +450,10 @@ public static class MapWaters
     private static bool Named(MATBIN.Param p, string name) =>
         p.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || p.Name.EndsWith("_snp_0_" + name, StringComparison.OrdinalIgnoreCase);
 
-    private static float Coded(float linear) => linear <= 0.0031308f ? linear * 12.92f : 1.055f * MathF.Pow(linear, 1 / 2.4f) - 0.055f;
-
     private static IEnumerable<(string Name, object Value)> Params(Fit fit, float secondStrength, Vector2 firstDrift, Vector2 secondDrift, float bend) =>
     [
-        // A colour parameter is sRGB, as the albedo textures are.
-        ("color_0", new[] { Coded(fit.Colour.X), Coded(fit.Colour.Y), Coded(fit.Colour.Z), 1f, 1f }),
+        // This shader takes its colour as the light it is (its metaparam's IsSrgb is off, MaterialColours).
+        ("color_0", new[] { fit.Colour.X, fit.Colour.Y, fit.Colour.Z, 1f, 1f }),
         ("float_5", fit.Share),
         ("float3_0", new[] { fit.Absorb.X, fit.Absorb.Y, fit.Absorb.Z }),
         ("float3_2", new[] { 0f, 0f, 0f }),
