@@ -83,7 +83,7 @@ internal static class ChrFlowSelfTest
             && back.Samplers.Select(s => s.Type).ToHashSet().SetEquals([ChrFlow.Vector, ChrFlow.Albedo, ChrFlow.Metallic, ChrFlow.Normal])
             && back.Samplers.All(s => s.Key == ChrFlow.Key(s.Type)) && back.Params.All(p => p.Key == ChrFlow.Key(p.Name))
             && back.Samplers.Single(s => s.Type == ChrFlow.Vector) is { Path: var flowPath, Unk14: var flowScale } && ItemText.Leaf(flowPath) == "c7096_goo_v.tif"
-            && MathF.Abs(flowScale.X * 35 - 1) < 1e-4f && MathF.Abs(flowScale.Y * 15 - 1) < 1e-4f
+            && flowScale == Vector2.One
             && ItemText.Leaf(back.Samplers.Single(s => s.Type == ChrFlow.Albedo).Path) == "c7096_goo_a.tif"
             && Number("0") == 0f && Number("1") == 0.75f && Number("2") == 0.25f
             && back.Params.Single(p => p.Name == "group_1_CommonUV-UVParam").Value is float[] and [35f, 15f]
