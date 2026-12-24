@@ -105,6 +105,8 @@ public static class MapEvents
             script.Events.First(e => e.ID == 0).Instructions.AddRange(talkLines);
             // DS3's music: the events that start and stop each of the map's tracks (MapMusic).
             int musicEvents = slot.Probe || music is null ? 0 : music.AddTo(script, slot.Er);
+            // A sky that is an object, and its see-through layers' own asset: switched together (MapSkyLayers).
+            int skyLines = slot.Probe ? 0 : MapSkyLayers.SwitchTogether(script, slot.Er);
             // DS3's map states: turn off what the ceremony the map loads in doesn't show, switch on a change (MapStates).
             int stateEvents = slot.Probe || stateParts is null || MapStates.For(slot.Ds3) is not { } states ? 0 : MapStates.AddTo(script, states, MapSkyLayers.With(slot.Er, stateParts(slot)));
             // DS3's room backdrops: shown only while the player stands in their room, the sky around it hidden there (MapRoomBackdrops).
@@ -113,6 +115,7 @@ public static class MapEvents
             summary.Add($"{slot.Er} (from {slot.Ds3}): {port.Stats}" + (musicEvents > 0 ? $", {musicEvents} music events" : "")
                         + (stateEvents > 0 ? $", {stateEvents} map state events ({stateParts!(slot).Count} parts switch with the ceremony)" : "")
                         + (roomEvents > 0 ? $", {roomEvents} room backdrop events" : "")
+                        + (skyLines > 0 ? $", {skyLines} lines switch a sky with its see-through layers" : "")
                         + (left.People.Count > 0 ? $", left-out people {string.Join(" ", left.People.Select(p => $"{p.Key} {p.Value}"))}: {port.AbsentAreaChecks} region checks answered from DS3's map, {talkLines.Count} talk flags on at load ({string.Join(" ", left.TalkFlags)})" : "")
                         + (poseEvents > 0 ? $", {port.PoseSwaps} lines swap posed objects through {poseEvents} pose events ({poses.Copies.Count} copies)" : ""));
         }

@@ -1890,18 +1890,25 @@ public static class MapPorter
                + (lines.Count > 0 ? Environment.NewLine + string.Join(Environment.NewLine, lines) : "");
     }
 
-    /// <summary>The "sky layers" step: the see-through layers' models placed over their skies in every ported layout (<see cref="MapSkyLayers"/>).</summary>
+    /// <summary>
+    /// The "sky layers" step: the see-through layers' models placed over their skies in every ported layout, those of
+    /// skies that are objects built first (<see cref="MapSkyLayers"/>).
+    /// </summary>
     private static string PlaceSkyLayers(PorterContext ctx, IEnumerable<MapId> maps)
     {
         var lines = new List<string>();
         int count = 0;
-        foreach (var er in maps.Where(er => MapSkyLayers.Of(er).Count > 0))
+        var (assets, note) = _objects?.ConvertSkyLayers() ?? (new Dictionary<string, string>(), "object skies: no objects ported");
+        lines.Add("  " + note);
+        foreach (var er in maps.Where(er => assets.Count > 0 || MapSkyLayers.Of(er).Count > 0))
         {
             var path = ctx.ModPath(ModParts(MsbPath(er)));
             if (!File.Exists(path))
                 continue;
             var msb = MSBE.Read(DCX.Decompress(File.ReadAllBytes(path), out var compression));
-            var placed = MapSkyLayers.Place(msb, er);
+            var placed = MapSkyLayers.Place(msb, er, assets);
+            if (placed.Count == 0)
+                continue;
             File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
             count += placed.Count;
             lines.Add($"  {er}: {string.Join("; ", placed)}");

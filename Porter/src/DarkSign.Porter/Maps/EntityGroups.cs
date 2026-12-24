@@ -23,5 +23,5 @@ public static class EntityGroups
     public static bool IsGroup(long id) => id > 0 && id % 10_000 / 1000 is >= 5 and <= 7;
 
     /// <summary>Map-local numbers of the groups the port adds, above every group of DS3's maps (none reaches 7900).</summary>
-    public const int FirstPose = 7900, LastPose = 7959, FirstWave = 7960, LastWave = 7989;
+    public const int FirstPose = 7900, LastPose = 7959, FirstWave = 7960, LastWave = 7989, FirstSky = 7990, LastSky = 7999;
 }
