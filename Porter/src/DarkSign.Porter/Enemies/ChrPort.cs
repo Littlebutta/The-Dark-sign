@@ -903,7 +903,7 @@ public static partial class ChrPort
             {
                 var throws = ThrowRows.Port(erThrow, ds3.Get("ThrowParam"),
                     result.Params.Where(p => p.Plan.Method != Method.Stats && p.Plan.NewChr > 0).Select(p => (p.Plan.TemplateChr, p.Plan.NewChr, p.Plan.Ds3.Chr)));
-                result.Notes.Add($"throws: {throws.Copied} template backstab, riposte and grab rows and {throws.Ds3Grabs} DS3 grabs for {throws.Characters} ported characters (ThrowParam {ThrowRows.Base:N0}+)");
+                result.Notes.Add($"throws: {throws.Copied} template backstab and riposte rows and {throws.Ds3Grabs} DS3 grabs for {throws.Characters} ported characters (ThrowParam {ThrowRows.Base:N0}+)");
             }
             catch (Exception ex) when (ex is not OutOfMemoryException) { result.Notes.Add($"throws: not ported ({Describe(ex)}); ported enemies can't be backstabbed, riposted or grab"); }
         int friendly = MakePeopleFriendly(regulation.Get("NpcParam")!, result.Params);

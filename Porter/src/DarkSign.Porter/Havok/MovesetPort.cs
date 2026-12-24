@@ -352,7 +352,7 @@ public static partial class MovesetPort
                 && (Has(ds3Id) || paired && erId is >= 32000 and < 33000 && ds3Id is >= 34000 and < 35000 && Has(ds3Id - 1000)));
             return new(clipMoves.Count, lean);
         }
-        int clipIdsFree = Math.Max(0, ClipBudget.Limit - nextInternalId + 1 - ClipBudget.ArtReserve - (SpellPort.Planned.Count > 0 ? ClipBudget.SpellReserve : 0));
+        int clipIdsFree = Math.Max(0, ClipBudget.Limit - nextInternalId + 1 - ClipBudget.ArtReserve - (SpellPort.Planned.Count > 0 ? ClipBudget.SpellReserve : 0) - Enemies.ThrowVictims.Reserve);
         // A class's moveset is only built for weapons that don't get their own; an own moveset left out sends its
         // weapons to their class's, which may then need building, so this repeats until nothing more is left out.
         var modes = new Dictionary<(int Ds3Section, int Ds3ArtSection, int TemplateSection), ClipBudget.Mode>();
@@ -391,6 +391,9 @@ public static partial class MovesetPort
         // DS3's spells (SpellPort): their cast animations' events and their params' effects are converted with the rest.
         var spells = SpellPort.Planned;
         ds3SectionEvents.AddRange(SpellCastEvents(ds3Main, Ds3Tae, spells));
+        // The player's side of DS3's grabs (ThrowVictims): what is held, dies, struggles and gets free, with their effects.
+        var throwMoves = VictimMoves(ds3Archives, ds3);
+        ds3SectionEvents.AddRange(VictimEvents(Ds3Tae, throwMoves));
         var wantedEffects = effectEvents.Ids(ds3SectionEvents).ToHashSet();
         // The effects that aren't in a move's own effect events: what the weapons' SpEffects look like (worn, on hit,
         // cast by a move or a behaviour) and what their bullets show. These rows are ported as the moves convert, after
@@ -950,6 +953,19 @@ public static partial class MovesetPort
                 report.Write(ctx);
                 SpellPort.Applied = true;
             }
+        int victimMoves = 0;
+        if (throwMoves.Count > 0)
+            using (Timing.Stage("grabbed player"))
+                try
+                {
+                    victimMoves = PortVictims(erArchives, erMain, animFiles, Ds3Tae, ds3Hkx, ds3Skeleton, erSkeleton, behavior, throwMoves, ref nextInternalId, effectEvents, effects, soundPort);
+                }
+                catch (Exception e) when (e is not OutOfMemoryException)
+                {
+                    Console.WriteLine($"grabs: DS3's moves of the grabbed player failed ({e.GetType().Name}: {e.Message})");
+                    foreach (var line in (e.StackTrace ?? "").Split('\n').Take(8))
+                        Console.WriteLine("  " + line.Trim());
+                }
         var timingReport = ctx.WorkPath("reports", "moveset-timing.tsv");
         Directory.CreateDirectory(Path.GetDirectoryName(timingReport)!);
         File.WriteAllLines(timingReport, timing);
@@ -983,7 +999,7 @@ public static partial class MovesetPort
                 .Concat(wideCategories.Select(e => $"{e.Key}\t{e.Value}")));
         else
             File.Delete(table);
-        if (portedGroups == 0 && artResult.Arts == 0 && spellCasts == 0)
+        if (portedGroups == 0 && artResult.Arts == 0 && spellCasts == 0 && victimMoves == 0)
             return;
         using var output = new MemoryStream();
         new HavokBinarySerializer().Write(behavior, output);
