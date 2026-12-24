@@ -63,7 +63,25 @@ public sealed class BulletPort
         ("SpHomingYAngleForEnemy", "predictionShootObserveTime"), ("bulletEmitter_ShootInterval1", "intervalCreateWaitTime"),
         ("LaunchType", "sfxPostureType"), ("EmittePosRadius", "randomCreateRadius"), ("subLife", "lifeRandomRange"),
         ("subHomingAngle", "homingAngleX"),
+        // Three more flags by place (0x9C bit 6, 0xC3 bits 1 and 6), read by the same functions in both programs (DS3
+        // 1.15.2 +0x97c6d2, +0x979d21, +0x9754b1; Elden Ring 2.7.2 +0x39c6a7, +0x398c59, +0x392dc1): beams that start
+        // where their owner looks, arrows and breath that leave no hit effect on what they go through, and soul masses
+        // whose number doesn't follow the caster's intelligence (Halflight's).
+        ("IsEmittedBullet", "isOwnerOverrideInitAngle"), ("IsAttachAttackSfx", "isDisableHitSfx_byChrAndObj"), ("IsDisableIntScale", "isNonDependenceMagicForFunnleNum"),
     ];
+
+    /// <summary>
+    /// The NpcThinkParam row a floating bullet looks for targets with, of Elden Ring's Glintblade Phalanx. Both programs
+    /// treat a bullet as one of a mass that hovers by its caster and flies off by itself only when it names such a row
+    /// (autoSearchNPCThinkID above 0: DS3 +0x97534e, Elden Ring +0x392c70). The field used to be cleared, so
+    /// Homing Soulmass, Homing Crystal Soulmass, Affinity, the Crystal Sage's, Halflight's and the Soul of Cinder's
+    /// masses were plain bullets. DS3's rows see 10 to 15 m, this one 13 m.
+    /// </summary>
+    internal const int Seeker = 1_000_100;
+
+    /// <summary>DS3's groups of bullets with a most at a time (Poison Mist 1, Warmth 1) get rows of their own from here,
+    /// in the order of DS3's param; the field is one byte and Elden Ring's groups end at 93.</summary>
+    internal const int FirstLimit = 100;
 
     // Same name in both games and the same meaning.
     private static readonly string[] Shared =
@@ -72,7 +90,7 @@ public sealed class BulletPort
         "maxVellocity", "minVellocity", "accelTime", "homingBeginDist", "hitRadius", "hitRadiusMax", "spreadTime", "expDelay",
         "dmgHitRecordLifeTime", "externalForce", "numShoot", "homingAngle", "shootAngle", "shootAngleInterval", "shootAngleXInterval",
         "damageDamp", "fireDamageDamp", "thunderDamageDamp", "staminaDamp", "knockbackDamp", "shootAngleXZ", "lockShootLimitAng",
-        "atkAttribute", "spAttribute", "Material_AttackType", "Material_AttackMaterial", "launchConditionType",
+        "Material_AttackType", "launchConditionType",
         "isAttackSFX", "isEndlessHit", "isPenetrateMap", "isHitBothTeam", "isUseMultiDmyPolyIfPlace", "isHitForceMagic",
         "isIgnoreSfxIfHitWater", "isIgnoreMoveStateIfHitWater", "isHitDarkForceMagic", "darkDamageDamp",
     ];
@@ -96,24 +114,27 @@ public sealed class BulletPort
         [("sfxIdBullet", "sfxId_Bullet"), ("sfxIdHit", "sfxId_Hit"), ("sfxIdFlick", "sfxId_Flick")];
 
     private readonly PARAM _er, _ds3;
+    private readonly PARAM? _erLimits, _ds3Limits;
     private readonly object?[] _defaults;
     private readonly SpEffectPort? _spEffects;
     private readonly Func<int, int> _portAttack;
     private readonly Dictionary<int, int> _ported = [];
     private readonly List<(PARAM.Row Row, string Field, int Ds3Fxr)> _pending = [];
     private int _next = FirstNewId;
-    private int _bound, _unbound, _launchChanged;
+    private int _bound, _unbound;
     private FxrPort.Result? _effects;
 
     /// <param name="portAttack">Ports a DS3 AtkParam_Pc row and returns its Elden Ring ID (the DS3 ID when it has no row).</param>
     public BulletPort(ParamStore er, ParamStore ds3, SpEffectPort? spEffects, Func<int, int> portAttack)
         : this(er.Get("Bullet") ?? throw new InvalidDataException("Elden Ring has no Bullet param"),
-            ds3.Get("Bullet") ?? throw new InvalidDataException("DS3 has no Bullet param"), spEffects, portAttack)
+            ds3.Get("Bullet") ?? throw new InvalidDataException("DS3 has no Bullet param"), spEffects, portAttack, er.Get("BulletCreateLimitParam"), ds3.Get("BulletCreateLimitParam"))
     {
     }
 
-    internal BulletPort(PARAM er, PARAM ds3, SpEffectPort? spEffects, Func<int, int> portAttack)
+    internal BulletPort(PARAM er, PARAM ds3, SpEffectPort? spEffects, Func<int, int> portAttack, PARAM? erLimits = null, PARAM? ds3Limits = null)
     {
+        _erLimits = erLimits;
+        _ds3Limits = ds3Limits;
         _er = er;
         _ds3 = ds3;
         _defaults = ParamDefaults.Common(_er);
@@ -124,7 +145,7 @@ public sealed class BulletPort
     public int Count => _ported.Count(p => p.Value > 0);
 
     public string Summary => $"{Count} DS3 bullets ported, {_bound} of their effects shown, {_unbound} left empty (effect not converted), " +
-        $"{_launchChanged} follow-up conditions DS3-only (254/255) made Elden Ring's 0";
+        $"{_ported.Values.Count(id => id > 0 && ParamDefaults.Int(_er[id]!, "autoSearchNPCThinkID") > 0)} of them hover and seek by themselves";
 
     /// <summary>The Elden Ring ID for a DS3 bullet, porting it (and what it references) on first use; -1 when DS3 has none.</summary>
     public int Port(int ds3Id)
@@ -145,22 +166,20 @@ public sealed class BulletPort
             ParamDefaults.Copy(source, Ds3Name(source, field), row, field);
         foreach (var (ds3Field, erField) in Renamed)
             ParamDefaults.Copy(source, ds3Field, row, erField);
+        HitKinds.Bullet(source, row);
         // DS3 keeps these as one bit per field; Elden Ring as a 3-bit number in the same bits.
         ParamDefaults.Set(row, "FollowType", Bits(source, "FollowType0", "FollowType1", "FollowType2"));
         ParamDefaults.Set(row, "EmittePosType", Bits(source, "EmittePosType0", "EmittePosType1", "EmittePosType2"));
         ParamDefaults.Set(row, "attachEffectType", Bits(source, "attachEffectType0", "attachEffectType1"));
-        int launch = ParamDefaults.Int(source, "launchConditionType");
-        ParamDefaults.Set(row, "launchConditionType", LaunchCondition(launch));
-        if (LaunchCondition(launch) != launch)
-            _launchChanged++;
+        ParamDefaults.Set(row, "launchConditionType", LaunchCondition(ParamDefaults.Int(source, "launchConditionType")));
         // DS3's one "goes through" byte is Elden Ring's two bits, characters and objects.
         int penetrate = ParamDefaults.Int(source, "isPenetrate") != 0 ? 1 : 0;
         ParamDefaults.Set(row, "isPenetrateChr", penetrate);
         ParamDefaults.Set(row, "isPenetrateObj", penetrate);
-        // References to DS3 things Elden Ring numbers differently or doesn't have: AI, objects, limit groups, sounds.
-        ParamDefaults.Set(row, "autoSearchNPCThinkID", -1);
+        ParamDefaults.Set(row, "autoSearchNPCThinkID", ParamDefaults.Int(source, "autoSearchNpcThinkId") > 0 ? Seeker : 0);
+        ParamDefaults.Set(row, "createLimitGroupId", Limit(ParamDefaults.Int(source, "LimitBulletParamId")));
+        // References to DS3 things Elden Ring numbers differently or doesn't have: objects, sounds.
         ParamDefaults.Set(row, "assetNo_Hit", -1);
-        ParamDefaults.Set(row, "createLimitGroupId", 0);
         foreach (var sound in new[] { "seId_Bullet1", "seId_Bullet2", "seId_Hit", "seId_Flick" })
             ParamDefaults.Set(row, sound, -1);
         ParamDefaults.Set(row, "sfxId_ForceErase", -1);
@@ -187,16 +206,34 @@ public sealed class BulletPort
     }
 
     /// <summary>
-    /// When a bullet's follow-up (HitBulletID) is made, in Elden Ring's terms. Both games' field holds the same small
-    /// conditions (0 always, 1 hit water, 2 hit water or swamp, 3 didn't hit an enemy, 4 hit an enemy, ...), but DS3
-    /// also writes 254 (life ran out) and 255 (hit the ground or an enemy): Smithbox's DS3 enum, RULE 3. Elden Ring's
-    /// own 15,475 bullets never use 254 or 255 (measured on 1.0.417's vanilla regulation.bin, fx21), Yapped Rune Bear's
-    /// Elden Ring enum lists only 0-6, and 80% of its bullets that make a follow-up use 0. DS3 chains a ground trail
-    /// with 255 (the Immolation Tinder's art: ten bullets, each made where the last one lands); with 255 kept, the
-    /// ported trail never showed in game (Devin, 1.0.417); that 255 is why is an inference, not seen in game. Both become 0: the follow-up is made whenever the
-    /// bullet ends, which for a bullet falling to the ground (the trails) is where it lands, as in DS3.
+    /// When a bullet's follow-up (HitBulletID) is not made, in Elden Ring's numbers. Both programs decide it by the same
+    /// rule (DS3 1.15.2 +0x97d5b0, Elden Ring 2.7.2 +0x39da50) from what the bullet hit: 0 always made, 1 not in water, 2
+    /// not in water or a swamp, 3 only when what it hit survives a check of its own. DS3's 254, made only when the bullet hit
+    /// nothing (its life ran out), is Elden Ring's 4, and DS3's 255, made only when it did hit something, Elden Ring's 5;
+    /// Elden Ring never makes one for a number it doesn't know, which is why ported ground trails didn't show with 255
+    /// kept (1.0.417). After that both were 0, so the fireballs of the Demon Prince and Midir also burst in
+    /// mid-air when they had missed (306 bullets), and Hexing Urns and jailers' breath went on after a hit (41).
     /// </summary>
-    internal static int LaunchCondition(int ds3) => ds3 is 254 or 255 ? 0 : ds3;
+    internal static int LaunchCondition(int ds3) => ds3 switch { 254 => 4, 255 => 5, _ => ds3 };
+
+    /// <summary>The BulletCreateLimitParam row for DS3's group, 0 (no limit) when there is none.</summary>
+    private int Limit(int ds3Group)
+    {
+        if (ds3Group <= 0 || _erLimits is null || _ds3Limits?[ds3Group] is not { } source || ParamDefaults.Int(source, "maxAmmount") is not (> 0 and var most))
+            return 0;
+        int id = FirstLimit + _ds3Limits.Rows.IndexOf(source);
+        if (id > byte.MaxValue)
+            return 0;
+        if (_erLimits[id] is null)
+        {
+            var row = new PARAM.Row(id, "[DS3 port]", _erLimits.AppliedParamdef);
+            ParamDefaults.Set(row, "limitNum_byGroup", most);
+            ParamDefaults.Set(row, "isLimitEachOwner", 1); // as every group of Elden Ring's
+            _erLimits.Rows.Add(row);
+            _erLimits.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
+        }
+        return id;
+    }
 
     private int PortEffect(int ds3Id) => ds3Id > 0 && _spEffects?.Port(ds3Id) is > 0 and var id ? id : -1;
 

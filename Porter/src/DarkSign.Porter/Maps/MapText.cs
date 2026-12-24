@@ -194,6 +194,21 @@ public static class MapText
         return string.Join(Environment.NewLine, lines);
     }
 
+    /// <summary>Adds these words, under these numbers, to a text file of the mod's copy of an Elden Ring binder.</summary>
+    public static void AddTo(PorterContext ctx, GameArchives er, string erBinder, string stem, IReadOnlyDictionary<int, string> words)
+    {
+        var modPath = ctx.ModPath(MapPorter.ModParts(erBinder));
+        var (vanilla, compression) = er.ReadWithCompression(erBinder);
+        var binder = BND4.Read(File.Exists(modPath) ? DCX.Decompress(File.ReadAllBytes(modPath)) : vanilla);
+        var file = Target(binder, stem) ?? throw new InvalidDataException($"{ItemText.Leaf(erBinder)} has no {stem} file");
+        var fmg = FMG.Read(file.Bytes);
+        foreach (var (id, text) in words)
+            fmg[id] = text;
+        file.Bytes = fmg.Write();
+        Directory.CreateDirectory(Path.GetDirectoryName(modPath)!);
+        File.WriteAllBytes(modPath, DcxPack.Compress(binder.Write(), compression));
+    }
+
     private static string WriteOne(PorterContext ctx, GameArchives ds3, GameArchives er, string erBinder, string stem,
         string[] ds3Binders, string[] ds3Names, IReadOnlyCollection<int> used, string what, IReadOnlyDictionary<int, string>? goods = null)
     {

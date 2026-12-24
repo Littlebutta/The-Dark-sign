@@ -122,41 +122,13 @@ public sealed class ChrEffects
 
     public IReadOnlyDictionary<int, Built> Characters => _built;
 
-    /// <summary>DS3's SpEffectVfxParam (null when not read).</summary>
-    public PARAM? Ds3Vfx { get; set; }
-
-    /// <summary>
-    /// The strength DS3 gives a character's ember glow maps (<see cref="Ds3Glow"/>, GXMD 338) from its start by a SpEffect,
-    /// or null for the model's own. A SpEffect's visual can carry one (SpEffectVfxParam EmissiveIntensityScale; -1 = none).
-    /// The Abyss Watchers' swords (c3040_WP_A_0620_em, the molten blade) are 0 in the model and light only in their second
-    /// phase, when event 13305814 sets SpEffect 12240 (vfx 50470: 3); the Soul of Cinder's embers are 1 in the model.
-    /// Elden Ring has one model for all of a character's rows, so a SpEffect counts only when every NpcParam row of the
-    /// character starts with one that sets a strength. Up to 1.0.949 every such map was lit (the Watchers fought with molten
-    /// swords from the first second; Devin, 4 Dec), up to 1.0.973 one row was enough (Friede's robe glowed from her intro
-    /// cutscene on; Devin, 8 Dec), and up to 1.0.111x a character went all dark or all lit, whatever its model's numbers say.
-    /// </summary>
-    public float? EmberScale(int ds3Chr)
-    {
-        if (_ds3Npc is null || _ds3SpEffects is null || Ds3Vfx is null)
-            return null;
-        float? Scale(int id) => id > 0 && _ds3SpEffects[id] is { } sp ? sp.Cells.Where(c =>
-                c.Def.InternalName.StartsWith("EffectVfx", StringComparison.OrdinalIgnoreCase) || c.Def.InternalName.StartsWith("vfxId", StringComparison.OrdinalIgnoreCase))
-            .Select(c => System.Convert.ToInt32(c.Value) is > 0 and var vfx && Ds3Vfx[vfx] is { } v ? EmberScaleOf(v) : null).Max() : null;
-        float? least = null;
-        foreach (var row in _ds3Npc.Rows.Where(r => r.ID / 100 == ds3Chr))
-        {
-            if (row.Cells.Where(c => c.Def.InternalName.StartsWith("spEffectID", StringComparison.OrdinalIgnoreCase))
-                    .Select(c => Scale(System.Convert.ToInt32(c.Value))).Max() is not { } own)
-                return null;
-            least = MathF.Min(least ?? own, own);
-        }
-        return least;
-    }
-
-    /// <summary>The strength a DS3 SpEffectVfxParam row gives a character's ember glow maps (EmissiveIntensityScale), or null when it sets none.</summary>
-    public static float? EmberScaleOf(PARAM.Row vfx) =>
-        vfx.Cells.FirstOrDefault(c => c.Def.InternalName.StartsWith("EmissiveIntensityScale", StringComparison.OrdinalIgnoreCase))?.Value is float f && f >= 0 ? f : null;
-
+    /// <summary>The sounds DS3's event scripts play from the characters' banks: DS3 character, DS3 sound, its new number.</summary>
+    public IEnumerable<(int Ds3Chr, int Ds3, int Er)> ScriptedSounds() =>
+        from built in _built.Values
+        from sound in _sounds?.Scripted(built.Plan.Ds3.Chr) ?? []
+        let number = built.Sounds?.Map(sound.Kind, sound.Id)
+        where number is not null
+        select (built.Plan.Ds3.Chr, sound.Id, number.Value);
 
     /// <summary>Files written straight into the mod folder (the sound banks), for the enemy port's manifest.</summary>
     public ConcurrentBag<string> Written { get; } = [];
@@ -249,8 +221,6 @@ public sealed class ChrEffects
             var scripts = ScriptEffects.Read(ds3, notes);
             var fx = new ChrEffects(ctx, er, erParams.Get("NpcParam"), ds3Params.Get("NpcParam"), ds3Params.Get("SpEffectParam"),
                 new Ds3EffectRefs(ds3Params, "BehaviorParam", "AtkParam_Npc"), events, new FxrPort.ChrConverter(ds3Fx, er), layout, planned, sounds, swing, sound, scripts);
-            try { fx.Ds3Vfx = ds3Params.Get("SpEffectVfxParam"); }
-            catch (Exception e) when (e is not OutOfMemoryException) { notes.Add($"DS3 SpEffectVfxParam not read ({ChrPort.Describe(e)}): ember glow maps stay lit"); }
             foreach (var g in erEvents.Where(e => e.Group is not null).GroupBy(e => e.Type))
                 fx.Groups[g.Key] = g.First().Group!;
             foreach (var g in erEvents.GroupBy(e => e.Type))
@@ -501,7 +471,8 @@ public sealed class ChrEffects
         if (_sounds is not null)
         {
             var wantedSounds = ds3Events.Where(e => IsSoundType(e.Type)).Select(PortedSound).OfType<(int Kind, int Id)>()
-                .Concat(effects.Sounds.Select(id => (5, id))).Where(s => SoundPort.Letter(s.Item1) is not null).Distinct().ToList();
+                .Concat(effects.Sounds.Select(id => (5, id))).Concat(_sounds.Scripted(plan.Ds3.Chr))
+                .Where(s => SoundPort.Letter(s.Item1) is not null).Distinct().ToList();
             try
             {
                 sounds = _sounds.Build(plan, wantedSounds, effects.UnheldSounds);

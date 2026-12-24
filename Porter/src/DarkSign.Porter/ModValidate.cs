@@ -115,6 +115,8 @@ public static partial class ModValidate
             catch (Exception e) { r.Error($"{key} does not open: {e.GetType().Name}: {e.Message}"); return null; }
         }
 
+        CheckGrabs(r, mod.Get("ThrowParam"), Binder("chr", "c0000.anibnd.dcx"));
+
         // 2. Params each ported row points at.
         var sections = new Dictionary<int, List<int>>(); // moveset section -> base rows using it
         var soundOffsets = new Dictionary<int, int>();
@@ -433,6 +435,26 @@ public static partial class ModValidate
             }
         }
         r.Info($"sounds: {media} embedded media in {banks} banks; {clashing.Count} media IDs stand for different sounds in different banks ({clashes} banks disagree with the first)");
+    }
+
+    /// <summary>Every ported enemy's grab has its held, death and death pose for the player in a00.tae (ThrowVictims).</summary>
+    internal static void CheckGrabs(Report r, PARAM? throws, BND4? anibnd)
+    {
+        var numbers = throws?.Rows.Where(t => t.ID >= Enemies.ThrowRows.Base && Field(t, "AtkChrId") > 0 && Field(t, "DefChrId") == 0)
+            .GroupBy(t => Field(t, "defAnimId")).ToDictionary(g => g.Key, g => g.Select(t => Field(t, "AtkChrId")).Distinct().ToList()) ?? [];
+        if (numbers.Count == 0)
+            return;
+        if (anibnd is null || MovesetPort.BinderLeaf(anibnd, "a00.tae") is not { } file)
+        {
+            r.Error($"grabs: {numbers.Count} grabs of ported enemies need moves of the player's and the mod has no c0000.anibnd with an a00.tae");
+            return;
+        }
+        TAE.ValidateEventBank = false;
+        var have = TAE.Read(file.Bytes).Animations.Select(a => a.ID).ToHashSet();
+        var lost = numbers.Where(n => Enumerable.Range(0, 3).Any(part => !have.Contains(n.Key + part))).ToList();
+        foreach (var (number, characters) in lost.Take(10))
+            r.Error($"grabs: the player has no move {number} (held, dying or dead) in a00.tae; {string.Join(", ", characters.Take(5).Select(c => $"c{c}"))} would hold a standing player");
+        r.Info($"grabs: the player has moves of DS3's for {numbers.Count - lost.Count} of the {numbers.Count} grabs of ported enemies");
     }
 
     private static void CheckBehaviour(Report r, BND4? behbnd, HashSet<int> sections, Dictionary<int, TAE?> taes)

@@ -36,6 +36,11 @@ public sealed class ChrSounds
     private readonly ConcurrentDictionary<uint, byte> _staged = new();
     private long _cached;
     private int _encrypted;
+    private ILookup<int, (int Kind, int Id)> _scripted = Array.Empty<(int Chr, (int, int) Sound)>().ToLookup(s => s.Chr, s => s.Sound);
+
+    /// <summary>The sounds of a DS3 character's own files that DS3's event scripts play (<see cref="ScriptSounds"/>):
+    /// its bank gets them with those its moves play.</summary>
+    public IEnumerable<(int Kind, int Id)> Scripted(int ds3Chr) => _scripted[ds3Chr];
 
     public sealed class Result
     {
@@ -140,7 +145,12 @@ public sealed class ChrSounds
             throw new InvalidDataException($"no template sound found in {SoundPort.Bank}");
         if (Directory.Exists(Staging(ctx)))
             Directory.Delete(Staging(ctx), true);
-        return new ChrSounds(ctx, er, ds3, main, bank.BankId, templateIds, SoundPort.Ds3Events(ctx, ds3));
+        var events = SoundPort.Ds3Events(ctx, ds3);
+        return new ChrSounds(ctx, er, ds3, main, bank.BankId, templateIds, events)
+        {
+            _scripted = ScriptSounds.OfGame(ds3, events).Where(s => s.Home == ScriptSounds.Home.Character && SoundPort.Letter(s.Kind) is not null)
+                .ToLookup(s => s.Chr, s => (s.Kind, s.Id)),
+        };
     }
 
     private static (WwiseBank.HircObject Event, WwiseBank.HircObject Action, WwiseBank.HircObject Sound)? Template(WwiseBank bank, List<int> ids) =>

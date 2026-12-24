@@ -50,7 +50,12 @@ namespace DarkSign.Porter;
 /// <item>All layers of an event start together when it plays (FMOD Designer's layers; the start time of a sound in
 /// its layer is not read).</item>
 /// <item>Several waves in one sound definition are random variants. Their weights and the definition's play mode
-/// are not read, nor are the envelopes (volume by distance, DSP effects).</item>
+/// are not read, nor are the envelopes that drive DSP effects.</item>
+/// <item>Volume by distance (2026-12-24, 15 files): the EPRP chunk holds the envelopes' points (u32 count, then f32 x,
+/// f32 y, u32 shape, 1 in 579 of 583). An unnamed envelope whose second field is 12 is the layer's volume over the
+/// parameter its next-to-last field names, x running 0..1 to the event's maximum distance: 3,369 of 4,335 go straight
+/// from 1 to 0, 328 pass 0.34 at 86%. The y is taken as linear volume like the file's other volumes. DS3's events set
+/// FMOD's custom rolloff (mode 0x4080010) with a minimum distance of 0, so this envelope is all that fades them.</item>
 /// <item>Loop modes: 1 plays once, 0 loops until the event is stopped, 2 loops and plays its end when stopped
 /// (FMOD Designer's "one-shot", "loop and cutoff", "loop and play to end"; the names are a guess, that modes 0
 /// and 2 loop is supported by their samples carrying FSB loop points).</item>
@@ -84,6 +89,9 @@ public sealed class Fev
         /// <summary>The names its envelopes give (an envelope drives a DSP effect or a property such as volume by a
         /// parameter: "FMOD Lowpass", "Volume"...); empty names left out.</summary>
         public IReadOnlyList<string> Envelopes { get; init; } = [];
+        /// <summary>The layer's volume over the listener's distance: how far along to the event's
+        /// <see cref="Event.MaxDistance"/> (0..1) and the linear volume there (1 = unchanged). Empty: the same everywhere.</summary>
+        public IReadOnlyList<(float At, float Gain)> Fade { get; init; } = [];
     }
 
     public sealed record Event(string Name, IReadOnlyList<Layer> Layers)
@@ -107,6 +115,8 @@ public sealed class Fev
         public int MaxPlaybacks { get; init; }
         /// <summary>The distance at which the event is no longer heard (0 when the header holds none).</summary>
         public float MaxDistance { get; init; }
+        /// <summary>Whether the event plays in the listener's ears instead of at a spot (FMOD_2D of the mode bits).</summary>
+        public bool Is2D { get; init; }
         /// <summary>The categories the event is in (FMOD Designer categories carry the mixer's effects and levels).</summary>
         public IReadOnlyList<string> Categories { get; init; } = [];
         /// <summary>The event's user properties as text ("playDistance=40").</summary>
@@ -161,6 +171,8 @@ public sealed class Fev
     private const int SoundSize = 58;
     private const int PropertySetSize = 74;
     private const uint OneShotFlag = 0x80000;
+    private const uint Mode2D = 0x8; // FMOD_2D; FMOD_3D is 0x10
+    private const uint VolumeEnvelope = 12;
 
     // A sound definition: its wave files and the index of its property record.
     private sealed record Definition(List<string> Waves, int PropertySet);
@@ -173,7 +185,7 @@ public sealed class Fev
         if (!Is(d))
             return;
         // "RIFF" size "FEV ", then "FMT " and a LIST whose chunks follow its form tag.
-        (int At, int Size) strr = default, lgcy = default;
+        (int At, int Size) strr = default, lgcy = default, eprp = default;
         for (int at = 12; at + 8 <= d.Length;)
         {
             var tag = Encoding.ASCII.GetString(d, at, 4);
@@ -183,6 +195,7 @@ public sealed class Fev
             if (tag == "LIST") { at += 12; continue; }
             if (tag == "STRR") strr = (at + 8, size);
             if (tag == "LGCY") lgcy = (at + 8, size);
+            if (tag == "EPRP") eprp = (at + 8, size);
             at += 8 + size + (size & 1);
         }
         if (strr.Size < 4 || lgcy.Size < HeaderSize)
@@ -201,6 +214,12 @@ public sealed class Fev
             strings[i] = Encoding.ASCII.GetString(d, start, end - start);
         }
 
+        // The envelopes' points, which every envelope names by index: a u32 count, then x, y and the curve's shape each.
+        var points = new List<(float X, float Y)>();
+        if (eprp.Size >= 4)
+            for (int i = 0, n = BitConverter.ToInt32(d, eprp.At); i < n && 16 + 12L * i <= eprp.Size; i++)
+                points.Add((BitConverter.ToSingle(d, eprp.At + 4 + 12 * i), BitConverter.ToSingle(d, eprp.At + 8 + 12 * i)));
+
         int lgcyEnd = lgcy.At + lgcy.Size;
         var definitions = ReadDefinitions(d, lgcy.At, lgcyEnd, strings, out int listAt);
         Definitions = definitions.Count;
@@ -218,7 +237,7 @@ public sealed class Fev
             var name = strings[BitConverter.ToInt32(d, p + 4)];
             int end = -1;
             List<Layer>? layers = null;
-            try { layers = ReadLayers(d, p + HeaderSize, lgcyEnd, definitions, propertySets, out end); }
+            try { layers = ReadLayers(d, p + HeaderSize, lgcyEnd, definitions, propertySets, points, out end); }
             catch (Exception e) when (e is IndexOutOfRangeException or ArgumentException or OverflowException) { }
             if (layers is null)
             {
@@ -235,8 +254,14 @@ public sealed class Fev
             var properties = new List<string>();
             try { tail = SkipTail(d, end, lgcyEnd, categories, properties); }
             catch (Exception e) when (e is IndexOutOfRangeException or ArgumentException or OverflowException) { }
+            // A layer's volume envelope runs over the event's first parameter: the distance, but in a handful of events.
+            bool byDistance = end + 8 <= lgcyEnd && BitConverter.ToInt32(d, end) > 0
+                              && BitConverter.ToInt32(d, end + 4) is var parameter && parameter >= 0 && parameter < strings.Length && strings[parameter] == "(distance)";
+            if (!byDistance)
+                layers = [.. layers.Select(l => l with { Fade = [] })];
             _events.TryAdd(name, new Event(name, layers)
             {
+                Is2D = (BitConverter.ToUInt32(d, p + 52) & Mode2D) != 0,
                 Categories = categories, Properties = properties, Header = d.AsSpan(p, HeaderSize).ToArray(),
                 Volume = Field(24, 1, 0, 8), Pitch = Field(28, 0, -1, 1), PitchRandom = Math.Abs(Field(32, 0, -1, 1)),
                 VolumeRandomMin = 1 - Field(36, 0, 0, 1), MaxDistance = Field(60, 0, 0, 100_000),
@@ -264,7 +289,8 @@ public sealed class Fev
     }
 
     // The layers at p (their u32 count first); null when they don't read. end: the first byte after them.
-    private static List<Layer>? ReadLayers(byte[] d, int p, int limit, List<Definition> definitions, List<PropertySet> propertySets, out int end)
+    private static List<Layer>? ReadLayers(byte[] d, int p, int limit, List<Definition> definitions, List<PropertySet> propertySets,
+        List<(float X, float Y)> points, out int end)
     {
         end = -1;
         int count = BitConverter.ToInt32(d, p);
@@ -280,6 +306,7 @@ public sealed class Fev
                 return null;
             var waves = new List<string>();
             var named = new List<string>();
+            List<(float At, float Gain)> fade = [];
             // The layer's level, pitch and loop mode are its first sound's (no DS3 layer has more than one).
             int loopMode = 1;
             PropertySet set = new(1, 1, 0, 0);
@@ -305,16 +332,24 @@ public sealed class Fev
                     named.Add(Encoding.ASCII.GetString(d, nameAt + 4, p - nameAt - 5));
                 if (p < 0 || p + 16 > limit)
                     return null;
-                uint points = BitConverter.ToUInt32(d, p + 12);
-                if (points > 4096)
+                uint used = BitConverter.ToUInt32(d, p + 12);
+                if (used > 4096)
                     return null;
-                p += 16 + 4 * (int)points + 8;
+                int indices = p + 16;
+                bool volume = BitConverter.ToInt32(d, nameAt - 4) == -1 && p <= nameAt + 5 && BitConverter.ToUInt32(d, p + 4) == VolumeEnvelope;
+                p += 16 + 4 * (int)used + 8;
                 if (p > limit)
                     return null;
+                // Its last two fields: which of the event's parameters it runs over, and one not known.
+                if (volume && fade.Count == 0 && BitConverter.ToInt32(d, p - 8) == 0)
+                    for (int i = 0; i < used; i++)
+                        if (BitConverter.ToInt32(d, indices + 4 * i) is var point && point >= 0 && point < points.Count
+                            && points[point] is var (x, y) && float.IsFinite(x) && float.IsFinite(y))
+                            fade.Add((Math.Clamp(x, 0, 1), Math.Clamp(y, 0, 1)));
             }
             layers.Add(new Layer(waves)
             {
-                Envelopes = named, LoopMode = loopMode, Volume = set.Volume, VolumeRandomMin = set.VolumeRandomMin, Pitch = set.Pitch, PitchRandom = set.PitchRandom,
+                Envelopes = named, Fade = fade, LoopMode = loopMode, Volume = set.Volume, VolumeRandomMin = set.VolumeRandomMin, Pitch = set.Pitch, PitchRandom = set.PitchRandom,
             });
         }
         end = p;
