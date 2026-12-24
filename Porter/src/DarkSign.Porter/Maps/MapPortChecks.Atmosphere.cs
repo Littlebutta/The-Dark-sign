@@ -88,14 +88,14 @@ public static partial class MapPortChecks
             ("Bloom[Yebis]", "Bloom", [P("Yebis-GlareLuminance", GPARAM.ParamType.Float, luminance, 0), P("Yebis-GlareThreshold", GPARAM.ParamType.Float, threshold, 0),
                 P("Yebis-GlareNumLevels", GPARAM.ParamType.IntA, levels, 0), P("Yebis-GlareBloomGaussianRadiusScale", GPARAM.ParamType.Float, radius, 0)]),
             ("Tone Map[Yebis]", "Tone Map", [P("Yebis-FilmicContrast", GPARAM.ParamType.Float, contrast, 0)]));
-        var wall = MapGlow.For(Ds3(6, 0.3f, 8, 1.5f, 0.15f))!.Value;
-        var irithyll = MapGlow.For(Ds3(3, 0.5f, 6, 0.5f, 0.3f))!.Value;
+        var wall = MapBloom.For(Ds3(6, 0.3f, 8, 1.5f, 0.15f))!.Value;
+        var irithyll = MapBloom.For(Ds3(3, 0.5f, 6, 0.5f, 0.3f))!.Value;
         Expect(Math.Abs(wall.Strength - 0.928) < 0.001 && Math.Abs(wall.Threshold - 0.366) < 0.001 && wall.Radius == 1.5f, $"the High Wall's glow: {wall}");
         Expect(Math.Abs(irithyll.Strength - 0.348) < 0.001 && Math.Abs(irithyll.Threshold - 0.59) < 0.001 && irithyll.Radius == 0.5f, $"Irithyll's glow: {irithyll}");
 
         var slot = Draw(("Tone Map[Yebis]", "Tone Map", [P("GS Presents - ToneMap-Exposure", GPARAM.ParamType.Float, 1.4f, 0, 10)]), ("Bloom[Yebis]", "Bloom", []));
-        var note = MapGlow.Apply(slot, Ds3(6, 0.3f, 8, 1.5f, 0.15f));
-        MapGlow.Apply(slot, Ds3(6, 0.3f, 8, 1.5f, 0.15f));
+        var note = MapBloom.Apply(slot, Ds3(6, 0.3f, 8, 1.5f, 0.15f));
+        MapBloom.Apply(slot, Ds3(6, 0.3f, 8, 1.5f, 0.15f));
         var back = GPARAM.Read(slot.Write());
         var bloom = MapAtmosphere.Group(back, "Bloom")!;
         var ids = back.Unk3s.Single(u => u.GroupIndex == back.Groups.IndexOf(bloom)).ValueIDs;
@@ -104,8 +104,8 @@ public static partial class MapPortChecks
         var values = bloom.Params.Select(p => Convert.ToDouble(p.Values[0])).ToList();
         Expect(values.Zip([1, 8, wall.Strength, wall.Threshold, 1, 1.5, 0, 1, 0.8]).All(v => Math.Abs(v.First - v.Second) < 1e-5) && note!.Contains("strength 0.928"),
             $"DS3's glow after a write and a read: {string.Join(" ", values)} ({note})");
-        Expect(MapGlow.Apply(slot, Draw()) == "glow: none, as in DS3" && Convert.ToInt32(MapAtmosphere.Group(slot, "Bloom")!.Params[0].Values[0]) == 0, "none without DS3's numbers");
-        Expect(MapGlow.Apply(Draw(("Bloom[Yebis]", "Bloom", [])), Ds3(6, 0.3f, 8, 1.5f, 0.15f)) is null && MapGlow.Apply(new GPARAM(), Draw()) is null, "draw params without the groups are left alone");
+        Expect(MapBloom.Apply(slot, Draw()) == "glow: none, as in DS3" && Convert.ToInt32(MapAtmosphere.Group(slot, "Bloom")!.Params[0].Values[0]) == 0, "none without DS3's numbers");
+        Expect(MapBloom.Apply(Draw(("Bloom[Yebis]", "Bloom", [])), Ds3(6, 0.3f, 8, 1.5f, 0.15f)) is null && MapBloom.Apply(new GPARAM(), Draw()) is null, "draw params without the groups are left alone");
     }
 
     /// <summary>

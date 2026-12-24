@@ -15,7 +15,7 @@ namespace DarkSign.Porter.Maps;
 /// offset (<see cref="SunTurn"/>).</item>
 /// <item>VolumetricFog: the Elden Ring fog that draws DS3's distance fog (<see cref="Ds3Fog"/>).</item>
 /// <item>The darker edges of DS3's picture (<see cref="MapVignette"/>).</item>
-/// <item>Bloom: DS3's glow round bright things (<see cref="MapGlow"/>).</item>
+/// <item>Bloom: DS3's glow round bright things (<see cref="MapBloom"/>).</item>
 /// <item>ColorGrading off, so no colosseum's tint is laid over DS3's colours.</item>
 /// </list>
 /// Every other group stays the host's.
@@ -460,7 +460,7 @@ public static class MapAtmosphere
             changes.Add(toneNote);
         if (lightReference is not null && MapVignette.Apply(gparam, ds3) is { } edges)
             changes.Add(edges);
-        if (lightReference is not null && MapGlow.Apply(gparam, ds3) is { } glow)
+        if (lightReference is not null && MapBloom.Apply(gparam, ds3) is { } glow)
             changes.Add(glow);
         float ds3Scale = 0;
         if (lightReference is not null)

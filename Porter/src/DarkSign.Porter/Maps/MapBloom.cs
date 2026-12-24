@@ -21,7 +21,7 @@ namespace DarkSign.Porter.Maps;
 /// one is narrower than any of DS3's. It has eight at most, so eight stand for DS3's six or eight.
 /// </para>
 /// </summary>
-public static class MapGlow
+public static class MapBloom
 {
     /// <summary>Elden Ring's most levels.</summary>
     public const int Levels = 8;
