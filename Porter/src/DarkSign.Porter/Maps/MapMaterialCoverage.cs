@@ -40,6 +40,7 @@ public static class MapMaterialCoverage
         (new(@"^MultiBlend[234]_et1$"), null),
         (new(@"^RockBlend$"), null),
         (new(@"^SandBlend(_2)?$"), null),
+        (new(@"^Rotten$"), "the breathing edge of its rot"),
         (new(@"^(MultiBlend2_et1_nolight_MuitiBlendMask|Fujir_Nolight_OpacityBlend)$"), null),
         (new(@"^GXFlver_ColDifSpcBump(MulMask)?_SnowLt$"), "the snow on top"),
         (new(@"^(GXFlver_ColDifSpcPom(MulMask)?(Env)?|MultiBlend2_et1_p|MultiBlend[23]_et1_e)$"), null),

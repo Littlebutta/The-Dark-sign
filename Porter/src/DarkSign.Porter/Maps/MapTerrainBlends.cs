@@ -47,6 +47,9 @@ public static class MapTerrainBlends
     // its blend bytes drew the 1.0.366 dome as a patchwork of sky and cloud triangles (blue shards over map 3's church).
     private static readonly Regex NotGround = new(@"NoLight|scroll", RegexOptions.IgnoreCase);
     private static readonly Regex FirstLayerSlot = new(@"(GSBlendMap_[A-Za-z]+Map_)0$", RegexOptions.IgnoreCase);
+    // M[Rotten]_l (m45 001100: the rotten ground of Ariandel's settlement) is a two-layer blend too, snow under rot, with
+    // slots named "Rotten_snp_Texture2D_7_AlbedoMap_1". Until 2026-12-24 it showed its snow alone.
+    private static readonly Regex RottenMtd = new(@"^M\[Rotten\]", RegexOptions.IgnoreCase);
 
     /// <summary>
     /// How many layers a DS3 terrain blend material type has, or 0 for any other material (sky domes included: their
@@ -56,8 +59,29 @@ public static class MapTerrainBlends
     {
         var name = Path.GetFileNameWithoutExtension(ItemText.Leaf(mtd ?? ""));
         var m = BlendMtd.Match(name);
-        return NotGround.IsMatch(name) ? 0 : m.Success ? m.Groups[1].Value[0] - '0' : GlowMtd.IsMatch(name) ? 2 : 0;
+        return NotGround.IsMatch(name) ? 0 : m.Success ? m.Groups[1].Value[0] - '0' : GlowMtd.IsMatch(name) || RottenMtd.IsMatch(name) ? 2 : 0;
     }
+
+    /// <summary>
+    /// What DS3's Rotten shader does with the weight of the rot before it blends as every other two-layer shader does,
+    /// null for any other material: the weight counts (float_1 + sin time) x float_0 times (8 and 16 in the one material
+    /// there is), times the rot's own red and its edge texture. So the rot is there wherever a vertex has any weight at
+    /// all, but for a thin ragged edge that breathes. Elden Ring's blend stands still, and the two textures count with
+    /// their mean. The blend's one number (0.5) is both how far the edge texture reaches in and how sharp the step is.
+    /// </summary>
+    private static (float Gain, float K)? Rot(FLVER2 flver, FLVER2.Material m, Func<string, MapWaters.Texel?>? look)
+    {
+        if (!RottenMtd.IsMatch(Path.GetFileNameWithoutExtension(ItemText.Leaf(m.MTD ?? ""))))
+            return null;
+        var values = MapUnlitLight.ParamsOf(flver.GXLists, m);
+        float F(int id, float missing) => values.FirstOrDefault(p => p.Id == id && p.Type == 1) is { Values: { } v } && float.IsFinite(v[0]) ? v[0] : missing;
+        float Mean(FLVER2.Texture? t, float missing) => t is not null && look?.Invoke(t.Path) is { } texel ? texel.Colour.X : missing;
+        float red = Mean(Slot(m, "AlbedoMap", 1), 0.2f), edge = Mean(EdgeSlot(m), 0.5f);
+        return (MathF.Max(1, F(324, 16) * F(326, 8) * red * edge), MathF.Max(0, F(309, 0.5f)));
+    }
+
+    private static FLVER2.Texture? EdgeSlot(FLVER2.Material m) =>
+        m.Textures.FirstOrDefault(t => t.ParamName.EndsWith("BlendEdgeTexture", StringComparison.OrdinalIgnoreCase) && t.Path.Length > 0);
 
     /// <summary>The layer (from 1) a material is the copy for, or 0 for a terrain blend's own material.</summary>
     public static int LayerOf(FLVER2.Material m)
@@ -175,10 +199,13 @@ public static class MapTerrainBlends
         if (shown.Count < 2 || !plan.Has(shown.Count))
             return 0;
         var list = shown.Select(k => LayerOf(material, k)).ToList();
-        var edge = material.Textures.FirstOrDefault(t => t.ParamName.EndsWith("BlendEdgeTexture", StringComparison.OrdinalIgnoreCase) && t.Path.Length > 0);
+        var edge = EdgeSlot(material);
         var edgeName = edge is null ? null : MapLayeredMaterials.Name(edge);
         var (k, sharpness, scale) = MapLayeredMaterials.TerrainNumbers(flver, material);
-        float W(FLVER.Vertex v, int i) => i < shown.Count ? Weight(v, entry, shown[i] - 1) : 0;
+        var rot = Rot(flver, material, plan.TextureLook);
+        if (rot is { } r)
+            (k, sharpness) = (r.K, r.K);
+        float W(FLVER.Vertex v, int i) => i < shown.Count ? MathF.Min(1, Weight(v, entry, shown[i] - 1) * (rot?.Gain ?? 1)) : 0;
         // Two layers that give off light: a shader of its own, which mixes as the three-layer one does.
         if (shown.Count == 2 && plan.Takes(MapGlow.LayeredKind))
             list = list.Select((l, i) => MapGlow.Layer(material, flver.GXLists, shown[i], plan.TextureLook) is { } glow ? l with { Glow = glow } : l).ToList();
@@ -339,7 +366,8 @@ public static class MapTerrainBlends
     }
 
     private static FLVER2.Texture? Slot(FLVER2.Material m, string role, int layer) =>
-        m.Textures.FirstOrDefault(t => t.ParamName.EndsWith($"GSBlendMap_{role}_{layer}", StringComparison.OrdinalIgnoreCase) && t.Path.Length > 0);
+        m.Textures.FirstOrDefault(t => (t.ParamName.EndsWith($"GSBlendMap_{role}_{layer}", StringComparison.OrdinalIgnoreCase)
+            || (t.ParamName.StartsWith("Rotten_", StringComparison.OrdinalIgnoreCase) && t.ParamName.EndsWith($"_{role}_{layer}", StringComparison.OrdinalIgnoreCase))) && t.Path.Length > 0);
 
     /// <summary>A copy of a terrain blend material that shows layer k through the first layer's texture slots.</summary>
     public static FLVER2.Material Layer(FLVER2.Material m, int layer)

@@ -1135,7 +1135,7 @@ public static partial class MapPortChecks
             "SoulsFormats reads the four weight bytes as two UV entries (c0, c1 and c2, c3)");
         Expect(MapTerrainBlends.WeightEntry(ds3, ds3.Meshes[0]) == 2, "the weights are UV entry 2");
         foreach (var (mtd, n) in new[] { ("M[ARSN]_4m_l", 4), ("MultiBlend\\M[ARSN]_2m_et1_l", 2), ("M[ARSN]_3m", 3), ("M[ARSN]_l_m", 0), ("M[ARSN]_l", 0), ("M[ARSN]_m", 0),
-                                         ("M[ARSN]_2m_pom_l", 2), ("M[A]_2m_NoLight_scroll", 0), ("M[ARSN]_l_m_em", 2), ("M[ARSN]_m_em_Mask2", 2), ("M[ARSN]_l_em", 0) })
+                                         ("M[ARSN]_2m_pom_l", 2), ("M[A]_2m_NoLight_scroll", 0), ("M[ARSN]_l_m_em", 2), ("M[ARSN]_m_em_Mask2", 2), ("M[ARSN]_l_em", 0), ("M[Rotten]_l", 2) })
             Expect(MapTerrainBlends.LayerCount(mtd) == n, $"{mtd} has {MapTerrainBlends.LayerCount(mtd)} layers, not {n}");
 
         var (port, hostBnd) = VisualPort();
