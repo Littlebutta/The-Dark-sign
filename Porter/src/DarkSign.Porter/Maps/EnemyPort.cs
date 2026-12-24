@@ -172,8 +172,9 @@ public static class EnemyPort
 
         /// <summary>
         /// A DS3 summon or invader ("... - White Phantom", "... - Mad Phantom", "Dark Spirit ..."): DS3 places them
-        /// out of sight and only an event or a summon sign brings them in. Standing as a hostile Elden Ring person they
-        /// attacked the player at map 2's start (1.0.340: knocked down again and again), so they are left out.
+        /// out of sight, its scripts keep them switched off, and only an event or a summon sign brings them in. One no
+        /// script switches would stand there and attack (1.0.340, before the scripts were ported: the player was knocked
+        /// down again and again at map 2's start), so only those the scripts switch are placed.
         /// </summary>
         public static bool IsPhantom(string name) =>
             name.Contains("Phantom", StringComparison.OrdinalIgnoreCase) || name.Contains("Dark Spirit", StringComparison.OrdinalIgnoreCase);
@@ -417,7 +418,7 @@ public static class EnemyPort
         var layers = MapStates.Layers(ds3, ds3Id);
         var states = MapStates.Plan(ds3, ds3Id, erId);
         var stateSwitched = states.Where(t => t.Kind == MapStates.Kind.Enemy).Select(t => t.Ds3Name).ToHashSet(StringComparer.Ordinal);
-        int otherState = 0, phantoms = 0, logic = 0;
+        int otherState = 0, phantoms = 0, summoned = 0, logic = 0;
         var otherStateNames = new Dictionary<string, int>();
         // A version DS3's scripts switch on and off stays: the scripts pick which version stands (quest state, or a dice
         // roll: Hawkwood sits in one of two spots), and leaving one out makes the person vanish when the script picks
@@ -445,7 +446,8 @@ public static class EnemyPort
                 continue;
             }
             ErEnemy? who;
-            if (what.Npc && People.IsPhantom(what.Name))
+            bool phantom = what.Npc && People.IsPhantom(what.Name);
+            if (phantom && !Scripted(src))
             {
                 phantoms++;
                 npcs++;
@@ -515,7 +517,8 @@ public static class EnemyPort
                 skipped++;
                 continue;
             }
-            var seat = what.Npc ? seats?.GetValueOrDefault(src.Name) : null;
+            // A summon waits at DS3's own spot: the place a script warps it to is where it goes once it has been summoned.
+            var seat = what.Npc && !phantom ? seats?.GetValueOrDefault(src.Name) : null;
             if (seat is not null)
             {
                 // Two versions of one person (DS3 enables one by quest state) share a seat: only the first stands, unless
@@ -606,6 +609,8 @@ public static class EnemyPort
             if (!what.Npc && !invisible)
                 table?.Add(string.Join('\t', ds3Id, src.Name, src.EntityID, erId, part.Name, part.EntityID, src.ModelName, src.NPCParamID,
                     Clean(what.Name), what.Boss ? 1 : 0, who.Source == "ported DS3 character" ? "ported" : "stand-in", who.Model, who.NpcParam, who.ThinkParam));
+            if (phantom)
+                summoned++;
             if (what.Npc)
             {
                 peoplePlaced++;
@@ -638,8 +643,10 @@ public static class EnemyPort
             notes.Add($"{unseenPlaced} DS3 characters DS3 never draws placed unseen, {unseenPlaced - leaders - helpers} on Elden Ring's invisible dummy {InvisibleModel} with DS3's NpcParam rows (boss health holders, dummies the scripts use), {leaders} on its group leader {Enemies.GroupLeaders.Model} (patrols that walk together, groups woken by one watcher) and {helpers} as helpers that attack unseen (the Demon Prince's and the Demon Clerics' fire orbs, the Judicators' spirits)");
         if (logic > 0)
             notes.Add($"{logic} DS3 logic characters left out (not ported on the invisible dummy, or walking a route / leading a platoon, or a target dummy on a body): DS3 shows nothing there");
+        if (summoned > 0)
+            notes.Add($"people: {summoned} DS3 summons and invaders placed; DS3's scripts keep them switched off until their sign is used or they invade");
         if (phantoms > 0)
-            notes.Add($"people: {phantoms} DS3 summons and invaders (White/Mad Phantom, Dark Spirit) left out: they only appear when summoned or invading");
+            notes.Add($"people: {phantoms} DS3 summons and invaders (White/Mad Phantom, Dark Spirit) left out: no DS3 script switches them, so they would stand there from the start");
         if (scriptedVersions > 0 || scriptedSeats > 0)
             notes.Add($"people: {scriptedVersions} later quest versions and {scriptedSeats} versions sharing a seat placed because DS3's scripts switch them on and off (they pick the version that stands)");
         if (laterNames.Count > 0)
