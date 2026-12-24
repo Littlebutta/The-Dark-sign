@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text;
 using SoulsFormats;
+using ChrBlend = DarkSign.Porter.Enemies.ChrBlend;
 using ChrPort = DarkSign.Porter.Enemies.ChrPort;
 
 namespace DarkSign.Porter.Maps;
@@ -177,6 +178,7 @@ public static class MapPorter
         MapColourGrading.Clear();
         _partNames.Clear();
         _coverage.Clear();
+        _objectMaterials = [];
         _viewWorld.Clear();
         _viewPieces.Clear();
         MapRoomBackdrops.Clear();
@@ -292,6 +294,11 @@ public static class MapPorter
             Step(report, "cutscene models", _objects.ConvertCutsceneModels);
             materials.AddRange(_objects.Models.MatbinFiles(0));
             report.AppendLine("objects: " + _objects.Models.Shine.Summary);
+            Step(report, "object materials", () =>
+            {
+                _objectMaterials = MapMaterialCoverage.Rows("objects", _objects.Models.Seen, _objects.TimesPlaced, Ds3Shaders(ds3));
+                return string.Join('\n', MapMaterialCoverage.Summary(_objectMaterials).Select(line => "objects: " + line));
+            });
             foreach (var areaTextures in textures.Values)
                 _objects.GiveTextures(areaTextures, ported[0].Slot.Ds3);
             Step(report, "object port", _objects.WriteReports);
@@ -571,6 +578,7 @@ public static class MapPorter
             var coverageFile = ctx.WorkPath("reports", MapCoverage.ReportFile);
             Directory.CreateDirectory(Path.GetDirectoryName(coverageFile)!);
             File.WriteAllText(coverageFile, MapCoverage.Tsv(coverage));
+            File.WriteAllText(ctx.WorkPath("reports", MapMaterialCoverage.ReportFile), MapMaterialCoverage.Tsv(coverage.SelectMany(r => r.Materials).Concat(_objectMaterials)));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -1229,6 +1237,22 @@ public static class MapPorter
         {
             report.AppendLine($"  piece report: FAILED: {ex.Message}");
         }
+        // Which DS3 materials the port draws fully, in part, or doesn't know (MapMaterialCoverage).
+        IReadOnlyList<MapMaterialCoverage.Row> materialRows = [];
+        if (copied == 0 && test == PieceTest.None)
+            try
+            {
+                uint layers = MapStates.Layers(ds3Msb, ds3Id);
+                var placed = ds3Msb.Parts.MapPieces.Where(p => !missingModels.Contains(p.ModelName) && MsbPort.HelperKind(p, layers) is null)
+                    .GroupBy(p => ModelNumber(p.ModelName), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+                materialRows = MapMaterialCoverage.Rows(ds3Id.ToString(), models.Seen, m => placed.GetValueOrDefault(m), Ds3Shaders(ds3));
+                foreach (var line in MapMaterialCoverage.Summary(materialRows))
+                    report.AppendLine("  " + line);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                report.AppendLine($"  DS3 materials: FAILED: {ex.Message}");
+            }
         // Large pieces load their full textures from further out (MapDrawParams.TextureBySize).
         {
             try
@@ -1564,7 +1588,7 @@ public static class MapPorter
                     ObjectsDs3 = ds3Msb.Parts.Objects.Count, ObjectsPlaced = objectsPlaced?.Placed ?? 0,
                     EnemiesPlaced = enemiesPlaced?.Placed ?? 0, EnemiesPorted = enemiesPlaced?.Ported ?? 0,
                     EnemyStandIns = enemiesPlaced?.StandIns ?? 0, EnemiesNothing = enemiesPlaced?.Skipped ?? 0,
-                    BossFights = bossWarps.Fights, BossWarps = bossWarps.Warps,
+                    BossFights = bossWarps.Fights, BossWarps = bossWarps.Warps, Materials = materialRows,
                     Failed = MapCoverage.FailedLines(report.ToString(reportStart, report.Length - reportStart)),
                 });
             }
@@ -1678,6 +1702,15 @@ public static class MapPorter
     private static readonly Dictionary<MapId, HashSet<string>> _collisionNames = [];
     /// <summary>Each ported map's coverage row, for the side-by-side summary at the end of the run (<see cref="MapCoverage"/>).</summary>
     private static readonly List<MapCoverage.Row> _coverage = [];
+
+    private static List<MapMaterialCoverage.Row> _objectMaterials = [];
+
+    // The DS3 shader a material's MTD names.
+    private static Func<string, string?> Ds3Shaders(GameArchives ds3)
+    {
+        var mtds = ChrBlend.Ds3Mtds(ds3);
+        return mtd => mtds.TryGetValue(ChrBlend.Key(mtd), out var draw) && draw.Shader is { Length: > 0 } shader ? shader : null;
+    }
 
     /// <summary>Each map this run ported, for the "view lists" step.</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<MapId, MapViewLists.MapData> _viewWorld = new();

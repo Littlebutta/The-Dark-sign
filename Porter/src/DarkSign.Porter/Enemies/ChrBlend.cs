@@ -36,6 +36,9 @@ public static class ChrBlend
     public readonly record struct Ds3Draw(int BlendMode, int AlphaRef, bool CutOut = false, int AlphaSpread = 0, float Emission = 1, float Bloom = 0,
         ChrLayers.Mix Layers = ChrLayers.Mix.None)
     {
+        /// <summary>The name of the DS3 shader that draws it ("GXFlver_ColDifSpcBumpDOL"), "" when the file names none.</summary>
+        public string Shader { get; init; } = "";
+
         /// <summary>The cut of a material DS3 cuts out without a g_AlphaRef (its hair): Elden Ring's own hair and fur use 50.</summary>
         public const int DefaultCut = 50;
 
@@ -107,7 +110,8 @@ public static class ChrBlend
             else if (p.Name.Contains("AlphaTest", StringComparison.OrdinalIgnoreCase) && p.Value is true or int and > 0)
                 alphaSwitch = true;
         var (emission, bloom) = Ds3Glow.Read(mtd);
-        return new Ds3Draw(blend, alphaRef, alphaSwitch || CutsOut(mtd.ShaderPath ?? "") || CutsOut(name), alphaSpread, emission, bloom, ChrLayers.MixOf(mtd.ShaderPath));
+        return new Ds3Draw(blend, alphaRef, alphaSwitch || CutsOut(mtd.ShaderPath ?? "") || CutsOut(name), alphaSpread, emission, bloom, ChrLayers.MixOf(mtd.ShaderPath))
+            { Shader = Path.GetFileNameWithoutExtension(ItemText.Leaf((mtd.ShaderPath ?? "").Replace('/', '\\'))) };
     }
 
     /// <summary>

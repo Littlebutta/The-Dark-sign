@@ -1120,7 +1120,7 @@ public sealed class ObjectPort
                 flver.Nodes.Add(new FLVER.Node { Name = assetName, ParentIndex = -1, FirstChildIndex = -1, NextSiblingIndex = -1, PreviousSiblingIndex = -1 });
         }
         var textures = OwnTextures(objbnd);
-        nodeNote = models.ConvertObject(flver, MaterialId, keepNodes: moving is not null, Shines(textures, models));
+        nodeNote = models.ConvertObject(flver, MaterialId, keepNodes: moving is not null, Shines(textures, models), assetName);
         if (moving is null && flver.Nodes.Count > 0 && flver.Nodes.All(n => !n.Name.Equals(assetName, StringComparison.OrdinalIgnoreCase)))
             flver.Nodes[0].Name = assetName;
 
@@ -1190,7 +1190,7 @@ public sealed class ObjectPort
         try
         {
             var flver = FLVER2.Read(file.Bytes);
-            _models.ConvertObject(flver, MaterialId, keepNodes: true, Shines(OwnTextures(objbnd), _models));
+            _models.ConvertObject(flver, MaterialId, keepNodes: true, Shines(OwnTextures(objbnd), _models), asset.Name);
             FlverMaterialNumbers.Apply(flver);
             Enemies.ChrModel.OneVertexBuffer(flver);
             var lower = asset.Name.ToLowerInvariant();
@@ -1754,6 +1754,9 @@ public sealed class ObjectPort
         if (File.Exists(table))
             File.Delete(table);
     }
+
+    /// <summary>How many objects of the maps are an asset of this name.</summary>
+    public int TimesPlaced(string name) => _assets.Values.Where(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Sum(a => a.Placed);
 
     /// <summary>
     /// Writes the file list (for the next run's clean-up), darksign_objects.tsv (DS3 model -> asset, for the F1 menu

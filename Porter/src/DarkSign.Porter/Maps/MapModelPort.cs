@@ -235,6 +235,9 @@ public sealed class MapModelPort
     /// <summary>What <see cref="MapSurfaces"/> did to this port's materials, for the port log.</summary>
     public MapSurfaces.Stats Shine { get; } = new();
 
+    /// <summary>Every converted model's DS3 materials and what became of them (<see cref="MapMaterialCoverage"/>).</summary>
+    public MapMaterialCoverage.Seen Seen { get; } = new();
+
     /// <summary>A new port with the same templates and none of this one's materials (one per map).</summary>
     public MapModelPort Fresh() => new(_templates, _templateFlver)
         { VanillaMaterials = VanillaMaterials, TemplateTextures = TemplateTextures, TintMaterials = TintMaterials, TintPlain = TintPlain, Masks = Masks, Shines = Shines,
@@ -887,13 +890,14 @@ public sealed class MapModelPort
     /// (<see cref="KeepNodes"/>), instead of being baked into one rigid model.</param>
     /// <param name="shines">As <see cref="Shines"/>, for this object: DS3's objects carry their own reflectance maps.</param>
     /// <returns>A note when <paramref name="keepNodes"/> could not keep every vertex on its node, else null.</returns>
-    public string? ConvertObject(FLVER2 flver, MapId ds3Id, bool keepNodes = false, Func<string, bool>? shines = null)
+    /// <param name="name">What <see cref="Seen"/> knows the object by; null leaves it out.</param>
+    public string? ConvertObject(FLVER2 flver, MapId ds3Id, bool keepNodes = false, Func<string, bool>? shines = null, string? name = null)
     {
         int riding = 0;
         Dictionary<FLVER.Vertex, int>? nodes = keepNodes ? KeepNodes(flver, out riding) : null;
         if (!keepNodes)
             BakeNodes(flver);
-        ConvertFlver(flver, ds3Id, shines: shines);
+        ConvertFlver(flver, ds3Id, shines: shines, seenAs: name);
         if (flver.Meshes.Count == 0)
             throw new InvalidDataException("only effect, decal, water or shadow meshes, which have no Elden Ring material yet");
         for (int i = 0; i < flver.Materials.Count; i++)
@@ -1230,8 +1234,12 @@ public sealed class MapModelPort
 
     /// <param name="model">The map piece's model number ("000080"), to find its placements in <see cref="OverlayBacking"/>; null for objects.</param>
     /// <param name="shines">As <see cref="Shines"/>, for this model alone.</param>
-    private void ConvertFlver(FLVER2 flver, MapId ds3Id, string? model = null, Func<string, bool>? shines = null)
+    /// <param name="seenAs">What <see cref="Seen"/> knows the model by, when not by <paramref name="model"/>.</param>
+    private void ConvertFlver(FLVER2 flver, MapId ds3Id, string? model = null, Func<string, bool>? shines = null, string? seenAs = null)
     {
+        seenAs ??= model;
+        var before = seenAs is null ? null : new MapMaterialCoverage.Before(flver);
+        var read = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // The piece tests and the tints write no texture of their own over DS3's.
         shines = VanillaMaterials || TemplateTextures || TintMaterials ? null : shines ?? Shines;
         var bboxMin = flver.Header.BoundingBoxMin;
@@ -1378,6 +1386,8 @@ public sealed class MapModelPort
         {
             if (layered.Materials.TryGetValue(m, out var spec))
             {
+                foreach (var name in spec.Layers.SelectMany(l => new[] { l.Albedo, l.Normal }).Append(spec.Edge))
+                    MapMaterialCoverage.Read(read, name);
                 ConvertLayered(flver, m, spec, ds3Id);
                 continue;
             }
@@ -1402,6 +1412,8 @@ public sealed class MapModelPort
             if (TintMaterials && TintFor(m, TintPlain) is { } tint)
                 albedo = tint;
             var normal = NameOf(Ds3Texture(m, "normal"));
+            MapMaterialCoverage.Read(read, albedo);
+            MapMaterialCoverage.Read(read, normal);
             var reflectance = NameOf(MapSurfaces.Reflectance(m));
             string? metal = null;
             if (kind.EndsWith(MapSurfaces.MetalSuffix, StringComparison.Ordinal))
@@ -1472,6 +1484,9 @@ public sealed class MapModelPort
                 .ToList();
         }
         }
+
+        if (before is not null)
+            Seen.Add(seenAs!, before.After(mesh => meshTemplates.GetValueOrDefault(mesh)?.Kind, read));
 
         // Every mesh in its material's vertex layout, with the culling box Elden Ring reads.
         foreach (var mesh in flver.Meshes)
