@@ -1973,6 +1973,7 @@ public static partial class MapPortChecks
                      ("M[A]_al_NoLight", "nolight-blend"), ("M[A]_al_m_NoLight_Opacity", "nolight-opacity"), ("M[A]_add", "nolight-add"), ("M[ARSN]_al", "alpha"), ("M[A]_al_Moon", "nolight-blend"), ("M[A]_al", "alpha"), ("M[A]_Add_NoLight", "nolight-add"),
                      ("M[ARSN]_Decal", "opaque"), ("M[ARSN]_e_Cloth_Decal", "edge"), ("C[ARSN]_e_Decal", "edge"), ("M[ARSN]_al_Decal", "alpha"), ("C[ARSN]_Add_Cloth_Decal", "none"), ("M[Shadow]", "none"), ("M[ARSN]_Water_3normaltet", "water"), ("M[ARSN]_Water_DL", "water"), ("M[A]_Waterfall_add", "none"), ("M[Fog]", "none"),
                      ("M[Interior]", "nolight"),
+                     ("M[Veil]_Add_cloth", "alpha"),
                  })
             Expect(Kind(mtd) == kind, $"{mtd} is {Kind(mtd)}, expected {kind}");
 

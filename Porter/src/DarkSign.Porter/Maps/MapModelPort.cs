@@ -691,6 +691,10 @@ public sealed class MapModelPort
         // template's albedo, AET210_040_a, which no map's binder holds.
         if (IsInterior(mtd))
             return "nolight";
+        // The gauze curtains of a bed in Irithyll (M[Veil]_Add_cloth, o373015): a lit, thin cloth that DS3 adds to what is
+        // behind it. Elden Ring's lit map materials can't add; blended by its own alpha it is as thin, and hides a little.
+        if (Regex.IsMatch(mtd, @"^M\[Veil\]", RegexOptions.IgnoreCase))
+            return "alpha";
         if (Regex.IsMatch(mtd, @"_add|fog|shadow|_mul|water|sfx|ghost", RegexOptions.IgnoreCase))
             return "none";
         if (Regex.IsMatch(mtd, @"_al(?![a-z])", RegexOptions.IgnoreCase))

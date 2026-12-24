@@ -52,6 +52,7 @@ public static class MapMaterialCoverage
         (new(@"^GXFlver_ColDifSpcBumpTr$"), "a little light shining through (solid ones only)"),
         (new(@"^(GXFlver_SSS|SSSLightmap)$"), "light spreading under the surface"),
         (new(@"^Interior$"), null),
+        (new(@"^Veill$"), "the paler colour of a thin cloth seen from the side"),
         (new(@"^FlowmapVertexOffset_em$"), "the flow of its picture (the glow alone drifts)"),
         (new(@"^GXFlver_Water\w*$"), "the picture on the water (its mean colour) and its third ripples"),
     ];
