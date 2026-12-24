@@ -5,67 +5,60 @@ using SoulsFormats;
 namespace DarkSign.Porter.Maps;
 
 /// <summary>
-/// How strong DS3's lamps are once they stand in Elden Ring (the large white light outside the Dancer's chapel and
-/// Vordt's gate on the High Wall, 2026-11-19 playtest).
-/// <para>
-/// Up to 1.0.491 a lamp kept DS3's strength as written. Two things make that wrong in Elden Ring:
-/// </para>
+/// DS3's lamps with the numbers Elden Ring needs to light a wall the same way. Both games' lamp formulas are read from
+/// their own shaders (GXRend_TileBasedLighting in /shader/gxrenderershader, 2026-12-24; the formulas are written up in
+/// reports/ds3-shaders on the reports branch):
+/// <code>
+/// DS3         colour * N.L * (1 - d / R)^2                                   d the distance, R the lamp's reach
+/// Elden Ring  colour * N.L * (1 - d^2 / R^2) / (1 + 0.7 * (d / S)^2)          S the light file's Sharpness
+/// </code>
 /// <list type="number">
-/// <item><b>The scale.</b> The ported map takes Elden Ring's sun strength, because DS3's is on another scale
-/// (<see cref="MapAtmosphere"/>): DS3's sun is 0.8 (Firelink), 1.23 (High Wall) and 1.5 (Undead Settlement), the
-/// hosts' 0.6, 0.5 and 0.4. The lamps stayed on DS3's scale, so against the sun they shone 1.3 to 3.8 times as
-/// strong as DS3 shows them. <see cref="SunScale"/> gives a lamp the host's sun strength over DS3's.</item>
-/// <item><b>The reach.</b> DS3's artists lit a statue or a door from far away with a very strong spot. The High
-/// Wall has such spots exactly where the white light was seen: 広場中央の像スポット ("plaza statue spot") 000-004 in the
-/// plaza outside the Dancer's chapel (strength 20 to 40, the three of 001-003 in a row 6.5 m apart), six Spot_廊下
-/// in a row beside them (7, reach 60 m), and Spot_ボス部屋大扉用_001 ("for the boss room's great door": strength 4
-/// without falloff over 240 m, aimed at Vordt's door from 154 m away). Whatever stands in such a beam is lit far
-/// past white in Elden Ring: the stone, and the fog DS3 places there (three 王城1霧 fog banks in the plaza, two at
-/// Vordt's gate), whose billboards the port lights like Elden Ring's own since #201 (fxr-port.js), and which stood
-/// there twice over (<see cref="MapSfx.Convert"/>). Elden Ring's fog may take light from lamps as well
-/// (VolumetricFog Global LocalLightScale is 1 in every draw param file; a lamp's own share of that is probably the
-/// light file's UnkD0, which is 0.5 on Stormveil's spots, 0 on its other lamps and 0 on every ported one, so this
-/// part is not proven). Elden Ring's own lamps never come near DS3's spots: over Stormveil's 216 lamps the strongest
-/// light on a surface at half a lamp's reach (<see cref="Surface"/>) is 3.8 and the most light a lamp puts along
-/// a line through it (<see cref="Air"/>) 72; DS3's statue spots give 19.3 and 438, the door spot 914.
-/// <see cref="Fit"/> turns a lamp down until it is inside what Elden Ring's lamps do. Measured on DS3's files:
-/// 11 of the High Wall's 184 lamps are turned down (the statue spots 20 to 3.3, the door spot 4 to 0.32), 7 of
-/// Firelink's 44, 2 of the Undead Settlement's 160; all but one of them spots.</item>
+/// <item><b>The falloff.</b> In DS3 Sharpness only limits the highlight. In Elden Ring it is the size of the light source in
+/// metres, and with it the falloff. The port copied DS3's number, so a lamp DS3 gives 20 kept its full strength to the edge
+/// of its reach (Lothric Castle's hall and Irithyll's church, flooded once #513 drew the lamps), and one DS3 gives 0.5
+/// had 1% of its light left at half of a 12 m reach, where DS3 has 25% (Firelink's and Farron Keep's blue lamps, which
+/// hardly showed). DS3's curve depends on d / R alone, so the source has to grow with the reach: <see cref="SourceSize"/>.</item>
+/// <item><b>The strength.</b> Elden Ring's shaders divide the sun and the other directional lights by pi and the lamps not;
+/// DS3's divide neither. The port's light scale (<see cref="MapLightScale"/>) is set on the sun, so a lamp takes it over pi
+/// (<see cref="LampShare"/>). Without it the lamps had DS3's shapes and colours but were 2 to 3 times too bright.</item>
 /// </list>
-/// Both measures use the falloff the two games' lamps share (the light file's Sharpness: below 1 the light falls
-/// off early, at 20 it keeps its full strength to the edge of its reach; Elden Ring pairs strength 20 with
-/// sharpness 0.2 and never gives a lamp of sharpness 4 or more a strength above 1.5), written as
-/// strength * (1 - distance / reach) ^ (1 / sharpness). The exact curve isn't known; the limits are Elden Ring's
-/// own lamps measured with the same curve, so a lamp that passes is one Elden Ring could have placed.
+/// In game against DS3's shots (2026-12-24, 13 bonfires on 9 maps, 4 views each): the mean gap in median brightness went
+/// from 19.0 to 12.9, in red/green from 0.076 to 0.067, in blue/green from 0.082 to 0.071. Lothric Castle's hall went from
+/// 95 to 53 (DS3 40). Firelink's bonfire is the one place that got worse, 27 to 34 (DS3 16).
+/// <para>
+/// From 1.0.492 on, strong lamps were also turned down to what Elden Ring's own lamps do (the white light outside the
+/// Dancer's chapel and at Vordt's gate: DS3's statue spots of strength 20 to 40, and a 240 m spot on Vordt's door). Those
+/// limits were measured with a falloff neither game uses, and the flood they held back came from the copied Sharpness. With
+/// DS3's own curve the lamps keep DS3's strength.
+/// </para>
 /// </summary>
 public static class MapLampStrength
 {
-    /// <summary>The most light an Elden Ring lamp puts on a surface at half its reach (Stormveil: spot_食堂の窓A001,
-    /// strength 6, sharpness 1.5).</summary>
-    public const float ErMaxSurface = 3.8f;
+    /// <summary>
+    /// Elden Ring's Sharpness for a DS3 lamp, as a share of its reach. 0.28 is the closest fit of Elden Ring's curve to DS3's
+    /// over the lit area: at a quarter, half and three quarters of the reach 0.60, 0.23 and 0.07 against 0.56, 0.25 and 0.06.
+    /// </summary>
+    public const float SourceSize = 0.28f;
 
-    /// <summary>The most light an Elden Ring lamp puts along a line through it (the same Stormveil spot: 6 * 20 m * 1.5 / 2.5).</summary>
-    public const float ErMaxAir = 72f;
+    /// <summary>A lamp's share of the light scale: Elden Ring divides directional light by pi and lamps not, DS3 neither.</summary>
+    public const float LampShare = 1 / MathF.PI;
 
     /// <summary>The sun scale is kept inside this range: a DS3 map with a very weak sun (an interior) shouldn't
     /// multiply its lamps.</summary>
     public const float MinSunScale = 0.1f, MaxSunScale = 1.5f;
 
-    /// <summary>The part of a lamp's strength left at half its reach.</summary>
-    public static float HalfReach(float sharpness) => MathF.Pow(0.5f, 1 / Math.Max(sharpness, 0.01f));
-
-    /// <summary>A lamp's strength: the stronger of its two (some of Elden Ring's lamps only light reflections).</summary>
-    public static float Strength(BTL.Light light) => Math.Max(light.DiffusePower, light.SpecularPower);
-
-    /// <summary>The light a lamp puts on a surface at half its reach.</summary>
-    public static float Surface(BTL.Light light) => Strength(light) * HalfReach(light.Sharpness);
-
-    /// <summary>The light a lamp puts along a line through it (on fog, smoke or dust in its way): its strength summed over its reach
-    /// (strength * reach * s / (1 + s) for sharpness s).</summary>
-    public static float Air(BTL.Light light)
+    /// <summary>How much of a lamp's light DS3 leaves at a distance (its shader).</summary>
+    public static float Ds3Falloff(float distance, float reach)
     {
-        float s = Math.Max(light.Sharpness, 0.01f);
-        return Strength(light) * light.Radius * s / (1 + s);
+        float left = MathF.Max(0, 1 - distance / reach);
+        return left * left;
+    }
+
+    /// <summary>How much of a lamp's light Elden Ring leaves at a distance (its shader).</summary>
+    public static float ErFalloff(float distance, float reach, float sharpness)
+    {
+        float x = distance / reach, u = distance / MathF.Max(sharpness, 0.001f);
+        return Math.Clamp(1 - x * x, 0, 1) / (1 + 0.7f * u * u);
     }
 
     /// <summary>The host's sun strength over DS3's (light set 0's fourth value in both draw param files), kept inside
@@ -76,47 +69,16 @@ public static class MapLampStrength
         return Sun(host) is { } h && Sun(ds3) is { } d && h > 0 && d > 0 ? Math.Clamp(h / d, MinSunScale, MaxSunScale) : 1;
     }
 
-    public sealed record Change(string Name, float Before, float After, float Reach, float Sharpness, string Why);
-
-    /// <summary>
-    /// Scales the lamp's two strengths by <paramref name="sunScale"/>, then turns it down as far as Elden Ring's
-    /// limits ask. Returns what was done when a limit applied, null when the lamp fits.
-    /// </summary>
-    public static Change? Fit(BTL.Light light, float sunScale)
+    /// <summary>Gives a DS3 lamp the strength and the source size it needs in Elden Ring. Its reach and colours stay DS3's.</summary>
+    /// <param name="lightScale">The one DS3 light scale (<see cref="MapLightScale.Scale.Light"/>).</param>
+    public static void Fit(BTL.Light light, float lightScale)
     {
-        float before = Strength(light);
-        light.DiffusePower *= sunScale;
-        light.SpecularPower *= sunScale;
-        float surface = Surface(light), air = Air(light);
-        float factor = 1;
-        string why = "";
-        if (surface > ErMaxSurface)
-        {
-            factor = ErMaxSurface / surface;
-            why = "light on surfaces";
-        }
-        if (air * factor > ErMaxAir)
-        {
-            factor = ErMaxAir / air;
-            why = "light along its reach";
-        }
-        if (factor >= 1)
-            return null;
-        light.DiffusePower *= factor;
-        light.SpecularPower *= factor;
-        return new Change(light.Name, before, Strength(light), light.Radius, light.Sharpness, why);
+        light.DiffusePower *= lightScale * LampShare;
+        light.SpecularPower *= lightScale * LampShare;
+        light.Sharpness = SourceSize * light.Radius;
     }
 
-    /// <summary>For the log: the scale and the lamps turned down, strongest first.</summary>
-    public static string Describe(float sunScale, IReadOnlyList<Change> changes, int lamps)
-    {
-        var inv = CultureInfo.InvariantCulture;
-        var text = string.Create(inv, $"strengths times {sunScale:0.###} (one DS3 light scale for every map, set by the High Wall)");
-        if (changes.Count == 0)
-            return text + "; every lamp is inside what Elden Ring's own lamps do";
-        return text + string.Create(inv, $"; {changes.Count} of {lamps} turned down to what Elden Ring's own lamps do (on a surface {ErMaxSurface}, along its reach {ErMaxAir}): ")
-               + string.Join(", ", changes.OrderByDescending(c => c.Before / Math.Max(c.After, 1e-6f)).Take(8)
-                   .Select(c => string.Create(inv, $"{c.Name} {c.Before:0.##} -> {c.After:0.##} ({c.Why}; reach {c.Reach:0.#} m, sharpness {c.Sharpness:0.##})")))
-               + (changes.Count > 8 ? ", ..." : "");
-    }
+    /// <summary>For the log.</summary>
+    public static string Describe(float lightScale) => string.Create(CultureInfo.InvariantCulture,
+        $"strengths times {lightScale * LampShare:0.###} (the one DS3 light scale {lightScale:0.###}, set by the High Wall's sun, over pi), falloff as DS3's (source size {SourceSize:0.##} x reach)");
 }

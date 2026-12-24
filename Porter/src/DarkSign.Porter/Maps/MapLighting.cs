@@ -173,9 +173,10 @@ public static class MapLighting
         var offset = MapNavmesh.MapOffset(ds3Msb);
         var ported = Convert(ds3Lights, hostLights?.Version ?? ErLightVersion, hostLights?.LongOffsets ?? true, out var skipped, offset, OffsetDegrees(ds3Msb));
         // One DS3 light scale for every map (MapLightScale), not the map's own sun.
-        float sunScale = MapLightScale.For(ds3, er, ds3Id).Light;
-        var changes = ported.Lights.Select(l => MapLampStrength.Fit(l, sunScale)).OfType<MapLampStrength.Change>().ToList();
-        var strengths = MapLampStrength.Describe(sunScale, changes, ported.Lights.Count);
+        float lightScale = MapLightScale.For(ds3, er, ds3Id).Light;
+        foreach (var light in ported.Lights)
+            MapLampStrength.Fit(light, lightScale);
+        var strengths = MapLampStrength.Describe(lightScale);
         var target = ctx.ModPath(MapPorter.ModParts(ErLightPath(erId)));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         File.WriteAllBytes(target, DcxPack.Compress(ported.Write(), compression));
@@ -200,7 +201,8 @@ public static class MapLighting
 
     /// <summary>
     /// DS3 lights (file version 6) as an Elden Ring light file. What a lamp is (kind, colours, strength, reach,
-    /// cone, place, flicker, sharpness) is DS3's. The fields Elden Ring's version adds, and the ones that hold one
+    /// cone, place, flicker) is DS3's; its strength and falloff become Elden Ring's afterwards
+    /// (<see cref="MapLampStrength.Fit"/>). The fields Elden Ring's version adds, and the ones that hold one
     /// value in all 251 lights of Stormveil's and the colosseum's files but another in DS3, take Elden Ring's value,
     /// except the bake bytes: every lamp is written to be drawn live (<see cref="LiveLamp"/>).
     /// Directional lights are left out: the map's sun comes from the host's draw params. With <paramref name="offset"/>
