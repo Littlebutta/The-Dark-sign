@@ -1,0 +1,182 @@
+using DarkSign.Porter.Enemies;
+using SoulsFormats;
+
+namespace DarkSign.Porter.Maps;
+
+/// <summary>
+/// What DS3 says about a person, on the copy of an Elden Ring person's NpcParam row it stands on
+/// (<see cref="QuietStandIns.ForPerson"/>). Up to the first full build the copy took DS3's team, colours and senses and
+/// kept the rest: all 81 people of build b1224c had the Elden Ring person's name, souls, drops and area scaling. Sirris in
+/// the Undead Settlement was "Maureen, Second Sister" with 6 times her health and 2.96 times her attack (DS3: 1.2 and 1.1),
+/// the Butcher of the Road of Sacrifices "Vargram" with 3.37 and 2.12 (DS3: 1.2 and 1). The enemies with a body of their
+/// own had the same until PR #521.
+/// </summary>
+public sealed class PeopleStats
+{
+    /// <summary>The health rows: this + vigor (<see cref="HealthEffect"/>). Free in both games' numbering.</summary>
+    public const int HealthBase = 699_990_000;
+
+    /// <summary>The CalcCorrectGraph row for health by vigor, in both games.</summary>
+    public const int HealthGraph = 100;
+
+    /// <summary>Elden Ring's "ignores fake targets", an effect with nothing else set: what the health rows start from.</summary>
+    private const int PlainEffect = 90100;
+
+    /// <summary>
+    /// The NpcParam fields DS3 gives its people one by one. What it leaves the same on all of them (health 0, no size,
+    /// no resistances: the game works those out from the levels and the armour, as Elden Ring does) stays Elden Ring's,
+    /// which is just as much the same on all of its people.
+    /// </summary>
+    private static readonly (string Ds3, string Er)[] Fields =
+    [
+        ("getSoul", "getSoul"), ("isSoulGetByBoss", "isSoulGetByBoss"), ("disableRespawn", "disableRespawn"),
+        ("isEnableNeckTurn", "isEnableNeckTurn"), ("disableIntiliazeDead", "disableInitializeDead"),
+        ("isWeakA", "isWeakF"), // hollows, which some weapons hurt more (ChrPort.Ds3NpcRenames)
+    ];
+
+    /// <summary>The effects Elden Ring's people talk with: their lips move by these.</summary>
+    private static readonly HashSet<int> LipSync = [9630, 9631, 9632];
+
+    private readonly PARAM _ds3Npc, _erNpc;
+    private readonly PARAM? _effects, _ds3Graph, _erGraph;
+    private readonly HashSet<int> _everyones;
+
+    public int Rows, Effects, EffectsMissing, Cleared, Healths, Drops;
+
+    public PeopleStats(ParamStore er, ParamStore ds3) : this(er.Get("NpcParam")!, ds3.Get("NpcParam")!, er.Get("SpEffectParam"), er.Get("CalcCorrectGraph"), ds3.Get("CalcCorrectGraph")) { }
+
+    internal PeopleStats(PARAM erNpc, PARAM ds3Npc, PARAM? effects, PARAM? erGraph, PARAM? ds3Graph)
+    {
+        (_erNpc, _ds3Npc, _effects, _erGraph, _ds3Graph) = (erNpc, ds3Npc, effects, erGraph, ds3Graph);
+        _everyones = Everyones(erNpc);
+    }
+
+    /// <summary>The effects every one of Elden Ring's own people (c0000: NpcParam 523,000,000 to 524,999,999) carries.</summary>
+    internal static HashSet<int> Everyones(PARAM erNpc)
+    {
+        HashSet<int>? shared = null;
+        foreach (var row in erNpc.Rows.Where(r => r.ID is >= 523_000_000 and < 525_000_000))
+            if (shared is null)
+                shared = [.. TemplateEffects.Effects(row)];
+            else
+                shared.IntersectWith(TemplateEffects.Effects(row));
+        return shared ?? [];
+    }
+
+    /// <summary>The DS3 effects these people carry, new game plus included: each needs an Elden Ring row.</summary>
+    public static IEnumerable<int> EffectsOf(PARAM? ds3Npc, IEnumerable<int> people) =>
+        people.Distinct().Select(id => ds3Npc?[id]).OfType<PARAM.Row>().SelectMany(EffectsOf).Distinct();
+
+    private static IEnumerable<int> EffectsOf(PARAM.Row ds3) => Worn(ds3).Append(ParamDefaults.Int(ds3, "GameClearSpEffectID")).Where(id => id > 0);
+
+    private static IEnumerable<int> Worn(PARAM.Row ds3) =>
+        Enumerable.Range(0, TemplateEffects.Slots).Select(k => ParamDefaults.Int(ds3, $"spEffectId{k}")).Where(id => id > 0);
+
+    /// <summary>
+    /// Fills one person's copy: DS3's name and souls (<see cref="Fields"/>), DS3's drops, and DS3's effects in place of
+    /// the stand-in's. <paramref name="vigor"/> is DS3's level; <paramref name="talks"/> says it has something to say.
+    /// </summary>
+    public void Fill(PARAM.Row row, int ds3Row, int vigor, bool talks, DropPort? drops)
+    {
+        if (_ds3Npc[ds3Row] is not { } ds3)
+            return;
+        Rows++;
+        ParamDefaults.Set(row, "nameId", (int)MapText.Name(Math.Max(0, ParamDefaults.Int(ds3, "NameId"))));
+        foreach (var (from, to) in Fields)
+            ParamDefaults.Copy(ds3, from, row, to);
+        // A title under the name ("Volcano Manor Proprietress"): DS3 has none.
+        ParamDefaults.Set(row, "roleNameId", -1);
+        // The stand-in's own belongings are not theirs to drop.
+        ParamDefaults.Set(row, "itemLotId_enemy", -1);
+        ParamDefaults.Set(row, "itemLotId_map", -1);
+        if (drops is not null)
+        {
+            drops.Apply(ds3, row);
+            if (ParamDefaults.Int(row, "itemLotId_enemy") > 0 || ParamDefaults.Int(row, "itemLotId_map") > 0)
+                Drops++;
+        }
+        if (_effects is null)
+            return;
+        var kept = TemplateEffects.Effects(row).Where(id => Keeps(id, talks)).ToList();
+        Cleared += TemplateEffects.Effects(row).Count() - kept.Count;
+        foreach (var id in Worn(ds3))
+        {
+            if (Ported(id) is not > 0)
+                EffectsMissing++;
+            else if (!kept.Contains(Ported(id)))
+            {
+                kept.Add(Ported(id));
+                Effects++;
+            }
+        }
+        if (HealthEffect(vigor) is > 0 and var health)
+        {
+            kept.Add(health);
+            Healths++;
+        }
+        for (int k = 0; k < TemplateEffects.Slots; k++)
+            ParamDefaults.Set(row, $"spEffectID{k}", k < kept.Count ? kept[k] : 0);
+        ParamDefaults.Set(row, "GameClearSpEffectID", Math.Max(0, Ported(ParamDefaults.Int(ds3, "GameClearSpEffectID"))));
+    }
+
+    /// <summary>The Elden Ring row a DS3 effect was given, or -1.</summary>
+    private int Ported(int ds3) => ds3 > 0 && ChrEffects.SpEffectId(ds3) is > 0 and var id && _effects?[id] is not null ? id : -1;
+
+    /// <summary>
+    /// Whether an effect of the stand-in stays on a DS3 person. What every person of Elden Ring's carries does. The rest
+    /// is that one person's: its area's scaling, its immunities, the glow in its eyes. Someone who talks also keeps what
+    /// changes no numbers, because the stand-in talks and rests by it (its lips, the pose it waits in).
+    /// </summary>
+    private bool Keeps(int id, bool talks) =>
+        _everyones.Contains(id)
+        || talks && (LipSync.Contains(id) || _effects?[id] is { } effect && (ParamDefaults.Int(effect, "animIdOffset") > 0 || !Changes(effect)));
+
+    private static bool Changes(PARAM.Row effect) =>
+        SpEffectPort.SetsDs3Value(effect)
+        || new[] { "disableMadness", "disableSleep", "disableDisease", "disableFreeze" }.Any(f => ParamDefaults.Int(effect, f) > 0);
+
+    /// <summary>
+    /// The effect that turns Elden Ring's health at a vigor into DS3's (vigor 27: 871 and 1,000), its row added on first
+    /// use. Health at level: both games' CalcCorrectGraph row 100. 0 when they agree or can't be read.
+    /// </summary>
+    public int HealthEffect(int vigor)
+    {
+        double ds3 = Health(_ds3Graph, vigor), er = Health(_erGraph, vigor), rate = ds3 / er;
+        if (vigor <= 0 || _effects?[PlainEffect] is not { } plain || !(ds3 > 0 && er > 0) || Math.Abs(rate - 1) < 0.002)
+            return 0;
+        int id = HealthBase + vigor;
+        if (_effects[id] is null)
+        {
+            var row = PeopleArmour.CopyRow(_effects, plain, id, $"[DS3 person] health at vigor {vigor}");
+            foreach (var field in new[] { "fakeTargetIgnore", "fakeTargetIgnoreUndead", "fakeTargetIgnoreAnimal", "fakeTargetIgnoreAow" })
+                ParamDefaults.Set(row, field, 0);
+            ParamDefaults.Set(row, "maxHpRate", rate);
+            _effects.Rows.Add(row);
+            _effects.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
+        }
+        return id;
+    }
+
+    /// <summary>Health at a vigor, in whole points as the game counts it; NaN when the curve can't be read.</summary>
+    public static double Health(PARAM? graphs, int vigor)
+    {
+        if (graphs?[HealthGraph] is not { } graph)
+            return double.NaN;
+        double Value(string field, int i) => ParamDefaults.Cell(graph, field + i)?.Value is { } v and not byte[] ? Convert.ToDouble(v) : double.NaN;
+        for (int i = 0; i < 4; i++)
+        {
+            double from = Value("stageMaxVal", i), to = Value("stageMaxVal", i + 1);
+            if (vigor > to && i < 3)
+                continue;
+            double low = Value("stageMaxGrowVal", i), high = Value("stageMaxGrowVal", i + 1), bend = Value("adjPt_maxGrowVal", i);
+            double t = to > from ? Math.Clamp((vigor - from) / (to - from), 0, 1) : 1;
+            t = bend > 0 ? Math.Pow(t, bend) : 1 - Math.Pow(1 - t, -bend);
+            return Math.Floor(low + (high - low) * t);
+        }
+        return double.NaN;
+    }
+
+    public string Summary =>
+        $"{Rows} with DS3's name, souls and settings, {Drops} with DS3's drops, {Effects} DS3 effects on them ({EffectsMissing} with no Elden Ring row), "
+        + $"{Cleared} of their stand-ins' taken off, {Healths} at DS3's health for their vigor";
+}

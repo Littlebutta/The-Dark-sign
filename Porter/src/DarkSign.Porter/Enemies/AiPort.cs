@@ -395,7 +395,7 @@ public sealed class AiPort
 
     /// <summary>
     /// The NpcThinkParam rows DS3's maps give a character that are neither its own (row / 100 = character) nor any
-    /// other ported character's: row 0, DS3's row without a battle goal (Rosaria's Fingers as grubs, the naked hollow at
+    /// other ported character's: row 0, DS3's row without a battle goal (Rosaria's Fingers as grubs, the naked hollow of
     /// Firelink Shrine, the Stray Demon that only heats up, Filianore as a husk: 7 placements), and the Undead dogs'
     /// 202201 on two Irithyll dogs. Up to the full build b1224c such a placement took the character's first row, so the
     /// ones DS3 leaves idle attacked. A row that is another ported character's is found with that one (ChrMap.ThinkAny).

@@ -878,7 +878,8 @@ public static partial class ChrPort
     /// here leaves the files but takes the characters back out of darksign_chr_map.tsv... it can't, the maps are
     /// already placed; so rows are added even when a part fails, and the report says what didn't.
     /// </summary>
-    public static string ApplyParams(PorterContext ctx, GameArchives erArchives, Result result)
+    /// <param name="people">The placed DS3 people: their rows are written along, with the enemies' effects and drops.</param>
+    public static string ApplyParams(PorterContext ctx, GameArchives erArchives, Result result, Maps.QuietStandIns? people = null)
     {
         if (result.Params.Count == 0)
             return "enemies: nothing to add";
@@ -921,6 +922,10 @@ public static partial class ChrPort
                 result.Notes.Add($"c{plan.Ds3.Chr:D4} {plan.Ds3.Name}: params failed ({Describe(ex)})");
             }
         }
+        string peopleLine = "";
+        if (people is { HasRows: true })
+            try { peopleLine = "\n  " + people.WriteParams(regulation, ds3, drops); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { result.Notes.Add($"people: DS3's values not written ({Describe(ex)}); the stand-in step tries again without DS3's drops"); }
         if (regulation.Get("LockCamParam") is { } erCams && ds3.Get("LockCamParam") is { } ds3Cams)
             try
             {
@@ -993,7 +998,7 @@ public static partial class ChrPort
         return $"enemies: {rows + fallback} NpcParam rows ({fallback} plain template copies; {RowsWithDs3Fields} with DS3's own values in " +
                $"{Ds3FieldsCopied} shared fields and {TemplateFieldsCleared} template-only fields cleared, {Ds3TeamsCopied} on DS3's own team, {PhantomRows} with DS3's phantom colours, {CoopScalingSet} given their kind's co-op scaling), {thinkRows} NpcThinkParam rows (DS3 AI), {attacks.Summary}" +
                $"{(failed > 0 ? $", {failed} characters' params failed (first: {result.Notes.FirstOrDefault(n => n.Contains("params failed")) ?? ""})" : "")}" +
-               $"{(result.Notes.FirstOrDefault(n => n.Contains("attacks not ported")) is { } a ? $"; {a}" : "")}" + effects + dropSummary;
+               $"{(result.Notes.FirstOrDefault(n => n.Contains("attacks not ported")) is { } a ? $"; {a}" : "")}" + effects + dropSummary + peopleLine;
     }
 
     /// <summary>The F1 menu's spawn list; a failure only costs the menu its list (it falls back to a built-in one).</summary>
