@@ -49,6 +49,8 @@ public static partial class MapPortChecks
             yield return check;
         foreach (var check in ObjectViewChecks())
             yield return check;
+        foreach (var check in CubeChecks())
+            yield return check;
         foreach (var check in AtmosphereChecks())
             yield return check;
         yield return ("sky: the host's distant view (Elden Ring's sky and Erdtree) is replaced with an empty layout", DistantView);
