@@ -211,7 +211,7 @@ public sealed class ArmourPort
             Notes.Add($"{PeopleArmour.Prefix(group.Key.Category)}_{group.Key.Ds3Model:D4} ({string.Join(", ", group.Select(p => p.Name).Where(n => n.Length > 0).Distinct().Take(3))}): not converted ({group.First().Failure}); no row is written for it");
         return $"armour models: {files} binders ({bytes / (1 << 20)} MB) written for {groups.Count(g => g.First().Written)} of {groups.Count} DS3 armour models "
                + $"({groups.Count(g => g.First().Written && g.First().Gender == 3)} with a model per sex), {groups.Count(g => g.First().Failure is not null)} failed; "
-               + $"{helper.MaterialCounts.HairCut} hair/edge materials cut out, {helper.MaterialCounts.SeeThrough} see-through as DS3's MTDs draw them";
+               + $"{helper.MaterialCounts.HairCut} hair/edge materials cut out, {helper.MaterialCounts.SeeThrough} see-through as DS3's MTDs draw them, {helper.MaterialCounts.Shared} textures from DS3's shared files";
     }
 
     // ---- Rows ----

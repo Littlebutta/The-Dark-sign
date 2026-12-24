@@ -1286,6 +1286,7 @@ public static class EnemySelfTest
         AiSelfTest.Run(Check);
         ChrVariantsSelfTest.Run(Check);
         ChrFlowSelfTest.Run(Check);
+        ChrLayersSelfTest.Run(Check);
         ChrGraphTrimSelfTest.Run(Check);
         EventChains.SelfTest(Check);
 
