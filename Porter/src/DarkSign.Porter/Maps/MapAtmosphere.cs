@@ -388,6 +388,29 @@ public static class MapAtmosphere
         return changed;
     }
 
+    /// <summary>Gives <paramref name="gparam"/>'s group a copy of <paramref name="from"/>'s values (with its comments and its
+    /// entry in the file's ID list) when it has the group but no value in it. False when there is nothing to fill or to take.</summary>
+    public static bool FillEmptyGroup(GPARAM gparam, GPARAM from, string name)
+    {
+        if (Group(gparam, name) is not { } target || target.Params.Any(p => p.Values.Count > 0)
+            || Group(from, name) is not { } source || source.Params.All(p => p.Values.Count == 0))
+            return false;
+        target.Params.Clear();
+        foreach (var p in source.Params)
+        {
+            var copy = new GPARAM.Param(p.Name1, p.Name2, p.Type) { TimeOfDay = p.TimeOfDay is null ? null : [.. p.TimeOfDay] };
+            copy.Values.AddRange(p.Values);
+            copy.ValueIDs.AddRange(p.ValueIDs);
+            target.Params.Add(copy);
+        }
+        target.Comments = [.. source.Comments];
+        int at = gparam.Groups.IndexOf(target), fromAt = from.Groups.IndexOf(source);
+        if (from.Unk3s.FirstOrDefault(u => u.GroupIndex == fromAt) is { } ids)
+            foreach (var u in gparam.Unk3s.Where(u => u.GroupIndex == at))
+                u.ValueIDs = [.. ids.ValueIDs];
+        return true;
+    }
+
     /// <summary>Changes the host's draw params in place. Returns what changed, for the log.</summary>
     /// <param name="lightSets">The light sets the layout's parts name: DS3's sets among them that the host lacks are
     /// added (<see cref="MapLightSets.Add"/>).</param>
@@ -435,6 +458,10 @@ public static class MapAtmosphere
 
         changes.Add(Ds3Fog.Apply(gparam, ds3));
 
+        // The Limgrave colosseum (m45_02, the Undead Settlement's host) leaves its ColorGrading group empty, so DS3's table
+        // was carried but nothing named it (found 2026-12-24): the values to set come from the light reference.
+        if (gradingLut is not null && lightReference is not null && FillEmptyGroup(gparam, lightReference, "ColorGrading"))
+            changes.Add($"colour grading group from {LightReference}: the host's is empty");
         if (Group(gparam, "ColorGrading") is { } grading)
         {
             if (gradingLut is { } lut && SetAll(grading, "Yebis-LutSourceId", v => v is int ? lut : v) > 0)

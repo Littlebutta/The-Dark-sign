@@ -554,6 +554,21 @@ public static partial class MapPortChecks
                && MapAtmosphere.Value<float>(fog, "VolumetricFog Global HeightFogDensity Scale") == 0, "the fog is DS3's, the host's height fog gone");
         Expect(MapAtmosphere.Value<int>(MapAtmosphere.Group(host, "ColorGrading"), "Yebis-ColorGrading-Enable") == 0, "colour grading off");
         Expect(changes.Count == 5 && changes[0].StartsWith("one light scale for every map") && changes[4] == "colour grading off", string.Join(" | ", changes));
+        // A host whose group is empty (m45_02) takes the light reference's, which itself stays as it was.
+        var emptyHost = new GPARAM();
+        emptyHost.Groups.Add(G("LightSet"));
+        emptyHost.Groups.Add(G("ColorGrading"));
+        emptyHost.Unk3s.AddRange([new GPARAM.Unk3(0), new GPARAM.Unk3(1)]);
+        var lender = new GPARAM();
+        lender.Groups.Add(G("ColorGrading", P("Yebis-ColorGrading-Enable", GPARAM.ParamType.IntA, 0), P("Yebis-LutSourceId", GPARAM.ParamType.IntA, 101)));
+        lender.Groups[0].Comments = ["base"];
+        lender.Unk3s.Add(new GPARAM.Unk3(0) { ValueIDs = [0] });
+        MapAtmosphere.Apply(emptyHost, ds3, 0, lightReference: lender, gradingLut: 1);
+        var filled = MapAtmosphere.Group(emptyHost, "ColorGrading");
+        Expect(MapAtmosphere.Value<int>(filled, "Yebis-LutSourceId") == 1 && MapAtmosphere.Value<int>(filled, "Yebis-ColorGrading-Enable") == 1
+               && filled!.Comments.Count == 1 && emptyHost.Unk3s[1].ValueIDs.SequenceEqual([0]) && emptyHost.Unk3s[0].ValueIDs.Count == 0
+               && MapAtmosphere.Value<int>(MapAtmosphere.Group(lender, "ColorGrading"), "Yebis-LutSourceId") == 101,
+            "colour grading: a host with an empty group still grades with DS3's table");
         // DS3's colour grading table (MapColourGrading): the slot keeps DS3's LUT number with grading on.
         var graded = new GPARAM();
         graded.Groups.Add(G("ColorGrading", P("Yebis-ColorGrading-Enable", GPARAM.ParamType.IntA, 1), P("Yebis-LutSourceId", GPARAM.ParamType.IntA, 101)));
