@@ -31,7 +31,7 @@ public static class MapLayeredMaterials
     /// <summary>The template kinds: two, three and four layers, and two with a metal map each (<see cref="MapSurfaces"/>).</summary>
     public static readonly string[] Kinds = ["blend2", "blend3", "blend4", "blend2" + MapSurfaces.MetalSuffix];
 
-    public static bool IsLayered(string kind) => kind.StartsWith("blend", StringComparison.Ordinal);
+    public static bool IsLayered(string kind) => kind.StartsWith("blend", StringComparison.Ordinal) || kind == MapSlopeBlends.Kind;
 
     private static bool TwoLayers(string kind) => kind.StartsWith("blend2", StringComparison.Ordinal);
 
@@ -46,11 +46,12 @@ public static class MapLayeredMaterials
     /// What one ported layered material holds. <paramref name="Edge"/> is the edge texture (DS3's, or one of
     /// <see cref="MapBlendEdges.Recipes"/>), null for a flat one. Two layers: <paramref name="K"/>,
     /// <paramref name="Sharpness"/> and <paramref name="EdgeScale"/> are GXMD 27, 28 and 53. Three and four:
-    /// <paramref name="K"/> is the MATBIN's slope.
+    /// <paramref name="K"/> is the MATBIN's slope. <paramref name="Slope"/>: the second layer lies where the surface faces
+    /// a direction instead (<see cref="MapSlopeBlends"/>); its normal map is the detail laid over both.
     /// </summary>
-    public sealed record Spec(IReadOnlyList<Layer> Layers, string? Edge, Vector2 EdgeTiling, float K, float Sharpness, float EdgeScale)
+    public sealed record Spec(IReadOnlyList<Layer> Layers, string? Edge, Vector2 EdgeTiling, float K, float Sharpness, float EdgeScale, MapSlopeBlends.Step? Slope = null)
     {
-        public string Kind => "blend" + Layers.Count + (Layers.Any(l => l.Metal is not null) ? MapSurfaces.MetalSuffix : "");
+        public string Kind => Slope is not null ? MapSlopeBlends.Kind : "blend" + Layers.Count + (Layers.Any(l => l.Metal is not null) ? MapSurfaces.MetalSuffix : "");
 
         /// <summary>Everything the material is made from, as text (equal text: one MATBIN).</summary>
         public string Key
@@ -60,7 +61,7 @@ public static class MapLayeredMaterials
                 static string N(float v) => v.ToString("R", CultureInfo.InvariantCulture);
                 static string V(Vector2 v) => N(v.X) + "," + N(v.Y);
                 return string.Join("|", Layers.Select(l => $"{l.Albedo}|{l.Normal}|{l.Reflectance}|{V(l.AlbedoTiling)}|{V(l.NormalTiling)}")
-                    .Append($"{Kind}|{Edge}|{V(EdgeTiling)}|{N(K)}|{N(Sharpness)}|{N(EdgeScale)}"));
+                    .Append($"{Kind}|{Edge}|{V(EdgeTiling)}|{N(K)}|{N(Sharpness)}|{N(EdgeScale)}" + (Slope is null ? "" : "|" + Slope.Key)));
             }
         }
     }
@@ -80,10 +81,15 @@ public static class MapLayeredMaterials
         public Dictionary<FLVER2.Mesh, Weights> Meshes { get; } = new(ReferenceEqualityComparer.Instance);
         public Dictionary<FLVER2.Material, Spec> Materials { get; } = new(ReferenceEqualityComparer.Instance);
 
-        public bool Has(int layers) => _kinds.Contains("blend" + layers);
+        public bool Has(int layers) => Takes("blend" + layers);
 
-        /// <summary>Gives a mesh its own copy of its material (shared by meshes with an equal spec), drawn as <paramref name="spec"/>.</summary>
-        public void Keep(FLVER2 flver, FLVER2.Mesh mesh, Spec spec, Weights weights)
+        public bool Takes(string kind) => _kinds.Contains(kind);
+
+        /// <summary>
+        /// Gives a mesh its own copy of its material (shared by meshes with an equal spec), drawn as <paramref name="spec"/>,
+        /// with its vertices' weights (null: its shader reads none).
+        /// </summary>
+        public void Keep(FLVER2 flver, FLVER2.Mesh mesh, Spec spec, Weights? weights)
         {
             if (!_copies.TryGetValue(spec.Key, out int index))
             {
@@ -98,7 +104,8 @@ public static class MapLayeredMaterials
                 Materials[copy] = spec;
             }
             mesh.MaterialIndex = index;
-            Meshes[mesh] = weights;
+            if (weights is not null)
+                Meshes[mesh] = weights;
         }
     }
 
@@ -155,6 +162,13 @@ public static class MapLayeredMaterials
     /// <summary>The slope parameters of [Mb3] and [Mb4]: float_6 for layer 2, float_4 for layer 3, float_2 for layer 4.</summary>
     private static readonly Regex Slope = new(@"_float_[246]$");
 
+    /// <summary>
+    /// The number a GXMD item carries is its shader's own: the 15th number of the shader's metaparam (after two and a zero).
+    /// It agrees with every vanilla piece read so far (M[AMSN] 133, M[AMSN]_Edge 131, M[AMSN_V][Mb2] 192). M[AMSN][Mb2]'s
+    /// list was written with the plain shader's number until 2026-12-24.
+    /// </summary>
+    private const int PlainGxmdNumber = 192, MetalGxmdNumber = 195;
+
     /// <summary>The templates of every layered kind these MATBINs have, laid out as Elden Ring's map pieces are.</summary>
     public static IEnumerable<MapModelPort.MaterialTemplate> Templates(IReadOnlyDictionary<string, BinderFile> matbins, FLVER2.GXList terminatorFrom)
     {
@@ -165,7 +179,7 @@ public static class MapLayeredMaterials
                     continue;
                 var gx = new FLVER2.GXList { TerminatorID = terminatorFrom.TerminatorID, TerminatorLength = terminatorFrom.TerminatorLength };
                 if (TwoLayers(kind))
-                    gx.Add(new FLVER2.GXItem("GXMD", 192, BlendGxmd(1, 1, 1, kind != "blend2")));
+                    gx.Add(new FLVER2.GXItem("GXMD", kind == "blend2" ? PlainGxmdNumber : MetalGxmdNumber, BlendGxmd(1, 1, 1, kind != "blend2")));
                 gx.Add(new FLVER2.GXItem("GX00", 102, Gx00()));
                 yield return new MapModelPort.MaterialTemplate(kind, name, file, Slot(name, matbin), gx, Layout(kind));
                 break;
@@ -264,7 +278,7 @@ public static class MapLayeredMaterials
     {
         foreach (var sampler in matbin.Samplers)
         {
-            var (path, tiling) = SlotOf(spec.Kind, sampler.Type) switch
+            var (path, tiling) = (spec.Slope is not null ? MapSlopeBlends.SlotOf(sampler.Type) : SlotOf(spec.Kind, sampler.Type)) switch
             {
                 ("albedo", var k) => (spec.Layers[k].Albedo, spec.Layers[k].AlbedoTiling),
                 ("normal", var k) => (spec.Layers[k].Normal ?? MapModelPort.FlatNormal, spec.Layers[k].NormalTiling),
@@ -283,9 +297,11 @@ public static class MapLayeredMaterials
                 param.Value = new[] { 1f, 1f, 1f };
             else if (param.Name == "g_GX_bEnableSSR" && param.Value is bool)
                 param.Value = false;
-            else if (!TwoLayers(spec.Kind) && Slope.IsMatch(param.Name) && param.Value is float)
+            else if (spec.Slope is null && !TwoLayers(spec.Kind) && Slope.IsMatch(param.Name) && param.Value is float)
                 param.Value = spec.K;
         }
+        if (spec.Slope is { } step)
+            MapSlopeBlends.Fill(matbin, step);
     }
 
     /// <summary>

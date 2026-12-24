@@ -23,6 +23,7 @@ public static partial class MapPortChecks
         yield return ("visuals: DS3's reflection proxies, shadow casters and off-layer pieces are left out and reported", HelperPieces);
         yield return ("visuals: one-layer DS3 meshes are solid whatever their vertex alpha; two-layer materials show the layer DS3's shader shows", Overlays);
         yield return ("visuals: DS3's layered materials stay whole on Elden Ring's layered shaders, mixed by DS3's own curves", LayeredMaterials);
+        yield return ("visuals: DS3's stone whose floors and ledges wear another texture (RockBlend) takes Elden Ring's rock shader, by DS3's own numbers", SlopeBlends);
         yield return ("visuals: DS3's bronze, iron and wet mud take Elden Ring's metal shaders with DS3's reflectance; stone keeps the plain ones", SurfaceShine);
         yield return ("visuals: a FLVER holding only a shadow caster is left out of its binder, the drawable FLVER beside it kept", ShadowOnlyFlver);
         yield return ("visuals: DS3 terrain blends (2m/3m/4m) draw each triangle with the layer DS3 shows there", TerrainBlends);
@@ -482,6 +483,82 @@ public static partial class MapPortChecks
             w.Write(id); w.Write(1); w.Write(value);
         }
         return ms.ToArray();
+    }
+
+    /// <summary>
+    /// DS3's RockBlend on Elden Ring's M[Rock][m12]: the same step, both albedo maps with the top one in the top slot, the
+    /// base picture's normal map on the mesh's UV and the other at its DS3 size in the world.
+    /// </summary>
+    private static void SlopeBlends()
+    {
+        var up = new Vector3(0.1f, 2, -0.3f);
+        foreach (var (a, b) in new[] { (1f, 1f), (6f, 6f), (6.8f, 20f), (0f, 0f), (2f, 5f) })
+            for (int i = 0; i <= 40; i++)
+            {
+                var n = Vector3.Normalize(new Vector3(MathF.Sin(i * 0.7f), i / 20f - 1, MathF.Cos(i * 0.3f)));
+                float want = MapSlopeBlends.Ds3Share(a, b, up, n), got = MapSlopeBlends.StepOf(a, b, up).Share(n);
+                Expect(MathF.Abs(want - got) < 1e-4f, $"a {a}, b {b}: Elden Ring's step is DS3's ({got:F4}, DS3 {want:F4})");
+            }
+
+        var (port, hostBnd) = VisualPort(layered: true);
+        Expect(port.TemplateSummary.Contains("slope=m12_00_402"), $"the rock template is found ({port.TemplateSummary})");
+        FLVER2 Stone(params (string Slot, string Texture, float Tiling)[] textures)
+        {
+            var ds3 = BlendFlver();
+            ds3.Meshes.RemoveRange(1, ds3.Meshes.Count - 1);
+            ds3.GXLists.Clear();
+            ds3.GXLists.Add([new FLVER2.GXItem("GXMD", 195, MapUnlitLight.WriteGxmd([new(83, 11, [0.235f, 0.234f, 0.234f, 1, 1]), new(27, 1, [2f]), new(28, 1, [5f]), new(95, 3, [0, 0.5f, 0])]))]);
+            var m = new FLVER2.Material("stone", @"N:\FDP\data\Material\mtd\map\M[RockBlendA]_l.mtd", 0) { GXIndex = 0 };
+            m.Textures.Add(new FLVER2.Texture("g_DOLTexture1", @"n:\x\51000000_m000401_gi_0000_00_dol_00.tif", Vector2.One, 0, 0, 0, 0, 0));
+            foreach (var (slot, texture, tiling) in textures)
+                m.Textures.Add(new FLVER2.Texture($"RockBlend_snp_Texture2D_{slot}", $@"N:\x\{texture}.tif", new Vector2(tiling), 0, 0, 0, 0, 0));
+            ds3.Materials.Clear();
+            ds3.Materials.Add(m);
+            ds3.Meshes[0].MaterialIndex = 0;
+            return FLVER2.Read(ds3.Write());
+        }
+        // A building's wall: its own normal map is DS3's second, the grass over it the first.
+        var wall = ConvertOne(port, hostBnd, Stone(("1_GSBlendMap_AlbedoMap_0", "m40_00_Building_02_Red_a", 1), ("2_GSBlendMap_AlbedoMap_1", "m40_00_grass_15_a", 4),
+            ("13_GSBlendMap_NormalMap_0", "m40_00_grass_15_n", 1), ("14_GSBlendMap_NormalMap_1", "m40_00_Building_02_n", 2)));
+        var used = port.Materials.Single(x => x.Name == wall.Materials[wall.Meshes.Single().MaterialIndex].Name);
+        Expect(used.Template.Kind == MapSlopeBlends.Kind, $"on the rock shader ({used.Template.Kind})");
+        Expect(MapValidate.CheckFlverDraw(wall, port.TemplateLayouts()).ToList() is { Count: 0 }, "the validator accepts the converted model");
+        Expect(wall.GXLists[wall.Materials[0].GXIndex].Select(x => x.ID).SequenceEqual(["GX00"]), "its GX list has no numbers: they are in the MATBIN");
+        MATBIN Written(string name) => port.MatbinFiles(1).Where(f => f.Name.Contains(name + ".", StringComparison.Ordinal)).Select(f => MATBIN.Read(f.Bytes)).Single();
+        var bin = Written(used.Name);
+        MATBIN.Sampler Sampler(MATBIN from, int number) => from.Samplers.Single(x => x.Type.Contains($"_Texture2D_{number}_", StringComparison.Ordinal));
+        Expect(Sampler(bin, 2) is { Path: "m40_00_Building_02_Red_a", Unk14: { X: 1, Y: 1 } } && Sampler(bin, 0) is { Path: "m40_00_grass_15_a", Unk14: { X: 4, Y: 4 } },
+            "the wall's picture is the base, the grass the top, each at its own tiling");
+        Expect(Sampler(bin, 1) is { Path: "m40_00_Building_02_n", Unk14: { X: 2, Y: 2 } } && Sampler(bin, 4).Path == "m40_00_grass_15_n",
+            "the wall's own normal map stays on the mesh's UV, though DS3 names it second and repeats it more; the grass's is the detail");
+        // The quad is 10 m wide and 2000 / 2048 of a tile: at tiling 1 that is 1.95 tiles in 20 m, 2 in quarter octaves.
+        Expect(Sampler(bin, 4).Unk14 == new Vector2(2), $"the detail has DS3's size in the world ({Sampler(bin, 4).Unk14})");
+        object? Param(string name) => bin.Params.Single(p => p.Name == name).Value;
+        var step = MapSlopeBlends.StepOf(2, 5, new Vector3(0, 0.5f, 0));
+        Expect(Param("M_Rock__m12__snp_0_float_0") is float start && start == step.Start && Param("M_Rock__m12__snp_0_float3_0") is float[] d && d.SequenceEqual([0f, step.Direction.Y, 0f])
+               && Param("M_Rock__m12__snp_0_float_1") is 1f, "DS3's own numbers");
+
+        // A rock: its shape is the map repeated less, and the grain over it takes that one's gloss.
+        var rock = ConvertOne(port, hostBnd, Stone(("1_GSBlendMap_AlbedoMap_0", "m40_00_RockSingle_a", 5), ("2_GSBlendMap_AlbedoMap_1", "m40_00_ash_a", 4),
+            ("13_GSBlendMap_NormalMap_0", "m40_00_rock_46_n", 1), ("14_GSBlendMap_NormalMap_1", "m40_00_rocktile_n", 20)));
+        bin = Written(rock.Materials[rock.Meshes.Single().MaterialIndex].Name);
+        var grain = Sampler(bin, 4).Path;
+        Expect(Sampler(bin, 1).Path == "m40_00_rock_46_n" && MapSlopeBlends.Recipes.TryGetValue(grain, out var recipe) && recipe == new MapSlopeBlends.Recipe("m40_00_rocktile_n", "m40_00_rock_46_n"),
+            $"the rock's grain is baked with the rock's gloss ({grain})");
+        Expect(port.Textures.Contains(grain) && port.Normals.ContainsKey(grain) && port.Slopes is { Meshes: 2, Plain: 0 }, $"it is written and counted ({port.Slopes.Summary})");
+        // Gael's far dunes: the picture's own normal map is grain at 100, the dunes' shape is another map at 1.
+        var dunes = ConvertOne(port, hostBnd, Stone(("1_GSBlendMap_AlbedoMap_0", "m40_00_sand_02_a", 100), ("2_GSBlendMap_AlbedoMap_1", "m40_00_sand_02_a", 100),
+            ("13_GSBlendMap_NormalMap_0", "m40_00_sand_02_n", 100), ("14_GSBlendMap_NormalMap_1", "m40_00_sand_01_n", 1)));
+        Expect(Sampler(Written(dunes.Materials[dunes.Meshes.Single().MaterialIndex].Name), 1).Path == "m40_00_sand_01_n", "a shape carved for the whole piece stays on its UV");
+        // The bake: the grain's own slopes, one gloss.
+        static byte[] Dds(byte r, byte g, byte b) => WeaponTextures.Encode(Enumerable.Range(0, 64).SelectMany(_ => new[] { r, g, b, (byte)255 }).ToArray(), 8, 8, BCnEncoder.Shared.CompressionFormat.Bc7, 98);
+        var baked = MapSlopeBlends.Build("x_n", new TPF.Texture("a", 102, 0, Dds(200, 90, 10), TPF.TPFPlatform.PC), new TPF.Texture("b", 102, 0, Dds(128, 128, 160), TPF.TPFPlatform.PC))!;
+        var texel = MapSkyFades.Decode(baked.Bytes).Pixels![9];
+        Expect(Math.Abs(texel.r - 200) <= 3 && Math.Abs(texel.g - 90) <= 3 && Math.Abs(texel.b - 160) <= 3, $"slopes of one map, gloss of the other ({texel.r}, {texel.g}, {texel.b})");
+
+        // Without a picture for the tops, or without the template, the stone is drawn as before.
+        ConvertOne(port, hostBnd, Stone(("1_GSBlendMap_AlbedoMap_0", "m40_00_RockSingle_a", 5), ("13_GSBlendMap_NormalMap_0", "m40_00_rock_46_n", 1)));
+        Expect(port.Slopes is { Meshes: 3, Plain: 1 }, $"a stone with one picture is counted as plain ({port.Slopes.Summary})");
     }
 
     /// <summary>
@@ -994,6 +1071,14 @@ public static partial class MapPortChecks
                 "4_GSBlendMap_MetallicMap_0", "13_GSBlendMap_NormalMap_0", "14_GSBlendMap_NormalMap_1", "0_GSBlendMap__BlendEdge");
             AddLayered("m14_00_245", "M[AMSN]", "M_AMSN_", 0, "0_AlbedoMap_0", "2_MetallicMap_0", "1_NormalMap_0");
             AddLayered("m11_00_130", "M[AMSN]_Edge", "M_AMSN__Edge", 0, "3_AlbedoMap_0", "2_MetallicMap_0", "1_NormalMap_0");
+            // The stone with other tops (MapSlopeBlends): every sampler named "_0", its step in the MATBIN.
+            AddLayered("m12_00_402", "M[Rock][m12]", "M_Rock_m12_", 2, "0_AlbedoMap_0", "2_AlbedoMap_0", "1_NormalMap_0", "4_NormalMap_0");
+            var rock = MATBIN.Read(matbins["m12_00_402"].Bytes);
+            rock.Params.RemoveAll(p => p.Name.Contains("_float_", StringComparison.Ordinal));
+            rock.Params.Add(new MATBIN.Param { Name = "M_Rock__m12__snp_0_float_0", Type = MATBIN.ParamType.Float, Value = -3.3f });
+            rock.Params.Add(new MATBIN.Param { Name = "M_Rock__m12__snp_0_float3_0", Type = MATBIN.ParamType.Float3, Value = new[] { 0f, 5.5f, 0f } });
+            rock.Params.Add(new MATBIN.Param { Name = "M_Rock__m12__snp_0_float_1", Type = MATBIN.ParamType.Float, Value = 0.4f });
+            matbins["m12_00_402"].Bytes = rock.Write();
         }
         if (water)
             Add("m22_00_110", "M[MuddyWater]", "M_MuddyWater__snp_Texture2D_0_NormalMap_0", "M_MuddyWater__snp_Texture2D_2_NormalMap_0");

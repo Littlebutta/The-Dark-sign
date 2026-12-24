@@ -152,6 +152,8 @@ public sealed class MapTextures
             }
             if (MapSurfaces.Recipes.TryGetValue(name, out var pair))
                 key.Add($"{pair.Colour}|{pair.Reflectance}");
+            if (MapSlopeBlends.Recipes.TryGetValue(name, out var detail))
+                key.Add($"{detail.Normal}|{detail.Gloss}");
             // The DS3 character or object binder a texture would be borrowed from (Borrowed), when it names one.
             if (name.Length > 1 && name[0] is 'c' or 'C' or 'o' or 'O' or 'm' or 'M')
                 foreach (var source in BorrowSources(name, ds3.Contains, paths.Value))
@@ -205,7 +207,10 @@ public sealed class MapTextures
             .DistinctBy(x => x.Recipe!.ColourName, StringComparer.OrdinalIgnoreCase).Select(x => (x.Map, Recipe: x.Recipe!)).ToList();
         skySources.UnionWith(surfaceRecipes.SelectMany(x => MapSurfaces.SourceNames(x.Recipe.Colour, x.Map).Concat(MapSurfaces.SourceNames(x.Recipe.Reflectance, x.Map))));
         skySources.UnionWith(_normals.Where(kv => kv.Value.Length > 0 && _needed.ContainsKey(kv.Key)).SelectMany(kv => MapSurfaces.SourceNames(kv.Value, _needed[kv.Key])));
-        static bool Made(string name) => MapBlendEdges.Recipes.ContainsKey(name) || MapSurfaces.Recipes.ContainsKey(name);
+        // The stone's second normal maps (MapSlopeBlends).
+        var detailRecipes = _needed.Select(kv => (Name: kv.Key, Map: kv.Value, Recipe: MapSlopeBlends.Recipes.GetValueOrDefault(kv.Key))).Where(x => x.Recipe is not null).ToList();
+        skySources.UnionWith(detailRecipes.SelectMany(x => MapSlopeBlends.SourceNames(x.Recipe!, x.Map)));
+        static bool Made(string name) => MapBlendEdges.Recipes.ContainsKey(name) || MapSurfaces.Recipes.ContainsKey(name) || MapSlopeBlends.Recipes.ContainsKey(name);
         bool Wanted(string name) => _needed.ContainsKey(name) || skySources.Contains(name);
         var areasRead = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void ReadArea(string area)
@@ -310,6 +315,12 @@ public sealed class MapTextures
                 surfaces[x.Recipe.ColourName] = made.Colour;
                 surfaces[x.Recipe.MetalName] = made.Metal;
                 Interlocked.Increment(ref plain ? ref plainPairs : ref metalPairs);
+            });
+            var details = detailRecipes.Select(x => (x.Name, Normal: Of(x.Recipe!.Normal, x.Map), Gloss: x.Recipe.Gloss is { } g ? Of(g, x.Map) : null)).ToList();
+            Parallel.ForEach(details, Parallelism.Options, x =>
+            {
+                if (MapSlopeBlends.Build(x.Name, x.Normal, x.Gloss) is { } made)
+                    surfaces[x.Name] = made;
             });
         }
         var glossOver = new Dictionary<string, TPF.Texture?>(StringComparer.OrdinalIgnoreCase);

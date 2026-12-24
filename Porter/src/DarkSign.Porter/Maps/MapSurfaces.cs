@@ -77,8 +77,8 @@ public static class MapSurfaces
         && !string.IsNullOrEmpty(matbin.SourcePath)
         && matbin.Samplers.Select(s => MapModelPort.Role(s.Type)).ToHashSet().SetEquals([("albedo", 0), ("normal", 0), ("metallic", 0)]);
 
-    // Position, normal, tangent, vertex colour 1, short UV: M[AMSN], M[AMSN]_Edge and their plain twins alike.
-    private static FLVER2.BufferLayout Layout() =>
+    // Position, normal, tangent, vertex colour 1, short UV: M[AMSN], M[AMSN]_Edge, their plain twins and M[Rock][m12] alike.
+    internal static FLVER2.BufferLayout Layout() =>
     [
         new FLVER.LayoutMember(FLVER.LayoutType.Float3, FLVER.LayoutSemantic.Position, 0),
         new FLVER.LayoutMember(FLVER.LayoutType.UByte4, FLVER.LayoutSemantic.Normal, 0),

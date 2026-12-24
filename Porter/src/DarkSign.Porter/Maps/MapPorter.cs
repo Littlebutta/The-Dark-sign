@@ -1296,6 +1296,8 @@ public static class MapPorter
         {
             report.AppendLine("  " + models.Overlays.Summary);
             report.AppendLine("  " + models.Blends.Summary);
+            if (models.Slopes.Meshes + models.Slopes.Plain > 0)
+                report.AppendLine("  " + models.Slopes.Summary);
             report.AppendLine("  " + models.Shine.Summary);
             report.AppendLine("  " + models.Skies.Summary);
             report.AppendLine("  " + models.SkyFades.Summary);

@@ -39,7 +39,7 @@ public sealed class MapModelPort
 
     /// <summary>The kinds of template, in the order their GX lists and layouts are written.</summary>
     public static readonly string[] Kinds = ["opaque", "edge", "alpha", "nolight", "water", "nolight-blend", "nolight-edge", "nolight-add", "nolight-opacity", "edge-plain", "plain", "lightmap",
-        .. MapSurfaces.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
+        .. MapSurfaces.Matbins.Keys, .. MapLayeredMaterials.Kinds, MapSlopeBlends.Kind, MapSkyDomes.Kind, MapFarFog.TakeOffKind];
 
     /// <summary>The kinds the template search looks for in the template maps (water comes from <see cref="WaterBinders"/>).</summary>
     public static readonly string[] SearchedKinds = ["opaque", "edge", "alpha", "nolight"];
@@ -348,6 +348,9 @@ public sealed class MapModelPort
     /// <summary>What <see cref="MapTerrainBlends"/> did to this port's models, for the port log.</summary>
     public MapTerrainBlends.Stats Blends { get; } = new();
 
+    /// <summary>What <see cref="MapSlopeBlends.Apply"/> did to this port's models, for the port log.</summary>
+    public MapSlopeBlends.Stats Slopes { get; } = new();
+
     /// <summary>What <see cref="MapTerrainBlends.ApplySky"/> did to this port's models, for the port log.</summary>
     public MapTerrainBlends.SkyStats Skies { get; } = new();
 
@@ -481,6 +484,9 @@ public sealed class MapModelPort
         if (!plain)
             foreach (var byName in MapLayeredMaterials.Templates(matbins, templates["opaque"].GxList).Concat(MapSurfaces.Templates(matbins, templates["opaque"].GxList)))
                 templates[byName.Kind] = byName;
+        // DS3's stone whose floors and ledges wear another texture (RockBlend).
+        if (!plain && MapSlopeBlends.Template(matbins, templates["opaque"].GxList) is { } slope)
+            templates[slope.Kind] = slope;
         return new MapModelPort(templates, headerFlver ?? flvers[0]);
     }
 
@@ -1275,6 +1281,7 @@ public sealed class MapModelPort
             MapTerrainBlends.Apply(flver, stats, layered);
             Blends.Add(stats);
         }
+        MapSlopeBlends.Apply(flver, Slopes, layered);
         // Sky domes: both layers under DS3's own dome shader (MapSkyDomes). Without it in Elden Ring's materials, the
         // layer that covers most of each dome mesh (the weights are still in DS3's vertex layout here).
         var domeWeights = new Dictionary<FLVER2.Mesh, int>();
