@@ -83,7 +83,7 @@ public static class ChrModel
 
         var materials = new List<ChrMaterial>();
         int secondLayers = 0;
-        var plain = new Dictionary<(string?, string?, string?, bool, string?, System.Numerics.Vector2, int, (int, int), Ds3Glow.Look, ChrFlow.Look?, ChrFur.Look?, ChrGhost.Look?, ChrCrystal.Look?, ChrMail.Look?, ChrVeil.Look?), string>();
+        var plain = new Dictionary<(string?, string?, string?, bool, string?, System.Numerics.Vector2, (int, bool), (int, int), Ds3Glow.Look, ChrFlow.Look?, ChrFur.Look?, ChrGhost.Look?, ChrCrystal.Look?, ChrMail.Look?, ChrVeil.Look?), string>();
         HashSet<int> furry = [], crystals = [];
         var glowGx = new Dictionary<string, int>();
         var ghosts = new Dictionary<int, ChrGhost.Look>();
@@ -168,6 +168,7 @@ public static class ChrModel
                 && (ChrBlend.CutsOut(m.MTD) || IsHairTexture(albedo));
             bool alphaTest = IsAlphaTested(m.MTD) || fur || draw is { AlphaTested: true } || hairCut;
             int blendMode = veil is not null ? 2 : blend || glowBlend || ghost is not null ? draw!.Value.ErBlendMode : 0;
+            bool noDepth = blendMode > 0 && draw!.Value.NoDepth;
             var (alphaRef, alphaSpread) = blendMode > 0 ? (Math.Max(1, draw!.Value.AlphaRef), 0) : alphaTest ? (draw ?? default).Cut : (0, 0);
             if (blendMode > 0)
                 alphaTest = false;
@@ -185,17 +186,17 @@ public static class ChrModel
             if (plainMaterials)
             {
                 // Meshes with the same textures share one material file.
-                var key = (albedo, normal, specular, alphaTest, emissive is null ? null : $"{lamp!.Matbin} {emissive}", uvScale, blendMode, (alphaRef, alphaSpread), shine, flow, coat, ghost, crystal, mail, veil);
+                var key = (albedo, normal, specular, alphaTest, emissive is null ? null : $"{lamp!.Matbin} {emissive}", uvScale, (blendMode, noDepth), (alphaRef, alphaSpread), shine, flow, coat, ghost, crystal, mail, veil);
                 if (!plain.TryGetValue(key, out var name))
                 {
                     plain[key] = name = $"C[{newTag}]_ds3_{plain.Count}";
                     materials.Add(new ChrMaterial(emissive is not null ? lamp!.Matbin : blend ? seeThrough!.Matbin : coat is not null ? ChrFur.Matbin : ghost is not null ? ChrGhost.Matbin : crystal is not null ? ChrCrystal.Matbin : mail is not null ? ChrMail.Matbin : veil is not null ? ChrVeil.Matbin(veil) : ChrMaterial.PlainSource, name, albedo, normal, metallic)
-                        { Plain = true, AlphaTest = alphaTest, Reflectance = specular, TextureFolder = textureFolder, Emissive = emissive, UvScale = uvScale, BlendMode = blendMode, AlphaRef = alphaRef, AlphaSpread = alphaSpread, Glow = shine, Flow = flow, Fur = coat, Ghost = ghost, Crystal = crystal, Mail = mail, Veil = veil });
+                        { Plain = true, AlphaTest = alphaTest, Reflectance = specular, TextureFolder = textureFolder, Emissive = emissive, UvScale = uvScale, BlendMode = blendMode, NoDepth = noDepth, AlphaRef = alphaRef, AlphaSpread = alphaSpread, Glow = shine, Flow = flow, Fur = coat, Ghost = ghost, Crystal = crystal, Mail = mail, Veil = veil });
                 }
                 m.MTD = $@"N:\GR\data\Material\mtd\Chr\matxml\{name}.matxml";
                 if (blend)
                 {
-                    // The see-through material is drawn with the GX list its own character uses for it.
+                    // The see-through material is drawn with the GX list of Elden Ring's own (ChrBlend.TemplateOf).
                     if (seeThroughGx < 0)
                     {
                         seeThroughGx = flver.GXLists.Count;
@@ -695,6 +696,8 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
     /// <summary>DS3 draws it see-through: the Elden Ring blend mode (2 alpha, 4 additive) and alpha cut its copy gets (<see cref="ChrBlend"/>); 0 = solid.</summary>
     public int BlendMode { get; init; }
     public int AlphaRef { get; init; }
+    /// <summary>A see-through material that leaves the depth alone, as DS3's file says (<see cref="ChrBlend.Ds3Draw"/>).</summary>
+    public bool NoDepth { get; init; }
     /// <summary>g_AlphaRef's second value, on a cut-out material (<see cref="ChrBlend.Ds3Draw.Cut"/>).</summary>
     public int AlphaSpread { get; init; }
     /// <summary>How strongly the glow map is drawn and blooms (<see cref="Ds3Glow"/>).</summary>
@@ -772,6 +775,7 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
                 {
                     case "g_AlphaRef": p.Value = new[] { AlphaRef, AlphaSpread }; break;
                     case "g_BlendMode": p.Value = BlendMode; break;
+                    case "g_GX_bDisableDepthWrite" when BlendMode > 0: p.Value = NoDepth; break;
                     case "group_1_CommonUV-UVParam": p.Value = new[] { UvScale.X, UvScale.Y }; break;
                 }
         }

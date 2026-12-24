@@ -4,7 +4,7 @@ using SoulsFormats;
 
 namespace DarkSign.Porter.Enemies;
 
-/// <summary>Checks for <see cref="ChrVeil"/>, part of enemy-selftest: Yorshka's, the Dancer's and the Murkman Spirits' veils by what each Elden Ring shader makes of them.</summary>
+/// <summary>Checks for <see cref="ChrVeil"/>, part of enemy-selftest: Yorshka's, the Dancer's, the Murkman Spirits' and an armour's veils by what each Elden Ring shader makes of them.</summary>
 internal static class ChrVeilSelfTest
 {
     // Each veil's slot prefix, blend mode, edge colour, power and summand (from their models), and its map here.
@@ -14,6 +14,7 @@ internal static class ChrVeilSelfTest
         ("Jailer", "Veill_snp_", 2, [1, 1, 0.995f, 1, 1], 0.65f, 1, [150, 145, 140, 200], ChrVeil.Kind.Lit, "C[c2030]_BD_Pattern"),
         ("Dancer", "Veill_NoLight_snp_", 2, [0.824f, 0.745f, 0.784f, 1, 3], 0.45f, 0.7f, [120, 110, 130, 128], ChrVeil.Kind.Unlit, ChrCrystal.Matbin),
         ("Murkman Spirit", "Veill_NoLight_snp_", 3, [0.5f, 0.75f, 1, 1, 20], 0.3f, 0.3f, [0, 0, 0, 255], ChrVeil.Kind.Shadow, ChrGhost.Matbin),
+        ("Armour", "SAT_Equip_Veill_snp_", 2, [0.7f, 0.8f, 0.9f, 1, 1], 0.65f, 0.4f, [140, 130, 150, 128], ChrVeil.Kind.Lit, "C[c2030]_BD_Pattern"),
     ];
 
     public static void Run(Action<string, bool> check)
@@ -35,12 +36,15 @@ internal static class ChrVeilSelfTest
         for (int i = 0; i < Veils.Length; i++)
         {
             var v = Veils[i];
-            model.GXLists.Add([new FLVER2.GXItem("GXMD", 131, [.. Ints(3, 91, 11), .. Floats(v.Edge), .. Ints(48, 1), .. Floats(v.Power), .. Ints(49, 1), .. Floats(v.Bias)])]);
+            // The armour's shader has its own numbers and slots.
+            bool armour = v.Slots.StartsWith("SAT_Equip", StringComparison.Ordinal);
+            var (edge, power, bias) = armour ? (333, 336, 334) : (91, 48, 49);
+            model.GXLists.Add([new FLVER2.GXItem("GXMD", 131, [.. Ints(3, edge, 11), .. Floats(v.Edge), .. Ints(power, 1), .. Floats(v.Power), .. Ints(bias, 1), .. Floats(v.Bias)])]);
             FLVER2.Texture Tex(string slot, string ending) => new($"{v.Slots}Texture2D_{slot}", $@"N:\FDP\data\Model\chr\c7132\tex\c7132_{i}_{ending}.tif", Vector2.One, 0, 0, 0, 0, 0);
             model.Materials.Add(new FLVER2.Material
             {
                 Name = $"#0{i}#", MTD = $@"N:\FDP\data\Material\mtd\character\c7132_{i}[Veil].mtd", GXIndex = i,
-                Textures = v.Kind == ChrVeil.Kind.Lit ? [Tex("2_AlbedoMap_0", "a"), Tex("1_NormalMap_0", "n")] : [Tex("2_AlbedoMap_0", "a")],
+                Textures = armour ? [Tex("5_AlbedoMap_0", "a"), Tex("4_NormalMap_0", "n")] : v.Kind == ChrVeil.Kind.Lit ? [Tex("2_AlbedoMap_0", "a"), Tex("1_NormalMap_0", "n")] : [Tex("2_AlbedoMap_0", "a")],
             });
             draws[ChrBlend.Key(model.Materials[i].MTD)] = new(v.Blend, 0);
             var mesh = new FLVER2.Mesh { MaterialIndex = i, NodeIndex = 0, UseBoneWeights = true, BoneIndices = [0], VertexBuffers = [new FLVER2.VertexBuffer(0), new FLVER2.VertexBuffer(1)] };
@@ -71,7 +75,7 @@ internal static class ChrVeilSelfTest
         string Colours(FLVER2.Mesh mesh) => string.Join("+", back.BufferLayouts[mesh.VertexBuffers.Single().LayoutIndex].Where(l => l.Semantic == FLVER.LayoutSemantic.VertexColor).Select(l => l.Index));
         check($"DS3's veils go on the Elden Ring shaders that mix in an edge colour ({string.Join("; ", made.Select(m => $"{m.TemplateMatbin} {m.Veil?.Kind} {m.Veil?.Rim}"))}; vertex colours {string.Join(" ", back.Meshes.Select(Colours))})",
             ChrModel.Veiled == Veils.Length && made.Select(m => (m.TemplateMatbin, m.Veil?.Kind, m.BlendMode)).SequenceEqual(Veils.Select(v => (v.Matbin, (ChrVeil.Kind?)v.Kind, 2)))
-            && back.Meshes.Select(Colours).SequenceEqual(["1", "1", "0+1", "1"]) && back.Meshes.All(mesh => mesh.Vertices.All(x => x.UVs[0].Y == 0.5f)));
+            && back.Meshes.Select(Colours).SequenceEqual(["1", "1", "0+1", "1", "1"]) && back.Meshes.All(mesh => mesh.Vertices.All(x => x.UVs[0].Y == 0.5f)));
 
         for (int i = 0; i < Veils.Length; i++)
         {

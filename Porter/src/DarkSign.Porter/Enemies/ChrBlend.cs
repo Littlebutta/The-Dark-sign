@@ -13,11 +13,15 @@ namespace DarkSign.Porter.Enemies;
 /// c5180, c5270, c6020, c6090, c6100, c6120/c6121, c6232, c6240, c6250, c6310, c6330/c6331, c1391) had the same fault.
 /// <para>The blend mode and alpha cut now come from DS3's own MTD (/mtd/allmaterialbnd.mtdbnd.dcx), not its name.
 /// A blended material is a copy of Elden Ring's plain see-through character material (shader C[AMSN]_Alpha: the same
-/// albedo / metallic / normal samplers as the plain C[AMSN], g_BlendMode 2; vanilla C[c2100]_BD_MeshDecal,
-/// C[c2180]_Eyebrow_Transparence), found once per run with the GX list its character draws it with, and given DS3's
-/// blend mode (modulate becomes alpha: Elden Ring's characters never modulate) and an alpha cut of at least 1, so
+/// albedo / metallic / normal samplers as the plain C[AMSN], g_BlendMode 2; vanilla C[c2180]_Eyebrow_Transparence),
+/// found once per run, and given DS3's blend mode (modulate becomes alpha: Elden Ring's characters never modulate),
+/// DS3's choice whether it hides what is drawn after it (g_GX_bDisableDepthWrite), and an alpha cut of at least 1, so
 /// fully clear texels are not drawn at all. A DS3 MTD that cuts by alpha (g_AlphaRef above 0 with blend 0:
 /// C[ARSN]_e_Decal's 128) is cut out whatever its name.</para>
+/// <para>Up to 1.0.111x the copy was made from C[c2100]_BD_MeshDecal, the first of that shader by name and the only
+/// one of Elden Ring's materials with g_GX_bMeshDecal: a blood stain, blended into the surface behind it instead of drawn
+/// in front of it, with a GX list that says the same (GX00's third number is 2). So the see-through parts of DS3's
+/// characters, armour and weapons coloured the wall or the ground behind them, and were gone in front of the sky.</para>
 /// </summary>
 public static class ChrBlend
 {
@@ -31,10 +35,11 @@ public static class ChrBlend
     /// pixel is not drawn, and how far a screen pattern spreads that line), and whether the MTD cuts out by alpha some
     /// other way (<see cref="CutsOut"/>: a hair or edge shader, or an alpha-test switch). <paramref name="Emission"/> and
     /// <paramref name="Bloom"/> are what the file says of a glowing material (<see cref="Ds3Glow.Read"/>), <paramref name="Layers"/>
-    /// how its shader mixes two layers (<see cref="ChrLayers"/>), <paramref name="Ghost"/> a ghost's outline (<see cref="ChrGhost"/>).
+    /// how its shader mixes two layers (<see cref="ChrLayers"/>), <paramref name="Ghost"/> a ghost's outline (<see cref="ChrGhost"/>),
+    /// <paramref name="NoDepth"/> whether it leaves the depth alone, so that it never hides what is drawn after it.
     /// </summary>
     public readonly record struct Ds3Draw(int BlendMode, int AlphaRef, bool CutOut = false, int AlphaSpread = 0, float Emission = 1, float Bloom = 0,
-        ChrLayers.Mix Layers = ChrLayers.Mix.None, ChrGhost.Edge? Ghost = null)
+        ChrLayers.Mix Layers = ChrLayers.Mix.None, ChrGhost.Edge? Ghost = null, bool NoDepth = false)
     {
         /// <summary>The cut of a material DS3 cuts out without a g_AlphaRef (its hair): Elden Ring's own hair and fur use 50.</summary>
         public const int DefaultCut = 50;
@@ -98,16 +103,18 @@ public static class ChrBlend
     public static Ds3Draw Read(MTD mtd, string name = "")
     {
         int blend = 0, alphaRef = 0, alphaSpread = 0;
-        bool alphaSwitch = false;
+        bool alphaSwitch = false, noDepth = false;
         foreach (var p in mtd.Params)
             if (p.Name == "g_BlendMode" && p.Value is int b)
                 blend = b;
             else if (p.Name == "g_AlphaRef" && p.Value is int[] { Length: > 0 } r)
                 (alphaRef, alphaSpread) = (r[0], r.Length > 1 ? r[1] : 0);
+            else if (p.Name == "g_GX_bDisableDepthWrite" && p.Value is bool off)
+                noDepth = off;
             else if (p.Name.Contains("AlphaTest", StringComparison.OrdinalIgnoreCase) && p.Value is true or int and > 0)
                 alphaSwitch = true;
         var (emission, bloom) = Ds3Glow.Read(mtd);
-        return new Ds3Draw(blend, alphaRef, alphaSwitch || CutsOut(mtd.ShaderPath ?? "") || CutsOut(name), alphaSpread, emission, bloom, ChrLayers.MixOf(mtd.ShaderPath), ChrGhost.Read(mtd));
+        return new Ds3Draw(blend, alphaRef, alphaSwitch || CutsOut(mtd.ShaderPath ?? "") || CutsOut(name), alphaSpread, emission, bloom, ChrLayers.MixOf(mtd.ShaderPath), ChrGhost.Read(mtd), noDepth);
     }
 
     /// <summary>
@@ -128,13 +135,28 @@ public static class ChrBlend
     public static int? Score(MATBIN matbin)
     {
         var shader = Path.GetFileNameWithoutExtension(ItemText.Leaf(matbin.ShaderPath ?? ""));
-        if (!shader.Equals(AlphaShader, StringComparison.OrdinalIgnoreCase))
+        if (!shader.Equals(AlphaShader, StringComparison.OrdinalIgnoreCase) || IsMeshDecal(matbin))
             return null;
         var kinds = matbin.Samplers.Select(s => ModelPort.SlotKind(s.Type)).ToList();
         if (kinds.Any(k => k is null) || !kinds.Contains("albedo"))
             return null;
         return (kinds.Contains("normal") ? 2 : 0) + (kinds.Contains("metallic") ? 1 : 0);
     }
+
+    // A stain on the surface behind it. Of Elden Ring's materials only C[c2100]_BD_MeshDecal is one: c2100's blood.
+    private static bool IsMeshDecal(MATBIN matbin) => matbin.Params.Any(p => p.Name == "g_GX_bMeshDecal" && p.Value is true);
+
+    /// <summary>
+    /// Elden Ring's see-through character material as a template, or null when none of these is one. Its GX list is the
+    /// one Elden Ring draws its own see-through materials with, the same as a solid one's (all 36 of the staged models
+    /// and parts, 2026-12-24; hair and brows only have another draw order in it).
+    /// </summary>
+    public static ChrGlow.Template? TemplateOf(IEnumerable<(string Name, MATBIN Matbin)> materials) =>
+        materials.Select(m => (m.Name, m.Matbin, Score: Score(m.Matbin))).Where(m => m.Score is not null)
+            .OrderByDescending(m => m.Score).ThenBy(m => m.Name, StringComparer.Ordinal)
+            .Select(m => new ChrGlow.Template(m.Name, AlphaShader, m.Matbin.Samplers.Select(s => s.Type).ToList(),
+                new FLVER2.Material { Name = m.Name, MTD = m.Matbin.SourcePath }, [new FLVER2.GXItem("GX00", 102, Maps.MapLayeredMaterials.Gx00())]))
+            .FirstOrDefault();
 
     /// <summary>Elden Ring's see-through character material, found once per run; null when there is none.</summary>
     public static ChrGlow.Template? Find(GameArchives er)
@@ -146,38 +168,11 @@ public static class ChrBlend
             _searched = true;
             try
             {
-                var candidates = new List<(string Name, MATBIN Matbin, int Score)>();
-                foreach (var binder in Explore.MaterialBinders.Where(er.Contains))
-                    foreach (var f in BND4.Read(er.Read(binder)).Files)
-                    {
-                        var name = Path.GetFileNameWithoutExtension(ItemText.Leaf(f.Name));
-                        if (!name.StartsWith("C[c", StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        var matbin = MATBIN.Read(f.Bytes);
-                        if (Score(matbin) is { } score)
-                            candidates.Add((name, matbin, score));
-                    }
-                foreach (var (name, matbin, _) in candidates.DistinctBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
-                             .OrderByDescending(c => c.Score).ThenBy(c => c.Name, StringComparer.Ordinal))
-                {
-                    int close = name.IndexOf(']');
-                    if (close < 3 || !int.TryParse(name[3..close], out int chr))
-                        continue;
-                    var path = $"/chr/c{chr:D4}.chrbnd.dcx";
-                    if (!er.Contains(path))
-                        continue;
-                    foreach (var f in BND4.Read(er.Read(path)).Files.Where(f => FLVER2.Is(f.Bytes)))
-                    {
-                        var flver = FLVER2.Read(f.Bytes);
-                        var mat = flver.Materials.FirstOrDefault(m => ModelPort.MatbinName(m.MTD).Equals(name, StringComparison.OrdinalIgnoreCase));
-                        if (mat is null || mat.GXIndex < 0 || mat.GXIndex >= flver.GXLists.Count)
-                            continue;
-                        _template = new ChrGlow.Template(name, AlphaShader, matbin.Samplers.Select(s => s.Type).ToList(), mat, flver.GXLists[mat.GXIndex]);
-                        Console.WriteLine($"enemies: see-through DS3 materials use Elden Ring's {name} (samplers {string.Join(", ", _template.Samplers)}; {candidates.Count} candidates)");
-                        return _template;
-                    }
-                }
-                Console.WriteLine($"enemies: no see-through Elden Ring character material found ({candidates.Count} candidates); see-through DS3 materials are drawn solid");
+                _template = TemplateOf(Explore.MaterialBinders.Where(er.Contains).SelectMany(binder => BND4.Read(er.Read(binder)).Files)
+                    .Select(f => (Name: Path.GetFileNameWithoutExtension(ItemText.Leaf(f.Name)), File: f))
+                    .Where(f => f.Name.StartsWith("C[c", StringComparison.OrdinalIgnoreCase)).Select(f => (f.Name, MATBIN.Read(f.File.Bytes))));
+                Console.WriteLine(_template is null ? "enemies: no see-through Elden Ring character material found; see-through DS3 materials are drawn solid"
+                    : $"enemies: see-through DS3 materials use Elden Ring's {_template.Matbin} (samplers {string.Join(", ", _template.Samplers)})");
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
