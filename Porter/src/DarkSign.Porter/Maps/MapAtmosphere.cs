@@ -286,7 +286,8 @@ public static class MapAtmosphere
     /// The port's exposure in stops, held fixed (<see cref="FixDs3Exposure"/>): the one place it is set. It is the High Wall's;
     /// every other slot's differs by its curve's gain only (<see cref="ExposureOf"/>, 0.05 stops at most), because DS3's own exposure per
     /// map is in the lights already (<see cref="MapLightScale"/>). Everything that has to be as bright as in DS3 follows it by itself:
-    /// skies, glows and effects (<see cref="MapUnlitLight.Scale"/>) and the fog (<see cref="Ds3Fog.Light"/>).
+    /// skies and glows (<see cref="MapUnlitLight.Scale"/>) and the fog (<see cref="Ds3Fog.Light"/>). Effects don't: Elden Ring's
+    /// exposure doesn't reach them (<see cref="EffectStrength"/>).
     /// <para>
     /// 4.44 is what DS3's numbers give: the light DS3 shows at exposure 2.3 on the High Wall, over what the port has of
     /// it (0.5 / 1.23 of the sun, spread over pi: 0.1295), times the gain of 1.22 that DS3's curve takes in Elden Ring
