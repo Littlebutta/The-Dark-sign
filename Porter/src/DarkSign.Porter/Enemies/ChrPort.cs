@@ -2429,7 +2429,7 @@ public static partial class ChrPort
                 if (CopyDs3Team(statSource, row, ErTeams(npc)))
                     Interlocked.Increment(ref Ds3TeamsCopied);
                 CopyDs3Stats(statSource, row);
-                int cleared = ClearTemplateOnly(row) + ClearTemplateDummies(row);
+                int cleared = ClearTemplateOnly(row) + ClearTemplateDummies(row) + SetNeutral(row);
                 if (coop is not null && SetCoopScaling(row, plan.Ds3.Boss, plan.Template.Boss, coop))
                     Interlocked.Increment(ref CoopScalingSet);
                 Interlocked.Add(ref Ds3FieldsCopied, fields);
@@ -2740,6 +2740,38 @@ public static partial class ChrPort
         return cleared;
     }
 
+    /// <summary>
+    /// Elden Ring-only NpcParam fields that change how the character moves or takes hits, with the value that makes it
+    /// act as DS3's engine does (what DS3 does without the field). Up to 1.0.1110 the ported rows kept the template's.
+    /// <list type="bullet">
+    /// <item>saRecoveryRate: both games wait (1 + superArmorRecoverCorrection) x 5 s after a stance hit; DS3 then gives all
+    /// of it back at once, Elden Ring 45 x this rate per second (read in both programs, 2026-12-24: Elden Ring 2.7.2
+    /// 0x47F040, DS3 1.15.2 0x8A8B40). At the usual 0.29 a boss got 13 a second back, so his stance broke sooner.</item>
+    /// <item>retargetMoveRate: scales the ground its moves cover (1.3 on the Carthus swordsmen and the Ghrus, 0.85 on the
+    /// dogs) when its clips are retargeted from another character's; the port plays its own.</item>
+    /// <item>isSkipWeakDamageAnim: no flinch from a hit on a weak part.</item>
+    /// <item>doesAlwaysUseSpecialTurn, specialTurnType: Elden Ring's turning in place by a walk around, which DS3 lacks.</item>
+    /// </list>
+    /// </summary>
+    internal static readonly (string Field, double Value)[] NeutralFields =
+    [
+        ("saRecoveryRate", 99), ("retargetMoveRate", 1), ("isSkipWeakDamageAnim", 0), ("doesAlwaysUseSpecialTurn", 0), ("specialTurnType", 0),
+    ];
+
+    /// <summary>Sets every <see cref="NeutralFields"/> field; returns how many changed.</summary>
+    public static int SetNeutral(PARAM.Row er)
+    {
+        int changed = 0;
+        foreach (var (name, value) in NeutralFields)
+        {
+            if (Cell(er, name) is not { Value: not null and not byte[] } cell || Convert.ToDouble(cell.Value) == value)
+                continue;
+            Set(cell, value);
+            changed++;
+        }
+        return changed;
+    }
+
     public static int ClearTemplateOnly(PARAM.Row er)
     {
         int cleared = 0;
@@ -2857,7 +2889,7 @@ public static partial class ChrPort
     /// A ported row takes damage as DS3's character did: Elden Ring's per-kind damage rates all 1 (DS3's rows have none;
     /// the template's were its own weaknesses, the Giant Beast Skeleton's 1.4 strike / 0.6 lightning on the Pus of Man),
     /// then <see cref="Ds3Weaknesses"/>. DS3's own damage-changing effects (a phantom's 0.5) come on with its effects
-    /// (ChrEffects.NpcEffectWanted).
+    /// (ChrEffects.ApplyNpc).
     /// </summary>
     public static void SetDamageRates(int ds3Chr, PARAM.Row row)
     {

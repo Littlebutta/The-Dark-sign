@@ -51,7 +51,7 @@ public static class ChrEffectsSelfTest
             if (!ok)
                 failures++;
         }
-        const PARAMDEF.DefType S32 = PARAMDEF.DefType.s32, F32 = PARAMDEF.DefType.f32, U8 = PARAMDEF.DefType.u8;
+        const PARAMDEF.DefType S32 = PARAMDEF.DefType.s32, F32 = PARAMDEF.DefType.f32, U8 = PARAMDEF.DefType.u8, S8 = PARAMDEF.DefType.s8, S16 = PARAMDEF.DefType.s16;
 
         // A character effect binder as Elden Ring lays one out.
         var sampleBinder = new BND4();
@@ -176,8 +176,62 @@ public static class ChrEffectsSelfTest
             && ParamDefaults.Int(stanceRow, "erOnly") == 4 && ParamDefaults.Int(stanceRow, "changeHpPoint") == 1 && ParamDefaults.Int(stanceRow, "replaceSpEffectId") == -1
             && Convert.ToSingle(stanceRow["effectEndurance"].Value) == 0.13f);
 
-        Check("NpcParam effects: ones that show, chain or change health are wanted; plain stat scaling is the template's business",
-            ChrEffects.NpcEffectWanted(ds3Sp[11900]) && ChrEffects.NpcEffectWanted(ds3Sp[11880]) && ChrEffects.NpcEffectWanted(ds3Sp[11890]) && !ChrEffects.NpcEffectWanted(ds3Sp[7000]));
+        Check("script effects: ones that show, chain or change health start on the row; a stat change is left to the converted script",
+            ChrEffects.ShowsOrChains(ds3Sp[11900]) && ChrEffects.ShowsOrChains(ds3Sp[11880]) && ChrEffects.ShowsOrChains(ds3Sp[11890]) && !ChrEffects.ShowsOrChains(ds3Sp[7000]));
+
+        // What an enemy's effect does beyond the shared fields: stagger rules, frost auras, counters, sword hits.
+        (string, PARAMDEF.DefType)[] ds3More = [("dmgLv_S", U8), ("dmgLv_M", U8), ("behaviorId", S32), ("stateSpEffect0", S32), ("stateSpEffect1", S32), ("stateSpEffect2", S32),
+            ("stabilityVal", S32), ("addBehaviorJudgeId_condition", S32), ("Unk40", U8), ("Unk8", S16), ("sightSearchEnemyCut", F32), ("Unk1", F32)];
+        (string, PARAMDEF.DefType)[] erMore = [("dmgLv_S", S8), ("dmgLv_M", S8), ("behaviorId", S32), ("accumuOverFireId", S32), ("accumuOverVal", S32), ("accumuUnderFireId", S32),
+            ("accumuVal", S32), ("addBehaviorJudgeId_condition", S32), ("addBehaviorJudgeId_add", S16), ("dmypolyId", S16), ("sightSearchEnemyRate", F32), ("sightSearchRate", F32)];
+        static PARAMDEF.DefType RowType(string f, bool er) => f == "categoryPriority" ? er ? U8 : S8 : TypeOf(f);
+        var ds3Mech = Param([.. ds3Fields.Distinct().Select(f => (f, RowType(f, false))), .. ds3More]);
+        var erMech = Param([.. erFields.Distinct().Select(f => (f, RowType(f, true))), ("iconId", S32), .. erMore]);
+        void Ds3(int id, string name, params (string, object)[] values) => Add(ds3Mech, id, name,
+            [("maxHpRate", 1f), ("physDefRate", 1f), ("Unk1", 1f), ("stateSpEffect1", -1), ("addBehaviorJudgeId_condition", -1), ("behaviorId", -1), ("Unk8", -1), .. values]);
+        void Er(int id, params (string, object)[] values) => Add(erMech, id, "",
+            [("maxHpRate", 1f), ("physicsDiffenceRate", 1f), ("sightSearchEnemyRate", 1f), ("sightSearchRate", 1f), ("accumuOverVal", -1), ("addBehaviorJudgeId_condition", -1),
+             ("behaviorId", -1), ("accumuOverFireId", -1), ("accumuUnderFireId", -1), ("dmypolyId", -1), .. values]);
+        for (int i = 0; i < 6; i++)
+            Er(10 + i);
+        Er(5360, ("stateInfo", 120), ("dmgLv_S", 1), ("spCategory", 1001));
+        Er(505, ("stateInfo", 275), ("behaviorId", 2105));
+        Er(16000, ("stateInfo", 303), ("accumuVal", 1));
+        Er(7140, ("maxHpRate", 6.563f));
+        Er(5400, ("spCategory", 100), ("categoryPriority", 255));
+        Er(700, ("stateInfo", 5));
+        Ds3(5362, "Poise Damage Level Changes", ("stateInfo", 120), ("spCategory", 1001), ("categoryPriority", -106), ("dmgLv_S", 1), ("dmgLv_M", 4));
+        Ds3(11922, "Vordt - Frost Breath", ("stateInfo", 275), ("behaviorId", 1040), ("motionInterval", 1), ("Unk8", 90));
+        Ds3(11550, "Deacons of the Deep", ("stateInfo", 303), ("stateSpEffect0", 11554), ("stateSpEffect1", 60), ("stabilityVal", 1));
+        Ds3(11554, "Deacons of the Deep", ("changeHpPoint", 5));
+        Ds3(10642, "Pontiff Sulyvahn - Heat Up", ("addBehaviorJudgeId_condition", 2), ("Unk40", 44));
+        Ds3(4630, "Sneaking", ("sightSearchEnemyCut", 90f), ("Unk1", 0.25f));
+        Ds3(5020, "General effect for logic judgment 1");
+        Ds3(6100, "toxic", ("stateInfo", 5));
+        var mech = new SpEffectPort(erMech, ds3Mech, null, null, weapons, ChrEffects.SpEffectId, full: true) { BehaviorRows = id => AttackParamPort.ScriptRowBase + id };
+        PARAM.Row Mech(int id) => erMech[mech.Port(id)]!;
+        var stagger = Mech(5362);
+        Check("enemy SpEffects: a stagger rule keeps its damage levels, its poise state (120) and its priority as the same byte (-106 is 150: the lowest number wins in both games)",
+            ParamDefaults.Int(stagger, "dmgLv_S") == 1 && ParamDefaults.Int(stagger, "dmgLv_M") == 4 && ParamDefaults.Int(stagger, "stateInfo") == 120
+            && ParamDefaults.Int(stagger, "categoryPriority") == 150 && ParamDefaults.Int(stagger, "spCategory") == 1001);
+        var breath = Mech(11922);
+        Check("enemy SpEffects: an effect that hits what is near it (Vordt's frost breath) names the ported behaviour row and its dummy poly, in the state that fires it",
+            ParamDefaults.Int(breath, "behaviorId") == AttackParamPort.ScriptRowBase + 1040 && ParamDefaults.Int(breath, "dmypolyId") == 90 && ParamDefaults.Int(breath, "stateInfo") == 275
+            && ParamDefaults.Int(Mech(11550), "behaviorId") == -1);
+        var counter = Mech(11550);
+        Check("enemy SpEffects: a counter (the Deacons') adds up and starts the ported effect at DS3's mark",
+            ParamDefaults.Int(counter, "accumuOverFireId") == 700_011_554 && ParamDefaults.Int(counter, "accumuOverVal") == 60 && ParamDefaults.Int(counter, "accumuVal") == 1
+            && ParamDefaults.Int(counter, "stateInfo") == 303 && ParamDefaults.Int(counter, "accumuUnderFireId") == -1 && erMech[700_011_554] is not null);
+        var sword = Mech(10642);
+        var sneak = Mech(4630);
+        Check("enemy SpEffects: Pontiff's sword effect moves his hits 44 judges on, and what is taken from the sight on a character is what is left of it",
+            ParamDefaults.Int(sword, "addBehaviorJudgeId_condition") == 2 && ParamDefaults.Int(sword, "addBehaviorJudgeId_add") == 44
+            && Math.Abs(Convert.ToSingle(sneak["sightSearchEnemyRate"]!.Value) - 0.1f) < 1e-4f && Convert.ToSingle(sneak["sightSearchRate"]!.Value) == 0.25f);
+        Check("enemy SpEffects: a bare marker is ported too (the AI asks for it by ID) but does nothing; DS3's toxic state isn't Elden Ring's scarlet rot",
+            mech.Port(5020) == 700_005_020 && !SpEffectPort.HasEnemyValues(ds3Mech[5020]!) && SpEffectPort.HasEnemyValues(ds3Mech[5362]!)
+            && ParamDefaults.Int(Mech(6100), "stateInfo") == 0);
+        Check("template effects: the template's area scaling and stagger rules set what DS3's effects set; a bare marker and a counter don't",
+            SpEffectPort.SetsDs3Value(erMech[7140]!) && SpEffectPort.SetsDs3Value(erMech[5360]!) && !SpEffectPort.SetsDs3Value(erMech[5400]!) && !SpEffectPort.SetsDs3Value(erMech[16000]!));
 
         // One character's moves.
         var erEvents = new List<TAE.Event> { new(0, 1, 2, 0, new byte[32], false), new(0, 1, 96, 0, new byte[16], false) };
@@ -244,15 +298,16 @@ public static class ChrEffectsSelfTest
             && ChrEffects.SoundDummy(new TAE.Event(0, 1, 128, 0, Ints(1, 5, 0, 0), false)) == -1);
 
         // The NpcParam row.
-        var ds3Npc = Param([.. Enumerable.Range(0, 4).Select(k => ($"spEffectId{k}", S32))]);
-        var erNpc = Param([.. Enumerable.Range(0, 4).Select(k => ($"spEffectID{k}", S32)), ("SfxResBankId", S32), ("SoundBankId", S32), ("SoundAddBankId", S32)]);
-        var ds3Row = Add(ds3Npc, 128000, "Jailer", ("spEffectId0", 11900), ("spEffectId1", 7000), ("spEffectId2", 11880), ("spEffectId3", -1));
-        var row = Add(erNpc, 70050000, "Jailer", ("spEffectID0", 1234), ("spEffectID1", -1), ("spEffectID2", -1), ("spEffectID3", -1), ("SfxResBankId", -1), ("SoundBankId", 4300), ("SoundAddBankId", -1));
+        Add(ds3Sp, 7400, "NG+ Scaling - High Wall", ("maxHpRate", 1.5f), ("physDefRate", 1f));
+        var ds3Npc = Param([.. Enumerable.Range(0, 4).Select(k => ($"spEffectId{k}", S32)), ("GameClearSpEffectID", S32)]);
+        var erNpc = Param([.. Enumerable.Range(0, 4).Select(k => ($"spEffectID{k}", S32)), ("GameClearSpEffectID", S32), ("SfxResBankId", S32), ("SoundBankId", S32), ("SoundAddBankId", S32)]);
+        var ds3Row = Add(ds3Npc, 128000, "Jailer", ("spEffectId0", 11900), ("spEffectId1", 7000), ("spEffectId2", 5), ("spEffectId3", 11880), ("GameClearSpEffectID", 7400));
+        var row = Add(erNpc, 70050000, "Jailer", ("GameClearSpEffectID", 7140), ("spEffectID0", 1234), ("spEffectID1", -1), ("spEffectID2", -1), ("spEffectID3", -1), ("SfxResBankId", -1), ("SoundBankId", 4300), ("SoundAddBankId", -1));
         fx.UseForTest(sp);
         fx.ApplyNpc(row, ds3Row, plan);
-        Check("NpcParam: DS3's own effects fill the template's free slots (the lantern glow, the drain), scaling is skipped, and the row names the character's effect binder",
-            Enumerable.Range(0, 4).Select(k => ParamDefaults.Int(row, $"spEffectID{k}")).SequenceEqual([1234, 700_011_900, 700_011_880, -1])
-            && ParamDefaults.Int(row, "SfxResBankId") == 7005 && session.Built is { NpcEffects: 2, NpcEffectsSkipped: 1 });
+        Check("NpcParam: DS3's own effects fill the template's free slots (the lantern glow, its area scaling, the drain), a script marker is skipped, and the row names the character's effect binder and DS3's new game plus scaling",
+            Enumerable.Range(0, 4).Select(k => ParamDefaults.Int(row, $"spEffectID{k}")).SequenceEqual([1234, 700_011_900, 700_007_000, 700_011_880])
+            && ParamDefaults.Int(row, "SfxResBankId") == 7005 && ParamDefaults.Int(row, "GameClearSpEffectID") == 700_007_400 && session.Built is { NpcEffects: 3, NpcEffectsSkipped: 1 });
         Check("NpcParam: without a DS3 sound bank the template's bank stays", ParamDefaults.Int(row, "SoundBankId") == 4300 && ParamDefaults.Int(row, "SoundAddBankId") == -1);
 
         // DS3's map scripts: Pontiff's sword auras are set by m37's script on his entity; the Jailer's script takes its
@@ -310,6 +365,9 @@ public static class ChrEffectsSelfTest
         var (kept, lost) = ChrEffects.OnePerCategory([11903, 11899, 11902, 7000, 11899, 424242], id => ds3Sp[id]);
         Check("category: of the Jailer's three lights in one category only the highest priority (orange 11899) stays; effects without a category stay",
             kept.SequenceEqual([11899, 7000, 424242]) && lost.SequenceEqual([11903, 11902]));
+        Add(ds3Sp, 5404, "Animation ID Offset 1", ("spCategory", 100), ("animIdOffset", 1_000_000), ("maxHpRate", 1f), ("physDefRate", 1f));
+        Check("category: an effect that does more than show (a Ringed Knight's animation offset 5404 beside a light of its category) stays",
+            ChrEffects.OnePerCategory([5404, 11903], id => ds3Sp[id]) is { Kept: [5404, 11903], Dropped.Count: 0 });
         var aura = Add(ds3Sp, 10640, "Pontiff - Heat Up", ("EffectVfx0", 4000), ("maxHpRate", 1f), ("physDefRate", 1f), ("effectEndurance", -1f));
         var pontiffNpc = Add(ds3Npc, 514000, "Pontiff", ("spEffectId0", 7000), ("spEffectId1", -1), ("spEffectId2", -1), ("spEffectId3", -1));
         var pontiffRow = Add(erNpc, 71050000, "Pontiff", ("spEffectID0", 5400), ("spEffectID1", -1), ("spEffectID2", -1), ("spEffectID3", -1),
@@ -319,8 +377,8 @@ public static class ChrEffectsSelfTest
         pontiffFx2.Open(pontiffPlan, [], [], []);
         pontiffFx2.UseForTest(sp);
         pontiffFx2.ApplyNpc(pontiffRow, pontiffNpc, pontiffPlan);
-        Check("NpcParam: an effect DS3's script puts on the boss goes in a free slot of its ported row; the report lists it",
-            ParamDefaults.Int(pontiffRow, "spEffectID1") == 700_010_640 && pontiffFx2.Characters[7105].ScriptAdded.SequenceEqual([10640, 10641]));
+        Check("NpcParam: an effect DS3's script puts on the boss goes in a free slot of its ported row after its own; the report lists it",
+            ParamDefaults.Int(pontiffRow, "spEffectID1") == 700_007_000 && ParamDefaults.Int(pontiffRow, "spEffectID2") == 700_010_640 && pontiffFx2.Characters[7105].ScriptAdded.SequenceEqual([10640, 10641]));
         // Yhorm: m39's script answers a Storm Ruler hit with a one-off health cut (11430: over at once, a quarter of
         // his health). It is not an effect he starts with (1.0.894: dead as he loaded).
         Add(ds3Sp, 11430, "Yhorm - Storm Ruler - Debuff", ("changeHpRate", 25f), ("effectEndurance", 0f));
@@ -339,7 +397,7 @@ public static class ChrEffectsSelfTest
         yhormFx.ApplyNpc(yhormRow, yhormNpc, yhormPlan);
         Check("NpcParam: an effect DS3's script puts on a boss that is over at once (Yhorm's Storm Ruler health cut) stays out of his row; the report lists it",
             Enumerable.Range(0, 4).All(k => ParamDefaults.Int(yhormRow, $"spEffectID{k}") <= 0) && yhormFx.Characters[7129].ScriptMoments.SequenceEqual([11430])
-            && ChrEffects.Lasts(aura) && ChrEffects.NpcEffectWanted(ds3Sp[11430]!));
+            && ChrEffects.Lasts(aura) && ChrEffects.ShowsOrChains(ds3Sp[11430]!));
         // The Abyss Watchers: the burning sword (12241) is set only after the script waits for the phase-change marker
         // 12246; Pontiff's auras after he starts fighting (AI state) stay part of how he starts.
         var phaseEvent = new EMEVD.Event(13305814);

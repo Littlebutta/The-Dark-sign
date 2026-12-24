@@ -494,25 +494,32 @@ public static class AiSelfTest
         {
             var r = new PARAM.Row(40000000 + chr * 10000, "", npcDef);
             r["spEffectID0"]!.Value = 90030;
+            r["spEffectID1"]!.Value = 7140;
+            r["spEffectID2"]!.Value = 5261;
             npc.Rows.Add(r);
         }
         var skeleton = new PARAM.Row(30610000, "Giant Beast Skeleton", npcDef);
         skeleton["spEffectID0"]!.Value = 5832; skeleton["spEffectID1"]!.Value = 90030; skeleton["spEffectID2"]!.Value = 12540;
+        skeleton["spEffectID3"]!.Value = 7140; skeleton["spEffectID4"]!.Value = 5261;
         npc.Rows.Add(skeleton);
         var spDef = new PARAMDEF { ParamType = "SP_EFFECT_PARAM_ST", Fields = [] };
         spDef.Fields.Add(new PARAMDEF.Field(spDef, PARAMDEF.DefType.u16, "stateInfo"));
+        spDef.Fields.Add(new PARAMDEF.Field(spDef, PARAMDEF.DefType.f32, "maxHpRate"));
         var sp = new PARAM { Rows = [] };
         sp.ApplyParamdef(spDef);
         var revive = new PARAM.Row(5832, "revive", spDef);
         revive["stateInfo"]!.Value = (ushort)143;
         sp.Rows.Add(revive);
+        var area = new PARAM.Row(7140, "Area Scaling - Tier 15 (Farum Azula)", spDef);
+        area["maxHpRate"]!.Value = 6.563f;
+        sp.Rows.Add(area);
         var fx = new TemplateEffects(npc, sp);
         var ported = new PARAM.Row(70050000, "", npcDef);
-        for (int k = 0; k < 3; k++)
+        for (int k = 0; k < 5; k++)
             ported[$"spEffectID{k}"]!.Value = skeleton[$"spEffectID{k}"]!.Value;
         var dropped = fx.Strip(ported, 30610000, "Giant Beast Skeleton");
-        Check("template effects: the skeleton's revival and its own effects come off, shared ones stay (first slot)",
-            dropped.Order().SequenceEqual([5832, 12540]) && TemplateEffects.Effects(ported).SequenceEqual([90030]));
+        Check("template effects: the skeleton's revival, its own effects, its area's scaling and the golden eyes come off, shared ones stay (first slot)",
+            dropped.Order().SequenceEqual([5261, 5832, 7140, 12540]) && TemplateEffects.Effects(ported).SequenceEqual([90030]));
         return before;
     }
 

@@ -209,6 +209,8 @@ internal static class ParamDefaults
                 // shootAngleXZ 226 is -30).
                 sbyte when value is byte b => unchecked((sbyte)b),
                 short when value is ushort u => unchecked((short)u),
+                // And the other way round (an effect's categoryPriority -56 is 200).
+                byte when value is sbyte b => unchecked((byte)b),
                 _ => Convert.ChangeType(Math.Round(Convert.ToDouble(value)), cell.Value.GetType()),
             };
         }
