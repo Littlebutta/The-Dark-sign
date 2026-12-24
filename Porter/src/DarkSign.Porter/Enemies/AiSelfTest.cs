@@ -433,7 +433,7 @@ public static class AiSelfTest
                 PathActs.JumpTo(9, 12), Get(3, 2), Op(25, 2, 1, 1), HksChunk.Return],
         };
         // What it does for an enemy with a target or none, its own effects, its target's and its health: the last global it calls.
-        static string Does(HksChunk.Function f, bool target, int own, int targets, double health, int action = 0, int state = 0, double distance = 0, double level = 0)
+        static string Does(HksChunk.Function f, bool target, int own, int targets, double health, int action = 0, int state = 0, double distance = 0, double level = 0, double range = 0)
         {
             var r = new object?[32];
             (r[0], r[1]) = ("ai", level);
@@ -459,11 +459,20 @@ public static class AiSelfTest
                     case 25:
                         object? result = r[a] switch
                         {
-                            "IsSearchTarget" => target,
+                            "IsSearchTarget" or "IsInterupt" => target,
                             "IsSearchLowState" => false,
                             "HasSpecialEffectId" => (double)r[a + 3]! == ((string)r[a + 2]! == "TARGET_SELF" ? own : targets),
                             "GetHpRate" => health,
-                            "GetExcelParam" => (double)action,
+                            "GetEventRequest" => 100.0,
+                            "GetExcelParam" => (string)r[a + 2]! switch
+                            {
+                                "AI_EXCEL_THINK_PARAM_TYPE__maxBackhomeDist" => 75.0,
+                                "AI_EXCEL_THINK_PARAM_TYPE__backhomeDist" => 50,
+                                "AI_EXCEL_THINK_PARAM_TYPE__backhomeBattleDist" => 6,
+                                "AI_EXCEL_THINK_PARAM_TYPE__nonBattleActLife" => 5,
+                                _ => action,
+                            },
+                            "GetMovePointEffectRange" => range,
                             "GetCurrTargetState" => state == 2 ? "AI_TARGET_STATE__AWARE" : "another",
                             "IsMemoryState" => state == 1,
                             "GetDist" => distance,
@@ -478,7 +487,7 @@ public static class AiSelfTest
             return "no end";
         }
         var fightLogic = HksChunk.Read(Script([], ("_COMMON_SetBattleActLogic", FightLogic("IsSearchLowState"))));
-        bool calm = CalmUntilHurt.Patch(fightLogic);
+        bool calm = FightRules.Patch(fightLogic);
         var fight = HksChunk.Read(fightLogic.Write()).GlobalFunctions()["_COMMON_SetBattleActLogic"];
         const int Crab = 700_012_043;
         const string ignores = "_COMMON_AddNonBattleGoal ai 1 -1 False, returns True";
@@ -486,7 +495,12 @@ public static class AiSelfTest
             calm && Does(fight, true, Crab, 0, 1) == ignores && Does(fight, true, Crab, 0, 0.75) == ignores
             && new[] { Does(fight, true, Crab, 4190, 1), Does(fight, true, Crab, 700_004_310, 1), Does(fight, true, Crab, 0, 0.74), Does(fight, true, 0, 0, 1) }.All(d => d == "Fights")
             && Does(fight, false, Crab, 0, 1) == "nothing");
-        Check("AI: a fight logic of another shape is left alone", !CalmUntilHurt.Patch(HksChunk.Read(Script([], ("_COMMON_SetBattleActLogic", FightLogic("IsBattleState"))))));
+        string Chases(double range, double distance, int action = 101) => Does(fight, true, 0, 0, 1, action, distance: distance, range: range);
+        const string chases = "_COMMON_AddBattleGoal ai, returns True";
+        Check("AI: a DS3 enemy turns back from a chase by its own row's distances, Elden Ring's own by Elden Ring's rule",
+            Chases(50, 40) == chases && Chases(51, 5) == chases && Chases(75, 5) == chases && Chases(51, 6) == "_COMMON_AddNonBattleGoal ai 5 6 False, returns True"
+            && Chases(76, 1) == "_COMMON_AddNonBattleGoal ai 5 -1 False, returns True" && Chases(76, 1, 2) == "Fights");
+        Check("AI: a fight logic of another shape is left alone", !FightRules.Patch(HksChunk.Read(Script([], ("_COMMON_SetBattleActLogic", FightLogic("IsBattleState"))))));
 
         // What an enemy does that sees you from farther away than it fights: Elden Ring's function in little (it asks for
         // the states it knows, then carries on), and the one that acts by the higher search level's action.
@@ -520,6 +534,31 @@ public static class AiSelfTest
             Sees(2) == carriesOn && Sees(16) == carriesOn && Sees(102, state: 0) == carriesOn && Sees(102, state: 1) == "Remembers"
             && Does(findFunctions["_COMMON_AddCautionAndFindGoal"], true, 0, 0, 1, 103) == "Searches 3" && Does(findFunctions["_COMMON_AddCautionAndFindGoal"], true, 0, 0, 1, 16) == "Searches 16"
             && !FindStep.Patch(HksChunk.Read(Script([], ("_COMMON_AddBattleGoal", Carrying("IsBattleState")), ("_COMMON_AddCautionAndFindGoal", searching)))));
+
+        // The two interruptions only Elden Ring raises: if ai:IsInterupt(that) then Answers() end; Asks the next.
+        static HksChunk.Function Interrupted(string by) => new()
+        {
+            Fixed = [.. new byte[7], 5, .. new byte[12]],
+            Constants = [HksChunk.Constant.Text("IsInterupt"), HksChunk.Constant.Text(by), HksChunk.Constant.Text("Answers"), HksChunk.Constant.Text("Goes on")],
+            Instructions = [Op(11, 2, 0, K), Get(1, 4), Op(25, 2, 3, 2), Op(24, 2, 2, 0), PathActs.JumpTo(4, 8), Get(2, 2), Op(25, 2, 1, 1), HksChunk.Return, Get(3, 2), Op(25, 2, 1, 1), HksChunk.Return],
+        };
+        const string below = "INTERUPT_FindUnfavorableFailedPoint", hitBelow = "INTERUPT_UnfavorableAttack";
+        HksChunk interrupts = HksChunk.Read(Script([], ("COMMON_Interrupt", Interrupted(below)))), top = HksChunk.Read(Script([], ("TopGoal_Interupt", Interrupted(hitBelow))));
+        bool passedOver = OnlyEldenRing.PatchLogic(interrupts) & OnlyEldenRing.PatchTop(top);
+        var answers = new[] { interrupts, top }.SelectMany(c => HksChunk.Read(c.Write()).GlobalFunctions().Values).ToList();
+        Check("AI: a DS3 enemy below a ledge doesn't run for cover or charge when hit there; Elden Ring's own do",
+            passedOver && answers.Count == 2 && answers.All(f => Does(f, true, 0, 0, 1, 102) == "Goes on" && Does(f, true, 0, 0, 1, 2) == "Answers")
+            && !OnlyEldenRing.PatchLogic(HksChunk.Read(Script([], ("COMMON_Interrupt", Interrupted("INTERUPT_Damaged"))))));
+        var orders = HksChunk.Read(Script([], ("common10000_Logic", new HksChunk.Function
+        {
+            Fixed = [.. new byte[7], 5, .. new byte[12]],
+            Constants = [HksChunk.Constant.Text("GetEventRequest"), HksChunk.Constant.Number(100), HksChunk.Constant.Text("Goes home"), HksChunk.Constant.Text("COMMON_EasySetup3")],
+            Instructions = [Op(11, 1, 0, K), Op(25, 1, 2, 2), Op(21, 0, 1, K + 1), PathActs.JumpTo(3, 7), Get(2, 1), Op(25, 1, 1, 1), HksChunk.Return, Get(3, 1), Op(0, 2, 0, 0), Op(25, 1, 2, 1), HksChunk.Return],
+        })));
+        bool ordered = OnlyEldenRing.PatchOrders(orders);
+        var byOrder = HksChunk.Read(orders.Write()).GlobalFunctions()["common10000_Logic"];
+        Check("AI: a map script's order goes to a DS3 enemy's own scripts, Elden Ring's own walks home by it",
+            ordered && Does(byOrder, true, 0, 0, 1, 102) == "COMMON_EasySetup3 ai" && Does(byOrder, true, 0, 0, 1, 2) == "Goes home" && !OnlyEldenRing.PatchOrders(interrupts));
 
         // Think rows: DS3's senses (same name and kind), the ported goal; a decimal field doesn't take a whole number.
         var erDef = new PARAMDEF { ParamType = "NPC_THINK_PARAM_ST", Fields = [] };

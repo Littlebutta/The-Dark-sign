@@ -168,7 +168,7 @@ public sealed class AiPort
     private readonly bool _pathActs;
 
     private const int BackToChest = 11710;
-    private readonly bool _mimicsReturn, _calm, _finds;
+    private readonly bool _mimicsReturn, _fights, _finds, _passed;
 
     /// <param name="erCommon">Elden Ring's aicommon.luabnd.</param>
     /// <param name="erHas">Whether Elden Ring's archives hold this path (for free goal numbers).</param>
@@ -190,14 +190,23 @@ public sealed class AiPort
         _takenGoals.UnionWith(_erGoals.Values.Select(v => (int)v));
         _takenLogics.UnionWith(_erLogics.Values.Select(v => (int)v));
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        if (erCommon.Files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals(PathActs.Leaf, StringComparison.OrdinalIgnoreCase)) is { } logicFile && HksChunk.Is(logicFile.Bytes)
-            && HksChunk.Read(logicFile.Bytes) is var logic && ((_pathActs = PathActs.Patch(logic)) | (_calm = CalmUntilHurt.Patch(logic)) | (_finds = FindStep.Patch(logic))))
-            logicFile.Bytes = logic.Write();
+        // Elden Ring's shared scripts, taught what DS3's do. A rule that finds a script of another shape leaves it alone.
+        bool[] Teach(string leaf, params Func<HksChunk, bool>[] rules)
+        {
+            if (erCommon.Files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals(leaf, StringComparison.OrdinalIgnoreCase)) is not { } file || !HksChunk.Is(file.Bytes))
+                return new bool[rules.Length];
+            var script = HksChunk.Read(file.Bytes);
+            var taught = rules.Select(rule => rule(script)).ToArray();
+            if (taught.Contains(true))
+                file.Bytes = script.Write();
+            return taught;
+        }
+        var logic = Teach(PathActs.Leaf, PathActs.Patch, FightRules.Patch, FindStep.Patch, OnlyEldenRing.PatchLogic);
+        (_pathActs, _fights, _finds) = (logic[0], logic[1], logic[2]);
+        _passed = Teach(OnlyEldenRing.TopLeaf, OnlyEldenRing.PatchTop)[0] & Teach(OnlyEldenRing.CommonLogicLeaf, OnlyEldenRing.PatchOrders)[0] & logic[3];
         // Elden Ring's shared idle script still sends whoever carries DS3's 11710 back into its chest (a mimic: move 3020),
         // but its own row of that number is something else that nothing gives, so it is asked about the ported one.
-        if (erCommon.Files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals("non_battle_act.lua", StringComparison.OrdinalIgnoreCase)) is { } idleFile && HksChunk.Is(idleFile.Bytes)
-            && HksChunk.Read(idleFile.Bytes) is var idle && (_mimicsReturn = RenumberSpEffectIds(idle, id => id == BackToChest ? ChrEffects.SpEffectId(id) : null, null, out _) > 0))
-            idleFile.Bytes = idle.Write();
+        _mimicsReturn = Teach("non_battle_act.lua", idle => RenumberSpEffectIds(idle, id => id == BackToChest ? ChrEffects.SpEffectId(id) : null, null, out _) > 0)[0];
         foreach (var f in erCommon.Files)
         {
             _erLeaves.Add(ItemText.Leaf(f.Name));
@@ -1170,7 +1179,7 @@ public sealed class AiPort
             .OrderBy(s => _battleScripts[s].Path, StringComparer.Ordinal).ToList();
         var outputs = _outputs.Select(o => (o.Path, o.Bytes())).ToList();
         var orders = MarchingOrders();
-        if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0 && shared.Count == 0 && orders.Count == 0 && !_pathActs && !_mimicsReturn && !_calm && !_finds)
+        if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0 && shared.Count == 0 && orders.Count == 0 && !_pathActs && !_mimicsReturn && !_fights && !_finds && !_passed)
             return outputs;
         var bnd = _erCommon;
         var goalFile = bnd.Files.First(f => ItemText.Leaf(f.Name).Equals("goal_list.lua", StringComparison.OrdinalIgnoreCase));
@@ -1293,10 +1302,12 @@ public sealed class AiPort
                      (_longerCallsLeft > 0 ? $"; FAIL {_longerCallsLeft} calls with another number of values (HksChunk.AddArguments): Elden Ring refuses them and those scripts stop there" : "");
         yield return _pathActs ? "# DS3's acts for a way that ends short of the target (wait, walk about) added to Elden Ring's shared scripts"
             : $"# {PathActs.Leaf} doesn't hold the functions expected: enemies that can't reach their target carry on as if they could";
-        yield return _calm ? "# DS3's giant crabs leave you alone on dry land until they are hurt (added to Elden Ring's shared fight logic)"
-            : $"# FAIL {PathActs.Leaf}: Elden Ring's shared fight logic isn't the one expected, DS3's giant crabs come for you on dry land too";
+        yield return _fights ? "# DS3's enemies turn back from a chase by their own row's distances, and its giant crabs leave you alone on dry land until they are hurt (added to Elden Ring's shared fight logic)"
+            : $"# FAIL {PathActs.Leaf}: Elden Ring's shared fight logic isn't the one expected, DS3's enemies chase you as far as Elden Ring's do and its giant crabs come for you on dry land too";
         yield return _finds ? "# DS3's enemies that see you from farther away than they fight walk up, run up, stare or back away (added to Elden Ring's shared fight logic)"
             : $"# FAIL {PathActs.Leaf}: Elden Ring's shared fight logic isn't the one expected, DS3's enemies do nothing about you until you are near enough to fight";
+        yield return _passed ? "# DS3's enemies below a ledge you stand on stay there instead of running for cover or charging when hit, and the map script's orders reach their own scripts, not Elden Ring's shared one"
+            : $"# FAIL {PathActs.Leaf}, {OnlyEldenRing.TopLeaf} or {OnlyEldenRing.CommonLogicLeaf} isn't the one expected: DS3's enemies below a ledge run for cover or charge when hit, or walk home when their map's script gives them an order";
         yield return _mimicsReturn ? $"# mimics left alone go back into their chest: Elden Ring's shared idle script asks about the ported mark ({BackToChest})"
             : $"# FAIL non_battle_act.lua doesn't ask about {BackToChest}: mimics left alone don't go back into their chest";
         yield return $"# {_orderNotes.Count} DS3 marching orders of groups added to aicommon: {string.Join(", ", _orderNotes)}";
