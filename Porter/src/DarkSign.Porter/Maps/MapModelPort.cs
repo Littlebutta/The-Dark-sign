@@ -1381,7 +1381,7 @@ public sealed class MapModelPort
         {
             farFog = MapFarFog.Of(farPiece, flver.Meshes.SelectMany(x => x.Vertices).Select(v => v.Position).ToList(),
                 lit: !meshTemplates.Values.Any(t => MapUnlitLight.Applies(t.Kind)));
-            if (farFog is null)
+            if (farFog is null && farPiece.RowId > 0)
                 lock (_materials)
                     FarFogs.Kept.Add(fogName);
         }
