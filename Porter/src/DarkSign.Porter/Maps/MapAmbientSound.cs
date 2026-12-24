@@ -278,7 +278,7 @@ public static class MapAmbientSound
         ObjectSoundBanks.Clean(ctx, ManifestFile);
         var notes = new List<string>();
         var events = SoundPort.Ds3Events(ctx, ds3);
-        var numbers = ScriptSounds.OfGame(ds3, events).Where(s => s.Home == ScriptSounds.Home.Main && SoundPort.Letter(s.Kind) is not null)
+        var numbers = ScriptSounds.InMainBank(ds3, events)
             .Select(s => (Slot: ScriptSounds.Anywhere, Ds3: s.Id, Er: SoundPort.Number(s.Id)))
             .Concat((characterSounds ?? []).Select(s => (Slot: ScriptSounds.Anywhere, s.Ds3, s.Er))).DistinctBy(n => n.Ds3).ToList();
         var banks = ObjectSoundBanks.CreateOn(ctx, ds3, er, Templates(er, TemplateMaps), ManifestFile, notes, events);

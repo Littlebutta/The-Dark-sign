@@ -146,6 +146,9 @@ public sealed class WwiseBank
     /// <summary>A sound's linear volume at distances in metres, nearest first; silent past the last one.</summary>
     public sealed record Fade(IReadOnlyList<(float Meters, float Gain)> Points)
     {
+        /// <summary>Heard in the middle, whatever side it is on (a DS3 event in 2D).</summary>
+        public bool Centered { get; init; }
+
         /// <summary>Two fades with the same key are the same.</summary>
         public string Key => string.Join("_", Points.Select(p => FormattableString.Invariant($"{p.Meters:0.##}:{p.Gain:0.###}")));
     }
@@ -341,7 +344,7 @@ public sealed class WwiseBank
             {
                 uint attenuation = FadeObject(fade, fading);
                 var (type, data) = newContainer is not null ? (RanSeqCntrType, newContainer.Data) : (SoundType, sound);
-                if (WwiseNode.Read(new HircObject(type, BitConverter.ToUInt32(data, 0), data))?.WithAttenuation(data, attenuation, bits3d) is not { } faded) lost = true;
+                if (WwiseNode.Read(new HircObject(type, BitConverter.ToUInt32(data, 0), data))?.WithAttenuation(data, attenuation, fade.Centered ? (byte)(bits3d & ~SpatializationMode) : bits3d) is not { } faded) lost = true;
                 else if (newContainer is not null) newContainer.Data = faded;
                 else sound = faded;
             }
@@ -585,6 +588,9 @@ public sealed class WwiseBank
 
     public const byte AttenuationType = 14;
     private const byte PropAttenuation = WwiseNode.PropAttenuation;
+    // The 3D bits that say how a sound is placed between the speakers: 1 by its spot, 2 by spot and direction, 0 not at
+    // all (cs_main's menu sounds, on their actor-mixer 230258876).
+    private const byte SpatializationMode = 3;
 
     /// <summary>
     /// How a sound fades with distance: the attenuation and 3D bits of the nearest node, itself included, that has its

@@ -212,6 +212,7 @@ public static class SoundSelfTest
         fadeBank.AddSound(fadeChain, 9601, [new WwiseBank.Layer(9603, 9604, [(9602u, 9005u, wem)]) { Tuning = Fades((0, 1), (80, 0.5f), (160, 0)) }], false);
         fadeBank.AddSound(fadeChain, 9701, [new WwiseBank.Layer(9703, 9704, [(9702u, 9005u, wem)]) { Tuning = Fades((0, 1), (600, 1)) }], false);
         fadeBank.AddSound(fadeChain, 9801, [new WwiseBank.Layer(9803, 9804, [(9802u, 9005u, wem)])], false);
+        fadeBank.AddSound(fadeChain, 9901, [new WwiseBank.Layer(9903, 9904, [(9902u, 9005u, wem)]) { Tuning = new() { Fade = new WwiseBank.Fade([(0, 1), (600, 1)]) { Centered = true } } }], false);
         void Faded(WwiseBank b, string what)
         {
             (sbyte[] Use, List<(byte Scaling, List<(float X, float Y, uint Shape)> Points)> Curves)? Of(uint play) =>
@@ -222,6 +223,8 @@ public static class SoundSelfTest
                 what + ": DS3's fade from the template's level, its reverb stretched to the new reach, no low pass");
             Check(b.AttenuationOf(b.Chain(9501)!.Value.Sound)?.Attenuation?.Id == b.AttenuationOf(b.Chain(9601)!.Value.Sound)?.Attenuation?.Id, what + ": two sounds that fade alike share an attenuation");
             Check(Of(9701) is { } flat && flat.Curves[0].Points is [var near, var edge, var past] && near.Y == edge.Y && edge.X == 600 && past.X > 600 && past.Y == -1, what + ": the same level up to its reach, silent past it");
+            Check(b.AttenuationOf(b.Chain(9901)!.Value.Sound) is ({ } same, 0x08) && same.Id == b.AttenuationOf(b.Chain(9701)!.Value.Sound)?.Attenuation?.Id,
+                what + ": a 2D sound is heard in the middle");
             Check(b.AttenuationOf(b.Chain(9801)!.Value.Sound)?.Attenuation?.Id == At, what + ": no fade given, the template's");
         }
         Check(fadeBank.FadesAdded == 2 && fadeBank.TuningsLost == 0, $"one attenuation per fade ({fadeBank.FadesAdded})");
@@ -329,6 +332,9 @@ public static class SoundSelfTest
               && SoundPort.TuningOf(far, far.Layers[0])?.Fade?.Key == farFade.Key, "its fade in metres is part of the layer's tuning");
         Check(fadeFev.Events.TryGetValue("c000000003", out var ear) && ear.Is2D && SoundPort.FadeOf(ear, ear.Layers[0])!.Points.SequenceEqual([(0f, 1f), (80f, 1f)])
               && fe2 is not null && SoundPort.FadeOf(fe2, fe2.Layers[0]) is null, "a 2D event keeps its level to its reach; no reach, no fade");
+
+        Check(ear is not null && SoundPort.FadeOf(ear, ear.Layers[0])!.Centered && SoundPort.FadeOf(ear with { Name = "v000000003" }, ear.Layers[0])!.Points[^1].Meters == 10_000
+              && !SoundPort.FadeOf(far!, far!.Layers[0])!.Centered, "a 2D event is centred, a menu sound heard at any distance");
 
         // The sounds DS3's scripts play (Play SE): written in a line, or passed to the event that holds it.
         Check(ScriptSounds.Name(5, 777777777) == "s777777777" && ScriptSounds.Name(0, 1) == "a000000001" && ScriptSounds.Name(9, 1) is null, "script sound names by type");
