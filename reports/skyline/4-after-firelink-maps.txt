@@ -1,0 +1,7 @@
+﻿map -16.521 41.233 -13.103 local 7.479 1.233 -5.103
+list +0x18: 319 lights
+list +0x38: 0 lights
+btl m45_01_00_00_0000: 184
+    Omni_霊廟森_ルート補助_004 pos (0 0 0) col (1 0.88 0.75 0.13) mask 100000001 b10c 1 b10d 0 r 1 @7FF1F6FAF800
+other : 135
+    FXPointLight SFXID900839010 #3741e910 pos (0 0 0) col (0.47 0.31 0.2 3.92) mask 10000003F b10c 0 b10d 0 r 1 @7FF280972400
