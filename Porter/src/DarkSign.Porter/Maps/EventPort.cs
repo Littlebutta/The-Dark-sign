@@ -275,6 +275,16 @@ public sealed class EventPort
     private static readonly IReadOnlyDictionary<int, int> OwnFlagLines = new Dictionary<int, int> { [73] = 66, [75] = 69 };
 
     /// <summary>
+    /// DS3 4[28]: a character disguised (Chameleon, the Young White Branch) as the thing of one effect number. Elden Ring
+    /// has no such line, but asks for any character state with 4[34], and being disguised is state 95 in both games (DS3's
+    /// two items, Elden Ring's Mimic's Veil; <see cref="SpEffectPort"/> keeps it on DS3's). Which thing it is can't be
+    /// asked. The Ringed City's "Show Your Humanity" is DS3's one use of the line (m51_00 event 15105520, a ladder comes
+    /// down), and there every disguise is the humanity it asks for (MapMimicryEstablishmentParam 510000004: 1000 in 1000).
+    /// </summary>
+    private const string DisguisedCheck = "IF Character Chameleon";
+    public const int DisguisedState = 95;
+
+    /// <summary>
     /// Elden Ring arguments a DS3 instruction has nothing to fill, where Elden Ring's default (0) isn't what DS3's
     /// instruction does: (DS3 instruction) -> (Elden Ring argument, value). Request Asset Destruction's slot is 1 in
     /// Elden Ring's own scripts, and in DS3's calls of its 2005[01] that break a whole object.
@@ -282,6 +292,7 @@ public sealed class EventPort
     private static readonly Dictionary<string, (string Arg, long Value)> FixedArguments = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Destroy Object"] = ("Slot Number", 1),
+        [DisguisedCheck] = ("State Info", DisguisedState),
     };
 
     // DS3 "Number of Clients of Type" (SKIP 1003[14], GOTO 1003[15], END 1003[16]): Elden Ring only counts co-op
@@ -396,6 +407,12 @@ public sealed class EventPort
             var same = _er.Get(bank, id) ?? from;
             if (same.Args.Count == from.Args.Count && same.Args.Zip(from.Args).All(p => p.First.Offset == p.Second.Offset && p.First.Size == p.Second.Size))
                 m = new Mapping(from, same, [.. Enumerable.Range(0, same.Args.Count)], [.. same.Args.Select(a => KindOf(a.Name))], false);
+        }
+        else if (from?.Name.Equals(DisguisedCheck, StringComparison.OrdinalIgnoreCase) == true)
+        {
+            // Group, character, effect number, is disguised -> group, character, state, should have, comparison, how many (1).
+            if (_er.Get(4, 34) is { Args.Count: 6 } state && from.Args.Count == 4)
+                m = new Mapping(from, state, [0, 1, -1, 3, -1, -1], [.. state.Args.Select(a => KindOf(a.Name))], false);
         }
         else if (from is not null)
         {

@@ -11,6 +11,7 @@ public static partial class MapPortChecks
         yield return ("event port: map entities, map flags and global flags move; warps go to the DS3 map's slot", EventIdMoves);
         yield return ("event port: DS3 names for instructions Elden Ring has under another name convert (enemy generators, collision switches, the backread wait), not no-ops or dropped events", EventSameInstructionRenames);
         yield return ("event port: lines both programs number alike but DarkScript3 names wrongly or not at all convert by place (body collision, dead share, always drawn, parts healed), and an event's own flag line becomes Elden Ring's", EventSameLines);
+        yield return ("event port: DS3's check for a disguised character asks Elden Ring for state 95 (the Ringed City's Show Your Humanity, m51 event 15105520)", EventDisguise);
         yield return ("event port: unknown commands become no-ops, unknown conditions drop the event and its start", EventDrops);
         yield return ("event port: event parameters follow their argument and values passed in move by kind", EventParameters);
         yield return ("event port: a value first compared, then read as a flag, moves as a flag (20005800's first-encounter flag)", EventParameterComparedFirst);
@@ -27,6 +28,34 @@ public static partial class MapPortChecks
         yield return ("death rules: DS3 behaviour-script deaths (the Demons die at 1 HP, the last one revives with its own moveset) become map events for immortal characters carrying the SpEffects (Demon Prince: the last demon killed revives with its own moveset)", EventDeathRules);
         yield return ("event port: the player counts as holding DS3's event poses, so the level-up kneel isn't cancelled (1.0.667 no level-up window)", EventPlayerPoses);
         yield return ("event port: DS3's Yoel level count is the mod's saved drawn count (checks and the setter), so Yoel's and Yuria's Firelink events survive and can move on; dropped events are named", EventYoelLevels);
+    }
+
+    private static void EventDisguise()
+    {
+        var defs = Emedf.Parse("""
+            { "main_classes": [ { "index": 4, "instrs": [
+                { "name": "IF Character Chameleon", "index": 28, "args": [ { "name": "Result Condition Group", "type": 3 }, { "name": "Target Character Entity ID", "type": 5 },
+                  { "name": "Chameleon SFX ID", "type": 5 }, { "name": "Is Transformed", "type": 0 } ] } ] } ] }
+            """);
+        var er = Emedf.Parse("""
+            { "main_classes": [ { "index": 4, "instrs": [
+                { "name": "IF Character Has State Info", "index": 34, "args": [ { "name": "Result Condition Group", "type": 3 }, { "name": "Target Entity ID", "type": 2 },
+                  { "name": "State Info", "type": 4 }, { "name": "Should Have", "type": 0 }, { "name": "Comparison Type", "type": 3 },
+                  { "name": "Number of Target Characters", "type": 6, "default": 1 } ] } ] } ] }
+            """);
+        var ds3 = new EMEVD(EMEVD.Game.DarkSouls3);
+        var e = new EMEVD.Event(14000520, EMEVD.Event.RestBehaviorType.Default);
+        e.Instructions.Add(Ins(4, 28, (sbyte)1, 10000, 0, (byte)1)); // the effect number passed in
+        e.Parameters.Add(new EMEVD.Parameter(0, 8, 20, 4));
+        ds3.Events.Add(e);
+        var port = new EventPort(defs, er, [(Ds3Id, ErId)], new FlagMap());
+        port.Learn(ds3);
+        var made = port.Convert(ds3, EMEVD.Game.Sekiro, MoveToSlot).Events.Single();
+        var data = made.Instructions[0].ArgData;
+        Expect(port.Stats.EventsDropped == 0 && made.Instructions[0] is { Bank: 4, ID: 34 } && data[0] == 1 && BitConverter.ToInt32(data, 4) == 10000
+               && BitConverter.ToUInt16(data, 8) == EventPort.DisguisedState && data[10] == 1 && data[11] == 0 && BitConverter.ToSingle(data, 12) == 1f,
+            "the player is disguised: " + Convert.ToHexString(data));
+        Expect(made.Parameters.Count == 0, "which disguise can't be asked: the value passed in for it goes nowhere");
     }
 
     private static void EventSameLines()
