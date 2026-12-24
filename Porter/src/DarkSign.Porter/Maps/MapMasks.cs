@@ -11,17 +11,14 @@ namespace DarkSign.Porter.Maps;
 /// <para>
 /// Elden Ring ships no such shader: its material list still holds MATBINs that name it (map\matxml\M[ARSN]_m and the
 /// like), but none of its 22 shader archives has a GXFlver_ColDifSpcBumpMulMask program, and a mesh given one of
-/// those MATBINs is not drawn (Road of Sacrifices' floor, 2026-11-26). Its own layered map shaders keep every layer
-/// on one UV set. So a ported two-layer mesh is still cut into one mesh per layer (<see cref="MapOverlays"/>), and
-/// this class gives the cut what DS3's shader reads: the mask's value where each vertex lies.
+/// those MATBINs is not drawn (Road of Sacrifices' floor, 2026-11-26). A ported two-layer mesh takes Elden Ring's own
+/// two-layer map shader with the mask baked into its edge texture (<see cref="MapOverlays"/>, <see cref="MapBlendEdges"/>);
+/// this class is for the meshes whose mask has to be read where each vertex lies.
 /// </para>
 /// <para>
 /// A mask is noise far finer than the mesh that carries it (a tile is a few metres, with detail down to
-/// centimetres), and a cut can only follow what the vertices sample. So each mesh reads the mask at the detail its
-/// triangles can carry (<see cref="Mask.LevelFor"/>, each level the plain mean of the finer one) to place its
-/// patches, and how much of it the second layer covers comes from the full mask (<see cref="MapOverlays.SecondLayerShare"/>).
-/// Up to 1.0.9xx each level was shifted to keep the full mask's share over one half and cut at one half, which left
-/// far terrain (vertex alpha 0.2-0.6) on its first layer only.
+/// centimetres), and vertices can only follow what they sample. So each mesh reads the mask at the detail its triangles
+/// can carry (<see cref="Mask.LevelFor"/>, each level the plain mean of the finer one).
 /// </para>
 /// </summary>
 public sealed class MapMasks

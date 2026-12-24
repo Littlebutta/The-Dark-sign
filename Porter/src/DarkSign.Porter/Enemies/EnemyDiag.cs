@@ -28,6 +28,8 @@ public static partial class EnemyDiag
             return Unpack(ctx, args.Skip(1).ToList());
         if (args.Count == 1 && args[0].Equals("survey", StringComparison.OrdinalIgnoreCase))
             return Survey(ctx);
+        if (args.Count >= 1 && args[0].Equals("looks", StringComparison.OrdinalIgnoreCase))
+            return EnemyLooksDiag.Run(ctx);
         if (args.Count >= 1 && args[0].Equals("plan", StringComparison.OrdinalIgnoreCase))
             return Plan(ctx, args.Skip(1).ToList());
         if (args.Count >= 2 && args[0].Equals("pixels", StringComparison.OrdinalIgnoreCase))
@@ -46,7 +48,7 @@ public static partial class EnemyDiag
             return Hks(ctx, args.Skip(1).ToList());
         if (args.Count >= 2 && args[0].Equals("buffers", StringComparison.OrdinalIgnoreCase))
             return Buffers(ctx, args.Skip(1).ToList());
-        Console.Error.WriteLine("enemy-diag buffers [join] <flver or binder>... | hks <file>... | hks ds3 [cXXXX...] | hks port <clone> <DS3 script> | survey | plan [build <DS3 chr>...] | textures <DS3 chr>... | binder <file>... | matbin <binder> <name part>... | unpack <file>... | bones <DS3 chr> [template chr] [built chr] | bones all");
+        Console.Error.WriteLine("enemy-diag buffers [join] <flver or binder>... | hks <file>... | hks ds3 [cXXXX...] | hks port <clone> <DS3 script> | survey | looks | plan [build <DS3 chr>...] | textures <DS3 chr>... | binder <file>... | matbin <binder> <name part>... | unpack <file>... | bones <DS3 chr> [template chr] [built chr] | bones all");
         return 1;
     }
 

@@ -1105,6 +1105,7 @@ public static class MapPorter
             models.SingleUseModels = ds3Msb.Parts.MapPieces.GroupBy(p => ModelNumber(p.ModelName), StringComparer.OrdinalIgnoreCase)
                 .Where(g => g.Count() == 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
+        models.UnlitScale = MapUnlitLight.Scale(MapLightScale.ExposureOf(MapLightScale.ReadDs3(ds3, ds3Id)));
         if (test != PieceTest.None)
             report.AppendLine(test switch
             {
@@ -1289,7 +1290,7 @@ public static class MapPorter
         materials.AddRange(models.MatbinFiles(0));
         foreach (var note in models.Notes.Skip(notesSoFar).Distinct().Take(5))
             report.AppendLine($"  note: {note}");
-        report.AppendLine($"  sunlight: {models.Materials.Count(m => m.Template.Kind is "nolight" or "nolight-blend" or "nolight-edge" or "nolight-add" or "nolight-opacity")} unlit materials (sky domes and the layers around them) cast no shadow");
+        report.AppendLine($"  sunlight: {models.Materials.Count(m => m.Template.Kind == "nolight-edge" || MapUnlitLight.Applies(m.Template.Kind))} unlit materials (sky domes and the layers around them) cast no shadow");
         if (test != PieceTest.VanillaModel && copied == 0)
         {
             report.AppendLine($"  load: {models.LoadSummary}");
@@ -1301,6 +1302,7 @@ public static class MapPorter
             report.AppendLine("  " + models.Blends.Summary);
             report.AppendLine("  " + models.Skies.Summary);
             report.AppendLine("  " + models.SkyFades.Summary);
+            report.AppendLine("  " + models.Unlit.Summary(models.UnlitScale));
             report.AppendLine("  " + models.UnlitBlends.Summary);
             report.AppendLine("  " + models.HalfNormalStats.Summary);
             report.AppendLine(models.TemplateSummary.Contains("lightmap=")

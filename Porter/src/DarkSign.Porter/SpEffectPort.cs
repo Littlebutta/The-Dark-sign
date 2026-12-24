@@ -232,6 +232,95 @@ public sealed class SpEffectPort
         ("magicDef", "magicDiffence"), ("fireDef", "fireDiffence"), ("thunderDef", "thunderDiffence"),
     ];
 
+    /// <summary>
+    /// The rest of what an enemy's effect does (the fuller copy only): DS3 field, Elden Ring field, and the value that
+    /// does nothing. Up to 1.0.1110 an effect that set only these was "nothing Elden Ring can use": DS3's area scaling
+    /// (health, attack, defence), its stagger rules (dmgLv_*: how a hit of each damage level is taken), the frost
+    /// aura of Vordt, the counters of the Deacons and the Crystal Sage and Pontiff's sword hits never reached the port,
+    /// and the Elden Ring template's own scaling and stagger rules stood in for them (<see cref="Enemies.TemplateEffects"/>).
+    /// <para>The two SpEffect structs are one engine struct a game apart. Up to 0x170 they are byte for byte the same,
+    /// so Elden Ring's def (Paramdex, soulsmods) names what Paramdex's DS3 def leaves open or misnames: "addBehaviorJudgeId_add"
+    /// at 0x15E is the frost damage percentage next to the bleed one, "Unk1" at 0x168 the sight rate of the "AI Visual
+    /// Distance Change" effects, "Unk8" at 0x16E the dummy poly. After that Elden Ring's fields come in DS3's order:
+    /// "stateSpEffect0-3" and "stabilityVal" are the accumulator (an effect that counts up and starts another one),
+    /// "poiseRate" the poise damage taken, "Unk17" the dark attack next to dark defence, "UnkDamageRate0-3" the slash,
+    /// strike, thrust and standard attack, "Unk30" the stance damage taken, "Unk36" the damage to objects, "Unk40" the number added
+    /// to a hit's behaviour judge when its condition is met. Compared on both games' defs and rows, 2026-12-24.</para>
+    /// </summary>
+    internal static readonly (string Ds3, string Er, double Neutral)[] EnemyFields =
+    [
+        .. new[] { "None", "S", "M", "L", "BlowM", "Push", "Strike", "BlowS", "Min", "Uppercut", "BlowLL", "Breath" }
+            .Select(level => ($"dmgLv_{level}", $"dmgLv_{level}", 0d)),
+        ("maxStaminaCutRate", "maxStaminaRate", 1),
+        ("registPoisonChangeRate", "registPoizonChangeRate", 1), ("registBloodChangeRate", "registBloodChangeRate", 1),
+        ("registCurseChangeRate", "registCurseChangeRate", 1), ("registFrostChangeRate", "registFreezeChangeRate", 1),
+        ("bloodDamageRate", "bloodDamageRate", 100), ("addBehaviorJudgeId_add", "freezeDamageRate", 100),
+        ("addBehaviorJudgeId_condition", "addBehaviorJudgeId_condition", -1), ("Unk40", "addBehaviorJudgeId_add", 0),
+        ("fakeTargetIgnore", "fakeTargetIgnore", 0), ("fakeTargetIgnoreUndead", "fakeTargetIgnoreUndead", 0),
+        ("fakeTargetIgnoreAnimal", "fakeTargetIgnoreAnimal", 0), ("enableCharm", "enableCharm", 0), ("disableFrost", "disableFreeze", 0),
+        ("sightSearchCutIgnore", "sightSearchCutIgnore", 0), ("Unk1", "sightSearchRate", 1),
+        ("hearingSearchEnemyCut", "hearingSearchEnemyRate", 1), ("targetPriority", "targetPriority", 0),
+        ("fallDamageRate", "fallDamageRate", 1), ("throwCondition", "throwCondition", 0), ("moveType", "moveType", 0),
+        ("defFlickPower", "defFlickPower", 0), ("changeSuperArmorPoint", "changeSuperArmorPoint", 0),
+        ("poiseRate", "toughnessDamageCutRate", 1), ("Unk30", "saReceiveDamageRate", 1),
+        ("Unk16", "darkDiffence", 0), ("Unk17", "darkAttackRate", 1), ("Unk36", "defObjDmgCorrectRate", 1),
+        ("UnkDamageRate0", "slashAttackRate", 1), ("UnkDamageRate1", "blowAttackRate", 1),
+        ("UnkDamageRate2", "thrustAttackRate", 1), ("UnkDamageRate3", "neutralAttackRate", 1),
+        ("stateSpEffect1", "accumuOverVal", -1), ("stateSpEffect3", "accumuUnderVal", -1), ("stabilityVal", "accumuVal", 0),
+        .. new[] { "Phys", "Magic", "Fire", "Thunder", "Dark" }.SelectMany(kind => new (string, string, double)[]
+        {
+            ($"{kind}DefCutRate2", $"defEnemyDmgCorrectRate_{ErKind(kind)}", 1), ($"{kind}DefCutRateMP", $"defPlayerDmgCorrectRate_{ErKind(kind)}", 1),
+            ($"{kind.ToLowerInvariant()}DamageRate2", $"atkEnemyDmgCorrectRate_{ErKind(kind)}", 1),
+            ($"{kind.ToLowerInvariant()}UnkRate", $"atkPlayerDmgCorrectRate_{ErKind(kind)}", 1),
+        }),
+    ];
+
+    private static string ErKind(string kind) => kind == "Phys" ? "Physics" : kind;
+
+    // Fields that say how an effect applies, not what it does: an effect with only these is still empty.
+    private static readonly (string Ds3, string Er)[] EnemyQualifiers =
+        [("magParamChange", "magParamChange"), ("miracleParamChange", "miracleParamChange"), ("Unk8", "dmypolyId")];
+
+    // The accumulator's effects, started when the count passes its upper or lower mark.
+    private static readonly (string Ds3, string Er)[] AccumulatorFields =
+        [("stateSpEffect0", "accumuOverFireId"), ("stateSpEffect2", "accumuUnderFireId")];
+
+    /// <summary>
+    /// Ports a DS3 behaviour row an effect names (behaviorId: Vordt's frost breath, Wolnir's miasma, the Outriders' cold
+    /// air hit what is near them every fraction of a second) and returns its Elden Ring row, -1 when it can't be. Both
+    /// games look the number up as a BehaviorParam row ID, not a judge: DS3's 1040 is Vordt's row, Elden Ring's 1040 a
+    /// different character's. Null (weapons, the plan that only needs IDs): the effect goes without.
+    /// </summary>
+    public Func<int, int>? BehaviorRows { get; set; }
+
+    /// <summary>
+    /// Whether a DS3 row does something to an enemy besides showing it: any value the fuller copy carries, apart from
+    /// the character state (<see cref="KeepsCharacterState"/>).
+    /// </summary>
+    internal static bool HasEnemyValues(PARAM.Row ds3) =>
+        HasSharedValues(ds3) || Number(ds3, "animIdOffset") > 0 || Number(ds3, "lifeReductionRate") is not (0 or 1) || Number(ds3, "behaviorId") > 0
+        || Number(ds3, "sightSearchEnemyCut") > 0
+        || FullRenamedFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
+        || new[] { "disablePoison", "disableBlood", "disableCurse" }.Any(f => Number(ds3, f) != 0)
+        || AccumulatorFields.Any(f => Number(ds3, f.Ds3) > 0)
+        || EnemyFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && Math.Abs(Convert.ToDouble(v) - f.Neutral) > 1e-6);
+
+    private static double Number(PARAM.Row row, string field) =>
+        ParamDefaults.Cell(row, field)?.Value is { } v and not byte[] ? Convert.ToDouble(v) : 0;
+
+    /// <summary>
+    /// Whether an Elden Ring row changes something DS3's own effects also change (health, attack, defence, stagger,
+    /// status immunity, senses...). Such an effect of the template must not stay on a ported enemy, which has DS3's.
+    /// </summary>
+    internal static bool SetsDs3Value(PARAM.Row er) =>
+        SharedFields.Where(f => !f.StartsWith("effectTarget", StringComparison.Ordinal) && f is not ("effectEndurance" or "motionInterval" or "wepParamChange"))
+            .Concat(RenamedFields.Select(f => f.Er)).Concat(FullRenamedFields.Select(f => f.Er))
+            .Any(f => ParamDefaults.Cell(er, f)?.Value is { } v and not byte[] && IsSet(f, Convert.ToDouble(v)))
+        || new[] { "disablePoison", "disableBlood", "disableCurse", "lookAtTargetPosOffset" }.Any(f => Number(er, f) != 0)
+        || (ParamDefaults.Cell(er, "sightSearchEnemyRate")?.Value is { } sight and not byte[] && Convert.ToDouble(sight) != 1)
+        || EnemyFields.Where(f => !f.Er.StartsWith("accumu", StringComparison.Ordinal) && !f.Er.StartsWith("addBehaviorJudgeId", StringComparison.Ordinal))
+            .Any(f => ParamDefaults.Cell(er, f.Er)?.Value is { } v and not byte[] && Math.Abs(Convert.ToDouble(v) - f.Neutral) > 1e-6);
+
     /// <summary>For the self-tests: every field the port reads on a DS3 row and writes on an Elden Ring one.</summary>
     internal static (string[] Ds3, string[] Er) TestFields =>
         ([.. SharedFields, .. FullSharedFields, .. RenamedFields.Select(f => f.Ds3), .. FullRenamedFields.Select(f => f.Ds3), .. ChainFields.Select(f => f.Ds3),
@@ -323,7 +412,8 @@ public sealed class SpEffectPort
             Note(ds3Id, source.Name, -1, "skipped", $"no Elden Ring weapon builds up {kind}");
             return -1;
         }
-        if (kind is null && !HasValues(source) && !HasVisuals(source) && ErBase(source) < 0 && !KeepsCharacterState(source))
+        // An enemy's effect is ported even when it is a bare marker: its AI and the map scripts ask for it by ID.
+        if (kind is null && !_full && !HasValues(source) && !HasVisuals(source) && ErBase(source) < 0)
         {
             // A marker the map scripts check (the Storm Ruler's Storm King hit puts 11421 on Yhorm, and his fight's
             // script waits for it): the weapon names the row the enemy port writes for the scripts' effects
@@ -357,7 +447,7 @@ public sealed class SpEffectPort
             _er.Rows.Add(row);
         }
         _er.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
-        Note(ds3Id, source.Name, baseId, kind is not null ? "status" : HasValues(source) || ErBase(source) > 0 ? "values" : "visuals",
+        Note(ds3Id, source.Name, baseId, kind is not null ? "status" : HasValues(source) || ErBase(source) > 0 ? "values" : HasVisuals(source) ? "visuals" : "marker",
             kind is not null ? $"{kind} {Int(source, status[0].Ds3)} (copy of Elden Ring {_statusTemplates[kind]}), DS3 upgrade rows {offsets}"
                 : $"DS3 upgrade rows {offsets}{(_erBased.Contains(baseId) ? $", based on Elden Ring {ErBase(source)}" : "")}");
         // Chains point at their own ported rows (after the block is taken, so a loop ends).
@@ -368,6 +458,10 @@ public sealed class SpEffectPort
             foreach (var (ds3Field, erField) in ChainFields)
                 if (row[erField] is { } cell && !(_erBased.Contains(row.ID) && Int(from, ds3Field) <= 0)) // an Elden Ring-based buff keeps its own chain
                     Set(cell, kind is not null && erField == "replaceSpEffectId" ? -1 : Port(Int(from, ds3Field)));
+            if (_full && kind is null)
+                foreach (var (ds3Field, erField) in AccumulatorFields)
+                    if (ParamDefaults.Int(from, ds3Field) is > 0 and var fires && ParamDefaults.Cell(row, erField) is { } cell)
+                        Set(cell, Port(fires));
         }
         return baseId;
     }
@@ -485,8 +579,15 @@ public sealed class SpEffectPort
         {
             foreach (var field in FullSharedFields)
                 ParamDefaults.Copy(ds3, field, row, field);
-            foreach (var (d, e) in FullRenamedFields)
+            foreach (var (d, e) in FullRenamedFields.Concat(EnemyQualifiers))
                 ParamDefaults.Copy(ds3, d, row, e);
+            foreach (var (d, e, _) in EnemyFields)
+                ParamDefaults.Copy(ds3, d, row, e);
+            // DS3 names how much of the sight on it an effect takes away (Hidden Body 90), Elden Ring how much is left
+            // (Unseen Form 0.1): the same field at 0xFC.
+            if (Number(ds3, "sightSearchEnemyCut") is > 0 and var cut)
+                ParamDefaults.Set(row, "sightSearchEnemyRate", Math.Max(0, 1 - cut / 100));
+            ParamDefaults.Set(row, "behaviorId", ParamDefaults.Int(ds3, "behaviorId") is > 0 and var behavior ? BehaviorRows?.Invoke(behavior) ?? -1 : -1);
         }
         else if (_equip)
         {
@@ -532,20 +633,31 @@ public sealed class SpEffectPort
     }
 
     /// <summary>
-    /// The character states (stateInfo) an enemy's effect keeps from DS3. Only revival, 143: the two games number it
-    /// the same (DS3 and Elden Ring both carry it on their skeletons' 5830 and 5832) and DS3's bosses run on it.
-    /// Sister Friede's phase-2 row carries 13132 (state 143): when she falls, Father Ariandel raises her, until phase
-    /// 3's script takes it off. The ported 700013132 had no state (1.0.949, 6 Dec overnight test), so she died for
-    /// good in phase 2: the reward came at once and Blackflame Friede never rose. Other DS3 states stay out.
-    /// <para>Not kept on an effect whose DS3 death the map events carry with a death animation
+    /// The character states (stateInfo) an enemy's effect keeps from DS3: every one Elden Ring's own effects use too.
+    /// The two games number them from one list (compared state by state on what the rows that carry them do, 2026-12-24:
+    /// 8 unseen, 42 health regained, 110 counter damage, 143 revival, 155 super armour points, 267 sight range, 275 fires a
+    /// behaviour row at intervals, 303-306 and 310 accumulators, 335 critical damage...), and the engine acts on the number:
+    /// both programs take a damage-level override of state 120 only while the character's poise holds (Elden Ring 2.7.2
+    /// 0x4F9500, DS3 1.15.2 0x9FFF10). Up to 1.0.1110 only 143 was kept, so an effect that is only its state, a
+    /// counter or a frost aura did nothing. Left out: a state Elden Ring never uses (DS3's 334, 331...), and 5, toxic
+    /// in DS3 and scarlet rot in Elden Ring (toxic is ported as poison).
+    /// <para>Revival: Sister Friede's phase-2 row carries 13132 (state 143): when she falls, Father Ariandel raises her,
+    /// until phase 3's script takes it off. Without the state (1.0.949, 6 Dec overnight test) she died for good in
+    /// phase 2. Not kept on an effect whose DS3 death the map events carry with a death animation
     /// (<see cref="Maps.Ds3DeathRules.HeldByEvents"/>: the Abyss Watchers' 6060). Those events hold the character with
     /// Set Character Immortality, the way Elden Ring's own bosses are held at 1 HP, and play the rise. With 143 on as
     /// well, the main Watcher went into Elden Ring's own revival hold at 0 HP (1.0.961: stuck at an empty bar), and when
     /// the phase change cleared 6060 after the phase 2 cutscene he died at once (1.0.973 playtest).</para>
     /// </summary>
-    public static readonly IReadOnlySet<int> CharacterStates = new HashSet<int> { Enemies.TemplateEffects.ReviveState };
+    private IReadOnlySet<int> CharacterStates => _characterStates ??=
+        _er.Rows.Where(r => r.ID < FirstNewId).Select(r => ParamDefaults.Int(r, "stateInfo")).Where(s => s > 0 && s != ToxicState)
+            .Append(Enemies.TemplateEffects.ReviveState).ToHashSet();
 
-    private bool KeepsCharacterState(PARAM.Row ds3) => _full && CharacterStates.Contains(Int(ds3, "stateInfo"))
+    private IReadOnlySet<int>? _characterStates;
+    private const int ToxicState = 5;
+
+    /// <summary>Whether an enemy's effect keeps its DS3 state (and is worth porting for it alone).</summary>
+    internal bool KeepsCharacterState(PARAM.Row ds3) => _full && CharacterStates.Contains(ParamDefaults.Int(ds3, "stateInfo"))
         && !(Maps.Ds3DeathRules.Loaded?.HeldByEvents.Contains(ds3.ID) ?? false);
 
     private void KeepCharacterState(PARAM.Row ds3, PARAM.Row row)
@@ -584,9 +696,8 @@ public sealed class SpEffectPort
     public bool VisualsBound => Visuals is null || Visuals.IsBound;
 
     private bool HasValues(PARAM.Row ds3) =>
-        HasSharedValues(ds3) || (_equip && (EquipRenamedFields.Concat(FullRenamedFields).Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
-                                            || EquipEffectFields.Any(f => ParamDefaults.Cell(ds3, f)?.Value is { } v and not byte[] && Convert.ToDouble(v) != 0))) || (_full && Int(ds3, "animIdOffset") > 0) || (_full && (FullRenamedFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
-                                           || (ParamDefaults.Cell(ds3, "lifeReductionRate")?.Value is { } drain && Convert.ToDouble(drain) != 0)));
+        (_full && HasEnemyValues(ds3)) || HasSharedValues(ds3) || (_equip && (EquipRenamedFields.Concat(FullRenamedFields).Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
+                                            || EquipEffectFields.Any(f => ParamDefaults.Cell(ds3, f)?.Value is { } v and not byte[] && Convert.ToDouble(v) != 0)));
 
     private static bool HasSharedValues(PARAM.Row ds3)
     {

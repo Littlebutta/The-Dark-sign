@@ -15,7 +15,17 @@ public sealed class MapModelPort
 {
     /// <summary>One new MATBIN: a copy of <see cref="Template"/> with its own textures.</summary>
     public sealed record NewMaterial(string Name, MaterialTemplate Template, string Albedo, string Normal, string? Albedo2,
-        string? Normal2, Vector2 Scale = default, bool TemplateTextures = false);
+        string? Normal2, Vector2 Scale = default, bool TemplateTextures = false, MapLayeredMaterials.Spec? Layers = null)
+    {
+        /// <summary>DS3's colour and power of an unlit material (<see cref="MapUnlitLight"/>); null leaves the template's.</summary>
+        public MapUnlitLight.Look? Look { get; init; }
+
+        /// <summary>The strength its <see cref="Look"/> is written with (<see cref="UnlitScale"/>).</summary>
+        public float LookScale { get; init; } = 1;
+
+        /// <summary>A two-layer sky dome's further textures (<see cref="MapSkyDomes"/>).</summary>
+        public MapSkyDomes.Layers? Dome { get; init; }
+    }
 
     /// <summary>
     /// A vanilla Elden Ring map material used as a pattern, with an example of it in a FLVER: the material slot, its
@@ -28,7 +38,8 @@ public sealed class MapModelPort
         FLVER2.BufferLayout Layout, int Rank = 0, bool Legacy = false);
 
     /// <summary>The kinds of template, in the order their GX lists and layouts are written.</summary>
-    public static readonly string[] Kinds = ["opaque", "edge", "alpha", "nolight", "water", "nolight-blend", "nolight-edge", "nolight-add", "nolight-opacity", "edge-plain", "plain", "lightmap"];
+    public static readonly string[] Kinds = ["opaque", "edge", "alpha", "nolight", "water", "nolight-blend", "nolight-edge", "nolight-add", "nolight-opacity", "edge-plain", "plain", "lightmap",
+        .. MapLayeredMaterials.Kinds, MapSkyDomes.Kind];
 
     /// <summary>The kinds the template search looks for in the template maps (water comes from <see cref="WaterBinders"/>).</summary>
     public static readonly string[] SearchedKinds = ["opaque", "edge", "alpha", "nolight"];
@@ -203,7 +214,16 @@ public sealed class MapModelPort
     /// <summary>A new port with the same templates and none of this one's materials (one per map).</summary>
     public MapModelPort Fresh() => new(_templates, _templateFlver)
         { VanillaMaterials = VanillaMaterials, TemplateTextures = TemplateTextures, TintMaterials = TintMaterials, TintPlain = TintPlain, Masks = Masks,
-          Lightmaps = Lightmaps, SingleUseModels = SingleUseModels };
+          Lightmaps = Lightmaps, SingleUseModels = SingleUseModels, UnlitScale = UnlitScale };
+
+    /// <summary>
+    /// The strength of this map's unlit surfaces over DS3's light (<see cref="MapUnlitLight.Scale"/>, from the DS3 map's
+    /// exposure). The High Wall's until a map sets its own: models placed on many maps (objects) keep that.
+    /// </summary>
+    public float UnlitScale { get; set; } = MapUnlitLight.Scale(null);
+
+    /// <summary>The colours and powers DS3 draws this port's unlit materials with, for the port log.</summary>
+    public MapUnlitLight.Stats Unlit { get; } = new();
 
     /// <summary>
     /// Finds a DS3 baked lightmap by its texture path (<see cref="MapLightmaps.Find"/>), for the "lightmap" kind: a plain
@@ -419,6 +439,13 @@ public sealed class MapModelPort
             templates["nolight-add"] = legacy with { Kind = "nolight-add" };
             templates["nolight-opacity"] = legacy with { Kind = "nolight-opacity" };
         }
+        // DS3's two-layer domes take DS3's own dome shader, which Elden Ring still ships (MapSkyDomes).
+        if (MapSkyDomes.Template(matbins, (unlit ?? templates["opaque"]).GxList) is { } dome)
+            templates[MapSkyDomes.Kind] = dome;
+        // DS3's layered ground, walls and moss: Elden Ring's own two, three and four layer map materials.
+        if (!plain)
+            foreach (var layered in MapLayeredMaterials.Templates(matbins, templates["opaque"].GxList))
+                templates[layered.Kind] = layered;
         return new MapModelPort(templates, headerFlver ?? flvers[0]);
     }
 
@@ -539,6 +566,10 @@ public sealed class MapModelPort
         // piece m009000; M[A]_Add_NoLight light shafts): added, with their vertex fade baked in (MapSkyFades).
         if (Regex.IsMatch(mtd, @"^M\[A\]_add$|^M\[A\]_Add_NoLight$", RegexOptions.IgnoreCase))
             return "nolight-add";
+        // DS3's moon (M[A]_al_Moon: the Cathedral's, a flat disc glowing red at 31 times its colour): the same unlit shader
+        // as M[A]_al_NoLight (GXFlver_Col, blended), though its name doesn't say so. Lit, it was a dark disc.
+        if (Regex.IsMatch(mtd, @"^M\[A\]_al_Moon$", RegexOptions.IgnoreCase))
+            return "nolight-blend";
         // DS3's painted views through a window (M[Interior]: 37 materials on 594 placed pieces in Irithyll, all of them
         // showing M37_00_Outside_CedPlaceHolder_a or _10_a): the picture is the material's emissive map, it has no
         // albedo, and DS3's interior shader shifts it with the view to fake depth. Elden Ring has no such shader. Up to
@@ -609,6 +640,8 @@ public sealed class MapModelPort
     public string KindFor(FLVER2.Material material)
     {
         var kind = Ds3Kind(material);
+        if (kind == "nolight" && _templates.ContainsKey(MapSkyDomes.Kind) && MapSkyDomes.Is(material))
+            return MapSkyDomes.Kind;
         return kind is "opaque" or "edge" && Ds3Texture(material, "normal") is null && _templates.ContainsKey(PlainKind(kind))
             ? PlainKind(kind) : kind;
     }
@@ -1171,23 +1204,32 @@ public sealed class MapModelPort
             Ds3HalfNormals.Fix(flver, stats);
             HalfNormalStats.Add(stats);
         }
+        // Layered materials that stay whole on Elden Ring's layered shaders (MapLayeredMaterials). The piece tests that
+        // write no material of their own keep one layer per mesh.
+        var layered = new MapLayeredMaterials.Plan(VanillaMaterials || TemplateTextures ? [] : _templates.Keys);
         // Two-layer materials, while the DS3 materials and vertex colours are still there.
         HashSet<FLVER2.Mesh> keepAlpha;
         {
             var stats = new MapOverlays.Stats();
-            keepAlpha = MapOverlays.Apply(flver, stats, Masks);
+            keepAlpha = MapOverlays.Apply(flver, stats, Masks, layered);
             Overlays.Add(stats);
         }
-        // Terrain blends: one mesh per layer it shows (the weights are still in DS3's vertex layout here).
+        // Terrain blends: whole, or one mesh per layer it shows (the weights are still in DS3's vertex layout here).
         {
             var stats = new MapTerrainBlends.Stats();
-            MapTerrainBlends.Apply(flver, stats);
+            MapTerrainBlends.Apply(flver, stats, layered);
             Blends.Add(stats);
         }
-        // Sky domes: the layer that covers most of each dome mesh (the weights are still in DS3's vertex layout here).
+        // Sky domes: both layers under DS3's own dome shader (MapSkyDomes). Without it in Elden Ring's materials, the
+        // layer that covers most of each dome mesh (the weights are still in DS3's vertex layout here).
+        var domeWeights = new Dictionary<FLVER2.Mesh, int>();
         {
             var stats = new MapTerrainBlends.SkyStats();
-            MapTerrainBlends.ApplySky(flver, stats);
+            foreach (var mesh in flver.Meshes.Where(x => x.MaterialIndex >= 0 && x.MaterialIndex < flver.Materials.Count
+                                                         && KindFor(flver.Materials[x.MaterialIndex]) == MapSkyDomes.Kind))
+                domeWeights[mesh] = MapTerrainBlends.WeightEntry(flver, mesh);
+            stats.Blended = domeWeights.Count;
+            MapTerrainBlends.ApplySky(flver, stats, domeWeights.ContainsKey);
             Skies.Add(stats);
         }
         // DS3's see-through sky layers, while DS3's colours and UVs are here: under Elden Ring's legacy sky material
@@ -1220,7 +1262,9 @@ public sealed class MapModelPort
         flver.Skeletons = new FLVER2.SkeletonSet { BaseSkeleton = Bones(flver), AllSkeletons = Bones(flver) };
 
         // One GX list and one vertex layout per template kind, in a fixed order.
+        // An unlit material adds a GX list of its own, with its colour (MapUnlitLight), further down.
         var kinds = Kinds.Where(_templates.ContainsKey).ToList();
+        var ds3GxLists = flver.GXLists;
         flver.GXLists = kinds.Select(k => _templates[k].GxList).ToList();
         flver.BufferLayouts = kinds.Select(k => CopyLayout(_templates[k].Layout)).ToList();
 
@@ -1230,7 +1274,9 @@ public sealed class MapModelPort
         foreach (var mesh in flver.Meshes.ToList())
         {
             var m = mesh.MaterialIndex >= 0 && mesh.MaterialIndex < flver.Materials.Count ? flver.Materials[mesh.MaterialIndex] : null;
-            if (m is not null && TemplateFor(KindFor(m)) is { } t)
+            if (m is not null && layered.Materials.TryGetValue(m, out var mixed))
+                meshTemplates[mesh] = _templates[mixed.Kind];
+            else if (m is not null && TemplateFor(KindFor(m)) is { } t)
                 meshTemplates[mesh] = t;
             else if (m is not null && IsDecalMaterial(m) && IsSolid(mesh) && Ds3Texture(m, "albedo") is not null)
             {
@@ -1266,6 +1312,11 @@ public sealed class MapModelPort
             LeftOut[d] = LeftOut.GetValueOrDefault(d) + 1;
         foreach (var m in flver.Materials)
         {
+            if (layered.Materials.TryGetValue(m, out var spec))
+            {
+                ConvertLayered(flver, m, spec, ds3Id);
+                continue;
+            }
             var template = lightmapped.Materials.Contains(m) ? _templates["lightmap"] : TemplateFor(KindFor(m)) ?? _templates["opaque"];
             var kind = template.Kind;
             // Water is Elden Ring's own material as it is: its look (normal maps, colour) lives in its MATBIN.
@@ -1299,23 +1350,49 @@ public sealed class MapModelPort
             if (!TemplateTextures && normal is not null)
                 MapTextures.NoteNormal(normal);
 
+            // DS3's colour and power of an unlit surface, and a dome's further textures.
+            MapUnlitLight.Look? look = null;
+            if (MapUnlitLight.Applies(kind))
+            {
+                look = MapUnlitLight.Read(ds3GxLists, m);
+                if (look is null)
+                    Unlit.Without.Add(albedo ?? m.Name);
+                else
+                    Unlit.Looks[$"{albedo ?? m.Name} ({kind})"] = look.Value;
+                look ??= MapUnlitLight.Look.Plain;
+            }
+            var layers = kind == MapSkyDomes.Kind ? MapSkyDomes.LayersOf(m) : null;
+            if (layers is not null && !TemplateTextures)
+                foreach (var t in layers.Names)
+                    Textures.Add(t);
+
             // The unlit kinds share one template MATBIN; a cut-out card is its own material even on a shared texture.
             var key = string.Join("|", template.Kind is "nolight-edge" ? template.Matbin + "#edge"
                 : template.Kind is "nolight-blend" or "nolight-add" or "nolight-opacity" ? template.Matbin + "#" + template.Kind : template.Matbin, albedo, normal, scale.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
-                scale.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+                scale.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture))
+                      + (look is { } l ? $"|{l.Key}*{UnlitScale.ToString("R", System.Globalization.CultureInfo.InvariantCulture)}" : "") + (layers is null ? "" : "|" + layers.Key);
             if (!_materials.TryGetValue(key, out var material))
             {
                 // Named from what it holds, not from the order binders converted in, so every build names it the same.
                 // A DS3 material with no normal map (sky domes, some foliage) gets a flat one, not the template's own.
                 material = new NewMaterial($"DKS_{ds3Id.Digits}_{StableHash(key)}", template, albedo ?? "", normal ?? FlatNormal,
-                    kind == "lightmap" ? LightmapDark : null, kind == "lightmap" ? normal ?? FlatNormal : null, scale, TemplateTextures);
+                    kind == "lightmap" ? LightmapDark : null, kind == "lightmap" ? normal ?? FlatNormal : null, scale, TemplateTextures)
+                    { Look = look, LookScale = UnlitScale, Dome = layers };
                 _materials[key] = material;
             }
 
             var tm = template.Material;
             m.Name = material.Name;
             m.MTD = ReplaceStem(tm.MTD, template.Matbin, material.Name);
-            m.GXIndex = kinds.IndexOf(kind);
+            if (look is { } own)
+            {
+                flver.GXLists.Add(kind == MapSkyDomes.Kind
+                    ? MapSkyDomes.GxList(template.GxList, MapUnlitLight.ParamsOf(ds3GxLists, m))
+                    : MapUnlitLight.GxList(template.GxList, own, UnlitScale));
+                m.GXIndex = flver.GXLists.Count - 1;
+            }
+            else
+                m.GXIndex = kinds.IndexOf(kind);
             m.Textures = tm.Textures
                 .Select(t => new FLVER2.Texture(t.ParamName, "", t.TilingScale, t.TilingTypeU, t.TilingTypeV, t.Unk14, t.Unk18, t.Unk1C))
                 .ToList();
@@ -1326,12 +1403,50 @@ public sealed class MapModelPort
         foreach (var mesh in flver.Meshes)
         {
             var template = meshTemplates[mesh];
+            if (template.Kind == MapSkyDomes.Kind)
+            {
+                MapSkyDomes.Conform(mesh, kinds.IndexOf(template.Kind), domeWeights.GetValueOrDefault(mesh, -1));
+                SetBoundingBox(mesh, flver.Header.Version);
+                continue;
+            }
             var sourceLayouts = mesh.VertexBuffers.Where(b => b.LayoutIndex >= 0 && b.LayoutIndex < ds3Layouts.Count)
                 .SelectMany(b => ds3Layouts[b.LayoutIndex]).ToList();
             Conform(mesh, template.Layout, kinds.IndexOf(template.Kind), sourceLayouts, keepAlpha.Contains(mesh), template.Legacy,
                 lightmapped.Mixes.GetValueOrDefault(mesh));
+            if (layered.Meshes.TryGetValue(mesh, out var weights))
+                MapLayeredMaterials.WriteWeights(mesh, template.Kind, weights);
             SetBoundingBox(mesh, flver.Header.Version);
         }
+    }
+
+    /// <summary>
+    /// Turns a DS3 material into its layered Elden Ring one (called under the material lock): the shared MATBIN entry, every
+    /// texture it reads, and a GX list of its own, which is where the two-layer shader reads DS3's blend numbers.
+    /// </summary>
+    private void ConvertLayered(FLVER2 flver, FLVER2.Material m, MapLayeredMaterials.Spec spec, MapId ds3Id)
+    {
+        if (TintMaterials)
+            spec = spec with { Layers = spec.Layers.Select(l => l with { Albedo = l.Tint }).ToList() };
+        var template = _templates[spec.Kind];
+        foreach (var layer in spec.Layers)
+        {
+            Textures.Add(layer.Albedo);
+            if (layer.Normal is null)
+                continue;
+            Textures.Add(layer.Normal);
+            MapTextures.NoteNormal(layer.Normal);
+        }
+        if (spec.Edge is not null)
+            Textures.Add(spec.Edge);
+        var key = template.Matbin + "|" + spec.Key;
+        if (!_materials.TryGetValue(key, out var material))
+            _materials[key] = material = new NewMaterial($"DKS_{ds3Id.Digits}_{StableHash(key)}", template, spec.Layers[0].Albedo,
+                spec.Layers[0].Normal ?? FlatNormal, spec.Layers[1].Albedo, spec.Layers[1].Normal ?? FlatNormal, Layers: spec);
+        m.Name = material.Name;
+        m.MTD = ReplaceStem(template.Material.MTD, template.Matbin, material.Name);
+        flver.GXLists.Add(MapLayeredMaterials.GxList(template, spec));
+        m.GXIndex = flver.GXLists.Count - 1;
+        m.Textures = template.Material.Textures.Select(t => new FLVER2.Texture { ParamName = t.ParamName, Path = "" }).ToList();
     }
 
     /// <summary>
@@ -1406,7 +1521,7 @@ public sealed class MapModelPort
         type is FLVER.LayoutType.Float4 or FLVER.LayoutType.Short4 or FLVER.LayoutType.Half4 or FLVER.LayoutType.UByte4Norm ? 2 : 1;
 
     // Short UVs hold +-16 (32768 / 2048) in Elden Ring's FLVER version.
-    private const float ShortUvLimit = 15.99f;
+    public const float ShortUvLimit = 15.99f;
 
     /// <summary>
     /// Rebuilds a mesh's vertices for one vertex buffer in <paramref name="layout"/>: the tangent, colour and UV
@@ -1587,7 +1702,9 @@ public sealed class MapModelPort
         foreach (var material in _materials.Values.OrderBy(m => m.Name, StringComparer.Ordinal))
         {
             var matbin = MATBIN.Read(material.Template.File.Bytes);
-            foreach (var sampler in material.TemplateTextures ? [] : matbin.Samplers)
+            if (material.Layers is not null)
+                MapLayeredMaterials.Fill(matbin, material.Layers);
+            foreach (var sampler in material.TemplateTextures || material.Layers is not null ? [] : matbin.Samplers)
             {
                 var role = material.Template.Legacy && sampler.Type == LegacyAlbedoSampler ? ("albedo", 0)
                     : material.Template.Kind == "lightmap" ? LayerRole(sampler.Type) : Role(sampler.Type);
@@ -1612,6 +1729,11 @@ public sealed class MapModelPort
                 else if (role is ("albedo" or "normal", 0) && material.Scale != default && material.Scale != Vector2.One)
                     sampler.Unk14 = material.Scale;
             }
+            if (material.Dome is { } dome && !material.TemplateTextures)
+                foreach (var role in MapSkyDomes.Write(matbin, material.Albedo, material.Scale == default ? Vector2.One : material.Scale, dome))
+                    Notes.Add($"{material.Template.Matbin} has no sampler for a dome's {role} texture: {material.Name} shows it without");
+            if (material.Look is { } look && !MapUnlitLight.Write(matbin, look, material.LookScale))
+                Notes.Add($"{material.Template.Matbin} has no colour to set: {material.Name} (unlit) is drawn in its texture's own, not DS3's {look}");
             if (material.Template.Kind == "lightmap")
                 foreach (var param in matbin.Params)
                 {
@@ -1632,7 +1754,7 @@ public sealed class MapModelPort
                 foreach (var param in SetUnlitAdd(matbin))
                     Notes.Add($"{material.Template.Matbin} has no {param}: {material.Name} (an additive unlit sky glow) may draw solid");
             // The legacy sky material has no shadow switch: it is blended and unlit, which casts none.
-            if (material.Template.Kind is "nolight" or "nolight-blend" or "nolight-edge" or "nolight-add" or "nolight-opacity" && !material.Template.Legacy)
+            if (material.Template.Kind is "nolight" or "nolight-blend" or "nolight-edge" or "nolight-add" or "nolight-opacity" or MapSkyDomes.Kind && !material.Template.Legacy)
             {
                 if (matbin.Params.FirstOrDefault(p => p.Name == NoShadowParam && p.Value is bool) is { } noShadow)
                     noShadow.Value = true;
