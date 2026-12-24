@@ -45,7 +45,7 @@ public static class MapMaterialCoverage
         (new(@"^GXFlver_ColDifSpcBumpTr$"), "light shining through"),
         (new(@"^(GXFlver_SSS|SSSLightmap)$"), "light spreading under the surface"),
         (new(@"^Interior$"), "the depth behind the window (a flat picture)"),
-        (new(@"^GXFlver_Water\w*$"), "all of DS3's water (one Elden Ring pool material for every surface)"),
+        (new(@"^GXFlver_Water\w*$"), "the picture on the water (its mean colour) and its third ripples"),
     ];
 
     // Drawn into shadow maps only, so nothing of it is ever seen.

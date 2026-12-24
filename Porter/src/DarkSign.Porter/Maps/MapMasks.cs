@@ -92,6 +92,22 @@ public sealed class MapMasks
         return Of(name) ?? (map?.ToString() is { Length: >= 6 } id ? Of(id[..6] + "_" + name) : null) ?? false;
     }
 
+    private readonly ConcurrentDictionary<string, Lazy<MapWaters.Texel?>> _looks = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A DS3 map texture's mean colour, alpha and relief, by its path (a name without its area: the map's own); null when it isn't there.</summary>
+    public MapWaters.Texel? Look(string texturePath, MapId? map = null)
+    {
+        var name = Path.GetFileNameWithoutExtension(ItemText.Leaf(texturePath));
+        if (name.Length == 0)
+            return null;
+        MapWaters.Texel? Of(string n) => _looks.GetOrAdd(n, key => new Lazy<MapWaters.Texel?>(() =>
+        {
+            try { return Texture(key) is { } t ? MapWaters.LookOf(t.Bytes) : null; }
+            catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException or ArgumentException or IndexOutOfRangeException) { return null; }
+        })).Value;
+        return Of(name) ?? (map?.ToString() is { Length: >= 6 } id ? Of(id[..6] + "_" + name) : null);
+    }
+
     /// <summary>A DS3 map texture as DS3 stores it, from its own area's binders, or null.</summary>
     private TPF.Texture? Texture(string name)
     {

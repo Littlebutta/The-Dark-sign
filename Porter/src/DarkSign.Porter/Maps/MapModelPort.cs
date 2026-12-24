@@ -25,6 +25,9 @@ public sealed class MapModelPort
 
         /// <summary>A two-layer sky dome's further textures (<see cref="MapSkyDomes"/>).</summary>
         public MapSkyDomes.Layers? Dome { get; init; }
+
+        /// <summary>A water surface's numbers and ripples (<see cref="MapWaters"/>).</summary>
+        public MapWaters.Spec? Water { get; init; }
     }
 
     /// <summary>
@@ -46,7 +49,7 @@ public sealed class MapModelPort
 
     /// <summary>
     /// Elden Ring map binders holding a plain water surface, tried in order for the "water" template. Elden Ring's
-    /// small still water (M[MuddyWater]: m35_00_400 in the Shunning-Grounds' 000007, a base game material, then
+    /// small still water, DS3's water shader grown on (<see cref="MapWaters"/>; M[MuddyWater]: m35_00_400 in the Shunning-Grounds' 000007, a base game material, then
     /// m22_00_110 in 900004, whose MATBIN is in the DLC's allmaterial_dlc02) takes the same vertex layout as the port's other materials (position, normal, tangent, colour, UV0
     /// short, UV1) and no textures of its own (JortPob's MaterialInfo.xml); M_Water_Cheap (m12_03's 000004) is the
     /// fallback. The sea shaders (Field_sea_05, JortPob's choice for Morrowind's ocean) need eight UV channels laid
@@ -232,6 +235,16 @@ public sealed class MapModelPort
     /// </summary>
     public Func<string, bool>? Shines { get; set; }
 
+    /// <summary>
+    /// A DS3 texture's mean, by its path (<see cref="MapMasks.Look"/>), and the map's light: what the colour of DS3's
+    /// water is made of (<see cref="MapWaters"/>).
+    /// </summary>
+    public Func<string, MapWaters.Texel?>? TextureLook { get; set; }
+    public MapWaters.Light WaterLight { get; set; } = MapWaters.Light.Usual;
+
+    /// <summary>What became of this port's water, for the port log.</summary>
+    public MapWaters.Stats Waters { get; } = new();
+
     /// <summary>What <see cref="MapSurfaces"/> did to this port's materials, for the port log.</summary>
     public MapSurfaces.Stats Shine { get; } = new();
 
@@ -241,7 +254,8 @@ public sealed class MapModelPort
     /// <summary>A new port with the same templates and none of this one's materials (one per map).</summary>
     public MapModelPort Fresh() => new(_templates, _templateFlver)
         { VanillaMaterials = VanillaMaterials, TemplateTextures = TemplateTextures, TintMaterials = TintMaterials, TintPlain = TintPlain, Masks = Masks, Shines = Shines,
-          Lightmaps = Lightmaps, SingleUseModels = SingleUseModels, UnlitScale = UnlitScale };
+          Lightmaps = Lightmaps, SingleUseModels = SingleUseModels, UnlitScale = UnlitScale,
+          TextureLook = TextureLook, WaterLight = WaterLight };
 
     /// <summary>
     /// The strength of this map's unlit surfaces over DS3's light (<see cref="MapUnlitLight.Scale"/>, from the DS3 map's
@@ -1289,6 +1303,8 @@ public sealed class MapModelPort
             keepAlpha = MapOverlays.Apply(flver, stats, Masks, layered);
             Overlays.Add(stats);
         }
+        // DS3's mirror floors and faded shores, while DS3's vertex colours are still there.
+        MapWaters.Prepare(flver, keepAlpha);
         // Terrain blends: whole, or one mesh per layer it shows (the weights are still in DS3's vertex layout here).
         {
             var stats = new MapTerrainBlends.Stats();
@@ -1415,9 +1431,16 @@ public sealed class MapModelPort
             }
             var template = lightmapped.Materials.Contains(m) ? _templates["lightmap"] : TemplateFor(KindFor(m, shines)) ?? _templates["opaque"];
             var kind = template.Kind;
-            // Water is Elden Ring's own material as it is: its look (normal maps, colour) lives in its MATBIN.
-            if (VanillaMaterials || kind == "water")
+            if (kind == MapWaters.Kind && !VanillaMaterials && !TemplateTextures && ConvertWater(flver, m, template, ds3GxLists, ds3Id, kinds.IndexOf(kind), read) is { } wet)
             {
+                made[m] = wet;
+                continue;
+            }
+            // Water whose DS3 numbers can't be read is Elden Ring's own material as it is.
+            if (VanillaMaterials || kind == MapWaters.Kind)
+            {
+                if (kind == MapWaters.Kind)
+                    Interlocked.Increment(ref Waters.AsVanilla);
                 var vanilla = template.Material;
                 m.Name = vanilla.Name;
                 m.MTD = vanilla.MTD;
@@ -1524,6 +1547,8 @@ public sealed class MapModelPort
                 .SelectMany(b => ds3Layouts[b.LayoutIndex]).ToList();
             Conform(mesh, template.Layout, kinds.IndexOf(template.Kind), sourceLayouts, keepAlpha.Contains(mesh), template.Legacy,
                 lightmapped.Mixes.GetValueOrDefault(mesh));
+            if (template.Kind == MapWaters.Kind && made.GetValueOrDefault(flver.Materials[mesh.MaterialIndex])?.Water is { } water)
+                MapWaters.HoldBack(mesh, water.Fit.Hold);
             if (layered.Meshes.TryGetValue(mesh, out var weights))
                 MapLayeredMaterials.WriteWeights(mesh, template.Kind, weights);
             SetBoundingBox(mesh, flver.Header.Version);
@@ -1644,6 +1669,39 @@ public sealed class MapModelPort
         m.GXIndex = flver.GXLists.Count - 1;
         m.Textures = template.Material.Textures.Select(t => new FLVER2.Texture { ParamName = t.ParamName, Path = "" }).ToList();
     }
+
+    /// <summary>
+    /// Turns a DS3 water material into the port's own (called under the material lock), or null when its numbers can't be
+    /// read or the template can't take them.
+    /// </summary>
+    private NewMaterial? ConvertWater(FLVER2 flver, FLVER2.Material m, MaterialTemplate template, List<FLVER2.GXList> ds3GxLists, MapId ds3Id, int gxIndex, HashSet<string> read)
+    {
+        if (!(_waterFits ??= MapWaters.Fits(template)) || MapWaters.SpecOf(flver, ds3GxLists, m, TextureLook, WaterLight) is not { } spec)
+            return null;
+        if (TintMaterials)
+            spec = spec with { Fit = spec.Fit with { Colour = new Vector3(0, 0, 1), Share = 1, FadeIn = 50 } };
+        foreach (var normal in new[] { spec.First.Normal, spec.Second.Normal })
+        {
+            Textures.Add(normal);
+            NoteNormal(normal, null);
+        }
+        foreach (var t in m.Textures.Where(t => t.Path.Length > 0))
+            MapMaterialCoverage.Read(read, MapLayeredMaterials.Name(t));
+        var key = template.Matbin + "|" + spec.Key;
+        if (!_materials.TryGetValue(key, out var material))
+            _materials[key] = material = new NewMaterial($"DKS_{ds3Id.Digits}_{StableHash(key)}", template, "", spec.First.Normal, null, spec.Second.Normal) { Water = spec };
+        Interlocked.Increment(ref Waters.Surfaces);
+        var c = spec.Fit.Colour;
+        Waters.Looks.TryAdd(m.Name + " " + material.Name, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"colour {c.X:0.000} {c.Y:0.000} {c.Z:0.000} x{spec.Fit.Share:0.##}, murk {spec.Fit.Absorb.Y:0.##}/m, reflects x{spec.Fit.Hold:0.##}"));
+        m.Name = material.Name;
+        m.MTD = ReplaceStem(template.Material.MTD, template.Matbin, material.Name);
+        m.GXIndex = gxIndex;
+        m.Textures = template.Material.Textures.Select(t => new FLVER2.Texture { ParamName = t.ParamName, Path = "" }).ToList();
+        return material;
+    }
+
+    private bool? _waterFits;
 
     /// <summary>
     /// The meshes of a converted model drawn with DS3's baked light (the "lightmap" kind) and how lit each of their
@@ -1900,7 +1958,9 @@ public sealed class MapModelPort
             var matbin = MATBIN.Read(material.Template.File.Bytes);
             if (material.Layers is not null)
                 MapLayeredMaterials.Fill(matbin, material.Layers);
-            foreach (var sampler in material.TemplateTextures || material.Layers is not null ? [] : matbin.Samplers)
+            if (material.Water is { } water)
+                MapWaters.Fill(matbin, water);
+            foreach (var sampler in material.TemplateTextures || material.Layers is not null || material.Water is not null ? [] : matbin.Samplers)
             {
                 var role = material.Template.Legacy && sampler.Type == LegacyAlbedoSampler ? ("albedo", 0)
                     : material.Template.Kind == "lightmap" ? LayerRole(sampler.Type) : Role(sampler.Type);

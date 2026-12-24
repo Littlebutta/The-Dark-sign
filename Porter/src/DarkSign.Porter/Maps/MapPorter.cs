@@ -1106,6 +1106,7 @@ public static class MapPorter
             var masks = MapMasks.For(ds3);
             models.Masks = path => masks.Find(path, ds3Id);
             models.Shines = path => masks.Shines(path, ds3Id);
+            models.TextureLook = path => masks.Look(path, ds3Id);
             var lightmaps = MapLightmaps.For(ds3);
             models.Lightmaps = path => lightmaps.Find(path, ds3Id);
             models.SingleUseModels = ds3Msb.Parts.MapPieces.GroupBy(p => ModelNumber(p.ModelName), StringComparer.OrdinalIgnoreCase)
@@ -1114,6 +1115,7 @@ public static class MapPorter
         {
             var ds3Params = MapLightScale.ReadDs3(ds3, ds3Id);
             models.UnlitScale = MapUnlitLight.Scale(MapLightScale.ExposureOf(ds3Params));
+            models.WaterLight = MapWaters.Light.Of(ds3Params);
             models.FarFog = ds3Params is null ? null : MapFarFog.Pieces(ds3Msb, ds3Params, ModelNumber);
         }
         if (test != PieceTest.None)
@@ -1298,6 +1300,8 @@ public static class MapPorter
             report.AppendLine("  " + models.Blends.Summary);
             if (models.Slopes.Meshes + models.Slopes.Plain > 0)
                 report.AppendLine("  " + models.Slopes.Summary);
+            if (models.Waters.Surfaces + models.Waters.AsVanilla > 0)
+                report.AppendLine("  " + models.Waters.Summary);
             report.AppendLine("  " + models.Shine.Summary);
             report.AppendLine("  " + models.Skies.Summary);
             report.AppendLine("  " + models.SkyFades.Summary);

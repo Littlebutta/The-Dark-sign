@@ -14,7 +14,8 @@ public static partial class MapPortChecks
         yield return ("visuals: a piece copied from a reflection-only host piece draws in the main camera", ReflectionOnlyHost);
         yield return ("visuals: every ported mesh takes its material's vanilla vertex layout and Elden Ring's culling box", MeshLayoutAndBox);
         yield return ("visuals: DS3 materials sort into kinds; effect, decal and shadow meshes are left out", MaterialKinds);
-        yield return ("visuals: DS3 water is drawn with Elden Ring's own pool water (M_MuddyWater) as it is, and left out when no water template was found", WaterSurface);
+        yield return ("visuals: DS3 water without its numbers is Elden Ring's own pool water (M_MuddyWater) as it is, and left out when no water template was found", WaterSurface);
+        yield return ("visuals: each DS3 water keeps its own colour, murk, ripples and shine on Elden Ring's M[MuddyWater]; a mirror floor is a floor", Waters);
         yield return ("visuals: UVs that a short can't hold are rescaled or moved by whole tiles", UvRange);
         yield return ("visuals: pieces name a PartsDrawParam row, carry no masks", DrawSettings);
         yield return ("visuals: pieces whose models carry DS3's lower detail lists switch to them at vanilla's distances", LowerDetail);
@@ -1002,6 +1003,96 @@ public static partial class MapPortChecks
         Expect(port.Textures.All(t => !t.Contains("water")), "the DS3 water texture isn't asked for");
     }
 
+    /// <summary>
+    /// DS3's water on M[MuddyWater] (<see cref="MapWaters"/>): Elden Ring's formula at the numbers the port writes gives what
+    /// DS3's gives at its own, for real surfaces of every kind; and what reaches the MATBIN and the vertices.
+    /// </summary>
+    private static void Waters()
+    {
+        // GX07 of real pieces (m33_000070, m33_000012, m38_002001, m40_000010, m45_003021, m51_020000), numbers 0 to 21.
+        static byte[] Item(params float[] f) => f.Concat(new float[29 - f.Length]).SelectMany(BitConverter.GetBytes).ToArray();
+        var swamp = Item(0.001f, 0, 0.001f, 0, 0.0013f, 0, 0.001f, 0, 0, 0, 0, 0, 0.22f, 0.25f, 0.27f, 0.5f, 15, 1, 0.4f, 0.3f, 0.001f, 0.001f);
+        var marsh = Item(0.001f, 0.001f, -0.002f, -0.01f, 0.006f, 0.006f, -0.007f, -0.007f, 0, 1, 0.02f, 0.03f, 0, 0.1f, 0.15f, 0.1f, 0.5f, 0.1f, 0.3f, 2.55f, 0.002f, 0.001f);
+        var lake = Item(0.001f, 0.001f, -0.001f, -0.001f, 0.001f, 0.001f, -0.001f, -0.001f, 0.08f, 0.18f, 0.03f, 0.04f, 0.03f, 0.05f, 0.06f, 1, 3.25f, 0.7f, 0.05f, 10, 0.001f, -0.001f);
+        var arena = Item(0.001f, 0.001f, -0.001f, 0, 0.0125f, 0.0125f, -0.0125f, -0.0125f, 0.1f, 1, 0.1f, 0.1f, 0, 0.102f, 0.161f, 1, 6, 0.1f, 0.3f, 2.55f, 0.001f, -0.0015f);
+        var ice = Item(0, 0, 0, 0, 0, 0, 0, 0, 0.1f, 0.7f, 0.02f, 0.03f, 0.265f, 0.456f, 0.538f, 1, 1, 0, 0.2f, 2.55f);
+        var black = Item(0.0002f, 0, 0.006f, 0, 0.0013f, 0, 0, 0, 0, 0.17f, 0.05f, 0.1f, 0, 0, 0, 1, 40, 0, 0.3f, 0.2f, 0.0005f, 0.0005f);
+        var picture = new Vector3(0.027f, 0.029f, 0.017f);
+        foreach (var (name, item) in new[] { ("swamp", swamp), ("marsh", marsh), ("lake", lake), ("arena", arena), ("ice", ice), ("black", black) })
+        {
+            var surface = new MapWaters.Surface(MapWaters.Numbers.Read(item)!, picture, 1, 1, 0.95f);
+            var fit = MapWaters.Solve(surface);
+            Vector3 added = default, wanted = default;
+            foreach (float depth in new[] { 0.4f, 1, 3 })
+            {
+                var (behind, own) = surface.At(depth, 0.35f);
+                var er = fit.At(depth, 0.35f, 0.95f);
+                // The hold's share of the light is written into the colour: taken out again here.
+                (added, wanted) = (added + er.Own * ((1 + fit.Hold) / 2) / 3, wanted + own / 3);
+                Expect(MathF.Abs(er.Behind.Y - behind) < 0.12f, $"{name} at {depth} m shows {er.Behind.Y:F2} of what is behind, DS3 {behind:F2}");
+            }
+            // DS3's murk brightens with the depth, Elden Ring's colour is the same from its edge on: right on the whole.
+            Expect((added - wanted).Length() < MathF.Max(0.006f, wanted.Length() * 0.25f), $"{name} adds {added:F3}, DS3 {wanted:F3}");
+            float mirrored = new[] { 0.1f, 0.2f, 0.35f, 0.55f }.Average(f => MapWaters.Reflects(fit.Gloss, f)) * fit.Hold, want = new[] { 0.1f, 0.2f, 0.35f, 0.55f }.Average(surface.Numbers.Reflects);
+            // Elden Ring's water is a full mirror at best; DS3's in Gundyr's arena is a little more.
+            Expect(MathF.Abs(mirrored - want) < 0.03f || (fit is { Gloss: 1, Hold: 1 } && mirrored < want), $"{name} mirrors {mirrored:F3}, DS3 {want:F3}");
+        }
+        var deep = MapWaters.Numbers.Read(lake)!;
+        Expect(deep.Edge(0.05f, 0) == 1 && MathF.Abs(deep.Edge(1, 1) - 0.1f) < 1e-3f, "an edge depth is in metres: opaque from 5 cm along the surface, from 10 m seen from above");
+        Expect(MathF.Abs(MapWaters.Numbers.Read(ice)!.Murk.X - 0.265f * 0.265f) < 1e-6f && MapWaters.Numbers.Read(new byte[40]) is null, "the murk's colour is squared; a short item is none");
+
+        FLVER2 Pool(byte[] item, string mtd, params (string Param, string Texture, float Tiling)[] textures)
+        {
+            var flver = OverlayFlver();
+            flver.Meshes.RemoveRange(1, flver.Meshes.Count - 1);
+            flver.GXLists.Clear();
+            flver.GXLists.Add([new FLVER2.GXItem("GX07", 104, item)]);
+            var m = new FLVER2.Material("water", $@"N:\FDP\data\Material\mtd\map\{mtd}.mtd", 0) { GXIndex = 0 };
+            foreach (var (param, texture, tiling) in textures)
+                m.Textures.Add(new FLVER2.Texture(param, $@"N:\x\{texture}.tif", new Vector2(tiling), 0, 0, 0, 0, 0));
+            flver.Materials.Clear();
+            flver.Materials.Add(m);
+            flver.Meshes[0].MaterialIndex = 0;
+            foreach (var v in flver.Meshes[0].Vertices)
+            {
+                // The second ripples' UV set runs five times as fast, as in Gundyr's arena.
+                v.UVs = [v.UVs[0], v.UVs[0] * 5];
+                v.Colors = [new FLVER.VertexColor(1f, 1f, 0f, 0f)];
+            }
+            return FLVER2.Read(flver.Write());
+        }
+        (string, string, float)[] slots = [("g_DiffuseTexture", "m40_00_water_01_a", 1), ("g_BumpmapTexture", "m40_00_water_01_n", 5), ("g_BumpmapTexture2", "m40_00_water_02_n", 5), ("g_BumpmapTexture3", "SYSTEX_DummyNormal", 1)];
+        var (port, hostBnd) = VisualPort(water: true);
+        port.TextureLook = path => path.Contains("01_a") ? new MapWaters.Texel(new(0.003f, 0.05f, 0.035f), 1, 0) : new MapWaters.Texel(new(0.2f), 1, path.Contains("01_n") ? 0.2f : 0.1f);
+        var flver = ConvertOne(port, hostBnd, Pool(arena, "M[ARSN]_Water_3normaltet", slots));
+        var used = port.Materials.Single();
+        Expect(used.Template.Kind == MapWaters.Kind && flver.Materials.Single().Name == used.Name && port.Waters is { Surfaces: 1, AsVanilla: 0 }, $"a MATBIN of its own ({port.Waters.Summary})");
+        Expect(MapValidate.CheckFlverDraw(flver, port.TemplateLayouts()).ToList() is { Count: 0 }, "the validator accepts the converted model");
+        var spec = used.Water!;
+        Expect(flver.Meshes.Single().Vertices.All(v => MathF.Abs(v.Colors[^1].R - spec.Fit.Hold) < 0.01f && v.Colors[^1].A > 0.99f), "the hold on reflections is in the vertex red");
+        var written = MATBIN.Read(port.MatbinFiles(1).Single().Bytes);
+        object? Value(string name) => written.Params.Single(p => p.Name.EndsWith(name, StringComparison.Ordinal)).Value;
+        string Ripples(int number) => written.Samplers.Single(x => x.Type.Contains($"_Texture2D_{number}_", StringComparison.Ordinal)).Path;
+        Expect(Ripples(2) == "m40_00_water_01_n" && Ripples(0) == "m40_00_water_02_n" && port.Textures.IsSupersetOf(["m40_00_water_01_n", "m40_00_water_02_n"]), "the stronger ripples are the full ones, the others laid over them");
+        Expect(Value("group_10_CommonUV-UVParam") is float[] { } g1 && g1.SequenceEqual([5f, 5f]) && Value("group_11_CommonUV-UVParam") is float[] { } g2 && MathF.Abs(g2[0] - 25) < 0.1f, "each at its DS3 size, the second's own UV set counted in");
+        Expect(Value("_float_11") is 1f && Value("float2_2") is float[] { } d1 && d1.SequenceEqual([0.001f, 0.001f]) && Value("float2_4") is float[] { } d2 && MathF.Abs(d2[0] + 0.0002f) < 1e-5f, "at DS3's drift in a second");
+        Expect(Value("color_0") is float[] { Length: 5 } c && c[2] > c[1] && c[1] > c[0] && c[4] == 1 && Value("float3_2") is float[] { } none && none.All(v => v == 0), "in DS3's colour, the template's own murk gone");
+        Expect(port.Textures.All(t => !t.EndsWith("_a", StringComparison.Ordinal)), "its picture is a colour now, not a texture");
+
+        // Irithyll's wet marble: all picture and opaque at any depth is a floor, not water.
+        var marble = Item(0, 0, 0, 0, 0, 0, 0, 0, 0, 0.65f, 0.015f, 0, 0, 0, 0.1f, 1, 20, 1, 0, 0, 0, 0);
+        var (inside, insideHost) = VisualPort(water: true);
+        var floor = ConvertOne(inside, insideHost, Pool(marble, "M[ARSN]_Water_3normaltet", ("g_DiffuseTexture", "m37_00_marble_a", 1), ("g_BumpmapTexture", "m37_00_marble_n", 1)));
+        Expect(inside.Materials.Single() is { Template.Kind: "opaque", Albedo: "m37_00_marble_a" } && floor.Meshes.Count == 1 && inside.Waters.Surfaces == 0, $"a mirror floor keeps its picture ({string.Join(", ", inside.Materials.Select(m => m.Template.Kind + " " + m.Albedo))}, {floor.Meshes.Count} meshes)");
+        // Sludge that DS3 fades out at its rim: the unseen rim is left out.
+        var rim = Pool(swamp, "M[ARSN]_Water_DL", slots);
+        int before = rim.Meshes[0].FaceSets[0].Triangulate(true).Count;
+        foreach (int i in rim.Meshes[0].FaceSets[0].Triangulate(true).Take(3))
+            rim.Meshes[0].Vertices[i].Colors[0] = new FLVER.VertexColor(0f, 1f, 0f, 0f);
+        MapWaters.TrimFaded(rim.Meshes[0]);
+        Expect(rim.Meshes[0].FaceSets[0].Triangulate(true).Count == before - 3, "a triangle DS3 fades away is left out");
+    }
+
     private static (MapModelPort Port, BND4 HostBnd) VisualPort(bool plain = false, bool water = false, bool legacy = false, bool lightmap = false, bool layered = false, bool dome = false)
     {
         var matbins = new Dictionary<string, BinderFile>();
@@ -1081,7 +1172,20 @@ public static partial class MapPortChecks
             matbins["m12_00_402"].Bytes = rock.Write();
         }
         if (water)
+        {
             Add("m22_00_110", "M[MuddyWater]", "M_MuddyWater__snp_Texture2D_0_NormalMap_0", "M_MuddyWater__snp_Texture2D_2_NormalMap_0");
+            // Its parameters as m35_00_400 has them (allmaterial).
+            var bin = MATBIN.Read(matbins["m22_00_110"].Bytes);
+            void P(string name, MATBIN.ParamType type, object value) => bin.Params.Add(new MATBIN.Param { Name = name.StartsWith("group", StringComparison.Ordinal) ? name : "M_MuddyWater__snp_0_" + name, Type = type, Value = value });
+            foreach (var (name, value) in new[] { ("float_0", 1f), ("float_1", 0.2f), ("float_11", 0.1f), ("float_15", 0.5f), ("float_17", 120f), ("float_18", 700f), ("float_3", 4f), ("float_33", 1.1f), ("float_5", 0.7f), ("float_9", 0.6f) })
+                P(name, MATBIN.ParamType.Float, value);
+            foreach (var name in new[] { "float2_2", "float2_4", "float2_5", "group_10_CommonUV-UVParam", "group_11_CommonUV-UVParam" })
+                P(name, MATBIN.ParamType.Float2, new[] { 2f, 2f });
+            P("float3_0", MATBIN.ParamType.Float3, new[] { 0.4f, 0.1f, 0.08f });
+            P("float3_2", MATBIN.ParamType.Float3, new[] { 0.6f, 0.9f, 0.92f });
+            P("color_0", MATBIN.ParamType.Float5, new[] { 0.118865f, 0.085983f, 0.04561f, 1, 0.5f });
+            matbins["m22_00_110"].Bytes = bin.Write();
+        }
         if (legacy)
         {
             // Elden Ring's map\matxml\M[A]_al_NoLight as allmaterial has it (2026-11-25): GXFlver_Col, blended, one sampler,
