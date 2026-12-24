@@ -23,12 +23,13 @@ namespace DarkSign.Porter.Maps;
 /// (W = order 0, X/Y/Z = the x, y and z terms of order 1).</item>
 /// </list>
 /// So this spreads DS3's probes over a light volume of the map's own, in Elden Ring's encoding, with DS3's open
-/// sky as bright against the sun as DS3 has it (<see cref="SkyAlpha"/>): a new environment point and box (number <see cref="PointNumber"/>) over
+/// sky as bright against the sun as DS3 has it (<see cref="LightScale"/>): a new environment point and box (number <see cref="PointNumber"/>) over
 /// the area the probes cover, inside the catch-all box <see cref="MapLighting.AddAmbient"/> keeps for the far
 /// scenery. Indoors and under roofs the volume is as dark as DS3 baked it; Elden Ring's sun and its shadows do the rest.
 /// <para>Assumptions not yet seen in game: texture columns run along +x and slices
 /// along +z; a smaller box with a higher UnkT34 wins over the catch-all box, as Stormveil's rooms
-/// (UnkT34 11 to 22) sit inside its catch-all box (0); alpha is linear in brightness.</para>
+/// (UnkT34 11 to 22) sit inside its catch-all box (0). How the textures hold light is read from Elden Ring's
+/// shader (<see cref="Encode"/>).</para>
 /// </summary>
 public static class MapBakedLight
 {
@@ -57,8 +58,7 @@ public static class MapBakedLight
         public required Dictionary<string, Level> Levels { get; init; }
         /// <summary>How bright the reflection cube is made, against the host's even grey (the probes' median).</summary>
         public float CubeScale { get; init; } = 1;
-        /// <summary>The map-wide volume only: its open sky against the host colosseum's (<see cref="SkyAlpha"/> over
-        /// the host's alpha). <see cref="MapEnvironment.Write"/> dims the host's even light for the far scenery and its
+        /// <summary>The map-wide volume only: its open sky against the host colosseum's, as light (<see cref="HostSky"/>). <see cref="MapEnvironment.Write"/> dims the host's even light for the far scenery and its
         /// reflection cube by it, so the map is lit on one scale inside and outside the probed area.</summary>
         public float HostDim { get; init; } = 1;
         public string Summary { get; init; } = "";
@@ -154,8 +154,8 @@ public static class MapBakedLight
             var c = p.Coefficients;
             for (int ch = 0; ch < 3; ch++)
             {
-                sh[ch] = c[ch];
-                var v = new Vector3(xSign * c[ix * 3 + ch], upSign * c[up * 3 + ch], zSign * c[iz * 3 + ch]);
+                sh[ch] = c[ch] * Ds3EvenShare;
+                var v = new Vector3(xSign * c[ix * 3 + ch], upSign * c[up * 3 + ch], zSign * c[iz * 3 + ch]) * Ds3DirectedShare;
                 // The first-order terms are a direction: they turn with the map (the offset's translation doesn't apply).
                 if (offset is { } m)
                     v = Vector3.TransformNormal(v, m);
@@ -182,7 +182,7 @@ public static class MapBakedLight
         foreach (var p in probes)
         {
             float w = 0.2126f * p.Sh[0] + 0.7152f * p.Sh[1] + 0.0722f * p.Sh[2];
-            if (w < 5)
+            if (w < 5 * Ds3EvenShare)
                 continue;
             x += 0.2126f * p.Sh[3] + 0.7152f * p.Sh[4] + 0.0722f * p.Sh[5];
             z += 0.2126f * p.Sh[9] + 0.7152f * p.Sh[10] + 0.0722f * p.Sh[11];
@@ -190,62 +190,98 @@ public static class MapBakedLight
         }
         if (l0 <= 0)
             return null;
-        return ((float)Math.Atan2(x, z), (float)(Math.Sqrt(x * x + z * z) / l0));
+        // Against the file's own numbers, order 1 over order 0.
+        return ((float)Math.Atan2(x, z), (float)(Math.Sqrt(x * x + z * z) / l0) * Ds3EvenShare / Ds3DirectedShare);
     }
 
-    /// <summary>The brightness (largest channel of order 0) DS3's open sky has: the 75th percentile under open sky.</summary>
+    /// <summary>
+    /// How bright a probe's light is (largest channel): the light it gives a surface, max(n . XYZ + W, 0), averaged over
+    /// every direction n. That is W while the direction is no larger than W, and (|XYZ| + W)^2 / (4 |XYZ|) past it, where
+    /// surfaces turned away get none (DS3's open sky: W 0.28 and Y 0.98 times nearly equal numbers).
+    /// </summary>
+    public static float Brightness(float[] sh)
+    {
+        float most = 0;
+        for (int ch = 0; ch < 3; ch++)
+        {
+            float w = MathF.Max(sh[ch], 0), v = MathF.Sqrt(sh[3 + ch] * sh[3 + ch] + sh[6 + ch] * sh[6 + ch] + sh[9 + ch] * sh[9 + ch]);
+            most = MathF.Max(most, v <= w ? w : (v + w) * (v + w) / (4 * v));
+        }
+        return most;
+    }
+
+    /// <summary>The brightness (<see cref="Brightness"/>) DS3's open sky has: the 75th percentile under open sky.</summary>
     public static float OpenSky(IReadOnlyList<Probe> probes)
     {
         var open = probes.Where(p => p.SunMask >= 768).ToList();
         if (open.Count < 20)
             open = probes.ToList();
-        var v = open.Select(p => MathF.Max(p.Sh[0], MathF.Max(p.Sh[1], p.Sh[2]))).Order().ToArray();
+        var v = open.Select(p => Brightness(p.Sh)).Order().ToArray();
         return v.Length == 0 ? 1 : MathF.Max(1, v[(int)(v.Length * 0.75)]);
     }
 
     /// <summary>
-    /// Light volume alpha per unit of DS3 probe brightness at equal sun strength. Read off the one map whose light
-    /// was judged right in play (Firelink Shrine on m45_00, "lighting on map 1 seems good", and no complaint since):
-    /// its open sky 877 stands at alpha 56 beside a sun scaled by 0.75 (0.6 over DS3's 0.8): 56 / (877 * 0.75).
-    /// <para>Doubled on 2026-12-23 (0.085 to 0.17), when the second directional light went out
-    /// (#511): that light, the light reference's sky fill, lit every room as brightly
-    /// as open ground, and DS3's open ground got its sky light from it rather than from this volume. Measured in game
-    /// against DS3's shots of the same 17 bonfires (luma median, 4 headings each; DS3 shots by ds3tool, the port's by
-    /// ErRef, both at DS3's tone curve): fill on, mean |ln(port / DS3)| 0.47 both ways (the Kiln 3.7 times DS3's,
-    /// Firelink Shrine 2.4, the Wolnir tomb 2.0; Lothric Castle 0.5); fill off at 0.085, 0.47 but all one way (mean
-    /// ln -0.39: rooms on DS3's, open ground too dark, the High Wall's Knight's Rest 0.41); fill off at 0.17, 0.36.
-    /// Five times (0.425) lit the High Wall's open ground right but turned Firelink white.</para>
+    /// DS3 light per unit of a .btpb coefficient: the file's 16-bit whole numbers read as fixed point with 1024 = 1.
+    /// Read from a DS3 frame (High Wall, bonfire 3001950, 2026-12-24): the player's probe light arrives in the shader as
+    /// up 0.214 and even 0.0599 beside probes of about 449 and 435, which is 449 x <see cref="Ds3DirectedShare"/> and
+    /// 435 x <see cref="Ds3EvenShare"/>, times the map's SH Color Scale 0.5, over 1024.
     /// </summary>
-    public const float AlphaPerDs3Sky = 0.17f;
-
-    /// <summary>The open-sky alpha is kept inside this range (alpha is a byte, and light above open sky needs room).</summary>
-    public const float MinSkyAlpha = 2, MaxSkyAlpha = 200;
+    public const float Ds3ProbeUnit = 1 / 1024f;
 
     /// <summary>
-    /// The alpha DS3's open sky gets in the map's light volumes (Devin, 2026-11-19: "map 2 shouldn't be as light as
-    /// it is, both outside and inside"). Up to 1.0.50x DS3's open sky was made as bright as the host colosseum's own,
-    /// while the sun, lamps and fill lights are DS3's times the host's sun strength over DS3's
-    /// (<see cref="MapLampStrength.SunScale"/>). That threw DS3's balance of sky light to sunlight away. Measured on
-    /// DS3's files, open-sky probe brightness per unit of sun strength: Firelink 1096 (877 beside a sun of 0.8), High
-    /// Wall 508 (625 beside 1.23), Undead Settlement 381 (571 beside 1.5), Painted World 384. In the port, alpha per
-    /// unit of sun: map 1 93 (56 beside 0.6), map 2 146 (73 beside 0.5), map 3 222 (89 beside 0.4). So against map 1
-    /// the High Wall's sky light, and every room's baked from it, was 3.4 times as strong as DS3 has it and the Undead
-    /// Settlement's 7 times, which also filled the sun's shadows back in. Now the sky takes the scale everything else
-    /// in the map has: DS3's brightness times the sun scale times <see cref="AlphaPerDs3Sky"/>, on every map.
+    /// What DS3 makes of a probe's coefficients before its shader adds them up as max(n . XYZ + W, 0): order 0 times the
+    /// spherical harmonics constant 1/2 sqrt(1/pi) = 0.282 and order 1 times sqrt(3/pi) = 0.977 (twice its constant).
+    /// Measured in the same frame: direction counts 3.46 times order 0 (3.1 to 3.6 over six objects); 0.977 / 0.282 =
+    /// 3.46. Written with equal shares (7eecf80, never shipped) a wall sideways to the light got 3.5 times too much and
+    /// a floor under open sky 1.6 times.
     /// </summary>
-    public static float SkyAlpha(float ds3Sky, float sunScale) =>
-        Math.Clamp(ds3Sky * sunScale * AlphaPerDs3Sky, MinSkyAlpha, MaxSkyAlpha);
+    public const float Ds3EvenShare = 0.28209479f, Ds3DirectedShare = 0.97720502f;
+
+    /// <summary>
+    /// Elden Ring volume light per unit of DS3 probe value, before the map's sky scale
+    /// (<see cref="MapLightScale.Scale.Sky"/>): a texel's coefficients are DS3's probe coefficients times this times
+    /// that scale, as plain numbers (<see cref="Encode"/>). It is the rule the lamps follow
+    /// (<see cref="MapLampStrength.LampShare"/>): the light scale is set on the sun, Elden Ring divides its directional
+    /// lights by pi and DS3 doesn't, and Elden Ring's volumes, like its lamps, aren't divided, so they take DS3's light
+    /// over pi. The sky scale holds the map's SH Color Scale over the High Wall's, whose own comes back in here.
+    /// <para>Up to now the scale was 0.17 alpha per DS3 unit with brightness written on a 2.2 curve
+    /// (AlphaPerDs3Sky, VolumeGamma), both fitted in game while the alpha was taken for a linear or 2.2 value.
+    /// Read back with the real curve that put DS3's open skies, which are within a factor of 3 of each other,
+    /// a factor of 70 apart (Firelink 0.70, Farron Keep 0.11, the High Wall 0.010, the Cathedral 0.0096; now 0.111,
+    /// 0.079, 0.040 and 0.038), so Firelink's lit halls came out several times too bright and every place on the High
+    /// Wall and in the Cathedral too dark.</para>
+    /// </summary>
+    public const float LightPerDs3Probe = Ds3ProbeUnit * MapLightScale.Ds3ReferenceSh * MapLampStrength.LampShare;
+
+    /// <summary>Elden Ring volume light per unit of DS3 probe value on a map with sky scale <paramref name="skyScale"/>.</summary>
+    public static float LightScale(float skyScale) => skyScale * LightPerDs3Probe;
+
+    /// <summary>Stops the alpha spans: alpha 0 is 2^-10 of light, 255 is 2^10 (Elden Ring's volume shader).</summary>
+    public const float AlphaStops = 20;
+
+    /// <summary>The size of light alpha byte <paramref name="alpha"/> stands for: 2^(20 (alpha / 255 - 0.5)).</summary>
+    public static float SizeOf(float alpha) => MathF.Pow(2, AlphaStops * (alpha / 255f - 0.5f));
+
+    /// <summary>The alpha (not rounded) for a size of light: 255 ((log2 size + 10) / 20).</summary>
+    public static float AlphaOf(float size) => 255f * (MathF.Log2(size) / AlphaStops + 0.5f);
+
+    /// <summary>One channel of a texel back as light: size of its alpha times 2 (colour / 255 - 0.5).</summary>
+    public static float Decode(byte colour, byte alpha) => SizeOf(alpha) * 2 * (colour / 255f - 0.5f);
+
+    /// <summary>The brightest channel of a W texel as light, the way <see cref="OpenSky"/> measures DS3's probes.</summary>
+    public static float Light(BCnEncoder.Shared.ColorRgba32 p) =>
+        MathF.Max(Decode(p.r, p.a), MathF.Max(Decode(p.g, p.a), Decode(p.b, p.a)));
 
     /// <summary>A texel count per axis that is a multiple of 4 (BC7 blocks) for width and height.</summary>
     private static int Round4(float v) => Math.Max(4, (int)MathF.Round(v / 4) * 4);
 
     /// <summary>
-    /// Bakes the probes into the three detail levels of a volume over the area they cover. <paramref name="hostAlpha"/>
-    /// is the alpha DS3's open sky gets (<see cref="SkyAlpha"/>); <paramref name="hostDim"/> is that over the host
-    /// volume's own open-sky alpha, kept on the volume for <see cref="MapEnvironment.Write"/>; <paramref name="tint"/>
-    /// DS3's colour for the map's baked light (<see cref="MapLightScale.BakedLightTint"/>).
+    /// Bakes the probes into the three detail levels of a volume over the area they cover. <paramref name="scale"/>
+    /// is Elden Ring light per unit of DS3 probe value (<see cref="LightScale"/>); <paramref name="hostDim"/> is the
+    /// map's open sky over the host volume's own, as light, kept on the volume for <see cref="MapEnvironment.Write"/>;
+    /// <paramref name="tint"/> DS3's colour for the map's baked light (<see cref="MapLightScale.BakedLightTint"/>).
     /// </summary>
-    public static Volume Bake(IReadOnlyList<Probe> probes, float hostAlpha, float hostDim = 1, Vector3? tint = null)
+    public static Volume Bake(IReadOnlyList<Probe> probes, float scale, float hostDim = 1, Vector3? tint = null)
     {
         var (min, max) = MapLighting.Bounds(probes.Select(p => p.Position).ToList());
         min -= new Vector3(Margin);
@@ -259,7 +295,6 @@ public static class MapBakedLight
         min = centre - size / 2;
 
         float sky = OpenSky(probes);
-        float scale = hostAlpha / sky;
         var points = probes.Select(p => (p.Position, p.Sh)).ToList();
         var levels = new Dictionary<string, Level>();
         foreach (var (name, div) in new[] { ("high", 1), ("middle", 2), ("low", 4) })
@@ -268,9 +303,9 @@ public static class MapBakedLight
             var step = new Vector3(size.X / w, size.Y / h, size.Z / d);
             float radius = MathF.Max(3 * MathF.Max(step.X, MathF.Max(step.Y, step.Z)), 6);
             var field = LightVolumeMath.Spread(points, min, step, w, h, d, 12, radius);
-            levels[name] = new Level(w, h, d, Encode(field, w, h, d, scale, hostAlpha, tint));
+            levels[name] = new Level(w, h, d, Encode(field, w, h, d, scale, tint));
         }
-        var l0 = probes.Select(p => MathF.Max(p.Sh[0], MathF.Max(p.Sh[1], p.Sh[2]))).Order().ToArray();
+        var l0 = probes.Select(p => Brightness(p.Sh)).Order().ToArray();
         float median = l0.Length == 0 ? sky : l0[l0.Length / 2];
         var high = levels["high"];
         return new Volume
@@ -282,52 +317,34 @@ public static class MapBakedLight
             HostDim = hostDim,
             Summary = FormattableString.Invariant(
                 $"{probes.Count:N0} DS3 probes ({probes.Count(p => p.SunMask == 0):N0} without sun) baked into a {size.X:0} x {size.Y:0} x {size.Z:0} m volume at {min.X:0},{min.Y:0},{min.Z:0}, ")
-                + FormattableString.Invariant($"{high.W} x {high.H} x {high.D} texels ({size.X / high.W:0.0} m); DS3 open sky {sky:0} = alpha {hostAlpha:0}, median probe at {median / sky:0.00} of it"),
+                + FormattableString.Invariant($"{high.W} x {high.H} x {high.D} texels ({size.X / high.W:0.0} m); DS3 open sky {sky:0} = light {sky * scale:0.####} (alpha {AlphaOf(sky * scale):0}), median probe at {median / sky:0.00} of it"),
         };
     }
 
     /// <summary>
-    /// How Elden Ring's light volumes store brightness in their 8-bit alpha: as brightness to the power 1 / this
-    /// (2026-11-20 playtest, Friede's hall: "I cant see the ground like i should in ds3"; Devin: find why, fix it
-    /// everywhere). The port wrote DS3's probe brightness straight into the alpha, open sky = the sky alpha, a room at
-    /// a fifth of open sky = a fifth of that alpha. Measured on the games' files, that makes every DS3 room about half
-    /// as bright, against open sky, as Elden Ring's own rooms:
-    /// <list type="bullet">
-    /// <item>Stormveil's 122 room volumes (map-diag lightvol, 2026-11-12): order-0 alpha against its open sky (58) at
-    /// p25 0.26, median 0.47, p75 0.71, p90 0.81. Their reflection cubes (BC6H, stored as brightness) are 15 to 150
-    /// times darker than outdoors, which as straight alpha would be 0.007 to 0.07: the volumes cannot be straight.</item>
-    /// <item>DS3's 160 rooms (environment boxes of m40, m30, m31, m45 with 8 probes or more): median probe brightness
-    /// against open sky at p25 0.005, median 0.23, p75 0.36, p90 0.60. To the power 1/2.2 that is 0.09, 0.51, 0.63,
-    /// 0.79, Stormveil's spread (1/2: 0.48, 0.60, 0.78; straight: 0.23, 0.36, 0.60).</item>
-    /// <item>The reflection cubes at 1/15 to 1/150 of outdoors give 0.10 to 0.29 to the power 1/2.2, where
-    /// Stormveil's rooms with those cubes sit (alpha 2 to 20 of 58: 0.03 to 0.34).</item>
-    /// </list>
-    /// An 8-bit value holding light as brightness to a power near 2.2 is also how images keep dark tones from banding.
-    /// So order 0 is now written as open-sky alpha times (brightness / open sky)^(1/2.2); the first-order terms are
-    /// scaled by the same factor at each texel, so the light's direction (Elden Ring's up term is 0.87 of order 0 in
-    /// open arenas, DS3's 0.88) is kept. Open sky itself is unchanged. Friede's hall floor (DS3 0.2 to 0.56 of open sky
-    /// in the middle, 0.01 to 0.03 at the sides) goes from alpha 4 to 11 to 9 to 15 in the middle and 2 to 4 at the
-    /// sides (open sky 19.6).
+    /// The four textures of a level from the spread coefficients, in Elden Ring's own encoding, read from its volume
+    /// shader GXEnvMapRegion[Box][Diff] (PC loop, 2026-12-24, reports/ds3-shaders on claude/blue-shade-ab-reports,
+    /// "Baked light volumes"): per texture, with alpha and colour read as 0 to 1,
+    /// <c>coefficient = 2^(20 (a - 0.5)) * 2 (rgb - 0.5)</c>, and the light on a surface with normal n is
+    /// <c>max(n.x X + n.y Y + n.z Z + W, 0)</c> times the region's DiffuseColorScale and the frame's pre-exposure,
+    /// with no division by pi and no spherical harmonics constant. DS3's own volume shader (GXEnvMapRegion_IvDiff)
+    /// does the same with plain numbers, so DS3's probe coefficients go in as they are, times
+    /// <paramref name="scale"/> (<see cref="LightScale"/>).
+    /// <para>So per texel and coefficient c (r, g, b): size = its largest channel, alpha = 255 ((log2 size + 10) / 20)
+    /// rounded up, colour = 127.5 + 127.5 c / the size that alpha stands for, which brings the light back to within
+    /// a colour step. One alpha step is a factor of 1.056; light under 2^-10 (alpha 0) is written at alpha 0 with a
+    /// smaller colour. <paramref name="tint"/> is DS3's colour for the map's baked light
+    /// (<see cref="MapLightScale.BakedLightTint"/>, brightness 1), applied to every coefficient first.</para>
+    /// <para>Up to now the alpha was taken for linear (to 1.0.4xx) and then for brightness to the power 1/2.2
+    /// (VolumeGamma, inferred from how Stormveil's room alphas spread against its open sky): on the real curve
+    /// Stormveil's rooms (alpha 2 to 20 against 55 outdoors) are 1/17 to 1/6 of its open sky, the same range as their
+    /// reflection cubes (1/15 to 1/150), so no curve was needed. Order 0 also no longer has a floor (3% of open sky in
+    /// alpha, which on the real curve was 0.04% of Firelink's open sky but 10% of the High Wall's): DS3 has none, and
+    /// DS3's lamps draw since #513.</para>
     /// </summary>
-    public const float VolumeGamma = 2.2f;
-
-    /// <summary>The factor a texel's coefficients are multiplied by so that its order-0 size <paramref name="m0"/>
-    /// (alpha units, open sky = <paramref name="hostAlpha"/>) is written as hostAlpha * (m0 / hostAlpha)^(1/gamma).</summary>
-    internal static float CurveFactor(float m0, float hostAlpha) =>
-        m0 <= 1e-6f || hostAlpha <= 0 ? 1 : hostAlpha * MathF.Pow(m0 / hostAlpha, 1 / VolumeGamma) / m0;
-
-    /// <summary>
-    /// The four textures of a level from the spread coefficients: per texel and coefficient, alpha = its largest
-    /// channel's size times <paramref name="scale"/> (brought onto Elden Ring's curve, <see cref="VolumeGamma"/>) and
-    /// colour = 128 + 127 * c / that size. Order 0 never goes below 3% of open sky, so a room DS3 lit only with lamps
-    /// isn't pitch black. <paramref name="tint"/> is DS3's colour for the map's baked light
-    /// (<see cref="MapLightScale.BakedLightTint"/>, brightness 1), applied to every coefficient before the size is
-    /// taken, so a texel keeps its brightness and turns the map's colour.
-    /// </summary>
-    internal static Dictionary<char, byte[]> Encode(float[] field, int w, int h, int d, float scale, float hostAlpha, Vector3? tint = null)
+    internal static Dictionary<char, byte[]> Encode(float[] field, int w, int h, int d, float scale, Vector3? tint = null)
     {
         var result = new Dictionary<char, byte[]>();
-        float floor = MathF.Max(1, hostAlpha * 0.03f);
         var t = tint ?? Vector3.One;
         for (int k = 0; k < 4; k++)
         {
@@ -339,36 +356,9 @@ public static class MapBakedLight
                     {
                         int src = ((z * h + y) * w + x) * 12 + k * 3;
                         float r = field[src] * scale * t.X, g = field[src + 1] * scale * t.Y, b = field[src + 2] * scale * t.Z;
-                        {
-                            // The texel's order-0 size decides the factor for all four coefficients.
-                            int w0 = src - k * 3;
-                            float m0 = MathF.Max(MathF.Abs(field[w0] * t.X), MathF.Max(MathF.Abs(field[w0 + 1] * t.Y), MathF.Abs(field[w0 + 2] * t.Z))) * scale;
-                            float f = CurveFactor(m0, hostAlpha);
-                            (r, g, b) = (r * f, g * f, b * f);
-                        }
-                        float m = MathF.Max(MathF.Abs(r), MathF.Max(MathF.Abs(g), MathF.Abs(b)));
+                        var (cr, cg, cb, a) = Texel(r, g, b);
                         int o = ((z * h + y) * w + x) * 4;
-                        if (k == 0 && m < floor)
-                        {
-                            // Keep the colour, raise the size.
-                            if (m <= 0)
-                                (r, g, b, m) = (floor, floor, floor, floor);
-                            else
-                            {
-                                float f = floor / m;
-                                (r, g, b, m) = (r * f, g * f, b * f, floor);
-                            }
-                        }
-                        if (m <= 1e-6f)
-                        {
-                            rgba[o] = rgba[o + 1] = rgba[o + 2] = 128;
-                            rgba[o + 3] = 0;
-                            continue;
-                        }
-                        rgba[o] = (byte)Math.Clamp(MathF.Round(127.5f + 127.5f * r / m), 0, 255);
-                        rgba[o + 1] = (byte)Math.Clamp(MathF.Round(127.5f + 127.5f * g / m), 0, 255);
-                        rgba[o + 2] = (byte)Math.Clamp(MathF.Round(127.5f + 127.5f * b / m), 0, 255);
-                        rgba[o + 3] = (byte)Math.Clamp(MathF.Round(m), 0, 255);
+                        (rgba[o], rgba[o + 1], rgba[o + 2], rgba[o + 3]) = (cr, cg, cb, a);
                     }
             });
             result["WXYZ"[k]] = LightVolumeMath.EncodeBc7Volume(rgba, w, h, d);
@@ -376,12 +366,27 @@ public static class MapBakedLight
         return result;
     }
 
-    /// <summary>The host light volume's open-sky alpha: its W texture's alpha at the 95th percentile (high detail, time 00).</summary>
-    public static float HostAlpha(GameArchives er, MapId host)
+    /// <summary>One coefficient (light, r g b) as an Elden Ring volume texel (<see cref="Encode"/>).</summary>
+    public static (byte R, byte G, byte B, byte A) Texel(float r, float g, float b)
+    {
+        float m = MathF.Max(MathF.Abs(r), MathF.Max(MathF.Abs(g), MathF.Abs(b)));
+        // Rounded up, so the colour of the largest channel stays within 255.
+        int a = m <= SizeOf(0) ? 0 : Math.Clamp((int)MathF.Ceiling(AlphaOf(m) - 1e-3f), 0, 255);
+        float size = SizeOf(a);
+        byte C(float c) => (byte)Math.Clamp(MathF.Round(127.5f + 127.5f * c / size), 0, 255);
+        return (C(r), C(g), C(b), (byte)a);
+    }
+
+    /// <summary>The host colosseum's open-sky light when its volume can't be read: alpha 56, colour 250.</summary>
+    public const float DefaultHostSky = 0.0197f;
+
+    /// <summary>The host light volume's open-sky light: its W texels' brightest channel as light
+    /// (<see cref="Light"/>) at the 95th percentile (high detail, time 00).</summary>
+    public static float HostSky(GameArchives er, MapId host)
     {
         var path = MapEnvironment.Binders(er, host).FirstOrDefault(p => p.Contains("_envmap_00_high_", StringComparison.OrdinalIgnoreCase));
         if (path is null)
-            return 56;
+            return DefaultHostSky;
         var bnd = BND4.Read(er.Read(path));
         foreach (var f in bnd.Files)
         {
@@ -392,11 +397,11 @@ public static class MapBakedLight
                 if (t.Name.Contains("_GIIV", StringComparison.OrdinalIgnoreCase) && t.Name.EndsWith("_W", StringComparison.OrdinalIgnoreCase)
                     && MapLightDiag.DecodeVolume(t.Bytes) is { } v)
                 {
-                    var a = v.Px.Select(p => (int)p.a).Order().ToArray();
-                    return Math.Clamp(a[(int)(a.Length * 0.95)], 20, 200);
+                    var light = v.Px.Select(p => Light(p)).Order().ToArray();
+                    return Math.Clamp(light[(int)(light.Length * 0.95)], SizeOf(20), SizeOf(200));
                 }
         }
-        return 56;
+        return DefaultHostSky;
     }
 
     /// <summary>
@@ -420,18 +425,19 @@ public static class MapBakedLight
             notes.Add(FormattableString.Invariant($"DS3's baked sunlight leans towards yaw {sun.Yaw * 180 / MathF.PI:0} degrees (strength {sun.Strength:0.00}; the sun line of 'atmosphere:' should be near it when the strength is 0.2 or more)"));
         if (probes.Count < 8)
             return ([], $"baked light: {ItemText.Leaf(path)} has {probes.Count} probes; the map keeps one even light volume");
-        // DS3's sky against DS3's sun, on the scale the port's sun has (SkyAlpha).
-        float colosseumAlpha = HostAlpha(er, hostId);
+        // DS3's sky against DS3's sun, on the scale the port's sun has (LightScale).
+        float colosseumSky = HostSky(er, hostId);
         // One DS3 light scale for every map, with DS3's own share of its probes (MapLightScale).
         float sunScale = MapLightScale.For(ds3, er, ds3Id).Sky;
-        float hostAlpha = SkyAlpha(OpenSky(probes), sunScale);
-        notes.Insert(0, FormattableString.Invariant($"open sky on DS3's one light scale: DS3's {OpenSky(probes):0} x sky scale {sunScale:0.###} x {AlphaPerDs3Sky} = alpha {hostAlpha:0.#} (the colosseum's own is {colosseumAlpha:0}; the even light past the probes and the reflections are dimmed to {hostAlpha / colosseumAlpha:0.00} of the colosseum's)"));
+        float scale = LightScale(sunScale);
+        float openSky = OpenSky(probes) * scale;
+        notes.Insert(0, FormattableString.Invariant($"open sky on DS3's one light scale: DS3's {OpenSky(probes):0} x sky scale {sunScale:0.###} x {LightPerDs3Probe} = light {openSky:0.####}, alpha {AlphaOf(openSky):0} (the colosseum's own is {colosseumSky:0.####}; the even light past the probes and the reflections are set to {openSky / colosseumSky:0.##} times the colosseum's)"));
         // DS3's colour for the map's baked light (its lightmaps' "Dominant Light" tilt), on every volume of the map.
         var tint = MapLightScale.BakedLightTint(MapLightScale.ReadDs3(ds3, ds3Id));
         if (tint is { } tilt)
             notes.Add(FormattableString.Invariant(
                 $"DS3's baked light colour (Dominant Light R/G/B {tilt.Scales.X:0.##}/{tilt.Scales.Y:0.##}/{tilt.Scales.Z:0.##}): volumes tinted x{tilt.Tint.X:0.###}/{tilt.Tint.Y:0.###}/{tilt.Tint.Z:0.###} at the same brightness"));
-        var volume = Bake(probes, hostAlpha, hostAlpha / colosseumAlpha, tint?.Tint);
+        var volume = Bake(probes, scale, openSky / colosseumSky, tint?.Tint);
         var templatePoint = (MSBE.Region.EnvironmentMapPoint)hostPoint.DeepCopy();
         var templateBox = (MSBE.Region.EnvironmentMapEffectBox)hostBox.DeepCopy();
 
@@ -461,7 +467,7 @@ public static class MapBakedLight
             line += "\n  light areas: no DS3 layout to read rooms from";
         else
         {
-            var (areas, areaLine) = MapLightAreas.Build(ds3Msb, probes, msb, templatePoint, templateBox, hostAlpha, OpenSky(probes), tint?.Tint);
+            var (areas, areaLine) = MapLightAreas.Build(ds3Msb, probes, msb, templatePoint, templateBox, scale, OpenSky(probes), tint?.Tint);
             volumes.AddRange(areas);
             line += "\n  " + areaLine;
         }

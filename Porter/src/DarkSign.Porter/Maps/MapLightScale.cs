@@ -10,7 +10,7 @@ namespace DarkSign.Porter.Maps;
 /// <para>
 /// Up to 1.0.72x every map was scaled by its own sun: the reference sun (0.5, <see cref="MapAtmosphere.LightReference"/>)
 /// over the DS3 map's sun, applied to the lamps (<see cref="MapLampStrength.Fit"/>) and the baked light
-/// (<see cref="MapBakedLight.SkyAlpha"/>), while the sun itself was 0.5 everywhere. That assumed each DS3 map was
+/// (<see cref="MapBakedLight.LightScale"/>), while the sun itself was 0.5 everywhere. That assumed each DS3 map was
 /// exposed for its own sun. It isn't: every DS3 map has auto exposure off and nearly the same fixed exposure
 /// (Tone Map Yebis-ToneMapExposure: High Wall 2.3, Firelink 2.3, Undead Settlement 2.2, Cathedral 2.0), so DS3's
 /// light values are on one scale across maps. A map with a strong sun simply has bright sunlight beside ordinary lamps
@@ -41,7 +41,7 @@ public static class MapLightScale
 
     /// <param name="Light">Times DS3's strength for the lights of every light set and the lamps (and DS3's sky light before
     /// <see cref="Sky"/>'s SH share).</param>
-    /// <param name="Sky">Times DS3's probe brightness for the baked light (<see cref="MapBakedLight.SkyAlpha"/>).</param>
+    /// <param name="Sky">Times DS3's probe brightness for the baked light (<see cref="MapBakedLight.LightScale"/>).</param>
     public sealed record Scale(float Light, float Sky, string Text);
 
     public static float? SunOf(GPARAM? g) =>

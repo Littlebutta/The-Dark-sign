@@ -17,6 +17,9 @@ public static class LightVolumeMath
                 block[at >> 3] |= (byte)(1 << (at & 7));
     }
 
+    /// <summary>The weight of an alpha step's squared error against a colour step's (10 ln 2, squared).</summary>
+    public const double AlphaWeight = 10 * 0.69314718055994530942 * (10 * 0.69314718055994530942);
+
     /// <summary>
     /// Encodes 16 RGBA texels (row by row, 4 x 4) as one BC7 mode 6 block: the two endpoints are the texels'
     /// extremes along the line through them and each texel takes the nearest of the 16 steps between them. Light
@@ -27,16 +30,15 @@ public static class LightVolumeMath
     /// </summary>
     public static byte[] EncodeBc7Block(ReadOnlySpan<byte> rgba)
     {
-        // How much a step of alpha counts against a step of colour, per texel. A light volume's alpha is the
-        // texel's size on Elden Ring's 2.2 curve and its colour that size's share per channel (128 + 127 * c /
-        // size), so one step of colour moves the light by 1/127 and one step of alpha by 2.2/alpha: at alpha 1
-        // that is the whole texel, at 255 under 1%.
+        // How much a step of alpha counts against a step of colour. A light volume's alpha is the texel's size on
+        // a logarithm (20 stops over 255 steps, MapBakedLight.SizeOf) and its colour that size's share per channel
+        // (127.5 + 127.5 * c / size), so one step of alpha moves the light by ln 2 * 20 / 255 (5.4%) and one step of
+        // colour by 2 / 255 of the size: alpha counts 10 ln 2 = 6.9 times a colour step, the same at every alpha.
         Span<double> alphaWeight = stackalloc double[16];
         double meanWeight = 0;
         for (int i = 0; i < 16; i++)
         {
-            double ratio = 2.2 * 127.5 / Math.Max((int)rgba[i * 4 + 3], 1);
-            alphaWeight[i] = Math.Max(1, ratio * ratio);
+            alphaWeight[i] = AlphaWeight;
             meanWeight += alphaWeight[i] / 16;
         }
         // The line through the texels: their mean and main direction (power iteration on the covariance, alpha
