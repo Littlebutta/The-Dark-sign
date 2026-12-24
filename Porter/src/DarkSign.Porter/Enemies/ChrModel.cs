@@ -25,8 +25,8 @@ public static class ChrModel
 
     public static List<ChrMaterial> Convert(FLVER2 flver, FLVER2 template, int ds3Chr, int newChr, Func<string, long>? textureArea = null,
         ChrGlow.Template? glow = null, Func<string, string>? rename = null, IReadOnlyDictionary<string, ChrBlend.Ds3Draw>? ds3Mtds = null,
-        ChrGlow.Template? seeThrough = null, bool cinderLit = true) =>
-        Convert(flver, template, ds3Chr, newChr, true, true, textureArea, true, glow, rename, ds3Mtds, seeThrough, cinderLit);
+        ChrGlow.Template? seeThrough = null, float? ember = null) =>
+        Convert(flver, template, ds3Chr, newChr, true, true, textureArea, true, glow, rename, ds3Mtds, seeThrough, ember);
 
     /// <summary>From the last Convert on this thread: DS3 materials drawn on the glowing material.</summary>
     [ThreadStatic] public static int Glowing;
@@ -44,23 +44,24 @@ public static class ChrModel
     /// <param name="textureArea">Pixels of a texture by its new name (0 when unknown); picks the layer a two-layer material shows.</param>
     public static List<ChrMaterial> Convert(FLVER2 flver, FLVER2 template, int ds3Chr, int newChr, bool plainMaterials, bool erNodes,
         Func<string, long>? textureArea = null, bool erColours = true, ChrGlow.Template? glow = null, Func<string, string>? rename = null,
-        IReadOnlyDictionary<string, ChrBlend.Ds3Draw>? ds3Mtds = null, ChrGlow.Template? seeThrough = null, bool cinderLit = true)
+        IReadOnlyDictionary<string, ChrBlend.Ds3Draw>? ds3Mtds = null, ChrGlow.Template? seeThrough = null, float? ember = null)
     {
         string oldTag = $"c{ds3Chr:D4}", newTag = $"c{newChr:D4}";
         return Convert(flver, template, newTag, rename ?? (n => TextureName(n, oldTag, newTag)), $@"N:\GR\data\Model\chr\{newTag}\tex\",
-            plainMaterials, erNodes, textureArea, erColours, glow, ds3Mtds, seeThrough, cinderLit);
+            plainMaterials, erNodes, textureArea, erColours, glow, ds3Mtds, seeThrough, ember);
     }
 
     /// <summary>
     /// The same conversion for any skinned model (DS3 armour too): <paramref name="newTag"/> names the materials,
     /// <paramref name="rename"/> gives a DS3 texture name its new name, and plain materials say their textures are
-    /// in <paramref name="textureFolder"/>.
+    /// in <paramref name="textureFolder"/>. <paramref name="ember"/>: the strength a SpEffect the character always has gives
+    /// its ember glow maps (<see cref="ChrEffects.EmberScale"/>), or null for the model's own.
     /// </summary>
     public static List<ChrMaterial> Convert(FLVER2 flver, FLVER2 template, string newTag, Func<string, string> rename, string textureFolder,
         bool plainMaterials, bool erNodes, Func<string, long>? textureArea = null, bool erColours = true, ChrGlow.Template? glow = null,
-        IReadOnlyDictionary<string, ChrBlend.Ds3Draw>? ds3Mtds = null, ChrGlow.Template? seeThrough = null, bool cinderLit = true)
+        IReadOnlyDictionary<string, ChrBlend.Ds3Draw>? ds3Mtds = null, ChrGlow.Template? seeThrough = null, float? ember = null)
     {
-        CinderDark = 0;
+        GlowDark = 0;
         if (!ChrPort.HasBody(template) || flver.Materials.Count == 0)
             throw new InvalidDataException("the template or the DS3 model has nothing to draw");
         var bboxMin = flver.Header.BoundingBoxMin;
@@ -77,13 +78,13 @@ public static class ChrModel
                 Maps.MapModelPort.SetBoundingBox(mesh, flver.Header.Version);
         }
         flver.Skeletons = new FLVER2.SkeletonSet { BaseSkeleton = SkeletonFromNodes(flver), AllSkeletons = SkeletonFromNodes(flver) };
-        // DS3's own GX lists, read before the template's replace them: GX03's first value is DS3's glow strength.
+        // DS3's own GX lists, read before the template's replace them: they hold each material's glow strength (Ds3Glow).
         var ds3GxLists = flver.GXLists.ToList();
         flver.GXLists = [template.GXLists[0]];
 
         var materials = new List<ChrMaterial>();
         int secondLayers = 0;
-        var plain = new Dictionary<(string?, string?, string?, bool, string?, System.Numerics.Vector2, int, int, float, ChrFlow.Look?), string>();
+        var plain = new Dictionary<(string?, string?, string?, bool, string?, System.Numerics.Vector2, int, (int, int), Ds3Glow.Look, ChrFlow.Look?), string>();
         int glowing = 0, glowGx = -1, seeThroughGx = -1, blended = 0, blendedSolid = 0, cutByShader = 0, flowing = 0;
         for (int i = 0; i < flver.Materials.Count; i++)
         {
@@ -120,26 +121,22 @@ public static class ChrModel
             }
             var metallic = specular is not null && specular.EndsWith("_r", StringComparison.OrdinalIgnoreCase) ? specular[..^2] + "_m" : null;
             var uvScale = albedoSlot?.TilingScale is { X: > 0, Y: > 0 } tiling ? tiling : System.Numerics.Vector2.One;
-            // DS3's glow map (g_EmissiveTexture: the Jailer's lantern, the Soul of Cinder's body and sword); SYSTEX
-            // dummies are the "no glow" placeholder.
-            // The Soul of Cinder's body names two: EmissiveMap_0 is a SYSTEX dummy (or, on the mantle, c5280_mantle_e,
-            // which is in no DS3 binder: 1.0.353 drew it as a plain white strip) and EmissiveMap_1 his own _em ember
-            // map. The first that is a texture the character has is taken.
-            var emissive = m.Textures
-                .Where(t => t.Path.Length > 0 && (t.ParamName.Equals("g_EmissiveTexture", StringComparison.Ordinal) || t.ParamName.Contains("_EmissiveMap_", StringComparison.Ordinal)))
-                .Select(t => rename(Path.GetFileNameWithoutExtension(ItemText.Leaf(t.Path))))
-                .FirstOrDefault(e => !e.Contains("SYSTEX", StringComparison.OrdinalIgnoreCase) && (textureArea is null || textureArea(e) > 0));
-            if (glow is null)
-                emissive = null;
-            // An ember material's glow map that DS3 only lights through a SpEffect the character doesn't start with
-            // (ChrEffects.CinderLit: the Abyss Watchers' molten swords) stays dark, as DS3 draws it.
-            if (emissive is not null && !cinderLit && IsCinder(m.MTD))
-            {
-                emissive = null;
-                CinderDark++;
-            }
             // How DS3 draws it, from its own MTD (ChrBlend): see-through, cut out, or solid.
             ChrBlend.Ds3Draw? draw = ds3Mtds is not null && ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var d) ? d : null;
+            // DS3's glow map (the Jailer's lantern, the Soul of Cinder's body and sword), if it is a texture the character
+            // has, at DS3's strength. One DS3 draws at 0 (the Abyss Watchers' swords, lit only by their second phase's
+            // SpEffect) is no glow at all.
+            string? emissive = null;
+            Ds3Glow.Look shine = default;
+            if (glow is not null && Ds3Glow.Slot(m) is { } glowSlot && rename(Path.GetFileNameWithoutExtension(ItemText.Leaf(glowSlot.Path))) is var glowMap
+                && (textureArea is null || textureArea(glowMap) > 0))
+            {
+                shine = Ds3Glow.Of(m, ds3GxLists, draw, ember);
+                if (shine.Strength > 0)
+                    emissive = glowMap;
+                else
+                    (shine, GlowDark) = (default, GlowDark + 1);
+            }
             // A glowing material DS3 draws see-through stays see-through (the Pilgrim Angel's feather fringe,
             // C[ARSN]_em_al_Glow, was drawn solid and glowing in 1.0.894); a plain one goes to the see-through material.
             bool glowBlend = emissive is not null && draw is { Blended: true } && !fur;
@@ -155,12 +152,11 @@ public static class ChrModel
                 && (ChrBlend.CutsOut(m.MTD) || IsHairTexture(albedo));
             bool alphaTest = IsAlphaTested(m.MTD) || fur || draw is { AlphaTested: true } || hairCut;
             int blendMode = blend || glowBlend ? draw!.Value.ErBlendMode : 0;
-            int alphaRef = blend || glowBlend ? Math.Max(1, draw!.Value.AlphaRef) : 0;
+            var (alphaRef, alphaSpread) = blend || glowBlend ? (Math.Max(1, draw!.Value.AlphaRef), 0) : alphaTest ? (draw ?? default).Cut : (0, 0);
             if (blend || glowBlend)
                 alphaTest = false;
             else if (hairCut || (draw is { AlphaTested: true } && !IsAlphaTested(m.MTD) && !fur))
                 cutByShader++;
-            float glowScale = emissive is null ? -1 : GlowScale(m.MTD, GxStrength(ds3GxLists, m.GXIndex));
             // DS3's flowing goo (Gundyr's second phase) on Elden Ring's flowing material; one that glows or is
             // see-through has no such Elden Ring shader and stays on that material.
             var flow = blend || emissive is not null ? null : ChrFlow.Of(m, ds3GxLists, rename);
@@ -170,12 +166,12 @@ public static class ChrModel
             if (plainMaterials)
             {
                 // Meshes with the same textures share one material file.
-                var key = (albedo, normal, specular, alphaTest, emissive, uvScale, blendMode, alphaRef, glowScale, flow);
+                var key = (albedo, normal, specular, alphaTest, emissive, uvScale, blendMode, (alphaRef, alphaSpread), shine, flow);
                 if (!plain.TryGetValue(key, out var name))
                 {
                     plain[key] = name = $"C[{newTag}]_ds3_{plain.Count}";
                     materials.Add(new ChrMaterial(emissive is not null ? glow!.Matbin : blend ? seeThrough!.Matbin : ChrMaterial.PlainSource, name, albedo, normal, metallic)
-                        { Plain = true, AlphaTest = alphaTest, Reflectance = specular, TextureFolder = textureFolder, Emissive = emissive, UvScale = uvScale, BlendMode = blendMode, AlphaRef = alphaRef, GlowScale = glowScale, Flow = flow });
+                        { Plain = true, AlphaTest = alphaTest, Reflectance = specular, TextureFolder = textureFolder, Emissive = emissive, UvScale = uvScale, BlendMode = blendMode, AlphaRef = alphaRef, AlphaSpread = alphaSpread, Glow = shine, Flow = flow });
                 }
                 m.MTD = $@"N:\GR\data\Material\mtd\Chr\matxml\{name}.matxml";
                 if (blend)
@@ -578,39 +574,8 @@ public static class ChrModel
         BitConverter.GetBytes(mips - n).CopyTo(result, 28);
         return result;
     }
-    /// <summary>
-    /// The bloom strength (g_GlowScale's fourth value) a DS3 glowing material gets on Elden Ring's glow material. DS3
-    /// keeps the strength per material in the model, the first value of its GX03 item (1 on most, 0.07, 0.15, 0.045 on
-    /// some, 2 and 5 on a few; 48 of DS3's 57 emissive character materials carry one), and only its _Glow MTDs bloom:
-    /// C[ARSN]_em lights its emissive map without a glow. Up to 1.0.894 every emissive material bloomed at the
-    /// template's 0.8, and the Pilgrim Angel's wings (C[ARSN]_em at 0.15, the brightest emissive map of all ported
-    /// enemies) drew as white blown-out blobs. Elden Ring's own emissive materials that don't bloom carry 0 there.
-    /// </summary>
-    /// <summary>Whether a DS3 MTD is one of the [cinder] (ember) shaders, whose glow map DS3 lights only at a SpEffect visual's strength.</summary>
-    public static bool IsCinder(string mtd) => mtd.Contains("[cinder]", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>Ember glow maps left dark by the last <see cref="Convert(FLVER2, FLVER2, string, Func{string, string}, string, bool, bool, Func{string, long}?, bool, ChrGlow.Template?, IReadOnlyDictionary{string, ChrBlend.Ds3Draw}?, ChrGlow.Template?, bool)"/> on this thread.</summary>
-    [ThreadStatic] public static int CinderDark;
-
-    public static float GlowScale(string mtd, float? ds3Strength)
-    {
-        if (!ChrBlend.Key(mtd).Contains("glow", StringComparison.Ordinal))
-            return 0f;
-        float strength = ds3Strength is { } s && float.IsFinite(s) && s >= 0 ? s : 1f;
-        return MathF.Min(1f, TemplateGlowScale * strength);
-    }
-
-    /// <summary>The template glow material's own g_GlowScale fourth value (C[c5230]_Eyes, 0.8), kept for a DS3 strength of 1.</summary>
-    public const float TemplateGlowScale = 0.8f;
-
-    /// <summary>The first value of the GX03 item of a DS3 material's GX list, or null.</summary>
-    public static float? GxStrength(IReadOnlyList<FLVER2.GXList> lists, int index)
-    {
-        if (index < 0 || index >= lists.Count)
-            return null;
-        var item = lists[index].FirstOrDefault(g => g.ID == "GX03");
-        return item?.Data is { Length: >= 4 } data ? BitConverter.ToSingle(data, 0) : null;
-    }
+    /// <summary>From the last Convert on this thread: glow maps left out because DS3 draws them at strength 0.</summary>
+    [ThreadStatic] public static int GlowDark;
 }
 
 /// <summary>
@@ -634,8 +599,10 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
     /// <summary>DS3 draws it see-through: the Elden Ring blend mode (2 alpha, 4 additive) and alpha cut its copy gets (<see cref="ChrBlend"/>); 0 = solid.</summary>
     public int BlendMode { get; init; }
     public int AlphaRef { get; init; }
-    /// <summary>The glow material's bloom strength, g_GlowScale's fourth value (<see cref="ChrModel.GlowScale"/>); below 0 keeps the template's.</summary>
-    public float GlowScale { get; init; } = -1;
+    /// <summary>g_AlphaRef's second value, on a cut-out material (<see cref="ChrBlend.Ds3Draw.Cut"/>).</summary>
+    public int AlphaSpread { get; init; }
+    /// <summary>How strongly the glow map is drawn and blooms (<see cref="Ds3Glow"/>).</summary>
+    public Ds3Glow.Look Glow { get; init; }
     /// <summary>DS3's glow map: the material is a copy of Elden Ring's glowing character material (<see cref="ChrGlow"/>).</summary>
     public string? Emissive { get; init; }
     /// <summary>Where a plain material's samplers say its textures are (the game finds them by file name).</summary>
@@ -671,20 +638,17 @@ public sealed record ChrMaterial(string TemplateMatbin, string NewMatbin, string
             sampler.Path = sampler.Path[..^leaf.Length] + texture + Path.GetExtension(leaf);
             swapped++;
         }
-        if (Plain && (Emissive is not null || BlendMode > 0))
-            ChrGlow.Whiten(matbin);
-        if (Plain && Emissive is not null && GlowScale >= 0 && matbin.Params.FirstOrDefault(p => p.Name == "g_GlowScale") is { Value: float[] { Length: 4 } scale } glowParam)
-            glowParam.Value = new[] { scale[0], scale[1], scale[2], GlowScale };
         if (Plain)
+        {
+            Ds3Glow.Neutral(matbin, Glow);
             foreach (var p in matbin.Params)
                 switch (p.Name)
                 {
-                    case "g_AlphaRef": p.Value = new[] { BlendMode > 0 ? AlphaRef : AlphaTest ? 50 : 0, 0 }; break;
+                    case "g_AlphaRef": p.Value = new[] { AlphaRef, AlphaSpread }; break;
                     case "g_BlendMode": p.Value = BlendMode; break;
-                    case "C_AMSN__snp_0_color_0": p.Value = new[] { 1f, 1f, 1f, 1f, 1f }; break;
-                    case "C_AMSN__snp_0_float_0" or "C_AMSN__snp_0_float_1": p.Value = 0f; break;
                     case "group_1_CommonUV-UVParam": p.Value = new[] { UvScale.X, UvScale.Y }; break;
                 }
+        }
         if (Plain && Flow is not null)
         {
             ChrFlow.Apply(matbin, Flow, TextureFolder, UvScale);

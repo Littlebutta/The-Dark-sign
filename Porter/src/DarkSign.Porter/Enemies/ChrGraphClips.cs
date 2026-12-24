@@ -117,6 +117,55 @@ public static partial class ChrGraphClips
         return result;
     }
 
+    /// <summary>
+    /// Move IDs both games' graphs have but use for different things, so DS3's move is no candidate for Elden Ring's state
+    /// (every CustomManualSelectorGenerator of DS3's c1100 c9997 graph compared with Elden Ring's by name, 2026-12-24: 357
+    /// of the 376 shared IDs carry the same name): 8030-8035 are DS3's smallest flinches by direction and Elden Ring's
+    /// small flinch from the front by height, 40000-40004 DS3's animation test and Elden Ring's additive layers.
+    /// </summary>
+    public static bool MeansAnotherMove(int id) => id is (>= 8030 and <= 8035) or (>= 40000 and <= 40099);
+
+    /// <summary>
+    /// For a character whose graph is trimmed again from the full one (<see cref="ChrGraphTrim"/>): each base-section move
+    /// the full graph can play (<paramref name="playable"/>) that DS3 has under the same ID and the character has no file
+    /// of its own for gets one, a copy of the nearest template clip of the same kind (whole or additive), which the
+    /// animation port then fills with DS3's, and a TAE entry playing it. The graph is trimmed to these entries afterwards.
+    /// </summary>
+    /// <param name="kinds">DS3's moves of each kind, and the template clips of that kind a new file may be copied from.</param>
+    public static Result AddPlayableMoves(TAE tae, IEnumerable<(int Section, int Id)> playable, IReadOnlySet<(int Section, int Id)> files,
+        IReadOnlyList<(IReadOnlySet<(int Section, int Id)> Ds3, IReadOnlyList<(BND4 Bnd, BinderFile File, int Id)> Carriers)> kinds)
+    {
+        var result = new Result([], [], []);
+        var ds3Ids = kinds.Select(k => k.Ds3.Select(m => m.Id).ToHashSet()).ToList();
+        var changed = new HashSet<BND4>(ReferenceEqualityComparer.Instance);
+        foreach (int id in playable.Where(k => k.Section == 0 && !files.Contains(k) && !MeansAnotherMove(k.Id)).Select(k => k.Id).Distinct().Order())
+        {
+            // A move DS3 has only in a variant section counts too: ChrVariants gives a section its clip next to a base move.
+            int kind = ds3Ids.FindIndex(ids => ids.Contains(id));
+            if (kind < 0)
+                continue;
+            var carrier = kinds[kind].Carriers.OrderBy(c => Math.Abs(c.Id - id)).ThenBy(c => c.Id).FirstOrDefault();
+            if (carrier.File is null || carrier.Bnd.Files.Any(f => f.ID == carrier.File.ID - carrier.Id + id))
+            {
+                result.Unmatched.Add((0, id));
+                continue;
+            }
+            var leaf = ItemText.Leaf(carrier.File.Name);
+            carrier.Bnd.Files.Add(new BinderFile(carrier.File.Flags, carrier.File.ID - carrier.Id + id, carrier.File.Name[..^leaf.Length] + $"a000_{id:D6}.hkx", (byte[])carrier.File.Bytes.Clone()));
+            changed.Add(carrier.Bnd);
+            result.Files.Add((0, id));
+            // An entry that borrowed another move's clip plays its own file from here on.
+            if (tae.Animations.FirstOrDefault(a => a.ID == id) is { } entry)
+                ChrMoves.OwnFile(entry);
+            else
+                tae.Animations.Add(new TAE.Animation(id, new TAE.Animation.AnimMiniHeader.Standard(), $"a000_{id:D6}.hkt"));
+        }
+        foreach (var bnd in changed)
+            bnd.Files.Sort((x, y) => x.ID.CompareTo(y.ID));
+        tae.Animations.Sort((x, y) => x.ID.CompareTo(y.ID));
+        return result;
+    }
+
     /// <summary>A short list for the report: "a000 x12 (0,43000,...) a001 x3 (...)".</summary>
     public static string Summary(IEnumerable<(int Section, int Id)> keys) =>
         string.Join(" ", keys.GroupBy(k => k.Section).OrderBy(g => g.Key)

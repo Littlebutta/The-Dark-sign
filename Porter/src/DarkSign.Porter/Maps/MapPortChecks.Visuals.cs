@@ -23,6 +23,7 @@ public static partial class MapPortChecks
         yield return ("visuals: DS3's reflection proxies, shadow casters and off-layer pieces are left out and reported", HelperPieces);
         yield return ("visuals: one-layer DS3 meshes are solid whatever their vertex alpha; two-layer materials show the layer DS3's shader shows", Overlays);
         yield return ("visuals: DS3's layered materials stay whole on Elden Ring's layered shaders, mixed by DS3's own curves", LayeredMaterials);
+        yield return ("visuals: DS3's bronze, iron and wet mud take Elden Ring's metal shaders with DS3's reflectance; stone keeps the plain ones", SurfaceShine);
         yield return ("visuals: a FLVER holding only a shadow caster is left out of its binder, the drawable FLVER beside it kept", ShadowOnlyFlver);
         yield return ("visuals: DS3 terrain blends (2m/3m/4m) draw each triangle with the layer DS3 shows there", TerrainBlends);
         yield return ("visuals: a triangle between two DS3 layers is cut along the layer's edge, not given whole to one (map 3's jagged floor patches)", LayerContours);
@@ -321,7 +322,7 @@ public static partial class MapPortChecks
                && MathF.Abs(ground.Vertices[2].UVs[2].X - terrain.Weight(0.9f)) < 0.01f,
             "layers 2, 3 and 4 have their weights in UV 1's bytes 1, 2 and 3");
         foreach (var m in used)
-            Expect(m.Layers!.Layers.All(l => port.Textures.Contains(l.Albedo) && port.Textures.Contains(l.Normal!) && MapTextures.IsNormal(l.Normal!)), "every layer's textures go with the map");
+            Expect(m.Layers!.Layers.All(l => port.Textures.Contains(l.Albedo) && port.Textures.Contains(l.Normal!) && port.Normals.ContainsKey(l.Normal!)), "every layer's textures go with the map");
 
         // Two-layer material (ColDifSpcBumpMulMask): the alpha is the weight, the mask becomes the edge texture.
         var (two, twoBnd) = VisualPort(layered: true);
@@ -372,6 +373,102 @@ public static partial class MapPortChecks
         Expect(!flat && baked.Format == 103 && pw == 8 && Math.Abs(px![0].r - 200) <= 2 && Math.Abs(px[7].r - 73) <= 2, $"the edge is baked through its table ({px?[0].r}, {px?[7].r})");
         var none = MapBlendEdges.Build("DKSe_y", new MapBlendEdges.Recipe(null, table), null, out flat);
         Expect(flat && Math.Abs(MapSkyFades.Decode(none.Bytes).Pixels![0].r - table[128]) <= 1, "no source: one flat value");
+    }
+
+    /// <summary>
+    /// DS3's shine (<see cref="MapSurfaces"/>): which reflectance maps need a metal map, the shader, textures and GX list each
+    /// such material gets, and that stone keeps its plain shader and DS3's own colour texture.
+    /// </summary>
+    private static void SurfaceShine()
+    {
+        // Which reflectance maps go above Elden Ring's fixed 0.04: DS3's stone (0.04 to 0.05, up to 63 in sRGB) doesn't.
+        static byte[] Dds(Func<int, byte> grey, int size = 16)
+        {
+            var px = new byte[size * size * 4];
+            for (int i = 0; i < size * size; i++)
+                (px[i * 4], px[i * 4 + 1], px[i * 4 + 2], px[i * 4 + 3]) = (grey(i), grey(i), grey(i), 255);
+            return WeaponTextures.Encode(px, size, size, BCnEncoder.Shared.CompressionFormat.Bc1, 71);
+        }
+        Expect(!MapSurfaces.Shines(Dds(_ => 60)) && MapSurfaces.Shines(Dds(_ => 90)) && MapSurfaces.Shines(Dds(i => (byte)(i % 16 < 4 && i < 64 ? 200 : 55))),
+            "stone's reflectance needs no metal map; bronze's does, also when it covers a corner of the texture");
+        Expect(MapSurfaces.Shines("Reflectance_055_055_055_r") == false && MapSurfaces.Shines("Reflectance_120_090_060_r") == true && MapSurfaces.Shines("m40_00_wall_r") is null,
+            "a flat reflectance map tells by its name");
+
+        // OverlayFlver's rock turned to bronze, its grass to an iron grate (alpha-tested), and wet ash over dull brick.
+        static FLVER2 Metals()
+        {
+            var f = OverlayFlver();
+            void Reflect(int material, string param, string name) => f.Materials[material].Textures.Add(new FLVER2.Texture(param, $@"N:\x\{name}.tif", Vector2.One, 0, 0, 0, 0, 0));
+            Reflect(0, "g_SpecularTexture", "Reflectance_055_055_055_r");
+            Reflect(1, "g_SpecularTexture", "Reflectance_055_055_055_r");
+            Reflect(1, "g_SpecularTexture2", "m40_00_wetash_r");
+            f.Materials[2].Textures[0].TilingScale = new Vector2(3);
+            f.Materials[2].Textures.Add(new FLVER2.Texture("g_BumpmapTexture", @"N:\x\m40_00_rock_n.tif", new Vector2(3), 0, 0, 0, 0, 0));
+            Reflect(2, "g_SpecularTexture", "m40_00_bronze_r");
+            f.Materials[3].MTD = @"N:\FDP\data\Material\mtd\map\M[ARSN]_l_e.mtd";
+            Reflect(3, "g_SpecularTexture", "Reflectance_120_120_120_r");
+            return FLVER2.Read(f.Write());
+        }
+        bool Shiny(string path) => MapSurfaces.Shines(Path.GetFileNameWithoutExtension(ItemText.Leaf(path))) ?? !path.Contains("wall");
+        var (port, hostBnd) = VisualPort(layered: true);
+        Expect(new[] { "opaque-metal=m14_00_245", "edge-metal=m11_00_130", "blend2-metal=m12_00_773" }.All(port.TemplateSummary.Contains), $"the metal templates are found ({port.TemplateSummary})");
+        port.Shines = Shiny;
+        var flver = ConvertOne(port, hostBnd, Metals());
+        var used = flver.Meshes.Select(m => (Mesh: m, Slot: flver.Materials[m.MaterialIndex], Material: port.Materials.Single(x => x.Name == flver.Materials[m.MaterialIndex].Name))).ToList();
+        Expect(used.Select(x => x.Material.Template.Kind).Order().SequenceEqual(["blend2-metal", "edge-metal", "opaque", "opaque", "opaque-metal"]),
+            $"each shiny material takes its shader's metal version, dull brick the plain one ({string.Join(", ", used.Select(x => x.Material.Template.Kind))})");
+        Expect(MapValidate.CheckFlverDraw(flver, port.TemplateLayouts()).ToList() is { Count: 0 }, "the validator accepts the converted model");
+        Expect(port.Shine is { Metal: 3, LeftOut: 0 }, $"counted: {port.Shine.Summary}");
+
+        var matbins = port.MatbinFiles(0).ToDictionary(f => Path.GetFileNameWithoutExtension(ItemText.Leaf(f.Name)), f => MATBIN.Read(f.Bytes));
+        string At(MapModelPort.NewMaterial m, int texture) => matbins[m.Name].Samplers.Single(x => x.Type.Contains($"_Texture2D_{texture}_")) is var x ? $"{x.Path} {x.Unk14.X:0.##}" : "";
+        var bronze = used.Single(x => x.Material.Template.Kind == "opaque-metal");
+        var pair = MapSurfaces.Register("m40_00_rock_a", "m40_00_bronze_r");
+        Expect(At(bronze.Material, 0) == pair.ColourName + " 3" && At(bronze.Material, 2) == pair.MetalName + " 3" && At(bronze.Material, 1) == "m40_00_rock_n 3",
+            $"the bronze reads the colour and metal map made from DS3's two, at DS3's tiling ({string.Join(", ", matbins[bronze.Material.Name].Samplers.Select(x => x.Path))})");
+        Expect(port.Textures.IsSupersetOf([pair.ColourName, pair.MetalName, "m40_00_rock_n"]) && !port.Textures.Contains("m40_00_rock_a"), "the pair goes with the map in place of DS3's colour texture");
+        Expect(port.Normals["m40_00_rock_n"] == "m40_00_bronze_r" && port.Normals["m40_00_brick_001_n"] == "Reflectance_055_055_055_r" && port.Normals["m40_00_ash_332_n"] == "m40_00_wetash_r",
+            "each normal map is noted with the reflectance its gloss is converted under");
+        var gx = flver.GXLists[bronze.Slot.GXIndex];
+        Expect(gx.Select(x => x.ID).SequenceEqual(["GXMD", "GX00"]) && gx[0].Unk04 == 133 && gx[0].Data.Length == 44 && BitConverter.ToInt32(gx[0].Data, 4) == 243
+               && BitConverter.ToSingle(gx[0].Data, 12) == 1 && BitConverter.ToInt32(gx[0].Data, 32) == 239 && BitConverter.ToSingle(gx[0].Data, 40) == 0,
+            "the metal shader's GX list as vanilla pieces hold it: a tint of ones, a metal offset of 0");
+        var grate = used.Single(x => x.Material.Template.Kind == "edge-metal");
+        Expect(At(grate.Material, 3).StartsWith("DKSm_") && At(grate.Material, 2).StartsWith("DKSm_") && At(grate.Material, 1) == MapModelPort.FlatNormal + " 1"
+               && matbins[grate.Material.Name].Params.Where(p => p.Name.EndsWith("UVParam")).All(p => p.Value is float[] and [1, 1]),
+            "the grate as well, on its own sampler numbers, with none of the vanilla material's tiling");
+
+        // Two layers: the wet one has its pair, the dull one DS3's colour and no metal.
+        var wet = used.Single(x => x.Material.Template.Kind == "blend2-metal");
+        var wetPair = MapSurfaces.Register("m40_00_ash_332_a", "m40_00_wetash_r");
+        Expect(At(wet.Material, 1).StartsWith("m40_00_brick_001_a ") && At(wet.Material, 3).StartsWith(MapModelPort.BlackMetallic + " ")
+               && At(wet.Material, 2).StartsWith(wetPair.ColourName + " ") && At(wet.Material, 4).StartsWith(wetPair.MetalName + " "),
+            $"each layer's metal map in its slot ({string.Join(", ", matbins[wet.Material.Name].Samplers.Select(x => x.Type[^16..] + "=" + x.Path))})");
+        var wetGx = flver.GXLists[wet.Slot.GXIndex][0].Data;
+        Expect(BitConverter.ToInt32(wetGx, 0) == 7 && wetGx.Length == 120 && BitConverter.ToInt32(wetGx, 96) == 127 && BitConverter.ToInt32(wetGx, 108) == 130
+               && MapLayeredMaterials.TerrainNumbers(flver, wet.Slot).K == wet.Material.Layers!.K, "its GX list: the plain two-layer one and a metal offset per layer");
+
+        // Three and four layers have no metal version in Elden Ring; with no reflectance maps to ask, nothing changes.
+        var ground = BlendFlver();
+        foreach (var m in ground.Materials)
+            m.Textures.Add(new FLVER2.Texture("MultiBlend3_et1_snp_Texture2D_5_GSBlendMap_ReflectanceMap_0", @"N:\x\m40_00_mud_r.tif", Vector2.One, 0, 0, 0, 0, 0));
+        var (three, threeBnd) = VisualPort(layered: true);
+        three.Shines = Shiny;
+        ConvertOne(three, threeBnd, FLVER2.Read(ground.Write()));
+        Expect(three.Shine is { Metal: 1, LeftOut: 2 } && three.Materials.Select(m => m.Template.Kind).Order().SequenceEqual(["blend2-metal", "blend3", "blend4"]),
+            $"blends of three and four layers keep the plain shader, and are counted ({three.Shine.Summary}; {string.Join(", ", three.Materials.Select(m => m.Template.Kind))})");
+        var (plain, plainBnd) = VisualPort(layered: true);
+        ConvertOne(plain, plainBnd, Metals());
+        Expect(plain.Shine.Metal == 0 && plain.Materials.All(m => !m.Template.Kind.EndsWith(MapSurfaces.MetalSuffix)), "no metal without the reflectance maps");
+
+        // The textures themselves: bronze (dark colour, high reflectance) becomes a metal of that colour; stone stays DS3's.
+        var colour = new TPF.Texture("m40_00_rock_a", 0, 0, Dds(_ => 20), TPF.TPFPlatform.PC);
+        var made = MapSurfaces.Build(pair, colour, new TPF.Texture("m40_00_bronze_r", 0, 0, Dds(_ => 150), TPF.TPFPlatform.PC), out bool isPlain);
+        int metal = MapSkyFades.Decode(made!.Value.Metal.Bytes).Pixels![0].r, tone = MapSkyFades.Decode(made.Value.Colour.Bytes).Pixels![0].r;
+        Expect(!isPlain && metal > 240 && Math.Abs(tone - 150) < 12 && made.Value.Metal.Format == 103, $"bronze is a metal of DS3's reflected colour (metal {metal}, colour {tone})");
+        made = MapSurfaces.Build(pair, colour, null, out isPlain);
+        Expect(isPlain && ReferenceEquals(made!.Value.Colour.Bytes, colour.Bytes) && MapSkyFades.Decode(made.Value.Metal.Bytes).Pixels![0].r == 0, "no reflectance map found: DS3's colour, no metal");
+        Expect(MapSurfaces.Build(pair, null, null, out _) is null, "no colour texture: nothing is made");
     }
 
     /// <summary>A GXMD of one-number values, as DS3's terrain blends hold it.</summary>
@@ -892,6 +989,11 @@ public static partial class MapPortChecks
                 "6_GSBlendMap_NormalMap_3", "3_GSBlendMap_Mask1Map_4"];
             AddLayered("m10_00_859", "M[AMSN_V][Mb3]", "M_AMSN_V_Mb3_", 2, three);
             AddLayered("m11_00_395", "M[AMSN_V][Mb4]", "M_AMSN_V_Mb4_", 3, [.. three, "7_GSBlendMap_AlbedoMap_3", "5_GSBlendMap_NormalMap_3"]);
+            // The shaders with a metal map (MapSurfaces); both metal maps of the two-layer one are named "_0".
+            AddLayered("m12_00_773", "M[AMSN][Mb2]", "M_AMSN_Mb2_", 0, "1_GSBlendMap_AlbedoMap_0", "2_GSBlendMap_AlbedoMap_1", "3_GSBlendMap_MetallicMap_0",
+                "4_GSBlendMap_MetallicMap_0", "13_GSBlendMap_NormalMap_0", "14_GSBlendMap_NormalMap_1", "0_GSBlendMap__BlendEdge");
+            AddLayered("m14_00_245", "M[AMSN]", "M_AMSN_", 0, "0_AlbedoMap_0", "2_MetallicMap_0", "1_NormalMap_0");
+            AddLayered("m11_00_130", "M[AMSN]_Edge", "M_AMSN__Edge", 0, "3_AlbedoMap_0", "2_MetallicMap_0", "1_NormalMap_0");
         }
         if (water)
             Add("m22_00_110", "M[MuddyWater]", "M_MuddyWater__snp_Texture2D_0_NormalMap_0", "M_MuddyWater__snp_Texture2D_2_NormalMap_0");

@@ -645,6 +645,8 @@ public static partial class ChrPort
                 notes.Add($"enemy AI: not ported ({Describe(ex)}); the templates' AI stays");
             }
         var usedThink = erThink?.Rows.Select(r => r.ID).ToHashSet() ?? [];
+        // The untrimmed behaviour graph every ported character's own is cut from (ChrGraphTrim).
+        ChrGraphTrim.Full = method == Method.Full ? ChrGraphTrim.ReadFull(erArchives, notes) : null;
 
         var mapLines = new List<string> { "# kind\tDS3\tElden Ring model\tNpcParam\tThinkParam\tname (written by DarkSignPorter port-maps, enemy port)" };
         var written = new List<string>();
@@ -1714,8 +1716,7 @@ public static partial class ChrPort
         var flver = FLVER2.Read(ds3FlverFile.Bytes);
         var textureNames = ChrModel.TextureNames(flver);
         var textureOwners = ChrModel.TextureOwners(flver, x);
-        int glowing = flver.Materials.Count(m => m.Textures.Any(tx => tx.Path.Length > 0 && tx.ParamName.Contains("Emissive", StringComparison.OrdinalIgnoreCase)
-                                                                    && !ItemText.Leaf(tx.Path).StartsWith("SYSTEX", StringComparison.OrdinalIgnoreCase)));
+        int glowing = flver.Materials.Count(m => Ds3Glow.Slot(m) is not null);
 
         // DS3's textures, renamed to the new ID, in the new character's texture binders.
         bool ownFile = true;
@@ -1777,9 +1778,11 @@ public static partial class ChrPort
         var ds3Mtds = ChrBlend.Ds3Mtds(ds3);
         bool seeThroughWanted = flver.Materials.Any(m => ds3Mtds.TryGetValue(ChrBlend.Key(m.MTD), out var draw) && draw.Blended);
         var made = ChrModel.Convert(flver, templateFlver, x, n, name => areas.GetValueOrDefault(name), glowing > 0 ? ChrGlow.Find(er) : null, rename,
-            ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null, fx?.CinderLit(x) ?? true);
-        if (ChrModel.CinderDark > 0)
-            notes.Add($"{ChrModel.CinderDark} ember glow maps left dark: DS3 lights them only through a SpEffect this character doesn't start with");
+            ds3Mtds, seeThroughWanted ? ChrBlend.Find(er) : null, fx?.EmberScale(x));
+        if (ChrModel.GlowDark > 0)
+            notes.Add($"{ChrModel.GlowDark} glow maps left dark: DS3 draws them at strength 0 until a SpEffect lights them");
+        if (made.Where(m => m.Emissive is not null).ToList() is { Count: > 0 } shining)
+            notes.Add($"glow strength and bloom, DS3's own: {string.Join(", ", shining.Select(m => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{m.Emissive} {m.Glow.Strength:0.###}/{m.Glow.Bloom:0.##}")).Distinct().Take(8))}");
         if (ChrModel.Flowing > 0)
             notes.Add($"{ChrModel.Flowing} flowing DS3 materials on Elden Ring's {ChrFlow.Shader}");
         if (ChrModel.HairCutOut > 0)
@@ -2006,6 +2009,39 @@ public static partial class ChrPort
                 notes.Add($"limb IK: the template's kept ({Describe(ex)})");
             }
 
+        // Every DS3 move Elden Ring's full enemy graph can play (ChrGraphTrim) gets a file and a TAE entry; the character's
+        // graph is trimmed again from the full one to its entries at the end. Without it (the template's graph is not a
+        // cut of the common one) the character is left with the states its template has.
+        HashSet<(int Section, int Id)>? playable = null;
+        var granted = new List<(int Section, int Id)>();
+        if (stage == Stage.All && plan is not null && plan.Method == Method.Full && binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var graphBehbnd))
+            try
+            {
+                playable = ChrGraphTrim.Playable(graphBehbnd.Bnd, out var why);
+                if (playable is null)
+                    notes.Add($"behaviour graph: the template's kept ({why}), so DS3 moves it has no state for can't play");
+                else if (anibnds.SelectMany(b => b.Value.Bnd.Files).FirstOrDefault(f => f.Name.EndsWith(".tae", StringComparison.OrdinalIgnoreCase) && TaeSection(f.Name) == 0) is { } taeFile)
+                {
+                    var tae = TAE.Read(taeFile.Bytes);
+                    var clipFiles = anibnds.SelectMany(b => b.Value.Bnd.Files.Select(f => (b.Value.Bnd, File: f, Leaf: ItemText.Leaf(f.Name).ToLowerInvariant())))
+                        .Where(p => AnimLeaf().IsMatch(p.Leaf)).Select(p => (p.Bnd, p.File, Key: LeafKey(p.Leaf))).ToList();
+                    var carriers = clipFiles.Where(p => p.Key.Item1 == 0).ToLookup(p => TemplateIsAdditive(cache, p.File.Bytes, Compendium(p.Bnd) ?? compendium), p => (p.Bnd, p.File, p.Key.Item2));
+                    var result = ChrGraphClips.AddPlayableMoves(tae, playable, clipFiles.Select(p => p.Key).ToHashSet(),
+                        [(wholeKeys, carriers[false].ToList()), (additiveKeys, carriers[true].ToList())]);
+                    granted = result.Files;
+                    if (granted.Count > 0)
+                        taeFile.Bytes = tae.Write();
+                    notes.Add($"DS3 moves Elden Ring's enemy graph can play that the template has no animation of: {granted.Count} given their own file"
+                              + (granted.Count > 0 ? $" ({ChrStandIns.Summary(granted.Select(k => k.Id))})" : "")
+                              + (result.Unmatched.Count > 0 ? $"; {result.Unmatched.Count} left out, the template has no clip of their kind to copy: {ChrStandIns.Summary(result.Unmatched.Select(k => k.Id))}" : ""));
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                notes.Add($"behaviour graph: the template's kept ({Describe(ex)})");
+                playable = null;
+            }
+
         // DS3 attacks, waiting poses and map-script moves the template has no slot for (ChrMoves): a file and TAE entry
         // each, filled below like any move, and a behaviour state once the events are in. Attacks only with DS3's AI,
         // which is what asks for them; the rest for DS3's map scripts, which force them.
@@ -2067,12 +2103,12 @@ public static partial class ChrPort
                 variants.Clear();
             }
 
-        // Clips the behaviour graph plays that the character has no animation for (ChrGraphClips): the template had
-        // them from another character's files, which a ported character no longer reads. Where DS3 has the move under
+        // Clips the behaviour graph plays that the character has no animation for (ChrGraphClips), when its graph can't be
+        // trimmed to its moves (above): the template had them from another character's files, which a ported character no longer reads. Where DS3 has the move under
         // the same ID, it gets a file of its own (filled below with DS3's clip like every move) and a TAE entry; its
         // other sections' clips play that file. A clip DS3 has no move of stays as it is: no stand-in move is played.
         var graphMissing = new List<(int Section, int Id)>();
-        if (stage == Stage.All && plan is not null && plan.Method == Method.Full
+        if (playable is null && stage == Stage.All && plan is not null && plan.Method == Method.Full
             && binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var clipBehbnd))
             try
             {
@@ -2256,7 +2292,8 @@ public static partial class ChrPort
                     }
                     var source = ChooseMove(AnimKey(anim.ID, section), ds3Additive.Contains(moves[content].Hkx) ? additiveKeys : wholeKeys) is { } own
                                  && moves[own].Hkx == moves[content].Hkx ? own : content;
-                    anim.Events = ChrTae.Merge(moves[source].Events, anim, lengths, groups, d.Ds3, d.Er, session, fx?.Groups, signals, unlaid, ds3Lengths, lethal);
+                    anim.Events = ChrTae.Merge(moves[source].Events, anim, lengths, groups, d.Ds3, d.Er, session, fx?.Groups, signals, unlaid, ds3Lengths, lethal,
+                        standIn: source.Item2 != AnimKey(anim.ID, section).Id);
                     changed = true;
                     merged++;
                 }
@@ -2282,11 +2319,45 @@ public static partial class ChrPort
         notes.Add($"{replaced} DS3 animations ({failed} failed; {filled} are the nearest DS3 move in place of a template move DS3 has no match for, {kept} template animations kept; {additive} additive flinch files matched with DS3 additive clips only), {merged} moves with DS3 events"
                   + (signals.Count > 0 ? $"; DS3 events kept that the template has no event of (231 map-script signal, 233 display mask change): {string.Join(" ", signals.OrderBy(p => p.Key).Select(p => $"{p.Key}x{p.Value}"))}" : "")
                   + (unlaid.Count > 0 ? $"; DS3 event types the template lays out differently or lacks, dropped: {string.Join(" ", unlaid.OrderByDescending(p => p.Value).ThenBy(p => p.Key).Take(8).Select(p => $"{p.Key}x{p.Value}"))}" : "")
-                  + (lethal.Count > 0 ? $"; template kill/disappear JumpTables left off DS3 moves that don't die: {string.Join(" ", lethal.OrderBy(p => p.Key).Select(p => $"JT{p.Key}x{p.Value}"))}" : ""));
+                  + (lethal.Count > 0 ? $"; kill/disappear JumpTables of DS3 moves standing in for another move left off: {string.Join(" ", lethal.OrderBy(p => p.Key).Select(p => $"JT{p.Key}x{p.Value}"))}" : ""));
         // RULE 4: DS3's own moves that found no place (no template move of their ID, no family ChrMoves adds states
         // for): the character can't play them, whatever DS3's AI or map scripts ask for.
         if (stage == Stage.All && LostMoves(moves, wholeKeys, chosen.Values) is { Count: > 0 } lost)
             notes.Add($"{lost.Count} DS3 moves with no place in the template (not playable): {LostSummary(lost)}");
+        // The character's graph: Elden Ring's full one, trimmed to the moves the character now has (ChrGraphTrim).
+        var stateOnly = new List<ChrMoves.Added>();
+        if (playable is not null && binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var trimBehbnd))
+            try
+            {
+                var entries = new List<((int, int) Key, (int, int)? File, (int, int)? Borrows)>();
+                foreach (var file in anibnds.SelectMany(b => b.Value.Bnd.Files).Where(f => f.Name.EndsWith(".tae", StringComparison.OrdinalIgnoreCase)))
+                {
+                    int section = TaeSection(file.Name);
+                    foreach (var anim in TAE.Read(file.Bytes).Animations)
+                        entries.Add((AnimKey(anim.ID, section), ErHkx(anim, section),
+                            anim.MiniHeader is TAE.Animation.AnimMiniHeader.ImportOtherAnim imp ? AnimKey(imp.ImportFromAnimID, section) : null));
+                }
+                var files = anibnds.SelectMany(b => b.Value.Bnd.Files).Select(f => ItemText.Leaf(f.Name).ToLowerInvariant()).Where(l => AnimLeaf().IsMatch(l)).Select(LeafKey).ToHashSet();
+                var has = ChrGraphTrim.Moves(entries, files);
+                // Moves DS3's AI asks for as attacks that Elden Ring's graph has for another use only (the side steps
+                // 6001-6003, which its own step goal asks for) keep an attack state too, as before.
+                var attackMoves = ChrGraphTrim.AttackMoves(ChrGraphTrim.Full!);
+                var donors = has.Where(k => k.Section == 0 && ChrMoves.IsAttack(k.Id) && attackMoves.Contains(k.Id)).Select(k => k.Id).Order().ToList();
+                if (donors.Count > 0)
+                    stateOnly = granted.Select(k => k.Id).Where(id => !attackMoves.Contains(id) && ChrMoves.FamilyOf(id)?.Machine == "Attack_SM" && ChrMoves.Wanted(id, true))
+                        .Except(extra.Select(e => e.Id)).Select(id => new ChrMoves.Added(id, donors.MinBy(d => (Math.Abs(d - id), d)))).ToList();
+                // The states ChrMoves copies for moves outside the common graph.
+                has.UnionWith(extra.Concat(stateOnly).Select(e => (0, e.Donor)));
+                if (ChrGraphTrim.Apply(trimBehbnd.Bnd, has) is { } graph)
+                    notes.Add($"behaviour graph: cut from Elden Ring's full one to the character's own moves: {graph.States} states (the template had {graph.StatesBefore}), {graph.Clips} clips ({graph.ClipsBefore})"
+                              + (graph.Gained.Count > 0 ? $"; state machines gained: {string.Join(", ", graph.Gained)}" : ""));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                notes.Add($"behaviour graph: the template's kept, DS3 moves it has no state for can't play ({Describe(ex)})");
+                stateOnly.Clear();
+            }
+        extra.AddRange(stateOnly);
         if (extra.Count > 0)
         {
             int states = 0;

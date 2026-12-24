@@ -227,20 +227,21 @@ public static class MapOverlays
         FLVER2.Texture? Texture(string param) => material.Textures.FirstOrDefault(t => t.ParamName == param && t.Path.Length > 0);
         static Vector2 First(FLVER.Vertex v) => v.UVs.Count > 0 ? new Vector2(v.UVs[0].X, v.UVs[0].Y) : default;
         static Vector2 Second(FLVER.Vertex v) => v.UVs.Count > 1 ? new Vector2(v.UVs[1].X, v.UVs[1].Y) : First(v);
-        MapLayeredMaterials.Layer Layer(string albedo, string normal, Vector2 scale, string tint)
+        MapLayeredMaterials.Layer Layer(string albedo, string normal, string reflectance, Vector2 scale, string tint)
         {
             var a = Texture(albedo)!;
             var n = Texture(normal);
             return new(MapLayeredMaterials.Name(a), n is null ? null : MapLayeredMaterials.Name(n),
-                MapLayeredMaterials.Tiling(a) * scale, MapLayeredMaterials.Tiling(n) * scale, tint);
+                MapLayeredMaterials.Tiling(a) * scale, MapLayeredMaterials.Tiling(n) * scale, tint,
+                Texture(reflectance) is { } r ? MapLayeredMaterials.Name(r) : null);
         }
         var second = UvScale(mesh, First, Second, out bool aligned);
         if (aligned)
             stats.AlignedSecond++;
         MapLayeredMaterials.Layer[] layers =
         [
-            Layer("g_DiffuseTexture", "g_BumpmapTexture", Vector2.One, "DKS_tint_red"),
-            Layer("g_DiffuseTexture2", "g_BumpmapTexture2", second, "DKS_tint_magenta"),
+            Layer("g_DiffuseTexture", "g_BumpmapTexture", "g_SpecularTexture", Vector2.One, "DKS_tint_red"),
+            Layer("g_DiffuseTexture2", "g_BumpmapTexture2", "g_SpecularTexture2", second, "DKS_tint_magenta"),
         ];
 
         var maskScale = maskTexture is null ? Vector2.One : UvScale(mesh, First, MaskUv, out aligned);

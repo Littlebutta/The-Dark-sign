@@ -68,11 +68,10 @@ public static class ChrEffectsSelfTest
             var watcherFire = new PARAM.Row(50470, "", vfxDef); // DS3 12240's visual: emissive 3, cinder 1
             watcherFire["EmissiveIntensityScale"].Value = 3f;
             watcherFire["CinderIntensityScale"].Value = 1f;
-            var redEye = new PARAM.Row(50471, "", vfxDef); // an effect only (630462 on dummy 199)
-            redEye["midstSfxId"].Value = 630462;
-            Check("ember glow: a DS3 visual that sets emissive/cinder strength lights a [cinder] glow map, an effect-only one doesn't; only [cinder] MTDs are gated",
-                ChrEffects.LightsEmbers(watcherFire) && !ChrEffects.LightsEmbers(redEye)
-                && ChrModel.IsCinder(@"N:\FDP\data\Material\mtd\character\C[ARSN][cinder]_em_Glow.mtd") && !ChrModel.IsCinder(@"C[ARSN]_em_Glow.mtd"));
+            var none = new PARAM.Row(60220, "", vfxDef); // a visual that leaves the model's own strength: -1
+            none["EmissiveIntensityScale"].Value = -1f;
+            Check("ember glow: a DS3 visual that sets an emissive strength gives an ember glow map that one (3), one at -1 leaves the model's own",
+                ChrEffects.EmberScaleOf(watcherFire) == 3f && ChrEffects.EmberScaleOf(none) is null);
         }
         Check("effect binder: a new one is empty and Elden Ring's kinds are known", layout.CanCreate && binder.Files.Count == 0 && layout.Known(".fxr") && layout.Known(".flver"));
         layout.Add(binder, ".ffxreslist", "f800000001.ffxreslist", [9]);
@@ -140,7 +139,7 @@ public static class ChrEffectsSelfTest
         int drain = sp.Port(11880);
         var drainRow = erSp[drain];
         Check("enemy SpEffects: the new ID is 700,000,000 + the DS3 ID, one row (no upgrade rows)", drain == 700_011_880 && erSp[drain + 1] is null && erSp.Rows.Count(r => r.ID >= 700_000_000 && r.ID <= 700_011_880) == 2);
-        Check("enemy SpEffects: DS3's values, defence, life drain and category (one effect of a category shows: the Jailer's lights) included, over Elden Ring's usual values for its own fields",
+        Check("enemy SpEffects: DS3's values, defence, life drain and category included, over Elden Ring's usual values for its own fields",
             drainRow is not null && Convert.ToSingle(drainRow["maxHpRate"].Value) == 0.9f && Convert.ToSingle(drainRow["physicsDiffenceRate"].Value) == 0.5f
             && Convert.ToSingle(drainRow["lifeReductionRate"].Value) == 0.25f && ParamDefaults.Int(drainRow, "erOnly") == 4 && ParamDefaults.Int(drainRow, "iconId") == -1
             && ParamDefaults.Int(drainRow, "spCategory") == 100 && ParamDefaults.Int(drainRow, "categoryPriority") == 4);
@@ -274,7 +273,7 @@ public static class ChrEffectsSelfTest
         var anim = new TAE.Animation(3000, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003000.hkx");
         var jump = new TAE.EventGroup(0);
         anim.EventGroups.Add(jump);
-        anim.Events.Add(new TAE.Event(1f, 2f, 0, 0, new byte[16], false) { Group = jump });
+        anim.Events.Add(new TAE.Event(1f, 2f, 0, 0, [28, .. new byte[15]], false) { Group = jump });
         anim.Events.Add(new TAE.Event(0.5f, 0.6f, 96, 0, Ints(450100, 0, -1, 7), false) { Group = new TAE.EventGroup(96) });
         var merged = ChrTae.Merge(ds3Events, anim, new Dictionary<int, int> { [0] = 16 }, new Dictionary<int, TAE.EventGroup>(), 2f, 2f, session,
             new Dictionary<int, TAE.EventGroup> { [67] = new TAE.EventGroup(67), [2] = new TAE.EventGroup(2) });
@@ -358,16 +357,33 @@ public static class ChrEffectsSelfTest
         var pontiffFx = scripts.Apply(514000, [5404, 10642]);
         Check("scripts: Pontiff's row gains the sword auras his script puts on him and never takes off",
             pontiffFx.Added.SequenceEqual([10640, 10641]) && pontiffFx.Dropped.Count == 0 && pontiffFx.Effects.SequenceEqual([5404, 10642, 10640, 10641]));
-        // One effect of a category: the Jailer's three lights in category 100, orange 11899 has the highest priority.
-        Add(ds3Sp, 11899, "Jailer - Weapon VFX", ("spCategory", 100), ("categoryPriority", 4));
-        Add(ds3Sp, 11902, "Jailer - Eye VFX", ("spCategory", 100), ("categoryPriority", 2));
-        Add(ds3Sp, 11903, "Jailer - Lantern light", ("spCategory", 100), ("categoryPriority", 1));
-        var (kept, lost) = ChrEffects.OnePerCategory([11903, 11899, 11902, 7000, 11899, 424242], id => ds3Sp[id]);
-        Check("category: of the Jailer's three lights in one category only the highest priority (orange 11899) stays; effects without a category stay",
-            kept.SequenceEqual([11899, 7000, 424242]) && lost.SequenceEqual([11903, 11902]));
-        Add(ds3Sp, 5404, "Animation ID Offset 1", ("spCategory", 100), ("animIdOffset", 1_000_000), ("maxHpRate", 1f), ("physDefRate", 1f));
-        Check("category: an effect that does more than show (a Ringed Knight's animation offset 5404 beside a light of its category) stays",
-            ChrEffects.OnePerCategory([5404, 11903], id => ds3Sp[id]) is { Kept: [5404, 11903], Dropped.Count: 0 });
+        // Effects of one category: the Jailer's three (100, three priorities) all show; Wolnir's whole and broken bracelet
+        // (165) and the Old Demon King's two fires (155) take each other's place; the stagger rules (1001) never do.
+        var orange = Add(ds3Sp, 11899, "Jailer - Weapon VFX", ("spCategory", 100), ("categoryPriority", 4));
+        var eyes = Add(ds3Sp, 11902, "Jailer - Eye VFX", ("spCategory", 100), ("categoryPriority", 2));
+        var cyan = Add(ds3Sp, 11901, "Jailer - Lantern VFX", ("spCategory", 100), ("categoryPriority", 1));
+        var handmaid = Add(ds3Sp, 11904, "Jailer", ("spCategory", 100), ("categoryPriority", 1));
+        var bracelet = Add(ds3Sp, 12250, "", ("spCategory", 165), ("categoryPriority", 1));
+        var broken = Add(ds3Sp, 12251, "", ("spCategory", 165), ("categoryPriority", 2));
+        var poise = Add(ds3Sp, 5362, "", ("spCategory", 1001), ("categoryPriority", 1));
+        var poise2 = Add(ds3Sp, 5363, "", ("spCategory", 1001), ("categoryPriority", 1));
+        Check("category: the Jailer's lantern, eyes and iron (100, three priorities) don't clash; equal priorities in 100 do, any in 165 do, none in 1001; an effect never clashes with itself",
+            !ChrEffects.Clash(orange, eyes) && !ChrEffects.Clash(orange, cyan) && !ChrEffects.Clash(eyes, cyan) && ChrEffects.Clash(cyan, handmaid)
+            && ChrEffects.Clash(bracelet, broken) && !ChrEffects.Clash(poise, poise2) && !ChrEffects.Clash(bracelet, orange) && !ChrEffects.Clash(bracelet, bracelet));
+        Add(ds3Sp, 10572, "Self-Enhancement", ("spCategory", 155), ("categoryPriority", 2));
+        Add(ds3Sp, 10575, "", ("spCategory", 155), ("categoryPriority", 2));
+        Check("category: an effect a script puts on in the place of one the enemy starts with (the Old Demon King's 10575 for 10572) is left to the script",
+            ChrEffects.TakeAnothersPlace([10572, 11901], [10575, 11899], id => ds3Sp[id]).SequenceEqual([10575]));
+        // Wolnir: 13805813 waits for a bracelet's health (4[06]) and only then puts the broken one's effect on.
+        var braceletEvent = new EMEVD.Event(13805813);
+        braceletEvent.Instructions.Add(new EMEVD.Instruction(4, 6, Ints(0x00000000, 3800800, 40, 0, 1)));
+        braceletEvent.Instructions.Add(new EMEVD.Instruction(ScriptEffects.Bank, ScriptEffects.SetId, Ints(3800800, 12251)));
+        var wolnirStart = new EMEVD.Event(13805810);
+        wolnirStart.Instructions.Add(new EMEVD.Instruction(ScriptEffects.Bank, ScriptEffects.SetId, Ints(3800800, 12250)));
+        var wolnirMap = new EMEVD();
+        wolnirMap.Events.AddRange([braceletEvent, wolnirStart]);
+        var wolnirFx = ScriptEffects.From([wolnirMap], new Dictionary<int, HashSet<int>> { [3800800] = [516000] }, new Dictionary<int, int> { [516000] = 1 }).Apply(516000, []);
+        Check("scripts: an effect set only after a body part's health runs out (Wolnir's broken bracelet) stays out of the row", wolnirFx.Added.SequenceEqual([12250]));
         var aura = Add(ds3Sp, 10640, "Pontiff - Heat Up", ("EffectVfx0", 4000), ("maxHpRate", 1f), ("physDefRate", 1f), ("effectEndurance", -1f));
         var pontiffNpc = Add(ds3Npc, 514000, "Pontiff", ("spEffectId0", 7000), ("spEffectId1", -1), ("spEffectId2", -1), ("spEffectId3", -1));
         var pontiffRow = Add(erNpc, 71050000, "Pontiff", ("spEffectID0", 5400), ("spEffectID1", -1), ("spEffectID2", -1), ("spEffectID3", -1),
@@ -483,8 +499,8 @@ public static class ChrEffectsSelfTest
             ChrModel.Glowing == 1 && glowMade.Count == 2 && glowMade[0] is { TemplateMatbin: "C[c3570]_Body_Glow", Emissive: "c7071_weapon_e" }
             && glowMade[1] is { TemplateMatbin: ChrMaterial.PlainSource, Emissive: null }
             && glowModel.Materials[0].GXIndex == 1 && glowModel.GXLists.Count == 2 && glowModel.Materials[0].Textures.Count == 4 && glowModel.Materials[1].GXIndex == 0);
-        // The Soul of Cinder's mantle: EmissiveMap_0 names c5280_mantle_e, which no binder holds (1.0.353: a white strip),
-        // EmissiveMap_1 its _em ember map; a material whose only glow map is missing glows not at all.
+        // The Soul of Cinder's mantle: EmissiveMap_0 is the ramp its embers scroll through (c5280_mantle_e, which no binder
+        // holds; 1.0.353: a white strip), EmissiveMap_1 its _em glow map; a material whose only glow map is missing glows not at all.
         var cinder = new FLVER2();
         cinder.Header.Version = 0x20014;
         cinder.Nodes.Add(new FLVER.Node { Name = "Master" });
@@ -492,7 +508,7 @@ public static class ChrEffectsSelfTest
         cinder.Materials.Add(new FLVER2.Material { Name = "mantle", MTD = @"N:\FDP\data\Material\mtd\character\C[ARSN][cinder]_em_e_Glow.mtd", Textures =
         [
             new FLVER2.Texture("C_ARSN_cinder_em_snp_Texture2D_5_AlbedoMap_0", @"N:\FDP\data\Model\chr\c5280\tex\c5280_mantle_a.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
-            new FLVER2.Texture("C_ARSN_cinder_em_snp_Texture2D_0_EmissiveMap_0", @"N:\FDP\data\Model\chr\c5280\tex\c5280_mantle_e.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
+            new FLVER2.Texture("C_ARSN_cinder_em_snp_Texture2D_0_EmissiveMap_0", @"N:\FDP\data\Model\chr\c5280\tex\c5280_mantle_ramp.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
             new FLVER2.Texture("C_ARSN_cinder_em_snp_Texture2D_6_EmissiveMap_1", @"N:\FDP\data\Model\chr\c5280\tex\c5280_mantle_em.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
         ] });
         cinder.Materials.Add(new FLVER2.Material { Name = "hood", MTD = @"N:\FDP\data\Material\mtd\character\C[ARSN]_em_Glow.mtd", Textures =
@@ -500,40 +516,58 @@ public static class ChrEffectsSelfTest
             new FLVER2.Texture("g_DiffuseTexture", @"N:\FDP\data\Model\chr\c5280\tex\c5280_HD_a.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
             new FLVER2.Texture("g_EmissiveTexture", @"N:\FDP\data\Model\chr\c5280\tex\c5280_HD_e.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
         ] });
-        var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "c7121_mantle_a", "c7121_mantle_em", "c7121_HD_a" };
+        var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "c7121_mantle_a", "c7121_mantle_em", "c7121_mantle_ramp", "c7121_HD_a" };
         var cinderMade = ChrModel.Convert(cinder, glowTemplateModel, 5280, 7121, plainMaterials: true, erNodes: false, textureArea: name => held.Contains(name) ? 1024 : 0, glow: glowTemplate);
-        Check($"glow: of two glow maps the one the character has is used (Cinder's mantle: _em, not the missing _e); one whose only glow map is missing gets none ({string.Join(" ", cinderMade.Select(c => c.Emissive ?? "-"))})",
+        Check($"glow: an ember material's steady glow map is used, not its embers' ramp (Cinder's mantle: _em, not _e); one whose only glow map is missing gets none ({string.Join(" ", cinderMade.Select(c => c.Emissive ?? "-"))})",
             cinderMade.Count == 2 && cinderMade[0].Emissive == "c7121_mantle_em" && cinderMade[1].Emissive is null && ChrModel.Glowing == 1);
-        // The Pilgrim Angel (DS3 c6250): wings on C[ARSN]_em (no bloom in DS3, GX03 0.15) and a feather fringe on
-        // C[ARSN]_em_al_Glow (see-through, GX03 0.045). 1.0.894 drew both solid at the template's full glow: white blobs.
+        // The Pilgrim Angel (DS3 c6250): wings on C[ARSN]_em (GX03 0.15, a shader that doesn't bloom) and a feather fringe on
+        // C[ARSN]_em_al_Glow (see-through, GX03 0.045). 1.0.894 drew both solid at Elden Ring's own strength: white blobs.
+        // An ember material is drawn at GXMD 338 (0 on the Watchers' swords, unless a SpEffect gives it 3), C_ARSN_em at 351 x 8.
         var angel = new FLVER2();
         angel.Header.Version = 0x20014;
         angel.Nodes.Add(new FLVER.Node { Name = "Master" });
-        angel.GXLists.Add(new FLVER2.GXList());
-        FLVER2.GXList Gx03(float v) { var l = new FLVER2.GXList(); l.Add(new FLVER2.GXItem("GX03", 100, BitConverter.GetBytes(v).Concat(new byte[8]).ToArray())); return l; }
-        angel.GXLists.Add(Gx03(0.15f));
-        angel.GXLists.Add(Gx03(0.045f));
-        foreach (var (mtd, gx) in new[] { (@"N:\FDP\data\Material\mtd\character\C[ARSN]_em.mtd", 1), (@"N:\FDP\data\Material\mtd\character\C[ARSN]_em_al_Glow.mtd", 2) })
-            angel.Materials.Add(new FLVER2.Material { Name = "wings", MTD = mtd, GXIndex = gx, Textures =
+        FLVER2.GXList Gx03(float v) => [new FLVER2.GXItem("GX03", 100, [.. BitConverter.GetBytes(v), .. new byte[8]])];
+        FLVER2.GXList Gxmd(int id, float v) => [new FLVER2.GXItem("GXMD", 258, [.. BitConverter.GetBytes(1), .. BitConverter.GetBytes(id), .. BitConverter.GetBytes(1), .. BitConverter.GetBytes(v)])];
+        angel.GXLists.AddRange([Gx03(0.15f), Gx03(0.045f), Gxmd(338, 0), Gxmd(351, 0.5f)]);
+        foreach (var (mtd, map, gx) in new[] { ("C[ARSN]_em", "g_EmissiveTexture", 0), ("C[ARSN]_em_al_Glow", "g_EmissiveTexture", 1),
+                     ("C[ARSN][cinder]_em_Glow", "C_ARSN_cinder_em_snp_Texture2D_6_EmissiveMap_1", 2), ("c5160_C[ARSN]_em_e_Glow", "C_ARSN_em_snp_Texture2D_6_EmissiveMap_0", 3) })
+            angel.Materials.Add(new FLVER2.Material { Name = "wings", MTD = $@"N:\FDP\data\Material\mtd\character\{mtd}.mtd", GXIndex = gx, Textures =
             [
                 new FLVER2.Texture("g_DiffuseTexture", @"N:\FDP\chr\c6250\tex\c6250_Wings_a.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
-                new FLVER2.Texture("g_EmissiveTexture", @"N:\FDP\chr\c6250\tex\c6250_Wings_em.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
+                new FLVER2.Texture(map, @"N:\FDP\chr\c6250\tex\c6250_Wings_em.tif", System.Numerics.Vector2.One, 0, 0, 0, 0, 0),
             ] });
-        var angelMtds = new Dictionary<string, ChrBlend.Ds3Draw> { ["c[arsn]_em"] = new(0, 0), ["c[arsn]_em_al_glow"] = new(2, 0) };
-        var angelMade = ChrModel.Convert(angel, glowTemplateModel, 6250, 7155, plainMaterials: true, erNodes: false, glow: glowTemplate, ds3Mtds: angelMtds);
-        Check($"glow: DS3's per-material strength (GX03) scales the bloom, a non-Glow MTD gets none, a see-through glow stays see-through ({string.Join(" ", angelMade.Select(c => $"{c.GlowScale}/{c.BlendMode}"))})",
-            angelMade.Count == 2 && angelMade[0] is { GlowScale: 0f, BlendMode: 0 } && MathF.Abs(angelMade[1].GlowScale - 0.036f) < 1e-4f && angelMade[1].BlendMode == 2
-            && ChrModel.GlowScale(@"x\C[ARSN]_em_Glow.mtd", 5f) == 1f && ChrModel.GlowScale(@"x\C[ARSN]_em_Glow.mtd", null) == ChrModel.TemplateGlowScale);
-        var angelMatbin = new MATBIN { ShaderPath = glowMatbin.ShaderPath, SourcePath = glowMatbin.SourcePath };
-        angelMatbin.Samplers.AddRange(glowMatbin.Samplers.Select(x => new MATBIN.Sampler { Type = x.Type, Path = x.Path }));
-        angelMatbin.Params.Add(new MATBIN.Param { Name = "g_GlowScale", Type = MATBIN.ParamType.Float4, Value = new[] { 1f, 1f, 1f, 0.8f } });
-        angelMade[0].Apply(angelMatbin);
-        Check("glow: the copy's g_GlowScale carries the strength", ((float[])angelMatbin.Params[0].Value).SequenceEqual([1f, 1f, 1f, 0f]));
+        MTD File(string shader, params (string Name, object Value)[] numbers)
+        {
+            var mtd = new MTD { ShaderPath = $@"N:\FDP\data\Material\sat\OutputData\SPX\{shader}.spx", Params = [] };
+            foreach (var (name, value) in numbers)
+                mtd.Params.Add(new MTD.Param { Name = name, Value = value });
+            return mtd;
+        }
+        var bloomScale = ("g_GlowScale", (object)new[] { 1f, 1f, 1f, 0.5f });
+        var angelMtds = new Dictionary<string, ChrBlend.Ds3Draw>
+        {
+            ["c[arsn]_em"] = ChrBlend.Read(File("GXFlver_ColDifSpcBumpEmiIbl_Bloody", bloomScale)),
+            ["c[arsn]_em_al_glow"] = ChrBlend.Read(File("GXFlver_ColDifSpcBumpEmiIblGlow_Bloody", ("g_BlendMode", 2), bloomScale)),
+            ["c[arsn][cinder]_em_glow"] = ChrBlend.Read(File("C_ARSN_cinder_em", ("C_ARSN_cinder_em_snp_0_float_1", 2f), ("C_ARSN_cinder_em_snp_0_float_2", 1f), bloomScale)),
+            ["c5160_c[arsn]_em_e_glow"] = ChrBlend.Read(File("C_ARSN_em", ("C_ARSN_em_snp_0_float_1", 8f), bloomScale)),
+        };
+        var ds3Angel = angel.Write();
+        List<ChrMaterial> Angel(float? ember) => ChrModel.Convert(FLVER2.Read(ds3Angel), glowTemplateModel, 6250, 7155, plainMaterials: true, erNodes: false, glow: glowTemplate, ds3Mtds: angelMtds, ember: ember);
+        var angelMade = Angel(null);
+        int angelDark = ChrModel.GlowDark;
+        var angelLit = Angel(3);
+        float unit = Maps.MapUnlitLight.Scale(null);
+        bool Look(ChrMaterial made, float strength, float bloom) => made.Emissive is not null && MathF.Abs(made.Glow.Strength - strength * unit) < 1e-4f && made.Glow.Bloom == bloom;
+        Check($"glow: DS3's strength of each material is the glow map's ({string.Join(" ", angelMade.Concat(angelLit).Select(m => $"{m.Glow.Strength / unit:0.###}/{m.Glow.Bloom}/{m.BlendMode}"))}), only a Glow shader blooms, a see-through glow stays see-through, one at 0 is dark until a SpEffect lights it",
+            angelMade.Count == 4 && Look(angelMade[0], 0.15f, 0) && Look(angelMade[1], 0.045f, 0.5f) && angelMade[0].BlendMode == 0 && angelMade[1].BlendMode == 2
+            && angelMade[2] is { Emissive: null, TemplateMatbin: ChrMaterial.PlainSource } && angelDark == 1 && Look(angelMade[3], 4, 0.5f)
+            && ChrModel.GlowDark == 0 && Look(angelLit[2], 3, 0.5f) && Look(angelLit[3], 4, 0.5f));
         int named = glowMade[0].Apply(glowMatbin);
-        Check("glow: the copy names DS3's colour and glow textures, clears the slots DS3 has nothing for, and its glow colour is white with Elden Ring's strength kept",
+        Ds3Glow.Neutral(tinted, new Ds3Glow.Look(2, 1));
+        Check("glow: the copy names DS3's colour and glow textures, clears the slots DS3 has nothing for, and its numbers are DS3's: white at brightness 1, strength 1 (no GX03), full bloom for a Glow MTD that was not read",
             named == 2 && glowMatbin.Samplers[3].Path.EndsWith(@"\c7071_weapon_e.tif") && glowMatbin.Samplers[0].Path.EndsWith(@"\c7071_weapon_a.tif") && glowMatbin.Samplers[1].Path == ""
-            && ChrGlow.Whiten(tinted) == 1 && ((float[])tinted.Params[0].Value).SequenceEqual([1f, 1f, 1f, 1f, 3f])
-            && ((float[])glowMatbin.Params[2].Value).SequenceEqual([1f, 1f, 1f, 0.8f]) && (float)glowMatbin.Params[1].Value == 0.15f);
+            && ((float[])tinted.Params[0].Value).SequenceEqual([1f, 1f, 1f, 1f, 1f])
+            && ((float[])glowMatbin.Params[2].Value).SequenceEqual([1f, 1f, 1f, 1f]) && (float)glowMatbin.Params[1].Value == unit);
         var noGlow = new FLVER2();
         noGlow.Header.Version = 0x20014;
         noGlow.Nodes.Add(new FLVER.Node { Name = "Master" });
