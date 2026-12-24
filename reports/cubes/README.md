@@ -1,6 +1,7 @@
 # Both games' reflection cubes (map-diag cubes, 2026-12-24)
 
-`cubes.txt` is the report of `map-diag cubes` at 26826fe plus one change (branch claude/cube-report-envmap). It reads both games' archives only.
+`cubes.txt` and `cube-places.tsv` are the reports of `map-diag cubes` at 94ef6e8 (branch claude/project-thread-7hdv48). The tool only reads both
+games' archives.
 
 **DS3's cubes were not where the tool looked.** `gi_env_mXX.tpfbhd` holds only lightmaps. The cubes are in `/map/mXX/mXX_envmap.tpf.dcx`, named
 `mXX_YY_GILMnnnn`, with nnnn the environment point's number:
