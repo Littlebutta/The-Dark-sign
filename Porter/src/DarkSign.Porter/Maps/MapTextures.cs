@@ -149,6 +149,11 @@ public sealed class MapTextures
                 key.Add($"{r.Kind}|{r.Albedo}|{V(r.AlbedoScale)}|{r.Mask1}|{V(r.Mask1Scale)}|{r.Mask2}|{V(r.Mask2Scale)}|{V(r.UvMin)}|{V(r.UvSpan)}");
                 key.Add(r.Fade);
             }
+            if (MapBlendEdges.Recipes.TryGetValue(name, out var edge))
+            {
+                key.Add(edge.Source ?? "");
+                key.Add(edge.Table);
+            }
             // The DS3 character or object binder a texture would be borrowed from (Borrowed), when it names one.
             if (name.Length > 1 && name[0] is 'c' or 'C' or 'o' or 'O' or 'm' or 'M')
                 foreach (var source in BorrowSources(name, ds3.Contains, paths.Value))
@@ -184,6 +189,9 @@ public sealed class MapTextures
         var sources = new Dictionary<string, BinderFile>(StringComparer.OrdinalIgnoreCase);
         var skySources = _needed.Keys.Select(n => MapSkyFades.Recipes.TryGetValue(n, out var r) ? r : null).OfType<MapSkyFades.Recipe>()
             .SelectMany(r => new[] { r.Albedo, r.Mask1, r.Mask2 }).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // The DS3 edge and mask textures the layered materials' edge textures are made from (MapBlendEdges).
+        var edgeRecipes = _needed.Select(kv => (Name: kv.Key, Map: kv.Value, Recipe: MapBlendEdges.Recipes.GetValueOrDefault(kv.Key))).Where(x => x.Recipe is not null).ToList();
+        skySources.UnionWith(edgeRecipes.SelectMany(x => MapBlendEdges.SourceNames(x.Recipe!, x.Map)));
         bool Wanted(string name) => _needed.ContainsKey(name) || skySources.Contains(name);
         var areasRead = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void ReadArea(string area)
@@ -197,12 +205,12 @@ public sealed class MapTextures
         }
         foreach (var ds3Area in _needed.Values.Select(m => m.AreaFolder).Distinct())
             ReadArea(ds3Area);
-        foreach (var name in _needed.Keys.Where(n => !sources.ContainsKey(n)).ToList())
+        foreach (var name in _needed.Keys.Where(n => !sources.ContainsKey(n) && !MapBlendEdges.Recipes.ContainsKey(n)).ToList())
             if (name.Length > 3 && name[0] is 'm' or 'M' && char.IsDigit(name[1]) && char.IsDigit(name[2]))
                 ReadArea("m" + name[1..3]);
         // Textures a map piece or object borrows from a character or an object (Father Ariandel's bowl o459050 has no
         // textures of its own in its objbnd; the Painted World's corpses wear c1399's): looked up in that binder.
-        var borrowed = Borrowed(ds3, _needed.Keys.Where(n => !sources.ContainsKey(n) && !_provided.ContainsKey(n)).ToList());
+        var borrowed = Borrowed(ds3, _needed.Keys.Where(n => !sources.ContainsKey(n) && !_provided.ContainsKey(n) && !MapBlendEdges.Recipes.ContainsKey(n)).ToList());
 
         var area = _er.AreaFolder;
         var target = CommonBinder(area);
@@ -256,6 +264,21 @@ public sealed class MapTextures
             decoded[name] = tpf.Textures.FirstOrDefault(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? tpf.Textures.FirstOrDefault();
         });
 
+        // The layered materials' edge textures, each made from one DS3 texture (MapBlendEdges). Their sources are found one
+        // at a time (that can read another area's binder), then decoded and encoded side by side.
+        var edges = new System.Collections.Concurrent.ConcurrentDictionary<string, TPF.Texture>(StringComparer.OrdinalIgnoreCase);
+        int flatEdges = 0;
+        {
+            var found = edgeRecipes.ToDictionary(x => x.Name, x => MapBlendEdges.SourceNames(x.Recipe!, x.Map).Select(FindSource).FirstOrDefault(t => t is not null),
+                StringComparer.OrdinalIgnoreCase);
+            Parallel.ForEach(edgeRecipes, Parallelism.Options, x =>
+            {
+                edges[x.Name] = MapBlendEdges.Build(x.Name, x.Recipe!, found[x.Name], out bool flat);
+                if (flat)
+                    Interlocked.Increment(ref flatEdges);
+            });
+        }
+
         int added = 0, baked = 0;
         var missing = new List<string>();
         var bakeFailed = new List<string>();
@@ -275,6 +298,8 @@ public sealed class MapTextures
                 }
                 baked++;
             }
+            else if (edges.TryGetValue(name, out var edge))
+                texture = edge;
             else if (_provided.TryGetValue(name, out var given) || borrowed.TryGetValue(name, out given))
                 texture = new TPF.Texture(name, given.Format, given.Flags1, given.Bytes, TPF.TPFPlatform.PC) { Type = given.Type, Mipmaps = given.Mipmaps };
             else if (decoded.TryGetValue(name, out var read))
@@ -338,6 +363,9 @@ public sealed class MapTextures
         if (baked > 0 || bakeFailed.Count > 0)
             summary += $"; {baked} sky layer textures with DS3's fade baked in"
                        + (bakeFailed.Count > 0 ? $" ({bakeFailed.Count} whose DS3 albedo wasn't found, written see-through: {string.Join(", ", bakeFailed.Take(20))})" : "");
+        if (edges.Count > 0)
+            summary += $"; {edges.Count} layer edge textures made from DS3's blend edges and masks"
+                       + (flatEdges > 0 ? $" ({flatEdges} flat: they name no DS3 texture, or one that wasn't found)" : "");
         summary += $"; {opaqued} normal maps with a DS3 layer height in alpha written solid, as Elden Ring's are";
         if (missing.Count > 0)
             summary += $"; {missing.Count} not found in DS3 and given a grey stand-in ({string.Join(", ", missing.Take(60))}{(missing.Count > 60 ? ", ..." : "")})";
