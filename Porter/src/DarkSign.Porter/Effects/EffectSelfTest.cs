@@ -281,6 +281,38 @@ public static class EffectSelfTest
         Check(Convert.ToInt32(flameCopy["enableMiracle"].Value) == 1 && Convert.ToInt32(staffCopy["enableMiracle"].Value) == 0 && Convert.ToInt32(staffCopy["enableMagic"].Value) == 1,
             "weapons: a DS3 pyromancy flame casts incantations (pyromancies), a staff stays a sorcery catalyst");
 
+        // Which stats raise a weapon's damage: DS3's flags under whichever number Elden Ring has them, else a row of their own.
+        PARAM Sets(params (int Id, string Flags, int Rate)[] rows)
+        {
+            var param = Param([.. Enumerable.Range(0, 25).Select(i => ($"flag{i}", U8)), ("overwrite", S32)]);
+            foreach (var (id, flags, rate) in rows)
+                Add(param, id, [.. flags.Replace("/", "").Select((c, i) => ($"flag{i}", (object)(c - '0'))), ("overwrite", rate)]);
+            return param;
+        }
+        const string ds3Usual = "11000/00100/00110/00010/00110", allFaith = "00010/00010/00010/00010/00010", allMagic = "00100/00100/00100/00100/00100";
+        var ds3Sets = Sets((10000, ds3Usual, 0), (12000, "11010/00100/00110/00010/00110", 0), (10131100, "11000/00010/00110/00010/00110", 0));
+        var erSets = Sets((10000, "11000/00100/00010/01000/00010", -1), (20000, allMagic, -1), (30000, allFaith, -1), (10010009, ds3Usual, 50), (10010010, ds3Usual, -1));
+        var scaling = new ScalingStats(ds3Sets, erSets);
+        string Flags(int? id) => string.Join("/", erSets[id ?? -1]?.Cells.Take(25).Select(c => Convert.ToString(c.Value)).Chunk(5).Select(kind => string.Concat(kind)) ?? []);
+        int? faithBlade = scaling.Port(12000);
+        Check(scaling.Port(10000) == 10010010 && faithBlade >= ScalingStats.Base && Flags(faithBlade) == "11010/00100/00110/00010/00110" && scaling.Port(12000) == faithBlade
+              && Convert.ToInt32(erSets[faithBlade.Value]!["overwrite"].Value) == -1 && scaling.Port(-1) is null && scaling.Port(5) is null && scaling.Added == 1,
+            "scaling: DS3's lightning goes with faith and its fire with intelligence too, under Elden Ring's number for those flags or a new one");
+        Check(Flags(scaling.Catalyst(10131100, true, false)) == "00010/00010/00010/00010/00110" && Flags(scaling.Catalyst(10000, false, false)) == "00010/00010/00110/00010/00110"
+              && Flags(scaling.Catalyst(10000, false, true)) == "00110/00110/00110/00110/00110",
+            "scaling: a staff's sorceries go with its stats for magic, a talisman's miracles with faith, a flame's pyromancies with intelligence and faith");
+        var ds3Armament = Param(("attackElementCorrectId", S32), ("enablePyromancy", U8), ("enableMiracle", U8));
+        var erArmament = Param(("attackElementCorrectId", S32), ("enableMagic", U8), ("enableMiracle", U8));
+        int Scaled(int id, int ds3Set, int erSet, int magic, int pyromancy, out bool changed)
+        {
+            var to = Add(erArmament, id, ("attackElementCorrectId", erSet), ("enableMagic", magic), ("enableMiracle", pyromancy));
+            changed = scaling.Weapon(Add(ds3Armament, id, ("attackElementCorrectId", ds3Set), ("enablePyromancy", pyromancy)), to);
+            return Convert.ToInt32(to["attackElementCorrectId"].Value);
+        }
+        Check(Scaled(1, 10000, 10000, 1, 0, out bool halberd) == 10010010 && halberd && Flags(Scaled(2, 10000, 30000, 0, 1, out _)) == "00110/00110/00110/00110/00110"
+              && Scaled(3, 0, 10000, 0, 0, out bool none) == 10000 && !none,
+            "scaling: a halberd that casts sorceries scales as a weapon, a pyromancy flame as a catalyst");
+
         // Effect models.
         var erModel = Model(0x2001A, true, (@"N:\GR\data\Material\mtd\sfx\matxml\S[A]_add_Soft.matxml", [("M_A__snp_Texture2D_0_AlbedoMap_0", @"N:\GR\data\Sfx\Tex\s00001_a.tif")]),
             (@"N:\GR\data\Material\mtd\sfx\matxml\S[ARSN]_em.matxml", [("S_ARSN__snp_Texture2D_2_AlbedoMap_0", ""), ("S_ARSN__snp_Texture2D_7_NormalMap_4", ""), ("S_ARSN__snp_Texture2D_1_EmissiveMap", "")]));

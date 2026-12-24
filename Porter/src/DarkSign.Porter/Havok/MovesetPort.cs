@@ -1908,8 +1908,8 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         // The second half of the status rates (0x196): DS3 has it on the player's attacks; its enemies' rows say 0, which no
         // Elden Ring attack of an enemy does.
         ParamDefaults.Set(row, "statusAilmentAtkPowerCorrectRate_byPoint", ParamDefaults.Int(source, "darkSpCorrection") is > 0 and var points ? points : 100);
-        // The stats an art's attack scales with instead of its weapon's (Elden Ring still has 41 of DS3's 59 sets).
-        if (ParamDefaults.Int(source, "atkElementCorrectId") is > 0 and var stats && SameStats(stats))
+        // The stats an art's attack scales with instead of its weapon's.
+        if (_scaling.Port(ParamDefaults.Int(source, "atkElementCorrectId")) is { } stats)
             ParamDefaults.Set(row, "overwriteAttackElementCorrectId", stats);
         _trails += PortTrails(source, row, Trails, _trailsLeftOut);
         // DS3 names these spEffect0-4, Elden Ring spEffectId0-4: the effect a hit applies (an art's frost or poison).
@@ -2000,11 +2000,7 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         Keep("regainableSlotId", v => v >= 0);
     }
 
-    /// <summary>Whether both games' AttackElementCorrectParam row of this ID scales the same damage with the same stats: 25
-    /// flags, five stats for each of the five kinds of damage.</summary>
-    private bool SameStats(int id) =>
-        ds3.Get("AttackElementCorrectParam")?[id] is { } theirs && er.Get("AttackElementCorrectParam")?[id] is { } ours
-        && theirs.Cells.Take(25).Select(c => Convert.ToInt32(c.Value)).SequenceEqual(ours.Cells.Take(25).Select(c => Convert.ToInt32(c.Value)));
+    private readonly ScalingStats _scaling = new(ds3.Get("AttackElementCorrectParam"), er.Get("AttackElementCorrectParam"));
 
     /// <summary>
     /// The blood an enemy's hit leaves on what it hits. DS3's decalId1 and decalId2 are Elden Ring's decalBaseId1 and

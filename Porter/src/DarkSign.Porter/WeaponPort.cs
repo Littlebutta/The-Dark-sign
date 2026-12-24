@@ -255,9 +255,10 @@ public static class WeaponPort
     }
 
     /// <summary>Adds the planned weapons (and their affinity variants) to Elden Ring's EquipParamWeapon.</summary>
-    public static int Apply(IEnumerable<WeaponPlan> plans, PARAM ds3, PARAM er)
+    public static int Apply(IEnumerable<WeaponPlan> plans, PARAM ds3, PARAM er, ScalingStats? stats = null)
     {
         int added = 0;
+        int rescaled = 0;
         var erById = er.Rows.ToDictionary(r => r.ID);
         // Holds Elden Ring's own weapons use (before the ported rows are added).
         var erHolds = er.Rows.SelectMany(r => new[] { r["wepmotionOneHandId"], r["wepmotionBothHandId"] })
@@ -289,6 +290,8 @@ public static class WeaponPort
 
                 CopyShared(source, row);
                 HitKinds.Weapon(source, row, templateRow, templateBase);
+                if (offset == 0 && stats?.Weapon(source, row) == true)
+                    rescaled++;
 
                 // References to the template's own rows (originEquipWep..originEquipWep25: the weapon an affinity or
                 // reinforcement reverts to) follow the copy, else removing an affinity handed out the template weapon.
@@ -347,6 +350,7 @@ public static class WeaponPort
         if (looks.Count > 0)
             Console.WriteLine($"weapons: {looks.Count} weapons Elden Ring has by name get a look-only copy with DS3's model for DS3's people: {string.Join(", ", looks)}");
         er.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
+        Console.WriteLine($"weapons: {rescaled} weapons and catalysts scale each kind of damage with DS3's stats instead of their template's ({stats?.Added ?? 0} new AttackElementCorrectParam rows)");
         Console.WriteLine($"weapons: {holdNotes.Count} weapons stand and walk in DS3's hold instead of their template's (one-handed/two-handed): {string.Join("; ", holdNotes)}");
         return added;
     }
