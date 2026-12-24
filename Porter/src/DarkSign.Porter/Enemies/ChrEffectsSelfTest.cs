@@ -274,6 +274,30 @@ public static class ChrEffectsSelfTest
         Check("template effects: the template's area scaling and stagger rules set what DS3's effects set; a bare marker and a counter don't",
             SpEffectPort.SetsDs3Value(erMech[7140]!) && SpEffectPort.SetsDs3Value(erMech[5360]!) && !SpEffectPort.SetsDs3Value(erMech[5400]!) && !SpEffectPort.SetsDs3Value(erMech[16000]!));
 
+        // Status effects: Elden Ring's row for the status (a weapon's; for curse an enemy's, no weapon has one), DS3's numbers.
+        (string, PARAMDEF.DefType)[] erMeters = [("poizonAttackPower", S32), ("bloodAttackPower", S32), ("curseAttackPower", S32), ("freezeAttackPower", S32), ("spAttribute", U8)];
+        var ds3Status = Param([.. ds3Fields.Distinct().Select(f => (f, TypeOf(f))), ("registPoison", S32), ("registToxic", S32), ("registBlood", S32), ("registCurse", S32), ("registFrost", S32)]);
+        var erStatus = Param([.. erFields.Distinct().Concat(erMeters.Select(m => m.Item1)).Distinct().Select(f => (f, erMeters.FirstOrDefault(m => m.Item1 == f) is { Item1: not null } m ? m.Item2 : TypeOf(f)))]);
+        Add(erStatus, 6400, "", ("poizonAttackPower", 40), ("stateInfo", 2), ("effectEndurance", 90f), ("changeHpRate", 0.07f), ("changeHpPoint", 7), ("replaceSpEffectId", -1));
+        Add(erStatus, 23000, "", ("curseAttackPower", 100), ("stateInfo", 116), ("replaceSpEffectId", 70), ("spAttribute", 26));
+        Add(erStatus, 70, "", ("stateInfo", 117));
+        var hilt = Param(("spEffectBehaviorId0", S32), ("spEffectBehaviorId1", S32), ("spEffectBehaviorId2", S32));
+        Add(hilt, 1_000_000, "", ("spEffectBehaviorId0", 6400));
+        Add(ds3Status, 23019, "Basilisk mist", ("registCurse", 200), ("replaceSpEffectId", 33), ("stateInfo", 116));
+        Add(ds3Status, 33, "Petrified", ("stateInfo", 117));
+        Add(ds3Status, 21017, "NPC: Toxic", ("registToxic", 180), ("stateInfo", 5), ("effectEndurance", 300f), ("changeHpRate", 0.33f), ("changeHpPoint", 13));
+        Add(ds3Status, 3094, "Purging Stone", ("registCurse", -99999), ("stateInfo", 116));
+        var statuses = new SpEffectPort(erStatus, ds3Status, null, null, hilt, ChrEffects.SpEffectId, full: true);
+        var curse = erStatus[statuses.Port(23019)];
+        var toxic = erStatus[statuses.Port(21017)];
+        Check("status effects: DS3's curse fills Elden Ring's death blight meter and ends in its death",
+            curse is not null && ParamDefaults.Int(curse, "curseAttackPower") == 200 && ParamDefaults.Int(curse, "replaceSpEffectId") == 70 && ParamDefaults.Int(curse, "stateInfo") == 116);
+        Check("status effects: a full meter does what DS3's row says (toxic: 13 health and a third of a percent each second for 300 s)",
+            toxic is not null && ParamDefaults.Int(toxic, "poizonAttackPower") == 180 && ParamDefaults.Int(toxic, "changeHpPoint") == 13 && ParamDefaults.Int(toxic, "stateInfo") == 2
+            && Convert.ToSingle(toxic["changeHpRate"]!.Value) == 0.33f && Convert.ToSingle(toxic["effectEndurance"]!.Value) == 300f);
+        Check("status effects: a cure still empties the meter",
+            erStatus[statuses.Port(3094)] is { } cure && ParamDefaults.Int(cure, "curseAttackPower") == -99999);
+
         // The streaks behind a blade: DS3's effects between DS3's dummy polys, nothing of the template's left.
         var ds3Attack = Param([.. Enumerable.Range(0, 8).SelectMany(n => new[] { n == 1 ? "Hit1_VfxId1" : $"Hit{n}_VfxId", $"Hit{n}_DummyPolyId0", $"Hit{n}_DummyPolyId1" }).Select(f => (f, S32))]);
         var erAttack = Param([.. Enumerable.Range(0, 8).SelectMany(n => new[] { $"traceSfxId{n}", $"traceDmyIdHead{n}", $"traceDmyIdTail{n}" }).Select(f => (f, S32))]);

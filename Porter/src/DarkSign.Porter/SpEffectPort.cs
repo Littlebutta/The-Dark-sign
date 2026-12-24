@@ -371,7 +371,33 @@ public sealed class SpEffectPort
             .Where(t => t.Kind is not null)
             .GroupBy(t => t.Kind!)
             .ToDictionary(g => g.Key, g => g.GroupBy(t => t.Id).OrderByDescending(x => x.Count()).ThenBy(x => x.Key).First().Key);
+        // No weapon of Elden Ring's builds up death blight, its enemies and items do (190 rows that end in effect 70, which
+        // kills). DS3's curse is the same: both fill the same meter (0xD8, stateInfo 116) and end in stateInfo 117. Up to
+        // 1.0.119x every curse was left out for want of a weapon: basilisks, the hands in the Grand Archives and the
+        // hollows' curse did nothing.
+        if (er.Rows.Where(r => r.ID < FirstNewId).FirstOrDefault(r => StatusOf(r) == Curse && Int(r, "replaceSpEffectId") > 0) is { } blight)
+            _statusTemplates.TryAdd(Curse, blight.ID);
     }
+
+    private const string Curse = "curseAttackPower";
+
+    /// <summary>
+    /// What a status does once its meter is full, and whom the effect reaches: both games keep that in the row that fills the
+    /// meter, and run it with the same code. A ported status had Elden Ring's weapon's: DS3's toxic (a third of a percent of
+    /// the health and 13 more each second for 300 s, slower stamina) hurt like plain poison for 90 s, its enemies' poison
+    /// lasted half as long, and its frost weakened by 20 percent for 30 s where DS3's does by 7 for 14 s.
+    /// <c>useSpValCorrection</c> (the attacker's stats raise the build-up) is on DS3's weapons' rows and no enemy's.
+    /// </summary>
+    private static readonly (string Ds3, string Er)[] StatusResultFields =
+    [
+        ("effectEndurance", "effectEndurance"), ("motionInterval", "motionInterval"), ("changeHpRate", "changeHpRate"), ("changeHpPoint", "changeHpPoint"),
+        ("staminaRecoverChangeSpeed", "staminaRecoverChangeSpeed"), ("slashDamageCutRate", "slashDamageCutRate"), ("blowDamageCutRate", "blowDamageCutRate"),
+        ("thrustDamageCutRate", "thrustDamageCutRate"), ("neutralDamageCutRate", "neutralDamageCutRate"), ("magicDamageCutRate", "magicDamageCutRate"),
+        ("fireDamageCutRate", "fireDamageCutRate"), ("thunderDamageCutRate", "thunderDamageCutRate"), ("darkDamageCutRate", "darkDamageCutRate"),
+        ("effectTargetSelf", "effectTargetSelf"), ("effectTargetFriend", "effectTargetFriend"), ("effectTargetEnemy", "effectTargetEnemy"),
+        ("effectTargetPlayer", "effectTargetPlayer"), ("effectTargetAI", "effectTargetAI"), ("effectTargetSelfTarget", "effectTargetSelfTarget"),
+        ("useSpValCorrection", "isUseStatusAilmentAtkPowerCorrect"),
+    ];
 
     /// <summary>Whether Elden Ring has an effect with this ID (its own; ported ones are far above DS3's IDs).</summary>
     public bool ErHas(int id) => _er[id] is not null;
@@ -502,7 +528,9 @@ public sealed class SpEffectPort
             var from = _ds3[ds3Id + Math.Min(k, offsets - 1)]!;
             foreach (var (ds3Field, erField) in ChainFields)
                 if (row[erField] is { } cell && !(_erBased.Contains(row.ID) && Int(from, ds3Field) <= 0)) // an Elden Ring-based buff keeps its own chain
-                    Set(cell, kind is not null && erField == "replaceSpEffectId" ? -1 : Port(Int(from, ds3Field)));
+                    Set(cell, kind is null || erField != "replaceSpEffectId" ? Port(Int(from, ds3Field))
+                        : kind == Curse ? Int(_er[_statusTemplates[kind]]!, erField) // the death a full meter ends in
+                        : -1);
             if (_full && kind is null)
                 foreach (var (ds3Field, erField) in AccumulatorFields)
                     if (ParamDefaults.Int(from, ds3Field) is > 0 and var fires && ParamDefaults.Cell(row, erField) is { } cell)
@@ -521,6 +549,8 @@ public sealed class SpEffectPort
                 Set(cell, 0);
         int value = StatusFields.Where(f => f.Er == kind).Sum(f => Int(ds3, f.Ds3));
         Set(row[kind]!, value);
+        foreach (var (d, e) in StatusResultFields)
+            ParamDefaults.Copy(ds3, d, row, e);
         // Elden Ring's chain from its template row would start the template's own follow-up effects.
         foreach (var (_, erField) in ChainFields)
             if (row[erField] is { } cell)
@@ -642,8 +672,9 @@ public sealed class SpEffectPort
         }
         if (_equip)
             CopyEquipRenamed(ds3, row, EquipRenamedFields);
+        // Below zero (-99999) an effect empties the meter: what a cure does.
         foreach (var (d, e) in StatusFields)
-            if (Int(ds3, d) > 0 && row[e] is { } cell)
+            if (Int(ds3, d) != 0 && row[e] is { } cell)
                 Set(cell, Int(ds3, d));
         // What the effect looks like: DS3's visual rows under new IDs (their effects are filled in by BindVisuals).
         if (Visuals is not null)
@@ -660,6 +691,7 @@ public sealed class SpEffectPort
                 Set(stateCell, state);
         }
         KeepCharacterState(ds3, row);
+        HitKinds.Effect(ds3, row);
         return row;
     }
 
