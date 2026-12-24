@@ -34,5 +34,14 @@ internal static class ChrMaps
         return name;
     }
 
+    /// <summary>Adds a normal map without slopes, and returns its name.</summary>
+    public static string Flat(TPF textures, string character)
+    {
+        var name = $"{character}_flat_n";
+        if (!Holds(textures, name))
+            textures.Textures.Add(new TPF.Texture(name, 0, 0, ModelPort.FlatNormalDds(), TPF.TPFPlatform.PC));
+        return name;
+    }
+
     private static bool Holds(TPF textures, string name) => textures.Textures.Any(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 }
