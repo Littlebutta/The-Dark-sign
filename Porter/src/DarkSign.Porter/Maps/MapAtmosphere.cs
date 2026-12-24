@@ -13,9 +13,9 @@ namespace DarkSign.Porter.Maps;
 /// <item>LightSet and Tone Map: the light reference's (<see cref="LightReference"/>, m45_01, the same for every slot),
 /// with the sun's direction from DS3's light set 0 (the one nearly every DS3 map piece names), turned by DS3's map
 /// offset (<see cref="SunTurn"/>).</item>
-/// <item>VolumetricFog: lit and as thick as comes closest on screen to DS3's fog 0 (<see cref="FogMatch"/>), with
+/// <item>VolumetricFog: lit in DS3's own fog 0 colour, as bright as DS3 draws it (<see cref="FogInScatter"/>), with
 /// the sunward glow from <see cref="FogColours"/>; it reaches as far as DS3's (<see cref="Reach"/>), starts where
-/// DS3's starts (<see cref="FogStart"/>) and hides its share at the height the map is played at
+/// DS3's starts (<see cref="FogStart"/>) and is as thick as DS3's fog 0 strength at the height the map is played at
 /// (<see cref="DepthFog"/>).</item>
 /// <item>ColorGrading off, so no colosseum's tint is laid over DS3's colours.</item>
 /// </list>
@@ -28,117 +28,38 @@ public static class MapAtmosphere
     public const float FogDirectStrength = 0.3f;
 
     /// <summary>
-    /// Elden Ring's fog light (SkyColor and OppositeColor, colour times W) that shows on screen as white, per unit of
-    /// light (<see cref="FogMatch"/>). Measured on the Painted World's Ariandel snowfield, where DS3's place 1 fog
-    /// hides everything past 16 m and the screen shows its colour (0.431 0.49 0.549): lit at 1.6 per unit of that
-    /// colour, the whiteout matched DS3's (p50 122 to 133, DS3 109 to 166; at Stormveil's 0.05 it was 51 to 71, at
-    /// 0.4 87 to 100; in game 2026-12-23, reports/fog-audit). Green 0.49 on screen is 0.205 of white's light, so
-    /// white is 1.6 x 0.49 / 0.205 = 3.83.
+    /// How strongly Elden Ring's fog is lit from the sky and away from the sun (SkyColor and OppositeColor W) for each
+    /// unit of DS3's fog colour (<see cref="FogInScatter"/>). Elden Ring's fog is lit: where it hides everything, what
+    /// it shows is that light, not a colour of its own, while DS3 paints its fog colour as it is. At Stormveil's 0.05 a
+    /// thick DS3 fog drew as a dark wall: on the Painted World's Ariandel snowfield (place 1, DS3 fog colour 0.431
+    /// 0.49 0.549 written as it is), DS3's whiteout (p50 109 to 166) came out 51 to 71. At 0.4 it was 87 to 100 and at
+    /// 1.6 it was 122 to 133, the white storm DS3 shows (in game 2026-12-23, place files of m19_70, reports/fog-audit).
     /// </summary>
-    public const float Ds3FogLight = 3.83f;
-
-    /// <summary>How Elden Ring's fog is set to look like one DS3 fog row: the share of the view it hides at DS3's
-    /// reach (<see cref="DepthFog"/>) and its light (SkyColor and OppositeColor).</summary>
-    public readonly record struct FogLook(float Hidden, Vector4 Light);
+    public const float Ds3FogLight = 1.6f;
 
     /// <summary>
-    /// Elden Ring's fog for a DS3 fog colour (Fog-Color: a colour and, as the fourth value, how much of the view it
-    /// takes at DS3's reach). DS3 mixes its fog colour into the finished picture: on screen, a pixel goes that share
-    /// of the way to the colour. Elden Ring's fog is light added before the picture is finished: it hides a share of
-    /// the scene's light and adds its own. One can't copy the other exactly, so the hidden share and the light are
-    /// the pair that comes closest to DS3's mix over every screen brightness from black to white (least squares in
-    /// screen values, <see cref="FogMixError"/>), with the light no brighter than DS3's colour. The colour is DS3's
-    /// turned from a screen colour into light; <see cref="Ds3FogLight"/> sets how bright that is. A channel over 1
-    /// (DS3 writes some in rows other than fog 0, the Catacombs' 2.837 3.036 3.213) can't show brighter than white on
-    /// screen, so it counts as 1.
-    /// <para>Where DS3's fog hides everything (the snowfield, strength 1) the screen shows its colour and this is
-    /// exact. A dark fog hides a little more and is lit far darker than its screen colour suggests; a thin bright fog
-    /// (the High Wall's cream at 0.12) hides much less, lit up to its colour.</para>
-    /// <para>Why (2026-12-23, after PR 516 lit every fog at 1.6 per unit of its DS3 colour, measured against DS3 at
-    /// 21 spots of other maps, reports/fog1/pr516/other-maps): 7 spots came out further from DS3 and none closer, the
-    /// mean gap 13.8 to 17.2. The High Wall jail went from 28 to 53 (DS3 28): its darkest tenth of pixels rose from
-    /// 12 to 27 at every heading, as did the Consumed King's Garden's, a grey veil DS3 doesn't have. The port fed
-    /// DS3's screen colour in as light. The snowfield shows it: DS3's fog colour is red over green 0.88 and blue over
-    /// green 1.12, DS3's snowfield shows 0.87 to 0.89 and 1.10 to 1.13, and the port's showed 0.93 to 0.94 and 1.06,
-    /// what that colour gives when taken as light (0.945 and 1.05). Added as light, a fog lifts dark pixels far more
-    /// than DS3's mix does: 2 % of the High Wall's cream as the port lit it lifts black to 25 on screen, where DS3's mix gives 5.
-    /// Fitted to DS3's mix (green light, Elden Ring's units), the High Wall's fog hides 0.03 at 140 m (was 0.12) lit
-    /// at 3.3 (was 1.5), the Ringed City's dark grey 0.72 (was 0.55) lit at 0.11 (was 0.31), the Archives' grey 0.195
-    /// lit at 0.41 (was 0.77), the chapel cellar's 0.965 lit at 0.2 (was 0.41), Champion's Gravetender's 0.5 lit at
-    /// 0.89 (was 0.92); the snowfield is unchanged in brightness (0.78) and takes DS3's blue.</para>
+    /// The colour Elden Ring's fog is lit in from the sky and away from the sun (SkyColor and OppositeColor): DS3's
+    /// distance fog colour (Fog-Color) as it is, at <see cref="Ds3FogLight"/>; a colour over 1 (DS3 writes some) is
+    /// brought to 1 and its strength raised by as much. DS3 draws its fog as a colour it blends towards, so a dark fog
+    /// colour darkens and a bright one whitens; how much of the view it takes is its strength (the fourth value),
+    /// which <see cref="DepthFog"/> turns into thickness.
+    /// <para>Why (2026-12-23, Painted World after the place fogs first showed): DS3 keeps its rooms clear while the
+    /// snowfield is a whiteout by giving each place its own fog, and the rooms' fogs are dark. Ariandel's snowfield
+    /// collisions name place 1 (0.431 0.49 0.549, 0.9 of the view at 16 m); the chapel cellar's (h007800, bonfire
+    /// 4501953) name place 2 (0.175 0.256 0.307, starting 10 m out); the stone hall's (h005100, bonfire 4501955) place
+    /// 3 (0.251 0.304 0.361, starting 15 m out). The port lit every fog at one strength in a colour that lost DS3's
+    /// brightness: the distance colour times its strength over 0.26 and then brought to 1 (place 2 came out 0.57 0.83
+    /// 1, brighter than the whiteout), or the height colour (place 3 0.514 0.62 0.749, twice its distance colour;
+    /// place 4 its height colour at 0.22, a quarter of its distance colour). So the rooms stood in a pale haze DS3
+    /// doesn't draw (cellar gap to DS3 8.5 to 21.5, hall 7.2 to 21.5) and the place 4 views were darker than DS3's
+    /// bright ones (p50 41 to 62, DS3 127 to 131). The snowfield, where both colours are the same, is unchanged.</para>
     /// </summary>
-    public static FogLook FogMatch(Vector4 ds3Colour)
+    public static Vector4 FogInScatter(Vector4 ds3Colour)
     {
-        var key = ds3Colour;
-        if (FogLooks.TryGetValue(key, out var known))
-            return known;
-        var screen = Vector3.Clamp(new Vector3(ds3Colour.X, ds3Colour.Y, ds3Colour.Z), Vector3.Zero, Vector3.One);
-        var light = new Vector3(ToLight(screen.X), ToLight(screen.Y), ToLight(screen.Z));
-        float grey = 0.2126f * light.X + 0.7152f * light.Y + 0.0722f * light.Z;
-        float share = Math.Clamp(ds3Colour.W, 0, 1);
-        float hidden = 0, greyLight = grey;
-        if (share > 0 && grey > 0)
-            (hidden, greyLight) = FitMix(share, ToScreen(grey), grey);
-        var lit = light * (grey > 0 ? greyLight / grey : 0) * Ds3FogLight;
-        float max = Math.Max(lit.X, Math.Max(lit.Y, lit.Z));
-        var look = new FogLook(hidden, max > 0 ? new Vector4(lit / max, max) : Vector4.Zero);
-        FogLooks[key] = look;
-        return look;
+        var rgb = Vector3.Max(new Vector3(ds3Colour.X, ds3Colour.Y, ds3Colour.Z), Vector3.Zero);
+        float over = Math.Max(1, Math.Max(rgb.X, Math.Max(rgb.Y, rgb.Z)));
+        return new Vector4(rgb / over, Ds3FogLight * over);
     }
-
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Vector4, FogLook> FogLooks = new();
-
-    /// <summary>Screen brightnesses <see cref="FitMix"/> compares DS3's mix and Elden Ring's fog at (black to white).</summary>
-    private const int MixSteps = 50;
-
-    /// <summary>
-    /// How far, in screen values (0 to 1, root mean square over black to white), Elden Ring's fog hiding
-    /// <paramref name="hidden"/> of the scene and adding <paramref name="light"/> (in units of white's light) comes
-    /// out from DS3 mixing <paramref name="share"/> of the way to screen colour <paramref name="colour"/>.
-    /// </summary>
-    public static float FogMixError(float share, float colour, float hidden, float light)
-    {
-        double sum = 0;
-        for (int i = 0; i <= MixSteps; i++)
-        {
-            float s = i / (float)MixSteps;
-            float ds3 = Math.Min(1, (1 - share) * s + share * colour);
-            float er = ToScreen((1 - hidden) * ToLight(s) + hidden * light);
-            sum += (er - ds3) * (er - ds3);
-        }
-        return (float)Math.Sqrt(sum / (MixSteps + 1));
-    }
-
-    /// <summary>The hidden share (0 to 1, steps of 0.005) and light (0 to <paramref name="maxLight"/>) with the least
-    /// <see cref="FogMixError"/>.</summary>
-    private static (float Hidden, float Light) FitMix(float share, float colour, float maxLight)
-    {
-        (float Error, float Hidden, float Light) best = (float.MaxValue, 0, maxLight);
-        for (int step = 0; step <= 200; step++)
-        {
-            float hidden = step / 200f, lo = 0, hi = maxLight;
-            for (int i = 0; i < 40; i++)
-            {
-                float a = lo + (hi - lo) * 0.382f, b = lo + (hi - lo) * 0.618f;
-                if (FogMixError(share, colour, hidden, a) < FogMixError(share, colour, hidden, b))
-                    hi = b;
-                else
-                    lo = a;
-            }
-            float light = (lo + hi) / 2, error = FogMixError(share, colour, hidden, light);
-            if (error < best.Error - 1e-7f)
-                best = (error, hidden, light);
-        }
-        return (best.Hidden, best.Light);
-    }
-
-    /// <summary>A screen value (sRGB, 0 to 1; DS3 writes some colours over 1) as light.</summary>
-    public static float ToLight(float screen) =>
-        screen <= 0.04045f ? Math.Max(0, screen) / 12.92f : MathF.Pow((screen + 0.055f) / 1.055f, 2.4f);
-
-    /// <summary>Light as a screen value (sRGB), clamped to 0 to 1.</summary>
-    public static float ToScreen(float light) =>
-        light <= 0.0031308f ? Math.Max(0, light) * 12.92f : Math.Min(1, 1.055f * MathF.Pow(light, 1 / 2.4f) - 0.055f);
 
     /// <summary>
     /// Where Elden Ring's fog starts: DS3's Fog-DistOffset (its distance fog starts that far from the camera: the
@@ -170,7 +91,7 @@ public static class MapAtmosphere
     /// <see cref="Ds3FogStrength"/>, the height colour times its strength (DS3 writes 1 or nearly where it draws height
     /// fog). A height colour of strength 0 means DS3 draws no height fog there (m30_00), so the rest of the fog takes
     /// the distance colour. No channel goes above 1. Only the first (the sunward glow, DirectColor) is still written:
-    /// the fog's own light is <see cref="FogMatch"/>'s.
+    /// the fog's own light is <see cref="FogInScatter"/>.
     /// </summary>
     public static (Vector4 Direct, Vector4 Others) FogColours(Vector4 colour, Vector4? height)
     {
@@ -640,8 +561,7 @@ public static class MapAtmosphere
         if (fog is not null && fogColour is { } ds3Colour)
         {
             var (direct, _) = FogColours(ds3Colour, heightColour);
-            var look = FogMatch(ds3Colour);
-            var lit = look.Light;
+            var lit = FogInScatter(ds3Colour);
             SetAll(fog, "VolumetricFog DirLight DirectColor", _ => new Vector4(direct.X, direct.Y, direct.Z, FogDirectStrength));
             SetAll(fog, "VolumetricFog DirLight OppositeColor", _ => lit);
             SetAll(fog, "VolumetricFog SkyLight SkyColor", _ => lit);
@@ -650,7 +570,7 @@ public static class MapAtmosphere
             var start = FogStart(ds3Fog, reach);
             SetAll(fog, "VolumetricFog NearDepth", _ => start);
             SetAll(fog, "VolumetricFog SkyLight StartDist", _ => start);
-            var depth = layer is { } l ? DepthFog(look.Hidden, l, reach) : ((float Density, float Distribution, float Offset)?)null;
+            var depth = layer is { } l ? DepthFog(ds3Colour.W, l, reach) : ((float Density, float Distribution, float Offset)?)null;
             var (density, distribution, offset) = depth ?? (FogDensity, FogDistribution, ground);
             // DS3's far scenery has fog rows of its own; Elden Ring's fog keeps thickening to its end depth instead.
             var farHaze = depth is null ? null : FarHaze(ds3Fog, density, reach, farFogRows);
@@ -661,10 +581,10 @@ public static class MapAtmosphere
             SetAll(fog, "VolumetricFog Global HeightFogReferenceOffset", _ => offset);
             var thickness = depth is null
                 ? string.Create(inv, $"Stormveil's thickness (density {FogDensity}, out to {FogFarDepth} m) from height {ground:F0}")
-                : string.Create(inv, $"{Math.Clamp(look.Hidden, MinHaze, MaxHaze):0.###} of the view hidden at {reach:0} m (density {density:0.#####}) through the height the map is played at ({layer!.Value.Height:F0}, halving every {MathF.Log(2) / distribution:F0} m up)");
+                : string.Create(inv, $"DS3's depth haze: {Math.Clamp(ds3Colour.W, MinHaze, MaxHaze):0.##} of the view hidden at {reach:0} m (density {density:0.#####}) through the height the map is played at ({layer!.Value.Height:F0}, halving every {MathF.Log(2) / distribution:F0} m up)");
             if (farHaze is { } fh)
-                changes.Add(string.Create(inv, $"far haze: DS3 fog {fh.Row} hides {fh.Strength:0.###} of its far scenery (matched on screen) (out to {fh.Far:0} m), so the fog keeps thickening to {fh.End:0} m instead of stopping at {reach:0} m"));
-            changes.Add(string.Create(inv, $"fog as close on screen as it comes to DS3's mix of {C(ds3Colour)} into {ds3Colour.W:0.###} of the view: lit {C(lit)} at {lit.W:0.###} (sunward glow {C(direct)}), starting {start:0.#} m out, ") + thickness);
+                changes.Add(string.Create(inv, $"far haze: DS3 fog {fh.Row} hides {fh.Strength:0.##} of its far scenery (out to {fh.Far:0} m), so the fog keeps thickening to {fh.End:0} m instead of stopping at {reach:0} m"));
+            changes.Add(string.Create(inv, $"fog lit in DS3's fog 0 colour {C(lit)} at {lit.W:0.##} (DS3 {C(ds3Colour)} at {ds3Colour.W:F2}; sunward glow {C(direct)}), starting {start:0.#} m out, ") + thickness);
         }
         else
             changes.Add("fog: " + (fog is null ? "no volumetric fog in the host" : "no fog colour in DS3") + "; kept");
@@ -735,12 +655,10 @@ public static class MapAtmosphere
     /// middle of its entities) as hides DS3's share of the view at the fog's reach (<see cref="FogFarDepth"/>), and it
     /// changes four times over the map's played heights (twice as thick at the lowest twentieth, half at the
     /// highest), so it thins out into the sky above. Returns the density, the height distribution and the offset.
-    /// <para>The share passed in is the one matched on screen (<see cref="FogMatch"/>'s Hidden), not DS3's strength
-    /// as it is: DS3 mixes on screen, Elden Ring's fog adds light (since 2026-12-23).</para>
     /// </summary>
-    public static (float Density, float Distribution, float Offset) DepthFog(float share, FogLayer layer, float reach = FogFarDepth)
+    public static (float Density, float Distribution, float Offset) DepthFog(float ds3Strength, FogLayer layer, float reach = FogFarDepth)
     {
-        float hidden = Math.Clamp(share, MinHaze, MaxHaze);
+        float hidden = Math.Clamp(ds3Strength, MinHaze, MaxHaze);
         float density = -MathF.Log(1 - hidden) / reach;
         float distribution = MathF.Log(4) / Math.Max(MinFogSpan, layer.Span);
         return (density, distribution, layer.Height);
@@ -772,9 +690,7 @@ public static class MapAtmosphere
     /// So the end depth is set where the fog, at its own density, hides the share DS3's farthest far-scenery row
     /// hides (the row reaching its strength farthest out, at <see cref="FarRowDistance"/> or more): end =
     /// -ln(1 - strength) / density, no nearer than the reach and no farther than <see cref="MaxFarHazeEnd"/> (the
-    /// sky). The row's strength is matched on screen as fog 0's is (<see cref="FogMatch"/>: the far sea's 0.3 of
-    /// 0.588 hides 0.27); with fog 0's matched density (the High Wall's 0.03 at 140 m, 0.000218) the High Wall's far
-    /// haze ends at the sky's 500 m. Before (DS3's 0.12 and 0.3 as they are): 0.3 at density 0.000913 = 390 m. Scenery nearer than that gets less than its own row asks
+    /// sky). High Wall: 0.3 at density 0.000913 = 390 m. Scenery nearer than that gets less than its own row asks
     /// (the far towers about 0.2 of DS3's 0.5): fog by distance cannot give nearer pieces more than farther ones.
     /// Null when the map has no far-scenery row. Only rows the map's own pieces name count (<see cref="FarFogRows"/>):
     /// the files hold rows no piece uses, and counting them gave nine maps a far haze where DS3 has three (1.0.753:
@@ -798,10 +714,9 @@ public static class MapAtmosphere
             if (At<Vector4>(colour, id) is not { } c || At<float>(dist, id) is not { } d)
                 continue;
             float far = d + Math.Max(0, At<float>(offset, id) ?? 0);
-            float hidden = FogMatch(c).Hidden;
-            if (far < FarRowDistance || hidden <= 0 || (best is { } b && b.Far >= far))
+            if (far < FarRowDistance || c.W <= 0 || (best is { } b && b.Far >= far))
                 continue;
-            best = (id, hidden, far);
+            best = (id, c.W, far);
         }
         if (best is not { } row)
             return null;
