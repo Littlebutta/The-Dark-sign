@@ -23,6 +23,20 @@ A second point light shader (GXLightAcc_DPointLight) uses `max(1/d^2 - 1/R^2, 0)
 
 **What this means for the port:** it copies DS3's Sharpness into Elden Ring's field of the same name. The porter's notes read that field as `(1 - d/R)^(1/sharpness)`. If that is right, 0.5 gives exactly DS3's curve and 20 gives an almost even light out to the radius. That fits what we see: lamps look right at Firelink and Farron (0.5) and flood Lothric Castle's hall (20). Elden Ring's side is not confirmed yet.
 
+## Directional lights (GXLightAcc_DDirLight1, the deferred pass for lit surfaces)
+
+Four lights: 0 the sun, 1 the second light, 2 and 3 the two local lights.
+
+    sun, second light:   diffuse = colour * (1 - specular colour^2) * saturate(N.L)
+    local lights:        diffuse = colour * (1 - specular colour^2) * min((0.5 * N.L + 0.5)^2, 1)
+
+- **Sharpness shapes only the highlight, for all four.** It is the fourth value of the light's direction and appears in one place: `power' = max(power * s / (0.01 * power + s), 1)`, the exponent of the highlight. The highlight's strength follows it too, by `0.125 * power' + 0.25`. Diffuse light never reads it.
+- With the smoothest surface (power 8192) a sharpness of 0.3 caps the exponent at about 30, 1.9 at about 186, 10 at about 890 and 50 at about 3100. So DS3's 10 to 50 give small bright highlights on smooth surfaces, and 0.1 to 0.3 give wide weak ones. On rough surfaces there is little difference.
+- **The local lights wrap round.** A surface facing away from one still gets light, and one at right angles gets a quarter of it. The sun and the second light stop at right angles.
+- A local light runs only when its switch is on. The sun and the second light have no switch here.
+- Each light is dimmed by the ambient occlusion picture by its own SsaoWeight: `1 + weight * (occlusion - 1)`.
+- Only the sun is multiplied by the shadow picture.
+
 ## Effect sprites (GXFfxsoftTexture)
 
     rgb = (particle colour * texture rgb)^2 * colour scale
