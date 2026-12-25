@@ -185,6 +185,44 @@ public static class RunEvents
                 .Any(i => !EventPort.IsNoOp(i) && !(i.Bank == 1001 && i.ID == 0) && !(i.Bank == 1000 && i.ID == 4)))
             .Select(e => e.ID).ToList();
 
+    /// <summary>
+    /// Whether an event waits for something after a warp. What a script does in the same moment as the warp still
+    /// happens: Elden Ring's own common events set the respawn point, save and set a flag right after it (915, 945), and
+    /// one frame after a cutscene with a warp (900). Only what waits longer, for the map or for a condition, is lost with
+    /// the load. Follows the script's plain skips and gotos from every warp to its end; a line it can't follow counts as
+    /// a wait.
+    /// </summary>
+    public static bool WaitsAfterWarp(EMEVD.Event e)
+    {
+        for (int w = 0; w < e.Instructions.Count; w++)
+        {
+            if (e.Instructions[w] is not ({ Bank: 2003, ID: 14 } or { Bank: 2002, ID: 11 or 12 }))
+                continue;
+            for (int i = w + 1, steps = 0; i < e.Instructions.Count; i++, steps++)
+            {
+                var line = e.Instructions[i];
+                if (steps > e.Instructions.Count)
+                    return true; // round in circles
+                if (line.Bank >= 2000 || line.Bank == 1014 || EventPort.IsNoOp(line))
+                    continue;
+                if (line.Bank == 1000 && line.ID == 4)
+                    break;
+                if (line.Bank == 1000 && line.ID == 3 && line.ArgData.Length >= 1)
+                    i += line.ArgData[0];
+                else if (line.Bank == 1000 && line.ID == 103 && line.ArgData.Length >= 1)
+                {
+                    int label = e.Instructions.FindIndex(i, l => l.Bank == 1014 && l.ID == line.ArgData[0]);
+                    if (label < 0)
+                        return true;
+                    i = label;
+                }
+                else if (!(line.Bank == 1001 && line.ID is 1 or 6 && line.ArgData.Length >= 4 && BitConverter.ToInt32(line.ArgData, 0) is 0 or 1))
+                    return true;
+            }
+        }
+        return false;
+    }
+
     private static bool IsOurInit(EMEVD.Instruction i) =>
         i.Bank == 2000 && i.ID == 0 && i.ArgData.Length >= 8
         && (BitConverter.ToUInt32(i.ArgData, 4) is StartEventId or LeaveEventId or AutoStartEventId or ReturnRespawnEventId || IsWarpEvent(BitConverter.ToUInt32(i.ArgData, 4)));

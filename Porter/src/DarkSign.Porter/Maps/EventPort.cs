@@ -149,7 +149,7 @@ public sealed class EventPort
             + (CeremonyLines == 0 ? "" : $", {CeremonyLines} map state (ceremony) lines")
             + (ScriptedDrops == 0 ? "" : $", {ScriptedDrops} fog-wall drops made safe (DS3 2004[59] -> no fall damage)")
             + (SeenChecks == 0 ? "" : $", {SeenChecks} lines ask whether an enemy has seen its target (its behaviour script's mark)")
-            + (DroppedEvents.Count == 0 ? "" : $", events left out (a condition with no Elden Ring form): "
+            + (DroppedEvents.Count == 0 ? "" : $", events left out (mostly a condition with no Elden Ring form): "
                 + string.Join("; ", DroppedEvents.Take(12).Select(d => $"{d.Key} ({d.Value})")) + (DroppedEvents.Count > 12 ? $" and {DroppedEvents.Count - 12} more" : ""))
             + (BrokenRanges == 0 ? "" : $", {BrokenRanges} flag range lines NOT consecutive")
             + (Unconverted.Count == 0 ? "" : "; not converted: " + string.Join(", ",
@@ -295,6 +295,24 @@ public sealed class EventPort
     /// </list>
     /// </summary>
     private static readonly HashSet<(int Bank, int Id)> SameLine = [(2004, 39), (4, 15), (2004, 54), (2004, 57)];
+
+    /// <summary>
+    /// Events of DS3's that must not run here, and why. 14000100 is a new game's opening: the first time Cemetery of Ash
+    /// loads it plays the player rising from the coffin and puts them there. A DS3 run starts in Firelink Shrine, and
+    /// the menus' warps to Gundyr, the shrine and the boss rush load the same map: each would end in the coffin.
+    /// </summary>
+    private static readonly Dictionary<long, string> NotHere = new() { [14000100] = "the opening in the coffin; a DS3 run starts in Firelink Shrine" };
+
+    /// <summary>
+    /// "IF Ongoing Cutscene Finished" (3): DS3 waits with it for a cutscene its script goes on beside. Elden Ring's scripts
+    /// stand still until a cutscene is over, so in the main group there is nothing left to wait for. Up to 1.0.13xx its
+    /// one use besides the opening, the Fire Keeper putting out the First Flame (m41 14100100), took that ending and the
+    /// one where she is struck down out of the game.
+    /// </summary>
+    private const int CutsceneFinished = 31;
+
+    /// <summary>"Award Achievement" (2003), the same line in both games.</summary>
+    private const int AwardAchievement = 28;
 
     /// <summary>
     /// DS3 2003[73] and its form shared online, 2003[75] (which flag, off/on): turns the running event's own flag on or
@@ -1072,6 +1090,11 @@ public sealed class EventPort
 
     private EMEVD.Event? ConvertEvent(EMEVD.Event e, Func<long, long> eventId)
     {
+        if (NotHere.TryGetValue(e.ID, out var why))
+        {
+            Stats.DroppedEvents.TryAdd(e.ID, why);
+            return null;
+        }
         var result = new EMEVD.Event(eventId(e.ID), e.RestBehavior);
         var paramMap = new Dictionary<int, (Emedf.Instr? From, Mapping? Map)>();
         _extraLines.Clear();
@@ -1210,6 +1233,12 @@ public sealed class EventPort
             return (RunEvents.Make(2003, ownFlag, (byte)2, 0u, ins.ArgData[1]), null);
         // "WAIT For Network Approval": nothing to wait for outside an online session.
         if (ins.Bank == 1000 && ins.ID == 9)
+            return (NoOp(), null);
+        if (ins.Bank == 3 && ins.ID == CutsceneFinished && ins.ArgData.Length >= 1 && ins.ArgData[0] == 0 && !paramBytes.Contains(0))
+            return (NoOp(), null);
+        // "Award Achievement": both games number their own, so DS3's would unlock another one of Elden Ring's on the
+        // player's account, for good: DS3's common event 250 awards 27 for Iudex Gundyr, 28 for Vordt and so on.
+        if (ins.Bank == 2003 && ins.ID == AwardAchievement)
             return (NoOp(), null);
         // DS3's map states (MapStates): Set (Current) Map Ceremony sets the map's request flag, IF Map Ceremony State
         // reads its state flags. A Set line for a map or ceremony that doesn't switch here does nothing.

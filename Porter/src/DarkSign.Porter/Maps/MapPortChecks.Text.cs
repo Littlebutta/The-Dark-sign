@@ -11,6 +11,8 @@ public static partial class MapPortChecks
         yield return ("map text: an area welcome line and a collision's positive area name point at DS3's place name, a negative one names its area, unnamed ground takes the map's main area", TextPlaces);
         yield return ("boss banners: DS3's banner types become Elden Ring's, with HEIR OF FIRE DESTROYED and LORD OF CINDER FALLEN in rows of their own", TextBanners);
         yield return ("event items: an item number handed to an event becomes the ported item where the event is started (the cinders on the thrones)", TextPassedItems);
+        yield return ("event lines: the Fire Keeper's ending runs, the opening stays out, ways between maps land where DS3's do", EndingsAndWays);
+        yield return ("event lines: DS3's achievements unlock none of Elden Ring's", TextAchievements);
         yield return ("boss souls: DS3's reward of each ported boss is under the number its ported fight ends with, once, and a boss line without one is reported", BossRewards);
         yield return ("hit parts: DS3's hit-mask lines name the parts its RagdollParam bits stand for (Gundyr's three, a sac's value passed in, a common event's), lines are added without breaking a skip, and one that can't be told is a FAIL", HitParts);
         yield return ("map text: a door's 'can't do that' message names DS3's event text and the prompt message is Elden Ring's", TextObjAct);
@@ -110,6 +112,54 @@ public static partial class MapPortChecks
         Expect(idPort.Move(5810, EventPort.Kind.Behavior) == 1_600_005_810 && idPort.Move(830095, EventPort.Kind.Sfx) == 900_830_095
                && idPort.Move(5250, EventPort.Kind.Camera) == 900_005_250 && idPort.Move(7000, EventPort.Kind.Behavior) == 7000, "ported behaviours, effects and cameras move, others stay");
         Expect(idPort.Ids.Item(3, 2137) == 8_000_100 && idPort.Ids.Item(3, 350) is null && idPort.Ids.Item(9, 2137) is null, "items by type");
+    }
+
+    /// <summary>DS3's achievements unlock none of Elden Ring's: the numbers are each game's own.</summary>
+    private static void TextAchievements()
+    {
+        const string defs = """
+        { "main_classes": [ { "name": "Event", "index": 2003, "instrs": [
+            { "name": "Set Event Flag", "index": 2, "args": [ { "name": "Target Event Flag ID", "type": 5, "default": 0 }, { "name": "Desired Flag State", "type": 0, "default": 0 } ] },
+            { "name": "Award Achievement", "index": 28, "args": [ { "name": "Achievement ID", "type": 5, "default": 0 } ] } ] } ] }
+        """;
+        var port = new EventPort(Emedf.Parse(defs), Emedf.Parse(defs), [(Ds3Id, ErId)], new FlagMap());
+        var script = OneEvent(250, Ins(2003, 28, 27), Ins(2003, 28, 0), Ins(2003, 2, 6900, (byte)1));
+        script.Events[0].Parameters.Add(new EMEVD.Parameter(1, 0, 0, 4));
+        port.Learn(script);
+        var lines = port.Convert(script, EMEVD.Game.Sekiro, MoveToSlot).Events[0];
+        Expect(EventPort.IsNoOp(lines.Instructions[0]) && EventPort.IsNoOp(lines.Instructions[1]) && lines.Instructions[2] is { Bank: 2003, ID: 2 } && lines.Parameters.Count == 0,
+            "an achievement is not awarded, written in the line or handed over; the rest of the event runs");
+    }
+
+    /// <summary>
+    /// The Fire Keeper's ending (14100100) waits for its cutscene to end, which Elden Ring's scripts do anyway; the opening
+    /// (14000100) stays out; and a warp into another map lands where DS3's does, whichever script holds it.
+    /// </summary>
+    private static void EndingsAndWays()
+    {
+        const string defs = """
+        { "main_classes": [ { "name": "Condition - Event", "index": 3, "instrs": [
+            { "name": "IF Event Flag", "index": 0, "args": [ { "name": "Result Condition Group", "type": 3, "default": 0 }, { "name": "Desired Flag State", "type": 0, "default": 0 },
+              { "name": "Target Event Flag Type", "type": 0, "default": 0 }, { "name": "Target Event Flag ID", "type": 2, "default": 0 } ] }
+            FINISHED ] },
+          { "name": "Event", "index": 2003, "instrs": [
+            { "name": "Set Event Flag", "index": 2, "args": [ { "name": "Target Event Flag ID", "type": 5, "default": 0 }, { "name": "Desired Flag State", "type": 0, "default": 0 } ] },
+            { "name": "Warp Player", "index": 14, "args": [ { "name": "Area ID", "type": 0, "default": 0 }, { "name": "Block ID", "type": 0, "default": 0 }, { "name": "Initial Area Entity ID", "type": 5, "default": 0 } ] } ] } ] }
+        """;
+        var ds3Defs = Emedf.Parse(defs.Replace("FINISHED", """, { "name": "IF Ongoing Cutscene Finished", "index": 31, "args": [ { "name": "Result Condition Group", "type": 3, "default": 0 }, { "name": "Cutscene ID", "type": 5, "default": 0 } ] }"""));
+        var port = new EventPort(ds3Defs, Emedf.Parse(defs.Replace("FINISHED", "")), [(Ds3Id, ErId)], new FlagMap());
+        var script = OneEvent(14100100, Ins(3, 31, (sbyte)0, 4102110), Ins(2003, 2, 6400, (byte)1));
+        foreach (var other in new[] { OneEvent(14100109, Ins(3, 31, (sbyte)1, 4102110)), OneEvent(14000100, Ins(2003, 2, 6400, (byte)1)) })
+            script.Events.AddRange(other.Events);
+        port.Learn(script);
+        var events = port.Convert(script, EMEVD.Game.Sekiro, e => e).Events;
+        Expect(events.Select(e => e.ID).SequenceEqual([14100100L]) && EventPort.IsNoOp(events[0].Instructions[0]) && events[0].Instructions[1] is { Bank: 2003, ID: 2 },
+            "the ending goes on after its cutscene; a group that asks for a cutscene's end and the opening are left out: " + string.Join(" ", events.Select(e => e.ID)));
+
+        var kiln = OneEvent(14105510, Ins(2003, 14, (byte)50, (byte)0, 5002110));
+        var dreg = OneEvent(15005000, Ins(2003, 14, (byte)50, (byte)0, 5002200));
+        Expect(MapEvents.WarpPoints(ds3Defs, null, [kiln, dreg]).SequenceEqual([5002110, 5002200]) && MapEvents.WarpPoints(ds3Defs, null, [dreg]).SequenceEqual([5002200]),
+            "the way into a map counts from every script, not only the map's own");
     }
 
     /// <summary>An item number handed to an event moves where the event is started (Firelink's thrones, 14000121).</summary>

@@ -202,7 +202,7 @@ public static partial class MapPortChecks
         Expect(EventPort.IsNoOp(off[0]) && off[2].Bank == 2010 && off[2].ID == 2, "without a plan nothing changes");
         // A region only ever turned off starts on: its flag is set on when the map loads, and the line turns it off.
         var onScript = new EMEVD(EMEVD.Game.DarkSouls3);
-        var e = new EMEVD.Event(14000100, EMEVD.Event.RestBehaviorType.Default);
+        var e = new EMEVD.Event(14000109, EMEVD.Event.RestBehaviorType.Default);
         e.Instructions.Add(RunEvents.Make(2010, 3, 4004800, (byte)0));
         onScript.Events.Add(e);
         var onPlan = MusicPlanFor(onScript);
