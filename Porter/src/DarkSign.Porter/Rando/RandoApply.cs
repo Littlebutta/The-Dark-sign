@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using DarkSign.Porter.Enemies;
 using DarkSign.Porter.Maps;
 using DarkSign.Randomizer.Apply;
 using DarkSign.Randomizer.Generate;

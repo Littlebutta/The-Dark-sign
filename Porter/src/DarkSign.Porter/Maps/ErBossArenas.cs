@@ -45,6 +45,8 @@ public static class ErBossArenas
 
     /// <summary>How far outside the fog wall the player lands (metres), and how far above its foot.</summary>
     public const float OutsideFog = 3.5f, AboveFloor = 0.3f;
+    /// <summary>A boss this far above or below his fog wall waits somewhere else (Rennala's second stage, 990 m under her library).</summary>
+    public const float MaxDrop = 60f;
 
     /// <summary>The lowest map-own flag: legacy maps use 1AABxxxx (8 digits), the open world 10XXYYxxxx / 20XXYYxxxx.</summary>
     public const uint FirstMapFlag = 10_000_000;
@@ -83,7 +85,21 @@ public static class ErBossArenas
     }
 
     /// <summary>What a wave roster needs from Elden Ring's NpcParam: a row's HP and team.</summary>
-    public sealed record ErNpc(Func<int, float> HpOf, Func<int, int> TeamOf);
+    public sealed record ErNpc(Func<int, float> HpOf, Func<int, int> TeamOf, Func<int, int?>? LevelOf = null)
+    {
+        internal static ErNpc Load(PorterContext ctx, List<string> notes)
+        {
+            PARAM? npc = null, effects = null;
+            try
+            {
+                var regulation = ActionButtons.LoadRegulation(ctx);
+                (npc, effects) = (regulation.Get("NpcParam"), regulation.Get("SpEffectParam"));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"Elden Ring NpcParam unreadable ({ex.Message}): rosters take any enemy"); }
+            var strength = npc is not null && effects is not null ? new Enemies.AreaStrength(npc, effects) : null;
+            return new ErNpc(id => WaveRosters.HpOf(npc, id), id => EnemyPort.TeamOf(npc, id), strength is null ? null : strength.Of);
+        }
+    }
 
     /// <summary>The room's radius for wave survival: the boss's spot to the landing point outside the fog, 8-60 m.</summary>
     public static float Radius(Vector3 boss, Vector3 landing)
@@ -148,8 +164,9 @@ public static class ErBossArenas
                 // Handle Boss Defeat and Display Banner: entity, banner.
                 if (i.Bank == 2003 && i.ID == 12 && U(i.ArgData, 0) is var b and > 0)
                     boss = b;
-                // Set Event Flag: type (0 = event flag), flag, state.
-                else if (boss > 0 && i.Bank == 2003 && i.ID == 66 && i.ArgData.Length >= 9 && i.ArgData[0] == 0 && i.ArgData[8] == 1
+                // Set (Network-connected) Event Flag: type (0 = event flag), flag, state. The Great Rune bosses' is the network one: Godrick,
+                // Rennala and Malenia were in no list while only the plain one was looked for (Godrick's next plain flag is a helper's).
+                else if (boss > 0 && i is { Bank: 2003, ID: 66 or 69 } && i.ArgData.Length >= 9 && i.ArgData[0] == 0 && i.ArgData[8] == 1
                          && U(i.ArgData, 4) >= FirstMapFlag)
                 {
                     var defeated = U(i.ArgData, 4);
@@ -174,6 +191,7 @@ public static class ErBossArenas
                 notes?.Add($"boss {boss} (defeated flag {defeated}): no fog wall asset passed with its flag, a field boss: left out");
                 continue;
             }
+            // The room's grace (9005810) comes with the flag too, often first, and is an AEG099 as well: Margit's room was measured to it.
             var fog = assets.FirstOrDefault(a => IsFogModel(assetModel(a)!), assets[0]);
             int name = instances.SelectMany(x => x)
                 .Where(i => i.Bank == 2003 && i.ID == 11 && i.ArgData.Length >= 16 && i.ArgData[0] == 1 && U(i.ArgData, 4) == boss)
@@ -183,8 +201,8 @@ public static class ErBossArenas
         return fights;
     }
 
-    /// <summary>Elden Ring's fog wall assets (AEG099_0xx: boss fog, gate fog).</summary>
-    public static bool IsFogModel(string model) => model.StartsWith("AEG099", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Elden Ring's fog wall assets (AEG099_0xx: boss fog, gate fog), not its grace.</summary>
+    public static bool IsFogModel(string model) => model.StartsWith("AEG099", StringComparison.OrdinalIgnoreCase) && !IsGraceModel(model);
 
     // ---- The landing point ----
 
@@ -280,7 +298,10 @@ public static class ErBossArenas
             // be there during this time").
             float radius = Radius(members[0].Position, point);
             uint wavePoint = 0;
-            if (waves is not null && radius >= WaveRosters.MinErRadius)
+            float drop = MathF.Abs(members[0].Position.Y - point.Y);
+            if (waves is not null && drop > MaxDrop)
+                notes.Add($"{map}: {label}: the boss waits {drop:0} m above or below his fog wall: no wave survival here");
+            else if (waves is not null && radius >= WaveRosters.MinErRadius)
             {
                 for (; waveNumber < 30 && wavePoint == 0; waveNumber++)
                 {
@@ -345,11 +366,25 @@ public static class ErBossArenas
             var bosses = new List<WaveRosters.BossKind> { boss };
             bosses.AddRange(WaveRosters.FittingBosses(pool?.Bosses ?? [], a.Radius, boss.ModelName, a.Name, WaveRosters.Bosses - 1));
             var rosterNotes = new List<string>();
-            var roster = WaveRosters.Place(msb, entityBase, boss, boss.Position, a.Point, a.Radius, kinds, bosses, graces, taken, ref rosterNumber, rosterNotes, floor);
+            var roster = WaveRosters.Place(msb, entityBase, boss, boss.Position, a.Point, a.Radius, kinds, bosses, graces, taken, ref rosterNumber, rosterNotes, floor, waves.LevelOf);
             notes.AddRange(rosterNotes.Select(n => $"{map}: {n}"));
             result.Add(a with { Roster = roster });
         }
         return result;
+    }
+
+    /// <summary>Gives the wave rooms their numbers: the <paramref name="most"/> largest ones, in the list's order (once the first ones of the list, whatever their size).</summary>
+    public static void NumberWaves(List<Arena> arenas, int most, List<string> notes)
+    {
+        var chosen = arenas.Where(a => a.WavePoint > 0).OrderByDescending(a => a.Radius).ThenBy(a => a.Index).Take(most).Select(a => a.Index).ToHashSet();
+        int next = 0;
+        for (int i = 0; i < arenas.Count; i++)
+        {
+            bool wave = chosen.Contains(arenas[i].Index);
+            if (arenas[i].WavePoint > 0 && !wave)
+                notes.Add($"{arenas[i].Map}: {arenas[i].Name}: {arenas[i].Radius:0.#} m, the wave list ({most}) is full of larger rooms; no wave survival here");
+            arenas[i] = arenas[i] with { WaveIndex = wave ? next++ : -1 };
+        }
     }
 
     /// <summary>
@@ -510,10 +545,7 @@ public static class ErBossArenas
     public static List<string> DiagRosters(PorterContext ctx, GameArchives er, IReadOnlyCollection<MapId> only)
     {
         var notes = new List<string>();
-        PARAM? erNpc = null;
-        try { erNpc = ActionButtons.LoadRegulation(ctx).Get("NpcParam"); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"NpcParam unreadable ({ex.Message})"); }
-        var waves = new ErNpc(id => WaveRosters.HpOf(erNpc, id), id => EnemyPort.TeamOf(erNpc, id));
+        var waves = ErNpc.Load(ctx, notes);
         var rooms = new List<(MapId Map, MSBE Msb, List<Arena> Arenas)>();
         int count = 0;
         foreach (var map in CandidateMaps(er.Contains).Where(m => only.Count == 0 || only.Contains(m)))
@@ -553,11 +585,8 @@ public static class ErBossArenas
         catch (Exception ex) when (ex is not OutOfMemoryException) { npcNames = []; }
         string? Name(int id) => id > 0 && npcNames.TryGetValue(id, out var n) ? n : null;
         var notes = new List<string>();
-        // Wave rosters copy the room's map's own enemies: their HP and team from Elden Ring's NpcParam.
-        PARAM? erNpc = null;
-        try { erNpc = ActionButtons.LoadRegulation(ctx).Get("NpcParam"); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"Elden Ring NpcParam unreadable ({ex.Message}): rosters take any enemy"); }
-        var waves = new ErNpc(id => WaveRosters.HpOf(erNpc, id), id => EnemyPort.TeamOf(erNpc, id));
+        // Wave rosters copy the room's map's own enemies: their HP, team and area's strength from the mod's regulation (DS3's enemies are in it by now).
+        var waves = ErNpc.Load(ctx, notes);
         var arenas = new List<Arena>();
         var written = new List<string>();
         var wroteMaps = new List<(MapId Map, string ModMsb, DCX.CompressionInfo Compression)>();
@@ -593,20 +622,16 @@ public static class ErBossArenas
                 notes.Add($"{map}: left out, the list is full ({MaxArenas})");
                 break;
             }
-            int waveCount = arenas.Count(a => a.WaveIndex >= 0);
             foreach (var a in placed)
-            {
-                bool wave = a.WavePoint > 0 && waveCount < WaveRosters.MaxErWaves;
-                if (a.WavePoint > 0 && !wave)
-                    notes.Add($"{map}: {a.Name}: the wave list is full ({WaveRosters.MaxErWaves}); no wave survival here");
-                arenas.Add(a with { Index = arenas.Count, WaveIndex = wave ? waveCount++ : -1 });
-            }
+                arenas.Add(a with { Index = arenas.Count });
             Directory.CreateDirectory(Path.GetDirectoryName(modMsb)!);
             File.WriteAllBytes(modMsb, DcxPack.Compress(msb.Write(), compression));
             written.Add(msbPath);
             wroteMaps.Add((map, modMsb, compression));
             maps++;
         }
+
+        NumberWaves(arenas, WaveRosters.MaxErWaves, notes);
 
         // Second pass, once every room is known: the rosters, with bosses from every game's rooms that fit (a boss's
         // own room radius), and the maps' scripts switching the rosters off at load.

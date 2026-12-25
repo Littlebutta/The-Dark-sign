@@ -1159,6 +1159,15 @@ public static class BossArenas
         var ds3BossMembers = fightList.SelectMany(f => Members(ds3Msb, f.Boss)).ToHashSet();
         var kinds = rosters is null ? [] : WaveRosters.Kinds(msb, ds3Msb, rosters, ds3BossMembers);
         var bonfires = WaveRosters.BonfirePositions(ds3Msb, ds3);
+        // How strong each ported character's area is, by DS3's rows: the port's aren't written yet (AreaStrength).
+        var levels = new Dictionary<int, int?>();
+        if (rosters?.LevelOf is { } levelOf)
+        {
+            var parts = msb.Parts.Enemies.GroupBy(e => e.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().NPCParamID, StringComparer.Ordinal);
+            foreach (var e in ds3Msb.Parts.Enemies)
+                if (rosters.PartNames.TryGetValue(e.Name, out var erName) && parts.TryGetValue(erName, out int row) && !levels.ContainsKey(row))
+                    levels[row] = levelOf(e.NPCParamID);
+        }
         // A helper that attacks unseen is no boss for a wave (Lothric on his brother's back, the Demon Prince's orbs).
         var unseen = rosters is not { Unseen: { } drawnNever } ? []
             : ds3Msb.Parts.Enemies.Where(e => drawnNever(e.ModelName)).Select(e => rosters.PartNames.GetValueOrDefault(e.Name)).OfType<string>().ToHashSet();
@@ -1237,7 +1246,7 @@ public static class BossArenas
             {
                 var own = bossKinds.OrderBy(b => b.Fight == f ? 0 : 1).Select(b => b.Kind).ToList(); // the arena's own first
                 roster = WaveRosters.Place(msb, er, bossPart, bossPart.Position, f.Point, f.Radius, kinds, own, bonfires, taken, ref rosterNumber, notes,
-                    rosters.Floor);
+                    rosters.Floor, row => levels.GetValueOrDefault(row));
             }
             // Elden Ring's wave rooms mix in this map's kinds and this boss (in rooms at least as large as this arena).
             if (rosters is not null && bossPart is not null)
