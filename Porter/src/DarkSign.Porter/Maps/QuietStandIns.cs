@@ -97,14 +97,16 @@ public sealed class QuietStandIns
 
     /// <summary>
     /// The think row a DS3 person is placed on: a copy of the stand-in's row <paramref name="erThink"/> with DS3's
-    /// senses from DS3's row <paramref name="ds3Think"/>; the stand-in's own row when DS3's can't be read.
+    /// senses from DS3's row <paramref name="ds3Think"/>; the stand-in's own row when DS3's can't be read. A row that runs
+    /// DS3's scripts is one row whoever stands in: the scripts ask which row they run under ("am I the summoned phantom, 27320?"),
+    /// and know one number for it (<see cref="Enemies.AiPort.PersonThink"/>).
     /// </summary>
     public int ForPersonThink(int erThink, int ds3Think)
     {
         if (Ds3Think?[ds3Think] is null || erThink <= 0 || erThink >= RowBase || ds3Think <= 0 || ds3Think >= PersonStep)
             return erThink;
         lock (_thinks)
-            return Claim(_thinks, ds3Think, (From: erThink, Ds3: ds3Think), v => v.From == erThink);
+            return Claim(_thinks, ds3Think, (From: erThink, Ds3: ds3Think), v => v.From == erThink || PersonGoals?.ContainsKey(ds3Think) == true);
     }
 
     private static int Claim<T>(Dictionary<int, T> rows, int ds3Row, T value, Func<T, bool> same)

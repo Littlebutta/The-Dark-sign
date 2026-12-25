@@ -437,6 +437,8 @@ public static partial class ChrPort
         public ChrEffects? Effects;
         /// <summary>DS3's AI for the fully ported characters (<see cref="AiPort"/>): their NpcThinkParam rows, added by the params step.</summary>
         public List<(Plan Plan, AiPort.ChrAi Ai)> Ai = [];
+        /// <summary>The AI port itself, once its scripts are written: the maps' step gives their event flags numbers (<see cref="MapEvents.EnemyFlags"/>).</summary>
+        public AiPort? Scripts;
         /// <summary>The DS3 SpEffects the ported AI scripts check, pointed at their ported rows: the params step adds those rows.</summary>
         public IReadOnlyCollection<int> AiSpEffects = [];
         /// <summary>
@@ -850,6 +852,7 @@ public static partial class ChrPort
                     written.Add(full);
                 }
                 result.AiSpEffects = ai.SpEffectIds;
+                result.Scripts = ai;
                 File.WriteAllLines(ctx.WorkPath("reports", AiPort.ReportFile), ai.ReportLines());
                 Console.WriteLine($"enemies: {ai.Summary} (report: Work\\reports\\{AiPort.ReportFile})");
             }
@@ -1045,6 +1048,8 @@ public static partial class ChrPort
         using var er = ctx.OpenArchives(PorterGame.EldenRing);
         var result = Build(ctx, er, ds3);
         Console.WriteLine(ApplyParams(ctx, er, result));
+        if (result.Scripts is { } scripts)
+            Console.WriteLine(MapEvents.EnemyFlags(ctx, scripts, MapSlots.All.Where(s => !s.Probe).ToList()));
         var check = CheckOutputs(ctx, model => er.Contains($"/chr/{model}.chrbnd.dcx"));
         foreach (var line in check)
             Console.WriteLine(line);
@@ -1207,6 +1212,7 @@ public static partial class ChrPort
             if (ds3Think[id] is not { } row)
                 continue;
             rows++;
+            ai.PersonThink(id, QuietStandIns.PersonRowBase + id);
             int battle = AiPort.IntCell(row, "battleGoalId"), logic = AiPort.IntCell(row, "logicId");
             var (erBattle, battleNote) = battle > 0 ? ai.PortBattle(battle) : (null, "");
             var (erLogic, logicNote) = logic > 0 ? ai.PortLogic(logic) : (null, "");

@@ -334,6 +334,32 @@ public sealed class HksChunk
     }
 
     /// <summary>
+    /// The functions the main chunk puts into goals of its own ("RegisterTableGoal(GOAL_X, ...)", then "Goal.Activate =
+    /// function ..."), by the goal's name and theirs.
+    /// </summary>
+    public Dictionary<(string Goal, string Name), Function> TableGoals()
+    {
+        var result = new Dictionary<(string, string), Function>();
+        var inRegister = new Dictionary<int, Function>();
+        string? global = null, goal = null;
+        string? Text(int k) => k >= 0 && k < Main.Constants.Count ? Main.Constants[k].AsString : null;
+        foreach (var i in Main.Instructions)
+        {
+            if (Op(i) == 5)
+            {
+                if (global == "RegisterTableGoal")
+                    goal = Text(Bx(i));
+                global = Text(Bx(i));
+            }
+            else if (Op(i) == ClosureOp && Bx(i) < Main.Functions.Count)
+                inRegister[A(i)] = Main.Functions[Bx(i)];
+            else if (Op(i) == 9 && goal is not null && Text(B(i) - 250) is { } name && inRegister.TryGetValue(C(i), out var f))
+                result[(goal, name)] = f;
+        }
+        return result;
+    }
+
+    /// <summary>
     /// Whether two functions are the same code: instructions, constants and nested functions (names aside). The line the
     /// function starts on (fixed bytes 0-3) doesn't count: DS3's and Elden Ring's table_ai_common.lua have the very same
     /// RegisterTableGoal on other lines, and up to 2026-11-27 that made it "different", so ported scripts called a lifted

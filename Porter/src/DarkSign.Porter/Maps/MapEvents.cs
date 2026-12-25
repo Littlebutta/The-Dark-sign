@@ -181,6 +181,25 @@ public static class MapEvents
     private static IEnumerable<long> CommonCalls(EMEVD.Event e) =>
         e.Instructions.Where(i => i.Bank == 2000 && i.ID == 6 && i.ArgData.Length >= 4).Select(i => (long)BitConverter.ToUInt32(i.ArgData, 0));
 
+    /// <summary>
+    /// Gives the event flags the ported enemies' AI scripts ask about (<see cref="Enemies.MapNumbers"/>) the numbers the
+    /// converted map scripts use, and writes those scripts again. After <see cref="Port"/>, which settles the flag table.
+    /// </summary>
+    public static string EnemyFlags(PorterContext ctx, Enemies.AiPort scripts, IReadOnlyList<MapSlots.Slot> slots)
+    {
+        var path = ctx.ModPath(FlagFile);
+        var flags = FlagMap.Load(path);
+        flags.Built = true;
+        var defs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common")));
+        var mover = new EventPort(defs, defs, slots.Select(s => (s.Ds3, s.Er)).Distinct().ToList(), flags);
+        var found = new SortedDictionary<int, int>();
+        var changed = scripts.WithFlags(f => checked((int)mover.Move(f, EventPort.Kind.Flag)), found);
+        foreach (var (file, bytes) in changed)
+            File.WriteAllBytes(ctx.ModPath(file.TrimStart('/').Split('/')), bytes);
+        flags.Save(path);
+        return $"enemy scripts' flags: {found.Count} of DS3's event flags in {changed.Count} script files now have the map scripts' numbers ({string.Join(", ", found.Select(f => $"{f.Key} {f.Value}"))})";
+    }
+
     /// <summary>Reads both games' scripts, converts them and writes the slot scripts, common_func and the flag table.</summary>
     /// <param name="cutscenes">DS3 cutscene ID -> Elden Ring ID of each cutscene the cutscene port converted (<see cref="CutscenePort"/>); null or empty: none.</param>
     public static string Port(PorterContext ctx, GameArchives ds3, GameArchives er, IReadOnlyList<MapSlots.Slot> slots,
