@@ -379,6 +379,17 @@ public static class EffectSelfTest
               && Hit(5, 0, 3, 4, 4).SequenceEqual([3, 10, 0, 3, 1]) && Hit(6, 4, -1, -1, 0).SequenceEqual([3, 255, 0, 255, 1]),
             "hits: DS3's slash, strike, thrust and plain are one number lower, its elements, materials and sizes Elden Ring's; the weapon's own stays the weapon's");
 
+        var ds3Named = Param(("pad1", U8));
+        var erNamed = Param(("atkBehaviorId", U8));
+        int Named(int id, int ds3Name, int template)
+        {
+            var to = Add(erNamed, id, ("atkBehaviorId", template));
+            HitKinds.Attack(Add(ds3Named, id, ("pad1", ds3Name)), to);
+            return Convert.ToInt32(to.Cells[0].Value);
+        }
+        Check(Named(1, 0, 9) == 9 && Named(2, 1, 0) == 1 && Named(3, 9, 9) == 2 && Named(4, 6, 0) == HitKinds.Shove && Named(5, 7, 0) == 107 && Named(6, 5, 0) == 0,
+            "hits: an attack names itself to the script as in DS3 (roll, shove, kick, burning ground), under numbers Elden Ring's scripts don't use for something else");
+
         // The noise an attack makes: DS3's distances under numbers that mean others in Elden Ring.
         var ds3Noise = Param(("Radius", F32), ("lifeFrame", F32), ("bSpEffectEnable", U8), ("Type", U8), ("fakeTargetType", U8), ("InterestCategory", U8));
         var erNoise = Param(("radius", F32), ("lifeFrame", F32), ("bSpEffectEnable", U8), ("type", U8), ("opposeTarget", U8), ("friendlyTarget", U8), ("rank", U8), ("aiSoundLevel", U8));

@@ -252,7 +252,25 @@ internal static class ScriptRulesSelfTest
         Waits("... not one that fights already", Passive, "ExecPassiveTransition", [1.0, 0.0, 0.0, 0.0], [], (1008, 6));
         Waits("a guard attack is made from any stance", "attack 3104, = 1", "ExecAIAttack", [3104.0, 0.0], []);
         Waits("... every other attack is the shared script's", "shared ExecAIAttack(3000,0), = 7", "ExecAIAttack", [3000.0, 0.0], []);
-        check($"every character: the report counts them ({alwaysNote})", alwaysNote.EndsWith($", {ScriptRules.Always.Count} its waiting pose, alert state and guard attacks", StringComparison.Ordinal));
+        Waits("a landing from 30 m doesn't kill what has health left", "= 0", "IsDead", [], [], (201, 1), (224, 3000));
+        Waits("... what has none is dead", "= 1", "IsDead", [], [], (201, 1), (224, 3000), (1000, 0));
+        Waits("one that is killed in the air falls on", "= 0", "ExecLand", [0.0], [], (201, 0), (224, 3000), (1000, 0), (256, 1));
+        Waits("... and dies after 60 m, alive or not", "W_DeathStartDefault, = 1", "ExecLand", [0.0], [], (201, 0), (224, 6100));
+        Waits("... not before", "= 0", "ExecLand", [0.0], [], (201, 0), (224, 5900));
+        Waits("... unless an effect forbids it", "= 0", "ExecLand", [0.0], [], (201, 0), (224, 6100), (305, 1));
+        Waits("... one that fell off a ladder dead is the shared script's", "shared ExecLand(4), = 7", "ExecLand", [4.0], [], (201, 0), (224, 6100));
+        Waits("... and so is a landing, and a place where falling kills", "shared ExecLand(0), = 7", "ExecLand", [0.0], [], (201, 1), (224, 3000));
+        Waits("... where falling kills", "shared ExecLand(0), = 7", "ExecLand", [0.0], [], (201, 0), (202, 2));
+        Waits("a step off a low ledge needs no landing", "act 158, W_Idle, = 1", "ExecLand", [0.0], [], (201, 1), (224, 150));
+        Waits("... unless the drop killed it", "shared ExecLand(0), = 7", "ExecLand", [0.0], [], (201, 1), (224, 150), (1000, 0));
+        Waits("... or a script waits to move it", "shared ExecLand(0), = 7", "ExecLand", [0.0], [], (201, 1), (224, 150), (346, 1));
+        Waits("... a higher one does", "shared ExecLand(0), = 7", "ExecLand", [0.0], [], (201, 1), (224, 250));
+        const int Pushed = 6000 - ScriptRules.OwnBase, NotPushed = 6020 - ScriptRules.OwnBase;
+        Waits("a small deacon a big one walks into steps aside, to the right", Hit + "W_Event20003, = 1", "ExecDamage", two, [Pushed], (334, 1), (222, 1), (236, 8));
+        Waits("... or away from it", Hit + "W_Event20000, = 1", "ExecDamage", two, [Pushed], (334, 1), (222, 2), (236, 8));
+        Waits("... not while nothing pushes it", "shared ExecDamage(0,1), = 7", "ExecDamage", two, [Pushed, NotPushed], (334, 1), (222, 2), (236, 8));
+        Waits("... and nobody else does", "shared ExecDamage(0,1), = 7", "ExecDamage", two, [], (334, 1), (222, 2), (236, 8));
+        check($"every character: the report counts them ({alwaysNote})", alwaysNote.EndsWith($", {ScriptRules.Always.Count} its waiting pose, alert state, guard attacks, falls and shoves", StringComparison.Ordinal));
 
         check("script rules: a character gets the rules of the marks it carries, all of them",
             ScriptRules.For(new HashSet<int> { 5741, 400 }).Select(r => r.Function).SequenceEqual(["ExecDamage", "ExecDeath"]) && ScriptRules.For(new HashSet<int> { 5712 }).Count == 0);

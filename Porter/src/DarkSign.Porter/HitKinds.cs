@@ -18,6 +18,10 @@ namespace DarkSign.Porter;
 /// 14 strong magic; Elden Ring with 1 leather, 4 stone, 6 nothing, and has no column past 6 (+0xd3e440).</item>
 /// <item><c>atkPow_forSfx</c>, the size of that effect: DS3 0 small, 1 normal, 2 large; Elden Ring 0 normal, 1 small, 2 large
 /// (HitEffectSfxParam: effects 201000, 201001, 201002 for metal in both games).</item>
+/// <item><c>atkBehaviorId</c>, the name an attack gives itself to the script of whoever it hits (env 334). It is the byte
+/// Paramdex calls pad1 in DS3's attacks. DS3: 1 a roll, 2 heavy blows of the largest weapons, 3 a parry by an item, 5 the Jailers' branding iron,
+/// 6 the shove of a big deacon, 7 a kick, 9 burning ground (its c9997.hks names 1, 3, 6, 7 and 9). Elden Ring: 1 a roll, 2 no twitch on
+/// top of the move (its own burning ground says so), and other things from 4 to 16.</item>
 /// </list>
 /// </summary>
 internal static class HitKinds
@@ -61,9 +65,27 @@ internal static class HitKinds
     /// <summary>The size of the hit effect. 4 is DS3's smallest (arrows and bolts: the metal effect 201000).</summary>
     public static int Size(int ds3) => ds3 switch { 0 or 4 => 1, 1 => 0, _ => ds3 };
 
+    /// <summary>DS3's names for attacks that Elden Ring has no number for, above every one its scripts ask about.</summary>
+    private const int OwnNames = 100;
+
+    /// <summary>What the shove of a big deacon calls itself (<see cref="Enemies.ScriptRules.Always"/> answers it).</summary>
+    public const int Shove = OwnNames + 6;
+
+    /// <summary>The name an attack gives itself, 0 for one without (or whose meaning only DS3's player script knows).</summary>
+    public static int Name(int ds3) => ds3 switch
+    {
+        1 => 1,
+        3 or 6 or 7 => OwnNames + ds3,
+        9 => 2,
+        _ => 0,
+    };
+
     /// <summary>Lays DS3's kind of hit over a ported attack row (AtkParam_Pc or AtkParam_Npc).</summary>
     public static void Attack(PARAM.Row ds3, PARAM.Row er)
     {
+        // A weapon's attack without a name keeps the template's: Elden Ring counts a player's hits in a row by it (9).
+        if (Name(ParamDefaults.Int(ds3, "pad1")) is > 0 and var name)
+            ParamDefaults.Set(er, "atkBehaviorId", name);
         Convert(ds3, "atkAttribute", er, "atkAttribute", Blow);
         Convert(ds3, "spAttribute", er, "spAttribute", v => Element(v).Element);
         Convert(ds3, "spAttribute", er, "spAttributeVariationValue", v => Element(v).Look);
