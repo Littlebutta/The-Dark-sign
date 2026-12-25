@@ -439,6 +439,8 @@ public static partial class ChrPort
         public List<(Plan Plan, AiPort.ChrAi Ai)> Ai = [];
         /// <summary>The AI port itself, once its scripts are written: the maps' step gives their event flags numbers (<see cref="MapEvents.EnemyFlags"/>).</summary>
         public AiPort? Scripts;
+        /// <summary>The moves each DS3 character's own AI scripts name (<see cref="AiPort.AskableFor"/>), for the finished build's check (<see cref="EnemyParity"/>).</summary>
+        public IReadOnlyDictionary<int, IReadOnlySet<int>>? Askable;
         /// <summary>The DS3 SpEffects the ported AI scripts check, pointed at their ported rows: the params step adds those rows.</summary>
         public IReadOnlyCollection<int> AiSpEffects = [];
         /// <summary>
@@ -671,7 +673,7 @@ public static partial class ChrPort
                     if (borrowed[ds3.Chr].Count > 0 || ds3Think.Rows.Any(r => r.ID / 100 == ds3.Chr))
                         askable[ds3.Chr] = ai.AskableFor(ds3.Chr, ds3Think, 0, 999_999, borrowed[ds3.Chr]);
                 }
-                ChrStandIns.Named = askable;
+                result.Askable = ChrStandIns.Named = askable;
                 // The scripts' SpEffect checks point at the rows of what gives the effect: the enemies' (700,000,000 + DS3 ID),
                 // or the ported weapons', spells' and items'.
                 if (fx is not null && ctx.LoadParams(PorterGame.DarkSouls3).Get("SpEffectParam") is { } ds3Sp)
@@ -1052,6 +1054,7 @@ public static partial class ChrPort
         Console.WriteLine(ApplyParams(ctx, er, result));
         if (result.Scripts is { } scripts)
             Console.WriteLine(MapEvents.EnemyFlags(ctx, scripts, MapSlots.All.Where(s => !s.Probe).ToList()));
+        Console.WriteLine(EnemyParity.Run(ctx, ds3, er, result.Askable));
         var check = CheckOutputs(ctx, model => er.Contains($"/chr/{model}.chrbnd.dcx"));
         foreach (var line in check)
             Console.WriteLine(line);
@@ -1669,6 +1672,21 @@ public static partial class ChrPort
     }
 
     /// <summary>
+    /// The files of a DS3 character's animation binders. A variant (c2191) plays its base's animations (c2190): its own
+    /// files first, then the base's.
+    /// </summary>
+    internal static List<BinderFile> Ds3AnimationFiles(GameArchives ds3, int chr) =>
+        Ds3AnimationSources(chr).SelectMany(source => ds3.Entries
+                .Where(e => e.Path is { } p && Regex.IsMatch(ItemText.Leaf(p), $@"^c{source:D4}(_.*)?\.anibnd\.dcx$", RegexOptions.IgnoreCase))
+                .OrderBy(e => e.Path, StringComparer.Ordinal)
+                .SelectMany(e => BND4.Read(ds3.Read(e.Path!)).Files))
+            .ToList();
+
+    /// <summary>The (section, ID) of a move file's name (<see cref="IsMoveFile"/>): a001_003000.hkx is (1, 3000).</summary>
+    internal static (int Section, int Id) MoveKey(string leaf) =>
+        AnimLeaf().Match(leaf) is { Success: true } m ? (int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value)) : default;
+
+    /// <summary>
     /// DS3 characters with no animations of their own, and the character whose animations they play
     /// (<see cref="PickAnimationDonors"/>), set while the plans are made.
     /// </summary>
@@ -2079,12 +2097,7 @@ public static partial class ChrPort
     {
         bool canReact = reacts;
         reacts = false;
-        // A DS3 variant (c2191) plays its base's animations (c2190): its own files first, then the base's.
-        var ds3Files = Ds3AnimationSources(x).SelectMany(chr => ds3.Entries
-                .Where(e => e.Path is { } p && Regex.IsMatch(ItemText.Leaf(p), $@"^c{chr:D4}(_.*)?\.anibnd\.dcx$", RegexOptions.IgnoreCase))
-                .OrderBy(e => e.Path, StringComparer.Ordinal)
-                .SelectMany(e => BND4.Read(ds3.Read(e.Path!)).Files))
-            .ToList();
+        var ds3Files = Ds3AnimationFiles(ds3, x);
         var ds3SkeletonFile = ds3Files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals("skeleton.hkx", StringComparison.OrdinalIgnoreCase));
         if (ds3SkeletonFile is null)
         {

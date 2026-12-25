@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text;
 using SoulsFormats;
 using ChrPort = DarkSign.Porter.Enemies.ChrPort;
+using EnemyParity = DarkSign.Porter.Enemies.EnemyParity;
 
 namespace DarkSign.Porter.Maps;
 
@@ -440,6 +441,8 @@ public static class MapPorter
                     report.AppendLine($"enemy params: script item lots and behaviours not read ({ex.Message}); the scripts keep DS3's numbers");
                 }
             Step(report, "enemy params", () => ChrPort.ApplyParams(ctx, er, enemyPort, _quiet));
+            // The finished enemies against DS3's own files: hits, shots, effects and AI moves (EnemyParity).
+            Step(report, "enemies against DS3", () => EnemyParity.Run(ctx, ds3, er, enemyPort.Askable));
         }
         // DS3's humans in their DS3 armour: models, materials and the rows the placed people name.
         if (_armour is { StandIns.Count: > 0 } armour && ported.Count > 0)

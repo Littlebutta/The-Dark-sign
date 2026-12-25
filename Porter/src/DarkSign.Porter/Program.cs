@@ -49,6 +49,7 @@ const string Usage = """
       enemy-diag looks                  every DS3 character's materials: shader, blending, vertex colours, and where each texture is
       enemy-diag cloth                  the cloth port on every cloth file of both games: Elden Ring's against the rules, DS3's converted (read only)
       enemy-diag parts                  the numbers both games' armour, bodies, faces and hair are shown and hidden by, and which parts have moving cloth (read only)
+      enemy-diag parity                 a finished build's enemies against DS3: moves, hits, shots, effects and the moves the AI asks for (read only; Work\\reports\\enemy-parity.tsv)
       object-diag model <binder>...  a DS3 objbnd's or ported asset binder's models (how meshes hang on nodes), skeleton and TAE events
       object-anim-test <o304822>...  convert DS3 objects' animations into Work\\scratch\\object-anims as port-maps would, and read them back
       object-sound-test <o311500>...  build DS3 objects' sound banks into Work\\scratch\\object-sounds as port-maps would, and check them
