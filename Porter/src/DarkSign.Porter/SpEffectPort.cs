@@ -281,6 +281,9 @@ public sealed class SpEffectPort
         ("fallDamageRate", "fallDamageRate", 1), ("throwCondition", "throwCondition", 0), ("moveType", "moveType", 0),
         ("defFlickPower", "defFlickPower", 0), ("changeSuperArmorPoint", "changeSuperArmorPoint", 0),
         ("Unk30", "saReceiveDamageRate", 1),
+        // How hard its hits knock back instead of the attacks' own level (0x167, the same byte in both): DS3's weapon arts
+        // done without focus points hit weakly with it. Both games have these effects under the same numbers (120020: 3).
+        ("DamageChangeState [ON_OFF]", "repAtkDmgLv", 0),
         ("Unk16", "darkDiffence", 0), ("Unk17", "darkAttackRate", 1), ("Unk36", "defObjDmgCorrectRate", 1),
         ("UnkDamageRate0", "slashAttackRate", 1), ("UnkDamageRate1", "blowAttackRate", 1),
         ("UnkDamageRate2", "thrustAttackRate", 1), ("UnkDamageRate3", "neutralAttackRate", 1),

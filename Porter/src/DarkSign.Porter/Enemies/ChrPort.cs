@@ -2890,6 +2890,9 @@ public static partial class ChrPort
         // How far a body leans with the slope it stands on (+0x8aaac0; Elden Ring +0x3c76e0). The rest of that rule is
         // among NeutralFields.
         ["maxundurationang"] = "forwardundulationlimit",
+        // The cone under a huge character in which it can't be locked on to (0x220): Yhorm 20, the Old Demon King 50, the
+        // Storm King and Oceiros 25, Midir and Aldrich 90.
+        ["lockcorrection"] = "disablelockonang",
     };
 
     /// <summary>
@@ -2909,7 +2912,7 @@ public static partial class ChrPort
     [
         "behaviorvariationid", "aithinkid", "nameid", "hp", "mp", "getsoul", "stamina", "humanitylotid", "gameclearspeffectid",
         "animidoffset", "ghostmodelid", "defaultlodparamid", "knockbackparamid", "teamtype", "npctype", "drawtype",
-        "vowtype0", "hitheight", "hitradius", "useragdollcamhit", "deactivatedistance", "lockcamparamid", "resisttoxic", "toxicguardresist",
+        "vowtype0", "hitheight", "hitradius", "deactivatedistance", "lockcamparamid", "resisttoxic", "toxicguardresist",
         "speffectid*", "dbgbehavior*", "normalchange*", "modeldispmask*", "itemlotid*",
     ];
 
@@ -3119,12 +3122,18 @@ public static partial class ChrPort
     /// also Elden Ring's usual value.</item>
     /// <item>isUseFootIKNormalByUnduration, useUndulationAddAnimFB: Elden Ring's leaning by where the feet landed, or by
     /// a lean animation of its own; DS3 leans by the ground under the body.</item>
+    /// <item>resistCorrectId_*: Elden Ring makes an enemy harder to poison, bleed or freeze each time it has worked
+    /// (ResistCorrectParam). DS3's program knows no such table: its enemies bleed as easily the fifth time.</item>
+    /// <item>lockScoreOffset: how readily the lock-on picks it (the skeletons' template +100, the crabs' -40).</item>
+    /// <item>isRideAtkTarget: takes more from attacks on horseback (the Deacons had it).</item>
     /// </list>
     /// </summary>
     internal static readonly (string Field, double Value)[] NeutralFields =
     [
         ("saRecoveryRate", 99), ("retargetMoveRate", 1), ("isSkipWeakDamageAnim", 0),
         ("sideUndulationLimit", 0), ("undulationCorrectGain", 0.1), ("isUseFootIKNormalByUnduration", 0), ("useUndulationAddAnimFB", 0),
+        .. new[] { "poison", "disease", "blood", "curse", "freeze", "sleep", "madness" }.Select(status => ($"resistCorrectId_{status}", -1d)),
+        ("lockScoreOffset", 0), ("isRideAtkTarget", 0),
     ];
 
     /// <summary>Sets every <see cref="NeutralFields"/> field; returns how many changed.</summary>
@@ -3272,13 +3281,32 @@ public static partial class ChrPort
     /// 1.0.410 the row kept the template's capsules (Ariandel's wolf: 1.2 / 0.6 for DS3's 1.7 / 0.55). After that the
     /// second one was the template's, scaled by how much the first one changed. DS3 makes it slimmer on the characters
     /// you fight up close: the Dragonslayer Armour's radius is 0.5 m inside a body of 1.5 m, the Dancer's 1.2 inside 1.8.
+    /// <para>
+    /// 38 huge characters (Vordt, Gundyr's Pus of Man form, the Demon Prince, Aldrich, Midir, the mimics...) are bumped into limb by
+    /// limb instead: DS3's useRagdoll says that others touch the capsules on their bones (<see cref="ChrHitShapes"/>) and not
+    /// that one. Elden Ring's is a group, <see cref="LimbGroup"/>. It was the template's: ten of the 38 were one round post,
+    /// and the arms, cloak and weapons of others (the Dancer, the Dragonslayer Armour, Lorian, Pontiff, the skeletons)
+    /// pushed the player about.
+    /// </para>
     /// </summary>
     public static void CopyBodySize(PARAM.Row ds3, PARAM.Row row)
     {
         foreach (var (from, to) in BodySizes)
             if (Cell(ds3, from)?.Value is float size and > 0 && Cell(row, to) is { Value: float } cell)
                 Set(cell, size);
+        if (Cell(ds3, "useRagdoll") is { Value: not null } limbs && Cell(row, "chrHitGroupAndNavimesh") is { } group)
+            Set(group, Convert.ToInt32(limbs.Value) != 0 ? LimbGroup : 0);
     }
+
+    /// <summary>
+    /// Elden Ring's chrHitGroupAndNavimesh for a character others touch limb by limb. Both programs were read, and their
+    /// tables of what collides with what worked out by running the code that fills them (2026-12-25): with DS3's useRagdoll the
+    /// capsule goes on layer 5, which only meets other such capsules, and the limbs on layer 17, which everybody else runs into
+    /// (DS3 1.15.2 +0x9db638, +0x5c7031, table +0x7d1edb). Elden Ring's group 5 does the same with its layers 9 and 39 (+0x462380,
+    /// +0x3c9e85, table +0xc5f6b0); in 0 the limbs meet nobody. Its 2 and 3 are steps between, for its flying and its small
+    /// characters, which DS3 doesn't have.
+    /// </summary>
+    internal const int LimbGroup = 5;
 
     /// <summary>
     /// The last safety net: every NpcParam row the maps and the F1 spawn list name exists, at least as a plain copy of
