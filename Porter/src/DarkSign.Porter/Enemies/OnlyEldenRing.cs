@@ -62,8 +62,8 @@ public static class OnlyEldenRing
         return true;
     }
 
-    private static string? Method(HksChunk.Function f, uint i) =>
+    internal static string? Method(HksChunk.Function f, uint i) =>
         HksChunk.Op(i) == OpSelf && HksChunk.B(i) == 0 && HksChunk.C(i) - FirstConstant is >= 0 and var k && k < f.Constants.Count ? f.Constants[k].AsString : null;
 
-    private static string? Global(HksChunk.Function f, uint i) => HksChunk.Op(i) == OpGetGlobal && HksChunk.Bx(i) < f.Constants.Count ? f.Constants[HksChunk.Bx(i)].AsString : null;
+    internal static string? Global(HksChunk.Function f, uint i) => HksChunk.Op(i) == OpGetGlobal && HksChunk.Bx(i) < f.Constants.Count ? f.Constants[HksChunk.Bx(i)].AsString : null;
 }

@@ -170,7 +170,7 @@ public sealed class AiPort
     private readonly bool _pathActs;
 
     private const int BackToChest = 11710;
-    private readonly bool _mimicsReturn, _fights, _finds, _passed, _summonsStay;
+    private readonly bool _mimicsReturn, _idles, _fights, _finds, _passed, _summonsStay;
 
     /// <param name="erCommon">Elden Ring's aicommon.luabnd.</param>
     /// <param name="erHas">Whether Elden Ring's archives hold this path (for free goal numbers).</param>
@@ -208,7 +208,8 @@ public sealed class AiPort
         _passed = Teach(OnlyEldenRing.TopLeaf, OnlyEldenRing.PatchTop)[0] & Teach(OnlyEldenRing.CommonLogicLeaf, OnlyEldenRing.PatchOrders)[0] & logic[3];
         // Elden Ring's shared idle script still sends whoever carries DS3's 11710 back into its chest (a mimic: move 3020),
         // but its own row of that number is something else that nothing gives, so it is asked about the ported one.
-        _mimicsReturn = Teach("non_battle_act.lua", idle => RenumberSpEffectIds(idle, id => id == BackToChest ? ChrEffects.SpEffectId(id) : null, null, out _) > 0)[0];
+        var idling = Teach(IdleActs.Leaf, idle => RenumberSpEffectIds(idle, id => id == BackToChest ? ChrEffects.SpEffectId(id) : null, null, out _) > 0, IdleActs.Patch);
+        (_mimicsReturn, _idles) = (idling[0], idling[1]);
         foreach (var f in erCommon.Files)
         {
             _erLeaves.Add(ItemText.Leaf(f.Name));
@@ -1367,7 +1368,9 @@ public sealed class AiPort
         yield return _passed ? "# DS3's enemies below a ledge you stand on stay there instead of running for cover or charging when hit, and the map script's orders reach their own scripts, not Elden Ring's shared one"
             : $"# FAIL {PathActs.Leaf}, {OnlyEldenRing.TopLeaf} or {OnlyEldenRing.CommonLogicLeaf} isn't the one expected: DS3's enemies below a ledge run for cover or charge when hit, or walk home when their map's script gives them an order";
         yield return _mimicsReturn ? $"# mimics left alone go back into their chest: Elden Ring's shared idle script asks about the ported mark ({BackToChest})"
-            : $"# FAIL non_battle_act.lua doesn't ask about {BackToChest}: mimics left alone don't go back into their chest";
+            : $"# FAIL {IdleActs.Leaf} doesn't ask about {BackToChest}: mimics left alone don't go back into their chest";
+        yield return _idles ? "# DS3's enemies without a fight keep close to their place in a marching group, leave it when their map's script tells them to and wander no farther than DS3's (added to Elden Ring's shared idle script)"
+            : $"# FAIL {IdleActs.Leaf} isn't the one expected: DS3's enemies march by fits and starts, stay in their group when their map's script sends them away and wander 12 m from their spot";
         yield return $"# {_orderNotes.Count} DS3 marching orders of groups added to aicommon: {string.Join(", ", _orderNotes)}";
         yield return $"# {_sharedNotes.Count} goals another script switches to, also loaded with aicommon: {string.Join(", ", _sharedNotes)}";
         yield return $"# {_newGoals.Count} goal numbers added to goal_list: {string.Join(", ", _newGoals.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";
