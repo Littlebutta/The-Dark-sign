@@ -914,6 +914,17 @@ public static partial class MapPortChecks
         Expect((short)chair["hp"].Value == 1 && (ushort)wall["defense"].Value == 90 && (byte)wall["isBreakByPlayerCollide"].Value == 1 && (byte)chair["isBreakByPlayerCollide"].Value == 0,
             "DS3's hit points, defence and break-by-collide");
         Expect((byte)chair["behaviorType"].Value == 0, "behaviorType 0, as Elden Ring's crates have");
+        var ds3 = new PARAMDEF { ParamType = "OBJECT_PARAM_ST", DataVersion = 1 };
+        foreach (var name in new[] { "HP", "isBreakByPlayerCollide", "isAnimBreak" })
+            ds3.Fields.Add(new PARAMDEF.Field(ds3, PARAMDEF.DefType.s16, name));
+        bool CanBreak(short hp, short collide, short anim)
+        {
+            var row = new PARAM.Row(1, "", ds3);
+            (row["HP"].Value, row["isBreakByPlayerCollide"].Value, row["isAnimBreak"].Value) = (hp, collide, anim);
+            return ObjectPort.CanBreak(row);
+        }
+        Expect(CanBreak(1, 0, 0) && CanBreak(0, 0, 0) && CanBreak(-1, 0, 1) && !CanBreak(-1, 1, 0) && !CanBreak(-1, 0, 0),
+            "without hit points a player walking into it breaks nothing (o381041, 184 with its twin in the Catacombs): it stands, and is solid");
         Expect((short)param[920002]["hp"].Value == -1 && (short)param[920003]["hp"].Value == -1 && (byte)param[920003]["behaviorType"].Value == 1,
             "an object that breaks by animation, and a still one, never break");
         Expect((byte)param[920004]["isLadder"].Value == 1 && (byte)param[920004]["behaviorType"].Value == 0,

@@ -926,6 +926,14 @@ public sealed class ObjectPort
     public static string GeomHkxBndPath(string asset) => $"/asset/aeg/{asset[..6].ToLowerInvariant()}/{asset.ToLowerInvariant()}_l.geomhkxbnd.dcx";
 
     /// <summary>
+    /// Whether DS3 breaks an object: it has hit points, or an animation breaks it. "Broken by a player walking into it"
+    /// counts for nothing without hit points (DS3 1.15.2 +0x660590 looks at them first): the 184 objects o381041 and
+    /// o381043 of the Catacombs have that mark and hit points -1. They stand for good, solid; taken for breaking
+    /// objects, they had no collision.
+    /// </summary>
+    public static bool CanBreak(PARAM.Row ds3) => Number(ds3, "HP") >= 0 || Number(ds3, "isAnimBreak") != 0;
+
+    /// <summary>
     /// Objects that move: animations, nodes and moving collision (on the moving pass). Breaking objects stay
     /// still (their animations are the breaking; ported, they would block the way while unbreakable), but for those
     /// a script breaks: standing still they had no collision either, so every illusory wall could be walked through,
@@ -972,7 +980,7 @@ public sealed class ObjectPort
         asset.Struck = ScriptStruck.Contains(asset.Ds3Model);
         if (_objectParam is not null && int.TryParse(asset.Ds3Model.AsSpan(1), out var objectId) && _objectParam[objectId] is { } row)
         {
-            asset.Breakable = Number(row, "HP") >= 0 || Number(row, "isBreakByPlayerCollide") != 0 || Number(row, "isAnimBreak") != 0;
+            asset.Breakable = CanBreak(row);
             asset.Hp = (int)Number(row, "HP");
             asset.Defense = (int)Number(row, "Defense");
             asset.BreakByPlayerCollide = Number(row, "isBreakByPlayerCollide") != 0;
