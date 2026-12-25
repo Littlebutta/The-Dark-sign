@@ -74,6 +74,7 @@ public static class RunEvents
         ("map states", FlagBlock + 3600, 260),
         ("DS3 setup rules", Ds3Setup.FirstRuleEventId, 10),
         ("visited maps", VisitedMaps.FirstEventId, VisitedMaps.MaxPlaces),
+        ("after an ending", Endings.EventId, 1),
         ("Elden Ring boss warps", ErBossArenas.EventId(0), ErBossArenas.MaxArenas),
     ];
 

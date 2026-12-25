@@ -40,6 +40,8 @@ public static partial class MapPortChecks
         { "name": "Set Event Flag", "index": 2, "args": [ { "name": "Event Flag ID", "type": 5 }, { "name": "Flag State", "type": 0 } ] },
         { "name": "Warp Player", "index": 14, "args": [ { "name": "Area ID", "type": 0 }, { "name": "Block ID", "type": 0 }, { "name": "Initial Area Entity ID", "type": 2 } ] } ] },
       { "index": 2004, "instrs": [
+        { "name": "Set Character Immortality", "index": 12, "args": [ { "name": "Entity ID", "type": 5 }, { "name": "Disabled/Enabled", "type": 0 } ] },
+        { "name": "Clear SpEffect", "index": 21, "args": [ { "name": "Entity ID", "type": 5 }, { "name": "SpEffect ID", "type": 5 } ] },
         { "name": "Set Character Remaining Yoel Levels", "index": 60, "args": [ { "name": "Level Count", "type": 0 } ] } ] }
     ] }
     """;
@@ -77,7 +79,10 @@ public static partial class MapPortChecks
           { "name": "Base Event Flag ID", "type": 2 }, { "name": "Number of Used Flag Bits", "type": 2 }, { "name": "Operand", "type": 5 },
           { "name": "Base Event Flag ID (Operand)", "type": 2 }, { "name": "Number of Used Event Flag Bits (Operand)", "type": 2 },
           { "name": "Calculation Type", "type": 3 } ] },
-        { "name": "Warp Player", "index": 14, "args": [ { "name": "Area ID", "type": 0 }, { "name": "Block ID", "type": 0 }, { "name": "Initial Area Entity ID", "type": 2 } ] } ] }
+        { "name": "Warp Player", "index": 14, "args": [ { "name": "Area ID", "type": 0 }, { "name": "Block ID", "type": 0 }, { "name": "Initial Area Entity ID", "type": 2 } ] } ] },
+      { "index": 2004, "instrs": [
+        { "name": "Set Character Immortality", "index": 12, "args": [ { "name": "Entity ID", "type": 2 }, { "name": "Disabled/Enabled", "type": 0 } ] },
+        { "name": "Clear SpEffect", "index": 21, "args": [ { "name": "Entity ID", "type": 2 }, { "name": "SpEffect ID", "type": 5 } ] } ] }
     ] }
     """;
 
@@ -86,6 +91,30 @@ public static partial class MapPortChecks
         yield return ("common: the rest of DS3's common.emevd runs in a DS3 run, each event numbered as its own DS3 flag (slots as one saved range)", Ds3CommonEvents);
         yield return ("setup: DS3's new-game events (started by DS3's common event 50, flags only) run from Elden Ring's event 0, once per save on a saved flag", Ds3NewGameSetup);
         yield return ("visited maps: DS3's common event 130 becomes one event per place, which sets the place's flag as the player gets there", VisitedMapFlags);
+        yield return ("endings: a DS3 ending frees the player and takes them back to Firelink Shrine", AfterAnEnding);
+    }
+
+    private static void AfterAnEnding()
+    {
+        var common = new EMEVD(EMEVD.Game.Sekiro);
+        common.Events.Add(new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default));
+        var flags = new FlagMap();
+        var port = new EventPort(Emedf.Parse(Ds3SetupDefs), Emedf.Parse(ErSetupDefs), [(Ds3Id, ErId)], flags);
+        var home = new RunEvents.Warp(ErId, 45000990, 3);
+        Endings.AddTo(common, port, home);
+        var line = Endings.AddTo(common, port, home); // a second build replaces, never doubles
+        var lines = common.Events.Single(e => e.ID == Endings.EventId).Instructions;
+        uint Flag(EMEVD.Instruction i) => BitConverter.ToUInt32(i.ArgData, 4);
+        Expect(line.Contains("back to Firelink Shrine") && common.Events[0].Instructions.Count == 1, line);
+        var moved = Endings.Flags.Select(f => flags.Flags[f]).ToList();
+        Expect(lines.Take(4).All(i => i is { Bank: 3, ID: 0 } && (sbyte)i.ArgData[0] == -1) && lines.Take(4).Select(i => (long)Flag(i)).SequenceEqual(moved)
+               && moved.All(f => f > 1000), "any of DS3's four endings, under the port's numbers (Elden Ring's own 20 to 24 start its credits)");
+        Expect(lines.Skip(5).Take(4).All(i => i is { Bank: 2003, ID: 66 } && i.ArgData[8] == 0) && lines.Skip(5).Take(4).Select(i => (long)Flag(i)).SequenceEqual(moved),
+            "the flags go off again, as DS3's program does");
+        Expect(lines.Count(i => i is { Bank: 2004, ID: 21 }) == 3 && lines.Single(i => i is { Bank: 2004, ID: 12 }).ArgData[4] == 0, "the player can move, die and see again");
+        Expect(lines[^2] is { Bank: 2003, ID: 66 } ask && Flag(ask) == RunEvents.WarpRequestFlag(3) && ask.ArgData[8] == 1 && lines[^1] is { Bank: 1000, ID: 4 },
+            "then the menu's own warp to Firelink Shrine is asked for");
+        Expect(Endings.AddTo(common, port, null).Contains("isn't in this build") && common.Events.Count == 1 && common.Events[0].Instructions.Count == 0, "nothing without Firelink Shrine");
     }
 
     private static void VisitedMapFlags()
@@ -179,7 +208,7 @@ public static partial class MapPortChecks
         uint Flag(EMEVD.Instruction i) => BitConverter.ToUInt32(i.ArgData, 4);
         Expect(line.Contains("2 of DS3's new-game events") && line.Contains($"once per save, flag {Ds3Setup.FirstDoneFlag + 1}"), line);
         var starts = common.Events[0].Instructions.Select(i => BitConverter.ToUInt32(i.ArgData, 4)).ToList();
-        Expect(starts.SequenceEqual(new[] { Ds3Setup.FirstEventId, Ds3Setup.FirstEventId + 1, Ds3Setup.FirstRuleEventId, Ds3Setup.ExpansionsEventId, Ds3Setup.YoelCountEventId }), "event 0 starts each once: " + string.Join(",", starts));
+        Expect(starts.SequenceEqual(new[] { Ds3Setup.FirstEventId, Ds3Setup.FirstEventId + 1, Ds3Setup.FirstRuleEventId, Ds3Setup.AlwaysOnEventId, Ds3Setup.YoelCountEventId }), "event 0 starts each once: " + string.Join(",", starts));
         // Engine flag 131 (Firelink kindled): on once DS3's Firelink bonfire flags are, under the maps' numbers.
         var rule = common.Events.Single(e => e.ID == Ds3Setup.FirstRuleEventId).Instructions;
         Expect(line.Contains("engine flags: 131 on once 14000000 or 14000101"), line);
@@ -188,9 +217,11 @@ public static partial class MapPortChecks
                && rule[2] is { Bank: 0, ID: 0 } && rule[3] is { Bank: 2003, ID: 66 } && Flag(rule[3]) == flags.Flags[131] && rule[3].ArgData[8] == 1,
             "the rule waits for either Firelink bonfire flag (OR group) and turns 131 on, all moved by the flag table");
         // DS3's program says so where the player owns the expansions: Gael in the Cathedral and the bonfires to the Dreg Heap wait for it.
-        var expansions = common.Events.Single(e => e.ID == Ds3Setup.ExpansionsEventId).Instructions;
-        Expect(owned.SequenceEqual(new long[] { 6951, 6952 }) && expansions.All(i => i is { Bank: 2003, ID: 66 } && i.ArgData[8] == 1)
-               && expansions.Select(i => (long)Flag(i)).SequenceEqual(owned.Select(f => flags.Flags[f])), "both expansions are owned, under the flag table's numbers");
+        // The opening counts as played: with it off, DS3 takes an ended game for a new journey and removes the key items.
+        var atOnce = common.Events.Single(e => e.ID == Ds3Setup.AlwaysOnEventId).Instructions;
+        Expect(owned.SequenceEqual(new long[] { 6951, 6952 }) && atOnce.All(i => i is { Bank: 2003, ID: 66 } && i.ArgData[8] == 1)
+               && atOnce.Take(2).Select(i => (long)Flag(i)).SequenceEqual(owned.Select(f => flags.Flags[f])), "both expansions are owned, under the flag table's numbers");
+        Expect(atOnce.Count == 3 && Flag(atOnce[2]) == port.Move(Ds3Setup.OpeningSeen, EventPort.Kind.Flag), "the opening counts as played");
         Expect(Ds3Setup.AddTo(new EMEVD(EMEVD.Game.Sekiro), ds3, port).Contains("expansions owned: none"), "without their maps the ways into them stay shut");
         var setup = common.Events.Single(e => e.ID == Ds3Setup.FirstEventId + 1);
         Expect(setup.Instructions[0] is { Bank: 2003, ID: 66 } && Flag(setup.Instructions[0]) == flags.Flags[700] && setup.Instructions[0].ArgData[8] == 1,

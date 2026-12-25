@@ -164,6 +164,13 @@ public static class Ds3Setup
     /// </summary>
     public static readonly IReadOnlyList<(long Flag, MapId Map)> Expansions = [(6951, new(45, 0, 0, 0)), (6952, new(50, 0, 0, 0))];
 
+    /// <summary>
+    /// 14000100, "the opening in the coffin has played", which a DS3 run skips (<see cref="EventPort.NotHere"/>). DS3's
+    /// common event 50 takes an ended game with it off for the start of the next journey and removes about 60 key items,
+    /// ashes and cinders. After an ending the ported player keeps the world as it is, so the items have to stay as well.
+    /// </summary>
+    public const long OpeningSeen = 14000100;
+
     /// <summary>The first event number of the <see cref="EngineRules"/> events (one each).</summary>
     public const uint FirstRuleEventId = RunEvents.FlagBlock + 3900;
 
@@ -200,16 +207,14 @@ public static class Ds3Setup
             done.Add($"{flag} on once {string.Join(" or ", sources)} is on (event {id})");
             id++;
         }
-        if (owned.Count > 0)
-        {
-            var e = new EMEVD.Event(ExpansionsEventId, EMEVD.Event.RestBehaviorType.Default);
-            e.Instructions.AddRange(owned.Select(flag => new EMEVD.Instruction(2003, 2, [(uint)flag, (byte)1])));   // Set Event Flag (on)
-            var source = new EMEVD(EMEVD.Game.DarkSouls3);
-            source.Events.Add(e);
-            common.Events.Add(port.Convert(source, common.Format, _ => ExpansionsEventId).Events.Single());
-            constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, ExpansionsEventId, 0u));
-        }
-        done.Add($"expansions owned: {(owned.Count > 0 ? $"{string.Join(" and ", owned)} on (event {ExpansionsEventId})" : "none (no map of theirs), so the ways into them stay shut")}");
+        var on = new EMEVD.Event(AlwaysOnEventId, EMEVD.Event.RestBehaviorType.Default);
+        on.Instructions.AddRange(owned.Append(OpeningSeen).Select(flag => new EMEVD.Instruction(2003, 2, [(uint)flag, (byte)1])));   // Set Event Flag (on)
+        var always = new EMEVD(EMEVD.Game.DarkSouls3);
+        always.Events.Add(on);
+        common.Events.Add(port.Convert(always, common.Format, _ => AlwaysOnEventId).Events.Single());
+        constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, AlwaysOnEventId, 0u));
+        done.Add($"{OpeningSeen} on from the start (event {AlwaysOnEventId})");
+        done.Add($"expansions owned: {(owned.Count > 0 ? $"{string.Join(" and ", owned)} on" : "none (no map of theirs), so the ways into them stay shut")}");
         // Yoel's draws: his talk script turns the pulse on as he draws out a level (TalkPort); add one, turn it off.
         var count = new EMEVD.Event(YoelCountEventId, EMEVD.Event.RestBehaviorType.Default);
         count.Instructions.AddRange([
@@ -223,8 +228,8 @@ public static class Ds3Setup
         return $"engine flags: {string.Join(", ", done)}";
     }
 
-    /// <summary>The event that turns the <see cref="Expansions"/> flags on.</summary>
-    public const uint ExpansionsEventId = FirstRuleEventId + 8;
+    /// <summary>The event that turns the <see cref="Expansions"/> flags and <see cref="OpeningSeen"/> on at every load.</summary>
+    public const uint AlwaysOnEventId = FirstRuleEventId + 8;
 
     /// <summary>The event that counts Yoel's draws (<see cref="EventPort.YoelDrawnFlag"/>); last of the rule events' ten.</summary>
     public const uint YoelCountEventId = FirstRuleEventId + 9;
