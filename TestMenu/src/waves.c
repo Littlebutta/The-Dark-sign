@@ -692,6 +692,14 @@ void dks_waves_begin(void)
         if (dks_wave_difficulty_flag(d))
             dks_set_event_flag(dks_wave_difficulty_flag(d), d == g_difficulty);
     g_run_difficulty = g_difficulty;
+    /* How strong everyone is from here to the run's end, whichever arenas it goes through. */
+    int attrs[DKS_ATTRIBUTES], level = 0;
+    if (dks_get_attributes(attrs, &level) != DKS_OK)
+        dks_log("waves: the character's level didn't read; the run has the first area's strength");
+    int strength = dks_wave_strength_for_level(level);
+    for (int bit = 0; bit < DKS_WAVE_STRENGTH_BITS; bit++)
+        dks_set_event_flag(DKS_WAVE_STRENGTH_FLAG + bit, strength >> bit & 1);
+    dks_log("waves: level %d, strength %d of %d for the run", level, strength, (1 << DKS_WAVE_STRENGTH_BITS) - 1);
     g_boss_restored = !g_arenas[g_arena].er; /* the wave warp beats an Elden Ring room's boss for the run */
     g_moving = 0;
     dks_set_event_flag(DKS_WAVE_CONTINUE_FLAG, 0); /* a new run: its first warp clears the wave count */

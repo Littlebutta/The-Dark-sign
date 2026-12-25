@@ -97,7 +97,7 @@ public static class ErBossArenas
             }
             catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"Elden Ring NpcParam unreadable ({ex.Message}): rosters take any enemy"); }
             var strength = npc is not null && effects is not null ? new Enemies.AreaStrength(npc, effects) : null;
-            return new ErNpc(id => WaveRosters.HpOf(npc, id), id => EnemyPort.TeamOf(npc, id), strength is null ? null : strength.Of);
+            return new ErNpc(id => WaveRosters.KindHealth(npc, id), id => EnemyPort.TeamOf(npc, id), strength is null ? null : strength.Of);
         }
     }
 
@@ -348,7 +348,7 @@ public static class ErBossArenas
         uint entityBase = EntityBase(map);
         var bossIds = arenas.SelectMany(a => Members(msb, a.Boss)).Select(e => e.EntityID).Where(id => id > 0).Concat(arenas.Select(a => a.Boss)).ToHashSet();
         var own = WaveRosters.ErKinds(msb, bossIds, waves.HpOf, waves.TeamOf);
-        var kinds = WaveRosters.Mix(own, pool?.Kinds ?? [], waves.HpOf);
+        var kinds = WaveRosters.Mix(own, pool?.Kinds ?? [], waves.HpOf, map.ToString());
         if (pool is { Kinds.Count: > 0 })
             notes.Add($"{map}: roster kinds {string.Join(", ", kinds.Select(k => $"{k.ModelName}/{k.NPCParamID}{(own.Contains(k) ? "" : " (DS3)")}"))}");
         var graces = msb.Parts.Assets.Where(a => IsGraceModel(a.ModelName ?? "")).Select(a => a.Position).ToList();

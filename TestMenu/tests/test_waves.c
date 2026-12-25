@@ -130,6 +130,10 @@ int main(void)
     CHECK(dks_wave_difficulty_flag(DKS_DIFF_NORMAL) == 0 && dks_wave_difficulty_flag(DKS_DIFF_EASY) == 1039294120u &&
               dks_wave_difficulty_flag(DKS_DIFF_HARD) == 1039294121u && dks_wave_difficulty_flag(DKS_DIFF_NIGHTMARE) == 1039294122u,
           "difficulty flags as the porter numbers them (WaveRosters.EasyFlag...)");
+    CHECK(dks_wave_strength_for_level(0) == 0 && dks_wave_strength_for_level(21) == 0 && dks_wave_strength_for_level(22) == 1 && dks_wave_strength_for_level(60) == 3 &&
+              dks_wave_strength_for_level(129) == 6 && dks_wave_strength_for_level(130) == 7 && dks_wave_strength_for_level(713) == (1 << DKS_WAVE_STRENGTH_BITS) - 1 &&
+              DKS_WAVE_STRENGTH_FLAG == DKS_WAVE_NIGHTMARE_FLAG + 1,
+          "a run's strength by the character's level, flags as the porter numbers them (WaveStrength.Flag)");
     CHECK(dks_wave_difficulty_from_flags(0, 0, 0) == DKS_DIFF_NORMAL && dks_wave_difficulty_from_flags(1, 0, 0) == DKS_DIFF_EASY &&
               dks_wave_difficulty_from_flags(1, 1, 0) == DKS_DIFF_HARD && dks_wave_difficulty_from_flags(-1, -1, 1) == DKS_DIFF_NIGHTMARE,
           "difficulty from the flags");

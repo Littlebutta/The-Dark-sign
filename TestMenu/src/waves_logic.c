@@ -114,6 +114,17 @@ int dks_wave_difficulty_from_flags(int easy, int hard, int nightmare)
     return nightmare == 1 ? DKS_DIFF_NIGHTMARE : hard == 1 ? DKS_DIFF_HARD : easy == 1 ? DKS_DIFF_EASY : DKS_DIFF_NORMAL;
 }
 
+int dks_wave_strength_for_level(int level)
+{
+    /* The level a character usually has where Elden Ring's enemies are that strong: Stormveil 1, Liurnia 2, Altus 3, Mt. Gelmir 4,
+       Leyndell and the Forbidden Lands 5, the Mountaintops 6, Farum Azula, the Haligtree and beyond 7. */
+    static const int FROM[] = {22, 35, 50, 70, 90, 110, 130};
+    int steps = 0;
+    while (steps < (int)(sizeof FROM / sizeof *FROM) && level >= FROM[steps])
+        steps++;
+    return steps;
+}
+
 int dks_wave_boss_every_at(int boss_every, int d)
 {
     if (boss_every <= 0)

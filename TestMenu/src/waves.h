@@ -67,6 +67,11 @@ const char *dks_wave_difficulty_name(int difficulty);
 uint32_t dks_wave_difficulty_flag(int difficulty);   /* 0 for normal */
 /* From the three flags' values (1 on); Normal when none (or more than one: the hardest wins). */
 int dks_wave_difficulty_from_flags(int easy, int hard, int nightmare);
+/* The run's strength (Porter WaveStrength): 0-7 steps by the character's level as the run starts, the same in every arena.
+   Flag + bit is on for each bit of the number; the host's game passes them on with the difficulty. */
+#define DKS_WAVE_STRENGTH_FLAG 1039294123u
+#define DKS_WAVE_STRENGTH_BITS 3
+int dks_wave_strength_for_level(int level);
 /* Solo waves at a difficulty: dks_wave_size scaled, the boss interval for it (0 stays 0). */
 void dks_wave_size_at(int wave, int boss_every, int difficulty, int *normals, int *bosses);
 int dks_wave_boss_every_at(int boss_every, int difficulty);

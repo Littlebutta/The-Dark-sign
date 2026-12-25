@@ -28,11 +28,23 @@ the arena".
 
 - **Mixed games**: an Elden Ring room's roster takes half its kinds from the map's own enemies and half from the
   Dark Souls III enemies the map port placed (each spread over HP, then weakest first).
-- **One strength per arena**: every enemy and boss of a roster has the strength (health, attack, defence, souls) of the
-  arena it stands in, whichever area or game it comes from. Both games keep that in one endless SpEffect per area on
-  the enemy's row, so a kind from another area stands on a copy of its row with the arena boss's
-  (`Enemies/AreaStrength.cs`). Without it Gundyr's waves had Untended Graves enemies with 5.5 times the health of the
-  first area's, and Elden Ring's rooms mixed first-area hollows with Ringed City knights. The table above multiplies with it.
+- **One strength per run**: the rooms a run draws are of every area, from Stormveil (health x1.7 of the first area's) to
+  Elphael (x7.3), so no roster is as strong as its room. Every enemy and boss stands on a copy of its row with the first
+  area's level (`Maps/WaveStrength.cs`, `Enemies/AreaStrength.cs`), and the flow event adds the run's strength, 0 to 7
+  steps by the character's level as the run starts, the same in every arena. A step is health x1.31, attack x1.19,
+  souls x1.72; seven are the way from the first area to the last. The table above multiplies with it. The test menu
+  writes the steps as a binary number in the saved flags 1039294123-125 (`dks_wave_strength_for_level`), the host's game
+  passes them on with the difficulty, and the event sets SpEffects 39294140-142 (1, 2 and 4 steps). A boss without a level
+  on his row (High Lord Wolnir) has his own area's strength in his values: he gets its steps taken off (39294143-145).
+
+| Character's level | below 22 | 22 | 35 | 50 | 70 | 90 | 110 | 130 |
+|---|---|---|---|---|---|---|---|---|
+| Steps | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| As strong as | Limgrave | Stormveil | Liurnia | Altus | Mt. Gelmir | Leyndell | Mountaintops | Haligtree |
+
+- **No giants among the ordinary**: an enemy with more than 1,000 health (before its area's rate) or wider than 3 m is no
+  kind for a wave: the High Wall's wyvern, the Cathedral's giant slaves, sandworms, trolls and dragons are on the same
+  team as a hollow. Which kinds of the other game an Elden Ring map gets follows from the map's name.
 - **Bosses by size**: boss slots hold the room's own boss and two others (one DS3, one Elden Ring when both fit) whose
   own arena is no larger than this room (its radius, boss to fog, +1 m). Midir's arena is huge, so he only comes to
   rooms as large.

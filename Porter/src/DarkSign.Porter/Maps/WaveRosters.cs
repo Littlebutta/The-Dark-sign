@@ -199,8 +199,10 @@ public static class WaveRosters
     {
         var made = new List<string>();
         var rows = Difficulties.Where(d => DifficultyEffect(d) > 0).Select(d => (Id: DifficultyEffect(d), Name: d.ToString(), Rates: DifficultyRates(d)))
-            .Concat(ToughnessRows().Select(t => (Id: t.Effect, Name: t.Name, Rates: (t.Taken, t.Dealt))));
-        foreach (var (id, label, (taken, dealt)) in rows)
+            .Concat(ToughnessRows().Select(t => (Id: t.Effect, Name: t.Name, Rates: (t.Taken, t.Dealt))))
+            .Select(r => (r.Id, r.Name, r.Rates, Souls: 1f))
+            .Concat(WaveStrength.Rows().Select(t => (Id: t.Effect, Name: t.Name, Rates: (t.Taken, t.Dealt), t.Souls)));
+        foreach (var (id, label, (taken, dealt), souls) in rows)
         {
             if (spEffect[id] is { } old && !(old.Name ?? "").StartsWith("[Wave survival]", StringComparison.Ordinal))
                 throw new InvalidDataException($"SpEffectParam already has a row {id} ({old.Name})");
@@ -219,6 +221,8 @@ public static class WaveRosters
                 Set($"defPlayerDmgCorrectRate_{kind}", taken);
                 Set($"atkPlayerDmgCorrectRate_{kind}", dealt);
             }
+            if (souls != 1)
+                Set("haveSoulRate", souls);
             spEffect.Rows.Add(row);
             made.Add($"{label} {id} (takes x{taken:0.###}, deals x{dealt:0.###})");
         }
@@ -231,6 +235,9 @@ public static class WaveRosters
     {
         /// <summary>The bosses that stand here with their fight's scripts and partners.</summary>
         public IReadOnlyList<BossKits.Copy> Kits { get; init; } = [];
+
+        /// <summary>Those who keep the strength of their own area, in steps (<see cref="WaveStrength.StepsOf"/>).</summary>
+        public IReadOnlyDictionary<uint, int> Own { get; init; } = new Dictionary<uint, int>();
     }
 
     /// <summary>A boss to copy: its part, and the fight it brings with the partners' parts in the order of <see cref="BossKits.Kit.Companions"/> (null: neither).</summary>
@@ -266,14 +273,24 @@ public static class WaveRosters
         Func<Vector3, float?>? Floor = null, Func<string, bool>? Unseen = null, IReadOnlyList<BossKits.Kit>? Kits = null,
         Func<int, int?>? LevelOf = null);
 
-    /// <summary>A DS3 NpcParam row's HP (field hp), or 0 when the row or field isn't there; 1 when the param wasn't read.</summary>
-    public static float HpOf(PARAM? npcParam, int id)
-    {
-        if (npcParam is null)
-            return 1;
-        try { return npcParam[id] is { } row ? System.Convert.ToSingle(row["hp"].Value) : 0; }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { return 1; }
-    }
+    /// <summary>
+    /// An NpcParam row's HP, or 0 when the row or field isn't there; 1 when the param wasn't read. DS3's field is "Hp", Elden Ring's "hp":
+    /// asked for by Elden Ring's spelling alone, every DS3 enemy had 1 up to PR 633, so a DS3 arena's "weakest first" was the order of the models' numbers.
+    /// </summary>
+    public static float HpOf(PARAM? npcParam, int id) => Number(npcParam, id, "hp");
+
+    private static float Number(PARAM? npcParam, int id, string field) =>
+        npcParam is null ? 1 : npcParam[id]?.Cells.FirstOrDefault(c => c.Def.InternalName.Equals(field, StringComparison.OrdinalIgnoreCase))?.Value is { } value ? System.Convert.ToSingle(value) : 0;
+
+    /// <summary>
+    /// The most health (before the area's rate) and the widest body an ordinary enemy of a wave has. DS3's first boss has 1,037; above that both games' maps have the like of
+    /// the High Wall's wyvern (2,440, 5.6 m high), the Cathedral's giant slaves (22 m), sandworms, trolls and flying dragons, on the same team as a hollow.
+    /// </summary>
+    public const float MostHealth = 1_000, WidestBody = 3;
+
+    /// <summary>An ordinary enemy's HP, 0 for one with a boss's health or size: no kind for a wave (<see cref="MostHealth"/>).</summary>
+    public static float KindHealth(PARAM? npcParam, int id) =>
+        HpOf(npcParam, id) is <= MostHealth and var hp && Number(npcParam, id, "hitRadius") <= WidestBody ? hp : 0;
 
     /// <summary>
     /// Whether a character is drawn at all (neither the talk dummy nor a group's unseen leader is). A roster slot on Elden Ring's invisible dummy (c1000, <see cref="EnemyPort.InvisibleModel"/>:
@@ -385,10 +402,11 @@ public static class WaveRosters
         ref int arenaNumber, List<string> notes, Func<Vector3, float?>? floor = null, Func<int, int?>? levelOf = null)
     {
         string name = boss.Name;
-        // Everyone is as strong as the arena (AreaStrength): its boss's level, or for one without (High Lord Wolnir) the one most of the kinds have.
+        // Everyone gets the first area's level (WaveStrength); the arena's own, its boss's or the one most of the kinds have, is what a boss without one (High Lord Wolnir) has in his values.
         int? LevelOf(int npcParam) => levelOf?.Invoke(npcParam);
         int? level = LevelOf(boss.NPCParamID) ?? Enemies.AreaStrength.Most(kinds.Select(k => LevelOf(k.NPCParamID)).OfType<int>());
         int fitted = 0;
+        var own = new Dictionary<uint, int>();
         if (kinds.Count == 0)
         {
             notes.Add($"wave rosters: {name}: no ordinary DS3 enemy of the map to copy; co-op waves left out (the test menu's spawns still run solo)");
@@ -455,10 +473,13 @@ public static class WaveRosters
             c.EntityID = entity;
             c.EntityGroupIDs = new uint[boss.EntityGroupIDs?.Length is > 0 and var n ? n : 8];
             c.EntityGroupIDs[0] = group;
-            // A copy of the kind's row that the next wave's reload brings back alive, with the arena's level when the kind's is another.
-            bool fits = level is not null && LevelOf(kind.NPCParamID) is { } own && own != level;
-            fitted += fits ? 1 : 0;
-            c.NPCParamID = fits ? Revive.For(kind.NPCParamID, level!.Value, entityBase) : Revive.For(kind.NPCParamID);
+            // A copy of the kind's row that the next wave's reload brings back alive, with the first area's level when the kind's is another.
+            int? had = LevelOf(kind.NPCParamID);
+            c.NPCParamID = had is not null and not WaveStrength.Base ? Revive.For(kind.NPCParamID, WaveStrength.Base, entityBase) : Revive.For(kind.NPCParamID);
+            if (Revive.Copies.TryGetValue(c.NPCParamID, out var copy) && copy.Level == WaveStrength.Base)
+                fitted++;
+            else if (WaveStrength.StepsOf(had ?? level ?? 0) is > 0 and var steps)
+                own[entity] = steps;
             c.ThinkParamID = kind.ThinkParamID;
             c.CharaInitID = kind.CharaInitID;
             c.SpEffectSetParamID = (int[])kind.SpEffectSetParamID.Clone();
@@ -554,10 +575,10 @@ public static class WaveRosters
         notes.Add($"wave rosters: {name}: {regular.Count} ordinary slots ({distinct.Count} kinds: {string.Join(", ", distinct)}), "
                   + $"{bosses.Count} boss slots ({string.Join(", ", bossKinds.Take(Bosses).Select(b => $"{b.Part.ModelName}/{b.Part.NPCParamID}"))}), "
                   + (kits.Count > 0 ? $"{kits.Count} with their fight's scripts ({string.Join(", ", kits.Select(k => $"slot {k.Slot + 1} {k.Kit.Defeated}" + (k.Companions.Count > 0 ? $" and {k.Companions.Count} partner(s)" : "")))}), " : "")
-                  + (level is null ? "" : $"{fitted} from other areas made as strong as this one (level {level}), ")
+                  + $"{fitted} given the first area's strength" + (own.Count > 0 ? $", {own.Count} keep their own ({string.Join(", ", own.Values.Distinct().Order())} steps)" : "") + ", "
                   + $"group {group}, ring {ring:0.#} m, ready circle {ready} at {(grace is null ? "the arrival side" : "the bonfire")}"
                   + (unseen ?? (floor is null ? ", floor not checked" : $", {moved} moved in to the map's floor" + (onSpot > 0 ? $", {onSpot} next to the boss's spot (no floor near the ring)" : ""))));
-        return new Roster(regular, bosses, group, ready, readyAt, distinct) { Kits = kits };
+        return new Roster(regular, bosses, group, ready, readyAt, distinct) { Kits = kits, Own = own };
     }
 
     // ---- events ----
@@ -592,9 +613,9 @@ public static class WaveRosters
         ins.Add(Make(3, 8, (sbyte)0, On, (sbyte)m.Area, (sbyte)m.Block, (sbyte)m.Region, (sbyte)m.Index));        // and the player is in it
         ins.Add(Make(1001, 0, 1f));
 
-        // The host passes its difficulty to every player at each break (clients take it; "Multiplayer State" 1 = client).
+        // The host passes its difficulty and the run's strength to every player at each break (clients take it; "Multiplayer State" 1 = client).
         var share = new List<EMEVD.Instruction>();
-        foreach (var flag in new[] { EasyFlag, HardFlag, NightmareFlag })
+        foreach (var flag in new[] { EasyFlag, HardFlag, NightmareFlag }.Concat(Enumerable.Range(0, WaveStrength.Bits).Select(WaveStrength.Flag)))
         {
             share.Add(Make(1003, 1, (byte)1, Off, FlagType, flag));
             share.Add(SetNetworkFlag(flag, On));
@@ -679,6 +700,7 @@ public static class WaveRosters
             ins.Add(Make(1000, 1, (byte)1, Off, (sbyte)3));
             ins.Add(Make(2004, 8, r.Group, ToughnessEffect(SoftSteps.Length + i)));
         }
+        ins.AddRange(WaveStrength.Lines(r.Group, r.Own));
         ins.Add(Make(0, 0, Over, On, AllDead));                                        // every slot switched on is dead
         if (kits.Count > 0)
         {
@@ -788,11 +810,11 @@ public static class WaveRosters
     {
         var all = msb.Parts.Enemies
             .Where(e => e.NPCParamID > 0 && e.TalkID <= 0 && !bossParts.Contains(e.EntityID) && !(e.EntityGroupIDs?.Any(bossParts.Contains) ?? false)
-                        && Drawn(e.ModelName) && hpOf(e.NPCParamID) > 0)
+                        && Drawn(e.ModelName))
             .Where(e => e.EntityID == 0 || e.EntityID % 10_000 is < FirstLocal or > FirstReadyLocal + MaxPerMap)
             .ToList();
         var hostile = all.Where(e => teamOf(e.NPCParamID) is 6 or 7 or 24 or 27 or -1).ToList();
-        var pick = (hostile.Count > 0 ? hostile : all)
+        var pick = (hostile.Count > 0 ? hostile : all).Where(e => hpOf(e.NPCParamID) > 0)
             .DistinctBy(e => (e.ModelName, e.NPCParamID, e.ThinkParamID, e.CharaInitID))
             .OrderBy(e => hpOf(e.NPCParamID)).ThenBy(e => e.ModelName, StringComparer.Ordinal).ThenBy(e => e.NPCParamID).ToList();
         if (pick.Count <= MaxKinds)
@@ -846,7 +868,7 @@ public static class WaveRosters
     /// and DS3's hostile people on their copies (<see cref="QuietStandIns.PersonRowBase"/> + DS3's row, below 4.7e7; one
     /// was a kind on build wf1, 1500021800) at <see cref="PeopleBase"/> + DS3's row. A kind on any other row keeps it,
     /// and map-validate fails its map.</para>
-    /// <para>A kind from an area of another strength stands on a copy with the arena's level (<see cref="Enemies.AreaStrength"/>): Gundyr's waves
+    /// <para>A kind from any but the first area stands on a copy with that one's level (<see cref="WaveStrength"/>, <see cref="Enemies.AreaStrength"/>): Gundyr's waves
     /// had Untended Graves enemies in them with 5.5 times the first area's health, and Elden Ring's rooms draw from all areas of both games.
     /// Those copies are numbered by map, 1,000 for each, from <see cref="LevelBase"/>.</para>
     /// </summary>
@@ -973,7 +995,7 @@ public static class WaveRosters
             npc.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
             return $"wave roster rows: {added} NpcParam copies with {Field} on (a wave's area reload brings the roster back alive)"
                    + (again > 0 ? $", {again} written again" : "")
-                   + (Rows.Values.Count(r => r.Level > 0) is > 0 and var other ? $", {leveled} of {other} from other areas with the strength of their arena's" : "")
+                   + (Rows.Values.Count(r => r.Level > 0) is > 0 and var other ? $", {leveled} of {other} given the first area's strength" : "")
                    + (Kept.IsEmpty ? "" : $"; {Kept.Count} kinds keep their own rows, outside the copy ranges (they stay dead after a wave's reload): {string.Join(", ", KeptRows.Take(12))}")
                    + (Rows.Count > 0 ? "; " + string.Join(", ", Rows.OrderBy(r => r.Key).Take(12).Select(r => $"{r.Value.Row}->{r.Key}")) + (Rows.Count > 12 ? ", ..." : "") : "");
         }
@@ -1075,26 +1097,34 @@ public static class WaveRosters
     private static bool SameKind(MSBE.Part.Enemy a, MSBE.Part.Enemy b) =>
         string.Equals(a.ModelName, b.ModelName, StringComparison.OrdinalIgnoreCase) && a.NPCParamID == b.NPCParamID && a.ThinkParamID == b.ThinkParamID;
 
-    /// <summary>Up to <paramref name="count"/> parts spread evenly over a list sorted weakest first.</summary>
-    private static List<MSBE.Part.Enemy> Spread(IReadOnlyList<MSBE.Part.Enemy> sorted, int count) =>
-        sorted.Count <= count ? [.. sorted]
-            : count <= 0 ? []
-            : count == 1 ? [sorted[0]]
-            : Enumerable.Range(0, count).Select(i => sorted[(int)Math.Round(i * (sorted.Count - 1) / (double)(count - 1))]).Distinct().ToList();
+    /// <summary>Up to <paramref name="count"/> parts of a list sorted weakest first: one from each of as many equal stretches of it, which one by the map's <paramref name="seed"/>.</summary>
+    /// <remarks>Always the first, the last and the same ones between gave every Elden Ring room the same four DS3 enemies, up to PR 633.</remarks>
+    private static List<MSBE.Part.Enemy> Spread(IReadOnlyList<MSBE.Part.Enemy> sorted, int count, uint seed)
+    {
+        if (sorted.Count <= count)
+            return [.. sorted];
+        return Enumerable.Range(0, Math.Max(0, count)).Select(i =>
+        {
+            int from = i * sorted.Count / count, to = (i + 1) * sorted.Count / count;
+            return sorted[from + (int)((seed * 2_654_435_761u + (uint)i * 40_503u >> 8) % (uint)(to - from))];
+        }).ToList();
+    }
+
+    private static uint Seed(string name) => name.Aggregate(17u, (h, c) => h * 31 + c);
 
     /// <summary>
     /// The roster's kinds from two games: half (<see cref="MaxKinds"/>/2) spread over each one's HP, the rest from
     /// whichever has more, then weakest first, so the first waves meet the weakest of both and the strong come later.
     /// A kind without an HP (row unread) sorts by its place in its own list.
     /// </summary>
-    public static List<MSBE.Part.Enemy> Mix(IReadOnlyList<MSBE.Part.Enemy> own, IReadOnlyList<MSBE.Part.Enemy> other, Func<int, float> hpOf)
+    public static List<MSBE.Part.Enemy> Mix(IReadOnlyList<MSBE.Part.Enemy> own, IReadOnlyList<MSBE.Part.Enemy> other, Func<int, float> hpOf, string map)
     {
         var a = own.OrderBy(k => hpOf(k.NPCParamID)).ToList();
         var b = other.Where(k => !own.Any(o => SameKind(o, k)) && hpOf(k.NPCParamID) > 0).OrderBy(k => hpOf(k.NPCParamID))
             .ThenBy(k => k.ModelName, StringComparer.Ordinal).ToList();
         int fromA = Math.Min(a.Count, Math.Max(MaxKinds / 2, MaxKinds - b.Count));
         int fromB = Math.Min(b.Count, MaxKinds - fromA);
-        return Spread(a, fromA).Concat(Spread(b, fromB)).OrderBy(k => hpOf(k.NPCParamID)).ToList();
+        return Spread(a, fromA, Seed(map)).Concat(Spread(b, fromB, Seed(map))).OrderBy(k => hpOf(k.NPCParamID)).ToList();
     }
 
     /// <summary>
@@ -1105,7 +1135,7 @@ public static class WaveRosters
     {
         var fit = pool.Where(b => b.HomeRadius <= radius + 1f && Drawn(b.Part.ModelName) && !string.Equals(b.Part.ModelName, ownModel, StringComparison.OrdinalIgnoreCase))
             .DistinctBy(b => (b.Part.ModelName, b.Part.NPCParamID)).OrderBy(b => b.Name, StringComparer.Ordinal).ThenBy(b => b.Part.NPCParamID).ToList();
-        int seed = (int)(roomName.Aggregate(17u, (h, c) => h * 31 + c) % 9973);
+        int seed = (int)(Seed(roomName) % 9973);
         var picks = new List<BossKind>();
         foreach (var side in new[] { true, false })
         {
