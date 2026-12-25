@@ -182,7 +182,7 @@ public static partial class MovesetPort
                 float ds3Duration = AnimPort.Duration(ds3Bytes);
                 // The template is another spell's cast, whatever its school: nothing of its glow, sounds and buffs stays.
                 var events = MergeEvents(source.Events.Where(e => !Ds3Casts.IsDs3ComboMark(e)).ToList(), anim, templateGroups, erEventLengths, effectEvents, effects, soundPort,
-                    ds3Duration, out var stretch, soundPort.Ground?.Falls(source.HkxName, ds3Bytes), otherMove: true);
+                    ds3Duration, out var stretch, soundPort.Ground?.Falls(source.HkxName, ds3Bytes), otherMove: true, cast: true);
                 foreach (var (effect, start, end) in Ds3Casts.Marks(move, source.Events, Math.Max(ds3Duration, events.Where(e => e.Type == 0).Select(e => e.EndTime).DefaultIfEmpty(0).Max())))
                     events.Add(ScriptMark(anim, templateGroups, effect, start, end));
                 anim.Events = ConvertCastEvents([.. events.OrderBy(e => e.StartTime)]);
