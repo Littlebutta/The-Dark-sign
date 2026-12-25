@@ -110,7 +110,8 @@ public static class ChrTae
     /// EnableTwistModifier's byte 21 (after TargetType) is 0xFF in all 3262 with TargetType 0. DS3's events get them; 224's
     /// is set with its turn speed (<see cref="TurnSpeed"/>). Elden Ring's own code gives an event from a file older than
     /// the field these same values (it compares the file's version, word 0x1A of what an event handler is given, in the
-    /// handlers of 193, 224 and 706, game 2.7.2): 706 ChrTurnSpeed_ForLock's byte 4 is 0xFF then.
+    /// handlers of 193, 224 and 706, game 2.7.2): 706 ChrTurnSpeed_ForLock's byte 4 is 0xFF then. A camera shake of the
+    /// player's (145) has a 16-bit number after its own that is -1 in all of Elden Ring's.
     /// </summary>
     public static void AddErArguments(int type, byte[] bytes)
     {
@@ -120,6 +121,8 @@ public static class ChrTae
             bytes[21] = 0xFF;
         else if (type == 706 && bytes.Length > 4 && bytes[4] == 0)
             bytes[4] = 0xFF;
+        else if (type == 145 && bytes.Length > 5 && bytes[4] == 0 && bytes[5] == 0)
+            bytes[4] = bytes[5] = 0xFF;
     }
 
     /// <summary>
@@ -190,7 +193,7 @@ public static class ChrTae
     /// only where the template itself uses the type, never just because another Elden Ring character does. The ones the
     /// game's own code settles are in <see cref="ReadAlike"/> (522, 706) or converted (224, 601).
     /// </summary>
-    public static readonly HashSet<int> ReadDifferently = [64, 65, 95, 119, 123, 132, 145, 224, 601, 604, 606, 10096, 10130, 10137, 10138];
+    public static readonly HashSet<int> ReadDifferently = [64, 65, 95, 119, 123, 132, 224, 601, 604, 606, 10096, 10130, 10137, 10138];
 
     /// <summary>
     /// DS3 event types that never come along: 303 plays an animation by number in DS3 and sets the standing pose's kind in
@@ -213,9 +216,9 @@ public static class ChrTae
     /// </summary>
     public static readonly IReadOnlyDictionary<int, int> ReadAlike = new Dictionary<int, int>
     {
-        [1] = 16, [5] = 8, [16] = 0, [17] = 0, [113] = 0, [193] = 8, [225] = 1, [226] = 1, [228] = 8, [231] = 4, [DrawMaskType] = 32,
-        [236] = 9, [300] = 16, [304] = 8, [307] = 12, [310] = 2, [311] = 3, [312] = 32, [500] = 2, [522] = 4, [600] = 4, [602] = 12,
-        [700] = 40, [703] = 1, [705] = 4, [706] = 4, [711] = 32, [713] = 32, [730] = 8, [760] = 24, [781] = 1, [790] = 0, [791] = 0, [795] = 8,
+        [1] = 16, [5] = 8, [16] = 0, [17] = 0, [113] = 0, [144] = 12, [145] = 4, [193] = 8, [225] = 1, [226] = 1, [228] = 8, [231] = 4, [DrawMaskType] = 32,
+        [236] = 9, [300] = 16, [304] = 8, [307] = 12, [310] = 2, [311] = 3, [312] = 32, [332] = 0, [500] = 2, [522] = 4, [600] = 4, [602] = 12,
+        [700] = 40, [703] = 1, [705] = 4, [706] = 4, [707] = 0, [711] = 32, [713] = 32, [730] = 8, [760] = 24, [781] = 1, [790] = 0, [791] = 0, [795] = 8,
     };
 
     /// <summary>A <see cref="ReadAlike"/> event's parameters at <paramref name="length"/> bytes (at least what both games

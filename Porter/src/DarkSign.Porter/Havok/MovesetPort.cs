@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using DarkSign.Porter.Enemies;
 using HKLib.hk2018;
 using HKLib.Serialization.hk2018.Binary;
 using SoulsFormats;
@@ -42,6 +43,20 @@ public static partial class MovesetPort
     // DS3 doesn't have, and DS3's full-length 108 isn't Elden Ring's), so a DS3 move copied with DS3's never chained.
     // These come from the Elden Ring template, stretched onto the DS3 move's timeline between matching hits.
     private static readonly HashSet<int> BehaviourTypes = [0, 67, 608, 800];
+
+    /// <summary>
+    /// JumpTable (0) flags that say what is true of the player during a move, and not when the next input is taken: 5 and 63
+    /// can be parried, 7 can't turn, 8 and 94 can't be hit, 24 can't be interrupted, 27 no gravity, 39 and 50 no hit shapes and
+    /// no body to bump into, 89 to 91 how fast one may walk meanwhile, 119 parries, 56, 57 and 72 go with the hit... Both programs read each of
+    /// them alike (every case of their handlers compared, see <see cref="ChrTae.CameraLimitsJumpTable"/>), so they are the DS3
+    /// move's own, at its own times. Up to PR #666 they came from the Elden Ring move with the cancel windows. For a swing on a
+    /// template of its class that is nearly right. A weapon art is built on any Elden Ring art that has the clips it needs:
+    /// Quickstep, on a leap that ends in a slam (a600), could be hit all the way (DS3: not in its first 0.37 s), couldn't be
+    /// interrupted at all and had no gravity for a while; Perseverance couldn't be interrupted to its very end.
+    /// </summary>
+    internal static readonly HashSet<int> StateFlags = [5, 7, 8, 18, 19, 24, 27, 39, 42, 50, 55, 56, 57, 59, 63, 65, 67, 72, 89, 90, 91, 94, 119];
+
+    private static bool IsStateFlag(TAE.Event e) => StateFlags.Contains(ChrTae.JumpTableId(e));
 
     /// <summary>The effect port for SpEffect events in DS3 moves (set by Apply; null = DS3 IDs are left as they were).</summary>
     private static SpEffectPort? TaeEffects;
@@ -152,7 +167,7 @@ public static partial class MovesetPort
         return true;
     }
 
-    private static int _taeEffectEvents, _bulletEvents, _trailsOff, _poiseEvents, _soundsDropped, _guardWindows, _guardMoves, _guardUnmapped;
+    private static int _taeEffectEvents, _bulletEvents, _trailsOff, _poiseEvents, _stateFlags, _alikeAdded, _soundsDropped, _guardWindows, _guardMoves, _guardUnmapped;
 
     /// <summary>TAE JumpTable (type 0) ID both games open while a move guards; its argument (offset 8) is the guard's
     /// behaviour judge.</summary>
@@ -268,7 +283,7 @@ public static partial class MovesetPort
         Console.WriteLine($"moveset: DS3 parry judges {string.Join(" ", Ds3ParryJudges.Order())} -> Elden Ring {ErParryJudge}");
         TaeEffects = spEffects;
         EngineEffects = HksEffectIds(spEffects is null ? null : LoadHks(ctx));
-        _taeEffectEvents = _bulletEvents = _trailsOff = _poiseEvents = _soundsDropped = _guardWindows = _guardMoves = _guardUnmapped = 0;
+        _taeEffectEvents = _bulletEvents = _trailsOff = _poiseEvents = _stateFlags = _alikeAdded = _soundsDropped = _guardWindows = _guardMoves = _guardUnmapped = 0;
         ErBulletLengths = [];
         // Param changes wait until every file is written, so a failure leaves the weapons on their template moveset.
         var pointWeapons = new List<Action>();
@@ -1002,7 +1017,7 @@ public static partial class MovesetPort
                           $"{clipFixes} behaviour clip limits fitted, {early} still exit before DS3 does; per move: {timingReport}");
         Console.WriteLine($"moveset: animation files: {animFiles.Added} added over c0000_a9x and {animFiles.OverflowNames} (each binder takes {ClipBudget.AnimFileLimit}); " +
                           $"{sharedMovesets} movesets play {sharedMoves} moves from another moveset's file (no room for a file of their own)");
-        Console.WriteLine($"moveset: {portedGroups} movesets ported, {skippedGroups} skipped; attacks: {attackPort.Summary}; {_taeEffectEvents} DS3 SpEffect events with ported effects, {_trailsOff} that switch the weapon's streak off, {_poiseEvents} that carry a swing through a hit; " +
+        Console.WriteLine($"moveset: {portedGroups} movesets ported, {skippedGroups} skipped; attacks: {attackPort.Summary}; {_taeEffectEvents} DS3 SpEffect events with ported effects, {_trailsOff} that switch the weapon's streak off, {_poiseEvents} that carry a swing through a hit, {_stateFlags} for what the player can and can't do meanwhile, {_alikeAdded} moves with an event type their template never uses; " +
                           $"{wideCategories.Count} weapons on categories above 255 (mod DLL)");
         Console.WriteLine($"sounds: {_soundsDropped} DS3 sound events left out of the moves (no ported sound for their ID)");
         Console.WriteLine($"effects: {_effectGroupsAdded} moves got an effect event group their template section has none of (DS3 effects there were dropped before)");
@@ -1153,7 +1168,8 @@ public static partial class MovesetPort
 
     /// <summary>DS3's events for a move, with Elden Ring's sound and effect events moved to DS3's first hit.</summary>
     private static List<TAE.Event> MergeEvents(List<TAE.Event> ds3Events, TAE.Animation anim, Dictionary<int, TAE.EventGroup> templateGroups,
-        Dictionary<int, HashSet<int>> erLengths, EffectEvents effectEvents, FxrPort.Result effects, SoundEvents sounds, float ds3Duration, out MoveTiming.Stretch stretch)
+        Dictionary<int, HashSet<int>> erLengths, EffectEvents effectEvents, FxrPort.Result effects, SoundEvents sounds, float ds3Duration, out MoveTiming.Stretch stretch,
+        bool otherMove = false)
     {
         var erEvents = anim.Events;
         var merged = new List<TAE.Event>();
@@ -1189,8 +1205,20 @@ public static partial class MovesetPort
             _effectGroupsAdded++;
             return true;
         }
+        // The same for a type both engines read alike (ChrTae.ReadAlike): the group holds nothing but its type.
+        TAE.EventGroup GroupFor(int type)
+        {
+            if (TryGroup(type, out var group))
+                return group!;
+            group = new TAE.EventGroup(type);
+            anim.EventGroups.Add(group);
+            groupOf[type] = group;
+            return group;
+        }
         // Effect types this move now spawns DS3's own effects with; Elden Ring's of those types are dropped.
         var ds3Effects = new HashSet<int>();
+        // How fast the player turns: a template that is another kind of move altogether has nothing to say about it.
+        bool ds3Turns = otherMove;
         bool ds3Sounds = false;
         // Elden Ring plays a weapon's swing sounds with PlaySound at a dummy poly (129: kind, ID, dummy poly 100, ...),
         // not with 128: the ported sounds use the move's own 129 character sound as their layout when it has one.
@@ -1239,13 +1267,7 @@ public static partial class MovesetPort
                 }
                 if (any)
                 {
-                    if (!TryGroup(e.Type, out var fxGroup))
-                    {
-                        fxGroup = new TAE.EventGroup(e.Type);
-                        anim.EventGroups.Add(fxGroup);
-                        groupOf[e.Type] = fxGroup;
-                    }
-                    merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, fxBytes, false) { Group = fxGroup });
+                    merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, fxBytes, false) { Group = GroupFor(e.Type) });
                     _taeEffectEvents++;
                 }
                 continue;
@@ -1257,13 +1279,7 @@ public static partial class MovesetPort
             // same; it is copied when Elden Ring has bullet events of the same length anywhere in the player's TAE.
             if (e.Type == BulletEvent && ErBulletLengths.Contains(bytes.Length))
             {
-                if (!TryGroup(e.Type, out var bulletGroup))
-                {
-                    bulletGroup = new TAE.EventGroup(e.Type);
-                    anim.EventGroups.Add(bulletGroup);
-                    groupOf[e.Type] = bulletGroup;
-                }
-                merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, BulletPort.ConvertEvent(bytes), false) { Group = bulletGroup });
+                merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, BulletPort.ConvertEvent(bytes), false) { Group = GroupFor(e.Type) });
                 _bulletEvents++;
                 continue;
             }
@@ -1271,13 +1287,7 @@ public static partial class MovesetPort
             // rule below takes a type along only where the template's moves have it at the same length.
             if (e.Type == WeaponTrailOff)
             {
-                if (!TryGroup(e.Type, out var trailGroup))
-                {
-                    trailGroup = new TAE.EventGroup(e.Type);
-                    anim.EventGroups.Add(trailGroup);
-                    groupOf[e.Type] = trailGroup;
-                }
-                merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, new byte[16], false) { Group = trailGroup });
+                merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, new byte[16], false) { Group = GroupFor(e.Type) });
                 _trailsOff++;
                 continue;
             }
@@ -1287,13 +1297,7 @@ public static partial class MovesetPort
             {
                 if (PoisePort.Convert(bytes) is not { } poise)
                     continue;
-                if (!TryGroup(e.Type, out var poiseGroup))
-                {
-                    poiseGroup = new TAE.EventGroup(e.Type);
-                    anim.EventGroups.Add(poiseGroup);
-                    groupOf[e.Type] = poiseGroup;
-                }
-                merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, poise, false) { Group = poiseGroup });
+                merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, poise, false) { Group = GroupFor(e.Type) });
                 _poiseEvents++;
                 continue;
             }
@@ -1306,11 +1310,36 @@ public static partial class MovesetPort
                 _soundsDropped++;
                 continue;
             }
-            if (ErOwned(e.Type) || !erLengths.TryGetValue(e.Type, out var lengths) || !lengths.Contains(bytes.Length))
+            // What the player can and can't do during the move (StateFlags).
+            if (e.Type == 0 && IsStateFlag(e) && ChrTae.JumpTable(bytes, 16) is { } state)
+            {
+                merged.Add(new TAE.Event(e.StartTime, e.EndTime, 0, e.Unk04, state, false) { Group = GroupFor(0) });
+                _stateFlags++;
                 continue;
-            if (!TryGroup(e.Type, out var group))
+            }
+            // How fast the player turns, where DS3's move says so; the template's turn speeds then go.
+            if (e.Type == ChrTae.TurnSpeedType && bytes.Length >= 8)
+            {
+                merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, ChrTae.TurnSpeed(bytes, 16), false) { Group = GroupFor(e.Type) });
+                ds3Turns = true;
                 continue;
-            var copy = (byte[])bytes.Clone();
+            }
+            // A type both engines read alike comes along whether the template's class ever uses it or not (as an enemy's does,
+            // ChrTae.ReadAlike): most camera shakes (144), the lunges that stretch to the target (760) and the shortened steps
+            // (236) were left out, and a hit at the end of a block in the file, which reads 8 bytes long.
+            var alike = ErOwned(e.Type) ? null : ChrTae.Alike(e.Type, bytes, 0);
+            if (alike is null && (ErOwned(e.Type) || !erLengths.TryGetValue(e.Type, out var lengths) || !lengths.Contains(bytes.Length)))
+                continue;
+            TAE.EventGroup? group;
+            if (alike is not null)
+            {
+                _alikeAdded += TryGroup(e.Type, out _) ? 0 : 1;
+                group = GroupFor(e.Type);
+            }
+            else if (!TryGroup(e.Type, out group))
+                continue;
+            var copy = alike ?? (byte[])bytes.Clone();
+            ChrTae.AddErArguments(e.Type, copy);
             if (e.Type == OverrideWeaponModelLocations)
                 FixModelOverride(copy);
             if (e.Type == 1)
@@ -1323,7 +1352,8 @@ public static partial class MovesetPort
         var ds3Hits = HitStarts(ds3Events);
         var erHits = HitStarts(erEvents);
         // A move that plays DS3's own character and effect sounds drops Elden Ring's (footsteps and the rest stay).
-        var kept = erEvents.Where(e => ErOwned(e.Type) && !ds3Effects.Contains(e.Type)
+        // What the player can and can't do during a move is DS3's alone, and so are its turn speeds where it has any.
+        var kept = erEvents.Where(e => ErOwned(e.Type) && !ds3Effects.Contains(e.Type) && !IsStateFlag(e) && !(ds3Turns && e.Type == ChrTae.TurnSpeedType)
                                        && !(ds3Sounds && SoundPort.Sound(e) is { } s && SoundPort.Letter(s.Kind) is not null)).ToList();
         int Pair(int erHit) => erHits.Count == 1 ? 0 : (int)Math.Round(erHit * (ds3Hits.Count - 1) / (double)(erHits.Count - 1));
         var pairedDs3 = new HashSet<int>();
