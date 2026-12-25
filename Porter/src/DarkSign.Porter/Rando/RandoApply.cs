@@ -14,7 +14,7 @@ namespace DarkSign.Porter.Rando;
 ///
 /// rando-apply reads the plan randomize made (TheDarkSign\Randomizer\&lt;world&gt;\plan.json) and writes only the files
 /// that world changes into TheDarkSign\Mods\ER-Rando\&lt;world&gt;: a regulation.bin (the content mod's, with the item
-/// shuffle) and the map files whose enemies or bosses changed. The launcher loads that folder as a second me3 package
+/// shuffle and the moved enemies' rows) and the map files whose enemies or bosses changed. The launcher loads that folder as a second me3 package
 /// after the content mod (load_after "darksign"), so its files replace the content mod's for that profile only.
 /// It reads the built content mod (and, for Elden Ring's own maps the mod doesn't change, the Elden Ring archives),
 /// takes seconds to a minute, and is all a new run needs: a new seed means a new plan and a new overlay, never a
@@ -22,7 +22,8 @@ namespace DarkSign.Porter.Rando;
 ///
 /// What it applies today (docs/randomizer/randomizer-plan.md stages 3 and 5): items (one-time pickups of both games
 /// swap contents, key items stay put), enemies and bosses (each placement's part takes the new character's model,
-/// NpcParam and ThinkParam; a DS3 boss also brings his fight's scripts and partners, <see cref="ArenaKits"/>). Fog walls are planned vanilla until their warps can be applied (stage 4), so a plan
+/// NpcParam and ThinkParam; a DS3 boss also brings his fight's scripts and partners, <see cref="ArenaKits"/>,
+/// every boss his name, <see cref="BossNames"/>, and everyone is as strong as his new place, <see cref="AreaStrength"/>). Fog walls are planned vanilla until their warps can be applied (stage 4), so a plan
 /// never relies on a change that isn't in the game.
 /// </summary>
 public static class RandoApply
@@ -80,17 +81,19 @@ public static class RandoApply
             applied.Add(ApplyItems(ctx, regulation, chosen.CrossGameItems, new Rng(plan.Seed, 7000 + plan.Attempt), spoiler));
         else
             applied.Add("items: off for this world");
-        regulation.Save(Path.Combine(overlay, "regulation.bin"));
+        var strength = regulation.Get("NpcParam") is { } npcs && regulation.Get("SpEffectParam") is { } effects ? new AreaStrength(npcs, effects) : null;
 
         GameArchives? erArchives = null;
         try
         {
-            applied.Add(ApplyCharacters(ctx, plan, overlay, () => erArchives ??= ctx.OpenArchives(PorterGame.EldenRing)));
+            applied.Add(ApplyCharacters(ctx, plan, overlay, () => erArchives ??= ctx.OpenArchives(PorterGame.EldenRing), strength));
         }
         finally
         {
             erArchives?.Dispose();
         }
+        strength?.Sort();
+        regulation.Save(Path.Combine(overlay, "regulation.bin"));
         applied.Add(plan.Entrances.Count == 0
             ? "fog walls: vanilla (their warps are the next apply stage)"
             : $"fog walls: {plan.Entrances.Count / 2} links planned but not applied yet");
@@ -208,15 +211,39 @@ public static class RandoApply
     private static string? PartOf(string spot, string? part) =>
         !string.IsNullOrEmpty(part) ? part : spot.StartsWith("er:", StringComparison.Ordinal) && spot.Split(' ') is [_, var p] ? p : null;
 
+    /// <summary>The part a swap names.</summary>
+    private static MSBE.Part.EnemyBase? Find(MSBE msb, Swap s)
+    {
+        var parts = msb.Parts.Enemies.Cast<MSBE.Part.EnemyBase>().Concat(msb.Parts.DummyEnemies);
+        return (s.Entity > 0 ? parts.FirstOrDefault(p => p.EntityID == s.Entity) : null) ?? (s.Part is null ? null : parts.FirstOrDefault(p => p.Name == s.Part));
+    }
+
+    /// <summary>
+    /// The swaps with everyone as strong as the place he goes to (<see cref="AreaStrength"/>): the level of whoever stands there now, or for
+    /// one without (a person, High Lord Wolnir) the one most of the map's enemies have. A fight's partners get the level of their boss.
+    /// </summary>
+    public static List<Swap> Strengthen(IEnumerable<Swap> swaps, List<ArenaKits.Arena> arenas, MSBE msb, AreaStrength strength)
+    {
+        int? most = strength.OfMost(msb.Parts.Enemies.Select(p => p.NPCParamID));
+        var made = new List<Swap>();
+        foreach (var s in swaps)
+        {
+            var level = (Find(msb, s) is { } old ? strength.Of(old.NPCParamID) : null) ?? most;
+            made.Add(s with { NpcParam = strength.Fit(s.NpcParam, level) });
+            for (int i = 0; i < arenas.Count; i++)
+                if (arenas[i] is { Kit: { } kit } arena && arena.Boss == s.Entity)
+                    arenas[i] = arena with { Kit = kit with { People = kit.People.Select(p => p with { NpcParam = strength.Fit(p.NpcParam, level) }).ToList() } };
+        }
+        return made;
+    }
+
     /// <summary>Gives the map's parts their new characters; returns how many changed and how many weren't found.</summary>
     public static (int Changed, int Missing) SwapParts(MSBE msb, IEnumerable<Swap> swaps)
     {
         int changed = 0, missing = 0;
-        var parts = msb.Parts.Enemies.Cast<MSBE.Part.EnemyBase>().Concat(msb.Parts.DummyEnemies).ToList();
         foreach (var s in swaps)
         {
-            var part = (s.Entity > 0 ? parts.FirstOrDefault(p => p.EntityID == s.Entity) : null)
-                       ?? (s.Part is null ? null : parts.FirstOrDefault(p => p.Name == s.Part));
+            var part = Find(msb, s);
             // Only a living enemy changes; a dummy (a corpse or cutscene stand-in) keeps its look.
             if (part is not MSBE.Part.Enemy enemy || enemy.ModelName == "c0000")
             {
@@ -278,13 +305,19 @@ public static class RandoApply
         return (made, arenas, kept);
     }
 
-    /// <summary>Puts the plan's enemies and bosses into the maps it changes, in the overlay. <paramref name="erArchives"/> is asked for only when the content mod lacks a map.</summary>
-    internal static string ApplyCharacters(PorterContext ctx, RandoPlan plan, string overlay, Func<GameArchives> erArchives)
+    /// <summary>
+    /// Puts the plan's enemies and bosses into the maps it changes, in the overlay. <paramref name="erArchives"/> is asked for only when the content mod lacks a map.
+    /// <paramref name="strength"/> writes the rows that make them as strong as their new places; null leaves everyone's own strength.
+    /// </summary>
+    internal static string ApplyCharacters(PorterContext ctx, RandoPlan plan, string overlay, Func<GameArchives> erArchives, AreaStrength? strength = null)
     {
         var swaps = Swaps(plan, out var skipped);
-        int changed = 0, missing = 0, maps = 0, noMap = 0, kept = 0, nextSlot = 0, withScripts = 0;
+        int changed = 0, missing = 0, maps = 0, noMap = 0, kept = 0, nextSlot = 0, withScripts = 0, fitted = 0, named = 0, bosses = 0;
         var kitsFile = ctx.ModPath(ArenaKits.FileName);
         var kits = File.Exists(kitsFile) ? ArenaKits.Parse(File.ReadLines(kitsFile)) : [];
+        var namesFile = ctx.ModPath(BossNames.FileName);
+        var names = File.Exists(namesFile) ? BossNames.Parse(File.ReadLines(namesFile)) : [];
+        EMEVD? commonFunc = null;
         var notes = new List<string>();
         // A file of the content mod, else Elden Ring's own; null when neither has it.
         (byte[] Bytes, DCX.CompressionInfo Compression)? Read(string archivePath)
@@ -311,13 +344,24 @@ public static class RandoApply
             var msb = MSBE.Read(layout.Bytes);
             var (mine, arenas, stay) = Fights(group, msb, kits);
             kept += stay;
+            var own = mine;
+            foreach (var arena in arenas.Where(a => a.Kit is not null))
+                arena.Bars = arena.Kit!.People.Select((p, at) => (at, Bar: names.GetValueOrDefault((p.Model, p.NpcParam)))) // his own only: Pontiff's clone has none
+                    .Where(b => b.Bar is not null).ToDictionary(b => b.at, b => b.Bar!);
+            if (strength is not null)
+            {
+                mine = Strengthen(own, arenas, msb, strength);
+                fitted += mine.Zip(own).Count(p => p.First.NpcParam != p.Second.NpcParam);
+            }
             var (c, m) = SwapParts(msb, mine);
             changed += c;
             missing += m;
             if (c == 0)
                 continue;
-            // DS3's fights: a moved boss's scripts and partners come along, an arena's old boss's go (ArenaKits).
-            if (arenas.Count > 0)
+            // DS3's fights: a moved boss's scripts and partners come along, an arena's old boss's go (ArenaKits). His name goes on the arena's bar (BossNames).
+            bosses += own.Count(s => s.Boss && s.Entity > 0);
+            var called = own.Where(s => s.Boss && s.Entity > 0).Select(s => (Entity: (uint)s.Entity, Name: NameOf(s))).Where(s => s.Name is not null).ToList();
+            if (arenas.Count > 0 || called.Count > 0)
             {
                 var scriptPath = $"/event/{group.Key}.emevd.dcx";
                 if (Read(scriptPath) is { } file)
@@ -325,14 +369,21 @@ public static class RandoApply
                     foreach (var arena in arenas)
                         ArenaKits.PlacePartners(msb, arena);
                     var script = EMEVD.Read(file.Bytes);
-                    var problem = ArenaKits.Script(script, arenas, nextSlot);
-                    nextSlot += arenas.Count;
-                    if (problem.Length > 0)
-                        notes.Add($"FAIL {group.Key}: {problem}");
-                    withScripts += arenas.Count(a => a.Kit is not null);
+                    if (called.Count > 0)
+                        commonFunc ??= Read(MapEvents.CommonFunc) is { } shared ? EMEVD.Read(shared.Bytes) : new EMEVD();
+                    // Before the scripts below add lines of their own.
+                    named += called.Count(s => BossNames.Rename(script, commonFunc, s.Entity, s.Name!.Value, arenas.FirstOrDefault(a => a.Boss == s.Entity)?.Shown ?? 0) > 0);
+                    if (arenas.Count > 0)
+                    {
+                        var problem = ArenaKits.Script(script, arenas, nextSlot);
+                        nextSlot += arenas.Count;
+                        if (problem.Length > 0)
+                            notes.Add($"FAIL {group.Key}: {problem}");
+                        withScripts += arenas.Count(a => a.Kit is not null);
+                    }
                     Write(scriptPath, script.Write(), file.Compression);
                 }
-                else
+                else if (arenas.Count > 0)
                     notes.Add($"FAIL {group.Key}: no map script, its {arenas.Count} boss(es) go without DS3's");
             }
             Write(archivePath, msb.Write(), layout.Compression);
@@ -345,6 +396,13 @@ public static class RandoApply
                (kept > 0 ? $"; {kept} parts of DS3's boss fights left as they are" : "") +
                (kits.Count > 0 ? $"; {withScripts} DS3 bosses run their own fight's scripts in another arena"
                    : $"; no {ArenaKits.FileName} in this build, so moved DS3 bosses go without their fight's scripts") +
+               (strength is null ? "" : $"; {fitted} take the strength of their new place ({strength.Rows} rows written)") +
+               (names.Count > 0 ? $"; {named} of {bosses} moved bosses have their own name on the bar"
+                   : bosses > 0 ? $"; no {BossNames.FileName} in this build, so the bars keep the old bosses' names" : "") +
                (notes.Count > 0 ? "\n    " + string.Join("\n    ", notes) : "");
+
+        // A fight's first stage may have no bar of its own in DS3: then the name is its next one's.
+        int? NameOf(Swap s) => (BossNames.Find(names, s.Model, s.NpcParam)
+            ?? kits.FirstOrDefault(k => k.Has(s.Model, s.NpcParam))?.People.Select(p => BossNames.Find(names, p.Model, p.NpcParam)).FirstOrDefault(b => b is not null))?.Name;
     }
 }

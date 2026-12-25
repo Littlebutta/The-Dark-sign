@@ -141,6 +141,11 @@ Devin (2026-12-09): "try to have these all run without rebuilds needed between p
      A DS3 boss brings what DS3's map scripts do for him (Pontiff's clone, Gael's last stage): his partners stand in
      the arena, and `event\<map>.emevd.dcx` starts his kit from `common_func.emevd` with the arena's numbers. An arena
      of DS3's gives up its old boss's fight events and partners. Table: `darksign_boss_kits.tsv` (`Maps/ArenaKits.cs`).
+     Everyone is as strong as the place he goes to: both games put one endless effect per area on an enemy's row (health,
+     attack and defence rates, nearly the same numbers in both), so he gets a copy of his row with the effect of whoever
+     stood there, its New Game Plus effect, and souls in proportion (`Rando/AreaStrength.cs`; the rows go into the overlay's
+     regulation.bin). A moved boss's own name is on the arena's health bar, and his later stages and partners get their DS3
+     bars when they join. Table: `darksign_boss_names.tsv` (`Maps/BossNames.cs`).
      Maps come from Mods\ER when the content mod has them, else from the Elden Ring archives.
    - `darksign_rando.json`: the plan's WorldId and the content regulation's size and write time.
 4. PLAY adds the overlay to the me3 profile as package `darksign-rando` with
@@ -165,8 +170,8 @@ character isn't asked again. A randomized world shows its co-op code on screen f
 can join. All players in a Seamless session boot the same files, so co-op stays in sync. The character slots of one
 profile share a world (the game loads it at boot).
 
-Not applied yet (next): fog wall warps (stage 4), key items moving (needs the item scanner, stage 2), enemy
-scaling by tier (a moved enemy keeps its own strength).
+Not applied yet (next): fog wall warps (stage 4), key items moving (needs the item scanner, stage 2). Once fog walls
+move, an arena's strength has to come from its tier in the run instead of from whoever stood there.
 
 ## Stages
 

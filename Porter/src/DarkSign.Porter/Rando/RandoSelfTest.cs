@@ -62,6 +62,8 @@ public static class RandoSelfTest
             "each new character's model is added once, with the map's sib path form");
 
         Ds3Fights(Check);
+        Strength(Check);
+        Names(Check);
 
         Console.WriteLine(failed == 0 ? "rando-selftest: all checks passed" : $"rando-selftest: {failed} FAILED");
         return failed == 0 ? 0 : 1;
@@ -155,7 +157,12 @@ public static class RandoSelfTest
                 File.WriteAllBytes(file, DcxPack.Compress(bytes, new DCX.DcxDfltCompressionInfo(DCX.DfltCompressionPreset.DCX_DFLT_11000_44_9)));
             }
             Mod("/map/mapstudio/m10_00_00_00.msb.dcx", Layout(("c2130_9000", Margit)).Write());
-            Mod("/event/m10_00_00_00.emevd.dcx", Script(10000000).Write());
+            var margits = Script(10000000);
+            margits.Events.Add(new EMEVD.Event(10000000, EMEVD.Event.RestBehaviorType.Default));
+            margits.Events[1].Instructions.Add(RunEvents.Make(2003, 11, (byte)1, Margit, (short)0, 902130000));
+            Mod("/event/m10_00_00_00.emevd.dcx", margits.Write());
+            Mod("/event/common_func.emevd.dcx", new EMEVD(EMEVD.Game.Sekiro).Write());
+            File.WriteAllLines(ctx.ModPath(BossNames.FileName), ["# names", "c7140\t700514000\t1000905140\t0"]);
             File.WriteAllLines(ctx.ModPath(ArenaKits.FileName), [$"Pontiff\t\t0\t{Template}:4,5\tc7140:700514000:700514000:0:0:0:0:0|c7140:700514010:700514010:0:0:-2:1:0\t0\t"]);
             var plan = new RandoPlan();
             plan.Bosses.Add(new BossPlacement("er:margit", "ER", "ds3:pontiff", "Pontiff Sulyvahn", "DS3", 1, 1, "m10_00_00_00", Margit, "c7140", 700514000, 700514000));
@@ -163,8 +170,8 @@ public static class RandoSelfTest
             var note = RandoApply.ApplyCharacters(ctx, plan, overlay, () => throw new InvalidOperationException("asked for the archives"));
             var layout = MSBE.Read(DCX.Decompress(File.ReadAllBytes(Path.Combine([overlay, .. MapPorter.ModParts("/map/mapstudio/m10_00_00_00.msb.dcx")]))));
             var events = EMEVD.Read(DCX.Decompress(File.ReadAllBytes(Path.Combine([overlay, .. MapPorter.ModParts("/event/m10_00_00_00.emevd.dcx")]))));
-            check(layout.Parts.Enemies.Count(p => p.ModelName == "c7140") == 2 && events.Events.Count == 2 && events.Events[0].Instructions.Count == 3
-                  && note.Contains("1 DS3 bosses run their own fight's scripts") && !note.Contains("FAIL"), $"DS3 fights: the overlay gets the layout and the script ({note})");
+            check(layout.Parts.Enemies.Count(p => p.ModelName == "c7140") == 2 && events.Events.Count == 3 && BitConverter.ToInt32(events.Events[1].Instructions[0].ArgData, 12) == 1000905140 && events.Events[0].Instructions.Count == 3
+                  && note.Contains("1 DS3 bosses run their own fight's scripts") && note.Contains("1 of 1 moved bosses have their own name") && !note.Contains("FAIL"), $"DS3 fights: the overlay gets the layout and the script ({note})");
         }
         finally { Directory.Delete(root, recursive: true); }
 
@@ -172,5 +179,114 @@ public static class RandoSelfTest
         unlinked.LinkedFileOffsets.Clear();
         check(ArenaKits.Script(unlinked, arenas, 0).Contains("common_func") && !unlinked.Events[0].Instructions.Any(i => i.ID == 6),
             "DS3 fights: a script that doesn't load common_func.emevd starts none of it and says so");
+    }
+
+    // Two areas of each game: Elden Ring's first and Altus, DS3's first and Irithyll (as the port numbers them).
+    private static void Strength(Action<bool, string> check)
+    {
+        const PARAMDEF.DefType S32 = PARAMDEF.DefType.s32, U32 = PARAMDEF.DefType.u32, F32 = PARAMDEF.DefType.f32;
+        const int First = 7000, Altus = 7080, Ds3First = 700007000, Irithyll = 700007080, Poise = 5333;
+        string[] kinds = ["physics", "magic", "fire", "thunder", "dark"];
+        (int, (string, object)[]) Effect(int id, double health, double attack, double defence) =>
+            (id, [("maxHpRate", health), .. kinds.SelectMany(k => new (string, object)[] { (k + "AttackPowerRate", attack), (k + "DiffenceRate", defence) })]);
+        var effects = MapPortChecks.PeopleParam("SP_EFFECT_PARAM_ST",
+            [("effectEndurance", F32, -1f), ("maxHpRate", F32, 1f), ("haveSoulRate", F32, 1f), .. kinds.SelectMany(k => new (string, PARAMDEF.DefType, object)[] { (k + "AttackPowerRate", F32, 1f), (k + "DiffenceRate", F32, 1f) })],
+            Effect(First, 1, 1, 1), Effect(Altus, 2.688, 2, 1.1), Effect(Ds3First, 1, 1, 1), Effect(Irithyll, 2.616, 1.822, 1.1),
+            // Not levels: poise only, and an attack boost for one element.
+            (Poise, []), (90, [("maxHpRate", 1.5), ("fireAttackPowerRate", 1.2)]));
+        (int, (string, object)[]) Npc(int id, int level, int souls, int newGame, int other = Poise) =>
+            (id, [("hp", 1000), ("spEffectID0", other), ("spEffectID2", level), ("getSoul", souls), ("GameClearSpEffectID", newGame)]);
+        PARAM Rows() => MapPortChecks.PeopleParam("NPC_PARAM_ST",
+            [("hp", U32, 0u), ("getSoul", U32, 0u), ("GameClearSpEffectID", S32, 0), .. Enumerable.Range(0, 32).Select(k => ($"spEffectID{k}", S32, (object)0))],
+            [.. Enumerable.Range(0, 9).Select(n => Npc(30000000 + n, First, 50, 7400)), .. Enumerable.Range(0, 9).Select(n => Npc(40000000 + n, Altus, 500, 7480)),
+             .. Enumerable.Range(0, 9).Select(n => Npc(71100000 + n, Ds3First, 40, 700007400)), .. Enumerable.Range(0, 2).Select(n => Npc(71400000 + n, Irithyll, 400, 700007480)),
+             Npc(72000000, 0, 9000, 0, 90)]);
+        int Get(PARAM rows, int id, string field) => Convert.ToInt32(rows.Rows.First(r => r.ID == id)[field].Value);
+
+        var npc = Rows();
+        var strength = new AreaStrength(npc, effects);
+        check(strength.Of(30000000) == First && strength.Of(71400000) == Irithyll && strength.Of(72000000) is null && strength.OfMost([30000000, 71400000, 71400001, 72000000, 5]) == Irithyll,
+            "strength: an area's level is told by its values, and nothing else is taken for one");
+        int made = strength.Fit(71100000, Altus);
+        strength.Sort();
+        check(made == 71109999 && Get(npc, made, "spEffectID2") == Altus && Get(npc, made, "spEffectID0") == Poise && Get(npc, made, "hp") == 1000 && Get(npc, made, "GameClearSpEffectID") == 7480
+              && Get(npc, made, "getSoul") == 500 && Get(npc, 71100000, "spEffectID2") == Ds3First && npc.Rows.Zip(npc.Rows.Skip(1)).All(p => p.First.ID < p.Second.ID),
+            $"strength: a DS3 boss of the first area in Altus is as strong as Altus, in a row of his own ({made}: {Get(npc, made, "getSoul")} souls)");
+        check(strength.Fit(71100000, Altus) == made && strength.Fit(71100001, Altus) == 71109998 && strength.Fit(30000000, First) == 30000000
+              && strength.Fit(72000000, Altus) == 72000000 && strength.Fit(30000000, null) == 30000000 && strength.Rows == 2,
+            "strength: one row for each character and level; who has the level, has none of his own or goes nowhere known keeps his row");
+
+        // Pontiff in Margit's arena: he and the clone his scripts bring in get the arena's level, a plain enemy beside him his spot's, and one on a person's spot the map's.
+        const uint Margit = 10000850, Soldier = 10000200, Someone = 10000201;
+        npc = Rows();
+        strength = new AreaStrength(npc, effects);
+        var msb = new MSBE();
+        foreach (var (name, entity, row) in new[] { ("c2130_9000", Margit, 40000000), ("c4000_9000", Soldier, 30000000), ("c6001_9000", Someone, 72000000), ("c4000_9001", 10000202u, 40000001), ("c4000_9002", 10000203u, 40000002) })
+            msb.Parts.Enemies.Add(new MSBE.Part.Enemy { Name = name, ModelName = name[..5], EntityID = entity, NPCParamID = row });
+        var kit = new ArenaKits.Entry("Pontiff", "", 0, [], [new("c7140", 71400000, 1, default, false, 0), new("c7140", 71400001, 1, default, true, 0)], [0], []);
+        List<ArenaKits.Arena> arenas = [new(Margit, kit, null)];
+        var swaps = RandoApply.Strengthen([new("m10_00_00_00", Margit, null, "c7140", 71400000, 1, "", true), new("m10_00_00_00", Soldier, null, "c7110", 71100000, 1, ""),
+            new("m10_00_00_00", Someone, null, "c7110", 71100001, 1, "")], arenas, msb, strength);
+        check(swaps.Select(s => strength.Of(s.NpcParam)).SequenceEqual([Altus, First, Altus]) && arenas[0].Kit!.People.All(p => strength.Of(p.NpcParam) == Altus)
+              && arenas[0].Kit!.People[1].NpcParam != swaps[0].NpcParam, "strength: a boss, his partners and an enemy are as strong as whoever stood there, on a person's spot as most of the map");
+    }
+
+    // Names on the bars: a line of the arena's own, one its event gets from its start, one of common_func.emevd's, and one two bosses share.
+    private static void Names(Action<bool, string> check)
+    {
+        const uint Boss = 10000850, Other = 10000800, Field = 10000300, Twin = 10000301;
+        EMEVD.Instruction Bar(uint entity, int name, byte on = 1, short slot = 0) => RunEvents.Make(2003, 11, on, entity, slot, name);
+        static EMEVD.Event Event(long id, EMEVD.Instruction line, params (int Target, int Source)[] takes)
+        {
+            var e = new EMEVD.Event(id, EMEVD.Event.RestBehaviorType.Default);
+            e.Instructions.AddRange([RunEvents.Make(1001, 0, 1f), line]);
+            e.Parameters.AddRange(takes.Select(t => new EMEVD.Parameter(1, t.Target, t.Source, 4)));
+            return e;
+        }
+        var script = new EMEVD(EMEVD.Game.Sekiro);
+        script.Events.Add(new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default));
+        script.Events[0].Instructions.AddRange([RunEvents.Make(2000, 0, 0, 10002850u, 0u), RunEvents.Make(2000, 0, 0, 10002800u, Other, 904750000), RunEvents.Make(2000, 6, 0, 90005870u, Field, 904040000),
+            RunEvents.Make(2000, 0, 0, 10002300u, Twin), RunEvents.Make(2000, 0, 1, 10002300u, 10000302u)]);
+        script.Events.AddRange([Event(10002850, Bar(Boss, 902130000)), Event(10002851, Bar(Boss, 902130000, 0)), Event(10002800, Bar(0, 0, 1, 1), (4, 0), (12, 4)), Event(10002300, Bar(0, 900000001), (4, 0))]);
+        var common = new EMEVD(EMEVD.Game.Sekiro);
+        common.Events.Add(Event(90005870, Bar(0, 0), (4, 0), (12, 4)));
+        var msb = new MSBE();
+        foreach (var (name, entity, row) in new[] { ("c2130_9000", Boss, 21300014), ("c4750_9000", Other, 47500014), ("c4040_9000", Field, 40400000), ("c4040_9001", Twin, 40400001) })
+            msb.Parts.Enemies.Add(new MSBE.Part.Enemy { Name = name, ModelName = name[..5], EntityID = entity, NPCParamID = row });
+
+        var found = BossNames.Parse(BossNames.Lines(BossNames.Of(script, common, msb)).Append("c9999\tbroken"));
+        check(found.Count == 4 && found[("c2130", 21300014)] == new BossNames.Bar(902130000, 0) && found[("c4750", 47500014)] == new BossNames.Bar(904750000, 1) && found[("c4040", 40400001)].Name == 900000001
+              && BossNames.Find(found, "c2130", 1)?.Name == 902130000 && BossNames.Find(found, "c4040", 1) is null,
+            $"names: every way a script names its boss is read ({found.Count})");
+        check(BossNames.Rename(script, common, Boss, 7) == 2 && BossNames.Rename(script, common, Other, 8) == 1 && BossNames.Rename(script, common, Field, 9) == 1 && BossNames.Rename(script, common, Twin, 10) == 0,
+            "names: the arena's lines, on and off, or the values its event starts with get the new name; a line two bosses share stays");
+        var now = BossNames.Of(EMEVD.Read(script.Write()), common, msb);
+        check(now[("c2130", 21300014)].Name == 7 && now[("c4750", 47500014)].Name == 8 && now[("c4040", 40400001)].Name == 900000001 && BitConverter.ToInt32(common.Events[0].Instructions[1].ArgData, 12) == 0,
+            "names: the script says so after a write and a read, common_func.emevd is untouched");
+
+        // The Nameless King's bar when the Storm King falls: his first stage's place, a demon's beside the other's.
+        var arena = new ArenaKits.Arena(Boss, new ArenaKits.Entry("Storm King", "", 0, [(BossKits.FirstEvent + 64, [0])],
+            [new("c7001", 1, 1, default, false, 0), new("c7002", 2, 2, default, true, 0), new("c7003", 3, 3, default, false, 0), new("c7004", 4, 4, default, false, 0)], [1], []), null)
+        {
+            Partners = [10008999, 10008998, 10008997],
+            Bars = new Dictionary<int, BossNames.Bar> { [0] = new(100, 0), [1] = new(101, 0), [2] = new(102, 1) },
+        };
+        var ring = new EMEVD(EMEVD.Game.Sekiro) { StringData = System.Text.Encoding.Unicode.GetBytes("N:\\GR\\data\\common_func.emevd\0"), LinkedFileOffsets = [0] };
+        ring.Events.Add(new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default));
+        var problem = ArenaKits.Script(ring, [arena], 0);
+        var bars = ring.Events.Where(e => e.Instructions.Any(i => i is { Bank: 2003, ID: 11 }))
+            .Select(e => string.Join(' ', e.Instructions.Where(i => i is { Bank: 2003, ID: 11 }).Select(i => $"{i.ArgData[0]}:{BitConverter.ToUInt32(i.ArgData, 4)}:{BitConverter.ToInt16(i.ArgData, 8)}:{BitConverter.ToInt32(i.ArgData, 12)}"))).ToList();
+        check(problem == "" && bars.SequenceEqual([$"0:{Boss}:0:100 1:10008999:0:101 0:10008999:0:101", "1:10008998:1:102 0:10008998:1:102"])
+              && ring.Events.Select(e => e.ID).Distinct().Count() == ring.Events.Count && ring.Events[0].Instructions.Count(i => i is { Bank: 2000, ID: 0 }) == 3,
+            $"names: a later stage's bar takes the first one's place, a partner's stands beside it ({problem} {string.Join(" | ", bars)})");
+
+        // Gael: DS3's one bar is his last stage's, which takes the first one's damage.
+        arena.Bars = new Dictionary<int, BossNames.Bar> { [1] = new(101, 0) };
+        BossNames.Rename(script, common, Boss, 101, arena.Shown);
+        var again = new EMEVD(EMEVD.Game.Sekiro) { StringData = ring.StringData, LinkedFileOffsets = [0] };
+        again.Events.Add(new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default));
+        ArenaKits.Script(again, [arena], 0);
+        check(arena.Shown == 10008999 && script.Events.Where(e => e.ID is 10002850 or 10002851).All(e => BitConverter.ToUInt32(e.Instructions[1].ArgData, 4) == 10008999)
+              && !again.Events.Any(e => e.Instructions.Any(i => i is { Bank: 2003, ID: 11 })), "names: the arena's bar shows the partner DS3's shows, who then needs no other");
     }
 }

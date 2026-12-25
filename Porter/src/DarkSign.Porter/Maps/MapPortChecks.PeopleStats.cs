@@ -6,7 +6,7 @@ namespace DarkSign.Porter.Maps;
 public static partial class MapPortChecks
 {
     /// <summary>A param with these fields; a row's values are given by name, everything else is 0 (or <paramref name="neutral"/>'s value).</summary>
-    private static PARAM PeopleParam(string type, (string Field, PARAMDEF.DefType Type, object Neutral)[] fields, params (int Id, (string Field, object Value)[] Values)[] rows)
+    internal static PARAM PeopleParam(string type, (string Field, PARAMDEF.DefType Type, object Neutral)[] fields, params (int Id, (string Field, object Value)[] Values)[] rows)
     {
         var def = new PARAMDEF { ParamType = type, DataVersion = 1, FormatVersion = 203, Unicode = true, Fields = [] };
         foreach (var (field, kind, neutral) in fields)

@@ -545,7 +545,8 @@ public static class ErBossArenas
         return notes;
     }
 
-    public static string Write(PorterContext ctx, GameArchives er, IReadOnlySet<MapId> skip)
+    /// <param name="bars">Filled with the health bars of the maps read (<see cref="BossNames"/>).</param>
+    public static string Write(PorterContext ctx, GameArchives er, IReadOnlySet<MapId> skip, Dictionary<(string Model, int NpcParam), BossNames.Bar> bars)
     {
         Dictionary<int, string> npcNames;
         try { npcNames = ItemText.Load(er, "NpcName"); }
@@ -561,6 +562,7 @@ public static class ErBossArenas
         var written = new List<string>();
         var wroteMaps = new List<(MapId Map, string ModMsb, DCX.CompressionInfo Compression)>();
         int maps = 0, scripts = 0;
+        var commonFunc = er.Contains(MapEvents.CommonFunc) ? EMEVD.Read(er.Read(MapEvents.CommonFunc)) : null;
         foreach (var map in CandidateMaps(er.Contains).Where(m => !skip.Contains(m)))
         {
             scripts++;
@@ -576,6 +578,8 @@ public static class ErBossArenas
             var (vanilla, compression) = er.ReadWithCompression(msbPath);
             var msb = MSBE.Read(File.Exists(modMsb) ? DCX.Decompress(File.ReadAllBytes(modMsb)) : vanilla);
             var assets = msb.Parts.Assets.Where(a => a.EntityID > 0).GroupBy(a => a.EntityID).ToDictionary(g => g.Key, g => g.First().ModelName);
+            foreach (var (who, bar) in BossNames.Of(script, commonFunc, msb))
+                bars.TryAdd(who, bar);
             var mapNotes = new List<string>();
             var fights = Find(script, id => assets.TryGetValue(id, out var model) ? model : null, mapNotes);
             notes.AddRange(mapNotes.Select(n => $"{map}: {n}"));
