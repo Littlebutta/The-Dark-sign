@@ -42,7 +42,19 @@ public static partial class MovesetPort
     // JumpTable (0) IDs mean different things in the two games (Elden Ring's R1 chain window is JumpTable 115, which
     // DS3 doesn't have, and DS3's full-length 108 isn't Elden Ring's), so a DS3 move copied with DS3's never chained.
     // These come from the Elden Ring template, stretched onto the DS3 move's timeline between matching hits.
-    private static readonly HashSet<int> BehaviourTypes = [0, 67, 608, 800];
+    // Up to PR #668 the template's 608 and 800 were among them. 608 (AnimSpeedGradient, Elden Ring only) plays the clip faster:
+    // 1.07 to 1.5 times in 378 of its 3,502 swings, 1.24, 1.13 and 1.6 times in the three parts of Lion's Claw, which many DS3
+    // arts are built on. On DS3's clip it made DS3's move that much faster. 800 scales how far the clip moves the body; both games
+    // have it, so DS3's comes along (<see cref="MovementScale"/>). The enemies' were taken out in PRs #521 and #538.
+    private static readonly HashSet<int> BehaviourTypes = [0, 67];
+
+    /// <summary>How far a move carries the body, as multiples of what its animation does (three floats), the same in both games:
+    /// DS3's lunges have 1.2 to 3.5, its walking stances 0.3 to 0.85.</summary>
+    internal const int MovementScale = 800;
+
+    /// <summary>The marks Elden Ring's player script looks for in a move (<see cref="EngineEffects"/>, and the block they are in: a
+    /// charge 100280 and 100285, a stance 100150). Everything else a weapon art casts on its user belongs to that art.</summary>
+    private static bool IsScriptMark(int spEffect) => EngineEffects.Contains(spEffect) || spEffect is >= 100_000 and < 101_000;
 
     /// <summary>
     /// JumpTable (0) flags that say what is true of the player during a move, and not when the next input is taken: 5 and 63
@@ -167,7 +179,7 @@ public static partial class MovesetPort
         return true;
     }
 
-    private static int _taeEffectEvents, _bulletEvents, _trailsOff, _poiseEvents, _stateFlags, _alikeAdded, _bodySounds, _floorEvents, _footfalls, _soundsDropped, _guardWindows, _guardMoves, _guardUnmapped;
+    private static int _taeEffectEvents, _bulletEvents, _trailsOff, _poiseEvents, _stateFlags, _alikeAdded, _movementScales, _bodySounds, _floorEvents, _footfalls, _soundsDropped, _guardWindows, _guardMoves, _guardUnmapped;
 
     /// <summary>TAE JumpTable (type 0) ID both games open while a move guards; its argument (offset 8) is the guard's
     /// behaviour judge.</summary>
@@ -283,7 +295,7 @@ public static partial class MovesetPort
         Console.WriteLine($"moveset: DS3 parry judges {string.Join(" ", Ds3ParryJudges.Order())} -> Elden Ring {ErParryJudge}");
         TaeEffects = spEffects;
         EngineEffects = HksEffectIds(spEffects is null ? null : LoadHks(ctx));
-        _taeEffectEvents = _bulletEvents = _trailsOff = _poiseEvents = _stateFlags = _alikeAdded = _bodySounds = _floorEvents = _footfalls = _soundsDropped = _guardWindows = _guardMoves = _guardUnmapped = 0;
+        _taeEffectEvents = _bulletEvents = _trailsOff = _poiseEvents = _stateFlags = _alikeAdded = _movementScales = _bodySounds = _floorEvents = _footfalls = _soundsDropped = _guardWindows = _guardMoves = _guardUnmapped = 0;
         ErBulletLengths = [];
         // Param changes wait until every file is written, so a failure leaves the weapons on their template moveset.
         var pointWeapons = new List<Action>();
@@ -1020,7 +1032,7 @@ public static partial class MovesetPort
                           $"{clipFixes} behaviour clip limits fitted, {early} still exit before DS3 does; per move: {timingReport}");
         Console.WriteLine($"moveset: animation files: {animFiles.Added} added over c0000_a9x and {animFiles.OverflowNames} (each binder takes {ClipBudget.AnimFileLimit}); " +
                           $"{sharedMovesets} movesets play {sharedMoves} moves from another moveset's file (no room for a file of their own)");
-        Console.WriteLine($"moveset: {portedGroups} movesets ported, {skippedGroups} skipped; attacks: {attackPort.Summary}; {_taeEffectEvents} DS3 SpEffect events with ported effects, {_trailsOff} that switch the weapon's streak off, {_poiseEvents} that carry a swing through a hit, {_stateFlags} for what the player can and can't do meanwhile, {_alikeAdded} moves with an event type their template never uses; " +
+        Console.WriteLine($"moveset: {portedGroups} movesets ported, {skippedGroups} skipped; attacks: {attackPort.Summary}; {_taeEffectEvents} DS3 SpEffect events with ported effects, {_trailsOff} that switch the weapon's streak off, {_poiseEvents} that carry a swing through a hit, {_stateFlags} for what the player can and can't do meanwhile, {_movementScales} that scale how far a move carries the player, {_alikeAdded} moves with an event type their template never uses; " +
                           $"{wideCategories.Count} weapons on categories above 255 (mod DLL)");
         Console.WriteLine($"moveset: steps: {_footfalls} footfalls, {_floorEvents} other marks a move leaves on the floor and {_bodySounds} sounds of steps and clothes are DS3's, at its moments; {soundPort.Ground?.Summary}");
         Console.WriteLine($"sounds: {_soundsDropped} DS3 sound events left out of the moves (no ported sound for their ID)");
@@ -1221,6 +1233,10 @@ public static partial class MovesetPort
         }
         // Effect types this move now spawns DS3's own effects with; Elden Ring's of those types are dropped.
         var ds3Effects = new HashSet<int>();
+        // Effect types DS3's move has, converted or not. A type it has none of shows nothing in DS3, so the template's goes too.
+        var wantedEffects = new HashSet<int>();
+        // Without a single ported effect or sound there is nothing to put in the place of Elden Ring's.
+        bool haveEffects = effects.Effects.Count > 0, haveSounds = sounds.Count > 0, wantsSounds = false;
         // How fast the player turns: a template that is another kind of move altogether has nothing to say about it.
         bool ds3Turns = otherMove;
         bool ds3Sounds = false;
@@ -1231,6 +1247,7 @@ public static partial class MovesetPort
         var erSwing = erEvents.FirstOrDefault(e => e.Type == 129 && e.Group is not null && SoundPort.Sound(e) is { Kind: 1 });
         foreach (var e in ds3Events)
         {
+            wantsSounds |= IsOwnSound(e);
             if (sounds.Convert(e, erSwing) is { } sound
                 && (erSwing?.Group ?? (sound.Type == 129 ? groupOf.GetValueOrDefault(129) ?? groupOf.GetValueOrDefault(128)
                     : groupOf.GetValueOrDefault(128) ?? groupOf.GetValueOrDefault(129))) is { } soundGroup)
@@ -1242,6 +1259,7 @@ public static partial class MovesetPort
             }
             if (effectEvents.IsEffect(e.Type))
             {
+                wantedEffects.Add(e.Type);
                 if (effectEvents.Convert(e, effects) is { } converted && (TryGroup(e.Type, out var effectGroup) || TryPlayerGroup(e.Type, out effectGroup)))
                 {
                     merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, converted, false) { Group = effectGroup });
@@ -1336,6 +1354,13 @@ public static partial class MovesetPort
                 _stateFlags++;
                 continue;
             }
+            // How far the move carries the player.
+            if (e.Type == MovementScale && bytes.Length >= 16)
+            {
+                merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, bytes[..16], false) { Group = GroupFor(e.Type) });
+                _movementScales++;
+                continue;
+            }
             // How fast the player turns, where DS3's move says so; the template's turn speeds then go.
             if (e.Type == ChrTae.TurnSpeedType && bytes.Length >= 8)
             {
@@ -1380,9 +1405,18 @@ public static partial class MovesetPort
         // A move that plays DS3's own character and effect sounds drops Elden Ring's; its steps and what they raise are DS3's
         // whether it has any or not.
         // What the player can and can't do during a move is DS3's alone, and so are its turn speeds where it has any.
-        var kept = erEvents.Where(e => ErOwned(e.Type) && !ds3Effects.Contains(e.Type) && !IsStateFlag(e) && !(ds3Turns && e.Type == ChrTae.TurnSpeedType)
-                                       && !(ds3Floor && FootEffects.IsFloorEvent(e.Type)) && !(ds3Steps && MoveGround.IsBodySound(e))
-                                       && !(ds3Sounds && SoundPort.Sound(e) is { } s && SoundPort.Letter(s.Kind) is not null)).ToList();
+        // A weapon art is built on an unrelated one (Lion's Claw for many): none of its glow, voice, sounds and buffs are left.
+        bool Theirs(TAE.Event e)
+        {
+            if (IsStateFlag(e) || ds3Turns && e.Type == ChrTae.TurnSpeedType || ds3Floor && FootEffects.IsFloorEvent(e.Type) || ds3Steps && MoveGround.IsBodySound(e))
+                return false;
+            if (ds3Effects.Contains(e.Type) || haveEffects && effectEvents.IsEffect(e.Type) && (otherMove || !wantedEffects.Contains(e.Type)))
+                return false;
+            if (IsOwnSound(e) && (ds3Sounds || haveSounds && !wantsSounds) || haveSounds && otherMove && SoundPort.Sound(e) is not null)
+                return false;
+            return !(otherMove && e.Type == 67 && e.GetParameterBytes(false) is { Length: >= 4 } b && !IsScriptMark(BitConverter.ToInt32(b, 0)));
+        }
+        var kept = erEvents.Where(e => ErOwned(e.Type) && Theirs(e)).ToList();
         int Pair(int erHit) => erHits.Count == 1 ? 0 : (int)Math.Round(erHit * (ds3Hits.Count - 1) / (double)(erHits.Count - 1));
         var pairedDs3 = new HashSet<int>();
         // Behaviour windows are stretched, not shifted: anchors at the start, each paired hit, the shared recovery
@@ -1455,6 +1489,9 @@ public static partial class MovesetPort
 
     private sealed class SoundEvents(SoundPort.Result sounds, byte[]? sample, byte[]? swingSample)
     {
+        /// <summary>How many DS3 sounds were ported.</summary>
+        public int Count => sounds.Count;
+
         /// <summary>The steps, clothes and dust of the moves; null (some tests) keeps the template's.</summary>
         public MoveGround? Ground { get; init; }
 
@@ -1557,6 +1594,9 @@ public static partial class MovesetPort
     /// </summary>
     internal static Dictionary<int, HashSet<int>> EventLengths(IEnumerable<TAE.Event> events) =>
         events.GroupBy(e => e.Type).ToDictionary(g => g.Key, g => g.Select(e => e.GetParameterBytes(false).Length).ToHashSet());
+
+    /// <summary>A sound of the move itself (a character or effect sound), which the sound port brings.</summary>
+    private static bool IsOwnSound(TAE.Event e) => SoundPort.Sound(e) is { } s && SoundPort.Letter(s.Kind) is not null;
 
     private static bool ErOwned(int type) => EldenRingOnlyTypes.Contains(type);
 
