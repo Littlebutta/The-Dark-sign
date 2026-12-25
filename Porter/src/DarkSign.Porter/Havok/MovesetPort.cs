@@ -197,7 +197,7 @@ public static partial class MovesetPort
         return true;
     }
 
-    private static int _taeEffectEvents, _bulletEvents, _trailsOff, _poiseEvents, _stateFlags, _inputFlags, _alikeAdded, _movementScales, _plainTurns, _bodySounds, _floorEvents, _footfalls, _soundsDropped, _guardWindows, _guardMoves, _guardUnmapped;
+    private static int _taeEffectEvents, _bulletEvents, _trailsOff, _poiseEvents, _stateFlags, _inputFlags, _alikeAdded, _movementScales, _plainTurns, _bodySounds, _floorEvents, _footfalls, _soundsDropped, _guardWindows, _guardMoves, _guardUnmapped, _templateReferences;
 
     /// <summary>TAE JumpTable (type 0) ID both games open while a move guards; its argument (offset 8) is the guard's
     /// behaviour judge.</summary>
@@ -314,7 +314,8 @@ public static partial class MovesetPort
         Console.WriteLine($"moveset: DS3 parry judges {string.Join(" ", Ds3ParryJudges.Order())} -> Elden Ring {ErParryJudge}");
         TaeEffects = spEffects;
         EngineEffects = HksEffectIds(spEffects is null ? null : LoadHks(ctx));
-        _taeEffectEvents = _bulletEvents = _trailsOff = _poiseEvents = _stateFlags = _inputFlags = _alikeAdded = _movementScales = _plainTurns = _bodySounds = _floorEvents = _footfalls = _soundsDropped = _guardWindows = _guardMoves = _guardUnmapped = 0;
+        _taeEffectEvents = _bulletEvents = _trailsOff = _poiseEvents = _stateFlags = _inputFlags = _alikeAdded = _movementScales = _plainTurns = _bodySounds = _floorEvents = _footfalls = _soundsDropped = _guardWindows = _guardMoves = _guardUnmapped = _templateReferences = 0;
+        _leftOut.Clear();
         ErBulletLengths = [];
         // Param changes wait until every file is written, so a failure leaves the weapons on their template moveset.
         var pointWeapons = new List<Action>();
@@ -340,7 +341,7 @@ public static partial class MovesetPort
             var classOnly = new List<(int, TAE?)> { (cls, Ds3Tae(cls)) }.Where(t => t.Item2 is not null).ToList();
             var withArt = new List<(int, TAE?)> { (art, artTae) }.Concat(classOnly).ToList();
             return overridesClass[(cls, art)] = mappedDs3.Where(id => artTae.Animations.Any(a => a.ID == id))
-                .Any(id => FindDs3(withArt, ds3Main, id)?.HkxName != FindDs3(classOnly, ds3Main, id)?.HkxName);
+                .Any(id => FindDs3(withArt, ds3Main, id)?.Played != FindDs3(classOnly, ds3Main, id)?.Played);
         }
         bool IsPairedPort(WeaponPlan p) => erWeapons[p.NewId!.Value]?["isDualBlade"] is { } dual && Convert.ToInt32(dual.Value) == 1;
         (int Ds3Section, int Ds3ArtSection, int TemplateSection) Key(WeaponPlan p, bool withArt)
@@ -682,11 +683,11 @@ public static partial class MovesetPort
             Ds3Move WithOwnBullets(Ds3Move source, int ds3Id)
             {
                 List<TAE.Event>? added = null;
-                string file = source.FileName ?? source.HkxName;
+                string file = source.HkxName;
                 foreach (var art in unfitArts)
                 {
                     if (FindDs3([(art, Ds3Tae(art))], ds3Main, ds3Id) is not { } own
-                        || !string.Equals(own.FileName ?? own.HkxName, file, StringComparison.OrdinalIgnoreCase))
+                        || !string.Equals(own.HkxName, file, StringComparison.OrdinalIgnoreCase))
                         continue;
                     foreach (var e in own.Events.Where(e => e.Type == BulletEvent))
                     {
@@ -848,6 +849,7 @@ public static partial class MovesetPort
 
                     if (jobs[i] is { Source: { } s, Ds3Bytes: { } ds3Bytes })
                     {
+                        _templateReferences += TaeReferences.TakeEvents(anim, templateSection, erMain) ? 1 : 0;
                         float erDuration;
                         if (sharedFiles[i] is { } shared)
                         {
@@ -1061,6 +1063,9 @@ public static partial class MovesetPort
                           $"{clipFixes} behaviour clip limits fitted, {early} still exit before DS3 does; per move: {timingReport}");
         Console.WriteLine($"moveset: animation files: {animFiles.Added} added over c0000_a9x and {animFiles.OverflowNames} (each binder takes {ClipBudget.AnimFileLimit}); " +
                           $"{sharedMovesets} movesets play {sharedMoves} moves from another moveset's file (no room for a file of their own)");
+        Console.WriteLine($"moveset: {_templateReferences} moves built on an Elden Ring move that plays another one, with that one's events");
+        if (_leftOut.Count > 0)
+            Console.WriteLine($"moveset: DS3 events left out, by type: {string.Join(" ", _leftOut.Select(t => $"{t.Key}:{t.Value}"))}");
         Console.WriteLine($"moveset: {portedGroups} movesets ported, {skippedGroups} skipped; attacks: {attackPort.Summary}; {_taeEffectEvents} DS3 SpEffect events with ported effects, {_trailsOff} that switch the weapon's streak off, {_poiseEvents} that carry a swing through a hit, {_stateFlags} for what the player can and can't do meanwhile, {_inputFlags} for when the next input is taken, {_movementScales} that scale how far a move carries the player, {_plainTurns} stretches at DS3's plain turn speed, {_alikeAdded} moves with an event type their template never uses; " +
                           $"{wideCategories.Count} weapons on categories above 255 (mod DLL)");
         Console.WriteLine($"moveset: steps: {_footfalls} footfalls, {_floorEvents} other marks a move leaves on the floor and {_bodySounds} sounds of steps and clothes are DS3's, at its moments; {soundPort.Ground?.Summary}");
@@ -1210,6 +1215,11 @@ public static partial class MovesetPort
             }
         return fixedCount;
     }
+
+    /// <summary>DS3's events that didn't come along, by type: neither read alike nor used by the template at that length.</summary>
+    private static readonly SortedDictionary<int, int> _leftOut = [];
+
+    private static void LeftOut(int type) => _leftOut[type] = _leftOut.GetValueOrDefault(type) + 1;
 
     /// <summary>DS3's events for a move, with Elden Ring's sound and effect events moved to DS3's first hit.</summary>
     private static List<TAE.Event> MergeEvents(List<TAE.Event> ds3Events, TAE.Animation anim, Dictionary<int, TAE.EventGroup> templateGroups,
@@ -1417,7 +1427,10 @@ public static partial class MovesetPort
             // (236) were left out, and a hit at the end of a block in the file, which reads 8 bytes long.
             var alike = ErOwned(e.Type) ? null : ChrTae.Alike(e.Type, bytes, 0);
             if (alike is null && (ErOwned(e.Type) || !erLengths.TryGetValue(e.Type, out var lengths) || !lengths.Contains(bytes.Length)))
+            {
+                LeftOut(e.Type);
                 continue;
+            }
             TAE.EventGroup? group;
             if (alike is not null)
             {
@@ -1425,7 +1438,10 @@ public static partial class MovesetPort
                 group = GroupFor(e.Type);
             }
             else if (!TryGroup(e.Type, out group))
+            {
+                LeftOut(e.Type);
                 continue;
+            }
             var copy = alike ?? (byte[])bytes.Clone();
             ChrTae.AddErArguments(e.Type, copy);
             if (e.Type == OverrideWeaponModelLocations)
@@ -1695,7 +1711,10 @@ public static partial class MovesetPort
 
     /// <summary>A DS3 move: its animation file, events, and the file its TAE entry names (when that differs).</summary>
     /// <param name="Number">The entry's own number (section * 1,000,000 + ID), which DS3's weapons play their own animation by.</param>
-    private sealed record Ds3Move(string HkxName, List<TAE.Event> Events, string? FileName = null, int Number = 0);
+    /// <param name="HkxName">The file with its motion.</param>
+    /// <param name="FileName">The file its entry names, for when that one is missing.</param>
+    /// <param name="Number">The entry asked for, and <paramref name="Played"/> the one it plays (section * 1,000,000 + ID).</param>
+    private sealed record Ds3Move(string HkxName, List<TAE.Event> Events, string? FileName = null, int Number = 0, int Played = 0);
 
     /// <summary>The attack moves (03xxxx) and weapon arts (04xxxx) of every weapon section, each with its own events.</summary>
     private static IEnumerable<(int Move, IEnumerable<TAE.Event> Events)> WeaponMoves(BND4 binder) =>
@@ -1709,46 +1728,43 @@ public static partial class MovesetPort
     [GeneratedRegex(@"^a(\d+)\.tae$", RegexOptions.IgnoreCase)]
     private static partial Regex SectionTae();
 
-    /// <summary>The DS3 animation for an ID, from the first section that has it, following imports to their file.</summary>
-    private static Ds3Move? FindDs3(List<(int Section, TAE? Tae)> taes, BND4 ds3Main, int id, int depth = 0)
+    /// <summary>The DS3 animation for an ID, from the first section that has it, following references to other entries.</summary>
+    private static Ds3Move? FindDs3(List<(int Section, TAE? Tae)> taes, BND4 ds3Main, int id)
     {
         foreach (var (section, tae) in taes)
         {
             var anim = tae!.Animations.FirstOrDefault(a => a.ID == id);
             if (anim is null)
                 continue;
-            if (anim.MiniHeader is TAE.Animation.AnimMiniHeader.ImportOtherAnim import)
+            // An entry that plays another one takes its motion and its events, and nothing of its own (TaeReferences). Up to PR #677
+            // an entry with a file name beside the reference kept its own leftovers: the second and third bash of a greatshield
+            // (a047_030010, four events and no hit) and 120 swings more hit nothing.
+            int number = section * 1_000_000 + id;
+            TAE? File(int s) => taes.FirstOrDefault(t => t.Section == s).Tae ?? TaeReferences.File(ds3Main, s);
+            var (playedSection, played) = TaeReferences.Follow(section, anim, File);
+            var named = (played.AnimFileName ?? "").Replace(".hkt", ".hkx", StringComparison.OrdinalIgnoreCase);
+            if (played.MiniHeader is TAE.Animation.AnimMiniHeader.ImportOtherAnim)
             {
-                // An entry with no file name plays another entry outright (ImportFromAnimID = section * 1,000,000 +
-                // ID; DS3's a000 casts 40017 / 40020 / 40022 for Magic Shield, Cast Light and Heavy Soul Arrow are
-                // such entries). Up to 1.0.839 these were "not found", so those spells kept Elden Ring's cast.
-                if (string.IsNullOrEmpty(anim.AnimFileName) && depth < 4 && import.ImportFromAnimID > 0)
+                // Without a file name a reference that leads nowhere is an entry DS3 switched off (the fifth swings, a026_030040...).
+                if (named.Length == 0)
+                    return null;
+                // Two have a slip in the number and nothing of their own (the Onyx Blade's a245_030341 asks for 25030350, Harald's
+                // a264_030341 for 5103041): the file named beside it says which swing was meant.
+                if (played.Events.Count == 0 && AnimName().Match(named) is { Success: true } m && int.Parse(m.Groups[1].Value) is var meant
+                    && File(meant)?.Animations.FirstOrDefault(a => a.ID == int.Parse(m.Groups[2].Value)) is { } swing)
                 {
-                    int fromSection = import.ImportFromAnimID / 1_000_000, fromId = import.ImportFromAnimID % 1_000_000;
-                    var fromTae = taes.FirstOrDefault(t => t.Section == fromSection).Tae
-                                  ?? (BinderLeaf(ds3Main, $"a{fromSection:D2}.tae") is { } tf ? TAE.Read(tf.Bytes) : null);
-                    if (fromTae is null || (fromSection == section && fromId == id))
-                        return null;
-                    var target = FindDs3([(fromSection, fromTae)], ds3Main, fromId, depth + 1);
-                    // The source's events (40022 / 40322 hold no 64, so Heavy Soul Arrow's bullet comes from the
-                    // imported move), plus the importing entry's own events of types the source lacks.
-                    if (target is null)
-                        return null;
-                    var types = target.Events.Select(e => e.Type).ToHashSet();
-                    return target with { Events = [.. target.Events, .. anim.Events.Where(e => !types.Contains(e.Type))], Number = section * 1_000_000 + id };
+                    (playedSection, played) = TaeReferences.Follow(meant, swing, File);
+                    named = (played.AnimFileName ?? "").Replace(".hkt", ".hkx", StringComparison.OrdinalIgnoreCase);
                 }
-                // Imported motion: the file named by AnimFileName (e.g. a050_030000.hkt), with the source's events
-                // when the import carries hardly any of its own.
-                var hkx = (anim.AnimFileName ?? "").Replace(".hkt", ".hkx", StringComparison.OrdinalIgnoreCase);
-                var events = anim.Events;
-                if (events.Count < 3 && AnimName().Match(hkx) is { Success: true } m
-                    && BinderLeaf(ds3Main, $"a{int.Parse(m.Groups[1].Value):D2}.tae") is { } f
-                    && TAE.Read(f.Bytes).Animations.FirstOrDefault(a => a.ID == int.Parse(m.Groups[2].Value)) is { } src)
-                    events = src.Events;
-                return string.IsNullOrEmpty(hkx) ? null : new Ds3Move(hkx, events, Number: section * 1_000_000 + id);
             }
-            var named = (anim.AnimFileName ?? "").Replace(".hkt", ".hkx", StringComparison.OrdinalIgnoreCase);
-            return new Ds3Move($"a{section:D3}_{id:D6}.hkx", anim.Events, AnimName().IsMatch(named) ? named : null, section * 1_000_000 + id);
+            var own = $"a{playedSection:D3}_{played.ID:D6}.hkx";
+            // An entry can also borrow the motion alone, and the name beside that number is as old (a162_034325).
+            if (played.MiniHeader is TAE.Animation.AnimMiniHeader.Standard { ImportsHKX: true, ImportHKXSourceAnimID: > 0 and var motion })
+            {
+                named = AnimName().IsMatch(named) ? named : own;
+                own = $"a{motion / 1_000_000:D3}_{motion % 1_000_000:D6}.hkx";
+            }
+            return new Ds3Move(own, played.Events, AnimName().IsMatch(named) ? named : null, number, playedSection * 1_000_000 + (int)played.ID);
         }
         return null;
     }
