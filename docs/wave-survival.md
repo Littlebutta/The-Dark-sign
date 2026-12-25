@@ -28,9 +28,44 @@ the arena".
 
 - **Mixed games**: an Elden Ring room's roster takes half its kinds from the map's own enemies and half from the
   Dark Souls III enemies the map port placed (each spread over HP, then weakest first).
+- **One strength per run**: the rooms a run draws are of every area, from Stormveil (health x1.7 of the first area's) to
+  Elphael (x7.3), so no roster is as strong as its room. Every enemy and boss stands on a copy of its row with the first
+  area's level (`Maps/WaveStrength.cs`, `Enemies/AreaStrength.cs`), and the flow event adds the run's strength, 0 to 7
+  steps by the character's level as the run starts, the same in every arena. A step is health x1.31, attack x1.19,
+  souls x1.72; seven are the way from the first area to the last. The table above multiplies with it. The test menu
+  writes the steps as a binary number in the saved flags 1039294123-125 (`dks_wave_strength_for_level`), the host's game
+  passes them on with the difficulty, and the event sets SpEffects 39294140-142 (1, 2 and 4 steps). A boss without a level
+  on his row (High Lord Wolnir) has his own area's strength in his values: he gets its steps taken off (39294143-145).
+
+| Character's level | below 22 | 22 | 35 | 50 | 70 | 90 | 110 | 130 |
+|---|---|---|---|---|---|---|---|---|
+| Steps | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| As strong as | Limgrave | Stormveil | Liurnia | Altus | Mt. Gelmir | Leyndell | Mountaintops | Haligtree |
+
+- **They come for you**: a roster copy has the think row of the spot its kind was taken from. Most Dark Souls III kinds see
+  15 m in a narrow cone there (the Ghrus lying in wait 2 m), start to fight later still and turn home past a distance, so
+  in a room of 34 to 60 m part of a wave stood on its spot. The flow event puts SpEffect 39294146 on the roster
+  (`Maps/WaveHunt.cs`): 150 m more sight, all round, made like the Cursed-Blood Pot's effect on spirits (3381). Two rules
+  in the shared AI scripts (`Enemies/FightRules.cs`, `Enemies/FindStep.cs`) go by it: its wearer fights as soon as it
+  sees you and never turns home. Solo (debug-spawn) waves don't have it.
+- **No giants among the ordinary**: an enemy with more than 1,000 health (before its area's rate) or wider than 3 m is no
+  kind for a wave: the High Wall's wyvern, the Cathedral's giant slaves, sandworms, trolls and dragons are on the same
+  team as a hollow. Which kinds of the other game an Elden Ring map gets follows from the map's name.
 - **Bosses by size**: boss slots hold the room's own boss and two others (one DS3, one Elden Ring when both fit) whose
   own arena is no larger than this room (its radius, boss to fog, +1 m). Midir's arena is huge, so he only comes to
   rooms as large.
+- **Places to jump to** (`Maps/ArenaSpots.cs`): the Crystal Sage vanishes and comes back at one of twelve places of his
+  room, in the second half with three copies of himself, and Aldrich dives and comes up at the corner across from you.
+  Every room with a roster gets twelve places on its floor round the boss's spot (regions `boss_spot_NN_00` to `_11`) and
+  four sides (`_12` to `_15`), and a fight's own go to those in the same direction. A randomized world uses them too, for
+  a boss it moves into such a room. A boss from the F1 menu has none, and stays where he is.
+- **Elden Ring's bosses keep their second half** (`Maps/ErBossKits.cs`): Elden Ring's map scripts run half of many fights
+  too. 10002811 gives Godrick the dragon's arm and its fire; Malenia can't die before 15002811 has begun her second half,
+  and 15002820 brings in her likenesses. A roster's bosses are copies the map's scripts don't know, so every one of them
+  stopped at its first half, in its own room as well. Their events now travel as Dark Souls III's do, as templates in
+  common_func.emevd, and a randomized world starts them in the arena such a boss moves to. A fight whose first stage the
+  room's other scripts take part in stays behind (Rennala up in the air behind her students' shield): her second half comes
+  alone, as before. `Work\reports\er-boss-arenas.txt` lists every boss with scripts of its own.
 - **Moves**: after every 5 waves in one arena the flow event asks for the next arena's warp with a network-connected
   flag (every player's game warps together) and sets 1039294113 so that warp keeps the wave count. Waves fought in the
   arena: 3-bit value 1039294130. The arenas form a fixed shuffled ring (Elden Ring rooms; DS3 arenas in list order).
@@ -42,11 +77,15 @@ the arena".
 Devin, 9 Dec: "for now have the wave based arena fights start in one of the elden ring larger boss arena's the original
 boss should not be there during this time though." Porter `Maps/ErBossArenas.cs` (the boss rush's list of Elden Ring
 boss rooms, found from Elden Ring's own scripts) gives every room at least 18 m from the boss to the fog wall (up to
-50 rooms) a wave point at the boss's spot (local 9940+), a co-op roster of the map's **own** ordinary enemies (Elden
+the 50 largest) a wave point at the boss's spot (local 9940+), a co-op roster of the map's **own** ordinary enemies (Elden
 Ring NpcParam HP and team; enemy teams first) and three copies of the room's boss for boss waves, and a ready circle at
 the room's site of grace (AEG099_060 within reach) or in front of the arrival point. List: `darksign_wave_arenas_er.tsv`
 (same columns as `darksign_bosses.tsv`, column 1 `ER`, plus the "already beaten" flag).
 
+- **Which rooms**: a boss room is a defeat event (2003[12]) with the flag it sets next, plain (2003[66]) or over the network
+  (2003[69], the Great Rune bosses': Godrick, Rennala, Malenia), and the fog wall the scripts start with that flag. The
+  room's grace comes with the flag too and isn't the fog wall. A boss more than 60 m above or below his fog wall (Rennala's
+  second stage) waits somewhere else, so his room has no waves.
 - **The boss stays out**: the wave warp (event 1039293250+k) notes whether the boss was beaten before (flag
   1039294700+k), turns its defeated flag on so the map's own events leave the boss out and drop the fog on the load,
   turns the run on (1039294200+k; every other run off) and warps to the boss's spot. After the load the arrive event
@@ -69,7 +108,7 @@ enemies, and the wave flow runs in an event every player's game runs from the sa
 
 - **Roster**: 16 copies of the map's ordinary enemies (up to 8 kinds spread over their HP; the first slots hold the
   weakest) and 3 copies of the map's bosses (the arena's own first), on a ring around the boss's spot, in one entity
-  group (locals 9800-9859, group 9860+n). Every copy is built from the arena boss's own part (same room, draw groups,
+  group (locals 9800-9859, group 7960+n: Elden Ring takes a number for a group only when its thousands digit is 5-7). Every copy is built from the arena boss's own part (same room, draw groups,
   gparam) with only the character taken from the kind it copies; no map event names them.
 - **Ready circle**: a 3.5 m region (local 9880+n) at the arena's bonfire (a DS3 bonfire within 30 m, which becomes a
   grace and is lit once the boss is beaten), else 5-8 m in front of the arrival point. The two vendors stand 5.5 m to
@@ -110,6 +149,8 @@ enemies, and the wave flow runs in an event every player's game runs from the sa
   The damage rates are SpEffects 39294120-122 the porter adds to SpEffectParam (defPlayerDmgCorrectRate /
   atkPlayerDmgCorrectRate, lasting), given by the event as each character comes on. Solo waves scale their sizes
   (x0.7 / 1.4 / 1.9), boss interval and runes the same way, without the damage rates.
+  Every wave effect starts from the values most of Elden Ring's effects have. Up to PR #635 their other fields were
+  0, also the share of a blow their wearer takes and deals, so only waves 10 to 14 on Normal were a real fight.
 
 ## Ways in (no F1 menu needed)
 

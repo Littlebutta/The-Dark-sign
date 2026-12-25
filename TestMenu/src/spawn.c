@@ -1,6 +1,7 @@
 #include "spawn.h"
 
 #include "bossfight.h"
+#include "spawnlookup.h"
 
 #include <windows.h>
 #include <stdarg.h>
@@ -28,16 +29,17 @@
 #define INIT_NAME 0x50              /* wchar_t[0x20], "c2275" */
 #define INIT_CHARA_INIT_PARAM 0xCC
 #define CHR_MODULES 0x190
-#define CHR_ENTITY_ID 0x1E8
+#define CHR_ENTITY_ID DKS_CHR_ENTITY_ID
 #define MODULES_DATA 0x00
 #define MODULES_PHYSICS 0x68
 #define DATA_HP 0x138
 #define PHYSICS_ORIENTATION 0x50    /* quaternion x, y, z, w */
 #define PHYSICS_POSITION 0x70       /* float x, y, z */
 
-/* Entity IDs for spawned characters, so a pointer kept from an earlier frame can be checked to still be ours. */
-#define ENTITY_BASE 1039295000u
-#define ENTITY_COUNT 1000u
+/* Entity IDs for spawned characters (spawnlookup.h), so a pointer kept from an earlier frame can be checked to still be
+   ours and event scripts can name them. */
+#define ENTITY_BASE DKS_ENTITY_BASE
+#define ENTITY_COUNT DKS_ENTITY_COUNTED
 #define MAX_QUEUE 64
 #define MAX_TRACKED 256
 #define SPAWN_TIMEOUT_MS 15000
@@ -57,7 +59,7 @@ static uintptr_t g_image_lo, g_image_hi;
 typedef struct {
     DksSpawnable who;
     int n;           /* place in its batch, for the position */
-    uint32_t entity; /* a boss kit's fixed entity ID (darksign_boss_kits.tsv), 0 for the next of the menu's own */
+    uint32_t entity; /* the number its fight's scripts know it by (bossfight.c), 0 for the next of the menu's own */
     int growth;      /* transforms: 1 + the slot of the character this one grows into (the hollow's request) ... */
     int replaces;    /* ... or 1 + the slot whose hollow this one replaces (the Pus of Man's request) */
     int at_set;      /* spawn at "at" instead of in front of the player */
@@ -325,61 +327,14 @@ static int remove_wanted(void)
     return n > 0 && n < 8 && v[0] == L'1';
 }
 
-/* Boss kits (darksign_boss_kits.tsv next to the spawn list): a DS3 boss whose map-script mechanics run from
-   common.emevd once characters with the kit's entity IDs are loaded (Porter Maps/BossKits.cs). */
-#define MAX_KITS 128
-static DksBossKit *g_kits;
-static int g_kits_len;
-
-static void load_kits(void)
+/* The boss fights (bossfight.c), from the folder of the spawn list. */
+static void load_fights(void)
 {
     wchar_t path[MAX_PATH];
     DWORD n = GetEnvironmentVariableW(L"DKSIGN_ITEMS", path, MAX_PATH);
-    wchar_t *slash = n && n < MAX_PATH ? wcsrchr(path, L'\\') : NULL;
-    FILE *f = NULL;
-    if (slash && (size_t)(slash - path) + 30 < MAX_PATH) {
+    if (n && n < MAX_PATH)
         dks_fights_load(path);
-        wcscpy(slash + 1, L"darksign_boss_kits.tsv");
-        f = _wfopen(path, L"rb");
-    }
-    if (!f) {
-        dks_log("spawn: no darksign_boss_kits.tsv; bosses spawn without their DS3 map scripts");
-        return;
-    }
-    g_kits = malloc(sizeof *g_kits * MAX_KITS);
-    char line[1024];
-    while (g_kits && g_kits_len < MAX_KITS && fgets(line, sizeof line, f))
-        if (dks_parse_kit_line(line, &g_kits[g_kits_len]))
-            g_kits_len++;
-    fclose(f);
-    dks_log("spawn: %d boss kits from darksign_boss_kits.tsv", g_kits_len);
 }
-
-/* DKSIGN_BOSS_KITS=1 brings a kit boss's companions along (as up to 1.0.410). */
-static int kits_enabled(void)
-{
-    wchar_t v[8] = {0};
-    DWORD n = GetEnvironmentVariableW(L"DKSIGN_BOSS_KITS", v, 8);
-    return n > 0 && n < 8 && v[0] == L'1';
-}
-
-static const DksBossKit *kit_for(const DksSpawnable *who)
-{
-    if (strcmp(who->game, "DS3") != 0)
-        return NULL;
-    const DksBossKit *by_model = NULL;
-    for (int i = 0; i < g_kits_len; i++)
-        if (g_kits[i].boss.chr == who->chr) {
-            if (g_kits[i].boss.npc_param == who->npc_param)
-                return &g_kits[i];
-            if (!by_model)
-                by_model = &g_kits[i];
-        }
-    return by_model;
-}
-
-/* 1 while a character the menu spawned with this entity ID is still there (a kit can be in the world only once). */
-static int entity_in_use(uint32_t entity);
 
 static int transforms_enabled(void)
 {
@@ -398,7 +353,7 @@ static int growth_slot(void)
 
 /* Bosses who are people (Halflight): the spawn list has no row for them, since their look comes from the map placement
    the porter read, so each fight darksign_boss_spawns.tsv leads with a person is listed as a DS3 boss
-   (bossfight.h dks_fight_as_spawnable). Called once the fights are loaded (load_kits). */
+   (bossfight.h dks_fight_as_spawnable). Called once the fights are loaded. */
 static void add_people_bosses(void)
 {
     const DksFight *fights;
@@ -458,7 +413,7 @@ int dks_spawn_list(const DksSpawnable **out, int *from_file)
                 g_list_len = 0;
         }
         dks_log("spawn: %d characters %s", g_list_len, g_list_from_file ? "from darksign_spawn_list.tsv" : "built in (no spawn list)");
-        load_kits();
+        load_fights();
         if (g_list_from_file)
             add_people_bosses();
     }
@@ -489,19 +444,10 @@ DksResult dks_spawn(const DksSpawnable *who, int count)
     if (count > 20)
         count = 20;
     int queued = 0;
-    /* A boss with a kit: the first one takes the kit's entity ID and brings the kit's companions (Pontiff's clone,
-       Friede's later stages), which the kit's events hide or bring in as DS3's map did. Only once at a time.
-       Off unless DKSIGN_BOSS_KITS=1: the game's event scripts never see characters the debug creator spawns, even
-       under the kit's entity IDs (1.0.410: Pontiff came with his clone in plain sight, Friede with three more
-       units), so by default a boss spawns alone and its phases are tested in its own arena (F1 boss warps). */
-    /* A DS3 boss with a standalone fight (darksign_boss_spawns.tsv): the first one brings its partners, bars, music
-       and later stages, run by the menu (bossfight.c). Takes the place of a kit. */
-    const DksFight *fight = !strcmp(who->game, "DS3") && !who->from_chr ? dks_fight_for(who->chr, who->npc_param) : NULL;
-    const DksBossKit *kit = !fight && kits_enabled() ? kit_for(who) : NULL;
-    if (kit && entity_in_use(kit->boss.entity)) {
-        dks_log("spawn: %s's kit (entity %u) is already in the world; this one spawns without it", kit->name, kit->boss.entity);
-        kit = NULL;
-    }
+    /* A DS3 boss with a standalone fight (darksign_boss_spawns.tsv): the first one brings its partners, bars, music and
+       later stages: by DS3's own scripts when the fight has some, else run by the menu (bossfight.c). */
+    int leads = 0;
+    const DksFight *fight = !strcmp(who->game, "DS3") && !who->from_chr ? dks_fight_of(who->chr, who->npc_param, &leads) : NULL;
     if (who->from_chr && transforms_enabled()) {
         int grown = 0;
         for (int i = 0; i < count && g_queue_len < MAX_QUEUE; i++) {
@@ -527,31 +473,20 @@ DksResult dks_spawn(const DksSpawnable *who, int count)
         if (read_player_place(main_player(wcm), pos, quat)) {
             dks_spawn_position(pos, quat, 0, at);
             dks_facing(quat, &fx, &fz);
-            Request r = {.who = *who, .n = 0, .entity = ENTITY_BASE + (g_next_entity++ % ENTITY_COUNT), .at_set = 1};
-            memcpy(r.at, at, sizeof at);
-            g_queue[g_queue_len++] = r;
-            queued++;
             /* Partners face the boss's way: the boss stands ahead of the player, facing back at them. */
-            dks_fight_begin(fight, r.entity, at, -fx, -fz);
+            if (dks_fight_begin_scripted(fight, at, -fx, -fz))
+                queued++;
+            else if (leads) {
+                dks_fight_begin(fight, dks_spawn_queue_at(who, at), at, -fx, -fz);
+                queued++;
+            } else
+                fight = NULL;
         }
     }
     for (int i = queued; i < count && g_queue_len < MAX_QUEUE; i++, queued++)
-        g_queue[g_queue_len++] = (Request){.who = *who, .n = i, .entity = i == 0 && kit ? kit->boss.entity : 0};
-    int companions = 0;
-    if (kit) {
-        for (int j = 0; j < kit->companions_len && g_queue_len < MAX_QUEUE; j++, companions++) {
-            const DksKitCharacter *c = &kit->companions[j];
-            DksSpawnable mate = {.chr = c->chr, .npc_param = c->npc_param, .think_param = c->think_param, .boss = 1, .body = DKS_BODY_DS3};
-            strcpy(mate.game, "DS3");
-            snprintf(mate.name, sizeof mate.name, "%s (kit c%04d)", kit->name, c->chr);
-            g_queue[g_queue_len++] = (Request){.who = mate, .n = queued + j, .entity = c->entity};
-        }
-        dks_log("spawn: %s spawns with its kit: entity %u, %d companions", kit->name, kit->boss.entity, companions);
-    }
+        g_queue[g_queue_len++] = (Request){.who = *who, .n = i};
     if (fight)
         set_status("Spawning %s (%s) with its fight: %d partners, bars and music...", who->name, who->game, g_queue_len - queued);
-    else if (companions)
-        set_status("Spawning %d x %s (%s) with its boss kit (%d more)...", queued, who->name, who->game, companions);
     else
         set_status("Spawning %d x %s (%s)...", queued, who->name, who->game);
     return DKS_OK;
@@ -696,21 +631,6 @@ void dks_spawn_update(void)
 }
 
 int dks_spawn_pending(void) { return g_queue_len + g_active; }
-
-static int entity_in_use(uint32_t entity)
-{
-    for (int i = 0; i < g_spawned_len; i++) {
-        uint32_t id = 0;
-        if (g_spawned[i].entity == entity && is_object(g_spawned[i].chr) && read_mem(g_spawned[i].chr + CHR_ENTITY_ID, &id, 4) &&
-            id == entity) {
-            int32_t hp = 0;
-            uintptr_t data = read_ptr(read_ptr(g_spawned[i].chr + CHR_MODULES) + MODULES_DATA);
-            if (data && read_mem(data + DATA_HP, &hp, 4) && hp > 0)
-                return 1;
-        }
-    }
-    return 0;
-}
 
 static uintptr_t chr_data(uintptr_t chr) { return read_ptr(read_ptr(chr + CHR_MODULES) + MODULES_DATA); }
 
@@ -903,15 +823,22 @@ int dks_spawn_alive(void)
 static uintptr_t chr_data(uintptr_t chr);
 static int read_effects(uintptr_t chr, int32_t *out);
 
-uint32_t dks_spawn_queue_at(const DksSpawnable *who, const float at[3])
+uint32_t dks_spawn_queue_as(const DksSpawnable *who, const float at[3], uint32_t entity)
 {
     if (g_queue_len >= MAX_QUEUE)
         return 0;
-    Request r = {.who = *who, .entity = ENTITY_BASE + (g_next_entity++ % ENTITY_COUNT), .at_set = 1};
+    Request r = {.who = *who, .entity = entity, .at_set = 1};
     memcpy(r.at, at, sizeof r.at);
     g_queue[g_queue_len++] = r;
     return r.entity;
 }
+
+uint32_t dks_spawn_queue_at(const DksSpawnable *who, const float at[3])
+{
+    return dks_spawn_queue_as(who, at, ENTITY_BASE + (g_next_entity++ % ENTITY_COUNT));
+}
+
+int dks_spawn_queue_room(void) { return MAX_QUEUE - g_queue_len; }
 
 uint32_t dks_spawn_queue_person(const DksSpawnable *who, const float at[3], int chara_init)
 {
@@ -951,6 +878,13 @@ int dks_chr_hp(uintptr_t chr, int32_t *hp, int32_t *max)
 {
     uintptr_t data = chr_data(chr);
     return data && read_mem(data + DATA_HP, hp, 4) && read_mem(data + DATA_HP_MAX, max, 4);
+}
+
+int dks_chr_kill(uintptr_t chr)
+{
+    int32_t zero = 0;
+    uintptr_t data = chr_data(chr);
+    return data && write_mem(data + DATA_HP, &zero, 4);
 }
 
 int dks_player_hp(int32_t *hp, int32_t *max)

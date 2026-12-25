@@ -44,6 +44,9 @@ public static partial class MapPortChecks
         MapDrawParams.AddRow(param);
         int Phase(int id) => Convert.ToInt32(param[id]!["isSkydomeDrawPhase"].Value);
         float Sort(int id) => (float)param[id]!["zSortOffsetForNoFarClipDraw"].Value;
+        var layerRows = Enumerable.Range(MapSkyDraw.FirstLayerRow, MapSkyDraw.Rows).ToList();
+        Expect(layerRows.All(id => param.Rows.Count(r => r.ID == id) == 1 && Phase(id) == 1 && Sort(id) == Sort(id + MapSkyDraw.Rows) - 500) && MapSkyDraw.LayerRowFor(MapSkyDraw.RowFor(13728)) == MapSkyDraw.RowFor(13728) - MapSkyDraw.Rows
+               && MapSkyDraw.LayerRowFor(MapDrawParams.FirstRow) == MapDrawParams.FirstRow && MapSkyDraw.FirstLayerRow >= 9000, "a sky's layers lie half a kilometre before it, behind the next nearer sky");
         var skies = Enumerable.Range(MapSkyDraw.FirstRow, MapSkyDraw.Rows).ToList();
         Expect(skies.All(id => param.Rows.Count(r => r.ID == id) == 1 && Phase(id) == 1 && Sort(id) == MapSkyDraw.Depth(id - MapSkyDraw.FirstRow) && (float)param[id]!["drawDist"].Value > 9000f
                    && new[] { "isShadowDst", "isDirLightShadowSrc", "isPointLightShadowSrc" }.All(f => (sbyte)param[id]![f].Value == 0)),
@@ -225,6 +228,129 @@ public static partial class MapPortChecks
         Expect(single.Materials.Single().Template.Kind == "nolight" && single.Skies is { Blended: 0, Meshes: 1 }, $"{single.Skies.Summary}");
     }
 
+    private static void SkyLayersApart()
+    {
+        const string Blend = "nolight-blend", Off = MapFarFog.TakeOffKind;
+        Expect(MapSkyLayers.Needed([Blend, "nolight", MapSkyDomes.Kind]) && MapSkyLayers.Needed([MapSkyDomes.Kind, Blend, Off]) && MapSkyLayers.Needed([Blend, "nolight-opacity", "nolight"]),
+            "Firelink's cloud ring, the Undead Settlement's fog copies and the Kiln's cloud sheets would be lost");
+        Expect(!MapSkyLayers.Needed(["nolight", Blend, "nolight-add", Blend]) && !MapSkyLayers.Needed(["nolight", MapSkyDomes.Kind]) && !MapSkyLayers.Needed([Blend, Blend]),
+            "the High Wall's sky draws its layers last as it is; a sky without layers and a cloud sea have nothing to part");
+
+        // Firelink's sky in small: a cloud ring that comes before the two-layer dome in the file, 12 km across, in a fog row of its own.
+        var (port, hostBnd) = VisualPort(legacy: true, dome: true);
+        port.FarFog = new Dictionary<string, MapFarFog.Piece> { ["009000"] = FarPiece(DomeFog, IrithyllMapFog, 8000) };
+        var ds3 = DomeFlver();
+        ds3.Materials.Add(new FLVER2.Material("ring", @"N:\FDP\data\Material\mtd\map\M[A]_al_NoLight.mtd", 0) { GXIndex = 0 });
+        ds3.Materials[1].Textures.Add(new FLVER2.Texture("g_DiffuseTexture", @"N:\x\m40_00_sky_50_a.tif", Vector2.One, 0, 0, 0, 0, 0));
+        var ring = FLVER2.Read(ds3.Write()).Meshes[0];
+        ring.MaterialIndex = 1;
+        ds3.Meshes.Insert(0, ring);
+        foreach (var v in ds3.Meshes.SelectMany(m => m.Vertices))
+            v.Position *= 6000 / 5f;
+        BND4 One(FLVER2 flver) => new() { Files = [new BinderFile(Binder.FileFlags.Flag1, 0, @"N:\x\m40_00_00_00_009000.flver", flver.Write())] };
+        var sky = FLVER2.Read(BND4.Read(port.ConvertBinder(One(ds3), hostBnd, Ds3Id, ErId, "009000").Write()).Files.Single().Bytes);
+        Expect(port.SkyLayers.Keys.SequenceEqual(["009000"]), $"the sky's layers are taken out: {MapModelPort.RadiusOf(port.ModelMeshes["009000"])} m, {string.Join(" ", port.ModelMeshes["009000"].Select(m => m.Kind))}");
+        var file = BND4.Read(port.SkyLayerBinder("009000", "997000", hostBnd, ErId).Write()).Files.Single();
+        var layers = FLVER2.Read(file.Bytes);
+        string Kinds(FLVER2 flver) => string.Join(" ", flver.Meshes.Select(m => port.Materials.Single(x => x.Name == flver.Materials[m.MaterialIndex].Name).Template.Kind));
+        Expect(Kinds(sky) == MapSkyDomes.Kind && Kinds(layers) == $"{Blend} {Off} {Blend} {Off}", $"the dome alone, and its ring and fog copies: {Kinds(sky)} / {Kinds(layers)}");
+        Expect(sky.Materials.Count == 1 && layers.Materials.Count == layers.Meshes.Select(m => m.MaterialIndex).Distinct().Count(), "each with its own materials only");
+        Expect(file.Name.EndsWith($"{ErId}_997000.flver") && layers.Nodes[0].Name == $"{ErId}_997000", $"named after their model: {file.Name} {layers.Nodes[0].Name}");
+        Expect(new[] { sky, layers }.All(f => MapValidate.CheckFlverDraw(f, port.TemplateLayouts()).ToList() is { Count: 0 }), "the validator accepts both");
+
+        // In the layout: beside the sky, a row nearer, and switched with it.
+        var msb = new MSBE();
+        msb.Models.MapPieces.Add(new MSBE.Model.MapPiece { Name = "m009000" });
+        msb.Parts.MapPieces.Add(new MSBE.Part.MapPiece { Name = "m009000_1000", ModelName = "m009000", PartsDrawParamID = MapSkyDraw.RowFor(12000), Position = new Vector3(403, 7, 338), EntityID = (uint)(ErId.EntityBase + 9003) });
+        msb.Parts.MapPieces.Add(new MSBE.Part.MapPiece { Name = "m000010_1000", ModelName = "m000010", PartsDrawParamID = MapDrawParams.FirstRow });
+        MapSkyLayers.Number(ErId, port.SkyLayers.Keys);
+        try
+        {
+            var placed = MapSkyLayers.Place(msb, ErId);
+            var part = msb.Parts.MapPieces.Single(p => p.ModelName == "m997000");
+            Expect(placed.Count == 1 && msb.Parts.MapPieces.Count == 3 && part is { Name: "m997000_1000", Position.X: 403 } && part.PartsDrawParamID == MapSkyDraw.LayerRowFor(MapSkyDraw.RowFor(12000))
+                   && msb.Models.MapPieces.Any(m => m.Name == "m997000") && part.EntityID == (uint)(ErId.EntityBase + 9599), $"placed over the sky: {string.Join("; ", placed)}");
+            MapStates.Toggle toggle = new(MapStates.Kind.MapPiece, "m009000_1000", (uint)(ErId.EntityBase + 9003), 1), other = toggle with { Entity = (uint)(ErId.EntityBase + 9004) };
+            Expect(MapSkyLayers.With(ErId, [toggle, other]).Select(t => t.Entity - (uint)ErId.EntityBase).SequenceEqual(new uint[] { 9003, 9004, 9599 }) && MapSkyLayers.With(ErId, new[] { toggle.Entity }).Count == 2,
+                "what switches the sky switches its layers");
+        }
+        finally { MapSkyLayers.Clear(); }
+    }
+
+    private static void ObjectSkyLayersApart()
+    {
+        // The Profaned Capital's sky in small, as an object: a see-through layer that comes before the two-layer dome.
+        var ds3 = DomeFlver();
+        ds3.Materials.Add(new FLVER2.Material("ring", @"N:\FDP\data\Material\mtd\map\M[A]_al_NoLight.mtd", 0) { GXIndex = 0 });
+        ds3.Materials[1].Textures.Add(new FLVER2.Texture("g_DiffuseTexture", @"N:\x\o008961_Aurora_03_a.tif", Vector2.One, 0, 0, 0, 0, 0));
+        var ring = FLVER2.Read(ds3.Write()).Meshes[0];
+        ring.MaterialIndex = 1;
+        ds3.Meshes.Insert(0, ring);
+        ds3.Nodes[0].Name = "o008961";
+        var objbnd = new BND4 { Files = [new BinderFile(Binder.FileFlags.Flag1, 200, @"N:\x\o008961.flver", ds3.Write())] };
+        var (port, _) = VisualPort(legacy: true, dome: true);
+        string Kinds(FLVER2 flver) => string.Join(" ", flver.Meshes.Select(m => port.Materials.Single(x => x.Name == flver.Materials[m.MaterialIndex].Name).Template.Kind));
+        foreach (bool moving in new[] { false, true })
+        {
+            FLVER2 One(string name, bool layers) => FLVER2.Read(ObjectPort.ConvertBinder(objbnd, "o008961", name, port, new BND4 { Version = "07D7R6" }, Binder.FileFlags.Flag1,
+                moving ? new Dictionary<string, string> { ["o008961"] = name } : null, out _, converted: f => Expect(MapSkyLayers.Part(f, port.KindOf, layers), "it has layers to part")).Binder.Files.Single().Bytes);
+            FLVER2 sky = One("AEG921_016", false), top = One("AEG924_016", true);
+            Expect(Kinds(sky) == MapSkyDomes.Kind && Kinds(top) == "nolight-blend", $"the dome alone and its layer alone (moving {moving}): {Kinds(sky)} / {Kinds(top)}");
+            Expect(sky.Nodes.Count == top.Nodes.Count && sky.Nodes.Any(n => n.Name == "AEG921_016") && top.Nodes.Any(n => n.Name == "AEG924_016"), "each on the object's nodes, named after itself");
+            Expect(new[] { sky, top }.All(f => f.Materials.Count == 1 && MapValidate.CheckFlverDraw(f, port.TemplateLayouts()).ToList() is { Count: 0 }), "the validator accepts both");
+        }
+        var asset = new ObjectPort.Asset { Ds3Model = "o008961", Index = 1016, Name = "AEG921_016", Dome = true, Radius = 12000 };
+        var layersAsset = new ObjectPort.Asset { Ds3Model = "o008961", Index = 4016, Name = "AEG924_016", LayersOf = asset };
+        Expect(layersAsset.DrawRow == MapSkyDraw.LayerRowFor(MapSkyDraw.RowFor(12000)), $"the layers' row is half a kilometre before the sky's: {layersAsset.DrawRow}");
+        asset.OtherState = true;
+        Expect(layersAsset.DrawRow == MapSkyDraw.LayerRowFor(MapSkyDraw.OtherStateRow), "and stays with it behind every other sky");
+
+        // In the layout: Gael's sky (switched by its groups), Archdragon Peak's (by its own number), one that nothing switches.
+        uint Id(int local) => (uint)(ErId.EntityBase + local);
+        var msb = new MSBE();
+        MSBE.Part.Asset Add(string name, uint entity, uint group = 0)
+        {
+            var part = ObjectPort.NewPart();
+            part.ModelName = name[..10];
+            part.Name = part.UnkT54PartName = part.UnkPartNames[4] = part.UnkPartNames[5] = name;
+            part.InstanceID = 9000;
+            part.EntityID = entity;
+            part.EntityGroupIDs = [group, 0, 0, 0, 0, 0, 0, 0];
+            part.Position = new Vector3(1, 2, 3);
+            msb.Parts.Assets.Add(part);
+            return part;
+        }
+        var gael = Add("AEG921_016_9000", Id(1820), Id(6820));
+        var peak = Add("AEG921_017_9000", Id(3850));
+        Add("AEG921_018_9000", 0);
+        Add("AEG920_001_9000", Id(1));
+        var layers = new Dictionary<string, string> { ["AEG921_016"] = "AEG924_016", ["AEG921_017"] = "AEG924_017", ["AEG921_018"] = "AEG924_018" };
+        try
+        {
+            var placed = MapSkyLayers.Place(msb, ErId, layers);
+            MSBE.Part.Asset Of(string model) => msb.Parts.Assets.Single(a => a.ModelName == model);
+            Expect(placed.Count == 3 && msb.Parts.Assets.Count == 7 && msb.Models.Assets.Count(m => m.Name.StartsWith("AEG924_", StringComparison.Ordinal)) == 3, $"one beside each sky: {string.Join("; ", placed)}");
+            Expect(Of("AEG924_016") is { Name: "AEG924_016_9000", UnkT54PartName: "AEG924_016_9000", Position.Z: 3 } g && g.UnkPartNames[4] == g.Name && g.EntityGroupIDs[0] == Id(6820) && g.EntityID != gael.EntityID && g.EntityID != 0,
+                "a copy of its sky under its own name and number, in its sky's groups");
+            Expect(Of("AEG924_018").EntityID == 0 && Of("AEG924_018").EntityGroupIDs.All(x => x == 0), "no number for the layers of a sky without one");
+            uint both = peak.EntityGroupIDs[0];
+            Expect(EntityGroups.IsGroup(both) && Of("AEG924_017").EntityGroupIDs[0] == both && both != gael.EntityGroupIDs[1], $"Archdragon Peak's sky and its layers share a group: {both}");
+
+            var script = new EMEVD(EMEVD.Game.Sekiro);
+            var e = new EMEVD.Event(1);
+            e.Instructions.AddRange([ScriptPoses.Enable((int)peak.EntityID, false), ScriptPoses.Enable((int)Id(1), true), ScriptPoses.Enable((int)Id(6820), true), ScriptPoses.Enable((int)peak.EntityID, true)]);
+            e.Parameters.Add(new EMEVD.Parameter(3, 0, 0, 4));
+            script.Events.Add(e);
+            Expect(MapSkyLayers.SwitchTogether(script, ErId) == 1
+                   && e.Instructions.Select(i => BitConverter.ToUInt32(i.ArgData, 0)).SequenceEqual([both, Id(1), Id(6820), peak.EntityID]) && e.Instructions[0].ArgData[4] == 0,
+                "a line that switches the sky switches both; others, and one that takes its number from outside, stay");
+            MapStates.Toggle toggle = new(MapStates.Kind.Asset, "o008960_0000", gael.EntityID, 1);
+            Expect(MapSkyLayers.With(ErId, [toggle]).Select(t => (t.Kind, t.Entity)).SequenceEqual([(MapStates.Kind.Asset, gael.EntityID), (MapStates.Kind.Asset, Of("AEG924_016").EntityID)]),
+                "a map state that shows the sky shows its layers");
+        }
+        finally { MapSkyLayers.Clear(); }
+    }
+
     private static void CloudCardMasks()
     {
         // Two triangles of one mesh; the mask's coordinates lie 0.3 to the right of the albedo's on every corner.
@@ -259,5 +385,75 @@ public static partial class MapPortChecks
         }
         var (plain, moved) = (Alpha(recipe), Alpha(recipe with { Mask1Uv = new MapSkyFades.UvShift(new Vector2(0.5f, 0)) }));
         Expect(plain is { Left: > 240, Right: < 15 } && moved is { Left: < 15, Right: > 240 }, $"the mask cuts where its own coordinates put it: {plain}, moved half a tile {moved}");
+    }
+
+    private static void CloudCardsDrift()
+    {
+        // DS3's tilings: the High Wall's, the Dreg Heap's silhouettes, its valley's (1.3 beside 3) and the Ringed City's.
+        string Lengths(params float[][] tilings) => string.Join(" ", tilings.Select(t => MapCloudDrift.Repeat(t) is { } l ? l.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "none"));
+        var lengths = Lengths([5, 3, 6], [3, 2, 1.5f], [0.25f, 0.25f, 1], [1.3f, 1.3f, 3], [2, 1.4f, 1.5f], [0.01f, 1, 1]);
+        Expect(lengths == "1 2 4 2.31 3.5 none", $"the length after which all three textures come round: {lengths}");
+
+        // Waves along u: one texture that moves carries the picture with it; a plain one's speed counts for nothing.
+        static MapMasks.Mask Waves(float depth) => new(Enumerable.Range(0, 64 * 64).Select(i => 0.5f + depth * MathF.Sin((i % 64 + 0.5f) / 64 * MathF.Tau)).ToArray(), 64, 64);
+        var (rough, plain) = (Waves(0.5f), Waves(0));
+        var alone = MapCloudDrift.Follow([(rough, Vector2.One, Vector2.Zero, new Vector2(0.03f, 0)), (plain, Vector2.One, Vector2.Zero, new Vector2(-0.09f, 0))]);
+        Expect(Math.Abs(alone.Drift.X - 0.03f) < 0.002f && alone.Kept > 0.99f, $"one moving texture: {alone}");
+        var both = MapCloudDrift.Follow([(rough, Vector2.One, Vector2.Zero, new Vector2(0.03f, 0)), (rough, Vector2.One, Vector2.Zero, new Vector2(0.01f, 0))]);
+        Expect(both.Drift.X is > 0.015f and < 0.025f && both.Kept is > 0.5f and < 1, $"two alike at two speeds: between them, and not all of the change: {both}");
+
+        // A card through the port: DS3's fade in the third set of coordinates' bytes, three speeds, two masks.
+        FLVER2 Card(Vector2 secondMask)
+        {
+            var ds3 = SyntheticFlver(0x20014, @"N:\FDP\data\Material\mtd\map\M[A]_al_m_NoLight_Opacity.mtd",
+                ("Fujir_Nolight_OpacityBlend_snp_Texture2D_1_GSBlendMap_AlbedoMap_0", @"N:\x\m32_00_kumo_50_a.tif"),
+                ("Fujir_Nolight_OpacityBlend_snp_Texture2D_4_GSBlendMap_OpacityTexture1", @"N:\x\m32_00_kumo_02_m.tif"),
+                ("Fujir_Nolight_OpacityBlend_snp_Texture2D_5_GSBlendMap_OpacityTexture2", @"N:\x\m32_00_kumo_03_m.tif"));
+            ds3.GXLists[0].Clear();
+            ds3.GXLists[0].Add(new FLVER2.GXItem("GXMD", 162, MapUnlitLight.WriteGxmd([new(MapUnlitLight.ColourId, 11, [1, 1, 1, 1, 0.5f]), new(95, 2, [0.015f, 0]), new(100, 2, [0.02f, 0]), new(105, 2, [0.04f, 0.03f])])));
+            ds3.BufferLayouts[0].Add(new FLVER.LayoutMember(FLVER.LayoutType.Float2, FLVER.LayoutSemantic.UV, 1));
+            ds3.BufferLayouts[0].Add(new FLVER.LayoutMember(FLVER.LayoutType.Float2, FLVER.LayoutSemantic.UV, 2));
+            ds3.BufferLayouts[0].Add(new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.UV, 3));
+            float[] fades = [0, 0.4f, 1];
+            for (int i = 0; i < 3; i++)
+            {
+                var v = ds3.Meshes[0].Vertices[i];
+                var uv = new Vector3(i == 1 ? 2000 : 0, i == 2 ? 2000 : 0, 0);
+                v.UVs.Clear();
+                v.UVs.AddRange([uv, uv, uv * new Vector3(secondMask, 0) + new Vector3(614, 0, 0), new Vector3(fades[i], fades[i], 0), Vector3.Zero]);
+            }
+            return FLVER2.Read(ds3.Write());
+        }
+        var (port, hostBnd) = VisualPort(legacy: true);
+        port.FarFog = new Dictionary<string, MapFarFog.Piece> { ["000100"] = FarPiece(DomeFog, IrithyllMapFog, 8000) };
+        port.Masks = path => path.EndsWith("_a", StringComparison.Ordinal) ? plain : rough;
+        var flver = ConvertOne(port, hostBnd, Card(Vector2.One));
+        var drifts = flver.Meshes.Select(m => MapTextureDrift.Of(flver.GXLists, flver.Materials[m.MaterialIndex])).ToList();
+        Expect(drifts.Count == 2 && drifts[0] == drifts[1] && drifts[0].X is > 0.02f and < 0.04f, $"the card and its fog take-off drift alike, between its masks' speeds: {string.Join(" ", drifts)}");
+        var alphas = string.Join(" ", flver.Meshes[0].Vertices.Select(v => MathF.Round(v.Colors[0].A, 1).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        Expect(alphas == "0 0.4 1", $"DS3's fade is in the vertices: {alphas}");
+        var (name, recipe) = MapSkyFades.Recipes.Single(r => r.Value is { Repeats: true, Albedo: "m32_00_kumo_50_a", Mask2: "m32_00_kumo_03_m" });
+        Expect(port.Textures.Contains(name) && recipe.UvSpan == Vector2.One && Near(recipe.Mask2Uv.Same.X, 614 / 2048f), $"on one texture that repeats, the second mask as far off as DS3 has it: {recipe.UvSpan} {recipe.Mask2Uv.Same}");
+        Expect(port.Drift.Still.Count == 0 && port.SkyFades.Drifting.Count == 1 && port.SkyFades.Summary.Contains("1 soft cloud cards drift (m32_00_kumo_50_a 0.0"), $"counted: {port.SkyFades.Summary}");
+
+        // Masks that lie on the card differently have no texture that repeats for both: baked as it stands.
+        var (still, stillBnd) = VisualPort(legacy: true);
+        var baked = ConvertOne(still, stillBnd, Card(new Vector2(0.3f, 0.3f)));
+        Expect(MapTextureDrift.Of(baked.GXLists, baked.Materials[baked.Meshes[0].MaterialIndex]) == Vector2.Zero && still.Drift.Still.GetValueOrDefault("nolight-opacity") == 1
+               && still.SkyFades.Drifting.Count == 0 && still.SkyFades.Cards == 1, $"stands still, and the log says so: {still.Drift.Summary}");
+
+        // The texture: the masks at whole tiles, each once round, and no fade.
+        const int sz = 8;
+        TPF.Texture Tex(string n, Func<int, byte> grey)
+        {
+            var px = Enumerable.Range(0, sz * sz).SelectMany(i => new[] { grey(i % sz), grey(i % sz), grey(i % sz), (byte)255 }).ToArray();
+            return new TPF.Texture(n, 0, 0, WeaponTextures.Encode(px, sz, sz, BCnEncoder.Shared.CompressionFormat.Bc1, 71), TPF.TPFPlatform.PC);
+        }
+        var (cloud, mask) = (Tex("cloud", _ => 200), Tex("mask", x => x < sz / 2 ? (byte)255 : (byte)0));
+        var made = MapSkyFades.Build("tile", new MapSkyFades.Recipe("nolight-opacity", "cloud", Vector2.One, "mask", new Vector2(2, 1), null, Vector2.One, Vector2.Zero, Vector2.One, []),
+            n => n == "cloud" ? cloud : mask)!;
+        var (p, w, h) = MapSkyFades.Decode(made.Bytes);
+        var row = string.Concat(Enumerable.Range(0, 4).Select(i => p![h / 2 * w + w * (2 * i + 1) / 8].a > 128 ? "1" : "0"));
+        Expect(w == 16 && row == "1010", $"two tiles of the mask across, at the mask's own sharpness: {w} wide, {row}");
     }
 }

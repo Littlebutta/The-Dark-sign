@@ -47,6 +47,14 @@ public static class ChrTae
     public const int DrawMaskType = 233;
 
     /// <summary>
+    /// How far the upper body leans up or down to a target that stands higher or lower: up and down at most, then how much
+    /// height difference it ignores each way, in degrees (four bytes; DS3 1.15.2 +0x9b1720, Elden Ring 2.7.2 +0x42ceb0).
+    /// 852 moves of DS3's player have it. Elden Ring still obeys it, though its own moves use the wider type 238 for the
+    /// same thing. A move with neither swings level, so it goes over the head of a dog or under a target up a stair.
+    /// </summary>
+    public const int LeanType = 232;
+
+    /// <summary>
     /// JumpTable (type 0) flags that end or remove the character, named alike in both games' TAE templates
     /// (DSAnimStudio TAE.Template.ER.xml / TAE.Template.DS3.xml): 12 Kill Character / Death State, 40 Temporary Death
     /// State, 46 Disappear Character / Permanently Disable Character, 47 Kill Character (No Item Drop) / Death2,
@@ -61,7 +69,18 @@ public static class ChrTae
     public static readonly HashSet<int> LethalJumpTables = [12, 40, 46, 47, 69, 92];
 
     /// <summary>
-    /// A DS3 JumpTable event's parameters in Elden Ring's layout, or null when the flag does nothing (0). Both games lay
+    /// The one JumpTable flag whose number means another thing in each game (every case of both programs' handlers compared,
+    /// DS3 1.15.2 0x9AE3CC, Elden Ring 2.7.2 0x428C30, 2026-12-25). In DS3 124 lets the camera of the character that plays the
+    /// move look further up and down; in Elden Ring it turns the character's body over the length of the event. Yhorm, c6030
+    /// and c6200 have it in 70 events, idles and deaths among them.
+    /// <para>DS3 flags Elden Ring's handler passes over do no harm and come along: 41 ("an opening", which no character's script
+    /// asks for), 95 (set while a corpse fades) and 99.</para>
+    /// </summary>
+    public const int CameraLimitsJumpTable = 124;
+
+    /// <summary>
+    /// A DS3 JumpTable event's parameters in Elden Ring's layout, or null when the flag does nothing (0) or something else in
+    /// Elden Ring (<see cref="CameraLimitsJumpTable"/>). Both games lay
     /// it out alike (ChrActionFlag: s32 FlagType, f32 ArgA, s32 ArgB, u8 ArgC, u8 ArgD, s16 StateInfo), and every flag
     /// DS3's characters use has the same name in both games' TAE templates (DSAnimStudio TAE.Template.DS3.xml /
     /// TAE.Template.ER.xml; 38 flags over 16 DS3 characters, 2026-12-24). ArgD holds leftovers in DS3's files (0x55, 0xAA,
@@ -85,7 +104,7 @@ public static class ChrTae
     /// </summary>
     public static byte[]? JumpTable(byte[] ds3, int length)
     {
-        if (ds3.Length < 4 || BitConverter.ToInt32(ds3, 0) == 0)
+        if (ds3.Length < 4 || BitConverter.ToInt32(ds3, 0) is 0 or CameraLimitsJumpTable)
             return null;
         var bytes = (byte[])ds3.Clone();
         Array.Resize(ref bytes, Math.Max(length, 16));
@@ -99,7 +118,8 @@ public static class ChrTae
     /// EnableTwistModifier's byte 21 (after TargetType) is 0xFF in all 3262 with TargetType 0. DS3's events get them; 224's
     /// is set with its turn speed (<see cref="TurnSpeed"/>). Elden Ring's own code gives an event from a file older than
     /// the field these same values (it compares the file's version, word 0x1A of what an event handler is given, in the
-    /// handlers of 193, 224 and 706, game 2.7.2): 706 ChrTurnSpeed_ForLock's byte 4 is 0xFF then.
+    /// handlers of 193, 224 and 706, game 2.7.2): 706 ChrTurnSpeed_ForLock's byte 4 is 0xFF then. A camera shake of the
+    /// player's (145) has a 16-bit number after its own that is -1 in all of Elden Ring's.
     /// </summary>
     public static void AddErArguments(int type, byte[] bytes)
     {
@@ -109,6 +129,8 @@ public static class ChrTae
             bytes[21] = 0xFF;
         else if (type == 706 && bytes.Length > 4 && bytes[4] == 0)
             bytes[4] = 0xFF;
+        else if (type == 145 && bytes.Length > 5 && bytes[4] == 0 && bytes[5] == 0)
+            bytes[4] = bytes[5] = 0xFF;
     }
 
     /// <summary>
@@ -122,6 +144,16 @@ public static class ChrTae
     /// on a layer with nothing to play would add an empty pose to the body.
     /// </summary>
     public const int AdditiveType = 601;
+
+    /// <summary>InvokeBulletBehavior: a shot.</summary>
+    public const int ShotType = 2;
+
+    /// <summary>
+    /// Elden Ring's own event for hits that count as one: what hits inside it shares one list of who was hit. s8 0 the list
+    /// (0 in all 244 of its own), read by its handler 0x429EB0; a melee attack joins by itself, a shot when its byte 0x12
+    /// isn't 0xFF (0x427440, 0x3C2D70, 0x49B370; game 2.7.2).
+    /// </summary>
+    public const int OneHitType = 341;
 
     /// <summary>The clips of the additive layers <see cref="AdditiveType"/> sets the weights of.</summary>
     public static bool IsAdditiveLayer(int animation) => animation is >= FirstLayerClip and < FirstLayerClip + LayerCount;
@@ -169,7 +201,7 @@ public static class ChrTae
     /// only where the template itself uses the type, never just because another Elden Ring character does. The ones the
     /// game's own code settles are in <see cref="ReadAlike"/> (522, 706) or converted (224, 601).
     /// </summary>
-    public static readonly HashSet<int> ReadDifferently = [64, 65, 95, 119, 123, 132, 145, 224, 601, 604, 606, 10096, 10130, 10137, 10138];
+    public static readonly HashSet<int> ReadDifferently = [64, 65, 95, 119, 123, 132, 224, 601, 604, 606, 10096, 10130, 10137, 10138];
 
     /// <summary>
     /// DS3 event types that never come along: 303 plays an animation by number in DS3 and sets the standing pose's kind in
@@ -189,12 +221,15 @@ public static class ChrTae
     /// #538 a type came along only when the template used it at the same length, so 38 characters lost some: the Lesser
     /// Crab's 22 hits and the Skittish Wolf's 9 (type 1, their few events read 8 bytes long), Gael's behaviours (5), the
     /// lunges that stretch to reach the target (760), the fades (193) and knockback shares (226) of others.
+    /// <para>The types only the player's moves have were read in both programs' own handlers (2026-12-25).</para>
     /// </summary>
     public static readonly IReadOnlyDictionary<int, int> ReadAlike = new Dictionary<int, int>
     {
-        [1] = 16, [5] = 8, [16] = 0, [17] = 0, [113] = 0, [193] = 8, [225] = 1, [226] = 1, [228] = 8, [231] = 4, [DrawMaskType] = 32,
-        [236] = 9, [300] = 16, [304] = 8, [307] = 12, [310] = 2, [311] = 3, [312] = 32, [500] = 2, [522] = 4, [600] = 4, [602] = 12,
-        [700] = 40, [703] = 1, [705] = 4, [706] = 4, [711] = 32, [713] = 32, [730] = 8, [760] = 24, [781] = 1, [790] = 0, [791] = 0, [795] = 8,
+        [1] = 16, [5] = 8, [16] = 0, [17] = 0, [113] = 0, [144] = 12, [145] = 4, [193] = 8, [225] = 1, [226] = 1, [228] = 8, [231] = 4, [DrawMaskType] = 32,
+        [236] = 9, [300] = 16, [304] = 8, [307] = 12, [310] = 2, [311] = 3, [312] = 32, [332] = 0, [500] = 2, [522] = 4, [600] = 4, [602] = 12,
+        [700] = 40, [703] = 1, [705] = 4, [706] = 4, [707] = 0, [711] = 32, [713] = 32, [730] = 8, [760] = 24, [781] = 1, [790] = 0, [791] = 0, [795] = 8,
+        // The player's: a bolt nocked and loaded, a flag for the script, the lean, the art's switches, its FP, the weapons shown.
+        [34] = 1, [35] = 1, [227] = 4, [LeanType] = 4, [320] = 7, [330] = 0, [710] = 4, [712] = 19, [714] = 1, [715] = 5,
     };
 
     /// <summary>A <see cref="ReadAlike"/> event's parameters at <paramref name="length"/> bytes (at least what both games
@@ -247,7 +282,7 @@ public static class ChrTae
             // lesson: DS3 effect events were dropped silently wherever the template section had none).
             if (templateGroups.TryGetValue(type, out var proto) || otherGroups?.TryGetValue(type, out proto) == true)
                 g = proto!.GetClone();
-            else if (type is AdditiveType or Footfalls.EventType || ReadAlike.ContainsKey(type))
+            else if (type is AdditiveType or Footfalls.EventType or OneHitType || GroundMarks.IsMark(type) || ReadAlike.ContainsKey(type))
                 g = new TAE.EventGroup(type); // Elden Ring's own groups are the event type with GroupData0
             else
                 return null;
@@ -306,6 +341,15 @@ public static class ChrTae
                     dropped[e.Type] = dropped.GetValueOrDefault(e.Type) + 1;
                 continue;
             }
+            // The marks DS3's attacks leave on the ground, on DS3's own rows (GroundMarks).
+            if (GroundMarks.IsMark(e.Type))
+            {
+                if (GroundMarks.Event(e.Type, e.GetParameterBytes(false)) is { } mark && Group(e.Type) is { } markGroup)
+                    merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, mark, false) { Group = markGroup });
+                else if (dropped is not null)
+                    dropped[e.Type] = dropped.GetValueOrDefault(e.Type) + 1;
+                continue;
+            }
             if (TemplateTypes.Contains(e.Type))
                 continue;
             if (NeverPorted.Contains(e.Type))
@@ -315,6 +359,16 @@ public static class ChrTae
                 continue;
             }
             var bytes = e.GetParameterBytes(false);
+            if (e.Type == PoisePort.EventType)
+            {
+                if (PoisePort.Convert(bytes) is not { } poise)
+                {
+                    if (dropped is not null)
+                        dropped[e.Type] = dropped.GetValueOrDefault(e.Type) + 1;
+                    continue;
+                }
+                bytes = poise;
+            }
             bool known = erLengths.TryGetValue(e.Type, out var length);
             // DS3's additive layers, and the types both engines read the same whatever length the padding gives them.
             if ((e.Type == AdditiveType ? Additive(bytes, layers) : Alike(e.Type, bytes, length)) is { } alike && Group(e.Type) is { } alikeGroup)
@@ -349,6 +403,40 @@ public static class ChrTae
                 step.Group = stepGroup;
                 merged.Add(step);
             }
+        foreach (var (start, end) in Volleys(ds3Events))
+        {
+            var shots = merged.Where(e => e.Type == ShotType && e.StartTime >= start && e.StartTime <= end && e.GetParameterBytes(false).Length > 18).ToList();
+            if (shots.Count < 2 || Group(OneHitType) is not { } oneHit)
+                continue;
+            foreach (var shot in shots)
+            {
+                var bytes = (byte[])shot.GetParameterBytes(false).Clone();
+                bytes[18] = 0;
+                merged[merged.IndexOf(shot)] = new TAE.Event(shot.StartTime, shot.EndTime, ShotType, shot.Unk04, bytes, false) { Group = shot.Group };
+            }
+            merged.Add(new TAE.Event(start, end, OneHitType, 0, new byte[16], false) { Group = oneHit });
+        }
         return merged.OrderBy(e => e.StartTime).ToList();
+    }
+
+    /// <summary>
+    /// DS3's volleys: the shots of a move that carry the same number above 0 at 0x10 share one list of who was hit, so a
+    /// volley hits somebody once (the Evangelist's ten flames; handler 0x9ACFC0, 0x5B98D0, 0x881970, DS3 1.15.2). Each as
+    /// the time from a frame before its first shot to a frame after its last. Not where a melee attack or another shot
+    /// falls into that time: Elden Ring would count those as part of the volley, DS3 doesn't.
+    /// </summary>
+    public static List<(float Start, float End)> Volleys(IReadOnlyList<TAE.Event> ds3Events)
+    {
+        const float frame = 1 / 30f;
+        static int Number(TAE.Event e) => e.GetParameterBytes(false) is { Length: >= 18 } b ? BitConverter.ToInt16(b, 16) : 0;
+        var volleys = new List<(float, float)>();
+        foreach (var volley in ds3Events.Where(e => e.Type == ShotType && Number(e) > 0).GroupBy(Number).Where(g => g.Count() > 1))
+        {
+            float start = Math.Max(0, volley.Min(e => e.StartTime) - frame), end = volley.Max(e => e.StartTime) + frame;
+            if (!ds3Events.Any(e => (e.Type == 1 && e.StartTime < end && e.EndTime > start)
+                                    || (e.Type == ShotType && Number(e) != volley.Key && e.StartTime >= start && e.StartTime <= end)))
+                volleys.Add((start, end));
+        }
+        return volleys;
     }
 }

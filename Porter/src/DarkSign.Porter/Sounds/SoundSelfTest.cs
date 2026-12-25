@@ -31,6 +31,12 @@ public static class SoundSelfTest
         var bnk = Cat(Sec("BKHD", Cat(U32(135), U32(1), new byte[8])), Sec("DIDX", Cat(U32(media), U32(0), U32(4))), Sec("DATA", [1, 2, 3, 4]), Sec("HIRC", hirc));
 
         var bank = WwiseBank.Read(bnk);
+        // A sound under a second number: an event with the same actions.
+        var twice = WwiseBank.Read(bnk);
+        bool aliased = twice.AddAlias(5000, E), refused = twice.AddAlias(5000, E) || twice.AddAlias(5001, 77) || twice.AddAlias(5001, S);
+        twice = WwiseBank.Read(twice.Write());
+        Check(aliased && !refused && twice.Chain(5000)?.Sound.Id == S && twice.Chain(E)?.Sound.Id == S && twice.Get(5000)!.Data.AsSpan(4).SequenceEqual(ev.AsSpan(4)) && !twice.Has(5001),
+            "an event under a second number plays the same sound; a number that is taken, or an event that isn't there, gives none");
         // FMOD's low-rate setups (256/2048 blocks), from vgmstream's table: DS3's boss voices at 8-24 kHz use them.
         foreach (uint crc in new uint[] { 0x39E4F39A, 0x6A5436BF, 0x5949B893, 0xD7913109 })
             Check(VorbisSetups.Find(crc) is { BlockShort: 256, BlockLong: 2048 }, $"Vorbis setup {crc:X8} (DS3 8-24 kHz samples) is in the table");
@@ -60,6 +66,8 @@ public static class SoundSelfTest
         foreach (var o in bank.Objects.Where(o => o.Type is 2 or 5 or 7)) Check(WwiseNode.Read(o) is not null, $"reads {o.Id}");
         var chain = bank.Chain(E)!.Value;
         Check(chain.Sound.Id == S, "chain sound");
+        Voices();
+        Floors();
         var wem = WwiseBank.PcmWem(new short[100], 1, 44100);
         bank.AddSound(chain, 9001, 9002, 9003, 9004, 9005, wem, false);
         var out1 = bank.Write();
@@ -480,6 +488,119 @@ public static class SoundSelfTest
             if (Encoding.ASCII.GetString(bnk, at, 4) == tag)
                 return bnk[(at + 8)..(at + 8 + BitConverter.ToInt32(bnk, at + 4))];
         return [];
+    }
+
+    // Two voice events laid out as the players' are taken to be: each plays a switch container that picks a random container
+    // by the voice, a value with nothing to play included. DS3's man and woman get a branch in both: a cry in the hit's,
+    // silence in the strike's.
+    // DS3's sounds for each floor as switch containers (FloorSounds).
+    private static void Floors()
+    {
+        // DS3's own numbers: a Hollow Soldier's step, Yhorm's splash, a sound with stone only, one DS3 has no event of.
+        HashSet<int> events = [110001001, 110001002, 110001005, 110001014, 110001021, 526001521, 526001001];
+        Check(FloorSounds.Ported(110001001, events.Contains) == (true, 110001001) && FloorSounds.Ported(526001501, events.Contains) == (true, 526001501)
+            && FloorSounds.Ported(526001000, events.Contains) == (false, 526001001) && FloorSounds.Ported(104001003, events.Contains) == (false, 104001003),
+            "floors: a sound with another floor's variant goes by the floor, one with stone only is a plain one");
+        var names = new Dictionary<int, string>
+        {
+            [1] = "_001_StonePavement", [2] = "_001_StonePavement", [3] = "_003_Dirt", [5] = "_005_Grass", [7] = "_007_Magma", [14] = "_014_Bone",
+            [21] = "_021_Water", [22] = "_021_Water", [29] = "_029_None",
+        };
+        string Chosen(params int[] variants) => string.Join(" ", FloorSounds.Branches(names, variants.ToHashSet()).Select(b => $"{b.Name.Split('_')[2]}:{b.Floor}"));
+        Check(Chosen(1, 2, 5, 14, 22) == "StonePavement:1 Dirt:1 Grass:5 Magma:1 Bone:14 Water:22 None:0", "floors: DS3's variant for each, stone where it has none, silence off the floor: " + Chosen(1, 2, 5, 14, 22));
+        Check(Chosen(21) == "StonePavement:0 Dirt:0 Grass:0 Magma:0 Bone:0 Water:21 None:0", "floors: a splash without a stone variant is heard in water only: " + Chosen(21));
+
+        // A bank whose mixer 100 holds the random container 200 with the template's sound 300.
+        uint group = FxSoundExplore.Fnv1(FloorSounds.Group), stone = FxSoundExplore.Fnv1(names[1]), water = FxSoundExplore.Fnv1(names[21]), dirt = FxSoundExplore.Fnv1(names[3]), none = FxSoundExplore.Fnv1(names[29]);
+        // Its container has a curve of its own, as the game's have: it must not count twice.
+        var curved = Base(100, [(0, -14f), (2, -2200f)], [(2, -100f, 100f)]);
+        curved = [.. curved[..^2], .. U16(1), .. U32(0x55AAA4CB), 0, 2, 0x2B, .. U32(77), 2, .. U16(1), .. F(0), .. F(1), .. U32(4)];
+        var objects = new (byte Type, byte[] Data)[]
+        {
+            (2, Cat(U32(300), U32(0x00040001), [0], U32(600), U32(4), [0], Base(200, [(0, -2f)]))),
+            (5, Cat(U32(200), curved, U16(1), U16(0), U16(0), new byte[12], U16(1), [0, 1, 0, 0], U32(1), U32(300), U16(1), U32(300), U32(50000))),
+            (7, Cat(U32(100), Base(0, [(0, -3f)]), U32(1), U32(200))),
+            (3, Cat(U32(400), U16(0x0403), U32(200), [0], new byte[3], U32(1))), (4, Cat(U32(500), [1], U32(400))),
+        };
+        var bank = WwiseBank.Read(Cat(Sec("BKHD", Cat(U32(135), U32(1), new byte[8])), Sec("DIDX", Cat(U32(600), U32(0), U32(4))), Sec("DATA", [1, 2, 3, 4]),
+            Sec("HIRC", Cat(U32((uint)objects.Length), objects.SelectMany(o => Cat([o.Type], U32((uint)o.Data.Length), o.Data)).ToArray()))));
+        var wem = WwiseBank.PcmWem([1, 2, 3], 1, 44100);
+        WwiseBank.Layer on1 = new(0, 910, [(911, 7901, wem), (912, 7902, wem)]) { Tuning = new WwiseBank.Tuning(VolumeDb: -4f) }, on21 = new(0, 920, [(921, 7903, wem)]), splash = new(0, 930, [(931, 7904, wem)]);
+        Check(bank.AddSwitchSound(bank.Chain(500)!.Value, 9001, group,
+                [new WwiseBank.SwitchLayer(801, 901, stone, [(stone, on1), (dirt, on1), (water, on21), (none, null)]) { StopActionId = 811 },
+                 new WwiseBank.SwitchLayer(802, 902, stone, [(stone, null), (dirt, null), (water, splash), (none, null)]) { StopActionId = 812 }],
+                new WwiseBank.StopEvent(9002, 0, null)), "floors: the switch sound is added");
+        foreach (var (what, bytes) in new[] { ("main bank", bank.Write()), ("own bank", bank.WriteOwnBank(790)!) })
+        {
+            var read = WwiseBank.Read(bytes);
+            Check(read.Write().SequenceEqual(bytes), $"floors, {what}: round trips");
+            string Branches(uint id) => WwiseBank.BranchesOf(read.Get(id)!) is { } b
+                ? $"{b.Group == group} {b.Default == stone} " + string.Join(" ", b.Branches.Select(x => string.Join("+", x.Nodes) is { Length: > 0 } n ? n : "-")) : "unread";
+            Check(Branches(901) == "True True 910 910 920 -" && Branches(902) == "True True - - 930 -", $"floors, {what}: what each floor plays: {Branches(901)}; {Branches(902)}");
+            var (node, data) = (WwiseNode.Read(read.Get(901)!)!, read.Get(901)!.Data);
+            int settings = WwiseBank.BranchesOf(read.Get(901)!)!.SettingsAt;
+            Check(node.Parent(data) == 100 && node.Props.Count == 0 && node.Ranges.Count == 0 && node.Children.SequenceEqual([910u, 920u]) && BitConverter.ToInt32(data, settings) == 2 && data.Length == settings + 4 + 2 * 14
+                && data.AsSpan(node.AdvancedAt + 6, 4).SequenceEqual(new byte[4]) && BitConverter.ToUInt16(read.Get(910)!.Data, WwiseNode.Read(read.Get(910)!)!.AdvancedAt + 8) == 1,
+                $"floors, {what}: the switch hangs under the actor-mixer, without a level or curve of its own, and lists its containers");
+            var under = WwiseNode.Read(read.Get(910)!)!;
+            Check(under.Parent(read.Get(910)!.Data) == 901 && under.Props[0] == WwiseNode.Bits(-18f) && under.Children.SequenceEqual([911u, 912u]), $"floors, {what}: a floor's container has the template's level and DS3's");
+            Check(WwiseNode.Read(read.Get(100)!)!.Children.SequenceEqual(what == "own bank" ? [901u, 902u] : [200u, 901u, 902u]), $"floors, {what}: the actor-mixer lists the switches");
+            var order = read.Objects.Select(o => o.Id).ToList();
+            Check(order.IndexOf(912) < order.IndexOf(910) && order.IndexOf(920) < order.IndexOf(901) && order.IndexOf(902) < order.IndexOf(100) && order.IndexOf(100) < order.IndexOf(801), $"floors, {what}: children before parents");
+            var plays = read.Plays(9001);
+            Check(plays.Count == 2 && plays[0].Sound.Id is 911 or 912 && plays[1].Sound.Id == 931 && read.Chain(9001)?.Sound.Id == plays[0].Sound.Id && new uint[] { 7901, 7902, 7903, 7904 }.All(m => read.Media(m) is not null),
+                $"floors, {what}: the event leads to its sounds and their media");
+            Check(BitConverter.ToUInt32(read.Get(801)!.Data, 6) == 901 && BitConverter.ToUInt32(read.Get(811)!.Data, 6) == 901 && BitConverter.ToUInt32(read.Get(812)!.Data, 6) == 902, $"floors, {what}: play and stop aim at the switches");
+        }
+        Check(bank.SwitchSoundsAdded == 1, "floors: counted");
+    }
+
+    private static void Voices()
+    {
+        uint mixerId = 100, kept = FxSoundExplore.Fnv1("_50_NPC_Male_Young"), empty = FxSoundExplore.Fnv1("NPC_vc300"), group = FxSoundExplore.Fnv1(PeopleVoices.Group);
+        byte[] Pick(uint id, uint child) => Cat(U32(id), Base(mixerId, []), [0], U32(group), U32(kept), [0], U32(1), U32(child),
+            U32(2), U32(kept), U32(1), U32(child), U32(empty), U32(0), U32(1), U32(child), [0, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+        byte[] Random(uint id, uint parent, uint child) => Cat(U32(id), Base(parent, [(0, -14f)]), U16(1), U16(0), U16(0), new byte[12], U16(1), [0, 1, 0, 0], U32(1), U32(child),
+            U16(1), U32(child), U32(50000));
+        byte[] Sound(uint id, uint parent) => Cat(U32(id), U32(0x00040001), [0], U32(600), U32(4), [0], Base(parent, []));
+        byte[] Play(uint id, uint target) => Cat(U32(id), U16(0x0403), U32(target), [0], new byte[3], U32(1));
+        byte[] Event(string name, uint action) => Cat(U32(FxSoundExplore.Fnv1(name)), [1], U32(action));
+        var objects = new (byte Type, byte[] Data)[]
+        {
+            (2, Sound(301, 201)), (5, Random(201, 101, 301)), (6, Pick(101, 201)), (2, Sound(302, 202)), (5, Random(202, 102, 302)), (6, Pick(102, 202)),
+            (7, Cat(U32(mixerId), Base(0, []), U32(2), U32(101), U32(102))),
+            (3, Play(401, 101)), (4, Event("Play_c100008000", 401)), (3, Play(402, 102)), (4, Event("Play_c100008600", 402)),
+        };
+        var file = Cat(Sec("BKHD", Cat(U32(135), U32(1), new byte[8])), Sec("DIDX", Cat(U32(600), U32(0), U32(4))), Sec("DATA", [1, 2, 3, 4]),
+            Sec("HIRC", Cat(U32((uint)objects.Length), objects.SelectMany(o => Cat([o.Type], U32((uint)o.Data.Length), o.Data)).ToArray())));
+        var bank = WwiseBank.Read(file);
+        var asked = new List<int>();
+        var wem = WwiseBank.PcmWem([1, 2, 3], 1, 44100);
+        var result = PeopleVoices.AddTo(bank, (number, copy) =>
+        {
+            asked.Add(number);
+            uint at = 7000 + 10 * (uint)copy;
+            return new WwiseBank.Layer(0, at, [(at + 1, 7901, wem), (at + 2, 7902, wem)]);
+        });
+        Check(result == (2, 2, 2, 0) && asked.SequenceEqual([44441, 44442]), $"voices: a man's and a woman's cry for the hit, silence for the strike ({result}; asked {string.Join(" ", asked)})");
+        var written = bank.Write();
+        var after = WwiseBank.Read(written);
+        Check(after.Write().SequenceEqual(written), "voices: the new bank round trips");
+        uint man = FxSoundExplore.Fnv1("DS3_Man"), woman = FxSoundExplore.Fnv1("DS3_Woman");
+        string Branches(uint id) => WwiseBank.BranchesOf(after.Get(id)!) is { } b
+            ? $"{b.Default == kept} " + string.Join(" ", b.Branches.Select(x => $"{(x.Value == man ? "man" : x.Value == woman ? "woman" : x.Value == kept ? "kept" : "empty")}:{string.Join("+", x.Nodes)}")) : "unread";
+        Check(Branches(101) == "True kept:201 empty: man:7000 woman:7010", "voices: the hit's branches: " + Branches(101));
+        Check(Branches(102) == "True kept:202 empty: man: woman:", "voices: the strike's branches: " + Branches(102));
+        var container = after.Get(101)!;
+        var settings = WwiseBank.BranchesOf(container)!.SettingsAt;
+        Check(WwiseNode.Read(container)!.Children.SequenceEqual([201u, 7000u, 7010u]) && BitConverter.ToInt32(container.Data, settings) == 3 && container.Data.Length == settings + 4 + 3 * 14
+            && BitConverter.ToUInt32(container.Data, settings + 4 + 14) == 7000, "voices: the container lists its new children and their settings");
+        Check(WwiseNode.Read(after.Get(7010)!) is { } random && random.Parent(after.Get(7010)!.Data) == 101 && random.Children.SequenceEqual([7011u, 7012u])
+            && after.Media(7901) is not null && after.Objects.ToList().FindIndex(o => o.Id == 7010) < after.Objects.ToList().FindIndex(o => o.Id == 101), "voices: a cry's two takes hang under it, listed before it");
+        Check(!bank.AddBranch(bank.Get(101)!, man, null), "voices: a value a container has already is not added twice");
+        // Deaths, the long fall and the hits by weight; strikes and illnesses have none.
+        Check(string.Join(" ", new[] { 8000, 8001, 8002, 8003, 8004, 8006, 8007, 8100, 8103, 8104, 8300, 8500, 8600 }.Select(n => PeopleVoices.Cry(100_000_000 + n)))
+            == "44441 44443 44445 44445 44447 44445 44441 44447 44449 44447 0 0 0", "voices: which cry stands for which of Elden Ring's");
     }
 
     private static void Check(bool ok, string what)

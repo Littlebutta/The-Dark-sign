@@ -10,6 +10,11 @@ public static partial class MapPortChecks
         yield return ("map text: a script's dialog, status and message lines name DS3's event text at 1,000,000,000 + the DS3 number, written in the line or passed in", TextInScripts);
         yield return ("map text: an area welcome line and a collision's positive area name point at DS3's place name, a negative one names its area, unnamed ground takes the map's main area", TextPlaces);
         yield return ("boss banners: DS3's banner types become Elden Ring's, with HEIR OF FIRE DESTROYED and LORD OF CINDER FALLEN in rows of their own", TextBanners);
+        yield return ("event items: an item number handed to an event becomes the ported item where the event is started (the cinders on the thrones)", TextPassedItems);
+        yield return ("event lines: the Fire Keeper's ending runs, the opening stays out, ways between maps land where DS3's do", EndingsAndWays);
+        yield return ("event lines: DS3's achievements unlock none of Elden Ring's", TextAchievements);
+        yield return ("boss souls: DS3's reward of each ported boss is under the number its ported fight ends with, once, and a boss line without one is reported", BossRewards);
+        yield return ("hit parts: DS3's hit-mask lines name the parts its RagdollParam bits stand for (Gundyr's three, a sac's value passed in, a common event's), lines are added without breaking a skip, and one that can't be told is a FAIL", HitParts);
         yield return ("map text: a door's 'can't do that' message names DS3's event text and the prompt message is Elden Ring's", TextObjAct);
         yield return ("map text: DS3's text is merged into an Elden Ring text file, replacing an earlier run's and keeping Elden Ring's", TextMerge);
     }
@@ -109,6 +114,83 @@ public static partial class MapPortChecks
         Expect(idPort.Ids.Item(3, 2137) == 8_000_100 && idPort.Ids.Item(3, 350) is null && idPort.Ids.Item(9, 2137) is null, "items by type");
     }
 
+    /// <summary>DS3's achievements unlock none of Elden Ring's: the numbers are each game's own.</summary>
+    private static void TextAchievements()
+    {
+        const string defs = """
+        { "main_classes": [ { "name": "Event", "index": 2003, "instrs": [
+            { "name": "Set Event Flag", "index": 2, "args": [ { "name": "Target Event Flag ID", "type": 5, "default": 0 }, { "name": "Desired Flag State", "type": 0, "default": 0 } ] },
+            { "name": "Award Achievement", "index": 28, "args": [ { "name": "Achievement ID", "type": 5, "default": 0 } ] } ] } ] }
+        """;
+        var port = new EventPort(Emedf.Parse(defs), Emedf.Parse(defs), [(Ds3Id, ErId)], new FlagMap());
+        var script = OneEvent(250, Ins(2003, 28, 27), Ins(2003, 28, 0), Ins(2003, 2, 6900, (byte)1));
+        script.Events[0].Parameters.Add(new EMEVD.Parameter(1, 0, 0, 4));
+        port.Learn(script);
+        var lines = port.Convert(script, EMEVD.Game.Sekiro, MoveToSlot).Events[0];
+        Expect(EventPort.IsNoOp(lines.Instructions[0]) && EventPort.IsNoOp(lines.Instructions[1]) && lines.Instructions[2] is { Bank: 2003, ID: 2 } && lines.Parameters.Count == 0,
+            "an achievement is not awarded, written in the line or handed over; the rest of the event runs");
+    }
+
+    /// <summary>
+    /// The Fire Keeper's ending (14100100) waits for its cutscene to end, which Elden Ring's scripts do anyway; the opening
+    /// (14000100) stays out; and a warp into another map lands where DS3's does, whichever script holds it.
+    /// </summary>
+    private static void EndingsAndWays()
+    {
+        const string defs = """
+        { "main_classes": [ { "name": "Condition - Event", "index": 3, "instrs": [
+            { "name": "IF Event Flag", "index": 0, "args": [ { "name": "Result Condition Group", "type": 3, "default": 0 }, { "name": "Desired Flag State", "type": 0, "default": 0 },
+              { "name": "Target Event Flag Type", "type": 0, "default": 0 }, { "name": "Target Event Flag ID", "type": 2, "default": 0 } ] }
+            FINISHED ] },
+          { "name": "Event", "index": 2003, "instrs": [
+            { "name": "Set Event Flag", "index": 2, "args": [ { "name": "Target Event Flag ID", "type": 5, "default": 0 }, { "name": "Desired Flag State", "type": 0, "default": 0 } ] },
+            { "name": "Warp Player", "index": 14, "args": [ { "name": "Area ID", "type": 0, "default": 0 }, { "name": "Block ID", "type": 0, "default": 0 }, { "name": "Initial Area Entity ID", "type": 5, "default": 0 } ] } ] } ] }
+        """;
+        var ds3Defs = Emedf.Parse(defs.Replace("FINISHED", """, { "name": "IF Ongoing Cutscene Finished", "index": 31, "args": [ { "name": "Result Condition Group", "type": 3, "default": 0 }, { "name": "Cutscene ID", "type": 5, "default": 0 } ] }"""));
+        var port = new EventPort(ds3Defs, Emedf.Parse(defs.Replace("FINISHED", "")), [(Ds3Id, ErId)], new FlagMap());
+        var script = OneEvent(14100100, Ins(3, 31, (sbyte)0, 4102110), Ins(2003, 2, 6400, (byte)1));
+        foreach (var other in new[] { OneEvent(14100109, Ins(3, 31, (sbyte)1, 4102110)), OneEvent(14000100, Ins(2003, 2, 6400, (byte)1)) })
+            script.Events.AddRange(other.Events);
+        port.Learn(script);
+        var events = port.Convert(script, EMEVD.Game.Sekiro, e => e).Events;
+        Expect(events.Select(e => e.ID).SequenceEqual([14100100L]) && EventPort.IsNoOp(events[0].Instructions[0]) && events[0].Instructions[1] is { Bank: 2003, ID: 2 },
+            "the ending goes on after its cutscene; a group that asks for a cutscene's end and the opening are left out: " + string.Join(" ", events.Select(e => e.ID)));
+
+        var kiln = OneEvent(14105510, Ins(2003, 14, (byte)50, (byte)0, 5002110));
+        var dreg = OneEvent(15005000, Ins(2003, 14, (byte)50, (byte)0, 5002200));
+        Expect(MapEvents.WarpPoints(ds3Defs, null, [kiln, dreg]).SequenceEqual([5002110, 5002200]) && MapEvents.WarpPoints(ds3Defs, null, [dreg]).SequenceEqual([5002200]),
+            "the way into a map counts from every script, not only the map's own");
+    }
+
+    /// <summary>An item number handed to an event moves where the event is started (Firelink's thrones, 14000121).</summary>
+    private static void TextPassedItems()
+    {
+        const string defs = """
+        { "main_classes": [ { "name": "Condition - Event", "index": 3, "instrs": [
+            { "name": "IF Player Has/Doesn't Have Item", "index": 4, "args": [ { "name": "Result Condition Group", "type": 3, "default": 0 }, { "name": "Item Type", "type": 0, "default": 0 },
+              { "name": "Item ID", "type": 5, "default": 0 }, { "name": "Desired Possession State", "type": 0, "default": 0 } ] } ] } ] }
+        """;
+        var port = new EventPort(Emedf.Parse(defs), Emedf.Parse(defs), [(Ds3Id, ErId)], new FlagMap())
+        {
+            Ids = new Ds3Ids([], null, (type, id) => type == 3 && id is 2123 or 2126 ? 4_000_000 + id : type == 2 && id == 10040 ? 9_999 : null),
+        };
+        var script = OneEvent(0, Ins(2000, 0, 0, 14000121, 9213, 2123), Ins(2000, 0, 1, 9080, 2, 10040), Ins(2000, 0, 2, 9080, 3, 10040), Ins(2000, 0, 3, 14000121, 9214, 0));
+        var throne = new EMEVD.Event(14000121);
+        throne.Instructions.Add(Ins(3, 4, (sbyte)1, (byte)3, 0, (byte)1));
+        throne.Parameters.Add(new EMEVD.Parameter(0, 4, 4, 4));
+        var covenant = new EMEVD.Event(9080);
+        covenant.Instructions.Add(Ins(3, 4, (sbyte)1, (byte)0, 0, (byte)1));
+        covenant.Parameters.Add(new EMEVD.Parameter(0, 1, 0, 1));
+        covenant.Parameters.Add(new EMEVD.Parameter(0, 4, 4, 4));
+        script.Events.Add(throne);
+        script.Events.Add(covenant);
+        port.Learn(script);
+        port.Learn(script);
+        var calls = port.Convert(script, EMEVD.Game.Sekiro, MoveToSlot).Events[0].Instructions.Select(i => BitConverter.ToInt32(i.ArgData, 12)).ToList();
+        Expect(calls.SequenceEqual([4_002_123, 9_999, 10040, 0]), "a throne's cinders and a covenant's ring become the ported items, an item of another type and none stay: " + string.Join(" ", calls));
+        Expect(port.Stats is { IdsMoved: 2, IdsKept: >= 1 }, $"and are counted once ({port.Stats.IdsMoved} moved, {port.Stats.IdsKept} kept)");
+    }
+
     private static void TextBanners()
     {
         const string ds3 = """
@@ -128,8 +210,8 @@ public static partial class MapPortChecks
         port.Learn(script);
         var lines = port.Convert(script, EMEVD.Game.Sekiro, MoveToSlot).Events[0].Instructions;
         var types = lines.Select(l => Arg(l, "Banner Type", erDefs)).ToList();
-        Expect(lines.Take(4).All(l => l is { Bank: 2003, ID: 12 }) && types.SequenceEqual([23, 23, 24, 20, 33, 0]),
-            "DS3's plain boss line and its two boss banners, duty fulfilled, victory, and one Elden Ring lacks: " + string.Join(" ", types));
+        Expect(lines.Take(3).All(l => l is { Bank: 2003, ID: 12 }) && lines[3] is { Bank: 2007, ID: 2 } && types.SequenceEqual([23, 23, 24, 20, 33, 0]),
+            "DS3's plain boss line and its two boss banners, duty fulfilled (no boss: the banner alone), victory, and one Elden Ring lacks: " + string.Join(" ", types));
 
         var def = new PARAMDEF { ParamType = "FE_TEXT_EFFECT_PARAM_ST", DataVersion = 1, FormatVersion = 203, Unicode = true, Fields = [] };
         def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s16, "resId"));
@@ -145,6 +227,107 @@ public static partial class MapPortChecks
                && Convert.ToInt32(param[19]!["textId"].Value) == Ds3Banners.All[1].TextId && Convert.ToInt32(param[18]!["seId"].Value) == 988880000,
             "a row each, once, sorted, with DS3's words and sound: " + string.Join(" ", param.Rows.Select(r => r.ID)));
         Expect(Ds3Banners.All.Select(b => b.TextId).Distinct().Count() == 2 && Ds3Banners.All.All(b => MapText.IsOurs(b.TextId)), "the words have numbers of their own");
+    }
+
+    private static void BossRewards()
+    {
+        static PARAM Table(params string[] fields)
+        {
+            var def = new PARAMDEF { ParamType = "GAME_AREA_PARAM_ST", DataVersion = 1, FormatVersion = 203, Unicode = true, Fields = [] };
+            foreach (var f in fields)
+                def.Fields.Add(new PARAMDEF.Field(def, f.EndsWith("TextId") ? PARAMDEF.DefType.s32 : PARAMDEF.DefType.u32, f));
+            var param = new PARAM { ParamType = def.ParamType, Rows = [] };
+            param.ApplyParamdef(def);
+            return param;
+        }
+        // Paramdex spells DS3's field with a capital B.
+        var ds3 = Table("BonusSoul_single", "BonusSoul_multi");
+        foreach (var (id, souls) in new[] { (100, 15_000u), (3_000_800, 3000u), (4_000_800, 3000u), (4_000_830, 60_000u), (4_100_800, 100_000u) })
+        {
+            var row = new PARAM.Row(id, $"boss {id}", ds3.AppliedParamdef);
+            row["BonusSoul_single"].Value = souls;
+            row["BonusSoul_multi"].Value = souls + 1;
+            ds3.Rows.Add(row);
+        }
+        var er = Table("bonusSoul_single", "bonusSoul_multi", "foundBossTextId", "notFindBossTextId", "defeatBossFlagId");
+        foreach (var id in new[] { 10_000_800, 60_000_800 })
+            er.Rows.Add(new PARAM.Row(id, "", er.AppliedParamdef));
+
+        var rewards = BossSouls.Rewards(ds3, [(Ds3Id, ErId)]);
+        BossSouls.AddRows(er, rewards);
+        BossSouls.AddRows(er, rewards); // a second build
+        int first = ErId.EntityBase + 800, second = ErId.EntityBase + 830;
+        Expect(er.Rows.Select(r => r.ID).SequenceEqual(new[] { 10_000_800, 60_000_800, first, second }.Order()),
+            "the ported map's two bosses, no other map's and none of DS3's leftovers: " + string.Join(" ", er.Rows.Select(r => r.ID)));
+        Expect((uint)er[second]!["bonusSoul_single"].Value == 60_000 && (uint)er[second]!["bonusSoul_multi"].Value == 60_001
+               && (int)er[second]!["foundBossTextId"].Value == -1 && (uint)er[second]!["defeatBossFlagId"].Value == 0, "DS3's souls, no summon sign text");
+        var script = OneEvent(0, RunEvents.Make(2003, 12, first, (byte)23), RunEvents.Make(2003, 12, ErId.EntityBase + 860, (byte)23), RunEvents.Make(2003, 12, 0, (byte)23));
+        Expect(BossSouls.Unpaid(script, er).SequenceEqual([ErId.EntityBase + 860]), "a boss line that pays nothing is found");
+    }
+
+    private static void HitParts()
+    {
+        // A .hkxpwv of DS3's: header, 4 bytes a body, 8 a bone, then 16 a body (group, FFFF, part number).
+        static byte[] Pwv(params (short Group, byte Part)[] bodies)
+        {
+            var bytes = new byte[32 + bodies.Length * 4 + 2 * 8 + bodies.Length * 16];
+            BitConverter.GetBytes((ushort)bodies.Length).CopyTo(bytes, 6);
+            BitConverter.GetBytes((ushort)2).CopyTo(bytes, 8);
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                int at = 32 + bodies.Length * 4 + 2 * 8 + i * 16;
+                BitConverter.GetBytes(bodies[i].Group).CopyTo(bytes, at);
+                bytes[at + 4] = bodies[i].Part;
+            }
+            return bytes;
+        }
+        // RagdollParam: Gundyr's Pus of Man 1000 = bit 0, a sac 5186 = bit 7; row 0 says -1 (no bit).
+        static int? Bit(int group) => group switch { 1000 => 0, 5186 => 7, 1600 => 1, 0 => -1, _ => null };
+        var bodies = new Dictionary<string, HitPartSwitches.Body>
+        {
+            ["c5110"] = HitPartSwitches.Read(Pwv((-1, 0), (-1, 31), (1000, 3), (1000, 1), (1000, 2), (1000, 1), (0, 30)), Bit),
+            ["c5180"] = HitPartSwitches.Read(Pwv((5186, 9), (-1, 7)), Bit),
+            ["c3020"] = HitPartSwitches.Read(Pwv((1600, 5), (-1, 0)), Bit),
+        };
+        Expect(bodies["c5110"].For(0).SequenceEqual([1, 2, 3]) && bodies["c5110"].For(4).SequenceEqual([29]) && bodies["c5180"].For(7).SequenceEqual([9])
+               && bodies["c5180"].Parts.Count == 1, "a bit's parts, once each; a bit no body has gives a part number none has");
+
+        static EMEVD.Instruction Hit(int who, byte bit, byte mode) => RunEvents.Make(2004, 27, who, bit, mode);
+        static EMEVD.Instruction Skip(byte lines) => RunEvents.Make(1000, 7, lines, (byte)1, (byte)1);
+        const int Gundyr = 4000800, Tree = 3100800, Giant = 3700325;
+        var defs = Emedf.Parse(Ds3SetupDefs);
+        var switches = new HitPartSwitches(bodies.GetValueOrDefault, defs);
+        HitPartSwitches.Map Map(EMEVD script) => new("m", script, id => id switch { Gundyr => ["c5110"], Tree => ["c5180"], Giant => ["c3020"], 7 => ["c5110", "c5180"], 8 => ["c9999"], _ => [] });
+
+        var script = OneEvent(100, Skip(1), Skip(2), Skip(0), Hit(Gundyr, 0, 1), RunEvents.Make(2004, 1, 5, (byte)1));
+        script.Events[0].Parameters.Add(new EMEVD.Parameter(4, 0, 0, 4));
+        // The sac's event takes its bit as its third value; line 1 asks for the other two.
+        var sac = new EMEVD.Event(200, EMEVD.Event.RestBehaviorType.Default);
+        sac.Instructions.AddRange([Hit(Tree, 0, 1), RunEvents.Make(2004, 1, 0, (byte)0), Hit(Tree, 0, 0)]);
+        sac.Parameters.AddRange([new(0, 4, 8, 1), new(1, 0, 0, 4), new(1, 4, 4, 1), new(2, 4, 8, 1)]);
+        script.Events.Add(sac);
+        script.Events.Add(new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default) { Instructions = [RunEvents.Make(2000, 0, 0, 200, 6, 7, 7), RunEvents.Make(2000, 6, 300, Giant)] });
+        var common = OneEvent(300, Hit(0, 1, 2));
+        common.Events[0].Parameters.Add(new EMEVD.Parameter(0, 0, 0, 4));
+        var note = switches.Apply([Map(script)], common);
+        var own = script.Events[0];
+        Expect(own.Instructions.Count == 7 && Enumerable.Range(0, 3).All(i => own.Instructions[3 + i].ArgData.Take(6).SequenceEqual(Hit(Gundyr, (byte)(i + 1), 1).ArgData.Take(6))),
+            "Gundyr's line becomes one for each of the three parts");
+        Expect(own.Instructions[0].ArgData[0] == 1 && own.Instructions[1].ArgData[0] == 4 && own.Instructions[2].ArgData[0] == 0 && own.Parameters.Single().InstructionIndex == 6,
+            "a skip past the line skips them all, one that ends before it stays, the parameter follows its line");
+        var starts = script.Events[2].Instructions;
+        Expect(BitConverter.ToInt32(starts[0].ArgData, 16) == 9 && BitConverter.ToInt32(starts[0].ArgData, 12) == 7 && sac.Instructions[0].ArgData[4] == 0, "the sac's event is started with part 9 for bit 7");
+        Expect(common.Events[0].Instructions.Single().ArgData[4] == 5 && !note.Contains("FAIL") && note.Contains("4 lines") && note.Contains("2 lines added"), "the common event names the giant's part: " + note);
+
+        // Two characters with different parts there, one without records, and a value another line uses too.
+        foreach (var (line, why) in new[] { (Hit(7, 0, 1), "different parts"), (Hit(8, 0, 1), "c9999"), (Hit(9, 0, 1), "no character") })
+        {
+            var odd = OneEvent(400, line);
+            Expect(switches.Apply([Map(odd)]) is var told && told.Contains("FAIL hit parts: m event 400 line 0") && told.Contains(why) && odd.Events[0].Instructions[0].ArgData[4] == 0, "told: " + why);
+        }
+        sac.Parameters.Add(new EMEVD.Parameter(1, 4, 8, 1));
+        Expect(switches.Apply([Map(script)]).Contains("serves another line too") && BitConverter.ToInt32(starts[0].ArgData, 16) == 9, "a value with two uses stays");
+        Expect(switches.Apply([Map(OneEvent(500, Skip(1)))]) == "", "no such line, nothing said");
     }
 
     private static void TextPlaces()

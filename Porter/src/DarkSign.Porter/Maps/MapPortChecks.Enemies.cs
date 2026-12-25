@@ -20,6 +20,7 @@ public static partial class MapPortChecks
         yield return ("people: versions DS3's scripts switch on and off are all placed (the scripts pick one: Hawkwood's dice roll)", PeopleScriptedVersions);
         yield return ("people: DS3 humans with a DS3 look stand as an Elden Ring person wearing it; the rest stay out", PeopleArmourPlacement);
         yield return ("people: DS3's items and spells, slot for slot, and DS3's goal scripts on the think copy (Halflight cast no spears on Inquisitor Ghiza's items and AI, 2026-12-04)", PeopleSuppliesAndAi);
+        yield return ("people: DS3's name, health, souls, drops, effects, levels and rings, not the stand-in's (Sirris had 6 times her health, 2026-12-24)", PeopleDs3Values);
                 yield return ("enemies: placed at DS3's spot with the DS3 entity moved to the slot, on its collision, and read back", EnemyPlacement);
         yield return ("validate: an enemy with no collision warns; bonfire talkers and wave roster enemies, which name none on purpose, are counted apart", EnemyFloorCheck);
     }
@@ -36,7 +37,7 @@ public static partial class MapPortChecks
             Enemy("c1000", Bonfires.TalkerNumber + 19, ""), // the last one a map can hold
             Enemy("c1000", Bonfires.TalkerNumber + 20, ""), // past the talkers: a dummy the scripts use
             Enemy("c7003", WaveRosters.FirstLocal, ""), // a wave roster copy of a boss freed from its room
-            Enemy("c7003", WaveRosters.LastLocal + 1, ""), // a roster group number, no roster enemy
+            Enemy("c7003", WaveRosters.LastPartnerLocal + 1, ""), // a ready circle's number, no roster enemy
             Enemy("c7003", 327, ""), // freed from a room collision, or a slip: warns
             Enemy("c7003", -1, ""), // no entity
             Enemy("c7003", 328, "h016100"), // on its floor
@@ -49,7 +50,7 @@ public static partial class MapPortChecks
 
     private static void PeopleSuppliesAndAi()
     {
-        // DS3's Halflight (CharaInit 21800): items 1-2 Estus-like goods with no Elden Ring row, 3 Ritual Spear Fragment,
+        // DS3's Halflight (CharaInit 21800): item 1 an Estus slot with none in it, 2 an item with no Elden Ring row, 3 Ritual Spear Fragment,
         // 4 Divine Spear Fragment; his stand-in's row carries an Elden Ring item and spell of its own.
         var def = new PARAMDEF { ParamType = "CHARA_INIT_PARAM", Fields = [] };
         for (int i = 0; i < PeopleArmour.ItemSlots; i++)
@@ -66,22 +67,24 @@ public static partial class MapPortChecks
         PeopleArmour.SetCell(row, PeopleArmour.SpellField(0), 4000);
         var items = Enumerable.Repeat((-1, 0), PeopleArmour.ItemSlots).ToList();
         items[0] = (100021, 0);
+        items[1] = (9999, 3);
         items[2] = (650, 99);
         items[3] = (651, 99);
         var spells = Enumerable.Repeat(-1, PeopleArmour.SpellSlots).ToList();
         spells[1] = 1200000;
         spells[2] = 7503006;
         var halflight = new PeopleArmour.Look(21800, "Halflight", 1, [null, null, null, null], null, items, spells);
-        var goods = new Dictionary<int, int> { [650] = 4000650, [651] = 4000651 };
+        var goods = new Dictionary<int, int> { [650] = 4000650, [651] = 4000651, [100021] = PeopleArmour.Flasks[100021] };
         var plan = PeopleArmour.WithModels();
         plan.Supply(row, halflight, g => goods.TryGetValue(g, out var er) ? er : null, s => s == 1200000 ? SpellPort.NewId(s) : null);
         Expect(Get(PeopleArmour.ItemField(2)) == 4000650 && Get(PeopleArmour.ItemNumField(2)) == 99
                && Get(PeopleArmour.ItemField(3)) == 4000651, "DS3's items keep their slot (DS3's AI picks them by number)");
-        Expect(Get(PeopleArmour.ItemField(0)) == -1 && Get(PeopleArmour.ItemNumField(0)) == 0, "a DS3 item with no Elden Ring goods empties its slot");
+        Expect(Get(PeopleArmour.ItemField(0)) == PeopleArmour.Flasks[100021] && Get(PeopleArmour.ItemNumField(0)) == 0, "a flask slot DS3 leaves at 0 stays at 0 (Halflight never heals)");
+        Expect(Get(PeopleArmour.ItemField(1)) == -1 && Get(PeopleArmour.ItemNumField(1)) == 0, "a DS3 item with no Elden Ring goods empties its slot");
         Expect(Get(PeopleArmour.ItemField(4)) == -1 && Get(PeopleArmour.ItemNumField(4)) == 0, "the stand-in's own item is gone");
         Expect(Get(PeopleArmour.SpellField(0)) == -1 && Get(PeopleArmour.SpellField(1)) == 3001200 && Get(PeopleArmour.SpellField(2)) == -1,
             "spells: the stand-in's gone, a ported DS3 spell in its slot, an unported one empty");
-        Expect(plan.SupplyCounts == (2, 1, 1, 1), $"counted: {plan.SupplyCounts}");
+        Expect(plan.SupplyCounts == (3, 1, 1, 1), $"counted: {plan.SupplyCounts}");
         var untouched = new PARAM.Row(1, "", def);
         PeopleArmour.SetCell(untouched, PeopleArmour.ItemField(0), 1001);
         PeopleArmour.WithModels().Supply(untouched, new PeopleArmour.Look(1, "", 0, [null, null, null, null]), _ => 1, _ => 1);
@@ -95,6 +98,8 @@ public static partial class MapPortChecks
         ]);
         Expect(map.PersonGoals.Count == 2 && map.PersonGoals[21800] == (21800, 10000) && map.PersonGoals[21700] == (null, 10000) && map.Count == 1,
             "person lines parse beside character lines");
+        var known = new Ds3Ids([], map, null);
+        Expect(known.Think(21800) == QuietStandIns.PersonRowBase + 21800 && known.Think(22240) is null, "a script that gives a person's think row names their copy");
         var thinkDef = new PARAMDEF { ParamType = "NPC_THINK_PARAM_ST", Fields = [] };
         thinkDef.Fields.Add(new PARAMDEF.Field(thinkDef, PARAMDEF.DefType.s32, "logicId") { Default = -1 });
         thinkDef.Fields.Add(new PARAMDEF.Field(thinkDef, PARAMDEF.DefType.s32, "battleGoalID") { Default = -1 });
@@ -198,8 +203,8 @@ public static partial class MapPortChecks
         ds3.Models.Enemies.Add(new MSB3.Model.Enemy { Name = "c5110" });
         ds3.Models.Enemies.Add(new MSB3.Model.Enemy { Name = "c0000" });
         var collision = ds3.Parts.Collisions[0].Name;
-        ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1240_0000", ModelName = "c1240", EntityID = 4000100, NPCParamID = 124000, CollisionName = collision, Position = new Vector3(1, 2, 3) });
-        ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1240_0001", ModelName = "c1240", EntityID = 0, NPCParamID = 124000, CollisionName = "h999999_0000" });
+        ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1240_0000", ModelName = "c1240", EntityID = 4000100, NPCParamID = 124000, CollisionName = collision, Position = new Vector3(1, 2, 3), ShadowSource = true, ShadowDest = true, Gparam = { FogParamID = -1 } });
+        ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c1240_0001", ModelName = "c1240", EntityID = 0, NPCParamID = 124000, CollisionName = "h999999_0000", PointLightShadowSource = true, Gparam = { FogParamID = 1 } });
         ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c5110_0000", ModelName = "c5110", EntityID = 4000800, NPCParamID = 511000, CollisionName = collision });
         ds3.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c0000_0000", ModelName = "c0000", EntityID = 4000700, NPCParamID = 1, TalkID = 100, CollisionName = collision });
         var layout = MsbPort.Convert(ds3, SyntheticHost(), Ds3Id, ErId);
@@ -222,6 +227,12 @@ public static partial class MapPortChecks
         Expect(layout.Msb.Models.Enemies.Select(m => m.Name).OrderBy(n => n).SequenceEqual(enemies.Select(e => e.ModelName).Distinct().OrderBy(n => n)),
             "every placed model needs a model entry");
         var back = MSBE.Read(layout.Msb.Write());
+        // The bytes Elden Ring's program reads: does the placement decide, and how (EnemyDrawSwitches).
+        (byte, byte, bool, byte, byte, bool, int) Switches(uint entity) => back.Parts.Enemies.Where(e => e.EntityID == entity)
+            .Select(e => (e.IsCascade3ShadowSrc, e.UnkE0F, e.IsShadowSrc, e.IsStaticShadowSrc, e.UnkE10, e.IsShadowDest, e.Gparam.FogParamID)).Single();
+        Expect(Switches(45000100) == (1, 1, true, 0, 1, true, -1), $"the knight casts from the sun only, takes shadows and stands in its floor's fog: {Switches(45000100)}");
+        Expect(Switches(0) == (1, 0, true, 1, 1, false, 0), $"the second one casts from lamps only, takes none and has the map's fog: {Switches(0)}");
+        Expect(result.Notes.Contains("enemy shadows: 3 as DS3 sets them, 1 cast from the sun, 1 from lamps, 2 take no shadow"), string.Join("|", result.Notes));
         Expect(back.Parts.Enemies.Count == 3 && back.Parts.Enemies.Any(e => e.EntityID == 45000800 && e.NPCParamID == boss.NPCParamID), "enemies don't read back");
     }
 
@@ -365,6 +376,22 @@ public static partial class MapPortChecks
         Expect(layout4.Msb.Parts.Enemies.First(e => e.ModelName == "c7001").BackupEventAnimID == 700
                && layout4.Msb.Parts.Enemies.First(e => e.EntityID == 45000100).BackupEventAnimID == -1,
             "a ported character waits in the pose DS3 has it wait in, an Elden Ring stand-in in none");
+
+        // Those DS3 never draws who have something to say: an altar and the crow, with their DS3 script; not a bonfire's own.
+        var speaking = SyntheticDs3();
+        speaking.Models.Enemies.Add(new MSB3.Model.Enemy { Name = "c1000" });
+        speaking.Models.Enemies.Add(new MSB3.Model.Enemy { Name = "c0100" });
+        foreach (var (name, entity, script) in new[] { ("c1000_0000", 4000950, 400000), ("c1000_0001", 4000790, 400380), ("c1000_0002", 4000795, 400390), ("c0100_0001", 4000705, 400395), ("c1000_0003", 4000796, 400999) })
+            speaking.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = name, ModelName = name[..5], EntityID = entity, NPCParamID = 100000, TalkID = script, CollisionName = collision, Position = new Vector3(entity % 100, 2, 3) });
+        var layout5 = MsbPort.Convert(speaking, SyntheticHost(), Ds3Id, ErId);
+        int others = speaking.Parts.Enemies.Count - 5;
+        var result5 = EnemyPort.Place(speaking, layout5.Msb, Ds3Id, ErId, chooser, Describe, talk: TalkPort.Readable(Ds3Id, 400000, 400380, 400390, 400395));
+        var voices = layout5.Msb.Parts.Enemies.Where(e => e.ModelName == Bonfires.TalkerModel).ToList();
+        Expect(result5.People == 3 && layout5.Msb.Parts.Enemies.Count == others + 3 && voices.Select(v => v.EntityID).Order().SequenceEqual([45000705u, 45000790u, 45000795u]),
+            $"the altar, the crow and the scene's speaker stand, the bonfire's and one without a readable script don't ({string.Join(", ", voices.Select(v => v.EntityID))})");
+        Expect(voices.All(v => v is { NPCParamID: Bonfires.GraceNpc, ThinkParamID: Bonfires.GraceThink, CharaInitID: -1 } && v.TalkID % 1_000_000 is 400380 or 400390 or 400395 && v.Name != "" && v.CollisionPartName != "")
+               && voices.Select(v => v.TalkID).Distinct().Count() == 3 && voices.Single(v => v.EntityID == 45000795).Position.X == 95,
+            "each on Elden Ring's invisible speaker, at DS3's spot, with its own DS3 script");
 
         // DS3's logic characters (platoon leader c0100, target dummies) get no Elden Ring enemy.
         Expect(EnemyPort.People.IsLogic("c0100", "Patrol Leader - Collective Patrol") && EnemyPort.People.IsLogic("c1240", "City Map Sniper Platoon target dummy character")
@@ -548,6 +575,13 @@ public static partial class MapPortChecks
         script.Events.AddRange([load, hawkwood, shared]);
         var toggled = EnemyPort.ScriptToggled([EMEVD.Read(script.Write())]);
         Expect(toggled.SetEquals([4000760, 4000761, 4000727, 4000770]), $"switched characters read: {string.Join(", ", toggled.Order())}");
+        // Another fighting style by script (Alva, 2004[19]), in a line of its own and through a shared event.
+        shared.Instructions.Add(new EMEVD.Instruction(2004, 19, new object[] { 0, 132051 }));
+        shared.Parameters.Add(new EMEVD.Parameter(1, 0, 0, 4));
+        load.Instructions.Add(new EMEVD.Instruction(2004, 19, new object[] { 5100172, 22240 }));
+        var styles = EnemyPort.StyleChanges([EMEVD.Read(script.Write())]);
+        Expect(styles.Count == 2 && styles[5100172].SequenceEqual([22240]) && styles[4000770].SequenceEqual([132051]) && !styles[4000760].Any(),
+            "the fighting styles scripts give are read by character");
         var warps = EnemyPort.EventWarps([EMEVD.Read(script.Write())]);
         Expect(warps.Count == 1 && warps[4000790] == 4004790, "EventWarps still reads warps only");
 

@@ -81,7 +81,8 @@ public static partial class MovesetPort
             if (!converted)
                 continue;
             var entry = new TAE.Animation(move.NewAnim, new TAE.Animation.AnimMiniHeader.Standard { ImportsHKX = true, ImportHKXSourceAnimID = section * 1_000_000 + source.FileId }, fileName + ".hkt");
-            entry.Events = ThrowVictims.ConvertEvents(source.Entry, move.Part, style, e => effectEvents.Convert(e, effects), e => soundPort.Convert(e, null), entry.EventGroups, dropped);
+            entry.Events = ThrowVictims.ConvertEvents(source.Entry, move.Part, style, e => effectEvents.Convert(e, effects), e => soundPort.Convert(e, null), entry.EventGroups, dropped,
+                id => SpEffectPort.AskedByAi.Contains(id) && ChrEffects.SpEffectId(id) is > 0 and var row ? row : null);
             entries.Add(entry);
             ready.Add(move);
         }

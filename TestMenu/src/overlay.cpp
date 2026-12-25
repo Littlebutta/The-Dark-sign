@@ -24,6 +24,8 @@
 #include "flagprobe.h"
 #include "peopleflags.h"
 #include "ringslots.h"
+#include "engineeffects.h"
+#include "rangecheck.h"
 #include "music.h"
 #include "sound.h"
 #include "spawn.h"
@@ -2102,6 +2104,8 @@ DWORD WINAPI start(LPVOID)
     dks_flagprobe_start(); // DKSIGN_FLAG_SET / DKSIGN_FLAG_WATCH, for tests
     dks_peopleflags_start();
     dks_ringslots_start();
+    dks_engineeffects_start(); // DS3's souls effect during a DS3 run
+    dks_rangecheck_start();    // DS3's enemies notice you leaving a move's reach
     dks_bossrush_start(); // DKSIGN_BOSS_RUSH (launcher profile): off unless set
     // DKSIGN_NO_OVERLAY=1: no overlay (if hooking DirectX 12 breaks the game); the hotkeys still work.
     wchar_t no_overlay[8];

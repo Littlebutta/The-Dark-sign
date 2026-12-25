@@ -829,7 +829,7 @@ public static partial class MapValidate
     /// invisible c1000 at each bonfire, entity base + <see cref="Bonfires.TalkerNumber"/> + n; the bonfire step looks
     /// the DS3 talker's floor up among the renamed parts, where no collision is listed, so none gets one, and resting
     /// and warping work so; 4 of DS3's talkers name none either), 38 wave roster enemies (entity numbers
-    /// <see cref="WaveRosters.FirstLocal"/>-<see cref="WaveRosters.LastLocal"/>, each a copy of its arena's boss and
+    /// <see cref="WaveRosters.IsRosterLocal"/>, each a copy of its arena's boss and
     /// standing as the boss does), 27 characters freed from a room collision (the Midir fix,
     /// <see cref="MapConnectDisplay.FreeRoomCharacters"/>), and 1 with none in DS3 either (c1070_0042, Catacombs). The first two are counted
     /// apart; the rest still warn, so an enemy that loses its floor to a port step shows.
@@ -843,7 +843,7 @@ public static partial class MapValidate
             if (e.ModelName.Equals(Bonfires.TalkerModel, StringComparison.OrdinalIgnoreCase)
                 && local is >= Bonfires.TalkerNumber and < Bonfires.TalkerNumber + 20)
                 talkers++;
-            else if (local is >= WaveRosters.FirstLocal and <= WaveRosters.LastLocal)
+            else if (WaveRosters.IsRosterLocal(local))
                 rosters++;
             else
                 floating++;

@@ -252,6 +252,101 @@ public sealed class HksChunk
         return changed;
     }
 
+    /// <summary>
+    /// Calls <c>ai:method(...)</c> with as many values as <paramref name="methods"/> says get one more number after them
+    /// (method -> values given, number added): a LOADK before the CALL, and every jump over it goes one instruction
+    /// further (one to the CALL itself lands on the LOADK). A call with another count, or with an open one ("..."), stays
+    /// and is counted in <paramref name="left"/>. Returns how many calls changed.
+    /// </summary>
+    public int AddArguments(IReadOnlyDictionary<string, (int Given, double Added)> methods, out int left)
+    {
+        int changed = 0;
+        left = 0;
+        foreach (var f in Main.All())
+        {
+            var code = f.Instructions;
+            for (int i = 0; i < code.Count; i++)
+            {
+                if (Op(code[i]) != 11 || C(code[i]) is var c && (c < 250 || c - 250 >= f.Constants.Count) || f.Constants[C(code[i]) - 250].AsString is not { } method
+                    || !methods.TryGetValue(method, out var more))
+                    continue;
+                int a = A(code[i]), added = a + 2 + more.Given;   // Ra the function, Ra+1 ai, then the values
+                int call = code.FindIndex(i + 1, x => Op(x) is 25 or 26 && A(x) == a);
+                if (call < 0 || B(code[call]) != more.Given + 2 || added >= 250)
+                {
+                    left++;
+                    continue;
+                }
+                int k = f.Constants.FindIndex(x => x.AsNumber == more.Added);
+                if (k < 0)
+                {
+                    k = f.Constants.Count;
+                    f.Constants.Add(Constant.Number(more.Added));
+                }
+                code[call] = (code[call] & ~(0x1FFu << 15)) | ((uint)(more.Given + 3) << 15);
+                InsertBefore(code, call, LoadK(k) | ((uint)added << 24));
+                f.Fixed[7] = (byte)Math.Max(f.Fixed[7], added + 1);   // maxstacksize
+                changed++;
+            }
+        }
+        return changed;
+    }
+
+    /// <summary>
+    /// Calls <c>x:method(...)</c> with <paramref name="given"/> values of which the one numbered <paramref name="argument"/>
+    /// (from 1) is the global <paramref name="value"/> become <c>function(x, ...)</c> with the same values: SELF becomes
+    /// MOVE and GETGLOBAL, and every jump over it goes one instruction further. The name read any other way is counted in
+    /// <paramref name="left"/>. Returns how many calls changed.
+    /// </summary>
+    public int CallInstead(string method, int argument, string value, int given, string function, out int left)
+    {
+        int changed = 0;
+        left = 0;
+        foreach (var f in Main.All())
+        {
+            var code = f.Instructions;
+            for (int i = 0; i < code.Count; i++)
+            {
+                if (Op(code[i]) != 5 || Bx(code[i]) >= f.Constants.Count || f.Constants[Bx(code[i])].AsString != value)
+                    continue;
+                int a = A(code[i]) - 1 - argument, start = a < 0 ? -1 : code.FindLastIndex(i, x => Op(x) == 11 && A(x) == a), end = code.FindIndex(i, x => Op(x) == 25);
+                // Nothing but the values between the two, so no jump can land inside with the old function at hand.
+                if (start < 0 || end != start + given + 1 || A(code[end]) != a || B(code[end]) != given + 2 || C(code[start]) - 250 is var m && (m < 0 || m >= f.Constants.Count)
+                    || f.Constants[C(code[start]) - 250].AsString != method)
+                {
+                    left++;
+                    continue;
+                }
+                int k = f.Constants.FindIndex(x => x.AsString == function);
+                if (k < 0)
+                {
+                    k = f.Constants.Count;
+                    f.Constants.Add(Constant.Text(function));
+                }
+                int owner = B(code[start]);
+                code[start] = 5u | ((uint)a << 24) | ((uint)k << 6);
+                InsertBefore(code, start, ((uint)(a + 1) << 24) | ((uint)owner << 15));
+                i++;
+                changed++;
+            }
+        }
+        return changed;
+    }
+
+    /// <summary>Puts an instruction in at <paramref name="at"/>; jumps (JMP, FORLOOP, TFORPREP) keep their targets, and one to <paramref name="at"/> reaches the new one.</summary>
+    private static void InsertBefore(List<uint> code, int at, uint instruction)
+    {
+        const int zero = 131071;
+        for (int i = 0; i < code.Count; i++)
+        {
+            if (Op(code[i]) is not (20 or 28 or 30))
+                continue;
+            int target = i + 1 + Bx(code[i]) - zero, from = i >= at ? i + 1 : i, to = target > at ? target + 1 : target;
+            code[i] = (code[i] & ~(0x3FFFFu << 6)) | ((uint)(to - from - 1 + zero) << 6);
+        }
+        code.Insert(at, instruction);
+    }
+
     /// <summary>CLOSURE (opcode 34): A = register, Bx = index of the nested function.</summary>
     public const int ClosureOp = 34;
 
@@ -277,6 +372,45 @@ public sealed class HksChunk
             }
         }
         return result;
+    }
+
+    /// <summary>
+    /// The functions the main chunk puts into goals of its own ("RegisterTableGoal(GOAL_X, ...)", then "Goal.Activate =
+    /// function ..."), by the goal's name and theirs.
+    /// </summary>
+    public Dictionary<(string Goal, string Name), Function> TableGoals()
+    {
+        var result = new Dictionary<(string, string), Function>();
+        var inRegister = new Dictionary<int, Function>();
+        string? global = null, goal = null;
+        string? Text(int k) => k >= 0 && k < Main.Constants.Count ? Main.Constants[k].AsString : null;
+        foreach (var i in Main.Instructions)
+        {
+            if (Op(i) == 5)
+            {
+                if (global == "RegisterTableGoal")
+                    goal = Text(Bx(i));
+                global = Text(Bx(i));
+            }
+            else if (Op(i) == ClosureOp && Bx(i) < Main.Functions.Count)
+                inRegister[A(i)] = Main.Functions[Bx(i)];
+            else if (Op(i) == 9 && goal is not null && Text(B(i) - 250) is { } name && inRegister.TryGetValue(C(i), out var f))
+                result[(goal, name)] = f;
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Puts <paramref name="with"/> where the main chunk makes <paramref name="function"/>, under whatever name or goal it
+    /// has. False when the main chunk doesn't make it, or either takes something from the file around it (an upvalue).
+    /// </summary>
+    public bool Replace(Function function, Function with)
+    {
+        int at = Main.Functions.FindIndex(f => ReferenceEquals(f, function));
+        if (at < 0 || Upvalues(function) > 0 || Upvalues(with) > 0)
+            return false;
+        Main.Functions[at] = with;
+        return true;
     }
 
     /// <summary>

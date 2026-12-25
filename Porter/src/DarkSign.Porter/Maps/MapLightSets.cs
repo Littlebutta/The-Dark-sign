@@ -28,7 +28,7 @@ namespace DarkSign.Porter.Maps;
 /// but the parts stayed on set 0, so every DS3 room was lit by the outdoor sun again: on 1.0.863 Friede's hall and
 /// Darkeater Midir's cave (DS3 m51_00 set 2: no sun, a faint blue light; 387 pieces) "look so wrong". Map pieces and
 /// objects name DS3's sets again (<see cref="Carry"/>) and the draw params give each its DS3 lights on the map's one
-/// DS3 light scale (<see cref="Add"/>). Characters keep their template's sets; floors name DS3's (2026-12-05).</para>
+/// DS3 light scale (<see cref="Add"/>). Floors name DS3's since 2026-12-05, characters since 2026-12-24.</para>
 /// </summary>
 public static class MapLightSets
 {
@@ -53,12 +53,14 @@ public static class MapLightSets
 
     /// <summary>
     /// The light set Elden Ring's own maps give a part of this kind (Stormveil, m10_00_00_00: map pieces and assets
-    /// set 0, floors 100), used where DS3's part names the default. Characters keep their template's.
+    /// set 0, floors 100), used where DS3's part names the default. A character without a set of its own names
+    /// none (-1) and stands in its floor's light, wherever it walks.
     /// </summary>
     public static int? ErSet(MSBE.Part part) => part switch
     {
         MSBE.Part.Collision => HostCharacterSet,
         MSBE.Part.MapPiece or MSBE.Part.Asset or MSBE.Part.DummyAsset => 0,
+        MSBE.Part.EnemyBase => -1,
         _ => null,
     };
 
@@ -66,8 +68,13 @@ public static class MapLightSets
     /// A ported map piece or object names the light set its DS3 part names (DS3's default, -1, is the outdoor set 0),
     /// so a DS3 room is lit by its own set, not by the outdoor sun: Elden Ring reads the set per part as DS3 does (with
     /// #227's per-part sets Friede's hall went dark while the snowfield outside kept its sun, 1.0.52x to 1.0.61x; with
-    /// every part on set 0 since #281 it is sunlit through its roof). Characters keep their template's set (DS3's own
-    /// character sets lit bosses like a stage, #241).
+    /// every part on set 0 since #281 it is sunlit through its roof).
+    /// <para>Characters too: 928 of the 2,542 enemies in DS3's 16 maps name a set of their own, nearly every boss among them
+    /// (the Dancer and Gundyr 120, Friede 110 and 111, the Deacons 122, Gael 110) and whole kinds of enemies (the
+    /// Cathedral's c1220, Irithyll's c1350, the Catacombs' c1070), and the rest stand in their floor's light. Until
+    /// 2026-12-24 they kept the number of the Elden Ring enemy they were copied from, and the draw params made that a copy
+    /// of set 100, because DS3's sets had lit bosses like a stage (#241). That was with the strengths of the time, up to 4
+    /// times DS3's; set 100 has taken DS3's lights since #543 for the same reason (<see cref="HostSets"/>).</para>
     /// <para>A floor's set lights whoever stands on it. Floors named Elden Ring's 100 until 2026-12-05, so the player
     /// was lit by the outdoor sun everywhere: the ported map pieces cast no sun shadow (DS3 relied on its lightmaps), and
     /// in Firelink's dark halls the player "looks freakishly bright" (1.0.931) while the walls around are on DS3's
@@ -94,9 +101,8 @@ public static class MapLightSets
         new(msb.Parts.GetEntries().Select(Er).Where(g => g is not null).Select(g => g!.LightSetID).Where(id => id >= 0));
 
     /// <summary>
-    /// The light sets only characters name (each part of the layout that names it is an enemy, a person or a boss).
-    /// Characters keep their template's set (<see cref="Carry"/>), so these are Elden Ring's numbers, whatever DS3 has
-    /// under them.
+    /// The light sets only characters name (each part of the layout that names it is an enemy, a person or a boss): DS3's
+    /// numbers, as every part's (<see cref="Carry"/>).
     /// </summary>
     public static SortedSet<int> CharacterOnly(MSBE msb)
     {
@@ -128,7 +134,7 @@ public static class MapLightSets
     /// sun in the port either, and one it lights by a local light alone (Firelink's halls, sets 30 to 32, pale blue; the
     /// High Wall's grass, sets 20 to 29) has that. Everything else (sharpness, sky colours) stays the
     /// slot's. Floor sets are no exception: they light whoever stands there. A set only characters name is a copy of the
-    /// slot's <see cref="HostCharacterSet"/>. Values are kept in ID order. Returns the IDs added and a line for the log
+    /// slot's <see cref="HostCharacterSet"/> instead, with DS3's lights as well. Values are kept in ID order. Returns the IDs added and a line for the log
     /// (null when none).
     /// </summary>
     /// <param name="scale">The map's DS3 light scale (<see cref="MapLightScale.Scale.Light"/>).</param>
@@ -198,12 +204,9 @@ public static class MapLightSets
                 if (p == light.Params[0])
                     at = insert;
             }
-            // Every set but a character set: DS3's own lights at DS3's strengths on the map's scale.
-            if (!character)
-            {
-                if (TakeDs3Lights(light, ds3Light, id, id, scale, sunTurnDegrees) is { Count: > 0 } own)
-                    ownLights.Add($"{id} ({string.Join(", ", own)})");
-            }
+            // DS3's own lights at DS3's strengths on the map's scale.
+            if (TakeDs3Lights(light, ds3Light, id, id, scale, sunTurnDegrees) is { Count: > 0 } own)
+                ownLights.Add($"{id} ({string.Join(", ", own)})");
             if (ownComments >= 0 && at >= 0)
             {
                 var name = Ds3Name(id);
@@ -359,10 +362,10 @@ public static class MapLightSets
     public static string Finish(MSBE msb, IReadOnlySet<int> defined)
     {
         var kept = new SortedDictionary<int, int>();
-        int reset = 0, parts = 0;
-        foreach (var g in msb.Parts.GetEntries().Select(Er))
+        int reset = 0, parts = 0, characters = 0;
+        foreach (var part in msb.Parts.GetEntries())
         {
-            if (g is null)
+            if (Er(part) is not { } g)
                 continue;
             parts++;
             if (g.LightSetID < 0)
@@ -374,9 +377,10 @@ public static class MapLightSets
                 continue;
             }
             kept[g.LightSetID] = kept.GetValueOrDefault(g.LightSetID) + 1;
+            characters += part is MSBE.Part.EnemyBase ? 1 : 0;
         }
         var own = kept.Where(k => k.Key != 0).Select(k => $"{k.Key} x{k.Value}").ToList();
-        return $"light sets: {kept.Values.Sum()} of {parts} parts name a light set; map pieces and objects name DS3's ({kept.GetValueOrDefault(0)} on set 0"
+        return $"light sets: {kept.Values.Sum()} of {parts} parts name a light set, all DS3's ({characters} characters; {kept.GetValueOrDefault(0)} on set 0"
                + (own.Count > 0 ? $"; {string.Join(", ", own.Take(24))}{(own.Count > 24 ? ", ..." : "")}" : "") + ")"
                + (reset > 0 ? $"; {reset} on sets the draw params lack went back to the default" : "");
     }

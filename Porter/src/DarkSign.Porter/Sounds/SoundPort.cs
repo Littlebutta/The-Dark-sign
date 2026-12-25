@@ -112,6 +112,15 @@ public static class SoundPort
         internal void AddLooping(int kind, int id) => _looping.Add((kind, id));
     }
 
+    /// <summary>Adds the sounds that aren't on the list yet, nor share their Elden Ring number with one that is; how many.</summary>
+    internal static int More(List<(int Kind, int Id)> todo, IEnumerable<(int Kind, int Id)> sounds)
+    {
+        var numbers = todo.Select(w => (w.Kind, Number(w.Id))).ToHashSet();
+        int before = todo.Count;
+        todo.AddRange(sounds.Where(s => numbers.Add((s.Kind, Number(s.Id)))));
+        return todo.Count - before;
+    }
+
     /// <summary>The TAE sound kind of effect sounds (s...), the ones effects play.</summary>
     public const int EffectSoundKind = 5;
 
@@ -120,8 +129,13 @@ public static class SoundPort
 
     /// <param name="unheld">DS3 effect sounds (kind 5) some ported effect plays without holding them: these never
     /// loop, because nothing would end them (see FxrPort.Result.UnheldSounds).</param>
+    /// <param name="effectRows">The effect sounds DS3's SpEffectVfxParam rows play (<see cref="VfxPort.SoundIds"/>), held by the
+    /// game itself while the effect lasts, so they loop as in DS3.</param>
+    /// <param name="handling">Elden Ring's own sounds a weapon adds to, for the weapons that get another offset
+    /// (<see cref="WeaponSounds.Handling"/>): each is put under its new number as well.</param>
     public static Result Apply(PorterContext ctx, GameArchives erArchives, GameArchives ds3Archives, IEnumerable<(int Kind, int Id)> wanted,
-        IEnumerable<int> templateIds, IReadOnlySet<int>? unheld = null)
+        IEnumerable<int> templateIds, IReadOnlySet<int>? unheld = null, IEnumerable<int>? effectRows = null,
+        IEnumerable<(int Id, int From, int To)>? handling = null)
     {
         var result = new Result();
         var todo = wanted.Where(w => Letter(w.Kind) is not null && w.Id > 0 && w.Id < 100_000_000).Distinct().ToList();
@@ -138,14 +152,10 @@ public static class SoundPort
                 File.Delete(stale);
         // The sounds DS3's scripts play that DS3 always has loaded, as the main bank is here.
         var ds3Events = Ds3Events(ctx, ds3Archives);
-        int scripted = 0;
-        foreach (var s in ScriptSounds.InMainBank(ds3Archives, ds3Events))
-            if (!todo.Contains((s.Kind, s.Id)) && !todo.Any(w => w.Kind == s.Kind && Number(w.Id) == Number(s.Id)))
-            {
-                todo.Add((s.Kind, s.Id));
-                scripted++;
-            }
-        Console.WriteLine($"sounds: {scripted} more that DS3's event scripts and boss banners play");
+        Console.WriteLine($"sounds: {More(todo, ScriptSounds.InMainBank(ds3Archives, ds3Events))} more that DS3's event scripts and boss banners play");
+        var held = (effectRows ?? []).Select(id => (Kind: EffectSoundKind, Id: id)).ToList();
+        var known = held.Where(s => ds3Events.ContainsKey(ScriptSounds.Name(s.Kind, s.Id)!)).ToList();
+        Console.WriteLine($"sounds: {More(todo, known)} more of the {held.Count} DS3's effects play on weapons and bodies while they last ({held.Count - known.Count} DS3 has no event of: silent there too)");
         if (todo.Count == 0)
             return result;
 
@@ -175,8 +185,8 @@ public static class SoundPort
         string[] suffixes = ["", "b", "c", "d", "e", "f", "g", "h"];
         var names = todo.SelectMany(w => suffixes.Select(v => ScriptSounds.Name(w.Kind, w.Id) + v)).ToHashSet();
         foreach (var w in todo)
-            if (ds3Events.TryGetValue(ScriptSounds.Name(w.Kind, w.Id)!, out var known))
-                names.UnionWith(known.Event.Layers.SelectMany(l => l.Waves).Select(Fev.SampleName));
+            if (ds3Events.TryGetValue(ScriptSounds.Name(w.Kind, w.Id)!, out var named))
+                names.UnionWith(named.Event.Layers.SelectMany(l => l.Waves).Select(Fev.SampleName));
         var samples = Ds3Samples(ctx, ds3Archives, names);
         // A wave is the sample of its name in the event file's own bank (fdp_main.fev's waves are in fdp_main.fsb),
         // else the first of that name anywhere, as the name rule takes it.
@@ -331,6 +341,19 @@ public static class SoundPort
         uint eventBank = bank.BankId;
         if (result.Count > 0)
         {
+            int handled = 0;
+            foreach (var (id, from, to) in handling ?? [])
+                foreach (var what in new[] { "Play", "Stop" })
+                {
+                    uint Event(int offset) => FxSoundExplore.Fnv1($"{what}_c{id + offset:D9}");
+                    // Without a sound of that weapon's kind Elden Ring's plain one is taken.
+                    if (!bank.AddAlias(Event(to), Event(from)) && !bank.AddAlias(Event(to), Event(0)))
+                        continue;
+                    events.Add(Event(to));
+                    handled++;
+                }
+            if (handled > 0)
+                Console.WriteLine($"sounds: {handled} events of Elden Ring's sounds of a weapon in the hand put under the bells' offsets too");
             File.WriteAllBytes(bankPath, bank.Write());
             RegisterEvents(ctx, erArchives, eventBank, bank.BankId, events);
         }
@@ -468,7 +491,7 @@ public static class SoundPort
 
     // The wanted DS3 samples by name, each with the FSB it is in (file name without extension). The first of a name
     // is the one the name rule takes: loose files in the game's sound folder come before archived ones.
-    private static Dictionary<string, List<(string Fsb, Fsb5.Sample Sample)>> Ds3Samples(PorterContext ctx, GameArchives ds3, HashSet<string> names)
+    internal static Dictionary<string, List<(string Fsb, Fsb5.Sample Sample)>> Ds3Samples(PorterContext ctx, GameArchives ds3, HashSet<string> names)
     {
         var samples = new Dictionary<string, List<(string Fsb, Fsb5.Sample Sample)>>();
         int encryptedFiles = 0, encryptedSamples = 0;

@@ -60,6 +60,10 @@ public static class Ds3Banners
     /// <summary>Elden Ring's banner type for DS3's; 0 (no banner) for a type Elden Ring has nothing like.</summary>
     public static long Type(long ds3) => All.FirstOrDefault(b => b.Ds3 == ds3)?.Type ?? Same.GetValueOrDefault(ds3);
 
+    /// <summary>DS3's "Handle Boss Defeat and Display Banner" (bank 2003), and whether its banner is one for a duty done in another's world.</summary>
+    public const int BossLine = 74;
+    public static bool Duty(long ds3) => ds3 is 19 or 20;
+
     public const string ParamName = "FeTextEffectParam", TextFile = "GR_MenuText";
 
     /// <summary>Writes the two rows (a second run writes the same).</summary>

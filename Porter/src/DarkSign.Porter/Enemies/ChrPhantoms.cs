@@ -38,6 +38,22 @@ public static class ChrPhantoms
     private static readonly (int Ds3, string Er, bool Light)[] Colours =
         [(1, "edgeColor", true), (2, "frontColor", true), (3, "diffMulColor", false), (4, "specMulColor", false), (5, "lightColor", true)];
 
+    // A weapon buff draws its weapon the same way: Magic Weapon's blue, the dark buffs' violet, frost, the blessed white. The
+    // buff's visual row holds a kind (byte 0x2B in both games, soulParamIdForWepEnchant), and a table in the program names the
+    // PhantomParam row for each, another for shields (DS3 0x5b31b0, 11 kinds; Elden Ring 0x4b3320, 29). The first eleven are
+    // alike, but Elden Ring's rows for them are its own colours or missing, and its own buffs use them. So DS3's rows go
+    // under kinds no Elden Ring row has, whose PhantomParam rows (20 + kind, for shields 67 + kind) don't exist there either
+    // and which nothing else names (one Elden Ring visual names row 40, two characters 80). Up to 1.0.1218 no kind was
+    // carried over, and a DS3 blade under Magic Weapon was bare metal behind its wisps.
+    private static readonly (int Ds3Kind, int Weapon, int Shield, int ErKind)[] Enchants =
+        [(1, 19, 50, 19), (2, 21, 53, 21), (3, 20, 52, 22), (4, 22, 54, 23), (5, 23, 55, 25), (6, 28, 59, 26), (7, 18, 50, 28), (8, 30, 30, 16), (10, 29, 29, 15)];
+
+    private const int EnchantWeapon = 20, EnchantShield = 67;
+
+    /// <summary>Elden Ring's kind for the tint a DS3 buff puts on its weapon (soulParamIdForWepEnchant); 0: none.</summary>
+    public static int EnchantKind(PARAM? ds3Phantoms, int ds3Kind) =>
+        Enchants.FirstOrDefault(e => e.Ds3Kind == ds3Kind && ds3Phantoms?[e.Weapon] is not null).ErKind;
+
     /// <summary>The Elden Ring PhantomParam ID of a DS3 one; -1 (no phantom) when DS3 has no such row.</summary>
     public static int For(PARAM? ds3Phantoms, int ds3Id) => ds3Id > 0 && ds3Phantoms?[ds3Id] is not null ? RowBase + ds3Id : -1;
 
@@ -62,14 +78,17 @@ public static class ChrPhantoms
         return from;
     }
 
-    /// <summary>Adds every DS3 PhantomParam row to Elden Ring's; rows already there are kept. Returns how many were added.</summary>
+    /// <summary>Adds every DS3 PhantomParam row to Elden Ring's, those of weapon buffs also where its program looks for them; rows already there are kept. Returns how many were added.</summary>
     public static int Write(PARAM er, PARAM ds3)
     {
         int added = 0;
         var usual = ParamDefaults.Common(er);
-        foreach (var source in ds3.Rows.Where(r => r.ID > 0 && er[RowBase + r.ID] is null).ToList())
+        var rows = ds3.Rows.Where(r => r.ID > 0).Select(r => (Id: RowBase + r.ID, Source: r))
+            .Concat(Enchants.Where(e => EnchantKind(ds3, e.Ds3Kind) > 0).SelectMany(e => new[] { (Id: EnchantWeapon + e.ErKind, Source: ds3[e.Weapon]), (Id: EnchantShield + e.ErKind, Source: ds3[e.Shield]) })
+                .Where(r => r.Source is not null).Select(r => (r.Id, r.Source!)));
+        foreach (var (id, source) in rows.Where(r => er[r.Id] is null).ToList())
         {
-            var row = new PARAM.Row(RowBase + source.ID, $"[DS3] {source.Name}", er.AppliedParamdef);
+            var row = new PARAM.Row(id, $"[DS3] {source.Name}", er.AppliedParamdef);
             ParamDefaults.Fill(row, usual);
             Convert(source, row, MapUnlitLight.Scale(null));
             er.Rows.Add(row);

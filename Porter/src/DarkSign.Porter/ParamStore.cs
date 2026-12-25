@@ -102,6 +102,18 @@ public sealed class ParamStore
     /// <summary>The named param file as the regulation holds it (for params Paramdex has no def for), or null.</summary>
     public byte[]? RawFile(string name) => _files.TryGetValue(name, out var file) ? file.Bytes.ToArray() : null;
 
+    /// <summary>
+    /// The first row of a param as the regulation holds it, or null: for reading a table Paramdex's def no longer fits
+    /// (GameSystemCommonParam grew by 224 bytes at its end), without loading it to be written back.
+    /// </summary>
+    public byte[]? FirstRow(string name)
+    {
+        if (!_files.TryGetValue(name, out var file) || PARAM.Read(file.Bytes) is not { Rows.Count: > 0, DetectedSize: > 0 and <= int.MaxValue } param)
+            return null;
+        param.ApplyParamdef(PlainDef(param));
+        return param.Rows[0].Cells[0].Value as byte[];
+    }
+
     /// <summary>The named param (e.g. "EquipParamWeapon") with its def applied, or null if the game has none.</summary>
     public PARAM? Get(string name)
     {
@@ -121,6 +133,8 @@ public sealed class ParamStore
             ?? (name.Contains("Environment", StringComparison.Ordinal) ? _data.ParamDef(_game, name.Replace("Environment", "")) : null)
             ?? throw new FileNotFoundException($"Paramdex has no def for {_game.ShortName} {name} ({param.ParamType}).");
         var def = PARAMDEF.XmlDeserialize(defFile, versionAware: true, validateFields: false);
+        if (RestoreDefaults(def, defFile) < 0)
+            Console.WriteLine($"params: FAIL {_game.ShortName} {name}: the default values in {Path.GetFileName(defFile)} couldn't be matched with its fields; new rows and cleared fields get 0");
         bool applied;
         try
         {
@@ -153,6 +167,33 @@ public sealed class ParamStore
         return param;
     }
 
+    /// <summary>
+    /// The named param with each row as one run of bytes, for copying whole rows of a param Paramdex has no def for (the
+    /// WwiseValueToStrParam tables), or null if the game has none. <see cref="Save"/> writes it back like any other. A param
+    /// already loaded comes as it was loaded.
+    /// </summary>
+    public PARAM? GetPlain(string name)
+    {
+        if (_params.TryGetValue(name, out var cached))
+            return cached;
+        if (!_files.TryGetValue(name, out var file))
+            return null;
+        var param = PARAM.Read(file.Bytes);
+        if (param.DetectedSize is <= 0 or > int.MaxValue)
+            throw new InvalidDataException($"{_game.ShortName} {name}: the size of its rows can't be told ({param.Rows.Count} rows).");
+        param.ApplyParamdef(PlainDef(param));
+        _params[name] = param;
+        return param;
+    }
+
+    /// <summary>A def of one field that covers the whole row.</summary>
+    internal static PARAMDEF PlainDef(PARAM param)
+    {
+        var def = new PARAMDEF { ParamType = param.ParamType, DataVersion = param.ParamdefDataVersion, Unicode = true, Fields = [] };
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.dummy8, "row") { ArrayLength = (int)param.DetectedSize });
+        return def;
+    }
+
     /// <summary>The def has the param's type and row size, and differs only in its data version number.</summary>
     public static bool FitsButForVersion(PARAM param, PARAMDEF def) =>
         param.ParamType == def.ParamType && param.ParamdefDataVersion != def.DataVersion
@@ -163,6 +204,8 @@ public sealed class ParamStore
     {
         foreach (var (name, param) in _params)
             _files[name].Bytes = param.Write();
+        if (_params.TryGetValue("SpEffectParam", out var effects) && ParamDefaults.Blank(effects) is { Count: > 0 } blank)
+            Console.WriteLine($"params: FAIL {blank.Count} SpEffects are blank rows, whoever wears one takes and deals no damage: {string.Join(" ", blank.Take(10))}. Start new rows with ParamDefaults.Fill");
         if (_game == PorterGame.EldenRing)
             lock (DeferLock)
                 if (SamePath(path))
@@ -210,6 +253,43 @@ public sealed class ParamStore
         binder.Compression = compression;
         RegulationDecryptor.EncryptERRegulation(path, binder);
     }
+
+    /// <summary>
+    /// Gives a definition's fields the default values its file names ("s32 loadAssetId = -1"). SoulsFormats reads them and
+    /// drops them (PARAMDEF's XmlSerializer never keeps ParseVariableValue's result), so a new row was all zeros and a field
+    /// set back to its default became 0: up to 2026-12-25 all 742 ported enemies had asset 0, footprint decals 0, extra
+    /// material looks 0 and role name 0 for "none" (-1), and an effect made from nothing took all damage away. Returns
+    /// how many fields got one, -1 (and none set) when the file doesn't list the same fields.
+    /// </summary>
+    internal static int RestoreDefaults(PARAMDEF def, string defFile)
+    {
+        var listed = System.Xml.Linq.XDocument.Load(defFile).Descendants("Field").Select(f => FieldDefault.Match((string?)f.Attribute("Def") ?? "")).ToList();
+        if (listed.Count != def.Fields.Count || listed.Zip(def.Fields).Any(p => p.First.Groups["name"].Value != p.Second.InternalName))
+            return -1;
+        int restored = 0;
+        foreach (var (match, field) in listed.Zip(def.Fields))
+        {
+            if (field.DisplayType is PARAMDEF.DefType.dummy8 or PARAMDEF.DefType.fixstr or PARAMDEF.DefType.fixstrW
+                || !double.TryParse(match.Groups["default"].Value, System.Globalization.CultureInfo.InvariantCulture, out double value))
+                continue;
+            field.Default = field.DisplayType switch
+            {
+                PARAMDEF.DefType.s8 => (sbyte)Math.Clamp(value, sbyte.MinValue, sbyte.MaxValue),
+                PARAMDEF.DefType.u8 => (byte)Math.Clamp(value, byte.MinValue, byte.MaxValue),
+                PARAMDEF.DefType.s16 => (short)Math.Clamp(value, short.MinValue, short.MaxValue),
+                PARAMDEF.DefType.u16 => (ushort)Math.Clamp(value, ushort.MinValue, ushort.MaxValue),
+                PARAMDEF.DefType.s32 or PARAMDEF.DefType.b32 => (int)Math.Clamp(value, int.MinValue, int.MaxValue),
+                PARAMDEF.DefType.u32 => (uint)Math.Clamp(value, uint.MinValue, uint.MaxValue),
+                PARAMDEF.DefType.f64 => value,
+                _ => (float)value,
+            };
+            restored++;
+        }
+        return restored;
+    }
+
+    // "u8 isWeakC:1 = 0", "u8 pad[3]", "f32 maxHpRate = 1", "s16 Blowing Correction": the name without its bits or length, and the default.
+    private static readonly System.Text.RegularExpressions.Regex FieldDefault = new(@"^\S+\s+(?<name>.+?)\s*(?::\s*\d+|\[\s*\d+\])?(?:\s*=\s*(?<default>\S+))?$");
 
     /// <summary>Adds a filler field after each run of bitfields that leaves bits of its unit unnamed; returns the bit count.</summary>
     internal static int FillBitfields(PARAMDEF def)

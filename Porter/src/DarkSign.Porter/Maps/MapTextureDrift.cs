@@ -21,9 +21,12 @@ namespace DarkSign.Porter.Maps;
 /// (tiles a second) isn't seen in game yet.
 /// </para>
 /// <para>
-/// <b>What stands still:</b> the soft cloud cards ("nolight-opacity"), whose three textures drift at three speeds
-/// (<see cref="CardIds"/>) and are baked into one here; opaque one-texture domes, whose Elden Ring shader (M[A]_NoLight) has
-/// no drift; and lit surfaces. The log counts them. A two-layer dome drifts by its own numbers (<see cref="MapSkyDomes"/>).
+/// The soft cloud cards ("nolight-opacity"), whose three textures DS3 moves at three speeds (<see cref="CardIds"/>), get one
+/// drift for all of them (<see cref="MapCloudDrift"/>).
+/// </para>
+/// <para>
+/// <b>What stands still:</b> opaque one-texture domes, whose Elden Ring shader (M[A]_NoLight) has no drift (DS3 moves them by
+/// 0.0008 tiles a second at most); lit surfaces; and a cloud card with no texture that repeats. The log counts them. A two-layer dome drifts by its own numbers (<see cref="MapSkyDomes"/>).
 /// </para>
 /// </summary>
 public static class MapTextureDrift
@@ -59,9 +62,23 @@ public static class MapTextureDrift
         return true;
     }
 
+    /// <summary>A copy of a GX list with this drift in its GX20, which it gets if it has none.</summary>
+    public static FLVER2.GXList With(FLVER2.GXList list, Vector2 drift)
+    {
+        var copy = new FLVER2.GXList { TerminatorID = list.TerminatorID, TerminatorLength = list.TerminatorLength };
+        copy.AddRange(list);
+        if (!copy.Any(x => x.ID == "GX20" && x.Data.Length >= 8))
+            copy.Add(new FLVER2.GXItem("GX20", 100, new byte[12]));
+        Write(copy, drift);
+        return copy;
+    }
+
+    /// <summary>The speeds of a cloud card's picture and two masks, in the card's texture coordinates a second.</summary>
+    public static Vector2[] CardSpeeds(IReadOnlyList<MapUnlitLight.Param> gxmd) =>
+        CardIds.Select(id => gxmd.Where(p => p.Id == id && p.Type == 2).Select(p => Usable(p.Values[0], p.Values[1])).FirstOrDefault()).ToArray();
+
     /// <summary>Whether DS3 moves any of a cloud card's three textures.</summary>
-    public static bool CardDrifts(IReadOnlyList<MapUnlitLight.Param> gxmd) =>
-        gxmd.Any(p => CardIds.Contains(p.Id) && p.Type == 2 && Usable(p.Values[0], p.Values[1]) != Vector2.Zero);
+    public static bool CardDrifts(IReadOnlyList<MapUnlitLight.Param> gxmd) => CardSpeeds(gxmd).Any(s => s != Vector2.Zero);
 
     /// <summary>What drifts and what stands still, for the port log.</summary>
     public sealed class Stats

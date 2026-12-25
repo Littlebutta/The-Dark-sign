@@ -11,7 +11,7 @@ namespace DarkSign.Porter;
 /// </summary>
 public sealed class Ds3EffectRefs
 {
-    private readonly PARAM? _spEffects, _vfx, _bullets, _attacks;
+    private readonly PARAM? _spEffects, _vfx, _bullets, _attacks, _behaviorRows;
     private readonly ILookup<int, PARAM.Row> _behaviors;
 
     public HashSet<int> SpEffects { get; } = [];
@@ -45,18 +45,18 @@ public sealed class Ds3EffectRefs
             .Where(t => t.Item2 > 0);
 
     public Ds3EffectRefs(ParamStore ds3, string behaviorParam = "BehaviorParam_PC", string attackParam = "AtkParam_Pc")
-        : this(ds3.Get("SpEffectParam"), ds3.Get("SpEffectVfxParam"), ds3.Get("Bullet"), ds3.Get(attackParam), Behaviors(ds3.Get(behaviorParam)))
+        : this(ds3.Get("SpEffectParam"), ds3.Get("SpEffectVfxParam"), ds3.Get("Bullet"), ds3.Get(attackParam), ds3.Get(behaviorParam), Behaviors(ds3.Get(behaviorParam)))
     {
     }
 
-    private Ds3EffectRefs(PARAM? spEffects, PARAM? vfx, PARAM? bullets, PARAM? attacks, ILookup<int, PARAM.Row> behaviors) =>
-        (_spEffects, _vfx, _bullets, _attacks, _behaviors) = (spEffects, vfx, bullets, attacks, behaviors);
+    private Ds3EffectRefs(PARAM? spEffects, PARAM? vfx, PARAM? bullets, PARAM? attacks, PARAM? behaviorRows, ILookup<int, PARAM.Row> behaviors) =>
+        (_spEffects, _vfx, _bullets, _attacks, _behaviorRows, _behaviors) = (spEffects, vfx, bullets, attacks, behaviorRows, behaviors);
 
     private static ILookup<int, PARAM.Row> Behaviors(PARAM? param) =>
         (param?.Rows ?? []).ToLookup(r => ParamDefaults.Int(r, "variationId"));
 
     /// <summary>An empty walker over the same params (they are indexed once and shared).</summary>
-    public Ds3EffectRefs Fresh() => new(_spEffects, _vfx, _bullets, _attacks, _behaviors);
+    public Ds3EffectRefs Fresh() => new(_spEffects, _vfx, _bullets, _attacks, _behaviorRows, _behaviors);
 
     public void AddSpEffect(int id)
     {
@@ -79,6 +79,9 @@ public sealed class Ds3EffectRefs
             }
         foreach (var chain in new[] { "replaceSpEffectId", "cycleOccurenceSpEffectId", "atkOccurenceSpEffectId" })
             AddSpEffect(ParamDefaults.Int(spEffect, chain));
+        // The row an effect sets off by its ID (SpEffectPort.BehaviorRows): Lifehunt Scythe's health flies back as a bullet.
+        if (ParamDefaults.Int(spEffect, "behaviorId") is > 0 and var behavior && _behaviorRows?[behavior] is { } row)
+            AddBehavior(row);
     }
 
     public void AddBullet(int id)
@@ -108,14 +111,17 @@ public sealed class Ds3EffectRefs
         if (variation <= 0)
             return;
         foreach (var row in _behaviors[variation])
+            AddBehavior(row);
+    }
+
+    private void AddBehavior(PARAM.Row row)
+    {
+        int id = ParamDefaults.Int(row, "refId");
+        switch (ParamDefaults.Int(row, "refType"))
         {
-            int id = ParamDefaults.Int(row, "refId");
-            switch (ParamDefaults.Int(row, "refType"))
-            {
-                case 0: AddAttack(id); break;
-                case 1: AddBullet(id); break;
-                case 2: AddSpEffect(id); break;
-            }
+            case 0: AddAttack(id); break;
+            case 1: AddBullet(id); break;
+            case 2: AddSpEffect(id); break;
         }
     }
 
@@ -127,7 +133,11 @@ public sealed class Ds3EffectRefs
             AddSpEffect(ParamDefaults.Int(ds3Weapon, $"spEffectBehaviorId{s}"));
             AddSpEffect(ParamDefaults.Int(ds3Weapon, $"residentSpEffectId{s}"));
         }
-        AddVariation(ParamDefaults.Int(ds3Weapon, "behaviorVariationId"));
+        // Its own rows, and those its class shares (AttackNumbers).
+        int variation = ParamDefaults.Int(ds3Weapon, "behaviorVariationId");
+        AddVariation(variation);
+        if (variation % 100 != 0)
+            AddVariation(variation / 100 * 100);
         ResidentFxr.UnionWith(Resident(ds3Weapon).Select(r => r.Fxr));
         TrailFxr.UnionWith(SwingTrails.Effects(SwingTrails.OfWeapon(ds3Weapon)));
     }

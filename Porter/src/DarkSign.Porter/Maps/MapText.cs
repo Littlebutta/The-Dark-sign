@@ -176,21 +176,36 @@ public static class MapText
             .FirstOrDefault(f => f is not null);
 
     /// <summary>
+    /// The DS3 names the characters' rows ask for (<see cref="Name"/>). Up to the first full build only the boss bars'
+    /// were written, so a ported character's own name led to no text.
+    /// </summary>
+    public static void AddCharacters(PARAM? npc, Used used)
+    {
+        foreach (var row in npc?.Rows ?? [])
+            if (PeopleArmour.Cell(row, "nameId") is > Base and < 2 * Base - 1 and var name)
+                used.Names.Add(name - Base);
+    }
+
+    /// <summary>
     /// The port-maps step, after the events step: DS3's event text into the mod's menu binder and its area names into
     /// the mod's item binder (each built on the mod's copy when another step already wrote one).
     /// </summary>
     public static string Write(PorterContext ctx, GameArchives ds3, GameArchives er, Used used)
     {
+        var lines = new List<string>();
+        // The names over the health bars of DS3's people and enemies: their rows name them (NpcParam nameId).
+        try { AddCharacters(ActionButtons.LoadRegulation(ctx).Get("NpcParam"), used); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { lines.Add($"character names: only the boss bars' ({ex.Message})"); }
         Dictionary<int, string>? goods = null;
         try { goods = ItemText.Load(ds3, "GoodsName"); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { _ = ex; } // the item tags stay as DS3 wrote them
-        var lines = new List<string>
-        {
+        lines.AddRange(
+        [
             WriteOne(ctx, ds3, er, ActionButtons.ModMenu, "EventTextForMap", Ds3Menus, EventNames, used.Messages, "event messages", goods),
             WriteOne(ctx, ds3, er, ErItems, "PlaceName", Ds3Items, PlaceNames, used.Places, "area names"),
             WriteOne(ctx, ds3, er, ErItems, "NpcName", Ds3Items, NpcNames, used.Names, "boss and character names"),
             MapMessages.WriteText(ctx, ds3, er, Ds3Menus),
-        };
+        ]);
         return string.Join(Environment.NewLine, lines);
     }
 
@@ -216,6 +231,10 @@ public static class MapText
         {
             var (own, other, ownFiles) = LoadDs3(ds3, ds3Binders, ds3Names);
             int tags = 0;
+            // The lines over DS3's list of bonfires, which ported items ask as a yes or no.
+            if (stem == "EventTextForMap")
+                foreach (var (id, question) in GoodsUse.Questions.Where(q => own.ContainsKey(q.Key)))
+                    own[id] = question;
             if (goods is not null)
                 foreach (var texts in new[] { own, other })
                     foreach (var id in texts.Keys.ToList())

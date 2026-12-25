@@ -189,6 +189,13 @@ public sealed class MapModelPort
     public bool VertexFade(string kind) =>
         kind is "nolight-blend" or "nolight-add" && _templates.TryGetValue(kind, out var t) && t.Legacy;
 
+    /// <summary>Whether DS3's soft cloud cards are drawn by the material that can move them (<see cref="MapCloudDrift"/>).</summary>
+    public bool CardsDrift => _templates.TryGetValue("nolight-opacity", out var t) && t.Legacy;
+
+    /// <summary>Whether a layer's texture may move: it is DS3's own, or one made to repeat. A baked one holds DS3's fade,
+    /// which must stay where it is.</summary>
+    private bool MayDrift(string kind, string? albedo) => VertexFade(kind) || kind == "nolight-opacity" && CardsDrift && MapSkyFades.Repeats(albedo);
+
     /// <summary>True when a water template was found.</summary>
     public bool HasWater => _templates.ContainsKey("water");
 
@@ -856,6 +863,14 @@ public sealed class MapModelPort
             // The template's file ID (200 in every vanilla map piece binder), not a count from 0.
             // One vertex buffer per mesh: DS3's two-buffer meshes made Elden Ring's ray tracing flicker (ChrModel.OneVertexBuffer).
             Enemies.ChrModel.OneVertexBuffer(flver);
+            // A sky's see-through layers, in a model of their own that is drawn after it (MapSkyLayers).
+            if (MapSkyDraw.IsDome(described, RadiusOf(described) ?? 0) && MapSkyLayers.TakeOut(flver, KindOf) is { } skyLayers)
+                lock (SkyLayers)
+                {
+                    if (!SkyLayers.TryGetValue(modelNumber, out var taken))
+                        SkyLayers[modelNumber] = taken = [];
+                    taken.Add(skyLayers);
+                }
             var written = flver.Write();
             Count(flver, written.Length);
             files.Add(new BinderFile(templateFile.Flags, templateFile.ID + files.Count, folder + leaf, written));
@@ -868,20 +883,49 @@ public sealed class MapModelPort
         if (emptyFlvers.Count > 0)
             lock (_materials)
                 EmptyFlvers += emptyFlvers.Count;
-        var binder = new BND4
-        {
-            Version = hostTemplate.Version,
-            Format = hostTemplate.Format,
-            BigEndian = hostTemplate.BigEndian,
-            BitBigEndian = hostTemplate.BitBigEndian,
-            Unicode = hostTemplate.Unicode,
-            Extended = hostTemplate.Extended,
-            Unk04 = hostTemplate.Unk04,
-            Unk05 = hostTemplate.Unk05,
-            Files = files,
-        };
-        return binder;
+        return LikeTemplate(hostTemplate, files);
     }
+
+    /// <summary>The see-through layers taken out of each sky (<see cref="MapSkyLayers"/>), by the sky's model number.</summary>
+    public Dictionary<string, List<FLVER2>> SkyLayers { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The binder of a sky's layers (<see cref="SkyLayers"/>) under their own model number.</summary>
+    public BND4 SkyLayerBinder(string sky, string modelNumber, BND4 hostTemplate, MapId erId, MapId? hostId = null)
+    {
+        var templateFile = hostTemplate.Files.First(f => FLVER2.Is(f.Bytes));
+        var folder = ModelFolder(templateFile, erId, modelNumber, hostId);
+        return LikeTemplate(hostTemplate, SkyLayers[sky].Select((flver, i) =>
+        {
+            var name = $"{erId}_{modelNumber}" + (i == 0 ? "" : $"_{i}");
+            if (flver.Nodes.Count == 1)
+                flver.Nodes[0].Name = name;
+            return new BinderFile(templateFile.Flags, templateFile.ID + i, folder + name + ".flver", flver.Write());
+        }).ToList());
+    }
+
+    /// <summary>The template kind a converted mesh was written with, told by its vertex layout (one per kind).</summary>
+    public string KindOf(FLVER2.Mesh converted) => Kinds.Where(_templates.ContainsKey).ElementAt(converted.VertexBuffers[0].LayoutIndex);
+
+    /// <summary>Half the diagonal of the box round a model's meshes, or null for a model with none.</summary>
+    public static float? RadiusOf(IEnumerable<MeshInfo> meshes)
+    {
+        var drawn = meshes.Where(m => m.Vertices > 0).ToList();
+        return drawn.Count == 0 ? null : Vector3.Distance(drawn.Select(m => m.Min).Aggregate(Vector3.Min), drawn.Select(m => m.Max).Aggregate(Vector3.Max)) / 2;
+    }
+
+    /// <summary>A binder with these files and everything else as the host's template binder has it.</summary>
+    private static BND4 LikeTemplate(BND4 hostTemplate, List<BinderFile> files) => new()
+    {
+        Version = hostTemplate.Version,
+        Format = hostTemplate.Format,
+        BigEndian = hostTemplate.BigEndian,
+        BitBigEndian = hostTemplate.BitBigEndian,
+        Unicode = hostTemplate.Unicode,
+        Extended = hostTemplate.Extended,
+        Unk04 = hostTemplate.Unk04,
+        Unk05 = hostTemplate.Unk05,
+        Files = files,
+    };
 
     /// <summary>
     /// Converts a DS3 object model (obj/oNNNNNN.objbnd) in place into a model an Elden Ring asset can draw, with the
@@ -1231,19 +1275,54 @@ public sealed class MapModelPort
     {
         var templateFile = hostTemplate.Files.First(f => FLVER2.Is(f.Bytes));
         var name = ModelFolder(templateFile, erId, modelNumber, hostId) + $"{erId}_{modelNumber}.flver";
-        return new BND4
+        return LikeTemplate(hostTemplate, [new BinderFile(templateFile.Flags, templateFile.ID, name, templateFile.Bytes)]);
+    }
+
+    /// <summary>
+    /// A copy of the template's header with the model's own bounding box: sharing the object would give every model the
+    /// last one's.
+    /// </summary>
+    private void TakeErHeader(FLVER2 flver)
+    {
+        var h = _templateFlver.Header;
+        flver.Header = new FLVER2.FLVERHeader
         {
-            Version = hostTemplate.Version,
-            Format = hostTemplate.Format,
-            BigEndian = hostTemplate.BigEndian,
-            BitBigEndian = hostTemplate.BitBigEndian,
-            Unicode = hostTemplate.Unicode,
-            Extended = hostTemplate.Extended,
-            Unk04 = hostTemplate.Unk04,
-            Unk05 = hostTemplate.Unk05,
-            Files = [new BinderFile(templateFile.Flags, templateFile.ID, name, templateFile.Bytes)],
+            BigEndian = h.BigEndian, Version = h.Version, Unicode = h.Unicode, Unk4A = h.Unk4A, Unk4B = h.Unk4B,
+            Unk4C = h.Unk4C, Unk5C = h.Unk5C, Unk5D = h.Unk5D, Unk68 = h.Unk68, SpecialModifier = h.SpecialModifier,
+            Unk74 = h.Unk74, BoundingBoxMin = flver.Header.BoundingBoxMin, BoundingBoxMax = flver.Header.BoundingBoxMax,
         };
     }
+
+    /// <summary>
+    /// A model with nothing to draw, as Elden Ring's own fog walls are (AEG099_001: no mesh, only dummy points): DS3's
+    /// nodes and dummy points in Elden Ring's file version, with a bounding box round the points where DS3 gives none.
+    /// </summary>
+    public void ConvertInvisible(FLVER2 flver)
+    {
+        flver.Meshes.Clear();
+        flver.Materials.Clear();
+        flver.GXLists.Clear();
+        flver.BufferLayouts.Clear();
+        TakeErHeader(flver);
+        MakeStatic(flver);
+        flver.Skeletons = new FLVER2.SkeletonSet { BaseSkeleton = Bones(flver), AllSkeletons = Bones(flver) };
+        var (min, max) = (flver.Header.BoundingBoxMin, flver.Header.BoundingBoxMax);
+        bool Sane(float a, float b) => a < b && Math.Max(Math.Abs(a), Math.Abs(b)) < 100_000;
+        if (Sane(min.X, max.X) && Sane(min.Y, max.Y) && Sane(min.Z, max.Z))
+            return;
+        var world = WorldTransforms(flver);
+        var points = flver.Dummies.Select(d => d.ParentBoneIndex >= 0 && d.ParentBoneIndex < world.Length ? Vector3.Transform(d.Position, world[d.ParentBoneIndex]) : d.Position)
+            .DefaultIfEmpty(Vector3.Zero).ToList();
+        flver.Header.BoundingBoxMin = points.Aggregate(Vector3.Min) - Vector3.One;
+        flver.Header.BoundingBoxMax = points.Aggregate(Vector3.Max) + Vector3.One;
+    }
+
+    /// <summary>
+    /// Whether a model was refused (<see cref="ConvertObject(FLVER2, MapId, bool, Func{string, bool}, MapObjectViews.View)"/>)
+    /// because it has no mesh, or none in a material Elden Ring has.
+    /// </summary>
+    public static bool NothingToDraw(Exception ex) => ex is InvalidDataException
+        && (ex.Message.StartsWith("only ", StringComparison.Ordinal) || ex.Message.StartsWith("no mesh at all", StringComparison.Ordinal));
 
     /// <param name="model">The map piece's model number ("000080"), to find its placements in <see cref="OverlayBacking"/>; null for objects.</param>
     /// <param name="shines">As <see cref="Shines"/>, for this model alone.</param>
@@ -1252,16 +1331,7 @@ public sealed class MapModelPort
     {
         // The piece tests and the tints write no texture of their own over DS3's.
         shines = VanillaMaterials || TemplateTextures || TintMaterials ? null : shines ?? Shines;
-        var bboxMin = flver.Header.BoundingBoxMin;
-        var bboxMax = flver.Header.BoundingBoxMax;
-        // A copy of the template's header: sharing the object would give every model the last one's bounding box.
-        var h = _templateFlver.Header;
-        flver.Header = new FLVER2.FLVERHeader
-        {
-            BigEndian = h.BigEndian, Version = h.Version, Unicode = h.Unicode, Unk4A = h.Unk4A, Unk4B = h.Unk4B,
-            Unk4C = h.Unk4C, Unk5C = h.Unk5C, Unk5D = h.Unk5D, Unk68 = h.Unk68, SpecialModifier = h.SpecialModifier,
-            Unk74 = h.Unk74, BoundingBoxMin = bboxMin, BoundingBoxMax = bboxMax,
-        };
+        TakeErHeader(flver);
         MakeStatic(flver);
         // Terrain blends' half-float normals, while the DS3 vertex layouts still say which meshes have them.
         {
@@ -1302,7 +1372,7 @@ public sealed class MapModelPort
         // A layer too wide to bake keeps the old half-visible cut (MapUnlitBlends).
         {
             var fadeStats = new MapSkyFades.Stats();
-            var tooWide = MapSkyFades.Apply(flver, fadeStats, VertexFade, keepAlpha);
+            var tooWide = MapSkyFades.Apply(flver, fadeStats, VertexFade, keepAlpha, CardsDrift, Masks);
             SkyFades.Add(fadeStats);
             var stats = new MapUnlitBlends.Stats();
             keepAlpha.UnionWith(MapUnlitBlends.Apply(flver, stats, tooWide));
@@ -1381,7 +1451,7 @@ public sealed class MapModelPort
         {
             farFog = MapFarFog.Of(farPiece, flver.Meshes.SelectMany(x => x.Vertices).Select(v => v.Position).ToList(),
                 lit: !meshTemplates.Values.Any(t => MapUnlitLight.Applies(t.Kind)));
-            if (farFog is null)
+            if (farFog is null && farPiece.RowId > 0)
                 lock (_materials)
                     FarFogs.Kept.Add(fogName);
         }
@@ -1476,7 +1546,7 @@ public sealed class MapModelPort
             made[m] = material;
             var tm = template.Material;
             var drift = MapTextureDrift.Of(ds3GxLists, m);
-            bool cardDrifts = kind == "nolight-opacity" && MapTextureDrift.CardDrifts(MapUnlitLight.ParamsOf(ds3GxLists, m));
+            bool cardStands = kind == "nolight-opacity" && !MayDrift(kind, albedo) && MapTextureDrift.CardDrifts(MapUnlitLight.ParamsOf(ds3GxLists, m));
             m.Name = material.Name;
             m.MTD = ReplaceStem(tm.MTD, template.Matbin, material.Name);
             if (look is { } own)
@@ -1484,8 +1554,7 @@ public sealed class MapModelPort
                 var list = kind == MapSkyDomes.Kind
                     ? MapSkyDomes.GxList(template.GxList, MapUnlitLight.ParamsOf(ds3GxLists, m))
                     : MapUnlitLight.GxList(template.GxList, own, unlitScale);
-                // A layer drawn with DS3's own texture drifts; a baked one holds DS3's fade, which must stay where it is.
-                if (drift != Vector2.Zero && VertexFade(kind) && MapTextureDrift.Write(list, drift))
+                if (drift != Vector2.Zero && MayDrift(kind, albedo) && MapTextureDrift.Write(list, drift))
                 {
                     Drift.Drifts[$"{albedo ?? m.Name} ({kind})"] = drift;
                     drift = Vector2.Zero;
@@ -1495,7 +1564,7 @@ public sealed class MapModelPort
             }
             else
                 m.GXIndex = kinds.IndexOf(kind);
-            if (drift != Vector2.Zero || cardDrifts)
+            if (drift != Vector2.Zero || cardStands)
                 Drift.Still[kind] = Drift.Still.GetValueOrDefault(kind) + 1;
             m.Textures = tm.Textures
                 .Select(t => new FLVER2.Texture(t.ParamName, "", t.TilingScale, t.TilingTypeU, t.TilingTypeV, t.Unk14, t.Unk18, t.Unk1C))
@@ -1604,7 +1673,7 @@ public sealed class MapModelPort
             // A drifting layer's take-off drifts with it.
             Copy(mesh, MapFarFog.TakeOffKind, Slot(MapFarFog.TakeOffKind, seeThrough ? own!.Albedo : MapFarFog.White,
                 seeThrough && own!.Scale != default ? own.Scale : Vector2.One, new MapUnlitLight.Look(Vector3.Zero, 0),
-                seeThrough && VertexFade(template.Kind) ? MapTextureDrift.Of(flver.GXLists, flver.Materials[mesh.MaterialIndex]) : default), 2, i => fades?[i] ?? 1);
+                seeThrough && MayDrift(template.Kind, own!.Albedo) ? MapTextureDrift.Of(flver.GXLists, flver.Materials[mesh.MaterialIndex]) : default), 2, i => fades?[i] ?? 1);
         }
         lock (_materials)
             FarFogs.Add(model, plan, added);

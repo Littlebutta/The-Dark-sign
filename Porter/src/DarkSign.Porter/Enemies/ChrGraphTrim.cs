@@ -138,6 +138,52 @@ public static partial class ChrGraphTrim
         return has;
     }
 
+    /// <summary>
+    /// The scripted moves DS3's graph answers and Elden Ring's doesn't, each with the event that leads to the same state in both. DS3's map scripts
+    /// end a pose or a cutscene with animation 20, "stand in the fight stance" (Yhorm after his entrance, the Abyss Watchers' second half, Emma,
+    /// Ludleth, and c6120 in the Painted World between its poses), and make the wyvern of Archdragon Peak turn round with 5002. The program asks for
+    /// them as "W_Event" and four digits in both games, names Elden Ring's graph and its list of names (<see cref="Havok.BehaviourNameIds"/>) lack,
+    /// so nothing happened. These 13 are all of the 528 names DS3's graph answers that Elden Ring's doesn't.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> Ds3Events = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["W_Event0020"] = "W_IdleBattle",
+        ["W_Event5000"] = "W_TurnBattle_Left90", ["W_Event5001"] = "W_TurnBattle_Right90", ["W_Event5002"] = "W_TurnBattle_Left180",
+        ["W_Event5003"] = "W_TurnBattle_Right180", ["W_Event5004"] = "W_TurnBattle_Left45", ["W_Event5005"] = "W_TurnBattle_Right45",
+        ["W_Event5010"] = "W_TurnDefault_Left90", ["W_Event5011"] = "W_TurnDefault_Right90", ["W_Event5012"] = "W_TurnDefault_Left180",
+        ["W_Event5013"] = "W_TurnDefault_Right180", ["W_Event5014"] = "W_TurnDefault_Left45", ["W_Event5015"] = "W_TurnDefault_Right45",
+    };
+
+    /// <summary>Makes a graph answer <see cref="Ds3Events"/>; how many places now do. Nothing for a name it has already.</summary>
+    public static int Answer(IEnumerable<IHavokObject> graph)
+    {
+        var all = graph.ToList();
+        if (all.OfType<hkbBehaviorGraphData>().FirstOrDefault() is not { m_stringData.m_eventNames: { } names } data)
+            return 0;
+        int places = 0;
+        foreach (var (name, like) in Ds3Events)
+        {
+            int from = names.IndexOf(like);
+            if (from < 0 || names.Contains(name))
+                continue;
+            int to = names.Count;
+            foreach (var wildcards in all.OfType<hkbStateMachine>().Select(m => m.m_wildcardTransitions?.m_transitions).OfType<List<hkbStateMachine.TransitionInfo>>())
+                foreach (var t in wildcards.Where(t => t.m_eventId == from).ToList())
+                {
+                    var copy = HavokGraph.ShallowCopy(t);
+                    copy.m_eventId = to;
+                    wildcards.Add(copy);
+                    places++;
+                }
+            if (!all.OfType<hkbStateMachine>().Any(m => m.m_wildcardTransitions?.m_transitions.Any(t => t.m_eventId == to) == true))
+                continue;
+            names.Add(name);
+            if (from < data.m_eventInfos.Count)
+                data.m_eventInfos.Add(HavokGraph.ShallowCopy(data.m_eventInfos[from]));
+        }
+        return places;
+    }
+
     public sealed record Result(int States, int StatesBefore, int Clips, int ClipsBefore, List<string> Gained);
 
     /// <summary>
@@ -150,6 +196,7 @@ public static partial class ChrGraphTrim
             return null;
         var before = HavokGraph.All(own.Root);
         var after = Trim(own.Root, full, has);
+        Answer(after);
         using var output = new MemoryStream();
         lock (AnimPort.HavokLock)
             new HavokBinarySerializer().Write(own.Root, output);

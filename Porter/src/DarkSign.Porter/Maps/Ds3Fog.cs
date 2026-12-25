@@ -26,8 +26,8 @@ namespace DarkSign.Porter.Maps;
 /// </para>
 /// <para>
 /// <b>DS3's height fog</b> comes after the distance fog, over its result, with its own colour and the same contrast
-/// (<see cref="Height"/>): it covers what lies above or below a height, however near. Elden Ring's fog can't do that, so it isn't
-/// in the draw params.
+/// (<see cref="Height"/>): it covers what lies above or below a height, however near. Elden Ring's fog comes close to that for the
+/// mist in pits and chasms with its height term, worked out per place (<see cref="Ds3HeightFog"/>); everywhere else that term is off.
 /// </para>
 /// <para>
 /// <b>One row for all.</b> Elden Ring has one fog by distance, so every slot takes DS3's fog row 0, which DS3 draws nearly
@@ -155,9 +155,15 @@ public static class Ds3Fog
     /// so it is exact for every view and every share of fog, but for the contrast: DS3's fog follows the view behind it, Elden Ring's
     /// can't, so it is taken for a view of DS3's median brightness (<see cref="SceneScreen"/>).
     /// </summary>
-    public static Vector4 Light(Row row, float exposure, float filmicContrast)
+    public static Vector4 Light(Row row, float exposure, float filmicContrast) => Light(row.Colour, row.Contrast, exposure, filmicContrast);
+
+    /// <summary>The same for any of DS3's fog colours (its height fog's: <see cref="Ds3FogBoxes"/>).</summary>
+    public static Vector4 Light(Vector4 colour, float fogContrast, float exposure, float filmicContrast) =>
+        Written(Vector3.Max(Vector3.Zero, Target(colour, fogContrast, (float)MedianLight(exposure, filmicContrast))) * MapUnlitLight.Scale(exposure));
+
+    /// <summary>A light as Elden Ring's draw params hold a fog colour: the brightest channel 1, the strength in the fourth value.</summary>
+    public static Vector4 Written(Vector3 light)
     {
-        var light = Vector3.Max(Vector3.Zero, Target(row.Colour, row.Contrast, (float)MedianLight(exposure, filmicContrast))) * MapUnlitLight.Scale(exposure);
         float strength = Math.Max(light.X, Math.Max(light.Y, light.Z));
         if (strength <= 0)
             return Vector4.Zero;
@@ -227,7 +233,7 @@ public static class Ds3Fog
         Set("SkyLight SkyColor", light);
         // The light starts where the density does: air that hides without giving light would darken the view.
         Set("SkyLight StartDist", er.Start);
-        // Nothing DS3's distance fog doesn't have.
+        // Nothing DS3's distance fog doesn't have. Its height fog is a step of its own (Ds3HeightFog.Apply).
         Set("Global HeightFogDensity Scale", 0f);
         Set("DirLight DirectColor", light with { W = 0 });
         Set("DirLight OppositeColor", light with { W = 0 });

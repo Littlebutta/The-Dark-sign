@@ -127,6 +127,8 @@ public static partial class ObjectAnims
     {
         public int EffectEvents { get; init; }
         public int SoundEvents { get; init; }
+        /// <summary>Fades and switches carried over as they are (<see cref="ObjectAnims.SameEvents"/>).</summary>
+        public int AlikeEvents { get; init; }
         /// <summary>The object's sounds: DS3 ID -> its new g ID (empty when it plays none or sounds are off).</summary>
         public IReadOnlyDictionary<int, int> Sounds { get; init; } = new Dictionary<int, int>();
     }
@@ -137,6 +139,15 @@ public static partial class ObjectAnims
     /// Throws when the objbnd has no usable skeleton or no animation converts.
     /// </summary>
     public const int EffectEvent = 96;
+    /// <summary>An effect with a slot of its own (effect, dummy poly, slot), which event 110 ends: read alike by both programs.</summary>
+    public const int SlotEffectEvent = 108;
+    /// <summary>
+    /// Events both programs run by the same code on the same values (DS3 1.15.2 +0x6737c0, Elden Ring 2.7.2 +0x6e1020),
+    /// carried over as they are: 110 ends a slot's effect, 193 fades the object from one opacity to another (DS3's
+    /// illusory walls), 310 and 400 switch parts of it. 194 is left out: DS3 sets a value of its material with it,
+    /// Elden Ring an opacity.
+    /// </summary>
+    public static readonly IReadOnlySet<int> SameEvents = new HashSet<int> { 110, 193, 310, 400 };
     /// <summary>
     /// Elden Ring's effect event is 24 bytes (effect, dummy poly, two more values DS3 has too, then zeros); DS3's is
     /// 16 or 24. Written at 24, DS3's bonfire events come out byte for byte as Elden Ring's grace has them.
@@ -154,11 +165,11 @@ public static partial class ObjectAnims
         return file is null ? null : TAE.Read(file.Bytes);
     }
 
-    /// <summary>The effects an object's animations play (TAE type 96, first value).</summary>
+    /// <summary>The effects an object's animations play (TAE types 96 and 108, first value).</summary>
     public static SortedSet<int> Effects(TAE tae)
     {
         var ids = new SortedSet<int>();
-        foreach (var e in tae.Animations.SelectMany(a => a.Events).Where(e => e.Type == EffectEvent))
+        foreach (var e in tae.Animations.SelectMany(a => a.Events).Where(IsEffect))
         {
             var bytes = e.GetParameterBytes(tae.BigEndian);
             if (bytes.Length >= 4 && BitConverter.ToInt32(bytes, 0) > 0)
@@ -203,6 +214,8 @@ public static partial class ObjectAnims
         return ids;
     }
 
+    private static bool IsEffect(TAE.Event e) => e.Type is EffectEvent or SlotEffectEvent;
+
     /// <summary>
     /// DS3's effect events of one animation in Elden Ring's layout, for the effects <paramref name="converted"/> names.
     /// </summary>
@@ -210,8 +223,8 @@ public static partial class ObjectAnims
     {
         var events = new List<TAE.Event>();
         int dropped = 0;
-        TAE.EventGroup? group = null;
-        foreach (var e in ds3.Events.Where(e => e.Type == EffectEvent))
+        var groups = new Dictionary<int, TAE.EventGroup>();
+        foreach (var e in ds3.Events.Where(IsEffect))
         {
             var bytes = e.GetParameterBytes(bigEndian);
             if (bytes.Length < 16 || !converted.TryGetValue(BitConverter.ToInt32(bytes, 0), out int effect) || effect <= 0)
@@ -219,13 +232,35 @@ public static partial class ObjectAnims
                 dropped++;
                 continue;
             }
-            var er = new byte[ErLength(bytes.Length)];
+            var er = new byte[e.Type == EffectEvent ? ErLength(bytes.Length) : bytes.Length];
             bytes.CopyTo(er, 0);
             BitConverter.GetBytes(effect).CopyTo(er, 0);
-            group ??= new TAE.EventGroup(EffectEvent);
-            events.Add(new TAE.Event(e.StartTime, e.EndTime, EffectEvent, e.Unk04, er, false) { Group = group });
+            events.Add(Copy(e, er, groups));
         }
         return (events, dropped);
+    }
+
+    /// <summary>One animation's events of the types both programs run alike (<see cref="SameEvents"/>), values unchanged.</summary>
+    public static List<TAE.Event> AlikeEvents(TAE.Animation ds3, bool bigEndian)
+    {
+        var groups = new Dictionary<int, TAE.EventGroup>();
+        return [.. ds3.Events.Where(e => SameEvents.Contains(e.Type)).Select(e => Copy(e, e.GetParameterBytes(bigEndian), groups))];
+    }
+
+    /// <summary>A copy of a DS3 event with these values, in its type's group.</summary>
+    private static TAE.Event Copy(TAE.Event e, byte[] values, Dictionary<int, TAE.EventGroup> groups)
+    {
+        if (!groups.TryGetValue(e.Type, out var group))
+            groups[e.Type] = group = new TAE.EventGroup(e.Type);
+        return new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, values, false) { Group = group };
+    }
+
+    /// <summary>Adds events and their groups to an animation; returns how many.</summary>
+    private static int Add(TAE.Animation anim, List<TAE.Event> events)
+    {
+        anim.EventGroups.AddRange(events.Select(e => e.Group).Distinct());
+        anim.Events.AddRange(events);
+        return events.Count;
     }
 
     /// <param name="soundIds">Gives the object's DS3 sounds (in ID order) their new IDs; null: the sounds are left out.</param>
@@ -321,54 +356,45 @@ public static partial class ObjectAnims
         if (converted == 0 && !skeletonOnly)
             throw new InvalidDataException(failed == 0 ? "the animation binder has no animations" : $"no animation converted ({string.Join("; ", errors.Take(2))})");
 
-        // One TAE entry per animation, in the template's format, with DS3's effect and sound events.
+        // One TAE entry per animation, in the template's format, with DS3's effect and sound events and those both programs run alike.
         var tae = TAE.Read(t.Tae);
         tae.SibName = $"{upper}.sib";
         tae.Animations = ids.Order().Select(id => new TAE.Animation(id, new TAE.Animation.AnimMiniHeader.Standard(), $"a{id / 1_000_000:D3}_{id % 1_000_000:D6}.hkt")).ToList();
-        int effectEvents = 0, effectsDropped = 0, soundEvents = 0, soundsDropped = 0;
+        int effectEvents = 0, effectsDropped = 0, soundEvents = 0, soundsDropped = 0, alikeEvents = 0;
+        var leftOut = new SortedDictionary<int, int>();
+        string unread = "";
         IReadOnlyDictionary<int, int> sounds = new Dictionary<int, int>();
         bool wantSounds = soundIds is not null && t.SoundLayout is not null;
-        if (effects is not null || wantSounds)
+        if (ds3Bnd.Files.Any(f => ItemText.Leaf(f.Name).EndsWith(".tae", StringComparison.OrdinalIgnoreCase)))
             try
             {
-                var ds3TaeFile = ds3Bnd.Files.FirstOrDefault(f => ItemText.Leaf(f.Name).EndsWith(".tae", StringComparison.OrdinalIgnoreCase));
-                if (ds3TaeFile is not null)
+                var ds3Tae = TAE.Read(ds3Bnd.Files.First(f => ItemText.Leaf(f.Name).EndsWith(".tae", StringComparison.OrdinalIgnoreCase)).Bytes);
+                if (wantSounds && ObjectSounds.Ds3Sounds(ds3Tae) is { Count: > 0 } played)
+                    sounds = soundIds!([.. played]);
+                foreach (var anim in tae.Animations)
                 {
-                    var ds3Tae = TAE.Read(ds3TaeFile.Bytes);
-                    if (wantSounds && ObjectSounds.Ds3Sounds(ds3Tae) is { Count: > 0 } played)
-                        sounds = soundIds!([.. played]);
-                    foreach (var anim in tae.Animations)
+                    if (ds3Tae.Animations.FirstOrDefault(a => a.ID == anim.ID) is not { } source)
+                        continue;
+                    if (effects is not null)
                     {
-                        if (ds3Tae.Animations.FirstOrDefault(a => a.ID == anim.ID) is not { } source)
-                            continue;
-                        if (effects is not null)
-                        {
-                            var (events, dropped) = EffectEvents(source, ds3Tae.BigEndian, effects);
-                            effectsDropped += dropped;
-                            if (events.Count > 0)
-                            {
-                                anim.EventGroups.Add(events[0].Group);
-                                anim.Events.AddRange(events);
-                                effectEvents += events.Count;
-                            }
-                        }
-                        if (sounds.Count > 0)
-                        {
-                            var (events, dropped) = ObjectSounds.Events(source, ds3Tae.BigEndian, t.SoundLayout!.Value, sounds);
-                            soundsDropped += dropped;
-                            if (events.Count > 0)
-                            {
-                                anim.EventGroups.Add(events[0].Group);
-                                anim.Events.AddRange(events);
-                                soundEvents += events.Count;
-                            }
-                        }
+                        var (events, dropped) = EffectEvents(source, ds3Tae.BigEndian, effects);
+                        effectsDropped += dropped;
+                        effectEvents += Add(anim, events);
                     }
+                    if (sounds.Count > 0)
+                    {
+                        var (events, dropped) = ObjectSounds.Events(source, ds3Tae.BigEndian, t.SoundLayout!.Value, sounds);
+                        soundsDropped += dropped;
+                        soundEvents += Add(anim, events);
+                    }
+                    alikeEvents += Add(anim, AlikeEvents(source, ds3Tae.BigEndian));
+                    foreach (var e in source.Events.Where(e => !IsEffect(e) && !SameEvents.Contains(e.Type) && !ObjectSounds.IsSound(e)))
+                        leftOut[e.Type] = leftOut.GetValueOrDefault(e.Type) + 1;
                 }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                errors.Add($"effect or sound events not read ({ex.Message})");
+                unread = $", events not read ({ex.Message})";
             }
         bnd.Files.Add(new BinderFile(flags, 3000000, folder + $@"tae\{upper}.tae", tae.Write()));
         if (t.Compendium is not null)
@@ -377,8 +403,10 @@ public static partial class ObjectAnims
 
         var summary = ($"{converted} animations ({string.Join(" ", ids.Order())}), {count} bones") + (failed > 0 ? $", {failed} failed ({errors[0]})" : "")
                       + (effectEvents + effectsDropped > 0 ? $", {effectEvents} effect events" + (effectsDropped > 0 ? $" ({effectsDropped} more name effects that aren't converted)" : "") : "")
-                      + (soundEvents + soundsDropped > 0 ? $", {soundEvents} sound events of {sounds.Count} sounds" + (soundsDropped > 0 ? $" ({soundsDropped} more past the bank's {ObjectSounds.MaxPerAsset})" : "") : "");
-        return new Result(bnd.Write(), converted, failed, ds3Skeleton.Names, summary) { EffectEvents = effectEvents, SoundEvents = soundEvents, Sounds = sounds };
+                      + (soundEvents + soundsDropped > 0 ? $", {soundEvents} sound events of {sounds.Count} sounds" + (soundsDropped > 0 ? $" ({soundsDropped} more past the bank's {ObjectSounds.MaxPerAsset})" : "") : "")
+                      + (alikeEvents > 0 ? $", {alikeEvents} fades and switches" : "")
+                      + (leftOut.Count > 0 ? $", left out: {string.Join(" ", leftOut.Select(kv => $"{kv.Value} x event {kv.Key}"))}" : "") + unread;
+        return new Result(bnd.Write(), converted, failed, ds3Skeleton.Names, summary) { EffectEvents = effectEvents, SoundEvents = soundEvents, AlikeEvents = alikeEvents, Sounds = sounds };
     }
 
     /// <summary>

@@ -102,9 +102,17 @@ public sealed class VfxPort
     private static readonly (string Ds3, string Er)[] EffectFields =
         [("midstSfxId", "midstSfxId"), ("InitSfxId", "initSfxId"), ("finishSfxId", "finishSfxId")];
 
-    // DS3 references that mean something else (or nothing) in Elden Ring: armour swaps, decals, sounds, material params.
-    private static readonly string[] Cleared =
-        ["midstSeId", "initSeId", "finishSeId", "transformProtectorId", "decalId1", "decalId2", "materialParamId"];
+    /// <summary>
+    /// The sounds a row plays while its effect lasts, when it starts and when it ends: the hum of a resin or of Magic Weapon,
+    /// the crackle of a burning body, the poison's bubbling (97 of DS3's rows, nearly all a loop the game holds until the
+    /// effect is over). Both games play them as effect sounds (Play_s...): Elden Ring's bank has the numbers in its own rows
+    /// as that kind only. Up to 1.0.1218 they were cleared, and every DS3 buff and ailment was silent.
+    /// </summary>
+    private static readonly (string Ds3, string Er)[] SoundFields =
+        [("midstSeId", "midstSeId"), ("InitSeId", "initSeId"), ("finishSeId", "finishSeId")];
+
+    // DS3 references that mean something else (or nothing) in Elden Ring: armour swaps (Armour), decals, material params.
+    private static readonly string[] Cleared = ["transformProtectorId", "decalId1", "decalId2", "materialParamId"];
 
     private readonly PARAM _er, _ds3;
     private readonly object?[] _defaults;
@@ -148,8 +156,20 @@ public sealed class VfxPort
     public IEnumerable<int> FxrIds(int ds3Id) =>
         _ds3[ds3Id] is { } row ? Ds3EffectFields.Select(f => ParamDefaults.Int(row, f)).Where(id => id > 0) : [];
 
+    /// <summary>The DS3 effect sounds DS3's rows play. The sound port puts them all in the main bank, whichever rows are ported.</summary>
+    public IEnumerable<int> SoundIds =>
+        _ds3.Rows.SelectMany(r => SoundFields.Select(f => ParamDefaults.Int(r, f.Ds3))).Where(id => id > 0).Distinct();
+
     /// <summary>DS3's PhantomParam once its rows are in Elden Ring's (<see cref="Enemies.ChrPhantoms"/>); null: no phantom colours.</summary>
     public PARAM? Ds3Phantoms { get; set; }
+
+    /// <summary>
+    /// Elden Ring's EquipParamProtector, with DS3's armour in it (<see cref="ArmourPort"/>); null: no effect changes what its
+    /// character wears. Both games' rows name a piece to wear while the effect lasts (transformProtectorId, and a bit for a
+    /// whole suit): DS3's have the head of wax the Grand Archives' pools give (100000: 48500000) and the dragon's head and
+    /// body of the Twinkling Dragon Stones (96 and 167: 1000000). Elden Ring kept the last two, with pieces of its own.
+    /// </summary>
+    public PARAM? Armour { get; set; }
 
     /// <summary>The Elden Ring PhantomParam row a DS3 row draws its character with while it lasts (the Untrue White Ring's 80), or -1.</summary>
     private int Phantom(PARAM.Row source) =>
@@ -188,15 +208,28 @@ public sealed class VfxPort
 
     private readonly Dictionary<float, int> _embers = [];
 
+    /// <summary>The Elden Ring row that paints a character wet, frosted or iron while an effect lasts (<see cref="WetLook"/>).</summary>
+    public int Wet(byte type)
+    {
+        if (_wet.TryGetValue(type, out var done))
+            return done;
+        var row = NewRow("DS3 wet look");
+        ParamDefaults.Set(row, "wetAspectType", type);
+        Add(row);
+        return _wet[type] = row.ID;
+    }
+
+    private readonly Dictionary<byte, int> _wet = [];
+
     private PARAM.Row NewRow(string name)
     {
         while (_er[_next] is not null)
             _next++;
         var row = new PARAM.Row(_next++, name, _er.AppliedParamdef);
         ParamDefaults.Fill(row, _defaults);
-        foreach (var field in Cleared.Concat(EffectFields.Select(f => f.Er)))
+        foreach (var field in Cleared.Concat(EffectFields.Concat(SoundFields).Select(f => f.Er)))
             ParamDefaults.Set(row, field, -1);
-        // The enchant's tint on the weapon model is a PhantomParam row, numbered differently in each game.
+        // The tint of a buffed weapon; Port sets DS3's.
         ParamDefaults.Set(row, "soulParamIdForWepEnchant", 0);
         // "Add the weapon's / the character's size to the ID" only where every size was converted (BindPending).
         ParamDefaults.Set(row, "isUseOffsetEnchantSfxSize", 0);
@@ -247,6 +280,12 @@ public sealed class VfxPort
             ParamDefaults.Copy(source, "PhantomType", row, "phantomParamOverwriteType");
             ParamDefaults.Set(row, "phantomParamOverwriteId", phantom);
         }
+        if (ParamDefaults.Int(source, "transformProtectorId") is > 0 and var worn && Armour?[Maps.PeopleArmour.ProtectorBase + worn] is { } piece)
+        {
+            ParamDefaults.Set(row, "transformProtectorId", piece.ID);
+            ParamDefaults.Copy(source, "isFullBodyProtectorId", row, "isFullBodyTransformProtectorId");
+        }
+        ParamDefaults.Set(row, "soulParamIdForWepEnchant", Enemies.ChrPhantoms.EnchantKind(Ds3Phantoms, ParamDefaults.Int(source, "soulParamIdForWepEnchant1")));
         // How strongly the character's ember maps glow while the effect lasts: the Watchers' swords catch fire (3), Friede's
         // robe as Blackflame (16), Wolnir at the start (0.08). DS3 fades there from the strength before, in the row's own time
         // (mostly 0.3 s); Elden Ring's row needs that strength as a number, which differs by character, so it changes at once
@@ -256,6 +295,10 @@ public sealed class VfxPort
         foreach (var (ds3Field, erField) in EffectFields)
             if (ParamDefaults.Int(source, ds3Field) is > 0 and var fxr)
                 _pending.Add((row, erField, fxr, SizeOf(source, ds3Field)));
+        // A number DS3 has no sound of is in no bank of ours either: it stays silent in both games.
+        foreach (var (ds3Field, erField) in SoundFields)
+            if (ParamDefaults.Int(source, ds3Field) is > 0 and var sound)
+                ParamDefaults.Set(row, erField, SoundPort.Number(sound));
         Add(row);
         if (_effects is not null)
             BindPending();
@@ -326,6 +369,15 @@ internal static class ParamDefaults
         }
         return result;
     }
+
+    /// <summary>
+    /// The SpEffects left with a new row's zeros: whoever wears one takes no damage, deals none and has no health. None of Elden Ring's
+    /// 11,619 rows is so; the nine effects of the wave survival's enemies were until PR #635. The definitions' own defaults
+    /// (<see cref="ParamStore.RestoreDefaults"/>) have some of an effect's rates at 0 too, so an effect starts from <see cref="Common"/>.
+    /// </summary>
+    public static List<int> Blank(PARAM spEffects) => spEffects.Rows
+        .Where(r => new[] { "maxHpRate", "slashDamageCutRate", "physicsAttackRate" }.All(f => Cell(r, f)?.Value is { } v and not byte[] && Convert.ToDouble(v) == 0))
+        .Select(r => r.ID).ToList();
 
     /// <summary>Starts a new row from the usual values (<see cref="Common"/>).</summary>
     public static void Fill(PARAM.Row row, object?[] common)

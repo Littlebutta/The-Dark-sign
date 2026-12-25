@@ -161,7 +161,7 @@ public static class FlagAlloc
         // A slot's own blocks hold flags only where the game keeps them (MapFlags.SlotBlockKept); the rest went to saved ranges.
         foreach (var s in slots.Distinct().Where(s => MapFlags.SlotBlockKept(s.EntityBase)))
             Add(s.EntityBase, $"{s} map flags (e.g. boss defeated)");
-        foreach (var f in globalFlags.Where(f => f > 0))
+        foreach (var f in globalFlags.Where(f => f > 0 && !DarkSign.Core.Preflight.IsGameFlag(f)))
             Add(f, "ported DS3 global flags / common events (darksign_flags.tsv)");
         return blocks;
     }
@@ -188,7 +188,7 @@ public static class FlagAlloc
                 for (long b = 0; b < 10; b++)
                     if (MapFlags.SlotBlockKept(s.EntityBase + b * 1000))
                         Add(s.EntityBase + b * 1000, $"{s} map flags");
-        foreach (var f in flags.Where(f => f > 0))
+        foreach (var f in flags.Where(f => f > 0 && !DarkSign.Core.Preflight.IsGameFlag(f)))
             Add(f, Layout(f));
         yield return "# probe flag\twhat uses the block (written by port-maps; read by dksign_testmenu.dll, which logs flagcheck: lines)";
         foreach (var (block, what) in blocks)

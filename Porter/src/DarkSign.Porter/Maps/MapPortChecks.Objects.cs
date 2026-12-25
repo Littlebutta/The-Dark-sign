@@ -21,14 +21,18 @@ public static partial class MapPortChecks
         yield return ("objects: of two object parts at one place that DS3 never draws together, one is placed", ObjectTwins);
         yield return ("objects: vertices keep their node through Half4 normals, layer copies and cut-in vertices", ObjectNodeCarry);
         yield return ("objects: a DS3 object model becomes an asset binder with its vertices in model space and its textures", ObjectModel);
+        yield return ("objects: one with nothing to draw is still placed, for the prompts, items and effects that hang on it", InvisibleObject);
         yield return ("objects: every DS3 object part becomes an asset part with its entity ID, and can be taken out again", ObjectParts);
         yield return ("objects: asset rows are copies of the template row with a draw distance by size", ObjectRows);
         yield return ("fog walls: DS3's mesh-less fog objects become Elden Ring's own fog assets of the same proportions, scaled to DS3's wall, with no rows or effects of ours", FogWallObjects);
         yield return ("objects: a corpse's DS3 pose (its part's first animation) is baked into a posed copy of its skinned model", ObjectPoseBake);
         yield return ("objects: a model DS3's scripts register as a ladder (Register Ladder on its part or its entity group) is a ladder; parameterized lines are not followed", ScriptLadderModels);
         yield return ("objects: a model a DS3 script animates, in a map line or through a common event it is passed to (kick-down ladders, common_func 20005640), is known", ScriptAnimatedModels);
+        yield return ("illusory walls: a model a DS3 script waits to be struck is known, moves (its script fades it out), is solid and has Elden Ring's walls' hit points", IllusoryWalls);
+        yield return ("objects: an animation's fades, switches and slot effects are carried over, what the programs read differently is left out", ObjectAnimEvents);
         yield return ("script poses: a pose a script asks of a posed part (a cut bridge's fall) gets a copy, a group, an event that swaps it in, and constructor lines that hide it", ScriptPoseSwaps);
-        yield return ("breakables: an object that breaks in pieces gets DS3's hit points and defence and Elden Ring's crate settings; its pieces are found by binder ID (201/301) and fall freely", ObjectBreakRows);
+        yield return ("object behaviour: a burning chair, a standing wall, a candlestick and a far copy get DS3's fire, dust, noise, floor, camera and path settings, and what wasn't ported is named", ObjectBehaviour);
+        yield return ("breakables: an object that breaks in pieces gets DS3's hit points and defence and can break; its pieces are found by binder ID (201/301) and fall freely", ObjectBreakRows);
         yield return ("objects: a param def that differs from the game's only in its data version number still applies (1.0.326 lost every object to it)", DefVersionFit);
     }
 
@@ -462,6 +466,58 @@ public static partial class MapPortChecks
         Expect(MapModelPort.BakeNodes(skinned) == 0 && skinned.Meshes[0].Vertices.Select(v => v.Position).SequenceEqual(rest) && !skinned.Meshes[0].UseBoneWeights, "skinned meshes keep their vertices");
     }
 
+    /// <summary>An object with nothing to draw is still placed (o000499, DS3's invisible point that prompts and items hang on).</summary>
+    private static void InvisibleObject()
+    {
+        var (port, _) = VisualPort();
+        BND4 Objbnd(Action<FLVER2> change)
+        {
+            var source = SyntheticObject();
+            source.Meshes.Clear();
+            source.Materials.Clear();
+            source.Dummies.Add(new FLVER.Dummy { ReferenceID = 90, Position = new Vector3(0, 1, 0), ParentBoneIndex = 1, AttachBoneIndex = 7 });
+            change(source);
+            var objbnd = new BND4();
+            objbnd.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 200, @"N:\FDP\data\INTERROOT_win64\obj\o000499\o000499.flver", source.Write()));
+            return objbnd;
+        }
+        var ds3 = Objbnd(f => (f.Header.BoundingBoxMin, f.Header.BoundingBoxMax) = (new Vector3(float.MaxValue), new Vector3(float.MinValue)));
+        Exception? refused = null;
+        try
+        {
+            ObjectPort.ConvertBinder(ds3, "o000499", "AEG920_008", port, new BND4 { Version = "07D7R6" }, Binder.FileFlags.Flag1);
+        }
+        catch (InvalidDataException ex)
+        {
+            refused = ex;
+        }
+        Expect(refused is not null && MapModelPort.NothingToDraw(refused) && !MapModelPort.NothingToDraw(new InvalidDataException("not a model")),
+            $"a model without meshes is told from a broken one ({refused?.Message})");
+
+        var result = ObjectPort.InvisibleBinder(ds3, "o000499", "AEG920_008", port, new BND4 { Version = "07D7R6" }, Binder.FileFlags.Flag1);
+        var file = BND4.Read(result.Binder.Write()).Files.Single();
+        Expect(file.ID == 200 && file.Name == @"N:\GR\data\INTERROOT_win64\asset\aeg\aeg920\aeg920_008\sib\aeg920_008.flver", $"the invisible model's binder entry: {file.ID} {file.Name}");
+        var flver = FLVER2.Read(file.Bytes);
+        Expect(flver.Header.Version == 0x2001A && flver.Meshes.Count == 0 && flver.Materials.Count == 0, "nothing to draw, in Elden Ring's FLVER version");
+        Expect(flver.Skeletons is { } bones && bones.BaseSkeleton.Count == flver.Nodes.Count && bones.AllSkeletons.Count == flver.Nodes.Count, "with the bone lists Elden Ring's models have");
+        Expect(flver.Nodes[0].Name == "AEG920_008" && flver.Dummies.Single(d => d.ReferenceID == 90) is { ParentBoneIndex: 1, AttachBoneIndex: -1 },
+            "its dummy point 90 (what the effects hang on) is kept, and no longer points past the nodes");
+        // The dummy stands 1 m over a node that is raised 5 m (SyntheticObject).
+        var (min, max) = (flver.Header.BoundingBoxMin, flver.Header.BoundingBoxMax);
+        Expect(min.Y < 6 && max.Y > 6 && max.Y < 20 && Math.Abs(min.X) < 20, $"an empty bounding box becomes one round its points ({min} to {max})");
+
+        var sized = Objbnd(f => (f.Header.BoundingBoxMin, f.Header.BoundingBoxMax) = (new Vector3(-3, 0, -3), new Vector3(3, 4, 3)));
+        var moving = ObjectPort.InvisibleBinder(sized, "o000499", "AEG920_008", port, new BND4 { Version = "07D7R6" }, Binder.FileFlags.Flag1,
+            new Dictionary<string, string> { [SyntheticObject().Nodes[1].Name] = "bone_1" }).Flver;
+        Expect(moving.Header.BoundingBoxMin == new Vector3(-3, 0, -3) && moving.Header.BoundingBoxMax == new Vector3(3, 4, 3), "a bounding box DS3 gives is kept");
+        Expect(moving.Nodes[1].Name == "bone_1" && moving.Nodes.Any(n => n.Name == "AEG920_008"), "one that moves has its nodes under their Elden Ring names");
+
+        var small = new ObjectPort.Asset { Ds3Model = "o000499", Index = 8, Name = "AEG920_008", Radius = 1 };
+        short before = small.DrawRow;
+        small.Invisible = true;
+        Expect(before == ObjectPort.DrawRowFor(1) && small.DrawRow == ObjectPort.DrawRowFor(10) && small.DrawRow > before, "what hangs on it is seen from further than a pebble");
+    }
+
     private static void ObjectPoseBake()
     {
         // Two bones: a root at the origin and an arm 1 m up. A skinned vertex fully on the arm (at its tip, 1 m
@@ -687,6 +743,67 @@ public static partial class MapPortChecks
         Expect(ObjectPort.ScriptAnimatedModels([(msb, script)], null).SetEquals(["o300100"]), "without common_func only map lines count");
     }
 
+    private static void IllusoryWalls()
+    {
+        var msb = new MSB3();
+        foreach (var (model, entity) in new[] { ("o401500", 4001430), ("o371120", 3701535), ("o300200", 3001001) })
+            msb.Parts.Objects.Add(new MSB3.Part.Object { Name = model + "_0000", ModelName = model, EntityID = entity });
+        static EMEVD.Instruction Struck(byte group, int target) => new(3, 23, [group, 0, 0, 0, .. BitConverter.GetBytes(target), .. BitConverter.GetBytes(10000), .. BitConverter.GetBytes(0)]);
+        // common_func 20005650, shortened: X0 flag, X4 the wall; it waits for the player's blow on the wall passed in.
+        var common = new EMEVD(EMEVD.Game.DarkSouls3);
+        var wall = new EMEVD.Event(20005650);
+        wall.Instructions.Add(Struck(0, 0));
+        wall.Parameters.Add(new EMEVD.Parameter(0, 4, 4, 4));
+        common.Events.Add(wall);
+        var script = new EMEVD(EMEVD.Game.DarkSouls3);
+        var start = new EMEVD.Event(0);
+        start.Instructions.Add(new EMEVD.Instruction(2000, 6, [.. BitConverter.GetBytes(20005650), .. BitConverter.GetBytes(14000430), .. BitConverter.GetBytes(4001430)]));
+        start.Instructions.Add(Struck(1, 3701535)); // a wall with an event of its own (Irithyll)
+        script.Events.Add(start);
+        var models = ObjectPort.ScriptStruckModels([(msb, script)], common);
+        Expect(models.SetEquals(["o401500", "o371120"]), $"the wall passed to the common event and the map's own, nothing else (got {string.Join(" ", models)})");
+
+        // DS3's row: no hit points, "breaks by an animation". The bridge's row says so too, but no script breaks it.
+        var illusion = new ObjectPort.Asset { Ds3Model = "o401500", Index = 0, Name = "AEG920_000", Converted = true, Animated = true, Breakable = true, BrokenByScript = true, Struck = true, Moving = true, Collision = true };
+        var notMoving = new ObjectPort.Asset { Ds3Model = "o401501", Index = 1, Name = "AEG920_001", Converted = true, Animated = true, Breakable = true, BrokenByScript = true, Struck = true };
+        var bridge = new ObjectPort.Asset { Ds3Model = "o389041", Index = 2, Name = "AEG920_002", Converted = true, Animated = true, Breakable = true, Hp = 999 };
+        var pot = new ObjectPort.Asset { Ds3Model = "o001091", Index = 3, Name = "AEG920_003", Converted = true, Breakable = true, Breaks = true, Hp = 1, Struck = true, Collision = true };
+        var floor = new ObjectPort.Asset { Ds3Model = "o311910", Index = 4, Name = "AEG920_004", Converted = true, Animated = true, Breakable = true, BrokenByScript = true, Hp = 999, Moving = true, Collision = true };
+        Expect(ObjectPort.Moves(illusion, true) && ObjectPort.Moves(floor, true) && !ObjectPort.Moves(bridge, true) && !ObjectPort.Moves(pot, true), "what a script breaks by an animation moves; other breaking objects stay still");
+        // The Catacombs' ball of bones: a script rolls it (animation 10), and one blow scatters it.
+        var ball = new ObjectPort.Asset { Ds3Model = "o381070", Index = 5, Name = "AEG920_005", Converted = true, Animated = true, Breakable = true, Breaks = true, Hp = 1, Moving = true, Collision = true };
+        Expect(ObjectPort.Moves(ball, true) && !ObjectPort.Moves(ball, false), "one that breaks into pieces moves too when a script moves it");
+        var def = new PARAMDEF { ParamType = "ASSET_GEOMETORY_PARAM_ST", DataVersion = 1 };
+        foreach (var (type, name) in new[] { (PARAMDEF.DefType.u8, "behaviorType"), (PARAMDEF.DefType.s16, "hp"), (PARAMDEF.DefType.u16, "defense") })
+            def.Fields.Add(new PARAMDEF.Field(def, type, name) { Default = name == "hp" ? -1 : 0 });
+        var param = new PARAM { ParamType = def.ParamType, Rows = [new PARAM.Row(ObjectPort.TemplateRow, "stone ruin", def)] };
+        ObjectPort.ForRows([illusion, notMoving, bridge, pot, floor, ball]).AddRows(param, null);
+        (int Hp, int Defense, int Behavior) Row(int id) => ((short)param[id]["hp"].Value, (ushort)param[id]["defense"].Value, (byte)param[id]["behaviorType"].Value);
+        Expect(Row(920000) == (9999, 1, 0), $"an illusory wall has the row of Elden Ring's own (got {Row(920000)})");
+        Expect(Row(920001).Hp == -1 && Row(920002).Hp == -1 && Row(920004) == (-1, 0, 0), "one that couldn't be made to move takes no blow, and no blow breaks the Greatwood's floor");
+        Expect(Row(920003) == (1, 0, 0) && Row(920005) == (1, 0, 0), "one that breaks into pieces keeps DS3's hit points, moving or not");
+    }
+
+    private static void ObjectAnimEvents()
+    {
+        static byte[] Values(params object[] v) => [.. v.SelectMany(x => x is float f ? BitConverter.GetBytes(f) : BitConverter.GetBytes((int)x))];
+        var anim = new TAE.Animation(1, new TAE.Animation.AnimMiniHeader.Standard(), "a000_000001.hkt");
+        anim.Events.Add(new TAE.Event(0, 1.5f, 193, 0, Values(1f, 0f, 0, 0), false));
+        anim.Events.Add(new TAE.Event(0, 0.1f, 108, 0, Values(1000, 200, 3, 1), false));
+        anim.Events.Add(new TAE.Event(0, 0.1f, 108, 0, Values(1001, 200, 4, 1), false));
+        anim.Events.Add(new TAE.Event(1, 1.1f, 110, 0, Values(3, 0, 0, 0), false));
+        anim.Events.Add(new TAE.Event(0, 1, 194, 0, Values(0, 0, 1f, 0), false));
+        anim.Events.Add(new TAE.Event(0, 1, 193, 0, Values(0f, 1f, 0, 0), false));
+        var alike = ObjectAnims.AlikeEvents(anim, false);
+        Expect(alike.Select(e => e.Type).SequenceEqual([193, 110, 193]) && alike[0].EndTime == 1.5f && alike[0].GetParameterBytes(false).SequenceEqual(Values(1f, 0f, 0, 0)),
+            "the fade and the end of a slot's effect, with DS3's times and values");
+        Expect(ReferenceEquals(alike[0].Group, alike[2].Group) && !ReferenceEquals(alike[0].Group, alike[1].Group), "one group per type");
+        var (effects, dropped) = ObjectAnims.EffectEvents(anim, false, new Dictionary<int, int> { [1000] = 900001000 });
+        Expect(effects.Count == 1 && dropped == 1 && effects[0].Type == 108 && effects[0].GetParameterBytes(false).SequenceEqual(Values(900001000, 200, 3, 1)),
+            "an effect with a slot names the converted effect; one that wasn't converted is dropped");
+        Expect(ObjectAnims.Effects(new TAE { Format = TAE.TAEFormat.DS3, Animations = [anim] }).SetEquals([1000, 1001]), "and both are asked of the effect port");
+    }
+
     private static void ScriptPoseSwaps()
     {
         var ds3Id = MapId.Parse("m45_00_00_00");
@@ -698,8 +815,9 @@ public static partial class MapPortChecks
         var still = new MSB3.Part.Object { Name = "o450740_7500", ModelName = "o450740", EntityID = 4501502, MapStudioLayer = 1 };
         msb.Parts.Objects.Add(bridge);
         msb.Parts.Objects.Add(still);
-        // Entity 9600 is taken, so the first new number is 9601.
+        // Entity 9600 and group 7900 are taken, so the first new numbers are 9601 and 7901.
         msb.Regions.Events.Add(new MSB3.Region.Event { Name = "taken", EntityID = 4509600 });
+        still.EntityGroups[0] = 4500000 + EntityGroups.FirstPose;
         static EMEVD.Instruction Line(int bank, int id, int entity, int anim) =>
             new(bank, id, [.. BitConverter.GetBytes(entity), .. BitConverter.GetBytes(anim), 1, 0, 0, 0]);
         var script = new EMEVD(EMEVD.Game.DarkSouls3);
@@ -715,8 +833,10 @@ public static partial class MapPortChecks
         script.Events.Add(passed);
 
         var plan = ScriptPoses.Make(msb, script, ds3Id);
-        Expect(plan.Copies.Count == 2 && plan.Copies.All(c => c.PartName == "o459001_7000" && c.GroupLocal == 9601) && plan.Copies.Select(c => c.Anim).Order().SequenceEqual([1, 2]),
+        Expect(plan.Copies.Count == 2 && plan.Copies.All(c => c.PartName == "o459001_7000" && c.GroupLocal == EntityGroups.FirstPose + 1) && plan.Copies.Select(c => c.Anim).Order().SequenceEqual([1, 2]),
             $"the bridge gets copies for poses 1 and 2 in one group (got {string.Join("; ", plan.Copies)})");
+        Expect(plan.Copies.All(c => c.Local == 9601 + c.Anim - 1 && EntityGroups.IsGroup(erId.EntityBase + c.GroupLocal) && !EntityGroups.IsGroup(erId.EntityBase + c.Local)),
+            "Elden Ring takes the group's number for a group and the copies' for single entities");
         Expect(plan.Sites.Count == 3 && !plan.Sites.ContainsKey((4501502, 3)) && !plan.Sites.ContainsKey((4501500, 5)),
             "a site for each pose asked of the posed part; none for an unposed part or a parameterized line");
         Expect(plan.Sites[(4506500, 0)].Steps.Single() is { CopyLocal: null, Ds3PartEntity: 4501500 }, "its own pose turns the part back on");
@@ -725,18 +845,18 @@ public static partial class MapPortChecks
         var fall = events.Single(x => x.ID == erId.EntityBase + plan.Sites[(4506500, 1)].EventLocal);
         int copy1 = erId.EntityBase + plan.Copies.Single(c => c.Anim == 1).Local;
         Expect(fall.Instructions.Count == 3 && fall.Instructions.All(i => i.Bank == 2005 && i.ID == 3)
-               && BitConverter.ToInt32(fall.Instructions[0].ArgData, 0) == erId.EntityBase + 9601 && fall.Instructions[0].ArgData[4] == 0
+               && BitConverter.ToInt32(fall.Instructions[0].ArgData, 0) == erId.EntityBase + EntityGroups.FirstPose + 1 && fall.Instructions[0].ArgData[4] == 0
                && BitConverter.ToInt32(fall.Instructions[1].ArgData, 0) == 19701500 && fall.Instructions[1].ArgData[4] == 0
                && BitConverter.ToInt32(fall.Instructions[2].ArgData, 0) == copy1 && fall.Instructions[2].ArgData[4] == 1,
             "the fall's event hides the copies' group and the bridge, then shows the fallen copy");
-        Expect(ctor.Count == 1 && BitConverter.ToInt32(ctor[0].ArgData, 0) == erId.EntityBase + 9601, "the constructor hides the copies' group");
+        Expect(ctor.Count == 1 && BitConverter.ToInt32(ctor[0].ArgData, 0) == erId.EntityBase + EntityGroups.FirstPose + 1, "the constructor hides the copies' group");
 
         var placedMsb = new MSBE();
         var placed = ObjectPort.PlaceParts(msb, placedMsb, ds3Id, erId, key => key.Contains('@') || key == "o459001" || key == "o450740"
             ? new ObjectPort.Asset { Ds3Model = key, Index = key.Contains("@1") ? 3 : key.Contains("@2") ? 4 : key.Contains("@0") ? 2 : key == "o459001" ? 0 : 1, Name = key.Contains("@1") ? "AEG920_003" : key.Contains("@2") ? "AEG920_004" : key.Contains("@0") ? "AEG920_002" : key == "o459001" ? "AEG920_000" : "AEG920_001", Converted = true }
             : null, objActs: false, plan);
         var copyPart = placedMsb.Parts.Assets.FirstOrDefault(a => a.EntityID == copy1);
-        Expect(copyPart is { ModelName: "AEG920_003" } && copyPart.EntityGroupIDs[0] == erId.EntityBase + 9601 && copyPart.EntityGroupIDs.Skip(1).All(g => g == 0),
+        Expect(copyPart is { ModelName: "AEG920_003" } && copyPart.EntityGroupIDs[0] == erId.EntityBase + EntityGroups.FirstPose + 1 && copyPart.EntityGroupIDs.Skip(1).All(g => g == 0),
             $"the fallen copy is placed with its entity and only its group ({string.Join(" ", placed.Notes)})");
 
         var defs = Emedf.Parse(Ds3Defs);
@@ -751,11 +871,87 @@ public static partial class MapPortChecks
             "the script's fall line starts the fall's event");
     }
 
+    private static void ObjectBehaviour()
+    {
+        var defs = new Dictionary<PARAM, PARAMDEF>();
+        PARAM Table(string type, params string[] fields)
+        {
+            var def = new PARAMDEF { ParamType = type, DataVersion = 1 };
+            foreach (var name in fields)
+                def.Fields.Add(new PARAMDEF.Field(def, name.EndsWith('f') ? PARAMDEF.DefType.f32 : PARAMDEF.DefType.s32, name.TrimEnd('f')));
+            var table = new PARAM { ParamType = type, Rows = [] };
+            defs[table] = def;
+            return table;
+        }
+        PARAM.Row Row(PARAM table, int id, params (string Field, double Value)[] cells)
+        {
+            var row = new PARAM.Row(id, "", defs[table]);
+            foreach (var (field, value) in cells)
+                row[field].Value = Convert.ChangeType(value, row[field].Value!.GetType());
+            table.Rows.Add(row);
+            return row;
+        }
+        string[] four = ["0", "1", "2", "3"], fires = ["", "_1", "_2", "_3"];
+        var ds3 = Table("OBJECT_PARAM_ST", ["HP", "materialId", "isAttackBacklash", "isAnimPauseOnRemoPlay", "isDisableBreakForFirstAppear", "UnkBool3", "mapRelated", "IsBreakByCollide2",
+            "breakSfxId", "behParamId0", "HavokSystem_Wind", "HavokSystem_BreakObj", "WindEffectRatef", "Unk7f", "breakObjRatef", "burnLifeTimef", "breakUpdatef", "burnInterval", "Unk20", "Unk22",
+            "BurnBehaviorTimef", "aiSoundParamId", "Unk32f", "Unk33f",
+            .. four.SelectMany(i => new[] { $"burnVfxId{i}", $"burnBehaviorId{i}", $"BurnTimeBegin{i}f", $"BurnTimeEnd{i}f" })]);
+        var er = Table("ASSET_GEOMETORY_PARAM_ST", ["behaviorType", "isAttackBacklash", "isAnimPauseOnRemoPlay", "windEffectType_0", "windEffectType_1", "windEffectRate_0f", "windEffectRate_1f",
+            "isBreakByEnemyCollide", "isBreak_ByChrRide", "isDisableBreakForFirstAppear", "breakStopTimef", "breakSfxId", "breakSfxCpId", "FragmentInvisibleWaitTimef", "FragmentInvisibleTimef",
+            "BreakAiSoundID", "overrideMaterialId", "collisionType", "navimeshFlag", "navimeshFlag_after", "isBurn", "burnTimef", "burnBraekRatef", "burnBulletInterval", "burnBulletDelayTimef",
+            .. fires.SelectMany(i => new[] { $"burnSfxId{i}", $"burnBulletBehaviorId{i}", $"burnSfxDelayTimeMin{i}f", $"burnSfxDelayTimeMax{i}f" })]);
+        (string, double)[] ruin = [("behaviorType", 1), ("isAttackBacklash", 1), ("breakStopTime", 30), ("breakSfxId", -1), ("overrideMaterialId", -1), .. fires.Select(i => ($"burnSfxId{i}", -1d))];
+        (string, double)[] none = [("breakSfxId", -1), ("behParamId0", -1), .. four.SelectMany(i => new[] { ($"burnVfxId{i}", -1d), ($"burnBehaviorId{i}", -1d) })];
+
+        var chair = Row(ds3, 304854, [.. none, ("HP", 1), ("materialId", 4), ("mapRelated", 1), ("IsBreakByCollide2", 1), ("UnkBool3", 1), ("breakSfxId", 810000), ("behParamId0", 200),
+            ("Unk20", 1), ("Unk33", 5), ("aiSoundParamId", 3010), ("burnLifeTime", 15), ("breakUpdate", 0.5), ("burnInterval", 9999), ("BurnBehaviorTime", 10),
+            ("burnVfxId0", 830062), ("burnVfxId1", 830061), ("burnBehaviorId0", 9950), ("BurnTimeBegin1", 5), ("BurnTimeEnd1", 10)]);
+        var wall = Row(ds3, 301896, [.. none, ("HP", -1), ("materialId", -1), ("isAttackBacklash", 1), ("mapRelated", 1), ("burnLifeTime", 15), ("burnVfxId0", 830065), ("Unk20", 2), ("breakSfxId", 7)]);
+        var candle = Row(ds3, 344859, [.. none, ("HP", 1), ("Unk22", 1), ("Unk20", 4), ("aiSoundParamId", 3020)]);
+        var bonfire = Row(ds3, 100, [.. none, ("HP", -1), ("mapRelated", 1), ("burnLifeTime", 30), ("Unk22", 4)]);
+        Expect(ObjectActs.MissingFields(er, ds3).Count == 0, $"the settings' names are the tables' ({string.Join(", ", ObjectActs.MissingFields(er, ds3))})");
+        Expect(ObjectActs.WantedEffects(ds3).SetEquals([810000, 810030, 830061, 830062, 830065]) && ObjectActs.WantedBehaviors(ds3).SetEquals([9950]),
+            $"the dust and flames to convert, with the dust of an object that names none ({string.Join(" ", ObjectActs.WantedEffects(ds3))})");
+
+        var tally = new ObjectActs.Tally();
+        var ported = new ObjectActs.Ported(id => id is 830061 or 830065 ? null : 900_000_000 + id, id => 1_600_000_000 + id, id => 2_000_000 + id);
+        PARAM.Row Filled(int id, PARAM.Row source, bool breaks, bool solid = true, bool near = true)
+        {
+            var row = Row(er, id, ruin);
+            ObjectActs.Fill(row, source, solid, breaks, near, ported, tally);
+            return row;
+        }
+        double V(PARAM.Row row, string field) => Convert.ToDouble(row[field].Value);
+
+        var a = Filled(920000, chair, breaks: true);
+        Expect(V(a, "isBurn") == 1 && V(a, "behaviorType") == 0 && V(a, "burnTime") == 15 && V(a, "burnBraekRate") == 0.5 && V(a, "burnBulletInterval") == 9999 && V(a, "burnBulletDelayTime") == 10
+               && V(a, "burnSfxId") == 900_830_062 && V(a, "burnSfxId_1") == -1 && V(a, "burnSfxDelayTimeMin_1") == 5 && V(a, "burnSfxDelayTimeMax_1") == 10 && V(a, "burnBulletBehaviorId") == 1_600_009_950,
+            "a chair burns as in DS3 and lights its neighbours; a flame that wasn't converted stays off");
+        Expect(V(a, "breakSfxId") == 900_810_000 && V(a, "breakSfxCpId") == 200 && V(a, "BreakAiSoundID") == 2_003_010 && V(a, "breakStopTime") == 0 && V(a, "FragmentInvisibleTime") == 5
+               && V(a, "isBreakByEnemyCollide") == 1 && V(a, "isBreak_ByChrRide") == 1 && V(a, "isAttackBacklash") == 0 && V(a, "overrideMaterialId") == HitMaterials.Map(4)
+               && V(a, "navimeshFlag") == 1 && V(a, "navimeshFlag_after") == 0 && V(a, "collisionType") == 0,
+            "it breaks under an enemy or a foot with DS3's dust, noise and pieces, throws no blade back, and enemies path through it");
+        var b = Filled(920001, wall, breaks: false);
+        Expect(V(b, "isBurn") == 1 && V(b, "behaviorType") == 0 && V(b, "burnSfxId") == -1 && V(b, "breakSfxId") == -1 && V(b, "isAttackBacklash") == 1 && V(b, "overrideMaterialId") == -1
+               && V(b, "navimeshFlag") == 2 && V(b, "navimeshFlag_after") == 2 && V(b, "BreakAiSoundID") == 0,
+            "a wall that never breaks burns too, keeps its own material and stays shut to paths");
+        var c = Filled(920002, candle, breaks: true);
+        Expect(V(c, "collisionType") == ObjectActs.NoCameraCollision && V(c, "navimeshFlag") == 2 && V(c, "navimeshFlag_after") == 0 && V(c, "breakSfxId") == 900_810_030 && V(c, "isBurn") == 0 && V(c, "behaviorType") == 1,
+            "the camera passes a candlestick, which blocks paths until it is broken and raises both games' default dust");
+        var d = Filled(920003, bonfire, breaks: false);
+        Expect(V(d, "isBurn") == 0 && V(d, "behaviorType") == 1 && V(d, "collisionType") == 0, "a bonfire, whose burning shows nothing, stays as it was, and a rare collision type stays ordinary");
+        var e = Filled(920004, chair, breaks: false, solid: false);
+        var f = Filled(920005, wall, breaks: false, near: false);
+        Expect(V(e, "isBurn") == 0 && V(e, "navimeshFlag") == 0 && V(e, "breakSfxId") == -1 && V(e, "isAttackBacklash") == 0 && V(f, "isBurn") == 0 && V(f, "behaviorType") == 1,
+            "without collision nothing breaks, burns or blocks; a far copy doesn't burn");
+        Expect(tally.NoEffect.SetEquals([830061, 830065]) && tally.NoBehavior.Count == 0 && tally.Models("burn") == 2 && tally.Summary.Contains("830061"), tally.Summary);
+        Expect(ObjectActs.PathFlags(3) == (3, 3) && ObjectActs.PathFlags(0) == (0, 0), "the other path flags");
+    }
+
     private static void ObjectBreakRows()
     {
         var def = new PARAMDEF { ParamType = "ASSET_GEOMETORY_PARAM_ST", DataVersion = 1 };
-        foreach (var (type, name) in new[] { (PARAMDEF.DefType.u8, "behaviorType"), (PARAMDEF.DefType.s16, "hp"), (PARAMDEF.DefType.u16, "defense"),
-                     (PARAMDEF.DefType.f32, "FragmentInvisibleWaitTime"), (PARAMDEF.DefType.f32, "FragmentInvisibleTime") })
+        foreach (var (type, name) in new[] { (PARAMDEF.DefType.u8, "behaviorType"), (PARAMDEF.DefType.s16, "hp"), (PARAMDEF.DefType.u16, "defense") })
             def.Fields.Add(new PARAMDEF.Field(def, type, name) { Default = name == "hp" ? -1 : 0 });
         foreach (var name in new[] { "isBreakByPlayerCollide", "isAnimBreak", "isLadder", "isMoveObj" })
             def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, name) { BitSize = 1 });
@@ -773,8 +969,18 @@ public static partial class MapPortChecks
         var wall = param[920001];
         Expect((short)chair["hp"].Value == 1 && (ushort)wall["defense"].Value == 90 && (byte)wall["isBreakByPlayerCollide"].Value == 1 && (byte)chair["isBreakByPlayerCollide"].Value == 0,
             "DS3's hit points, defence and break-by-collide");
-        Expect((byte)chair["behaviorType"].Value == 0 && (float)chair["FragmentInvisibleWaitTime"].Value == 1.5f && (float)chair["FragmentInvisibleTime"].Value == 3f,
-            "Elden Ring's crate settings (behaviorType 0, pieces fade)");
+        Expect((byte)chair["behaviorType"].Value == 0, "behaviorType 0, as Elden Ring's crates have");
+        var ds3 = new PARAMDEF { ParamType = "OBJECT_PARAM_ST", DataVersion = 1 };
+        foreach (var name in new[] { "HP", "isBreakByPlayerCollide", "isAnimBreak" })
+            ds3.Fields.Add(new PARAMDEF.Field(ds3, PARAMDEF.DefType.s16, name));
+        bool CanBreak(short hp, short collide, short anim)
+        {
+            var row = new PARAM.Row(1, "", ds3);
+            (row["HP"].Value, row["isBreakByPlayerCollide"].Value, row["isAnimBreak"].Value) = (hp, collide, anim);
+            return ObjectPort.CanBreak(row);
+        }
+        Expect(CanBreak(1, 0, 0) && CanBreak(0, 0, 0) && CanBreak(-1, 0, 1) && !CanBreak(-1, 1, 0) && !CanBreak(-1, 0, 0),
+            "without hit points a player walking into it breaks nothing (o381041, 184 with its twin in the Catacombs): it stands, and is solid");
         Expect((short)param[920002]["hp"].Value == -1 && (short)param[920003]["hp"].Value == -1 && (byte)param[920003]["behaviorType"].Value == 1,
             "an object that breaks by animation, and a still one, never break");
         Expect((byte)param[920004]["isLadder"].Value == 1 && (byte)param[920004]["behaviorType"].Value == 0,
@@ -883,6 +1089,11 @@ public static partial class MapPortChecks
         skies.AddRows(assetParam, drawParam);
         Expect((int)assetParam[920007]["refDrawParamId"].Value == MapSkyDraw.RowFor(14312) && (int)assetParam[920008]["refDrawParamId"].Value == ObjectPort.DrawRowFor(14312),
             "an object that is a sky names a row of the skies'");
+        // The eclipse's sky, which no map shows from the start, lies behind every other.
+        var eclipse = ObjectPort.ForRows([new ObjectPort.Asset { Ds3Model = "o008960", Index = 7, Name = "AEG920_007", Converted = true, Radius = 13858, Dome = true, OtherState = true }]);
+        eclipse.AddRows(assetParam, drawParam);
+        Expect((int)assetParam[920007]["refDrawParamId"].Value == MapSkyDraw.OtherStateRow && MapSkyDraw.IsOurs(MapSkyDraw.OtherStateRow) && MapSkyDraw.OtherStateRow > MapSkyDraw.RowFor(14574),
+            "a sky of another state of the map is drawn before (behind) DS3's largest dome");
         // Without PartsDrawParam the objects keep the template's row.
         var alone = new PARAM { ParamType = assetDef.ParamType, Rows = [new PARAM.Row(template)] };
         port.AddRows(alone, null);

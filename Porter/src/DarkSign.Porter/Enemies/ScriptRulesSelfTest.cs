@@ -85,6 +85,8 @@ internal static class ScriptRulesSelfTest
         public readonly HashSet<int> Effects = [];
         public readonly Dictionary<int, double> Env = [];
         public readonly List<string> Did = [];
+        /// <summary>The moves it has, for the functions that look.</summary>
+        public readonly HashSet<int> Moves = [];
 
         /// <summary>The game's shared functions as stand-ins that only say they were asked, with what.</summary>
         public void LoadShared()
@@ -98,12 +100,25 @@ internal static class ScriptRulesSelfTest
             g["act"] = Say(a => Did.Add("act " + string.Join(" ", a)));
             g["Fire"] = Say(a => Did.Add((string)a[0]!));
             g["Replanning"] = Say(_ => Did.Add("replan"));
+            g["ExecAttack"] = Say(a => Did.Add($"attack {a[0]}"));
             g["SetVariable"] = Say(a => Did.Add($"{a[0]}={a[1]}"));
             g["GetRandomIndex"] = (Host)(_ => 2.0);
             g["GetDeathType"] = (Host)(_ => 0.0);
             g["IsSpDamageAllowed"] = (Host)(_ => 1.0);
+            g["IsExistAnime"] = (Host)(a => Moves.Contains((int)(double)a[0]!) ? 1.0 : 0.0);
+            // The side it was hit from (222: 3 = behind, the move after the front one), or the front, or none.
+            double Side(int first) => Env.GetValueOrDefault(222) == 3 && Moves.Contains(first + 1) ? 3 : Moves.Contains(first) ? 2 : -1;
+            g["GetDirOfPlayableDamage"] = (Host)(a => Side((int)(double)a[0]!));
+            g["ExecDamageDefault"] = (Host)(a =>
+            {
+                int first = 7990 + 10 * (int)(double)a[0]!;
+                var side = Side(first);
+                if (side >= 0)
+                    Did.Add($"flinch {first}{(side == 3 ? " from behind" : "")}");
+                return side >= 0 ? 1.0 : 0.0;
+            });
             g["math"] = new Dictionary<string, object?> { ["random"] = (Host)(_ => 1.0) };
-            foreach (var f in ScriptRules.Rules.Select(r => r.Function).Distinct())
+            foreach (var f in ScriptRules.Rules.Concat(ScriptRules.Reactions).Concat(ScriptRules.Always).Select(r => r.Function).Distinct())
                 g[f] = (Host)(a => { if (f != "IsDead") Did.Add($"shared {f}({string.Join(",", a)})"); return f == "IsDead" ? Env.GetValueOrDefault(1000) <= 0 ? 1.0 : 0.0 : 7.0; });
         }
 
@@ -179,6 +194,83 @@ internal static class ScriptRulesSelfTest
         body.LoadShared();
         body.Script.Run(script.Main, []);
         Expect("the script run again after the shared one has its rules in front again", Hit + "W_Event20000, = 1", "ExecDamage", two, [5741], large);
+
+        // DS3's reactions to a hit, for every character: which move, from the moves it has.
+        var (reacting, reactingNote) = ScriptRules.Apply(Own(), null, [.. ScriptRules.For(new HashSet<int> { 5710 }), .. ScriptRules.Reactions]);
+        var hollow = new Body();
+        hollow.LoadShared();
+        // The shared functions that find nothing to play.
+        foreach (var f in (string[])["ExecDamageExLarge", "ExecSpDamage", "ExecWeakDamage"])
+            hollow.Script.Globals[f] = (Host)(_ => 0.0);
+        hollow.Script.Run(BehaviourScript.Read(reacting!).Main, []);
+        void Reacts(string what, string want, string function, object?[] args, int[] moves, int[] effects, params (int, double)[] now)
+        {
+            hollow.Moves.Clear();
+            hollow.Moves.UnionWith(moves);
+            var got = hollow.Ask(function, args, effects, now);
+            check($"hit reactions: {what}{(got == want ? "" : $" ({got}, want {want})")}", got == want);
+        }
+        int[] all = [8000, 8001, 8010, 8011, 8020, 8021, 8100, 8101, 8700, 8701], few = [8020, 8021];
+        Reacts("a light hit is DS3's small flinch", "flinch 8000, = 1", "ExecNewDamageDefault", [1.0], all, []);
+        Reacts("... from behind", "flinch 8000 from behind, = 1", "ExecNewDamageDefault", [1.0], all, [], (222, 3));
+        Reacts("... nothing for a character DS3 gives only the large one", "= 0", "ExecNewDamageDefault", [1.0], few, []);
+        Reacts("... the large one for a large hit", "flinch 8020, = 1", "ExecNewDamageDefault", [3.0], few, []);
+        Reacts("the lightest hit makes no one flinch", "= 0", "ExecNewDamageDefault", [2.0], all, [], (236, 8));
+        Reacts("Vordt's own rule comes first", "= 0", "ExecNewDamageDefault", [3.0], all, [5710]);
+        Reacts("a jump attack is no more than its hit", "= 0", "ExecJumpDamage", [4.0, 0.0, 1.0], all, [], (1116, 1));
+        Reacts("a small blow throws a body that has only the large fall", "act 141 5, act 159 0, replan, W_DamageLargeBlow, = 1", "ExecDamageExLarge", [7.0], [8101], []);
+        Reacts("a large blow, one that has only the small", "act 141 4, act 159 0, replan, W_DamageSmallBlow, = 1", "ExecDamageExLarge", [4.0], [8100], []);
+        Reacts("a broken stance staggers from the side of the hit", "IndexDamageDirection=3, act 141 3, replan, W_SABreak, = 1", "ExecSaBreakDamage", [1.0, 1.0], all, [], (329, 1), (222, 3));
+        Reacts("... without a move for it, the largest flinch there is", "flinch 8020, = 1", "ExecSaBreakDamage", [1.0, 1.0], few, [], (329, 1));
+        Reacts("... or a smaller one", "flinch 8000, = 1", "ExecSaBreakDamage", [1.0, 1.0], [8000], [], (329, 1));
+        Reacts("... or nothing", "= 0", "ExecSaBreakDamage", [1.0, 1.0], [], [], (329, 1));
+        Reacts("... Vordt keeps his", "= 0", "ExecSaBreakDamage", [1.0, 1.0], all, [5710], (329, 1));
+        Reacts("a stance that holds is left to the shared script", "shared ExecSaBreakDamage(1,1), = 7", "ExecSaBreakDamage", [1.0, 1.0], all, []);
+        Reacts("... and so is a fall the character has", "= 0", "ExecDamageExLarge", [7.0], all, []);
+        check($"hit reactions: the report counts them ({reactingNote})", reactingNote.Contains($", {ScriptRules.Reactions.Count} of them its reactions to a hit", StringComparison.Ordinal));
+        check("hit reactions: none without every shared function they need",
+            !ScriptRules.CanReact(Own(BehaviourCode.Build("ExecNewDamageDefault", 1, []))) && !ScriptRules.CanReact([1, 2, 3]) && ScriptRules.CanReact(null)
+            && ScriptRules.CanReact(Own([.. new[] { ("ExecNewDamageDefault", 1), ("ExecJumpDamage", 3), ("ExecDamageExLarge", 1), ("ExecSaBreakDamage", 2),
+                ("ExecDamageDefault", 1), ("GetDirOfPlayableDamage", 2), ("IsExistAnime", 1) }.Select(f => BehaviourCode.Build(f.Item1, f.Item2, []))])));
+
+        // What every character does DS3's way, whatever moves it has.
+        var (always, alwaysNote) = ScriptRules.Apply(Own(), null, ScriptRules.Always);
+        var waiting = new Body();
+        waiting.LoadShared();
+        waiting.Script.Run(BehaviourScript.Read(always!).Main, []);
+        void Waits(string what, string want, string function, object?[] args, int[] effects, params (int, double)[] now)
+        {
+            var got = waiting.Ask(function, args, effects, now);
+            check($"every character: {what}{(got == want ? "" : $" ({got}, want {want})")}", got == want);
+        }
+        const int Seen = ScriptRules.SeenMark - ScriptRules.OwnBase;
+        Waits("a praying hollow that notices someone, or wants to move, stays on its knees", "= 0", "ExecTransToBattleFromIdleUnique", [700.0], [], (1008, 6), (106, 3000));
+        Waits("... and gets up when put to sleep, as Elden Ring's do", "shared ExecTransToBattleFromIdleUnique(700), = 7", "ExecTransToBattleFromIdleUnique", [700.0], [], (362, 1));
+        const string Passive = "shared ExecPassiveTransition(1,0,0,0), = 7";
+        Waits("one that sees its target from afar is marked for the map's scripts", $"act 2002 {ScriptRules.SeenMark}, {Passive}", "ExecPassiveTransition", [1.0, 0.0, 0.0, 0.0], [], (1008, 2));
+        Waits("... once while the mark lasts", Passive, "ExecPassiveTransition", [1.0, 0.0, 0.0, 0.0], [Seen], (1008, 2));
+        Waits("... not one that fights already", Passive, "ExecPassiveTransition", [1.0, 0.0, 0.0, 0.0], [], (1008, 6));
+        Waits("a guard attack is made from any stance", "attack 3104, = 1", "ExecAIAttack", [3104.0, 0.0], []);
+        Waits("... every other attack is the shared script's", "shared ExecAIAttack(3000,0), = 7", "ExecAIAttack", [3000.0, 0.0], []);
+        Waits("a landing from 30 m doesn't kill what has health left", "= 0", "IsDead", [], [], (201, 1), (224, 3000));
+        Waits("... what has none is dead", "= 1", "IsDead", [], [], (201, 1), (224, 3000), (1000, 0));
+        Waits("one that is killed in the air falls on", "= 0", "ExecLand", [0.0], [], (201, 0), (224, 3000), (1000, 0), (256, 1));
+        Waits("... and dies after 60 m, alive or not", "W_DeathStartDefault, = 1", "ExecLand", [0.0], [], (201, 0), (224, 6100));
+        Waits("... not before", "= 0", "ExecLand", [0.0], [], (201, 0), (224, 5900));
+        Waits("... unless an effect forbids it", "= 0", "ExecLand", [0.0], [], (201, 0), (224, 6100), (305, 1));
+        Waits("... one that fell off a ladder dead is the shared script's", "shared ExecLand(4), = 7", "ExecLand", [4.0], [], (201, 0), (224, 6100));
+        Waits("... and so is a landing, and a place where falling kills", "shared ExecLand(0), = 7", "ExecLand", [0.0], [], (201, 1), (224, 3000));
+        Waits("... where falling kills", "shared ExecLand(0), = 7", "ExecLand", [0.0], [], (201, 0), (202, 2));
+        Waits("a step off a low ledge needs no landing", "act 158, W_Idle, = 1", "ExecLand", [0.0], [], (201, 1), (224, 150));
+        Waits("... unless the drop killed it", "shared ExecLand(0), = 7", "ExecLand", [0.0], [], (201, 1), (224, 150), (1000, 0));
+        Waits("... or a script waits to move it", "shared ExecLand(0), = 7", "ExecLand", [0.0], [], (201, 1), (224, 150), (346, 1));
+        Waits("... a higher one does", "shared ExecLand(0), = 7", "ExecLand", [0.0], [], (201, 1), (224, 250));
+        const int Pushed = 6000 - ScriptRules.OwnBase, NotPushed = 6020 - ScriptRules.OwnBase;
+        Waits("a small deacon a big one walks into steps aside, to the right", Hit + "W_Event20003, = 1", "ExecDamage", two, [Pushed], (334, 1), (222, 1), (236, 8));
+        Waits("... or away from it", Hit + "W_Event20000, = 1", "ExecDamage", two, [Pushed], (334, 1), (222, 2), (236, 8));
+        Waits("... not while nothing pushes it", "shared ExecDamage(0,1), = 7", "ExecDamage", two, [Pushed, NotPushed], (334, 1), (222, 2), (236, 8));
+        Waits("... and nobody else does", "shared ExecDamage(0,1), = 7", "ExecDamage", two, [], (334, 1), (222, 2), (236, 8));
+        check($"every character: the report counts them ({alwaysNote})", alwaysNote.EndsWith($", {ScriptRules.Always.Count} its waiting pose, alert state, guard attacks, falls and shoves", StringComparison.Ordinal));
 
         check("script rules: a character gets the rules of the marks it carries, all of them",
             ScriptRules.For(new HashSet<int> { 5741, 400 }).Select(r => r.Function).SequenceEqual(["ExecDamage", "ExecDeath"]) && ScriptRules.For(new HashSet<int> { 5712 }).Count == 0);

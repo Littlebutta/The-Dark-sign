@@ -1,6 +1,6 @@
 /* Standalone boss fights for bosses the F1 menu spawns (Porter Maps/BossSpawns.cs writes darksign_boss_spawns.tsv).
-   Elden Ring's event scripts never see characters the debug creator spawns (1.0.410), so a spawned DS3 boss came
-   alone, with no health bar and no music, and its later stages never arrived. The menu does those itself:
+   Elden Ring's event scripts don't see characters the debug creator spawns by themselves (1.0.410), so a spawned DS3
+   boss came alone, with no health bar and no music, and its later stages never arrived. The menu does those itself:
 
    - the boss's fight partners (the Twin Princes, both demons, the Watchers' second) are spawned with it, placed
      around it as DS3's map had them, turned to face the way the player faces;
@@ -9,6 +9,10 @@
      boss bars, CSFeMan's boss_health_displays: fmg id + character handle, fromsoftware-rs fe_man.rs; CREDITS.md),
      plays its boss music (the DS3 track the music player has, music.cpp) or spawns its later character;
    - a bar goes once its character has been dead for a moment; the music fades once every barred character is dead.
+
+   A fight with scripts of its own in DS3 (Pontiff's clone, Friede's three stages, the Nameless King; Porter Maps/
+   SpawnKits.cs) runs those: spawnlookup.c lets the scripts see the menu's characters, the menu spawns everyone the
+   scripts name under the numbers they were given, turns the fight's start flag on, and keeps the bars and the music.
 
    Off with DKSIGN_NO_BOSS_FIGHTS=1 (bosses then spawn alone, as before). */
 #ifndef DKSIGN_BOSSFIGHT_H
@@ -27,6 +31,7 @@ extern "C" {
 #define DKS_FIGHT_STEPS 16
 #define DKS_STEP_ACTIONS 8
 #define DKS_FIGHT_NAME 64
+#define DKS_SCRIPT_CHARS 10
 
 enum { DKS_WHEN_START = 0, DKS_WHEN_HP = 1, DKS_WHEN_FX = 2 };
 
@@ -53,6 +58,19 @@ typedef struct {
     DksFightAction actions[DKS_STEP_ACTIONS];
 } DksFightStep;
 
+/* A fight's own scripts in common.emevd: they can be started once per round, each round with its flags and entity
+   numbers ("first" is round 0's, "step" how far the next round's are). */
+typedef struct {
+    int rounds; /* 0: the fight has none */
+    uint32_t start, start_step;   /* turned on once the characters stand */
+    uint32_t taken, taken_step;   /* on while the round is used; every flag is off again after a load */
+    uint32_t done, done_step;     /* the scripts turn it on when the fight is won */
+    uint32_t entity, entity_step; /* the first character's number, the others' follow */
+    int chars_len;
+    DksFightChar chars[DKS_SCRIPT_CHARS]; /* the first stage, then its partners; places as seen from the first */
+    int as[DKS_SCRIPT_CHARS];             /* its index among the fight's characters, -1 = only the scripts have it */
+} DksFightScripts;
+
 typedef struct {
     int chr, npc_param; /* the boss (character 0) */
     char name[DKS_FIGHT_NAME];
@@ -60,10 +78,11 @@ typedef struct {
     DksFightChar chars[DKS_FIGHT_CHARS];
     int steps_len;
     DksFightStep steps[DKS_FIGHT_STEPS];
+    DksFightScripts scripts;
 } DksFight;
 
-/* One line of darksign_boss_spawns.tsv: "model\tNpcParam\tname\tcharacters\tsteps" (BossSpawns.cs). Returns 1 if
-   valid. Characters or steps that don't parse are skipped; a step whose condition names a character beyond the list
+/* One line of darksign_boss_spawns.tsv: "model\tNpcParam\tname\tcharacters\tsteps[\tscripts]" (BossSpawns.cs; the scripts'
+   column is SpawnKits.cs Column; one that doesn't parse whole leaves the fight without scripts). Returns 1 if valid. Characters or steps that don't parse are skipped; a step whose condition names a character beyond the list
    is dropped. A character is "cNNNN:NpcParam:ThinkParam:dx:dy:dz:late[:look]": a person (c0000: the Champion's
    Gravetender, Halflight) needs its look (CharaInitParam), else it doesn't parse; a fight led by one is valid only
    with that look. */
@@ -87,6 +106,15 @@ const DksFight *dks_fight_for(int chr, int npc_param);
 
 /* The loaded fights (dks_fights_load); returns how many. */
 int dks_fights(const DksFight **out);
+
+/* The fight a boss begins: dks_fight_for, or the one whose scripts have it as their first stage (Gael, whose fight is
+   listed under his second); *leads is 0 for the latter, which only its scripts can run. */
+const DksFight *dks_fight_of(int chr, int npc_param, int *leads);
+
+/* Spawns a whole fight whose own scripts run it: its first stage at boss_at, facing (fx, fz). Returns the first stage's
+   entity, or 0 when it has none or can't (no round left before the next load, the scripts can't see spawns): then the
+   caller spawns the boss and calls dks_fight_begin. */
+uint32_t dks_fight_begin_scripted(const DksFight *fight, const float boss_at[3], float fx, float fz);
 
 /* A fight begins: its boss was just queued with entity boss_entity at boss_at, facing (fx, fz). Queues the partners
    (spawn.c) and remembers the fight. */

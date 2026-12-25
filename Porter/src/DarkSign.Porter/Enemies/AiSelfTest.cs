@@ -170,11 +170,11 @@ public static class AiSelfTest
             [
                 // self:HasSpecialEffectId(TARGET_SELF, 5020)            -> 700005020
                 Op(11, 2, 0, K + 0), Get(1, 4), LoadK(5, 2), Op(25, 2, 4, 2),
-                // self:HasSpecialEffectId(TARGET_ENE_0, 3000)           -> kept: the player's effect
+                // self:HasSpecialEffectId(TARGET_ENE_0, 3000)           -> 690004600: the row of the item that gives it
                 Op(11, 2, 0, K + 0), Get(3, 4), LoadK(5, 4), Op(25, 2, 4, 2),
                 // goal:AddSubGoal(TARGET_SELF, 3000)                    -> kept: not an effect check
                 Op(11, 2, 1, K + 9), Get(1, 4), LoadK(5, 4), Op(25, 2, 4, 1),
-                // self:HasSpecialEffectId(TARGET_SELF, 3000)            -> 700003000, while the AddSubGoal's 3000 stays
+                // self:HasSpecialEffectId(TARGET_SELF, 3000)            -> the same, while the AddSubGoal's 3000 stays
                 Op(11, 2, 0, K + 0), Get(1, 4), LoadK(5, 4), Op(25, 2, 4, 2),
                 // self:HasSpecialEffectId(TARGET_SELF, 100)             -> kept: DS3 has no such effect
                 Op(11, 2, 0, K + 0), Get(1, 4), LoadK(5, 10), Op(25, 2, 4, 2),
@@ -188,26 +188,32 @@ public static class AiSelfTest
         var spConstants = spFn.Constants.ToList();
         var spChunk = new HksChunk { Header = Header, Main = new HksChunk.Function { Name = "=(none)", Instructions = [HksChunk.Return] } };
         spChunk.Main.Functions.Add(spFn);
-        var spFound = new SortedSet<int>();
-        int spRenumbered = AiPort.RenumberSpEffectIds(spChunk, id => id != 100, spFound, out int spSkipped);
+        var spFound = new SortedDictionary<int, int>();
+        int? Row(int id) => AiPort.RowOf(id, e => e != 100, new Dictionary<int, int> { [3000] = 690_004_600 });
+        int spRenumbered = AiPort.RenumberSpEffectIds(spChunk, Row, spFound, out int spSkipped);
         var spRead = HksChunk.Read(spChunk.Write()).Main.Functions[0];
         double? LoadedAt(int i) => spRead.Constants[HksChunk.Bx(spRead.Instructions[i])].AsNumber;
         double? ComparedAt(int i) => spRead.Constants[(int)((spRead.Instructions[i] >> 6) & 0x1FF) - K].AsNumber;
-        Check("AI: a DS3 SpEffect a script checks on itself becomes the ported row (700,000,000 + ID); the player's, other numbers and effects DS3 lacks stay",
-            spRenumbered == 4 && spSkipped == 0 && spFound.SequenceEqual([3000, 5020, 13020])
-            && LoadedAt(2) == 700005020 && LoadedAt(6) == 3000 && LoadedAt(10) == 3000 && LoadedAt(14) == 700003000 && LoadedAt(18) == 100
+        Check("AI: a DS3 SpEffect a script asks about becomes its row, whoever carries it: the enemy port's (700,000,000 + ID) or the item's that gives it; other numbers and effects DS3 lacks stay",
+            spRenumbered == 5 && spSkipped == 0 && spFound.SequenceEqual(new SortedDictionary<int, int> { [3000] = 690_004_600, [5020] = 700_005_020, [13020] = 700_013_020 })
+            && LoadedAt(2) == 700005020 && LoadedAt(6) == 690004600 && LoadedAt(10) == 3000 && LoadedAt(14) == 690004600 && LoadedAt(18) == 100
             && LoadedAt(22) == 700013020 && ComparedAt(27) == 700013020 && spRead.Constants[4].AsNumber == 3000);
-        var keptChunk = new HksChunk { Header = Header, Main = new HksChunk.Function { Name = "=(none)", Instructions = [HksChunk.Return] } };
-        keptChunk.Main.Functions.Add(new HksChunk.Function
+        var othersChunk = new HksChunk { Header = Header, Main = new HksChunk.Function { Name = "=(none)", Instructions = [HksChunk.Return] } };
+        othersChunk.Main.Functions.Add(new HksChunk.Function
         {
             Constants = spConstants,
             Instructions = [Op(11, 2, 0, K + 5), Get(3, 4), LoadK(5, 6), Op(25, 2, 4, 1), Op(11, 3, 0, K + 7), LoadK(5, 8), Op(25, 3, 3, 2), Op(21, 0, 3, K + 6), HksChunk.Return],
         });
-        Check("AI: effects checked on the team leader (Pontiff's clone checking Pontiff) count as the script's own side; the player's don't",
-            AiPort.OwnSide("TARGET_TEAM_LEADER") && AiPort.OwnSide("TARGET_SELF") && AiPort.OwnSide("TARGET_FRI_0")
-            && !AiPort.OwnSide("TARGET_ENE_0") && !AiPort.OwnSide("TARGET_LOCALPLAYER"));
-        Check("AI: an interrupt compared with an effect observed on the player keeps DS3's number",
-            AiPort.RenumberSpEffectIds(keptChunk, _ => true, null, out _) == 0);
+        Check("AI: what a script asks: its effects are listed once each, observed ones of the player too",
+            AiPort.AskedEffects([new BND4 { Files = [new BinderFile { ID = 1, Name = "a_battle.lua", Bytes = othersChunk.Write() }] }]).SequenceEqual([13020])
+            && AiPort.RenumberSpEffectIds(othersChunk, Row, null, out _) == 2);
+        Check("AI: what the player does by itself has one row in both games: rolling 440 is Elden Ring's 430, water 4300 is 4190, lying down stays 90; a weapon move's port knows them too",
+            Row(440) == 430 && Row(4300) == 4190 && Row(90) == 90 && Row(4101) == 4101 && Row(100) is null && ScriptMarks.OfPlayer(440) && !ScriptMarks.OfPlayer(30));
+        Check("AI: what the shared scripts read off an enemy at rest (run on patrol, stop at each point, leave the formation) keeps its number for DS3's map scripts too",
+            new[] { 5000, 5001, 5002 }.All(id => ChrEffects.SpEffectId(id) == id && !ScriptMarks.OfPlayer(id)));
+        Check("effects: the report port-weapons leaves names each effect's row; skipped ones and the header are none",
+            SpEffectPort.ReadReport(["DS3 effect\tDS3 name\tElden Ring effect\thow\tdetail", "103504000\tMiracle - Replenishment\t690050400\tvalues\t", "3020\t\t-1\tskipped\tx"])
+                .SequenceEqual(new Dictionary<int, int> { [103504000] = 690050400 }));
 
         // ---- AiPort ----
         // Elden Ring: goal 223000 is its own; logic 10000 is the same as DS3's; Common_Func is Elden Ring's.
@@ -336,7 +342,8 @@ public static class AiSelfTest
             Instructions = [Op(11, 12, 1, 250), Get(1, 14), Get(2, 15), Op(25, 12, 4, 2), HksChunk.Return],
         };
         var wolfDs3 = Binder((1000, "goal_list.lua", List(("GOAL_Wolf_604000_Battle", 604000))), (1001, "logic_list.lua", List(("LOGIC_ID_Common10000", 10000))));
-        var wolfMap = Binder((1100, "604000_battle.lua", Script(["RegisterTableGoal", "GOAL_Wolf_604000_Battle"], ("Wolf_Act", asks("TARGET_SELF")), ("Other_Act", asks("TARGET_FRI_0")))));
+        var wolfMap = Binder((1100, "604000_battle.lua", Script(["RegisterTableGoal", "GOAL_Wolf_604000_Battle"], ("Wolf_Act", asks("TARGET_SELF")), ("Other_Act", asks("TARGET_FRI_0")),
+            ("Greet_Act", Reads("NPC_ATK_Gesture03", "NPC_ATK_Gesture00", "NPC_ATK_R1")))));
         var wolfAi = new AiPort(erCommon, new DCX.NoCompressionInfo(), _ => false, [("/script/aicommon.luabnd.dcx", wolfDs3), ("/script/m45_00_00_00.luabnd.dcx", wolfMap)]);
         var wolfGoal = wolfAi.PortBattle(604000).Er ?? 0;
         var wolfOut = wolfAi.Finish();
@@ -346,12 +353,106 @@ public static class AiSelfTest
             act.Instructions.Count == 5 && act.Instructions[0] == Op(0, 13, 1, 0) && HksChunk.Op(act.Instructions[1]) == 5 && HksChunk.A(act.Instructions[1]) == 12
             && act.Constants[HksChunk.Bx(act.Instructions[1])].AsString == "Ds3_IsLockOnTarget" && act.Instructions[2] == Get(1, 14) && act.Instructions[3] == Op(25, 12, 3, 2)
             && wolf["Other_Act"].Instructions[0] == Op(11, 12, 1, 250) && wolfAi.ReportLines().Any(l => l.Contains("1 engine calls Elden Ring lacks") && l.Contains("1 calls of a shape")));
+        Check("AI: a person's script asks for Elden Ring's number of the gesture DS3's number means (3 bows, 0 beckons), once each",
+            HksChunk.ReadGlobals(wolf["Greet_Act"]).Order(StringComparer.Ordinal).SequenceEqual(["NPC_ATK_Gesture00", "NPC_ATK_Gesture14", "NPC_ATK_R1"])
+            && wolf["Greet_Act"].Instructions[0] is var bow && wolf["Greet_Act"].Constants[HksChunk.Bx(bow)].AsString == "NPC_ATK_Gesture00"
+            && wolfAi.ReportLines().Any(l => l.Contains("2 gestures in 1 people's scripts")));
         var wolfCommon = BND4.Read(wolfOut.First(o => o.Path == AiPort.CommonPath).Bytes);
         var lockedOn = wolfCommon.Files.FirstOrDefault(f => ItemText.Leaf(f.Name) == "engine_calls_ds3.lua") is { } ec ? HksChunk.Read(ec.Bytes).GlobalFunctions().GetValueOrDefault("Ds3_IsLockOnTarget") : null;
         Check("AI: the function asks whether the enemy is in front of who looks at it, through a call Elden Ring's own scripts use; aicommon's global list names it",
             lockedOn is { } lo && lo.Fixed[5] == 2 && lo.Constants[0].AsString == "IsInsideTargetEx" && lo.Instructions[0] == Op(11, 2, 0, 250) && lo.Instructions[6] == Op(25, 2, 7, 2)
             && lo.Instructions[7] == Op(27, 2, 2, 0) && lo.Constants[HksChunk.Bx(lo.Instructions[1])].AsString == "TARGET_SELF" && lo.Instructions[2] == Op(0, 5, 1, 0)
             && LUAGNL.Read(wolfCommon.Files.First(f => f.ID == 1000000).Bytes).Globals.Contains("Ds3_IsLockOnTarget") && !ai.ReportLines().Any(l => l.Contains("engine_calls")));
+
+        // A logic of a DS3 enemy's own starts as Elden Ring's common one does (OwnLogic): notes cleared, ladders seen to.
+        BND4 startCommon(params string[] functions) => Binder((1000, "goal_list.lua", List(("GOAL_COMMON_Wait", 2000))), (1001, "logic_list.lua", List(("LOGIC_ID_Common10000", 10000))),
+            (1002, "common_logic_func.lua", Script([], [.. functions.Select(f => (f, Reads()))])), (1000000, "aiCommon.luagnl", new LUAGNL(false, true).Write()));
+        var ownDs3 = Binder((1000, "goal_list.lua", List(("GOAL_COMMON_Wait", 2000))), (1001, "logic_list.lua", List(("LOGIC_ID_Wolf604000", 604000), ("LOGIC_ID_Hole123000", 123000))),
+            (1002, "common_logic_func.lua", Script([], (OwnLogic.Shared, Reads()))));
+        var ownMap = Binder((1100, "604000_logic.lua", Script([], ("Wolf604000_Logic", Reads(OwnLogic.Shared)))), (1101, "123000_logic.lua", Script([], ("Hole123000_Logic", Reads("GOAL_COMMON_Wait")))));
+        (AiPort Ai, string[] Wolf, HksChunk.Function? Start, bool Listed) started(params string[] functions)
+        {
+            var port = new AiPort(startCommon(functions), new DCX.NoCompressionInfo(), _ => false, [("/script/aicommon.luabnd.dcx", ownDs3), ("/script/m45_00_00_00.luabnd.dcx", ownMap)]);
+            port.PortLogic(604000);
+            port.PortLogic(123000);
+            var files = port.Finish();
+            var common = files.FirstOrDefault(o => o.Path == AiPort.CommonPath).Bytes is { } c ? BND4.Read(c) : null;
+            return (port, [.. HksChunk.ReadGlobals(HksChunk.Read(BND4.Read(files.First(o => o.Path == AiPort.LogicPath(604000)).Bytes).Files[0].Bytes).GlobalFunctions()["Wolf604000_Logic"])],
+                common?.Files.FirstOrDefault(f => ItemText.Leaf(f.Name) == "own_logic_ds3.lua") is { } o ? HksChunk.Read(o.Bytes).GlobalFunctions().GetValueOrDefault(OwnLogic.Name) : null,
+                common is not null && LUAGNL.Read(common.Files.First(f => f.ID == 1000000).Bytes).Globals.Contains(OwnLogic.Name));
+        }
+        var ownStart = started([.. OwnLogic.Calls]);
+        Check("AI: a DS3 logic that hands over to the shared one clears the notes and sees to ladders first, as Elden Ring's common logic does; one that doesn't hand over stays",
+            ownStart.Wolf.SequenceEqual([OwnLogic.Name]) && ownStart.Listed && ownStart.Ai.ReportLines().Any(l => l.Contains("1 logics of DS3's own start") && l.Contains("604000_logic.lua"))
+            && ownStart.Start is { } start && start.Fixed[5] == 1 && start.Fixed[7] == 3
+            && start.Instructions.Where(i => HksChunk.Op(i) == 5).Select(i => start.Constants[HksChunk.Bx(i)].AsString).SequenceEqual(OwnLogic.Calls)
+            // "if the second says it did something, that was all": true goes on to the jump over the last call.
+            && start.Instructions[5] == Op(25, 1, 2, 2) && start.Instructions[6] == Op(24, 1, 1, 0) && start.Instructions[7] == PathActs.JumpTo(7, 9)
+            && start.Instructions[8] == PathActs.JumpTo(8, 12) && start.Instructions[12] == HksChunk.Return && start.Instructions.Count == 13);
+        var ownMissing = started(OwnLogic.Shared);
+        Check("AI: ... and hands over as before when Elden Ring's shared scripts lack those two", ownMissing.Wolf.SequenceEqual([OwnLogic.Shared]) && ownMissing.Start is null);
+
+        // DS3 loads a map's scripts into one place: of two functions of one name the last counts for both (AiPort.LastDefinitions).
+        // The serpent-men's second script comes after the first in their map; two maps that disagree settle nothing.
+        byte[] serpent(string act, string dodge) => Script(["RegisterTableGoal", "GOAL_Serpent_139010_Battle"], ("Serpent_Act", Reads(act)), ("Serpent_Dodge", Reads(dodge)));
+        byte[] copied(string act, string dodge) => Script([], ("Serpent_Act", Reads(act)), ("Serpent_Dodge", Reads(dodge)));
+        var serpentAi = new AiPort(erCommon, new DCX.NoCompressionInfo(), _ => false,
+        [
+            ("/script/aicommon.luabnd.dcx", Binder((1000, "goal_list.lua", List(("GOAL_Serpent_139010_Battle", 139010))), (1001, "logic_list.lua", List(("LOGIC_ID_Common10000", 10000))))),
+            ("/script/m30_00_00_00.luabnd.dcx", Binder((1058, "139010_battle.lua", serpent("FirstAct", "FirstDodge")))),
+            ("/script/m32_00_00_00.luabnd.dcx", Binder((1212, "139020_battle.lua", copied("SecondAct", "SecondDodge")), (1211, "139010_battle.lua", serpent("FirstAct", "FirstDodge")))),
+            ("/script/m35_00_00_00.luabnd.dcx", Binder((1100, "139030_battle.lua", Script([], ("Serpent_Dodge", Reads("ThirdDodge")))), (1101, "139010_battle.lua", serpent("FirstAct", "FirstDodge")))),
+        ]);
+        var serpentGoal = serpentAi.PortBattle(139010).Er ?? 0;
+        var serpentMan = HksChunk.Read(BND4.Read(serpentAi.Finish().First(o => o.Path == AiPort.BattlePath(serpentGoal)).Bytes).Files[0].Bytes).GlobalFunctions();
+        Check("AI: a function a later script of the same DS3 map replaces is ported as the last one, unless the maps disagree",
+            HksChunk.ReadGlobals(serpentMan["Serpent_Act"]).SequenceEqual(["SecondAct"]) && HksChunk.ReadGlobals(serpentMan["Serpent_Dodge"]).SequenceEqual(["FirstDodge"])
+            && serpentAi.ReportLines().Any(l => l.Contains("DS3 functions another script") && l.Contains("139010_battle.lua: Serpent_Act") && !l.Contains("139010_battle.lua: Serpent_Dodge")));
+
+        // A call Elden Ring takes one value more of (AiPort.LongerCalls): "if r1 == 7 then ai:ChangeEquipItem(2) end; ai:Go()"
+        // of a DS3 person, with a jump to the call itself ("x and 2 or 3" ends on one) and one over it.
+        static uint jump(int from, int to) => Op(20, 0) | (uint)(to - from - 1 + 131071) << 6;
+        HksChunk.Function picks(int values) => new()
+        {
+            Constants = [HksChunk.Constant.Text("ChangeEquipItem"), HksChunk.Constant.Number(2), HksChunk.Constant.Number(7), HksChunk.Constant.Text("Go")],
+            Instructions =
+            [
+                Op(21, 0, 1, 252), jump(1, 7), Op(11, 3, 0, 250), LoadK(5, 1), jump(4, 6), LoadK(5, 2), Op(25, 3, values + 2, 1),
+                Op(11, 3, 0, 253), Op(25, 3, 2, 1), jump(9, 1), HksChunk.Return,
+            ],
+        };
+        var thief = HksChunk.Read(Script([], ("Thief_Act", picks(1)), ("Odd_Act", picks(2))));
+        int given = thief.AddArguments(AiPort.LongerCalls, out int notGiven);
+        var drink = thief.GlobalFunctions()["Thief_Act"];
+        Check("AI: a call Elden Ring takes one value more of gets it (a person's ChangeEquipItem: the quick items), and every jump still goes where it went",
+            given == 1 && notGiven == 1 && drink.Instructions.Count == 12 && HksChunk.Op(drink.Instructions[6]) == 1 && HksChunk.A(drink.Instructions[6]) == 6
+            && drink.Constants[HksChunk.Bx(drink.Instructions[6])].AsNumber == 0 && drink.Instructions[7] == Op(25, 3, 4, 1) && drink.Fixed[7] >= 7
+            && drink.Instructions[1] == jump(1, 8) && drink.Instructions[4] == jump(4, 6) && drink.Instructions[10] == jump(10, 1)
+            && thief.GlobalFunctions()["Odd_Act"].Instructions.SequenceEqual(picks(2).Instructions));
+
+        // A person's leaping attack (PersonMoves): "if r1 == 7 then r0:AddSubGoal(<kind>, 10, NPC_ATK_Up_R2, <target>, 999, 0, 0) end; r0:Go()".
+        HksChunk.Function leaps(string key, int values) => new()
+        {
+            Constants = [HksChunk.Constant.Text("AddSubGoal"), HksChunk.Constant.Text("GOAL_COMMON_AttackTunableSpin"), HksChunk.Constant.Number(10), HksChunk.Constant.Text(key),
+                HksChunk.Constant.Text("TARGET_ENE_0"), HksChunk.Constant.Number(999), HksChunk.Constant.Number(0), HksChunk.Constant.Number(7), HksChunk.Constant.Text("Go")],
+            Instructions =
+            [
+                Op(21, 0, 1, 257), jump(1, 11), Op(11, 3, 0, 250), Op(5, 5) | 1u << 6, LoadK(6, 2), Op(5, 7) | 3u << 6, Op(5, 8) | 4u << 6, LoadK(9, 5), LoadK(10, 6), LoadK(11, 6),
+                Op(25, 3, values + 2, 1), Op(11, 3, 0, 258), Op(25, 3, 2, 1), jump(13, 2), HksChunk.Return,
+            ],
+        };
+        var knight = HksChunk.Read(Script([], ("Leap_Act", leaps(PersonMoves.Leap, 7)), ("Light_Act", leaps("NPC_ATK_R1", 7)), ("Odd_Act", leaps(PersonMoves.Leap, 6))));
+        int leapt = PersonMoves.Rewrite(knight, out int notLeapt);
+        var leapAct = knight.GlobalFunctions()["Leap_Act"];
+        Check("AI: a DS3 person's leaping attack calls the function that jumps first, with the values it had, and every jump still goes where it went",
+            leapt == 1 && notLeapt == 1 && leapAct.Instructions.Count == 16 && leapAct.Instructions[2] == Op(0, 4) && HksChunk.Op(leapAct.Instructions[3]) == 5 && HksChunk.A(leapAct.Instructions[3]) == 3
+            && leapAct.Constants[HksChunk.Bx(leapAct.Instructions[3])].AsString == PersonMoves.Function && leapAct.Instructions[11] == Op(25, 3, 9, 1)
+            && leapAct.Instructions[1] == jump(1, 12) && leapAct.Instructions[14] == jump(14, 2)
+            && knight.GlobalFunctions()["Light_Act"].Instructions.SequenceEqual(leaps("NPC_ATK_R1", 7).Instructions));
+        var leap = PersonMoves.Build(HksChunk.Read(Script([], ("Any", leaps("NPC_ATK_R1", 7)))).Main);
+        Check("AI: the leaping attack of DS3's people is Elden Ring's own: a jump forward, then the strong attack",
+            HksChunk.ReadGlobals(leap).SequenceEqual(["GOAL_COMMON_AttackTunableSpin", "NPC_ATK_Up_Jump", "NPC_ATK_R2"])
+            && leap.Instructions.Count(i => HksChunk.Op(i) == 25) == 2 && leap.Fixed[5] == 8 && leap.Fixed[7] == 17);
 
         // A way that ends short of the target: the shared functions of common_logic_func.lua learn DS3's acts.
         HksChunk.Function Acts(bool home)
@@ -396,6 +497,271 @@ public static class AiSelfTest
         Check("AI: at the end of its range it walks home whatever DS3's number is; scripts of another shape are left alone",
             new[] { 1, 3, 11, 12, 13 }.Select(n => Asked(pathFunctions["_COMMON_AddReturnLimitGoal"], n)).SequenceEqual(["home", "sideways", "home", "home", "home"])
             && !PathActs.Patch(HksChunk.Read(Script([], ("_COMMON_Add_On_FailedPathGoal", Reads("TARGET_SELF")), ("_COMMON_AddReturnLimitGoal", Acts(true))))));
+
+        // The shared fight logic in little: a target, or a search for one, is a fight.
+        HksChunk.Function FightLogic(string asks) => new()
+        {
+            Fixed = [.. new byte[7], 8, .. new byte[12]],
+            Constants = [HksChunk.Constant.Text("IsSearchTarget"), HksChunk.Constant.Text("TARGET_ENE_0"), HksChunk.Constant.Text(asks), HksChunk.Constant.Text("Fights")],
+            Instructions = [Op(11, 1, 0, K), Get(1, 3), Op(25, 1, 2, 2), Op(2, 2, 1, 0), Op(21, 1, 1, 2), PathActs.JumpTo(5, 10), Op(11, 2, 0, K + 2), Op(25, 2, 2, 2), Op(24, 2, 2, 0),
+                PathActs.JumpTo(9, 12), Get(3, 2), Op(25, 2, 1, 1), HksChunk.Return],
+        };
+        // What it does for an enemy with a target or none, its own effects, its target's and its health: the last global it calls.
+        static string Does(HksChunk.Function f, bool target, int own, int targets, double health, int action = 0, int state = 0, double distance = 0, double level = 0, double range = 0)
+        {
+            var r = new object?[32];
+            (r[0], r[1]) = ("ai", level);
+            string does = "nothing";
+            object? Value(int i) => i < K ? r[i] : (object?)f.Constants[i - K].AsString ?? f.Constants[i - K].AsNumber;
+            for (int at = 0, steps = 0; steps < 200; at++, steps++)
+            {
+                uint i = f.Instructions[at];
+                int a = HksChunk.A(i), b = HksChunk.B(i), c = HksChunk.C(i);
+                switch (HksChunk.Op(i))
+                {
+                    case 0: r[a] = r[b]; break;
+                    case 1: r[a] = f.Constants[HksChunk.Bx(i)].AsNumber; break;
+                    case 2: r[a] = b != 0; break;
+                    case 5: r[a] = f.Constants[HksChunk.Bx(i)].AsString; break;
+                    case 11: (r[a], r[a + 1]) = (Value(c), "ai"); break;
+                    case 13: r[a] = (double)Value(b)! - (double)Value(c)!; break;
+                    case 20: at += HksChunk.Bx(i) - 131071; break;
+                    case 21: at += Equals(Value(b), Value(c)) != (a != 0) ? 1 : 0; break;
+                    case 22: at += (double)Value(b)! < (double)Value(c)! != (a != 0) ? 1 : 0; break;
+                    case 23: at += (double)Value(b)! <= (double)Value(c)! != (a != 0) ? 1 : 0; break;
+                    case 24: at += (bool)r[b]! == (c != 0) ? 0 : 1; break;
+                    case 25:
+                        object? result = r[a] switch
+                        {
+                            "IsSearchTarget" or "IsInterupt" => target,
+                            "IsSearchLowState" => false,
+                            "IsValidPlatoon" => own == 1, "IsPlatoonLeader" => targets == 1,
+                            "HasSpecialEffectId" => (double)r[a + 3]! == ((string)r[a + 2]! == "TARGET_SELF" ? own : targets),
+                            "GetHpRate" => health,
+                            "GetEventRequest" => 100.0,
+                            "GetExcelParam" => (string)r[a + 2]! switch
+                            {
+                                "AI_EXCEL_THINK_PARAM_TYPE__maxBackhomeDist" => 75.0,
+                                "AI_EXCEL_THINK_PARAM_TYPE__backhomeDist" => 50,
+                                "AI_EXCEL_THINK_PARAM_TYPE__backhomeBattleDist" => 6,
+                                "AI_EXCEL_THINK_PARAM_TYPE__nonBattleActLife" => 5,
+                                _ => action,
+                            },
+                            "GetMovePointEffectRange" => range,
+                            "GetCurrTargetState" => state == 2 ? "AI_TARGET_STATE__AWARE" : "another",
+                            "IsMemoryState" => state == 1,
+                            "GetDist" => distance,
+                            var name => does = name + (b == 1 ? "" : " " + string.Join(" ", r[(a + 1)..(a + b)])),
+                        };
+                        if (c > 1)
+                            r[a] = result;
+                        break;
+                    default: return does + (b == 2 ? $", returns {r[a]}" : "");
+                }
+            }
+            return "no end";
+        }
+        var fightLogic = HksChunk.Read(Script([], ("_COMMON_SetBattleActLogic", FightLogic("IsSearchLowState"))));
+        bool calm = FightRules.Patch(fightLogic);
+        var fight = HksChunk.Read(fightLogic.Write()).GlobalFunctions()["_COMMON_SetBattleActLogic"];
+        const int Crab = 700_012_043;
+        const string ignores = "_COMMON_AddNonBattleGoal ai 1 -1 False, returns True";
+        Check("AI: DS3's giant crab leaves you alone on dry land while it has three quarters of its health; in the water, where the map's script says so, hurt or without the mark it fights",
+            calm && Does(fight, true, Crab, 0, 1) == ignores && Does(fight, true, Crab, 0, 0.75) == ignores
+            && new[] { Does(fight, true, Crab, 4190, 1), Does(fight, true, Crab, 700_004_310, 1), Does(fight, true, Crab, 0, 0.74), Does(fight, true, 0, 0, 1) }.All(d => d == "Fights")
+            && Does(fight, false, Crab, 0, 1) == "nothing");
+        string Chases(double range, double distance, int action = 101) => Does(fight, true, 0, 0, 1, action, distance: distance, range: range);
+        const string chases = "_COMMON_AddBattleGoal ai, returns True";
+        Check("AI: a DS3 enemy turns back from a chase by its own row's distances, Elden Ring's own by Elden Ring's rule",
+            Chases(50, 40) == chases && Chases(51, 5) == chases && Chases(75, 5) == chases && Chases(51, 6) == "_COMMON_AddNonBattleGoal ai 5 6 False, returns True"
+            && Chases(76, 1) == "_COMMON_AddNonBattleGoal ai 5 -1 False, returns True" && Chases(76, 1, 2) == "Fights");
+        // A crab out of a wave too, on dry land and in full health; no one without a target.
+        Check("AI: an enemy out of a wave comes for you however far from home it is, whichever game it is from",
+            new[] { 101, 2 }.All(a => Does(fight, true, Maps.WaveHunt.Effect, 0, 1, a, distance: 30, range: 900) == chases) && Does(fight, false, Maps.WaveHunt.Effect, 0, 1) == "nothing");
+        Check("AI: a fight logic of another shape is left alone", !FightRules.Patch(HksChunk.Read(Script([], ("_COMMON_SetBattleActLogic", FightLogic("IsBattleState"))))));
+
+        // What an enemy does that sees you from farther away than it fights: Elden Ring's function in little (it asks for
+        // the states it knows, then carries on), and the one that acts by the higher search level's action.
+        const string level2 = "AI_EXCEL_THINK_PARAM_TYPE__goalAction_ToSearchLv2";
+        static HksChunk.Function Carrying(string asks) => new()
+        {
+            Fixed = [.. new byte[7], 9, .. new byte[12]],
+            Constants = [HksChunk.Constant.Text(asks), HksChunk.Constant.Text("Remembers"), HksChunk.Constant.Text("_COMMON_AddNonBattleGoal"), HksChunk.Constant.Number(-1)],
+            Instructions = [Op(11, 4, 0, K), Op(25, 4, 2, 2), Op(24, 4, 4, 0), PathActs.JumpTo(3, 7), Get(1, 4), Op(25, 4, 1, 1), PathActs.JumpTo(6, 13),
+                Get(2, 4), Op(0, 5, 0, 0), 1u | 3u << 6 | 6u << 24, 1u | 3u << 6 | 7u << 24, Op(2, 8, 1, 0), Op(25, 4, 5, 1), HksChunk.Return],
+        };
+        var searching = new HksChunk.Function
+        {
+            Fixed = [.. new byte[7], 6, .. new byte[12]],
+            Constants = [HksChunk.Constant.Text("GetExcelParam"), HksChunk.Constant.Text(level2), HksChunk.Constant.Number(0), HksChunk.Constant.Text("Searches")],
+            Instructions = [Op(11, 3, 0, K), Get(1, 5), Op(25, 3, 3, 2), 1u | 2u << 6 | 4u << 24, Get(3, 4), Op(0, 5, 3, 0), Op(25, 4, 2, 1), HksChunk.Return],
+        };
+        var findLogic = HksChunk.Read(Script([], ("_COMMON_AddBattleGoal", Carrying("IsMemoryState")), ("_COMMON_AddCautionAndFindGoal", searching)));
+        bool finds = FindStep.Patch(findLogic);
+        var findFunctions = HksChunk.Read(findLogic.Write()).GlobalFunctions();
+        string Sees(int action, double distance = 20, int state = 2) => Does(findFunctions["_COMMON_AddBattleGoal"], true, 0, 0, 1, action, state, distance);
+        const string carriesOn = "_COMMON_AddNonBattleGoal ai -1 -1 True", stares = "AddTopGoal ai GOAL_COMMON_Stay 1 0 TARGET_ENE_0";
+        Check("AI: a DS3 enemy that sees you from farther away than it fights stares, walks up, runs up, backs away or does nothing, as DS3's number says",
+            finds && Sees(101) == stares && Sees(104) == stares && Sees(100) == "_COMMON_AddNonBattleGoal ai 1 -1 False"
+            && Sees(102) == "AddTopGoal ai GOAL_COMMON_MoveToSomewhere -1 TARGET_ENE_0 AI_DIR_TYPE_CENTER 1 TARGET_SELF True"
+            && Sees(103) == "AddTopGoal ai GOAL_COMMON_MoveToSomewhere -1 TARGET_ENE_0 AI_DIR_TYPE_CENTER 1 TARGET_SELF False"
+            && Sees(102, 1.5) == stares && Sees(103, 1.2) == stares && Sees(105) == stares && Sees(105, 1) == stares
+            && Sees(105, 0.5) == "AddTopGoal ai GOAL_COMMON_LeaveTarget -1 TARGET_ENE_0 1 TARGET_ENE_0 True -1"
+            && Sees(105, 0.4) == "AddTopGoal ai GOAL_COMMON_LeaveTarget -1 TARGET_ENE_0 1 TARGET_SELF False -1");
+        Check("AI: an enemy out of a wave fights as soon as it sees you, whichever game it is from, and does what it did in any other state",
+            new[] { 101, 100, 2 }.All(a => Does(findFunctions["_COMMON_AddBattleGoal"], true, Maps.WaveHunt.Effect, 0, 1, a, 2, 20) == $"AddTopGoal ai {a} -1")
+            && Does(findFunctions["_COMMON_AddBattleGoal"], true, Maps.WaveHunt.Effect, 0, 1, 102, 1, 20) == "Remembers" && Does(findFunctions["_COMMON_AddBattleGoal"], true, Maps.WaveHunt.Effect, 0, 1, 102, 0, 20) == carriesOn);
+        Check("AI: Elden Ring's own enemies carry on there, a DS3 one does in any other state, and both search by the number they had",
+            Sees(2) == carriesOn && Sees(16) == carriesOn && Sees(102, state: 0) == carriesOn && Sees(102, state: 1) == "Remembers"
+            && Does(findFunctions["_COMMON_AddCautionAndFindGoal"], true, 0, 0, 1, 103) == "Searches 3" && Does(findFunctions["_COMMON_AddCautionAndFindGoal"], true, 0, 0, 1, 16) == "Searches 16"
+            && !FindStep.Patch(HksChunk.Read(Script([], ("_COMMON_AddBattleGoal", Carrying("IsBattleState")), ("_COMMON_AddCautionAndFindGoal", searching)))));
+
+        // The two interruptions only Elden Ring raises: if ai:IsInterupt(that) then Answers() end; Asks the next.
+        static HksChunk.Function Interrupted(string by) => new()
+        {
+            Fixed = [.. new byte[7], 5, .. new byte[12]],
+            Constants = [HksChunk.Constant.Text("IsInterupt"), HksChunk.Constant.Text(by), HksChunk.Constant.Text("Answers"), HksChunk.Constant.Text("Goes on")],
+            Instructions = [Op(11, 2, 0, K), Get(1, 4), Op(25, 2, 3, 2), Op(24, 2, 2, 0), PathActs.JumpTo(4, 8), Get(2, 2), Op(25, 2, 1, 1), HksChunk.Return, Get(3, 2), Op(25, 2, 1, 1), HksChunk.Return],
+        };
+        const string below = "INTERUPT_FindUnfavorableFailedPoint", hitBelow = "INTERUPT_UnfavorableAttack";
+        HksChunk interrupts = HksChunk.Read(Script([], ("COMMON_Interrupt", Interrupted(below)))), top = HksChunk.Read(Script([], ("TopGoal_Interupt", Interrupted(hitBelow))));
+        bool passedOver = OnlyEldenRing.PatchLogic(interrupts) & OnlyEldenRing.PatchTop(top);
+        var answers = new[] { interrupts, top }.SelectMany(c => HksChunk.Read(c.Write()).GlobalFunctions().Values).ToList();
+        Check("AI: a DS3 enemy below a ledge doesn't run for cover or charge when hit there; Elden Ring's own do",
+            passedOver && answers.Count == 2 && answers.All(f => Does(f, true, 0, 0, 1, 102) == "Goes on" && Does(f, true, 0, 0, 1, 2) == "Answers")
+            && !OnlyEldenRing.PatchLogic(HksChunk.Read(Script([], ("COMMON_Interrupt", Interrupted("INTERUPT_Damaged"))))));
+        var orders = HksChunk.Read(Script([], ("common10000_Logic", new HksChunk.Function
+        {
+            Fixed = [.. new byte[7], 5, .. new byte[12]],
+            Constants = [HksChunk.Constant.Text("GetEventRequest"), HksChunk.Constant.Number(100), HksChunk.Constant.Text("Goes home"), HksChunk.Constant.Text("COMMON_EasySetup3")],
+            Instructions = [Op(11, 1, 0, K), Op(25, 1, 2, 2), Op(21, 0, 1, K + 1), PathActs.JumpTo(3, 7), Get(2, 1), Op(25, 1, 1, 1), HksChunk.Return, Get(3, 1), Op(0, 2, 0, 0), Op(25, 1, 2, 1), HksChunk.Return],
+        })));
+        bool ordered = OnlyEldenRing.PatchOrders(orders);
+        var byOrder = HksChunk.Read(orders.Write()).GlobalFunctions()["common10000_Logic"];
+        Check("AI: a map script's order goes to a DS3 enemy's own scripts, Elden Ring's own walks home by it",
+            ordered && Does(byOrder, true, 0, 0, 1, 102) == "COMMON_EasySetup3 ai" && Does(byOrder, true, 0, 0, 1, 2) == "Goes home" && !OnlyEldenRing.PatchOrders(interrupts));
+
+        // Without a fight, Elden Ring's idle script in little: in a marching group it stands within a metre of its place, or
+        // walks there; alone it wanders (move type 6, here the second value) or stands, and goes home from too far away.
+        static HksChunk.Function Idle(string[] names, double[] numbers, params uint[] instructions) => new()
+        {
+            Fixed = [.. new byte[7], 11, .. new byte[12]],
+            Constants = [.. names.Select(HksChunk.Constant.Text), .. numbers.Select(HksChunk.Constant.Number)],
+            Instructions = [.. instructions],
+        };
+        static uint Load(int constant, int to) => 1u | (uint)constant << 6 | (uint)to << 24;
+        var idleScript = HksChunk.Read(Script([],
+            ("NonBattleAct_Activate", Idle(["IsValidPlatoon", "PLAN_PLATOON_COMMAND__MOVE", "GetDist", "TARGET_TEAM_LEADER", "GOAL_COMMON_Stay", "TARGET_SELF",
+                    "GOAL_COMMON_MoveToSomewhere", "AI_DIR_TYPE_CENTER", "NonBattleAct_Common"], [1],
+                Op(11, 3, 0, K), Op(25, 3, 2, 2), Get(1, 5), Op(11, 6, 0, K + 2), Get(3, 8), Op(25, 6, 3, 2), Load(9, 7), Op(22, 0, 6, 7), PathActs.JumpTo(8, 13),
+                Get(4, 8), Get(5, 9), Op(25, 8, 2, 1), HksChunk.Return,
+                Get(6, 8), Get(7, 9), Op(0, 10, 7, 0), Op(25, 8, 3, 1), HksChunk.Return,
+                Get(8, 8), Op(0, 9, 0, 0), Op(25, 8, 2, 1), HksChunk.Return)),
+            ("NonBattleAct_Common", Idle(["GetMovePointEffectRange", "Goes home", "Wanders", "Stands"], [6, 12, 2],
+                Op(11, 2, 0, K), Op(25, 2, 2, 2), Op(21, 0, 1, K + 4), PathActs.JumpTo(3, 12), Op(23, 0, K + 5, 2), PathActs.JumpTo(5, 9),
+                Get(1, 3), Op(25, 3, 1, 1), HksChunk.Return, Get(2, 3), Op(25, 3, 1, 1), HksChunk.Return,
+                Op(11, 2, 0, K), Op(25, 2, 2, 2), Load(6, 3), Op(22, 0, 3, 2), PathActs.JumpTo(16, 20),
+                Get(1, 4), Op(25, 4, 1, 1), HksChunk.Return, Get(3, 4), Op(25, 4, 1, 1), HksChunk.Return)),
+            ("NonBattleAct_Interupt", Idle(["IsInterupt", "INTERUPT_MovedEnd_OnFailedPath", "SetNonBattleWalkAroundMode", "Gives up", "ClearSubGoal", "Goes on"], [],
+                Op(11, 3, 0, K), Get(1, 5), Op(25, 3, 3, 2), Op(24, 3, 3, 0), PathActs.JumpTo(4, 13), Op(11, 3, 0, K + 2), Op(25, 3, 2, 1), Get(3, 3), Op(25, 3, 1, 1), HksChunk.Return,
+                Op(11, 3, 1, K + 4), Op(25, 3, 2, 1), HksChunk.Return, Get(5, 3), Op(25, 3, 1, 1), HksChunk.Return))));
+        bool idlesAsDs3 = IdleActs.Patch(idleScript);
+        var idling = HksChunk.Read(idleScript.Write()).GlobalFunctions();
+        string Marches(int own, double distance, int action = 102) => Does(idling["NonBattleAct_Activate"], true, own, 0, 1, action, 0, distance);
+        string Alone(double type, double range, int action = 102) => Does(idling["NonBattleAct_Common"], true, 0, 0, 1, action, level: type, range: range);
+        string Ends(bool grouped, bool leads = false, int action = 102) => Does(idling["NonBattleAct_Interupt"], true, grouped ? 1 : 0, leads ? 1 : 0, 1, action);
+        Check("AI: where its way ends short a DS3 enemy in a marching group sets out again and its leader goes on, those without a group and Elden Ring's own give up",
+            Ends(true) == "ClearSubGoal ai" && Ends(true, true) == "Goes on" && Ends(false) == "Gives up" && Ends(true, action: 2) == "Gives up" && Ends(true, true, 2) == "Gives up");
+        Check("AI: a DS3 enemy its map's script takes out of a marching group (5002) goes its own way, the others and Elden Ring's own march on",
+            idlesAsDs3 && Marches(5002, 8) == "NonBattleAct_Common ai" && Marches(5002, 8, 2) == "GOAL_COMMON_MoveToSomewhere AI_DIR_TYPE_CENTER 1" && !IdleActs.Patch(interrupts));
+        Check("AI: a DS3 enemy in a marching group walks right up to its place and faces it there, Elden Ring's own stop a metre away",
+            Marches(0, 8) == "GOAL_COMMON_MoveToSomewhere AI_DIR_TYPE_CENTER 0.1" && Marches(0, 0.5) == "GOAL_COMMON_Stay TARGET_TEAM_FORMATION" && Marches(0, 0.5, 2) == "GOAL_COMMON_Stay TARGET_SELF");
+        Check("AI: a DS3 enemy wanders 5 m from its spot and goes back to it from 5 m, Elden Ring's own 12 m and 2 m",
+            Alone(6, 4) == "Wanders" && Alone(6, 5) == "Wanders" && Alone(6, 6) == "Goes home" && Alone(6, 6, 2) == "Wanders" && Alone(6, 12, 2) == "Goes home"
+            && Alone(0, 4) == "Stands" && Alone(0, 6) == "Goes home" && Alone(0, 4, 2) == "Goes home" && Alone(0, 1, 2) == "Stands");
+
+        // Regions of the Cathedral (3502310), Archdragon Peak (32043xx) and the Archives (3412870) and an animation as large as one
+        // (3003000): asked about, listed, counted from, passed to a script's own function; flag 13500320 and a map the port leaves out.
+        var places = new HksChunk.Function
+        {
+            Constants = [HksChunk.Constant.Text("IsInsideTargetRegion"), HksChunk.Constant.Text("TARGET_SELF"), HksChunk.Constant.Number(3502310), HksChunk.Constant.Text("SetCoolTime"),
+                HksChunk.Constant.Number(3003000), HksChunk.Constant.Text("Hellkite_314000_TurnToEntity"), HksChunk.Constant.Number(3204310), HksChunk.Constant.Number(3412870),
+                HksChunk.Constant.Text("IsInsideMsbRegion"), HksChunk.Constant.Text("IsEventFlag"), HksChunk.Constant.Number(13500320), HksChunk.Constant.Number(9912214)],
+            Instructions =
+            [
+                Op(11, 2, 0, K), Get(1, 4), LoadK(5, 2), Op(25, 2, 4, 2),              // ai:IsInsideTargetRegion(TARGET_SELF, 3502310)
+                Get(3, 2), LoadK(3, 4), LoadK(4, 2), Op(25, 2, 3, 1),                  // SetCoolTime(3003000, 3502310): an animation and a number of its own
+                Get(5, 2), Op(0, 3, 0, 0), LoadK(4, 6), Op(25, 2, 3, 1),               // Hellkite_314000_TurnToEntity(ai, 3204310)
+                Op(10, 2, 2, 0), LoadK(3, 6), LoadK(4, 2), 31u | 2u << 24 | 1u << 6,   // { 3204310, 3502310 }
+                Op(11, 2, 0, K + 8), Op(12, 4, K + 7, 1), Op(25, 2, 3, 2),             // ai:IsInsideMsbRegion(3412870 + r1)
+                Op(11, 2, 0, K + 9), LoadK(4, 10), Op(25, 2, 3, 2),                    // ai:IsEventFlag(13500320)
+                Op(11, 2, 0, K), Get(1, 4), LoadK(5, 11), Op(25, 2, 4, 2),             // ai:IsInsideTargetRegion(TARGET_SELF, 9912214)
+                HksChunk.Return,
+            ],
+        };
+        var named = HksChunk.Read(Script([], ("Act", places)));
+        var movedPlaces = new SortedDictionary<int, int>();
+        int renamedPlaces = MapNumbers.Renumber(named, movedPlaces);
+        double? At(int i) => named.GlobalFunctions()["Act"] is var f ? f.Constants[HksChunk.Op(f.Instructions[i]) == 1 ? HksChunk.Bx(f.Instructions[i]) : HksChunk.B(f.Instructions[i]) - K].AsNumber : null;
+        int giants = MapNumbers.Place(3502310)!.Value, perch = MapNumbers.Place(3204310)!.Value, bridge = MapNumbers.Place(3412870)!.Value;
+        Check("AI: a place of DS3's map a script names gets the ported map's number wherever the script hands it on; an animation, a flag or a map that isn't ported doesn't",
+            giants == MapSlots.ForDs3(MapId.Parse("m35_00_00_00"))!.Er.EntityBase + 2310 && perch % 10_000 == 4310 && MapNumbers.Place(3500000) is null && MapNumbers.Place(9912214) is null
+            && renamedPlaces == 5 && At(2) == giants && At(5) == 3003000 && At(6) == 3502310 && At(10) == perch && At(13) == perch && At(14) == giants && At(17) == bridge && At(20) == 13500320
+            && At(24) == 9912214 && movedPlaces.Keys.SequenceEqual([3204310, 3412870, 3502310]) && MapNumbers.Renumber(named) == 0);
+        Check("AI: an event flag a script asks about gets the map scripts' number",
+            MapNumbers.FlagsOf(named).SequenceEqual([13500320]) && MapNumbers.RenumberFlags(named, f => f + 1000) == 1 && At(20) == 13501320 && At(5) == 3003000 && At(2) == giants);
+
+        // The summoned phantom's goal both games share: RegisterTableGoal(GOAL_X, "X"); Goal.Activate = function(self, ai, goal).
+        byte[] Phantoms(HksChunk.Function choice, string goal = "GOAL_NPC_WhiteGhost_Battle") => new HksChunk
+        {
+            Header = Header,
+            Main = new HksChunk.Function
+            {
+                Name = "=(none)", Functions = [choice],
+                Constants = [HksChunk.Constant.Text("RegisterTableGoal"), HksChunk.Constant.Text(goal), HksChunk.Constant.Text("Goal"), HksChunk.Constant.Text("Activate")],
+                Instructions = [Get(0), Get(1, 1), LoadK(2, 1), Op(25, 0, 3, 1), Get(2), Closure(0, 1), Op(9, 0, K + 3, 1), HksChunk.Return],
+            },
+        }.Write();
+        HksChunk.Function Chooses(string what, params string[] more) => new()
+        {
+            Fixed = [.. new byte[5], 3, 0, 5, .. new byte[12]],
+            Constants = [HksChunk.Constant.Text(what), .. more.Select(HksChunk.Constant.Text)],
+            Instructions = [Get(0, 3), Op(25, 3, 1, 1), .. more.Select((_, i) => Get(i + 1, 3)), HksChunk.Return],
+        };
+        var phantoms = HksChunk.Read(Phantoms(Chooses("Stays within 70 m")));
+        bool handedOver = SummonRules.Patch(phantoms);
+        var choice = HksChunk.Read(phantoms.Write()).TableGoals()[("GOAL_NPC_WhiteGhost_Battle", "Activate")];
+        Check("AI: a DS3 phantom chooses what to do by DS3's rule, Elden Ring's by its own",
+            handedOver && Does(choice, true, 0, 0, 1, 102).StartsWith(SummonRules.Rule + " ai ", StringComparison.Ordinal) && Does(choice, true, 0, 0, 1, 2) == "Stays within 70 m"
+            && !SummonRules.Patch(HksChunk.Read(Phantoms(Chooses("Stays"), "GOAL_Another"))) && !SummonRules.Patch(HksChunk.Read(Script([], ("Activate", Chooses("Stays"))))));
+
+        // The same through a whole port: DS3's rule comes along beside Elden Ring's, a phantom's script knows the row it stands on, and
+        // the flags follow once the maps' scripts have theirs.
+        var knowsItself = new HksChunk.Function
+        {
+            Constants = [HksChunk.Constant.Text(AiPort.ThinkCall), HksChunk.Constant.Number(27320), HksChunk.Constant.Text("IsEventFlag"), HksChunk.Constant.Number(13500320)],
+            Instructions = [Op(11, 2, 0, K), Op(25, 2, 2, 2), Op(21, 0, 2, K + 1), PathActs.JumpTo(3, 7), Op(11, 2, 0, K + 2), LoadK(4, 3), Op(25, 2, 3, 1), HksChunk.Return],
+        };
+        var summonEr = Binder((1000, "goal_list.lua", List(("GOAL_NPC_WhiteGhost_Battle", 20001))), (1001, "logic_list.lua", List(("LOGIC_ID_Common10000", 10000))),
+            (1145, "npc_whiteghost_battle.lua", Phantoms(Chooses("Stays within 70 m"))));
+        var summonDs3 = Binder((1000, "goal_list.lua", List(("GOAL_SwordMaster27300_Battle", 27300), ("GOAL_NPC_WhiteGhost_Battle", 20001))), (1001, "logic_list.lua", List(("LOGIC_ID_Common10000", 10000))),
+            (1127, "NPC_WhiteGhost_battle.lua", Phantoms(Chooses("Stays within 15 m"))), (9125, "027300_battle.lua", Script(["RegisterTableGoal", "GOAL_SwordMaster27300_Battle"], ("SwordMaster_Act", knowsItself))));
+        var summonAi = new AiPort(summonEr, new DCX.NoCompressionInfo(), _ => false, [("/script/aicommon.luabnd.dcx", summonDs3)]);
+        int swordGoal = summonAi.PortBattle(27300).Er ?? 0;
+        summonAi.PersonThink(27320, QuietStandIns.PersonRowBase + 27320);
+        var summonOut = summonAi.Finish();
+        var ruleFile = BND4.Read(summonOut.First(o => o.Path == AiPort.CommonPath).Bytes).Files.FirstOrDefault(f => ItemText.Leaf(f.Name) == "NPC_WhiteGhost_battle_ds3.lua");
+        HksChunk.Function? Knows(IEnumerable<(string Path, byte[] Bytes)> files) =>
+            files.Where(o => o.Path == AiPort.BattlePath(swordGoal)).Select(o => HksChunk.Read(BND4.Read(o.Bytes).Files[0].Bytes).GlobalFunctions()["SwordMaster_Act"]).FirstOrDefault();
+        var settled = new SortedDictionary<int, int>();
+        var again = summonAi.WithFlags(f => f + 1000, settled);
+        Check("AI: DS3's rule for phantoms comes along under a name of its own, and a phantom's script knows its row by the number the port gave it",
+            ruleFile is not null && HksChunk.Read(ruleFile.Bytes).GlobalFunctions().GetValueOrDefault(SummonRules.Rule) is { } ds3Rule && Does(ds3Rule, true, 0, 0, 1) == "Stays within 15 m"
+            && Knows(summonOut) is { } first && first.Constants[1].AsNumber == QuietStandIns.PersonRowBase + 27320 && first.Constants[3].AsNumber == 13500320
+            && summonAi.ReportLines().Any(l => l.Contains("15 m away")) && ai.ReportLines().Any(l => l.StartsWith("# FAIL " + SummonRules.Leaf, StringComparison.Ordinal)));
+        Check("AI: only the script files that name flags are written again, with the map scripts' numbers",
+            again.Count == 1 && Knows(again) is { } later && later.Constants[3].AsNumber == 13501320 && later.Constants[1].AsNumber == QuietStandIns.PersonRowBase + 27320
+            && settled.Count == 1 && settled[13500320] == 13501320 && summonAi.WithFlags(f => f + 1000, settled).Count == 0);
 
         // Think rows: DS3's senses (same name and kind), the ported goal; a decimal field doesn't take a whole number.
         var erDef = new PARAMDEF { ParamType = "NPC_THINK_PARAM_ST", Fields = [] };
@@ -484,7 +850,7 @@ public static class AiSelfTest
             && Convert.ToInt32(row["weaponOffAnimId"]!.Value) == -1 && Convert.ToInt32(row["soundBehaviorId01"]!.Value) == -1
             && AiPort.WeaponStateEffects(template).Order().SequenceEqual([13064, 13065]));
         Check("AI: Elden Ring's search levels take DS3's caution and find actions, not the template's search",
-            row is not null && Convert.ToInt32(row["goalAction_ToSearchLv1"]!.Value) == 1 && Convert.ToInt32(row["goalAction_ToSearchLv2"]!.Value) == 3);
+            row is not null && Convert.ToInt32(row["goalAction_ToSearchLv1"]!.Value) == 1 && Convert.ToInt32(row["goalAction_ToSearchLv2"]!.Value) == 103);
 
         // The chr map carries the think rows, by DS3 row and model; the map port gives a placement its own.
         var map = EnemyPort.ChrMap.Parse(["chr\tc2230\tc7071\t70710000\t70719000\tJailer", "think\t223005\tc7071\t70719005\tJailer"]);

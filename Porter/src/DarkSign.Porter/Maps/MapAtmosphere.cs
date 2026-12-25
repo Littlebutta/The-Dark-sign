@@ -123,7 +123,9 @@ public static class MapAtmosphere
         int named = Name(ds3Msb, layout, written);
         if (wanted.Count == 0)
             return "places: DS3 changes no draw params by place on this map";
-        return $"places: {written.Count} of DS3's per-place draw params written (sub IDs {string.Join(", ", written)}), named by {named} collisions"
+        int timed = ds3Msb.Parts.Collisions.Count(c => c.SceneGparam?.Unk40 > 0);
+        return $"places: {written.Count} of DS3's per-place draw params written (sub IDs {string.Join(", ", written)}), named by {named} collisions; "
+               + $"changing to a floor's takes {DefaultChangeTime:0.#} s, DS3's own time on {timed} floors"
                + (missing.Count > 0 ? $"; DS3 lacks {string.Join(", ", missing)}" : "");
     }
 
@@ -198,18 +200,37 @@ public static class MapAtmosphere
         int named = 0;
         foreach (var part in layout.Parts.Collisions)
         {
-            var scene = new MSBE.Part.SceneGparamConfig();
-            if (byName.TryGetValue(part.Name, out var src) && src.SceneGparam?.EventIDs is { } ids
-                && ids.LastOrDefault(id => id > 0 && available.Contains(id)) is var place and > 0)
+            byName.TryGetValue(part.Name, out var src);
+            var scene = new MSBE.Part.SceneGparamConfig { TransitionTime = ChangeTime(src) };
+            if (src?.SceneGparam?.EventIDs is { } ids && ids.LastOrDefault(id => id > 0 && available.Contains(id)) is var place and > 0)
             {
                 scene.GparamSubID_Base = place;
-                scene.TransitionTime = src.SceneGparam.Unk40;
                 named++;
             }
             part.SceneGparam = scene;
         }
         return named;
     }
+
+    /// <summary>How long a change of place takes, in seconds, where DS3 names no time of its own. DS3's own default isn't
+    /// known; a floor that needs a time writes 0.1 or 2 to 60 seconds, so it is taken to lie between.</summary>
+    public const float DefaultChangeTime = 1;
+
+    /// <summary>
+    /// How long Elden Ring takes to change to a floor's draw params (MSBE TransitionTime), in seconds: DS3's own time (its
+    /// scene setting's Unk40), or <see cref="DefaultChangeTime"/> where DS3 writes none.
+    /// <para>Why (2026-12-24): DS3 writes -1 on 1,460 of the 1,511 floors of its 16 maps, and the port copied it.
+    /// By the pictures of the full build b1224c, Elden Ring never finishes such a change. The Painted World's snowfield (place 1,
+    /// -1), reached from another map, has its place's whiteout, and the rope bridge's cave (place 6, 6 seconds), reached from inside
+    /// the map, has its place's haze too. The Mountain Pass (place 5), Champion's Gravetender's valley (place 4) and the Dreg
+    /// Heap's roofs (place 2), all -1 and reached from inside the map, show the map's own file: at the valley, black holes in the
+    /// roof hold fog of the base file's colour (blue over green 1.33; base 1.36, place 4 1.54). By that, a player who walks from one
+    /// place to the next keeps the fog and light of the first (read from pictures, no run made for it yet). Floors without a place
+    /// get a time as well, so that leaving a place is a
+    /// change like entering one (DS3 names times for those too: 6 and 12 seconds in the Painted World).</para>
+    /// </summary>
+    public static float ChangeTime(MSB3.Part.Collision? ds3Floor) =>
+        ds3Floor?.SceneGparam is { Unk40: > 0 and var time } ? time : DefaultChangeTime;
 
     /// <summary>
     /// The sun's angle (elevation, yaw in radians) in the layout's space: DS3's yaw turned by the map offset's

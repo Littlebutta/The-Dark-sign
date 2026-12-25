@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text;
 using SoulsFormats;
 using ChrPort = DarkSign.Porter.Enemies.ChrPort;
+using EnemyParity = DarkSign.Porter.Enemies.EnemyParity;
 
 namespace DarkSign.Porter.Maps;
 
@@ -178,11 +179,14 @@ public static class MapPorter
         _arenas.Clear();
         WaveRosters.MixPool.Clear();
         WaveRosters.Revive.Clear();
+        BossKits.Clear();
         MapColourGrading.Clear();
         _partNames.Clear();
+        StillObjActs.Clear();
         _coverage.Clear();
         _standInWorld.Clear();
         MapRoomBackdrops.Clear();
+        MapSkyLayers.Clear();
         _templates.Clear();
         _converted.Clear();
         _objects = null;
@@ -289,6 +293,9 @@ public static class MapPorter
         // One map alone still needs the step when it has a backdrop (shown only from its room).
         if (_standInWorld.Count > 1 || _standInWorld.Values.Any(v => v.Judged.Backdrops.Count > 0))
             Step(report, "world stand-ins", () => WorldDoorways(ctx, ds3));
+        // The skies' own see-through layers, beside their sky once its part is final.
+        if (ported.Count > 0)
+            Step(report, "sky layers", () => PlaceSkyLayers(ctx, ported.Select(p => p.Slot.Er)));
         // The objects' materials and textures: shared by every map, so they are added once, to every area's binder.
         if (_objects is not null && ported.Count > 0)
         {
@@ -379,6 +386,7 @@ public static class MapPorter
                 var regulation = ActionButtons.LoadRegulation(ctx);
                 var spEffect = regulation.Get("SpEffectParam") ?? throw new InvalidDataException("Elden Ring has no SpEffectParam");
                 var line = HitMaterials.AddRows(regulation.Get("HitMtrlParam") ?? throw new InvalidDataException("Elden Ring has no HitMtrlParam"), spEffect);
+                line += "; " + HitMaterials.AddSounds(regulation.GetPlain);
                 // What steps, landings and blows throw up from each floor, for DS3's characters (Enemies/FootEffects).
                 line += "; " + (regulation.Get("FootSfxParam") is { } footEffects && ctx.LoadParams(PorterGame.DarkSouls3).Get("FootSfxParam") is { } ds3FootEffects
                     ? DarkSign.Porter.Enemies.FootEffects.AddColumns(footEffects, ds3FootEffects) : "FAIL floor effects: a game has no FootSfxParam; DS3's characters raise no dust");
@@ -411,6 +419,9 @@ public static class MapPorter
                 try
                 {
                     fx.ScriptSpEffectIds = MapEvents.ScriptSpEffects(ctx, ds3, ported.Select(p => p.Slot).ToList());
+                    // And what DS3's people carry (their area's scaling, their immunities), for their rows (PeopleStats).
+                    if (_quiet is not null)
+                        fx.ScriptSpEffectIds = [.. fx.ScriptSpEffectIds.Union(PeopleStats.EffectsOf(_quiet.Ds3Npc, _quiet.People))];
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
@@ -430,8 +441,25 @@ public static class MapPorter
                 {
                     report.AppendLine($"enemy params: script item lots and behaviours not read ({ex.Message}); the scripts keep DS3's numbers");
                 }
-            Step(report, "enemy params", () => ChrPort.ApplyParams(ctx, er, enemyPort));
+            // What burning objects light their neighbours with (ObjectActs): behaviour rows like the scripts' own.
+            if (_objects is not null && ported.Count > 0)
+                try
+                {
+                    enemyPort.ScriptBehaviors = [.. enemyPort.ScriptBehaviors.Union(ObjectActs.WantedBehaviors(
+                        ctx.LoadParams(PorterGame.DarkSouls3).Get(ObjectActs.Ds3ParamName) ?? throw new InvalidDataException($"DS3 has no {ObjectActs.Ds3ParamName}")))];
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    report.AppendLine($"enemy params: DS3's burning objects not read ({ex.Message}); fire won't spread between objects");
+                }
+            Step(report, "enemy params", () => ChrPort.ApplyParams(ctx, er, enemyPort, _quiet));
+            // The finished enemies against DS3's own files: hits, shots, effects and AI moves (EnemyParity).
+            Step(report, "enemies against DS3", () => EnemyParity.Run(ctx, ds3, er, enemyPort.Askable));
         }
+        // How DS3's objects break, burn and bounce, on the rows "object params" wrote; the enemies' step has ported the
+        // bullets fire spreads with.
+        if (_objects is not null && ported.Count > 0)
+            Step(report, "object behaviour", () => ObjectActs.Apply(ctx, _objects.Assets));
         // DS3's humans in their DS3 armour: models, materials and the rows the placed people name.
         if (_armour is { StandIns.Count: > 0 } armour && ported.Count > 0)
             Step(report, "people armour", () => PortArmour(ctx, ds3, er, armour, ported.Select(p => p.Slot).ToList()));
@@ -463,6 +491,7 @@ public static class MapPorter
                 return music.Summary;
             });
         Dictionary<int, SortedSet<uint>> playedFlags = [];
+        var unplacedLots = new HashSet<int>(); // the item lots of treasures whose part isn't there (map treasure, for the door keys)
         if (ported.Count > 0)
             Step(report, "event IDs", () =>
             {
@@ -475,11 +504,17 @@ public static class MapPorter
                 lines.Insert(0, $"event IDs: {ids.Lots} ported item lots, {ids.Behaviors} behaviour rows, AI rows from the enemy port, items by the drops' rule");
                 return string.Join(Environment.NewLine, lines);
             });
+            // What the scripts teach (events and talk below) and the player's moves for it (player event animations).
+            Step(report, "gestures", () => Gestures.Apply(ctx));
             Step(report, "map treasure", () => MapTreasure.Apply(ctx, ds3, ported.Select(p => p.Slot),
-                id => _partNames.GetValueOrDefault(id), lot => Ds3Ids.Current?.ItemLot(lot)));
+                id => _partNames.GetValueOrDefault(id), lot => Ds3Ids.Current?.ItemLot(lot), unplacedLots));
             Step(report, "events", () => MapEvents.Port(ctx, ds3, er, ported.Select(p => p.Slot).ToList(), cutscenes, f => playedFlags = f, music,
-                er => _arenas.Where(a => a.Er == er && a.Roster is not null).Select(a => a.Roster!.Group).ToList()));
+                er => Numbered().Where(a => a.Er == er && a.Roster is not null).Select(a => (WaveRosters.ActiveFlag(a.Index), a.Roster!)).ToList()));
+            if (enemyPort?.Scripts is { } enemyScripts)
+                Step(report, "enemy scripts' flags", () => MapEvents.EnemyFlags(ctx, enemyScripts, ported.Select(p => p.Slot).ToList()));
             Step(report, "boss banners", () => Ds3Banners.Apply(ctx, er));
+            Step(report, "visits", () => Visits.Apply(ctx, ds3, ported.Select(p => p.Slot)));
+            Step(report, "boss souls", () => BossSouls.Apply(ctx, ported.Select(p => p.Slot).ToList()));
         // DS3's weapon hiding in the player animations the ported scripts play (PlayerSceneWeapons): after port-weapons
         // has written c0000.anibnd (WaitForWeapons above).
         if (ported.Count > 0)
@@ -514,6 +549,10 @@ public static class MapPorter
         if (_talk is { UsedCount: > 0 } talk && ported.Count > 0)
             Step(report, "people talk", () => PortTalk(ctx, ds3, er, talk, ported.Select(p => p.Slot).ToList()));
 
+        // DS3's locked doors ask for their keys, once the lots and the shops that hold them are written.
+        if (ported.Count > 0)
+            Step(report, "door keys", () => PortDoorKeys(ctx, ds3, er, unplacedLots));
+
         // The way in from Elden Ring (RoundtableKeeper): DS3's Fire Keeper in the Roundtable Hold, after the people talk
         // (her converted script) and the bonfires (the travel lists her menu reuses).
         if (_talk is { UsedCount: > 0 } keeperTalk && ported.FirstOrDefault(p => p.Slot.Ds3 == RoundtableKeeper.Firelink && !p.Slot.Probe).Slot is { } firelinkSlot)
@@ -539,8 +578,9 @@ public static class MapPorter
         // Only arenas of maps that made it, numbered in port order.
         // Their warp events go into common.emevd with the run events, so without the start map there are none.
         var hasRun = ported.Any(p => p.Slot.Ds3 == MapId.Parse("m40_00_00_00") && !p.Slot.Probe);
-        var arenas = _arenas.Where(a => hasRun && ported.Any(p => p.Slot.Er == a.Er)).Take(BossArenas.MaxFights)
+        List<BossArenas.Arena> Numbered() => _arenas.Where(a => ported.Any(p => p.Slot.Er == a.Er)).Take(BossArenas.MaxFights)
             .Select((a, i) => a with { Index = i }).ToList();
+        var arenas = hasRun ? Numbered() : [];
         File.WriteAllLines(ctx.ModPath(BossArenas.ListFile), BossArenas.ListLines(arenas));
         // The F1 menu's Cutscenes tab: like the arena warps, its events go into common.emevd with the run events.
         var chrNames = File.Exists(ctx.ModPath(EnemyPort.ChrMap.FileName)) ? EnemyPort.ChrMap.Parse(File.ReadAllLines(ctx.ModPath(EnemyPort.ChrMap.FileName))) : null;
@@ -555,12 +595,14 @@ public static class MapPorter
         Step(report, "enemy tables", () => WriteEnemyTables(ctx, ported.Select(p => p.Slot.Ds3.ToString()).ToHashSet()));
         var startMap = ported.FirstOrDefault(p => p.Slot.Ds3 == MapId.Parse("m40_00_00_00") && !p.Slot.Probe);
         if (startMap.Slot is not null)
-            Step(report, "run events", () => AddRunEvents(ctx, ds3, er, startMap.Slot.Er, (uint)startMap.StartEntity, warps, arenas, menuCutscenes, Arrive(startMap.Slot.Ds3), music));
+            Step(report, "run events", () => AddRunEvents(ctx, ds3, er, startMap.Slot.Er, (uint)startMap.StartEntity, warps, arenas, menuCutscenes, Arrive(startMap.Slot.Ds3), music, cutscenes));
         else
             report.AppendLine("run events: not added (Firelink Shrine / Cemetery of Ash was not ported)");
         // The boss rush's Elden Ring half (ErBossArenas): Elden Ring's own boss rooms, after the run events (common.emevd).
+        var bars = new Dictionary<(string Model, int NpcParam), BossNames.Bar>();
         Step(report, "Elden Ring boss arenas", () => ErBossArenas.Write(ctx, er,
-            MapSlots.All.SelectMany(s => new[] { s.Er, s.Host }).Concat(ported.Select(p => p.Slot.Er)).ToHashSet()));
+            MapSlots.All.SelectMany(s => new[] { s.Er, s.Host }).Concat(ported.Select(p => p.Slot.Er)).ToHashSet(), bars));
+        Step(report, "boss names", () => BossNames.Write(ctx, bars, ported.Where(p => !p.Slot.Probe).Select(p => p.Slot.Er).Distinct()));
         // The rows the wave rosters (DS3 arenas and Elden Ring's rooms) stand on: copies a wave's reload brings back alive.
         if (WaveRosters.Revive.Copies.Count > 0 || WaveRosters.Revive.KeptRows.Count > 0)
             Step(report, "wave roster rows", () => PortReviveRows(ctx));
@@ -731,7 +773,7 @@ public static class MapPorter
         if (File.Exists(erLayouts))
             foreach (var path in File.ReadAllLines(erLayouts).Where(l => l.StartsWith("/map/mapstudio/", StringComparison.Ordinal) || l.StartsWith("/event/m", StringComparison.Ordinal)))
                 Delete(Local(path));
-        foreach (var file in new[] { MapEvents.FlagFile, "darksign_maps.tsv", BossArenas.ListFile, ErBossArenas.ListFile, ErBossArenas.LayoutsFile, CutsceneMenu.ListFile, BossKits.FileName, "darksign_maps_check.txt", FlagAlloc.ProbeFile, PeopleFlags.ListFile, MapMusic.ListFile, BonfireTravel.ListFile,
+        foreach (var file in new[] { MapEvents.FlagFile, "darksign_maps.tsv", BossArenas.ListFile, ErBossArenas.ListFile, ErBossArenas.LayoutsFile, CutsceneMenu.ListFile, ArenaKits.FileName, BossNames.FileName, "darksign_maps_check.txt", FlagAlloc.ProbeFile, PeopleFlags.ListFile, MapMusic.ListFile, BonfireTravel.ListFile,
                      DarkSign.Randomizer.Data.EnemyTables.PlacedFile, DarkSign.Randomizer.Data.EnemyTables.ErFile })
             Delete(Path.Combine(root, file));
     }
@@ -762,8 +804,10 @@ public static class MapPorter
             }
             if (materials.Count > 0)
                 DarkSign.Porter.Enemies.ChrMaterial.Write(ctx, er, materials);
-            var (goods, spell) = PeopleSupplies(ctx, regulation, lines);
-            lines.Add(armour.WriteParams(regulation, PeopleWeapons(ctx, regulation, lines), goods, spell));
+            var (goods, spell, ring) = PeopleSupplies(ctx, regulation, lines);
+            var (man, woman, voices) = PeopleVoices.Apply(ctx, er, ds3, regulation);
+            lines.Add(voices);
+            lines.Add(armour.WriteParams(regulation, PeopleWeapons(ctx, regulation, lines), goods, spell, ring, (man, woman)));
             regulation.Save(ctx.ModPath("regulation.bin"));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -784,7 +828,10 @@ public static class MapPorter
         try
         {
             var regulation = ActionButtons.LoadRegulation(ctx);
-            var line = quiet.WriteParams(regulation);
+            ParamStore? ds3 = null;
+            try { ds3 = ctx.LoadParams(PorterGame.DarkSouls3); }
+            catch (Exception ex) when (ex is IOException or InvalidDataException) { _ = ex; } // the people keep their stand-ins' values
+            var line = quiet.WriteParams(regulation, ds3); // the enemies' step has written the people already, unless it failed
             regulation.Save(ctx.ModPath("regulation.bin"));
             return line;
         }
@@ -803,7 +850,7 @@ public static class MapPorter
         try
         {
             var regulation = ActionButtons.LoadRegulation(ctx);
-            var line = WaveRosters.Revive.Write(regulation.Get("NpcParam") ?? throw new InvalidDataException("Elden Ring has no NpcParam"));
+            var line = WaveRosters.Revive.Write(regulation.Get("NpcParam") ?? throw new InvalidDataException("Elden Ring has no NpcParam"), regulation.Get("SpEffectParam"));
             regulation.Save(ctx.ModPath("regulation.bin"));
             return line;
         }
@@ -814,12 +861,13 @@ public static class MapPorter
         }
     }
 
-    /// <summary>Gives each ported map its template's field music and ambience area in MapDefaultInfoParam.</summary>
+    /// <summary>Gives each ported map its template's field music and ambience area in MapDefaultInfoParam, and enemies who see as far at any hour (<see cref="MapSight"/>).</summary>
     private static string PortSoundPlaces(PorterContext ctx, List<MapSlots.Slot> slots)
     {
         var regulation = ActionButtons.LoadRegulation(ctx);
         var param = regulation.Get(MapSoundPlace.ParamName) ?? throw new InvalidDataException($"Elden Ring has no {MapSoundPlace.ParamName}");
         var line = MapSoundPlace.Apply(param, slots);
+        line += "\n" + MapSight.Apply(param, slots);
         regulation.Save(ctx.ModPath("regulation.bin"));
         return line;
     }
@@ -848,7 +896,8 @@ public static class MapPorter
             flags.Built = true; // the events step has numbered the flags
             var defs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common")));
             var mover = new EventPort(defs, defs, slots.Select(s => (s.Ds3, s.Er)).Distinct().ToList(), flags);
-            var summary = talk.Write(ctx, ds3, er, slots, regulation, ds3Params, f => mover.Move(f, EventPort.Kind.Flag), TalkItems(ctx, ds3, er, regulation, ds3Params, lines));
+            var summary = talk.Write(ctx, ds3, er, slots, regulation, ds3Params, f => mover.Move(f, EventPort.Kind.Flag), TalkItems(ctx, ds3, er, regulation, ds3Params, lines),
+                (first, count) => flags.Range(first, first + count - 1));
             flags.Save(flagPath);
             lines.Insert(0, summary);
         }
@@ -859,7 +908,19 @@ public static class MapPorter
         return string.Join(Environment.NewLine, lines);
     }
 
-    /// <summary>A DS3 shop ware (equipType 0 weapon, 1 armour, 2 ring, 3 goods) -> the Elden Ring item, by the drops' rule.</summary>
+    /// <summary>Puts DS3's keys back on the ported locked doors (<see cref="DoorKeys"/>).</summary>
+    private static string PortDoorKeys(PorterContext ctx, GameArchives ds3, GameArchives er, IReadOnlyCollection<int> unplacedLots)
+    {
+        var lines = new List<string>();
+        var regulation = ActionButtons.LoadRegulation(ctx);
+        var ds3Params = ctx.LoadParams(PorterGame.DarkSouls3);
+        var items = TalkItems(ctx, ds3, er, regulation, ds3Params, lines);
+        lines = DoorKeys.Apply(regulation.Get, ds3Params.Get, goods => items(3, goods), unplacedLots);
+        regulation.Save(ctx.ModPath("regulation.bin"));
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    /// <summary>A DS3 item by type (0 weapon, 1 armour, 2 ring, 3 goods) and row -> the Elden Ring item, by the drops' rule.</summary>
     private static Func<int, int, int?> TalkItems(PorterContext ctx, GameArchives ds3, GameArchives er, ParamStore regulation, ParamStore? ds3Params, List<string> lines)
     {
         try
@@ -893,11 +954,12 @@ public static class MapPorter
 
     /// <summary>
     /// DS3 goods ID -> the Elden Ring goods a ported person carries (the ported item, else the Elden Ring item of the
-    /// same name: the drops' rule, <see cref="DarkSign.Porter.Enemies.DropPort.ItemMap"/>), and DS3 spell ID -> the
+    /// same name: the drops' rule, <see cref="DarkSign.Porter.Enemies.DropPort.ItemMap"/>; for the nameless items only
+    /// people have, <see cref="PeopleArmour.Flasks"/> or their own row, <see cref="GoodsPort.CarriedByPeople"/>), and DS3 spell ID -> the
     /// spell port's row (<see cref="SpellPort.NewId"/>), only rows the regulation has. Both null (the stand-ins' own
     /// items and spells) when the tables can't be read.
     /// </summary>
-    private static (Func<int, int?>? Goods, Func<int, int?>? Spell) PeopleSupplies(PorterContext ctx, ParamStore regulation, List<string> lines)
+    private static (Func<int, int?>? Goods, Func<int, int?>? Spell, Func<int, int?>? Ring) PeopleSupplies(PorterContext ctx, ParamStore regulation, List<string> lines)
     {
         try
         {
@@ -910,13 +972,20 @@ public static class MapPorter
                 DarkSign.Porter.Enemies.DropPort.RowNames(erGoods), erGoods.Rows.Select(r => r.ID));
             var magic = regulation.Get("Magic");
             lines.AddRange(notes.Select(n => "  people items: " + n));
-            return (ds3 => items.Map(DarkSign.Porter.Enemies.DropPort.Kind.Goods, ds3)?.Id,
-                ds3 => ds3 > 0 && magic?[SpellPort.NewId(ds3)] is not null ? SpellPort.NewId(ds3) : null);
+            var rings = regulation.Get("EquipParamAccessory");
+            if (rings is not null)
+                items.Add(DarkSign.Porter.Enemies.DropPort.Kind.Ring, new Dictionary<int, string>(), new Dictionary<int, string>(), rings.Rows.Select(r => r.ID));
+            return (ds3 => PeopleArmour.Flasks.TryGetValue(ds3, out var flask) && erGoods[flask] is not null ? flask
+                    : items.Map(DarkSign.Porter.Enemies.DropPort.Kind.Goods, ds3)?.Id
+                      // An item only DS3's people carry has no name to go by, just its row.
+                      ?? (ds3 > 0 && erGoods[GoodsPort.FirstNewId + ds3] is not null ? GoodsPort.FirstNewId + ds3 : null),
+                ds3 => ds3 > 0 && magic?[SpellPort.NewId(ds3)] is not null ? SpellPort.NewId(ds3) : null,
+                rings is null ? null : ds3 => items.Map(DarkSign.Porter.Enemies.DropPort.Kind.Ring, ds3)?.Id);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            lines.Add($"  people items: not mapped ({ex.Message}); people keep their stand-in's items and spells");
-            return (null, null);
+            lines.Add($"  people items: not mapped ({ex.Message}); people keep their stand-in's items, spells and rings");
+            return (null, null, null);
         }
     }
 
@@ -944,7 +1013,13 @@ public static class MapPorter
             var looks = DarkSign.Porter.Enemies.DropPort.LookWeapons(ctx).Where(l => erWeapons[l.Value] is not null).ToDictionary(l => l.Key, l => l.Value);
             if (looks.Count > 0)
                 lines.Add($"  people weapons: {looks.Count} weapons Elden Ring has by name are held as look-only copies with DS3's model");
-            return ds3 => ds3 > 0 && looks.TryGetValue(ds3 - ds3 % 10000, out var look) ? look : items.Map(DarkSign.Porter.Enemies.DropPort.Kind.Weapon, ds3)?.Id;
+            var ds3Levels = ctx.LoadParams(PorterGame.DarkSouls3).Get("ReinforceParamWeapon");
+            var erLevels = regulation.Get("ReinforceParamWeapon");
+            return ds3 =>
+            {
+                int? er = ds3 > 0 && looks.TryGetValue(ds3 - ds3 % 10000, out var look) ? look : items.Map(DarkSign.Porter.Enemies.DropPort.Kind.Weapon, ds3)?.Id;
+                return er is { } id ? id + PeopleArmour.WeaponLevel(ds3Weapons, ds3Levels, ds3, erWeapons, erLevels, id) : null;
+            };
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -1071,7 +1146,7 @@ public static class MapPorter
                 var placed = EnemyPort.Place(ds3Msb, layout.Msb, ds3Id, erId,
                     enemies.Chooser, e => enemies.Describe(e, bosses), EnemyPort.AnyEnemyPart(enemies.Catalog), _placedEnemies, partNames,
                     enemies.People, seats, armour: _armour, talk: _talk, quiet: _quiet, ds3Team: id => EnemyPort.TeamOf(enemies.Ds3Npc, id),
-                    scriptToggled: EnemyPort.ScriptToggled(scripts), ds3Kit: _ds3Kits);
+                    scriptToggled: EnemyPort.ScriptToggled(scripts), ds3Kit: _ds3Kits, styles: EnemyPort.StyleChanges(scripts));
                 enemiesPlaced = placed;
                 report.AppendLine($"  enemies: {placed.Placed} placed ({placed.Ported} ported DS3 characters, {placed.StandIns} Elden Ring stand-ins, "
                                   + $"{placed.People} people{(_armour is null ? ", DS3's own people only" : ", DS3's own people and DS3 humans in their DS3 armour")}), {placed.Npcs} people left out, {placed.Skipped} with nothing to stand in; {bosses.Count} DS3 boss entities");
@@ -1185,6 +1260,26 @@ public static class MapPorter
                 missingModels.Add(mapPieces[i].Name);
                 report.AppendLine($"  model {mapPieces[i].Name}: left out ({failure})");
             }
+        try
+        {
+            // The skies' see-through layers (MapSkyLayers): numbered here, placed when the layouts are final.
+            if (main.Er != erId && main.Er != default)
+                foreach (var (sky, number) in MapSkyLayers.Number(erId, MapSkyLayers.Of(main.Er).Keys))
+                {
+                    var bnd = BND4.Read(DCX.Decompress(File.ReadAllBytes(ctx.ModPath(ModParts(ErMapBndPath(main.Er, MapSkyLayers.Of(main.Er)[sky])))), out var c));
+                    foreach (var f in bnd.Files)
+                        f.Name = f.Name.Replace(main.Er.ToString(), erId.ToString(), StringComparison.OrdinalIgnoreCase);
+                    File.WriteAllBytes(ctx.ModPath(ModParts(ErMapBndPath(erId, number))), DcxPack.Compress(bnd.Write(), c));
+                }
+            else
+                foreach (var (sky, number) in MapSkyLayers.Number(erId, models.SkyLayers.Keys))
+                    File.WriteAllBytes(ctx.ModPath(ModParts(ErMapBndPath(erId, number))), DcxPack.Compress(models.SkyLayerBinder(sky, number, hostBnd, erId, binderMap).Write(), bndCompression));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            report.AppendLine($"  sky layers: FAILED to write ({ex.Message}); the skies stand without them");
+            MapSkyLayers.Number(erId, []);
+        }
         foreach (var note in models.Notes.Distinct().Take(20))
             report.AppendLine($"  note: {note}");
         if (models.SolidDecals > 0)
@@ -1299,10 +1394,7 @@ public static class MapPorter
             try
             {
                 report.AppendLine("  " + MapDrawParams.PointBySize(layout.Msb, model =>
-                    models.ModelMeshes.TryGetValue(ModelNumber(model), out var meshes) && meshes.Any(m => m.Vertices > 0)
-                        ? Vector3.Distance(meshes.Where(m => m.Vertices > 0).Select(m => m.Min).Aggregate(Vector3.Min),
-                            meshes.Where(m => m.Vertices > 0).Select(m => m.Max).Aggregate(Vector3.Max)) / 2
-                        : null,
+                    models.ModelMeshes.TryGetValue(ModelNumber(model), out var meshes) ? MapModelPort.RadiusOf(meshes) : null,
                     (model, radius) => models.ModelMeshes.TryGetValue(ModelNumber(model), out var meshes) && MapSkyDraw.IsDome(meshes, radius)));
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -1439,11 +1531,26 @@ public static class MapPorter
                     report.AppendLine($"  regions: {note}");
                 // DS3 warps land on regions, Elden Ring's on player parts (Vordt's door sent the player to the start).
                 var warpNotes = new List<string>();
-                warpPoints = MapEvents.WarpPoints(ctx, ds3, ds3Id);
-                RegionPort.AddWarpPoints(ds3Msb, layout.Msb, ds3Id, erId, warpPoints, warpNotes);
+                RegionPort.AddWarpPoints(ds3Msb, layout.Msb, ds3Id, erId, MapEvents.WarpPoints(ctx, ds3, ds3Id), warpNotes);
+                warpPoints = MapEvents.OwnWarpPoints(ctx, ds3, ds3Id);
                 MSBE.Read(layout.Msb.Write());
                 foreach (var note in warpNotes)
                     report.AppendLine($"  {note}");
+                if (ds3Msb.Events.PseudoMultiplayers.Count > 0 && ds3.Contains(MapEvents.ScriptPath(ds3Id)))
+                {
+                    var visitNotes = new List<string>();
+                    var visits = Visits.Place(ds3Msb, EMEVD.Read(ds3.Read(MapEvents.ScriptPath(ds3Id))), layout.Msb, ds3Id, erId, partNames, visitNotes);
+                    MSBE.Read(layout.Msb.Write());
+                    foreach (var line in visitNotes.Prepend(visits))
+                        report.AppendLine($"  {line}");
+                }
+                var trades = MapEvents.CrowTradesOf(ds3, ds3Id);
+                if (trades.Any)
+                {
+                    int nests = CrowTrades.AddPlaces(layout.Msb, trades, n => ds3Id.MoveEntity(n, erId));
+                    MSBE.Read(layout.Msb.Write());
+                    report.AppendLine($"  crow trades: {nests} of {trades.Nests.Count} nests have a place what is left in them goes to");
+                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -1494,8 +1601,9 @@ public static class MapPorter
                         return null;
                     }
                 });
-                var rosterSources = new WaveRosters.Sources(partNames, id => WaveRosters.HpOf(ds3Npc, id), id => EnemyPort.TeamOf(ds3Npc, id),
-                    p => ground.Value is { Known: true } g ? g.Floor(p) : p.Y - 0.5f, _enemies is { } placedWith ? placedWith.Chooser.Unseen : null);
+                var rosterSources = new WaveRosters.Sources(partNames, id => WaveRosters.KindHealth(ds3Npc, id), id => EnemyPort.TeamOf(ds3Npc, id),
+                    p => ground.Value is { Known: true } g ? g.Floor(p) : p.Y - 0.5f, _enemies is { } placedWith ? placedWith.Chooser.Unseen : null,
+                    MapEvents.Kits(ctx, ds3), id => DarkSign.Porter.Enemies.AreaStrength.OfDs3(ds3Npc, id));
                 var arenas = BossArenas.Place(layout.Msb, ds3Msb, fights, slot, notes, rosterSources);
                 _arenas.RemoveAll(a => a.Er == erId);
                 _arenas.AddRange(arenas);
@@ -1508,7 +1616,7 @@ public static class MapPorter
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             layout.Msb.Parts.Players.RemoveAll(p => p.EntityID % 10_000 >= BossArenas.FirstPointNumber && p.EntityID % 10_000 < BossArenas.FirstPointNumber + 30);
-            layout.Msb.Parts.Enemies.RemoveAll(p => p.EntityID % 10_000 is >= WaveRosters.FirstLocal and <= WaveRosters.LastLocal);
+            layout.Msb.Parts.Enemies.RemoveAll(p => WaveRosters.IsRosterLocal(p.EntityID % 10_000));
             layout.Msb.Regions.Others.RemoveAll(r => r.EntityID % 10_000 is >= WaveRosters.FirstReadyLocal and < WaveRosters.FirstReadyLocal + WaveRosters.MaxPerMap);
             report.AppendLine($"  boss arenas: FAILED ({ex.Message}); no boss warps for this map");
         }
@@ -1606,9 +1714,20 @@ public static class MapPorter
             lightSets.Clear();
             report.AppendLine($"  atmosphere: FAILED: {ex.Message}; the host's colours stay");
         }
+        // DS3's height fog over them. A failure leaves the distance fog alone.
+        try
+        {
+            foreach (var line in MapMist.Write(ctx, MapMist.From(ds3), MapMist.From(er), ds3Id, erId, ds3Msb, MapMist.Built, File.WriteAllBytes))
+                report.AppendLine("  " + line);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            report.AppendLine($"  height fog: FAILED: {ex.Message}");
+        }
         // Parts on a light set the slot's draw params lack go back to the default (all of them when the atmosphere
         // wasn't written: the host's file has none of DS3's sets).
         report.AppendLine("  " + MapLightSets.Finish(msb, lightSets));
+        report.AppendLine("  " + Visits.SetLayers(ds3Msb, msb, ds3Id, partNames));
         File.WriteAllBytes(ctx.ModPath(ModParts(MsbPath(erId))), DcxPack.Compress(msb.Write(), msbCompression));
         report.AppendLine($"  time: lighting, sky, atmosphere and layout {stepClock.Elapsed.TotalSeconds:F0} s");
         report.AppendLine($"  written: {msb.Parts.MapPieces.Count} map pieces, {msb.Parts.Collisions.Count} collisions, {msb.Parts.Players.Count} player points, {msb.Parts.Enemies.Count} enemies, "
@@ -1862,6 +1981,33 @@ public static class MapPorter
                + (lines.Count > 0 ? Environment.NewLine + string.Join(Environment.NewLine, lines) : "");
     }
 
+    /// <summary>
+    /// The "sky layers" step: the see-through layers' models placed over their skies in every ported layout, those of
+    /// skies that are objects built first (<see cref="MapSkyLayers"/>).
+    /// </summary>
+    private static string PlaceSkyLayers(PorterContext ctx, IEnumerable<MapId> maps)
+    {
+        var lines = new List<string>();
+        int count = 0;
+        var (assets, note) = _objects?.ConvertSkyLayers() ?? (new Dictionary<string, string>(), "object skies: no objects ported");
+        lines.Add("  " + note);
+        foreach (var er in maps.Where(er => assets.Count > 0 || MapSkyLayers.Of(er).Count > 0))
+        {
+            var path = ctx.ModPath(ModParts(MsbPath(er)));
+            if (!File.Exists(path))
+                continue;
+            var msb = MSBE.Read(DCX.Decompress(File.ReadAllBytes(path), out var compression));
+            var placed = MapSkyLayers.Place(msb, er, assets);
+            if (placed.Count == 0)
+                continue;
+            File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
+            count += placed.Count;
+            lines.Add($"  {er}: {string.Join("; ", placed)}");
+        }
+        return $"sky layers: {count} models of clouds, moons and far fog drawn over the sky they belong to (Elden Ring draws a two-layer sky over them inside one model)"
+               + (lines.Count > 0 ? Environment.NewLine + string.Join(Environment.NewLine, lines) : "");
+    }
+
     private static EnemyContext Enemies(PorterContext ctx, GameArchives ds3, GameArchives er, Options options, StringBuilder report)
     {
         if (_enemies is not null)
@@ -1953,7 +2099,7 @@ public static class MapPorter
         return _enemies = new EnemyContext(catalog, new EnemyPort.Chooser(catalog, ported), ds3Npc, people);
     }
 
-    private static IEnumerable<EMEVD> Ds3Scripts(GameArchives ds3, MapId ds3Id)
+    internal static IEnumerable<EMEVD> Ds3Scripts(GameArchives ds3, MapId ds3Id)
     {
         foreach (var path in new[] { MapEvents.ScriptPath(ds3Id), MapEvents.CommonFunc })
             if (ds3.Contains(path))
@@ -2243,7 +2389,8 @@ public static class MapPorter
     }
 
     private static string AddRunEvents(PorterContext ctx, GameArchives ds3, GameArchives er, MapId host, uint startEntity, IReadOnlyList<RunEvents.Warp> warps,
-        IReadOnlyList<BossArenas.Arena> arenas, IReadOnlyList<CutsceneMenu.Entry> cutscenes, IReadOnlyList<EMEVD.Instruction>? arrive = null, MapMusic.Plan? music = null)
+        IReadOnlyList<BossArenas.Arena> arenas, IReadOnlyList<CutsceneMenu.Entry> cutscenes, IReadOnlyList<EMEVD.Instruction>? arrive = null, MapMusic.Plan? music = null,
+        IReadOnlyDictionary<int, int>? ds3Cutscenes = null)
     {
         const string Common = "/event/common.emevd.dcx";
         var modCommon = ctx.ModPath(ModParts(Common));
@@ -2295,7 +2442,11 @@ public static class MapPorter
             {
                 var erDefs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("er-common")));
                 var maps = MapSlots.All.Where(s => !s.Probe).Select(s => (s.Ds3, s.Er)).Distinct().ToList();
-                setupNote = Ds3Setup.AddTo(common, EMEVD.Read(ds3.Read(Ds3Setup.Ds3Common)), new EventPort(defs, erDefs, maps, flags));
+                var owned = Ds3Setup.Expansions.Where(x => MapSlots.ForDs3(x.Map) is not null && ds3.Contains($"/event/{x.Map}.emevd.dcx")).Select(x => x.Flag).ToList();
+                setupNote = Ds3Setup.AddTo(common, EMEVD.Read(ds3.Read(Ds3Setup.Ds3Common)), new EventPort(defs, erDefs, maps, flags), owned);
+                setupNote += "\n  " + Endings.AddTo(common, new EventPort(defs, erDefs, maps, flags), warps.FirstOrDefault(w => w.Map == host));
+                MapStates.EnsureLoaded(ctx, ds3);
+                setupNote += "\n  " + VisitedMaps.AddTo(common, EMEVD.Read(ds3.Read(Ds3Setup.Ds3Common)), new EventPort(defs, erDefs, maps, flags));
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -2317,7 +2468,7 @@ public static class MapPorter
                 var spEffects = MapEvents.SpEffectRows(ctx);
                 var rows = new List<string>();
                 commonNote = Ds3Common.AddTo(common, EMEVD.Read(ds3.Read(Ds3Setup.Ds3Common)), flags,
-                    over => new EventPort(defs, erDefs, maps, flags) { Override = over, SpEffects = spEffects }, rows);
+                    over => new EventPort(defs, erDefs, maps, flags) { Override = over, SpEffects = spEffects, Cutscenes = MapEvents.Playable(ds3Cutscenes) }, rows);
                 var report = ctx.WorkPath("reports", Ds3Common.ReportFile);
                 Directory.CreateDirectory(Path.GetDirectoryName(report)!);
                 File.WriteAllLines(report, rows);
@@ -2327,11 +2478,27 @@ public static class MapPorter
         {
             commonNote = $"DS3 common: FAILED ({ex.Message}); only the new-game setup events run";
         }
+        // The embered state DS3's own program keeps, which its summon signs and invaders wait for (EmberState).
+        string emberNote;
+        try
+        {
+            var regulation = ActionButtons.LoadRegulation(ctx);
+            var goods = Ds3Ids.Current?.Item(3, EmberState.Ds3Goods) is long item ? (int)item : -1;
+            emberNote = EmberState.AddTo(common, EmberState.Chain(regulation.Get("EquipParamGoods"), regulation.Get("SpEffectParam"), goods),
+                MapEvents.SpEffectRows(ctx)?.Invoke(EmberState.Ds3Effect),
+                arenas.Select(a => a.Ds3Defeated > 0 ? (uint)flagPort.Move(a.Ds3Defeated, EventPort.Kind.Flag) : a.Defeated));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            emberNote = $"embered: FAILED ({ex.Message}); an Ember only heals, and DS3's summon signs and invaders never come";
+        }
         // DS3's map states (MapStates): one event per switching map turns its scripts' ceremony requests into its state.
         MapStates.EnsureLoaded(ctx, ds3);
         var statesNote = MapStates.AddManagers(common, MapStates.All().Where(m => MapSlots.ForDs3(m.Ds3) is not null));
         if (RunEvents.StepsAfterWarp(common) is { Count: > 0 } lost)
             throw new InvalidDataException($"common.emevd events with steps after their Warp Player, which the warp's load never runs: {string.Join(", ", lost)}");
+        if (RunEvents.Unowned(common) is { Count: > 0 } unowned)
+            Console.WriteLine($"  WARN common.emevd events with no line in RunEvents.CommonEvents, which another feature may delete: {string.Join(", ", unowned)}");
         flags.Save(ctx.ModPath(MapEvents.FlagFile));
         File.WriteAllBytes(modCommon, DcxPack.Compress(common.Write(), compression));
         return $"run events: start warps to {host} entity {startEntity}; leave warps to {back.Map} entity {back.EntityId} and moves the respawn point there ({(backSpawn is { } bs ? $"SpawnPoint {bs}" : "WARN no SpawnPoint found, the return point itself")}, flag {RunEvents.ReturnRespawnPending}); "
@@ -2339,6 +2506,6 @@ public static class MapPorter
                + $"{arenas.Count} boss arena warps ({string.Join(", ", arenas.Select(a => $"{a.Name} flag {BossArenas.RequestFlag(a.Index)}"))}); "
                + $"{cutscenes.Count} F1 cutscene events ({string.Join(", ", cutscenes.Select(c => $"{c.ErName} {c.Label} flag {CutsceneMenu.RequestFlag(c.Index)}"))})"
                + $"; {respawnWarps} warps into ported maps clear the respawn flag {BonfireRespawn.FollowsFlag} first"
-               + "\n  " + setupNote + "\n  " + commonNote + "\n  " + upgradeNote + "\n  " + statesNote + "\n  " + showNote;
+               + "\n  " + setupNote + "\n  " + commonNote + "\n  " + upgradeNote + "\n  " + emberNote + "\n  " + statesNote + "\n  " + showNote;
     }
 }

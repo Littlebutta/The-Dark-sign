@@ -28,6 +28,19 @@ namespace DarkSign.Porter.Maps;
 /// far scenery's own haze (<see cref="MapFarFog"/>) and wide water lie behind what happens in front of them. The domes stay
 /// where DS3 has them: Elden Ring's follow the camera (isTraceCameraXZ), DS3's stand still.
 /// </para>
+/// <para>
+/// <b>The eclipse's sky (seen 2026-12-24 on the c2-N shots):</b> five maps hold a second sky, o008960, for the time after
+/// the Lords are enthroned (<see cref="MapStates"/>). In the sky phase the depth is the row's alone and nearer domes don't
+/// cover farther ones, so of two skies in one row the wrong one can lie on top: orange over the Undead Settlement and
+/// the High Wall (both skies in the 14 km row), and by its rows also over Lothric Castle (15 km against the eclipse's 14),
+/// though the map's script turns it off. On the Road of Sacrifices the map's own sky (12 km) lay on top and was DS3's,
+/// cloud for cloud. A sky no map shows from the start therefore takes the last row (<see cref="OtherStateRow"/>), behind
+/// every other: it can only be seen once the map's own sky is turned off, which is when DS3 shows it.
+/// </para>
+/// <para>
+/// A sky's see-through layers can stand in a model of their own (<see cref="MapSkyLayers"/>), on the row that lies half a
+/// kilometre before the sky's: over their own sky, under every nearer one.
+/// </para>
 /// </summary>
 public static class MapSkyDraw
 {
@@ -62,17 +75,28 @@ public static class MapSkyDraw
         return (short)(FirstRow + i);
     }
 
-    public static bool IsOurs(int id) => id >= FirstRow && id < FirstRow + Rows;
+    /// <summary>The row, behind every other sky's, for a sky that only another state of its map shows. DS3's largest dome (14.6 km) is far from it.</summary>
+    public const short OtherStateRow = FirstRow + Rows - 1;
+
+    /// <summary>The rows of the skies' own see-through layers (<see cref="MapSkyLayers"/>), one for each sky row, just below them.</summary>
+    public const short FirstLayerRow = FirstRow - Rows;
+
+    /// <summary>The row for the see-through layers of a sky in <paramref name="skyRow"/>; any other row is kept.</summary>
+    public static short LayerRowFor(short skyRow) => skyRow is >= FirstRow and < FirstRow + Rows ? (short)(skyRow - Rows) : skyRow;
+
+    public static bool IsOurs(int id) => id >= FirstLayerRow && id < FirstRow + Rows;
 
     /// <summary>Adds (or replaces) the domes' rows: copies of the largest map pieces' (<paramref name="farPiece"/>) in the sky phase.</summary>
     public static void AddRows(PARAM param, PARAM.Row farPiece)
     {
         param.Rows.RemoveAll(r => IsOurs(r.ID));
-        for (int i = 0; i < Rows; i++)
+        for (int i = 0; i < 2 * Rows; i++)
         {
-            var row = new PARAM.Row(farPiece) { ID = FirstRow + i, Name = $"DS3 sky, radius up to {Depth(i):0} m" };
+            bool layers = i >= Rows;
+            float depth = layers ? Depth(i - Rows) - 500 : Depth(i);
+            var row = new PARAM.Row(farPiece) { ID = layers ? FirstLayerRow + i - Rows : FirstRow + i, Name = layers ? $"DS3 sky layers at {depth:0} m" : $"DS3 sky, radius up to {depth:0} m" };
             MapDrawParams.Set(row, "isSkydomeDrawPhase", (byte)1);
-            MapDrawParams.Set(row, "zSortOffsetForNoFarClipDraw", Depth(i));
+            MapDrawParams.Set(row, "zSortOffsetForNoFarClipDraw", depth);
             MapDrawParams.Set(row, "isDirLightShadowSrc", (sbyte)0);
             MapDrawParams.Set(row, "isPointLightShadowSrc", (sbyte)0);
             MapDrawParams.Set(row, "isShadowDst", (sbyte)0);

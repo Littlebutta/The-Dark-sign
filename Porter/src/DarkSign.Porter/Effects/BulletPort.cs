@@ -148,7 +148,12 @@ public sealed class BulletPort
         $"{_ported.Values.Count(id => id > 0 && ParamDefaults.Int(_er[id]!, "autoSearchNPCThinkID") > 0)} of them hover and seek by themselves";
 
     /// <summary>The Elden Ring ID for a DS3 bullet, porting it (and what it references) on first use; -1 when DS3 has none.</summary>
-    public int Port(int ds3Id)
+    public int Port(int ds3Id) => Port(ds3Id, null);
+
+    /// <summary>Ports a DS3 bullet under an ID Elden Ring asks for itself (<see cref="SystemRows"/>). Returns whether that ID has a bullet now.</summary>
+    public bool PortAt(int ds3Id, int id) => _er[id] is not null || Port(ds3Id, id) == id;
+
+    private int Port(int ds3Id, int? at)
     {
         if (ds3Id <= 0)
             return -1;
@@ -156,9 +161,9 @@ public sealed class BulletPort
             return done;
         if (_ds3[ds3Id] is not { } source)
             return _ported[ds3Id] = -1;
-        while (_er[_next] is not null)
+        while (at is null && _er[_next] is not null)
             _next++;
-        var row = new PARAM.Row(_next++, source.Name ?? "", _er.AppliedParamdef);
+        var row = new PARAM.Row(at ?? _next++, source.Name ?? "", _er.AppliedParamdef);
         // Registered before its references are followed, so bullets that name each other (or themselves) end.
         _ported[ds3Id] = row.ID;
         ParamDefaults.Fill(row, _defaults);

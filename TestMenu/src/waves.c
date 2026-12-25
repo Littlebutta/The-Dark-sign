@@ -692,6 +692,14 @@ void dks_waves_begin(void)
         if (dks_wave_difficulty_flag(d))
             dks_set_event_flag(dks_wave_difficulty_flag(d), d == g_difficulty);
     g_run_difficulty = g_difficulty;
+    /* How strong everyone is from here to the run's end, whichever arenas it goes through. */
+    int attrs[DKS_ATTRIBUTES], level = 0;
+    if (dks_get_attributes(attrs, &level) != DKS_OK)
+        dks_log("waves: the character's level didn't read; the run has the first area's strength");
+    int strength = dks_wave_strength_for_level(level);
+    for (int bit = 0; bit < DKS_WAVE_STRENGTH_BITS; bit++)
+        dks_set_event_flag(DKS_WAVE_STRENGTH_FLAG + bit, strength >> bit & 1);
+    dks_log("waves: level %d, strength %d of %d for the run", level, strength, (1 << DKS_WAVE_STRENGTH_BITS) - 1);
     g_boss_restored = !g_arenas[g_arena].er; /* the wave warp beats an Elden Ring room's boss for the run */
     g_moving = 0;
     dks_set_event_flag(DKS_WAVE_CONTINUE_FLAG, 0); /* a new run: its first warp clears the wave count */
@@ -838,17 +846,18 @@ static void feed_wave(void)
         float at[3];
         float angle0 = (float)dks_rng_below(&g_rng, 628) / 100.0f;
         dks_ring_position(g_centre, radius, g_picks_next, g_picks_len, angle0, at);
-        uint32_t entity = dks_spawn_queue_at(who, at);
-        if (!entity)
-            break;
         /* A DS3 boss brings its fight: partners, bars, music, later stages (bossfight.c), facing the arena's middle. */
-        const DksFight *fight = who->boss && !strcmp(who->game, "DS3") ? dks_fight_for(who->chr, who->npc_param) : NULL;
-        if (fight) {
-            float dx = g_centre[0] - at[0], dz = g_centre[2] - at[2], len = dx * dx + dz * dz;
-            if (len > 0.01f) {
-                float inv = 1.0f / sqrtf(len);
+        int leads = 0;
+        const DksFight *fight = who->boss && !strcmp(who->game, "DS3") ? dks_fight_of(who->chr, who->npc_param, &leads) : NULL;
+        float dx = g_centre[0] - at[0], dz = g_centre[2] - at[2], len = dx * dx + dz * dz;
+        float inv = len > 0.01f ? 1.0f / sqrtf(len) : 0.0f;
+        uint32_t entity = inv > 0.0f ? dks_fight_begin_scripted(fight, at, dx * inv, dz * inv) : 0;
+        if (!entity) {
+            entity = dks_spawn_queue_at(who, at);
+            if (!entity)
+                break;
+            if (leads && inv > 0.0f)
                 dks_fight_begin(fight, entity, at, dx * inv, dz * inv);
-            }
         }
         dks_log("waves: wave %d spawns %s (%s c%04d) at %.1f %.1f %.1f", g_wave, who->name, who->game, who->chr, at[0], at[1], at[2]);
         g_picks_next++;

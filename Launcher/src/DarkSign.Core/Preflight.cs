@@ -201,7 +201,8 @@ public static class Preflight
             var flags = File.ReadLines(flagFile).Where(l => l.StartsWith("flag\t", StringComparison.Ordinal))
                 .Select(l => long.TryParse(l.Split('\t')[2], out var v) ? v : 0).Where(v => v > 0).ToList();
             // DS3's own reset-on-load flags (a fight's entry flag, 5xxx events) belong in the reset-on-load ranges.
-            var notSaved = flags.Where(f => JortPobLayout(f) is not ("saved" or "temporary")).Take(3).ToList();
+            // A few must be seen from another character's world and carry numbers the game keeps itself (Visits).
+            var notSaved = flags.Where(f => !IsGameFlag(f) && JortPobLayout(f) is not ("saved" or "temporary")).Take(3).ToList();
             int temporary = flags.Count(f => JortPobLayout(f) is "temporary");
             items.Add(new Item(notSaved.Count == 0 ? Level.Ok : Level.Warn, "Event flags", notSaved.Count == 0
                 ? $"{flags.Count} ported DS3 flags, all in the blocks JortPob's Morrowind port keeps its flags in ({flags.Count - temporary} saved, {temporary} reset on load as in DS3)"
@@ -225,6 +226,9 @@ public static class Preflight
             items.Add(new Item(summary.Contains(" 0 missing", StringComparison.Ordinal) ? Level.Ok : Level.Warn, "Event flags",
                 "in game: " + summary[(summary.IndexOf("flagcheck:", StringComparison.Ordinal) + 10)..].Trim()));
     }
+
+    /// <summary>Whether a flag number is one of the four-digit ones, which Elden Ring keeps without any map's flag block.</summary>
+    public static bool IsGameFlag(long flag) => flag is > 0 and < 10_000;
 
     /// <summary>JortPob's ScriptCommon.cs layout for the sea-tile blocks 1030290000-1039299999: "saved", "temporary", "event" or "other".</summary>
     public static string JortPobLayout(long flag)

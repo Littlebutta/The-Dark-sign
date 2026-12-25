@@ -79,6 +79,32 @@ public static class WeaponUpgrades
     /// <summary>A DS3 path: per level (0 = unupgraded) its material set offset.</summary>
     public sealed record Ds3Path(int Ds3Type, IReadOnlyList<int> Levels);
 
+    /// <summary>
+    /// A DS3 material set (what an upgrade or a shop ware costs besides souls) as an Elden Ring row, its goods the ported
+    /// ones; null, with the reason, when one of them isn't ported.
+    /// </summary>
+    internal static PARAM.Row? MaterialSet(PARAM.Row from, int id, PARAM erMtrl, Func<int, int?> goods, out string why)
+    {
+        why = "";
+        var to = new PARAM.Row(id, $"[DS3] {from.Name}", erMtrl.AppliedParamdef);
+        for (int i = 1; i <= 5; i++)
+        {
+            int item = ParamDefaults.Int(from, $"MaterialId{i:D2}"), count = ParamDefaults.Int(from, $"ItemNum{i:D2}");
+            if (item <= 0 || count <= 0)
+                continue;
+            if (goods(item) is not int erItem)
+            {
+                why = $"DS3 goods {item} isn't ported";
+                return null;
+            }
+            ParamDefaults.Set(to, $"materialId{i:D2}", erItem);
+            ParamDefaults.Set(to, $"itemNum{i:D2}", count);
+            ParamDefaults.Set(to, $"materialCate{i:D2}", 4); // goods
+            ParamDefaults.Copy(from, $"isDisableDispNum{i:D2}", to, $"isDisableDispNum{i:D2}");
+        }
+        return to;
+    }
+
     internal sealed class Planner(PARAM ds3Reinforce, PARAM ds3Mtrl, PARAM erReinforce, PARAM erMtrl, IReadOnlyDictionary<int, int> goods)
     {
         private readonly Dictionary<(int, int), Ds3Path?> _paths = [];
@@ -125,25 +151,7 @@ public static class WeaponUpgrades
                         path = null;
                         break;
                     }
-                    var to = new PARAM.Row(id, $"[DS3] {from.Name}", erMtrl.AppliedParamdef);
-                    bool ok = true;
-                    for (int i = 1; i <= 5 && ok; i++)
-                    {
-                        int item = ParamDefaults.Int(from, $"MaterialId{i:D2}"), count = ParamDefaults.Int(from, $"ItemNum{i:D2}");
-                        if (item <= 0 || count <= 0)
-                            continue;
-                        if (!goods.TryGetValue(item, out var erItem))
-                        {
-                            why = $"DS3 goods {item} isn't ported";
-                            ok = false;
-                            break;
-                        }
-                        ParamDefaults.Set(to, $"materialId{i:D2}", erItem);
-                        ParamDefaults.Set(to, $"itemNum{i:D2}", count);
-                        ParamDefaults.Set(to, $"materialCate{i:D2}", 4); // goods
-                        ParamDefaults.Copy(from, $"isDisableDispNum{i:D2}", to, $"isDisableDispNum{i:D2}");
-                    }
-                    if (!ok)
+                    if (MaterialSet(from, id, erMtrl, item => goods.TryGetValue(item, out var erItem) ? erItem : null, out why) is not { } to)
                     {
                         path = null;
                         break;
