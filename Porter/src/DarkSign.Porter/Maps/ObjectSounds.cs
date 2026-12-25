@@ -72,7 +72,7 @@ public static class ObjectSounds
     /// <summary>The bank of an asset (its index among the ported objects) in the sound groups from <paramref name="firstGroup"/>.</summary>
     public static int BankOf(int firstGroup, int assetIndex) => (firstGroup + assetIndex / 1000) * 1000 + assetIndex % 1000;
 
-    private static bool IsSound(TAE.Event e) => e.Type is 128 or 129 or 131;
+    public static bool IsSound(TAE.Event e) => e.Type is 128 or 129 or 131;
 
     /// <summary>The DS3 object sounds (type 3) a TAE plays, in ID order.</summary>
     public static SortedSet<int> Ds3Sounds(TAE tae)
