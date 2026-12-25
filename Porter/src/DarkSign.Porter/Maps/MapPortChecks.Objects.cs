@@ -27,6 +27,8 @@ public static partial class MapPortChecks
         yield return ("objects: a corpse's DS3 pose (its part's first animation) is baked into a posed copy of its skinned model", ObjectPoseBake);
         yield return ("objects: a model DS3's scripts register as a ladder (Register Ladder on its part or its entity group) is a ladder; parameterized lines are not followed", ScriptLadderModels);
         yield return ("objects: a model a DS3 script animates, in a map line or through a common event it is passed to (kick-down ladders, common_func 20005640), is known", ScriptAnimatedModels);
+        yield return ("illusory walls: a model a DS3 script waits to be struck is known, moves (its script fades it out), is solid and has Elden Ring's walls' hit points", IllusoryWalls);
+        yield return ("objects: an animation's fades, switches and slot effects are carried over, what the programs read differently is left out", ObjectAnimEvents);
         yield return ("script poses: a pose a script asks of a posed part (a cut bridge's fall) gets a copy, a group, an event that swaps it in, and constructor lines that hide it", ScriptPoseSwaps);
         yield return ("object behaviour: a burning chair, a standing wall, a candlestick and a far copy get DS3's fire, dust, noise, floor, camera and path settings, and what wasn't ported is named", ObjectBehaviour);
         yield return ("breakables: an object that breaks in pieces gets DS3's hit points and defence and can break; its pieces are found by binder ID (201/301) and fall freely", ObjectBreakRows);
@@ -686,6 +688,64 @@ public static partial class MapPortChecks
         var models = ObjectPort.ScriptAnimatedModels([(msb, script)], common);
         Expect(models.SetEquals(["o300720", "o300100"]), $"the kick ladder (through the common event) and the door (map line) are animated, nothing else (got {string.Join(" ", models)})");
         Expect(ObjectPort.ScriptAnimatedModels([(msb, script)], null).SetEquals(["o300100"]), "without common_func only map lines count");
+    }
+
+    private static void IllusoryWalls()
+    {
+        var msb = new MSB3();
+        foreach (var (model, entity) in new[] { ("o401500", 4001430), ("o371120", 3701535), ("o300200", 3001001) })
+            msb.Parts.Objects.Add(new MSB3.Part.Object { Name = model + "_0000", ModelName = model, EntityID = entity });
+        static EMEVD.Instruction Struck(byte group, int target) => new(3, 23, [group, 0, 0, 0, .. BitConverter.GetBytes(target), .. BitConverter.GetBytes(10000), .. BitConverter.GetBytes(0)]);
+        // common_func 20005650, shortened: X0 flag, X4 the wall; it waits for the player's blow on the wall passed in.
+        var common = new EMEVD(EMEVD.Game.DarkSouls3);
+        var wall = new EMEVD.Event(20005650);
+        wall.Instructions.Add(Struck(0, 0));
+        wall.Parameters.Add(new EMEVD.Parameter(0, 4, 4, 4));
+        common.Events.Add(wall);
+        var script = new EMEVD(EMEVD.Game.DarkSouls3);
+        var start = new EMEVD.Event(0);
+        start.Instructions.Add(new EMEVD.Instruction(2000, 6, [.. BitConverter.GetBytes(20005650), .. BitConverter.GetBytes(14000430), .. BitConverter.GetBytes(4001430)]));
+        start.Instructions.Add(Struck(1, 3701535)); // a wall with an event of its own (Irithyll)
+        script.Events.Add(start);
+        var models = ObjectPort.ScriptStruckModels([(msb, script)], common);
+        Expect(models.SetEquals(["o401500", "o371120"]), $"the wall passed to the common event and the map's own, nothing else (got {string.Join(" ", models)})");
+
+        // DS3's row: no hit points, "breaks by an animation". The bridge's row says so too, but no script breaks it.
+        var illusion = new ObjectPort.Asset { Ds3Model = "o401500", Index = 0, Name = "AEG920_000", Converted = true, Animated = true, Breakable = true, BrokenByScript = true, Struck = true, Moving = true, Collision = true };
+        var notMoving = new ObjectPort.Asset { Ds3Model = "o401501", Index = 1, Name = "AEG920_001", Converted = true, Animated = true, Breakable = true, BrokenByScript = true, Struck = true };
+        var bridge = new ObjectPort.Asset { Ds3Model = "o389041", Index = 2, Name = "AEG920_002", Converted = true, Animated = true, Breakable = true, Hp = 999 };
+        var pot = new ObjectPort.Asset { Ds3Model = "o001091", Index = 3, Name = "AEG920_003", Converted = true, Breakable = true, Breaks = true, Hp = 1, Struck = true, Collision = true };
+        var floor = new ObjectPort.Asset { Ds3Model = "o311910", Index = 4, Name = "AEG920_004", Converted = true, Animated = true, Breakable = true, BrokenByScript = true, Hp = 999, Moving = true, Collision = true };
+        Expect(ObjectPort.Moves(illusion, true) && ObjectPort.Moves(floor, true) && !ObjectPort.Moves(bridge, true) && !ObjectPort.Moves(pot, true), "what a script breaks by an animation moves; other breaking objects stay still");
+        var def = new PARAMDEF { ParamType = "ASSET_GEOMETORY_PARAM_ST", DataVersion = 1 };
+        foreach (var (type, name) in new[] { (PARAMDEF.DefType.u8, "behaviorType"), (PARAMDEF.DefType.s16, "hp"), (PARAMDEF.DefType.u16, "defense") })
+            def.Fields.Add(new PARAMDEF.Field(def, type, name) { Default = name == "hp" ? -1 : 0 });
+        var param = new PARAM { ParamType = def.ParamType, Rows = [new PARAM.Row(ObjectPort.TemplateRow, "stone ruin", def)] };
+        ObjectPort.ForRows([illusion, notMoving, bridge, pot, floor]).AddRows(param, null);
+        (int Hp, int Defense, int Behavior) Row(int id) => ((short)param[id]["hp"].Value, (ushort)param[id]["defense"].Value, (byte)param[id]["behaviorType"].Value);
+        Expect(Row(920000) == (9999, 1, 0), $"an illusory wall has the row of Elden Ring's own (got {Row(920000)})");
+        Expect(Row(920001).Hp == -1 && Row(920002).Hp == -1 && Row(920004) == (-1, 0, 0), "one that couldn't be made to move takes no blow, and no blow breaks the Greatwood's floor");
+        Expect(Row(920003) == (1, 0, 0), "one that breaks into pieces keeps DS3's hit points");
+    }
+
+    private static void ObjectAnimEvents()
+    {
+        static byte[] Values(params object[] v) => [.. v.SelectMany(x => x is float f ? BitConverter.GetBytes(f) : BitConverter.GetBytes((int)x))];
+        var anim = new TAE.Animation(1, new TAE.Animation.AnimMiniHeader.Standard(), "a000_000001.hkt");
+        anim.Events.Add(new TAE.Event(0, 1.5f, 193, 0, Values(1f, 0f, 0, 0), false));
+        anim.Events.Add(new TAE.Event(0, 0.1f, 108, 0, Values(1000, 200, 3, 1), false));
+        anim.Events.Add(new TAE.Event(0, 0.1f, 108, 0, Values(1001, 200, 4, 1), false));
+        anim.Events.Add(new TAE.Event(1, 1.1f, 110, 0, Values(3, 0, 0, 0), false));
+        anim.Events.Add(new TAE.Event(0, 1, 194, 0, Values(0, 0, 1f, 0), false));
+        anim.Events.Add(new TAE.Event(0, 1, 193, 0, Values(0f, 1f, 0, 0), false));
+        var alike = ObjectAnims.AlikeEvents(anim, false);
+        Expect(alike.Select(e => e.Type).SequenceEqual([193, 110, 193]) && alike[0].EndTime == 1.5f && alike[0].GetParameterBytes(false).SequenceEqual(Values(1f, 0f, 0, 0)),
+            "the fade and the end of a slot's effect, with DS3's times and values");
+        Expect(ReferenceEquals(alike[0].Group, alike[2].Group) && !ReferenceEquals(alike[0].Group, alike[1].Group), "one group per type");
+        var (effects, dropped) = ObjectAnims.EffectEvents(anim, false, new Dictionary<int, int> { [1000] = 900001000 });
+        Expect(effects.Count == 1 && dropped == 1 && effects[0].Type == 108 && effects[0].GetParameterBytes(false).SequenceEqual(Values(900001000, 200, 3, 1)),
+            "an effect with a slot names the converted effect; one that wasn't converted is dropped");
+        Expect(ObjectAnims.Effects(new TAE { Format = TAE.TAEFormat.DS3, Animations = [anim] }).SetEquals([1000, 1001]), "and both are asked of the effect port");
     }
 
     private static void ScriptPoseSwaps()
