@@ -21,8 +21,12 @@ public static class WaveHunt
     /// <summary>Metres added to how far the wearer sees: more than any arena is wide.</summary>
     public const float Sees = 150;
 
+    /// <summary>The state both programs look for when they want the angles (<see cref="SpEffectPort"/>); without it they are not read.</summary>
+    public const int Sight = 267;
+
     /// <summary>The SpEffect's fields: sight all round, farther, and a new decision as it takes hold.</summary>
-    public static IReadOnlyList<(string Field, object Value)> Fields { get; } = [("sightSearchAdd", Sees), ("eye_angX", 180), ("eye_angY", 180), ("replanningOnFire", 1)];
+    public static IReadOnlyList<(string Field, object Value)> Fields { get; } =
+        [("stateInfo", Sight), ("sightSearchAdd", Sees), ("eye_angX", 180), ("eye_angY", 180), ("replanningOnFire", 1)];
 
     /// <summary>The flow event's line, once the wave is out.</summary>
     public static EMEVD.Instruction Line(uint group) => RunEvents.Make(2004, 8, group, Effect); // Set SpEffect

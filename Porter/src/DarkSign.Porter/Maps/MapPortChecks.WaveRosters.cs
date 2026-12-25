@@ -637,6 +637,7 @@ public static partial class MapPortChecks
         def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.f32, "haveSoulRate") { Default = 1f });
         foreach (var rate in new[] { "maxHpRate", "slashDamageCutRate", "physicsAttackRate" })
             def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.f32, rate)); // 0 on a new row, as the real definitions' fields are
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u16, "stateInfo"));
         def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.f32, "sightSearchAdd"));
         def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, "eye_angX"));
         def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, "eye_angY"));
@@ -690,7 +691,7 @@ public static partial class MapPortChecks
         Expect(MathF.Abs(1 / All("defPlayerDmgCorrectRate_Fire") - 7.422f / 1.141f) < 0.1f && MathF.Abs(All("atkPlayerDmgCorrectRate_Dark") - 3.796f / 1.097f) < 0.05f && All("haveSoulRate") is > 40 and < 50
                && Enumerable.Range(0, WaveStrength.Bits).All(b => new[] { "defPlayerDmgCorrectRate_Physics", "atkPlayerDmgCorrectRate_Magic", "haveSoulRate" }
                    .All(f => MathF.Abs(Of(WaveStrength.Up(b), f) * Of(WaveStrength.Down(b), f) - 1) < 0.001f)) && Of(hard, "haveSoulRate") == 1, $"strength steps: {line}");
-        Expect(param.Rows.All(p => p.ID == WaveHunt.Effect == (Of(p.ID, "sightSearchAdd") > 0 && Of(p.ID, "eye_angX") == 180 && Of(p.ID, "eye_angY") == 180 && Of(p.ID, "replanningOnFire") == 1))
+        Expect(param.Rows.All(p => p.ID == WaveHunt.Effect == (Of(p.ID, "stateInfo") == 267 && Of(p.ID, "sightSearchAdd") > 0 && Of(p.ID, "eye_angX") == 180 && Of(p.ID, "eye_angY") == 180 && Of(p.ID, "replanningOnFire") == 1))
                && Of(WaveHunt.Effect, "defPlayerDmgCorrectRate_Fire") == 1 && Of(WaveHunt.Effect, "effectEndurance") == -1, $"one row, for the whole wave, that sees the room and is no stronger for it: {line}");
         Expect(param[hard] is { } h && Convert.ToSingle(h["defPlayerDmgCorrectRate_Fire"].Value) == 0.7f
                && Convert.ToSingle(h["atkPlayerDmgCorrectRate_Physics"].Value) == 1.3f && Convert.ToSingle(h["effectEndurance"].Value) == -1f

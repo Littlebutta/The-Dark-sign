@@ -193,6 +193,20 @@ public static class ChrEffectsSelfTest
             fallen == 16_005_741 && fallenAgain == fallen && erSp.Rows.Count(r => r.ID == fallen) == 1 && sp.ShownBeside(5741) == -1 && erSp[700_005_741] is null);
         Check("enemy SpEffects: a throw condition takes Elden Ring's number (parried 2 is 10, falling 4 is 2, soul drain 6 is 3, can't be thrown stays 1)",
             new[] { 0, 1, 2, 4, 5, 6 }.Select(SpEffectPort.ThrowCondition).SequenceEqual([0, 1, 10, 2, 0, 3]));
+        // The Pilgrim Angels' eyes (DS3 16259), a person's stamina use, the frost immunity and the war cries' strength bit.
+        var ds3Eyes = Param([.. ds3Fields.Distinct().Select(f => (f, TypeOf(f))), ("Unk10", S32), ("Unk20", F32), ("Unk24", U8), ("disableFrost", U8)]);
+        var erEyes = Param([.. erFields.Distinct().Select(f => (f, TypeOf(f))), ("iconId", S32), ("eye_angX", U8), ("eye_angY", U8), ("consumeStaminaRate", F32), ("disableFreeze", U8), ("bAdjustStrengthAblity", U8)]);
+        Add(erEyes, 3381, "Elden Ring's own", ("stateInfo", 267), ("iconId", -1), ("maxHpRate", 1f), ("consumeStaminaRate", 1f), ("eye_angX", 180), ("eye_angY", 180));
+        Add(ds3Eyes, 16259, "Pilgrim Angel", ("stateInfo", 267), ("maxHpRate", 1f), ("Unk10", 18000), ("Unk20", 1f));
+        Add(ds3Eyes, 16347, "Big Locust", ("stateInfo", 267), ("maxHpRate", 1f), ("Unk10", -19411), ("Unk20", 1f));
+        Add(ds3Eyes, 225300, "a person", ("maxHpRate", 1f), ("Unk20", 0.75f), ("disableFrost", 1));
+        Add(ds3Eyes, 30040, "NPC: Disable Frostbite", ("maxHpRate", 1f), ("Unk20", 1f), ("Unk24", 1));
+        var sighted = new SpEffectPort(erEyes, ds3Eyes, null, null, weapons, ChrEffects.SpEffectId, full: true);
+        int At(int id, string field) => erEyes[sighted.Port(id)] is { } r ? ParamDefaults.Int(r, field) : -1;
+        Check("enemy SpEffects: a sight effect brings its cone (without it whoever wears one is blind); stamina use, frost immunity and the war cries' strength bit are read where DS3 has them",
+            (At(16259, "stateInfo"), At(16259, "eye_angX"), At(16259, "eye_angY")) == (267, 80, 70) && (At(16347, "eye_angX"), At(16347, "eye_angY")) == (45, 180)
+            && Convert.ToSingle(erEyes[sighted.Port(225300)]!["consumeStaminaRate"].Value) == 0.75f && (At(225300, "bAdjustStrengthAblity"), At(225300, "disableFreeze")) == (1, 0)
+            && (At(30040, "disableFreeze"), At(30040, "eye_angX")) == (1, 0));
         // A field Paramdex types as padding: SpEffectParam's "pad3" starts with the stamina a guarded hit costs (1 = all of it).
         var padDef = new PARAMDEF { ParamType = "TEST" };
         padDef.Fields.Add(new PARAMDEF.Field(padDef, F32, "maxHpRate"));
