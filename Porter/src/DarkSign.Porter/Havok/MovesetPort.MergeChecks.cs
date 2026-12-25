@@ -60,6 +60,16 @@ public static partial class MovesetPort
         check(step.Single(e => e.Type == 144) is { Group: { } shaken } far && made.EventGroups.Contains(shaken) && far.GetParameterBytes(false).SequenceEqual(shake)
               && step.Single(e => e.Type == 145).GetParameterBytes(false) is [0x41, 0, 0, 0, 0xFF, 0xFF, ..],
             "merge: camera shakes come along though the template has none, in a group of their own, with what Elden Ring added to them");
+        // Most weapon swings: 30 degrees up, 35 down, the first 18 and 35 of height ignored.
+        byte[] lean = [30, 35, 18, 35, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], places = new byte[24], arrow = [2, 0, 0, 0, 0, 0, 0, 0];
+        Array.Fill(places, (byte)0xFF, 0, 16);
+        (places[2], places[3], places[16]) = (2, 5, 1);
+        var aimed = Merge([new(0f, 1f, ChrTae.LeanType, 0, lean, false), new(0f, 1f, OverrideWeaponModelLocations, 0, places, false), new(0.2f, 0.5f, 227, 0, arrow, false),
+            new(0f, 1f, 330, 0, new byte[8], false), new(0f, 1f, 603, 0, new byte[16], false)], out var leaning);
+        check(aimed.Single(e => e.Type == ChrTae.LeanType) is { Group: { } leanGroup } leans && leaning.EventGroups.Contains(leanGroup) && leans.GetParameterBytes(false).SequenceEqual(lean)
+              && aimed.Single(e => e.Type == 227).GetParameterBytes(false) is [2, 0, 0, 0, ..] && aimed.Any(e => e.Type == 330) && aimed.All(e => e.Type != 603)
+              && aimed.Single(e => e.Type == OverrideWeaponModelLocations) is { Group: not null } moved && moved.GetParameterBytes(false) is [0xFF, 0xFF, 2, 3, ..] m && m[16] == 1,
+            "merge: a swing leans to a target above or below, a follow-up opens, an art's cost and the weapon's place come along though the template has none of them");
         GroundChecks(check);
         PaceChecks(check);
     }
