@@ -79,7 +79,8 @@ public static class Ds3Setup
     /// Adds the converted setup events to Elden Ring's common.emevd and starts them from event 0. Returns the report
     /// line. <paramref name="port"/> converts with the maps' flag table.
     /// </summary>
-    public static string AddTo(EMEVD common, EMEVD ds3Common, EventPort port)
+    /// <param name="owned">See <see cref="AddEngineRules"/>.</param>
+    public static string AddTo(EMEVD common, EMEVD ds3Common, EventPort port, IReadOnlyList<long>? owned = null)
     {
         // Its range lines keep their flags one after another (EventPort.PlaceRanges; the events step placed them too).
         port.LearnRanges(ds3Common);
@@ -103,8 +104,14 @@ public static class Ds3Setup
                 continue;
             }
             uint id = FirstEventId + (uint)n, done = FirstDoneFlag + (uint)n;
+            // Here the event has a number of its own, so the flag DS3 turns on as it ends (its own number) needs a line.
+            // Other scripts ask it as "the new game is set up": without 700, Yuria (14005520) never moved into Firelink.
+            // It comes before the once-per-save guard, so a save made before this line gets it too.
+            var ds3Event = new EMEVD.Event(e.ID, e.RestBehavior);
+            ds3Event.Instructions.Add(new EMEVD.Instruction(2003, 2, [(uint)e.ID, (byte)1]));
+            ds3Event.Instructions.AddRange(e.Instructions);
             var source = new EMEVD(EMEVD.Game.DarkSouls3);
-            source.Events.Add(e);
+            source.Events.Add(ds3Event);
             var converted = port.Convert(source, common.Format, _ => id).Events.FirstOrDefault();
             if (converted is null)
             {
@@ -115,17 +122,17 @@ public static class Ds3Setup
             if (once)
             {
                 // The event's own-flag guard becomes a saved flag of ours: end if it is on, else turn it on and go on.
-                for (int i = 0; i < e.Instructions.Count; i++)
-                    if (IsOwnFlagGuard(e.Instructions[i]))
+                for (int i = 0; i < ds3Event.Instructions.Count; i++)
+                    if (IsOwnFlagGuard(ds3Event.Instructions[i]))
                         converted.Instructions[i] = EventPort.NoOp();
-                converted.Instructions.InsertRange(0, [EndIfFlagOn(done), SetFlag(done)]);
+                converted.Instructions.InsertRange(1, [EndIfFlagOn(done), SetFlag(done)]);
             }
             common.Events.Add(converted);
             constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, id, 0u));
             added.Add($"{e.ID} -> {id}" + (once ? $" (once per save, flag {done})" : ""));
             n++;
         }
-        var rules = AddEngineRules(common, constructor, port);
+        var rules = AddEngineRules(common, constructor, port, owned ?? []);
         return $"DS3 setup: {added.Count} of DS3's new-game events added to common.emevd ({string.Join(", ", added)})"
                + (left.Count > 0 ? $"; left out: {string.Join(", ", left)}" : "") + "; " + rules;
     }
@@ -140,12 +147,22 @@ public static class Ds3Setup
     /// fog walls (14005102/14005103) wait for it. Ported, nothing ever turned it on, so she asked for the coiled sword
     /// for ever (1.0.931 playtest, read from DS3's and the mod's talk and event scripts on Devin's PC, 2026-12-05).
     /// DS3 kindles that bonfire as the sword goes in (14005101 sets 14000101) and registers it lit as 14000000.
+    /// DS3's own rule for 131 is "the player has stood on the High Wall" (<see cref="VisitedMaps"/>, found 2026-12-25 and
+    /// ported as well); this one stays because here Firelink is where a DS3 run begins and its travel has to open there.
     /// </para>
     /// </summary>
     public static readonly IReadOnlyDictionary<long, long[]> EngineRules = new Dictionary<long, long[]>
     {
         [131] = [14000000, 14000101],
     };
+
+    /// <summary>
+    /// The flags by which DS3's program tells the scripts that the player owns an expansion, and a map of each. Without
+    /// 6951 Gael never kneels in the Cathedral (common event 9020 readies flag 73500300, which 13505750 waits for), so
+    /// no way led into the Painted World; without 6952 no bonfire appears at the Kiln (14100511) or in Friede's room
+    /// (14500161, 14505160), so none led to the Dreg Heap. Nothing in Elden Ring sets them.
+    /// </summary>
+    public static readonly IReadOnlyList<(long Flag, MapId Map)> Expansions = [(6951, new(45, 0, 0, 0)), (6952, new(50, 0, 0, 0))];
 
     /// <summary>The first event number of the <see cref="EngineRules"/> events (one each).</summary>
     public const uint FirstRuleEventId = RunEvents.FlagBlock + 3900;
@@ -155,7 +172,8 @@ public static class Ds3Setup
     /// then turn it on) and converted with the maps' flag table, so every flag lands where the ported scripts read it.
     /// Started from event 0 on every load.
     /// </summary>
-    public static string AddEngineRules(EMEVD common, EMEVD.Event constructor, EventPort port)
+    /// <param name="owned">The <see cref="Expansions"/> flags to turn on on every load: those whose maps this build has.</param>
+    public static string AddEngineRules(EMEVD common, EMEVD.Event constructor, EventPort port, IReadOnlyList<long> owned)
     {
         bool Ours(long id) => id >= FirstRuleEventId && id < FirstRuleEventId + 10;
         common.Events.RemoveAll(e => Ours(e.ID));
@@ -182,6 +200,16 @@ public static class Ds3Setup
             done.Add($"{flag} on once {string.Join(" or ", sources)} is on (event {id})");
             id++;
         }
+        if (owned.Count > 0)
+        {
+            var e = new EMEVD.Event(ExpansionsEventId, EMEVD.Event.RestBehaviorType.Default);
+            e.Instructions.AddRange(owned.Select(flag => new EMEVD.Instruction(2003, 2, [(uint)flag, (byte)1])));   // Set Event Flag (on)
+            var source = new EMEVD(EMEVD.Game.DarkSouls3);
+            source.Events.Add(e);
+            common.Events.Add(port.Convert(source, common.Format, _ => ExpansionsEventId).Events.Single());
+            constructor.Instructions.Add(RunEvents.Make(2000, 0, 0, ExpansionsEventId, 0u));
+        }
+        done.Add($"expansions owned: {(owned.Count > 0 ? $"{string.Join(" and ", owned)} on (event {ExpansionsEventId})" : "none (no map of theirs), so the ways into them stay shut")}");
         // Yoel's draws: his talk script turns the pulse on as he draws out a level (TalkPort); add one, turn it off.
         var count = new EMEVD.Event(YoelCountEventId, EMEVD.Event.RestBehaviorType.Default);
         count.Instructions.AddRange([
@@ -194,6 +222,9 @@ public static class Ds3Setup
         done.Add($"Yoel's levels drawn counted in {EventPort.YoelDrawnFlag}+{EventPort.YoelDrawnBits} bits (event {YoelCountEventId})");
         return $"engine flags: {string.Join(", ", done)}";
     }
+
+    /// <summary>The event that turns the <see cref="Expansions"/> flags on.</summary>
+    public const uint ExpansionsEventId = FirstRuleEventId + 8;
 
     /// <summary>The event that counts Yoel's draws (<see cref="EventPort.YoelDrawnFlag"/>); last of the rule events' ten.</summary>
     public const uint YoelCountEventId = FirstRuleEventId + 9;

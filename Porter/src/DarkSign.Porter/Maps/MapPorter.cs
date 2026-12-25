@@ -2387,7 +2387,8 @@ public static class MapPorter
             {
                 var erDefs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("er-common")));
                 var maps = MapSlots.All.Where(s => !s.Probe).Select(s => (s.Ds3, s.Er)).Distinct().ToList();
-                setupNote = Ds3Setup.AddTo(common, EMEVD.Read(ds3.Read(Ds3Setup.Ds3Common)), new EventPort(defs, erDefs, maps, flags));
+                var owned = Ds3Setup.Expansions.Where(x => MapSlots.ForDs3(x.Map) is not null && ds3.Contains($"/event/{x.Map}.emevd.dcx")).Select(x => x.Flag).ToList();
+                setupNote = Ds3Setup.AddTo(common, EMEVD.Read(ds3.Read(Ds3Setup.Ds3Common)), new EventPort(defs, erDefs, maps, flags), owned);
                 MapStates.EnsureLoaded(ctx, ds3);
                 setupNote += "\n  " + VisitedMaps.AddTo(common, EMEVD.Read(ds3.Read(Ds3Setup.Ds3Common)), new EventPort(defs, erDefs, maps, flags));
             }
