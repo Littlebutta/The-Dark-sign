@@ -198,7 +198,7 @@ public static partial class PlayerEventAnims
     public static readonly IReadOnlySet<int> GestureTypes = new HashSet<int> { 227, 782 };
 
     /// <summary>DS3's sound event and the one Elden Ring's player moves use.</summary>
-    private const int Ds3Sound = 128, ErSoundType = 129;
+    internal const int Ds3Sound = 128, ErSoundType = 129;
 
     /// <summary>
     /// Elden Ring's number for a sound of the player's own body. Read off the gestures both games have (the same clips:

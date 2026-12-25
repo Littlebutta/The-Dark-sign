@@ -906,7 +906,8 @@ public static partial class MovesetPort
                     anim.MiniHeader = new TAE.Animation.AnimMiniHeader.Standard();
                     anim.AnimFileName = newName + ".hkt";
                     float ds3Duration = AnimPort.Duration(ds3Bytes);
-                    anim.Events = MergeEvents(source.Events, anim, templateGroups, erEventLengths, effectEvents, effects, soundPort, ds3Duration, out var stretch, otherMove: true);
+                    anim.Events = MergeEvents(source.Events, anim, templateGroups, erEventLengths, effectEvents, effects, soundPort, ds3Duration, out var stretch,
+                        soundPort.Ground?.Falls(source.HkxName, ds3Bytes), otherMove: true);
                     sources[erId] = (source.Events, ds3Duration);
                     stretches[erId] = stretch;
                     WeaponAnimPort.Play(section, erId, source.Number, source.HkxName);
