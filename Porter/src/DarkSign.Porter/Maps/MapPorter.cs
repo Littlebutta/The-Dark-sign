@@ -2389,6 +2389,7 @@ public static class MapPorter
                 var maps = MapSlots.All.Where(s => !s.Probe).Select(s => (s.Ds3, s.Er)).Distinct().ToList();
                 var owned = Ds3Setup.Expansions.Where(x => MapSlots.ForDs3(x.Map) is not null && ds3.Contains($"/event/{x.Map}.emevd.dcx")).Select(x => x.Flag).ToList();
                 setupNote = Ds3Setup.AddTo(common, EMEVD.Read(ds3.Read(Ds3Setup.Ds3Common)), new EventPort(defs, erDefs, maps, flags), owned);
+                setupNote += "\n  " + Endings.AddTo(common, new EventPort(defs, erDefs, maps, flags), warps.FirstOrDefault(w => w.Map == host));
                 MapStates.EnsureLoaded(ctx, ds3);
                 setupNote += "\n  " + VisitedMaps.AddTo(common, EMEVD.Read(ds3.Read(Ds3Setup.Ds3Common)), new EventPort(defs, erDefs, maps, flags));
             }
