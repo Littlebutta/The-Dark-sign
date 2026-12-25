@@ -20,7 +20,9 @@ namespace DarkSign.Porter.Maps;
 /// <item>Toxic (30, 37, 38, 39): Elden Ring has none; its rows 37 to 39 are swamps that only slow.</item>
 /// <item>Fire (7): DS3 burns every 0.5 s and lets you run, Elden Ring's lava burns every 2.1 s and slows (4101).</item>
 /// <item>36 and 46 are swamp-coloured ground that does nothing (Elden Ring's 46 is its scarlet swamp); 44 is loud "rain dirt"
-/// in Elden Ring; 41 (a strong slow) and 42 (nothing) have no row there.</item>
+/// in Elden Ring; 41 (a strong slow) and 42 have no row there.</item>
+/// <item>31 to 35, 40 and 42 take no health for a fall from below 20 m (DS3's bit is disableFallDamage's, read at +0x9d6a4e);
+/// Elden Ring's rows of these numbers do, and no row of its own up to 62 has the bit.</item>
 /// <item>47, 48 and 49 "No Fall Damage": the floors under DS3's designed drops, such as the pit into the Demon Prince's
 /// arena. Elden Ring's 47 slows and its 49 is the Lake of Rot.</item>
 /// </list>
@@ -28,12 +30,16 @@ namespace DarkSign.Porter.Maps;
 /// it, both spEffectIdOnHit columns and all five spEffectId_forWet columns, with no other condition. 4500 and 4501 say how deep
 /// the wet goes (wetConditionDepth), 4510 and 4520 are the wet look alone and stay.</para>
 /// <para><b>How a DS3 floor saves a fall</b> (DS3's HitMtrlParam, read from Data0.bdt 2026-11-30): rows 47, 48 and 49 give
-/// whoever lands on them SpEffect 4080 for 0.3 s (stateInfo 266, "no fall damage"), in every NG+ cycle column too, as
-/// well as setting disableFallDamage. Up to 1.0.792 our rows only set disableFallDamage, which alone saves nobody: the
+/// whoever lands on them SpEffect 4080 for 0.3 s (stateInfo 266), in every NG+ cycle column too, as well as setting
+/// disableFallDamage. It takes both: the program asks the floor before it takes health (Elden Ring 2.7.2 +0x44ed70), and the
+/// character's own script lets a high fall kill unless 266 is on. Up to 1.0.792 our rows only set disableFallDamage, and the
 /// player still died jumping into the Demon Prince's pit (Devin, 2026-11-30). Elden Ring has stateInfo 266 itself (its
 /// SpEffect 4080, 180 s, and 8541, 6 s), so our rows give <see cref="NoFallDamageEffect"/>: a copy of Elden Ring's 4080 that
 /// lasts DS3's 0.3 s, so a fall after leaving the floor hurts again. (DS3 also gives 4085, stateInfo 221, which Elden Ring
 /// has no row with; left out.)</para>
+/// <para><b>A drop onto an ordinary floor</b> has no floor to ask, so it needs the state the program does ask for as well: 47, "a
+/// fall takes no health" (+0x44e638; 464, the spirit springs', does the same). Elden Ring gives the two together too (8540 and
+/// 8541, 6 s each). See <see cref="ScriptedDropEffects"/>.</para>
 /// Steps on every floor raise DS3's dust under DS3's characters (<see cref="Enemies.FootEffects"/>).
 /// </summary>
 public static class HitMaterials
@@ -55,6 +61,9 @@ public static class HitMaterials
         public int Marker { get; init; } = -1;
         public int Contact { get; init; } = -1;
         public Wet Wet { get; init; }
+        /// <summary>The program takes no health for a fall onto it; one from 20 m still kills.</summary>
+        public bool SparesFall { get; init; }
+        /// <summary>No fall onto it hurts or kills.</summary>
         public bool SavesFall { get; init; }
     }
 
@@ -85,7 +94,13 @@ public static class HitMaterials
         new(85, [30], 30, "Toxic ground") { Contact = StrongToxic },
         new(86, [7], 7, "Fire") { Contact = Fire },
         new(87, [41], 39, "Strong slow") { Slow = StrongSlow, Wet = Wet.DeepWater },
-        new(88, [42], 40, "Harmless ground"),
+        new(88, [42], 40, "Soft ground (42)") { SparesFall = true },
+        new(89, [31], 31, "Net") { SparesFall = true },
+        new(90, [32], 32, "Soft ground (32)") { SparesFall = true },
+        new(91, [33], 33, "Soft ground (33)") { SparesFall = true },
+        new(92, [34], 34, "Soft ground (34)") { SparesFall = true },
+        new(93, [35], 35, "Soft ground (35)") { SparesFall = true },
+        new(94, [40], 40, "Soft ground (40)") { SparesFall = true },
     ];
 
     private static readonly Dictionary<int, int> RowOf = Floors.SelectMany(f => f.Ds3.Select(d => (d, f.Row))).ToDictionary(x => x.d, x => x.Row);
@@ -128,16 +143,18 @@ public static class HitMaterials
     /// <summary>Our SpEffect row the no-fall-damage floors give: ported-SpEffect numbering (700,000,000 + DS3's 4080).</summary>
     public const int NoFallDamageEffect = 700_004_080;
 
-    /// <summary>Elden Ring's own "no fall damage" SpEffect (stateInfo 266) the row of ours copies, and DS3's duration.</summary>
-    private const int ErNoFallDamageEffect = 4080, NoFallDamageStateInfo = 266;
+    /// <summary>Elden Ring's own SpEffects our rows copy, with their stateInfo: no death by height, and no health lost.</summary>
+    private static readonly (int Effect, int State) NoFallDeath = (4080, 266), NoFallHarm = (8540, 47);
+
+    /// <summary>How long DS3's floors give theirs.</summary>
     private const float Ds3NoFallDamageSeconds = 0.3f;
 
     /// <summary>
-    /// Our SpEffect row DS3's fog-wall drop lines give the player (<see cref="EventPort"/> 2004[59]): the same copy of
-    /// 4080, long enough for the longest scripted drop (Midir's, about 190 m, some 7 s of falling) plus the walk from
+    /// Our SpEffect rows DS3's fog-wall drop lines give the player (<see cref="EventPort"/> 2004[59]): copies of
+    /// 4080 and 8540, long enough for the longest scripted drop (Midir's, about 190 m, some 7 s of falling) plus the walk from
     /// the 5 m line through the fog. Outside the ported-SpEffect ranges (700M + DS3 ID, rings 690M, 689,990,000).
     /// </summary>
-    public const int ScriptedDropEffect = 689_980_000;
+    public static readonly int[] ScriptedDropEffects = [689_980_000, 689_980_001];
     public const float ScriptedDropSeconds = 20f;
 
     /// <summary>
@@ -164,8 +181,9 @@ public static class HitMaterials
     /// </summary>
     public static string AddRows(PARAM hitMtrl, PARAM spEffect)
     {
-        string effectNote = AddNoFallDamageEffect(spEffect, NoFallDamageEffect, "[DS3] No Fall Damage (floor)", Ds3NoFallDamageSeconds);
-        AddNoFallDamageEffect(spEffect, ScriptedDropEffect, "[DS3] No Fall Damage (fog-wall drop)", ScriptedDropSeconds);
+        string effectNote = AddNoFallDamageEffect(spEffect, NoFallDeath, NoFallDamageEffect, "[DS3] No Fall Damage (floor)", Ds3NoFallDamageSeconds);
+        string dropNote = string.Join(" and ", new[] { NoFallDeath, NoFallHarm }.Zip(ScriptedDropEffects, (from, id) =>
+            $"{id}, {AddNoFallDamageEffect(spEffect, from, id, "[DS3] No Fall Damage (fog-wall drop)", ScriptedDropSeconds)}"));
         var problems = new List<string>();
         AddAilments(spEffect, problems);
         AddFire(spEffect, problems);
@@ -183,7 +201,7 @@ public static class HitMaterials
             int Known(int effect) => effect > 0 && spEffect[effect] is null ? -1 : effect;
             var row = CopyRow(like, floor.Row, $"[DS3] {floor.Name}", hitMtrl);
             row["aiVolumeRate"].Value = floor.Hearing;
-            Set(row, "disableFallDamage", floor.SavesFall ? 1 : 0);
+            Set(row, "disableFallDamage", floor.SavesFall || floor.SparesFall ? 1 : 0);
             Set(row, "replaceMateiralId_Rain", -1);
             SetEffect(row, 0, floor.SavesFall ? NoFallDamageEffect : floor.Slow);
             SetEffect(row, 1, floor.Marker);
@@ -198,7 +216,7 @@ public static class HitMaterials
                $"hit materials: {added.Count} of {Floors.Length} DS3 floors have rows of their own " +
                $"({string.Join(", ", added.Select(f => $"{string.Join("/", f.Ds3)} as {f.Row}"))}), Elden Ring's own are unchanged; water changes no damage, " +
                $"poison stops building up on leaving and hurts as in DS3, fire burns every {FireInterval} s; " +
-               $"the no-fall-damage floors give SpEffect {NoFallDamageEffect} on landing ({effectNote}); fog-wall drops (2004[59]) give {ScriptedDropEffect}, the same lasting {ScriptedDropSeconds} s";
+               $"the no-fall-damage floors give SpEffect {NoFallDamageEffect} on landing ({effectNote}); fog-wall drops (2004[59]) give {dropNote}";
     }
 
     /// <summary>
@@ -308,13 +326,13 @@ public static class HitMaterials
     }
 
     /// <summary>A copy of Elden Ring's no-fall-damage SpEffect lasting <paramref name="seconds"/> (replaced on every run).</summary>
-    private static string AddNoFallDamageEffect(PARAM spEffect, int id, string name, float seconds)
+    private static string AddNoFallDamageEffect(PARAM spEffect, (int Effect, int State) from, int id, string name, float seconds)
     {
-        var er = spEffect[ErNoFallDamageEffect] ?? throw new InvalidDataException($"SpEffectParam has no row {ErNoFallDamageEffect}");
-        if (Convert.ToInt32(er["stateInfo"].Value) != NoFallDamageStateInfo)
-            throw new InvalidDataException($"Elden Ring's SpEffect {ErNoFallDamageEffect} is no longer stateInfo {NoFallDamageStateInfo} (no fall damage)");
+        var er = spEffect[from.Effect] ?? throw new InvalidDataException($"SpEffectParam has no row {from.Effect}");
+        if (Convert.ToInt32(er["stateInfo"].Value) != from.State)
+            throw new InvalidDataException($"Elden Ring's SpEffect {from.Effect} is no longer stateInfo {from.State} (no fall damage)");
         Replace(spEffect, er, id, name)["effectEndurance"].Value = seconds;
-        return $"a copy of Elden Ring's {ErNoFallDamageEffect} (stateInfo {NoFallDamageStateInfo}) lasting {seconds} s";
+        return $"a copy of Elden Ring's {from.Effect} (stateInfo {from.State}) lasting {seconds} s";
     }
 
     private static void Set(PARAM.Row row, string field, int value)

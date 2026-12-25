@@ -98,6 +98,32 @@ int main(void)
         }
     }
 #endif
+    /* A player's fall: the four rows and the attribute change, nothing else does. */
+    static const struct { int at; uint8_t code[8]; int size; } places[] = {
+        {0x1B, {0xBA, 0xD2, 0, 0, 0}, 5}, {0xA0, {0xBA, 0xD3, 0, 0, 0}, 5}, {0xCA, {0xBA, 0xD4, 0, 0, 0}, 5}, {0xDB, {0xBA, 0xD5, 0, 0, 0}, 5},
+        {0xB2, {0x66, 0x0F, 0x6E, 0xB3, 0x94, 0x02, 0, 0}, 8}};
+    uint8_t fall[DKS_FALL_CODE_SIZE], ds3_fall[DKS_FALL_CODE_SIZE];
+    memset(fall, 0x5A, sizeof fall);
+    CHECK(!dks_is_fall_function(fall));
+    for (int i = 0; i < 5; i++) {
+        memcpy(fall + places[i].at, places[i].code, places[i].size);
+        CHECK(places[i].at / 16 == (places[i].at + places[i].size - 1) / 16); /* one line each: written at once */
+    }
+    CHECK(dks_is_fall_function(fall));
+    dks_fall_code(fall, 900210, ds3_fall); /* 0x000DBC72 */
+    CHECK(!dks_is_fall_function(ds3_fall));
+    for (int i = 0; i < 4; i++) {
+        const uint8_t row[5] = {0xBA, (uint8_t)(0x72 + i), 0xBC, 0x0D, 0x00};
+        CHECK(memcmp(ds3_fall + places[i].at, row, sizeof row) == 0);
+    }
+    CHECK(ds3_fall[0xB6] == 0x90);
+    int changed = 0;
+    for (int i = 0; i < DKS_FALL_CODE_SIZE; i++)
+        changed += ds3_fall[i] != fall[i];
+    CHECK(changed == 4 * 3 + 1);
+    CHECK(dks_falls_line("falls\t900210\r\n") == 900210u);
+    CHECK(dks_falls_line("falls") == 0 && dks_falls_line("falls\t") == 0 && dks_falls_line("wet\t30") == 0);
+
     CHECK(dks_wet_line("wet\t30\r\n") == 30);
     CHECK(dks_wet_line("wet\t300") == 0);
     CHECK(dks_wet_line("souls\t900000050") == 0 && dks_souls_line("wet\t30") == 0);

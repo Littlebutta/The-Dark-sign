@@ -296,8 +296,8 @@ public static class EffectSelfTest
               && ParamDefaults.Int(scythe, "residentSfxId_1") == FxrPort.IdBase + 303151 && ParamDefaults.Int(scythe, "residentSfx_DmyId_1") == 300,
             "resident effects: Friede's Great Scythe keeps DS3's always-on frost on its main scythe");
         // What the program plays by itself: the DLL's list, only with both of the souls effects next to each other.
-        Check(ProgramEffects.Lines(new Dictionary<int, int> { [50] = FxrPort.IdBase + 50, [51] = FxrPort.IdBase + 51 }, wetLook: true) is ["souls\t900000050", "wet\t30"]
-              && ProgramEffects.Lines(new Dictionary<int, int> { [50] = FxrPort.IdBase + 50 }, wetLook: false).Count == 0,
+        Check(ProgramEffects.Lines(new Dictionary<int, int> { [50] = FxrPort.IdBase + 50, [51] = FxrPort.IdBase + 51 }, wetLook: true, falls: true) is ["souls\t900000050", "wet\t30", "falls\t900210"]
+              && ProgramEffects.Lines(new Dictionary<int, int> { [50] = FxrPort.IdBase + 50 }, wetLook: false, falls: false).Count == 0,
             "program effects: DS3's souls flying to the player are listed for the DLL when both their effects were converted");
         GroundMarksSelfTest.Run(Check);
         // Wet, muddy, frosted and iron bodies: DS3's rows beside Elden Ring's, and the effects that paint them.
@@ -318,6 +318,22 @@ public static class EffectSelfTest
         Check(WetLook.Type(Add(wetEffects, 130000, ("stateInfo", 281))) == 1 && WetLook.Type(Add(wetEffects, 130010, ("stateInfo", 281), ("Unk23", 1))) == 2
               && WetLook.Type(Add(wetEffects, 102430300, ("stateInfo", 325), ("Unk23", 6))) == 9 && WetLook.Type(Add(wetEffects, 24110, ("stateInfo", 260), ("Unk23", 6))) == 0,
             "wet look: DS3's water, swamp and Iron Flesh paint the body, a frost weapon's build-up doesn't");
+        // What a fall costs: DS3's four curves beside Elden Ring's.
+        (string, PARAMDEF.DefType)[] curve = [.. Enumerable.Range(0, 5).SelectMany(i => new[] { $"stageMaxVal{i}", $"stageMaxGrowVal{i}", $"adjPt_maxGrowVal{i}" }).Select(f => (f, F32))];
+        var (erCurves, ds3Curves) = (Param(curve), Param(curve));
+        for (int id = 210; id < 214; id++)
+        {
+            Add(erCurves, id, ("stageMaxVal0", 5f), ("stageMaxGrowVal0", 20f));
+            if (id < 213)
+                Add(ds3Curves, id, ("stageMaxVal0", 5f), ("stageMaxGrowVal0", id - 202f), ("adjPt_maxGrowVal4", 1f));
+        }
+        Check(!FallCurves.AddRows(erCurves, ds3Curves).Added && erCurves.Rows.Count == 4 && !FallCurves.AddRows(erCurves, null).Added, "falls: with a curve missing in DS3 none goes in, and it is reported");
+        Add(ds3Curves, 213, ("stageMaxGrowVal0", 120f));
+        FallCurves.AddRows(erCurves, ds3Curves);
+        var (fallsAdded, fallLog) = FallCurves.AddRows(erCurves, ds3Curves); // a second build
+        Check(fallsAdded && erCurves.Rows.Count == 8 && Convert.ToSingle(erCurves[210]!["stageMaxGrowVal0"].Value) == 20f && Convert.ToSingle(erCurves[900210]!["stageMaxGrowVal0"].Value) == 8f
+              && Convert.ToSingle(erCurves[900212]!["adjPt_maxGrowVal4"].Value) == 1f && Convert.ToSingle(erCurves[900213]!["stageMaxGrowVal0"].Value) == 120f,
+            "falls: DS3's four curves are rows of their own, Elden Ring's stay: " + fallLog);
         // The streak behind the blade: the weapon's own trails, and every buff's colour of them.
         var ds3Swings = Param([.. Enumerable.Range(0, 8).SelectMany(n => new[] { $"Group{n}_AtkVfxId", $"Group{n}_DummyPolyId0", $"Group{n}_DummyPolyId1" }).Select(f => (f, S32))]);
         var erSwings = Param([.. Enumerable.Range(0, 8).SelectMany(n => new[] { $"traceSfxId{n}", $"traceDmyIdHead{n}", $"traceDmyIdTail{n}" }).Select(f => (f, S32))]);

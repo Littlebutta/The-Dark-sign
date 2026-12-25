@@ -1024,6 +1024,7 @@ public sealed class EventPort
     {
         var result = new EMEVD.Event(eventId(e.ID), e.RestBehavior);
         var paramMap = new Dictionary<int, (Emedf.Instr? From, Mapping? Map)>();
+        _extraLines.Clear();
         for (int i = 0; i < e.Instructions.Count; i++)
         {
             var ins = e.Instructions[i];
@@ -1080,6 +1081,8 @@ public sealed class EventPort
             }
             result.Parameters.Add(new EMEVD.Parameter(p.InstructionIndex, targetByte, p.SourceStartByte, byteCount));
         }
+        for (int k = _extraLines.Count - 1; k >= 0; k--)
+            HitPartSwitches.InsertAfter(result, _extraLines[k].After, _extraLines[k].Lines, _er);
         return result;
     }
 
@@ -1441,9 +1444,9 @@ public sealed class EventPort
     /// 5101850) and m34_01 (3411830) start next to the fog wall over a long drop: within 5 m of the wall it is set to 0
     /// on the player, 5-8 m away back to 1, every second. Midir's fog room stands about 190 m over his arena floor
     /// (h012101, no safe-landing material), and DS3 players land unhurt. darkscript3 calls it unknown and the port
-    /// left it out, so the drop killed the player (1.0.9xx playtest, 2026-12-05). The 0 line becomes "Set SpEffect"
-    /// <see cref="HitMaterials.ScriptedDropEffect"/> (Elden Ring's no-fall-damage, 4080, lasting
-    /// <see cref="HitMaterials.ScriptedDropSeconds"/> s) on the same entity. The 1 line stays a no-op: it fires
+    /// left it out, so the drop killed the player (1.0.9xx playtest, 2026-12-05). The 0 line becomes two "Set SpEffect"
+    /// lines, <see cref="HitMaterials.ScriptedDropEffects"/>, on the same entity: Elden Ring's "no death by height" and its "a fall takes
+    /// no health", <see cref="HitMaterials.ScriptedDropSeconds"/> s each. The 1 line stays a no-op: it fires
     /// 5-8 m down the fall, and the effect has to last until the landing. A line that takes its entity or state
     /// from the event's parameters stays a no-op too.
     /// </summary>
@@ -1452,11 +1455,19 @@ public sealed class EventPort
         if (parameterized || ins.ArgData.Length < 5 || ins.ArgData[4] != 0 || _er.Get("Set SpEffect") is not { } set)
             return NoOp();
         Stats.ScriptedDrops++;
-        var output = Emedf.Defaults(set);
-        Emedf.Write(output, set.Args[0], Move(BitConverter.ToInt32(ins.ArgData, 0), Kind.Entity));
-        Emedf.Write(output, set.Args[1], HitMaterials.ScriptedDropEffect);
-        return new EMEVD.Instruction(set.Bank, set.Id, output);
+        var lines = HitMaterials.ScriptedDropEffects.Select(effect =>
+        {
+            var output = Emedf.Defaults(set);
+            Emedf.Write(output, set.Args[0], Move(BitConverter.ToInt32(ins.ArgData, 0), Kind.Entity));
+            Emedf.Write(output, set.Args[1], effect);
+            return new EMEVD.Instruction(set.Bank, set.Id, output);
+        }).ToList();
+        _extraLines.Add((_line, lines[1..]));
+        return lines[0];
     }
+
+    /// <summary>Lines the event being converted needs besides one for each of DS3's: which line they belong after, and the lines.</summary>
+    private readonly List<(int After, IReadOnlyList<EMEVD.Instruction> Lines)> _extraLines = [];
 
     private const int AiStateCondition = 9;
 
