@@ -477,6 +477,9 @@ public sealed class ObjectPort
     public sealed record Result(int Placed, int Models, int LeftOut, int WithCollision, IReadOnlyDictionary<string, string> PartNames,
         IReadOnlyList<string> Notes)
     {
+        /// <summary>The object actions at objects that don't move (<see cref="StillObjActs"/>).</summary>
+        public IReadOnlyList<StillObjActs.Act> StillActs { get; init; } = [];
+
         public string Summary => $"objects: {Placed} placed as assets ({Models} models, {WithCollision} parts with collision), {LeftOut} left out";
     }
 
@@ -499,6 +502,7 @@ public sealed class ObjectPort
         var result = PlaceParts(ds3, msb, ds3Id, erId, m => _assets.GetValueOrDefault(m), objActs: Ds3ObjActParam is not null, ScriptPosesOf(ds3Id));
         if (Ds3ObjActParam is null)
             return result with { Notes = [.. result.Notes, "no ObjActs placed: DS3's ObjActParam could not be read, so doors and levers can't be used"] };
+        StillObjActs.Set(ds3Id, [.. result.StillActs.Select(a => StillObjActs.WithRow(a, Ds3ObjActParam))]);
         return result;
     }
 
@@ -772,8 +776,9 @@ public sealed class ObjectPort
         }
         foreach (var f in failures.OrderByDescending(f => f.Value).Take(8))
             notes.Add($"{f.Value} object parts left out: {f.Key}");
+        var stillActs = new List<StillObjActs.Act>();
         if (objActs)
-            notes.Add(PlaceObjActs(ds3, msb, ds3Id, erId, partNames, placedAssets));
+            notes.Add(PlaceObjActs(ds3, msb, ds3Id, erId, partNames, placedAssets, stillActs));
         if (otherState > 0)
             notes.Add($"{otherState} object parts left out: they belong to another state of the map, on no layer of a state DS3's scripts put the map in");
         if (twinsLeftOut > 0)
@@ -783,7 +788,7 @@ public sealed class ObjectPort
         if (placedAssets.Values.Count(a => a.Pose >= 0) is var posedParts and > 0)
             notes.Add($"{posedParts} object parts (corpses) in their DS3 pose, on {placedAssets.Values.Where(a => a.Pose >= 0).Select(a => a.Name).Distinct().Count()} posed models");
         return new Result(placed, ds3.Parts.Objects.Select(o => o.ModelName).Distinct(StringComparer.OrdinalIgnoreCase).Count(m => lookup(m)?.Converted == true),
-            leftOut + otherState, withCollision, partNames, notes);
+            leftOut + otherState, withCollision, partNames, notes) { StillActs = stillActs };
     }
 
     /// <summary>
@@ -791,10 +796,11 @@ public sealed class ObjectPort
     /// out like Elden Ring's own (Stormveil's: no part, region or map of its own, UnkE0C 255, UnkS0C -1; the object
     /// by part name; the row by ObjActID; the state type DS3's, whose values mean the same in both: 0 a lever, 1 a
     /// one-way door, 4 a two-way door, 5 a chest). The ObjAct's flag stays DS3's until the scripts are converted
-    /// (<see cref="RemapObjActFlags"/>). An object that doesn't move gets none: there would be nothing to open.
+    /// (<see cref="RemapObjActFlags"/>). An object that doesn't move gets none: there would be nothing to open. What the
+    /// player does there becomes an event instead (<see cref="StillObjActs"/>, from <paramref name="stillActs"/>).
     /// </summary>
     public static string PlaceObjActs(MSB3 ds3, MSBE msb, MapId ds3Id, MapId erId, IReadOnlyDictionary<string, string> partNames,
-        IReadOnlyDictionary<string, Asset> placedAssets)
+        IReadOnlyDictionary<string, Asset> placedAssets, List<StillObjActs.Act>? stillActs = null)
     {
         var eventNames = msb.Events.GetEntries().Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
         int nextEventId = msb.Events.GetEntries().Select(e => e.EventID).DefaultIfEmpty(-1).Max() + 1;
@@ -810,6 +816,8 @@ public sealed class ObjectPort
             if (!placedAssets.TryGetValue(part, out var asset) || !asset.Moving)
             {
                 still++;
+                stillActs?.Add(new StillObjActs.Act(target, ds3.Parts.Objects.FirstOrDefault(o => o.Name == target)?.EntityID ?? 0, src.ObjActParamID,
+                    src.EventFlagID, src.ObjActStateType == MSB3.Event.ObjAct.ObjActState.OneState));
                 continue;
             }
             var baseName = string.IsNullOrEmpty(src.Name) ? $"ObjAct {part}" : src.Name;

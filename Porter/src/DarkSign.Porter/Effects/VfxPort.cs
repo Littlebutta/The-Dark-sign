@@ -111,7 +111,7 @@ public sealed class VfxPort
     private static readonly (string Ds3, string Er)[] SoundFields =
         [("midstSeId", "midstSeId"), ("InitSeId", "initSeId"), ("finishSeId", "finishSeId")];
 
-    // DS3 references that mean something else (or nothing) in Elden Ring: armour swaps, decals, material params.
+    // DS3 references that mean something else (or nothing) in Elden Ring: armour swaps (Armour), decals, material params.
     private static readonly string[] Cleared = ["transformProtectorId", "decalId1", "decalId2", "materialParamId"];
 
     private readonly PARAM _er, _ds3;
@@ -162,6 +162,14 @@ public sealed class VfxPort
 
     /// <summary>DS3's PhantomParam once its rows are in Elden Ring's (<see cref="Enemies.ChrPhantoms"/>); null: no phantom colours.</summary>
     public PARAM? Ds3Phantoms { get; set; }
+
+    /// <summary>
+    /// Elden Ring's EquipParamProtector, with DS3's armour in it (<see cref="ArmourPort"/>); null: no effect changes what its
+    /// character wears. Both games' rows name a piece to wear while the effect lasts (transformProtectorId, and a bit for a
+    /// whole suit): DS3's have the head of wax the Grand Archives' pools give (100000: 48500000) and the dragon's head and
+    /// body of the Twinkling Dragon Stones (96 and 167: 1000000). Elden Ring kept the last two, with pieces of its own.
+    /// </summary>
+    public PARAM? Armour { get; set; }
 
     /// <summary>The Elden Ring PhantomParam row a DS3 row draws its character with while it lasts (the Untrue White Ring's 80), or -1.</summary>
     private int Phantom(PARAM.Row source) =>
@@ -271,6 +279,11 @@ public sealed class VfxPort
         {
             ParamDefaults.Copy(source, "PhantomType", row, "phantomParamOverwriteType");
             ParamDefaults.Set(row, "phantomParamOverwriteId", phantom);
+        }
+        if (ParamDefaults.Int(source, "transformProtectorId") is > 0 and var worn && Armour?[Maps.PeopleArmour.ProtectorBase + worn] is { } piece)
+        {
+            ParamDefaults.Set(row, "transformProtectorId", piece.ID);
+            ParamDefaults.Copy(source, "isFullBodyProtectorId", row, "isFullBodyTransformProtectorId");
         }
         ParamDefaults.Set(row, "soulParamIdForWepEnchant", Enemies.ChrPhantoms.EnchantKind(Ds3Phantoms, ParamDefaults.Int(source, "soulParamIdForWepEnchant1")));
         // How strongly the character's ember maps glow while the effect lasts: the Watchers' swords catch fire (3), Friede's

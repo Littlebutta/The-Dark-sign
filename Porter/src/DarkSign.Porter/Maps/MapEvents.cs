@@ -438,7 +438,7 @@ public static class MapEvents
         int flagsNew = flags.Flags.Count + flags.Events.Count - flagsBefore;
         var seedNote = "\n  flag numbers: " + (flags.Seeded > 0 ? $"{flags.Seeded} kept from the seed table ({FlagMap.SeedFile})" : $"{flagsBefore} kept from the mod's table")
             + $", {flagsNew} new" + (flagsBefore == 0 ? "; WARN no seed table found: these numbers can differ from other builds, and a save's DS3 progress won't match" : "");
-        return "events:\n  " + result.Summary + "\n  " + statesNote + (DeathNote.Length > 0 ? "\n  " + DeathNote : "") + (HitPartNote.Length > 0 ? "\n  " + HitPartNote : "") + seedNote + (buttonNote.Length > 0 ? "\n  " + buttonNote : "") + (spNote.Length > 0 ? "\n  " + spNote : "")
+        return "events:\n  " + result.Summary + "\n  " + statesNote + (DeathNote.Length > 0 ? "\n  " + DeathNote : "") + (HitPartNote.Length > 0 ? "\n  " + HitPartNote : "") + (StillActNote.Length > 0 ? "\n  " + StillActNote : "") + seedNote + (buttonNote.Length > 0 ? "\n  " + buttonNote : "") + (spNote.Length > 0 ? "\n  " + spNote : "")
                + (kitNote.Length > 0 ? "\n  " + kitNote : "")
                + (objActNote.Length > 0 ? "\n  " + objActNote : "")
                + (objActSpNote.Length > 0 ? "\n  " + objActSpNote : "")
@@ -475,6 +475,9 @@ public static class MapEvents
         foreach (var id in slots.Select(s => s.Ds3).Distinct())
             if (ds3.Contains(ScriptPath(id)))
                 scripts[id] = EMEVD.Read(ds3.Read(ScriptPath(id)));
+        // What the player does at objects that stay still (StillObjActs): the readers without a context look for the
+        // player's animations, so these are added for them too.
+        StillActNote = string.Join("\n  ", scripts.Select(s => StillObjActs.AddTo(s.Value, s.Key)).Where(l => l.Length > 0));
         var common = ds3.Contains(CommonFunc) ? EMEVD.Read(ds3.Read(CommonFunc)) : null;
         if (ctx is not null)
         {
@@ -483,6 +486,9 @@ public static class MapEvents
         }
         return (scripts, common);
     }
+
+    /// <summary>What <see cref="StillObjActs"/> added on the last read ("" when no object action needed it).</summary>
+    public static string StillActNote { get; private set; } = "";
 
     /// <summary>What <see cref="HitPartSwitches"/> did on the last read with a context ("" when no script switches parts).</summary>
     public static string HitPartNote { get; private set; } = "";

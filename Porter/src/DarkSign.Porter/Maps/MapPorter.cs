@@ -182,6 +182,7 @@ public static class MapPorter
         BossKits.Clear();
         MapColourGrading.Clear();
         _partNames.Clear();
+        StillObjActs.Clear();
         _coverage.Clear();
         _standInWorld.Clear();
         MapRoomBackdrops.Clear();
