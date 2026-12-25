@@ -122,6 +122,8 @@ public static partial class MovesetPort
                 skipped.Add($"{label}: DS3 has no animations for it");
                 continue;
             }
+            // A chime has casts of its own in DS3. Here it plays the common ones, with the bell of its own (WeaponSounds).
+            sources = [.. sources.Select(s => (s.Move, s.Source with { Events = [.. s.Source.Events, .. soundPort.OfWeapons?.OfCast(s.Move.Ds3) ?? []] }))];
             // DS3 cast types that play the same files with the same events share one Elden Ring type (there are
             // fewer free types than DS3 has casts).
             var signature = string.Join("|", sources.Select(x => x.Move.Er + ":" + x.Source.HkxName + ":" + string.Join(",", x.Source.Events

@@ -455,6 +455,8 @@ public static partial class MovesetPort
         // The player's side of DS3's grabs (ThrowVictims): what is held, dies, struggles and gets free, with their effects.
         var throwMoves = VictimMoves(ds3Archives, ds3);
         ds3SectionEvents.AddRange(VictimEvents(Ds3Tae, throwMoves));
+        var weaponSounds = WeaponSounds.Find(ports.Select(p => ds3Weapons[p.Ds3Id]!), Ds3Tae);
+        Console.WriteLine(weaponSounds);
         var wantedEffects = effectEvents.Ids(ds3SectionEvents).ToHashSet();
         // The effects that aren't in a move's own effect events: what the weapons' SpEffects look like (worn, on hit,
         // cast by a move or a behaviour) and what their bullets show. These rows are ported as the moves convert, after
@@ -601,8 +603,10 @@ public static partial class MovesetPort
         {
             sounds = soundSample is null ? new SoundPort.Result()
                 : SoundPort.Apply(ctx, erArchives, ds3Archives, ds3SectionEvents.Select(SoundPort.Sound).OfType<(int, int)>()
+                    .Concat(weaponSounds.Wanted)
                     .Concat(effects.Sounds.Select(id => (5, id))), templateSounds, effects.UnheldSounds, // 5: s-sounds, the ones effects play
-                        spEffects?.Visuals?.SoundIds);
+                        spEffects?.Visuals?.SoundIds,
+                        weaponSounds.Handling(erMainEvents, id => Convert.ToInt32(erWeapons[ports.First(p => p.Ds3Id == id).NewId!.Value]!["wepSeIdOffset"].Value)));
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -615,7 +619,7 @@ public static partial class MovesetPort
         // template has no 129 of its own (128 isn't used for them: see SoundEvents).
         var swingSample = erMainEvents.Where(e => e.Type == 129 && SoundPort.Sound(e) is { Kind: 1 }).Select(e => e.GetParameterBytes(false))
             .Where(b => b.Length >= 32).GroupBy(Convert.ToHexString).MaxBy(g => g.Count())?.First();
-        var soundPort = new SoundEvents(sounds, soundSample, swingSample) { Ground = MoveGround.Read(erMainEvents, ds3Archives, ds3Skeleton) };
+        var soundPort = new SoundEvents(sounds, soundSample, swingSample) { Ground = MoveGround.Read(erMainEvents, ds3Archives, ds3Skeleton), OfWeapons = weaponSounds };
 
         int portedGroups = 0, skippedGroups = 0, clipFixes = 0;
         var timing = new List<string> { "section\tweapons\tmove\tDS3 animation\tDS3 length\tElden Ring length\tDS3 last hit\tDS3 first exit\tported first exit\twindows held back\tanchors" };
@@ -984,7 +988,11 @@ public static partial class MovesetPort
                         if (attackPort.AliasJudge(variation, judge, alias))
                             borrowedRows++;
                     foreach (var row in erWeapons.Rows.Where(r => r.ID >= newId && r.ID < newId + 10000))
-                        PointRow(row, section, variation, sounds.Count > 0);
+                    {
+                        PointRow(row, section, variation);
+                        if (sounds.Count > 0)
+                            weaponSounds.PointRow(row, plan.Ds3Id);
+                    }
                 });
             }
         }
@@ -1142,16 +1150,14 @@ public static partial class MovesetPort
     }
 
     /// <summary>Points one EquipParamWeapon row at its ported section and DS3 attack variation.</summary>
-    public static void PointRow(PARAM.Row row, int section, int variation, bool ds3Sounds)
+    public static void PointRow(PARAM.Row row, int section, int variation)
     {
         row["spAtkcategory"].Value = Convert.ChangeType(section, row["spAtkcategory"].Value!.GetType());
         if (variation > 0)
             row["behaviorVariationId"].Value = Convert.ChangeType(variation, row["behaviorVariationId"].Value!.GetType());
-        // Elden Ring adds wepSeIdOffset (0-99) to a weapon's sound IDs so one TAE serves weapons with different
-        // whooshes. The ported events are named after the exact DS3 sound (Play_c9xxxxxxxx), so any offset copied from
-        // the template makes the game ask for an event that isn't in the bank, and the swing stays silent.
-        if (ds3Sounds)
-            row["wepSeIdOffset"].Value = Convert.ChangeType(0, row["wepSeIdOffset"].Value!.GetType());
+        // The template's wepSeIdOffset stays: what the weapon is made of, for its sound in the hand in Elden Ring's own
+        // moves (drawing it, taking it in both hands). The ported moves' sounds don't add it (WeaponSounds.Mark). It was
+        // set to 0 from the time they did, so a mace, a staff and a shield all sounded like a light blade.
     }
 
     private static int _jumpBindings;
@@ -1579,6 +1585,9 @@ public static partial class MovesetPort
         /// <summary>How many DS3 sounds were ported.</summary>
         public int Count => sounds.Count;
 
+        /// <summary>The sounds whose number the weapon in use adds to; null (some tests) leaves them out.</summary>
+        public WeaponSounds? OfWeapons { get; init; }
+
         /// <summary>The steps, clothes and dust of the moves; null (some tests) keeps the template's.</summary>
         public MoveGround? Ground { get; init; }
 
@@ -1586,7 +1595,12 @@ public static partial class MovesetPort
         {
             int type = erSwing?.Type ?? (swingSample is not null ? 129 : 128);
             var layout = erSwing?.GetParameterBytes(false) ?? (type == 129 ? swingSample : sample);
-            if (layout is null || SoundPort.Sound(e) is not { } s || SoundPort.Letter(s.Kind) is null || sounds.Map(s.Kind, s.Id) is not { } id)
+            // Only a 129 can add the weapon's number.
+            bool ofWeapon = WeaponSounds.Of(e) is not null;
+            if (ofWeapon && (type != 129 || layout is not { Length: >= 32 }))
+                return null;
+            if (layout is null || (WeaponSounds.Of(e) ?? SoundPort.Sound(e)) is not { } s || SoundPort.Letter(s.Kind) is null
+                || (ofWeapon ? OfWeapons?.Number(s, sounds) : sounds.Map(s.Kind, s.Id)) is not { } id)
                 return null;
             var bytes = (byte[])layout.Clone();
             BitConverter.GetBytes(s.Kind).CopyTo(bytes, 0);
@@ -1603,7 +1617,7 @@ public static partial class MovesetPort
                 BitConverter.GetBytes((short)0).CopyTo(bytes, 16);
                 BitConverter.GetBytes(0).CopyTo(bytes, 20);
                 BitConverter.GetBytes(0).CopyTo(bytes, 24);
-                bytes[28] = unchecked((byte)-1);
+                WeaponSounds.Mark(bytes, ofWeapon);
                 BitConverter.GetBytes(-1).CopyTo(bytes, 12); // SlotID: none
                 // PlaybackBehaviorType: until the sound ends. A sound that loops never ends by itself, so it
                 // gets the type Elden Ring's own long sound events have (1: the sound ends with the event;
@@ -1683,7 +1697,7 @@ public static partial class MovesetPort
         events.GroupBy(e => e.Type).ToDictionary(g => g.Key, g => g.Select(e => e.GetParameterBytes(false).Length).ToHashSet());
 
     /// <summary>A sound of the move itself (a character or effect sound), which the sound port brings.</summary>
-    private static bool IsOwnSound(TAE.Event e) => SoundPort.Sound(e) is { } s && SoundPort.Letter(s.Kind) is not null;
+    private static bool IsOwnSound(TAE.Event e) => (WeaponSounds.Of(e) ?? SoundPort.Sound(e)) is { } s && SoundPort.Letter(s.Kind) is not null;
 
     private static bool ErOwned(int type) => EldenRingOnlyTypes.Contains(type);
 

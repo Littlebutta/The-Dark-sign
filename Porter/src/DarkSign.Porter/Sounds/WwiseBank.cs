@@ -166,6 +166,21 @@ public sealed class WwiseBank
     private const ushort StopActionType = 0x0103;
     private const byte PropDelayTime = 0x0F, PropTransitionTime = 0x10;
 
+    /// <summary>Adds an event that does exactly what one of this bank does (the same actions), under another ID; false when
+    /// there is no such event or the ID is taken.</summary>
+    public bool AddAlias(uint eventId, uint of)
+    {
+        if (Get(of) is not { Type: EventType } ev || Has(eventId))
+            return false;
+        var data = (byte[])ev.Data.Clone();
+        BitConverter.GetBytes(eventId).CopyTo(data, 0);
+        var alias = new HircObject(EventType, eventId, data);
+        _objects.Add(alias);
+        _byId[eventId] = alias;
+        _new.Add(alias);
+        return true;
+    }
+
     /// <summary>The first Stop action (0x0103) of an event of this bank, to clone new Stop actions from; else null.</summary>
     public HircObject? StopTemplate(uint stopEventId) =>
         Get(stopEventId) is { Type: EventType } ev
