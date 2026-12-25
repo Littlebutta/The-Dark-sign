@@ -46,6 +46,12 @@ public static class ChrRigSelfTest
         var broken = Port(data, brokenData, graph, brokenGraph, bones);
         check($"body: a turn on a bone the port lost is named and left out ({string.Join(" | ", broken.Problems)})",
             broken.Problems.Count == 1 && broken.Problems[0].Contains("Lost") && broken.Turns.Count == 0);
+        var (pinnedData, pinnedGraph) = Ds3Character(wrist: 10);
+        (data, graph) = Template();
+        string refused = "";
+        try { Port(data, pinnedData, graph, pinnedGraph, bones); }
+        catch (InvalidDataException ex) { refused = ex.Message; }
+        check($"body: a limb pinned by a bone the port lost is refused, the template's settings stay ({refused})", refused.Contains("Lost"));
     }
 
     private static ChrRig.Result Port(hkbCharacterData data, Ds3.hkbCharacterData ds3Data, hkbBehaviorGraph graph, Ds3.hkbBehaviorGraph ds3Graph, ChrRig.Bones bones)
@@ -60,7 +66,7 @@ public static class ChrRigSelfTest
     private static hkbModifierGenerator Around(hkbBehaviorGraph graph) => (hkbModifierGenerator)((hkbStateMachine)graph.m_rootGenerator!).m_states[0]!.m_generator!;
 
     /// <summary>A character as Iudex Gundyr's files are built: a second head with a turn of its own, a foot, a belly that wobbles.</summary>
-    private static (Ds3.hkbCharacterData, Ds3.hkbBehaviorGraph) Ds3Character(short soul = 6)
+    private static (Ds3.hkbCharacterData, Ds3.hkbBehaviorGraph) Ds3Character(short soul = 6, short wrist = 9)
     {
         var data = new Ds3.hkbCharacterData
         {
@@ -72,7 +78,7 @@ public static class ChrRigSelfTest
                 m_legs = [new Ds3.hkbFootIkDriverInfoLeg { m_hipIndex = 1, m_kneeIndex = 2, m_ankleIndex = 3, m_hipSiblingIndex = -1, m_kneeSiblingIndex = -1, m_kneeAxisLS = new(0, -1, 0, 0), m_maxAnkleHeightMS = 0.7f },
                     new Ds3.hkbFootIkDriverInfoLeg { m_hipIndex = -1, m_kneeIndex = 9, m_ankleIndex = 9 }],
             },
-            m_handIkDriverInfo = new Ds3.hkbHandIkDriverInfo { m_hands = [new Ds3.hkbHandIkDriverInfoHand { m_shoulderIndex = 0, m_elbowIndex = 9, m_wristIndex = 9, m_shoulderSiblingIndex = -1, m_elbowSiblingIndex = -1 }] },
+            m_handIkDriverInfo = new Ds3.hkbHandIkDriverInfo { m_hands = [new Ds3.hkbHandIkDriverInfoHand { m_shoulderIndex = 0, m_elbowIndex = 9, m_wristIndex = wrist, m_shoulderSiblingIndex = -1, m_elbowSiblingIndex = -1 }] },
         };
         static Ds3.CustomLookAtTwistModifierTwistParam Part(short from, short to) => new() { m_startBoneIndex = from, m_endBoneIndex = to, m_targetRotationRate = 1 };
         static Ds3.hkbVariableBindingSet Bind(string path) => new()

@@ -2415,6 +2415,8 @@ public static class MapPorter
         var statesNote = MapStates.AddManagers(common, MapStates.All().Where(m => MapSlots.ForDs3(m.Ds3) is not null));
         if (RunEvents.StepsAfterWarp(common) is { Count: > 0 } lost)
             throw new InvalidDataException($"common.emevd events with steps after their Warp Player, which the warp's load never runs: {string.Join(", ", lost)}");
+        if (RunEvents.Unowned(common) is { Count: > 0 } unowned)
+            Console.WriteLine($"  WARN common.emevd events with no line in RunEvents.CommonEvents, which another feature may delete: {string.Join(", ", unowned)}");
         flags.Save(ctx.ModPath(MapEvents.FlagFile));
         File.WriteAllBytes(modCommon, DcxPack.Compress(common.Write(), compression));
         return $"run events: start warps to {host} entity {startEntity}; leave warps to {back.Map} entity {back.EntityId} and moves the respawn point there ({(backSpawn is { } bs ? $"SpawnPoint {bs}" : "WARN no SpawnPoint found, the return point itself")}, flag {RunEvents.ReturnRespawnPending}); "

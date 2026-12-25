@@ -45,6 +45,46 @@ public static class RunEvents
     public static uint WarpEventId(int index) => FlagBlock + 1200 + (uint)index;
     private static bool IsWarpEvent(long id) => id >= FlagBlock + 1200 && id < FlagBlock + 1200 + MaxWarps;
 
+    /// <summary>
+    /// Whose event numbers of the run block are whose in common.emevd. Every feature takes out its whole range before it
+    /// adds its events, so two that share numbers delete each other's (the Smithing Choice's were gone from every build:
+    /// <see cref="UpgradeChoice.FirstEvent"/>). A new one gets a line here; the self-test compares them and port-maps
+    /// reports an event nobody owns (<see cref="Unowned"/>).
+    /// </summary>
+    public static readonly IReadOnlyList<(string Owner, uint First, int Count)> CommonEvents =
+    [
+        ("run start and leave", StartEventId, 3),
+        ("DS3 setup", Ds3Setup.FirstEventId, Ds3Setup.MaxEvents),
+        ("bonfire travel", BonfireTravel.EventId(0), BonfireTravel.MaxDestinations),
+        ("map warps", WarpEventId(0), MaxWarps),
+        ("cutscene menu", CutsceneMenu.EventId(0), CutsceneMenu.MaxCutscenes),
+        ("boss warps", BossArenas.EventId(0), BossArenas.MaxArenas),
+        ("boss talks", BossArenas.TalkEventId(0), BossArenas.MaxArenas),
+        ("cutscene plays", CutsceneMenu.PlayEventId(0), CutsceneMenu.MaxCutscenes),
+        ("DS3 common events", Ds3Common.StartEventId, 2),
+        ("embered", EmberState.UsedEvent, 5),
+        ("respawn on return", ReturnRespawnEventId, 1),
+        ("smithing choice", UpgradeChoice.FirstEvent, 2 + UpgradeChoice.MaxPairs),
+        ("wave flows", WaveRosters.FlowEventId(0), BossArenas.MaxFights),
+        ("Elden Ring wave warps", WaveRosters.ErWarpEventId(0), WaveRosters.MaxErWaves),
+        ("Elden Ring wave arrivals", WaveRosters.ErArriveEventId(0), WaveRosters.MaxErWaves),
+        ("Elden Ring wave flows", WaveRosters.ErFlowEventId(0), WaveRosters.MaxErWaves),
+        ("boss arrivals", BossArenas.ArriveEventId(0), BossArenas.MaxArenas),
+        ("show all people", PeopleShowAll.EventId(0), PeopleShowAll.MaxMaps),
+        ("map states", FlagBlock + 3600, 260),
+        ("DS3 setup rules", Ds3Setup.FirstRuleEventId, 10),
+        ("Elden Ring boss warps", ErBossArenas.EventId(0), ErBossArenas.MaxArenas),
+    ];
+
+    /// <summary>The pairs of <see cref="CommonEvents"/> that share numbers (none, or the features break each other).</summary>
+    public static List<string> SharedNumbers() =>
+        CommonEvents.SelectMany((a, i) => CommonEvents.Skip(i + 1).Where(b => a.First < b.First + b.Count && b.First < a.First + a.Count)
+            .Select(b => $"{a.Owner} and {b.Owner}")).ToList();
+
+    /// <summary>The run block's events in a common.emevd that no line of <see cref="CommonEvents"/> covers.</summary>
+    public static List<long> Unowned(EMEVD common) =>
+        common.Events.Select(e => e.ID).Where(id => id >= FlagBlock && id < FlagBlock + 10000 && !CommonEvents.Any(r => id >= r.First && id < r.First + r.Count)).ToList();
+
     /// <param name="Arrive">Lines run just before the warp (<see cref="MapStates.Enter"/>: the state the map is entered in).</param>
     public sealed record Warp(MapId Map, uint EntityId, int Index, IReadOnlyList<EMEVD.Instruction>? Arrive = null);
 

@@ -93,8 +93,8 @@ public static class ChrRig
     }
 
     /// <summary>
-    /// Both files of the ported character's behbnd get DS3's settings. Nothing is changed when either side lacks its files (the reason is
-    /// thrown): the caller then keeps the template's (<see cref="ChrIk"/>).
+    /// Both files of the ported character's behbnd get DS3's settings. Nothing is changed when either side lacks its files or a pinned limb
+    /// one of its bones (the reason is thrown): the caller then keeps the template's (<see cref="ChrIk"/>).
     /// </summary>
     public static Result Port(BND4 behbnd, BND4 ds3Behbnd, Bones bones)
     {
@@ -242,7 +242,9 @@ public static class ChrRig
                 m_wristIndex = bones.Number(h.m_wristIndex, missing), m_enforceEndPosition = h.m_enforceEndPosition, m_enforceEndRotation = h.m_enforceEndRotation,
                 m_localFrameName = string.IsNullOrEmpty(h.m_localFrameName) ? null : h.m_localFrameName,
             }).ToList();
-            result.Problems.AddRange(missing.Distinct().Select(m => $"a pinned limb names {m}, which the ported skeleton hasn't"));
+            // The game takes the bones of every limb by number without asking whether there are any.
+            if (missing.Count > 0)
+                throw new InvalidDataException($"the pinned limbs name {string.Join(", ", missing.Distinct())}, which the ported skeleton hasn't");
         }
     }
 
@@ -304,7 +306,8 @@ public static class ChrRig
                         m_localFrameName = string.IsNullOrEmpty(handle.m_localFrameName) ? null : handle.m_localFrameName,
                         m_variableBindingSet = Bindings(handle.m_variableBindingSet, ds3Graph, graph, pointers, result),
                     };
-                    result.Problems.AddRange(missing.Select(m => $"{handle.m_name} names {m}, which the ported skeleton hasn't"));
+                    if (missing.Count > 0)
+                        throw new InvalidDataException($"{handle.m_name} names {string.Join(", ", missing)}, which the ported skeleton hasn't");
                     made.Add(target);
                     break;
                 case Ds3.hkbHandIkControlsModifier limbs:
