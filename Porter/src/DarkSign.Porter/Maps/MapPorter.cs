@@ -575,8 +575,10 @@ public static class MapPorter
         else
             report.AppendLine("run events: not added (Firelink Shrine / Cemetery of Ash was not ported)");
         // The boss rush's Elden Ring half (ErBossArenas): Elden Ring's own boss rooms, after the run events (common.emevd).
+        var bars = new Dictionary<(string Model, int NpcParam), BossNames.Bar>();
         Step(report, "Elden Ring boss arenas", () => ErBossArenas.Write(ctx, er,
-            MapSlots.All.SelectMany(s => new[] { s.Er, s.Host }).Concat(ported.Select(p => p.Slot.Er)).ToHashSet()));
+            MapSlots.All.SelectMany(s => new[] { s.Er, s.Host }).Concat(ported.Select(p => p.Slot.Er)).ToHashSet(), bars));
+        Step(report, "boss names", () => BossNames.Write(ctx, bars, ported.Where(p => !p.Slot.Probe).Select(p => p.Slot.Er).Distinct()));
         // The rows the wave rosters (DS3 arenas and Elden Ring's rooms) stand on: copies a wave's reload brings back alive.
         if (WaveRosters.Revive.Copies.Count > 0 || WaveRosters.Revive.KeptRows.Count > 0)
             Step(report, "wave roster rows", () => PortReviveRows(ctx));
@@ -747,7 +749,7 @@ public static class MapPorter
         if (File.Exists(erLayouts))
             foreach (var path in File.ReadAllLines(erLayouts).Where(l => l.StartsWith("/map/mapstudio/", StringComparison.Ordinal) || l.StartsWith("/event/m", StringComparison.Ordinal)))
                 Delete(Local(path));
-        foreach (var file in new[] { MapEvents.FlagFile, "darksign_maps.tsv", BossArenas.ListFile, ErBossArenas.ListFile, ErBossArenas.LayoutsFile, CutsceneMenu.ListFile, ArenaKits.FileName, "darksign_maps_check.txt", FlagAlloc.ProbeFile, PeopleFlags.ListFile, MapMusic.ListFile, BonfireTravel.ListFile,
+        foreach (var file in new[] { MapEvents.FlagFile, "darksign_maps.tsv", BossArenas.ListFile, ErBossArenas.ListFile, ErBossArenas.LayoutsFile, CutsceneMenu.ListFile, ArenaKits.FileName, BossNames.FileName, "darksign_maps_check.txt", FlagAlloc.ProbeFile, PeopleFlags.ListFile, MapMusic.ListFile, BonfireTravel.ListFile,
                      DarkSign.Randomizer.Data.EnemyTables.PlacedFile, DarkSign.Randomizer.Data.EnemyTables.ErFile })
             Delete(Path.Combine(root, file));
     }

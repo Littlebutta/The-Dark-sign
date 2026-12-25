@@ -99,6 +99,10 @@ public static class ArenaKits
     {
         /// <summary>The new boss's partners in this arena (<see cref="PlacePartners"/>).</summary>
         public IReadOnlyList<uint> Partners { get; set; } = [];
+        /// <summary>DS3's health bars of the kit's people, by their place in it (<see cref="BossNames"/>). The arena's own lines show the first of them.</summary>
+        public IReadOnlyDictionary<int, BossNames.Bar> Bars { get; set; } = new Dictionary<int, BossNames.Bar>();
+        /// <summary>The partner the arena's own bar shows because DS3 has none for the boss himself, 0 when it shows the boss.</summary>
+        public uint Shown => Bars.Count > 0 && Bars.Keys.Min() is > 0 and var at && at <= Partners.Count ? Partners[at - 1] : 0;
     }
 
     /// <summary>Kit flags can hold this many fights at once: wave survival's slots and the F1 menu's, which a randomized world's arenas share.</summary>
@@ -106,6 +110,7 @@ public static class ArenaKits
 
     // Event numbers outside every block of flags, after the F1 menu's rounds (SpawnKits).
     private const uint FirstArenaEvent = 1_179_001_000;
+    private const uint FirstBarEvent = FirstArenaEvent + 100;
 
     /// <summary>Puts the kit's partners into the arena's layout: those the scripts bring in later on the boss's own spot, the others where DS3 has them.</summary>
     public static void PlacePartners(MSBE msb, Arena arena)
@@ -181,9 +186,40 @@ public static class ArenaKits
                 continue;
             var values = BossKits.Values(BossKits.Out(slot), slot, kit.Flags, arena.Partners.Prepend(arena.Boss));
             lines.AddRange(kit.Events.Select(t => RunEvents.Make(2000, 6, [0, t.Event, .. t.Takes.Select(at => values[at])])));
+            foreach (var bar in Bars(arena, slot, FirstBarEvent + (uint)(script.Events.Count(x => x.ID is >= FirstBarEvent and < FirstBarEvent + 1000))))
+            {
+                script.Events.Add(bar);
+                lines.Add(RunEvents.Make(2000, 0, 0, (uint)bar.ID, 0u));
+            }
         }
         constructor.Instructions.InsertRange(0, lines); // first: a map's constructor may end early
         return string.Join(", ", missing);
+    }
+
+    /// <summary>
+    /// The health bars of a fight's later stages and partners: the arena's scripts know only its boss. Each shows from the moment he
+    /// fights (the Nameless King's when the Storm King is down) until he or the fight is over; one in the first stage's place takes it.
+    /// </summary>
+    private static IEnumerable<EMEVD.Event> Bars(Arena arena, int slot, uint id)
+    {
+        const byte Off = 0, On = 1, Combat = 3;
+        const sbyte Main = 0, Either = -1, Equal = 0;
+        for (var n = 0; n < arena.Partners.Count; n++)
+        {
+            if (!arena.Bars.TryGetValue(n + 1, out var bar) || arena.Partners[n] == arena.Shown)
+                continue;
+            var (who, place) = (arena.Partners[n], (short)bar.Slot);
+            var e = new EMEVD.Event(id++, EMEVD.Event.RestBehaviorType.Restart);
+            e.Instructions.Add(RunEvents.Make(4, 9, Main, who, Combat, Equal, 1f)); // IF Character AI State
+            if (arena.Bars.TryGetValue(0, out var first) && first.Slot == bar.Slot)
+                e.Instructions.Add(RunEvents.Make(2003, 11, Off, arena.Boss, place, first.Name)); // Display Boss Health Bar
+            e.Instructions.Add(RunEvents.Make(2003, 11, On, who, place, bar.Name));
+            e.Instructions.Add(RunEvents.Make(3, 0, Either, On, (byte)0, BossKits.Done(slot)));
+            e.Instructions.Add(RunEvents.Make(4, 0, Either, who, On, Equal, 1f)); // IF Character Dead
+            e.Instructions.Add(RunEvents.Make(0, 0, Main, On, Either));
+            e.Instructions.Add(RunEvents.Make(2003, 11, Off, who, place, bar.Name));
+            yield return e;
+        }
     }
 
     // Runs again when the player rests, as the kit's events do.
