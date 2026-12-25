@@ -20,7 +20,9 @@ namespace DarkSign.Porter.Maps;
 /// <item>Toxic (30, 37, 38, 39): Elden Ring has none; its rows 37 to 39 are swamps that only slow.</item>
 /// <item>Fire (7): DS3 burns every 0.5 s and lets you run, Elden Ring's lava burns every 2.1 s and slows (4101).</item>
 /// <item>36 and 46 are swamp-coloured ground that does nothing (Elden Ring's 46 is its scarlet swamp); 44 is loud "rain dirt"
-/// in Elden Ring; 41 (a strong slow) and 42 (nothing) have no row there.</item>
+/// in Elden Ring; 41 (a strong slow) and 42 have no row there.</item>
+/// <item>31 to 35, 40 and 42 take no health for a fall from below 20 m (DS3's bit is disableFallDamage's, read at +0x9d6a4e);
+/// Elden Ring's rows of these numbers do, and no row of its own up to 62 has the bit.</item>
 /// <item>47, 48 and 49 "No Fall Damage": the floors under DS3's designed drops, such as the pit into the Demon Prince's
 /// arena. Elden Ring's 47 slows and its 49 is the Lake of Rot.</item>
 /// </list>
@@ -59,6 +61,9 @@ public static class HitMaterials
         public int Marker { get; init; } = -1;
         public int Contact { get; init; } = -1;
         public Wet Wet { get; init; }
+        /// <summary>The program takes no health for a fall onto it; one from 20 m still kills.</summary>
+        public bool SparesFall { get; init; }
+        /// <summary>No fall onto it hurts or kills.</summary>
         public bool SavesFall { get; init; }
     }
 
@@ -89,7 +94,13 @@ public static class HitMaterials
         new(85, [30], 30, "Toxic ground") { Contact = StrongToxic },
         new(86, [7], 7, "Fire") { Contact = Fire },
         new(87, [41], 39, "Strong slow") { Slow = StrongSlow, Wet = Wet.DeepWater },
-        new(88, [42], 40, "Harmless ground"),
+        new(88, [42], 40, "Soft ground (42)") { SparesFall = true },
+        new(89, [31], 31, "Net") { SparesFall = true },
+        new(90, [32], 32, "Soft ground (32)") { SparesFall = true },
+        new(91, [33], 33, "Soft ground (33)") { SparesFall = true },
+        new(92, [34], 34, "Soft ground (34)") { SparesFall = true },
+        new(93, [35], 35, "Soft ground (35)") { SparesFall = true },
+        new(94, [40], 40, "Soft ground (40)") { SparesFall = true },
     ];
 
     private static readonly Dictionary<int, int> RowOf = Floors.SelectMany(f => f.Ds3.Select(d => (d, f.Row))).ToDictionary(x => x.d, x => x.Row);
@@ -190,7 +201,7 @@ public static class HitMaterials
             int Known(int effect) => effect > 0 && spEffect[effect] is null ? -1 : effect;
             var row = CopyRow(like, floor.Row, $"[DS3] {floor.Name}", hitMtrl);
             row["aiVolumeRate"].Value = floor.Hearing;
-            Set(row, "disableFallDamage", floor.SavesFall ? 1 : 0);
+            Set(row, "disableFallDamage", floor.SavesFall || floor.SparesFall ? 1 : 0);
             Set(row, "replaceMateiralId_Rain", -1);
             SetEffect(row, 0, floor.SavesFall ? NoFallDamageEffect : floor.Slow);
             SetEffect(row, 1, floor.Marker);

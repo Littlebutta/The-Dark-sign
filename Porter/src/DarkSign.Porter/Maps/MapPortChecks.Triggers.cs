@@ -33,7 +33,7 @@ public static partial class MapPortChecks
                  {
                      (1, 1, -1, -1, []), (2, 1, -1, -1, []), (7, 1, -1, 4101, [4040]), (20, 1.75f, -1, 4190, [4010]), (21, 1.75f, -1, 4190, [4010, 4500, 4510, 4511]),
                      (22, 1, 4100, 4190, [4010, 4500, 4510, 4511]), (23, 1, -1, -1, [4003, 4500, 4520, 4521]), (24, 1, 4101, -1, [4001, 4501, 4520, 4522]),
-                     (25, 1, 4100, -1, [4003, 4500, 4520, 4521]), (26, 1, -1, -1, [4003]), (27, 1, 4101, 4190, [4010, 4501, 4510, 4512]), (30, 1, 4200, -1, []),
+                     (25, 1, 4100, -1, [4003, 4500, 4520, 4521]), (26, 1, -1, -1, [4003]), (27, 1, 4101, 4190, [4010, 4501, 4510, 4512]), (30, 1, 4200, -1, []), (31, 1, -1, -1, []), (32, 1, -1, -1, []), (33, 1, -1, -1, []), (34, 1, -1, -1, []), (35, 1, -1, -1, []),
                      (36, 1.75f, -1, -1, []), (37, 1.75f, -1, -1, []), (38, 1, 4100, -1, []), (39, 1, 4101, -1, []), (40, 1, -1, -1, []), (44, 1.75f, -1, -1, []),
                      (47, 1, 4101, -1, [4050, 4501, 4550, 4552]), (49, 1, -1, -1, [4054, 4500, 4550, 4551]),
                  })
@@ -96,6 +96,10 @@ public static partial class MapPortChecks
                && Effect(HitMaterials.NoFallDamagePoison, "spEffectIdOnHit0") == HitMaterials.NoFallDamageEffect
                && Effect(HitMaterials.NoFallDamagePoison, "spEffectIdOnHit0_ClearCount_5") == HitMaterials.NoFallDamageEffect,
             "the poison floor (DS3 48) poisons and saves the fall, as DS3's row does");
+        // DS3's HitMtrlParam (bit 6 of byte 0xC): 31-35, 40, 42 and 47-49 have it, the last three alone give 4080 too.
+        Expect(Enumerable.Range(1, 49).Where(ds3 => hit[(int)HitMaterials.Map((uint)ds3)] is { } row && Convert.ToInt32(row["disableFallDamage"].Value) == 1)
+                   .SequenceEqual([31, 32, 33, 34, 35, 40, 42, 47, 48, 49])
+               && new uint[] { 31, 40, 42 }.All(ds3 => Effect((int)HitMaterials.Map(ds3), "spEffectIdOnHit0") == -1), "DS3's floors that spare a fall do, without the effect against death by height");
         Expect(Effect(47, "spEffectIdOnHit0") == 4101, "Elden Ring's own rows are untouched");
         // A second run replaces our rows instead of adding more.
         HitMaterials.AddRows(hit, sp);
