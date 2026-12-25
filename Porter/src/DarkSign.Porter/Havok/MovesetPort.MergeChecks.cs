@@ -35,10 +35,14 @@ public static partial class MovesetPort
         check(step.Where(e => e.Type == 0 && StateFlags.Contains(Id(e))).ToList() is [{ StartTime: 0f, EndTime: 0.37f } dodge] && Id(dodge) == 8 && dodge.Group == flags && dodge.GetParameterBytes(false)[13] == 0
               && step.Count(e => Id(e) is 4 or 22 or 134) == 3,
             "merge: DS3's Quickstep can't be hit in its first 0.37 s and is as easy to interrupt as in DS3; the Elden Ring move keeps only when the next input is taken");
-        check(step.Count(e => e.Type == 224) == 2 && Merge([new(0f, 0.5f, 224, 0, Turn(180, 0), false)], out _).Where(e => e.Type == 224).ToList() is [{ EndTime: 0.5f } own]
-              && BitConverter.ToSingle(own.GetParameterBytes(false)) == 180 && own.GetParameterBytes(false)[5] == 0xFF
-              && Merge([new(0f, 0.5f, 0, 0, Flag(4), false)], out _, art: true).All(e => e.Type != 224),
-            "merge: DS3's turn speeds replace the template's; a DS3 swing without any keeps them, a weapon art doesn't");
+        static string Turns(IEnumerable<TAE.Event> events) => string.Join(" ", events.Where(e => e.Type == ChrTae.TurnSpeedType).Select(e => (e, b: e.GetParameterBytes(false)))
+            .Select(x => FormattableString.Invariant($"{BitConverter.ToSingle(x.b, 0)}/{x.b[4]}/{x.b[5]}@{x.e.StartTime:0.##}-{x.e.EndTime:0.##}")));
+        byte[] locked = Turn(0, 0);
+        locked[4] = 1;
+        var some = Merge([new(0f, 0.23f, 224, 0, locked, false), new(0.5f, 0.67f, 224, 0, Turn(180, 0), false), new(0.67f, 1f, 224, 0, Turn(90, 0), false)], out _);
+        check(Turns(step) == "720/0/255@0-2.17" && Turns(some) == "720/0/255@0-0.5 0/1/255@0-0.23 180/0/255@0.5-0.67 90/0/255@0.67-1 720/0/255@1-2.17"
+              && Turns(Merge([new(0f, 3f, 224, 0, Turn(180, 0), false)], out _, art: true)) == "180/0/255@0-3",
+            $"merge: the player turns as fast as DS3's move says, at DS3's plain speed where it says nothing, and never at the template's ({Turns(some)})");
         check(step.Single(e => e.Type == 144) is { Group: { } shaken } far && made.EventGroups.Contains(shaken) && far.GetParameterBytes(false).SequenceEqual(shake)
               && step.Single(e => e.Type == 145).GetParameterBytes(false) is [0x41, 0, 0, 0, 0xFF, 0xFF, ..],
             "merge: camera shakes come along though the template has none, in a group of their own, with what Elden Ring added to them");
@@ -71,11 +75,11 @@ public static partial class MovesetPort
             return MergeEvents(ds3, anim, anim.Events.GroupBy(e => e.Type).ToDictionary(g => g.Key, g => g.First().Group!), EventLengths(anim.Events),
                 EffectEvents.ForTest([], []), new FxrPort.Result(), new SoundEvents(new SoundPort.Result(), null, null) { Ground = ground }, 2.17f, out _, falls);
         }
-        static string Told(IEnumerable<TAE.Event> events) => string.Join(" ", events.Select(e => (e, b: e.GetParameterBytes(false)))
+        static string Told(IEnumerable<TAE.Event> events) => string.Join(" ", events.Where(e => e.Type != ChrTae.TurnSpeedType).Select(e => (e, b: e.GetParameterBytes(false)))
             .Select(x => FormattableString.Invariant($"{x.e.Type}:{(x.e.Type == 792 ? BitConverter.ToUInt16(x.b, 0) : BitConverter.ToInt32(x.b, 0))}/{BitConverter.ToInt32(x.b, 4)}@{x.e.StartTime:0.##}")).Order(StringComparer.Ordinal));
         var made = Merge([(0.4f, 6)]);
         check(Told(made) == $"112:0/6@0.4 129:0/20@0.7 129:15/200@0 129:8/1001@0.1 139:6/-65536@0.4 792:{FootEffects.Column(11)}/901@0.3 792:{FootEffects.Column(31)}/6@0.07"
-              && made.All(e => e.Group == e.Type switch { 112 => dust, 139 => prints, 792 => marks, _ => sounds }),
+              && made.Where(e => e.Type != ChrTae.TurnSpeedType).All(e => e.Group == e.Type switch { 112 => dust, 139 => prints, 792 => marks, _ => sounds }),
             $"merge: a move's steps, clothes, dust and footprints are DS3's, at its moments, and none of the Elden Ring move's are left ({Told(made)})");
         check(Told(Merge(null)) == "112:0/5@0.93 129:0/20@0.7 129:15/200@0 129:8/1001@0.1 139:5/-65536@0.93 139:6/-65536@0.93 792:12/10301@0.95",
             $"merge: where DS3's animation can't be read, the Elden Ring move's dust stays whole ({Told(Merge(null))})");
@@ -106,7 +110,7 @@ public static partial class MovesetPort
             var made = MergeEvents(ds3, anim, anim.Events.GroupBy(e => e.Type).ToDictionary(g => g.Key, g => g.First().Group!), EventLengths(anim.Events),
                 EffectEvents.ForTest(new() { [96] = [0] }, new() { [96] = Ints(32, 440130, 220) }), ported ? fx : new FxrPort.Result(),
                 new SoundEvents(ported ? played : new SoundPort.Result(), null, null), 2.17f, out _, otherMove: art);
-            return string.Join(" ", made.Select(e => (e.Type, Bytes: e.GetParameterBytes(false)))
+            return string.Join(" ", made.Where(e => e.Type != ChrTae.TurnSpeedType).Select(e => (e.Type, Bytes: e.GetParameterBytes(false)))
                 .Select(e => e.Type == 800 ? FormattableString.Invariant($"800:{BitConverter.ToSingle(e.Bytes, 0)}") : $"{e.Type}:{BitConverter.ToInt32(e.Bytes, e.Type == 129 ? 4 : 0)}").Order(StringComparer.Ordinal));
         }
         TAE.Event lunge = new(0.53f, 0.67f, 800, 0, Floats(1.5f, 1, 1), false), wind = new(0.5f, 0.6f, 96, 0, Ints(16, 401, 100), false), lost = new(0.5f, 0.6f, 96, 0, Ints(16, 999, 100), false),
