@@ -179,7 +179,7 @@ public static partial class MovesetPort
         return true;
     }
 
-    private static int _taeEffectEvents, _bulletEvents, _trailsOff, _poiseEvents, _stateFlags, _alikeAdded, _movementScales, _bodySounds, _floorEvents, _footfalls, _soundsDropped, _guardWindows, _guardMoves, _guardUnmapped;
+    private static int _taeEffectEvents, _bulletEvents, _trailsOff, _poiseEvents, _stateFlags, _alikeAdded, _movementScales, _plainTurns, _bodySounds, _floorEvents, _footfalls, _soundsDropped, _guardWindows, _guardMoves, _guardUnmapped;
 
     /// <summary>TAE JumpTable (type 0) ID both games open while a move guards; its argument (offset 8) is the guard's
     /// behaviour judge.</summary>
@@ -295,7 +295,7 @@ public static partial class MovesetPort
         Console.WriteLine($"moveset: DS3 parry judges {string.Join(" ", Ds3ParryJudges.Order())} -> Elden Ring {ErParryJudge}");
         TaeEffects = spEffects;
         EngineEffects = HksEffectIds(spEffects is null ? null : LoadHks(ctx));
-        _taeEffectEvents = _bulletEvents = _trailsOff = _poiseEvents = _stateFlags = _alikeAdded = _movementScales = _bodySounds = _floorEvents = _footfalls = _soundsDropped = _guardWindows = _guardMoves = _guardUnmapped = 0;
+        _taeEffectEvents = _bulletEvents = _trailsOff = _poiseEvents = _stateFlags = _alikeAdded = _movementScales = _plainTurns = _bodySounds = _floorEvents = _footfalls = _soundsDropped = _guardWindows = _guardMoves = _guardUnmapped = 0;
         ErBulletLengths = [];
         // Param changes wait until every file is written, so a failure leaves the weapons on their template moveset.
         var pointWeapons = new List<Action>();
@@ -1032,7 +1032,7 @@ public static partial class MovesetPort
                           $"{clipFixes} behaviour clip limits fitted, {early} still exit before DS3 does; per move: {timingReport}");
         Console.WriteLine($"moveset: animation files: {animFiles.Added} added over c0000_a9x and {animFiles.OverflowNames} (each binder takes {ClipBudget.AnimFileLimit}); " +
                           $"{sharedMovesets} movesets play {sharedMoves} moves from another moveset's file (no room for a file of their own)");
-        Console.WriteLine($"moveset: {portedGroups} movesets ported, {skippedGroups} skipped; attacks: {attackPort.Summary}; {_taeEffectEvents} DS3 SpEffect events with ported effects, {_trailsOff} that switch the weapon's streak off, {_poiseEvents} that carry a swing through a hit, {_stateFlags} for what the player can and can't do meanwhile, {_movementScales} that scale how far a move carries the player, {_alikeAdded} moves with an event type their template never uses; " +
+        Console.WriteLine($"moveset: {portedGroups} movesets ported, {skippedGroups} skipped; attacks: {attackPort.Summary}; {_taeEffectEvents} DS3 SpEffect events with ported effects, {_trailsOff} that switch the weapon's streak off, {_poiseEvents} that carry a swing through a hit, {_stateFlags} for what the player can and can't do meanwhile, {_movementScales} that scale how far a move carries the player, {_plainTurns} stretches at DS3's plain turn speed, {_alikeAdded} moves with an event type their template never uses; " +
                           $"{wideCategories.Count} weapons on categories above 255 (mod DLL)");
         Console.WriteLine($"moveset: steps: {_footfalls} footfalls, {_floorEvents} other marks a move leaves on the floor and {_bodySounds} sounds of steps and clothes are DS3's, at its moments; {soundPort.Ground?.Summary}");
         Console.WriteLine($"sounds: {_soundsDropped} DS3 sound events left out of the moves (no ported sound for their ID)");
@@ -1237,8 +1237,6 @@ public static partial class MovesetPort
         var wantedEffects = new HashSet<int>();
         // Without a single ported effect or sound there is nothing to put in the place of Elden Ring's.
         bool haveEffects = effects.Effects.Count > 0, haveSounds = sounds.Count > 0, wantsSounds = false;
-        // How fast the player turns: a template that is another kind of move altogether has nothing to say about it.
-        bool ds3Turns = otherMove;
         bool ds3Sounds = false;
         // The steps, the clothes and what the feet and blows throw up from the floor (MoveGround): all DS3's, or all the template's.
         bool ds3Steps = sounds.Ground is { HasSounds: true }, ds3Floor = falls is not null;
@@ -1361,11 +1359,10 @@ public static partial class MovesetPort
                 _movementScales++;
                 continue;
             }
-            // How fast the player turns, where DS3's move says so; the template's turn speeds then go.
+            // How fast the player turns, where DS3's move says so (PlainTurning is the rest).
             if (e.Type == ChrTae.TurnSpeedType && bytes.Length >= 8)
             {
                 merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, ChrTae.TurnSpeed(bytes, 16), false) { Group = GroupFor(e.Type) });
-                ds3Turns = true;
                 continue;
             }
             // A type both engines read alike comes along whether the template's class ever uses it or not (as an enemy's does,
@@ -1391,6 +1388,15 @@ public static partial class MovesetPort
             merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, copy, false) { Group = group });
         }
 
+        // Where DS3's move doesn't say how fast the player turns, it is the game's plain speed. First in the list: DS3's own
+        // events that count only while locked on come after it and have the last word.
+        foreach (var (from, to) in PlainTurning(ds3Events, ds3Duration).Reverse())
+        {
+            var speed = new byte[16];
+            BitConverter.GetBytes(PlainTurnSpeed).CopyTo(speed, 0);
+            merged.Insert(0, new TAE.Event(from, to, ChrTae.TurnSpeedType, 0, ChrTae.TurnSpeed(speed, 16), false) { Group = GroupFor(ChrTae.TurnSpeedType) });
+            _plainTurns++;
+        }
         foreach (var e in (falls ?? []).SelectMany(f => sounds.Ground!.Step(f.Time, f.Dummy)))
         {
             e.Group = GroupFor(e.Type);
@@ -1404,11 +1410,11 @@ public static partial class MovesetPort
         var erHits = HitStarts(erEvents);
         // A move that plays DS3's own character and effect sounds drops Elden Ring's; its steps and what they raise are DS3's
         // whether it has any or not.
-        // What the player can and can't do during a move is DS3's alone, and so are its turn speeds where it has any.
+        // What the player can and can't do during a move is DS3's alone, and so is how fast it turns.
         // A weapon art is built on an unrelated one (Lion's Claw for many): none of its glow, voice, sounds and buffs are left.
         bool Theirs(TAE.Event e)
         {
-            if (IsStateFlag(e) || ds3Turns && e.Type == ChrTae.TurnSpeedType || ds3Floor && FootEffects.IsFloorEvent(e.Type) || ds3Steps && MoveGround.IsBodySound(e))
+            if (IsStateFlag(e) || e.Type == ChrTae.TurnSpeedType || ds3Floor && FootEffects.IsFloorEvent(e.Type) || ds3Steps && MoveGround.IsBodySound(e))
                 return false;
             if (ds3Effects.Contains(e.Type) || haveEffects && effectEvents.IsEffect(e.Type) && (otherMove || !wantedEffects.Contains(e.Type)))
                 return false;
@@ -1599,6 +1605,33 @@ public static partial class MovesetPort
     private static bool IsOwnSound(TAE.Event e) => SoundPort.Sound(e) is { } s && SoundPort.Letter(s.Kind) is not null;
 
     private static bool ErOwned(int type) => EldenRingOnlyTypes.Contains(type);
+
+    /// <summary>
+    /// How fast DS3's player turns in a move that doesn't say (degrees a second): 2,810 of its 3,654 weapon moves have no turn
+    /// speed event at all, only the flag that stops turning. Read in DarkSoulsIII.exe 1.15.2 (PlayerCtrl's update +0x5e5f40): 720
+    /// with the stick pushed or left alone, 180 while it is tilted to a walk; the event has the last word (+0x5c24e0).
+    /// Whether Elden Ring has such a speed for its player wasn't found, but 97% of its swings have the event, so it is written out.
+    /// Up to PR #669 a ported swing without one kept the template's (720, 450, 180, 60...), and a weapon art had none.
+    /// </summary>
+    internal const float PlainTurnSpeed = 720;
+
+    /// <summary>The parts of a DS3 move no turn speed event of its own covers; one that counts only while locked on (byte 4) covers nothing.</summary>
+    internal static IReadOnlyList<(float From, float To)> PlainTurning(IEnumerable<TAE.Event> ds3Events, float duration)
+    {
+        var plain = new List<(float, float)>();
+        float at = 0;
+        foreach (var e in ds3Events.Where(e => e.Type == ChrTae.TurnSpeedType && e.GetParameterBytes(false) is { Length: >= 8 } b && b[4] != 1).OrderBy(e => e.StartTime))
+        {
+            if (e.StartTime > at + 0.001f)
+                plain.Add((at, Math.Min(e.StartTime, duration)));
+            at = Math.Max(at, e.EndTime);
+            if (at >= duration)
+                break;
+        }
+        if (at < duration - 0.001f)
+            plain.Add((at, duration));
+        return plain;
+    }
 
     private static bool IsGuardWindow(TAE.Event e) =>
         e.Type == 0 && e.GetParameterBytes(false) is { Length: >= 4 } b && BitConverter.ToInt32(b, 0) == GuardJumpTable;
