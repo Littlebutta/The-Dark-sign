@@ -491,6 +491,7 @@ public static class MapPorter
             if (enemyPort?.Scripts is { } enemyScripts)
                 Step(report, "enemy scripts' flags", () => MapEvents.EnemyFlags(ctx, enemyScripts, ported.Select(p => p.Slot).ToList()));
             Step(report, "boss banners", () => Ds3Banners.Apply(ctx, er));
+            Step(report, "boss souls", () => BossSouls.Apply(ctx, ported.Select(p => p.Slot).ToList()));
         // DS3's weapon hiding in the player animations the ported scripts play (PlayerSceneWeapons): after port-weapons
         // has written c0000.anibnd (WaitForWeapons above).
         if (ported.Count > 0)
