@@ -177,6 +177,7 @@ public static partial class MovesetPort
                 var (hkx, _, erDuration) = AnimPort.ConvertTimed(ds3Bytes, ds3Skeleton, erSkeleton, template.Bytes, template.Compendium, true);
                 var newName = $"a{section:D3}_{erId:D6}";
                 newFiles.Add((newName + ".hkx", hkx));
+                _templateReferences += TaeReferences.TakeEvents(anim, from[erId]!.Value, erMain) ? 1 : 0;
                 anim.MiniHeader = new TAE.Animation.AnimMiniHeader.Standard();
                 anim.AnimFileName = newName + ".hkt";
                 float ds3Duration = AnimPort.Duration(ds3Bytes);
@@ -399,12 +400,18 @@ public static partial class MovesetPort
             new TAE.Animation(40022, new TAE.Animation.AnimMiniHeader.ImportOtherAnim { ImportFromAnimID = 40002 }, "")
                 { Events = [new(0f, 0.1f, 0, 0, new byte[16], false), new(0.2f, 1.2f, 114, 0, new byte[32], false)] },
             new TAE.Animation(40023, new TAE.Animation.AnimMiniHeader.ImportOtherAnim { ImportFromAnimID = 40023 }, "") { Events = [] },
+            new TAE.Animation(40024, new TAE.Animation.AnimMiniHeader.ImportOtherAnim { ImportFromAnimID = 40022 }, "a000_040001.hkt")
+                { Events = [new(0f, 0.1f, 16, 0, [], false), new(0f, 0.1f, 96, 0, new byte[16], false), new(0f, 0.1f, 112, 0, new byte[16], false)] },
+            new TAE.Animation(40025, new TAE.Animation.AnimMiniHeader.ImportOtherAnim { ImportFromAnimID = 2303400 }, "a000_040001.hkt") { Events = [new(0f, 0.1f, 16, 0, [], false)] },
+            new TAE.Animation(40026, new TAE.Animation.AnimMiniHeader.Standard { ImportsHKX = true, ImportHKXSourceAnimID = 40002 }, "a000_040001.hkt") { Events = [new(0f, 0.1f, 16, 0, [], false)] },
         ] };
         var imported = FindDs3([(0, a00)], new BND4(), 40022);
-        Check(imported is { HkxName: "a000_040002.hkx" } && imported.Events.Count(e => e.Type == CastSpellEvent) == 1
-              && imported.Events.Count(e => e.Type == 0) == 1 && imported.Events.Any(e => e.Type == 114),
-            "cast import: an entry with no file plays the entry it imports, with its bullet and its own extra events");
-        Check(FindDs3([(0, a00)], new BND4(), 40023) is null, "cast import: an entry importing itself is not found");
+        Check(imported is { HkxName: "a000_040002.hkx", Number: 40022 } && imported.Events.Count == 2 && imported.Events.Count(e => e.Type == CastSpellEvent) == 1,
+            "reference: the other entry's motion and events, and none of the leftovers beside it");
+        Check(FindDs3([(0, a00)], new BND4(), 40024) is { HkxName: "a000_040002.hkx", Events.Count: 2 }, "reference: also when a file is named beside it, and through a second one");
+        Check(FindDs3([(0, a00)], new BND4(), 40025) is { HkxName: "a000_040025.hkx", FileName: "a000_040001.hkx", Events.Count: 1 }, "reference to an entry nobody has: plays its own");
+        Check(FindDs3([(0, a00)], new BND4(), 40026) is { HkxName: "a000_040002.hkx", FileName: "a000_040001.hkx", Events.Count: 1 }, "borrowed motion: the number's file, with the entry's own events");
+        Check(FindDs3([(0, a00)], new BND4(), 40023) is null, "reference: an entry that plays itself and names no file is none");
         Check(SpellCastTypes.Distinct().Count() == SpellCastTypes.Length && SpellCastTypes.All(t => t is > 0 and < 200),
             "cast types: distinct and below the weapon arts' sections");
         Ds3Casts.Checks(Check);

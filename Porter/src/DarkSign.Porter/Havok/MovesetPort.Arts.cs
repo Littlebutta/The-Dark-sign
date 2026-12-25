@@ -482,7 +482,7 @@ public static partial class MovesetPort
             {
                 if (FindDs3(taes, ds3Main, id) is not { } m)
                     return $"unique:{j.Ds3Section}:{j.ClassSection}:{j.Ds3Start}:{j.Weapons[0].Ds3Id}";
-                sb.Append($"|{id}:{(m.FileName ?? m.HkxName).ToLowerInvariant()}");
+                sb.Append($"|{id}:{m.HkxName.ToLowerInvariant()}");
                 foreach (var e in m.Events)
                     sb.Append($";{e.Type}@{e.StartTime:F3}-{e.EndTime:F3}:{Convert.ToHexString(e.GetParameterBytes(false))}");
             }
@@ -905,6 +905,7 @@ public static partial class MovesetPort
                     if (_animFiles is { } pool ? !pool.Room(1) : erAnims.Files.Count >= ClipBudget.AnimFileLimit)
                         throw new InvalidOperationException($"the player's animation binders are full ({_animFiles?.Added ?? erAnims.Files.Count} files added, c0000_a9x and {_animFiles?.OverflowNames})");
                     AddFile(erAnims, newName + ".hkx", hkx);
+                    _templateReferences += TaeReferences.TakeEvents(anim, SectionOf(baseId), erMain) ? 1 : 0;
                     anim.MiniHeader = new TAE.Animation.AnimMiniHeader.Standard();
                     anim.AnimFileName = newName + ".hkt";
                     float ds3Duration = AnimPort.Duration(ds3Bytes);
