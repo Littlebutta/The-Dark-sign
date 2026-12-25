@@ -612,6 +612,23 @@ public static class EnemySelfTest
             alike.Select(e => e.Type).SequenceEqual([760, 226, 1, 706]) && alike.All(e => e.Group is { } g && g.GroupType == e.Type) && alike[0].GetParameterBytes(false).SequenceEqual(reach)
             && alike[1].GetParameterBytes(false)[0] == 40 && alike[2].GetParameterBytes(false) is { Length: 16 } hit && hit[0] == 3 && alike[3].GetParameterBytes(false)[4] == 0xFF);
         Check("TAE merge: what means another thing in Elden Ring (303) or is a debug aid (603) stays out", alikeDropped.Keys.Order().SequenceEqual([303, 603]));
+        // The Evangelist's ten flames hit once (2026-12-25): DS3's number on the shots becomes Elden Ring's one-hit window.
+        TAE.Event Shot(float time, short number)
+        {
+            var bytes = new byte[32];
+            BitConverter.GetBytes(number).CopyTo(bytes, 16);
+            bytes[18] = 0xFF; // as BulletPort.ConvertEvent leaves it
+            return new(time, time + 0.1f, 2, 0, bytes, false);
+        }
+        List<TAE.Event> Volley(params TAE.Event[] ds3) => ChrTae.Merge([.. ds3], additiveAnim, new Dictionary<int, int> { [2] = 32, [1] = 16 },
+            new Dictionary<int, TAE.EventGroup> { [2] = new(2), [1] = new(1) }, 3f, 3f);
+        var flames = Volley(Shot(1.2f, 1), Shot(1.5f, 1), Shot(1.8f, 1));
+        Check("TAE merge: a DS3 volley hits once: its shots join one of Elden Ring's one-hit windows (341) as long as the volley",
+            flames.Count(e => e.Type == 2 && e.GetParameterBytes(false)[18] == 0) == 3 && flames.Single(e => e.Type == 341) is { Group.GroupType: 341 } once
+            && once.StartTime < 1.2f && once.EndTime > 1.8f && once.EndTime < 1.9f && once.GetParameterBytes(false).Length == 16);
+        Check("TAE merge: shots DS3 counts one by one, a single one and a volley fired during a melee hit keep their own lists",
+            new[] { Volley(Shot(1.2f, -1), Shot(1.5f, -1)), Volley(Shot(1.2f, 10)), Volley(Shot(1.2f, 5), Shot(1.5f, 5), new(1.3f, 1.4f, 1, 0, new byte[16], false)) }
+                .All(v => v.All(e => e.Type != 341 && (e.Type != 2 || e.GetParameterBytes(false)[18] == 0xFF))));
         Check("TAE layouts: every type read alike is none that is read differently, converted or left out",
             !ChrTae.ReadAlike.Keys.Any(t => ChrTae.ReadDifferently.Contains(t) || ChrTae.NeverPorted.Contains(t) || ChrTae.TemplateTypes.Contains(t) || FootEffects.IsFloorEvent(t)));
         // 1.0.5xx: Pontiff's right-hand cape stuck to his left = the template's cloth (c3570_c.hkx, its own skirt and tail

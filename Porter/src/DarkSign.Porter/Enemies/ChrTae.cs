@@ -134,6 +134,16 @@ public static class ChrTae
     /// </summary>
     public const int AdditiveType = 601;
 
+    /// <summary>InvokeBulletBehavior: a shot.</summary>
+    public const int ShotType = 2;
+
+    /// <summary>
+    /// Elden Ring's own event for hits that count as one: what hits inside it shares one list of who was hit. s8 0 the list
+    /// (0 in all 244 of its own), read by its handler 0x429EB0; a melee attack joins by itself, a shot when its byte 0x12
+    /// isn't 0xFF (0x427440, 0x3C2D70, 0x49B370; game 2.7.2).
+    /// </summary>
+    public const int OneHitType = 341;
+
     /// <summary>The clips of the additive layers <see cref="AdditiveType"/> sets the weights of.</summary>
     public static bool IsAdditiveLayer(int animation) => animation is >= FirstLayerClip and < FirstLayerClip + LayerCount;
 
@@ -258,7 +268,7 @@ public static class ChrTae
             // lesson: DS3 effect events were dropped silently wherever the template section had none).
             if (templateGroups.TryGetValue(type, out var proto) || otherGroups?.TryGetValue(type, out proto) == true)
                 g = proto!.GetClone();
-            else if (type is AdditiveType or Footfalls.EventType || GroundMarks.IsMark(type) || ReadAlike.ContainsKey(type))
+            else if (type is AdditiveType or Footfalls.EventType or OneHitType || GroundMarks.IsMark(type) || ReadAlike.ContainsKey(type))
                 g = new TAE.EventGroup(type); // Elden Ring's own groups are the event type with GroupData0
             else
                 return null;
@@ -369,6 +379,40 @@ public static class ChrTae
                 step.Group = stepGroup;
                 merged.Add(step);
             }
+        foreach (var (start, end) in Volleys(ds3Events))
+        {
+            var shots = merged.Where(e => e.Type == ShotType && e.StartTime >= start && e.StartTime <= end && e.GetParameterBytes(false).Length > 18).ToList();
+            if (shots.Count < 2 || Group(OneHitType) is not { } oneHit)
+                continue;
+            foreach (var shot in shots)
+            {
+                var bytes = (byte[])shot.GetParameterBytes(false).Clone();
+                bytes[18] = 0;
+                merged[merged.IndexOf(shot)] = new TAE.Event(shot.StartTime, shot.EndTime, ShotType, shot.Unk04, bytes, false) { Group = shot.Group };
+            }
+            merged.Add(new TAE.Event(start, end, OneHitType, 0, new byte[16], false) { Group = oneHit });
+        }
         return merged.OrderBy(e => e.StartTime).ToList();
+    }
+
+    /// <summary>
+    /// DS3's volleys: the shots of a move that carry the same number above 0 at 0x10 share one list of who was hit, so a
+    /// volley hits somebody once (the Evangelist's ten flames; handler 0x9ACFC0, 0x5B98D0, 0x881970, DS3 1.15.2). Each as
+    /// the time from a frame before its first shot to a frame after its last. Not where a melee attack or another shot
+    /// falls into that time: Elden Ring would count those as part of the volley, DS3 doesn't.
+    /// </summary>
+    public static List<(float Start, float End)> Volleys(IReadOnlyList<TAE.Event> ds3Events)
+    {
+        const float frame = 1 / 30f;
+        static int Number(TAE.Event e) => e.GetParameterBytes(false) is { Length: >= 18 } b ? BitConverter.ToInt16(b, 16) : 0;
+        var volleys = new List<(float, float)>();
+        foreach (var volley in ds3Events.Where(e => e.Type == ShotType && Number(e) > 0).GroupBy(Number).Where(g => g.Count() > 1))
+        {
+            float start = Math.Max(0, volley.Min(e => e.StartTime) - frame), end = volley.Max(e => e.StartTime) + frame;
+            if (!ds3Events.Any(e => (e.Type == 1 && e.StartTime < end && e.EndTime > start)
+                                    || (e.Type == ShotType && Number(e) != volley.Key && e.StartTime >= start && e.StartTime <= end)))
+                volleys.Add((start, end));
+        }
+        return volleys;
     }
 }
