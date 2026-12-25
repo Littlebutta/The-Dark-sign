@@ -231,6 +231,10 @@ public static class MapText
         {
             var (own, other, ownFiles) = LoadDs3(ds3, ds3Binders, ds3Names);
             int tags = 0;
+            // The lines over DS3's list of bonfires, which ported items ask as a yes or no.
+            if (stem == "EventTextForMap")
+                foreach (var (id, question) in GoodsUse.Questions.Where(q => own.ContainsKey(q.Key)))
+                    own[id] = question;
             if (goods is not null)
                 foreach (var texts in new[] { own, other })
                     foreach (var id in texts.Keys.ToList())

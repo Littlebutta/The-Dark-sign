@@ -72,13 +72,14 @@ public static class GoodsPort
         ("SuppleItemType", "suppleType"),
     ];
 
-    // Same name, same meaning: what the item weighs, sells for, stacks to, and when it can be used.
+    // Same name, same meaning: what the item weighs, sells for, stacks to, and when it can be used. The rest of its use
+    // is GoodsUse's: "canMultiUse" and "isDrop" mean other things in Paramdex's DS3 than in its Elden Ring.
     internal static readonly string[] Shared =
     [
-        "weight", "sellValue", "maxNum", "consumeHeroPoint", "overDexterity", "spEffectCategory", "opmeMenuType", "useLimitCategory",
+        "weight", "sellValue", "maxNum", "consumeHeroPoint", "overDexterity", "spEffectCategory", "useLimitCategory",
         "enable_live", "enable_gray", "enable_white", "enable_black", "enable_multi", "disable_offline",
-        "isEquip", "isConsume", "isAutoEquip", "isEstablishment", "isOnlyOne", "isDrop", "isDeposit", "isDisableHand",
-        "isSuppleItem", "isFullSuppleItem", "isEnhance", "isFixItem", "disableUseAtColiseum", "canMultiUse", "isApplySpecialEffect",
+        "isEquip", "isConsume", "isAutoEquip", "isEstablishment", "isOnlyOne", "isDeposit", "isDisableHand",
+        "isSuppleItem", "isFullSuppleItem", "isEnhance", "isFixItem", "disableUseAtColiseum", "isApplySpecialEffect",
         "refCategory",
     ];
 
@@ -109,7 +110,11 @@ public static class GoodsPort
         if (attacks is not null)
             try { bullets = attacks.Bullets = new BulletPort(run.Er, run.Ds3, run.SpEffects, attacks.PortBulletAttack); }
             catch (Exception e) when (e is InvalidDataException or FileNotFoundException) { Console.WriteLine($"goods: bullets off ({e.Message})"); }
-        var refs = new Refs(run.SpEffects, attacks, bullets);
+        var refs = new Refs(run.SpEffects, attacks, bullets)
+        {
+            Use = new GoodsUse.Bound(run.Ds3.Get("EquipParamWeapon"), run.Er.Get("EquipParamWeapon"),
+                new ScalingStats(run.Ds3.Get("AttackElementCorrectParam"), run.Er.Get("AttackElementCorrectParam"))),
+        };
         var swaps = new List<(int Er, int Ds3, string Name)>();
         var lines = Port(ds3Goods, erGoods, spells, ds3Names.Count > 0 ? ds3Names : DropPort.RowNames(ds3Goods),
             erNames.Count > 0 ? erNames : DropPort.RowNames(erGoods), refs, run, text, swaps, CarriedByPeople(run.Ds3.Get("CharaInitParam")));
@@ -133,6 +138,12 @@ public static class GoodsPort
         foreach (var id in refs.Ds3Attacks)
             walk.AddAttack(id);
         run.WantedEffects.UnionWith(walk.Fxr);
+        var used = refs.Use.Wanted.ToList();
+        run.WantedEffects.UnionWith(used);
+        run.EffectsConverted.Add(converted =>
+            Console.WriteLine($"goods: {used.Count} DS3 effects of items in use (hand, item, body)" +
+                              (refs.Use.Bind(converted.Map) is > 0 and var missing ? $"; {missing} places without one (not converted)" : "")));
+        Console.WriteLine($"goods: {refs.Use.Weapons} DS3 rows of what stats give a thrown item");
         if (bullets is not null)
             run.EffectsConverted.Add(bullets.Bind);
         Console.WriteLine($"goods: {walk.Fxr.Count()} DS3 effects wanted for the items' looks and bullets" + (bullets is null ? "" : $"; {bullets.Summary}"));
@@ -149,6 +160,8 @@ public static class GoodsPort
         public HashSet<int> Ds3SpEffects { get; } = [];
         public HashSet<int> Ds3Bullets { get; } = [];
         public HashSet<int> Ds3Attacks { get; } = [];
+        /// <summary>The effects of the items' use, and the hidden weapons they are thrown with.</summary>
+        public GoodsUse.Bound Use { get; init; } = new(null, null, null);
 
         public int SpEffect(int ds3)
         {
@@ -203,6 +216,7 @@ public static class GoodsPort
         int nextIcon = firstIcon;
         var added = new List<PARAM.Row>();
         var ds3Sort = new Dictionary<int, (int Sort, int Ds3)>();
+        var handEffects = erGoods.Rows.Select(r => ParamDefaults.Int(r, "sfxVariationId")).ToHashSet();
 
         foreach (var source in ds3Goods.Rows.OrderBy(r => r.ID))
         {
@@ -214,7 +228,7 @@ public static class GoodsPort
                 var (like, reason) = templates.For(source);
                 var own = Copy(like, FirstNewId + ds3, "[DS3] an item of DS3's people", erGoods.AppliedParamdef);
                 var what = new List<string> { $"only DS3's people carry it; template {like.ID} ({reason})" };
-                CopyDs3(source, own);
+                CopyDs3(source, own, handEffects);
                 Refer(source, own, refs, what);
                 added.Add(own);
                 ds3Sort[own.ID] = (ParamDefaults.Int(source, "sortId"), ds3);
@@ -251,6 +265,7 @@ public static class GoodsPort
                 if (!eq.Swappable)
                 {
                     LeaveAsDs3(source, erGoods[equivalentId]);
+                    ForbidAsDs3(source, erGoods);
                     run?.Ported(DropPort.Kind.Goods, ds3, equivalentId, name);
                     continue;
                 }
@@ -275,7 +290,7 @@ public static class GoodsPort
             var detail = new List<string> { $"template {template!.ID} ({why})" };
             if (equivalentId < 0)
             {
-                CopyDs3(source, row);
+                CopyDs3(source, row, handEffects);
                 Refer(source, row, refs, detail);
             }
             else
@@ -284,6 +299,7 @@ public static class GoodsPort
                 ParamDefaults.Copy(source, "weight", row, "weight");
                 ParamDefaults.Copy(source, "maxNum", row, "maxNum");
                 ParamDefaults.Copy(source, "sellValue", row, "sellValue");
+                LeaveAsDs3(source, row);
                 swaps?.Add((equivalentId, erId, name));
             }
             int ds3Icon = ParamDefaults.Int(source, "iconId");
@@ -379,62 +395,66 @@ public static class GoodsPort
     /// </summary>
     internal static void LeaveAsDs3(PARAM.Row ds3, PARAM.Row? er)
     {
-        if (er is not null && ParamDefaults.Int(ds3, "isDrop") == 1)
+        if (er is not null && GoodsUse.CanBeLeft(ds3))
             ParamDefaults.Set(er, "isDrop", 1);
     }
 
+    /// <summary>
+    /// Elden Ring's flasks of health are refused in the state that refuses DS3's (222, "Item Ban", which DS3's effect
+    /// 9120 puts on the player; no effect of Elden Ring's has it).
+    /// </summary>
+    internal static void ForbidAsDs3(PARAM.Row ds3, PARAM erGoods)
+    {
+        int state = ParamDefaults.Int(ds3, "useLimitCategory2"), flask = ParamDefaults.Int(ds3, "SuppleItemType");
+        if (state > 0 && flask > 0)
+            foreach (var row in erGoods.Rows)
+                if (ParamDefaults.Int(row, "suppleType") == flask && ParamDefaults.Int(row, "useLimitSpEffectType") == 0)
+                    ParamDefaults.Set(row, "useLimitSpEffectType", state);
+    }
+
     /// <summary>DS3's values on the new row, for every field both defs have with the same meaning.</summary>
-    internal static void CopyDs3(PARAM.Row ds3, PARAM.Row er)
+    /// <param name="handEffects">See <see cref="GoodsUse.Copy"/>.</param>
+    internal static void CopyDs3(PARAM.Row ds3, PARAM.Row er, IReadOnlySet<int> handEffects)
     {
         foreach (var field in Shared)
             ParamDefaults.Copy(ds3, Ds3Field(ds3, field), er, field);
         foreach (var (from, to) in Renamed)
             ParamDefaults.Copy(ds3, from, er, to);
-        // DS3 "drop" items are the ones that can be thrown away: Elden Ring calls that isDiscard and keeps isDrop for
-        // whether the item can be left for other players.
+        // DS3's "isDrop" is Elden Ring's isDiscard: the item can be thrown away.
         ParamDefaults.Copy(ds3, "isDrop", er, "isDiscard");
+        GoodsUse.Copy(ds3, er, handEffects);
         // The vagrant lots are DS3 ItemLotParam rows: Elden Ring numbers its lots otherwise.
         foreach (var field in new[] { "vagrantItemLotId", "vagrantBonusEneDropItemLotId", "vagrantItemEneDropItemLotId" })
             ParamDefaults.Set(er, field, 0);
         // An item whose ID a script or shop replaces (DS3's replaceItemId) would name a DS3 ID.
         ParamDefaults.Set(er, "replaceItemId", -1);
         ParamDefaults.Set(er, "appearanceReplaceItemId", -1);
-        ParamDefaults.Set(er, "yesNoDialogMessageId", -1);
     }
 
-    /// <summary>What the item does: DS3's SpEffect, bullet or attack (refCategory), and its behaviour row, ported.</summary>
+    /// <summary>
+    /// What the item does: DS3's SpEffect, bullet or attack (refCategory), and its behaviour row, ported. The second one
+    /// is what it does to the left-hand weapon held in both hands, in both games: the resins have it, all others none.
+    /// </summary>
     private static void Refer(PARAM.Row ds3, PARAM.Row er, Refs refs, List<string> detail)
     {
-        int category = ParamDefaults.Int(ds3, "refCategory"), refId = ParamDefaults.Int(ds3, "refId1");
-        if (refId > 0)
+        int category = ParamDefaults.Int(ds3, "refCategory");
+        string kind = category switch { 0 => "attack", 1 => "bullet", 2 => "SpEffect", _ => $"category {category}" };
+        foreach (var (from, to) in new[] { ("refId1", "refId_default"), ("refId2", "refId_1") })
         {
-            int ported = category switch
+            int refId = ParamDefaults.Int(ds3, from);
+            int ported = refId <= 0 ? -1 : category switch
             {
                 0 => refs.Attack(refId),
                 1 => refs.Bullet(refId),
                 2 => refs.SpEffect(refId),
                 _ => -1,
             };
-            string kind = category switch { 0 => "attack", 1 => "bullet", 2 => "SpEffect", _ => $"category {category}" };
-            if (ported > 0)
-            {
-                ParamDefaults.Set(er, "refId_default", ported);
-                ParamDefaults.Set(er, "refId_1", ported);
-                detail.Add($"{kind} {refId} -> {ported}");
-            }
-            else
-            {
-                // Better nothing than an unrelated Elden Ring effect of the same number.
-                ParamDefaults.Set(er, "refId_default", -1);
-                ParamDefaults.Set(er, "refId_1", -1);
-                detail.Add($"{kind} {refId} not ported: the item does nothing when used");
-            }
+            // Better nothing than an unrelated Elden Ring effect of the same number.
+            ParamDefaults.Set(er, to, ported > 0 ? ported : -1);
+            if (refId > 0)
+                detail.Add(ported > 0 ? $"{kind} {refId} -> {ported}" : $"{kind} {refId} not ported: the item does nothing when used");
         }
-        else
-        {
-            ParamDefaults.Set(er, "refId_default", -1);
-            ParamDefaults.Set(er, "refId_1", -1);
-        }
+        refs.Use.Add(ds3, er);
         int behavior = ParamDefaults.Int(ds3, "behaviorId");
         if (behavior > 0)
         {
@@ -449,7 +469,8 @@ public static class GoodsPort
     /// <summary>
     /// The Elden Ring goods row a DS3 item is built on: one used the same way, so the game plays the same kind of use
     /// animation and treats it as the same kind of item. In order: the same goods type, use animation and reference
-    /// category; the same use animation and reference category; the same goods type; the most common row.
+    /// category; the same use animation and reference category; the same goods type and use animation; the same use
+    /// animation; the same goods type; the first row. The use animation is the one the item will have (GoodsUse.Move).
     /// </summary>
     public sealed class Templates(PARAM er)
     {
@@ -458,18 +479,21 @@ public static class GoodsPort
 
         public (PARAM.Row Row, string Why) For(PARAM.Row ds3)
         {
-            int type = ParamDefaults.Int(ds3, "goodsType"), anim = ParamDefaults.Int(ds3, "goodsUseAnim"),
+            int type = GoodsUse.Kind(ParamDefaults.Int(ds3, "goodsType")), anim = GoodsUse.Move(ParamDefaults.Int(ds3, "goodsUseAnim")),
                 category = ParamDefaults.Int(ds3, "refCategory"), consume = ParamDefaults.Int(ds3, "isConsume");
             var key = (type, anim, category, consume);
             if (_cache.TryGetValue(key, out var done))
                 return done;
             var pool = _rows.Count > 0 ? _rows : er.Rows;
             (PARAM.Row, string) Pick(IEnumerable<PARAM.Row> rows, string why) => (rows.OrderBy(r => r.ID).First(), why);
-            bool Anim(PARAM.Row r) => ParamDefaults.Int(r, "goodsUseAnim") == anim && ParamDefaults.Int(r, "refCategory") == category;
+            bool Move(PARAM.Row r) => ParamDefaults.Int(r, "goodsUseAnim") == anim;
+            bool Anim(PARAM.Row r) => Move(r) && ParamDefaults.Int(r, "refCategory") == category;
             bool Type(PARAM.Row r) => ParamDefaults.Int(r, "goodsType") == type && ParamDefaults.Int(r, "isConsume") == consume;
             var result =
                 pool.Any(r => Type(r) && Anim(r)) ? Pick(pool.Where(r => Type(r) && Anim(r)), "same type, use animation and reference") :
                 pool.Any(Anim) ? Pick(pool.Where(Anim), "same use animation and reference") :
+                pool.Any(r => Type(r) && Move(r)) ? Pick(pool.Where(r => Type(r) && Move(r)), "same type and use animation") :
+                pool.Any(Move) ? Pick(pool.Where(Move), "same use animation") :
                 pool.Any(Type) ? Pick(pool.Where(Type), "same type") :
                 Pick(pool, "first goods row");
             return _cache[key] = result;
@@ -551,7 +575,7 @@ public static class GoodsPort
             return row;
         }
         var ds3 = Param(("refId1", S32), ("behaviorId", S32), ("weight", F32), ("sellValue", S32), ("iconId", S16), ("maxNum", S16), ("maxRepNum", S16),
-            ("goodsType", U8), ("refCategory", U8), ("goodsUseAnim", S8), ("isConsume", U8), ("isDrop", U8), ("fpConsume", S16), ("replaceItemId", S32), ("SuppleItemType", U8));
+            ("goodsType", U8), ("refCategory", U8), ("goodsUseAnim", S8), ("isConsume", U8), ("isDrop", U8), ("drop [ON_OFF]", U8), ("fpConsume", S16), ("replaceItemId", S32), ("SuppleItemType", U8));
         var er = Param(("refId_default", S32), ("refId_1", S32), ("behaviorId", S32), ("weight", F32), ("sellValue", S32), ("iconId", U16), ("maxNum", S16),
             ("maxRepositoryNum", S16), ("goodsType", U8), ("refCategory", U8), ("goodsUseAnim", U8), ("isConsume", U8), ("isDiscard", U8), ("isDrop", U8),
             ("consumeMP", S16), ("replaceItemId", S32), ("sortId", S32), ("suppleType", U8));
@@ -576,7 +600,7 @@ public static class GoodsPort
         Add(ds3, 1300000, ("iconId", 9));
         Add(ds3, 260, ("iconId", 2260));
         Add(ds3, 999, ("iconId", 1));
-        Add(ds3, 2143, ("isDrop", 1));
+        Add(ds3, 2143, ("isDrop", 1), ("drop [ON_OFF]", 1));
         // Nameless goods: the blue flask DS3's people carry (built on Elden Ring's row with the same use), their Estus
         // (PeopleArmour.Flasks), and one nobody carries.
         Add(ds3, 100000, ("goodsType", 0), ("isConsume", 0), ("iconId", 11), ("refCategory", 2), ("refId1", 224690), ("goodsUseAnim", 0), ("SuppleItemType", 0));
