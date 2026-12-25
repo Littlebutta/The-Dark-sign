@@ -1448,6 +1448,7 @@ public static class EnemySelfTest
         Maps.PeopleFacesSelfTest.Run(Check);
         ChrGraphTrimSelfTest.Run(Check);
         EnemyParitySelfTest.Run(Check);
+        ChrRigSelfTest.Run(Check);
         EventChains.SelfTest(Check);
         ScriptRulesSelfTest.Run(Check);
 
