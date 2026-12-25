@@ -38,6 +38,18 @@ public static class EnemySelfTest
             && AttackParamPort.ChooseVariation(new HashSet<int> { 71050 }, 7105 * 10) == 71051
             && AttackParamPort.ChooseVariation(new HashSet<int>(), 7105 * 100) == 9001
             && AttackParamPort.RowId(2, 71050, 10) == 271050010 && AttackParamPort.RowId(2, 710500, 10) == -1);
+        PARAM.Row BehaviourRow(int id, int variation, int judge)
+        {
+            var def = new PARAMDEF { ParamType = "TEST" };
+            def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s32, "variationId"));
+            def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s32, "behaviorJudgeId"));
+            var row = new PARAM.Row(id, "", def);
+            row["variationId"].Value = variation;
+            row["behaviorJudgeId"].Value = judge;
+            return row;
+        }
+        Check("attack rows: a row an effect asks for by its own number (the Jailers' drain, 1090) isn't one of a move's",
+            AttackParamPort.Prefix(BehaviourRow(1090, 22300, 700)) == -1 && AttackParamPort.Prefix(BehaviourRow(222300798, 22300, 798)) == 2);
         // Material numbers as Elden Ring's models carry them (vanilla c4340: 0-12, 2, 14-17). DS3 leaves 0 in every
         // material, and up to 1.0.383 ported models kept those 0s: enemies drew untextured until frostbite redrew them.
         var numbered = new FLVER2();
