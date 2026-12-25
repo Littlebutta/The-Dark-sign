@@ -81,7 +81,7 @@ public static class RandoSelfTest
             $"Pontiff\tm38_11_00_00\t2\t{Template}:0,1,2,6,7;{Template + 1}:1,7\tc7140:700514000:700514000:0:0:0:0:{Pontiff}|c7140:700514010:700514010:0:0:-2:1:{Clone}\t0\t{OldEvent}",
             $"Gael\tm11_73_00_00\t1\t{OtherTemplate}:0,1,2,5,6\tc7201:700620100:700620100:0:0:0:0:{Gael}|c7200:700620000:700620000:1.8:0:-11.9:1:{LastGael}\t1\t11735811",
             "an older line\tm10",
-            $"No such value\t\t0\t{Template}:5\tc7140:1:1:0:0:0:0:0\t0\t"]);
+            $"No such value\t\t0\t{Template}:{5 + ArenaSpots.Count}\tc7140:1:1:0:0:0:0:0\t0\t"]);
         check(kits.Count == 2 && kits[0].Travels && kits[0].Events[1].Takes.SequenceEqual([1, 7]) && kits[0].People[1] is { Late: true, Entity: Clone, At.Z: -2 }
               && kits[1].Ends.SequenceEqual([1]) && kits[1].Own.SequenceEqual([11735811L]), $"DS3 fights: the build's table reads back ({kits.Count})");
 
@@ -145,6 +145,25 @@ public static class RandoSelfTest
         ArenaKits.Script(ring, gaels.Arenas, 0);
         check(gaels.Swaps.Single().Entity == Gael && Lines(ring.Events.Single(e => e.ID != 0)) == $"2004[5]{LastGael} 2004[1]{LastGael} 4[2]{Gael} 2004[4]{LastGael}",
             "DS3 fights: in Gael's arena, which waits for his last stage's death, that one goes when the new boss is dead");
+
+        // The Crystal Sage, who jumps between places: to those of Margit's arena when the build gave it some (ArenaSpots, values
+        // after his own flags and people), else only what needs none runs.
+        var sage = ArenaKits.Parse([$"Sage\t\t1\t{Template}:0,5;{Template + 1}:5,6,17:1\tc7150:700515000:700515000:0:0:0:0:0\t0\t"]);
+        foreach (var places in new[] { true, false })
+        {
+            var hall = Layout(("c2130_9000", Margit));
+            var at = hall.Parts.Enemies[0].Position;
+            var spots = places ? ArenaSpots.Add(hall, 10000000, 3, at, 12, (angle, r, _) => at + new Vector3(MathF.Sin(angle), 0, MathF.Cos(angle)) * r, new HashSet<uint>()) : [];
+            var held = RandoApply.Fights([Boss("m10_00_00_00", Margit, "c7150", 700515000)], hall, sage);
+            RandoApply.SwapParts(hall, held.Swaps);
+            hall = MSBE.Read(hall.Write());
+            ArenaKits.PlacePartners(hall, held.Arenas.Single());
+            var lines = Script(10000000);
+            ArenaKits.Script(lines, held.Arenas, 0);
+            var calls = lines.Events[0].Instructions.Where(i => i is { Bank: 2000, ID: 6 }).Select(i => Enumerable.Range(1, i.ArgData.Length / 4 - 1).Select(n => BitConverter.ToUInt32(i.ArgData, n * 4)).ToArray()).ToList();
+            check(calls.Count == (places ? 2 : 1) && calls[0].SequenceEqual([Template, BossKits.Out(0), Margit]) && (!places || calls[1].SequenceEqual([Template + 1, Margit, spots[0], spots[11]])),
+                $"DS3 fights: the Sage jumps between {spots.Count} places and sides of his new arena, {calls.Count} of his 2 events run");
+        }
 
         // The whole step on a small build: both files land in the overlay, read from the content mod.
         var root = Directory.CreateTempSubdirectory("rando-selftest").FullName;
@@ -224,7 +243,7 @@ public static class RandoSelfTest
         var msb = new MSBE();
         foreach (var (name, entity, row) in new[] { ("c2130_9000", Margit, 40000000), ("c4000_9000", Soldier, 30000000), ("c6001_9000", Someone, 72000000), ("c4000_9001", 10000202u, 40000001), ("c4000_9002", 10000203u, 40000002) })
             msb.Parts.Enemies.Add(new MSBE.Part.Enemy { Name = name, ModelName = name[..5], EntityID = entity, NPCParamID = row });
-        var kit = new ArenaKits.Entry("Pontiff", "", 0, [], [new("c7140", 71400000, 1, default, false, 0), new("c7140", 71400001, 1, default, true, 0)], [0], []);
+        var kit = new ArenaKits.Entry("Pontiff", "", 0, [], [new("c7140", 71400000, 1, default, false, 0), new("c7140", 71400001, 1, default, true, 0)], [0], [], new HashSet<uint>());
         List<ArenaKits.Arena> arenas = [new(Margit, kit, null)];
         var swaps = RandoApply.Strengthen([new("m10_00_00_00", Margit, null, "c7140", 71400000, 1, "", true), new("m10_00_00_00", Soldier, null, "c7110", 71100000, 1, ""),
             new("m10_00_00_00", Someone, null, "c7110", 71100001, 1, "")], arenas, msb, strength);
@@ -267,7 +286,7 @@ public static class RandoSelfTest
 
         // The Nameless King's bar when the Storm King falls: his first stage's place, a demon's beside the other's.
         var arena = new ArenaKits.Arena(Boss, new ArenaKits.Entry("Storm King", "", 0, [(BossKits.FirstEvent + 64, [0])],
-            [new("c7001", 1, 1, default, false, 0), new("c7002", 2, 2, default, true, 0), new("c7003", 3, 3, default, false, 0), new("c7004", 4, 4, default, false, 0)], [1], []), null)
+            [new("c7001", 1, 1, default, false, 0), new("c7002", 2, 2, default, true, 0), new("c7003", 3, 3, default, false, 0), new("c7004", 4, 4, default, false, 0)], [1], [], new HashSet<uint>()), null)
         {
             Partners = [10008999, 10008998, 10008997],
             Bars = new Dictionary<int, BossNames.Bar> { [0] = new(100, 0), [1] = new(101, 0), [2] = new(102, 1) },

@@ -131,8 +131,9 @@ public static class SpawnKits
             var template = templates[entry.Index];
             var copy = new BossKits.Copy(slot, entry.Kit, Entity(round, 0), entry.Kit.Companions.Select((_, n) => Entity(round, n + 1)).ToList());
             var values = BossKits.Values(StartFlag(round, entry.Index), copy, template);
-            ins.Add(RunEvents.Make(1003, 1, (byte)template.Events.Count, Off, (byte)0, StartFlag(round, entry.Index))); // SKIP IF Event Flag: off
-            ins.AddRange(template.Events.Select(t => RunEvents.Make(2000, 0, [round, number[t.Event], .. t.Takes.Select(at => values[at])])));
+            var runs = template.Runs(spots: false).ToList(); // a spawned boss may be in any map, which has no places for it to jump to
+            ins.Add(RunEvents.Make(1003, 1, (byte)runs.Count, Off, (byte)0, StartFlag(round, entry.Index))); // SKIP IF Event Flag: off
+            ins.AddRange(runs.Select(t => RunEvents.Make(2000, 0, [round, number[t.Event], .. t.Takes.Select(at => values[at])])));
         }
         ins.Add(RunEvents.Make(2003, 66, (byte)0, BossKits.Out(slot), (byte)1));
         return e;

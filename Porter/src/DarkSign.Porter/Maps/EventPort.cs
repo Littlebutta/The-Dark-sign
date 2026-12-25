@@ -420,8 +420,8 @@ public sealed class EventPort
             return Kind.WarpPoint;
         if (n.Contains("flag") && !n.Contains("state") && !n.Contains("type") && !n.Contains("bit") && !n.Contains("comparison")
             && !n.Contains("number") && !n.Contains("operation"))
-            return n.Contains("start") || n.Contains("first") ? Kind.FlagRangeStart
-                : n.Contains("end") || n.Contains("last") ? Kind.FlagRangeEnd
+            return n.Contains("start") || n.Contains("first") || n.EndsWith(" min") ? Kind.FlagRangeStart // "Min", "Max": one of them at random (2003[17])
+                : n.Contains("end") || n.Contains("last") || n.EndsWith(" max") ? Kind.FlagRangeEnd
                 : Kind.Flag;
         if (n == "event id" || n.EndsWith(" event id"))
             return Kind.Event;

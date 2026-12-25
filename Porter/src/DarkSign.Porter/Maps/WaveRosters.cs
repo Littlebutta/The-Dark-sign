@@ -555,6 +555,10 @@ public static class WaveRosters
                 partners.Select((p, i) => Copy(p, room[i], Spot(angle + (i % 2 == 0 ? 0.3f : -0.3f) * (i / 2 + 1), ring * 0.7f)).EntityID).ToList()));
         }
 
+        // Places to jump to, for the bosses that do and for whoever a randomized world puts here (ArenaSpots).
+        var spots = ArenaSpots.Add(msb, entityBase, number, spot, ring, (angle, r, apart) => Stand(spot, angle, r, floor, floor is null ? null : apart), taken);
+        kits = kits.Select(k => k with { Spots = spots }).ToList();
+
         // The ready circle: at a grace near the boss's spot (a DS3 bonfire of the map, which becomes a grace and is lit
         // once the boss is beaten; DS3 and the slot share coordinates), else in front of the arrival point, between it
         // and the way the player came in.
@@ -580,7 +584,7 @@ public static class WaveRosters
                   + $"{bosses.Count} boss slots ({string.Join(", ", bossKinds.Take(Bosses).Select(b => $"{b.Part.ModelName}/{b.Part.NPCParamID}"))}), "
                   + (kits.Count > 0 ? $"{kits.Count} with their fight's scripts ({string.Join(", ", kits.Select(k => $"slot {k.Slot + 1} {k.Kit.Defeated}" + (k.Companions.Count > 0 ? $" and {k.Companions.Count} partner(s)" : "")))}), " : "")
                   + $"{fitted} given the first area's strength" + (own.Count > 0 ? $", {own.Count} keep their own ({string.Join(", ", own.Values.Distinct().Order())} steps)" : "") + ", "
-                  + $"group {group}, ring {ring:0.#} m, ready circle {ready} at {(grace is null ? "the arrival side" : "the bonfire")}"
+                  + $"{(spots.Count > 0 ? ArenaSpots.Places : 0)} places to jump to, group {group}, ring {ring:0.#} m, ready circle {ready} at {(grace is null ? "the arrival side" : "the bonfire")}"
                   + (unseen ?? (floor is null ? ", floor not checked" : $", {moved} moved in to the map's floor" + (onSpot > 0 ? $", {onSpot} next to the boss's spot (no floor near the ring)" : ""))));
         return new Roster(regular, bosses, group, ready, readyAt, distinct) { Kits = kits, Own = own };
     }
