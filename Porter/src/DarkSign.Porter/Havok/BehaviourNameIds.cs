@@ -75,9 +75,17 @@ public static class BehaviourNameIds
 
     /// <summary>
     /// Lists <paramref name="names"/> in the mod's copy of a name list (the mod's own when it has one, else Elden
-    /// Ring's). Returns a line for the port log.
+    /// Ring's). Returns a line for the port log. The enemy port and the player's scripted moves both add to the same list.
     /// </summary>
     public static string Register(PorterContext ctx, GameArchives er, string file, IEnumerable<string> names)
+    {
+        lock (Gate)
+            return RegisterOne(ctx, er, file, names);
+    }
+
+    private static readonly object Gate = new();
+
+    private static string RegisterOne(PorterContext ctx, GameArchives er, string file, IEnumerable<string> names)
     {
         string path = ctx.ModPath("action", file), archive = "/action/" + file;
         byte[] list;

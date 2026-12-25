@@ -691,6 +691,8 @@ public static partial class ChrPort
         var usedThink = erThink?.Rows.Select(r => r.ID).ToHashSet() ?? [];
         // The untrimmed behaviour graph every ported character's own is cut from (ChrGraphTrim).
         ChrGraphTrim.Full = method == Method.Full ? ChrGraphTrim.ReadFull(erArchives, notes) : null;
+        if (ChrGraphTrim.Full is not null)
+            notes.Add("behaviour graph: DS3's own names for scripted moves, " + Havok.BehaviourNameIds.Register(ctx, erArchives, Havok.BehaviourNameIds.Events, ChrGraphTrim.Ds3Events.Keys));
 
         var mapLines = new List<string> { "# kind\tDS3\tElden Ring model\tNpcParam\tThinkParam\tname (written by DarkSignPorter port-maps, enemy port)" };
         var written = new List<string>();
