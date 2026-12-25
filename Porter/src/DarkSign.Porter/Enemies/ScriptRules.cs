@@ -30,7 +30,8 @@ namespace DarkSign.Porter.Enemies;
 /// Iudex Gundyr, who shrugs light hits off in DS3, reeled from each.
 /// </para>
 /// <para>
-/// <see cref="Always"/> are the others every character gets: how long it keeps a waiting pose, and what it does with a guard attack.
+/// <see cref="Always"/> are the others every character gets: how long it keeps a waiting pose, what it does with a guard attack, how far it
+/// can fall, and who steps aside for a big deacon.
 /// </para>
 /// </summary>
 public static class ScriptRules
@@ -78,9 +79,9 @@ public static class ScriptRules
     }
 
     // The questions (env) and orders (act) used, by the numbers both games' scripts give them.
-    private const int OnGround = 201, DamageType = 202, StanceBroken = 329, Direction = 222, DamageLevel = 236, Damaged = 256, DiedInThrow = 276,
+    private const int OnGround = 201, DamageType = 202, FallHeight = 224, HasState = 305, FellTooLong = 315, AttackName = 334, StanceBroken = 329, Direction = 222, DamageLevel = 236, Damaged = 256, DiedInThrow = 276,
         AnimEnded = 339, EventAnimAsked = 346, HasEffectType = 362, Hp = 1000, AlertState = 1008, GetSpEffect = 1116, HitPart = 1120,
-        DamageFlag = 141, TurnToDamage = 159, AddSpEffect = 2002;
+        DamageFlag = 141, ReplanNow = 158, TurnToDamage = 159, AddSpEffect = 2002;
 
     // What env(AlertState) answers while the enemy sees its target from farther than it fights (0 none, 1 it remembers, 3 and 4 it searches,
     // 5 it heard something, 6 it fights): Elden Ring 2.7.2 hands its own number on (0x413463). And the effect type of sleep.
@@ -91,15 +92,17 @@ public static class ScriptRules
 
     // Damage levels, damage types and directions, the same numbers in both.
     private const int None = 0, Small = 1, Middle = 2, Large = 3, LargeBlow = 4, Push = 5, Fling = 6, SmallBlow = 7, Minimum = 8, Blast = 10, Breath = 11;
-    private const int TypeDeath = 2, TypeDeathIdle = 8, TypeWeakFrame = 10, TypeGuardBreak = 1001, TypeBounce1 = 1008, TypeBounce2 = 1009,
+    private const int TypeDeath = 2, TypeGuarded = 3, TypeDeathIdle = 8, TypeWeakFrame = 10, TypeGuardBreak = 1001, TypeBounce1 = 1008, TypeBounce2 = 1009,
         TypeParry1 = 1011, TypeParry2 = 1012, TypeNone = 99999;
-    private const int Left = 0, Right = 1, Forward = 2;
+    private const int Left = 0, Right = 1, Forward = 2, Behind = 3;
     private const int FlagLarge = 3, FlagSmallBlow = 4, FlagLargeBlow = 5, FlagGuardBreak = 14;
 
     private static readonly Expr True = new Glob("TRUE"), False = new Glob("FALSE");
 
     private static Call Env(params double[] a) => new("env", [.. a.Select(x => (Expr)new Num(x))]);
     private static Test Is(Expr left, double right) => new(left, new Num(right));
+    private static Test AtMost(Expr left, double right) => new(left, new Num(right), AtMost: true);
+    private static Test Above(Expr left, double right) => Not(AtMost(left, right));
     private static Test Not(Test t) => t with { Holds = !t.Holds };
     private static Test Yes(Expr e) => new(e, True);
     private static Test No(Expr e) => new(e, False);
@@ -269,6 +272,14 @@ public static class ScriptRules
     /// <item>The mark for "has seen its target" (<see cref="SeenMark"/>), asked in the function every state calls each frame.</item>
     /// <item>A guard attack (3100-3104) comes from any stance. Elden Ring raises the guard first and says the attack was made, so a character
     /// without that move never attacked.</item>
+    /// <item>A landing kills by the damage the game itself deals for the fall (DS3's enemies take a quarter of the player's). Elden Ring's script
+    /// adds: dead from 20 m up, whatever is left of its health.</item>
+    /// <item>In the air DS3's fall on until they land, dead or not, and die once they have fallen 60 m. Elden Ring's die where they are hit, and
+    /// from a ledge over nothing only after 12 seconds, so their souls came late. Effects of state 266 forbid it in both games.</item>
+    /// <item>Who steps off a ledge of less than 2 m goes on walking or fighting at once. Elden Ring's land with a move of its own after every
+    /// drop.</item>
+    /// <item>A big deacon that walks through the small ones shoves them aside (<see cref="HitKinds.Shove"/>), those a roll can push
+    /// (6000, and not 6020, the same rows in both games).</item>
     /// </list>
     /// </summary>
     public static readonly IReadOnlyList<Rule> Always =
@@ -279,7 +290,24 @@ public static class ScriptRules
             Go(All(Is(Env(AlertState), AlertSeen), No(Env(GetSpEffect, SeenMark))), Act(AddSpEffect, SeenMark))),
         new("a guard attack needs no raised guard", "ExecAIAttack", [],
             Answer([[.. Enumerable.Range(3100, 5).Select(id => Is(new Arg(0), id))]], True, new Call("ExecAttack", new Arg(0)))),
+        new("a landing kills only by its damage", "IsDead", [],
+            Answer(All(Yes(Env(OnGround)), Above(Env(FallHeight), DeadlyHeight), Above(Env(Hp), 1), Not(Type(TypeDeath))), False)),
+        new("a fall ends on the ground or after 60 m", "ExecLand", [],
+            Answer(All(No(Env(OnGround)), Not(Is(new Arg(0), OffLadder)), Above(Env(FallHeight), Ds3DeadlyHeight), No(Env(HasState, NoFallDeath))), True, Fire("W_DeathStartDefault")),
+            Answer(All(No(Env(OnGround)), Not(Is(new Arg(0), OffLadder)), (Test[])[Not(Type(TypeDeath)), Not(No(Env(Damaged)))], No(Env(FellTooLong, 12))), False)),
+        new("a drop of less than 2 m needs no landing", "ExecLand", [],
+            Answer(All(Yes(Env(OnGround)), Is(new Arg(0), OffLedge), AtMost(Env(FallHeight), SmallDrop), No(new Call("IsDead")), No(Env(EventAnimAsked))), True,
+                Act(ReplanNow), Fire("W_Idle"))),
+        new("a big deacon shoves the small ones aside", "ExecDamage", [],
+            [.. new[] { (Left, "W_Event20002"), (Right, "W_Event20003"), (Behind, "W_Event20001"), (-1, "W_Event20000") }.Select(d =>
+                Answer(All((object[])[Yes(Env(AttackName, HitKinds.Shove)), Yes(Env(GetSpEffect, Pushed)), No(Env(GetSpEffect, NotPushed)), Not(Type(TypeGuarded)), Allowed,
+                    .. d.Item1 < 0 ? (Test[])[] : [Is(Env(Direction), d.Item1)]]), True, React(d.Item2)))]),
     ];
+
+    // Elden Ring's height from which a landing is deadly and DS3's (HEIGHT_FORCE_DEATH in both scripts, 20 and 60 m; env answers in centimetres),
+    // the state that forbids it, the drop that needs no landing in DS3 (HEIGHT_TRANS_TO_LAND, 2 m in both), the kinds of fall (off a ledge, and that
+    // of one that died on a ladder, Elden Ring's own), and the marks of what a roll pushes.
+    private const int DeadlyHeight = 2000, Ds3DeadlyHeight = 6000, SmallDrop = 200, NoFallDeath = 266, OffLedge = 0, OffLadder = 4, Pushed = 6000, NotPushed = 6020;
 
     /// <summary>The shared functions rules go in: their parameters, and whether they return something.</summary>
     private static readonly Dictionary<string, (int Parameters, bool Returns)> Functions = new(StringComparer.Ordinal)
@@ -349,7 +377,7 @@ public static class ScriptRules
             var note = $"{use.Count} DS3 rules in its behaviour script"
                 + (marked.Count > 0 ? $" ({string.Join(", ", marked.Select(r => $"{string.Join("+", r.Marks)} {r.Function}"))})" : "")
                 + (use.Count(Reactions.Contains) is > 0 and var reactions ? $", {reactions} of them its reactions to a hit" : "")
-                + (use.Count(Always.Contains) is > 0 and var always ? $", {always} its waiting pose, alert state and guard attacks" : "");
+                + (use.Count(Always.Contains) is > 0 and var always ? $", {always} its waiting pose, alert state, guard attacks, falls and shoves" : "");
             if (rules.Except(use).ToList() is { Count: > 0 } lost)
                 note += $"; FAIL {lost.Count} left out, Elden Ring's shared script has no such function ({string.Join(", ", lost.Select(r => r.Function).Distinct())})";
             return (use.Count > 0 ? script.Write() : null, note);
