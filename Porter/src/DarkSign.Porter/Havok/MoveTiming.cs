@@ -3,7 +3,7 @@ using SoulsFormats;
 namespace DarkSign.Porter;
 
 /// <summary>
-/// When the Elden Ring template's behaviour windows (JumpTable 0, charge 67, 608, 800) open on a ported DS3 move.
+/// When the Elden Ring template's behaviour windows (JumpTable 0, charge 67) open on a ported DS3 move.
 ///
 /// Friede's one-handed R1 played clean and chained from launcher 1.0.89 (PRs #28 and #30): the windows come from the
 /// Elden Ring template move (DS3's JumpTable IDs mean other things in Elden Ring), stretched onto the DS3 timeline

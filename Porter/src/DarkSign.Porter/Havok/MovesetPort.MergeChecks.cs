@@ -43,6 +43,7 @@ public static partial class MovesetPort
               && step.Single(e => e.Type == 145).GetParameterBytes(false) is [0x41, 0, 0, 0, 0xFF, 0xFF, ..],
             "merge: camera shakes come along though the template has none, in a group of their own, with what Elden Ring added to them");
         GroundChecks(check);
+        PaceChecks(check);
     }
 
     /// <summary>Steps, clothes and dust: DS3's, at its moments, in the place of the Elden Ring move's.</summary>
@@ -80,5 +81,42 @@ public static partial class MovesetPort
             $"merge: where DS3's animation can't be read, the Elden Ring move's dust stays whole ({Told(Merge(null))})");
         check(ground.Summary.Contains("8:5201x") && MoveGround.ErSound(9, 400) == (15, 200) && MoveGround.ErSound(9, 6256) == (15, 6200) && MoveGround.ErSound(9, 110) == (15, 100)
               && MoveGround.ErSound(8, 2001) == (8, 2001), "merge: DS3's step sounds have Elden Ring's numbers, and those it has none for are named in the log");
+    }
+
+    /// <summary>DS3's moves run at their own pace, and a weapon art shows nothing of the Elden Ring art it is built on (Lion's Claw a600).</summary>
+    private static void PaceChecks(Action<bool, string> check)
+    {
+        static byte[] Ints(int length, params int[] values) { var b = new byte[length]; for (int i = 0; i < values.Length; i++) BitConverter.GetBytes(values[i]).CopyTo(b, 4 * i); return b; }
+        static byte[] Floats(params float[] values) => Ints(16, [.. values.Select(BitConverter.SingleToInt32Bits)]);
+        TAE.EventGroup speeds = new(608), scales = new(800), effects = new(96), sounds = new(129), casts = new(67);
+        TAE.Event Er(float start, float end, int type, byte[] bytes, TAE.EventGroup group) => new(start, end, type, 0, bytes, false) { Group = group };
+        List<TAE.Event> template =
+        [
+            Er(0f, 0.83f, 608, Floats(1.24f, 1.24f), speeds), Er(1.77f, 3.1f, 608, Floats(1.6f, 1.6f), speeds), Er(0.4f, 0.6f, 800, Floats(1.2f, 1, 1), scales),
+            Er(1f, 1.33f, 96, Ints(32, 440130, 220), effects), Er(0.83f, 0.9f, 129, Ints(32, 1, 100008600), sounds), Er(0.7f, 0.8f, 129, Ints(32, 0, 20), sounds),
+            Er(0f, 1f, 67, Ints(16, 100150), casts), Er(0.8f, 0.9f, 67, Ints(16, 20382205), casts),
+        ];
+        var fx = new FxrPort.Result();
+        fx.Effects[401] = 840401;
+        var played = new SoundPort.Result();
+        played.Add(1, 4444);
+        string Merge(List<TAE.Event> ds3, bool art, bool ported = true)
+        {
+            var anim = new TAE.Animation(40000, new TAE.Animation.AnimMiniHeader.Standard(), "a600_040000.hkt") { EventGroups = [speeds, scales, effects, sounds, casts], Events = [.. template] };
+            var made = MergeEvents(ds3, anim, anim.Events.GroupBy(e => e.Type).ToDictionary(g => g.Key, g => g.First().Group!), EventLengths(anim.Events),
+                EffectEvents.ForTest(new() { [96] = [0] }, new() { [96] = Ints(32, 440130, 220) }), ported ? fx : new FxrPort.Result(),
+                new SoundEvents(ported ? played : new SoundPort.Result(), null, null), 2.17f, out _, otherMove: art);
+            return string.Join(" ", made.Select(e => (e.Type, Bytes: e.GetParameterBytes(false)))
+                .Select(e => e.Type == 800 ? FormattableString.Invariant($"800:{BitConverter.ToSingle(e.Bytes, 0)}") : $"{e.Type}:{BitConverter.ToInt32(e.Bytes, e.Type == 129 ? 4 : 0)}").Order(StringComparer.Ordinal));
+        }
+        TAE.Event lunge = new(0.53f, 0.67f, 800, 0, Floats(1.5f, 1, 1), false), wind = new(0.5f, 0.6f, 96, 0, Ints(16, 401, 100), false), lost = new(0.5f, 0.6f, 96, 0, Ints(16, 999, 100), false),
+            swing = new(0.5f, 0.6f, 128, 0, Ints(16, 1, 4444), false), mute = new(0.5f, 0.6f, 128, 0, Ints(16, 1, 999), false);
+        var art = Merge([lunge], art: true);
+        check(art == "67:100150 800:1.5",
+            $"merge: a DS3 art has its own pace and lunge; the speed-ups, glow, voice and buff of the Elden Ring art are gone, the script's own mark stays ({art})");
+        string own = Merge([wind, swing], art: false), none = Merge([lunge], art: false), unported = Merge([lost, mute], art: false), without = Merge([lunge], art: true, ported: false);
+        check(own == $"129:20 129:{played.Map(1, 4444)} 67:100150 67:20382205 96:840401" && none == "129:20 67:100150 67:20382205 800:1.5"
+              && unported == "129:100008600 129:20 67:100150 67:20382205 96:440130" && without.Contains("96:440130"),
+            $"merge: a swing shows and plays what DS3's does, nothing where DS3's has nothing, and the template's only where DS3's can't be had ({own} | {none} | {unported} | {without})");
     }
 }
