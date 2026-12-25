@@ -210,7 +210,9 @@ public static class EffectSelfTest
             return string.Join(" ", npc.Cells.Select(c => c.Value));
         }
         Check(Made(1) == "109 1109 110 1110 106 1106 139 139", $"hit effects: a hollow soldier is flesh with a weak spot, and metal where its armour is ({Made(1)})");
-        Check(Made(2) == "145 1150 145 145 139 139 139 139", $"hit effects: a material Elden Ring doesn't have keeps DS3's look and gets the nearest sound ({Made(2)})");
+        Check(Made(2) == "145 1150 146 139 139 139 139 139", $"hit effects: a murkman keeps DS3's look and sounds like a body of fluid, its weak spot too ({Made(2)})");
+        Check(new[] { 109, 106, 124, 148, 133, 139, 0, 126, 125, 141, 149 }.Select(HitEffectPort.Sound).SequenceEqual([109, 106, 124, 148, 133, 139, 0, 117, 120, 147, 128]),
+            "hit sounds: DS3's numbers for flesh, iron, bone and ghosts are Elden Ring's; its rock, demon skin, rot and tree women sound like Elden Ring's stone, lava, rot and wood");
 
         // Bullets.
         var ds3Bullets = Param(("atkBullet_Id", S32), ("sfxIdBullet", S32), ("sfxIdHit", S32), ("sfxIdFlick", S32), ("life", F32), ("hitBulletId", S32),
