@@ -477,6 +477,21 @@ public sealed class SpEffectPort
         }
     }
 
+    /// <summary>Gives a DS3 effect a second row under an ID Elden Ring asks for itself (<see cref="SystemRows"/>). Returns whether that ID has an effect now.</summary>
+    public bool PortAt(int ds3Id, int id)
+    {
+        if (_er[id] is not null)
+            return true;
+        if (Port(ds3Id) is not (> 0 and var ported) || _er[ported] is not { } source)
+            return false;
+        var row = new PARAM.Row(id, source.Name ?? "", _er.AppliedParamdef);
+        for (int i = 0; i < source.Cells.Count; i++)
+            row.Cells[i].Value = source.Cells[i].Value;
+        _er.Rows.Add(row);
+        _er.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
+        return true;
+    }
+
     private readonly Dictionary<int, int> _besides = new();
 
     /// <summary>
@@ -836,11 +851,11 @@ public sealed class SpEffectPort
     /// 331 doesn't see whoever carries 332 (0x41929d with 0x9e2f79 / 0x338120 with 0x435bd1). Up to PR 645 the pair was left
     /// out, so Slave Knight Gael saw you from the start (his 16188, and 16189, which his map's script keeps on you while you
     /// stand where you come in: region 5112830, by its own name "the last knight, off his nose").
-    /// <para>Not here, though Elden Ring asks for them: what signs a player up online (106, 107, 138-141, 196, 280, 295, 317),
-    /// Dead Again and Tears of Denial (283, 297, 318, which need more than the state), and 319, 320, 327 and 334, whose use in
-    /// DS3 isn't settled.</para>
+    /// <para>283, 297 and 318 are Tears of Denial's and Dead Again's, which need rows of their own besides (<see cref="SystemRows"/>).</para>
+    /// <para>Not here, though Elden Ring asks for them: what signs a player up online (106, 107, 138-141, 196, 280, 295, 317)
+    /// and 319, 320, 327 and 334, whose use in DS3 isn't settled.</para>
     /// </summary>
-    private static readonly int[] ProgramStates = [24, 96, 102, 204, Unseeing, Unseen];
+    private static readonly int[] ProgramStates = [24, 96, 102, 204, SystemRows.SavedState, SystemRows.CorpseState, SystemRows.CorpsesState, Unseeing, Unseen];
 
     private const int Unseeing = 331, Unseen = 332;
 

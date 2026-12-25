@@ -362,6 +362,7 @@ public static class Commands
                 var bullets = attackPort.Bullets = new BulletPort(erStore, ds3Store, spEffects, attackPort.PortBulletAttack);
                 SpellPort.Apply(erStore, ds3Store, SpellPort.Planned, _ => null, attackPort.PortBehaviorTarget, bullets.Port,
                     id => spEffects?.Port(id) ?? -1, new Dictionary<int, int>()).Write(ctx);
+                Console.WriteLine(SystemRows.Apply(erStore, spEffects, bullets));
                 SpellPort.Applied = true;
             }
             catch (Exception e) when (e is not OutOfMemoryException)

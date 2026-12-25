@@ -418,6 +418,7 @@ public static partial class MovesetPort
         Check(SpellCastTypes.Distinct().Count() == SpellCastTypes.Length && SpellCastTypes.All(t => t is > 0 and < 200),
             "cast types: distinct and below the weapon arts' sections");
         Ds3Casts.Checks(Check);
+        SystemRows.SelfTest(Check);
         return failures;
     }
 }

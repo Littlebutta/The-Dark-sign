@@ -254,6 +254,9 @@ public static class EffectSelfTest
         Check(wave >= BulletPort.FirstNewId && hit > wave && bullets.Count == 2, "bullets: a bullet and the bullet it turns into on hit are ported under new IDs");
         var h = erBullets[hit];
         Check(ParamDefaults.Int(h, "HitBulletID") == wave && ParamDefaults.Int(h, "intervalCreateBulletId") == hit, "bullets: bullets that name each other, or themselves, end");
+        var fixedId = new BulletPort(erBullets, ds3Bullets, null, id => id + 7, erLimits, ds3Limits);
+        Check(fixedId.PortAt(100063201, 13700100) && ParamDefaults.Int(erBullets[13700100]!, "HitBulletID") is >= BulletPort.FirstNewId and var next && erBullets[next] is not null && !fixedId.PortAt(5, 5)
+              && fixedId.PortAt(5, 13700100), "bullets: one Elden Ring asks for by DS3's number gets that number, the one it turns into a new one; a number that has a bullet keeps it");
         Check(ParamDefaults.Int(w, "atkId_Bullet") == 2513113 && attacks.SequenceEqual([2513106]) && ParamDefaults.Int(h, "atkId_Bullet") == -1, "bullets: the attack is ported, none stays none");
         Check(Convert.ToSingle(w["life"].Value) == 0.3f && Convert.ToSingle(w["spBulletDistUpRate"].Value) == 1f, "bullets: DS3's values over Elden Ring's usual values for Elden Ring-only fields");
         Check(ParamDefaults.Int(w, "shootAngleXZ") == -30 && ParamDefaults.Int(w, "spelDamageDamp") == 50, "bullets: unsigned DS3 bytes read as Elden Ring's signed ones (226 = -30), renamed fields copied");
