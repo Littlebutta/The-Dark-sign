@@ -2784,7 +2784,10 @@ public static partial class ChrPort
             }
             // DS3's body on a template's row: the body capsule is DS3's size (Ariandel's wolf kept the Elden Ring wolf's).
             if (newModel && plan.Stage != Stage.Clone && ds3Npc?[ds3Id] is { } sizeSource)
+            {
                 CopyBodySize(sizeSource, row);
+                CopyHitStop(sizeSource, row);
+            }
             // DS3's model hides and shows its "#NN#" meshes (weapon and armour variants) by DS3's display masks.
             if (newModel && plan.Stage != Stage.Clone && ds3Npc?[ds3Id] is { } maskSource)
                 CopyDisplayMasks(maskSource, row);
@@ -3340,6 +3343,22 @@ public static partial class ChrPort
         if (Cell(ds3, "useRagdoll") is { Value: not null } limbs && Cell(row, "chrHitGroupAndNavimesh") is { } group)
             Set(group, Convert.ToInt32(limbs.Value) != 0 ? LimbGroup : 0);
     }
+
+    /// <summary>
+    /// Whether your weapon sticks for a moment when it hits this character (hitStopType). Both programs know 0 never,
+    /// 1 by one shared factor and 2 fully; DS3 also has 3, only when the hit landed on a weak point (DS3 1.15.2 +0x9d06d0).
+    /// Elden Ring's function (2.7.2 +0x450320) takes every number it doesn't know for never, so blows on the
+    /// Curse-rotted Greatwood's sacs, Wolnir's bracelets, the Stray Demon and the Monstrosity of Sin went through as if
+    /// through air. They stick on the whole body now: Elden Ring can't tell the weak point here.
+    /// </summary>
+    public static void CopyHitStop(PARAM.Row ds3, PARAM.Row row)
+    {
+        if (Cell(ds3, "hitStopType") is { Value: not null } kind && Convert.ToInt32(kind.Value) == HitStopOnWeakPoint
+            && Cell(row, "hitStopType") is { } cell)
+            Set(cell, HitStopAlways);
+    }
+
+    private const int HitStopAlways = 2, HitStopOnWeakPoint = 3;
 
     /// <summary>
     /// Elden Ring's chrHitGroupAndNavimesh for a character others touch limb by limb. Both programs were read, and their
