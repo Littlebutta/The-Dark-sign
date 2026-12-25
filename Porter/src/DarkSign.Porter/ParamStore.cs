@@ -102,6 +102,18 @@ public sealed class ParamStore
     /// <summary>The named param file as the regulation holds it (for params Paramdex has no def for), or null.</summary>
     public byte[]? RawFile(string name) => _files.TryGetValue(name, out var file) ? file.Bytes.ToArray() : null;
 
+    /// <summary>
+    /// The first row of a param as the regulation holds it, or null: for reading a table Paramdex's def no longer fits
+    /// (GameSystemCommonParam grew by 224 bytes at its end), without loading it to be written back.
+    /// </summary>
+    public byte[]? FirstRow(string name)
+    {
+        if (!_files.TryGetValue(name, out var file) || PARAM.Read(file.Bytes) is not { Rows.Count: > 0, DetectedSize: > 0 and <= int.MaxValue } param)
+            return null;
+        param.ApplyParamdef(PlainDef(param));
+        return param.Rows[0].Cells[0].Value as byte[];
+    }
+
     /// <summary>The named param (e.g. "EquipParamWeapon") with its def applied, or null if the game has none.</summary>
     public PARAM? Get(string name)
     {

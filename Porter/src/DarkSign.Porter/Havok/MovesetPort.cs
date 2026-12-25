@@ -1051,6 +1051,7 @@ public static partial class MovesetPort
                 var report = SpellPort.Apply(er, ds3, spells, t => castTypes.TryGetValue(t, out var m) ? m : null, attackPort.PortBehaviorTarget,
                     id => bullets?.Port(id) ?? -1, id => spEffects?.Port(id) ?? -1, effects.Effects);
                 report.Write(ctx);
+                Console.WriteLine(SystemRows.Apply(er, spEffects, bullets));
                 SpellPort.Applied = true;
             }
         int victimMoves = 0;
