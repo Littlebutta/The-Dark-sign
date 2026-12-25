@@ -210,8 +210,8 @@ public static partial class MapPortChecks
         port.Learn(script);
         var lines = port.Convert(script, EMEVD.Game.Sekiro, MoveToSlot).Events[0].Instructions;
         var types = lines.Select(l => Arg(l, "Banner Type", erDefs)).ToList();
-        Expect(lines.Take(4).All(l => l is { Bank: 2003, ID: 12 }) && types.SequenceEqual([23, 23, 24, 20, 33, 0]),
-            "DS3's plain boss line and its two boss banners, duty fulfilled, victory, and one Elden Ring lacks: " + string.Join(" ", types));
+        Expect(lines.Take(3).All(l => l is { Bank: 2003, ID: 12 }) && lines[3] is { Bank: 2007, ID: 2 } && types.SequenceEqual([23, 23, 24, 20, 33, 0]),
+            "DS3's plain boss line and its two boss banners, duty fulfilled (no boss: the banner alone), victory, and one Elden Ring lacks: " + string.Join(" ", types));
 
         var def = new PARAMDEF { ParamType = "FE_TEXT_EFFECT_PARAM_ST", DataVersion = 1, FormatVersion = 203, Unicode = true, Fields = [] };
         def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s16, "resId"));

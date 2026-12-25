@@ -29,7 +29,8 @@ public static class MapEvents
         MapText.Used? texts = null, EMEVD? ds3Events = null, IReadOnlySet<long>? playerPoses = null,
         Func<MapSlots.Slot, IReadOnlyList<MapStates.Toggle>>? stateParts = null,
         Func<MapId, ScriptPoses.Plan>? scriptPoses = null, IReadOnlySet<long>? heldAnims = null,
-        Func<MapId, LeftOutPeople>? leftOut = null, Func<long, IReadOnlySet<long>?>? heldPeople = null)
+        Func<MapId, LeftOutPeople>? leftOut = null, Func<long, IReadOnlySet<long>?>? heldPeople = null,
+        Func<MapId, IReadOnlyList<Visits.Way>>? ways = null)
     {
         var ports = new List<EventPort>();
         var main = slots.Where(s => !s.Probe).Select(s => (s.Ds3, s.Er)).ToList();
@@ -109,6 +110,8 @@ public static class MapEvents
             int skyLines = slot.Probe ? 0 : MapSkyLayers.SwitchTogether(script, slot.Er);
             // DS3's map states: turn off what the ceremony the map loads in doesn't show, switch on a change (MapStates).
             int stateEvents = slot.Probe || stateParts is null || MapStates.For(slot.Ds3) is not { } states ? 0 : MapStates.AddTo(script, states, MapSkyLayers.With(slot.Er, stateParts(slot)));
+            // The worlds of other characters the player can step into: the way back (Visits).
+            int visits = slot.Probe || ways is null ? 0 : Visits.AddTo(script, ways(slot.Ds3), slot.Ds3, slot.Er, f => port.Move(f, EventPort.Kind.Flag));
             // DS3's room backdrops: shown only while the player stands in their room, the sky around it hidden there (MapRoomBackdrops).
             int roomEvents = slot.Probe ? 0 : MapRoomBackdrops.AddTo(script, slot.Er);
             // DS3's crow's nest trades, which its program made and its script only lists (CrowTrades).
@@ -117,6 +120,7 @@ public static class MapEvents
             scripts[slot.Er] = script;
             summary.Add($"{slot.Er} (from {slot.Ds3}): {port.Stats}" + (musicEvents > 0 ? $", {musicEvents} music events" : "")
                         + (stateEvents > 0 ? $", {stateEvents} map state events ({stateParts!(slot).Count} parts switch with the ceremony)" : "")
+                        + (visits > 0 ? $", {visits} visits to other worlds end by themselves" : "")
                         + (roomEvents > 0 ? $", {roomEvents} room backdrop events" : "")
                         + (crow is not null ? $", {crow}" : "")
                         + (skyLines > 0 ? $", {skyLines} lines switch a sky with its see-through layers" : "")
@@ -349,7 +353,7 @@ public static class MapEvents
                 {
                     var msb = MSB3.Read(ds3.Read(MapPorter.MsbPath(id)));
                     var talk = ds3.Contains(TalkPort.TalkPath(id)) ? BND4.Read(ds3.Read(TalkPort.TalkPath(id))) : null;
-                    plan = LeftOutPeople.Plan(msb, MapStates.Layers(msb, id), talk, script, allScripts);
+                    plan = LeftOutPeople.Plan(msb, MapStates.OwnLayers(msb, id), talk, script, allScripts);
                 }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -358,7 +362,10 @@ public static class MapEvents
             }
             return leftOutPlans[id] = plan;
         }
-        var result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, buttons, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf, heldAnims, LeftOutOf, heldPeople);
+        // How each visit to another character's world ends (Visits).
+        var waysCache = new Dictionary<MapId, IReadOnlyList<Visits.Way>>();
+        IReadOnlyList<Visits.Way> WaysOf(MapId id) => waysCache.TryGetValue(id, out var known) ? known : waysCache[id] = Visits.WaysOf(ds3, id);
+        var result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, buttons, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf, heldAnims, LeftOutOf, heldPeople, WaysOf);
         if (heldNotes.Count > 0)
             spNote += (spNote.Length > 0 ? "\n  " : "") + $"held people's poses: {string.Join("; ", heldNotes.Distinct().Take(8))}";
         // Boss kits go through the same buttons, so their action button rows are written with the maps'.
@@ -387,7 +394,7 @@ public static class MapEvents
                 // Scripts that point at rows which were never written must not ship: fall back to leaving them out.
                 buttonNote = $"action buttons: FAILED to write rows ({ex.Message}); converting again without them";
                 flags = FlagMap.Load(flagPath);
-                result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, null, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf, heldAnims, LeftOutOf, heldPeople);
+                result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, null, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf, heldAnims, LeftOutOf, heldPeople, WaysOf);
                 MakeKits(null);
             }
         }

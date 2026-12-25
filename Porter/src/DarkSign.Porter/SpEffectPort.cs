@@ -251,6 +251,8 @@ public sealed class SpEffectPort
         ("physDefRate", "physicsDiffenceRate"), ("magicDefRate", "magicDiffenceRate"), ("fireDefRate", "fireDiffenceRate"),
         ("thunderDefRate", "thunderDiffenceRate"), ("darkDefRate", "darkDiffenceRate"), ("physDef", "physicsDiffence"),
         ("magicDef", "magicDiffence"), ("fireDef", "fireDiffence"), ("thunderDef", "thunderDiffence"),
+        // Starts a visit to another character's world (Maps/Visits.cs): the last bit of the byte at 0x161 in both games.
+        ("requestNpcInvade", "requestNpcInveda"),
     ];
 
     /// <summary>

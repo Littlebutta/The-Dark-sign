@@ -1282,6 +1282,10 @@ public sealed class EventPort
                 return (NoOp(), null);
             map = cutsceneMap;
         }
+        // DS3 shows "duty fulfilled" at the end of a visit (Visits) with its boss line. There is no boss: Elden Ring's visits show the banner alone.
+        else if (ins.Bank == 2003 && ins.ID == Ds3Banners.BossLine && ins.ArgData.Length >= 5 && !paramBytes.Contains(4) && Ds3Banners.Duty(ins.ArgData[4])
+                 && _ds3.Get(2003, Ds3Banners.BossLine) is { } bossLine && _er.Get(2007, 2) is { } banner)
+            map = new Mapping(bossLine, banner, [1], [Kind.Banner], false);
         else
             map = MappingFor(ins.Bank, ins.ID);
         if (map is null)

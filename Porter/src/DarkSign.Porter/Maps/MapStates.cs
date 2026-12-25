@@ -85,8 +85,11 @@ public static class MapStates
     /// The layer bits whose parts a map keeps: every bit when the map doesn't use bit 0 as "in the first state"
     /// (<see cref="MsbPort.BaseLayerMeans"/>), else the bits of the ceremonies its scripts use, else bit 0.
     /// </summary>
-    public static uint Layers(MSB3 ds3, MapId ds3Id) =>
+    public static uint OwnLayers(MSB3 ds3, MapId ds3Id) =>
         !MsbPort.BaseLayerMeans(ds3) ? AllLayers : For(ds3Id) is { Switches: true } info ? info.Mask : 1u;
+
+    /// <summary><see cref="OwnLayers"/> and the bits of the worlds the player can visit in this map (<see cref="Visits"/>).</summary>
+    public static uint Layers(MSB3 ds3, MapId ds3Id) => OwnLayers(ds3, ds3Id) | Visits.Mask(Visits.Of(ds3, ds3Id));
 
     /// <summary>Whether a part with this mask stands in none of the states the port shows.</summary>
     public static bool LeftOut(uint layer, uint layers) => layers != AllLayers && (layer & layers) == 0;

@@ -152,6 +152,10 @@ public static class ChrEffectsSelfTest
             && ParamDefaults.Int(next, "replaceSpEffectId") == -1 && ParamDefaults.Int(drainRow!, "cycleOccurrenceSpEffectId") == -1);
         Check("enemy SpEffects: an effect whose new ID is taken, or that DS3 lacks, is not ported", sp.Port(6) == -1 && sp.Port(123456) == -1
             && ChrEffects.SpEffectId(0) == -1 && ChrEffects.SpEffectId(300_000_000) == -1);
+        // The Black Eye Orb's effect (DS3 15) asks for the visit to another character's world (Maps/Visits.cs).
+        Add(ds3Sp, 15, "Black Eye Orb", ("requestNpcInvade", 1), ("maxHpRate", 1f), ("physDefRate", 1f));
+        Check("enemy SpEffects: the bit that asks for a visit is carried under Elden Ring's name",
+            sp.Port(15) is > 0 and var visit && ParamDefaults.Int(erSp[visit], "requestNpcInveda") == 1);
         int lantern = sp.Port(11900);
         var lanternVfx = lantern > 0 ? ParamDefaults.Int(erSp[lantern], erFields.First(f => f.Contains("fx", StringComparison.OrdinalIgnoreCase))) : -1;
         var bound = new FxrPort.Result();
