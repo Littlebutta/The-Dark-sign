@@ -98,6 +98,8 @@ public static partial class MapPortChecks
         ]);
         Expect(map.PersonGoals.Count == 2 && map.PersonGoals[21800] == (21800, 10000) && map.PersonGoals[21700] == (null, 10000) && map.Count == 1,
             "person lines parse beside character lines");
+        var known = new Ds3Ids([], map, null);
+        Expect(known.Think(21800) == QuietStandIns.PersonRowBase + 21800 && known.Think(22240) is null, "a script that gives a person's think row names their copy");
         var thinkDef = new PARAMDEF { ParamType = "NPC_THINK_PARAM_ST", Fields = [] };
         thinkDef.Fields.Add(new PARAMDEF.Field(thinkDef, PARAMDEF.DefType.s32, "logicId") { Default = -1 });
         thinkDef.Fields.Add(new PARAMDEF.Field(thinkDef, PARAMDEF.DefType.s32, "battleGoalID") { Default = -1 });
@@ -557,6 +559,13 @@ public static partial class MapPortChecks
         script.Events.AddRange([load, hawkwood, shared]);
         var toggled = EnemyPort.ScriptToggled([EMEVD.Read(script.Write())]);
         Expect(toggled.SetEquals([4000760, 4000761, 4000727, 4000770]), $"switched characters read: {string.Join(", ", toggled.Order())}");
+        // Another fighting style by script (Alva, 2004[19]), in a line of its own and through a shared event.
+        shared.Instructions.Add(new EMEVD.Instruction(2004, 19, new object[] { 0, 132051 }));
+        shared.Parameters.Add(new EMEVD.Parameter(1, 0, 0, 4));
+        load.Instructions.Add(new EMEVD.Instruction(2004, 19, new object[] { 5100172, 22240 }));
+        var styles = EnemyPort.StyleChanges([EMEVD.Read(script.Write())]);
+        Expect(styles.Count == 2 && styles[5100172].SequenceEqual([22240]) && styles[4000770].SequenceEqual([132051]) && !styles[4000760].Any(),
+            "the fighting styles scripts give are read by character");
         var warps = EnemyPort.EventWarps([EMEVD.Read(script.Write())]);
         Expect(warps.Count == 1 && warps[4000790] == 4004790, "EventWarps still reads warps only");
 

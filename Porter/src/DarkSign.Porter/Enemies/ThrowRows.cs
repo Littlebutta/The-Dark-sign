@@ -35,7 +35,7 @@ namespace DarkSign.Porter.Enemies;
 /// state, or parried. DS3's 8 is the hit after a parry, a broken guard or a broken stance alike (SpEffect 30); Elden Ring has
 /// 20 for the first two (SpEffect 30), 25 for the broken stance (36, see <see cref="ScriptMarks.Window"/>), 24 for a victim
 /// asleep (33) and 23 for one taken by stealth, for each of which it needs a row. DS3's 11, 12 and 15 are the same hits again
-/// for a player with SpEffect 36, and its 10 the plunge onto a wyvern (30860, 30870), whose move Elden Ring's player lacks.
+/// for a player with SpEffect 36. 10 is the plunge in both (<see cref="Plunge"/>).
 /// Rows go at <see cref="Base"/> + new character ID * 100 + n.
 /// </summary>
 public static class ThrowRows
@@ -61,8 +61,21 @@ public static class ThrowRows
             if (Int(row, "throwType") == 8)
                 foreach (int type in new[] { Parried, Broken, Asleep })
                     yield return (type == Asleep ? Broken : type, AtPoint(row) ? 31750 : 31700, type, row);
+            if (Int(row, "throwType") == Plunge)
+                yield return (Plunge, 31760, Plunge, row);
         }
     }
+
+    /// <summary>
+    /// The plunging attack's critical hit, which DS3 has for the Ancient Wyvern (the hit that kills it: its reaction 11000 drains its
+    /// health, SpEffect 11012 and 11013) and the Harald knights, Elden Ring for the Flame Chariots (15446000, the player's 31760).
+    /// DS3's follows when a falling attack has hit (its AtkParam rows name ThrowTypeID 1), so its range only says how far off a hit still
+    /// counts, 10 m for "anywhere". Elden Ring's has no hit before it: a jump attack puts SpEffect 32 on, which the type asks for, and the
+    /// range alone starts it. So the victim's point may not be higher above the player than Elden Ring has it (a jump
+    /// attack from the ground beside a wyvern is no plunge), and where DS3 says "anywhere" Elden Ring's own range stands.
+    /// </summary>
+    private const int Plunge = 10;
+    private const float Anywhere = 10;
 
     private const int Parried = 20, Asleep = 24, Broken = 25;
 
@@ -114,7 +127,7 @@ public static class ThrowRows
                 copied++;
             }
             int before = added.Count;
-            foreach (var (shapeType, shapeAnim, type, source) in Criticals(ds3.Rows.Where(r => Int(r, "AtkChrId") == 0 && Int(r, "DefChrId") == ds3Chr && Int(r, "throwTypeId") == 0)))
+            foreach (var (shapeType, shapeAnim, type, source) in Criticals(ds3.Rows.Where(r => Int(r, "AtkChrId") == 0 && Int(r, "DefChrId") == ds3Chr && (Int(r, "throwTypeId") == 0 || Int(r, "throwType") == Plunge))))
             {
                 if (n >= 100 || !criticals.TryGetValue((shapeType, shapeAnim), out var shape))
                     continue;
@@ -127,6 +140,13 @@ public static class ThrowRows
                             Set(row, to, Float(source, from));
                     else
                         Set(row, "Dist", Math.Round(Float(shape, "Dist") + Float(source, "Dist") - UsualDist, 2));
+                    if (type == Plunge)
+                    {
+                        Set(row, "upperYRange", Math.Min(Float(shape, "upperYRange"), Float(source, "UpperYrange")));
+                        if (Float(source, "Dist") >= Anywhere)
+                            foreach (var field in new[] { "Dist", "lowerYRange" })
+                                Set(row, field, Float(shape, field));
+                    }
                     Set(row, "DiffAngMin", min);
                     Set(row, "DiffAngMax", max);
                     Set(row, "DefChrId", chr);
@@ -221,11 +241,11 @@ public static class ThrowRows
             row["atkAnimId"].Value = atkAnim; row["defAnimId"].Value = defAnim; row["Dist"].Value = 1;
             p.Rows.Add(row);
         }
-        var er = Param("AtkChrId", "DefChrId", "Dist", "DiffAngMin", "DiffAngMax", "throwTypeId", "atkAnimId", "defAnimId", "throwType", "atkSorbDmyId", "defSorbDmyId", "throwFollowingType", "judgeRangeBasePosDmyId2");
+        var er = Param("AtkChrId", "DefChrId", "Dist", "upperYRange", "lowerYRange", "DiffAngMin", "DiffAngMax", "throwTypeId", "atkAnimId", "defAnimId", "throwType", "atkSorbDmyId", "defSorbDmyId", "throwFollowingType", "judgeRangeBasePosDmyId2");
         Row(er, 10301000, 0, 3010, 20, 40090, 11010);    // the player's Inescapable Frenzy on the template
         Row(er, 10301001, 3010, 0, 300, 3300, 70120);    // the template grabs the player (type 300)
         Row(er, 10500000, 0, 5000, 20, 40090, 11010);    // another character's row
-        var ds3 = Param("AtkChrId", "DefChrId", "Dist", "DiffAngMin", "DiffAngMax", "throwTypeId", "atkAnimId", "defAnimId", "ThrowType", "AtkSorbDmyId", "subAtkSorbDmyId", "subDefSorbDmyId", "performDmyId1");
+        var ds3 = Param("AtkChrId", "DefChrId", "Dist", "UpperYrange", "LowerYrange", "DiffAngMin", "DiffAngMax", "throwTypeId", "atkAnimId", "defAnimId", "ThrowType", "AtkSorbDmyId", "subAtkSorbDmyId", "subDefSorbDmyId", "performDmyId1");
         Row(ds3, 510900, 1090, 0, 4100, 4100, 70810);    // Pus of Man grabs the player (type 4100)
         Row(ds3, 510901, 1090, 0, 0, 4001, 70010);       // and once more, by no attack, from behind
         static void With(PARAM p, int id, params (string Name, int Value)[] cells)
@@ -268,17 +288,29 @@ public static class ThrowRows
         Hit(110002, 1100, 11, 30402, 11000, 0, 110, 0, -1);     // and the same for a player with DS3's effect 36
         Hit(511000, 5110, 8, 30410, 11010, 70, 180, 232, 235);  // Gundyr: into the head only
         Hit(621000, 6210, 8, 30420, 11000, 60, 90, 231, 231);   // Midir's second point, to either side
-        Row(ds3, 632000, 0, 6320, 1, 30870, 11000);             // the plunge onto a wyvern
-        var hits = Port(er, ds3, [(3010, 7120, 1090), (3010, 7001, 1100), (3010, 7002, 5110), (3010, 7003, 6210), (5000, 7004, 6320)]);
+        Row(er, 12000008, 0, 4460, 0, 31760, 11040);            // the plunge onto a Flame Chariot
+        With(er, 12000008, ("throwType", 10), ("Dist", 3), ("upperYRange", 1), ("lowerYRange", 4), ("DiffAngMin", -180), ("DiffAngMax", 180), ("defSorbDmyId", 231), ("judgeRangeBasePosDmyId2", 241));
+        foreach (var (id, victim, move, far, high, from) in new[] { (731410, 3141, 30860, 5, 3, 7), (763200, 6320, 30870, 10, 10, 260) }) // ... a wyvern and a Harald knight
+        {
+            Row(ds3, id, 0, victim, 1, move, 11000);
+            With(ds3, id, ("ThrowType", 10), ("Dist", far), ("UpperYrange", high), ("LowerYrange", high), ("DiffAngMax", 180), ("subDefSorbDmyId", 235), ("performDmyId1", from));
+        }
+        Row(ds3, 763201, 0, 6320, 100, 30870, 11000);           // an attack of its own (another ThrowTypeID)
+        var hits = Port(er, ds3, [(3010, 7120, 1090), (3010, 7001, 1100), (3010, 7002, 5110), (3010, 7003, 6210), (5000, 7004, 6320), (5000, 7005, 3141)]);
         List<PARAM.Row> On(int chr) => [.. er.Rows.Where(r => r.ID >= Base && (int)r["DefChrId"].Value == chr && (int)r["throwTypeId"].Value == 0)];
-        check("throws: an enemy without DS3 critical hits has none, whatever its template allows", On(7120).Count == 0 && On(7004).Count == 0 && hits.Unhurt == 2);
+        check("throws: an enemy without DS3 critical hits has none, whatever its template allows", On(7120).Count == 0 && hits.Unhurt == 1);
+        check("throws: the plunge onto a wyvern is Elden Ring's (31760), at DS3's point and range but never from below",
+            On(7005).Count == 1 && Is(On(7005)[0], ("throwType", 10), ("atkAnimId", 31760), ("defAnimId", 11000), ("defSorbDmyId", 235), ("judgeRangeBasePosDmyId2", 7),
+                ("Dist", 5), ("upperYRange", 1), ("lowerYRange", 3), ("DiffAngMin", -180), ("DiffAngMax", 180)));
+        check("throws: ... and where DS3 lets a falling hit count anywhere, Elden Ring's own range starts it",
+            On(7004).Count == 1 && Is(On(7004)[0], ("throwType", 10), ("defSorbDmyId", 235), ("judgeRangeBasePosDmyId2", 260), ("Dist", 3), ("upperYRange", 1), ("lowerYRange", 4)));
         check("throws: a hollow is backstabbed, and hit in front when parried, broken or asleep and from behind when broken or asleep, with DS3's reactions",
             On(7001).Count == 6 && On(7001).All(r => (int)r["throwFollowingType"].Value == 1 && (int)r["defAnimId"].Value == ((int)r["atkAnimId"].Value == 31710 ? 11000 : 11010))
             && On(7001).Select(r => ((int)r["throwType"].Value, (int)r["atkAnimId"].Value)).Order().SequenceEqual([(1, 31710), (20, 31700), (24, 31700), (24, 31710), (25, 31700), (25, 31710)]));
         check("throws: Gundyr is only hit into the head, where and from how far DS3 has it",
             On(7002).Count == 3 && On(7002).All(r => Is(r, ("atkAnimId", 31750), ("defAnimId", 11010), ("defSorbDmyId", 232), ("judgeRangeBasePosDmyId2", 235), ("Dist", 3), ("DiffAngMin", 70), ("DiffAngMax", -70)))
             && On(7002).Select(r => (int)r["throwType"].Value).Order().SequenceEqual([20, 24, 25]));
-        check("throws: a point DS3 has to either side has a row for each", On(7003).Count == 6 && On(7003).Count(r => Is(r, ("DiffAngMin", -90), ("DiffAngMax", -60))) == 3 && hits.Criticals == 15);
+        check("throws: a point DS3 has to either side has a row for each", On(7003).Count == 6 && On(7003).Count(r => Is(r, ("DiffAngMin", -90), ("DiffAngMax", -60))) == 3 && hits.Criticals == 17);
         er.Rows.RemoveAll(r => r.ID is >= 12000000 and < 12000010);
         check("throws: other characters' rows are untouched and a rerun replaces ours", er.Rows.Count(r => r.ID < Base) == 3
             && Port(er, ds3, [(3010, 7120, 1090)]).Copied == 1 && er.Rows.Count(r => r.ID >= Base) == 3);

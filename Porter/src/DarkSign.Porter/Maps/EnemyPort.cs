@@ -400,7 +400,7 @@ public static class EnemyPort
         Func<MSB3.Part.Enemy, Ds3Enemy> describe, MSBE.Part.Enemy? fallbackTemplate = null, List<string>? table = null,
         Dictionary<string, string>? partNames = null, People? people = null, IReadOnlyDictionary<string, Seat>? seats = null,
         PeopleArmour? armour = null, TalkPort? talk = null, QuietStandIns? quiet = null, Func<int, int>? ds3Team = null,
-        IReadOnlySet<int>? scriptToggled = null, Func<int, People.Kit?>? ds3Kit = null)
+        IReadOnlySet<int>? scriptToggled = null, Func<int, People.Kit?>? ds3Kit = null, ILookup<int, int>? styles = null)
     {
         int talking = 0, quieted = 0, onDs3Team = 0, fitted = 0, misfits = 0;
         int dressed = 0, borrowedBefore = chooser.BorrowedThinks;
@@ -555,7 +555,11 @@ public static class EnemyPort
             if (quiet is not null && what.Npc && who.Source != "ported DS3 character" && ds3Team?.Invoke(src.NPCParamID) is int team and >= 0)
             {
                 part.NPCParamID = quiet.ForPerson(who.NpcParam, src.NPCParamID, team, armour?.VigorOf(src.CharaInitID) ?? 0, src.TalkID > 0);
-                part.ThinkParamID = quiet.ForPersonThink(part.ThinkParamID, src.ThinkParamID);
+                int standIn = part.ThinkParamID;
+                part.ThinkParamID = quiet.ForPersonThink(standIn, src.ThinkParamID);
+                // ... and one for each row DS3's scripts switch them to (StyleChanges; the lines name it by Ds3Ids.Think).
+                foreach (int style in src.EntityID > 0 && styles is not null ? styles[src.EntityID] : [])
+                    quiet.ForPersonThink(standIn, style);
                 onDs3Team++;
             }
             // An Elden Ring row with a louder threat level starts Elden Ring's battle music: a quiet copy (QuietStandIns).
@@ -780,6 +784,15 @@ public static class EnemyPort
                 toggled.Add(a[0]);
         return toggled;
     }
+
+    /// <summary>
+    /// The think rows DS3's scripts switch a character to (Set Character AI ID, 2004[19]), by its entity: Alva (5100172) gets row
+    /// 22240, which smells the player anywhere, once a visitor's fight has begun. A person's rows are copies the maps make
+    /// (<see cref="QuietStandIns.ForPersonThink"/>), so a row nobody is placed on had none, and the line named a row Elden Ring lacks.
+    /// </summary>
+    public static ILookup<int, int> StyleChanges(IEnumerable<EMEVD> scripts, bool ds3Layout = true) =>
+        InstructionArgs(scripts, i => i.Bank == 2004 && i.ID == 19, [0, 4], ds3Layout)
+            .Where(a => a[0] > 0 && a[1] > 0).Select(a => (Entity: a[0], Think: a[1])).Distinct().ToLookup(a => a.Entity, a => a.Think);
 
     /// <summary>
     /// The 4-byte arguments at <paramref name="offsets"/> of every instruction that matches, once per line that starts

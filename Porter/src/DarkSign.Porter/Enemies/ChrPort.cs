@@ -1172,7 +1172,8 @@ public static partial class ChrPort
 
     /// <summary>Every enemy character (not c0000 humans, not talkers unless they are a boss) placed in DS3's single-player maps.</summary>
     /// <summary>
-    /// The NpcThinkParam rows of DS3's people (c0000 humans) placed in the ported maps. Their bodies are Elden Ring
+    /// The NpcThinkParam rows of DS3's people (c0000 humans) placed in the ported maps, and the ones the maps' scripts switch them
+    /// to (<see cref="EnemyPort.StyleChanges"/>). Their bodies are Elden Ring
     /// people's (<see cref="EnemyPort.People"/>), so the character port above never sees them (c0000 has no character ID).
     /// </summary>
     public static SortedSet<int> PeopleThinks(GameArchives ds3)
@@ -1186,7 +1187,17 @@ public static partial class ChrPort
             MSB3 msb;
             try { msb = MSB3.Read(ds3.Read(path)); }
             catch (Exception) { continue; }
-            thinks.UnionWith(msb.Parts.Enemies.Where(e => EnemyPort.People.IsHuman(e.ModelName) && e.ThinkParamID > 0).Select(e => e.ThinkParamID));
+            var people = msb.Parts.Enemies.Where(e => EnemyPort.People.IsHuman(e.ModelName) && e.ThinkParamID > 0).ToList();
+            thinks.UnionWith(people.Select(e => e.ThinkParamID));
+            try
+            {
+                var styles = EnemyPort.StyleChanges(MapPorter.Ds3Scripts(ds3, MapId.Parse(id)));
+                thinks.UnionWith(people.Where(e => e.EntityID > 0).SelectMany(e => styles[e.EntityID]));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Console.WriteLine($"FAIL people AI: {id}'s scripts can't be read ({ex.GetType().Name}: {ex.Message}); people they give another fighting style keep the first");
+            }
         }
         return thinks;
     }

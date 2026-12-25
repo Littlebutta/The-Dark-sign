@@ -1102,7 +1102,7 @@ public static class MapPorter
                 var placed = EnemyPort.Place(ds3Msb, layout.Msb, ds3Id, erId,
                     enemies.Chooser, e => enemies.Describe(e, bosses), EnemyPort.AnyEnemyPart(enemies.Catalog), _placedEnemies, partNames,
                     enemies.People, seats, armour: _armour, talk: _talk, quiet: _quiet, ds3Team: id => EnemyPort.TeamOf(enemies.Ds3Npc, id),
-                    scriptToggled: EnemyPort.ScriptToggled(scripts), ds3Kit: _ds3Kits);
+                    scriptToggled: EnemyPort.ScriptToggled(scripts), ds3Kit: _ds3Kits, styles: EnemyPort.StyleChanges(scripts));
                 enemiesPlaced = placed;
                 report.AppendLine($"  enemies: {placed.Placed} placed ({placed.Ported} ported DS3 characters, {placed.StandIns} Elden Ring stand-ins, "
                                   + $"{placed.People} people{(_armour is null ? ", DS3's own people only" : ", DS3's own people and DS3 humans in their DS3 armour")}), {placed.Npcs} people left out, {placed.Skipped} with nothing to stand in; {bosses.Count} DS3 boss entities");
@@ -2016,7 +2016,7 @@ public static class MapPorter
         return _enemies = new EnemyContext(catalog, new EnemyPort.Chooser(catalog, ported), ds3Npc, people);
     }
 
-    private static IEnumerable<EMEVD> Ds3Scripts(GameArchives ds3, MapId ds3Id)
+    internal static IEnumerable<EMEVD> Ds3Scripts(GameArchives ds3, MapId ds3Id)
     {
         foreach (var path in new[] { MapEvents.ScriptPath(ds3Id), MapEvents.CommonFunc })
             if (ds3.Contains(path))
