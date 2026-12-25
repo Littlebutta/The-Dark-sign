@@ -195,7 +195,7 @@ public static class SpellPort
         Enumerable.Range(1, 4).Select(k => (k, ParamDefaults.Int(ds3Magic, $"refCategory{k}"), ParamDefaults.Int(ds3Magic, $"refId{k}"),
             ParamDefaults.Int(ds3Magic, $"refIdFpCost{k}"), ParamDefaults.Int(ds3Magic, $"refIdSpCost{k}"))).ToList();
 
-    /// <summary>Adds the bullets and SpEffects a spell reaches to the effect walker (behaviour rows are followed).</summary>
+    /// <summary>Adds the bullets, SpEffects and attacks a spell reaches to the effect walker (behaviour rows are followed).</summary>
     public static void AddRefs(Ds3EffectRefs refs, ParamStore ds3, IEnumerable<SpellPlan> plans)
     {
         var magic = ds3.Get("Magic")!;
@@ -213,6 +213,8 @@ public static class SpellPort
                     refs.AddBullet(target);
                 else if (kind == 2)
                     refs.AddSpEffect(target);
+                else if (kind == 0)
+                    refs.AddAttack(target);
             }
     }
 

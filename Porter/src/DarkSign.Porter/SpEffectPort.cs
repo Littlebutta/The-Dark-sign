@@ -46,7 +46,6 @@ public sealed class SpEffectPort
     private readonly Dictionary<string, int> _statusTemplates;
     private readonly List<string> _report = ["DS3 effect\tDS3 name\tElden Ring effect\thow\tdetail"];
     private int _nextBlock;
-    private const int NotStatus = -2;
 
     // DS3 status buildup field -> Elden Ring's.
     private static readonly (string Ds3, string Er)[] StatusFields =
@@ -456,7 +455,7 @@ public sealed class SpEffectPort
                              $"status templates: {string.Join(", ", _statusTemplates.Select(t => $"{t.Key} {t.Value}"))}";
 
     /// <summary>The Elden Ring ID for a DS3 effect, porting it on first use; -1 when it can't be ported.</summary>
-    public int Port(int ds3Id, bool statusOnly = false)
+    public int Port(int ds3Id)
     {
         if (ds3Id <= 0)
             return -1;
@@ -466,10 +465,7 @@ public sealed class SpEffectPort
             return -1; // a chain back to itself
         try
         {
-            int id = PortNew(ds3Id, statusOnly);
-            if (id == NotStatus)
-                return -1; // may still be ported in full where full effects are wanted
-            return _ported[ds3Id] = id;
+            return _ported[ds3Id] = PortNew(ds3Id);
         }
         finally
         {
@@ -516,7 +512,7 @@ public sealed class SpEffectPort
         return id;
     }
 
-    private int PortNew(int ds3Id, bool statusOnly)
+    private int PortNew(int ds3Id)
     {
         if (_ds3[ds3Id] is not { } source)
         {
@@ -533,8 +529,6 @@ public sealed class SpEffectPort
         }
         var status = StatusFields.Where(f => Int(source, f.Ds3) > 0).ToList();
         string? kind = status.Count > 0 ? status[0].Er : null;
-        if (kind is null && statusOnly)
-            return NotStatus;
         if (kind is not null && !_statusTemplates.ContainsKey(kind))
         {
             Note(ds3Id, source.Name, -1, "skipped", $"no Elden Ring weapon builds up {kind}");
@@ -592,10 +586,11 @@ public sealed class SpEffectPort
                     Set(cell, kind is not null && erField == "replaceSpEffectId"
                         ? kind == Curse ? Int(_er[_statusTemplates[kind]]!, erField) : -1 // the death a full meter ends in
                         : Port(Int(from, ds3Field)) is > 0 and var next ? next : NoChain(erField));
+            // What a full count starts, and nothing where DS3 starts nothing.
             if (kind is null)
                 foreach (var (ds3Field, erField) in AccumulatorFields)
-                    if (ParamDefaults.Int(from, ds3Field) is > 0 and var fires && ParamDefaults.Cell(row, erField) is { } cell)
-                        Set(cell, Port(fires));
+                    if (ParamDefaults.Cell(row, erField) is { } cell)
+                        Set(cell, ParamDefaults.Int(from, ds3Field) is > 0 and var fires ? Port(fires) : -1);
         }
         return baseId;
     }
@@ -636,7 +631,8 @@ public sealed class SpEffectPort
     private int ErBase(PARAM.Row ds3) =>
         Convert.ToDouble(ds3["effectEndurance"]?.Value ?? 0) == 0 ? -1
         : NameBase(ds3.Name) is > 0 and var named ? named
-        : _equip && State(ds3) is > 0 and var state && TalismanStates.TryGetValue(state, out var talisman) && _er[talisman] is not null ? talisman
+        // The ring's own effect only: what it starts often has the same state (the bonus of Pontiff's Right Eye) and is no talisman.
+        : _equip && _inProgress.Count <= 1 && State(ds3) is > 0 and var state && TalismanStates.TryGetValue(state, out var talisman) && _er[talisman] is not null ? talisman
         : -1;
 
     /// <summary>Everything DS3's effect does beyond the fields every ported effect takes, as DS3 has it.</summary>
