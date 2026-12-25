@@ -391,6 +391,18 @@ public static class EffectSelfTest
               && (float)erCopy["weakD_DamageRate"].Value == 1f && (float)erCopy["weakF_DamageRate"].Value == 1.2f && Convert.ToInt32(erCopy["wepmotionCategory"].Value) == 33,
             "weapons: DS3's poise damage, crit, parry window, guard and block sound replace the template's; its bonus rates give way to DS3's (hollows, kind F); its class stays");
 
+        // The weapon's own share of a swing's stamina, and the values Paramdex has no DS3 name for but stand in the same
+        // place: toxic and frost through a block, the second blade in a phantom's colour. No share (0) keeps the template's.
+        var ds3Share = Param(("StaminaConsumeRate", F32), ("toxicGuardResist", U8), ("Unk31", U8), ("Unk9", U8), ("WepSpMask5", U8));
+        var erShare = Param(("staminaConsumptionRate", F32), ("diseaseGuardResist", U8), ("freezeGuardResist", U8), ("wepCollidableType1", U8), ("isSoulParamIdChange_model1", U8));
+        var erTwin = Add(erShare, 80010000, ("staminaConsumptionRate", 1f), ("diseaseGuardResist", 15), ("freezeGuardResist", 15), ("wepCollidableType1", 1));
+        var erArrow = Add(erShare, 80020000, ("staminaConsumptionRate", 1.07f));
+        Check(WeaponPort.CopyShared(Add(ds3Share, 6000000, ("StaminaConsumeRate", 1.182f), ("toxicGuardResist", 20), ("Unk31", 25), ("Unk9", 2), ("WepSpMask5", 1)), erTwin) == 5
+              && (float)erTwin["staminaConsumptionRate"].Value == 1.182f && Convert.ToInt32(erTwin["diseaseGuardResist"].Value) == 20 && Convert.ToInt32(erTwin["freezeGuardResist"].Value) == 25
+              && Convert.ToInt32(erTwin["wepCollidableType1"].Value) == 2 && Convert.ToInt32(erTwin["isSoulParamIdChange_model1"].Value) == 1,
+            "weapons: a swing costs DS3's share of stamina, a block holds off toxic and frost like DS3's, and the second blade takes a phantom's colour");
+        Check(WeaponPort.CopyShared(Add(ds3Share, 100000), erArrow) == 4 && (float)erArrow["staminaConsumptionRate"].Value == 1.07f, "weapons: a DS3 row without a share of stamina doesn't make swings free");
+
         // How far a move goes on through a hit: DS3's rows under numbers Elden Ring's table leaves free, in two forms.
         var ds3Swing = Add(Param(("Unk12", F32), ("Unk13", U8)), 6000000, ("Unk12", 0.211f), ("Unk13", 1));
         var erSwing = Add(Param(("toughnessCorrectRate", F32), ("isValidTough_ProtSADmg", U8)), 3000000, ("toughnessCorrectRate", 0.059f));
