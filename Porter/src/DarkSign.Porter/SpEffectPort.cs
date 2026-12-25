@@ -275,12 +275,21 @@ public sealed class SpEffectPort
         ("bloodDamageRate", "bloodDamageRate", 100), ("addBehaviorJudgeId_add", "freezeDamageRate", 100),
         ("addBehaviorJudgeId_condition", "addBehaviorJudgeId_condition", -1), ("Unk40", "addBehaviorJudgeId_add", 0),
         ("fakeTargetIgnore", "fakeTargetIgnore", 0), ("fakeTargetIgnoreUndead", "fakeTargetIgnoreUndead", 0),
-        ("fakeTargetIgnoreAnimal", "fakeTargetIgnoreAnimal", 0), ("enableCharm", "enableCharm", 0), ("disableFrost", "disableFreeze", 0),
+        ("fakeTargetIgnoreAnimal", "fakeTargetIgnoreAnimal", 0), ("enableCharm", "enableCharm", 0),
+        // "Can't be frostbitten" is the bit Paramdex leaves open (DS3's 30040, on 212 rows of enemies). What it calls
+        // disableFrost is on the war cries only and is Elden Ring's "raised by strength", as its own war cries say (1062311).
+        ("Unk24", "disableFreeze", 0), ("disableFrost", "bAdjustStrengthAblity", 0),
         ("sightSearchCutIgnore", "sightSearchCutIgnore", 0), ("Unk1", "sightSearchRate", 1),
         ("hearingSearchEnemyCut", "hearingSearchEnemyRate", 1), ("targetPriority", "targetPriority", 0),
         ("fallDamageRate", "fallDamageRate", 1), ("throwCondition", "throwCondition", 0), ("moveType", "moveType", 0),
         ("defFlickPower", "defFlickPower", 0), ("changeSuperArmorPoint", "changeSuperArmorPoint", 0),
         ("Unk30", "saReceiveDamageRate", 1),
+        // What a move costs in stamina: 0.5 to 0.85 on 119 effects of DS3's invaders, summons and other people, who attack
+        // longer for it, 1.5 on weapon arts done without focus points. Twelve effects have the same number in both games
+        // with a rate, and it is the same rate in all twelve.
+        ("Unk20", "consumeStaminaRate", 1),
+        // Whether what a buff adds to an attack goes by the attack's own strength (299 rows: resins, weapon spells, infusions).
+        ("useDifferentVal", "isUseAtkParamAtkPowerCorrect", 0),
         // How hard its hits knock back instead of the attacks' own level (0x167, the same byte in both): DS3's weapon arts
         // done without focus points hit weakly with it. Both games have these effects under the same numbers (120020: 3).
         ("DamageChangeState [ON_OFF]", "repAtkDmgLv", 0),
@@ -613,6 +622,13 @@ public sealed class SpEffectPort
         // (Unseen Form 0.1): the same field at 0xFC.
         if (Number(ds3, "sightSearchEnemyCut") is > 0 and var cut)
             ParamDefaults.Set(row, "sightSearchEnemyRate", Math.Max(0, 1 - cut / 100));
+        // The cone the wearer sees in (state 267), two bytes in both games: height, width. Both programs take them from the
+        // first effect with that state whatever they say, 0 too (DS3 1.15.2 +0xa00355 and +0xa003a5, Elden Ring 2.7.2 +0x4f9b84
+        // and +0x4f9be4). DS3's def has them as one number, "Unk10", and up to PR 640 they were left out, so whoever wore such an
+        // effect saw nothing at all: the Pilgrim Angels (16259: 80 by 70), the Corvian Knights (13253: 30 by 45).
+        int cone = ParamDefaults.Int(ds3, "Unk10");
+        ParamDefaults.Set(row, "eye_angX", cone & 0xFF);
+        ParamDefaults.Set(row, "eye_angY", (cone >> 8) & 0xFF);
         ParamDefaults.Set(row, "behaviorId", ParamDefaults.Int(ds3, "behaviorId") is > 0 and var behavior ? BehaviorRows?.Invoke(behavior) ?? -1 : -1);
     }
 
