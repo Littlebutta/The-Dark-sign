@@ -153,7 +153,14 @@ public sealed class FlagMap
     }
 
     /// <summary>The Elden Ring flag for a DS3 global flag (a new one the first time).</summary>
-    public long Flag(long ds3) => Take(ds3, FlagSlot, Capacity, ref _nextFlag);
+    public long Flag(long ds3) => Visits.KeptFlags.TryGetValue(ds3, out var kept) ? Keep(ds3, kept) : Take(ds3, FlagSlot, Capacity, ref _nextFlag);
+
+    // A flag with a number of its own (Visits.KeptFlags), whatever an earlier table gave it.
+    private long Keep(long ds3, long er)
+    {
+        _used.Add(er);
+        return _flags[ds3] = er;
+    }
 
     /// <summary>The Elden Ring flag for one of a ported map's own flags under map-flags B.</summary>
     public long LocalFlag(long ds3) => Take(ds3, LocalSlot, LocalCapacity, ref _nextLocal);

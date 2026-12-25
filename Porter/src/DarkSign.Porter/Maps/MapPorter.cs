@@ -513,6 +513,7 @@ public static class MapPorter
             if (enemyPort?.Scripts is { } enemyScripts)
                 Step(report, "enemy scripts' flags", () => MapEvents.EnemyFlags(ctx, enemyScripts, ported.Select(p => p.Slot).ToList()));
             Step(report, "boss banners", () => Ds3Banners.Apply(ctx, er));
+            Step(report, "visits", () => Visits.Apply(ctx, ds3, ported.Select(p => p.Slot)));
             Step(report, "boss souls", () => BossSouls.Apply(ctx, ported.Select(p => p.Slot).ToList()));
         // DS3's weapon hiding in the player animations the ported scripts play (PlayerSceneWeapons): after port-weapons
         // has written c0000.anibnd (WaitForWeapons above).
@@ -1512,6 +1513,14 @@ public static class MapPorter
                 MSBE.Read(layout.Msb.Write());
                 foreach (var note in warpNotes)
                     report.AppendLine($"  {note}");
+                if (ds3Msb.Events.PseudoMultiplayers.Count > 0 && ds3.Contains(MapEvents.ScriptPath(ds3Id)))
+                {
+                    var visitNotes = new List<string>();
+                    var visits = Visits.Place(ds3Msb, EMEVD.Read(ds3.Read(MapEvents.ScriptPath(ds3Id))), layout.Msb, ds3Id, erId, partNames, visitNotes);
+                    MSBE.Read(layout.Msb.Write());
+                    foreach (var line in visitNotes.Prepend(visits))
+                        report.AppendLine($"  {line}");
+                }
                 var trades = MapEvents.CrowTradesOf(ds3, ds3Id);
                 if (trades.Any)
                 {
@@ -1694,6 +1703,7 @@ public static class MapPorter
         // Parts on a light set the slot's draw params lack go back to the default (all of them when the atmosphere
         // wasn't written: the host's file has none of DS3's sets).
         report.AppendLine("  " + MapLightSets.Finish(msb, lightSets));
+        report.AppendLine("  " + Visits.SetLayers(ds3Msb, msb, ds3Id, partNames));
         File.WriteAllBytes(ctx.ModPath(ModParts(MsbPath(erId))), DcxPack.Compress(msb.Write(), msbCompression));
         report.AppendLine($"  time: lighting, sky, atmosphere and layout {stepClock.Elapsed.TotalSeconds:F0} s");
         report.AppendLine($"  written: {msb.Parts.MapPieces.Count} map pieces, {msb.Parts.Collisions.Count} collisions, {msb.Parts.Players.Count} player points, {msb.Parts.Enemies.Count} enemies, "

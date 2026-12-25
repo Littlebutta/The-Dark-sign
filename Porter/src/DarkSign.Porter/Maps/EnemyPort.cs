@@ -439,8 +439,10 @@ public static class EnemyPort
         // roll: Hawkwood sits in one of two spots), and leaving one out makes the person vanish when the script picks
         // it. Only versions no script touches, which would stand forever, are left out.
         // A version of a person each state of the map shows (MapStates) is picked the same way, by the state events.
-        bool Scripted(MSB3.Part.Enemy e) => scriptToggled is not null && e.EntityID > 0 && scriptToggled.Contains(e.EntityID) || stateSwitched.Contains(e.Name);
-        var laterVersions = LaterVersions(ds3.Parts.Enemies.Where(e => !MsbPort.OtherState(e, layers)), describe);
+        // So is one who stands in a world the player can step into (Visits), who is no version of anyone in this one.
+        var visitors = Visits.Visitors(ds3, ds3Id);
+        bool Scripted(MSB3.Part.Enemy e) => scriptToggled is not null && e.EntityID > 0 && scriptToggled.Contains(e.EntityID) || stateSwitched.Contains(e.Name) || visitors.Contains(e.Name);
+        var laterVersions = LaterVersions(ds3.Parts.Enemies.Where(e => !MsbPort.OtherState(e, layers) && !visitors.Contains(e.Name)), describe);
         int scriptedVersions = laterVersions.Count(n => ds3.Parts.Enemies.FirstOrDefault(e => e.Name == n) is { } e && Scripted(e));
         laterVersions.RemoveWhere(n => ds3.Parts.Enemies.FirstOrDefault(e => e.Name == n) is { } e && Scripted(e));
         int scriptedSeats = 0;
