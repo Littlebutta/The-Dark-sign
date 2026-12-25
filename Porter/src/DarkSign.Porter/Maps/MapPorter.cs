@@ -1526,7 +1526,7 @@ public static class MapPorter
                         return null;
                     }
                 });
-                var rosterSources = new WaveRosters.Sources(partNames, id => WaveRosters.HpOf(ds3Npc, id), id => EnemyPort.TeamOf(ds3Npc, id),
+                var rosterSources = new WaveRosters.Sources(partNames, id => WaveRosters.KindHealth(ds3Npc, id), id => EnemyPort.TeamOf(ds3Npc, id),
                     p => ground.Value is { Known: true } g ? g.Floor(p) : p.Y - 0.5f, _enemies is { } placedWith ? placedWith.Chooser.Unseen : null,
                     MapEvents.Kits(ctx, ds3), id => DarkSign.Porter.Enemies.AreaStrength.OfDs3(ds3Npc, id));
                 var arenas = BossArenas.Place(layout.Msb, ds3Msb, fights, slot, notes, rosterSources);
