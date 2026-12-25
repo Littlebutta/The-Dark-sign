@@ -736,6 +736,8 @@ public sealed class AiPort
                 _engineCalls.Add(name);
                 _liftedNames.Add(engineCall);
             }
+            else if (name == PersonMoves.Leap)
+                _liftedNames.Add(PersonMoves.Function);
             else if (Regex.IsMatch(name, "^[A-Z][A-Za-z0-9_]{3,}$") && !_erStrings.Contains(name) && !_ds3Assigned.Contains(name) && !Defined(name)
                 && !name.StartsWith("GOAL_", StringComparison.Ordinal))
                 Note(Unknown, name, by);
@@ -814,6 +816,10 @@ public sealed class AiPort
 
     private readonly SortedDictionary<string, int> _longerCallRewrites = new(StringComparer.OrdinalIgnoreCase);
     private int _longerCallsLeft;
+
+    /// <summary>People's leaping attacks (<see cref="PersonMoves"/>).</summary>
+    private readonly SortedDictionary<string, int> _leapRewrites = new(StringComparer.OrdinalIgnoreCase);
+    private int _leapsLeft;
 
     /// <summary>The engine calls of <see cref="EngineCalls"/> ported scripts make.</summary>
     private readonly SortedSet<string> _engineCalls = new(StringComparer.Ordinal);
@@ -1029,6 +1035,10 @@ public sealed class AiPort
         _longerCallsLeft += refused;
         if (g > 0)
             _longerCallRewrites[leaf] = g;
+        int l = PersonMoves.Rewrite(chunk, out int otherwise);
+        _leapsLeft += otherwise;
+        if (l > 0)
+            _leapRewrites[leaf] = l;
         int n = thinks ? RenumberThinkIds(chunk, _thinkIds) : 0;
         if (n > 0)
             _thinkRewrites[leaf] = n;
@@ -1048,7 +1058,7 @@ public sealed class AiPort
         int p = MapNumbers.Renumber(chunk, _places);
         if (p > 0)
             _placeRewrites[leaf] = p;
-        return r + o + b + e + g + n + m + p == 0 ? bytes : chunk.Write();
+        return r + o + b + e + g + l + n + m + p == 0 ? bytes : chunk.Write();
     }
 
     // Lua 5.0 instructions (the AI files' "\x1bLua" 0x50 header): opcode bits 0-5, C bits 6-14, B bits 15-23, A bits
@@ -1351,6 +1361,11 @@ public sealed class AiPort
             bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + "engine_calls_ds3.lua", HksChunk.Lifted(goals, functions).Write()));
             added.AddRange(functions.Select(f => f.Item1));
         }
+        if (_liftedNames.Contains(PersonMoves.Function))
+        {
+            bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + "person_moves_ds3.lua", HksChunk.Lifted(goals, [(PersonMoves.Function, PersonMoves.Build(goals.Main))]).Write()));
+            added.Add(PersonMoves.Function);
+        }
         if (_ownLogics.Count > 0)
         {
             bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + "own_logic_ds3.lua", HksChunk.Lifted(goals, [(OwnLogic.Name, OwnLogic.Build(goals.Main))]).Write()));
@@ -1452,6 +1467,8 @@ public sealed class AiPort
         yield return $"# {_ownLogics.Count} logics of DS3's own start as Elden Ring's common one does (notes cleared, ladders, falls, sleep): {string.Join(", ", _ownLogics)}";
         yield return $"# {_replaced.Count} DS3 functions another script of the same map replaces, ported as the last one: {string.Join(", ", _replaced)}";
         yield return $"# {_gestureRewrites.Values.Sum()} gestures in {_gestureRewrites.Count} people's scripts asked for by Elden Ring's number for DS3's gesture: {string.Join(", ", _gestureRewrites.Select(r => $"{r.Key} ({r.Value})"))}";
+        yield return $"# {_leapRewrites.Values.Sum()} leaping attacks in {_leapRewrites.Count} people's scripts done as Elden Ring's people do them, a jump and a strong attack" +
+                     (_leapsLeft > 0 ? $"; {_leapsLeft} of a shape the port can't replace (HksChunk.CallInstead): a strong attack where they stand" : "");
         yield return _pathActs ? "# DS3's acts for a way that ends short of the target (wait, walk about) added to Elden Ring's shared scripts"
             : $"# {PathActs.Leaf} doesn't hold the functions expected: enemies that can't reach their target carry on as if they could";
         yield return _fights ? "# DS3's enemies turn back from a chase by their own row's distances, and its giant crabs leave you alone on dry land until they are hurt (added to Elden Ring's shared fight logic)"

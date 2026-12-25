@@ -430,6 +430,30 @@ public static class AiSelfTest
             && drink.Instructions[1] == jump(1, 8) && drink.Instructions[4] == jump(4, 6) && drink.Instructions[10] == jump(10, 1)
             && thief.GlobalFunctions()["Odd_Act"].Instructions.SequenceEqual(picks(2).Instructions));
 
+        // A person's leaping attack (PersonMoves): "if r1 == 7 then r0:AddSubGoal(<kind>, 10, NPC_ATK_Up_R2, <target>, 999, 0, 0) end; r0:Go()".
+        HksChunk.Function leaps(string key, int values) => new()
+        {
+            Constants = [HksChunk.Constant.Text("AddSubGoal"), HksChunk.Constant.Text("GOAL_COMMON_AttackTunableSpin"), HksChunk.Constant.Number(10), HksChunk.Constant.Text(key),
+                HksChunk.Constant.Text("TARGET_ENE_0"), HksChunk.Constant.Number(999), HksChunk.Constant.Number(0), HksChunk.Constant.Number(7), HksChunk.Constant.Text("Go")],
+            Instructions =
+            [
+                Op(21, 0, 1, 257), jump(1, 11), Op(11, 3, 0, 250), Op(5, 5) | 1u << 6, LoadK(6, 2), Op(5, 7) | 3u << 6, Op(5, 8) | 4u << 6, LoadK(9, 5), LoadK(10, 6), LoadK(11, 6),
+                Op(25, 3, values + 2, 1), Op(11, 3, 0, 258), Op(25, 3, 2, 1), jump(13, 2), HksChunk.Return,
+            ],
+        };
+        var knight = HksChunk.Read(Script([], ("Leap_Act", leaps(PersonMoves.Leap, 7)), ("Light_Act", leaps("NPC_ATK_R1", 7)), ("Odd_Act", leaps(PersonMoves.Leap, 6))));
+        int leapt = PersonMoves.Rewrite(knight, out int notLeapt);
+        var leapAct = knight.GlobalFunctions()["Leap_Act"];
+        Check("AI: a DS3 person's leaping attack calls the function that jumps first, with the values it had, and every jump still goes where it went",
+            leapt == 1 && notLeapt == 1 && leapAct.Instructions.Count == 16 && leapAct.Instructions[2] == Op(0, 4) && HksChunk.Op(leapAct.Instructions[3]) == 5 && HksChunk.A(leapAct.Instructions[3]) == 3
+            && leapAct.Constants[HksChunk.Bx(leapAct.Instructions[3])].AsString == PersonMoves.Function && leapAct.Instructions[11] == Op(25, 3, 9, 1)
+            && leapAct.Instructions[1] == jump(1, 12) && leapAct.Instructions[14] == jump(14, 2)
+            && knight.GlobalFunctions()["Light_Act"].Instructions.SequenceEqual(leaps("NPC_ATK_R1", 7).Instructions));
+        var leap = PersonMoves.Build(HksChunk.Read(Script([], ("Any", leaps("NPC_ATK_R1", 7)))).Main);
+        Check("AI: the leaping attack of DS3's people is Elden Ring's own: a jump forward, then the strong attack",
+            HksChunk.ReadGlobals(leap).SequenceEqual(["GOAL_COMMON_AttackTunableSpin", "NPC_ATK_Up_Jump", "NPC_ATK_R2"])
+            && leap.Instructions.Count(i => HksChunk.Op(i) == 25) == 2 && leap.Fixed[5] == 8 && leap.Fixed[7] == 17);
+
         // A way that ends short of the target: the shared functions of common_logic_func.lua learn DS3's acts.
         HksChunk.Function Acts(bool home)
         {
