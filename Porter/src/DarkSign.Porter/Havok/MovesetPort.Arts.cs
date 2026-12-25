@@ -1,3 +1,4 @@
+using DarkSign.Porter.Enemies;
 using HKLib.hk2018;
 using SoulsFormats;
 
@@ -1050,14 +1051,10 @@ public static partial class MovesetPort
 
     /// <summary>
     /// Gives a one-shot art move the combo windows for its follow-ups only: R1 (SpEffect 100054, into ComboEnd 40010)
-    /// for the light one, R2 (100051, into ComboEnd_2 40020) for the heavy one. The window is DS3's own when the DS3
-    /// move sets one of these SpEffects. Otherwise it opens where DS3 first lets the move be left after its last hit
-    /// (its first JumpTable cancel; DS3's own art windows are per-weapon hks SpEffects such as 100570 "Harald Curved
-    /// Greatsword", so they can't be read by ID) and stays open to the end of the DS3 move: the hks starts the
-    /// follow-up at once when R1/R2 is pressed inside the window (SwordArtsOneShot_onUpdate), so a window that opened
-    /// at 45% of the move, as before, either came before the swing could be cancelled or after the player had pressed
-    /// R1 (which then played a plain R1: the Ringed Knight pair's art "didn't chain"). Without a cancel, the second half
-    /// of the move, as before. Other windows (the template's) are removed.
+    /// for the light one, R2 (100051, into ComboEnd_2 40020) for the heavy one. Each is open while DS3 takes that press for the
+    /// follow-up (<see cref="FollowUpSpans"/>); the hks starts it at once when R1/R2 is pressed inside the window
+    /// (SwordArtsOneShot_onUpdate). Where DS3's move doesn't say, from its first JumpTable after its last hit to the end of the
+    /// move, and without one the second half of the move. Other windows (the template's) are removed.
     /// </summary>
     internal static void SetComboWindows(TAE.Animation anim, WindowEvent proto, List<TAE.Event>? ds3Events, float duration, bool light, bool heavy,
         int lightWindow = 100054, bool ds3Marker = false)
@@ -1081,6 +1078,8 @@ public static partial class MovesetPort
             (start, end) = span;
         if (end <= start)
             end = start + 0.5f;
+        List<(float Start, float End)> Spans(int flag) =>
+            !ds3Marker && ds3Window is null && FollowUpSpans(ds3Events, flag) is { Count: > 0 } spans ? spans : [(start, end)];
         var group = anim.Events.FirstOrDefault(e => e.Type == proto.Type && e.Group is not null)?.Group;
         if (group is null)
         {
@@ -1088,12 +1087,15 @@ public static partial class MovesetPort
             anim.EventGroups ??= [];
             anim.EventGroups.Add(group);
         }
-        foreach (var id in new[] { light ? lightWindow : 0, heavy ? 100051 : 0 }.Where(id => id > 0))
-        {
-            var bytes = (byte[])proto.Bytes.Clone();
-            BitConverter.GetBytes(id).CopyTo(bytes, 0);
-            anim.Events.Add(new TAE.Event(start, end, proto.Type, 0, bytes, false) { Group = group });
-        }
+        var windows = new[] { (Id: light ? lightWindow : 0, Flag: LightFollowUpJumpTable), (Id: heavy ? 100051 : 0, Flag: HeavyFollowUpJumpTable) }
+            .Where(w => w.Id > 0).Select(w => (w.Id, w.Flag, Spans: Spans(w.Flag))).ToList();
+        foreach (var (id, _, spans) in windows)
+            foreach (var (from, to) in spans)
+            {
+                var bytes = (byte[])proto.Bytes.Clone();
+                BitConverter.GetBytes(id).CopyTo(bytes, 0);
+                anim.Events.Add(new TAE.Event(from, to, proto.Type, 0, bytes, false) { Group = group });
+            }
         // The window alone did nothing in 1.0.221 (the hks fired the follow-up, the behaviour didn't take it): the game
         // accepts the follow-up input only while the matching cancel JumpTable is open. Every vanilla art says which
         // (c0000.anibnd, all a6xx-a9xx): an R2 window (100050/100051) comes with JumpTable 116 (Stamp (Upward Cut),
@@ -1102,12 +1104,48 @@ public static partial class MovesetPort
         // to 1.0.259 opened 116 for every window, so R2 follow-ups chained and R1 ones (Ember's thrust, every stance
         // light chain) were never accepted. Each window now opens its own cancel for the whole window.
         if (anim.Events.FirstOrDefault(e => e.Type == 0 && e.Group is not null && e.GetParameterBytes(false).Length >= 4) is { } jumpProto)
-            foreach (var jump in new[] { light ? LightFollowUpJumpTable : 0, heavy ? HeavyFollowUpJumpTable : 0 }.Where(id => id > 0))
-            {
-                var bytes = (byte[])jumpProto.GetParameterBytes(false).Clone();
-                BitConverter.GetBytes(jump).CopyTo(bytes, 0);
-                anim.Events.Add(new TAE.Event(start, end, 0, jumpProto.Unk04, bytes, false) { Group = jumpProto.Group });
-            }
+            foreach (var (_, jump, spans) in windows)
+                foreach (var (from, to) in spans)
+                {
+                    // DS3's own is there already (InputFlags), or the one that opens both attacks.
+                    if (anim.Events.Any(e => e.Type == 0 && ChrTae.JumpTableId(e) is var open && (open == jump || open == Ds3LightAttackCancel)
+                                             && e.StartTime <= from + 0.07f && e.EndTime >= to - 0.001f))
+                        continue;
+                    var bytes = (byte[])jumpProto.GetParameterBytes(false).Clone();
+                    BitConverter.GetBytes(jump).CopyTo(bytes, 0);
+                    anim.Events.Add(new TAE.Event(from, to, 0, jumpProto.Unk04, bytes, false) { Group = jumpProto.Group });
+                }
+    }
+
+    /// <summary>
+    /// When DS3 takes R1 (<paramref name="flag"/> 115) or R2 (116) for a weapon art's follow-up. DS3 opens the press the way Elden
+    /// Ring does: with a flag of its own (Champion's Charge a036 36701: 116 at 1.07-1.13 s, before a plain attack can follow at 2.0;
+    /// a152's spin: after each of its three turns), or else with the one for every attack (4: Ember a253 36400, from 1.77 s). Its
+    /// script tells a follow-up from a plain attack by a SpEffect the move holds meanwhile (100200 to 100999, one per art: Ember's
+    /// 100570 until 2.93 s), as Elden Ring's does by 100050 to 100055. Both games give that mark two frames before the press. Empty
+    /// when the move opens neither.
+    /// </summary>
+    internal static List<(float Start, float End)> FollowUpSpans(List<TAE.Event>? ds3Events, int flag)
+    {
+        const float lead = 0.067f;
+        var opens = (ds3Events ?? []).Where(e => e.Type == 0 && ChrTae.JumpTableId(e) == flag).ToList();
+        if (opens.Count == 0)
+            opens = (ds3Events ?? []).Where(e => e.Type == 0 && ChrTae.JumpTableId(e) == Ds3LightAttackCancel).ToList();
+        // Not the charge's marks (100280, 100285), nor 100500, after which a press is a plain attack again.
+        var marks = (ds3Events ?? []).Where(e => e.Type is 66 or 67 && e.GetParameterBytes(false) is { Length: >= 4 } b
+            && BitConverter.ToInt32(b, 0) is >= 100_200 and < 101_000 and not (100_280 or 100_285 or 100_500)).ToList();
+        var held = opens.SelectMany(o => marks.Where(m => m.StartTime < o.EndTime && m.EndTime > o.StartTime)
+            .Select(m => (Start: Math.Max(o.StartTime - lead, m.StartTime), End: Math.Min(o.EndTime, m.EndTime)))).ToList();
+        if (held.Count == 0)
+            held = [.. opens.Select(o => (Math.Max(0, o.StartTime - lead), o.EndTime))];
+        // Several marks over one press are one window.
+        var spans = new List<(float Start, float End)>();
+        foreach (var span in held.OrderBy(s => s.Start))
+            if (spans.Count > 0 && span.Start <= spans[^1].End)
+                spans[^1] = (spans[^1].Start, Math.Max(spans[^1].End, span.End));
+            else
+                spans.Add(span);
+        return spans;
     }
 
     /// <summary>TAE JumpTable (type 0) ID Elden Ring opens over an art's R1 follow-up window (100054/100055: a918, a848).</summary>
@@ -1475,8 +1513,20 @@ public static class ArtSelfTest
         };
         MovesetPort.SetComboWindows(move, proto, rkpg, 3f, light: true, heavy: true);
         var windows = move.Events.Where(e => e.Type == 67 && BitConverter.ToInt32(e.GetParameterBytes(false), 0) is 100051 or 100054).ToList();
-        Check(windows.Count == 2 && windows.All(w => Math.Abs(w.StartTime - 1.567f) < 0.001f && Math.Abs(w.EndTime - 3f) < 0.001f),
-            $"arts: without a DS3 window of its own, the follow-up window runs from DS3's first cancel to the move's end (got {string.Join(" ", windows.Select(w => $"{w.StartTime:0.000}-{w.EndTime:0.000}"))})");
+        Check(windows.Count == 2 && windows.All(w => Math.Abs(w.StartTime - 1.5f) < 0.001f && Math.Abs(w.EndTime - 2.933f) < 0.001f),
+            $"arts: the follow-up is taken from where DS3's attacks open to the end of its art's mark (got {string.Join(" ", windows.Select(w => $"{w.StartTime:0.000}-{w.EndTime:0.000}"))})");
+        // DS3's own presses for the follow-up (116): each turn of a152's spin takes one, and none is added to it. After 100500 it is a plain attack.
+        List<SoulsFormats.TAE.Event> spin =
+        [
+            new(0.7f, 0.8f, 1, 0, new byte[16], false), new(0.533f, 1.633f, 67, 0, Win(100440), false), new(0.767f, 0.867f, 0, 0, Jt(116), false), new(1.167f, 1.267f, 0, 0, Jt(116), false),
+            new(1.633f, 4f, 67, 0, Win(100500), false), new(2.333f, 4f, 0, 0, Jt(116), false),
+        ];
+        move.Events.RemoveAll(e => e.Type == 0);
+        move.Events.AddRange(spin.Where(e => e.Type == 0).Select(e => new SoulsFormats.TAE.Event(e.StartTime, e.EndTime, 0, 0, Jump(116), false) { Group = jumpGroup }));
+        MovesetPort.SetComboWindows(move, proto, spin, 4.13f, light: false, heavy: true);
+        string turned = string.Join(" ", move.Events.Where(e => e.Type == 67 && JumpId(e) == 100051).Select(e => FormattableString.Invariant($"{e.StartTime:0.00}-{e.EndTime:0.00}")));
+        Check(turned == "0.70-0.87 1.10-1.27" && move.Events.Count(e => e.Type == 0) == 3 && MovesetPort.FollowUpSpans([new(0.9f, 1.1f, 1, 0, new byte[16], false)], 115).Count == 0,
+            $"arts: an art that takes its follow-up more than once has a window for each (got {turned})");
         var engine = MovesetPort.HksEffectIds("if env(GetSpEffectID, 102355) == TRUE then\nelseif env( GetSpEffectID , 30) == TRUE then end");
         Check(engine.Contains(102355) && engine.Contains(30) && engine.Contains(100280) && engine.Contains(100054) && !engine.Contains(6340),
             "effects: the hks's own SpEffect IDs (and charge / combo windows) are kept, others are ported");
@@ -1617,7 +1667,7 @@ public static class ArtSelfTest
                   && BitConverter.ToInt32(guards[0].GetParameterBytes(false), 8) == 460 && BitConverter.ToInt32(guards[1].GetParameterBytes(false), 8) == 470
                   && guards[0].StartTime == 0f && guards[0].EndTime == 4.833f && guards[1].GetParameterBytes(false)[13] == 0,
                 $"guard: DS3 guard windows 430/440 become Elden Ring's 460/470 with DS3's timing, in the template's JumpTable layout; 600 left out (got {guards.Count})");
-            Check(MovesetPort.Ds3GuardWindows([new(0f, 1f, 0, 0, Jump(4), false)], layout, jg) is null, "guard: a DS3 move without a guard window keeps its template's");
+            Check(MovesetPort.Ds3GuardWindows([new(0f, 1f, 0, 0, Jump(4), false)], layout, jg) is null, "guard: a DS3 move without a guard window brings none");
         }
         // Sections no weapon names (ArtVariants): DS3's a219 as its TAE lists it (the Storm Ruler's Storm King).
         {

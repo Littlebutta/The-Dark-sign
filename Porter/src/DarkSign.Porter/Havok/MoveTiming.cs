@@ -5,11 +5,12 @@ namespace DarkSign.Porter;
 /// <summary>
 /// When the Elden Ring template's behaviour windows (JumpTable 0, charge 67) open on a ported DS3 move.
 ///
-/// Friede's one-handed R1 played clean and chained from launcher 1.0.89 (PRs #28 and #30): the windows come from the
-/// Elden Ring template move (DS3's JumpTable IDs mean other things in Elden Ring), stretched onto the DS3 timeline
-/// between anchors: the start, each pair of matching hits, the JumpTable IDs both games share (the recovery cancels
-/// 4, 103, 107, ...) and the end, which is the DS3 animation's own length. Every converted move of every weapon goes
-/// through the same code, but three cases still let a window open while the DS3 swing was playing, cutting it short:
+/// The windows that open an input and the flags about the player's state are DS3's own (MovesetPort.InputFlags and StateFlags).
+/// What is left to place is what only Elden Ring's moves have (JumpTables 51, 66, 110, 113, 134, the script's marks) and, for a DS3
+/// move that opens no input at all, the template's windows. They are stretched onto the DS3 timeline between anchors: the start, each pair of matching hits, the JumpTable IDs both games share (the recovery cancels
+/// 4, 103, 107, ...) and the end, which is the DS3 animation's own length. One that starts or ends with such a shared flag
+/// (134, "no input while falling", lasts until the roll opens) does so with DS3's. Every converted move of every weapon goes
+/// through the same code, but these cases still let a window open while the DS3 swing was playing, cutting it short:
 ///
 /// 1. One Elden Ring hit against several DS3 hits (a single sweep templated onto a DS3 double or triple swing,
 ///    twinblade spins, dual-wield two-handed moves): the Elden Ring hit was paired with DS3's FIRST hit, so the chain
@@ -42,6 +43,8 @@ internal static class MoveTiming
         /// <summary>Earliest time DS3 lets the move be left after its last hit (null: no guard).</summary>
         public float? Recovery { get; init; }
         public float Ds3End { get; init; }
+        /// <summary>The moments a flag both games' moves have opens at: the template's and DS3's. The roll (26) goes first, then the attacks (4).</summary>
+        public List<(float Er, float Ds3)> Shared { get; init; } = [];
         /// <summary>Windows held back to <see cref="Recovery"/>.</summary>
         public int Held { get; set; }
         /// <summary>Earliest JumpTable start after the last hit, as placed (for the report).</summary>
@@ -59,10 +62,13 @@ internal static class MoveTiming
             return t;
         }
 
+        /// <summary>DS3's moment for the template's: the shared flag's that opens then, else where the stretch puts it.</summary>
+        private float At(float t) => Shared.Where(s => Math.Abs(s.Er - t) < 0.005f).Select(s => (float?)s.Ds3).FirstOrDefault() ?? Warp(t);
+
         /// <summary>Where a template behaviour event lands on the DS3 move.</summary>
         public (float Start, float End) Place(TAE.Event e)
         {
-            float start = Warp(e.StartTime), end = IsSentinel(e.EndTime) ? e.EndTime : Math.Max(start, Warp(e.EndTime));
+            float start = At(e.StartTime), end = IsSentinel(e.EndTime) ? e.EndTime : Math.Max(start, At(e.EndTime));
             bool afterHit = e.Type == 0 && ErLastHit is { } hit && e.StartTime >= hit - 0.001f;
             if (afterHit && Recovery is { } floor && start < floor - 0.001f)
             {
@@ -85,12 +91,13 @@ internal static class MoveTiming
         for (int h = 0; h < erHits.Count && ds3Hits.Count > 0; h++)
             candidates.Add((erHits[h], ds3Hits[h == erHits.Count - 1 ? ds3Hits.Count - 1 : pair(h)]));
         // JumpTable windows both games share (the recovery cancels: 4, 103, 107, ...) open where each game's move
-        // can end, so they anchor the stretch too; without them Elden Ring's quick chain window opened while the
+        // can end, so they anchor the stretch too (the longest, where a move also has a moment's one in between: Ember
+        // can be rolled out of for two frames between its blows); without them Elden Ring's quick chain window opened while the
         // slower DS3 swing was still recovering.
-        var ds3Jt = JumpTables(ds3Events).GroupBy(j => j.Id).ToDictionary(g => g.Key, g => g.Min(j => j.Start));
-        foreach (var g in JumpTables(erEvents).GroupBy(j => j.Id))
-            if (ds3Jt.TryGetValue(g.Key, out var ds3Start) && g.Min(j => j.Start) is var erStart && erStart > 0.05f && ds3Start > 0.05f)
-                candidates.Add((erStart, ds3Start));
+        var ds3Jt = JumpTables(ds3Events).GroupBy(j => j.Id).ToDictionary(g => g.Key, g => g.MaxBy(j => j.End - j.Start).Start);
+        var shared = JumpTables(erEvents).GroupBy(j => j.Id).Where(g => ds3Jt.ContainsKey(g.Key))
+            .Select(g => (Id: g.Key, Er: g.MaxBy(j => j.End - j.Start).Start, Ds3: ds3Jt[g.Key])).Where(m => m.Er > 0.05f && m.Ds3 > 0.05f).ToList();
+        candidates.AddRange(shared.Select(m => (m.Er, m.Ds3)));
         // The DS3 end is the animation's own length: its events can stop well before it (Friede's R1 ended at 0.625 s).
         var erEnds = erEvents.Select(e => e.EndTime).Where(t => !IsSentinel(t)).ToList();
         float erEnd = (erEnds.Count > 0 ? erEnds : erEvents.Select(e => e.EndTime)).DefaultIfEmpty(0).Max();
@@ -107,6 +114,7 @@ internal static class MoveTiming
             ErLastHit = erHits.Count > 0 ? erHits[^1] : null,
             Recovery = erHits.Count > 0 ? Recovery(ds3Events, ds3Hits) : null,
             Ds3End = ds3End,
+            Shared = [.. shared.OrderBy(m => m.Id switch { 26 => 0, 4 => 1, _ => 2 }).ThenBy(m => m.Id).Select(m => (m.Er, m.Ds3))],
         };
     }
 
@@ -124,9 +132,9 @@ internal static class MoveTiming
         return swing;
     }
 
-    private static IEnumerable<(int Id, float Start)> JumpTables(List<TAE.Event> events) =>
+    private static IEnumerable<(int Id, float Start, float End)> JumpTables(List<TAE.Event> events) =>
         events.Where(e => e.Type == 0 && e.GetParameterBytes(false).Length >= 4)
-            .Select(e => (BitConverter.ToInt32(e.GetParameterBytes(false), 0), e.StartTime));
+            .Select(e => (BitConverter.ToInt32(e.GetParameterBytes(false), 0), e.StartTime, e.EndTime));
 
     // ---- self-test: the cases above on made-up moves, run in CI (porter timing-selftest) ----
 
