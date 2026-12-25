@@ -920,25 +920,25 @@ public static class EnemySelfTest
             ChrPort.CopyDisplayMasks(ds3MaskRow, erMaskRow) == 3
             && Enumerable.Range(0, 3).Select(k => System.Convert.ToInt32(erMaskRow[$"modelDispMask{k}"]!.Value)).SequenceEqual([0, 0, 1]));
 
-        // DS3's body capsule on the template's row (Ariandel's wolf kept the Elden Ring wolf's 1.2 / 0.6 up to 1.0.410).
+        // DS3's two body capsules on the template's row: the Dragonslayer Armour lets you stand closer than its outline.
         var ds3Size = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         var erSize = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
-        foreach (var f in new[] { "hitHeight", "hitRadius" })
-            ds3Size.Fields.Add(new PARAMDEF.Field(ds3Size, PARAMDEF.DefType.f32, f));
-        foreach (var f in new[] { "hitHeight", "hitRadius", "chrHitHeight", "chrHitRadius" })
-            erSize.Fields.Add(new PARAMDEF.Field(erSize, PARAMDEF.DefType.f32, f));
-        var ds3SizeRow = new PARAM.Row(1, "ds3 wolf", ds3Size);
-        ds3SizeRow["hitHeight"]!.Value = 1.7f;
-        ds3SizeRow["hitRadius"]!.Value = 0.55f;
-        var erSizeRow = new PARAM.Row(2, "er wolf", erSize);
-        erSizeRow["hitHeight"]!.Value = 1.2f;
-        erSizeRow["hitRadius"]!.Value = 0.6f;
-        erSizeRow["chrHitHeight"]!.Value = 0.6f;
-        erSizeRow["chrHitRadius"]!.Value = 0f;
-        ChrPort.CopyBodySize(ds3SizeRow, erSizeRow);
-        float Size(string f) => (float)erSizeRow[f]!.Value;
-        Check("DS3's capsule size replaces the template's; the character capsule scales with it, an unset one stays unset",
-            Size("hitHeight") == 1.7f && Size("hitRadius") == 0.55f && Math.Abs(Size("chrHitHeight") - 0.85f) < 1e-5f && Size("chrHitRadius") == 0f);
+        foreach (var (from, to) in ChrPort.BodySizes)
+        {
+            ds3Size.Fields.Add(new PARAMDEF.Field(ds3Size, PARAMDEF.DefType.f32, from));
+            erSize.Fields.Add(new PARAMDEF.Field(erSize, PARAMDEF.DefType.f32, to));
+        }
+        float[] SizesAfter(params float[] ds3Sizes)
+        {
+            var from = new PARAM.Row(1, "ds3 row", ds3Size);
+            var to = new PARAM.Row(2, "template's row", erSize);
+            for (int k = 0; k < ds3Sizes.Length; k++)
+                (from.Cells[k].Value, to.Cells[k].Value) = (ds3Sizes[k], new[] { 1.2f, 0.6f, 0.9f, 0.4f }[k]);
+            ChrPort.CopyBodySize(from, to);
+            return [.. to.Cells.Select(c => (float)c.Value)];
+        }
+        Check("DS3's two capsule sizes replace the template's, each its own (the Dragonslayer Armour's narrow one for bumping into you); 0 keeps the template's",
+            SizesAfter(3.1f, 1.5f, 3.1f, 0.5f).SequenceEqual([3.1f, 1.5f, 3.1f, 0.5f]) && SizesAfter(0f, 0f, 0f, 0f).SequenceEqual([1.2f, 0.6f, 0.9f, 0.4f]));
 
         // DS3's values in every shared NpcParam field; the template's where another step owns the field or the games
         // number it differently; Elden Ring-only fields that describe the template back to their default.
@@ -1004,16 +1004,19 @@ public static class EnemySelfTest
         // Elden Ring-only movement and stance fields act as DS3's engine does: stance comes back at once after the wait.
         var neutralDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         foreach (var (f, _) in ChrPort.NeutralFields)
-            neutralDef.Fields.Add(new PARAMDEF.Field(neutralDef, f.EndsWith("Rate") ? PARAMDEF.DefType.f32 : PARAMDEF.DefType.u8, f));
+            neutralDef.Fields.Add(new PARAMDEF.Field(neutralDef, f.EndsWith("Rate") || f.EndsWith("Gain") ? PARAMDEF.DefType.f32 : PARAMDEF.DefType.u8, f));
         var neutralRow = new PARAM.Row(5, "c4350 row", neutralDef);
         neutralRow["saRecoveryRate"]!.Value = 0.29f;
         neutralRow["retargetMoveRate"]!.Value = 1.3f;
-        neutralRow["specialTurnType"]!.Value = (byte)2;
         neutralRow["isSkipWeakDamageAnim"]!.Value = (byte)0;
-        neutralRow["doesAlwaysUseSpecialTurn"]!.Value = (byte)0;
-        Check("NpcParam: the template's slow stance recovery, longer steps and special turn give way to what DS3's engine does",
-            ChrPort.SetNeutral(neutralRow) == 3 && neutralRow["saRecoveryRate"]!.Value is 99f && neutralRow["retargetMoveRate"]!.Value is 1f
-            && neutralRow["specialTurnType"]!.Value is (byte)0 && ChrPort.SetNeutral(neutralRow) == 0);
+        neutralRow["sideUndulationLimit"]!.Value = (byte)30;
+        neutralRow["undulationCorrectGain"]!.Value = 0.1f;
+        neutralRow["isUseFootIKNormalByUnduration"]!.Value = (byte)1;
+        neutralRow["useUndulationAddAnimFB"]!.Value = (byte)0;
+        Check("NpcParam: the template's slow stance recovery, longer steps and sideways lean on slopes give way to what DS3's engine does",
+            ChrPort.SetNeutral(neutralRow) == 4 && neutralRow["saRecoveryRate"]!.Value is 99f && neutralRow["retargetMoveRate"]!.Value is 1f
+            && neutralRow["sideUndulationLimit"]!.Value is (byte)0 && neutralRow["isUseFootIKNormalByUnduration"]!.Value is (byte)0
+            && neutralRow["undulationCorrectGain"]!.Value is 0.1f && ChrPort.SetNeutral(neutralRow) == 0);
         // A template row that refers to another character's resources doesn't pass them on.
         var swapDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.ResourceSwapFields)
@@ -1094,6 +1097,8 @@ public static class EnemySelfTest
             (PARAMDEF.DefType.u8, "isSoulGetByBoss", "isHitRumble", (byte)1), (PARAMDEF.DefType.u8, "isMultModeBoss", "isSoulGetByBoss", (byte)0),
             (PARAMDEF.DefType.f32, "maxAnkleAngle", "darkGuardCutRate", 60f), (PARAMDEF.DefType.u8, "subNpcType", "freezeGuardResist", (byte)75),
             (PARAMDEF.DefType.s16, "staminaGuardDefVal", "paintRenderTargetSize", (short)64), (PARAMDEF.DefType.s8, "subClothUpdateOffset", "clothOffLodLevel", (sbyte)-1),
+            (PARAMDEF.DefType.u8, "turnVelocityType", "specialTurnType", (byte)1), (PARAMDEF.DefType.f32, "subTurnVelocity", "specialTurnDistanceThreshold", 8f),
+            (PARAMDEF.DefType.u8, "isEnableDropSoulCapture", "doesAlwaysUseSpecialTurn", (byte)1), (PARAMDEF.DefType.u8, "maxUndurationAng", "forwardUndulationLimit", (byte)30),
         ];
         foreach (var m in misnamed)
         {

@@ -2881,6 +2881,15 @@ public static partial class ChrPort
         // The size of the texture blood, water and dirt are painted on (256 for most, 64 to 128 for small ones; +0x8aa092,
         // +0x4cfa61), and the model detail from which cloth stands still (-1 on nearly all: never; +0x88f0f2, +0x3f2b82).
         ["staminaguarddefval"] = "paintrendertargetsize", ["subclothupdateoffset"] = "clothofflodlevel",
+        // Turning round by walking an arc instead of on the spot: the kind (0x158), from how far off the target (0x15c: 999
+        // on rows of kind 0 in both games) and "always, with no way there either" (0x148 bit 7). DS3 gives kind 1 to its
+        // Old Demon King, demons, Storm King, Sandworm, Dancer and walking mimics, all of them with the "always" bit (and
+        // nobody else has it), and to Vordt from 8 m. They stood and turned like tops: 0 was set on every ported row.
+        ["turnvelocitytype"] = "specialturntype", ["subturnvelocity"] = "specialturndistancethreshold",
+        ["isenabledropsoulcapture"] = "doesalwaysusespecialturn",
+        // How far a body leans with the slope it stands on (+0x8aaac0; Elden Ring +0x3c76e0). The rest of that rule is
+        // among NeutralFields.
+        ["maxundurationang"] = "forwardundulationlimit",
     };
 
     /// <summary>
@@ -3103,12 +3112,19 @@ public static partial class ChrPort
     /// <item>retargetMoveRate: scales the ground its moves cover (1.3 on the Carthus swordsmen and the Ghrus, 0.85 on the
     /// dogs) when its clips are retargeted from another character's; the port plays its own.</item>
     /// <item>isSkipWeakDamageAnim: no flinch from a hit on a weak part.</item>
-    /// <item>doesAlwaysUseSpecialTurn, specialTurnType: Elden Ring's turning in place by a walk around, which DS3 lacks.</item>
+    /// <item>sideUndulationLimit: a DS3 body leans forward and back with the slope it faces and never sideways (DS3
+    /// +0x8aaac0 takes the ground's direction in the plane of up and ahead only, up to maxUndurationAng). Elden Ring has a
+    /// second angle for sideways: skeletons on a stair leaned up to 30 degrees to the side.</item>
+    /// <item>undulationCorrectGain: how fast it leans, a tenth of the way each step in DS3 (the 0.1 at +0x3d7ed70), which is
+    /// also Elden Ring's usual value.</item>
+    /// <item>isUseFootIKNormalByUnduration, useUndulationAddAnimFB: Elden Ring's leaning by where the feet landed, or by
+    /// a lean animation of its own; DS3 leans by the ground under the body.</item>
     /// </list>
     /// </summary>
     internal static readonly (string Field, double Value)[] NeutralFields =
     [
-        ("saRecoveryRate", 99), ("retargetMoveRate", 1), ("isSkipWeakDamageAnim", 0), ("doesAlwaysUseSpecialTurn", 0), ("specialTurnType", 0),
+        ("saRecoveryRate", 99), ("retargetMoveRate", 1), ("isSkipWeakDamageAnim", 0),
+        ("sideUndulationLimit", 0), ("undulationCorrectGain", 0.1), ("isUseFootIKNormalByUnduration", 0), ("useUndulationAddAnimFB", 0),
     ];
 
     /// <summary>Sets every <see cref="NeutralFields"/> field; returns how many changed.</summary>
@@ -3117,7 +3133,8 @@ public static partial class ChrPort
         int changed = 0;
         foreach (var (name, value) in NeutralFields)
         {
-            if (Cell(er, name) is not { Value: not null and not byte[] } cell || Convert.ToDouble(cell.Value) == value)
+            if (Cell(er, name) is not { Value: not null and not byte[] } cell
+                || Equals(cell.Value, Convert.ChangeType(value, cell.Value.GetType())))
                 continue;
             Set(cell, value);
             changed++;
@@ -3243,21 +3260,24 @@ public static partial class ChrPort
     }
 
     /// <summary>
-    /// DS3's capsule size on a ported row. Both games name the capsule against the map hitHeight / hitRadius; Elden Ring
-    /// adds a second one against other characters (chrHitHeight / chrHitRadius), which DS3 doesn't have: it is scaled
-    /// by the same ratio, so the template's relation between the two stays. Up to 1.0.410 the row kept the template's
-    /// capsule (Ariandel's wolf: 1.2 / 0.6 for DS3's 1.7 / 0.55).
+    /// The two capsules of a character, DS3's names and Elden Ring's: the one against the map and the one other characters
+    /// bump into. Paramdex calls DS3's second one subHitHeight / subHitRadius; it sits where Elden Ring's sits (0x150 and
+    /// 0x154, 4 bytes before as every field there).
+    /// </summary>
+    internal static readonly (string Ds3, string Er)[] BodySizes =
+        [("hitHeight", "hitHeight"), ("hitRadius", "hitRadius"), ("subHitHeight", "chrHitHeight"), ("subHitRadius", "chrHitRadius")];
+
+    /// <summary>
+    /// DS3's capsule sizes on a ported row (<see cref="BodySizes"/>); a size DS3 leaves at 0 stays the template's. Up to
+    /// 1.0.410 the row kept the template's capsules (Ariandel's wolf: 1.2 / 0.6 for DS3's 1.7 / 0.55). After that the
+    /// second one was the template's, scaled by how much the first one changed. DS3 makes it slimmer on the characters
+    /// you fight up close: the Dragonslayer Armour's radius is 0.5 m inside a body of 1.5 m, the Dancer's 1.2 inside 1.8.
     /// </summary>
     public static void CopyBodySize(PARAM.Row ds3, PARAM.Row row)
     {
-        foreach (var (field, chrField) in new[] { ("hitHeight", "chrHitHeight"), ("hitRadius", "chrHitRadius") })
-        {
-            if (Cell(ds3, field)?.Value is not float size || size <= 0 || Cell(row, field) is not { Value: float old } to)
-                continue;
-            Set(to, size);
-            if (old > 0 && Cell(row, chrField) is { Value: float chr } chrCell && chr > 0)
-                Set(chrCell, chr * size / old);
-        }
+        foreach (var (from, to) in BodySizes)
+            if (Cell(ds3, from)?.Value is float size and > 0 && Cell(row, to) is { Value: float } cell)
+                Set(cell, size);
     }
 
     /// <summary>
