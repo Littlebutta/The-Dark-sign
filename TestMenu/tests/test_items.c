@@ -91,6 +91,10 @@ static void lookup_tests(void)
     players.asked = 0;
     CHECK(dks_sets_find(sets, 3, 1039298900u, &last) == boss && players.asked == 0); /* only the menu's set is asked again */
     CHECK(dks_sets_find(sets, 3, 1039298902u, &last) == 0);
+    /* After a loading screen the menu's set can stand elsewhere: the one kept from before is no longer among the sets. */
+    DksChrSetEntry reloaded[] = {{(DksChrSet *)&players, {0, 0}}, {(DksChrSet *)&spawned, {0, 0}}};
+    last = (DksChrSet *)&reloaded;
+    CHECK(dks_sets_find(reloaded, 2, 1039298900u, &last) == boss && last == (DksChrSet *)&spawned);
 }
 
 static void fight_tests(void)

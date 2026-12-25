@@ -35,7 +35,8 @@ struct DksChrSet { const DksChrSetCalls *calls; };
 typedef struct { DksChrSet *set; uint64_t rest[2]; } DksChrSetEntry;
 
 /* The character with this entity number in one of the sets, 0 when none has it. *last is the set the search before found
-   its character in (NULL: none yet): only that one is asked again, since the creator puts all of them in one. */
+   its character in (NULL: none yet): only that one is asked again while it is
+   among the sets, since the creator puts all of them in one. */
 uintptr_t dks_sets_find(const DksChrSetEntry *sets, int32_t count, uint32_t entity, DksChrSet **last);
 
 /* 1 once the scripts find the menu's characters; hooks the game's function the first time it is called. 0 when the game's

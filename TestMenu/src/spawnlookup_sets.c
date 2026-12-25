@@ -20,9 +20,13 @@ static uintptr_t in_set(DksChrSet *set, uint32_t entity)
 
 uintptr_t dks_sets_find(const DksChrSetEntry *sets, int32_t count, uint32_t entity, DksChrSet **last)
 {
+    DksChrSet *only = NULL; /* the set of the search before, while the game still has it: a loading screen may bring another */
+    for (int32_t i = 0; i < count && !only; i++)
+        if (sets[i].set == *last)
+            only = *last;
     for (int32_t i = 0; i < count; i++) {
         DksChrSet *set = sets[i].set;
-        if (!set || (*last && set != *last))
+        if (!set || (only && set != only))
             continue;
         uintptr_t chr = in_set(set, entity);
         if (chr) {
