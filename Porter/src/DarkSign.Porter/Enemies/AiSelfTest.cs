@@ -461,6 +461,7 @@ public static class AiSelfTest
                         {
                             "IsSearchTarget" or "IsInterupt" => target,
                             "IsSearchLowState" => false,
+                            "IsValidPlatoon" => own == 1, "IsPlatoonLeader" => targets == 1,
                             "HasSpecialEffectId" => (double)r[a + 3]! == ((string)r[a + 2]! == "TARGET_SELF" ? own : targets),
                             "GetHpRate" => health,
                             "GetEventRequest" => 100.0,
@@ -559,6 +560,45 @@ public static class AiSelfTest
         var byOrder = HksChunk.Read(orders.Write()).GlobalFunctions()["common10000_Logic"];
         Check("AI: a map script's order goes to a DS3 enemy's own scripts, Elden Ring's own walks home by it",
             ordered && Does(byOrder, true, 0, 0, 1, 102) == "COMMON_EasySetup3 ai" && Does(byOrder, true, 0, 0, 1, 2) == "Goes home" && !OnlyEldenRing.PatchOrders(interrupts));
+
+        // Without a fight, Elden Ring's idle script in little: in a marching group it stands within a metre of its place, or
+        // walks there; alone it wanders (move type 6, here the second value) or stands, and goes home from too far away.
+        static HksChunk.Function Idle(string[] names, double[] numbers, params uint[] instructions) => new()
+        {
+            Fixed = [.. new byte[7], 11, .. new byte[12]],
+            Constants = [.. names.Select(HksChunk.Constant.Text), .. numbers.Select(HksChunk.Constant.Number)],
+            Instructions = [.. instructions],
+        };
+        static uint Load(int constant, int to) => 1u | (uint)constant << 6 | (uint)to << 24;
+        var idleScript = HksChunk.Read(Script([],
+            ("NonBattleAct_Activate", Idle(["IsValidPlatoon", "PLAN_PLATOON_COMMAND__MOVE", "GetDist", "TARGET_TEAM_LEADER", "GOAL_COMMON_Stay", "TARGET_SELF",
+                    "GOAL_COMMON_MoveToSomewhere", "AI_DIR_TYPE_CENTER", "NonBattleAct_Common"], [1],
+                Op(11, 3, 0, K), Op(25, 3, 2, 2), Get(1, 5), Op(11, 6, 0, K + 2), Get(3, 8), Op(25, 6, 3, 2), Load(9, 7), Op(22, 0, 6, 7), PathActs.JumpTo(8, 13),
+                Get(4, 8), Get(5, 9), Op(25, 8, 2, 1), HksChunk.Return,
+                Get(6, 8), Get(7, 9), Op(0, 10, 7, 0), Op(25, 8, 3, 1), HksChunk.Return,
+                Get(8, 8), Op(0, 9, 0, 0), Op(25, 8, 2, 1), HksChunk.Return)),
+            ("NonBattleAct_Common", Idle(["GetMovePointEffectRange", "Goes home", "Wanders", "Stands"], [6, 12, 2],
+                Op(11, 2, 0, K), Op(25, 2, 2, 2), Op(21, 0, 1, K + 4), PathActs.JumpTo(3, 12), Op(23, 0, K + 5, 2), PathActs.JumpTo(5, 9),
+                Get(1, 3), Op(25, 3, 1, 1), HksChunk.Return, Get(2, 3), Op(25, 3, 1, 1), HksChunk.Return,
+                Op(11, 2, 0, K), Op(25, 2, 2, 2), Load(6, 3), Op(22, 0, 3, 2), PathActs.JumpTo(16, 20),
+                Get(1, 4), Op(25, 4, 1, 1), HksChunk.Return, Get(3, 4), Op(25, 4, 1, 1), HksChunk.Return)),
+            ("NonBattleAct_Interupt", Idle(["IsInterupt", "INTERUPT_MovedEnd_OnFailedPath", "SetNonBattleWalkAroundMode", "Gives up", "ClearSubGoal", "Goes on"], [],
+                Op(11, 3, 0, K), Get(1, 5), Op(25, 3, 3, 2), Op(24, 3, 3, 0), PathActs.JumpTo(4, 13), Op(11, 3, 0, K + 2), Op(25, 3, 2, 1), Get(3, 3), Op(25, 3, 1, 1), HksChunk.Return,
+                Op(11, 3, 1, K + 4), Op(25, 3, 2, 1), HksChunk.Return, Get(5, 3), Op(25, 3, 1, 1), HksChunk.Return))));
+        bool idlesAsDs3 = IdleActs.Patch(idleScript);
+        var idling = HksChunk.Read(idleScript.Write()).GlobalFunctions();
+        string Marches(int own, double distance, int action = 102) => Does(idling["NonBattleAct_Activate"], true, own, 0, 1, action, 0, distance);
+        string Alone(double type, double range, int action = 102) => Does(idling["NonBattleAct_Common"], true, 0, 0, 1, action, level: type, range: range);
+        string Ends(bool grouped, bool leads = false, int action = 102) => Does(idling["NonBattleAct_Interupt"], true, grouped ? 1 : 0, leads ? 1 : 0, 1, action);
+        Check("AI: where its way ends short a DS3 enemy in a marching group sets out again and its leader goes on, those without a group and Elden Ring's own give up",
+            Ends(true) == "ClearSubGoal ai" && Ends(true, true) == "Goes on" && Ends(false) == "Gives up" && Ends(true, action: 2) == "Gives up" && Ends(true, true, 2) == "Gives up");
+        Check("AI: a DS3 enemy its map's script takes out of a marching group (5002) goes its own way, the others and Elden Ring's own march on",
+            idlesAsDs3 && Marches(5002, 8) == "NonBattleAct_Common ai" && Marches(5002, 8, 2) == "GOAL_COMMON_MoveToSomewhere AI_DIR_TYPE_CENTER 1" && !IdleActs.Patch(interrupts));
+        Check("AI: a DS3 enemy in a marching group walks right up to its place and faces it there, Elden Ring's own stop a metre away",
+            Marches(0, 8) == "GOAL_COMMON_MoveToSomewhere AI_DIR_TYPE_CENTER 0.1" && Marches(0, 0.5) == "GOAL_COMMON_Stay TARGET_TEAM_FORMATION" && Marches(0, 0.5, 2) == "GOAL_COMMON_Stay TARGET_SELF");
+        Check("AI: a DS3 enemy wanders 5 m from its spot and goes back to it from 5 m, Elden Ring's own 12 m and 2 m",
+            Alone(6, 4) == "Wanders" && Alone(6, 5) == "Wanders" && Alone(6, 6) == "Goes home" && Alone(6, 6, 2) == "Wanders" && Alone(6, 12, 2) == "Goes home"
+            && Alone(0, 4) == "Stands" && Alone(0, 6) == "Goes home" && Alone(0, 4, 2) == "Goes home" && Alone(0, 1, 2) == "Stands");
 
         // Regions of the Cathedral (3502310), Archdragon Peak (32043xx) and the Archives (3412870) and an animation as large as one
         // (3003000): asked about, listed, counted from, passed to a script's own function; flag 13500320 and a map the port leaves out.
