@@ -10,6 +10,7 @@ public static partial class MapPortChecks
         yield return ("map text: a script's dialog, status and message lines name DS3's event text at 1,000,000,000 + the DS3 number, written in the line or passed in", TextInScripts);
         yield return ("map text: an area welcome line and a collision's positive area name point at DS3's place name, a negative one names its area, unnamed ground takes the map's main area", TextPlaces);
         yield return ("boss banners: DS3's banner types become Elden Ring's, with HEIR OF FIRE DESTROYED and LORD OF CINDER FALLEN in rows of their own", TextBanners);
+        yield return ("boss souls: DS3's reward of each ported boss is under the number its ported fight ends with, once, and a boss line without one is reported", BossRewards);
         yield return ("map text: a door's 'can't do that' message names DS3's event text and the prompt message is Elden Ring's", TextObjAct);
         yield return ("map text: DS3's text is merged into an Elden Ring text file, replacing an earlier run's and keeping Elden Ring's", TextMerge);
     }
@@ -145,6 +146,42 @@ public static partial class MapPortChecks
                && Convert.ToInt32(param[19]!["textId"].Value) == Ds3Banners.All[1].TextId && Convert.ToInt32(param[18]!["seId"].Value) == 988880000,
             "a row each, once, sorted, with DS3's words and sound: " + string.Join(" ", param.Rows.Select(r => r.ID)));
         Expect(Ds3Banners.All.Select(b => b.TextId).Distinct().Count() == 2 && Ds3Banners.All.All(b => MapText.IsOurs(b.TextId)), "the words have numbers of their own");
+    }
+
+    private static void BossRewards()
+    {
+        static PARAM Table(params string[] fields)
+        {
+            var def = new PARAMDEF { ParamType = "GAME_AREA_PARAM_ST", DataVersion = 1, FormatVersion = 203, Unicode = true, Fields = [] };
+            foreach (var f in fields)
+                def.Fields.Add(new PARAMDEF.Field(def, f.EndsWith("TextId") ? PARAMDEF.DefType.s32 : PARAMDEF.DefType.u32, f));
+            var param = new PARAM { ParamType = def.ParamType, Rows = [] };
+            param.ApplyParamdef(def);
+            return param;
+        }
+        // Paramdex spells DS3's field with a capital B.
+        var ds3 = Table("BonusSoul_single", "BonusSoul_multi");
+        foreach (var (id, souls) in new[] { (100, 15_000u), (3_000_800, 3000u), (4_000_800, 3000u), (4_000_830, 60_000u), (4_100_800, 100_000u) })
+        {
+            var row = new PARAM.Row(id, $"boss {id}", ds3.AppliedParamdef);
+            row["BonusSoul_single"].Value = souls;
+            row["BonusSoul_multi"].Value = souls + 1;
+            ds3.Rows.Add(row);
+        }
+        var er = Table("bonusSoul_single", "bonusSoul_multi", "foundBossTextId", "notFindBossTextId", "defeatBossFlagId");
+        foreach (var id in new[] { 10_000_800, 60_000_800 })
+            er.Rows.Add(new PARAM.Row(id, "", er.AppliedParamdef));
+
+        var rewards = BossSouls.Rewards(ds3, [(Ds3Id, ErId)]);
+        BossSouls.AddRows(er, rewards);
+        BossSouls.AddRows(er, rewards); // a second build
+        int first = ErId.EntityBase + 800, second = ErId.EntityBase + 830;
+        Expect(er.Rows.Select(r => r.ID).SequenceEqual(new[] { 10_000_800, 60_000_800, first, second }.Order()),
+            "the ported map's two bosses, no other map's and none of DS3's leftovers: " + string.Join(" ", er.Rows.Select(r => r.ID)));
+        Expect((uint)er[second]!["bonusSoul_single"].Value == 60_000 && (uint)er[second]!["bonusSoul_multi"].Value == 60_001
+               && (int)er[second]!["foundBossTextId"].Value == -1 && (uint)er[second]!["defeatBossFlagId"].Value == 0, "DS3's souls, no summon sign text");
+        var script = OneEvent(0, RunEvents.Make(2003, 12, first, (byte)23), RunEvents.Make(2003, 12, ErId.EntityBase + 860, (byte)23), RunEvents.Make(2003, 12, 0, (byte)23));
+        Expect(BossSouls.Unpaid(script, er).SequenceEqual([ErId.EntityBase + 860]), "a boss line that pays nothing is found");
     }
 
     private static void TextPlaces()
