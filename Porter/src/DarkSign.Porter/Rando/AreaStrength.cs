@@ -84,7 +84,7 @@ public sealed class AreaStrength
     /// </summary>
     public int Fit(int npcParam, int? level)
     {
-        if (level is not { } to || Of(npcParam) is not { } from || from == to)
+        if (level is not { } to || !_health.ContainsKey(to) || Of(npcParam) is not { } from || from == to)
             return npcParam;
         if (_made.TryGetValue((npcParam, to), out int made))
             return made;

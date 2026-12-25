@@ -213,7 +213,7 @@ public static class RandoSelfTest
               && Get(npc, made, "getSoul") == 500 && Get(npc, 71100000, "spEffectID2") == Ds3First && npc.Rows.Zip(npc.Rows.Skip(1)).All(p => p.First.ID < p.Second.ID),
             $"strength: a DS3 boss of the first area in Altus is as strong as Altus, in a row of his own ({made}: {Get(npc, made, "getSoul")} souls)");
         check(strength.Fit(71100000, Altus) == made && strength.Fit(71100001, Altus) == 71109998 && strength.Fit(30000000, First) == 30000000
-              && strength.Fit(72000000, Altus) == 72000000 && strength.Fit(30000000, null) == 30000000 && strength.Rows == 2,
+              && strength.Fit(72000000, Altus) == 72000000 && strength.Fit(30000000, null) == 30000000 && strength.Fit(30000000, 7123) == 30000000 && strength.Rows == 2,
             "strength: one row for each character and level; who has the level, has none of his own or goes nowhere known keeps his row");
 
         // Pontiff in Margit's arena: he and the clone his scripts bring in get the arena's level, a plain enemy beside him his spot's, and one on a person's spot the map's.
