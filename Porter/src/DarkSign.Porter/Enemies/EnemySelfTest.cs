@@ -32,11 +32,11 @@ public static class EnemySelfTest
         var shapes = new Dictionary<string, ChrPort.Shape> { ["c4300"] = human, ["c4310"] = human, ["c4410"] = dog, ["c3080"] = imp };
         // Behaviour variations stay five digits (both games' highest: Elden Ring 91000, DS3 99900). Up to 1.0.368 a
         // ported enemy got its character ID * 100 (Pontiff c7105 = 710500, rows 910500010...) and no hit found its row.
-        Check("attack variation: a ported enemy gets its character ID * 10, the next free one of its ten when taken, never six digits",
+        Check("attack variation: a ported enemy gets its character ID * 10, the next free one of its ten when taken, never six digits, else from 9001 and never a round hundred (the game answers for the other ninety-nine from there)",
             AttackParamPort.ChooseVariation(new HashSet<int>(), 7105 * 10) == 71050
             && AttackParamPort.ChooseVariation(new HashSet<int> { 70000 }, 7000 * 10) == 70001
             && AttackParamPort.ChooseVariation(new HashSet<int> { 71050 }, 7105 * 10) == 71051
-            && AttackParamPort.ChooseVariation(new HashSet<int>(), 7105 * 100) == 9000
+            && AttackParamPort.ChooseVariation(new HashSet<int>(), 7105 * 100) == 9001
             && AttackParamPort.RowId(2, 71050, 10) == 271050010 && AttackParamPort.RowId(2, 710500, 10) == -1);
         // Material numbers as Elden Ring's models carry them (vanilla c4340: 0-12, 2, 14-17). DS3 leaves 0 in every
         // material, and up to 1.0.383 ported models kept those 0s: enemies drew untextured until frostbite redrew them.

@@ -1659,6 +1659,7 @@ public static class ArtSelfTest
         Check(lengths[330].SetEquals([16, 24]) && lengths[67].SetEquals([8]), "events: every length the template writes a type at is known (FP charge 330: 16 and 24 bytes)");
         MovesetPort.MergeChecks(Check);
         SwingOrder.Checks(Check);
+        AttackNumbers.Checks(Check);
         // Guard windows: DS3's JumpTable 3 (judge 430 one-handed, 440 two-handed) comes over with Elden Ring's judge
         // (460 / 470) in the template's JumpTable layout and group; a DS3 judge without a twin (600) is left out.
         {
