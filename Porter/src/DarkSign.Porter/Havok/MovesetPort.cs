@@ -492,7 +492,9 @@ public static partial class MovesetPort
         Console.WriteLine(HitEffectPort.AddRows(er.Get("HitEffectSfxConceptParam"), er.Get("HitEffectSfxParam"), ds3Npc, ds3HitMaterials, ds3HitEffects, effects.Effects));
         var (wetLook, wetLog) = WetLook.AddRows(er.Get("WetAspectParam"), ds3.Get("WetAspectParam"));
         Console.WriteLine(wetLog);
-        Console.WriteLine(ProgramEffects.Write(ctx.ModPath(ProgramEffects.FileName), effects.Effects, wetLook));
+        var (falls, fallLog) = FallCurves.AddRows(er.Get(FallCurves.Table), ds3.Get(FallCurves.Table));
+        Console.WriteLine(fallLog);
+        Console.WriteLine(ProgramEffects.Write(ctx.ModPath(ProgramEffects.FileName), effects.Effects, wetLook, falls));
         if (mapEffects.Count > 0)
             try { Console.WriteLine(Maps.MapSfx.WriteTable(ctx, mapEffects, effects)); }
             catch (Exception e) when (e is not OutOfMemoryException) { Console.WriteLine($"map effects: table not written ({e.Message}); the maps get no DS3 effects"); }

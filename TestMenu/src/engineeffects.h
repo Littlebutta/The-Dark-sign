@@ -42,6 +42,25 @@ uint8_t dks_wet_line(const char *line);
    Pure, for the tests. */
 void dks_drop_code(const uint8_t original[DKS_DROP_CODE_SIZE], uint8_t code[DKS_DROP_CODE_SIZE]);
 
+/* What a fall does to the player: a share of all health by the height, times what the equipment load, one attribute and
+   dexterity make of it; the four are rows of CalcCorrectGraph whose numbers stand in the code, one after the other. */
+#define DKS_FALL_CODE_SIZE 224
+
+/* The two heights it goes by, in metres: below the first a fall hurts nobody, and from the second an enemy loses all its
+   health (a player dies from 20 m in both games). */
+typedef struct { float harmless, full; } DksFallHeights;
+#define DKS_ER_FALL_HEIGHTS {16.0f, 30.0f}
+#define DKS_DS3_FALL_HEIGHTS {5.0f, 15.0f}
+
+/* Whether these bytes are that function's. Pure, for the tests. */
+int dks_is_fall_function(const uint8_t code[DKS_FALL_CODE_SIZE]);
+
+/* Its code for DS3's four rows, the first of which this is; the attribute becomes endurance. Pure, for the tests. */
+void dks_fall_code(const uint8_t original[DKS_FALL_CODE_SIZE], uint32_t first_row, uint8_t code[DKS_FALL_CODE_SIZE]);
+
+/* Reads one line of the list ("falls<TAB>900210"); DS3's first row, 0 = not that line. */
+uint32_t dks_falls_line(const char *line);
+
 /* Starts the background thread that switches all of them with the DS3 run (Windows only). */
 void dks_engineeffects_start(void);
 

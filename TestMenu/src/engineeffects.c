@@ -17,7 +17,13 @@
    Firelink's crow does again (Porter Maps/CrowTrades.cs). But the menu writes that record after the scripts have run, and
    the event manager clears it before they run again (+0x6002e0, called from +0x5e5e82), so no script ever sees a player's
    drop. The clearing starts with "is there one?": now that question also ages the record, and it is cleared at the eighth
-   asking instead of the first. Nothing else reads it. */
+   asking instead of the first. Nothing else reads it.
+
+   Falls: in DS3 a drop of 5 m hurts already (player +0x634bc0, enemies +0x634b30), in Elden Ring only one of 16 m, where
+   people jump (+0x68f060 asks "too low to hurt?" for both). Both kill a player from 20 m. An enemy loses
+   (height / 15 m)^1.8 of its health in DS3, (height / 30 m)^1.8 in Elden Ring (+0x687fa0). The two heights are numbers in the
+   program's data that nothing else reads. The player's share comes from the same four curves in both (+0x688030), rows 210-213
+   of CalcCorrectGraph: DS3's are in the same param under numbers of their own (Porter FallCurves.cs). */
 #include <windows.h>
 #include <emmintrin.h>
 #include <stdint.h>
@@ -38,11 +44,25 @@
 /* push rbx / sub rsp,20h / cmp byte [rcx+3Ch],0 / mov rbx,rcx / je <ret> / xorps xmm0,xmm0: once in the exe (2026-12-25). */
 #define PAT_DROP "40 53 48 83 EC 20 80 79 3C 00 48 8B D9 74 ?? 0F 57 C0"
 
+/* The start of the function that gives a player's share of health lost in a fall, up to its first row: once in the exe, as the
+   next two (2026-12-25). */
+#define PAT_FALL_PLAYER "48 8B C4 48 89 58 08 48 89 70 10 57 48 83 EC 70 0F 29 70 E8 48 8B DA 0F 29 78 D8 BA D2 00 00 00"
+
+/* movss xmm1,[16.0] / comiss xmm1,xmm0 / seta al / ret: "too low to hurt?" */
+#define PAT_FALL_HARMLESS "F3 0F 10 0D ?? ?? ?? ?? 0F 2F C8 0F 97 C0 C3"
+#define FALL_HARMLESS_OFFSET 4
+
+/* The start of the function that gives an enemy's share, up to divss xmm6,[30.0]. */
+#define PAT_FALL_ENEMY "40 53 48 83 EC 40 0F 29 74 24 30 48 8B DA 0F 28 F0 0F 29 7C 24 20 F3 0F 5E 35 ?? ?? ?? ??"
+#define FALL_ENEMY_OFFSET 26
+
 #define LINE 16
 _Static_assert(LINE == DKS_DROP_CODE_SIZE, "the drop record's change is one line");
 
 static uint32_t g_souls;
 static uint8_t g_wet;
+static uint32_t g_falls;
+static float *g_harmless, *g_full; /* the two heights of falls */
 
 static void read_list(void)
 {
@@ -60,6 +80,8 @@ static void read_list(void)
             g_souls = dks_souls_line(line);
         if (!g_wet)
             g_wet = dks_wet_line(line);
+        if (!g_falls)
+            g_falls = dks_falls_line(line);
     }
     fclose(f);
 }
@@ -96,17 +118,18 @@ static uintptr_t find_drop(void)
     return 0;
 }
 
-static uintptr_t called_from(uintptr_t call)
+/* What the last four bytes of an instruction point at, counted from its end. */
+static uintptr_t points_at(uintptr_t distance_at)
 {
     int32_t distance;
-    memcpy(&distance, (const void *)(call + 1), sizeof distance);
-    return call + 5 + (intptr_t)distance;
+    memcpy(&distance, (const void *)distance_at, sizeof distance);
+    return distance_at + sizeof distance + (intptr_t)distance;
 }
 
 static uintptr_t find_wet(void)
 {
     uintptr_t site = g_wet ? dks_find_in_game(PAT_WET_CALL) : 0;
-    uintptr_t at = site ? called_from(site + WET_CALL_OFFSET) : 0;
+    uintptr_t at = site ? points_at(site + WET_CALL_OFFSET + 1) : 0;
     if (at && at % LINE == 0 && dks_is_wet_function((const uint8_t *)at))
         return at;
     dks_log("wet look: %s; Elden Ring's is kept", g_wet ? "the function wasn't found (another game version?)" : "not in darksign_engine_effects.tsv");
@@ -130,40 +153,104 @@ static int write_wet(uintptr_t at, const uint8_t code[DKS_WET_CODE_SIZE])
     return write_line(at, code);
 }
 
+static uintptr_t find_falls(void)
+{
+    static const DksFallHeights er = DKS_ER_FALL_HEIGHTS;
+    if (!g_falls) {
+        dks_log("falls: not in darksign_engine_effects.tsv; Elden Ring's are kept");
+        return 0;
+    }
+    uintptr_t player = dks_find_in_game(PAT_FALL_PLAYER), harmless = dks_find_in_game(PAT_FALL_HARMLESS), enemy = dks_find_in_game(PAT_FALL_ENEMY);
+    if (player && harmless && enemy && player % LINE == 0 && dks_is_fall_function((const uint8_t *)player)) {
+        g_harmless = (float *)points_at(harmless + FALL_HARMLESS_OFFSET);
+        g_full = (float *)points_at(enemy + FALL_ENEMY_OFFSET);
+        if ((uintptr_t)g_harmless % sizeof(float) == 0 && (uintptr_t)g_full % sizeof(float) == 0 && *g_harmless == er.harmless && *g_full == er.full)
+            return player;
+    }
+    dks_log("falls: the functions weren't found (another game version?); Elden Ring's are kept");
+    return 0;
+}
+
+static int write_height(float *at, float metres)
+{
+    DWORD old = 0, ignored;
+    if (!VirtualProtect(at, sizeof *at, PAGE_READWRITE, &old)) {
+        dks_log("falls: VirtualProtect failed (%lu); left as they are", GetLastError());
+        return 0;
+    }
+    *(volatile float *)at = metres;
+    VirtualProtect(at, sizeof *at, old, &ignored);
+    return 1;
+}
+
+/* Each changed number lies within one 16-byte line, and each on its own is a fall the game can work out. */
+static int write_falls(uintptr_t at, const uint8_t code[DKS_FALL_CODE_SIZE])
+{
+    static const DksFallHeights er = DKS_ER_FALL_HEIGHTS, ds3 = DKS_DS3_FALL_HEIGHTS;
+    const DksFallHeights *heights = dks_is_fall_function(code) ? &er : &ds3;
+    for (int line = 0; line < DKS_FALL_CODE_SIZE; line += LINE)
+        if (memcmp((const void *)(at + line), code + line, LINE) != 0 && !write_line(at + line, code + line))
+            return 0;
+    return write_height(g_harmless, heights->harmless) && write_height(g_full, heights->full);
+}
+
+/* One thing that is switched: where it is (0 = not found, or it couldn't be written), its bytes in both games, and what writes
+   them. */
+struct part {
+    const char *name;
+    int (*write)(uintptr_t at, const uint8_t *code);
+    uintptr_t at;
+    uint8_t er[DKS_FALL_CODE_SIZE], ds3[DKS_FALL_CODE_SIZE]; /* the longest */
+};
+
 static DWORD WINAPI run(LPVOID unused)
 {
     (void)unused;
+    static struct part souls = {.name = "souls", .write = write_line}, wet = {.name = "wet bodies", .write = write_wet},
+                       drop = {.name = "items on the ground", .write = write_line}, falls = {.name = "falls", .write = write_falls};
+    struct part *parts[] = {&souls, &wet, &drop, &falls};
+    enum { PARTS = sizeof parts / sizeof *parts };
     read_list();
-    uintptr_t base = (uintptr_t)GetModuleHandleW(NULL), souls = find_souls(), wet = find_wet(), drop = find_drop();
-    uint8_t er_drop[DKS_DROP_CODE_SIZE], ds3_drop[DKS_DROP_CODE_SIZE];
-    uint8_t er_souls[DKS_SOULS_CODE_SIZE], ds3_souls[DKS_SOULS_CODE_SIZE], er_wet[DKS_WET_CODE_SIZE], ds3_wet[DKS_WET_CODE_SIZE];
-    if (souls) {
-        memcpy(er_souls, (const void *)souls, sizeof er_souls);
-        dks_souls_code(g_souls, ds3_souls);
-        dks_log("souls effect: eldenring.exe+%llx, DS3's is %u", (unsigned long long)(souls - base), g_souls);
+    uintptr_t base = (uintptr_t)GetModuleHandleW(NULL);
+    if ((souls.at = find_souls()) != 0) {
+        memcpy(souls.er, (const void *)souls.at, DKS_SOULS_CODE_SIZE);
+        dks_souls_code(g_souls, souls.ds3);
+        dks_log("souls effect: eldenring.exe+%llx, DS3's is %u", (unsigned long long)(souls.at - base), g_souls);
     }
-    if (wet) {
-        memcpy(er_wet, (const void *)wet, sizeof er_wet);
-        dks_wet_code(er_wet, g_wet, ds3_wet);
-        dks_log("wet look: eldenring.exe+%llx, DS3's rows are %u higher", (unsigned long long)(wet - base), g_wet);
+    if ((wet.at = find_wet()) != 0) {
+        memcpy(wet.er, (const void *)wet.at, DKS_WET_CODE_SIZE);
+        dks_wet_code(wet.er, g_wet, wet.ds3);
+        dks_log("wet look: eldenring.exe+%llx, DS3's rows are %u higher", (unsigned long long)(wet.at - base), g_wet);
     }
-    if (drop) {
-        memcpy(er_drop, (const void *)drop, sizeof er_drop);
-        dks_drop_code(er_drop, ds3_drop);
-        dks_log("items left on the ground: eldenring.exe+%llx, scripts get to see them", (unsigned long long)(drop - base));
+    if ((drop.at = find_drop()) != 0) {
+        memcpy(drop.er, (const void *)drop.at, DKS_DROP_CODE_SIZE);
+        dks_drop_code(drop.er, drop.ds3);
+        dks_log("items left on the ground: eldenring.exe+%llx, scripts get to see them", (unsigned long long)(drop.at - base));
     }
-    for (int applied = 0; souls || wet || drop; Sleep(1000)) {
+    if ((falls.at = find_falls()) != 0) {
+        memcpy(falls.er, (const void *)falls.at, DKS_FALL_CODE_SIZE);
+        dks_fall_code(falls.er, g_falls, falls.ds3);
+        dks_log("falls: eldenring.exe+%llx, heights at +%llx and +%llx, DS3's curves are rows %u-%u", (unsigned long long)(falls.at - base),
+                (unsigned long long)((uintptr_t)g_harmless - base), (unsigned long long)((uintptr_t)g_full - base), g_falls, g_falls + 3);
+    }
+    int found = 0;
+    for (int i = 0; i < PARTS; i++)
+        found |= parts[i]->at != 0;
+    for (int applied = 0; found; Sleep(1000)) {
         int in_ds3 = dks_get_event_flag(DKS_FLAG_DS3_RUN_ACTIVE);
         if (in_ds3 < 0 || (in_ds3 != 0) == applied) /* no character loaded, or right already */
             continue;
         applied = in_ds3 != 0;
-        if (souls && !write_line(souls, applied ? ds3_souls : er_souls))
-            souls = 0;
-        if (wet && !write_wet(wet, applied ? ds3_wet : er_wet))
-            wet = 0;
-        if (drop && !write_line(drop, applied ? ds3_drop : er_drop))
-            drop = 0;
-        dks_log("engine effects:%s%s%s as in %s", souls ? " souls" : "", wet ? " wet bodies" : "", drop ? " items on the ground" : "", applied ? "DS3 (a DS3 run)" : "Elden Ring");
+        char names[96] = "";
+        found = 0;
+        for (int i = 0; i < PARTS; i++) {
+            struct part *part = parts[i];
+            if (part->at && !part->write(part->at, applied ? part->ds3 : part->er))
+                part->at = 0;
+            if (part->at)
+                snprintf(names + strlen(names), sizeof names - strlen(names), "%s%s", found++ ? ", " : "", part->name);
+        }
+        dks_log("engine effects: %s as in %s", names, applied ? "DS3 (a DS3 run)" : "Elden Ring");
     }
     return 0;
 }
