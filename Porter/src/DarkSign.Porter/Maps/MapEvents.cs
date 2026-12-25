@@ -430,7 +430,7 @@ public static class MapEvents
         int flagsNew = flags.Flags.Count + flags.Events.Count - flagsBefore;
         var seedNote = "\n  flag numbers: " + (flags.Seeded > 0 ? $"{flags.Seeded} kept from the seed table ({FlagMap.SeedFile})" : $"{flagsBefore} kept from the mod's table")
             + $", {flagsNew} new" + (flagsBefore == 0 ? "; WARN no seed table found: these numbers can differ from other builds, and a save's DS3 progress won't match" : "");
-        return "events:\n  " + result.Summary + "\n  " + statesNote + (DeathNote.Length > 0 ? "\n  " + DeathNote : "") + seedNote + (buttonNote.Length > 0 ? "\n  " + buttonNote : "") + (spNote.Length > 0 ? "\n  " + spNote : "")
+        return "events:\n  " + result.Summary + "\n  " + statesNote + (DeathNote.Length > 0 ? "\n  " + DeathNote : "") + (HitPartNote.Length > 0 ? "\n  " + HitPartNote : "") + seedNote + (buttonNote.Length > 0 ? "\n  " + buttonNote : "") + (spNote.Length > 0 ? "\n  " + spNote : "")
                + (kitNote.Length > 0 ? "\n  " + kitNote : "")
                + (objActNote.Length > 0 ? "\n  " + objActNote : "")
                + (objActSpNote.Length > 0 ? "\n  " + objActSpNote : "")
@@ -467,9 +467,31 @@ public static class MapEvents
         foreach (var id in slots.Select(s => s.Ds3).Distinct())
             if (ds3.Contains(ScriptPath(id)))
                 scripts[id] = EMEVD.Read(ds3.Read(ScriptPath(id)));
+        var common = ds3.Contains(CommonFunc) ? EMEVD.Read(ds3.Read(CommonFunc)) : null;
         if (ctx is not null)
+        {
             DeathNote = AddDeathRules(ctx, ds3, scripts);
-        return (scripts, ds3.Contains(CommonFunc) ? EMEVD.Read(ds3.Read(CommonFunc)) : null);
+            HitPartNote = NameHitParts(ctx, ds3, scripts, common);
+        }
+        return (scripts, common);
+    }
+
+    /// <summary>What <see cref="HitPartSwitches"/> did on the last read with a context ("" when no script switches parts).</summary>
+    public static string HitPartNote { get; private set; } = "";
+
+    /// <summary>The scripts' hit-mask lines name the parts of the body they mean (<see cref="HitPartSwitches"/>), before anything else reads them.</summary>
+    private static string NameHitParts(PorterContext ctx, GameArchives ds3, Dictionary<MapId, EMEVD> scripts, EMEVD? common)
+    {
+        try
+        {
+            var defs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common")));
+            return HitPartSwitches.Load(ctx, ds3, defs).Apply(scripts.Where(s => ds3.Contains(MapPorter.MsbPath(s.Key)))
+                .Select(s => HitPartSwitches.Of(ds3, s.Key, s.Value)).ToList(), common);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return $"FAIL hit parts: not read ({ex.Message}); bosses' parts that can't be hit yet (Gundyr's Pus of Man, the Greatwood's sacs) can be, or the wrong ones";
+        }
     }
 
     /// <summary>What <see cref="AddDeathRules"/> did on the last read with a context.</summary>
@@ -622,7 +644,9 @@ public static class MapEvents
                 return _kits;
             var defs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common")));
             _kitNotes.Clear();
-            return _kits = BossKits.Plan(ds3, defs, null, _kitNotes, (map, msb) => DeathEvents(ctx, ds3, map, msb));
+            var hitParts = HitPartSwitches.Load(ctx, ds3, defs);
+            return _kits = BossKits.Plan(ds3, defs, null, _kitNotes, (map, msb) => DeathEvents(ctx, ds3, map, msb),
+                (map, script) => hitParts.Apply([HitPartSwitches.Of(ds3, map, script)]));
         }
     }
 
