@@ -38,10 +38,11 @@ public static partial class MovesetPort
     /// <summary>Weapons whose motion category doesn't fit the row's byte, for the mod DLL (Mods\ER\motion-categories.txt).</summary>
     public const string WideTable = "motion-categories.txt";
 
-    // Event types that drive the behaviour (when a combo can continue, when the move can be cancelled, charging):
-    // JumpTable (0) IDs mean different things in the two games (Elden Ring's R1 chain window is JumpTable 115, which
-    // DS3 doesn't have, and DS3's full-length 108 isn't Elden Ring's), so a DS3 move copied with DS3's never chained.
-    // These come from the Elden Ring template, stretched onto the DS3 move's timeline between matching hits.
+    // Event types of the Elden Ring template that stay, stretched onto the DS3 move's timeline between matching hits: of the
+    // JumpTables (0) only what DS3's move can't say (see StateFlags and InputFlags), and the script's marks (67).
+    // Up to PR #670 every flag that opens an input was the template's too. The reason given in PR #28 was that DS3's numbers mean
+    // other things, since a move with DS3's own never chained. They don't: until PR #30, the same day, the events a move got from
+    // DS3 had no event group, and Elden Ring skips those. No flag of theirs was ever read.
     // Up to PR #668 the template's 608 and 800 were among them. 608 (AnimSpeedGradient, Elden Ring only) plays the clip faster:
     // 1.07 to 1.5 times in 378 of its 3,502 swings, 1.24, 1.13 and 1.6 times in the three parts of Lion's Claw, which many DS3
     // arts are built on. On DS3's clip it made DS3's move that much faster. 800 scales how far the clip moves the body; both games
@@ -69,6 +70,23 @@ public static partial class MovesetPort
     internal static readonly HashSet<int> StateFlags = [5, 7, 8, 18, 19, 24, 27, 39, 42, 50, 55, 56, 57, 59, 63, 65, 67, 72, 89, 90, 91, 94, 119];
 
     private static bool IsStateFlag(TAE.Event e) => StateFlags.Contains(ChrTae.JumpTableId(e));
+
+    /// <summary>
+    /// JumpTable (0) flags that open an input during a move: from when the next attack, block, roll, item, spell or step is taken
+    /// (4 both attacks of the right hand, 115 its light one, 116 its heavy one and the follow-up of a weapon art; 16, 103, 104, 117,
+    /// 118 and 121 the left hand; 22 guard, 26 roll and jump, 11 walking, 29 changing weapons, 31 and 107 items, 32 everything else)
+    /// and from when a press is remembered (1, 9, 10, 21, 25, 30, 87, 105, 106, 108, 111). Both programs do the same for each of them
+    /// (handlers read in Elden Ring 2.7.2, table +0x428C30, and DS3 1.15.2, +0x9AE3CC: the same action numbers opened or remembered,
+    /// under the same conditions; Elden Ring's jump and its other new actions go with DS3's roll and items), and 146 swings both
+    /// games have carry the same ones in the same order.
+    /// <para>They used to be the Elden Ring move's, stretched onto DS3's clip. That lands on DS3's moment only where the two moves
+    /// open their inputs in the same order: of 188 finished swings, half took the next attack, block or roll 0.1 to 0.6 s late, and
+    /// the light attack early, at Elden Ring's own 115. DS3's art follow-ups opened with the hit instead of after it.</para>
+    /// What only Elden Ring's player has (51, 66, 110, 113, 134) stays the template's.
+    /// </summary>
+    internal static readonly HashSet<int> InputFlags = [1, 4, 9, 10, 11, 16, 21, 22, 23, 25, 26, 29, 30, 31, 32, 87, 103, 104, 105, 106, 107, 108, 111, 112, 115, 116, 117, 118, 121];
+
+    private static bool IsInputFlag(TAE.Event e) => e.Type == 0 && InputFlags.Contains(ChrTae.JumpTableId(e));
 
     /// <summary>The effect port for SpEffect events in DS3 moves (set by Apply; null = DS3 IDs are left as they were).</summary>
     private static SpEffectPort? TaeEffects;
@@ -179,7 +197,7 @@ public static partial class MovesetPort
         return true;
     }
 
-    private static int _taeEffectEvents, _bulletEvents, _trailsOff, _poiseEvents, _stateFlags, _alikeAdded, _movementScales, _plainTurns, _bodySounds, _floorEvents, _footfalls, _soundsDropped, _guardWindows, _guardMoves, _guardUnmapped;
+    private static int _taeEffectEvents, _bulletEvents, _trailsOff, _poiseEvents, _stateFlags, _inputFlags, _alikeAdded, _movementScales, _plainTurns, _bodySounds, _floorEvents, _footfalls, _soundsDropped, _guardWindows, _guardMoves, _guardUnmapped;
 
     /// <summary>TAE JumpTable (type 0) ID both games open while a move guards; its argument (offset 8) is the guard's
     /// behaviour judge.</summary>
@@ -197,7 +215,7 @@ public static partial class MovesetPort
     /// come from the Elden Ring template (BehaviourTypes), so a DS3 move that guards kept its template's guard window or,
     /// when the template doesn't guard, none: the Giant Door Shield's Lockout (DS3 a250, guarding 0-4.8 s of its stance)
     /// was built on Elden Ring's stance art a614, which never guards, so the stance blocked nothing ("the block doesn't
-    /// seem to work all that well", 2026-11-29). Null when the DS3 move has no guard window (the template's stays).
+    /// seem to work all that well", 2026-11-29). Null when the DS3 move has no guard window that Elden Ring has a judge for.
     /// </summary>
     internal static List<TAE.Event>? Ds3GuardWindows(IEnumerable<TAE.Event> ds3Events, TAE.Event? layout, TAE.EventGroup? group)
     {
@@ -240,8 +258,8 @@ public static partial class MovesetPort
         if (ports.Count == 0)
             return;
 
-        var ds3Selectors = AnimIdMap.Ds3Selectors(ctx);
-        var erSelectors = AnimIdMap.ErSelectors(ctx);
+        var ds3Selectors = AnimIdMap.Ds3Selectors(ds3Archives);
+        var erSelectors = AnimIdMap.ErSelectors(erArchives);
         // Elden Ring animation ID -> DS3 ID, from selectors that hold exactly one ID in each game.
         var erToDs3 = new Dictionary<int, int>();
         foreach (var (name, ds3Ids) in ds3Selectors)
@@ -295,7 +313,7 @@ public static partial class MovesetPort
         Console.WriteLine($"moveset: DS3 parry judges {string.Join(" ", Ds3ParryJudges.Order())} -> Elden Ring {ErParryJudge}");
         TaeEffects = spEffects;
         EngineEffects = HksEffectIds(spEffects is null ? null : LoadHks(ctx));
-        _taeEffectEvents = _bulletEvents = _trailsOff = _poiseEvents = _stateFlags = _alikeAdded = _movementScales = _plainTurns = _bodySounds = _floorEvents = _footfalls = _soundsDropped = _guardWindows = _guardMoves = _guardUnmapped = 0;
+        _taeEffectEvents = _bulletEvents = _trailsOff = _poiseEvents = _stateFlags = _inputFlags = _alikeAdded = _movementScales = _plainTurns = _bodySounds = _floorEvents = _footfalls = _soundsDropped = _guardWindows = _guardMoves = _guardUnmapped = 0;
         ErBulletLengths = [];
         // Param changes wait until every file is written, so a failure leaves the weapons on their template moveset.
         var pointWeapons = new List<Action>();
@@ -1032,7 +1050,7 @@ public static partial class MovesetPort
                           $"{clipFixes} behaviour clip limits fitted, {early} still exit before DS3 does; per move: {timingReport}");
         Console.WriteLine($"moveset: animation files: {animFiles.Added} added over c0000_a9x and {animFiles.OverflowNames} (each binder takes {ClipBudget.AnimFileLimit}); " +
                           $"{sharedMovesets} movesets play {sharedMoves} moves from another moveset's file (no room for a file of their own)");
-        Console.WriteLine($"moveset: {portedGroups} movesets ported, {skippedGroups} skipped; attacks: {attackPort.Summary}; {_taeEffectEvents} DS3 SpEffect events with ported effects, {_trailsOff} that switch the weapon's streak off, {_poiseEvents} that carry a swing through a hit, {_stateFlags} for what the player can and can't do meanwhile, {_movementScales} that scale how far a move carries the player, {_plainTurns} stretches at DS3's plain turn speed, {_alikeAdded} moves with an event type their template never uses; " +
+        Console.WriteLine($"moveset: {portedGroups} movesets ported, {skippedGroups} skipped; attacks: {attackPort.Summary}; {_taeEffectEvents} DS3 SpEffect events with ported effects, {_trailsOff} that switch the weapon's streak off, {_poiseEvents} that carry a swing through a hit, {_stateFlags} for what the player can and can't do meanwhile, {_inputFlags} for when the next input is taken, {_movementScales} that scale how far a move carries the player, {_plainTurns} stretches at DS3's plain turn speed, {_alikeAdded} moves with an event type their template never uses; " +
                           $"{wideCategories.Count} weapons on categories above 255 (mod DLL)");
         Console.WriteLine($"moveset: steps: {_footfalls} footfalls, {_floorEvents} other marks a move leaves on the floor and {_bodySounds} sounds of steps and clothes are DS3's, at its moments; {soundPort.Ground?.Summary}");
         Console.WriteLine($"sounds: {_soundsDropped} DS3 sound events left out of the moves (no ported sound for their ID)");
@@ -1352,6 +1370,13 @@ public static partial class MovesetPort
                 _stateFlags++;
                 continue;
             }
+            // When the next input is taken (InputFlags). What stays open to the end of DS3's clip does so here too.
+            if (IsInputFlag(e) && ChrTae.JumpTable(bytes, 16) is { } input)
+            {
+                merged.Add(new TAE.Event(e.StartTime, e.EndTime > ds3Duration - 0.25f ? Math.Max(e.EndTime, ds3Duration) : e.EndTime, 0, e.Unk04, input, false) { Group = GroupFor(0) });
+                _inputFlags++;
+                continue;
+            }
             // How far the move carries the player.
             if (e.Type == MovementScale && bytes.Length >= 16)
             {
@@ -1408,13 +1433,15 @@ public static partial class MovesetPort
         // evenly when the two games swing a different number of times, so later swings keep their own whooshes.
         var ds3Hits = HitStarts(ds3Events);
         var erHits = HitStarts(erEvents);
+        // A few DS3 moves open no input at all (a loop another move ends): there the template's stay.
+        bool ds3Inputs = ds3Events.Any(IsInputFlag);
         // A move that plays DS3's own character and effect sounds drops Elden Ring's; its steps and what they raise are DS3's
         // whether it has any or not.
         // What the player can and can't do during a move is DS3's alone, and so is how fast it turns.
         // A weapon art is built on an unrelated one (Lion's Claw for many): none of its glow, voice, sounds and buffs are left.
         bool Theirs(TAE.Event e)
         {
-            if (IsStateFlag(e) || e.Type == ChrTae.TurnSpeedType || ds3Floor && FootEffects.IsFloorEvent(e.Type) || ds3Steps && MoveGround.IsBodySound(e))
+            if (IsStateFlag(e) || ds3Inputs && IsInputFlag(e) || e.Type == ChrTae.TurnSpeedType || ds3Floor && FootEffects.IsFloorEvent(e.Type) || ds3Steps && MoveGround.IsBodySound(e))
                 return false;
             if (ds3Effects.Contains(e.Type) || haveEffects && effectEvents.IsEffect(e.Type) && (otherMove || !wantedEffects.Contains(e.Type)))
                 return false;
@@ -1443,6 +1470,8 @@ public static partial class MovesetPort
             anim.EventGroups.Add(jumpGroup);
             groupOf[0] = jumpGroup;
         }
+        // A move that never guards in DS3 doesn't here either; one whose guard has no Elden Ring twin (a parry's 600) keeps the template's.
+        bool ds3Guards = ds3Events.Any(e => e.Type == 0 && IsGuardWindow(e));
         var guards = Ds3GuardWindows(ds3Events, jumpLayout, jumpGroup);
         if (guards is not null)
         {
@@ -1452,7 +1481,7 @@ public static partial class MovesetPort
         }
         foreach (var e in kept.Where(e => BehaviourTypes.Contains(e.Type)))
         {
-            if (guards is not null && e.Type == 0 && IsGuardWindow(e))
+            if (e.Type == 0 && IsGuardWindow(e) && (guards is not null || !ds3Guards))
                 continue;
             if (e.Type == 67 && FirstInt(e) is { } charge && ds3Charge.TryGetValue(charge, out var own))
             {
@@ -1490,6 +1519,8 @@ public static partial class MovesetPort
                 foreach (var e in kept.Where(e => SwingTypes.Contains(e.Type) && NearestHit(erHits, e.StartTime) == source))
                     merged.Add(Shifted(e, ds3Hits[d] - erHits[source]));
             }
+        if (ds3Inputs && ds3Hits.Count > 0)
+            stretch.FirstExit = merged.Where(e => IsInputFlag(e) && e.StartTime >= ds3Hits[^1] - 0.001f).Select(e => (float?)e.StartTime).Min();
         return merged.OrderBy(e => e.StartTime).ToList();
     }
 

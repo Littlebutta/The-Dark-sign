@@ -32,9 +32,23 @@ public static partial class MovesetPort
         byte[] shake = [0x41, 0, 8, 0, 0, 0, 0xC0, 0x40, 0, 0, 0x20, 0x41, 0, 0, 0, 0];
         var step = Merge([new(0f, 0.37f, 0, 0, Flag(8), false), new(0.6f, 2.17f, 0, 0, Flag(4), false), new(0.1f, 0.2f, 144, 0, shake, false),
             new(0.1f, 0.2f, 145, 0, [0x41, 0, 0, 0, 0, 0, 0, 0], false)], out var made);
-        check(step.Where(e => e.Type == 0 && StateFlags.Contains(Id(e))).ToList() is [{ StartTime: 0f, EndTime: 0.37f } dodge] && Id(dodge) == 8 && dodge.Group == flags && dodge.GetParameterBytes(false)[13] == 0
-              && step.Count(e => Id(e) is 4 or 22 or 134) == 3,
-            "merge: DS3's Quickstep can't be hit in its first 0.37 s and is as easy to interrupt as in DS3; the Elden Ring move keeps only when the next input is taken");
+        check(step.Where(e => e.Type == 0 && StateFlags.Contains(Id(e))).ToList() is [{ StartTime: 0f, EndTime: 0.37f } dodge] && Id(dodge) == 8 && dodge.Group == flags && dodge.GetParameterBytes(false)[13] == 0,
+            "merge: DS3's Quickstep can't be hit in its first 0.37 s and is as easy to interrupt as in DS3");
+        string Flags(IEnumerable<TAE.Event> events) => string.Join(" ", events.Where(e => e.Type == 0).Select(e => FormattableString.Invariant($"{Id(e)}@{e.StartTime:0.##}-{e.EndTime:0.##}")));
+        // Elden Ring's sword swing: "no input while falling" (134) lasts until the roll (26) opens.
+        var swing = new TAE.Animation(30000, new TAE.Animation.AnimMiniHeader.Standard(), "a023_030000.hkt") { EventGroups = [flags],
+            Events = [Er(0.43f, 0.53f, 1, new byte[16], flags), Er(0f, 0.87f, 0, Flag(134), flags), Er(0.57f, 0.7f, 0, Flag(115), flags), Er(0.7f, 2.77f, 0, Flag(4), flags), Er(0.73f, 2.77f, 0, Flag(107), flags), Er(0.87f, 2.77f, 0, Flag(26), flags), Er(0f, 0.3f, 0, Flag(3), flags)] };
+        string Next(List<TAE.Event> ds3, out MoveTiming.Stretch placed)
+        {
+            var anim = new TAE.Animation(30000, new TAE.Animation.AnimMiniHeader.Standard(), "a023_030000.hkt") { EventGroups = [flags], Events = [.. swing.Events] };
+            return Flags(MergeEvents(ds3, anim, new() { [0] = flags, [1] = flags }, EventLengths(anim.Events), EffectEvents.ForTest([], []), new FxrPort.Result(),
+                new SoundEvents(new SoundPort.Result(), null, null), 2.8f, out placed));
+        }
+        TAE.Event blow = new(0.47f, 0.6f, 1, 0, new byte[16], false);
+        string next = Next([blow, new(0.57f, 2.7f, 0, 0, Flag(107), false), new(0.67f, 2.7f, 0, 0, Flag(4), false), new(0.83f, 2.7f, 0, 0, Flag(26), false), new(0.1f, 0.2f, 0, 0, Flag(26), false), new(0f, 2.7f, 0, 0, Flag(108), false)], out var timed);
+        string silent = Next([blow], out _);
+        check(Flags(step) == "8@0-0.37 134@0-0.08 4@0.6-2.17" && next == "108@0-2.8 134@0-0.83 26@0.1-0.2 107@0.57-2.8 4@0.67-2.8 26@0.83-2.8" && timed.FirstExit is 0.57f && silent.Contains("115@") && silent.Contains("26@") && !silent.StartsWith("3@", StringComparison.Ordinal),
+            $"merge: the next attack, item and roll are taken at DS3's moments, not at the template's; a DS3 move that opens no input keeps the template's, and one that doesn't guard has no guard ({Flags(step)} | {next} | {silent})");
         static string Turns(IEnumerable<TAE.Event> events) => string.Join(" ", events.Where(e => e.Type == ChrTae.TurnSpeedType).Select(e => (e, b: e.GetParameterBytes(false)))
             .Select(x => FormattableString.Invariant($"{BitConverter.ToSingle(x.b, 0)}/{x.b[4]}/{x.b[5]}@{x.e.StartTime:0.##}-{x.e.EndTime:0.##}")));
         byte[] locked = Turn(0, 0);

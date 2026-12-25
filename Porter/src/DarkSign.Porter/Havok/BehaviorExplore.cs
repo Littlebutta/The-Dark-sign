@@ -139,8 +139,10 @@ public static partial class AnimIdMap
 
     public static int Run(PorterContext ctx)
     {
-        var ds3 = Ds3Selectors(ctx);
-        var er = ErSelectors(ctx);
+        using var ds3Archives = ctx.OpenArchives(PorterGame.DarkSouls3);
+        using var erArchives = ctx.OpenArchives(PorterGame.EldenRing);
+        var ds3 = Ds3Selectors(ds3Archives);
+        var er = ErSelectors(erArchives);
         var text = new StringBuilder("selector\tDS3 ids\tElden Ring ids\n");
         foreach (var name in ds3.Keys.Union(er.Keys).OrderBy(n => n, StringComparer.Ordinal))
             text.AppendLine($"{name}\t{Ids(ds3, name)}\t{Ids(er, name)}");
@@ -153,9 +155,8 @@ public static partial class AnimIdMap
     private static string Ids(Dictionary<string, SortedSet<int>> map, string name) =>
         map.TryGetValue(name, out var ids) ? string.Join(" ", ids) : "";
 
-    internal static Dictionary<string, SortedSet<int>> Ds3Selectors(PorterContext ctx)
+    internal static Dictionary<string, SortedSet<int>> Ds3Selectors(GameArchives archives)
     {
-        using var archives = ctx.OpenArchives(PorterGame.DarkSouls3);
         var bnd = BND4.Read(archives.Read("/chr/c0000.behbnd.dcx"));
         var behavior = bnd.Files.Where(f => f.Name.EndsWith(".hkx", StringComparison.OrdinalIgnoreCase)).MaxBy(f => f.Bytes.Length)!;
         var map = new Dictionary<string, SortedSet<int>>();
@@ -174,9 +175,8 @@ public static partial class AnimIdMap
         return map;
     }
 
-    internal static Dictionary<string, SortedSet<int>> ErSelectors(PorterContext ctx)
+    internal static Dictionary<string, SortedSet<int>> ErSelectors(GameArchives archives)
     {
-        using var archives = ctx.OpenArchives(PorterGame.EldenRing);
         var bnd = BND4.Read(archives.Read("/chr/c0000.behbnd.dcx"));
         var behavior = bnd.Files.Where(f => f.Name.EndsWith(".hkx", StringComparison.OrdinalIgnoreCase)).MaxBy(f => f.Bytes.Length)!;
         var map = new Dictionary<string, SortedSet<int>>();
