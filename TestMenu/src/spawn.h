@@ -53,6 +53,11 @@ void dks_spawn_request_clear(void);
    dks_spawned_chr is the character the menu spawned with that entity (0 while not created yet, or gone);
    dks_chr_hp / dks_chr_position read it (1 when read); dks_chr_has_effect is 1/0, -1 when its effects can't be read. */
 uint32_t dks_spawn_queue_at(const DksSpawnable *who, const float at[3]);
+/* The same under a number the caller chose (one of a fight's scripts), and how many more the queue takes. */
+uint32_t dks_spawn_queue_as(const DksSpawnable *who, const float at[3], uint32_t entity);
+int dks_spawn_queue_room(void);
+/* Kills a character (HP to 0, as Clear does); 1 when written. */
+int dks_chr_kill(uintptr_t chr);
 uintptr_t dks_spawned_chr(uint32_t entity);
 int dks_chr_hp(uintptr_t chr, int32_t *hp, int32_t *max);
 int dks_chr_position(uintptr_t chr, float pos[3]);

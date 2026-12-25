@@ -1,5 +1,6 @@
 #include "items.h"
 #include "bossfight.h"
+#include "spawnlookup.h"
 #include "singleton_scan.h"
 
 #include <stdio.h>
@@ -54,6 +55,44 @@ static void singleton_tests(void)
     CHECK(dks_singleton_scan(image, 0x100, 0x200, 0x900, 0x980, hits, 8) == 0);
 }
 
+/* The game's sets of characters, as spawnlookup.h describes them. */
+typedef struct {
+    const DksChrSetCalls *calls;
+    int32_t places;
+    uintptr_t chr[3];
+    int asked;
+} FakeSet;
+
+static int32_t fake_count(DksChrSet *set) { return ((FakeSet *)set)->places; }
+static uintptr_t fake_at(DksChrSet *set, int32_t place)
+{
+    ((FakeSet *)set)->asked++;
+    return ((FakeSet *)set)->chr[place];
+}
+
+static uintptr_t fake_chr(uint32_t entity)
+{
+    static uint32_t room[4][0x200 / 4];
+    static int n;
+    room[n][DKS_CHR_ENTITY_ID / 4] = entity;
+    return (uintptr_t)room[n++];
+}
+
+static void lookup_tests(void)
+{
+    static const DksChrSetCalls calls = {fake_count, fake_at};
+    uintptr_t boss = fake_chr(1039295900u), clone = fake_chr(1039295901u), other = fake_chr(37000850u);
+    FakeSet players = {&calls, 1, {other}, 0}, spawned = {&calls, 3, {0, boss, clone}, 0};
+    DksChrSetEntry sets[] = {{(DksChrSet *)&players, {0, 0}}, {NULL, {0, 0}}, {(DksChrSet *)&spawned, {0, 0}}};
+    CHECK(sizeof sets[0] == 0x18);
+    DksChrSet *last = NULL;
+    CHECK(dks_sets_find(sets, 3, 1039295905u, &last) == 0 && last == NULL);
+    CHECK(dks_sets_find(sets, 3, 1039295901u, &last) == clone && last == (DksChrSet *)&spawned);
+    players.asked = 0;
+    CHECK(dks_sets_find(sets, 3, 1039295900u, &last) == boss && players.asked == 0); /* only the menu's set is asked again */
+    CHECK(dks_sets_find(sets, 3, 1039295902u, &last) == 0);
+}
+
 static void fight_tests(void)
 {
     DksFight f;
@@ -91,6 +130,20 @@ static void fight_tests(void)
     CHECK(f.chars_len == 1 && f.steps_len == 0);
     CHECK(!dks_parse_fight_line("c0000\t5\tX\tc0000:5:5:0:0:0:0", &f));
     CHECK(!dks_parse_fight_line("c0000\t5\tX\tc7135:5:5:0:0:0:0:7", &f)); /* the model column names the boss */
+    /* The fight's own scripts (SpawnKits.cs Column): the first stage, then partners, with their place in the fight's own
+       list. Gael's scripts begin with the stage that isn't in that list. */
+    CHECK(dks_parse_fight_line("c7200\t720\tGael\tc7200:720:720:0:0:0:1\tstart>b:0:0:1\t4:1039292937:20:1039292939:20:1039292681:60:"
+                               "1039295900:10|c7201:721:721:0:0:0:0:0:-1,c7200:720:720:1.807:0:-11.863:0:0:0\r\n", &f));
+    CHECK(f.scripts.rounds == 4 && f.scripts.start == 1039292937u && f.scripts.start_step == 20 && f.scripts.taken == 1039292939u &&
+          f.scripts.taken_step == 20 && f.scripts.done == 1039292681u && f.scripts.done_step == 60 && f.scripts.entity == 1039295900u &&
+          f.scripts.entity_step == 10 && f.scripts.chars_len == 2);
+    CHECK(f.scripts.chars[0].chr == 7201 && f.scripts.as[0] == -1 && f.scripts.chars[1].npc_param == 720 && f.scripts.as[1] == 0 &&
+          f.scripts.chars[1].offset[2] == -11.863f && f.steps_len == 1);
+    /* None, or one character short: the fight stays, without scripts. */
+    CHECK(dks_parse_fight_line("c5000\t5\tX\tc5000:5:5:0:0:0:0\tstart>b:0:0:1", &f) && f.scripts.rounds == 0);
+    CHECK(dks_parse_fight_line("c5000\t5\tX\tc5000:5:5:0:0:0:0\t\t4:1:20:2:20:3:60:4:10|c5000:5:5:0:0:0:0:0:0,bad", &f) &&
+          f.scripts.rounds == 0 && f.chars_len == 1);
+    CHECK(dks_parse_fight_line("c5000\t5\tX\tc5000:5:5:0:0:0:0\t\t4:1:20:2:20:3:60:4:10|c5000:5:5:0:0:0:0:0:1", &f) && f.scripts.rounds == 0);
     CHECK(dks_parse_fight_line("c5000\t5\tX\tc5000:5:5:0:0:0:1:0", &f) && f.chars[0].late && f.chars[0].chara_init == 0);
     /* Placing: 4 m ahead and 2 m right of a boss facing +X (right is then -Z). */
     float boss[3] = {10, 5, 20}, off[3] = {2, 1, 4}, out[3];
@@ -163,19 +216,6 @@ int main(void)
     CHECK(!dks_parse_spawn_line("ER\tc2275\tabc\t22750000\t0\tX", &sp));
     CHECK(!dks_parse_spawn_line("ER\tc2275\t22750020", &sp));
 
-    DksBossKit kit;
-    CHECK(dks_parse_kit_line("c5140\t51400000\t1193700850\tPontiff Sulyvahn\tc5140:51400000:514000:1193700851\r\n", &kit));
-    CHECK(kit.boss.chr == 5140 && kit.boss.npc_param == 51400000 && kit.boss.entity == 1193700850u);
-    CHECK(strcmp(kit.name, "Pontiff Sulyvahn") == 0 && kit.companions_len == 1);
-    CHECK(kit.companions[0].chr == 5140 && kit.companions[0].think_param == 514000 && kit.companions[0].entity == 1193700851u);
-    CHECK(dks_parse_kit_line("c6020\t60200000\t1194500801\tFriede\tc6020:60200000:602000:1194500800,bad,c6010:60100000:601000:1194500802", &kit));
-    CHECK(kit.companions_len == 2 && kit.companions[1].chr == 6010 && kit.companions[1].entity == 1194500802u);
-    CHECK(dks_parse_kit_line("c5110\t51100000\t1194000800\tIudex Gundyr\t", &kit) && kit.companions_len == 0);
-    CHECK(dks_parse_kit_line("c5110\t51100000\t1194000800\tIudex Gundyr", &kit) && kit.companions_len == 0);
-    CHECK(!dks_parse_kit_line("# boss model\tNpcParam\tkit entity\tname\tcompanions", &kit));
-    CHECK(!dks_parse_kit_line("c5110\t51100000\tx\tIudex Gundyr", &kit));
-    CHECK(!dks_parse_kit_line("x5110\t51100000\t1194000800\tIudex Gundyr", &kit));
-
     float player[3] = {10, 5, 20}, out[3];
     float facing_z[4] = {0, 0, 0, 1};             /* no rotation: facing +Z */
     dks_spawn_position(player, facing_z, 2, out);  /* middle of the first row */
@@ -197,6 +237,7 @@ int main(void)
 
     singleton_tests();
     fight_tests();
+    lookup_tests();
 
     if (failures)
         return 1;

@@ -838,17 +838,18 @@ static void feed_wave(void)
         float at[3];
         float angle0 = (float)dks_rng_below(&g_rng, 628) / 100.0f;
         dks_ring_position(g_centre, radius, g_picks_next, g_picks_len, angle0, at);
-        uint32_t entity = dks_spawn_queue_at(who, at);
-        if (!entity)
-            break;
         /* A DS3 boss brings its fight: partners, bars, music, later stages (bossfight.c), facing the arena's middle. */
-        const DksFight *fight = who->boss && !strcmp(who->game, "DS3") ? dks_fight_for(who->chr, who->npc_param) : NULL;
-        if (fight) {
-            float dx = g_centre[0] - at[0], dz = g_centre[2] - at[2], len = dx * dx + dz * dz;
-            if (len > 0.01f) {
-                float inv = 1.0f / sqrtf(len);
+        int leads = 0;
+        const DksFight *fight = who->boss && !strcmp(who->game, "DS3") ? dks_fight_of(who->chr, who->npc_param, &leads) : NULL;
+        float dx = g_centre[0] - at[0], dz = g_centre[2] - at[2], len = dx * dx + dz * dz;
+        float inv = len > 0.01f ? 1.0f / sqrtf(len) : 0.0f;
+        uint32_t entity = inv > 0.0f ? dks_fight_begin_scripted(fight, at, dx * inv, dz * inv) : 0;
+        if (!entity) {
+            entity = dks_spawn_queue_at(who, at);
+            if (!entity)
+                break;
+            if (leads && inv > 0.0f)
                 dks_fight_begin(fight, entity, at, dx * inv, dz * inv);
-            }
         }
         dks_log("waves: wave %d spawns %s (%s c%04d) at %.1f %.1f %.1f", g_wave, who->name, who->game, who->chr, at[0], at[1], at[2]);
         g_picks_next++;
