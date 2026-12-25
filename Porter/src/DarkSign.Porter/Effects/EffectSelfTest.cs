@@ -9,7 +9,7 @@ namespace DarkSign.Porter;
 /// </summary>
 public static class EffectSelfTest
 {
-    private static PARAM Param(params (string Name, PARAMDEF.DefType Type)[] fields)
+    internal static PARAM Param(params (string Name, PARAMDEF.DefType Type)[] fields)
     {
         var def = new PARAMDEF();
         foreach (var (name, type) in fields)
@@ -19,7 +19,7 @@ public static class EffectSelfTest
         return param;
     }
 
-    private static PARAM.Row Add(PARAM param, int id, params (string Field, object Value)[] values)
+    internal static PARAM.Row Add(PARAM param, int id, params (string Field, object Value)[] values)
     {
         var row = new PARAM.Row(id, "", param.AppliedParamdef);
         foreach (var (field, value) in values)

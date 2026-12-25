@@ -139,6 +139,38 @@ public static partial class MovesetPort
         }
         TAE.Event lunge = new(0.53f, 0.67f, 800, 0, Floats(1.5f, 1, 1), false), wind = new(0.5f, 0.6f, 96, 0, Ints(16, 401, 100), false), lost = new(0.5f, 0.6f, 96, 0, Ints(16, 999, 100), false),
             swing = new(0.5f, 0.6f, 128, 0, Ints(16, 1, 4444), false), mute = new(0.5f, 0.6f, 128, 0, Ints(16, 1, 999), false);
+        // The bell a chime rings: in DS3 the weapon adds to the sound's number, and so it does here. In a cast every catalyst
+        // plays, the number is a sound with a chime's offset only.
+        var ds3Rows = EffectSelfTest.Param(("spAtkCategory", PARAMDEF.DefType.s16), ("Unk65", PARAMDEF.DefType.u8));
+        PARAM.Row Weapon(int id, int section, int offset) => EffectSelfTest.Add(ds3Rows, id, ("spAtkCategory", (short)section), ("Unk65", (byte)offset));
+        TAE.Event ring = new(0.93f, 1.1f, WeaponSounds.Ds3Type, 0, Ints(16, 1, 150000), false);
+        var chimeMoves = new TAE { Animations = [new(40003, new TAE.Animation.AnimMiniHeader.Standard(), "a185_040003.hkt") { Events = [ring, swing] }] };
+        var bells = WeaponSounds.Find([Weapon(13140000, 185, 0), Weapon(13240000, 185, 10), Weapon(13230000, 185, 20), Weapon(12080000, 184, 0)], s => s == 185 ? chimeMoves : null);
+        var wantedBells = bells.Wanted.ToList();
+        var rung = new SoundPort.Result();
+        foreach (var (kind, id) in wantedBells)
+            rung.Add(kind, id);
+        rung.Add(1, 4444);
+        var bellLayout = Ints(32, 1, 100008600);
+        bellLayout[28] = 2;
+        List<(int Id, int Added)> Made(SoundPort.Result sounds, params TAE.Event[] events) =>
+            [.. events.Select(e => new SoundEvents(sounds, null, bellLayout) { OfWeapons = bells }.Convert(e, null)).OfType<TAE.Event>()
+                .Select(e => e.GetParameterBytes(false)).Select(b => (BitConverter.ToInt32(b, 4), (int)(sbyte)b[28]))];
+        var erRows = EffectSelfTest.Param(("spAtkcategory", PARAMDEF.DefType.u16), ("behaviorVariationId", PARAMDEF.DefType.s32), ("wepSeIdOffset", PARAMDEF.DefType.s8));
+        int Offset(int ds3Id)
+        {
+            var row = EffectSelfTest.Add(erRows, ds3Id, ("wepSeIdOffset", (sbyte)6));
+            PointRow(row, 243, 9100);
+            bells.PointRow(row, ds3Id);
+            return (sbyte)row["wepSeIdOffset"].Value;
+        }
+        var offsets = new[] { 13140000, 13240000, 13230000, 12080000 }.Select(Offset).ToList();
+        var bellEvents = Made(rung, ring, swing);
+        check(wantedBells.SequenceEqual([(1, 150000), (1, 150010), (1, 150020)]) && offsets.SequenceEqual([50, 60, 70, 6]) && bells.OfCast(40003).SequenceEqual([ring]) && bells.OfCast(40014).Count == 0
+              && bellEvents.SequenceEqual([(SoundPort.Number(150000) - 50, 0), (SoundPort.Number(4444), -1)]) && Made(played, ring).Count == 0,
+            $"sounds: a chime rings its own bell in the casts all catalysts share, other weapons don't, and keep the sound of what they are made of ({string.Join(" ", offsets)} | {string.Join(" ", bellEvents)})");
+        var inHand = bells.Handling([new(0, 1, 129, 0, [.. bellLayout], false), new(0, 1, 129, 0, Ints(32, 1, 5, 0, 0, 0, 0, 0, -1), false)], _ => 1).ToList();
+        check(inHand.SequenceEqual([(100008600, 1, 50), (100008600, 1, 60), (100008600, 1, 70)]), $"sounds: a chime keeps its sound in the hand under its new offset ({string.Join(" ", inHand)})");
         var art = Merge([lunge], art: true);
         check(art == "67:100150 800:1.5",
             $"merge: a DS3 art has its own pace and lunge; the speed-ups, glow, voice and buff of the Elden Ring art are gone, the script's own mark stays ({art})");

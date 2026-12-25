@@ -372,8 +372,10 @@ public static partial class ModValidate
                             vanillaOdd++;
                         else if (e.StartTime < 0 || e.EndTime < e.StartTime)
                             r.Error($"a{section:D3}_{anim.ID:D6}: event type {e.Type} has times {e.StartTime}-{e.EndTime}");
+                        // A sound the weapon in use adds to: a cast, which every catalyst plays, is checked with the first bell.
                         if (SoundPort.Sound(e) is { } s && s.Id >= SoundPort.IdBase)
-                            portedSounds.Add((section, (int)anim.ID, s.Kind, s.Id));
+                            portedSounds.Add((section, (int)anim.ID, s.Kind,
+                                s.Id + (WeaponSounds.IsPorted(e) ? soundOffsets.GetValueOrDefault(section, WeaponSounds.FirstOffset) : 0)));
                         else if (e.Type is >= 95 and <= 123) // SpawnFFX family (DSAnimStudio's Elden Ring TAE template)
                         {
                             var b = e.GetParameterBytes(false);
@@ -393,7 +395,7 @@ public static partial class ModValidate
         }
 
         // 4. Sounds: every ported sound event (plus the weapon's sound offset) must reach media in the mod's bank.
-        CheckSounds(r, modDir, portedSounds, soundOffsets, () => VanillaMainEvents(ctx));
+        CheckSounds(r, modDir, portedSounds, () => VanillaMainEvents(ctx));
         CheckMediaClashes(r, modDir);
         // 5. Effects: every ported effect ID an event spawns must be a .fxr in the mod's common effect binder.
         CheckEffects(r, modDir, portedEffects);
@@ -506,7 +508,7 @@ public static partial class ModValidate
         AttackValues.Any(n => atk[n] is { } flat && Convert.ToSingle(flat.Value) > 0 || atk[n + "Correction"] is { } motion && Convert.ToSingle(motion.Value) > 0);
 
     private static void CheckSounds(Report r, string modDir, List<(int Section, int Animation, int Kind, int Id)> sounds,
-        Dictionary<int, int> offsets, Func<WwiseBank?>? vanillaMain = null)
+        Func<WwiseBank?>? vanillaMain = null)
     {
         if (sounds.Count == 0)
             return;
@@ -558,9 +560,7 @@ public static partial class ModValidate
             var letter = SoundPort.Letter(s.Kind);
             if (letter is null)
                 continue;
-            // The game adds the weapon's wepSeIdOffset to the sound ID it posts.
-            int posted = s.Id + offsets.GetValueOrDefault(s.Section);
-            var name = $"Play_{letter}{posted:D9}";
+            var name = $"Play_{letter}{s.Id:D9}";
             if (bank.Chain(FxSoundExplore.Fnv1(name)) is not { } chain)
             {
                 // An Elden Ring event the template moves kept, which plays through Elden Ring's own containers rather
@@ -573,8 +573,7 @@ public static partial class ModValidate
                     elsewhere.Add(name);
                     continue;
                 }
-                r.Error($"a{s.Section:D3}_{s.Animation:D6}: plays {name}, which the mod's {bankName} doesn't have" +
-                        (posted != s.Id ? $" (sound offset {posted - s.Id})" : ""));
+                r.Error($"a{s.Section:D3}_{s.Animation:D6}: plays {name}, which the mod's {bankName} doesn't have");
                 continue;
             }
             if (soundIndex is not null)

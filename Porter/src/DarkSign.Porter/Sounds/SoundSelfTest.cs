@@ -31,6 +31,12 @@ public static class SoundSelfTest
         var bnk = Cat(Sec("BKHD", Cat(U32(135), U32(1), new byte[8])), Sec("DIDX", Cat(U32(media), U32(0), U32(4))), Sec("DATA", [1, 2, 3, 4]), Sec("HIRC", hirc));
 
         var bank = WwiseBank.Read(bnk);
+        // A sound under a second number: an event with the same actions.
+        var twice = WwiseBank.Read(bnk);
+        bool aliased = twice.AddAlias(5000, E), refused = twice.AddAlias(5000, E) || twice.AddAlias(5001, 77) || twice.AddAlias(5001, S);
+        twice = WwiseBank.Read(twice.Write());
+        Check(aliased && !refused && twice.Chain(5000)?.Sound.Id == S && twice.Chain(E)?.Sound.Id == S && twice.Get(5000)!.Data.AsSpan(4).SequenceEqual(ev.AsSpan(4)) && !twice.Has(5001),
+            "an event under a second number plays the same sound; a number that is taken, or an event that isn't there, gives none");
         // FMOD's low-rate setups (256/2048 blocks), from vgmstream's table: DS3's boss voices at 8-24 kHz use them.
         foreach (uint crc in new uint[] { 0x39E4F39A, 0x6A5436BF, 0x5949B893, 0xD7913109 })
             Check(VorbisSetups.Find(crc) is { BlockShort: 256, BlockLong: 2048 }, $"Vorbis setup {crc:X8} (DS3 8-24 kHz samples) is in the table");
