@@ -1278,6 +1278,52 @@ public sealed class MapModelPort
         return LikeTemplate(hostTemplate, [new BinderFile(templateFile.Flags, templateFile.ID, name, templateFile.Bytes)]);
     }
 
+    /// <summary>
+    /// A copy of the template's header with the model's own bounding box: sharing the object would give every model the
+    /// last one's.
+    /// </summary>
+    private void TakeErHeader(FLVER2 flver)
+    {
+        var h = _templateFlver.Header;
+        flver.Header = new FLVER2.FLVERHeader
+        {
+            BigEndian = h.BigEndian, Version = h.Version, Unicode = h.Unicode, Unk4A = h.Unk4A, Unk4B = h.Unk4B,
+            Unk4C = h.Unk4C, Unk5C = h.Unk5C, Unk5D = h.Unk5D, Unk68 = h.Unk68, SpecialModifier = h.SpecialModifier,
+            Unk74 = h.Unk74, BoundingBoxMin = flver.Header.BoundingBoxMin, BoundingBoxMax = flver.Header.BoundingBoxMax,
+        };
+    }
+
+    /// <summary>
+    /// A model with nothing to draw, as Elden Ring's own fog walls are (AEG099_001: no mesh, only dummy points): DS3's
+    /// nodes and dummy points in Elden Ring's file version, with a bounding box round the points where DS3 gives none.
+    /// </summary>
+    public void ConvertInvisible(FLVER2 flver)
+    {
+        flver.Meshes.Clear();
+        flver.Materials.Clear();
+        flver.GXLists.Clear();
+        flver.BufferLayouts.Clear();
+        TakeErHeader(flver);
+        MakeStatic(flver);
+        flver.Skeletons = new FLVER2.SkeletonSet { BaseSkeleton = Bones(flver), AllSkeletons = Bones(flver) };
+        var (min, max) = (flver.Header.BoundingBoxMin, flver.Header.BoundingBoxMax);
+        bool Sane(float a, float b) => a < b && Math.Max(Math.Abs(a), Math.Abs(b)) < 100_000;
+        if (Sane(min.X, max.X) && Sane(min.Y, max.Y) && Sane(min.Z, max.Z))
+            return;
+        var world = WorldTransforms(flver);
+        var points = flver.Dummies.Select(d => d.ParentBoneIndex >= 0 && d.ParentBoneIndex < world.Length ? Vector3.Transform(d.Position, world[d.ParentBoneIndex]) : d.Position)
+            .DefaultIfEmpty(Vector3.Zero).ToList();
+        flver.Header.BoundingBoxMin = points.Aggregate(Vector3.Min) - Vector3.One;
+        flver.Header.BoundingBoxMax = points.Aggregate(Vector3.Max) + Vector3.One;
+    }
+
+    /// <summary>
+    /// Whether a model was refused (<see cref="ConvertObject(FLVER2, MapId, bool, Func{string, bool}, MapObjectViews.View)"/>)
+    /// because it has no mesh, or none in a material Elden Ring has.
+    /// </summary>
+    public static bool NothingToDraw(Exception ex) => ex is InvalidDataException
+        && (ex.Message.StartsWith("only ", StringComparison.Ordinal) || ex.Message.StartsWith("no mesh at all", StringComparison.Ordinal));
+
     /// <param name="model">The map piece's model number ("000080"), to find its placements in <see cref="OverlayBacking"/>; null for objects.</param>
     /// <param name="shines">As <see cref="Shines"/>, for this model alone.</param>
     /// <param name="view">An object's own look (<see cref="ConvertObject"/>); null takes this map's.</param>
@@ -1285,16 +1331,7 @@ public sealed class MapModelPort
     {
         // The piece tests and the tints write no texture of their own over DS3's.
         shines = VanillaMaterials || TemplateTextures || TintMaterials ? null : shines ?? Shines;
-        var bboxMin = flver.Header.BoundingBoxMin;
-        var bboxMax = flver.Header.BoundingBoxMax;
-        // A copy of the template's header: sharing the object would give every model the last one's bounding box.
-        var h = _templateFlver.Header;
-        flver.Header = new FLVER2.FLVERHeader
-        {
-            BigEndian = h.BigEndian, Version = h.Version, Unicode = h.Unicode, Unk4A = h.Unk4A, Unk4B = h.Unk4B,
-            Unk4C = h.Unk4C, Unk5C = h.Unk5C, Unk5D = h.Unk5D, Unk68 = h.Unk68, SpecialModifier = h.SpecialModifier,
-            Unk74 = h.Unk74, BoundingBoxMin = bboxMin, BoundingBoxMax = bboxMax,
-        };
+        TakeErHeader(flver);
         MakeStatic(flver);
         // Terrain blends' half-float normals, while the DS3 vertex layouts still say which meshes have them.
         {
