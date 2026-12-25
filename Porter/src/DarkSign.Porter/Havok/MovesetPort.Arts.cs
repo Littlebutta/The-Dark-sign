@@ -1670,13 +1670,15 @@ public static class ArtSelfTest
             var lockout = new List<SoulsFormats.TAE.Event>
             {
                 new(0f, 4.833f, 0, 0, Guard(430, 0), false), new(0.533f, 1.533f, 0, 0, Guard(440, 4), false),
-                new(0f, 0.4f, 0, 0, Guard(600, 0), false), new(0f, 4.833f, 0, 0, Jump(4), false),
+                new(0f, 0.4f, 0, 0, Guard(600, 0), false), new(0f, 0.4f, 0, 0, Guard(702, 0), false), new(0f, 4.833f, 0, 0, Jump(4), false),
             };
             var guards = MovesetPort.Ds3GuardWindows(lockout, layout, jg)!;
-            Check(guards.Count == 2 && guards.All(g => g.Group == jg && g.Type == 0 && BitConverter.ToInt32(g.GetParameterBytes(false), 0) == 3)
+            int partial = AttackNumbers.Moved.GetValueOrDefault(600, 600);
+            Check(guards.Count == 3 && guards.All(g => g.Group == jg && g.Type == 0 && BitConverter.ToInt32(g.GetParameterBytes(false), 0) == 3)
                   && BitConverter.ToInt32(guards[0].GetParameterBytes(false), 8) == 460 && BitConverter.ToInt32(guards[1].GetParameterBytes(false), 8) == 470
-                  && guards[0].StartTime == 0f && guards[0].EndTime == 4.833f && guards[1].GetParameterBytes(false)[13] == 0,
-                $"guard: DS3 guard windows 430/440 become Elden Ring's 460/470 with DS3's timing, in the template's JumpTable layout; 600 left out (got {guards.Count})");
+                  && guards[0].StartTime == 0f && guards[0].EndTime == 4.833f && guards[1].GetParameterBytes(false)[13] == 0
+                  && BitConverter.ToInt32(guards[2].GetParameterBytes(false), 8) == partial && guards[2].EndTime == 0.4f,
+                $"guard: DS3 guard windows 430/440 become Elden Ring's 460/470 with DS3's timing, in the template's JumpTable layout; a parry's 600 asks for DS3's own row; 702 is left out (got {guards.Count})");
             Check(MovesetPort.Ds3GuardWindows([new(0f, 1f, 0, 0, Jump(4), false)], layout, jg) is null, "guard: a DS3 move without a guard window brings none");
         }
         // Sections no weapon names (ArtVariants): DS3's a219 as its TAE lists it (the Storm Ruler's Storm King).

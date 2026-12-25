@@ -411,6 +411,9 @@ public static partial class MovesetPort
         Check(FindDs3([(0, a00)], new BND4(), 40024) is { HkxName: "a000_040002.hkx", Events.Count: 2 }, "reference: also when a file is named beside it, and through a second one");
         Check(FindDs3([(0, a00)], new BND4(), 40025) is { HkxName: "a000_040025.hkx", FileName: "a000_040001.hkx", Events.Count: 1 }, "reference to an entry nobody has: plays its own");
         Check(FindDs3([(0, a00)], new BND4(), 40026) is { HkxName: "a000_040002.hkx", FileName: "a000_040001.hkx", Events.Count: 1 }, "borrowed motion: the number's file, with the entry's own events");
+        a00.Animations.Add(new TAE.Animation(0, new TAE.Animation.AnimMiniHeader.Standard(), "a000_000000.hkt") { Events = [new(0f, 0.1f, 16, 0, [], false)] });
+        a00.Animations.Add(new TAE.Animation(40027, new TAE.Animation.AnimMiniHeader.ImportOtherAnim { ImportFromAnimID = 0 }, "a000_040002.hkt"));
+        Check(FindDs3([(0, a00)], new BND4(), 40027) is { HkxName: "a000_040002.hkx", Events.Count: 2 }, "reference to the standing pose: the file named beside it says which move was meant");
         Check(FindDs3([(0, a00)], new BND4(), 40023) is null, "reference: an entry that plays itself and names no file is none");
         Check(SpellCastTypes.Distinct().Count() == SpellCastTypes.Length && SpellCastTypes.All(t => t is > 0 and < 200),
             "cast types: distinct and below the weapon arts' sections");
