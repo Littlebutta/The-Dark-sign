@@ -169,7 +169,8 @@ public static partial class MovesetPort
                 anim.MiniHeader = new TAE.Animation.AnimMiniHeader.Standard();
                 anim.AnimFileName = newName + ".hkt";
                 float ds3Duration = AnimPort.Duration(ds3Bytes);
-                anim.Events = ConvertCastEvents(MergeEvents(source.Events, anim, templateGroups, erEventLengths, effectEvents, effects, soundPort, ds3Duration, out var stretch),
+                anim.Events = ConvertCastEvents(MergeEvents(source.Events, anim, templateGroups, erEventLengths, effectEvents, effects, soundPort, ds3Duration, out var stretch,
+                    soundPort.Ground?.Falls(source.HkxName, ds3Bytes)),
                     templateEvents);
                 stretches[erId] = stretch;
                 timing.Add(TimingLine(section, label, erId, source, ds3Duration, erDuration, stretch));
