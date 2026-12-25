@@ -29,8 +29,9 @@ public static class ArenaKits
     /// <param name="Map">The Elden Ring slot of its own arena, "" when that map isn't in this build.</param>
     /// <param name="Flags">Flags of its own (<see cref="BossKits.Template"/>).</param>
     /// <param name="Ends">Places among <paramref name="People"/> of those whose death ends it.</param>
+    /// <param name="NeedSpots">Those of <paramref name="Events"/> that need an arena with places to jump to (<see cref="ArenaSpots"/>).</param>
     public sealed record Entry(string Name, string Map, int Flags, IReadOnlyList<(uint Event, IReadOnlyList<int> Takes)> Events,
-        IReadOnlyList<Person> People, IReadOnlyList<int> Ends, IReadOnlyList<long> Own)
+        IReadOnlyList<Person> People, IReadOnlyList<int> Ends, IReadOnlyList<long> Own, IReadOnlySet<uint> NeedSpots)
     {
         /// <summary>Whether this build has everyone the fight names, so it can be held elsewhere.</summary>
         public bool Travels => People.All(p => p.Model.Length > 0 && p.NpcParam > 0);
@@ -46,7 +47,7 @@ public static class ArenaKits
     public static List<string> Lines(IEnumerable<BossSpawns.Fight> fights, Func<BossSpawns.Character, EnemyPort.ErEnemy?> ported,
         Func<MapId, MapId?> slot, Func<MapId, MapId, long, long> moveEvent)
     {
-        var lines = new List<string> { "# fight\town arena\tflags\tevent:value,...;...\tmodel:NpcParam:ThinkParam:right:up:ahead:late:entity|...\tends\tevents of its own arena"
+        var lines = new List<string> { "# fight\town arena\tflags\tevent:value,...[:needs places];...\tmodel:NpcParam:ThinkParam:right:up:ahead:late:entity|...\tends\tevents of its own arena"
             + " (written by DarkSignPorter port-maps; read by rando-apply)" };
         foreach (var fight in fights)
         {
@@ -62,7 +63,7 @@ public static class ArenaKits
             });
             var order = kit.Characters.Select(c => c.Ds3Entity).ToList();
             lines.Add(string.Join('\t', fight.Name.Replace('\t', ' '), home?.ToString() ?? "", template.Flags,
-                string.Join(';', template.Events.Select(e => $"{e.Event}:{string.Join(',', e.Takes)}")), string.Join('|', people),
+                string.Join(';', template.Events.Select(e => $"{e.Event}:{string.Join(',', e.Takes)}" + (template.NeedSpots.Contains(e.Event) ? ":1" : ""))), string.Join('|', people),
                 string.Join(',', kit.Ends.Select(e => order.IndexOf(e))),
                 home is null ? "" : string.Join(',', kit.Events.Select(e => moveEvent(kit.Map, home.Value, e.ID % BossKits.PartStep)).Distinct())));
         }
@@ -82,8 +83,9 @@ public static class ArenaKits
                     c[3].Split(';').Select(e => e.Split(':')).Select(e => (uint.Parse(e[0]), (IReadOnlyList<int>)Ints(e[1]))).ToList(),
                     c[4].Split('|').Select(p => p.Split(':')).Select(p => new Person(p[0], int.Parse(p[1]), int.Parse(p[2]),
                         new Vector3(N(p[3]), N(p[4]), N(p[5])), p[6] == "1", uint.Parse(p[7]))).ToList(),
-                    Ints(c[5]), c[6].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToList());
-                var values = BossKits.Values(0, 0, entry.Flags, entry.People.Select(p => p.Entity)).Length;
+                    Ints(c[5]), c[6].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToList(),
+                    c[3].Split(';').Select(e => e.Split(':')).Where(e => e is [_, _, "1"]).Select(e => uint.Parse(e[0])).ToHashSet());
+                var values = BossKits.Values(0, 0, entry.Flags, entry.People.Select(p => p.Entity), []).Length;
                 if (entry.Events.All(e => e.Takes.All(t => t >= 0 && t < values)) && entry.Ends.All(e => e >= 0 && e < entry.People.Count))
                     list.Add(entry);
             }
@@ -99,6 +101,8 @@ public static class ArenaKits
     {
         /// <summary>The new boss's partners in this arena (<see cref="PlacePartners"/>).</summary>
         public IReadOnlyList<uint> Partners { get; set; } = [];
+        /// <summary>The arena's places to jump to (<see cref="ArenaSpots.In"/>), none when it has none.</summary>
+        public IReadOnlyList<uint> Spots { get; set; } = [];
         /// <summary>DS3's health bars of the kit's people, by their place in it (<see cref="BossNames"/>). The arena's own lines show the first of them.</summary>
         public IReadOnlyDictionary<int, BossNames.Bar> Bars { get; set; } = new Dictionary<int, BossNames.Bar>();
         /// <summary>The partner the arena's own bar shows because DS3 has none for the boss himself, 0 when it shows the boss.</summary>
@@ -117,6 +121,7 @@ public static class ArenaKits
     {
         if (arena.Kit is not { } kit || msb.Parts.Enemies.FirstOrDefault(p => p.EntityID == arena.Boss) is not { } boss)
             return;
+        arena.Spots = ArenaSpots.In(msb, boss.Position);
         var taken = msb.Parts.GetEntries().Select(p => p.EntityID).Concat(msb.Regions.GetEntries().Select(r => r.EntityID))
             .Concat(msb.Events.GetEntries().Select(e => e.EntityID)).ToHashSet();
         var names = msb.Parts.GetEntries().Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -184,8 +189,8 @@ public static class ArenaKits
             lines.Add(RunEvents.Make(2000, 0, 0, (uint)e.ID, 0u));
             if (kit is null)
                 continue;
-            var values = BossKits.Values(BossKits.Out(slot), slot, kit.Flags, arena.Partners.Prepend(arena.Boss));
-            lines.AddRange(kit.Events.Select(t => RunEvents.Make(2000, 6, [0, t.Event, .. t.Takes.Select(at => values[at])])));
+            var values = BossKits.Values(BossKits.Out(slot), slot, kit.Flags, arena.Partners.Prepend(arena.Boss), arena.Spots);
+            lines.AddRange(kit.Events.Where(t => arena.Spots.Count > 0 || !kit.NeedSpots.Contains(t.Event)).Select(t => RunEvents.Make(2000, 6, [0, t.Event, .. t.Takes.Select(at => values[at])])));
             foreach (var bar in Bars(arena, slot, FirstBarEvent + (uint)(script.Events.Count(x => x.ID is >= FirstBarEvent and < FirstBarEvent + 1000))))
             {
                 script.Events.Add(bar);

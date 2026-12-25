@@ -18,7 +18,7 @@ namespace DarkSign.Porter.Maps;
 /// that the game files hold, ported or not) the kit is the fight's own events (<see cref="BossArenas.FightEvents"/>, and
 /// the deaths DS3's behaviour script decides, <see cref="Ds3DeathRules"/>) that name only the fight's characters, the
 /// player and plain values: no objects, effects, sounds, cutscenes, messages or warps to a place (those belong to the
-/// arena and are blanked), nothing that starts other events, and nothing that ends the fight. "The player is in the
+/// arena and are blanked; a boss that jumps between places while it fights uses the arena's own, <see cref="ArenaSpots"/>), nothing that starts other events, and nothing that ends the fight. "The player is in the
 /// arena" is taken as true where the region holds the boss's own spot. An event the map starts with values passed in
 /// travels once per start, the values filled in. The event that begins the fight stays behind (it waits for its fog
 /// wall and plays its cutscene); what it does to the characters for good (immortality, hit masks, SpEffects, parts) is
@@ -37,6 +37,7 @@ public static class BossKits
     /// <summary>Stand-ins for a kit's characters and flags while its events convert; each becomes a passed-in value.</summary>
     private const uint EntityBase = 1_190_000_000, FlagBase = 1_180_000_000;
     private static uint KitEntity(int ds3Entity) => EntityBase + (uint)ds3Entity;
+    private const uint SpotBase = 1_170_000_000;
 
     /// <summary>Kit flags: 2500-2999 of the run's block, the part that resets when a map loads (RunEvents).</summary>
     public const uint FirstFlag = RunEvents.FlagBlock + 2500, FlagCount = 500;
@@ -99,6 +100,12 @@ public static class BossKits
 
         /// <summary>Flags that event turns on and the kit's events wait for.</summary>
         public IReadOnlyList<int> StartFlags { get; init; } = [];
+
+        /// <summary>DS3's regions the boss jumps between, each with the arena's place that stands for it (<see cref="ArenaSpots"/>).</summary>
+        public IReadOnlyDictionary<int, int> Spots { get; init; } = new Dictionary<int, int>();
+
+        /// <summary>The events that can't run in an arena without such places.</summary>
+        public IReadOnlySet<long> NeedSpots { get; init; } = new HashSet<long>();
     }
 
     // Argument kinds that tie an event to its arena.
@@ -110,7 +117,11 @@ public static class BossKits
     /// <param name="Groups">The members of each entity group.</param>
     /// <param name="Arena">Regions that hold the boss's spot: the player stands in them for as long as the fight lasts.</param>
     public sealed record Setting(MapId Map, int Defeated, IReadOnlyDictionary<int, MSB3.Part.Enemy> Enemies,
-        IReadOnlyDictionary<int, List<int>> Groups, IReadOnlySet<int> Arena);
+        IReadOnlyDictionary<int, List<int>> Groups, IReadOnlySet<int> Arena)
+    {
+        /// <summary>The regions the fight's characters jump between (<see cref="Kit.Spots"/>).</summary>
+        public IReadOnlyDictionary<int, int> Spots { get; init; } = new Dictionary<int, int>();
+    }
 
     /// <summary>The kits of one DS3 map's boss fights.</summary>
     /// <param name="deaths">The deaths DS3's behaviour script decides, as events (<see cref="Ds3DeathRules.AddTo"/>).</param>
@@ -140,6 +151,12 @@ public static class BossKits
             var setting = new Setting(ds3, (int)f.Defeated, enemies, groups, arena);
             var own = f.Events.Select(id => byId.GetValueOrDefault(id)).OfType<EMEVD.Event>().ToList();
             var start = StartEvent(own, ds3Defs, setting, members);
+            var started = own.Where(e => e.Parameters.Count > 0).SelectMany(e => Started(script, e)).ToList();
+            setting = setting with
+            {
+                Spots = ArenaSpots.Match(own.Where(e => e.Parameters.Count == 0 && e != start).Concat(started), enemies.ContainsKey,
+                    msb.Regions.GetEntries().Where(r => r.EntityID > 0).GroupBy(r => r.EntityID).ToDictionary(g => g.Key, g => g.First().Position)),
+            };
 
             var chars = new HashSet<int> { main };
             var chosen = new List<(EMEVD.Event Event, Portability P)>();
@@ -161,7 +178,11 @@ public static class BossKits
             }
             // Events started with values passed in, and the deaths: only for the characters the kit has by now (the
             // Deacons' curse is passed around thirty of them).
-            foreach (var e in own.Where(e => e.Parameters.Count > 0).SelectMany(e => Started(script, e)).Concat(deaths ?? []))
+            // A boss that jumps between places brings those who jump with him (the Crystal Sage's copies are named nowhere else).
+            foreach (var e in started.Where(e => e.Instructions.Any(i => setting.Spots.ContainsKey(ArenaSpots.Place(i)))))
+                if (Portable(e, ds3Defs, setting) is { } p && p.Characters.Overlaps(members) && chars.Union(p.Characters).Count() <= MaxCompanions + 1)
+                    chars.UnionWith(p.Characters);
+            foreach (var e in started.Concat(deaths ?? []))
                 if (Portable(e, ds3Defs, setting) is { Characters.Count: > 0 } p && p.Characters.IsSubsetOf(chars))
                     chosen.Add((e, p));
             var events = chosen.OrderBy(x => own.IndexOf(x.Event) is >= 0 and var at ? at : int.MaxValue)
@@ -174,7 +195,10 @@ public static class BossKits
                 .Where(v => v != f.Defeated && v != f.Entry && asked.Contains(v)).Distinct().ToList();
             KeepRunning(events, ds3Defs, startFlags.Select(v => (long)v).Append(f.Entry).Append(f.FirstEncounter));
             if (!events.Any(e => e.Instructions.Any(i => i.Bank >= 2000 && EntityArgs(i, ds3Defs).Any(chars.Contains))))
-                continue; // the Crystal Sage's teleports: nothing left without the arena's spots
+                continue; // nothing left without the arena
+            // Without places to jump to, what is left must run without them: nobody vanishes and waits to be moved.
+            var without = events.Where(e => !e.Instructions.Any(i => setting.Spots.ContainsKey(ArenaSpots.Place(i)) || setting.Spots.ContainsKey(ArenaSpots.Side(i)))).ToList();
+            KeepRunning(without, ds3Defs, startFlags.Select(v => (long)v).Append(f.Entry).Append(f.FirstEncounter));
             // The boss is who the fight begins with: Gael's health bar names his second stage, whom an event brings in.
             main = FirstStage(events, main, chars);
             Character Of(int entity) => new(entity, enemies[entity].ModelName, enemies[entity].NPCParamID, enemies[entity].ThinkParamID);
@@ -188,6 +212,8 @@ public static class BossKits
                 EndWait = defeat.Select(e => EndWait(e, ds3Defs, setting, chars)).FirstOrDefault(w => w.Count > 0) ?? [],
                 Setup = start is null ? [] : SetupLines(start, ds3Defs, groups, chars),
                 StartFlags = startFlags,
+                Spots = setting.Spots,
+                NeedSpots = events.Except(without).Select(e => e.ID).ToHashSet(),
             });
         }
         return kits;
@@ -237,6 +263,9 @@ public static class BossKits
                 strip.Add(i);
                 continue;
             }
+            if (at.Spots.ContainsKey(ArenaSpots.Side(ins)))
+                continue;
+            var jumps = at.Spots.ContainsKey(ArenaSpots.Place(ins));
             if (InArena(ins, at) is { } always)
             {
                 held[i] = always;
@@ -256,6 +285,8 @@ public static class BossKits
             {
                 var kind = EventPort.KindOf(arg.Name);
                 var v = Emedf.Read(ins.ArgData, arg);
+                if (jumps && v == ArenaSpots.Place(ins))
+                    continue;
                 if (ArenaKinds.Contains(kind) && v > 0)
                     arena = true;
                 else if (kind == EventPort.Kind.Entity && v >= 1_000_000)
@@ -582,10 +613,21 @@ public static class BossKits
     /// A kit in common_func.emevd: its events, each with the values it takes (places in the kit's list of values, see
     /// <see cref="StartIn"/>), and how many flags of its own the fight has.
     /// </summary>
-    public sealed record Template(Kit Kit, IReadOnlyList<(uint Event, IReadOnlyList<int> Takes)> Events, int Flags);
+    public sealed record Template(Kit Kit, IReadOnlyList<(uint Event, IReadOnlyList<int> Takes)> Events, int Flags)
+    {
+        /// <summary>Those of <see cref="Events"/> that need an arena with places to jump to (<see cref="Kit.NeedSpots"/>).</summary>
+        public IReadOnlySet<uint> NeedSpots { get; init; } = new HashSet<uint>();
+
+        /// <summary>The events a copy can run, with or without such places.</summary>
+        public IEnumerable<(uint Event, IReadOnlyList<int> Takes)> Runs(bool spots) => spots ? Events : Events.Where(e => !NeedSpots.Contains(e.Event));
+    }
 
     /// <summary>A copy of a kit's boss in a roster's boss slot, and its partners in the order of <see cref="Kit.Companions"/>.</summary>
-    public sealed record Copy(int Slot, Kit Kit, uint Boss, IReadOnlyList<uint> Companions);
+    public sealed record Copy(int Slot, Kit Kit, uint Boss, IReadOnlyList<uint> Companions)
+    {
+        /// <summary>The arena's places to jump to and its sides (<see cref="ArenaSpots.Add"/>), empty for none.</summary>
+        public IReadOnlyList<uint> Spots { get; init; } = [];
+    }
 
     private static readonly ConcurrentDictionary<(MapId, int), Template> Carried = new();
     private static readonly ConcurrentDictionary<uint, byte> Running = new();
@@ -646,6 +688,7 @@ public static class BossKits
                 Buttons = buttons,
                 Override = (v, kind) => kind switch
                 {
+                    not (EventPort.Kind.Flag or EventPort.Kind.FlagRangeStart or EventPort.Kind.FlagRangeEnd) when v is > 0 and <= int.MaxValue && kit.Spots.TryGetValue((int)v, out var place) => SpotBase + place,
                     EventPort.Kind.Entity when chars.Contains((int)Math.Min(v, int.MaxValue)) => KitEntity((int)v),
                     EventPort.Kind.Flag or EventPort.Kind.FlagRangeStart or EventPort.Kind.FlagRangeEnd when own.IndexOf(v) is >= 0 and var at => FlagBase + at,
                     _ => null,
@@ -687,7 +730,7 @@ public static class BossKits
             commonFunc.Events.AddRange(templates);
             events += templates.Count;
             dropped += port.Stats.EventsDropped;
-            Carried[(kit.Map, kit.Defeated)] = new Template(kit, takes, own.Count);
+            Carried[(kit.Map, kit.Defeated)] = new Template(kit, takes, own.Count) { NeedSpots = kit.NeedSpots.Select(id => kitEvents[id]).ToHashSet() };
         }
         return $"boss kits: {Carried.Count} of {kits.Count} DS3 bosses carry their own scripts to wave survival ({events} common events"
                + (dropped > 0 ? $", {dropped} didn't convert" : "") + ")" + (left.Count > 0 ? "; left out: " + string.Join(", ", left) : "");
@@ -785,14 +828,15 @@ public static class BossKits
 
     /// <summary>
     /// The values a map script has for a kit's templates: the arena's run flag, the slot's three flags, the fight's own
-    /// flags, then its characters. While an event is built each stands as a number no game uses;
+    /// flags, then its characters and the arena's places. While an event is built each stands as a number no game uses;
     /// <see cref="Fill"/> turns every one into a passed-in value.
     /// </summary>
     private sealed class Passed(IReadOnlyList<long> own, IReadOnlyList<int> chars)
     {
         public const uint Run = FlagBase + 1000, Out = FlagBase + 1001, Done = FlagBase + 1002, Ready = FlagBase + 1003;
         private readonly Dictionary<uint, int> _at = new uint[] { Run, Out, Done, Ready }
-            .Concat(own.Select((_, i) => FlagBase + (uint)i)).Concat(chars.Select(KitEntity)).Select((v, i) => (v, i)).ToDictionary(x => x.v, x => x.i * 4);
+            .Concat(own.Select((_, i) => FlagBase + (uint)i)).Concat(chars.Select(KitEntity)).Concat(Enumerable.Range(0, ArenaSpots.Count).Select(i => SpotBase + (uint)i))
+            .Select((v, i) => (v, i)).ToDictionary(x => x.v, x => x.i * 4);
 
         public uint Flag(long ds3) => FlagBase + (uint)own.ToList().IndexOf(ds3);
 
@@ -884,24 +928,26 @@ public static class BossKits
         foreach (var (run, copy, template) in wanted)
         {
             var values = Values(run, copy, template!);
-            lines.AddRange(template!.Events.Select(e => RunEvents.Make(2000, 6, [0, e.Event, .. e.Takes.Select(at => values[at])])));
+            lines.AddRange(template!.Runs(copy.Spots.Count > 0).Select(e => RunEvents.Make(2000, 6, [0, e.Event, .. e.Takes.Select(at => values[at])])));
             Running[copy.Boss] = 0;
         }
         constructor.Instructions.InsertRange(0, lines); // first: a map's constructor may end early
         return (wanted.Count, "");
     }
 
-    /// <summary>What a kit's templates are passed for one copy: the run flag, the slot's three flags, the fight's own, then the characters (<see cref="Template.Events"/> say which each takes).</summary>
+    /// <summary>What a kit's templates are passed for one copy: the run flag, the slot's three flags, the fight's own, the characters, then the arena's places (<see cref="Template.Events"/> say which each takes).</summary>
     internal static object[] Values(uint run, Copy copy, Template template) =>
-        Values(run, copy.Slot, template.Flags, copy.Companions.Prepend(copy.Boss));
+        Values(run, copy.Slot, template.Flags, copy.Companions.Prepend(copy.Boss), copy.Spots);
 
     /// <param name="flags">Flags of its own the fight has.</param>
     /// <param name="characters">Entity numbers: the first stage, then the partners.</param>
-    internal static object[] Values(uint run, int slot, int flags, IEnumerable<uint> characters) =>
+    /// <param name="spots">The arena's places (<see cref="ArenaSpots"/>); without them no event that takes one may start (<see cref="Template.Runs"/>).</param>
+    internal static object[] Values(uint run, int slot, int flags, IEnumerable<uint> characters, IReadOnlyList<uint> spots) =>
     [
         run, Out(slot), Done(slot), Ready(slot),
         .. Enumerable.Range(0, flags).Select(n => (object)SlotFlag(slot, OwnFlags + n)),
         .. characters.Select(c => (object)c),
+        .. Enumerable.Range(0, ArenaSpots.Count).Select(n => (object)(n < spots.Count ? spots[n] : 0u)),
     ];
 
     /// <summary>The kits that <see cref="AddTo"/> carried, in the given order.</summary>

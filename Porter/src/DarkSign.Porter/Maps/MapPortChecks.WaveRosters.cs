@@ -215,6 +215,8 @@ public static partial class MapPortChecks
         Expect(WaveStrength.Flag(0) == WaveRosters.NightmareFlag + 1 && WaveStrength.Flag(WaveStrength.Bits) <= WaveRosters.ArenaWaves, "the strength's flags: after the difficulty's, before the arena's waves");
     }
 
+    private static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
+
     private static void WaveRosterPlace()
     {
         var (msb, ds3, src, boss) = RosterMap();
@@ -266,6 +268,19 @@ public static partial class MapPortChecks
         msb = MSBE.Read(msb.Write());
         Expect(msb.Parts.Enemies.Count(e => e.EntityID == r.Group || r.Regular.Contains(e.EntityID)) == 16, "the layout writes and reads back");
 
+        // Places a boss can jump to, spread round its spot on the arena's floor, found again by whoever stands there.
+        var spots = ArenaSpots.In(msb, boss.Position);
+        var places = msb.Regions.Others.Where(o => spots.Take(ArenaSpots.Places).Contains(o.EntityID)).ToList();
+        Expect(spots.Count == ArenaSpots.Count && spots.Distinct().Count() == spots.Count && spots.All(taken.Contains) && !spots.Any(id => EntityGroups.IsGroup(id))
+               && ArenaSpots.In(msb, boss.Position + new Vector3(40, 0, 0)).Count == 0, $"{spots.Count} places and sides of the arena, for its boss only");
+        Expect(places.Count == ArenaSpots.Places && places.All(p => Flat(p.Position - boss.Position) is > 1 and var d && d <= ring + 0.01f)
+               && places.Max(p => Flat(p.Position - boss.Position)) > ring * 0.9f && places.All(a => places.All(b => a == b || Flat(a.Position - b.Position) >= WaveRosters.MinApart)),
+            "places inside the ring, apart from each other");
+        // The side a point is on: exactly the ones whose cylinder holds it, one for a point well inside a quarter.
+        bool Holds(int side, Vector3 at) => msb.Regions.Others.Single(o => o.EntityID == spots[ArenaSpots.Places + side]) is { Shape: MSB.Shape.Cylinder c } o && Flat(at - o.Position) <= c.Radius;
+        Expect(Enumerable.Range(0, ArenaSpots.Sides).All(side => Enumerable.Range(0, ArenaSpots.Sides).Where(s => Holds(s, boss.Position + ring * 0.9f
+            * new Vector3(MathF.Sin((side + 0.5f) * MathF.PI / 2), 0, MathF.Cos((side + 0.5f) * MathF.PI / 2)))).SequenceEqual([side])), "a player far out on one side is on that side only");
+
         // No ordinary kind: no roster. No bonfire: the circle stands on the arrival side.
         int n2 = 1;
         Expect(WaveRosters.Place(msb, ErId, boss, boss.Position, Vector3.Zero, 30, [], [boss], [], taken, ref n2, notes) is null && n2 == 1, "no kinds, no roster");
@@ -286,6 +301,8 @@ public static partial class MapPortChecks
         var fcopies = fm.Parts.Enemies.Where(c => r3 is not null && (r3.Regular.Contains(c.EntityID) || r3.Bosses.Contains(c.EntityID))).ToList();
         Expect(fcopies.Count == 19 && fcopies.All(c => MathF.Abs(c.Position.X - fspot.X) < 3 && MathF.Abs(c.Position.Y - (fspot.Y + 0.7f)) < 0.01f),
             $"on a walkway every copy stands on its floor: {string.Join(" ", fcopies.Select(c => $"({c.Position.X:0.#},{c.Position.Y:0.#},{c.Position.Z:0.#})"))}");
+        Expect(ArenaSpots.In(fm, fspot).Take(ArenaSpots.Places).Select(id => fm.Regions.Others.Single(o => o.EntityID == id).Position).All(p => MathF.Abs(p.X - fspot.X) < 3 && MathF.Abs(p.Y - fspot.Y - 0.6f) < 0.11f),
+            "and so does every place to jump to");
         Expect(fnotes.Any(n => n.Contains("moved in to the map's floor") && !n.Contains("boss's spot")), $"the note says so: {fnotes.LastOrDefault()}");
         Expect(fcopies.All(a => fcopies.All(b => a == b || Vector2.Distance(new(a.Position.X, a.Position.Z), new(b.Position.X, b.Position.Z)) >= WaveRosters.MinApart - 0.01f)),
             "no two copies on the same spot");

@@ -14,6 +14,7 @@ public static partial class MapPortChecks
         yield return ("boss kits: templates wait for the wave, take every character and flag as a passed-in value, hide late partners, end as DS3 does", KitEvents);
         yield return ("boss kits: a map script starts a slot's templates once with its own numbers; a script without common_func starts none", KitStarts);
         yield return ("boss kits: for a boss the F1 menu spawns, a round's event starts the fight's scripts from common.emevd with that round's numbers", KitSpawned);
+        yield return ("boss kits: a boss that jumps between places of its arena goes to the new arena's own, his copies too; without any the rest of its fight still runs", KitJumps);
         yield return ("action buttons: a DS3 row named by IF Action Button in Area gets an Elden Ring copy, once", FightActionButtons);
         yield return ("warp points: DS3 warp destinations become player parts with their moved entity ID, once", FightWarpPoints);
         yield return ("boss arenas: arrival on a player point, else a DS3 warp point in the area, else the boss's floor + 0.5 m", FightArrival);
@@ -73,7 +74,10 @@ public static partial class MapPortChecks
           { "name": "Target Event Flag Type", "type": 0 }, { "name": "Target Event Flag ID", "type": 2 } ] },
         { "name": "END IF Event Flag", "index": 2, "args": [
           { "name": "Execution End Type", "type": 0 }, { "name": "Desired Flag State", "type": 0 },
-          { "name": "Target Event Flag Type", "type": 0 }, { "name": "Target Event Flag ID", "type": 2 } ] } ] },
+          { "name": "Target Event Flag Type", "type": 0 }, { "name": "Target Event Flag ID", "type": 2 } ] },
+        { "name": "GOTO IF In/Outside Area", "index": 200, "args": [
+          { "name": "Label", "type": 0 }, { "name": "Desired State", "type": 0 },
+          { "name": "Target Entity ID", "type": 2 }, { "name": "Area Entity ID", "type": 2 } ] } ] },
       { "index": 2000, "instrs": [
         { "name": "Initialize Event", "index": 0, "args": [
           { "name": "Event Slot Number", "type": 5 }, { "name": "Event ID", "type": 2 }, { "name": "Additional Arguments", "type": 2 } ] } ] },
@@ -81,6 +85,8 @@ public static partial class MapPortChecks
         { "name": "Set Event Flag", "index": 2, "args": [ { "name": "Event Flag ID", "type": 2 }, { "name": "Flag State", "type": 0 } ] },
         { "name": "Set Event Flag", "index": 66, "args": [
           { "name": "Target Event Flag Type", "type": 0 }, { "name": "Event Flag ID", "type": 2 }, { "name": "Flag State", "type": 0 } ] },
+        { "name": "Randomly Set Event Flag In Range", "index": 17, "args": [
+          { "name": "Event Flag ID Min", "type": 2 }, { "name": "Event Flag ID Max", "type": 2 }, { "name": "Flag State", "type": 0 } ] },
         { "name": "Warp Player", "index": 14, "args": [
           { "name": "Area ID", "type": 0 }, { "name": "Block ID", "type": 0 }, { "name": "Initial Area ID", "type": 5 } ] } ] },
       { "index": 2009, "instrs": [
@@ -90,7 +96,10 @@ public static partial class MapPortChecks
         { "name": "Set Character Immortality", "index": 12, "args": [ { "name": "Entity ID", "type": 2 }, { "name": "Disabled/Enabled", "type": 0 } ] },
         { "name": "Change Character Enable State", "index": 5, "args": [
           { "name": "Character Entity ID", "type": 2 }, { "name": "Disabled/Enabled", "type": 0 } ] },
-        { "name": "Set SpEffect", "index": 8, "args": [ { "name": "Entity ID", "type": 2 }, { "name": "SpEffect ID", "type": 5 } ] } ] }
+        { "name": "Set SpEffect", "index": 8, "args": [ { "name": "Entity ID", "type": 2 }, { "name": "SpEffect ID", "type": 5 } ] },
+        { "name": "Warp Character and Copy Floor", "index": 42, "args": [
+          { "name": "Entity ID", "type": 2 }, { "name": "Warp Entity Type", "type": 0 },
+          { "name": "Warp Destination Entity ID", "type": 2 }, { "name": "Dummypoly ID", "type": 5 } ] } ] }
     ] }
     """;
 
@@ -265,6 +274,87 @@ public static partial class MapPortChecks
         script.Events.Single(e => e.ID == 14005860).Instructions.Insert(0, On(14005802));
         script.Events.Add(Event(14005868, On(14005802), RunEvents.Make(2004, 8, 4000850, 10640)));
         Expect(BossKits.Find(msb, script, Ds3Id, defs).Single().StartFlags.SequenceEqual([14005802]), "a flag the start waits for is on when the fight begins");
+        BossKits.Clear();
+    }
+
+    // The Crystal Sage's way of fighting (m33 13305863 to 13305885): his move asks for a new place, one of a few flags is
+    // drawn, and an event started once per flag puts him, and in the second half a copy of him, where that flag says.
+    private static void KitJumps()
+    {
+        var (msb, script) = PontiffLike();
+        int[] places = [4002861, 4002862, 4002863];
+        const int Side = 4002871, Copy = 4000852, Drawn = 14004870;
+        void Region(int entity, float x, float z) =>
+            msb.Regions.Add(new MSB3.Region.Event { Name = $"spot {entity}", EntityID = entity, Position = new Vector3(x, 10, z), Shape = new MSB.Shape.Sphere(1) });
+        Region(places[0], 0, 9);
+        Region(places[1], 9, -5);
+        Region(places[2], -9, -5);
+        Region(Side, 5, 5);
+        msb.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = "c5140_0002", ModelName = "c5140", EntityID = Copy, NPCParamID = 514002, CollisionName = msb.Parts.Collisions[0].Name });
+        msb.Parts.Enemies[^1].EntityGroups[0] = 4005850; // the Sage's copies are in his group
+        EMEVD.Event Event(long id, params EMEVD.Instruction[] lines)
+        {
+            var e = new EMEVD.Event(id, EMEVD.Event.RestBehaviorType.Restart);
+            e.Instructions.AddRange(lines);
+            script.Events.Add(e);
+            return e;
+        }
+        Event(14005890, RunEvents.Make(4, 8, (sbyte)0, 4000850, 10, (byte)1, (sbyte)0, 1f), RunEvents.Make(1003, 200, (byte)0, (byte)1, 10000, Side),
+            RunEvents.Make(2003, 17, Drawn, Drawn + 2, (byte)1));
+        var goes = Event(14005891, RunEvents.Make(3, 0, (sbyte)0, (byte)1, (byte)0, 0), RunEvents.Make(2004, 42, 0, (byte)1, 0, -1));
+        goes.Parameters.AddRange([new EMEVD.Parameter(0, 4, 0, 4), new EMEVD.Parameter(1, 0, 4, 4), new EMEVD.Parameter(1, 8, 8, 4)]);
+        var constructor = Event(0);
+        for (var n = 0; n < 3; n++)
+        {
+            constructor.Instructions.Add(RunEvents.Make(2000, 0, n, 14005891u, Drawn + n, 4000850, places[n]));
+            constructor.Instructions.Add(RunEvents.Make(2000, 0, n + 3, 14005891u, Drawn + n, Copy, places[(n + 1) % 3]));
+        }
+
+        var defs = Emedf.Parse(KitDefs);
+        var kit = BossKits.Find(msb, script, Ds3Id, defs).Single();
+        Expect(kit.Companions.Select(c => c.Ds3Entity).SequenceEqual([4000851, Copy]), "the copy that only jumps with him comes along: " + string.Join(" ", kit.Companions.Select(c => c.Ds3Entity)));
+        Expect(kit.Events.Count == 8 && kit.NeedSpots.Count == 7 && !kit.NeedSpots.Contains(14005880), $"his places' events travel, and only they need places: {kit.Events.Count}, {kit.NeedSpots.Count}");
+        // The places in the order they lie round him, a third of the circle apart as in his room; the side apart from them.
+        int[] at = [.. places.Select(p => kit.Spots.GetValueOrDefault(p, -1))];
+        Expect(at.All(a => a is >= 0 and < ArenaSpots.Places) && (at[1] - at[0] + ArenaSpots.Places) % ArenaSpots.Places == 4 && (at[2] - at[1] + ArenaSpots.Places) % ArenaSpots.Places == 4
+               && kit.Spots[Side] is >= ArenaSpots.Places and < ArenaSpots.Count, "each region has a place of the arena: " + string.Join(" ", kit.Spots.Select(s => $"{s.Key}->{s.Value}")));
+        Expect(BossKits.Find(PontiffLike().Msb, PontiffLike().Script, Ds3Id, defs).Single() is { Spots.Count: 0, NeedSpots.Count: 0 }, "a fight that stays where it is asks for none");
+
+        var common = SyntheticCommon();
+        BossKits.AddTo(common, [kit], defs, defs, new FlagMap(), _ => null);
+        var template = BossKits.Templates([kit]).Single();
+        var spots = Enumerable.Range(0, ArenaSpots.Count).Select(n => 10008000u + (uint)n).ToList();
+        var map = LinkedScript();
+        BossKits.StartIn(map, [(1, [new BossKits.Copy(0, kit, 10009816, [10009860, 10009861]) { Spots = spots }])]);
+        // Every line as the game runs it: the values passed in filled in.
+        var run = map.Events[0].Instructions.Where(i => i is { Bank: 2000, ID: 6 }).SelectMany(call =>
+        {
+            var e = common.Events.Single(x => x.ID == U(call, 4));
+            return e.Instructions.Select((i, n) =>
+            {
+                var data = i.ArgData.ToArray();
+                foreach (var p in e.Parameters.Where(p => p.InstructionIndex == n))
+                    call.ArgData.AsSpan(8 + (int)p.SourceStartByte, p.ByteCount).CopyTo(data.AsSpan((int)p.TargetStartByte));
+                return new EMEVD.Instruction(i.Bank, i.ID, data);
+            });
+        }).ToList();
+        var draw = run.Single(i => i is { Bank: 2003, ID: 17 });
+        Expect(U(draw, 4) - U(draw, 0) == 2 && U(draw, 0) >= BossKits.SlotFlag(0, BossKits.OwnFlags) && U(draw, 4) < BossKits.SlotFlag(1, 0), $"one of three flags of the slot's own is drawn: {U(draw, 0)} to {U(draw, 4)}");
+        Expect(run.Any(i => i is { Bank: 1003, ID: 200 } && U(i, 4) == 10000 && U(i, 8) == spots[kit.Spots[Side]]), "the player's side is asked of the arena's side");
+        var jumps = run.Where(i => i is { Bank: 2004, ID: 42 }).Select(i => (Who: U(i, 0), To: U(i, 8))).ToList();
+        Expect(jumps.Count == 6 && Enumerable.Range(0, 3).All(n => jumps.Contains((10009816, spots[at[n]])) && jumps.Contains((10009861, spots[at[n]]))), "he and his copy go to the arena's places: " + string.Join(" ", jumps));
+        Expect(Enumerable.Range(0, 3).All(n => run.Count(i => i is { Bank: 3, ID: 0 } && U(i, 4) == U(draw, 0) + n) == 2), "each when its flag is drawn");
+
+        // An arena without places: what doesn't need any still runs, and nothing is passed a place that isn't there.
+        var bare = LinkedScript();
+        BossKits.StartIn(bare, [(1, [new BossKits.Copy(0, kit, 10009816, [10009860, 10009861])])]);
+        var calls = bare.Events[0].Instructions.Where(i => i is { Bank: 2000, ID: 6 }).ToList();
+        Expect(calls.Count == template.Events.Count - 7 && !calls.Any(i => template.NeedSpots.Contains(U(i, 4))) && calls.All(i => Enumerable.Range(2, i.ArgData.Length / 4 - 2).All(n => U(i, n * 4) != 0)),
+            $"without places his other events run: {calls.Count} of {template.Events.Count}");
+        // The randomizer's table keeps which ones those are.
+        var fights = BossSpawns.Find(msb, script, Ds3Id, null, [kit]);
+        var row = ArenaKits.Parse(ArenaKits.Lines(fights, _ => new("c7140", 1, 1, "Sage", true, "test"), _ => null, (_, _, id) => id)).Single();
+        Expect(row.NeedSpots.SetEquals(template.NeedSpots) && row.Events.Select(e => e.Event).SequenceEqual(template.Events.Select(e => e.Event)), $"the randomizer's table names the {row.NeedSpots.Count} that need places");
         BossKits.Clear();
     }
 
