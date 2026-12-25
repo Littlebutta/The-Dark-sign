@@ -7,8 +7,9 @@ namespace DarkSign.Porter.Maps;
 /// <summary>
 /// Standalone boss spawns: what a DS3 boss needs around it when the F1 menu spawns it anywhere, as a table the test
 /// menu acts on itself (TestMenu bossfight.c), because Elden Ring's event scripts never see characters the debug
-/// creator spawns (1.0.410, see <see cref="BossKits"/>): its fight partners, its health bars, its music and the
-/// characters and tracks DS3's map script brings in later.
+/// creator spawns (1.0.410): its fight partners, its health bars, its music and the characters and tracks DS3's map
+/// script brings in later. Since the menu answers for its characters when a script looks one up, a fight with a boss
+/// kit also runs DS3's own scripts (<see cref="SpawnKits"/>), and the menu only does the bars and the music.
 /// <para>For every boss fight in DS3's map scripts (<see cref="BossArenas.Find"/>) the fight's own events
 /// (<see cref="BossArenas.FightEvents"/>) are read as steps: a condition the menu can check on the spawned characters
 /// (the fight has begun; a character's HP ratio at or below a value; a character has a SpEffect), and what DS3 then
@@ -55,6 +56,13 @@ public static class BossSpawns
     {
         /// <summary>Fight events with something to do whose condition the menu can't check, as "event: why".</summary>
         public IReadOnlyList<string> LeftOut { get; init; } = [];
+
+        /// <summary>The flag DS3 turns on when this fight is won.</summary>
+        public int Defeated { get; init; }
+
+        /// <summary>The fight's own scripts (<see cref="BossKits"/>), and where its characters stand from the first of them.</summary>
+        public BossKits.Kit? Kit { get; init; }
+        public IReadOnlyList<Vector3> KitPlaces { get; init; } = [];
     }
 
     // DS3 forms (DarkScript3 ds3-common.emedf; arguments 4-byte aligned).
@@ -64,7 +72,7 @@ public static class BossSpawns
     private const int Player = 10000;
 
     /// <summary>The standalone fights of one DS3 map.</summary>
-    public static List<Fight> Find(MSB3 msb, EMEVD script, MapId ds3, Func<MSB3.Part.Enemy, string?>? name = null)
+    public static List<Fight> Find(MSB3 msb, EMEVD script, MapId ds3, Func<MSB3.Part.Enemy, string?>? name = null, IReadOnlyList<BossKits.Kit>? kits = null)
     {
         // People too: a fight's person (the Champion's Gravetender, Halflight) is spawned with its look (Lines).
         var enemies = msb.Parts.Enemies.Where(e => e.EntityID > 0).GroupBy(e => e.EntityID).ToDictionary(g => g.Key, g => g.First());
@@ -143,7 +151,14 @@ public static class BossSpawns
                     HasEffect x => known.Contains(x.Entity),
                     _ => true,
                 }).ToList();
-            fights.Add(new Fight(ds3, f.Name, chars, kept) { LeftOut = left });
+            var kit = kits?.FirstOrDefault(k => k.Map == ds3 && k.Defeated == (int)f.Defeated);
+            fights.Add(new Fight(ds3, f.Name, chars, kept)
+            {
+                LeftOut = left,
+                Defeated = (int)f.Defeated,
+                Kit = kit,
+                KitPlaces = kit is null ? [] : kit.Characters.Select(c => Local(enemies[kit.Boss.Ds3Entity], enemies[c.Ds3Entity])).ToList(),
+            });
         }
         return fights;
     }
@@ -263,7 +278,7 @@ public static class BossSpawns
 
     /// <summary>The standalone fights of every DS3 map the game files hold, and a note per map. <paramref name="name"/>
     /// names a fight by its boss (as the boss arenas are named), else "Boss {defeated flag}".</summary>
-    public static List<Fight> Plan(GameArchives ds3, List<string> notes, Func<MSB3.Part.Enemy, string?>? name = null)
+    public static List<Fight> Plan(GameArchives ds3, List<string> notes, Func<MSB3.Part.Enemy, string?>? name = null, IReadOnlyList<BossKits.Kit>? kits = null)
     {
         var fights = new List<Fight>();
         foreach (var map in BossKits.Ds3Maps)
@@ -272,13 +287,14 @@ public static class BossSpawns
                 continue;
             try
             {
-                var found = Find(MSB3.Read(ds3.Read(MapPorter.MsbPath(map))), EMEVD.Read(ds3.Read(MapEvents.ScriptPath(map))), map, name);
+                var found = Find(MSB3.Read(ds3.Read(MapPorter.MsbPath(map))), EMEVD.Read(ds3.Read(MapEvents.ScriptPath(map))), map, name, kits);
                 fights.AddRange(found);
                 foreach (var f in found)
                     notes.Add($"{map} {f.Name}: {f.Characters.Count} characters ({f.Characters.Count(c => c.Late)} later), "
                         + $"{f.Steps.Count} steps ({f.Steps.Sum(s => s.Do.OfType<ShowBar>().Count())} bars, "
                         + $"{f.Steps.Sum(s => s.Do.OfType<PlayMusic>().Count())} tracks)"
-                        + (f.LeftOut.Count > 0 ? "; not standalone: " + string.Join("; ", f.LeftOut) : ""));
+                        + (f.Kit is null ? "" : ", its own scripts")
+                        + (f.LeftOut.Count > 0 ? (f.Kit is null ? "; not standalone: " : "; without its scripts not standalone: ") + string.Join("; ", f.LeftOut) : ""));
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -295,11 +311,12 @@ public static class BossSpawns
     /// (<see cref="MapText"/>). A person comes with its ported placement's look (<see cref="Look"/>); one without a look
     /// is left out of its fight with the steps on it, and a fight led by one has no line.
     /// </summary>
+    /// <param name="scripts">The kits the menu may start (<see cref="SpawnKits.AddTo"/>): a fight with one gets a sixth column.</param>
     public static List<string> Lines(IEnumerable<Fight> fights, Func<Character, EnemyPort.ErEnemy?> ported, Func<long, long?>? spEffects,
-        Func<long, long> name)
+        Func<long, long> name, IReadOnlyList<SpawnKits.Entry>? scripts = null)
     {
         var lines = new List<string> { "# boss model\tNpcParam\tname\tcharacters model:NpcParam:ThinkParam:dx:dy:dz:late\t"
-            + "steps when>action,... (written by DarkSignPorter port-maps; read by the F1 menu, TestMenu bossfight.c)" };
+            + "steps when>action,...\tits own scripts flags|characters (written by DarkSignPorter port-maps; read by the F1 menu, TestMenu bossfight.c)" };
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         static string F(float v) => MathF.Round(v, 3) is var r && r != 0 ? r.ToString("0.###", CultureInfo.InvariantCulture) : "0";
         foreach (var whole in fights)
@@ -332,7 +349,12 @@ public static class BossSpawns
                 });
                 return $"{when}>{string.Join(',', acts)}";
             }));
-            lines.Add(string.Join('\t', er[0]!.Model, er[0]!.NpcParam, f.Name.Replace('\t', ' '), chars, steps));
+            var own = whole.Kit is { } kit && scripts?.FirstOrDefault(s => s.Kit == kit) is { } entry
+                ? SpawnKits.Column(entry, kit.Characters.Zip(whole.KitPlaces, (c, at) =>
+                    ported(new Character(c.Ds3Entity, c.Model, c.NpcParam, c.ThinkParam, at, false)) is { } p
+                        ? $"{p.Model}:{p.NpcParam}:{p.ThinkParam}:{F(at.X)}:{F(at.Y)}:{F(at.Z)}:0:0:{index.GetValueOrDefault(c.Ds3Entity, -1)}" : null))
+                : null;
+            lines.Add(string.Join('\t', er[0]!.Model, er[0]!.NpcParam, f.Name.Replace('\t', ' '), chars, steps) + (own is null ? "" : "\t" + own));
         }
         return lines;
     }

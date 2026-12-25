@@ -10,6 +10,7 @@
 #include "music.h"
 #include "singleton.h"
 #include "spawn.h"
+#include "spawnlookup.h"
 
 /* fromsoftware-rs crates/eldenring/src/cs/fe_man.rs (Elden Ring 2.7.2.0): CSFeManImp's boss_health_displays, three
    BossHealthDisplayEntry { i32 fmg_id; u8 unk4[4]; FieldInsHandle field_ins_handle; i32 damage_taken; ... } of 0x20
@@ -50,6 +51,11 @@ typedef struct {
     const char *music;
     ULONGLONG begun;
     int over;
+    /* Run by its own scripts (dks_fight_begin_scripted). */
+    const DksFightScripts *scripts; /* NULL: the menu runs it alone */
+    int round, started;
+    uint32_t stage[DKS_SCRIPT_CHARS]; /* the scripts' characters */
+    ULONGLONG ended;                  /* the scripts said it is won, or nobody of it is left */
 } Active;
 
 static DksFight *g_fights;
@@ -112,19 +118,28 @@ const DksFight *dks_fight_for(int chr, int npc_param)
     return by_model;
 }
 
+const DksFight *dks_fight_of(int chr, int npc_param, int *leads)
+{
+    const DksFight *fight = dks_fight_for(chr, npc_param);
+    *leads = fight != NULL;
+    for (int i = 0; i < g_fights_len && !fight; i++)
+        if (g_fights[i].scripts.rounds && g_fights[i].scripts.chars[0].chr == chr && g_fights[i].scripts.chars[0].npc_param == npc_param)
+            fight = &g_fights[i];
+    return fight;
+}
+
 int dks_fights(const DksFight **out)
 {
     *out = g_fights;
     return g_fights ? g_fights_len : 0;
 }
 
-static DksSpawnable spawnable(const Active *a, int who)
+static DksSpawnable spawnable(const DksFight *fight, const DksFightChar *c)
 {
-    const DksFightChar *c = &a->def->chars[who];
     DksSpawnable s = {.chr = c->chr, .npc_param = c->npc_param, .think_param = c->think_param, .boss = 1, .body = DKS_BODY_DS3,
                       .chara_init = c->chara_init};
     strcpy(s.game, "DS3");
-    snprintf(s.name, sizeof s.name, "%.40s (c%04d)", a->def->name, c->chr);
+    snprintf(s.name, sizeof s.name, "%.40s (c%04d)", fight->name, c->chr);
     return s;
 }
 
@@ -138,17 +153,15 @@ static void bring(Active *a, int who)
         dks_chr_position(boss, base);
     dks_fight_place(base, a->fx, a->fz, a->def->chars[who].offset, at);
     at[1] += 0.3f;
-    DksSpawnable s = spawnable(a, who);
+    DksSpawnable s = spawnable(a->def, &a->def->chars[who]);
     a->entity[who] = dks_spawn_queue_at(&s, at);
     dks_log("bossfight: %s brings c%04d (NpcParam %d) at %.1f %.1f %.1f, entity %u", a->def->name, s.chr, s.npc_param, at[0], at[1],
             at[2], a->entity[who]);
 }
 
-void dks_fight_begin(const DksFight *fight, uint32_t boss_entity, const float boss_at[3], float fx, float fz)
+/* A slot for a new fight: a free one, else the oldest fight's. */
+static Active *slot_for(const DksFight *fight, const float boss_at[3], float fx, float fz)
 {
-    if (!fight || !enabled())
-        return;
-    /* The oldest slot (or an ended fight's) makes room. */
     Active *a = &g_active[0];
     for (int i = 0; i < MAX_ACTIVE; i++)
         if (!g_active[i].def || g_active[i].over || g_active[i].begun < a->begun) {
@@ -160,16 +173,70 @@ void dks_fight_begin(const DksFight *fight, uint32_t boss_entity, const float bo
         end_one(a - g_active);
     memset(a, 0, sizeof *a);
     a->def = fight;
-    a->entity[0] = boss_entity;
     memcpy(a->boss_at, boss_at, sizeof a->boss_at);
     a->fx = fx, a->fz = fz;
     a->begun = GetTickCount64();
+    return a;
+}
+
+/* The partners that are there from the beginning and nobody has spawned yet; returns how many. */
+static int bring_partners(Active *a)
+{
     int partners = 0;
-    for (int i = 1; i < fight->chars_len; i++)
-        if (!fight->chars[i].late) {
+    for (int i = 1; i < a->def->chars_len; i++)
+        if (!a->def->chars[i].late && !a->entity[i]) {
             bring(a, i);
             partners++;
         }
+    return partners;
+}
+
+uint32_t dks_fight_begin_scripted(const DksFight *fight, const float boss_at[3], float fx, float fz)
+{
+    if (!fight || !enabled() || !fight->scripts.rounds || !dks_scripts_see_spawns())
+        return 0;
+    const DksFightScripts *s = &fight->scripts;
+    if (dks_spawn_queue_room() < s->chars_len)
+        return 0;
+    int round = 0;
+    while (round < s->rounds && dks_get_event_flag(s->taken + (uint32_t)round * s->taken_step) != 0)
+        round++;
+    if (round == s->rounds) {
+        dks_log("bossfight: %s spawns without its own scripts: %d fights have used theirs since the last load (any warp makes room)",
+                fight->name, s->rounds);
+        return 0;
+    }
+    if (dks_set_event_flag(s->taken + (uint32_t)round * s->taken_step, 1) != DKS_OK) {
+        dks_log("bossfight: FAIL %s spawns without its own scripts: the game doesn't keep flag %u", fight->name,
+                s->taken + (uint32_t)round * s->taken_step);
+        return 0;
+    }
+    Active *a = slot_for(fight, boss_at, fx, fz);
+    a->scripts = s;
+    a->round = round;
+    for (int i = 0; i < s->chars_len; i++) {
+        float at[3];
+        dks_fight_place(boss_at, fx, fz, s->chars[i].offset, at);
+        at[1] += i ? 0.3f : 0.0f;
+        DksSpawnable c = spawnable(fight, &s->chars[i]);
+        a->stage[i] = s->entity + (uint32_t)round * s->entity_step + (uint32_t)i;
+        dks_spawn_queue_as(&c, at, a->stage[i]);
+        if (s->as[i] >= 0)
+            a->entity[s->as[i]] = a->stage[i];
+    }
+    int partners = bring_partners(a);
+    dks_log("bossfight: %s begins with its own scripts (round %d of %d): %d characters from entity %u, %d more partners, %d steps",
+            fight->name, round + 1, s->rounds, s->chars_len, a->stage[0], partners, fight->steps_len);
+    return a->stage[0];
+}
+
+void dks_fight_begin(const DksFight *fight, uint32_t boss_entity, const float boss_at[3], float fx, float fz)
+{
+    if (!fight || !enabled())
+        return;
+    Active *a = slot_for(fight, boss_at, fx, fz);
+    a->entity[0] = boss_entity;
+    int partners = bring_partners(a);
     dks_log("bossfight: %s begins: %d partners, %d later, %d steps", fight->name, partners, fight->chars_len - 1 - partners,
             fight->steps_len);
 }
@@ -300,7 +367,7 @@ static int holds(Active *a, const DksFightStep *s)
     uintptr_t chr = a->entity[s->who] ? dks_spawned_chr(a->entity[s->who]) : 0;
     float ratio = 1.0f;
     if (!alive(chr, &ratio))
-        return 0;
+        return s->when == DKS_WHEN_HP && a->seen[s->who]; /* killed outright: past every share of its health */
     if (s->when == DKS_WHEN_HP)
         return ratio <= s->ratio;
     return dks_chr_has_effect(chr, s->effect) == 1;
@@ -342,8 +409,55 @@ static void end_one(long index)
         end_fight(&g_active[index]);
 }
 
+/* Turns the fight's start flag on once everyone its scripts name stands. Returns 1 once they run. */
+static int scripts_started(Active *a)
+{
+    if (a->started)
+        return 1;
+    int standing = 0;
+    for (int i = 0; i < a->scripts->chars_len; i++)
+        standing += dks_spawned_chr(a->stage[i]) != 0;
+    if (standing < a->scripts->chars_len && dks_spawn_pending())
+        return 0;
+    if (standing < a->scripts->chars_len)
+        dks_log("bossfight: FAIL %s: only %d of its scripts' %d characters came", a->def->name, standing, a->scripts->chars_len);
+    uint32_t flag = a->scripts->start + (uint32_t)a->round * a->scripts->start_step;
+    DksResult set = dks_set_event_flag(flag, 1);
+    dks_log("bossfight: %s: its scripts start (flag %u%s)", a->def->name, flag, set == DKS_OK ? "" : ", FAIL: not kept");
+    a->started = 1;
+    return 1;
+}
+
+/* Whether the scripts' fight is over: a moment after they say it is won, or nobody of it lives. Who is left then goes. */
+static int scripts_over(Active *a, ULONGLONG now)
+{
+    int left = 0;
+    for (int i = 0; i < a->scripts->chars_len; i++)
+        left += alive(dks_spawned_chr(a->stage[i]), NULL);
+    int won = dks_get_event_flag(a->scripts->done + (uint32_t)a->round * a->scripts->done_step) == 1;
+    if (!won && left) {
+        a->ended = 0;
+        return 0;
+    }
+    if (!a->ended) {
+        a->ended = now;
+        dks_log("bossfight: %s: %s; its scripts asked for spawned characters %ld times so far", a->def->name,
+                won ? "its scripts say it is won" : "nobody of it is left", dks_spawns_looked_up());
+    }
+    if (now - a->ended <= BAR_AFTER_DEATH_MS)
+        return 0;
+    for (int i = 0; i < a->scripts->chars_len; i++) {
+        uintptr_t chr = dks_spawned_chr(a->stage[i]);
+        if (alive(chr, NULL))
+            dks_chr_kill(chr); /* the scripts hid it for good (Pontiff's clone) */
+    }
+    return 1;
+}
+
 static void update_one(Active *a, ULONGLONG now)
 {
+    if (a->scripts && !scripts_started(a))
+        return;
     for (int i = 0; i < a->def->chars_len; i++)
         if (a->entity[i] && alive(dks_spawned_chr(a->entity[i]), NULL))
             a->seen[i] = 1;
@@ -374,7 +488,7 @@ static void update_one(Active *a, ULONGLONG now)
     }
     /* The fight is over once every barred character (or the boss, with no bars) is dead or gone. */
     int boss_alive = alive(dks_spawned_chr(a->entity[0]), NULL) || !a->seen[0];
-    if (barred ? !barred_alive : !boss_alive) {
+    if (a->scripts ? scripts_over(a, now) : barred ? !barred_alive : !boss_alive) {
         dks_log("bossfight: %s is over", a->def->name);
         end_fight(a);
     }

@@ -13,6 +13,7 @@ public static partial class MapPortChecks
         yield return ("boss kits: what can't work without the arena stays behind, the fight begins with its first stage and ends as DS3's wait says", KitRuns);
         yield return ("boss kits: templates wait for the wave, take every character and flag as a passed-in value, hide late partners, end as DS3 does", KitEvents);
         yield return ("boss kits: a map script starts a slot's templates once with its own numbers; a script without common_func starts none", KitStarts);
+        yield return ("boss kits: for a boss the F1 menu spawns, a round's event starts the fight's scripts from common.emevd with that round's numbers", KitSpawned);
         yield return ("action buttons: a DS3 row named by IF Action Button in Area gets an Elden Ring copy, once", FightActionButtons);
         yield return ("warp points: DS3 warp destinations become player parts with their moved entity ID, once", FightWarpPoints);
         yield return ("boss arenas: arrival on a player point, else a DS3 warp point in the area, else the boss's floor + 0.5 m", FightArrival);
@@ -388,6 +389,75 @@ public static partial class MapPortChecks
         Expect(script.Events[0].Instructions.Count == 1, "a map without such a roster any more starts none");
         BossKits.Clear();
         Expect(!BossKits.Runs(first), "a new port starts from nothing");
+    }
+
+    private static void KitSpawned()
+    {
+        var commonFunc = SyntheticCommon();
+        var (kit, templates, _) = Templates(commonFunc);
+        var common = SyntheticCommon();
+        var before = common.Events.Single(e => e.ID == 0).Instructions.Count;
+        SpawnKits.AddTo(common, commonFunc, [kit]);
+        var (entries, note) = SpawnKits.AddTo(common, commonFunc, [kit]); // a second build
+        Expect(entries is [{ Index: 0 }] && entries[0].Kit == kit && note.Contains("1 run") && !note.Contains("FAIL"), note);
+        common = EMEVD.Read(common.Write());
+        var constructor = common.Events.Single(e => e.ID == 0);
+        Expect(constructor.Instructions.Count == before + SpawnKits.Rounds && constructor.Instructions.Take(SpawnKits.Rounds)
+            .Select((i, n) => i is { Bank: 2000, ID: 0 } && U(i, 4) == SpawnKits.RoundEvent(n)).All(x => x), "each round's event starts with every load, first");
+        var ours = common.Events.Where(e => SpawnKits.IsOurs(e.ID)).ToDictionary(e => (uint)e.ID);
+        Expect(ours.Count == SpawnKits.Rounds + templates.Count && !common.Events.Any(e => BossKits.IsKitEvent(e.ID)), $"{ours.Count} events, under numbers of their own");
+
+        // The second round: its flags off, then a wait for any of its start flags, then the kit's events with its numbers.
+        var round = ours[SpawnKits.RoundEvent(1)].Instructions;
+        var slot = SpawnKits.Slot(1);
+        Expect(round[0] is { Bank: 2003, ID: 22 } && U(round[0], 0) == BossKits.SlotFlag(slot, 0) && U(round[0], 4) == BossKits.SlotFlag(slot, BossKits.SlotFlags - 1) && round[0].ArgData[8] == 0
+               && round[1] is { Bank: 2003, ID: 22 } && U(round[1], 0) == SpawnKits.StartFlag(1, 0) && U(round[1], 4) == SpawnKits.TakenFlag(1) && round[1].ArgData[8] == 0,
+            "a load begins with the round's flags off");
+        Expect(round[2] is { Bank: 3, ID: 1 } wait && wait.ArgData[0] == 0 && wait.ArgData[1] == 2 && U(wait, 4) == SpawnKits.StartFlag(1, 0) && U(wait, 8) == SpawnKits.TakenFlag(1) - 1,
+            "waits for a start flag, not for the round being taken");
+        Expect(round[3] is { Bank: 1003, ID: 1 } skip && skip.ArgData[0] == templates.Count && skip.ArgData[1] == 0 && U(skip, 4) == SpawnKits.StartFlag(1, 0) && round.Count == templates.Count + 5,
+            "one kit's lines, passed over while its flag is off");
+        Expect(round[^1] is { Bank: 2003, ID: 66 } sent && U(sent, 4) == BossKits.Out(slot) && sent.ArgData[8] == 1, "then the boss counts as sent out");
+        uint[] values = [SpawnKits.StartFlag(1, 0), BossKits.Out(slot), BossKits.Done(slot), BossKits.Ready(slot),
+            .. Enumerable.Range(0, 4).Select(n => BossKits.SlotFlag(slot, BossKits.OwnFlags + n)), SpawnKits.Entity(1, 0), SpawnKits.Entity(1, 1)];
+        var map = LinkedScript();
+        BossKits.StartIn(map, [(values[0], [new BossKits.Copy(slot, kit, values[^2], [values[^1]])])]);
+        foreach (var (template, n) in templates.Select((t, n) => (t, n)))
+        {
+            var call = round[4 + n];
+            var wave = map.Events[0].Instructions.Single(i => i is { Bank: 2000, ID: 6 } && U(i, 4) == template.ID);
+            var copy = ours[U(call, 4)];
+            Expect(call is { Bank: 2000, ID: 0 } && U(call, 0) == 1 && call.ArgData.AsSpan(8).SequenceEqual(wave.ArgData.AsSpan(8)), $"{template.ID}: the values a wave's copy gets, with this round's numbers");
+            var near = template.Instructions.FindIndex(i => i is { Bank: 4, ID: 7 }); // the start's wait for the map to have the boss near
+            Expect(near < 0 || copy.Instructions[near] is { Bank: 4, ID: 2 } there && there.ArgData[0] == 0 && there.ArgData[8] == 4 && BitConverter.ToSingle(there.ArgData, 12) == 0, "waits for him to be found instead");
+            Expect(copy.RestBehavior == EMEVD.Event.RestBehaviorType.Default && copy.Instructions.Count == template.Instructions.Count
+                   && copy.Parameters.Select(p => (p.InstructionIndex, p.TargetStartByte, p.SourceStartByte, p.ByteCount))
+                       .SequenceEqual(template.Parameters.Select(p => (p.InstructionIndex, p.TargetStartByte, p.SourceStartByte, p.ByteCount))), $"{template.ID}: the same event, which a rest doesn't restart");
+            for (var i = 0; i < copy.Instructions.Count; i++)
+            {
+                var (from, to) = (template.Instructions[i], copy.Instructions[i]);
+                var difficulty = from is { Bank: 1003, ID: 1 } && WaveRosters.Difficulties.Any(x => WaveRosters.DifficultyFlag(x) == U(from, 4));
+                Expect(i == near || (difficulty ? to is { Bank: 1000, ID: 3 } && to.ArgData[0] == from.ArgData[0] // wave survival's difficulty isn't for him
+                    : to.Bank == from.Bank && to.ID == from.ID && to.ArgData.SequenceEqual(from.ArgData)), $"{template.ID} line {i}");
+            }
+        }
+        // Numbers clear of the waves' and inside what a load resets; the entity numbers are the menu's last hundred (spawnlookup.h).
+        Expect(SpawnKits.Slot(0) == WaveRosters.Bosses && SpawnKits.StartFlag(0, 0) > BossKits.SlotFlag(SpawnKits.Slot(SpawnKits.Rounds - 1), BossKits.SlotFlags - 1)
+               && SpawnKits.TakenFlag(SpawnKits.Rounds - 1) < BossKits.FirstFlag + BossKits.FlagCount && DarkSign.Core.Preflight.JortPobLayout(SpawnKits.TakenFlag(0)) == "temporary", "flags");
+        Expect(SpawnKits.Entity(0, 0) == 1039295900 && SpawnKits.Entity(SpawnKits.Rounds - 1, SpawnKits.EntityStep - 1) <= 1039295999 && SpawnKits.EntityStep > BossKits.MaxCompanions, "entity numbers");
+        SpawnKits.RemoveFrom(common);
+        Expect(!common.Events.Any(e => SpawnKits.IsOurs(e.ID)) && common.Events.Single(e => e.ID == 0).Instructions.Count == before, "and all of it leaves again");
+
+        // The menu's table: the fight's column of scripts, the clone standing behind Pontiff as DS3's map has him.
+        var (msb, script) = PontiffLike();
+        var fights = BossSpawns.Find(msb, script, Ds3Id, null, [kit]);
+        Expect(fights.Single().Kit == kit && fights.Single().KitPlaces.Count == 2, "the fight finds its kit");
+        EnemyPort.ErEnemy? Ported(BossSpawns.Character c) => new("c7140", 71400000 + c.NpcParam % 10, 71400000, "Pontiff Sulyvahn", true, "test");
+        var columns = BossSpawns.Lines(fights, Ported, null, n => n, entries)[1].Split('\t');
+        Expect(columns.Length == 6 && columns[5] == $"4:{SpawnKits.StartFlag(0, 0)}:20:{SpawnKits.TakenFlag(0)}:20:{BossKits.Done(SpawnKits.Slot(0))}:60:1039295900:10"
+            + "|c7140:71400000:71400000:0:0:0:0:0:0,c7140:71400001:71400000:0:0:0:0:0:-1", columns[^1]);
+        Expect(BossSpawns.Lines(fights, c => c.Ds3Entity == 4000851 ? null : Ported(c), null, n => n, entries)[1].Split('\t').Length == 5, "no scripts without everyone they name");
+        BossKits.Clear();
     }
 
     private static void SpawnSteps()

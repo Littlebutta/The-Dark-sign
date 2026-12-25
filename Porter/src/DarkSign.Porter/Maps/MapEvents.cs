@@ -668,8 +668,8 @@ public static class MapEvents
     }
 
     /// <summary>
-    /// The boss kits as templates in common_func.emevd (<see cref="BossKits.AddTo"/>), what an earlier build put in
-    /// common.emevd taken out again, and the F1 spawner's standalone fights (<see cref="BossSpawns"/>). Returns the
+    /// The boss kits as templates in common_func.emevd (<see cref="BossKits.AddTo"/>), the same for spawned bosses in
+    /// common.emevd (<see cref="SpawnKits"/>, what an earlier build put there taken out first), and the F1 spawner's standalone fights (<see cref="BossSpawns"/>). Returns the
     /// common.emevd to write and a summary.
     /// </summary>
     private static (EMEVD Common, DCX.CompressionInfo Compression, string Note) PortKits(PorterContext ctx, GameArchives ds3,
@@ -683,6 +683,8 @@ public static class MapEvents
         var kits = Kits(ctx, ds3);
         BossKits.RemoveFrom(common);
         var note = BossKits.AddTo(commonFunc, kits, ds3Defs, erDefs, flags, spEffects, buttons);
+        var (spawnKits, spawnKitNote) = SpawnKits.AddTo(common, commonFunc, kits);
+        note += spawnKitNote;
         var spawnLines = new List<string>();
         var spawnNotes = new List<string>();
         var mapPath = ctx.ModPath(EnemyPort.ChrMap.FileName);
@@ -695,9 +697,9 @@ public static class MapEvents
                 return BossSpawns.WithThink(map, map.FindNpc(ds3Enemy) ?? map.Find(ds3Enemy), c.ThinkParam);
             }
             // Standalone boss spawns: partners, bars, music and later stages the F1 menu runs itself (TestMenu
-            // bossfight.c), since event scripts never see F1-spawned characters.
+            // bossfight.c), and for a fight with a kit which of SpawnKits' scripts it starts.
             spawnNotes.Clear();
-            var fights = BossSpawns.Plan(ds3, spawnNotes, MapPorter.Ds3NpcName).Select(f => BossSpawns.WithoutHelpers(f, map.Unseen)).ToList();
+            var fights = BossSpawns.Plan(ds3, spawnNotes, MapPorter.Ds3NpcName, kits).Select(f => BossSpawns.WithoutHelpers(f, map.Unseen)).ToList();
             // A person (c0000) is the stand-in its ported map placed, with that placement's look.
             var layouts = new Dictionary<MapId, MSBE?>();
             EnemyPort.ErEnemy? Placed(BossSpawns.Character c)
@@ -722,7 +724,7 @@ public static class MapEvents
             }
             EnemyPort.ErEnemy? PortedSpawn(BossSpawns.Character c) => BossKits.IsPerson(c.Model)
                 ? Placed(c) : Ported(new BossKits.Character(c.Ds3Entity, c.Model, c.NpcParam, c.ThinkParam));
-            spawnLines = BossSpawns.Lines(fights, PortedSpawn, spEffects, n => n > 0 ? MapText.Base + n : n);
+            spawnLines = BossSpawns.Lines(fights, PortedSpawn, spEffects, n => n > 0 ? MapText.Base + n : n, spawnKits);
         }
         if (File.Exists(ctx.ModPath(BossKits.FileName)))
             File.Delete(ctx.ModPath(BossKits.FileName)); // an earlier build's; nothing reads it

@@ -883,18 +883,25 @@ public static class BossKits
         var lines = new List<EMEVD.Instruction>();
         foreach (var (run, copy, template) in wanted)
         {
-            object[] values =
-            [
-                run, Out(copy.Slot), Done(copy.Slot), Ready(copy.Slot),
-                .. Enumerable.Range(0, template!.Flags).Select(n => (object)SlotFlag(copy.Slot, OwnFlags + n)),
-                .. copy.Companions.Prepend(copy.Boss).Select(c => (object)c),
-            ];
-            lines.AddRange(template.Events.Select(e => RunEvents.Make(2000, 6, [0, e.Event, .. e.Takes.Select(at => values[at])])));
+            var values = Values(run, copy, template!);
+            lines.AddRange(template!.Events.Select(e => RunEvents.Make(2000, 6, [0, e.Event, .. e.Takes.Select(at => values[at])])));
             Running[copy.Boss] = 0;
         }
         constructor.Instructions.InsertRange(0, lines); // first: a map's constructor may end early
         return (wanted.Count, "");
     }
+
+    /// <summary>What a kit's templates are passed for one copy: the run flag, the slot's three flags, the fight's own, then the characters (<see cref="Template.Events"/> say which each takes).</summary>
+    internal static object[] Values(uint run, Copy copy, Template template) =>
+    [
+        run, Out(copy.Slot), Done(copy.Slot), Ready(copy.Slot),
+        .. Enumerable.Range(0, template.Flags).Select(n => (object)SlotFlag(copy.Slot, OwnFlags + n)),
+        .. copy.Companions.Prepend(copy.Boss).Select(c => (object)c),
+    ];
+
+    /// <summary>The kits that <see cref="AddTo"/> carried, in the given order.</summary>
+    internal static List<Template> Templates(IEnumerable<Kit> kits) =>
+        kits.Select(k => Carried.GetValueOrDefault((k.Map, k.Defeated))).OfType<Template>().ToList();
 
     /// <summary>Whether a script may start common_func.emevd's events: it names the file among those it links (UTF-16 names in its string data).</summary>
     public static bool LinksCommonFunc(EMEVD script) => script.LinkedFileOffsets.Any(at =>

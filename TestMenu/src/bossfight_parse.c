@@ -28,12 +28,12 @@ static int model(const char *text, int *chr)
     return end - text == 5 ? 1 : 0;
 }
 
-/* "cNNNN:npc:think:dx:dy:dz:late[:look]" */
-static int parse_char(char *text, DksFightChar *c)
+/* "cNNNN:npc:think:dx:dy:dz:late[:look[:as]]"; *as is left alone without the last field. */
+static int parse_char(char *text, DksFightChar *c, int *as)
 {
-    char *part[8];
+    char *part[9];
     int n = 0;
-    for (char *p = text; n < 8;) {
+    for (char *p = text; n < 9;) {
         part[n++] = p;
         char *colon = strchr(p, ':');
         if (!colon)
@@ -48,7 +48,9 @@ static int parse_char(char *text, DksFightChar *c)
     for (int k = 0; k < 3; k++)
         c->offset[k] = (float)strtod(part[3 + k], NULL);
     c->late = atoi(part[6]) != 0;
-    c->chara_init = n == 8 ? atoi(part[7]) : 0;
+    c->chara_init = n >= 8 ? atoi(part[7]) : 0;
+    if (n == 9)
+        *as = atoi(part[8]);
     if (c->chara_init < 0)
         c->chara_init = 0;
     /* A person without a look would spawn as Elden Ring's bare default human. */
@@ -107,24 +109,52 @@ static int parse_step(char *text, DksFightStep *s, int chars)
     return s->actions_len > 0;
 }
 
+/* "rounds:start:step:taken:step:done:step:entity:step|character,character" */
+static void parse_scripts(char *text, DksFightScripts *s, int chars)
+{
+    DksFightScripts got = {0};
+    char *bar = strchr(text, '|');
+    if (!bar)
+        return;
+    *bar = 0;
+    if (sscanf(text, "%d:%u:%u:%u:%u:%u:%u:%u:%u", &got.rounds, &got.start, &got.start_step, &got.taken, &got.taken_step, &got.done,
+               &got.done_step, &got.entity, &got.entity_step) != 9 || got.rounds < 1 || !got.start || !got.taken || !got.done || !got.entity)
+        return;
+    for (char *c = bar + 1; c;) {
+        char *comma = strchr(c, ',');
+        if (comma)
+            *comma = 0;
+        int n = got.chars_len;
+        if (n == DKS_SCRIPT_CHARS || n >= (int)got.entity_step)
+            return;
+        got.as[n] = -1;
+        if (!parse_char(c, &got.chars[n], &got.as[n]) || got.as[n] >= chars)
+            return; /* the scripts name every one of them */
+        got.chars_len++;
+        c = comma ? comma + 1 : NULL;
+    }
+    *s = got;
+}
+
 int dks_parse_fight_line(const char *line, DksFight *out)
 {
-    static char chars[2048], steps[8192];
+    static char chars[2048], steps[8192], scripts[2048];
     char mdl[16], npc[16];
     memset(out, 0, sizeof *out);
-    chars[0] = steps[0] = 0;
+    chars[0] = steps[0] = scripts[0] = 0;
     if (line[0] == '#' || !(line = field(line, mdl, sizeof mdl)) || !(line = field(line, npc, sizeof npc)) ||
         !(line = field(line, out->name, sizeof out->name)))
         return 0;
-    if ((line = field(line, chars, sizeof chars)))
-        field(line, steps, sizeof steps);
+    if ((line = field(line, chars, sizeof chars)) && (line = field(line, steps, sizeof steps)))
+        field(line, scripts, sizeof scripts);
     if (!model(mdl, &out->chr) || (out->npc_param = atoi(npc)) <= 0)
         return 0;
+    int as;
     for (char *c = chars; *c && out->chars_len < DKS_FIGHT_CHARS;) {
         char *comma = strchr(c, ',');
         if (comma)
             *comma = 0;
-        if (parse_char(c, &out->chars[out->chars_len]))
+        if (parse_char(c, &out->chars[out->chars_len], &as))
             out->chars_len++;
         else if (out->chars_len == 0)
             return 0; /* the boss itself must parse: indexes count from it */
@@ -146,6 +176,7 @@ int dks_parse_fight_line(const char *line, DksFight *out)
             break;
         s = semi + 1;
     }
+    parse_scripts(scripts, &out->scripts, out->chars_len);
     return 1;
 }
 
