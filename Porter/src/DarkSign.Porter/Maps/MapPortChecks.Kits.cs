@@ -458,6 +458,19 @@ public static partial class MapPortChecks
         Expect(columns.Length == 6 && columns[5] == $"4:{SpawnKits.StartFlag(0, 0)}:20:{SpawnKits.TakenFlag(0)}:20:{BossKits.Done(SpawnKits.Slot(0))}:60:1039298900:10"
             + "|c7140:71400000:71400000:0:0:0:0:0:0,c7140:71400001:71400000:0:0:0:0:0:-1", columns[^1]);
         Expect(BossSpawns.Lines(fights, c => c.Ds3Entity == 4000851 ? null : Ported(c), null, n => n, entries)[1].Split('\t').Length == 5, "no scripts without everyone they name");
+
+        // The randomizer's table (rando-apply): the same kit, with the numbers of its own arena and the events that are his.
+        var arena = MapId.Parse("m45_00_00_00");
+        List<ArenaKits.Entry> Table(Func<BossSpawns.Character, EnemyPort.ErEnemy?> ported, MapId? at) =>
+            ArenaKits.Parse(ArenaKits.Lines(fights, ported, _ => at, (from, to, id) => from.MoveEntity((int)id, to)));
+        var own = Table(Ported, arena).Single();
+        var carried = BossKits.Templates([kit]).Single();
+        Expect(own.Travels && own.Map == "m45_00_00_00" && own.Flags == carried.Flags && own.Ends.SequenceEqual([0]) && own.Events.Count == carried.Events.Count
+               && own.Events.Zip(carried.Events).All(e => e.First.Event == e.Second.Event && e.First.Takes.SequenceEqual(e.Second.Takes))
+               && own.People.Select(p => p.Entity).SequenceEqual(kit.Characters.Select(c => (uint)kit.Map.MoveEntity(c.Ds3Entity, arena)))
+               && own.People.Select(p => p.Late).SequenceEqual([false, BossKits.LateCharacters(kit).Contains(4000851)])
+               && own.Own.Count == kit.Events.Count && own.IsHome("m45_00_00_00", own.People[1].Entity), "the randomizer's table");
+        Expect(Table(Ported, null).Single() is { Map: "", Own.Count: 0, Travels: true } && !Table(_ => null, arena).Single().Travels, "a map or a character this build doesn't have");
         BossKits.Clear();
     }
 

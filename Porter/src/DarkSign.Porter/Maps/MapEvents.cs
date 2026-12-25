@@ -685,7 +685,7 @@ public static class MapEvents
         var note = BossKits.AddTo(commonFunc, kits, ds3Defs, erDefs, flags, spEffects, buttons);
         var (spawnKits, spawnKitNote) = SpawnKits.AddTo(common, commonFunc, kits);
         note += spawnKitNote;
-        var spawnLines = new List<string>();
+        List<string> spawnLines = [], arenaLines = [];
         var spawnNotes = new List<string>();
         var mapPath = ctx.ModPath(EnemyPort.ChrMap.FileName);
         if (File.Exists(mapPath))
@@ -725,9 +725,10 @@ public static class MapEvents
             EnemyPort.ErEnemy? PortedSpawn(BossSpawns.Character c) => BossKits.IsPerson(c.Model)
                 ? Placed(c) : Ported(new BossKits.Character(c.Ds3Entity, c.Model, c.NpcParam, c.ThinkParam));
             spawnLines = BossSpawns.Lines(fights, PortedSpawn, spEffects, n => n > 0 ? MapText.Base + n : n, spawnKits);
+            // The same kits for a boss a randomized world moves to another arena (rando-apply).
+            arenaLines = ArenaKits.Lines(fights, PortedSpawn, map => slots.FirstOrDefault(s => s.Ds3 == map)?.Er, (from, to, id) => MapFlags.MoveEvent(flags, from, to, id));
         }
-        if (File.Exists(ctx.ModPath(BossKits.FileName)))
-            File.Delete(ctx.ModPath(BossKits.FileName)); // an earlier build's; nothing reads it
+        File.WriteAllLines(ctx.ModPath(ArenaKits.FileName), arenaLines);
         File.WriteAllLines(ctx.ModPath(BossSpawns.FileName), spawnLines);
         // Every fight's leader in the F1 spawn list, which wave survival picks its bosses from (two bosses on one model).
         var listPath = ctx.ModPath(Enemies.SpawnList.FileName);

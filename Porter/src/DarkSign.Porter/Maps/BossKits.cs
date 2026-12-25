@@ -34,9 +34,6 @@ namespace DarkSign.Porter.Maps;
 /// </summary>
 public static class BossKits
 {
-    /// <summary>The F1 spawner's table of an earlier build (nothing reads it since 1.0.410; port-maps still deletes it).</summary>
-    public const string FileName = "darksign_boss_kits.tsv";
-
     /// <summary>Stand-ins for a kit's characters and flags while its events convert; each becomes a passed-in value.</summary>
     private const uint EntityBase = 1_190_000_000, FlagBase = 1_180_000_000;
     private static uint KitEntity(int ds3Entity) => EntityBase + (uint)ds3Entity;
@@ -383,6 +380,9 @@ public static class BossKits
         return copy;
     }
 
+    /// <summary>What <see cref="Started"/> adds to an event's number per start of it; the rest is DS3's number.</summary>
+    internal const long PartStep = 10_000_000_000;
+
     /// <summary>
     /// One event per line of the map script that starts an event with values passed in (the Greatwood's sacs, Wolnir's
     /// bracelets), the values filled in. Each gets a number of its own.
@@ -393,7 +393,7 @@ public static class BossKits
         foreach (var call in script.Events.SelectMany(s => s.Instructions).Where(i => i.Bank == 2000 && i.ID == 0 && i.ArgData.Length >= 8
                                                                                      && BitConverter.ToUInt32(i.ArgData, 4) == e.ID))
         {
-            var copy = new EMEVD.Event(e.ID + 10_000_000_000L * ++n, e.RestBehavior);
+            var copy = new EMEVD.Event(e.ID + PartStep * ++n, e.RestBehavior);
             copy.Instructions.AddRange(e.Instructions.Select(i => new EMEVD.Instruction(i.Bank, i.ID, (byte[])i.ArgData.Clone())));
             var whole = true;
             foreach (var p in e.Parameters)
@@ -893,10 +893,15 @@ public static class BossKits
 
     /// <summary>What a kit's templates are passed for one copy: the run flag, the slot's three flags, the fight's own, then the characters (<see cref="Template.Events"/> say which each takes).</summary>
     internal static object[] Values(uint run, Copy copy, Template template) =>
+        Values(run, copy.Slot, template.Flags, copy.Companions.Prepend(copy.Boss));
+
+    /// <param name="flags">Flags of its own the fight has.</param>
+    /// <param name="characters">Entity numbers: the first stage, then the partners.</param>
+    internal static object[] Values(uint run, int slot, int flags, IEnumerable<uint> characters) =>
     [
-        run, Out(copy.Slot), Done(copy.Slot), Ready(copy.Slot),
-        .. Enumerable.Range(0, template.Flags).Select(n => (object)SlotFlag(copy.Slot, OwnFlags + n)),
-        .. copy.Companions.Prepend(copy.Boss).Select(c => (object)c),
+        run, Out(slot), Done(slot), Ready(slot),
+        .. Enumerable.Range(0, flags).Select(n => (object)SlotFlag(slot, OwnFlags + n)),
+        .. characters.Select(c => (object)c),
     ];
 
     /// <summary>The kits that <see cref="AddTo"/> carried, in the given order.</summary>

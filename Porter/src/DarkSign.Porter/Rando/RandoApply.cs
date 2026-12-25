@@ -22,7 +22,7 @@ namespace DarkSign.Porter.Rando;
 ///
 /// What it applies today (docs/randomizer/randomizer-plan.md stages 3 and 5): items (one-time pickups of both games
 /// swap contents, key items stay put), enemies and bosses (each placement's part takes the new character's model,
-/// NpcParam and ThinkParam). Fog walls are planned vanilla until their warps can be applied (stage 4), so a plan
+/// NpcParam and ThinkParam; a DS3 boss also brings his fight's scripts and partners, <see cref="ArenaKits"/>). Fog walls are planned vanilla until their warps can be applied (stage 4), so a plan
 /// never relies on a change that isn't in the game.
 /// </summary>
 public static class RandoApply
@@ -177,8 +177,8 @@ public static class RandoApply
 
     // ---- Enemies and bosses ----
 
-    /// <summary>One part to give a new character.</summary>
-    public sealed record Swap(string Map, long Entity, string? Part, string Model, int NpcParam, int ThinkParam, string Label);
+    /// <summary>One part to give a new character. <paramref name="Boss"/>: the part is an arena's boss.</summary>
+    public sealed record Swap(string Map, long Entity, string? Part, string Model, int NpcParam, int ThinkParam, string Label, bool Boss = false);
 
     /// <summary>Every enemy and boss placement of the plan that names a part in this build and a whole character.</summary>
     public static List<Swap> Swaps(RandoPlan plan, out int skipped)
@@ -188,11 +188,11 @@ public static class RandoApply
         foreach (var e in plan.Enemies)
             Add(e.Map, e.Entity, PartOf(e.Spot, e.Part), e.Model, e.NpcParam, e.ThinkParam, $"{e.WasName} -> {e.Name}");
         foreach (var b in plan.Bosses)
-            Add(b.Map, b.Entity, b.Part, b.Model, b.NpcParam, b.ThinkParam, $"boss {b.Arena} -> {b.BossName}");
+            Add(b.Map, b.Entity, b.Part, b.Model, b.NpcParam, b.ThinkParam, $"boss {b.Arena} -> {b.BossName}", true);
         skipped = left;
         return list;
 
-        void Add(string? map, long entity, string? part, string? model, int npc, int think, string label)
+        void Add(string? map, long entity, string? part, string? model, int npc, int think, string label, bool boss = false)
         {
             // Humans (c0000) need their face, gear and talk rows; they stay as they are.
             if (map is null || model is null || npc <= 0 || model == "c0000" || (entity <= 0 && string.IsNullOrEmpty(part)))
@@ -200,7 +200,7 @@ public static class RandoApply
                 left++;
                 return;
             }
-            list.Add(new Swap(map, entity, string.IsNullOrEmpty(part) ? null : part, model, npc, think, label));
+            list.Add(new Swap(map, entity, string.IsNullOrEmpty(part) ? null : part, model, npc, think, label, boss));
         }
     }
 
@@ -230,51 +230,121 @@ public static class RandoApply
             enemy.NPCParamID = s.NpcParam;
             if (s.ThinkParam > 0)
                 enemy.ThinkParamID = s.ThinkParam;
-            if (!msb.Models.Enemies.Any(m => m.Name == s.Model))
-            {
-                // The map's other enemy models show the path form; the model name is swapped in.
-                var like = msb.Models.Enemies.FirstOrDefault(m => !string.IsNullOrEmpty(m.SibPath) && m.SibPath.Contains(m.Name, StringComparison.Ordinal));
-                var sib = like is null ? $@"N:\GR\data\Model\chr\{s.Model}\sib\{s.Model}.sib" : like.SibPath.Replace(like.Name, s.Model, StringComparison.Ordinal);
-                msb.Models.Enemies.Add(new MSBE.Model.Enemy { Name = s.Model, SibPath = sib });
-            }
+            AddModel(msb, s.Model);
             changed++;
         }
         return (changed, missing);
     }
 
-    private static string ApplyCharacters(PorterContext ctx, RandoPlan plan, string overlay, Func<GameArchives> erArchives)
+    /// <summary>Lists an enemy model in the layout, so the map loads it.</summary>
+    internal static void AddModel(MSBE msb, string model)
+    {
+        if (msb.Models.Enemies.Any(m => m.Name == model))
+            return;
+        // The map's other enemy models show the path form; the model name is swapped in.
+        var like = msb.Models.Enemies.FirstOrDefault(m => !string.IsNullOrEmpty(m.SibPath) && m.SibPath.Contains(m.Name, StringComparison.Ordinal));
+        var sib = like is null ? $@"N:\GR\data\Model\chr\{model}\sib\{model}.sib" : like.SibPath.Replace(like.Name, model, StringComparison.Ordinal);
+        msb.Models.Enemies.Add(new MSBE.Model.Enemy { Name = model, SibPath = sib });
+    }
+
+    /// <summary>
+    /// A map's swaps with DS3's boss fights in mind (<see cref="ArenaKits"/>): whoever takes the arena of a fight with several
+    /// stages gets its first, which the arena's scripts wake; a fight with several stages begins with its own first; a boss drawn
+    /// for his own arena stays as he is, and so does everyone a fight's scripts name (Pontiff's clone, the Watchers), which the
+    /// enemy shuffle may have picked. Returns the swaps to make and, for each arena with scripts to change, who has it.
+    /// </summary>
+    public static (List<Swap> Swaps, List<ArenaKits.Arena> Arenas, int Kept) Fights(IEnumerable<Swap> swaps, MSBE msb, IReadOnlyList<ArenaKits.Entry> kits)
+    {
+        var made = new List<Swap>();
+        var arenas = new List<ArenaKits.Arena>();
+        var kept = 0;
+        foreach (var s in swaps)
+        {
+            var entity = s.Entity > 0 ? s.Entity : msb.Parts.Enemies.FirstOrDefault(p => p.Name == s.Part)?.EntityID ?? 0;
+            var home = kits.FirstOrDefault(k => k.IsHome(s.Map, entity));
+            var kit = s.Boss ? kits.FirstOrDefault(k => k.Travels && k.Has(s.Model, s.NpcParam)) : null;
+            if (home is not null && (!s.Boss || home == kit))
+            {
+                kept++;
+                continue;
+            }
+            if (home is not null)
+                entity = home.People[0].Entity;
+            var who = kit?.People[0];
+            made.Add(who is null ? s with { Entity = entity } : s with { Entity = entity, Model = who.Model, NpcParam = who.NpcParam, ThinkParam = who.ThinkParam });
+            if ((kit ?? home) is not null && entity > 0)
+                arenas.Add(new ArenaKits.Arena((uint)entity, kit, home));
+        }
+        return (made, arenas, kept);
+    }
+
+    /// <summary>Puts the plan's enemies and bosses into the maps it changes, in the overlay. <paramref name="erArchives"/> is asked for only when the content mod lacks a map.</summary>
+    internal static string ApplyCharacters(PorterContext ctx, RandoPlan plan, string overlay, Func<GameArchives> erArchives)
     {
         var swaps = Swaps(plan, out var skipped);
-        int changed = 0, missing = 0, maps = 0, noMap = 0;
+        int changed = 0, missing = 0, maps = 0, noMap = 0, kept = 0, nextSlot = 0, withScripts = 0;
+        var kitsFile = ctx.ModPath(ArenaKits.FileName);
+        var kits = File.Exists(kitsFile) ? ArenaKits.Parse(File.ReadLines(kitsFile)) : [];
+        var notes = new List<string>();
+        // A file of the content mod, else Elden Ring's own; null when neither has it.
+        (byte[] Bytes, DCX.CompressionInfo Compression)? Read(string archivePath)
+        {
+            var modFile = Path.Combine([ctx.Root, "TheDarkSign", "Mods", "ER", .. MapPorter.ModParts(archivePath)]);
+            if (File.Exists(modFile))
+                return (DCX.Decompress(File.ReadAllBytes(modFile), out var compression), compression);
+            return erArchives().Contains(archivePath) ? erArchives().ReadWithCompression(archivePath) : null;
+        }
+        void Write(string archivePath, byte[] bytes, DCX.CompressionInfo compression)
+        {
+            var outPath = Path.Combine([overlay, .. MapPorter.ModParts(archivePath)]);
+            Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
+            File.WriteAllBytes(outPath, DcxPack.Compress(bytes, compression));
+        }
         foreach (var group in swaps.GroupBy(s => s.Map, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
             var archivePath = $"/map/mapstudio/{group.Key}.msb.dcx";
-            var modFile = Path.Combine([ctx.Root, "TheDarkSign", "Mods", "ER", .. MapPorter.ModParts(archivePath)]);
-            byte[] bytes;
-            DCX.CompressionInfo compression;
-            if (File.Exists(modFile))
-                bytes = DCX.Decompress(File.ReadAllBytes(modFile), out compression);
-            else if (erArchives().Contains(archivePath))
-                (bytes, compression) = erArchives().ReadWithCompression(archivePath);
-            else
+            if (Read(archivePath) is not { } layout)
             {
                 noMap += group.Count();
                 continue;
             }
-            var msb = MSBE.Read(bytes);
-            var (c, m) = SwapParts(msb, group);
+            var msb = MSBE.Read(layout.Bytes);
+            var (mine, arenas, stay) = Fights(group, msb, kits);
+            kept += stay;
+            var (c, m) = SwapParts(msb, mine);
             changed += c;
             missing += m;
             if (c == 0)
                 continue;
-            var outPath = Path.Combine([overlay, .. MapPorter.ModParts(archivePath)]);
-            Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
-            File.WriteAllBytes(outPath, DcxPack.Compress(msb.Write(), compression));
+            // DS3's fights: a moved boss's scripts and partners come along, an arena's old boss's go (ArenaKits).
+            if (arenas.Count > 0)
+            {
+                var scriptPath = $"/event/{group.Key}.emevd.dcx";
+                if (Read(scriptPath) is { } file)
+                {
+                    foreach (var arena in arenas)
+                        ArenaKits.PlacePartners(msb, arena);
+                    var script = EMEVD.Read(file.Bytes);
+                    var problem = ArenaKits.Script(script, arenas, nextSlot);
+                    nextSlot += arenas.Count;
+                    if (problem.Length > 0)
+                        notes.Add($"FAIL {group.Key}: {problem}");
+                    withScripts += arenas.Count(a => a.Kit is not null);
+                    Write(scriptPath, script.Write(), file.Compression);
+                }
+                else
+                    notes.Add($"FAIL {group.Key}: no map script, its {arenas.Count} boss(es) go without DS3's");
+            }
+            Write(archivePath, msb.Write(), layout.Compression);
             maps++;
         }
         return $"enemies and bosses: {changed} parts given new characters in {maps} maps" +
                (missing > 0 ? $"; {missing} parts not found or not living enemies" : "") +
                (noMap > 0 ? $"; {noMap} in maps this build doesn't have" : "") +
-               (skipped > 0 ? $"; {skipped} placements without a whole character or part (left as they are)" : "");
+               (skipped > 0 ? $"; {skipped} placements without a whole character or part (left as they are)" : "") +
+               (kept > 0 ? $"; {kept} parts of DS3's boss fights left as they are" : "") +
+               (kits.Count > 0 ? $"; {withScripts} DS3 bosses run their own fight's scripts in another arena"
+                   : $"; no {ArenaKits.FileName} in this build, so moved DS3 bosses go without their fight's scripts") +
+               (notes.Count > 0 ? "\n    " + string.Join("\n    ", notes) : "");
     }
 }
