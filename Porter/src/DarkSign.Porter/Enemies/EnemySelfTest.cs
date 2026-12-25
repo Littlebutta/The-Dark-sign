@@ -1060,8 +1060,9 @@ public static class EnemySelfTest
         neutralRow["isUseFootIKNormalByUnduration"]!.Value = (byte)1;
         neutralRow["useUndulationAddAnimFB"]!.Value = (byte)0;
         neutralRow["resistCorrectId_blood"]!.Value = 3003;
-        Check("NpcParam: the template's slow stance recovery, longer steps, sideways lean on slopes and growing resistance to bleeding give way to what DS3's engine does",
-            ChrPort.SetNeutral(neutralRow) == 5 && neutralRow["resistCorrectId_blood"]!.Value is -1 && neutralRow["saRecoveryRate"]!.Value is 99f && neutralRow["retargetMoveRate"]!.Value is 1f
+        neutralRow["isStealthTarget"]!.Value = (byte)1;
+        Check("NpcParam: the template's slow stance recovery, longer steps, sideways lean on slopes, growing resistance to bleeding and extra harm before it notices you give way to what DS3's engine does",
+            ChrPort.SetNeutral(neutralRow) == 6 && neutralRow["isStealthTarget"]!.Value is (byte)0 && neutralRow["resistCorrectId_blood"]!.Value is -1 && neutralRow["saRecoveryRate"]!.Value is 99f && neutralRow["retargetMoveRate"]!.Value is 1f
             && neutralRow["sideUndulationLimit"]!.Value is (byte)0 && neutralRow["isUseFootIKNormalByUnduration"]!.Value is (byte)0
             && neutralRow["undulationCorrectGain"]!.Value is 0.1f && ChrPort.SetNeutral(neutralRow) == 0);
         // A template row that refers to another character's resources doesn't pass them on.
