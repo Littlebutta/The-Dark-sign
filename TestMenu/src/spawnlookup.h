@@ -15,8 +15,10 @@
 extern "C" {
 #endif
 
-/* The entity numbers of the menu's characters (spawn.c). The last hundred are the boss kits' (Porter Maps/SpawnKits.cs). */
-#define DKS_ENTITY_BASE 1039295000u
+/* The entity numbers of the menu's characters (spawn.c). The last hundred are the boss kits' (Porter Maps/SpawnKits.cs).
+   The thousands digit must not be 5, 6 or 7: scripts take such a number for a group and never ask for the character itself
+   (eldenring.exe+5c67f0). */
+#define DKS_ENTITY_BASE 1039298000u
 #define DKS_ENTITY_COUNT 1000u
 #define DKS_ENTITY_COUNTED 900u /* the ones handed out one after the other */
 #define DKS_CHR_ENTITY_ID 0x1E8

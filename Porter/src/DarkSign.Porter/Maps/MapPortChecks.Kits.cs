@@ -444,7 +444,8 @@ public static partial class MapPortChecks
         // Numbers clear of the waves' and inside what a load resets; the entity numbers are the menu's last hundred (spawnlookup.h).
         Expect(SpawnKits.Slot(0) == WaveRosters.Bosses && SpawnKits.StartFlag(0, 0) > BossKits.SlotFlag(SpawnKits.Slot(SpawnKits.Rounds - 1), BossKits.SlotFlags - 1)
                && SpawnKits.TakenFlag(SpawnKits.Rounds - 1) < BossKits.FirstFlag + BossKits.FlagCount && DarkSign.Core.Preflight.JortPobLayout(SpawnKits.TakenFlag(0)) == "temporary", "flags");
-        Expect(SpawnKits.Entity(0, 0) == 1039295900 && SpawnKits.Entity(SpawnKits.Rounds - 1, SpawnKits.EntityStep - 1) <= 1039295999 && SpawnKits.EntityStep > BossKits.MaxCompanions, "entity numbers");
+        Expect(SpawnKits.Entity(0, 0) == 1039298900 && SpawnKits.Entity(SpawnKits.Rounds - 1, SpawnKits.EntityStep - 1) <= 1039298999
+               && !EntityGroups.IsGroup(SpawnKits.Entity(0, 0)) && SpawnKits.EntityStep > BossKits.MaxCompanions, "entity numbers");
         SpawnKits.RemoveFrom(common);
         Expect(!common.Events.Any(e => SpawnKits.IsOurs(e.ID)) && common.Events.Single(e => e.ID == 0).Instructions.Count == before, "and all of it leaves again");
 
@@ -454,7 +455,7 @@ public static partial class MapPortChecks
         Expect(fights.Single().Kit == kit && fights.Single().KitPlaces.Count == 2, "the fight finds its kit");
         EnemyPort.ErEnemy? Ported(BossSpawns.Character c) => new("c7140", 71400000 + c.NpcParam % 10, 71400000, "Pontiff Sulyvahn", true, "test");
         var columns = BossSpawns.Lines(fights, Ported, null, n => n, entries)[1].Split('\t');
-        Expect(columns.Length == 6 && columns[5] == $"4:{SpawnKits.StartFlag(0, 0)}:20:{SpawnKits.TakenFlag(0)}:20:{BossKits.Done(SpawnKits.Slot(0))}:60:1039295900:10"
+        Expect(columns.Length == 6 && columns[5] == $"4:{SpawnKits.StartFlag(0, 0)}:20:{SpawnKits.TakenFlag(0)}:20:{BossKits.Done(SpawnKits.Slot(0))}:60:1039298900:10"
             + "|c7140:71400000:71400000:0:0:0:0:0:0,c7140:71400001:71400000:0:0:0:0:0:-1", columns[^1]);
         Expect(BossSpawns.Lines(fights, c => c.Ds3Entity == 4000851 ? null : Ported(c), null, n => n, entries)[1].Split('\t').Length == 5, "no scripts without everyone they name");
         BossKits.Clear();
