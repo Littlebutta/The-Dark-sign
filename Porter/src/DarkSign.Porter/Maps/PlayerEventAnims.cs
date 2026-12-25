@@ -25,8 +25,9 @@ namespace DarkSign.Porter.Maps;
 /// own in c0000_a9x (the binder the game takes new sections from, as the ported movesets do);</item>
 /// <item>events: a TAE entry N in the player's a00.tae that plays that file, with DS3's events where both games read
 /// them the same way (cancel and state flags, blends, weapon hiding, the Havok variables that put the weapons back in
-/// the hands, and the SpEffects DS3's scripts check, moved to their ported rows). DS3's sounds and effects are left
-/// out (their IDs aren't Elden Ring's);</item>
+/// the hands, and the SpEffects DS3's scripts check, moved to their ported rows), and its steps, clothes and voice as
+/// Elden Ring's own (<see cref="ErSound"/>). DS3's other sounds and its effects are left out (their IDs aren't Elden
+/// Ring's);</item>
 /// <item>behaviour: a state in Event_SM cloned from an Elden Ring event state whose script functions do what DS3's do
 /// for this state (compared as compiled code), reached by the wildcard W_Event + N, with DS3's end-of-animation
 /// behaviour (idle, nothing, or the next state by a transition of its own) and DS3's clip mode (single or looping).
@@ -122,8 +123,11 @@ public static partial class PlayerEventAnims
     /// </summary>
     /// <param name="lengths">Elden Ring's parameter lengths per event type (from its own a00.tae).</param>
     /// <param name="groups">An Elden Ring event group per type, to clone.</param>
+    /// <param name="sounds">Elden Ring's own event per sound its player's moves play (<see cref="SoundSamples"/>); null leaves DS3's sounds out.</param>
+    /// <param name="gesture">Whether the entry is a gesture's: what both games' gestures hold alike is copied too.</param>
     public static List<TAE.Event> ConvertEvents(TAE.Animation ds3, IReadOnlyDictionary<int, HashSet<int>> lengths, IReadOnlyDictionary<int, TAE.EventGroup> groups,
-        Func<long, long?>? spEffect, List<TAE.EventGroup> entryGroups, Dictionary<string, int> dropped)
+        Func<long, long?>? spEffect, List<TAE.EventGroup> entryGroups, Dictionary<string, int> dropped,
+        IReadOnlyDictionary<(int Kind, int Id), byte[]>? sounds = null, bool gesture = false)
     {
         var events = new List<TAE.Event>();
         var mine = new Dictionary<int, TAE.EventGroup>();
@@ -131,13 +135,28 @@ public static partial class PlayerEventAnims
         foreach (var e in ds3.Events)
         {
             var bytes = (byte[])e.GetParameterBytes(false).Clone();
+            int type = e.Type;
             if (e.Type == 0)
             {
-                if (bytes.Length < 4 || !SharedFlags.Contains(BitConverter.ToInt32(bytes, 0)))
+                if (bytes.Length < 4 || !SharedFlags.Contains(BitConverter.ToInt32(bytes, 0)) && !(gesture && GestureFlags.Contains(BitConverter.ToInt32(bytes, 0))))
                 {
                     Drop(bytes.Length < 4 ? "0" : $"flag {BitConverter.ToInt32(bytes, 0)}");
                     continue;
                 }
+            }
+            else if (e.Type == Ds3Sound && sounds is not null)
+            {
+                if (bytes.Length < 8 || !sounds.TryGetValue(ErSound(BitConverter.ToInt32(bytes, 0), BitConverter.ToInt32(bytes, 4)), out var sample))
+                {
+                    Drop(bytes.Length < 8 ? "sound" : $"sound {BitConverter.ToInt32(bytes, 0)}:{BitConverter.ToInt32(bytes, 4)}");
+                    continue;
+                }
+                type = ErSoundType;
+                bytes = (byte[])sample.Clone();
+            }
+            else if (gesture && e.Type is 66 or 67 && bytes.Length >= 4 && BitConverter.ToInt32(bytes, 0) == Gestures.EveryGesture)
+            {
+                // Elden Ring's gestures cast the same row themselves.
             }
             else if (e.Type is 66 or 67)
             {
@@ -148,29 +167,51 @@ public static partial class PlayerEventAnims
                 }
                 BitConverter.GetBytes((int)row).CopyTo(bytes, 0);
             }
-            else if (!SharedTypes.Contains(e.Type))
+            else if (!SharedTypes.Contains(e.Type) && !(gesture && GestureTypes.Contains(e.Type)))
             {
                 Drop($"type {e.Type}");
                 continue;
             }
             // Elden Ring's length for the type: the DS3 length when Elden Ring uses it too, else its shortest that
             // holds the fields (DS3's SpEffect events carry 8 more zero bytes).
-            if (!lengths.TryGetValue(e.Type, out var known) || known.Count == 0)
+            if (!lengths.TryGetValue(type, out var known) || known.Count == 0)
             {
                 Drop($"type {e.Type} (Elden Ring's player never uses it)");
                 continue;
             }
             if (!known.Contains(bytes.Length))
                 Array.Resize(ref bytes, known.Where(l => l <= bytes.Length).DefaultIfEmpty(known.Min()).Max());
-            if (!mine.TryGetValue(e.Type, out var group))
+            if (!mine.TryGetValue(type, out var group))
             {
-                group = mine[e.Type] = groups.TryGetValue(e.Type, out var proto) ? proto.GetClone() : new TAE.EventGroup(e.Type);
+                group = mine[type] = groups.TryGetValue(type, out var proto) ? proto.GetClone() : new TAE.EventGroup(type);
                 entryGroups.Add(group);
             }
-            events.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, bytes, false) { Group = group });
+            events.Add(new TAE.Event(e.StartTime, e.EndTime, type, e.Unk04, bytes, false) { Group = group });
         }
         return events;
     }
+
+    /// <summary>Flag 25, over every gesture of both games beside 26 and 28.</summary>
+    public static readonly IReadOnlySet<int> GestureFlags = new HashSet<int> { 25 };
+
+    /// <summary>227 (from the end of a held gesture's start through its loop) and 782 (as one lets go), the same in both games' gestures.</summary>
+    public static readonly IReadOnlySet<int> GestureTypes = new HashSet<int> { 227, 782 };
+
+    /// <summary>DS3's sound event and the one Elden Ring's player moves use.</summary>
+    private const int Ds3Sound = 128, ErSoundType = 129;
+
+    /// <summary>
+    /// Elden Ring's number for a sound of the player's own body. Read off the gestures both games have (the same clips:
+    /// Collapse and Dejection, Stretch Out, Patches Squat): clothes and armour (8:1001) and the voice (1:8000, 1:8100)
+    /// keep theirs, the feet are kind 15 instead of 9, with DS3's scuff (400) a plain step.
+    /// </summary>
+    public static (int Kind, int Id) ErSound(int kind, int id) => kind == 9 ? (15, id == 400 ? 0 : id) : (kind, id);
+
+    /// <summary>A sound event of Elden Ring's per sound its player's moves play, to lay DS3's out like: the commonest form of each.</summary>
+    public static Dictionary<(int Kind, int Id), byte[]> SoundSamples(IEnumerable<TAE.Event> er) =>
+        er.Where(e => e.Type == ErSoundType).Select(e => e.GetParameterBytes(false)).Where(p => p.Length >= 8)
+            .GroupBy(p => (BitConverter.ToInt32(p, 0), BitConverter.ToInt32(p, 4)))
+            .ToDictionary(g => g.Key, g => g.GroupBy(Convert.ToHexString).MaxBy(x => x.Count())!.First());
 
     /// <summary>Flags that let the player act out of the animation (see <see cref="SharedFlags"/>): a turn lock ends where the first begins.</summary>
     public static readonly IReadOnlySet<int> CancelFlags = new HashSet<int> { 4, 11, 16, 22, 26, 29, 31, 32, 87 };
@@ -475,7 +516,8 @@ public static partial class PlayerEventAnims
         var eventNames = strings.m_eventNames.ToHashSet(StringComparer.Ordinal);
         var plan = Plan(scripted, ds3Graph, ds3Tae, eventNames.Contains, lines);
         string summary = $"{head}: the ported scripts play {scripted.Count} animation(s) on the player ({string.Join(", ", scripted)}), {unresolved} line(s) unread";
-        if (plan.Count == 0)
+        var gestures = Gestures.Clips(Gestures.Current).Where(c => !Gestures.Has(graph, c)).ToList();
+        if (plan.Count == 0 && gestures.Count == 0)
             return summary + "; none to port" + Tail(lines);
 
         // The script functions: DS3's for each state, Elden Ring's for the states a new one can be cloned from.
@@ -531,52 +573,73 @@ public static partial class PlayerEventAnims
         var dropped = new Dictionary<string, int>();
         var turnLocked = new List<int>();
         int room = ClipBudget.AnimFileLimit - anims.Files.Count;
-        foreach (var item in plan)
+        var sounds = SoundSamples(erTae.Animations.SelectMany(a => a.Events));
+
+        // One animation of DS3's: its clip in the section, and an entry for it in Elden Ring's list with its events.
+        bool Bring(int id, int sourceId, TAE.Animation ds3Entry, bool gesture)
         {
-            string fileName = $"a{section:D3}_{item.SourceId:D6}";
-            if (!files.Contains(item.SourceId))
+            string fileName = $"a{section:D3}_{sourceId:D6}";
+            if (!files.Contains(sourceId))
             {
-                if (ds3Files.Read($"a000_{item.SourceId:D6}.hkx") is not { } ds3Clip)
+                if (ds3Files.Read($"a000_{sourceId:D6}.hkx") is not { } ds3Clip)
                 {
-                    lines.Add($"  FAIL {item.Id}: DS3 has no animation file a000_{item.SourceId:D6}; not ported");
-                    continue;
+                    lines.Add($"  FAIL {id}: DS3 has no animation file a000_{sourceId:D6}; not ported");
+                    return false;
                 }
                 if (files.Count >= room)
                 {
-                    lines.Add($"  FAIL {item.Id}: the player's animation binder is full ({anims.Files.Count} files, the game takes {ClipBudget.AnimFileLimit}); not ported");
-                    continue;
+                    lines.Add($"  FAIL {id}: the player's animation binder is full ({anims.Files.Count} files, the game takes {ClipBudget.AnimFileLimit}); not ported");
+                    return false;
                 }
                 byte[] hkx;
                 try { hkx = AnimPort.ConvertTimed(ds3Clip, ds3Skeleton, erSkeleton, template.Bytes, template.Compendium, true).Hkx; }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
-                    lines.Add($"  FAIL {item.Id}: a000_{item.SourceId:D6} not converted ({ex.Message}); not ported");
-                    continue;
+                    lines.Add($"  FAIL {id}: a000_{sourceId:D6} not converted ({ex.Message}); not ported");
+                    return false;
                 }
                 MovesetPort.AddFile(anims, fileName + ".hkx", hkx);
-                files.Add(item.SourceId);
+                files.Add(sourceId);
                 // The section's own entry for the file (the section's TAE is what makes the game take the section).
-                sectionTae.Animations.Add(new TAE.Animation(item.SourceId, new TAE.Animation.AnimMiniHeader.Standard(), fileName + ".hkt"));
+                sectionTae.Animations.Add(new TAE.Animation(sourceId, new TAE.Animation.AnimMiniHeader.Standard(), fileName + ".hkt"));
             }
-            var entry = new TAE.Animation(item.Id, new TAE.Animation.AnimMiniHeader.Standard { ImportsHKX = true, ImportHKXSourceAnimID = section * 1_000_000 + item.SourceId }, fileName + ".hkt");
-            entry.Events = ConvertEvents(item.Entry, lengths, groups, spEffect, entry.EventGroups, dropped);
+            var entry = new TAE.Animation(id, new TAE.Animation.AnimMiniHeader.Standard { ImportsHKX = true, ImportHKXSourceAnimID = section * 1_000_000 + sourceId }, fileName + ".hkt");
+            entry.Events = ConvertEvents(ds3Entry, lengths, groups, spEffect, entry.EventGroups, dropped, sounds, gesture);
             if (LockTurning(entry.Events, lengths, groups, entry.EventGroups))
-                turnLocked.Add(item.Id);
-            erTae.Animations.RemoveAll(a => a.ID == item.Id);
+                turnLocked.Add(id);
+            erTae.Animations.RemoveAll(a => a.ID == id);
             erTae.Animations.Add(entry);
+            return true;
+        }
+
+        // DS3's own gestures first: Path of the Dragon opens Archdragon Peak, so it isn't the one a full binder leaves out.
+        var gestureClips = new List<Gestures.Clip>();
+        foreach (var clip in gestures)
+        {
+            if (Source(ds3Tae, clip.Ds3Id) is not { } from)
+                lines.Add($"  FAIL {clip.Id}: DS3's player has no animation {clip.Ds3Id}; that gesture isn't ported");
+            else if (Bring(clip.Id, from.FileId, from.Entry, true))
+                gestureClips.Add(clip);
+        }
+        int marked = Gestures.Current is { } taught ? Gestures.MarkOwn(erTae, ds3Tae, taught, lengths, groups, spEffect) : 0;
+        foreach (var item in plan)
+        {
+            if (!Bring(item.Id, item.SourceId, item.Entry, false))
+                continue;
             var shape = ShapeOf(ds3Functions, item.State.Name);
             var donor = DonorFor(shape, donors, common, out bool exact)!;
             if (!exact)
                 lines.Add($"  WARN {item.Id}: no Elden Ring event state runs the same script as DS3's {item.State.Name}; cloned from {donor.Name}");
             newStates.Add(new NewState(item.Id, item.State, donor.Name));
         }
-        if (newStates.Count == 0)
+        if (newStates.Count == 0 && gestureClips.Count == 0)
             return summary + "; FAIL none ported" + Tail(lines);
         // A state DS3 chains into only counts when it came along.
-        int states;
+        int states, gestureMoves;
         lock (AnimPort.HavokLock)
         {
             states = AddStates(root, newStates, lines);
+            gestureMoves = Gestures.AddToGraph(root, gestureClips, lines);
             using var output = new MemoryStream();
             new HavokBinarySerializer().Write(root, output);
             behaviorFile.Bytes = output.ToArray();
@@ -594,6 +657,7 @@ public static partial class PlayerEventAnims
         lines.Insert(0, "  " + BehaviourNameIds.Register(ctx, er, BehaviourNameIds.Events, strings.m_eventNames.OfType<string>()));
         lines.Insert(1, "  " + BehaviourNameIds.Register(ctx, er, BehaviourNameIds.States, machine.m_states.Select(s => s!.m_name).OfType<string>()));
         return summary + $"; {states} DS3 animation(s) ported with a state each ({files.Count} clip file(s) in section a{section}, {anims.Files.Count} of {ClipBudget.AnimFileLimit} files in the binder)"
+               + $"; {gestureMoves} of {gestures.Count} moves of DS3's own gestures; {marked} of Elden Ring's gesture moves tell the scripts what DS3's do"
                + (turnLocked.Count > 0 ? $"; turning locked through {turnLocked.Count} ({string.Join(" ", turnLocked)})" : "")
                + (dropped.Count > 0 ? $"; DS3 events left out: {string.Join(", ", dropped.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => $"{d.Value} {d.Key}"))}" : "")
                + Tail(lines);

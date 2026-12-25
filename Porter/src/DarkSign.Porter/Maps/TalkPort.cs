@@ -302,7 +302,7 @@ public sealed class TalkPort
 
     // ---- What a value means ----
 
-    public enum Kind { None, Flag, Line, Text, ShopStart, ShopEnd, Button, ItemLot }
+    public enum Kind { None, Flag, Line, Text, ShopStart, ShopEnd, Button, ItemLot, Gesture }
 
     private const int GroupBank = 6;
 
@@ -318,6 +318,7 @@ public sealed class TalkPort
         [(1, 22)] = [Kind.ShopStart, Kind.ShopEnd],       // open a shop
         [(1, 111)] = [Kind.ShopStart, Kind.ShopEnd],      // open a shop (second kind)
         [(1, 104)] = [Kind.ItemLot],                      // give an item lot (a gift)
+        [(1, 66)] = [Kind.Gesture],                       // teach a gesture (TeachGesture)
     };
 
     private static readonly Dictionary<long, Kind[]> FunctionKinds = new()
@@ -334,6 +335,15 @@ public sealed class TalkPort
     /// gives the ported lot (<see cref="Convert"/>'s moveLot) and is left out only when there is no lookup.
     /// </summary>
     private static readonly HashSet<(int, int)> LeftOut = [(1, 62)];
+
+    /// <summary>
+    /// DS3's "teach a gesture" (1:66, DS3's gesture number, from 0 up) and Elden Ring's (1:131, a
+    /// <see cref="Gestures.Param"/> row), which also shows its own "gesture learned" message: DS3's scripts show theirs
+    /// with 1:65, which Elden Ring lacks.
+    /// </summary>
+    private static readonly (int Bank, int Id) TeachGesture = (1, 66);
+
+    private const int TeachGestureEr = 131;
 
     /// <summary>
     /// DS3 menus Elden Ring has no command for, opened through the nearest Elden Ring menu instead: (DS3 command) ->
@@ -402,7 +412,7 @@ public sealed class TalkPort
     public sealed class Stats
     {
         public int Flags, Lines, Texts, Shops, Buttons, CommandsLeftOut, CommandsReshaped, FunctionsZeroed, EngineFlags, PoseEffects, EffectsMoved,
-            Gifts, GiftsLeftOut, MenusStoodIn, YoelCounts, YoelDrawsCounted, HollowingChecks;
+            Gifts, GiftsLeftOut, MenusStoodIn, YoelCounts, YoelDrawsCounted, HollowingChecks, Gestures;
         public SortedDictionary<string, int> LeftOutCommands = new(StringComparer.Ordinal), ZeroedFunctions = new(StringComparer.Ordinal);
     }
 
@@ -453,6 +463,13 @@ public sealed class TalkPort
 
         void Rewrite(Node n, Kind kind)
         {
+            // A gesture's number starts at 0 (Beckon). What teaches one is only kept where the numbers are known (below).
+            if (kind == Kind.Gesture && Core(n) is Lit { Value: >= 0 } g && Maps.Gestures.Row(g.Value) is { } gesture)
+            {
+                g.Value = gesture;
+                stats.Gestures++;
+                return;
+            }
             if (Core(n) is not Lit lit || lit.Value <= 0)
                 return;
             int v = (int)Math.Min(lit.Value, int.MaxValue);
@@ -597,8 +614,8 @@ public sealed class TalkPort
                     for (int n = list.Count - 1; n >= 0; n--)
                     {
                         var c = list[n];
-                        bool engine = c.CommandBank is not (GroupBank or 7);
-                        if (engine && (LeftOut.Contains((c.CommandBank, c.CommandID)) || !er.HasCommand(c.CommandBank, c.CommandID)
+                        bool engine = c.CommandBank is not (GroupBank or 7), gesture = (c.CommandBank, c.CommandID) == TeachGesture && Maps.Gestures.Current is not null;
+                        if (engine && !gesture && (TeachGesture == (c.CommandBank, c.CommandID) || LeftOut.Contains((c.CommandBank, c.CommandID)) || !er.HasCommand(c.CommandBank, c.CommandID)
                                        || (c.CommandBank, c.CommandID) == (1, 104) && moveLot is null))
                         {
                             list.RemoveAt(n);
@@ -625,7 +642,9 @@ public sealed class TalkPort
                             Functions(args[i]);
                         }
                         c.Arguments = args.Select(a => Emit(a)).ToList();
-                        if (engine)
+                        if (gesture)
+                            c.CommandID = TeachGestureEr; // one number in both games
+                        else if (engine)
                         {
                             var (count, usual) = er.Shape(c.CommandBank, c.CommandID, c.Arguments.Count);
                             if (count != c.Arguments.Count)
@@ -1015,7 +1034,7 @@ public sealed class TalkPort
         // Which voice bank (talk script prefix) speaks each line: the first script that says it.
         var lineBank = new Dictionary<int, int>();
         var report = new StringBuilder("DS3 map\tDS3 talk script\tElden Ring map\tElden Ring talk script\tstate groups\tflags moved\tlines\tmenu texts\tshops\tcommands left out\tcommands reshaped\tfunctions read as 0\n");
-        int written = 0, failed = 0, poseReads = 0, effectsMoved = 0, gifts = 0, giftsLeftOut = 0, menusStoodIn = 0, yoelCounts = 0, yoelDraws = 0, hollowing = 0;
+        int written = 0, failed = 0, poseReads = 0, effectsMoved = 0, gifts = 0, giftsLeftOut = 0, menusStoodIn = 0, yoelCounts = 0, yoelDraws = 0, hollowing = 0, gestures = 0;
         HashSet<long> poses = [];
         try
         {
@@ -1073,6 +1092,7 @@ public sealed class TalkPort
                     yoelCounts += stats.YoelCounts;
                     yoelDraws += stats.YoelDrawsCounted;
                     hollowing += stats.HollowingChecks;
+                    gestures += stats.Gestures;
                     poseReads += stats.PoseEffects;
                     effectsMoved += stats.EffectsMoved;
                     foreach (var line in needs.Lines.Where(l => !before.Contains(l)))
@@ -1104,7 +1124,7 @@ public sealed class TalkPort
                         + (zeroed.Count > 0 ? $"; functions Elden Ring lacks read as 0: {string.Join(", ", zeroed.Select(kv => $"{kv.Key} x{kv.Value}"))}" : "")
                         + $"; {poseReads} talk-pose checks read as on, {effectsMoved} speaker SpEffect checks moved to the ported effects ({Enemies.ChrEffects.SpEffectBase}+)"
                         + $"; {gifts} gifts give their ported item lot ({giftsLeftOut} with no ported lot give nothing); {menusStoodIn} DS3 menus Elden Ring lacks open its nearest (Yoel's free level up: Elden Ring's level up)"
-                        + $"; Yoel's count: {yoelCounts} reads, {yoelDraws} draws counted, {hollowing} hollowing reads");
+                        + $"; Yoel's count: {yoelCounts} reads, {yoelDraws} draws counted, {hollowing} hollowing reads; {gestures} gestures taught");
         lines.AddRange(WriteLines(ctx, ds3, er, regulation, ds3Params, needs, lineBank));
         lines.Add(WriteShops(regulation, ds3Params, needs, items, moveFlag));
         regulation.Save(ctx.ModPath("regulation.bin"));

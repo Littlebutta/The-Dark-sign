@@ -28,7 +28,7 @@ public sealed class EventPort
     /// <remarks>MusicRegion: a value an event uses only as the region of DS3's music lines (the shared boss events'
     /// track regions). The lines that start the event pass the region's switch flag there instead
     /// (<see cref="MapMusic.Plan.SwitchFor"/>), and the event's music lines set that flag.</remarks>
-    public enum Kind { Other, Entity, Flag, FlagRangeStart, FlagRangeEnd, Event, Area, Block, PackedMap, Cutscene, SpEffect, WarpPoint, ActionButton, SignType, ObjAct, MusicRegion, Message, PlaceName, NpcName, ItemLot, Think, Behavior, Sfx, Camera, Sound, Banner, MapContact }
+    public enum Kind { Other, Entity, Flag, FlagRangeStart, FlagRangeEnd, Event, Area, Block, PackedMap, Cutscene, SpEffect, WarpPoint, ActionButton, SignType, ObjAct, MusicRegion, Message, PlaceName, NpcName, ItemLot, Think, Behavior, Sfx, Camera, Sound, Banner, MapContact, Gesture }
 
     private readonly Emedf _ds3, _er;
     private readonly IReadOnlyList<(MapId Ds3, MapId Er)> _maps;
@@ -110,6 +110,8 @@ public sealed class EventPort
         public int ActionButtonsMoved;
         /// <summary>DS3 map ceremony lines converted to the map state flags (MapStates).</summary>
         public int CeremonyLines;
+        /// <summary>Lines that teach the player a gesture (<see cref="Gestures"/>).</summary>
+        public int GesturesTaught;
         /// <summary>DS3 2004[59] lines near a fog wall over a long drop turned into the no-fall-damage effect (ScriptedDrop).</summary>
         public int ScriptedDrops;
         /// <summary>DS3 lines that wait for an enemy to have seen its target without fighting yet (SeenNotFighting).</summary>
@@ -148,6 +150,7 @@ public sealed class EventPort
                 + (CutscenesLeftOutIds.Count == 0 ? "" : $" ({string.Join(" ", CutscenesLeftOutIds.Take(12))})"))
             + (CeremonyLines == 0 ? "" : $", {CeremonyLines} map state (ceremony) lines")
             + (ScriptedDrops == 0 ? "" : $", {ScriptedDrops} fog-wall drops made safe (DS3 2004[59] -> no fall damage)")
+            + (GesturesTaught == 0 ? "" : $", {GesturesTaught} lines teach a gesture")
             + (SeenChecks == 0 ? "" : $", {SeenChecks} lines ask whether an enemy has seen its target (its behaviour script's mark)")
             + (DroppedEvents.Count == 0 ? "" : $", events left out (mostly a condition with no Elden Ring form): "
                 + string.Join("; ", DroppedEvents.Take(12).Select(d => $"{d.Key} ({d.Value})")) + (DroppedEvents.Count > 12 ? $" and {DroppedEvents.Count - 12} more" : ""))
@@ -315,6 +318,12 @@ public sealed class EventPort
     private const int AwardAchievement = 28;
 
     /// <summary>
+    /// DS3's "Award Gesture" (2003[77]: which gesture as a short, 3, its goods row) and Elden Ring's (2003[71]: a
+    /// <see cref="Gestures.Param"/> row).
+    /// </summary>
+    private const int AwardGestureDs3 = 77, AwardGestureEr = 71;
+
+    /// <summary>
     /// DS3 2003[73] and its form shared online, 2003[75] (which flag, off/on): turns the running event's own flag on or
     /// off (0x457bf0 answers the event's number for 1 and up). An ambush or a boss's phase notes with it that it has
     /// happened while its event still runs. Elden Ring says it as Set Event Flag, 2003[66] and online 2003[69], with
@@ -416,6 +425,9 @@ public sealed class EventPort
         // "Play SE": sounds the port numbers itself (ScriptSounds).
         if (n == "sound id")
             return Kind.Sound;
+        // "Award Gesture Item": which gesture, by DS3's number (Gestures).
+        if (n == "gesture index")
+            return Kind.Gesture;
         // "Display Banner", "Handle Boss Defeat and Display Banner": the games number them differently (Ds3Banners).
         if (n == "banner type")
             return Kind.Banner;
@@ -852,6 +864,8 @@ public sealed class EventPort
             return SignType(value); // 0 is a kind too: the white sign
         if (kind == Kind.MapContact)
             return value == 0 ? 1 : 0;
+        if (kind == Kind.Gesture)
+            return Gestures.Row(value) ?? value; // 0 is a gesture too: Beckon
         if (value <= 0)
             return value;
         if (Override?.Invoke(value, kind) is { } over)
@@ -1240,6 +1254,13 @@ public sealed class EventPort
         // player's account, for good: DS3's common event 250 awards 27 for Iudex Gundyr, 28 for Vordt and so on.
         if (ins.Bank == 2003 && ins.ID == AwardAchievement)
             return (NoOp(), null);
+        // A gesture handed to the event is Elden Ring's row already (Move, where the event is started).
+        if (ins.Bank == 2003 && ins.ID == AwardGestureDs3 && ins.ArgData.Length >= 2 && Gestures.Current is not null && _ds3.Get(2003, AwardGestureDs3) is { } award
+            && _er.Get(2003, AwardGestureEr) is { } teach && (paramBytes.Contains(0) ? 0 : Gestures.Row(BitConverter.ToInt16(ins.ArgData, 0))) is { } gesture)
+        {
+            Stats.GesturesTaught++;
+            return (RunEvents.Make(2003, AwardGestureEr, gesture), new Mapping(award, teach, [0], [Kind.Gesture], false));
+        }
         // DS3's map states (MapStates): Set (Current) Map Ceremony sets the map's request flag, IF Map Ceremony State
         // reads its state flags. A Set line for a map or ceremony that doesn't switch here does nothing.
         if (MapStates.IsCeremonyLine(ins.Bank, ins.ID) && ins.Bank != 2002 && _ds3.Get(ins.Bank, ins.ID) is { } ceremonyDef)
