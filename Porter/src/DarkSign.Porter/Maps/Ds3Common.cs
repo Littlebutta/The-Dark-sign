@@ -20,8 +20,8 @@ namespace DarkSign.Porter.Maps;
 /// DS3 events start only while the player is in a DS3 run (every way into DS3 sets it; leaving clears it and the
 /// load starts common over).</para>
 /// <para><b>Left out.</b> Events with a line Elden Ring has no form of that decides what they do (EventPort drops
-/// them; the lines that start them become no-ops), events that do anything after a Warp Player (the warp's load
-/// starts common.emevd over, so those steps would never run: <see cref="RunEvents.StepsAfterWarp"/>), and
+/// them; the lines that start them become no-ops), events that wait for something after a warp (the warp's load
+/// starts common.emevd over, so those steps would never run: <see cref="RunEvents.WaitsAfterWarp"/>), and
 /// <see cref="Ds3Setup"/>'s new-game events, which Elden Ring's event 0 already starts.</para>
 /// </summary>
 public static class Ds3Common
@@ -140,11 +140,8 @@ public static class Ds3Common
         });
         EventPort.DisableCalls(converted, setupIds.Values.ToHashSet());
 
-        // Anything after a Warp Player never runs (the load starts common over): such events are left out.
-        var afterWarp = converted.Events
-            .Where(e => e.Instructions.SkipWhile(i => !(i.Bank == 2003 && i.ID == 14)).Skip(1)
-                .Any(i => !EventPort.IsNoOp(i) && !(i.Bank == 1001 && i.ID == 0) && !(i.Bank == 1000 && i.ID == 4)))
-            .Select(e => e.ID).ToHashSet();
+        // What waits after a warp never runs (the load starts common over): such events are left out.
+        var afterWarp = converted.Events.Where(RunEvents.WaitsAfterWarp).Select(e => e.ID).ToHashSet();
         converted.Events.RemoveAll(e => afterWarp.Contains(e.ID));
         EventPort.DisableCalls(converted, afterWarp);
 
@@ -171,7 +168,7 @@ public static class Ds3Common
             foreach (var e in entries)
                 rows.Add($"{e.Ds3}\t{e.Er}\t{e.Slots}\t"
                          + (kept.Contains(e.Er) ? e.SavedRange ? "ported" : "ported (event range: own flag may not be saved)"
-                            : afterWarp.Contains(e.Er) ? "left out: steps after a warp" : "left out: a line with no Elden Ring form"));
+                            : afterWarp.Contains(e.Er) ? "left out: waits after a warp" : "left out: a line with no Elden Ring form"));
             foreach (var id in setup.Where(reachable.Contains))
                 rows.Add($"{id}\t\t\tDS3 setup event (Ds3Setup)");
         }
@@ -179,7 +176,7 @@ public static class Ds3Common
         return $"DS3 common: {ported} of {reachable.Count} events DS3's event 0/50 start ported to common.emevd (start in a DS3 run only)"
                + (setup.Count > 0 ? $", {setup.Count(reachable.Contains)} are the new-game setup events" : "")
                + (dropped.Count > 0 ? $"; left out (no Elden Ring form): {dropped.Count} ({string.Join(", ", dropped.Take(20))}{(dropped.Count > 20 ? ", ..." : "")})" : "")
-               + (warped.Count > 0 ? $"; left out (steps after a warp): {string.Join(", ", warped)}" : "")
+               + (warped.Count > 0 ? $"; left out (waits after a warp): {string.Join(", ", warped)}" : "")
                + (unsaved.Count > 0 ? $"; {unsaved.Count} in the event range (slot range not placeable): {string.Join(", ", unsaved.Take(20))}" : "")
                + $"; {port.Stats.NoOps} lines no-ops"
                + (port.Stats.IdsMoved + port.Stats.IdsKept > 0 ? $", items/lots {port.Stats.IdsMoved} moved {port.Stats.IdsKept} kept" : "")

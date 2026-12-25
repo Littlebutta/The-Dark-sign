@@ -472,7 +472,7 @@ public static partial class MapPortChecks
     private static void EventArgMatching()
     {
         var er = Emedf.Parse(ErDefs);
-        var ds3 = OneEvent(14000100,
+        var ds3 = OneEvent(14000109,
             Ins(2005, 3, 4000100, (sbyte)0),        // (De)activate Object -> Change Asset Enable State, arguments swapped
             Ins(2003, 2, 14000500u, (byte)1));      // Set Event Flag: flag type stays 0, state goes to Desired Flag State
         var port = NewEventPort();
@@ -484,7 +484,7 @@ public static partial class MapPortChecks
         Expect(ins[1].Bank == 2003 && ins[1].ID == 66, $"Set Event Flag became {ins[1].Bank}[{ins[1].ID}]");
         Expect(Arg(ins[1], "Target Event Flag Type", er) == 0, "Set Event Flag's flag type took the DS3 flag state");
         Expect(Arg(ins[1], "Desired Flag State", er) == 1, "Set Event Flag lost the DS3 flag state");
-        Expect(result.Events[0].ID == 45000100, $"event ID {result.Events[0].ID}, expected 45000100");
+        Expect(result.Events[0].ID == 45000109, $"event ID {result.Events[0].ID}, expected 45000109");
         result.Write(); // writes in Elden Ring's format
     }
 

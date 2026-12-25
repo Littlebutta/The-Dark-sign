@@ -204,13 +204,17 @@ public static class MapEvents
         return $"enemy scripts' flags: {found.Count} of DS3's event flags in {changed.Count} script files now have the map scripts' numbers ({string.Join(", ", found.Select(f => $"{f.Key} {f.Value}"))})";
     }
 
+    /// <summary>The Elden Ring ID of a DS3 cutscene the cutscene port converted (<see cref="EventPort.Cutscenes"/>), null for none.</summary>
+    public static Func<long, long?>? Playable(IReadOnlyDictionary<int, int>? cutscenes) =>
+        cutscenes is { Count: > 0 } ? id => cutscenes.TryGetValue((int)Math.Min(id, int.MaxValue), out var n) ? n : null : null;
+
     /// <summary>Reads both games' scripts, converts them and writes the slot scripts, common_func and the flag table.</summary>
     /// <param name="cutscenes">DS3 cutscene ID -> Elden Ring ID of each cutscene the cutscene port converted (<see cref="CutscenePort"/>); null or empty: none.</param>
     public static string Port(PorterContext ctx, GameArchives ds3, GameArchives er, IReadOnlyList<MapSlots.Slot> slots,
         IReadOnlyDictionary<int, int>? cutscenes = null, Action<Dictionary<int, SortedSet<uint>>>? playedFlags = null,
         MapMusic.Plan? music = null, Func<MapId, IReadOnlyList<(uint RunFlag, WaveRosters.Roster Roster)>>? rosters = null)
     {
-        Func<long, long?>? playable = cutscenes is { Count: > 0 } c ? id => c.TryGetValue((int)Math.Min(id, int.MaxValue), out var n) ? n : null : null;
+        var playable = Playable(cutscenes);
         var ds3Defs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common")));
         var erDefs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("er-common")));
         var flagPath = ctx.ModPath(FlagFile);
@@ -547,21 +551,40 @@ public static class MapEvents
         ds3.Contains(ScriptPath(ds3Map)) ? CrowTrades.Read(EMEVD.Read(ds3.Read(ScriptPath(ds3Map)))) : new([], []);
 
     /// <summary>
-    /// The DS3 entities one DS3 map's script (and the DS3 common events it starts) warps the player to or makes a
-    /// respawn point, for <see cref="RegionPort.AddWarpPoints"/>.
+    /// The entities of one DS3 map that any DS3 script warps the player to or makes a respawn point, for
+    /// <see cref="RegionPort.AddWarpPoints"/>. The way into a map is mostly in another one's script: the High Wall's
+    /// banner sets the respawn point at the start of the Undead Settlement (3102515), Friede's room and the Kiln warp to
+    /// the Dreg Heap (5002110), DS3's common script sends the player from the last lord's room to the High Wall (3002100).
+    /// Read from the map's own script only, those stayed regions, and the player landed on the map's default start.
     /// </summary>
-    public static SortedSet<int> WarpPoints(PorterContext ctx, GameArchives ds3, MapId ds3Map)
+    public static SortedSet<int> WarpPoints(PorterContext ctx, GameArchives ds3, MapId ds3Map) =>
+        new(EveryWarpPoint.GetValue(ds3, archives => new Lazy<SortedSet<int>>(() =>
+        {
+            return WarpPoints(Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common"))), Script(archives, CommonFunc),
+                MapSlots.All.Select(s => s.Ds3).Distinct().Select(m => Script(archives, ScriptPath(m))).Append(Script(archives, Ds3Setup.Ds3Common)).OfType<EMEVD>().ToList());
+        })).Value.Where(w => ds3Map.OwnsDs3Id(w)));
+
+    /// <summary>
+    /// Those of them the map's own script uses: where its cutscenes and falls put the player, which is where a boss warp
+    /// of the menu lands (<see cref="BossArenas.ArrivalPoint"/>).
+    /// </summary>
+    public static SortedSet<int> OwnWarpPoints(PorterContext ctx, GameArchives ds3, MapId ds3Map) =>
+        Script(ds3, ScriptPath(ds3Map)) is { } script
+            ? WarpPoints(Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common"))), Script(ds3, CommonFunc), [script]) : [];
+
+    private static EMEVD? Script(GameArchives ds3, string path) => ds3.Contains(path) ? EMEVD.Read(ds3.Read(path)) : null;
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<GameArchives, Lazy<SortedSet<int>>> EveryWarpPoint = new();
+
+    /// <summary>The warp points in all of these scripts, a value passed to an event of <paramref name="commonFunc"/> or of another script included.</summary>
+    public static SortedSet<int> WarpPoints(Emedf ds3Defs, EMEVD? commonFunc, IReadOnlyList<EMEVD> scripts)
     {
-        if (!ds3.Contains(ScriptPath(ds3Map)))
-            return [];
-        var defs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common")));
-        var script = EMEVD.Read(ds3.Read(ScriptPath(ds3Map)));
-        var common = ds3.Contains(CommonFunc) ? EMEVD.Read(ds3.Read(CommonFunc)) : null;
-        var port = new EventPort(defs, defs, [], new FlagMap());
-        if (common is not null)
-            port.Learn(common, common: true);
-        port.Learn(script);
-        return port.WarpPoints([script]);
+        var port = new EventPort(ds3Defs, ds3Defs, [], new FlagMap());
+        if (commonFunc is not null)
+            port.Learn(commonFunc, common: true);
+        foreach (var script in scripts)
+            port.Learn(script);
+        return port.WarpPoints(commonFunc is null ? scripts : [.. scripts, commonFunc]);
     }
 
     /// <summary>

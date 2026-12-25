@@ -586,7 +586,7 @@ public static class MapPorter
         Step(report, "enemy tables", () => WriteEnemyTables(ctx, ported.Select(p => p.Slot.Ds3.ToString()).ToHashSet()));
         var startMap = ported.FirstOrDefault(p => p.Slot.Ds3 == MapId.Parse("m40_00_00_00") && !p.Slot.Probe);
         if (startMap.Slot is not null)
-            Step(report, "run events", () => AddRunEvents(ctx, ds3, er, startMap.Slot.Er, (uint)startMap.StartEntity, warps, arenas, menuCutscenes, Arrive(startMap.Slot.Ds3), music));
+            Step(report, "run events", () => AddRunEvents(ctx, ds3, er, startMap.Slot.Er, (uint)startMap.StartEntity, warps, arenas, menuCutscenes, Arrive(startMap.Slot.Ds3), music, cutscenes));
         else
             report.AppendLine("run events: not added (Firelink Shrine / Cemetery of Ash was not ported)");
         // The boss rush's Elden Ring half (ErBossArenas): Elden Ring's own boss rooms, after the run events (common.emevd).
@@ -1486,8 +1486,8 @@ public static class MapPorter
                     report.AppendLine($"  regions: {note}");
                 // DS3 warps land on regions, Elden Ring's on player parts (Vordt's door sent the player to the start).
                 var warpNotes = new List<string>();
-                warpPoints = MapEvents.WarpPoints(ctx, ds3, ds3Id);
-                RegionPort.AddWarpPoints(ds3Msb, layout.Msb, ds3Id, erId, warpPoints, warpNotes);
+                RegionPort.AddWarpPoints(ds3Msb, layout.Msb, ds3Id, erId, MapEvents.WarpPoints(ctx, ds3, ds3Id), warpNotes);
+                warpPoints = MapEvents.OwnWarpPoints(ctx, ds3, ds3Id);
                 MSBE.Read(layout.Msb.Write());
                 foreach (var note in warpNotes)
                     report.AppendLine($"  {note}");
@@ -2334,7 +2334,8 @@ public static class MapPorter
     }
 
     private static string AddRunEvents(PorterContext ctx, GameArchives ds3, GameArchives er, MapId host, uint startEntity, IReadOnlyList<RunEvents.Warp> warps,
-        IReadOnlyList<BossArenas.Arena> arenas, IReadOnlyList<CutsceneMenu.Entry> cutscenes, IReadOnlyList<EMEVD.Instruction>? arrive = null, MapMusic.Plan? music = null)
+        IReadOnlyList<BossArenas.Arena> arenas, IReadOnlyList<CutsceneMenu.Entry> cutscenes, IReadOnlyList<EMEVD.Instruction>? arrive = null, MapMusic.Plan? music = null,
+        IReadOnlyDictionary<int, int>? ds3Cutscenes = null)
     {
         const string Common = "/event/common.emevd.dcx";
         var modCommon = ctx.ModPath(ModParts(Common));
@@ -2408,7 +2409,7 @@ public static class MapPorter
                 var spEffects = MapEvents.SpEffectRows(ctx);
                 var rows = new List<string>();
                 commonNote = Ds3Common.AddTo(common, EMEVD.Read(ds3.Read(Ds3Setup.Ds3Common)), flags,
-                    over => new EventPort(defs, erDefs, maps, flags) { Override = over, SpEffects = spEffects }, rows);
+                    over => new EventPort(defs, erDefs, maps, flags) { Override = over, SpEffects = spEffects, Cutscenes = MapEvents.Playable(ds3Cutscenes) }, rows);
                 var report = ctx.WorkPath("reports", Ds3Common.ReportFile);
                 Directory.CreateDirectory(Path.GetDirectoryName(report)!);
                 File.WriteAllLines(report, rows);

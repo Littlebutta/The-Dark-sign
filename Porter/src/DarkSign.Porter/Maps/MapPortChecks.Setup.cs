@@ -13,8 +13,11 @@ public static partial class MapPortChecks
       { "index": 1000, "instrs": [
         { "name": "WAIT For Condition Group State", "index": 0, "args": [ { "name": "Desired Condition Group State", "type": 0 }, { "name": "Target Condition Group", "type": 1 } ] },
         { "name": "END Unconditionally", "index": 4, "args": [ { "name": "Execution End Type", "type": 0 } ] },
+        { "name": "GOTO Unconditionally", "index": 103, "args": [ { "name": "Label", "type": 0 } ] },
         { "name": "SKIP IF Condition Group State (Compiled)", "index": 7, "args": [
           { "name": "Number Of Skipped Lines", "type": 0 }, { "name": "Desired Condition Group State", "type": 0 }, { "name": "Target Condition Group", "type": 1 } ] } ] },
+      { "index": 1001, "instrs": [ { "name": "WAIT Fixed Time (Frames)", "index": 1, "args": [ { "name": "Time (Frames)", "type": 5 } ] } ] },
+      { "index": 1014, "instrs": [ { "name": "Label 2", "index": 2, "args": [] } ] },
       { "index": 1003, "instrs": [
         { "name": "WAIT For Event Flag", "index": 0, "args": [
           { "name": "Desired Flag State", "type": 0 }, { "name": "Target Event Flag Type", "type": 0 }, { "name": "Target Event Flag ID", "type": 2 } ] },
@@ -43,8 +46,11 @@ public static partial class MapPortChecks
           { "name": "Result Condition Group", "type": 3 }, { "name": "Desired Condition Group State", "type": 0 }, { "name": "Target Condition Group", "type": 3 } ] } ] },
       { "index": 1000, "instrs": [
         { "name": "END Unconditionally", "index": 4, "args": [ { "name": "Execution End Type", "type": 0 } ] },
+        { "name": "GOTO Unconditionally", "index": 103, "args": [ { "name": "Label", "type": 0 } ] },
         { "name": "SKIP IF Condition Group State (Compiled)", "index": 7, "args": [
           { "name": "Number Of Skipped Lines", "type": 0 }, { "name": "Desired Condition Group State", "type": 0 }, { "name": "Target Condition Group", "type": 1 } ] } ] },
+      { "index": 1001, "instrs": [ { "name": "WAIT Fixed Time (Frames)", "index": 1, "args": [ { "name": "Time (Frames)", "type": 5 } ] } ] },
+      { "index": 1014, "instrs": [ { "name": "Label 2", "index": 2, "args": [] } ] },
       { "index": 1003, "instrs": [
         { "name": "END IF Event Flag", "index": 2, "args": [
           { "name": "Execution End Type", "type": 0 }, { "name": "Desired Flag State", "type": 0 }, { "name": "Target Event Flag Type", "type": 0 }, { "name": "Target Event Flag ID", "type": 2 } ] } ] },
@@ -155,12 +161,15 @@ public static partial class MapPortChecks
         }
         var ds3 = new EMEVD(EMEVD.Game.DarkSouls3);
         ds3.Events.AddRange([
-            Ev(0, Init(0, 9000), Init(0, 9010), Init(1, 9010), Init(2, 9010), Init(0, 9020), Init(0, 9030)),
+            Ev(0, Init(0, 9000), Init(0, 9010), Init(1, 9010), Init(2, 9010), Init(0, 9020), Init(0, 9030), Init(0, 9025)),
             Ev(Ds3Setup.LoadEvent, Init(0, 701), Init(0, 700)),
             // Once per save (own-flag guard), marks event 9010's slot 1 as run, starts 9040.
             Ev(9000, M(1003, 2, (byte)0, (byte)1, (byte)2, 0u), M(2003, 2, 9011u, (byte)1), Init(0, 9040)),
             Ev(9010, M(3, 0, (sbyte)0, (byte)1, (byte)0, 50001u), M(2003, 2, 50002u, (byte)1)),
-            Ev(9020, M(2003, 14, (byte)40, (byte)0, 4000990u), M(2003, 2, 50003u, (byte)1)),
+            // A wait after a warp never ends (the load starts common over); a flag set in the same moment as the warp is set.
+            Ev(9020, M(2003, 14, (byte)40, (byte)0, 4000990u), M(3, 0, (sbyte)0, (byte)1, (byte)0, 50001u), M(2003, 2, 50003u, (byte)1)),
+            Ev(9025, M(2003, 14, (byte)40, (byte)0, 4000990u), M(1000, 103, (byte)2), M(3, 0, (sbyte)0, (byte)1, (byte)0, 50001u), M(1014, 2), M(2003, 2, 50007u, (byte)1),
+                M(1001, 1, 0), M(1000, 4, (byte)0)),
             Ev(9030, M(3, 99, (sbyte)0), M(2003, 2, 50004u, (byte)1)),
             Ev(9040, M(2003, 2, 50005u, (byte)1)),
             Ev(9999, M(2003, 2, 50006u, (byte)1)), // started by nothing
@@ -178,14 +187,15 @@ public static partial class MapPortChecks
         Ds3Common.AddTo(common, ds3, flags, Make); // a second build replaces, never doubles
 
         long Id(long ds3Event) => flags.Flags[ds3Event];
-        Expect(Ds3Common.Reachable(ds3).SequenceEqual(new long[] { 700, 701, 9000, 9010, 9020, 9030, 9040 }),
+        Expect(Ds3Common.Reachable(ds3).SequenceEqual(new long[] { 700, 701, 9000, 9010, 9020, 9025, 9030, 9040 }),
             "reachable: " + string.Join(",", Ds3Common.Reachable(ds3)));
         Expect(Ds3Common.IsSavedRange(Id(9000)) && Preflight(Id(9000)) == "saved", $"9000 numbered {Id(9000)} in the saved range");
         Expect(Id(9011) == Id(9010) + 1 && Id(9012) == Id(9010) + 2, "9010's three slots are one range");
         var ids = common.Events.Select(e => e.ID).ToList();
         Expect(ids.Count(i => i == Id(9000)) == 1 && ids.Contains(Id(9010)) && ids.Contains(Id(9040)), "ported once each: " + string.Join(",", ids));
         Expect(!flags.Flags.ContainsKey(9999) || !ids.Contains(Id(9999)), "an event nothing starts stays out");
-        Expect(!ids.Contains(Id(9020)) && !ids.Contains(Id(9030)), "warp-then-steps and unconvertible events are left out");
+        Expect(!ids.Contains(Id(9020)) && !ids.Contains(Id(9030)), "an event that waits after its warp and an unconvertible one are left out");
+        Expect(ids.Contains(Id(9025)), "one that only sets a flag in the moment of the warp is ported (DS3's 710: both lords dead, back to the High Wall)");
         var e9000 = common.Events.Single(e => e.ID == Id(9000));
         Expect(e9000.Instructions[0] is { Bank: 1003, ID: 2 } && e9000.Instructions[0].ArgData[2] == 2, "the own-flag guard stays (its flag is saved now)");
         Expect(BitConverter.ToUInt32(e9000.Instructions[1].ArgData, 4) == Id(9010) + 1, "flag 9011 = event 9010 slot 1's own flag");
@@ -198,8 +208,8 @@ public static partial class MapPortChecks
         Expect(load.Instructions.Skip(1).All(i => EventPort.IsNoOp(i)), "the setup events (Ds3Setup starts them) aren't started twice");
         var inits = common.Events[0].Instructions.Select(i => BitConverter.ToUInt32(i.ArgData, 4)).ToList();
         Expect(inits.SequenceEqual(new[] { Ds3Common.StartEventId, Ds3Common.LoadEventId }), "event 0 starts each root once: " + string.Join(",", inits));
-        Expect(line.Contains("3 of 7 events") && line.Contains("(steps after a warp): 9020") && line.Contains("(9030)"), line);
-        Expect(rows.Count == 1 + 5 + 2, "report rows: " + rows.Count);
+        Expect(line.Contains("4 of 8 events") && line.Contains("(waits after a warp): 9020") && line.Contains("(9030)"), line);
+        Expect(rows.Count == 1 + 6 + 2, "report rows: " + rows.Count);
         Expect(Ds3Common.LoadEventId < RunEvents.FlagBlock + 3100 && !Ds3Common.IsOurs(Ds3Setup.FirstEventId) && !Ds3Common.IsOurs(RunEvents.StartEventId),
             "root IDs clear of the run block's other events");
     }
