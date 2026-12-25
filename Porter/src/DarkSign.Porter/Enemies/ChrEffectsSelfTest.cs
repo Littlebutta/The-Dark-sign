@@ -343,10 +343,11 @@ public static class ChrEffectsSelfTest
             ("conditionMaxHp", "conditionHpRate", F32), ("ConditionHpChange0", "invocationConditionsStateChange1", S16), ("Unk26", "isWaitModeDelete", U8), ("Unk27", "isIgnoreNoDamage", U8),
             ("dropRate", "itemDropRate", F32), ("Luck", "addLuckStatus", S8), ("Unk17", "darkAttackRate", F32), ("physDamageRate2", "atkEnemyDmgCorrectRate_Physics", F32),
         ];
-        var ds3Marks = Param([.. ds3Fields.Distinct().Except(marks.Select(m => m.Ds3)).Select(f => (f, TypeOf(f))), .. marks.Select(m => (m.Ds3, m.Type)), ("instaDeath", U8), ("throwCondition", U8), ("physSpAttackRate", F32), ("iconId", S32)]);
-        var erMarks = Param([.. erFields.Distinct().Except(marks.Select(m => m.Er)).Select(f => (f, TypeOf(f))), .. marks.Select(m => (m.Er, m.Type)), ("iconId", S32), ("changeStrengthPoint", S32)]);
+        string[] hitFields = ["behaviorId", "accumuVal", "stabilityVal", "stateSpEffect0", "stateSpEffect1", "accumuOverFireId", "accumuOverVal"];
+        var ds3Marks = Param([.. ds3Fields.Distinct().Except(marks.Select(m => m.Ds3)).Select(f => (f, TypeOf(f))), .. marks.Select(m => (m.Ds3, m.Type)), ("instaDeath", U8), ("throwCondition", U8), ("physSpAttackRate", F32), ("iconId", S32), .. hitFields.Except(ds3Fields).Select(f => (f, S32))]);
+        var erMarks = Param([.. erFields.Distinct().Except(marks.Select(m => m.Er)).Select(f => (f, TypeOf(f))), .. marks.Select(m => (m.Er, m.Type)), ("iconId", S32), ("changeStrengthPoint", S32), .. hitFields.Except(erFields).Select(f => (f, S32))]);
         void Ds3Mark(int id, string name, params (string, object)[] values) => Add(ds3Marks, id, name,
-            [("maxHpRate", 1f), ("physDefRate", 1f), ("physAtkRate", 1f), ("magicAtkRate", 1f), ("fireAtkRate", 1f), ("thunderAtkRate", 1f), ("physAtkPowerRate", 1f), ("conditionMaxHp", -1f), ("Unk17", 1f), ("physDamageRate2", 1f), .. values]);
+            [("maxHpRate", 1f), ("physDefRate", 1f), ("physAtkRate", 1f), ("magicAtkRate", 1f), ("fireAtkRate", 1f), ("thunderAtkRate", 1f), ("physAtkPowerRate", 1f), ("conditionMaxHp", -1f), ("Unk17", 1f), ("physDamageRate2", 1f), ("stateSpEffect1", -1), .. values]);
         void ErMark(int id, params (string, object)[] values) => Add(erMarks, id, "",
             [("maxHpRate", 1f), ("physicsAttackRate", 1f), ("physicsAttackPowerRate", 1f), ("conditionHpRate", -1f), ("darkAttackRate", 1f), ("atkEnemyDmgCorrectRate_Physics", 1f), .. values]);
         for (int i = 0; i < 9; i++)
@@ -397,6 +398,42 @@ public static class ChrEffectsSelfTest
             && (ParamDefaults.Int(Used(6501), "isIgnoreNoDamage"), ParamDefaults.Int(cry, "isIgnoreNoDamage")) == (1, 0));
         Check("item SpEffects: a rusted coin finds more; a hollow infusion's luck, for hollows only, isn't given to everyone",
             Rate(Used(3880), "itemDropRate") == 0.5f && worn.Port(129001500) == -1);
+
+        // What a weapon's hit gives its owner: the game's own points for hits in a row, a ring's health on critical hits, stolen health.
+        ErMark(6904, ("stateInfo", 314), ("accumuVal", 10));
+        ErMark(320800, ("stateInfo", 303), ("accumuOverFireId", 320804), ("accumuOverVal", 17));
+        Ds3Mark(6904, "Weapon Hit Increment - 10", ("stateInfo", 314), ("stabilityVal", 10));
+        Ds3Mark(112062001, "Ring - Aldrich's Ruby - Condition", ("ConditionHpChange0", 288), ("replaceSpEffectId", 112062002));
+        Ds3Mark(112062002, "Ring - Aldrich's Ruby - Effect", ("ConditionHpChange0", 288), ("changeHpPoint", -85));
+        ErMark(9000275, ("stateInfo", 275));
+        Ds3Mark(103730000, "Miracle - Lifehunt Scythe", ("stateInfo", 275), ("behaviorId", 13731000));
+        var hits = new SpEffectPort(erMarks, ds3Marks, null, null, weapons) { BehaviorRows = id => AttackParamPort.ScriptRowBase + id };
+        PARAM.Row Hit(int id) => erMarks[hits.Port(id)]!;
+        var ruby = Hit(112062001);
+        Check("hits: a point for the hits in a row is Elden Ring's own row, Aldrich's Ruby waits for the ring and heals",
+            hits.Port(6904) == 6904 && ParamDefaults.Int(ruby, "invocationConditionsStateChange1") == 288
+            && ParamDefaults.Int(erMarks[ParamDefaults.Int(ruby, "replaceSpEffectId")]!, "changeHpPoint") == -85);
+        Check("hits: Lifehunt Scythe sets off the row that brings the health back",
+            (ParamDefaults.Int(Hit(103730000), "stateInfo"), ParamDefaults.Int(Hit(103730000), "behaviorId")) == (275, AttackParamPort.ScriptRowBase + 13731000));
+        Ds3Mark(112075000, "Ring - Pontiff's Right Eye", ("stateInfo", 303), ("stateSpEffect0", 112075100), ("stateSpEffect1", 17));
+        Ds3Mark(112075100, "Ring - Pontiff's Right Eye - Effect", ("stateInfo", 303), ("physAtkPowerRate", 1.03f));
+        hits.TalismanStates = new Dictionary<int, int> { [303] = 320800 };
+        var pontiff = erMarks[hits.PortEquipped(112075000)]!;
+        var bonus = erMarks[ParamDefaults.Int(pontiff, "accumuOverFireId")]!;
+        Check("hits: 17 points start the bonus of Pontiff's Right Eye, which starts nothing itself (not the talisman's it takes its look from)",
+            (ParamDefaults.Int(pontiff, "accumuOverVal"), ParamDefaults.Int(bonus, "accumuOverFireId"), Rate(bonus, "physicsAttackPowerRate"), ParamDefaults.Int(bonus, "stateInfo")) == (17, -1, 1.03f, 303));
+        var strikes = Param([.. Enumerable.Range(0, 5).Select(i => ($"spEffectId{i}", S32))]);
+        void Strike(int id, params int[] effects) => Add(strikes, id, "", [.. Enumerable.Range(0, 5).Select(i => ($"spEffectId{i}", (object)effects.ElementAtOrDefault(i)))]);
+        for (int i = 0; i < 2 * AttackParamPort.OpeningUsers; i++)
+            Strike(1000 + i, i % 2 == 0 ? [6904, 1665, 350501, 20382301] : [6904, 1665, i < 60 ? 6400 : 0]);
+        Strike(1, 6904, 112062001);
+        Strike(2, 11, 12, 13, 14);
+        int Waits(int id) => id switch { 1665 => 384, 350501 or 112062001 => 288, 20382301 => 483, 6400 => 28, _ => 0 };
+        var openings = AttackParamPort.Openings(strikes.Rows.Where(r => r.ID >= 1000), Waits);
+        bool roomy = AttackParamPort.AddOpenings(strikes[1000]!, strikes[1]!, openings, Waits), tight = AttackParamPort.AddOpenings(strikes[1000]!, strikes[2]!, openings, Waits);
+        string Effects(int id) => string.Join(" ", Enumerable.Range(0, 5).Select(i => ParamDefaults.Int(strikes[id]!, $"spEffectId{i}")));
+        Check($"hits: a DS3 weapon's critical hit serves Elden Ring's talismans too, but for the one DS3's ring stands for ({Effects(1)}; {Effects(2)})",
+            openings.Keys.Order().SequenceEqual([1665, 350501, 20382301]) && roomy && Effects(1) == "6904 112062001 20382301 1665 0" && !tight && Effects(2) == "11 12 13 14 350501");
 
         // Status effects: Elden Ring's row for the status (a weapon's; for curse an enemy's, no weapon has one), DS3's numbers.
         (string, PARAMDEF.DefType)[] erMeters = [("poizonAttackPower", S32), ("bloodAttackPower", S32), ("curseAttackPower", S32), ("freezeAttackPower", S32), ("spAttribute", U8)];

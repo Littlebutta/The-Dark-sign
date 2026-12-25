@@ -551,7 +551,7 @@ public sealed class ChrEffects
         if (regulation.Get("SpEffectParam") is { } erEffects)
             ScriptRules.AddMarks(erEffects);
         Console.WriteLine(PoisePort.AddRows(regulation, ds3, _sp is { } hits ? id => hits.Port(id) : null));
-        _attacks = new AttackParamPort(regulation, ds3, "BehaviorParam", "AtkParam_Npc") { Effects = _sp, FullHitEffects = true, Trails = effects };
+        _attacks = new AttackParamPort(regulation, ds3, "BehaviorParam", "AtkParam_Npc") { Effects = _sp, Trails = effects };
         try
         {
             _bullets = _attacks.Bullets = new BulletPort(regulation, ds3, _sp, _attacks.PortBulletAttack);
@@ -561,9 +561,6 @@ public sealed class ChrEffects
         {
             notes.Add($"enemy effects: projectiles not ported ({ChrPort.Describe(e)})");
         }
-        // An effect that fires a behaviour row at intervals (Vordt's frost breath, Wolnir's miasma) names the ported one.
-        if (_sp is not null)
-            _sp.BehaviorRows = _attacks.PortScriptRow;
         // The effects the moves cast were given their IDs when the files were built; their rows are added here.
         if (_sp is not null)
             foreach (var built in _built.Values.OrderBy(b => b.Plan.NewChr))

@@ -175,7 +175,7 @@ public static class GoodsPort
     {
         try
         {
-            return new AttackParamPort(run.Er, run.Ds3) { Effects = run.SpEffects, FullHitEffects = true };
+            return new AttackParamPort(run.Er, run.Ds3) { Effects = run.SpEffects };
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {

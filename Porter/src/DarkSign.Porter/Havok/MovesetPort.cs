@@ -1870,15 +1870,24 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
 
     /// <summary>When set, DS3 SpEffect references (behaviours that cast an effect, attacks that apply one) are ported
     /// with it instead of standing in the template's or being dropped.</summary>
-    public SpEffectPort? Effects { get; init; }
+    public SpEffectPort? Effects
+    {
+        get => _effects;
+        init
+        {
+            _effects = value;
+            // An effect that sets off a behaviour row (Vordt's frost breath, Wolnir's miasma, the health Lifehunt Scythe steals,
+            // the pulse of the Lothric War Banner) names the ported one.
+            if (value is not null)
+                value.BehaviorRows ??= PortScriptRow;
+        }
+    }
+
+    private readonly SpEffectPort? _effects;
 
     /// <summary>When set, DS3 bullet references (behaviours that fire a projectile) are ported with it instead of
     /// standing in the template's or being dropped.</summary>
     public BulletPort? Bullets { get; set; }
-
-    /// <summary>When set, the effects a hit applies are ported in full (an enemy's curse or slow), not only the
-    /// status build-up a weapon's hit carries.</summary>
-    public bool FullHitEffects { get; init; }
 
     /// <summary>The converted effects an attack's swing trails name (<see cref="SwingTrails"/>). Set before the first
     /// attack is ported.</summary>
@@ -1895,7 +1904,8 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
                              $"{_bulletBehaviors} firing ported DS3 bullets), {_attacks} attack rows, {_trails} swing trails, " +
                              $"{_noises.Count(n => n >= AttackNoise.FirstNewId)} noises enemies hear as far as in DS3" +
                              (_erNoise is null || _ds3Noise is null ? $" (FAIL: {(_erNoise is null ? "Elden Ring" : "DS3")}'s {AttackNoise.Param} can't be read, so DS3's swings are heard at Elden Ring's distances)" : "") +
-                             (_trailsLeftOut.Count > 0 ? $" (effects not converted: {string.Join(", ", _trailsLeftOut)})" : "");
+                             (_trailsLeftOut.Count > 0 ? $" (effects not converted: {string.Join(", ", _trailsLeftOut)})" : "") +
+                             (_openingsLeftOut > 0 ? $"; {_openingsLeftOut} attacks had no place left for an Elden Ring talisman's effect" : "");
 
     private int _bulletBehaviors;
 
@@ -2261,7 +2271,10 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         if (_scaling.Port(ParamDefaults.Int(source, "atkElementCorrectId")) is { } stats)
             ParamDefaults.Set(row, "overwriteAttackElementCorrectId", stats);
         _trails += SwingTrails.Write(row, SwingTrails.OfAttack(source), Trails, _trailsLeftOut);
-        // DS3 names these spEffect0-4, Elden Ring spEffectId0-4: the effect a hit applies (an art's frost or poison).
+        // DS3 names these spEffect0-4, Elden Ring spEffectId0-4: what a hit gives, to whom it hits (frost, poison) or to who
+        // strikes: a point for the hits in a row that Pontiff's rings count (2,700 attacks), Aldrich's Ruby and Sapphire on
+        // critical hits, the health the Butcher Knife, Eleonora and Lifehunt Scythe steal. Up to PR #682 a weapon's
+        // attack kept only the ones that build up a status, so all of these did nothing.
         // The template's own hit effects (its status build-up) don't belong to the DS3 weapon.
         for (int i = 0; i < 5; i++)
             if (row[$"spEffectId{i}"] is { } cleared)
@@ -2269,13 +2282,59 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         if (Effects is not null)
             for (int i = 0; i < 5; i++)
                 if (source[$"spEffect{i}"] is { } from && row[$"spEffectId{i}"] is { } to && Convert.ToInt32(from.Value) > 0
-                    && Effects.Port(Convert.ToInt32(from.Value), statusOnly: !FullHitEffects) is > 0 and var effect)
+                    && Effects.Port(Convert.ToInt32(from.Value)) is > 0 and var effect)
                     to.Value = Convert.ChangeType(effect, to.Value!.GetType());
+        if (attackParam != EnemyAttacks && erBase is not null)
+            KeepOpenings(erBase, row);
         _erAttack.Rows.Add(row);
         _erAttack.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         _attacks++;
         return _attackIds[ds3Id] = id;
     }
+
+    /// <summary>
+    /// The effects Elden Ring puts on the hits of every weapon for something its owner may wear or have cast: each waits for a
+    /// state and does nothing without it (350501 and 350601 for the Assassin's daggers and 20382301 for the Blade of Mercy on
+    /// critical hits, 1665 and 1667 for the end of Determination). A DS3 weapon's hits get them too, or those talismans would
+    /// work with Elden Ring's weapons only. Where DS3 has one for the same state, DS3's stays: its Ruby and Sapphire are the
+    /// daggers' states 288 and 289.
+    /// </summary>
+    private void KeepOpenings(PARAM.Row template, PARAM.Row row)
+    {
+        var effects = er.Get("SpEffectParam");
+        int Waits(int id) => effects?[id] is { } effect ? ParamDefaults.Int(effect, "invocationConditionsStateChange1") : 0;
+        _openings ??= Openings(_erAttack.Rows.Where(r => !_attackIds.ContainsValue(r.ID)), Waits);
+        if (!AddOpenings(template, row, _openings, Waits))
+            _openingsLeftOut++;
+    }
+
+    /// <summary>Those effects and how many attacks have each.</summary>
+    internal static Dictionary<int, int> Openings(IEnumerable<PARAM.Row> attacks, Func<int, int> waits) =>
+        attacks.SelectMany(r => HitEffects(r).Distinct()).GroupBy(id => id).Where(g => g.Count() >= OpeningUsers && waits(g.Key) > 0).ToDictionary(g => g.Key, g => g.Count());
+
+    /// <summary>Gives a hit the template's openings it lacks. False when not all found a place: five are all there are.</summary>
+    internal static bool AddOpenings(PARAM.Row template, PARAM.Row row, IReadOnlyDictionary<int, int> openings, Func<int, int> waits)
+    {
+        var states = HitEffects(row).Select(waits).ToHashSet();
+        // The talismans' first; no art of a DS3 weapon needs Determination's, which nearly every attack has.
+        foreach (var opening in HitEffects(template).Where(id => openings.ContainsKey(id) && !states.Contains(waits(id))).OrderBy(id => openings[id]))
+        {
+            int free = Enumerable.Range(0, 5).FirstOrDefault(i => ParamDefaults.Int(row, $"spEffectId{i}") <= 0, -1);
+            if (free < 0)
+                return false;
+            ParamDefaults.Set(row, $"spEffectId{free}", opening);
+        }
+        return true;
+    }
+
+    /// <summary>How many of the player's attacks have such an effect: 265 critical hits the rarest; a weapon's own are on 56 at most.</summary>
+    internal const int OpeningUsers = 100;
+
+    private Dictionary<int, int>? _openings;
+    private int _openingsLeftOut;
+
+    private static IEnumerable<int> HitEffects(PARAM.Row attack) =>
+        Enumerable.Range(0, 5).Select(i => ParamDefaults.Int(attack, $"spEffectId{i}")).Where(id => id > 0);
 
     private static bool StructurallyEqual(PARAM.Row a, PARAM.Row b) => a.Cells.Count == b.Cells.Count;
 
