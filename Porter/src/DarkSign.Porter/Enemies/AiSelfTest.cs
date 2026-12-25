@@ -501,6 +501,9 @@ public static class AiSelfTest
         Check("AI: a DS3 enemy turns back from a chase by its own row's distances, Elden Ring's own by Elden Ring's rule",
             Chases(50, 40) == chases && Chases(51, 5) == chases && Chases(75, 5) == chases && Chases(51, 6) == "_COMMON_AddNonBattleGoal ai 5 6 False, returns True"
             && Chases(76, 1) == "_COMMON_AddNonBattleGoal ai 5 -1 False, returns True" && Chases(76, 1, 2) == "Fights");
+        // A crab out of a wave too, on dry land and in full health; no one without a target.
+        Check("AI: an enemy out of a wave comes for you however far from home it is, whichever game it is from",
+            new[] { 101, 2 }.All(a => Does(fight, true, Maps.WaveHunt.Effect, 0, 1, a, distance: 30, range: 900) == chases) && Does(fight, false, Maps.WaveHunt.Effect, 0, 1) == "nothing");
         Check("AI: a fight logic of another shape is left alone", !FightRules.Patch(HksChunk.Read(Script([], ("_COMMON_SetBattleActLogic", FightLogic("IsBattleState"))))));
 
         // What an enemy does that sees you from farther away than it fights: Elden Ring's function in little (it asks for
@@ -531,6 +534,9 @@ public static class AiSelfTest
             && Sees(102, 1.5) == stares && Sees(103, 1.2) == stares && Sees(105) == stares && Sees(105, 1) == stares
             && Sees(105, 0.5) == "AddTopGoal ai GOAL_COMMON_LeaveTarget -1 TARGET_ENE_0 1 TARGET_ENE_0 True -1"
             && Sees(105, 0.4) == "AddTopGoal ai GOAL_COMMON_LeaveTarget -1 TARGET_ENE_0 1 TARGET_SELF False -1");
+        Check("AI: an enemy out of a wave fights as soon as it sees you, whichever game it is from, and does what it did in any other state",
+            new[] { 101, 100, 2 }.All(a => Does(findFunctions["_COMMON_AddBattleGoal"], true, Maps.WaveHunt.Effect, 0, 1, a, 2, 20) == $"AddTopGoal ai {a} -1")
+            && Does(findFunctions["_COMMON_AddBattleGoal"], true, Maps.WaveHunt.Effect, 0, 1, 102, 1, 20) == "Remembers" && Does(findFunctions["_COMMON_AddBattleGoal"], true, Maps.WaveHunt.Effect, 0, 1, 102, 0, 20) == carriesOn);
         Check("AI: Elden Ring's own enemies carry on there, a DS3 one does in any other state, and both search by the number they had",
             Sees(2) == carriesOn && Sees(16) == carriesOn && Sees(102, state: 0) == carriesOn && Sees(102, state: 1) == "Remembers"
             && Does(findFunctions["_COMMON_AddCautionAndFindGoal"], true, 0, 0, 1, 103) == "Searches 3" && Does(findFunctions["_COMMON_AddCautionAndFindGoal"], true, 0, 0, 1, 16) == "Searches 16"

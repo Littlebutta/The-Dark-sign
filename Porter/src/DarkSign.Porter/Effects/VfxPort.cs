@@ -357,6 +357,14 @@ internal static class ParamDefaults
         return result;
     }
 
+    /// <summary>
+    /// The SpEffects left with a new row's zeros: whoever wears one takes no damage, deals none and has no health. None of Elden Ring's
+    /// 11,619 rows is so; the nine effects of the wave survival's enemies were until PR #635.
+    /// </summary>
+    public static List<int> Blank(PARAM spEffects) => spEffects.Rows
+        .Where(r => new[] { "maxHpRate", "slashDamageCutRate", "physicsAttackRate" }.All(f => Cell(r, f)?.Value is { } v and not byte[] && Convert.ToDouble(v) == 0))
+        .Select(r => r.ID).ToList();
+
     /// <summary>Starts a new row from the usual values (<see cref="Common"/>).</summary>
     public static void Fill(PARAM.Row row, object?[] common)
     {

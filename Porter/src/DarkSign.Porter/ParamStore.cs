@@ -190,6 +190,8 @@ public sealed class ParamStore
     {
         foreach (var (name, param) in _params)
             _files[name].Bytes = param.Write();
+        if (_params.TryGetValue("SpEffectParam", out var effects) && ParamDefaults.Blank(effects) is { Count: > 0 } blank)
+            Console.WriteLine($"params: FAIL {blank.Count} SpEffects are blank rows, whoever wears one takes and deals no damage: {string.Join(" ", blank.Take(10))}. Start new rows with ParamDefaults.Fill");
         if (_game == PorterGame.EldenRing)
             lock (DeferLock)
                 if (SamePath(path))
