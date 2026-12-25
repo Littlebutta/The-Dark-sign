@@ -25,8 +25,9 @@ namespace DarkSign.Porter.Maps;
 /// own in c0000_a9x (the binder the game takes new sections from, as the ported movesets do);</item>
 /// <item>events: a TAE entry N in the player's a00.tae that plays that file, with DS3's events where both games read
 /// them the same way (cancel and state flags, blends, weapon hiding, the Havok variables that put the weapons back in
-/// the hands, and the SpEffects DS3's scripts check, moved to their ported rows). DS3's sounds and effects are left
-/// out (their IDs aren't Elden Ring's);</item>
+/// the hands, and the SpEffects DS3's scripts check, moved to their ported rows), and its steps, clothes and voice as
+/// Elden Ring's own (<see cref="ErSound"/>). DS3's other sounds and its effects are left out (their IDs aren't Elden
+/// Ring's);</item>
 /// <item>behaviour: a state in Event_SM cloned from an Elden Ring event state whose script functions do what DS3's do
 /// for this state (compared as compiled code), reached by the wildcard W_Event + N, with DS3's end-of-animation
 /// behaviour (idle, nothing, or the next state by a transition of its own) and DS3's clip mode (single or looping).

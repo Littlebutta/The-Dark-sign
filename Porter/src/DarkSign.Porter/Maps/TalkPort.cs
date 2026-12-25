@@ -318,7 +318,7 @@ public sealed class TalkPort
         [(1, 22)] = [Kind.ShopStart, Kind.ShopEnd],       // open a shop
         [(1, 111)] = [Kind.ShopStart, Kind.ShopEnd],      // open a shop (second kind)
         [(1, 104)] = [Kind.ItemLot],                      // give an item lot (a gift)
-        [TeachGesture] = [Kind.Gesture],                  // teach a gesture
+        [(1, 66)] = [Kind.Gesture],                       // teach a gesture (TeachGesture)
     };
 
     private static readonly Dictionary<long, Kind[]> FunctionKinds = new()
