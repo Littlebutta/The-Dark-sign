@@ -915,10 +915,12 @@ public static partial class ChrPort
         TemplateEffects? templateFx = null;
         try { templateFx = new TemplateEffects(regulation.Get("NpcParam")!, regulation.Get("SpEffectParam")); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { result.Notes.Add($"template effects: kept ({Describe(ex)})"); }
-        Ds3FieldsCopied = TemplateFieldsCleared = RowsWithDs3Fields = Ds3TeamsCopied = CoopScalingSet = PhantomRows = DetailRows = 0;
+        Ds3FieldsCopied = TemplateFieldsCleared = RowsWithDs3Fields = Ds3TeamsCopied = CoopScalingSet = PhantomRows = DetailRows = KnockbackRows = 0;
         PARAM? ds3Phantoms = null;
         result.Notes.Add(GroundMarks.AddRows(regulation.Get(GroundMarks.ParamName), ds3.Get(GroundMarks.ParamName), result.MarkPictures));
         result.Notes.Add(ChrDetail.AddRows(regulation.Get(ChrDetail.ParamName), ds3.Get(ChrDetail.Ds3ParamName)));
+        var knockback = ChrKnockback.Match(regulation.Get(ChrKnockback.ParamName), ds3.Get(ChrKnockback.ParamName));
+        result.Notes.Add(ChrKnockback.Report(regulation.Get(ChrKnockback.ParamName), ds3.Get(ChrKnockback.ParamName), knockback));
         try
         {
             ds3Phantoms = ChrPhantoms.Share(regulation, ds3);
@@ -935,7 +937,7 @@ public static partial class ChrPort
         {
             try
             {
-                rows += PortParams(regulation, ds3, attacks, plan, npcRows, result.Notes, drops, fx, templateFx, coop, ds3Phantoms);
+                rows += PortParams(regulation, ds3, attacks, plan, npcRows, result.Notes, drops, fx, templateFx, coop, ds3Phantoms, knockback);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -1017,7 +1019,7 @@ public static partial class ChrPort
         }
         WriteReport(ctx, result);
         return $"enemies: {rows + fallback} NpcParam rows ({fallback} plain template copies; {RowsWithDs3Fields} with DS3's own values in " +
-               $"{Ds3FieldsCopied} shared fields and {TemplateFieldsCleared} template-only fields cleared, {Ds3TeamsCopied} on DS3's own team, {PhantomRows} with DS3's phantom colours, {DetailRows} with DS3's detail distances, {CoopScalingSet} given their kind's co-op scaling), {thinkRows} NpcThinkParam rows (DS3 AI), {attacks.Summary}" +
+               $"{Ds3FieldsCopied} shared fields and {TemplateFieldsCleared} template-only fields cleared, {Ds3TeamsCopied} on DS3's own team, {PhantomRows} with DS3's phantom colours, {DetailRows} with DS3's detail distances, {KnockbackRows} with DS3's knockback, {CoopScalingSet} given their kind's co-op scaling), {thinkRows} NpcThinkParam rows (DS3 AI), {attacks.Summary}" +
                $"{(failed > 0 ? $", {failed} characters' params failed (first: {result.Notes.FirstOrDefault(n => n.Contains("params failed")) ?? ""})" : "")}" +
                $"{(result.Notes.FirstOrDefault(n => n.Contains("attacks not ported")) is { } a ? $"; {a}" : "")}" + effects + dropSummary + peopleLine;
     }
@@ -2681,7 +2683,7 @@ public static partial class ChrPort
     /// </summary>
     private static int PortParams(ParamStore er, ParamStore ds3, AttackParamPort attacks, Plan plan, IReadOnlyDictionary<int, int> npcRows,
         List<string>? notes = null, DropPort? drops = null, ChrEffects? fx = null, TemplateEffects? templateFx = null,
-        IReadOnlyDictionary<bool, long>? coop = null, PARAM? ds3Phantoms = null)
+        IReadOnlyDictionary<bool, long>? coop = null, PARAM? ds3Phantoms = null, IReadOnlyDictionary<int, int>? knockback = null)
     {
         var npc = er.Get("NpcParam")!;
         var ds3Npc = ds3.Get("NpcParam");
@@ -2740,6 +2742,8 @@ public static partial class ChrPort
                     Interlocked.Increment(ref PhantomRows);
                 if (ChrDetail.Point(er.Get(ChrDetail.ParamName), statSource, row))
                     Interlocked.Increment(ref DetailRows);
+                if (ChrKnockback.Point(knockback, statSource, row))
+                    Interlocked.Increment(ref KnockbackRows);
                 if (coop is not null && SetCoopScaling(row, plan.Ds3.Boss, plan.Template.Boss, coop))
                     Interlocked.Increment(ref CoopScalingSet);
                 Interlocked.Add(ref Ds3FieldsCopied, fields);
@@ -2924,6 +2928,9 @@ public static partial class ChrPort
 
     /// <summary>Rows with DS3's detail and draw distances (<see cref="ChrDetail"/>, for the summary line).</summary>
     public static int DetailRows;
+
+    /// <summary>Rows that hits slide back as in DS3 (<see cref="ChrKnockback"/>, for the summary line).</summary>
+    public static int KnockbackRows;
 
     /// <summary>
     /// The teams that mean the same in both games: each program's table of who fights whom (DS3 1.15.2 +0x45b7660, 34
