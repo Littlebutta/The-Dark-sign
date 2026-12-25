@@ -111,10 +111,14 @@ public static class MapEvents
             int stateEvents = slot.Probe || stateParts is null || MapStates.For(slot.Ds3) is not { } states ? 0 : MapStates.AddTo(script, states, MapSkyLayers.With(slot.Er, stateParts(slot)));
             // DS3's room backdrops: shown only while the player stands in their room, the sky around it hidden there (MapRoomBackdrops).
             int roomEvents = slot.Probe ? 0 : MapRoomBackdrops.AddTo(script, slot.Er);
+            // DS3's crow's nest trades, which its program made and its script only lists (CrowTrades).
+            var numbers = port.Ids ?? Ds3Ids.Current;
+            var crow = slot.Probe || numbers is null ? null : CrowTrades.AddTo(script, CrowTrades.Read(ds3Script), port.Move, numbers.Item, numbers.ItemLot);
             scripts[slot.Er] = script;
             summary.Add($"{slot.Er} (from {slot.Ds3}): {port.Stats}" + (musicEvents > 0 ? $", {musicEvents} music events" : "")
                         + (stateEvents > 0 ? $", {stateEvents} map state events ({stateParts!(slot).Count} parts switch with the ceremony)" : "")
                         + (roomEvents > 0 ? $", {roomEvents} room backdrop events" : "")
+                        + (crow is not null ? $", {crow}" : "")
                         + (skyLines > 0 ? $", {skyLines} lines switch a sky with its see-through layers" : "")
                         + (left.People.Count > 0 ? $", left-out people {string.Join(" ", left.People.Select(p => $"{p.Key} {p.Value}"))}: {port.AbsentAreaChecks} region checks answered from DS3's map, {talkLines.Count} talk flags on at load ({string.Join(" ", left.TalkFlags)})" : "")
                         + (poseEvents > 0 ? $", {port.PoseSwaps} lines swap posed objects through {poseEvents} pose events ({poses.Copies.Count} copies)" : ""));
@@ -537,6 +541,10 @@ public static class MapEvents
         return npc.Rows.ToDictionary(r => r.ID, r => Enumerable.Range(0, 32)
             .Select(k => ParamDefaults.Cell(r, $"spEffectId{k}") is not null ? ParamDefaults.Int(r, $"spEffectId{k}") : 0).Where(v => v > 0).ToArray());
     }
+
+    /// <summary>The crow's nest trades a DS3 map's script lists (<see cref="CrowTrades"/>), empty for a map without a script.</summary>
+    public static CrowTrades.List CrowTradesOf(GameArchives ds3, MapId ds3Map) =>
+        ds3.Contains(ScriptPath(ds3Map)) ? CrowTrades.Read(EMEVD.Read(ds3.Read(ScriptPath(ds3Map)))) : new([], []);
 
     /// <summary>
     /// The DS3 entities one DS3 map's script (and the DS3 common events it starts) warps the player to or makes a

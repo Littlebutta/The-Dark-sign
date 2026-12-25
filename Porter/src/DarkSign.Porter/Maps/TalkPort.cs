@@ -941,6 +941,9 @@ public sealed class TalkPort
     public List<string> Notes { get; } = [];
     public int UsedCount => _used.Values.Sum(u => u.Count);
 
+    /// <summary>A plan in which these scripts of one map can be converted, for the self-tests.</summary>
+    internal static TalkPort Readable(MapId ds3Map, params int[] scripts) => new() { _readable = { [ds3Map] = [.. scripts] } };
+
     /// <summary>Reads which DS3 talk scripts of the given maps can be converted (before the people are placed).</summary>
     public static TalkPort Plan(GameArchives ds3, IEnumerable<MapId> ds3Maps)
     {

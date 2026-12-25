@@ -46,6 +46,14 @@ void dks_wet_code(const uint8_t original[DKS_WET_CODE_SIZE], uint8_t shift, uint
     memcpy(code + DKS_WET_ROOM, higher, sizeof higher);
 }
 
+void dks_drop_code(const uint8_t original[DKS_DROP_CODE_SIZE], uint8_t code[DKS_DROP_CODE_SIZE])
+{
+    memcpy(code, original, DKS_DROP_CODE_SIZE);
+    code[6] = 0xD0; code[7] = 0x61; code[8] = 0x3C; /* cmp byte [rcx+3Ch],0  ->  shl byte [rcx+3Ch],1 */
+    code[9] = 0x90;                                 /*                           nop                  */
+    code[13] = 0x73;                                /* je <ret>              ->  jnc <ret> (the mov between leaves the carry) */
+}
+
 uint8_t dks_wet_line(const char *line)
 {
     if (strncmp(line, "wet\t", 4) != 0)

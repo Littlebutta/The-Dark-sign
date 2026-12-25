@@ -1476,6 +1476,13 @@ public static class MapPorter
                 MSBE.Read(layout.Msb.Write());
                 foreach (var note in warpNotes)
                     report.AppendLine($"  {note}");
+                var trades = MapEvents.CrowTradesOf(ds3, ds3Id);
+                if (trades.Any)
+                {
+                    int nests = CrowTrades.AddPlaces(layout.Msb, trades, n => ds3Id.MoveEntity(n, erId));
+                    MSBE.Read(layout.Msb.Write());
+                    report.AppendLine($"  crow trades: {nests} of {trades.Nests.Count} nests have a place what is left in them goes to");
+                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {

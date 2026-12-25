@@ -1,4 +1,5 @@
-/* What the game looks up by a number in its own code, switched to DS3's while the DS3 run flag is on
+/* What the game's own code does otherwise than DS3's, switched to DS3's way while the DS3 run flag is on. First, what it looks
+   up by a number: switched to DS3's while the DS3 run flag is on
    (DKS_FLAG_DS3_RUN_ACTIVE) and back to Elden Ring's outside it. What DS3's numbers are stands in
    Mods\ER\darksign_engine_effects.tsv, which the porter writes; without a line there, or with other bytes at the place
    (another game version), that one stays Elden Ring's.
@@ -10,7 +11,13 @@
 
    Wet bodies: water, a poison swamp and frost paint a character by a row of WetAspectParam (1 water, 2 swamp, 4 frost),
    which one small function looks up (+0xd59b70, called where the paint is set, +0x43c6d8, and by cutscenes). DS3's rows are in
-   the same param, 30 higher (Porter Effects/WetLook.cs), and the function gets to add that. */
+   the same param, 30 higher (Porter Effects/WetLook.cs), and the function gets to add that.
+
+   Items left on the ground: a script can ask what was dropped last and where (3[14], 3[15]), as Dark Souls 1's crow did, and
+   Firelink's crow does again (Porter Maps/CrowTrades.cs). But the menu writes that record after the scripts have run, and
+   the event manager clears it before they run again (+0x6002e0, called from +0x5e5e82), so no script ever sees a player's
+   drop. The clearing starts with "is there one?": now that question also ages the record, and it is cleared at the eighth
+   asking instead of the first. Nothing else reads it. */
 #include <windows.h>
 #include <emmintrin.h>
 #include <stdint.h>
@@ -28,7 +35,11 @@
 #define PAT_WET_CALL "48 8B D9 8B 52 04 48 8D 4C 24 20 E8 ?? ?? ?? ?? 90 48 83 7C 24 28 00 0F 84"
 #define WET_CALL_OFFSET 11
 
+/* push rbx / sub rsp,20h / cmp byte [rcx+3Ch],0 / mov rbx,rcx / je <ret> / xorps xmm0,xmm0: once in the exe (2026-12-25). */
+#define PAT_DROP "40 53 48 83 EC 20 80 79 3C 00 48 8B D9 74 ?? 0F 57 C0"
+
 #define LINE 16
+_Static_assert(LINE == DKS_DROP_CODE_SIZE, "the drop record's change is one line");
 
 static uint32_t g_souls;
 static uint8_t g_wet;
@@ -76,6 +87,15 @@ static uintptr_t find_souls(void)
     return 0;
 }
 
+static uintptr_t find_drop(void)
+{
+    uintptr_t at = dks_find_in_game(PAT_DROP);
+    if (at && at % LINE == 0)
+        return at;
+    dks_log("items left on the ground: the function wasn't found (another game version?); Firelink's crow won't trade");
+    return 0;
+}
+
 static uintptr_t called_from(uintptr_t call)
 {
     int32_t distance;
@@ -114,7 +134,8 @@ static DWORD WINAPI run(LPVOID unused)
 {
     (void)unused;
     read_list();
-    uintptr_t base = (uintptr_t)GetModuleHandleW(NULL), souls = find_souls(), wet = find_wet();
+    uintptr_t base = (uintptr_t)GetModuleHandleW(NULL), souls = find_souls(), wet = find_wet(), drop = find_drop();
+    uint8_t er_drop[DKS_DROP_CODE_SIZE], ds3_drop[DKS_DROP_CODE_SIZE];
     uint8_t er_souls[DKS_SOULS_CODE_SIZE], ds3_souls[DKS_SOULS_CODE_SIZE], er_wet[DKS_WET_CODE_SIZE], ds3_wet[DKS_WET_CODE_SIZE];
     if (souls) {
         memcpy(er_souls, (const void *)souls, sizeof er_souls);
@@ -126,7 +147,12 @@ static DWORD WINAPI run(LPVOID unused)
         dks_wet_code(er_wet, g_wet, ds3_wet);
         dks_log("wet look: eldenring.exe+%llx, DS3's rows are %u higher", (unsigned long long)(wet - base), g_wet);
     }
-    for (int applied = 0; souls || wet; Sleep(1000)) {
+    if (drop) {
+        memcpy(er_drop, (const void *)drop, sizeof er_drop);
+        dks_drop_code(er_drop, ds3_drop);
+        dks_log("items left on the ground: eldenring.exe+%llx, scripts get to see them", (unsigned long long)(drop - base));
+    }
+    for (int applied = 0; souls || wet || drop; Sleep(1000)) {
         int in_ds3 = dks_get_event_flag(DKS_FLAG_DS3_RUN_ACTIVE);
         if (in_ds3 < 0 || (in_ds3 != 0) == applied) /* no character loaded, or right already */
             continue;
@@ -135,7 +161,9 @@ static DWORD WINAPI run(LPVOID unused)
             souls = 0;
         if (wet && !write_wet(wet, applied ? ds3_wet : er_wet))
             wet = 0;
-        dks_log("engine effects:%s%s as in %s", souls ? " souls" : "", wet ? " wet bodies" : "", applied ? "DS3 (a DS3 run)" : "Elden Ring");
+        if (drop && !write_line(drop, applied ? ds3_drop : er_drop))
+            drop = 0;
+        dks_log("engine effects:%s%s%s as in %s", souls ? " souls" : "", wet ? " wet bodies" : "", drop ? " items on the ground" : "", applied ? "DS3 (a DS3 run)" : "Elden Ring");
     }
     return 0;
 }

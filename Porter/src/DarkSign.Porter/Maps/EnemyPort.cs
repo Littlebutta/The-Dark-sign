@@ -38,6 +38,21 @@ public static class EnemyPort
     public static bool IsInvisible(string? model) =>
         model is not null && (model.Equals(InvisibleModel, StringComparison.OrdinalIgnoreCase) || Enemies.GroupLeaders.Is(model));
 
+    /// <summary>
+    /// Whether someone DS3 never draws has something to say: the talk dummy c1000 or the platoon leader's body c0100 with
+    /// a talk script. These are the altars (entity ...790 and ...791 of five maps: Sunlight, Sacrificial, Farron's old
+    /// wolf, McDonnell, Velka, the Spears of the Church's and the Purging Monument), the crow of Firelink Shrine's nests,
+    /// and a few scenes. Not the bonfires' own (<see cref="Bonfires"/> places those). Up to 1.0.1278 all
+    /// were left out with the bonfires', so no altar offered its menu and the crow never spoke.
+    /// </summary>
+    public static bool IsSpeaker(MSB3.Part.Enemy e, MapId ds3Id) =>
+        e.TalkID > 0 && (People.IsDummy(e.ModelName) || e.ModelName.StartsWith("c0100", StringComparison.OrdinalIgnoreCase))
+        && (long)e.EntityID - ds3Id.Ds3EntityBase is not (>= Bonfires.TalkerNumber and < Bonfires.TalkerNumber + 20);
+
+    /// <summary>Elden Ring's invisible speaker, as its sites of grace have it.</summary>
+    private static readonly ErEnemy Speaker = new(InvisibleModel, Bonfires.GraceNpc, Bonfires.GraceThink, "invisible speaker", false,
+        "Elden Ring's sites of grace", Bonfires.NewTalker());
+
     /// <summary>One DS3 enemy as the port sees it.</summary>
     public sealed record Ds3Enemy(string Model, int NpcParam, string Name, bool Boss, bool Npc);
 
@@ -434,7 +449,7 @@ public static class EnemyPort
         var walkers = ds3.Parts.Enemies.Where(e => !string.IsNullOrEmpty(e.WalkRouteName)).Select(e => e.Name)
             .Concat(ds3.Events.PlatoonInfo.Select(p => p.GroupPartsNames.FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? ""))
             .Where(n => n.Length > 0).ToHashSet(StringComparer.Ordinal);
-        int unseenPlaced = 0, leaders = 0, helpers = 0;
+        int unseenPlaced = 0, leaders = 0, helpers = 0, speakers = 0;
         foreach (var src in ds3.Parts.Enemies)
         {
             var what = describe(src);
@@ -462,8 +477,7 @@ public static class EnemyPort
             if (what.Npc)
             {
                 // A person: the ported DS3 character if it has a body of its own (Fire Keeper, Ludleth...). Devin wants
-                // DS3's own people at Firelink or nobody (1.0.353), so no Elden Ring person stands in for one. c1000 is
-                // DS3's invisible talk dummy (bonfires, menus): nobody. A DS3 human (c0000) with a DS3 look
+                // DS3's own people at Firelink or nobody (1.0.353), so no Elden Ring person stands in for one. A DS3 human (c0000) with a DS3 look
                 // (PeopleArmour) is an Elden Ring person wearing DS3's armour.
                 // A hostile one is someone whose own fighting fits the weapons DS3 puts in their hands (People.Misfit).
                 var holds = src.TalkID > 0 ? null : ds3Kit?.Invoke(src.CharaInitID);
@@ -472,6 +486,13 @@ public static class EnemyPort
                 // DS3's talk dummies (bonfire and menu talkers) are not the invisible-dummy port's: bonfires place their own.
                 if (who is not null && who.Model.Equals(InvisibleModel, StringComparison.OrdinalIgnoreCase))
                     who = null;
+                // Anyone else who talks and is never drawn does so from Elden Ring's own invisible speaker.
+                bool speaks = IsSpeaker(src, ds3Id) && talk is not null && talk.For(ds3Id, src.TalkID) > 0;
+                if (speaks)
+                {
+                    who = Speaker;
+                    speakers++;
+                }
                 if (who is not null && holds is not null && people?.Kits is not null)
                 {
                     fitted++;
@@ -552,7 +573,7 @@ public static class EnemyPort
             part.ThinkParamID = chooser.ThinkFor(who, src.ThinkParamID);
             // A DS3 person on an Elden Ring person's rows: copies with DS3's team and DS3's senses (QuietStandIns.ForPerson),
             // so nobody DS3 has on the player's side fights for Elden Ring's (1.0.636: Firelink's people attacked).
-            if (quiet is not null && what.Npc && who.Source != "ported DS3 character" && ds3Team?.Invoke(src.NPCParamID) is int team and >= 0)
+            if (quiet is not null && what.Npc && who != Speaker && who.Source != "ported DS3 character" && ds3Team?.Invoke(src.NPCParamID) is int team and >= 0)
             {
                 part.NPCParamID = quiet.ForPerson(who.NpcParam, src.NPCParamID, team, armour?.VigorOf(src.CharaInitID) ?? 0, src.TalkID > 0);
                 int standIn = part.ThinkParamID;
@@ -563,7 +584,7 @@ public static class EnemyPort
                 onDs3Team++;
             }
             // An Elden Ring row with a louder threat level starts Elden Ring's battle music: a quiet copy (QuietStandIns).
-            else if (quiet is not null && who.Source != "ported DS3 character" && quiet.For(who.NpcParam) is var quietRow && quietRow != who.NpcParam)
+            else if (quiet is not null && who != Speaker && who.Source != "ported DS3 character" && quiet.For(who.NpcParam) is var quietRow && quietRow != who.NpcParam)
             {
                 part.NPCParamID = quietRow;
                 quieted++;
@@ -669,6 +690,8 @@ public static class EnemyPort
                       + (misfits > 0 ? $"; {misfits} of them on the nearest fit, none fits fully" : ""));
         if (dressed > 0)
             notes.Add($"people: {dressed} DS3 people wear their DS3 armour (CharaInit {PeopleArmour.CharaInitBase}+, on an Elden Ring person's face and AI)");
+        if (speakers > 0)
+            notes.Add($"people: {speakers} of them never drawn (a covenant's altar, the crow's voice), on Elden Ring's invisible speaker with DS3's talk script");
         if (talking > 0)
             notes.Add($"people: {talking} DS3 people have their DS3 talk script (TalkID {TalkPort.TalkIdBase}+)");
         if (chooser.BorrowedThinks > borrowedBefore)
