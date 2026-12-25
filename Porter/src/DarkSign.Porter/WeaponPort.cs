@@ -84,9 +84,23 @@ public static class WeaponPort
         ("enableGuard", "enableGuard"), ("enableParry", "enableParry"), ("enableMagic", "enableMagic"), ("enableMiracle", "enableMiracle"),
         ("enableVowMagic", "enableVowMagic"), ("isEnhance", "isEnhance"), ("isVersusGhostWep", "isVersusGhostWep"),
         ("isDragonSlayer", "isDragonSlayer"),
-        // Not DS3's StaminaConsumeRate: Paramdex's name for it is a guess among unknown fields, and a wrong 0 in Elden
-        // Ring's multiplier (default 1) would make every swing free.
+        // DS3's row is Elden Ring's row four bytes earlier from here on, so its unnamed fields are named by their place;
+        // the weapons both games have hold the same values there. How well a block holds off toxic (Elden Ring's scarlet
+        // rot) and frost, the kind of collision of each of the weapon's two models, and which of its models take the
+        // colour of a phantom's body (the second one too on DS3's paired weapons).
+        ("toxicGuardResist", "diseaseGuardResist"), ("Unk31", "freezeGuardResist"),
+        ("Unk8", "wepCollidableType0"), ("Unk9", "wepCollidableType1"),
+        ("WepSpMask4", "isSoulParamIdChange_model0"), ("WepSpMask5", "isSoulParamIdChange_model1"),
+        ("WepSpMask6", "isSoulParamIdChange_model2"), ("WepSpMask7", "isSoulParamIdChange_model3"),
     ];
+
+    /// <summary>
+    /// What a swing's stamina cost is multiplied by, the weapon's own share of it. Both programs multiply the behaviour
+    /// row's stamina by the wearer's effects (consumeStaminaRate) and by this field: DS3 1.15.2 at 0x6327CA and 0x880CEF
+    /// (+0x1F0 of the row), Elden Ring 2.7.2 at 0x685800 (+0x1F4). The ported attacks have DS3's stamina, so with the
+    /// template's share 142 of 245 weapons cost over a twentieth too much or too little.
+    /// </summary>
+    internal static readonly (string Ds3, string Er) StaminaRate = ("StaminaConsumeRate", "staminaConsumptionRate");
 
     /// <summary>
     /// Elden Ring's damage rates against each kind of enemy, with DS3's rate for the kind DS3's characters have there
@@ -113,6 +127,12 @@ public static class WeaponPort
         foreach (var (from, to) in WeakRates)
             if (Field(er, to) is { Value: float } cell)
                 cell.Value = from is not null && Field(ds3, from)?.Value is float and > 0 and var rate ? rate : 1f;
+        // Zero stands on rows no player holds (arrows, unused ones); on a weapon it would make every swing free.
+        if (Field(ds3, StaminaRate.Ds3)?.Value is float and > 0 and var stamina && Field(er, StaminaRate.Er) is { } share)
+        {
+            share.Value = stamina;
+            copied++;
+        }
         // How long and wide a grease or a weapon spell burns on it: the size picks one of the enchant's effects.
         if (Field(er, "enchantSfxSize") is not null && Field(ds3, "Unk34") is not null)
             Set(er, "enchantSfxSize", VfxPort.ErEnchantSize(VfxPort.Ds3EnchantSize(ds3), Convert.ToInt32(Field(er, "enchantSfxSize")!.Value)));
