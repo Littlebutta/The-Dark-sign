@@ -502,6 +502,8 @@ public static class MapPorter
                 lines.Insert(0, $"event IDs: {ids.Lots} ported item lots, {ids.Behaviors} behaviour rows, AI rows from the enemy port, items by the drops' rule");
                 return string.Join(Environment.NewLine, lines);
             });
+            // What the scripts teach (events and talk below) and the player's moves for it (player event animations).
+            Step(report, "gestures", () => Gestures.Apply(ctx));
             Step(report, "map treasure", () => MapTreasure.Apply(ctx, ds3, ported.Select(p => p.Slot),
                 id => _partNames.GetValueOrDefault(id), lot => Ds3Ids.Current?.ItemLot(lot)));
             Step(report, "events", () => MapEvents.Port(ctx, ds3, er, ported.Select(p => p.Slot).ToList(), cutscenes, f => playedFlags = f, music,
