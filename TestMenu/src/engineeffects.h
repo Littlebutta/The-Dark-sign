@@ -32,7 +32,17 @@ void dks_wet_code(const uint8_t original[DKS_WET_CODE_SIZE], uint8_t shift, uint
 /* Reads one line of the list ("wet<TAB>30"); how much higher DS3's rows are, 0 = not that line. */
 uint8_t dks_wet_line(const char *line);
 
-/* Starts the background thread that switches both with the DS3 run (Windows only). */
+/* The start of the function that clears the record of the item dropped last, before the scripts look at it: "if (valid) ...". */
+#define DKS_DROP_CODE_SIZE 16
+
+/* How many times that function lets a drop's record be before it clears it. */
+#define DKS_DROP_LOOKS 7
+
+/* Its code for letting the record be that often: the "valid" byte is 1 at first, and shifted left until it falls out.
+   Pure, for the tests. */
+void dks_drop_code(const uint8_t original[DKS_DROP_CODE_SIZE], uint8_t code[DKS_DROP_CODE_SIZE]);
+
+/* Starts the background thread that switches all of them with the DS3 run (Windows only). */
 void dks_engineeffects_start(void);
 
 #ifdef __cplusplus

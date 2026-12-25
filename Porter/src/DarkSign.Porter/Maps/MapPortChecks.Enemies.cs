@@ -377,6 +377,22 @@ public static partial class MapPortChecks
                && layout4.Msb.Parts.Enemies.First(e => e.EntityID == 45000100).BackupEventAnimID == -1,
             "a ported character waits in the pose DS3 has it wait in, an Elden Ring stand-in in none");
 
+        // Those DS3 never draws who have something to say: an altar and the crow, with their DS3 script; not a bonfire's own.
+        var speaking = SyntheticDs3();
+        speaking.Models.Enemies.Add(new MSB3.Model.Enemy { Name = "c1000" });
+        speaking.Models.Enemies.Add(new MSB3.Model.Enemy { Name = "c0100" });
+        foreach (var (name, entity, script) in new[] { ("c1000_0000", 4000950, 400000), ("c1000_0001", 4000790, 400380), ("c1000_0002", 4000795, 400390), ("c0100_0001", 4000705, 400395), ("c1000_0003", 4000796, 400999) })
+            speaking.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = name, ModelName = name[..5], EntityID = entity, NPCParamID = 100000, TalkID = script, CollisionName = collision, Position = new Vector3(entity % 100, 2, 3) });
+        var layout5 = MsbPort.Convert(speaking, SyntheticHost(), Ds3Id, ErId);
+        int others = speaking.Parts.Enemies.Count - 5;
+        var result5 = EnemyPort.Place(speaking, layout5.Msb, Ds3Id, ErId, chooser, Describe, talk: TalkPort.Readable(Ds3Id, 400000, 400380, 400390, 400395));
+        var voices = layout5.Msb.Parts.Enemies.Where(e => e.ModelName == Bonfires.TalkerModel).ToList();
+        Expect(result5.People == 3 && layout5.Msb.Parts.Enemies.Count == others + 3 && voices.Select(v => v.EntityID).Order().SequenceEqual([45000705u, 45000790u, 45000795u]),
+            $"the altar, the crow and the scene's speaker stand, the bonfire's and one without a readable script don't ({string.Join(", ", voices.Select(v => v.EntityID))})");
+        Expect(voices.All(v => v is { NPCParamID: Bonfires.GraceNpc, ThinkParamID: Bonfires.GraceThink, CharaInitID: -1 } && v.TalkID % 1_000_000 is 400380 or 400390 or 400395 && v.Name != "" && v.CollisionPartName != "")
+               && voices.Select(v => v.TalkID).Distinct().Count() == 3 && voices.Single(v => v.EntityID == 45000795).Position.X == 95,
+            "each on Elden Ring's invisible speaker, at DS3's spot, with its own DS3 script");
+
         // DS3's logic characters (platoon leader c0100, target dummies) get no Elden Ring enemy.
         Expect(EnemyPort.People.IsLogic("c0100", "Patrol Leader - Collective Patrol") && EnemyPort.People.IsLogic("c1240", "City Map Sniper Platoon target dummy character")
                && EnemyPort.People.IsLogic("c1000", "x") && !EnemyPort.People.IsLogic("c1240", "Lothric Knight"), "logic characters");

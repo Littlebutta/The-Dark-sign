@@ -1036,7 +1036,8 @@ public sealed class EventPort
             if (converted is null)
             {
                 var name = _ds3.Get(ins.Bank, ins.ID)?.Name ?? $"{ins.Bank}[{ins.ID}]";
-                Stats.Miss(name);
+                if (!CrowTrades.IsTradeLine(ins) && !CrowTrades.IsNestLine(ins)) // a list: CrowTrades makes events of it
+                    Stats.Miss(name);
                 // Conditions and flow decide what the event does; without them it would do something else.
                 if (ins.Bank < 2000)
                 {

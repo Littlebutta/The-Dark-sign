@@ -250,6 +250,7 @@ public static class GoodsPort
                 lines.Add(new Line(ds3, name, equivalentId, "Elden Ring equivalent", erNames.GetValueOrDefault(equivalentId, eq.Er)));
                 if (!eq.Swappable)
                 {
+                    LeaveAsDs3(source, erGoods[equivalentId]);
                     run?.Ported(DropPort.Kind.Goods, ds3, equivalentId, name);
                     continue;
                 }
@@ -370,6 +371,16 @@ public static class GoodsPort
         for (int i = 0; i < row.Cells.Count; i++)
             row.Cells[i].Value = template.Cells[i].Value is byte[] b ? b.Clone() : template.Cells[i].Value;
         return row;
+    }
+
+    /// <summary>
+    /// An Elden Ring item that stands for a DS3 one can be left on the ground when DS3's can: Firelink's crow takes an
+    /// Undead Bone Shard (<see cref="Maps.CrowTrades"/>), and Elden Ring's Sacred Tear has no "leave" in the menu.
+    /// </summary>
+    internal static void LeaveAsDs3(PARAM.Row ds3, PARAM.Row? er)
+    {
+        if (er is not null && ParamDefaults.Int(ds3, "isDrop") == 1)
+            ParamDefaults.Set(er, "isDrop", 1);
     }
 
     /// <summary>DS3's values on the new row, for every field both defs have with the same meaning.</summary>
@@ -551,7 +562,9 @@ public static class GoodsPort
         Add(er, 10100, ("iconId", 103));
         Add(er, 10104, ("iconId", 104));
         var erNames = new Dictionary<int, string> { [8000] = "Rold Medallion", [1000] = "Flask of Crimson Tears", [1700] = "Throwing Dagger",
-            [10100] = "Smithing Stone [2]", [10104] = "Smithing Stone [4]", [2000] = "Green Blossom" };
+            [10100] = "Smithing Stone [2]", [10104] = "Smithing Stone [4]", [2000] = "Green Blossom",
+            [10020] = "Sacred Tear" };
+        Add(er, 10020, ("iconId", 106));
         Add(er, 2000, ("iconId", 105));
         // DS3: a key, a heal (SpEffect 3000), a throwing knife (bullet 4000, behaviour 500), Estus+2, a shard, a spell, Green Blossom, an empty row.
         Add(ds3, 2000, ("goodsType", 1), ("isConsume", 0), ("iconId", 2001), ("weight", 0.5), ("maxNum", 1), ("goodsUseAnim", -1), ("refId1", -1));
@@ -563,19 +576,20 @@ public static class GoodsPort
         Add(ds3, 1300000, ("iconId", 9));
         Add(ds3, 260, ("iconId", 2260));
         Add(ds3, 999, ("iconId", 1));
+        Add(ds3, 2143, ("isDrop", 1));
         // Nameless goods: the blue flask DS3's people carry (built on Elden Ring's row with the same use), their Estus
         // (PeopleArmour.Flasks), and one nobody carries.
         Add(ds3, 100000, ("goodsType", 0), ("isConsume", 0), ("iconId", 11), ("refCategory", 2), ("refId1", 224690), ("goodsUseAnim", 0), ("SuppleItemType", 0));
         Add(ds3, 100021, ("goodsType", 0), ("goodsUseAnim", 0));
         Add(ds3, 100099, ("goodsType", 0), ("goodsUseAnim", 0));
         var ds3Names = new Dictionary<int, string> { [2000] = "Small Lothric Banner", [240] = "Ember", [290] = "Throwing Knife", [202] = "Estus Flask+2",
-            [1000] = "Titanite Shard", [1300000] = "Soul Arrow", [260] = "Green Blossom", [999] = "%null%" };
+            [1000] = "Titanite Shard", [1300000] = "Soul Arrow", [260] = "Green Blossom", [999] = "%null%", [2143] = "Undead Bone Shard" };
         var refs = new Refs(null, null, null);
         var swaps = new List<(int Er, int Ds3, string Name)>();
         var lines = Port(ds3, er, new HashSet<int> { 1300000 }, ds3Names, erNames, refs, null, null, swaps, new HashSet<int> { 100000, 100021 });
         var byId = lines.Where(l => l.How != "DS3 upgrade row").ToDictionary(l => l.Ds3Id);
         PARAM.Row? key = er[FirstNewId + 2000], ember = er[FirstNewId + 240], knife = er[FirstNewId + 290];
-        check(lines.Count(l => l.How != "DS3 upgrade row") == 8 && !lines.Any(l => l.Ds3Id == 999), "goods: every named DS3 row has a line, the unnamed one none");
+        check(lines.Count(l => l.How != "DS3 upgrade row") == 9 && !lines.Any(l => l.Ds3Id == 999), "goods: every named DS3 row has a line, the unnamed one none");
         check(byId[100000].How == "people's row" && er[FirstNewId + 100000] is { } blue && ParamDefaults.Int(blue, "isConsume") == 0 && ParamDefaults.Int(blue, "suppleType") == 0
             && ItemPorts.Holdable(blue.ID) && er[FirstNewId + 100021] is null && er[FirstNewId + 100099] is null,
             "goods: a nameless item DS3's people carry gets a row of its own; their Estus (Elden Ring's people have the same) and one nobody carries get none");
@@ -589,6 +603,8 @@ public static class GoodsPort
         check(byId[260].How == "Elden Ring item" && byId[260].ErId == 2000 && er[FirstNewId + 260] is null, "goods: an item Elden Ring has by name is that item, no new row");
         check(byId[202].How == "Elden Ring equivalent" && byId[202].ErId == 1000 && byId[1000].ErId == 10100,
             "goods: Estus Flask+2 is the Flask of Crimson Tears, a Titanite Shard a Smithing Stone [2]");
+        check(byId[2143].ErId == 10020 && ParamDefaults.Int(er[10020]!, "isDrop") == 1 && ParamDefaults.Int(er[1000]!, "isDrop") == 0,
+            "goods: the Sacred Tear that stands for an Undead Bone Shard can be left on the ground as in DS3 (the crow takes one), the flask can't");
         check(key is not null && ParamDefaults.Int(key, "goodsType") == 1 && byId[2000].Detail.Contains("template 8000") && ParamDefaults.Int(key, "maxNum") == 1
             && Math.Abs(Convert.ToSingle(key["weight"].Value) - 0.5f) < 1e-6 && ParamDefaults.Int(key, "refId_default") == -1 && ParamDefaults.Int(key, "sortId") > 6,
             "goods: a key item is built on Elden Ring's key item with DS3's weight and stack, nothing to use, sorted after it (5 and 6 are taken)");
