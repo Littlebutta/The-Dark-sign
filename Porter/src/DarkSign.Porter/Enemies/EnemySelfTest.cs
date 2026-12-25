@@ -1080,23 +1080,22 @@ public static class EnemySelfTest
         Check("NpcParam: the template's appear condition, carried asset, footprint effect and Elden Ring weakness go back to the defaults",
             templateCleared == 4 && Npc("chrActivateConditionParamId") is 0u && Npc("loadAssetId") is -1 && Npc("isWeakC") is (byte)0 && Npc("autoFootEffectSfxId") is -1);
 
-        // Co-op scaling: a DS3 boss on an ordinary enemy's row scales like Elden Ring's bosses do.
+        // Co-op scaling: DS3's kind of it (ordinary, strong, boss, nobody), whatever the template's row had.
         var mpDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         mpDef.Fields.Add(new PARAMDEF.Field(mpDef, PARAMDEF.DefType.s32, "multiPlayCorrectionParamId"));
-        var mpNpc = new PARAM { Rows = [] };
-        PARAM.Row MpRow(int id, int v) { var r = new PARAM.Row(id, "", mpDef); r["multiPlayCorrectionParamId"]!.Value = v; mpNpc.Rows.Add(r); return r; }
-        MpRow(1, 100); MpRow(2, 100); MpRow(3, 300); MpRow(4, 300); MpRow(5, 310); MpRow(6, -1);
-        var coop = ChrPort.CoopScaling(mpNpc, new[] { 1, 2, 3, 4, 5, 6 }.Select(i => new EnemyPort.ErEnemy("c0000", i, 0, "x", i >= 3, "test")));
-        var bossOnMob = MpRow(10, 100);
-        var mobOnBoss = MpRow(11, 310);
-        var bossOnBoss = MpRow(12, 310);
-        var bossOnNone = MpRow(13, -1);
-        bool c1 = ChrPort.SetCoopScaling(bossOnMob, true, false, coop), c2 = ChrPort.SetCoopScaling(mobOnBoss, false, true, coop),
-             c3 = ChrPort.SetCoopScaling(bossOnBoss, true, true, coop), c4 = ChrPort.SetCoopScaling(bossOnNone, true, true, coop);
-        Check("NpcParam: co-op scaling follows the DS3 enemy's kind (a boss on an ordinary enemy's row scales like Elden Ring's bosses, 300); a same-kind template's own scaling stays",
-            coop[true] == 300 && coop[false] == 100 && c1 && c2 && !c3 && c4
-            && (int)bossOnMob["multiPlayCorrectionParamId"]!.Value == 300 && (int)mobOnBoss["multiPlayCorrectionParamId"]!.Value == 100
-            && (int)bossOnBoss["multiPlayCorrectionParamId"]!.Value == 310 && (int)bossOnNone["multiPlayCorrectionParamId"]!.Value == 300);
+        var mpDs3Def = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        mpDs3Def.Fields.Add(new PARAMDEF.Field(mpDs3Def, PARAMDEF.DefType.s32, "MultiPlayCorrectionId"));
+        (int Is, bool Changed) Coop(int ds3, int template)
+        {
+            var from = new PARAM.Row(1, "", mpDs3Def);
+            from["MultiPlayCorrectionId"]!.Value = ds3;
+            var to = new PARAM.Row(1, "", mpDef);
+            to["multiPlayCorrectionParamId"]!.Value = template;
+            return (ChrPort.SetCoopScaling(from, to) is var changed ? (int)to["multiPlayCorrectionParamId"]!.Value : 0, changed);
+        }
+        Check("NpcParam: co-op partners make an enemy as much stronger as DS3's row says, not as its template's: a Mimic is no boss (200), Gael is one (338), a Deacon isn't (305), a merchant gains nothing",
+            Coop(200, 300) == (200, true) && Coop(338, 200) == (300, true) && Coop(305, 200) == (100, true) && Coop(-1, 100) == (-1, true) && Coop(100, 100) == (100, false)
+            && !ChrPort.SetCoopScaling(new PARAM.Row(1, "", mpDef), new PARAM.Row(2, "", mpDef)));
 
         // DS3's damage taken on the template's row: the template's weaknesses go, DS3's own come (the Pus of Man's to fire).
         var rateDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
@@ -1135,6 +1134,10 @@ public static class EnemySelfTest
             (PARAMDEF.DefType.u8, "turnVelocityType", "specialTurnType", (byte)1), (PARAMDEF.DefType.f32, "subTurnVelocity", "specialTurnDistanceThreshold", 8f),
             (PARAMDEF.DefType.u8, "isEnableDropSoulCapture", "doesAlwaysUseSpecialTurn", (byte)1), (PARAMDEF.DefType.u8, "maxUndurationAng", "forwardUndulationLimit", (byte)30),
             (PARAMDEF.DefType.f32, "lockCorrection", "disableLockOnAng", 25f),
+            (PARAMDEF.DefType.s16, "EstusFlaskParamId", "estusFlaskRecoveryParamId", (short)1001), (PARAMDEF.DefType.s16, "HP&MP_RestoreId0", "estusFlaskLotPoint", (short)0),
+            (PARAMDEF.DefType.s16, "HP_RestoreId0", "hpEstusFlaskLotPoint", (short)300), (PARAMDEF.DefType.s16, "MP_RestoreId0", "mpEstusFlaskLotPoint", (short)1500),
+            (PARAMDEF.DefType.s16, "HP&MP_RestoreId1", "estusFlaskRecovery_failedLotPointAdd", (short)1), (PARAMDEF.DefType.s16, "HP_RestoreId1", "hpEstusFlaskRecovery_failedLotPointAdd", (short)2),
+            (PARAMDEF.DefType.s16, "MP_RestoreId1", "mpEstusFlaskRecovery_failedLotPointAdd", (short)3),
         ];
         foreach (var m in misnamed)
         {
@@ -1147,7 +1150,7 @@ public static class EnemySelfTest
             ds3Hollow[m.Ds3]!.Value = m.Value;
         erHollow["isSoulGetByBoss"]!.Value = (byte)1;
         ChrPort.CopyDs3Fields(ds3Hollow, erHollow);
-        Check("NpcParam: DS3's misnamed fields by their place (a hollow's rumble bit isn't Elden Ring's \"souls come with the boss reward\", so killing it gives souls)",
+        Check("NpcParam: DS3's misnamed fields by their place (a hollow's rumble bit isn't Elden Ring's \"souls come with the boss reward\", so killing it gives souls; 3 in 100 give an Estus charge back)",
             misnamed.All(m => Equals(erHollow[m.Er]!.Value, m.Value)));
         var sp3Def = new PARAMDEF { ParamType = "SP_EFFECT_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.DamageRateFields)
