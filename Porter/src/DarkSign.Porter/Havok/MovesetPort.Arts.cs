@@ -1520,6 +1520,20 @@ public static class ArtSelfTest
         File.Delete(xml);
         int size = def.GetRowSize(), filled = ParamStore.FillBitfields(def);
         Check(filled == 3 && def.GetRowSize() == size && def.Fields.Count == 7, $"params: unnamed bits of a bitfield byte get a filler, row size unchanged ({filled} bits, {size} -> {def.GetRowSize()} bytes)");
+        // The definitions' default values (ParamStore.RestoreDefaults), which the library drops.
+        File.WriteAllText(xml, """
+            <?xml version="1.0" encoding="utf-8"?>
+            <PARAMDEF XmlVersion="2"><ParamType>TEST_ST</ParamType><DataVersion>1</DataVersion><BigEndian>False</BigEndian>
+            <Unicode>True</Unicode><FormatVersion>203</FormatVersion><Fields>
+            <Field Def="s32 loadAssetId = -1" /><Field Def="f32 maxHpRate = 1" /><Field Def="u8 a:1 = 1" /><Field Def="u8 b:7" />
+            <Field Def="dummy8 pad[3]" /><Field Def="u32 seven = 7" /><Field Def="u16 none" /></Fields></PARAMDEF>
+            """);
+        var valued = SoulsFormats.PARAMDEF.XmlDeserialize(xml, versionAware: true, validateFields: false);
+        int restored = ParamStore.RestoreDefaults(valued, xml), unlike = ParamStore.RestoreDefaults(def, xml);
+        File.Delete(xml);
+        var fresh = new SoulsFormats.PARAM.Row(1, "", valued);
+        Check(restored == 4 && unlike == -1 && fresh["loadAssetId"].Value is -1 && fresh["maxHpRate"].Value is 1f && fresh["a"].Value is (byte)1 && fresh["b"].Value is (byte)0
+            && fresh["seven"].Value is 7u && fresh["none"].Value is (ushort)0, $"params: a new row has its definition's default values, not zeros ({string.Join(" ", fresh.Cells.Select(c => c.Value))})");
         // Friede's 712 override (DS3 ChangeType 5 on slots RH1 and LH1, condition 2): a612's "hang location" move
         // (ChangeType 3); the condition stays 2.
         byte[] Override() { var b = new byte[24]; b[1] = 0xFF; b[2] = 2; b[3] = 5; b[5] = 0xFF; b[7] = 0xFF; b[8] = 0; b[9] = 3; b[10] = 2; b[11] = 5; b[16] = 1; b[17] = 1; return b; }
