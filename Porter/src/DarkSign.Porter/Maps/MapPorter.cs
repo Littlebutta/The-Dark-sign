@@ -888,7 +888,8 @@ public static class MapPorter
             flags.Built = true; // the events step has numbered the flags
             var defs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common")));
             var mover = new EventPort(defs, defs, slots.Select(s => (s.Ds3, s.Er)).Distinct().ToList(), flags);
-            var summary = talk.Write(ctx, ds3, er, slots, regulation, ds3Params, f => mover.Move(f, EventPort.Kind.Flag), TalkItems(ctx, ds3, er, regulation, ds3Params, lines));
+            var summary = talk.Write(ctx, ds3, er, slots, regulation, ds3Params, f => mover.Move(f, EventPort.Kind.Flag), TalkItems(ctx, ds3, er, regulation, ds3Params, lines),
+                (first, count) => flags.Range(first, first + count - 1));
             flags.Save(flagPath);
             lines.Insert(0, summary);
         }

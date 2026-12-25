@@ -21,8 +21,8 @@ namespace DarkSign.Porter.Maps;
 /// under <see cref="TextBase"/> + the DS3 number; menu and dialog text (DS3's event text) to Elden Ring's
 /// EventTextForTalk the same way. There is no voice yet: the lines are subtitles only.</item>
 /// <item>Shops: every lineup range a script opens is added to ShopLineupParam at <see cref="ShopBase"/> + the DS3
-/// number, selling the ported weapon or the Elden Ring item of the same name (the drops' rule); items with
-/// neither are left off the shelf.</item>
+/// number, selling the ported item (<see cref="ShopShelves"/>). What people ask for, take or give is the ported item
+/// too (<see cref="ItemFunctions"/>).</item>
 /// <item>Gifts (DS3 item lots) and effects cast on the player (DS3 SpEffects) are left out: the same numbers are
 /// other things in Elden Ring.</item>
 /// </list>
@@ -183,7 +183,7 @@ public sealed class TalkPort
     }
 
     /// <summary>The value node of an argument or condition, under its trailing markers (end, continuation...).</summary>
-    private static Node Core(Node n)
+    internal static Node Core(Node n)
     {
         while (n is Op { Kids.Count: 1 } p && p.Code is 0xA1 or 0xA6 or 0xB7 or (>= 0xA7 and <= 0xAE))
             n = ((Op)n).Kids[0];
@@ -191,7 +191,7 @@ public sealed class TalkPort
     }
 
     /// <summary>The state group argument number a node reads ("arg[2]"), or -1.</summary>
-    private static int ArgIndex(Node n) => Core(n) is Op { Code: StateArg } p && p.Kids[0] is Lit l ? (int)l.Value : -1;
+    internal static int ArgIndex(Node n) => Core(n) is Op { Code: StateArg } p && p.Kids[0] is Lit l ? (int)l.Value : -1;
 
     private static IEnumerable<Node> Walk(Node n)
     {
@@ -302,9 +302,9 @@ public sealed class TalkPort
 
     // ---- What a value means ----
 
-    public enum Kind { None, Flag, Line, Text, ShopStart, ShopEnd, Button, ItemLot, Gesture }
+    public enum Kind { None, Flag, Line, Text, ShopStart, ShopEnd, Button, ItemLot, Gesture, Weapon, Armour, Ring, Goods }
 
-    private const int GroupBank = 6;
+    internal const int GroupBank = 6;
 
     /// <summary>Where DS3's talk commands take a flag, a dialogue line (TalkParam), menu text or a shop range.</summary>
     private static readonly Dictionary<(int Bank, int Id), Kind[]> CommandKinds = new()
@@ -327,6 +327,19 @@ public sealed class TalkPort
         [101] = [Kind.Flag],  // flag value over several bits
         [56] = [Kind.Button], // inside an action button's area
     };
+
+    /// <summary>
+    /// Talk functions and commands that take an item as two numbers, its type (0 weapon, 1 armour, 2 ring, 3 goods) and
+    /// its row: function 47 (compare how many the player holds), 108 (how many a player can hold), command 1:52 (give or
+    /// take away). Both games have them. DS3's merchants take umbral ashes, tomes and coals this way, Ludleth the
+    /// Transposing Kiln and the Fire Keeper her soul and eyes. Up to b1224c the row stayed DS3's, so they asked for the
+    /// Elden Ring item of that number and none of these could be handed over.
+    /// </summary>
+    private static readonly HashSet<long> ItemFunctions = [47, 108];
+    private static readonly HashSet<(int, int)> ItemCommands = [(1, 52)];
+
+    /// <summary>What the second number of an item is, by the first (<see cref="ItemFunctions"/>); None when the type isn't written out.</summary>
+    private static Kind ItemKind(Node type) => Core(type) is Lit { Value: >= 0 and <= 3 } t ? Kind.Weapon + (int)t.Value : Kind.None;
 
     /// <summary>
     /// DS3 commands left out although Elden Ring has the number: 1:62 casts a SpEffect on the player, and DS3's
@@ -384,6 +397,9 @@ public sealed class TalkPort
                             if (call.Func is Lit f && FunctionKinds.TryGetValue(f.Value, out var fk))
                                 for (int i = 0; i < Math.Min(fk.Length, call.Args.Count); i++)
                                     Mark(call.Args[i], fk[i]);
+                        foreach (var call in nodes.SelectMany(Walk).OfType<Call>())
+                            if (call is { Func: Lit f, Args.Count: >= 2 } && ItemFunctions.Contains(f.Value))
+                                Mark(call.Args[1], ItemKind(call.Args[0]));
                     }
                 foreach (var (group, list) in expressions)
                 {
@@ -395,6 +411,7 @@ public sealed class TalkPort
                         for (int i = 0; i < args.Count; i++)
                         {
                             var kind = c.CommandBank == GroupBank ? kinds.Of(c.CommandID, i)
+                                : i == 1 && ItemCommands.Contains((c.CommandBank, c.CommandID)) && args[0].Count == 1 ? ItemKind(args[0][0])
                                 : CommandKinds.TryGetValue((c.CommandBank, c.CommandID), out var ck) && i < ck.Length ? ck[i] : Kind.None;
                             int arg = args[i].Count == 1 ? ArgIndex(args[i][0]) : -1;
                             if (kind != Kind.None && arg >= 0 && kinds._kinds.TryAdd((group, arg), kind))
@@ -412,7 +429,9 @@ public sealed class TalkPort
     public sealed class Stats
     {
         public int Flags, Lines, Texts, Shops, Buttons, CommandsLeftOut, CommandsReshaped, FunctionsZeroed, EngineFlags, PoseEffects, EffectsMoved,
-            Gifts, GiftsLeftOut, MenusStoodIn, YoelCounts, YoelDrawsCounted, HollowingChecks, Gestures;
+            Gifts, GiftsLeftOut, MenusStoodIn, YoelCounts, YoelDrawsCounted, HollowingChecks, Gestures, Items;
+        /// <summary>The DS3 items (type:row) a person asks for that aren't ported: no one holds them.</summary>
+        public SortedSet<string> ItemsNotPorted = new(StringComparer.Ordinal);
         public SortedDictionary<string, int> LeftOutCommands = new(StringComparer.Ordinal), ZeroedFunctions = new(StringComparer.Ordinal);
     }
 
@@ -434,9 +453,10 @@ public sealed class TalkPort
     /// <param name="moveEffect">Any other SpEffect the speaker is asked about: its ported number (<see cref="Enemies.ChrEffects.SpEffectId"/>).</param>
     /// <param name="moveLot">A DS3 item lot's ported ItemLotParam_map row, or null (<see cref="Ds3Ids.ItemLot"/>). With
     /// no lookup at all, gifts are left out as before.</param>
+    /// <param name="moveItem">A DS3 item's (type, row) Elden Ring row, or null when it isn't ported.</param>
     public static Stats Convert(ESD esd, Vocabulary er, Func<long, long> moveFlag, Func<int, bool> hasButton, Needs needs,
         Func<long, bool>? engineDone = null, Func<long, bool>? poseEffect = null, Func<long, long>? moveEffect = null,
-        Func<long, long?>? moveLot = null)
+        Func<long, long?>? moveLot = null, Func<int, int, int?>? moveItem = null)
     {
         var stats = new Stats();
         var drawOuts = StandInMenus(esd, er, stats);
@@ -495,6 +515,18 @@ public sealed class TalkPort
                 case Kind.Button when !hasButton(v):
                     lit.Value = 6000; // "Talk" in both games
                     stats.Buttons++;
+                    break;
+                case Kind.Weapon or Kind.Armour or Kind.Ring or Kind.Goods when moveItem is not null:
+                    if (moveItem(kind - Kind.Weapon, v) is { } item)
+                    {
+                        lit.Value = item;
+                        stats.Items++;
+                    }
+                    else
+                    {
+                        lit.Value = 0; // not ported: a row no one holds, rather than an Elden Ring item of the same number
+                        stats.ItemsNotPorted.Add($"{kind} {v}");
+                    }
                     break;
                 case Kind.ItemLot when moveLot is not null:
                     if (moveLot(v) is { } lot)
@@ -562,6 +594,9 @@ public sealed class TalkPort
                 if (call.Func is Lit f && FunctionKinds.TryGetValue(f.Value, out var fk))
                     for (int i = 0; i < Math.Min(fk.Length, call.Args.Count); i++)
                         Rewrite(call.Args[i], fk[i]);
+            foreach (var call in nodes.SelectMany(Walk).OfType<Call>())
+                if (call is { Func: Lit f, Args.Count: >= 2 } && ItemFunctions.Contains(f.Value))
+                    Rewrite(call.Args[1], ItemKind(call.Args[0]));
             // A function Elden Ring doesn't have reads as 0 (DS3's "is something in the way of talking" checks).
             for (int i = 0; i < nodes.Count; i++)
                 nodes[i] = Zero(nodes[i]);
@@ -626,6 +661,7 @@ public sealed class TalkPort
                         }
                         var args = c.Arguments.Select(Parse).ToList();
                         Kind KindOf(int i) => c.CommandBank == GroupBank ? kinds.Of(c.CommandID, i)
+                            : i == 1 && ItemCommands.Contains((c.CommandBank, c.CommandID)) && args[0].Count == 1 ? ItemKind(args[0][0])
                             : CommandKinds.TryGetValue((c.CommandBank, c.CommandID), out var ck) && i < ck.Length ? ck[i] : Kind.None;
                         // A shop range, given here or handed on to the state group that opens it.
                         for (int i = 0; i + 1 < args.Count; i++)
@@ -716,7 +752,7 @@ public sealed class TalkPort
     private static readonly (int, int) YoelDrawOut = (1, 107);
 
     /// <summary>Talk command 1:11, set an event flag (flag, state), both games.</summary>
-    private const int SetFlagCommand = 11;
+    internal const int SetFlagCommand = 11;
 
     /// <summary>Talk function 45: compare a player status (status, comparison 0 == 1 != 2 &gt; 3 &lt; 4 &gt;= 5 &lt;=, value).</summary>
     private const long PlayerStatus = 45;
@@ -1021,20 +1057,25 @@ public sealed class TalkPort
 
     /// <summary>
     /// Converts and writes every used script, its lines, text and shops; returns the report lines.
-    /// <paramref name="items"/> maps a DS3 shop row's (equipType, item) to the Elden Ring item, or null.
+    /// <paramref name="items"/> maps a DS3 item's (type, row) to the Elden Ring item, or null: shop wares and the items
+    /// people ask for. <paramref name="moveBlock"/> moves so many DS3 flags in a row (a shop's stock counter).
     /// </summary>
     public string Write(PorterContext ctx, GameArchives ds3, GameArchives er, IReadOnlyList<MapSlots.Slot> slots, ParamStore regulation,
-        ParamStore? ds3Params, Func<long, long> moveFlag, Func<int, int, int?> items)
+        ParamStore? ds3Params, Func<long, long> moveFlag, Func<int, int, int?> items, Func<long, int, long>? moveBlock = null)
     {
         var lines = new List<string>();
         var vocabulary = Vocabulary.Scan(er);
         lines.Add($"people talk: Elden Ring's {vocabulary.Scripts} talk scripts use {vocabulary.CommandCount} commands and {vocabulary.FunctionCount} functions");
         var buttons = regulation.Get("ActionButtonParam")?.Rows.Select(r => r.ID).ToHashSet() ?? [];
         var needs = new Needs();
+        // Who can turn a DS3 flag on in this port, for the wares that wait for one: the maps' scripts and item lots, and
+        // below every talk script as it is converted.
+        var turnedOn = Ds3FlagSources.Read(ds3, slots.Select(s => s.Ds3), ds3Params, lines);
         // Which voice bank (talk script prefix) speaks each line: the first script that says it.
         var lineBank = new Dictionary<int, int>();
         var report = new StringBuilder("DS3 map\tDS3 talk script\tElden Ring map\tElden Ring talk script\tstate groups\tflags moved\tlines\tmenu texts\tshops\tcommands left out\tcommands reshaped\tfunctions read as 0\n");
-        int written = 0, failed = 0, poseReads = 0, effectsMoved = 0, gifts = 0, giftsLeftOut = 0, menusStoodIn = 0, yoelCounts = 0, yoelDraws = 0, hollowing = 0, gestures = 0;
+        int written = 0, failed = 0, poseReads = 0, effectsMoved = 0, gifts = 0, giftsLeftOut = 0, menusStoodIn = 0, yoelCounts = 0, yoelDraws = 0, hollowing = 0, gestures = 0, itemsMoved = 0;
+        var itemsNotPorted = new SortedSet<string>(StringComparer.Ordinal);
         HashSet<long> poses = [];
         try
         {
@@ -1082,10 +1123,11 @@ public sealed class TalkPort
                 try
                 {
                     var esd = ESD.Read(file.Bytes);
+                    var flagsOn = Ds3FlagSources.TurnedOn(esd);
                     var before = needs.Lines.ToHashSet();
                     var stats = Convert(esd, vocabulary, moveFlag, buttons.Contains, needs, engine.Contains, poses.Contains,
                         e => Enemies.ChrEffects.SpEffectId((int)Math.Clamp(e, 0, int.MaxValue)),
-                        Ds3Ids.Current is { } ids ? lot => ids.ItemLot(lot) : null);
+                        Ds3Ids.Current is { } ids ? lot => ids.ItemLot(lot) : null, items);
                     gifts += stats.Gifts;
                     giftsLeftOut += stats.GiftsLeftOut;
                     menusStoodIn += stats.MenusStoodIn;
@@ -1100,6 +1142,9 @@ public sealed class TalkPort
                     esd.Name = $"t{id}";
                     bnd.Files.Add(new BinderFile(flags, 0, $@"N:\GR\data\INTERROOT_win64\script\talk\{slot.Er}\t{id}.esd", esd.Write()));
                     written++;
+                    turnedOn.UnionWith(flagsOn);
+                    itemsMoved += stats.Items;
+                    itemsNotPorted.UnionWith(stats.ItemsNotPorted);
                     foreach (var (k, v) in stats.LeftOutCommands)
                         leftOut[k] = leftOut.GetValueOrDefault(k) + v;
                     foreach (var (k, v) in stats.ZeroedFunctions)
@@ -1124,9 +1169,11 @@ public sealed class TalkPort
                         + (zeroed.Count > 0 ? $"; functions Elden Ring lacks read as 0: {string.Join(", ", zeroed.Select(kv => $"{kv.Key} x{kv.Value}"))}" : "")
                         + $"; {poseReads} talk-pose checks read as on, {effectsMoved} speaker SpEffect checks moved to the ported effects ({Enemies.ChrEffects.SpEffectBase}+)"
                         + $"; {gifts} gifts give their ported item lot ({giftsLeftOut} with no ported lot give nothing); {menusStoodIn} DS3 menus Elden Ring lacks open its nearest (Yoel's free level up: Elden Ring's level up)"
-                        + $"; Yoel's count: {yoelCounts} reads, {yoelDraws} draws counted, {hollowing} hollowing reads; {gestures} gestures taught");
+                        + $"; Yoel's count: {yoelCounts} reads, {yoelDraws} draws counted, {hollowing} hollowing reads; {gestures} gestures taught"
+                        + $"; {itemsMoved} items people ask for, take or give are the ported ones"
+                        + (itemsNotPorted.Count > 0 ? $" ({itemsNotPorted.Count} aren't ported, so no one can hand them over: {string.Join(", ", itemsNotPorted.Take(12))})" : ""));
         lines.AddRange(WriteLines(ctx, ds3, er, regulation, ds3Params, needs, lineBank));
-        lines.Add(WriteShops(regulation, ds3Params, needs, items, moveFlag));
+        lines.AddRange(ShopShelves.Write(regulation.Get, name => ds3Params?.Get(name), needs.Shops, items, moveFlag, moveBlock, turnedOn));
         regulation.Save(ctx.ModPath("regulation.bin"));
         Directory.CreateDirectory(ctx.WorkPath("reports"));
         File.WriteAllText(ctx.WorkPath("reports", ReportFile), report.ToString());
@@ -1346,92 +1393,6 @@ public sealed class TalkPort
 
     /// <summary>Seconds a voiceless line stays up (TalkParam timeout): about 15 characters a second, 3 to 14 seconds.</summary>
     public static float ReadingTime(string words) => Math.Clamp(1.5f + words.Length / 15f, 3f, 14f);
-
-    // ---- Shops ----
-
-    private static string WriteShops(ParamStore regulation, ParamStore? ds3Params, Needs needs, Func<int, int, int?> items, Func<long, long>? moveFlag = null)
-    {
-        if (needs.Shops.Count == 0)
-            return "people talk: no shops opened by the converted scripts";
-        var shop = regulation.Get("ShopLineupParam") ?? throw new InvalidDataException("Elden Ring has no ShopLineupParam");
-        shop.Rows.RemoveAll(r => r.ID >= ShopBase);
-        if (ds3Params?.Get("ShopLineupParam") is not { } ds3Shop)
-            return $"people talk: {needs.Shops.Count} shops opened but DS3's ShopLineupParam is unreadable: their shelves are empty";
-        // The row to copy: a plain goods row sold for runes.
-        var template = shop.Rows.Where(r => PeopleArmour.Cell(r, "equipType") == 3 && PeopleArmour.Cell(r, "costType") <= 0 && PeopleArmour.Cell(r, "mtrlId") <= 0)
-                           .OrderBy(r => r.ID).FirstOrDefault() ?? shop.Rows.OrderBy(r => r.ID).First();
-        int sold = 0, noItem = 0, limited = 0, listPrice = 0;
-        var done = new HashSet<int>();
-        foreach (var (start, end) in needs.Shops)
-            foreach (var source in ds3Shop.Rows.Where(r => r.ID >= start && r.ID <= end))
-            {
-                if (!done.Add(source.ID))
-                    continue;
-                int type = PeopleArmour.Cell(source, "equipType"), item = PeopleArmour.Cell(source, "equipId");
-                if (type is < 0 or > 3 || items(type, item) is not int erItem)
-                {
-                    noItem++;
-                    continue;
-                }
-                var row = new PARAM.Row(ShopBase + source.ID, source.Name ?? "", shop.AppliedParamdef);
-                for (int i = 0; i < row.Cells.Count; i++)
-                    row.Cells[i].Value = template.Cells[i].Value is byte[] b ? b.Clone() : template.Cells[i].Value;
-                PeopleArmour.SetCell(row, "equipId", erItem);
-                PeopleArmour.SetCell(row, "equipType", type);
-                PeopleArmour.SetCell(row, "value", ShopPrice(ds3Params, source, ref listPrice));
-                PeopleArmour.SetCell(row, "mtrlId", -1);
-                // DS3's stock: a ware sold a set number of times counts its sales in a flag (DS3 EventFlag), moved with
-                // the scripts' flags (ShopFlag). Up to 1.0.57x every ware sold without limit (one-of-a-kind rings,
-                // weapons and keys bought again and again). What a shop offers when (ashes handed over) is the talk
-                // script's choice of lineup range, which the converted script keeps.
-                int stockFlag = ShopFlag(PeopleArmour.Cell(source, "EventFlag"), moveFlag);
-                int quantity = PeopleArmour.Cell(source, "sellQuantity");
-                // Only one-of-a-kind wares: one flag says "sold". A count above one is kept in more than that flag in
-                // a way not checked yet, so those stay unlimited as before.
-                bool once = stockFlag > 0 && quantity == 1;
-                PeopleArmour.SetCell(row, "sellQuantity", once ? 1 : -1);
-                PeopleArmour.SetCell(row, "eventFlag_forStock", once ? stockFlag : 0);
-                PeopleArmour.SetCell(row, "eventFlag_forRelease", 0);
-                shop.Rows.Add(row);
-                sold++;
-                if (once)
-                    limited++;
-            }
-        shop.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
-        return $"people talk: {needs.Shops.Count} shops, {sold} wares on the shelves ({limited} sold once, as in DS3; {listPrice} at the item's list price) (ShopLineupParam {ShopBase}+: ported weapons and Elden Ring items of the same name), "
-               + $"{noItem} DS3 wares with no Elden Ring item yet left off";
-    }
-
-    /// <summary>
-    /// DS3's price of a shop row. A value of -1 (most DS3 wares, every one of the Stone-humped Hag's) means "the item's
-    /// list price", which DS3 keeps in the item's own row: EquipParamWeapon shopPrice, EquipParamProtector Unk9,
-    /// EquipParamAccessory Costvalue, EquipParamGoods shopId (names as the paramdefs spell them; checked against DS3's
-    /// shops: Ember 2000, Titanite Shard 800, Chain Helm 500). Elden Ring never uses -1 and has no such rule, so the
-    /// price is written out. Up to 1.0.9xx the -1 was copied as is.
-    /// </summary>
-    internal static int ShopPrice(ParamStore? ds3Params, PARAM.Row source, ref int listPrice)
-    {
-        int value = PeopleArmour.Cell(source, "value");
-        if (value >= 0)
-            return value;
-        var (param, field) = PeopleArmour.Cell(source, "equipType") switch
-        {
-            0 => ("EquipParamWeapon", "shopPrice"),
-            1 => ("EquipParamProtector", "Unk9"),
-            2 => ("EquipParamAccessory", "Costvalue"),
-            3 => ("EquipParamGoods", "shopId"),
-            _ => ("", ""),
-        };
-        int id = PeopleArmour.Cell(source, "equipId");
-        if (ds3Params?.Get(param)?.Rows.FirstOrDefault(r => r.ID == id) is not { } item || PeopleArmour.Cell(item, field) is not (var price and >= 0))
-            return value; // no list price found: left as DS3 wrote it
-        listPrice++;
-        return price;
-    }
-
-    /// <summary>A DS3 shop flag as Elden Ring's (0: none). Without a flag mover (offline checks) there is none.</summary>
-    internal static int ShopFlag(int ds3Flag, Func<long, long>? moveFlag) =>
-        ds3Flag > 0 && moveFlag?.Invoke(ds3Flag) is var er and > 0 and < int.MaxValue ? (int)er : 0;
 
     /// <summary>Takes the talk scripts off every placed person (the scripts couldn't be written).</summary>
     public static int Revert(PorterContext ctx, IEnumerable<MapSlots.Slot> slots)
