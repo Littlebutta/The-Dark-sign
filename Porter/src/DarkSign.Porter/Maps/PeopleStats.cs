@@ -108,6 +108,8 @@ public sealed class PeopleStats
         ChrPort.SetCoopScaling(ds3, row); // most of DS3's people get no stronger with co-op partners; the stand-ins did
         ParamDefaults.Set(row, "npcPlayerWeightType", Weight(ParamDefaults.Int(ds3, "spNpcType [ON_OFF]")));
         ParamDefaults.Set(row, "WanderGhostPhantomId", ParamDefaults.Int(ds3, "subPhantomParamId") > 0 ? GuestsGhost : -1);
+        // No extra harm from a blow they did not see coming (ChrPort.NeutralFields).
+        ParamDefaults.Set(row, "isStealthTarget", 0);
         // A title under the name ("Volcano Manor Proprietress"): DS3 has none.
         ParamDefaults.Set(row, "roleNameId", -1);
         // The stand-in's own belongings are not theirs to drop.

@@ -12,8 +12,8 @@ namespace DarkSign.Porter;
 /// <item>Elden Ring: from 16 m on; 30% at 16 m, death at 20 m. Only a heavy load and dexterity count.</item>
 /// </list>
 /// <para>Enemies have a rule of their own in both: (height / 15 m)^1.8 of their health in DS3 (+0x634b30), (height / 30 m)^1.8 in
-/// Elden Ring (+0x687fa0), less what their NpcParam row takes off (carried over by the enemy port), and in Elden Ring nothing
-/// below its 16 m either. So an enemy led off a ledge died in DS3 and shook it off in the port.</para>
+/// Elden Ring (+0x687fa0), less what their NpcParam row takes off (three quarters for most; carried over by the enemy port), and in
+/// Elden Ring nothing below its 16 m either. So an enemy led off a 16 m ledge lost 28% of its health in DS3 and none in the port.</para>
 /// <para>Elden Ring's own worlds keep its curves: DS3's go in under numbers of their own, and the test menu's DLL has the program
 /// use them, DS3's two heights, and endurance for DS3's vitality while a DS3 run is on (TestMenu/src/engineeffects.c).</para>
 /// </summary>

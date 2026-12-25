@@ -3177,6 +3177,9 @@ public static partial class ChrPort
     /// (ResistCorrectParam). DS3's program knows no such table: its enemies bleed as easily the fifth time.</item>
     /// <item>lockScoreOffset: how readily the lock-on picks it (the skeletons' template +100, the crabs' -40).</item>
     /// <item>isRideAtkTarget: takes more from attacks on horseback (the Deacons had it).</item>
+    /// <item>isStealthTarget: Elden Ring deals 1.2 times the damage (GameSystemCommonParam +0x18, times the weapon's
+    /// stealthAtkRate; stance damage too) to an enemy that has not noticed the player yet (Elden Ring 2.7.2 +0x447ec7 and
+    /// +0x47e6bb). DS3's program has no such rule and its GameSystemParam no such number.</item>
     /// </list>
     /// </summary>
     internal static readonly (string Field, double Value)[] NeutralFields =
@@ -3184,7 +3187,7 @@ public static partial class ChrPort
         ("saRecoveryRate", 99), ("retargetMoveRate", 1), ("isSkipWeakDamageAnim", 0),
         ("sideUndulationLimit", 0), ("undulationCorrectGain", 0.1), ("isUseFootIKNormalByUnduration", 0), ("useUndulationAddAnimFB", 0),
         .. new[] { "poison", "disease", "blood", "curse", "freeze", "sleep", "madness" }.Select(status => ($"resistCorrectId_{status}", -1d)),
-        ("lockScoreOffset", 0), ("isRideAtkTarget", 0),
+        ("lockScoreOffset", 0), ("isRideAtkTarget", 0), ("isStealthTarget", 0),
     ];
 
     /// <summary>Sets every <see cref="NeutralFields"/> field; returns how many changed.</summary>
