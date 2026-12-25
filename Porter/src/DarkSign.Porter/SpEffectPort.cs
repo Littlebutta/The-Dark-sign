@@ -225,7 +225,10 @@ public sealed class SpEffectPort
             er.Get("SpEffectVfxParam"), ds3.Get("SpEffectVfxParam"), er.Get("EquipParamWeapon")!, idOf, full)
     {
         if (Visuals is not null)
+        {
             Visuals.Ds3Phantoms = Enemies.ChrPhantoms.Share(er, ds3);
+            Visuals.Armour = er.Get("EquipParamProtector");
+        }
     }
 
     // DS3 fields the fuller copy adds: same name and meaning in both games...
@@ -371,7 +374,10 @@ public sealed class SpEffectPort
             er.Get("SpEffectVfxParam"), ds3.Get("SpEffectVfxParam"), er.Get("EquipParamWeapon")!)
     {
         if (Visuals is not null)
+        {
             Visuals.Ds3Phantoms = Enemies.ChrPhantoms.Share(er, ds3);
+            Visuals.Armour = er.Get("EquipParamProtector");
+        }
     }
 
     internal SpEffectPort(PARAM er, PARAM ds3, PARAM? erVfx, PARAM? ds3Vfx, PARAM weapons, Func<int, int>? idOf = null, bool full = false)

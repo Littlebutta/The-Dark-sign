@@ -25,6 +25,7 @@ public static partial class MapPortChecks
         yield return ("doors: DS3 ObjActParam rows are copied at 70,000,000 + the DS3 ID, keys left for later, prompts Elden Ring lacks replaced", ObjActRows);
         yield return ("doors: a DS3 locked door asks for its ported key; it opens without one only when nobody could get the key", DoorKeyRows);
         yield return ("doors: DS3 ObjAct events are placed for moving objects only, and get their flags when the scripts are converted", ObjActEvents);
+        yield return ("objects: what the player does at an object that stays still (the Grand Archives' wax pools) becomes an event in DS3's script, again and again only when a script makes it ready again", StillObjActEvents);
     }
 
     private static void MovingModel()
@@ -492,6 +493,53 @@ public static partial class MapPortChecks
         system.m_bodyCinfos.RemoveRange(2, 2);
         Expect(ObjectAnims.MovingBodies(root, new HashSet<string>(["nothing"]), rename, null, notes) == 0 && notes.Any(n => n.Contains("no collision body")),
             "the report says when no body follows a bone");
+    }
+
+    private static void StillObjActEvents()
+    {
+        var map = new MapId(34, 1, 0, 0);
+        const int pool = 3411391, ready = 3411392, other = 3411393, row = 342100, move = 60410, prompt = 3411000, flag = 63410340;
+        // DS3's own way (m34_01 event 13415420): the object and row are handed to the event that makes the action ready again.
+        var script = new EMEVD(EMEVD.Game.DarkSouls3);
+        script.Events.Add(new EMEVD.Event(0));
+        script.Events[0].Instructions.Add(RunEvents.Make(2000, 0, 1, 13415420u, pool, row, 3414470));
+        var rearm = new EMEVD.Event(13415420, EMEVD.Event.RestBehaviorType.Restart);
+        rearm.Instructions.Add(RunEvents.Make(2005, 6, 0, -1, (byte)1));
+        rearm.Parameters.Add(new EMEVD.Parameter(0, 0, 0, 4));
+        rearm.Parameters.Add(new EMEVD.Parameter(0, 4, 4, 4));
+        rearm.Instructions.Add(RunEvents.Make(2005, 6, ready, -1, (byte)0)); // state 0: not that
+        script.Events.Add(rearm);
+        script.Events.Add(new EMEVD.Event(map.Ds3FlagBase + StillObjActs.FirstEvent)); // a number DS3 uses itself
+        Expect(StillObjActs.MadeReady(script, pool, row) && !StillObjActs.MadeReady(script, pool, row + 1) && !StillObjActs.MadeReady(script, ready, row),
+            "the object and row an event is handed are followed; a line that ends the action doesn't count");
+
+        var rows = PeopleParam("OBJ_ACT_PARAM_ST", [("actionButtonParamId", PARAMDEF.DefType.s32, -1), ("playerAnimId", PARAMDEF.DefType.s32, -1),
+                ("spQualifiedType", PARAMDEF.DefType.u8, (byte)0), ("spQualifiedType2", PARAMDEF.DefType.u8, (byte)0)],
+            (row, [("actionButtonParamId", prompt), ("playerAnimId", move)]),
+            (300310, [("actionButtonParamId", 8010), ("playerAnimId", 60210), ("spQualifiedType", (byte)1)]));
+        StillObjActs.Act Made(string part, int entity, int id, bool oneState = true) => StillObjActs.WithRow(new(part, entity, id, flag, oneState), rows);
+        var line = StillObjActs.AddTo(script, map, [Made("pool", pool, row), Made("once", other, row), Made("door", 1, row, false), Made("nameless", 0, row),
+            Made("locked", 5, 300310), Made("unknown", 5, 7)]);
+        Expect(line.StartsWith("2 object actions", StringComparison.Ordinal) && new[] { "door (a door", "nameless (the object", "locked (it asks", "unknown (ObjActParam 7" }.All(line.Contains), line);
+        var first = script.Events.Single(e => e.ID == 13415061);
+        var second = script.Events.Single(e => e.ID == 13415062);
+        static string Text(EMEVD.Event e) => string.Join(" ", e.Instructions.Select(i => $"{i.Bank}[{i.ID}]{Convert.ToHexString(i.ArgData)}"));
+        string Hex(int v) => Convert.ToHexString(BitConverter.GetBytes(v));
+        string doIt(int at) => $"3[24]00000000{Hex(prompt)}{Hex(at)} 2004[14]{Hex(10000)}{Hex(at)}{Hex(move)}01000000 2003[2]{Hex(flag)}01000000";
+        Expect(Text(first) == doIt(pool) + " 1000[4]01000000" && first.RestBehavior == EMEVD.Event.RestBehaviorType.Restart, Text(first));
+        Expect(Text(second) == $"1003[2]00010000{Hex(flag)} " + doIt(other), Text(second));
+        Expect(script.Events[0].Instructions.Count == 3 && script.Events[0].Instructions.Skip(1).Select(i => BitConverter.ToUInt32(i.ArgData, 4)).SequenceEqual([13415061u, 13415062u]),
+            "event 0 starts them");
+        Expect(StillObjActs.AddTo(new EMEVD(EMEVD.Game.DarkSouls3), map, [Made("pool", pool, row)]).StartsWith("FAIL", StringComparison.Ordinal), "a script without an event 0 is said to be a failure");
+
+        // From a map: the acts of still objects, with the object's entity number.
+        var ds3 = SyntheticDs3();
+        ds3.Models.Objects.Add(new MSB3.Model.Object { Name = "o342100" });
+        ds3.Parts.Objects.Add(new MSB3.Part.Object { Name = "o342100_0000", ModelName = "o342100", EntityID = 4001391 });
+        ds3.Events.ObjActs.Add(new MSB3.Event.ObjAct { Name = "wax", ObjActPartName = "o342100_0000", ObjActParamID = row, EventFlagID = flag });
+        var placed = ObjectPort.PlaceParts(ds3, MsbPort.Convert(ds3, SyntheticHost(), Ds3Id, ErId).Msb, Ds3Id, ErId,
+            m => m == "o342100" ? new() { Ds3Model = "o342100", Index = 3, Name = "AEG920_003", Converted = true } : null);
+        Expect(placed.StillActs.SequenceEqual([new StillObjActs.Act("o342100_0000", 4001391, row, flag, true)]), string.Join("; ", placed.StillActs));
     }
 
     private static void DoorKeyRows()

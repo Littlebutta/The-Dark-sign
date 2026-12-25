@@ -92,12 +92,13 @@ public static class EffectSelfTest
         // Visual rows.
         var ds3Vfx = Param([("midstSfxId", S32), ("InitSfxId", S32), ("finishSfxId", S32), ("midstSeId", S32), ("midstDmyId", S16), ("effectType", U8),
             ("soulParamIdForWepEnchant1", U8), ("isInvisibleWeapon", U8), ("EmissiveIntensityScale", F32), ("CinderIntensityScale", F32),
-            ("isGauntletProtectorId", U8), ("Unk1", U8), ("Unk2", U8), ("Unk3", U8), ("Unk4", U8), ("existEffectForLarge", U8), (SwingTrails.Ds3KindField, U8), .. Enumerable.Range(0, 16).Select(k => ($"SpSfxId{k}", S32))]);
+            ("isGauntletProtectorId", U8), ("Unk1", U8), ("Unk2", U8), ("Unk3", U8), ("Unk4", U8), ("existEffectForLarge", U8), (SwingTrails.Ds3KindField, U8),
+            ("transformProtectorId", S32), ("isFullBodyProtectorId", U8), .. Enumerable.Range(0, 16).Select(k => ($"SpSfxId{k}", S32))]);
         var erVfx = Param([("midstSfxId", S32), ("initSfxId", S32), ("finishSfxId", S32), ("midstSeId", S32), ("midstDmyId", S16), ("effectType", U8),
             ("soulParamIdForWepEnchant", U8), ("isInvisibleWeapon", U8), ("isUseOffsetEnchantSfxSize", U8), ("decalId1", S32),
             ("isMidstFullbody", U8), ("isInitFullbody", U8), ("isFinishFullbody", U8), ("isVisibleDeadChr", U8), ("existEffectForLarge", U8), (SwingTrails.ErKindField, U8),
             ("materialParamId", S32), ("materialParamInitValue", F32), ("materialParamTargetValue", F32), ("materialParamFadeTime", F32),
-            .. Enumerable.Range(0, 8).SelectMany(k => new[] { ($"enchantStartDmyId_{k}", S32), ($"enchantEndDmyId_{k}", S32) })]);
+            ("transformProtectorId", S32), ("isFullBodyTransformProtectorId", U8), .. Enumerable.Range(0, 8).SelectMany(k => new[] { ($"enchantStartDmyId_{k}", S32), ($"enchantEndDmyId_{k}", S32) })]);
         for (int i = 0; i < 3; i++)
             Add(erVfx, 10 + i, ("midstSfxId", -1), ("initSfxId", -1), ("finishSfxId", -1), ("midstSeId", -1), ("decalId1", -1), ("effectType", 1),
                 ("isUseOffsetEnchantSfxSize", 1), ("enchantStartDmyId_0", 10300), ("enchantEndDmyId_0", -1), ("enchantStartDmyId_1", 11300));
@@ -113,7 +114,10 @@ public static class EffectSelfTest
         Add(ds3Vfx, 508, ("midstSfxId", 303001), ("effectType", 1), ("Unk4", 1));
         Add(ds3Vfx, 509, ("midstSfxId", 303011), ("effectType", 1), ("Unk4", 1));
         Add(ds3Vfx, 510, ("midstSfxId", 4010), ("InitSfxId", 4012), ("midstDmyId", -1), ("isGauntletProtectorId", 1), ("existEffectForLarge", 1));
-        var vfx = new VfxPort(erVfx, ds3Vfx);
+        Add(ds3Vfx, 512, ("InitSfxId", 840), ("transformProtectorId", 1_000_000), ("isFullBodyProtectorId", 1));
+        Add(ds3Vfx, 513, ("InitSfxId", 840), ("transformProtectorId", 48_500_000));
+        var vfx = new VfxPort(erVfx, ds3Vfx) { Armour = Param([("equipModelId", S32)]) };
+        Add(vfx.Armour, Maps.PeopleArmour.ProtectorBase + 1_000_000);
         int a = vfx.Port(500), b = vfx.Port(501);
         Check(a >= VfxPort.FirstNewId && b == a + 1 && vfx.Port(500) == a, "visual rows: new IDs from the base, the same DS3 row ported once");
         Check(vfx.Port(502) == -1 && vfx.Port(999) == -1, "visual rows: a row that shows nothing, or that DS3 lacks, is not ported");
@@ -143,6 +147,9 @@ public static class EffectSelfTest
         var rowB = erVfx[b];
         Check(ParamDefaults.Int(rowB, "enchantStartDmyId_0") == 206 && ParamDefaults.Int(rowB, "enchantEndDmyId_0") == 206 && ParamDefaults.Int(rowB, "enchantStartDmyId_1") == -1,
             "visual rows: DS3's own span is kept in order (start, end)");
+        Check(erVfx[vfx.Port(512)] is { } dragon && ParamDefaults.Int(dragon, "transformProtectorId") == Maps.PeopleArmour.ProtectorBase + 1_000_000 && ParamDefaults.Int(dragon, "isFullBodyTransformProtectorId") == 1
+              && erVfx[vfx.Port(513)] is { } wax && ParamDefaults.Int(wax, "transformProtectorId") == -1 && ParamDefaults.Int(rowA, "transformProtectorId") == -1,
+            "visual rows: what an effect puts on its character is the ported piece (the wax head, the dragon's head and body); a piece that isn't ported leaves the armour alone");
         Check(vfx.Port(501) == b && ParamDefaults.Int(rowB, "midstSfxId") == -1, "visual rows: bound rows keep an unconverted effect empty");
 
         var body = erVfx[vfx.Port(507)]!;
