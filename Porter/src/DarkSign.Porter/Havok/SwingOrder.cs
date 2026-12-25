@@ -15,6 +15,8 @@ namespace DarkSign.Porter;
 /// does its ordinary heavy attack.</item>
 /// <item><b>The attack after a backstep.</b> DS3 does the one it has after a roll ("Step"). Its own backstep attack is a leftover:
 /// four classes have the clip (030920), its attack numbers 550 and 590 have no row for any weapon.</item>
+/// <item><b>A bow's next arrow.</b> DS3 draws every arrow the same way. Elden Ring has a move of its own for the ones after the
+/// first (036011), so a DS3 bow changed to an Elden Ring bow's draw while the button was held.</item>
 /// </list>
 /// So the finished script asks for DS3's state wherever a ported moveset has DS3's move for it and not one for Elden Ring's.
 /// Attacks DS3 has no key for stay Elden Ring's: jumping, from a crouch, the guard counter, and two weapons of a kind at once.
@@ -35,6 +37,8 @@ public static class SwingOrder
         new("W_AttackRightBackstep", 30400, "W_AttackRightLightStep", 30300),
         new("W_AttackBothBackstep", 32400, "W_AttackBothLightStep", 32300),
         new("W_AttackDualBackStep", 34400, "W_AttackDualRolling", 34300),
+        new("W_AttackArrowRightStartContinue", 36011, "W_AttackArrowRightStart", 36010),
+        new("W_AttackArrowLeftStartContinue", 36011, "W_AttackArrowLeftStart", 36010),
     ];
 
     /// <summary>
@@ -70,16 +74,17 @@ public static class SwingOrder
 
     /// <summary>
     /// The player's script with DS3's order for the ported movesets, added at its end: every attack goes out through
-    /// ExecEventAllBody(state), and GetAttackMaxNumber(hand) and GetDualAttackMaxNumber(hand) say how many swings a chain has; the
-    /// script finds all three by name each time, so wrapping them there reaches every place that asks. 345 is the number the script itself
-    /// asks a weapon's moveset (spAtkcategory) with.
+    /// ExecEventAllBody(state) or, where the legs can move on their own as with a bow, ExecEventHalfBlend(event, body), and
+    /// GetAttackMaxNumber(hand) and GetDualAttackMaxNumber(hand) say how many swings a chain has; the script finds all four by name
+    /// each time, so wrapping them there reaches every place that asks. 345 is the number the script itself asks a weapon's moveset
+    /// (spAtkcategory) with.
     /// </summary>
     internal static string Patch(string hks, IReadOnlyDictionary<int, IReadOnlySet<int>> ds3Moves)
     {
         var plan = Plan(ds3Moves);
         if (plan.Count == 0)
             return hks;
-        foreach (var name in new[] { "ExecEventAllBody", "GetAttackMaxNumber", "GetDualAttackMaxNumber" })
+        foreach (var name in new[] { "ExecEventAllBody", "ExecEventHalfBlend", "GetAttackMaxNumber", "GetDualAttackMaxNumber" })
             if (!hks.Contains($"function {name}(", StringComparison.Ordinal))
                 throw new InvalidDataException($"c0000.hks has no {name}");
         var text = new StringBuilder(hks.TrimEnd()).Append("\n\n-- The Dark Sign: the order of DS3 weapons' attacks\nDarkSignSwings = {\n");
@@ -129,6 +134,16 @@ public static class SwingOrder
                 DarkSignExecEventAllBody(state)
             end
 
+            DarkSignExecEventHalfBlend = ExecEventHalfBlend
+            function ExecEventHalfBlend(event, body)
+                if event == Event_AttackArrowRightStartContinue and DarkSignSwing("W_AttackArrowRightStartContinue", HAND_RIGHT) ~= nil then
+                    event = Event_AttackArrowRightStart
+                elseif event == Event_AttackArrowLeftStartContinue and DarkSignSwing("W_AttackArrowLeftStartContinue", HAND_LEFT) ~= nil then
+                    event = Event_AttackArrowLeftStart
+                end
+                DarkSignExecEventHalfBlend(event, body)
+            end
+
             """.Replace("\r", "")).ToString();
     }
 
@@ -150,12 +165,14 @@ public static class SwingOrder
             [300] = new HashSet<int> { 30000, 30010, 30020, 30300, 30500, 32010, 35010 },
             [301] = new HashSet<int> { 30010, 30210, 30500, 34010, 34300 },
             [302] = new HashSet<int> { 30000 },
+            [303] = new HashSet<int> { 36000, 36010, 36020 },
         };
         var plan = Plan(moves).ToDictionary(c => c.State, c => string.Join(" ", c.Sections));
         check(plan["W_AttackRightLight4"] == "300 301" && plan["W_AttackDualLight4"] == "301" && plan["W_AttackRightBackstep"] == "300",
             "order: a fourth swing is DS3's second wherever the moveset has that one");
         check(plan["W_AttackRightHeavyDash"] == "300", "order: out of a sprint a moveset without DS3's leap does its heavy attack, one with it leaps");
-        const string hks = "function ExecEventAllBody(state)\nend\nfunction GetAttackMaxNumber(hand)\nend\nfunction GetDualAttackMaxNumber(hand)\nend\n";
+        check(plan["W_AttackArrowRightStartContinue"] == "303" && plan["W_AttackArrowLeftStartContinue"] == "303", "order: a DS3 bow draws its next arrow as it drew the first");
+        const string hks = "function ExecEventAllBody(state)\nend\nfunction ExecEventHalfBlend(event, body)\nend\nfunction GetAttackMaxNumber(hand)\nend\nfunction GetDualAttackMaxNumber(hand)\nend\n";
         var text = Patch(hks, moves);
         // TRUE is no value yet while the script loads (it comes from another file), so the table must not use it.
         check(text.StartsWith(hks.TrimEnd(), StringComparison.Ordinal) && text.Contains("W_AttackRightHeavyDash = {next = \"W_AttackRightHeavy1Start\", [300] = true},")
