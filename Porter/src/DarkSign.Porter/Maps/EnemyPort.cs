@@ -40,8 +40,9 @@ public static class EnemyPort
 
     /// <summary>
     /// Whether someone DS3 never draws has something to say: the talk dummy c1000 or the platoon leader's body c0100 with
-    /// a talk script. These are the altars of the covenants (entity ...790 and ...791 of six maps), the crow of Firelink
-    /// Shrine's nests, and a few scenes. Not the bonfires' own (<see cref="Bonfires"/> places those). Up to 1.0.1278 all
+    /// a talk script. These are the altars (entity ...790 and ...791 of five maps: Sunlight, Sacrificial, Farron's old
+    /// wolf, McDonnell, Velka, the Spears of the Church's and the Purging Monument), the crow of Firelink Shrine's nests,
+    /// and a few scenes. Not the bonfires' own (<see cref="Bonfires"/> places those). Up to 1.0.1278 all
     /// were left out with the bonfires', so no altar offered its menu and the crow never spoke.
     /// </summary>
     public static bool IsSpeaker(MSB3.Part.Enemy e, MapId ds3Id) =>
