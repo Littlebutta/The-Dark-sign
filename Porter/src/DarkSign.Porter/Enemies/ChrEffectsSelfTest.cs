@@ -336,6 +336,63 @@ public static class ChrEffectsSelfTest
         Check("item SpEffects: a weapon art that starts from Elden Ring's row for the icon does only what DS3's does",
             lastStep is not null && ParamDefaults.Int(lastStep, "dmgLv_S") == 1 && ParamDefaults.Int(lastStep, "dmgLv_M") == 0 && ParamDefaults.Int(lastStep, "categoryPriority") == 2);
 
+        // When and for which attacks an effect counts, and what a ring does (a ring starts from Elden Ring's talisman of the same state).
+        (string Ds3, string Er, PARAMDEF.DefType Type)[] marks =
+        [
+            ("magParamChange", "magParamChange", U8), ("miracleParamChange", "miracleParamChange", U8), ("Unk37", "shamanParamChange", U8), ("enableEquipSlotCheck", "throwAttackParamChange", U8),
+            ("conditionMaxHp", "conditionHpRate", F32), ("ConditionHpChange0", "invocationConditionsStateChange1", S16), ("Unk26", "isWaitModeDelete", U8), ("Unk27", "isIgnoreNoDamage", U8),
+            ("dropRate", "itemDropRate", F32), ("Luck", "addLuckStatus", S8), ("Unk17", "darkAttackRate", F32), ("physDamageRate2", "atkEnemyDmgCorrectRate_Physics", F32),
+        ];
+        var ds3Marks = Param([.. ds3Fields.Distinct().Except(marks.Select(m => m.Ds3)).Select(f => (f, TypeOf(f))), .. marks.Select(m => (m.Ds3, m.Type)), ("instaDeath", U8), ("throwCondition", U8), ("physSpAttackRate", F32), ("iconId", S32)]);
+        var erMarks = Param([.. erFields.Distinct().Except(marks.Select(m => m.Er)).Select(f => (f, TypeOf(f))), .. marks.Select(m => (m.Er, m.Type)), ("iconId", S32), ("changeStrengthPoint", S32)]);
+        void Ds3Mark(int id, string name, params (string, object)[] values) => Add(ds3Marks, id, name,
+            [("maxHpRate", 1f), ("physDefRate", 1f), ("physAtkRate", 1f), ("magicAtkRate", 1f), ("fireAtkRate", 1f), ("thunderAtkRate", 1f), ("physAtkPowerRate", 1f), ("conditionMaxHp", -1f), ("Unk17", 1f), ("physDamageRate2", 1f), .. values]);
+        void ErMark(int id, params (string, object)[] values) => Add(erMarks, id, "",
+            [("maxHpRate", 1f), ("physicsAttackRate", 1f), ("physicsAttackPowerRate", 1f), ("conditionHpRate", -1f), ("darkAttackRate", 1f), ("atkEnemyDmgCorrectRate_Physics", 1f), .. values]);
+        for (int i = 0; i < 9; i++)
+            ErMark(10 + i);
+        ErMark(330000, ("stateInfo", 71), ("magParamChange", 1), ("physicsAttackRate", 1.04f));
+        ErMark(311000, ("stateInfo", 66), ("itemDropRate", 0.75f));
+        ErMark(350300, ("stateInfo", 199), ("applyIdOnGetSoul", 350301));
+        ErMark(1811, ("stateInfo", 28), ("changeStrengthPoint", 9), ("iconId", 20006));
+        Ds3Mark(112025000, "Ring - Morne's Ring", ("stateInfo", 71), ("miracleParamChange", 1), ("physAtkPowerRate", 1.12f));
+        Ds3Mark(112039200, "Ring - Covetous Gold Serpent Ring+2", ("stateInfo", 66), ("dropRate", 1f));
+        Ds3Mark(112059000, "Ring - Ring of the Evil Eye", ("stateInfo", 199), ("DeathOccurenceSpEffectId", 112059010));
+        Ds3Mark(112059010, "health for a kill", ("changeHpPoint", -30));
+        Ds3Mark(112066000, "Ring - Lloyd's Sword Ring", ("physAtkPowerRate", 1.1f), ("conditionMaxHp", 99f), ("Unk37", 1));
+        Ds3Mark(112038000, "Ring - Hornet Ring", ("stateInfo", 213), ("throwCondition", 5), ("enableEquipSlotCheck", 1));
+        Ds3Mark(46, "critical hits with the Hornet Ring", ("physAtkRate", 1.3f), ("Unk17", 1.3f), ("physDamageRate2", 0.9f), ("ConditionHpChange0", 213));
+        Ds3Mark(1062301, "Weapon Art - Warcry 1 - Right", ("stateInfo", 28), ("effectEndurance", 30f), ("physAtkPowerRate", 1.075f), ("physSpAttackRate", BitConverter.Int32BitsToSingle(5)));
+        Ds3Mark(130062310, "Yhorm's Great Machete - Warcry - Right", ("effectEndurance", 30f), ("physAtkPowerRate", 1.1f), ("ConditionHpChange0", 323), ("Unk26", 1));
+        Ds3Mark(6501, "Poison 2", ("changeHpRate", 0.5f), ("Unk27", 1));
+        Ds3Mark(129001500, "Infusion - Hollow", ("Luck", 5), ("instaDeath", 1));
+        Ds3Mark(3880, "Item - Rusted Coin", ("dropRate", 0.5f));
+        var worn = new SpEffectPort(erMarks, ds3Marks, null, null, weapons) { TalismanStates = new Dictionary<int, int> { [71] = 330000, [66] = 311000, [199] = 350300 } };
+        PARAM.Row Worn(int id) => erMarks[worn.PortEquipped(id)]!;
+        PARAM.Row Used(int id) => erMarks[worn.Port(id)]!;
+        float Rate(PARAM.Row row, string field) => Convert.ToSingle(row[field]!.Value);
+        var morne = Worn(112025000);
+        Check("ring SpEffects: Morne's Ring raises miracles by DS3's 12%, nothing of the sorcery talisman it takes its look from",
+            (ParamDefaults.Int(morne, "miracleParamChange"), ParamDefaults.Int(morne, "magParamChange"), ParamDefaults.Int(morne, "stateInfo")) == (1, 0, 71)
+            && Rate(morne, "physicsAttackPowerRate") == 1.12f && Rate(morne, "physicsAttackRate") == 1f);
+        var eye = Worn(112059000);
+        Check("ring SpEffects: item discovery of exactly 1 is a value too (Gold Serpent Ring+2), and the Evil Eye gives DS3's health for a kill",
+            Rate(Worn(112039200), "itemDropRate") == 1f && ParamDefaults.Int(eye, "applyIdOnGetSoul") is > 0 and not 350301 and var heal && ParamDefaults.Int(erMarks[heal]!, "changeHpPoint") == -30);
+        var lloyd = Worn(112066000);
+        Check("ring SpEffects: Lloyd's Sword Ring works at full health only, for pyromancies too; every other effect at any health",
+            Rate(lloyd, "conditionHpRate") == 99f && ParamDefaults.Int(lloyd, "shamanParamChange") == 1 && Rate(morne, "conditionHpRate") == -1f && ParamDefaults.Int(morne, "shamanParamChange") == 0);
+        var hornet = Worn(112038000);
+        Check("ring SpEffects: the Hornet Ring raises critical hits only, by the effect that waits for its state in DS3",
+            ParamDefaults.Int(hornet, "throwAttackParamChange") == 1 && Rate(hornet, "physicsAttackRate") == 1.3f && Rate(hornet, "darkAttackRate") == 1.3f
+            && Rate(hornet, "atkEnemyDmgCorrectRate_Physics") == 0.9f && ParamDefaults.Int(hornet, "stateInfo") == 213);
+        var cry = Used(1062301);
+        Check("item SpEffects: a war cry adds DS3's points by strength, a weapon's own buff ends when the grip changes, and poison also reaches who can't be hit",
+            ParamDefaults.Int(cry, "changeStrengthPoint") == 5 && ParamDefaults.Int(cry, "isWaitModeDelete") == 0
+            && Used(130062310) is var warcry && (ParamDefaults.Int(warcry, "invocationConditionsStateChange1"), ParamDefaults.Int(warcry, "isWaitModeDelete")) == (323, 1)
+            && (ParamDefaults.Int(Used(6501), "isIgnoreNoDamage"), ParamDefaults.Int(cry, "isIgnoreNoDamage")) == (1, 0));
+        Check("item SpEffects: a rusted coin finds more; a hollow infusion's luck, for hollows only, isn't given to everyone",
+            Rate(Used(3880), "itemDropRate") == 0.5f && worn.Port(129001500) == -1);
+
         // Status effects: Elden Ring's row for the status (a weapon's; for curse an enemy's, no weapon has one), DS3's numbers.
         (string, PARAMDEF.DefType)[] erMeters = [("poizonAttackPower", S32), ("bloodAttackPower", S32), ("curseAttackPower", S32), ("freezeAttackPower", S32), ("spAttribute", U8)];
         var ds3Status = Param([.. ds3Fields.Distinct().Select(f => (f, TypeOf(f))), ("registPoison", S32), ("registToxic", S32), ("registBlood", S32), ("registCurse", S32), ("registFrost", S32)]);
