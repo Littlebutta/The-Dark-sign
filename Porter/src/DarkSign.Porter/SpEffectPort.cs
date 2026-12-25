@@ -636,7 +636,7 @@ public sealed class SpEffectPort
     private int ErBase(PARAM.Row ds3) =>
         Convert.ToDouble(ds3["effectEndurance"]?.Value ?? 0) == 0 ? -1
         : NameBase(ds3.Name) is > 0 and var named ? named
-        : _equip && Int(ds3, "stateInfo") is > 0 and var state && TalismanStates.TryGetValue(state, out var talisman) && _er[talisman] is not null ? talisman
+        : _equip && State(ds3) is > 0 and var state && TalismanStates.TryGetValue(state, out var talisman) && _er[talisman] is not null ? talisman
         : -1;
 
     /// <summary>Everything DS3's effect does beyond the fields every ported effect takes, as DS3 has it.</summary>
@@ -855,7 +855,7 @@ public sealed class SpEffectPort
     /// <para>Not here, though Elden Ring asks for them: what signs a player up online (106, 107, 138-141, 196, 280, 295, 317)
     /// and 319, 320, 327 and 334, whose use in DS3 isn't settled.</para>
     /// </summary>
-    private static readonly int[] ProgramStates = [24, 96, 102, 204, SystemRows.SavedState, SystemRows.CorpseState, SystemRows.CorpsesState, Unseeing, Unseen];
+    private static readonly int[] ProgramStates = [24, 96, 102, 204, SystemRows.SavedState, SystemRows.CorpseState, SystemRows.CorpsesState, Unseeing, Unseen, SpellPort.ChimeState];
 
     private const int Unseeing = 331, Unseen = 332;
 
@@ -877,14 +877,24 @@ public sealed class SpEffectPort
     }
 
     /// <summary>
-    /// An effect's state in Elden Ring's numbers. Two things moved:
+    /// An effect's state in Elden Ring's numbers. Three things moved:
     /// <para>DS3's 302 takes the player back to the last bonfire (Homeward Bone, Darksign, Coiled Sword Fragment, the Homeward
     /// miracle); Elden Ring's Memory of Grace does it with 16, on the same row the Darksign has in DS3 (3226).</para>
     /// <para>DS3 has a second pair for "doesn't see", 335 and 336 (0x4192bd, 0x9e2f91), on Darkeater Midir (16555) and on you
     /// while you stand below or beside him on the cliff road (16556). Elden Ring gave both numbers away: 335 is what
     /// its Crucible talisman does to critical hits, 336 belongs to the whistle. They become its one pair.</para>
+    /// <para>DS3's 298 (Dragonscale Ring) keeps an effect's damage rates for critical hits alone: they are left out of every
+    /// other blow (0x9fd4dd) and multiplied in only for a backstab or a riposte (0x9fd20a). Elden Ring does the same, step by
+    /// step, with 335 (0x4f67ba, 0x4f6109), on a talisman with the same 0.7; its own 298 marks a player who sneaks and says
+    /// nothing about damage. With the number kept as it was, the ring took 30% off everything, and off critical hits
+    /// no more than off the rest.</para>
     /// </summary>
-    private static int State(PARAM.Row ds3) => ParamDefaults.Int(ds3, "stateInfo") switch { 302 => 16, 335 => Unseeing, 336 => Unseen, var state => state };
+    private static int State(PARAM.Row ds3) => ParamDefaults.Int(ds3, "stateInfo") switch
+    {
+        302 => 16, 335 => Unseeing, 336 => Unseen, CriticalGuardDs3 => CriticalGuard, var state => state,
+    };
+
+    internal const int CriticalGuardDs3 = 298, CriticalGuard = 335;
 
     /// <summary>
     /// States that sign a player up with the game's servers to be sent into other worlds (188 defender, 189 and 330 invader:

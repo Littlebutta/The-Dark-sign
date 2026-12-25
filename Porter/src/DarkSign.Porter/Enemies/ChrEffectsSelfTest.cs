@@ -355,6 +355,8 @@ public static class ChrEffectsSelfTest
         ErMark(311000, ("stateInfo", 66), ("itemDropRate", 0.75f));
         ErMark(350300, ("stateInfo", 199), ("applyIdOnGetSoul", 350301));
         ErMark(1811, ("stateInfo", 28), ("changeStrengthPoint", 9), ("iconId", 20006));
+        ErMark(340600, ("stateInfo", 335), ("iconId", 20284));
+        ErMark(8001, ("stateInfo", 298));
         Ds3Mark(112025000, "Ring - Morne's Ring", ("stateInfo", 71), ("miracleParamChange", 1), ("physAtkPowerRate", 1.12f));
         Ds3Mark(112039200, "Ring - Covetous Gold Serpent Ring+2", ("stateInfo", 66), ("dropRate", 1f));
         Ds3Mark(112059000, "Ring - Ring of the Evil Eye", ("stateInfo", 199), ("DeathOccurenceSpEffectId", 112059010));
@@ -362,12 +364,13 @@ public static class ChrEffectsSelfTest
         Ds3Mark(112066000, "Ring - Lloyd's Sword Ring", ("physAtkPowerRate", 1.1f), ("conditionMaxHp", 99f), ("Unk37", 1));
         Ds3Mark(112038000, "Ring - Hornet Ring", ("stateInfo", 213), ("throwCondition", 5), ("enableEquipSlotCheck", 1));
         Ds3Mark(46, "critical hits with the Hornet Ring", ("physAtkRate", 1.3f), ("Unk17", 1.3f), ("physDamageRate2", 0.9f), ("ConditionHpChange0", 213));
+        Ds3Mark(112083000, "Ring - Dragonscale Ring", ("stateInfo", 298), ("iconId", 10011));
         Ds3Mark(1062301, "Weapon Art - Warcry 1 - Right", ("stateInfo", 28), ("effectEndurance", 30f), ("physAtkPowerRate", 1.075f), ("physSpAttackRate", BitConverter.Int32BitsToSingle(5)));
         Ds3Mark(130062310, "Yhorm's Great Machete - Warcry - Right", ("effectEndurance", 30f), ("physAtkPowerRate", 1.1f), ("ConditionHpChange0", 323), ("Unk26", 1));
         Ds3Mark(6501, "Poison 2", ("changeHpRate", 0.5f), ("Unk27", 1));
         Ds3Mark(129001500, "Infusion - Hollow", ("Luck", 5), ("instaDeath", 1));
         Ds3Mark(3880, "Item - Rusted Coin", ("dropRate", 0.5f));
-        var worn = new SpEffectPort(erMarks, ds3Marks, null, null, weapons) { TalismanStates = new Dictionary<int, int> { [71] = 330000, [66] = 311000, [199] = 350300 } };
+        var worn = new SpEffectPort(erMarks, ds3Marks, null, null, weapons) { TalismanStates = new Dictionary<int, int> { [71] = 330000, [66] = 311000, [199] = 350300, [335] = 340600 } };
         PARAM.Row Worn(int id) => erMarks[worn.PortEquipped(id)]!;
         PARAM.Row Used(int id) => erMarks[worn.Port(id)]!;
         float Rate(PARAM.Row row, string field) => Convert.ToSingle(row[field]!.Value);
@@ -385,6 +388,8 @@ public static class ChrEffectsSelfTest
         Check("ring SpEffects: the Hornet Ring raises critical hits only, by the effect that waits for its state in DS3",
             ParamDefaults.Int(hornet, "throwAttackParamChange") == 1 && Rate(hornet, "physicsAttackRate") == 1.3f && Rate(hornet, "darkAttackRate") == 1.3f
             && Rate(hornet, "atkEnemyDmgCorrectRate_Physics") == 0.9f && ParamDefaults.Int(hornet, "stateInfo") == 213);
+        Check("ring SpEffects: the Dragonscale Ring guards against critical hits only, by Elden Ring's number for it, and doesn't mark its wearer as sneaking",
+            ParamDefaults.Int(Worn(112083000), "stateInfo") == 335);
         var cry = Used(1062301);
         Check("item SpEffects: a war cry adds DS3's points by strength, a weapon's own buff ends when the grip changes, and poison also reaches who can't be hit",
             ParamDefaults.Int(cry, "changeStrengthPoint") == 5 && ParamDefaults.Int(cry, "isWaitModeDelete") == 0

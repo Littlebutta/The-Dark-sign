@@ -10,7 +10,7 @@ namespace DarkSign.Porter;
 /// (+0x4003ae). The miracle itself was ported before, but not what ends it: whoever cast it was not killed, was not saved
 /// either, and kept it.</item>
 /// <item><b>Dead Again.</b> Its effect (state 318) looks for corpses within the table's 10 m and puts the table's second effect on
-/// each (state 297); such a corpse fades and leaves one of nine bullets, by one of the caster's numbers in steps of ten (+0x4f3d30).</item>
+/// each (state 297); such a corpse fades and leaves one of nine bullets, by the caster's faith in steps of ten (+0x4f3d30).</item>
 /// </list>
 /// </summary>
 public static class SystemRows
