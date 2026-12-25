@@ -33,8 +33,11 @@ public static class SpawnKits
     /// <summary>On from the menu while it still spawns the round's characters, until the next load.</summary>
     public static uint TakenFlag(int round) => StartFlag(round, MaxKits);
 
-    /// <summary>A round's entity numbers: the last of the menu's own (spawn.c ENTITY_BASE 1039295000 to 1039295999; the ones it counts up stop at 899).</summary>
-    public static uint Entity(int round, int character) => RunEvents.FlagBlock + 5900 + (uint)(round * EntityStep + character);
+    /// <summary>
+    /// A round's entity numbers: the last of the menu's own (spawnlookup.h, 1039298000 to 1039298999; the ones it counts up
+    /// stop at 899). Never one a script line takes for a group (<see cref="EntityGroups.IsGroup"/>).
+    /// </summary>
+    public static uint Entity(int round, int character) => RunEvents.FlagBlock + 8900 + (uint)(round * EntityStep + character);
     public const int EntityStep = 10;
 
     // Event numbers outside every block of flags, like common_func.emevd's own 90005000s: nothing asks whether these have run.

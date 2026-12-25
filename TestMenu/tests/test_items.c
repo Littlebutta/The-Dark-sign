@@ -81,16 +81,16 @@ static uintptr_t fake_chr(uint32_t entity)
 static void lookup_tests(void)
 {
     static const DksChrSetCalls calls = {fake_count, fake_at};
-    uintptr_t boss = fake_chr(1039295900u), clone = fake_chr(1039295901u), other = fake_chr(37000850u);
+    uintptr_t boss = fake_chr(1039298900u), clone = fake_chr(1039298901u), other = fake_chr(37000850u);
     FakeSet players = {&calls, 1, {other}, 0}, spawned = {&calls, 3, {0, boss, clone}, 0};
     DksChrSetEntry sets[] = {{(DksChrSet *)&players, {0, 0}}, {NULL, {0, 0}}, {(DksChrSet *)&spawned, {0, 0}}};
     CHECK(sizeof sets[0] == 0x18);
     DksChrSet *last = NULL;
-    CHECK(dks_sets_find(sets, 3, 1039295905u, &last) == 0 && last == NULL);
-    CHECK(dks_sets_find(sets, 3, 1039295901u, &last) == clone && last == (DksChrSet *)&spawned);
+    CHECK(dks_sets_find(sets, 3, 1039298905u, &last) == 0 && last == NULL);
+    CHECK(dks_sets_find(sets, 3, 1039298901u, &last) == clone && last == (DksChrSet *)&spawned);
     players.asked = 0;
-    CHECK(dks_sets_find(sets, 3, 1039295900u, &last) == boss && players.asked == 0); /* only the menu's set is asked again */
-    CHECK(dks_sets_find(sets, 3, 1039295902u, &last) == 0);
+    CHECK(dks_sets_find(sets, 3, 1039298900u, &last) == boss && players.asked == 0); /* only the menu's set is asked again */
+    CHECK(dks_sets_find(sets, 3, 1039298902u, &last) == 0);
 }
 
 static void fight_tests(void)
@@ -133,9 +133,9 @@ static void fight_tests(void)
     /* The fight's own scripts (SpawnKits.cs Column): the first stage, then partners, with their place in the fight's own
        list. Gael's scripts begin with the stage that isn't in that list. */
     CHECK(dks_parse_fight_line("c7200\t720\tGael\tc7200:720:720:0:0:0:1\tstart>b:0:0:1\t4:1039292937:20:1039292939:20:1039292681:60:"
-                               "1039295900:10|c7201:721:721:0:0:0:0:0:-1,c7200:720:720:1.807:0:-11.863:0:0:0\r\n", &f));
+                               "1039298900:10|c7201:721:721:0:0:0:0:0:-1,c7200:720:720:1.807:0:-11.863:0:0:0\r\n", &f));
     CHECK(f.scripts.rounds == 4 && f.scripts.start == 1039292937u && f.scripts.start_step == 20 && f.scripts.taken == 1039292939u &&
-          f.scripts.taken_step == 20 && f.scripts.done == 1039292681u && f.scripts.done_step == 60 && f.scripts.entity == 1039295900u &&
+          f.scripts.taken_step == 20 && f.scripts.done == 1039292681u && f.scripts.done_step == 60 && f.scripts.entity == 1039298900u &&
           f.scripts.entity_step == 10 && f.scripts.chars_len == 2);
     CHECK(f.scripts.chars[0].chr == 7201 && f.scripts.as[0] == -1 && f.scripts.chars[1].npc_param == 720 && f.scripts.as[1] == 0 &&
           f.scripts.chars[1].offset[2] == -11.863f && f.steps_len == 1);
