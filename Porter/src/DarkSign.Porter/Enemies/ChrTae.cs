@@ -61,7 +61,18 @@ public static class ChrTae
     public static readonly HashSet<int> LethalJumpTables = [12, 40, 46, 47, 69, 92];
 
     /// <summary>
-    /// A DS3 JumpTable event's parameters in Elden Ring's layout, or null when the flag does nothing (0). Both games lay
+    /// The one JumpTable flag whose number means another thing in each game (every case of both programs' handlers compared,
+    /// DS3 1.15.2 0x9AE3CC, Elden Ring 2.7.2 0x428C30, 2026-12-25). In DS3 124 lets the camera of the character that plays the
+    /// move look further up and down; in Elden Ring it turns the character's body over the length of the event. Yhorm, c6030
+    /// and c6200 have it in 70 events, idles and deaths among them.
+    /// <para>DS3 flags Elden Ring's handler passes over do no harm and come along: 41 ("an opening", which no character's script
+    /// asks for), 95 (set while a corpse fades) and 99.</para>
+    /// </summary>
+    public const int CameraLimitsJumpTable = 124;
+
+    /// <summary>
+    /// A DS3 JumpTable event's parameters in Elden Ring's layout, or null when the flag does nothing (0) or something else in
+    /// Elden Ring (<see cref="CameraLimitsJumpTable"/>). Both games lay
     /// it out alike (ChrActionFlag: s32 FlagType, f32 ArgA, s32 ArgB, u8 ArgC, u8 ArgD, s16 StateInfo), and every flag
     /// DS3's characters use has the same name in both games' TAE templates (DSAnimStudio TAE.Template.DS3.xml /
     /// TAE.Template.ER.xml; 38 flags over 16 DS3 characters, 2026-12-24). ArgD holds leftovers in DS3's files (0x55, 0xAA,
@@ -85,7 +96,7 @@ public static class ChrTae
     /// </summary>
     public static byte[]? JumpTable(byte[] ds3, int length)
     {
-        if (ds3.Length < 4 || BitConverter.ToInt32(ds3, 0) == 0)
+        if (ds3.Length < 4 || BitConverter.ToInt32(ds3, 0) is 0 or CameraLimitsJumpTable)
             return null;
         var bytes = (byte[])ds3.Clone();
         Array.Resize(ref bytes, Math.Max(length, 16));
