@@ -241,6 +241,10 @@ public static class SpellPort
             ParamDefaults.Set(row, "stamina", sp);
             ParamDefaults.Set(row, "mp_charge", mpCharge);
             ParamDefaults.Set(row, "stamina_charge", spCharge);
+            // What the spell counts as for effects that raise one kind of attack: 3 sorcery, 4 miracle, 10 pyromancy, the same in both
+            // games (no spell of Elden Ring's own is a 10, but its program and its "all attacks" talismans still know it). A
+            // pyromancy is cast like an incantation and counts as a pyromancy (Great Swamp Ring, not Morne's Ring).
+            ParamDefaults.Copy(source, "spEffectCategory", row, "spEffectCategory");
             ParamDefaults.Set(row, "sortId", (p.Sorcery ? 4900 : 6900) + sortIndex++);
             ParamDefaults.Set(row, "iconId", p.NewIconId > 0 ? p.NewIconId : ParamDefaults.Int(template, "iconId"));
             // The cast animations: DS3's own, as an Elden Ring cast type of their own.
