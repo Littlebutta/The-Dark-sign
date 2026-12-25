@@ -22,7 +22,8 @@ public static partial class MapPortChecks
         yield return ("lifts: a hull's faces point outwards, flat points give none, and a large mesh is split into sections whose boxes hold their faces", HullFacesAndSections);
         yield return ("objects: a still object's lone hull (a chair, a bench) becomes a mesh of its faces with Elden Ring's hit-material record and shape keys", StillHullsAsMeshes);
         yield return ("doors: bodies named after a moving bone get the door leaf's motion settings; the frame stays put", MovingBodies);
-        yield return ("doors: DS3 ObjActParam rows are copied at 70,000,000 + the DS3 ID, keys dropped, prompts Elden Ring lacks replaced", ObjActRows);
+        yield return ("doors: DS3 ObjActParam rows are copied at 70,000,000 + the DS3 ID, keys left for later, prompts Elden Ring lacks replaced", ObjActRows);
+        yield return ("doors: a DS3 locked door asks for its ported key; it opens without one only when nobody could get the key", DoorKeyRows);
         yield return ("doors: DS3 ObjAct events are placed for moving objects only, and get their flags when the scripts are converted", ObjActEvents);
     }
 
@@ -493,6 +494,62 @@ public static partial class MapPortChecks
             "the report says when no body follows a bone");
     }
 
+    private static void DoorKeyRows()
+    {
+        const PARAMDEF.DefType S32 = PARAMDEF.DefType.s32, U16 = PARAMDEF.DefType.u16, U8 = PARAMDEF.DefType.u8, S16 = PARAMDEF.DefType.s16;
+        (string, PARAMDEF.DefType, object)[] asks(PARAMDEF.DefType id, object none) =>
+            [("spQualifiedPassEventFlag", S32, 0), ("spQualifiedId", id, none), ("spQualifiedId2", id, none), ("spQualifiedType", U8, (byte)0), ("spQualifiedType2", U8, (byte)0)];
+        PARAM Door(params (int, (string, object)[])[] rows)
+        {
+            var table = PeopleParam("OBJ_ACT_PARAM_ST", asks(U16, (ushort)0), rows);
+            // Paramdex's name for the 40 bytes at +0x38, which start with the two IDs in 32 bits.
+            table.AppliedParamdef.Fields.Add(new PARAMDEF.Field(table.AppliedParamdef, PARAMDEF.DefType.dummy8, "pad2") { ArrayLength = 40 });
+            var full = new PARAM { ParamType = table.ParamType, Rows = [] };
+            full.ApplyParamdef(table.AppliedParamdef);
+            foreach (var old in table.Rows)
+            {
+                var row = new PARAM.Row(old.ID, old.Name, table.AppliedParamdef);
+                foreach (var c in old.Cells)
+                    row[c.Def.InternalName].Value = c.Value;
+                row["pad2"].Value = new byte[40];
+                ObjectPort.SetRequirement(row, 0, PeopleArmour.Cell(row, "spQualifiedType"), PeopleArmour.Cell(row, "spQualifiedId"));
+                full.Rows.Add(row);
+            }
+            return full;
+        }
+        var ds3 = PeopleParam("OBJ_ACT_PARAM_ST", asks(S16, (short)0),
+            (300310, [("spQualifiedType", 2), ("spQualifiedId", 4150)]),                                                   // one side only
+            (310300, [("spQualifiedType", 1), ("spQualifiedId", 2009), ("spQualifiedType2", 2), ("spQualifiedId2", 4150)]), // the key, or the other side
+            (340330, [("spQualifiedType", 1), ("spQualifiedId", 2014)]),
+            (340340, [("spQualifiedType", 1), ("spQualifiedId", 2099)]),                                                  // a key nothing holds
+            (340350, [("spQualifiedType", 1), ("spQualifiedId", 5), ("spQualifiedType2", 2), ("spQualifiedId2", 4150)]),   // a key that isn't ported
+            (3400340, [("spQualifiedType", 1), ("spQualifiedId", 2099), ("spQualifiedType2", 1), ("spQualifiedId2", 2015)])); // either key; one can be found
+        var er = new Dictionary<string, PARAM>
+        {
+            ["ObjActParam"] = Door([(ObjectPort.ObjActTemplateRow, [("spQualifiedType", 2), ("spQualifiedId", 4150)]),
+                .. ds3.Rows.Select(d => ((int)ObjectPort.ObjActRow(d.ID), d.ID == 300310 ? new (string, object)[] { ("spQualifiedType", 2), ("spQualifiedId", 4150) } : []))]),
+            ["ItemLotParam_map"] = PeopleParam("ITEMLOT_PARAM_ST", [.. Enumerable.Range(1, 8).SelectMany(i => new (string, PARAMDEF.DefType, object)[] { ($"lotItemId{i:D2}", S32, 0), ($"lotItemCategory{i:D2}", S32, 0) })],
+                (1, [("lotItemId03", 4_002_014), ("lotItemCategory03", 1)]), (2, [("lotItemId01", 4_002_099), ("lotItemCategory01", 2)])),
+            ["ShopLineupParam"] = PeopleParam("SHOP_LINEUP_PARAM", [("equipId", S32, 0), ("equipType", U8, (byte)0)],
+                (5, [("equipId", 4_002_009), ("equipType", 3)]), (6, [("equipId", 4_002_015), ("equipType", 3)])),
+        };
+        var log = DoorKeys.Apply(er.GetValueOrDefault, name => name == "ObjActParam" ? ds3 : null, id => id == 5 ? null : 4_000_000 + id);
+        (int, int, int, int) Asks(int ds3Id)
+        {
+            var row = er["ObjActParam"][(int)ObjectPort.ObjActRow(ds3Id)]!;
+            var wide = (byte[])row["pad2"].Value;
+            return (PeopleArmour.Cell(row, "spQualifiedType"), BitConverter.ToInt32(wide, 0), PeopleArmour.Cell(row, "spQualifiedType2"), BitConverter.ToInt32(wide, 4));
+        }
+        Expect(Asks(340330) == (1, 4_002_014, 0, 0) && PeopleArmour.Cell(er["ObjActParam"][70340330]!, "spQualifiedId") == 0, "a door asks for its ported key, written where Elden Ring reads a number this big");
+        Expect(Asks(310300) == (1, 4_002_009, 2, 4150) && PeopleArmour.Cell(er["ObjActParam"][70310300]!, "spQualifiedId2") == 4150, "a door that opens with the key or from its other side keeps both");
+        Expect(Asks(300310) == (2, 4150, 0, 0), "a one-way door is left alone");
+        Expect(Asks(340340) == (0, 0, 0, 0) && Asks(340350) == (0, 0, 0, 0) && log.Count == 2 && log[1].Contains("2099") && log[1].Contains("not ported"), "a door whose key nobody could get opens without one, and is named");
+        Expect(Asks(3400340) == (1, 4_002_015, 0, 0), "of two keys that open a door, the one that can be found");
+        er["ObjActParam"] = Door((70340330, []));
+        DoorKeys.Apply(er.GetValueOrDefault, name => name == "ObjActParam" ? ds3 : null, id => 4_000_000 + id, [1]);
+        Expect(Asks(340330) == (0, 0, 0, 0), "a key whose treasure has no part to lie on doesn't lock its door");
+    }
+
     private static void ObjActRows()
     {
         PARAMDEF Def(string type, params (PARAMDEF.DefType Type, string Name)[] fields)
@@ -544,9 +601,9 @@ public static partial class MapPortChecks
         Expect((byte)door["spQualifiedType"].Value == 2 && (ushort)door["spQualifiedId"].Value == 4150 && (int)door["actionButtonParamId"].Value == 7200, "the side check and a prompt Elden Ring has stay");
         Expect((uint)door["spQualifiedPassEventFlag"].Value == 0, "DS3's 'no flag' (-1) is Elden Ring's 0");
         var key = er[70300320];
-        Expect((byte)key["spQualifiedType"].Value == 0 && (ushort)key["spQualifiedId"].Value == 0, "a key requirement is dropped (keys aren't ported)");
+        Expect((byte)key["spQualifiedType"].Value == 0 && (ushort)key["spQualifiedId"].Value == 0, "a key requirement waits for the door keys step");
         Expect((int)key["actionButtonParamId"].Value == 7200 && (int)er[70300510]["actionButtonParamId"].Value == 8301, "missing prompts become the door or lever prompt");
-        Expect(notes.Single().Contains("1 key requirements dropped") && notes[0].Contains("2 prompts"), notes[0]);
+        Expect(notes.Single().Contains("1 key requirements left to the door keys step") && notes[0].Contains("2 prompts"), notes[0]);
         ObjectPort.AddObjActRows(er, ds3, buttons);
         Expect(er.Rows.Count == 4, "a second pass replaces its rows");
         // The one-way door's SpEffect check can't follow the scripts to 700,000,000 + the ID (the field is 16 bits

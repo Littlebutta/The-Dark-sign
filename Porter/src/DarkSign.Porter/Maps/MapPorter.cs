@@ -490,6 +490,7 @@ public static class MapPorter
                 return music.Summary;
             });
         Dictionary<int, SortedSet<uint>> playedFlags = [];
+        var unplacedLots = new HashSet<int>(); // the item lots of treasures whose part isn't there (map treasure, for the door keys)
         if (ported.Count > 0)
             Step(report, "event IDs", () =>
             {
@@ -505,7 +506,7 @@ public static class MapPorter
             // What the scripts teach (events and talk below) and the player's moves for it (player event animations).
             Step(report, "gestures", () => Gestures.Apply(ctx));
             Step(report, "map treasure", () => MapTreasure.Apply(ctx, ds3, ported.Select(p => p.Slot),
-                id => _partNames.GetValueOrDefault(id), lot => Ds3Ids.Current?.ItemLot(lot)));
+                id => _partNames.GetValueOrDefault(id), lot => Ds3Ids.Current?.ItemLot(lot), unplacedLots));
             Step(report, "events", () => MapEvents.Port(ctx, ds3, er, ported.Select(p => p.Slot).ToList(), cutscenes, f => playedFlags = f, music,
                 er => Numbered().Where(a => a.Er == er && a.Roster is not null).Select(a => (WaveRosters.ActiveFlag(a.Index), a.Roster!)).ToList()));
             if (enemyPort?.Scripts is { } enemyScripts)
@@ -545,6 +546,10 @@ public static class MapPorter
         // the flags move the way the scripts moved them, and a new map ID's copied files are already there).
         if (_talk is { UsedCount: > 0 } talk && ported.Count > 0)
             Step(report, "people talk", () => PortTalk(ctx, ds3, er, talk, ported.Select(p => p.Slot).ToList()));
+
+        // DS3's locked doors ask for their keys, once the lots and the shops that hold them are written.
+        if (ported.Count > 0)
+            Step(report, "door keys", () => PortDoorKeys(ctx, ds3, er, unplacedLots));
 
         // The way in from Elden Ring (RoundtableKeeper): DS3's Fire Keeper in the Roundtable Hold, after the people talk
         // (her converted script) and the bonfires (the travel lists her menu reuses).
@@ -900,7 +905,19 @@ public static class MapPorter
         return string.Join(Environment.NewLine, lines);
     }
 
-    /// <summary>A DS3 shop ware (equipType 0 weapon, 1 armour, 2 ring, 3 goods) -> the Elden Ring item, by the drops' rule.</summary>
+    /// <summary>Puts DS3's keys back on the ported locked doors (<see cref="DoorKeys"/>).</summary>
+    private static string PortDoorKeys(PorterContext ctx, GameArchives ds3, GameArchives er, IReadOnlyCollection<int> unplacedLots)
+    {
+        var lines = new List<string>();
+        var regulation = ActionButtons.LoadRegulation(ctx);
+        var ds3Params = ctx.LoadParams(PorterGame.DarkSouls3);
+        var items = TalkItems(ctx, ds3, er, regulation, ds3Params, lines);
+        lines = DoorKeys.Apply(regulation.Get, ds3Params.Get, goods => items(3, goods), unplacedLots);
+        regulation.Save(ctx.ModPath("regulation.bin"));
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    /// <summary>A DS3 item by type (0 weapon, 1 armour, 2 ring, 3 goods) and row -> the Elden Ring item, by the drops' rule.</summary>
     private static Func<int, int, int?> TalkItems(PorterContext ctx, GameArchives ds3, GameArchives er, ParamStore regulation, ParamStore? ds3Params, List<string> lines)
     {
         try
