@@ -2388,6 +2388,8 @@ public static class MapPorter
                 var erDefs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("er-common")));
                 var maps = MapSlots.All.Where(s => !s.Probe).Select(s => (s.Ds3, s.Er)).Distinct().ToList();
                 setupNote = Ds3Setup.AddTo(common, EMEVD.Read(ds3.Read(Ds3Setup.Ds3Common)), new EventPort(defs, erDefs, maps, flags));
+                MapStates.EnsureLoaded(ctx, ds3);
+                setupNote += "\n  " + VisitedMaps.AddTo(common, EMEVD.Read(ds3.Read(Ds3Setup.Ds3Common)), new EventPort(defs, erDefs, maps, flags));
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

@@ -26,9 +26,14 @@ public static partial class MapPortChecks
       { "index": 3, "instrs": [
         { "name": "IF Event Flag", "index": 0, "args": [
           { "name": "Result Condition Group", "type": 3 }, { "name": "Desired Flag State", "type": 0 }, { "name": "Target Event Flag Type", "type": 0 }, { "name": "Target Event Flag ID", "type": 2 } ] },
+        { "name": "IF Player In/Out Map", "index": 8, "args": [
+          { "name": "Result Condition Group", "type": 3 }, { "name": "Should Player Be Inside", "type": 0 }, { "name": "Area ID", "type": 0 }, { "name": "Block ID", "type": 0 } ] },
+        { "name": "IF Map Ceremony State", "index": 28, "args": [
+          { "name": "Result Condition Group", "type": 3 }, { "name": "Desired State", "type": 0 }, { "name": "Area ID", "type": 0 }, { "name": "Block ID", "type": 0 }, { "name": "Ceremony ID", "type": 1 } ] },
         { "name": "IF Something Elden Ring Lacks", "index": 99, "args": [ { "name": "Result Condition Group", "type": 3 } ] },
         { "name": "IF Game Cycle", "index": 17, "args": [
           { "name": "Result Condition Group", "type": 3 }, { "name": "Comparison Type", "type": 0 }, { "name": "Completed Game Cycles Threshold", "type": 0 } ] } ] },
+      { "index": 11, "instrs": [ { "name": "IF Player Standing On Hit", "index": 2, "args": [ { "name": "Result Condition Group", "type": 3 }, { "name": "Hit Entity ID", "type": 5 } ] } ] },
       { "index": 2000, "instrs": [
         { "name": "Initialize Event", "index": 0, "args": [ { "name": "Event Slot ID", "type": 5 }, { "name": "Event ID", "type": 2 }, { "name": "Parameters", "type": 2 } ] } ] },
       { "index": 2003, "instrs": [
@@ -57,8 +62,12 @@ public static partial class MapPortChecks
       { "index": 3, "instrs": [
         { "name": "IF Event Flag", "index": 0, "args": [
           { "name": "Result Condition Group", "type": 3 }, { "name": "Desired Flag State", "type": 0 }, { "name": "Target Event Flag Type", "type": 0 }, { "name": "Target Event Flag ID", "type": 2 } ] },
+        { "name": "IF Player In/Out Map", "index": 8, "args": [
+          { "name": "Result Condition Group", "type": 3 }, { "name": "Should Player Be Inside", "type": 0 }, { "name": "Area ID", "type": 3 }, { "name": "Block ID", "type": 3 },
+          { "name": "Region ID", "type": 3 }, { "name": "Index ID", "type": 3 } ] },
         { "name": "IF Game Cycle", "index": 17, "args": [
           { "name": "Result Condition Group", "type": 3 }, { "name": "Comparison Type", "type": 0 }, { "name": "Completed Game Cycles Threshold", "type": 0 } ] } ] },
+      { "index": 11, "instrs": [ { "name": "IF Player Standing On Hit", "index": 2, "args": [ { "name": "Result Condition Group", "type": 3 }, { "name": "Hit Entity ID", "type": 2 } ] } ] },
       { "index": 2000, "instrs": [
         { "name": "Initialize Event", "index": 0, "args": [ { "name": "Event Slot ID", "type": 5 }, { "name": "Event ID", "type": 2 }, { "name": "Parameters", "type": 2 } ] } ] },
       { "index": 2003, "instrs": [
@@ -76,6 +85,57 @@ public static partial class MapPortChecks
     {
         yield return ("common: the rest of DS3's common.emevd runs in a DS3 run, each event numbered as its own DS3 flag (slots as one saved range)", Ds3CommonEvents);
         yield return ("setup: DS3's new-game events (started by DS3's common event 50, flags only) run from Elden Ring's event 0, once per save on a saved flag", Ds3NewGameSetup);
+        yield return ("visited maps: DS3's common event 130 becomes one event per place, which sets the place's flag as the player gets there", VisitedMapFlags);
+    }
+
+    private static void VisitedMapFlags()
+    {
+        static EMEVD.Instruction M(int bank, int id, params object[] args) => new(bank, id, args);
+        static EMEVD.Instruction Start(int slot, byte area, int floor, short ceremony) =>
+            M(2000, 0, slot, 130u, area, (byte)0, (byte)0, (byte)0, floor, ceremony, (short)0, -1);
+        var ds3 = new EMEVD(EMEVD.Game.DarkSouls3);
+        var start = new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default);
+        start.Instructions.AddRange([Start(0, 40, 4004110, 0), Start(14, 40, 4004111, 10), Start(3, 33, 3304110, 0), M(2000, 0, 0, 9000u, 0u)]);
+        ds3.Events.Add(start);
+        var visited = new EMEVD.Event(VisitedMaps.Ds3Event, EMEVD.Event.RestBehaviorType.Default);
+        visited.Instructions.AddRange([M(3, 28, (sbyte)1, (byte)1, (byte)0, (byte)0, (ushort)0), M(11, 2, (sbyte)1, 0)]);
+        ds3.Events.Add(visited);
+
+        var places = VisitedMaps.Places(ds3);
+        Expect(places.SequenceEqual([new(0, 40, 0, 4004110, 0), new(3, 33, 0, 3304110, 0), new(14, 40, 0, 4004111, 10)]), "places: " + string.Join("; ", places));
+
+        (EMEVD Common, FlagMap Flags, string Line) Port()
+        {
+            var common = new EMEVD(EMEVD.Game.Sekiro);
+            common.Events.Add(new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default));
+            var flags = new FlagMap();
+            var maps = new List<(MapId, MapId)> { (Ds3Id, ErId), (new MapId(33, 0, 0, 0), new MapId(45, 4, 0, 0)) };
+            string line = "";
+            for (int build = 0; build < 2; build++) // a second build replaces, never doubles
+                line = VisitedMaps.AddTo(common, ds3, new EventPort(Emedf.Parse(Ds3SetupDefs), Emedf.Parse(ErSetupDefs), maps, flags));
+            return (common, flags, line);
+        }
+        static uint Asked(EMEVD.Instruction i, int at) => BitConverter.ToUInt32(i.ArgData, at);
+
+        // Without states Cemetery of Ash is always as it first is, and never the Untended Graves.
+        var (common, flags, line) = Port();
+        var events = common.Events.Where(e => e.ID != 0).ToList();
+        Expect(events.Count == 2 && line.Contains("2 of 3") && line.Contains("144 (m40_00)"), line);
+        Expect(common.Events[0].Instructions.Select(i => (long)Asked(i, 4)).SequenceEqual(events.Select(e => e.ID)), "each is started once");
+        var road = events[1].Instructions;
+        Expect(road[0] is { Bank: 1003, ID: 2 } && Asked(road[0], 4) == flags.Flags[133], "over once its flag is on");
+        Expect(road[1] is { Bank: 3, ID: 8 } && road[1].ArgData[2] == 45 && road[1].ArgData[3] == 4, "asks for the ported map");
+        Expect(road[2] is { Bank: 11, ID: 2 } && road[2].ArgData[0] == 1, "and the floor");
+        Expect(road[^1] is { Bank: 2003, ID: 66 } && Asked(road[^1], 4) == flags.Flags[133], "sets the flag the maps' scripts read");
+
+        // With them it asks for the state too.
+        WithStates(() =>
+        {
+            var (withStates, stateFlags, stateLine) = Port();
+            var graves = withStates.Events.Single(e => e.Instructions.Count > 0 && e.ID != 0 && Asked(e.Instructions[^1], 4) == stateFlags.Flags[144]);
+            Expect(stateLine.Contains("3 of 3"), stateLine);
+            Expect(graves.Instructions[3] is { Bank: 3, ID: 0 } i && Asked(i, 4) == MapStates.StateFlag(M40States(), 10), "the Untended Graves' flag asks for that state");
+        }, M40States());
     }
 
     private static void Ds3NewGameSetup()

@@ -22,7 +22,7 @@ namespace DarkSign.Porter.Maps;
 /// <para><b>Left out.</b> Events with a line Elden Ring has no form of that decides what they do (EventPort drops
 /// them; the lines that start them become no-ops), events that wait for something after a warp (the warp's load
 /// starts common.emevd over, so those steps would never run: <see cref="RunEvents.WaitsAfterWarp"/>), and
-/// <see cref="Ds3Setup"/>'s new-game events, which Elden Ring's event 0 already starts.</para>
+/// <see cref="Ds3Setup"/>'s new-game events and <see cref="VisitedMaps"/>, which Elden Ring's event 0 already starts.</para>
 /// </summary>
 public static class Ds3Common
 {
@@ -113,6 +113,8 @@ public static class Ds3Common
 
         var byId = ds3.Events.GroupBy(e => e.ID).ToDictionary(g => g.Key, g => g.First());
         var setup = Ds3Setup.SetupEvents(ds3).Select(e => e.ID).ToHashSet();
+        if (VisitedMaps.Places(ds3).Count > 0)
+            setup.Add(VisitedMaps.Ds3Event);
         var reachable = Reachable(ds3).Where(byId.ContainsKey).ToList();
         var porting = reachable.Where(id => !setup.Contains(id)).ToList();
         var entries = PlaceIds(porting, MaxSlots(ds3), flags);
@@ -170,11 +172,11 @@ public static class Ds3Common
                          + (kept.Contains(e.Er) ? e.SavedRange ? "ported" : "ported (event range: own flag may not be saved)"
                             : afterWarp.Contains(e.Er) ? "left out: waits after a warp" : "left out: a line with no Elden Ring form"));
             foreach (var id in setup.Where(reachable.Contains))
-                rows.Add($"{id}\t\t\tDS3 setup event (Ds3Setup)");
+                rows.Add($"{id}\t\t\t{(id == VisitedMaps.Ds3Event ? "one event per place (VisitedMaps)" : "DS3 setup event (Ds3Setup)")}");
         }
         var misses = port.Stats.Unconverted.OrderByDescending(kv => kv.Value).Take(8).Select(kv => $"{kv.Key} x{kv.Value}");
         return $"DS3 common: {ported} of {reachable.Count} events DS3's event 0/50 start ported to common.emevd (start in a DS3 run only)"
-               + (setup.Count > 0 ? $", {setup.Count(reachable.Contains)} are the new-game setup events" : "")
+               + (setup.Count > 0 ? $", {setup.Count(reachable.Contains)} are events of their own (new-game setup, visited maps)" : "")
                + (dropped.Count > 0 ? $"; left out (no Elden Ring form): {dropped.Count} ({string.Join(", ", dropped.Take(20))}{(dropped.Count > 20 ? ", ..." : "")})" : "")
                + (warped.Count > 0 ? $"; left out (waits after a warp): {string.Join(", ", warped)}" : "")
                + (unsaved.Count > 0 ? $"; {unsaved.Count} in the event range (slot range not placeable): {string.Join(", ", unsaved.Take(20))}" : "")
