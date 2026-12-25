@@ -364,6 +364,34 @@ public static class AiSelfTest
             && lo.Instructions[7] == Op(27, 2, 2, 0) && lo.Constants[HksChunk.Bx(lo.Instructions[1])].AsString == "TARGET_SELF" && lo.Instructions[2] == Op(0, 5, 1, 0)
             && LUAGNL.Read(wolfCommon.Files.First(f => f.ID == 1000000).Bytes).Globals.Contains("Ds3_IsLockOnTarget") && !ai.ReportLines().Any(l => l.Contains("engine_calls")));
 
+        // A logic of a DS3 enemy's own starts as Elden Ring's common one does (OwnLogic): notes cleared, ladders seen to.
+        BND4 startCommon(params string[] functions) => Binder((1000, "goal_list.lua", List(("GOAL_COMMON_Wait", 2000))), (1001, "logic_list.lua", List(("LOGIC_ID_Common10000", 10000))),
+            (1002, "common_logic_func.lua", Script([], [.. functions.Select(f => (f, Reads()))])), (1000000, "aiCommon.luagnl", new LUAGNL(false, true).Write()));
+        var ownDs3 = Binder((1000, "goal_list.lua", List(("GOAL_COMMON_Wait", 2000))), (1001, "logic_list.lua", List(("LOGIC_ID_Wolf604000", 604000), ("LOGIC_ID_Hole123000", 123000))),
+            (1002, "common_logic_func.lua", Script([], (OwnLogic.Shared, Reads()))));
+        var ownMap = Binder((1100, "604000_logic.lua", Script([], ("Wolf604000_Logic", Reads(OwnLogic.Shared)))), (1101, "123000_logic.lua", Script([], ("Hole123000_Logic", Reads("GOAL_COMMON_Wait")))));
+        (AiPort Ai, string[] Wolf, HksChunk.Function? Start, bool Listed) started(params string[] functions)
+        {
+            var port = new AiPort(startCommon(functions), new DCX.NoCompressionInfo(), _ => false, [("/script/aicommon.luabnd.dcx", ownDs3), ("/script/m45_00_00_00.luabnd.dcx", ownMap)]);
+            port.PortLogic(604000);
+            port.PortLogic(123000);
+            var files = port.Finish();
+            var common = files.FirstOrDefault(o => o.Path == AiPort.CommonPath).Bytes is { } c ? BND4.Read(c) : null;
+            return (port, [.. HksChunk.ReadGlobals(HksChunk.Read(BND4.Read(files.First(o => o.Path == AiPort.LogicPath(604000)).Bytes).Files[0].Bytes).GlobalFunctions()["Wolf604000_Logic"])],
+                common?.Files.FirstOrDefault(f => ItemText.Leaf(f.Name) == "own_logic_ds3.lua") is { } o ? HksChunk.Read(o.Bytes).GlobalFunctions().GetValueOrDefault(OwnLogic.Name) : null,
+                common is not null && LUAGNL.Read(common.Files.First(f => f.ID == 1000000).Bytes).Globals.Contains(OwnLogic.Name));
+        }
+        var ownStart = started([.. OwnLogic.Calls]);
+        Check("AI: a DS3 logic that hands over to the shared one clears the notes and sees to ladders first, as Elden Ring's common logic does; one that doesn't hand over stays",
+            ownStart.Wolf.SequenceEqual([OwnLogic.Name]) && ownStart.Listed && ownStart.Ai.ReportLines().Any(l => l.Contains("1 logics of DS3's own start") && l.Contains("604000_logic.lua"))
+            && ownStart.Start is { } start && start.Fixed[5] == 1 && start.Fixed[7] == 3
+            && start.Instructions.Where(i => HksChunk.Op(i) == 5).Select(i => start.Constants[HksChunk.Bx(i)].AsString).SequenceEqual(OwnLogic.Calls)
+            // "if the second says it did something, that was all": true goes on to the jump over the last call.
+            && start.Instructions[5] == Op(25, 1, 2, 2) && start.Instructions[6] == Op(24, 1, 1, 0) && start.Instructions[7] == PathActs.JumpTo(7, 9)
+            && start.Instructions[8] == PathActs.JumpTo(8, 12) && start.Instructions[12] == HksChunk.Return && start.Instructions.Count == 13);
+        var ownMissing = started(OwnLogic.Shared);
+        Check("AI: ... and hands over as before when Elden Ring's shared scripts lack those two", ownMissing.Wolf.SequenceEqual([OwnLogic.Shared]) && ownMissing.Start is null);
+
         // DS3 loads a map's scripts into one place: of two functions of one name the last counts for both (AiPort.LastDefinitions).
         // The serpent-men's second script comes after the first in their map; two maps that disagree settle nothing.
         byte[] serpent(string act, string dodge) => Script(["RegisterTableGoal", "GOAL_Serpent_139010_Battle"], ("Serpent_Act", Reads(act)), ("Serpent_Dodge", Reads(dodge)));

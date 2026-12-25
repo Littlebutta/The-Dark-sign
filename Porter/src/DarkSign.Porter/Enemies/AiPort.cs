@@ -624,6 +624,11 @@ public sealed class AiPort
         if (name is not null)
             _newLogics[name] = er;
         Needs(script);
+        if (script.Reads.Contains(OwnLogic.Shared) && OwnLogic.Calls.All(_erFunctions.ContainsKey))
+        {
+            _ownLogics.Add(script.Leaf);
+            _liftedNames.Add(OwnLogic.Name);
+        }
         _outputs.Add((LogicPath(er), () => MakeBinder(script, LogicPath(er), $"{er:D6}_logic", [(ds3Logic, er)])));
         return (er, er == ds3Logic ? "" : $"logic {ds3Logic} is {er} in Elden Ring");
     }
@@ -801,6 +806,9 @@ public sealed class AiPort
 
     private static readonly IReadOnlyDictionary<string, string> GestureNames =
         Gestures.ToDictionary(g => $"NPC_ATK_Gesture{g.Key:00}", g => $"NPC_ATK_Gesture{g.Value:00}", StringComparer.Ordinal);
+
+    /// <summary>The ported logics that hand over to Elden Ring's shared one, by way of <see cref="OwnLogic"/>'s function.</summary>
+    private readonly SortedSet<string> _ownLogics = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly SortedDictionary<string, int> _gestureRewrites = new(StringComparer.OrdinalIgnoreCase);
 
@@ -1009,6 +1017,7 @@ public sealed class AiPort
         int r = chunk.RenameGlobalReads(_ds3Renamed);
         if (r > 0)
             _renameRewrites[leaf] = r;
+        int o = _ownLogics.Contains(leaf) ? chunk.RenameGlobalReads(new Dictionary<string, string> { [OwnLogic.Shared] = OwnLogic.Name }) : 0;
         int b = chunk.RenameGlobalReads(GestureNames);
         if (b > 0)
             _gestureRewrites[leaf] = b;
@@ -1039,7 +1048,7 @@ public sealed class AiPort
         int p = MapNumbers.Renumber(chunk, _places);
         if (p > 0)
             _placeRewrites[leaf] = p;
-        return r + b + e + g + n + m + p == 0 ? bytes : chunk.Write();
+        return r + o + b + e + g + n + m + p == 0 ? bytes : chunk.Write();
     }
 
     // Lua 5.0 instructions (the AI files' "\x1bLua" 0x50 header): opcode bits 0-5, C bits 6-14, B bits 15-23, A bits
@@ -1342,6 +1351,11 @@ public sealed class AiPort
             bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + "engine_calls_ds3.lua", HksChunk.Lifted(goals, functions).Write()));
             added.AddRange(functions.Select(f => f.Item1));
         }
+        if (_ownLogics.Count > 0)
+        {
+            bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + "own_logic_ds3.lua", HksChunk.Lifted(goals, [(OwnLogic.Name, OwnLogic.Build(goals.Main))]).Write()));
+            added.Add(OwnLogic.Name);
+        }
         // Lifted functions before the DS3 files that came along whole: those files' main chunks call some of them as they
         // load (Gunda_battle.lua registers Gundyr's goal with RegisterTableGoal), and the binder loads in ID order. Up to
         // 2026-11-27 the lifted files came last, a nil call stopped Gunda_battle.lua loading, and Gundyr stood still.
@@ -1435,6 +1449,7 @@ public sealed class AiPort
         yield return $"# {_longerCallRewrites.Values.Sum()} calls in {_longerCallRewrites.Count} scripts given the value Elden Ring asks for on top of DS3's ({string.Join(", ", LongerCalls.Keys)}): " +
                      $"{string.Join(", ", _longerCallRewrites.Select(r => $"{r.Key} ({r.Value})"))}" +
                      (_longerCallsLeft > 0 ? $"; FAIL {_longerCallsLeft} calls with another number of values (HksChunk.AddArguments): Elden Ring refuses them and those scripts stop there" : "");
+        yield return $"# {_ownLogics.Count} logics of DS3's own start as Elden Ring's common one does (notes cleared, ladders, falls, sleep): {string.Join(", ", _ownLogics)}";
         yield return $"# {_replaced.Count} DS3 functions another script of the same map replaces, ported as the last one: {string.Join(", ", _replaced)}";
         yield return $"# {_gestureRewrites.Values.Sum()} gestures in {_gestureRewrites.Count} people's scripts asked for by Elden Ring's number for DS3's gesture: {string.Join(", ", _gestureRewrites.Select(r => $"{r.Key} ({r.Value})"))}";
         yield return _pathActs ? "# DS3's acts for a way that ends short of the target (wait, walk about) added to Elden Ring's shared scripts"
