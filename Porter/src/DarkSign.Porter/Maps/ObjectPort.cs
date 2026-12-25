@@ -1621,9 +1621,9 @@ public sealed class ObjectPort
             // DS3's scripts register each ladder by its entity (Register Ladder, converted to Elden Ring's); the
             // asset row says the asset is one, as DS3's ObjectParam row did.
             Set(row, "isLadder", (byte)(asset.Ladder ? 1 : 0));
-            // An object that breaks (Breaks): DS3's hit points and defence (the same fields in both games), and the
-            // settings of Elden Ring's own crates (AEG099_200, AEG001_290: behaviorType 0, pieces fading 1.5 s after
-            // they land, over 3 s). Others keep the template's hp -1: they never break.
+            // An object that breaks (Breaks): DS3's hit points and defence (the same fields in both games), and
+            // behaviorType 0 like Elden Ring's own crates (AEG099_200, AEG001_290). Others keep the template's hp -1:
+            // they never break. What breaking looks and sounds like, and the rest of DS3's settings: ObjectActs.
             if (asset.Breaks && asset.Collision)
             {
                 Set(row, "hp", (short)Math.Clamp(asset.Hp, 1, short.MaxValue));
@@ -1631,8 +1631,6 @@ public sealed class ObjectPort
                 Set(row, "isBreakByPlayerCollide", (byte)(asset.BreakByPlayerCollide ? 1 : 0));
                 Set(row, "isAnimBreak", (byte)0);
                 Set(row, "behaviorType", (byte)0);
-                Set(row, "FragmentInvisibleWaitTime", 1.5f);
-                Set(row, "FragmentInvisibleTime", 3f);
             }
             // Its own sound bank (aegGGG_NNN), loaded with it as Elden Ring's door and lift load theirs; the others
             // keep the template's.

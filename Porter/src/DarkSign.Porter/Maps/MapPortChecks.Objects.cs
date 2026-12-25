@@ -28,7 +28,8 @@ public static partial class MapPortChecks
         yield return ("objects: a model DS3's scripts register as a ladder (Register Ladder on its part or its entity group) is a ladder; parameterized lines are not followed", ScriptLadderModels);
         yield return ("objects: a model a DS3 script animates, in a map line or through a common event it is passed to (kick-down ladders, common_func 20005640), is known", ScriptAnimatedModels);
         yield return ("script poses: a pose a script asks of a posed part (a cut bridge's fall) gets a copy, a group, an event that swaps it in, and constructor lines that hide it", ScriptPoseSwaps);
-        yield return ("breakables: an object that breaks in pieces gets DS3's hit points and defence and Elden Ring's crate settings; its pieces are found by binder ID (201/301) and fall freely", ObjectBreakRows);
+        yield return ("object behaviour: a burning chair, a standing wall, a candlestick and a far copy get DS3's fire, dust, noise, floor, camera and path settings, and what wasn't ported is named", ObjectBehaviour);
+        yield return ("breakables: an object that breaks in pieces gets DS3's hit points and defence and can break; its pieces are found by binder ID (201/301) and fall freely", ObjectBreakRows);
         yield return ("objects: a param def that differs from the game's only in its data version number still applies (1.0.326 lost every object to it)", DefVersionFit);
     }
 
@@ -754,11 +755,87 @@ public static partial class MapPortChecks
             "the script's fall line starts the fall's event");
     }
 
+    private static void ObjectBehaviour()
+    {
+        var defs = new Dictionary<PARAM, PARAMDEF>();
+        PARAM Table(string type, params string[] fields)
+        {
+            var def = new PARAMDEF { ParamType = type, DataVersion = 1 };
+            foreach (var name in fields)
+                def.Fields.Add(new PARAMDEF.Field(def, name.EndsWith('f') ? PARAMDEF.DefType.f32 : PARAMDEF.DefType.s32, name.TrimEnd('f')));
+            var table = new PARAM { ParamType = type, Rows = [] };
+            defs[table] = def;
+            return table;
+        }
+        PARAM.Row Row(PARAM table, int id, params (string Field, double Value)[] cells)
+        {
+            var row = new PARAM.Row(id, "", defs[table]);
+            foreach (var (field, value) in cells)
+                row[field].Value = Convert.ChangeType(value, row[field].Value!.GetType());
+            table.Rows.Add(row);
+            return row;
+        }
+        string[] four = ["0", "1", "2", "3"], fires = ["", "_1", "_2", "_3"];
+        var ds3 = Table("OBJECT_PARAM_ST", ["HP", "materialId", "isAttackBacklash", "isAnimPauseOnRemoPlay", "isDisableBreakForFirstAppear", "UnkBool3", "mapRelated", "IsBreakByCollide2",
+            "breakSfxId", "behParamId0", "HavokSystem_Wind", "HavokSystem_BreakObj", "WindEffectRatef", "Unk7f", "breakObjRatef", "burnLifeTimef", "breakUpdatef", "burnInterval", "Unk20", "Unk22",
+            "BurnBehaviorTimef", "aiSoundParamId", "Unk32f", "Unk33f",
+            .. four.SelectMany(i => new[] { $"burnVfxId{i}", $"burnBehaviorId{i}", $"BurnTimeBegin{i}f", $"BurnTimeEnd{i}f" })]);
+        var er = Table("ASSET_GEOMETORY_PARAM_ST", ["behaviorType", "isAttackBacklash", "isAnimPauseOnRemoPlay", "windEffectType_0", "windEffectType_1", "windEffectRate_0f", "windEffectRate_1f",
+            "isBreakByEnemyCollide", "isBreak_ByChrRide", "isDisableBreakForFirstAppear", "breakStopTimef", "breakSfxId", "breakSfxCpId", "FragmentInvisibleWaitTimef", "FragmentInvisibleTimef",
+            "BreakAiSoundID", "overrideMaterialId", "collisionType", "navimeshFlag", "navimeshFlag_after", "isBurn", "burnTimef", "burnBraekRatef", "burnBulletInterval", "burnBulletDelayTimef",
+            .. fires.SelectMany(i => new[] { $"burnSfxId{i}", $"burnBulletBehaviorId{i}", $"burnSfxDelayTimeMin{i}f", $"burnSfxDelayTimeMax{i}f" })]);
+        (string, double)[] ruin = [("behaviorType", 1), ("isAttackBacklash", 1), ("breakStopTime", 30), ("breakSfxId", -1), ("overrideMaterialId", -1), .. fires.Select(i => ($"burnSfxId{i}", -1d))];
+        (string, double)[] none = [("breakSfxId", -1), ("behParamId0", -1), .. four.SelectMany(i => new[] { ($"burnVfxId{i}", -1d), ($"burnBehaviorId{i}", -1d) })];
+
+        var chair = Row(ds3, 304854, [.. none, ("HP", 1), ("materialId", 4), ("mapRelated", 1), ("IsBreakByCollide2", 1), ("UnkBool3", 1), ("breakSfxId", 810000), ("behParamId0", 200),
+            ("Unk20", 1), ("Unk33", 5), ("aiSoundParamId", 3010), ("burnLifeTime", 15), ("breakUpdate", 0.5), ("burnInterval", 9999), ("BurnBehaviorTime", 10),
+            ("burnVfxId0", 830062), ("burnVfxId1", 830061), ("burnBehaviorId0", 9950), ("BurnTimeBegin1", 5), ("BurnTimeEnd1", 10)]);
+        var wall = Row(ds3, 301896, [.. none, ("HP", -1), ("materialId", -1), ("isAttackBacklash", 1), ("mapRelated", 1), ("burnLifeTime", 15), ("burnVfxId0", 830065), ("Unk20", 2), ("breakSfxId", 7)]);
+        var candle = Row(ds3, 344859, [.. none, ("HP", 1), ("Unk22", 1), ("Unk20", 4), ("aiSoundParamId", 3020)]);
+        var bonfire = Row(ds3, 100, [.. none, ("HP", -1), ("mapRelated", 1), ("burnLifeTime", 30), ("Unk22", 4)]);
+        Expect(ObjectActs.MissingFields(er, ds3).Count == 0, $"the settings' names are the tables' ({string.Join(", ", ObjectActs.MissingFields(er, ds3))})");
+        Expect(ObjectActs.WantedEffects(ds3).SetEquals([810000, 810030, 830061, 830062, 830065]) && ObjectActs.WantedBehaviors(ds3).SetEquals([9950]),
+            $"the dust and flames to convert, with the dust of an object that names none ({string.Join(" ", ObjectActs.WantedEffects(ds3))})");
+
+        var tally = new ObjectActs.Tally();
+        var ported = new ObjectActs.Ported(id => id is 830061 or 830065 ? null : 900_000_000 + id, id => 1_600_000_000 + id, id => 2_000_000 + id);
+        PARAM.Row Filled(int id, PARAM.Row source, bool breaks, bool solid = true, bool near = true)
+        {
+            var row = Row(er, id, ruin);
+            ObjectActs.Fill(row, source, solid, breaks, near, ported, tally);
+            return row;
+        }
+        double V(PARAM.Row row, string field) => Convert.ToDouble(row[field].Value);
+
+        var a = Filled(920000, chair, breaks: true);
+        Expect(V(a, "isBurn") == 1 && V(a, "behaviorType") == 0 && V(a, "burnTime") == 15 && V(a, "burnBraekRate") == 0.5 && V(a, "burnBulletInterval") == 9999 && V(a, "burnBulletDelayTime") == 10
+               && V(a, "burnSfxId") == 900_830_062 && V(a, "burnSfxId_1") == -1 && V(a, "burnSfxDelayTimeMin_1") == 5 && V(a, "burnSfxDelayTimeMax_1") == 10 && V(a, "burnBulletBehaviorId") == 1_600_009_950,
+            "a chair burns as in DS3 and lights its neighbours; a flame that wasn't converted stays off");
+        Expect(V(a, "breakSfxId") == 900_810_000 && V(a, "breakSfxCpId") == 200 && V(a, "BreakAiSoundID") == 2_003_010 && V(a, "breakStopTime") == 0 && V(a, "FragmentInvisibleTime") == 5
+               && V(a, "isBreakByEnemyCollide") == 1 && V(a, "isBreak_ByChrRide") == 1 && V(a, "isAttackBacklash") == 0 && V(a, "overrideMaterialId") == HitMaterials.Map(4)
+               && V(a, "navimeshFlag") == 1 && V(a, "navimeshFlag_after") == 0 && V(a, "collisionType") == 0,
+            "it breaks under an enemy or a foot with DS3's dust, noise and pieces, throws no blade back, and enemies path through it");
+        var b = Filled(920001, wall, breaks: false);
+        Expect(V(b, "isBurn") == 1 && V(b, "behaviorType") == 0 && V(b, "burnSfxId") == -1 && V(b, "breakSfxId") == -1 && V(b, "isAttackBacklash") == 1 && V(b, "overrideMaterialId") == -1
+               && V(b, "navimeshFlag") == 2 && V(b, "navimeshFlag_after") == 2 && V(b, "BreakAiSoundID") == 0,
+            "a wall that never breaks burns too, keeps its own material and stays shut to paths");
+        var c = Filled(920002, candle, breaks: true);
+        Expect(V(c, "collisionType") == ObjectActs.NoCameraCollision && V(c, "navimeshFlag") == 2 && V(c, "navimeshFlag_after") == 0 && V(c, "breakSfxId") == 900_810_030 && V(c, "isBurn") == 0 && V(c, "behaviorType") == 1,
+            "the camera passes a candlestick, which blocks paths until it is broken and raises both games' default dust");
+        var d = Filled(920003, bonfire, breaks: false);
+        Expect(V(d, "isBurn") == 0 && V(d, "behaviorType") == 1 && V(d, "collisionType") == 0, "a bonfire, whose burning shows nothing, stays as it was, and a rare collision type stays ordinary");
+        var e = Filled(920004, chair, breaks: false, solid: false);
+        var f = Filled(920005, wall, breaks: false, near: false);
+        Expect(V(e, "isBurn") == 0 && V(e, "navimeshFlag") == 0 && V(e, "breakSfxId") == -1 && V(e, "isAttackBacklash") == 0 && V(f, "isBurn") == 0 && V(f, "behaviorType") == 1,
+            "without collision nothing breaks, burns or blocks; a far copy doesn't burn");
+        Expect(tally.NoEffect.SetEquals([830061, 830065]) && tally.NoBehavior.Count == 0 && tally.Models("burn") == 2 && tally.Summary.Contains("830061"), tally.Summary);
+        Expect(ObjectActs.PathFlags(3) == (3, 3) && ObjectActs.PathFlags(0) == (0, 0), "the other path flags");
+    }
+
     private static void ObjectBreakRows()
     {
         var def = new PARAMDEF { ParamType = "ASSET_GEOMETORY_PARAM_ST", DataVersion = 1 };
-        foreach (var (type, name) in new[] { (PARAMDEF.DefType.u8, "behaviorType"), (PARAMDEF.DefType.s16, "hp"), (PARAMDEF.DefType.u16, "defense"),
-                     (PARAMDEF.DefType.f32, "FragmentInvisibleWaitTime"), (PARAMDEF.DefType.f32, "FragmentInvisibleTime") })
+        foreach (var (type, name) in new[] { (PARAMDEF.DefType.u8, "behaviorType"), (PARAMDEF.DefType.s16, "hp"), (PARAMDEF.DefType.u16, "defense") })
             def.Fields.Add(new PARAMDEF.Field(def, type, name) { Default = name == "hp" ? -1 : 0 });
         foreach (var name in new[] { "isBreakByPlayerCollide", "isAnimBreak", "isLadder", "isMoveObj" })
             def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, name) { BitSize = 1 });
@@ -776,8 +853,7 @@ public static partial class MapPortChecks
         var wall = param[920001];
         Expect((short)chair["hp"].Value == 1 && (ushort)wall["defense"].Value == 90 && (byte)wall["isBreakByPlayerCollide"].Value == 1 && (byte)chair["isBreakByPlayerCollide"].Value == 0,
             "DS3's hit points, defence and break-by-collide");
-        Expect((byte)chair["behaviorType"].Value == 0 && (float)chair["FragmentInvisibleWaitTime"].Value == 1.5f && (float)chair["FragmentInvisibleTime"].Value == 3f,
-            "Elden Ring's crate settings (behaviorType 0, pieces fade)");
+        Expect((byte)chair["behaviorType"].Value == 0, "behaviorType 0, as Elden Ring's crates have");
         Expect((short)param[920002]["hp"].Value == -1 && (short)param[920003]["hp"].Value == -1 && (byte)param[920003]["behaviorType"].Value == 1,
             "an object that breaks by animation, and a still one, never break");
         Expect((byte)param[920004]["isLadder"].Value == 1 && (byte)param[920004]["behaviorType"].Value == 0,

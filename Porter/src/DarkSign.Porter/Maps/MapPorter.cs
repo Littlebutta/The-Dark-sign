@@ -440,10 +440,25 @@ public static class MapPorter
                 {
                     report.AppendLine($"enemy params: script item lots and behaviours not read ({ex.Message}); the scripts keep DS3's numbers");
                 }
+            // What burning objects light their neighbours with (ObjectActs): behaviour rows like the scripts' own.
+            if (_objects is not null && ported.Count > 0)
+                try
+                {
+                    enemyPort.ScriptBehaviors = [.. enemyPort.ScriptBehaviors.Union(ObjectActs.WantedBehaviors(
+                        ctx.LoadParams(PorterGame.DarkSouls3).Get(ObjectActs.Ds3ParamName) ?? throw new InvalidDataException($"DS3 has no {ObjectActs.Ds3ParamName}")))];
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    report.AppendLine($"enemy params: DS3's burning objects not read ({ex.Message}); fire won't spread between objects");
+                }
             Step(report, "enemy params", () => ChrPort.ApplyParams(ctx, er, enemyPort, _quiet));
             // The finished enemies against DS3's own files: hits, shots, effects and AI moves (EnemyParity).
             Step(report, "enemies against DS3", () => EnemyParity.Run(ctx, ds3, er, enemyPort.Askable));
         }
+        // How DS3's objects break, burn and bounce, on the rows "object params" wrote; the enemies' step has ported the
+        // bullets fire spreads with.
+        if (_objects is not null && ported.Count > 0)
+            Step(report, "object behaviour", () => ObjectActs.Apply(ctx, _objects.Assets));
         // DS3's humans in their DS3 armour: models, materials and the rows the placed people name.
         if (_armour is { StandIns.Count: > 0 } armour && ported.Count > 0)
             Step(report, "people armour", () => PortArmour(ctx, ds3, er, armour, ported.Select(p => p.Slot).ToList()));
