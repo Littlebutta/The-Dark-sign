@@ -15,6 +15,7 @@ public static partial class MapPortChecks
         yield return ("boss kits: a map script starts a slot's templates once with its own numbers; a script without common_func starts none", KitStarts);
         yield return ("boss kits: for a boss the F1 menu spawns, a round's event starts the fight's scripts from common.emevd with that round's numbers", KitSpawned);
         yield return ("boss kits: a boss that jumps between places of its arena goes to the new arena's own, his copies too; without any the rest of its fight still runs", KitJumps);
+        yield return ("boss kits: Elden Ring's own bosses bring their fight's scripts too, beside DS3's, to a wave and to a randomized world", KitEldenRing);
         yield return ("action buttons: a DS3 row named by IF Action Button in Area gets an Elden Ring copy, once", FightActionButtons);
         yield return ("warp points: DS3 warp destinations become player parts with their moved entity ID, once", FightWarpPoints);
         yield return ("boss arenas: arrival on a player point, else a DS3 warp point in the area, else the boss's floor + 0.5 m", FightArrival);
@@ -190,7 +191,7 @@ public static partial class MapPortChecks
             RunEvents.Make(3, 2, (sbyte)0, (byte)1, 10000, 4002850, 1),
             RunEvents.Make(2004, 12, 4005855, (byte)1), RunEvents.Make(2004, 8, 4000850, 10575), RunEvents.Make(2004, 8, 4000870, 1),
             RunEvents.Make(2003, 2, 14005809, (byte)1), RunEvents.Make(2004, 1, 4000850, (byte)1)]);
-        Event(14005886, RunEvents.Make(3, 0, (sbyte)0, (byte)1, (byte)0, 14005809u), RunEvents.Make(2004, 8, 4000851, 10640), RunEvents.Make(2004, 5, 4000852, (byte)1));
+        Event(14005886, RunEvents.Make(3, 0, (sbyte)0, (byte)1, (byte)0, 14005809u), RunEvents.Make(2004, 8, 4000851, 10640), RunEvents.Make(2004, 12, 4005855, (byte)0), RunEvents.Make(2004, 5, 4000852, (byte)1)); // and ends what kept him alive
         Event(14005887, RunEvents.Make(1003, 2, (byte)0, (byte)1, (byte)2, 0), RunEvents.Make(3, 0, (sbyte)0, (byte)1, (byte)0, 14005886u), RunEvents.Make(2004, 8, 4000852, 10641));
         Event(14005888, RunEvents.Make(3, 2, (sbyte)0, (byte)1, 10000, 4002860, 1), RunEvents.Make(2004, 8, 4000850, 10642)); // elsewhere: stays
         var passed = Event(14005889, RunEvents.Make(4, 8, (sbyte)0, 4000850, 0, (byte)1, (sbyte)0, 1f), RunEvents.Make(2004, 8, 4000850, 0));

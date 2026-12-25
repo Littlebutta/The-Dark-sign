@@ -70,6 +70,19 @@ public static partial class MapPortChecks
             "a huge room may take any boss, a small one none from elsewhere");
         Expect(a.Roster!.ReadyAt == new Vector3(5, 0, -25), $"the ready circle is at the room's grace ({a.Roster.ReadyAt})");
 
+        // A room's own boss whose fight has scripts (Malenia) comes with them and with her likenesses, in her room and from the pool in another's.
+        var (hall, hallScript) = MaleniaLike();
+        var kit = ErKits(hall, hallScript)[0];
+        var malenia = WaveRosters.BossKind.Of(hall.Parts.Enemies[0], kit, id => hall.Parts.Enemies.FirstOrDefault(e => e.EntityID == (uint)id), notes);
+        foreach (var hers in new[] { true, false })
+        {
+            var room = Room(-30);
+            var placed = ErBossArenas.Place(room, map, fights, _ => "Room", notes, npc).Select(x => hers ? x with { Kind = malenia } : x).ToList();
+            var with = ErBossArenas.PlaceRosters(room, map, placed, npc, new WaveRosters.MixPool([], hers ? [] : [new WaveRosters.PoolBoss(malenia, 20f, "Malenia", false)]), notes).Single().Roster!;
+            Expect(with.Kits.Count > 0 && with.Kits.All(c => c.Kit == kit && room.Parts.Enemies.Single(e => e.EntityID == c.Boss).ModelName == "c2120"
+                   && c.Companions.Count == 2 && c.Companions.All(p => room.Parts.Enemies.Single(e => e.EntityID == p).ModelName == "c2121")), $"a copy with her scripts and her likenesses {(hers ? "in her room" : "elsewhere")}: {string.Join(", ", with.Kits.Select(c => $"{c.Boss} with {string.Join(" ", c.Companions)}"))}");
+        }
+
         var small = Room(-8);
         var smallArenas = ErBossArenas.PlaceRosters(small, map, ErBossArenas.Place(small, map, fights, _ => "Small", notes, npc), npc, pool, notes);
         Expect(smallArenas.Single().WavePoint == 0 && smallArenas[0].Roster is null && notes.Any(n => n.Contains("no wave survival here")), "a small room gets no waves");

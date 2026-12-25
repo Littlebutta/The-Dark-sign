@@ -263,10 +263,13 @@ public static class BossSpawns
 
     /// <summary>A character's place in the boss's frame: x right, z ahead (DS3 yaw 0 looks along -Z, PR #406), at most
     /// <see cref="MaxReach"/> away and <see cref="MaxRise"/> up or down (else level with the boss).</summary>
-    internal static Vector3 Local(MSB3.Part.Enemy boss, MSB3.Part.Enemy other)
+    internal static Vector3 Local(MSB3.Part.Enemy boss, MSB3.Part.Enemy other) => Local(boss.Position, boss.Rotation.Y, other.Position);
+
+    /// <inheritdoc cref="Local(MSB3.Part.Enemy, MSB3.Part.Enemy)"/>
+    internal static Vector3 Local(Vector3 boss, float facing, Vector3 other)
     {
-        var d = other.Position - boss.Position;
-        float yaw = boss.Rotation.Y * MathF.PI / 180f;
+        var d = other - boss;
+        float yaw = facing * MathF.PI / 180f;
         // Ahead = (-sin yaw, -cos yaw), right = (-cos yaw, sin yaw) in DS3's x/z.
         float ahead = -MathF.Sin(yaw) * d.X - MathF.Cos(yaw) * d.Z;
         float right = -MathF.Cos(yaw) * d.X + MathF.Sin(yaw) * d.Z;

@@ -191,7 +191,7 @@ public static class RandoSelfTest
             var layout = MSBE.Read(DCX.Decompress(File.ReadAllBytes(Path.Combine([overlay, .. MapPorter.ModParts("/map/mapstudio/m10_00_00_00.msb.dcx")]))));
             var events = EMEVD.Read(DCX.Decompress(File.ReadAllBytes(Path.Combine([overlay, .. MapPorter.ModParts("/event/m10_00_00_00.emevd.dcx")]))));
             check(layout.Parts.Enemies.Count(p => p.ModelName == "c7140") == 2 && events.Events.Count == 3 && BitConverter.ToInt32(events.Events[1].Instructions[0].ArgData, 12) == 1000905140 && events.Events[0].Instructions.Count == 3
-                  && note.Contains("1 DS3 bosses run their own fight's scripts") && note.Contains("1 of 1 moved bosses have their own name") && !note.Contains("FAIL"), $"DS3 fights: the overlay gets the layout and the script ({note})");
+                  && note.Contains("1 bosses run their own fight's scripts") && note.Contains("1 of 1 moved bosses have their own name") && !note.Contains("FAIL"), $"DS3 fights: the overlay gets the layout and the script ({note})");
         }
         finally { Directory.Delete(root, recursive: true); }
 
