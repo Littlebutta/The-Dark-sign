@@ -934,12 +934,11 @@ public static partial class ChrPort
             ds3Phantoms = null;
             result.Notes.Add($"phantom colours: FAILED ({Describe(ex)}); phantoms draw as ordinary characters");
         }
-        var coop = CoopScaling(regulation.Get("NpcParam")!, result.Params.Select(p => p.Plan.Template));
         foreach (var (plan, npcRows) in result.Params)
         {
             try
             {
-                rows += PortParams(regulation, ds3, attacks, plan, npcRows, result.Notes, drops, fx, templateFx, coop, ds3Phantoms, knockback);
+                rows += PortParams(regulation, ds3, attacks, plan, npcRows, result.Notes, drops, fx, templateFx, ds3Phantoms, knockback);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -1021,7 +1020,7 @@ public static partial class ChrPort
         }
         WriteReport(ctx, result);
         return $"enemies: {rows + fallback} NpcParam rows ({fallback} plain template copies; {RowsWithDs3Fields} with DS3's own values in " +
-               $"{Ds3FieldsCopied} shared fields and {TemplateFieldsCleared} template-only fields cleared, {Ds3TeamsCopied} on DS3's own team, {PhantomRows} with DS3's phantom colours, {DetailRows} with DS3's detail distances, {KnockbackRows} with DS3's knockback, {CoopScalingSet} given their kind's co-op scaling), {thinkRows} NpcThinkParam rows (DS3 AI), {attacks.Summary}" +
+               $"{Ds3FieldsCopied} shared fields and {TemplateFieldsCleared} template-only fields cleared, {Ds3TeamsCopied} on DS3's own team, {PhantomRows} with DS3's phantom colours, {DetailRows} with DS3's detail distances, {KnockbackRows} with DS3's knockback, {CoopScalingSet} given DS3's kind of co-op scaling), {thinkRows} NpcThinkParam rows (DS3 AI), {attacks.Summary}" +
                $"{(failed > 0 ? $", {failed} characters' params failed (first: {result.Notes.FirstOrDefault(n => n.Contains("params failed")) ?? ""})" : "")}" +
                $"{(result.Notes.FirstOrDefault(n => n.Contains("attacks not ported")) is { } a ? $"; {a}" : "")}" + effects + dropSummary + peopleLine;
     }
@@ -2714,7 +2713,7 @@ public static partial class ChrPort
     /// </summary>
     private static int PortParams(ParamStore er, ParamStore ds3, AttackParamPort attacks, Plan plan, IReadOnlyDictionary<int, int> npcRows,
         List<string>? notes = null, DropPort? drops = null, ChrEffects? fx = null, TemplateEffects? templateFx = null,
-        IReadOnlyDictionary<bool, long>? coop = null, PARAM? ds3Phantoms = null, IReadOnlyDictionary<int, int>? knockback = null)
+        PARAM? ds3Phantoms = null, IReadOnlyDictionary<int, int>? knockback = null)
     {
         var npc = er.Get("NpcParam")!;
         var ds3Npc = ds3.Get("NpcParam");
@@ -2775,7 +2774,7 @@ public static partial class ChrPort
                     Interlocked.Increment(ref DetailRows);
                 if (ChrKnockback.Point(knockback, statSource, row))
                     Interlocked.Increment(ref KnockbackRows);
-                if (coop is not null && SetCoopScaling(row, plan.Ds3.Boss, plan.Template.Boss, coop))
+                if (SetCoopScaling(statSource, row))
                     Interlocked.Increment(ref CoopScalingSet);
                 Interlocked.Add(ref Ds3FieldsCopied, fields);
                 Interlocked.Add(ref TemplateFieldsCleared, cleared);
@@ -2928,6 +2927,15 @@ public static partial class ChrPort
         // The cone under a huge character in which it can't be locked on to (0x220): Yhorm 20, the Old Demon King 50, the
         // Storm King and Oceiros 25, Midir and Aldrich 90.
         ["lockcorrection"] = "disablelockonang",
+        // Flask charges a kill gives back: how many (EstusFlaskParamId, a row of HP and MPEstusFlaskRecoveryParam, whose
+        // rows 1001, 1002 and 5000 are the same in both games), and the chances out of 10,000 for the two flasks together,
+        // the red and the blue one, and what each miss adds. Paramdex calls DS3's chances "RestoreId", but one function
+        // rolls them in both programs (DS3 1.15.2 +0x625910, Elden Ring 2.7.2 +0x679270). Most DS3 enemies have 3 %,
+        // knights 15 %, some casters 40 % for the blue one. Up to PR 639 no ported enemy gave any back.
+        ["estusflaskparamid"] = "estusflaskrecoveryparamid", ["hp&mprestoreid0"] = "estusflasklotpoint",
+        ["hprestoreid0"] = "hpestusflasklotpoint", ["mprestoreid0"] = "mpestusflasklotpoint",
+        ["hp&mprestoreid1"] = "estusflaskrecoveryfailedlotpointadd", ["hprestoreid1"] = "hpestusflaskrecoveryfailedlotpointadd",
+        ["mprestoreid1"] = "mpestusflaskrecoveryfailedlotpointadd",
     };
 
     /// <summary>
@@ -3251,41 +3259,36 @@ public static partial class ChrPort
         return counts.Count == 0 ? null : counts.OrderByDescending(c => c.Value).ThenBy(c => c.Key).First().Key;
     }
 
-    /// <summary>Rows whose co-op scaling (multiPlayCorrectionParamId) was set from their boss-ness this run.</summary>
+    /// <summary>Rows whose template scaled for co-op partners like another kind of enemy than DS3's row says.</summary>
     public static int CoopScalingSet;
 
     /// <summary>
-    /// Elden Ring's co-op scaling: each NpcParam row names a MultiPlayCorrectionParam row (multiPlayCorrectionParamId)
-    /// that raises its health, attack and resistances with each co-op partner (wiki "Multiplayer Correction": ID 100
-    /// HP x1.25 with one partner; boss IDs such as 300 HP x2.3 with two). DS3's NpcParam has no such field (DS3 scaled
-    /// by other means), so a ported row kept its template's, and a DS3 boss built on an ordinary Elden Ring enemy
-    /// scaled like that enemy (Devin, 2026-12-09: "scale the enemies and bosses the same as the game would with more
-    /// players"). This is the value most used by the templates of each kind (boss or not): Elden Ring's own choice for
-    /// the kind.
+    /// How much stronger an enemy gets for each co-op partner. Both games name a MultiPlayCorrectionParam row in NpcParam
+    /// (Elden Ring's multiPlayCorrectionParamId, DS3's MultiPlayCorrectionId), which names an effect for one, two and three
+    /// partners, and both number the kinds alike: 100 ordinary enemies (health x1.25, 1.35, 1.5 in both games), 200 strong
+    /// ones (DS3 1.25, 1.4, 1.5; Elden Ring 1.3, 1.5, 1.6), 300 bosses, applied when the fight starts (DS3 1.5, 2, 2.3;
+    /// Elden Ring 1.6, 2.3, 2.7; both also cut the stance damage they take to 0.6, 0.35, 0.25), -1 nobody. DS3 has rows 301 to
+    /// 339 for single bosses besides. They are kind 300 here, but for two whose health one partner doesn't raise at all: the
+    /// crowd of Deacons (305: x1, 1.3, 1.5) and the King of the Storm (320: x1, 1.2, 1.5) are nearest to 100.
+    /// <para>Up to PR 639 this said DS3 had no such field, and a ported row kept its template's kind: 178 of 607 scaled as
+    /// another kind than in DS3: every Mimic took on a boss's health, Slave Knight Gael only a strong enemy's, and the
+    /// skeletons of the Catacombs were strong enemies (build b1224c).</para>
+    /// <para>The numbers stay Elden Ring's own rows on purpose: online play goes through Seamless Co-op, whose settings
+    /// file has its own share for enemies and for bosses, and what it goes by is not published.</para>
     /// </summary>
-    public static Dictionary<bool, long> CoopScaling(PARAM npc, IEnumerable<EnemyPort.ErEnemy> templates)
-    {
-        var counts = new Dictionary<(bool Boss, long Id), int>();
-        foreach (var t in templates)
-            if (npc[t.NpcParam] is { } row && Cell(row, "multiPlayCorrectionParamId") is { Value: not null and not byte[] } cell
-                && Convert.ToInt64(cell.Value) is var id && id > 0)
-                counts[(t.Boss, id)] = counts.GetValueOrDefault((t.Boss, id)) + 1;
-        return counts.GroupBy(c => c.Key.Boss)
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(c => c.Value).ThenBy(c => c.Key.Id).First().Key.Id);
-    }
+    /// <returns>The Elden Ring row for a DS3 one.</returns>
+    public static int CoopScaling(int ds3) => ds3 switch { < 100 => -1, < 200 or 305 or 320 => 100, < 300 => 200, _ => 300 };
 
-    /// <summary>
-    /// A ported row's co-op scaling: the template's when the template is the same kind (boss or not) and scales,
-    /// else the kind's usual one (<see cref="CoopScaling"/>). Returns true when it changed.
-    /// </summary>
-    public static bool SetCoopScaling(PARAM.Row row, bool ds3Boss, bool templateBoss, IReadOnlyDictionary<bool, long> coop)
+    /// <summary>Puts DS3's kind of co-op scaling (<see cref="CoopScaling"/>) on a ported row; whether its template's was another.</summary>
+    public static bool SetCoopScaling(PARAM.Row ds3, PARAM.Row row)
     {
-        if (Cell(row, "multiPlayCorrectionParamId") is not { Value: not null and not byte[] } cell)
+        if (Cell(ds3, "MultiPlayCorrectionId") is not { Value: not null and not byte[] } from
+            || Cell(row, "multiPlayCorrectionParamId") is not { Value: not null and not byte[] } to)
             return false;
-        long current = Convert.ToInt64(cell.Value);
-        if ((ds3Boss == templateBoss && current > 0) || !coop.TryGetValue(ds3Boss, out var id) || id == current)
+        int kind = CoopScaling(Convert.ToInt32(from.Value));
+        if (Convert.ToInt32(to.Value) == kind)
             return false;
-        Set(cell, id);
+        Set(to, kind);
         return true;
     }
 

@@ -35,6 +35,9 @@ public sealed class PeopleStats
         ("isMultModeBoss", "isSoulGetByBoss"), ("isSoulGetByBoss", "isHitRumble"),
         ("isEnableNeckTurn", "isEnableNeckTurn"), ("disableIntiliazeDead", "disableInitializeDead"),
         ("isWeakA", "isWeakF"), // hollows, which some weapons hurt more (ChrPort.Ds3NpcRenames)
+        // The flask charges their death gives back (ChrPort.Ds3NpcRenames): invaders and hostile people 15 % for both.
+        ("EstusFlaskParamId", "estusFlaskRecoveryParamId"), ("HP&MP_RestoreId0", "estusFlaskLotPoint"),
+        ("HP_RestoreId0", "hpEstusFlaskLotPoint"), ("MP_RestoreId0", "mpEstusFlaskLotPoint"),
     ];
 
     /// <summary>The effects Elden Ring's people talk with: their lips move by these.</summary>
@@ -87,6 +90,7 @@ public sealed class PeopleStats
         ParamDefaults.Set(row, "nameId", (int)MapText.Name(Math.Max(0, ParamDefaults.Int(ds3, "NameId"))));
         foreach (var (from, to) in Fields)
             ParamDefaults.Copy(ds3, from, row, to);
+        ChrPort.SetCoopScaling(ds3, row); // most of DS3's people get no stronger with co-op partners; the stand-ins did
         // A title under the name ("Volcano Manor Proprietress"): DS3 has none.
         ParamDefaults.Set(row, "roleNameId", -1);
         // The stand-in's own belongings are not theirs to drop.
