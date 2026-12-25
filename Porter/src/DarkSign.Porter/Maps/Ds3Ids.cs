@@ -90,8 +90,14 @@ public sealed class Ds3Ids
     /// <summary>The ItemLotParam_map row a DS3 lot the scripts award was ported to, or null.</summary>
     public long? ItemLot(long ds3) => _lots.TryGetValue(ds3, out var er) ? er : null;
 
-    /// <summary>The NpcThinkParam row a DS3 row was ported to with its character's AI (any model), or null.</summary>
-    public long? Think(long ds3) => ds3 is > 0 and < int.MaxValue && _chrMap?.ThinkAny((int)ds3) is { } er ? er : null;
+    /// <summary>
+    /// The NpcThinkParam row a DS3 row was ported to with its character's AI (any model), a person's copy that runs DS3's
+    /// scripts (<see cref="QuietStandIns.ForPersonThink"/>), or null.
+    /// </summary>
+    public long? Think(long ds3) =>
+        ds3 is not (> 0 and < int.MaxValue) || _chrMap is null ? null
+        : _chrMap.ThinkAny((int)ds3) is { } er ? er
+        : _chrMap.PersonGoals.ContainsKey((int)ds3) ? QuietStandIns.PersonRowBase + ds3 : null;
 
     /// <summary>
     /// The Elden Ring item for a DS3 item of an event item type (0 weapon, 1 armour, 2 ring, 3 goods): the ported
