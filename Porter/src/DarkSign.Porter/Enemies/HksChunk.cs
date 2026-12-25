@@ -292,6 +292,47 @@ public sealed class HksChunk
         return changed;
     }
 
+    /// <summary>
+    /// Calls <c>x:method(...)</c> with <paramref name="given"/> values of which the one numbered <paramref name="argument"/>
+    /// (from 1) is the global <paramref name="value"/> become <c>function(x, ...)</c> with the same values: SELF becomes
+    /// MOVE and GETGLOBAL, and every jump over it goes one instruction further. The name read any other way is counted in
+    /// <paramref name="left"/>. Returns how many calls changed.
+    /// </summary>
+    public int CallInstead(string method, int argument, string value, int given, string function, out int left)
+    {
+        int changed = 0;
+        left = 0;
+        foreach (var f in Main.All())
+        {
+            var code = f.Instructions;
+            for (int i = 0; i < code.Count; i++)
+            {
+                if (Op(code[i]) != 5 || Bx(code[i]) >= f.Constants.Count || f.Constants[Bx(code[i])].AsString != value)
+                    continue;
+                int a = A(code[i]) - 1 - argument, start = a < 0 ? -1 : code.FindLastIndex(i, x => Op(x) == 11 && A(x) == a), end = code.FindIndex(i, x => Op(x) == 25);
+                // Nothing but the values between the two, so no jump can land inside with the old function at hand.
+                if (start < 0 || end != start + given + 1 || A(code[end]) != a || B(code[end]) != given + 2 || C(code[start]) - 250 is var m && (m < 0 || m >= f.Constants.Count)
+                    || f.Constants[C(code[start]) - 250].AsString != method)
+                {
+                    left++;
+                    continue;
+                }
+                int k = f.Constants.FindIndex(x => x.AsString == function);
+                if (k < 0)
+                {
+                    k = f.Constants.Count;
+                    f.Constants.Add(Constant.Text(function));
+                }
+                int owner = B(code[start]);
+                code[start] = 5u | ((uint)a << 24) | ((uint)k << 6);
+                InsertBefore(code, start, ((uint)(a + 1) << 24) | ((uint)owner << 15));
+                i++;
+                changed++;
+            }
+        }
+        return changed;
+    }
+
     /// <summary>Puts an instruction in at <paramref name="at"/>; jumps (JMP, FORLOOP, TFORPREP) keep their targets, and one to <paramref name="at"/> reaches the new one.</summary>
     private static void InsertBefore(List<uint> code, int at, uint instruction)
     {

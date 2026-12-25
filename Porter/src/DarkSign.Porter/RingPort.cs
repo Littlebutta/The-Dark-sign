@@ -147,6 +147,9 @@ public static class RingPort
             ParamDefaults.Copy(row, "basicPrice", er, "basicPrice");
             ParamDefaults.Copy(row, "sellValue", er, "sellValue");
             ParamDefaults.Copy(row, "IsEquipOutBrake", er, "isEquipOutBrake");
+            // Thrown away, and left on the ground (DS3's "IsBool" by its place): every ring, none of the covenant items.
+            ParamDefaults.Copy(row, "IsDiscard", er, "isDiscard");
+            ParamDefaults.Copy(row, "IsBool", er, "isDrop");
             ParamDefaults.Set(er, "sortId", sortBase + rings.Count(r => r.NewId > 0));
             ParamDefaults.Set(er, "iconId", icon);
             ParamDefaults.Set(er, "trophySGradeId", -1);
@@ -207,9 +210,9 @@ public static class RingPort
         const PARAMDEF.DefType S32 = PARAMDEF.DefType.s32, S16 = PARAMDEF.DefType.s16, U16 = PARAMDEF.DefType.u16, U8 = PARAMDEF.DefType.u8,
             F32 = PARAMDEF.DefType.f32, S8 = PARAMDEF.DefType.s8;
         var ds3 = Param(("refId0", S32), ("weight", F32), ("basicPrice", S32), ("sellValue", S32), ("sortId", S32), ("iconId", S16),
-            ("IsEquipOutBrake", U8), ("RingCompatibilityId", S16), ("VowId", U8), ("refId1", S32), ("refId2", S32), ("refId3", S32), ("refId4", S32));
+            ("IsEquipOutBrake", U8), ("IsDiscard", U8), ("IsBool", U8), ("RingCompatibilityId", S16), ("VowId", U8), ("refId1", S32), ("refId2", S32), ("refId3", S32), ("refId4", S32));
         var er = Param(("refId", S32), ("sfxVariationId", S32), ("weight", F32), ("basicPrice", S32), ("sellValue", S32), ("sortId", S32),
-            ("iconId", U16), ("trophySGradeId", S16), ("trophySeqId", S16), ("refCategory", U8), ("sortGroupId", U8), ("isEquipOutBrake", U8),
+            ("iconId", U16), ("trophySGradeId", S16), ("trophySeqId", S16), ("refCategory", U8), ("sortGroupId", U8), ("isEquipOutBrake", U8), ("isDiscard", U8), ("isDrop", U8),
             ("rarity", U8), ("accessoryGroup", S16), ("compTrophySedId", S8),
             ("residentSpEffectId1", S32), ("residentSpEffectId2", S32), ("residentSpEffectId3", S32), ("residentSpEffectId4", S32));
         PARAM.Row Add(PARAM p, int id, params (string F, object V)[] values)
@@ -227,7 +230,7 @@ public static class RingPort
         Add(er, 204000, ("refId", 310020), ("refCategory", 2), ("sortId", 999999), ("rarity", 2), ("sortGroupId", 255), ("accessoryGroup", 1000)); // placeholder
         Add(ds3, 10000, ("refId0", 4000), ("VowId", 1), ("iconId", 5000), ("sortId", 10)); // covenant items (sorted after the rings here)
         Add(ds3, 10020, ("refId0", 4001), ("VowId", 2), ("iconId", 5001), ("sortId", 11));
-        Add(ds3, 20000, ("refId0", 3000), ("weight", 0.8f), ("sellValue", 300), ("sortId", 2), ("iconId", 5100), ("RingCompatibilityId", 200));
+        Add(ds3, 20000, ("refId0", 3000), ("weight", 0.8f), ("sellValue", 300), ("sortId", 2), ("iconId", 5100), ("RingCompatibilityId", 200), ("IsDiscard", 1), ("IsBool", 1));
         Add(ds3, 20001, ("refId0", 3001), ("weight", 0.8f), ("sortId", 3), ("iconId", 5101), ("RingCompatibilityId", 200), ("refId1", 3002));
         Add(ds3, 20100, ("refId0", 9999), ("sortId", 4), ("iconId", 5200), ("RingCompatibilityId", -1));
         Add(ds3, 29999, ("sortId", 5), ("iconId", 5300)); // unnamed
@@ -253,6 +256,9 @@ public static class RingPort
         check("rings: a DS3 group (Life Ring, Life Ring+1) is one Elden Ring group of its own; a ring in no group gets its own",
             life is not null && plus is not null && (short)life["accessoryGroup"].Value == FirstGroup && (short)plus["accessoryGroup"].Value == FirstGroup
             && (short)er[FirstNewId + 20100]!["accessoryGroup"].Value == FirstGroup + 1);
+        check("rings: a ring can be thrown away and left on the ground, a covenant item can't (DS3's flags)",
+            life is not null && (byte)life["isDiscard"].Value == 1 && (byte)life["isDrop"].Value == 1
+            && (byte)darkmoon["isDiscard"].Value == 0 && (byte)darkmoon["isDrop"].Value == 0);
         check("rings: DS3's extra effects go to the resident effect slots", plus is not null && (int)plus["residentSpEffectId1"].Value == 690_003_002);
         check("rings: icons follow DS3's order from the ring range, talismans sort after Elden Ring's own",
             R(20000).NewIconId == 53000 && R(20001).NewIconId == 53001 && R(20100).NewIconId == 53002
