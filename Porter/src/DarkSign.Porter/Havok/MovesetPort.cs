@@ -152,7 +152,7 @@ public static partial class MovesetPort
         return true;
     }
 
-    private static int _taeEffectEvents, _bulletEvents, _trailsOff, _soundsDropped, _guardWindows, _guardMoves, _guardUnmapped;
+    private static int _taeEffectEvents, _bulletEvents, _trailsOff, _poiseEvents, _soundsDropped, _guardWindows, _guardMoves, _guardUnmapped;
 
     /// <summary>TAE JumpTable (type 0) ID both games open while a move guards; its argument (offset 8) is the guard's
     /// behaviour judge.</summary>
@@ -268,7 +268,7 @@ public static partial class MovesetPort
         Console.WriteLine($"moveset: DS3 parry judges {string.Join(" ", Ds3ParryJudges.Order())} -> Elden Ring {ErParryJudge}");
         TaeEffects = spEffects;
         EngineEffects = HksEffectIds(spEffects is null ? null : LoadHks(ctx));
-        _taeEffectEvents = _bulletEvents = _trailsOff = _soundsDropped = _guardWindows = _guardMoves = _guardUnmapped = 0;
+        _taeEffectEvents = _bulletEvents = _trailsOff = _poiseEvents = _soundsDropped = _guardWindows = _guardMoves = _guardUnmapped = 0;
         ErBulletLengths = [];
         // Param changes wait until every file is written, so a failure leaves the weapons on their template moveset.
         var pointWeapons = new List<Action>();
@@ -1002,7 +1002,7 @@ public static partial class MovesetPort
                           $"{clipFixes} behaviour clip limits fitted, {early} still exit before DS3 does; per move: {timingReport}");
         Console.WriteLine($"moveset: animation files: {animFiles.Added} added over c0000_a9x and {animFiles.OverflowNames} (each binder takes {ClipBudget.AnimFileLimit}); " +
                           $"{sharedMovesets} movesets play {sharedMoves} moves from another moveset's file (no room for a file of their own)");
-        Console.WriteLine($"moveset: {portedGroups} movesets ported, {skippedGroups} skipped; attacks: {attackPort.Summary}; {_taeEffectEvents} DS3 SpEffect events with ported effects, {_trailsOff} that switch the weapon's streak off; " +
+        Console.WriteLine($"moveset: {portedGroups} movesets ported, {skippedGroups} skipped; attacks: {attackPort.Summary}; {_taeEffectEvents} DS3 SpEffect events with ported effects, {_trailsOff} that switch the weapon's streak off, {_poiseEvents} that carry a swing through a hit; " +
                           $"{wideCategories.Count} weapons on categories above 255 (mod DLL)");
         Console.WriteLine($"sounds: {_soundsDropped} DS3 sound events left out of the moves (no ported sound for their ID)");
         Console.WriteLine($"effects: {_effectGroupsAdded} moves got an effect event group their template section has none of (DS3 effects there were dropped before)");
@@ -1279,6 +1279,22 @@ public static partial class MovesetPort
                 }
                 merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, new byte[16], false) { Group = trailGroup });
                 _trailsOff++;
+                continue;
+            }
+            // How far the move goes on through a hit (PoisePort), also where the template's moves never do (daggers). The
+            // template's own events of the type aren't kept.
+            if (e.Type == PoisePort.EventType)
+            {
+                if (PoisePort.Convert(bytes) is not { } poise)
+                    continue;
+                if (!TryGroup(e.Type, out var poiseGroup))
+                {
+                    poiseGroup = new TAE.EventGroup(e.Type);
+                    anim.EventGroups.Add(poiseGroup);
+                    groupOf[e.Type] = poiseGroup;
+                }
+                merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, poise, false) { Group = poiseGroup });
+                _poiseEvents++;
                 continue;
             }
             // A DS3 sound event the sound port has no sound for (DS3's placeholder IDs such as c999999992, or a sound

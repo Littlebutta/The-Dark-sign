@@ -388,6 +388,33 @@ public static class EffectSelfTest
               && (float)erCopy["weakD_DamageRate"].Value == 1f && (float)erCopy["weakF_DamageRate"].Value == 1.2f && Convert.ToInt32(erCopy["wepmotionCategory"].Value) == 33,
             "weapons: DS3's poise damage, crit, parry window, guard and block sound replace the template's; its bonus rates give way to DS3's (hollows, kind F); its class stays");
 
+        // How far a move goes on through a hit: DS3's rows under numbers Elden Ring's table leaves free, in two forms.
+        var ds3Swing = Add(Param(("Unk12", F32), ("Unk13", U8)), 6000000, ("Unk12", 0.211f), ("Unk13", 1));
+        var erSwing = Add(Param(("toughnessCorrectRate", F32), ("isValidTough_ProtSADmg", U8)), 3000000, ("toughnessCorrectRate", 0.059f));
+        Check(WeaponPort.CopyShared(ds3Swing, erSwing) == 2 && (float)erSwing["toughnessCorrectRate"].Value == 0.211f && Convert.ToInt32(erSwing["isValidTough_ProtSADmg"].Value) == 1,
+            "poise: a greatsword's own poise during a swing, and that it counts without any armour, replace the template's");
+        int[] ds3Poise = [1, 2, 18, 50, 100, 150, 160, 170, 180, 200, 202, 218], erPoise = [0, 2, 18, 50, 100, 150, 160, 170, 180, 200, 205, 251];
+        var numbers = ds3Poise.SelectMany(n => new[] { PoisePort.Number(n, true), PoisePort.Number(n, false) }).ToList();
+        Check(numbers.All(n => n is > 0 and < 256 && !erPoise.Contains(n.Value)) && numbers.Distinct().Count() == numbers.Count && PoisePort.Number(300, true) is null && PoisePort.Number(0, false) is null,
+            "poise: every DS3 row has two numbers of its own that fit the event's byte and none of Elden Ring's");
+        Check(PoisePort.Convert([160, 1, 0, 0, 0, 0, 0x80, 0x3F]) is { } swing && swing[0] == PoisePort.Number(160, true) && swing[1] == 1 && swing[7] == 0x3F
+              && PoisePort.Convert([202, 0, 0, 0, 0, 0, 0x80, 0x3F]) is { } roll && roll[0] == PoisePort.Number(202, false) && PoisePort.Convert([99, 1, 0, 0, 0, 0, 0x80, 0x3F]) is null,
+            "poise: a move's event names the row that takes the weapon's poise or the one that doesn't, and one that names no DS3 row is left out");
+        var ds3Rows = Param(("Toughness", F32), ("DamageLvlThreshold", S32), ("IsToughnessEffective", U8), ("SpEffectId", S32));
+        Add(ds3Rows, 160, ("Toughness", 1f), ("DamageLvlThreshold", 80), ("SpEffectId", 6352));
+        Add(ds3Rows, 1, ("Toughness", 1f), ("SpEffectId", -1));
+        Add(ds3Rows, 50, ("Toughness", 0.15f), ("DamageLvlThreshold", 5), ("IsToughnessEffective", 1), ("SpEffectId", 6360));
+        var erRows = Param(("correctionRate", F32), ("minToughness", S32), ("isNonEffectiveCorrectionForMin", U8), ("spEffectId", S32), ("proCorrectionRate", F32), ("pad", F32));
+        Add(erRows, 2, ("correctionRate", 0.2f), ("spEffectId", 6352), ("proCorrectionRate", 0.5f), ("pad", 1f));
+        PARAM Hits(params (int Id, int Small)[] rows) { var p = Param(("dmgLv_S", S8)); foreach (var (id, small) in rows) Add(p, id, ("dmgLv_S", small)); return p; }
+        PARAM erTaken = Hits((6352, 1), (6360, 2)), ds3Taken = Hits((6352, 1), (6360, 0));
+        var poiseLine = PoisePort.AddRows(erRows, ds3Rows, erTaken, ds3Taken, id => id + 1_000_000);
+        string Row(int ds3, bool weapon) => erRows[PoisePort.Number(ds3, weapon)!.Value] is { } r ? string.Join(' ', r.Cells.Select(c => Convert.ToString(c.Value, System.Globalization.CultureInfo.InvariantCulture))) : "none";
+        Check(Row(160, true) == "1 80 0 6352 1 1" && Row(160, false) == "0 100 1 6352 1 1" && Row(1, false) == "0 100 1 -1 1 1" && Row(50, false) == "0 15 1 1006360 1 1"
+              && Row(50, true) == "0.15 5 1 1006360 1 1" && Row(2, true) == "none" && (float)erRows[2]["correctionRate"].Value == 0.2f && !poiseLine.Contains("FAIL"),
+            $"poise: a row says DS3's rate and minimum, or the same in points without a weapon, with DS3's way of taking hits ({poiseLine}; {Row(160, false)}; {Row(50, true)})");
+        Check(PoisePort.AddRows(erRows, ds3Rows, erTaken, ds3Taken, null).Contains("6 there already") && erRows.Rows.Count == 7, "poise: the weapons' and the enemies' step can both add the rows");
+
         // What kind of hit an attack, a bullet and a weapon deal: DS3's numbers in Elden Ring's.
         var ds3Hit = Param(("AtkAttribute", U8), ("spAttribute", S8), ("atkMaterial", S8), ("atkPowForSfxSe", U8));
         var erHit = Param(("atkAttribute", U8), ("spAttribute", U8), ("spAttributeVariationValue", U8), ("atkMaterial", U8), ("atkPow_forSfx", U8));

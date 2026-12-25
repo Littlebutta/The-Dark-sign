@@ -541,6 +541,11 @@ public static class EnemySelfTest
         ChrTae.AddErArguments(700, twist);
         ChrTae.AddErArguments(193, fade);
         Check("TAE merge: DS3's twist (700) and fade (193) events get the byte all of Elden Ring's own have", twist[21] == 0xFF && fade[8] == 1);
+        // How far a move goes on through a hit (PoisePort): DS3's row by its Elden Ring number, though no template has the event.
+        var guarded = ChrTae.Merge([new(0.2f, 0.9f, 795, 0, [1, 0, 0, 0, 0, 0, 0x80, 0x3F], false), new(0.3f, 0.4f, 795, 0, [99, 0, 0, 0, 0, 0, 0x80, 0x3F], false)],
+            borrowed, new Dictionary<int, int> { [0] = 16 }, jtGroups, 2f, 2f).Where(e => e.Type == 795).ToList();
+        Check("TAE merge: a Lothric Knight's swing keeps the poise it goes on with, under the row's new number; one that names no DS3 row is left out",
+            guarded.Count == 1 && guarded[0].StartTime == 0.2f && guarded[0].GetParameterBytes(false)[0] == PoisePort.Number(1, false));
         // A map script's signal (type 231, the Hollow Soldier's burst telling common event 20005415 to swap in the Pus
         // of Man) comes along though the template's TAE has no event of the type, in a group of its own.
         var signalAnim = new TAE.Animation(3010, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003010.hkx");

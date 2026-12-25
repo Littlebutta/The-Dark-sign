@@ -142,6 +142,11 @@ public static partial class EnemyParity
                     if (!made.Events.Any(o => o.Type == 0 && ChrTae.JumpTableId(o) == ChrTae.JumpTableId(e) && Near(o, e)))
                         Add("engine flags lost", $"{name} flag {ChrTae.JumpTableId(e)} at {Second(e.StartTime)}");
                 }
+                else if (e.Type == PoisePort.EventType)
+                {
+                    if (PoisePort.Convert(bytes) is { } poise && !made.Events.Any(o => o.Type == e.Type && Near(o, e) && o.GetParameterBytes(false) is { Length: > 0 } b && b[0] == poise[0]))
+                        Add("moves that no longer go on through a hit", $"{name} poise row {bytes[0]} at {Second(e.StartTime)}");
+                }
                 else if (e.Type is not (1 or 2 or 5) && ChrTae.Alike(e.Type, bytes, 16) is not null && !made.Events.Any(o => o.Type == e.Type && Near(o, e)))
                     Add("events lost", $"{name} type {e.Type} at {Second(e.StartTime)}");
                 else if (IsEffect(e.Type) && bytes.Length >= 4 && BitConverter.ToInt32(bytes, 0) is > 0 and var id && ds3Rows.HasEffect(id)

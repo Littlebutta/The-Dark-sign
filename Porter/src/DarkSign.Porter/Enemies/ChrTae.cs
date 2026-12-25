@@ -345,6 +345,16 @@ public static class ChrTae
                 continue;
             }
             var bytes = e.GetParameterBytes(false);
+            if (e.Type == PoisePort.EventType)
+            {
+                if (PoisePort.Convert(bytes) is not { } poise)
+                {
+                    if (dropped is not null)
+                        dropped[e.Type] = dropped.GetValueOrDefault(e.Type) + 1;
+                    continue;
+                }
+                bytes = poise;
+            }
             bool known = erLengths.TryGetValue(e.Type, out var length);
             // DS3's additive layers, and the types both engines read the same whatever length the padding gives them.
             if ((e.Type == AdditiveType ? Additive(bytes, layers) : Alike(e.Type, bytes, length)) is { } alike && Group(e.Type) is { } alikeGroup)
