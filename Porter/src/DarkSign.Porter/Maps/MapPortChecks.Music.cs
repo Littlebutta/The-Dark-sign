@@ -476,6 +476,7 @@ public static partial class MapPortChecks
         def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u32, "EnableFastTravelEventFlagId"));
         def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s16, "BgmPlaceInfo"));
         def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s16, "EnvPlaceInfo"));
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, MapSight.Field));
         var param = new PARAM { ParamType = def.ParamType, Rows = [] };
         param.ApplyParamdef(def);
         void Add(int id, uint travel, short bgm, short env)
@@ -510,6 +511,13 @@ public static partial class MapPortChecks
         Expect(param[38130000] is null, "no row for a probe slot");
         Expect(param.Rows.Select(r => r.ID).SequenceEqual(param.Rows.Select(r => r.ID).Order()), "rows stay sorted");
         Expect(MapSoundPlace.Apply(param, slots).Contains("0 MapDefaultInfoParam rows added, 0 changed, 3 already right"), "a second run changes nothing");
+        // Row 0 goes by the clock (0); no ported map does, and Elden Ring's own maps keep their rule.
+        param[11700000]![MapSight.Field].Value = MapSight.Always;
+        var sight = MapSight.Apply(param, [.. slots, S("m99_00_00_00", "m45_04_00_00", null)]);
+        Expect(sight.Contains("on 5 ported maps; 4 went by Elden Ring's clock") && sight.Contains("1 rows added"), sight);
+        Expect(new[] { 11700000, 19700000, 45000000, 45030000, 45040000 }.All(id => Convert.ToInt32(param[id]![MapSight.Field].Value) == MapSight.Always)
+               && Convert.ToInt32(param[0]![MapSight.Field].Value) == 0 && param[38130000] is null, "enemies see as far at night as by day on every ported map, and nowhere else is changed");
+        Expect(MapSight.Apply(param, slots).Contains("0 went by"), "a second run changes no sight");
         // The sizes the game reads survive a write.
         var back = PARAM.Read(param.Write());
         back.ApplyParamdef(def);
