@@ -60,15 +60,14 @@ public sealed class ChrEffects
     /// 511001001 has c511001001 with c511001020/021 beside it in fdp_c5110.fev; 344 of his 1,013 sound events are
     /// this kind). Elden Ring's characters never use kind 8 in their moves (their steps are c-sounds whose floor
     /// variants Wwise picks), so these events were left with their DS3 IDs and played nothing. They are ported as
-    /// the c-sound of the same ID (the variant DS3 itself has under that exact name).
+    /// c-sounds that go by the floor the same way (<see cref="FloorSounds"/>).
     /// </summary>
     public const int FloorSoundKind = 8;
 
-    /// <summary>The sound a DS3 sound event plays, as the port builds it: floor-material sounds as c-sounds
-    /// (<see cref="ChrSounds.FloorVariant"/>).</summary>
+    /// <summary>The sound a DS3 sound event plays, as the port builds it (floor-material sounds: <see cref="ChrSounds.FloorSound"/>).</summary>
     internal (int Kind, int Id)? PortedSound(TAE.Event e) =>
         SoundPort.Sound(e) is not { } s ? null
-        : s.Kind == FloorSoundKind ? (1, _sounds?.FloorVariant(s.Id) ?? s.Id)
+        : s.Kind == FloorSoundKind ? _sounds?.FloorSound(s.Id) ?? (1, s.Id)
         : s;
 
     private readonly PorterContext _ctx;
@@ -212,7 +211,7 @@ public sealed class ChrEffects
                 {
                     var templateIds = erEvents.Select(SoundPort.Sound).Where(s => s is { Kind: 1 }).GroupBy(s => s!.Value.Id)
                         .OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).Take(50).ToList();
-                    sounds = ChrSounds.Create(ctx, er, ds3, templateIds);
+                    sounds = ChrSounds.Create(ctx, er, ds3, templateIds, erParams.GetPlain(FloorSounds.Table), notes);
                 }
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {
@@ -348,7 +347,8 @@ public sealed class ChrEffects
                     return (Fate.Other, e.Type, null); // the template's sound events stay as they are
                 if (_sounds!.Map(s.Kind, s.Id) is not { } id)
                     return (Fate.Drop, e.Type, null);
-                return _fx.SoundEvent(s.Kind, id, _sounds.Loops(s.Kind, s.Id), SoundDummy(e)) is { } sound ? (Fate.Add, sound.Type, sound.Bytes) : (Fate.Drop, e.Type, null);
+                // A sound that goes by the floor is a c-sound like the rest: its bank picks the variant.
+                return _fx.SoundEvent(s.Kind == FloorSoundKind ? 1 : s.Kind, id, _sounds.Loops(s.Kind, s.Id), SoundDummy(e)) is { } sound ? (Fate.Add, sound.Type, sound.Bytes) : (Fate.Drop, e.Type, null);
             }
             return (Fate.Other, e.Type, null);
         }
@@ -472,7 +472,7 @@ public sealed class ChrEffects
         {
             var wantedSounds = ds3Events.Where(e => IsSoundType(e.Type)).Select(PortedSound).OfType<(int Kind, int Id)>()
                 .Concat(effects.Sounds.Select(id => (5, id))).Concat(_sounds.Scripted(plan.Ds3.Chr))
-                .Where(s => SoundPort.Letter(s.Item1) is not null).Distinct().ToList();
+                .Where(s => ChrSounds.Has(s.Item1)).Distinct().ToList();
             try
             {
                 sounds = _sounds.Build(plan, wantedSounds, effects.UnheldSounds);

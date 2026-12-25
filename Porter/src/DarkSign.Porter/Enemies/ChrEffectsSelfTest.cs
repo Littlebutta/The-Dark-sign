@@ -425,6 +425,10 @@ public static class ChrEffectsSelfTest
         Check($"enemy sounds: every ported sound plays under a nine-digit number, DS3 creature sounds in the character's own range ({string.Join(", ", numbers.Select(kv => $"{kv.Key.Kind}:{kv.Key.Id}->{kv.Value}"))})",
             numbers[(1, 514001001)] == 711301001 && numbers[(1, 790001001)] == 711399999 && numbers[(1, 514008000)] == 711308000
             && numbers[(5, 525503)] == 900_525_503 && numbers[(1, 128000100)] == 711300100 && numbers.Values.All(n => n <= ChrSounds.MaxNumber));
+        numbers = ChrSounds.Numbering(7100, [(ChrEffects.FloorSoundKind, 110001001), (1, 110001001), (ChrEffects.FloorSoundKind, 110002001)]);
+        Check($"enemy sounds: a sound that goes by the floor and the plain one of the same DS3 number get two numbers ({string.Join(", ", numbers.Values)})",
+            numbers[(1, 110001001)] == 710001001 && numbers[(ChrEffects.FloorSoundKind, 110001001)] == 710099999 && numbers[(ChrEffects.FloorSoundKind, 110002001)] == 710002001
+            && ChrSounds.Has(ChrEffects.FloorSoundKind) && !ChrSounds.Has(9));
         var sound = fx.SoundEvent(1, 900_128_000);
         Check("enemy sounds: a ported sound plays through Elden Ring's one-shot sound event, naming itself as the sound to play",
             sound is { Type: 129 } && BitConverter.ToInt32(sound.Value.Bytes, 4) == 900_128_000 && BitConverter.ToInt32(sound.Value.Bytes, 24) == 900_128_000

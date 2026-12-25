@@ -146,7 +146,10 @@ public static class HitMaterials
     /// <see cref="Enemies.FootEffects"/>'.)
     /// </summary>
     public static readonly string[] SoundTables =
-        ["WwiseValueToStrParam_Switch_DeffensiveMaterial", "SeMaterialConvertParam", "HitEffectSfxConceptParam", "AssetMaterialSfxParam"];
+        [FloorSounds.Table, "SeMaterialConvertParam", "HitEffectSfxConceptParam", "AssetMaterialSfxParam"];
+
+    /// <summary>The Elden Ring floor a DS3 floor sounds like: the one our row of it starts from, else the same number.</summary>
+    public static int StartsFrom(int ds3) => Floors.FirstOrDefault(f => f.Ds3.Contains(ds3))?.Like ?? ds3;
 
     /// <summary>A DS3 triangle's hit material as Elden Ring's (the variant hundreds kept).</summary>
     public static uint Map(uint ds3)
