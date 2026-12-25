@@ -764,6 +764,23 @@ public static class ChrEffectsSelfTest
             && Far(93, "lv01_BorderDist") == 30 && Far(93, "lv12_BorderDist") == 50 && Far(93, "drawDist") == 250 && Far(93, "shadowDrawDist") == 180);
         Check("detail distances: Midir never changes to a simpler model, a Judicator is drawn as far as DS3 draws it",
             Far(95, "lv01_BorderDist") == 9998 && Far(95, "drawDist") == 9999 && Far(97, "drawDist") == 1000);
+
+        // How long a hit slides a character back: Elden Ring's row with DS3's values, whatever its number and the names' case.
+        var erSlide = Param(("damage_S_ContTime", PARAMDEF.DefType.f32), ("damage_M_DecTime", PARAMDEF.DefType.f32));
+        foreach (var (id, hold, brake) in new[] { (0, 0.06, 0.42), (1, 0.2, 0.99), (10, 0.3, 0.5), (21, 0.01, 0.69), (30, 0.01, 0.69), (300, 0.2, 0.59) })
+            Add(erSlide, id, "", ("damage_S_ContTime", hold), ("damage_M_DecTime", brake));
+        var ds3Slide = Param(("damage_S_ContTime", PARAMDEF.DefType.f32), ("damage_M_decTime", PARAMDEF.DefType.f32));
+        foreach (var (id, hold, brake) in new[] { (0, 0.01, 0.69), (1, 0.2, 0.59), (10, 0.3, 0.5) })
+            Add(ds3Slide, id, "", ("damage_S_ContTime", hold), ("damage_M_decTime", brake));
+        var slides = ChrKnockback.Match(erSlide, ds3Slide);
+        var slid = Param(("knockbackParamId", PARAMDEF.DefType.u8));
+        PARAM.Row hollow = Add(slid, 1, "", ("knockbackParamId", 0)), player = Add(slid, 2, "", ("knockbackParamId", 1)), portedHollow = Add(slid, 3, "", ("knockbackParamId", 0));
+        Check("knockback: DS3's generic row is Elden Ring's 21, the same number wins, one whose values Elden Ring has only past a byte or not at all has none",
+            slides.Count == 2 && slides[0] == 21 && slides[10] == 10);
+        Check("knockback: a character gets the row with DS3's values, one without such a row keeps its template's",
+            ChrKnockback.Point(slides, hollow, portedHollow) && (byte)portedHollow["knockbackParamId"].Value == 21
+            && !ChrKnockback.Point(slides, player, portedHollow) && (byte)portedHollow["knockbackParamId"].Value == 21
+            && ChrKnockback.Report(erSlide, ds3Slide, slides).StartsWith("knockback:") && ChrKnockback.Report(null, ds3Slide, slides).StartsWith("FAIL"));
         return failures;
     }
 }

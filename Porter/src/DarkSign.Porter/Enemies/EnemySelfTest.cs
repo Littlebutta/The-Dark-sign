@@ -532,6 +532,9 @@ public static class EnemySelfTest
             ChrTae.Merge([new(0.8f, 0.9f, 0, 0, Jt(12), false), new(0.1f, 0.2f, 0, 0, Jt(7), false)], borrowed, new Dictionary<int, int> { [0] = 16 }, jtGroups, 2f, 2f,
                 lethalDropped: lethalDropped, standIn: true).Select(ChrTae.JumpTableId).SequenceEqual([7]) && lethalDropped.GetValueOrDefault(12) == 1
             && ChrTae.Merge([new(0.8f, 0.9f, 0, 0, Jt(12), false)], deathAnim, new Dictionary<int, int> { [0] = 16 }, jtGroups, 2f, 2f, standIn: true).Any(e => ChrTae.JumpTableId(e) == 12));
+        Check("TAE merge: DS3's camera flag 124, which would turn the body in Elden Ring, stays out; the turning flag 7 beside it comes along",
+            ChrTae.Merge([new(0f, 1f, 0, 0, Jt(124), false), new(0f, 1f, 0, 0, Jt(7), false)], borrowed, new Dictionary<int, int> { [0] = 16 }, jtGroups, 2f, 2f)
+                .Select(ChrTae.JumpTableId).SequenceEqual([7]));
         // The bytes Elden Ring added to events both games have (ChrTae.AddErArguments).
         var twist = new byte[48];
         var fade = new byte[16];
