@@ -13,6 +13,7 @@ namespace DarkSign.Porter.Enemies;
 /// second, then it looks again) past maxBackhomeDist, and past backhomeDist unless you are within backhomeBattleDist (6 m
 /// or 50 m on most rows). Elden Ring's goes on past backhomeDist as long as you are nearer to its home than it is, and once
 /// it does turn back it runs home for ten seconds.</item>
+/// <item>An enemy out of a wave, of either game, goes for you however far that is (<see cref="Maps.WaveHunt"/>).</item>
 /// </list>
 /// </summary>
 public static class FightRules
@@ -46,6 +47,13 @@ public static class FightRules
             lua.Call(r, 4);
             Done();
         }
+        void Fight()
+        {
+            lua.Global(r, "_COMMON_AddBattleGoal");
+            lua.Copy(r + 1, 0);
+            lua.Call(r, 1);
+            Done();
+        }
         void Done()
         {
             lua.Raw(first); // true
@@ -53,9 +61,12 @@ public static class FightRules
         }
         Action<uint> Think(string name) => to => lua.Ask(to, "GetExcelParam", 1, lua.G(Field + name));
 
-        const string crab = "no calm crab", near = "not past its last step", fight = "it fights", eldenRing = "Elden Ring's own";
+        const string ownWay = "not out of a wave", crab = "no calm crab", near = "not past its last step", fight = "it fights", eldenRing = "Elden Ring's own";
         lua.Raw(first);
         lua.IfSame(hasTarget, r, eldenRing);
+        FindStep.IfHunts(lua, r, ownWay);
+        Fight();
+        lua.Mark(ownWay);
         foreach (var (who, ds3Id, carries) in new[] { ("TARGET_SELF", Mark, true), ("TARGET_ENE_0", InWater, false), ("TARGET_ENE_0", InPlace, false) })
         {
             lua.Ask(r, "HasSpecialEffectId", 1, lua.G(who), lua.N(ChrEffects.SpEffectId(ds3Id)));
@@ -81,10 +92,7 @@ public static class FightRules
         lua.IfLess(r + 1, r + 2, far);
         lua.Ask(r, "ReqPlatoonState", 0, lua.G("PLATOON_STATE_Battle"));
         lua.Mark(fight);
-        lua.Global(r, "_COMMON_AddBattleGoal");
-        lua.Copy(r + 1, 0);
-        lua.Call(r, 1);
-        Done();
+        Fight();
         lua.Mark(far);
         Idle(Think("nonBattleActLife"), Think("backhomeBattleDist"));
 

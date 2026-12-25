@@ -89,7 +89,8 @@ public static partial class MapPortChecks
         Expect(move > 0 && flowIns[move - 1] is { Bank: 2003, ID: 66 } && BitConverter.ToUInt32(flowIns[move - 1].ArgData, 4) == WaveRosters.ContinueRun
                && flowIns.Take(move).Any(i => i is { Bank: 3, ID: 12 } && BitConverter.ToUInt32(i.ArgData, 4) == WaveRosters.ArenaWaves && BitConverter.ToUInt32(i.ArgData, 12) == WaveRosters.MoveEvery),
             "after 5 waves here every player's game asks for the next room (network flag), keeping the count");
-        Expect(flowIns.Count(i => i is { Bank: 2004, ID: 8 } && BitConverter.ToUInt32(i.ArgData, 0) == a.Roster!.Group) == WaveRosters.SoftSteps.Length + WaveRosters.HardSteps.Length + WaveStrength.Bits,
+        Expect(flowIns.Count(i => i is { Bank: 2004, ID: 8 } && BitConverter.ToUInt32(i.ArgData, 0) == a.Roster!.Group) == WaveRosters.SoftSteps.Length + WaveRosters.HardSteps.Length + WaveStrength.Bits + 1
+               && flowIns.Any(i => i is { Bank: 2004, ID: 8 } && BitConverter.ToUInt32(i.ArgData, 0) == a.Roster!.Group && BitConverter.ToInt32(i.ArgData, 4) == WaveHunt.Effect),
             "each toughness step and each step of the run's strength is given to the roster group");
         // Normal runs when none of the difficulty flags is on: 3[01] with Logical Operation Type All OFF (1). With 0
         // (All ON) the Normal block was skipped, no slot came on, and the empty "all dead" group ended each wave at once.
@@ -604,6 +605,12 @@ public static partial class MapPortChecks
         var def = new PARAMDEF { ParamType = "SP_EFFECT_PARAM_ST", DataVersion = 1, FormatVersion = 203, Unicode = true, Fields = [] };
         def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.f32, "effectEndurance"));
         def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.f32, "haveSoulRate") { Default = 1f });
+        foreach (var rate in new[] { "maxHpRate", "slashDamageCutRate", "physicsAttackRate" })
+            def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.f32, rate)); // 0 on a new row, as the real definitions' fields are
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.f32, "sightSearchAdd"));
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, "eye_angX"));
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, "eye_angY"));
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, "replanningOnFire"));
         foreach (var t in new[] { "effectTargetSelf", "effectTargetFriend", "effectTargetEnemy", "effectTargetPlayer", "effectTargetAI", "effectTargetLive", "effectTargetGhost" })
             def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, t));
         foreach (var kind in new[] { "Physics", "Magic", "Fire", "Thunder", "Dark" })
@@ -611,11 +618,24 @@ public static partial class MapPortChecks
                 def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.f32, $"{side}PlayerDmgCorrectRate_{kind}") { Default = 1f });
         var param = new PARAM { ParamType = def.ParamType, Rows = [] };
         param.ApplyParamdef(def);
+        foreach (int id in new[] { 1, 2, 3 })
+        {
+            var own = new PARAM.Row(id, "the game's", def);
+            foreach (var rate in new[] { "maxHpRate", "slashDamageCutRate", "physicsAttackRate" })
+                own[rate].Value = id == 3 ? 0.5f : 1f;
+            param.Rows.Add(own);
+        }
         WaveRosters.AddDifficultyEffects(param);
         var line = WaveRosters.AddDifficultyEffects(param);
+        param.Rows.RemoveAll(r => r.ID <= 3);
+        Expect(ParamDefaults.Blank(param).Count == 0 && param.Rows.All(r => Convert.ToSingle(r["slashDamageCutRate"].Value) == 1),
+            $"whoever wears a wave's effect takes and deals damage: a new row starts from the values most of the game's have ({line})");
+        param.Rows.Add(new PARAM.Row(9, "blank", def));
+        Expect(ParamDefaults.Blank(param).SequenceEqual([9]), "a blank effect is found before the parameters are saved");
+        param.Rows.RemoveAll(r => r.ID == 9);
         int hard = WaveRosters.DifficultyEffect(WaveRosters.Difficulty.Hard);
         var (t1, d1) = WaveRosters.Toughness(1);
-        Expect(param.Rows.Count == 9 + 2 * WaveStrength.Bits && t1 > 1.5f && d1 < 0.5f && WaveRosters.Toughness(12) == (1f, 1f) && WaveRosters.Toughness(40).Dealt > 1.4f,
+        Expect(param.Rows.Count == 10 + 2 * WaveStrength.Bits && t1 > 1.5f && d1 < 0.5f && WaveRosters.Toughness(12) == (1f, 1f) && WaveRosters.Toughness(40).Dealt > 1.4f,
             $"toughness steps: soft early, the game's own at 10-14, hard late ({line})");
         // The step rows multiply to each wave's total.
         foreach (var w in new[] { 1, 5, 8, 12, 16, 25, 40 })
@@ -640,6 +660,8 @@ public static partial class MapPortChecks
         Expect(MathF.Abs(1 / All("defPlayerDmgCorrectRate_Fire") - 7.422f / 1.141f) < 0.1f && MathF.Abs(All("atkPlayerDmgCorrectRate_Dark") - 3.796f / 1.097f) < 0.05f && All("haveSoulRate") is > 40 and < 50
                && Enumerable.Range(0, WaveStrength.Bits).All(b => new[] { "defPlayerDmgCorrectRate_Physics", "atkPlayerDmgCorrectRate_Magic", "haveSoulRate" }
                    .All(f => MathF.Abs(Of(WaveStrength.Up(b), f) * Of(WaveStrength.Down(b), f) - 1) < 0.001f)) && Of(hard, "haveSoulRate") == 1, $"strength steps: {line}");
+        Expect(param.Rows.All(p => p.ID == WaveHunt.Effect == (Of(p.ID, "sightSearchAdd") > 0 && Of(p.ID, "eye_angX") == 180 && Of(p.ID, "eye_angY") == 180 && Of(p.ID, "replanningOnFire") == 1))
+               && Of(WaveHunt.Effect, "defPlayerDmgCorrectRate_Fire") == 1 && Of(WaveHunt.Effect, "effectEndurance") == -1, $"one row, for the whole wave, that sees the room and is no stronger for it: {line}");
         Expect(param[hard] is { } h && Convert.ToSingle(h["defPlayerDmgCorrectRate_Fire"].Value) == 0.7f
                && Convert.ToSingle(h["atkPlayerDmgCorrectRate_Physics"].Value) == 1.3f && Convert.ToSingle(h["effectEndurance"].Value) == -1f
                && Convert.ToInt32(h["effectTargetEnemy"].Value) == 1, $"difficulty rows, replaced on a rerun: {line}");

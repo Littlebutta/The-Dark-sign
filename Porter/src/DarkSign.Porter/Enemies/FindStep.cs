@@ -15,6 +15,7 @@ namespace DarkSign.Porter.Enemies;
 /// ported row's action is written as <see cref="Own"/> and more, into the field for Elden Ring's higher search level that
 /// already held it; the function that acts on that level is taught to read it as the number it was.
 /// </para>
+/// <para>An enemy out of a wave, of either game, fights at once (<see cref="Maps.WaveHunt"/>).</para>
 /// </summary>
 public static class FindStep
 {
@@ -45,17 +46,28 @@ public static class FindStep
         lua.IfFrom(register, Own, otherwise);
     }
 
+    /// <summary>Goes on in a script if the enemy came with a wave (<see cref="Maps.WaveHunt"/>), of either game's.</summary>
+    internal static void IfHunts(LuaCode lua, uint register, string otherwise)
+    {
+        lua.Ask(register, "HasSpecialEffectId", 1, lua.G("TARGET_SELF"), lua.N(Maps.WaveHunt.Effect));
+        lua.IfIs(register, true, otherwise);
+    }
+
     private static void Find(HksChunk.Function f, int last)
     {
         uint first = f.Instructions[last], action = (uint)HksChunk.A(first), r = action + 1;
         var lua = new LuaCode(f);
         f.Instructions[last] = JumpTo(last, lua.Start);
-        const string leave = "carries on", stay = "stands and looks", idle = "does nothing about it", away = "backs away", near = "backs away in a hurry", acts = "moves", end = "end";
+        const string leave = "carries on", ownWay = "not out of a wave", stay = "stands and looks", idle = "does nothing about it", away = "backs away", near = "backs away in a hurry", acts = "moves", end = "end";
 
+        lua.Ask(action, "GetCurrTargetState", 1);
+        lua.Global(action + 1, "AI_TARGET_STATE__AWARE");
+        lua.IfSame(action, action + 1, leave);
+        IfHunts(lua, action, ownWay);
+        lua.Ask(action, "AddTopGoal", 0, to => lua.Ask(to, "GetExcelParam", 1, lua.G("AI_EXCEL_THINK_PARAM_TYPE__battleGoalID")), lua.N(-1));
+        lua.Go(end);
+        lua.Mark(ownWay);
         IfPorted(lua, action, leave);
-        lua.Ask(r, "GetCurrTargetState", 1);
-        lua.Global(r + 1, "AI_TARGET_STATE__AWARE");
-        lua.IfSame(r, r + 1, leave);
         lua.Ask(r, "ReqPlatoonState", 0, lua.G("PLATOON_STATE_Find"));
 
         void Walk(bool walk)

@@ -126,6 +126,13 @@ public static class WeaponUpgrades
                         break;
                     }
                     var to = new PARAM.Row(id, $"[DS3] {from.Name}", erMtrl.AppliedParamdef);
+                    for (int i = 1; i <= 6; i++)
+                    {
+                        // A place without a material, as Elden Ring's rows have it. A new row has zeros: none of item 0.
+                        ParamDefaults.Set(to, $"materialId{i:D2}", -1);
+                        ParamDefaults.Set(to, $"itemNum{i:D2}", -1);
+                        ParamDefaults.Set(to, $"materialCate{i:D2}", 4);
+                    }
                     bool ok = true;
                     for (int i = 1; i <= 5 && ok; i++)
                     {

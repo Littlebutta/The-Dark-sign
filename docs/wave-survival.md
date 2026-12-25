@@ -42,6 +42,12 @@ the arena".
 | Steps | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
 | As strong as | Limgrave | Stormveil | Liurnia | Altus | Mt. Gelmir | Leyndell | Mountaintops | Haligtree |
 
+- **They come for you**: a roster copy has the think row of the spot its kind was taken from. Most Dark Souls III kinds see
+  15 m in a narrow cone there (the Ghrus lying in wait 2 m), start to fight later still and turn home past a distance, so
+  in a room of 34 to 60 m part of a wave stood on its spot. The flow event puts SpEffect 39294146 on the roster
+  (`Maps/WaveHunt.cs`): 150 m more sight, all round, made like the Cursed-Blood Pot's effect on spirits (3381). Two rules
+  in the shared AI scripts (`Enemies/FightRules.cs`, `Enemies/FindStep.cs`) go by it: its wearer fights as soon as it
+  sees you and never turns home. Solo (debug-spawn) waves don't have it.
 - **No giants among the ordinary**: an enemy with more than 1,000 health (before its area's rate) or wider than 3 m is no
   kind for a wave: the High Wall's wyvern, the Cathedral's giant slaves, sandworms, trolls and dragons are on the same
   team as a hollow. Which kinds of the other game an Elden Ring map gets follows from the map's name.
@@ -131,6 +137,8 @@ enemies, and the wave flow runs in an event every player's game runs from the sa
   The damage rates are SpEffects 39294120-122 the porter adds to SpEffectParam (defPlayerDmgCorrectRate /
   atkPlayerDmgCorrectRate, lasting), given by the event as each character comes on. Solo waves scale their sizes
   (x0.7 / 1.4 / 1.9), boss interval and runes the same way, without the damage rates.
+  Every wave effect starts from the values most of Elden Ring's effects have. Up to PR #635 their other fields were
+  0, also the share of a blow their wearer takes and deals, so only waves 10 to 14 on Normal were a real fight.
 
 ## Ways in (no F1 menu needed)
 

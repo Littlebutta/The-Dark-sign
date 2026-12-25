@@ -192,17 +192,20 @@ public static class WaveRosters
 
     /// <summary>
     /// Adds the difficulty SpEffects to Elden Ring's SpEffectParam (ours from an earlier run replaced; a row of the
-    /// game's own at one of the IDs is an error, not overwritten). Every other field keeps its paramdef default
-    /// (rates 1); the effect lasts until the character is unloaded and applies to whoever an event gives it.
+    /// game's own at one of the IDs is an error, not overwritten). Every other field has the value most of Elden Ring's
+    /// rows have (rates 1; a new row is all zeros, also in the damage its wearer takes and deals); the effect lasts until
+    /// the character is unloaded and applies to whoever an event gives it.
     /// </summary>
     public static string AddDifficultyEffects(PARAM spEffect)
     {
         var made = new List<string>();
         var rows = Difficulties.Where(d => DifficultyEffect(d) > 0).Select(d => (Id: DifficultyEffect(d), Name: d.ToString(), Rates: DifficultyRates(d)))
             .Concat(ToughnessRows().Select(t => (Id: t.Effect, Name: t.Name, Rates: (t.Taken, t.Dealt))))
-            .Select(r => (r.Id, r.Name, r.Rates, Souls: 1f))
-            .Concat(WaveStrength.Rows().Select(t => (Id: t.Effect, Name: t.Name, Rates: (t.Taken, t.Dealt), t.Souls)));
-        foreach (var (id, label, (taken, dealt), souls) in rows)
+            .Select(r => (r.Id, r.Name, r.Rates, More: (IReadOnlyList<(string Field, object Value)>)[]))
+            .Concat(WaveStrength.Rows().Select(t => (Id: t.Effect, Name: t.Name, Rates: (t.Taken, t.Dealt), More: (IReadOnlyList<(string Field, object Value)>)[("haveSoulRate", t.Souls)])))
+            .Append((WaveHunt.Effect, "comes for you", (1f, 1f), WaveHunt.Fields));
+        var usual = ParamDefaults.Common(spEffect, r => r.ID < SpEffectPort.FirstNewId);
+        foreach (var (id, label, (taken, dealt), more) in rows)
         {
             if (spEffect[id] is { } old && !(old.Name ?? "").StartsWith("[Wave survival]", StringComparison.Ordinal))
                 throw new InvalidDataException($"SpEffectParam already has a row {id} ({old.Name})");
@@ -213,6 +216,7 @@ public static class WaveRosters
                 var cell = row.Cells.FirstOrDefault(c => c.Def.InternalName == field) ?? throw new InvalidDataException($"SpEffectParam has no field {field}");
                 cell.Value = Convert.ChangeType(value, cell.Value!.GetType());
             }
+            ParamDefaults.Fill(row, usual);
             Set("effectEndurance", -1f);
             foreach (var t in new[] { "effectTargetSelf", "effectTargetFriend", "effectTargetEnemy", "effectTargetPlayer", "effectTargetAI", "effectTargetLive", "effectTargetGhost" })
                 Set(t, 1);
@@ -221,8 +225,8 @@ public static class WaveRosters
                 Set($"defPlayerDmgCorrectRate_{kind}", taken);
                 Set($"atkPlayerDmgCorrectRate_{kind}", dealt);
             }
-            if (souls != 1)
-                Set("haveSoulRate", souls);
+            foreach (var (field, value) in more)
+                Set(field, value);
             spEffect.Rows.Add(row);
             made.Add($"{label} {id} (takes x{taken:0.###}, deals x{dealt:0.###})");
         }
@@ -701,6 +705,7 @@ public static class WaveRosters
             ins.Add(Make(2004, 8, r.Group, ToughnessEffect(SoftSteps.Length + i)));
         }
         ins.AddRange(WaveStrength.Lines(r.Group, r.Own));
+        ins.Add(WaveHunt.Line(r.Group));
         ins.Add(Make(0, 0, Over, On, AllDead));                                        // every slot switched on is dead
         if (kits.Count > 0)
         {
