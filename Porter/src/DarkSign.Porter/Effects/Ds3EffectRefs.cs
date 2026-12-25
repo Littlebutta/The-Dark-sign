@@ -127,7 +127,11 @@ public sealed class Ds3EffectRefs
             AddSpEffect(ParamDefaults.Int(ds3Weapon, $"spEffectBehaviorId{s}"));
             AddSpEffect(ParamDefaults.Int(ds3Weapon, $"residentSpEffectId{s}"));
         }
-        AddVariation(ParamDefaults.Int(ds3Weapon, "behaviorVariationId"));
+        // Its own rows, and those its class shares (AttackNumbers).
+        int variation = ParamDefaults.Int(ds3Weapon, "behaviorVariationId");
+        AddVariation(variation);
+        if (variation % 100 != 0)
+            AddVariation(variation / 100 * 100);
         ResidentFxr.UnionWith(Resident(ds3Weapon).Select(r => r.Fxr));
         TrailFxr.UnionWith(SwingTrails.Effects(SwingTrails.OfWeapon(ds3Weapon)));
     }

@@ -618,7 +618,13 @@ public static partial class MovesetPort
             Console.WriteLine($"moveset: {unfit.Count} weapons' own DS3 moves did not fit a free motion category and use their class's moveset: " +
                               string.Join(", ", unfit.Select(p => $"{p.Name} (a{Key(p, true).Ds3ArtSection})")));
         // Their projectiles are kept all the same, see WithOwnBullets below.
-        var spareJudges = new Queue<int>(bullets is not null ? attackPort.FreeJudges() : []);
+        var freeJudges = new Queue<int>(attackPort.FreeJudges());
+        // DS3's attack numbers that mean another attack in Elden Ring's own moves (AttackNumbers).
+        AttackNumbers.Moved = attackPort.Moved = AttackNumbers.Plan(WeaponMoves(erMain), WeaponMoves(ds3Main), erToDs3, attackPort.Ds3Numbers(), freeJudges, out var clashing);
+        Console.WriteLine($"moveset: {AttackNumbers.Moved.Count} DS3 attack numbers mean something else in Elden Ring's own moves and got new ones " +
+                          $"({string.Join(" ", AttackNumbers.Moved.Select(m => $"{m.Key}->{m.Value}"))}), {freeJudges.Count} still free" +
+                          (clashing.Count > 0 ? $"; FAIL: no number left for {string.Join(" ", clashing)}, so Elden Ring's moves with these numbers hit with DS3's rows" : ""));
+        var spareJudges = bullets is not null ? freeJudges : [];
         var borrowed = new Dictionary<(int Art, int Judge), int>();
         int borrowedEvents = 0, borrowedRows = 0;
 
@@ -1323,7 +1329,9 @@ public static partial class MovesetPort
             // same; it is copied when Elden Ring has bullet events of the same length anywhere in the player's TAE.
             if (e.Type == BulletEvent && ErBulletLengths.Contains(bytes.Length))
             {
-                merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, BulletPort.ConvertEvent(bytes), false) { Group = GroupFor(e.Type) });
+                var shot = BulletPort.ConvertEvent(bytes);
+                AttackNumbers.Rewrite(e.Type, shot);
+                merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, shot, false) { Group = GroupFor(e.Type) });
                 _bulletEvents++;
                 continue;
             }
@@ -1412,8 +1420,8 @@ public static partial class MovesetPort
             ChrTae.AddErArguments(e.Type, copy);
             if (e.Type == OverrideWeaponModelLocations)
                 FixModelOverride(copy);
-            if (e.Type == 1)
-                RemapParryJudge(copy);
+            if (e.Type != 1 || !RemapParryJudge(copy))
+                AttackNumbers.Rewrite(e.Type, copy);
             merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, copy, false) { Group = group });
         }
 
@@ -1679,6 +1687,18 @@ public static partial class MovesetPort
     /// <param name="Number">The entry's own number (section * 1,000,000 + ID), which DS3's weapons play their own animation by.</param>
     private sealed record Ds3Move(string HkxName, List<TAE.Event> Events, string? FileName = null, int Number = 0);
 
+    /// <summary>The attack moves (03xxxx) and weapon arts (04xxxx) of every weapon section, each with its own events.</summary>
+    private static IEnumerable<(int Move, IEnumerable<TAE.Event> Events)> WeaponMoves(BND4 binder) =>
+        from file in binder.Files
+        where SectionTae().Match(ItemText.Leaf(file.Name)) is { Success: true } m && int.Parse(m.Groups[1].Value) is >= 20 and < 300
+        where file.Bytes.Length > 0 // both games ship a few empty ones
+        from anim in TAE.Read(file.Bytes).Animations
+        where anim.ID is >= 30000 and < 50000
+        select ((int)anim.ID, (IEnumerable<TAE.Event>)anim.Events);
+
+    [GeneratedRegex(@"^a(\d+)\.tae$", RegexOptions.IgnoreCase)]
+    private static partial Regex SectionTae();
+
     /// <summary>The DS3 animation for an ID, from the first section that has it, following imports to their file.</summary>
     private static Ds3Move? FindDs3(List<(int Section, TAE? Tae)> taes, BND4 ds3Main, int id, int depth = 0)
     {
@@ -1830,7 +1850,7 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
     /// <summary>The noises ported attacks make (<see cref="AttackNoise"/>).</summary>
     private readonly SortedSet<int> _noises = [];
 
-    public string Summary => $"{_behaviors} behaviour rows ({_templateBehaviors} more from the templates, {_effectBehaviors} casting ported DS3 effects, " +
+    public string Summary => $"{_behaviors} behaviour rows ({_sharedBehaviors} of them the ones DS3 shares within a weapon class; {_templateBehaviors} more from the templates, {_effectBehaviors} casting ported DS3 effects, " +
                              $"{_bulletBehaviors} firing ported DS3 bullets), {_attacks} attack rows, {_trails} swing trails, " +
                              $"{_noises.Count(n => n >= AttackNoise.FirstNewId)} noises enemies hear as far as in DS3" +
                              (_erNoise is null || _ds3Noise is null ? $" (FAIL: {(_erNoise is null ? "Elden Ring" : "DS3")}'s {AttackNoise.Param} can't be read, so DS3's swings are heard at Elden Ring's distances)" : "") +
@@ -1951,12 +1971,13 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
     private readonly Dictionary<(int, int), int> _variations = new();
 
     /// <summary>The variation a ported attack set gets: the first free one of the ten from <paramref name="wanted"/>
-    /// (never above <see cref="MaxVariation"/>), else the first free one from 9000.</summary>
+    /// (never above <see cref="MaxVariation"/>), else the first free one from 9001. Never a round hundred: the game takes what a
+    /// weapon's variation lacks from there, so one ported weapon's attacks would answer for a hundred others.</summary>
     public static int ChooseVariation(IReadOnlySet<int> used, int? wanted) =>
         Enumerable.Range(0, 10).Select(k => wanted + k).OfType<int>()
             .FirstOrDefault(v => v > 0 && v <= MaxVariation && !used.Contains(v), 0) is > 0 and var own
             ? own
-            : Enumerable.Range(9000, 1000).First(v => !used.Contains(v));
+            : Enumerable.Range(9000, 1000).First(v => v % 100 != 0 && !used.Contains(v));
 
     private static int Judge(PARAM.Row row) => Convert.ToInt32(row["behaviorJudgeId"].Value);
 
@@ -1995,6 +2016,23 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         return id is > 0 and <= int.MaxValue ? (int)id : -1;
     }
 
+    /// <summary>DS3 attack numbers this port gives another number (<see cref="AttackNumbers"/>); empty for enemies.</summary>
+    public IReadOnlyDictionary<int, int> Moved { get; set; } = new Dictionary<int, int>();
+
+    /// <summary>The attack numbers DS3's weapons have rows for.</summary>
+    public HashSet<int> Ds3Numbers() => _ds3Behavior.Rows.Where(r => Prefix(r) == MainPrefix).Select(Judge).ToHashSet();
+
+    /// <summary>
+    /// The DS3 rows a variation answers with. A weapon's lacks what its class shares (<see cref="AttackNumbers.WithShared"/>); an
+    /// enemy's has all it uses (DS3 +0x8a8923 and Elden Ring +0x4cff5e look an enemy's row up once and nowhere else).
+    /// </summary>
+    private List<PARAM.Row> Ds3Rows(int variation) => attackParam == EnemyAttacks
+        ? [.. _ds3ByVariation[variation]]
+        : AttackNumbers.WithShared(v => _ds3ByVariation[v], Judge, variation);
+
+    private ILookup<int, PARAM.Row> _ds3ByVariation => _ds3Variations ??= _ds3Behavior.Rows.ToLookup(r => Convert.ToInt32(r["variationId"].Value));
+    private ILookup<int, PARAM.Row>? _ds3Variations;
+
     /// <summary>Judges (1-999) that no row of either game's behaviour param uses, lowest first.</summary>
     public List<int> FreeJudges()
     {
@@ -2006,7 +2044,7 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
     /// first, e.g. the row that names a bullet). False when the variation has no such row or the new one exists.</summary>
     public bool AliasJudge(int variation, int judge, int alias)
     {
-        int from = RowId(MainPrefix, variation, judge), to = RowId(MainPrefix, variation, alias);
+        int from = RowId(MainPrefix, variation, Moved.GetValueOrDefault(judge, judge)), to = RowId(MainPrefix, variation, alias);
         if (variation <= 0 || from < 0 || to < 0 || _erBehavior[from] is not { } source || _erBehavior[to] is not null)
             return false;
         var row = CopyRow(source, to);
@@ -2024,9 +2062,10 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
 
     private int PortNewVariation(int ds3Variation, int templateVariation, int? newVariation)
     {
-        var rows = _ds3Behavior.Rows.Where(r => Convert.ToInt32(r["variationId"].Value) == ds3Variation).ToList();
-        if (ds3Variation <= 0 || rows.Count == 0)
+        var rows = ds3Variation <= 0 ? [] : Ds3Rows(ds3Variation);
+        if (rows.Count == 0)
             return 0;
+        _sharedBehaviors += rows.Count(r => Convert.ToInt32(r["variationId"].Value) != ds3Variation);
         // The template's own rows, then its base variation's (XX00, which the game falls back to) for judges it lacks.
         // Keyed by prefix and judge: a variation holds the same judge under several prefixes (ordinary hit 1, Ash of
         // War 3, ...), and each copy must keep its own.
@@ -2044,11 +2083,13 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         foreach (var source in rows)
         {
             // A DS3 row keeps its own prefix (1 for weapons, 2 for enemies: the same in both games).
-            int judge = Judge(source), prefix = Prefix(source) > 0 ? Prefix(source) : MainPrefix, id = RowId(prefix, variation, judge);
+            int ds3Judge = Judge(source), judge = Moved.GetValueOrDefault(ds3Judge, ds3Judge);
+            int prefix = Prefix(source) > 0 ? Prefix(source) : MainPrefix, id = RowId(prefix, variation, judge);
             ds3Judges.Add((prefix, judge));
             if (id < 0 || _erBehavior[id] is not null)
                 continue;
-            var templateRow = templateRows.GetValueOrDefault((prefix, judge));
+            // None under a number that means another attack in Elden Ring (AttackNumbers).
+            var templateRow = judge == ds3Judge ? templateRows.GetValueOrDefault((prefix, judge)) : null;
             int refType = Convert.ToInt32(source["refType"].Value);
             PARAM.Row row;
             if (refType == 0)
@@ -2080,6 +2121,7 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
             else
                 continue;
             row["variationId"].Value = Convert.ChangeType(variation, row["variationId"].Value!.GetType());
+            row["behaviorJudgeId"].Value = Convert.ChangeType(judge, row["behaviorJudgeId"].Value!.GetType());
             _erBehavior.Rows.Add(row);
             _behaviors++;
         }
@@ -2097,7 +2139,7 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         return variation;
     }
 
-    private int _templateBehaviors;
+    private int _templateBehaviors, _sharedBehaviors;
 
     private PARAM.Row CopyRow(PARAM.Row from, int id)
     {
