@@ -226,7 +226,8 @@ public static partial class MovesetPort
     private static ArtResult PortArts(PorterContext ctx, GameArchives erArchives, GameArchives ds3Archives, ParamStore er, ParamStore ds3,
         IReadOnlyList<WeaponPlan> ports, BND4 erMain, BND4 erAnims, BND4 ds3Main, Func<int, TAE?> ds3Tae, Ds3AnimFiles ds3Hkx,
         AnimPort.Ds3Skeleton ds3Skeleton, AnimPort.ErSkeleton erSkeleton, List<CustomManualSelectorGenerator> selectors, ref int nextInternalId,
-        EffectEvents effectEvents, FxrPort.Result effects, SoundEvents soundPort, List<string> timing)
+        EffectEvents effectEvents, FxrPort.Result effects, SoundEvents soundPort, List<string> timing,
+        IReadOnlyDictionary<int, IReadOnlySet<int>> ds3Moves)
     {
         var none = new ArtResult(0, 0, [], []);
         var artParam = er.Get("SwordArtsParam")!;
@@ -1009,15 +1010,21 @@ public static partial class MovesetPort
                 : $"arts: {followUps} arts have R1/R2 follow-ups (combo window event type {windowProto.Type})");
         nextInternalId = internalIdNext;
         LockArts(er, ports, erWeapons);
-        // The hks goes with every build that has arts (the extra IDs rely on it), and is removed otherwise.
+        // The hks goes with every build that has arts (the extra IDs rely on it) or movesets (the order of their attacks), and is removed otherwise.
         bool hksWritten = false;
-        if (hks is not null && arts > 0)
+        if (hks is not null && (arts > 0 || ds3Moves.Count > 0))
         {
             Directory.CreateDirectory(Path.GetDirectoryName(HksPath(ctx))!);
             var patched = PatchHks(hks, stanceIds, portedIds.Where(id => id < 300).ToList(), chainIds, slotTable);
             // Charged stances (Storm King): a hks without the places they need keeps the plain stance, and says so.
             try { patched = PatchStanceCharges(patched, charged); }
             catch (InvalidDataException e) { Console.WriteLine($"arts: charged stances not written, they stay plain stances ({e.Message})"); }
+            try
+            {
+                patched = SwingOrder.Patch(patched, ds3Moves);
+                Console.WriteLine(SwingOrder.Summary(ds3Moves));
+            }
+            catch (InvalidDataException e) { Console.WriteLine($"moveset: DS3's order of attacks not written, long chains go on with Elden Ring's swings ({e.Message})"); }
             File.WriteAllText(HksPath(ctx), patched, new System.Text.UTF8Encoding(false));
             hksWritten = true;
         }
@@ -1651,6 +1658,7 @@ public static class ArtSelfTest
         var lengths = MovesetPort.EventLengths([new(0.4f, 0.5f, 330, 0, new byte[24], false), new(0.5f, 0.6f, 330, 0, new byte[16], false), new(0f, 1f, 67, 0, new byte[8], false)]);
         Check(lengths[330].SetEquals([16, 24]) && lengths[67].SetEquals([8]), "events: every length the template writes a type at is known (FP charge 330: 16 and 24 bytes)");
         MovesetPort.MergeChecks(Check);
+        SwingOrder.Checks(Check);
         // Guard windows: DS3's JumpTable 3 (judge 430 one-handed, 440 two-handed) comes over with Elden Ring's judge
         // (460 / 470) in the template's JumpTable layout and group; a DS3 judge without a twin (600) is left out.
         {

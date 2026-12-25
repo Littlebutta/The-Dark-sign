@@ -267,6 +267,7 @@ public static partial class MovesetPort
                 erToDs3.TryAdd(erIds.First(), ds3Ids.First());
         var erSelectorIds = erSelectors.Values.SelectMany(v => v).ToHashSet();
         AddTwoHanded(erToDs3, erSelectorIds);
+        SwingOrder.Pair(erToDs3, erSelectorIds);
         WeaponAnimPort.Start(erToDs3);
 
         // Each binder is read once (decompressing the large animation binder took a while).
@@ -317,6 +318,8 @@ public static partial class MovesetPort
         ErBulletLengths = [];
         // Param changes wait until every file is written, so a failure leaves the weapons on their template moveset.
         var pointWeapons = new List<Action>();
+        // Each finished category's moves that are DS3's, for the order the player's script asks for them (SwingOrder).
+        var ds3Moves = new SortedDictionary<int, IReadOnlySet<int>>();
 
         // Weapons that share a DS3 moveset and an Elden Ring template share one new category; each keeps its own DS3
         // attack data through its behaviour variation. A weapon's art section only splits the moveset when it replaces
@@ -927,6 +930,7 @@ public static partial class MovesetPort
                     }
                 }
 
+                ds3Moves[section] = internalIds.Keys.Select(n => int.Parse(n[^6..])).Where(stretches.ContainsKey).ToHashSet();
                 Console.WriteLine($"moveset: {groupName} -> motion category {section} (from Elden Ring {templateSection}, DS3 {ds3Section}/{ds3ArtSection}): " +
                                   $"{converted} DS3 animations, " +
                                   (lean ? $"lean (every other move plays from Elden Ring's {templateSection}), " : $"{copied} kept from Elden Ring (imported), ") +
@@ -979,7 +983,7 @@ public static partial class MovesetPort
             try
             {
                 artResult = PortArts(ctx, erArchives, ds3Archives, er, ds3, ports, erMain, erAnims, ds3Main, Ds3Tae, ds3Hkx, ds3Skeleton, erSkeleton,
-                    selectors, ref nextInternalId, effectEvents, effects, soundPort, timing);
+                    selectors, ref nextInternalId, effectEvents, effects, soundPort, timing, ds3Moves);
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
