@@ -59,6 +59,13 @@ the arena".
   Every room with a roster gets twelve places on its floor round the boss's spot (regions `boss_spot_NN_00` to `_11`) and
   four sides (`_12` to `_15`), and a fight's own go to those in the same direction. A randomized world uses them too, for
   a boss it moves into such a room. A boss from the F1 menu has none, and stays where he is.
+- **Elden Ring's bosses keep their second half** (`Maps/ErBossKits.cs`): Elden Ring's map scripts run half of many fights
+  too. 10002811 gives Godrick the dragon's arm and its fire; Malenia can't die before 15002811 has begun her second half,
+  and 15002820 brings in her likenesses. A roster's bosses are copies the map's scripts don't know, so every one of them
+  stopped at its first half, in its own room as well. Their events now travel as Dark Souls III's do, as templates in
+  common_func.emevd, and a randomized world starts them in the arena such a boss moves to. A fight whose first stage the
+  room's other scripts take part in stays behind (Rennala up in the air behind her students' shield): her second half comes
+  alone, as before. `Work\reports\er-boss-arenas.txt` lists every boss with scripts of its own.
 - **Moves**: after every 5 waves in one arena the flow event asks for the next arena's warp with a network-connected
   flag (every player's game warps together) and sets 1039294113 so that warp keeps the wave count. Waves fought in the
   arena: 3-bit value 1039294130. The arenas form a fixed shuffled ring (Elden Ring rooms; DS3 arenas in list order).

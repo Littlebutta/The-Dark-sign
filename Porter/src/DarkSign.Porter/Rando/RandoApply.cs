@@ -276,7 +276,7 @@ public static class RandoApply
     }
 
     /// <summary>
-    /// A map's swaps with DS3's boss fights in mind (<see cref="ArenaKits"/>): whoever takes the arena of a fight with several
+    /// A map's swaps with the boss fights in mind (<see cref="ArenaKits"/>): whoever takes the arena of a fight with several
     /// stages gets its first, which the arena's scripts wake; a fight with several stages begins with its own first; a boss drawn
     /// for his own arena stays as he is, and so does everyone a fight's scripts name (Pontiff's clone, the Watchers), which the
     /// enemy shuffle may have picked. Returns the swaps to make and, for each arena with scripts to change, who has it.
@@ -359,7 +359,7 @@ public static class RandoApply
             missing += m;
             if (c == 0)
                 continue;
-            // DS3's fights: a moved boss's scripts and partners come along, an arena's old boss's go (ArenaKits). His name goes on the arena's bar (BossNames).
+            // The fights: a moved boss's scripts and partners come along, an arena's old boss's go (ArenaKits). His name goes on the arena's bar (BossNames).
             bosses += own.Count(s => s.Boss && s.Entity > 0);
             var called = own.Where(s => s.Boss && s.Entity > 0).Select(s => (Entity: (uint)s.Entity, Name: NameOf(s))).Where(s => s.Name is not null).ToList();
             if (arenas.Count > 0 || called.Count > 0)
@@ -385,7 +385,7 @@ public static class RandoApply
                     Write(scriptPath, script.Write(), file.Compression);
                 }
                 else if (arenas.Count > 0)
-                    notes.Add($"FAIL {group.Key}: no map script, its {arenas.Count} boss(es) go without DS3's");
+                    notes.Add($"FAIL {group.Key}: no map script, its {arenas.Count} boss(es) go without their fight's scripts");
             }
             Write(archivePath, msb.Write(), layout.Compression);
             maps++;
@@ -394,9 +394,9 @@ public static class RandoApply
                (missing > 0 ? $"; {missing} parts not found or not living enemies" : "") +
                (noMap > 0 ? $"; {noMap} in maps this build doesn't have" : "") +
                (skipped > 0 ? $"; {skipped} placements without a whole character or part (left as they are)" : "") +
-               (kept > 0 ? $"; {kept} parts of DS3's boss fights left as they are" : "") +
-               (kits.Count > 0 ? $"; {withScripts} DS3 bosses run their own fight's scripts in another arena"
-                   : $"; no {ArenaKits.FileName} in this build, so moved DS3 bosses go without their fight's scripts") +
+               (kept > 0 ? $"; {kept} parts of boss fights left as they are" : "") +
+               (kits.Count > 0 ? $"; {withScripts} bosses run their own fight's scripts in another arena"
+                   : $"; no {ArenaKits.FileName} in this build, so moved bosses go without their fight's scripts") +
                (strength is null ? "" : $"; {fitted} take the strength of their new place ({strength.Rows} rows written)") +
                (names.Count > 0 ? $"; {named} of {bosses} moved bosses have their own name on the bar"
                    : bosses > 0 ? $"; no {BossNames.FileName} in this build, so the bars keep the old bosses' names" : "") +

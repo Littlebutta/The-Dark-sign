@@ -36,7 +36,7 @@ public static class BossKits
 {
     /// <summary>Stand-ins for a kit's characters and flags while its events convert; each becomes a passed-in value.</summary>
     private const uint EntityBase = 1_190_000_000, FlagBase = 1_180_000_000;
-    private static uint KitEntity(int ds3Entity) => EntityBase + (uint)ds3Entity;
+    private static uint KitEntity(int entity) => EntityBase + (uint)(entity % 10_000_000); // DS3's have seven digits; Elden Ring's differ in the last four within a map
     private const uint SpotBase = 1_170_000_000;
 
     /// <summary>Kit flags: 2500-2999 of the run's block, the part that resets when a map loads (RunEvents).</summary>
@@ -80,11 +80,14 @@ public static class BossKits
     /// <summary>A character of a kit: its DS3 placement.</summary>
     public sealed record Character(int Ds3Entity, string Model, int NpcParam, int ThinkParam);
 
-    /// <summary>One boss's kit, in DS3's IDs.</summary>
+    /// <summary>One boss's kit, in its own game's IDs.</summary>
     public sealed record Kit(MapId Map, string Name, int Defeated, int Entry, int FirstEncounter, Character Boss,
         IReadOnlyList<Character> Companions, IReadOnlyList<EMEVD.Event> Events)
     {
         public IEnumerable<Character> Characters => Companions.Prepend(Boss);
+
+        /// <summary>A fight of Elden Ring's (<see cref="ErBossKits"/>), whose lines need no conversion.</summary>
+        public bool Er { get; init; }
 
         /// <summary>The characters whose death ends the fight in DS3 (any one of them): 3200851, the Nameless King, not his dragon.</summary>
         public IReadOnlyList<int> Ends { get; init; } = [Boss.Ds3Entity];
@@ -121,12 +124,27 @@ public static class BossKits
     {
         /// <summary>The regions the fight's characters jump between (<see cref="Kit.Spots"/>).</summary>
         public IReadOnlyDictionary<int, int> Spots { get; init; } = new Dictionary<int, int>();
+
+        /// <summary>The map is Elden Ring's.</summary>
+        public bool Er { get; init; }
+
+        /// <summary>Characters the fight's start hides and nothing ever shows (Malenia's other self, 15000801): lines about them do nothing.</summary>
+        public IReadOnlySet<int> Unused { get; init; } = new HashSet<int>();
     }
+
+    // Whether a number (a character's, region's or flag's) belongs to a map.
+    private static bool Owns(MapId map, bool er, long id) =>
+        er ? id / 10_000 == ErBossArenas.EntityBase(map) / 10_000 : map.OwnsDs3Id(id);
 
     /// <summary>The kits of one DS3 map's boss fights.</summary>
     /// <param name="deaths">The deaths DS3's behaviour script decides, as events (<see cref="Ds3DeathRules.AddTo"/>).</param>
     public static List<Kit> Find(MSB3 msb, EMEVD script, MapId ds3, Emedf ds3Defs, Func<MSB3.Part.Enemy, string?>? name = null,
-        IReadOnlyList<EMEVD.Event>? deaths = null)
+        IReadOnlyList<EMEVD.Event>? deaths = null) =>
+        Build(msb, script, ds3, BossArenas.Find(msb, script, ds3, name), ds3Defs, deaths);
+
+    /// <summary>The kits of the given fights of one map, DS3's or (<paramref name="er"/>) Elden Ring's, whose layout then comes in DS3's form (<see cref="ErBossKits.View"/>).</summary>
+    internal static List<Kit> Build(MSB3 msb, EMEVD script, MapId map, IEnumerable<BossArenas.Fight> fights, Emedf defs,
+        IReadOnlyList<EMEVD.Event>? deaths = null, bool er = false)
     {
         // Kit characters: the map's enemies with entity IDs, but not people (c0000: summons, phantoms and NPC bosses
         // like the Champion's Gravetender are built from equipment, so no roster copies them; an event that waits on
@@ -138,7 +156,7 @@ public static class BossKits
         var byId = script.Events.GroupBy(e => e.ID).ToDictionary(g => g.Key, g => g.First());
         var bars = BossArenas.HealthBars(script).ToList();
         var kits = new List<Kit>();
-        foreach (var f in BossArenas.Find(msb, script, ds3, name))
+        foreach (var f in fights)
         {
             var members = BossArenas.Members(msb, f.Boss).Where(enemies.ContainsKey).ToHashSet();
             if (members.Count == 0)
@@ -148,20 +166,21 @@ public static class BossKits
                 .DefaultIfEmpty(members.Min()).First();
             var spot = enemies[main].Position + new System.Numerics.Vector3(0, 0.5f, 0);
             var arena = msb.Regions.GetEntries().Where(r => r.EntityID > 0 && BossArenas.Contains(r, spot)).Select(r => r.EntityID).ToHashSet();
-            var setting = new Setting(ds3, (int)f.Defeated, enemies, groups, arena);
+            var setting = new Setting(map, (int)f.Defeated, enemies, groups, arena) { Er = er };
             var own = f.Events.Select(id => byId.GetValueOrDefault(id)).OfType<EMEVD.Event>().ToList();
-            var start = StartEvent(own, ds3Defs, setting, members);
+            var start = StartEvent(own, defs, setting, members);
             var started = own.Where(e => e.Parameters.Count > 0).SelectMany(e => Started(script, e)).ToList();
             setting = setting with
             {
                 Spots = ArenaSpots.Match(own.Where(e => e.Parameters.Count == 0 && e != start).Concat(started), enemies.ContainsKey,
                     msb.Regions.GetEntries().Where(r => r.EntityID > 0).GroupBy(r => r.EntityID).ToDictionary(g => g.Key, g => g.First().Position)),
+                Unused = er && start is not null ? Unused(start, own.Where(e => e.Parameters.Count == 0).Concat(started), enemies.ContainsKey) : new HashSet<int>(),
             };
 
             var chars = new HashSet<int> { main };
             var chosen = new List<(EMEVD.Event Event, Portability P)>();
             var literal = own.Where(e => e.Parameters.Count == 0 && e != start)
-                .Select(e => (Event: e, P: Portable(e, ds3Defs, setting))).Where(x => x.P is not null).Select(x => (x.Event, P: x.P!)).ToList();
+                .Select(e => (Event: e, P: Portable(e, defs, setting))).Where(x => x.P is not null).Select(x => (x.Event, P: x.P!)).ToList();
             // An event belongs to the kit when it names one of the boss's members or a character another kit event
             // names (13415843 of the Twin Princes names the brothers only, whom 13415831 brings in).
             for (var grew = true; grew;)
@@ -178,39 +197,41 @@ public static class BossKits
             }
             // Events started with values passed in, and the deaths: only for the characters the kit has by now (the
             // Deacons' curse is passed around thirty of them).
-            // A boss that jumps between places brings those who jump with him (the Crystal Sage's copies are named nowhere else).
-            foreach (var e in started.Where(e => e.Instructions.Any(i => setting.Spots.ContainsKey(ArenaSpots.Place(i)))))
-                if (Portable(e, ds3Defs, setting) is { } p && p.Characters.Overlaps(members) && chars.Union(p.Characters).Count() <= MaxCompanions + 1)
+            // A boss that jumps between places brings those who jump with him (the Crystal Sage's copies are named nowhere else), and one
+            // of Elden Ring's those who are started that way (Malenia's four likenesses).
+            foreach (var e in started.Where(e => er || e.Instructions.Any(i => setting.Spots.ContainsKey(ArenaSpots.Place(i)))))
+                if (Portable(e, defs, setting) is { } p && p.Characters.Overlaps(members) && chars.Union(p.Characters).Count() <= MaxCompanions + 1)
                     chars.UnionWith(p.Characters);
             foreach (var e in started.Concat(deaths ?? []))
-                if (Portable(e, ds3Defs, setting) is { Characters.Count: > 0 } p && p.Characters.IsSubsetOf(chars))
+                if (Portable(e, defs, setting) is { Characters.Count: > 0 } p && p.Characters.IsSubsetOf(chars))
                     chosen.Add((e, p));
             var events = chosen.OrderBy(x => own.IndexOf(x.Event) is >= 0 and var at ? at : int.MaxValue)
                 .Select(x => Stripped(x.Event, x.P, groups, chars)).ToList();
-            Signal(events, ds3Defs);
-            var asked = events.SelectMany(e => e.Instructions).SelectMany(i => FlagArgs(i, ds3Defs)).ToHashSet();
+            Signal(events, defs, er);
+            var asked = events.SelectMany(e => e.Instructions).SelectMany(i => FlagArgs(i, defs)).ToHashSet();
             var turnedOn = events.SelectMany(TurnedOn).ToHashSet();
             // Flags on by the time the fight begins: those its start turns on, and those it waited for (Gundyr's sword is out).
             var startFlags = start is null ? [] : TurnedOn(start).Where(v => !turnedOn.Contains(v)).Concat(WaitsFor(start))
                 .Where(v => v != f.Defeated && v != f.Entry && asked.Contains(v)).Distinct().ToList();
-            KeepRunning(events, ds3Defs, startFlags.Select(v => (long)v).Append(f.Entry).Append(f.FirstEncounter));
-            if (!events.Any(e => e.Instructions.Any(i => i.Bank >= 2000 && EntityArgs(i, ds3Defs).Any(chars.Contains))))
+            KeepRunning(events, defs, startFlags.Select(v => (long)v).Append(f.Entry).Append(f.FirstEncounter));
+            if (!events.Any(e => e.Instructions.Any(i => i.Bank >= 2000 && EntityArgs(i, defs).Any(chars.Contains))))
                 continue; // nothing left without the arena
             // Without places to jump to, what is left must run without them: nobody vanishes and waits to be moved.
             var without = events.Where(e => !e.Instructions.Any(i => setting.Spots.ContainsKey(ArenaSpots.Place(i)) || setting.Spots.ContainsKey(ArenaSpots.Side(i)))).ToList();
-            KeepRunning(without, ds3Defs, startFlags.Select(v => (long)v).Append(f.Entry).Append(f.FirstEncounter));
+            KeepRunning(without, defs, startFlags.Select(v => (long)v).Append(f.Entry).Append(f.FirstEncounter));
             // The boss is who the fight begins with: Gael's health bar names his second stage, whom an event brings in.
             main = FirstStage(events, main, chars);
             Character Of(int entity) => new(entity, enemies[entity].ModelName, enemies[entity].NPCParamID, enemies[entity].ThinkParamID);
             var defeat = own.Append(byId.GetValueOrDefault(f.Defeated)).OfType<EMEVD.Event>().Distinct()
                 .Where(e => e.Instructions.Any(i => EndsFight(i, (int)f.Defeated))).ToList();
             var ends = Ends(defeat, (int)f.Defeated, chars);
-            kits.Add(new Kit(ds3, f.Name, (int)f.Defeated, (int)f.Entry, (int)f.FirstEncounter, Of(main),
+            kits.Add(new Kit(map, f.Name, (int)f.Defeated, (int)f.Entry, (int)f.FirstEncounter, Of(main),
                 chars.Where(c => c != main).Order().Select(Of).ToList(), events)
             {
+                Er = er,
                 Ends = ends.Count > 0 ? ends : [main],
-                EndWait = defeat.Select(e => EndWait(e, ds3Defs, setting, chars)).FirstOrDefault(w => w.Count > 0) ?? [],
-                Setup = start is null ? [] : SetupLines(start, ds3Defs, groups, chars),
+                EndWait = defeat.Select(e => EndWait(e, defs, setting, chars)).FirstOrDefault(w => w.Count > 0) ?? [],
+                Setup = start is null ? [] : Mortal(SetupLines(start, defs, groups, chars), events),
                 StartFlags = startFlags,
                 Spots = setting.Spots,
                 NeedSpots = events.Except(without).Select(e => e.ID).ToHashSet(),
@@ -235,9 +256,21 @@ public static class BossKits
         || ins.Bank == 2004 && ins.ID == 30                              // the small health bar goes off for the boss bar
         || ins.Bank == 2009 && ins.ID != 4;                              // summons sent home, the boss room notice
 
+    // Elden Ring's lines for keeping a character loaded and in step between players: nothing of how it fights, so no reason to bring an event.
+    private static bool Housekeeping(EMEVD.Instruction ins) => ins.Bank == 2004 && ins.ID is 29 or 34 or 35 or 55; // backread, network rate, talk range
+
     private static bool EndsFight(EMEVD.Instruction ins, int defeated) =>
         ins.Bank == 2003 && (ins.ID is 12 or 74 // Handle Boss Defeat
-            || ins.ID is 2 or 62 && ins.ArgData.Length >= 5 && BitConverter.ToInt32(ins.ArgData, 0) == defeated && ins.ArgData[4] == 1);
+            || FlagOn(ins) == defeated);
+
+    // The flag a line turns on by name, 0 for any other line. DS3's Set Event Flag (2003[02]) and its network form (2003[62]): flag, state.
+    // Elden Ring's (2003[66], [69]): type, flag, state.
+    private static int FlagOn(EMEVD.Instruction ins) => (ins.Bank, ins.ID, ins.ArgData) switch
+    {
+        (2003, 2 or 62, { Length: >= 5 } a) when a[4] == 1 => BitConverter.ToInt32(a, 0),
+        (2003, 66 or 69, { Length: >= 9 } a) when a[0] == 0 && a[8] == 1 => BitConverter.ToInt32(a, 4),
+        _ => 0,
+    };
 
     /// <summary>
     /// Whether an event can travel with its boss, or null when it can't: it starts events, ends the fight, or
@@ -258,13 +291,23 @@ public static class BossKits
             var command = ins.Bank >= 2000;
             if (ins.Bank == 2000 && ins.ID is 0 or 6 || EndsFight(ins, at.Defeated))
                 return null;
-            if (command && ForArena(ins))
+            if (command && (ForArena(ins) || at.Er && Housekeeping(ins)))
             {
                 strip.Add(i);
                 continue;
             }
             if (at.Spots.ContainsKey(ArenaSpots.Side(ins)))
                 continue;
+            if (at.Unused.Count > 0 && EntityArgs(ins, defs).Any(at.Unused.Contains))
+            {
+                if (command)
+                    strip.Add(i);
+                else if (ins.Bank == 4)
+                    held[i] = RunEvents.Make(3, 0, (sbyte)ins.ArgData[0], (byte)1, (byte)0, at.Defeated); // never: a kit's defeated flag stays off
+                else
+                    return null;
+                continue;
+            }
             var jumps = at.Spots.ContainsKey(ArenaSpots.Place(ins));
             if (InArena(ins, at) is { } always)
             {
@@ -291,9 +334,9 @@ public static class BossKits
                     arena = true;
                 else if (kind == EventPort.Kind.Entity && v >= 1_000_000)
                 {
-                    if (at.Map.OwnsDs3Id(v) && at.Enemies.ContainsKey((int)v))
+                    if (Owns(at.Map, at.Er, v) && at.Enemies.ContainsKey((int)v))
                         named.Add((int)v);
-                    else if (command && at.Map.OwnsDs3Id(v) && at.Groups.ContainsKey((int)v))
+                    else if (command && Owns(at.Map, at.Er, v) && at.Groups.ContainsKey((int)v))
                         group.Add((i, arg.Offset, (int)v));
                     else
                         arena = true; // a region, object, person or another map's entity
@@ -355,6 +398,15 @@ public static class BossKits
             .OrderBy(e => e.ID).FirstOrDefault(e => Portable(e, defs, strict) is null);
     }
 
+    // Whom a fight's start hides by number, but not to kill them after the fight, and none of its events shows.
+    private static HashSet<int> Unused(EMEVD.Event start, IEnumerable<EMEVD.Event> events, Func<int, bool> chars)
+    {
+        static IEnumerable<int> Who(EMEVD.Event e, int id, int state) =>
+            e.Instructions.Where(i => i.Bank == 2004 && i.ID == id && i.ArgData.Length >= 5 && (state < 0 || i.ArgData[4] == state)).Select(i => BitConverter.ToInt32(i.ArgData, 0));
+        var shown = events.Append(start).SelectMany(e => Who(e, 5, 1)).Concat(Who(start, 4, -1)).ToHashSet();
+        return Who(start, 5, 0).Where(c => chars(c) && !shown.Contains(c)).ToHashSet();
+    }
+
     // What of the start event stays with a character: 2004[08]/[21] SpEffects, [12] immortality, [22]/[24] its parts, [26]
     // and [27] display and hit masks, [33] damage passed on, [50] lock-on points, [11] event target.
     private static readonly HashSet<int> SetupIds = [8, 11, 12, 21, 22, 24, 26, 27, 33, 50];
@@ -382,6 +434,17 @@ public static class BossKits
                 lines.Add(new EMEVD.Instruction(ins.Bank, ins.ID, data));
         }
         return lines;
+    }
+
+    // Set Character Immortality (2004[12]) keeps a boss alive for the event that begins its next half (Malenia's 15002811). Without
+    // an event that ends it, nobody could win.
+    private static List<EMEVD.Instruction> Mortal(List<EMEVD.Instruction> setup, IReadOnlyList<EMEVD.Event> events)
+    {
+        static bool Sets(EMEVD.Instruction i, int who, byte state) =>
+            i is { Bank: 2004, ID: 12, ArgData.Length: >= 5 } && BitConverter.ToInt32(i.ArgData, 0) == who && i.ArgData[4] == state;
+        setup.RemoveAll(s => s is { Bank: 2004, ID: 12 } && BitConverter.ToInt32(s.ArgData, 0) is var who && Sets(s, who, 1)
+                             && !events.Any(e => e.Instructions.Any(i => Sets(i, who, 0))));
+        return setup;
     }
 
     // The kit's only character in a group ("the demon in pain and his orbs"), or null when it has none or several.
@@ -443,14 +506,14 @@ public static class BossKits
 
     // DS3 turns an event's own flag on when it ends, and 13005838 (Oceiros) waits for 13005837's. A template's number
     // isn't the DS3 event's, so an event another one waits for turns the flag on itself, as its last line.
-    private static void Signal(List<EMEVD.Event> events, Emedf defs)
+    private static void Signal(List<EMEVD.Event> events, Emedf defs, bool er)
     {
         foreach (var e in events)
         {
             if (!events.Any(o => o != e && o.Instructions.Any(i => i.Bank < 2000 && FlagArgs(i, defs).Contains(e.ID))) || TurnedOn(e).Contains((int)e.ID))
                 continue;
             var last = e.Instructions.Count > 0 && e.Instructions[^1] is { Bank: 1000, ID: 4 } ? e.Instructions.Count - 1 : e.Instructions.Count;
-            e.Instructions.Insert(last, RunEvents.Make(2003, 2, (int)e.ID, (byte)1));
+            e.Instructions.Insert(last, er ? SetFlag((uint)e.ID, 1) : RunEvents.Make(2003, 2, (int)e.ID, (byte)1));
         }
     }
 
@@ -520,7 +583,7 @@ public static class BossKits
 
     /// <summary>
     /// Who the fight begins with: the boss, or when a kit event brings the boss in, the character that same event sends
-    /// away (Gael's first stage, 5110801, for 5110800).
+    /// away (Gael's first stage, 5110801, for 5110800) or whose death it waits for (Rennala's, 14000801, for 14000800).
     /// </summary>
     private static int FirstStage(IEnumerable<EMEVD.Event> events, int main, IReadOnlySet<int> chars)
     {
@@ -530,6 +593,8 @@ public static class BossKits
                 .Select(i => (Who: BitConverter.ToInt32(i.ArgData, 0), On: i.ArgData[4] == 1)).ToList();
             if (enables.Contains((main, true)) && enables.Where(x => !x.On && x.Who != main && chars.Contains(x.Who)).Select(x => x.Who).FirstOrDefault() is > 0 and var first)
                 return first;
+            if (enables.Contains((main, true)) && e.Instructions.Where(IsHealth).Select(i => BitConverter.ToInt32(i.ArgData, 4)).FirstOrDefault(c => c != main && chars.Contains(c)) is > 0 and var dies)
+                return dies;
         }
         return main;
     }
@@ -539,9 +604,9 @@ public static class BossKits
         e.Instructions.Where(i => i.Bank == 3 && i.ID == 0 && i.ArgData.Length >= 8 && (sbyte)i.ArgData[0] >= 0 && i.ArgData[1] == 1 && i.ArgData[2] == 0)
             .Select(i => BitConverter.ToInt32(i.ArgData, 4));
 
-    // Flags an event turns on by name: Set Event Flag (2003[02]) and its network form (2003[62]).
+    // Flags an event turns on by name.
     private static IEnumerable<int> TurnedOn(EMEVD.Event e) =>
-        e.Instructions.Where(i => i.Bank == 2003 && i.ID is 2 or 62 && i.ArgData.Length >= 5 && i.ArgData[4] == 1).Select(i => BitConverter.ToInt32(i.ArgData, 0));
+        e.Instructions.Select(FlagOn).Where(f => f > 0);
 
     /// <summary>
     /// The kit's characters DS3's defeat event waits for: those named before its Handle Boss Defeat in "IF Character
@@ -666,8 +731,24 @@ public static class BossKits
     {
         commonFunc.Events.RemoveAll(e => IsKitEvent(e.ID));
         Clear();
-        uint nextEvent = FirstEvent;
-        int events = 0, dropped = 0;
+        return $"boss kits: {Carry(commonFunc, kits, ds3Defs, erDefs, flags, spEffects, buttons)}";
+    }
+
+    /// <summary>Elden Ring's kits (<see cref="ErBossKits"/>), added to the DS3 ones a common_func.emevd carries; those of an earlier call are replaced.</summary>
+    public static string AddEr(EMEVD commonFunc, IReadOnlyList<Kit> kits, Emedf erDefs)
+    {
+        var old = Carried.Where(c => c.Value.Kit.Er).ToList();
+        foreach (var c in old)
+            Carried.TryRemove(c.Key, out _);
+        var numbers = Carried.Values.SelectMany(t => t.Events).Select(e => (long)e.Event).ToHashSet();
+        commonFunc.Events.RemoveAll(e => IsKitEvent(e.ID) && !numbers.Contains(e.ID));
+        return $"Elden Ring boss kits: {Carry(commonFunc, kits, erDefs, erDefs, null, null, null)}";
+    }
+
+    private static string Carry(EMEVD commonFunc, IReadOnlyList<Kit> kits, Emedf ds3Defs, Emedf erDefs, FlagMap? flags, Func<long, long?>? spEffects, ActionButtons? buttons)
+    {
+        uint nextEvent = (uint)commonFunc.Events.Where(e => IsKitEvent(e.ID)).Select(e => e.ID + 1).DefaultIfEmpty(FirstEvent).Max();
+        int events = 0, dropped = 0, carried = 0;
         var left = new List<string>();
         foreach (var kit in kits)
         {
@@ -682,17 +763,12 @@ public static class BossKits
             var kitEvents = kit.Events.ToDictionary(e => e.ID, _ => nextEvent++);
             uint start = nextEvent++, over = nextEvent++;
             const long SetupEvent = 1, EndEvent = 2;
-            var port = new EventPort(ds3Defs, erDefs, [], flags)
+            long? StandIn(long v, EventPort.Kind kind) => kind switch
             {
-                SpEffects = spEffects,
-                Buttons = buttons,
-                Override = (v, kind) => kind switch
-                {
-                    not (EventPort.Kind.Flag or EventPort.Kind.FlagRangeStart or EventPort.Kind.FlagRangeEnd) when v is > 0 and <= int.MaxValue && kit.Spots.TryGetValue((int)v, out var place) => SpotBase + place,
-                    EventPort.Kind.Entity when chars.Contains((int)Math.Min(v, int.MaxValue)) => KitEntity((int)v),
-                    EventPort.Kind.Flag or EventPort.Kind.FlagRangeStart or EventPort.Kind.FlagRangeEnd when own.IndexOf(v) is >= 0 and var at => FlagBase + at,
-                    _ => null,
-                },
+                not (EventPort.Kind.Flag or EventPort.Kind.FlagRangeStart or EventPort.Kind.FlagRangeEnd) when v is > 0 and <= int.MaxValue && kit.Spots.TryGetValue((int)v, out var place) => SpotBase + place,
+                EventPort.Kind.Entity when chars.Contains((int)Math.Min(v, int.MaxValue)) => KitEntity((int)v),
+                EventPort.Kind.Flag or EventPort.Kind.FlagRangeStart or EventPort.Kind.FlagRangeEnd when own.IndexOf(v) is >= 0 and var at => FlagBase + at,
+                _ => null,
             };
             var source = new EMEVD(EMEVD.Game.DarkSouls3);
             source.Events.AddRange(kit.Events);
@@ -702,7 +778,16 @@ public static class BossKits
             var end = new EMEVD.Event(EndEvent, EMEVD.Event.RestBehaviorType.Restart);
             end.Instructions.AddRange(kit.EndWait);
             source.Events.Add(end);
-            var converted = port.Convert(source, commonFunc.Format, id => kitEvents.TryGetValue(id, out var ev) ? ev : id);
+            uint Number(long id) => kitEvents.TryGetValue(id, out var ev) ? ev : (uint)id;
+            EMEVD converted;
+            if (kit.Er)
+                converted = Renumbered(source, commonFunc.Format, erDefs, StandIn, Number);
+            else
+            {
+                var port = new EventPort(ds3Defs, erDefs, [], flags!) { SpEffects = spEffects, Buttons = buttons, Override = StandIn };
+                converted = port.Convert(source, commonFunc.Format, id => Number(id));
+                dropped += port.Stats.EventsDropped;
+            }
             var templates = new List<EMEVD.Event>();
             var takes = new List<(uint, IReadOnlyList<int>)>();
             var unfilled = new List<string>();
@@ -729,11 +814,31 @@ public static class BossKits
             }
             commonFunc.Events.AddRange(templates);
             events += templates.Count;
-            dropped += port.Stats.EventsDropped;
+            carried++;
             Carried[(kit.Map, kit.Defeated)] = new Template(kit, takes, own.Count) { NeedSpots = kit.NeedSpots.Select(id => kitEvents[id]).ToHashSet() };
         }
-        return $"boss kits: {Carried.Count} of {kits.Count} DS3 bosses carry their own scripts to wave survival ({events} common events"
+        return $"{carried} of {kits.Count} {(kits.Any(k => k.Er) ? "" : "DS3 ")}bosses carry their own scripts to wave survival ({events} common events"
                + (dropped > 0 ? $", {dropped} didn't convert" : "") + ")" + (left.Count > 0 ? "; left out: " + string.Join(", ", left) : "");
+    }
+
+    // Elden Ring's own events with the kit's stand-in numbers; everything else in them stays as it is.
+    private static EMEVD Renumbered(EMEVD source, EMEVD.Game format, Emedf defs, Func<long, EventPort.Kind, long?> standIn, Func<long, uint> number)
+    {
+        var to = new EMEVD(format);
+        foreach (var e in source.Events)
+        {
+            var copy = new EMEVD.Event(number(e.ID), e.RestBehavior);
+            foreach (var ins in e.Instructions)
+            {
+                var data = (byte[])ins.ArgData.Clone();
+                foreach (var arg in defs.Get(ins.Bank, ins.ID)?.Args ?? [])
+                    if (arg.Size == 4 && arg.Type != 6 && standIn(Emedf.Read(data, arg), EventPort.KindOf(arg.Name)) is { } v)
+                        Emedf.Write(data, arg, v);
+                copy.Instructions.Add(new EMEVD.Instruction(ins.Bank, ins.ID, data));
+            }
+            to.Events.Add(copy);
+        }
+        return to;
     }
 
     /// <summary>
@@ -886,7 +991,7 @@ public static class BossKits
             if (defs.Get(ins.Bank, ins.ID) is not { } def)
                 continue;
             long Arg(Func<Emedf.Arg, bool> of) => def.Args.FirstOrDefault(of) is { } a ? Emedf.Read(ins.ArgData, a) : 0;
-            bool Own(long f) => f > 0 && (kit.Map.OwnsDs3Id(f) || ins.Bank == 2003);
+            bool Own(long f) => f > 0 && (Owns(kit.Map, kit.Er, f) || ins.Bank == 2003);
             var first = Arg(a => EventPort.KindOf(a.Name) == EventPort.Kind.FlagRangeStart);
             var last = Arg(a => EventPort.KindOf(a.Name) == EventPort.Kind.FlagRangeEnd);
             if (Own(first))

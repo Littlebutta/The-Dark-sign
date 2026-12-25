@@ -61,13 +61,32 @@ public static class ArenaKits
                 return string.Join(':', p?.Model, p?.NpcParam ?? 0, p?.ThinkParam ?? 0, F(at.X), F(at.Y), F(at.Z), late.Contains(c.Ds3Entity) ? 1 : 0,
                     home is null ? 0 : kit.Map.MoveEntity(c.Ds3Entity, home.Value));
             });
-            var order = kit.Characters.Select(c => c.Ds3Entity).ToList();
-            lines.Add(string.Join('\t', fight.Name.Replace('\t', ' '), home?.ToString() ?? "", template.Flags,
-                string.Join(';', template.Events.Select(e => $"{e.Event}:{string.Join(',', e.Takes)}" + (template.NeedSpots.Contains(e.Event) ? ":1" : ""))), string.Join('|', people),
-                string.Join(',', kit.Ends.Select(e => order.IndexOf(e))),
-                home is null ? "" : string.Join(',', kit.Events.Select(e => moveEvent(kit.Map, home.Value, e.ID % BossKits.PartStep)).Distinct())));
+            lines.Add(Line(fight.Name, kit, template, home, people, home is null ? [] : kit.Events.Select(e => moveEvent(kit.Map, home.Value, e.ID % BossKits.PartStep))));
         }
         return lines;
+    }
+
+    /// <summary>The same line for a fight of Elden Ring's (<see cref="ErBossKits"/>), whose people stand in its own arena's layout as they are; null when common_func doesn't carry it.</summary>
+    public static string? ErLine(BossKits.Kit kit, MSBE layout)
+    {
+        MSBE.Part.Enemy? Placed(int entity) => layout.Parts.Enemies.FirstOrDefault(e => e.EntityID == (uint)entity);
+        if (BossKits.Templates([kit]) is not [var template] || Placed(kit.Boss.Ds3Entity) is not { } boss)
+            return null;
+        var late = BossKits.LateCharacters(kit).ToHashSet();
+        var people = kit.Characters.Select(c =>
+        {
+            var at = BossSpawns.Local(boss.Position, boss.Rotation.Y, Placed(c.Ds3Entity)?.Position ?? boss.Position);
+            return string.Join(':', c.Model, c.NpcParam, c.ThinkParam, F(at.X), F(at.Y), F(at.Z), late.Contains(c.Ds3Entity) ? 1 : 0, c.Ds3Entity);
+        });
+        return Line(kit.Name, kit, template, kit.Map, people, kit.Events.Select(e => e.ID % BossKits.PartStep));
+    }
+
+    private static string Line(string name, BossKits.Kit kit, BossKits.Template template, MapId? home, IEnumerable<string> people, IEnumerable<long> own)
+    {
+        var order = kit.Characters.Select(c => c.Ds3Entity).ToList();
+        return string.Join('\t', name.Replace('\t', ' '), home?.ToString() ?? "", template.Flags,
+            string.Join(';', template.Events.Select(e => $"{e.Event}:{string.Join(',', e.Takes)}" + (template.NeedSpots.Contains(e.Event) ? ":1" : ""))), string.Join('|', people),
+            string.Join(',', kit.Ends.Select(e => order.IndexOf(e))), string.Join(',', own.Distinct()));
     }
 
     /// <summary>Reads the file back. A line another version wrote is left out, and one that asks for a value or a person it doesn't have.</summary>
@@ -172,6 +191,13 @@ public static class ArenaKits
         for (var i = 0; i < constructor.Instructions.Count; i++)
             if (constructor.Instructions[i] is { Bank: 2000, ID: 0 } start && start.ArgData.Length >= 8 && gone.Contains(BitConverter.ToUInt32(start.ArgData, 4)))
                 constructor.Instructions[i] = RunEvents.Make(1000, 3, (byte)0); // SKIP Unconditionally: none
+        // A boss his arena keeps alive until his next half begins (Malenia, 2004[12] at 15002810's start) leaves that behind: whoever stands there now has no
+        // event that ends it, and the arena's own is gone. (His own lines for a stage of his are in common_func.)
+        var mortal = arenas.Where(a => a.Home is not null).Select(a => a.Boss).ToHashSet();
+        foreach (var ins in script.Events.Select(e => e.Instructions))
+            for (var i = 0; i < ins.Count; i++)
+                if (ins[i] is { Bank: 2004, ID: 12, ArgData.Length: >= 5 } line && line.ArgData[4] == 1 && mortal.Contains(BitConverter.ToUInt32(line.ArgData, 0)))
+                    ins[i] = RunEvents.Make(1000, 3, (byte)0);
         var links = BossKits.LinksCommonFunc(script);
         var lines = new List<EMEVD.Instruction>();
         var missing = new List<string>();
