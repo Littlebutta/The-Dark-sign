@@ -71,6 +71,8 @@ public static class WeaponPort
     [
         ("weaponWeightRate", "weaponWeightRate"), ("attackThrowEscape", "attackThrowEscape"), ("parryDamageLife", "parryDamageLife"),
         ("saWeaponDamage", "saWeaponDamage"), ("saDurability", "saDurability"), ("guardAngle", "guardAngle"),
+        // How far a swing goes on through a hit, and whether it does without any poise from the armour (PoisePort).
+        ("Unk12", "toughnessCorrectRate"), ("Unk13", "isValidTough_ProtSADmg"),
         ("throwAtkRate", "throwAtkRate"), ("bowDistRate", "bowDistRate"),
         // What sounds and what flies off when it blocks. The second is the field Paramdex calls Unk6 (0x106, four bytes
         // before Elden Ring's, as its neighbours are): 100 metal, 104 a metal shield, 105 a wooden one. defSfxMaterial

@@ -290,6 +290,8 @@ public static class Commands
             Console.WriteLine($"weapon effects: failed, ported weapons have no DS3 status or equipped effects ({e.GetType().Name}: {e.Message})");
             spEffects = null;
         }
+        try { Console.WriteLine(PoisePort.AddRows(erStore, ds3Store, spEffects is { } hits ? id => hits.Port(id) : null)); }
+        catch (Exception e) when (e is not OutOfMemoryException) { Console.WriteLine($"FAIL poise: DS3's rows not added, so its moves are interrupted by any hit ({e.GetType().Name}: {e.Message})"); }
         // The other DS3 items (goods, rings, armour, spells): after the weapon effects, whose port they share.
         items.SpEffects = spEffects;
         ItemPorts.Run(items);
