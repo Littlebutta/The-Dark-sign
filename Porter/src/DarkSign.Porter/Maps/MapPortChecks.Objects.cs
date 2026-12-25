@@ -717,15 +717,18 @@ public static partial class MapPortChecks
         var pot = new ObjectPort.Asset { Ds3Model = "o001091", Index = 3, Name = "AEG920_003", Converted = true, Breakable = true, Breaks = true, Hp = 1, Struck = true, Collision = true };
         var floor = new ObjectPort.Asset { Ds3Model = "o311910", Index = 4, Name = "AEG920_004", Converted = true, Animated = true, Breakable = true, BrokenByScript = true, Hp = 999, Moving = true, Collision = true };
         Expect(ObjectPort.Moves(illusion, true) && ObjectPort.Moves(floor, true) && !ObjectPort.Moves(bridge, true) && !ObjectPort.Moves(pot, true), "what a script breaks by an animation moves; other breaking objects stay still");
+        // The Catacombs' ball of bones: a script rolls it (animation 10), and one blow scatters it.
+        var ball = new ObjectPort.Asset { Ds3Model = "o381070", Index = 5, Name = "AEG920_005", Converted = true, Animated = true, Breakable = true, Breaks = true, Hp = 1, Moving = true, Collision = true };
+        Expect(ObjectPort.Moves(ball, true) && !ObjectPort.Moves(ball, false), "one that breaks into pieces moves too when a script moves it");
         var def = new PARAMDEF { ParamType = "ASSET_GEOMETORY_PARAM_ST", DataVersion = 1 };
         foreach (var (type, name) in new[] { (PARAMDEF.DefType.u8, "behaviorType"), (PARAMDEF.DefType.s16, "hp"), (PARAMDEF.DefType.u16, "defense") })
             def.Fields.Add(new PARAMDEF.Field(def, type, name) { Default = name == "hp" ? -1 : 0 });
         var param = new PARAM { ParamType = def.ParamType, Rows = [new PARAM.Row(ObjectPort.TemplateRow, "stone ruin", def)] };
-        ObjectPort.ForRows([illusion, notMoving, bridge, pot, floor]).AddRows(param, null);
+        ObjectPort.ForRows([illusion, notMoving, bridge, pot, floor, ball]).AddRows(param, null);
         (int Hp, int Defense, int Behavior) Row(int id) => ((short)param[id]["hp"].Value, (ushort)param[id]["defense"].Value, (byte)param[id]["behaviorType"].Value);
         Expect(Row(920000) == (9999, 1, 0), $"an illusory wall has the row of Elden Ring's own (got {Row(920000)})");
         Expect(Row(920001).Hp == -1 && Row(920002).Hp == -1 && Row(920004) == (-1, 0, 0), "one that couldn't be made to move takes no blow, and no blow breaks the Greatwood's floor");
-        Expect(Row(920003) == (1, 0, 0), "one that breaks into pieces keeps DS3's hit points");
+        Expect(Row(920003) == (1, 0, 0) && Row(920005) == (1, 0, 0), "one that breaks into pieces keeps DS3's hit points, moving or not");
     }
 
     private static void ObjectAnimEvents()

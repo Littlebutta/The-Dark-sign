@@ -937,7 +937,8 @@ public sealed class ObjectPort
     /// Objects that move: animations, nodes and moving collision (on the moving pass). Breaking objects stay
     /// still (their animations are the breaking; ported, they would block the way while unbreakable), but for those
     /// a script breaks: standing still they had no collision either, so every illusory wall could be walked through,
-    /// took no blow and never went away.
+    /// took no blow and never went away. One that breaks into pieces and is moved by a script does both: the balls of
+    /// bones that roll through the Catacombs (o381070, animations 10, 11, 21 and 22, one hit point) lay still.
     /// A ladder stays put too (Elden Ring climbs a still asset), unless DS3 marks it a moving object: Ariandel's
     /// lever-lowered ladder (o459150, isMoveObj and isLadder) has to come down before it can be climbed, and
     /// standing still it never did (2026-11-20). The same goes for a ladder a script animates: a kick-down ladder
@@ -945,7 +946,7 @@ public sealed class ObjectPort
     /// drop to see or hear (1.0.931 playtest).
     /// </summary>
     public static bool Moves(Asset asset, bool scriptAnimated) =>
-        asset.Animated && (!asset.Breakable || asset.BrokenByScript) && (!asset.Ladder || asset.MoveObj || scriptAnimated);
+        asset.Animated && (!asset.Breakable || asset.BrokenByScript || asset.Breaks && scriptAnimated) && (!asset.Ladder || asset.MoveObj || scriptAnimated);
 
     /// <summary>
     /// Converts one object model. Returns false, having done nothing, when the object moves and this isn't the
@@ -1271,6 +1272,8 @@ public sealed class ObjectPort
         var result = ConvertBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags, rename, out var nodeNote, view: asset.View, converted: f => PartSky(asset, f, bnd));
         var nodeNames = result.Flver.Nodes.Select(n => n.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var unmatched = anims.Bones.Skip(1).Where(b => !nodeNames.Contains(b)).ToList();
+        if (asset.Breaks)
+            AddPieces(asset, bnd, result.Binder);
         result.Binder.Files.Add(new BinderFile(_fileFlags, 400, ObjectAnims.AnibndName(asset.Name), anims.Anibnd));
         asset.Moving = !cutscenePose;
         asset.CutscenePosed = cutscenePose;
