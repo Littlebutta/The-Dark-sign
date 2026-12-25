@@ -21,6 +21,7 @@ public static partial class MapPortChecks
         yield return ("objects: of two object parts at one place that DS3 never draws together, one is placed", ObjectTwins);
         yield return ("objects: vertices keep their node through Half4 normals, layer copies and cut-in vertices", ObjectNodeCarry);
         yield return ("objects: a DS3 object model becomes an asset binder with its vertices in model space and its textures", ObjectModel);
+        yield return ("objects: one with nothing to draw is still placed, for the prompts, items and effects that hang on it", InvisibleObject);
         yield return ("objects: every DS3 object part becomes an asset part with its entity ID, and can be taken out again", ObjectParts);
         yield return ("objects: asset rows are copies of the template row with a draw distance by size", ObjectRows);
         yield return ("fog walls: DS3's mesh-less fog objects become Elden Ring's own fog assets of the same proportions, scaled to DS3's wall, with no rows or effects of ours", FogWallObjects);
@@ -463,6 +464,58 @@ public static partial class MapPortChecks
         skinned.Meshes[0].UseBoneWeights = true;
         var rest = skinned.Meshes[0].Vertices.Select(v => v.Position).ToList();
         Expect(MapModelPort.BakeNodes(skinned) == 0 && skinned.Meshes[0].Vertices.Select(v => v.Position).SequenceEqual(rest) && !skinned.Meshes[0].UseBoneWeights, "skinned meshes keep their vertices");
+    }
+
+    /// <summary>An object with nothing to draw is still placed (o000499, DS3's invisible point that prompts and items hang on).</summary>
+    private static void InvisibleObject()
+    {
+        var (port, _) = VisualPort();
+        BND4 Objbnd(Action<FLVER2> change)
+        {
+            var source = SyntheticObject();
+            source.Meshes.Clear();
+            source.Materials.Clear();
+            source.Dummies.Add(new FLVER.Dummy { ReferenceID = 90, Position = new Vector3(0, 1, 0), ParentBoneIndex = 1, AttachBoneIndex = 7 });
+            change(source);
+            var objbnd = new BND4();
+            objbnd.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 200, @"N:\FDP\data\INTERROOT_win64\obj\o000499\o000499.flver", source.Write()));
+            return objbnd;
+        }
+        var ds3 = Objbnd(f => (f.Header.BoundingBoxMin, f.Header.BoundingBoxMax) = (new Vector3(float.MaxValue), new Vector3(float.MinValue)));
+        Exception? refused = null;
+        try
+        {
+            ObjectPort.ConvertBinder(ds3, "o000499", "AEG920_008", port, new BND4 { Version = "07D7R6" }, Binder.FileFlags.Flag1);
+        }
+        catch (InvalidDataException ex)
+        {
+            refused = ex;
+        }
+        Expect(refused is not null && MapModelPort.NothingToDraw(refused) && !MapModelPort.NothingToDraw(new InvalidDataException("not a model")),
+            $"a model without meshes is told from a broken one ({refused?.Message})");
+
+        var result = ObjectPort.InvisibleBinder(ds3, "o000499", "AEG920_008", port, new BND4 { Version = "07D7R6" }, Binder.FileFlags.Flag1);
+        var file = BND4.Read(result.Binder.Write()).Files.Single();
+        Expect(file.ID == 200 && file.Name == @"N:\GR\data\INTERROOT_win64\asset\aeg\aeg920\aeg920_008\sib\aeg920_008.flver", $"the invisible model's binder entry: {file.ID} {file.Name}");
+        var flver = FLVER2.Read(file.Bytes);
+        Expect(flver.Header.Version == 0x2001A && flver.Meshes.Count == 0 && flver.Materials.Count == 0, "nothing to draw, in Elden Ring's FLVER version");
+        Expect(flver.Skeletons is { } bones && bones.BaseSkeleton.Count == flver.Nodes.Count && bones.AllSkeletons.Count == flver.Nodes.Count, "with the bone lists Elden Ring's models have");
+        Expect(flver.Nodes[0].Name == "AEG920_008" && flver.Dummies.Single(d => d.ReferenceID == 90) is { ParentBoneIndex: 1, AttachBoneIndex: -1 },
+            "its dummy point 90 (what the effects hang on) is kept, and no longer points past the nodes");
+        // The dummy stands 1 m over a node that is raised 5 m (SyntheticObject).
+        var (min, max) = (flver.Header.BoundingBoxMin, flver.Header.BoundingBoxMax);
+        Expect(min.Y < 6 && max.Y > 6 && max.Y < 20 && Math.Abs(min.X) < 20, $"an empty bounding box becomes one round its points ({min} to {max})");
+
+        var sized = Objbnd(f => (f.Header.BoundingBoxMin, f.Header.BoundingBoxMax) = (new Vector3(-3, 0, -3), new Vector3(3, 4, 3)));
+        var moving = ObjectPort.InvisibleBinder(sized, "o000499", "AEG920_008", port, new BND4 { Version = "07D7R6" }, Binder.FileFlags.Flag1,
+            new Dictionary<string, string> { [SyntheticObject().Nodes[1].Name] = "bone_1" }).Flver;
+        Expect(moving.Header.BoundingBoxMin == new Vector3(-3, 0, -3) && moving.Header.BoundingBoxMax == new Vector3(3, 4, 3), "a bounding box DS3 gives is kept");
+        Expect(moving.Nodes[1].Name == "bone_1" && moving.Nodes.Any(n => n.Name == "AEG920_008"), "one that moves has its nodes under their Elden Ring names");
+
+        var small = new ObjectPort.Asset { Ds3Model = "o000499", Index = 8, Name = "AEG920_008", Radius = 1 };
+        short before = small.DrawRow;
+        small.Invisible = true;
+        Expect(before == ObjectPort.DrawRowFor(1) && small.DrawRow == ObjectPort.DrawRowFor(10) && small.DrawRow > before, "what hangs on it is seen from further than a pebble");
     }
 
     private static void ObjectPoseBake()

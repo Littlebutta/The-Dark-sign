@@ -114,7 +114,7 @@ public sealed class ObjectPort
         /// <summary>The sky whose see-through layers this asset is (<see cref="ConvertSkyLayers"/>); null for every other asset.</summary>
         public Asset? LayersOf { get; init; }
         /// <summary>The PartsDrawParam row it is drawn with.</summary>
-        public short DrawRow => LayersOf is { } sky ? MapSkyDraw.LayerRowFor(sky.DrawRow) : !Dome ? DrawRowFor(Radius) : OtherState ? MapSkyDraw.OtherStateRow : MapSkyDraw.RowFor(Radius);
+        public short DrawRow => LayersOf is { } sky ? MapSkyDraw.LayerRowFor(sky.DrawRow) : !Dome ? DrawRowFor(Invisible ? Math.Max(Radius, InvisibleRadius) : Radius) : OtherState ? MapSkyDraw.OtherStateRow : MapSkyDraw.RowFor(Radius);
         public bool Animated, Breakable, Ladder, ObjActTarget;
         /// <summary>
         /// It breaks in Elden Ring as in DS3 (<see cref="Breaks"/>): DS3's hit points and defence in its row, its
@@ -136,6 +136,8 @@ public sealed class ObjectPort
         public string BreakNote = "";
         /// <summary>DS3 drew none of its meshes in a way Elden Ring has a material for (a bridge's rope anchor): only its collision is placed.</summary>
         public bool Invisible;
+        /// <summary>One with nothing to draw has no size to choose a distance by; what hangs on it (an item's glow) is seen from as far as an object this big (m).</summary>
+        private const float InvisibleRadius = 10;
         /// <summary>It moves in Elden Ring: animations, nodes and moving collision were ported.</summary>
         public bool Moving;
         /// <summary>DS3's ObjectParam marks it as something the player rides (a lift).</summary>
@@ -1043,21 +1045,11 @@ public sealed class ObjectPort
                 asset.MovingNote = (asset.MovingNote.Length > 0 ? asset.MovingNote + "; " : "") + $"no bones for DS3's cutscenes: {ex.Message}";
             }
 
-        Converted result;
-        try
+        var result = Model(asset, bnd, null, out _);
+        if (asset.Far && !_models.InOwnFog(asset.View!.Name))
         {
-            result = ConvertBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags, null, out _, view: asset.View, converted: f => PartSky(asset, f, bnd));
-            if (asset.Far && !_models.InOwnFog(asset.View!.Name))
-            {
-                asset.Spare = true;
-                return true;
-            }
-        }
-        catch (InvalidDataException ex) when (asset.Breaks && ex.Message.StartsWith("only effect", StringComparison.Ordinal))
-        {
-            // Something to hit, not to see (Ariandel's bridge anchors o459002): a model with no meshes, and its collision.
-            result = InvisibleBinder(bnd, asset.Ds3Model, asset.Name, _binderTemplate, _fileFlags);
-            asset.Invisible = true;
+            asset.Spare = true;
+            return true;
         }
         if (asset.Breaks)
             AddPieces(asset, bnd, result.Binder);
@@ -1225,6 +1217,26 @@ public sealed class ObjectPort
     }
 
     /// <summary>
+    /// An object's model as an asset binder. One with nothing to draw still stands on the map (<see cref="InvisibleBinder"/>):
+    /// DS3's scripts hang prompts, messages, effects, damage and treasure on such objects. o000499, one invisible point
+    /// placed 111 times, holds the prompt that raises the banner at the end of the High Wall, the items dead people leave
+    /// and those of the gestures; up to 1.0.12xx it and 80 others were left out, with everything that hangs on them.
+    /// </summary>
+    private Converted Model(Asset asset, BND4 bnd, IReadOnlyDictionary<string, string>? moving, out string? nodeNote)
+    {
+        try
+        {
+            return ConvertBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags, moving, out nodeNote, view: asset.View, converted: f => PartSky(asset, f, bnd));
+        }
+        catch (InvalidDataException ex) when (MapModelPort.NothingToDraw(ex) && asset is { Far: false, NeighbourCopy: false, LayersOf: null } && asset.Ds3Model.StartsWith('o'))
+        {
+            asset.Invisible = true;
+            nodeNote = "nothing to draw: " + ex.Message;
+            return InvisibleBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags, moving);
+        }
+    }
+
+    /// <summary>
     /// An object that moves: the model with its meshes on their nodes, the animation binder (<see cref="ObjectAnims"/>)
     /// as file 400 of the asset binder, and collision whose bodies follow the bones they are named after. The DS3
     /// root's name ("o300310") becomes the asset name in the model, the skeleton and the collision alike, so they keep
@@ -1269,7 +1281,7 @@ public sealed class ObjectPort
             asset.SoundBank = bank;
             asset.Sounds = anims.Sounds;
         }
-        var result = ConvertBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags, rename, out var nodeNote, view: asset.View, converted: f => PartSky(asset, f, bnd));
+        var result = Model(asset, bnd, rename, out var nodeNote);
         var nodeNames = result.Flver.Nodes.Select(n => n.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var unmatched = anims.Bones.Skip(1).Where(b => !nodeNames.Contains(b)).ToList();
         if (asset.Breaks)
@@ -1338,14 +1350,7 @@ public sealed class ObjectPort
         var flver = FLVER2.Read(file.Bytes);
         prepare?.Invoke(flver);
         if (moving is not null)
-        {
-            foreach (var node in flver.Nodes)
-                if (node.Name is not null && moving.TryGetValue(node.Name, out var renamed))
-                    node.Name = renamed;
-            // Added last, so no vertex's or dummy's node number changes.
-            if (flver.Nodes.Count > 0 && flver.Nodes.All(n => !assetName.Equals(n.Name, StringComparison.OrdinalIgnoreCase)))
-                flver.Nodes.Add(new FLVER.Node { Name = assetName, ParentIndex = -1, FirstChildIndex = -1, NextSiblingIndex = -1, PreviousSiblingIndex = -1 });
-        }
+            RenameNodes(flver, moving, assetName);
         var textures = OwnTextures(objbnd);
         nodeNote = models.ConvertObject(flver, MaterialId, keepNodes: moving is not null, Shines(textures, models), view);
         if (moving is null && flver.Nodes.Count > 0 && flver.Nodes.All(n => !n.Name.Equals(assetName, StringComparison.OrdinalIgnoreCase)))
@@ -1359,6 +1364,17 @@ public sealed class ObjectPort
         converted?.Invoke(flver);
         binder.Files.Add(new BinderFile(flags, 200, $@"N:\GR\data\INTERROOT_win64\asset\aeg\{lower[..6]}\{lower}\sib\{lower}.flver", flver.Write()));
         return new Converted(binder, flver, textures);
+    }
+
+    /// <summary>A moving object's nodes under their Elden Ring names, one of them the asset's own.</summary>
+    private static void RenameNodes(FLVER2 flver, IReadOnlyDictionary<string, string> names, string assetName)
+    {
+        foreach (var node in flver.Nodes)
+            if (node.Name is not null && names.TryGetValue(node.Name, out var renamed))
+                node.Name = renamed;
+        // Added last, so no vertex's or dummy's node number changes.
+        if (flver.Nodes.Count > 0 && flver.Nodes.All(n => !assetName.Equals(n.Name, StringComparison.OrdinalIgnoreCase)))
+            flver.Nodes.Add(new FLVER.Node { Name = assetName, ParentIndex = -1, FirstChildIndex = -1, NextSiblingIndex = -1, PreviousSiblingIndex = -1 });
     }
 
     /// <summary>The textures an objbnd carries, by name.</summary>
@@ -1480,18 +1496,18 @@ public sealed class ObjectPort
     }
 
     /// <summary>
-    /// An asset binder whose model has the DS3 model's nodes and dummy points but no meshes: an object DS3 drew with no
-    /// material Elden Ring has (only effect meshes) that is there to be hit.
+    /// An asset binder whose model has the DS3 model's nodes and dummy points but no meshes, for an object DS3 draws
+    /// nothing of, or only what no Elden Ring material fits: scripts, effects, treasure and blows still find it there.
     /// </summary>
-    public static Converted InvisibleBinder(BND4 objbnd, string ds3Model, string assetName, BND4 template, Binder.FileFlags flags)
+    /// <param name="moving">As for <see cref="ConvertBinder(BND4, string, string, MapModelPort, BND4, Binder.FileFlags, IReadOnlyDictionary{string, string}?, out string?, Action{FLVER2}?, MapObjectViews.View?, Action{FLVER2}?)"/>.</param>
+    public static Converted InvisibleBinder(BND4 objbnd, string ds3Model, string assetName, MapModelPort models, BND4 template, Binder.FileFlags flags,
+        IReadOnlyDictionary<string, string>? moving = null)
     {
         var flver = FLVER2.Read(MainModelFile(objbnd, ds3Model).Bytes);
-        flver.Meshes.Clear();
-        flver.Materials.Clear();
-        flver.GXLists.Clear();
-        flver.BufferLayouts.Clear();
-        MapModelPort.BakeNodes(flver);
-        if (flver.Nodes.Count > 0)
+        if (moving is not null)
+            RenameNodes(flver, moving, assetName);
+        models.ConvertInvisible(flver);
+        if (moving is null)
             flver.Nodes[0].Name = assetName;
         var lower = assetName.ToLowerInvariant();
         var binder = NewBinder(template);
@@ -1604,7 +1620,7 @@ public sealed class ObjectPort
     private static void Measure(Asset asset, FLVER2 flver, BND4 objbnd)
     {
         asset.Radius = Radius(flver);
-        asset.Dome = IsDome(asset, flver, objbnd);
+        asset.Dome = !asset.Invisible && IsDome(asset, flver, objbnd);
     }
 
     private static float Radius(FLVER2 flver) => Vector3.Distance(flver.Header.BoundingBoxMin, flver.Header.BoundingBoxMax) / 2;
@@ -2034,7 +2050,7 @@ public sealed class ObjectPort
 
         var report = new StringBuilder("DS3 object\tasset\tparts placed\tresult\tmeshes\tdummy points\tradius\tcollision\tanimated\tmoves in Elden Ring\tlift\tbreaks\tladder\tObjAct target\ttextures\tobjbnd holds\n");
         foreach (var a in tried)
-            report.Append(string.Join('\t', Label(a), a.PlacedModel, a.Placed, a.Converted ? "ok" : "FAILED: " + Clean(a.Failure), a.Meshes, a.Dummies,
+            report.Append(string.Join('\t', Label(a), a.PlacedModel, a.Placed, a.Converted ? a.Invisible ? "ok, nothing to draw" : "ok" : "FAILED: " + Clean(a.Failure), a.Meshes, a.Dummies,
                 a.Radius.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), Clean(a.CollisionNote), a.Animated ? 1 : 0,
                 a.Moving ? "yes: " + Clean(a.MovingNote) : Clean(a.MovingNote), a.MoveObj ? 1 : 0,
                 a.Breaks && a.Collision ? $"yes: hp {a.Hp}, defence {a.Defense}" + (a.Invisible ? ", invisible" : "") + (a.BreakNote.Length > 0 ? ", " + Clean(a.BreakNote) : "")
@@ -2059,6 +2075,9 @@ public sealed class ObjectPort
                       + $"{tried.Count(a => a.Fog is not null)} fog walls as Elden Ring's own fog assets: "
                       + $"{string.Join(", ", tried.Where(a => a.Fog is not null).Select(a => $"{a.Ds3Model} -> {a.PlacedModel} x{a.Fog!.Scale.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}"))}); "
                       + $"report Work\\reports\\{ReportFile}";
+        if (tried.Where(a => a.Converted && a.Invisible).ToList() is { Count: > 0 } unseen)
+            summary += $"\n  {unseen.Count} objects have nothing to draw and are placed unseen, for the prompts, items, messages and effects that hang on them ({unseen.Sum(a => a.Placed)} parts): "
+                       + string.Join(", ", unseen.OrderByDescending(a => a.Placed).Select(a => $"{Label(a)} x{a.Placed}{(a.Collision ? " solid" : "")}{(a.Moving ? " moving" : "")}"));
         if (_models.FarFogs.Drawn.Count + _models.FarFogs.Kept.Count > 0)
             summary += "\n  objects' " + _models.FarFogs.Summary;
         if (failed.Count > 0)
