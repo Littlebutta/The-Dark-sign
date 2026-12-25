@@ -336,7 +336,7 @@ public sealed class SpEffectPort
     /// </summary>
     internal static bool HasEnemyValues(PARAM.Row ds3) =>
         HasSharedValues(ds3) || Number(ds3, "animIdOffset") > 0 || Number(ds3, "lifeReductionRate") is not (0 or 1) || Number(ds3, "behaviorId") > 0
-        || Number(ds3, "sightSearchEnemyCut") > 0
+        || Number(ds3, "sightSearchEnemyCut") > 0 || Slows(ds3)
         || FullRenamedFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
         || new[] { "disablePoison", "disableBlood", "disableCurse" }.Any(f => Number(ds3, f) != 0)
         || AccumulatorFields.Any(f => Number(ds3, f.Ds3) > 0)
@@ -629,8 +629,20 @@ public sealed class SpEffectPort
         int cone = ParamDefaults.Int(ds3, "Unk10");
         ParamDefaults.Set(row, "eye_angX", cone & 0xFF);
         ParamDefaults.Set(row, "eye_angY", (cone >> 8) & 0xFF);
+        if (Slows(ds3) && ParamDefaults.Int(ds3, "moveType") == 0)
+            ParamDefaults.Set(row, "moveType", SlowWalk);
         ParamDefaults.Set(row, "behaviorId", ParamDefaults.Int(ds3, "behaviorId") is > 0 and var behavior ? BehaviorRows?.Invoke(behavior) ?? -1 : -1);
     }
+
+    /// <summary>
+    /// How someone slowed walks. DS3's script slows the player by two states of their own, 286 (weak) and 287 (strong): the
+    /// great crabs' bubbles (12040), the Ringed City's locusts (16330), the Greatwood's hand (11450). Elden Ring has neither
+    /// state; the two effects DS3 calls "slow" (4100, 4101) are in it under the same numbers with this way of walking alone,
+    /// and so is what its own slugs spit (425).
+    /// </summary>
+    private const int SlowWalk = 4;
+
+    private static bool Slows(PARAM.Row ds3) => ParamDefaults.Int(ds3, "stateInfo") is 286 or 287;
 
     /// <summary>DS3 fields set on the row (not at their "no change" value) into Elden Ring's names.</summary>
     private static void CopyEquipRenamed(PARAM.Row ds3, PARAM.Row row, (string Ds3, string Er)[] fields)
@@ -774,10 +786,11 @@ public sealed class SpEffectPort
     /// The character states (stateInfo) an enemy's effect keeps from DS3: every one Elden Ring's own effects use too.
     /// The two games number them from one list (compared state by state on what the rows that carry them do, 2026-12-24:
     /// 8 unseen, 42 health regained, 110 counter damage, 143 revival, 155 super armour points, 267 sight range, 275 fires a
-    /// behaviour row at intervals, 303-306 and 310 accumulators, 335 critical damage...), and the engine acts on the number:
+    /// behaviour row at intervals, 303-312 accumulators...), and the engine acts on the number:
     /// both programs take a damage-level override of state 120 only while the character's poise holds (Elden Ring 2.7.2
     /// 0x4F9500, DS3 1.15.2 0x9FFF10). Up to 1.0.1110 only 143 was kept, so an effect that is only its state, a
-    /// counter or a frost aura did nothing. Left out: a state Elden Ring never uses (DS3's 334, 331...), and 5, toxic
+    /// counter or a frost aura did nothing. The ones none of its rows has but its program still acts on are kept too
+    /// (<see cref="ProgramStates"/>). Left out: a state Elden Ring never uses (DS3's 65, 105...), and 5, toxic
     /// in DS3 and scarlet rot in Elden Ring (toxic is ported as poison).
     /// <para>Revival: Sister Friede's phase-2 row carries 13132 (state 143): when she falls, Father Ariandel raises her,
     /// until phase 3's script takes it off. Without the state (1.0.949, 6 Dec overnight test) she died for good in
@@ -789,7 +802,23 @@ public sealed class SpEffectPort
     /// </summary>
     private IReadOnlySet<int> CharacterStates => _characterStates ??=
         _er.Rows.Where(r => r.ID < FirstNewId).Select(r => ParamDefaults.Int(r, "stateInfo")).Where(s => s > 0 && s != ToxicState)
-            .Append(Enemies.TemplateEffects.ReviveState).ToHashSet();
+            .Append(Enemies.TemplateEffects.ReviveState).Concat(ProgramStates).ToHashSet();
+
+    /// <summary>
+    /// DS3 states no Elden Ring effect has, though its program still asks for them the way DS3's does. Every place either
+    /// program compares a state was listed and run for each number (DS3 1.15.2, Elden Ring 2.7.2, 2026-12-25):
+    /// 24 can't cast (0xa014f2 / 0x4faed1), 96 dragon body (0x8c7263 / 0x660354), 102 weighed down (0x88d181 / 0x7ccad3: the
+    /// Archive scholars' wax), 204 the great shield spells (0x9fd506 / 0x4f4c71), and the pair 331 and 332: whoever carries
+    /// 331 doesn't see whoever carries 332 (0x41929d with 0x9e2f79 / 0x338120 with 0x435bd1). Up to PR 645 the pair was left
+    /// out, so Slave Knight Gael saw you from the start (his 16188, and 16189, which his map's script keeps on you while you
+    /// stand in one part of it, region 5112830).
+    /// <para>Not here, though Elden Ring asks for them: what signs a player up online (106, 107, 138-141, 196, 280, 295, 317),
+    /// Dead Again and Tears of Denial (283, 297, 318, which need more than the state), and 319, 320, 327 and 334, whose use in
+    /// DS3 isn't settled.</para>
+    /// </summary>
+    private static readonly int[] ProgramStates = [24, 96, 102, 204, Unseeing, Unseen];
+
+    private const int Unseeing = 331, Unseen = 332;
 
     private IReadOnlySet<int>? _characterStates;
     private const int ToxicState = 5;
@@ -809,11 +838,14 @@ public sealed class SpEffectPort
     }
 
     /// <summary>
-    /// An effect's state in Elden Ring's numbers. The one number that moved: DS3's 302 takes the player back to the last
-    /// bonfire (Homeward Bone, Darksign, Coiled Sword Fragment, the Homeward miracle); Elden Ring's Memory of Grace does it
-    /// with 16, on the same row the Darksign has in DS3 (3226).
+    /// An effect's state in Elden Ring's numbers. Two things moved:
+    /// <para>DS3's 302 takes the player back to the last bonfire (Homeward Bone, Darksign, Coiled Sword Fragment, the Homeward
+    /// miracle); Elden Ring's Memory of Grace does it with 16, on the same row the Darksign has in DS3 (3226).</para>
+    /// <para>DS3 has a second pair for "doesn't see", 335 and 336 (0x4192bd, 0x9e2f91), on Darkeater Midir (16555) and on you
+    /// while you stand in the places on his bridge where he loses you (16556). Elden Ring gave both numbers away: 335 is what
+    /// its Crucible talisman does to critical hits, 336 belongs to the whistle. They become its one pair.</para>
     /// </summary>
-    private static int State(PARAM.Row ds3) => ParamDefaults.Int(ds3, "stateInfo") is var state && state == 302 ? 16 : state;
+    private static int State(PARAM.Row ds3) => ParamDefaults.Int(ds3, "stateInfo") switch { 302 => 16, 335 => Unseeing, 336 => Unseen, var state => state };
 
     /// <summary>
     /// States that sign a player up with the game's servers to be sent into other worlds (188 defender, 189 and 330 invader:

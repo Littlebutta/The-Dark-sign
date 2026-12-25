@@ -174,6 +174,12 @@ public static class ChrEffectsSelfTest
         Check("enemy SpEffects: a revival (state 143) is ported with its state even when it has nothing else; other DS3 states stay out",
             revive == 16_013_132 && ParamDefaults.Int(erSp[revive]!, "stateInfo") == 143
             && other == 16_013_133 && ParamDefaults.Int(erSp[other]!, "stateInfo") == 0);
+        // Gael and Midir don't see whoever carries their fight's mark, by a pair of states each in DS3; Elden Ring kept one.
+        foreach (var (id, state) in new[] { (16188, 331), (16189, 332), (16555, 335), (16556, 336) })
+            Add(ds3Sp, id, "doesn't see", ("stateInfo", state), ("maxHpRate", 1f), ("physDefRate", 1f));
+        var unseeing = new[] { 16188, 16189, 16555, 16556 }.Select(id => erSp[sp.Port(id)] is { } r ? ParamDefaults.Int(r, "stateInfo") : -1).ToList();
+        Check($"enemy SpEffects: the marks that keep Gael and Midir from seeing you are ported with Elden Ring's pair of states ({string.Join(" ", unseeing)})",
+            unseeing.SequenceEqual([331, 332, 331, 332]));
         // Marks the game's shared behaviour script reads: DS3 5830 (a skeleton that rises again, with glowing eyes).
         Add(ds3Sp, 5830, "Skeleton revival", ("stateInfo", 143), ("spCategory", 110), ("categoryPriority", 2), ("EffectVfx0", 4000), ("maxHpRate", 1f), ("physDefRate", 1f));
         Add(ds3Sp, 5832, "Skeleton revival, no glow", ("stateInfo", 143), ("spCategory", 110), ("categoryPriority", 2), ("maxHpRate", 1f), ("physDefRate", 1f));
@@ -244,9 +250,9 @@ public static class ChrEffectsSelfTest
 
         // What an enemy's effect does beyond the shared fields: stagger rules, frost auras, counters, sword hits.
         (string, PARAMDEF.DefType)[] ds3More = [("iconId", S32), ("dmgLv_S", U8), ("dmgLv_M", U8), ("behaviorId", S32), ("stateSpEffect0", S32), ("stateSpEffect1", S32), ("stateSpEffect2", S32),
-            ("stabilityVal", S32), ("addBehaviorJudgeId_condition", S32), ("Unk40", U8), ("Unk8", S16), ("sightSearchEnemyCut", F32), ("Unk1", F32), ("DamageChangeState [ON_OFF]", U8)];
+            ("stabilityVal", S32), ("addBehaviorJudgeId_condition", S32), ("Unk40", U8), ("Unk8", S16), ("sightSearchEnemyCut", F32), ("Unk1", F32), ("DamageChangeState [ON_OFF]", U8), ("moveType", U8)];
         (string, PARAMDEF.DefType)[] erMore = [("dmgLv_S", S8), ("dmgLv_M", S8), ("behaviorId", S32), ("accumuOverFireId", S32), ("accumuOverVal", S32), ("accumuUnderFireId", S32),
-            ("accumuVal", S32), ("addBehaviorJudgeId_condition", S32), ("addBehaviorJudgeId_add", S16), ("dmypolyId", S16), ("sightSearchEnemyRate", F32), ("sightSearchRate", F32), ("repAtkDmgLv", S8)];
+            ("accumuVal", S32), ("addBehaviorJudgeId_condition", S32), ("addBehaviorJudgeId_add", S16), ("dmypolyId", S16), ("sightSearchEnemyRate", F32), ("sightSearchRate", F32), ("repAtkDmgLv", S8), ("moveType", U8)];
         static PARAMDEF.DefType RowType(string f, bool er) => f == "categoryPriority" ? er ? U8 : S8 : TypeOf(f);
         var ds3Mech = Param([.. ds3Fields.Distinct().Select(f => (f, RowType(f, false))), .. ds3More]);
         var erMech = Param([.. erFields.Distinct().Select(f => (f, RowType(f, true))), ("iconId", S32), .. erMore]);
@@ -271,6 +277,8 @@ public static class ChrEffectsSelfTest
         Ds3(4630, "Sneaking", ("sightSearchEnemyCut", 90f), ("Unk1", 0.25f));
         Ds3(5020, "General effect for logic judgment 1");
         Ds3(6100, "toxic", ("stateInfo", 5));
+        Ds3(12040, "Giant Crab - Bubblebeam Slow", ("stateInfo", 286));
+        Ds3(102430100, "Iron Flesh", ("stateInfo", 287), ("moveType", 5));
         var mech = new SpEffectPort(erMech, ds3Mech, null, null, weapons, ChrEffects.SpEffectId, full: true) { BehaviorRows = id => AttackParamPort.ScriptRowBase + id };
         PARAM.Row Mech(int id) => erMech[mech.Port(id)]!;
         var stagger = Mech(5362);
@@ -285,6 +293,9 @@ public static class ChrEffectsSelfTest
         Check("enemy SpEffects: a counter (the Deacons') adds up and starts the ported effect at DS3's mark",
             ParamDefaults.Int(counter, "accumuOverFireId") == 700_011_554 && ParamDefaults.Int(counter, "accumuOverVal") == 60 && ParamDefaults.Int(counter, "accumuVal") == 1
             && ParamDefaults.Int(counter, "stateInfo") == 303 && ParamDefaults.Int(counter, "accumuUnderFireId") == -1 && erMech[700_011_554] is not null);
+        Check("enemy SpEffects: what slows you in DS3 by its state alone (the great crab's bubbles) makes you walk as Elden Ring's own slowing effects do; a walk of its own stays",
+            ParamDefaults.Int(Mech(12040), "moveType") == 4 && ParamDefaults.Int(Mech(102430100), "moveType") == 5 && ParamDefaults.Int(breath, "moveType") == 0
+            && ParamDefaults.Int(Mech(12040), "stateInfo") == 0 && SpEffectPort.HasEnemyValues(ds3Mech[12040]!));
         var sword = Mech(10642);
         var sneak = Mech(4630);
         Check("enemy SpEffects: Pontiff's sword effect moves his hits 44 judges on, and what is taken from the sight on a character is what is left of it",
