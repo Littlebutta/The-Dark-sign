@@ -360,6 +360,19 @@ public sealed class HksChunk
     }
 
     /// <summary>
+    /// Puts <paramref name="with"/> where the main chunk makes <paramref name="function"/>, under whatever name or goal it
+    /// has. False when the main chunk doesn't make it, or either takes something from the file around it (an upvalue).
+    /// </summary>
+    public bool Replace(Function function, Function with)
+    {
+        int at = Main.Functions.FindIndex(f => ReferenceEquals(f, function));
+        if (at < 0 || Upvalues(function) > 0 || Upvalues(with) > 0)
+            return false;
+        Main.Functions[at] = with;
+        return true;
+    }
+
+    /// <summary>
     /// Whether two functions are the same code: instructions, constants and nested functions (names aside). The line the
     /// function starts on (fixed bytes 0-3) doesn't count: DS3's and Elden Ring's table_ai_common.lua have the very same
     /// RegisterTableGoal on other lines, and up to 2026-11-27 that made it "different", so ported scripts called a lifted

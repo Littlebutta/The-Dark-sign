@@ -342,7 +342,8 @@ public static class AiSelfTest
             Instructions = [Op(11, 12, 1, 250), Get(1, 14), Get(2, 15), Op(25, 12, 4, 2), HksChunk.Return],
         };
         var wolfDs3 = Binder((1000, "goal_list.lua", List(("GOAL_Wolf_604000_Battle", 604000))), (1001, "logic_list.lua", List(("LOGIC_ID_Common10000", 10000))));
-        var wolfMap = Binder((1100, "604000_battle.lua", Script(["RegisterTableGoal", "GOAL_Wolf_604000_Battle"], ("Wolf_Act", asks("TARGET_SELF")), ("Other_Act", asks("TARGET_FRI_0")))));
+        var wolfMap = Binder((1100, "604000_battle.lua", Script(["RegisterTableGoal", "GOAL_Wolf_604000_Battle"], ("Wolf_Act", asks("TARGET_SELF")), ("Other_Act", asks("TARGET_FRI_0")),
+            ("Greet_Act", Reads("NPC_ATK_Gesture03", "NPC_ATK_Gesture00", "NPC_ATK_R1")))));
         var wolfAi = new AiPort(erCommon, new DCX.NoCompressionInfo(), _ => false, [("/script/aicommon.luabnd.dcx", wolfDs3), ("/script/m45_00_00_00.luabnd.dcx", wolfMap)]);
         var wolfGoal = wolfAi.PortBattle(604000).Er ?? 0;
         var wolfOut = wolfAi.Finish();
@@ -352,12 +353,33 @@ public static class AiSelfTest
             act.Instructions.Count == 5 && act.Instructions[0] == Op(0, 13, 1, 0) && HksChunk.Op(act.Instructions[1]) == 5 && HksChunk.A(act.Instructions[1]) == 12
             && act.Constants[HksChunk.Bx(act.Instructions[1])].AsString == "Ds3_IsLockOnTarget" && act.Instructions[2] == Get(1, 14) && act.Instructions[3] == Op(25, 12, 3, 2)
             && wolf["Other_Act"].Instructions[0] == Op(11, 12, 1, 250) && wolfAi.ReportLines().Any(l => l.Contains("1 engine calls Elden Ring lacks") && l.Contains("1 calls of a shape")));
+        Check("AI: a person's script asks for Elden Ring's number of the gesture DS3's number means (3 bows, 0 beckons), once each",
+            HksChunk.ReadGlobals(wolf["Greet_Act"]).Order(StringComparer.Ordinal).SequenceEqual(["NPC_ATK_Gesture00", "NPC_ATK_Gesture14", "NPC_ATK_R1"])
+            && wolf["Greet_Act"].Instructions[0] is var bow && wolf["Greet_Act"].Constants[HksChunk.Bx(bow)].AsString == "NPC_ATK_Gesture00"
+            && wolfAi.ReportLines().Any(l => l.Contains("2 gestures in 1 people's scripts")));
         var wolfCommon = BND4.Read(wolfOut.First(o => o.Path == AiPort.CommonPath).Bytes);
         var lockedOn = wolfCommon.Files.FirstOrDefault(f => ItemText.Leaf(f.Name) == "engine_calls_ds3.lua") is { } ec ? HksChunk.Read(ec.Bytes).GlobalFunctions().GetValueOrDefault("Ds3_IsLockOnTarget") : null;
         Check("AI: the function asks whether the enemy is in front of who looks at it, through a call Elden Ring's own scripts use; aicommon's global list names it",
             lockedOn is { } lo && lo.Fixed[5] == 2 && lo.Constants[0].AsString == "IsInsideTargetEx" && lo.Instructions[0] == Op(11, 2, 0, 250) && lo.Instructions[6] == Op(25, 2, 7, 2)
             && lo.Instructions[7] == Op(27, 2, 2, 0) && lo.Constants[HksChunk.Bx(lo.Instructions[1])].AsString == "TARGET_SELF" && lo.Instructions[2] == Op(0, 5, 1, 0)
             && LUAGNL.Read(wolfCommon.Files.First(f => f.ID == 1000000).Bytes).Globals.Contains("Ds3_IsLockOnTarget") && !ai.ReportLines().Any(l => l.Contains("engine_calls")));
+
+        // DS3 loads a map's scripts into one place: of two functions of one name the last counts for both (AiPort.LastDefinitions).
+        // The serpent-men's second script comes after the first in their map; two maps that disagree settle nothing.
+        byte[] serpent(string act, string dodge) => Script(["RegisterTableGoal", "GOAL_Serpent_139010_Battle"], ("Serpent_Act", Reads(act)), ("Serpent_Dodge", Reads(dodge)));
+        byte[] copied(string act, string dodge) => Script([], ("Serpent_Act", Reads(act)), ("Serpent_Dodge", Reads(dodge)));
+        var serpentAi = new AiPort(erCommon, new DCX.NoCompressionInfo(), _ => false,
+        [
+            ("/script/aicommon.luabnd.dcx", Binder((1000, "goal_list.lua", List(("GOAL_Serpent_139010_Battle", 139010))), (1001, "logic_list.lua", List(("LOGIC_ID_Common10000", 10000))))),
+            ("/script/m30_00_00_00.luabnd.dcx", Binder((1058, "139010_battle.lua", serpent("FirstAct", "FirstDodge")))),
+            ("/script/m32_00_00_00.luabnd.dcx", Binder((1212, "139020_battle.lua", copied("SecondAct", "SecondDodge")), (1211, "139010_battle.lua", serpent("FirstAct", "FirstDodge")))),
+            ("/script/m35_00_00_00.luabnd.dcx", Binder((1100, "139030_battle.lua", Script([], ("Serpent_Dodge", Reads("ThirdDodge")))), (1101, "139010_battle.lua", serpent("FirstAct", "FirstDodge")))),
+        ]);
+        var serpentGoal = serpentAi.PortBattle(139010).Er ?? 0;
+        var serpentMan = HksChunk.Read(BND4.Read(serpentAi.Finish().First(o => o.Path == AiPort.BattlePath(serpentGoal)).Bytes).Files[0].Bytes).GlobalFunctions();
+        Check("AI: a function a later script of the same DS3 map replaces is ported as the last one, unless the maps disagree",
+            HksChunk.ReadGlobals(serpentMan["Serpent_Act"]).SequenceEqual(["SecondAct"]) && HksChunk.ReadGlobals(serpentMan["Serpent_Dodge"]).SequenceEqual(["FirstDodge"])
+            && serpentAi.ReportLines().Any(l => l.Contains("DS3 functions another script") && l.Contains("139010_battle.lua: Serpent_Act") && !l.Contains("139010_battle.lua: Serpent_Dodge")));
 
         // A call Elden Ring takes one value more of (AiPort.LongerCalls): "if r1 == 7 then ai:ChangeEquipItem(2) end; ai:Go()"
         // of a DS3 person, with a jump to the call itself ("x and 2 or 3" ends on one) and one over it.

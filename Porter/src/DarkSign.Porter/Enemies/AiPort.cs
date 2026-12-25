@@ -240,7 +240,9 @@ public sealed class AiPort
             _takenGoals.UnionWith(_erInfo.Goals.Select(g => g.ID));
         }
 
-        foreach (var (name, bnd) in ds3Binders)
+        var ds3All = ds3Binders.ToList();
+        LastDefinitions(ds3All.Select(b => b.Bnd));
+        foreach (var (name, bnd) in ds3All)
         {
             bool common = name.Contains("aicommon", StringComparison.OrdinalIgnoreCase);
             var goals = bnd.Files.FirstOrDefault(f => f.Name.EndsWith(".luainfo", StringComparison.OrdinalIgnoreCase)) is { } i ? LUAINFO.Read(i.Bytes).Goals : [];
@@ -312,6 +314,55 @@ public sealed class AiPort
         {
             _summonsStay = true;
             LiftAs(SummonRules.Rule, summons, rule);
+        }
+    }
+
+    /// <summary>The DS3 functions that another script of the same luabnd replaces, by script: "139010_battle.lua: SnakeAssasin139010_Act01".</summary>
+    private readonly SortedSet<string> _replaced = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Gives each DS3 script the functions its enemies really run in DS3.
+    /// <para>DS3 loads every script of a map's luabnd into one place, in order, so when two define a function of the same
+    /// name the last one counts for both. Elden Ring loads a goal's script alone, when an enemy needs it. The serpent-men of
+    /// Archdragon Peak are the case: 139020_battle.lua is a copy of 139010_battle.lua made for the ones with axes, with other
+    /// distances, combos and dodges, and its functions kept the names of the first. No enemy uses goal 139020, all of them run
+    /// 139010 with the copy's functions; ported they ran the first's. The Greatwood's second script registers the first's
+    /// after-attack goal 518005 the same way, and its version forgets to note that he has attacked.</para>
+    /// Found by running all 524 of DS3's fight goals beside their ported copies (2026-12-25): the only two that differed.
+    /// </summary>
+    private void LastDefinitions(IEnumerable<BND4> binders)
+    {
+        static IEnumerable<((string Goal, string Name) Key, HksChunk.Function Function)> made(HksChunk chunk) =>
+            chunk.GlobalFunctions().Select(f => (("", f.Key), f.Value)).Concat(chunk.TableGoals().Select(g => (g.Key, g.Value)));
+        var files = binders.Select(b => b.Files.OrderBy(f => f.ID)
+            .Where(f => f.Name.EndsWith("_battle.lua", StringComparison.OrdinalIgnoreCase) && HksChunk.Is(f.Bytes))
+            .Select(f => (File: f, Leaf: ItemText.Leaf(f.Name), Chunk: HksChunk.Read(f.Bytes))).ToList()).ToList();
+        // What each script's function is in each map that holds a rival of it. The Cathedral Evangelists' three scripts
+        // are in another order in every map (one of them has a rule for one more enemy): no one order, so each keeps its own.
+        var ends = new Dictionary<(string Leaf, string Goal, string Name), List<HksChunk.Function>>();
+        foreach (var binder in files)
+            foreach (var rivals in binder.SelectMany(s => made(s.Chunk).Select(m => (s.Leaf, m.Key, m.Function))).GroupBy(m => m.Key))
+                if (rivals.DistinctBy(r => r.Leaf).Count() > 1)
+                    foreach (var r in rivals.DistinctBy(r => r.Leaf))
+                    {
+                        var key = (r.Leaf, r.Key.Goal, r.Key.Name);
+                        if (!ends.TryGetValue(key, out var list))
+                            ends[key] = list = [];
+                        list.Add(rivals.Last().Function);
+                    }
+        var last = ends.Where(e => e.Value.All(f => HksChunk.SameCode(f, e.Value[0]))).ToDictionary(e => e.Key, e => e.Value[0]);
+        // Every copy of the script, whichever map's the port picks.
+        foreach (var s in files.SelectMany(b => b))
+        {
+            bool changed = false;
+            foreach (var (key, function) in made(s.Chunk).ToList())
+                if (last.TryGetValue((s.Leaf, key.Goal, key.Name), out var with) && !HksChunk.SameCode(function, with) && s.Chunk.Replace(function, with))
+                {
+                    changed = true;
+                    _replaced.Add($"{s.Leaf}: {(key.Goal.Length > 0 ? key.Goal + "." : "")}{key.Name}");
+                }
+            if (changed)
+                s.File.Bytes = s.Chunk.Write();
         }
     }
 
@@ -731,6 +782,28 @@ public sealed class AiPort
     public static readonly IReadOnlyDictionary<string, (int Given, double Added)> LongerCalls =
         new Dictionary<string, (int, double)> { ["ChangeEquipItem"] = (1, 0) };
 
+    /// <summary>
+    /// DS3's gestures by number and Elden Ring's gesture of the same name or meaning. A person's script asks for a gesture
+    /// with NPC_ATK_GestureNN, and in both games NN is the gesture's item less 9000, but the lists differ: DS3's 0 beckons and
+    /// 3 bows, Elden Ring's 0 bows and 3 curtsies, so the 49 people whose scripts gesture bowed where they beckon the player on and
+    /// curtsied where they bow. These are all the gestures DS3's people use (the names of both lists: Paramdex).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<int, int> Gestures = new Dictionary<int, int>
+    {
+        [0] = 14,   // Beckon
+        [3] = 0,    // Bow
+        [4] = 27,   // Jump for joy
+        [8] = 12,   // Point up: Point Upwards
+        [15] = 6,   // Welcome: Warm Welcome
+        [16] = 28,  // Joy: Triumphant Delight
+        [18] = 28,  // Rejoice: the same
+    };
+
+    private static readonly IReadOnlyDictionary<string, string> GestureNames =
+        Gestures.ToDictionary(g => $"NPC_ATK_Gesture{g.Key:00}", g => $"NPC_ATK_Gesture{g.Value:00}", StringComparer.Ordinal);
+
+    private readonly SortedDictionary<string, int> _gestureRewrites = new(StringComparer.OrdinalIgnoreCase);
+
     private readonly SortedDictionary<string, int> _longerCallRewrites = new(StringComparer.OrdinalIgnoreCase);
     private int _longerCallsLeft;
 
@@ -936,6 +1009,9 @@ public sealed class AiPort
         int r = chunk.RenameGlobalReads(_ds3Renamed);
         if (r > 0)
             _renameRewrites[leaf] = r;
+        int b = chunk.RenameGlobalReads(GestureNames);
+        if (b > 0)
+            _gestureRewrites[leaf] = b;
         int e = chunk.ReplaceMethodCalls(EngineCalls, out int left);
         _engineCallsLeft += left;
         if (e > 0)
@@ -963,7 +1039,7 @@ public sealed class AiPort
         int p = MapNumbers.Renumber(chunk, _places);
         if (p > 0)
             _placeRewrites[leaf] = p;
-        return r + e + g + n + m + p == 0 ? bytes : chunk.Write();
+        return r + b + e + g + n + m + p == 0 ? bytes : chunk.Write();
     }
 
     // Lua 5.0 instructions (the AI files' "\x1bLua" 0x50 header): opcode bits 0-5, C bits 6-14, B bits 15-23, A bits
@@ -1359,6 +1435,8 @@ public sealed class AiPort
         yield return $"# {_longerCallRewrites.Values.Sum()} calls in {_longerCallRewrites.Count} scripts given the value Elden Ring asks for on top of DS3's ({string.Join(", ", LongerCalls.Keys)}): " +
                      $"{string.Join(", ", _longerCallRewrites.Select(r => $"{r.Key} ({r.Value})"))}" +
                      (_longerCallsLeft > 0 ? $"; FAIL {_longerCallsLeft} calls with another number of values (HksChunk.AddArguments): Elden Ring refuses them and those scripts stop there" : "");
+        yield return $"# {_replaced.Count} DS3 functions another script of the same map replaces, ported as the last one: {string.Join(", ", _replaced)}";
+        yield return $"# {_gestureRewrites.Values.Sum()} gestures in {_gestureRewrites.Count} people's scripts asked for by Elden Ring's number for DS3's gesture: {string.Join(", ", _gestureRewrites.Select(r => $"{r.Key} ({r.Value})"))}";
         yield return _pathActs ? "# DS3's acts for a way that ends short of the target (wait, walk about) added to Elden Ring's shared scripts"
             : $"# {PathActs.Leaf} doesn't hold the functions expected: enemies that can't reach their target carry on as if they could";
         yield return _fights ? "# DS3's enemies turn back from a chase by their own row's distances, and its giant crabs leave you alone on dry land until they are hurt (added to Elden Ring's shared fight logic)"
