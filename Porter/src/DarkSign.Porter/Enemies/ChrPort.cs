@@ -2837,9 +2837,11 @@ public static partial class ChrPort
             {
                 try
                 {
-                    int variation = attacks.PortVariation(Convert.ToInt32(ds3Var.Value), Convert.ToInt32(erVar.Value), plan.NewChr * 10);
-                    if (variation > 0)
-                        Set(erVar, variation);
+                    // DS3's rows and nothing else: every move is DS3's, and a number DS3 has no row for hits nothing there. The
+                    // Elden Ring template's row used to answer it, and whoever DS3 gives no attack row at all kept the
+                    // template's whole set: the ghosts of the Irithyll Knights (c1480, c1490), Rosaria, Andre, Emma, Ludleth.
+                    int variation = attacks.PortVariation(Convert.ToInt32(ds3Var.Value), newVariation: plan.NewChr * 10);
+                    Set(erVar, variation > 0 ? variation : attacks.NoAttacks(plan.NewChr * 10));
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {

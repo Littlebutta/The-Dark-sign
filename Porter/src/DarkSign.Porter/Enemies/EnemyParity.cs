@@ -71,7 +71,8 @@ public static partial class EnemyParity
             var effects = Ids("SpEffectParam");
             HashSet<int> hits = Ids("AtkParam_Npc"), shots = Ids("Bullet");
             var behaviours = new Dictionary<(int, int), bool>();
-            foreach (var row in Need("BehaviorParam").Rows)
+            // Only the rows a move finds: the game works out the row's number (AttackParamPort.Prefix).
+            foreach (var row in Need("BehaviorParam").Rows.Where(r => AttackParamPort.Prefix(r) == 2))
                 behaviours.TryAdd((Int(row, "variationId"), Int(row, "behaviorJudgeId")), Int(row, "refId") is var to && Int(row, "refType") switch
                 {
                     0 => hits.Contains(to),

@@ -1970,6 +1970,19 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
 
     private readonly Dictionary<(int, int), int> _variations = new();
 
+    /// <summary>A variation without any row, for a character DS3 gives none (both games ship such characters): its hits do nothing.</summary>
+    public int NoAttacks(int wanted)
+    {
+        if (!_noAttacks.TryGetValue(wanted, out int variation))
+            _noAttacks[wanted] = variation = ChooseVariation(UsedVariations(), wanted);
+        return variation;
+    }
+
+    private readonly Dictionary<int, int> _noAttacks = new();
+
+    private HashSet<int> UsedVariations() =>
+        [.. _erBehavior.Rows.Select(r => Convert.ToInt32(r["variationId"].Value)), .. _noAttacks.Values];
+
     /// <summary>The variation a ported attack set gets: the first free one of the ten from <paramref name="wanted"/>
     /// (never above <see cref="MaxVariation"/>), else the first free one from 9001. Never a round hundred: the game takes what a
     /// weapon's variation lacks from there, so one ported weapon's attacks would answer for a hundred others.</summary>
@@ -2030,7 +2043,14 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         ? [.. _ds3ByVariation[variation]]
         : AttackNumbers.WithShared(v => _ds3ByVariation[v], Judge, variation);
 
-    private ILookup<int, PARAM.Row> _ds3ByVariation => _ds3Variations ??= _ds3Behavior.Rows.ToLookup(r => Convert.ToInt32(r["variationId"].Value));
+    /// <summary>
+    /// DS3's rows by variation, only those numbered so that the game finds them for a move (<see cref="Prefix"/>). About thirty name a
+    /// variation under a number of their own, because an effect or a script asks for them by it (SpEffectParam behaviorId: the Jailers'
+    /// drain 1090, Vordt's breath 1040; <see cref="PortScriptRow"/>). Taken as a move's, the Jailer's 3003 started a second drain,
+    /// and High Lord Wolnir's attack 700 was his miasma's projectile, which comes first in the file.
+    /// </summary>
+    private ILookup<int, PARAM.Row> _ds3ByVariation => _ds3Variations ??= _ds3Behavior.Rows.Where(r => Prefix(r) == MainPrefix)
+        .ToLookup(r => Convert.ToInt32(r["variationId"].Value));
     private ILookup<int, PARAM.Row>? _ds3Variations;
 
     /// <summary>Judges (1-999) that no row of either game's behaviour param uses, lowest first.</summary>
@@ -2074,7 +2094,7 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
             foreach (var v in new[] { templateVariation, templateVariation / 100 * 100 }.Distinct())
                 foreach (var r in _erBehavior.Rows.Where(r => Convert.ToInt32(r["variationId"].Value) == v && Prefix(r) > 0))
                     templateRows.TryAdd((Prefix(r), Judge(r)), r);
-        var used = _erBehavior.Rows.Select(r => Convert.ToInt32(r["variationId"].Value)).ToHashSet();
+        var used = UsedVariations();
         // Weapons take the first free variation from 9000; an enemy asks for its own (its new character ID * 10, the
         // way Elden Ring numbers enemy variations: c3570 Godskin Noble = 35700) and takes the next free one of its ten
         // (a second DS3 NpcParam row of the same character, or an Elden Ring variation such as 70000 or 71000).
@@ -2082,9 +2102,9 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         var ds3Judges = new HashSet<(int Prefix, int Judge)>();
         foreach (var source in rows)
         {
-            // A DS3 row keeps its own prefix (1 for weapons, 2 for enemies: the same in both games).
+            // The same prefix in both games: 1 for weapons, 2 for enemies.
             int ds3Judge = Judge(source), judge = Moved.GetValueOrDefault(ds3Judge, ds3Judge);
-            int prefix = Prefix(source) > 0 ? Prefix(source) : MainPrefix, id = RowId(prefix, variation, judge);
+            int prefix = MainPrefix, id = RowId(prefix, variation, judge);
             ds3Judges.Add((prefix, judge));
             if (id < 0 || _erBehavior[id] is not null)
                 continue;
