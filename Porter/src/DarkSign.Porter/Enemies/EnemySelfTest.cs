@@ -972,6 +972,18 @@ public static class EnemySelfTest
         }
         Check("a character is bumped into limb by limb where DS3 says so (Vordt), as one capsule elsewhere (the Dancer), whatever its template does",
             GroupAfter(1, 0) == ChrPort.LimbGroup && GroupAfter(0, 5) == 0 && GroupAfter(0, 3) == 0);
+        ds3Size.Fields.Add(new PARAMDEF.Field(ds3Size, PARAMDEF.DefType.u8, "HitStopType"));
+        erSize.Fields.Add(new PARAMDEF.Field(erSize, PARAMDEF.DefType.u8, "hitStopType"));
+        int HitStopAfter(byte ds3Kind)
+        {
+            var from = new PARAM.Row(1, "ds3 row", ds3Size);
+            var to = new PARAM.Row(2, "ported row", erSize);
+            from["HitStopType"]!.Value = to["hitStopType"]!.Value = ds3Kind;
+            ChrPort.CopyHitStop(from, to);
+            return ParamDefaults.Int(to, "hitStopType");
+        }
+        Check("a blow sticks on characters DS3 stops it on only at their weak point (the Greatwood), a number Elden Ring takes for never; the others keep theirs",
+            HitStopAfter(3) == 2 && HitStopAfter(0) == 0 && HitStopAfter(1) == 1 && HitStopAfter(2) == 2);
 
         // DS3's values in every shared NpcParam field; the template's where another step owns the field or the games
         // number it differently; Elden Ring-only fields that describe the template back to their default.
