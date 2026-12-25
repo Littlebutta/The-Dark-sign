@@ -591,6 +591,8 @@ public sealed class EventPort
                 if (arg < 0)
                     continue;
                 var kind = KindOf(def!.Args[arg].Name);
+                if (def.Args[arg].Name.Equals("Item ID", StringComparison.OrdinalIgnoreCase))
+                    LearnItem(e, ins, def, p);
                 // A region passed to DS3's music lines (the 2010[07] that readies the next phase's track included).
                 if (Music is not null && ins.Bank == 2010 && ins.ID is MapMusic.SetMapSoundState or MapMusic.EnableBossMapSound or MapMusic.EnableMapSoundWithFade or 7
                     && def.Args[arg].Name.Equals("Entity ID", StringComparison.OrdinalIgnoreCase))
@@ -649,6 +651,54 @@ public sealed class EventPort
                 if (!list.Contains((sb, eb)))
                     list.Add((sb, eb));
             }
+        }
+    }
+
+    /// <summary>
+    /// An item number an event is handed (<see cref="Learn"/>): where the number stands among the values passed in, and
+    /// its item type, which the line writes itself (TypeAt null) or is handed too.
+    /// </summary>
+    private readonly record struct PassedItem(long IdAt, long? TypeAt, int TypeBytes, long Type);
+    private readonly Dictionary<long, List<PassedItem>> _paramItems = new();
+
+    private void LearnItem(EMEVD.Event e, EMEVD.Instruction ins, Emedf.Instr def, EMEVD.Parameter id)
+    {
+        if (def.Args.FirstOrDefault(a => a.Name.Equals("Item Type", StringComparison.OrdinalIgnoreCase)) is not { } typeArg)
+            return;
+        var type = e.Parameters.FirstOrDefault(p => p.InstructionIndex == id.InstructionIndex && p.TargetStartByte == typeArg.Offset);
+        var item = type is null ? new PassedItem(id.SourceStartByte, null, 0, Emedf.Read(ins.ArgData, typeArg))
+            : new PassedItem(id.SourceStartByte, type.SourceStartByte, type.ByteCount, 0);
+        var list = _paramItems.TryGetValue(e.ID, out var l) ? l : _paramItems[e.ID] = [];
+        if (!list.Contains(item))
+            list.Add(item);
+    }
+
+    /// <summary>
+    /// The items an event is handed as it starts, as <see cref="MoveItem"/> does those written in a line. DS3's four
+    /// thrones in Firelink Shrine are one event (14000121) handed the four Cinders of a Lord (2123-2126): left in DS3's
+    /// numbers, the shrine asked for items Elden Ring hasn't got, no cinders could be laid down, and the way to the
+    /// Kiln never opened. DS3's common event 9080 (which covenants the player has joined) is handed the type as well.
+    /// </summary>
+    /// <param name="data">The starting line in Elden Ring's form: the values from byte 8.</param>
+    private void MovePassedItems(long callee, byte[] data)
+    {
+        if ((Ids ?? Ds3Ids.Current) is not { } ids || !_paramItems.TryGetValue(callee, out var items))
+            return;
+        foreach (var at in items)
+        {
+            int id = 8 + (int)at.IdAt, type = 8 + (int)(at.TypeAt ?? 0);
+            if (id + 4 > data.Length || type + at.TypeBytes > data.Length)
+                continue;
+            long ds3 = BitConverter.ToInt32(data, id);
+            if (ds3 <= 0)
+                continue;
+            if (ids.Item(at.TypeAt is null ? at.Type : at.TypeBytes >= 4 ? BitConverter.ToInt32(data, type) : data[type], ds3) is { } item)
+            {
+                BitConverter.TryWriteBytes(data.AsSpan(id), (int)item);
+                Stats.IdsMoved++;
+            }
+            else
+                Stats.IdsKept++;
         }
     }
 
@@ -1099,6 +1149,7 @@ public sealed class EventPort
             var data = ins.ID == 6 ? [0, 0, 0, 0, .. ins.ArgData] : (byte[])ins.ArgData.Clone();
             var callee = BitConverter.ToUInt32(data, 4);
             BitConverter.TryWriteBytes(data.AsSpan(4), (uint)Move(callee, Kind.Event));
+            MovePassedItems(callee, data);
             if (_paramKinds.TryGetValue(callee, out var kinds))
             {
                 foreach (var (source, kind) in kinds)
@@ -1280,7 +1331,8 @@ public sealed class EventPort
     /// The item of a line that names one by type and ID ("IF Player Has/Doesn't Have Item", "Remove Item From Player",
     /// "Award Gesture Item"...): DS3's item numbers are other items in Elden Ring (the Coiled Sword 2137 is none, the
     /// Homeward Bone 350 is the Holy Water Pot), so the ID becomes the Elden Ring item <see cref="Ds3Ids.Item"/> gives;
-    /// one it has none for stays. Only when both values are written in the line (not passed in).
+    /// one it has none for stays. Only when both values are written in the line; those passed in move where the event is
+    /// started (<see cref="MovePassedItems"/>).
     /// </summary>
     private void MoveItem(EMEVD.Instruction ins, Emedf.Instr from, Emedf.Instr to, byte[] output, IReadOnlySet<long> paramBytes)
     {

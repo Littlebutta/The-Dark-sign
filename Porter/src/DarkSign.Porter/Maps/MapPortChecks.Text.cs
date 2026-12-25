@@ -10,6 +10,7 @@ public static partial class MapPortChecks
         yield return ("map text: a script's dialog, status and message lines name DS3's event text at 1,000,000,000 + the DS3 number, written in the line or passed in", TextInScripts);
         yield return ("map text: an area welcome line and a collision's positive area name point at DS3's place name, a negative one names its area, unnamed ground takes the map's main area", TextPlaces);
         yield return ("boss banners: DS3's banner types become Elden Ring's, with HEIR OF FIRE DESTROYED and LORD OF CINDER FALLEN in rows of their own", TextBanners);
+        yield return ("event items: an item number handed to an event becomes the ported item where the event is started (the cinders on the thrones)", TextPassedItems);
         yield return ("boss souls: DS3's reward of each ported boss is under the number its ported fight ends with, once, and a boss line without one is reported", BossRewards);
         yield return ("hit parts: DS3's hit-mask lines name the parts its RagdollParam bits stand for (Gundyr's three, a sac's value passed in, a common event's), lines are added without breaking a skip, and one that can't be told is a FAIL", HitParts);
         yield return ("map text: a door's 'can't do that' message names DS3's event text and the prompt message is Elden Ring's", TextObjAct);
@@ -109,6 +110,35 @@ public static partial class MapPortChecks
         Expect(idPort.Move(5810, EventPort.Kind.Behavior) == 1_600_005_810 && idPort.Move(830095, EventPort.Kind.Sfx) == 900_830_095
                && idPort.Move(5250, EventPort.Kind.Camera) == 900_005_250 && idPort.Move(7000, EventPort.Kind.Behavior) == 7000, "ported behaviours, effects and cameras move, others stay");
         Expect(idPort.Ids.Item(3, 2137) == 8_000_100 && idPort.Ids.Item(3, 350) is null && idPort.Ids.Item(9, 2137) is null, "items by type");
+    }
+
+    /// <summary>An item number handed to an event moves where the event is started (Firelink's thrones, 14000121).</summary>
+    private static void TextPassedItems()
+    {
+        const string defs = """
+        { "main_classes": [ { "name": "Condition - Event", "index": 3, "instrs": [
+            { "name": "IF Player Has/Doesn't Have Item", "index": 4, "args": [ { "name": "Result Condition Group", "type": 3, "default": 0 }, { "name": "Item Type", "type": 0, "default": 0 },
+              { "name": "Item ID", "type": 5, "default": 0 }, { "name": "Desired Possession State", "type": 0, "default": 0 } ] } ] } ] }
+        """;
+        var port = new EventPort(Emedf.Parse(defs), Emedf.Parse(defs), [(Ds3Id, ErId)], new FlagMap())
+        {
+            Ids = new Ds3Ids([], null, (type, id) => type == 3 && id is 2123 or 2126 ? 4_000_000 + id : type == 2 && id == 10040 ? 9_999 : null),
+        };
+        var script = OneEvent(0, Ins(2000, 0, 0, 14000121, 9213, 2123), Ins(2000, 0, 1, 9080, 2, 10040), Ins(2000, 0, 2, 9080, 3, 10040), Ins(2000, 0, 3, 14000121, 9214, 0));
+        var throne = new EMEVD.Event(14000121);
+        throne.Instructions.Add(Ins(3, 4, (sbyte)1, (byte)3, 0, (byte)1));
+        throne.Parameters.Add(new EMEVD.Parameter(0, 4, 4, 4));
+        var covenant = new EMEVD.Event(9080);
+        covenant.Instructions.Add(Ins(3, 4, (sbyte)1, (byte)0, 0, (byte)1));
+        covenant.Parameters.Add(new EMEVD.Parameter(0, 1, 0, 1));
+        covenant.Parameters.Add(new EMEVD.Parameter(0, 4, 4, 4));
+        script.Events.Add(throne);
+        script.Events.Add(covenant);
+        port.Learn(script);
+        port.Learn(script);
+        var calls = port.Convert(script, EMEVD.Game.Sekiro, MoveToSlot).Events[0].Instructions.Select(i => BitConverter.ToInt32(i.ArgData, 12)).ToList();
+        Expect(calls.SequenceEqual([4_002_123, 9_999, 10040, 0]), "a throne's cinders and a covenant's ring become the ported items, an item of another type and none stay: " + string.Join(" ", calls));
+        Expect(port.Stats is { IdsMoved: 2, IdsKept: >= 1 }, $"and are counted once ({port.Stats.IdsMoved} moved, {port.Stats.IdsKept} kept)");
     }
 
     private static void TextBanners()
