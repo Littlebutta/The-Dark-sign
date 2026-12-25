@@ -36,11 +36,13 @@ public static class MapTreasure
     /// <summary>
     /// Adds the treasure events to each ported map file. <paramref name="partNames"/>: DS3 part name -> ported part
     /// name for the slot; <paramref name="lot"/>: DS3 lot -> Elden Ring ItemLotParam_map row, or null.
+    /// <paramref name="unplaced"/> gets the Elden Ring rows of the treasures whose part isn't there: nobody finds them.
     /// </summary>
     public static string Apply(PorterContext ctx, GameArchives ds3, IEnumerable<MapSlots.Slot> slots,
-        Func<MapId, IReadOnlyDictionary<string, string>?> partNames, Func<long, long?> lot)
+        Func<MapId, IReadOnlyDictionary<string, string>?> partNames, Func<long, long?> lot, ICollection<int>? unplaced = null)
     {
-        int added = 0, noPart = 0, noLot = 0, maps = 0;
+        int added = 0, noLot = 0, maps = 0;
+        var noPart = new List<string>();
         foreach (var slot in slots)
         {
             var ds3Path = MapPorter.MsbPath(slot.Ds3);
@@ -55,7 +57,9 @@ public static class MapTreasure
             {
                 if (t.TreasurePartName is null || !names.TryGetValue(t.TreasurePartName, out var part) || !placed.Contains(part))
                 {
-                    noPart++;
+                    noPart.Add($"{slot.Ds3} {t.TreasurePartName ?? "no part"} lot {t.ItemLot1}");
+                    if (t.ItemLot1 > 0 && lot(t.ItemLot1) is { } lost)
+                        unplaced?.Add((int)lost);
                     continue;
                 }
                 if (t.ItemLot1 <= 0 || lot(t.ItemLot1) is not { } erLot)
@@ -80,6 +84,6 @@ public static class MapTreasure
             maps++;
         }
         return $"map treasure: {added} DS3 items lying in {maps} maps placed as Elden Ring treasure"
-               + (noPart > 0 ? $"; {noPart} on parts not placed" : "") + (noLot > 0 ? $"; {noLot} whose lot has no Elden Ring item yet" : "");
+               + (noPart.Count > 0 ? $"; {noPart.Count} on parts not placed ({string.Join(", ", noPart.Take(12))}{(noPart.Count > 12 ? ", ..." : "")})" : "") + (noLot > 0 ? $"; {noLot} whose lot has no Elden Ring item yet" : "");
     }
 }

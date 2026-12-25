@@ -1744,8 +1744,8 @@ public sealed class ObjectPort
     /// case of a few names and Elden Ring's added fields). The player's and object's animation IDs mean the same in
     /// both games (60000 open a door, 60200 pull a lever, 60080 open a chest; object animations 0 and 1). Changed:
     /// <list type="bullet">
-    /// <item>an item requirement (spQualifiedType 1: DS3's keys, which aren't ported) is dropped, so locked doors
-    /// open; the "only from this side" check (type 2) stays;</item>
+    /// <item>an item requirement (spQualifiedType 1, a key) is dropped here and put back once the keys are ported and can be
+    /// found (<see cref="DoorKeys"/>, a later step); the "only from this side" check (type 2) stays;</item>
     /// <item>DS3's "no flag" (-1) is Elden Ring's 0;</item>
     /// <item>a prompt row Elden Ring doesn't have becomes its door prompt (7200) or lever prompt (8301).</item>
     /// </list>
@@ -1772,13 +1772,14 @@ public sealed class ObjectPort
                 try { cell.Value = System.Convert.ChangeType(from.Value, cell.Value.GetType()); }
                 catch (Exception ex) when (ex is OverflowException or InvalidCastException or FormatException) { }
             }
-            foreach (var (type, id) in new[] { ("spQualifiedType", "spQualifiedId"), ("spQualifiedType2", "spQualifiedId2") })
-                if (Number(row, type) == 1)
-                {
-                    Set(row, type, (byte)0);
-                    Set(row, id, 0);
+            for (int slot = 0; slot < Requirements.Length; slot++)
+            {
+                var (type, id) = Requirements[slot];
+                bool key = Number(row, type) == KeyQualified;
+                SetRequirement(row, slot, key ? 0 : (int)Number(row, type), key ? 0 : (int)Number(row, id));
+                if (key)
                     keys++;
-                }
+            }
             if (Number(row, "spQualifiedPassEventFlag") < 0)
                 Set(row, "spQualifiedPassEventFlag", 0);
             // Text by number (MapText). The message shown when the action fails ("Does not open from this side",
@@ -1803,8 +1804,32 @@ public sealed class ObjectPort
             added++;
         }
         erParam.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
-        notes?.Add($"ObjActParam: {added} DS3 rows at {ObjActBase:N0} + the DS3 ID ({keys} key requirements dropped: keys aren't ported, so those doors open without one; {prompts} prompts Elden Ring lacks use its door/lever prompt; {messages} \"can't do that\" messages name DS3's text)");
+        notes?.Add($"ObjActParam: {added} DS3 rows at {ObjActBase:N0} + the DS3 ID ({keys} key requirements left to the door keys step; {prompts} prompts Elden Ring lacks use its door/lever prompt; {messages} \"can't do that\" messages name DS3's text)");
         return added;
+    }
+
+    /// <summary>An ObjAct row's two requirements, either of which is enough (what it asks for, and which).</summary>
+    internal static readonly (string Type, string Id)[] Requirements = [("spQualifiedType", "spQualifiedId"), ("spQualifiedType2", "spQualifiedId2")];
+
+    /// <summary>Requirement type 1: the player holds these goods (a key).</summary>
+    internal const int KeyQualified = 1;
+
+    /// <summary>
+    /// Writes a requirement of an Elden Ring ObjAct row. Elden Ring's rows (data version 3) hold the two IDs a second time as
+    /// 32-bit numbers at +0x38 and +0x3C, which Paramdex's def (version 2) still calls the padding "pad2", and its program
+    /// reads those (2.7.2 +0x5bbc20: the 16-bit ones only from older data). Every vanilla row has its ID in both places,
+    /// except IDs over 65,535, which only fit the second.
+    /// </summary>
+    internal static void SetRequirement(PARAM.Row row, int slot, int type, int id)
+    {
+        Set(row, Requirements[slot].Type, (byte)type);
+        Set(row, Requirements[slot].Id, id is >= 0 and <= ushort.MaxValue ? id : 0);
+        if (row.Cells.FirstOrDefault(c => c.Def.InternalName == "pad2") is { Value: byte[] { Length: >= 8 } wide } cell)
+        {
+            var copy = (byte[])wide.Clone();
+            BitConverter.TryWriteBytes(copy.AsSpan(4 * slot, 4), id);
+            cell.Value = copy;
+        }
     }
 
     /// <summary>
@@ -1813,7 +1838,8 @@ public sealed class ObjectPort
     /// name a SpEffect under 65,536: it cannot follow the scripts to the enemy port's rows at 700,000,000 + the ID.
     /// PR #260 tried that; the write threw ("too large for a UInt16"), the rows kept 4150 while DS3's door event
     /// (20005610) gave the player 700004150, and no one-way door opened from either side on any map (build log of
-    /// 1.0.729: "ObjAct SpEffect checks: NOT moved"). So the scripts stay with the row instead
+    /// 1.0.729: "ObjAct SpEffect checks: NOT moved"; the wider copy of the field was found later, see
+    /// <see cref="SetRequirement"/>). So the scripts stay with the row instead
     /// (<see cref="MapEvents.SpEffectMap"/>): Elden Ring's own doors work the same way, 26 of its ObjAct rows ask
     /// for 4150 and its SpEffect 4150 is the same 3-second marker as DS3's.
     /// </summary>
@@ -1821,7 +1847,7 @@ public sealed class ObjectPort
     {
         var ids = new SortedSet<int>();
         foreach (var row in objAct.Rows.Where(r => r.ID >= ObjActBase && r.ID < ObjActBase + 5_000_000))
-            foreach (var (type, id) in new[] { ("spQualifiedType", "spQualifiedId"), ("spQualifiedType2", "spQualifiedId2") })
+            foreach (var (type, id) in Requirements)
                 if (Number(row, type) == SpEffectQualified && Number(row, id) is > 0 and <= ushort.MaxValue and var n)
                     ids.Add((int)n);
         return ids;
