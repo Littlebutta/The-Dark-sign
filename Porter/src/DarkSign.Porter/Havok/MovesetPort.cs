@@ -59,7 +59,7 @@ public static partial class MovesetPort
 
     /// <summary>
     /// JumpTable (0) flags that say what is true of the player during a move, and not when the next input is taken: 5 and 63
-    /// can be parried, 7 can't turn, 8 and 94 can't be hit, 24 can't be interrupted, 27 no gravity, 39 and 50 no hit shapes and
+    /// can be parried, 7 can't turn, 8 and 94 can't be hit, 24 can't be interrupted, 27 no gravity, 28 the feet aren't set to the ground, 39 and 50 no hit shapes and
     /// no body to bump into, 89 to 91 how fast one may walk meanwhile, 119 parries, 56, 57 and 72 go with the hit... Both programs read each of
     /// them alike (every case of their handlers compared, see <see cref="ChrTae.CameraLimitsJumpTable"/>), so they are the DS3
     /// move's own, at its own times. Up to PR #666 they came from the Elden Ring move with the cancel windows. For a swing on a
@@ -67,7 +67,7 @@ public static partial class MovesetPort
     /// Quickstep, on a leap that ends in a slam (a600), could be hit all the way (DS3: not in its first 0.37 s), couldn't be
     /// interrupted at all and had no gravity for a while; Perseverance couldn't be interrupted to its very end.
     /// </summary>
-    internal static readonly HashSet<int> StateFlags = [5, 7, 8, 18, 19, 24, 27, 39, 42, 50, 55, 56, 57, 59, 63, 65, 67, 72, 89, 90, 91, 94, 119];
+    internal static readonly HashSet<int> StateFlags = [5, 7, 8, 18, 19, 24, 27, 28, 39, 42, 50, 55, 56, 57, 59, 63, 65, 67, 72, 89, 90, 91, 94, 119];
 
     private static bool IsStateFlag(TAE.Event e) => StateFlags.Contains(ChrTae.JumpTableId(e));
 
@@ -205,10 +205,16 @@ public static partial class MovesetPort
 
     /// <summary>
     /// DS3 guard judge -> Elden Ring's, read from the guard animations both games share (c0000 a00 19000: DS3 430,
-    /// Elden Ring 460; shield sections a10-a16 19000: DS3 440, Elden Ring 470). DS3's 600 (parry moves) has no proven
-    /// Elden Ring twin and is left out (counted in the build log).
+    /// Elden Ring 460; shield sections a10-a16 19000: DS3 440, Elden Ring 470).
     /// </summary>
     internal static readonly Dictionary<int, int> GuardJudges = new() { [430] = 460, [440] = 470 };
+
+    /// <summary>
+    /// The guard of a parry that comes too early or too late: DS3's row takes 80 % off what the weapon blocks (GuardRate -80, every
+    /// class's 600). Elden Ring has the same under 480, but only for the weapons it gives a parry and at -50 %, so a ported weapon
+    /// asks for DS3's own row, by whatever number that has (<see cref="AttackNumbers.Moved"/>).
+    /// </summary>
+    internal const int Ds3PartialParry = 600;
 
     /// <summary>
     /// The guard windows a ported move opens: DS3's own (JumpTable 3, judge mapped to Elden Ring's), else none. JumpTables
@@ -225,10 +231,15 @@ public static partial class MovesetPort
             var bytes = e.GetParameterBytes(false);
             if (bytes.Length < 12 || BitConverter.ToInt32(bytes, 0) != GuardJumpTable)
                 continue;
-            if (!GuardJudges.TryGetValue(BitConverter.ToInt32(bytes, 8), out var judge))
+            int ds3Judge = BitConverter.ToInt32(bytes, 8);
+            if (!GuardJudges.TryGetValue(ds3Judge, out var judge))
             {
-                _guardUnmapped++;
-                continue;
+                if (ds3Judge != Ds3PartialParry)
+                {
+                    _guardUnmapped++;
+                    continue;
+                }
+                judge = AttackNumbers.Moved.GetValueOrDefault(ds3Judge, ds3Judge);
             }
             var copy = layout?.GetParameterBytes(false) is { Length: >= 12 } l ? (byte[])l.Clone() : (byte[])bytes.Clone();
             BitConverter.GetBytes(GuardJumpTable).CopyTo(copy, 0);
@@ -1004,7 +1015,7 @@ public static partial class MovesetPort
             }
         }
         Console.WriteLine($"moveset: guard windows: {_guardMoves} ported moves (movesets and arts) guard where DS3's do ({_guardWindows} windows, " +
-                          $"judges {string.Join(" ", GuardJudges.Select(g => $"{g.Key}->{g.Value}"))}); {_guardUnmapped} DS3 guard windows with another judge left out");
+                          $"judges {string.Join(" ", GuardJudges.Select(g => $"{g.Key}->{g.Value}"))} {Ds3PartialParry}->{AttackNumbers.Moved.GetValueOrDefault(Ds3PartialParry, Ds3PartialParry)}); {_guardUnmapped} DS3 guard windows with another judge left out");
         ArtNames = artResult.Names;
         // DS3's spells: their cast animations as Elden Ring cast types of their own, then their Magic and goods rows.
         int spellCasts = 0;
@@ -1742,14 +1753,17 @@ public static partial class MovesetPort
             int number = section * 1_000_000 + id;
             TAE? File(int s) => taes.FirstOrDefault(t => t.Section == s).Tae ?? TaeReferences.File(ds3Main, s);
             var (playedSection, played) = TaeReferences.Follow(section, anim, File);
+            // One asks for number 0, the standing pose (the Winged Knight Twinaxes' a138_034330): a number nobody filled in.
+            if (id != 0 && playedSection == 0 && played.ID == 0)
+                (playedSection, played) = (section, anim);
             var named = (played.AnimFileName ?? "").Replace(".hkt", ".hkx", StringComparison.OrdinalIgnoreCase);
             if (played.MiniHeader is TAE.Animation.AnimMiniHeader.ImportOtherAnim)
             {
                 // Without a file name a reference that leads nowhere is an entry DS3 switched off (the fifth swings, a026_030040...).
                 if (named.Length == 0)
                     return null;
-                // Two have a slip in the number and nothing of their own (the Onyx Blade's a245_030341 asks for 25030350, Harald's
-                // a264_030341 for 5103041): the file named beside it says which swing was meant.
+                // That one and two more have a slip in the number and nothing of their own (the Onyx Blade's a245_030341 asks for
+                // 25030350, Harald's a264_030341 for 5103041): the file named beside it says which swing was meant.
                 if (played.Events.Count == 0 && AnimName().Match(named) is { Success: true } m && int.Parse(m.Groups[1].Value) is var meant
                     && File(meant)?.Animations.FirstOrDefault(a => a.ID == int.Parse(m.Groups[2].Value)) is { } swing)
                 {
