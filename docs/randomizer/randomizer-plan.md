@@ -138,6 +138,9 @@ Devin (2026-12-09): "try to have these all run without rebuilds needed between p
    - the map files (`map\mapstudio\*.msb.dcx`) whose **enemies and bosses** changed: each plan placement's part
      (found by entity ID, else part name) takes the new character's model, NpcParam and ThinkParam; its entity ID is
      kept, so the arena's scripts and defeat flag still find a moved boss. People (c0000) and dummy enemies stay.
+     A DS3 boss brings what DS3's map scripts do for him (Pontiff's clone, Gael's last stage): his partners stand in
+     the arena, and `event\<map>.emevd.dcx` starts his kit from `common_func.emevd` with the arena's numbers. An arena
+     of DS3's gives up its old boss's fight events and partners. Table: `darksign_boss_kits.tsv` (`Maps/ArenaKits.cs`).
      Maps come from Mods\ER when the content mod has them, else from the Elden Ring archives.
    - `darksign_rando.json`: the plan's WorldId and the content regulation's size and write time.
 4. PLAY adds the overlay to the me3 profile as package `darksign-rando` with
