@@ -263,7 +263,8 @@ public static class WaveRosters
     /// never draws a model (a helper that attacks unseen is nothing to fight), and DS3's boss fights with their own
     /// scripts (<see cref="BossKits"/>).</summary>
     public sealed record Sources(IReadOnlyDictionary<string, string> PartNames, Func<int, float> HpOf, Func<int, int> TeamOf,
-        Func<Vector3, float?>? Floor = null, Func<string, bool>? Unseen = null, IReadOnlyList<BossKits.Kit>? Kits = null);
+        Func<Vector3, float?>? Floor = null, Func<string, bool>? Unseen = null, IReadOnlyList<BossKits.Kit>? Kits = null,
+        Func<int, int?>? LevelOf = null);
 
     /// <summary>A DS3 NpcParam row's HP (field hp), or 0 when the row or field isn't there; 1 when the param wasn't read.</summary>
     public static float HpOf(PARAM? npcParam, int id)
@@ -339,8 +340,8 @@ public static class WaveRosters
     /// </summary>
     public static Roster? Place(MSBE msb, MapId er, MSBE.Part.Enemy boss, Vector3 spot, Vector3 arrival, float arenaRadius,
         IReadOnlyList<MSBE.Part.Enemy> kinds, IReadOnlyList<BossKind> bossKinds, IReadOnlyList<Vector3> bonfires, ISet<uint> taken,
-        ref int arenaNumber, List<string> notes, Func<Vector3, float?>? floor = null) =>
-        Place(msb, (uint)er.EntityBase, boss, spot, arrival, arenaRadius, kinds, bossKinds, bonfires, taken, ref arenaNumber, notes, floor);
+        ref int arenaNumber, List<string> notes, Func<Vector3, float?>? floor = null, Func<int, int?>? levelOf = null) =>
+        Place(msb, (uint)er.EntityBase, boss, spot, arrival, arenaRadius, kinds, bossKinds, bonfires, taken, ref arenaNumber, notes, floor, levelOf);
 
     /// <summary>
     /// Where a roster copy stands: on the ring at <paramref name="angle"/>, or, where the map has no floor there (the
@@ -381,9 +382,13 @@ public static class WaveRosters
     /// <summary>As above, for a map whose entity base isn't <see cref="MapId.EntityBase"/> (Elden Ring's open world: <see cref="ErBossArenas.EntityBase"/>).</summary>
     public static Roster? Place(MSBE msb, uint entityBase, MSBE.Part.Enemy boss, Vector3 spot, Vector3 arrival, float arenaRadius,
         IReadOnlyList<MSBE.Part.Enemy> kinds, IReadOnlyList<BossKind> bossKinds, IReadOnlyList<Vector3> bonfires, ISet<uint> taken,
-        ref int arenaNumber, List<string> notes, Func<Vector3, float?>? floor = null)
+        ref int arenaNumber, List<string> notes, Func<Vector3, float?>? floor = null, Func<int, int?>? levelOf = null)
     {
         string name = boss.Name;
+        // Everyone is as strong as the arena (AreaStrength): its boss's level, or for one without (High Lord Wolnir) the one most of the kinds have.
+        int? LevelOf(int npcParam) => levelOf?.Invoke(npcParam);
+        int? level = LevelOf(boss.NPCParamID) ?? Enemies.AreaStrength.Most(kinds.Select(k => LevelOf(k.NPCParamID)).OfType<int>());
+        int fitted = 0;
         if (kinds.Count == 0)
         {
             notes.Add($"wave rosters: {name}: no ordinary DS3 enemy of the map to copy; co-op waves left out (the test menu's spawns still run solo)");
@@ -450,7 +455,10 @@ public static class WaveRosters
             c.EntityID = entity;
             c.EntityGroupIDs = new uint[boss.EntityGroupIDs?.Length is > 0 and var n ? n : 8];
             c.EntityGroupIDs[0] = group;
-            c.NPCParamID = Revive.For(kind.NPCParamID); // a copy of the kind's row that the next wave's reload brings back alive
+            // A copy of the kind's row that the next wave's reload brings back alive, with the arena's level when the kind's is another.
+            bool fits = level is not null && LevelOf(kind.NPCParamID) is { } own && own != level;
+            fitted += fits ? 1 : 0;
+            c.NPCParamID = fits ? Revive.For(kind.NPCParamID, level!.Value, entityBase) : Revive.For(kind.NPCParamID);
             c.ThinkParamID = kind.ThinkParamID;
             c.CharaInitID = kind.CharaInitID;
             c.SpEffectSetParamID = (int[])kind.SpEffectSetParamID.Clone();
@@ -546,6 +554,7 @@ public static class WaveRosters
         notes.Add($"wave rosters: {name}: {regular.Count} ordinary slots ({distinct.Count} kinds: {string.Join(", ", distinct)}), "
                   + $"{bosses.Count} boss slots ({string.Join(", ", bossKinds.Take(Bosses).Select(b => $"{b.Part.ModelName}/{b.Part.NPCParamID}"))}), "
                   + (kits.Count > 0 ? $"{kits.Count} with their fight's scripts ({string.Join(", ", kits.Select(k => $"slot {k.Slot + 1} {k.Kit.Defeated}" + (k.Companions.Count > 0 ? $" and {k.Companions.Count} partner(s)" : "")))}), " : "")
+                  + (level is null ? "" : $"{fitted} from other areas made as strong as this one (level {level}), ")
                   + $"group {group}, ring {ring:0.#} m, ready circle {ready} at {(grace is null ? "the arrival side" : "the bonfire")}"
                   + (unseen ?? (floor is null ? ", floor not checked" : $", {moved} moved in to the map's floor" + (onSpot > 0 ? $", {onSpot} next to the boss's spot (no floor near the ring)" : ""))));
         return new Roster(regular, bosses, group, ready, readyAt, distinct) { Kits = kits };
@@ -837,12 +846,19 @@ public static class WaveRosters
     /// and DS3's hostile people on their copies (<see cref="QuietStandIns.PersonRowBase"/> + DS3's row, below 4.7e7; one
     /// was a kind on build wf1, 1500021800) at <see cref="PeopleBase"/> + DS3's row. A kind on any other row keeps it,
     /// and map-validate fails its map.</para>
+    /// <para>A kind from an area of another strength stands on a copy with the arena's level (<see cref="Enemies.AreaStrength"/>): Gundyr's waves
+    /// had Untended Graves enemies in them with 5.5 times the first area's health, and Elden Ring's rooms draw from all areas of both games.
+    /// Those copies are numbered by map, 1,000 for each, from <see cref="LevelBase"/>.</para>
     /// </summary>
     public static class Revive
     {
         public const int LowBase = 1_800_000_000, HighBase = 2_000_000_000, PeopleBase = 2_100_000_000, PeopleRows = 47_000_000;
         public const string Field = "disableInitializeDead", NamePrefix = "[wave] ";
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, int> Rows = new();
+        /// <summary>Copies with another area's level: this + the map's entity base / 10,000 x 1,000 + a number of the map's own, up to 8.1e8 (between Elden Ring's rows and the stand-ins' copies).</summary>
+        public const int LevelBase = 600_000_000, LevelsPerMap = 1_000;
+        /// <summary>Copy -> the row it copies and the level it gets (0: the row's own).</summary>
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, (int Row, int Level)> Rows = new();
+        private static readonly Dictionary<(uint Map, int Row, int Level), int> Levels = [];
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte> Kept = new();
 
         /// <summary>Forgets an earlier port's copies (port-maps start).</summary>
@@ -850,10 +866,14 @@ public static class WaveRosters
         {
             Rows.Clear();
             Kept.Clear();
+            lock (Levels)
+                Levels.Clear();
         }
 
-        /// <summary>Kind's row -> its copy, for every roster placed in this run.</summary>
-        public static IReadOnlyDictionary<int, int> Copies => Rows;
+        /// <summary>Copy -> the kind's row and the level it gets, for every roster placed in this run.</summary>
+        public static IReadOnlyDictionary<int, (int Row, int Level)> Copies => Rows;
+
+        private static bool IsCopy(int row) => row is >= LowBase or >= LevelBase and < QuietStandIns.RowBase;
 
         /// <summary>The copy's ID for a kind's row, or null for a row outside the three ranges.</summary>
         public static int? IdFor(int row) => row switch
@@ -868,11 +888,33 @@ public static class WaveRosters
         public static int For(int row)
         {
             if (IdFor(row) is { } id)
-                return Rows.GetOrAdd(row, id);
-            if (row >= LowBase)
+            {
+                Rows.TryAdd(id, (row, 0));
+                return id;
+            }
+            if (IsCopy(row))
                 return row; // a copy already
             Kept.TryAdd(row, 0);
             return row;
+        }
+
+        /// <summary>The copy a kind stands on in a map where he has another area's level (registered for <see cref="Write"/>).</summary>
+        public static int For(int row, int level, uint entityBase)
+        {
+            if (IdFor(row) is null)
+                return For(row);
+            lock (Levels)
+            {
+                var key = (entityBase / 10_000, row, level);
+                if (Levels.TryGetValue(key, out int have))
+                    return have;
+                int n = Levels.Keys.Count(k => k.Map == key.Item1);
+                if (n >= LevelsPerMap)
+                    return For(row);
+                int id = LevelBase + (int)key.Item1 * LevelsPerMap + n;
+                Rows[id] = (row, level);
+                return Levels[key] = id;
+            }
         }
 
         /// <summary>Kinds' rows with no copy (outside the three ranges): their copies stay dead after a wave's reload.</summary>
@@ -883,13 +925,15 @@ public static class WaveRosters
         /// throws, writing nothing it can't stand behind, when a kind's row is missing or a copy's ID holds a row of
         /// someone else's.
         /// </summary>
-        public static string Write(PARAM npc)
+        /// <param name="effects">The mod's SpEffectParam, for the copies with another area's level; without it they keep their own.</param>
+        public static string Write(PARAM npc, PARAM? effects = null)
         {
-            int added = 0, again = 0;
+            int added = 0, again = 0, leveled = 0;
+            var strength = effects is not null && Rows.Values.Any(r => r.Level > 0) ? new Enemies.AreaStrength(npc, effects) : null;
             var missing = new List<int>();
             var taken = new List<int>();
             var rows = new List<PARAM.Row>();
-            foreach (var (from, to) in Rows.OrderBy(r => r.Key))
+            foreach (var (to, (from, level)) in Rows.OrderBy(r => r.Key))
             {
                 if (npc[from] is not { } source)
                 {
@@ -907,6 +951,8 @@ public static class WaveRosters
                 var cell = row.Cells.FirstOrDefault(c => c.Def.InternalName.Equals(Field, StringComparison.OrdinalIgnoreCase))
                            ?? throw new InvalidDataException($"NpcParam has no {Field} field");
                 cell.Value = Convert.ChangeType(1, cell.Value!.GetType());
+                if (level > 0 && strength?.Change(row, level) == true)
+                    leveled++;
                 rows.Add(row);
             }
             if (missing.Count > 0 || taken.Count > 0)
@@ -927,18 +973,18 @@ public static class WaveRosters
             npc.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
             return $"wave roster rows: {added} NpcParam copies with {Field} on (a wave's area reload brings the roster back alive)"
                    + (again > 0 ? $", {again} written again" : "")
+                   + (Rows.Values.Count(r => r.Level > 0) is > 0 and var other ? $", {leveled} of {other} from other areas with the strength of their arena's" : "")
                    + (Kept.IsEmpty ? "" : $"; {Kept.Count} kinds keep their own rows, outside the copy ranges (they stay dead after a wave's reload): {string.Join(", ", KeptRows.Take(12))}")
-                   + (Rows.Count > 0 ? "; " + string.Join(", ", Rows.OrderBy(r => r.Key).Take(12).Select(r => $"{r.Key}->{r.Value}")) + (Rows.Count > 12 ? ", ..." : "") : "");
+                   + (Rows.Count > 0 ? "; " + string.Join(", ", Rows.OrderBy(r => r.Key).Take(12).Select(r => $"{r.Value.Row}->{r.Key}")) + (Rows.Count > 12 ? ", ..." : "") : "");
         }
 
         /// <summary>Puts the copies in <paramref name="msb"/> back on their kinds' rows (the copies couldn't be written). Returns how many.</summary>
         public static int Revert(MSBE msb)
         {
-            var back = Rows.ToDictionary(r => r.Value, r => r.Key);
             int n = 0;
-            foreach (var e in msb.Parts.Enemies.Where(e => back.ContainsKey(e.NPCParamID)))
+            foreach (var e in msb.Parts.Enemies.Where(e => Rows.ContainsKey(e.NPCParamID)))
             {
-                e.NPCParamID = back[e.NPCParamID];
+                e.NPCParamID = Rows[e.NPCParamID].Row;
                 n++;
             }
             return n;

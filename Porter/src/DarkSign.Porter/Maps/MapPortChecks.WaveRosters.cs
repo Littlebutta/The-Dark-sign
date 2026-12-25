@@ -363,6 +363,27 @@ public static partial class MapPortChecks
         msb.Parts.Enemies.Add(new MSBE.Part.Enemy { Name = "c1100_0000", NPCParamID = 110000 });
         Expect(WaveRosters.Revive.Revert(msb) == 1 && msb.Parts.Enemies.All(e => e.NPCParamID == 110000), "reverted onto the kind's row");
 
+        // A kind from an area of another strength: a copy of its own for the map, with the arena's level.
+        WaveRosters.Revive.Clear();
+        const int First = 7000, Altus = 7080;
+        int inOne = WaveRosters.Revive.For(110000, Altus, 45_000_000), next = WaveRosters.Revive.For(110001, Altus, 45_000_000), elsewhere = WaveRosters.Revive.For(110000, Altus, 1_043_370_000);
+        Expect(inOne == WaveRosters.Revive.LevelBase + 4_500_000 && next == inOne + 1 && elsewhere == WaveRosters.Revive.LevelBase + 104_337_000
+               && WaveRosters.Revive.For(110000, Altus, 45_010_000) != inOne && WaveRosters.Revive.For(110000, Altus, 45_000_000) == inOne && WaveRosters.Revive.For(inOne) == inOne
+               && WaveRosters.Revive.For(QuietStandIns.RowBase + 5, Altus, 45_000_000) == QuietStandIns.RowBase + 5
+               && WaveRosters.Revive.LevelBase + 214_700L * WaveRosters.Revive.LevelsPerMap < QuietStandIns.RowBase, $"levels: numbers by map ({inOne}, {next}, {elsewhere})");
+        string[] kinds = ["physics", "magic", "fire", "thunder", "dark"];
+        var effects = PeopleParam("SP_EFFECT_PARAM_ST",
+            [("effectEndurance", PARAMDEF.DefType.f32, -1f), ("maxHpRate", PARAMDEF.DefType.f32, 1f), ("haveSoulRate", PARAMDEF.DefType.f32, 1f),
+                .. kinds.SelectMany(k => new (string, PARAMDEF.DefType, object)[] { (k + "AttackPowerRate", PARAMDEF.DefType.f32, 1f), (k + "DiffenceRate", PARAMDEF.DefType.f32, 1f) })],
+            (First, []), (Altus, [("maxHpRate", 2.688), .. kinds.SelectMany(k => new (string, object)[] { (k + "AttackPowerRate", 2), (k + "DiffenceRate", 1.1) })]));
+        var leveled = PeopleParam("NPC_PARAM_ST",
+            [("getSoul", PARAMDEF.DefType.u32, 0u), ("GameClearSpEffectID", PARAMDEF.DefType.s32, 0), (WaveRosters.Revive.Field, PARAMDEF.DefType.u8, (byte)0),
+                .. Enumerable.Range(0, 32).Select(k => ($"spEffectID{k}", PARAMDEF.DefType.s32, (object)0))],
+            (110000, [("spEffectID3", First)]), (110001, [("spEffectID5", First)]), (500000, [("spEffectID3", Altus)]));
+        line = WaveRosters.Revive.Write(leveled, effects);
+        int Level(int id, int at) => Convert.ToInt32(leveled[id]![$"spEffectID{at}"].Value);
+        Expect(Level(inOne, 3) == Altus && Level(next, 5) == Altus && Level(elsewhere, 3) == Altus && Level(110000, 3) == First && Bit(leveled, inOne) == 1 && line.Contains("4 of 4 from other areas"), line);
+
         // map-validate: a roster enemy on a row that keeps it dead, or on a missing row, is found; others aren't looked at.
         var keeps = new Dictionary<int, bool> { [110000] = true, [R + 110000] = false };
         var enemies = new[]

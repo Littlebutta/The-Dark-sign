@@ -826,7 +826,7 @@ public static class MapPorter
         try
         {
             var regulation = ActionButtons.LoadRegulation(ctx);
-            var line = WaveRosters.Revive.Write(regulation.Get("NpcParam") ?? throw new InvalidDataException("Elden Ring has no NpcParam"));
+            var line = WaveRosters.Revive.Write(regulation.Get("NpcParam") ?? throw new InvalidDataException("Elden Ring has no NpcParam"), regulation.Get("SpEffectParam"));
             regulation.Save(ctx.ModPath("regulation.bin"));
             return line;
         }
@@ -1528,7 +1528,7 @@ public static class MapPorter
                 });
                 var rosterSources = new WaveRosters.Sources(partNames, id => WaveRosters.HpOf(ds3Npc, id), id => EnemyPort.TeamOf(ds3Npc, id),
                     p => ground.Value is { Known: true } g ? g.Floor(p) : p.Y - 0.5f, _enemies is { } placedWith ? placedWith.Chooser.Unseen : null,
-                    MapEvents.Kits(ctx, ds3));
+                    MapEvents.Kits(ctx, ds3), id => DarkSign.Porter.Enemies.AreaStrength.OfDs3(ds3Npc, id));
                 var arenas = BossArenas.Place(layout.Msb, ds3Msb, fights, slot, notes, rosterSources);
                 _arenas.RemoveAll(a => a.Er == erId);
                 _arenas.AddRange(arenas);

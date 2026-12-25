@@ -1,4 +1,5 @@
 using System.Numerics;
+using DarkSign.Porter.Enemies;
 using DarkSign.Porter.Maps;
 using DarkSign.Randomizer.Generate;
 using SoulsFormats;

@@ -1,10 +1,10 @@
 using System.Globalization;
 using SoulsFormats;
 
-namespace DarkSign.Porter.Rando;
+namespace DarkSign.Porter.Enemies;
 
 /// <summary>
-/// How strong an enemy of a randomized world is: as strong as the place he stands in, whoever he is.
+/// How strong an enemy of a randomized world or a wave is: as strong as the place he stands in, whoever he is.
 /// <para>Both games keep an enemy's health and attack at one base value and put one endless effect on him for the area: DS3's
 /// 7000 to 7170 ("Level Scaling - High Wall of Lothric": health x 1.116, attack x 1.113), Elden Ring's 7000 to 7200 (Stormveil: health x 1.656, attack x 1.495)
 /// and 20007000 up in the Shadow of the Erdtree. The numbers of the two are nearly the same step for step (DS3's Irithyll, 7080: 2.616 and
@@ -16,8 +16,8 @@ namespace DarkSign.Porter.Rando;
 public sealed class AreaStrength
 {
     private const int Slots = 32;
-    /// <summary>The first area's level has every rate at 1, like any effect that does nothing: it goes by number, DS3's by the port's (<see cref="Enemies.ChrEffects.SpEffectBase"/>).</summary>
-    private static readonly int[] FirstAreas = [7000, Enemies.ChrEffects.SpEffectBase + 7000];
+    /// <summary>The first area's level has every rate at 1, like any effect that does nothing: it goes by number, DS3's by the port's (<see cref="ChrEffects.SpEffectBase"/>).</summary>
+    private static readonly int[] FirstAreas = [7000, ChrEffects.SpEffectBase + 7000];
     /// <summary>Rows of a level needed before the souls on them say anything about it.</summary>
     private const int Enough = 8;
 
@@ -69,11 +69,20 @@ public sealed class AreaStrength
             ? Rate("maxHpRate") : null;
     }
 
-    private static int? Most(IEnumerable<int> values) => values.GroupBy(v => v).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => (int?)g.Key).FirstOrDefault();
+    /// <summary>The value most of these have, null of none.</summary>
+    public static int? Most(IEnumerable<int> values) => values.GroupBy(v => v).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => (int?)g.Key).FirstOrDefault();
 
     /// <summary>The level a character's row carries, null when it has none (people, and a few with values of their own such as High Lord Wolnir).</summary>
     public int? Of(int npcParam) =>
         _rows.TryGetValue(npcParam, out var row) ? _slots.Select(s => Value(row, s)).Where(_health.ContainsKey).Select(e => (int?)e).FirstOrDefault() : null;
+
+    /// <summary>The level of a DS3 character's own row, in the port's numbers: DS3's 7000 to 7199 are nothing else.</summary>
+    public static int? OfDs3(PARAM? ds3Npc, int npcParam)
+    {
+        var row = ds3Npc?.Rows.FirstOrDefault(r => r.ID == npcParam);
+        return row is null ? null : Enumerable.Range(0, Slots).Select(s => ParamDefaults.Int(row, $"spEffectId{s}")).Where(e => e is >= 7000 and < 7200)
+            .Select(e => (int?)(ChrEffects.SpEffectBase + e)).FirstOrDefault();
+    }
 
     /// <summary>The level most of these have: a map's, for a spot whose own enemy has none.</summary>
     public int? OfMost(IEnumerable<int> npcParams) => Most(npcParams.Select(Of).OfType<int>());
@@ -98,20 +107,27 @@ public sealed class AreaStrength
         var row = new PARAM.Row(id, own.Name ?? "", _npc.AppliedParamdef);
         for (int i = 0; i < row.Cells.Count; i++)
             row.Cells[i].Value = own.Cells[i].Value is byte[] b ? b.Clone() : own.Cells[i].Value;
-        void Set(int cell, long value) => row.Cells[cell].Value = Convert.ChangeType(value, own.Cells[cell].Value.GetType(), CultureInfo.InvariantCulture);
-        bool first = true;
-        foreach (int slot in _slots.Where(s => _health.ContainsKey(Value(own, s))))
-        {
-            Set(slot, first ? to : 0);
-            first = false;
-        }
-        if (Value(own, _clear) > 0 && Nearest(_newGame, to) is { } newGame)
-            Set(_clear, newGame);
-        if (Value(own, _soul) is > 0 and var souls && Nearest(_souls, to) is { } there && Nearest(_souls, from) is { } here)
-            Set(_soul, Math.Max(1, (long)Math.Round(souls * there / here)));
+        Change(row, to);
         _npc.Rows.Add(row);
         _rows[id] = row;
         return _made[(npcParam, to)] = id;
+    }
+
+    /// <summary>Gives a row the level in place of its own: the area's effect, New Game Plus's, and souls in proportion. False when it has none, or this build lacks the level.</summary>
+    public bool Change(PARAM.Row row, int level)
+    {
+        var at = _slots.Where(s => _health.ContainsKey(Value(row, s))).ToList();
+        if (at.Count == 0 || !_health.ContainsKey(level))
+            return false;
+        int from = Value(row, at[0]);
+        void Set(int cell, long value) => row.Cells[cell].Value = Convert.ChangeType(value, row.Cells[cell].Value.GetType(), CultureInfo.InvariantCulture);
+        foreach (int slot in at)
+            Set(slot, slot == at[0] ? level : 0);
+        if (Value(row, _clear) > 0 && Nearest(_newGame, level) is { } newGame)
+            Set(_clear, newGame);
+        if (Value(row, _soul) is > 0 and var souls && Nearest(_souls, level) is { } there && Nearest(_souls, from) is { } here)
+            Set(_soul, Math.Max(1, (long)Math.Round(souls * there / here)));
+        return true;
     }
 
     /// <summary>What the level has here, or the level of the same game nearest in health.</summary>
@@ -119,8 +135,8 @@ public sealed class AreaStrength
     {
         if (values.TryGetValue(level, out var own))
             return own;
-        bool ds3 = level >= Enemies.ChrEffects.SpEffectBase;
-        return values.Where(v => v.Key >= Enemies.ChrEffects.SpEffectBase == ds3).OrderBy(v => Math.Abs(_health[v.Key] - _health[level])).ThenBy(v => v.Key)
+        bool ds3 = level >= ChrEffects.SpEffectBase;
+        return values.Where(v => v.Key >= ChrEffects.SpEffectBase == ds3).OrderBy(v => Math.Abs(_health[v.Key] - _health[level])).ThenBy(v => v.Key)
             .Select(v => (T?)v.Value).FirstOrDefault();
     }
 

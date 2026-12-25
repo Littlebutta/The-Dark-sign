@@ -28,6 +28,11 @@ the arena".
 
 - **Mixed games**: an Elden Ring room's roster takes half its kinds from the map's own enemies and half from the
   Dark Souls III enemies the map port placed (each spread over HP, then weakest first).
+- **One strength per arena**: every enemy and boss of a roster has the strength (health, attack, defence, souls) of the
+  arena it stands in, whichever area or game it comes from. Both games keep that in one endless SpEffect per area on
+  the enemy's row, so a kind from another area stands on a copy of its row with the arena boss's
+  (`Enemies/AreaStrength.cs`). Without it Gundyr's waves had Untended Graves enemies with 5.5 times the health of the
+  first area's, and Elden Ring's rooms mixed first-area hollows with Ringed City knights. The table above multiplies with it.
 - **Bosses by size**: boss slots hold the room's own boss and two others (one DS3, one Elden Ring when both fit) whose
   own arena is no larger than this room (its radius, boss to fog, +1 m). Midir's arena is huge, so he only comes to
   rooms as large.
@@ -42,11 +47,15 @@ the arena".
 Devin, 9 Dec: "for now have the wave based arena fights start in one of the elden ring larger boss arena's the original
 boss should not be there during this time though." Porter `Maps/ErBossArenas.cs` (the boss rush's list of Elden Ring
 boss rooms, found from Elden Ring's own scripts) gives every room at least 18 m from the boss to the fog wall (up to
-50 rooms) a wave point at the boss's spot (local 9940+), a co-op roster of the map's **own** ordinary enemies (Elden
+the 50 largest) a wave point at the boss's spot (local 9940+), a co-op roster of the map's **own** ordinary enemies (Elden
 Ring NpcParam HP and team; enemy teams first) and three copies of the room's boss for boss waves, and a ready circle at
 the room's site of grace (AEG099_060 within reach) or in front of the arrival point. List: `darksign_wave_arenas_er.tsv`
 (same columns as `darksign_bosses.tsv`, column 1 `ER`, plus the "already beaten" flag).
 
+- **Which rooms**: a boss room is a defeat event (2003[12]) with the flag it sets next, plain (2003[66]) or over the network
+  (2003[69], the Great Rune bosses': Godrick, Rennala, Malenia), and the fog wall the scripts start with that flag. The
+  room's grace comes with the flag too and isn't the fog wall. A boss more than 60 m above or below his fog wall (Rennala's
+  second stage) waits somewhere else, so his room has no waves.
 - **The boss stays out**: the wave warp (event 1039293250+k) notes whether the boss was beaten before (flag
   1039294700+k), turns its defeated flag on so the map's own events leave the boss out and drop the fog on the load,
   turns the run on (1039294200+k; every other run off) and warps to the boss's spot. After the load the arrive event
