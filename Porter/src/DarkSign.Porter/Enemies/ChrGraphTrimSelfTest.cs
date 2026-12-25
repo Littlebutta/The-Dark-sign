@@ -50,6 +50,17 @@ public static class ChrGraphTrimSelfTest
             all.OfType<hkbVariableBindingSet>().SelectMany(b => b.m_bindings).All(b => b.m_variableIndex == 0) && names.m_characterPropertyNames.SequenceEqual(["TurnGain"]));
         check("graph trim: the full graph itself is untouched",
             strings.m_animationNames.Count == 8 && HavokGraph.All(full).OfType<hkbStateMachine>().Count() == 4 && HavokGraph.All(full).OfType<hkbClipGenerator>().Count() == 8);
+        // DS3's own names: the fight stance its map scripts ask for as animation 20.
+        var stance = Graph(["W_IdleDefault", "W_IdleBattle"], ["TurnGain"],
+            Sm("Idles_SM", 0, [State("IdleDefault", 0, Move("Idle", 0, "a000_000000")), State("IdleBattle", 1, Move("IdleBattle", 20, "a000_000020"))], (0, 0), (1, 1)));
+        int places = ChrGraphTrim.Answer(HavokGraph.All(stance));
+        check("graph names: DS3's scripts can ask for the fight stance (W_Event0020 leads where W_IdleBattle does)",
+            places == 1 && stance.m_data!.m_stringData!.m_eventNames.SequenceEqual(["W_IdleDefault", "W_IdleBattle", "W_Event0020"]) && stance.m_data.m_eventInfos.Count == 3
+            && ((hkbStateMachine)stance.m_rootGenerator!).m_wildcardTransitions!.m_transitions.Select(t => (t.m_eventId, t.m_toStateId)).SequenceEqual([(0, 0), (1, 1), (2, 1)]));
+        check("graph names: ... and for the turns, 5002 half round to the left in a fight, 5011 to the right when calm",
+            ChrGraphTrim.Ds3Events.Count == 13 && ChrGraphTrim.Ds3Events["W_Event5002"] == "W_TurnBattle_Left180" && ChrGraphTrim.Ds3Events["W_Event5011"] == "W_TurnDefault_Right90");
+        check("graph names: ... once, and nothing for a graph without that stance",
+            ChrGraphTrim.Answer(HavokGraph.All(stance)) == 0 && ChrGraphTrim.Answer(HavokGraph.All(own())) == 0 && !strings.m_eventNames.Contains("W_Event0020"));
         check("graph trim: an entry counts with a file, borrowed or by playing another entry whole; one that leads nowhere doesn't",
             ChrGraphTrim.Moves([((0, 1), (0, 1), null), ((0, 2), (0, 1), null), ((0, 4), null, (0, 3)), ((0, 3), null, (0, 2)), ((0, 5), (0, 9), (0, 6))], new HashSet<(int, int)> { (0, 1) })
                 .Order().SequenceEqual([(0, 1), (0, 2), (0, 3), (0, 4)]));
