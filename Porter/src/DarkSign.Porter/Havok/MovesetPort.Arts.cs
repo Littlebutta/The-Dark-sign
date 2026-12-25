@@ -906,7 +906,7 @@ public static partial class MovesetPort
                     anim.MiniHeader = new TAE.Animation.AnimMiniHeader.Standard();
                     anim.AnimFileName = newName + ".hkt";
                     float ds3Duration = AnimPort.Duration(ds3Bytes);
-                    anim.Events = MergeEvents(source.Events, anim, templateGroups, erEventLengths, effectEvents, effects, soundPort, ds3Duration, out var stretch);
+                    anim.Events = MergeEvents(source.Events, anim, templateGroups, erEventLengths, effectEvents, effects, soundPort, ds3Duration, out var stretch, otherMove: true);
                     sources[erId] = (source.Events, ds3Duration);
                     stretches[erId] = stretch;
                     WeaponAnimPort.Play(section, erId, source.Number, source.HkxName);
@@ -1599,6 +1599,7 @@ public static class ArtSelfTest
         // FP charge (330): Elden Ring writes it at 16 and 24 bytes in one section; DS3's 16 must still be copied.
         var lengths = MovesetPort.EventLengths([new(0.4f, 0.5f, 330, 0, new byte[24], false), new(0.5f, 0.6f, 330, 0, new byte[16], false), new(0f, 1f, 67, 0, new byte[8], false)]);
         Check(lengths[330].SetEquals([16, 24]) && lengths[67].SetEquals([8]), "events: every length the template writes a type at is known (FP charge 330: 16 and 24 bytes)");
+        MovesetPort.MergeChecks(Check);
         // Guard windows: DS3's JumpTable 3 (judge 430 one-handed, 440 two-handed) comes over with Elden Ring's judge
         // (460 / 470) in the template's JumpTable layout and group; a DS3 judge without a twin (600) is left out.
         {
