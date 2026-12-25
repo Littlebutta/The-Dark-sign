@@ -151,6 +151,8 @@ public sealed class AiPort
     private readonly Dictionary<int, int> _thinkIds = [];
     private readonly SortedDictionary<string, int> _thinkRewrites = new(StringComparer.OrdinalIgnoreCase);
     private readonly SortedDictionary<string, int> _spEffectRewrites = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SortedDictionary<string, int> _placeRewrites = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SortedDictionary<int, int> _places = [];
     private readonly SortedSet<int> _spEffectIds = [], _itemEffectIds = [];
     private int _spEffectSkipped;
 
@@ -168,7 +170,7 @@ public sealed class AiPort
     private readonly bool _pathActs;
 
     private const int BackToChest = 11710;
-    private readonly bool _mimicsReturn, _fights, _finds, _passed;
+    private readonly bool _mimicsReturn, _fights, _finds, _passed, _summonsStay;
 
     /// <param name="erCommon">Elden Ring's aicommon.luabnd.</param>
     /// <param name="erHas">Whether Elden Ring's archives hold this path (for free goal numbers).</param>
@@ -303,6 +305,24 @@ public sealed class AiPort
         foreach (var s in _ds3.Where(s => s.Common))
             foreach (var name in s.Registers)
                 _ds3Library.TryAdd(name, s);
+        // DS3's own rule for summoned phantoms, beside Elden Ring's in the goal both games share.
+        if (_ds3.FirstOrDefault(s => s.Common && SummonRules.Ds3Rule(s.Chunk) is not null) is { } summons && SummonRules.Ds3Rule(summons.Chunk) is { } rule
+            && HksChunk.Liftable(summons.Chunk, rule) && Teach(SummonRules.Leaf, SummonRules.Patch)[0])
+        {
+            _summonsStay = true;
+            LiftAs(SummonRules.Rule, summons, rule);
+        }
+    }
+
+    /// <summary>A DS3 function brought into aicommon under a name of the port's own, with what it needs.</summary>
+    private void LiftAs(string name, Script from, HksChunk.Function function)
+    {
+        if (!_lifted.TryGetValue(from, out var list))
+            _lifted[from] = list = [];
+        list.Add((name, function));
+        _liftedNames.Add(name);
+        Needs(HksChunk.ReadGlobals(function), new HashSet<string>(StringComparer.Ordinal) { name },
+            function.All().SelectMany(f => f.Constants).Select(c => c.AsString).OfType<string>(), $"{from.Leaf} ({name})", null);
     }
 
     /// <summary>
@@ -518,7 +538,7 @@ public sealed class AiPort
         Needs(script);
         var ids = registered.Select(r => ((int)_ds3Goals[r.Key], r.Value)).Append((ds3Goal, er)).ToList();
         _battleScripts[script] = (BattlePath(er), ids);
-        _outputs.Add((BattlePath(er), () => MakeBinder(script, $"{er:D6}_battle", ids)));
+        _outputs.Add((BattlePath(er), () => MakeBinder(script, BattlePath(er), $"{er:D6}_battle", ids)));
         return (er, er == ds3Goal ? "" : $"goal {ds3Goal} is {er} in Elden Ring");
     }
 
@@ -552,7 +572,7 @@ public sealed class AiPort
         if (name is not null)
             _newLogics[name] = er;
         Needs(script);
-        _outputs.Add((LogicPath(er), () => MakeBinder(script, $"{er:D6}_logic", [(ds3Logic, er)])));
+        _outputs.Add((LogicPath(er), () => MakeBinder(script, LogicPath(er), $"{er:D6}_logic", [(ds3Logic, er)])));
         return (er, er == ds3Logic ? "" : $"logic {ds3Logic} is {er} in Elden Ring");
     }
 
@@ -788,12 +808,7 @@ public sealed class AiPort
         }
         var renamed = Ds3Prefix + name;
         _ds3Renamed[name] = renamed;
-        if (!_lifted.TryGetValue(found.Script, out var list))
-            _lifted[found.Script] = list = [];
-        list.Add((renamed, found.Function));
-        _liftedNames.Add(renamed);
-        Needs(HksChunk.ReadGlobals(found.Function), new HashSet<string>(StringComparer.Ordinal) { name },
-            found.Function.All().SelectMany(f => f.Constants).Select(c => c.AsString).OfType<string>(), $"{found.Script.Leaf} ({renamed})", null);
+        LiftAs(renamed, found.Script, found.Function);
         return true;
     }
 
@@ -858,12 +873,12 @@ public sealed class AiPort
     }
 
     /// <summary>A per-goal binder as Elden Ring ships them: the script (ID 1000), its .luagnl and, if it has any, its .luainfo entries.</summary>
-    private byte[] MakeBinder(Script s, string stem, IEnumerable<(int Ds3, int Er)> ids)
+    private byte[] MakeBinder(Script s, string path, string stem, IEnumerable<(int Ds3, int Er)> ids)
     {
         var map = ids.GroupBy(i => i.Ds3).ToDictionary(g => g.Key, g => g.First().Er);
         string dir = $@"N:\GR\data\INTERROOT_win64\script\ai\out\each\{stem}\{stem}";
         var bnd = NewBinder();
-        bnd.Files.Add(new BinderFile(SoulsFormats.Binder.FileFlags.Flag1, 1000, dir + ".lua", Renumbered(s.File.Bytes, s.Leaf)));
+        bnd.Files.Add(Flagged(path, bnd, new BinderFile(SoulsFormats.Binder.FileFlags.Flag1, 1000, dir + ".lua", Renumbered(s.File.Bytes, s.Leaf))));
         var gnl = new LUAGNL(false, true);
         gnl.Globals.AddRange(s.AssignOrder);
         bnd.Files.Add(new BinderFile(SoulsFormats.Binder.FileFlags.Flag1, 1000000, dir + ".luagnl", gnl.Write()));
@@ -876,9 +891,40 @@ public sealed class AiPort
         return Compress(bnd.Write());
     }
 
+    /// <summary>The written scripts that name event flags of DS3's maps, which have no Elden Ring number yet.</summary>
+    private readonly List<(string Path, BND4 Binder, BinderFile Script)> _flagged = [];
+
+    private BinderFile Flagged(string path, BND4 binder, BinderFile script)
+    {
+        if (HksChunk.Is(script.Bytes) && MapNumbers.FlagsOf(HksChunk.Read(script.Bytes)).Count > 0)
+            _flagged.Add((path, binder, script));
+        return script;
+    }
+
     /// <summary>
-    /// A compiled script with the DS3 think rows and SpEffects
-    /// it checks for renumbered to the ported ones; the same bytes when none.
+    /// The binders of <see cref="Finish"/> whose scripts name DS3's event flags, again, with the numbers the converted map
+    /// scripts use for them (<paramref name="move"/>; <paramref name="found"/> gets them). The maps' step calls it once those
+    /// are settled (<see cref="Maps.MapEvents.EnemyFlags"/>).
+    /// </summary>
+    public List<(string Path, byte[] Bytes)> WithFlags(Func<int, int> move, IDictionary<int, int> found)
+    {
+        foreach (var (_, _, script) in _flagged)
+        {
+            var chunk = HksChunk.Read(script.Bytes);
+            if (MapNumbers.RenumberFlags(chunk, move, found) > 0)
+                script.Bytes = chunk.Write();
+        }
+        var changed = _flagged.GroupBy(f => f.Path).Select(g => (g.Key, Compress(g.First().Binder.Write()))).ToList();
+        _flagged.Clear();
+        return changed;
+    }
+
+    /// <summary>The Elden Ring row a DS3 person's think row stands on, for the scripts that ask which row they run under.</summary>
+    public void PersonThink(int ds3Think, int erThink) => _thinkIds.TryAdd(ds3Think, erThink);
+
+    /// <summary>
+    /// A compiled script with the DS3 think rows, SpEffects and places
+    /// it names renumbered to the ported ones; the same bytes when none.
     /// </summary>
     private byte[] Renumbered(byte[] bytes, string leaf)
     {
@@ -913,7 +959,10 @@ public sealed class AiPort
                     (row == ChrEffects.SpEffectId(id) ? _spEffectIds : _itemEffectIds).Add(id);
             }
         }
-        return r + e + g + n + m == 0 ? bytes : chunk.Write();
+        int p = MapNumbers.Renumber(chunk, _places);
+        if (p > 0)
+            _placeRewrites[leaf] = p;
+        return r + e + g + n + m + p == 0 ? bytes : chunk.Write();
     }
 
     // Lua 5.0 instructions (the AI files' "\x1bLua" 0x50 header): opcode bits 0-5, C bits 6-14, B bits 15-23, A bits
@@ -924,7 +973,7 @@ public sealed class AiPort
     private static int B(uint i) => (int)((i >> 15) & 0x1FF);
     private static int C(uint i) => (int)((i >> 6) & 0x1FF);
 
-    private enum Field { Bx, B, C }
+    internal enum Field { Bx, B, C }
 
     /// <summary>
     /// Renumbers the DS3 SpEffect IDs the chunk's scripts ask about to <paramref name="rowOf"/>'s rows:
@@ -944,20 +993,29 @@ public sealed class AiPort
     /// </summary>
     public static int RenumberSpEffectIds(HksChunk chunk, Func<int, int?> rowOf, IDictionary<int, int>? found, out int skipped)
     {
-        skipped = 0;
         var (calls, compares) = Asked(chunk);
         int Row(int id) => rowOf(id) is { } row && row != id ? row : -1;
         var observed = calls.Where(c => c.Observe).Select(c => c.Id).ToHashSet();
         var edits = calls.Select(c => (c.F, c.At, c.Field, c.Id))
             .Concat(compares.Where(c => observed.Contains(c.Id)))
             .Where(e => Row(e.Id) > 0).Distinct().ToList();
+        return Rewrite(edits, Row, found, out skipped);
+    }
+
+    /// <summary>
+    /// Gives the instructions named another number: in the constant itself where nothing else of the function uses it, else in
+    /// a constant of its own. Returns how many changed.
+    /// </summary>
+    internal static int Rewrite(IEnumerable<(HksChunk.Function F, int At, Field Field, int Id)> edits, Func<int, int> row, IDictionary<int, int>? found, out int skipped)
+    {
+        skipped = 0;
         int n = 0;
         foreach (var group in edits.GroupBy(e => e.F))
         {
             var f = group.Key;
             foreach (var byConstant in group.GroupBy(e => KIndex(f.Instructions[e.At], e.Field)))
             {
-                int k = byConstant.Key, id = byConstant.First().Id, newId = Row(id);
+                int k = byConstant.Key, id = byConstant.First().Id, newId = row(id);
                 int uses = Uses(f, k);
                 int target;
                 if (uses == byConstant.Count())
@@ -1214,12 +1272,12 @@ public sealed class AiPort
         foreach (var (source, functions) in _lifted.OrderBy(l => l.Key.Common ? 0 : 1).ThenBy(l => l.Key.Leaf, StringComparer.OrdinalIgnoreCase))
         {
             var leaf = Path.GetFileNameWithoutExtension(source.Leaf) + "_ds3.lua";
-            bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + leaf, Renumbered(HksChunk.Lifted(source.Chunk, functions).Write(), leaf)));
+            bnd.Files.Add(Flagged(CommonPath, bnd, new BinderFile(goalFile.Flags, id++, dir + leaf, Renumbered(HksChunk.Lifted(source.Chunk, functions).Write(), leaf))));
             added.AddRange(functions.Select(f => f.Name));
         }
         foreach (var lib in _libraries.OrderBy(l => l.File.ID))
         {
-            bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + lib.Leaf, Renumbered(lib.File.Bytes, lib.Leaf)));
+            bnd.Files.Add(Flagged(CommonPath, bnd, new BinderFile(goalFile.Flags, id++, dir + lib.Leaf, Renumbered(lib.File.Bytes, lib.Leaf))));
             added.AddRange(lib.AssignOrder);
         }
         // Goals another script switches to (ShareGoal): after the libraries, whose functions they call as they load.
@@ -1227,7 +1285,7 @@ public sealed class AiPort
         {
             var leaf = _erLeaves.Contains(s.Leaf) || bnd.Files.Any(f => ItemText.Leaf(f.Name).Equals(s.Leaf, StringComparison.OrdinalIgnoreCase))
                 ? Path.GetFileNameWithoutExtension(s.Leaf) + "_ds3.lua" : s.Leaf;
-            bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + leaf, Renumbered(s.File.Bytes, s.Leaf)));
+            bnd.Files.Add(Flagged(CommonPath, bnd, new BinderFile(goalFile.Flags, id++, dir + leaf, Renumbered(s.File.Bytes, s.Leaf))));
             added.AddRange(s.AssignOrder);
         }
         // The marching orders of DS3's groups (GroupLeaders): the engine calls them by name.
@@ -1314,6 +1372,9 @@ public sealed class AiPort
         yield return $"# {_sharedNotes.Count} goals another script switches to, also loaded with aicommon: {string.Join(", ", _sharedNotes)}";
         yield return $"# {_newGoals.Count} goal numbers added to goal_list: {string.Join(", ", _newGoals.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";
         yield return $"# {_newLogics.Count} logic numbers added to logic_list: {string.Join(", ", _newLogics.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";
+        yield return $"# {_places.Count} places of DS3's maps the scripts name, renumbered to the ported maps' in {_placeRewrites.Count} scripts: {string.Join(", ", _placeRewrites.Select(r => $"{r.Key} ({r.Value})"))}";
+        yield return _summonsStay ? "# summoned phantoms come back to you from 15 m away, as in DS3 (added to the goal both games share)"
+            : $"# FAIL {SummonRules.Leaf} isn't the one expected: summoned phantoms leave you behind up to 70 m, as Elden Ring's do";
         yield return $"# DS3 think rows the scripts check for ({ThinkCall}), renumbered to the ported rows in {_thinkRewrites.Count} scripts: {string.Join(", ", _thinkRewrites.Select(r => $"{r.Key} ({r.Value})"))}";
         yield return SpEffectRow is null
                 ? "# DS3 SpEffects the scripts check for kept as DS3's: the enemy effect port is off, no ported rows to point at"

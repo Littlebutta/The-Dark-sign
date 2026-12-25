@@ -560,6 +560,89 @@ public static class AiSelfTest
         Check("AI: a map script's order goes to a DS3 enemy's own scripts, Elden Ring's own walks home by it",
             ordered && Does(byOrder, true, 0, 0, 1, 102) == "COMMON_EasySetup3 ai" && Does(byOrder, true, 0, 0, 1, 2) == "Goes home" && !OnlyEldenRing.PatchOrders(interrupts));
 
+        // Regions of the Cathedral (3502310), Archdragon Peak (32043xx) and the Archives (3412870) and an animation as large as one
+        // (3003000): asked about, listed, counted from, passed to a script's own function; flag 13500320 and a map the port leaves out.
+        var places = new HksChunk.Function
+        {
+            Constants = [HksChunk.Constant.Text("IsInsideTargetRegion"), HksChunk.Constant.Text("TARGET_SELF"), HksChunk.Constant.Number(3502310), HksChunk.Constant.Text("SetCoolTime"),
+                HksChunk.Constant.Number(3003000), HksChunk.Constant.Text("Hellkite_314000_TurnToEntity"), HksChunk.Constant.Number(3204310), HksChunk.Constant.Number(3412870),
+                HksChunk.Constant.Text("IsInsideMsbRegion"), HksChunk.Constant.Text("IsEventFlag"), HksChunk.Constant.Number(13500320), HksChunk.Constant.Number(9912214)],
+            Instructions =
+            [
+                Op(11, 2, 0, K), Get(1, 4), LoadK(5, 2), Op(25, 2, 4, 2),              // ai:IsInsideTargetRegion(TARGET_SELF, 3502310)
+                Get(3, 2), LoadK(3, 4), LoadK(4, 2), Op(25, 2, 3, 1),                  // SetCoolTime(3003000, 3502310): an animation and a number of its own
+                Get(5, 2), Op(0, 3, 0, 0), LoadK(4, 6), Op(25, 2, 3, 1),               // Hellkite_314000_TurnToEntity(ai, 3204310)
+                Op(10, 2, 2, 0), LoadK(3, 6), LoadK(4, 2), 31u | 2u << 24 | 1u << 6,   // { 3204310, 3502310 }
+                Op(11, 2, 0, K + 8), Op(12, 4, K + 7, 1), Op(25, 2, 3, 2),             // ai:IsInsideMsbRegion(3412870 + r1)
+                Op(11, 2, 0, K + 9), LoadK(4, 10), Op(25, 2, 3, 2),                    // ai:IsEventFlag(13500320)
+                Op(11, 2, 0, K), Get(1, 4), LoadK(5, 11), Op(25, 2, 4, 2),             // ai:IsInsideTargetRegion(TARGET_SELF, 9912214)
+                HksChunk.Return,
+            ],
+        };
+        var named = HksChunk.Read(Script([], ("Act", places)));
+        var movedPlaces = new SortedDictionary<int, int>();
+        int renamedPlaces = MapNumbers.Renumber(named, movedPlaces);
+        double? At(int i) => named.GlobalFunctions()["Act"] is var f ? f.Constants[HksChunk.Op(f.Instructions[i]) == 1 ? HksChunk.Bx(f.Instructions[i]) : HksChunk.B(f.Instructions[i]) - K].AsNumber : null;
+        int giants = MapNumbers.Place(3502310)!.Value, perch = MapNumbers.Place(3204310)!.Value, bridge = MapNumbers.Place(3412870)!.Value;
+        Check("AI: a place of DS3's map a script names gets the ported map's number wherever the script hands it on; an animation, a flag or a map that isn't ported doesn't",
+            giants == MapSlots.ForDs3(MapId.Parse("m35_00_00_00"))!.Er.EntityBase + 2310 && perch % 10_000 == 4310 && MapNumbers.Place(3500000) is null && MapNumbers.Place(9912214) is null
+            && renamedPlaces == 5 && At(2) == giants && At(5) == 3003000 && At(6) == 3502310 && At(10) == perch && At(13) == perch && At(14) == giants && At(17) == bridge && At(20) == 13500320
+            && At(24) == 9912214 && movedPlaces.Keys.SequenceEqual([3204310, 3412870, 3502310]) && MapNumbers.Renumber(named) == 0);
+        Check("AI: an event flag a script asks about gets the map scripts' number",
+            MapNumbers.FlagsOf(named).SequenceEqual([13500320]) && MapNumbers.RenumberFlags(named, f => f + 1000) == 1 && At(20) == 13501320 && At(5) == 3003000 && At(2) == giants);
+
+        // The summoned phantom's goal both games share: RegisterTableGoal(GOAL_X, "X"); Goal.Activate = function(self, ai, goal).
+        byte[] Phantoms(HksChunk.Function choice, string goal = "GOAL_NPC_WhiteGhost_Battle") => new HksChunk
+        {
+            Header = Header,
+            Main = new HksChunk.Function
+            {
+                Name = "=(none)", Functions = [choice],
+                Constants = [HksChunk.Constant.Text("RegisterTableGoal"), HksChunk.Constant.Text(goal), HksChunk.Constant.Text("Goal"), HksChunk.Constant.Text("Activate")],
+                Instructions = [Get(0), Get(1, 1), LoadK(2, 1), Op(25, 0, 3, 1), Get(2), Closure(0, 1), Op(9, 0, K + 3, 1), HksChunk.Return],
+            },
+        }.Write();
+        HksChunk.Function Chooses(string what, params string[] more) => new()
+        {
+            Fixed = [.. new byte[5], 3, 0, 5, .. new byte[12]],
+            Constants = [HksChunk.Constant.Text(what), .. more.Select(HksChunk.Constant.Text)],
+            Instructions = [Get(0, 3), Op(25, 3, 1, 1), .. more.Select((_, i) => Get(i + 1, 3)), HksChunk.Return],
+        };
+        var phantoms = HksChunk.Read(Phantoms(Chooses("Stays within 70 m")));
+        bool handedOver = SummonRules.Patch(phantoms);
+        var choice = HksChunk.Read(phantoms.Write()).TableGoals()[("GOAL_NPC_WhiteGhost_Battle", "Activate")];
+        Check("AI: a DS3 phantom chooses what to do by DS3's rule, Elden Ring's by its own",
+            handedOver && Does(choice, true, 0, 0, 1, 102).StartsWith(SummonRules.Rule + " ai ", StringComparison.Ordinal) && Does(choice, true, 0, 0, 1, 2) == "Stays within 70 m"
+            && !SummonRules.Patch(HksChunk.Read(Phantoms(Chooses("Stays"), "GOAL_Another"))) && !SummonRules.Patch(HksChunk.Read(Script([], ("Activate", Chooses("Stays"))))));
+
+        // The same through a whole port: DS3's rule comes along beside Elden Ring's, a phantom's script knows the row it stands on, and
+        // the flags follow once the maps' scripts have theirs.
+        var knowsItself = new HksChunk.Function
+        {
+            Constants = [HksChunk.Constant.Text(AiPort.ThinkCall), HksChunk.Constant.Number(27320), HksChunk.Constant.Text("IsEventFlag"), HksChunk.Constant.Number(13500320)],
+            Instructions = [Op(11, 2, 0, K), Op(25, 2, 2, 2), Op(21, 0, 2, K + 1), PathActs.JumpTo(3, 7), Op(11, 2, 0, K + 2), LoadK(4, 3), Op(25, 2, 3, 1), HksChunk.Return],
+        };
+        var summonEr = Binder((1000, "goal_list.lua", List(("GOAL_NPC_WhiteGhost_Battle", 20001))), (1001, "logic_list.lua", List(("LOGIC_ID_Common10000", 10000))),
+            (1145, "npc_whiteghost_battle.lua", Phantoms(Chooses("Stays within 70 m"))));
+        var summonDs3 = Binder((1000, "goal_list.lua", List(("GOAL_SwordMaster27300_Battle", 27300), ("GOAL_NPC_WhiteGhost_Battle", 20001))), (1001, "logic_list.lua", List(("LOGIC_ID_Common10000", 10000))),
+            (1127, "NPC_WhiteGhost_battle.lua", Phantoms(Chooses("Stays within 15 m"))), (9125, "027300_battle.lua", Script(["RegisterTableGoal", "GOAL_SwordMaster27300_Battle"], ("SwordMaster_Act", knowsItself))));
+        var summonAi = new AiPort(summonEr, new DCX.NoCompressionInfo(), _ => false, [("/script/aicommon.luabnd.dcx", summonDs3)]);
+        int swordGoal = summonAi.PortBattle(27300).Er ?? 0;
+        summonAi.PersonThink(27320, QuietStandIns.PersonRowBase + 27320);
+        var summonOut = summonAi.Finish();
+        var ruleFile = BND4.Read(summonOut.First(o => o.Path == AiPort.CommonPath).Bytes).Files.FirstOrDefault(f => ItemText.Leaf(f.Name) == "NPC_WhiteGhost_battle_ds3.lua");
+        HksChunk.Function? Knows(IEnumerable<(string Path, byte[] Bytes)> files) =>
+            files.Where(o => o.Path == AiPort.BattlePath(swordGoal)).Select(o => HksChunk.Read(BND4.Read(o.Bytes).Files[0].Bytes).GlobalFunctions()["SwordMaster_Act"]).FirstOrDefault();
+        var settled = new SortedDictionary<int, int>();
+        var again = summonAi.WithFlags(f => f + 1000, settled);
+        Check("AI: DS3's rule for phantoms comes along under a name of its own, and a phantom's script knows its row by the number the port gave it",
+            ruleFile is not null && HksChunk.Read(ruleFile.Bytes).GlobalFunctions().GetValueOrDefault(SummonRules.Rule) is { } ds3Rule && Does(ds3Rule, true, 0, 0, 1) == "Stays within 15 m"
+            && Knows(summonOut) is { } first && first.Constants[1].AsNumber == QuietStandIns.PersonRowBase + 27320 && first.Constants[3].AsNumber == 13500320
+            && summonAi.ReportLines().Any(l => l.Contains("15 m away")) && ai.ReportLines().Any(l => l.StartsWith("# FAIL " + SummonRules.Leaf, StringComparison.Ordinal)));
+        Check("AI: only the script files that name flags are written again, with the map scripts' numbers",
+            again.Count == 1 && Knows(again) is { } later && later.Constants[3].AsNumber == 13501320 && later.Constants[1].AsNumber == QuietStandIns.PersonRowBase + 27320
+            && settled.Count == 1 && settled[13500320] == 13501320 && summonAi.WithFlags(f => f + 1000, settled).Count == 0);
+
         // Think rows: DS3's senses (same name and kind), the ported goal; a decimal field doesn't take a whole number.
         var erDef = new PARAMDEF { ParamType = "NPC_THINK_PARAM_ST", Fields = [] };
         foreach (var (name, type) in new[] { ("battleGoalID", PARAMDEF.DefType.s32), ("logicId", PARAMDEF.DefType.s32), ("eye_dist", PARAMDEF.DefType.u16), ("ear_dist", PARAMDEF.DefType.f32),

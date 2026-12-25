@@ -433,6 +433,12 @@ public static partial class MapPortChecks
         int think = quiet.ForPersonThink(523600000, 27300);
         Expect(think == QuietStandIns.PersonRowBase + 27300 && quiet.ForPersonThink(523120000, 99999) == 523120000,
             "DS3's think row gets a copy; one DS3 doesn't have keeps the stand-in's");
+        // The scripts know one number for a row they ask for (AiPort.PersonThink), so a row on DS3's scripts is one row on any stand-in.
+        var shared = QuietStandIns.Create(Npc())!;
+        shared.Ds3Think = quiet.Ds3Think;
+        int alone = shared.ForPersonThink(523600000, 27300), other = shared.ForPersonThink(523120000, 27300);
+        shared.PersonGoals = new Dictionary<int, (int?, int?)> { [27300] = (27300, null) };
+        Expect(alone == think && other == think + QuietStandIns.PersonStep && shared.ForPersonThink(523610000, 27300) == think, "a think row that runs DS3's scripts is one row whoever stands in");
         var npc = Npc();
         var erThink = ThinkParam((523600000, 200f, 523600000), (523120000, 30f, 523120000));
         var line = quiet.WritePeople(npc, erThink);

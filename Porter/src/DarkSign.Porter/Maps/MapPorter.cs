@@ -488,6 +488,8 @@ public static class MapPorter
                 id => _partNames.GetValueOrDefault(id), lot => Ds3Ids.Current?.ItemLot(lot)));
             Step(report, "events", () => MapEvents.Port(ctx, ds3, er, ported.Select(p => p.Slot).ToList(), cutscenes, f => playedFlags = f, music,
                 er => Numbered().Where(a => a.Er == er && a.Roster is not null).Select(a => (WaveRosters.ActiveFlag(a.Index), a.Roster!)).ToList()));
+            if (enemyPort?.Scripts is { } enemyScripts)
+                Step(report, "enemy scripts' flags", () => MapEvents.EnemyFlags(ctx, enemyScripts, ported.Select(p => p.Slot).ToList()));
             Step(report, "boss banners", () => Ds3Banners.Apply(ctx, er));
         // DS3's weapon hiding in the player animations the ported scripts play (PlayerSceneWeapons): after port-weapons
         // has written c0000.anibnd (WaitForWeapons above).

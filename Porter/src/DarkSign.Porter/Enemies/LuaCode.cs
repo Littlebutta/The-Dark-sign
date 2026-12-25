@@ -6,10 +6,10 @@ namespace DarkSign.Porter.Enemies;
 /// Writes Lua 5.0 instructions onto the end of a function of an AI script, for the rules the port adds to Elden Ring's
 /// shared scripts (<see cref="FightRules"/>, <see cref="FindStep"/>, <see cref="OnlyEldenRing"/>). A rule starts where a jump leads to
 /// <see cref="Start"/>. Its questions are written as "go on if", each with the label to go to otherwise; labels are set with
-/// <see cref="Mark"/> and the jumps are filled in by <see cref="Done"/>. The function's first value (register 0) is the AI
-/// object every method is called on, as in all of the shared logic's functions.
+/// <see cref="Mark"/> and the jumps are filled in by <see cref="Done"/>. The register <paramref name="ai"/> holds the AI
+/// object every method is called on: the function's first value (0) in all of the shared logic's functions, the second in a goal's.
 /// </summary>
-internal sealed class LuaCode(HksChunk.Function f)
+internal sealed class LuaCode(HksChunk.Function f, uint ai = 0)
 {
     private const uint OpBool = 2, OpGetGlobal = 5, OpSelf = 11, OpSub = 13, OpEq = 21, OpLt = 22, OpLe = 23, OpTest = 24, OpCall = 25;
     private readonly List<(int At, string Label)> _jumps = [];
@@ -43,7 +43,7 @@ internal sealed class LuaCode(HksChunk.Function f)
     /// <summary>Asks the AI: <paramref name="to"/> = ai:<paramref name="method"/>(the values <paramref name="fill"/> puts from to + 2 on).</summary>
     public void Ask(uint to, string method, uint results, params Action<uint>[] fill)
     {
-        Raw(OpSelf | to << 24 | Rk(Constant(f, HksChunk.Constant.Text(method))) << 6);
+        Raw(OpSelf | to << 24 | ai << 15 | Rk(Constant(f, HksChunk.Constant.Text(method))) << 6);
         for (uint i = 0; i < fill.Length; i++)
             fill[i](to + 2 + i);
         Call(to, (uint)fill.Length + 1, results);
