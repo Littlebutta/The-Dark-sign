@@ -34,6 +34,8 @@ public static partial class EnemyDiag
             return ClothDiag.Run(ctx);
         if (args.Count == 1 && args[0].Equals("parts", StringComparison.OrdinalIgnoreCase))
             return PartsDiag.Run(ctx);
+        if (args.Count == 1 && args[0].Equals("parity", StringComparison.OrdinalIgnoreCase))
+            return Parity(ctx);
         if (args.Count >= 1 && args[0].Equals("plan", StringComparison.OrdinalIgnoreCase))
             return Plan(ctx, args.Skip(1).ToList());
         if (args.Count >= 2 && args[0].Equals("pixels", StringComparison.OrdinalIgnoreCase))
@@ -52,8 +54,18 @@ public static partial class EnemyDiag
             return Hks(ctx, args.Skip(1).ToList());
         if (args.Count >= 2 && args[0].Equals("buffers", StringComparison.OrdinalIgnoreCase))
             return Buffers(ctx, args.Skip(1).ToList());
-        Console.Error.WriteLine("enemy-diag buffers [join] <flver or binder>... | hks <file>... | hks ds3 [cXXXX...] | hks port <clone> <DS3 script> | survey | looks | cloth | parts | plan [build <DS3 chr>...] | textures <DS3 chr>... | binder <file>... | matbin <binder> <name part>... | unpack <file>... | bones <DS3 chr> [template chr] [built chr] | bones all");
+        Console.Error.WriteLine("enemy-diag buffers [join] <flver or binder>... | hks <file>... | hks ds3 [cXXXX...] | hks port <clone> <DS3 script> | survey | looks | cloth | parts | parity | plan [build <DS3 chr>...] | textures <DS3 chr>... | binder <file>... | matbin <binder> <name part>... | unpack <file>... | bones <DS3 chr> [template chr] [built chr] | bones all");
         return 1;
+    }
+
+    /// <summary>"enemy-diag parity": the enemies of a finished build against DS3 (<see cref="EnemyParity"/>), nothing built.</summary>
+    private static int Parity(PorterContext ctx)
+    {
+        using var ds3 = ctx.OpenArchives(PorterGame.DarkSouls3);
+        using var er = ctx.OpenArchives(PorterGame.EldenRing);
+        var summary = EnemyParity.Run(ctx, ds3, er);
+        Console.WriteLine(summary);
+        return summary.Contains("FAIL", StringComparison.Ordinal) ? 1 : 0;
     }
 
     /// <summary>
