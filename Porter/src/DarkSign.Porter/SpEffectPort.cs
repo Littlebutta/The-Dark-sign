@@ -811,7 +811,7 @@ public sealed class SpEffectPort
     /// Archive scholars' wax), 204 the great shield spells (0x9fd506 / 0x4f4c71), and the pair 331 and 332: whoever carries
     /// 331 doesn't see whoever carries 332 (0x41929d with 0x9e2f79 / 0x338120 with 0x435bd1). Up to PR 645 the pair was left
     /// out, so Slave Knight Gael saw you from the start (his 16188, and 16189, which his map's script keeps on you while you
-    /// stand in one part of it, region 5112830).
+    /// stand where you come in: region 5112830, by its own name "the last knight, off his nose").
     /// <para>Not here, though Elden Ring asks for them: what signs a player up online (106, 107, 138-141, 196, 280, 295, 317),
     /// Dead Again and Tears of Denial (283, 297, 318, which need more than the state), and 319, 320, 327 and 334, whose use in
     /// DS3 isn't settled.</para>
@@ -842,7 +842,7 @@ public sealed class SpEffectPort
     /// <para>DS3's 302 takes the player back to the last bonfire (Homeward Bone, Darksign, Coiled Sword Fragment, the Homeward
     /// miracle); Elden Ring's Memory of Grace does it with 16, on the same row the Darksign has in DS3 (3226).</para>
     /// <para>DS3 has a second pair for "doesn't see", 335 and 336 (0x4192bd, 0x9e2f91), on Darkeater Midir (16555) and on you
-    /// while you stand in the places on his bridge where he loses you (16556). Elden Ring gave both numbers away: 335 is what
+    /// while you stand below or beside him on the cliff road (16556). Elden Ring gave both numbers away: 335 is what
     /// its Crucible talisman does to critical hits, 336 belongs to the whistle. They become its one pair.</para>
     /// </summary>
     private static int State(PARAM.Row ds3) => ParamDefaults.Int(ds3, "stateInfo") switch { 302 => 16, 335 => Unseeing, 336 => Unseen, var state => state };
