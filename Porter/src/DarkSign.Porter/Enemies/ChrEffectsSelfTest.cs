@@ -230,9 +230,9 @@ public static class ChrEffectsSelfTest
 
         // What an enemy's effect does beyond the shared fields: stagger rules, frost auras, counters, sword hits.
         (string, PARAMDEF.DefType)[] ds3More = [("iconId", S32), ("dmgLv_S", U8), ("dmgLv_M", U8), ("behaviorId", S32), ("stateSpEffect0", S32), ("stateSpEffect1", S32), ("stateSpEffect2", S32),
-            ("stabilityVal", S32), ("addBehaviorJudgeId_condition", S32), ("Unk40", U8), ("Unk8", S16), ("sightSearchEnemyCut", F32), ("Unk1", F32)];
+            ("stabilityVal", S32), ("addBehaviorJudgeId_condition", S32), ("Unk40", U8), ("Unk8", S16), ("sightSearchEnemyCut", F32), ("Unk1", F32), ("DamageChangeState [ON_OFF]", U8)];
         (string, PARAMDEF.DefType)[] erMore = [("dmgLv_S", S8), ("dmgLv_M", S8), ("behaviorId", S32), ("accumuOverFireId", S32), ("accumuOverVal", S32), ("accumuUnderFireId", S32),
-            ("accumuVal", S32), ("addBehaviorJudgeId_condition", S32), ("addBehaviorJudgeId_add", S16), ("dmypolyId", S16), ("sightSearchEnemyRate", F32), ("sightSearchRate", F32)];
+            ("accumuVal", S32), ("addBehaviorJudgeId_condition", S32), ("addBehaviorJudgeId_add", S16), ("dmypolyId", S16), ("sightSearchEnemyRate", F32), ("sightSearchRate", F32), ("repAtkDmgLv", S8)];
         static PARAMDEF.DefType RowType(string f, bool er) => f == "categoryPriority" ? er ? U8 : S8 : TypeOf(f);
         var ds3Mech = Param([.. ds3Fields.Distinct().Select(f => (f, RowType(f, false))), .. ds3More]);
         var erMech = Param([.. erFields.Distinct().Select(f => (f, RowType(f, true))), ("iconId", S32), .. erMore]);
@@ -292,6 +292,7 @@ public static class ChrEffectsSelfTest
         Ds3(9010, "Ring - Blade of the Darkmoon", ("stateInfo", 188));
         Ds3(9011, "a state Elden Ring never uses", ("stateInfo", 334));
         Ds3(120751, "Weapon Art - Perserverence: Damage Replacement", ("effectEndurance", 1f), ("spCategory", 1001), ("categoryPriority", 2), ("dmgLv_S", 1));
+        Ds3(120910, "Weapon Art - Greatbow: Puncturing Arrow Lack of FP", ("effectEndurance", 1f), ("DamageChangeState [ON_OFF]", 5));
         var items = new SpEffectPort(erMech, ds3Mech, null, null, weapons);
         var branch = erMech[items.Port(3870)];
         Check("item SpEffects: DS3's disguise is Elden Ring's (state 95), hides from sight and takes the place of what it would in DS3",
@@ -300,6 +301,8 @@ public static class ChrEffectsSelfTest
         Check("item SpEffects: an effect that is only a state is ported (Homeward Bone, in the number Elden Ring's Memory of Grace has), one Elden Ring never uses isn't",
             erMech[items.Port(3220)] is { } home && ParamDefaults.Int(home, "stateInfo") == 16 && items.Port(9011) == -1 && items.Port(5020) == -1);
         Check("item SpEffects: a covenant ring's effect never signs the player up with the servers", items.PortEquipped(9010) == -1);
+        Check("item SpEffects: a weapon art without the focus points for it knocks back as hard as DS3 says",
+            erMech[items.Port(120910)] is { } weak && ParamDefaults.Int(weak, "repAtkDmgLv") == 5 && ParamDefaults.Int(branch, "repAtkDmgLv") == 0);
         var lastStep = erMech[items.Port(120751)];
         Check("item SpEffects: a weapon art that starts from Elden Ring's row for the icon does only what DS3's does",
             lastStep is not null && ParamDefaults.Int(lastStep, "dmgLv_S") == 1 && ParamDefaults.Int(lastStep, "dmgLv_M") == 0 && ParamDefaults.Int(lastStep, "categoryPriority") == 2);
