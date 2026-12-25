@@ -11,6 +11,7 @@ public static partial class MapPortChecks
         yield return ("map text: an area welcome line and a collision's positive area name point at DS3's place name, a negative one names its area, unnamed ground takes the map's main area", TextPlaces);
         yield return ("boss banners: DS3's banner types become Elden Ring's, with HEIR OF FIRE DESTROYED and LORD OF CINDER FALLEN in rows of their own", TextBanners);
         yield return ("boss souls: DS3's reward of each ported boss is under the number its ported fight ends with, once, and a boss line without one is reported", BossRewards);
+        yield return ("hit parts: DS3's hit-mask lines name the parts its RagdollParam bits stand for (Gundyr's three, a sac's value passed in, a common event's), lines are added without breaking a skip, and one that can't be told is a FAIL", HitParts);
         yield return ("map text: a door's 'can't do that' message names DS3's event text and the prompt message is Elden Ring's", TextObjAct);
         yield return ("map text: DS3's text is merged into an Elden Ring text file, replacing an earlier run's and keeping Elden Ring's", TextMerge);
     }
@@ -182,6 +183,71 @@ public static partial class MapPortChecks
                && (int)er[second]!["foundBossTextId"].Value == -1 && (uint)er[second]!["defeatBossFlagId"].Value == 0, "DS3's souls, no summon sign text");
         var script = OneEvent(0, RunEvents.Make(2003, 12, first, (byte)23), RunEvents.Make(2003, 12, ErId.EntityBase + 860, (byte)23), RunEvents.Make(2003, 12, 0, (byte)23));
         Expect(BossSouls.Unpaid(script, er).SequenceEqual([ErId.EntityBase + 860]), "a boss line that pays nothing is found");
+    }
+
+    private static void HitParts()
+    {
+        // A .hkxpwv of DS3's: header, 4 bytes a body, 8 a bone, then 16 a body (group, FFFF, part number).
+        static byte[] Pwv(params (short Group, byte Part)[] bodies)
+        {
+            var bytes = new byte[32 + bodies.Length * 4 + 2 * 8 + bodies.Length * 16];
+            BitConverter.GetBytes((ushort)bodies.Length).CopyTo(bytes, 6);
+            BitConverter.GetBytes((ushort)2).CopyTo(bytes, 8);
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                int at = 32 + bodies.Length * 4 + 2 * 8 + i * 16;
+                BitConverter.GetBytes(bodies[i].Group).CopyTo(bytes, at);
+                bytes[at + 4] = bodies[i].Part;
+            }
+            return bytes;
+        }
+        // RagdollParam: Gundyr's Pus of Man 1000 = bit 0, a sac 5186 = bit 7; row 0 says -1 (no bit).
+        static int? Bit(int group) => group switch { 1000 => 0, 5186 => 7, 1600 => 1, 0 => -1, _ => null };
+        var bodies = new Dictionary<string, HitPartSwitches.Body>
+        {
+            ["c5110"] = HitPartSwitches.Read(Pwv((-1, 0), (-1, 31), (1000, 3), (1000, 1), (1000, 2), (1000, 1), (0, 30)), Bit),
+            ["c5180"] = HitPartSwitches.Read(Pwv((5186, 9), (-1, 7)), Bit),
+            ["c3020"] = HitPartSwitches.Read(Pwv((1600, 5), (-1, 0)), Bit),
+        };
+        Expect(bodies["c5110"].For(0).SequenceEqual([1, 2, 3]) && bodies["c5110"].For(4).SequenceEqual([29]) && bodies["c5180"].For(7).SequenceEqual([9])
+               && bodies["c5180"].Parts.Count == 1, "a bit's parts, once each; a bit no body has gives a part number none has");
+
+        static EMEVD.Instruction Hit(int who, byte bit, byte mode) => RunEvents.Make(2004, 27, who, bit, mode);
+        static EMEVD.Instruction Skip(byte lines) => RunEvents.Make(1000, 7, lines, (byte)1, (byte)1);
+        const int Gundyr = 4000800, Tree = 3100800, Giant = 3700325;
+        var defs = Emedf.Parse(Ds3SetupDefs);
+        var switches = new HitPartSwitches(bodies.GetValueOrDefault, defs);
+        HitPartSwitches.Map Map(EMEVD script) => new("m", script, id => id switch { Gundyr => ["c5110"], Tree => ["c5180"], Giant => ["c3020"], 7 => ["c5110", "c5180"], 8 => ["c9999"], _ => [] });
+
+        var script = OneEvent(100, Skip(1), Skip(2), Skip(0), Hit(Gundyr, 0, 1), RunEvents.Make(2004, 1, 5, (byte)1));
+        script.Events[0].Parameters.Add(new EMEVD.Parameter(4, 0, 0, 4));
+        // The sac's event takes its bit as its third value; line 1 asks for the other two.
+        var sac = new EMEVD.Event(200, EMEVD.Event.RestBehaviorType.Default);
+        sac.Instructions.AddRange([Hit(Tree, 0, 1), RunEvents.Make(2004, 1, 0, (byte)0), Hit(Tree, 0, 0)]);
+        sac.Parameters.AddRange([new(0, 4, 8, 1), new(1, 0, 0, 4), new(1, 4, 4, 1), new(2, 4, 8, 1)]);
+        script.Events.Add(sac);
+        script.Events.Add(new EMEVD.Event(0, EMEVD.Event.RestBehaviorType.Default) { Instructions = [RunEvents.Make(2000, 0, 0, 200, 6, 7, 7), RunEvents.Make(2000, 6, 300, Giant)] });
+        var common = OneEvent(300, Hit(0, 1, 2));
+        common.Events[0].Parameters.Add(new EMEVD.Parameter(0, 0, 0, 4));
+        var note = switches.Apply([Map(script)], common);
+        var own = script.Events[0];
+        Expect(own.Instructions.Count == 7 && Enumerable.Range(0, 3).All(i => own.Instructions[3 + i].ArgData.Take(6).SequenceEqual(Hit(Gundyr, (byte)(i + 1), 1).ArgData.Take(6))),
+            "Gundyr's line becomes one for each of the three parts");
+        Expect(own.Instructions[0].ArgData[0] == 1 && own.Instructions[1].ArgData[0] == 4 && own.Instructions[2].ArgData[0] == 0 && own.Parameters.Single().InstructionIndex == 6,
+            "a skip past the line skips them all, one that ends before it stays, the parameter follows its line");
+        var starts = script.Events[2].Instructions;
+        Expect(BitConverter.ToInt32(starts[0].ArgData, 16) == 9 && BitConverter.ToInt32(starts[0].ArgData, 12) == 7 && sac.Instructions[0].ArgData[4] == 0, "the sac's event is started with part 9 for bit 7");
+        Expect(common.Events[0].Instructions.Single().ArgData[4] == 5 && !note.Contains("FAIL") && note.Contains("4 lines") && note.Contains("2 lines added"), "the common event names the giant's part: " + note);
+
+        // Two characters with different parts there, one without records, and a value another line uses too.
+        foreach (var (line, why) in new[] { (Hit(7, 0, 1), "different parts"), (Hit(8, 0, 1), "c9999"), (Hit(9, 0, 1), "no character") })
+        {
+            var odd = OneEvent(400, line);
+            Expect(switches.Apply([Map(odd)]) is var told && told.Contains("FAIL hit parts: m event 400 line 0") && told.Contains(why) && odd.Events[0].Instructions[0].ArgData[4] == 0, "told: " + why);
+        }
+        sac.Parameters.Add(new EMEVD.Parameter(1, 4, 8, 1));
+        Expect(switches.Apply([Map(script)]).Contains("serves another line too") && BitConverter.ToInt32(starts[0].ArgData, 16) == 9, "a value with two uses stays");
+        Expect(switches.Apply([Map(OneEvent(500, Skip(1)))]) == "", "no such line, nothing said");
     }
 
     private static void TextPlaces()

@@ -546,8 +546,9 @@ public static class BossKits
 
     /// <summary>The kits of every DS3 map the game files hold, and a note per map.</summary>
     /// <param name="deaths">The death events of a map's characters (<see cref="Ds3DeathRules"/>), started by its script.</param>
+    /// <param name="prepare">Changes a map's script before its fights are read, and says what it couldn't (<see cref="HitPartSwitches"/>).</param>
     public static List<Kit> Plan(GameArchives ds3, Emedf ds3Defs, Func<MSB3.Part.Enemy, string?>? name, List<string> notes,
-        Func<MapId, MSB3, IReadOnlyList<EMEVD.Event>>? deaths = null)
+        Func<MapId, MSB3, IReadOnlyList<EMEVD.Event>>? deaths = null, Func<MapId, EMEVD, string>? prepare = null)
     {
         var kits = new List<Kit>();
         foreach (var map in Ds3Maps)
@@ -557,7 +558,10 @@ public static class BossKits
             try
             {
                 var msb = MSB3.Read(ds3.Read(MapPorter.MsbPath(map)));
-                var found = Find(msb, EMEVD.Read(ds3.Read(MapEvents.ScriptPath(map))), map, ds3Defs, name, deaths?.Invoke(map, msb));
+                var script = EMEVD.Read(ds3.Read(MapEvents.ScriptPath(map)));
+                if (prepare?.Invoke(map, script) is { } done && done.Contains("FAIL"))
+                    notes.Add($"{map}: {done}");
+                var found = Find(msb, script, map, ds3Defs, name, deaths?.Invoke(map, msb));
                 kits.AddRange(found);
                 if (found.Count > 0)
                     notes.Add($"{map}: " + string.Join("; ", found.Select(k => $"{k.Name} ({k.Events.Count} events"

@@ -2644,7 +2644,7 @@ public static partial class ChrPort
             lock (AnimPort.HavokLock)
             {
                 var merged = AnimPort.Container((hkRootLevelContainer)AnimPort.ReadEr(skeletonFile.Bytes, Compendium(ani.Bnd))).m_skeletons.First()!;
-                result = ChrHitShapes.Convert(hkx.Bytes, ds3Hkx.Bytes, merged, ds3Pwv?.Bytes, ChrHitShapes.ChrNumber(ds3Hkx.Name));
+                result = ChrHitShapes.Convert(hkx.Bytes, ds3Hkx.Bytes, merged, ds3Pwv?.Bytes);
             }
             hkx.Bytes = result.Hkx;
             var pwv = chr.Bnd.Files.FirstOrDefault(f => f.Name.EndsWith(".hkxpwv", StringComparison.OrdinalIgnoreCase));
