@@ -17,7 +17,7 @@ namespace DarkSign.Porter;
 /// Ring, laid out another way (<see cref="Sound"/>). What the feet throw up DS3's engine finds by itself, on every character:
 /// the player's feet are the body points 6 and 5. Elden Ring's moves say when a foot comes down, so the events are written
 /// where DS3's rule puts them (<see cref="Footfalls"/>). On the walk, the run and the roll both games have, that is within
-/// 0.07 s of where Elden Ring's own events are.</para>
+/// 0.1 s of where Elden Ring's own events are.</para>
 ///
 /// Method (RULE 3): the player's points were read in DarkSoulsIII.exe 1.15.2 (+0x9ced90, the table +0x45b3ab8), the events'
 /// layouts are DSAnimStudio's TAE templates.
