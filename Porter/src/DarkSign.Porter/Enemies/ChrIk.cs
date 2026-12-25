@@ -17,6 +17,7 @@ namespace DarkSign.Porter.Enemies;
 /// limb plays DS3's animation as it is); a limb whose target is a DS3 bone keeps the template's IK. Method (RULE
 /// 3): the modifiers, their variable bindings and bone numbers are Elden Ring's own c4520.behbnd read with HKLib;
 /// switching a hand off is the modifier's own per-hand enable flag.
+/// Used where DS3's own limbs can't be carried over (<see cref="ChrRig"/>, which does it by DS3's list of targets).
 /// </summary>
 public static class ChrIk
 {

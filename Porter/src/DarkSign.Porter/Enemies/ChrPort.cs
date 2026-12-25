@@ -2173,20 +2173,34 @@ public static partial class ChrPort
         if (stage == Stage.Skeleton)
             return 0;
 
-        // The template's limb IK whose target bone DS3 never moves comes off (ChrIk): from here on every animation
-        // is DS3's, and Father Ariandel's arms were pulled to where Placidusax's front feet rest.
-        if (binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var ikBehbnd))
+        // How the character turns head and trunk, sets its feet down, pins its limbs and which soft parts wobble: DS3's own (ChrRig), since
+        // from here on every animation is DS3's.
+        if (binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var rigBehbnd))
             try
             {
-                var ik = ChrIk.Fit(ikBehbnd.Bnd, erSkeleton.Names, ds3Skeleton.Names.ToHashSet(StringComparer.OrdinalIgnoreCase));
-                if (ik.Limbs > 0)
-                    notes.Add(ik.Off.Count > 0
-                        ? $"limb IK: {ik.Off.Count} of the template's {ik.Limbs} pinned limbs let go (target bones DS3 doesn't animate: {string.Join(", ", ik.Off)})"
-                        : $"limb IK: the template's {ik.Limbs} pinned limbs kept (their target bones are DS3's)");
+                var ds3Path = $"/chr/c{x:D4}.behbnd.dcx";
+                if (!ds3.Contains(ds3Path))
+                    throw new FileNotFoundException($"DS3 has no {ds3Path}");
+                var rig = ChrRig.Port(rigBehbnd.Bnd, BND4.Read(ds3.Read(ds3Path)),
+                    new ChrRig.Bones(ds3Skeleton.Names, ds3Skeleton.Parents.ConvertAll(p => (int)p), erSkeleton.Names, erSkeleton.Parents.ConvertAll(p => (int)p)));
+                notes.Add(rig.Summary);
+                notes.AddRange(rig.Problems.Select(p => $"FAIL body: {p}"));
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                notes.Add($"limb IK: the template's kept ({Describe(ex)})");
+                notes.Add($"FAIL body: the template's head turns, feet and limbs kept ({Describe(ex)})");
+                // Then at least the template's limbs whose target bone DS3 never moves are let go: Father Ariandel's arms were pulled to
+                // where Placidusax's front feet rest.
+                try
+                {
+                    var ik = ChrIk.Fit(rigBehbnd.Bnd, erSkeleton.Names, ds3Skeleton.Names.ToHashSet(StringComparer.OrdinalIgnoreCase));
+                    if (ik.Off.Count > 0)
+                        notes.Add($"limb IK: {ik.Off.Count} of the template's {ik.Limbs} pinned limbs let go (target bones DS3 doesn't animate: {string.Join(", ", ik.Off)})");
+                }
+                catch (Exception inner) when (inner is not OutOfMemoryException)
+                {
+                    notes.Add($"limb IK: the template's kept ({Describe(inner)})");
+                }
             }
 
         // Every DS3 move Elden Ring's full enemy graph can play (ChrGraphTrim) gets a file and a TAE entry; the character's

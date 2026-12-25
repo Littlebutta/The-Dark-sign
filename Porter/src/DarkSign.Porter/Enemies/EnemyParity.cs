@@ -23,6 +23,8 @@ namespace DarkSign.Porter.Enemies;
 /// <item>effects a move puts on its character (types 66, 67, 302, 331, 401): ported ones have their row.</item>
 /// </list>
 ///
+/// <para>Also how the body turns to its target, is set down on the ground and wobbles (<see cref="ChrRigFacts"/>).</para>
+///
 /// <para>Work\reports\enemy-parity.tsv has a line per character and per difference. A difference in what an enemy does is
 /// a FAIL line in the build's report. "enemy-diag parity" runs it on a finished build without building anything.</para>
 /// </summary>
@@ -174,6 +176,17 @@ public static partial class EnemyParity
         static bool Near(TAE.Event a, TAE.Event b) => Math.Abs(a.StartTime - b.StartTime) <= Same;
     }
 
+    /// <summary>How the body turns to its target, stands on the ground and wobbles (<see cref="ChrRigFacts"/>): the two games' lines side by side.</summary>
+    internal static List<Finding> Body(IReadOnlySet<string> ds3, IReadOnlySet<string> port)
+    {
+        var made = new List<Finding>();
+        foreach (var (what, lines) in new[] { ("body settings lost (turns, feet, soft parts)", ds3.Except(port, StringComparer.OrdinalIgnoreCase)),
+                     ("body settings DS3 doesn't have", port.Except(ds3, StringComparer.OrdinalIgnoreCase).Where(l => !l.StartsWith("Ref", StringComparison.Ordinal))) })
+            if (lines.ToList() is { Count: > 0 } found)
+                made.Add(new Finding(what, found.Count, string.Join("; ", found.Take(6)), true));
+        return made;
+    }
+
     private static string Second(float time) => time.ToString("0.00", CultureInfo.InvariantCulture);
 
     /// <summary>A character's moves as its binders hold them (<see cref="ChrPort.Ds3Moves"/> reads both games' the same way).</summary>
@@ -211,19 +224,29 @@ public static partial class EnemyParity
         {
             try
             {
-                var own = Moves(ChrPort.Ds3AnimationFiles(ds3, c.Ds3));
+                var ds3Files = ChrPort.Ds3AnimationFiles(ds3, c.Ds3);
+                var own = Moves(ds3Files);
                 if (own.Count == 0)
                 {
                     unread.Add($"c{c.Ds3:D4} {c.Name}: DS3 has no animations of its own for it");
                     return;
                 }
-                var made = Moves(Directory.GetFiles(ctx.ModPath("chr"), $"{c.Model}*.anibnd.dcx").Order(StringComparer.Ordinal)
-                    .SelectMany(f => BND4.Read(DCX.Decompress(File.ReadAllBytes(f))).Files).ToList());
+                var files = Directory.GetFiles(ctx.ModPath("chr"), $"{c.Model}*.anibnd.dcx").Order(StringComparer.Ordinal)
+                    .SelectMany(f => BND4.Read(DCX.Decompress(File.ReadAllBytes(f))).Files).ToList();
+                var made = Moves(files);
                 var graph = ctx.ModPath("chr", $"{c.Model}.behbnd.dcx");
-                IReadOnlySet<(int, int)>? states = File.Exists(graph) ? ChrGraphClips.Clips(BND4.Read(DCX.Decompress(File.ReadAllBytes(graph)))) : null;
+                var behaviour = File.Exists(graph) ? BND4.Read(DCX.Decompress(File.ReadAllBytes(graph))) : null;
+                IReadOnlySet<(int, int)>? states = behaviour is null ? null : ChrGraphClips.Clips(behaviour);
                 var ds3Graph = $"/chr/c{c.Ds3:D4}.behbnd.dcx";
-                var ds3States = ds3.Contains(ds3Graph) ? Ds3Clips(BND4.Read(ds3.Read(ds3Graph))) : null;
+                var ds3Behaviour = ds3.Contains(ds3Graph) ? BND4.Read(ds3.Read(ds3Graph)) : null;
+                var ds3States = ds3Behaviour is null ? null : Ds3Clips(ds3Behaviour);
                 var (attacks, findings) = Compare(own, made, c.Npcs, ds3Rows, erRows, states, ds3States, asked?.GetValueOrDefault(c.Ds3));
+                if (behaviour is not null && ds3Behaviour is not null)
+                {
+                    var skeleton = AnimPort.ReadDs3Skeleton(ds3Files.First(f => ItemText.Leaf(f.Name).Equals("skeleton.hkx", StringComparison.OrdinalIgnoreCase)).Bytes);
+                    findings.InsertRange(0, Body(ChrRigFacts.OfDs3(ds3Behaviour, skeleton.Names, skeleton.Parents.ConvertAll(p => (int)p)),
+                        ChrRigFacts.OfPort(behaviour, ChrRigFacts.PortBones(files))));
+                }
                 done.Add(new Checked(c.Model, $"c{c.Ds3:D4}", c.Name, own.Count, attacks, findings));
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
