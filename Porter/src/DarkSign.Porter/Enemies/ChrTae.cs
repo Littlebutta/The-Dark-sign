@@ -47,6 +47,14 @@ public static class ChrTae
     public const int DrawMaskType = 233;
 
     /// <summary>
+    /// How far the upper body leans up or down to a target that stands higher or lower: up and down at most, then how much
+    /// height difference it ignores each way, in degrees (four bytes; DS3 1.15.2 +0x9b1720, Elden Ring 2.7.2 +0x42ceb0).
+    /// 852 moves of DS3's player have it. Elden Ring still obeys it, though its own moves use the wider type 238 for the
+    /// same thing. A move with neither swings level, so it goes over the head of a dog or under a target up a stair.
+    /// </summary>
+    public const int LeanType = 232;
+
+    /// <summary>
     /// JumpTable (type 0) flags that end or remove the character, named alike in both games' TAE templates
     /// (DSAnimStudio TAE.Template.ER.xml / TAE.Template.DS3.xml): 12 Kill Character / Death State, 40 Temporary Death
     /// State, 46 Disappear Character / Permanently Disable Character, 47 Kill Character (No Item Drop) / Death2,
@@ -213,12 +221,15 @@ public static class ChrTae
     /// #538 a type came along only when the template used it at the same length, so 38 characters lost some: the Lesser
     /// Crab's 22 hits and the Skittish Wolf's 9 (type 1, their few events read 8 bytes long), Gael's behaviours (5), the
     /// lunges that stretch to reach the target (760), the fades (193) and knockback shares (226) of others.
+    /// <para>The types only the player's moves have were read in both programs' own handlers (2026-12-25).</para>
     /// </summary>
     public static readonly IReadOnlyDictionary<int, int> ReadAlike = new Dictionary<int, int>
     {
         [1] = 16, [5] = 8, [16] = 0, [17] = 0, [113] = 0, [144] = 12, [145] = 4, [193] = 8, [225] = 1, [226] = 1, [228] = 8, [231] = 4, [DrawMaskType] = 32,
         [236] = 9, [300] = 16, [304] = 8, [307] = 12, [310] = 2, [311] = 3, [312] = 32, [332] = 0, [500] = 2, [522] = 4, [600] = 4, [602] = 12,
         [700] = 40, [703] = 1, [705] = 4, [706] = 4, [707] = 0, [711] = 32, [713] = 32, [730] = 8, [760] = 24, [781] = 1, [790] = 0, [791] = 0, [795] = 8,
+        // The player's: a bolt nocked and loaded, a flag for the script, the lean, the art's switches, its FP, the weapons shown.
+        [34] = 1, [35] = 1, [227] = 4, [LeanType] = 4, [320] = 7, [330] = 0, [710] = 4, [712] = 19, [714] = 1, [715] = 5,
     };
 
     /// <summary>A <see cref="ReadAlike"/> event's parameters at <paramref name="length"/> bytes (at least what both games
