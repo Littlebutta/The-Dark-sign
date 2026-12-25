@@ -1034,6 +1034,7 @@ public static partial class MovesetPort
                     _writeSpellBinder = null;
                 }
                 spellCasts = castTypes.Count;
+                WriteCastScript(ctx, castTypes);
                 var report = SpellPort.Apply(er, ds3, spells, t => castTypes.TryGetValue(t, out var m) ? m : null, attackPort.PortBehaviorTarget,
                     id => bullets?.Port(id) ?? -1, id => spEffects?.Port(id) ?? -1, effects.Effects);
                 report.Write(ctx);
@@ -1213,7 +1214,7 @@ public static partial class MovesetPort
     /// <summary>DS3's events for a move, with Elden Ring's sound and effect events moved to DS3's first hit.</summary>
     private static List<TAE.Event> MergeEvents(List<TAE.Event> ds3Events, TAE.Animation anim, Dictionary<int, TAE.EventGroup> templateGroups,
         Dictionary<int, HashSet<int>> erLengths, EffectEvents effectEvents, FxrPort.Result effects, SoundEvents sounds, float ds3Duration, out MoveTiming.Stretch stretch,
-        IReadOnlyList<(float Time, int Dummy)>? falls = null, bool otherMove = false)
+        IReadOnlyList<(float Time, int Dummy)>? falls = null, bool otherMove = false, bool cast = false)
     {
         var erEvents = anim.Events;
         var merged = new List<TAE.Event>();
@@ -1281,6 +1282,15 @@ public static partial class MovesetPort
                 sound.Group = soundGroup;
                 merged.Add(sound);
                 ds3Sounds = true;
+                continue;
+            }
+            // The effects the Magic row names (ConvertCastEvents): these events say which of the three, not an effect's number, so
+            // the rule below took them for effects that can't be converted and no cast kept its own.
+            if (cast && CastSfxEvents.Contains(e.Type))
+            {
+                merged.Add(new TAE.Event(e.StartTime, e.EndTime, e.Type, e.Unk04, (byte[])e.GetParameterBytes(false).Clone(), false) { Group = GroupFor(e.Type) });
+                wantedEffects.Add(e.Type);
+                ds3Effects.Add(e.Type);
                 continue;
             }
             if (effectEvents.IsEffect(e.Type))
