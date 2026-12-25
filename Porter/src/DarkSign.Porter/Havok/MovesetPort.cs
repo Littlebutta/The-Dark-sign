@@ -1034,6 +1034,7 @@ public static partial class MovesetPort
                     _writeSpellBinder = null;
                 }
                 spellCasts = castTypes.Count;
+                WriteCastScript(ctx, castTypes);
                 var report = SpellPort.Apply(er, ds3, spells, t => castTypes.TryGetValue(t, out var m) ? m : null, attackPort.PortBehaviorTarget,
                     id => bullets?.Port(id) ?? -1, id => spEffects?.Port(id) ?? -1, effects.Effects);
                 report.Write(ctx);
