@@ -121,6 +121,8 @@ public sealed class ParamStore
             ?? (name.Contains("Environment", StringComparison.Ordinal) ? _data.ParamDef(_game, name.Replace("Environment", "")) : null)
             ?? throw new FileNotFoundException($"Paramdex has no def for {_game.ShortName} {name} ({param.ParamType}).");
         var def = PARAMDEF.XmlDeserialize(defFile, versionAware: true, validateFields: false);
+        if (RestoreDefaults(def, defFile) < 0)
+            Console.WriteLine($"params: FAIL {_game.ShortName} {name}: the default values in {Path.GetFileName(defFile)} couldn't be matched with its fields; new rows and cleared fields get 0");
         bool applied;
         try
         {
@@ -239,6 +241,43 @@ public sealed class ParamStore
         binder.Compression = compression;
         RegulationDecryptor.EncryptERRegulation(path, binder);
     }
+
+    /// <summary>
+    /// Gives a definition's fields the default values its file names ("s32 loadAssetId = -1"). SoulsFormats reads them and
+    /// drops them (PARAMDEF's XmlSerializer never keeps ParseVariableValue's result), so a new row was all zeros and a field
+    /// set back to its default became 0: up to 2026-12-25 all 742 ported enemies had asset 0, footprint decals 0, extra
+    /// material looks 0 and role name 0 for "none" (-1), and an effect made from nothing took all damage away. Returns
+    /// how many fields got one, -1 (and none set) when the file doesn't list the same fields.
+    /// </summary>
+    internal static int RestoreDefaults(PARAMDEF def, string defFile)
+    {
+        var listed = System.Xml.Linq.XDocument.Load(defFile).Descendants("Field").Select(f => FieldDefault.Match((string?)f.Attribute("Def") ?? "")).ToList();
+        if (listed.Count != def.Fields.Count || listed.Zip(def.Fields).Any(p => p.First.Groups["name"].Value != p.Second.InternalName))
+            return -1;
+        int restored = 0;
+        foreach (var (match, field) in listed.Zip(def.Fields))
+        {
+            if (field.DisplayType is PARAMDEF.DefType.dummy8 or PARAMDEF.DefType.fixstr or PARAMDEF.DefType.fixstrW
+                || !double.TryParse(match.Groups["default"].Value, System.Globalization.CultureInfo.InvariantCulture, out double value))
+                continue;
+            field.Default = field.DisplayType switch
+            {
+                PARAMDEF.DefType.s8 => (sbyte)Math.Clamp(value, sbyte.MinValue, sbyte.MaxValue),
+                PARAMDEF.DefType.u8 => (byte)Math.Clamp(value, byte.MinValue, byte.MaxValue),
+                PARAMDEF.DefType.s16 => (short)Math.Clamp(value, short.MinValue, short.MaxValue),
+                PARAMDEF.DefType.u16 => (ushort)Math.Clamp(value, ushort.MinValue, ushort.MaxValue),
+                PARAMDEF.DefType.s32 or PARAMDEF.DefType.b32 => (int)Math.Clamp(value, int.MinValue, int.MaxValue),
+                PARAMDEF.DefType.u32 => (uint)Math.Clamp(value, uint.MinValue, uint.MaxValue),
+                PARAMDEF.DefType.f64 => value,
+                _ => (float)value,
+            };
+            restored++;
+        }
+        return restored;
+    }
+
+    // "u8 isWeakC:1 = 0", "u8 pad[3]", "f32 maxHpRate = 1", "s16 Blowing Correction": the name without its bits or length, and the default.
+    private static readonly System.Text.RegularExpressions.Regex FieldDefault = new(@"^\S+\s+(?<name>.+?)\s*(?::\s*\d+|\[\s*\d+\])?(?:\s*=\s*(?<default>\S+))?$");
 
     /// <summary>Adds a filler field after each run of bitfields that leaves bits of its unit unnamed; returns the bit count.</summary>
     internal static int FillBitfields(PARAMDEF def)
