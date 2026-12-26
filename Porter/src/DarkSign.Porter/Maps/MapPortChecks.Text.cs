@@ -270,6 +270,7 @@ public static partial class MapPortChecks
         {
             ["LockCamParam"] = Table("LOCK_CAM_PARAM_ST", [("camDistTarget", F), ("camFovY", F), ("lockTgtKeepTime", F)], (0, [3.8f, 48f, 2f]), (1, [4f, 43f, 2f])),
             ["KnockBackParam"] = Table("KNOCKBACK_PARAM_ST", [("damage_M_DecTime", F)], (0, [0.42f]), (1, [0.99f])),
+            ["EnemyCommonParam"] = Table("ENEMY_COMMON_PARAM_ST", [("soundTargetTryApproachTime", S), ("searchTargetTryApproachTime", S), ("memoryTargetTryApproachTime", S)], (0, [30, 30, 30])),
             ["ActionButtonParam"] = Table("ACTIONBUTTON_PARAM_ST", [("radius", F), ("textId", S)], (1000, [1f, 1000]), (2000, [1f, 2000]), (2001, [1f, 2001]), (6100, [1.5f, 1800]), (6101, [1.5f, 1810])),
             ["FeTextEffectParam"] = Table("FE_TEXT_EFFECT_PARAM_ST", [("resId", S), ("textId", S)], (11, [11, 331311])),
             ["CalcCorrectGraph"] = Table("CACL_CORRECT_GRAPH_ST", [("stageMaxVal1", F), ("stageMaxGrowVal1", F)], (100, [25f, 800f]), (101, [15f, 95f]), (104, [15f, 105f]),
@@ -302,6 +303,8 @@ public static partial class MapPortChecks
                && RunRows.All.Where(s => s.Words is not null).All(s => MapText.IsOurs(s.TextId) && Value(s.Param, s.Source, "textId") == (float)s.TextId)
                && RunRows.All.Where(s => s.Words is not null).Select(s => s.TextId).Concat(Ds3Banners.All.Select(b => b.TextId)).Distinct().Count() == 8,
             "one row each after two builds, a prompt keeps its reach, and the words have numbers of their own");
+        float[] Way(int id) => [.. new[] { "sound", "search", "memory" }.Select(what => Value("EnemyCommonParam", id, what + "TargetTryApproachTime"))];
+        Expect(Way(RunRows.Base).SequenceEqual([1, 30, 1]) && Way(0).SequenceEqual([30, 30, 30]), "in a DS3 run an enemy goes after a noise or a lost target for a second before it begins to forget");
         Expect(Value("CalcCorrectGraph", RunRows.Base + 113, "stageMaxGrowVal1") == 124 && Value("CalcCorrectGraph", RunRows.Base + 116, "stageMaxGrowVal1") == 123
                && Value("CalcCorrectGraph", RunRows.Base + 110, "stageMaxGrowVal1") == 120, "frost and curse have other numbers in DS3 than in Elden Ring");
         var laid = RunRows.CurvesInRun(er["CalcCorrectGraph"], ds3["CalcCorrectGraph"]);

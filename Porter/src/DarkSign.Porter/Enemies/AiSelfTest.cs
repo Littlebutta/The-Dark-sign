@@ -911,9 +911,11 @@ public static class AiSelfTest
             && erThink[70719005] is { } kept && Convert.ToInt32(kept["battleGoalID"]!.Value) == AiPort.NoBattleGoal);
 
         Check("AI: DS3's hearing and forget times come from the fields Paramdex's DS3 def mislabels; no Elden Ring search sight, battle sight or darkness",
-            row is not null && (float)row["ear_dist"]!.Value == 0.1f && (float)row["SightTargetForgetTime"]!.Value == 8f && (float)row["SoundTargetForgetTime"]!.Value == 3f
-            && (float)row["MemoryTargetForgetTime"]!.Value == 2f && Convert.ToInt32(row["searchEye_dist"]!.Value) == 0 && Convert.ToInt32(row["searchEye_angY"]!.Value) == 0
+            row is not null && (float)row["ear_dist"]!.Value == 0.1f && (float)row["SightTargetForgetTime"]!.Value == 8f && (float)row["SoundTargetForgetTime"]!.Value == 2f
+            && (float)row["MemoryTargetForgetTime"]!.Value == 1f && Convert.ToInt32(row["searchEye_dist"]!.Value) == 0 && Convert.ToInt32(row["searchEye_angY"]!.Value) == 0
             && Convert.ToInt32(row["isUpdateBattleSight"]!.Value) == 0 && Convert.ToInt32(row["disableDark"]!.Value) == 1);
+        Check("AI: a noise and a lost target are forgotten after DS3's time, the second on the way counted in; a short time stays above none, and none stays none",
+            new[] { 3f, 9999f, 1f, 0.01f, 0f }.Select(AiPort.AfterTheWay).SequenceEqual([2d, 9998d, 0.1f, 0.01f, 0d]));
         int Think(string field) => Convert.ToInt32(row![field]!.Value);
         Check($"AI: DS3's -1 for a distance without a limit is Elden Ring's 65535, not the template's distance ({(row is null ? -1 : Think("maxBackhomeDist"))})", row is not null && Think("maxBackhomeDist") == 65535);
         Check("AI: where sight starts and what an enemy does when it loses its target, hears something or can't get there come from DS3's places, not Paramdex's names",
