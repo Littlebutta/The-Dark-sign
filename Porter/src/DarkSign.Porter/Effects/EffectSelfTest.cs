@@ -575,6 +575,31 @@ public static class EffectSelfTest
             "effect models: textures go into the Elden Ring slots of the same kind under their new names; an unported one stays the default");
         Check(portedModel.Meshes.All(m => m.Vertices.All(v => v.Tangents.Count == 1)) && portedModel.Meshes[0].Vertices[1].Position.X == 1f, "effect models: DS3's geometry, with the tangent Elden Ring's layout carries");
 
+        // The nodes an effect model's pieces hang on: marked as Elden Ring marks its own, with the box where the node puts
+        // the piece; one a vertex names but the model doesn't hold (DS3's 127) is its mesh's own; a skinned mesh's bone
+        // list goes, its vertices name the bones themselves.
+        var hung = FLVER2.Read(Model(0x20014, false, (@"N:\FDP\data\Material\mtd\sfx\S[A]_add_Soft.mtd", [("g_DiffuseTexture", "")]), (@"N:\FDP\data\Material\mtd\sfx\S[A]_add_Soft.mtd", [("g_DiffuseTexture", "")])));
+        hung.Nodes[0].ParentIndex = -1;
+        foreach (var name in new[] { "carrier", "shard", "bone", "unused" })
+            hung.Nodes.Add(new FLVER.Node { Name = name, ParentIndex = (short)(name == "shard" ? 1 : -1), FirstChildIndex = -1, NextSiblingIndex = -1, PreviousSiblingIndex = -1 });
+        hung.Nodes[1].Translation = new System.Numerics.Vector3(0, 10, 0);
+        foreach (var (v, node) in hung.Meshes[0].Vertices.Zip([2, 2, 127]))
+            v.NormalWs[0] = node;
+        hung.BufferLayouts.Add([.. hung.BufferLayouts[0], new FLVER.LayoutMember(FLVER.LayoutType.UByte4, FLVER.LayoutSemantic.BoneIndices, 0), new FLVER.LayoutMember(FLVER.LayoutType.UByte4Norm, FLVER.LayoutSemantic.BoneWeights, 0)]);
+        hung.Meshes[1].VertexBuffers[0] = new FLVER2.VertexBuffer(1);
+        hung.Meshes[1].UseBoneWeights = true;
+        hung.Meshes[1].NodeIndex = 12;
+        hung.Meshes[1].BoneIndices = [3];
+        foreach (var v in hung.Meshes[1].Vertices)
+            v.BoneWeights = new FLVER.VertexBoneWeights { [0] = 1f };
+        int before = modelPort.Strayed;
+        hung = FLVER2.Read(modelPort.Convert(hung.Write(), _ => null));
+        Check(hung.Meshes[0].Vertices.Select(v => v.NormalW).SequenceEqual([2, 2, 0]) && modelPort.Strayed == before + 1 && hung.Meshes[1].NodeIndex == 0
+              && hung.Meshes[1].BoneIndices.Count == 0 && hung.Meshes[1].Vertices.All(v => v.BoneIndices[0] == 3),
+            "effect models: every piece names a node the model holds, a skinned one its bones themselves");
+        Check(hung.Nodes.Select(n => (int)n.Flags).SequenceEqual([12, 8, 12, 8, 1]) && hung.Header.BoundingBoxMax is { X: 2, Y: 10 } && hung.Meshes[0].BoundingBox.Unk.Y == 5,
+            "effect models: nodes are marked as Elden Ring marks its own (pieces, bones, carriers, unused), and the boxes hold each piece where its node puts it");
+
         // A sound an effect holds while its node lives: played once (flag cleared) unless the map lists it as a
         // sound with a Stop event, which Elden Ring can end; either way it is renumbered.
         var js = new FxrPort.FxrScript();
@@ -590,6 +615,42 @@ public static class EffectSelfTest
         Check(other.Held.Length == 0, "held sounds: another sound's Stop event doesn't keep this one held");
         var all = js.SoundsOfConverted(js.Convert(holding, 900440501, $"{{\"once\":{{}},{renumber}}}"));
         Check(all.Held is [900660200], "held sounds: kept as they are when nothing asks to play them once");
+
+        // An enemy's effect with a moving model (a Judicator's ghost knights, an infested corpse's maggots): the model's
+        // animations come along under the model's new number; animations no model has the number of get one of their own.
+        var movingFx = new FxrPort.Ds3Effects();
+        void Ds3Add(string name, byte[] bytes, FxrPort.Kind? kind, int id)
+        {
+            var file = new FxrPort.Ds3File(new BinderFile(Binder.FileFlags.Flag1, id, name, bytes), "test");
+            if (kind is { } k)
+                movingFx.Resources[(k, id)] = file;
+            else
+                movingFx.Fxr[id] = file;
+        }
+        foreach (var (id, model, anibnd) in new[] { (700, 4002, 4002), (701, 4003, 4100), (702, 4003, 4101), (703, 4003, 4102), (704, 4003, 0) })
+            Ds3Add($"f{id:D9}.fxr", js.MovingSample(id, model, anibnd, 3), null, id);
+        foreach (var m in new[] { 4000, 4002, 4003 })
+            Ds3Add($"s{m:D5}.flver", Model(0x20014, false, (@"N:\FDP\data\Material\mtd\sfx\S[A]_add_Soft.mtd", [("g_DiffuseTexture", "")])), FxrPort.Kind.Model, m);
+        foreach (var ani in new[] { 4002, 4100, 4102 })
+            Ds3Add($"s{ani:D5}.anibnd", BitConverter.GetBytes(ani), FxrPort.Kind.Anibnd, ani);
+        var movingBinder = new BND4();
+        movingBinder.Files.Add(new BinderFile(Binder.FileFlags.Flag1, 0, @"N:\GR\data\INTERROOT_win64\sfx\effect\f000000001.fxr", [1]));
+        var movingLayout = new FxrPort.ChrBinderLayout([(movingBinder, new DCX.NoCompressionInfo())]);
+        (movingBinder, _) = movingLayout.Create();
+        var moving = new FxrPort.ChrConverter(movingFx, () => [("s80201.flver", erModel)])
+        {
+            ConvertAnimations = (ds3, newId) => BitConverter.ToInt32(ds3) == 4102 ? throw new InvalidDataException("broken") : ([.. ds3, .. BitConverter.GetBytes(newId)], "2 bones"),
+        };
+        var movingAdded = moving.AddTo(movingBinder, [700, 701, 702, 703, 704], movingLayout);
+        int[][] Moves(int id) => js.MovingOfConverted(movingBinder.Files.Single(f => f.Name.EndsWith($"f{800_000_000 + id}.fxr")).Bytes);
+        Check(movingAdded.Effects.Keys.Order().SequenceEqual([700, 701, 704]) && Moves(700) is [[950_001, 950_001, 3]] && Moves(701) is [[950_002, 950_003, 3]] && Moves(704) is [[950_002, 0, 3]],
+            "moving effect models: an enemy's effect names the model's animations by their new number, the model's own in both games");
+        Check(movingAdded.Reasons[702].Contains("s4101 missing") && movingAdded.Reasons[703].Contains("broken"),
+            "moving effect models: an effect whose animations DS3 lacks or that can't be converted is left out with the reason");
+        Check(movingBinder.Files.Where(f => f.Name.EndsWith(".anibnd")).Select(f => (f.ID, f.Name, BitConverter.ToInt32(f.Bytes, 4))).SequenceEqual(
+                  [(300_000, @"N:\GR\data\INTERROOT_win64\sfx\hkx\s950001.anibnd", 950_001), (300_001, @"N:\GR\data\INTERROOT_win64\sfx\hkx\s950003.anibnd", 950_003)])
+              && System.Text.Encoding.ASCII.GetString(movingBinder.Files.Single(f => f.Name.EndsWith("f800000700.ffxreslist")).Bytes) == "s950001.sib\r\ns950001_skeleton.hkt\r\n",
+            "moving effect models: the animations are in the enemy's effect binder, their skeleton in the effect's list");
 
         // Lighting: DS3 billboards have none, Elden Ring draws an unset one unlit, as DS3 draws them all: smoke and fog
         // cards (Normal, Unk6) stay unlit like glows (lit, the High Wall's fog banks vanished in shade, 2026-12-23).

@@ -836,6 +836,10 @@ public sealed class ChrEffects
                 string.Join("; ", b.Rules.Select(r => $"{string.Join("+", r.Marks)} {r.Function}"))));
         foreach (var (id, reason) in _converter.Reasons.OrderBy(r => r.Key).Take(400))
             lines.Add($"# f{id}: {reason}");
+        foreach (var (id, (newId, note)) in _converter.Animated)
+            lines.Add($"# moving effect model s{id:D5} -> s{newId:D5}: {note}");
+        if (_converter.StrayedModels > 0)
+            lines.Add($"# {_converter.StrayedModels} effect models had pieces on a node DS3 doesn't give them; they sit on their mesh's own");
         _sp?.WriteReport(_ctx, "enemy-speffects.tsv");
         var path = _ctx.WorkPath("reports", ReportFile);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);

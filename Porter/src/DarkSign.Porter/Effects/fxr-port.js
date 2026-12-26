@@ -262,6 +262,19 @@ export function strengthSample(id, texture, blendModesJson, model, model2) {
   return new Uint8Array(fxr.toArrayBuffer(Game.DarkSouls3));
 }
 
+// For the self-tests: a small DS3 effect that draws one model, moving by an animation of an anibnd.
+export function movingSample(id, model, anibnd, animation) {
+  const fxr = new FXR(id);
+  fxr.root.nodes.push(new BasicNode([new Model({ model, anibnd, animation })]));
+  return new Uint8Array(fxr.toArrayBuffer(Game.DarkSouls3));
+}
+
+// For the self-tests: [model, anibnd, animation] of each model a converted (Elden Ring) effect draws.
+export function movingOfConverted(bytes) {
+  return JSON.stringify([...FXR.read(bytes, Game.EldenRing).root.walkActions()].filter(a => a instanceof Model)
+    .map(a => [a.model, a.anibnd, a.animation].map(largest)));
+}
+
 // For the self-tests: the strengths of a converted (Elden Ring) effect's actions, in order.
 export function strengthsOfConverted(bytes) {
   return JSON.stringify([...FXR.read(bytes, Game.EldenRing).root.walkActions()].filter(a => a && typeof a === 'object' && 'rgbMultiplier' in a).map(a => largest(a.rgbMultiplier)));
