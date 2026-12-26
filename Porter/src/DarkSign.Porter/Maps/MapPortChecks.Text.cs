@@ -273,6 +273,7 @@ public static partial class MapPortChecks
             ["ActionButtonParam"] = Table("ACTIONBUTTON_PARAM_ST", [("radius", F), ("textId", S)], (1000, [1f, 1000]), (2000, [1f, 2000]), (2001, [1f, 2001]), (6100, [1.5f, 1800]), (6101, [1.5f, 1810])),
             ["FeTextEffectParam"] = Table("FE_TEXT_EFFECT_PARAM_ST", [("resId", S), ("textId", S)], (11, [11, 331311])),
             ["CalcCorrectGraph"] = Table("CACL_CORRECT_GRAPH_ST", [("stageMaxVal1", F), ("stageMaxGrowVal1", F)], (100, [25f, 800f]), (101, [15f, 95f]), (104, [15f, 105f]),
+                (110, [150f, 105f]), (111, [150f, 105f]), (112, [150f, 105f]), (113, [150f, 105f]), (116, [150f, 105f]), (126, [35f, 10f]), (132, [20f, 40f]), (135, [20f, 40f]),
                 (WeaponCurves.First, [18f, 25f]), (RunRows.Base + WeaponCurves.First, [20f, 40f])),
             ["EquipParamGoods"] = Table("EQUIP_PARAM_GOODS_ST", [("refId_default", S)], (1000, [-1]), (1001, [501000]), (1003, [501001]), (1005, [501002]), (1051, [501050])),
             ["SpEffectParam"] = Table("SP_EFFECT_PARAM_ST", [("changeHpEstusFlaskPoint", S), ("changeMpEstusFlaskPoint", S)], (501000, [-250, 0]), (501001, [-345, 0]), (501002, [-430, 0]), (501050, [0, -80]),
@@ -283,7 +284,8 @@ public static partial class MapPortChecks
         {
             ["LockCamParam"] = Table("LOCK_CAM_PARAM_ST", [("CamDistTarget", F), ("FovYChange", F)], (0, [4f, 43f]), (1, [4f, 43f])),
             ["KnockBackParam"] = Table("KNOCKBACK_PARAM_ST", [("damage_M_DecTime", F)], (0, [0.69f]), (1, [0.59f])),
-            ["CalcCorrectGraph"] = Table("CACL_CORRECT_GRAPH_ST", [("stageMaxVal1", F), ("stageMaxGrowVal1", F)], (100, [15f, 550f]), (101, [20f, 150f])),
+            ["CalcCorrectGraph"] = Table("CACL_CORRECT_GRAPH_ST", [("stageMaxVal1", F), ("stageMaxGrowVal1", F)], (100, [15f, 550f]), (101, [20f, 150f]),
+                (110, [150f, 120f]), (111, [150f, 121f]), (112, [150f, 122f]), (113, [150f, 123f]), (114, [150f, 124f]), (123, [35f, 0f]), (132, [35f, 30f]), (135, [35f, 30f])),
             ["EquipParamGoods"] = Table("EQUIP_PARAM_GOODS_ST", [("refId1", S), ("SuppleItemType", S)], (151, [2000, 1]), (153, [2001, 1]), (191, [2020, 2])),
             ["SpEffectParam"] = Table("SP_EFFECT_PARAM_ST", [("subHpPoint", S), ("subMpPoint", S)], (2000, [-250, 0]), (2001, [-335, 0]), (2020, [0, -85])),
         };
@@ -300,6 +302,11 @@ public static partial class MapPortChecks
                && RunRows.All.Where(s => s.Words is not null).All(s => MapText.IsOurs(s.TextId) && Value(s.Param, s.Source, "textId") == (float)s.TextId)
                && RunRows.All.Where(s => s.Words is not null).Select(s => s.TextId).Concat(Ds3Banners.All.Select(b => b.TextId)).Distinct().Count() == 8,
             "one row each after two builds, a prompt keeps its reach, and the words have numbers of their own");
+        Expect(Value("CalcCorrectGraph", RunRows.Base + 113, "stageMaxGrowVal1") == 124 && Value("CalcCorrectGraph", RunRows.Base + 116, "stageMaxGrowVal1") == 123
+               && Value("CalcCorrectGraph", RunRows.Base + 110, "stageMaxGrowVal1") == 120, "frost and curse have other numbers in DS3 than in Elden Ring");
+        var laid = RunRows.CurvesInRun(er["CalcCorrectGraph"], ds3["CalcCorrectGraph"]);
+        Expect(Convert.ToSingle(laid[113]!["stageMaxGrowVal1"].Value) == 124 && Convert.ToSingle(laid[104]!["stageMaxGrowVal1"].Value) == 160 && Value("CalcCorrectGraph", 113, "stageMaxGrowVal1") == 105,
+            "the curves of a DS3 run, for the steps that work with them");
         Expect(lines.Contains($"CACL_CORRECT_GRAPH_ST\t{WeaponCurves.First}\t{RunRows.Base + WeaponCurves.First}\tweapons by attributes") && lines.Count(l => l.StartsWith("REINFORCE_PARAM_WEAPON_ST")) == 2
                && Value("CalcCorrectGraph", RunRows.Base + 100, "stageMaxGrowVal1") == 550 && Value("CalcCorrectGraph", 100, "stageMaxGrowVal1") == 800
                && Value("CalcCorrectGraph", RunRows.Base + 104, "stageMaxVal1") == 40 && Value("CalcCorrectGraph", RunRows.Base + 104, "stageMaxGrowVal1") == 160,

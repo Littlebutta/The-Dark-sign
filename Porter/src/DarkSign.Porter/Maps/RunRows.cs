@@ -17,6 +17,11 @@ namespace DarkSign.Porter.Maps;
 /// (FeTextEffectParam 11): "LOST GRACE DISCOVERED";</item>
 /// <item>what the player's vigor, mind and endurance give (CalcCorrectGraph 100, 101 and 104): 652 health for 20 vigor and 1,450 for 40,
 /// where DS3 has 764 and 1,214, and 121 focus for 20 attunement where DS3 has 150;</item>
+/// <item>the player's resistances to ailments, by the sum of all levels 15 lower than DS3's (92 for 107 at the start, so what DS3's
+/// enemies build up poisoned, bled and froze after a seventh less), and the defence against magic and dark (curves 110 to 113, 116, 126,
+/// 132 and 135), by intelligence and arcane up to 27 points higher than DS3's by intelligence and faith. The defence by the sum of all
+/// levels (102) stays: DS3's is lower past level 80, but counts vitality and endurance too, which Elden Ring's player lacks or has no
+/// defence from;</item>
 /// <item>what a gulp from a flask gives (<see cref="Flasks"/>).</item>
 /// </list>
 /// The rest are rows that other steps give two versions of, some thousand (<see cref="Pairs"/>): what the ported weapons gain by
@@ -34,10 +39,11 @@ public static class RunRows
     public const int Base = LockCams.Base;
 
     /// <summary>A row with DS3's values; Words: Elden Ring's row with these words of DS3's instead of all of DS3's values;
-    /// Values: Elden Ring's row with these.</summary>
-    public sealed record Swap(string Param, int Row, string What, string? Words = null, string? TextFile = null, IReadOnlyDictionary<string, double>? Values = null)
+    /// Values: Elden Ring's row with these; From: the number of DS3's row, where it is another.</summary>
+    public sealed record Swap(string Param, int Row, string What, string? Words = null, string? TextFile = null, IReadOnlyDictionary<string, double>? Values = null, int From = -1)
     {
         public int Source => Base + Row;
+        public int Ds3Row => From >= 0 ? From : Row;
         public int TextId => MapText.Base + Row;
     }
 
@@ -58,6 +64,14 @@ public static class RunRows
         new(Graphs, 101, "focus by mind"),
         // DS3 has this one in its program, not in a table.
         new(Graphs, 104, "stamina by endurance", Values: PeopleLevels.Ds3StaminaCurve),
+        new(Graphs, 132, "magic defence"),
+        new(Graphs, 135, "dark defence"),
+        new(Graphs, 110, "resistance to poison"),
+        new(Graphs, 111, "resistance to toxic"),
+        new(Graphs, 112, "resistance to bleeding"),
+        new(Graphs, 113, "resistance to frost", From: 114),
+        new(Graphs, 116, "resistance to curse", From: 113),
+        new(Graphs, 126, "resistance to curse by luck", From: 123),
     ];
 
     private const string Graphs = "CalcCorrectGraph";
@@ -82,20 +96,13 @@ public static class RunRows
             bool ds3Row = swap.Words is null && swap.Values is null;
             var (param, from) = (er(swap.Param), ds3Row ? ds3(swap.Param) : null);
             var own = param?[swap.Row];
-            var other = from?[swap.Row];
+            var other = from?[swap.Ds3Row];
             if (param is null || own is null || ds3Row && other is null)
             {
-                notes.Add($"{swap.What} stays Elden Ring's ({(own is null ? "Elden Ring" : "DS3")} has no {swap.Param} {swap.Row})");
+                notes.Add($"{swap.What} stays Elden Ring's ({(own is null ? "Elden Ring" : "DS3")} has no {swap.Param} {(own is null ? swap.Row : swap.Ds3Row)})");
                 continue;
             }
-            var row = MapSoundPlace.Copy(param, own, swap.Source, $"[DS3] {swap.What}");
-            if (other is not null)
-                LockCams.TakeValues(row, other);
-            else if (swap.Values is { } values)
-                foreach (var (field, value) in values)
-                    ParamDefaults.Set(row, field, value);
-            else
-                row["textId"].Value = swap.TextId;
+            var row = Version(param, own, other, swap, swap.Source);
             param.Rows.RemoveAll(r => r.ID == swap.Source);
             param.Rows.Add(row);
             param.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
@@ -125,6 +132,31 @@ public static class RunRows
             lines.AddRange(pairs.Select(id => Line(param, id, what)));
         }
         return lines;
+    }
+
+    /// <summary>Elden Ring's row as a DS3 run has it, under this number.</summary>
+    private static PARAM.Row Version(PARAM param, PARAM.Row own, PARAM.Row? other, Swap swap, int id)
+    {
+        var row = MapSoundPlace.Copy(param, own, id, $"[DS3] {swap.What}");
+        if (other is not null)
+            LockCams.TakeValues(row, other);
+        else if (swap.Values is { } values)
+            foreach (var (field, value) in values)
+                ParamDefaults.Set(row, field, value);
+        else
+            row["textId"].Value = swap.TextId;
+        return row;
+    }
+
+    /// <summary>Elden Ring's CalcCorrectGraph as the menu makes it in a DS3 run, for steps that work with what it says.</summary>
+    public static PARAM CurvesInRun(PARAM er, PARAM? ds3)
+    {
+        var run = new PARAM { ParamType = er.ParamType, Rows = [] };
+        run.ApplyParamdef(er.AppliedParamdef);
+        foreach (var own in er.Rows)
+            run.Rows.Add(All.FirstOrDefault(s => s.Param == Graphs && s.Row == own.ID) is { } swap && (swap.Values is not null || ds3?[swap.Ds3Row] is not null)
+                ? Version(er, own, swap.Values is null ? ds3![swap.Ds3Row] : null, swap, own.ID) : own);
+        return run;
     }
 
     private static string Line(PARAM param, int row, string what) => $"{param.ParamType}\t{row}\t{Base + row}\t{what}";

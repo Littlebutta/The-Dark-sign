@@ -30,9 +30,6 @@ public sealed record PeopleLevels(int Vigor, int Attunement, int Endurance, int 
         "registPoizonChangeRate", "registDiseaseChangeRate", "registBloodChangeRate", "registCurseChangeRate", "registFreezeChangeRate",
     ];
 
-    /// <summary>The first ones, health, focus and stamina, come from one attribute and one curve each, the curves DS3's in a DS3 run.</summary>
-    public const int ByOneCurve = 3;
-
     /// <summary>What the levels count for together: every attribute alike in both programs (nine weights of 1).</summary>
     public int Sum => Vigor + Attunement + Endurance + Vitality + Strength + Dexterity + Intelligence + Faith + Luck;
 
