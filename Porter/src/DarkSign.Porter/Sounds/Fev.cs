@@ -76,6 +76,8 @@ public sealed class Fev
     /// level and pitch, and how the layer's sound loops.</summary>
     public sealed record Layer(IReadOnlyList<string> Waves)
     {
+        /// <summary>Where each of <see cref="Waves"/> sits in the FSB of the event file's name.</summary>
+        public IReadOnlyList<Place> Places { get; init; } = [];
         /// <summary>1 plays once, 0 loops until stopped, 2 loops and plays to its end when stopped.</summary>
         public int LoopMode { get; init; } = 1;
         public bool Loops => LoopMode is 0 or 2;
@@ -92,6 +94,13 @@ public sealed class Fev
         /// <summary>The layer's volume over the listener's distance: how far along to the event's
         /// <see cref="Event.MaxDistance"/> (0..1) and the linear volume there (1 = unchanged). Empty: the same everywhere.</summary>
         public IReadOnlyList<(float At, float Gain)> Fade { get; init; } = [];
+    }
+
+    /// <summary>A wave's sample in its FSB: the how-manieth it is, and its length in ms.</summary>
+    public readonly record struct Place(int Index, int Milliseconds)
+    {
+        /// <summary>Whether a sample is as long as the wave (to 50 ms): the one at its place in a bank with another order isn't.</summary>
+        public bool Fits(Fsb5.Sample sample) => sample.Rate > 0 && Math.Abs(sample.Frames * 1000.0 / sample.Rate - Milliseconds) <= 50;
     }
 
     public sealed record Event(string Name, IReadOnlyList<Layer> Layers)
@@ -175,7 +184,7 @@ public sealed class Fev
     private const uint VolumeEnvelope = 12;
 
     // A sound definition: its wave files and the index of its property record.
-    private sealed record Definition(List<string> Waves, int PropertySet);
+    private sealed record Definition(List<string> Waves, List<Place> Places, int PropertySet);
 
     // A definition property record's level and pitch.
     private readonly record struct PropertySet(float Volume, float VolumeRandomMin, float Pitch, float PitchRandom);
@@ -305,6 +314,7 @@ public sealed class Fev
             if (sounds > 256 || envelopes > 256 || p + (long)sounds * SoundSize > limit)
                 return null;
             var waves = new List<string>();
+            var places = new List<Place>();
             var named = new List<string>();
             List<(float At, float Gain)> fade = [];
             // The layer's level, pitch and loop mode are its first sound's (no DS3 layer has more than one).
@@ -316,6 +326,7 @@ public sealed class Fev
                 if (definition >= definitions.Count)
                     return null;
                 waves.AddRange(definitions[definition].Waves);
+                places.AddRange(definitions[definition].Places);
                 if (s > 0)
                     continue;
                 loopMode = BitConverter.ToInt32(d, p + 14) is var mode && mode is 0 or 2 ? mode : 1;
@@ -349,7 +360,7 @@ public sealed class Fev
             }
             layers.Add(new Layer(waves)
             {
-                Envelopes = named, Fade = fade, LoopMode = loopMode, Volume = set.Volume, VolumeRandomMin = set.VolumeRandomMin, Pitch = set.Pitch, PitchRandom = set.PitchRandom,
+                Places = places, Envelopes = named, Fade = fade, LoopMode = loopMode, Volume = set.Volume, VolumeRandomMin = set.VolumeRandomMin, Pitch = set.Pitch, PitchRandom = set.PitchRandom,
             });
         }
         end = p;
@@ -453,6 +464,7 @@ public sealed class Fev
                     q += 12;
                     if (waves > 4096) { q = -1; break; }
                     var files = new List<string>();
+                    var places = new List<Place>();
                     for (int w = 0; w < waves && q >= 0; w++)
                     {
                         if (q + 8 > limit) { q = -1; break; }
@@ -464,14 +476,16 @@ public sealed class Fev
                                 int after = SkipString(d, q, limit);
                                 if (after < 0 || after + 12 > limit || after == q + 4) { q = -1; break; }
                                 files.Add(Encoding.ASCII.GetString(d, q + 4, after - q - 5));
-                                q = after + 12; // bank, subsound index, length in ms
+                                // Bank (0 in every wave of 14 DS3 files), subsound index, length in ms.
+                                places.Add(new Place(BitConverter.ToInt32(d, after + 4), BitConverter.ToInt32(d, after + 8)));
+                                q = after + 12;
                                 break;
                             case 1: q += 8; break; // oscillator: type, frequency
                             case 2 or 3: break; // "don't play" and programmer sounds: no file
                             default: q = -1; break;
                         }
                     }
-                    list.Add(new Definition(files, propertySet));
+                    list.Add(new Definition(files, places, propertySet));
                 }
             }
             catch (Exception e) when (e is IndexOutOfRangeException or ArgumentException) { q = -1; }

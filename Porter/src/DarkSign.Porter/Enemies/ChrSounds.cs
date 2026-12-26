@@ -61,6 +61,8 @@ public sealed class ChrSounds
         /// <summary>One line per ported sound for <see cref="ReportFile"/>: what it plays under and the DS3 samples of each layer.</summary>
         public List<string> Lines = [];
         public Dictionary<string, int> Reasons = [];
+        /// <summary>Samples the bank has under another name than DS3's event, found by their place (<see cref="SampleNames"/>).</summary>
+        public int ByPlace;
 
         /// <summary>The number each ported sound plays under (Play_c&lt;number&gt;), see <see cref="Numbers"/>.</summary>
         public Dictionary<(int Kind, int Id), int> Numbers = [];
@@ -249,19 +251,31 @@ public sealed class ChrSounds
                 names[fsb] = set = [];
             set.Add(name);
         }
+        // The waves of DS3's events, with their place in the bank, for one the bank has under another name (SampleNames).
+        var waves = new Dictionary<string, Dictionary<string, Fev.Place>>(StringComparer.OrdinalIgnoreCase);
+        void WantWaves(Fev.Event ds3Event, string fsb)
+        {
+            if (!waves.TryGetValue(fsb, out var places))
+                waves[fsb] = places = [];
+            foreach (var layer in ds3Event.Layers)
+                for (int i = 0; i < layer.Waves.Count; i++)
+                {
+                    Want(fsb, Fev.SampleName(layer.Waves[i]));
+                    if (i < layer.Places.Count)
+                        places.TryAdd(Fev.SampleName(layer.Waves[i]), layer.Places[i]);
+                }
+        }
         foreach (var (kind, id) in wanted)
         {
             if (kind == ChrEffects.FloorSoundKind)
             {
                 foreach (var variant in FloorVariants(id).Select(f => _events[f.Name]))
-                    foreach (var wave in variant.Event.Layers.SelectMany(l => l.Waves))
-                        Want(variant.Fsb, Fev.SampleName(wave));
+                    WantWaves(variant.Event, variant.Fsb);
                 continue;
             }
             var name = $"{Letter(kind)}{id:D9}";
             if (_events.TryGetValue(name, out var known))
-                foreach (var wave in known.Event.Layers.SelectMany(l => l.Waves))
-                    Want(known.Fsb, Fev.SampleName(wave));
+                WantWaves(known.Event, known.Fsb);
             foreach (var fsb in own.Append(known.Fsb).Where(f => f is not null).Distinct(StringComparer.OrdinalIgnoreCase))
                 foreach (var suffix in Suffixes)
                     Want(fsb!, name + suffix);
@@ -274,8 +288,15 @@ public sealed class ChrSounds
                 continue;
             try
             {
+                var bankNames = new SampleNames(bytes);
+                var renamed = waves.GetValueOrDefault(fsb, []).Select(w => (Wave: w.Key, Place: w.Value, Name: bankNames.Of(w.Key, w.Value)))
+                    .Where(w => w.Name is not null && w.Name != w.Wave).ToList();
+                set.UnionWith(renamed.Select(w => w.Name!));
                 foreach (var s in Fsb5.Read(bytes, set.Contains).Samples)
                     samples.TryAdd((fsb.ToLowerInvariant(), s.Name), s);
+                foreach (var (wave, place, name) in renamed)
+                    if (samples.TryGetValue((fsb.ToLowerInvariant(), name!), out var s) && place.Fits(s) && samples.TryAdd((fsb.ToLowerInvariant(), wave), s))
+                        result.ByPlace++;
             }
             catch (Exception e) when (e is InvalidDataException or IndexOutOfRangeException or ArgumentException) { }
         }
@@ -348,7 +369,16 @@ public sealed class ChrSounds
             variants.RemoveAll(v => v.Layers.Count == 0);
             if (variants.Count == 0 && !byFloor && Suffixes.Select(v => Pick(name + v, own.Prepend(eventBank))).OfType<Fsb5.Sample>().ToList() is { Count: > 0 } named)
                 variants.Add((FloorSounds.Stone, _events.GetValueOrDefault(name).Event, eventBank!, [(named, null)]));
-            if (variants.Count == 0) { Left(eventBank is null ? "no DS3 event or sample" : "no DS3 sample"); continue; }
+            if (variants.Count == 0)
+            {
+                // An event without a wave plays nothing in DS3 either; one whose waves the bank lacks is listed with them.
+                var lost = (byFloor ? FloorVariants(id).Select(v => _events[v.Name].Event) : _events.TryGetValue(name, out var its) ? [its.Event] : [])
+                    .SelectMany(e => e.Layers).SelectMany(l => l.Waves).Distinct().ToList();
+                Left(eventBank is null ? "no DS3 event or sample" : lost.Count == 0 ? "silent in DS3 too" : "no DS3 sample");
+                if (lost.Count > 0)
+                    result.Lines.Add(string.Join('\t', result.BankName, name, "left out", eventBank ?? "", $"no DS3 sample for {string.Join(", ", lost.Take(8))}", ""));
+                continue;
+            }
             if (!result.Numbers.TryGetValue((kind, id), out int number)) { Left("no free sound number"); continue; }
             uint eventId = FxSoundExplore.Fnv1($"Play_{letter}{number:D9}");
             if (bank.Has(eventId)) { Left("event ID taken"); continue; }
@@ -488,6 +518,7 @@ public sealed class ChrSounds
         catch (IOException) { }
         return $"sounds: {banks.Sum(r => r.Ported.Count)} DS3 sounds in {banks.Count} character banks ({banks.Sum(r => r.BankBytes) >> 20} MB), " +
                $"{banks.Sum(r => r.Ported.Count(s => s.Kind == ChrEffects.FloorSoundKind))} of them go by the floor as in DS3 ({banks.Sum(r => r.Floors)} variants), {index}, " +
-               $"{moved.Count} loose media files" + (encrypted > 0 ? $", {encrypted} encrypted DS3 banks read" : "");
+               $"{moved.Count} loose media files" + (encrypted > 0 ? $", {encrypted} encrypted DS3 banks read" : "") +
+               (results.Sum(r => r.ByPlace) is > 0 and var byPlace ? $", {byPlace} samples their bank has under another name found by their place" : "");
     }
 }

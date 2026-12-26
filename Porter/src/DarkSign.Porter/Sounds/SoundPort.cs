@@ -183,7 +183,7 @@ public static class SoundPort
         // definition, whose waves are random variants and can be named anything. Without an event, or when none of its
         // waves is a sample, the name rule: samples named like the sound, with variants b..h (c000001043, c000001043b...).
         string[] suffixes = ["", "b", "c", "d", "e", "f", "g", "h"];
-        var names = todo.SelectMany(w => suffixes.Select(v => ScriptSounds.Name(w.Kind, w.Id) + v)).ToHashSet();
+        var names = todo.SelectMany(w => suffixes.Select(v => ScriptSounds.Name(w.Kind, w.Id) + v)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var w in todo)
             if (ds3Events.TryGetValue(ScriptSounds.Name(w.Kind, w.Id)!, out var named))
                 names.UnionWith(named.Event.Layers.SelectMany(l => l.Waves).Select(Fev.SampleName));
@@ -493,7 +493,7 @@ public static class SoundPort
     // is the one the name rule takes: loose files in the game's sound folder come before archived ones.
     internal static Dictionary<string, List<(string Fsb, Fsb5.Sample Sample)>> Ds3Samples(PorterContext ctx, GameArchives ds3, HashSet<string> names)
     {
-        var samples = new Dictionary<string, List<(string Fsb, Fsb5.Sample Sample)>>();
+        var samples = new Dictionary<string, List<(string Fsb, Fsb5.Sample Sample)>>(StringComparer.OrdinalIgnoreCase);
         int encryptedFiles = 0, encryptedSamples = 0;
         void AddFile(string path, byte[] bytes)
         {
