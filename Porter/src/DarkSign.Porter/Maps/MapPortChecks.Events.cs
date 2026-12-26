@@ -185,7 +185,7 @@ public static partial class MapPortChecks
         // A colosseum slot keeps its blocks, except each map's 7th (45006).
         Expect(port.Move(Ds3Id.Ds3FlagBase + 800, EventPort.Kind.Flag) == ErId.EntityBase + 800, "block 45000 is kept");
         var seventh = port.Move(Ds3Id.Ds3FlagBase + 6100, EventPort.Kind.Flag);
-        Expect(seventh != ErId.EntityBase + 6100 && DarkSign.Core.Preflight.JortPobLayout(seventh) == "saved", $"block 45006 flag became {seventh}");
+        Expect(seventh != ErId.EntityBase + 6100 && DarkSign.Core.Preflight.JortPobLayout(seventh) == "temporary", $"block 45006 flag became {seventh}");
         Expect(MapFlags.SlotBlockKept(45029999) && !MapFlags.SlotBlockKept(45016000) && !MapFlags.SlotBlockKept(19700800) && !MapFlags.SlotBlockKept(11700800),
             "kept blocks: the colosseums' but their 7th, no other slot's");
 
@@ -228,6 +228,14 @@ public static partial class MapPortChecks
                && !MapFlags.RangeKept(Ds3Id, ErId, Ds3Id.Ds3FlagBase + 4830, Ds3Id.Ds3FlagBase + 4839)
                && MapFlags.RangeKept(Ds3Id, ErId, Ds3Id.Ds3FlagBase + 5830, Ds3Id.Ds3FlagBase + 5839),
             "DS3's 4xxx flags are reset on load too, in every slot (Elden Ring saves a map's own 4xxx block)");
+        // And 6xxx (the Grand Archives' shelves with their hands out), which Elden Ring keeps; 7xxx and the flags of
+        // people and items stay saved in both. Elden Ring forgets a map's own 2xxx and 3xxx, which DS3 keeps.
+        Expect(FlagMap.IsTempSlot(MapFlags.Move(temps, painted, slot, painted.Ds3FlagBase + 6300))
+               && FlagMap.IsTempSlot(MapFlags.Move(temps, Ds3Id, ErId, Ds3Id.Ds3FlagBase + 6300))
+               && FlagMap.IsTempSlot(MapFlags.PlaceRange(temps, painted.Ds3FlagBase + 6310, painted.Ds3FlagBase + 6339))
+               && !FlagMap.IsDs3Temp(painted.Ds3FlagBase + 7300) && !FlagMap.IsDs3Temp(50006020) && !FlagMap.IsDs3Temp(63505000)
+               && new[] { 2100, 3100 }.All(l => DarkSign.Core.Preflight.JortPobLayout(MapFlags.Move(temps, Ds3Id, ErId, Ds3Id.Ds3FlagBase + l)) == "saved"),
+            "DS3's 6xxx flags are reset on load, its 2xxx, 3xxx and 7xxx flags and those of people are not");
         // A table read back after the events step hands out no new number (the F1 warps must set what the scripts read).
         var built = new FlagMap { Built = true };
         var keptSaved = built.LocalFlag(painted.Ds3FlagBase + 5990);
