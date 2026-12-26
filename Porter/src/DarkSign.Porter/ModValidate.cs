@@ -47,7 +47,7 @@ public static partial class ModValidate
     /// The icon menu files must be a whole set in both qualities (a half set made the DS3 icons vanish on 2026-11-07),
     /// and every ported weapon's icon must be on one of the DS3 sheet layouts in each.
     /// </summary>
-    private static void CheckIcons(Report r, string modDir, HashSet<int> icons)
+    private static void CheckIcons(Report r, string modDir, HashSet<int> icons, IReadOnlyCollection<int> buffs)
     {
         if (IconPort.SetProblem(modDir) is { } problem)
         {
@@ -75,6 +75,12 @@ public static partial class ModValidate
                 r.Error($"icons: {missing.Count} ported weapon icon(s) are not on a DS3 sheet in menu\\{quality} ({string.Join(", ", missing.Take(10))}); those weapons show no icon");
             else
                 r.Info($"icons: menu\\{quality} lists all {icons.Count} ported weapon icons");
+            var status = bnd.Files.FirstOrDefault(f => ItemText.Leaf(f.Name) == BuffIcons.SheetName + ".layout");
+            var unlisted = buffs.Where(b => status is null || !Encoding.UTF8.GetString(status.Bytes).Contains($"MENU_StatusIcon_{b}.png", StringComparison.Ordinal)).ToList();
+            if (unlisted.Count > 0)
+                r.Warn($"icons: {unlisted.Count} of DS3's buff icons that ported effects name are not in menu\\{quality} ({string.Join(", ", unlisted.Take(10))}); those effects show none under the health bar");
+            else
+                r.Info($"icons: menu\\{quality} has all {buffs.Count} of DS3's buff icons that ported effects name");
         }
     }
 
@@ -152,7 +158,8 @@ public static partial class ModValidate
             else if (variation > 0)
                 hitVariations.Add(variation);
         }
-        CheckIcons(r, modDir, bases.Where(row => !lookIds.Contains(row.ID)).Select(row => Field(row, "iconId")).ToHashSet());
+        CheckIcons(r, modDir, bases.Where(row => !lookIds.Contains(row.ID)).Select(row => Field(row, "iconId")).ToHashSet(),
+            mod.Get("SpEffectParam")!.Rows.Select(row => Field(row, "iconId")).Where(BuffIcons.IsOurs).Distinct().Order().ToList());
         // Behaviour rows the game can never reach: a row of a real variation numbered without the prefix the game adds
         // when it looks a hit up (1 player, 2 enemy). 1.0.183-1.0.271 wrote every ported row that way: ported weapons
         // dealt no damage and ported enemies' attacks did nothing.
