@@ -18,6 +18,7 @@ namespace DarkSign.Porter.Enemies;
 /// <item>the move is there, and has a state, when DS3's behaviour graph plays it or DS3's AI asks for it by number;</item>
 /// <item>hits, shots and other attacks (TAE types 1, 2 and 5): the same ones at the same moments, and none besides;</item>
 /// <item>the parts of a blow and the shots of a volley hurt once where they do in DS3 (<see cref="ChrTae.Blow"/>), and only there;</item>
+/// <item>a hit does more where DS3 leaves the character open (<see cref="Openings"/>);</item>
 /// <item>each of them leads to a row that does something (BehaviorParam, then AtkParam_Npc, Bullet or SpEffectParam)
 /// exactly where DS3's does, for every NpcParam row of the character;</item>
 /// <item>engine flags (type 0) and the events both programs read alike (<see cref="ChrTae.ReadAlike"/>) are there;</item>
@@ -164,6 +165,9 @@ public static partial class EnemyParity
                     Add("effects a move puts on its character lost", $"{name} SpEffect {id} at {Second(e.StartTime)}", false);
             }
             Once(move, made, name);
+            foreach (var e in move.Events.Where(e => e.Type == 0 && ChrTae.JumpTableId(e) == Openings.Flag))
+                if (!made.Events.Any(o => Openings.Is(o) && Near(o, e) && Math.Abs(o.EndTime - e.EndTime) <= Same))
+                    Add("openings in which a hit does no more damage", $"{name} at {Second(e.StartTime)}-{Second(e.EndTime)}");
             Sounds(move, made, name);
             // A template's own marks may have no row in Elden Ring either (34); the port's numbers must.
             foreach (var e in made.Events.Where(e => IsEffect(e.Type)))

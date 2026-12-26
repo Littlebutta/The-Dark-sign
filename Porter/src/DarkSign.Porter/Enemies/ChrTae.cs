@@ -404,6 +404,8 @@ public static class ChrTae
                 merged.Add(step);
             }
         CountOnce(merged, ds3Events, Group);
+        if (fx is not null) // the effect's row comes with the effects (ChrEffects.Attacks)
+            Openings.Mark(merged, ds3Events, Group, erLengths.TryGetValue(Openings.EventType, out int markLength) ? markLength : 16);
         return merged.OrderBy(e => e.StartTime).ToList();
     }
 
