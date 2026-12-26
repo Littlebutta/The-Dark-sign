@@ -272,17 +272,21 @@ public static partial class MapPortChecks
             ["KnockBackParam"] = Table("KNOCKBACK_PARAM_ST", [("damage_M_DecTime", F)], (0, [0.42f]), (1, [0.99f])),
             ["ActionButtonParam"] = Table("ACTIONBUTTON_PARAM_ST", [("radius", F), ("textId", S)], (1000, [1f, 1000]), (2000, [1f, 2000]), (2001, [1f, 2001]), (6100, [1.5f, 1800]), (6101, [1.5f, 1810])),
             ["FeTextEffectParam"] = Table("FE_TEXT_EFFECT_PARAM_ST", [("resId", S), ("textId", S)], (11, [11, 331311])),
+            ["CalcCorrectGraph"] = Table("CACL_CORRECT_GRAPH_ST", [("stageMaxVal1", F), ("stageMaxGrowVal1", F)], (100, [25f, 800f]), (101, [15f, 95f]), (104, [15f, 105f]),
+                (WeaponCurves.First, [18f, 25f]), (RunRows.Base + WeaponCurves.First, [20f, 40f])),
+            ["ReinforceParamWeapon"] = Table("REINFORCE_PARAM_WEAPON_ST", [("physicsAtkRate", F)], (0, [1f]), (20000, [1f]), (20001, [1.15f]), (RunRows.Base + 20000, [1f]), (RunRows.Base + 20001, [1.1f])),
         };
         var ds3 = new Dictionary<string, PARAM>
         {
             ["LockCamParam"] = Table("LOCK_CAM_PARAM_ST", [("CamDistTarget", F), ("FovYChange", F)], (0, [4f, 43f]), (1, [4f, 43f])),
             ["KnockBackParam"] = Table("KNOCKBACK_PARAM_ST", [("damage_M_DecTime", F)], (0, [0.69f]), (1, [0.59f])),
+            ["CalcCorrectGraph"] = Table("CACL_CORRECT_GRAPH_ST", [("stageMaxVal1", F), ("stageMaxGrowVal1", F)], (100, [15f, 550f]), (101, [20f, 150f])),
         };
         List<string> notes = [], lines = [];
         for (int build = 0; build < 2; build++)
             lines = RunRows.AddRows(er.GetValueOrDefault, ds3.GetValueOrDefault, notes);
         float Value(string param, int id, string field) => Convert.ToSingle(er[param][id]![field].Value);
-        Expect(notes.Count == 0 && lines.Count == RunRows.All.Count && lines[0] == "LOCK_CAM_PARAM_ST\t0\t900000000\tcamera" && lines.All(l => l.Split('\t')[3].Length < 40),
+        Expect(notes.Count == 0 && lines.Count == RunRows.All.Count + 3 && lines[0] == "LOCK_CAM_PARAM_ST\t0\t900000000\tcamera" && lines.All(l => l.Split('\t')[3].Length < 40),
             "a line for each row, each name short enough for the DLL: " + string.Join(" | ", lines.Concat(notes)));
         Expect(Value("LockCamParam", 0, "camFovY") == 48 && Value("LockCamParam", RunRows.Base, "camFovY") == 43 && Value("LockCamParam", RunRows.Base, "camDistTarget") == 4
                && Value("LockCamParam", RunRows.Base, "lockTgtKeepTime") == 2 && Value("KnockBackParam", RunRows.Base + 1, "damage_M_DecTime") == 0.59f,
@@ -291,8 +295,12 @@ public static partial class MapPortChecks
                && RunRows.All.Where(s => s.Words is not null).All(s => MapText.IsOurs(s.TextId) && Value(s.Param, s.Source, "textId") == (float)s.TextId)
                && RunRows.All.Where(s => s.Words is not null).Select(s => s.TextId).Concat(Ds3Banners.All.Select(b => b.TextId)).Distinct().Count() == 8,
             "one row each after two builds, a prompt keeps its reach, and the words have numbers of their own");
+        Expect(lines.Contains($"CACL_CORRECT_GRAPH_ST\t{WeaponCurves.First}\t{RunRows.Base + WeaponCurves.First}\tweapons by attributes") && lines.Count(l => l.StartsWith("REINFORCE_PARAM_WEAPON_ST")) == 2
+               && Value("CalcCorrectGraph", RunRows.Base + 100, "stageMaxGrowVal1") == 550 && Value("CalcCorrectGraph", 100, "stageMaxGrowVal1") == 800
+               && Value("CalcCorrectGraph", RunRows.Base + 104, "stageMaxVal1") == 40 && Value("CalcCorrectGraph", RunRows.Base + 104, "stageMaxGrowVal1") == 160,
+            "what levels give is DS3's too, stamina by the curve made from its program, and every pair another step wrote is listed: " + string.Join(" | ", lines));
         ds3.Remove("KnockBackParam");
-        Expect(RunRows.AddRows(er.GetValueOrDefault, ds3.GetValueOrDefault, notes).Count == RunRows.All.Count - 1 && notes is [{ } note] && note.Contains("DS3 has no KnockBackParam 1"),
+        Expect(RunRows.AddRows(er.GetValueOrDefault, ds3.GetValueOrDefault, notes).Count == RunRows.All.Count + 2 && notes is [{ } note] && note.Contains("DS3 has no KnockBackParam 1"),
             "a row DS3 lacks is left out and said: " + string.Join(" | ", notes));
     }
 

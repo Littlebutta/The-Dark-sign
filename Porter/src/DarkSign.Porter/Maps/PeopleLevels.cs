@@ -30,6 +30,9 @@ public sealed record PeopleLevels(int Vigor, int Attunement, int Endurance, int 
         "registPoizonChangeRate", "registDiseaseChangeRate", "registBloodChangeRate", "registCurseChangeRate", "registFreezeChangeRate",
     ];
 
+    /// <summary>The first ones, health, focus and stamina, come from one attribute and one curve each, the curves DS3's in a DS3 run.</summary>
+    public const int ByOneCurve = 3;
+
     /// <summary>What the levels count for together: every attribute alike in both programs (nine weights of 1).</summary>
     public int Sum => Vigor + Attunement + Endurance + Vitality + Strength + Dexterity + Intelligence + Faith + Luck;
 
@@ -72,6 +75,12 @@ public sealed record PeopleLevels(int Vigor, int Attunement, int Endurance, int 
     /// <summary>DS3's stamina at an endurance; the numbers stand in its program's data (+0x456ce3c).</summary>
     public static int Ds3Stamina(int endurance) =>
         Math.Clamp((int)(83 + 77 * Math.Pow(Math.Max(0, endurance) / 40d, 1.4)), 83, 160) + (endurance > 40 ? (int)((endurance - 40) / 59d * 10) : 0);
+
+    /// <summary>The same as a curve of CalcCorrectGraph, the way both programs read one (<see cref="Curve"/>).</summary>
+    public static readonly IReadOnlyDictionary<string, double> Ds3StaminaCurve = new (double Endurance, double Stamina, double Bend)[]
+        { (0, 83, 1.4), (40, 160, 1), (60, 160 + 200 / 59d, 1), (80, 160 + 400 / 59d, 1), (99, 170, 1) }
+        .SelectMany((p, i) => new[] { ("stageMaxVal" + i, p.Endurance), ("stageMaxGrowVal" + i, p.Stamina), ("adjPt_maxGrowVal" + i, p.Bend) })
+        .ToDictionary(p => p.Item1, p => p.Item2);
 
     /// <summary>A curve of CalcCorrectGraph at a value, as both programs work it out; NaN when it can't be read.</summary>
     public static double Curve(PARAM? graphs, int id, double at)

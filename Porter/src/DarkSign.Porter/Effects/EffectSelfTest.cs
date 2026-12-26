@@ -90,6 +90,7 @@ public static class EffectSelfTest
         GoodsUseSelfTest.Run((ok, what) => Check(ok, what));
         UpgradeChoice.SelfTest((ok, what) => Check(ok, what));
         WeaponUpgrades.SelfTest((ok, what) => Check(ok, what));
+        WeaponCurves.SelfTest((ok, what) => Check(ok, what));
 
         // Visual rows.
         var ds3Vfx = Param([("midstSfxId", S32), ("InitSfxId", S32), ("finishSfxId", S32), ("midstSeId", S32), ("midstDmyId", S16), ("effectType", U8),

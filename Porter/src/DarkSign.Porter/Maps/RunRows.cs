@@ -14,8 +14,13 @@ namespace DarkSign.Porter.Maps;
 /// and brakes it over 0.99 s after a middle one, DS3 over 0.59 s;</item>
 /// <item>what the prompts at a bonfire, at the player's lost souls and at a summon sign say (ActionButtonParam 6100, 6101,
 /// 1000, 2000 and 2001; the other prompts both games have say the same or belong to a map) and what stands over the picture when one is lit
-/// (FeTextEffectParam 11): "LOST GRACE DISCOVERED".</item>
+/// (FeTextEffectParam 11): "LOST GRACE DISCOVERED";</item>
+/// <item>what the player's vigor, mind and endurance give (CalcCorrectGraph 100, 101 and 104): 652 health for 20 vigor and 1,450 for 40,
+/// where DS3 has 764 and 1,214, and 121 focus for 20 attunement where DS3 has 150.</item>
 /// </list>
+/// The rest are rows that other steps give two versions of, some thousand (<see cref="Pairs"/>): what the ported weapons gain by
+/// attributes and upgrades, and what DS3's people need changed because of it. Up to PR #713 a DS3 run had Elden Ring's numbers for all of
+/// it: a weapon at +10 with 40 points hit an eighth harder than in DS3, one with 60 a fifth.
 /// Elden Ring's own worlds keep theirs. DS3's values go into the same params under numbers of their own, and both numbers into
 /// a list for the test menu's DLL, which lays the one row over the other while a DS3 run is on (TestMenu/src/runrows.c).
 /// </summary>
@@ -27,8 +32,9 @@ public static class RunRows
     /// <summary>DS3's version of a row is this far from it.</summary>
     public const int Base = LockCams.Base;
 
-    /// <summary>A row with DS3's values; Words: Elden Ring's row with these words of DS3's instead of all of DS3's values.</summary>
-    public sealed record Swap(string Param, int Row, string What, string? Words = null, string? TextFile = null)
+    /// <summary>A row with DS3's values; Words: Elden Ring's row with these words of DS3's instead of all of DS3's values;
+    /// Values: Elden Ring's row with these.</summary>
+    public sealed record Swap(string Param, int Row, string What, string? Words = null, string? TextFile = null, IReadOnlyDictionary<string, double>? Values = null)
     {
         public int Source => Base + Row;
         public int TextId => MapText.Base + Row;
@@ -47,6 +53,22 @@ public static class RunRows
         new(Prompt, 6100, "prompt at an unlit bonfire", "Light bonfire", Prompts),
         new(Prompt, 6101, "prompt at a lit bonfire", "Rest at bonfire", Prompts),
         new(Ds3Banners.ParamName, 11, "banner of a lit bonfire", "BONFIRE LIT", Ds3Banners.TextFile),
+        new(Graphs, PeopleStats.HealthGraph, "health by vigor"),
+        new(Graphs, 101, "focus by mind"),
+        // DS3 has this one in its program, not in a table.
+        new(Graphs, 104, "stamina by endurance", Values: PeopleLevels.Ds3StaminaCurve),
+    ];
+
+    private const string Graphs = "CalcCorrectGraph";
+
+    /// <summary>Where the rows are that another step wrote together with DS3's version of them: a range of numbers of a param, and
+    /// what they are. A row counts when the param has <see cref="Base"/> + its number too.</summary>
+    public static readonly IReadOnlyList<(string Param, int First, int Last, string What)> Pairs =
+    [
+        (Graphs, WeaponCurves.First, WeaponCurves.Last, "weapons by attributes"),
+        ("ReinforceParamWeapon", WeaponUpgrades.FirstType, short.MaxValue, "weapons by upgrades"),
+        ("SpEffectParam", PeopleStats.LevelsBase, PeopleStats.LevelsBase + 999_999, "people's levels"),
+        ("CharaInitParam", PeopleArmour.CharaInitBase, PeopleArmour.CharaInitBase + 999_999, "people's weapons"),
     ];
 
     /// <summary>Writes the rows with DS3's values (a second run writes the same) and returns the list's lines; a row that can't
@@ -56,10 +78,11 @@ public static class RunRows
         var lines = new List<string>();
         foreach (var swap in All)
         {
-            var (param, from) = (er(swap.Param), swap.Words is null ? ds3(swap.Param) : null);
+            bool ds3Row = swap.Words is null && swap.Values is null;
+            var (param, from) = (er(swap.Param), ds3Row ? ds3(swap.Param) : null);
             var own = param?[swap.Row];
             var other = from?[swap.Row];
-            if (param is null || own is null || swap.Words is null && other is null)
+            if (param is null || own is null || ds3Row && other is null)
             {
                 notes.Add($"{swap.What} stays Elden Ring's ({(own is null ? "Elden Ring" : "DS3")} has no {swap.Param} {swap.Row})");
                 continue;
@@ -67,15 +90,30 @@ public static class RunRows
             var row = MapSoundPlace.Copy(param, own, swap.Source, $"[DS3] {swap.What}");
             if (other is not null)
                 LockCams.TakeValues(row, other);
+            else if (swap.Values is { } values)
+                foreach (var (field, value) in values)
+                    ParamDefaults.Set(row, field, value);
             else
                 row["textId"].Value = swap.TextId;
             param.Rows.RemoveAll(r => r.ID == swap.Source);
             param.Rows.Add(row);
             param.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
-            lines.Add($"{param.ParamType}\t{swap.Row}\t{swap.Source}\t{swap.What}");
+            lines.Add(Line(param, swap.Row, swap.What));
+        }
+        foreach (var (name, first, last, what) in Pairs)
+        {
+            if (er(name) is not { } param)
+                continue;
+            var known = param.Rows.Select(r => r.ID).ToHashSet();
+            var pairs = known.Where(id => id >= first && id <= last && known.Contains(Base + id)).Order().ToList();
+            if (pairs.Count == 0)
+                notes.Add($"{what} stay Elden Ring's (no {name} row has a version for a DS3 run)");
+            lines.AddRange(pairs.Select(id => Line(param, id, what)));
         }
         return lines;
     }
+
+    private static string Line(PARAM param, int row, string what) => $"{param.ParamType}\t{row}\t{Base + row}\t{what}";
 
     /// <summary>The port-maps step, after everything else that writes these params.</summary>
     public static string Apply(PorterContext ctx, GameArchives er)
@@ -88,7 +126,7 @@ public static class RunRows
         foreach (var file in All.Where(s => s.TextFile is not null).GroupBy(s => s.TextFile!))
             MapText.AddTo(ctx, er, ActionButtons.ModMenu, file.Key, file.ToDictionary(s => s.TextId, s => s.Words!));
         File.WriteAllLines(ctx.ModPath(FileName), lines);
-        return $"DS3 run rows: {lines.Count} of {All.Count} rows the program picks hold DS3's values in a DS3 run ({string.Join(", ", All.Select(s => s.What))})"
+        return $"DS3 run rows: {lines.Count} rows hold DS3's values in a DS3 run ({string.Join(", ", lines.GroupBy(l => l.Split('\t')[3]).Select(g => g.Count() > 1 ? $"{g.Key}: {g.Count()}" : g.Key))})"
                + string.Concat(notes.Select(n => $"{Environment.NewLine}  FAIL {n}"));
     }
 }

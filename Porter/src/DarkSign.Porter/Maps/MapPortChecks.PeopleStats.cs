@@ -77,6 +77,10 @@ public static partial class MapPortChecks
         int health = PeopleStats.LevelsBase + 25203;
         Expect(TemplateEffects.Effects(sirris).SequenceEqual([5400, 90100, ChrEffects.SpEffectId(225203), health]) && Get(sirris, "GameClearSpEffectID") == ChrEffects.SpEffectId(7430),
             $"what all of Elden Ring's people carry, then DS3's effects and the health: {string.Join(" ", TemplateEffects.Effects(sirris))}");
+        double RunRate(string field) => Convert.ToDouble(effects[RunRows.Base + health]?[field].Value ?? 0);
+        Expect(RunRate("maxHpRate") == 1 && RunRate("maxMpRate") == 1 && RunRate("maxStaminaRate") == 1 && Convert.ToDouble(effects[health]!["maxHpRate"].Value) > 1.1
+               && RunRate("physicsDiffenceRate") == Convert.ToDouble(effects[health]!["physicsDiffenceRate"].Value) && RunRate("physicsDiffenceRate") != 1,
+            "in a DS3 run the curves for health, focus and stamina are DS3's already: the person's effect leaves those and keeps the rest");
         double total = PeopleStats.Health(erGraph, 27) * Convert.ToDouble(effects[health]!["maxHpRate"].Value) * 1.2;
         Expect(Math.Abs(total - 1200) < 1 && Get(effects[health], "fakeTargetIgnore") == 0, $"DS3's health: 1000 at vigor 27, times her 1.2 ({total:0})");
         // 174 attribute points and 17 strength: 110 + 5 of 13.5 for 20 vitality in DS3, 120.9 + 5.7 in Elden Ring; 10 intelligence is 6.7 there, 20 here.
@@ -109,5 +113,11 @@ public static partial class MapPortChecks
             [.. Enumerable.Range(0, count).Select(k => (first + k, new (string, object)[] { ("physicsAtkRate", 1 + step * k) }))]);
         int Level(int ds3, int er) => PeopleArmour.WeaponLevel(Weapons(3000000), Rates(100, 0.1, 11), ds3, Weapons(82440000), Rates(100, 0.058, 26), er);
         Expect(Level(3000008, 82440000) == 14 && Level(3000000, 82440000) == 0 && Level(3000008, 1) == 0, $"a +8 estoc hits 1.8 times as hard: Elden Ring's +14 ({Level(3000008, 82440000)})");
+        var levelsInRun = PeopleParam("REINFORCE_PARAM_WEAPON_ST", [("physicsAtkRate", F32, 1f)], [.. Enumerable.Range(0, 11).SelectMany(k => new (int, (string, object)[])[]
+            { (100 + k, [("physicsAtkRate", 1 + k * 0.145)]), (RunRows.Base + 100 + k, [("physicsAtkRate", 1 + k * 0.1)]) })]);
+        int Upgraded(bool inRun) => PeopleArmour.WeaponLevel(Weapons(3000000), Rates(100, 0.1, 11), 3000008, Weapons(82440000), levelsInRun, 82440000, inRun);
+        Expect(Upgraded(false) == 6 && Upgraded(true) == 8, $"a ported weapon at DS3's +8 is +6 in Elden Ring's worlds and +8 in a DS3 run ({Upgraded(false)}, {Upgraded(true)})");
+        var staminaCurve = Graphs((104, [.. new[] { "stageMaxVal", "stageMaxGrowVal", "adjPt_maxGrowVal" }.SelectMany(f => Enumerable.Range(0, 5).Select(i => (object)PeopleLevels.Ds3StaminaCurve[f + i]))]));
+        Expect(Enumerable.Range(1, 99).All(e => (int)PeopleLevels.Curve(staminaCurve, 104, e) == PeopleLevels.Ds3Stamina(e)), "DS3's stamina as a curve is the number DS3 works out, at every endurance");
     }
 }
