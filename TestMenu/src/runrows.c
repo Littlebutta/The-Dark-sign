@@ -1,6 +1,7 @@
 /* Rows of Elden Ring's params that its program picks by a number in its code, so nothing ported can name others: the camera
-   that follows the player (LockCamParam 0), how far a blow pushes the player (KnockBackParam 1), what stands at a bonfire
-   (ActionButtonParam 6100 and 6101) and over the picture when one is lit (FeTextEffectParam 11). DS3 has other values in them.
+   that follows the player (LockCamParam 0), how far a blow pushes the player (KnockBackParam 1), what the prompts at a bonfire,
+   at lost souls and at a summon sign say (ActionButtonParam) and what stands over the picture when a bonfire is lit
+   (FeTextEffectParam 11). DS3 has other values in them.
    While the DS3 run flag is on (DKS_FLAG_DS3_RUN_ACTIVE) they hold DS3's, outside it Elden Ring's again.
 
    The porter puts DS3's values into the same params under numbers of their own and lists both numbers in
@@ -88,7 +89,7 @@ static int find_rows(void)
     if (!repository)
         repository = dks_singleton("SoloParamRepositoryImp");
     if (!repository) {
-        dks_log("run rows: the game's params weren't found; the camera and the bonfires' words stay Elden Ring's");
+        dks_log("run rows: the game's params weren't found; the camera and the prompts' words stay Elden Ring's");
         return 0;
     }
     int ready = 0;
@@ -115,7 +116,7 @@ static DWORD WINAPI run(LPVOID unused)
     (void)unused;
     read_list();
     if (!g_count) {
-        dks_log("run rows: no darksign_run_rows.tsv; the camera and the bonfires' words stay Elden Ring's");
+        dks_log("run rows: no darksign_run_rows.tsv; the camera and the prompts' words stay Elden Ring's");
         return 0;
     }
     int looked = 0;
@@ -127,7 +128,7 @@ static DWORD WINAPI run(LPVOID unused)
             return 0;
         looked = 1;
         applied = in_ds3 != 0;
-        char names[200] = "";
+        char names[400] = "";
         for (int i = 0; i < g_count; i++) {
             struct swap *swap = &g_swaps[i];
             SIZE_T put = 0;

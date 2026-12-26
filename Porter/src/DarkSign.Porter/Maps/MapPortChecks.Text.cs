@@ -254,7 +254,7 @@ public static partial class MapPortChecks
         {
             ["LockCamParam"] = Table("LOCK_CAM_PARAM_ST", [("camDistTarget", F), ("camFovY", F), ("lockTgtKeepTime", F)], (0, [3.8f, 48f, 2f]), (1, [4f, 43f, 2f])),
             ["KnockBackParam"] = Table("KNOCKBACK_PARAM_ST", [("damage_M_DecTime", F)], (0, [0.42f]), (1, [0.99f])),
-            ["ActionButtonParam"] = Table("ACTIONBUTTON_PARAM_ST", [("radius", F), ("textId", S)], (6100, [1.5f, 1800]), (6101, [1.5f, 1810])),
+            ["ActionButtonParam"] = Table("ACTIONBUTTON_PARAM_ST", [("radius", F), ("textId", S)], (1000, [1f, 1000]), (2000, [1f, 2000]), (2001, [1f, 2001]), (6100, [1.5f, 1800]), (6101, [1.5f, 1810])),
             ["FeTextEffectParam"] = Table("FE_TEXT_EFFECT_PARAM_ST", [("resId", S), ("textId", S)], (11, [11, 331311])),
         };
         var ds3 = new Dictionary<string, PARAM>
@@ -273,7 +273,7 @@ public static partial class MapPortChecks
             "Elden Ring's rows stay, DS3's values stand beside them, and what DS3 lacks is Elden Ring's");
         Expect(er["LockCamParam"].Rows.Count == 4 && Value("ActionButtonParam", RunRows.Base + 6101, "radius") == 1.5f
                && RunRows.All.Where(s => s.Words is not null).All(s => MapText.IsOurs(s.TextId) && Value(s.Param, s.Source, "textId") == (float)s.TextId)
-               && RunRows.All.Where(s => s.Words is not null).Select(s => s.TextId).Concat(Ds3Banners.All.Select(b => b.TextId)).Distinct().Count() == 5,
+               && RunRows.All.Where(s => s.Words is not null).Select(s => s.TextId).Concat(Ds3Banners.All.Select(b => b.TextId)).Distinct().Count() == 8,
             "one row each after two builds, a prompt keeps its reach, and the words have numbers of their own");
         ds3.Remove("KnockBackParam");
         Expect(RunRows.AddRows(er.GetValueOrDefault, ds3.GetValueOrDefault, notes).Count == RunRows.All.Count - 1 && notes is [{ } note] && note.Contains("DS3 has no KnockBackParam 1"),

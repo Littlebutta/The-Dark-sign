@@ -12,7 +12,8 @@ namespace DarkSign.Porter.Maps;
 /// picked;</item>
 /// <item>how far a blow pushes the player (KnockBackParam 1, "For PC"): Elden Ring keeps the push for 0.09 s after any blow
 /// and brakes it over 0.99 s after a middle one, DS3 over 0.59 s;</item>
-/// <item>what a bonfire's prompts say (ActionButtonParam 6100 and 6101) and what stands over the picture when one is lit
+/// <item>what the prompts at a bonfire, at the player's lost souls and at a summon sign say (ActionButtonParam 6100, 6101,
+/// 1000, 2000 and 2001; the other prompts both games have say the same or belong to a map) and what stands over the picture when one is lit
 /// (FeTextEffectParam 11): "LOST GRACE DISCOVERED".</item>
 /// </list>
 /// Elden Ring's own worlds keep theirs. DS3's values go into the same params under numbers of their own, and both numbers into
@@ -40,6 +41,9 @@ public static class RunRows
         new("LockCamParam", 0, "camera"),
         new("LockCamParam", 1, "camera for a summon's place"),
         new("KnockBackParam", 1, "how far a blow pushes the player"),
+        new(Prompt, 1000, "prompt at lost souls", "Recover lost souls", Prompts),
+        new(Prompt, 2000, "prompt at a summon sign", "Touch summon sign", Prompts),
+        new(Prompt, 2001, "prompt at a red summon sign", "Touch summon sign", Prompts),
         new(Prompt, 6100, "prompt at an unlit bonfire", "Light bonfire", Prompts),
         new(Prompt, 6101, "prompt at a lit bonfire", "Rest at bonfire", Prompts),
         new(Ds3Banners.ParamName, 11, "banner of a lit bonfire", "BONFIRE LIT", Ds3Banners.TextFile),
