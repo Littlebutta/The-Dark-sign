@@ -193,6 +193,9 @@ public sealed class TalkPort
     /// <summary>The state group argument number a node reads ("arg[2]"), or -1.</summary>
     internal static int ArgIndex(Node n) => Core(n) is Op { Code: StateArg } p && p.Kids[0] is Lit l ? (int)l.Value : -1;
 
+    /// <summary>The whole numbers an expression names.</summary>
+    internal static IEnumerable<long> Numbers(byte[] expression) => Parse(expression).SelectMany(Walk).OfType<Lit>().Select(l => l.Value);
+
     private static IEnumerable<Node> Walk(Node n)
     {
         yield return n;
@@ -1271,6 +1274,8 @@ public sealed class TalkPort
         int rows = 0, noRow = 0, noWords = 0, voiceOnly = 0;
         // Each bank's lines: (row, voiceId, DS3 line number, reading time).
         var banks = new SortedDictionary<int, List<(PARAM.Row Row, int Voice, int Ds3Line, float Seconds)>>();
+        // What each line's speaker does with it (PeoplePoses), written once the lines know their voices.
+        var gestures = new List<(PARAM.Row Row, List<PeoplePoses.Gesture> Ds3)>();
         // The rows each named line goes on through (Chains); without DS3's params, its text numbers stand for them.
         var speech = Chains(needs.Lines, ds3TalkParam is not null ? r => ds3TalkParam[r] is not null : r => ds3Talk.ContainsKey(r) || wordless.Contains(r));
         int following = speech.Count - needs.Lines.Count;
@@ -1309,6 +1314,8 @@ public sealed class TalkPort
             if (row.Cells.FirstOrDefault(c => c.Def.InternalName == "timeout") is { } timeout)
                 timeout.Value = SilenceFor(words);
             talkParam.Rows.Add(row);
+            if (ds3TalkParam?[id] is { } spoken && PeoplePoses.GesturesOf(spoken) is { Count: > 0 } moves)
+                gestures.Add((row, moves));
             talkMsg.Entries.Add(new FMG.Entry(TextBase + id, words));
             rows++;
             if (lineBank.TryGetValue(head, out var prefix))
@@ -1318,6 +1325,8 @@ public sealed class TalkPort
             }
         }
         voiceLog.AddRange(WriteVoices(ctx, ds3, er, banks));
+        if (gestures.Count > 0)
+            voiceLog.Add(PeoplePoses.WriteAll(gestures, MapEvents.SpEffectMap(ctx, regulation)));
         talkParam.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         talkFile.Bytes = talkMsg.Write();
         eventFile.Bytes = eventText.Write();

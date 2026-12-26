@@ -323,19 +323,19 @@ public static partial class MapPortChecks
         tae.Animations.Add(Ds3Entry(20000));
         // DS3's 69070 plays the walk's file (a000_020000), as its entry says.
         tae.Animations.Add(new TAE.Animation(69070, new TAE.Animation.AnimMiniHeader.Standard { ImportsHKX = true, ImportHKXSourceAnimID = 20000 }, "a000_020000.hkt"));
-        tae.Animations.Add(Ds3Entry(60750));
+        tae.Animations.Add(Ds3Entry(60800));
         var states = new Dictionary<int, Ds3BehaviorGraph.State>
         {
             [90250] = new("Event90250", "LevelUp_SM", 90250, 0, false, [("Event90250_to_Event90270", 90270)]),
             [90270] = new("Event90270", "LevelUp_SM", 90270, 3, true, []),
             [69070] = new("Event69070", "EventRightArmAdd_SM", 69070, 3, true, []),
-            [60750] = new("Event60750", "EventRightArmAdd_SM", 60750, 2, false, []),
+            [60800] = new("Event60800", "EventRightArmAdd_SM", 60800, 2, false, []),
             [60999] = new("Event60999", "EventRightArmAdd_SM", 60999, 2, false, []),
         };
         var graph = Ds3BehaviorGraph.Read(Ds3LevelUpGraph());
         var notes = new List<string>();
-        var plan = PlayerEventAnims.Plan([60750, 90250], graph, tae, e => e == "W_Event60750", notes);
-        Expect(plan.Select(p => p.Id).SequenceEqual([90250, 90270]) && notes.Count == 1 && notes[0].Contains("60750"),
+        var plan = PlayerEventAnims.Plan([60800, 90250], graph, tae, e => e == "W_Event60800", notes);
+        Expect(plan.Select(p => p.Id).SequenceEqual([90250, 90270]) && notes.Count == 1 && notes[0].Contains("60800"),
             $"plan {string.Join(" ", plan.Select(p => p.Id))}; {string.Join(" / ", notes)}");
         _ = states;
         Expect(PlayerEventAnims.Source(tae, 69070) is { FileId: 20000 } && PlayerEventAnims.Source(tae, 90250) is { FileId: 90250 } && PlayerEventAnims.Source(tae, 1) is null,
@@ -351,19 +351,27 @@ public static partial class MapPortChecks
             (0, 0f, 2.1f, [54, 0, -1, 6, 0, 0]), (0, 0f, 2.1f, [8, 0, -1, 6]), (0, 0f, 1f, [47, 0, -1, 6]), (16, 0f, 0.267f, []),
             (66, 0f, 2.1f, [150, 0, 0, 0]), (66, 1.5f, 2.1f, [155, 0, 0, 0]), (67, 0f, 1f, [999, 0, 0, 0]),
             (128, 0.167f, 0.267f, [9, 400, 0, 0]), (710, 0f, 2.1f, [257, 0, 0, 0]), (792, 0.7f, 0.8f, [1, 6, -1, 65793]),
-            (605, 0f, 0.5f, [0, 3, 0, 1065353216, 0, 0, 0, 0]));
-        var lengths = new Dictionary<int, HashSet<int>> { [0] = [16], [16] = [0], [66] = [8], [67] = [8], [605] = [32], [710] = [16], [128] = [16] };
+            (605, 0f, 0.5f, [0, 3, 0, 1065353216, 0, 0, 0, 0]),
+            // Not in the kneel: the people's poses hold these (90610's effect, 90850's signal, 91210's body kept at its height).
+            (96, 0.3f, 1.3f, [614000, 241, 0, 65792]), (96, 0.4f, 1.4f, [305002, 901, -1, 65792]), (231, 2f, 2.1f, [10, 0, 0, 0]), (0, 0f, 2.1f, [113, 0, -1, 12294]),
+            (603, 0f, 1f, [1, 0, 0, 0]));
+        var lengths = new Dictionary<int, HashSet<int>> { [0] = [16], [16] = [0], [66] = [8], [67] = [8], [605] = [32], [710] = [16], [128] = [16], [112] = [16], [96] = [32] };
         var proto = new TAE.EventGroup(710);
         var groups = new List<TAE.EventGroup>();
         var dropped = new Dictionary<string, int>();
-        var events = PlayerEventAnims.ConvertEvents(ds3, lengths, new Dictionary<int, TAE.EventGroup> { [710] = proto }, id => id is 150 or 155 ? 700_000_000 + id : null, groups, dropped);
-        Expect(events.Select(e => e.Type).SequenceEqual([0, 0, 16, 66, 66, 710, 605]), "kept: " + string.Join(" ", events.Select(e => e.Type)));
+        var events = PlayerEventAnims.ConvertEvents(ds3, lengths, new Dictionary<int, TAE.EventGroup> { [710] = proto }, id => id is 150 or 155 ? 700_000_000 + id : null, groups, dropped,
+            picture: id => id == 614000 ? 900_614_000 : null);
+        Expect(events.Select(e => e.Type).SequenceEqual([0, 0, 16, 66, 66, 710, 112, 605, 96, 231, 0]), "kept: " + string.Join(" ", events.Select(e => e.Type)));
         Expect(events[0].GetParameterBytes(false).Length == 16 && BitConverter.ToInt32(events[0].GetParameterBytes(false), 0) == 54, "a DS3 flag event takes Elden Ring's length");
         Expect(events[3].GetParameterBytes(false) is { Length: 8 } cast && BitConverter.ToInt32(cast, 0) == 700_000_150
                && BitConverter.ToInt32(events[4].GetParameterBytes(false), 0) == 700_000_155 && events[4].StartTime == 1.5f, "SpEffects are cast from their ported rows, at DS3's times");
         Expect(dropped.GetValueOrDefault("flag 47") == 1 && dropped.GetValueOrDefault("effect 999 (no ported row)") == 1 && dropped.GetValueOrDefault("type 128") == 1
-               && dropped.GetValueOrDefault("type 792") == 1, "left out: " + string.Join(", ", dropped.Select(d => $"{d.Value} {d.Key}")));
-        Expect(groups.Count == 5 && events.All(e => e.Group is not null && groups.Contains(e.Group)) && !groups.Contains(proto)
+               && dropped.GetValueOrDefault("picture 305002") == 1 && dropped.GetValueOrDefault("type 603") == 1 && dropped.Count == 5, "left out: " + string.Join(", ", dropped.Select(d => $"{d.Value} {d.Key}")));
+        Expect(events[8].GetParameterBytes(false) is { Length: 32 } shown && BitConverter.ToInt32(shown, 0) == 900_614_000 && BitConverter.ToInt32(shown, 4) == 905, "an effect is the converted one, at Elden Ring's point of the body");
+        Expect(events[9].GetParameterBytes(false) is { Length: >= 4 } signal && BitConverter.ToInt32(signal, 0) == 10 && BitConverter.ToInt32(events[10].GetParameterBytes(false), 12) == 6,
+            "a signal comes along though Elden Ring's player has none; a flag loses DS3's leftovers");
+        Expect(PlayerEventAnims.Pictures([ds3]).SequenceEqual([305002, 614000]), "the effects an entry shows are listed for port-weapons");
+        Expect(groups.Count == 8 && events.All(e => e.Group is not null && groups.Contains(e.Group)) && !groups.Contains(proto)
                && ReferenceEquals(events[3].Group, events[4].Group), "every event sits in a group of the entry's own, one per type");
         Expect(PlayerEventAnims.CastEffects([ds3]).SequenceEqual([150, 155, 999]), "the effects an entry casts are listed for the enemy port");
         // The turn lock (1.0.863: the kneeling player could be spun round): flag 7 from the start, laid out like the
@@ -371,7 +379,7 @@ public static partial class MapPortChecks
         int before = events.Count;
         Expect(PlayerEventAnims.LockTurning(events, lengths, new Dictionary<int, TAE.EventGroup>(), groups) && events.Count == before + 1
                && events[0] is { Type: 0, StartTime: 0f, EndTime: 2.1f } locked && BitConverter.ToInt32(locked.GetParameterBytes(false), 0) == 7
-               && BitConverter.ToInt32(locked.GetParameterBytes(false), 8) == -1 && ReferenceEquals(locked.Group, events[1].Group) && groups.Count == 5,
+               && BitConverter.ToInt32(locked.GetParameterBytes(false), 8) == -1 && ReferenceEquals(locked.Group, events[1].Group) && groups.Count == 8,
             "a scripted animation with no turn lock gets one for its whole length");
         Expect(!PlayerEventAnims.LockTurning(events, lengths, new Dictionary<int, TAE.EventGroup>(), groups) && events.Count == before + 1, "DS3's own turn lock is left as it is");
         var standUp = PlayerEventAnims.ConvertEvents(Ds3Entry(90260, (0, 0f, 1.4f, [54, 0, -1, 6]), (0, 1.4f, 2.7f, [4, 0, -1, 6]), (0, 1.467f, 2.7f, [11, 0, -1, 6])),

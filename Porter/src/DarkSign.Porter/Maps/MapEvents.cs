@@ -30,7 +30,7 @@ public static class MapEvents
         Func<MapSlots.Slot, IReadOnlyList<MapStates.Toggle>>? stateParts = null,
         Func<MapId, ScriptPoses.Plan>? scriptPoses = null, IReadOnlySet<long>? heldAnims = null,
         Func<MapId, LeftOutPeople>? leftOut = null, Func<long, IReadOnlySet<long>?>? heldPeople = null,
-        Func<MapId, IReadOnlyList<Visits.Way>>? ways = null)
+        Func<MapId, IReadOnlyList<Visits.Way>>? ways = null, Func<long, bool>? isPerson = null)
     {
         var ports = new List<EventPort>();
         var main = slots.Where(s => !s.Probe).Select(s => (s.Ds3, s.Er)).ToList();
@@ -40,7 +40,7 @@ public static class MapEvents
 
         EventPort NewPort(IReadOnlyList<(MapId, MapId)> maps)
         {
-            var port = new EventPort(ds3Defs, erDefs, maps, flags) { Buttons = buttons, SpEffects = spEffects, Cutscenes = cutscenes, Music = music, Texts = texts, PlayerPoses = playerPoses, HeldPlayerAnims = heldAnims, HeldPersonAnims = heldPeople };
+            var port = new EventPort(ds3Defs, erDefs, maps, flags) { Buttons = buttons, SpEffects = spEffects, Cutscenes = cutscenes, Music = music, Texts = texts, PlayerPoses = playerPoses, HeldPlayerAnims = heldAnims, HeldPersonAnims = heldPeople, IsPerson = isPerson };
             ports.Add(port);
             if (ds3Common is not null)
                 port.Learn(ds3Common, common: true);
@@ -179,7 +179,7 @@ public static class MapEvents
         }
         if (playerPoses is not null)
             summary.Add($"player poses: {ports.Sum(p => p.PlayerPoseChecks)} checks of the player holding a DS3 event pose (SpEffects {string.Join(" ", playerPoses.Order().Take(12))}) answered as held "
-                        + "(Elden Ring's player has no DS3 event animations)");
+                        + $"(Elden Ring's player has no DS3 event animations), {ports.Sum(p => p.PersonPoseChecks)} asked of people themselves");
         return new Result(scripts, erCommon, string.Join("\n  ", summary));
     }
 
@@ -310,6 +310,8 @@ public static class MapEvents
         // The DS3 characters' animations that end in a held pose (PeopleHeldAnims): a script line can't wait for them either.
         var heldNotes = new List<string>();
         var heldPeople = PeopleHeldAnims.Lookup(ds3, ds3Scripts.Keys, heldNotes);
+        // Who has the player's body: they hold DS3's poses themselves (PeoplePoses).
+        var cast = PeoplePoses.CastOf(ds3, ds3Scripts.Keys, heldNotes);
         // The parts of each map that switch with its DS3 ceremony, numbered as the map step placed them (MapStates.Plan).
         var statesNote = MapStates.EnsureLoaded(ctx, ds3);
         var stateCache = new Dictionary<MapId, IReadOnlyList<MapStates.Toggle>>();
@@ -365,7 +367,7 @@ public static class MapEvents
         // How each visit to another character's world ends (Visits).
         var waysCache = new Dictionary<MapId, IReadOnlyList<Visits.Way>>();
         IReadOnlyList<Visits.Way> WaysOf(MapId id) => waysCache.TryGetValue(id, out var known) ? known : waysCache[id] = Visits.WaysOf(ds3, id);
-        var result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, buttons, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf, heldAnims, LeftOutOf, heldPeople, WaysOf);
+        var result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, buttons, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf, heldAnims, LeftOutOf, heldPeople, WaysOf, cast.IsPerson);
         if (heldNotes.Count > 0)
             spNote += (spNote.Length > 0 ? "\n  " : "") + $"held people's poses: {string.Join("; ", heldNotes.Distinct().Take(8))}";
         // Boss kits go through the same buttons, so their action button rows are written with the maps'.
@@ -394,7 +396,7 @@ public static class MapEvents
                 // Scripts that point at rows which were never written must not ship: fall back to leaving them out.
                 buttonNote = $"action buttons: FAILED to write rows ({ex.Message}); converting again without them";
                 flags = FlagMap.Load(flagPath);
-                result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, null, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf, heldAnims, LeftOutOf, heldPeople, WaysOf);
+                result = Convert(ds3Defs, erDefs, flags, slots, ds3Scripts, ds3Common, s => Template(s).Script, erCommon, null, spEffects, playable, music, texts, ds3Events, playerPoses, StateParts, PosesOf, heldAnims, LeftOutOf, heldPeople, WaysOf, cast.IsPerson);
                 MakeKits(null);
             }
         }
@@ -656,10 +658,15 @@ public static class MapEvents
         return ids;
     }
 
-    private static void AddPlayerAnims(SortedSet<int> ids, PorterContext ctx, GameArchives ds3, IReadOnlyList<MapSlots.Slot> slots)
+    /// <summary>And what the animations DS3 plays on the player and on people cast (PlayerEventAnims: the level-up kneel's 150 and 155) and show.</summary>
+    private static void AddPlayerAnims(SortedSet<int> spEffects, PorterContext ctx, GameArchives ds3, IReadOnlyList<MapSlots.Slot> slots, SortedSet<int>? pictures = null)
     {
-        // And the ones DS3's scripted player animations cast (PlayerEventAnims): the level-up kneel's 150 and 155.
-        try { ids.UnionWith(PlayerEventAnims.ScriptedEffects(ctx, ds3, slots)); }
+        try
+        {
+            var (cast, shown) = PlayerEventAnims.ScriptedEffects(ctx, ds3, slots);
+            spEffects.UnionWith(cast);
+            pictures?.UnionWith(shown);
+        }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Console.WriteLine($"player event animations: their SpEffects were not read ({ex.Message})"); }
     }
 
@@ -671,7 +678,7 @@ public static class MapEvents
     public static (SortedSet<int> Spawned, HashSet<int> Shown) ScriptPictures(PorterContext ctx, GameArchives archives, ParamStore ds3, IReadOnlyList<MapSlots.Slot> slots)
     {
         var ids = ScriptIds(ctx, archives, slots, [EventPort.Kind.Sfx, EventPort.Kind.SpEffect, EventPort.Kind.Behavior]);
-        AddPlayerAnims(ids[1], ctx, archives, slots);
+        AddPlayerAnims(ids[1], ctx, archives, slots, ids[0]);
         if (ds3.Get(ObjectActs.Ds3ParamName) is { } objects)
             ids[2].UnionWith(ObjectActs.WantedBehaviors(objects));
         return (ids[0], Ds3EffectRefs.Scripted(ds3, ids[1], ids[2]));

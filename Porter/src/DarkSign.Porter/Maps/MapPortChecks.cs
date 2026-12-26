@@ -91,6 +91,8 @@ public static partial class MapPortChecks
             yield return check;
         foreach (var check in PlayerEventChecks())
             yield return check;
+        foreach (var check in PeoplePoseChecks())
+            yield return check;
         foreach (var check in ShopChecks())
             yield return check;
         foreach (var check in GestureChecks())

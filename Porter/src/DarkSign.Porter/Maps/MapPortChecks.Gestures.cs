@@ -249,7 +249,7 @@ public static partial class MapPortChecks
         Expect(BitConverter.ToInt32(made[6].GetParameterBytes(false), 4) == 0 && BitConverter.ToInt32(made[7].GetParameterBytes(false), 4) == 100 && made[6].StartTime == 0.1f && made[6].GetParameterBytes(false).Length == 32,
             "DS3's steps are Elden Ring's (kind 15), a scuff a plain one, at DS3's times");
         Expect(dropped.Keys.SequenceEqual(["sound 8:6101"]), "a sound Elden Ring's player never makes stays out: " + string.Join(" ", dropped.Keys));
-        Expect(PlayerEventAnims.ConvertEvents(ds3, lengths, none, rows, [], [], samples).Select(e => e.Type).SequenceEqual([0, 67, 66, 129, 129, 129]), "a scripted animation has the sounds, not what only gestures hold");
+        Expect(PlayerEventAnims.ConvertEvents(ds3, lengths, none, rows, [], [], samples).Select(e => e.Type).SequenceEqual([0, 227, 67, 66, 129, 129, 129]), "a scripted animation has the sounds, not the flag only gestures hold");
 
         // The nearest Elden Ring gesture (93) stands in for Path of the Dragon: its loop tells the scripts so.
         TAE Tae(params TAE.Animation[] entries) => new() { Animations = [.. entries] };

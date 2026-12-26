@@ -74,32 +74,16 @@ public static class PeopleHeldAnims
     }
 
     /// <summary>
-    /// Every DS3 entity of the maps' characters -> its held animations (<see cref="Of"/>, read once per model); null for
-    /// an entity no map places. The player (10000) is left to <see cref="EventPort.HeldPlayerAnims"/>.
+    /// Every DS3 entity of the maps' characters (or group of one kind of them) -> its held animations (<see cref="Of"/>, read
+    /// once per model); null for an entity no map places. The player (10000) is left to <see cref="EventPort.HeldPlayerAnims"/>.
     /// </summary>
     public static Func<long, IReadOnlySet<long>?> Lookup(GameArchives ds3, IEnumerable<MapId> maps, List<string> notes)
     {
-        var models = new Dictionary<long, string>();
-        foreach (var id in maps.Distinct())
-        {
-            var path = MapPorter.MsbPath(id);
-            if (!ds3.Contains(path))
-                continue;
-            try
-            {
-                foreach (var part in MSB3.Read(ds3.Read(path)).Parts.Enemies)
-                    if (part.EntityID > 0 && !string.IsNullOrEmpty(part.ModelName))
-                        models.TryAdd(part.EntityID, part.ModelName);
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                notes.Add($"{id}: characters not read ({ex.Message})");
-            }
-        }
+        var cast = PeoplePoses.CastOf(ds3, maps, notes);
         var byModel = new Dictionary<string, IReadOnlySet<long>>(StringComparer.OrdinalIgnoreCase);
         return entity =>
         {
-            if (!models.TryGetValue(entity, out var model))
+            if (cast.ModelOf(entity) is not { } model)
                 return null;
             lock (byModel)
             {

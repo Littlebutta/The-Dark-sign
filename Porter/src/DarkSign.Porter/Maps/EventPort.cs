@@ -28,7 +28,7 @@ public sealed class EventPort
     /// <remarks>MusicRegion: a value an event uses only as the region of DS3's music lines (the shared boss events'
     /// track regions). The lines that start the event pass the region's switch flag there instead
     /// (<see cref="MapMusic.Plan.SwitchFor"/>), and the event's music lines set that flag.</remarks>
-    public enum Kind { Other, Entity, Flag, FlagRangeStart, FlagRangeEnd, Event, Area, Block, PackedMap, Cutscene, SpEffect, WarpPoint, ActionButton, SignType, ObjAct, MusicRegion, Message, PlaceName, NpcName, ItemLot, Think, Behavior, Sfx, Camera, Sound, Banner, MapContact, Gesture, Shake }
+    public enum Kind { Other, Entity, Flag, FlagRangeStart, FlagRangeEnd, Event, Area, Block, PackedMap, Cutscene, SpEffect, WarpPoint, ActionButton, SignType, ObjAct, MusicRegion, Message, PlaceName, NpcName, ItemLot, Think, Behavior, Sfx, Camera, Sound, Banner, MapContact, Gesture, Shake, Animation }
 
     private readonly Emedf _ds3, _er;
     private readonly IReadOnlyList<(MapId Ds3, MapId Er)> _maps;
@@ -425,6 +425,9 @@ public sealed class EventPort
         // "Play SE": sounds the port numbers itself (ScriptSounds).
         if (n == "sound id")
             return Kind.Sound;
+        // "Force Animation Playback", "Rotate Character": three numbers of the human body move (PeoplePoses.OwnNumbers).
+        if (n is "animation id" or "play animation id")
+            return Kind.Animation;
         // "Set Camera Vibration": the shake's number (CameraShakes).
         if (n == "vibration id")
             return Kind.Shake;
@@ -957,6 +960,8 @@ public sealed class EventPort
                 return Ds3Banners.Type(value);
             case Kind.Shake:
                 return CameraShakes.Number((int)value);
+            case Kind.Animation:
+                return value <= int.MaxValue ? PeoplePoses.Number((int)value) : value;
             case Kind.Sound:
                 if ((Ids ?? Ds3Ids.Current)?.Sound(value, ScriptSlot) is { } sound)
                 {
@@ -1539,7 +1544,7 @@ public sealed class EventPort
         var output = new byte[play.Length];
         foreach (var arg in play.Args)
             Emedf.Write(output, arg, arg.Name.Contains("Entity", StringComparison.OrdinalIgnoreCase) ? PlayerSceneWeapons.Player
-                : arg.Name.Contains("Animation", StringComparison.OrdinalIgnoreCase) ? anim
+                : arg.Name.Contains("Animation", StringComparison.OrdinalIgnoreCase) ? PeoplePoses.Number(anim)
                 : arg.Type == 6 ? BitConverter.SingleToInt32Bits(1f) : 0);
         return new EMEVD.Instruction(play.Bank, play.Id, output);
     }
@@ -1810,14 +1815,42 @@ public sealed class EventPort
     /// holding the pose: "has" always holds and "lacks" never does (<see cref="Constant"/>).
     /// </para>
     /// <para>
-    /// The same goes for the people who strike the poses. Their ported bodies play their own clips, which don't cast
-    /// DS3's pose effects either. The Fire Keeper's level-up gesture (common_func 20006006, her animation 20000) waits
+    /// The same goes for the characters with a body of their own who strike the poses. Their ported bodies play their own
+    /// clips, which don't cast DS3's pose effects either. The Fire Keeper's level-up gesture (common_func 20006006, her animation 20000) waits
     /// for the talk to end and plays her closing animation 20001 only if she still "has 150"; when she lacks it, the
     /// event counts the gesture as broken, turns the flag off and plays nothing, so she stayed in the gesture after
-    /// the player left (1.0.913 playtest). Any character's check of a pose effect gets the fixed answer.
+    /// the player left (1.0.913 playtest). Any such character's check of a pose effect gets the fixed answer.
+    /// </para>
+    /// <para>
+    /// People with the player's body (<see cref="IsPerson"/>) are asked for real: they play DS3's poses, which cast the
+    /// effects.
     /// </para>
     /// </summary>
     public IReadOnlySet<long>? PlayerPoses { get; init; }
+
+    /// <summary>
+    /// Whether a DS3 entity is a person with the player's body (<see cref="PeoplePoses.Cast"/>), who holds DS3's poses and
+    /// their effects since 26 Dec 2026. Up to then everybody "had" every pose effect, so what waits for a person to leave
+    /// a pose never came: m31's flag 73100374 stayed on for as long as Siegward was there. Null: nobody is.
+    /// </summary>
+    public Func<long, bool>? IsPerson { get; init; }
+
+    /// <summary>How many "IF Character Has SpEffect" lines about a pose are asked of the people themselves.</summary>
+    public int PersonPoseChecks { get; private set; }
+
+    /// <summary>
+    /// Whether a line about pose effects asks people alone (the literal character, or every one the event is started with)
+    /// and all the effects it names have a row here.
+    /// </summary>
+    private bool AsksPeople(EMEVD.Instruction ins, Emedf.Instr from, IReadOnlySet<long> paramBytes)
+    {
+        if (IsPerson is null)
+            return false;
+        List<long> who = [Emedf.Read(ins.ArgData, from.Args[1])];
+        if (paramBytes.Contains(from.Args[1].Offset))
+            who = SourceOf(from.Args[1]) is { } source ? [.. PassedValues(_event!.ID, source).Where(v => v > 0)] : [];
+        return who.Count > 0 && who.All(IsPerson) && EffectsAsked(ins, from, paramBytes) is { Count: > 0 } asked && asked.All(e => SpEffects?.Invoke(e) is not null);
+    }
 
     /// <summary>
     /// DS3 player animations that end in a held pose (<see cref="PlayerEventAnims.Held"/>): they never end by
@@ -1978,8 +2011,8 @@ public sealed class EventPort
     public int PlayerPoseChecks { get; private set; }
 
     /// <summary>
-    /// "IF Character Has SpEffect" (4[05]: group, entity, SpEffect, should have) asked of any character (the player, or
-    /// the person posing with them) about one of <see cref="PlayerPoses"/>, as a condition with the fixed answer; null
+    /// "IF Character Has SpEffect" (4[05]: group, entity, SpEffect, should have) asked of the player, or of a character with
+    /// a body of its own posing with them (<see cref="AsksPeople"/> for the rest), about one of <see cref="PlayerPoses"/>, as a condition with the fixed answer; null
     /// for any other line (an effect or answer passed into the event isn't known here and stays as written; a
     /// passed-in character is fine, as nobody here casts the pose effects).
     /// </summary>
@@ -2001,6 +2034,11 @@ public sealed class EventPort
         }
         else if (!PlayerPoses.Contains(Emedf.Read(ins.ArgData, from.Args[2])))
             return null;
+        if (AsksPeople(ins, from, paramBytes))
+        {
+            PersonPoseChecks++;
+            return null;
+        }
         bool shouldHave = Emedf.Read(ins.ArgData, from.Args[3]) != 0;
         // A person this event has just put into a pose of its own (a gesture) has left the pose they talk in: the talk
         // pose's effects are gone and the gesture's are held. DS3's 20006006 waits for "talk over and she has 155"
