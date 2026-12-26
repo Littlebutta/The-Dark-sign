@@ -243,7 +243,7 @@ public sealed class ChrSounds
 
         // Which bank holds which sample names: the bank of the sound's DS3 event file, else (no event, the name
         // rule) the character's own banks.
-        var own = ChrPort.Ds3AnimationSources(plan.Ds3.Chr).Select(c => $"fdp_c{c:D4}").ToList();
+        var own = new[] { plan.Ds3.Chr, plan.Ds3.Chr / 10 * 10 }.Concat(MoveOwners.Sources(_ds3, plan.Ds3.Chr)).Distinct().Select(c => $"fdp_c{c:D4}").ToList();
         var names = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         void Want(string fsb, string name)
         {

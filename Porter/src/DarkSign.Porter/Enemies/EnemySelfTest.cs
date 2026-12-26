@@ -85,21 +85,32 @@ public static class EnemySelfTest
             ranked[0].Template.Model == "c3500" && ranked[0].Match < ChrPort.MinBoneMatch && ranked[1].Match == 1);
         Check("a template with DS3's bones comes before a better-scoring one that cannot carry the DS3 model",
             ChrPort.PickTemplate(new ChrPort.Ds3Chr(1310, "Outrider Knight", false, [131000]), human with { Size = 4 }, [knight, skeletonEnemy], e => e.Model == "c4300" ? human : other with { Size = 4 })?.Template.Model == "c4300");
-        var hollow = new ChrPort.Shape(["Master", "RootPos", "Pelvis"], [-1, 0, 1], 2.7f, 1.6f, 323);
-        var donors = ChrPort.PickAnimationDonors(new Dictionary<int, ChrPort.Shape>
+        // Whose moves a character plays (MoveOwners): the NpcParam row it is placed with names them, not its number, and a binder may name a second one.
+        var ownerDef = new PARAMDEF { ParamType = "NPC_PARAM_ST" };
+        ownerDef.Fields.Add(new PARAMDEF.Field(ownerDef, PARAMDEF.DefType.s16, MoveOwners.Field));
+        var owners = new PARAM { Rows = [] };
+        foreach (var (id, owner) in new[] { (107100, -1), (107300, 1070), (110000, -1), (110500, -1), (110600, 1105), (128000, 1280), (128010, -1), (613000, 2270) })
         {
-            [1100] = hollow, [1101] = hollow with { Moves = 323 }, [1105] = hollow with { Size = 3.6f, Head = 2.2f, Moves = 250 },
-            [1430] = hollow with { Moves = 0 }, [1445] = hollow with { Size = 3.6f, Head = 2.2f, Moves = 0 },
-            [2020] = new(["Master", "Root", "Tail"], [-1, 0, 1], 2f, 0, 81), [2290] = new(["master", "root", "tail"], [-1, 0, 1], 2f, 0, 0),
-            [3000] = new(["Master", "Root", "Tail"], [-1, 0, 0], 2f, 0, 0), [1240] = new(["Master"], [-1], 0, 0, 0),
-        });
-        Check($"shared moves: a DS3 character with no animations plays those of the character with its skeleton, the one of its size ({string.Join(",", donors.OrderBy(d => d.Key).Select(d => $"{d.Key}>{d.Value}"))})",
-            donors.Count == 3 && donors[1430] == 1100 && donors[1445] == 1105 && donors[2290] == 2020);
-        ChrPort.AnimationDonors[1430] = 1100;
-        bool sourcesOk = ChrPort.Ds3AnimationSources(1431).SequenceEqual([1431, 1430]) && ChrPort.Ds3AnimationSources(1430).SequenceEqual([1430, 1100]);
-        ChrPort.AnimationDonors.Clear();
-        Check("shared moves: the donor's binders are read after the character's own and its base's; the a999 placeholder is no move",
-            sourcesOk && ChrPort.IsMoveFile("a000_003000.hkx") && !ChrPort.IsMoveFile("a999_999999.hkx") && !ChrPort.IsMoveFile("skeleton.hkx"));
+            var row = new PARAM.Row(id, "", ownerDef);
+            row.Cells[0].Value = (short)owner;
+            owners.Rows.Add(row);
+        }
+        MoveOwners.Learn(owners, [(1071, [107300]), (1105, [110500])]);
+        var opened = new List<int>();
+        List<BinderFile> OwnerBinder(int chr)
+        {
+            opened.Add(chr);
+            return chr == 1105 ? [new BinderFile(Binder.FileFlags.Flag1, MoveOwners.SecondFile, @"N:\FDP\data\chr\ref_c1100.txt", []), new BinderFile(Binder.FileFlags.Flag1, 1_000_003_000, "a000_003000.hkx", [1])]
+                : [new BinderFile(Binder.FileFlags.Flag1, 1_000_003_000, "a000_003000.hkx", [2])];
+        }
+        var (ownerFiles, ownerSources) = MoveOwners.Read(1106, OwnerBinder);
+        bool ownersOk = MoveOwners.Of(1071) == 1070 && MoveOwners.Of(1106) == 1105 && MoveOwners.Of(1105) == 1105 && MoveOwners.Of(1280) == 1280 && MoveOwners.Of(6130) == 2270 && MoveOwners.Of(9999) == 9999;
+        MoveOwners.Learn(null);
+        Check("whose moves: DS3's row names the character whose files are opened in place of its own, and that binder a second one, whose moves come after",
+            ownersOk && ownerSources.SequenceEqual([1105, 1100]) && opened.SequenceEqual([1105, 1100]) && ownerFiles.Select(f => f.Bytes.FirstOrDefault()).SequenceEqual(new byte[] { 0, 1, 2 })
+            && MoveOwners.Of(1106) == 1106 && MoveOwners.Second([new BinderFile(Binder.FileFlags.Flag1, 6_000_000, @"c1100.txt", [])]) is null);
+        Check("a move's file: the a999 placeholder of an empty binder is none",
+            ChrPort.IsMoveFile("a000_003000.hkx") && !ChrPort.IsMoveFile("a999_999999.hkx") && !ChrPort.IsMoveFile("skeleton.hkx"));
         var lostMoves = new Dictionary<(int Section, int Id), ChrPort.Ds3Move>
         {
             [(0, 0)] = new([], (0, 0)), [(0, 3000)] = new([], (0, 3000)), [(0, 3001)] = new([], (0, 3000)),
@@ -745,14 +756,11 @@ public static class EnemySelfTest
             undrawnBack is { Header.Version: 0x2001A, Meshes.Count: 0, Materials.Count: 0, GXLists.Count: 0, Nodes.Count: 2, Dummies.Count: 1 }
             && undrawnBack.Dummies[0].ReferenceID == 100 && undrawnBack.Skeletons.AllSkeletons.Count == 2 && !ChrPort.HasBody(undrawnBack));
 
-        // Variants: Elden Ring's c3061 keeps its animations in c3060, DS3's c2191 plays c2190's (2026-11-07: 21 ports on
-        // c3061 had 0 DS3 animations).
+        // Variants: Elden Ring's c3061 keeps its animations in c3060 (2026-11-07: 21 ports on c3061 had 0 DS3 animations).
         var anims = new Dictionary<int, int> { [3060] = 190, [4150] = 117 };
         Check("a template without animations is built from its base (c3061 -> c3060), one with its own stays (c4150)",
             ChrPort.FileChr(3061, c => anims.GetValueOrDefault(c)) == 3060 && ChrPort.FileChr(4150, c => anims.GetValueOrDefault(c)) == 4150
             && ChrPort.FileChr(5021, c => anims.GetValueOrDefault(c)) == -1);
-        Check("DS3 animations come from the character, then its base (c2191 -> c2191, c2190)",
-            ChrPort.Ds3AnimationSources(2191).SequenceEqual([2191, 2190]) && ChrPort.Ds3AnimationSources(2190).SequenceEqual([2190]));
 
         // The model: Elden Ring's node flags, culling boxes and a plain character material per set of DS3 textures.
         Check("DS3 cut-out materials are told by the words after the shader's name",

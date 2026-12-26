@@ -183,7 +183,7 @@ public sealed class ChrEffects
                 bnd.Files.AddRange(all.OrderBy(f => f.Name, StringComparer.Ordinal));
                 return bnd;
             }
-            var ds3Paths = full.SelectMany(p => ChrPort.Ds3AnimationSources(p.Ds3.Chr)).Select(c => $"/chr/c{c:D4}.anibnd.dcx").Prepend("/chr/c0000.anibnd.dcx");
+            var ds3Paths = full.SelectMany(p => MoveOwners.Sources(ds3, p.Ds3.Chr)).Select(c => $"/chr/c{c:D4}.anibnd.dcx").Prepend("/chr/c0000.anibnd.dcx");
             var erPaths = full.Select(p => $"/chr/c{p.TemplateChr:D4}.anibnd.dcx").Prepend("/chr/c0000.anibnd.dcx");
             var ds3Taes = Taes(ds3, ds3Paths);
             var erTaes = Taes(er, erPaths);

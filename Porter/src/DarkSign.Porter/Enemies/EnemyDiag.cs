@@ -721,11 +721,7 @@ public static partial class EnemyDiag
         {
             try
             {
-                var files = ChrPort.Ds3AnimationSources(c.Chr).SelectMany(chr => ds3.Entries
-                        .Where(e => e.Path is { } p && Regex.IsMatch(ItemText.Leaf(p), $@"^c{chr:D4}(_.*)?\.anibnd\.dcx$", RegexOptions.IgnoreCase))
-                        .OrderBy(e => e.Path, StringComparer.Ordinal)
-                        .SelectMany(e => BND4.Read(ds3.Read(e.Path!)).Files))
-                    .ToList();
+                var files = MoveOwners.Files(ds3, c.Chr);
                 var skeletonFile = files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals("skeleton.hkx", StringComparison.OrdinalIgnoreCase));
                 string bones = "", size = "0\t0\t0";
                 int count = 0;

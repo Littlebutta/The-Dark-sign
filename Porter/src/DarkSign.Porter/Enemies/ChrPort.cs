@@ -529,15 +529,10 @@ public static partial class ChrPort
         // DS3's skeletons are in its animation binders (large): read side by side, once.
         var ds3Shapes = new ConcurrentDictionary<int, Shape?>();
         Parallel.ForEach(characters, Parallelism.Options, c => ds3Shapes[c.Chr] = Ds3ShapeOf(ds3Archives, c.Chr));
-        // Characters with no moves of their own play those of the character with their skeleton (PickAnimationDonors).
-        AnimationDonors.Clear();
-        foreach (var (chr, donor) in PickAnimationDonors(ds3Shapes.Where(p => p.Value is { Unseen: false }).ToDictionary(p => p.Key, p => p.Value!)))
-        {
-            AnimationDonors[chr] = donor;
-            var name = characters.FirstOrDefault(c => c.Chr == chr)?.Name ?? "";
-            var donorName = characters.FirstOrDefault(c => c.Chr == donor)?.Name ?? "";
-            notes.Add($"c{chr:D4} {name}: DS3 gives it no animations of its own; it plays c{donor:D4} {donorName}'s (the same skeleton)");
-        }
+        foreach (var c in characters.Where(c => MoveOwners.Of(c.Chr) != c.Chr))
+            notes.Add($"c{c.Chr:D4} {c.Name}: has the moves, behaviour and script of c{MoveOwners.Of(c.Chr):D4} {characters.FirstOrDefault(o => o.Chr == MoveOwners.Of(c.Chr))?.Name}, as DS3's NpcParam says");
+        foreach (var c in characters.Where(c => ds3Shapes[c.Chr] is { Unseen: false, Moves: <= 0 }))
+            notes.Add($"FAIL c{c.Chr:D4} {c.Name}: DS3's files have no moves for it (looked in {string.Join(", ", MoveOwners.Sources(ds3Archives, c.Chr).Select(s => $"c{s:D4}.anibnd"))}); it keeps its template's");
         var ids = AssignIds(characters.Select(c => c.Chr), n => erArchives.Contains($"/chr/c{n:D4}.chrbnd.dcx"));
 
         var plans = new List<Plan>();
@@ -1295,6 +1290,7 @@ public static partial class ChrPort
                     byChr[chr] = known with { Boss = true };
             }
         }
+        MoveOwners.Learn(ds3Npc, byChr.Values.Select(c => (c.Chr, (IEnumerable<int>)c.NpcParams)));
         return byChr.Values.ToList();
     }
 
@@ -1357,7 +1353,7 @@ public static partial class ChrPort
         return new Shape(model, []);
     }
 
-    /// <summary>A DS3 character's shape: its animation skeleton (its own or its base's); its model's bones without one; null without a model.</summary>
+    /// <summary>A DS3 character's shape: the skeleton it moves on (<see cref="MoveOwners"/>); its model's bones without one; null without a model.</summary>
     public static Shape? Ds3ShapeOf(GameArchives ds3, int chr)
     {
         bool unseen = false;
@@ -1370,23 +1366,13 @@ public static partial class ChrPort
         }
         try
         {
-            Shape? found = null;
-            int moves = 0;
-            foreach (int source in new[] { chr, chr / 10 * 10 }.Distinct())
-                foreach (var entry in ds3.Entries.Where(e => e.Path is { } p && Regex.IsMatch(ItemText.Leaf(p), $@"^c{source:D4}(_.*)?\.anibnd\.dcx$", RegexOptions.IgnoreCase))
-                             .OrderBy(e => e.Path, StringComparer.Ordinal))
-                {
-                    var files = BND4.Read(ds3.Read(entry.Path!)).Files;
-                    moves += files.Count(f => IsMoveFile(ItemText.Leaf(f.Name)));
-                    if (found is null && files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals("skeleton.hkx", StringComparison.OrdinalIgnoreCase)) is { } file)
-                    {
-                        var s = AnimPort.ReadDs3Skeleton(file.Bytes);
-                        var (size, head) = RestSize(s.Names, s.Parents, s.ReferencePose.Select(t => (t.Translation, t.Rotation)).ToList());
-                        found = new Shape(s.Names, s.Parents, size, head);
-                    }
-                }
-            if (found is not null)
-                return found with { Moves = moves, Unseen = unseen };
+            var files = MoveOwners.Files(ds3, chr);
+            if (files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals("skeleton.hkx", StringComparison.OrdinalIgnoreCase)) is { } file)
+            {
+                var s = AnimPort.ReadDs3Skeleton(file.Bytes);
+                var (size, head) = RestSize(s.Names, s.Parents, s.ReferencePose.Select(t => (t.Translation, t.Rotation)).ToList());
+                return new Shape(s.Names, s.Parents, size, head, files.Count(f => IsMoveFile(ItemText.Leaf(f.Name)))) { Unseen = unseen };
+            }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -1663,61 +1649,12 @@ public static partial class ChrPort
         return copied;
     }
 
-    /// <summary>The DS3 characters whose animations a DS3 character can play: itself, then its base (c2191 -> c2190).</summary>
-    public static int[] Ds3AnimationSources(int chr)
-    {
-        var sources = new List<int> { chr, chr / 10 * 10 };
-        if (AnimationDonors.TryGetValue(chr, out var donor))
-            sources.AddRange([donor, donor / 10 * 10]);
-        return sources.Distinct().ToArray();
-    }
-
-    /// <summary>
-    /// The files of a DS3 character's animation binders. A variant (c2191) plays its base's animations (c2190): its own
-    /// files first, then the base's.
-    /// </summary>
-    internal static List<BinderFile> Ds3AnimationFiles(GameArchives ds3, int chr) =>
-        Ds3AnimationSources(chr).SelectMany(source => ds3.Entries
-                .Where(e => e.Path is { } p && Regex.IsMatch(ItemText.Leaf(p), $@"^c{source:D4}(_.*)?\.anibnd\.dcx$", RegexOptions.IgnoreCase))
-                .OrderBy(e => e.Path, StringComparer.Ordinal)
-                .SelectMany(e => BND4.Read(ds3.Read(e.Path!)).Files))
-            .ToList();
-
     /// <summary>The (section, ID) of a move file's name (<see cref="IsMoveFile"/>): a001_003000.hkx is (1, 3000).</summary>
     internal static (int Section, int Id) MoveKey(string leaf) =>
         AnimLeaf().Match(leaf) is { Success: true } m ? (int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value)) : default;
 
-    /// <summary>
-    /// DS3 characters with no animations of their own, and the character whose animations they play
-    /// (<see cref="PickAnimationDonors"/>), set while the plans are made.
-    /// </summary>
-    public static readonly ConcurrentDictionary<int, int> AnimationDonors = new();
-
     /// <summary>An animation file that is a move: "a000_003000.hkx", not the "a999_999999.hkx" placeholder an empty DS3 binder holds.</summary>
     public static bool IsMoveFile(string leaf) => AnimLeaf().Match(leaf) is { Success: true } m && m.Groups[1].Value != "999";
-
-    /// <summary>
-    /// DS3 gives some characters a model of their own and no moves: their animation binder holds a skeleton and a
-    /// placeholder clip, and they play another character's whole move set, the one with the very same skeleton. The
-    /// Undead Clerics of the Cemetery of Ash (c1430), the Devout of the Deep and Sage's Prentices (c1440-c1446) have
-    /// the Hollow Soldier's 104 bones (c1100: 323 animations), the Irithyll Dog (c2290) the Undead Dog's 54 (c2020).
-    /// Up to 1.0.479 the port looked only in a character's own binders and its base's (c2191 -> c2190), found no DS3
-    /// move for these seven, and left them every animation and move event of their Elden Ring template: the Giant
-    /// Beast Skeleton's and the Large Stray's moves on DS3 bodies, with DS3's AI asking for attacks they didn't have.
-    /// <para>The donor of a character without moves is the character with moves whose skeleton has the same bones
-    /// under the same parents; between several, the one that stands as tall (the Large Hollow Soldier has the Hollow
-    /// Soldier's bones), then the one with the most animations, then the lowest ID. None when no skeleton matches.</para>
-    /// </summary>
-    public static Dictionary<int, int> PickAnimationDonors(IReadOnlyDictionary<int, Shape> shapes)
-    {
-        static string Key(Shape s) => string.Join('|', s.Names.Select((n, i) => $"{n.ToLowerInvariant()}>{(i < s.Parents.Count ? s.Parents[i] : -2)}"));
-        var withMoves = shapes.Where(p => p.Value.Moves > 0 && p.Value.Names.Count > 1).GroupBy(p => Key(p.Value)).ToDictionary(g => g.Key, g => g.ToList());
-        var donors = new Dictionary<int, int>();
-        foreach (var (chr, shape) in shapes.Where(p => p.Value.Moves == 0 && p.Value.Names.Count > 1).OrderBy(p => p.Key))
-            if (withMoves.TryGetValue(Key(shape), out var same))
-                donors[chr] = same.OrderByDescending(d => Math.Round(SizeMatch(d.Value, shape), 2)).ThenByDescending(d => d.Value.Moves).ThenBy(d => d.Key).First().Key;
-        return donors;
-    }
 
     /// <summary>Whether a model draws anything: meshes with faces, materials and a GX list to give them.</summary>
     public static bool HasBody(FLVER2 flver) =>
@@ -2012,7 +1949,7 @@ public static partial class ChrPort
             // his stand-up 20002, which starts his fight), not the template's (EventChains).
             if (hks >= 0)
             {
-                var ds3Hks = $"/action/script/c{x:D4}.hks";
+                var ds3Hks = $"/action/script/c{MoveOwners.Of(x):D4}.hks";
                 var (changed, note) = EventChains.Apply(files.Outputs[hks].Bytes, ds3.Contains(ds3Hks) ? ds3.Read(ds3Hks) : null,
                     () => binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var beh) ? EventChains.GraphEvents(beh.Bnd) : []);
                 if (changed is not null)
@@ -2098,7 +2035,8 @@ public static partial class ChrPort
     {
         bool canReact = reacts;
         reacts = false;
-        var ds3Files = Ds3AnimationFiles(ds3, x);
+        var ds3Files = MoveOwners.Files(ds3, x);
+        notes.Add($"DS3's moves read from {string.Join(" and ", MoveOwners.Sources(ds3, x).Select(c => $"c{c:D4}.anibnd"))}");
         var ds3SkeletonFile = ds3Files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals("skeleton.hkx", StringComparison.OrdinalIgnoreCase));
         if (ds3SkeletonFile is null)
         {
@@ -2189,7 +2127,7 @@ public static partial class ChrPort
         if (binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var rigBehbnd))
             try
             {
-                var ds3Path = $"/chr/c{x:D4}.behbnd.dcx";
+                var ds3Path = $"/chr/c{MoveOwners.Of(x):D4}.behbnd.dcx";
                 if (!ds3.Contains(ds3Path))
                     throw new FileNotFoundException($"DS3 has no {ds3Path}");
                 var rig = ChrRig.Port(rigBehbnd.Bnd, BND4.Read(ds3.Read(ds3Path)),

@@ -32,6 +32,7 @@ public static class EnemyBonesDiag
         using var ds3 = ctx.OpenArchives(PorterGame.DarkSouls3);
         if (args.Count == 1 && args[0].Equals("all", StringComparison.OrdinalIgnoreCase))
             return All(ctx, ds3);
+        MoveOwners.Learn(ctx.LoadParams(PorterGame.DarkSouls3).Get("NpcParam"));
         using var er = ctx.OpenArchives(PorterGame.EldenRing);
         int Chr(string s) => int.Parse(s.TrimStart('c', 'C'));
         int x = Chr(args[0]);
@@ -80,11 +81,7 @@ public static class EnemyBonesDiag
 
     private static (AnimPort.Ds3Skeleton Skeleton, List<BinderFile> Files)? Ds3Anims(GameArchives ds3, int x)
     {
-        var files = ChrPort.Ds3AnimationSources(x).SelectMany(chr => ds3.Entries
-                .Where(e => e.Path is { } p && Regex.IsMatch(ItemText.Leaf(p), $@"^c{chr:D4}(_.*)?\.anibnd\.dcx$", RegexOptions.IgnoreCase))
-                .OrderBy(e => e.Path, StringComparer.Ordinal)
-                .SelectMany(e => BND4.Read(ds3.Read(e.Path!)).Files))
-            .ToList();
+        var files = MoveOwners.Files(ds3, x);
         var sk = files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals("skeleton.hkx", StringComparison.OrdinalIgnoreCase));
         return sk is null ? null : (AnimPort.ReadDs3Skeleton(sk.Bytes), files);
     }
