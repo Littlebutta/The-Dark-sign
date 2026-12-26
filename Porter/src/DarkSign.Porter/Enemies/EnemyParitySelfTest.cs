@@ -41,6 +41,15 @@ public static class EnemyParitySelfTest
             Found(Of(good, moves), Er(10, false)) == "effects without a row 2" && Found(Of(good, moves), Er(99)) == "attacks without a row 1"
             && Found(Of(good, moves), new((_, _) => true, _ => true)) == "attacks DS3 has no row for 1");
 
+        // The Greatwood's step at its dummy poly 20, as the port writes it, and the two ways it was wrong until PR 703.
+        TAE.Event Sound(int id, params int[] rest) => new(0.7f, 0.8f, 129, 0, [.. BitConverter.GetBytes(1), .. BitConverter.GetBytes(id), .. rest.SelectMany(BitConverter.GetBytes)], false);
+        var steps = Of(Move(first, second, shot, flag, effect, step, Sound(518001101, 20, -1, 0, 0, 0, 0)), moves);
+        string Heard(params int[] rest) => string.Join(" | ", EnemyParity.Compare(steps, Of(Move(first, second, shot, flag, ported, step, Sound(711401101, rest)), moves), npcs, ds3Rows, Er(10)).Findings
+            .Select(f => $"{f.What} {f.Count}"));
+        check("enemies against DS3: a sound that plays twice, gets Elden Ring's footfall or comes from elsewhere on the body is found",
+            Heard(20, -1, 0, 1, -1, 255) == "" && Heard(20, -1, 0, 1, 711401101, 255) == "sounds with a second one over them 2"
+            && Heard(20, -1, 0, 1, 0, 255) == "sounds with a second one over them 2" && Heard(-1, -1, 0, 1, -1, 255) == "sounds at another place of the body, or held another way 2");
+
         // What DS3's graph plays: whole strings of the behaviour files, not the lists of paths beside them.
         BinderFile Havok(string name, string text) => new(Binder.FileFlags.Flag1, 0, name, Encoding.Latin1.GetBytes(text));
         var played = EnemyParity.Ds3Clips(new BND4

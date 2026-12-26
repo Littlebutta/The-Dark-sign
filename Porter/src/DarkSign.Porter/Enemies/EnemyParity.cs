@@ -98,6 +98,12 @@ public static partial class EnemyParity
     private static bool IsEffect(int type) => type is 66 or 67 or 302 or 331 or 401;
 
     /// <summary>
+    /// A number the port gives a sound: c70xx to c79xx's own, and the shared ones (<see cref="SoundPort.IdBase"/>). From
+    /// 999,000,000 on they are Elden Ring's own again (999996016, in its enemies' moves).
+    /// </summary>
+    private static bool IsPortedSound(int id) => id is >= 700_000_000 and < 800_000_000 or >= SoundPort.IdBase and < 999_000_000;
+
+    /// <summary>
     /// The comparison itself. <paramref name="npcs"/> are the character's NpcParam rows, DS3's and the port's;
     /// <paramref name="states"/> the clips the port's behaviour graph plays, <paramref name="ds3States"/> those DS3's plays and
     /// <paramref name="asked"/> the moves DS3's AI names (null: not known, not compared).
@@ -156,6 +162,7 @@ public static partial class EnemyParity
                          && !made.Events.Any(o => IsEffect(o.Type) && Near(o, e)))
                     Add("effects a move puts on its character lost", $"{name} SpEffect {id} at {Second(e.StartTime)}", false);
             }
+            Sounds(move, made, name);
             // A template's own marks may have no row in Elden Ring either (34); the port's numbers must.
             foreach (var e in made.Events.Where(e => IsEffect(e.Type)))
                 if (e.GetParameterBytes(false) is { Length: >= 4 } bytes && BitConverter.ToInt32(bytes, 0) is >= 1_000_000 and var id && !erRows.HasEffect(id))
@@ -176,6 +183,20 @@ public static partial class EnemyParity
         return (attacks, found.Select(f => new Finding(f.Key.What, f.Value.Count, string.Join("; ", f.Value.Take(6)), f.Key.Fail))
             .OrderByDescending(f => f.Fail).ThenByDescending(f => f.Count).ToList());
 
+        // A ported sound is known by its number: DS3's last five digits after the character's own.
+        void Sounds(ChrPort.Ds3Move move, ChrPort.Ds3Move made, string name)
+        {
+            var played = made.Events.Where(e => e.Type == 129 && SoundPort.Sound(e) is { } s && IsPortedSound(s.Id) && e.GetParameterBytes(false).Length >= 28).ToList();
+            foreach (var e in played.Where(e => BitConverter.ToInt32(e.GetParameterBytes(false), 24) >= 0))
+                Add("sounds with a second one over them", $"{name} sound {SoundPort.Sound(e)!.Value.Id} at {Second(e.StartTime)}");
+            foreach (var e in move.Events.Where(e => SoundPort.Sound(e) is not null))
+            {
+                var place = ChrEffects.SoundPlace.Of(e);
+                var same = played.Where(o => Near(o, e) && SoundPort.Sound(o)!.Value.Id % 100_000 == SoundPort.Sound(e)!.Value.Id % 100_000).ToList();
+                if (same.Count > 0 && same.All(o => ChrEffects.SoundPlace.Of(o) != place))
+                    Add("sounds at another place of the body, or held another way", $"{name} sound {SoundPort.Sound(e)!.Value.Id} at {Second(e.StartTime)}");
+            }
+        }
         static List<(int Type, int Judge, float Start, float End)> Attacks(ChrPort.Ds3Move move) =>
             move.Events.Where(e => Attack(e) is >= 0).Select(e => (e.Type, Attack(e)!.Value, e.StartTime, e.EndTime)).ToList();
         static List<(float Start, float End)> Times(List<(int Type, int Judge, float Start, float End)> all, (int, int) kind) =>

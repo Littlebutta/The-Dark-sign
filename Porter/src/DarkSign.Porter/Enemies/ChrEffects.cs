@@ -348,7 +348,7 @@ public sealed class ChrEffects
                 if (_sounds!.Map(s.Kind, s.Id) is not { } id)
                     return (Fate.Drop, e.Type, null);
                 // A sound that goes by the floor is a c-sound like the rest: its bank picks the variant.
-                return _fx.SoundEvent(s.Kind == FloorSoundKind ? 1 : s.Kind, id, _sounds.Loops(s.Kind, s.Id), SoundDummy(e)) is { } sound ? (Fate.Add, sound.Type, sound.Bytes) : (Fate.Drop, e.Type, null);
+                return _fx.SoundEvent(s.Kind == FloorSoundKind ? 1 : s.Kind, id, _sounds.Loops(s.Kind, s.Id), SoundPlace.Of(e)) is { } sound ? (Fate.Add, sound.Type, sound.Bytes) : (Fate.Drop, e.Type, null);
             }
             return (Fate.Other, e.Type, null);
         }
@@ -368,38 +368,67 @@ public sealed class ChrEffects
     /// A ported sound as an Elden Ring sound event: the game's own one-shot Wwise_PlaySound_BySlot (129) layout the
     /// weapon port found to play new sounds (see MovesetPort.SoundEvents), else the most common 128. loops: the
     /// sound loops until it is stopped, so it ends with the event as Elden Ring's own long sound events do.
+    /// <para>One sound event of DS3 plays one sound (1.15.2, 0x9b05f0). Elden Ring's plays two (2.7.2, 0x42b010): its own, and
+    /// right after it the second one it names (+20 kind, +24 number). Where that is 0 the program picks one by itself
+    /// from the last four digits of the first (0x4553c0): 1xxx to 4xxx, steps and landings in both games, get Elden Ring's
+    /// own footfall over them (c999 01 000 to 03 000; c998 in water for its giants). A number below 0 is neither, the only way to
+    /// have no second sound. Up to PR 703 the second sound was the ported one itself, so every cry, step and swing of a
+    /// ported enemy played twice at the same moment: twice as strong, and hollow wherever a sound has several takes.
+    /// (The weapons' sounds had the same until 1.0.410. Theirs stay at 0: for the player the program picks none.)</para>
     /// </summary>
-    internal (int Type, byte[] Bytes)? SoundEvent(int kind, int id, bool loops = false, int dummy = -1)
+    internal (int Type, byte[] Bytes)? SoundEvent(int kind, int id, bool loops = false, SoundPlace? place = null)
     {
         int type = _swingSample is not null ? 129 : 128;
         var layout = type == 129 ? _swingSample : _soundSample;
         if (layout is null || layout.Length < 8)
             return null;
+        var at = place ?? SoundPlace.Centre;
         var bytes = (byte[])layout.Clone();
         BitConverter.GetBytes(kind).CopyTo(bytes, 0);
         BitConverter.GetBytes(id).CopyTo(bytes, 4);
         if (type == 129 && bytes.Length >= 32)
         {
-            BitConverter.GetBytes((short)0).CopyTo(bytes, 16); // StateInfo
-            BitConverter.GetBytes(kind).CopyTo(bytes, 20);     // override sound: the ported one itself
-            BitConverter.GetBytes(id).CopyTo(bytes, 24);
-            bytes[28] = unchecked((byte)-1);                   // no weapon offset
-            BitConverter.GetBytes(-1).CopyTo(bytes, 12);       // SlotID: none
-            bytes[18] = loops ? (byte)1 : (byte)0;             // PlaybackBehaviorType: until the sound ends (a loop: with the event)
+            // Where the sound plays: DS3's own dummy poly when its event names one (the model is DS3's, so it has it), else
+            // the body's centre. Up to 1.0.973 every ported sound took the template's dummy poly, which DS3's model may not
+            // have: Darkeater Midir plays all of his 1,055 DS3 sound events at named dummy polys (800, 420, 400, 70, ...) on
+            // a Dragonkin Soldier template, and was silent.
+            BitConverter.GetBytes(at.Dummy).CopyTo(bytes, 8);
+            BitConverter.GetBytes(at.Slot).CopyTo(bytes, 12);
+            BitConverter.GetBytes((short)at.State).CopyTo(bytes, 16);
+            // PlaybackBehaviorType: until the sound ends. A loop goes with the event, and so does a sound held in a slot, which
+            // is what DS3's slots are for; every slot event of Elden Ring's own enemies says 1 as well.
+            bytes[18] = loops || at.Slot >= 0 ? (byte)1 : (byte)0;
+            BitConverter.GetBytes(kind).CopyTo(bytes, 20);
+            BitConverter.GetBytes(NoSecondSound).CopyTo(bytes, 24);
+            bytes[28] = unchecked((byte)-1); // no weapon offset
         }
-        // Where the sound plays: DS3's own dummy poly when its event names one (the model is DS3's, so it has it).
-        // Up to 1.0.973 every ported sound took the template's dummy poly, which DS3's model may not have: Darkeater
-        // Midir plays all of his 1,055 DS3 sound events at named dummy polys (800, 420, 400, 70, ...) on a Dragonkin
-        // Soldier template, and was silent. With no dummy poly named, the template's stays (what Gael and the
-        // others played with).
-        if (dummy >= 0)
-            BitConverter.GetBytes(dummy).CopyTo(bytes, 8);
         return (type, bytes);
     }
 
-    /// <summary>The dummy poly a DS3 sound event plays at: PlaySound_ByDummyPoly (131) names one at +8; -1 otherwise.</summary>
-    internal static int SoundDummy(TAE.Event e) =>
-        e.Type == 131 && e.GetParameterBytes(false) is { Length: >= 12 } b ? BitConverter.ToInt32(b, 8) : -1;
+    /// <summary>The second sound of a sound event that has none, not even the footfall Elden Ring would add.</summary>
+    internal const int NoSecondSound = -1;
+
+    /// <summary>
+    /// Where and when a DS3 sound event plays: the dummy poly (-1: the body's centre), the slot that holds the sound for as long
+    /// as the event lasts (-1: none, it plays out), and the state (stateInfo) the character must be in (0: any).
+    /// </summary>
+    internal readonly record struct SoundPlace(int Dummy, int Slot, int State)
+    {
+        public static readonly SoundPlace Centre = new(-1, -1, 0);
+
+        /// <summary>
+        /// PlaySound_DummyPoly (131) names a dummy poly at +8, PlaySound_ByStateInfo (129) all three (+8, +12, +16). Up to PR 703
+        /// only 131 was read: 1,800 sounds of the Curse-rotted Greatwood and Pontiff Sulyvahn came from the middle of their
+        /// bodies, the ones Friede, the Demon in Pain and Ariandel's wolves hold ran on after a move was broken off, and all
+        /// Winged Knights had the sound of those in the Grand Archives (<see cref="SpEffectPort.WingedState"/>).
+        /// </summary>
+        public static SoundPlace Of(TAE.Event e) => (e.Type, e.GetParameterBytes(false)) switch
+        {
+            (131, { Length: >= 12 } b) => Centre with { Dummy = BitConverter.ToInt32(b, 8) },
+            (129, { Length: >= 18 } b) => new(BitConverter.ToInt32(b, 8), BitConverter.ToInt32(b, 12), SpEffectPort.ErState(BitConverter.ToUInt16(b, 16))),
+            _ => Centre,
+        };
+    }
 
     private static string SfxBinder(int chr) => $"/sfx/sfxbnd_c{chr:D4}.ffxbnd.dcx";
 

@@ -184,6 +184,9 @@ public static class ChrEffectsSelfTest
         var unseeing = new[] { 16188, 16189, 16555, 16556 }.Select(id => erSp[sp.Port(id)] is { } r ? ParamDefaults.Int(r, "stateInfo") : -1).ToList();
         Check($"enemy SpEffects: the marks that keep Gael and Midir from seeing you are ported with Elden Ring's pair of states ({string.Join(" ", unseeing)})",
             unseeing.SequenceEqual([331, 332, 331, 332]));
+        Add(ds3Sp, 12180, "", ("stateInfo", SpEffectPort.WingedState), ("maxHpRate", 1f), ("physDefRate", 1f));
+        Check("enemy SpEffects: the mark of the Archives' Winged Knights keeps the state their moves' wing sound waits for",
+            erSp[sp.Port(12180)] is { } winged && ParamDefaults.Int(winged, "stateInfo") == SpEffectPort.WingedState);
         // Marks the game's shared behaviour script reads: DS3 5830 (a skeleton that rises again, with glowing eyes).
         Add(ds3Sp, 5830, "Skeleton revival", ("stateInfo", 143), ("spCategory", 110), ("categoryPriority", 2), ("EffectVfx0", 4000), ("maxHpRate", 1f), ("physDefRate", 1f));
         Add(ds3Sp, 5832, "Skeleton revival, no glow", ("stateInfo", 143), ("spCategory", 110), ("categoryPriority", 2), ("maxHpRate", 1f), ("physDefRate", 1f));
@@ -590,14 +593,21 @@ public static class ChrEffectsSelfTest
             numbers[(1, 110001001)] == 710001001 && numbers[(ChrEffects.FloorSoundKind, 110001001)] == 710099999 && numbers[(ChrEffects.FloorSoundKind, 110002001)] == 710002001
             && ChrSounds.Has(ChrEffects.FloorSoundKind) && !ChrSounds.Has(9));
         var sound = fx.SoundEvent(1, 900_128_000);
-        Check("enemy sounds: a ported sound plays through Elden Ring's one-shot sound event, naming itself as the sound to play",
-            sound is { Type: 129 } && BitConverter.ToInt32(sound.Value.Bytes, 4) == 900_128_000 && BitConverter.ToInt32(sound.Value.Bytes, 24) == 900_128_000
-            && BitConverter.ToInt32(sound.Value.Bytes, 12) == -1);
-        var atDummy = fx.SoundEvent(1, 900_128_000, false, ChrEffects.SoundDummy(new TAE.Event(0, 1, 131, 0, Ints(1, 621100100, 420, 0), false)));
-        Check("enemy sounds: a DS3 sound at a dummy poly (131, Midir's) plays at that dummy poly; one without keeps the template's",
-            atDummy is { Type: 129 } && BitConverter.ToInt32(atDummy.Value.Bytes, 8) == 420
-            && BitConverter.ToInt32(sound!.Value.Bytes, 8) == BitConverter.ToInt32(fx.SoundEvent(1, 1)!.Value.Bytes, 8)
-            && ChrEffects.SoundDummy(new TAE.Event(0, 1, 128, 0, Ints(1, 5, 0, 0), false)) == -1);
+        // Elden Ring's event has room for a second sound, and picks a footfall of its own where it is 0.
+        Check("enemy sounds: a ported sound plays once, through Elden Ring's one-shot sound event, with neither itself nor Elden Ring's footfall over it",
+            sound is { Type: 129 } && BitConverter.ToInt32(sound.Value.Bytes, 4) == 900_128_000 && BitConverter.ToInt32(sound.Value.Bytes, 24) < 0
+            && BitConverter.ToInt32(sound.Value.Bytes, 12) == -1 && sound.Value.Bytes[18] == 0);
+        string Place(int type, params int[] values) =>
+            fx.SoundEvent(1, 900_128_000, false, ChrEffects.SoundPlace.Of(new TAE.Event(0, 1, type, 0, Ints(values), false))) is { } s
+                ? $"{BitConverter.ToInt32(s.Bytes, 8)} {BitConverter.ToInt32(s.Bytes, 12)} {BitConverter.ToInt16(s.Bytes, 16)} {s.Bytes[18]}" : "none";
+        var places = new[]
+        {
+            Place(128, 1, 5, 0, 0), Place(131, 1, 621100100, 420, 0), Place(131, 1, 5, -1, 0), Place(129, 8, 518001101, 20, -1, 0, 0, 0, 0),
+            Place(129, 1, 604008007, 7, 1, 0, 0, 0, 0), Place(129, 1, 129007001, 5, -1, 65, 0, 0, 0),
+        };
+        Check($"enemy sounds: each plays where, for how long and in which state DS3's event says (centre, Midir's, centre, Greatwood's, a wolf's held one, the Archives' Winged Knights': {string.Join(", ", places)})",
+            places.SequenceEqual(["-1 -1 0 0", "420 -1 0 0", "-1 -1 0 0", "20 -1 0 0", "7 1 0 1", "5 -1 65 0"]));
+        Check("enemy sounds: a loop ends with its event", fx.SoundEvent(1, 5, true)!.Value.Bytes[18] == 1);
 
         // The NpcParam row.
         Add(ds3Sp, 7400, "NG+ Scaling - High Wall", ("maxHpRate", 1.5f), ("physDefRate", 1f));
