@@ -79,8 +79,8 @@ public static partial class MapPortChecks
             $"what all of Elden Ring's people carry, then DS3's effects and the health: {string.Join(" ", TemplateEffects.Effects(sirris))}");
         double RunRate(string field) => Convert.ToDouble(effects[RunRows.Base + health]?[field].Value ?? 0);
         Expect(RunRate("maxHpRate") == 1 && RunRate("maxMpRate") == 1 && RunRate("maxStaminaRate") == 1 && Convert.ToDouble(effects[health]!["maxHpRate"].Value) > 1.1
-               && RunRate("physicsDiffenceRate") == Convert.ToDouble(effects[health]!["physicsDiffenceRate"].Value) && RunRate("physicsDiffenceRate") != 1,
-            "in a DS3 run the curves for health, focus and stamina are DS3's already: the person's effect leaves those and keeps the rest");
+               && Math.Abs(RunRate("magicDiffenceRate") - 117 / 127d) < 1e-5 && Math.Abs(RunRate("physicsDiffenceRate") - levels.Rates(RunRows.CurvesInRun(erGraph, ds3Graph), ds3Graph)[3]) < 1e-5 && RunRate("physicsDiffenceRate") > 1,
+            "in a DS3 run the curves for health, focus, stamina and magic defence are DS3's already: the person's effect makes up the rest, the vitality in the defence against blows");
         double total = PeopleStats.Health(erGraph, 27) * Convert.ToDouble(effects[health]!["maxHpRate"].Value) * 1.2;
         Expect(Math.Abs(total - 1200) < 1 && Get(effects[health], "fakeTargetIgnore") == 0, $"DS3's health: 1000 at vigor 27, times her 1.2 ({total:0})");
         // 174 attribute points and 17 strength: 110 + 5 of 13.5 for 20 vitality in DS3, 120.9 + 5.7 in Elden Ring; 10 intelligence is 6.7 there, 20 here.

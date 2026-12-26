@@ -59,7 +59,7 @@ public sealed class PeopleStats
     private static readonly HashSet<int> LipSync = [9630, 9631, 9632];
 
     private readonly PARAM _ds3Npc, _erNpc;
-    private readonly PARAM? _effects, _ds3Graph, _erGraph;
+    private readonly PARAM? _effects, _ds3Graph, _erGraph, _erGraphInRun;
     private readonly HashSet<int> _everyones;
 
     public int Rows, Effects, EffectsMissing, Cleared, Healths, Drops;
@@ -69,6 +69,7 @@ public sealed class PeopleStats
     internal PeopleStats(PARAM erNpc, PARAM ds3Npc, PARAM? effects, PARAM? erGraph, PARAM? ds3Graph)
     {
         (_erNpc, _ds3Npc, _effects, _erGraph, _ds3Graph) = (erNpc, ds3Npc, effects, erGraph, ds3Graph);
+        _erGraphInRun = erGraph is null ? null : RunRows.CurvesInRun(erGraph, ds3Graph);
         _everyones = Everyones(erNpc);
     }
 
@@ -163,8 +164,9 @@ public sealed class PeopleStats
 
     /// <summary>
     /// The effect that turns what Elden Ring makes of a person's levels into what DS3 does (<see cref="PeopleLevels"/>: vigor 27 is
-    /// 871 health and 1,000), its row added on first use. In a DS3 run Elden Ring's curves for health, focus and stamina are DS3's
-    /// (<see cref="RunRows"/>), so the row's version for it leaves those alone. 0 when the levels aren't known or the games agree.
+    /// 871 health and 1,000), its row added on first use. In a DS3 run many of Elden Ring's curves are DS3's
+    /// (<see cref="RunRows"/>), so the row's version for it has only what is left to make up: nothing for health, focus and stamina.
+    /// 0 when the levels aren't known or the games agree.
     /// </summary>
     public int LevelsEffect(PeopleLevels? known, int ds3Row)
     {
@@ -186,8 +188,9 @@ public sealed class PeopleStats
                 ParamDefaults.Set(row, PeopleLevels.Fields[i], rates[i]);
             _effects.Rows.Add(row);
             var run = PeopleArmour.CopyRow(_effects, row, RunRows.Base + id, row.Name);
-            foreach (var field in PeopleLevels.Fields.Take(PeopleLevels.ByOneCurve))
-                ParamDefaults.Set(run, field, 1);
+            var left = levels.Rates(_erGraphInRun, _ds3Graph);
+            for (int i = 0; i < left.Length; i++)
+                ParamDefaults.Set(run, PeopleLevels.Fields[i], left[i]);
             _effects.Rows.Add(run);
             _effects.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         }
