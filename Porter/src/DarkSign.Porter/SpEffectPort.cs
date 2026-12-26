@@ -661,7 +661,7 @@ public sealed class SpEffectPort
 
     /// <summary>
     /// What ends an effect early (deleteCriteriaDamage) when that is a hit with fire. DS3 has a bit for it, on frostbite, the
-    /// Infested Corpses' maggots (5100, 5105) and Flash Sweat's row (DS3 1.15.2 +0x9fe3a0); Elden Ring a number for each kind of
+    /// Infested Corpses' maggots (5100, 5105) and one no spell uses (DS3 1.15.2 +0x9fe3a0); Elden Ring a number for each kind of
     /// hit (2.7.2 +0x4f7670), 9 on its own frostbite. Up to PR 693 only frostbite had it, by Elden Ring's row.
     /// </summary>
     private const int EndsByFire = 9;
