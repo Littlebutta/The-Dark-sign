@@ -498,9 +498,12 @@ public static partial class MovesetPort
             // the events step points them at their converted IDs (EventPort.Kind.Sfx, Ds3Ids).
             try
             {
-                var scriptEffects = Maps.MapEvents.ScriptIds(ctx, ds3Archives, Maps.MapSlots.All.Where(s => !s.Probe).ToList(), Maps.EventPort.Kind.Sfx);
+                var (scriptEffects, shown) = Maps.MapEvents.ScriptPictures(ctx, ds3Archives, ds3, Maps.MapSlots.All.Where(s => !s.Probe).ToList());
                 mapEffects.UnionWith(scriptEffects);
                 notes.Add($"map effects: the scripts spawn {scriptEffects.Count} effects by ID");
+                // And what shows of the SpEffects they give and of the shots they fire (traps).
+                mapEffects.UnionWith(shown);
+                notes.Add($"map effects: {shown.Count} more shown by what the scripts put on characters and by the shots of traps");
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
@@ -1875,7 +1878,7 @@ public static partial class MovesetPort
 /// Ports the DS3 attack data a weapon's hits use: its BehaviorParam_PC rows (one per hit, by behaviour variation and
 /// judge ID) and the AtkParam_Pc rows they point at, copying every field both games have by name.
 /// </summary>
-public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behaviorParam = "BehaviorParam_PC", string attackParam = "AtkParam_Pc")
+public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behaviorParam = AttackParamPort.PlayerBehaviors, string attackParam = AttackParamPort.PlayerAttacks)
 {
     // Weapons use the player's params; the enemy port (Enemies/ChrPort.cs) passes BehaviorParam and AtkParam_Npc.
     private readonly PARAM _erBehavior = er.Get(behaviorParam)!, _ds3Behavior = ds3.Get(behaviorParam)!;
@@ -1893,11 +1896,41 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
             // An effect that sets off a behaviour row (Vordt's frost breath, Wolnir's miasma, the health Lifehunt Scythe steals,
             // the pulse of the Lothric War Banner) names the ported one.
             if (value is not null)
-                value.BehaviorRows ??= PortScriptRow;
+                value.BehaviorRows ??= PortEffectRow;
         }
     }
 
     private readonly SpEffectPort? _effects;
+
+    /// <summary>
+    /// The behaviour row an effect sets off by its ID (SpEffectParam behaviorId). It is looked up in the table of whoever
+    /// carries the effect: BehaviorParam_PC for the player and for people, BehaviorParam for every other character, and DS3
+    /// has the row in the table that is asked: Vordt's breath 1040 in the enemies', the Holy Soulmass of Halflight (a person)
+    /// 40000 in the player's, the Soul of Cinder's 1100 in both, with a shot for each. Elden Ring's own effects do the same (its
+    /// poison: 2105 in both). Up to PR 694 only the table of the step that ported the effect was looked at, so nothing an
+    /// effect sets off came along for a person the enemy step ported.
+    /// </summary>
+    private int PortEffectRow(int ds3Row)
+    {
+        int own = PortScriptRow(ds3Row), other = OtherTable()?.PortScriptRow(ds3Row) ?? -1;
+        return own > 0 ? own : other;
+    }
+
+    /// <summary>The same port over the other pair of tables: the enemies' for a weapon's, the player's for an enemy's.</summary>
+    private AttackParamPort? OtherTable()
+    {
+        if (_otherTable is not null || Bullets is not { } bullets)
+            return _otherTable;
+        bool enemy = attackParam == EnemyAttacks;
+        string behavior = enemy ? PlayerBehaviors : EnemyBehaviors, attack = enemy ? PlayerAttacks : EnemyAttacks;
+        if (new[] { er, ds3 }.Any(p => p.Get(behavior) is null || p.Get(attack) is null))
+            return null;
+        _otherTable = new AttackParamPort(er, ds3, behavior, attack) { Effects = Effects, Trails = Trails };
+        _otherTable.Bullets = bullets.Sibling(_otherTable.PortBulletAttack);
+        return _otherTable;
+    }
+
+    private AttackParamPort? _otherTable;
 
     /// <summary>When set, DS3 bullet references (behaviours that fire a projectile) are ported with it instead of
     /// standing in the template's or being dropped.</summary>
@@ -1919,6 +1952,7 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
                              $"{_noises.Count(n => n >= AttackNoise.FirstNewId)} noises enemies hear as far as in DS3" +
                              (_erNoise is null || _ds3Noise is null ? $" (FAIL: {(_erNoise is null ? "Elden Ring" : "DS3")}'s {AttackNoise.Param} can't be read, so DS3's swings are heard at Elden Ring's distances)" : "") +
                              (_trailsLeftOut.Count > 0 ? $" (effects not converted: {string.Join(", ", _trailsLeftOut)})" : "") +
+                             (_otherTable is { _behaviors: > 0 } other ? $"; {other._behaviors} rows effects set off, in {(attackParam == EnemyAttacks ? "people's" : "the enemies'")} table too" : "") +
                              (_openingsLeftOut > 0 ? $"; {_openingsLeftOut} attacks had no place left for an Elden Ring talisman's effect" : "");
 
     private int _bulletBehaviors;
@@ -2240,7 +2274,7 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         behavior is not null && Convert.ToInt32(behavior["refType"].Value) == 0 ? _erAttack[Convert.ToInt32(behavior["refId"].Value)] : null;
 
     /// <summary>The enemies' attacks (weapons use AtkParam_Pc).</summary>
-    private const string EnemyAttacks = "AtkParam_Npc";
+    private const string EnemyAttacks = "AtkParam_Npc", EnemyBehaviors = "BehaviorParam", PlayerAttacks = "AtkParam_Pc", PlayerBehaviors = "BehaviorParam_PC";
 
     private object?[]? _usualAttack;
 
@@ -2281,6 +2315,7 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         // The second half of the status rates (0x196): DS3 has it on the player's attacks; its enemies' rows say 0, which no
         // Elden Ring attack of an enemy does.
         ParamDefaults.Set(row, "statusAilmentAtkPowerCorrectRate_byPoint", ParamDefaults.Int(source, "darkSpCorrection") is > 0 and var points ? points : 100);
+        ParamDefaults.Set(row, "isDisableBothHandsAtkBonus", NoBothHandsBonus(source) ? 1 : 0);
         // The stats an art's attack scales with instead of its weapon's.
         if (_scaling.Port(ParamDefaults.Int(source, "atkElementCorrectId")) is { } stats)
             ParamDefaults.Set(row, "overwriteAttackElementCorrectId", stats);
@@ -2305,6 +2340,14 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         _attacks++;
         return _attackIds[ds3Id] = id;
     }
+
+    /// <summary>
+    /// Whether two hands on the weapon add nothing to this attack: 0x18A, third bit. DS3's def calls six bits "0x18A" and this is
+    /// the first of them. Both programs read it where they work out the strength that counts (DS3 +0x630a57, Elden Ring
+    /// +0x691808). DS3 sets it on weapon arts, falling attacks and critical hits. Up to PR 692 ported attacks had the
+    /// template's: 416 of 1,618 gained from two hands where DS3's don't, 37 the other way round.
+    /// </summary>
+    internal static bool NoBothHandsBonus(PARAM.Row ds3Attack) => ParamDefaults.Int(ds3Attack, "0x18A") != 0;
 
     /// <summary>
     /// The effects Elden Ring puts on the hits of every weapon for something its owner may wear or have cast: each waits for a
@@ -2425,6 +2468,14 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
             // and on 2,141 of the player's 4,687, not on whips or great weapons in two hands. Ported attacks had the
             // template's.
             ["IsChargeAtk3"] = "isDisableParry",
+            // How a hit staggers a player, where that differs from what it does to anyone else: on 1,806 of the player's attacks,
+            // which invaders and other people hit you with too, and on no enemy's. A dagger's light blow staggers an enemy a
+            // little (1) and a player hard (3), a sword's charged one 2 and 5. The def has no name for the byte; Elden Ring's row
+            // has this one there, and its program takes it instead of the level when it isn't 0 and the target is a player
+            // (+0x691520). Up to PR 692 every ported attack said 0.
+            ["0x18B"] = "dmgLevel_vsPlayer",
+            // The kind of a critical hit's damage: the same byte, on the same moves (500 to 508) in both games.
+            ["0x195"] = "throwDamageAttribute",
         };
         for (int i = 0; i < 16; i++)
             map[$"hit{i}_Priority"] = $"hti{i}_Priority";

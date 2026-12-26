@@ -17,10 +17,10 @@ namespace DarkSign.Porter;
 /// </summary>
 public static class IconPort
 {
-    private const string SheetPrefix = "SB_Icon_DS3_";
+    internal const string SheetPrefix = "SB_Icon_DS3_";
     private const int Source = 512, Icon = 160, SheetWidth = 4096, MaxSheetHeight = 2048;
     private const int Columns = SheetWidth / Icon, RowsPerSheet = MaxSheetHeight / Icon, PerSheet = Columns * RowsPerSheet;
-    private const int Bc7 = 98; // DXGI_FORMAT_BC7_UNORM
+    internal const int Bc7 = 98; // DXGI_FORMAT_BC7_UNORM
     private const byte TpfBc7 = 102;
 
     /// <summary>A DS3 icon and the Elden Ring icon ID it gets.</summary>
@@ -42,6 +42,8 @@ public static class IconPort
         }
 
         var sheets = BuildSheets(images);
+        if (BuffIcons.Sheet(er, ds3) is { } buffs)
+            sheets.Add(buffs);
         // Every menu file is written to Work\staging\menu first and moved into the mod only once all eight are
         // written, so a failure (the game holding a file open, a full disk) never leaves the hi and low menus out of
         // step or a .tpfbhd without its .tpfbdt: the game then reads its own menus against our files and the DS3
@@ -62,7 +64,8 @@ public static class IconPort
         Console.WriteLine($"icons: {images.Count} added on {sheets.Count} sheet(s)" + (missing.Count > 0 ? $", {missing.Count} DS3 icons not found ({string.Join(", ", missing.Take(10))})" : ""));
     }
 
-    private sealed record Sheet(string Name, byte[] Dds, Dictionary<int, (int X, int Y)> Positions);
+    /// <summary>A sheet of pictures of one size and the place of each; the picture's number after <paramref name="Kind"/> is its name.</summary>
+    internal sealed record Sheet(string Name, byte[] Dds, Dictionary<int, (int X, int Y)> Positions, string Kind = "MENU_ItemIcon_", int Size = Icon);
 
     /// <summary>The menu files the icons write, per quality (menu\hi, menu\low). They only work as a set.</summary>
     public static readonly string[] Files = ["01_common.tpf.dcx", "01_common.sblytbnd.dcx", "00_solo.tpfbhd", "00_solo.tpfbdt"];
@@ -236,17 +239,22 @@ public static class IconPort
 
         foreach (var sheet in sheets)
         {
-            var text = new StringBuilder();
-            text.Append($"<TextureAtlas imagePath=\"{sheet.Name}.png\">{newline}");
-            foreach (var (iconId, (x, y)) in sheet.Positions.OrderBy(p => p.Key))
-                text.Append($"\t<SubTexture name=\"MENU_ItemIcon_{iconId:D5}.png\" x=\"{x}\" y=\"{y}\" width=\"{Icon}\" height=\"{Icon}\" half=\"0\"/>{newline}");
-            text.Append($"</TextureAtlas>{newline}");
-            var layout = Encoding.UTF8.GetBytes(text.ToString());
+            var layout = Encoding.UTF8.GetBytes(Layout(sheet, newline));
             if (bom)
                 layout = [.. Encoding.UTF8.Preamble, .. layout];
             bnd.Files.Add(new BinderFile(template.Flags, bnd.Files.Max(f => f.ID) + 1, folder + sheet.Name + ".layout", layout));
         }
         File.WriteAllBytes(output, DcxPack.Compress(bnd.Write(), compression));
+    }
+
+    internal static string Layout(Sheet sheet, string newline)
+    {
+        var text = new StringBuilder();
+        text.Append($"<TextureAtlas imagePath=\"{sheet.Name}.png\">{newline}");
+        foreach (var (iconId, (x, y)) in sheet.Positions.OrderBy(p => p.Key))
+            text.Append($"\t<SubTexture name=\"{sheet.Kind}{iconId:D5}.png\" x=\"{x}\" y=\"{y}\" width=\"{sheet.Size}\" height=\"{sheet.Size}\" half=\"0\"/>{newline}");
+        text.Append($"</TextureAtlas>{newline}");
+        return text.ToString();
     }
 
     /// <summary>Adds MENU_Knowledge_NNNNN (the large item image) for each new icon to 00_solo.</summary>
@@ -277,14 +285,14 @@ public static class IconPort
     }
 
     // A DDS with a DX10 header: 4 magic + 124 header + 20 DX10 bytes before the data.
-    private const int DdsDataOffset = 148;
+    internal const int DdsDataOffset = 148;
 
-    private static (int Width, int Height, int Dxgi) DdsInfo(byte[] dds) =>
+    internal static (int Width, int Height, int Dxgi) DdsInfo(byte[] dds) =>
         dds.Length > DdsDataOffset && Encoding.ASCII.GetString(dds, 84, 4) == "DX10"
             ? (BitConverter.ToInt32(dds, 16), BitConverter.ToInt32(dds, 12), BitConverter.ToInt32(dds, 128))
             : (0, 0, 0);
 
-    private static byte[] Dds(int width, int height, int dxgi, byte[] data)
+    internal static byte[] Dds(int width, int height, int dxgi, byte[] data)
     {
         using var ms = new MemoryStream();
         using var w = new BinaryWriter(ms);

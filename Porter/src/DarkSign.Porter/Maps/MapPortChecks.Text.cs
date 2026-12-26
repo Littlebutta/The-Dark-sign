@@ -13,6 +13,7 @@ public static partial class MapPortChecks
         yield return ("event items: an item number handed to an event becomes the ported item where the event is started (the cinders on the thrones)", TextPassedItems);
         yield return ("event lines: the Fire Keeper's ending runs, the opening stays out, ways between maps land where DS3's do", EndingsAndWays);
         yield return ("event lines: DS3's achievements unlock none of Elden Ring's", TextAchievements);
+        yield return ("DS3 run rows: DS3's camera, push and bonfire words stand beside Elden Ring's rows, once, with a list for the DLL", RowsOfADs3Run);
         yield return ("boss souls: DS3's reward of each ported boss is under the number its ported fight ends with, once, and a boss line without one is reported", BossRewards);
         yield return ("hit parts: DS3's hit-mask lines name the parts its RagdollParam bits stand for (Gundyr's three, a sac's value passed in, a common event's), lines are added without breaking a skip, and one that can't be told is a FAIL", HitParts);
         yield return ("map text: a door's 'can't do that' message names DS3's event text and the prompt message is Elden Ring's", TextObjAct);
@@ -227,6 +228,56 @@ public static partial class MapPortChecks
                && Convert.ToInt32(param[19]!["textId"].Value) == Ds3Banners.All[1].TextId && Convert.ToInt32(param[18]!["seId"].Value) == 988880000,
             "a row each, once, sorted, with DS3's words and sound: " + string.Join(" ", param.Rows.Select(r => r.ID)));
         Expect(Ds3Banners.All.Select(b => b.TextId).Distinct().Count() == 2 && Ds3Banners.All.All(b => MapText.IsOurs(b.TextId)), "the words have numbers of their own");
+    }
+
+    /// <summary>The rows the program picks by itself: DS3's version beside each, and the list for the DLL.</summary>
+    private static void RowsOfADs3Run()
+    {
+        static PARAM Table(string type, (string Name, PARAMDEF.DefType Type)[] fields, params (int Id, object[] Values)[] rows)
+        {
+            var def = new PARAMDEF { ParamType = type, DataVersion = 1, FormatVersion = 203, Unicode = true, Fields = [] };
+            foreach (var (name, kind) in fields)
+                def.Fields.Add(new PARAMDEF.Field(def, kind, name));
+            var param = new PARAM { ParamType = type, Rows = [] };
+            param.ApplyParamdef(def);
+            foreach (var (id, values) in rows)
+            {
+                var row = new PARAM.Row(id, "", def);
+                for (int i = 0; i < values.Length; i++)
+                    row.Cells[i].Value = values[i];
+                param.Rows.Add(row);
+            }
+            return param;
+        }
+        const PARAMDEF.DefType F = PARAMDEF.DefType.f32, S = PARAMDEF.DefType.s32;
+        var er = new Dictionary<string, PARAM>
+        {
+            ["LockCamParam"] = Table("LOCK_CAM_PARAM_ST", [("camDistTarget", F), ("camFovY", F), ("lockTgtKeepTime", F)], (0, [3.8f, 48f, 2f]), (1, [4f, 43f, 2f])),
+            ["KnockBackParam"] = Table("KNOCKBACK_PARAM_ST", [("damage_M_DecTime", F)], (0, [0.42f]), (1, [0.99f])),
+            ["ActionButtonParam"] = Table("ACTIONBUTTON_PARAM_ST", [("radius", F), ("textId", S)], (1000, [1f, 1000]), (2000, [1f, 2000]), (2001, [1f, 2001]), (6100, [1.5f, 1800]), (6101, [1.5f, 1810])),
+            ["FeTextEffectParam"] = Table("FE_TEXT_EFFECT_PARAM_ST", [("resId", S), ("textId", S)], (11, [11, 331311])),
+        };
+        var ds3 = new Dictionary<string, PARAM>
+        {
+            ["LockCamParam"] = Table("LOCK_CAM_PARAM_ST", [("CamDistTarget", F), ("FovYChange", F)], (0, [4f, 43f]), (1, [4f, 43f])),
+            ["KnockBackParam"] = Table("KNOCKBACK_PARAM_ST", [("damage_M_DecTime", F)], (0, [0.69f]), (1, [0.59f])),
+        };
+        List<string> notes = [], lines = [];
+        for (int build = 0; build < 2; build++)
+            lines = RunRows.AddRows(er.GetValueOrDefault, ds3.GetValueOrDefault, notes);
+        float Value(string param, int id, string field) => Convert.ToSingle(er[param][id]![field].Value);
+        Expect(notes.Count == 0 && lines.Count == RunRows.All.Count && lines[0] == "LOCK_CAM_PARAM_ST\t0\t900000000\tcamera" && lines.All(l => l.Split('\t')[3].Length < 40),
+            "a line for each row, each name short enough for the DLL: " + string.Join(" | ", lines.Concat(notes)));
+        Expect(Value("LockCamParam", 0, "camFovY") == 48 && Value("LockCamParam", RunRows.Base, "camFovY") == 43 && Value("LockCamParam", RunRows.Base, "camDistTarget") == 4
+               && Value("LockCamParam", RunRows.Base, "lockTgtKeepTime") == 2 && Value("KnockBackParam", RunRows.Base + 1, "damage_M_DecTime") == 0.59f,
+            "Elden Ring's rows stay, DS3's values stand beside them, and what DS3 lacks is Elden Ring's");
+        Expect(er["LockCamParam"].Rows.Count == 4 && Value("ActionButtonParam", RunRows.Base + 6101, "radius") == 1.5f
+               && RunRows.All.Where(s => s.Words is not null).All(s => MapText.IsOurs(s.TextId) && Value(s.Param, s.Source, "textId") == (float)s.TextId)
+               && RunRows.All.Where(s => s.Words is not null).Select(s => s.TextId).Concat(Ds3Banners.All.Select(b => b.TextId)).Distinct().Count() == 8,
+            "one row each after two builds, a prompt keeps its reach, and the words have numbers of their own");
+        ds3.Remove("KnockBackParam");
+        Expect(RunRows.AddRows(er.GetValueOrDefault, ds3.GetValueOrDefault, notes).Count == RunRows.All.Count - 1 && notes is [{ } note] && note.Contains("DS3 has no KnockBackParam 1"),
+            "a row DS3 lacks is left out and said: " + string.Join(" | ", notes));
     }
 
     private static void BossRewards()

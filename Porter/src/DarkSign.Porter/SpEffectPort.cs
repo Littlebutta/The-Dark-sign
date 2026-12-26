@@ -201,6 +201,7 @@ public sealed class SpEffectPort
             ds3.Get("SpEffectParam") ?? throw new InvalidDataException("DS3 has no SpEffectParam"),
             er.Get("SpEffectVfxParam"), ds3.Get("SpEffectVfxParam"), er.Get("EquipParamWeapon")!, idOf, full)
     {
+        Noises = id => AttackNoise.Port(er.Get(AttackNoise.Param), ds3.Get(AttackNoise.Param), id);
         if (Visuals is not null)
         {
             Visuals.Ds3Phantoms = Enemies.ChrPhantoms.Share(er, ds3);
@@ -246,8 +247,8 @@ public sealed class SpEffectPort
     /// Distance Change" effects, "Unk8" at 0x16E the dummy poly. After that Elden Ring's fields come in DS3's order:
     /// "stateSpEffect0-3" and "stabilityVal" are the accumulator (an effect that counts up and starts another one),
     /// "Unk17" the dark attack next to dark defence, "UnkDamageRate0-3" the slash,
-    /// strike, thrust and standard attack, "Unk30" the stance damage taken, "Unk36" the damage to objects, "Unk40" the number added
-    /// to a hit's behaviour judge when its condition is met. Compared on both games' defs and rows, 2026-12-24.</para>
+    /// strike, thrust and standard attack, "poisonAtkRate" to "bleedAtkRate" the attack power of the same kinds, "Unk30" the stance
+    /// damage taken, "Unk36" the damage to objects. Compared on both games' defs and rows, 2026-12-24.</para>
     /// </summary>
     internal static readonly (string Ds3, string Er, double Neutral)[] EnemyFields =
     [
@@ -257,7 +258,7 @@ public sealed class SpEffectPort
         ("registPoisonChangeRate", "registPoizonChangeRate", 1), ("registBloodChangeRate", "registBloodChangeRate", 1),
         ("registCurseChangeRate", "registCurseChangeRate", 1), ("registFrostChangeRate", "registFreezeChangeRate", 1),
         ("bloodDamageRate", "bloodDamageRate", 100), ("addBehaviorJudgeId_add", "freezeDamageRate", 100),
-        ("addBehaviorJudgeId_condition", "addBehaviorJudgeId_condition", -1), ("Unk40", "addBehaviorJudgeId_add", 0),
+        ("addBehaviorJudgeId_condition", "addBehaviorJudgeId_condition", -1),
         ("fakeTargetIgnore", "fakeTargetIgnore", 0), ("fakeTargetIgnoreUndead", "fakeTargetIgnoreUndead", 0),
         ("fakeTargetIgnoreAnimal", "fakeTargetIgnoreAnimal", 0), ("enableCharm", "enableCharm", 0),
         // "Can't be frostbitten" is the bit Paramdex leaves open (DS3's 30040, on 212 rows of enemies). What it calls
@@ -277,9 +278,15 @@ public sealed class SpEffectPort
         // How hard its hits knock back instead of the attacks' own level (0x167, the same byte in both): DS3's weapon arts
         // done without focus points hit weakly with it. Both games have these effects under the same numbers (120020: 3).
         ("DamageChangeState [ON_OFF]", "repAtkDmgLv", 0),
+        // How much faster the buffs marked "Unk25" (Qualifiers) on the same character run out: 60 times on whoever a Duel Charm hits.
+        ("Unk39", "contractLifeRate", 1),
         ("Unk16", "darkDiffence", 0), ("Unk17", "darkAttackRate", 1), ("Unk36", "defObjDmgCorrectRate", 1),
         ("UnkDamageRate0", "slashAttackRate", 1), ("UnkDamageRate1", "blowAttackRate", 1),
         ("UnkDamageRate2", "thrustAttackRate", 1), ("UnkDamageRate3", "neutralAttackRate", 1),
+        // Beside the plain physical rate, one of these counts for each hit by its kind (the same list in both programs: DS3
+        // +0xa05ffb, Elden Ring +0xd532ba). Flynn's Ring (1.15), the Pontiff Knights' and the Demons' own buffs have them.
+        // The fourth, standard hits, has the second's name in DS3's def (StandardPower).
+        ("poisonAtkRate", "slashAttackPowerRate", 1), ("toxicAtkRate", "blowAttackPowerRate", 1), ("bleedAtkRate", "thrustAttackPowerRate", 1),
         ("stateSpEffect1", "accumuOverVal", -1), ("stateSpEffect3", "accumuUnderVal", -1), ("stabilityVal", "accumuVal", 0),
         .. new[] { "Phys", "Magic", "Fire", "Thunder", "Dark" }.SelectMany(kind => new (string, string, double)[]
         {
@@ -288,6 +295,19 @@ public sealed class SpEffectPort
             ($"{kind.ToLowerInvariant()}UnkRate", $"atkPlayerDmgCorrectRate_{ErKind(kind)}", 1),
         }),
     ];
+
+    /// <summary>
+    /// What an effect adds to the behaviour judge of its wearer's hits and casts while its condition is met: how a boss that has
+    /// powered up gets other attack rows for the same moves. A 16-bit number in both games (DS3 +0xa01aa5 reads 0x300, Elden
+    /// Ring +0x4fb2d6 reads 0x25A) that DS3's def shows as two bytes, "Unk40" and "Unk41". Up to PR 690 only the first was
+    /// taken: Pontiff Sulyvahn's second half asked for his rows 44 on instead of 300, the Crystal Sage's helper, the
+    /// Cathedral Knights and the Deacons for theirs 144 on instead of 400, and no such rows exist.
+    /// </summary>
+    internal static int JudgeAdded(PARAM.Row ds3) => ParamDefaults.Int(ds3, "Unk40") | ParamDefaults.Int(ds3, "Unk41") << 8;
+
+    /// <summary>The attack power of standard hits: the last of DS3's two fields called "toxicAtkRate" (0x234).</summary>
+    private static double StandardPower(PARAM.Row ds3) =>
+        ds3.Cells.LastOrDefault(c => c.Def.InternalName == "toxicAtkRate")?.Value is float rate ? rate : 1;
 
     /// <summary>
     /// DS3's throw condition in Elden Ring's numbers: the two games number them differently (1 can't be thrown in both; DS3 2
@@ -314,6 +334,8 @@ public sealed class SpEffectPort
     /// <item>How much: "bAdjustMagicAbility" and "bAdjustFaithAbility" by the caster's Intelligence and Faith (the healing miracles,
     /// Great Magic Weapon, Lightning Blade), "bGameClearBonus" more in each further playthrough.</item>
     /// <item>"Unk18" and "Unk19" how far and from which point it gives light to see by (Cast Light, torches).</item>
+    /// <item>"Unk25" it runs out faster on someone with a Duel Charm's effect: 159 buffs, those of the Cathedral Knights and of
+    /// people among them. The bit before "Unk26" and "Unk27" in both games, and Elden Ring still counts it (+0x501f9f).</item>
     /// </list>
     /// </summary>
     private static readonly (string Ds3, string Er)[] Qualifiers =
@@ -322,7 +344,7 @@ public sealed class SpEffectPort
         ("enableEquipSlotCheck", "throwAttackParamChange"),
         ("conditionMaxHp", "conditionHpRate"), ("ConditionHpChange0", "invocationConditionsStateChange1"),
         ("ConditionHpChange1", "invocationConditionsStateChange2"), ("ConditionHpChange2", "invocationConditionsStateChange3"),
-        ("Unk26", "isWaitModeDelete"), ("Unk27", "isIgnoreNoDamage"),
+        ("Unk25", "isContractSpEffectLife"), ("Unk26", "isWaitModeDelete"), ("Unk27", "isIgnoreNoDamage"),
         ("bAdjustMagicAbility", "bAdjustMagicAblity"), ("bAdjustFaithAbility", "bAdjustFaithAblity"), ("bGameClearBonus", "bGameClearBonus"),
         ("dispIconNonactive", "dispIconNonactive"), ("Unk8", "dmypolyId"),
         ("Unk18", "antiDarkSightRadius"), ("Unk19", "antiDarkSightDmypolyId"),
@@ -349,7 +371,7 @@ public sealed class SpEffectPort
         || Number(ds3, "sightSearchEnemyCut") > 0 || Slows(ds3)
         || FullRenamedFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
         || new[] { "disablePoison", "disableBlood", "disableCurse" }.Any(f => Number(ds3, f) != 0)
-        || AccumulatorFields.Any(f => Number(ds3, f.Ds3) > 0)
+        || AccumulatorFields.Any(f => Number(ds3, f.Ds3) > 0) || JudgeAdded(ds3) != 0 || ParamDefaults.Int(ds3, "Unk12") > 0
         || new[] { "changeMagicSlot", "changeMiracleSlot" }.Any(f => Number(ds3, f) != 0) || Number(ds3, "bowDistRate") is not (0 or 1)
         || !ForHollows(ds3) && WearerFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
         || EnemyFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && Math.Abs(Convert.ToDouble(v) - f.Neutral) > 1e-6);
@@ -367,7 +389,7 @@ public sealed class SpEffectPort
             .Any(f => ParamDefaults.Cell(er, f)?.Value is { } v and not byte[] && IsSet(f, Convert.ToDouble(v)))
         || new[] { "disablePoison", "disableBlood", "disableCurse", "lookAtTargetPosOffset" }.Any(f => Number(er, f) != 0)
         || (ParamDefaults.Cell(er, "sightSearchEnemyRate")?.Value is { } sight and not byte[] && Convert.ToDouble(sight) != 1)
-        || EnemyFields.Where(f => !f.Er.StartsWith("accumu", StringComparison.Ordinal) && !f.Er.StartsWith("addBehaviorJudgeId", StringComparison.Ordinal))
+        || EnemyFields.Where(f => !f.Er.StartsWith("accumu", StringComparison.Ordinal) && f.Er != "addBehaviorJudgeId_condition")
             .Any(f => ParamDefaults.Cell(er, f.Er)?.Value is { } v and not byte[] && Math.Abs(Convert.ToDouble(v) - f.Neutral) > 1e-6);
 
     /// <summary>For the self-tests: every field the port reads on a DS3 row and writes on an Elden Ring one.</summary>
@@ -382,6 +404,7 @@ public sealed class SpEffectPort
             ds3.Get("SpEffectParam") ?? throw new InvalidDataException("DS3 has no SpEffectParam"),
             er.Get("SpEffectVfxParam"), ds3.Get("SpEffectVfxParam"), er.Get("EquipParamWeapon")!)
     {
+        Noises = id => AttackNoise.Port(er.Get(AttackNoise.Param), ds3.Get(AttackNoise.Param), id);
         if (Visuals is not null)
         {
             Visuals.Ds3Phantoms = Enemies.ChrPhantoms.Share(er, ds3);
@@ -535,7 +558,7 @@ public sealed class SpEffectPort
             return -1;
         }
         // An enemy's effect is ported even when it is a bare marker: its AI and the map scripts ask for it by ID.
-        if (kind is null && !_full && !HasSharedValues(source) && !(_equip && HasEnemyValues(source)) && !HasVisuals(source) && ErBase(source) < 0)
+        if (kind is null && !_full && !BuffIcons.Shows(source) && !HasSharedValues(source) && !(_equip && HasEnemyValues(source)) && !HasVisuals(source) && ErBase(source) < 0)
         {
             // A marker the map scripts check (the Storm Ruler's Storm King hit puts 11421 on Yhorm, and his fight's
             // script waits for it): the weapon names the row the enemy port writes for the scripts' effects
@@ -550,7 +573,7 @@ public sealed class SpEffectPort
             }
             if (!HasEnemyValues(source) && !KeepsCharacterState(source))
             {
-                Note(ds3Id, source.Name, -1, "skipped", "nothing Elden Ring can use (visuals or fields without an equivalent, or a state it never uses)");
+                Note(ds3Id, source.Name, -1, "skipped", "nothing Elden Ring can use (no picture, visuals or fields without an equivalent, or a state it never uses)");
                 return -1;
             }
         }
@@ -607,6 +630,7 @@ public sealed class SpEffectPort
         Set(row[kind]!, value);
         foreach (var (d, e) in StatusResultFields)
             ParamDefaults.Copy(ds3, d, row, e);
+        BuffIcons.Set(ds3, row);
         // Elden Ring's chain from its template row would start the template's own follow-up effects.
         foreach (var (_, erField) in ChainFields)
             if (row[erField] is { } cell)
@@ -635,6 +659,16 @@ public sealed class SpEffectPort
         : _equip && _inProgress.Count <= 1 && State(ds3) is > 0 and var state && TalismanStates.TryGetValue(state, out var talisman) && _er[talisman] is not null ? talisman
         : -1;
 
+    /// <summary>
+    /// What ends an effect early (deleteCriteriaDamage) when that is a hit with fire. DS3 has a bit for it, on frostbite, the
+    /// Infested Corpses' maggots (5100, 5105) and one no spell uses (DS3 1.15.2 +0x9fe3a0); Elden Ring a number for each kind of
+    /// hit (2.7.2 +0x4f7670), 9 on its own frostbite. Up to PR 693 only frostbite had it, by Elden Ring's row.
+    /// </summary>
+    private const int EndsByFire = 9;
+
+    /// <summary>The Elden Ring row for a noise DS3's enemies hear (<see cref="AttackNoise"/>): what Aural Decoy hits makes one ("Unk12").</summary>
+    internal Func<int, int>? Noises { get; init; }
+
     /// <summary>Everything DS3's effect does beyond the fields every ported effect takes, as DS3 has it.</summary>
     private void CopyWhole(PARAM.Row ds3, PARAM.Row row)
     {
@@ -648,6 +682,11 @@ public sealed class SpEffectPort
                 CopyWearer(ds3, d, row, e);
         foreach (var (d, e, _) in EnemyFields)
             ParamDefaults.Copy(ds3, d, row, e);
+        ParamDefaults.Set(row, "addBehaviorJudgeId_add", JudgeAdded(ds3));
+        ParamDefaults.Set(row, "deleteCriteriaDamage", ParamDefaults.Int(ds3, "isFireDamageCancel") != 0 ? EndsByFire : 0);
+        if (ParamDefaults.Int(ds3, "Unk12") is > 0 and var noise)
+            ParamDefaults.Set(row, "AppearAiSoundId", Noises?.Invoke(noise) ?? noise);
+        ParamDefaults.Set(row, "neutralAttackPowerRate", StandardPower(ds3));
         ParamDefaults.Set(row, "throwCondition", ThrowCondition(ParamDefaults.Int(ds3, "throwCondition")));
         // DS3 names how much of the sight on it an effect takes away (Hidden Body 90), Elden Ring how much is left
         // (Unseen Form 0.1): the same field at 0xFC.
@@ -751,7 +790,7 @@ public sealed class SpEffectPort
             CopyWhole(ds3, based);
             // DS3's duration as it is: Elden Ring's own would keep the buff (and its icon) on after DS3's has ended.
             CopyField(ds3, "effectEndurance", based, "effectEndurance");
-            KeepIcon(ds3, based);
+            BuffIcons.Set(ds3, based);
             KeepCharacterState(ds3, based);
             return based;
         }
@@ -769,6 +808,7 @@ public sealed class SpEffectPort
         foreach (var (d, e) in RenamedFields)
             CopyField(ds3, d, row, e);
         CopyWhole(ds3, row);
+        BuffIcons.Set(ds3, row);
         CriticalOnly(ds3, row);
         // Below zero (-99999) an effect empties the meter: what a cure does.
         foreach (var (d, e) in StatusFields)
@@ -800,19 +840,6 @@ public sealed class SpEffectPort
         KeepCharacterState(ds3, row);
         HitKinds.Effect(ds3, row);
         return row;
-    }
-
-    /// <summary>
-    /// A ported effect shows a buff icon under the health bar only where DS3 shows one for it. A row started from
-    /// Elden Ring's (War Cry, Endure, the talismans a ring stands in for) came with Elden Ring's icon, so a DS3 effect
-    /// DS3 shows nothing for still put an icon up: Perseverance and its damage-replacement step each showed Endure's
-    /// poise icon, and a war cry showed Elden Ring's attack-up icon beside the DS3 effect's own (Devin, 8 Dec: "an icon
-    /// from both elden ring and ds3 at the same time"). Where DS3 has an icon, Elden Ring's equivalent is kept.
-    /// </summary>
-    private static void KeepIcon(PARAM.Row ds3, PARAM.Row row)
-    {
-        if (Int(ds3, "iconId") <= 0 && row["iconId"] is { } icon)
-            Set(icon, -1);
     }
 
     /// <summary>
@@ -849,7 +876,7 @@ public sealed class SpEffectPort
     /// stand where you come in: region 5112830, by its own name "the last knight, off his nose").
     /// <para>283, 297 and 318 are Tears of Denial's and Dead Again's, which need rows of their own besides (<see cref="SystemRows"/>).</para>
     /// <para>Not here, though Elden Ring asks for them: what signs a player up online (106, 107, 138-141, 196, 280, 295, 317)
-    /// and 319, 320, 327 and 334, whose use in DS3 isn't settled.</para>
+    /// and 319, 320 and 327, whose use in DS3 isn't settled.</para>
     /// </summary>
     private static readonly int[] ProgramStates = [24, 96, 102, 204, SystemRows.SavedState, SystemRows.CorpseState, SystemRows.CorpsesState, Unseeing, Unseen, SpellPort.ChimeState];
 
@@ -884,13 +911,18 @@ public sealed class SpEffectPort
     /// step, with 335 (0x4f67ba, 0x4f6109), on a talisman with the same 0.7; its own 298 marks a player who sneaks and says
     /// nothing about damage. With the number kept as it was, the ring took 30% off everything, and off critical hits
     /// no more than off the rest.</para>
+    /// <para>DS3 has two numbers for "sets off its behaviour row at every interval": 275, and 334 for the Spear of the Church
+    /// alone, by the same code (0xa022e6 to 0xa023ce; 334 asks one more thing of its carrier first). The map's script puts
+    /// them on Halflight: the great spears that come down 3.6 seconds after he does, and a volley of Holy Soulmass
+    /// every 18 seconds. Elden Ring's 334 is no such thing, so up to PR 694 he fought with his sword and nothing else.</para>
     /// </summary>
     private static int State(PARAM.Row ds3) => ParamDefaults.Int(ds3, "stateInfo") switch
     {
-        302 => 16, 335 => Unseeing, 336 => Unseen, CriticalGuardDs3 => CriticalGuard, var state => state,
+        302 => 16, SpearFiresRow => FiresRow, 335 => Unseeing, 336 => Unseen, CriticalGuardDs3 => CriticalGuard, var state => state,
     };
 
     internal const int CriticalGuardDs3 = 298, CriticalGuard = 335;
+    private const int FiresRow = 275, SpearFiresRow = 334;
 
     /// <summary>
     /// States that sign a player up with the game's servers to be sent into other worlds (188 defender, 189 and 330 invader:
