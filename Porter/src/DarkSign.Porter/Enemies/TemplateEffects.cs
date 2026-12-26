@@ -19,8 +19,8 @@ namespace DarkSign.Porter.Enemies;
 /// weaknesses, fake targets, fall damage, sight. DS3's row names its own of each, which the port now carries
 /// (<see cref="ChrEffects.ApplyNpc"/>), and an enemy with none in DS3 has none here. Up to 1.0.1110 they stayed,
 /// and 541 of 585 rows had their template's scaling instead of DS3's. What stays is what DS3 has no word for:
-/// Elden Ring's madness, sleep and scarlet rot immunities, and the bare markers its behaviour scripts and events read
-/// (5400, 5800, 4301...). Work\reports\enemy-template-effects.tsv lists what each template lost.
+/// the bare markers Elden Ring's behaviour scripts and events read (5400, 5800, 4301...), and its immunities to sleep and
+/// madness until <see cref="Resistances"/> settles them. Work\reports\enemy-template-effects.tsv lists what each template lost.
 /// </summary>
 public sealed class TemplateEffects
 {

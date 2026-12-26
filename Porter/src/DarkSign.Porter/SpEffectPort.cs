@@ -112,7 +112,7 @@ public sealed class SpEffectPort
 
     // Equipped effects (PortEquipped: rings, armour): one row per effect (no upgrade levels), DS3's defence rates and
     // the fields below, which Elden Ring keeps under other names with the same meaning (Paramdex defs, both games:
-    // DS3 SP_EFFECT_PARAM_ST, ER SpEffect). DS3's toxic and pyromancy costs have no Elden Ring field and stay out.
+    // DS3 SP_EFFECT_PARAM_ST, ER SpEffect). DS3's pyromancy costs have no Elden Ring field and stay out.
     private bool _equip;
     private int Rows => _equip ? 1 : _rows;
 
@@ -131,6 +131,7 @@ public sealed class SpEffectPort
         ("Vitality", "addVitalityStatus"), ("Strength", "addStrengthStatus"), ("Dexterity", "addDexterityStatus"),
         ("Intelligence", "addMagicStatus"), ("Faith", "addFaithStatus"), ("Luck", "addLuckStatus"),
         ("PoisonResistChange", "changePoisonResistPoint"), ("BleedResistChange", "changeBloodResistPoint"),
+        ("ToxicResistChange", "changeDiseaseResistPoint"), // the same as poison's on all six that have it
         ("CurseResistChange", "changeCurseResistPoint"), ("FrostResistChange", "changeFreezeResistPoint"),
         ("magicMpChangeRate", "magicConsumptionRate"), ("MiracleMpChangeRate", "miracleConsumptionRate"),
         ("swordArtMpChangeRate", "artsConsumptionRate"), ("dropRate", "itemDropRate"),
@@ -257,6 +258,11 @@ public sealed class SpEffectPort
         ("maxStaminaCutRate", "maxStaminaRate", 1),
         ("registPoisonChangeRate", "registPoizonChangeRate", 1), ("registBloodChangeRate", "registBloodChangeRate", 1),
         ("registCurseChangeRate", "registCurseChangeRate", 1), ("registFrostChangeRate", "registFreezeChangeRate", 1),
+        // DS3's resistance to toxic is the one to scarlet rot in Elden Ring (Enemies/Resistances.cs), and "can't be poisoned
+        // by toxic" (30010, on 273 rows of enemies) "can't rot". Sleep and madness go along with bleeding: an area's strength
+        // raises every resistance alike in both games.
+        ("registToxicChangeRate", "registDiseaseChangeRate", 1), ("disableToxic", "disableDisease", 0),
+        ("registBloodChangeRate", "registSleepChangeRate", 1), ("registBloodChangeRate", "registMadnessChangeRate", 1),
         ("bloodDamageRate", "bloodDamageRate", 100), ("addBehaviorJudgeId_add", "freezeDamageRate", 100),
         ("addBehaviorJudgeId_condition", "addBehaviorJudgeId_condition", -1),
         ("fakeTargetIgnore", "fakeTargetIgnore", 0), ("fakeTargetIgnoreUndead", "fakeTargetIgnoreUndead", 0),
