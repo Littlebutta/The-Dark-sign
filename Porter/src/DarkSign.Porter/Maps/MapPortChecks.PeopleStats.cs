@@ -33,14 +33,14 @@ public static partial class MapPortChecks
         // 9857 and lips 9630 on Millicent's.
         PARAM ErNpc() => PeopleParam("NPC_PARAM_ST",
             [("threatLv", U32, 1u), ("teamType", U8, (byte)0), ("nameId", S32, 0), ("getSoul", U32, 0u), ("isSoulGetByBoss", U8, (byte)0), ("isHitRumble", U8, (byte)0), ("disableRespawn", U8, (byte)0),
-                ("isEnableNeckTurn", U8, (byte)0), ("disableInitializeDead", U8, (byte)0), ("isWeakF", U8, (byte)0), ("isStealthTarget", U8, (byte)1), ("roleNameId", S32, -1), ("hp", U32, 1551u), ("itemLotId_enemy", S32, -1),
+                ("isEnableNeckTurn", U8, (byte)0), ("disableInitializeDead", U8, (byte)0), ("isWeakF", U8, (byte)0), ("isStealthTarget", U8, (byte)1), ("knockbackParamId", U8, (byte)0), ("roleNameId", S32, -1), ("hp", U32, 1551u), ("itemLotId_enemy", S32, -1),
                 ("itemLotId_map", S32, -1), ("GameClearSpEffectID", S32, 0), ("multiPlayCorrectionParamId", S32, 200), ("estusFlaskRecoveryParamId", S32, -1), ("estusFlaskLotPoint", S32, 0), ("npcPlayerWeightType", U8, (byte)1), ("WanderGhostPhantomId", S32, -1), .. slots("spEffectID")],
             (523480030, [("nameId", 134800), ("roleNameId", 7), ("itemLotId_map", 111800), ("GameClearSpEffectID", 19508), ("spEffectID0", 5400), ("spEffectID3", 19365),
                 ("spEffectID13", 90100), ("spEffectID20", 9857), ("spEffectID21", 18699), ("spEffectID22", 9630)]),
             (523600034, [("nameId", 136000), ("spEffectID0", 5400), ("spEffectID13", 90100)]));
         var ds3Npc = PeopleParam("NPC_PARAM_ST",
             [("NameId", S32, 0), ("getSoul", U32, 0u), ("isSoulGetByBoss", U8, (byte)0), ("isMultModeBoss", U8, (byte)0), ("disableRespawn", U8, (byte)0), ("isEnableNeckTurn", U8, (byte)0),
-                ("disableIntiliazeDead", U8, (byte)0), ("isWeakA", U8, (byte)0), ("Hp", U32, 0u), ("GameClearSpEffectID", S32, 0), ("MultiPlayCorrectionId", S32, -1), ("EstusFlaskParamId", S32, 1001), ("HP&MP_RestoreId0", S32, 1500), ("spNpcType [ON_OFF]", U8, (byte)1), ("subPhantomParamId", S32, 76), .. slots("spEffectId")],
+                ("disableIntiliazeDead", U8, (byte)0), ("isWeakA", U8, (byte)0), ("knockbackParamId", U8, (byte)0), ("Hp", U32, 0u), ("GameClearSpEffectID", S32, 0), ("MultiPlayCorrectionId", S32, -1), ("EstusFlaskParamId", S32, 1001), ("HP&MP_RestoreId0", S32, 1500), ("spNpcType [ON_OFF]", U8, (byte)1), ("subPhantomParamId", S32, 76), .. slots("spEffectId")],
             (25203, [("NameId", 8000), ("getSoul", 1000), ("isSoulGetByBoss", 1), ("disableRespawn", 1), ("isWeakA", 1), ("GameClearSpEffectID", 7430), ("spEffectId3", 225203), ("spEffectId31", 999)]));
         var effects = PeopleParam("SP_EFFECT_PARAM_ST",
             [.. PeopleLevels.Fields.Select(f => (f, F32, (object)1f)), ("fakeTargetIgnore", U8, (byte)0), ("animIdOffset", S32, -1), ("vfxId", S32, -1)],
@@ -65,14 +65,14 @@ public static partial class MapPortChecks
         Expect(hostile == QuietStandIns.PersonRowBase + 25203 && talker == hostile + QuietStandIns.PersonStep, $"someone who talks and someone who fights: two copies ({hostile}, {talker})");
         Expect(quiet.People.SequenceEqual([25203]) && PeopleStats.EffectsOf(ds3Npc, quiet.People).Order().SequenceEqual([999, 7430, 225203]), "the DS3 effects its people carry, new game plus included");
         var npc = ErNpc();
-        var stats = new PeopleStats(npc, ds3Npc, effects, erGraph, ds3Graph);
+        var stats = new PeopleStats(npc, ds3Npc, effects, erGraph, ds3Graph, new Dictionary<int, int> { [0] = 21 });
         var line = quiet.WritePeople(npc, null, stats);
         var sirris = npc[hostile]!;
         Expect(Get(sirris, "nameId") == MapText.Base + 8000 && Get(sirris, "getSoul") == 1000 && Get(sirris, "isSoulGetByBoss") == 0 && Get(sirris, "isHitRumble") == 1 && Get(sirris, "disableRespawn") == 1
                && Get(sirris, "isWeakF") == 1 && Get(sirris, "roleNameId") == -1 && Get(sirris, "teamType") == 6 && Get(sirris, "multiPlayCorrectionParamId") == -1
-               && Get(sirris, "estusFlaskRecoveryParamId") == 1001 && Get(sirris, "estusFlaskLotPoint") == 1500 && Get(sirris, "npcPlayerWeightType") == 2 && Get(sirris, "WanderGhostPhantomId") == 900 && Get(sirris, "isStealthTarget") == 0
+               && Get(sirris, "estusFlaskRecoveryParamId") == 1001 && Get(sirris, "estusFlaskLotPoint") == 1500 && Get(sirris, "npcPlayerWeightType") == 2 && Get(sirris, "WanderGhostPhantomId") == 900 && Get(sirris, "knockbackParamId") == 21 && Get(sirris, "isStealthTarget") == 0
                && PeopleStats.Weight(2) == 3 && PeopleStats.Weight(0) == 1,
-            "DS3's name, souls, settings and weakness, flask charges on death, DS3's load (Horace's heavy one too), a ghost to co-op guests, no stronger with co-op partners, no Elden Ring title, no extra harm from an unseen blow");
+            "DS3's name, souls, settings and weakness, flask charges on death, DS3's load (Horace's heavy one too), DS3's slide after a blow, a ghost to co-op guests, no stronger with co-op partners, no Elden Ring title, no extra harm from an unseen blow");
         Expect(Get(sirris, "itemLotId_map") == -1 && Get(sirris, "itemLotId_enemy") == -1 && Get(sirris, "hp") == 1551, "the stand-in's drops are not hers; the health field nobody reads stays Elden Ring's");
         int health = PeopleStats.LevelsBase + 25203;
         Expect(TemplateEffects.Effects(sirris).SequenceEqual([5400, 90100, ChrEffects.SpEffectId(225203), health]) && Get(sirris, "GameClearSpEffectID") == ChrEffects.SpEffectId(7430),

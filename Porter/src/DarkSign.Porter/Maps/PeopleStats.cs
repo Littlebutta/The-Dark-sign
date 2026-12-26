@@ -61,13 +61,16 @@ public sealed class PeopleStats
     private readonly PARAM _ds3Npc, _erNpc;
     private readonly PARAM? _effects, _ds3Graph, _erGraph, _erGraphInRun;
     private readonly HashSet<int> _everyones;
+    private readonly IReadOnlyDictionary<int, int>? _knockback;
 
     public int Rows, Effects, EffectsMissing, Cleared, Healths, Drops;
 
-    public PeopleStats(ParamStore er, ParamStore ds3) : this(er.Get("NpcParam")!, ds3.Get("NpcParam")!, er.Get("SpEffectParam"), er.Get("CalcCorrectGraph"), ds3.Get("CalcCorrectGraph")) { }
+    public PeopleStats(ParamStore er, ParamStore ds3) : this(er.Get("NpcParam")!, ds3.Get("NpcParam")!, er.Get("SpEffectParam"), er.Get("CalcCorrectGraph"), ds3.Get("CalcCorrectGraph"),
+        ChrKnockback.Match(er.Get(ChrKnockback.ParamName), ds3.Get(ChrKnockback.ParamName))) { }
 
-    internal PeopleStats(PARAM erNpc, PARAM ds3Npc, PARAM? effects, PARAM? erGraph, PARAM? ds3Graph)
+    internal PeopleStats(PARAM erNpc, PARAM ds3Npc, PARAM? effects, PARAM? erGraph, PARAM? ds3Graph, IReadOnlyDictionary<int, int>? knockback = null)
     {
+        _knockback = knockback;
         (_erNpc, _ds3Npc, _effects, _erGraph, _ds3Graph) = (erNpc, ds3Npc, effects, erGraph, ds3Graph);
         _erGraphInRun = erGraph is null ? null : RunRows.CurvesInRun(erGraph, ds3Graph);
         _everyones = Everyones(erNpc);
@@ -109,6 +112,8 @@ public sealed class PeopleStats
         ChrPort.SetCoopScaling(ds3, row); // most of DS3's people get no stronger with co-op partners; the stand-ins did
         ParamDefaults.Set(row, "npcPlayerWeightType", Weight(ParamDefaults.Int(ds3, "spNpcType [ON_OFF]")));
         ParamDefaults.Set(row, "WanderGhostPhantomId", ParamDefaults.Int(ds3, "subPhantomParamId") > 0 ? GuestsGhost : -1);
+        // Row 0 on all people in both games, but not the same row: DS3's slides a person back longer after a middle blow.
+        ChrKnockback.Point(_knockback, ds3, row);
         // No extra harm from a blow they did not see coming (ChrPort.NeutralFields).
         ParamDefaults.Set(row, "isStealthTarget", 0);
         // A title under the name ("Volcano Manor Proprietress"): DS3 has none.
