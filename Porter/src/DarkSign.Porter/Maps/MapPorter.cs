@@ -513,7 +513,7 @@ public static class MapPorter
             if (enemyPort?.Scripts is { } enemyScripts)
                 Step(report, "enemy scripts' flags", () => MapEvents.EnemyFlags(ctx, enemyScripts, ported.Select(p => p.Slot).ToList()));
             Step(report, "boss banners", () => Ds3Banners.Apply(ctx, er));
-            Step(report, "DS3 run rows", () => RunRows.Apply(ctx, er));
+            Step(report, "DS3 run rows", () => RunRows.Apply(ctx, er, ds3));
             Step(report, "visits", () => Visits.Apply(ctx, ds3, ported.Select(p => p.Slot)));
             Step(report, "boss souls", () => BossSouls.Apply(ctx, ported.Select(p => p.Slot).ToList()));
         // DS3's weapon hiding in the player animations the ported scripts play (PlayerSceneWeapons): after port-weapons

@@ -22,7 +22,9 @@ namespace DarkSign.Porter.Maps;
 /// 132 and 135), by intelligence and arcane up to 27 points higher than DS3's by intelligence and faith. The defence by the sum of all
 /// levels (102) stays: DS3's is lower past level 80, but counts vitality and endurance too, which Elden Ring's player lacks or has no
 /// defence from;</item>
-/// <item>what a gulp from a flask gives (<see cref="Flasks"/>).</item>
+/// <item>what a gulp from a flask gives (<see cref="Flasks"/>);</item>
+/// <item>how fast poison, bleeding and frost drain again, how long poise takes to come back, what a weapon too heavy for its owner costs
+/// (<see cref="FixedRules"/>, from files of DS3 that aren't in its param tables).</item>
 /// </list>
 /// The rest are rows that other steps give two versions of, some thousand (<see cref="Pairs"/>): what the ported weapons gain by
 /// attributes and upgrades, and what DS3's people need changed because of it. Up to PR #713 a DS3 run had Elden Ring's numbers for all of
@@ -162,17 +164,22 @@ public static class RunRows
     private static string Line(PARAM param, int row, string what) => $"{param.ParamType}\t{row}\t{Base + row}\t{what}";
 
     /// <summary>The port-maps step, after everything else that writes these params.</summary>
-    public static string Apply(PorterContext ctx, GameArchives er)
+    public static string Apply(PorterContext ctx, GameArchives er, GameArchives ds3Files)
     {
         var regulation = ActionButtons.LoadRegulation(ctx);
         var ds3 = ctx.LoadParams(PorterGame.DarkSouls3);
         var notes = new List<string>();
         var lines = AddRows(regulation.Get, ds3.Get, notes);
+        List<string> told = [];
+        var rules = FixedRules.AddRows(regulation.GetPlain,
+            FixedRules.Files(FixedRules.Binders.Where(ds3Files.Contains).Select(b => BND4.Read(ds3Files.Read(b)))), told, notes);
+        lines.AddRange(rules);
         regulation.Save(ctx.ModPath("regulation.bin"));
         foreach (var file in All.Where(s => s.TextFile is not null).GroupBy(s => s.TextFile!))
             MapText.AddTo(ctx, er, ActionButtons.ModMenu, file.Key, file.ToDictionary(s => s.TextId, s => s.Words!));
         File.WriteAllLines(ctx.ModPath(FileName), lines);
         return $"DS3 run rows: {lines.Count} rows hold DS3's values in a DS3 run ({string.Join(", ", lines.GroupBy(l => l.Split('\t')[3]).Select(g => g.Count() > 1 ? $"{g.Key}: {g.Count()}" : g.Key))})"
+               + (rules.Count == 0 ? "" : $"{Environment.NewLine}  fixed rules, DS3's where the games differ: {(told.Count == 0 ? "nowhere" : string.Join(", ", told))}")
                + string.Concat(notes.Select(n => $"{Environment.NewLine}  FAIL {n}"));
     }
 }
