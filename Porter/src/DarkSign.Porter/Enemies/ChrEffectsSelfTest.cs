@@ -351,15 +351,16 @@ public static class ChrEffectsSelfTest
         [
             ("magParamChange", "magParamChange", U8), ("miracleParamChange", "miracleParamChange", U8), ("Unk37", "shamanParamChange", U8), ("enableEquipSlotCheck", "throwAttackParamChange", U8),
             ("conditionMaxHp", "conditionHpRate", F32), ("ConditionHpChange0", "invocationConditionsStateChange1", S16), ("Unk26", "isWaitModeDelete", U8), ("Unk27", "isIgnoreNoDamage", U8),
+            ("Unk25", "isContractSpEffectLife", U8), ("Unk39", "contractLifeRate", F32), ("isFireDamageCancel", "deleteCriteriaDamage", U8), ("Unk12", "AppearAiSoundId", S32),
             ("dropRate", "itemDropRate", F32), ("Luck", "addLuckStatus", S8), ("Unk17", "darkAttackRate", F32), ("physDamageRate2", "atkEnemyDmgCorrectRate_Physics", F32),
         ];
         string[] hitFields = ["behaviorId", "accumuVal", "stabilityVal", "stateSpEffect0", "stateSpEffect1", "accumuOverFireId", "accumuOverVal"];
         var ds3Marks = Param([.. ds3Fields.Distinct().Except(marks.Select(m => m.Ds3)).Select(f => (f, TypeOf(f))), .. marks.Select(m => (m.Ds3, m.Type)), ("instaDeath", U8), ("throwCondition", U8), ("physSpAttackRate", F32), ("iconId", S32), .. hitFields.Except(ds3Fields).Select(f => (f, S32))]);
         var erMarks = Param([.. erFields.Distinct().Except(marks.Select(m => m.Er)).Select(f => (f, TypeOf(f))), .. marks.Select(m => (m.Er, m.Type)), ("iconId", S32), ("changeStrengthPoint", S32), .. hitFields.Except(erFields).Select(f => (f, S32))]);
         void Ds3Mark(int id, string name, params (string, object)[] values) => Add(ds3Marks, id, name,
-            [("maxHpRate", 1f), ("physDefRate", 1f), ("physAtkRate", 1f), ("magicAtkRate", 1f), ("fireAtkRate", 1f), ("thunderAtkRate", 1f), ("physAtkPowerRate", 1f), ("conditionMaxHp", -1f), ("Unk17", 1f), ("physDamageRate2", 1f), ("stateSpEffect1", -1), .. values]);
+            [("maxHpRate", 1f), ("physDefRate", 1f), ("physAtkRate", 1f), ("magicAtkRate", 1f), ("fireAtkRate", 1f), ("thunderAtkRate", 1f), ("physAtkPowerRate", 1f), ("conditionMaxHp", -1f), ("Unk17", 1f), ("physDamageRate2", 1f), ("stateSpEffect1", -1), ("Unk39", 1f), .. values]);
         void ErMark(int id, params (string, object)[] values) => Add(erMarks, id, "",
-            [("maxHpRate", 1f), ("physicsAttackRate", 1f), ("physicsAttackPowerRate", 1f), ("conditionHpRate", -1f), ("darkAttackRate", 1f), ("atkEnemyDmgCorrectRate_Physics", 1f), .. values]);
+            [("maxHpRate", 1f), ("physicsAttackRate", 1f), ("physicsAttackPowerRate", 1f), ("conditionHpRate", -1f), ("darkAttackRate", 1f), ("atkEnemyDmgCorrectRate_Physics", 1f), ("contractLifeRate", 1f), .. values]);
         for (int i = 0; i < 9; i++)
             ErMark(10 + i);
         ErMark(330000, ("stateInfo", 71), ("magParamChange", 1), ("physicsAttackRate", 1.04f));
@@ -379,9 +380,13 @@ public static class ChrEffectsSelfTest
         Ds3Mark(1062301, "Weapon Art - Warcry 1 - Right", ("stateInfo", 28), ("effectEndurance", 30f), ("physAtkPowerRate", 1.075f), ("physSpAttackRate", BitConverter.Int32BitsToSingle(5)));
         Ds3Mark(130062310, "Yhorm's Great Machete - Warcry - Right", ("effectEndurance", 30f), ("physAtkPowerRate", 1.1f), ("ConditionHpChange0", 323), ("Unk26", 1));
         Ds3Mark(6501, "Poison 2", ("changeHpRate", 0.5f), ("Unk27", 1));
+        Ds3Mark(3350, "Duel Charm", ("effectEndurance", 5f), ("stateInfo", 301), ("Unk39", 60f));
+        Ds3Mark(2100, "Item - Charcoal Pine Resin", ("effectEndurance", 60f), ("physAtkPowerRate", 1.1f), ("Unk25", 1));
+        Ds3Mark(5105, "Maggots", ("effectEndurance", 40f), ("changeHpRate", 0.5f), ("isFireDamageCancel", 1));
+        Ds3Mark(101356000, "Sorcery - Aural Decoy", ("effectEndurance", 5f), ("Unk12", 4));
         Ds3Mark(129001500, "Infusion - Hollow", ("Luck", 5), ("instaDeath", 1));
         Ds3Mark(3880, "Item - Rusted Coin", ("dropRate", 0.5f));
-        var worn = new SpEffectPort(erMarks, ds3Marks, null, null, weapons) { TalismanStates = new Dictionary<int, int> { [71] = 330000, [66] = 311000, [199] = 350300, [335] = 340600 } };
+        var worn = new SpEffectPort(erMarks, ds3Marks, null, null, weapons) { TalismanStates = new Dictionary<int, int> { [71] = 330000, [66] = 311000, [199] = 350300, [335] = 340600 }, Noises = id => AttackNoise.FirstNewId + id };
         PARAM.Row Worn(int id) => erMarks[worn.PortEquipped(id)]!;
         PARAM.Row Used(int id) => erMarks[worn.Port(id)]!;
         float Rate(PARAM.Row row, string field) => Convert.ToSingle(row[field]!.Value);
@@ -406,6 +411,10 @@ public static class ChrEffectsSelfTest
             ParamDefaults.Int(cry, "changeStrengthPoint") == 5 && ParamDefaults.Int(cry, "isWaitModeDelete") == 0
             && Used(130062310) is var warcry && (ParamDefaults.Int(warcry, "invocationConditionsStateChange1"), ParamDefaults.Int(warcry, "isWaitModeDelete")) == (323, 1)
             && (ParamDefaults.Int(Used(6501), "isIgnoreNoDamage"), ParamDefaults.Int(cry, "isIgnoreNoDamage")) == (1, 0));
+        Check("item SpEffects: a Duel Charm makes buffs run out 60 times as fast, fire burns the maggots off, and Aural Decoy makes its noise",
+            (Rate(Used(3350), "contractLifeRate"), ParamDefaults.Int(Used(2100), "isContractSpEffectLife"), Rate(Used(2100), "contractLifeRate")) == (60f, 1, 1f)
+            && (ParamDefaults.Int(Used(5105), "deleteCriteriaDamage"), ParamDefaults.Int(Used(6501), "deleteCriteriaDamage")) == (9, 0)
+            && (ParamDefaults.Int(Used(101356000), "AppearAiSoundId"), ParamDefaults.Int(Used(2100), "AppearAiSoundId")) == (AttackNoise.FirstNewId + 4, 0));
         Check("item SpEffects: a rusted coin finds more; a hollow infusion's luck, for hollows only, isn't given to everyone",
             Rate(Used(3880), "itemDropRate") == 0.5f && worn.Port(129001500) == -1);
 
