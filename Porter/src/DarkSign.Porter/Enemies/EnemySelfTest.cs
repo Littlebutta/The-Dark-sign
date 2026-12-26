@@ -646,6 +646,16 @@ public static class EnemySelfTest
         Check("TAE merge: shots DS3 counts one by one, a single one and a volley fired during a melee hit keep their own lists",
             new[] { Volley(Shot(1.2f, -1), Shot(1.5f, -1)), Volley(Shot(1.2f, 10)), Volley(Shot(1.2f, 5), Shot(1.5f, 5), new(1.3f, 1.4f, 1, 0, new byte[16], false)) }
                 .All(v => v.All(e => e.Type != 341 && (e.Type != 2 || e.GetParameterBytes(false)[18] == 0xFF))));
+        // A Greatwood's hand (0) and the ground it strikes (50) are one blow in DS3; a kick right after it (-1) stands alone.
+        TAE.Event Part(float from, float to, sbyte priority) { var b = new byte[16]; b[12] = (byte)priority; return new(from, to, 1, 0, b, false); }
+        var hand = Volley(Part(1.87f, 2.23f, 0), Part(2.23f, 2.3f, 50), Part(2.4f, 2.6f, -1));
+        Check("TAE merge: the parts of a DS3 blow hurt once: they get one of Elden Ring's one-hit windows (341) from the first to the last",
+            hand.Single(e => e.Type == 341) is { Group.GroupType: 341, StartTime: > 1.8f and < 1.87f, EndTime: > 2.3f and < 2.4f }
+            && hand.Where(e => e.Type == 1).Select(ChrTae.Priority).SequenceEqual([0, 50, -1])
+            && Volley(Part(1f, 1.2f, 0), Part(1.5f, 1.7f, -1)).All(e => e.Type != 341) && Volley(Part(0f, 0.2f, 1), Part(0.2f, 0.4f, 0)).Single(e => e.Type == 341).StartTime == 0f);
+        Check("TAE merge: a volley during a hit that stands alone hits once too, one between the parts of a blow keeps its own lists",
+            Volley(Shot(0.57f, 5), Shot(0.83f, 5), Part(0.57f, 1.2f, -1)).Count(e => e.Type == 2 && e.GetParameterBytes(false)[18] == 0) == 2
+            && Volley(Part(1f, 1.1f, 0), Shot(1.2f, 5), Shot(1.3f, 5), Part(1.5f, 1.6f, 1)) is var mixed && mixed.Count(e => e.Type == 341) == 1 && mixed.Count(e => e.Type == 2 && e.GetParameterBytes(false)[18] == 0xFF) == 2);
         Check("TAE layouts: every type read alike is none that is read differently, converted or left out",
             !ChrTae.ReadAlike.Keys.Any(t => ChrTae.ReadDifferently.Contains(t) || ChrTae.NeverPorted.Contains(t) || ChrTae.TemplateTypes.Contains(t) || FootEffects.IsFloorEvent(t)));
         // 1.0.5xx: Pontiff's right-hand cape stuck to his left = the template's cloth (c3570_c.hkx, its own skirt and tail

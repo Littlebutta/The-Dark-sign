@@ -10,7 +10,7 @@ public static class EnemyParitySelfTest
     {
         // A move with two hits, a shot, a flag, an effect and an event both games read alike.
         static byte[] At(int offset, int value, int length = 16) { var b = new byte[length]; BitConverter.GetBytes(value).CopyTo(b, offset); return b; }
-        static TAE.Event Hit(float start, int judge) => new(start, start + 0.2f, 1, 0, At(8, judge), false);
+        static TAE.Event Hit(float start, int judge, sbyte priority = -1) { var b = At(8, judge); b[12] = (byte)priority; return new(start, start + 0.2f, 1, 0, b, false); }
         static ChrPort.Ds3Move Move(params TAE.Event[] events) => new([.. events], (0, 3000));
         TAE.Event first = Hit(0.5f, 10), second = Hit(1f, 10), shot = new(1.5f, 1.6f, 2, 0, At(8, 20), false), flag = new(0f, 0.4f, 0, 0, At(0, 28), false),
             effect = new(0.1f, 0.2f, 67, 0, At(0, 5110), false), step = new(0.3f, 0.3f, 16, 0, new byte[16], false);
@@ -40,6 +40,16 @@ public static class EnemyParitySelfTest
         check("enemies against DS3: a hit or an effect whose row is missing is found, and a shot that has one DS3's hasn't",
             Found(Of(good, moves), Er(10, false)) == "effects without a row 2" && Found(Of(good, moves), Er(99)) == "attacks without a row 1"
             && Found(Of(good, moves), new((_, _) => true, _ => true)) == "attacks DS3 has no row for 1");
+
+        // A swing and the shock on the ground, which DS3 counts as one blow: Elden Ring does only in a one-hit window (341).
+        TAE.Event swing = Hit(0.5f, 10, 0), shock = Hit(0.65f, 10, 1);
+        TAE.Event Window(float from, float to) => new(from, to, ChrTae.OneHitType, 0, new byte[16], false);
+        string Blow(TAE.Event[] own, params TAE.Event[] made) => string.Join(" | ", EnemyParity.Compare(Of(Move(own), moves), Of(Move(made), moves), npcs, ds3Rows, Er(10)).Findings.Select(f => $"{f.What} {f.Count}"));
+        check("enemies against DS3: a blow whose parts can each hurt is found, and hits Elden Ring counts as one that DS3 doesn't",
+            Blow([swing, shock], swing, shock, Window(0.47f, 0.88f)) == "" && Blow([swing, shock], swing, shock) == "blows that can hurt more than once 2"
+            && Blow([swing, shock], swing, shock, Window(0.47f, 0.6f)) == "blows that can hurt more than once 2"
+            && Blow([first, second], first, second) == "" && Blow([first, second], first, second, Window(0.47f, 1.2f)) == ""
+            && Blow([swing, second], swing, Hit(1f, 10, 0), Window(0.47f, 1.2f)) == "attacks that count for more or less in their blow 2 | attacks that hurt once and not each time 2");
 
         // The Greatwood's step at its dummy poly 20, as the port writes it, and the two ways it was wrong until PR 703.
         TAE.Event Sound(int id, params int[] rest) => new(0.7f, 0.8f, 129, 0, [.. BitConverter.GetBytes(1), .. BitConverter.GetBytes(id), .. rest.SelectMany(BitConverter.GetBytes)], false);

@@ -70,6 +70,12 @@ public static partial class MovesetPort
               && aimed.Single(e => e.Type == 227).GetParameterBytes(false) is [2, 0, 0, 0, ..] && aimed.Any(e => e.Type == 330) && aimed.All(e => e.Type != 603)
               && aimed.Single(e => e.Type == OverrideWeaponModelLocations) is { Group: not null } moved && moved.GetParameterBytes(false) is [0xFF, 0xFF, 2, 3, ..] m && m[16] == 1,
             "merge: a swing leans to a target above or below, a follow-up opens, an art's cost and the weapon's place come along though the template has none of them");
+        // A great hammer's head (0) and the ground it shakes (1).
+        byte[] head = [0, 0, 0, 0, 0, 0, 0, 0, 105, 0, 0, 0, 0, 0, 0, 0], ground = [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+        var slam = Merge([new(2f, 2.2f, 1, 0, head, false), new(2.17f, 2.23f, 1, 0, ground, false)], out var slammed);
+        check(slam.Single(e => e.Type == ChrTae.OneHitType) is { Group: { } blowGroup, StartTime: < 2f, EndTime: > 2.23f } && slammed.EventGroups.Contains(blowGroup)
+              && slam.Where(e => e.Type == 1).Select(ChrTae.Priority).SequenceEqual([0, 1]) && Merge([new(2f, 2.2f, 1, 0, head, false)], out _).All(e => e.Type != ChrTae.OneHitType),
+            "merge: a weapon and the shock of its blow hurt an enemy once, as in DS3");
         GroundChecks(check);
         PaceChecks(check);
     }
