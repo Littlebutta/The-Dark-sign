@@ -9,6 +9,7 @@ public static partial class MapPortChecks
     {
         yield return ("map text: a script's dialog, status and message lines name DS3's event text at 1,000,000,000 + the DS3 number, written in the line or passed in", TextInScripts);
         yield return ("map text: an area welcome line and a collision's positive area name point at DS3's place name, a negative one names its area, unnamed ground takes the map's main area", TextPlaces);
+        yield return ("camera shakes: a DS3 script's shake that is another one in Elden Ring gets the port's number, the rest keep theirs", ScriptShakes);
         yield return ("boss banners: DS3's banner types become Elden Ring's, with HEIR OF FIRE DESTROYED and LORD OF CINDER FALLEN in rows of their own", TextBanners);
         yield return ("event items: an item number handed to an event becomes the ported item where the event is started (the cinders on the thrones)", TextPassedItems);
         yield return ("event lines: the Fire Keeper's ending runs, the opening stays out, ways between maps land where DS3's do", EndingsAndWays);
@@ -190,6 +191,21 @@ public static partial class MapPortChecks
         var calls = port.Convert(script, EMEVD.Game.Sekiro, MoveToSlot).Events[0].Instructions.Select(i => BitConverter.ToInt32(i.ArgData, 12)).ToList();
         Expect(calls.SequenceEqual([4_002_123, 9_999, 10040, 0]), "a throne's cinders and a covenant's ring become the ported items, an item of another type and none stay: " + string.Join(" ", calls));
         Expect(port.Stats is { IdsMoved: 2, IdsKept: >= 1 }, $"and are counted once ({port.Stats.IdsMoved} moved, {port.Stats.IdsKept} kept)");
+    }
+
+    // DS3's Painted World asks for 50 (m45, event 14505381), which is a shorter shake in Elden Ring; 104 is the same in both.
+    private static void ScriptShakes()
+    {
+        const string both = """
+        { "main_classes": [ { "name": "Camera", "index": 2008, "instrs": [
+            { "name": "Set Camera Vibration", "index": 2, "args": [ { "name": "Vibration ID", "type": 5, "default": 0 }, { "name": "Entity ID", "type": 5, "default": 0 } ] } ] } ] }
+        """;
+        var defs = Emedf.Parse(both);
+        var port = new EventPort(defs, defs, [(Ds3Id, ErId)], new FlagMap());
+        var script = OneEvent(0, Ins(2008, 2, 50, 0), Ins(2008, 2, 104, 0));
+        port.Learn(script);
+        var numbers = port.Convert(script, EMEVD.Game.Sekiro, MoveToSlot).Events[0].Instructions.Select(l => Arg(l, "Vibration ID", defs)).ToList();
+        Expect(numbers.SequenceEqual([550, 104]), "the shakes' numbers: " + string.Join(" ", numbers));
     }
 
     private static void TextBanners()

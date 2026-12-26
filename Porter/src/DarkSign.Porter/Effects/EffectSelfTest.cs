@@ -312,6 +312,7 @@ public static class EffectSelfTest
               && ProgramEffects.Lines(new Dictionary<int, int> { [50] = FxrPort.IdBase + 50 }, wetLook: false, falls: false).Count == 0,
             "program effects: DS3's souls flying to the player are listed for the DLL when both their effects were converted");
         GroundMarksSelfTest.Run(Check);
+        CameraShakesSelfTest.Run(Check);
         // Wet, muddy, frosted and iron bodies: DS3's rows beside Elden Ring's, and the effects that paint them.
         var ds3Wet = Param([.. new[] { "R1", "G1", "B1", "R2", "G2", "B2", "WetCorrection" }.Select(f => (f, U8)), .. new[] { "Alpha1", "Alpha2", "WetRate" }.Select(f => (f, F32))]);
         foreach (int id in new[] { 1, 2, 4, 6, 10 })
