@@ -404,9 +404,8 @@ public static class MapSkyFades
     }
 
     /// <summary>A value of a mesh's vertices over its UV range, as <see cref="Rasterise"/> describes.</summary>
-    private static float[] RasteriseValues(FLVER2.Mesh mesh, Vector2[] uvs, float[] fades, Vector2 min, Vector2 span)
+    internal static float[] RasteriseValues(FLVER2.Mesh mesh, Vector2[] uvs, float[] fades, Vector2 min, Vector2 span, int N = FadeSize)
     {
-        const int N = FadeSize;
         var value = new float[N * N];
         var covered = new bool[N * N];
         bool restarts = mesh.Vertices.Count < 0xFFFF;

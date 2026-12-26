@@ -152,6 +152,16 @@ public sealed class MapTextures
             }
             if (MapSurfaces.Recipes.TryGetValue(name, out var pair))
                 key.Add($"{pair.Colour}|{pair.Reflectance}");
+            if (MapSlopeBlends.Recipes.TryGetValue(name, out var detail))
+                key.Add($"{detail.Normal}|{detail.Gloss}");
+            if (MapSandBlends.Recipes.TryGetValue(name, out var sand))
+                key.Add(sand.Key);
+            if (MapDs3Blends.Recipes.TryGetValue(name, out var own))
+                key.Add($"{own.Source}|{own.Height}");
+            if (MapLava.Recipes.TryGetValue(name, out var lava))
+                key.Add(lava);
+            if (MapEmbers.Recipes.TryGetValue(name, out var embers))
+                key.Add(embers.Key);
             // The DS3 character or object binder a texture would be borrowed from (Borrowed), when it names one.
             if (name.Length > 1 && name[0] is 'c' or 'C' or 'o' or 'O' or 'm' or 'M')
                 foreach (var source in BorrowSources(name, ds3.Contains, paths.Value))
@@ -205,7 +215,23 @@ public sealed class MapTextures
             .DistinctBy(x => x.Recipe!.ColourName, StringComparer.OrdinalIgnoreCase).Select(x => (x.Map, Recipe: x.Recipe!)).ToList();
         skySources.UnionWith(surfaceRecipes.SelectMany(x => MapSurfaces.SourceNames(x.Recipe.Colour, x.Map).Concat(MapSurfaces.SourceNames(x.Recipe.Reflectance, x.Map))));
         skySources.UnionWith(_normals.Where(kv => kv.Value.Length > 0 && _needed.ContainsKey(kv.Key)).SelectMany(kv => MapSurfaces.SourceNames(kv.Value, _needed[kv.Key])));
-        static bool Made(string name) => MapBlendEdges.Recipes.ContainsKey(name) || MapSurfaces.Recipes.ContainsKey(name);
+        // The stone's second normal maps (MapSlopeBlends).
+        var detailRecipes = _needed.Select(kv => (Name: kv.Key, Map: kv.Value, Recipe: MapSlopeBlends.Recipes.GetValueOrDefault(kv.Key))).Where(x => x.Recipe is not null).ToList();
+        skySources.UnionWith(detailRecipes.SelectMany(x => MapSlopeBlends.SourceNames(x.Recipe!, x.Map)));
+        // The desert's normal maps and masks (MapSandBlends).
+        var sandRecipes = _needed.Select(kv => (Name: kv.Key, Map: kv.Value, Recipe: MapSandBlends.Recipes.GetValueOrDefault(kv.Key))).Where(x => x.Recipe is not null).ToList();
+        skySources.UnionWith(sandRecipes.SelectMany(x => MapSandBlends.SourceNames(x.Recipe!, x.Map)));
+        // The textures DS3's own shaders read (MapDs3Blends).
+        var ownRecipes = _needed.Select(kv => (Name: kv.Key, Map: kv.Value, Recipe: MapDs3Blends.Recipes.GetValueOrDefault(kv.Key))).Where(x => x.Recipe is not null).ToList();
+        skySources.UnionWith(ownRecipes.SelectMany(x => MapDs3Blends.SourceNames(x.Recipe!, x.Map)));
+        // The lava's glow as a mask (MapLava).
+        var lavaRecipes = _needed.Select(kv => (Name: kv.Key, Map: kv.Value, Glow: MapLava.Recipes.GetValueOrDefault(kv.Key))).Where(x => x.Glow is not null).ToList();
+        skySources.UnionWith(lavaRecipes.SelectMany(x => MapSurfaces.SourceNames(x.Glow!, x.Map)));
+        // The embers' masks (MapEmbers).
+        var emberRecipes = _needed.Select(kv => (Name: kv.Key, Map: kv.Value, Recipe: MapEmbers.Recipes.GetValueOrDefault(kv.Key))).Where(x => x.Recipe is not null).ToList();
+        skySources.UnionWith(emberRecipes.SelectMany(x => x.Recipe!.Sources.SelectMany(s => MapSurfaces.SourceNames(s, x.Map))));
+        static bool Made(string name) => MapBlendEdges.Recipes.ContainsKey(name) || MapSurfaces.Recipes.ContainsKey(name) || MapSlopeBlends.Recipes.ContainsKey(name)
+            || MapSandBlends.Recipes.ContainsKey(name) || MapDs3Blends.Recipes.ContainsKey(name) || MapLava.Recipes.ContainsKey(name) || MapEmbers.Recipes.ContainsKey(name);
         bool Wanted(string name) => _needed.ContainsKey(name) || skySources.Contains(name);
         var areasRead = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void ReadArea(string area)
@@ -311,6 +337,25 @@ public sealed class MapTextures
                 surfaces[x.Recipe.MetalName] = made.Metal;
                 Interlocked.Increment(ref plain ? ref plainPairs : ref metalPairs);
             });
+            var details = detailRecipes.Select(x => (x.Name, Normal: Of(x.Recipe!.Normal, x.Map), Gloss: x.Recipe.Gloss is { } g ? Of(g, x.Map) : null)).ToList();
+            Parallel.ForEach(details, Parallelism.Options, x =>
+            {
+                if (MapSlopeBlends.Build(x.Name, x.Normal, x.Gloss) is { } made)
+                    surfaces[x.Name] = made;
+            });
+            // One at a time: each is drawn and coded on every core by itself.
+            foreach (var x in sandRecipes)
+                if (MapSandBlends.Build(x.Name, x.Recipe!, n => Of(n, x.Map)) is { } made)
+                    surfaces[x.Name] = made;
+            foreach (var x in ownRecipes)
+                if (MapDs3Blends.Build(x.Name, x.Recipe!, MapDs3Blends.SourceNames(x.Recipe!, x.Map).Select(FindSource).FirstOrDefault(t => t is not null)) is { } made)
+                    surfaces[x.Name] = made;
+            foreach (var x in lavaRecipes)
+                if (MapLava.Build(x.Name, Of(x.Glow!, x.Map)) is { } made)
+                    surfaces[x.Name] = made;
+            foreach (var x in emberRecipes)
+                if (MapEmbers.Build(x.Name, x.Recipe!, n => Of(n, x.Map)) is { } made)
+                    surfaces[x.Name] = made;
         }
         var glossOver = new Dictionary<string, TPF.Texture?>(StringComparer.OrdinalIgnoreCase);
         foreach (var (normal, reflectance) in _normals)
@@ -376,7 +421,8 @@ public sealed class MapTextures
                     t.Bytes = shiny;
                     Interlocked.Increment(ref glossed);
                 }
-                if (OpaqueNormal(t.Bytes) is not { } solid)
+                // A height some shader walks through stays (MapDs3Blends).
+                if (MapDs3Blends.Recipes.ContainsKey(t.Name) || OpaqueNormal(t.Bytes) is not { } solid)
                     return;
                 t.Bytes = solid;
                 if (t.Mipmaps != 0 && DdsMips.Read(solid) is { } info)

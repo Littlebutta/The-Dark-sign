@@ -17,6 +17,8 @@ public static partial class MapPortChecks
         yield return ("lighting: DS3 lamps are written in the host's light file version, the DS3 sun is left out", Lamps);
         yield return ("lighting: DS3 lamps move by the map offset onto the layout (Firelink's lights into the shrine)", LampsOffset);
         yield return ("lamps: DS3 strengths take the host's sun scale and stay inside what Elden Ring's own lamps do (the High Wall's statue and door spots)", LampStrengths);
+        yield return ("lamp shine: a lamp's highlight is a small lamp of its own, as bright and narrow as DS3's (MapLampShine)", LampShine);
+        yield return ("sun shine: the sun and the room lights shine as tightly as DS3's (MapSunShine)", SunShine);
         yield return ("flame lights: a lamp like Stormveil's torch lamps stands at each DS3 flame; near flames share one, a warm DS3 lamp nearby means none", FlameLamps);
     }
 
@@ -112,8 +114,9 @@ public static partial class MapPortChecks
         Expect(candle.DiffusePower == 7 && candle.Radius == 6 && candle.Sharpness == 20 && candle.Position == new Vector3(-1.3f, -57.3f, 536.9f)
                && candle.DiffuseColor.G == 225, "what the lamp is stays DS3's");
         // The values every one of Stormveil's 216 lights holds.
-        Expect(ported.Lights.All(l => l.Unk30 == 0 && l.Unk54 == 0 && l.UnkAC == 1 && l.UnkC4 == 20 && l.UnkC8 == 1 && l.UnkCC == 1
+        Expect(ported.Lights.All(l => l.Unk30 == 0 && l.Unk54 == 0 && l.UnkAC == 1 && l.UnkC8 == 1 && l.UnkCC == 1
                                       && l.UnkD8 == 0.2f && l.UnkE4 == 1), "Elden Ring's own fields take Elden Ring's values");
+        Expect(ported.Lights.All(l => l.UnkC4 == 0), "no lamp goes out with its distance, as in DS3");
         Expect(ported.Lights.All(l => MapLighting.IsLive(l) && l.UnkC0.SequenceEqual(MapLighting.LiveLamp)) && !ReferenceEquals(ported.Lights[0].UnkC0, MapLighting.LiveLamp),
             "every lamp is drawn live (a baked lamp is never drawn)");
         Expect(candle.UnkA0.SequenceEqual(new byte[] { 0, 0, 2, 0 }) && ported.Lights[2].UnkA0.SequenceEqual(new byte[] { 0, 0, 2, 1 })
@@ -121,6 +124,88 @@ public static partial class MapPortChecks
         Expect(source[0].Unk54 == 2 && source[0].Name == "candle", "the DS3 lights read are not changed");
         Expect(MapLighting.ErLightPath(ErId) == "/map/m45/m45_00_00_00/m45_00_00_00_0000.btl.dcx"
                && MapLighting.Ds3LightPath(Ds3Id, 1) == "/map/m40_00_00_00/m40_00_00_00_0001.btl.dcx", "light file paths");
+    }
+
+    /// <summary>A lamp's highlight goes to a small lamp of its own; the light stays with the wide one.</summary>
+    private static void SunShine()
+    {
+        // How wide each game's highlight is on a surface of one gloss (the width of a GGX one, for a Blinn-Phong power too).
+        static float Ds3(float gloss, float sharpness)
+        {
+            float n = MathF.Pow(2, 13 * gloss), power = MathF.Max(n * sharpness / (0.01f * n + sharpness), 1);
+            return MathF.Sqrt(2 / (power + 2));
+        }
+        static float Er(float gloss, float sharpness)
+        {
+            float rough = 1 - 0.95f * MathF.Sqrt(Ds3Surface.Gloss(gloss) * (1 - 0.075f / sharpness));
+            return rough * rough;
+        }
+        foreach (float ds3 in new[] { 0.1f, 0.2f, 0.6f, 1, 5, 50 })
+        {
+            float s = MapSunShine.Sharpness(ds3), given = Er(0.45f, s) / Ds3(0.45f, ds3);
+            Expect(given is > 0.75f and < 1.4f, $"DS3's {ds3} becomes {s:0.###}: a highlight {given:0.00} times as wide as DS3's");
+        }
+        Expect(Enumerable.Range(-40, 100).Select(i => MathF.Pow(10, i / 20f)).Select(MapSunShine.Sharpness).ToList() is var all
+               && all.All(s => s is > 0.08f and < 0.36f) && all.Zip(all.Skip(1)).All(p => p.First <= p.Second) && MapSunShine.Sharpness(0) > 0.08f, "rising, and never where Elden Ring's formula gives no number");
+
+        static GPARAM.Group Set(params (string Name, float[] Values)[] lights)
+        {
+            var g = new GPARAM.Group("LightSet", "Light Set");
+            foreach (var (name, values) in lights)
+            {
+                var p = new GPARAM.Param(name, name, GPARAM.ParamType.Float);
+                p.Values.AddRange(values.Cast<object>());
+                p.ValueIDs.AddRange([0, 100]);
+                g.Params.Add(p);
+            }
+            return g;
+        }
+        var er = Set([.. MapSunShine.Params.Select(p => (p, new[] { 0.3f, 0.3f }))]);
+        var note = MapSunShine.Take(er, Set((MapSunShine.Params[0], [1, 2]), (MapSunShine.Params[3], [50, 50])), 100, 0);
+        float At(int light, int id) => (float)MapLightSets.ValueOf(er, MapSunShine.Params[light], id)!;
+        Expect(MathF.Abs(At(0, 100) - 0.17f) < 1e-4f && At(0, 0) == 0.3f && At(1, 100) == 0.3f && MathF.Abs(At(3, 100) - 0.354f) < 1e-4f && note == "sharpness 1->0.17 50->0.354",
+            $"the set asked for takes DS3's numbers, the rest stays ({At(0, 100)}, {At(0, 0)}, {At(1, 100)}, {At(3, 100)}; {note})");
+        Expect(MapSunShine.Take(er, Set(), 0, 0) is null, "nothing to take, nothing said");
+    }
+
+    private static void LampShine()
+    {
+        var btl = new BTL { Version = 18, LongOffsets = true };
+        btl.Lights.Add(FlameLights.NewLamp("farron", "a"));
+        btl.Lights.Add(FlameLights.NewLamp("fill", "b"));
+        btl.Lights.Add(FlameLights.NewLamp("candle", "c"));
+        btl.Lights[0].Radius = 8;
+        btl.Lights[0].SpecularPower = 1.5f;
+        btl.Lights[0].DiffusePower = 2;
+        btl.Lights[1].SpecularPower = 0;
+        btl.Lights[2].SpecularPower = 1;
+        foreach (var light in btl.Lights)
+            MapLampStrength.Fit(light, MathF.PI);
+        var shines = MapLampShine.Split(btl, [1, 1, 0.01f]);
+        var back = BTL.Read(btl.Write()).Lights;
+        Expect(shines == (1, 1) && back.Select(l => l.Name).SequenceEqual(["farron", "fill", "candle", "farron" + MapLampShine.Suffix]), "only a lamp with a sharp highlight gets a second one: " + string.Join(", ", back.Select(l => l.Name)));
+        var (wide, small) = (back[0], back[3]);
+        Expect(MathF.Abs(back[2].SpecularPower - MapLampShine.SoftStrength) < 1e-4f && back[2].DiffusePower > 0, "a lamp DS3 caps to a soft highlight keeps it");
+        Expect(wide.DiffusePower == 2 && wide.SpecularPower == 0 && MathF.Abs(wide.Sharpness - 0.28f * 8) < 1e-4f && wide.UnkC4 == 0, "the wide lamp keeps the light, without a highlight");
+        Expect(small.DiffusePower == 0 && MathF.Abs(small.SpecularPower - 1.5f * MapLampShine.Strength) < 1e-4f && MathF.Abs(small.Sharpness - MapLampShine.SourceSize * 8) < 1e-4f
+               && small.UnkC4 == MapLampShine.ViewDistance, "the small lamp only shines");
+        Expect(small.Position == wide.Position && small.Radius == wide.Radius && small.SpecularColor == wide.SpecularColor && MapLighting.IsLive(small)
+               && !small.Unk00.SequenceEqual(wide.Unk00), "it is the same lamp in the same place, with an ID of its own");
+
+        // DS3's highlight at its brightest against Elden Ring's, from both shaders, for a surface facing halfway between the lamp
+        // and the camera 4 m from Farron Keep's lamp (gloss 0.45, Sharpness 1): the wide lamp loses two thirds, the pair keeps it.
+        const float d = 4, reach = 8, gloss = 0.45f, cos = 0.8f;
+        float n = MathF.Pow(2, 13 * gloss), p = n / (0.01f * n + 1), alpha = MathF.Sqrt(2 / (n + 2));
+        float ds3 = MathF.Pow(cos, 0.1f) * MapLampStrength.Ds3Falloff(d, reach) * (p + 2) / 8;
+        float Er(float size, float strength)
+        {
+            float u = d / size, a = 1 - (1 - alpha) * (1 - 1 / MathF.Sqrt(5 + 3.5f * u * u)), wrap = a * 1.4f / (u + 1.4f), nl = (1 - wrap * wrap) * cos + wrap * wrap;
+            float visible = 0.5f * nl / (nl * (cos * (1 - a) + a) + cos * (nl * (1 - a) + a));
+            return strength * visible / (a * a) * MapLampStrength.ErFalloff(d, reach, size);
+        }
+        float one = Er(MapLampStrength.SourceSize * reach, 1) / ds3, two = Er(MapLampShine.SourceSize * reach, MapLampShine.Strength) / ds3;
+        Expect(one is > 0.2f and < 0.45f && two is > 0.65f and < 1.25f, $"highlight against DS3's: {one:0.00} from the wide lamp, {two:0.00} from the small one");
+        Expect(MapLampShine.Describe(shines).StartsWith("1 more lamps", StringComparison.Ordinal), MapLampShine.Describe(shines));
     }
 
     private static void LampStrengths()
@@ -229,7 +314,7 @@ public static partial class MapPortChecks
         Expect(alone.DiffusePower == FlameLights.Strength && alone.Radius == FlameLights.Reach && table.DiffusePower > alone.DiffusePower && table.Radius > alone.Radius
                && table.DiffusePower <= FlameLights.MaxStrength, "a shared lamp is a little stronger and reaches farther");
         // Every field of Stormveil's touch_室内R_009 but place, strength and reach.
-        Expect(alone is { Type: BTL.LightType.Point, CastShadows: false, Unk1C: true, Unk50: 4, Unk5C: -1, Unk80: -1, Unk98: 1, NearClip: 1, UnkAC: 1, UnkC4: 20, UnkC8: 1, UnkCC: 1,
+        Expect(alone is { Type: BTL.LightType.Point, CastShadows: false, Unk1C: true, Unk50: 4, Unk5C: -1, Unk80: -1, Unk98: 1, NearClip: 1, UnkAC: 1, UnkC4: 0, UnkC8: 1, UnkCC: 1,
                    UnkD8: 0.2f, UnkE4: 1, FlickerBrightnessMult: 1 } && alone.SpecularPower == alone.DiffusePower && alone.DiffuseColor.R == 240 && alone.DiffuseColor.G == 180
                && alone.DiffuseColor.B == 120 && alone.UnkA0.SequenceEqual(new byte[] { 0, 0, 2, 0 }),
             "the lamp has the settings of Elden Ring's torch lamps");

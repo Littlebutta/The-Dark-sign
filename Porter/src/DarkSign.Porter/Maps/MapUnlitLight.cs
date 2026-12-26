@@ -13,7 +13,8 @@ namespace DarkSign.Porter.Maps;
 /// 2026-12-24) draws every one of them as
 /// <code>out = texture * colour * power          (then fog, exposure and the tone curve)</code>
 /// The colour and power are the model's own, in its FLVER's GX lists: item GX14 of the one-texture materials (red, green,
-/// blue, power, three zeros), parameter <see cref="ColourId"/> of item GXMD in the layered ones. Up to 1.0.111x the port
+/// blue, power, three zeros), parameter <see cref="ColourId"/> of item GXMD in the layered ones, where the colour is one
+/// picked on a screen (<see cref="MaterialColours"/>). Up to 1.0.111x the port
 /// read neither: every sky was its bare texture. The High Wall's golden sky (1, 0.73, 0.32 times 4, its cloud rings times
 /// 2 and 7) came out grey, Farron's (0.86, 0.75, 0.35) bright blue, the Dreg Heap's 0.8 times too bright.
 /// </para>
@@ -44,7 +45,7 @@ public static class MapUnlitLight
     /// <summary>GXMD parameters of DS3's unlit layered materials: colour and power, and how a dome's masks weigh.</summary>
     public const int ColourId = 80, MaskShareId = 27, FadeShareId = 28;
 
-    /// <summary>What DS3 multiplies an unlit texture by.</summary>
+    /// <summary>What DS3 multiplies an unlit texture by: the light of its colour, whichever way the model writes it, and its power.</summary>
     public readonly record struct Look(Vector3 Colour, float Power)
     {
         public static readonly Look Plain = new(Vector3.One, 1);
@@ -111,7 +112,7 @@ public static class MapUnlitLight
     public static Look? Read(IReadOnlyList<FLVER2.GXList> gxLists, FLVER2.Material m)
     {
         if (ParamsOf(gxLists, m).FirstOrDefault(p => p.Id == ColourId && p.Type == 11) is { Values: { } c })
-            return Usable(new Look(new Vector3(c[0], c[1], c[2]), c[4]));
+            return Usable(new Look(MaterialColours.OfGxmd(new Vector3(c[0], c[1], c[2])), c[4]));
         if (ItemOf(gxLists, m, "GX14") is { Data.Length: >= 16 } item)
             return Usable(new Look(new Vector3(BitConverter.ToSingle(item.Data, 0), BitConverter.ToSingle(item.Data, 4), BitConverter.ToSingle(item.Data, 8)),
                 BitConverter.ToSingle(item.Data, 12)));
@@ -128,7 +129,7 @@ public static class MapUnlitLight
     /// <summary>
     /// Writes a look into the copy of a template's MATBIN. Elden Ring's three unlit map shaders each take it from a
     /// place of their own (their shaders, read 2026-12-24): M[A]_NoLight from its "..._snp_0_color_0" (red, green, blue,
-    /// alpha, power), the legacy GXFlver_Col from g_DiffuseColor and g_DiffuseColorPower once their "UseCAParam" switches
+    /// alpha, power; a colour picked on a screen, <see cref="MaterialColours"/>), the legacy GXFlver_Col from g_DiffuseColor and g_DiffuseColorPower once their "UseCAParam" switches
     /// are off, and the cloud dome's from g_DiffuseMapColor. False when the MATBIN has no such place.
     /// </summary>
     public static bool Write(MATBIN matbin, Look look, float scale)
@@ -136,7 +137,8 @@ public static class MapUnlitLight
         MATBIN.Param? P(string name) => matbin.Params.FirstOrDefault(p => p.Name == name);
         if (matbin.Params.FirstOrDefault(p => UnlitColourParam.IsMatch(p.Name) && p.Value is float[] { Length: 5 }) is { } own)
         {
-            own.Value = new[] { look.Colour.X, look.Colour.Y, look.Colour.Z, 1f, look.Power * scale };
+            var picked = MaterialColours.Picked(look.Colour);
+            own.Value = new[] { picked.X, picked.Y, picked.Z, 1f, look.Power * scale };
             return true;
         }
         if (P("g_DiffuseColor") is { Value: float[] { Length: 3 } } colour && P("g_DiffuseColorPower") is { Value: float } power)
@@ -176,7 +178,8 @@ public static class MapUnlitLight
             }
             else if (item.ID == "GXMD" && ReadGxmd(data) is { } list0 && list0.FindIndex(p => p.Type == 11) is >= 0 and var at)
             {
-                list0[at] = list0[at] with { Values = [look.Colour.X, look.Colour.Y, look.Colour.Z, 1, look.Power * scale] };
+                var picked = MaterialColours.Picked(look.Colour);
+                list0[at] = list0[at] with { Values = [picked.X, picked.Y, picked.Z, 1, look.Power * scale] };
                 data = WriteGxmd(list0);
             }
             list.Add(new FLVER2.GXItem(item.ID, item.Unk04, data));

@@ -677,6 +677,14 @@ public static partial class FxrPort
         public byte[] SpotSample(int id) =>
             (byte[])_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("spotSample"), id).ToObject()!;
 
+        /// <summary>For the self-tests: a small DS3 effect that is one map wind.</summary>
+        public byte[] WindSample(int id) =>
+            (byte[])_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("windSample"), id).ToObject()!;
+
+        /// <summary>For the self-tests: the numbers of a converted (Elden Ring) effect's winds (fxr-port.js, windsOfConverted).</summary>
+        public float[][] WindsOfConverted(byte[] bytes) =>
+            JsonSerializer.Deserialize<float[][]>(_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("windsOfConverted"), _engine.Intrinsics.Uint8Array.Construct(bytes)).AsString())!;
+
         /// <summary>For the self-tests: the point and spot lights of a converted (Elden Ring) effect, each value at its
         /// largest (a spot light's radius is its reach).</summary>
         public ConvertedLight[] LightsOfConverted(byte[] bytes) =>

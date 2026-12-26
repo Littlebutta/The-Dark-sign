@@ -128,6 +128,19 @@ public static class MapLighting
     /// </summary>
     public static readonly byte[] LiveLamp = [0, 1, 0, 0];
 
+    /// <summary>
+    /// A lamp's viewing distance (SoulsFormats' UnkC4; "ViewDist" in the game's own debug menu) for one that is drawn at
+    /// any distance, as DS3's lamps are: DS3 writes 0 in every lamp (391 of m30, m31 and m40 read), and Elden Ring takes 0
+    /// as no limit.
+    /// <para>
+    /// The game's rule (eldenring.exe+0x1AEF4B0, called for each lamp each frame by its draw function +0x1A469C0): with a
+    /// distance V above 0 a lamp is gone once its middle is more than V plus twice its reach ahead of the camera, faded out
+    /// over the last 7% of V (10 m at most). Every ported lamp had Stormveil's 20 until 2026-12-24, so a lamp of 6 m reach
+    /// went out 33 m ahead, and the far half of every hall and street with it. Elden Ring's own live lamps have 40 to 160.
+    /// </para>
+    /// </summary>
+    public const float NoViewLimit = 0;
+
     /// <summary>True when Elden Ring draws the lamp live (<see cref="LiveLamp"/>).</summary>
     public static bool IsLive(BTL.Light light) => light.UnkC0.Length > 0 && light.UnkC0[0] == 0;
 
@@ -149,8 +162,8 @@ public static class MapLighting
     /// north-west of the shrine), m31's 184 m and 2.6 m; m30 has no offset.
     /// </para>
     /// <para>
-    /// Their strengths are brought to Elden Ring's scale (<see cref="MapLampStrength"/>: the host's sun strength over
-    /// DS3's, then no stronger than Elden Ring's own lamps). A host with no light file gets a new one.
+    /// Their strengths are brought to Elden Ring's scale (<see cref="MapLampStrength"/>), and their highlights go to lamps
+    /// of their own (<see cref="MapLampShine"/>). A host with no light file gets a new one.
     /// </para>
     /// </summary>
     public static string PortLights(PorterContext ctx, GameArchives ds3, GameArchives er, MapId ds3Id, MapId erId, MapId hostId,
@@ -174,19 +187,20 @@ public static class MapLighting
         var ported = Convert(ds3Lights, hostLights?.Version ?? ErLightVersion, hostLights?.LongOffsets ?? true, out var skipped, offset, OffsetDegrees(ds3Msb));
         // One DS3 light scale for every map (MapLightScale), not the map's own sun.
         float lightScale = MapLightScale.For(ds3, er, ds3Id).Light;
+        var ds3Sharpness = ported.Lights.Select(l => l.Sharpness).ToList();
         foreach (var light in ported.Lights)
             MapLampStrength.Fit(light, lightScale);
-        var strengths = MapLampStrength.Describe(lightScale);
+        int lamps = ported.Lights.Count, points = ported.Lights.Count(l => l.Type == BTL.LightType.Point);
+        var strengths = MapLampStrength.Describe(lightScale) + "; " + MapLampShine.Describe(MapLampShine.Split(ported, ds3Sharpness));
         var target = ctx.ModPath(MapPorter.ModParts(ErLightPath(erId)));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         File.WriteAllBytes(target, DcxPack.Compress(ported.Write(), compression));
         var inv = System.Globalization.CultureInfo.InvariantCulture;
-        return $"lamps: {ported.Lights.Count} DS3 lights ({ported.Lights.Count(l => l.Type == BTL.LightType.Point)} point, " +
-               $"{ported.Lights.Count(l => l.Type == BTL.LightType.Spot)} spot) from {ItemText.Leaf(source)} " +
+        return $"lamps: {lamps} DS3 lights ({points} point, {lamps - points} spot) from {ItemText.Leaf(source)} " +
                (hostLights is null
                    ? $"written as a new light file (the host has none: {hostPath.TrimStart('/')})"
                    : $"replace the host's {hostLights.Lights.Count}") +
-               "; all drawn live" +
+               "; all drawn live, at any distance" +
                (skipped > 0 ? $"; {skipped} directional left out (the sun is the host's)" : "") +
                (sources.Count > 1 ? $"; {sources.Count - 1} light files of other map states left out ({string.Join(", ", sources.Skip(1).Select(ItemText.Leaf))})" : "") +
                (offset is null
@@ -247,7 +261,7 @@ public static class MapLighting
             light.UnkAC = 1;
             // Drawn live (LiveLamp): with the bytes of a bake copy Elden Ring never draws the lamp.
             light.UnkC0 = (byte[])LiveLamp.Clone();
-            light.UnkC4 = 20;
+            light.UnkC4 = NoViewLimit;
             light.UnkC8 = 1;
             light.UnkCC = 1;
             light.UnkD0 = 0;

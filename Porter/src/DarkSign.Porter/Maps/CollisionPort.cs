@@ -54,6 +54,7 @@ public static class CollisionPort
         var ds3 = ReadDs3(ds3Hkx);
         // Solid blocks inside a mesh (lift platforms, gate frames) become triangles first: see CollisionHulls.
         CollisionHulls.Expand(ds3, notes);
+        CollisionHulls.RoundAsHull(ds3, stillHullsAsMesh, notes);
         if (stillHullsAsMesh)
             CollisionHulls.ConvexAsMesh(ds3, notes);
         if (dropBroken)
@@ -381,6 +382,8 @@ public static class CollisionPort
 
         if (mesh.m_shapeTagCodecInfo != NoShapeTagPalette)
             notes.Add($"a mesh named shape-tag palette {mesh.m_shapeTagCodecInfo}; written with none (the mod registers no palettes)");
+        if (mesh.m_data.m_meshTree is { } tree && tree.m_primitives?.All(CollisionHulls.IsDead) != false)
+            notes.Insert(0, $"an empty mesh ({tree.m_sections?.Count ?? 0} sections, {tree.m_primitives?.Count ?? 0} primitives, all of them struck out)");
         var er = new fsnpCustomParamCompressedMeshShape
         {
             m_flags = template.FromGame ? template.ShapeFlags : (hknpShape.FlagsEnum)mesh.m_flags,

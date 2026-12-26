@@ -1,3 +1,5 @@
+using System.Numerics;
+using SoulsFormats;
 using Ds3 = HKX2;
 
 namespace DarkSign.Porter.Maps;
@@ -8,6 +10,7 @@ public static partial class MapPortChecks
     {
         yield return ("maps side by side: the steps that share state run in port order, so the numbers given are those of one map at a time", MapsSideBySide);
         yield return ("coverage: a map that loses a share of its pieces, or fails where the others don't, is warned about by name", Coverage);
+        yield return ("coverage: a DS3 material the port has no rule for is reported, with what was never read of it", MaterialCoverage);
         yield return ("collision: an empty DS3 collision file (no root object) is reported as empty, not as a failed conversion", EmptyCollision);
         yield return ("collision: a part whose DS3 h file is empty keeps its l collision (Painted World enemies died on load), --drop-empty-collisions leaves it out", EmptySideParts);
     }
@@ -134,6 +137,50 @@ public static partial class MapPortChecks
         Expect(summary.Count(l => l.StartsWith("  m")) == 3 && summary.Any(l => l.StartsWith("  WARN ")), "summary: a line per map, then the warnings");
         Expect(MapCoverage.FailedLines("m31 -> m45_02\n  regions: FAILED (x); no regions\n  objects: 5 placed\n").SequenceEqual(["regions: FAILED (x); no regions"]), "FAILED lines are picked out");
         Expect(MapCoverage.Warnings([map3]).Count == 1, "one map alone: only the share warning (nothing to compare with)");
+    }
+
+    /// <summary>
+    /// The report of 2026-12-24: the Ringed City's RockBlend stone had lost its second layer for months without a word.
+    /// </summary>
+    private static void MaterialCoverage()
+    {
+        Expect(MapMaterialCoverage.Family(@"N:\FDP\data\Material\spx\GXFlver_ColDifSpcBumpEmiDOLGlow.spx") == "GXFlver_ColDifSpcBumpEmiGlow"
+               && MapMaterialCoverage.Family("GXFlver_SSSIbl_Bloody_Cloth") == "GXFlver_SSS" && MapMaterialCoverage.Family("RockBlend_lightmap") == "RockBlend",
+            "a shader's lighting, blood and cloth versions are one family");
+        Expect(MapMaterialCoverage.Judge("GXFlver_ColDifSpcBumpMulMaskDOL") is (MapMaterialCoverage.Verdict.Full, "")
+               && MapMaterialCoverage.Judge("GXFlver_WaterBumpTri").Verdict == MapMaterialCoverage.Verdict.Part
+               && MapMaterialCoverage.Judge("GXFlver_ShadowA").Verdict == MapMaterialCoverage.Verdict.LeftOut
+               && MapMaterialCoverage.Judge("SomeNewBlend_lightmap").Verdict == MapMaterialCoverage.Verdict.Unknown
+               && MapMaterialCoverage.Judge(null).Verdict == MapMaterialCoverage.Verdict.Unknown, "known, partly drawn, unseen and unknown shaders are told apart");
+
+        // Ground, rock, a two-layer wall and grass; the rock takes a material the port has never heard of, with two layers.
+        var (port, hostBnd) = VisualPort(layered: true);
+        var ds3 = OverlayFlver();
+        var rock = ds3.Materials[2];
+        rock.MTD = @"N:\FDP\data\Material\mtd\map\M[SomeNewBlend]_l.mtd";
+        rock.Textures =
+        [
+            new FLVER2.Texture("SomeNewBlend_snp_Texture2D_1_GSBlendMap_AlbedoMap_0", @"N:\x\m40_00_stone_a.tif", Vector2.One, 0, 0, 0, 0, 0),
+            new FLVER2.Texture("SomeNewBlend_snp_Texture2D_2_GSBlendMap_AlbedoMap_1", @"N:\x\m40_00_ash_a.tif", Vector2.One, 0, 0, 0, 0, 0),
+            new FLVER2.Texture("SomeNewBlend_snp_Texture2D_14_GSBlendMap_NormalMap_1", @"N:\x\SYSTEX_DummyNormal.tif", Vector2.One, 0, 0, 0, 0, 0),
+        ];
+        int rockVertices = ds3.Meshes.Where(m => m.MaterialIndex == 2).Sum(m => m.Vertices.Count);
+        ConvertOne(port, hostBnd, FLVER2.Read(ds3.Write()));
+        var model = port.Seen.Models.Keys.Single();
+        var rows = MapMaterialCoverage.Rows("m40", port.Seen, m => m == model ? 3 : 0,
+            mtd => mtd.StartsWith("M[Some", StringComparison.Ordinal) ? "SomeNewBlend_lightmap" : mtd.Contains("_m") ? "GXFlver_ColDifSpcBumpMulMaskDOL" : "GXFlver_ColDifSpcBumpDOL");
+        var unknown = rows.Where(r => r.Verdict == MapMaterialCoverage.Verdict.Unknown).ToList();
+        Expect(unknown is [{ Shader: "SomeNewBlend", Drawn: "plain", Pieces: 3, Unread: "AlbedoMap_1 100%" } row] && row.Vertices == 3L * rockVertices && rows[0] == row,
+            "the unknown material comes first, with its placements, its vertices and the layer nothing read: " + string.Join(" / ", rows));
+        Expect(rows.Where(r => r.Verdict == MapMaterialCoverage.Verdict.Full).All(r => r.Unread.Length == 0), "a material drawn fully has nothing unread: " + string.Join(" / ", rows));
+        Expect(MapMaterialCoverage.Rows("m40", port.Seen, _ => 0, _ => null).Count == 0, "a model placed nowhere counts for nothing");
+
+        Expect(MapMaterialCoverage.Summary(rows).Any(l => l.StartsWith("UNKNOWN DS3 material", StringComparison.Ordinal) && l.Contains("SomeNewBlend (M[SomeNewBlend]_l): 3 placed") && l.Contains("AlbedoMap_1")),
+            "the port log names it: " + string.Join(" / ", MapMaterialCoverage.Summary(rows)));
+        var map = new MapCoverage.Row(MapId.Parse("m40_00_00_00"), MapId.Parse("m45_00_00_00"), "Firelink Shrine") { PiecesDs3 = 3, PiecesWritten = 3, Materials = rows };
+        Expect(MapCoverage.Warnings([map]) is [var w] && w.Contains("SomeNewBlend"), "and the build's summary warns about it");
+        var tsv = MapMaterialCoverage.Tsv(rows).TrimEnd('\n').Split('\n');
+        Expect(tsv.Length == rows.Count + 1 && tsv.All(l => l.Split('\t').Length == 10) && unknown[0].Models == $"{model} x3", $"one table row per material, every row as wide as the header, with the models that wear it ({unknown[0].Models})");
     }
 
     private static void EmptySideParts()

@@ -120,28 +120,31 @@ public static class MapSfx
         return looks;
     }
 
-    /// <summary>One DS3 region that places an effect: an SFX region, or a WindSFX region (an effect blown by a wind
-    /// area).</summary>
+    /// <summary>One DS3 region that places an effect: an SFX region, or a WindSFX region (a wind, blowing the way the region
+    /// faces). <paramref name="WindArea"/> is null for the first; for the second the name of the region that holds the wind:
+    /// a wind area's, or its own.</summary>
     public sealed record Source(string Name, MSB.Shape Shape, System.Numerics.Vector3 Position, System.Numerics.Vector3 Rotation,
-        int EntityID, int EffectID, bool StartDisabled, uint MapStudioLayer);
+        int EntityID, int EffectID, bool StartDisabled, uint MapStudioLayer, string? WindArea = null);
 
     /// <summary>
     /// The DS3 regions whose effects the port places: every SFX region, and every WindSFX region. DS3 places part of
     /// its weather as WindSFX (an effect plus the wind area that blows it): the Painted World's snow blowing across
     /// its snowfield (845010 "wind_snowfield", 8 boxes 80 to 190 m) is one, read 2026-11-21. Up to 1.0.55x only the
     /// SFX regions were read, so every map's WindSFX effects were left out ("WindSFX x8 left out" in the port log) and
-    /// the Painted World looked clear where DS3 has snow drifting. A WindSFX is placed as a plain Elden Ring SFX
-    /// region at DS3's spot (its effect still moves the way the effect itself is made; DS3's wind area is not ported).
+    /// the Painted World looked clear where DS3 has snow drifting. Then, up to 12-24, a WindSFX was placed as a plain Elden
+    /// Ring SFX region at DS3's spot and the wind areas were left out: the wind blew only in the box the effect itself has
+    /// (50 m for most), whatever box DS3 gives it. Now both are Elden Ring's own regions of the same types, which it uses in
+    /// the same way (Stormveil has 12 winds, Leyndell 42 and 9 areas).
     /// </summary>
     public static IEnumerable<Source> Sources(MSB3 ds3)
     {
         foreach (var r in ds3.Regions.SFX)
             yield return new Source(r.Name, r.Shape, r.Position, r.Rotation, r.EntityID, r.EffectID, r.StartDisabled, r.MapStudioLayer);
         foreach (var r in ds3.Regions.WindSFX)
-            yield return new Source(r.Name, r.Shape, r.Position, r.Rotation, r.EntityID, r.EffectID, false, r.MapStudioLayer);
+            yield return new Source(r.Name, r.Shape, r.Position, r.Rotation, r.EntityID, r.EffectID, false, r.MapStudioLayer, r.WindAreaName ?? "");
     }
 
-    public sealed record Result(int Added, int Missing, IReadOnlyDictionary<int, int> MissingByEffect, int OtherState = 0);
+    public sealed record Result(int Added, int Missing, IReadOnlyDictionary<int, int> MissingByEffect, int OtherState = 0, int Winds = 0, int WindAreas = 0);
 
     /// <summary>
     /// Adds an SFX region to <paramref name="msb"/> for each of the DS3 map's SFX regions whose effect is in
@@ -160,10 +163,36 @@ public static class MapSfx
         var states = MapStates.Plan(ds3, ds3Id, erId);
         int otherState = 0;
         msb.Regions.SFX.RemoveAll(r => r.Name.StartsWith(NamePrefix, StringComparison.Ordinal));
+        msb.Regions.WindSFX.RemoveAll(r => r.Name.StartsWith(NamePrefix, StringComparison.Ordinal));
+        msb.Regions.WindAreas.RemoveAll(r => r.Name.StartsWith(NamePrefix, StringComparison.Ordinal));
         var taken = msb.Regions.GetEntries().Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
         int nextRegionId = msb.Regions.GetEntries().Select(r => r.RegionID).DefaultIfEmpty(-1).Max() + 1;
         var missing = new Dictionary<int, int>();
-        int added = 0;
+        int added = 0, winds = 0;
+        var areas = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        string NameOf(string ds3Name)
+        {
+            var name = NamePrefix + ds3Name;
+            for (int n = 2; !taken.Add(name); n++)
+                name = $"{NamePrefix}{ds3Name} ({n})";
+            return name;
+        }
+
+        // The settings RegionPort gives every region it adds (JortPob's MakePart.Region).
+        T Place<T>(T region, string name, MSB.Shape shape, System.Numerics.Vector3 position, System.Numerics.Vector3 rotation, uint entity) where T : MSBE.Region
+        {
+            (region.Name, region.Shape, region.Position, region.Rotation) = (name, shape.DeepCopy(), position, rotation);
+            region.RegionID = nextRegionId++;
+            region.MapStudioLayer = 0xFFFFFFFF;
+            region.MapID = -1;
+            region.UnkE08 = 255;
+            region.UnkS04 = 0;
+            region.UnkS0C = -1;
+            region.EntityID = entity;
+            return region;
+        }
+
         foreach (var src in Sources(ds3))
         {
             if (MapStates.LeftOut(src.MapStudioLayer, layers))
@@ -176,29 +205,28 @@ public static class MapSfx
                 missing[src.EffectID] = missing.GetValueOrDefault(src.EffectID) + 1;
                 continue;
             }
-            var name = NamePrefix + src.Name;
-            for (int n = 2; !taken.Add(name); n++)
-                name = $"{NamePrefix}{src.Name} ({n})";
-            msb.Regions.SFX.Add(new MSBE.Region.SFX
+            var name = NameOf(src.Name);
+            uint entity = MapStates.EntityFor(states, MapStates.Kind.Sfx, src.Name, src.EntityID > 0 ? (uint)ds3Id.MoveEntity(src.EntityID, erId) : 0);
+            if (src.WindArea is null)
+                msb.Regions.SFX.Add(Place(new MSBE.Region.SFX { EffectID = effect, StartDisabled = src.StartDisabled ? 1 : 0 },
+                    name, src.Shape, src.Position, src.Rotation, entity));
+            else
             {
-                Name = name,
-                Shape = src.Shape.DeepCopy(),
-                Position = src.Position,
-                Rotation = src.Rotation,
-                RegionID = nextRegionId++,
-                // The settings RegionPort gives every region it adds (JortPob's MakePart.Region).
-                MapStudioLayer = 0xFFFFFFFF,
-                MapID = -1,
-                UnkE08 = 255,
-                UnkS04 = 0,
-                UnkS0C = -1,
-                EntityID = MapStates.EntityFor(states, MapStates.Kind.Sfx, src.Name, src.EntityID > 0 ? (uint)ds3Id.MoveEntity(src.EntityID, erId) : 0),
-                EffectID = effect,
-                StartDisabled = src.StartDisabled ? 1 : 0,
-            });
+                // The box the wind blows in: a wind area's (each written once, though several winds may name it), else its own.
+                var area = name;
+                if (src.WindArea != src.Name && ds3.Regions.WindAreas.FirstOrDefault(a => a.Name == src.WindArea) is { } box
+                    && !areas.TryGetValue(box.Name, out area!))
+                {
+                    areas[box.Name] = area = NameOf(box.Name);
+                    msb.Regions.WindAreas.Add(Place(new MSBE.Region.WindArea(), area, box.Shape, box.Position, box.Rotation, 0));
+                }
+                msb.Regions.WindSFX.Add(Place(new MSBE.Region.WindSFX { EffectID = effect, WindAreaName = area, UnkT08 = -1 },
+                    name, src.Shape, src.Position, src.Rotation, entity));
+                winds++;
+            }
             added++;
         }
-        return new Result(added, missing.Values.Sum(), missing, otherState);
+        return new Result(added, missing.Values.Sum(), missing, otherState, winds, areas.Count);
     }
 
     /// <summary>The port-maps step: rewrites each ported slot's map file with its DS3 map effects.</summary>
@@ -218,6 +246,7 @@ public static class MapSfx
             var result = Convert(ds3Msb, msb, slot.Ds3, slot.Er, converted);
             File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
             lines.Add($"map effects: {slot.Ds3} -> {slot.Er}: {result.Added} SFX regions added" +
+                      (result.Winds == 0 ? "" : $" ({result.Winds} of them winds, {result.WindAreas} with a box of their own beside them)") +
                       (result.OtherState == 0 ? "" : $", {result.OtherState} on no layer of a state DS3's scripts put the map in left out") +
                       (result.Missing == 0 ? "" : $", {result.Missing} left out (effects not converted: " +
                           string.Join(", ", result.MissingByEffect.OrderByDescending(k => k.Value).Take(12).Select(k => $"{k.Key} x{k.Value}")) + ")"));

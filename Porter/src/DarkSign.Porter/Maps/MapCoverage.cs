@@ -45,6 +45,8 @@ public static class MapCoverage
         public int EnemiesNothing { get; init; }
         public int BossFights { get; init; }
         public int BossWarps { get; init; }
+        /// <summary>What became of each DS3 material on the map (<see cref="MapMaterialCoverage"/>).</summary>
+        public IReadOnlyList<MapMaterialCoverage.Row> Materials { get; init; } = [];
         /// <summary>The map's steps that failed (the port log's "FAILED" lines, without the leading spaces).</summary>
         public IReadOnlyList<string> Failed { get; init; } = [];
     }
@@ -105,6 +107,9 @@ public static class MapCoverage
         foreach (var r in rows.Where(r => r.Failed.Count > 0))
             foreach (var line in r.Failed.Take(5))
                 warnings.Add($"{r.Er} ({r.Name}): {line}");
+        foreach (var r in rows)
+            foreach (var line in MapMaterialCoverage.Unknown(r.Materials))
+                warnings.Add($"{r.Er} ({r.Name}): DS3 material unknown to the port, drawn as a plain surface: {line}");
         return warnings;
 
         // A count that is above zero on some maps and zero on the others points at something only those maps have.

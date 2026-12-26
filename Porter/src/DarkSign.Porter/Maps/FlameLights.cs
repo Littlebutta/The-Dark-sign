@@ -102,7 +102,7 @@ public static class FlameLights
     private static readonly PropertyInfo IdBytes = typeof(BTL.Light).GetProperty(nameof(BTL.Light.Unk00))!;
 
     /// <summary>A point lamp with the settings of Stormveil's torch lamps (every field of touch_室内R_009 but its
-    /// place, strength and reach), drawn live (<see cref="MapLighting.LiveLamp"/>).</summary>
+    /// place, strength and reach), drawn live (<see cref="MapLighting.LiveLamp"/>) at any distance.</summary>
     public static BTL.Light NewLamp(string name, string salt)
     {
         var light = new BTL.Light
@@ -141,7 +141,7 @@ public static class FlameLights
             // Drawn live: Stormveil's torch lamps are bake copies (1, 1, 0, 1), which Elden Ring never draws
             // (MapLighting.LiveLamp), so with their bytes these lamps lit nothing.
             UnkC0 = (byte[])MapLighting.LiveLamp.Clone(),
-            UnkC4 = 20,
+            UnkC4 = MapLighting.NoViewLimit,
             UnkC8 = 1,
             UnkCC = 1,
             UnkD0 = 0,

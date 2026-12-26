@@ -123,6 +123,8 @@ public sealed class ObjectPort
         public bool Breaks;
         public int Hp = -1, Defense;
         public bool BreakByPlayerCollide;
+        /// <summary>DS3 ObjectParam isAnimBreak: it breaks by playing an animation, not into pieces.</summary>
+        public bool BreaksByAnimation;
         /// <summary>
         /// DS3 breaks it by an animation (ObjectParam isAnimBreak) that one of its scripts plays: the illusory walls'
         /// fade, the fall of the floor under the Greatwood. The script does the rest (it turns the object off, or on
@@ -143,6 +145,8 @@ public sealed class ObjectPort
         /// <summary>DS3's ObjectParam marks it as something the player rides (a lift).</summary>
         public bool MoveObj;
         public string MovingNote = "";
+        /// <summary>Has an animation binder, but no animation in it: it stands in its own pose in DS3 too.</summary>
+        public bool NeverMoves;
         public int Animations, MovingBodies;
         /// <summary>Its sound bank's number (aegGGG_NNN = GGGNNN, <see cref="ObjectSounds"/>), and its sounds: DS3 ID -> new g ID.</summary>
         public int SoundBank = -1;
@@ -607,47 +611,6 @@ public sealed class ObjectPort
     }
 
     /// <summary>
-    /// The object parts DS3 never draws together with a twin: the same model at the same place, turn and size as
-    /// another part, with draw groups that share no bit with it, so no collision shows both. The port draws assets
-    /// from everywhere (<see cref="MsbPort.ApplyPieceGroups"/>), so both twins would be drawn into each other: Gael's
-    /// arena has its night sky dome twice (o517010_9000, switched by the fight's script, and o517010_9100, no entity,
-    /// shown from one far collision only), and the second lay over whichever dome the script had on, patches of one
-    /// sky showing through the other (the "squares in the sky", 1.0.863). Of such twins the one more collisions show
-    /// stays (then the one scripts can address, then the first).
-    /// </summary>
-    public static HashSet<string> ExclusiveTwins(MSB3 ds3, Func<MSB3.Part.Object, bool>? skip = null)
-    {
-        static bool Shares(uint[] a, uint[] b)
-        {
-            for (int w = 0; w < a.Length && w < b.Length; w++)
-                if ((a[w] & b[w]) != 0)
-                    return true;
-            return false;
-        }
-        var collisions = ds3.Parts.Collisions.ToList();
-        int Seen(MSB3.Part.Object o) => collisions.Count(c => Shares(o.DrawGroups, c.DispGroups));
-        var result = new HashSet<string>(StringComparer.Ordinal);
-        var groups = ds3.Parts.Objects
-            .Where(o => !string.IsNullOrWhiteSpace(o.ModelName) && o.DrawGroups.Any(g => g != 0) && skip?.Invoke(o) != true)
-            .GroupBy(o => (o.ModelName.ToLowerInvariant(), o.Position, o.Rotation, o.Scale));
-        foreach (var group in groups)
-        {
-            var twins = group.Select((o, i) => (Part: o, Index: i, Seen: Seen(o)))
-                .OrderByDescending(t => t.Seen).ThenByDescending(t => t.Part.EntityID > 0).ThenBy(t => t.Index).ToList();
-            var kept = new List<MSB3.Part.Object>();
-            foreach (var twin in twins)
-            {
-                // Twins that share a group are drawn together in DS3 too: both stay.
-                if (kept.Count > 0 && kept.All(k => !Shares(k.DrawGroups, twin.Part.DrawGroups)))
-                    result.Add(twin.Part.Name);
-                else
-                    kept.Add(twin.Part);
-            }
-        }
-        return result;
-    }
-
-    /// <summary>
     /// Adds an asset part for every DS3 object part whose model <paramref name="lookup"/> has converted, and an ObjAct
     /// event for every DS3 ObjAct whose object moves (<paramref name="objActs"/>: off for the offline checks of parts).
     /// </summary>
@@ -664,18 +627,14 @@ public sealed class ObjectPort
         // Every state of the map DS3's scripts switch it to (MapStates); the parts that switch carry an entity ID.
         var layers = MapStates.Layers(ds3, ds3Id);
         var states = MapStates.Plan(ds3, ds3Id, erId);
-        var twins = ExclusiveTwins(ds3, o => MsbPort.OtherState(o, layers));
-        int twinsLeftOut = 0;
+        // Each object is shown where DS3 shows it (MapViewLists): of two twins at one place that DS3 never draws together
+        // (Gael's night sky dome o517010_9000 and _9100, the "squares in the sky" of 1.0.863), only one ever shows.
+        var partGroups = MapViewLists.PartGroups(ds3);
         foreach (var src in ds3.Parts.Objects)
         {
             if (MsbPort.OtherState(src, layers))
             {
                 otherState++;
-                continue;
-            }
-            if (twins.Contains(src.Name))
-            {
-                twinsLeftOut++;
                 continue;
             }
             var asset = AssetFor(src, lookup, ds3Id);
@@ -689,7 +648,7 @@ public sealed class ObjectPort
             var part = NewPart();
             MsbPort.CopyCommon(src, part, ds3Id, erId);
             part.EntityID = MapStates.EntityFor(states, MapStates.Kind.Asset, src.Name, part.EntityID);
-            MsbPort.ApplyPieceGroups(part.Unk1);
+            MapViewLists.Write(part.Unk1, MapViewLists.GroupsOf(src, partGroups));
             var model = asset.PlacedModel;
             var instance = nextInstance.GetValueOrDefault(model, 9000);
             while (names.Contains($"{model}_{instance:D4}"))
@@ -781,8 +740,6 @@ public sealed class ObjectPort
             notes.Add(PlaceObjActs(ds3, msb, ds3Id, erId, partNames, placedAssets, stillActs));
         if (otherState > 0)
             notes.Add($"{otherState} object parts left out: they belong to another state of the map, on no layer of a state DS3's scripts put the map in");
-        if (twinsLeftOut > 0)
-            notes.Add($"{twinsLeftOut} object parts left out: twins of a part at the same place that DS3 never draws with it ({string.Join(" ", twins.Order(StringComparer.Ordinal).Take(6))})");
         if (startAnims > 0)
             notes.Add($"{startAnims} moving object parts start the animation DS3 starts on them at load");
         if (placedAssets.Values.Count(a => a.Pose >= 0) is var posedParts and > 0)
@@ -995,11 +952,12 @@ public sealed class ObjectPort
             asset.Hp = (int)Number(row, "HP");
             asset.Defense = (int)Number(row, "Defense");
             asset.BreakByPlayerCollide = Number(row, "isBreakByPlayerCollide") != 0;
+            asset.BreaksByAnimation = Number(row, "isAnimBreak") != 0;
             // By an animation a script plays (the cut bridges, whose poses are copies of their own, stay with those).
-            asset.BrokenByScript = Number(row, "isAnimBreak") != 0 && ScriptAnimated.Contains(asset.Ds3Model)
+            asset.BrokenByScript = asset.BreaksByAnimation && ScriptAnimated.Contains(asset.Ds3Model)
                                    && !_scriptPoses.Values.Any(p => p.Copies.Any(c => asset.Ds3Model.Equals(c.Model, StringComparison.OrdinalIgnoreCase)));
             // Into pieces (not by an animation): see Breaks.
-            asset.Breaks = asset.Breakable && asset.Hp > 0 && Number(row, "isAnimBreak") == 0 && asset.LayersOf is null;
+            asset.Breaks = asset.Breakable && asset.Hp > 0 && !asset.BreaksByAnimation && asset.LayersOf is null;
             asset.Ladder = Number(row, "isLadder") != 0;
             asset.MoveObj = Number(row, "isMoveObj") != 0;
         }
@@ -1032,6 +990,7 @@ public sealed class ObjectPort
                 asset.Animations = 0;
                 asset.MovingBodies = 0;
                 asset.MovingNote = $"stands still: {ex.Message}";
+                asset.NeverMoves = ex is ObjectAnims.NoAnimationsException;
             }
         }
         else if (asset.Animated)
@@ -1156,7 +1115,9 @@ public sealed class ObjectPort
     /// every ladder was left without one ("so nothing blocks the way"), and the player walked through ladders they
     /// could still climb (Devin, 2026-11-29). A ladder is thin and stands where DS3 stood it, in the pose its model
     /// is drawn in, so its collision matches what is seen. Other animated objects that stand still, and ObjAct
-    /// targets, stay without (their collision would be in the wrong pose); so do breakables not yet ported.
+    /// targets, stay without (their collision would be in the wrong pose); so do breakables not yet ported. One whose
+    /// binder holds no animation keeps its collision: it stands as DS3's does (o392200, o392300 and o962140 of the Irithyll
+    /// Dungeon and the Catacombs, up to 9 m wide, were walked through until 2026-12-24).
     /// </summary>
     private void StillCollision(Asset asset, BND4 bnd)
     {
@@ -1172,7 +1133,7 @@ public sealed class ObjectPort
             if (asset.Collision)
                 asset.CollisionNote = "breaks: " + asset.CollisionNote;
         }
-        else if (asset.Animated || asset.ObjActTarget)
+        else if (asset.Animated && !asset.NeverMoves || asset.ObjActTarget)
             asset.CollisionNote = "none: the object doesn't move here (see moves); it would block the way";
         else if (asset.Breakable)
             asset.CollisionNote = "none yet: the object breaks; it would block the way";
@@ -1187,6 +1148,7 @@ public sealed class ObjectPort
     private void ConvertCollision(Asset asset, BND4 bnd, Action<HKLib.hk2018.hkRootLevelContainer, List<string>>? adjust)
     {
         var hkxFiles = bnd.Files.Where(f => ItemText.Leaf(f.Name).EndsWith(".hkx", StringComparison.OrdinalIgnoreCase)).ToList();
+        hkxFiles.RemoveAll(f => ItemText.Leaf(f.Name).EndsWith("_c.hkx", StringComparison.OrdinalIgnoreCase)); // its cloth
         // A breaking object's broken pieces (oNNNNNN_1.hkx) are its _1 collision, not the whole object's.
         var piecesFile = asset.Breaks ? hkxFiles.FirstOrDefault(f => IsPieceFile(f, asset.Ds3Model, ".hkx")) : null;
         if (piecesFile is not null)
@@ -1360,7 +1322,7 @@ public sealed class ObjectPort
         if (moving is not null)
             RenameNodes(flver, moving, assetName);
         var textures = OwnTextures(objbnd);
-        nodeNote = models.ConvertObject(flver, MaterialId, keepNodes: moving is not null, Shines(textures, models), view);
+        nodeNote = models.ConvertObject(flver, MaterialId, keepNodes: moving is not null, Shines(textures, models), view, assetName);
         if (moving is null && flver.Nodes.Count > 0 && flver.Nodes.All(n => !n.Name.Equals(assetName, StringComparison.OrdinalIgnoreCase)))
             flver.Nodes[0].Name = assetName;
 
@@ -1442,7 +1404,7 @@ public sealed class ObjectPort
         try
         {
             var flver = FLVER2.Read(file.Bytes);
-            _models.ConvertObject(flver, MaterialId, keepNodes: true, Shines(OwnTextures(objbnd), _models), asset.View);
+            _models.ConvertObject(flver, MaterialId, keepNodes: true, Shines(OwnTextures(objbnd), _models), asset.View, asset.Name);
             FlverMaterialNumbers.Apply(flver);
             Enemies.ChrModel.OneVertexBuffer(flver);
             var lower = asset.Name.ToLowerInvariant();
@@ -2064,6 +2026,9 @@ public sealed class ObjectPort
             File.Delete(table);
     }
 
+    /// <summary>How many objects of the maps are an asset of this name.</summary>
+    public int TimesPlaced(string name) => _assets.Values.Where(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Sum(a => a.Placed);
+
     /// <summary>
     /// Writes the file list (for the next run's clean-up), darksign_objects.tsv (DS3 model -> asset, for the F1 menu
     /// and later port steps) and the report Work\reports\object-port.tsv (one line per model: what its objbnd holds,
@@ -2089,7 +2054,7 @@ public sealed class ObjectPort
                 a.Moving ? "yes: " + Clean(a.MovingNote) : Clean(a.MovingNote), a.MoveObj ? 1 : 0,
                 a.Breaks && a.Collision ? $"yes: hp {a.Hp}, defence {a.Defense}" + (a.Invisible ? ", invisible" : "") + (a.BreakNote.Length > 0 ? ", " + Clean(a.BreakNote) : "")
                     : a.BrokenByScript && a.Moving ? "by its script's animation" + (a.Struck ? ", when struck" : "")
-                    : a.Breakable ? "1 (does not break here)" : "0",
+                    : a.Breakable ? $"1 (does not break here: HP {a.Hp}{(a.BreakByPlayerCollide ? ", when walked into" : "")}{(a.BreaksByAnimation ? ", by an animation" : "")})" : "0",
                 a.Ladder ? 1 : 0, a.ObjActTarget ? 1 : 0, a.Textures.Count, Clean(a.Contents))).Append('\n');
         File.WriteAllText(_ctx.WorkPath("reports", ReportFile), report.ToString());
 

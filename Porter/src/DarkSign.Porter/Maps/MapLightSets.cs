@@ -132,7 +132,7 @@ public static class MapLightSets
     /// set starts as a copy of the slot's set 0 and takes all four of DS3's lights (<see cref="TakeDs3Lights"/>), so a
     /// room DS3 lights without a sun (m45_00 set 1 "暗闇用", Friede's hall; m51_00 set 2, Darkeater Midir's cave) has no
     /// sun in the port either, and one it lights by a local light alone (Firelink's halls, sets 30 to 32, pale blue; the
-    /// High Wall's grass, sets 20 to 29) has that. Everything else (sharpness, occlusion weights, sky colours) stays the
+    /// High Wall's grass, sets 20 to 29) has that. Everything else (occlusion weights, sky colours) stays the
     /// slot's. Floor sets are no exception: they light whoever stands there. A set only characters name is a copy of the
     /// slot's <see cref="HostCharacterSet"/> instead, with DS3's lights as well. Values are kept in ID order. Returns the IDs added and a line for the log
     /// (null when none).
@@ -250,7 +250,7 @@ public static class MapLightSets
 
     /// <summary>Sets a param's value for light set <paramref name="id"/> at every time of day: some of a slot's params hold
     /// one value per time (m45_00's LocalLight2 switch: four for each set), DS3's hold one. False when there is none.</summary>
-    private static bool SetValue(GPARAM.Group g, string name, int id, object value)
+    internal static bool SetValue(GPARAM.Group g, string name, int id, object value)
     {
         if (ParamOf(g, name) is not { } p)
             return false;
@@ -268,7 +268,7 @@ public static class MapLightSets
     /// Set <paramref name="id"/> of the slot's light sets takes DS3's set <paramref name="ds3Id"/>'s lights
     /// (<see cref="SetLightParams"/>: the sun, the second light and the two local lights, all directional; only the sun
     /// casts a shadow): DS3's colours at DS3's strengths times <paramref name="scale"/>, the map's one DS3 light scale
-    /// its lamps are on (<see cref="MapLightScale"/>), with DS3's switches and directions (turned with the map).
+    /// its lamps are on (<see cref="MapLightScale"/>), with DS3's switches and directions (turned with the map), shining as tightly as DS3's (<see cref="MapSunShine"/>).
     /// <para>The sun too (2026-12-24): its strength was the light reference's times DS3's change from the High Wall, kept
     /// between 0.25 and 3 times, and in a place file DS3's change from the base file was added on top of the place's own
     /// sun, so it counted twice. The Cathedral's places with a sun of 1.5 (the base 3.8), Farron's with 0.5 (1),
@@ -308,6 +308,8 @@ public static class MapLightSets
             if (given is { } g && lit && Strength(g) > 1e-4f)
                 notes.Add(string.Create(inv, $"{LightName(k)} {g.X:0.##} {g.Y:0.##} {g.Z:0.##} x{g.W:0.###}"));
         }
+        if (MapSunShine.Take(light, ds3Light, id, ds3Id) is { } sharpness && notes.Count > 0)
+            notes.Add(sharpness);
         return notes;
     }
 

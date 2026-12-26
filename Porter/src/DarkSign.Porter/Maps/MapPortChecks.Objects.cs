@@ -18,7 +18,7 @@ public static partial class MapPortChecks
         yield return ("map effects: DS3 SFX regions (Firelink's candles) become Elden Ring SFX regions naming the converted effect", MapEffects);
         yield return ("object effects: a lit DS3 candle (ModelSfxParam row model*1000+rel) becomes an AssetModelSfxParam row and a part naming it; unlit and unconverted stay -1", ObjectEffects);
         yield return ("objects: models are numbered in name order into free asset groups", ObjectNumbers);
-        yield return ("objects: of two object parts at one place that DS3 never draws together, one is placed", ObjectTwins);
+        yield return ("objects: of two object parts at one place that DS3 never draws together, no floor shows both", ObjectTwins);
         yield return ("objects: vertices keep their node through Half4 normals, layer copies and cut-in vertices", ObjectNodeCarry);
         yield return ("objects: a DS3 object model becomes an asset binder with its vertices in model space and its textures", ObjectModel);
         yield return ("objects: one with nothing to draw is still placed, for the prompts, items and effects that hang on it", InvisibleObject);
@@ -364,7 +364,7 @@ public static partial class MapPortChecks
         Expect(note is null && copy.Vertices.All(v => v.NormalWs[0] == 1), $"copied and cut-in vertices stay on their source's node ({note})");
     }
 
-    /// <summary>Twins DS3 never draws together: one stays (Gael's second night sky dome, 1.0.863).</summary>
+    /// <summary>Twins DS3 never draws together (Gael's second night sky dome, 1.0.863): no floor shows both.</summary>
     private static void ObjectTwins()
     {
         var ds3 = new MSB3();
@@ -387,11 +387,18 @@ public static partial class MapPortChecks
         Hit("h1", 1); Hit("h2", 1); Hit("h3", 2);
         Obj("o517010_9000", "o517010", 1, 5111821, Vector3.Zero);
         Obj("o517010_9100", "o517010", 2, -1, Vector3.Zero);
-        Obj("o000100_0000", "o000100", 1, -1, Vector3.One);
-        Obj("o000100_0001", "o000100", 3, -1, Vector3.One);
-        Obj("o000100_0002", "o000100", 2, -1, new Vector3(5, 0, 0));
-        var twins = ObjectPort.ExclusiveTwins(ds3);
-        Expect(twins.SetEquals(["o517010_9100"]), $"only the twin fewer collisions show is left out; twins that share a group and parts elsewhere stay ({string.Join(" ", twins)})");
+        var plan = MapViewLists.Build([new MapViewLists.MapData(Ds3Id, ErId, ds3)])[Ds3Id];
+        var parts = MapViewLists.PartGroups(ds3);
+        foreach (var hit in ds3.Parts.Collisions)
+        {
+            var shown = ds3.Parts.Objects.Where(o =>
+            {
+                var asset = ObjectPort.NewPart();
+                MapViewLists.Write(asset.Unk1, MapViewLists.GroupsOf(o, parts));
+                return MapViewLists.ShownInEldenRing(asset.Unk1, plan.Floors[hit.Name]);
+            }).Select(o => o.Name).ToList();
+            Expect(shown.SequenceEqual([hit.Name == "h3" ? "o517010_9100" : "o517010_9000"]), $"{hit.Name} shows one of the twins: {string.Join(" ", shown)}");
+        }
     }
 
     private static void ObjectModel()
@@ -678,8 +685,8 @@ public static partial class MapPortChecks
         Expect(part.UnkT54PartName == part.Name && part.UnkPartNames[4] == part.Name && part.UnkPartNames[5] == part.Name, "names itself where JortPob's assets do");
         Expect(part.AssetSfxParamRelativeID == -1 && part.UnkE0F == 1 && part.TileLoad.MapID.All(b => b == 255) && part.AssetUnk2.Unk04 == 100
                && part.AssetUnk3.DisableWhenMapLoadedMapID.All(b => b == -1), "JortPob's generic asset settings");
-        Expect(part.Unk1.DisplayGroups.Concat(part.Unk1.DrawGroups).Concat(part.Unk1.CollisionMask).All(g => g == 0),
-            "no draw groups by default (drawn from everywhere), like the map pieces");
+        Expect(MapDrawGroups.Display(part.Unk1).SequenceEqual(MapViewLists.GroupsOf(ds3.Parts.Objects.First(o => o.EntityID == 4001500), MapViewLists.PartGroups(ds3))),
+            "shown by DS3's draw groups, like the map pieces (MapViewLists)");
         Expect(msb.Parts.Assets.Count == 2 && msb.Parts.Assets[1].Name == "AEG920_007_9001", "the second instance gets the next number");
         var model = msb.Models.Assets.Single();
         Expect(model.Name == "AEG920_007" && model.SibPath == @"N:\GR\data\Asset\Environment\geometry\AEG920\AEG920_007\sib\AEG920_007.sib", $"one model entry ({model.SibPath})");

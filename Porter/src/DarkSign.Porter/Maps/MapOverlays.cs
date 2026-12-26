@@ -244,6 +244,16 @@ public static class MapOverlays
             Layer("g_DiffuseTexture2", "g_BumpmapTexture2", "g_SpecularTexture2", second, "DKS_tint_magenta"),
         ];
 
+        // Bricks and stones with depth keep it: DS3's own shader mixes by the same curve (MapDs3Blends).
+        void Keep(MapLayeredMaterials.Spec spec, float[] secondLayer)
+        {
+            var weights = new MapLayeredMaterials.Weights(secondLayer.Select(w => new Vector3(w, 0, 0)).ToArray(), null);
+            if (MapDs3Blends.IsDeep(material) && plan.Takes(MapDs3Blends.Depth))
+                MapDs3Blends.Keep(flver, mesh, spec, MapDs3Blends.OfPlain(flver, material), weights, plan, plan.Ds3Stats);
+            else
+                plan.Keep(flver, mesh, spec, weights);
+        }
+
         var maskScale = maskTexture is null ? Vector2.One : UvScale(mesh, First, MaskUv, out aligned);
         var maskTiling = MapLayeredMaterials.Tiling(maskTexture);
         var span = Span(mesh, MaskUv) * maskTiling;
@@ -253,14 +263,12 @@ public static class MapOverlays
                 stats.AlignedMask++;
             var fit = MapBlendEdges.MaskFit(contrast);
             var edge = MapBlendEdges.Register(maskTexture is null ? null : MapLayeredMaterials.Name(maskTexture), fit.Table);
-            plan.Keep(flver, mesh, new(layers, edge, maskTiling * maskScale, fit.K, fit.Sharpness, 1),
-                new(mesh.Vertices.Select(v => new Vector3(Alpha(v), 0, 0)).ToArray(), null));
+            Keep(new(layers, edge, maskTiling * maskScale, fit.K, fit.Sharpness, 1), mesh.Vertices.Select(Alpha).ToArray());
             return;
         }
         stats.VertexMask++;
         var weight = SecondLayerWeight(mesh, maskTexture, contrast, stats, masks);
-        plan.Keep(flver, mesh, new(layers, null, Vector2.One, 0, 0, 1),
-            new(mesh.Vertices.Select(v => new Vector3(weight(v), 0, 0)).ToArray(), null));
+        Keep(new(layers, null, Vector2.One, 0, 0, 1), mesh.Vertices.Select(weight).ToArray());
     }
 
     /// <summary>How far a UV set runs over a mesh.</summary>

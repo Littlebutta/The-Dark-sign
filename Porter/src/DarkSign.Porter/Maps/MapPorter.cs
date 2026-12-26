@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text;
 using SoulsFormats;
+using ChrBlend = DarkSign.Porter.Enemies.ChrBlend;
 using ChrPort = DarkSign.Porter.Enemies.ChrPort;
 using EnemyParity = DarkSign.Porter.Enemies.EnemyParity;
 
@@ -68,8 +69,7 @@ public static class MapPorter
     /// are easy to find with a filter.
     /// </summary>
     public static string PieceReport(MSB3 ds3, MapModelPort models, IReadOnlySet<string> missingModels,
-        IReadOnlySet<string>? standIns = null, IReadOnlySet<string>? farViews = null, MapId? ds3Id = null,
-        IReadOnlySet<string>? cutsceneOnly = null)
+        MapId? ds3Id = null)
     {
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         string V(Vector3 v) => string.Create(inv, $"{v.X:F0},{v.Y:F0},{v.Z:F0}");
@@ -82,9 +82,6 @@ public static class MapPorter
             models.ModelMeshes.TryGetValue(number, out var meshes);
             var status = MsbPort.HelperKind(p, layers) is { } helper ? "left out: " + helper
                 : missingModels.Contains(p.ModelName) ? "left out: no mesh the port can draw"
-                : cutsceneOnly?.Contains(p.Name) == true ? "left out: drawn only in a cutscene (DS3 shows it only from collisions its cutscenes cast)"
-                : farViews?.Contains(p.Name) == true ? "left out: far view (DS3 draws it only where the detail it covers is hidden)"
-                : standIns?.Contains(p.Name) == true ? "left out: low detail stand-in"
                 : "written";
             var size = meshes is { Count: > 0 } ? meshes.Select(m => m.Size).Aggregate(Vector3.Max) : Vector3.Zero;
             sb.Append(p.Name).Append('\t').Append(p.ModelName).Append('\t').Append(status).Append('\t')
@@ -184,7 +181,9 @@ public static class MapPorter
         _partNames.Clear();
         StillObjActs.Clear();
         _coverage.Clear();
-        _standInWorld.Clear();
+        _objectMaterials = [];
+        _viewWorld.Clear();
+        _viewPieces.Clear();
         MapRoomBackdrops.Clear();
         MapSkyLayers.Clear();
         _templates.Clear();
@@ -290,9 +289,8 @@ public static class MapPorter
                 : $"maps: {order.Count} ported, one at a time");
             Time(report, "all maps", mapsClock);
         }
-        // One map alone still needs the step when it has a backdrop (shown only from its room).
-        if (_standInWorld.Count > 1 || _standInWorld.Values.Any(v => v.Judged.Backdrops.Count > 0))
-            Step(report, "world stand-ins", () => WorldDoorways(ctx, ds3));
+        if (!_viewWorld.IsEmpty)
+            Step(report, "view lists", () => WriteViewLists(ctx, ds3));
         // The skies' own see-through layers, beside their sky once its part is final.
         if (ported.Count > 0)
             Step(report, "sky layers", () => PlaceSkyLayers(ctx, ported.Select(p => p.Slot.Er)));
@@ -303,6 +301,16 @@ public static class MapPorter
             Step(report, "cutscene models", _objects.ConvertCutsceneModels);
             materials.AddRange(_objects.Models.MatbinFiles(0));
             report.AppendLine("objects: " + _objects.Models.Shine.Summary);
+            if (_objects.Models.LeftOut.Count > 0)
+                report.AppendLine($"objects: meshes left out (no Elden Ring material for them yet): {_objects.Models.LeftOut.Values.Sum()} ("
+                                  + string.Join(", ", _objects.Models.LeftOut.OrderByDescending(k => k.Value).Select(k => $"{k.Key} x{k.Value}")) + ")");
+            if (_objects.Models.Glows.Any)
+                report.AppendLine("objects: " + _objects.Models.Glows.Summary(_objects.Models.UnlitScale));
+            Step(report, "object materials", () =>
+            {
+                _objectMaterials = MapMaterialCoverage.Rows("objects", _objects.Models.Seen, _objects.TimesPlaced, Ds3Shaders(ds3));
+                return string.Join('\n', MapMaterialCoverage.Summary(_objectMaterials).Select(line => "objects: " + line));
+            });
             foreach (var areaTextures in textures.Values)
                 _objects.GiveTextures(areaTextures, ported[0].Slot.Ds3);
             Step(report, "object port", _objects.WriteReports);
@@ -622,6 +630,7 @@ public static class MapPorter
             var coverageFile = ctx.WorkPath("reports", MapCoverage.ReportFile);
             Directory.CreateDirectory(Path.GetDirectoryName(coverageFile)!);
             File.WriteAllText(coverageFile, MapCoverage.Tsv(coverage));
+            File.WriteAllText(ctx.WorkPath("reports", MapMaterialCoverage.ReportFile), MapMaterialCoverage.Tsv(coverage.SelectMany(r => r.Materials).Concat(_objectMaterials)));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -1188,6 +1197,7 @@ public static class MapPorter
             var masks = MapMasks.For(ds3);
             models.Masks = path => masks.Find(path, ds3Id);
             models.Shines = path => masks.Shines(path, ds3Id);
+            models.TextureLook = path => masks.Look(path, ds3Id);
             var lightmaps = MapLightmaps.For(ds3);
             models.Lightmaps = path => lightmaps.Find(path, ds3Id);
             models.SingleUseModels = ds3Msb.Parts.MapPieces.GroupBy(p => ModelNumber(p.ModelName), StringComparer.OrdinalIgnoreCase)
@@ -1196,6 +1206,7 @@ public static class MapPorter
         {
             var ds3Params = MapLightScale.ReadDs3(ds3, ds3Id);
             models.UnlitScale = MapUnlitLight.Scale(MapLightScale.ExposureOf(ds3Params));
+            models.WaterLight = MapWaters.Light.Of(ds3Params);
             models.FarFog = ds3Params is null ? null : MapFarFog.Pieces(ds3Msb, ds3Params, ModelNumber);
         }
         if (test != PieceTest.None)
@@ -1283,92 +1294,76 @@ public static class MapPorter
         }
         foreach (var note in models.Notes.Distinct().Take(20))
             report.AppendLine($"  note: {note}");
-        if (models.SolidDecals > 0)
-            report.AppendLine($"  solid models under DS3's decal shader: {models.SolidDecals} meshes drawn as ordinary surfaces");
         if (models.EmptyFlvers > 0)
             report.AppendLine($"  extra FLVERs: {models.EmptyFlvers} left out of their binders (only shadow casters, water or effects in them); the drawable FLVER beside each was kept");
         if (models.LeftOut.Count > 0)
             report.AppendLine($"  meshes left out (no Elden Ring material for them yet): {models.LeftOut.Values.Sum()} ("
                               + string.Join(", ", models.LeftOut.OrderByDescending(k => k.Value).Select(k => $"{k.Key} x{k.Value}")) + ")");
-        // DS3's low-detail stand-ins, judged now that every model's meshes are known. A failure keeps them all.
-        var standIns = new HashSet<string>(StringComparer.Ordinal);
-        var farViews = new HashSet<string>(StringComparer.Ordinal);
-        var cutsceneOnlyPieces = new HashSet<string>(StringComparer.Ordinal);
+        // The world step writes DS3's own lists of what each floor shows (MapViewLists), so DS3's low-detail stand-ins, far
+        // views and cutscene-only pieces are all placed. Closed rooms are still told apart for the characters in them.
         if (copied > 0 || test != PieceTest.None)
-            report.AppendLine("  low-detail stand-ins: not judged in a copied or test map");
+            report.AppendLine("  view lists: not written in a copied or test map");
         else
         {
+            var rooms = new HashSet<string>(StringComparer.Ordinal);
+            var before = new Dictionary<string, string>(StringComparer.Ordinal);
+            MapStandIns.Result? judged = null;
+            List<MapWorldFloor.Cell>? floor = null;
             try
             {
                 uint layers = MapStates.Layers(ds3Msb, ds3Id);
                 var skip = ds3Msb.Parts.MapPieces
                     .Where(p => missingModels.Contains(p.ModelName) || MsbPort.HelperKind(p, layers) is not null)
                     .Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
-                // Pieces DS3 draws only while a cutscene plays (from collisions only its cutscenes cast): Elden Ring
-                // ignores draw groups, so they would stand in play (the Ringed City's cliff wall). Left out, not judged.
-                try
-                {
-                    var cast = MapCutscenePieces.CastCollisions(ds3).GetValueOrDefault(ds3Id) ?? [];
-                    var cutsceneOnly = MapCutscenePieces.CutsceneOnly(ds3Msb, cast);
-                    var cutscenePieces = MapCutscenePieces.Find(ds3Msb, cutsceneOnly);
-                    report.AppendLine("  " + MapCutscenePieces.Summary(cutsceneOnly, cutscenePieces));
-                    foreach (var name in cutscenePieces.Keys.Where(n => !skip.Contains(n)))
-                    {
-                        skip.Add(name);
-                        cutsceneOnlyPieces.Add(name);
-                    }
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    report.AppendLine($"  cutscene-only pieces: not judged ({ex.Message}); all kept");
-                }
-                // The walkable floor tells a room's backdrop from a far view; the world step reuses it.
-                List<MapWorldFloor.Cell>? floor;
-                try { floor = MapWorldFloor.Sample(ds3, ds3Id, ds3Msb); }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    floor = null;
-                    report.AppendLine($"  low-detail stand-ins: floor not read ({ex.Message}); no backdrops, every far view left out");
-                }
-                var judged = MapStandIns.Find(ds3Msb, models.ModelMeshes, skip, floor);
-                _standInWorld[ds3Id] = (erId, judged, ds3Msb.Parts.ConnectCollisions.Select(c => c.MapID.ToArray()).ToList(), ds3Msb, floor);
-                standIns = judged.LeftOut;
-                standIns.UnionWith(cutsceneOnlyPieces);
-                farViews = judged.FarViews;
-                report.AppendLine("  " + judged.Summary);
-                foreach (var line in judged.Lines)
-                    report.AppendLine("    " + line);
-                // The box test over-reaches for skyline pieces: measure each left-out stand-in on its surface, keep what
-                // is the only geometry there and cut the rest from its model (MapStandInTrim).
-                try
-                {
-                    var trimmed = MapStandInTrim.Apply(ds3, ds3Id, ds3Msb, judged, standIns,
-                        model => ctx.ModPath(ModParts(ErMapBndPath(erId, ModelNumber(model)))));
-                    report.AppendLine($"  stand-ins measured on their surface: {trimmed.Count}; still left out: {standIns.Count(n => !farViews.Contains(n))}");
-                    foreach (var line in trimmed)
-                        report.AppendLine("    " + line);
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    report.AppendLine($"  stand-ins measured on their surface: FAILED ({ex.Message}); the box test's verdicts stand");
-                }
+                floor = MapWorldFloor.Sample(ds3, ds3Id, ds3Msb);
+                judged = MapStandIns.Find(ds3Msb, models.ModelMeshes, skip, floor);
+                var backdrops = judged.Backdrops;
+                rooms.UnionWith(backdrops.Values.SelectMany(v => v));
+                // What the builds before the lists left out, for "map-diag view-lists near|old".
+                var cast = MapCutscenePieces.CastCollisions(ds3).GetValueOrDefault(ds3Id) ?? [];
+                foreach (var name in MapCutscenePieces.Find(ds3Msb, MapCutscenePieces.CutsceneOnly(ds3Msb, cast)).Keys)
+                    before[name] = "cutscene only";
+                foreach (var name in judged.LeftOut)
+                    before.TryAdd(name, judged.FarViews.Contains(name) ? "far view" : "low-detail stand-in");
+                foreach (var name in backdrops.Keys)
+                    before.TryAdd(name, "backdrop of a closed room");
+                report.AppendLine($"  closed rooms: {rooms.Count} collisions" + (rooms.Count == 0 ? "" : $" ({string.Join("; ", backdrops.Select(b => $"{b.Key} seen only from {string.Join("/", b.Value)}"))})"));
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                report.AppendLine($"  low-detail stand-ins: FAILED ({ex.Message}); all kept");
+                report.AppendLine($"  closed rooms: FAILED ({ex.Message}); characters in them keep their collision's name");
             }
+            _viewWorld[ds3Id] = new MapViewLists.MapData(ds3Id, erId, ds3Msb) { Floor = floor ?? [], Rooms = rooms, LeftOutBefore = before };
+            if (judged is not null)
+                _viewPieces[ds3Id] = judged.Pieces;
         }
         try
         {
             var piecesReport = ctx.WorkPath("reports", $"map-pieces-{erId}.tsv");
             Directory.CreateDirectory(Path.GetDirectoryName(piecesReport)!);
-            File.WriteAllText(piecesReport, PieceReport(ds3Msb, models, missingModels, standIns, farViews, ds3Id, cutsceneOnlyPieces));
+            File.WriteAllText(piecesReport, PieceReport(ds3Msb, models, missingModels, ds3Id));
             report.AppendLine($"  piece report: Work\\reports\\{Path.GetFileName(piecesReport)} (every DS3 map piece: where it is, how big, its materials, and why it was left out)");
         }
         catch (Exception ex)
         {
             report.AppendLine($"  piece report: FAILED: {ex.Message}");
         }
+        // Which DS3 materials the port draws fully, in part, or doesn't know (MapMaterialCoverage).
+        IReadOnlyList<MapMaterialCoverage.Row> materialRows = [];
+        if (copied == 0 && test == PieceTest.None)
+            try
+            {
+                uint layers = MapStates.Layers(ds3Msb, ds3Id);
+                var placed = ds3Msb.Parts.MapPieces.Where(p => !missingModels.Contains(p.ModelName) && MsbPort.HelperKind(p, layers) is null)
+                    .GroupBy(p => ModelNumber(p.ModelName), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+                materialRows = MapMaterialCoverage.Rows(ds3Id.ToString(), models.Seen, m => placed.GetValueOrDefault(m), Ds3Shaders(ds3));
+                foreach (var line in MapMaterialCoverage.Summary(materialRows))
+                    report.AppendLine("  " + line);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                report.AppendLine($"  DS3 materials: FAILED: {ex.Message}");
+            }
         // Large pieces load their full textures from further out (MapDrawParams.TextureBySize).
         {
             try
@@ -1410,7 +1405,27 @@ public static class MapPorter
         {
             report.AppendLine("  " + models.Overlays.Summary);
             report.AppendLine("  " + models.Blends.Summary);
+            if (models.Slopes.Meshes + models.Slopes.Plain > 0)
+                report.AppendLine("  " + models.Slopes.Summary);
+            if (models.Ds3Blends.Deep + models.Ds3Blends.Cut + models.Ds3Blends.Shallow > 0)
+                report.AppendLine("  " + models.Ds3Blends.Summary);
+            if (models.Sands.Meshes + models.Sands.Plain > 0)
+                report.AppendLine("  " + models.Sands.Summary);
+            if (models.Windows.Deep > 0)
+                report.AppendLine("  " + models.Windows.Summary);
+            if (models.Embers.Moving > 0)
+                report.AppendLine("  " + models.Embers.Summary);
+            if (models.Lavas.Glowing > 0)
+                report.AppendLine("  " + models.Lavas.Summary);
+            if (!models.Translucent.Meshes.IsEmpty || models.Translucent.Dense > 0)
+                report.AppendLine("  " + models.Translucent.Summary);
+            if (models.Plants.Meshes > 0)
+                report.AppendLine("  " + models.Plants.Summary);
+            if (models.Waters.Surfaces + models.Waters.AsVanilla > 0)
+                report.AppendLine("  " + models.Waters.Summary);
             report.AppendLine("  " + models.Shine.Summary);
+            if (models.Glows.Any)
+                report.AppendLine("  " + models.Glows.Summary(models.UnlitScale));
             report.AppendLine("  " + models.Skies.Summary);
             report.AppendLine("  " + models.SkyFades.Summary);
             report.AppendLine("  " + models.Unlit.Summary(models.UnlitScale));
@@ -1606,9 +1621,7 @@ public static class MapPorter
         var msb = layout.Msb;
         int piecesNoModel = msb.Parts.MapPieces.Count(p => missingModels.Contains(p.ModelName));
         msb.Parts.MapPieces.RemoveAll(p => missingModels.Contains(p.ModelName));
-        msb.Parts.MapPieces.RemoveAll(p => standIns.Contains(p.Name));
-        var usedModels = msb.Parts.MapPieces.Select(p => p.ModelName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        msb.Models.MapPieces.RemoveAll(m => missingModels.Contains(m.Name) || (standIns.Count > 0 && !usedModels.Contains(m.Name)));
+        msb.Models.MapPieces.RemoveAll(m => missingModels.Contains(m.Name));
         // Pieces whose model carries DS3's lower detail lists switch to them by distance (MapDrawParams.LodRow).
         {
             int switching = 0;
@@ -1620,7 +1633,16 @@ public static class MapPorter
                 }
             report.AppendLine($"  lower detail by distance: {switching} of {msb.Parts.MapPieces.Count} map pieces (their PartsDrawParam row + {MapDrawParams.LodOffset}: {MapDrawParams.Lod.Vanilla})");
         }
-        msb.Parts.Collisions.RemoveAll(p => missingCollisions.Contains(p.ModelName));
+        // A collision without a file keeps its place in the list, not its hit (MapViewLists.ToPlaceholder).
+        var noHit = msb.Parts.Collisions.Where(p => missingCollisions.Contains(p.ModelName)).ToList();
+        if (msb.Parts.Collisions.Except(noHit).FirstOrDefault() is { } ordinary)
+            foreach (var part in noHit)
+                MapViewLists.ToPlaceholder(msb, part, ordinary);
+        else
+            msb.Parts.Collisions.Clear();
+        report.AppendLine($"  collisions in DS3's order: {msb.Parts.Collisions.Count} of {ds3Msb.Parts.Collisions.Count}"
+                          + (noHit.Count > 0 ? $", {noHit.Count} without a file kept as copies far below the map" : "")
+                          + (msb.Parts.Collisions.Count == ds3Msb.Parts.Collisions.Count ? "" : "; the navmesh list no longer lines up with them"));
         msb.Parts.ConnectCollisions.RemoveAll(p => missingCollisions.Contains(p.ModelName)
                                                    || msb.Parts.Collisions.All(c => c.Name != p.CollisionName));
         msb.Models.Collisions.RemoveAll(m => missingCollisions.Contains(m.Name));
@@ -1723,7 +1745,7 @@ public static class MapPorter
                     ObjectsDs3 = ds3Msb.Parts.Objects.Count, ObjectsPlaced = objectsPlaced?.Placed ?? 0,
                     EnemiesPlaced = enemiesPlaced?.Placed ?? 0, EnemiesPorted = enemiesPlaced?.Ported ?? 0,
                     EnemyStandIns = enemiesPlaced?.StandIns ?? 0, EnemiesNothing = enemiesPlaced?.Skipped ?? 0,
-                    BossFights = bossWarps.Fights, BossWarps = bossWarps.Warps,
+                    BossFights = bossWarps.Fights, BossWarps = bossWarps.Warps, Materials = materialRows,
                     Failed = MapCoverage.FailedLines(report.ToString(reportStart, report.Length - reportStart)),
                 });
             }
@@ -1840,123 +1862,77 @@ public static class MapPorter
     /// <summary>Each ported map's coverage row, for the side-by-side summary at the end of the run (<see cref="MapCoverage"/>).</summary>
     private static readonly List<MapCoverage.Row> _coverage = [];
 
-    // Each ported DS3 map's judged pieces and its connect collisions' map numbers, for "world stand-ins".
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<MapId, (MapId Er, MapStandIns.Result Judged, List<byte[]> Connects, MSB3 Msb, List<MapWorldFloor.Cell>? Floor)> _standInWorld = new();
+    private static List<MapMaterialCoverage.Row> _objectMaterials = [];
+
+    // The DS3 shader a material's MTD names.
+    private static Func<string, string?> Ds3Shaders(GameArchives ds3)
+    {
+        var mtds = ChrBlend.Ds3Mtds(ds3);
+        return mtd => mtds.TryGetValue(ChrBlend.Key(mtd), out var draw) && draw.Shader is { Length: > 0 } shader ? shader : null;
+    }
+
+    /// <summary>Each map this run ported, for the "view lists" step.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<MapId, MapViewLists.MapData> _viewWorld = new();
+
+    /// <summary>Each of those maps' piece boxes, to tell its low copies of a neighbour (<see cref="MapViewLists.LeftOutReport"/>).</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<MapId, IReadOnlyList<MapStandIns.PieceBox>> _viewPieces = new();
 
     /// <summary>
-    /// The "world stand-ins" step: DS3's doorway display lists
-    /// (<see cref="MapConnectDisplay"/>) written into every ported layout, so a loaded neighbour shows from each doorway
-    /// only what DS3 shows there and nothing from collisions with no doorway to it. Report:
-    /// Work\reports\map-world-display.tsv (every piece standing over a neighbour's floor where DS3 never shows it, and
-    /// where the port now hides it).
+    /// The "view lists" step (<see cref="MapViewLists"/>): what each floor and doorway shows, as DS3 lists it, written into
+    /// every layout this run ported and checked against DS3's own by Elden Ring's rule.
     /// </summary>
-    private static string WorldDoorways(PorterContext ctx, GameArchives ds3)
+    private static string WriteViewLists(PorterContext ctx, GameArchives ds3)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var entries = _standInWorld.OrderBy(e => e.Key.ToString()).ToList();
-        var floors = new System.Collections.Concurrent.ConcurrentDictionary<MapId, List<MapWorldFloor.Cell>>();
-        var failed = new System.Collections.Concurrent.ConcurrentBag<string>();
-        Parallel.ForEach(entries, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Math.Min(4, Environment.ProcessorCount / 2)) }, e =>
+        // A doorway's list is in its neighbour's groups, so every map of the world is read, ported in this run or not.
+        var world = MapSlots.All.Where(s => !s.Probe).DistinctBy(s => s.Ds3)
+            .Where(s => _viewWorld.ContainsKey(s.Ds3) || ds3.Contains(MsbPath(s.Ds3)))
+            .Select(s => _viewWorld.TryGetValue(s.Ds3, out var ported) ? ported : new MapViewLists.MapData(s.Ds3, s.Er, MSB3.Read(ds3.Read(MsbPath(s.Ds3)))))
+            .ToList();
+        var plans = MapViewLists.Build(world);
+        var lines = new List<string>();
+        var written = new Dictionary<MapId, (MapViewLists.MapData Data, MSBE Msb)>();
+        foreach (var map in world.Where(m => _viewWorld.ContainsKey(m.Ds3)))
         {
-            try { floors[e.Key] = e.Value.Floor ?? MapWorldFloor.Sample(ds3, e.Key, e.Value.Msb); }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                floors[e.Key] = [];
-                failed.Add($"{e.Key}: {ex.Message}");
-            }
-        });
-        var data = entries.Select(e => new MapConnectDisplay.MapData(e.Key, e.Value.Er, e.Value.Msb, e.Value.Judged.Pieces, floors[e.Key])
-            { Backdrops = e.Value.Judged.Backdrops }).ToList();
-        var plan = MapConnectDisplay.Build(data);
-        var check = MapConnectDisplay.Verify(data, plan);
-        var lines = new List<string>
-        {
-            $"  check (walkable floor of each map and its neighbours, DS3's groups against the ones written): a neighbour's pieces drawn over floor where DS3 hides them "
-            + $"{check.NeighbourBefore:N0} cells before, {check.NeighbourAfter:N0} after; own stand-ins for a neighbour on its doorways {check.OwnBefore:N0} before, {check.OwnAfter:N0} after; "
-            + $"cells where a piece DS3 shows is now hidden: {check.HiddenButShown:N0}"
-            + (check.Leftovers.Count > 0 ? $"; still drawn: {string.Join(", ", check.Leftovers.Take(8))}" : "")
-            + (check.WronglyHidden.Count > 0 ? $"; wrongly hidden: {string.Join(", ", check.WronglyHidden.Take(8))}" : ""),
-        };
-        var tsv = new StringBuilder("DS3 map\tElden Ring slot\tpiece\tstands over the floor of\thidden on the doorways into them\n");
-        int written = 0;
-        // Low-detail copies of a joined neighbour (High Wall's shells of Lothric Castle): assets that hide while the
-        // neighbour is loaded, since Elden Ring draws every loaded piece whatever its groups (MapNeighbourCopies).
-        var copies = MapNeighbourCopies.Find(data);
-        string ModelOf(MapNeighbourCopies.Copy c) =>
-            Ds3Msb(c.Ds3).Parts.MapPieces.FirstOrDefault(p => p.Name == c.Piece)?.ModelName ?? "";
-        MSB3 Ds3Msb(MapId id) => data.First(d => d.Ds3 == id).Msb;
-        if (_objects is not null && copies.Count > 0)
-        {
-            try
-            {
-                lines.Add("  " + _objects.ConvertNeighbourCopies(copies.Select(c => MapNeighbourCopies.ModelKey(c.Ds3, ModelOf(c)))));
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                // The copies stay map pieces (Place keeps a piece whose asset didn't convert); the groups are still written.
-                lines.Add($"  neighbour copies: FAILED to build the assets ({ex.Message}); they stay map pieces");
-            }
-        }
-        else if (copies.Count > 0)
-            lines.Add($"  neighbour copies: {copies.Count} found but objects are not ported in this run, so they stay map pieces");
-        foreach (var d in data)
-        {
-            if (!plan.Maps.TryGetValue(d.Er, out var mp))
-                continue;
-            var path = ctx.ModPath(ModParts(MsbPath(d.Er)));
+            var path = ctx.ModPath(ModParts(MsbPath(map.Er)));
             if (!File.Exists(path))
                 continue;
             var msb = MSBE.Read(DCX.Decompress(File.ReadAllBytes(path), out var compression));
-            var (pieces, collisions, connects) = MapConnectDisplay.Apply(msb, mp);
-            // DS3's floor copies act as the floor they lie on (doorway copies load the neighbour too: the Catacombs tunnel).
-            var floorCopies = MapFloorCopies.Find(d.Msb, d.Floor);
-            var (copiesChanged, copyConnects) = MapFloorCopies.Apply(msb, floorCopies);
-            var clashes = MapConnectDisplay.NumberClashes(msb);
-            var mine = copies.Where(c => c.Ds3 == d.Ds3).ToList();
-            if (_objects is not null && mine.Count > 0)
-            {
-                var copyNotes = new List<string>();
-                int replaced = MapNeighbourCopies.Place(msb, mine, c => _objects.Find(MapNeighbourCopies.ModelKey(c.Ds3, ModelOf(c))), copyNotes);
-                lines.Add($"  {d.Ds3} -> {d.Er}: {replaced} low-detail copies of a neighbour placed as assets hidden while it is loaded: "
-                          + string.Join("; ", mine.Take(12).Select(c => c.Line)) + (mine.Count > 12 ? "; ..." : "")
-                          + (copyNotes.Count > 0 ? "; " + string.Join("; ", copyNotes) : ""));
-                foreach (var c in mine)
-                    tsv.Append($"{d.Ds3}\t{d.Er}\t{c.Piece}\tcopy of {c.Neighbour}\tasset hidden while {c.NeighbourEr} is loaded\n");
-            }
-            if (d.Backdrops.Count > 0)
-            {
-                // Elden Ring draws a backdrop from everywhere: switch it (and the sky around its room) by the collision the player stands on.
-                try
-                {
-                    var line = MapRoomBackdrops.Plan(msb, d.Ds3, d.Er, d.Msb, d.Pieces, d.Floor, d.Backdrops);
-                    if (line.Length > 0)
-                        lines.Add("  " + line);
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    lines.Add($"  {d.Ds3} -> {d.Er}: room backdrops NOT switched ({ex.Message}); drawn everywhere");
-                }
-            }
+            var result = MapViewLists.Apply(msb, plans[map.Ds3], map.Rooms);
+            // DS3's floor copies load the neighbour their floor's doorway leads to (the Catacombs tunnel).
+            var floorCopies = MapFloorCopies.Find(map.Msb, map.Floor);
+            int copyConnects = MapFloorCopies.AddConnects(msb, floorCopies);
             File.WriteAllBytes(path, DcxPack.Compress(msb.Write(), compression));
-            written++;
-            lines.Add($"  {d.Ds3} -> {d.Er}: {pieces} pieces, {collisions} collisions, {connects} doorways written; {mp.DoorwayLists} DS3 doorway lists into it; collision numbers {mp.Numbers.Numbered}, doorway stand-in collisions {mp.Numbers.StandIns}, connects naming one {mp.Numbers.Connects}; number clashes {clashes.Count}"
-                      + (clashes.Count > 0 ? $" ({string.Join(", ", clashes.Take(6))})" : "") + "; "
-                      + $"{d.Floor.Count:N0} floor cells; {mp.BorderHidden.Count} own pieces over a neighbour hidden on its doorways"
-                      + (mp.BorderHidden.Count > 0 ? $" ({string.Join(", ", mp.BorderHidden.Keys.Take(12))}{(mp.BorderHidden.Count > 12 ? ", ..." : "")})" : "")
-                      + (mp.Rooms.Count > 0 ? $"; rooms showing only what DS3 shows there (around backdrops {string.Join(", ", d.Backdrops.Keys)}): {string.Join(", ", mp.Rooms)}" : "")
-                      + (floorCopies.Count > 0 ? $"; floor copies acting as the floor they lie on: {copiesChanged} of {floorCopies.Count}, {copyConnects} connects added ({string.Join(", ", floorCopies.Take(12).Select(c => c.Line))}{(floorCopies.Count > 12 ? ", ..." : "")})" : "")
-                      + (mp.RoomCharactersFreed.Count > 0 ? $"; {mp.RoomCharactersFreed.Count} characters on a room collision now name none (kept switched on): {string.Join(", ", mp.RoomCharactersFreed.Take(12))}{(mp.RoomCharactersFreed.Count > 12 ? ", ..." : "")}" : ""));
-            foreach (var (piece, over) in mp.BorderHidden.OrderBy(b => b.Key, StringComparer.Ordinal))
-                tsv.Append($"{d.Ds3}\t{d.Er}\t{piece}\t{string.Join(",", over)}\tyes\n");
+            written[map.Ds3] = (map, msb);
+            lines.Add("  " + MapViewLists.Line(map, plans[map.Ds3], result) + $"; {copyConnects} doorways repeated on floor copies");
         }
-        var report = ctx.WorkPath("reports", "map-world-display.tsv");
-        Directory.CreateDirectory(Path.GetDirectoryName(report)!);
-        File.WriteAllText(report, tsv.ToString());
-        return $"world stand-ins: DS3's doorway display lists written into {written} maps own pieces drawn from all of their own map's collisions, "
-               + $"a neighbour's pieces only through a doorway that shows them in DS3 ({clock.Elapsed.TotalSeconds:F0} s); {string.Join("; ", plan.Notes)}"
-               + (failed.IsEmpty ? "" : $"; floor not read for {string.Join(", ", failed)}")
-               + $"; report {report}"
-               + (lines.Count > 0 ? Environment.NewLine + string.Join(Environment.NewLine, lines) : "");
+        lines.Add("  " + WriteLeftOutBefore(ctx, written.Values.Select(w => w.Data).ToList()));
+        var ids = world.Select(m => m.Ds3).ToList();
+        long missing = 0, extra = 0;
+        foreach (var (id, (map, _)) in written.OrderBy(w => w.Key.ToString(), StringComparer.Ordinal))
+        {
+            var check = MapViewLists.Check(map, ids, written);
+            missing += check.Missing;
+            extra += check.Extra;
+            lines.Add($"  check {id}: {check.Line}");
+        }
+        return $"view lists: what each floor shows, as DS3 lists it, written into {written.Count} maps; "
+               + $"against DS3: {missing:N0} pieces missing, {extra:N0} extra ({clock.Elapsed.TotalSeconds:F0} s)"
+               + string.Concat(lines.Select(l => Environment.NewLine + l));
+    }
+
+    /// <summary>Writes the pieces the builds before the lists left out or hid, for "map-diag view-lists near|old" (<see cref="MapViewLists.Mode"/>).</summary>
+    private static string WriteLeftOutBefore(PorterContext ctx, IReadOnlyList<MapViewLists.MapData> maps)
+    {
+        var rows = maps.SelectMany(m => m.LeftOutBefore.Select(p => (m.Er, Piece: p.Key, Why: p.Value))).ToList();
+        var copies = MapNeighbourCopies.Find([.. maps.Where(m => _viewPieces.ContainsKey(m.Ds3))
+            .Select(m => new MapConnectDisplay.MapData(m.Ds3, m.Er, m.Msb, _viewPieces[m.Ds3], m.Floor))]);
+        rows.AddRange(copies.Select(c => (c.Er, c.Piece, $"low copy of {c.NeighbourEr}")));
+        var path = ctx.WorkPath("reports", MapViewLists.LeftOutReport);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllLines(path, rows.DistinctBy(r => (r.Er, r.Piece)).OrderBy(r => r.Er.ToString(), StringComparer.Ordinal).ThenBy(r => r.Piece, StringComparer.Ordinal)
+            .Select(r => $"{r.Er}\t{r.Piece}\t{r.Why}").Prepend("Elden Ring map\tpiece\twhy"));
+        return $"far and low pieces earlier builds left out, now shown where DS3 shows them: {string.Join(", ", rows.GroupBy(r => r.Why.Split(" of ")[0]).Select(g => $"{g.Count()} {g.Key}"))} ({path})";
     }
 
     /// <summary>

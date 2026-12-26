@@ -21,6 +21,7 @@ public static partial class MapPortChecks
         yield return ("lifts: solid blocks inside a DS3 mesh (a lift's platform, a gate's frame) are read and rebuilt as faces, not left out as a placeholder", MeshHulls);
         yield return ("lifts: a hull's faces point outwards, flat points give none, and a large mesh is split into sections whose boxes hold their faces", HullFacesAndSections);
         yield return ("objects: a still object's lone hull (a chair, a bench) becomes a mesh of its faces with Elden Ring's hit-material record and shape keys", StillHullsAsMeshes);
+        yield return ("objects: a ball for a collision becomes a hull of its size (a mesh on an object that stands still), and a still capsule keeps its girth", RoundShapes);
         yield return ("doors: bodies named after a moving bone get the door leaf's motion settings; the frame stays put", MovingBodies);
         yield return ("doors: DS3 ObjActParam rows are copied at 70,000,000 + the DS3 ID, keys left for later, prompts Elden Ring lacks replaced", ObjActRows);
         yield return ("doors: a DS3 locked door asks for its ported key; it opens without one only when nobody could get the key", DoorKeyRows);
@@ -364,6 +365,80 @@ public static partial class MapPortChecks
         ((Ds3.hknpPhysicsSceneData)ds3.m_namedVariants[0].m_variant).m_systemDatas[0].m_bodyCinfos[0].m_shape = broken;
         notes.Clear();
         Expect(CollisionHulls.Expand(ds3, notes) == 0 && notes.Single().Contains("can't be read") && CollisionHulls.HasHulls(broken.m_data.m_meshTree), string.Join("; ", notes));
+
+        // Solids that are no hulls: one with a record of two numbers (o001050, 334 placed) stands in as its leaf's box, and
+        // two corners with a radius are a capsule when that fills the box.
+        var other = Ds3HullMesh();
+        var tree2 = other.m_data.m_meshTree;
+        tree2.m_sharedVerticesIndex.RemoveAt(8);
+        var (min, max) = CollisionHulls.LeafBoxes(tree2.m_sections[0])[2];
+        float r = (max.Z - min.Z) / 2;
+        uint End(Vector3 v)
+        {
+            var at = (v - min) / (max - min) * new Vector3(2047, 2047, 1023);
+            return (uint)at.X | (uint)at.Y << 11 | (uint)at.Z << 22;
+        }
+        tree2.m_sharedVerticesIndex[0] = 2 << 8 | 0x52;
+        tree2.m_sharedVerticesIndex[2] = (ushort)(BitConverter.SingleToInt32Bits(r) >> 16);
+        tree2.m_sharedVertices[0] = (ulong)End(max - new Vector3(r)) << 32 | End(min + new Vector3(r));
+        ((Ds3.hknpPhysicsSceneData)ds3.m_namedVariants[0].m_variant).m_systemDatas[0].m_bodyCinfos[0].m_shape = other;
+        notes.Clear();
+        Expect(CollisionHulls.Expand(ds3, notes) == 3 && notes.Single() is var said && said.Contains("a capsule of radius 0.1 m") && said.Contains("a solid of an unknown kind (record 0852 0008 at 6 of 8, 12 corners) stands in as its box"), string.Join("; ", notes));
+        var solids = CollisionPort.DecodeDs3(other.m_data.m_meshTree).SelectMany(t => new[] { t.A, t.B, t.C }).ToList();
+        var whole = CollisionHulls.LeafBoxes(Ds3HullMesh().m_data.m_meshTree.m_sections[0])[0];
+        Expect(Vector3.Distance(solids.MinBy(v => Vector3.Distance(v, whole.Min)), whole.Min) < 0.01f
+               && Vector3.Distance(solids.MinBy(v => Vector3.Distance(v, whole.Max)), whole.Max) < 0.01f, "the box is the leaf's own");
+        Expect(solids.All(v => Vector3.Distance(v, min) > 0.05f && Vector3.Distance(v, max) > 0.05f) && solids.Any(v => MathF.Abs(v.Y - max.Y) < 0.02f), "the capsule is round where its box has corners");
+    }
+
+    private static void RoundShapes()
+    {
+        // A ball for a collision (o302552 and nine others): a hull of its size, a mesh when the object stands still.
+        Ds3.hkRootLevelContainer With(params Ds3.hknpBodyCinfo[] bodies) => new()
+        {
+            m_namedVariants =
+            [
+                new Ds3.hkRootLevelContainerNamedVariant
+                {
+                    m_name = "Physics Scene Data", m_className = "hknpPhysicsSceneData",
+                    m_variant = new Ds3.hknpPhysicsSceneData
+                    {
+                        m_systemDatas = [new Ds3.hknpPhysicsSystemData { m_name = "Default Physics System Data", m_materials = [], m_motionProperties = [], m_bodyCinfos = [.. bodies] }],
+                    },
+                },
+            ],
+        };
+        var middle = new Vector3(0.2f, 0.7f, -0.1f);
+        Ds3.hknpBodyCinfo Ball() => new() { m_shape = new Ds3.hknpSphereShape { m_vertices = [.. Enumerable.Repeat(new Vector4(middle, 0.5f), 4)], m_convexRadius = 0.7f }, m_name = "ball", m_motionId = 0x7FFFFFFF, m_qualityId = 255, m_flags = 1, m_orientation = Quaternion.Identity };
+        var ds3 = With(Ball());
+        var notes = new List<string>();
+        Expect(CollisionHulls.RoundAsHull(ds3, still: false, notes) == 1, string.Join("; ", notes));
+        var er = CollisionPort.Convert(ds3, ErCollisionTemplate.Default, keepSimdTree: false, notes);
+        var hull = CollisionPort.Bodies(er).Single().m_shape as HKLib.hk2018.hknpConvexPolytopeShape;
+        Expect(hull is { m_vertices.Count: 42, m_faces.Count: 80, m_planes.Count: 80 }, $"a ball that moves is a hull of 80 faces ({hull?.m_faces.Count}): " + string.Join("; ", notes));
+        if (hull is null)
+            return;
+        var reach = hull.m_planes.Select(p => -p.W - Vector3.Dot(new Vector3(p.X, p.Y, p.Z), middle) + hull.m_convexRadius).ToList();
+        Expect(reach.Min() > 0.65f && hull.m_vertices.Max(v => Vector3.Distance(new(v.X, v.Y, v.Z), middle)) + hull.m_convexRadius < 0.75f, $"as big as the ball, 0.7 m ({reach.Min()})");
+
+        ds3 = With(Ball(), new Ds3.hknpBodyCinfo
+        {
+            m_shape = new Ds3.hknpCapsuleShape
+            {
+                m_a = new(0, 0.3f, 0, 0), m_b = new(0, 1.7f, 0, 0), m_convexRadius = 0.29f,
+                m_vertices = [.. new[] { 0.29f, 1.71f }.SelectMany(y => new[] { -0.01f, 0.01f }.SelectMany(x => new[] { -0.01f, 0.01f }.Select(z => new Vector4(x, y, z, 0))))],
+                m_planes = [], m_faces = [], m_indices = [],
+            },
+            m_name = "post", m_motionId = 0x7FFFFFFF, m_qualityId = 255, m_flags = 1, m_orientation = Quaternion.Identity,
+        });
+        notes.Clear();
+        Expect(CollisionHulls.RoundAsHull(ds3, still: true, notes) == 2 && CollisionHulls.ConvexAsMesh(ds3, notes) == 2, string.Join("; ", notes));
+        var bodies = ((Ds3.hknpPhysicsSceneData)ds3.m_namedVariants[0].m_variant).m_systemDatas[0].m_bodyCinfos;
+        List<Vector3> Corners(int k) => CollisionPort.DecodeDs3(((Ds3.hknpCompressedMeshShape)bodies[k].m_shape).m_data.m_meshTree).SelectMany(t => new[] { t.A, t.B, t.C }).ToList();
+        var post = Corners(1);
+        Expect(Corners(0).Count == 240 && Corners(0).All(v => Vector3.Distance(v, middle) is > 0.65f and < 0.75f), $"a still ball is a mesh of 80 triangles on it ({Corners(0).Count})");
+        Expect(post.Max(v => v.Y) is > 1.95f and < 2.05f && post.Min(v => v.Y) is > -0.05f and < 0.05f && post.Max(v => new Vector2(v.X, v.Z).Length()) is > 0.27f and < 0.33f,
+            $"a still capsule keeps its height and girth ({post.Min(v => v.Y)}..{post.Max(v => v.Y)}, {post.Max(v => new Vector2(v.X, v.Z).Length())})");
     }
 
     private static void StillHullsAsMeshes()

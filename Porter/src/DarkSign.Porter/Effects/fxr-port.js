@@ -1,5 +1,5 @@
 // DarkSign porter adapter for @cccode/fxr: reads a DS3 effect, renumbers it and its resources, writes it for Elden Ring.
-import { FXR, Game, ProxyNode, GenericNode, NodeType, Action, SFXReference, BasicNode, BillboardEx, NodeSound, BlendMode, PointLight, SpotLight, Distortion, RadialBlur, Model, anyValueMult } from './fxr.js';
+import { FXR, Game, ProxyNode, GenericNode, NodeType, Action, SFXReference, BasicNode, BillboardEx, NodeSound, BlendMode, PointLight, SpotLight, Distortion, RadialBlur, Model, WindForce, anyValueMult } from './fxr.js';
 
 export function inspect(bytes) {
   const fxr = FXR.read(bytes, Game.DarkSouls3);
@@ -99,6 +99,8 @@ export function convert(bytes, newId, mapJson) {
     for (const action of fxr.root.walkActions())
       if (glows(action, map.litModels ?? {}))
         action.rgbMultiplier = anyValueMult(strength, action.rgbMultiplier);
+  for (const action of fxr.root.walkActions())
+    if (action instanceof WindForce) wind(action);
   fxr.root.remapResources((type, resource) => map[type]?.[resource] ?? resource);
   const sfx = map.sfx ?? {};
   for (const node of fxr.root.walk()) {
@@ -184,6 +186,60 @@ function erSpot(light, strength) {
   light.volumeDensity = 0.5;
 }
 
+// A wind (the map's wind boxes, a weapon art that flattens the grass). Its fields keep their names in the library, but
+// Elden Ring put one more in the middle and a gust at the end, so as read every number behind it landed one place off:
+// embers and snow were blown at the plants' strength (0.15 of DS3's), cloth at the least gust's, plants at the full gust's.
+// What each means was read from both games' programs and plant shaders (2026-12-24):
+//                     DS3 field            Elden Ring field
+//   particles         unk_ds3_f1_44        forceMultiplier
+//   cloth             unk_ds3_f1_45        unk_ds3_f1_47
+//   plants            forceMultiplier      unk_ds3_f1_48
+//   two thousandths   unk_ds3_f1_40, _41   unk_ds3_f1_44, _45
+// (which of the first two is particles and which cloth is taken from their order; plants are proven in both.)
+//
+// Plants: DS3 bends one by F * E(t) * (sin(...) + 10 * its painted bend), F = plants * |(mean, min)| / 30, mean and min of the
+// wind's random range; E swells and falls between unk_ds3_f1_47 and _48 every 2262 / unk_ds3_f1_49 seconds and 2262 /
+// unk_ds3_f1_50 metres. Its clock gains 1/30 s with each picture, so at 60 a second it runs twice as fast.
+// Elden Ring bends one by S * m * (sin(2 pi / P * (t - along)) + A) + env(t) * g * (sin(2 pi / G * (v t - along)) + a):
+// S the wind's random strength, m unk_ds3_f1_48, P unk_ds3_f1_40, A unk_ds3_f1_41, g unk_sdt_f1_56, a _57, v _54, G _55, and env
+// climbs for _58 seconds, falls for unk_ds3_f1_49 and rests for unk_ds3_f1_50.
+// So the first part carries DS3's least wind, always there, and the gust what swells above it. The strength and the lean
+// are shared with the plants' levers (MapWind.cs: WindStrength, Lean); the sway's period is that of DS3's usual leaf
+// (its painted speed 0.29).
+const WindStrength = 48;
+const Lean = 4;
+const LeafPeriod = 2 * Math.PI / (20 * 0.29);
+function wind(w) {
+  const [particles, cloth, plants] = [w.unk_ds3_f1_44, w.unk_ds3_f1_45, w.forceMultiplier];
+  const [least, most, time, distance] = [w.unk_ds3_f1_47, w.unk_ds3_f1_48, w.unk_ds3_f1_49, w.unk_ds3_f1_50];
+  const [thousandth1, thousandth2] = [w.unk_ds3_f1_40, w.unk_ds3_f1_41];
+  const mean = (w.forceRandomMultiplierMin + w.forceRandomMultiplierMax) / 2;
+  const force = WindStrength * plants * Math.hypot(mean, w.forceRandomMultiplierMin) / 30;
+  w.forceMultiplier = particles;
+  w.unk_ds3_f1_47 = cloth;
+  w.unk_ds3_f1_44 = thousandth1;
+  w.unk_ds3_f1_45 = thousandth2;
+  w.unk_ds3_f1_40 = LeafPeriod;
+  w.unk_ds3_f1_41 = Lean;
+  w.unk_ds3_f1_42 = 0;
+  // DS3's gust, four numbers that Elden Ring no longer reads as one.
+  w.unk_sdt_f1_49 = w.unk_sdt_f1_50 = w.unk_sdt_f1_51 = w.unk_sdt_f1_52 = 0;
+  // A wind that blows along its own direction; the rest blow out from their middle, which Elden Ring makes ten times as
+  // strong for plants, and without a gust.
+  const along = w.unk_ds3_f1_31 === 0 || w.unk_ds3_f1_31 === 3;
+  w.unk_ds3_f1_48 = mean > 0 ? force * (along ? least : most / 10) / mean : 0;
+  const speed = distance > 0 ? 2 * time / distance : 0;
+  const gust = along && most > least && time > 0 && speed > 0;
+  w.unk_sdt_f1_54 = gust ? speed : 0;
+  w.unk_sdt_f1_55 = gust ? speed * LeafPeriod : 0;
+  w.unk_sdt_f1_56 = gust ? force * (most - least) : 0;
+  w.unk_sdt_f1_57 = gust ? Lean : 0;
+  const half = gust ? 2262 / time / 4 : 1;
+  w.unk_sdt_f1_58 = half;
+  w.unk_ds3_f1_49 = half;
+  w.unk_ds3_f1_50 = 0;
+}
+
 // For the self-tests: a small DS3 effect that draws one billboard with a texture and, with child > 0, plays another
 // effect. With sound > 0 the billboard's node holds that sound (action 75 with its flag set).
 export function sample(id, child, texture, sound = 0, blendMode = BlendMode.Normal) {
@@ -265,4 +321,21 @@ export function strengthSample(id, texture, blendModesJson, model, model2) {
 // For the self-tests: the strengths of a converted (Elden Ring) effect's actions, in order.
 export function strengthsOfConverted(bytes) {
   return JSON.stringify([...FXR.read(bytes, Game.EldenRing).root.walkActions()].filter(a => a && typeof a === 'object' && 'rgbMultiplier' in a).map(a => largest(a.rgbMultiplier)));
+}
+
+// For the self-tests: DS3's middling map wind (f000800081's numbers), and the numbers of a converted (Elden Ring) effect's
+// winds by their real place in the action: 45 to 47 (particles, cloth, plants), 40 to 44, 49 to 52, 54 to 60.
+export function windSample(id) {
+  const fxr = new FXR(id);
+  fxr.root.nodes.push(new BasicNode([new WindForce({
+    force: 1, shape: 2, boxSize: [50, 50, 50], forceRandomMultiplierMin: 2, forceRandomMultiplierMax: 5, unk_ds3_f1_40: 0.5, unk_ds3_f1_41: 0.1,
+    unk_ds3_f1_42: 0.001, unk_ds3_f1_44: 1, unk_ds3_f1_45: 3, forceMultiplier: 0.15, unk_ds3_f1_47: 0.2, unk_ds3_f1_48: 1.2, unk_ds3_f1_49: 120, unk_ds3_f1_50: 90,
+  })]));
+  return new Uint8Array(fxr.toArrayBuffer(Game.DarkSouls3));
+}
+export function windsOfConverted(bytes) {
+  return JSON.stringify([...FXR.read(bytes, Game.EldenRing).root.walkActions()].filter(a => a instanceof WindForce).map(w => [
+    w.forceMultiplier, w.unk_ds3_f1_47, w.unk_ds3_f1_48, w.unk_ds3_f1_40, w.unk_ds3_f1_41, w.unk_ds3_f1_42, w.unk_ds3_f1_44, w.unk_ds3_f1_45,
+    w.unk_sdt_f1_49, w.unk_sdt_f1_50, w.unk_sdt_f1_51, w.unk_sdt_f1_52,
+    w.unk_sdt_f1_54, w.unk_sdt_f1_55, w.unk_sdt_f1_56, w.unk_sdt_f1_57, w.unk_sdt_f1_58, w.unk_ds3_f1_49, w.unk_ds3_f1_50]));
 }

@@ -67,7 +67,7 @@ public static class CollisionHulls
                     continue;
                 try
                 {
-                    var primitives = Primitives(tree, out int count, out int flat);
+                    var primitives = Primitives(tree, out int count, out int flat, out var others);
                     if (primitives.Count == 0)
                         throw new InvalidDataException("no hull has a face");
                     var rebuilt = Build(primitives);
@@ -76,7 +76,7 @@ public static class CollisionHulls
                     Replace(mesh, rebuilt);
                     hulls += count;
                     notes.Add($"body {body.m_name}: {count} solid blocks (convex hulls inside the mesh) rebuilt as {primitives.Count} faces"
-                              + (flat > 0 ? $", {flat} flat ones left out" : ""));
+                              + (flat > 0 ? $", {flat} flat ones left out" : "") + (others.Count > 0 ? "; " + string.Join("; ", others.Take(2)) : ""));
                 }
                 catch (Exception ex) when (ex is InvalidDataException or ArgumentOutOfRangeException or IndexOutOfRangeException)
                 {
@@ -84,6 +84,84 @@ public static class CollisionHulls
                 }
             }
         return hulls;
+    }
+
+    // The skin Havok lays round a hull, in metres: DS3's own boxes have it.
+    private const float HullSkin = 0.01f;
+
+    // A ball's 42 corners (an icosahedron with every edge halved and pushed out), as far out as the ball is on average.
+    private static readonly Lazy<IReadOnlyList<Vector3>> BallCorners = new(() =>
+    {
+        float g = (1 + MathF.Sqrt(5)) / 2;
+        var corners = new List<Vector3>();
+        foreach (float a in (float[])[-1, 1])
+            foreach (float b in (float[])[-g, g])
+                corners.AddRange([Vector3.Normalize(new(0, a, b)), Vector3.Normalize(new(a, b, 0)), Vector3.Normalize(new(b, 0, a))]);
+        float edge = 2 / MathF.Sqrt(1 + g * g);
+        var middles = from i in Enumerable.Range(0, corners.Count)
+                      from j in Enumerable.Range(i + 1, corners.Count - i - 1)
+                      where Vector3.Distance(corners[i], corners[j]) < edge * 1.1f
+                      select Vector3.Normalize(corners[i] + corners[j]);
+        corners.AddRange(middles.ToList());
+        float nearest = HullPolygons(corners).Min(f => f.D);
+        return corners.Select(c => c * 2 / (1 + nearest)).ToList();
+    });
+
+    /// <summary>
+    /// Makes every body that is a ball (hknpSphereShape), and on an object that stands still every capsule, a convex hull
+    /// of the same size. Ten DS3 objects, 235 placed, have a ball for their collision and nothing else; up to 2026-12-24
+    /// the port could not write one, so the player walked through them. A capsule that moves stays what it is: its
+    /// small box and thick skin draw it exactly, but a mesh made of that box (<see cref="ConvexAsMesh"/>) would be the box.
+    /// </summary>
+    public static int RoundAsHull(Ds3.hkRootLevelContainer root, bool still, List<string> notes)
+    {
+        int made = 0;
+        foreach (var system in (root.m_namedVariants ?? []).Select(v => v.m_variant).OfType<Ds3.hknpPhysicsSceneData>().SelectMany(s => s.m_systemDatas ?? []))
+            foreach (var body in system.m_bodyCinfos ?? [])
+            {
+                Vector4[] middles;
+                float radius;
+                if (body.m_shape is Ds3.hknpSphereShape ball)
+                {
+                    middles = [.. (ball.m_vertices ?? []).Take(1)];
+                    radius = ball.m_convexRadius;
+                }
+                else if (still && body.m_shape is Ds3.hknpCapsuleShape { m_vertices: { Count: > 0 } corners } capsule)
+                {
+                    // The box round the capsule's line is a hair thick; the skin round it is the rest of the radius.
+                    middles = [capsule.m_a, capsule.m_b];
+                    radius = capsule.m_convexRadius + corners.Min(v => MathF.Min(Vector3.Distance(V(v), V(capsule.m_a)), Vector3.Distance(V(v), V(capsule.m_b)))) / MathF.Sqrt(3);
+                }
+                else
+                    continue;
+                float skin = MathF.Min(HullSkin, radius / 4);
+                if (middles.Length == 0 || !float.IsFinite(radius) || radius < 0.001f)
+                {
+                    notes.Add($"body {body.m_name}: a {(middles.Length == 1 ? "ball" : "round shape")} of radius {radius} can't be made a hull");
+                    continue;
+                }
+                var name = body.m_shape is Ds3.hknpSphereShape ? "ball" : "capsule";
+                body.m_shape = HullOf(middles.SelectMany(m => BallCorners.Value.Select(c => V(m) + c * (radius - skin))).ToList(), skin, body.m_shape.m_userData);
+                made++;
+                notes.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"body {body.m_name}: a {name} of radius {radius:0.###} m made a hull"));
+            }
+        return made;
+    }
+
+    // The hull of some points as DS3 writes one: a plane and a polygon per face, each corner with its number in W.
+    private static Ds3.hknpConvexPolytopeShape HullOf(IReadOnlyList<Vector3> points, float skin, ulong userData)
+    {
+        var er = Enemies.ChrPieceShapes.Polytope(points, skin);
+        return new Ds3.hknpConvexPolytopeShape
+        {
+            m_flags = 451, // DS3's boxes
+            m_convexRadius = skin,
+            m_userData = userData,
+            m_vertices = er.m_vertices,
+            m_planes = er.m_planes,
+            m_faces = er.m_faces.Select(f => new Ds3.hknpConvexPolytopeShapeFace { m_firstIndex = f.m_firstIndex, m_numIndices = f.m_numIndices, m_minHalfAngle = f.m_minHalfAngle }).ToList(),
+            m_indices = er.m_indices,
+        };
     }
 
     /// <summary>The hit material (HitMtrlParam row) a hull made into a mesh names: Elden Ring's own still breakable
@@ -193,9 +271,11 @@ public static class CollisionHulls
     }
 
     /// <summary>Every primitive of a tree as triangles and quads: its own, and the faces of its hulls.</summary>
-    public static List<Primitive> Primitives(Ds3.hknpCompressedMeshShapeTree tree, out int hulls, out int flat)
+    /// <param name="others">What the solids that are no hulls were taken for, for the log (<see cref="OtherSolid"/>).</param>
+    public static List<Primitive> Primitives(Ds3.hknpCompressedMeshShapeTree tree, out int hulls, out int flat, out List<string> others)
     {
         hulls = flat = 0;
+        others = [];
         var result = new List<Primitive>();
         var domainMin = V(tree.m_domain.m_min);
         var domainMax = V(tree.m_domain.m_max);
@@ -231,7 +311,7 @@ public static class CollisionHulls
                 leaves ??= LeafBoxes(section);
                 if (!leaves.TryGetValue(i, out var box))
                     throw new InvalidDataException($"hull primitive {i} has no leaf in its section's tree");
-                var faces = HullFaces(HullVertices(tree, firstShared + p.m_indices_0, box.Min, box.Max));
+                var faces = HullFaces(Solid(tree, firstShared + p.m_indices_0, box.Min, box.Max, others));
                 hulls++;
                 if (faces.Count == 0)
                     flat++;
@@ -239,6 +319,50 @@ public static class CollisionHulls
             }
         }
         return result;
+    }
+
+    private static List<Vector3> Solid(Ds3.hknpCompressedMeshShapeTree tree, int at, Vector3 boxMin, Vector3 boxMax, List<string> others)
+    {
+        var index = tree.m_sharedVerticesIndex ?? [];
+        // A hull has four corners at least and its record three numbers; damage beyond that is an error (HullVertices).
+        return at >= 0 && at < index.Count && (at + 2 >= index.Count || index[at] >> 8 < 4)
+            ? OtherSolid(tree, at, boxMin, boxMax, others) : HullVertices(tree, at, boxMin, boxMax);
+    }
+
+    /// <summary>
+    /// A solid inside a mesh that is no hull. With two corners it is a capsule: its ends and its radius, taken when they fill
+    /// the box of the solid's own leaf as a capsule would. With one corner in a cube it is a ball that fills it. DS3 has a kind with a record of two numbers as well (o001050, 334
+    /// placed, o001020 and o452010 to 012), whose meaning isn't known: it gets its leaf's box, which holds it closely, instead
+    /// of leaving the player to walk through the object. The log gives the record's numbers, to read the kind from.
+    /// </summary>
+    private static List<Vector3> OtherSolid(Ds3.hknpCompressedMeshShapeTree tree, int at, Vector3 boxMin, Vector3 boxMax, List<string> others)
+    {
+        var index = tree.m_sharedVerticesIndex;
+        var size = boxMax - boxMin;
+        if (index[at] >> 8 == 2 && at + 2 < index.Count && index[at + 1] < tree.m_sharedVertices.Count)
+        {
+            var (a, b) = (UnpackIn(tree, index[at + 1], 0), UnpackIn(tree, index[at + 1], 1));
+            float radius = BitConverter.Int32BitsToSingle(index[at + 2] << 16);
+            var miss = Vector3.Max(Vector3.Abs(Vector3.Min(a, b) - new Vector3(radius) - boxMin), Vector3.Abs(Vector3.Max(a, b) + new Vector3(radius) - boxMax));
+            if (radius > 0 && MathF.Max(miss.X, MathF.Max(miss.Y, miss.Z)) < 0.02f + 0.05f * size.Length())
+            {
+                others.Add(Invariant($"a capsule of radius {radius:0.###} m"));
+                return [.. new[] { a, b }.SelectMany(end => BallCorners.Value.Select(c => end + c * radius))];
+            }
+        }
+        float width = MathF.Max(size.X, MathF.Max(size.Y, size.Z));
+        if (index[at] >> 8 == 1 && MathF.Min(size.X, MathF.Min(size.Y, size.Z)) > 0.9f * width)
+        {
+            others.Add(Invariant($"a ball of radius {width / 2:0.###} m"));
+            return [.. BallCorners.Value.Select(c => (boxMin + boxMax + c * size) / 2)];
+        }
+        others.Add(Invariant($"a solid of an unknown kind (record {string.Join(' ', index.Skip(at).Take(3).Select(n => n.ToString("X4")))} at {at} of {index.Count}, {tree.m_sharedVertices?.Count ?? 0} corners) ")
+                   + Invariant($"stands in as its box of {size.X:0.##} x {size.Y:0.##} x {size.Z:0.##} m"));
+        return [.. Enumerable.Range(0, 8).Select(i => boxMin + size * new Vector3(i & 1, i >> 1 & 1, i >> 2))];
+
+        Vector3 UnpackIn(Ds3.hknpCompressedMeshShapeTree t, int entry, int half) =>
+            Unpack((uint)(t.m_sharedVertices[entry] >> 32 * half), boxMin, size / new Vector3(2047, 2047, 1023));
+        static string Invariant(FormattableString text) => FormattableString.Invariant(text);
     }
 
     /// <summary>A hull's vertices, from the three index-list entries at <paramref name="at"/> (see the class notes).</summary>
@@ -682,7 +806,7 @@ public static class CollisionHulls
         if (seen.Any(c => c != 1))
             return $"{seen.Count(c => c == 0)} sections in no leaf, {seen.Count(c => c > 1)} in more than one";
 
-        var primitives = Primitives(tree, out _, out _);
+        var primitives = Primitives(tree, out _, out _, out _);
         int at = 0;
         for (int si = 0; si < tree.m_sections.Count; si++)
         {
