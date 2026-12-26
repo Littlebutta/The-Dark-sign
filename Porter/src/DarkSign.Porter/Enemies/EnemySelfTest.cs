@@ -1110,7 +1110,7 @@ public static class EnemySelfTest
         // Elden Ring-only movement and stance fields act as DS3's engine does: stance comes back at once after the wait.
         var neutralDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         foreach (var (f, _) in ChrPort.NeutralFields)
-            neutralDef.Fields.Add(new PARAMDEF.Field(neutralDef, f.EndsWith("Rate") || f.EndsWith("Gain") ? PARAMDEF.DefType.f32
+            neutralDef.Fields.Add(new PARAMDEF.Field(neutralDef, f.EndsWith("Rate") || f.EndsWith("Gain") || f == "ladderWarpOffset" ? PARAMDEF.DefType.f32
                 : f.StartsWith("resistCorrectId") ? PARAMDEF.DefType.s32 : PARAMDEF.DefType.u8, f) { Default = f.StartsWith("resistCorrectId") ? -1 : null });
         var neutralRow = new PARAM.Row(5, "c4350 row", neutralDef);
         neutralRow["saRecoveryRate"]!.Value = 0.29f;
@@ -1122,8 +1122,9 @@ public static class EnemySelfTest
         neutralRow["useUndulationAddAnimFB"]!.Value = (byte)0;
         neutralRow["resistCorrectId_blood"]!.Value = 3003;
         neutralRow["isStealthTarget"]!.Value = (byte)1;
-        Check("NpcParam: the template's slow stance recovery, longer steps, sideways lean on slopes, growing resistance to bleeding and extra harm before it notices you give way to what DS3's engine does",
-            ChrPort.SetNeutral(neutralRow) == 6 && neutralRow["isStealthTarget"]!.Value is (byte)0 && neutralRow["resistCorrectId_blood"]!.Value is -1 && neutralRow["saRecoveryRate"]!.Value is 99f && neutralRow["retargetMoveRate"]!.Value is 1f
+        neutralRow["ladderWarpOffset"]!.Value = -0.15f;
+        Check("NpcParam: the template's slow stance recovery, longer steps, sideways lean on slopes, growing resistance to bleeding, extra harm before it notices you and place on ladders give way to what DS3's engine does",
+            ChrPort.SetNeutral(neutralRow) == 7 && neutralRow["ladderWarpOffset"]!.Value is 0f && neutralRow["isStealthTarget"]!.Value is (byte)0 && neutralRow["resistCorrectId_blood"]!.Value is -1 && neutralRow["saRecoveryRate"]!.Value is 99f && neutralRow["retargetMoveRate"]!.Value is 1f
             && neutralRow["sideUndulationLimit"]!.Value is (byte)0 && neutralRow["isUseFootIKNormalByUnduration"]!.Value is (byte)0
             && neutralRow["undulationCorrectGain"]!.Value is 0.1f && ChrPort.SetNeutral(neutralRow) == 0);
         // A template row that refers to another character's resources doesn't pass them on.
