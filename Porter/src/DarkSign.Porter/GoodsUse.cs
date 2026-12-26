@@ -107,7 +107,7 @@ public static class GoodsUse
     /// What ties a used item to other tables: its effects, which exist once every wanted one is converted
     /// (<see cref="Bind"/>), and the hidden weapon that says which stats raise what it throws.
     /// </summary>
-    public sealed class Bound(PARAM? ds3Weapons, PARAM? erWeapons, ScalingStats? stats)
+    public sealed class Bound(PARAM? ds3Weapons, PARAM? erWeapons, ScalingStats? stats, WeaponCurves? curves = null)
     {
         /// <summary>The hidden weapons' rows are this + DS3's (1100 to 2100); Elden Ring's stand at 170000 and 830000.</summary>
         public const int FirstWeapon = 880_000;
@@ -142,13 +142,11 @@ public static class GoodsUse
             return missing;
         }
 
-        // DS3's field -> Elden Ring's: how much each stat gives, and by which curve for each kind of damage.
+        // DS3's field -> Elden Ring's: how much each stat gives.
         private static readonly (string Ds3, string Er)[] Scaling =
         [
             ("correctStrength", "correctStrength"), ("correctAgility", "correctAgility"), ("corretMagic", "correctMagic"),
-            ("corretFaith", "correctFaith"), ("correctLuck", "correctLuck"), ("correctType", "correctType_Physics"),
-            ("Unk21", "correctType_Magic"), ("Unk22", "correctType_Fire"), ("Unk23", "correctType_Thunder"), ("Unk26", "correctType_Dark"),
-            ("AtkThrowEscapeA", "correctType_Poison"), ("AtkThrowEscapeB", "correctType_Blood"),
+            ("corretFaith", "correctFaith"), ("correctLuck", "correctLuck"),
         ];
 
         /// <summary>
@@ -170,6 +168,11 @@ public static class GoodsUse
                 row.Cells[i].Value = template.Cells[i].Value is byte[] b ? b.Clone() : template.Cells[i].Value;
             foreach (var (from, to) in Scaling)
                 ParamDefaults.Copy(source, from, row, to);
+            foreach (var (from, to) in WeaponCurves.Fields)
+            {
+                int curve = ParamDefaults.Int(source, from);
+                ParamDefaults.Set(row, to, curves?.Pair(curve, curve) ?? curve);
+            }
             if (stats?.Port(ParamDefaults.Int(source, "attackElementCorrectId")) is { } set)
                 ParamDefaults.Set(row, "attackElementCorrectId", set);
             erWeapons.Rows.Add(row);

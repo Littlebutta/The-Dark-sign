@@ -730,6 +730,12 @@ public static partial class MapPortChecks
         Expect(Get("equip_Subwep_Right3") == -1, "Elden Ring's third slots are emptied (DS3 has none)");
         Expect(Get("equip_Arrow") == 50000000, "unmapped ammunition keeps the stand-in's");
         Expect(arming.WeaponCounts == (2, 1, 1) && arming.Notes.Any(n => n.Contains("2000000") && n.Contains("Gravetender")), $"counted and named: {arming.WeaponCounts} {string.Join(" | ", arming.Notes)}");
+        var inits = new PARAM { ParamType = charaDef.ParamType, Rows = [standIn] };
+        inits.ApplyParamdef(charaDef);
+        int? Held(int ds3) => mapped.TryGetValue(ds3, out var er) ? er : null;
+        var run = PeopleArmour.ForRun(inits, standIn, gravetender, Held, ds3 => ds3 == 21290005 ? 30100005 : Held(ds3));
+        Expect(run?.ID == RunRows.Base + standIn.ID && run.Cells.Where((c, i) => !Equals(c.Value, standIn.Cells[i].Value)).ToList() is [{ Value: 30100005, Def.InternalName: "equip_Wep_Left" }]
+               && PeopleArmour.ForRun(inits, standIn, gravetender, Held, Held) is null, "in a DS3 run the weapon has the level that hits like DS3's there; no version of the row when it is the same");
         var unarmed = new PARAM.Row(1, "", charaDef);
         PeopleArmour.WithModels().Arm(unarmed, armour.Looks[25100], _ => 1);
         Expect(unarmed.Cells.All(c => Convert.ToInt32(c.Value) is -1 or 0), "a look whose DS3 weapons weren't read leaves the row alone");

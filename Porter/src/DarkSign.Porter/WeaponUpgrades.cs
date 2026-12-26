@@ -1,4 +1,5 @@
 using DarkSign.Porter.Enemies;
+using DarkSign.Porter.Maps;
 using SoulsFormats;
 
 namespace DarkSign.Porter;
@@ -14,7 +15,11 @@ namespace DarkSign.Porter;
 /// row keeps DS3's offset.</para>
 /// <para>The strength per level stays Elden Ring's, spread over DS3's levels: DS3 +k uses the template reinforce row of
 /// level round(k * Elden Ring max / DS3 max), so a +10 DS3 weapon hits like its template at +25. One new reinforce type
-/// per template type and DS3 path (reinforceTypeId is s16: free 20-blocks from <see cref="FirstType"/>).</para>
+/// per template type, DS3 type and DS3 path (reinforceTypeId is s16: free 20-blocks from <see cref="FirstType"/>).</para>
+/// <para>In a DS3 run the strength per level is DS3's. DS3's enemies expect twice the attack of a +10 weapon, not 2.45 times, and up to
+/// PR #713 a ported weapon at +10 hit a tenth to a quarter harder than in DS3. Each new row's version for the run stands at
+/// <see cref="RunRows.Base"/> + its number, and the menu lays it over (<see cref="RunRows"/>): on the standard row DS3's rates; on an affinity's,
+/// which DS3 has no row for, Elden Ring's by as much as DS3's standard weapon differs from Elden Ring's.</para>
 /// While the Smithing Choice item has Elden Ring's stones chosen, titanite turns into stones, so the ported weapons
 /// can't be upgraded until titanite is chosen again.
 /// </summary>
@@ -50,11 +55,12 @@ public static class WeaponUpgrades
                 skipped.Add($"{p.Name} ({why})");
                 continue;
             }
+            int standard = erWeapons[p.NewId.Value] is { } plain ? ParamDefaults.Int(plain, "reinforceTypeId") : 0;
             for (int offset = 0; offset < 10000; offset += 100)
             {
                 if (erWeapons[p.NewId.Value + offset] is not { } row)
                     continue;
-                int type = plan.Type(ParamDefaults.Int(row, "reinforceTypeId"), path, out why);
+                int type = plan.Type(ParamDefaults.Int(row, "reinforceTypeId"), standard, path, out why);
                 if (type < 0)
                 {
                     skipped.Add($"{p.Name} +{offset} ({why})");
@@ -68,6 +74,7 @@ public static class WeaponUpgrades
             weaponsByPath[key] = weaponsByPath.GetValueOrDefault(key) + 1;
         }
         erReinforce.Rows.AddRange(plan.NewReinforce);
+        erReinforce.Rows.AddRange(plan.InRun);
         erReinforce.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         erMtrl.Rows.AddRange(plan.NewMtrl);
         erMtrl.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
@@ -105,13 +112,29 @@ public static class WeaponUpgrades
         return to;
     }
 
+    /// <summary>What a level of an upgrade multiplies, in both games' ReinforceParamWeapon. DS3's row is laid out as Elden Ring's, so its
+    /// "Stability" rates are by their place those of luck's scaling (DS3 1.15.2 +0x6423e1 reads it so) and of the guard against frost.</summary>
+    internal static readonly (string Ds3, string Er)[] Rates =
+    [
+        ("physicsAtkRate", "physicsAtkRate"), ("magicAtkRate", "magicAtkRate"), ("fireAtkRate", "fireAtkRate"), ("thunderAtkRate", "thunderAtkRate"),
+        ("darkAtkRate", "darkAtkRate"), ("staminaAtkRate", "staminaAtkRate"), ("saWeaponAtkRate", "saWeaponAtkRate"), ("saDurabilityRate", "saDurabilityRate"),
+        ("correctStrengthRate", "correctStrengthRate"), ("correctAgilityRate", "correctAgilityRate"), ("correctMagicRate", "correctMagicRate"),
+        ("correctFaithRate", "correctFaithRate"), ("StabilityAtkRate", "correctLuckRate"),
+        ("physicsGuardCutRate", "physicsGuardCutRate"), ("magicGuardCutRate", "magicGuardCutRate"), ("fireGuardCutRate", "fireGuardCutRate"),
+        ("thunderGuardCutRate", "thunderGuardCutRate"), ("darkCutRate", "darkGuardCutRate"), ("staminaGuardResistRate", "staminaGuardDefRate"),
+        ("poisonGuardResistRate", "poisonGuardResistRate"), ("toxicGuardResistRate", "diseaseGuardResistRate"), ("bleedGuardResistRate", "bloodGuardResistRate"),
+        ("curseGuardResistRate", "curseGuardResistRate"), ("StabilityCutRate", "freezeGuardDefRate"),
+    ];
+
     internal sealed class Planner(PARAM ds3Reinforce, PARAM ds3Mtrl, PARAM erReinforce, PARAM erMtrl, IReadOnlyDictionary<int, int> goods)
     {
         private readonly Dictionary<(int, int), Ds3Path?> _paths = [];
-        private readonly Dictionary<(int ErType, string Levels), int> _types = [];
+        private readonly Dictionary<(int ErType, int Standard, int Ds3Type, string Levels), int> _types = [];
         private readonly HashSet<int> _mtrlDone = [];
         private int _nextType = FirstType;
         public List<PARAM.Row> NewReinforce { get; } = [];
+        /// <summary>The new rows as a DS3 run has them, at <see cref="RunRows.Base"/> + their numbers.</summary>
+        public List<PARAM.Row> InRun { get; } = [];
         public List<PARAM.Row> NewMtrl { get; } = [];
         public int TypeCount => _types.Count;
 
@@ -170,11 +193,12 @@ public static class WeaponUpgrades
         }
 
         /// <summary>The new reinforce type for a template type and a DS3 path (made once); -1 when there is none.</summary>
-        public int Type(int erType, Ds3Path path, out string why)
+        /// <param name="standard">The type of the template's standard row, the same as <paramref name="erType"/> but on an affinity.</param>
+        public int Type(int erType, int standard, Ds3Path path, out string why)
         {
             why = "";
-            var levelsKey = string.Join(',', path.Levels);
-            if (_types.TryGetValue((erType, levelsKey), out var known))
+            var key = (erType, standard, path.Ds3Type, string.Join(',', path.Levels));
+            if (_types.TryGetValue(key, out var known))
                 return known;
             if (erReinforce[erType] is not { } first)
             {
@@ -209,9 +233,29 @@ public static class WeaponUpgrades
                 ParamDefaults.Set(row, "materialSetId", path.Levels[k]);
                 ParamDefaults.Set(row, "maxReinforceLevel", ds3Max);
                 NewReinforce.Add(row);
+                if (ds3Reinforce[path.Ds3Type + k] is { } rates)
+                    InRun.Add(ForRun(row, rates, erType == standard ? null : erReinforce[standard + erLevel] ?? erReinforce[standard]));
             }
-            _types[(erType, levelsKey)] = type;
+            _types[key] = type;
             return type;
+        }
+
+        /// <summary>A new row with DS3's rates; with <paramref name="standard"/>, Elden Ring's row for the standard weapon at that
+        /// level, the row is an affinity's and keeps what the affinity changes. What an attack's own power is raised by (baseAtkRate) stays:
+        /// only Elden Ring's arts on a ported weapon have both that and the weapon's, no attack of DS3's.</summary>
+        private PARAM.Row ForRun(PARAM.Row row, PARAM.Row ds3, PARAM.Row? standard)
+        {
+            var run = PeopleArmour.CopyRow(erReinforce, row, RunRows.Base + row.ID, $"[DS3] {ds3.Name}");
+            foreach (var (from, to) in Rates)
+            {
+                if (ParamDefaults.Cell(ds3, from)?.Value is not float rate || ParamDefaults.Cell(run, to) is not { Value: float own } cell)
+                    continue;
+                if (standard is null)
+                    cell.Value = rate;
+                else if (ParamDefaults.Cell(standard, to)?.Value is float and > 0 and var plain)
+                    cell.Value = own * rate / plain;
+            }
+            return run;
         }
     }
 
@@ -236,21 +280,24 @@ public static class WeaponUpgrades
             param.Rows.Add(row);
             return row;
         }
-        var ds3R = Param(("physicsAtkRate", F32), ("materialSetId", U8));
-        var erR = Param(("physicsAtkRate", F32), ("materialSetId", U8), ("maxReinforceLevel", U8));
+        var ds3R = Param(("physicsAtkRate", F32), ("StabilityAtkRate", F32), ("materialSetId", U8));
+        var erR = Param(("physicsAtkRate", F32), ("correctLuckRate", F32), ("materialSetId", U8), ("maxReinforceLevel", U8));
         var ds3M = Param(("MaterialId01", S32), ("ItemNum01", S8), ("isDisableDispNum01", U8));
         var erM = Param(("materialId01", S32), ("itemNum01", S8), ("materialCate01", U8), ("isDisableDispNum01", U8));
         // DS3 type 0: +0..+2, sets 10000 (+1: 1 shard) and 10001 (+2: 2 shards). Elden Ring type 0: +0..+4.
         for (int k = 0; k <= 2; k++)
-            Add(ds3R, k, ("physicsAtkRate", 1 + 0.1 * k), ("materialSetId", k));
+            Add(ds3R, k, ("physicsAtkRate", 1 + 0.1 * k), ("StabilityAtkRate", 1 + 0.2 * k), ("materialSetId", k));
         Add(ds3M, 10000, ("MaterialId01", 1000), ("ItemNum01", 1));
         Add(ds3M, 10001, ("MaterialId01", 1000), ("ItemNum01", 2));
         for (int k = 0; k <= 4; k++)
-            Add(erR, k, ("physicsAtkRate", 1 + k), ("materialSetId", k), ("maxReinforceLevel", 4));
+        {
+            Add(erR, k, ("physicsAtkRate", 1 + k), ("correctLuckRate", 1), ("materialSetId", k), ("maxReinforceLevel", 4));
+            Add(erR, 100 + k, ("physicsAtkRate", 2 + 2 * k), ("correctLuckRate", 3), ("materialSetId", k), ("maxReinforceLevel", 4)); // an affinity: twice as strong
+        }
         Add(erR, 20005, ("physicsAtkRate", 9)); // makes 20000-20019 taken
         var p = new Planner(ds3R, ds3M, erR, erM, new Dictionary<int, int> { [1000] = 90_001_000 });
         var path = p.Path(0, 10000, out _);
-        int type = path is null ? -1 : p.Type(0, path, out _);
+        int type = path is null ? -1 : p.Type(0, 0, path, out _);
         check(path is not null && type == 20020 && p.NewReinforce.Count == 3, "weapon upgrades: a DS3 +2 path makes a new reinforce type in the first free block, one row per DS3 level");
         check(type > 0 && p.NewReinforce.Select(r => Convert.ToSingle(r["physicsAtkRate"].Value)).SequenceEqual([1f, 3f, 5f])
               && p.NewReinforce.All(r => ParamDefaults.Int(r, "maxReinforceLevel") == 2) && ParamDefaults.Int(p.NewReinforce[1], "materialSetId") == 1,
@@ -258,7 +305,15 @@ public static class WeaponUpgrades
         check(p.NewMtrl.Count == 2 && ParamDefaults.Int(p.NewMtrl[1], "materialId01") == 90_001_000 && ParamDefaults.Int(p.NewMtrl[1], "itemNum01") == 2
               && p.NewMtrl[0].ID == MtrlBase + 10000 && ParamDefaults.Int(p.NewMtrl[0], "materialCate01") == 4,
             "weapon upgrades: DS3's material sets copied at the base + DS3 ID, titanite as the ported goods row");
-        check(p.Type(0, path!, out _) == type && p.NewReinforce.Count == 3, "weapon upgrades: a type made once per template type and DS3 path");
+        check(p.Type(0, 0, path!, out _) == type && p.NewReinforce.Count == 3, "weapon upgrades: a type made once per template type and DS3 path");
+        float[] Run(string field) => [.. p.InRun.Select(r => Convert.ToSingle(r[field].Value))];
+        check(p.InRun.Select(r => r.ID).SequenceEqual(p.NewReinforce.Select(r => RunRows.Base + r.ID)) && Run("physicsAtkRate").SequenceEqual([1f, 1.1f, 1.2f])
+              && Run("correctLuckRate").SequenceEqual([1f, 1.2f, 1.4f]) && p.InRun.All(r => ParamDefaults.Int(r, "maxReinforceLevel") == 2),
+            "weapon upgrades: in a DS3 run each level has DS3's rates");
+        p.InRun.Clear();
+        int gem = p.Type(100, 0, path!, out _);
+        check(gem != type && Run("physicsAtkRate") is var strong && Math.Abs(strong[1] - 2.2f) < 1e-4 && Math.Abs(strong[2] - 2.4f) < 1e-4 && Math.Abs(Run("correctLuckRate")[2] - 4.2f) < 1e-4,
+            "weapon upgrades: an affinity stays as much stronger than the standard weapon as in Elden Ring");
         var none = new Planner(ds3R, ds3M, erR, erM, new Dictionary<int, int>()).Path(0, 10000, out var why);
         check(none is null && why.Contains("1000"), "weapon upgrades: a material that isn't ported keeps the template's path");
     }

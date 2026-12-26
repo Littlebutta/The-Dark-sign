@@ -40,10 +40,12 @@ public sealed class ScalingStats(PARAM? ds3, PARAM? er)
         if (ds3Id <= 0 || ds3?[ds3Id] is not { } row)
             return null;
         var flags = Flags(row);
-        bool[] Of(int kind) => flags[(kind * Stats)..((kind + 1) * Stats)];
-        var usual = Of(sorcery ? Magic : pyromancyOnly ? Fire : Lightning);
-        return Find([.. Enumerable.Range(0, Kinds).SelectMany(kind => kind == Dark || kind == Fire && !sorcery ? Of(kind) : usual)]);
+        return Find([.. CatalystKinds(sorcery, pyromancyOnly).SelectMany(kind => flags[(kind * Stats)..((kind + 1) * Stats)])]);
     }
+
+    /// <summary>Which of DS3's kinds of damage each kind goes by on a catalyst.</summary>
+    private static IEnumerable<int> CatalystKinds(bool sorcery, bool pyromancyOnly) => Enumerable.Range(0, Kinds)
+        .Select(kind => kind == Dark || kind == Fire && !sorcery ? kind : sorcery ? Magic : pyromancyOnly ? Fire : Lightning);
 
     private int? Find(bool[] flags)
     {
@@ -79,13 +81,27 @@ public sealed class ScalingStats(PARAM? ds3, PARAM? er)
     public bool Weapon(PARAM.Row ds3Weapon, PARAM.Row weapon)
     {
         int id = ParamDefaults.Int(ds3Weapon, "attackElementCorrectId"), had = ParamDefaults.Int(weapon, "attackElementCorrectId");
-        bool sorcery = ParamDefaults.Int(weapon, "enableMagic") > 0, faith = ParamDefaults.Int(weapon, "enableMiracle") > 0;
-        // A catalyst by class, not a halberd that also casts (the Immolation Tinder): Elden Ring's all have one set throughout.
-        bool catalyst = (sorcery || faith) && er?[had] is { } own && Flags(own) is var f && Enumerable.Range(1, Kinds - 1).All(kind => f[(kind * Stats)..((kind + 1) * Stats)].SequenceEqual(f[..Stats]));
-        var set = catalyst ? Catalyst(id, sorcery, WeaponPort.IsPyromancyCatalyst(ds3Weapon) && ParamDefaults.Int(ds3Weapon, "enableMiracle") <= 0) : Port(id);
+        var set = IsCatalyst(weapon, out var sorcery) ? Catalyst(id, sorcery, OnlyPyromancies(ds3Weapon)) : Port(id);
         if (set is not { } to || to == had)
             return false;
         ParamDefaults.Set(weapon, "attackElementCorrectId", to);
         return true;
+    }
+
+    /// <summary>
+    /// Which of DS3's kinds of damage each of the five of a ported weapon's standard row goes by: its own, but on a catalyst. To be
+    /// asked before <see cref="Weapon"/>, which takes away what a catalyst is told by. Null: each by its own.
+    /// </summary>
+    public int[]? KindsOf(PARAM.Row ds3Weapon, PARAM.Row weapon) =>
+        IsCatalyst(weapon, out var sorcery) ? [.. CatalystKinds(sorcery, OnlyPyromancies(ds3Weapon))] : null;
+
+    private static bool OnlyPyromancies(PARAM.Row ds3Weapon) => WeaponPort.IsPyromancyCatalyst(ds3Weapon) && ParamDefaults.Int(ds3Weapon, "enableMiracle") <= 0;
+
+    // A catalyst by class, not a halberd that also casts (the Immolation Tinder): Elden Ring's all have one set throughout.
+    private bool IsCatalyst(PARAM.Row weapon, out bool sorcery)
+    {
+        sorcery = ParamDefaults.Int(weapon, "enableMagic") > 0;
+        return (sorcery || ParamDefaults.Int(weapon, "enableMiracle") > 0) && er?[ParamDefaults.Int(weapon, "attackElementCorrectId")] is { } own && Flags(own) is var f
+               && Enumerable.Range(1, Kinds - 1).All(kind => f[(kind * Stats)..((kind + 1) * Stats)].SequenceEqual(f[..Stats]));
     }
 }

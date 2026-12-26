@@ -563,15 +563,17 @@ public sealed class PeopleArmour
     /// <paramref name="weapon"/> maps a DS3 weapon or ammunition ID to the Elden Ring row the person holds (null: none);
     /// without it the people keep their stand-in's weapons. <paramref name="goods"/> and <paramref name="spell"/> map
     /// DS3's goods and spells the same way (<see cref="Supply"/>); without them the stand-in's items and spells stay.
-    /// <paramref name="ring"/> maps DS3's rings. The levels are always DS3's (<see cref="Level"/>).
+    /// <paramref name="ring"/> maps DS3's rings. The levels are always DS3's (<see cref="Level"/>). <paramref name="inRun"/> maps DS3's
+    /// weapons for a DS3 run, where an upgrade gives what it does in DS3: a row it says something else for gets a version of its own
+    /// (<see cref="RunRows"/>).
     /// <paramref name="voices"/> are the voiceTypes of DS3's men and women (<see cref="PeopleVoices"/>).
     /// </summary>
     public string WriteParams(ParamStore regulation, Func<int, int?>? weapon = null, Func<int, int?>? goods = null, Func<int, int?>? spell = null,
-        Func<int, int?>? ring = null, (byte Man, byte Woman)? voices = null)
+        Func<int, int?>? ring = null, (byte Man, byte Woman)? voices = null, Func<int, int?>? inRun = null)
     {
         var protector = regulation.Get("EquipParamProtector") ?? throw new InvalidDataException("no EquipParamProtector");
         var charaInit = regulation.Get("CharaInitParam") ?? throw new InvalidDataException("no CharaInitParam");
-        int protectors = 0, looks = 0, faces = 0, noStandIn = 0, levelled = 0;
+        int protectors = 0, looks = 0, faces = 0, noStandIn = 0, levelled = 0, runs = 0;
         HideNumbers.MarkElden(protector);
         foreach (var piece in _looks.Values.SelectMany(l => l.Pieces).OfType<Piece>().DistinctBy(p => p.Ds3Protector).Where(p => _converted.Contains(p.Ds3Protector)))
         {
@@ -619,13 +621,19 @@ public sealed class PeopleArmour
             if (Level(row, look))
                 levelled++;
             charaInit.Rows.Add(row);
+            if (weapon is not null && inRun is not null && ForRun(charaInit, row, look, weapon, inRun) is { } run)
+            {
+                charaInit.Rows.RemoveAll(r => r.ID == run.ID); // an earlier build's
+                charaInit.Rows.Add(run);
+                runs++;
+            }
             looks++;
         }
         protector.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         charaInit.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         return $"people armour: {protectors} EquipParamProtector rows, {looks} CharaInitParam rows (DS3 people in their armour, {faces} with their DS3 face)"
                + (noStandIn > 0 ? $"; {noStandIn} stand-in rows missing" : "")
-               + (weapon is null ? "; weapons: the stand-ins' own" : $"; weapons: {_armed} DS3 weapons held, {_emptied} slots emptied as in DS3, {_unmapped} DS3 weapons not ported (stand-in's kept)")
+               + (weapon is null ? "; weapons: the stand-ins' own" : $"; weapons: {_armed} DS3 weapons held, {_emptied} slots emptied as in DS3, {_unmapped} DS3 weapons not ported (stand-in's kept), {runs} people with their weapons at DS3's own level in a DS3 run")
                + (goods is null || spell is null ? "; items and spells: the stand-ins' own"
                    : $"; items: {_items} DS3 goods carried, {_itemsMissing} not ported (slot left empty); spells: {_spells} DS3 spells, {_spellsMissing} not ported (slot left empty)")
                + $"; {levelled} at DS3's levels" + (ring is null ? "" : $", {_rings} DS3 rings worn");
@@ -708,9 +716,9 @@ public sealed class PeopleArmour
     /// weapon number: Sirris's estoc is +8, 1.8 times its attack). Both games keep the rates in ReinforceParamWeapon, one
     /// row per level from the weapon's type on, but Elden Ring's rise faster (DS3's +4 is 1.4 times the attack, a ported
     /// weapon's <see cref="WeaponUpgrades"/> 1.58 and its +3 1.46), so the level nearest in attack is taken. 0 when a row is missing. Up to the first full build every
-    /// person held theirs at +0.
+    /// person held theirs at +0. <paramref name="inRun"/>: by what a level gives in a DS3 run (<see cref="WeaponUpgrades"/>).
     /// </summary>
-    public static int WeaponLevel(PARAM ds3Weapons, PARAM? ds3Levels, int ds3, PARAM erWeapons, PARAM? erLevels, int er)
+    public static int WeaponLevel(PARAM ds3Weapons, PARAM? ds3Levels, int ds3, PARAM erWeapons, PARAM? erLevels, int er, bool inRun = false)
     {
         const int Most = 25;
         int level = ds3 >= 1_000_000 ? ds3 % 100 : 0;
@@ -723,10 +731,22 @@ public sealed class PeopleArmour
             return 0;
         int type = Cell(to, "reinforceTypeId"), best = 0;
         double off = double.PositiveInfinity;
-        for (int k = 0; k <= Most && Rate(erLevels, type + k) is var rate && !double.IsNaN(rate); k++)
+        int first = inRun && erLevels?[RunRows.Base + type] is not null ? RunRows.Base + type : type;
+        for (int k = 0; k <= Most && Rate(erLevels, first + k) is var rate && !double.IsNaN(rate); k++)
             if (Math.Abs(rate - wanted) < off - 1e-4)
                 (best, off) = (k, Math.Abs(rate - wanted));
         return best;
+    }
+
+    /// <summary>An armed row's version for a DS3 run, its weapons at the levels <paramref name="inRun"/> gives them; null when those are
+    /// the ones it has.</summary>
+    internal static PARAM.Row? ForRun(PARAM charaInit, PARAM.Row row, Look look, Func<int, int?> weapon, Func<int, int?> inRun)
+    {
+        PARAM.Row? run = null;
+        for (int i = 0; i < WeaponSlots.Length && i < (look.Weapons?.Count ?? 0); i++)
+            if (look.Weapons![i] is > 0 and var ds3 && inRun(ds3) is { } er && er != weapon(ds3))
+                SetCell(run ??= CopyRow(charaInit, row, RunRows.Base + row.ID, row.Name ?? ""), WeaponSlots[i].Field, er);
+        return run;
     }
 
     private int _armed, _emptied, _unmapped;

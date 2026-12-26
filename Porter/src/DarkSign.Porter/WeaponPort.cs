@@ -280,7 +280,7 @@ public static class WeaponPort
     }
 
     /// <summary>Adds the planned weapons (and their affinity variants) to Elden Ring's EquipParamWeapon.</summary>
-    public static int Apply(IEnumerable<WeaponPlan> plans, PARAM ds3, PARAM er, ScalingStats? stats = null)
+    public static int Apply(IEnumerable<WeaponPlan> plans, PARAM ds3, PARAM er, ScalingStats? stats = null, WeaponCurves? curves = null)
     {
         int added = 0;
         int rescaled = 0;
@@ -315,8 +315,15 @@ public static class WeaponPort
 
                 CopyShared(source, row);
                 HitKinds.Weapon(source, row, templateRow, templateBase);
-                if (offset == 0 && stats?.Weapon(source, row) == true)
-                    rescaled++;
+                if (offset == 0)
+                {
+                    var kinds = stats?.KindsOf(source, row);
+                    if (stats?.Weapon(source, row) == true)
+                        rescaled++;
+                    curves?.Standard(source, row, kinds);
+                }
+                else
+                    curves?.Affinity(row);
 
                 // References to the template's own rows (originEquipWep..originEquipWep25: the weapon an affinity or
                 // reinforcement reverts to) follow the copy, else removing an affinity handed out the template weapon.
@@ -376,6 +383,8 @@ public static class WeaponPort
             Console.WriteLine($"weapons: {looks.Count} weapons Elden Ring has by name get a look-only copy with DS3's model for DS3's people: {string.Join(", ", looks)}");
         er.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         Console.WriteLine($"weapons: {rescaled} weapons and catalysts scale each kind of damage with DS3's stats instead of their template's ({stats?.Added ?? 0} new AttackElementCorrectParam rows)");
+        if (curves is not null)
+            Console.WriteLine($"weapons: attributes give what they do in DS3 while a DS3 run is on ({curves.Added} curves of their own" + (curves.NoRoom > 0 ? $"; FAIL no number left for {curves.NoRoom}, which stay Elden Ring's)" : ")"));
         Console.WriteLine($"weapons: {holdNotes.Count} weapons stand and walk in DS3's hold instead of their template's (one-handed/two-handed): {string.Join("; ", holdNotes)}");
         return added;
     }

@@ -113,7 +113,8 @@ public static class GoodsPort
         var refs = new Refs(run.SpEffects, attacks, bullets)
         {
             Use = new GoodsUse.Bound(run.Ds3.Get("EquipParamWeapon"), run.Er.Get("EquipParamWeapon"),
-                new ScalingStats(run.Ds3.Get("AttackElementCorrectParam"), run.Er.Get("AttackElementCorrectParam"))),
+                new ScalingStats(run.Ds3.Get("AttackElementCorrectParam"), run.Er.Get("AttackElementCorrectParam")),
+                new WeaponCurves(run.Ds3.Get("CalcCorrectGraph"), run.Er.Get("CalcCorrectGraph"))),
         };
         var swaps = new List<(int Er, int Ds3, string Name)>();
         var lines = Port(ds3Goods, erGoods, spells, ds3Names.Count > 0 ? ds3Names : DropPort.RowNames(ds3Goods),

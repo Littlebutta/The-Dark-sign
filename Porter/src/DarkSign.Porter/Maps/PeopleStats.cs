@@ -163,7 +163,8 @@ public sealed class PeopleStats
 
     /// <summary>
     /// The effect that turns what Elden Ring makes of a person's levels into what DS3 does (<see cref="PeopleLevels"/>: vigor 27 is
-    /// 871 health and 1,000), its row added on first use. 0 when the levels aren't known or the games agree.
+    /// 871 health and 1,000), its row added on first use. In a DS3 run Elden Ring's curves for health, focus and stamina are DS3's
+    /// (<see cref="RunRows"/>), so the row's version for it leaves those alone. 0 when the levels aren't known or the games agree.
     /// </summary>
     public int LevelsEffect(PeopleLevels? known, int ds3Row)
     {
@@ -177,13 +178,17 @@ public sealed class PeopleStats
             id++;
         if (_levels.TryAdd(id, levels))
         {
-            _effects.Rows.RemoveAll(r => r.ID == id); // an earlier build's
+            _effects.Rows.RemoveAll(r => r.ID == id || r.ID == RunRows.Base + id); // an earlier build's
             var row = PeopleArmour.CopyRow(_effects, plain, id, $"[DS3 person] health, stamina, defence at vigor {levels.Vigor}, {levels.Sum} attribute points");
             foreach (var field in new[] { "fakeTargetIgnore", "fakeTargetIgnoreUndead", "fakeTargetIgnoreAnimal", "fakeTargetIgnoreAow" })
                 ParamDefaults.Set(row, field, 0);
             for (int i = 0; i < rates.Length; i++)
                 ParamDefaults.Set(row, PeopleLevels.Fields[i], rates[i]);
             _effects.Rows.Add(row);
+            var run = PeopleArmour.CopyRow(_effects, row, RunRows.Base + id, row.Name);
+            foreach (var field in PeopleLevels.Fields.Take(PeopleLevels.ByOneCurve))
+                ParamDefaults.Set(run, field, 1);
+            _effects.Rows.Add(run);
             _effects.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         }
         return id;

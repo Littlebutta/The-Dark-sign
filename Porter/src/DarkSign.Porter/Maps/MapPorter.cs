@@ -808,7 +808,8 @@ public static class MapPorter
             var (goods, spell, ring) = PeopleSupplies(ctx, regulation, lines);
             var (man, woman, voices) = PeopleVoices.Apply(ctx, er, ds3, regulation);
             lines.Add(voices);
-            lines.Add(armour.WriteParams(regulation, PeopleWeapons(ctx, regulation, lines), goods, spell, ring, (man, woman)));
+            var (weapon, inRun) = PeopleWeapons(ctx, regulation, lines);
+            lines.Add(armour.WriteParams(regulation, weapon, goods, spell, ring, (man, woman), inRun));
             regulation.Save(ctx.ModPath("regulation.bin"));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -994,9 +995,10 @@ public static class MapPorter
     /// <summary>
     /// DS3 weapon or ammunition ID -> the Elden Ring row a ported person holds, by the drops' rule (the ported weapon,
     /// else the Elden Ring item of the same name; <see cref="DarkSign.Porter.Enemies.DropPort.ItemMap"/>), only rows
-    /// the regulation has. Null (the stand-ins' own weapons) when the tables can't be read.
+    /// the regulation has. Null (the stand-ins' own weapons) when the tables can't be read. Twice: with the level that hits as hard as
+    /// DS3's in Elden Ring's worlds, and the one that does in a DS3 run.
     /// </summary>
-    private static Func<int, int?>? PeopleWeapons(PorterContext ctx, ParamStore regulation, List<string> lines)
+    private static (Func<int, int?>? Weapon, Func<int, int?>? InRun) PeopleWeapons(PorterContext ctx, ParamStore regulation, List<string> lines)
     {
         try
         {
@@ -1017,16 +1019,17 @@ public static class MapPorter
                 lines.Add($"  people weapons: {looks.Count} weapons Elden Ring has by name are held as look-only copies with DS3's model");
             var ds3Levels = ctx.LoadParams(PorterGame.DarkSouls3).Get("ReinforceParamWeapon");
             var erLevels = regulation.Get("ReinforceParamWeapon");
-            return ds3 =>
+            int? Held(int ds3, bool inRun)
             {
                 int? er = ds3 > 0 && looks.TryGetValue(ds3 - ds3 % 10000, out var look) ? look : items.Map(DarkSign.Porter.Enemies.DropPort.Kind.Weapon, ds3)?.Id;
-                return er is { } id ? id + PeopleArmour.WeaponLevel(ds3Weapons, ds3Levels, ds3, erWeapons, erLevels, id) : null;
-            };
+                return er is { } id ? id + PeopleArmour.WeaponLevel(ds3Weapons, ds3Levels, ds3, erWeapons, erLevels, id, inRun) : null;
+            }
+            return (ds3 => Held(ds3, false), ds3 => Held(ds3, true));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             lines.Add($"  people weapons: not mapped ({ex.Message}); people hold their stand-in's weapons");
-            return null;
+            return (null, null);
         }
     }
 
