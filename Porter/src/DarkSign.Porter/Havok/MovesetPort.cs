@@ -2281,6 +2281,7 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         // The second half of the status rates (0x196): DS3 has it on the player's attacks; its enemies' rows say 0, which no
         // Elden Ring attack of an enemy does.
         ParamDefaults.Set(row, "statusAilmentAtkPowerCorrectRate_byPoint", ParamDefaults.Int(source, "darkSpCorrection") is > 0 and var points ? points : 100);
+        ParamDefaults.Set(row, "isDisableBothHandsAtkBonus", NoBothHandsBonus(source) ? 1 : 0);
         // The stats an art's attack scales with instead of its weapon's.
         if (_scaling.Port(ParamDefaults.Int(source, "atkElementCorrectId")) is { } stats)
             ParamDefaults.Set(row, "overwriteAttackElementCorrectId", stats);
@@ -2305,6 +2306,14 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
         _attacks++;
         return _attackIds[ds3Id] = id;
     }
+
+    /// <summary>
+    /// Whether two hands on the weapon add nothing to this attack: 0x18A, third bit. DS3's def calls six bits "0x18A" and this is
+    /// the first of them. Both programs read it where they work out the strength that counts (DS3 +0x630a57, Elden Ring
+    /// +0x691808). DS3 sets it on weapon arts, falling attacks and critical hits. Up to PR 692 ported attacks had the
+    /// template's: 416 of 1,618 gained from two hands where DS3's don't, 37 the other way round.
+    /// </summary>
+    internal static bool NoBothHandsBonus(PARAM.Row ds3Attack) => ParamDefaults.Int(ds3Attack, "0x18A") != 0;
 
     /// <summary>
     /// The effects Elden Ring puts on the hits of every weapon for something its owner may wear or have cast: each waits for a
@@ -2425,6 +2434,14 @@ public sealed class AttackParamPort(ParamStore er, ParamStore ds3, string behavi
             // and on 2,141 of the player's 4,687, not on whips or great weapons in two hands. Ported attacks had the
             // template's.
             ["IsChargeAtk3"] = "isDisableParry",
+            // How a hit staggers a player, where that differs from what it does to anyone else: on 1,806 of the player's attacks,
+            // which invaders and other people hit you with too, and on no enemy's. A dagger's light blow staggers an enemy a
+            // little (1) and a player hard (3), a sword's charged one 2 and 5. The def has no name for the byte; Elden Ring's row
+            // has this one there, and its program takes it instead of the level when it isn't 0 and the target is a player
+            // (+0x691520). Up to PR 692 every ported attack said 0.
+            ["0x18B"] = "dmgLevel_vsPlayer",
+            // The kind of a critical hit's damage: the same byte, on the same moves (500 to 508) in both games.
+            ["0x195"] = "throwDamageAttribute",
         };
         for (int i = 0; i < 16; i++)
             map[$"hit{i}_Priority"] = $"hti{i}_Priority";
