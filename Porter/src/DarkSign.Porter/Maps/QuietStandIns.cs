@@ -32,7 +32,7 @@ public sealed class QuietStandIns
     private readonly long _quiet;
     private readonly ConcurrentDictionary<int, int> _copies = new();
     private readonly ConcurrentDictionary<int, long> _levels = new();
-    private readonly Dictionary<int, (int From, int Team, int Vigor, bool Talks)> _people = new();
+    private readonly Dictionary<int, (int From, int Team, PeopleLevels? Levels, bool Talks)> _people = new();
     private readonly Dictionary<int, (int From, int Ds3)> _thinks = new();
 
     /// <summary>The people copies' NpcParam / NpcThinkParam IDs: this + DS3's row ID (+ a multiple of
@@ -84,15 +84,15 @@ public sealed class QuietStandIns
     /// <summary>
     /// The row a DS3 person standing on Elden Ring's row <paramref name="erRow"/> is placed on: a copy of it with DS3's
     /// team <paramref name="team"/> and the quiet threat level, at <see cref="PersonRowBase"/> + DS3's row. The rest of
-    /// DS3's row goes on it when it is written (<see cref="PeopleStats"/>), for a person of this <paramref name="vigor"/>
-    /// (0: not known) who <paramref name="talks"/> or doesn't.
+    /// DS3's row goes on it when it is written (<see cref="PeopleStats"/>), for a person of these <paramref name="levels"/>
+    /// (null: not known) who <paramref name="talks"/> or doesn't.
     /// </summary>
-    public int ForPerson(int erRow, int ds3Row, int team, int vigor = 0, bool talks = false)
+    public int ForPerson(int erRow, int ds3Row, int team, PeopleLevels? levels = null, bool talks = false)
     {
         if (erRow <= 0 || erRow >= RowBase || ds3Row <= 0 || ds3Row >= PersonStep || team < 0 || _npc[erRow] is null)
             return For(erRow);
         lock (_people)
-            return Claim(_people, ds3Row, (From: erRow, Team: team, Vigor: vigor, Talks: talks), v => v == (erRow, team, vigor, talks));
+            return Claim(_people, ds3Row, (From: erRow, Team: team, Levels: levels, Talks: talks), v => v == (erRow, team, levels, talks));
     }
 
     /// <summary>
@@ -162,7 +162,7 @@ public sealed class QuietStandIns
     {
         int rows = 0, thinks = 0, goals = 0, coloured = 0;
         var teams = new SortedDictionary<string, int>();
-        foreach (var (to, (from, team, vigor, talks)) in _people.OrderBy(p => p.Key))
+        foreach (var (to, (from, team, levels, talks)) in _people.OrderBy(p => p.Key))
         {
             var source = npc[from] ?? throw new InvalidDataException($"Elden Ring row {from} is missing from the mod's regulation");
             var before = PeopleArmour.Cell(source, "teamType");
@@ -176,7 +176,7 @@ public sealed class QuietStandIns
                 // DS3's phantom colours or none, not the stand-in's (PersonRowBase and PersonStep leave DS3's row ID below).
                 if (Enemies.ChrPhantoms.Apply(Ds3Phantoms, Ds3Npc?[to % PersonStep], row))
                     coloured++;
-                stats?.Fill(row, to % PersonStep, vigor, talks, drops);
+                stats?.Fill(row, to % PersonStep, levels, talks, drops);
                 row.Name = $"[DS3 person] {Ds3Npc?[to % PersonStep]?.Name ?? source.Name}";
                 npc.Rows.Add(row);
                 rows++;

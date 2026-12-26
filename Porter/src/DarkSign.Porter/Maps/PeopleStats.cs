@@ -13,13 +13,13 @@ namespace DarkSign.Porter.Maps;
 /// </summary>
 public sealed class PeopleStats
 {
-    /// <summary>The health rows: this + vigor (<see cref="HealthEffect"/>). Free in both games' numbering.</summary>
-    public const int HealthBase = 699_990_000;
+    /// <summary>The rows for what a person's levels come to: this + DS3's NpcParam row (<see cref="LevelsEffect"/>). Free in both games' numbering.</summary>
+    public const int LevelsBase = 699_000_000;
 
     /// <summary>The CalcCorrectGraph row for health by vigor, in both games.</summary>
     public const int HealthGraph = 100;
 
-    /// <summary>Elden Ring's "ignores fake targets", an effect with nothing else set: what the health rows start from.</summary>
+    /// <summary>Elden Ring's "ignores fake targets", an effect with nothing else set: what the rows for the levels start from.</summary>
     private const int PlainEffect = 90100;
 
     /// <summary>
@@ -95,9 +95,9 @@ public sealed class PeopleStats
 
     /// <summary>
     /// Fills one person's copy: DS3's name and souls (<see cref="Fields"/>), DS3's drops, and DS3's effects in place of
-    /// the stand-in's. <paramref name="vigor"/> is DS3's level; <paramref name="talks"/> says it has something to say.
+    /// the stand-in's. <paramref name="levels"/> are DS3's; <paramref name="talks"/> says it has something to say.
     /// </summary>
-    public void Fill(PARAM.Row row, int ds3Row, int vigor, bool talks, DropPort? drops)
+    public void Fill(PARAM.Row row, int ds3Row, PeopleLevels? levels, bool talks, DropPort? drops)
     {
         if (_ds3Npc[ds3Row] is not { } ds3)
             return;
@@ -135,9 +135,9 @@ public sealed class PeopleStats
                 Effects++;
             }
         }
-        if (HealthEffect(vigor) is > 0 and var health)
+        if (LevelsEffect(levels, ds3Row) is > 0 and var own)
         {
-            kept.Add(health);
+            kept.Add(own);
             Healths++;
         }
         for (int k = 0; k < TemplateEffects.Slots; k++)
@@ -162,47 +162,39 @@ public sealed class PeopleStats
         || new[] { "disableMadness", "disableSleep", "disableDisease", "disableFreeze" }.Any(f => ParamDefaults.Int(effect, f) > 0);
 
     /// <summary>
-    /// The effect that turns Elden Ring's health at a vigor into DS3's (vigor 27: 871 and 1,000), its row added on first
-    /// use. Health at level: both games' CalcCorrectGraph row 100. 0 when they agree or can't be read.
+    /// The effect that turns what Elden Ring makes of a person's levels into what DS3 does (<see cref="PeopleLevels"/>: vigor 27 is
+    /// 871 health and 1,000), its row added on first use. 0 when the levels aren't known or the games agree.
     /// </summary>
-    public int HealthEffect(int vigor)
+    public int LevelsEffect(PeopleLevels? known, int ds3Row)
     {
-        double ds3 = Health(_ds3Graph, vigor), er = Health(_erGraph, vigor), rate = ds3 / er;
-        if (vigor <= 0 || _effects?[PlainEffect] is not { } plain || !(ds3 > 0 && er > 0) || Math.Abs(rate - 1) < 0.002)
+        if (known is not { } levels || _effects?[PlainEffect] is not { } plain)
             return 0;
-        int id = HealthBase + vigor;
-        if (_effects[id] is null)
+        var rates = levels.Rates(_erGraph, _ds3Graph);
+        if (rates.All(r => Math.Abs(r - 1) < 0.002))
+            return 0;
+        int id = LevelsBase + ds3Row % 900_000;
+        while (_levels.TryGetValue(id, out var taken) && taken != levels)
+            id++;
+        if (_levels.TryAdd(id, levels))
         {
-            var row = PeopleArmour.CopyRow(_effects, plain, id, $"[DS3 person] health at vigor {vigor}");
+            _effects.Rows.RemoveAll(r => r.ID == id); // an earlier build's
+            var row = PeopleArmour.CopyRow(_effects, plain, id, $"[DS3 person] health, stamina, defence at vigor {levels.Vigor}, {levels.Sum} attribute points");
             foreach (var field in new[] { "fakeTargetIgnore", "fakeTargetIgnoreUndead", "fakeTargetIgnoreAnimal", "fakeTargetIgnoreAow" })
                 ParamDefaults.Set(row, field, 0);
-            ParamDefaults.Set(row, "maxHpRate", rate);
+            for (int i = 0; i < rates.Length; i++)
+                ParamDefaults.Set(row, PeopleLevels.Fields[i], rates[i]);
             _effects.Rows.Add(row);
             _effects.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         }
         return id;
     }
 
+    private readonly Dictionary<int, PeopleLevels> _levels = [];
+
     /// <summary>Health at a vigor, in whole points as the game counts it; NaN when the curve can't be read.</summary>
-    public static double Health(PARAM? graphs, int vigor)
-    {
-        if (graphs?[HealthGraph] is not { } graph)
-            return double.NaN;
-        double Value(string field, int i) => ParamDefaults.Cell(graph, field + i)?.Value is { } v and not byte[] ? Convert.ToDouble(v) : double.NaN;
-        for (int i = 0; i < 4; i++)
-        {
-            double from = Value("stageMaxVal", i), to = Value("stageMaxVal", i + 1);
-            if (vigor > to && i < 3)
-                continue;
-            double low = Value("stageMaxGrowVal", i), high = Value("stageMaxGrowVal", i + 1), bend = Value("adjPt_maxGrowVal", i);
-            double t = to > from ? Math.Clamp((vigor - from) / (to - from), 0, 1) : 1;
-            t = bend > 0 ? Math.Pow(t, bend) : 1 - Math.Pow(1 - t, -bend);
-            return Math.Floor(low + (high - low) * t);
-        }
-        return double.NaN;
-    }
+    public static double Health(PARAM? graphs, int vigor) => Math.Floor(PeopleLevels.Curve(graphs, HealthGraph, vigor));
 
     public string Summary =>
         $"{Rows} with DS3's name, souls and settings, {Drops} with DS3's drops, {Effects} DS3 effects on them ({EffectsMissing} with no Elden Ring row), "
-        + $"{Cleared} of their stand-ins' taken off, {Healths} at DS3's health for their vigor";
+        + $"{Cleared} of their stand-ins' taken off, {Healths} at DS3's health, stamina, focus and defence for their levels";
 }
