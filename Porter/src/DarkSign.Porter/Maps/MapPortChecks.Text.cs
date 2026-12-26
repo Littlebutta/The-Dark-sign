@@ -274,6 +274,9 @@ public static partial class MapPortChecks
             ["FeTextEffectParam"] = Table("FE_TEXT_EFFECT_PARAM_ST", [("resId", S), ("textId", S)], (11, [11, 331311])),
             ["CalcCorrectGraph"] = Table("CACL_CORRECT_GRAPH_ST", [("stageMaxVal1", F), ("stageMaxGrowVal1", F)], (100, [25f, 800f]), (101, [15f, 95f]), (104, [15f, 105f]),
                 (WeaponCurves.First, [18f, 25f]), (RunRows.Base + WeaponCurves.First, [20f, 40f])),
+            ["EquipParamGoods"] = Table("EQUIP_PARAM_GOODS_ST", [("refId_default", S)], (1000, [-1]), (1001, [501000]), (1003, [501001]), (1005, [501002]), (1051, [501050])),
+            ["SpEffectParam"] = Table("SP_EFFECT_PARAM_ST", [("changeHpEstusFlaskPoint", S), ("changeMpEstusFlaskPoint", S)], (501000, [-250, 0]), (501001, [-345, 0]), (501002, [-430, 0]), (501050, [0, -80]),
+                (PeopleStats.LevelsBase + 5, [0, 0]), (RunRows.Base + PeopleStats.LevelsBase + 5, [0, 0])),
             ["ReinforceParamWeapon"] = Table("REINFORCE_PARAM_WEAPON_ST", [("physicsAtkRate", F)], (0, [1f]), (20000, [1f]), (20001, [1.15f]), (RunRows.Base + 20000, [1f]), (RunRows.Base + 20001, [1.1f])),
         };
         var ds3 = new Dictionary<string, PARAM>
@@ -281,12 +284,14 @@ public static partial class MapPortChecks
             ["LockCamParam"] = Table("LOCK_CAM_PARAM_ST", [("CamDistTarget", F), ("FovYChange", F)], (0, [4f, 43f]), (1, [4f, 43f])),
             ["KnockBackParam"] = Table("KNOCKBACK_PARAM_ST", [("damage_M_DecTime", F)], (0, [0.69f]), (1, [0.59f])),
             ["CalcCorrectGraph"] = Table("CACL_CORRECT_GRAPH_ST", [("stageMaxVal1", F), ("stageMaxGrowVal1", F)], (100, [15f, 550f]), (101, [20f, 150f])),
+            ["EquipParamGoods"] = Table("EQUIP_PARAM_GOODS_ST", [("refId1", S), ("SuppleItemType", S)], (151, [2000, 1]), (153, [2001, 1]), (191, [2020, 2])),
+            ["SpEffectParam"] = Table("SP_EFFECT_PARAM_ST", [("subHpPoint", S), ("subMpPoint", S)], (2000, [-250, 0]), (2001, [-335, 0]), (2020, [0, -85])),
         };
         List<string> notes = [], lines = [];
         for (int build = 0; build < 2; build++)
             lines = RunRows.AddRows(er.GetValueOrDefault, ds3.GetValueOrDefault, notes);
         float Value(string param, int id, string field) => Convert.ToSingle(er[param][id]![field].Value);
-        Expect(notes.Count == 0 && lines.Count == RunRows.All.Count + 3 && lines[0] == "LOCK_CAM_PARAM_ST\t0\t900000000\tcamera" && lines.All(l => l.Split('\t')[3].Length < 40),
+        Expect(notes.Count == 0 && lines.Count == RunRows.All.Count + 8 && lines[0] == "LOCK_CAM_PARAM_ST\t0\t900000000\tcamera" && lines.All(l => l.Split('\t')[3].Length < 40),
             "a line for each row, each name short enough for the DLL: " + string.Join(" | ", lines.Concat(notes)));
         Expect(Value("LockCamParam", 0, "camFovY") == 48 && Value("LockCamParam", RunRows.Base, "camFovY") == 43 && Value("LockCamParam", RunRows.Base, "camDistTarget") == 4
                && Value("LockCamParam", RunRows.Base, "lockTgtKeepTime") == 2 && Value("KnockBackParam", RunRows.Base + 1, "damage_M_DecTime") == 0.59f,
@@ -299,8 +304,12 @@ public static partial class MapPortChecks
                && Value("CalcCorrectGraph", RunRows.Base + 100, "stageMaxGrowVal1") == 550 && Value("CalcCorrectGraph", 100, "stageMaxGrowVal1") == 800
                && Value("CalcCorrectGraph", RunRows.Base + 104, "stageMaxVal1") == 40 && Value("CalcCorrectGraph", RunRows.Base + 104, "stageMaxGrowVal1") == 160,
             "what levels give is DS3's too, stamina by the curve made from its program, and every pair another step wrote is listed: " + string.Join(" | ", lines));
+        Expect(Value("SpEffectParam", RunRows.Base + 501001, "changeHpEstusFlaskPoint") == -335 && Value("SpEffectParam", RunRows.Base + 501002, "changeHpEstusFlaskPoint") == -335
+               && Value("SpEffectParam", RunRows.Base + 501050, "changeMpEstusFlaskPoint") == -85 && Value("SpEffectParam", 501001, "changeHpEstusFlaskPoint") == -345
+               && lines.Contains($"SP_EFFECT_PARAM_ST\t501001\t{RunRows.Base + 501001}\thealth of a flask"),
+            "a flask gives what DS3's Estus does at that upgrade, the last of DS3's from there on: " + string.Join(" | ", lines));
         ds3.Remove("KnockBackParam");
-        Expect(RunRows.AddRows(er.GetValueOrDefault, ds3.GetValueOrDefault, notes).Count == RunRows.All.Count + 2 && notes is [{ } note] && note.Contains("DS3 has no KnockBackParam 1"),
+        Expect(RunRows.AddRows(er.GetValueOrDefault, ds3.GetValueOrDefault, notes).Count == RunRows.All.Count + 7 && notes is [{ } note] && note.Contains("DS3 has no KnockBackParam 1"),
             "a row DS3 lacks is left out and said: " + string.Join(" | ", notes));
     }
 

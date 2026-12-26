@@ -494,6 +494,8 @@ public sealed class DropPort
                 continue;
             }
             var er = _items.Map(kind.Value, item);
+            if (kind.Value == Kind.Goods && item == Maps.Flasks.EstusShard)
+                count *= Maps.Flasks.Seeds(id); // Elden Ring asks for more with every charge
             var name = _items.Ds3Name(kind.Value, item);
             slots.Add(new Slot(kind.Value, item, name, count, points, er));
         }
@@ -879,6 +881,15 @@ public sealed class DropPort
             pair > 0 && pairMap[pair] is { } c0 && pairMap[pair + 1] is { } c1 && pairMap[pair + 2] is null
             && Int(c0, "lotItemId01") == 1700 && Int(c1, "lotItemId01") == 1000000 && Int(c0, "getItemFlagId") == Int(c1, "getItemFlagId") && Int(c0, "getItemFlagId") > 0
             && single > 0 && single != pair && pairMap[single + 1] is null && Int(pairMap[single]!, "lotItemId01") == 1700);
+        // DS3's shards of Estus: each lot holds the seeds the next charge costs.
+        foreach (var lot3 in new[] { 3000000, 3500200, 4000180, 9999000 })
+            TestRow(ds3Lots, lot3, ("ItemLotId1", Maps.Flasks.EstusShard), ("LotItemCategory01", goods), ("LotItemBasePoint01", 100), ("LotItemNum1", 1), ("getItemFlagId", 53000000 + lot3 % 1000));
+        var estus = new ItemMap(new Dictionary<int, int>(), new Dictionary<(Kind, int), int> { [(Kind.Goods, Maps.Flasks.EstusShard)] = 10010 });
+        estus.Add(Kind.Goods, new Dictionary<int, string>(), new Dictionary<int, string>(), [10010]);
+        var seeds = new DropPort(ds3Lots, TestParam([.. erFields]), TestParam([.. erFields]), estus, f => new FlagMap().Flag(f));
+        int Seeds(int lot3) => seeds._erMap[seeds.PortLot(lot3)] is { } r && Int(r, "lotItemId01") == 10010 ? Int(r, "lotItemNum01") : -1;
+        check($"DS3's Estus Shards hold the Golden Seeds of their charge ({Seeds(3000000)}, {Seeds(3500200)}, {Seeds(4000180)}, {Seeds(9999000)})",
+            Seeds(3000000) == 1 && Seeds(3500200) == 3 && Seeds(4000180) == 1 && Seeds(9999000) == 1);
         var full = new DropPort(ds3Lots, TestParam([.. erFields]), TestParam([.. erFields]), items, null);
         var (noFlagEnemy, noFlagMap) = full.Port(knight);
         check("a one-time drop with no flag to keep it one-time is left out rather than dropped on every kill", noFlagEnemy == FirstLot && noFlagMap == -1 && full.FlagsLost == 1);
