@@ -9,7 +9,7 @@ namespace DarkSign.Porter.Enemies;
 /// used their Elden Ring template's camera, and 13 of the 16 rows the scripts select don't exist in Elden Ring
 /// (census 2026-11-22), the other three are Elden Ring's own.
 /// <para>
-/// Every DS3 row is copied to <see cref="Base"/> + its ID. The two layouts hold the same values in the same order
+/// Every DS3 row is copied to <see cref="Base"/> + its ID (row 0, the default camera, for <see cref="Maps.RunRows"/>). The two layouts hold the same values in the same order
 /// under different names (Paramdex: DS3 CamDistTarget / FovYChange / MeleeAttack..., Elden Ring camDistTarget /
 /// camFovY / close...; 19 value fields), and Elden Ring adds lockTgtKeepTime and chrTransChaseRateForNormal, which
 /// keep the values of its row 0.
@@ -29,28 +29,31 @@ public static class LockCams
     {
         er.Rows.RemoveAll(r => r.ID >= Base);
         var template = er[0] ?? er.Rows.First();
-        var ds3Values = ValueCells(ds3.AppliedParamdef);
-        var erValues = ValueCells(er.AppliedParamdef);
-        int n = Math.Min(ds3Values.Count, erValues.Count), added = 0;
-        foreach (var source in ds3.Rows.Where(r => r.ID > 0))
+        int added = 0;
+        foreach (var source in ds3.Rows.Where(r => r.ID >= 0))
         {
-            var row = new PARAM.Row(Id(source.ID), $"[DS3] {source.Name}", er.AppliedParamdef);
+            var row = new PARAM.Row(Base + source.ID, $"[DS3] {source.Name}", er.AppliedParamdef);
             for (int i = 0; i < row.Cells.Count; i++)
                 row.Cells[i].Value = template.Cells[i].Value is byte[] b ? b.Clone() : template.Cells[i].Value;
-            for (int i = 0; i < n; i++)
-            {
-                var from = source.Cells[ds3Values[i]];
-                var to = row.Cells[erValues[i]];
-                if (from.Value is null or byte[] || to.Value is null)
-                    continue;
-                try { to.Value = Convert.ChangeType(from.Value, to.Value.GetType()); }
-                catch (Exception e) when (e is InvalidCastException or OverflowException or FormatException) { }
-            }
+            TakeValues(row, source);
             er.Rows.Add(row);
             added++;
         }
         er.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         return added;
+    }
+
+    /// <summary>Gives a row the values of DS3's: the same fields in the same order, under other names. A field only Elden Ring has
+    /// keeps its value.</summary>
+    internal static void TakeValues(PARAM.Row row, PARAM.Row ds3)
+    {
+        foreach (var (from, to) in ValueCells(ds3.Def).Zip(ValueCells(row.Def), (f, t) => (ds3.Cells[f], row.Cells[t])))
+        {
+            if (from.Value is null or byte[] || to.Value is null)
+                continue;
+            try { to.Value = Convert.ChangeType(from.Value, to.Value.GetType()); }
+            catch (Exception e) when (e is InvalidCastException or OverflowException or FormatException) { }
+        }
     }
 
     /// <summary>The indices of a def's value fields (not padding), in order.</summary>
