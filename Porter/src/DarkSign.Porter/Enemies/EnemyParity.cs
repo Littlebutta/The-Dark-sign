@@ -23,10 +23,12 @@ namespace DarkSign.Porter.Enemies;
 /// <item>effects a move puts on its character (types 66, 67, 302, 331, 401): ported ones have their row.</item>
 /// </list>
 ///
-/// <para>Also how the body turns to its target, is set down on the ground and wobbles (<see cref="ChrRigFacts"/>).</para>
+/// <para>Also how the body turns to its target, is set down on the ground and wobbles (<see cref="ChrRigFacts"/>), and where
+/// its hands, weapons and hit points are while it moves (<see cref="EnemyPoses"/>).</para>
 ///
 /// <para>Work\reports\enemy-parity.tsv has a line per character and per difference. A difference in what an enemy does is
-/// a FAIL line in the build's report. "enemy-diag parity" runs it on a finished build without building anything.</para>
+/// a FAIL line in the build's report. "enemy-diag parity" runs it on a finished build without building anything, "enemy-diag parity all"
+/// also plays every move instead of a dozen per character.</para>
 /// </summary>
 public static partial class EnemyParity
 {
@@ -55,7 +57,7 @@ public static partial class EnemyParity
     public sealed record Finding(string What, int Count, string Where, bool Fail);
 
     /// <summary>One character's comparison.</summary>
-    public sealed record Checked(string Model, string Ds3Model, string Name, int Moves, int Attacks, List<Finding> Findings)
+    public sealed record Checked(string Model, string Ds3Model, string Name, int Moves, int Attacks, List<Finding> Findings, int Played = 0)
     {
         public bool Differs => Findings.Any(f => f.Fail);
     }
@@ -209,7 +211,8 @@ public static partial class EnemyParity
     /// and, for the build's report, a FAIL line per kind of difference.
     /// </summary>
     /// <param name="asked">The moves each DS3 character's AI names (<see cref="ChrPort.Result.Askable"/>); null: worked out here.</param>
-    public static string Run(PorterContext ctx, GameArchives ds3, GameArchives er, IReadOnlyDictionary<int, IReadOnlySet<int>>? asked = null)
+    /// <param name="poses">How many moves of each character are played on both bodies (<see cref="EnemyPoses"/>).</param>
+    public static string Run(PorterContext ctx, GameArchives ds3, GameArchives er, IReadOnlyDictionary<int, IReadOnlySet<int>>? asked = null, int poses = EnemyPoses.Sampled)
     {
         var mapPath = ctx.ModPath(EnemyPort.ChrMap.FileName);
         if (!File.Exists(mapPath))
@@ -237,8 +240,9 @@ public static partial class EnemyParity
                     unread.Add($"c{c.Ds3:D4} {c.Name}: DS3 has no animations of its own for it");
                     return;
                 }
-                var files = Directory.GetFiles(ctx.ModPath("chr"), $"{c.Model}*.anibnd.dcx").Order(StringComparer.Ordinal)
-                    .SelectMany(f => BND4.Read(DCX.Decompress(File.ReadAllBytes(f))).Files).ToList();
+                var binders = Directory.GetFiles(ctx.ModPath("chr"), $"{c.Model}*.anibnd.dcx").Order(StringComparer.Ordinal)
+                    .Select(f => BND4.Read(DCX.Decompress(File.ReadAllBytes(f)))).ToList();
+                var files = binders.SelectMany(b => b.Files).ToList();
                 var made = Moves(files);
                 var graph = ctx.ModPath("chr", $"{c.Model}.behbnd.dcx");
                 var behaviour = File.Exists(graph) ? BND4.Read(DCX.Decompress(File.ReadAllBytes(graph))) : null;
@@ -253,7 +257,14 @@ public static partial class EnemyParity
                     findings.InsertRange(0, Body(ChrRigFacts.OfDs3(ds3Behaviour, skeleton.Names, skeleton.Parents.ConvertAll(p => (int)p)),
                         ChrRigFacts.OfPort(behaviour, ChrRigFacts.PortBones(files))));
                 }
-                done.Add(new Checked(c.Model, $"c{c.Ds3:D4}", c.Name, own.Count, attacks, findings));
+                int played = 0;
+                var (ds3Body, body) = ($"/chr/c{c.Ds3:D4}.chrbnd.dcx", ctx.ModPath("chr", $"{c.Model}.chrbnd.dcx"));
+                if (ds3.Contains(ds3Body) && File.Exists(body))
+                {
+                    (var apart, played) = EnemyPoses.Compare(ds3Files, BND4.Read(ds3.Read(ds3Body)), binders, BND4.Read(DCX.Decompress(File.ReadAllBytes(body))), own, made, poses);
+                    findings.AddRange(apart);
+                }
+                done.Add(new Checked(c.Model, $"c{c.Ds3:D4}", c.Name, own.Count, attacks, findings, played));
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -298,7 +309,7 @@ public static partial class EnemyParity
         var lines = new List<string>
         {
             $"enemies against DS3: {all.Count(c => !c.Differs)} of {all.Count} characters do what DS3's do in the finished files "
-            + $"({all.Sum(c => c.Moves):N0} moves, {all.Sum(c => c.Attacks):N0} attacks){(unread > 0 ? $"; {unread} not compared" : "")} (report: Work\\reports\\{ReportFile})",
+            + $"({all.Sum(c => c.Moves):N0} moves, {all.Sum(c => c.Attacks):N0} attacks, {all.Sum(c => c.Played):N0} moves played on both bodies){(unread > 0 ? $"; {unread} not compared" : "")} (report: Work\\reports\\{ReportFile})",
         };
         lines.AddRange(all.SelectMany(c => c.Findings.Where(f => f.Fail).Select(f => (c, f))).GroupBy(t => t.f.What).OrderByDescending(g => g.Count())
             .Select(g => $"FAIL enemies against DS3: {g.Key} on {g.Count()} characters: "
