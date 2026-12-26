@@ -46,7 +46,7 @@ public static class BossKits
     /// Flags per boss slot of the arena whose waves run (one arena at a time): the slot's three below, then the fight's
     /// own. Two copies of one boss in different slots so never share a flag. <see cref="ClearLines"/> turns all of them off.
     /// </summary>
-    public const int SlotFlags = 60, OwnFlags = 3;
+    public const int SlotFlags = 50, OwnFlags = 3; // the Deacons' fight takes the most, 41
     public static uint SlotFlag(int slot, int n) => FirstFlag + (uint)(slot * SlotFlags + n);
     /// <summary>On while the wave has the slot's boss out; <see cref="Done"/>: its fight is over; <see cref="Ready"/>: its events may run.</summary>
     public static uint Out(int slot) => SlotFlag(slot, 0);

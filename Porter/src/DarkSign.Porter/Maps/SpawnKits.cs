@@ -22,7 +22,7 @@ public static class SpawnKits
     public const int Rounds = 4;
 
     /// <summary>Kits a round can start; the flag after theirs says the round is taken.</summary>
-    public const int MaxKits = 19;
+    public const int MaxKits = 24;
 
     /// <summary>The kit flags' slot of a round, after wave survival's.</summary>
     public static int Slot(int round) => WaveRosters.Bosses + round;
@@ -108,13 +108,20 @@ public static class SpawnKits
             if (i.Bank == 2000 && i.ID is 0 or 1 && args.Length >= 8 && number.TryGetValue(BitConverter.ToUInt32(args, 4), out var to))
                 BitConverter.TryWriteBytes(args.AsSpan(4), to); // one of the kit's own events starts another
             // Wave survival's difficulty (a saved choice) is not for these: its partners would be stronger than the boss.
-            e.Instructions.Add(i is { Bank: 1003, ID: 1 } && args.Length >= 8 && WaveRosters.Difficulties.Any(d => WaveRosters.DifficultyFlag(d) == BitConverter.ToUInt32(args, 4))
+            e.Instructions.Add(IsDifficulty(i)
                 ? RunEvents.Make(1000, 3, args[0]) // SKIP
                 : new EMEVD.Instruction(i.Bank, i.ID, args) { Layer = i.Layer });
         }
         e.Parameters.AddRange(of.Parameters.Select(p => new EMEVD.Parameter(p.InstructionIndex, p.TargetStartByte, p.SourceStartByte, p.ByteCount)));
         return e;
     }
+
+    /// <summary>
+    /// A line that asks for wave survival's difficulty. Normal has no flag (0), and a line that takes its flag from the event's
+    /// start has 0 there as well: that one is the fight's own (whether Wolnir has lost a bracelet) and stays.
+    /// </summary>
+    internal static bool IsDifficulty(EMEVD.Instruction i) => i is { Bank: 1003, ID: 1 } && i.ArgData.Length >= 8
+        && BitConverter.ToUInt32(i.ArgData, 4) is > 0 and var flag && WaveRosters.Difficulties.Any(d => WaveRosters.DifficultyFlag(d) == flag);
 
     // A round: its flags off (a load has taken the characters away), then whichever kit the menu asks for is started.
     private static EMEVD.Event RoundOf(int round, IReadOnlyList<Entry> entries, IReadOnlyList<BossKits.Template> templates, IReadOnlyDictionary<uint, uint> number)

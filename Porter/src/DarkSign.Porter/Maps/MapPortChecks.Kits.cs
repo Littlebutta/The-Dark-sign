@@ -527,11 +527,14 @@ public static partial class MapPortChecks
             for (var i = 0; i < copy.Instructions.Count; i++)
             {
                 var (from, to) = (template.Instructions[i], copy.Instructions[i]);
-                var difficulty = from is { Bank: 1003, ID: 1 } && WaveRosters.Difficulties.Any(x => WaveRosters.DifficultyFlag(x) == U(from, 4));
+                var difficulty = SpawnKits.IsDifficulty(from);
                 Expect(i == near || (difficulty ? to is { Bank: 1000, ID: 3 } && to.ArgData[0] == from.ArgData[0] // wave survival's difficulty isn't for him
                     : to.Bank == from.Bank && to.ID == from.ID && to.ArgData.SequenceEqual(from.ArgData)), $"{template.ID} line {i}");
             }
         }
+        // Normal has no flag: a line that takes its flag from the event's start (0 in the line itself) is the fight's own.
+        Expect(SpawnKits.IsDifficulty(RunEvents.Make(1003, 1, (byte)2, (byte)0, (byte)0, WaveRosters.HardFlag)) && !SpawnKits.IsDifficulty(RunEvents.Make(1003, 1, (byte)3, (byte)1, (byte)0, 0u))
+               && ours.Values.All(e => e.Parameters.All(p => p.TargetStartByte + p.ByteCount <= e.Instructions[(int)p.InstructionIndex].ArgData.Length)), "only wave survival's own lines are passed over");
         // Numbers clear of the waves' and inside what a load resets; the entity numbers are the menu's last hundred (spawnlookup.h).
         Expect(SpawnKits.Slot(0) == WaveRosters.Bosses && SpawnKits.StartFlag(0, 0) > BossKits.SlotFlag(SpawnKits.Slot(SpawnKits.Rounds - 1), BossKits.SlotFlags - 1)
                && SpawnKits.TakenFlag(SpawnKits.Rounds - 1) < BossKits.FirstFlag + BossKits.FlagCount && DarkSign.Core.Preflight.JortPobLayout(SpawnKits.TakenFlag(0)) == "temporary", "flags");
@@ -546,7 +549,7 @@ public static partial class MapPortChecks
         Expect(fights.Single().Kit == kit && fights.Single().KitPlaces.Count == 2, "the fight finds its kit");
         EnemyPort.ErEnemy? Ported(BossSpawns.Character c) => new("c7140", 71400000 + c.NpcParam % 10, 71400000, "Pontiff Sulyvahn", true, "test");
         var columns = BossSpawns.Lines(fights, Ported, null, n => n, entries)[1].Split('\t');
-        Expect(columns.Length == 6 && columns[5] == $"4:{SpawnKits.StartFlag(0, 0)}:20:{SpawnKits.TakenFlag(0)}:20:{BossKits.Done(SpawnKits.Slot(0))}:60:1039298900:10"
+        Expect(columns.Length == 6 && columns[5] == $"4:{SpawnKits.StartFlag(0, 0)}:{SpawnKits.MaxKits + 1}:{SpawnKits.TakenFlag(0)}:{SpawnKits.MaxKits + 1}:{BossKits.Done(SpawnKits.Slot(0))}:{BossKits.SlotFlags}:1039298900:10"
             + "|c7140:71400000:71400000:0:0:0:0:0:0,c7140:71400001:71400000:0:0:0:0:0:-1", columns[^1]);
         Expect(BossSpawns.Lines(fights, c => c.Ds3Entity == 4000851 ? null : Ported(c), null, n => n, entries)[1].Split('\t').Length == 5, "no scripts without everyone they name");
 

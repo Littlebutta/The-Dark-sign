@@ -657,6 +657,8 @@ public static partial class MapValidate
             if (er.Contains(archivePath) && EMEVD.Read(er.Read(archivePath)).Format != script.Format)
                 report.Fail($"{erId}: event script format {script.Format} differs from Elden Ring's");
             LintScript(report, $"{erId}", script);
+            if (SharedEventNumbers.Clashes(script, erId) is { Count: > 0 } clashes)
+                report.Fail($"{erId}: {clashes.Count} shared event(s) switch on a flag this script uses when they end: {Sample(clashes)}");
             report.Ok($"{erId}: event script reads back ({script.Events.Count} events)");
         }
         catch (Exception ex)
@@ -671,6 +673,9 @@ public static partial class MapValidate
         var lost = EventLint.ConditionsLostToWaits(script);
         if (lost.Count > 0)
             report.Fail($"{name}: {lost.Count} condition group(s) used after a wait that drops them: {Sample(lost)}");
+        var past = EventLint.ValuesPastTheLine(script);
+        if (past.Count > 0)
+            report.Fail($"{name}: {past.Count} line(s) shorter than the start values written into them: {Sample(past)}");
     }
 
     /// <summary>common_func.emevd with the ported DS3 common events: reads back and keeps every Elden Ring event.</summary>

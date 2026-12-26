@@ -404,6 +404,7 @@ public static class MapEvents
             kitNote = k.Note;
         }
         int rosterLines = 0, kitCopies = 0;
+        var movedClear = new List<string>();
         foreach (var slot in slots)
             if (result.Scripts.TryGetValue(slot.Er, out var script))
             {
@@ -416,8 +417,15 @@ public static class MapEvents
                     if (why.Length > 0)
                         kitNote += $"\n    {slot.Er}: bosses' own scripts not started: {why}";
                 }
+                // Last, on the script as it is written: every line added after this would move the numbers again.
+                var (moved, left) = SharedEventNumbers.Settle(script, slot.Er,
+                    result.Scripts.Where(s => s.Key != slot.Er).Select(s => s.Value).Append(result.CommonFunc), flags.Flags.Values);
+                if (moved + left > 0)
+                    movedClear.Add($"{slot.Er} {moved}" + (left > 0 ? $" (WARN {left} still on one)" : ""));
                 File.WriteAllBytes(ctx.ModPath(MapPorter.ModParts(ScriptPath(slot.Er))), DcxPack.Compress(script.Write(), Template(slot).Compression));
             }
+        if (movedClear.Count > 0)
+            kitNote += (kitNote.Length > 0 ? "\n  " : "") + $"shared events whose end switched on a flag of the map's own scripts, given other numbers: {string.Join(", ", movedClear)}";
         if (rosterLines > 0)
             kitNote += (kitNote.Length > 0 ? "\n  " : "") + $"wave rosters switched off at load in the map scripts ({rosterLines} groups), {kitCopies} of their bosses with their fight's scripts";
         File.WriteAllBytes(modCommon, DcxPack.Compress(result.CommonFunc.Write(), commonCompression));
