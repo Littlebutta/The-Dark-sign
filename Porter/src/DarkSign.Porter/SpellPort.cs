@@ -43,6 +43,48 @@ public static class SpellPort
 
     public static int NewId(int ds3Id) => FirstNewId + ds3Id / 1000;
 
+    /// <summary>A spell cast in place of another: its DS3 row, its new number and which of the spell's four stronger versions it
+    /// is (1-4), or 0 for the one Filianore's chime casts.</summary>
+    internal readonly record struct Version(int Ds3Id, int NewId, int Step);
+
+    /// <summary>The state (stateInfo) the Sacred Chime of Filianore gives its bearer (130134300), and the kind of spell (byte 0x2A of
+    /// DS3's row, which Paramdex splits into VowType0-7) it casts better.</summary>
+    internal const int ChimeState = 333, ChimeSpells = 6;
+
+    /// <summary>Where the versions go: the ones a spell names itself anywhere, the chime's below 32,768, for Elden Ring's field for
+    /// it (replaceMagicId) holds no more.</summary>
+    private const int FirstStepId = 3_100_000, FirstChimeId = 30_000;
+
+    /// <summary>
+    /// The spells DS3 casts in place of this one. The player learns one Lifehunt Scythe; what is cast is one of five, by faith.
+    /// <list type="bullet">
+    /// <item>A spell can name four others and the least of an attribute each takes (AttributeVal0-3, magicId0-3; more than 20, 30,
+    /// 40 and 60 faith for Lifehunt Scythe and Dorhys' Gnawing; DS3 +0xe32330). Elden Ring's program has the same step (2.7.2
+    /// +0xd40d20, ReplacementStatus1-4, ReplacementMagic1-4) with the attributes counted alike (0 strength, 1 dexterity, 2 faith,
+    /// 3 intelligence), though none of its own spells uses it.</item>
+    /// <item>DS3 casts healing miracles, Sacred Oath and Vow of Silence six rows further on when the chime they are cast with is
+    /// Filianore's: the same with a wider reach (+0x9d61a0). Elden Ring lacks that rule and has a more general one: a spell can
+    /// name another for whoever is in a given state (+0x4544a0, hasSpEffectType, replaceMagicId; DS3's own table leaves it
+    /// empty). The chime gives its bearer the state in DS3 too.</item>
+    /// </list>
+    /// </summary>
+    internal static IReadOnlyList<Version> Versions(PARAM ds3Magic, int ds3Id)
+    {
+        if (ds3Magic[ds3Id] is not { } row)
+            return [];
+        var versions = Enumerable.Range(0, 4).Select(k => (Id: ParamDefaults.Int(row, $"magicId{k}"), Step: k + 1))
+            .Where(v => v.Id > 0 && ds3Magic[v.Id] is not null)
+            .Select(v => new Version(v.Id, FirstStepId + ds3Id / 1000 % 10_000 * 10 + v.Step, v.Step)).ToList();
+        int kind = Enumerable.Range(0, 8).Sum(b => ParamDefaults.Int(row, $"VowType{b}") << b);
+        if (kind == ChimeSpells && ds3Magic[ds3Id + ChimeSpells] is not null)
+            versions.Add(new Version(ds3Id + ChimeSpells, FirstChimeId + ds3Id / 1000 % 1000, 0));
+        return versions;
+    }
+
+    /// <summary>The DS3 rows of a spell: its own and the ones cast in its place.</summary>
+    private static IEnumerable<PARAM.Row> Rows(PARAM ds3Magic, SpellPlan plan) =>
+        Versions(ds3Magic, plan.Ds3Id).Select(v => v.Ds3Id).Prepend(plan.Ds3Id).Select(id => ds3Magic[id]!);
+
     /// <summary>The DS3 spells a player can own: a Magic row with a goods row of the same ID and a name.</summary>
     public static List<SpellPlan> Plan(ParamStore ds3, ParamStore er, IReadOnlyDictionary<int, string> ds3Names)
     {
@@ -142,9 +184,10 @@ public static class SpellPort
     {
         var magic = ds3.Get("Magic")!;
         foreach (var p in plans)
-            for (int k = 1; k <= 3; k++)
-                if (ParamDefaults.Int(magic[p.Ds3Id]!, $"CastSfx{k}") is > 0 and var fxr)
-                    yield return fxr;
+            foreach (var row in Rows(magic, p))
+                for (int k = 1; k <= 3; k++)
+                    if (ParamDefaults.Int(row, $"CastSfx{k}") is > 0 and var fxr)
+                        yield return fxr;
     }
 
     /// <summary>The DS3 reference slots of a spell: (slot 1-4, category, DS3 ID, FP, stamina).</summary>
@@ -152,14 +195,14 @@ public static class SpellPort
         Enumerable.Range(1, 4).Select(k => (k, ParamDefaults.Int(ds3Magic, $"refCategory{k}"), ParamDefaults.Int(ds3Magic, $"refId{k}"),
             ParamDefaults.Int(ds3Magic, $"refIdFpCost{k}"), ParamDefaults.Int(ds3Magic, $"refIdSpCost{k}"))).ToList();
 
-    /// <summary>Adds the bullets and SpEffects a spell reaches to the effect walker (behaviour rows are followed).</summary>
+    /// <summary>Adds the bullets, SpEffects and attacks a spell reaches to the effect walker (behaviour rows are followed).</summary>
     public static void AddRefs(Ds3EffectRefs refs, ParamStore ds3, IEnumerable<SpellPlan> plans)
     {
         var magic = ds3.Get("Magic")!;
         var behaviors = ds3.Get("BehaviorParam_PC")!;
         var bullets = ds3.Get("Bullet");
         foreach (var p in plans)
-            foreach (var (_, category, id, _, _) in Refs(magic[p.Ds3Id]!))
+            foreach (var (_, category, id, _, _) in Rows(magic, p).SelectMany(Refs))
             {
                 if (id <= 0)
                     continue;
@@ -170,6 +213,8 @@ public static class SpellPort
                     refs.AddBullet(target);
                 else if (kind == 2)
                     refs.AddSpEffect(target);
+                else if (kind == 0)
+                    refs.AddAttack(target);
             }
     }
 
@@ -207,12 +252,12 @@ public static class SpellPort
     /// <paramref name="effect"/> port a DS3 bullet / SpEffect (-1 when they can't).
     /// </summary>
     public static Report Apply(ParamStore er, ParamStore ds3, IReadOnlyList<SpellPlan> plans, Func<int, int?> castType,
+        Func<int, (int Category, int Id)> behaviourTarget, Func<int, int> bullet, Func<int, int> effect, IReadOnlyDictionary<int, int> fxr) =>
+        Apply(er.Get("Magic")!, er.Get("EquipParamGoods")!, ds3.Get("Magic")!, ds3.Get("EquipParamGoods")!, plans, castType, behaviourTarget, bullet, effect, fxr);
+
+    private static Report Apply(PARAM erMagic, PARAM erGoods, PARAM magic, PARAM ds3Goods, IReadOnlyList<SpellPlan> plans, Func<int, int?> castType,
         Func<int, (int Category, int Id)> behaviourTarget, Func<int, int> bullet, Func<int, int> effect, IReadOnlyDictionary<int, int> fxr)
     {
-        var magic = ds3.Get("Magic")!;
-        var ds3Goods = ds3.Get("EquipParamGoods")!;
-        var erMagic = er.Get("Magic")!;
-        var erGoods = er.Get("EquipParamGoods")!;
         var report = new Report();
         // Templates: Glintstone Pebble and Heal, the first spell of each kind in Elden Ring.
         var magicTemplate = new Dictionary<bool, PARAM.Row>
@@ -225,14 +270,14 @@ public static class SpellPort
             [true] = erGoods[magicTemplate[true].ID] ?? erGoods.Rows.First(r => ParamDefaults.Int(r, "goodsType") == 5),
             [false] = erGoods[magicTemplate[false].ID] ?? erGoods.Rows.First(r => ParamDefaults.Int(r, "goodsType") == 18),
         };
-        int sortIndex = 0;
-        foreach (var p in plans)
+        int sortIndex = 0, versions = 0, changing = 0;
+        // One Elden Ring row for a DS3 one: the spell itself or a version of it.
+        (PARAM.Row Row, int? Cast, string Cost, int Ported, int Wanted) Fill(SpellPlan p, int ds3Id, int newId, List<string> notes)
         {
-            var source = magic[p.Ds3Id]!;
+            var source = magic[ds3Id]!;
             var template = magicTemplate[p.Sorcery];
-            var row = Copy(template, p.NewId, $"[DS3 {p.SchoolName}] {p.Name}", erMagic);
+            var row = Copy(template, newId, $"[DS3 {p.SchoolName}] {p.Name}", erMagic);
             var refs = Refs(source);
-            var notes = new List<string>();
             // Requirements and the FP / stamina cost.
             foreach (var f in new[] { "requirementIntellect", "requirementFaith", "slotLength", "analogDexterityMin", "analogDexterityMax", "overDexterity" })
                 ParamDefaults.Copy(source, f, row, f);
@@ -241,7 +286,11 @@ public static class SpellPort
             ParamDefaults.Set(row, "stamina", sp);
             ParamDefaults.Set(row, "mp_charge", mpCharge);
             ParamDefaults.Set(row, "stamina_charge", spCharge);
-            ParamDefaults.Set(row, "sortId", (p.Sorcery ? 4900 : 6900) + sortIndex++);
+            // What the spell counts as for effects that raise one kind of attack: 3 sorcery, 4 miracle, 10 pyromancy, the same in both
+            // games (no spell of Elden Ring's own is a 10, but its program and its "all attacks" talismans still know it). A
+            // pyromancy is cast like an incantation and counts as a pyromancy (Great Swamp Ring, not Morne's Ring).
+            ParamDefaults.Copy(source, "spEffectCategory", row, "spEffectCategory");
+            ParamDefaults.Set(row, "sortId", (p.Sorcery ? 4900 : 6900) + sortIndex);
             ParamDefaults.Set(row, "iconId", p.NewIconId > 0 ? p.NewIconId : ParamDefaults.Int(template, "iconId"));
             // The cast animations: DS3's own, as an Elden Ring cast type of their own.
             var cast = castType(p.CastType);
@@ -289,9 +338,48 @@ public static class SpellPort
                 if (ds3Fxr > 0 && !fxr.ContainsKey(ds3Fxr))
                     notes.Add($"cast effect {ds3Fxr} not converted");
             }
-            // Replacement spells (DS3's covenant variants of Lifehunt Scythe / Dorris Swarm) have no Elden Ring use.
+            // The versions a spell names by an attribute (Versions); a sorcery's template asks for intelligence.
+            ParamDefaults.Copy(source, "AttributeType", row, "ReplacementStatusType");
             for (int k = 1; k <= 4; k++)
+            {
+                ParamDefaults.Set(row, $"ReplacementStatus{k}", -1);
                 ParamDefaults.Set(row, $"ReplacementMagic{k}", -1);
+            }
+            return (row, cast, $"{mp}/{sp}{(mpCharge + spCharge > 0 ? $" charge {mpCharge}/{spCharge}" : "")}", ported, wanted);
+        }
+        foreach (var p in plans)
+        {
+            var notes = new List<string>();
+            var (row, cast, cost, ported, wanted) = Fill(p, p.Ds3Id, p.NewId, notes);
+            var others = new List<Version>();
+            foreach (var version in Versions(magic, p.Ds3Id))
+            {
+                if (erMagic[version.NewId] is not null)
+                {
+                    notes.Add($"DS3 {version.Ds3Id}, cast in its place, left out: Elden Ring already has Magic {version.NewId}");
+                    continue;
+                }
+                others.Add(version);
+                var filled = Fill(p, version.Ds3Id, version.NewId, notes);
+                (ported, wanted) = (ported + filled.Ported, wanted + filled.Wanted);
+                erMagic.Rows.Add(filled.Row);
+                if (version.Step > 0)
+                {
+                    ParamDefaults.Copy(magic[p.Ds3Id]!, $"AttributeVal{version.Step - 1}", row, $"ReplacementStatus{version.Step}");
+                    ParamDefaults.Set(row, $"ReplacementMagic{version.Step}", version.NewId);
+                }
+                else
+                {
+                    ParamDefaults.Set(row, "hasSpEffectType", ChimeState);
+                    ParamDefaults.Set(row, "replaceMagicId", version.NewId);
+                }
+            }
+            if (others.Count > 0)
+            {
+                notes.Add("cast in its place: " + string.Join(", ", others.Select(v => $"{v.Ds3Id} as {v.NewId}")));
+                (versions, changing) = (versions + others.Count, changing + 1);
+            }
+            sortIndex++;
             erMagic.Rows.Add(row);
 
             var goods = Copy(goodsTemplate[p.Sorcery], p.NewId, $"[DS3 {p.SchoolName}] {p.Name}", erGoods);
@@ -303,23 +391,25 @@ public static class SpellPort
                 ParamDefaults.Copy(ds3Good, "sellValue", goods, "saleValue");
             }
             erGoods.Rows.Add(goods);
-            report.Lines.Add($"{p.Ds3Id}\t{p.NewId}\t{p.Name}\t{p.SchoolName}\t{p.CastType}\t{(cast?.ToString() ?? "-")}\t{mp}/{sp}" +
-                             $"{(mpCharge + spCharge > 0 ? $" charge {mpCharge}/{spCharge}" : "")}\t{ported}/{wanted}\t{string.Join("; ", notes)}");
+            report.Lines.Add($"{p.Ds3Id}\t{p.NewId}\t{p.Name}\t{p.SchoolName}\t{p.CastType}\t{(cast?.ToString() ?? "-")}\t{cost}" +
+                             $"\t{ported}/{wanted}\t{string.Join("; ", notes.Distinct())}");
             if (ported == wanted && cast is not null)
                 report.Complete++;
         }
         erMagic.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         erGoods.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
         report.Count = plans.Count;
+        (report.Versions, report.Changing) = (versions, changing);
         return report;
     }
 
     public sealed class Report
     {
-        public int Count, Complete;
+        public int Count, Complete, Versions, Changing;
         public List<string> Lines { get; } = [];
 
-        public string Summary => $"spells: {Count} DS3 spells added as Elden Ring Magic + goods rows, {Complete} with every reference ported and DS3's cast animations";
+        public string Summary => $"spells: {Count} DS3 spells added as Elden Ring Magic + goods rows, {Complete} with every reference ported and DS3's cast animations; " +
+            $"{Changing} of them are cast as one of {Versions} other versions by the caster's faith or with Filianore's chime";
 
         public void Write(PorterContext ctx)
         {
@@ -383,6 +473,51 @@ public static class SpellPort
         // White Dragon Breath: slot 1 names nothing but carries the cost; the main cost still comes from it.
         var wdb = Costs([(1, 1, -1, 25, 50), (2, 1, 11370000, 25, 50), (3, 0, -1, 0, 0), (4, 0, -1, 0, 0)]);
         Check(wdb is { Mp: 25, Sp: 50 } && wdb.Consume[1] == 0, "White Dragon Breath: the bullet pays the main cost");
+        // A spell cast as another: by faith (Lifehunt Scythe), with Filianore's chime (Heal), and one that stays what it is.
+        PARAM Table(params string[] fields)
+        {
+            var def = new PARAMDEF();
+            foreach (var field in fields)
+                def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s32, field));
+            var param = new PARAM { Rows = [] };
+            param.ApplyParamdef(def);
+            return param;
+        }
+        void Add(PARAM param, int id, params (string Field, int Value)[] values)
+        {
+            var row = new PARAM.Row(id, "", param.AppliedParamdef);
+            foreach (var cell in row.Cells)
+                cell.Value = -1;
+            foreach (var (field, value) in values)
+                row[field]!.Value = value;
+            param.Rows.Add(row);
+        }
+        var ds3Magic = Table(["refId1", "refCategory1", "AttributeType", .. Enumerable.Range(0, 4).SelectMany(k => new[] { $"AttributeVal{k}", $"magicId{k}" }), .. Enumerable.Range(0, 8).Select(k => $"VowType{k}")]);
+        (string, int)[] plain = [("refCategory1", 2), ("AttributeType", 0), .. Enumerable.Range(0, 8).Select(k => ($"VowType{k}", 0))];
+        Add(ds3Magic, 3730000, [.. plain, ("refId1", 10), ("AttributeType", 2), ("AttributeVal0", 20), ("magicId0", 3730100), ("AttributeVal3", 60), ("magicId3", 3730400)]);
+        Add(ds3Magic, 3730100, [.. plain, ("refId1", 11)]);
+        Add(ds3Magic, 3730400, [.. plain, ("refId1", 14)]);
+        Add(ds3Magic, 3500000, [.. plain, ("refId1", 20), ("VowType1", 1), ("VowType2", 1)]);
+        Add(ds3Magic, 3500006, [.. plain, ("refId1", 26)]);
+        Add(ds3Magic, 3510000, [.. plain, ("refId1", 30)]);
+        Add(ds3Magic, 3510006, [.. plain, ("refId1", 36)]);
+        var erMagic = Table(["refId1", "refCategory1", "ezStateBehaviorType", "hasSpEffectType", "replaceMagicId", "ReplacementStatusType", .. Enumerable.Range(1, 4).SelectMany(k => new[] { $"ReplacementStatus{k}", $"ReplacementMagic{k}" })]);
+        Add(erMagic, 4000, ("hasSpEffectType", 0), ("ReplacementStatusType", 3));
+        Add(erMagic, 6421, ("hasSpEffectType", 0), ("ReplacementStatusType", 0));
+        var erGoods = Table("iconId", "sortId");
+        Add(erGoods, 4000);
+        Add(erGoods, 6421);
+        var cast = Apply(erMagic, erGoods, ds3Magic, Table("sellValue"), [.. new[] { 3730000, 3500000, 3510000 }.Select(id => new SpellPlan(id, NewId(id), "", 1, 0, 0, 0))],
+            _ => 1, id => (0, id), id => id, id => 1000 + id, new Dictionary<int, int>());
+        int Er(int id, string field) => ParamDefaults.Int(erMagic[id]!, field);
+        var (scythe, heal, other) = (NewId(3730000), NewId(3500000), NewId(3510000));
+        Check((Er(scythe, "ReplacementStatusType"), Er(scythe, "ReplacementStatus1"), Er(scythe, "ReplacementStatus2"), Er(scythe, "ReplacementMagic2"), Er(scythe, "ReplacementStatus4")) == (2, 20, -1, -1, 60)
+            && (Er(Er(scythe, "ReplacementMagic1"), "refId1"), Er(Er(scythe, "ReplacementMagic4"), "refId1"), Er(scythe, "refId1")) == (1011, 1014, 1010),
+            "Lifehunt Scythe: more than 20 and 60 faith cast DS3's stronger ones");
+        Check(Er(heal, "hasSpEffectType") == ChimeState && Er(heal, "replaceMagicId") is > 0 and <= short.MaxValue and var wide && Er(wide, "refId1") == 1026 && Er(heal, "refId1") == 1020
+            && Er(wide, "hasSpEffectType") == 0, "Heal: Filianore's chime casts the wider one, under a number Elden Ring's field can hold");
+        Check((Er(other, "hasSpEffectType"), Er(other, "replaceMagicId"), Er(other, "ReplacementMagic1")) == (0, -1, -1) && cast is { Changing: 2, Versions: 3, Complete: 3 } && erGoods.Rows.Count == 5,
+            "a spell without versions stays itself, and no version becomes an item");
         Console.WriteLine(failures == 0 ? "spell selftest: all passed" : $"spell selftest: {failures} failed");
         return failures == 0 ? 0 : 1;
     }

@@ -75,7 +75,7 @@ public static partial class MapPortChecks
             yield return check;
         foreach (var check in AmbientChecks())
             yield return check;
-        foreach (var check in SetupChecks().Concat(SummonChecks()))
+        foreach (var check in SetupChecks().Concat(SummonChecks()).Concat(CrowTradeChecks()))
             yield return check;
         foreach (var check in ReverbChecks())
             yield return check;
@@ -93,7 +93,13 @@ public static partial class MapPortChecks
             yield return check;
         foreach (var check in PlayerEventChecks())
             yield return check;
+        foreach (var check in ShopChecks())
+            yield return check;
+        foreach (var check in GestureChecks())
+            yield return check;
         foreach (var check in StateChecks())
+            yield return check;
+        foreach (var check in VisitChecks())
             yield return check;
         foreach (var check in TriggerChecks())
             yield return check;
@@ -121,7 +127,7 @@ public static partial class MapPortChecks
                 ctx.ModPath("map", "worldmsblist.worldloadlistlist.dcx"), ctx.ModPath("map", "breakgeom", "lod0", "m50_00_00_00_lod0.breakgeom.dcx"),
                 ctx.ModPath("map", "m45", "m45_0000.tpfbhd"), ctx.ModPath("map", "m45", "common", "m45_0000.tpfbdt"), ctx.ModPath("map", "m38", "common", "m38_0003.tpfbhd"), ctx.ModPath("event", "common.emevd.dcx"), ctx.ModPath("event", "common_func.emevd.dcx"),
                 ctx.ModPath("event", "m51_00_00_00.emevd.dcx"), ctx.ModPath("material", "allmaterial_dlc01.matbinbnd.dcx"), ctx.ModPath("material", "allmaterial.matbinbnd.dcx"),
-                ctx.ModPath("msg", "engus", "menu_dlc02.msgbnd.dcx"), ctx.ModPath("darksign_flags.tsv"), ctx.ModPath("darksign_maps.tsv"), ctx.ModPath(BossKits.FileName)];
+                ctx.ModPath("msg", "engus", "menu_dlc02.msgbnd.dcx"), ctx.ModPath("darksign_flags.tsv"), ctx.ModPath("darksign_maps.tsv"), ctx.ModPath(ArenaKits.FileName)];
             string[] theirs = [ctx.ModPath("regulation.bin"), ctx.ModPath("darksign_chr_map.tsv"), ctx.ModPath("material", "allmaterial_dlc02.matbinbnd.dcx"),
                 ctx.ModPath("msg", "engus", "item_dlc02.msgbnd.dcx"), ctx.ModPath("event", "m10_00_00_00.emevd.dcx")];
             foreach (var f in ours.Concat(theirs))
@@ -264,12 +270,13 @@ public static partial class MapPortChecks
 
     private static void FlagProbesAndLocalFlags()
     {
-        var lines = FlagAlloc.ProbeLines([ErId], [1030290005, 1031290002]).Where(l => !l.StartsWith('#')).ToList();
+        var lines = FlagAlloc.ProbeLines([ErId], [1030290005, 1031290002, 7990]).Where(l => !l.StartsWith('#')).ToList();
         var probes = lines.Select(l => long.Parse(l.Split('\t')[0])).ToList();
         Expect(probes.All(p => p % 1000 == 999), "probe flags are a block's last number");
         Expect(probes.Contains(1039290999) && probes.Contains(1039292999) && probes.Contains(45000999) && probes.Contains(45009999)
                && probes.Contains(1030290999) && probes.Contains(1031290999) && probes.Contains(MapMusic.FirstFlag / 1000 * 1000 + 999), "probes: " + string.Join(",", probes));
         Expect(!probes.Contains(1039291999), "event IDs need no flag block");
+        Expect(!probes.Contains(7999) && !FlagAlloc.UsedBlocks([ErId], [7990]).ContainsKey(7), "a flag the game keeps itself is neither probed nor looked up in a map's block");
         Expect(!probes.Contains(45006999), "a slot block the port puts no flags in isn't probed");
         var worldProbes = FlagAlloc.ProbeLines(new[] { "m11_70_00_00", "m11_72_00_00", "m19_70_00_00" }.Concat(Enumerable.Range(10, 6).Select(b => $"m38_{b}_00_00"))
             .Select(MapId.Parse).Append(ErId), []).Where(l => !l.StartsWith('#')).ToList();

@@ -38,6 +38,21 @@ public static class EnemyPort
     public static bool IsInvisible(string? model) =>
         model is not null && (model.Equals(InvisibleModel, StringComparison.OrdinalIgnoreCase) || Enemies.GroupLeaders.Is(model));
 
+    /// <summary>
+    /// Whether someone DS3 never draws has something to say: the talk dummy c1000 or the platoon leader's body c0100 with
+    /// a talk script. These are the altars (entity ...790 and ...791 of five maps: Sunlight, Sacrificial, Farron's old
+    /// wolf, McDonnell, Velka, the Spears of the Church's and the Purging Monument), the crow of Firelink Shrine's nests,
+    /// and a few scenes. Not the bonfires' own (<see cref="Bonfires"/> places those). Up to 1.0.1278 all
+    /// were left out with the bonfires', so no altar offered its menu and the crow never spoke.
+    /// </summary>
+    public static bool IsSpeaker(MSB3.Part.Enemy e, MapId ds3Id) =>
+        e.TalkID > 0 && (People.IsDummy(e.ModelName) || e.ModelName.StartsWith("c0100", StringComparison.OrdinalIgnoreCase))
+        && (long)e.EntityID - ds3Id.Ds3EntityBase is not (>= Bonfires.TalkerNumber and < Bonfires.TalkerNumber + 20);
+
+    /// <summary>Elden Ring's invisible speaker, as its sites of grace have it.</summary>
+    private static readonly ErEnemy Speaker = new(InvisibleModel, Bonfires.GraceNpc, Bonfires.GraceThink, "invisible speaker", false,
+        "Elden Ring's sites of grace", Bonfires.NewTalker());
+
     /// <summary>One DS3 enemy as the port sees it.</summary>
     public sealed record Ds3Enemy(string Model, int NpcParam, string Name, bool Boss, bool Npc);
 
@@ -400,7 +415,7 @@ public static class EnemyPort
         Func<MSB3.Part.Enemy, Ds3Enemy> describe, MSBE.Part.Enemy? fallbackTemplate = null, List<string>? table = null,
         Dictionary<string, string>? partNames = null, People? people = null, IReadOnlyDictionary<string, Seat>? seats = null,
         PeopleArmour? armour = null, TalkPort? talk = null, QuietStandIns? quiet = null, Func<int, int>? ds3Team = null,
-        IReadOnlySet<int>? scriptToggled = null, Func<int, People.Kit?>? ds3Kit = null)
+        IReadOnlySet<int>? scriptToggled = null, Func<int, People.Kit?>? ds3Kit = null, ILookup<int, int>? styles = null)
     {
         int talking = 0, quieted = 0, onDs3Team = 0, fitted = 0, misfits = 0;
         int dressed = 0, borrowedBefore = chooser.BorrowedThinks;
@@ -424,8 +439,10 @@ public static class EnemyPort
         // roll: Hawkwood sits in one of two spots), and leaving one out makes the person vanish when the script picks
         // it. Only versions no script touches, which would stand forever, are left out.
         // A version of a person each state of the map shows (MapStates) is picked the same way, by the state events.
-        bool Scripted(MSB3.Part.Enemy e) => scriptToggled is not null && e.EntityID > 0 && scriptToggled.Contains(e.EntityID) || stateSwitched.Contains(e.Name);
-        var laterVersions = LaterVersions(ds3.Parts.Enemies.Where(e => !MsbPort.OtherState(e, layers)), describe);
+        // So is one who stands in a world the player can step into (Visits), who is no version of anyone in this one.
+        var visitors = Visits.Visitors(ds3, ds3Id);
+        bool Scripted(MSB3.Part.Enemy e) => scriptToggled is not null && e.EntityID > 0 && scriptToggled.Contains(e.EntityID) || stateSwitched.Contains(e.Name) || visitors.Contains(e.Name);
+        var laterVersions = LaterVersions(ds3.Parts.Enemies.Where(e => !MsbPort.OtherState(e, layers) && !visitors.Contains(e.Name)), describe);
         int scriptedVersions = laterVersions.Count(n => ds3.Parts.Enemies.FirstOrDefault(e => e.Name == n) is { } e && Scripted(e));
         laterVersions.RemoveWhere(n => ds3.Parts.Enemies.FirstOrDefault(e => e.Name == n) is { } e && Scripted(e));
         int scriptedSeats = 0;
@@ -434,7 +451,7 @@ public static class EnemyPort
         var walkers = ds3.Parts.Enemies.Where(e => !string.IsNullOrEmpty(e.WalkRouteName)).Select(e => e.Name)
             .Concat(ds3.Events.PlatoonInfo.Select(p => p.GroupPartsNames.FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? ""))
             .Where(n => n.Length > 0).ToHashSet(StringComparer.Ordinal);
-        int unseenPlaced = 0, leaders = 0, helpers = 0;
+        int unseenPlaced = 0, leaders = 0, helpers = 0, speakers = 0;
         foreach (var src in ds3.Parts.Enemies)
         {
             var what = describe(src);
@@ -462,8 +479,7 @@ public static class EnemyPort
             if (what.Npc)
             {
                 // A person: the ported DS3 character if it has a body of its own (Fire Keeper, Ludleth...). Devin wants
-                // DS3's own people at Firelink or nobody (1.0.353), so no Elden Ring person stands in for one. c1000 is
-                // DS3's invisible talk dummy (bonfires, menus): nobody. A DS3 human (c0000) with a DS3 look
+                // DS3's own people at Firelink or nobody (1.0.353), so no Elden Ring person stands in for one. A DS3 human (c0000) with a DS3 look
                 // (PeopleArmour) is an Elden Ring person wearing DS3's armour.
                 // A hostile one is someone whose own fighting fits the weapons DS3 puts in their hands (People.Misfit).
                 var holds = src.TalkID > 0 ? null : ds3Kit?.Invoke(src.CharaInitID);
@@ -472,6 +488,13 @@ public static class EnemyPort
                 // DS3's talk dummies (bonfire and menu talkers) are not the invisible-dummy port's: bonfires place their own.
                 if (who is not null && who.Model.Equals(InvisibleModel, StringComparison.OrdinalIgnoreCase))
                     who = null;
+                // Anyone else who talks and is never drawn does so from Elden Ring's own invisible speaker.
+                bool speaks = IsSpeaker(src, ds3Id) && talk is not null && talk.For(ds3Id, src.TalkID) > 0;
+                if (speaks)
+                {
+                    who = Speaker;
+                    speakers++;
+                }
                 if (who is not null && holds is not null && people?.Kits is not null)
                 {
                     fitted++;
@@ -552,14 +575,18 @@ public static class EnemyPort
             part.ThinkParamID = chooser.ThinkFor(who, src.ThinkParamID);
             // A DS3 person on an Elden Ring person's rows: copies with DS3's team and DS3's senses (QuietStandIns.ForPerson),
             // so nobody DS3 has on the player's side fights for Elden Ring's (1.0.636: Firelink's people attacked).
-            if (quiet is not null && what.Npc && who.Source != "ported DS3 character" && ds3Team?.Invoke(src.NPCParamID) is int team and >= 0)
+            if (quiet is not null && what.Npc && who != Speaker && who.Source != "ported DS3 character" && ds3Team?.Invoke(src.NPCParamID) is int team and >= 0)
             {
                 part.NPCParamID = quiet.ForPerson(who.NpcParam, src.NPCParamID, team, armour?.VigorOf(src.CharaInitID) ?? 0, src.TalkID > 0);
-                part.ThinkParamID = quiet.ForPersonThink(part.ThinkParamID, src.ThinkParamID);
+                int standIn = part.ThinkParamID;
+                part.ThinkParamID = quiet.ForPersonThink(standIn, src.ThinkParamID);
+                // ... and one for each row DS3's scripts switch them to (StyleChanges; the lines name it by Ds3Ids.Think).
+                foreach (int style in src.EntityID > 0 && styles is not null ? styles[src.EntityID] : [])
+                    quiet.ForPersonThink(standIn, style);
                 onDs3Team++;
             }
             // An Elden Ring row with a louder threat level starts Elden Ring's battle music: a quiet copy (QuietStandIns).
-            else if (quiet is not null && who.Source != "ported DS3 character" && quiet.For(who.NpcParam) is var quietRow && quietRow != who.NpcParam)
+            else if (quiet is not null && who != Speaker && who.Source != "ported DS3 character" && quiet.For(who.NpcParam) is var quietRow && quietRow != who.NpcParam)
             {
                 part.NPCParamID = quietRow;
                 quieted++;
@@ -665,6 +692,8 @@ public static class EnemyPort
                       + (misfits > 0 ? $"; {misfits} of them on the nearest fit, none fits fully" : ""));
         if (dressed > 0)
             notes.Add($"people: {dressed} DS3 people wear their DS3 armour (CharaInit {PeopleArmour.CharaInitBase}+, on an Elden Ring person's face and AI)");
+        if (speakers > 0)
+            notes.Add($"people: {speakers} of them never drawn (a covenant's altar, the crow's voice), on Elden Ring's invisible speaker with DS3's talk script");
         if (talking > 0)
             notes.Add($"people: {talking} DS3 people have their DS3 talk script (TalkID {TalkPort.TalkIdBase}+)");
         if (chooser.BorrowedThinks > borrowedBefore)
@@ -780,6 +809,15 @@ public static class EnemyPort
                 toggled.Add(a[0]);
         return toggled;
     }
+
+    /// <summary>
+    /// The think rows DS3's scripts switch a character to (Set Character AI ID, 2004[19]), by its entity: Alva (5100172) gets row
+    /// 22240, which smells the player anywhere, once a visitor's fight has begun. A person's rows are copies the maps make
+    /// (<see cref="QuietStandIns.ForPersonThink"/>), so a row nobody is placed on had none, and the line named a row Elden Ring lacks.
+    /// </summary>
+    public static ILookup<int, int> StyleChanges(IEnumerable<EMEVD> scripts, bool ds3Layout = true) =>
+        InstructionArgs(scripts, i => i.Bank == 2004 && i.ID == 19, [0, 4], ds3Layout)
+            .Where(a => a[0] > 0 && a[1] > 0).Select(a => (Entity: a[0], Think: a[1])).Distinct().ToLookup(a => a.Entity, a => a.Think);
 
     /// <summary>
     /// The 4-byte arguments at <paramref name="offsets"/> of every instruction that matches, once per line that starts

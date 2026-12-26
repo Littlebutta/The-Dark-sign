@@ -152,6 +152,10 @@ public static class ChrEffectsSelfTest
             && ParamDefaults.Int(next, "replaceSpEffectId") == -1 && ParamDefaults.Int(drainRow!, "cycleOccurrenceSpEffectId") == -1);
         Check("enemy SpEffects: an effect whose new ID is taken, or that DS3 lacks, is not ported", sp.Port(6) == -1 && sp.Port(123456) == -1
             && ChrEffects.SpEffectId(0) == -1 && ChrEffects.SpEffectId(300_000_000) == -1);
+        // The Black Eye Orb's effect (DS3 15) asks for the visit to another character's world (Maps/Visits.cs).
+        Add(ds3Sp, 15, "Black Eye Orb", ("requestNpcInvade", 1), ("maxHpRate", 1f), ("physDefRate", 1f));
+        Check("enemy SpEffects: the bit that asks for a visit is carried under Elden Ring's name",
+            sp.Port(15) is > 0 and var visit && ParamDefaults.Int(erSp[visit], "requestNpcInveda") == 1);
         int lantern = sp.Port(11900);
         var lanternVfx = lantern > 0 ? ParamDefaults.Int(erSp[lantern], erFields.First(f => f.Contains("fx", StringComparison.OrdinalIgnoreCase))) : -1;
         var bound = new FxrPort.Result();
@@ -169,11 +173,17 @@ public static class ChrEffectsSelfTest
             shown.SequenceEqual([(Ds3Glow.LiveParam, 3f), (ChrEmber.LiveParam, 1f)]));
         // Sister Friede's phase-2 revival (DS3 13132: state 143, nothing else); a DS3-only state stays out.
         Add(ds3Sp, 13132, "Sister Friede Ressurection Effect", ("stateInfo", 143), ("maxHpRate", 1f), ("physDefRate", 1f));
-        Add(ds3Sp, 13133, "state only DS3 has", ("stateInfo", 334), ("changeHpPoint", 5), ("maxHpRate", 1f), ("physDefRate", 1f));
+        Add(ds3Sp, 13133, "state only DS3 has", ("stateInfo", 296), ("changeHpPoint", 5), ("maxHpRate", 1f), ("physDefRate", 1f));
         int revive = sp.Port(13132), other = sp.Port(13133);
         Check("enemy SpEffects: a revival (state 143) is ported with its state even when it has nothing else; other DS3 states stay out",
             revive == 16_013_132 && ParamDefaults.Int(erSp[revive]!, "stateInfo") == 143
             && other == 16_013_133 && ParamDefaults.Int(erSp[other]!, "stateInfo") == 0);
+        // Gael and Midir don't see whoever carries their fight's mark, by a pair of states each in DS3; Elden Ring kept one.
+        foreach (var (id, state) in new[] { (16188, 331), (16189, 332), (16555, 335), (16556, 336) })
+            Add(ds3Sp, id, "doesn't see", ("stateInfo", state), ("maxHpRate", 1f), ("physDefRate", 1f));
+        var unseeing = new[] { 16188, 16189, 16555, 16556 }.Select(id => erSp[sp.Port(id)] is { } r ? ParamDefaults.Int(r, "stateInfo") : -1).ToList();
+        Check($"enemy SpEffects: the marks that keep Gael and Midir from seeing you are ported with Elden Ring's pair of states ({string.Join(" ", unseeing)})",
+            unseeing.SequenceEqual([331, 332, 331, 332]));
         // Marks the game's shared behaviour script reads: DS3 5830 (a skeleton that rises again, with glowing eyes).
         Add(ds3Sp, 5830, "Skeleton revival", ("stateInfo", 143), ("spCategory", 110), ("categoryPriority", 2), ("EffectVfx0", 4000), ("maxHpRate", 1f), ("physDefRate", 1f));
         Add(ds3Sp, 5832, "Skeleton revival, no glow", ("stateInfo", 143), ("spCategory", 110), ("categoryPriority", 2), ("maxHpRate", 1f), ("physDefRate", 1f));
@@ -193,6 +203,20 @@ public static class ChrEffectsSelfTest
             fallen == 16_005_741 && fallenAgain == fallen && erSp.Rows.Count(r => r.ID == fallen) == 1 && sp.ShownBeside(5741) == -1 && erSp[700_005_741] is null);
         Check("enemy SpEffects: a throw condition takes Elden Ring's number (parried 2 is 10, falling 4 is 2, soul drain 6 is 3, can't be thrown stays 1)",
             new[] { 0, 1, 2, 4, 5, 6 }.Select(SpEffectPort.ThrowCondition).SequenceEqual([0, 1, 10, 2, 0, 3]));
+        // The Pilgrim Angels' eyes (DS3 16259), a person's stamina use, the frost immunity and the war cries' strength bit.
+        var ds3Eyes = Param([.. ds3Fields.Distinct().Select(f => (f, TypeOf(f))), ("Unk10", S32), ("Unk20", F32), ("Unk24", U8), ("disableFrost", U8)]);
+        var erEyes = Param([.. erFields.Distinct().Select(f => (f, TypeOf(f))), ("iconId", S32), ("eye_angX", U8), ("eye_angY", U8), ("consumeStaminaRate", F32), ("disableFreeze", U8), ("bAdjustStrengthAblity", U8)]);
+        Add(erEyes, 3381, "Elden Ring's own", ("stateInfo", 267), ("iconId", -1), ("maxHpRate", 1f), ("consumeStaminaRate", 1f), ("eye_angX", 180), ("eye_angY", 180));
+        Add(ds3Eyes, 16259, "Pilgrim Angel", ("stateInfo", 267), ("maxHpRate", 1f), ("Unk10", 18000), ("Unk20", 1f));
+        Add(ds3Eyes, 16347, "Big Locust", ("stateInfo", 267), ("maxHpRate", 1f), ("Unk10", -19411), ("Unk20", 1f));
+        Add(ds3Eyes, 225300, "a person", ("maxHpRate", 1f), ("Unk20", 0.75f), ("disableFrost", 1));
+        Add(ds3Eyes, 30040, "NPC: Disable Frostbite", ("maxHpRate", 1f), ("Unk20", 1f), ("Unk24", 1));
+        var sighted = new SpEffectPort(erEyes, ds3Eyes, null, null, weapons, ChrEffects.SpEffectId, full: true);
+        int At(int id, string field) => erEyes[sighted.Port(id)] is { } r ? ParamDefaults.Int(r, field) : -1;
+        Check("enemy SpEffects: a sight effect brings its cone (without it whoever wears one is blind); stamina use, frost immunity and the war cries' strength bit are read where DS3 has them",
+            (At(16259, "stateInfo"), At(16259, "eye_angX"), At(16259, "eye_angY")) == (267, 80, 70) && (At(16347, "eye_angX"), At(16347, "eye_angY")) == (45, 180)
+            && Convert.ToSingle(erEyes[sighted.Port(225300)]!["consumeStaminaRate"].Value) == 0.75f && (At(225300, "bAdjustStrengthAblity"), At(225300, "disableFreeze")) == (1, 0)
+            && (At(30040, "disableFreeze"), At(30040, "eye_angX")) == (1, 0));
         // A field Paramdex types as padding: SpEffectParam's "pad3" starts with the stamina a guarded hit costs (1 = all of it).
         var padDef = new PARAMDEF { ParamType = "TEST" };
         padDef.Fields.Add(new PARAMDEF.Field(padDef, F32, "maxHpRate"));
@@ -230,17 +254,22 @@ public static class ChrEffectsSelfTest
 
         // What an enemy's effect does beyond the shared fields: stagger rules, frost auras, counters, sword hits.
         (string, PARAMDEF.DefType)[] ds3More = [("iconId", S32), ("dmgLv_S", U8), ("dmgLv_M", U8), ("behaviorId", S32), ("stateSpEffect0", S32), ("stateSpEffect1", S32), ("stateSpEffect2", S32),
-            ("stabilityVal", S32), ("addBehaviorJudgeId_condition", S32), ("Unk40", U8), ("Unk8", S16), ("sightSearchEnemyCut", F32), ("Unk1", F32)];
+            ("stabilityVal", S32), ("addBehaviorJudgeId_condition", S32), ("Unk40", U8), ("Unk41", U8), ("Unk8", S16), ("sightSearchEnemyCut", F32), ("Unk1", F32), ("DamageChangeState [ON_OFF]", U8), ("moveType", U8), ("poisonAtkRate", F32), ("toxicAtkRate", F32), ("bleedAtkRate", F32), ("toxicAtkRate", F32)];
         (string, PARAMDEF.DefType)[] erMore = [("dmgLv_S", S8), ("dmgLv_M", S8), ("behaviorId", S32), ("accumuOverFireId", S32), ("accumuOverVal", S32), ("accumuUnderFireId", S32),
-            ("accumuVal", S32), ("addBehaviorJudgeId_condition", S32), ("addBehaviorJudgeId_add", S16), ("dmypolyId", S16), ("sightSearchEnemyRate", F32), ("sightSearchRate", F32)];
+            ("accumuVal", S32), ("addBehaviorJudgeId_condition", S32), ("addBehaviorJudgeId_add", S16), ("dmypolyId", S16), ("sightSearchEnemyRate", F32), ("sightSearchRate", F32), ("repAtkDmgLv", S8), ("moveType", U8),
+            ("slashAttackPowerRate", F32), ("blowAttackPowerRate", F32), ("thrustAttackPowerRate", F32), ("neutralAttackPowerRate", F32)];
         static PARAMDEF.DefType RowType(string f, bool er) => f == "categoryPriority" ? er ? U8 : S8 : TypeOf(f);
         var ds3Mech = Param([.. ds3Fields.Distinct().Select(f => (f, RowType(f, false))), .. ds3More]);
         var erMech = Param([.. erFields.Distinct().Select(f => (f, RowType(f, true))), ("iconId", S32), .. erMore]);
-        void Ds3(int id, string name, params (string, object)[] values) => Add(ds3Mech, id, name,
-            [("maxHpRate", 1f), ("physDefRate", 1f), ("Unk1", 1f), ("stateSpEffect1", -1), ("addBehaviorJudgeId_condition", -1), ("behaviorId", -1), ("Unk8", -1), .. values]);
+        // DS3's def names two fields "toxicAtkRate"; a row finds the first by name, so the last (standard hits) is set by its place.
+        void Ds3(int id, string name, params (string, object)[] values) => Ds3Row(id, name, values).Cells[^1].Value = 1f;
+        PARAM.Row Ds3Row(int id, string name, params (string, object)[] values) => Add(ds3Mech, id, name,
+            [("maxHpRate", 1f), ("physDefRate", 1f), ("Unk1", 1f), ("stateSpEffect1", -1), ("addBehaviorJudgeId_condition", -1), ("behaviorId", -1), ("Unk8", -1),
+             ("poisonAtkRate", 1f), ("toxicAtkRate", 1f), ("bleedAtkRate", 1f), .. values]);
         void Er(int id, params (string, object)[] values) => Add(erMech, id, "",
             [("maxHpRate", 1f), ("physicsDiffenceRate", 1f), ("sightSearchEnemyRate", 1f), ("sightSearchRate", 1f), ("accumuOverVal", -1), ("addBehaviorJudgeId_condition", -1),
-             ("behaviorId", -1), ("accumuOverFireId", -1), ("accumuUnderFireId", -1), ("dmypolyId", -1), .. values]);
+             ("behaviorId", -1), ("accumuOverFireId", -1), ("accumuUnderFireId", -1), ("dmypolyId", -1),
+             ("slashAttackPowerRate", 1f), ("blowAttackPowerRate", 1f), ("thrustAttackPowerRate", 1f), ("neutralAttackPowerRate", 1f), .. values]);
         for (int i = 0; i < 6; i++)
             Er(10 + i);
         Er(5360, ("stateInfo", 120), ("dmgLv_S", 1), ("spCategory", 1001));
@@ -253,10 +282,13 @@ public static class ChrEffectsSelfTest
         Ds3(11922, "Vordt - Frost Breath", ("stateInfo", 275), ("behaviorId", 1040), ("motionInterval", 1), ("Unk8", 90));
         Ds3(11550, "Deacons of the Deep", ("stateInfo", 303), ("stateSpEffect0", 11554), ("stateSpEffect1", 60), ("stabilityVal", 1));
         Ds3(11554, "Deacons of the Deep", ("changeHpPoint", 5));
-        Ds3(10642, "Pontiff Sulyvahn - Heat Up", ("addBehaviorJudgeId_condition", 2), ("Unk40", 44));
+        Ds3(10642, "Pontiff Sulyvahn - Heat Up", ("addBehaviorJudgeId_condition", 2), ("Unk40", 44), ("Unk41", 1));
+        Ds3Row(112054000, "Flynn's Ring", ("physAtkPowerRate", 1.15f), ("poisonAtkRate", 1.16f), ("toxicAtkRate", 1.17f), ("bleedAtkRate", 1.18f)).Cells[^1].Value = 1.19f;
         Ds3(4630, "Sneaking", ("sightSearchEnemyCut", 90f), ("Unk1", 0.25f));
         Ds3(5020, "General effect for logic judgment 1");
         Ds3(6100, "toxic", ("stateInfo", 5));
+        Ds3(12040, "Giant Crab - Bubblebeam Slow", ("stateInfo", 286));
+        Ds3(102430100, "Iron Flesh", ("stateInfo", 287), ("moveType", 5));
         var mech = new SpEffectPort(erMech, ds3Mech, null, null, weapons, ChrEffects.SpEffectId, full: true) { BehaviorRows = id => AttackParamPort.ScriptRowBase + id };
         PARAM.Row Mech(int id) => erMech[mech.Port(id)]!;
         var stagger = Mech(5362);
@@ -267,15 +299,28 @@ public static class ChrEffectsSelfTest
         Check("enemy SpEffects: an effect that hits what is near it (Vordt's frost breath) names the ported behaviour row and its dummy poly, in the state that fires it",
             ParamDefaults.Int(breath, "behaviorId") == AttackParamPort.ScriptRowBase + 1040 && ParamDefaults.Int(breath, "dmypolyId") == 90 && ParamDefaults.Int(breath, "stateInfo") == 275
             && ParamDefaults.Int(Mech(11550), "behaviorId") == -1);
+        Ds3(9800, "Spear of the Church - Holy Soulmass", ("stateInfo", 334), ("behaviorId", 40000), ("motionInterval", 18), ("Unk8", 220));
+        var soulmass = Mech(9800);
+        Check("enemy SpEffects: DS3's second state that fires a behaviour row (334, the Spear of the Church's) is Elden Ring's one (275)",
+            ParamDefaults.Int(soulmass, "stateInfo") == 275 && ParamDefaults.Int(soulmass, "behaviorId") == AttackParamPort.ScriptRowBase + 40000
+            && ParamDefaults.Int(soulmass, "motionInterval") == 18 && ParamDefaults.Int(soulmass, "dmypolyId") == 220);
+        CheckScriptedPictures(Check);
         var counter = Mech(11550);
         Check("enemy SpEffects: a counter (the Deacons') adds up and starts the ported effect at DS3's mark",
             ParamDefaults.Int(counter, "accumuOverFireId") == 700_011_554 && ParamDefaults.Int(counter, "accumuOverVal") == 60 && ParamDefaults.Int(counter, "accumuVal") == 1
             && ParamDefaults.Int(counter, "stateInfo") == 303 && ParamDefaults.Int(counter, "accumuUnderFireId") == -1 && erMech[700_011_554] is not null);
+        Check("enemy SpEffects: what slows you in DS3 by its state alone (the great crab's bubbles) makes you walk as Elden Ring's own slowing effects do; a walk of its own stays",
+            ParamDefaults.Int(Mech(12040), "moveType") == 4 && ParamDefaults.Int(Mech(102430100), "moveType") == 5 && ParamDefaults.Int(breath, "moveType") == 0
+            && ParamDefaults.Int(Mech(12040), "stateInfo") == 0 && SpEffectPort.HasEnemyValues(ds3Mech[12040]!));
         var sword = Mech(10642);
         var sneak = Mech(4630);
-        Check("enemy SpEffects: Pontiff's sword effect moves his hits 44 judges on, and what is taken from the sight on a character is what is left of it",
-            ParamDefaults.Int(sword, "addBehaviorJudgeId_condition") == 2 && ParamDefaults.Int(sword, "addBehaviorJudgeId_add") == 44
+        Check("enemy SpEffects: Pontiff's sword effect moves his hits 300 judges on (two bytes in DS3's def: 44 and 1), and what is taken from the sight on a character is what is left of it",
+            ParamDefaults.Int(sword, "addBehaviorJudgeId_condition") == 2 && ParamDefaults.Int(sword, "addBehaviorJudgeId_add") == 300
             && Math.Abs(Convert.ToSingle(sneak["sightSearchEnemyRate"]!.Value) - 0.1f) < 1e-4f && Convert.ToSingle(sneak["sightSearchRate"]!.Value) == 0.25f);
+        var flynn = Mech(112054000);
+        Check("enemy SpEffects: the attack power of slashes, blows, thrusts and standard hits is DS3's, each its own (Flynn's Ring)",
+            Rate(flynn, "slashAttackPowerRate") == 1.16f && Rate(flynn, "blowAttackPowerRate") == 1.17f && Rate(flynn, "thrustAttackPowerRate") == 1.18f
+            && Rate(flynn, "neutralAttackPowerRate") == 1.19f && Rate(sword, "neutralAttackPowerRate") == 1f);
         Check("enemy SpEffects: a bare marker is ported too (the AI asks for it by ID) but does nothing; DS3's toxic state isn't Elden Ring's scarlet rot",
             mech.Port(5020) == 700_005_020 && !SpEffectPort.HasEnemyValues(ds3Mech[5020]!) && SpEffectPort.HasEnemyValues(ds3Mech[5362]!)
             && ParamDefaults.Int(Mech(6100), "stateInfo") == 0);
@@ -290,8 +335,9 @@ public static class ChrEffectsSelfTest
         Ds3(3870, "Item - Young White Branch", ("stateInfo", 95), ("sightSearchEnemyCut", 100f), ("effectEndurance", -1f), ("spCategory", 20), ("categoryPriority", 2));
         Ds3(3220, "Item - Coiled Sword Fragment", ("stateInfo", 302));
         Ds3(9010, "Ring - Blade of the Darkmoon", ("stateInfo", 188));
-        Ds3(9011, "a state Elden Ring never uses", ("stateInfo", 334));
+        Ds3(9011, "a state Elden Ring never uses", ("stateInfo", 296));
         Ds3(120751, "Weapon Art - Perserverence: Damage Replacement", ("effectEndurance", 1f), ("spCategory", 1001), ("categoryPriority", 2), ("dmgLv_S", 1));
+        Ds3(120910, "Weapon Art - Greatbow: Puncturing Arrow Lack of FP", ("effectEndurance", 1f), ("DamageChangeState [ON_OFF]", 5));
         var items = new SpEffectPort(erMech, ds3Mech, null, null, weapons);
         var branch = erMech[items.Port(3870)];
         Check("item SpEffects: DS3's disguise is Elden Ring's (state 95), hides from sight and takes the place of what it would in DS3",
@@ -300,9 +346,119 @@ public static class ChrEffectsSelfTest
         Check("item SpEffects: an effect that is only a state is ported (Homeward Bone, in the number Elden Ring's Memory of Grace has), one Elden Ring never uses isn't",
             erMech[items.Port(3220)] is { } home && ParamDefaults.Int(home, "stateInfo") == 16 && items.Port(9011) == -1 && items.Port(5020) == -1);
         Check("item SpEffects: a covenant ring's effect never signs the player up with the servers", items.PortEquipped(9010) == -1);
+        Check("item SpEffects: a weapon art without the focus points for it knocks back as hard as DS3 says",
+            erMech[items.Port(120910)] is { } weak && ParamDefaults.Int(weak, "repAtkDmgLv") == 5 && ParamDefaults.Int(branch, "repAtkDmgLv") == 0);
         var lastStep = erMech[items.Port(120751)];
         Check("item SpEffects: a weapon art that starts from Elden Ring's row for the icon does only what DS3's does",
             lastStep is not null && ParamDefaults.Int(lastStep, "dmgLv_S") == 1 && ParamDefaults.Int(lastStep, "dmgLv_M") == 0 && ParamDefaults.Int(lastStep, "categoryPriority") == 2);
+
+        // When and for which attacks an effect counts, and what a ring does (a ring starts from Elden Ring's talisman of the same state).
+        (string Ds3, string Er, PARAMDEF.DefType Type)[] marks =
+        [
+            ("magParamChange", "magParamChange", U8), ("miracleParamChange", "miracleParamChange", U8), ("Unk37", "shamanParamChange", U8), ("enableEquipSlotCheck", "throwAttackParamChange", U8),
+            ("conditionMaxHp", "conditionHpRate", F32), ("ConditionHpChange0", "invocationConditionsStateChange1", S16), ("Unk26", "isWaitModeDelete", U8), ("Unk27", "isIgnoreNoDamage", U8),
+            ("Unk25", "isContractSpEffectLife", U8), ("Unk39", "contractLifeRate", F32), ("isFireDamageCancel", "deleteCriteriaDamage", U8), ("Unk12", "AppearAiSoundId", S32),
+            ("dropRate", "itemDropRate", F32), ("Luck", "addLuckStatus", S8), ("Unk17", "darkAttackRate", F32), ("physDamageRate2", "atkEnemyDmgCorrectRate_Physics", F32),
+        ];
+        string[] hitFields = ["behaviorId", "accumuVal", "stabilityVal", "stateSpEffect0", "stateSpEffect1", "accumuOverFireId", "accumuOverVal"];
+        var ds3Marks = Param([.. ds3Fields.Distinct().Except(marks.Select(m => m.Ds3)).Select(f => (f, TypeOf(f))), .. marks.Select(m => (m.Ds3, m.Type)), ("instaDeath", U8), ("throwCondition", U8), ("physSpAttackRate", F32), ("iconId", S32), .. hitFields.Except(ds3Fields).Select(f => (f, S32))]);
+        var erMarks = Param([.. erFields.Distinct().Except(marks.Select(m => m.Er)).Select(f => (f, TypeOf(f))), .. marks.Select(m => (m.Er, m.Type)), ("iconId", S32), ("changeStrengthPoint", S32), .. hitFields.Except(erFields).Select(f => (f, S32))]);
+        void Ds3Mark(int id, string name, params (string, object)[] values) => Add(ds3Marks, id, name,
+            [("maxHpRate", 1f), ("physDefRate", 1f), ("physAtkRate", 1f), ("magicAtkRate", 1f), ("fireAtkRate", 1f), ("thunderAtkRate", 1f), ("physAtkPowerRate", 1f), ("conditionMaxHp", -1f), ("Unk17", 1f), ("physDamageRate2", 1f), ("stateSpEffect1", -1), ("Unk39", 1f), .. values]);
+        void ErMark(int id, params (string, object)[] values) => Add(erMarks, id, "",
+            [("maxHpRate", 1f), ("physicsAttackRate", 1f), ("physicsAttackPowerRate", 1f), ("conditionHpRate", -1f), ("darkAttackRate", 1f), ("atkEnemyDmgCorrectRate_Physics", 1f), ("contractLifeRate", 1f), .. values]);
+        for (int i = 0; i < 9; i++)
+            ErMark(10 + i);
+        ErMark(330000, ("stateInfo", 71), ("magParamChange", 1), ("physicsAttackRate", 1.04f));
+        ErMark(311000, ("stateInfo", 66), ("itemDropRate", 0.75f));
+        ErMark(350300, ("stateInfo", 199), ("applyIdOnGetSoul", 350301));
+        ErMark(1811, ("stateInfo", 28), ("changeStrengthPoint", 9), ("iconId", 20006));
+        ErMark(340600, ("stateInfo", 335), ("iconId", 20284));
+        ErMark(8001, ("stateInfo", 298));
+        Ds3Mark(112025000, "Ring - Morne's Ring", ("stateInfo", 71), ("miracleParamChange", 1), ("physAtkPowerRate", 1.12f));
+        Ds3Mark(112039200, "Ring - Covetous Gold Serpent Ring+2", ("stateInfo", 66), ("dropRate", 1f));
+        Ds3Mark(112059000, "Ring - Ring of the Evil Eye", ("stateInfo", 199), ("DeathOccurenceSpEffectId", 112059010));
+        Ds3Mark(112059010, "health for a kill", ("changeHpPoint", -30));
+        Ds3Mark(112066000, "Ring - Lloyd's Sword Ring", ("physAtkPowerRate", 1.1f), ("conditionMaxHp", 99f), ("Unk37", 1));
+        Ds3Mark(112038000, "Ring - Hornet Ring", ("stateInfo", 213), ("throwCondition", 5), ("enableEquipSlotCheck", 1));
+        Ds3Mark(46, "critical hits with the Hornet Ring", ("physAtkRate", 1.3f), ("Unk17", 1.3f), ("physDamageRate2", 0.9f), ("ConditionHpChange0", 213));
+        Ds3Mark(112083000, "Ring - Dragonscale Ring", ("stateInfo", 298), ("iconId", 10011));
+        Ds3Mark(1062301, "Weapon Art - Warcry 1 - Right", ("stateInfo", 28), ("effectEndurance", 30f), ("physAtkPowerRate", 1.075f), ("physSpAttackRate", BitConverter.Int32BitsToSingle(5)));
+        Ds3Mark(130062310, "Yhorm's Great Machete - Warcry - Right", ("effectEndurance", 30f), ("physAtkPowerRate", 1.1f), ("ConditionHpChange0", 323), ("Unk26", 1));
+        Ds3Mark(6501, "Poison 2", ("changeHpRate", 0.5f), ("Unk27", 1));
+        Ds3Mark(3350, "Duel Charm", ("effectEndurance", 5f), ("stateInfo", 301), ("Unk39", 60f));
+        Ds3Mark(2100, "Item - Charcoal Pine Resin", ("effectEndurance", 60f), ("physAtkPowerRate", 1.1f), ("Unk25", 1));
+        Ds3Mark(5105, "Maggots", ("effectEndurance", 40f), ("changeHpRate", 0.5f), ("isFireDamageCancel", 1));
+        Ds3Mark(101356000, "Sorcery - Aural Decoy", ("effectEndurance", 5f), ("Unk12", 4));
+        Ds3Mark(129001500, "Infusion - Hollow", ("Luck", 5), ("instaDeath", 1));
+        Ds3Mark(3880, "Item - Rusted Coin", ("dropRate", 0.5f));
+        var worn = new SpEffectPort(erMarks, ds3Marks, null, null, weapons) { TalismanStates = new Dictionary<int, int> { [71] = 330000, [66] = 311000, [199] = 350300, [335] = 340600 }, Noises = id => AttackNoise.FirstNewId + id };
+        PARAM.Row Worn(int id) => erMarks[worn.PortEquipped(id)]!;
+        PARAM.Row Used(int id) => erMarks[worn.Port(id)]!;
+        float Rate(PARAM.Row row, string field) => Convert.ToSingle(row[field]!.Value);
+        var morne = Worn(112025000);
+        Check("ring SpEffects: Morne's Ring raises miracles by DS3's 12%, nothing of the sorcery talisman it takes its look from",
+            (ParamDefaults.Int(morne, "miracleParamChange"), ParamDefaults.Int(morne, "magParamChange"), ParamDefaults.Int(morne, "stateInfo")) == (1, 0, 71)
+            && Rate(morne, "physicsAttackPowerRate") == 1.12f && Rate(morne, "physicsAttackRate") == 1f);
+        var eye = Worn(112059000);
+        Check("ring SpEffects: item discovery of exactly 1 is a value too (Gold Serpent Ring+2), and the Evil Eye gives DS3's health for a kill",
+            Rate(Worn(112039200), "itemDropRate") == 1f && ParamDefaults.Int(eye, "applyIdOnGetSoul") is > 0 and not 350301 and var heal && ParamDefaults.Int(erMarks[heal]!, "changeHpPoint") == -30);
+        var lloyd = Worn(112066000);
+        Check("ring SpEffects: Lloyd's Sword Ring works at full health only, for pyromancies too; every other effect at any health",
+            Rate(lloyd, "conditionHpRate") == 99f && ParamDefaults.Int(lloyd, "shamanParamChange") == 1 && Rate(morne, "conditionHpRate") == -1f && ParamDefaults.Int(morne, "shamanParamChange") == 0);
+        var hornet = Worn(112038000);
+        Check("ring SpEffects: the Hornet Ring raises critical hits only, by the effect that waits for its state in DS3",
+            ParamDefaults.Int(hornet, "throwAttackParamChange") == 1 && Rate(hornet, "physicsAttackRate") == 1.3f && Rate(hornet, "darkAttackRate") == 1.3f
+            && Rate(hornet, "atkEnemyDmgCorrectRate_Physics") == 0.9f && ParamDefaults.Int(hornet, "stateInfo") == 213);
+        Check("ring SpEffects: the Dragonscale Ring guards against critical hits only, by Elden Ring's number for it, and doesn't mark its wearer as sneaking",
+            ParamDefaults.Int(Worn(112083000), "stateInfo") == 335);
+        var cry = Used(1062301);
+        Check("item SpEffects: a war cry adds DS3's points by strength, a weapon's own buff ends when the grip changes, and poison also reaches who can't be hit",
+            ParamDefaults.Int(cry, "changeStrengthPoint") == 5 && ParamDefaults.Int(cry, "isWaitModeDelete") == 0
+            && Used(130062310) is var warcry && (ParamDefaults.Int(warcry, "invocationConditionsStateChange1"), ParamDefaults.Int(warcry, "isWaitModeDelete")) == (323, 1)
+            && (ParamDefaults.Int(Used(6501), "isIgnoreNoDamage"), ParamDefaults.Int(cry, "isIgnoreNoDamage")) == (1, 0));
+        Check("item SpEffects: a Duel Charm makes buffs run out 60 times as fast, fire burns the maggots off, and Aural Decoy makes its noise",
+            (Rate(Used(3350), "contractLifeRate"), ParamDefaults.Int(Used(2100), "isContractSpEffectLife"), Rate(Used(2100), "contractLifeRate")) == (60f, 1, 1f)
+            && (ParamDefaults.Int(Used(5105), "deleteCriteriaDamage"), ParamDefaults.Int(Used(6501), "deleteCriteriaDamage")) == (9, 0)
+            && (ParamDefaults.Int(Used(101356000), "AppearAiSoundId"), ParamDefaults.Int(Used(2100), "AppearAiSoundId")) == (AttackNoise.FirstNewId + 4, 0));
+        Check("item SpEffects: a rusted coin finds more; a hollow infusion's luck, for hollows only, isn't given to everyone",
+            Rate(Used(3880), "itemDropRate") == 0.5f && worn.Port(129001500) == -1);
+
+        // What a weapon's hit gives its owner: the game's own points for hits in a row, a ring's health on critical hits, stolen health.
+        ErMark(6904, ("stateInfo", 314), ("accumuVal", 10));
+        ErMark(320800, ("stateInfo", 303), ("accumuOverFireId", 320804), ("accumuOverVal", 17));
+        Ds3Mark(6904, "Weapon Hit Increment - 10", ("stateInfo", 314), ("stabilityVal", 10));
+        Ds3Mark(112062001, "Ring - Aldrich's Ruby - Condition", ("ConditionHpChange0", 288), ("replaceSpEffectId", 112062002));
+        Ds3Mark(112062002, "Ring - Aldrich's Ruby - Effect", ("ConditionHpChange0", 288), ("changeHpPoint", -85));
+        ErMark(9000275, ("stateInfo", 275));
+        Ds3Mark(103730000, "Miracle - Lifehunt Scythe", ("stateInfo", 275), ("behaviorId", 13731000));
+        var hits = new SpEffectPort(erMarks, ds3Marks, null, null, weapons) { BehaviorRows = id => AttackParamPort.ScriptRowBase + id };
+        PARAM.Row Hit(int id) => erMarks[hits.Port(id)]!;
+        var ruby = Hit(112062001);
+        Check("hits: a point for the hits in a row is Elden Ring's own row, Aldrich's Ruby waits for the ring and heals",
+            hits.Port(6904) == 6904 && ParamDefaults.Int(ruby, "invocationConditionsStateChange1") == 288
+            && ParamDefaults.Int(erMarks[ParamDefaults.Int(ruby, "replaceSpEffectId")]!, "changeHpPoint") == -85);
+        Check("hits: Lifehunt Scythe sets off the row that brings the health back",
+            (ParamDefaults.Int(Hit(103730000), "stateInfo"), ParamDefaults.Int(Hit(103730000), "behaviorId")) == (275, AttackParamPort.ScriptRowBase + 13731000));
+        Ds3Mark(112075000, "Ring - Pontiff's Right Eye", ("stateInfo", 303), ("stateSpEffect0", 112075100), ("stateSpEffect1", 17));
+        Ds3Mark(112075100, "Ring - Pontiff's Right Eye - Effect", ("stateInfo", 303), ("physAtkPowerRate", 1.03f));
+        hits.TalismanStates = new Dictionary<int, int> { [303] = 320800 };
+        var pontiff = erMarks[hits.PortEquipped(112075000)]!;
+        var bonus = erMarks[ParamDefaults.Int(pontiff, "accumuOverFireId")]!;
+        Check("hits: 17 points start the bonus of Pontiff's Right Eye, which starts nothing itself (not the talisman's it takes its look from)",
+            (ParamDefaults.Int(pontiff, "accumuOverVal"), ParamDefaults.Int(bonus, "accumuOverFireId"), Rate(bonus, "physicsAttackPowerRate"), ParamDefaults.Int(bonus, "stateInfo")) == (17, -1, 1.03f, 303));
+        var strikes = Param([.. Enumerable.Range(0, 5).Select(i => ($"spEffectId{i}", S32))]);
+        void Strike(int id, params int[] effects) => Add(strikes, id, "", [.. Enumerable.Range(0, 5).Select(i => ($"spEffectId{i}", (object)effects.ElementAtOrDefault(i)))]);
+        for (int i = 0; i < 2 * AttackParamPort.OpeningUsers; i++)
+            Strike(1000 + i, i % 2 == 0 ? [6904, 1665, 350501, 20382301] : [6904, 1665, i < 60 ? 6400 : 0]);
+        Strike(1, 6904, 112062001);
+        Strike(2, 11, 12, 13, 14);
+        int Waits(int id) => id switch { 1665 => 384, 350501 or 112062001 => 288, 20382301 => 483, 6400 => 28, _ => 0 };
+        var openings = AttackParamPort.Openings(strikes.Rows.Where(r => r.ID >= 1000), Waits);
+        bool roomy = AttackParamPort.AddOpenings(strikes[1000]!, strikes[1]!, openings, Waits), tight = AttackParamPort.AddOpenings(strikes[1000]!, strikes[2]!, openings, Waits);
+        string Effects(int id) => string.Join(" ", Enumerable.Range(0, 5).Select(i => ParamDefaults.Int(strikes[id]!, $"spEffectId{i}")));
+        Check($"hits: a DS3 weapon's critical hit serves Elden Ring's talismans too, but for the one DS3's ring stands for ({Effects(1)}; {Effects(2)})",
+            openings.Keys.Order().SequenceEqual([1665, 350501, 20382301]) && roomy && Effects(1) == "6904 112062001 20382301 1665 0" && !tight && Effects(2) == "11 12 13 14 350501");
 
         // Status effects: Elden Ring's row for the status (a weapon's; for curse an enemy's, no weapon has one), DS3's numbers.
         (string, PARAMDEF.DefType)[] erMeters = [("poizonAttackPower", S32), ("bloodAttackPower", S32), ("curseAttackPower", S32), ("freezeAttackPower", S32), ("spAttribute", U8)];
@@ -350,6 +506,13 @@ public static class ChrEffectsSelfTest
             && SwingTrails.Effects(SwingTrails.OfAttack(ds3Attack[1]!)).SequenceEqual([652705, 662020]));
         Check("enemy attacks: without ported effects the usual trail is Elden Ring's of the same number", Trail(3, null) == "1: 401000/320/321 -1/-1/-1 -1/-1/-1");
         Check("attacks: whether a parry turns one aside is DS3's setting", AttackParamPort.Aliases["IsChargeAtk3"] == "isDisableParry");
+        // DS3's def calls six bits in a row "0x18A"; the first is the one that takes the two-handed bonus away.
+        var bits = Param(("IsChargeAtk3", U8), ("0x18A", U8), ("0x18A", U8), ("0x18B", U8));
+        PARAM.Row anArt = Add(bits, 1, "an art", ("0x18A", 1)), aSwing = Add(bits, 2, "a swing", ("0x18B", 3));
+        aSwing.Cells[2].Value = (byte)1;
+        Check("attacks: whether two hands add to one, and how it staggers a player, are DS3's too",
+            AttackParamPort.NoBothHandsBonus(anArt) && !AttackParamPort.NoBothHandsBonus(aSwing)
+            && AttackParamPort.Aliases["0x18B"] == "dmgLevel_vsPlayer" && AttackParamPort.Aliases["0x195"] == "throwDamageAttribute");
 
         // One character's moves.
         var erEvents = new List<TAE.Event> { new(0, 1, 2, 0, new byte[32], false), new(0, 1, 96, 0, new byte[16], false) };
@@ -422,6 +585,10 @@ public static class ChrEffectsSelfTest
         Check($"enemy sounds: every ported sound plays under a nine-digit number, DS3 creature sounds in the character's own range ({string.Join(", ", numbers.Select(kv => $"{kv.Key.Kind}:{kv.Key.Id}->{kv.Value}"))})",
             numbers[(1, 514001001)] == 711301001 && numbers[(1, 790001001)] == 711399999 && numbers[(1, 514008000)] == 711308000
             && numbers[(5, 525503)] == 900_525_503 && numbers[(1, 128000100)] == 711300100 && numbers.Values.All(n => n <= ChrSounds.MaxNumber));
+        numbers = ChrSounds.Numbering(7100, [(ChrEffects.FloorSoundKind, 110001001), (1, 110001001), (ChrEffects.FloorSoundKind, 110002001)]);
+        Check($"enemy sounds: a sound that goes by the floor and the plain one of the same DS3 number get two numbers ({string.Join(", ", numbers.Values)})",
+            numbers[(1, 110001001)] == 710001001 && numbers[(ChrEffects.FloorSoundKind, 110001001)] == 710099999 && numbers[(ChrEffects.FloorSoundKind, 110002001)] == 710002001
+            && ChrSounds.Has(ChrEffects.FloorSoundKind) && !ChrSounds.Has(9));
         var sound = fx.SoundEvent(1, 900_128_000);
         Check("enemy sounds: a ported sound plays through Elden Ring's one-shot sound event, naming itself as the sound to play",
             sound is { Type: 129 } && BitConverter.ToInt32(sound.Value.Bytes, 4) == 900_128_000 && BitConverter.ToInt32(sound.Value.Bytes, 24) == 900_128_000
@@ -761,6 +928,59 @@ public static class ChrEffectsSelfTest
             && Far(93, "lv01_BorderDist") == 30 && Far(93, "lv12_BorderDist") == 50 && Far(93, "drawDist") == 250 && Far(93, "shadowDrawDist") == 180);
         Check("detail distances: Midir never changes to a simpler model, a Judicator is drawn as far as DS3 draws it",
             Far(95, "lv01_BorderDist") == 9998 && Far(95, "drawDist") == 9999 && Far(97, "drawDist") == 1000);
+
+        // How long a hit slides a character back: Elden Ring's row with DS3's values, whatever its number and the names' case.
+        var erSlide = Param(("damage_S_ContTime", PARAMDEF.DefType.f32), ("damage_M_DecTime", PARAMDEF.DefType.f32));
+        foreach (var (id, hold, brake) in new[] { (0, 0.06, 0.42), (1, 0.2, 0.99), (10, 0.3, 0.5), (21, 0.01, 0.69), (30, 0.01, 0.69), (300, 0.2, 0.59) })
+            Add(erSlide, id, "", ("damage_S_ContTime", hold), ("damage_M_DecTime", brake));
+        var ds3Slide = Param(("damage_S_ContTime", PARAMDEF.DefType.f32), ("damage_M_decTime", PARAMDEF.DefType.f32));
+        foreach (var (id, hold, brake) in new[] { (0, 0.01, 0.69), (1, 0.2, 0.59), (10, 0.3, 0.5) })
+            Add(ds3Slide, id, "", ("damage_S_ContTime", hold), ("damage_M_decTime", brake));
+        var slides = ChrKnockback.Match(erSlide, ds3Slide);
+        var slid = Param(("knockbackParamId", PARAMDEF.DefType.u8));
+        PARAM.Row hollow = Add(slid, 1, "", ("knockbackParamId", 0)), player = Add(slid, 2, "", ("knockbackParamId", 1)), portedHollow = Add(slid, 3, "", ("knockbackParamId", 0));
+        Check("knockback: DS3's generic row is Elden Ring's 21, the same number wins, one whose values Elden Ring has only past a byte or not at all has none",
+            slides.Count == 2 && slides[0] == 21 && slides[10] == 10);
+        Check("knockback: a character gets the row with DS3's values, one without such a row keeps its template's",
+            ChrKnockback.Point(slides, hollow, portedHollow) && (byte)portedHollow["knockbackParamId"].Value == 21
+            && !ChrKnockback.Point(slides, player, portedHollow) && (byte)portedHollow["knockbackParamId"].Value == 21
+            && ChrKnockback.Report(erSlide, ds3Slide, slides).StartsWith("knockback:") && ChrKnockback.Report(null, ds3Slide, slides).StartsWith("FAIL"));
         return failures;
+    }
+
+    // The pictures of what scripts give and traps fire: found in both games' pairs of tables, taken from the common effect file.
+    private static void CheckScriptedPictures(Action<string, bool> check)
+    {
+        const PARAMDEF.DefType S32 = PARAMDEF.DefType.s32;
+        var effects = Param(("behaviorId", S32));
+        Add(effects, 9800, "Spear of the Church - Holy Soulmass", ("behaviorId", 40000));
+        Add(effects, 11922, "Vordt - Frost Breath", ("behaviorId", 1040));
+        var bullets = Param([.. BulletPort.Ds3EffectFields.Concat(BulletPort.Ds3BulletFields).Append(BulletPort.Ds3AttackField).Select(f => (f, S32))]);
+        var picture = BulletPort.Ds3EffectFields.First();
+        Add(bullets, 40000, "", (picture, 530012), (BulletPort.Ds3BulletFields.First(), 40001));
+        Add(bullets, 40001, "", (picture, 530013));
+        Add(bullets, 2240260, "", (picture, 622400));
+        Add(bullets, 15310, "Ballista Arrow", (picture, 612391));
+        PARAM enemies = Param(("variationId", S32), ("refType", S32), ("refId", S32)), people = Param(("variationId", S32), ("refType", S32), ("refId", S32));
+        Add(people, 40000, "", ("refType", 1), ("refId", 40000));
+        Add(enemies, 1040, "", ("refType", 1), ("refId", 2240260));
+        Add(enemies, 5310, "", ("refType", 1), ("refId", 15310));
+        var refs = new Ds3EffectRefs(effects, null, bullets, null, enemies, Array.Empty<PARAM.Row>().ToLookup(_ => 0), null, people);
+        var walks = new[] { refs, refs.Fresh() };
+        foreach (var walk in walks)
+        {
+            walk.AddSpEffect(9800);
+            walk.AddSpEffect(11922);
+            walk.AddBehaviorRow(5310);
+        }
+        check("scripted effects: what an effect sets off is found in the enemies' table and in the people's, a trap's shot by its row",
+            walks.All(w => w.Fxr.Order().SequenceEqual([530012, 530013, 612391, 622400]) && w.Bullets.Order().SequenceEqual([15310, 40000, 40001, 2240260])));
+
+        var ported = new Dictionary<int, int> { [622400] = 800622400, [530012] = 800530012 };
+        var common = new Dictionary<int, int> { [530012] = 900530012, [612391] = 900612391, [830000] = 900830000 };
+        var note = ChrEffects.ScriptedPictures(ported, refs.Fxr.ToHashSet(), common);
+        check("scripted effects: their pictures are the common effect file's, a character's own keeps what is only there, and one nobody converted is named",
+            ported.Count == 3 && ported[530012] == 900530012 && ported[612391] == 900612391 && ported[622400] == 800622400
+            && note.Contains("2 of the 4") && note.Contains("not seen: 530013 "));
     }
 }

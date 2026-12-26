@@ -43,10 +43,21 @@ public sealed class AiPort
     public const string InterruptCall = "GetSpecialEffectActivateInterruptType";
 
     /// <summary>
-    /// Whether a DS3 SpEffect gets a ported row a script may be pointed at (in DS3's SpEffectParam, not a "[HKS]"
-    /// marker). Null (the effect port is off): the scripts keep DS3's numbers.
+    /// The Elden Ring row of a DS3 SpEffect a script asks about, null for one the port has no row for (the script then keeps
+    /// DS3's number). Null itself (the effect port is off): the scripts keep every number.
     /// </summary>
-    public Func<int, bool>? SpEffectPorted { get; set; }
+    public Func<int, int?>? SpEffectRow { get; set; }
+
+    /// <summary>
+    /// The row a script's SpEffect number stands for, whoever it asks about: Elden Ring's own of the same meaning
+    /// (<see cref="ScriptMarks"/>: rolling, standing in water), the one the weapon, spell or item that gives it has
+    /// (<see cref="SpEffectPort.ReadReport(PorterContext)"/>), or the enemy port's (<see cref="ChrEffects.SpEffectId"/>).
+    /// </summary>
+    /// <param name="ds3Has">Whether DS3's SpEffectParam has it.</param>
+    /// <param name="items">What DS3's weapons, moves, spells and items give, DS3 ID to Elden Ring row.</param>
+    public static int? RowOf(int ds3Id, Func<int, bool> ds3Has, IReadOnlyDictionary<int, int> items) =>
+        !ds3Has(ds3Id) ? null
+        : ScriptMarks.ErId(ds3Id) ?? (items.TryGetValue(ds3Id, out var item) ? item : ChrEffects.SpEffectId(ds3Id) is > 0 and var id ? id : null);
 
     public const string ReportFile = "enemy-ai.tsv";
     public const string CommonPath = "/script/aicommon.luabnd.dcx";
@@ -140,7 +151,9 @@ public sealed class AiPort
     private readonly Dictionary<int, int> _thinkIds = [];
     private readonly SortedDictionary<string, int> _thinkRewrites = new(StringComparer.OrdinalIgnoreCase);
     private readonly SortedDictionary<string, int> _spEffectRewrites = new(StringComparer.OrdinalIgnoreCase);
-    private readonly SortedSet<int> _spEffectIds = [];
+    private readonly SortedDictionary<string, int> _placeRewrites = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SortedDictionary<int, int> _places = [];
+    private readonly SortedSet<int> _spEffectIds = [], _itemEffectIds = [];
     private int _spEffectSkipped;
 
     /// <summary>The DS3 SpEffects the written scripts were pointed at the ported rows of: the params step ports their rows.</summary>
@@ -155,6 +168,10 @@ public sealed class AiPort
 
     /// <summary>Whether Elden Ring's shared scripts know DS3's acts for a way that ends short (<see cref="PathActs"/>).</summary>
     private readonly bool _pathActs;
+
+    private const int BackToChest = 11710;
+    private readonly bool _mimicsReturn, _idles, _fights, _finds, _passed, _summonsStay, _reacts;
+    private readonly List<string> _listedOnly = [];
 
     /// <param name="erCommon">Elden Ring's aicommon.luabnd.</param>
     /// <param name="erHas">Whether Elden Ring's archives hold this path (for free goal numbers).</param>
@@ -176,9 +193,32 @@ public sealed class AiPort
         _takenGoals.UnionWith(_erGoals.Values.Select(v => (int)v));
         _takenLogics.UnionWith(_erLogics.Values.Select(v => (int)v));
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        if (erCommon.Files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals(PathActs.Leaf, StringComparison.OrdinalIgnoreCase)) is { } logicFile && HksChunk.Is(logicFile.Bytes)
-            && HksChunk.Read(logicFile.Bytes) is var logic && (_pathActs = PathActs.Patch(logic)))
-            logicFile.Bytes = logic.Write();
+        // Elden Ring's shared scripts, taught what DS3's do. A rule that finds a script of another shape leaves it alone.
+        bool[] Teach(string leaf, params Func<HksChunk, bool>[] rules)
+        {
+            if (erCommon.Files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals(leaf, StringComparison.OrdinalIgnoreCase)) is not { } file || !HksChunk.Is(file.Bytes))
+                return new bool[rules.Length];
+            var script = HksChunk.Read(file.Bytes);
+            var before = LuaCheck.Refused(script).ToHashSet();
+            var taught = rules.Select(rule => rule(script)).ToArray();
+            // A file the game would refuse stays as Elden Ring ships it: without it none of its enemies would do anything.
+            if (LuaCheck.Refused(script).FirstOrDefault(r => !before.Contains(r)) is { } refused)
+            {
+                _refused.Add($"{leaf}, left as it was: {refused}");
+                return new bool[rules.Length];
+            }
+            if (taught.Contains(true))
+                file.Bytes = script.Write();
+            return taught;
+        }
+        var logic = Teach(PathActs.Leaf, PathActs.Patch, FightRules.Patch, FindStep.Patch, OnlyEldenRing.PatchLogic);
+        (_pathActs, _fights, _finds) = (logic[0], logic[1], logic[2]);
+        _passed = Teach(OnlyEldenRing.TopLeaf, OnlyEldenRing.PatchTop)[0] & Teach(OnlyEldenRing.CommonLogicLeaf, OnlyEldenRing.PatchOrders)[0] & logic[3];
+        // Elden Ring's shared idle script still sends whoever carries DS3's 11710 back into its chest (a mimic: move 3020),
+        // but its own row of that number is something else that nothing gives, so it is asked about the ported one.
+        var idling = Teach(IdleActs.Leaf, idle => RenumberSpEffectIds(idle, id => id == BackToChest ? ChrEffects.SpEffectId(id) : null, null, out _) > 0, IdleActs.Patch);
+        (_mimicsReturn, _idles) = (idling[0], idling[1]);
+        _reacts = Teach(Reactions.Leaf, Reactions.Patch)[0];
         foreach (var f in erCommon.Files)
         {
             _erLeaves.Add(ItemText.Leaf(f.Name));
@@ -209,7 +249,9 @@ public sealed class AiPort
             _takenGoals.UnionWith(_erInfo.Goals.Select(g => g.ID));
         }
 
-        foreach (var (name, bnd) in ds3Binders)
+        var ds3All = ds3Binders.ToList();
+        LastDefinitions(ds3All.Select(b => b.Bnd));
+        foreach (var (name, bnd) in ds3All)
         {
             bool common = name.Contains("aicommon", StringComparison.OrdinalIgnoreCase);
             var goals = bnd.Files.FirstOrDefault(f => f.Name.EndsWith(".luainfo", StringComparison.OrdinalIgnoreCase)) is { } i ? LUAINFO.Read(i.Bytes).Goals : [];
@@ -275,6 +317,73 @@ public sealed class AiPort
         foreach (var s in _ds3.Where(s => s.Common))
             foreach (var name in s.Registers)
                 _ds3Library.TryAdd(name, s);
+        // DS3's own rule for summoned phantoms, beside Elden Ring's in the goal both games share.
+        if (_ds3.FirstOrDefault(s => s.Common && SummonRules.Ds3Rule(s.Chunk) is not null) is { } summons && SummonRules.Ds3Rule(summons.Chunk) is { } rule
+            && HksChunk.Liftable(summons.Chunk, rule) && Teach(SummonRules.Leaf, SummonRules.Patch)[0])
+        {
+            _summonsStay = true;
+            LiftAs(SummonRules.Rule, summons, rule);
+        }
+    }
+
+    /// <summary>The DS3 functions that another script of the same luabnd replaces, by script: "139010_battle.lua: SnakeAssasin139010_Act01".</summary>
+    private readonly SortedSet<string> _replaced = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Gives each DS3 script the functions its enemies really run in DS3.
+    /// <para>DS3 loads every script of a map's luabnd into one place, in order, so when two define a function of the same
+    /// name the last one counts for both. Elden Ring loads a goal's script alone, when an enemy needs it. The serpent-men of
+    /// Archdragon Peak are the case: 139020_battle.lua is a copy of 139010_battle.lua made for the ones with axes, with other
+    /// distances, combos and dodges, and its functions kept the names of the first. No enemy uses goal 139020, all of them run
+    /// 139010 with the copy's functions; ported they ran the first's. The Greatwood's second script registers the first's
+    /// after-attack goal 518005 the same way, and its version forgets to note that he has attacked.</para>
+    /// Found by running all 524 of DS3's fight goals beside their ported copies (2026-12-25): the only two that differed.
+    /// </summary>
+    private void LastDefinitions(IEnumerable<BND4> binders)
+    {
+        static IEnumerable<((string Goal, string Name) Key, HksChunk.Function Function)> made(HksChunk chunk) =>
+            chunk.GlobalFunctions().Select(f => (("", f.Key), f.Value)).Concat(chunk.TableGoals().Select(g => (g.Key, g.Value)));
+        var files = binders.Select(b => b.Files.OrderBy(f => f.ID)
+            .Where(f => f.Name.EndsWith("_battle.lua", StringComparison.OrdinalIgnoreCase) && HksChunk.Is(f.Bytes))
+            .Select(f => (File: f, Leaf: ItemText.Leaf(f.Name), Chunk: HksChunk.Read(f.Bytes))).ToList()).ToList();
+        // What each script's function is in each map that holds a rival of it. The Cathedral Evangelists' three scripts
+        // are in another order in every map (one of them has a rule for one more enemy): no one order, so each keeps its own.
+        var ends = new Dictionary<(string Leaf, string Goal, string Name), List<HksChunk.Function>>();
+        foreach (var binder in files)
+            foreach (var rivals in binder.SelectMany(s => made(s.Chunk).Select(m => (s.Leaf, m.Key, m.Function))).GroupBy(m => m.Key))
+                if (rivals.DistinctBy(r => r.Leaf).Count() > 1)
+                    foreach (var r in rivals.DistinctBy(r => r.Leaf))
+                    {
+                        var key = (r.Leaf, r.Key.Goal, r.Key.Name);
+                        if (!ends.TryGetValue(key, out var list))
+                            ends[key] = list = [];
+                        list.Add(rivals.Last().Function);
+                    }
+        var last = ends.Where(e => e.Value.All(f => HksChunk.SameCode(f, e.Value[0]))).ToDictionary(e => e.Key, e => e.Value[0]);
+        // Every copy of the script, whichever map's the port picks.
+        foreach (var s in files.SelectMany(b => b))
+        {
+            bool changed = false;
+            foreach (var (key, function) in made(s.Chunk).ToList())
+                if (last.TryGetValue((s.Leaf, key.Goal, key.Name), out var with) && !HksChunk.SameCode(function, with) && s.Chunk.Replace(function, with))
+                {
+                    changed = true;
+                    _replaced.Add($"{s.Leaf}: {(key.Goal.Length > 0 ? key.Goal + "." : "")}{key.Name}");
+                }
+            if (changed)
+                s.File.Bytes = s.Chunk.Write();
+        }
+    }
+
+    /// <summary>A DS3 function brought into aicommon under a name of the port's own, with what it needs.</summary>
+    private void LiftAs(string name, Script from, HksChunk.Function function)
+    {
+        if (!_lifted.TryGetValue(from, out var list))
+            _lifted[from] = list = [];
+        list.Add((name, function));
+        _liftedNames.Add(name);
+        Needs(HksChunk.ReadGlobals(function), new HashSet<string>(StringComparer.Ordinal) { name },
+            function.All().SelectMany(f => f.Constants).Select(c => c.AsString).OfType<string>(), $"{from.Leaf} ({name})", null);
     }
 
     /// <summary>
@@ -334,9 +443,7 @@ public sealed class AiPort
     {
         var (bytes, compression) = er.ReadWithCompression(CommonPath);
         var erCommon = BND4.Read(bytes);
-        var binders = ds3.Entries.Select(e => e.Path).OfType<string>()
-            .Where(p => p.StartsWith("/script/", StringComparison.OrdinalIgnoreCase) && p.EndsWith(".luabnd.dcx", StringComparison.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(BinderOrder).ThenBy(p => p, StringComparer.OrdinalIgnoreCase)
+        var binders = ScriptPaths(ds3).OrderBy(BinderOrder).ThenBy(p => p, StringComparer.OrdinalIgnoreCase)
             .Select(p => (p, BND4.Read(ds3.Read(p)))).ToList();
         if (!binders.Any(b => b.p.Contains("aicommon", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("DS3's /script/aicommon.luabnd.dcx was not found");
@@ -492,7 +599,7 @@ public sealed class AiPort
         Needs(script);
         var ids = registered.Select(r => ((int)_ds3Goals[r.Key], r.Value)).Append((ds3Goal, er)).ToList();
         _battleScripts[script] = (BattlePath(er), ids);
-        _outputs.Add((BattlePath(er), () => MakeBinder(script, $"{er:D6}_battle", ids)));
+        _outputs.Add((BattlePath(er), () => MakeBinder(script, BattlePath(er), $"{er:D6}_battle", ids)));
         return (er, er == ds3Goal ? "" : $"goal {ds3Goal} is {er} in Elden Ring");
     }
 
@@ -509,7 +616,11 @@ public sealed class AiPort
     private (int? Er, string Note) PortLogicUncached(int ds3Logic)
     {
         var name = _ds3Logics.FirstOrDefault(l => (int)l.Value == ds3Logic).Key;
-        if (name is not null && _erLogics.TryGetValue(name, out var same) && (int)same == ds3Logic)
+        // Elden Ring's list still names logics it has no script for: DS3's Massive Giant Slaves (302100, the two in the
+        // Cathedral of the Deep) were left to one, had no logic at all and only stood there. Those are DS3's to bring.
+        bool listed = name is not null && _erLogics.TryGetValue(name, out var same) && (int)same == ds3Logic,
+            scripted = _erHas(LogicPath(ds3Logic)) || _erLeaves.Contains($"{ds3Logic:D6}_logic.lua");
+        if (listed && scripted)
             return (ds3Logic, "");
         var script = _ds3.FirstOrDefault(s => s.Leaf.Equals($"{ds3Logic:D6}_logic.lua", StringComparison.OrdinalIgnoreCase))
                      ?? _ds3.FirstOrDefault(s => s.Info.Any(g => g.ID == ds3Logic && g.LogicInterrupt));
@@ -517,16 +628,23 @@ public sealed class AiPort
             return (null, $"no DS3 script for logic {ds3Logic}");
         if (Clash(script) is { } clash)
             return (null, $"{script.Leaf} would replace Elden Ring's {clash}");
-        if (name is not null && _erLogics.ContainsKey(name))
+        if (name is not null && _erLogics.ContainsKey(name) && !listed)
             return (null, $"Elden Ring's {name} is another logic");
         int er = ds3Logic;
-        if (_takenLogics.Contains(er) || _erHas(LogicPath(er)))
+        if (listed)
+            _listedOnly.Add($"{name}={er}");
+        else if (_takenLogics.Contains(er) || _erHas(LogicPath(er)))
             er = Enumerable.Range(FirstRemapped, LastRemapped - FirstRemapped + 1).First(n => !_takenLogics.Contains(n) && !_erHas(LogicPath(n)));
         _takenLogics.Add(er);
-        if (name is not null)
+        if (name is not null && !listed)
             _newLogics[name] = er;
         Needs(script);
-        _outputs.Add((LogicPath(er), () => MakeBinder(script, $"{er:D6}_logic", [(ds3Logic, er)])));
+        if (script.Reads.Contains(OwnLogic.Shared) && OwnLogic.Calls.All(_erFunctions.ContainsKey))
+        {
+            _ownLogics.Add(script.Leaf);
+            _liftedNames.Add(OwnLogic.Name);
+        }
+        _outputs.Add((LogicPath(er), () => MakeBinder(script, LogicPath(er), $"{er:D6}_logic", [(ds3Logic, er)])));
         return (er, er == ds3Logic ? "" : $"logic {ds3Logic} is {er} in Elden Ring");
     }
 
@@ -597,6 +715,10 @@ public sealed class AiPort
                 && _ds3Goals.TryGetValue(g, out var named)
                 && _ds3.FirstOrDefault(d => !d.Common && d != self && d.Defines.Contains(g)) is { } definer)
                 ShareGoal(definer, (int)named, g, self.Leaf);
+            // ... or that one of DS3's common scripts defines (the bow goal of the knights of Lothric Castle). The number
+            // alone, which every script that names it can read, isn't the goal.
+            else if (self is not null && !_erGoals.ContainsKey(g) && _ds3Library.TryGetValue(g, out var common) && common != self && common.Defines.Contains(g) && !self.Defines.Contains(g))
+                AddLibrary(common);
             if (!own.Contains(g) && Differs(g) && LiftRenamed(g))
                 continue;
             if (own.Contains(g) || Defined(g))
@@ -633,6 +755,8 @@ public sealed class AiPort
                 _engineCalls.Add(name);
                 _liftedNames.Add(engineCall);
             }
+            else if (name == PersonMoves.Leap)
+                _liftedNames.Add(PersonMoves.Function);
             else if (Regex.IsMatch(name, "^[A-Z][A-Za-z0-9_]{3,}$") && !_erStrings.Contains(name) && !_ds3Assigned.Contains(name) && !Defined(name)
                 && !name.StartsWith("GOAL_", StringComparison.Ordinal))
                 Note(Unknown, name, by);
@@ -684,8 +808,37 @@ public sealed class AiPort
     public static readonly IReadOnlyDictionary<string, (int Given, double Added)> LongerCalls =
         new Dictionary<string, (int, double)> { ["ChangeEquipItem"] = (1, 0) };
 
+    /// <summary>
+    /// DS3's gestures by number and Elden Ring's gesture of the same name or meaning. A person's script asks for a gesture
+    /// with NPC_ATK_GestureNN, and in both games NN is the gesture's item less 9000, but the lists differ: DS3's 0 beckons and
+    /// 3 bows, Elden Ring's 0 bows and 3 curtsies, so the 49 people whose scripts gesture bowed where they beckon the player on and
+    /// curtsied where they bow. These are all the gestures DS3's people use (the names of both lists: Paramdex).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<int, int> Gestures = new Dictionary<int, int>
+    {
+        [0] = 14,   // Beckon
+        [3] = 0,    // Bow
+        [4] = 27,   // Jump for joy
+        [8] = 12,   // Point up: Point Upwards
+        [15] = 6,   // Welcome: Warm Welcome
+        [16] = 28,  // Joy: Triumphant Delight
+        [18] = 28,  // Rejoice: the same
+    };
+
+    private static readonly IReadOnlyDictionary<string, string> GestureNames =
+        Gestures.ToDictionary(g => $"NPC_ATK_Gesture{g.Key:00}", g => $"NPC_ATK_Gesture{g.Value:00}", StringComparer.Ordinal);
+
+    /// <summary>The ported logics that hand over to Elden Ring's shared one, by way of <see cref="OwnLogic"/>'s function.</summary>
+    private readonly SortedSet<string> _ownLogics = new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly SortedDictionary<string, int> _gestureRewrites = new(StringComparer.OrdinalIgnoreCase);
+
     private readonly SortedDictionary<string, int> _longerCallRewrites = new(StringComparer.OrdinalIgnoreCase);
     private int _longerCallsLeft;
+
+    /// <summary>People's leaping attacks (<see cref="PersonMoves"/>).</summary>
+    private readonly SortedDictionary<string, int> _leapRewrites = new(StringComparer.OrdinalIgnoreCase);
+    private int _leapsLeft;
 
     /// <summary>The engine calls of <see cref="EngineCalls"/> ported scripts make.</summary>
     private readonly SortedSet<string> _engineCalls = new(StringComparer.Ordinal);
@@ -762,12 +915,7 @@ public sealed class AiPort
         }
         var renamed = Ds3Prefix + name;
         _ds3Renamed[name] = renamed;
-        if (!_lifted.TryGetValue(found.Script, out var list))
-            _lifted[found.Script] = list = [];
-        list.Add((renamed, found.Function));
-        _liftedNames.Add(renamed);
-        Needs(HksChunk.ReadGlobals(found.Function), new HashSet<string>(StringComparer.Ordinal) { name },
-            found.Function.All().SelectMany(f => f.Constants).Select(c => c.AsString).OfType<string>(), $"{found.Script.Leaf} ({renamed})", null);
+        LiftAs(renamed, found.Script, found.Function);
         return true;
     }
 
@@ -832,12 +980,12 @@ public sealed class AiPort
     }
 
     /// <summary>A per-goal binder as Elden Ring ships them: the script (ID 1000), its .luagnl and, if it has any, its .luainfo entries.</summary>
-    private byte[] MakeBinder(Script s, string stem, IEnumerable<(int Ds3, int Er)> ids)
+    private byte[] MakeBinder(Script s, string path, string stem, IEnumerable<(int Ds3, int Er)> ids)
     {
         var map = ids.GroupBy(i => i.Ds3).ToDictionary(g => g.Key, g => g.First().Er);
         string dir = $@"N:\GR\data\INTERROOT_win64\script\ai\out\each\{stem}\{stem}";
         var bnd = NewBinder();
-        bnd.Files.Add(new BinderFile(SoulsFormats.Binder.FileFlags.Flag1, 1000, dir + ".lua", Renumbered(s.File.Bytes, s.Leaf)));
+        bnd.Files.Add(Flagged(path, bnd, new BinderFile(SoulsFormats.Binder.FileFlags.Flag1, 1000, dir + ".lua", Checked(Renumbered(s.File.Bytes, s.Leaf), s.Leaf))));
         var gnl = new LUAGNL(false, true);
         gnl.Globals.AddRange(s.AssignOrder);
         bnd.Files.Add(new BinderFile(SoulsFormats.Binder.FileFlags.Flag1, 1000000, dir + ".luagnl", gnl.Write()));
@@ -850,19 +998,54 @@ public sealed class AiPort
         return Compress(bnd.Write());
     }
 
+    /// <summary>The written scripts that name event flags of DS3's maps, which have no Elden Ring number yet.</summary>
+    private readonly List<(string Path, BND4 Binder, BinderFile Script)> _flagged = [];
+
+    private BinderFile Flagged(string path, BND4 binder, BinderFile script)
+    {
+        if (HksChunk.Is(script.Bytes) && MapNumbers.FlagsOf(HksChunk.Read(script.Bytes)).Count > 0)
+            _flagged.Add((path, binder, script));
+        return script;
+    }
+
     /// <summary>
-    /// A compiled script with the DS3 think rows and SpEffects
-    /// it checks for renumbered to the ported ones; the same bytes when none.
+    /// The binders of <see cref="Finish"/> whose scripts name DS3's event flags, again, with the numbers the converted map
+    /// scripts use for them (<paramref name="move"/>; <paramref name="found"/> gets them). The maps' step calls it once those
+    /// are settled (<see cref="Maps.MapEvents.EnemyFlags"/>).
+    /// </summary>
+    public List<(string Path, byte[] Bytes)> WithFlags(Func<int, int> move, IDictionary<int, int> found)
+    {
+        foreach (var (_, _, script) in _flagged)
+        {
+            var chunk = HksChunk.Read(script.Bytes);
+            if (MapNumbers.RenumberFlags(chunk, move, found) > 0)
+                script.Bytes = chunk.Write();
+        }
+        var changed = _flagged.GroupBy(f => f.Path).Select(g => (g.Key, Compress(g.First().Binder.Write()))).ToList();
+        _flagged.Clear();
+        return changed;
+    }
+
+    /// <summary>The Elden Ring row a DS3 person's think row stands on, for the scripts that ask which row they run under.</summary>
+    public void PersonThink(int ds3Think, int erThink) => _thinkIds.TryAdd(ds3Think, erThink);
+
+    /// <summary>
+    /// A compiled script with the DS3 think rows, SpEffects and places
+    /// it names renumbered to the ported ones; the same bytes when none.
     /// </summary>
     private byte[] Renumbered(byte[] bytes, string leaf)
     {
-        bool thinks = _thinkIds.Count > 0, effects = SpEffectPorted is not null;
+        bool thinks = _thinkIds.Count > 0;
         if (!HksChunk.Is(bytes))
             return bytes;
         var chunk = HksChunk.Read(bytes);
         int r = chunk.RenameGlobalReads(_ds3Renamed);
         if (r > 0)
             _renameRewrites[leaf] = r;
+        int o = _ownLogics.Contains(leaf) ? chunk.RenameGlobalReads(new Dictionary<string, string> { [OwnLogic.Shared] = OwnLogic.Name }) : 0;
+        int b = chunk.RenameGlobalReads(GestureNames);
+        if (b > 0)
+            _gestureRewrites[leaf] = b;
         int e = chunk.ReplaceMethodCalls(EngineCalls, out int left);
         _engineCallsLeft += left;
         if (e > 0)
@@ -871,22 +1054,30 @@ public sealed class AiPort
         _longerCallsLeft += refused;
         if (g > 0)
             _longerCallRewrites[leaf] = g;
+        int l = PersonMoves.Rewrite(chunk, out int otherwise);
+        _leapsLeft += otherwise;
+        if (l > 0)
+            _leapRewrites[leaf] = l;
         int n = thinks ? RenumberThinkIds(chunk, _thinkIds) : 0;
         if (n > 0)
             _thinkRewrites[leaf] = n;
         int m = 0;
-        if (effects)
+        if (SpEffectRow is { } rowOf)
         {
-            var found = new SortedSet<int>();
-            m = RenumberSpEffectIds(chunk, SpEffectPorted!, found, out int skipped);
+            var found = new SortedDictionary<int, int>();
+            m = RenumberSpEffectIds(chunk, rowOf, found, out int skipped);
             _spEffectSkipped += skipped;
             if (m > 0)
             {
                 _spEffectRewrites[leaf] = m;
-                _spEffectIds.UnionWith(found);
+                foreach (var (id, row) in found)
+                    (row == ChrEffects.SpEffectId(id) ? _spEffectIds : _itemEffectIds).Add(id);
             }
         }
-        return r + e + g + n + m == 0 ? bytes : chunk.Write();
+        int p = MapNumbers.Renumber(chunk, _places);
+        if (p > 0)
+            _placeRewrites[leaf] = p;
+        return r + o + b + e + g + l + n + m + p == 0 ? bytes : chunk.Write();
     }
 
     // Lua 5.0 instructions (the AI files' "\x1bLua" 0x50 header): opcode bits 0-5, C bits 6-14, B bits 15-23, A bits
@@ -897,51 +1088,49 @@ public sealed class AiPort
     private static int B(uint i) => (int)((i >> 15) & 0x1FF);
     private static int C(uint i) => (int)((i >> 6) & 0x1FF);
 
-    /// <summary>
-    /// Whether a target global names the script's own side: itself, its event target, its team leader or a friend
-    /// (not the player). TARGET_TEAM_LEADER is the enemy a helper serves: Pontiff Sulyvahn's spirit clone
-    /// (514010, BlackOldKingPhantom_Act30-32) checks Pontiff's 5025/5026/5033/10634 that way. Up to 1.0.567 those checks
-    /// kept DS3's numbers while Pontiff's moves put on the ported rows (700,000,000 + ID), so they were never true.
-    /// </summary>
-    public static bool OwnSide(string? target) =>
-        target is "TARGET_SELF" or "TARGET_EVENT" or "TARGET_TEAM_LEADER" || (target?.StartsWith("TARGET_FRI", StringComparison.Ordinal) ?? false);
-
-    private enum Field { Bx, B, C }
+    internal enum Field { Bx, B, C }
 
     /// <summary>
-    /// Renumbers the DS3 SpEffect IDs the chunk's scripts check on their own side to <see cref="ChrEffects.SpEffectId"/>:
+    /// Renumbers the DS3 SpEffect IDs the chunk's scripts ask about to <paramref name="rowOf"/>'s rows:
     /// <list type="bullet">
-    /// <item>the ID argument of <see cref="SpEffectCalls"/> (self:HasSpecialEffectId(TARGET_SELF, 5020)) when the target
-    /// is TARGET_SELF / TARGET_EVENT / TARGET_TEAM_LEADER / TARGET_FRI*, both loaded inside the call (a global and a number constant);</item>
-    /// <item>a number compared with <see cref="InterruptCall"/>'s result (== 13020) when the chunk observes that ID only
-    /// on its own side.</item>
+    /// <item>the ID argument of <see cref="SpEffectCalls"/> (self:HasSpecialEffectId(TARGET_SELF, 5020)), loaded inside the
+    /// call as a number constant;</item>
+    /// <item>a number compared with <see cref="InterruptCall"/>'s result (== 13020) when the chunk observes that ID.</item>
     /// </list>
+    /// It makes no difference who is asked about. Up to PR #607 only the script's own side was renumbered (itself, its event
+    /// target, its leader, its friends) and a question about the opponent kept DS3's number, as if the player still carried
+    /// DS3's effects: Gundyr never followed up on a hit that marked the player (12301, 12302), Midir's bridge fire (16571 to
+    /// 16576) went unseen, the crabs of the Road of Sacrifices never knew anyone in their water.
     /// Only the instructions that pass the ID are changed: a number constant the function also uses for something else
     /// (an animation ID) keeps its value there, the ported number becomes a constant of its own. Returns how many
-    /// instructions changed; <paramref name="found"/> gets the DS3 IDs, <paramref name="skipped"/> counts comparisons
-    /// left alone because the new constant couldn't be named by the instruction.
+    /// instructions changed; <paramref name="found"/> gets the DS3 IDs and their rows, <paramref name="skipped"/> counts
+    /// comparisons left alone because the new constant couldn't be named by the instruction.
     /// </summary>
-    public static int RenumberSpEffectIds(HksChunk chunk, Func<int, bool> ported, ISet<int>? found, out int skipped)
+    public static int RenumberSpEffectIds(HksChunk chunk, Func<int, int?> rowOf, IDictionary<int, int>? found, out int skipped)
+    {
+        var (calls, compares) = Asked(chunk);
+        int Row(int id) => rowOf(id) is { } row && row != id ? row : -1;
+        var observed = calls.Where(c => c.Observe).Select(c => c.Id).ToHashSet();
+        var edits = calls.Select(c => (c.F, c.At, c.Field, c.Id))
+            .Concat(compares.Where(c => observed.Contains(c.Id)))
+            .Where(e => Row(e.Id) > 0).Distinct().ToList();
+        return Rewrite(edits, Row, found, out skipped);
+    }
+
+    /// <summary>
+    /// Gives the instructions named another number: in the constant itself where nothing else of the function uses it, else in
+    /// a constant of its own. Returns how many changed.
+    /// </summary>
+    internal static int Rewrite(IEnumerable<(HksChunk.Function F, int At, Field Field, int Id)> edits, Func<int, int> row, IDictionary<int, int>? found, out int skipped)
     {
         skipped = 0;
-        var functions = chunk.Main.All().Where(f => f.Constants.Any(c => c.AsString is { } s && (SpEffectCalls.Contains(s) || s == InterruptCall))).ToList();
-        var calls = new List<(HksChunk.Function F, int At, Field Field, int Id, bool Own, bool Observe)>();
-        var compares = new List<(HksChunk.Function F, int At, Field Field, int Id)>();
-        foreach (var f in functions)
-            Scan(f, calls, compares);
-        bool Portable(int id) => id is > 0 and < 300_000_000 && ported(id);
-        var observedOwn = calls.Where(c => c.Observe && c.Own).Select(c => c.Id).ToHashSet();
-        var observedOther = calls.Where(c => c.Observe && !c.Own).Select(c => c.Id).ToHashSet();
-        var edits = calls.Where(c => c.Own && Portable(c.Id)).Select(c => (c.F, c.At, c.Field, c.Id))
-            .Concat(compares.Where(c => observedOwn.Contains(c.Id) && !observedOther.Contains(c.Id) && Portable(c.Id)))
-            .Distinct().ToList();
         int n = 0;
         foreach (var group in edits.GroupBy(e => e.F))
         {
             var f = group.Key;
             foreach (var byConstant in group.GroupBy(e => KIndex(f.Instructions[e.At], e.Field)))
             {
-                int k = byConstant.Key, id = byConstant.First().Id, newId = ChrEffects.SpEffectId(id);
+                int k = byConstant.Key, id = byConstant.First().Id, newId = row(id);
                 int uses = Uses(f, k);
                 int target;
                 if (uses == byConstant.Count())
@@ -976,13 +1165,34 @@ public sealed class AiPort
                         };
                         f.Instructions[e.At] = code;
                     }
-                    found?.Add(e.Id);
+                    if (found is not null)
+                        found[e.Id] = newId;
                     n++;
                 }
             }
         }
         return n;
     }
+
+    private static (List<(HksChunk.Function F, int At, Field Field, int Id, bool Observe)> Calls, List<(HksChunk.Function F, int At, Field Field, int Id)> Compares) Asked(HksChunk chunk)
+    {
+        var calls = new List<(HksChunk.Function, int, Field, int, bool)>();
+        var compares = new List<(HksChunk.Function, int, Field, int)>();
+        foreach (var f in chunk.Main.All().Where(f => f.Constants.Any(c => c.AsString is { } s && (SpEffectCalls.Contains(s) || s == InterruptCall))))
+            Scan(f, calls, compares);
+        return (calls, compares);
+    }
+
+    /// <summary>The DS3 SpEffects the scripts of these files ask about, of anyone.</summary>
+    public static SortedSet<int> AskedEffects(IEnumerable<BND4> scripts) =>
+        [.. scripts.SelectMany(b => b.Files).Where(f => HksChunk.Is(f.Bytes)).SelectMany(f => Asked(HksChunk.Read(f.Bytes)).Calls).Select(c => c.Id)];
+
+    /// <summary>The same for all of DS3's AI scripts.</summary>
+    public static SortedSet<int> AskedEffects(GameArchives ds3) => AskedEffects(ScriptPaths(ds3).Select(p => BND4.Read(ds3.Read(p))));
+
+    private static IEnumerable<string> ScriptPaths(GameArchives ds3) => ds3.Entries.Select(e => e.Path).OfType<string>()
+        .Where(p => p.StartsWith("/script/", StringComparison.OrdinalIgnoreCase) && p.EndsWith(".luabnd.dcx", StringComparison.OrdinalIgnoreCase))
+        .Distinct(StringComparer.OrdinalIgnoreCase);
 
     private static int KIndex(uint code, Field field) => field switch { Field.Bx => HksChunk.Bx(code), Field.B => B(code) - MaxStack, _ => C(code) - MaxStack };
 
@@ -1005,7 +1215,7 @@ public sealed class AiPort
 
     // One pass over the function's instructions, in order, knowing for each register what last wrote it: a global
     // (GETGLOBAL), a number constant (LOADK), a method looked up by SELF, or InterruptCall's result.
-    private static void Scan(HksChunk.Function f, List<(HksChunk.Function, int, Field, int, bool, bool)> calls, List<(HksChunk.Function, int, Field, int)> compares)
+    private static void Scan(HksChunk.Function f, List<(HksChunk.Function, int, Field, int, bool)> calls, List<(HksChunk.Function, int, Field, int)> compares)
     {
         const int Regs = 256;
         var global = new string?[Regs];
@@ -1073,7 +1283,7 @@ public sealed class AiPort
                     int self = written[a];
                     if (name is not null && SpEffectCalls.Contains(name) && (b == 0 || b >= 4) && a + 3 < Regs
                         && loadK[a + 3] is var at and >= 0 && at > self && written[a + 2] > self && Number(HksChunk.Bx(f.Instructions[at])) is { } id)
-                        calls.Add((f, at, Field.Bx, id, OwnSide(global[a + 2]), name == ObserveCall));
+                        calls.Add((f, at, Field.Bx, id, name == ObserveCall));
                     ClearFrom(a);
                     if (name == InterruptCall && c != 1)
                     {
@@ -1142,7 +1352,7 @@ public sealed class AiPort
             .OrderBy(s => _battleScripts[s].Path, StringComparer.Ordinal).ToList();
         var outputs = _outputs.Select(o => (o.Path, o.Bytes())).ToList();
         var orders = MarchingOrders();
-        if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0 && shared.Count == 0 && orders.Count == 0 && !_pathActs)
+        if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0 && shared.Count == 0 && orders.Count == 0 && !_pathActs && !_mimicsReturn && !_fights && !_finds && !_passed && !_idles && !_reacts)
             return outputs;
         var bnd = _erCommon;
         var goalFile = bnd.Files.First(f => ItemText.Leaf(f.Name).Equals("goal_list.lua", StringComparison.OrdinalIgnoreCase));
@@ -1170,6 +1380,16 @@ public sealed class AiPort
             bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + "engine_calls_ds3.lua", HksChunk.Lifted(goals, functions).Write()));
             added.AddRange(functions.Select(f => f.Item1));
         }
+        if (_liftedNames.Contains(PersonMoves.Function))
+        {
+            bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + "person_moves_ds3.lua", HksChunk.Lifted(goals, [(PersonMoves.Function, PersonMoves.Build(goals.Main))]).Write()));
+            added.Add(PersonMoves.Function);
+        }
+        if (_ownLogics.Count > 0)
+        {
+            bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + "own_logic_ds3.lua", HksChunk.Lifted(goals, [(OwnLogic.Name, OwnLogic.Build(goals.Main))]).Write()));
+            added.Add(OwnLogic.Name);
+        }
         // Lifted functions before the DS3 files that came along whole: those files' main chunks call some of them as they
         // load (Gunda_battle.lua registers Gundyr's goal with RegisterTableGoal), and the binder loads in ID order. Up to
         // 2026-11-27 the lifted files came last, a nil call stopped Gunda_battle.lua loading, and Gundyr stood still.
@@ -1177,12 +1397,12 @@ public sealed class AiPort
         foreach (var (source, functions) in _lifted.OrderBy(l => l.Key.Common ? 0 : 1).ThenBy(l => l.Key.Leaf, StringComparer.OrdinalIgnoreCase))
         {
             var leaf = Path.GetFileNameWithoutExtension(source.Leaf) + "_ds3.lua";
-            bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + leaf, Renumbered(HksChunk.Lifted(source.Chunk, functions).Write(), leaf)));
+            bnd.Files.Add(Flagged(CommonPath, bnd, new BinderFile(goalFile.Flags, id++, dir + leaf, Renumbered(HksChunk.Lifted(source.Chunk, functions).Write(), leaf))));
             added.AddRange(functions.Select(f => f.Name));
         }
         foreach (var lib in _libraries.OrderBy(l => l.File.ID))
         {
-            bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + lib.Leaf, Renumbered(lib.File.Bytes, lib.Leaf)));
+            bnd.Files.Add(Flagged(CommonPath, bnd, new BinderFile(goalFile.Flags, id++, dir + lib.Leaf, Renumbered(lib.File.Bytes, lib.Leaf))));
             added.AddRange(lib.AssignOrder);
         }
         // Goals another script switches to (ShareGoal): after the libraries, whose functions they call as they load.
@@ -1190,7 +1410,7 @@ public sealed class AiPort
         {
             var leaf = _erLeaves.Contains(s.Leaf) || bnd.Files.Any(f => ItemText.Leaf(f.Name).Equals(s.Leaf, StringComparison.OrdinalIgnoreCase))
                 ? Path.GetFileNameWithoutExtension(s.Leaf) + "_ds3.lua" : s.Leaf;
-            bnd.Files.Add(new BinderFile(goalFile.Flags, id++, dir + leaf, Renumbered(s.File.Bytes, s.Leaf)));
+            bnd.Files.Add(Flagged(CommonPath, bnd, new BinderFile(goalFile.Flags, id++, dir + leaf, Renumbered(s.File.Bytes, s.Leaf))));
             added.AddRange(s.AssignOrder);
         }
         // The marching orders of DS3's groups (GroupLeaders): the engine calls them by name.
@@ -1222,6 +1442,8 @@ public sealed class AiPort
             }
             infoFile.Bytes = _erInfo.Write();
         }
+        foreach (var f in bnd.Files)
+            Checked(f.Bytes, ItemText.Leaf(f.Name));
         outputs.Add((CommonPath, Compress(bnd.Write())));
         return outputs;
     }
@@ -1249,6 +1471,16 @@ public sealed class AiPort
 
     private readonly List<string> _orderNotes = [];
 
+    /// <summary>Notes what the game would refuse of a script the port writes (<see cref="LuaCheck"/>); hands the script on as it is.</summary>
+    private byte[] Checked(byte[] script, string leaf)
+    {
+        if (HksChunk.Is(script) && LuaCheck.Refused(HksChunk.Read(script)).FirstOrDefault() is { } refused)
+            _refused.Add($"{leaf}: {refused}");
+        return script;
+    }
+
+    private readonly SortedSet<string> _refused = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Work\reports\enemy-ai.tsv: one line per ported NpcThinkParam row, then what was added and what is missing.</summary>
     public IEnumerable<string> ReportLines()
     {
@@ -1263,16 +1495,39 @@ public sealed class AiPort
         yield return $"# {_longerCallRewrites.Values.Sum()} calls in {_longerCallRewrites.Count} scripts given the value Elden Ring asks for on top of DS3's ({string.Join(", ", LongerCalls.Keys)}): " +
                      $"{string.Join(", ", _longerCallRewrites.Select(r => $"{r.Key} ({r.Value})"))}" +
                      (_longerCallsLeft > 0 ? $"; FAIL {_longerCallsLeft} calls with another number of values (HksChunk.AddArguments): Elden Ring refuses them and those scripts stop there" : "");
+        yield return $"# {_ownLogics.Count} logics of DS3's own start as Elden Ring's common one does (notes cleared, ladders, falls, sleep): {string.Join(", ", _ownLogics)}";
+        yield return $"# {_replaced.Count} DS3 functions another script of the same map replaces, ported as the last one: {string.Join(", ", _replaced)}";
+        yield return $"# {_gestureRewrites.Values.Sum()} gestures in {_gestureRewrites.Count} people's scripts asked for by Elden Ring's number for DS3's gesture: {string.Join(", ", _gestureRewrites.Select(r => $"{r.Key} ({r.Value})"))}";
+        yield return $"# {_leapRewrites.Values.Sum()} leaping attacks in {_leapRewrites.Count} people's scripts done as Elden Ring's people do them, a jump and a strong attack" +
+                     (_leapsLeft > 0 ? $"; {_leapsLeft} of a shape the port can't replace (HksChunk.CallInstead): a strong attack where they stand" : "");
         yield return _pathActs ? "# DS3's acts for a way that ends short of the target (wait, walk about) added to Elden Ring's shared scripts"
             : $"# {PathActs.Leaf} doesn't hold the functions expected: enemies that can't reach their target carry on as if they could";
+        yield return _fights ? "# DS3's enemies turn back from a chase by their own row's distances, and its giant crabs leave you alone on dry land until they are hurt, and without a target they look again after their row's time (mostly a second), not after thirty (added to Elden Ring's shared fight logic)"
+            : $"# FAIL {PathActs.Leaf}: Elden Ring's shared fight logic isn't the one expected, DS3's enemies chase you as far as Elden Ring's do and its giant crabs come for you on dry land too";
+        yield return _finds ? "# DS3's enemies that see you from farther away than they fight walk up, run up, stare or back away, and they do DS3's about a noise or a target they remember (added to Elden Ring's shared fight logic)"
+            : $"# FAIL {PathActs.Leaf}: Elden Ring's shared fight logic isn't the one expected, DS3's enemies do nothing about you until you are near enough to fight";
+        yield return _passed ? "# DS3's enemies below a ledge you stand on stay there instead of running for cover or charging when hit, and the map script's orders reach their own scripts, not Elden Ring's shared one"
+            : $"# FAIL {PathActs.Leaf}, {OnlyEldenRing.TopLeaf} or {OnlyEldenRing.CommonLogicLeaf} isn't the one expected: DS3's enemies below a ledge run for cover or charge when hit, or walk home when their map's script gives them an order";
+        yield return _mimicsReturn ? $"# mimics left alone go back into their chest: Elden Ring's shared idle script asks about the ported mark ({BackToChest})"
+            : $"# FAIL {IdleActs.Leaf} doesn't ask about {BackToChest}: mimics left alone don't go back into their chest";
+        yield return _idles ? "# DS3's enemies without a fight keep close to their place in a marching group, leave it when their map's script tells them to and wander no farther than DS3's, and settle where a way home ends short (added to Elden Ring's shared idle script)"
+            : $"# FAIL {IdleActs.Leaf} isn't the one expected: DS3's enemies march by fits and starts, stay in their group when their map's script sends them away and wander 12 m from their spot";
+        yield return _refused.Count == 0 ? "# Every script passes the check Elden Ring does when it loads it"
+            : $"# FAIL {_refused.Count} scripts Elden Ring refuses to load, their enemies stand still: {string.Join("; ", _refused)}";
+        yield return _reacts ? "# DS3's enemies that change their plan in answer to something begin the new one at once, also where their script calls it no answer (added to Elden Ring's shared goal script)"
+            : $"# FAIL {Reactions.Leaf} isn't the one expected: some of DS3's enemies finish what they were doing before they react";
+        yield return $"# {_listedOnly.Count} logics Elden Ring lists but has no script for, brought from DS3: {string.Join(", ", _listedOnly)}";
         yield return $"# {_orderNotes.Count} DS3 marching orders of groups added to aicommon: {string.Join(", ", _orderNotes)}";
         yield return $"# {_sharedNotes.Count} goals another script switches to, also loaded with aicommon: {string.Join(", ", _sharedNotes)}";
         yield return $"# {_newGoals.Count} goal numbers added to goal_list: {string.Join(", ", _newGoals.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";
         yield return $"# {_newLogics.Count} logic numbers added to logic_list: {string.Join(", ", _newLogics.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";
+        yield return $"# {_places.Count} places of DS3's maps the scripts name, renumbered to the ported maps' in {_placeRewrites.Count} scripts: {string.Join(", ", _placeRewrites.Select(r => $"{r.Key} ({r.Value})"))}";
+        yield return _summonsStay ? "# summoned phantoms come back to you from 15 m away, as in DS3 (added to the goal both games share)"
+            : $"# FAIL {SummonRules.Leaf} isn't the one expected: summoned phantoms leave you behind up to 70 m, as Elden Ring's do";
         yield return $"# DS3 think rows the scripts check for ({ThinkCall}), renumbered to the ported rows in {_thinkRewrites.Count} scripts: {string.Join(", ", _thinkRewrites.Select(r => $"{r.Key} ({r.Value})"))}";
-        yield return SpEffectPorted is null
+        yield return SpEffectRow is null
                 ? "# DS3 SpEffects the scripts check for kept as DS3's: the enemy effect port is off, no ported rows to point at"
-                : $"# {_spEffectIds.Count} DS3 SpEffects the scripts check on themselves / their event target / friends, renumbered to the ported rows (700,000,000 + ID) in {_spEffectRewrites.Count} scripts" +
+                : $"# {_spEffectIds.Count} DS3 SpEffects the scripts ask about, renumbered to the ported rows (700,000,000 + ID) and {_itemEffectIds.Count} to the rows of what gives them (items, spells, weapon moves, Elden Ring's own: {string.Join(", ", _itemEffectIds)}) in {_spEffectRewrites.Count} scripts" +
                   $"{(_spEffectSkipped > 0 ? $" ({_spEffectSkipped} comparisons left as DS3's: no room for the constant)" : "")}: " +
                   $"{string.Join(", ", _spEffectRewrites.Select(r => $"{r.Key} ({r.Value})"))}; IDs {string.Join(", ", _spEffectIds)}";
         foreach (var (what, by) in Missing)
@@ -1396,7 +1651,19 @@ public sealed class AiPort
             var to = row.Cells[at];
             if (cell.Value is byte[] || to.Value is byte[] || IsDecimal(cell.Value) != IsDecimal(to.Value))
                 continue;
-            try { to.Value = Convert.ChangeType(cell.Value, to.Value.GetType()); }
+            try
+            {
+                to.Value = (cell.Value, to.Value) switch
+                {
+                    // The same bytes where only the sign is another: DS3's -1 in a distance is Elden Ring's 65535, no limit
+                    // (Irithyll's Fire Witches never turn back from a chase). It didn't fit, so the template's stayed.
+                    (short v, ushort) => unchecked((ushort)v),
+                    (ushort v, short) => unchecked((short)v),
+                    (sbyte v, byte) => unchecked((byte)v),
+                    (byte v, sbyte) => unchecked((sbyte)v),
+                    _ => Convert.ChangeType(cell.Value, to.Value.GetType()),
+                };
+            }
             catch (Exception e) when (e is InvalidCastException or OverflowException or FormatException) { }
         }
     }
@@ -1443,13 +1710,14 @@ public sealed class AiPort
         // Ring dropped FIND for two search levels (SEARCH, SEARCH2) read as goalAction_ToSearchLv1 / Lv2 (29, 30). The
         // ported row kept the template's search actions (Elden Ring's, 15 / 16 on the 50 rows built on trolls and
         // dragons), so a DS3 enemy that half noticed the player went searching the way its Elden Ring template does.
-        // Now the first search level takes DS3's caution action and the second DS3's find action.
+        // Now the first search level takes DS3's caution action and the second DS3's find action, marked as a ported
+        // enemy's (FindStep): the shared logic acts by it when the enemy sees you from farther away than it fights.
         double? Action(string name) => Cell(ds3, name)?.Value is { } v and not byte[]
             ? System.Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture) : null;
         if (Action("goalAction_ToCaution") is { } caution)
             SetCell(row, "goalAction_ToSearchLv1", caution);
         if (Action("goalAction_ToFind") is { } find)
-            SetCell(row, "goalAction_ToSearchLv2", find);
+            SetCell(row, "goalAction_ToSearchLv2", FindStep.Of((int)find));
         // The rest of DS3's row under the names Paramdex gives other fields, by place (each is 4 bytes further in Elden
         // Ring). Both programs' tables behind GetExcelParam prove the three actions (DS3 +0xe35800, Elden Ring
         // +0xd44a4d: 24 ToDisappear 0x9A / 0x9E, 26 ToCautionImportant 0x8F / 0x93, 28 ToNormal 0x9B / 0x9F), and both
@@ -1465,10 +1733,13 @@ public sealed class AiPort
         SetCell(row, "actTypeOnNonBtlFailedPath", Ds3Float("Unk3") is { } about ? BitConverter.SingleToInt32Bits(about) & 0xFF : 0);
         SetCell(row, "disableLocalSteering", Cell(ds3, "Unk4")?.Value is short straight ? straight >> 8 & 0xFF : 0);
         // Whether it drops off ledges. DS3 marks the ground at a ledge (navmesh face data 0x40) and lets an enemy onto it
-        // by enableNaviFlg_Edge once it searches or fights, and by EdgeOrdinary before that (+0x3c0273; off in every
-        // row). Elden Ring asks at the drop itself (+0x2e2e57), with one field for either state: 0 never, 1 at a cost, 2 freely.
+        // by enableNaviFlg_Edge once it searches or fights, and by the last bit of the same byte before that (+0x3c0273).
+        // Paramdex's DS3 def calls that bit "reserve0" and the one before it "EdgeOrdinary"; Elden Ring's names, by place,
+        // are Edge_Ordinary and Lava. It is on for 743 of DS3's 749 rows (up to PR 691 the wrong bit was read, off in every
+        // row, so no unalerted enemy ever dropped off a ledge: on its way home, or on its rounds). Elden Ring asks at the
+        // drop itself (+0x2e2e57), with one field for either state: 0 never, 1 at a cost, 2 freely.
         SetCell(row, "useFall_onSearchBattle", Action("enableNaviFlg_Edge") > 0 ? 2 : 0);
-        SetCell(row, "useFall_onNormalCaution", Action("enableNaviFlg_EdgeOrdinary") > 0 ? 2 : 0);
+        SetCell(row, "useFall_onNormalCaution", Action("enableNaviFlg_reserve0") > 0 ? 2 : 0);
     }
 
     private static PARAM.Cell? Cell(PARAM.Row row, string name) =>

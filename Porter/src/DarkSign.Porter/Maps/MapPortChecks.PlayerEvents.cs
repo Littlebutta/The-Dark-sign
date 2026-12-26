@@ -13,7 +13,7 @@ public static partial class MapPortChecks
         yield return ("player event animations: animations passed into an event are read from the lines that start it (the level-up kneel 90250, stand-up 90260); other entities aren't", PlayerEventScripted);
         yield return ("player event animations: DS3's graph gives each state's end behaviour, clip mode and hand-over (kneel 90250 -> kneeling loop 90270)", PlayerEventDs3Graph);
         yield return ("player event animations: the plan follows DS3's hand-overs and leaves alone what Elden Ring has a state for", PlayerEventPlan);
-        yield return ("player event animations: DS3's events come over where both games read them alike; SpEffects move to their ported rows; sounds stay out", PlayerEventEvents);
+        yield return ("player event animations: DS3's events come over where both games read them alike; SpEffects move to their ported rows; a sound with nothing to lay it out like stays out", PlayerEventEvents);
         yield return ("player event animations: new events are added at the end of the game's event name list, the rest left byte for byte (unlisted events never start their state, 1.0.739 no kneel)", PlayerEventNameList);
         yield return ("player event animations: a script line doesn't wait for an animation that ends in a held pose (the kneel 90250 -> loop 90270; 1.0.839 stayed kneeling)", PlayerEventHeldWaits);
         yield return ("people's event animations: a script line doesn't wait for a person's animation that ends in a held pose (the Fire Keeper's gesture 20000 -> loop 30000; 1.0.949 stayed in it)", PeopleHeldWaits);

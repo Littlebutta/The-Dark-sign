@@ -37,7 +37,7 @@ public static partial class MapPortChecks
             Enemy("c1000", Bonfires.TalkerNumber + 19, ""), // the last one a map can hold
             Enemy("c1000", Bonfires.TalkerNumber + 20, ""), // past the talkers: a dummy the scripts use
             Enemy("c7003", WaveRosters.FirstLocal, ""), // a wave roster copy of a boss freed from its room
-            Enemy("c7003", WaveRosters.LastLocal + 1, ""), // a roster group number, no roster enemy
+            Enemy("c7003", WaveRosters.LastPartnerLocal + 1, ""), // a ready circle's number, no roster enemy
             Enemy("c7003", 327, ""), // freed from a room collision, or a slip: warns
             Enemy("c7003", -1, ""), // no entity
             Enemy("c7003", 328, "h016100"), // on its floor
@@ -98,6 +98,8 @@ public static partial class MapPortChecks
         ]);
         Expect(map.PersonGoals.Count == 2 && map.PersonGoals[21800] == (21800, 10000) && map.PersonGoals[21700] == (null, 10000) && map.Count == 1,
             "person lines parse beside character lines");
+        var known = new Ds3Ids([], map, null);
+        Expect(known.Think(21800) == QuietStandIns.PersonRowBase + 21800 && known.Think(22240) is null, "a script that gives a person's think row names their copy");
         var thinkDef = new PARAMDEF { ParamType = "NPC_THINK_PARAM_ST", Fields = [] };
         thinkDef.Fields.Add(new PARAMDEF.Field(thinkDef, PARAMDEF.DefType.s32, "logicId") { Default = -1 });
         thinkDef.Fields.Add(new PARAMDEF.Field(thinkDef, PARAMDEF.DefType.s32, "battleGoalID") { Default = -1 });
@@ -375,6 +377,22 @@ public static partial class MapPortChecks
                && layout4.Msb.Parts.Enemies.First(e => e.EntityID == 45000100).BackupEventAnimID == -1,
             "a ported character waits in the pose DS3 has it wait in, an Elden Ring stand-in in none");
 
+        // Those DS3 never draws who have something to say: an altar and the crow, with their DS3 script; not a bonfire's own.
+        var speaking = SyntheticDs3();
+        speaking.Models.Enemies.Add(new MSB3.Model.Enemy { Name = "c1000" });
+        speaking.Models.Enemies.Add(new MSB3.Model.Enemy { Name = "c0100" });
+        foreach (var (name, entity, script) in new[] { ("c1000_0000", 4000950, 400000), ("c1000_0001", 4000790, 400380), ("c1000_0002", 4000795, 400390), ("c0100_0001", 4000705, 400395), ("c1000_0003", 4000796, 400999) })
+            speaking.Parts.Enemies.Add(new MSB3.Part.Enemy { Name = name, ModelName = name[..5], EntityID = entity, NPCParamID = 100000, TalkID = script, CollisionName = collision, Position = new Vector3(entity % 100, 2, 3) });
+        var layout5 = MsbPort.Convert(speaking, SyntheticHost(), Ds3Id, ErId);
+        int others = speaking.Parts.Enemies.Count - 5;
+        var result5 = EnemyPort.Place(speaking, layout5.Msb, Ds3Id, ErId, chooser, Describe, talk: TalkPort.Readable(Ds3Id, 400000, 400380, 400390, 400395));
+        var voices = layout5.Msb.Parts.Enemies.Where(e => e.ModelName == Bonfires.TalkerModel).ToList();
+        Expect(result5.People == 3 && layout5.Msb.Parts.Enemies.Count == others + 3 && voices.Select(v => v.EntityID).Order().SequenceEqual([45000705u, 45000790u, 45000795u]),
+            $"the altar, the crow and the scene's speaker stand, the bonfire's and one without a readable script don't ({string.Join(", ", voices.Select(v => v.EntityID))})");
+        Expect(voices.All(v => v is { NPCParamID: Bonfires.GraceNpc, ThinkParamID: Bonfires.GraceThink, CharaInitID: -1 } && v.TalkID % 1_000_000 is 400380 or 400390 or 400395 && v.Name != "" && v.CollisionPartName != "")
+               && voices.Select(v => v.TalkID).Distinct().Count() == 3 && voices.Single(v => v.EntityID == 45000795).Position.X == 95,
+            "each on Elden Ring's invisible speaker, at DS3's spot, with its own DS3 script");
+
         // DS3's logic characters (platoon leader c0100, target dummies) get no Elden Ring enemy.
         Expect(EnemyPort.People.IsLogic("c0100", "Patrol Leader - Collective Patrol") && EnemyPort.People.IsLogic("c1240", "City Map Sniper Platoon target dummy character")
                && EnemyPort.People.IsLogic("c1000", "x") && !EnemyPort.People.IsLogic("c1240", "Lothric Knight"), "logic characters");
@@ -565,6 +583,13 @@ public static partial class MapPortChecks
         script.Events.AddRange([load, hawkwood, shared]);
         var toggled = EnemyPort.ScriptToggled([EMEVD.Read(script.Write())]);
         Expect(toggled.SetEquals([4000760, 4000761, 4000727, 4000770]), $"switched characters read: {string.Join(", ", toggled.Order())}");
+        // Another fighting style by script (Alva, 2004[19]), in a line of its own and through a shared event.
+        shared.Instructions.Add(new EMEVD.Instruction(2004, 19, new object[] { 0, 132051 }));
+        shared.Parameters.Add(new EMEVD.Parameter(1, 0, 0, 4));
+        load.Instructions.Add(new EMEVD.Instruction(2004, 19, new object[] { 5100172, 22240 }));
+        var styles = EnemyPort.StyleChanges([EMEVD.Read(script.Write())]);
+        Expect(styles.Count == 2 && styles[5100172].SequenceEqual([22240]) && styles[4000770].SequenceEqual([132051]) && !styles[4000760].Any(),
+            "the fighting styles scripts give are read by character");
         var warps = EnemyPort.EventWarps([EMEVD.Read(script.Write())]);
         Expect(warps.Count == 1 && warps[4000790] == 4004790, "EventWarps still reads warps only");
 

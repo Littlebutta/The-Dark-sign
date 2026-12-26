@@ -35,7 +35,25 @@ public sealed class PeopleStats
         ("isMultModeBoss", "isSoulGetByBoss"), ("isSoulGetByBoss", "isHitRumble"),
         ("isEnableNeckTurn", "isEnableNeckTurn"), ("disableIntiliazeDead", "disableInitializeDead"),
         ("isWeakA", "isWeakF"), // hollows, which some weapons hurt more (ChrPort.Ds3NpcRenames)
+        // The flask charges their death gives back (ChrPort.Ds3NpcRenames): invaders and hostile people 15 % for both.
+        ("EstusFlaskParamId", "estusFlaskRecoveryParamId"), ("HP&MP_RestoreId0", "estusFlaskLotPoint"),
+        ("HP_RestoreId0", "hpEstusFlaskLotPoint"), ("MP_RestoreId0", "mpEstusFlaskLotPoint"),
     ];
+
+    /// <summary>
+    /// How a person of the player's kind dodges and walks: as with a light (1), medium (2), heavy (3) or too heavy (4) load,
+    /// or with next to none (5). DS3's numbers are one lower (0 light, 1 medium on most, 2 heavy on Horace's and Lapp's twelve
+    /// rows; Paramdex: "spNpcType"): the function that turns them into the player's load is DS3 1.15.2 +0x63e780 and Elden Ring
+    /// 2.7.2 +0x68d930. The stand-in's stayed up to PR 640, and 30 of 80 people carried another load than in DS3.
+    /// </summary>
+    internal static int Weight(int ds3) => Math.Clamp(ds3 + 1, 1, 5);
+
+    /// <summary>
+    /// The PhantomParam row a co-op guest sees the host's people in (pale ghosts), where the row asks for it: DS3's
+    /// subPhantomParamId (76, on 88 rows of people), Elden Ring's WanderGhostPhantomId. Both programs read them in the same
+    /// function (DS3 +0x88a9da, Elden Ring +0x3f0ca0). 900 is the one row Elden Ring's own people use.
+    /// </summary>
+    internal const int GuestsGhost = 900;
 
     /// <summary>The effects Elden Ring's people talk with: their lips move by these.</summary>
     private static readonly HashSet<int> LipSync = [9630, 9631, 9632];
@@ -87,6 +105,11 @@ public sealed class PeopleStats
         ParamDefaults.Set(row, "nameId", (int)MapText.Name(Math.Max(0, ParamDefaults.Int(ds3, "NameId"))));
         foreach (var (from, to) in Fields)
             ParamDefaults.Copy(ds3, from, row, to);
+        ChrPort.SetCoopScaling(ds3, row); // most of DS3's people get no stronger with co-op partners; the stand-ins did
+        ParamDefaults.Set(row, "npcPlayerWeightType", Weight(ParamDefaults.Int(ds3, "spNpcType [ON_OFF]")));
+        ParamDefaults.Set(row, "WanderGhostPhantomId", ParamDefaults.Int(ds3, "subPhantomParamId") > 0 ? GuestsGhost : -1);
+        // No extra harm from a blow they did not see coming (ChrPort.NeutralFields).
+        ParamDefaults.Set(row, "isStealthTarget", 0);
         // A title under the name ("Volcano Manor Proprietress"): DS3 has none.
         ParamDefaults.Set(row, "roleNameId", -1);
         // The stand-in's own belongings are not theirs to drop.

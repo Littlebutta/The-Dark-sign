@@ -190,6 +190,16 @@ public sealed class Ds3DeathRules
         return rules;
     }
 
+    /// <summary>The events <see cref="AddTo"/> gives a map script and starts from its event 0 (the script is changed).</summary>
+    public List<EMEVD.Event> Events(EMEVD script, MSB3 msb, MapId map, Func<int, IEnumerable<int>> npcEffects)
+    {
+        var had = script.Events.ToHashSet();
+        AddTo(script, msb, map, npcEffects);
+        var started = script.Events.Where(e => e.ID == 0).SelectMany(e => e.Instructions)
+            .Where(i => i.Bank == 2000 && i.ID == 0 && i.ArgData.Length >= 8).Select(i => (long)BitConverter.ToUInt32(i.ArgData, 4)).ToHashSet();
+        return script.Events.Where(e => !had.Contains(e) && started.Contains(e.ID)).ToList();
+    }
+
     /// <summary>
     /// Adds the death events to one DS3 map script (DS3 format, before conversion) and starts them from its event 0.
     /// <paramref name="npcEffects"/>: a DS3 NpcParam row's SpEffects. Returns the number of characters given events.

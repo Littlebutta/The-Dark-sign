@@ -35,14 +35,18 @@ public static class Footfalls
 
     public static bool IsFoot(int dummy) => dummy is >= 400 and <= 409 or >= 420 and <= 429;
 
+    /// <summary>The feet of DS3's player (its own table, beside the characters': +0x45b3ab8, points 6 and 5).</summary>
+    public static bool IsPlayerFoot(int dummy) => dummy is 5 or 6;
+
     /// <summary>The feet of a DS3 model.</summary>
-    public static List<Foot> Feet(FLVER2 ds3Model)
+    public static List<Foot> Feet(FLVER2 ds3Model, Func<int, bool>? isFoot = null)
     {
+        isFoot ??= IsFoot;
         var bind = new Matrix4x4?[ds3Model.Nodes.Count];
         Matrix4x4 World(int i) => bind[i] ??= ds3Model.Nodes[i].ParentIndex is >= 0 and var parent && parent != i
             ? ds3Model.Nodes[i].ComputeLocalTransform() * World(parent) : ds3Model.Nodes[i].ComputeLocalTransform();
         var feet = new List<Foot>();
-        foreach (var dummy in ds3Model.Dummies.Where(d => IsFoot(d.ReferenceID) && d.AttachBoneIndex >= 0 && d.AttachBoneIndex < ds3Model.Nodes.Count).DistinctBy(d => d.ReferenceID))
+        foreach (var dummy in ds3Model.Dummies.Where(d => isFoot(d.ReferenceID) && d.AttachBoneIndex >= 0 && d.AttachBoneIndex < ds3Model.Nodes.Count).DistinctBy(d => d.ReferenceID))
         {
             var place = dummy.ParentBoneIndex >= 0 && dummy.ParentBoneIndex < ds3Model.Nodes.Count ? Vector3.Transform(dummy.Position, World(dummy.ParentBoneIndex)) : dummy.Position;
             if (Matrix4x4.Invert(World(dummy.AttachBoneIndex), out var inverse))

@@ -32,12 +32,24 @@ public static class EnemySelfTest
         var shapes = new Dictionary<string, ChrPort.Shape> { ["c4300"] = human, ["c4310"] = human, ["c4410"] = dog, ["c3080"] = imp };
         // Behaviour variations stay five digits (both games' highest: Elden Ring 91000, DS3 99900). Up to 1.0.368 a
         // ported enemy got its character ID * 100 (Pontiff c7105 = 710500, rows 910500010...) and no hit found its row.
-        Check("attack variation: a ported enemy gets its character ID * 10, the next free one of its ten when taken, never six digits",
+        Check("attack variation: a ported enemy gets its character ID * 10, the next free one of its ten when taken, never six digits, else from 9001 and never a round hundred (the game answers for the other ninety-nine from there)",
             AttackParamPort.ChooseVariation(new HashSet<int>(), 7105 * 10) == 71050
             && AttackParamPort.ChooseVariation(new HashSet<int> { 70000 }, 7000 * 10) == 70001
             && AttackParamPort.ChooseVariation(new HashSet<int> { 71050 }, 7105 * 10) == 71051
-            && AttackParamPort.ChooseVariation(new HashSet<int>(), 7105 * 100) == 9000
+            && AttackParamPort.ChooseVariation(new HashSet<int>(), 7105 * 100) == 9001
             && AttackParamPort.RowId(2, 71050, 10) == 271050010 && AttackParamPort.RowId(2, 710500, 10) == -1);
+        PARAM.Row BehaviourRow(int id, int variation, int judge)
+        {
+            var def = new PARAMDEF { ParamType = "TEST" };
+            def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s32, "variationId"));
+            def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s32, "behaviorJudgeId"));
+            var row = new PARAM.Row(id, "", def);
+            row["variationId"].Value = variation;
+            row["behaviorJudgeId"].Value = judge;
+            return row;
+        }
+        Check("attack rows: a row an effect asks for by its own number (the Jailers' drain, 1090) isn't one of a move's",
+            AttackParamPort.Prefix(BehaviourRow(1090, 22300, 700)) == -1 && AttackParamPort.Prefix(BehaviourRow(222300798, 22300, 798)) == 2);
         // Material numbers as Elden Ring's models carry them (vanilla c4340: 0-12, 2, 14-17). DS3 leaves 0 in every
         // material, and up to 1.0.383 ported models kept those 0s: enemies drew untextured until frostbite redrew them.
         var numbered = new FLVER2();
@@ -245,6 +257,17 @@ public static class EnemySelfTest
                 dropFiles.SetEquals([(0, 3016), (1, 3016)]) && dropEntries.SetEquals([(0, 3016), (1, 3016)]));
             Check("stand-ins: with the templates' AI nothing is left out",
                 ChrStandIns.Drops([(0, 3016)], entries, _ => true, askedSet, null).Files.Count == 0);
+
+            // Moves the behaviour script looks for before it plays them: a stand-in would say yes where DS3 says no.
+            List<((int, int) Key, (int, int)? File, (int, int)? Borrows)> hits =
+                [((0, 8020), (0, 8020), null), ((0, 8030), (0, 8030), null), ((0, 8040), (0, 8020), null), ((0, 8700), (0, 8700), null), ((0, 8100), (0, 8100), null), ((0, 6000), null, (0, 8100))];
+            bool refused((int Section, int Id) k) => ChrStandIns.NewFlinch(k.Id) || ChrStandIns.AsksFirst(k.Id) && k.Id != 8020;
+            var (hitFiles, hitEntries) = ChrStandIns.Drops([(0, 8020), (0, 8030), (0, 8700), (0, 8100)], hits, _ => true, new HashSet<int>(), null, refused);
+            Check("moves the script looks for: Elden Ring's flinches and a stance break DS3 hasn't got go, one that plays another's file too, that file and one a move borrows whole stay",
+                hitFiles.SetEquals([(0, 8030), (0, 8700)]) && hitEntries.SetEquals([(0, 8030), (0, 8040), (0, 8700)]));
+            Check("moves the script looks for: 8030-8057 are Elden Ring's flinches; it looks for walks, turns, DS3's flinches, blows, twitches and deaths of a special kind, not for the fighting stance, a guard's hit, the still pose or the plain death",
+                ChrStandIns.NewFlinch(8030) && ChrStandIns.NewFlinch(8057) && !ChrStandIns.NewFlinch(8038) && !ChrStandIns.NewFlinch(8060) && !ChrStandIns.NewFlinch(8020)
+                && new[] { 0, 1020, 2002, 2300, 5010, 8000, 8023, 8101, 8140, 8703, 9000, 9322, 10010, 10061, 10110, 12010 }.All(ChrStandIns.AsksFirst) && !new[] { 20, 700, 3000, 6001, 8200, 8410, 8600, 9500, 10000, 10001, 12000 }.Any(ChrStandIns.AsksFirst));
         }
         var moveTae = new TAE { Format = TAE.TAEFormat.DS3, Animations = [] };
         var idleEvents = new List<TAE.Event> { new(0, 1, 16, 0, new byte[16], false) };
@@ -521,12 +544,20 @@ public static class EnemySelfTest
             ChrTae.Merge([new(0.8f, 0.9f, 0, 0, Jt(12), false), new(0.1f, 0.2f, 0, 0, Jt(7), false)], borrowed, new Dictionary<int, int> { [0] = 16 }, jtGroups, 2f, 2f,
                 lethalDropped: lethalDropped, standIn: true).Select(ChrTae.JumpTableId).SequenceEqual([7]) && lethalDropped.GetValueOrDefault(12) == 1
             && ChrTae.Merge([new(0.8f, 0.9f, 0, 0, Jt(12), false)], deathAnim, new Dictionary<int, int> { [0] = 16 }, jtGroups, 2f, 2f, standIn: true).Any(e => ChrTae.JumpTableId(e) == 12));
+        Check("TAE merge: DS3's camera flag 124, which would turn the body in Elden Ring, stays out; the turning flag 7 beside it comes along",
+            ChrTae.Merge([new(0f, 1f, 0, 0, Jt(124), false), new(0f, 1f, 0, 0, Jt(7), false)], borrowed, new Dictionary<int, int> { [0] = 16 }, jtGroups, 2f, 2f)
+                .Select(ChrTae.JumpTableId).SequenceEqual([7]));
         // The bytes Elden Ring added to events both games have (ChrTae.AddErArguments).
         var twist = new byte[48];
         var fade = new byte[16];
         ChrTae.AddErArguments(700, twist);
         ChrTae.AddErArguments(193, fade);
         Check("TAE merge: DS3's twist (700) and fade (193) events get the byte all of Elden Ring's own have", twist[21] == 0xFF && fade[8] == 1);
+        // How far a move goes on through a hit (PoisePort): DS3's row by its Elden Ring number, though no template has the event.
+        var guarded = ChrTae.Merge([new(0.2f, 0.9f, 795, 0, [1, 0, 0, 0, 0, 0, 0x80, 0x3F], false), new(0.3f, 0.4f, 795, 0, [99, 0, 0, 0, 0, 0, 0x80, 0x3F], false)],
+            borrowed, new Dictionary<int, int> { [0] = 16 }, jtGroups, 2f, 2f).Where(e => e.Type == 795).ToList();
+        Check("TAE merge: a Lothric Knight's swing keeps the poise it goes on with, under the row's new number; one that names no DS3 row is left out",
+            guarded.Count == 1 && guarded[0].StartTime == 0.2f && guarded[0].GetParameterBytes(false)[0] == PoisePort.Number(1, false));
         // A map script's signal (type 231, the Hollow Soldier's burst telling common event 20005415 to swap in the Pus
         // of Man) comes along though the template's TAE has no event of the type, in a group of its own.
         var signalAnim = new TAE.Animation(3010, new TAE.Animation.AnimMiniHeader.Standard(), "a000_003010.hkx");
@@ -598,6 +629,23 @@ public static class EnemySelfTest
             alike.Select(e => e.Type).SequenceEqual([760, 226, 1, 706]) && alike.All(e => e.Group is { } g && g.GroupType == e.Type) && alike[0].GetParameterBytes(false).SequenceEqual(reach)
             && alike[1].GetParameterBytes(false)[0] == 40 && alike[2].GetParameterBytes(false) is { Length: 16 } hit && hit[0] == 3 && alike[3].GetParameterBytes(false)[4] == 0xFF);
         Check("TAE merge: what means another thing in Elden Ring (303) or is a debug aid (603) stays out", alikeDropped.Keys.Order().SequenceEqual([303, 603]));
+        // The Evangelist's ten flames hit once (2026-12-25): DS3's number on the shots becomes Elden Ring's one-hit window.
+        TAE.Event Shot(float time, short number)
+        {
+            var bytes = new byte[32];
+            BitConverter.GetBytes(number).CopyTo(bytes, 16);
+            bytes[18] = 0xFF; // as BulletPort.ConvertEvent leaves it
+            return new(time, time + 0.1f, 2, 0, bytes, false);
+        }
+        List<TAE.Event> Volley(params TAE.Event[] ds3) => ChrTae.Merge([.. ds3], additiveAnim, new Dictionary<int, int> { [2] = 32, [1] = 16 },
+            new Dictionary<int, TAE.EventGroup> { [2] = new(2), [1] = new(1) }, 3f, 3f);
+        var flames = Volley(Shot(1.2f, 1), Shot(1.5f, 1), Shot(1.8f, 1));
+        Check("TAE merge: a DS3 volley hits once: its shots join one of Elden Ring's one-hit windows (341) as long as the volley",
+            flames.Count(e => e.Type == 2 && e.GetParameterBytes(false)[18] == 0) == 3 && flames.Single(e => e.Type == 341) is { Group.GroupType: 341 } once
+            && once.StartTime < 1.2f && once.EndTime > 1.8f && once.EndTime < 1.9f && once.GetParameterBytes(false).Length == 16);
+        Check("TAE merge: shots DS3 counts one by one, a single one and a volley fired during a melee hit keep their own lists",
+            new[] { Volley(Shot(1.2f, -1), Shot(1.5f, -1)), Volley(Shot(1.2f, 10)), Volley(Shot(1.2f, 5), Shot(1.5f, 5), new(1.3f, 1.4f, 1, 0, new byte[16], false)) }
+                .All(v => v.All(e => e.Type != 341 && (e.Type != 2 || e.GetParameterBytes(false)[18] == 0xFF))));
         Check("TAE layouts: every type read alike is none that is read differently, converted or left out",
             !ChrTae.ReadAlike.Keys.Any(t => ChrTae.ReadDifferently.Contains(t) || ChrTae.NeverPorted.Contains(t) || ChrTae.TemplateTypes.Contains(t) || FootEffects.IsFloorEvent(t)));
         // 1.0.5xx: Pontiff's right-hand cape stuck to his left = the template's cloth (c3570_c.hkx, its own skirt and tail
@@ -909,25 +957,50 @@ public static class EnemySelfTest
             ChrPort.CopyDisplayMasks(ds3MaskRow, erMaskRow) == 3
             && Enumerable.Range(0, 3).Select(k => System.Convert.ToInt32(erMaskRow[$"modelDispMask{k}"]!.Value)).SequenceEqual([0, 0, 1]));
 
-        // DS3's body capsule on the template's row (Ariandel's wolf kept the Elden Ring wolf's 1.2 / 0.6 up to 1.0.410).
+        // DS3's two body capsules on the template's row: the Dragonslayer Armour lets you stand closer than its outline.
         var ds3Size = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         var erSize = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
-        foreach (var f in new[] { "hitHeight", "hitRadius" })
-            ds3Size.Fields.Add(new PARAMDEF.Field(ds3Size, PARAMDEF.DefType.f32, f));
-        foreach (var f in new[] { "hitHeight", "hitRadius", "chrHitHeight", "chrHitRadius" })
-            erSize.Fields.Add(new PARAMDEF.Field(erSize, PARAMDEF.DefType.f32, f));
-        var ds3SizeRow = new PARAM.Row(1, "ds3 wolf", ds3Size);
-        ds3SizeRow["hitHeight"]!.Value = 1.7f;
-        ds3SizeRow["hitRadius"]!.Value = 0.55f;
-        var erSizeRow = new PARAM.Row(2, "er wolf", erSize);
-        erSizeRow["hitHeight"]!.Value = 1.2f;
-        erSizeRow["hitRadius"]!.Value = 0.6f;
-        erSizeRow["chrHitHeight"]!.Value = 0.6f;
-        erSizeRow["chrHitRadius"]!.Value = 0f;
-        ChrPort.CopyBodySize(ds3SizeRow, erSizeRow);
-        float Size(string f) => (float)erSizeRow[f]!.Value;
-        Check("DS3's capsule size replaces the template's; the character capsule scales with it, an unset one stays unset",
-            Size("hitHeight") == 1.7f && Size("hitRadius") == 0.55f && Math.Abs(Size("chrHitHeight") - 0.85f) < 1e-5f && Size("chrHitRadius") == 0f);
+        foreach (var (from, to) in ChrPort.BodySizes)
+        {
+            ds3Size.Fields.Add(new PARAMDEF.Field(ds3Size, PARAMDEF.DefType.f32, from));
+            erSize.Fields.Add(new PARAMDEF.Field(erSize, PARAMDEF.DefType.f32, to));
+        }
+        float[] SizesAfter(params float[] ds3Sizes)
+        {
+            var from = new PARAM.Row(1, "ds3 row", ds3Size);
+            var to = new PARAM.Row(2, "template's row", erSize);
+            for (int k = 0; k < ds3Sizes.Length; k++)
+                (from.Cells[k].Value, to.Cells[k].Value) = (ds3Sizes[k], new[] { 1.2f, 0.6f, 0.9f, 0.4f }[k]);
+            ChrPort.CopyBodySize(from, to);
+            return [.. to.Cells.Select(c => (float)c.Value)];
+        }
+        Check("DS3's two capsule sizes replace the template's, each its own (the Dragonslayer Armour's narrow one for bumping into you); 0 keeps the template's",
+            SizesAfter(3.1f, 1.5f, 3.1f, 0.5f).SequenceEqual([3.1f, 1.5f, 3.1f, 0.5f]) && SizesAfter(0f, 0f, 0f, 0f).SequenceEqual([1.2f, 0.6f, 0.9f, 0.4f]));
+        ds3Size.Fields.Add(new PARAMDEF.Field(ds3Size, PARAMDEF.DefType.u8, "UseRagdoll"));
+        erSize.Fields.Add(new PARAMDEF.Field(erSize, PARAMDEF.DefType.u8, "chrHitGroupAndNavimesh"));
+        int GroupAfter(byte limbs, byte template)
+        {
+            var from = new PARAM.Row(1, "ds3 row", ds3Size);
+            var to = new PARAM.Row(2, "template's row", erSize);
+            from["UseRagdoll"]!.Value = limbs;
+            to["chrHitGroupAndNavimesh"]!.Value = template;
+            ChrPort.CopyBodySize(from, to);
+            return ParamDefaults.Int(to, "chrHitGroupAndNavimesh");
+        }
+        Check("a character is bumped into limb by limb where DS3 says so (Vordt), as one capsule elsewhere (the Dancer), whatever its template does",
+            GroupAfter(1, 0) == ChrPort.LimbGroup && GroupAfter(0, 5) == 0 && GroupAfter(0, 3) == 0);
+        ds3Size.Fields.Add(new PARAMDEF.Field(ds3Size, PARAMDEF.DefType.u8, "HitStopType"));
+        erSize.Fields.Add(new PARAMDEF.Field(erSize, PARAMDEF.DefType.u8, "hitStopType"));
+        int HitStopAfter(byte ds3Kind)
+        {
+            var from = new PARAM.Row(1, "ds3 row", ds3Size);
+            var to = new PARAM.Row(2, "ported row", erSize);
+            from["HitStopType"]!.Value = to["hitStopType"]!.Value = ds3Kind;
+            ChrPort.CopyHitStop(from, to);
+            return ParamDefaults.Int(to, "hitStopType");
+        }
+        Check("a blow sticks on characters DS3 stops it on only at their weak point (the Greatwood), a number Elden Ring takes for never; the others keep theirs",
+            HitStopAfter(3) == 2 && HitStopAfter(0) == 0 && HitStopAfter(1) == 1 && HitStopAfter(2) == 2);
 
         // DS3's values in every shared NpcParam field; the template's where another step owns the field or the games
         // number it differently; Elden Ring-only fields that describe the template back to their default.
@@ -993,16 +1066,22 @@ public static class EnemySelfTest
         // Elden Ring-only movement and stance fields act as DS3's engine does: stance comes back at once after the wait.
         var neutralDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         foreach (var (f, _) in ChrPort.NeutralFields)
-            neutralDef.Fields.Add(new PARAMDEF.Field(neutralDef, f.EndsWith("Rate") ? PARAMDEF.DefType.f32 : PARAMDEF.DefType.u8, f));
+            neutralDef.Fields.Add(new PARAMDEF.Field(neutralDef, f.EndsWith("Rate") || f.EndsWith("Gain") ? PARAMDEF.DefType.f32
+                : f.StartsWith("resistCorrectId") ? PARAMDEF.DefType.s32 : PARAMDEF.DefType.u8, f) { Default = f.StartsWith("resistCorrectId") ? -1 : null });
         var neutralRow = new PARAM.Row(5, "c4350 row", neutralDef);
         neutralRow["saRecoveryRate"]!.Value = 0.29f;
         neutralRow["retargetMoveRate"]!.Value = 1.3f;
-        neutralRow["specialTurnType"]!.Value = (byte)2;
         neutralRow["isSkipWeakDamageAnim"]!.Value = (byte)0;
-        neutralRow["doesAlwaysUseSpecialTurn"]!.Value = (byte)0;
-        Check("NpcParam: the template's slow stance recovery, longer steps and special turn give way to what DS3's engine does",
-            ChrPort.SetNeutral(neutralRow) == 3 && neutralRow["saRecoveryRate"]!.Value is 99f && neutralRow["retargetMoveRate"]!.Value is 1f
-            && neutralRow["specialTurnType"]!.Value is (byte)0 && ChrPort.SetNeutral(neutralRow) == 0);
+        neutralRow["sideUndulationLimit"]!.Value = (byte)30;
+        neutralRow["undulationCorrectGain"]!.Value = 0.1f;
+        neutralRow["isUseFootIKNormalByUnduration"]!.Value = (byte)1;
+        neutralRow["useUndulationAddAnimFB"]!.Value = (byte)0;
+        neutralRow["resistCorrectId_blood"]!.Value = 3003;
+        neutralRow["isStealthTarget"]!.Value = (byte)1;
+        Check("NpcParam: the template's slow stance recovery, longer steps, sideways lean on slopes, growing resistance to bleeding and extra harm before it notices you give way to what DS3's engine does",
+            ChrPort.SetNeutral(neutralRow) == 6 && neutralRow["isStealthTarget"]!.Value is (byte)0 && neutralRow["resistCorrectId_blood"]!.Value is -1 && neutralRow["saRecoveryRate"]!.Value is 99f && neutralRow["retargetMoveRate"]!.Value is 1f
+            && neutralRow["sideUndulationLimit"]!.Value is (byte)0 && neutralRow["isUseFootIKNormalByUnduration"]!.Value is (byte)0
+            && neutralRow["undulationCorrectGain"]!.Value is 0.1f && ChrPort.SetNeutral(neutralRow) == 0);
         // A template row that refers to another character's resources doesn't pass them on.
         var swapDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.ResourceSwapFields)
@@ -1031,23 +1110,22 @@ public static class EnemySelfTest
         Check("NpcParam: the template's appear condition, carried asset, footprint effect and Elden Ring weakness go back to the defaults",
             templateCleared == 4 && Npc("chrActivateConditionParamId") is 0u && Npc("loadAssetId") is -1 && Npc("isWeakC") is (byte)0 && Npc("autoFootEffectSfxId") is -1);
 
-        // Co-op scaling: a DS3 boss on an ordinary enemy's row scales like Elden Ring's bosses do.
+        // Co-op scaling: DS3's kind of it (ordinary, strong, boss, nobody), whatever the template's row had.
         var mpDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
         mpDef.Fields.Add(new PARAMDEF.Field(mpDef, PARAMDEF.DefType.s32, "multiPlayCorrectionParamId"));
-        var mpNpc = new PARAM { Rows = [] };
-        PARAM.Row MpRow(int id, int v) { var r = new PARAM.Row(id, "", mpDef); r["multiPlayCorrectionParamId"]!.Value = v; mpNpc.Rows.Add(r); return r; }
-        MpRow(1, 100); MpRow(2, 100); MpRow(3, 300); MpRow(4, 300); MpRow(5, 310); MpRow(6, -1);
-        var coop = ChrPort.CoopScaling(mpNpc, new[] { 1, 2, 3, 4, 5, 6 }.Select(i => new EnemyPort.ErEnemy("c0000", i, 0, "x", i >= 3, "test")));
-        var bossOnMob = MpRow(10, 100);
-        var mobOnBoss = MpRow(11, 310);
-        var bossOnBoss = MpRow(12, 310);
-        var bossOnNone = MpRow(13, -1);
-        bool c1 = ChrPort.SetCoopScaling(bossOnMob, true, false, coop), c2 = ChrPort.SetCoopScaling(mobOnBoss, false, true, coop),
-             c3 = ChrPort.SetCoopScaling(bossOnBoss, true, true, coop), c4 = ChrPort.SetCoopScaling(bossOnNone, true, true, coop);
-        Check("NpcParam: co-op scaling follows the DS3 enemy's kind (a boss on an ordinary enemy's row scales like Elden Ring's bosses, 300); a same-kind template's own scaling stays",
-            coop[true] == 300 && coop[false] == 100 && c1 && c2 && !c3 && c4
-            && (int)bossOnMob["multiPlayCorrectionParamId"]!.Value == 300 && (int)mobOnBoss["multiPlayCorrectionParamId"]!.Value == 100
-            && (int)bossOnBoss["multiPlayCorrectionParamId"]!.Value == 310 && (int)bossOnNone["multiPlayCorrectionParamId"]!.Value == 300);
+        var mpDs3Def = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
+        mpDs3Def.Fields.Add(new PARAMDEF.Field(mpDs3Def, PARAMDEF.DefType.s32, "MultiPlayCorrectionId"));
+        (int Is, bool Changed) Coop(int ds3, int template)
+        {
+            var from = new PARAM.Row(1, "", mpDs3Def);
+            from["MultiPlayCorrectionId"]!.Value = ds3;
+            var to = new PARAM.Row(1, "", mpDef);
+            to["multiPlayCorrectionParamId"]!.Value = template;
+            return (ChrPort.SetCoopScaling(from, to) is var changed ? (int)to["multiPlayCorrectionParamId"]!.Value : 0, changed);
+        }
+        Check("NpcParam: co-op partners make an enemy as much stronger as DS3's row says, not as its template's: a Mimic is no boss (200), Gael is one (338), a Deacon isn't (305), a merchant gains nothing",
+            Coop(200, 300) == (200, true) && Coop(338, 200) == (300, true) && Coop(305, 200) == (100, true) && Coop(-1, 100) == (-1, true) && Coop(100, 100) == (100, false)
+            && !ChrPort.SetCoopScaling(new PARAM.Row(1, "", mpDef), new PARAM.Row(2, "", mpDef)));
 
         // DS3's damage taken on the template's row: the template's weaknesses go, DS3's own come (the Pus of Man's to fire).
         var rateDef = new PARAMDEF { ParamType = "NPC_PARAM_ST", Fields = [] };
@@ -1083,6 +1161,13 @@ public static class EnemySelfTest
             (PARAMDEF.DefType.u8, "isSoulGetByBoss", "isHitRumble", (byte)1), (PARAMDEF.DefType.u8, "isMultModeBoss", "isSoulGetByBoss", (byte)0),
             (PARAMDEF.DefType.f32, "maxAnkleAngle", "darkGuardCutRate", 60f), (PARAMDEF.DefType.u8, "subNpcType", "freezeGuardResist", (byte)75),
             (PARAMDEF.DefType.s16, "staminaGuardDefVal", "paintRenderTargetSize", (short)64), (PARAMDEF.DefType.s8, "subClothUpdateOffset", "clothOffLodLevel", (sbyte)-1),
+            (PARAMDEF.DefType.u8, "turnVelocityType", "specialTurnType", (byte)1), (PARAMDEF.DefType.f32, "subTurnVelocity", "specialTurnDistanceThreshold", 8f),
+            (PARAMDEF.DefType.u8, "isEnableDropSoulCapture", "doesAlwaysUseSpecialTurn", (byte)1), (PARAMDEF.DefType.u8, "maxUndurationAng", "forwardUndulationLimit", (byte)30),
+            (PARAMDEF.DefType.f32, "lockCorrection", "disableLockOnAng", 25f),
+            (PARAMDEF.DefType.s16, "EstusFlaskParamId", "estusFlaskRecoveryParamId", (short)1001), (PARAMDEF.DefType.s16, "HP&MP_RestoreId0", "estusFlaskLotPoint", (short)0),
+            (PARAMDEF.DefType.s16, "HP_RestoreId0", "hpEstusFlaskLotPoint", (short)300), (PARAMDEF.DefType.s16, "MP_RestoreId0", "mpEstusFlaskLotPoint", (short)1500),
+            (PARAMDEF.DefType.s16, "HP&MP_RestoreId1", "estusFlaskRecovery_failedLotPointAdd", (short)1), (PARAMDEF.DefType.s16, "HP_RestoreId1", "hpEstusFlaskRecovery_failedLotPointAdd", (short)2),
+            (PARAMDEF.DefType.s16, "MP_RestoreId1", "mpEstusFlaskRecovery_failedLotPointAdd", (short)3),
         ];
         foreach (var m in misnamed)
         {
@@ -1095,7 +1180,7 @@ public static class EnemySelfTest
             ds3Hollow[m.Ds3]!.Value = m.Value;
         erHollow["isSoulGetByBoss"]!.Value = (byte)1;
         ChrPort.CopyDs3Fields(ds3Hollow, erHollow);
-        Check("NpcParam: DS3's misnamed fields by their place (a hollow's rumble bit isn't Elden Ring's \"souls come with the boss reward\", so killing it gives souls)",
+        Check("NpcParam: DS3's misnamed fields by their place (a hollow's rumble bit isn't Elden Ring's \"souls come with the boss reward\", so killing it gives souls; 3 in 100 give an Estus charge back)",
             misnamed.All(m => Equals(erHollow[m.Er]!.Value, m.Value)));
         var sp3Def = new PARAMDEF { ParamType = "SP_EFFECT_PARAM_ST", Fields = [] };
         foreach (var f in ChrPort.DamageRateFields)
@@ -1218,11 +1303,6 @@ public static class EnemySelfTest
             Check("cloth bones: a bone DS3's animations track stays on its DS3 parent; untracked it would move",
                 keptMoves.Count == 0 && freeMoves.Count == 1 && freeMoves[0].To == "Clav");
         }
-        Check("hit shapes: DS3 hit-mask groups become Elden Ring hit-mask bits (Greatwood sac 5186 = bit 7, Demon 5020 = bit 1; FFFF and 1000 stay, no bits)",
-            ChrHitShapes.HitMask(5186, 5180) == (0xFFFF, 0x80) && ChrHitShapes.HitMask(5181, 5180) == (0xFFFF, 0x4)
-            && ChrHitShapes.HitMask(5020, 5020) == (0xFFFF, 0x2) && ChrHitShapes.HitMask(0xFFFF, 5180) == (0xFFFF, 0)
-            && ChrHitShapes.HitMask(1000, 5110) == (1000, 0) && ChrHitShapes.HitMask(5181, 0) == (0xFFFF, 0)
-            && ChrHitShapes.ChrNumber(@"N:\FDP\data\INTERROOT_win64\chr\c5180\c5180.hkx") == 5180);
         {
             var rag = new HKX2.hknpRagdollData { m_bodyCinfos = [new HKX2.hknpBodyCinfo { m_name = "Collidable_Bip001 Head001" }, new HKX2.hknpBodyCinfo { m_name = "Pelvis" }] };
             var ds3Pwv = new byte[32 + 2 * 4 + 3 * 8 + 2 * 16];
@@ -1231,9 +1311,9 @@ public static class EnemySelfTest
             new byte[] { 0xE8, 0x03, 0xFF, 0xFF, 0x1F, 0x09 }.CopyTo(ds3Pwv, 32 + 8 + 24);
             var pwv = ChrHitShapes.Pwv(rag, 5, ds3Pwv);
             int tail = 32 + 2 * 4 + 5 * 8;
-            Check("hit shapes: the hkxpwv is Elden Ring's version 2 for DS3's body count and the ported bone count, each body's record from DS3",
+            Check("hit shapes: the hkxpwv is Elden Ring's version 2 for DS3's body count and the ported bone count, each body's part, weak spot and material from DS3, not its group",
                 pwv.Length == tail + 2 * 16 && BitConverter.ToUInt16(pwv, 0) == 2 && BitConverter.ToUInt16(pwv, 6) == 2 && BitConverter.ToUInt16(pwv, 8) == 5
-                && BitConverter.ToUInt32(pwv, 32) == 0xFFFF && BitConverter.ToUInt16(pwv, tail) == 1000 && BitConverter.ToUInt16(pwv, tail + 4) == 0x091F
+                && BitConverter.ToUInt32(pwv, 32) == 0xFFFF && BitConverter.ToUInt16(pwv, tail) == 0xFFFF && BitConverter.ToUInt16(pwv, tail + 4) == 0x091F
                 && BitConverter.ToUInt16(pwv, tail + 6) == 0 && pwv[tail + 8] == 0xFF && BitConverter.ToUInt16(pwv, tail + 16) == 0xFFFF
                 && BitConverter.ToUInt16(pwv, tail + 16 + 6) == 0);
         }
@@ -1400,6 +1480,8 @@ public static class EnemySelfTest
         ClothSelfTest.Run(Check);
         Maps.PeopleFacesSelfTest.Run(Check);
         ChrGraphTrimSelfTest.Run(Check);
+        EnemyParitySelfTest.Run(Check);
+        ChrRigSelfTest.Run(Check);
         EventChains.SelfTest(Check);
         ScriptRulesSelfTest.Run(Check);
 

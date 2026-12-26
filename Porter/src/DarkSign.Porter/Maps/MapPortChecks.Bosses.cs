@@ -53,22 +53,33 @@ public static partial class MapPortChecks
         field.Instructions.Add(RunEvents.Make(2003, 12, 10000900u, (byte)1));
         field.Instructions.Add(RunEvents.Make(2003, 66, (byte)0, 10000900u, (byte)1));
         script.Events.Add(field);
+        // A Great Rune boss: his flag is set over the network, a plain helper flag after it, and his grace comes before his fog wall.
+        ctor.Instructions.Add(RunEvents.Make(2000, 6, 0, 9005810u, 10000700u, 10000002u, 10000952u, 10001952u, 5f));
+        ctor.Instructions.Add(RunEvents.Make(2000, 6, 0, 9005800u, 10000700u, 10001700u, 10002700u, 10000701u));
+        var rune = new EMEVD.Event(10002700, EMEVD.Event.RestBehaviorType.Default);
+        rune.Instructions.AddRange([RunEvents.Make(2003, 12, 10000700u, (byte)1), RunEvents.Make(2003, 69, (byte)0, 10000700u, (byte)1),
+            RunEvents.Make(2003, 66, (byte)0, 9101u, (byte)1), RunEvents.Make(2003, 66, (byte)0, 10000702u, (byte)1)]);
+        script.Events.Add(rune);
         return EMEVD.Read(script.Write());
     }
 
-    private static string? ErBossAssets(uint id) => id switch { 10001800 => "AEG099_001", 10001850 => "AEG099_002", 10000901 => "AEG110_001", _ => null };
+    private static string? ErBossAssets(uint id) => id switch { 10001800 => "AEG099_001", 10001850 => "AEG099_002", 10001952 => "AEG099_060", 10001700 => "AEG099_003", 10000901 => "AEG110_001", _ => null };
 
     private static void ErBossFind()
     {
         var notes = new List<string>();
         var fights = ErBossArenas.Find(ErBossScript(), ErBossAssets, notes);
-        Expect(fights.Count == 2, $"two boss rooms: {string.Join("; ", fights)} / {string.Join("; ", notes)}");
+        Expect(fights.Count == 3, $"three boss rooms: {string.Join("; ", fights)} / {string.Join("; ", notes)}");
         Expect(fights[0] == new ErBossArenas.Fight(10000800, 10000800, 10001800, 902130000), $"Margit-like room: {fights[0]}");
         Expect(fights[1] == new ErBossArenas.Fight(10000850, 10000855, 10001850, 0), $"room from the event with parameters: {fights[1]}");
+        Expect(fights[2] == new ErBossArenas.Fight(10000700, 10000700, 10001700, 0), $"Godrick-like room, by the network flag and to the fog, not the grace: {fights[2]}");
         Expect(notes.Any(n => n.Contains("10000900") && n.Contains("field boss")), "the field boss is left out with a note");
         Expect(ErBossArenas.EntityBase(MapId.Parse("m60_43_36_00")) == 1_043_360_000 && ErBossArenas.EntityBase(MapId.Parse("m10_00_00_00")) == 10_000_000
                && ErBossArenas.EntityBase(MapId.Parse("m61_45_40_00")) == 2_045_400_000, "entity bases");
-        Expect(ErBossArenas.IsFogModel("aeg099_001") && !ErBossArenas.IsFogModel("AEG110_001"), "fog models");
+        Expect(ErBossArenas.IsFogModel("aeg099_001") && !ErBossArenas.IsFogModel("AEG110_001") && !ErBossArenas.IsFogModel("AEG099_060"), "fog models");
+        List<ErBossArenas.Arena> rooms = [.. new[] { 20f, 0f, 45f, 30f }.Select((r, i) => new ErBossArenas.Arena(MapId.Parse("m30_00_00_00"), $"room {i}", 1, 1) { Index = i, Radius = r, WavePoint = r > 0 ? 5u : 0 })];
+        ErBossArenas.NumberWaves(rooms, 2, notes);
+        Expect(rooms.Select(a => a.WaveIndex).SequenceEqual([-1, -1, 0, 1]) && notes.Any(n => n.Contains("room 0")), "wave survival takes the largest rooms");
     }
 
     private static void ErBossLanding()

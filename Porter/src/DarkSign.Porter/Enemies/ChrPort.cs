@@ -437,6 +437,10 @@ public static partial class ChrPort
         public ChrEffects? Effects;
         /// <summary>DS3's AI for the fully ported characters (<see cref="AiPort"/>): their NpcThinkParam rows, added by the params step.</summary>
         public List<(Plan Plan, AiPort.ChrAi Ai)> Ai = [];
+        /// <summary>The AI port itself, once its scripts are written: the maps' step gives their event flags numbers (<see cref="MapEvents.EnemyFlags"/>).</summary>
+        public AiPort? Scripts;
+        /// <summary>The moves each DS3 character's own AI scripts name (<see cref="AiPort.AskableFor"/>), for the finished build's check (<see cref="EnemyParity"/>).</summary>
+        public IReadOnlyDictionary<int, IReadOnlySet<int>>? Askable;
         /// <summary>The DS3 SpEffects the ported AI scripts check, pointed at their ported rows: the params step adds those rows.</summary>
         public IReadOnlyCollection<int> AiSpEffects = [];
         /// <summary>
@@ -669,10 +673,16 @@ public static partial class ChrPort
                     if (borrowed[ds3.Chr].Count > 0 || ds3Think.Rows.Any(r => r.ID / 100 == ds3.Chr))
                         askable[ds3.Chr] = ai.AskableFor(ds3.Chr, ds3Think, 0, 999_999, borrowed[ds3.Chr]);
                 }
-                ChrStandIns.Named = askable;
-                // The scripts' SpEffect checks point at the rows the effect port adds (700,000,000 + DS3 ID).
+                result.Askable = ChrStandIns.Named = askable;
+                // The scripts' SpEffect checks point at the rows of what gives the effect: the enemies' (700,000,000 + DS3 ID),
+                // or the ported weapons', spells' and items'.
                 if (fx is not null && ctx.LoadParams(PorterGame.DarkSouls3).Get("SpEffectParam") is { } ds3Sp)
-                    ai.SpEffectPorted = id => ds3Sp[id] is { } r && !(r.Name ?? "").TrimStart().StartsWith("[HKS]", StringComparison.OrdinalIgnoreCase);
+                {
+                    var items = SpEffectPort.ReadReport(ctx);
+                    if (items.Count == 0)
+                        notes.Add($"FAIL enemy AI: no Work\\reports\\{SpEffectPort.ReportFile}, so DS3's people never know whether their own buffs are on; run port-weapons first");
+                    ai.SpEffectRow = id => AiPort.RowOf(id, e => ds3Sp[e] is not null, items);
+                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -681,6 +691,8 @@ public static partial class ChrPort
         var usedThink = erThink?.Rows.Select(r => r.ID).ToHashSet() ?? [];
         // The untrimmed behaviour graph every ported character's own is cut from (ChrGraphTrim).
         ChrGraphTrim.Full = method == Method.Full ? ChrGraphTrim.ReadFull(erArchives, notes) : null;
+        if (ChrGraphTrim.Full is not null)
+            notes.Add("behaviour graph: DS3's own names for scripted moves, " + Havok.BehaviourNameIds.Register(ctx, erArchives, Havok.BehaviourNameIds.Events, ChrGraphTrim.Ds3Events.Keys));
 
         var mapLines = new List<string> { "# kind\tDS3\tElden Ring model\tNpcParam\tThinkParam\tname (written by DarkSignPorter port-maps, enemy port)" };
         var written = new List<string>();
@@ -844,6 +856,7 @@ public static partial class ChrPort
                     written.Add(full);
                 }
                 result.AiSpEffects = ai.SpEffectIds;
+                result.Scripts = ai;
                 File.WriteAllLines(ctx.WorkPath("reports", AiPort.ReportFile), ai.ReportLines());
                 Console.WriteLine($"enemies: {ai.Summary} (report: Work\\reports\\{AiPort.ReportFile})");
             }
@@ -898,7 +911,7 @@ public static partial class ChrPort
         // With the effect port, DS3's SpEffects and projectiles are ported along with the attacks (ChrEffects).
         var fx = result.Effects;
         if (fx is not null)
-            fx.AiSpEffectIds = result.AiSpEffects.ToHashSet();
+            (fx.AiSpEffectIds, fx.ScriptBehaviorIds) = (result.AiSpEffects.ToHashSet(), result.ScriptBehaviors);
         var attacks = fx?.Attacks(regulation, ds3, result.Notes) ?? new AttackParamPort(regulation, ds3, "BehaviorParam", "AtkParam_Npc");
         int rows = 0, failed = 0;
         // DS3's drops for every ported row (one port for all of them: rows that share DS3 lots share the new ones).
@@ -906,10 +919,12 @@ public static partial class ChrPort
         TemplateEffects? templateFx = null;
         try { templateFx = new TemplateEffects(regulation.Get("NpcParam")!, regulation.Get("SpEffectParam")); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { result.Notes.Add($"template effects: kept ({Describe(ex)})"); }
-        Ds3FieldsCopied = TemplateFieldsCleared = RowsWithDs3Fields = Ds3TeamsCopied = CoopScalingSet = PhantomRows = DetailRows = 0;
+        Ds3FieldsCopied = TemplateFieldsCleared = RowsWithDs3Fields = Ds3TeamsCopied = CoopScalingSet = PhantomRows = DetailRows = KnockbackRows = 0;
         PARAM? ds3Phantoms = null;
         result.Notes.Add(GroundMarks.AddRows(regulation.Get(GroundMarks.ParamName), ds3.Get(GroundMarks.ParamName), result.MarkPictures));
         result.Notes.Add(ChrDetail.AddRows(regulation.Get(ChrDetail.ParamName), ds3.Get(ChrDetail.Ds3ParamName)));
+        var knockback = ChrKnockback.Match(regulation.Get(ChrKnockback.ParamName), ds3.Get(ChrKnockback.ParamName));
+        result.Notes.Add(ChrKnockback.Report(regulation.Get(ChrKnockback.ParamName), ds3.Get(ChrKnockback.ParamName), knockback));
         try
         {
             ds3Phantoms = ChrPhantoms.Share(regulation, ds3);
@@ -921,12 +936,11 @@ public static partial class ChrPort
             ds3Phantoms = null;
             result.Notes.Add($"phantom colours: FAILED ({Describe(ex)}); phantoms draw as ordinary characters");
         }
-        var coop = CoopScaling(regulation.Get("NpcParam")!, result.Params.Select(p => p.Plan.Template));
         foreach (var (plan, npcRows) in result.Params)
         {
             try
             {
-                rows += PortParams(regulation, ds3, attacks, plan, npcRows, result.Notes, drops, fx, templateFx, coop, ds3Phantoms);
+                rows += PortParams(regulation, ds3, attacks, plan, npcRows, result.Notes, drops, fx, templateFx, ds3Phantoms, knockback);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -953,12 +967,12 @@ public static partial class ChrPort
             result.Notes.Add($"script behaviours: {moved.Count} of the {result.ScriptBehaviors.Count} behaviour rows the DS3 scripts fire ported (BehaviorParam {AttackParamPort.ScriptRowBase:N0} + the DS3 row)");
         }
         // Backstabs, ripostes and grabs: ThrowParam rows under the new character IDs (ThrowRows).
-        if (regulation.Get("ThrowParam") is { } erThrow)
+        if (regulation.Get("ThrowParam") is { } erThrow && ds3.Get("ThrowParam") is { } ds3Throw)
             try
             {
-                var throws = ThrowRows.Port(erThrow, ds3.Get("ThrowParam"),
+                var throws = ThrowRows.Port(erThrow, ds3Throw,
                     result.Params.Where(p => p.Plan.Method != Method.Stats && p.Plan.NewChr > 0).Select(p => (p.Plan.TemplateChr, p.Plan.NewChr, p.Plan.Ds3.Chr)));
-                result.Notes.Add($"throws: {throws.Copied} template backstab and riposte rows and {throws.Ds3Grabs} DS3 grabs for {throws.Characters} ported characters (ThrowParam {ThrowRows.Base:N0}+)");
+                result.Notes.Add($"throws: {throws.Criticals} rows for DS3's backstabs and critical hits, {throws.Ds3Grabs} DS3 grabs and {throws.Copied} of the templates' for {throws.Characters} ported characters (ThrowParam {ThrowRows.Base:N0}+); {throws.Unhurt} can't be backstabbed or riposted, as in DS3");
             }
             catch (Exception ex) when (ex is not OutOfMemoryException) { result.Notes.Add($"throws: not ported ({Describe(ex)}); ported enemies can't be backstabbed, riposted or grab"); }
         int friendly = MakePeopleFriendly(regulation.Get("NpcParam")!, result.Params);
@@ -1008,7 +1022,7 @@ public static partial class ChrPort
         }
         WriteReport(ctx, result);
         return $"enemies: {rows + fallback} NpcParam rows ({fallback} plain template copies; {RowsWithDs3Fields} with DS3's own values in " +
-               $"{Ds3FieldsCopied} shared fields and {TemplateFieldsCleared} template-only fields cleared, {Ds3TeamsCopied} on DS3's own team, {PhantomRows} with DS3's phantom colours, {DetailRows} with DS3's detail distances, {CoopScalingSet} given their kind's co-op scaling), {thinkRows} NpcThinkParam rows (DS3 AI), {attacks.Summary}" +
+               $"{Ds3FieldsCopied} shared fields and {TemplateFieldsCleared} template-only fields cleared, {Ds3TeamsCopied} on DS3's own team, {PhantomRows} with DS3's phantom colours, {DetailRows} with DS3's detail distances, {KnockbackRows} with DS3's knockback, {CoopScalingSet} given DS3's kind of co-op scaling), {thinkRows} NpcThinkParam rows (DS3 AI), {attacks.Summary}" +
                $"{(failed > 0 ? $", {failed} characters' params failed (first: {result.Notes.FirstOrDefault(n => n.Contains("params failed")) ?? ""})" : "")}" +
                $"{(result.Notes.FirstOrDefault(n => n.Contains("attacks not ported")) is { } a ? $"; {a}" : "")}" + effects + dropSummary + peopleLine;
     }
@@ -1039,6 +1053,9 @@ public static partial class ChrPort
         using var er = ctx.OpenArchives(PorterGame.EldenRing);
         var result = Build(ctx, er, ds3);
         Console.WriteLine(ApplyParams(ctx, er, result));
+        if (result.Scripts is { } scripts)
+            Console.WriteLine(MapEvents.EnemyFlags(ctx, scripts, MapSlots.All.Where(s => !s.Probe).ToList()));
+        Console.WriteLine(EnemyParity.Run(ctx, ds3, er, result.Askable));
         var check = CheckOutputs(ctx, model => er.Contains($"/chr/{model}.chrbnd.dcx"));
         foreach (var line in check)
             Console.WriteLine(line);
@@ -1161,7 +1178,8 @@ public static partial class ChrPort
 
     /// <summary>Every enemy character (not c0000 humans, not talkers unless they are a boss) placed in DS3's single-player maps.</summary>
     /// <summary>
-    /// The NpcThinkParam rows of DS3's people (c0000 humans) placed in the ported maps. Their bodies are Elden Ring
+    /// The NpcThinkParam rows of DS3's people (c0000 humans) placed in the ported maps, and the ones the maps' scripts switch them
+    /// to (<see cref="EnemyPort.StyleChanges"/>). Their bodies are Elden Ring
     /// people's (<see cref="EnemyPort.People"/>), so the character port above never sees them (c0000 has no character ID).
     /// </summary>
     public static SortedSet<int> PeopleThinks(GameArchives ds3)
@@ -1175,7 +1193,17 @@ public static partial class ChrPort
             MSB3 msb;
             try { msb = MSB3.Read(ds3.Read(path)); }
             catch (Exception) { continue; }
-            thinks.UnionWith(msb.Parts.Enemies.Where(e => EnemyPort.People.IsHuman(e.ModelName) && e.ThinkParamID > 0).Select(e => e.ThinkParamID));
+            var people = msb.Parts.Enemies.Where(e => EnemyPort.People.IsHuman(e.ModelName) && e.ThinkParamID > 0).ToList();
+            thinks.UnionWith(people.Select(e => e.ThinkParamID));
+            try
+            {
+                var styles = EnemyPort.StyleChanges(MapPorter.Ds3Scripts(ds3, MapId.Parse(id)));
+                thinks.UnionWith(people.Where(e => e.EntityID > 0).SelectMany(e => styles[e.EntityID]));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Console.WriteLine($"FAIL people AI: {id}'s scripts can't be read ({ex.GetType().Name}: {ex.Message}); people they give another fighting style keep the first");
+            }
         }
         return thinks;
     }
@@ -1201,6 +1229,7 @@ public static partial class ChrPort
             if (ds3Think[id] is not { } row)
                 continue;
             rows++;
+            ai.PersonThink(id, QuietStandIns.PersonRowBase + id);
             int battle = AiPort.IntCell(row, "battleGoalId"), logic = AiPort.IntCell(row, "logicId");
             var (erBattle, battleNote) = battle > 0 ? ai.PortBattle(battle) : (null, "");
             var (erLogic, logicNote) = logic > 0 ? ai.PortLogic(logic) : (null, "");
@@ -1644,6 +1673,21 @@ public static partial class ChrPort
     }
 
     /// <summary>
+    /// The files of a DS3 character's animation binders. A variant (c2191) plays its base's animations (c2190): its own
+    /// files first, then the base's.
+    /// </summary>
+    internal static List<BinderFile> Ds3AnimationFiles(GameArchives ds3, int chr) =>
+        Ds3AnimationSources(chr).SelectMany(source => ds3.Entries
+                .Where(e => e.Path is { } p && Regex.IsMatch(ItemText.Leaf(p), $@"^c{source:D4}(_.*)?\.anibnd\.dcx$", RegexOptions.IgnoreCase))
+                .OrderBy(e => e.Path, StringComparer.Ordinal)
+                .SelectMany(e => BND4.Read(ds3.Read(e.Path!)).Files))
+            .ToList();
+
+    /// <summary>The (section, ID) of a move file's name (<see cref="IsMoveFile"/>): a001_003000.hkx is (1, 3000).</summary>
+    internal static (int Section, int Id) MoveKey(string leaf) =>
+        AnimLeaf().Match(leaf) is { Success: true } m ? (int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value)) : default;
+
+    /// <summary>
     /// DS3 characters with no animations of their own, and the character whose animations they play
     /// (<see cref="PickAnimationDonors"/>), set while the plans are made.
     /// </summary>
@@ -1953,7 +1997,12 @@ public static partial class ChrPort
 
         if (plan.Method == Method.Full && plan.Stage > Stage.Model)
         {
-            var animated = PortAnimations(ds3, x, binders, n, notes, t, plan.Stage, plan.Stage == Stage.All ? fx : null, plan, ds3Cloth);
+            // The character's own behaviour script, which its rules go in below; DS3's hit reactions want all of them there.
+            var hksPath = $"/action/script/c{n:D4}.hks";
+            int hks = files.Outputs.FindIndex(o => o.Path.Equals(hksPath, StringComparison.OrdinalIgnoreCase));
+            var sharedHks = er.Contains(SharedScript) ? er.Read(SharedScript) : null;
+            bool reacts = hks >= 0 && ScriptRules.CanReact(sharedHks);
+            var animated = PortAnimations(ds3, x, binders, n, notes, ref reacts, t, plan.Stage, plan.Stage == Stage.All ? fx : null, plan, ds3Cloth);
             files.Animations = animated;
 
             // DS3's own hit shapes on the ported skeleton, in place of the template's (ChrHitShapes).
@@ -1961,8 +2010,6 @@ public static partial class ChrPort
 
             // The scripted moves hand over to the states DS3's behaviour script names (Gundyr's sword pull 20003 on to
             // his stand-up 20002, which starts his fight), not the template's (EventChains).
-            var hksPath = $"/action/script/c{n:D4}.hks";
-            int hks = files.Outputs.FindIndex(o => o.Path.Equals(hksPath, StringComparison.OrdinalIgnoreCase));
             if (hks >= 0)
             {
                 var ds3Hks = $"/action/script/c{x:D4}.hks";
@@ -1971,14 +2018,13 @@ public static partial class ChrPort
                 if (changed is not null)
                     files.Outputs[hks] = (files.Outputs[hks].Path, changed);
                 notes.Add(note);
-                // DS3's rules Elden Ring's shared script lacks, for the marks this character carries (ScriptRules).
-                if (fx?.Characters.GetValueOrDefault(n)?.Rules is { Count: > 0 } rules)
-                {
-                    var (ruled, about) = ScriptRules.Apply(files.Outputs[hks].Bytes, er.Contains(SharedScript) ? er.Read(SharedScript) : null, rules);
-                    if (ruled is not null)
-                        files.Outputs[hks] = (files.Outputs[hks].Path, ruled);
-                    notes.Add(about);
-                }
+                // DS3's rules Elden Ring's shared script lacks, for the marks this character carries, and DS3's reactions to a
+                // hit for every character whose borrowed ones were left out, and the ways every character has (ScriptRules).
+                IReadOnlyList<ScriptRules.Rule> rules = [.. fx?.Characters.GetValueOrDefault(n)?.Rules ?? [], .. reacts ? ScriptRules.Reactions : [], .. ScriptRules.Always];
+                var (ruled, about) = ScriptRules.Apply(files.Outputs[hks].Bytes, sharedHks, rules);
+                if (ruled is not null)
+                    files.Outputs[hks] = (files.Outputs[hks].Path, ruled);
+                notes.Add(about);
             }
             else if (fx?.Characters.GetValueOrDefault(n)?.Rules is { Count: > 0 } unwritten)
                 notes.Add($"FAIL {unwritten.Count} DS3 rules not written: the template c{t:D4} has no behaviour script of its own");
@@ -2034,26 +2080,25 @@ public static partial class ChrPort
     /// the same IDs, with their TAE events merged (template's behaviour windows, sounds and effects, stretched to the
     /// DS3 move's length; DS3's attacks and the rest where both games lay the event out the same).
     /// </summary>
+    /// <param name="reacts">Whether the character's script can carry DS3's reactions to a hit (<see cref="ScriptRules.Reactions"/>); after it,
+    /// whether its moves are DS3's own for them: the graph has DS3's flinches and the borrowed moves are left out.</param>
     private static int PortAnimations(GameArchives ds3, int x, Dictionary<string, (BND4 Bnd, DCX.CompressionInfo Compression)> binders, int n, List<string> notes,
-        int templateChr = 0, Stage stage = Stage.All, ChrEffects? fx = null, Plan? plan = null, byte[]? ds3Cloth = null)
+        ref bool reacts, int templateChr = 0, Stage stage = Stage.All, ChrEffects? fx = null, Plan? plan = null, byte[]? ds3Cloth = null)
     {
         // The character's converted animations and template checks come from one file (BuildCache.Bundle), saved
         // again once its animations are done.
         var cache = BuildCache.Bundle.Open($"enemy-anims-c{x:D4}-as-c{n:D4}-{stage}");
-        int replaced = PortAnimations(cache, ds3, x, binders, n, notes, templateChr, stage, fx, plan, ds3Cloth);
+        int replaced = PortAnimations(cache, ds3, x, binders, n, notes, ref reacts, templateChr, stage, fx, plan, ds3Cloth);
         cache.Save();
         return replaced;
     }
 
     private static int PortAnimations(BuildCache.Bundle cache, GameArchives ds3, int x, Dictionary<string, (BND4 Bnd, DCX.CompressionInfo Compression)> binders,
-        int n, List<string> notes, int templateChr, Stage stage, ChrEffects? fx, Plan? plan, byte[]? ds3Cloth)
+        int n, List<string> notes, ref bool reacts, int templateChr, Stage stage, ChrEffects? fx, Plan? plan, byte[]? ds3Cloth)
     {
-        // A DS3 variant (c2191) plays its base's animations (c2190): its own files first, then the base's.
-        var ds3Files = Ds3AnimationSources(x).SelectMany(chr => ds3.Entries
-                .Where(e => e.Path is { } p && Regex.IsMatch(ItemText.Leaf(p), $@"^c{chr:D4}(_.*)?\.anibnd\.dcx$", RegexOptions.IgnoreCase))
-                .OrderBy(e => e.Path, StringComparer.Ordinal)
-                .SelectMany(e => BND4.Read(ds3.Read(e.Path!)).Files))
-            .ToList();
+        bool canReact = reacts;
+        reacts = false;
+        var ds3Files = Ds3AnimationFiles(ds3, x);
         var ds3SkeletonFile = ds3Files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals("skeleton.hkx", StringComparison.OrdinalIgnoreCase));
         if (ds3SkeletonFile is null)
         {
@@ -2129,20 +2174,34 @@ public static partial class ChrPort
         if (stage == Stage.Skeleton)
             return 0;
 
-        // The template's limb IK whose target bone DS3 never moves comes off (ChrIk): from here on every animation
-        // is DS3's, and Father Ariandel's arms were pulled to where Placidusax's front feet rest.
-        if (binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var ikBehbnd))
+        // How the character turns head and trunk, sets its feet down, pins its limbs and which soft parts wobble: DS3's own (ChrRig), since
+        // from here on every animation is DS3's.
+        if (binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var rigBehbnd))
             try
             {
-                var ik = ChrIk.Fit(ikBehbnd.Bnd, erSkeleton.Names, ds3Skeleton.Names.ToHashSet(StringComparer.OrdinalIgnoreCase));
-                if (ik.Limbs > 0)
-                    notes.Add(ik.Off.Count > 0
-                        ? $"limb IK: {ik.Off.Count} of the template's {ik.Limbs} pinned limbs let go (target bones DS3 doesn't animate: {string.Join(", ", ik.Off)})"
-                        : $"limb IK: the template's {ik.Limbs} pinned limbs kept (their target bones are DS3's)");
+                var ds3Path = $"/chr/c{x:D4}.behbnd.dcx";
+                if (!ds3.Contains(ds3Path))
+                    throw new FileNotFoundException($"DS3 has no {ds3Path}");
+                var rig = ChrRig.Port(rigBehbnd.Bnd, BND4.Read(ds3.Read(ds3Path)),
+                    new ChrRig.Bones(ds3Skeleton.Names, ds3Skeleton.Parents.ConvertAll(p => (int)p), erSkeleton.Names, erSkeleton.Parents.ConvertAll(p => (int)p)));
+                notes.Add(rig.Summary);
+                notes.AddRange(rig.Problems.Select(p => $"FAIL body: {p}"));
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                notes.Add($"limb IK: the template's kept ({Describe(ex)})");
+                notes.Add($"FAIL body: the template's head turns, feet and limbs kept ({Describe(ex)})");
+                // Then at least the template's limbs whose target bone DS3 never moves are let go: Father Ariandel's arms were pulled to
+                // where Placidusax's front feet rest.
+                try
+                {
+                    var ik = ChrIk.Fit(rigBehbnd.Bnd, erSkeleton.Names, ds3Skeleton.Names.ToHashSet(StringComparer.OrdinalIgnoreCase));
+                    if (ik.Off.Count > 0)
+                        notes.Add($"limb IK: {ik.Off.Count} of the template's {ik.Limbs} pinned limbs let go (target bones DS3 doesn't animate: {string.Join(", ", ik.Off)})");
+                }
+                catch (Exception inner) when (inner is not OutOfMemoryException)
+                {
+                    notes.Add($"limb IK: the template's kept ({Describe(inner)})");
+                }
             }
 
         // Every DS3 move Elden Ring's full enemy graph can play (ChrGraphTrim) gets a file and a TAE entry; the character's
@@ -2280,11 +2339,15 @@ public static partial class ChrPort
         // They are taken out after the TAE merge, so the template's event layouts still count every entry.
         var unasked = new HashSet<(int Section, int Id)>();
         var unaskedEntries = new HashSet<(int Section, int Id)>();
-        if (stage == Stage.All && plan is not null && plan.Method == Method.Full && ChrStandIns.Named is { } namedBy
-            && namedBy.TryGetValue(x, out var named) && binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var standInBehbnd))
+        // Files of moves the character is to say it hasn't got, still played by a move that stays (the template's 8600 plays 8050's).
+        var borrowedOnly = new HashSet<(int Section, int Id)>();
+        var named = ChrStandIns.Named?.GetValueOrDefault(x);
+        canReact &= playable is not null;
+        if (stage == Stage.All && plan is not null && plan.Method == Method.Full && (named is not null || canReact)
+            && binders.TryGetValue($"/chr/c{n:D4}.behbnd.dcx", out var standInBehbnd))
             try
             {
-                var askedOnly = ChrStandIns.AskedOnly(standInBehbnd.Bnd);
+                IReadOnlySet<int> askedOnly = named is null ? new HashSet<int>() : ChrStandIns.AskedOnly(standInBehbnd.Bnd);
                 // DS3 has no move of the ID (in the slot's section or the base one): the file would hold a stand-in or the template's own move.
                 bool standIn((int Section, int Id) k) => !moveKeys.Contains(k) && !moveKeys.Contains((0, k.Id));
                 var taeFiles = anibnds.SelectMany(b => b.Value.Bnd.Files.Where(f => f.Name.EndsWith(".tae", StringComparison.OrdinalIgnoreCase)).Select(f => (b.Value.Bnd, File: f))).ToList();
@@ -2301,15 +2364,29 @@ public static partial class ChrPort
                 }
                 var clipFiles = anibnds.SelectMany(b => b.Value.Bnd.Files.Select(f => (b.Value.Bnd, File: f, Leaf: ItemText.Leaf(f.Name).ToLowerInvariant())))
                     .Where(p => AnimLeaf().IsMatch(p.Leaf)).Select(p => (p.Bnd, p.File, Key: LeafKey(p.Leaf))).ToList();
-                var (dropFiles, dropEntries) = ChrStandIns.Drops(clipFiles.Select(c => c.Key), entries, standIn, askedOnly, named);
+                // What the behaviour script looks for before it plays it, where DS3's character hasn't got it, and Elden Ring's own flinches.
+                bool refused((int Section, int Id) k) => ChrStandIns.NewFlinch(k.Id) || ChrStandIns.AsksFirst(k.Id) && standIn(k);
+                var (dropFiles, dropEntries) = ChrStandIns.Drops(clipFiles.Select(c => c.Key), entries, standIn, askedOnly, named, canReact ? refused : null);
                 unasked.UnionWith(dropFiles);
                 unaskedEntries.UnionWith(dropEntries);
-                int keptStandIns = clipFiles.Count(c => !dropFiles.Contains(c.Key) && standIn(c.Key));
-                var keptNamed = clipFiles.Where(c => !dropFiles.Contains(c.Key) && standIn(c.Key) && askedOnly.Contains(c.Key.Item2) && named.Contains(c.Key.Item2))
+                if (canReact)
+                {
+                    reacts = true;
+                    borrowedOnly.UnionWith(clipFiles.Select(c => c.Key).Where(k => refused(k) && !dropFiles.Contains(k)));
+                    var left = dropEntries.Where(refused).Select(k => k.Id).ToHashSet();
+                    var still = entries.Where(e => refused(e.Key) && !dropEntries.Contains(e.Key)).Select(e => e.Key.Item2).ToList();
+                    notes.Add($"reactions DS3's script finds the character has no move for: {left.Count} left out"
+                              + (left.Count > 0 ? $" ({ChrStandIns.Summary(left)})" : "")
+                              + (still.Count > 0 ? $"; {still.Count} stay because another move borrows them ({ChrStandIns.Summary(still)})" : ""));
+                    dropEntries.RemoveWhere(refused);
+                    dropFiles.RemoveWhere(refused);
+                }
+                int keptStandIns = clipFiles.Count(c => !unasked.Contains(c.Key) && standIn(c.Key));
+                var keptNamed = clipFiles.Where(c => !unasked.Contains(c.Key) && standIn(c.Key) && askedOnly.Contains(c.Key.Item2) && named?.Contains(c.Key.Item2) == true)
                     .Select(c => c.Key.Item2).Distinct().ToList();
                 notes.Add($"template moves DS3 has no move of: {dropEntries.Count} that only the AI or a map script asks for by number, and no script names, left out ({dropFiles.Count} files)"
                           + (dropEntries.Count > 0 ? $": {ChrStandIns.Summary(dropEntries.Select(k => k.Id))}" : "")
-                          + $"; {keptStandIns} the behaviour plays itself (reactions, turns, deaths) or a script names keep the nearest DS3 move"
+                          + $"; {keptStandIns} the behaviour plays itself (guards, turns, deaths) or a script names keep the nearest DS3 move"
                           + (keptNamed.Count > 0 ? $" (asked for by number and named by this enemy's AI scripts: {ChrStandIns.Summary(keptNamed)})" : ""));
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -2370,6 +2447,7 @@ public static partial class ChrPort
             }
         int merged = 0;
         var signals = new Dictionary<int, int>();
+        var volleys = new SortedSet<(int Section, int Id)>();
         var unlaid = new Dictionary<int, int>();
         var lethal = new Dictionary<int, int>();
         // Each event type's layout over all of the template's TAE files and all of DS3's (ChrTae.Layout): one file's
@@ -2438,19 +2516,36 @@ public static partial class ChrPort
                         (hkxKey, d, content) = (fallback, fd, fc);
                         repointed++;
                     }
+                    // A file named after a move the character hasn't got: the one that holds the same DS3 animation under its own name instead.
+                    if (borrowedOnly.Contains(hkxKey) && holders.TryGetValue(moves[content].Hkx, out var holder) && !borrowedOnly.Contains(holder)
+                        && !unasked.Contains(holder) && (section == 0 || holder.Item1 == section) && anim.MiniHeader is TAE.Animation.AnimMiniHeader.Standard borrower)
+                    {
+                        borrower.ImportsHKX = true;
+                        borrower.ImportHKXSourceAnimID = holder.Item1 * ChrVariants.SectionStep + holder.Item2;
+                    }
                     var source = ChooseMove(AnimKey(anim.ID, section), ds3Additive.Contains(moves[content].Hkx) ? additiveKeys : wholeKeys) is { } own
                                  && moves[own].Hkx == moves[content].Hkx ? own : content;
                     var steps = falls.GetValueOrDefault($"a{moves[content].Hkx.Section:D3}_{moves[content].Hkx.Id:D6}.hkx");
                     fallsAdded += steps?.Count ?? 0;
                     anim.Events = ChrTae.Merge(moves[source].Events, anim, lengths, groups, d.Ds3, d.Er, session, fx?.Groups, signals, unlaid, ds3Lengths, lethal,
                         standIn: source.Item2 != AnimKey(anim.ID, section).Id, layers: layers, steps: steps);
+                    if (anim.Events.Any(e => e.Type == ChrTae.OneHitType))
+                        volleys.Add(AnimKey(anim.ID, section));
                     changed = true;
                     merged++;
                 }
                 if (changed)
                     file.Bytes = tae.Write();
             }
-        if (unasked.Count > 0)
+        foreach (var file in borrowedOnly.Count == 0 ? [] : anibnds.SelectMany(b => b.Value.Bnd.Files).Where(f => f.Name.EndsWith(".tae", StringComparison.OrdinalIgnoreCase)))
+            try
+            {
+                int section = TaeSection(file.Name);
+                borrowedOnly.ExceptWith(TAE.Read(file.Bytes).Animations.Where(a => !unaskedEntries.Contains(AnimKey(a.ID, section))).Select(a => ErHkx(a, section)).OfType<(int, int)>());
+            }
+            catch (Exception) { borrowedOnly.Clear(); }
+        unasked.UnionWith(borrowedOnly);
+        if (unasked.Count + unaskedEntries.Count > 0)
             foreach (var (_, (bnd, _)) in anibnds)
             {
                 bnd.Files.RemoveAll(f => AnimLeaf().IsMatch(ItemText.Leaf(f.Name).ToLowerInvariant()) && unasked.Contains(LeafKey(ItemText.Leaf(f.Name).ToLowerInvariant())));
@@ -2473,6 +2568,7 @@ public static partial class ChrPort
             notes.Add($"section fallback: {repointed} template entries that borrowed another move's file now play DS3's move of their own ID (DS3 plays the base move for a section it has no move of)");
         notes.Add($"{replaced} DS3 animations ({failed} failed; {filled} are the nearest DS3 move in place of a template move DS3 has no match for, {kept} template animations kept; {additive} additive flinch files matched with DS3 additive clips only), {merged} moves with DS3 events"
                   + (signals.Count > 0 ? $"; DS3 events kept that the template has no event of (ChrTae.ReadAlike): {string.Join(" ", signals.OrderBy(p => p.Key).Select(p => $"{p.Key}x{p.Value}"))}" : "")
+                  + (volleys.Count > 0 ? $"; volleys that hit once, as in DS3: {string.Join(", ", volleys.Select(v => $"a{v.Section:D3} {v.Id}"))}" : "")
                   + (unlaid.Count > 0 ? $"; DS3 event types the template lays out differently or lacks, dropped: {string.Join(" ", unlaid.OrderByDescending(p => p.Value).ThenBy(p => p.Key).Take(8).Select(p => $"{p.Key}x{p.Value}"))}" : "")
                   + (lethal.Count > 0 ? $"; kill/disappear JumpTables of DS3 moves standing in for another move left off: {string.Join(" ", lethal.OrderBy(p => p.Key).Select(p => $"JT{p.Key}x{p.Value}"))}" : ""));
         // RULE 4: DS3's own moves that found no place (no template move of their ID, no family ChrMoves adds states
@@ -2580,7 +2676,7 @@ public static partial class ChrPort
             lock (AnimPort.HavokLock)
             {
                 var merged = AnimPort.Container((hkRootLevelContainer)AnimPort.ReadEr(skeletonFile.Bytes, Compendium(ani.Bnd))).m_skeletons.First()!;
-                result = ChrHitShapes.Convert(hkx.Bytes, ds3Hkx.Bytes, merged, ds3Pwv?.Bytes, ChrHitShapes.ChrNumber(ds3Hkx.Name));
+                result = ChrHitShapes.Convert(hkx.Bytes, ds3Hkx.Bytes, merged, ds3Pwv?.Bytes);
             }
             hkx.Bytes = result.Hkx;
             var pwv = chr.Bnd.Files.FirstOrDefault(f => f.Name.EndsWith(".hkxpwv", StringComparison.OrdinalIgnoreCase));
@@ -2619,7 +2715,7 @@ public static partial class ChrPort
     /// </summary>
     private static int PortParams(ParamStore er, ParamStore ds3, AttackParamPort attacks, Plan plan, IReadOnlyDictionary<int, int> npcRows,
         List<string>? notes = null, DropPort? drops = null, ChrEffects? fx = null, TemplateEffects? templateFx = null,
-        IReadOnlyDictionary<bool, long>? coop = null, PARAM? ds3Phantoms = null)
+        PARAM? ds3Phantoms = null, IReadOnlyDictionary<int, int>? knockback = null)
     {
         var npc = er.Get("NpcParam")!;
         var ds3Npc = ds3.Get("NpcParam");
@@ -2678,7 +2774,9 @@ public static partial class ChrPort
                     Interlocked.Increment(ref PhantomRows);
                 if (ChrDetail.Point(er.Get(ChrDetail.ParamName), statSource, row))
                     Interlocked.Increment(ref DetailRows);
-                if (coop is not null && SetCoopScaling(row, plan.Ds3.Boss, plan.Template.Boss, coop))
+                if (ChrKnockback.Point(knockback, statSource, row))
+                    Interlocked.Increment(ref KnockbackRows);
+                if (SetCoopScaling(statSource, row))
                     Interlocked.Increment(ref CoopScalingSet);
                 Interlocked.Add(ref Ds3FieldsCopied, fields);
                 Interlocked.Add(ref TemplateFieldsCleared, cleared);
@@ -2686,7 +2784,10 @@ public static partial class ChrPort
             }
             // DS3's body on a template's row: the body capsule is DS3's size (Ariandel's wolf kept the Elden Ring wolf's).
             if (newModel && plan.Stage != Stage.Clone && ds3Npc?[ds3Id] is { } sizeSource)
+            {
                 CopyBodySize(sizeSource, row);
+                CopyHitStop(sizeSource, row);
+            }
             // DS3's model hides and shows its "#NN#" meshes (weapon and armour variants) by DS3's display masks.
             if (newModel && plan.Stage != Stage.Clone && ds3Npc?[ds3Id] is { } maskSource)
                 CopyDisplayMasks(maskSource, row);
@@ -2736,9 +2837,11 @@ public static partial class ChrPort
             {
                 try
                 {
-                    int variation = attacks.PortVariation(Convert.ToInt32(ds3Var.Value), Convert.ToInt32(erVar.Value), plan.NewChr * 10);
-                    if (variation > 0)
-                        Set(erVar, variation);
+                    // DS3's rows and nothing else: every move is DS3's, and a number DS3 has no row for hits nothing there. The
+                    // Elden Ring template's row used to answer it, and whoever DS3 gives no attack row at all kept the
+                    // template's whole set: the ghosts of the Irithyll Knights (c1480, c1490), Rosaria, Andre, Emma, Ludleth.
+                    int variation = attacks.PortVariation(Convert.ToInt32(ds3Var.Value), newVariation: plan.NewChr * 10);
+                    Set(erVar, variation > 0 ? variation : attacks.NoAttacks(plan.NewChr * 10));
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
@@ -2819,6 +2922,27 @@ public static partial class ChrPort
         // The size of the texture blood, water and dirt are painted on (256 for most, 64 to 128 for small ones; +0x8aa092,
         // +0x4cfa61), and the model detail from which cloth stands still (-1 on nearly all: never; +0x88f0f2, +0x3f2b82).
         ["staminaguarddefval"] = "paintrendertargetsize", ["subclothupdateoffset"] = "clothofflodlevel",
+        // Turning round by walking an arc instead of on the spot: the kind (0x158), from how far off the target (0x15c: 999
+        // on rows of kind 0 in both games) and "always, with no way there either" (0x148 bit 7). DS3 gives kind 1 to its
+        // Old Demon King, demons, Storm King, Sandworm, Dancer and walking mimics, all of them with the "always" bit (and
+        // nobody else has it), and to Vordt from 8 m. They stood and turned like tops: 0 was set on every ported row.
+        ["turnvelocitytype"] = "specialturntype", ["subturnvelocity"] = "specialturndistancethreshold",
+        ["isenabledropsoulcapture"] = "doesalwaysusespecialturn",
+        // How far a body leans with the slope it stands on (+0x8aaac0; Elden Ring +0x3c76e0). The rest of that rule is
+        // among NeutralFields.
+        ["maxundurationang"] = "forwardundulationlimit",
+        // The cone under a huge character in which it can't be locked on to (0x220): Yhorm 20, the Old Demon King 50, the
+        // Storm King and Oceiros 25, Midir and Aldrich 90.
+        ["lockcorrection"] = "disablelockonang",
+        // Flask charges a kill gives back: how many (EstusFlaskParamId, a row of HP and MPEstusFlaskRecoveryParam, whose
+        // rows 1001, 1002 and 5000 are the same in both games), and the chances out of 10,000 for the two flasks together,
+        // the red and the blue one, and what each miss adds. Paramdex calls DS3's chances "RestoreId", but one function
+        // rolls them in both programs (DS3 1.15.2 +0x625910, Elden Ring 2.7.2 +0x679270). Most DS3 enemies have 3 %,
+        // knights 15 %, some casters 40 % for the blue one. Up to PR 639 no ported enemy gave any back.
+        ["estusflaskparamid"] = "estusflaskrecoveryparamid", ["hp&mprestoreid0"] = "estusflasklotpoint",
+        ["hprestoreid0"] = "hpestusflasklotpoint", ["mprestoreid0"] = "mpestusflasklotpoint",
+        ["hp&mprestoreid1"] = "estusflaskrecoveryfailedlotpointadd", ["hprestoreid1"] = "hpestusflaskrecoveryfailedlotpointadd",
+        ["mprestoreid1"] = "mpestusflaskrecoveryfailedlotpointadd",
     };
 
     /// <summary>
@@ -2838,7 +2962,7 @@ public static partial class ChrPort
     [
         "behaviorvariationid", "aithinkid", "nameid", "hp", "mp", "getsoul", "stamina", "humanitylotid", "gameclearspeffectid",
         "animidoffset", "ghostmodelid", "defaultlodparamid", "knockbackparamid", "teamtype", "npctype", "drawtype",
-        "vowtype0", "hitheight", "hitradius", "useragdollcamhit", "deactivatedistance", "lockcamparamid", "resisttoxic", "toxicguardresist",
+        "vowtype0", "hitheight", "hitradius", "deactivatedistance", "lockcamparamid", "resisttoxic", "toxicguardresist",
         "speffectid*", "dbgbehavior*", "normalchange*", "modeldispmask*", "itemlotid*",
     ];
 
@@ -2850,6 +2974,9 @@ public static partial class ChrPort
 
     /// <summary>Rows with DS3's detail and draw distances (<see cref="ChrDetail"/>, for the summary line).</summary>
     public static int DetailRows;
+
+    /// <summary>Rows that hits slide back as in DS3 (<see cref="ChrKnockback"/>, for the summary line).</summary>
+    public static int KnockbackRows;
 
     /// <summary>
     /// The teams that mean the same in both games: each program's table of who fights whom (DS3 1.15.2 +0x45b7660, 34
@@ -3041,12 +3168,28 @@ public static partial class ChrPort
     /// <item>retargetMoveRate: scales the ground its moves cover (1.3 on the Carthus swordsmen and the Ghrus, 0.85 on the
     /// dogs) when its clips are retargeted from another character's; the port plays its own.</item>
     /// <item>isSkipWeakDamageAnim: no flinch from a hit on a weak part.</item>
-    /// <item>doesAlwaysUseSpecialTurn, specialTurnType: Elden Ring's turning in place by a walk around, which DS3 lacks.</item>
+    /// <item>sideUndulationLimit: a DS3 body leans forward and back with the slope it faces and never sideways (DS3
+    /// +0x8aaac0 takes the ground's direction in the plane of up and ahead only, up to maxUndurationAng). Elden Ring has a
+    /// second angle for sideways: skeletons on a stair leaned up to 30 degrees to the side.</item>
+    /// <item>undulationCorrectGain: how fast it leans, a tenth of the way each step in DS3 (the 0.1 at +0x3d7ed70), which is
+    /// also Elden Ring's usual value.</item>
+    /// <item>isUseFootIKNormalByUnduration, useUndulationAddAnimFB: Elden Ring's leaning by where the feet landed, or by
+    /// a lean animation of its own; DS3 leans by the ground under the body.</item>
+    /// <item>resistCorrectId_*: Elden Ring makes an enemy harder to poison, bleed or freeze each time it has worked
+    /// (ResistCorrectParam). DS3's program knows no such table: its enemies bleed as easily the fifth time.</item>
+    /// <item>lockScoreOffset: how readily the lock-on picks it (the skeletons' template +100, the crabs' -40).</item>
+    /// <item>isRideAtkTarget: takes more from attacks on horseback (the Deacons had it).</item>
+    /// <item>isStealthTarget: Elden Ring deals 1.2 times the damage (GameSystemCommonParam +0x18, times the weapon's
+    /// stealthAtkRate; stance damage too) to an enemy that has not noticed the player yet (Elden Ring 2.7.2 +0x447ec7 and
+    /// +0x47e6bb). DS3's program has no such rule and its GameSystemParam no such number.</item>
     /// </list>
     /// </summary>
     internal static readonly (string Field, double Value)[] NeutralFields =
     [
-        ("saRecoveryRate", 99), ("retargetMoveRate", 1), ("isSkipWeakDamageAnim", 0), ("doesAlwaysUseSpecialTurn", 0), ("specialTurnType", 0),
+        ("saRecoveryRate", 99), ("retargetMoveRate", 1), ("isSkipWeakDamageAnim", 0),
+        ("sideUndulationLimit", 0), ("undulationCorrectGain", 0.1), ("isUseFootIKNormalByUnduration", 0), ("useUndulationAddAnimFB", 0),
+        .. new[] { "poison", "disease", "blood", "curse", "freeze", "sleep", "madness" }.Select(status => ($"resistCorrectId_{status}", -1d)),
+        ("lockScoreOffset", 0), ("isRideAtkTarget", 0), ("isStealthTarget", 0),
     ];
 
     /// <summary>Sets every <see cref="NeutralFields"/> field; returns how many changed.</summary>
@@ -3055,7 +3198,8 @@ public static partial class ChrPort
         int changed = 0;
         foreach (var (name, value) in NeutralFields)
         {
-            if (Cell(er, name) is not { Value: not null and not byte[] } cell || Convert.ToDouble(cell.Value) == value)
+            if (Cell(er, name) is not { Value: not null and not byte[] } cell
+                || Equals(cell.Value, Convert.ChangeType(value, cell.Value.GetType())))
                 continue;
             Set(cell, value);
             changed++;
@@ -3125,41 +3269,36 @@ public static partial class ChrPort
         return counts.Count == 0 ? null : counts.OrderByDescending(c => c.Value).ThenBy(c => c.Key).First().Key;
     }
 
-    /// <summary>Rows whose co-op scaling (multiPlayCorrectionParamId) was set from their boss-ness this run.</summary>
+    /// <summary>Rows whose template scaled for co-op partners like another kind of enemy than DS3's row says.</summary>
     public static int CoopScalingSet;
 
     /// <summary>
-    /// Elden Ring's co-op scaling: each NpcParam row names a MultiPlayCorrectionParam row (multiPlayCorrectionParamId)
-    /// that raises its health, attack and resistances with each co-op partner (wiki "Multiplayer Correction": ID 100
-    /// HP x1.25 with one partner; boss IDs such as 300 HP x2.3 with two). DS3's NpcParam has no such field (DS3 scaled
-    /// by other means), so a ported row kept its template's, and a DS3 boss built on an ordinary Elden Ring enemy
-    /// scaled like that enemy (Devin, 2026-12-09: "scale the enemies and bosses the same as the game would with more
-    /// players"). This is the value most used by the templates of each kind (boss or not): Elden Ring's own choice for
-    /// the kind.
+    /// How much stronger an enemy gets for each co-op partner. Both games name a MultiPlayCorrectionParam row in NpcParam
+    /// (Elden Ring's multiPlayCorrectionParamId, DS3's MultiPlayCorrectionId), which names an effect for one, two and three
+    /// partners, and both number the kinds alike: 100 ordinary enemies (health x1.25, 1.35, 1.5 in both games), 200 strong
+    /// ones (DS3 1.25, 1.4, 1.5; Elden Ring 1.3, 1.5, 1.6), 300 bosses, applied when the fight starts (DS3 1.5, 2, 2.3;
+    /// Elden Ring 1.6, 2.3, 2.7; both also cut the stance damage they take to 0.6, 0.35, 0.25), -1 nobody. DS3 has rows 301 to
+    /// 339 for single bosses besides. They are kind 300 here, but for two whose health one partner doesn't raise at all: the
+    /// crowd of Deacons (305: x1, 1.3, 1.5) and the King of the Storm (320: x1, 1.2, 1.5) are nearest to 100.
+    /// <para>Up to PR 639 this said DS3 had no such field, and a ported row kept its template's kind: 178 of 607 scaled as
+    /// another kind than in DS3: every Mimic took on a boss's health, Slave Knight Gael only a strong enemy's, and the
+    /// skeletons of the Catacombs were strong enemies (build b1224c).</para>
+    /// <para>The numbers stay Elden Ring's own rows on purpose: online play goes through Seamless Co-op, whose settings
+    /// file has its own share for enemies and for bosses, and what it goes by is not published.</para>
     /// </summary>
-    public static Dictionary<bool, long> CoopScaling(PARAM npc, IEnumerable<EnemyPort.ErEnemy> templates)
-    {
-        var counts = new Dictionary<(bool Boss, long Id), int>();
-        foreach (var t in templates)
-            if (npc[t.NpcParam] is { } row && Cell(row, "multiPlayCorrectionParamId") is { Value: not null and not byte[] } cell
-                && Convert.ToInt64(cell.Value) is var id && id > 0)
-                counts[(t.Boss, id)] = counts.GetValueOrDefault((t.Boss, id)) + 1;
-        return counts.GroupBy(c => c.Key.Boss)
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(c => c.Value).ThenBy(c => c.Key.Id).First().Key.Id);
-    }
+    /// <returns>The Elden Ring row for a DS3 one.</returns>
+    public static int CoopScaling(int ds3) => ds3 switch { < 100 => -1, < 200 or 305 or 320 => 100, < 300 => 200, _ => 300 };
 
-    /// <summary>
-    /// A ported row's co-op scaling: the template's when the template is the same kind (boss or not) and scales,
-    /// else the kind's usual one (<see cref="CoopScaling"/>). Returns true when it changed.
-    /// </summary>
-    public static bool SetCoopScaling(PARAM.Row row, bool ds3Boss, bool templateBoss, IReadOnlyDictionary<bool, long> coop)
+    /// <summary>Puts DS3's kind of co-op scaling (<see cref="CoopScaling"/>) on a ported row; whether its template's was another.</summary>
+    public static bool SetCoopScaling(PARAM.Row ds3, PARAM.Row row)
     {
-        if (Cell(row, "multiPlayCorrectionParamId") is not { Value: not null and not byte[] } cell)
+        if (Cell(ds3, "MultiPlayCorrectionId") is not { Value: not null and not byte[] } from
+            || Cell(row, "multiPlayCorrectionParamId") is not { Value: not null and not byte[] } to)
             return false;
-        long current = Convert.ToInt64(cell.Value);
-        if ((ds3Boss == templateBoss && current > 0) || !coop.TryGetValue(ds3Boss, out var id) || id == current)
+        int kind = CoopScaling(Convert.ToInt32(from.Value));
+        if (Convert.ToInt32(to.Value) == kind)
             return false;
-        Set(cell, id);
+        Set(to, kind);
         return true;
     }
 
@@ -3181,22 +3320,60 @@ public static partial class ChrPort
     }
 
     /// <summary>
-    /// DS3's capsule size on a ported row. Both games name the capsule against the map hitHeight / hitRadius; Elden Ring
-    /// adds a second one against other characters (chrHitHeight / chrHitRadius), which DS3 doesn't have: it is scaled
-    /// by the same ratio, so the template's relation between the two stays. Up to 1.0.410 the row kept the template's
-    /// capsule (Ariandel's wolf: 1.2 / 0.6 for DS3's 1.7 / 0.55).
+    /// The two capsules of a character, DS3's names and Elden Ring's: the one against the map and the one other characters
+    /// bump into. Paramdex calls DS3's second one subHitHeight / subHitRadius; it sits where Elden Ring's sits (0x150 and
+    /// 0x154, 4 bytes before as every field there).
+    /// </summary>
+    internal static readonly (string Ds3, string Er)[] BodySizes =
+        [("hitHeight", "hitHeight"), ("hitRadius", "hitRadius"), ("subHitHeight", "chrHitHeight"), ("subHitRadius", "chrHitRadius")];
+
+    /// <summary>
+    /// DS3's capsule sizes on a ported row (<see cref="BodySizes"/>); a size DS3 leaves at 0 stays the template's. Up to
+    /// 1.0.410 the row kept the template's capsules (Ariandel's wolf: 1.2 / 0.6 for DS3's 1.7 / 0.55). After that the
+    /// second one was the template's, scaled by how much the first one changed. DS3 makes it slimmer on the characters
+    /// you fight up close: the Dragonslayer Armour's radius is 0.5 m inside a body of 1.5 m, the Dancer's 1.2 inside 1.8.
+    /// <para>
+    /// 38 huge characters (Vordt, Gundyr's Pus of Man form, the Demon Prince, Aldrich, Midir, the mimics...) are bumped into limb by
+    /// limb instead: DS3's useRagdoll says that others touch the capsules on their bones (<see cref="ChrHitShapes"/>) and not
+    /// that one. Elden Ring's is a group, <see cref="LimbGroup"/>. It was the template's: ten of the 38 were one round post,
+    /// and the arms, cloak and weapons of others (the Dancer, the Dragonslayer Armour, Lorian, Pontiff, the skeletons)
+    /// pushed the player about.
+    /// </para>
     /// </summary>
     public static void CopyBodySize(PARAM.Row ds3, PARAM.Row row)
     {
-        foreach (var (field, chrField) in new[] { ("hitHeight", "chrHitHeight"), ("hitRadius", "chrHitRadius") })
-        {
-            if (Cell(ds3, field)?.Value is not float size || size <= 0 || Cell(row, field) is not { Value: float old } to)
-                continue;
-            Set(to, size);
-            if (old > 0 && Cell(row, chrField) is { Value: float chr } chrCell && chr > 0)
-                Set(chrCell, chr * size / old);
-        }
+        foreach (var (from, to) in BodySizes)
+            if (Cell(ds3, from)?.Value is float size and > 0 && Cell(row, to) is { Value: float } cell)
+                Set(cell, size);
+        if (Cell(ds3, "useRagdoll") is { Value: not null } limbs && Cell(row, "chrHitGroupAndNavimesh") is { } group)
+            Set(group, Convert.ToInt32(limbs.Value) != 0 ? LimbGroup : 0);
     }
+
+    /// <summary>
+    /// Whether your weapon sticks for a moment when it hits this character (hitStopType). Both programs know 0 never,
+    /// 1 by one shared factor and 2 fully; DS3 also has 3, only when the hit landed on a weak point (DS3 1.15.2 +0x9d06d0).
+    /// Elden Ring's function (2.7.2 +0x450320) takes every number it doesn't know for never, so blows on the
+    /// Curse-rotted Greatwood's sacs, Wolnir's bracelets, the Stray Demon and the Monstrosity of Sin went through as if
+    /// through air. They stick on the whole body now: Elden Ring can't tell the weak point here.
+    /// </summary>
+    public static void CopyHitStop(PARAM.Row ds3, PARAM.Row row)
+    {
+        if (Cell(ds3, "hitStopType") is { Value: not null } kind && Convert.ToInt32(kind.Value) == HitStopOnWeakPoint
+            && Cell(row, "hitStopType") is { } cell)
+            Set(cell, HitStopAlways);
+    }
+
+    private const int HitStopAlways = 2, HitStopOnWeakPoint = 3;
+
+    /// <summary>
+    /// Elden Ring's chrHitGroupAndNavimesh for a character others touch limb by limb. Both programs were read, and their
+    /// tables of what collides with what worked out by running the code that fills them (2026-12-25): with DS3's useRagdoll the
+    /// capsule goes on layer 5, which only meets other such capsules, and the limbs on layer 17, which everybody else runs into
+    /// (DS3 1.15.2 +0x9db638, +0x5c7031, table +0x7d1edb). Elden Ring's group 5 does the same with its layers 9 and 39 (+0x462380,
+    /// +0x3c9e85, table +0xc5f6b0); in 0 the limbs meet nobody. Its 2 and 3 are steps between, for its flying and its small
+    /// characters, which DS3 doesn't have.
+    /// </summary>
+    internal const int LimbGroup = 5;
 
     /// <summary>
     /// The last safety net: every NpcParam row the maps and the F1 spawn list name exists, at least as a plain copy of

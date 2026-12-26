@@ -66,6 +66,9 @@ public sealed class ObjectPort
     public const string ReportFile = "object-port.tsv";
     /// <summary>JortPob's template row, a stone ruin at the Church of Elleh.</summary>
     public const int TemplateRow = 7077;
+    /// <summary>Hit points and defence of Elden Ring's own illusory walls: more than the one blow their script waits for takes.</summary>
+    public const short StruckHp = 9999;
+    public const ushort StruckDefense = 1;
 
     /// <summary>Ported materials are named DKS_{map}_{hash}; objects are shared by every map, so theirs carry no map.</summary>
     public static readonly MapId MaterialId = new(0, 0, 0, 0);
@@ -111,7 +114,7 @@ public sealed class ObjectPort
         /// <summary>The sky whose see-through layers this asset is (<see cref="ConvertSkyLayers"/>); null for every other asset.</summary>
         public Asset? LayersOf { get; init; }
         /// <summary>The PartsDrawParam row it is drawn with.</summary>
-        public short DrawRow => LayersOf is { } sky ? MapSkyDraw.LayerRowFor(sky.DrawRow) : !Dome ? DrawRowFor(Radius) : OtherState ? MapSkyDraw.OtherStateRow : MapSkyDraw.RowFor(Radius);
+        public short DrawRow => LayersOf is { } sky ? MapSkyDraw.LayerRowFor(sky.DrawRow) : !Dome ? DrawRowFor(Invisible ? Math.Max(Radius, InvisibleRadius) : Radius) : OtherState ? MapSkyDraw.OtherStateRow : MapSkyDraw.RowFor(Radius);
         public bool Animated, Breakable, Ladder, ObjActTarget;
         /// <summary>
         /// It breaks in Elden Ring as in DS3 (<see cref="Breaks"/>): DS3's hit points and defence in its row, its
@@ -122,11 +125,21 @@ public sealed class ObjectPort
         public bool BreakByPlayerCollide;
         /// <summary>DS3 ObjectParam isAnimBreak: it breaks by playing an animation, not into pieces.</summary>
         public bool BreaksByAnimation;
+        /// <summary>
+        /// DS3 breaks it by an animation (ObjectParam isAnimBreak) that one of its scripts plays: the illusory walls'
+        /// fade, the fall of the floor under the Greatwood. The script does the rest (it turns the object off, or on
+        /// before the fall), so it moves here like a door: solid until then, gone or fallen after.
+        /// </summary>
+        public bool BrokenByScript;
+        /// <summary>A DS3 script waits for it to be struck (<see cref="ScriptStruckModels"/>): it can take a blow.</summary>
+        public bool Struck;
         /// <summary>Its broken pieces: how many piece nodes the _1 model has, whether they have collision, and what became of them.</summary>
         public int Pieces, PieceBodies;
         public string BreakNote = "";
         /// <summary>DS3 drew none of its meshes in a way Elden Ring has a material for (a bridge's rope anchor): only its collision is placed.</summary>
         public bool Invisible;
+        /// <summary>One with nothing to draw has no size to choose a distance by; what hangs on it (an item's glow) is seen from as far as an object this big (m).</summary>
+        private const float InvisibleRadius = 10;
         /// <summary>It moves in Elden Ring: animations, nodes and moving collision were ported.</summary>
         public bool Moving;
         /// <summary>DS3's ObjectParam marks it as something the player rides (a lift).</summary>
@@ -173,6 +186,8 @@ public sealed class ObjectPort
     public IReadOnlySet<string> ScriptLadders { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     /// <summary>Object models whose parts a DS3 script animates (<see cref="ScriptAnimatedModels"/>).</summary>
     public IReadOnlySet<string> ScriptAnimated { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Object models a DS3 script waits to be struck (<see cref="ScriptStruckModels"/>).</summary>
+    public IReadOnlySet<string> ScriptStruck { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     /// <summary>The poses DS3's map scripts ask of posed objects, by DS3 map (<see cref="Maps.ScriptPoses"/>).</summary>
     private readonly Dictionary<MapId, ScriptPoses.Plan> _scriptPoses = new();
     public ScriptPoses.Plan ScriptPosesOf(MapId ds3) => _scriptPoses.GetValueOrDefault(ds3) ?? ScriptPoses.Plan.Empty;
@@ -221,6 +236,7 @@ public sealed class ObjectPort
         // Scripted ladders and the poses scripts ask of posed objects (the cut bridges).
         ScriptLadders = LadderModels((scripts ?? []).Select(s => (s.Msb, s.Script)));
         ScriptAnimated = ScriptAnimatedModels((scripts ?? []).Select(s => (s.Msb, s.Script)), ds3Common);
+        ScriptStruck = ScriptStruckModels((scripts ?? []).Select(s => (s.Msb, s.Script)), ds3Common);
         foreach (var (id, msb, script) in scripts ?? [])
             _scriptPoses[id] = ScriptPoses.Make(msb, script, id);
         poses = poses.Concat(_scriptPoses.Values.SelectMany(p => p.Copies).Select(c => (c.Model, Pose: c.Anim))).Distinct()
@@ -358,34 +374,58 @@ public sealed class ObjectPort
     /// 60210 and the ladder's drop (animation 1, wait for it to end), then registers the ladder; on a reload it puts the
     /// ladder straight into its dropped pose (animation 2).
     /// </summary>
-    public static HashSet<string> ScriptAnimatedModels(IEnumerable<(MSB3 Msb, EMEVD Script)> maps, EMEVD? common)
+    public static HashSet<string> ScriptAnimatedModels(IEnumerable<(MSB3 Msb, EMEVD Script)> maps, EMEVD? common) =>
+        ScriptNamedModels(maps, common, ScriptPoses.IsPoseLine, 0);
+
+    /// <summary>
+    /// The object models whose parts a DS3 script waits to be struck ("IF Damage Type", 3[23]: group, target, attacker,
+    /// type): the illusory walls (common_func 20005650, which every one of them but Irithyll's is passed to). Elden
+    /// Ring's own illusory walls run the same script line for line (common_func 90005525).
+    /// </summary>
+    public static HashSet<string> ScriptStruckModels(IEnumerable<(MSB3 Msb, EMEVD Script)> maps, EMEVD? common) =>
+        ScriptNamedModels(maps, common, ins => ins.Bank == 3 && ins.ID == 23, 4);
+
+    /// <summary>
+    /// The object models whose parts (or entity groups) a script line of one kind names, <paramref name="at"/> bytes into
+    /// the line: written in a map's line, or passed to the map's or the common event that holds it.
+    /// </summary>
+    private static HashSet<string> ScriptNamedModels(IEnumerable<(MSB3 Msb, EMEVD Script)> maps, EMEVD? common, Func<EMEVD.Instruction, bool> line, int at)
     {
-        // common event -> the parameter bytes its pose lines take their entity from
-        var passedEntity = new Dictionary<long, HashSet<long>>();
-        foreach (var e in common?.Events ?? [])
-            for (int i = 0; i < e.Instructions.Count; i++)
-                if (ScriptPoses.IsPoseLine(e.Instructions[i]) && e.Parameters.FirstOrDefault(p => p.InstructionIndex == i && p.TargetStartByte == 0) is { } param)
-                {
-                    if (!passedEntity.TryGetValue(e.ID, out var sources))
-                        passedEntity[e.ID] = sources = [];
-                    sources.Add(param.SourceStartByte);
-                }
+        // event -> the parameter bytes its lines take the entity from
+        Dictionary<long, HashSet<long>> Passed(EMEVD? script)
+        {
+            var passed = new Dictionary<long, HashSet<long>>();
+            foreach (var e in script?.Events ?? [])
+                for (int i = 0; i < e.Instructions.Count; i++)
+                    if (line(e.Instructions[i]) && e.Parameters.FirstOrDefault(p => p.InstructionIndex == i && p.TargetStartByte == at) is { } param)
+                    {
+                        if (!passed.TryGetValue(e.ID, out var sources))
+                            passed[e.ID] = sources = [];
+                        sources.Add(param.SourceStartByte);
+                    }
+            return passed;
+        }
+        var inCommon = Passed(common);
         var models = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (msb, script) in maps)
         {
+            var inMap = Passed(script);
             var entities = new HashSet<int>();
             foreach (var e in script.Events)
                 for (int i = 0; i < e.Instructions.Count; i++)
                 {
                     var ins = e.Instructions[i];
-                    if (ScriptPoses.IsPoseLine(ins) && !e.Parameters.Any(p => p.InstructionIndex == i && p.TargetStartByte == 0)
-                        && BitConverter.ToInt32(ins.ArgData, 0) is var entity and > 0)
+                    if (line(ins) && ins.ArgData.Length >= at + 4 && !e.Parameters.Any(p => p.InstructionIndex == i && p.TargetStartByte == at)
+                        && BitConverter.ToInt32(ins.ArgData, at) is var entity and > 0)
                         entities.Add(entity);
-                    // "Initialize Common Event" (2000[06]): event ID, then the parameters.
-                    if (ins.Bank == 2000 && ins.ID == 6 && ins.ArgData.Length >= 8
-                        && passedEntity.TryGetValue(BitConverter.ToUInt32(ins.ArgData, 0), out var sources))
-                        foreach (var source in sources)
-                            if (ins.ArgData.Length >= 4 + source + 4 && BitConverter.ToInt32(ins.ArgData, 4 + (int)source) is var passed and > 0)
+                    // "Initialize Common Event" (2000[06]): event ID, then the parameters. "Initialize Event" (2000[00])
+                    // has a slot number before the event ID.
+                    if (ins.Bank != 2000 || ins.ID is not (0 or 6))
+                        continue;
+                    int id = ins.ID == 0 ? 4 : 0;
+                    if (ins.ArgData.Length >= id + 4 && (id == 0 ? inCommon : inMap).TryGetValue(BitConverter.ToUInt32(ins.ArgData, id), out var sources))
+                        foreach (int source in sources)
+                            if (ins.ArgData.Length >= id + 4 + source + 4 && BitConverter.ToInt32(ins.ArgData, id + 4 + source) is var passed and > 0)
                                 entities.Add(passed);
                 }
             foreach (var part in msb.Parts.Objects)
@@ -441,6 +481,9 @@ public sealed class ObjectPort
     public sealed record Result(int Placed, int Models, int LeftOut, int WithCollision, IReadOnlyDictionary<string, string> PartNames,
         IReadOnlyList<string> Notes)
     {
+        /// <summary>The object actions at objects that don't move (<see cref="StillObjActs"/>).</summary>
+        public IReadOnlyList<StillObjActs.Act> StillActs { get; init; } = [];
+
         public string Summary => $"objects: {Placed} placed as assets ({Models} models, {WithCollision} parts with collision), {LeftOut} left out";
     }
 
@@ -463,6 +506,7 @@ public sealed class ObjectPort
         var result = PlaceParts(ds3, msb, ds3Id, erId, m => _assets.GetValueOrDefault(m), objActs: Ds3ObjActParam is not null, ScriptPosesOf(ds3Id));
         if (Ds3ObjActParam is null)
             return result with { Notes = [.. result.Notes, "no ObjActs placed: DS3's ObjActParam could not be read, so doors and levers can't be used"] };
+        StillObjActs.Set(ds3Id, [.. result.StillActs.Select(a => StillObjActs.WithRow(a, Ds3ObjActParam))]);
         return result;
     }
 
@@ -691,8 +735,9 @@ public sealed class ObjectPort
         }
         foreach (var f in failures.OrderByDescending(f => f.Value).Take(8))
             notes.Add($"{f.Value} object parts left out: {f.Key}");
+        var stillActs = new List<StillObjActs.Act>();
         if (objActs)
-            notes.Add(PlaceObjActs(ds3, msb, ds3Id, erId, partNames, placedAssets));
+            notes.Add(PlaceObjActs(ds3, msb, ds3Id, erId, partNames, placedAssets, stillActs));
         if (otherState > 0)
             notes.Add($"{otherState} object parts left out: they belong to another state of the map, on no layer of a state DS3's scripts put the map in");
         if (startAnims > 0)
@@ -700,7 +745,7 @@ public sealed class ObjectPort
         if (placedAssets.Values.Count(a => a.Pose >= 0) is var posedParts and > 0)
             notes.Add($"{posedParts} object parts (corpses) in their DS3 pose, on {placedAssets.Values.Where(a => a.Pose >= 0).Select(a => a.Name).Distinct().Count()} posed models");
         return new Result(placed, ds3.Parts.Objects.Select(o => o.ModelName).Distinct(StringComparer.OrdinalIgnoreCase).Count(m => lookup(m)?.Converted == true),
-            leftOut + otherState, withCollision, partNames, notes);
+            leftOut + otherState, withCollision, partNames, notes) { StillActs = stillActs };
     }
 
     /// <summary>
@@ -708,10 +753,11 @@ public sealed class ObjectPort
     /// out like Elden Ring's own (Stormveil's: no part, region or map of its own, UnkE0C 255, UnkS0C -1; the object
     /// by part name; the row by ObjActID; the state type DS3's, whose values mean the same in both: 0 a lever, 1 a
     /// one-way door, 4 a two-way door, 5 a chest). The ObjAct's flag stays DS3's until the scripts are converted
-    /// (<see cref="RemapObjActFlags"/>). An object that doesn't move gets none: there would be nothing to open.
+    /// (<see cref="RemapObjActFlags"/>). An object that doesn't move gets none: there would be nothing to open. What the
+    /// player does there becomes an event instead (<see cref="StillObjActs"/>, from <paramref name="stillActs"/>).
     /// </summary>
     public static string PlaceObjActs(MSB3 ds3, MSBE msb, MapId ds3Id, MapId erId, IReadOnlyDictionary<string, string> partNames,
-        IReadOnlyDictionary<string, Asset> placedAssets)
+        IReadOnlyDictionary<string, Asset> placedAssets, List<StillObjActs.Act>? stillActs = null)
     {
         var eventNames = msb.Events.GetEntries().Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
         int nextEventId = msb.Events.GetEntries().Select(e => e.EventID).DefaultIfEmpty(-1).Max() + 1;
@@ -727,6 +773,8 @@ public sealed class ObjectPort
             if (!placedAssets.TryGetValue(part, out var asset) || !asset.Moving)
             {
                 still++;
+                stillActs?.Add(new StillObjActs.Act(target, ds3.Parts.Objects.FirstOrDefault(o => o.Name == target)?.EntityID ?? 0, src.ObjActParamID,
+                    src.EventFlagID, src.ObjActStateType == MSB3.Event.ObjAct.ObjActState.OneState));
                 continue;
             }
             var baseName = string.IsNullOrEmpty(src.Name) ? $"ObjAct {part}" : src.Name;
@@ -845,6 +893,29 @@ public sealed class ObjectPort
     public static string GeomHkxBndPath(string asset) => $"/asset/aeg/{asset[..6].ToLowerInvariant()}/{asset.ToLowerInvariant()}_l.geomhkxbnd.dcx";
 
     /// <summary>
+    /// Whether DS3 breaks an object: it has hit points, or an animation breaks it. "Broken by a player walking into it"
+    /// counts for nothing without hit points (DS3 1.15.2 +0x660590 looks at them first): the 184 objects o381041 and
+    /// o381043 of the Catacombs have that mark and hit points -1. They stand for good, solid; taken for breaking
+    /// objects, they had no collision.
+    /// </summary>
+    public static bool CanBreak(PARAM.Row ds3) => Number(ds3, "HP") >= 0 || Number(ds3, "isAnimBreak") != 0;
+
+    /// <summary>
+    /// Objects that move: animations, nodes and moving collision (on the moving pass). Breaking objects stay
+    /// still (their animations are the breaking; ported, they would block the way while unbreakable), but for those
+    /// a script breaks: standing still they had no collision either, so every illusory wall could be walked through,
+    /// took no blow and never went away. One that breaks into pieces and is moved by a script does both: the balls of
+    /// bones that roll through the Catacombs (o381070, animations 10, 11, 21 and 22, one hit point) lay still.
+    /// A ladder stays put too (Elden Ring climbs a still asset), unless DS3 marks it a moving object: Ariandel's
+    /// lever-lowered ladder (o459150, isMoveObj and isLadder) has to come down before it can be climbed, and
+    /// standing still it never did (2026-11-20). The same goes for a ladder a script animates: a kick-down ladder
+    /// (common_func 20005640 plays its drop, animation 1) stood still, so kicking it registered the ladder with no
+    /// drop to see or hear (1.0.931 playtest).
+    /// </summary>
+    public static bool Moves(Asset asset, bool scriptAnimated) =>
+        asset.Animated && (!asset.Breakable || asset.BrokenByScript || asset.Breaks && scriptAnimated) && (!asset.Ladder || asset.MoveObj || scriptAnimated);
+
+    /// <summary>
     /// Converts one object model. Returns false, having done nothing, when the object moves and this isn't the
     /// moving pass (<see cref="Place"/> converts those one at a time afterwards).
     /// </summary>
@@ -874,14 +945,18 @@ public sealed class ObjectPort
         }
         asset.Animated = bnd.Files.Any(f => ItemText.Leaf(f.Name).EndsWith(".anibnd", StringComparison.OrdinalIgnoreCase));
         asset.ObjActTarget = _objActTargets.Contains(asset.Ds3Model);
+        asset.Struck = ScriptStruck.Contains(asset.Ds3Model);
         if (_objectParam is not null && int.TryParse(asset.Ds3Model.AsSpan(1), out var objectId) && _objectParam[objectId] is { } row)
         {
-            asset.Breakable = Number(row, "HP") >= 0 || Number(row, "isBreakByPlayerCollide") != 0 || Number(row, "isAnimBreak") != 0;
+            asset.Breakable = CanBreak(row);
             asset.Hp = (int)Number(row, "HP");
             asset.Defense = (int)Number(row, "Defense");
             asset.BreakByPlayerCollide = Number(row, "isBreakByPlayerCollide") != 0;
-            // Breaking into pieces (not by an animation, which needs the moving port): see Breaks.
             asset.BreaksByAnimation = Number(row, "isAnimBreak") != 0;
+            // By an animation a script plays (the cut bridges, whose poses are copies of their own, stay with those).
+            asset.BrokenByScript = asset.BreaksByAnimation && ScriptAnimated.Contains(asset.Ds3Model)
+                                   && !_scriptPoses.Values.Any(p => p.Copies.Any(c => asset.Ds3Model.Equals(c.Model, StringComparison.OrdinalIgnoreCase)));
+            // Into pieces (not by an animation): see Breaks.
             asset.Breaks = asset.Breakable && asset.Hp > 0 && !asset.BreaksByAnimation && asset.LayersOf is null;
             asset.Ladder = Number(row, "isLadder") != 0;
             asset.MoveObj = Number(row, "isMoveObj") != 0;
@@ -893,14 +968,7 @@ public sealed class ObjectPort
         if (ScriptLadders.Contains(asset.Ds3Model))
             asset.Ladder = true;
 
-        // Objects that move: animations, nodes and moving collision (on the moving pass). Breaking objects stay
-        // still (their animations are the breaking; ported, they would block the way while unbreakable).
-        // A ladder stays put too (Elden Ring climbs a still asset), unless DS3 marks it a moving object: Ariandel's
-        // lever-lowered ladder (o459150, isMoveObj and isLadder) has to come down before it can be climbed, and
-        // standing still it never did (2026-11-20). The same goes for a ladder a script animates: a kick-down ladder
-        // (common_func 20005640 plays its drop, animation 1) stood still, so kicking it registered the ladder with no
-        // drop to see or hear (1.0.931 playtest).
-        bool moves = asset.Animated && !asset.Breakable && (!asset.Ladder || asset.MoveObj || ScriptAnimated.Contains(asset.Ds3Model));
+        bool moves = Moves(asset, ScriptAnimated.Contains(asset.Ds3Model));
         if (asset.Far && (moves || asset.Breaks || asset.Ladder))
         {
             asset.Spare = true;
@@ -944,21 +1012,11 @@ public sealed class ObjectPort
                 asset.MovingNote = (asset.MovingNote.Length > 0 ? asset.MovingNote + "; " : "") + $"no bones for DS3's cutscenes: {ex.Message}";
             }
 
-        Converted result;
-        try
+        var result = Model(asset, bnd, null, out _);
+        if (asset.Far && !_models.InOwnFog(asset.View!.Name))
         {
-            result = ConvertBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags, null, out _, view: asset.View, converted: f => PartSky(asset, f, bnd));
-            if (asset.Far && !_models.InOwnFog(asset.View!.Name))
-            {
-                asset.Spare = true;
-                return true;
-            }
-        }
-        catch (InvalidDataException ex) when (asset.Breaks && ex.Message.StartsWith("only effect", StringComparison.Ordinal))
-        {
-            // Something to hit, not to see (Ariandel's bridge anchors o459002): a model with no meshes, and its collision.
-            result = InvisibleBinder(bnd, asset.Ds3Model, asset.Name, _binderTemplate, _fileFlags);
-            asset.Invisible = true;
+            asset.Spare = true;
+            return true;
         }
         if (asset.Breaks)
             AddPieces(asset, bnd, result.Binder);
@@ -1129,6 +1187,26 @@ public sealed class ObjectPort
     }
 
     /// <summary>
+    /// An object's model as an asset binder. One with nothing to draw still stands on the map (<see cref="InvisibleBinder"/>):
+    /// DS3's scripts hang prompts, messages, effects, damage and treasure on such objects. o000499, one invisible point
+    /// placed 111 times, holds the prompt that raises the banner at the end of the High Wall, the items dead people leave
+    /// and those of the gestures; up to 1.0.12xx it and 80 others were left out, with everything that hangs on them.
+    /// </summary>
+    private Converted Model(Asset asset, BND4 bnd, IReadOnlyDictionary<string, string>? moving, out string? nodeNote)
+    {
+        try
+        {
+            return ConvertBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags, moving, out nodeNote, view: asset.View, converted: f => PartSky(asset, f, bnd));
+        }
+        catch (InvalidDataException ex) when (MapModelPort.NothingToDraw(ex) && asset is { Far: false, NeighbourCopy: false, LayersOf: null } && asset.Ds3Model.StartsWith('o'))
+        {
+            asset.Invisible = true;
+            nodeNote = "nothing to draw: " + ex.Message;
+            return InvisibleBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags, moving);
+        }
+    }
+
+    /// <summary>
     /// An object that moves: the model with its meshes on their nodes, the animation binder (<see cref="ObjectAnims"/>)
     /// as file 400 of the asset binder, and collision whose bodies follow the bones they are named after. The DS3
     /// root's name ("o300310") becomes the asset name in the model, the skeleton and the collision alike, so they keep
@@ -1173,9 +1251,11 @@ public sealed class ObjectPort
             asset.SoundBank = bank;
             asset.Sounds = anims.Sounds;
         }
-        var result = ConvertBinder(bnd, asset.Ds3Model, asset.Name, _models, _binderTemplate, _fileFlags, rename, out var nodeNote, view: asset.View, converted: f => PartSky(asset, f, bnd));
+        var result = Model(asset, bnd, rename, out var nodeNote);
         var nodeNames = result.Flver.Nodes.Select(n => n.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var unmatched = anims.Bones.Skip(1).Where(b => !nodeNames.Contains(b)).ToList();
+        if (asset.Breaks)
+            AddPieces(asset, bnd, result.Binder);
         result.Binder.Files.Add(new BinderFile(_fileFlags, 400, ObjectAnims.AnibndName(asset.Name), anims.Anibnd));
         asset.Moving = !cutscenePose;
         asset.CutscenePosed = cutscenePose;
@@ -1240,14 +1320,7 @@ public sealed class ObjectPort
         var flver = FLVER2.Read(file.Bytes);
         prepare?.Invoke(flver);
         if (moving is not null)
-        {
-            foreach (var node in flver.Nodes)
-                if (node.Name is not null && moving.TryGetValue(node.Name, out var renamed))
-                    node.Name = renamed;
-            // Added last, so no vertex's or dummy's node number changes.
-            if (flver.Nodes.Count > 0 && flver.Nodes.All(n => !assetName.Equals(n.Name, StringComparison.OrdinalIgnoreCase)))
-                flver.Nodes.Add(new FLVER.Node { Name = assetName, ParentIndex = -1, FirstChildIndex = -1, NextSiblingIndex = -1, PreviousSiblingIndex = -1 });
-        }
+            RenameNodes(flver, moving, assetName);
         var textures = OwnTextures(objbnd);
         nodeNote = models.ConvertObject(flver, MaterialId, keepNodes: moving is not null, Shines(textures, models), view, assetName);
         if (moving is null && flver.Nodes.Count > 0 && flver.Nodes.All(n => !n.Name.Equals(assetName, StringComparison.OrdinalIgnoreCase)))
@@ -1261,6 +1334,17 @@ public sealed class ObjectPort
         converted?.Invoke(flver);
         binder.Files.Add(new BinderFile(flags, 200, $@"N:\GR\data\INTERROOT_win64\asset\aeg\{lower[..6]}\{lower}\sib\{lower}.flver", flver.Write()));
         return new Converted(binder, flver, textures);
+    }
+
+    /// <summary>A moving object's nodes under their Elden Ring names, one of them the asset's own.</summary>
+    private static void RenameNodes(FLVER2 flver, IReadOnlyDictionary<string, string> names, string assetName)
+    {
+        foreach (var node in flver.Nodes)
+            if (node.Name is not null && names.TryGetValue(node.Name, out var renamed))
+                node.Name = renamed;
+        // Added last, so no vertex's or dummy's node number changes.
+        if (flver.Nodes.Count > 0 && flver.Nodes.All(n => !assetName.Equals(n.Name, StringComparison.OrdinalIgnoreCase)))
+            flver.Nodes.Add(new FLVER.Node { Name = assetName, ParentIndex = -1, FirstChildIndex = -1, NextSiblingIndex = -1, PreviousSiblingIndex = -1 });
     }
 
     /// <summary>The textures an objbnd carries, by name.</summary>
@@ -1382,18 +1466,18 @@ public sealed class ObjectPort
     }
 
     /// <summary>
-    /// An asset binder whose model has the DS3 model's nodes and dummy points but no meshes: an object DS3 drew with no
-    /// material Elden Ring has (only effect meshes) that is there to be hit.
+    /// An asset binder whose model has the DS3 model's nodes and dummy points but no meshes, for an object DS3 draws
+    /// nothing of, or only what no Elden Ring material fits: scripts, effects, treasure and blows still find it there.
     /// </summary>
-    public static Converted InvisibleBinder(BND4 objbnd, string ds3Model, string assetName, BND4 template, Binder.FileFlags flags)
+    /// <param name="moving">As for <see cref="ConvertBinder(BND4, string, string, MapModelPort, BND4, Binder.FileFlags, IReadOnlyDictionary{string, string}?, out string?, Action{FLVER2}?, MapObjectViews.View?, Action{FLVER2}?)"/>.</param>
+    public static Converted InvisibleBinder(BND4 objbnd, string ds3Model, string assetName, MapModelPort models, BND4 template, Binder.FileFlags flags,
+        IReadOnlyDictionary<string, string>? moving = null)
     {
         var flver = FLVER2.Read(MainModelFile(objbnd, ds3Model).Bytes);
-        flver.Meshes.Clear();
-        flver.Materials.Clear();
-        flver.GXLists.Clear();
-        flver.BufferLayouts.Clear();
-        MapModelPort.BakeNodes(flver);
-        if (flver.Nodes.Count > 0)
+        if (moving is not null)
+            RenameNodes(flver, moving, assetName);
+        models.ConvertInvisible(flver);
+        if (moving is null)
             flver.Nodes[0].Name = assetName;
         var lower = assetName.ToLowerInvariant();
         var binder = NewBinder(template);
@@ -1506,7 +1590,7 @@ public sealed class ObjectPort
     private static void Measure(Asset asset, FLVER2 flver, BND4 objbnd)
     {
         asset.Radius = Radius(flver);
-        asset.Dome = IsDome(asset, flver, objbnd);
+        asset.Dome = !asset.Invisible && IsDome(asset, flver, objbnd);
     }
 
     private static float Radius(FLVER2 flver) => Vector3.Distance(flver.Header.BoundingBoxMin, flver.Header.BoundingBoxMax) / 2;
@@ -1583,9 +1667,9 @@ public sealed class ObjectPort
             // DS3's scripts register each ladder by its entity (Register Ladder, converted to Elden Ring's); the
             // asset row says the asset is one, as DS3's ObjectParam row did.
             Set(row, "isLadder", (byte)(asset.Ladder ? 1 : 0));
-            // An object that breaks (Breaks): DS3's hit points and defence (the same fields in both games), and the
-            // settings of Elden Ring's own crates (AEG099_200, AEG001_290: behaviorType 0, pieces fading 1.5 s after
-            // they land, over 3 s). Others keep the template's hp -1: they never break.
+            // An object that breaks (Breaks): DS3's hit points and defence (the same fields in both games), and
+            // behaviorType 0 like Elden Ring's own crates (AEG099_200, AEG001_290). Others keep the template's hp -1:
+            // they never break. What breaking looks and sounds like, and the rest of DS3's settings: ObjectActs.
             if (asset.Breaks && asset.Collision)
             {
                 Set(row, "hp", (short)Math.Clamp(asset.Hp, 1, short.MaxValue));
@@ -1593,8 +1677,14 @@ public sealed class ObjectPort
                 Set(row, "isBreakByPlayerCollide", (byte)(asset.BreakByPlayerCollide ? 1 : 0));
                 Set(row, "isAnimBreak", (byte)0);
                 Set(row, "behaviorType", (byte)0);
-                Set(row, "FragmentInvisibleWaitTime", 1.5f);
-                Set(row, "FragmentInvisibleTime", 3f);
+            }
+            else if (asset.Struck && asset.Collision)
+            {
+                // One a script waits to be struck, the illusory walls: DS3's rows give them no hit points at all (-1, some
+                // have no row), Elden Ring's own walls (AEG257_035, AEG257_039), which run the same script, these.
+                Set(row, "hp", StruckHp);
+                Set(row, "defense", StruckDefense);
+                Set(row, "behaviorType", (byte)0);
             }
             // Its own sound bank (aegGGG_NNN), loaded with it as Elden Ring's door and lift load theirs; the others
             // keep the template's.
@@ -1624,8 +1714,8 @@ public sealed class ObjectPort
     /// case of a few names and Elden Ring's added fields). The player's and object's animation IDs mean the same in
     /// both games (60000 open a door, 60200 pull a lever, 60080 open a chest; object animations 0 and 1). Changed:
     /// <list type="bullet">
-    /// <item>an item requirement (spQualifiedType 1: DS3's keys, which aren't ported) is dropped, so locked doors
-    /// open; the "only from this side" check (type 2) stays;</item>
+    /// <item>an item requirement (spQualifiedType 1, a key) is dropped here and put back once the keys are ported and can be
+    /// found (<see cref="DoorKeys"/>, a later step); the "only from this side" check (type 2) stays;</item>
     /// <item>DS3's "no flag" (-1) is Elden Ring's 0;</item>
     /// <item>a prompt row Elden Ring doesn't have becomes its door prompt (7200) or lever prompt (8301).</item>
     /// </list>
@@ -1652,13 +1742,14 @@ public sealed class ObjectPort
                 try { cell.Value = System.Convert.ChangeType(from.Value, cell.Value.GetType()); }
                 catch (Exception ex) when (ex is OverflowException or InvalidCastException or FormatException) { }
             }
-            foreach (var (type, id) in new[] { ("spQualifiedType", "spQualifiedId"), ("spQualifiedType2", "spQualifiedId2") })
-                if (Number(row, type) == 1)
-                {
-                    Set(row, type, (byte)0);
-                    Set(row, id, 0);
+            for (int slot = 0; slot < Requirements.Length; slot++)
+            {
+                var (type, id) = Requirements[slot];
+                bool key = Number(row, type) == KeyQualified;
+                SetRequirement(row, slot, key ? 0 : (int)Number(row, type), key ? 0 : (int)Number(row, id));
+                if (key)
                     keys++;
-                }
+            }
             if (Number(row, "spQualifiedPassEventFlag") < 0)
                 Set(row, "spQualifiedPassEventFlag", 0);
             // Text by number (MapText). The message shown when the action fails ("Does not open from this side",
@@ -1683,8 +1774,32 @@ public sealed class ObjectPort
             added++;
         }
         erParam.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
-        notes?.Add($"ObjActParam: {added} DS3 rows at {ObjActBase:N0} + the DS3 ID ({keys} key requirements dropped: keys aren't ported, so those doors open without one; {prompts} prompts Elden Ring lacks use its door/lever prompt; {messages} \"can't do that\" messages name DS3's text)");
+        notes?.Add($"ObjActParam: {added} DS3 rows at {ObjActBase:N0} + the DS3 ID ({keys} key requirements left to the door keys step; {prompts} prompts Elden Ring lacks use its door/lever prompt; {messages} \"can't do that\" messages name DS3's text)");
         return added;
+    }
+
+    /// <summary>An ObjAct row's two requirements, either of which is enough (what it asks for, and which).</summary>
+    internal static readonly (string Type, string Id)[] Requirements = [("spQualifiedType", "spQualifiedId"), ("spQualifiedType2", "spQualifiedId2")];
+
+    /// <summary>Requirement type 1: the player holds these goods (a key).</summary>
+    internal const int KeyQualified = 1;
+
+    /// <summary>
+    /// Writes a requirement of an Elden Ring ObjAct row. Elden Ring's rows (data version 3) hold the two IDs a second time as
+    /// 32-bit numbers at +0x38 and +0x3C, which Paramdex's def (version 2) still calls the padding "pad2", and its program
+    /// reads those (2.7.2 +0x5bbc20: the 16-bit ones only from older data). Every vanilla row has its ID in both places,
+    /// except IDs over 65,535, which only fit the second.
+    /// </summary>
+    internal static void SetRequirement(PARAM.Row row, int slot, int type, int id)
+    {
+        Set(row, Requirements[slot].Type, (byte)type);
+        Set(row, Requirements[slot].Id, id is >= 0 and <= ushort.MaxValue ? id : 0);
+        if (row.Cells.FirstOrDefault(c => c.Def.InternalName == "pad2") is { Value: byte[] { Length: >= 8 } wide } cell)
+        {
+            var copy = (byte[])wide.Clone();
+            BitConverter.TryWriteBytes(copy.AsSpan(4 * slot, 4), id);
+            cell.Value = copy;
+        }
     }
 
     /// <summary>
@@ -1693,7 +1808,8 @@ public sealed class ObjectPort
     /// name a SpEffect under 65,536: it cannot follow the scripts to the enemy port's rows at 700,000,000 + the ID.
     /// PR #260 tried that; the write threw ("too large for a UInt16"), the rows kept 4150 while DS3's door event
     /// (20005610) gave the player 700004150, and no one-way door opened from either side on any map (build log of
-    /// 1.0.729: "ObjAct SpEffect checks: NOT moved"). So the scripts stay with the row instead
+    /// 1.0.729: "ObjAct SpEffect checks: NOT moved"; the wider copy of the field was found later, see
+    /// <see cref="SetRequirement"/>). So the scripts stay with the row instead
     /// (<see cref="MapEvents.SpEffectMap"/>): Elden Ring's own doors work the same way, 26 of its ObjAct rows ask
     /// for 4150 and its SpEffect 4150 is the same 3-second marker as DS3's.
     /// </summary>
@@ -1701,7 +1817,7 @@ public sealed class ObjectPort
     {
         var ids = new SortedSet<int>();
         foreach (var row in objAct.Rows.Where(r => r.ID >= ObjActBase && r.ID < ObjActBase + 5_000_000))
-            foreach (var (type, id) in new[] { ("spQualifiedType", "spQualifiedId"), ("spQualifiedType2", "spQualifiedId2") })
+            foreach (var (type, id) in Requirements)
                 if (Number(row, type) == SpEffectQualified && Number(row, id) is > 0 and <= ushort.MaxValue and var n)
                     ids.Add((int)n);
         return ids;
@@ -1933,10 +2049,11 @@ public sealed class ObjectPort
 
         var report = new StringBuilder("DS3 object\tasset\tparts placed\tresult\tmeshes\tdummy points\tradius\tcollision\tanimated\tmoves in Elden Ring\tlift\tbreaks\tladder\tObjAct target\ttextures\tobjbnd holds\n");
         foreach (var a in tried)
-            report.Append(string.Join('\t', Label(a), a.PlacedModel, a.Placed, a.Converted ? "ok" : "FAILED: " + Clean(a.Failure), a.Meshes, a.Dummies,
+            report.Append(string.Join('\t', Label(a), a.PlacedModel, a.Placed, a.Converted ? a.Invisible ? "ok, nothing to draw" : "ok" : "FAILED: " + Clean(a.Failure), a.Meshes, a.Dummies,
                 a.Radius.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), Clean(a.CollisionNote), a.Animated ? 1 : 0,
                 a.Moving ? "yes: " + Clean(a.MovingNote) : Clean(a.MovingNote), a.MoveObj ? 1 : 0,
                 a.Breaks && a.Collision ? $"yes: hp {a.Hp}, defence {a.Defense}" + (a.Invisible ? ", invisible" : "") + (a.BreakNote.Length > 0 ? ", " + Clean(a.BreakNote) : "")
+                    : a.BrokenByScript && a.Moving ? "by its script's animation" + (a.Struck ? ", when struck" : "")
                     : a.Breakable ? $"1 (does not break here: HP {a.Hp}{(a.BreakByPlayerCollide ? ", when walked into" : "")}{(a.BreaksByAnimation ? ", by an animation" : "")})" : "0",
                 a.Ladder ? 1 : 0, a.ObjActTarget ? 1 : 0, a.Textures.Count, Clean(a.Contents))).Append('\n');
         File.WriteAllText(_ctx.WorkPath("reports", ReportFile), report.ToString());
@@ -1945,7 +2062,9 @@ public sealed class ObjectPort
         var summary = $"object port: {tried.Count(a => a.Converted)} of {tried.Count} DS3 object models are Elden Ring assets "
                       + $"{AssetName(FirstGroup, 0)} and up ({tried.Count(a => a.Collision)} with collision, "
                       + $"{tried.Count(a => a.Converted && a.Breaks && a.Collision)} break as in DS3 ({tried.Count(a => a.Converted && a.Breaks && a.Pieces > 0)} into pieces, {tried.Count(a => a.Converted && a.Breaks && a.PieceBodies > 0)} with falling piece collision, {tried.Count(a => a.Converted && a.Invisible)} invisible), "
-                      + $"{tried.Count(a => a.Converted && a.Breakable && !(a.Breaks && a.Collision))} that break in DS3 don't here; "
+                      + $"{tried.Count(a => a.Converted && a.Breakable && !(a.Breaks && a.Collision) && !(a.BrokenByScript && a.Moving))} that break in DS3 don't here; "
+                      + $"{tried.Count(a => a.Converted && a.Struck && a.Collision && !a.Breaks)} of {tried.Count(a => a.Converted && a.Struck && !a.Breaks)} illusory walls (a script waits for a blow) can be struck, "
+                      + $"{tried.Count(a => a.Converted && a.BrokenByScript && a.Moving)} of {tried.Count(a => a.Converted && a.BrokenByScript)} that a script breaks by an animation play it; "
                       + $"{tried.Count(a => a.Converted && a.Ladder && a.Collision)} of {tried.Count(a => a.Converted && a.Ladder)} ladders with collision; "
                       + $"{tried.Count(a => a.Moving)} move: doors, levers, lifts ({tried.Count(a => a.Moving && a.MoveObj)} lifts, {tried.Count(a => a.Moving && a.MovingBodies > 0)} with moving collision), "
                       + $"{tried.Count(a => a.Converted && a.Animated && !a.Moving && a.Pose < 0)} animated ones stand still, "
@@ -1955,6 +2074,9 @@ public sealed class ObjectPort
                       + $"{tried.Count(a => a.Fog is not null)} fog walls as Elden Ring's own fog assets: "
                       + $"{string.Join(", ", tried.Where(a => a.Fog is not null).Select(a => $"{a.Ds3Model} -> {a.PlacedModel} x{a.Fog!.Scale.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}"))}); "
                       + $"report Work\\reports\\{ReportFile}";
+        if (tried.Where(a => a.Converted && a.Invisible).ToList() is { Count: > 0 } unseen)
+            summary += $"\n  {unseen.Count} objects have nothing to draw and are placed unseen, for the prompts, items, messages and effects that hang on them ({unseen.Sum(a => a.Placed)} parts): "
+                       + string.Join(", ", unseen.OrderByDescending(a => a.Placed).Select(a => $"{Label(a)} x{a.Placed}{(a.Collision ? " solid" : "")}{(a.Moving ? " moving" : "")}"));
         if (_models.FarFogs.Drawn.Count + _models.FarFogs.Kept.Count > 0)
             summary += "\n  objects' " + _models.FarFogs.Summary;
         if (failed.Count > 0)

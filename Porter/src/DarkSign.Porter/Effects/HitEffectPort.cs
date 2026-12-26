@@ -13,7 +13,7 @@ namespace DarkSign.Porter;
 /// <para>The materials are numbered alike (109 flesh, 106 iron, 124 bone ...), but the effects behind them are each
 /// game's own, and Elden Ring has no 132, 133, 137, 138 or 149 to 151 (ghosts, Ariandel's tree women, the murkmen). So
 /// DS3's rows go beside Elden Ring's, with DS3's effects converted (<see cref="FxrPort"/>), and DS3's enemies name those.
-/// Elden Ring's own enemies, and the hit sounds, stay as they are.</para>
+/// Elden Ring's own enemies stay as they are, and the hit sounds are Elden Ring's for the same thing (<see cref="Sound"/>).</para>
 ///
 /// <para>The material number has no other use for a hit on a character: the decal it leaves asks a function that answers
 /// the same for every number (+0x6875f0). A row past Elden Ring's last (176) is found like any other.</para>
@@ -108,7 +108,7 @@ public static class HitEffectPort
 
     /// <summary>
     /// Gives a ported character's row, whose hit materials are DS3's, what flies off it in DS3 (<see cref="AddRows"/>), and
-    /// a hit sound where Elden Ring doesn't have the material.
+    /// Elden Ring's hit sound for what it is made of (<see cref="Sound"/>).
     /// </summary>
     public static void Point(PARAM? erConcepts, PARAM.Row npc)
     {
@@ -120,20 +120,41 @@ public static class HitEffectPort
             if (material is > 0 and < MaterialBase)
                 ParamDefaults.Set(npc, field, erConcepts[MaterialBase + material] is not null ? MaterialBase + material : Shared(erConcepts, material));
             var sound = field.Replace("Sfx", "Se");
-            ParamDefaults.Set(npc, sound, Shared(erConcepts, ParamDefaults.Int(npc, sound)));
+            ParamDefaults.Set(npc, sound, Sound(ParamDefaults.Int(npc, sound)));
         }
     }
 
     /// <summary>
-    /// The material under its own number, or the nearest where Elden Ring has none: DS3's ghosts of the living (white 132, black
-    /// 133, and guarding 137, 138) are its ghosts (130, 131, 135, 136), the tree women (149) wood, by the effect they share with
-    /// it in DS3, the murkmen (150, their weak spot 151) a fluid, by their looks.
+    /// The material whose effects Elden Ring has, for one DS3 has no row for: its own number or none. (Every material of a
+    /// DS3 enemy has one.)
     /// </summary>
-    private static int Shared(PARAM erConcepts, int material) => material <= 0 || erConcepts[material] is not null ? material : material switch
+    private static int Shared(PARAM erConcepts, int material) => material <= 0 || erConcepts[material] is not null ? material : Nothing;
+
+    /// <summary>
+    /// The Elden Ring material that sounds like a DS3 one. Both games number most alike, but Elden Ring gave some of DS3's
+    /// numbers to something else, and a hit then sounds like that:
+    /// <list type="bullet">
+    /// <item><b>DS3</b>: SeMaterialConvertParam leads from the material to a row of HitEffectSeParam, whose sounds end in the
+    /// number of what they are (59 flesh, 56 iron, 74 bone, 76 stone, 78 wood). Several materials share one.</item>
+    /// <item><b>Elden Ring</b>: WwiseValueToStrParam_Switch_DeffensiveMaterial names what each number is to its sound banks
+    /// ("_126_SpiritWeakness").</item>
+    /// </list>
+    /// </summary>
+    public static int Sound(int ds3) => ds3 switch
     {
-        132 or 133 or 137 or 138 => material - 2,
+        // Flame, the demons' skin (Demon Prince, Demon Clerics): the same DS3 sounds as lava (120). Elden Ring: a crab's shell.
+        125 => 120,
+        // Rock (gargoyles, rock lizards, demon statues, Stray Demon): the sounds of stone. Elden Ring: a spirit's weak spot.
+        126 => 117,
+        // The Abyss's rot (Pus of Man, Gundyr's second half, Aldrich, Outrider Knights), whose weak spot (148) is rot's in
+        // Elden Ring too. Elden Ring: a shadow's weak spot.
+        141 => 147,
+        // Ariandel's tree women: the sounds of wood. Elden Ring: a light iron weapon.
         149 => 128,
-        150 or 151 => 145,
-        _ => Nothing,
+        // Murk and its weak spot (murkmen, Midir). DS3 made it sounds of its own; by its looks it is a body of fluid. Elden
+        // Ring: an iron weapon and a heavy one.
+        150 => 145,
+        151 => 146,
+        _ => ds3,
     };
 }

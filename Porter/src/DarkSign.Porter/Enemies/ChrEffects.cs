@@ -60,15 +60,14 @@ public sealed class ChrEffects
     /// 511001001 has c511001001 with c511001020/021 beside it in fdp_c5110.fev; 344 of his 1,013 sound events are
     /// this kind). Elden Ring's characters never use kind 8 in their moves (their steps are c-sounds whose floor
     /// variants Wwise picks), so these events were left with their DS3 IDs and played nothing. They are ported as
-    /// the c-sound of the same ID (the variant DS3 itself has under that exact name).
+    /// c-sounds that go by the floor the same way (<see cref="FloorSounds"/>).
     /// </summary>
     public const int FloorSoundKind = 8;
 
-    /// <summary>The sound a DS3 sound event plays, as the port builds it: floor-material sounds as c-sounds
-    /// (<see cref="ChrSounds.FloorVariant"/>).</summary>
+    /// <summary>The sound a DS3 sound event plays, as the port builds it (floor-material sounds: <see cref="ChrSounds.FloorSound"/>).</summary>
     internal (int Kind, int Id)? PortedSound(TAE.Event e) =>
         SoundPort.Sound(e) is not { } s ? null
-        : s.Kind == FloorSoundKind ? (1, _sounds?.FloorVariant(s.Id) ?? s.Id)
+        : s.Kind == FloorSoundKind ? _sounds?.FloorSound(s.Id) ?? (1, s.Id)
         : s;
 
     private readonly PorterContext _ctx;
@@ -212,7 +211,7 @@ public sealed class ChrEffects
                 {
                     var templateIds = erEvents.Select(SoundPort.Sound).Where(s => s is { Kind: 1 }).GroupBy(s => s!.Value.Id)
                         .OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).Take(50).ToList();
-                    sounds = ChrSounds.Create(ctx, er, ds3, templateIds);
+                    sounds = ChrSounds.Create(ctx, er, ds3, templateIds, erParams.GetPlain(FloorSounds.Table), notes);
                 }
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {
@@ -348,7 +347,8 @@ public sealed class ChrEffects
                     return (Fate.Other, e.Type, null); // the template's sound events stay as they are
                 if (_sounds!.Map(s.Kind, s.Id) is not { } id)
                     return (Fate.Drop, e.Type, null);
-                return _fx.SoundEvent(s.Kind, id, _sounds.Loops(s.Kind, s.Id), SoundDummy(e)) is { } sound ? (Fate.Add, sound.Type, sound.Bytes) : (Fate.Drop, e.Type, null);
+                // A sound that goes by the floor is a c-sound like the rest: its bank picks the variant.
+                return _fx.SoundEvent(s.Kind == FloorSoundKind ? 1 : s.Kind, id, _sounds.Loops(s.Kind, s.Id), SoundDummy(e)) is { } sound ? (Fate.Add, sound.Type, sound.Bytes) : (Fate.Drop, e.Type, null);
             }
             return (Fate.Other, e.Type, null);
         }
@@ -472,7 +472,7 @@ public sealed class ChrEffects
         {
             var wantedSounds = ds3Events.Where(e => IsSoundType(e.Type)).Select(PortedSound).OfType<(int Kind, int Id)>()
                 .Concat(effects.Sounds.Select(id => (5, id))).Concat(_sounds.Scripted(plan.Ds3.Chr))
-                .Where(s => SoundPort.Letter(s.Item1) is not null).Distinct().ToList();
+                .Where(s => ChrSounds.Has(s.Item1)).Distinct().ToList();
             try
             {
                 sounds = _sounds.Build(plan, wantedSounds, effects.UnheldSounds);
@@ -527,6 +527,9 @@ public sealed class ChrEffects
     /// </summary>
     public IReadOnlySet<int> AiSpEffectIds { get; set; } = new HashSet<int>();
 
+    /// <summary>The DS3 behaviour rows the maps' scripts and burning objects fire by themselves (<see cref="Maps.MapEvents.ScriptIds"/>).</summary>
+    public IReadOnlyCollection<int> ScriptBehaviorIds { get; set; } = [];
+
     private AttackParamPort? _attacks;
 
     /// <summary>
@@ -538,6 +541,7 @@ public sealed class ChrEffects
         var effects = new FxrPort.Result();
         foreach (var (ds3Id, newId) in _ported)
             effects.Effects[ds3Id] = newId;
+        notes.Add(ScriptedPictures(effects.Effects, Ds3EffectRefs.Scripted(ds3, ScriptSpEffectIds, ScriptBehaviorIds), Maps.MapSfx.ReadTable(_ctx)));
         try
         {
             _sp = new SpEffectPort(regulation, ds3, SpEffectId, full: true);
@@ -548,7 +552,10 @@ public sealed class ChrEffects
             notes.Add($"enemy effects: SpEffects not ported ({ChrPort.Describe(e)})");
             _sp = null;
         }
-        _attacks = new AttackParamPort(regulation, ds3, "BehaviorParam", "AtkParam_Npc") { Effects = _sp, FullHitEffects = true, Trails = effects };
+        if (regulation.Get("SpEffectParam") is { } erEffects)
+            ScriptRules.AddMarks(erEffects);
+        Console.WriteLine(PoisePort.AddRows(regulation, ds3, _sp is { } hits ? id => hits.Port(id) : null));
+        _attacks = new AttackParamPort(regulation, ds3, "BehaviorParam", "AtkParam_Npc") { Effects = _sp, Trails = effects };
         try
         {
             _bullets = _attacks.Bullets = new BulletPort(regulation, ds3, _sp, _attacks.PortBulletAttack);
@@ -558,9 +565,6 @@ public sealed class ChrEffects
         {
             notes.Add($"enemy effects: projectiles not ported ({ChrPort.Describe(e)})");
         }
-        // An effect that fires a behaviour row at intervals (Vordt's frost breath, Wolnir's miasma) names the ported one.
-        if (_sp is not null)
-            _sp.BehaviorRows = _attacks.PortScriptRow;
         // The effects the moves cast were given their IDs when the files were built; their rows are added here.
         if (_sp is not null)
             foreach (var built in _built.Values.OrderBy(b => b.Plan.NewChr))
@@ -591,6 +595,22 @@ public sealed class ChrEffects
             notes.Add($"enemy effects: {ported} of {AiSpEffectIds.Count} SpEffects the AI scripts check ported");
         }
         return _attacks;
+    }
+
+    /// <summary>
+    /// What the maps' scripts put on somebody or fire themselves takes its pictures from the common effect file (port-weapons
+    /// converts them there, <see cref="Maps.MapEvents.ScriptPictures"/>), which is always loaded. A character's own file is
+    /// loaded only where that character is, and pictures no character has were in none: up to PR 694 the great arrows of the
+    /// Undead Settlement's giant (5310, 5430, 5530) and the Profaned Capital's fireballs (5900) flew unseen. <paramref name="effects"/>: DS3 effect ID -> the ported one.
+    /// </summary>
+    internal static string ScriptedPictures(Dictionary<int, int> effects, IReadOnlySet<int> scripted, IReadOnlyDictionary<int, int> common)
+    {
+        var shared = scripted.Where(common.ContainsKey).ToList();
+        foreach (var id in shared)
+            effects[id] = common[id];
+        var missing = scripted.Where(id => !effects.ContainsKey(id)).Order().ToList();
+        return $"enemy effects: {shared.Count} of the {scripted.Count} pictures of what scripts and traps do are in the common effect file" +
+               (missing.Count > 0 ? $"; not converted, so not seen: {string.Join(" ", missing)} (port-weapons converts them)" : "");
     }
 
     /// <summary>

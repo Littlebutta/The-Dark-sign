@@ -419,6 +419,7 @@ public static class RegionPort
         msb.Events.PatrolInfo.Clear();
         msb.Events.PlatoonInfo.Clear();
         msb.Events.Generators.Clear();
+        msb.Events.PseudoMultiplayers.Clear();
         foreach (var enemy in msb.Parts.Enemies)
             enemy.WalkRouteName = "";
         // Lighting's regions stay.

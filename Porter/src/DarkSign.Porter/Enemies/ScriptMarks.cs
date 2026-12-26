@@ -45,7 +45,27 @@ public static class ScriptMarks
         [5830] = 5830, [5832] = 5830, [5831] = 5833, [5833] = 5833,
         // Pushed aside by a roll, and not (while standing up...).
         [6000] = 6000, [6020] = 6020,
+        // Read off an enemy without a fight by the AI scripts all enemies share (non_battle_act.lua, common_platoon_func.lua),
+        // which are Elden Ring's for the ported ones too: run and don't walk on patrol (the scripts of eight
+        // DS3 maps put it on), stop at each point of a route, leave the formation. The same rows in both games.
+        [5000] = 5000, [5001] = 5001, [5002] = 5002,
+        // A hit counts for whoever counts hits in a row (state 314 with 2 to 20 points; Pontiff's rings, Elden Ring's Winged Sword
+        // Insignia). Nearly every attack of a DS3 weapon gives its owner one, and so does Elden Ring's, by the same numbers.
+        [6900] = 6900, [6901] = 6901, [6902] = 6902, [6903] = 6903, [6904] = 6904, [6905] = 6905, [6906] = 6906, [6907] = 6907, [6908] = 6908, [6909] = 6909,
+        [Down] = Down, [Rolling] = 430, [InWater] = 4190, [Slowed] = Slowed, [SlowedMore] = SlowedMore,
     };
+
+    /// <summary>
+    /// What the player carries in both games by its own doing, and DS3's enemies ask about: lying on the ground (state 259,
+    /// on both games' knockdowns), rolling (state 324, on 27100-27127 in both: DS3's 440, Elden Ring's 430), standing in water
+    /// (DS3's floors give 4300, Elden Ring's and so <see cref="Maps.HitMaterials"/> 4190) and slowed by it.
+    /// </summary>
+    private const int Down = 90, Rolling = 440, InWater = 4300, Slowed = 4100, SlowedMore = 4101;
+
+    /// <summary>Whether a DS3 effect is one the player's own moves and the floors give (<see cref="Down"/>...).</summary>
+    public static bool OfPlayer(int ds3Id) => ds3Id is Down or Rolling or InWater or Slowed or SlowedMore or >= FirstHitCount and <= LastHitCount;
+
+    internal const int FirstHitCount = 6900, LastHitCount = 6909;
 
     /// <summary>Elden Ring marks its shared script and engine read off a move and DS3 has none of (see <see cref="KeptOnStandIn"/>).</summary>
     private static readonly HashSet<int> ErMoveMarks = [30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 41, 50, 51, 52, 53, 54, 55, 89, 98, 6992, 6993, 6995, 6996];
@@ -71,7 +91,7 @@ public static class ScriptMarks
     /// character has itself, none does: DS3's own come with it (super armour windows, counter-hit windows, buffs, marks for its
     /// AI). Up to PR #529 the template's stayed too, stretched to DS3's length, so an attack shrugged off hits, glowed or
     /// changed its owner's senses when the template's attack of that number does. A move DS3 has none of, filled with the
-    /// nearest DS3 one, keeps what Elden Ring's rules want of it (the critical window of a stance break).
+    /// nearest DS3 one, keeps what Elden Ring's rules want of it (the critical window of a broken guard).
     /// </summary>
     public static bool KeptOnStandIn(int erId) => ErMoveMarks.Contains(erId);
 }

@@ -131,8 +131,11 @@ public static class SoundPort
     /// loop, because nothing would end them (see FxrPort.Result.UnheldSounds).</param>
     /// <param name="effectRows">The effect sounds DS3's SpEffectVfxParam rows play (<see cref="VfxPort.SoundIds"/>), held by the
     /// game itself while the effect lasts, so they loop as in DS3.</param>
+    /// <param name="handling">Elden Ring's own sounds a weapon adds to, for the weapons that get another offset
+    /// (<see cref="WeaponSounds.Handling"/>): each is put under its new number as well.</param>
     public static Result Apply(PorterContext ctx, GameArchives erArchives, GameArchives ds3Archives, IEnumerable<(int Kind, int Id)> wanted,
-        IEnumerable<int> templateIds, IReadOnlySet<int>? unheld = null, IEnumerable<int>? effectRows = null)
+        IEnumerable<int> templateIds, IReadOnlySet<int>? unheld = null, IEnumerable<int>? effectRows = null,
+        IEnumerable<(int Id, int From, int To)>? handling = null)
     {
         var result = new Result();
         var todo = wanted.Where(w => Letter(w.Kind) is not null && w.Id > 0 && w.Id < 100_000_000).Distinct().ToList();
@@ -338,6 +341,19 @@ public static class SoundPort
         uint eventBank = bank.BankId;
         if (result.Count > 0)
         {
+            int handled = 0;
+            foreach (var (id, from, to) in handling ?? [])
+                foreach (var what in new[] { "Play", "Stop" })
+                {
+                    uint Event(int offset) => FxSoundExplore.Fnv1($"{what}_c{id + offset:D9}");
+                    // Without a sound of that weapon's kind Elden Ring's plain one is taken.
+                    if (!bank.AddAlias(Event(to), Event(from)) && !bank.AddAlias(Event(to), Event(0)))
+                        continue;
+                    events.Add(Event(to));
+                    handled++;
+                }
+            if (handled > 0)
+                Console.WriteLine($"sounds: {handled} events of Elden Ring's sounds of a weapon in the hand put under the bells' offsets too");
             File.WriteAllBytes(bankPath, bank.Write());
             RegisterEvents(ctx, erArchives, eventBank, bank.BankId, events);
         }

@@ -1159,13 +1159,30 @@ public static class BossArenas
         var ds3BossMembers = fightList.SelectMany(f => Members(ds3Msb, f.Boss)).ToHashSet();
         var kinds = rosters is null ? [] : WaveRosters.Kinds(msb, ds3Msb, rosters, ds3BossMembers);
         var bonfires = WaveRosters.BonfirePositions(ds3Msb, ds3);
+        // How strong each ported character's area is, by DS3's rows: the port's aren't written yet (AreaStrength).
+        var levels = new Dictionary<int, int?>();
+        if (rosters?.LevelOf is { } levelOf)
+        {
+            var parts = msb.Parts.Enemies.GroupBy(e => e.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().NPCParamID, StringComparer.Ordinal);
+            foreach (var e in ds3Msb.Parts.Enemies)
+                if (rosters.PartNames.TryGetValue(e.Name, out var erName) && parts.TryGetValue(erName, out int row) && !levels.ContainsKey(row))
+                    levels[row] = levelOf(e.NPCParamID);
+        }
         // A helper that attacks unseen is no boss for a wave (Lothric on his brother's back, the Demon Prince's orbs).
         var unseen = rosters is not { Unseen: { } drawnNever } ? []
             : ds3Msb.Parts.Enemies.Where(e => drawnNever(e.ModelName)).Select(e => rosters.PartNames.GetValueOrDefault(e.Name)).OfType<string>().ToHashSet();
-        var bossParts = fightList
-            .Select(f => Members(ds3Msb, f.Boss).Select(m => (uint)ds3.MoveEntity(m, er)).ToHashSet())
-            .Select(ms => msb.Parts.Enemies.Where(e => ms.Contains(e.EntityID) && !unseen.Contains(e.Name)).OrderBy(e => e.EntityID).FirstOrDefault())
-            .OfType<MSBE.Part.Enemy>().DistinctBy(e => (e.ModelName, e.NPCParamID)).ToList();
+        // Each fight's boss as the waves copy it: with the fight's own scripts and partners where it has them (BossKits).
+        var bossKinds = new List<(Fight Fight, WaveRosters.BossKind Kind)>();
+        foreach (var f in fightList)
+        {
+            var ms = Members(ds3Msb, f.Boss).Select(m => (uint)ds3.MoveEntity(m, er)).ToHashSet();
+            if (msb.Parts.Enemies.Where(e => ms.Contains(e.EntityID) && !unseen.Contains(e.Name)).OrderBy(e => e.EntityID).FirstOrDefault() is not { } plain)
+                continue;
+            var kind = WaveRosters.BossKind.Of(plain, rosters?.Kits?.FirstOrDefault(k => k.Map == ds3 && k.Defeated == f.Defeated),
+                entity => (uint)ds3.MoveEntity(entity, er) is var moved ? msb.Parts.Enemies.FirstOrDefault(e => e.EntityID == moved) : null, notes);
+            if (!bossKinds.Any(b => b.Kind.Part.ModelName == kind.Part.ModelName && b.Kind.Part.NPCParamID == kind.Part.NPCParamID))
+                bossKinds.Add((f, kind));
+        }
         foreach (var f in fightList)
         {
             var members = Members(ds3Msb, f.Boss).Select(m => (uint)ds3.MoveEntity(m, er)).ToList();
@@ -1227,13 +1244,13 @@ public static class BossArenas
             WaveRosters.Roster? roster = null;
             if (wavePoint > 0 && rosters is not null && bossPart is not null)
             {
-                var own = bossParts.Where(b => b.EntityID == bossPart.EntityID).Concat(bossParts.Where(b => b.EntityID != bossPart.EntityID)).ToList();
+                var own = bossKinds.OrderBy(b => b.Fight == f ? 0 : 1).Select(b => b.Kind).ToList(); // the arena's own first
                 roster = WaveRosters.Place(msb, er, bossPart, bossPart.Position, f.Point, f.Radius, kinds, own, bonfires, taken, ref rosterNumber, notes,
-                    rosters.Floor);
+                    rosters.Floor, row => levels.GetValueOrDefault(row));
             }
             // Elden Ring's wave rooms mix in this map's kinds and this boss (in rooms at least as large as this arena).
             if (rosters is not null && bossPart is not null)
-                WaveRosters.MixPool.Register(kinds, [(bossPart, f.Radius, f.Name)]);
+                WaveRosters.MixPool.Register(kinds, [(bossKinds.FirstOrDefault(b => b.Fight == f).Kind ?? bossPart, f.Radius, f.Name)]);
             uint Move(uint id) => id == 0 ? 0 : (uint)ds3.MoveEntity((int)id, er);
             // The fight's events and the flags they turn on are both reset by turning their flag off.
             var reset = f.Events.Concat(f.StateFlags).Distinct().ToList();

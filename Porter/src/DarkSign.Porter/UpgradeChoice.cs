@@ -35,8 +35,12 @@ public static class UpgradeChoice
     /// <summary>Saved, set on before each give: the one-bit event value 2003[43] reads as the count (1).</summary>
     public const uint OneFlag = RunEvents.FlagBlock + 191;
 
-    /// <summary>Events 3600+ of the run block: gift, switch, then one per upgrade material.</summary>
-    public const uint FirstEvent = RunEvents.FlagBlock + 3600;
+    /// <summary>
+    /// Events 3110-3171 of the run block: gift, switch, then one per upgrade material. Up to 1.0.1278 they were 3600+,
+    /// which <see cref="MapStates"/> clears for its own right after, so no build ever had them: nobody got the item and
+    /// no titanite was turned into a stone (2026-12-25; <see cref="RunEvents.CommonEvents"/> keeps the ranges apart).
+    /// </summary>
+    public const uint FirstEvent = RunEvents.FlagBlock + 3110;
     public const int MaxPairs = 60;
     public static bool IsOurs(long id) => id >= FirstEvent && id < FirstEvent + 2 + MaxPairs;
 
@@ -250,6 +254,11 @@ public static class UpgradeChoice
         var convert = ours.First(e => e.ID == FirstEvent + 2);
         check(BitConverter.ToInt32(convert.Instructions[1].ArgData, 4) == 90_001_000 && BitConverter.ToInt32(convert.Instructions[4].ArgData, 4) == 10100,
             "smithing choice: a conversion event removes the DS3 row and gives its Elden Ring equivalent");
+        // Up to 1.0.1278 they shared numbers with the map states, whose managers go in right after and cleared them away.
+        MapStates.AddManagers(common, []);
+        check(common.Events.Count(e => IsOurs(e.ID)) == 4 && common.Events[0].Instructions.Count(i => i.Bank == 2000 && i.ID == 0) == 4
+              && RunEvents.Unowned(common).Count == 0, "smithing choice: its events stay when the map states add theirs");
+        check(RunEvents.SharedNumbers() is { Count: 0 }, $"no two features share event numbers in common.emevd ({string.Join(", ", RunEvents.SharedNumbers())})");
         check(ReadPairs(["# header", "10100\t90001000\tTitanite Shard", "bad"]).SequenceEqual([(10100, 90001000)]), "smithing choice: pairs file read back");
     }
 }

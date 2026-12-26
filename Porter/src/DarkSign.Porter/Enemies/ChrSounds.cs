@@ -36,6 +36,8 @@ public sealed class ChrSounds
     private readonly ConcurrentDictionary<uint, byte> _staged = new();
     private long _cached;
     private int _encrypted;
+    // The names Elden Ring gives DS3's floors; null when its table can't be read: every floor then sounds like stone.
+    private readonly Dictionary<int, string>? _floors;
     private ILookup<int, (int Kind, int Id)> _scripted = Array.Empty<(int Chr, (int, int) Sound)>().ToLookup(s => s.Chr, s => s.Sound);
 
     /// <summary>The sounds of a DS3 character's own files that DS3's event scripts play (<see cref="ScriptSounds"/>):
@@ -51,6 +53,8 @@ public sealed class ChrSounds
         public long BankBytes;
         public int Wanted;
         public HashSet<(int Kind, int Id)> Ported = [];
+        /// <summary>DS3's variants for single floors behind the sounds that go by the floor.</summary>
+        public int Floors;
         public List<uint> Events = [];
         public List<string> Media = [];
 
@@ -69,27 +73,32 @@ public sealed class ChrSounds
     }
 
     private ChrSounds(PorterContext ctx, GameArchives er, GameArchives ds3, byte[] main, uint mainBankId, List<int> templateIds,
-        Dictionary<string, (Fev.Event Event, string Fsb)> events)
+        Dictionary<string, (Fev.Event Event, string Fsb)> events, Dictionary<int, string>? floors)
     {
-        (_ctx, _er, _ds3, _main, _mainBankId, _templateIds, _events) = (ctx, er, ds3, main, mainBankId, templateIds, events);
+        (_ctx, _er, _ds3, _main, _mainBankId, _templateIds, _events, _floors) = (ctx, er, ds3, main, mainBankId, templateIds, events, floors);
     }
 
     /// <summary>
-    /// The c-sound a DS3 floor-material sound event (TAE kind 8) plays: DS3 picks the variant whose last two digits are
-    /// the floor's material (c526001001 01, 02, 03... 21), and the event's own ID (..01) is the default one, which is
-    /// what the port plays. When DS3 has no sound of that exact ID (Yhorm's c526001501 exists only as the water
-    /// variant 21), the lowest variant of the same sound.
+    /// What a DS3 sound event that goes by the floor (TAE kind 8) is ported as (<see cref="FloorSounds"/>): a sound of kind 8,
+    /// which plays DS3's variant for each floor, or the plain c-sound when DS3 has only the one for stone.
     /// </summary>
-    public int FloorVariant(int id)
+    public (int Kind, int Id) FloorSound(int id)
     {
-        if (_events.ContainsKey($"c{id:D9}"))
-            return id;
-        int baseId = id - id % 100;
-        for (int v = 0; v < 100; v++)
-            if (_events.ContainsKey($"c{baseId + v:D9}"))
-                return baseId + v;
-        return id;
+        var (byFloor, number) = FloorSounds.Ported(id, HasEvent);
+        return (byFloor && _floors is not null ? ChrEffects.FloorSoundKind : 1, number);
     }
+
+    private bool HasEvent(int id) => _events.ContainsKey($"c{id:D9}");
+
+    // DS3's variants of a floor sound: the floor and the event's name.
+    private IEnumerable<(int Floor, string Name)> FloorVariants(int id) =>
+        FloorSounds.Variants(id, HasEvent).Select(f => (f, $"c{FloorSounds.On(id, f):D9}"));
+
+    /// <summary>The letter of a ported sound's name: a sound that goes by the floor is a c-sound in both games.</summary>
+    private static char? Letter(int kind) => kind == ChrEffects.FloorSoundKind ? 'c' : SoundPort.Letter(kind);
+
+    /// <summary>Whether a sound of this kind can be ported.</summary>
+    public static bool Has(int kind) => Letter(kind) is not null;
 
     /// <summary>Elden Ring's sound numbers have at most nine digits (c431001000, s000525503).</summary>
     public const int MaxNumber = 999_999_999;
@@ -105,6 +114,8 @@ public sealed class ChrSounds
     /// enemies' effect sounds: fire, ground smashes); every one he didn't had ten (every enemy's own c-sounds: voices,
     /// steps, body sounds), although bank, sound index, NpcParam and TAE checked out on his files
     /// (Work\reports\boss-sounds\REPORT.md, 2026-11-21).</para>
+    /// <para>A sound that goes by the floor (kind 8) and the plain c-sound of the same number are two sounds, and get two
+    /// numbers.</para>
     /// </summary>
     public static Dictionary<(int Kind, int Id), int> Numbering(int newChr, IEnumerable<(int Kind, int Id)> sounds)
     {
@@ -112,13 +123,13 @@ public sealed class ChrSounds
         var taken = new HashSet<(char, int)>();
         var todo = sounds.Distinct().OrderBy(s => s.Kind).ThenBy(s => s.Id).ToList();
         foreach (var s in todo)
-            if ((long)SoundPort.IdBase + s.Id <= MaxNumber && SoundPort.Letter(s.Kind) is { } l && taken.Add((l, SoundPort.IdBase + s.Id)))
+            if ((long)SoundPort.IdBase + s.Id <= MaxNumber && Letter(s.Kind) is { } l && taken.Add((l, SoundPort.IdBase + s.Id)))
                 numbers[s] = SoundPort.IdBase + s.Id;
         int first = newChr * 100_000, last = first + 99_999;
         int spare = last;
         foreach (var s in todo.Where(s => !numbers.ContainsKey(s)))
         {
-            if (SoundPort.Letter(s.Kind) is not { } letter)
+            if (Letter(s.Kind) is not { } letter)
                 continue;
             int n = first + s.Id % 100_000;
             if (taken.Contains((letter, n)))
@@ -137,7 +148,7 @@ public sealed class ChrSounds
 
     private static string Staging(PorterContext ctx) => ctx.WorkPath("enemy-sounds", "wem");
 
-    public static ChrSounds Create(PorterContext ctx, GameArchives er, GameArchives ds3, List<int> templateIds)
+    public static ChrSounds Create(PorterContext ctx, GameArchives er, GameArchives ds3, List<int> templateIds, PARAM? floorNames, List<string> notes)
     {
         var main = er.Read(SoundPort.Bank);
         var bank = WwiseBank.Read(main);
@@ -146,7 +157,13 @@ public sealed class ChrSounds
         if (Directory.Exists(Staging(ctx)))
             Directory.Delete(Staging(ctx), true);
         var events = SoundPort.Ds3Events(ctx, ds3);
-        return new ChrSounds(ctx, er, ds3, main, bank.BankId, templateIds, events)
+        var floors = floorNames is null ? null : FloorSounds.Names(floorNames);
+        if (floors?.ContainsKey(FloorSounds.Stone) != true)
+        {
+            notes.Add($"FAIL enemy sounds: Elden Ring's {FloorSounds.Table} {(floorNames is null ? "is missing" : "has no name for stone")}, so steps and landings sound like stone on every floor");
+            floors = null;
+        }
+        return new ChrSounds(ctx, er, ds3, main, bank.BankId, templateIds, events, floors)
         {
             _scripted = ScriptSounds.OfGame(ds3, events).Where(s => s.Home == ScriptSounds.Home.Character && SoundPort.Letter(s.Kind) is not null)
                 .ToLookup(s => s.Chr, s => (s.Kind, s.Id)),
@@ -234,7 +251,14 @@ public sealed class ChrSounds
         }
         foreach (var (kind, id) in wanted)
         {
-            var name = $"{SoundPort.Letter(kind)}{id:D9}";
+            if (kind == ChrEffects.FloorSoundKind)
+            {
+                foreach (var variant in FloorVariants(id).Select(f => _events[f.Name]))
+                    foreach (var wave in variant.Event.Layers.SelectMany(l => l.Waves))
+                        Want(variant.Fsb, Fev.SampleName(wave));
+                continue;
+            }
+            var name = $"{Letter(kind)}{id:D9}";
             if (_events.TryGetValue(name, out var known))
                 foreach (var wave in known.Event.Layers.SelectMany(l => l.Waves))
                     Want(known.Fsb, Fev.SampleName(wave));
@@ -269,33 +293,14 @@ public sealed class ChrSounds
         var failed = new HashSet<Fsb5.Sample>(ReferenceEqualityComparer.Instance);
         HashSet<uint> taken = [], written = [];
         var wems = new List<(uint Id, byte[] Bytes)>();
-        foreach (var (kind, id) in wanted)
+        // The samples of each layer of a DS3 event, as far as its bank has them.
+        List<(List<Fsb5.Sample> Samples, WwiseBank.Tuning? Tuning)> LayersOf((Fev.Event Event, string Fsb) ds3Event) => ds3Event.Event.Layers
+            .Select(l => (Samples: l.Waves.Select(Fev.SampleName).Distinct().Select(w => Pick(w, [ds3Event.Fsb])).OfType<Fsb5.Sample>().ToList(),
+                Tuning: (WwiseBank.Tuning?)SoundPort.TuningOf(ds3Event.Event, l)))
+            .Where(l => l.Samples.Count > 0).ToList();
+        // Their media, without the samples that can't be decoded and the layers left empty by that.
+        List<(List<(uint Id, byte[] Bytes)> Media, WwiseBank.Tuning? Tuning)> MediaOf(List<(List<Fsb5.Sample> Samples, WwiseBank.Tuning? Tuning)> layers)
         {
-            char letter = SoundPort.Letter(kind)!.Value;
-            var name = $"{letter}{id:D9}";
-            List<(List<Fsb5.Sample> Samples, WwiseBank.Tuning? Tuning)> layers = [];
-            string? eventBank = null;
-            if (_events.TryGetValue(name, out var ds3Event))
-            {
-                eventBank = ds3Event.Fsb;
-                layers = ds3Event.Event.Layers
-                    .Select(l => (Samples: l.Waves.Select(Fev.SampleName).Distinct().Select(w => Pick(w, [eventBank])).OfType<Fsb5.Sample>().ToList(),
-                        Tuning: SoundPort.TuningOf(ds3Event.Event, l)))
-                    .Where(l => l.Samples.Count > 0).ToList();
-            }
-            if (layers.Count == 0 && Suffixes.Select(v => Pick(name + v, own.Prepend(eventBank))).OfType<Fsb5.Sample>().ToList() is { Count: > 0 } named)
-                layers.Add((named, null));
-            if (layers.Count == 0) { Left(eventBank is null ? "no DS3 event or sample" : "no DS3 sample"); continue; }
-            if (!result.Numbers.TryGetValue((kind, id), out int number)) { Left("no free sound number"); continue; }
-            uint eventId = FxSoundExplore.Fnv1($"Play_{letter}{number:D9}");
-            if (bank.Has(eventId)) { Left("event ID taken"); continue; }
-            // A sound that can't get a Stop event must not loop: nothing could end it.
-            var stop = SoundPort.StopOfNumber(letter, number, ds3Event.Event, stopTemplate);
-            if (stop is not null && bank.Has(stop.EventId))
-                stop = null;
-            // Nor must a sound an effect plays without holding it.
-            if (stop is null || (kind == SoundPort.EffectSoundKind && unheld?.Contains(id) == true))
-                layers = [.. layers.Select(l => (l.Samples, l.Tuning is { Loop: true } t ? t with { Loop = false } : l.Tuning))];
             var built = new List<(List<(uint Id, byte[] Bytes)> Media, WwiseBank.Tuning? Tuning)>();
             foreach (var (layer, tuning) in layers)
             {
@@ -321,31 +326,81 @@ public sealed class ChrSounds
                 if (sounds.Count > 0)
                     built.Add((sounds, tuning));
             }
+            return built;
+        }
+        // A layer's objects. The same object names the weapon port gives a sound, so one DS3 sound is the same Wwise objects
+        // in every bank that holds it (Wwise keeps the first loaded copy of an ID).
+        uint Unused(string what, string tag) => SoundPort.UnusedId(bank, $"darksign_{what}_{tag}", taken);
+        static string LayerTag(string tag, int layer) => layer == 0 ? tag : $"{tag}_layer{layer}";
+        WwiseBank.Layer NewLayer(string tag, List<(uint Id, byte[] Bytes)> sounds, WwiseBank.Tuning? tuning, uint actionId) =>
+            new(actionId, Unused("container", tag), sounds.Select((m, v) => (Unused("sound", v == 0 ? tag : $"{tag}_{v}"), m.Id, m.Bytes)).ToList()) { Tuning = tuning };
+        static List<(List<Fsb5.Sample> Samples, WwiseBank.Tuning? Tuning)> Unlooped(List<(List<Fsb5.Sample> Samples, WwiseBank.Tuning? Tuning)> layers) =>
+            [.. layers.Select(l => (l.Samples, l.Tuning is { Loop: true } t ? t with { Loop = false } : l.Tuning))];
+        foreach (var (kind, id) in wanted)
+        {
+            char letter = Letter(kind)!.Value;
+            var name = $"{letter}{id:D9}";
+            bool byFloor = kind == ChrEffects.FloorSoundKind;
+            // What it plays: for a sound that goes by the floor DS3's variant for each, else the one event of its name.
+            var variants = (byFloor ? FloorVariants(id) : _events.ContainsKey(name) ? [(FloorSounds.Stone, name)] : [])
+                .Select(v => (v.Floor, _events[v.Name].Event, _events[v.Name].Fsb, Layers: LayersOf(_events[v.Name]))).ToList();
+            string? eventBank = variants.Count > 0 ? variants[0].Fsb : null;
+            variants.RemoveAll(v => v.Layers.Count == 0);
+            if (variants.Count == 0 && !byFloor && Suffixes.Select(v => Pick(name + v, own.Prepend(eventBank))).OfType<Fsb5.Sample>().ToList() is { Count: > 0 } named)
+                variants.Add((FloorSounds.Stone, _events.GetValueOrDefault(name).Event, eventBank!, [(named, null)]));
+            if (variants.Count == 0) { Left(eventBank is null ? "no DS3 event or sample" : "no DS3 sample"); continue; }
+            if (!result.Numbers.TryGetValue((kind, id), out int number)) { Left("no free sound number"); continue; }
+            uint eventId = FxSoundExplore.Fnv1($"Play_{letter}{number:D9}");
+            if (bank.Has(eventId)) { Left("event ID taken"); continue; }
+            // A sound that can't get a Stop event must not loop: nothing could end it.
+            var stop = SoundPort.StopOfNumber(letter, number, variants[0].Event, stopTemplate);
+            if (stop is not null && bank.Has(stop.EventId))
+                stop = null;
+            // Nor must a sound an effect plays without holding it.
+            if (stop is null || (kind == SoundPort.EffectSoundKind && unheld?.Contains(id) == true))
+                variants = [.. variants.Select(v => v with { Layers = Unlooped(v.Layers) })];
+            var built = variants.Select(v => (v.Floor, Layers: MediaOf(v.Layers))).Where(v => v.Layers.Count > 0).ToList();
             if (built.Count == 0) { Left("not decodable"); continue; }
-            // The same object names the weapon port gives a sound, so one DS3 sound is the same Wwise objects in
-            // every bank that holds it (Wwise keeps the first loaded copy of an ID).
-            var newLayers = new List<WwiseBank.Layer>();
-            for (int l = 0; l < built.Count; l++)
+            string tag = $"{(byFloor ? "floor" : letter)}{id}";
+            uint StopAction(int layer) => stop is not null ? Unused("stop", LayerTag(tag, layer)) : 0;
+            string floors = "";
+            if (byFloor)
             {
-                string tag = $"{letter}{id}{(l == 0 ? "" : $"_layer{l}")}";
-                uint actionId = SoundPort.UnusedId(bank, $"darksign_action_{tag}", taken), containerId = SoundPort.UnusedId(bank, $"darksign_container_{tag}", taken);
-                newLayers.Add(new WwiseBank.Layer(actionId, containerId,
-                    built[l].Media.Select((m, v) => (SoundPort.UnusedId(bank, $"darksign_sound_{tag}{(v == 0 ? "" : $"_{v}")}", taken), m.Id, m.Bytes)).ToList())
+                var branches = FloorSounds.Branches(_floors!, built.Select(v => v.Floor).ToHashSet());
+                if (!bank.AddSwitchSound(template, eventId, FxSoundExplore.Fnv1(FloorSounds.Group), SwitchLayers(), stop)) { Left("no switch container like the template's"); continue; }
+                floors = $"floors {string.Join(' ', built.Select(v => $"{v.Floor:D2}"))}: ";
+                result.Floors += built.Count;
+
+                // One switch container per layer. Floors whose variants play the same samples alike share them (a Hollow
+                // Soldier's steps on dirt and wood are the stone ones).
+                List<WwiseBank.SwitchLayer> SwitchLayers() => [.. Enumerable.Range(0, built.Max(v => v.Layers.Count)).Select(l =>
                 {
-                    Tuning = built[l].Tuning,
-                    StopActionId = stop is not null ? SoundPort.UnusedId(bank, $"darksign_stop_{tag}", taken) : 0,
-                });
+                    var made = new Dictionary<(string Media, WwiseBank.Tuning? Tuning, string? Fade, bool Centered), WwiseBank.Layer>();
+                    var ofFloor = new Dictionary<int, WwiseBank.Layer>();
+                    foreach (var (floor, layers) in built.Where(v => v.Layers.Count > l))
+                    {
+                        var (sounds, tuning) = layers[l];
+                        var key = (string.Join(' ', sounds.Select(m => m.Id)), tuning is null ? null : tuning with { Fade = null }, tuning?.Fade?.Key, tuning?.Fade?.Centered == true);
+                        if (!made.TryGetValue(key, out var layer))
+                            made[key] = layer = NewLayer(LayerTag($"{tag}_on{floor}", l), sounds, tuning, 0);
+                        ofFloor[floor] = layer;
+                    }
+                    return new WwiseBank.SwitchLayer(Unused("action", LayerTag(tag, l)), Unused("switch", LayerTag(tag, l)), FxSoundExplore.Fnv1(_floors![FloorSounds.Stone]),
+                        [.. branches.Select(b => (FxSoundExplore.Fnv1(b.Name), ofFloor.GetValueOrDefault(b.Floor)))]) { StopActionId = StopAction(l) };
+                })];
             }
-            wems.AddRange(built.SelectMany(l => l.Media).Where(m => written.Add(m.Id)));
-            bank.AddSound(template, eventId, newLayers, streamed: false, stop);
+            else
+                bank.AddSound(template, eventId, [.. built[0].Layers.Select((layer, l) =>
+                    NewLayer(LayerTag(tag, l), layer.Media, layer.Tuning, Unused("action", LayerTag(tag, l))) with { StopActionId = StopAction(l) })], streamed: false, stop);
+            wems.AddRange(built.SelectMany(v => v.Layers).SelectMany(l => l.Media).Where(m => written.Add(m.Id)));
             result.Events.Add(eventId);
             if (stop is not null)
                 result.Events.Add(stop.EventId);
             result.Ported.Add((kind, id));
             result.Lines.Add(string.Join('\t', result.BankName, name, $"{letter}{number:D9}", eventBank ?? "(name rule)",
-                string.Join(" | ", built.Select(b => string.Join(", ", b.Media.Select(m => $"{m.Id}:{m.Bytes.Length}")))),
-                string.Join(" | ", layers.Select(l => string.Join(", ", l.Samples.Select(s => s.Name))))));
-            if (built.Any(b => b.Tuning?.Loop == true))
+                floors + string.Join(" | ", built.SelectMany(v => v.Layers).Select(b => string.Join(", ", b.Media.Select(m => $"{m.Id}:{m.Bytes.Length}")))),
+                string.Join(" | ", variants.SelectMany(v => v.Layers).Select(l => string.Join(", ", l.Samples.Select(s => s.Name))))));
+            if (built.Any(v => v.Layers.Any(b => b.Tuning?.Loop == true)))
                 result.Looping.Add((kind, id));
         }
         if (result.Ported.Count == 0)
@@ -431,7 +486,8 @@ public sealed class ChrSounds
                 .Prepend("bank\tDS3 sound\tplays as\tDS3 event file\tmedia (id:bytes) per layer\tDS3 samples per layer"));
         }
         catch (IOException) { }
-        return $"sounds: {banks.Sum(r => r.Ported.Count)} DS3 sounds in {banks.Count} character banks ({banks.Sum(r => r.BankBytes) >> 20} MB), {index}, " +
+        return $"sounds: {banks.Sum(r => r.Ported.Count)} DS3 sounds in {banks.Count} character banks ({banks.Sum(r => r.BankBytes) >> 20} MB), " +
+               $"{banks.Sum(r => r.Ported.Count(s => s.Kind == ChrEffects.FloorSoundKind))} of them go by the floor as in DS3 ({banks.Sum(r => r.Floors)} variants), {index}, " +
                $"{moved.Count} loose media files" + (encrypted > 0 ? $", {encrypted} encrypted DS3 banks read" : "");
     }
 }

@@ -12,6 +12,7 @@ public static partial class MapPortChecks
         yield return ("event port: DS3 names for instructions Elden Ring has under another name convert (enemy generators, collision switches, the backread wait), not no-ops or dropped events", EventSameInstructionRenames);
         yield return ("event port: lines both programs number alike but DarkScript3 names wrongly or not at all convert by place (body collision, dead share, always drawn, parts healed), and an event's own flag line becomes Elden Ring's", EventSameLines);
         yield return ("event port: a character's contact with the map goes off and on where DS3's does (Elden Ring reads the line's value the other way round)", EventMapContact);
+        yield return ("event port: \"the enemy sees its target but isn't fighting yet\" asks for a mark its behaviour script puts on (Elden Ring's condition answers no)", EventSeenNotFighting);
         yield return ("event port: DS3's check for a disguised character asks Elden Ring for state 95 (the Ringed City's Show Your Humanity, m51 event 15105520)", EventDisguise);
         yield return ("event port: unknown commands become no-ops, unknown conditions drop the event and its start", EventDrops);
         yield return ("event port: event parameters follow their argument and values passed in move by kind", EventParameters);
@@ -130,6 +131,43 @@ public static partial class MapPortChecks
         Expect(i.Select(l => (l.ID, (int)l.ArgData[4])).SequenceEqual([(10, 0), (31, 0), (10, 1), (31, 1)]),
             $"off with gravity off, on with gravity on ({string.Join(", ", i.Select(l => $"[{l.ID}] {l.ArgData[4]}"))})");
         Expect(port.Stats.Notes.Count(n => n.StartsWith("FAIL event 14000401")) == 1, $"a value from outside is reported ({string.Join(" | ", port.Stats.Notes)})");
+    }
+
+    private static void EventSeenNotFighting()
+    {
+        const string Asks = """
+            { "name": "IF Character AI State", "index": 9, "args": [ { "name": "Result Condition Group", "type": 3 }, { "name": "Target Entity ID", "type": 5 },
+                { "name": "AI State", "type": 0 }, { "name": "Comparison Type", "type": 3 }, { "name": "Number of Target Characters", "type": 6 } ] },
+            { "name": "IF Character Has SpEffect", "index": 5, "args": [ { "name": "Result Condition Group", "type": 3 }, { "name": "Target Entity ID", "type": 5 },
+                { "name": "SpEffect ID", "type": 5 }, { "name": "Should Have", "type": 0 }, { "name": "Comparison Type", "type": 3 }, { "name": "Number of Target Characters", "type": 6 } ] }
+            """;
+        var defs = Emedf.Parse($$"""{ "main_classes": [ { "index": 4, "instrs": [ {{Asks}} ] } ] }""");
+        // common_func 20005220: an ambusher wakes once it sees someone (1) or fights (3).
+        var ds3 = new EMEVD(EMEVD.Game.DarkSouls3);
+        var ambush = new EMEVD.Event(20005220, EMEVD.Event.RestBehaviorType.Restart);
+        ambush.Instructions.Add(Ins(4, 9, (sbyte)-2, 0, (byte)1, (sbyte)0, 1f));
+        ambush.Instructions.Add(Ins(4, 9, (sbyte)-2, 4000800, (byte)3, (sbyte)0, 1f));
+        ambush.Instructions.Add(Ins(4, 9, (sbyte)-1, 4000800, (byte)1, (sbyte)0, 1f));
+        ambush.Parameters.Add(new EMEVD.Parameter(0, 4, 0, 4));
+        ds3.Events.Add(ambush);
+        // The mark is no DS3 effect: it isn't looked up as one.
+        var port = new EventPort(defs, defs, [(Ds3Id, ErId)], new FlagMap()) { SpEffects = id => throw new InvalidOperationException($"SpEffect {id} looked up") };
+        port.Learn(ds3);
+        var made = port.Convert(ds3, EMEVD.Game.Sekiro, MoveToSlot).Events.Single();
+        var i = made.Instructions;
+        bool Marked(EMEVD.Instruction l, int group, int who) => l is { Bank: 4, ID: 5 } && (sbyte)l.ArgData[0] == group && BitConverter.ToInt32(l.ArgData, 4) == who
+            && BitConverter.ToInt32(l.ArgData, 8) == Enemies.ScriptRules.SeenMark && l.ArgData[12] == 1 && l.ArgData[13] == 0 && BitConverter.ToSingle(l.ArgData, 16) == 1f;
+        Expect(Marked(i[0], -2, 0), "\"sees its target\" asks for the behaviour script's mark: " + Convert.ToHexString(i[0].ArgData));
+        Expect(i[1] is { Bank: 4, ID: 9 } && i[1].ArgData[8] == 3 && BitConverter.ToInt32(i[1].ArgData, 4) == 45000800, "\"fights\" is Elden Ring's own question: " + Convert.ToHexString(i[1].ArgData));
+        Expect(Marked(i[2], -1, 45000800), "... of the character in its slot: " + Convert.ToHexString(i[2].ArgData));
+        Expect(made.Parameters.Single() is { InstructionIndex: 0, TargetStartByte: 4, SourceStartByte: 0, ByteCount: 4 }, "a character passed in stays passed in");
+        Expect(port.Stats.SeenChecks == 2 && port.Stats.ToString().Contains("2 lines ask whether an enemy has seen its target", StringComparison.Ordinal), port.Stats.ToString());
+
+        var (_, sp) = FloorParams();
+        Enemies.ScriptRules.AddMarks(sp);
+        Enemies.ScriptRules.AddMarks(sp); // a second build
+        Expect(sp.Rows.Count(r => r.ID == Enemies.ScriptRules.SeenMark) == 1 && Convert.ToSingle(sp[Enemies.ScriptRules.SeenMark]!["effectEndurance"].Value) == 1f
+               && Convert.ToInt32(sp[Enemies.ScriptRules.SeenMark]!["cycleOccurrenceSpEffectId"].Value) == -1, "the mark is a row of its own that lasts a second");
     }
 
     private static void EventKeptFlagBlocks()
@@ -434,7 +472,7 @@ public static partial class MapPortChecks
     private static void EventArgMatching()
     {
         var er = Emedf.Parse(ErDefs);
-        var ds3 = OneEvent(14000100,
+        var ds3 = OneEvent(14000109,
             Ins(2005, 3, 4000100, (sbyte)0),        // (De)activate Object -> Change Asset Enable State, arguments swapped
             Ins(2003, 2, 14000500u, (byte)1));      // Set Event Flag: flag type stays 0, state goes to Desired Flag State
         var port = NewEventPort();
@@ -446,7 +484,7 @@ public static partial class MapPortChecks
         Expect(ins[1].Bank == 2003 && ins[1].ID == 66, $"Set Event Flag became {ins[1].Bank}[{ins[1].ID}]");
         Expect(Arg(ins[1], "Target Event Flag Type", er) == 0, "Set Event Flag's flag type took the DS3 flag state");
         Expect(Arg(ins[1], "Desired Flag State", er) == 1, "Set Event Flag lost the DS3 flag state");
-        Expect(result.Events[0].ID == 45000100, $"event ID {result.Events[0].ID}, expected 45000100");
+        Expect(result.Events[0].ID == 45000109, $"event ID {result.Events[0].ID}, expected 45000109");
         result.Write(); // writes in Elden Ring's format
     }
 

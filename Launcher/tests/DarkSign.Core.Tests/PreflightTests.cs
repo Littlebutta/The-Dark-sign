@@ -33,6 +33,12 @@ public sealed class PreflightTests
     [InlineData(1039300100, "other")]
     public void JortPob_layout(long flag, string kind) => Assert.Equal(kind, Preflight.JortPobLayout(flag));
 
+    [Theory]
+    [InlineData(7990, true)]
+    [InlineData(45000800, false)]
+    [InlineData(1030290005, false)]
+    public void Four_digit_flags_are_the_games_own(long flag, bool own) => Assert.Equal(own, Preflight.IsGameFlag(flag));
+
     [Fact]
     public void Run_flags_and_the_global_flag_table_sit_in_saved_or_temporary_ranges()
     {

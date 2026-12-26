@@ -111,7 +111,7 @@ public sealed class VfxPort
     private static readonly (string Ds3, string Er)[] SoundFields =
         [("midstSeId", "midstSeId"), ("InitSeId", "initSeId"), ("finishSeId", "finishSeId")];
 
-    // DS3 references that mean something else (or nothing) in Elden Ring: armour swaps, decals, material params.
+    // DS3 references that mean something else (or nothing) in Elden Ring: armour swaps (Armour), decals, material params.
     private static readonly string[] Cleared = ["transformProtectorId", "decalId1", "decalId2", "materialParamId"];
 
     private readonly PARAM _er, _ds3;
@@ -162,6 +162,14 @@ public sealed class VfxPort
 
     /// <summary>DS3's PhantomParam once its rows are in Elden Ring's (<see cref="Enemies.ChrPhantoms"/>); null: no phantom colours.</summary>
     public PARAM? Ds3Phantoms { get; set; }
+
+    /// <summary>
+    /// Elden Ring's EquipParamProtector, with DS3's armour in it (<see cref="ArmourPort"/>); null: no effect changes what its
+    /// character wears. Both games' rows name a piece to wear while the effect lasts (transformProtectorId, and a bit for a
+    /// whole suit): DS3's have the head of wax the Grand Archives' pools give (100000: 48500000) and the dragon's head and
+    /// body of the Twinkling Dragon Stones (96 and 167: 1000000). Elden Ring kept the last two, with pieces of its own.
+    /// </summary>
+    public PARAM? Armour { get; set; }
 
     /// <summary>The Elden Ring PhantomParam row a DS3 row draws its character with while it lasts (the Untrue White Ring's 80), or -1.</summary>
     private int Phantom(PARAM.Row source) =>
@@ -272,6 +280,11 @@ public sealed class VfxPort
             ParamDefaults.Copy(source, "PhantomType", row, "phantomParamOverwriteType");
             ParamDefaults.Set(row, "phantomParamOverwriteId", phantom);
         }
+        if (ParamDefaults.Int(source, "transformProtectorId") is > 0 and var worn && Armour?[Maps.PeopleArmour.ProtectorBase + worn] is { } piece)
+        {
+            ParamDefaults.Set(row, "transformProtectorId", piece.ID);
+            ParamDefaults.Copy(source, "isFullBodyProtectorId", row, "isFullBodyTransformProtectorId");
+        }
         ParamDefaults.Set(row, "soulParamIdForWepEnchant", Enemies.ChrPhantoms.EnchantKind(Ds3Phantoms, ParamDefaults.Int(source, "soulParamIdForWepEnchant1")));
         // How strongly the character's ember maps glow while the effect lasts: the Watchers' swords catch fire (3), Friede's
         // robe as Blackflame (16), Wolnir at the start (0.08). DS3 fades there from the strength before, in the row's own time
@@ -356,6 +369,15 @@ internal static class ParamDefaults
         }
         return result;
     }
+
+    /// <summary>
+    /// The SpEffects left with a new row's zeros: whoever wears one takes no damage, deals none and has no health. None of Elden Ring's
+    /// 11,619 rows is so; the nine effects of the wave survival's enemies were until PR #635. The definitions' own defaults
+    /// (<see cref="ParamStore.RestoreDefaults"/>) have some of an effect's rates at 0 too, so an effect starts from <see cref="Common"/>.
+    /// </summary>
+    public static List<int> Blank(PARAM spEffects) => spEffects.Rows
+        .Where(r => new[] { "maxHpRate", "slashDamageCutRate", "physicsAttackRate" }.All(f => Cell(r, f)?.Value is { } v and not byte[] && Convert.ToDouble(v) == 0))
+        .Select(r => r.ID).ToList();
 
     /// <summary>Starts a new row from the usual values (<see cref="Common"/>).</summary>
     public static void Fill(PARAM.Row row, object?[] common)

@@ -7,7 +7,7 @@ namespace DarkSign.Porter;
 /// player towards the body the same way (DS3 +0x87edb0, Elden Ring +0x4b0890). DS3's is pale blue wisps, Elden Ring's golden.
 /// <para>Elden Ring's own worlds keep theirs: DS3's are converted under numbers of their own, listed here for the test menu's
 /// DLL, which has the program use them while a DS3 run is on (TestMenu/src/engineeffects.c). The list also tells it to look up
-/// DS3's colours of wet bodies (<see cref="WetLook"/>).</para>
+/// DS3's colours of wet bodies (<see cref="WetLook"/>) and DS3's curves of what a fall costs (<see cref="FallCurves"/>).</para>
 /// </summary>
 public static class ProgramEffects
 {
@@ -21,14 +21,17 @@ public static class ProgramEffects
     /// <summary>The DS3 effects to convert.</summary>
     public static IEnumerable<int> Wanted => [Souls, ScriptedSouls];
 
-    /// <summary>The list's lines: the souls when both their effects were converted, and the wet look when its rows are in.</summary>
-    public static IReadOnlyList<string> Lines(IReadOnlyDictionary<int, int> converted, bool wetLook)
+    /// <summary>The list's lines: the souls when both their effects were converted, the wet look and the falls when their rows
+    /// are in.</summary>
+    public static IReadOnlyList<string> Lines(IReadOnlyDictionary<int, int> converted, bool wetLook, bool falls)
     {
         var lines = new List<string>();
         if (HasSouls(converted))
             lines.Add($"souls\t{converted[Souls]}");
         if (wetLook)
             lines.Add(WetLook.ListLine);
+        if (falls)
+            lines.Add(FallCurves.ListLine);
         return lines;
     }
 
@@ -36,9 +39,9 @@ public static class ProgramEffects
         converted.TryGetValue(Souls, out var souls) && converted.TryGetValue(ScriptedSouls, out var scripted) && scripted == souls + 1;
 
     /// <summary>Writes the list, or removes an earlier build's when nothing goes in; returns the line for the build log.</summary>
-    public static string Write(string path, IReadOnlyDictionary<int, int> converted, bool wetLook)
+    public static string Write(string path, IReadOnlyDictionary<int, int> converted, bool wetLook, bool falls)
     {
-        var lines = Lines(converted, wetLook);
+        var lines = Lines(converted, wetLook, falls);
         if (lines.Count == 0)
             File.Delete(path);
         else

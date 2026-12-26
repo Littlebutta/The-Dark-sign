@@ -1,3 +1,4 @@
+using SoulsFormats;
 using static DarkSign.Porter.Enemies.BehaviourCode;
 
 namespace DarkSign.Porter.Enemies;
@@ -20,6 +21,18 @@ namespace DarkSign.Porter.Enemies;
 /// revivals of the Demons and the Abyss Watchers (<see cref="Maps.Ds3DeathRules"/>, map events). The kick that turns a Rock Lizard over
 /// (6010) and the Storm King's parry (12060) wait for a DS3 weapon move that names itself to the script as DS3's do.
 /// </para>
+/// <para>
+/// <see cref="Reactions"/> are the rules every character gets: how it takes an ordinary hit. DS3's flinches are 8000-8023, small,
+/// middle and large, by the side the hit came from; Elden Ring still has them and the function that plays them
+/// (ExecDamageDefault, the same instruction for instruction), but its ExecDamage asks a new set instead (8030-8057, by the
+/// way the weapon swings), which DS3's characters have none of. Up to PR #611 each slot of that set was filled with the nearest DS3 move
+/// by number, so a light hit from the front played DS3's LARGE flinch, a swing from the left the flinch of a hit from behind, and
+/// Iudex Gundyr, who shrugs light hits off in DS3, reeled from each.
+/// </para>
+/// <para>
+/// <see cref="Always"/> are the others every character gets: how long it keeps a waiting pose, what it does with a guard attack, how far it
+/// can fall, and who steps aside for a big deacon.
+/// </para>
 /// </summary>
 public static class ScriptRules
 {
@@ -28,6 +41,29 @@ public static class ScriptRules
     /// name 700,005,741. No Elden Ring SpEffectParam row lies between 16,000,000 and 16,777,216.
     /// </summary>
     public const int OwnBase = 16_000_000;
+
+    /// <summary>
+    /// The mark an enemy carries while it has seen its target but isn't fighting yet (<see cref="Always"/>). DS3's map scripts ask for that
+    /// state (4[09], state 1); Elden Ring's condition has no number for it and answers no, but its behaviour scripts are told it. Above
+    /// every DS3 SpEffect ID, so no ported mark (<see cref="OwnBase"/> + ID) meets it.
+    /// </summary>
+    public const int SeenMark = 16_777_000;
+
+    /// <summary>How long the mark lasts, in seconds: it is put on again when it has run out.</summary>
+    private const float SeenSeconds = 1f;
+
+    /// <summary>Puts the row of <see cref="SeenMark"/>, an effect that does nothing, into Elden Ring's SpEffectParam.</summary>
+    public static void AddMarks(PARAM effects)
+    {
+        effects.Rows.RemoveAll(r => r.ID == SeenMark);
+        var row = new PARAM.Row(SeenMark, "[Dark Sign] Has seen its target, not fighting yet", effects.AppliedParamdef);
+        ParamDefaults.Fill(row, ParamDefaults.Common(effects, r => r.ID < SpEffectPort.FirstNewId));
+        ParamDefaults.Set(row, "effectEndurance", SeenSeconds);
+        foreach (var chain in new[] { "replaceSpEffectId", "cycleOccurrenceSpEffectId", "atkOccurrenceSpEffectId" })
+            ParamDefaults.Set(row, chain, -1);
+        effects.Rows.Add(row);
+        effects.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
+    }
 
     /// <summary>
     /// A rule: the shared function it goes in, the marks the character must carry to get it (all of them), and its steps.
@@ -43,21 +79,30 @@ public static class ScriptRules
     }
 
     // The questions (env) and orders (act) used, by the numbers both games' scripts give them.
-    private const int OnGround = 201, DamageType = 202, Direction = 222, DamageLevel = 236, Damaged = 256, DiedInThrow = 276,
-        AnimEnded = 339, EventAnimAsked = 346, Hp = 1000, GetSpEffect = 1116, HitPart = 1120,
-        DamageFlag = 141, TurnToDamage = 159, AddSpEffect = 2002;
+    private const int OnGround = 201, DamageType = 202, FallHeight = 224, HasState = 305, FellTooLong = 315, AttackName = 334, StanceBroken = 329, Direction = 222, DamageLevel = 236, Damaged = 256, DiedInThrow = 276,
+        AnimEnded = 339, EventAnimAsked = 346, HasEffectType = 362, Hp = 1000, AlertState = 1008, GetSpEffect = 1116, HitPart = 1120,
+        DamageFlag = 141, ReplanNow = 158, TurnToDamage = 159, AddSpEffect = 2002;
+
+    // What env(AlertState) answers while the enemy sees its target from farther than it fights (0 none, 1 it remembers, 3 and 4 it searches,
+    // 5 it heard something, 6 it fights): Elden Ring 2.7.2 hands its own number on (0x413463). And the effect type of sleep.
+    private const int AlertSeen = 2, Asleep = 436;
+
+    // The moves DS3's reactions ask for (IsExistAnime) before they choose one.
+    private const int SmallBlowMove = 8100, LargeBlowMove = 8101, StanceBreakMove = 8700;
 
     // Damage levels, damage types and directions, the same numbers in both.
-    private const int None = 0, Small = 1, Middle = 2, Push = 5, Fling = 6, Minimum = 8;
-    private const int TypeDeath = 2, TypeDeathIdle = 8, TypeWeakFrame = 10, TypeGuardBreak = 1001, TypeBounce1 = 1008, TypeBounce2 = 1009,
+    private const int None = 0, Small = 1, Middle = 2, Large = 3, LargeBlow = 4, Push = 5, Fling = 6, SmallBlow = 7, Minimum = 8, Blast = 10, Breath = 11;
+    private const int TypeDeath = 2, TypeGuarded = 3, TypeDeathIdle = 8, TypeWeakFrame = 10, TypeGuardBreak = 1001, TypeBounce1 = 1008, TypeBounce2 = 1009,
         TypeParry1 = 1011, TypeParry2 = 1012, TypeNone = 99999;
-    private const int Left = 0, Right = 1, Forward = 2;
-    private const int FlagLarge = 3, FlagGuardBreak = 14;
+    private const int Left = 0, Right = 1, Forward = 2, Behind = 3;
+    private const int FlagLarge = 3, FlagSmallBlow = 4, FlagLargeBlow = 5, FlagGuardBreak = 14;
 
     private static readonly Expr True = new Glob("TRUE"), False = new Glob("FALSE");
 
     private static Call Env(params double[] a) => new("env", [.. a.Select(x => (Expr)new Num(x))]);
     private static Test Is(Expr left, double right) => new(left, new Num(right));
+    private static Test AtMost(Expr left, double right) => new(left, new Num(right), AtMost: true);
+    private static Test Above(Expr left, double right) => Not(AtMost(left, right));
     private static Test Not(Test t) => t with { Holds = !t.Holds };
     private static Test Yes(Expr e) => new(e, True);
     private static Test No(Expr e) => new(e, False);
@@ -183,11 +228,93 @@ public static class ScriptRules
             Then(All(Not(Yes(Env(DiedInThrow))), Has(13133), Lacks(13143), Has(13147)), Fire("W_Event20003"))),
     ];
 
+    private static Expr Playable(int move) => new Call("GetDirOfPlayableDamage", new Num(move), False);
+    private static Test Exists(int move) => Yes(new Call("IsExistAnime", new Num(move)));
+    private static Test Plays(string function, params Expr[] args) => Yes(new Call(function, args));
+
+    /// <summary>
+    /// DS3's hit reactions, for every character (no mark), after the rules of the marks it carries. They want DS3's own
+    /// moves in the character's graph (<see cref="ChrGraphTrim"/>) and no stand-in where DS3 has none, since both scripts look which moves
+    /// exist (<see cref="ChrStandIns.AsksFirst"/>). In DS3 a hit is, in this order: blocked, a blow that throws the body, a reaction of its own, a weak
+    /// spot's, a broken stance, a parry or bounce, a twitch on top of the move (levels none and minimum), a flinch of its level, the middle flinch.
+    /// </summary>
+    public static readonly IReadOnlyList<Rule> Reactions =
+    [
+        // Elden Ring asks for the flinch twice as DS3 does, of the hit's level and then the middle one; DS3 not for the lightest hits.
+        new("a hit plays DS3's flinch of its strength, from the side it came", "ExecNewDamageDefault", [],
+            Answer(All(Level(Minimum)), False),
+            Answer([], new Call("ExecDamageDefault", new Arg(0)))),
+        new("a jump attack is a hit like any other: DS3 has none", "ExecJumpDamage", [], Answer([], False)),
+        new("a blow that throws a body DS3 has only the other fall of", "ExecDamageExLarge", [],
+            Answer(All((Test[])[Is(new Arg(0), SmallBlow), Is(new Arg(0), Blast), Is(new Arg(0), Breath)], Not(Exists(SmallBlowMove)), Exists(LargeBlowMove)), True,
+                Act(DamageFlag, FlagLargeBlow), Act(TurnToDamage, 0), Replan, Fire("W_DamageLargeBlow")),
+            Answer(All(Is(new Arg(0), LargeBlow), Not(Exists(LargeBlowMove)), Exists(SmallBlowMove)), True,
+                Act(DamageFlag, FlagSmallBlow), Act(TurnToDamage, 0), Replan, Fire("W_DamageSmallBlow"))),
+        // Elden Ring asks for the broken stance first; DS3 after the three it plays instead. Without a move for it DS3 plays the largest flinch there is.
+        new("a broken stance: DS3's move for the side, else its largest flinch", "ExecSaBreakDamage", [],
+            Answer(All(Yes(Env(StanceBroken)), Plays("ExecDamageExLarge", new Arg(0))), True),
+            Answer(All(Yes(Env(StanceBroken)), Plays("ExecSpDamage")), True),
+            Answer(All(Yes(Env(StanceBroken)), Plays("ExecWeakDamage")), True),
+            Answer(All(Yes(Env(StanceBroken)), Not(Is(Playable(StanceBreakMove), -1))), True,
+                new Call("SetVariable", new Str("IndexDamageDirection"), Playable(StanceBreakMove)), Act(DamageFlag, FlagLarge), Replan, Fire("W_SABreak")),
+            Answer(All(Yes(Env(StanceBroken)), Plays("ExecDamageDefault", new Num(Large))), True),
+            Answer(All(Yes(Env(StanceBroken)), Plays("ExecDamageDefault", new Num(Middle))), True),
+            Answer(All(Yes(Env(StanceBroken)), Plays("ExecDamageDefault", new Num(Small))), True),
+            Answer(All(Yes(Env(StanceBroken))), False)),
+    ];
+
+    /// <summary>
+    /// DS3's ways Elden Ring's shared script changed for every character, whatever moves it has.
+    /// <list type="bullet">
+    /// <item>A waiting pose (700-799: kneeling, praying, lying in wait) ends when the map's script or a hit ends it. Elden Ring's also ends by itself,
+    /// as soon as the enemy notices anyone or wants to move, so the praying hollows, sleepers and ambushers of DS3 (some 800 on its maps, 75 of them
+    /// woken by nothing but a hit) stood up long before their script told them to. A sleeping one (Elden Ring's sleep) still leaves it.</item>
+    /// <item>The mark for "has seen its target" (<see cref="SeenMark"/>), asked in the function every state calls each frame.</item>
+    /// <item>A guard attack (3100-3104) comes from any stance. Elden Ring raises the guard first and says the attack was made, so a character
+    /// without that move never attacked.</item>
+    /// <item>A landing kills by the damage the game itself deals for the fall (DS3's enemies take a quarter of the player's). Elden Ring's script
+    /// adds: dead from 20 m up, whatever is left of its health.</item>
+    /// <item>In the air DS3's fall on until they land, dead or not, and die once they have fallen 60 m. Elden Ring's die where they are hit, and
+    /// from a ledge over nothing only after 12 seconds, so their souls came late. Effects of state 266 forbid it in both games.</item>
+    /// <item>Who steps off a ledge of less than 2 m goes on walking or fighting at once. Elden Ring's land with a move of its own after every
+    /// drop.</item>
+    /// <item>A big deacon that walks through the small ones shoves them aside (<see cref="HitKinds.Shove"/>), those a roll can push
+    /// (6000, and not 6020, the same rows in both games).</item>
+    /// </list>
+    /// </summary>
+    public static readonly IReadOnlyList<Rule> Always =
+    [
+        new("a waiting pose lasts until the map's script or a hit ends it", "ExecTransToBattleFromIdleUnique", [],
+            Answer(All(Not(Yes(Env(HasEffectType, Asleep)))), False)),
+        new("the map's scripts can ask whether it has seen its target", "ExecPassiveTransition", [],
+            Go(All(Is(Env(AlertState), AlertSeen), No(Env(GetSpEffect, SeenMark))), Act(AddSpEffect, SeenMark))),
+        new("a guard attack needs no raised guard", "ExecAIAttack", [],
+            Answer([[.. Enumerable.Range(3100, 5).Select(id => Is(new Arg(0), id))]], True, new Call("ExecAttack", new Arg(0)))),
+        new("a landing kills only by its damage", "IsDead", [],
+            Answer(All(Yes(Env(OnGround)), Above(Env(FallHeight), DeadlyHeight), Above(Env(Hp), 1), Not(Type(TypeDeath))), False)),
+        new("a fall ends on the ground or after 60 m", "ExecLand", [],
+            Answer(All(No(Env(OnGround)), Not(Is(new Arg(0), OffLadder)), Above(Env(FallHeight), Ds3DeadlyHeight), No(Env(HasState, NoFallDeath))), True, Fire("W_DeathStartDefault")),
+            Answer(All(No(Env(OnGround)), Not(Is(new Arg(0), OffLadder)), (Test[])[Not(Type(TypeDeath)), Not(No(Env(Damaged)))], No(Env(FellTooLong, 12))), False)),
+        new("a drop of less than 2 m needs no landing", "ExecLand", [],
+            Answer(All(Yes(Env(OnGround)), Is(new Arg(0), OffLedge), AtMost(Env(FallHeight), SmallDrop), No(new Call("IsDead")), No(Env(EventAnimAsked))), True,
+                Act(ReplanNow), Fire("W_Idle"))),
+        new("a big deacon shoves the small ones aside", "ExecDamage", [],
+            [.. new[] { (Left, "W_Event20002"), (Right, "W_Event20003"), (Behind, "W_Event20001"), (-1, "W_Event20000") }.Select(d =>
+                Answer(All((object[])[Yes(Env(AttackName, HitKinds.Shove)), Yes(Env(GetSpEffect, Pushed)), No(Env(GetSpEffect, NotPushed)), Not(Type(TypeGuarded)), Allowed,
+                    .. d.Item1 < 0 ? (Test[])[] : [Is(Env(Direction), d.Item1)]]), True, React(d.Item2)))]),
+    ];
+
+    // Elden Ring's height from which a landing is deadly and DS3's (HEIGHT_FORCE_DEATH in both scripts, 20 and 60 m; env answers in centimetres),
+    // the state that forbids it, the drop that needs no landing in DS3 (HEIGHT_TRANS_TO_LAND, 2 m in both), the kinds of fall (off a ledge, and that
+    // of one that died on a ladder, Elden Ring's own), and the marks of what a roll pushes.
+    private const int DeadlyHeight = 2000, Ds3DeadlyHeight = 6000, SmallDrop = 200, NoFallDeath = 266, OffLedge = 0, OffLadder = 4, Pushed = 6000, NotPushed = 6020;
+
     /// <summary>The shared functions rules go in: their parameters, and whether they return something.</summary>
     private static readonly Dictionary<string, (int Parameters, bool Returns)> Functions = new(StringComparer.Ordinal)
     {
         ["ExecDamage"] = (2, true), ["ExecSpDamage"] = (0, true), ["ExecSaBreakDamage"] = (2, true), ["ExecNoSyncAddDamage"] = (2, true),
-        ["ExecNewDamageDefault"] = (1, true), ["ExecMinimumDamage"] = (1, true), ["ExecWeakDamage"] = (0, true), ["ExecGuardBlock"] = (2, true),
+        ["ExecDamageExLarge"] = (1, true), ["ExecJumpDamage"] = (3, true), ["ExecNewDamageDefault"] = (1, true), ["ExecMinimumDamage"] = (1, true), ["ExecWeakDamage"] = (0, true), ["ExecGuardBlock"] = (2, true),
+        ["ExecTransToBattleFromIdleUnique"] = (1, true), ["ExecPassiveTransition"] = (4, true), ["ExecAIAttack"] = (2, true),
         ["ExecLand"] = (1, true), ["IsDead"] = (0, true), ["ExecDeath"] = (0, true), ["ExecTransToDeathIdle"] = (1, true),
         ["Attack3012_onUpdate"] = (0, false), ["Attack3015_onUpdate"] = (0, false), ["Attack3027_onUpdate"] = (0, false), ["ThrowDef_onUpdate"] = (0, false),
     };
@@ -202,6 +329,30 @@ public static class ScriptRules
 
     /// <summary>The rules of a character that carries these DS3 SpEffects.</summary>
     public static IReadOnlyList<Rule> For(IReadOnlySet<int> carried) => [.. Rules.Where(r => r.Marks.All(carried.Contains))];
+
+    /// <summary>
+    /// Whether every function <see cref="Reactions"/> put themselves in front of or call is in the game's shared script as they expect (null: not
+    /// checked). They stand or fall together with the moves left out for them, so a game update that changes one leaves Elden Ring's reactions.
+    /// </summary>
+    public static bool CanReact(byte[]? shared)
+    {
+        if (shared is null)
+            return true;
+        try
+        {
+            var there = BehaviourScript.Read(shared).Named();
+            return Reactions.All(r => Fits(there, r.Function)) && there.ContainsKey("ExecDamageDefault") && there.ContainsKey("GetDirOfPlayableDamage")
+                && there.ContainsKey("IsExistAnime");
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+    }
+
+    private static bool Fits(IReadOnlyDictionary<string, BehaviourScript.Function> there, string function) =>
+        there.TryGetValue(function, out var f)
+        && System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(f.Head.AsSpan(4)) == Functions[function].Parameters;
 
     /// <summary>What the shared function was called before the character's script put its rules in front.</summary>
     public static string Former(string function) => "DarkSign_Shared_" + function;
@@ -219,12 +370,14 @@ public static class ScriptRules
         try
         {
             var there = shared is null ? null : BehaviourScript.Read(shared).Named();
-            bool Fits(string function) => there is null || there.TryGetValue(function, out var f)
-                && System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(f.Head.AsSpan(4)) == Functions[function].Parameters;
             var script = BehaviourScript.Read(own);
-            var use = rules.Where(r => Fits(r.Function)).ToList();
+            var use = rules.Where(r => there is null || Fits(there, r.Function)).ToList();
             BehaviourCode.Replace(script, [.. use.GroupBy(r => r.Function, StringComparer.Ordinal).Select(g => Build(g.Key, g))], Former, Current);
-            var note = $"{use.Count} DS3 rules in its behaviour script ({string.Join(", ", use.Select(r => $"{string.Join("+", r.Marks)} {r.Function}"))})";
+            var marked = use.Where(r => r.Marks.Length > 0).ToList();
+            var note = $"{use.Count} DS3 rules in its behaviour script"
+                + (marked.Count > 0 ? $" ({string.Join(", ", marked.Select(r => $"{string.Join("+", r.Marks)} {r.Function}"))})" : "")
+                + (use.Count(Reactions.Contains) is > 0 and var reactions ? $", {reactions} of them its reactions to a hit" : "")
+                + (use.Count(Always.Contains) is > 0 and var always ? $", {always} its waiting pose, alert state, guard attacks, falls and shoves" : "");
             if (rules.Except(use).ToList() is { Count: > 0 } lost)
                 note += $"; FAIL {lost.Count} left out, Elden Ring's shared script has no such function ({string.Join(", ", lost.Select(r => r.Function).Distinct())})";
             return (use.Count > 0 ? script.Write() : null, note);

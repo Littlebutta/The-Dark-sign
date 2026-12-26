@@ -28,7 +28,7 @@ public sealed class EventPort
     /// <remarks>MusicRegion: a value an event uses only as the region of DS3's music lines (the shared boss events'
     /// track regions). The lines that start the event pass the region's switch flag there instead
     /// (<see cref="MapMusic.Plan.SwitchFor"/>), and the event's music lines set that flag.</remarks>
-    public enum Kind { Other, Entity, Flag, FlagRangeStart, FlagRangeEnd, Event, Area, Block, PackedMap, Cutscene, SpEffect, WarpPoint, ActionButton, SignType, ObjAct, MusicRegion, Message, PlaceName, NpcName, ItemLot, Think, Behavior, Sfx, Camera, Sound, Banner, MapContact }
+    public enum Kind { Other, Entity, Flag, FlagRangeStart, FlagRangeEnd, Event, Area, Block, PackedMap, Cutscene, SpEffect, WarpPoint, ActionButton, SignType, ObjAct, MusicRegion, Message, PlaceName, NpcName, ItemLot, Think, Behavior, Sfx, Camera, Sound, Banner, MapContact, Gesture }
 
     private readonly Emedf _ds3, _er;
     private readonly IReadOnlyList<(MapId Ds3, MapId Er)> _maps;
@@ -110,8 +110,12 @@ public sealed class EventPort
         public int ActionButtonsMoved;
         /// <summary>DS3 map ceremony lines converted to the map state flags (MapStates).</summary>
         public int CeremonyLines;
+        /// <summary>Lines that teach the player a gesture (<see cref="Gestures"/>).</summary>
+        public int GesturesTaught;
         /// <summary>DS3 2004[59] lines near a fog wall over a long drop turned into the no-fall-damage effect (ScriptedDrop).</summary>
         public int ScriptedDrops;
+        /// <summary>DS3 lines that wait for an enemy to have seen its target without fighting yet (SeenNotFighting).</summary>
+        public int SeenChecks;
         /// <summary>Map events started in several slots whose run-once flags were placed together in the saved ranges.</summary>
         public int EventSlotRanges;
         /// <summary>
@@ -146,7 +150,9 @@ public sealed class EventPort
                 + (CutscenesLeftOutIds.Count == 0 ? "" : $" ({string.Join(" ", CutscenesLeftOutIds.Take(12))})"))
             + (CeremonyLines == 0 ? "" : $", {CeremonyLines} map state (ceremony) lines")
             + (ScriptedDrops == 0 ? "" : $", {ScriptedDrops} fog-wall drops made safe (DS3 2004[59] -> no fall damage)")
-            + (DroppedEvents.Count == 0 ? "" : $", events left out (a condition with no Elden Ring form): "
+            + (GesturesTaught == 0 ? "" : $", {GesturesTaught} lines teach a gesture")
+            + (SeenChecks == 0 ? "" : $", {SeenChecks} lines ask whether an enemy has seen its target (its behaviour script's mark)")
+            + (DroppedEvents.Count == 0 ? "" : $", events left out (mostly a condition with no Elden Ring form): "
                 + string.Join("; ", DroppedEvents.Take(12).Select(d => $"{d.Key} ({d.Value})")) + (DroppedEvents.Count > 12 ? $" and {DroppedEvents.Count - 12} more" : ""))
             + (BrokenRanges == 0 ? "" : $", {BrokenRanges} flag range lines NOT consecutive")
             + (Unconverted.Count == 0 ? "" : "; not converted: " + string.Join(", ",
@@ -294,6 +300,30 @@ public sealed class EventPort
     private static readonly HashSet<(int Bank, int Id)> SameLine = [(2004, 39), (4, 15), (2004, 54), (2004, 57)];
 
     /// <summary>
+    /// Events of DS3's that must not run here, and why. 14000100 is a new game's opening: the first time Cemetery of Ash
+    /// loads it plays the player rising from the coffin and puts them there. A DS3 run starts in Firelink Shrine, and
+    /// the menus' warps to Gundyr, the shrine and the boss rush load the same map: each would end in the coffin.
+    /// </summary>
+    private static readonly Dictionary<long, string> NotHere = new() { [14000100] = "the opening in the coffin; a DS3 run starts in Firelink Shrine" };
+
+    /// <summary>
+    /// "IF Ongoing Cutscene Finished" (3): DS3 waits with it for a cutscene its script goes on beside. Elden Ring's scripts
+    /// stand still until a cutscene is over, so in the main group there is nothing left to wait for. Up to 1.0.13xx its
+    /// one use besides the opening, the Fire Keeper putting out the First Flame (m41 14100100), took that ending and the
+    /// one where she is struck down out of the game.
+    /// </summary>
+    private const int CutsceneFinished = 31;
+
+    /// <summary>"Award Achievement" (2003), the same line in both games.</summary>
+    private const int AwardAchievement = 28;
+
+    /// <summary>
+    /// DS3's "Award Gesture" (2003[77]: which gesture as a short, 3, its goods row) and Elden Ring's (2003[71]: a
+    /// <see cref="Gestures.Param"/> row).
+    /// </summary>
+    private const int AwardGestureDs3 = 77, AwardGestureEr = 71;
+
+    /// <summary>
     /// DS3 2003[73] and its form shared online, 2003[75] (which flag, off/on): turns the running event's own flag on or
     /// off (0x457bf0 answers the event's number for 1 and up). An ambush or a boss's phase notes with it that it has
     /// happened while its event still runs. Elden Ring says it as Set Event Flag, 2003[66] and online 2003[69], with
@@ -395,6 +425,9 @@ public sealed class EventPort
         // "Play SE": sounds the port numbers itself (ScriptSounds).
         if (n == "sound id")
             return Kind.Sound;
+        // "Award Gesture Item": which gesture, by DS3's number (Gestures).
+        if (n == "gesture index")
+            return Kind.Gesture;
         // "Display Banner", "Handle Boss Defeat and Display Banner": the games number them differently (Ds3Banners).
         if (n == "banner type")
             return Kind.Banner;
@@ -417,8 +450,8 @@ public sealed class EventPort
             return Kind.WarpPoint;
         if (n.Contains("flag") && !n.Contains("state") && !n.Contains("type") && !n.Contains("bit") && !n.Contains("comparison")
             && !n.Contains("number") && !n.Contains("operation"))
-            return n.Contains("start") || n.Contains("first") ? Kind.FlagRangeStart
-                : n.Contains("end") || n.Contains("last") ? Kind.FlagRangeEnd
+            return n.Contains("start") || n.Contains("first") || n.EndsWith(" min") ? Kind.FlagRangeStart // "Min", "Max": one of them at random (2003[17])
+                : n.Contains("end") || n.Contains("last") || n.EndsWith(" max") ? Kind.FlagRangeEnd
                 : Kind.Flag;
         if (n == "event id" || n.EndsWith(" event id"))
             return Kind.Event;
@@ -588,6 +621,8 @@ public sealed class EventPort
                 if (arg < 0)
                     continue;
                 var kind = KindOf(def!.Args[arg].Name);
+                if (def.Args[arg].Name.Equals("Item ID", StringComparison.OrdinalIgnoreCase))
+                    LearnItem(e, ins, def, p);
                 // A region passed to DS3's music lines (the 2010[07] that readies the next phase's track included).
                 if (Music is not null && ins.Bank == 2010 && ins.ID is MapMusic.SetMapSoundState or MapMusic.EnableBossMapSound or MapMusic.EnableMapSoundWithFade or 7
                     && def.Args[arg].Name.Equals("Entity ID", StringComparison.OrdinalIgnoreCase))
@@ -646,6 +681,54 @@ public sealed class EventPort
                 if (!list.Contains((sb, eb)))
                     list.Add((sb, eb));
             }
+        }
+    }
+
+    /// <summary>
+    /// An item number an event is handed (<see cref="Learn"/>): where the number stands among the values passed in, and
+    /// its item type, which the line writes itself (TypeAt null) or is handed too.
+    /// </summary>
+    private readonly record struct PassedItem(long IdAt, long? TypeAt, int TypeBytes, long Type);
+    private readonly Dictionary<long, List<PassedItem>> _paramItems = new();
+
+    private void LearnItem(EMEVD.Event e, EMEVD.Instruction ins, Emedf.Instr def, EMEVD.Parameter id)
+    {
+        if (def.Args.FirstOrDefault(a => a.Name.Equals("Item Type", StringComparison.OrdinalIgnoreCase)) is not { } typeArg)
+            return;
+        var type = e.Parameters.FirstOrDefault(p => p.InstructionIndex == id.InstructionIndex && p.TargetStartByte == typeArg.Offset);
+        var item = type is null ? new PassedItem(id.SourceStartByte, null, 0, Emedf.Read(ins.ArgData, typeArg))
+            : new PassedItem(id.SourceStartByte, type.SourceStartByte, type.ByteCount, 0);
+        var list = _paramItems.TryGetValue(e.ID, out var l) ? l : _paramItems[e.ID] = [];
+        if (!list.Contains(item))
+            list.Add(item);
+    }
+
+    /// <summary>
+    /// The items an event is handed as it starts, as <see cref="MoveItem"/> does those written in a line. DS3's four
+    /// thrones in Firelink Shrine are one event (14000121) handed the four Cinders of a Lord (2123-2126): left in DS3's
+    /// numbers, the shrine asked for items Elden Ring hasn't got, no cinders could be laid down, and the way to the
+    /// Kiln never opened. DS3's common event 9080 (which covenants the player has joined) is handed the type as well.
+    /// </summary>
+    /// <param name="data">The starting line in Elden Ring's form: the values from byte 8.</param>
+    private void MovePassedItems(long callee, byte[] data)
+    {
+        if ((Ids ?? Ds3Ids.Current) is not { } ids || !_paramItems.TryGetValue(callee, out var items))
+            return;
+        foreach (var at in items)
+        {
+            int id = 8 + (int)at.IdAt, type = 8 + (int)(at.TypeAt ?? 0);
+            if (id + 4 > data.Length || type + at.TypeBytes > data.Length)
+                continue;
+            long ds3 = BitConverter.ToInt32(data, id);
+            if (ds3 <= 0)
+                continue;
+            if (ids.Item(at.TypeAt is null ? at.Type : at.TypeBytes >= 4 ? BitConverter.ToInt32(data, type) : data[type], ds3) is { } item)
+            {
+                BitConverter.TryWriteBytes(data.AsSpan(id), (int)item);
+                Stats.IdsMoved++;
+            }
+            else
+                Stats.IdsKept++;
         }
     }
 
@@ -781,6 +864,8 @@ public sealed class EventPort
             return SignType(value); // 0 is a kind too: the white sign
         if (kind == Kind.MapContact)
             return value == 0 ? 1 : 0;
+        if (kind == Kind.Gesture)
+            return Gestures.Row(value) ?? value; // 0 is a gesture too: Beckon
         if (value <= 0)
             return value;
         if (Override?.Invoke(value, kind) is { } over)
@@ -1019,8 +1104,14 @@ public sealed class EventPort
 
     private EMEVD.Event? ConvertEvent(EMEVD.Event e, Func<long, long> eventId)
     {
+        if (NotHere.TryGetValue(e.ID, out var why))
+        {
+            Stats.DroppedEvents.TryAdd(e.ID, why);
+            return null;
+        }
         var result = new EMEVD.Event(eventId(e.ID), e.RestBehavior);
         var paramMap = new Dictionary<int, (Emedf.Instr? From, Mapping? Map)>();
+        _extraLines.Clear();
         for (int i = 0; i < e.Instructions.Count; i++)
         {
             var ins = e.Instructions[i];
@@ -1033,7 +1124,8 @@ public sealed class EventPort
             if (converted is null)
             {
                 var name = _ds3.Get(ins.Bank, ins.ID)?.Name ?? $"{ins.Bank}[{ins.ID}]";
-                Stats.Miss(name);
+                if (!CrowTrades.IsTradeLine(ins) && !CrowTrades.IsNestLine(ins)) // a list: CrowTrades makes events of it
+                    Stats.Miss(name);
                 // Conditions and flow decide what the event does; without them it would do something else.
                 if (ins.Bank < 2000)
                 {
@@ -1076,6 +1168,8 @@ public sealed class EventPort
             }
             result.Parameters.Add(new EMEVD.Parameter(p.InstructionIndex, targetByte, p.SourceStartByte, byteCount));
         }
+        for (int k = _extraLines.Count - 1; k >= 0; k--)
+            HitPartSwitches.InsertAfter(result, _extraLines[k].After, _extraLines[k].Lines, _er);
         return result;
     }
 
@@ -1092,6 +1186,7 @@ public sealed class EventPort
             var data = ins.ID == 6 ? [0, 0, 0, 0, .. ins.ArgData] : (byte[])ins.ArgData.Clone();
             var callee = BitConverter.ToUInt32(data, 4);
             BitConverter.TryWriteBytes(data.AsSpan(4), (uint)Move(callee, Kind.Event));
+            MovePassedItems(callee, data);
             if (_paramKinds.TryGetValue(callee, out var kinds))
             {
                 foreach (var (source, kind) in kinds)
@@ -1146,11 +1241,26 @@ public sealed class EventPort
             return (paired, null);
         if (ins.Bank == ScriptedDropBank && ins.ID == ScriptedDropId)
             return (ScriptedDrop(ins, parameterized), null);
+        if (ins.Bank == 4 && ins.ID == AiStateCondition && SeenNotFighting(ins, paramBytes) is var (seen, seenMap))
+            return (seen, seenMap);
         if (ins.Bank == 2003 && OwnFlagLines.TryGetValue(ins.ID, out var ownFlag) && ins.ArgData.Length >= 2 && !parameterized && ins.ArgData[0] >= 1)
             return (RunEvents.Make(2003, ownFlag, (byte)2, 0u, ins.ArgData[1]), null);
         // "WAIT For Network Approval": nothing to wait for outside an online session.
         if (ins.Bank == 1000 && ins.ID == 9)
             return (NoOp(), null);
+        if (ins.Bank == 3 && ins.ID == CutsceneFinished && ins.ArgData.Length >= 1 && ins.ArgData[0] == 0 && !paramBytes.Contains(0))
+            return (NoOp(), null);
+        // "Award Achievement": both games number their own, so DS3's would unlock another one of Elden Ring's on the
+        // player's account, for good: DS3's common event 250 awards 27 for Iudex Gundyr, 28 for Vordt and so on.
+        if (ins.Bank == 2003 && ins.ID == AwardAchievement)
+            return (NoOp(), null);
+        // A gesture handed to the event is Elden Ring's row already (Move, where the event is started).
+        if (ins.Bank == 2003 && ins.ID == AwardGestureDs3 && ins.ArgData.Length >= 2 && Gestures.Current is not null && _ds3.Get(2003, AwardGestureDs3) is { } award
+            && _er.Get(2003, AwardGestureEr) is { } teach && (paramBytes.Contains(0) ? 0 : Gestures.Row(BitConverter.ToInt16(ins.ArgData, 0))) is { } gesture)
+        {
+            Stats.GesturesTaught++;
+            return (RunEvents.Make(2003, AwardGestureEr, gesture), new Mapping(award, teach, [0], [Kind.Gesture], false));
+        }
         // DS3's map states (MapStates): Set (Current) Map Ceremony sets the map's request flag, IF Map Ceremony State
         // reads its state flags. A Set line for a map or ceremony that doesn't switch here does nothing.
         if (MapStates.IsCeremonyLine(ins.Bank, ins.ID) && ins.Bank != 2002 && _ds3.Get(ins.Bank, ins.ID) is { } ceremonyDef)
@@ -1172,6 +1282,10 @@ public sealed class EventPort
                 return (NoOp(), null);
             map = cutsceneMap;
         }
+        // DS3 shows "duty fulfilled" at the end of a visit (Visits) with its boss line. There is no boss: Elden Ring's visits show the banner alone.
+        else if (ins.Bank == 2003 && ins.ID == Ds3Banners.BossLine && ins.ArgData.Length >= 5 && !paramBytes.Contains(4) && Ds3Banners.Duty(ins.ArgData[4])
+                 && _ds3.Get(2003, Ds3Banners.BossLine) is { } bossLine && _er.Get(2007, 2) is { } banner)
+            map = new Mapping(bossLine, banner, [1], [Kind.Banner], false);
         else
             map = MappingFor(ins.Bank, ins.ID);
         if (map is null)
@@ -1271,7 +1385,8 @@ public sealed class EventPort
     /// The item of a line that names one by type and ID ("IF Player Has/Doesn't Have Item", "Remove Item From Player",
     /// "Award Gesture Item"...): DS3's item numbers are other items in Elden Ring (the Coiled Sword 2137 is none, the
     /// Homeward Bone 350 is the Holy Water Pot), so the ID becomes the Elden Ring item <see cref="Ds3Ids.Item"/> gives;
-    /// one it has none for stays. Only when both values are written in the line (not passed in).
+    /// one it has none for stays. Only when both values are written in the line; those passed in move where the event is
+    /// started (<see cref="MovePassedItems"/>).
     /// </summary>
     private void MoveItem(EMEVD.Instruction ins, Emedf.Instr from, Emedf.Instr to, byte[] output, IReadOnlySet<long> paramBytes)
     {
@@ -1435,9 +1550,9 @@ public sealed class EventPort
     /// 5101850) and m34_01 (3411830) start next to the fog wall over a long drop: within 5 m of the wall it is set to 0
     /// on the player, 5-8 m away back to 1, every second. Midir's fog room stands about 190 m over his arena floor
     /// (h012101, no safe-landing material), and DS3 players land unhurt. darkscript3 calls it unknown and the port
-    /// left it out, so the drop killed the player (1.0.9xx playtest, 2026-12-05). The 0 line becomes "Set SpEffect"
-    /// <see cref="HitMaterials.ScriptedDropEffect"/> (Elden Ring's no-fall-damage, 4080, lasting
-    /// <see cref="HitMaterials.ScriptedDropSeconds"/> s) on the same entity. The 1 line stays a no-op: it fires
+    /// left it out, so the drop killed the player (1.0.9xx playtest, 2026-12-05). The 0 line becomes two "Set SpEffect"
+    /// lines, <see cref="HitMaterials.ScriptedDropEffects"/>, on the same entity: Elden Ring's "no death by height" and its "a fall takes
+    /// no health", <see cref="HitMaterials.ScriptedDropSeconds"/> s each. The 1 line stays a no-op: it fires
     /// 5-8 m down the fall, and the effect has to last until the landing. A line that takes its entity or state
     /// from the event's parameters stays a no-op too.
     /// </summary>
@@ -1446,10 +1561,48 @@ public sealed class EventPort
         if (parameterized || ins.ArgData.Length < 5 || ins.ArgData[4] != 0 || _er.Get("Set SpEffect") is not { } set)
             return NoOp();
         Stats.ScriptedDrops++;
-        var output = Emedf.Defaults(set);
-        Emedf.Write(output, set.Args[0], Move(BitConverter.ToInt32(ins.ArgData, 0), Kind.Entity));
-        Emedf.Write(output, set.Args[1], HitMaterials.ScriptedDropEffect);
-        return new EMEVD.Instruction(set.Bank, set.Id, output);
+        var lines = HitMaterials.ScriptedDropEffects.Select(effect =>
+        {
+            var output = Emedf.Defaults(set);
+            Emedf.Write(output, set.Args[0], Move(BitConverter.ToInt32(ins.ArgData, 0), Kind.Entity));
+            Emedf.Write(output, set.Args[1], effect);
+            return new EMEVD.Instruction(set.Bank, set.Id, output);
+        }).ToList();
+        _extraLines.Add((_line, lines[1..]));
+        return lines[0];
+    }
+
+    /// <summary>Lines the event being converted needs besides one for each of DS3's: which line they belong after, and the lines.</summary>
+    private readonly List<(int After, IReadOnlyList<EMEVD.Instruction> Lines)> _extraLines = [];
+
+    private const int AiStateCondition = 9;
+
+    /// <summary>
+    /// 4[09] "IF Character AI State", state 1: the enemy sees its target from farther than it fights (DS3's AI: 1 heard something, 2 sees,
+    /// 3 fights; the condition's own numbers: 1 sees, 2 heard, 3 fights). Read in both programs on 2026-12-24 (DS3 1.15.2 at +0x7ac5ec, Elden Ring
+    /// 2.7.2's table at +0x5f1b6c): states 0, 2 and 3 mean the same in Elden Ring, 1 answers no whatever the enemy does, and no other number
+    /// stands for it. The 22 lines (common_func 20005220-20005229, 20005270 and 20005361, seven map events) wake hollows and other enemies that lie
+    /// in wait as soon as they see someone; they waited until the enemy was close enough to fight. Its behaviour script knows
+    /// the state and marks the enemy with it (<see cref="Enemies.ScriptRules.SeenMark"/>), so the line asks for the mark.
+    /// Null for every other state, and for one passed in (DS3 has none).
+    /// </summary>
+    private (EMEVD.Instruction Instruction, Mapping? Map)? SeenNotFighting(EMEVD.Instruction ins, IReadOnlySet<long> paramBytes)
+    {
+        if (_ds3.Get(ins.Bank, ins.ID) is not { Args.Count: 5 } from || _er.Get("IF Character Has SpEffect") is not { Args.Count: 6 } to
+            || paramBytes.Contains(from.Args[2].Offset) || Emedf.Read(ins.ArgData, from.Args[2]) != 1)
+            return null;
+        // Both: condition group, character, what to ask, comparison, how many; Elden Ring's asks for the effect and whether it is there.
+        int[] source = [0, 1, -1, -1, 3, 4];
+        var output = Emedf.Defaults(to);
+        for (int i = 0; i < source.Length; i++)
+            if (source[i] >= 0)
+                Emedf.Write(output, to.Args[i], Move(Emedf.Read(ins.ArgData, from.Args[source[i]]), i == 1 ? Kind.Entity : Kind.Other));
+        Emedf.Write(output, to.Args[2], Enemies.ScriptRules.SeenMark);
+        Emedf.Write(output, to.Args[3], 1);
+        Stats.SeenChecks++;
+        var kinds = new Kind[source.Length];
+        kinds[1] = Kind.Entity;
+        return (new EMEVD.Instruction(to.Bank, to.Id, output), new Mapping(from, to, source, kinds, false));
     }
 
     private (EMEVD.Instruction?, Mapping?) ClientCheck(EMEVD.Instruction ins, bool parameterized)

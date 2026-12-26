@@ -273,8 +273,12 @@ public static class Commands
         // the effects DS3's weapon arts cast.
         SpEffectPort? spEffects = null;
         // The effects the ported maps' scripts check: a weapon effect that is only such a marker names their row.
-        try { SpEffectPort.ScriptMarkers = Maps.MapEvents.ScriptSpEffects(ctx, ds3Archives, Maps.MapSlots.All.Where(s => !s.Probe).ToList()); }
+        var markers = new SortedSet<int>();
+        try { markers.UnionWith(Maps.MapEvents.ScriptSpEffects(ctx, ds3Archives, Maps.MapSlots.All.Where(s => !s.Probe).ToList())); }
         catch (Exception e) when (e is not OutOfMemoryException) { Console.WriteLine($"weapon effects: the scripts' effects not read ({e.GetType().Name}: {e.Message})"); }
+        try { markers.UnionWith(SpEffectPort.AskedByAi = Enemies.AiPort.AskedEffects(ds3Archives)); }
+        catch (Exception e) when (e is not OutOfMemoryException) { Console.WriteLine($"FAIL weapon effects: DS3's AI scripts not read, so DS3's people don't follow up out of a weapon art's stance ({e.GetType().Name}: {e.Message})"); }
+        SpEffectPort.ScriptMarkers = markers;
         try
         {
             using var _ = Timing.Stage("weapon effects");
@@ -286,6 +290,8 @@ public static class Commands
             Console.WriteLine($"weapon effects: failed, ported weapons have no DS3 status or equipped effects ({e.GetType().Name}: {e.Message})");
             spEffects = null;
         }
+        try { Console.WriteLine(PoisePort.AddRows(erStore, ds3Store, spEffects is { } hits ? id => hits.Port(id) : null)); }
+        catch (Exception e) when (e is not OutOfMemoryException) { Console.WriteLine($"FAIL poise: DS3's rows not added, so its moves are interrupted by any hit ({e.GetType().Name}: {e.Message})"); }
         // The other DS3 items (goods, rings, armour, spells): after the weapon effects, whose port they share.
         items.SpEffects = spEffects;
         ItemPorts.Run(items);
@@ -356,6 +362,7 @@ public static class Commands
                 var bullets = attackPort.Bullets = new BulletPort(erStore, ds3Store, spEffects, attackPort.PortBulletAttack);
                 SpellPort.Apply(erStore, ds3Store, SpellPort.Planned, _ => null, attackPort.PortBehaviorTarget, bullets.Port,
                     id => spEffects?.Port(id) ?? -1, new Dictionary<int, int>()).Write(ctx);
+                Console.WriteLine(SystemRows.Apply(erStore, spEffects, bullets));
                 SpellPort.Applied = true;
             }
             catch (Exception e) when (e is not OutOfMemoryException)
@@ -438,10 +445,11 @@ public static class Commands
           script\talk\*.talkesdbnd.dcx       Kalé's talk scripts, opening the new shop lineup
           parts\wp_a_9NNN(_l).partsbnd.dcx    ported weapon models (and low-detail versions)
           material\allmaterial_dlc02...       materials for the ported models
-          menu\hi|low\01_common.*, 00_solo.*  the ported weapons' DS3 icons (sheets SB_Icon_DS3_NN, IDs 50000+)
+          menu\hi|low\01_common.*, 00_solo.*  the ported items' DS3 icons (sheets SB_Icon_DS3_NN) and DS3's buff icons (SB_Icon_DS3_Status, 20900+)
           sfx\sfxbnd_commoneffects...       Elden Ring's common effects plus the ported DS3 ones (IDs 900000000+)
           sd\enus\cs_main.bnk, sd\wem\     Elden Ring's main sound bank plus events for the DS3 sounds, and their audio
           darksign_items.tsv                 every item the F1 test menu can give (not a game file)
+          darksign_run_rows.tsv              the camera, the bonfires' words and other rows a DS3 run has from DS3 (for the DLL)
           darksign_engine_effects.tsv        DS3's effects for the ones the game plays by itself (for the DLL, not a game file)
         """;
 
