@@ -12,6 +12,8 @@ namespace DarkSign.Porter.Maps;
 /// picked;</item>
 /// <item>how far a blow pushes the player (KnockBackParam 1, "For PC"): Elden Ring keeps the push for 0.09 s after any blow
 /// and brakes it over 0.99 s after a middle one, DS3 over 0.59 s;</item>
+/// <item>how long an enemy walks to a noise, or to where it lost its target, before it begins to forget (EnemyCommonParam 0): 30
+/// seconds, where DS3's begins at once (<see cref="AiPort.SecondsOnTheWay"/>);</item>
 /// <item>what the prompts at a bonfire, at the player's lost souls and at a summon sign say (ActionButtonParam 6100, 6101,
 /// 1000, 2000 and 2001; the other prompts both games have say the same or belong to a map) and what stands over the picture when one is lit
 /// (FeTextEffectParam 11): "LOST GRACE DISCOVERED";</item>
@@ -56,6 +58,9 @@ public static class RunRows
         new("LockCamParam", 0, "camera"),
         new("LockCamParam", 1, "camera for a summon's place"),
         new("KnockBackParam", 1, "how far a blow pushes the player"),
+        // Rules for all enemies. Elden Ring's third (searchTargetTryApproachTime) is for its search, which DS3's enemies don't do.
+        new("EnemyCommonParam", 0, "how long an enemy goes after a noise", Values: new Dictionary<string, double>
+            { ["soundTargetTryApproachTime"] = AiPort.SecondsOnTheWay, ["memoryTargetTryApproachTime"] = AiPort.SecondsOnTheWay }),
         new(Prompt, 1000, "prompt at lost souls", "Recover lost souls", Prompts),
         new(Prompt, 2000, "prompt at a summon sign", "Touch summon sign", Prompts),
         new(Prompt, 2001, "prompt at a red summon sign", "Touch summon sign", Prompts),

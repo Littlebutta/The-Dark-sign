@@ -1693,9 +1693,9 @@ public sealed class AiPort
             SetCell(row, "ear_dist", ear);
         if (Cell(ds3, "SightTargetForgetTime")?.Value is short low && Cell(ds3, "SoundTargetForgetTime")?.Value is short high
             && BitConverter.Int32BitsToSingle((ushort)low | (high << 16)) is var sound && float.IsFinite(sound) && sound >= 0)
-            SetCell(row, "SoundTargetForgetTime", sound);
+            SetCell(row, "SoundTargetForgetTime", AfterTheWay(sound));
         if (Ds3Float("Unk7") is { } memory and >= 0)
-            SetCell(row, "MemoryTargetForgetTime", memory);
+            SetCell(row, "MemoryTargetForgetTime", AfterTheWay(memory));
         foreach (var name in new[] { "searchEye_dist", "searchEye_angX", "searchEye_angY", "isUpdateBattleSight", "battleEye_updateDist", "battleEye_updateAngX", "battleEye_updateAngY",
                      // Elden Ring's own habits the template's row brought: walking home behind its shield, a place in a
                      // caravan, a spirit's mind, walking through giants, leaping gaps (DS3's enemies have no such move).
@@ -1741,6 +1741,18 @@ public sealed class AiPort
         SetCell(row, "useFall_onSearchBattle", Action("enableNaviFlg_Edge") > 0 ? 2 : 0);
         SetCell(row, "useFall_onNormalCaution", Action("enableNaviFlg_reserve0") > 0 ? 2 : 0);
     }
+
+    /// <summary>
+    /// How many seconds Elden Ring lets an enemy walk to a noise, or to where it last saw its target, before it begins to
+    /// forget, in a DS3 run (EnemyCommonParam, laid over by <see cref="Maps.RunRows"/>). DS3 begins at once (+0x41a18f:
+    /// 3 s for a noise, 2 s for a target it lost, on most rows). Elden Ring begins when the enemy gets there or after this
+    /// time (+0x339a81), 30 s of its own, so up to PR #718 a ported enemy that heard a step walked all the way to it, and
+    /// went after a player it had lost half a minute longer. The field is a whole number, and 0 means no limit.
+    /// </summary>
+    public const int SecondsOnTheWay = 1;
+
+    /// <summary>DS3's time to forget, less what the way takes first; never 0, which would be never.</summary>
+    internal static double AfterTheWay(float seconds) => seconds <= 0 ? seconds : Math.Max(seconds - SecondsOnTheWay, Math.Min(seconds, 0.1f));
 
     private static PARAM.Cell? Cell(PARAM.Row row, string name) =>
         row.Cells.FirstOrDefault(c => c.Def.InternalName.Equals(name, StringComparison.OrdinalIgnoreCase));
