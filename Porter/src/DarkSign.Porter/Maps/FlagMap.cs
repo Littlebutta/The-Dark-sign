@@ -48,7 +48,7 @@ public sealed class FlagMap
     private int _nextLocal;
 
     /// <summary>
-    /// DS3's reset-on-load flags (map-local 5000-5999: a fight's entry flag, the run-once flags of the map's 5xxx
+    /// DS3's reset-on-load flags (<see cref="IsDs3Temp"/>: a fight's entry flag, the run-once flags of the map's 5xxx
     /// events) of a ported map whose blocks the game doesn't keep get numbers in JortPob's reset-on-load ranges of the
     /// same tiles, 2000-2999 and 5000-5999 (2000 a tile, 18000 in all). Up to 1.0.863 they took saved numbers like the
     /// map's other flags, so on 13 of the 16 maps a fight's state outlived the death or reload that clears it in DS3,
@@ -68,15 +68,21 @@ public sealed class FlagMap
         er >= FirstTile && er < FirstTile + Tiles * TileStep && (er - FirstTile) % TileStep is (>= 2000 and < 3000) or (>= 5000 and < 6000);
 
     /// <summary>
-    /// Whether a DS3 flag is one its engine clears on every load: a map flag (1AABLLLL) with LLLL in 4000-5999.
-    /// 4000-4999 as well as 5000-5999: DS3's scripts turn 15104811 on (the Judicator is done: Halflight appears) and
-    /// never off, and Wolnir's bracelet event 13804814 ends "if this event's flag is on" although the bracelets must be
-    /// made again on every load. Saved, 15104811 made Halflight appear on every visit to the Ringed City (1.0.877).
+    /// Whether a DS3 flag is one its engine clears on every load: a map flag (1AABLLLL, 2AABLLLL) with LLLL in
+    /// 4000-6999. Read from both programs: DS3's reset (+0x4c5c10) empties the fourth, fifth and sixth thousand of every
+    /// map, Elden Ring's (+0x5d2b70, +0x5d2e90) the second, third and fifth. Both run at the same step of a load.
+    /// 4000-4999: DS3's scripts turn 15104811 on (the Judicator is done: Halflight appears) and never off, and Wolnir's
+    /// bracelet event 13804814 ends "if this event's flag is on" although the bracelets must be made again on every
+    /// load. Saved, 15104811 made Halflight appear on every visit to the Ringed City (1.0.877). 6000-6999: "the hands
+    /// are out" of the Grand Archives' 136 bookshelves. The flags of people and items (5AABLLLL and up) are never cleared.
     /// </summary>
-    public static bool IsDs3Temp(long ds3) => ds3 >= 10_000_000 && ds3 % 10_000 is >= 4000 and < 6000;
+    public static bool IsDs3Temp(long ds3) => ds3 is >= 10_000_000 and < 30_000_000 && ds3 % 10_000 is >= 4000 and < 7000;
 
-    /// <summary>A DS3 reset-on-load flag in 4000-4999: Elden Ring saves that block of a map, so it never stays in a slot's own flags.</summary>
-    public static bool IsDs3TempSaved(long ds3) => ds3 >= 10_000_000 && ds3 % 10_000 is >= 4000 and < 5000;
+    /// <summary>
+    /// A DS3 reset-on-load flag in 4000-4999 or 6000-6999: Elden Ring saves those blocks of a map, so it never stays in
+    /// a slot's own flags.
+    /// </summary>
+    public static bool IsDs3TempSaved(long ds3) => IsDs3Temp(ds3) && ds3 % 10_000 is < 5000 or >= 6000;
 
     /// <summary>
     /// A table read back by a step after the events were converted (the F1 warps, bonfires, drops): its numbers are

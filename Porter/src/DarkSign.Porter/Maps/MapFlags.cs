@@ -16,11 +16,13 @@ public static class MapFlags
     /// map's 7th block (45006, 45016, 45026), and the Painted World's slot m19_70 has no blocks at all (19700-19709
     /// missing), so every Painted World flag (Friede's fight, the pot that plays her cutscene) was never set. Only blocks
     /// seen kept count: any other slot's (m11_70, m11_72) are treated as missing until a flag check shows them.
+    /// The 3rd and 4th blocks (45002, 45003) are there but emptied on every load, and DS3 keeps its 2xxx and 3xxx flags
+    /// (<see cref="FlagMap.IsDs3Temp"/>), so they don't count either.
     /// </summary>
     public static bool SlotBlockKept(long erFlag)
     {
         long block = erFlag / 1000;
-        return block is >= 45000 and <= 45029 && block % 10 != 6;
+        return block is >= 45000 and <= 45029 && block % 10 is not (2 or 3 or 6);
     }
 
     /// <summary>
