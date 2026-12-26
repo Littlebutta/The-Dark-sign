@@ -535,7 +535,7 @@ public sealed class SpEffectPort
             return -1;
         }
         // An enemy's effect is ported even when it is a bare marker: its AI and the map scripts ask for it by ID.
-        if (kind is null && !_full && !HasSharedValues(source) && !(_equip && HasEnemyValues(source)) && !HasVisuals(source) && ErBase(source) < 0)
+        if (kind is null && !_full && !BuffIcons.Shows(source) && !HasSharedValues(source) && !(_equip && HasEnemyValues(source)) && !HasVisuals(source) && ErBase(source) < 0)
         {
             // A marker the map scripts check (the Storm Ruler's Storm King hit puts 11421 on Yhorm, and his fight's
             // script waits for it): the weapon names the row the enemy port writes for the scripts' effects
@@ -550,7 +550,7 @@ public sealed class SpEffectPort
             }
             if (!HasEnemyValues(source) && !KeepsCharacterState(source))
             {
-                Note(ds3Id, source.Name, -1, "skipped", "nothing Elden Ring can use (visuals or fields without an equivalent, or a state it never uses)");
+                Note(ds3Id, source.Name, -1, "skipped", "nothing Elden Ring can use (no picture, visuals or fields without an equivalent, or a state it never uses)");
                 return -1;
             }
         }
@@ -607,6 +607,7 @@ public sealed class SpEffectPort
         Set(row[kind]!, value);
         foreach (var (d, e) in StatusResultFields)
             ParamDefaults.Copy(ds3, d, row, e);
+        BuffIcons.Set(ds3, row);
         // Elden Ring's chain from its template row would start the template's own follow-up effects.
         foreach (var (_, erField) in ChainFields)
             if (row[erField] is { } cell)
@@ -751,7 +752,7 @@ public sealed class SpEffectPort
             CopyWhole(ds3, based);
             // DS3's duration as it is: Elden Ring's own would keep the buff (and its icon) on after DS3's has ended.
             CopyField(ds3, "effectEndurance", based, "effectEndurance");
-            KeepIcon(ds3, based);
+            BuffIcons.Set(ds3, based);
             KeepCharacterState(ds3, based);
             return based;
         }
@@ -769,6 +770,7 @@ public sealed class SpEffectPort
         foreach (var (d, e) in RenamedFields)
             CopyField(ds3, d, row, e);
         CopyWhole(ds3, row);
+        BuffIcons.Set(ds3, row);
         CriticalOnly(ds3, row);
         // Below zero (-99999) an effect empties the meter: what a cure does.
         foreach (var (d, e) in StatusFields)
@@ -800,19 +802,6 @@ public sealed class SpEffectPort
         KeepCharacterState(ds3, row);
         HitKinds.Effect(ds3, row);
         return row;
-    }
-
-    /// <summary>
-    /// A ported effect shows a buff icon under the health bar only where DS3 shows one for it. A row started from
-    /// Elden Ring's (War Cry, Endure, the talismans a ring stands in for) came with Elden Ring's icon, so a DS3 effect
-    /// DS3 shows nothing for still put an icon up: Perseverance and its damage-replacement step each showed Endure's
-    /// poise icon, and a war cry showed Elden Ring's attack-up icon beside the DS3 effect's own (Devin, 8 Dec: "an icon
-    /// from both elden ring and ds3 at the same time"). Where DS3 has an icon, Elden Ring's equivalent is kept.
-    /// </summary>
-    private static void KeepIcon(PARAM.Row ds3, PARAM.Row row)
-    {
-        if (Int(ds3, "iconId") <= 0 && row["iconId"] is { } icon)
-            Set(icon, -1);
     }
 
     /// <summary>
