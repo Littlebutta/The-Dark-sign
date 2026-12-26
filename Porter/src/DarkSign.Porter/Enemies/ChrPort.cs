@@ -2903,8 +2903,8 @@ public static partial class ChrPort
     /// switch on the same movement types (DS3 1.15.2 +0x409d70 and +0x9db592, Elden Ring 2.7.2 +0x2c1de0 and +0x46051c; Elden
     /// Ring only adds 13), and the hit shapes are DS3's with their part numbers (<see cref="ChrHitShapes"/>; both games'
     /// heads are part 31). DS3's 0 deactivate distance would mean 0 m in
-    /// Elden Ring, whose "use the default" is -1. DS3's hitOffset is left out: Paramdex doesn't say whether it is
-    /// Elden Ring's display offset (hitYOffset) or a capsule offset, and a wrong guess floats or sinks the model.
+    /// Elden Ring, whose "use the default" is -1. DS3's hitOffset is 0 on every row, and so is a ported row's hitYOffset
+    /// (<see cref="CopyBodySize"/>).
     /// </summary>
     internal static readonly string[] TemplateKeptFields =
     [
@@ -3275,11 +3275,14 @@ public static partial class ChrPort
     internal static readonly (string Ds3, string Er)[] BodySizes =
         [("hitHeight", "hitHeight"), ("hitRadius", "hitRadius"), ("subHitHeight", "chrHitHeight"), ("subHitRadius", "chrHitRadius")];
 
+    /// <summary>The smallest body Elden Ring gives anybody, its invisible dummies (c1000).</summary>
+    internal static readonly (float Height, float Radius) SmallestBody = (0.3f, 0.1f);
+
     /// <summary>
-    /// DS3's capsule sizes on a ported row (<see cref="BodySizes"/>); a size DS3 leaves at 0 stays the template's. Up to
-    /// 1.0.410 the row kept the template's capsules (Ariandel's wolf: 1.2 / 0.6 for DS3's 1.7 / 0.55). After that the
-    /// second one was the template's, scaled by how much the first one changed. DS3 makes it slimmer on the characters
-    /// you fight up close: the Dragonslayer Armour's radius is 0.5 m inside a body of 1.5 m, the Dancer's 1.2 inside 1.8.
+    /// DS3's capsule sizes on a ported row (<see cref="BodySizes"/>). Up to 1.0.410 the row kept the template's capsules
+    /// (Ariandel's wolf: 1.2 / 0.6 for DS3's 1.7 / 0.55). After that the second one was the template's, scaled by how much the
+    /// first one changed. DS3 makes it slimmer on the characters you fight up close: the Dragonslayer Armour's radius is 0.5 m
+    /// inside a body of 1.5 m, the Dancer's 1.2 inside 1.8.
     /// <para>
     /// 38 huge characters (Vordt, Gundyr's Pus of Man form, the Demon Prince, Aldrich, Midir, the mimics...) are bumped into limb by
     /// limb instead: DS3's useRagdoll says that others touch the capsules on their bones (<see cref="ChrHitShapes"/>) and not
@@ -3287,12 +3290,21 @@ public static partial class ChrPort
     /// and the arms, cloak and weapons of others (the Dancer, the Dragonslayer Armour, Lorian, Pontiff, the skeletons)
     /// pushed the player about.
     /// </para>
+    /// <para>
+    /// A size of 0 is a point, a character everybody walks through (DS3 +0x9db460 hands the row's sizes on as they are, +0x9da810
+    /// makes the height at least twice the radius): the ghost Pontiff calls up, the only one with a model that DS3 places. Up to
+    /// 1.0.1551 it kept the template's, so it stood in the way of Pontiff and the player. Elden Ring's way of saying so is 0 for
+    /// the second capsule (its row 43007000 and 17 more); nobody it places has 0 for the first, so that one gets <see cref="SmallestBody"/>.
+    /// </para>
+    /// <para>No DS3 character's body is lifted off its feet; Elden Ring lifts those of some flying ones (hitYOffset, up to 6 m).</para>
     /// </summary>
     public static void CopyBodySize(PARAM.Row ds3, PARAM.Row row)
     {
         foreach (var (from, to) in BodySizes)
-            if (Cell(ds3, from)?.Value is float size and > 0 && Cell(row, to) is { Value: float } cell)
-                Set(cell, size);
+            if (Cell(ds3, from)?.Value is float size and >= 0 && Cell(row, to) is { Value: float } cell)
+                Set(cell, size > 0 ? size : to == "hitHeight" ? SmallestBody.Height : to == "hitRadius" ? SmallestBody.Radius : 0f);
+        if (Cell(row, "hitYOffset") is { } lift)
+            Set(lift, 0f);
         if (Cell(ds3, "useRagdoll") is { Value: not null } limbs && Cell(row, "chrHitGroupAndNavimesh") is { } group)
             Set(group, Convert.ToInt32(limbs.Value) != 0 ? LimbGroup : 0);
     }

@@ -992,8 +992,8 @@ public static class EnemySelfTest
             ChrPort.CopyBodySize(from, to);
             return [.. to.Cells.Select(c => (float)c.Value)];
         }
-        Check("DS3's two capsule sizes replace the template's, each its own (the Dragonslayer Armour's narrow one for bumping into you); 0 keeps the template's",
-            SizesAfter(3.1f, 1.5f, 3.1f, 0.5f).SequenceEqual([3.1f, 1.5f, 3.1f, 0.5f]) && SizesAfter(0f, 0f, 0f, 0f).SequenceEqual([1.2f, 0.6f, 0.9f, 0.4f]));
+        Check("DS3's two capsule sizes replace the template's, each its own (the Dragonslayer Armour's narrow one for bumping into you); 0 is somebody you walk through (Pontiff's ghost)",
+            SizesAfter(3.1f, 1.5f, 3.1f, 0.5f).SequenceEqual([3.1f, 1.5f, 3.1f, 0.5f]) && SizesAfter(0f, 0f, 0f, 0f).SequenceEqual([ChrPort.SmallestBody.Height, ChrPort.SmallestBody.Radius, 0f, 0f]));
         ds3Size.Fields.Add(new PARAMDEF.Field(ds3Size, PARAMDEF.DefType.u8, "UseRagdoll"));
         erSize.Fields.Add(new PARAMDEF.Field(erSize, PARAMDEF.DefType.u8, "chrHitGroupAndNavimesh"));
         int GroupAfter(byte limbs, byte template)
