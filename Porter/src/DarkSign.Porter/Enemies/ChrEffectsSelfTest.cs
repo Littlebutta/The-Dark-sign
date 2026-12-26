@@ -173,7 +173,7 @@ public static class ChrEffectsSelfTest
             shown.SequenceEqual([(Ds3Glow.LiveParam, 3f), (ChrEmber.LiveParam, 1f)]));
         // Sister Friede's phase-2 revival (DS3 13132: state 143, nothing else); a DS3-only state stays out.
         Add(ds3Sp, 13132, "Sister Friede Ressurection Effect", ("stateInfo", 143), ("maxHpRate", 1f), ("physDefRate", 1f));
-        Add(ds3Sp, 13133, "state only DS3 has", ("stateInfo", 334), ("changeHpPoint", 5), ("maxHpRate", 1f), ("physDefRate", 1f));
+        Add(ds3Sp, 13133, "state only DS3 has", ("stateInfo", 296), ("changeHpPoint", 5), ("maxHpRate", 1f), ("physDefRate", 1f));
         int revive = sp.Port(13132), other = sp.Port(13133);
         Check("enemy SpEffects: a revival (state 143) is ported with its state even when it has nothing else; other DS3 states stay out",
             revive == 16_013_132 && ParamDefaults.Int(erSp[revive]!, "stateInfo") == 143
@@ -299,6 +299,12 @@ public static class ChrEffectsSelfTest
         Check("enemy SpEffects: an effect that hits what is near it (Vordt's frost breath) names the ported behaviour row and its dummy poly, in the state that fires it",
             ParamDefaults.Int(breath, "behaviorId") == AttackParamPort.ScriptRowBase + 1040 && ParamDefaults.Int(breath, "dmypolyId") == 90 && ParamDefaults.Int(breath, "stateInfo") == 275
             && ParamDefaults.Int(Mech(11550), "behaviorId") == -1);
+        Ds3(9800, "Spear of the Church - Holy Soulmass", ("stateInfo", 334), ("behaviorId", 40000), ("motionInterval", 18), ("Unk8", 220));
+        var soulmass = Mech(9800);
+        Check("enemy SpEffects: DS3's second state that fires a behaviour row (334, the Spear of the Church's) is Elden Ring's one (275)",
+            ParamDefaults.Int(soulmass, "stateInfo") == 275 && ParamDefaults.Int(soulmass, "behaviorId") == AttackParamPort.ScriptRowBase + 40000
+            && ParamDefaults.Int(soulmass, "motionInterval") == 18 && ParamDefaults.Int(soulmass, "dmypolyId") == 220);
+        CheckScriptedPictures(Check);
         var counter = Mech(11550);
         Check("enemy SpEffects: a counter (the Deacons') adds up and starts the ported effect at DS3's mark",
             ParamDefaults.Int(counter, "accumuOverFireId") == 700_011_554 && ParamDefaults.Int(counter, "accumuOverVal") == 60 && ParamDefaults.Int(counter, "accumuVal") == 1
@@ -329,7 +335,7 @@ public static class ChrEffectsSelfTest
         Ds3(3870, "Item - Young White Branch", ("stateInfo", 95), ("sightSearchEnemyCut", 100f), ("effectEndurance", -1f), ("spCategory", 20), ("categoryPriority", 2));
         Ds3(3220, "Item - Coiled Sword Fragment", ("stateInfo", 302));
         Ds3(9010, "Ring - Blade of the Darkmoon", ("stateInfo", 188));
-        Ds3(9011, "a state Elden Ring never uses", ("stateInfo", 334));
+        Ds3(9011, "a state Elden Ring never uses", ("stateInfo", 296));
         Ds3(120751, "Weapon Art - Perserverence: Damage Replacement", ("effectEndurance", 1f), ("spCategory", 1001), ("categoryPriority", 2), ("dmgLv_S", 1));
         Ds3(120910, "Weapon Art - Greatbow: Puncturing Arrow Lack of FP", ("effectEndurance", 1f), ("DamageChangeState [ON_OFF]", 5));
         var items = new SpEffectPort(erMech, ds3Mech, null, null, weapons);
@@ -940,5 +946,41 @@ public static class ChrEffectsSelfTest
             && !ChrKnockback.Point(slides, player, portedHollow) && (byte)portedHollow["knockbackParamId"].Value == 21
             && ChrKnockback.Report(erSlide, ds3Slide, slides).StartsWith("knockback:") && ChrKnockback.Report(null, ds3Slide, slides).StartsWith("FAIL"));
         return failures;
+    }
+
+    // The pictures of what scripts give and traps fire: found in both games' pairs of tables, taken from the common effect file.
+    private static void CheckScriptedPictures(Action<string, bool> check)
+    {
+        const PARAMDEF.DefType S32 = PARAMDEF.DefType.s32;
+        var effects = Param(("behaviorId", S32));
+        Add(effects, 9800, "Spear of the Church - Holy Soulmass", ("behaviorId", 40000));
+        Add(effects, 11922, "Vordt - Frost Breath", ("behaviorId", 1040));
+        var bullets = Param([.. BulletPort.Ds3EffectFields.Concat(BulletPort.Ds3BulletFields).Append(BulletPort.Ds3AttackField).Select(f => (f, S32))]);
+        var picture = BulletPort.Ds3EffectFields.First();
+        Add(bullets, 40000, "", (picture, 530012), (BulletPort.Ds3BulletFields.First(), 40001));
+        Add(bullets, 40001, "", (picture, 530013));
+        Add(bullets, 2240260, "", (picture, 622400));
+        Add(bullets, 15310, "Ballista Arrow", (picture, 612391));
+        PARAM enemies = Param(("variationId", S32), ("refType", S32), ("refId", S32)), people = Param(("variationId", S32), ("refType", S32), ("refId", S32));
+        Add(people, 40000, "", ("refType", 1), ("refId", 40000));
+        Add(enemies, 1040, "", ("refType", 1), ("refId", 2240260));
+        Add(enemies, 5310, "", ("refType", 1), ("refId", 15310));
+        var refs = new Ds3EffectRefs(effects, null, bullets, null, enemies, Array.Empty<PARAM.Row>().ToLookup(_ => 0), null, people);
+        var walks = new[] { refs, refs.Fresh() };
+        foreach (var walk in walks)
+        {
+            walk.AddSpEffect(9800);
+            walk.AddSpEffect(11922);
+            walk.AddBehaviorRow(5310);
+        }
+        check("scripted effects: what an effect sets off is found in the enemies' table and in the people's, a trap's shot by its row",
+            walks.All(w => w.Fxr.Order().SequenceEqual([530012, 530013, 612391, 622400]) && w.Bullets.Order().SequenceEqual([15310, 40000, 40001, 2240260])));
+
+        var ported = new Dictionary<int, int> { [622400] = 800622400, [530012] = 800530012 };
+        var common = new Dictionary<int, int> { [530012] = 900530012, [612391] = 900612391, [830000] = 900830000 };
+        var note = ChrEffects.ScriptedPictures(ported, refs.Fxr.ToHashSet(), common);
+        check("scripted effects: their pictures are the common effect file's, a character's own keeps what is only there, and one nobody converted is named",
+            ported.Count == 3 && ported[530012] == 900530012 && ported[612391] == 900612391 && ported[622400] == 800622400
+            && note.Contains("2 of the 4") && note.Contains("not seen: 530013 "));
     }
 }

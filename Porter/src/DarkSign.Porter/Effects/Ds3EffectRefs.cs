@@ -16,7 +16,10 @@ public sealed class Ds3EffectRefs
 
     public HashSet<int> SpEffects { get; } = [];
     public HashSet<int> Bullets { get; } = [];
-    private readonly HashSet<int> _seenAttacks = [];
+    private readonly HashSet<int> _seenAttacks = [], _seenBullets = [];
+    // The same walk over the other pair of tables (the player's for an enemy's, the enemies' for a weapon's), for the
+    // rows effects set off: whoever carries the effect has them looked up in its own (AttackParamPort). It fills the same lists.
+    private readonly Ds3EffectRefs? _others;
     /// <summary>FXR IDs shown by SpEffects (their visual rows).</summary>
     public HashSet<int> VisualFxr { get; } = [];
     /// <summary>FXR IDs shown by bullets (flight, hit, deflect).</summary>
@@ -45,18 +48,44 @@ public sealed class Ds3EffectRefs
             .Where(t => t.Item2 > 0);
 
     public Ds3EffectRefs(ParamStore ds3, string behaviorParam = "BehaviorParam_PC", string attackParam = "AtkParam_Pc")
-        : this(ds3.Get("SpEffectParam"), ds3.Get("SpEffectVfxParam"), ds3.Get("Bullet"), ds3.Get(attackParam), ds3.Get(behaviorParam), Behaviors(ds3.Get(behaviorParam)))
+        : this(ds3.Get("SpEffectParam"), ds3.Get("SpEffectVfxParam"), ds3.Get("Bullet"), ds3.Get(attackParam), ds3.Get(behaviorParam), Behaviors(ds3.Get(behaviorParam)),
+            ds3.Get(attackParam == "AtkParam_Pc" ? "AtkParam_Npc" : "AtkParam_Pc"), ds3.Get(behaviorParam == "BehaviorParam_PC" ? "BehaviorParam" : "BehaviorParam_PC"))
     {
     }
 
-    private Ds3EffectRefs(PARAM? spEffects, PARAM? vfx, PARAM? bullets, PARAM? attacks, PARAM? behaviorRows, ILookup<int, PARAM.Row> behaviors) =>
+    internal Ds3EffectRefs(PARAM? spEffects, PARAM? vfx, PARAM? bullets, PARAM? attacks, PARAM? behaviorRows, ILookup<int, PARAM.Row> behaviors,
+        PARAM? otherAttacks = null, PARAM? otherBehaviorRows = null)
+    {
         (_spEffects, _vfx, _bullets, _attacks, _behaviorRows, _behaviors) = (spEffects, vfx, bullets, attacks, behaviorRows, behaviors);
+        if (otherBehaviorRows is not null)
+            _others = new Ds3EffectRefs(this, otherAttacks, otherBehaviorRows);
+    }
+
+    private Ds3EffectRefs(Ds3EffectRefs own, PARAM? attacks, PARAM behaviorRows)
+    {
+        (_spEffects, _vfx, _bullets, _attacks, _behaviorRows, _behaviors, _others) = (own._spEffects, own._vfx, own._bullets, attacks, behaviorRows, own._behaviors, own);
+        (SpEffects, Bullets, VisualFxr, BulletFxr, TrailFxr, TrailKinds) = (own.SpEffects, own.Bullets, own.VisualFxr, own.BulletFxr, own.TrailFxr, own.TrailKinds);
+    }
 
     private static ILookup<int, PARAM.Row> Behaviors(PARAM? param) =>
         (param?.Rows ?? []).ToLookup(r => ParamDefaults.Int(r, "variationId"));
 
     /// <summary>An empty walker over the same params (they are indexed once and shared).</summary>
-    public Ds3EffectRefs Fresh() => new(_spEffects, _vfx, _bullets, _attacks, _behaviorRows, _behaviors);
+    public Ds3EffectRefs Fresh() => new(_spEffects, _vfx, _bullets, _attacks, _behaviorRows, _behaviors, _others?._attacks, _others?._behaviorRows);
+
+    /// <summary>
+    /// The pictures of what DS3's map scripts put on somebody and of what they fire themselves: the giant's great arrows, the
+    /// bolts, flames and clouds of the maps' traps. They belong to no character's own effect file.
+    /// </summary>
+    public static HashSet<int> Scripted(ParamStore ds3, IEnumerable<int> effects, IEnumerable<int> behaviors)
+    {
+        var refs = new Ds3EffectRefs(ds3, "BehaviorParam", "AtkParam_Npc");
+        foreach (var id in effects)
+            refs.AddSpEffect(id);
+        foreach (var id in behaviors)
+            refs.AddBehaviorRow(id);
+        return [.. refs.VisualFxr, .. refs.BulletFxr];
+    }
 
     public void AddSpEffect(int id)
     {
@@ -80,14 +109,25 @@ public sealed class Ds3EffectRefs
         foreach (var chain in new[] { "replaceSpEffectId", "cycleOccurenceSpEffectId", "atkOccurenceSpEffectId" })
             AddSpEffect(ParamDefaults.Int(spEffect, chain));
         // The row an effect sets off by its ID (SpEffectPort.BehaviorRows): Lifehunt Scythe's health flies back as a bullet.
-        if (ParamDefaults.Int(spEffect, "behaviorId") is > 0 and var behavior && _behaviorRows?[behavior] is { } row)
+        if (ParamDefaults.Int(spEffect, "behaviorId") is > 0 and var behavior)
+        {
+            AddBehaviorRow(behavior);
+            _others?.AddBehaviorRow(behavior);
+        }
+    }
+
+    /// <summary>What one behaviour row, named by its ID, fires.</summary>
+    public void AddBehaviorRow(int id)
+    {
+        if (_behaviorRows?[id] is { } row)
             AddBehavior(row);
     }
 
     public void AddBullet(int id)
     {
-        if (id <= 0 || _bullets?[id] is not { } row || !Bullets.Add(id))
+        if (id <= 0 || _bullets?[id] is not { } row || !_seenBullets.Add(id))
             return;
+        Bullets.Add(id);
         BulletFxr.UnionWith(BulletPort.Ds3EffectFields.Select(f => ParamDefaults.Int(row, f)).Where(f => f > 0));
         foreach (var field in BulletPort.Ds3BulletFields)
             AddBullet(ParamDefaults.Int(row, field));

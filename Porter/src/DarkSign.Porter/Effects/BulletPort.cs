@@ -254,7 +254,23 @@ public sealed class BulletPort
     {
         _effects = effects;
         BindPending();
+        _siblings.ForEach(s => s.Bind(effects));
     }
+
+    /// <summary>
+    /// A port of the same bullets for another kind of shooter, whose attacks are in another table (a bullet's row names its
+    /// attack by number alone, so each kind needs rows of its own). It gets its effects when this one does.
+    /// </summary>
+    public BulletPort Sibling(Func<int, int> portAttack)
+    {
+        var sibling = new BulletPort(_er, _ds3, _spEffects, portAttack, _erLimits, _ds3Limits);
+        if (_effects is not null)
+            sibling.Bind(_effects);
+        _siblings.Add(sibling);
+        return sibling;
+    }
+
+    private readonly List<BulletPort> _siblings = [];
 
     private void BindPending()
     {
