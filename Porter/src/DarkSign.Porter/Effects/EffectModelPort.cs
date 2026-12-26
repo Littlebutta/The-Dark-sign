@@ -14,7 +14,7 @@ namespace DarkSign.Porter;
 /// own textures in the FLVER as DS3's do, so a DS3 material maps to the Elden Ring material of the same name, or to
 /// the nearest one Elden Ring has (see <see cref="Candidates"/>), and its textures go into the slots of the same
 /// kind. A model whose material has no Elden Ring equivalent is not converted and its effect stays left out.</para>
-/// Method (RULE 3): the FLVER header / skeleton / node flag changes are the weapon model port's (ModelPort); the
+/// Method (RULE 3): the FLVER header / skeleton changes are the weapon model port's (ModelPort); the
 /// material mapping is this project's, from the survey of both games' effect models.
 /// </summary>
 public sealed partial class EffectModelPort
@@ -26,6 +26,9 @@ public sealed partial class EffectModelPort
 
     /// <summary>DS3 material -> Elden Ring material used for it (or "" when none), for the build log.</summary>
     public SortedDictionary<string, string> Used { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Models with vertices on a node they don't hold, which now sit on their mesh's own (<see cref="EffectModelNodes"/>).</summary>
+    public int Strayed { get; private set; }
 
     [GeneratedRegex(@"\d+")]
     private static partial Regex Digits();
@@ -169,6 +172,8 @@ public sealed partial class EffectModelPort
     public byte[] Convert(byte[] ds3Flver, Func<int, int?> newTexture)
     {
         var flver = FLVER2.Read(ds3Flver);
+        if (EffectModelNodes.Settle(flver) > 0)
+            Strayed++;
         var materials = new List<FLVER2.Material>();
         var gxLists = new List<FLVER2.GXList>();
         var gxOf = new Dictionary<(string Model, int Index), int>();
@@ -211,16 +216,14 @@ public sealed partial class EffectModelPort
 
         var (min, max) = (flver.Header.BoundingBoxMin, flver.Header.BoundingBoxMax);
         flver.Header = header ?? throw new InvalidDataException("the model has no materials");
-        flver.Header.BoundingBoxMin = min;
-        flver.Header.BoundingBoxMax = max;
+        (flver.Header.BoundingBoxMin, flver.Header.BoundingBoxMax) = (min, max);
         flver.Materials = materials;
         flver.GXLists = gxLists;
         // FLVER 0x2001A stores a skeleton set and flags each node with its role; DS3's 0x20014 has neither.
         flver.Skeletons = new FLVER2.SkeletonSet { BaseSkeleton = ModelPort.SkeletonFromNodes(flver), AllSkeletons = ModelPort.SkeletonFromNodes(flver) };
-        ModelPort.SetNodeFlags(flver);
         // Culling boxes in Elden Ring's form (centre / half size / rotation), from the vertices: DS3's corners were
         // carried as they were, with a zero centre.
-        WeaponNodes.SetBounds(flver);
+        EffectModelNodes.Mark(flver);
 
         // Elden Ring vertices carry one tangent, and its lit effect materials read one: DS3's unlit models have none.
         foreach (var layout in flver.BufferLayouts)
