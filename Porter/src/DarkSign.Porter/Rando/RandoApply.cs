@@ -382,6 +382,8 @@ public static class RandoApply
                             notes.Add($"FAIL {group.Key}: {problem}");
                         withScripts += arenas.Count(a => a.Kit is not null);
                     }
+                    if (group.Key.Length == 12)
+                        SharedEventNumbers.Settle(script, MapId.Parse(group.Key)); // the lines above moved its shared events' numbers
                     Write(scriptPath, script.Write(), file.Compression);
                 }
                 else if (arenas.Count > 0)

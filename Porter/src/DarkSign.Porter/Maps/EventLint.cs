@@ -41,4 +41,16 @@ public static class EventLint
 
     /// <summary><see cref="ConditionsLostToWaits"/> over a whole script.</summary>
     public static List<string> ConditionsLostToWaits(EMEVD script) => script.Events.SelectMany(ConditionsLostToWaits).ToList();
+
+    /// <summary>
+    /// Start values an event writes past the end of one of its lines: the game copies them there all the same, over the
+    /// next line's values. None of Elden Ring's or DS3's own scripts has one; the port did where it put a shorter line in
+    /// a line's place and kept the values (Wolnir's bracelets, spawned from the F1 menu).
+    /// </summary>
+    public static List<string> ValuesPastTheLine(EMEVD script) =>
+        (from e in script.Events
+         from p in e.Parameters
+         where p.InstructionIndex < 0 || p.InstructionIndex >= e.Instructions.Count
+               || p.TargetStartByte + p.ByteCount > e.Instructions[(int)p.InstructionIndex].ArgData.Length
+         select $"event {e.ID} line {p.InstructionIndex}").Distinct().ToList();
 }
