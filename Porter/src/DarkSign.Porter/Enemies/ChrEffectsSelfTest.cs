@@ -220,6 +220,41 @@ public static class ChrEffectsSelfTest
             (At(16259, "stateInfo"), At(16259, "eye_angX"), At(16259, "eye_angY")) == (267, 80, 70) && (At(16347, "eye_angX"), At(16347, "eye_angY")) == (45, 180)
             && Convert.ToSingle(erEyes[sighted.Port(225300)]!["consumeStaminaRate"].Value) == 0.75f && (At(225300, "bAdjustStrengthAblity"), At(225300, "disableFreeze")) == (1, 0)
             && (At(30040, "disableFreeze"), At(30040, "eye_angX")) == (1, 0));
+        // Scarlet rot, sleep and madness, which DS3 knows under another name or not at all.
+        string[] rates = ["registPoisonChangeRate", "registToxicChangeRate", "registBloodChangeRate"];
+        var ds3Resist = Param([.. ds3Fields.Concat(rates).Distinct().Select(f => (f, F32)), ("disableToxic", U8)]);
+        var erResist = Param([.. erFields.Concat(["registPoizonChangeRate", "registDiseaseChangeRate", "registBloodChangeRate", "registSleepChangeRate", "registMadnessChangeRate"])
+            .Distinct().Select(f => (f, F32)), ("disableDisease", U8), ("disableSleep", U8), ("disableMadness", U8)]);
+        Add(erResist, 90010, "no rot", ("maxHpRate", 1f), ("disableDisease", 1));
+        Add(erResist, 90060, "no madness", ("maxHpRate", 1f), ("disableMadness", 1));
+        Add(erResist, 90300, "no sleep", ("maxHpRate", 1f), ("disableSleep", 1));
+        Add(erResist, 90400, "a mark", ("maxHpRate", 1f));
+        Add(ds3Resist, 7170, "area strength", ("maxHpRate", 1f), ("registPoisonChangeRate", 1.336f), ("registToxicChangeRate", 1.336f), ("registBloodChangeRate", 1.336f));
+        Add(ds3Resist, 30010, "NPC: Disable Toxic", ("maxHpRate", 1f), ("registPoisonChangeRate", 1f), ("registToxicChangeRate", 1f), ("registBloodChangeRate", 1f), ("disableToxic", 1));
+        var resisting = new SpEffectPort(erResist, ds3Resist, null, null, weapons, ChrEffects.SpEffectId, full: true);
+        var strength = erResist[resisting.Port(7170)]!;
+        var never = erResist[resisting.Port(30010)];
+        var immune = Param(("disableDisease", U8), ("disableSleep", U8));
+        Check("enemy SpEffects: who can't be poisoned by toxic can't rot, and an area raises the resistance to rot, sleep and madness as it does the others",
+            never is not null && ParamDefaults.Int(never, "disableDisease") == 1 && ParamDefaults.Int(never, "disableSleep") == 0
+            && new[] { "registDiseaseChangeRate", "registSleepChangeRate", "registMadnessChangeRate" }.All(f => Convert.ToSingle(strength[f].Value) == 1.336f)
+            && SpEffectPort.SetsDs3Value(Add(immune, 90010, "", ("disableDisease", 1))) && !SpEffectPort.SetsDs3Value(Add(immune, 90300, "", ("disableSleep", 1))));
+        var ds3Bodies = Param(("resistToxic", S32), ("resistBlood", S32), ("toxicGuardResist", U8), ("bloodGuardResist", U8), ("npcType", U8));
+        var erBodies = Param([("resist_desease", S32), ("resist_sleep", S32), ("resist_madness", S32), ("diseaseGuardResist", U8), ("sleepGuardResist", U8), ("madnessGuardResist", U8),
+            .. Enumerable.Range(0, TemplateEffects.Slots).Select(k => ($"spEffectID{k}", S32))]);
+        Add(ds3Bodies, 1, "a knight", ("resistToxic", 84), ("resistBlood", 112), ("toxicGuardResist", 60), ("bloodGuardResist", 75));
+        Add(ds3Bodies, 2, "Yhorm", ("resistToxic", 999), ("resistBlood", 252), ("npcType", 1));
+        Add(ds3Bodies, 3, "a skeleton", ("resistToxic", 999), ("resistBlood", 999));
+        string Resisting(int id, bool boss, params int[] template)
+        {
+            var body = Add(erBodies, 10 + id, "", [("resist_desease", 112), ("resist_sleep", 20), ("resist_madness", 5), .. template.Select((e, k) => ($"spEffectID{k}", (object)e))]);
+            Resistances.Apply(ds3Bodies[id]!, body, boss, erResist);
+            return $"{ParamDefaults.Int(body, "resist_desease")} {ParamDefaults.Int(body, "resist_sleep")} {ParamDefaults.Int(body, "resist_madness")}, "
+                + $"{ParamDefaults.Int(body, "diseaseGuardResist")} {ParamDefaults.Int(body, "sleepGuardResist")}: {string.Join(" ", TemplateEffects.Effects(body))}";
+        }
+        string[] resists = [Resisting(1, false, 90300, 90400), Resisting(2, false, 90060, 90400), Resisting(3, false), Resisting(1, true, 90400)];
+        Check($"resistances: rot by DS3's toxic, sleep as bleeding, a boss never sleeps, whatever the template does ({string.Join("; ", resists)})", resists.SequenceEqual([
+            "84 112 999, 60 75: 90060 90400", "999 999 999, 0 0: 90060 90300 90400", "999 999 999, 0 0: 90060 90300", "84 999 999, 60 75: 90060 90300 90400"]));
         // A field Paramdex types as padding: SpEffectParam's "pad3" starts with the stamina a guarded hit costs (1 = all of it).
         var padDef = new PARAMDEF { ParamType = "TEST" };
         padDef.Fields.Add(new PARAMDEF.Field(padDef, F32, "maxHpRate"));

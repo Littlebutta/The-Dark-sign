@@ -2763,6 +2763,9 @@ public static partial class ChrPort
             // The template's own effects (a skeleton's revival) don't come with its body (TemplateEffects).
             if (templateFx is not null && plan.Method == Method.Full && plan.Stage == Stage.All)
                 templateFx.Strip(row, plan.Template.NpcParam, plan.Template.Name);
+            // What DS3 has no name for (scarlet rot, sleep, madness): by DS3's numbers, not the template's.
+            if (plan.Method == Method.Full && plan.Stage == Stage.All && ds3Npc?[ds3Id] is { } resistSource)
+                Resistances.Apply(resistSource, row, plan.Ds3.Boss, er.Get("SpEffectParam"));
             // Nor its sheathed weapon: the weapon on/off SpEffects its think row names (13065 "weapon off" on the
             // Soldier of Godrick that Crystal Sage, Vordt, the Abyss Watchers and Friede are built on). The ported
             // think row has weapon on/off turned off (AiPort.ClearTemplateThink), so nothing would ever lift it.
@@ -2805,8 +2808,8 @@ public static partial class ChrPort
     /// DS3 NpcParam fields copied onto the ported row: the same meaning in both games, renamed where Elden Ring renamed
     /// them (Paramdex defs, checked on both games' NpcParam dumps 2026-11-22). Up to 1.0.57x a ported enemy took these
     /// from its Elden Ring template: a DS3 boss staggered like the Elden Ring enemy it was built on, resisted status as
-    /// that enemy did and turned at its speed. Elden Ring's sleep and madness, which DS3 lacks, stay the template's;
-    /// DS3's toxic is Elden Ring's poison guard where DS3's toxic resistance is higher.
+    /// that enemy did and turned at its speed. Elden Ring's scarlet rot, sleep and madness are <see cref="Resistances"/>';
+    /// DS3's toxic, which its own weapons and pools bring as poison, is Elden Ring's poison guard where DS3's is higher.
     /// </summary>
     internal static readonly (string Ds3, string Er)[] Ds3StatFields =
     [
