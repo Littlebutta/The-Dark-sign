@@ -265,6 +265,7 @@ public static partial class EnemyParity
         var ds3Store = ctx.LoadParams(PorterGame.DarkSouls3);
         Rows ds3Rows = Rows.Of(ds3Store), erRows = Rows.Of(ActionButtons.LoadRegulation(ctx));
         var characters = Characters(File.ReadLines(mapPath)).Where(c => File.Exists(ctx.ModPath("chr", $"{c.Model}.anibnd.dcx"))).ToList();
+        MoveOwners.Learn(ds3Store.Get("NpcParam"), characters.Select(c => (c.Ds3, c.Npcs.Select(n => n.Ds3))));
         if (asked is null && ds3Store.Get("NpcThinkParam") is { } think && ctx.LoadParams(PorterGame.EldenRing).Get("NpcThinkParam") is { } erThink)
         {
             var ai = AiPort.Create(er, ds3, erThink);
@@ -277,7 +278,7 @@ public static partial class EnemyParity
         {
             try
             {
-                var ds3Files = ChrPort.Ds3AnimationFiles(ds3, c.Ds3);
+                var ds3Files = MoveOwners.Files(ds3, c.Ds3);
                 var own = Moves(ds3Files);
                 if (own.Count == 0)
                 {
@@ -291,7 +292,7 @@ public static partial class EnemyParity
                 var graph = ctx.ModPath("chr", $"{c.Model}.behbnd.dcx");
                 var behaviour = File.Exists(graph) ? BND4.Read(DCX.Decompress(File.ReadAllBytes(graph))) : null;
                 IReadOnlySet<(int, int)>? states = behaviour is null ? null : ChrGraphClips.Clips(behaviour);
-                var ds3Graph = $"/chr/c{c.Ds3:D4}.behbnd.dcx";
+                var ds3Graph = $"/chr/c{MoveOwners.Of(c.Ds3):D4}.behbnd.dcx";
                 var ds3Behaviour = ds3.Contains(ds3Graph) ? BND4.Read(ds3.Read(ds3Graph)) : null;
                 var ds3States = ds3Behaviour is null ? null : Ds3Clips(ds3Behaviour);
                 var (attacks, findings) = Compare(own, made, c.Npcs, ds3Rows, erRows, states, ds3States, asked?.GetValueOrDefault(c.Ds3));
