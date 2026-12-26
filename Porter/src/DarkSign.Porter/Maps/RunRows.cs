@@ -16,7 +16,8 @@ namespace DarkSign.Porter.Maps;
 /// 1000, 2000 and 2001; the other prompts both games have say the same or belong to a map) and what stands over the picture when one is lit
 /// (FeTextEffectParam 11): "LOST GRACE DISCOVERED";</item>
 /// <item>what the player's vigor, mind and endurance give (CalcCorrectGraph 100, 101 and 104): 652 health for 20 vigor and 1,450 for 40,
-/// where DS3 has 764 and 1,214, and 121 focus for 20 attunement where DS3 has 150.</item>
+/// where DS3 has 764 and 1,214, and 121 focus for 20 attunement where DS3 has 150;</item>
+/// <item>what a gulp from a flask gives (<see cref="Flasks"/>).</item>
 /// </list>
 /// The rest are rows that other steps give two versions of, some thousand (<see cref="Pairs"/>): what the ported weapons gain by
 /// attributes and upgrades, and what DS3's people need changed because of it. Up to PR #713 a DS3 run had Elden Ring's numbers for all of
@@ -100,6 +101,19 @@ public static class RunRows
             param.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
             lines.Add(Line(param, swap.Row, swap.What));
         }
+        int before = lines.Count;
+        foreach (var (effect, field, value, what) in Flasks.Swaps(er, ds3))
+            if (er("SpEffectParam") is { } effects && effects[effect] is { } own)
+            {
+                var row = MapSoundPlace.Copy(effects, own, Base + effect, $"[DS3] {what}");
+                ParamDefaults.Set(row, field, value);
+                effects.Rows.RemoveAll(r => r.ID == row.ID);
+                effects.Rows.Add(row);
+                effects.Rows.Sort((a, b) => a.ID.CompareTo(b.ID));
+                lines.Add(Line(effects, effect, what));
+            }
+        if (lines.Count == before)
+            notes.Add("what a flask gives stays Elden Ring's (one game's flasks weren't found)");
         foreach (var (name, first, last, what) in Pairs)
         {
             if (er(name) is not { } param)
