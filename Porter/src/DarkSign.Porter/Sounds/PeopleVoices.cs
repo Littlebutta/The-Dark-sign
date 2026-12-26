@@ -71,7 +71,8 @@ public static class PeopleVoices
             var numbers = Enumerable.Range(ErFirst, ErLast - ErFirst + 1).Select(Cry).Where(c => c > 0).Distinct().SelectMany(c => Voices.Select(v => c + v.Add)).ToList();
             var events = SoundPort.Ds3Events(ctx, ds3);
             var waves = numbers.ToDictionary(n => n, n => events.TryGetValue(Name(n), out var e) ? e : default);
-            var samples = SoundPort.Ds3Samples(ctx, ds3, [.. waves.Values.Where(e => e.Event is not null).SelectMany(e => e.Event.Layers).SelectMany(l => l.Waves).Select(Fev.SampleName)]);
+            var samples = SoundPort.Ds3Samples(ctx, ds3,
+                waves.Values.Where(e => e.Event is not null).SelectMany(e => e.Event.Layers).SelectMany(l => l.Waves).Select(Fev.SampleName).ToHashSet(StringComparer.OrdinalIgnoreCase));
             var bank = WwiseBank.Read(er.Read(Bank));
             var missing = new SortedSet<int>();
             var taken = new HashSet<uint>();

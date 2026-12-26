@@ -304,6 +304,7 @@ public static class SoundSelfTest
         Check(fev.Definitions == 2 && fev.Events.Count == 2 && fev.Skipped == 1, $"fev reads: {fev.Definitions} definitions, {fev.Events.Count} events, {fev.Skipped} skipped");
         Check(fev.Events.TryGetValue("c000000001", out var fe) && fe.Layers.Count == 2
               && fe.Layers[0].Waves.SequenceEqual(["bank/x/a.wav", "sfx\\b.wav"]) && fe.Layers[1].Waves.SequenceEqual(["c.wav"]), "fev event layers and their waves");
+        Check(fe.Layers[0].Places.SequenceEqual([new Fev.Place(0, 100), new Fev.Place(1, 200)]) && fe.Layers[1].Places.SequenceEqual([new Fev.Place(2, 300)]), "fev waves' places in their bank");
         Check(fev.Events.TryGetValue("c000000002", out var fe2) && fe2.Layers.Count == 1 && fe2.Layers[0].Waves.Count == 0, "fev layer without a sound");
         Check(!fev.Events.ContainsKey("c000000003"), "fev record that doesn't read is left out");
         // Levels, pitch and loops: the event header's and the definitions' property records.
@@ -430,6 +431,17 @@ public static class SoundSelfTest
         var fs = Fsb5.Read(fsb).Samples;
         Check(fs.Count == 3 && fs[0] is { Rate: 44100, Channels: 1, Frames: 100 } && fs[0].Data.Length == 32
               && fs[1] is { Rate: 96000, Channels: 2, Frames: 200 } && fs[2] is { Rate: 48000, Channels: 6 }, "fsb5 sample headers");
+
+        // A bank's names by place: a wave the bank has under another name is the sample at its place, when that is as long.
+        var nameTexts = new[] { "c000000001", "C000000001b", "steps" };
+        var nameTable = Cat(Cat(nameTexts.Select((_, i) => U32((uint)(12 + nameTexts.Take(i).Sum(s => s.Length + 1)))).ToArray()), Cat(nameTexts.Select(s => Cat(Encoding.ASCII.GetBytes(s), [0])).ToArray()));
+        var namedFsb = Cat(fsb[..(0x3C + 24)], nameTable, fsb[(0x3C + 24)..]);
+        BitConverter.GetBytes(nameTable.Length).CopyTo(namedFsb, 16);
+        var bankNames = new SampleNames(namedFsb);
+        Check(bankNames.Count == 3 && Fsb5.Read(namedFsb).Samples.Select(s => s.Name).SequenceEqual(nameTexts) && bankNames.Of("c000000001", new Fev.Place(2, 0)) == "c000000001"
+              && bankNames.Of("c000000001b", new Fev.Place(1, 0)) == "C000000001b" && bankNames.Of("c000000009", new Fev.Place(3, 0)) is null && new SampleNames(fsb).Count == 0,
+            "sound bank names: a wave goes by its name, else by its place in the bank");
+        Check(new Fev.Place(0, 2).Fits(fs[0]) && !new Fev.Place(0, 900).Fits(fs[0]), "sound bank names: the sample at a wave's place counts only when it is as long");
 
         Console.WriteLine(_failures == 0 ? "sound-selftest: all checks passed" : $"sound-selftest: {_failures} checks FAILED");
         return _failures == 0 ? 0 : 1;
