@@ -631,7 +631,7 @@ public static partial class MapPortChecks
         Ds3Row(0, 191, 1, 0, 0, -1);            // DS3's row 0: "none", not ported
         Ds3Row(300310, 121, 0, 2, 4150, 7200);  // one-way door: the side check stays
         Ds3Row(300320, 101, 1, 1, 2009, 3411000); // a key door with a prompt Elden Ring lacks
-        Ds3Row(300510, 191, 1, 0, 0, 8320);     // a lever with a prompt Elden Ring lacks
+        Ds3Row(300510, 191, 1, 0, 0, 8320)["playerAnimId"].Value = 60220u; // a lever with a prompt Elden Ring lacks, and a move
 
         var er = new PARAM { ParamType = erDef.ParamType, Rows = [] };
         var template = new PARAM.Row(ObjectPort.ObjActTemplateRow, "door", erDef);
@@ -651,6 +651,7 @@ public static partial class MapPortChecks
         var key = er[70300320];
         Expect((byte)key["spQualifiedType"].Value == 0 && (ushort)key["spQualifiedId"].Value == 0, "a key requirement waits for the door keys step");
         Expect((int)key["actionButtonParamId"].Value == 7200 && (int)er[70300510]["actionButtonParamId"].Value == 8301, "missing prompts become the door or lever prompt");
+        Expect((uint)er[70300510]["playerAnimId"].Value == 95220u && PlayerEventAnims.ObjectMoves(ds3).SequenceEqual([60000, 60220]), "a move Elden Ring has no animation for is DS3's, under its own number");
         Expect(notes.Single().Contains("1 key requirements left to the door keys step") && notes[0].Contains("2 prompts"), notes[0]);
         ObjectPort.AddObjActRows(er, ds3, buttons);
         Expect(er.Rows.Count == 4, "a second pass replaces its rows");

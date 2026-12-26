@@ -1780,6 +1780,9 @@ public sealed class ObjectPort
                 try { cell.Value = System.Convert.ChangeType(from.Value, cell.Value.GetType()); }
                 catch (Exception ex) when (ex is OverflowException or InvalidCastException or FormatException) { }
             }
+            // The player's move, by the number DS3's has here (PlayerEventAnims.ObjectMoves).
+            if ((int)Number(row, "playerAnimId") is > 0 and var move && PeoplePoses.Number(move) is var own && own != move)
+                Set(row, "playerAnimId", own);
             for (int slot = 0; slot < Requirements.Length; slot++)
             {
                 var (type, id) = Requirements[slot];

@@ -461,16 +461,18 @@ public static partial class PlayerEventAnims
     };
 
     /// <summary>What DS3 plays by number on the player's body, and what it plays it with.</summary>
-    private sealed record Ds3Moves(TAE Tae, Ds3BehaviorGraph Graph, List<Use> Uses, int Unresolved, IReadOnlySet<int> Lines, IReadOnlySet<int> Talk, List<string> Notes)
+    private sealed record Ds3Moves(TAE Tae, Ds3BehaviorGraph Graph, List<Use> Uses, int Unresolved, IReadOnlySet<int> Lines, IReadOnlySet<int> Talk,
+        IReadOnlySet<int> Objects, List<string> Notes)
     {
         public List<int> Player => [.. Uses.Where(u => u.Entity == PlayerEventAnims.Player).Select(u => u.Anim).Distinct().Order()];
         public List<int> People => [.. Uses.Where(u => u.Entity != PlayerEventAnims.Player).Select(u => u.Anim).Distinct().Order()];
-        public IEnumerable<int> All => Uses.Select(u => u.Anim).Concat(Lines).Concat(Talk).Distinct();
+        public IEnumerable<int> All => Uses.Select(u => u.Anim).Concat(Lines).Concat(Talk).Concat(Objects).Distinct();
     }
 
     /// <summary>
     /// DS3's player TAE (a00.tae) and behaviour graph, and the animations played on the player and on people
-    /// (<see cref="PeoplePoses"/>): the map scripts', the spoken lines' and the talk scripts'. A line's or a talk script's
+    /// (<see cref="PeoplePoses"/>): the map scripts', the spoken lines', the talk scripts', and the player's at doors, levers and
+    /// the like (<see cref="ObjectMoves"/>). A line's or a talk script's
     /// counts only when DS3's human body has a state for it, as the Fire Keeper and others have bodies of their own.
     /// </summary>
     private static Ds3Moves ReadDs3(PorterContext ctx, GameArchives ds3, IReadOnlyList<MapSlots.Slot> slots)
@@ -488,12 +490,26 @@ public static partial class PlayerEventAnims
         var graph = Ds3BehaviorGraph.Read(behbnd.Files.Where(f => f.Name.EndsWith(".hkx", StringComparison.OrdinalIgnoreCase)).MaxBy(f => f.Bytes.Length)!.Bytes);
         var poses = graph.ByAnim.Keys.Where(id => id is >= PeoplePoses.FirstPose and < 100_000).ToHashSet();
         IReadOnlySet<int> spoken = new HashSet<int>(), talk = new HashSet<int>();
-        try { spoken = PeoplePoses.OfLines(ctx.LoadParams(PorterGame.DarkSouls3).Get("TalkParam")!).Where(poses.Contains).ToHashSet(); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"the gestures of DS3's lines not read ({ex.Message})"); }
+        IReadOnlySet<int> objects = new HashSet<int>();
+        try
+        {
+            var tables = ctx.LoadParams(PorterGame.DarkSouls3);
+            spoken = PeoplePoses.OfLines(tables.Get("TalkParam")!).Where(poses.Contains).ToHashSet();
+            objects = ObjectMoves(tables.Get("ObjActParam")!);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"the gestures of DS3's lines and the moves at its objects not read ({ex.Message})"); }
         try { talk = PeoplePoses.OfTalkScripts(ds3, ids, poses); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"the talk scripts' poses not read ({ex.Message})"); }
-        return new Ds3Moves(tae, graph, uses, unresolved, spoken, talk, notes);
+        return new Ds3Moves(tae, graph, uses, unresolved, spoken, talk, objects, notes);
     }
+
+    /// <summary>
+    /// The player's moves at DS3's doors, levers, chests and wax baths (ObjActParam <c>playerAnimId</c>). Elden Ring's body has
+    /// the same motion under 14 of the 17 (26 Dec 2026: 1 to 11 degrees apart on average, all as long); it has nothing for the
+    /// bath and the bell tower's door (60410, 60420) and a state with no animation for the lever of the Painted World's manor
+    /// (60220, <see cref="PeoplePoses.OwnNumbers"/>), so the player just stood at those.
+    /// </summary>
+    public static SortedSet<int> ObjectMoves(PARAM ds3ObjActs) => [.. ds3ObjActs.Rows.Select(r => PeopleArmour.Cell(r, "playerAnimId")).Where(id => id > 0)];
 
     /// <summary>
     /// The DS3 SpEffects the animations played on the player and on people (and the states DS3 chains them into) cast, and
@@ -581,7 +597,7 @@ public static partial class PlayerEventAnims
         var plan = Plan(moves.All, moves.Graph, ds3Tae, eventNames.Contains, lines);
         string summary = $"{head}: the ported scripts play {moves.Player.Count} animation(s) on the player ({string.Join(", ", moves.Player)}) and {moves.People.Count} on people "
                          + $"({string.Join(", ", moves.People)}), people's lines {moves.Lines.Count} ({string.Join(", ", moves.Lines.Order())}), their talk scripts {moves.Talk.Count}"
-                         + (moves.Talk.Count > 0 ? $" ({string.Join(", ", moves.Talk.Order())})" : "") + $"; {moves.Unresolved} line(s) unread";
+                         + (moves.Talk.Count > 0 ? $" ({string.Join(", ", moves.Talk.Order())})" : "") + $", the player's at objects {moves.Objects.Count} ({string.Join(", ", moves.Objects.Order())}); {moves.Unresolved} line(s) unread";
         var gestures = Gestures.Clips(Gestures.Current).Where(c => !Gestures.Has(graph, c)).ToList();
         if (plan.Count == 0 && gestures.Count == 0)
             return summary + "; none to port" + Tail(lines);

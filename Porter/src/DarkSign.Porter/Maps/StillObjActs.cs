@@ -10,8 +10,7 @@ namespace DarkSign.Porter.Maps;
 /// minutes, and event 13415430 lets the cursed hands that reach out of the shelves do nothing to whoever has it.
 /// <para>
 /// The port places an object action only for an asset that moves (<see cref="ObjectPort.PlaceObjActs"/>), and the move is
-/// not in Elden Ring's player graph either: object actions keep DS3's animation number, which is Elden Ring's own for
-/// every other one of DS3's. So these become what DS3's scripts write for the same kind of thing (m40 event 14005460,
+/// not in Elden Ring's player graph either (<see cref="PlayerEventAnims.ObjectMoves"/> brings it). So these become what DS3's scripts write for the same kind of thing (m40 event 14005460,
 /// sitting down at a place): wait for the prompt at the object, turn to it and play the move, set the action's flag.
 /// The event is added to DS3's own script before anything reads it, so its prompt, its flag, its animation
 /// (<see cref="PlayerEventAnims"/>) and what that animation casts are ported the way every script's are.
