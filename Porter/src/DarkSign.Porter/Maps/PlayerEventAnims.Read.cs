@@ -7,11 +7,11 @@ public static partial class PlayerEventAnims
     /// <summary>The player's entity ID in both games' scripts.</summary>
     public const int Player = 10000;
 
-    /// <summary>One place a DS3 script plays an animation on the player.</summary>
-    public readonly record struct Use(int Anim, long Event, string Instruction, bool PassedIn);
+    /// <summary>One place a DS3 script plays an animation on the player, or on a person (<paramref name="Entity"/>).</summary>
+    public readonly record struct Use(int Anim, long Event, string Instruction, bool PassedIn, long Entity = Player);
 
     /// <summary>
-    /// Every animation the scripts play on the player, read with DS3's instruction definitions: any instruction with
+    /// Every animation the scripts play on the player (and on people, <paramref name="isPerson"/>), read with DS3's instruction definitions: any instruction with
     /// an entity and an animation argument (Force/Request Animation Playback, and Rotate Character, which DS3 uses to
     /// walk the player to a spot and into a pose: the level-up kneel is "Rotate Character(player, Fire Keeper,
     /// 90250)"), plus 2003[72] (<see cref="PlayerSceneWeapons.PairedAnimId"/>). An entity or animation the event
@@ -19,10 +19,12 @@ public static partial class PlayerEventAnims
     /// event, arguments; InitializeCommonEvent 2000[06]: event, arguments), so the kneel's 90250 and stand-up 90260,
     /// which common event 20006005 is handed by Firelink's map script, are found too.
     /// </summary>
+    /// <param name="isPerson">Whether a DS3 entity has the player's body (<see cref="PeoplePoses.Cast"/>); null reads the player's alone.</param>
     /// <param name="unresolved">Lines whose entity or animation is passed in by an event nothing in these scripts starts.</param>
-    public static List<Use> Scripted(IReadOnlyCollection<EMEVD> scripts, Emedf ds3Defs, out int unresolved)
+    public static List<Use> Scripted(IReadOnlyCollection<EMEVD> scripts, Emedf ds3Defs, out int unresolved, Func<long, bool>? isPerson = null)
     {
         unresolved = 0;
+        bool Human(long entity) => entity == Player || isPerson?.Invoke(entity) == true;
         var uses = new List<Use>();
         var starts = new Dictionary<long, List<byte[]>>();
         foreach (var ins in scripts.SelectMany(s => s.Events).SelectMany(e => e.Instructions))
@@ -80,12 +82,13 @@ public static partial class PlayerEventAnims
                     var anims = Values(arg.Offset, () => 0, ref missing);
                     if (entities is null && anims is null)
                     {
-                        if (Emedf.Read(ins.ArgData, def.Entity) == Player && Emedf.Read(ins.ArgData, arg) > 0)
-                            uses.Add(new Use((int)Emedf.Read(ins.ArgData, arg), ev.ID, def.Def.Name, false));
+                        if (Emedf.Read(ins.ArgData, def.Entity) is var who && Human(who) && Emedf.Read(ins.ArgData, arg) > 0)
+                            uses.Add(new Use((int)Emedf.Read(ins.ArgData, arg), ev.ID, def.Def.Name, false, who));
                         continue;
                     }
                     // Passed in: each starting line gives the entity and animation of one run of the event.
-                    if (entities is null && Emedf.Read(ins.ArgData, def.Entity) != Player)
+                    long own = entities is null ? Emedf.Read(ins.ArgData, def.Entity) : 0;
+                    if (entities is null && !Human(own))
                         continue;
                     if (missing > 0)
                     {
@@ -96,10 +99,10 @@ public static partial class PlayerEventAnims
                     int runs = Math.Max(entities?.Count ?? 0, anims?.Count ?? 0);
                     for (int c = 0; c < runs; c++)
                     {
-                        long entity = entities is null ? Player : entities[c];
+                        long entity = entities is null ? own : entities[c];
                         long anim = anims is null ? Emedf.Read(ins.ArgData, arg) : anims[c];
-                        if (entity == Player && anim > 0)
-                            uses.Add(new Use((int)anim, ev.ID, def.Def.Name, true));
+                        if (Human(entity) && anim > 0)
+                            uses.Add(new Use((int)anim, ev.ID, def.Def.Name, true, entity));
                     }
                 }
             }

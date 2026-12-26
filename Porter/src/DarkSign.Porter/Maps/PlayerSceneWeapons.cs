@@ -15,6 +15,9 @@ namespace DarkSign.Porter.Maps;
 /// number in the mod's c0000.anibnd. Only entries Elden Ring has that DS3 hides weapons in and Elden Ring doesn't are
 /// touched, and only those the ported scripts play, so Elden Ring's other scene animations stay as they are. The step
 /// logs every entry it changes. Leaving this step out of port-maps undoes it.
+///
+/// Since 26 Dec 2026 the pull itself is DS3's own animation (60750 under a number of its own,
+/// <see cref="PeoplePoses.OwnNumbers"/>), which hides the weapons itself; such numbers are left out here.
 /// </summary>
 public static class PlayerSceneWeapons
 {
@@ -130,6 +133,7 @@ public static class PlayerSceneWeapons
         var scripts = maps.Values.Concat(common is null ? [] : [common]);
         var defs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common")));
         var anims = ScriptedPlayerAnims(scripts, defs, out int passedIn);
+        anims.RemoveWhere(id => PeoplePoses.Number(id) != id);
         if (anims.Count == 0)
             return $"player scene weapons: the ported scripts play no player animation by number ({passedIn} passed in)";
 

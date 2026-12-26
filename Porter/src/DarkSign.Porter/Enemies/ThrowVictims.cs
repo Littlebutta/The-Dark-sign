@@ -180,7 +180,10 @@ public static class ThrowVictims
     /// <summary>The event that names the LockCamParam row the camera uses while the player is held (<see cref="LockCams"/>).</summary>
     private const int CameraRow = 150;
 
-    private const int SoundType = 129, DissolveType = 120, Voices = 100_008_000, FloorEffect = 112, FloorEffectAt = 792, LandingDust = 113, OneShotEffect = 96;
+    private const int SoundType = 129, DissolveType = 120, Voices = 100_008_000, FloorEffect = 112, FloorEffectAt = 792, LandingDust = 113;
+
+    /// <summary>The event that shows an effect (FXR) once at one of the body's points: the effect, the point.</summary>
+    internal const int OneShotEffect = 96;
 
     /// <summary>
     /// The sound a DS3 player event asks for in Elden Ring's numbering, null for one that stays a DS3 sound. Read off the
@@ -212,7 +215,25 @@ public static class ThrowVictims
 
     /// <summary>The dummy polys of DS3's player that blood comes out of in a bite (241 spine, 242 and 243 head), which Elden
     /// Ring's player has not: its own at the same places. Every other one these events name is the same in both.</summary>
-    private static int BodyDummy(int ds3) => ds3 switch { 241 => 905, 242 or 243 => 7, _ => ds3 };
+    internal static int BodyDummy(int ds3) => ds3 switch { 241 => 905, 242 or 243 => 7, _ => ds3 };
+
+    /// <summary>
+    /// The dust of a step, a knee or a fall in a DS3 move of the human body as Elden Ring's player raises it: a footstep's
+    /// stays the footstep event, every other one is a 792. Null for any other event, or one that names no point of the body.
+    /// </summary>
+    internal static (int Type, byte[] Bytes)? FloorDust(int type, byte[] ds3)
+    {
+        if (type is not (FloorEffect or FloorEffectAt) || ds3.Length < 8 || BitConverter.ToInt32(ds3, 0) is var number && number <= 0
+            || BitConverter.ToInt32(ds3, 4) is var dummy && dummy <= 0)
+            return null;
+        bool step = dummy is 5 or 6 && number < 11;
+        var bytes = new byte[16];
+        BitConverter.GetBytes(step ? 1 : FloorNumber(number)).CopyTo(bytes, 0);
+        BitConverter.GetBytes(dummy).CopyTo(bytes, 4);
+        if (!step)
+            new byte[] { 0xFF, 0xFF, 0xFF, 0xFF, 1, 0, 1, 0 }.CopyTo(bytes, 8);
+        return (step ? FloorEffect : FloorEffectAt, bytes);
+    }
 
     /// <summary>
     /// A DS3 victim entry's events for Elden Ring. The flags, the wait for a throw's end (307), the input check (320), the
@@ -266,17 +287,9 @@ public static class ThrowVictims
                 case var shake when CameraShakes.IsShake(shake):
                     to.Bytes = bytes;
                     break;
-                case FloorEffect or FloorEffectAt when bytes.Length >= 8 && first > 0:
-                    int dummy = BitConverter.ToInt32(bytes, 4);
-                    if (dummy <= 0)
-                        break;
-                    // A footstep's stays the footstep event; Elden Ring's player raises every other one with 792.
-                    bool step = dummy is 5 or 6 && first < 11;
-                    to = (step ? FloorEffect : FloorEffectAt, new byte[16]);
-                    BitConverter.GetBytes(step ? 1 : FloorNumber(first)).CopyTo(to.Bytes!, 0);
-                    BitConverter.GetBytes(dummy).CopyTo(to.Bytes!, 4);
-                    if (!step)
-                        new byte[] { 0xFF, 0xFF, 0xFF, 0xFF, 1, 0, 1, 0 }.CopyTo(to.Bytes!, 8);
+                case FloorEffect or FloorEffectAt:
+                    if (FloorDust(e.Type, bytes) is { } dust)
+                        to = dust;
                     break;
                 case OneShotEffect when bytes.Length >= 8:
                     if (effect(e) is { Length: >= 8 } converted)
