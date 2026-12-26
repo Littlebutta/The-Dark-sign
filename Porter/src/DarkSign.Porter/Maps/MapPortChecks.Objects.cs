@@ -656,7 +656,7 @@ public static partial class MapPortChecks
     {
         var ds3 = Ds3WithRegions();
         ds3.Models.Objects.Add(new MSB3.Model.Object { Name = "o302590" });
-        ds3.Parts.Objects.Add(new MSB3.Part.Object { Name = "o302590_0000", ModelName = "o302590", EntityID = 4001500, Position = new Vector3(3, 4, 5), Rotation = new Vector3(0, 90, 0), Scale = new Vector3(2, 2, 2) });
+        ds3.Parts.Objects.Add(new MSB3.Part.Object { Name = "o302590_0000", ModelName = "o302590", EntityID = 4001500, Position = new Vector3(3, 4, 5), Rotation = new Vector3(0, 90, 0), Scale = new Vector3(2, 2, 2), ShadowSource = true });
         ds3.Parts.Objects.Add(new MSB3.Part.Object { Name = "o302590_0001", ModelName = "o302590" });
         ds3.Parts.Objects.Add(new MSB3.Part.Object { Name = "o000404_0000", ModelName = "o000404", EntityID = 4001501 });
         ds3.Regions.Events.Add(new MSB3.Region.Event { Name = "by the door", EntityID = 4002810, ActivationPartName = "o302590_0000" });

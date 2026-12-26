@@ -9,6 +9,11 @@
    DS3's pale blue. No param names the number, so this swaps the one small function that gives it for one that gives DS3's,
    which the porter converted under numbers of its own (Porter Effects/ProgramEffects.cs).
 
+   The player's light: both games play effect 300 on the player for as long as they can be seen, a light without a flame that
+   goes along with them (+0x4a6e40, DS3 1.15.2 +0x8755c7). DS3's is dimmer and hangs in front of the chest. The number comes
+   from a function of its own (+0x4a6df0, nothing else calls it), which gets to give DS3's, converted under a number of its own
+   like the souls. It is asked for whenever the light starts, so a burning one changes with the next load.
+
    Wet bodies: water, a poison swamp and frost paint a character by a row of WetAspectParam (1 water, 2 swamp, 4 frost),
    which one small function looks up (+0xd59b70, called where the paint is set, +0x43c6d8, and by cutscenes). DS3's rows are in
    the same param, 30 higher (Porter Effects/WetLook.cs), and the function gets to add that.
@@ -36,6 +41,9 @@
 /* xor eax,eax / test dl,dl / setne al / add eax,32h / mov [rcx],eax / mov rax,rcx / ret: once in the exe (2026-12-24). */
 #define PAT_SOULS "33 C0 84 D2 0F 95 C0 83 C0 32 89 01 48 8B C1 C3"
 
+/* mov dword [rcx],300 / mov rax,rcx / ret: once in the exe (2026-12-26). */
+#define PAT_LIGHT "C7 01 2C 01 00 00 48 8B C1 C3"
+
 /* mov rbx,rcx / mov edx,[rdx+4] / lea rcx,[rsp+20h] / call <the wet row> / nop / cmp qword [rsp+28h],0 / je: where the
    paint is set. The two places in the exe with the first four of these call the same function (2026-12-24). */
 #define PAT_WET_CALL "48 8B D9 8B 52 04 48 8D 4C 24 20 E8 ?? ?? ?? ?? 90 48 83 7C 24 28 00 0F 84"
@@ -59,7 +67,7 @@
 #define LINE 16
 _Static_assert(LINE == DKS_DROP_CODE_SIZE, "the drop record's change is one line");
 
-static uint32_t g_souls;
+static uint32_t g_souls, g_light;
 static uint8_t g_wet;
 static uint32_t g_falls;
 static float *g_harmless, *g_full; /* the two heights of falls */
@@ -78,6 +86,8 @@ static void read_list(void)
     while (fgets(line, sizeof line, f)) {
         if (!g_souls)
             g_souls = dks_souls_line(line);
+        if (!g_light)
+            g_light = dks_light_line(line);
         if (!g_wet)
             g_wet = dks_wet_line(line);
         if (!g_falls)
@@ -106,6 +116,15 @@ static uintptr_t find_souls(void)
     if (at && at % LINE == 0)
         return at;
     dks_log("souls effect: %s; Elden Ring's is kept", g_souls ? "the function wasn't found (another game version?)" : "not in darksign_engine_effects.tsv");
+    return 0;
+}
+
+static uintptr_t find_light(void)
+{
+    uintptr_t at = g_light ? dks_find_in_game(PAT_LIGHT) : 0;
+    if (at && at % LINE == 0)
+        return at;
+    dks_log("player light: %s; Elden Ring's is kept", g_light ? "the function wasn't found (another game version?)" : "not in darksign_engine_effects.tsv");
     return 0;
 }
 
@@ -206,9 +225,9 @@ struct part {
 static DWORD WINAPI run(LPVOID unused)
 {
     (void)unused;
-    static struct part souls = {.name = "souls", .write = write_line}, wet = {.name = "wet bodies", .write = write_wet},
+    static struct part souls = {.name = "souls", .write = write_line}, light = {.name = "player light", .write = write_line}, wet = {.name = "wet bodies", .write = write_wet},
                        drop = {.name = "items on the ground", .write = write_line}, falls = {.name = "falls", .write = write_falls};
-    struct part *parts[] = {&souls, &wet, &drop, &falls};
+    struct part *parts[] = {&souls, &light, &wet, &drop, &falls};
     enum { PARTS = sizeof parts / sizeof *parts };
     read_list();
     uintptr_t base = (uintptr_t)GetModuleHandleW(NULL);
@@ -216,6 +235,11 @@ static DWORD WINAPI run(LPVOID unused)
         memcpy(souls.er, (const void *)souls.at, DKS_SOULS_CODE_SIZE);
         dks_souls_code(g_souls, souls.ds3);
         dks_log("souls effect: eldenring.exe+%llx, DS3's is %u", (unsigned long long)(souls.at - base), g_souls);
+    }
+    if ((light.at = find_light()) != 0) {
+        memcpy(light.er, (const void *)light.at, DKS_LIGHT_CODE_SIZE);
+        dks_light_code(light.er, g_light, light.ds3);
+        dks_log("player light: eldenring.exe+%llx, DS3's is %u", (unsigned long long)(light.at - base), g_light);
     }
     if ((wet.at = find_wet()) != 0) {
         memcpy(wet.er, (const void *)wet.at, DKS_WET_CODE_SIZE);

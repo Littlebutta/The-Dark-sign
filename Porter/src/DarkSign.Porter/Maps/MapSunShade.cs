@@ -17,9 +17,10 @@ public sealed class MapSunShade
     /// (a wall modelled only on the side players see shows the sun its back, and a shadow pass that leaves backs out
     /// lets the light through it), Cut alpha-tested surfaces, Big pieces over <see cref="MapDrawParams.NoSunShadowRadius"/>,
     /// which the port keeps out of the sun's shadows, Only DS3's pieces and materials that are nothing but shadow casters,
-    /// which the port leaves out.
+    /// which the port leaves out, Card the port's own that carry DS3's mask (<see cref="MapSunCards"/>), and Source, on top
+    /// of their kind above, the sides that face the sun of the pieces that cast in DS3 and in the port (<see cref="Casts"/>).
     /// </summary>
-    public enum Caster { Front, Back, Cut, Big, Only }
+    public enum Caster { Front, Back, Cut, Big, Only, Card, Source }
 
     public static readonly int Casters = Enum.GetValues<Caster>().Length;
 
@@ -70,8 +71,16 @@ public sealed class MapSunShade
         return Interlocked.CompareExchange(ref _reach[(int)kind], fresh, null) ?? fresh;
     }
 
-    /// <summary>Draws a triangle into a kind's view. Threads may draw at once.</summary>
-    public void Draw(Vector3 a, Vector3 b, Vector3 c, Caster kind)
+    /// <summary>What to do with each cell a triangle covers.</summary>
+    public interface ITake
+    {
+        /// <param name="to">How far towards the sun the triangle lies at the cell's middle.</param>
+        /// <param name="u">The share of the second corner there, <paramref name="v"/> the third's.</param>
+        void At(int cell, float to, float u, float v);
+    }
+
+    /// <summary>Hands over the cells whose middles a triangle covers.</summary>
+    public void Walk<T>(Vector3 a, Vector3 b, Vector3 c, ref T take) where T : struct, ITake
     {
         Vector3 View(Vector3 p) => new((Vector3.Dot(p, _right) - _minX) / Cell - 0.5f, (Vector3.Dot(p, _up) - _minY) / Cell - 0.5f, Vector3.Dot(p, _sun));
         var (p0, p1, p2) = (View(a), View(b), View(c));
@@ -80,27 +89,45 @@ public sealed class MapSunShade
             return;
         int x0 = (int)MathF.Ceiling(MathF.Max(0, MathF.Min(p0.X, MathF.Min(p1.X, p2.X)))), x1 = (int)MathF.Floor(MathF.Min(Width - 1, MathF.Max(p0.X, MathF.Max(p1.X, p2.X))));
         int y0 = (int)MathF.Ceiling(MathF.Max(0, MathF.Min(p0.Y, MathF.Min(p1.Y, p2.Y)))), y1 = (int)MathF.Floor(MathF.Min(Height - 1, MathF.Max(p0.Y, MathF.Max(p1.Y, p2.Y))));
-        if (x0 > x1 || y0 > y1)
-            return;
-        var reach = Reach(kind);
         for (int y = y0; y <= y1; y++)
             for (int x = x0; x <= x1; x++)
             {
                 float u = ((x - p0.X) * (p2.Y - p0.Y) - (p2.X - p0.X) * (y - p0.Y)) / area;
                 float v = ((p1.X - p0.X) * (y - p0.Y) - (x - p0.X) * (p1.Y - p0.Y)) / area;
-                if (u < 0 || v < 0 || u + v > 1)
-                    continue;
-                float to = p0.Z + u * (p1.Z - p0.Z) + v * (p2.Z - p0.Z);
-                ref float cell = ref reach[y * Width + x];
-                for (float seen = cell; to > seen;)
-                {
-                    float was = Interlocked.CompareExchange(ref cell, to, seen);
-                    if (was.Equals(seen))
-                        break;
-                    seen = was;
-                }
+                if (u >= 0 && v >= 0 && u + v <= 1)
+                    take.At(y * Width + x, p0.Z + u * (p1.Z - p0.Z) + v * (p2.Z - p0.Z), u, v);
             }
     }
+
+    /// <summary>The place in the map of a point of this view: in cells, whole numbers being their middles, and towards the sun.</summary>
+    public Vector3 Place(float x, float y, float to) => _right * (_minX + (x + 0.5f) * Cell) + _up * (_minY + (y + 0.5f) * Cell) + _sun * to;
+
+    private readonly struct Farthest(float[] reach) : ITake
+    {
+        public void At(int cell, float to, float u, float v) => Raise(ref reach[cell], to);
+    }
+
+    /// <summary>Raises a held number to <paramref name="to"/> if that is more. Threads may do it at once.</summary>
+    public static void Raise(ref float held, float to)
+    {
+        for (float seen = held; to > seen;)
+        {
+            float was = Interlocked.CompareExchange(ref held, to, seen);
+            if (was.Equals(seen))
+                break;
+            seen = was;
+        }
+    }
+
+    /// <summary>Draws a triangle into a kind's view. Threads may draw at once.</summary>
+    public void Draw(Vector3 a, Vector3 b, Vector3 c, Caster kind)
+    {
+        var take = new Farthest(Reach(kind));
+        Walk(a, b, c, ref take);
+    }
+
+    /// <summary>How far towards the sun a kind reaches in a cell; minus infinity where it has nothing.</summary>
+    public float ReachOf(Caster kind, int cell) => _reach[(int)kind] is { } reach ? reach[cell] : float.NegativeInfinity;
 
     /// <summary>
     /// The kinds that shade a surface point (bit per <see cref="Caster"/>). A cell holds the depth at its middle, so a
@@ -120,8 +147,8 @@ public sealed class MapSunShade
         return by;
     }
 
-    /// <summary>One caster triangle of a placed piece.</summary>
-    public readonly record struct Face(Vector3 A, Vector3 B, Vector3 C, Vector3 Normal, bool TwoSided, Caster Kind);
+    /// <summary>One caster triangle of a placed piece. Straight: its drawn side is the one (B - A) x (C - A) points to.</summary>
+    public readonly record struct Face(Vector3 A, Vector3 B, Vector3 C, Vector3 Normal, bool TwoSided, Caster Kind, bool Straight = true);
 
     /// <summary>
     /// The triangles of a placed piece that could shade: opaque and alpha-tested surfaces by <see cref="MapModelPort.Ds3Kind"/>
@@ -153,9 +180,8 @@ public sealed class MapSunShade
                 if (a < 0 || b < 0 || c < 0 || a >= at.Length || b >= at.Length || c >= at.Length)
                     continue;
                 var normal = Vector3.Cross(at[b] - at[a], at[c] - at[a]);
-                if (Vector3.Dot(normal, side[a] + side[b] + side[c]) < 0)
-                    normal = -normal;
-                yield return new Face(at[a], at[b], at[c], normal, !faces.CullBackfaces, caster);
+                bool straight = Vector3.Dot(normal, side[a] + side[b] + side[c]) >= 0;
+                yield return new Face(at[a], at[b], at[c], straight ? normal : -normal, !faces.CullBackfaces, caster, straight);
             }
         }
     }
@@ -174,4 +200,38 @@ public sealed class MapSunShade
         if (!front || f.TwoSided)
             Draw(f.A, f.B, f.C, Caster.Back);
     }
+
+    /// <summary>
+    /// Whether a map piece casts a shadow in play: DS3's own switch, and it is off on nearly all of them (Road of Sacrifices:
+    /// all 2,542 pieces; Undead Settlement: all but 201). Their shade is in the lightmaps' masks (<see cref="MapSunCards"/>).
+    /// Pieces over <see cref="MapDrawParams.NoSunShadowRadius"/> don't cast in the port whatever this says.
+    /// </summary>
+    public static bool Casts(MSB3.Part.MapPiece piece) => piece.ShadowSource;
+
+    /// <summary>The pieces of a map's base state that can cast, DS3's shadow-only ones among them.</summary>
+    public static List<MSB3.Part.MapPiece> Casting(MSB3 msb)
+    {
+        bool layerOk = MsbPort.BaseLayerMeans(msb);
+        return msb.Parts.MapPieces.Where(p => MsbPort.HelperKind(p, layerOk) is null or MsbPort.ShadowOnly).ToList();
+    }
+
+    /// <summary>Hands every casting face of some pieces over, with its piece and that piece's radius, from many threads.</summary>
+    public static void Each(GameArchives ds3, MapId map, IEnumerable<MSB3.Part.MapPiece> pieces, Action<string, float, Face> take) =>
+        Parallel.ForEach(pieces.GroupBy(x => MapPorter.ModelNumber(x.ModelName), StringComparer.OrdinalIgnoreCase), Parallelism.Options, group =>
+        {
+            var path = MapPorter.Ds3MapBndPath(map, group.Key);
+            if (!ds3.Contains(path))
+                return;
+            List<FLVER2> models;
+            try { models = BND4.Read(ds3.Read(path)).Files.Where(f => FLVER2.Is(f.Bytes)).Select(f => FLVER2.Read(f.Bytes)).ToList(); }
+            catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException) { return; }
+            foreach (var piece in group)
+                foreach (var flver in models)
+                {
+                    var scale = piece.Scale == Vector3.Zero ? 1f : MathF.Max(MathF.Abs(piece.Scale.X), MathF.Max(MathF.Abs(piece.Scale.Y), MathF.Abs(piece.Scale.Z)));
+                    float radius = Vector3.Distance(flver.Header.BoundingBoxMin, flver.Header.BoundingBoxMax) / 2 * scale;
+                    foreach (var face in Faces(flver, MapStandInTrim.World(piece), piece.IsShadowOnly, radius > MapDrawParams.NoSunShadowRadius))
+                        take(piece.Name, radius, face);
+                }
+        });
 }

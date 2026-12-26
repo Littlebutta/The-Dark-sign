@@ -1507,9 +1507,9 @@ public sealed class MapModelPort
                 Notes.Add($"{ItemText.Leaf(m.MTD)} ({m.Name}) has no albedo texture; it keeps the template's");
             if (!TemplateTextures)
                 foreach (var t in new[] { albedo, normal, metal })
-                    if (t is not null)
+                    if (t is not null and not MapFarFog.White and not FlatNormal)
                         Textures.Add(t);
-            if (!TemplateTextures && normal is not null)
+            if (!TemplateTextures && normal is not null and not FlatNormal)
                 NoteNormal(normal, reflectance);
 
             // DS3's colour and power of an unlit surface, and a dome's further textures.

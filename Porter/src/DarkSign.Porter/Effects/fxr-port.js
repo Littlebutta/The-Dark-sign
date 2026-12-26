@@ -1,5 +1,5 @@
 // DarkSign porter adapter for @cccode/fxr: reads a DS3 effect, renumbers it and its resources, writes it for Elden Ring.
-import { FXR, Game, ProxyNode, GenericNode, NodeType, Action, SFXReference, BasicNode, BillboardEx, NodeSound, BlendMode, PointLight, SpotLight, Distortion, RadialBlur, Model, anyValueMult } from './fxr.js';
+import { FXR, Game, ProxyNode, GenericNode, NodeType, Action, SFXReference, BasicNode, BillboardEx, NodeSound, BlendMode, PointLight, SpotLight, Distortion, RadialBlur, Model, StaticNodeTransform, RandomNodeTransform, anyValueMult } from './fxr.js';
 
 export function inspect(bytes) {
   const fxr = FXR.read(bytes, Game.DarkSouls3);
@@ -62,11 +62,16 @@ function audios(node) {
 // map: { "sfx": {old: new}, "0": textures, "1": models, "2": anibnds, "3": sounds, "once": held sounds play once,
 //        "held": DS3 sounds that stay held although "once" is set,
 //        "strength": how bright an effect is drawn over DS3 { DS3 effect ID or "all": strength } (EffectStrength.cs),
-//        "litModels": DS3 models with lit materials only }
+//        "lights": how strong the point lights it carries are over DS3's, the same way,
+//        "litModels": DS3 models with lit materials only,
+//        "move": effects that hang elsewhere, for the ones the program plays on a dummy poly that isn't where DS3's is
+//                { DS3 effect ID: [x, y, z] in metres } (ProgramEffects.cs) }
 export function convert(bytes, newId, mapJson) {
   const map = JSON.parse(mapJson);
   const fxr = FXR.read(bytes, Game.DarkSouls3);
   const strength = map.strength?.[fxr.id] ?? map.strength?.all ?? 1;
+  const lightStrength = map.lights?.[fxr.id] ?? map.lights?.all;
+  const id = fxr.id;
   fxr.id = newId;
   // A node's sound (action 75: sound, a number, a flag). With the flag set the sound runs for as long as the node
   // lives; Elden Ring ends it with the sound's Stop event when the node is gone (inferred: see FxrPort's
@@ -92,8 +97,9 @@ export function convert(bytes, newId, mapJson) {
   // With map.lights, the point and spot lights DS3's effects carry get Elden Ring's light settings (erLight, erSpot).
   if (map.lights?.all)
     for (const action of fxr.root.walkActions())
-      if (action instanceof PointLight) erLight(action, strength);
-      else if (action instanceof SpotLight) erSpot(action, strength);
+      if (action instanceof PointLight) erLight(action, lightStrength);
+      else if (action instanceof SpotLight) erSpot(action, lightStrength);
+  if (map.move?.[id]) for (const node of fxr.root.nodes) move(node, map.move[id]);
   // Before the models are renumbered: map.litModels has DS3's numbers.
   if (strength !== 1)
     for (const action of fxr.root.walkActions())
@@ -113,6 +119,21 @@ export function convert(bytes, newId, mapJson) {
   return new Uint8Array(fxr.toArrayBuffer(Game.EldenRing));
 }
 
+// Moves a node and all it holds: its own place where it has one, else (a node that only picks among its children by distance)
+// that of each of its children.
+function move(node, by) {
+  const configs = (node.configs ?? []).filter(c => 'nodeTransform' in c);
+  if (configs.length === 0) {
+    for (const child of node.nodes ?? []) move(child, by);
+    return;
+  }
+  for (const config of configs) {
+    const at = config.nodeTransform;
+    if (at instanceof StaticNodeTransform || at instanceof RandomNodeTransform) at.offset = at.offset.map((v, i) => v + by[i]);
+    else config.nodeTransform = new StaticNodeTransform({ offset: by });
+  }
+}
+
 // Whether an action draws in its own light and so takes the effects' strength (EffectStrength.cs says why). Every action DS3's
 // effects draw with has an rgbMultiplier, but for the light shaft (LightShaft, f000700014), which Elden Ring lacks.
 function glows(action, litModels) {
@@ -126,61 +147,55 @@ function glows(action, litModels) {
   return mode !== BlendMode.Multiply;
 }
 
-// A DS3 point light (a weapon's glow, a spell, a candle) set up the way Elden Ring sets up its own. Measured on the
-// games' files (2026-11-20): 673 point lights in 638 of DS3's 2,704 common and map effects, 2,979 in 2,621 of Elden
-// Ring's 7,157. Converted as read, DS3's lights hardly lit anything in Elden Ring:
-// - Strength: colour times multiplier is 1.25 at the median (0.31 to 5.0) for DS3's lights as the library converts
-//   them (DS3 colour times 10), 12.8 (3.2 to 32) for Elden Ring's. Elden Ring's lights also have an adaptation
-//   exponent of 1 (2,665 of them; 0.5 for 211): where the place is already bright the light is multiplied by 0.1, so
-//   12.8 there is 1.28, DS3's own strength, and the full 12.8 lights dark places. DS3's lights have 0 and so were a
-//   tenth of Elden Ring's in the dark, where an effect's light shows. Each light now takes 10 times DS3's strength
-//   with an exponent of 1: as strong as in DS3 in daylight, as strong as Elden Ring's own at night and indoors.
-// - Falloff (unk_ds3_p2_0; the fxr library documents it as the shape of the falloff: 0 or less switches the light
-//   off, 1 is an ordinary falloff, below 1 the light fades out sooner, above 1 it stays nearly even out to its
-//   radius). Half of DS3's lights (337) have 0.01, the rest 1. DS3 draws its 0.01 lights as small bright pools: the
-//   bonfires (f000001010/1011/1012/1040, radius 3 to 6) light a ring of floor round the fire, the Cleansing
-//   Chapel's wall torch (f000612311) a patch of wall round the torch, and the room around stays blue-grey. Elden
-//   Ring reads the value differently (in-game measurement 2026-12-23, reports/effect-light-falloff on the reports
-//   branch, 6 spots at 4 headings each against DS3's shots, player masked):
-//   - 0.01 as written puts the light out: the same picture as all effect lights off, at every spot.
-//   - A quarter of the radius (#234, after Elden Ring's own lights: 0.75 to 1.5 for the bonfires) spreads the light
-//     almost evenly over its whole radius. Ten times DS3's strength then turns every wall and floor of a dark room
-//     orange: Farron Keep's crypt red/green 1.34 against DS3's 0.88, Firelink 1.11 against 0.90. Over the 24 shots
-//     the red/green gap to DS3 was 0.199 (lights off: 0.098).
-//   - 0.25 gives DS3's shape: a small warm ring on the floor round each bonfire with the room blue-grey (Farron
-//     1.11), a lit patch round the torch. Red/green gap 0.103 and blue/green 0.101 over the 24 shots, as close as
-//     lights off (0.098, 0.103), with the pools still lit; 0.5 and 1 spread wider and warmer (0.128, 0.180).
-//   So a DS3 light that fades out sooner than ordinary (DS3 value below 0.5) takes 0.25, and one with DS3's
-//   ordinary falloff keeps DS3's value.
-// - Volume density, the faint glow a light gives the air around it: 0.5 for 2,788 of Elden Ring's lights, 0 for all
-//   of DS3's. Now 0.5 (0 changed nothing measurable in the same test).
-// Colours, radius, flicker, shadows and fade times stay DS3's.
-// The strength was set and measured where an effect's own is 0.87 of DS3's (EffectStrength.cs): 11.5 x 0.87 = 10. It
-// doesn't follow the port's exposure: divided by 2^4.44 (full build of 24 Dec 2026) the torches lit nothing.
-const LightStrength = 11.5;
-const TightFalloff = 0.25;
+// A DS3 point light (a weapon's glow, a spell, a torch, a candle), so that Elden Ring lights a wall with it as DS3 does.
+// Both games draw an effect's light with the shader of their maps' lamps (GXRend_TileBasedLighting, read 2026-12-24;
+// MapLampStrength.cs has the formulas), so it takes the lamps' rule:
+// - Falloff: DS3's (1 - d / R)^2 has no setting. In Elden Ring unk_ds3_p2_0 is the size of the light source in metres, and
+//   0.28 of the reach draws DS3's curve. DS3 has 0.01 or 1 in this field and does not read it for the falloff. Up to
+//   1.0.111x the 0.01 lights took 0.25 m, chosen by eye with lights too strong for their reach: a light of 4 m had 2% of
+//   its strength left at 2 m, DS3's has 25% (the Cathedral's wall torches, f800022, reach 5 m, its candles, f839010, 2 m).
+// - Strength: the lamps' (map.lights, from EffectStrength.LightOf). It belongs to the lit scene and not to what the effect
+//   draws, so it does not follow the exposure. DS3 keeps a light's strength in its colour's fourth byte, 10 for a
+//   strength of 1 (PointUnit).
+// - No dimming in daylight (adaptation 0) and no glow in the air (volume density 0): DS3 has neither.
+// - Highlight: Elden Ring smears it over the source, which is metres wide here, so there is more of it than in DS3 and it is
+//   turned down. How far depends on what DS3 does with the same field: it caps the highlight's power at 100 times the value.
+//   0.01 (half of the lights, the bonfires and candles among them) makes it as wide and soft as it gets, on a mirror too; 1 leaves
+//   a narrow one. The best strengths for each, by both formulas over floors, walls and columns round lights of 1.5 to 6 m
+//   reach on stone, wet stone and metal, bring the difference to DS3 from 0.103 to 0.094 and from 0.189 to 0.111 (highlight
+//   three times the diffuse light, as the torches have). A second small light for the narrow ones, as the maps' lamps get,
+//   would reach 0.103: too little for twice the lights.
+// Colours, reach, flicker, shadows and fade times stay DS3's.
+const SourceSize = 0.28;
+const SoftBelow = 0.15, SoftShine = 0.6, NarrowShine = 0.25;
+// The fxr library reads a DS3 point light's strength as byte / 25.5 and a spot light's as byte / 10. The unit is 10 for both:
+// in a DS3 frame of the Cathedral (2026-12-24) the candle's bytes 10 and 60 give 1.0 and 6.0 times the squared colour, the
+// torch's 10 and 30 give 1.0 and 3.0.
+const PointUnit = 2.55;
 function erLight(light, strength) {
-  light.diffuseMultiplier = anyValueMult(LightStrength * strength, light.diffuseMultiplier);
-  light.specularMultiplier = anyValueMult(LightStrength * strength, light.specularMultiplier);
-  light.adaptationExponent = 1;
-  const falloff = largest(light.unk_ds3_p2_0 ?? 1);
-  if (!(falloff >= 0.5))
-    light.unk_ds3_p2_0 = TightFalloff;
-  light.volumeDensity = 0.5;
+  light.diffuseMultiplier = anyValueMult(PointUnit * strength, light.diffuseMultiplier);
+  light.specularMultiplier = anyValueMult(PointUnit * strength, light.specularMultiplier);
+  if (!light.separateSpecular) {
+    // One colour and strength for both: the highlight gets its own, so that it can be turned down alone.
+    light.separateSpecular = true;
+    light.specularColor = light.diffuseColor;
+    light.specularMultiplier = light.diffuseMultiplier;
+  }
+  light.specularMultiplier = anyValueMult(largest(light.unk_ds3_p2_0) < SoftBelow ? SoftShine : NarrowShine, light.specularMultiplier);
+  light.adaptationExponent = 0;
+  light.unk_ds3_p2_0 = anyValueMult(SourceSize, light.radius);
+  light.volumeDensity = 0;
 }
 
-// A DS3 spot light set up the way erLight sets up the point lights: 10 times DS3's strength with Elden Ring's
-// daylight dimming (adaptation 1) and the faint glow in the air (volume density 0.5) Elden Ring gives its lights.
-// DS3's effects carry two spot lights, f845210 and f845211: the windows at the end of Friede's hall in the Painted
-// World (SFX regions "spotボスエリアの窓", a cone 48 m long, 40 by 52 degrees, pale blue 0.63 0.83 0.96, strength
-// 2.55 as converted). In DS3 they draw the light shafts from the window and the bright patch on the floor under them
-// (2026-11-20 playtest: "missing the light shaft from the window", "I cant see the ground like i should in ds3").
-// Converted as read, they had a tenth of an Elden Ring light's strength in the dark and no volume density, so Elden
-// Ring drew neither the shaft (the lit air inside the cone) nor the patch. A spot light has no falloff value to set.
+// A DS3 spot light takes the point lights' strength. DS3's effects carry two, f845210 and f845211: the windows at the end
+// of Friede's hall in the Painted World (SFX regions "spotボスエリアの窓", a cone 48 m long, 40 by 52 degrees, pale blue
+// 0.63 0.83 0.96, strength 6). In DS3 they draw the light shafts from the window and the bright patch on the floor under
+// them (2026-11-20 playtest: "missing the light shaft from the window", "I cant see the ground like i should in ds3"), so
+// they keep Elden Ring's glow in the air (volume density 0.5). A spot light has no source size to set.
 function erSpot(light, strength) {
-  light.diffuseMultiplier = anyValueMult(LightStrength * strength, light.diffuseMultiplier);
-  light.specularMultiplier = anyValueMult(LightStrength * strength, light.specularMultiplier);
-  light.adaptationExponent = 1;
+  light.diffuseMultiplier = anyValueMult(strength, light.diffuseMultiplier);
+  light.specularMultiplier = anyValueMult(strength, light.specularMultiplier);
+  light.adaptationExponent = 0;
   light.volumeDensity = 0.5;
 }
 
@@ -208,11 +223,13 @@ export function lookOfElden(bytes) {
 
 // For the self-tests: a small DS3 effect that draws one additive billboard in a colour and, with light set, carries
 // a point light of radius 3 with that falloff (unk_ds3_p2_0; half of DS3's lights have 0.01, the rest 1).
-export function flameSample(id, texture, r, g, b, light, falloff = 1) {
+export function flameSample(id, texture, r, g, b, light, falloff = 1, shine = 1) {
   const fxr = new FXR(id);
   // A node draws one thing, so the light gets a node of its own.
   fxr.root.nodes.push(new BasicNode([new BillboardEx({ texture, blendMode: BlendMode.Add, color1: [r, g, b, 1] })]));
-  if (light) fxr.root.nodes.push(new BasicNode([new PointLight({ radius: 3, unk_ds3_p2_0: falloff })]));
+  // DS3 keeps the strengths in the colours' fourth values; one colour for both unless the highlight's is another.
+  const lit = shine === 1 ? {} : { diffuseColor: [1, 1, 1, 1 / shine], specularColor: [1, 1, 1, 1], separateSpecular: true };
+  if (light) fxr.root.nodes.push(new BasicNode([new PointLight({ radius: 3, unk_ds3_p2_0: falloff, ...lit })]));
   return new Uint8Array(fxr.toArrayBuffer(Game.DarkSouls3));
 }
 
@@ -226,6 +243,22 @@ export function spotSample(id) {
   return new Uint8Array(fxr.toArrayBuffer(Game.DarkSouls3));
 }
 
+// For the self-tests: a DS3 effect as the program's light on the player (f000000300): one point light, 0.3 strong with a
+// highlight of 0.1, in a node of its own at this place (none without one).
+export function placedLightSample(id, at) {
+  const fxr = new FXR(id);
+  const light = new PointLight({ radius: 2.5, unk_ds3_p2_0: 1, separateSpecular: true,
+    diffuseColor: [225 / 255, 1, 245 / 255, 3 / 255], specularColor: [225 / 255, 1, 245 / 255, 1 / 255] });
+  fxr.root.nodes.push(new BasicNode(at ? [new StaticNodeTransform({ offset: at }), light] : [light]));
+  return new Uint8Array(fxr.toArrayBuffer(Game.DarkSouls3));
+}
+
+// For the self-tests: where the first node of a converted (Elden Ring) effect hangs, or null.
+export function placeOfConverted(bytes) {
+  const at = FXR.read(bytes, Game.EldenRing).root.nodes[0].configs[0].nodeTransform;
+  return JSON.stringify(at.offset ?? null);
+}
+
 // For the self-tests: the point and spot lights of a converted (Elden Ring) effect, with each value at its largest.
 export function lightsOfConverted(bytes) {
   return JSON.stringify([...FXR.read(bytes, Game.EldenRing).root.walkActions()].filter(a => a instanceof PointLight || a instanceof SpotLight).map(a => ({
@@ -233,6 +266,8 @@ export function lightsOfConverted(bytes) {
     strength: largest(a.diffuseMultiplier), adaptation: a.adaptationExponent,
     falloff: a instanceof PointLight ? largest(a.unk_ds3_p2_0) : null,
     radius: a instanceof PointLight ? largest(a.radius) : largest(a.far), volume: a.volumeDensity,
+    // The highlight's strength, on the scale of the light's.
+    shine: a.separateSpecular ? largest(a.specularMultiplier) * colourOf(a.specularColor)[3] / colourOf(a.diffuseColor)[3] : null,
   })));
 }
 

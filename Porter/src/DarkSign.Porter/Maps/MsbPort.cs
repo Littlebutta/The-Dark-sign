@@ -69,6 +69,8 @@ public static class MsbPort
             part.EntityID = MapStates.EntityFor(states, MapStates.Kind.MapPiece, src.Name, part.EntityID);
             ApplyPieceGroups(part.Unk1);
             DrawNormally(part, MapDrawParams.FirstRow);
+            // Pieces too wide to cast are stopped once their size is known (MapDrawParams.PointBySize).
+            PartShadows.Carry(src, part);
             msb.Parts.MapPieces.Add(part);
             AddModel(msb.Models.MapPieces, src.ModelName, mapPieceModel, erId);
         }
@@ -383,8 +385,9 @@ public static class MsbPort
 
     /// <summary>
     /// The draw flags of an ordinary Elden Ring map piece (314 of Stormveil's 343): drawn by the main camera and
-    /// receiving shadows. The colosseums' only map piece, the template every ported piece was copied from, is a
-    /// reflection proxy (DrawOnlyReflectCam), which left every DS3 map invisible (2026-11-09 playtest).
+    /// receiving shadows. The colosseums' only map piece, the template every ported piece was copied from, is drawn
+    /// into shadows alone (<see cref="PartShadows"/>: the byte the library calls DrawOnlyReflectCam), which left every
+    /// DS3 map invisible (2026-11-09 playtest). What the piece casts is <see cref="PartShadows.Carry"/>'s.
     /// </summary>
     internal static void DrawNormally(MSBE.Part part, short drawParamId = MapDrawParams.VanillaRow)
     {
@@ -396,7 +399,7 @@ public static class MsbPort
         part.IsShadowOnly = false;
         part.IsShadowDest = true;
         part.EnableOnAboveShadow = 0;
-        part.IsCascade3ShadowSrc = 0;
+        part.UnkE10 = 0;
     }
 
     // "m000100_0003" -> 3

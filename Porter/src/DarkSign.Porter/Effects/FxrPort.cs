@@ -238,15 +238,17 @@ public static partial class FxrPort
         }
         // How bright they are drawn (EffectStrength), and which of their models the scene lights instead.
         var strengths = ds3.Strengths(effects.Keys);
+        var lightStrengths = ds3.Strengths(effects.Keys, EffectStrength.LightOf);
         var litModels = ds3.LitModels(effects.Values.SelectMany(e => e.Info.Models));
         Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"effects: drawn at {strengths["all"]:0.###} of DS3's strength (whatever the port's exposure), a map's own at {strengths.Values.Min():0.###} to {strengths.Values.Max():0.###}; {litModels.Count} lit effect models keep DS3's"));
         var mapJson = JsonSerializer.Serialize(new Dictionary<string, object>
         {
             ["once"] = new Dictionary<string, int> { ["all"] = 1 },
-            ["lights"] = new Dictionary<string, int> { ["all"] = 1 },
+            ["lights"] = lightStrengths,
             ["strength"] = strengths,
             ["litModels"] = litModels,
+            ["move"] = ProgramEffects.Moves,
             ["held"] = stoppable,
             ["sfx"] = effects.Keys.ToDictionary(id => id.ToString(), id => IdBase + id),
             [((int)Kind.Texture).ToString()] = textures.ToDictionary(t => t.Key.ToString(), t => t.Value),
@@ -311,7 +313,8 @@ public static partial class FxrPort
         var lit = effects.Where(e => e.Value.Info.Lights > 0).OrderBy(e => e.Key).ToList();
         if (lit.Count > 0)
             Console.WriteLine($"effects: {lit.Count} DS3 effects carry {lit.Sum(e => e.Value.Info.Lights)} point and spot lights ({string.Join(" ", lit.Take(12).Select(e => $"f{e.Key}"))}{(lit.Count > 12 ? " ..." : "")}); " +
-                              ("set up as Elden Ring's own (strength x10, dimmed in daylight; DS3's small pools keep a tight falloff of 0.25)"));
+                              string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                                  $"lit as the maps' lamps (strength x{lightStrengths["all"]:0.###}, source size {Maps.MapLampStrength.SourceSize:0.##} x reach)"));
 
         // 4. Add the effects, their resource lists and their textures to Elden Ring's common effect binder.
         var added = new Dictionary<string, int>();
@@ -540,13 +543,14 @@ public static partial class FxrPort
         public bool Has(int fxrId) => Fxr.ContainsKey(fxrId);
 
         /// <summary>fxr-port.js's map.strength for these effects: "all", and each effect of a map's own binder at that
-        /// map's exposure (<see cref="EffectStrength"/>).</summary>
-        internal Dictionary<string, float> Strengths(IEnumerable<int> ids)
+        /// map's exposure (<see cref="EffectStrength"/>); with <see cref="EffectStrength.LightOf"/>, its map.lights.</summary>
+        internal Dictionary<string, float> Strengths(IEnumerable<int> ids, Func<float?, float>? of = null)
         {
-            var strengths = new Dictionary<string, float> { ["all"] = EffectStrength.Of(null) };
+            of ??= exposure => EffectStrength.Of(exposure);
+            var strengths = new Dictionary<string, float> { ["all"] = of(null) };
             foreach (var id in ids.Order())
                 if (Fxr.TryGetValue(id, out var file) && EffectStrength.AreaOf(file.Binder) is { } area && Exposures.TryGetValue(area, out var exposure))
-                    strengths[id.ToString()] = EffectStrength.Of(exposure);
+                    strengths[id.ToString()] = of(exposure);
             return strengths;
         }
 
@@ -602,6 +606,9 @@ public static partial class FxrPort
         return Path.GetExtension(leaf).ToLowerInvariant();
     }
 
+    /// <summary>The effect ID of an effect file in a binder ("f900839010.fxr"), or null for the binder's other files.</summary>
+    internal static int? EffectFileId(string name) => Ext(name) == ".fxr" && LeafId(name) is > 0 and var id ? id : null;
+
     private static int LeafId(string name)
     {
         var m = Digits().Match(ItemText.Leaf(name));
@@ -614,7 +621,7 @@ public static partial class FxrPort
     internal sealed class FxrScript
     {
         /// <summary>A point light of a converted effect (<see cref="LightsOfConverted"/>); null where not read.</summary>
-        public sealed record ConvertedLight(float? Strength, float? Adaptation, float? Falloff, float? Radius, float? Volume, string? Kind = null);
+        public sealed record ConvertedLight(float? Strength, float? Adaptation, float? Falloff, float? Radius, float? Volume, string? Kind = null, float? Shine = null);
 
         public sealed record Info(int[] Sfx, int[] Textures, int[] Models, int[] Anibnds, int[] Sounds, int[]? HeldSounds = null, int[]? UnheldSounds = null,
             int Lights = 0, int Glow = 0, float[]? GlowColour = null);
@@ -664,14 +671,22 @@ public static partial class FxrPort
         public byte[] StrengthSample(int id, int texture, int[] blendModes, int model, int model2) =>
             (byte[])_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("strengthSample"), id, texture, JsonSerializer.Serialize(blendModes), model, model2).ToObject()!;
 
+        /// <summary>For the self-tests: a DS3 effect as the program's light on the player, its node at this place, or without one.</summary>
+        public byte[] PlacedLightSample(int id, float[]? at) =>
+            (byte[])_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("placedLightSample"), id, at is null ? null : _engine.Evaluate(JsonSerializer.Serialize(at))).ToObject()!;
+
+        /// <summary>For the self-tests: where a converted (Elden Ring) effect's first node hangs, or null.</summary>
+        public float[]? PlaceOfConverted(byte[] bytes) =>
+            JsonSerializer.Deserialize<float[]>(_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("placeOfConverted"), _engine.Intrinsics.Uint8Array.Construct(bytes)).AsString());
+
         /// <summary>For the self-tests: the strengths (rgbMultiplier) of a converted effect's actions, in order.</summary>
         public float[] StrengthsOfConverted(byte[] bytes) =>
             JsonSerializer.Deserialize<float[]>(_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("strengthsOfConverted"), _engine.Intrinsics.Uint8Array.Construct(bytes)).AsString())!;
 
         /// <summary>For the self-tests: a small DS3 effect that draws one additive billboard in a colour and, with
-        /// <paramref name="light"/>, carries a point light of radius 3 with that falloff.</summary>
-        public byte[] FlameSample(int id, int texture, float r, float g, float b, bool light, float falloff = 1) =>
-            (byte[])_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("flameSample"), id, texture, r, g, b, light, falloff).ToObject()!;
+        /// <paramref name="light"/>, carries a point light of radius 3 with that falloff and a highlight <paramref name="shine"/> times the light.</summary>
+        public byte[] FlameSample(int id, int texture, float r, float g, float b, bool light, float falloff = 1, float shine = 1) =>
+            (byte[])_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("flameSample"), id, texture, r, g, b, light, falloff, shine).ToObject()!;
 
         /// <summary>For the self-tests: a small DS3 effect that carries one spot light, as Friede's hall windows do.</summary>
         public byte[] SpotSample(int id) =>

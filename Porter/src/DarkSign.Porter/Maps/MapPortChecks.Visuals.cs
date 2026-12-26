@@ -757,7 +757,7 @@ public static partial class MapPortChecks
         var result = MsbPort.Convert(SyntheticDs3(), host, Ds3Id, ErId);
         var piece = MSBE.Read(result.Msb.Write()).Parts.MapPieces.Single();
         Expect(!piece.DrawOnlyReflectCam && !piece.DrawByReflectCam && !piece.IsShadowOnly, "drawn by the main camera");
-        Expect(piece.IsShadowDest && piece.EnableOnAboveShadow == 0 && piece.IsCascade3ShadowSrc == 0, "ordinary shadow flags");
+        Expect(piece.IsShadowDest && piece.EnableOnAboveShadow == 0 && PartShadows.Sun(piece) == false, "takes shadows, isn't drawn into shadows alone, casts what DS3's piece casts (nothing)");
         Expect(result.Notes.Any(n => n.Contains("reflections")), "the report says the host piece was a reflection proxy");
         Expect(MapValidate.CheckPieceDraw(piece) is null, "the validator accepts it");
         Expect(MapValidate.CheckPieceDraw(proxy) is not null, "the validator rejects a reflection-only piece");
@@ -801,6 +801,9 @@ public static partial class MapPortChecks
         Expect((sbyte)row.Cells.Single(c => c.Def.InternalName == "drawOnlyReflectCam").Value == 0, "never a reflection proxy");
         Expect((float)param[MapDrawParams.TemplateRow]!.Cells.Single(c => c.Def.InternalName == "drawDist").Value == 120f, "the template row is untouched");
         Expect(param[MapDrawParams.LodRow] is not null, "an LOD twin beside it");
+        sbyte ShadowOnly(int of) => (sbyte)param[of]!.Cells.Single(c => c.Def.InternalName == "isShadowOnly").Value;
+        Expect(param.Rows.Count(r => r.ID == MapSunCards.DrawRow) == 1 && ShadowOnly(MapSunCards.DrawRow) == 1 && ShadowOnly(MapDrawParams.FirstRow) == 0
+               && MapSunCards.DrawRow > MapDrawParams.LodRow + 9 && MapDrawParams.IsOurs(MapSunCards.DrawRow), "the shade cards' own row is the only one drawn into shadows alone");
     }
 
     private static void LowerDetail()

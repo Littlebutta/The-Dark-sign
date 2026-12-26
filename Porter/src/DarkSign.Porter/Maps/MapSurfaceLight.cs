@@ -194,20 +194,22 @@ public static class MapSurfaceLight
         return ds3.Parts.MapPieces.Where(p => MsbPort.HelperKind(p, layerOk) is null).ToList();
     }
 
+    /// <summary>A mesh of a placed piece with DS3's lightmaps on it: their UV is <c>UV 1 x Scale + Offset</c>.</summary>
+    /// <param name="Second">The direction texture, null when it wasn't asked for.</param>
+    public readonly record struct LitMesh(FLVER2 Flver, FLVER2.Mesh Mesh, Matrix4x4 World, int Part, Image First, Image? Second, Vector2 Offset, Vector2 Scale, bool Atlas);
+
     /// <summary>
-    /// DS3's lightmap light over the surfaces of <paramref name="pieces"/>: one point per <paramref name="areaPer"/> (a
-    /// place in the map -> square metres), spread evenly along each mesh's close-up triangles. Directions are as stored
-    /// (<see cref="Light"/> turns them). Works model by model, so only the models in flight hold their textures.
+    /// Hands over every mesh of <paramref name="pieces"/> that carries a lightmap, from many threads, those of one model
+    /// (<c>Group</c>, below the returned number) on one. Works model by model, so only the models in flight hold their textures.
     /// </summary>
-    public static List<Point> Read(GameArchives ds3, MapId id, IReadOnlyList<MSB3.Part.MapPiece> pieces, Func<Vector3, float> areaPer, Tally tally)
+    /// <param name="directions">Whether the direction textures are wanted too.</param>
+    public static int Each(GameArchives ds3, MapId id, IReadOnlyList<MSB3.Part.MapPiece> pieces, Tally tally, bool directions, Action<int, LitMesh> take)
     {
         var store = new Store(ds3, id.AreaFolder);
         var corners = ReadCorners(ds3, id);
         tally.Pieces = pieces.Count;
-        var result = new List<Point>();
         var groups = pieces.Select((p, i) => (Piece: p, Index: i)).GroupBy(x => MapPorter.ModelNumber(x.Piece.ModelName), StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
-        var read = new List<Point>?[groups.Count];
         Parallel.For(0, groups.Count, Parallelism.Options, g =>
         {
             var path = MapPorter.Ds3MapBndPath(id, groups[g].Key);
@@ -225,10 +227,9 @@ public static class MapSurfaceLight
                 catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException) { image = null; }
                 return images[name] = image;
             }
-            var points = new List<Point>();
             foreach (var (piece, index) in groups[g])
             {
-                int before = points.Count;
+                bool lit = false;
                 var world = MapStandInTrim.World(piece);
                 foreach (var flver in models)
                     foreach (var mesh in flver.Meshes)
@@ -257,22 +258,34 @@ public static class MapSurfaceLight
                         }
                         else
                             Interlocked.Increment(ref tally.OwnMaps);
-                        if (Find(first) is not { } light || Find(second) is not { } direction)
+                        var direction = directions ? Find(second) : null;
+                        if (Find(first) is not { } light || directions && direction is null)
                         {
                             Interlocked.Increment(ref tally.Missing);
                             tally.MissingNames.TryAdd(first, 0);
                             continue;
                         }
-                        Scatter(mesh, world, index, light, direction, offset, scale, areaPer, points, atlas);
+                        take(g, new LitMesh(flver, mesh, world, index, light, direction, offset, scale, atlas));
+                        lit = true;
                     }
-                if (points.Count > before)
+                if (lit)
                     Interlocked.Increment(ref tally.Lit);
             }
-            read[g] = points;
         });
-        foreach (var points in read)
-            if (points is not null)
-                result.AddRange(points);
+        return groups.Count;
+    }
+
+    /// <summary>
+    /// DS3's lightmap light over the surfaces of <paramref name="pieces"/>: one point per <paramref name="areaPer"/> (a
+    /// place in the map -> square metres), spread evenly along each mesh's close-up triangles. Directions are as stored
+    /// (<see cref="Light"/> turns them).
+    /// </summary>
+    public static List<Point> Read(GameArchives ds3, MapId id, IReadOnlyList<MSB3.Part.MapPiece> pieces, Func<Vector3, float> areaPer, Tally tally)
+    {
+        var read = new ConcurrentDictionary<int, List<Point>>();
+        Each(ds3, id, pieces, tally, true, (group, m) =>
+            Scatter(m.Mesh, m.World, m.Part, m.First, m.Second!, m.Offset, m.Scale, areaPer, read.GetOrAdd(group, _ => []), m.Atlas));
+        var result = read.OrderBy(r => r.Key).SelectMany(r => r.Value).ToList();
         tally.Area = result.Sum(p => (double)p.Area);
         return result;
     }

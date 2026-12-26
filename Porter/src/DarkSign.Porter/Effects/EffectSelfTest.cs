@@ -1,3 +1,4 @@
+using System.Text.Json;
 using SoulsFormats;
 
 namespace DarkSign.Porter;
@@ -308,9 +309,11 @@ public static class EffectSelfTest
               && ParamDefaults.Int(scythe, "residentSfxId_1") == FxrPort.IdBase + 303151 && ParamDefaults.Int(scythe, "residentSfx_DmyId_1") == 300,
             "resident effects: Friede's Great Scythe keeps DS3's always-on frost on its main scythe");
         // What the program plays by itself: the DLL's list, only with both of the souls effects next to each other.
-        Check(ProgramEffects.Lines(new Dictionary<int, int> { [50] = FxrPort.IdBase + 50, [51] = FxrPort.IdBase + 51 }, wetLook: true, falls: true) is ["souls\t900000050", "wet\t30", "falls\t900210"]
+        Check(ProgramEffects.Lines(new Dictionary<int, int> { [50] = FxrPort.IdBase + 50, [51] = FxrPort.IdBase + 51, [300] = FxrPort.IdBase + 300 }, wetLook: true, falls: true)
+                  is ["souls\t900000050", "player light\t900000300", "wet\t30", "falls\t900210"]
+              && ProgramEffects.Wanted.Contains(300)
               && ProgramEffects.Lines(new Dictionary<int, int> { [50] = FxrPort.IdBase + 50 }, wetLook: false, falls: false).Count == 0,
-            "program effects: DS3's souls flying to the player are listed for the DLL when both their effects were converted");
+            "program effects: DS3's souls flying to the player are listed for the DLL when both their effects were converted, and DS3's light that goes along with the player");
         GroundMarksSelfTest.Run(Check);
         // Wet, muddy, frosted and iron bodies: DS3's rows beside Elden Ring's, and the effects that paint them.
         var ds3Wet = Param([.. new[] { "R1", "G1", "B1", "R2", "G2", "B2", "WetCorrection" }.Select(f => (f, U8)), .. new[] { "Alpha1", "Alpha2", "WetRate" }.Select(f => (f, F32))]);
@@ -637,34 +640,68 @@ public static class EffectSelfTest
         Check(FxrPort.LookOf(1, family) is { Lights: 0, Glow: 1, IsFlame: true, Why: "flame" } && FxrPort.LookOf(3, family) is { IsFlame: false, Why: "carries its own light" },
             "looks: an effect takes the look of the effects it plays; one with its own light is not a flame");
 
-        // Point lights: DS3's are a tenth of Elden Ring's in the dark and half fade out within centimetres (falloff
-        // 0.01); with map.lights they take Elden Ring's settings (fxr-port.js erLight), without it they stay as converted.
+        // Point lights take the rule of the maps' lamps (fxr-port.js erLight, EffectStrength.LightOf) with map.lights;
+        // without it they stay as converted. The strength is the lamps', whatever that of the things the effect draws.
         var candle = js.FlameSample(839010, 5, 1, 0.6f, 0.3f, true, 0.01f);
-        var erLit = js.LightsOfConverted(js.Convert(candle, 900839010, $"{{{noSounds},\"lights\":{{\"all\":1}},\"strength\":{{\"all\":0.8715}}}}"));
+        var portLights = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{{{noSounds},\"lights\":{{\"all\":{EffectStrength.LightOf(null)},\"839012\":{EffectStrength.LightOf(2)}}},\"strength\":{{\"all\":0.8715}}}}");
+        var erLit = js.LightsOfConverted(js.Convert(candle, 900839010, portLights));
         var asRead = js.LightsOfConverted(js.Convert(candle, 900839010, $"{{{noSounds},\"lights\":{{}}}}"));
         static bool Near(float? v, float want) => v is { } x && Math.Abs(x - want) < 0.01f * Math.Max(1, want);
-        Check(erLit is [{ } l] && Near(l.Strength, 100) && Near(l.Adaptation, 1) && Near(l.Falloff, 0.25f) && Near(l.Radius, 3) && Near(l.Volume, 0.5f),
-            $"lights: a DS3 point light takes Elden Ring's settings (x10 strength, adaptation 1, volume 0.5) and DS3's tight falloff 0.01 becomes 0.25, a small pool (0.01 puts the light out in Elden Ring): {string.Join(" ", erLit.Select(x => x.ToString()))}");
-        // DS3's other lights (falloff 1, an ordinary falloff) keep DS3's value; a quarter of the radius (#234) spread
-        // a light of radius over 4 m almost evenly over its radius.
-        var wide = js.LightsOfConverted(js.Convert(js.FlameSample(839012, 5, 1, 0.6f, 0.3f, true, 1f), 900839012, $"{{{noSounds},\"lights\":{{\"all\":1}},\"strength\":{{\"all\":0.8715}}}}"));
-        Check(wide is [{ } o] && Near(o.Strength, 100) && Near(o.Falloff, 1),
-            $"lights: a DS3 light with an ordinary falloff (1) keeps it: {string.Join(" ", wide.Select(x => x.ToString()))}");
+        float lamp = Maps.MapLightScale.For(null, null, null).Light * Maps.MapLampStrength.LampShare * 2.55f;   // DS3's byte / 10, the library's / 25.5
+        Check(erLit is [{ } l] && Near(l.Strength / 10, lamp) && Near(l.Adaptation, 0) && Near(l.Falloff, 3 * Maps.MapLampStrength.SourceSize) && Near(l.Radius, 3) && Near(l.Volume, 0),
+            $"lights: a DS3 point light takes the map lamps' strength and source size, whatever DS3's falloff field says (0.01): {string.Join(" ", erLit.Select(x => x.ToString()))}");
+        var wide = js.LightsOfConverted(js.Convert(js.FlameSample(839012, 5, 1, 0.6f, 0.3f, true, 1f), 900839012, portLights));
+        Check(wide is [{ } o] && Near(o.Strength / 10, lamp * 2 / 2.3f) && Near(o.Falloff, 3 * Maps.MapLampStrength.SourceSize),
+            $"lights: one with 1 in that field falls off the same, and an effect of a map's own takes that map's exposure: {string.Join(" ", wide.Select(x => x.ToString()))}");
+        Check(erLit is [{ } soft] && wide is [{ } narrow] && Near(soft.Shine / soft.Strength, 0.6f) && Near(narrow.Shine / narrow.Strength, 0.25f),
+            "lights: the highlight, smeared over a source metres wide, is turned down, a narrow one of DS3's (1) more than a soft one (0.01)");
+        var torch = js.LightsOfConverted(js.Convert(js.FlameSample(800022, 5, 1, 0.6f, 0.3f, true, 1f, 3), 900800022, portLights));
+        Check(torch is [{ } t] && Near(t.Shine / t.Strength, 3 * 0.25f), "lights: a highlight of its own strength (the torches': three times the light) keeps it");
         Check(asRead is [{ } r] && Near(r.Strength, 10) && Near(r.Adaptation, 0) && Near(r.Falloff, 0.01f) && Near(r.Volume, 0),
             $"lights: an effect not named in map.lights keeps the light as converted: {string.Join(" ", asRead.Select(x => x.ToString()))}");
-        var dimmer = js.LightsOfConverted(js.Convert(candle, 900839010, $"{{{noSounds},\"lights\":{{\"all\":1}},\"strength\":{{\"all\":0.13}}}}"));
-        Check(dimmer is [{ } d2] && Near(d2.Strength, 100 * 0.13f / 0.8715f), $"lights: an effect's light follows the exposure with what it draws: {string.Join(" ", dimmer.Select(x => x.ToString()))}");
+        // The light on the player (ProgramEffects): DS3's strength and highlight, hung where DS3's is from Elden Ring's dummy poly,
+        // 1.25 m high and 0.4 m in front; other effects stay where they are.
+        var moves = JsonSerializer.Serialize(ProgramEffects.Moves);
+        string withMoves = $"{portLights[..^1]},\"move\":{moves}}}";
+        var ds3PlayerLight = js.PlacedLightSample(300, [0, 0.75f, -0.1f]);
+        var playerLight = js.Convert(ds3PlayerLight, 900000300, withMoves);
+        static bool At(float[]? at, float x, float y, float z) => at is { Length: 3 } && Math.Abs(at[0] - x) < 1e-4f && Math.Abs(at[1] - y) < 1e-4f && Math.Abs(at[2] - z) < 1e-4f;
+        Check(At(js.PlaceOfConverted(playerLight), 0, 1.25f - 1.347f, 0.4f) && At(js.PlaceOfConverted(js.Convert(ds3PlayerLight, 900000301, portLights)), 0, 0.75f, -0.1f)
+              && At(js.PlaceOfConverted(js.Convert(js.PlacedLightSample(300, null), 900000300, withMoves)), 0, 0.5f - 1.347f, 0.5f)
+              && At(js.PlaceOfConverted(js.Convert(js.PlacedLightSample(301, [0, 0.75f, -0.1f]), 900000301, withMoves)), 0, 0.75f, -0.1f),
+            $"player light: hangs where DS3's does, 1.25 m high and 0.4 m in front ({string.Join(" ", js.PlaceOfConverted(playerLight) ?? [])})");
+        Check(js.LightsOfConverted(playerLight) is [{ } pl] && Near(pl.Strength * 3 / 255, 0.3f * EffectStrength.LightOf(null)) && Near(pl.Shine / pl.Strength, 0.25f / 3)
+              && Near(pl.Radius, 2.5f) && Near(pl.Adaptation, 0) && Near(pl.Volume, 0),
+            $"player light: 0.3 of a map lamp of strength 1, its highlight a third of that, reach 2.5 m ({string.Join(" ", js.LightsOfConverted(playerLight).Select(x => x.ToString()))})");
         var glowOnly = js.LightsOfConverted(js.Convert(js.FlameSample(839011, 5, 1, 0.6f, 0.3f, false), 900839011, $"{{{noSounds},\"lights\":{{\"all\":1}},\"strength\":{{\"all\":0.8715}}}}"));
         Check(glowOnly.Length == 0, "lights: an effect without a light gets none");
-        // Spot lights (Friede's hall windows, f845210/f845211): the same strength, dimming and glow in the air, which
-        // draws the light shaft inside the cone.
+        // Spot lights (Friede's hall windows, f845210/f845211): the same strength, and a glow in the air that draws the
+        // light shaft inside the cone.
         var window = js.SpotSample(845210);
-        var spotLit = js.LightsOfConverted(js.Convert(window, 900845210, $"{{{noSounds},\"lights\":{{\"all\":1}},\"strength\":{{\"all\":0.8715}}}}"));
+        var spotLit = js.LightsOfConverted(js.Convert(window, 900845210, portLights));
         var spotRead = js.LightsOfConverted(js.Convert(window, 900845210, $"{{{noSounds},\"lights\":{{}}}}"));
-        Check(spotLit is [{ Kind: "spot" } sl] && Near(sl.Strength, 25.5f) && Near(sl.Adaptation, 1) && Near(sl.Volume, 0.5f) && Near(sl.Radius, 48),
-            $"lights: a DS3 spot light takes Elden Ring's settings (x10 strength, adaptation 1, volume 0.5, reach kept): {string.Join(" ", spotLit.Select(x => x.ToString()))}");
+        Check(spotLit is [{ Kind: "spot" } sl] && Math.Abs(sl.Strength!.Value - 2.55f * EffectStrength.LightOf(null)) < 1e-3f && Near(sl.Adaptation, 0) && Near(sl.Volume, 0.5f) && Near(sl.Radius, 48),
+            $"lights: a DS3 spot light takes the same strength and glows in the air, reach kept: {string.Join(" ", spotLit.Select(x => x.ToString()))}");
         Check(spotRead is [{ Kind: "spot" } sr] && Near(sr.Strength, 2.55f) && Near(sr.Volume, 0),
             $"lights: an effect not named in map.lights keeps the spot light as converted: {string.Join(" ", spotRead.Select(x => x.ToString()))}");
+
+        // effect-audit: which fields of a param hold effects is read from the data, and an effect a map names that the
+        // mod lacks counts as missing.
+        var auditParam = Param(("vfxId", PARAMDEF.DefType.s32), ("count", PARAMDEF.DefType.s32), ("other", PARAMDEF.DefType.s32));
+        foreach (var (rowId, shows, times, number) in new[] { (1, 839010, 1, 5000), (2, 835040, 2, 839010), (3, 835042, 3, 6000), (4, -1, 2, 7000) })
+            Add(auditParam, rowId, ("vfxId", shows), ("count", times), ("other", number));
+        var known = new HashSet<int> { 1, 2, 3, 835040, 835042, 839010 };
+        Check(EffectAudit.ParamFields(auditParam, known.Contains).SequenceEqual(["vfxId"]), "effect-audit: a field of effect IDs is told from counts and other numbers");
+        var used = new EffectAudit.Uses();
+        used.Add(835042, EffectAudit.By.Param, "ModelSfxParam");
+        used.Add(835042, EffectAudit.By.Object, "m35_00 o350013");
+        used.Add(835042, EffectAudit.By.Object, "m35_00 o350013");
+        var (auditLine, lacks) = EffectAudit.Line(835042, "frpg_sfxbnd_m35_effect", 1, [], used.Of(835042));
+        Check(lacks && auditLine == "835042\tfrpg_sfxbnd_m35_effect\t1\tno\tObject: m35_00 o350013 x2; Param: ModelSfxParam", $"effect-audit: what names an effect, maps first ({auditLine})");
+        Check(!EffectAudit.Line(835042, "b", 0, ["sfxbnd_c7020"], used.Of(835042)).Missing && !EffectAudit.Line(1, "b", 0, [], []).Missing,
+            "effect-audit: an effect the mod has isn't missing, nor one nothing names");
+        Check(FxrPort.EffectFileId(@"N:\sfx\f800614420.fxr") == 800614420 && FxrPort.EffectFileId("s10020.tpf") is null, "effect-audit: effect files by name");
 
         Console.WriteLine(failures == 0 ? "effects-selftest: all checks passed" : $"effects-selftest: {failures} FAILED");
         return failures == 0 ? 0 : 1;

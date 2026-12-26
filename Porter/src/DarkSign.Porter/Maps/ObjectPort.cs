@@ -704,6 +704,8 @@ public sealed class ObjectPort
                 // Elden Ring's own fog walls name no PartsDrawParam row (Stormveil's four), like its graces.
                 part.AssetUnk2.Unk04 = -1;
             }
+            else // Elden Ring's own fog walls keep its own setting.
+                PartShadows.Carry(src, part, asset.Radius * MathF.Max(MathF.Abs(part.Scale.X), MathF.Max(MathF.Abs(part.Scale.Y), MathF.Abs(part.Scale.Z))));
             // DS3 starts the part's first animation when the map loads (AnimIDs[0]). A corpse's is baked into a posed
             // copy; an unskinned object that moves has no such copy (the drifting Dreg Heap buildings o502080: 21 of
             // its 28 bones rest 300-485 m from where animation 0 holds them), so the part asks for the animation the
