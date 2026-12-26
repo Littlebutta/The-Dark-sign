@@ -667,6 +667,32 @@ public static class EnemySelfTest
         Check("TAE merge: a volley during a hit that stands alone hits once too, one between the parts of a blow keeps its own lists",
             Volley(Shot(0.57f, 5), Shot(0.83f, 5), Part(0.57f, 1.2f, -1)).Count(e => e.Type == 2 && e.GetParameterBytes(false)[18] == 0) == 2
             && Volley(Part(1f, 1.1f, 0), Shot(1.2f, 5), Shot(1.3f, 5), Part(1.5f, 1.6f, 1)) is var mixed && mixed.Count(e => e.Type == 341) == 1 && mixed.Count(e => e.Type == 2 && e.GetParameterBytes(false)[18] == 0xFF) == 2);
+        // A Hollow Soldier's wild swing (3009) leaves it open from 0.27 to 2.2 s: a hit does 40% more in DS3 (engine flag 41).
+        static TAE.Event Numbered(float from, float to, int type, int number) => new(from, to, type, 0, [.. BitConverter.GetBytes(number), .. new byte[12]], false);
+        var swung = new List<TAE.Event> { Numbered(0f, 3f, 67, 52), Numbered(0f, 1f, 67, 41), Numbered(0f, 1f, 66, 5820) };
+        TAE.Event[] wild = [Numbered(0f, 1f, 0, 7), Numbered(0.27f, 2.2f, 0, Openings.Flag)];
+        int marked = Openings.Mark(swung, wild, t => new TAE.EventGroup(t));
+        Check("openings: where DS3 leaves an enemy open it gets the effect for the same time, in the place of Elden Ring's own for a parry; other effects stay",
+            marked == 1 && swung.Count == 3 && swung.Single(Openings.Is) is { StartTime: 0.27f, EndTime: 2.2f, Group.GroupType: 67 } open && open.GetParameterBytes(false).Length == 16
+            && swung.Take(2).Select(e => BitConverter.ToInt32(e.GetParameterBytes(false), 0)).SequenceEqual([41, 5820]));
+        var calm = new List<TAE.Event> { Numbered(0f, 3f, 67, 52) };
+        Check("openings: a move DS3 has no such moment in keeps what it has", Openings.Mark(calm, wild[..1], t => new TAE.EventGroup(t)) == 0 && calm.Count == 1);
+        var openDef = new PARAMDEF { ParamType = "SP_EFFECT_PARAM_ST", Fields = [] };
+        foreach (var field in ChrPort.DamageRateFields.Append("effectEndurance"))
+            openDef.Fields.Add(new PARAMDEF.Field(openDef, PARAMDEF.DefType.f32, field));
+        openDef.Fields.Add(new PARAMDEF.Field(openDef, PARAMDEF.DefType.u16, "stateInfo"));
+        var openParam = new PARAM { Rows = [] };
+        openParam.ApplyParamdef(openDef);
+        var parried = new PARAM.Row(52, "parried", openDef);
+        foreach (var field in ChrPort.DamageRateFields)
+            parried[field]!.Value = 1.2f;
+        parried["stateInfo"]!.Value = (ushort)434;
+        openParam.Rows.Add(parried);
+        Openings.AddRow(openParam);
+        Openings.AddRow(openParam); // a second build
+        Check("openings: the effect is Elden Ring's own for a parry with DS3's 1.4 for all kinds of damage, and a build puts it in once",
+            openParam.Rows.Count == 2 && openParam[Openings.Effect] is { } wide && ChrPort.DamageRateFields.All(f => (float)wide[f]!.Value == 1.4f && (float)parried[f]!.Value == 1.2f)
+            && Convert.ToInt32(wide["stateInfo"]!.Value) == 434);
         Check("TAE layouts: every type read alike is none that is read differently, converted or left out",
             !ChrTae.ReadAlike.Keys.Any(t => ChrTae.ReadDifferently.Contains(t) || ChrTae.NeverPorted.Contains(t) || ChrTae.TemplateTypes.Contains(t) || FootEffects.IsFloorEvent(t)));
         // 1.0.5xx: Pontiff's right-hand cape stuck to his left = the template's cloth (c3570_c.hkx, its own skirt and tail

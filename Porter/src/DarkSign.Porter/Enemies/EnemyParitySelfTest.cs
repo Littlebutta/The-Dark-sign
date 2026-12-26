@@ -51,6 +51,13 @@ public static class EnemyParitySelfTest
             && Blow([first, second], first, second) == "" && Blow([first, second], first, second, Window(0.47f, 1.2f)) == ""
             && Blow([swing, second], swing, Hit(1f, 10, 0), Window(0.47f, 1.2f)) == "attacks that count for more or less in their blow 2 | attacks that hurt once and not each time 2");
 
+        // A parried enemy takes 40% more in DS3 for as long as its engine flag 41 is on (Openings).
+        TAE.Event open = new(0f, 1.67f, 0, 0, At(0, Openings.Flag), false), mark = new(0f, 1.67f, 67, 0, At(0, Openings.Effect), false), brief = new(0f, 0.5f, 67, 0, At(0, Openings.Effect), false);
+        string Opening(params TAE.Event[] made) => string.Join(" | ", EnemyParity.Compare(Of(Move(first, open), moves), Of(Move([first, .. made]), moves), npcs, ds3Rows,
+            new((npc, j) => npc == 200 && j == 10, _ => true)).Findings.Select(f => $"{f.What} {f.Count}"));
+        check("enemies against DS3: an opening in which a hit does no more damage, or not for as long, is found",
+            Opening(open, mark) == "" && Opening(open) == "openings in which a hit does no more damage 2" && Opening(open, brief) == "openings in which a hit does no more damage 2");
+
         // The Greatwood's step at its dummy poly 20, as the port writes it, and the two ways it was wrong until PR 703.
         TAE.Event Sound(int id, params int[] rest) => new(0.7f, 0.8f, 129, 0, [.. BitConverter.GetBytes(1), .. BitConverter.GetBytes(id), .. rest.SelectMany(BitConverter.GetBytes)], false);
         var steps = Of(Move(first, second, shot, flag, effect, step, Sound(518001101, 20, -1, 0, 0, 0, 0)), moves);

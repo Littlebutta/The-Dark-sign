@@ -582,7 +582,10 @@ public sealed class ChrEffects
             _sp = null;
         }
         if (regulation.Get("SpEffectParam") is { } erEffects)
+        {
             ScriptRules.AddMarks(erEffects);
+            Openings.AddRow(erEffects);
+        }
         Console.WriteLine(PoisePort.AddRows(regulation, ds3, _sp is { } hits ? id => hits.Port(id) : null));
         _attacks = new AttackParamPort(regulation, ds3, "BehaviorParam", "AtkParam_Npc") { Effects = _sp, Trails = effects };
         try
