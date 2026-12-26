@@ -862,13 +862,14 @@ public static class MapPorter
         }
     }
 
-    /// <summary>Gives each ported map its template's field music and ambience area in MapDefaultInfoParam, and enemies who see as far at any hour (<see cref="MapSight"/>).</summary>
+    /// <summary>Gives each ported map its template's field music and ambience area in MapDefaultInfoParam, enemies who see as far at any hour (<see cref="MapSight"/>) and no wind but DS3's.</summary>
     private static string PortSoundPlaces(PorterContext ctx, List<MapSlots.Slot> slots)
     {
         var regulation = ActionButtons.LoadRegulation(ctx);
         var param = regulation.Get(MapSoundPlace.ParamName) ?? throw new InvalidDataException($"Elden Ring has no {MapSoundPlace.ParamName}");
         var line = MapSoundPlace.Apply(param, slots);
         line += "\n" + MapSight.Apply(param, slots);
+        line += "\n" + MapSoundPlace.NoCliffWind(param, slots);
         regulation.Save(ctx.ModPath("regulation.bin"));
         return line;
     }

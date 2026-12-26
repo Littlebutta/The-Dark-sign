@@ -661,8 +661,11 @@ public static partial class MapPortChecks
         param.Rows.RemoveAll(r => r.ID <= 3);
         Expect(ParamDefaults.Blank(param).Count == 0 && param.Rows.All(r => Convert.ToSingle(r["slashDamageCutRate"].Value) == 1),
             $"whoever wears a wave's effect takes and deals damage: a new row starts from the values most of the game's have ({line})");
+        Expect(ParamStore.Misplaced(param, out int twice) == 0 && twice == 0, "the added rows are in the order the game searches them in");
         param.Rows.Add(new PARAM.Row(9, "blank", def));
         Expect(ParamDefaults.Blank(param).SequenceEqual([9]), "a blank effect is found before the parameters are saved");
+        param.Rows.Add(new PARAM.Row(9, "twice", def));
+        Expect(ParamStore.Misplaced(param, out twice) == 1 && twice == 1, "a row out of order and an ID that stands twice are found before the parameters are saved");
         param.Rows.RemoveAll(r => r.ID == 9);
         int hard = WaveRosters.DifficultyEffect(WaveRosters.Difficulty.Hard);
         var (t1, d1) = WaveRosters.Toughness(1);
