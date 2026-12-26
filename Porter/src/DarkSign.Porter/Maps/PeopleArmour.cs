@@ -110,7 +110,8 @@ public sealed class PeopleArmour
     public static string SpellField(int i) => $"equip_Spell_{i + 1:D2}";
 
     /// <summary>
-    /// The levels in a CharaInitParam row: DS3's field and Elden Ring's (attunement is Elden Ring's mind, luck its arcane).
+    /// The levels in a CharaInitParam row: DS3's field and Elden Ring's (attunement is Elden Ring's mind, luck its arcane;
+    /// vitality is nobody's in Elden Ring, but its program counts the field all the same, <see cref="PeopleLevels"/>).
     /// A person's health, attack and defence are worked out from these, not from its NpcParam row: Vargram, vigor 28 (910
     /// health) on area scaling 3.367, has the 3,063 the game shows for him, with 1,551 in his row as in every person's.
     /// </summary>
@@ -118,6 +119,7 @@ public sealed class PeopleArmour
     [
         ("soulLvl", "soulLv"), ("baseVit", "baseVit"), ("baseWil", "baseWil"), ("baseEnd", "baseEnd"), ("baseStr", "baseStr"),
         ("baseDex", "baseDex"), ("baseMag", "baseMag"), ("baseFai", "baseFai"), ("baseLuc", "baseLuc"),
+        ("baseDurability", "baseDurability"),
     ];
 
     /// <summary>Ring slots both games have (DS3's fifth holds the covenant).</summary>
@@ -158,9 +160,15 @@ public sealed class PeopleArmour
     /// <summary>The CharaInit row a DS3 person placed with this DS3 row wears, or null when it has no look.</summary>
     public int? LookFor(int ds3CharaInit) => _looks.ContainsKey(ds3CharaInit) ? CharaInitBase + ds3CharaInit : null;
 
-    /// <summary>The vigor DS3 gives the person of this row; 0 when it isn't known.</summary>
-    public int VigorOf(int ds3CharaInit) =>
-        _looks.GetValueOrDefault(ds3CharaInit)?.Levels is { } levels ? Math.Max(0, levels[Array.FindIndex(LevelFields, f => f.Ds3 == "baseVit")]) : 0;
+    /// <summary>The attributes DS3 gives the person of this row; null when they aren't known.</summary>
+    public PeopleLevels? LevelsOf(int ds3CharaInit)
+    {
+        if (_looks.GetValueOrDefault(ds3CharaInit)?.Levels is not { } levels)
+            return null;
+        int At(string field) => Array.FindIndex(LevelFields, f => f.Ds3 == field) is var i && i < levels.Count ? Math.Max(0, levels[i]) : 0;
+        var all = new PeopleLevels(At("baseVit"), At("baseWil"), At("baseEnd"), At("baseDurability"), At("baseStr"), At("baseDex"), At("baseMag"), At("baseFai"), At("baseLuc"));
+        return all.Vigor > 0 ? all : null;
+    }
 
     public static int Cell(PARAM.Row row, string name) =>
         row.Cells.FirstOrDefault(c => c.Def.InternalName.Equals(name, StringComparison.OrdinalIgnoreCase))?.Value is { } v and not byte[]

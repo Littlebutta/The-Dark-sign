@@ -577,7 +577,7 @@ public static class EnemyPort
             // so nobody DS3 has on the player's side fights for Elden Ring's (1.0.636: Firelink's people attacked).
             if (quiet is not null && what.Npc && who != Speaker && who.Source != "ported DS3 character" && ds3Team?.Invoke(src.NPCParamID) is int team and >= 0)
             {
-                part.NPCParamID = quiet.ForPerson(who.NpcParam, src.NPCParamID, team, armour?.VigorOf(src.CharaInitID) ?? 0, src.TalkID > 0);
+                part.NPCParamID = quiet.ForPerson(who.NpcParam, src.NPCParamID, team, armour?.LevelsOf(src.CharaInitID), src.TalkID > 0);
                 int standIn = part.ThinkParamID;
                 part.ThinkParamID = quiet.ForPersonThink(standIn, src.ThinkParamID);
                 // ... and one for each row DS3's scripts switch them to (StyleChanges; the lines name it by Ds3Ids.Think).
