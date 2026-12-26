@@ -1685,10 +1685,13 @@ public sealed class AiPort
         SetCell(row, "actTypeOnNonBtlFailedPath", Ds3Float("Unk3") is { } about ? BitConverter.SingleToInt32Bits(about) & 0xFF : 0);
         SetCell(row, "disableLocalSteering", Cell(ds3, "Unk4")?.Value is short straight ? straight >> 8 & 0xFF : 0);
         // Whether it drops off ledges. DS3 marks the ground at a ledge (navmesh face data 0x40) and lets an enemy onto it
-        // by enableNaviFlg_Edge once it searches or fights, and by EdgeOrdinary before that (+0x3c0273; off in every
-        // row). Elden Ring asks at the drop itself (+0x2e2e57), with one field for either state: 0 never, 1 at a cost, 2 freely.
+        // by enableNaviFlg_Edge once it searches or fights, and by the last bit of the same byte before that (+0x3c0273).
+        // Paramdex's DS3 def calls that bit "reserve0" and the one before it "EdgeOrdinary"; Elden Ring's names, by place,
+        // are Edge_Ordinary and Lava. It is on for 743 of DS3's 749 rows (up to PR 691 the wrong bit was read, off in every
+        // row, so no unalerted enemy ever dropped off a ledge: on its way home, or on its rounds). Elden Ring asks at the
+        // drop itself (+0x2e2e57), with one field for either state: 0 never, 1 at a cost, 2 freely.
         SetCell(row, "useFall_onSearchBattle", Action("enableNaviFlg_Edge") > 0 ? 2 : 0);
-        SetCell(row, "useFall_onNormalCaution", Action("enableNaviFlg_EdgeOrdinary") > 0 ? 2 : 0);
+        SetCell(row, "useFall_onNormalCaution", Action("enableNaviFlg_reserve0") > 0 ? 2 : 0);
     }
 
     private static PARAM.Cell? Cell(PARAM.Row row, string name) =>
