@@ -32,6 +32,16 @@ int main(void)
     CHECK(dks_souls_line("other\t5") == 0);
     CHECK(dks_souls_line("") == 0);
 
+    /* The light that goes along with the player: 300 in both games' code, DS3's here under 900000300 (0x35A4EA2C). */
+    static const uint8_t er_light[DKS_LIGHT_CODE_SIZE] =
+        {0xC7, 0x01, 0x2C, 0x01, 0x00, 0x00, 0x48, 0x8B, 0xC1, 0xC3, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC};
+    static const uint8_t ds3_light[DKS_LIGHT_CODE_SIZE] =
+        {0xC7, 0x01, 0x2C, 0xEA, 0xA4, 0x35, 0x48, 0x8B, 0xC1, 0xC3, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC};
+    dks_light_code(er_light, 900000300u, code);
+    CHECK(memcmp(code, ds3_light, sizeof code) == 0);
+    CHECK(dks_light_line("player light\t900000300\r\n") == 900000300u);
+    CHECK(dks_light_line("souls\t900000050") == 0 && dks_souls_line("player light\t900000300") == 0 && dks_light_line("player light") == 0);
+
     /* The wet look's function: with DS3's rows, 1-4 are looked up 30 higher, anything else as it is. */
     uint8_t wet[DKS_WET_CODE_SIZE] = {
         0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0xC7, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0x48,

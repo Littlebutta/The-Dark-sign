@@ -1,3 +1,4 @@
+using System.Text.Json;
 using SoulsFormats;
 
 namespace DarkSign.Porter;
@@ -307,9 +308,11 @@ public static class EffectSelfTest
               && ParamDefaults.Int(scythe, "residentSfxId_1") == FxrPort.IdBase + 303151 && ParamDefaults.Int(scythe, "residentSfx_DmyId_1") == 300,
             "resident effects: Friede's Great Scythe keeps DS3's always-on frost on its main scythe");
         // What the program plays by itself: the DLL's list, only with both of the souls effects next to each other.
-        Check(ProgramEffects.Lines(new Dictionary<int, int> { [50] = FxrPort.IdBase + 50, [51] = FxrPort.IdBase + 51 }, wetLook: true, falls: true) is ["souls\t900000050", "wet\t30", "falls\t900210"]
+        Check(ProgramEffects.Lines(new Dictionary<int, int> { [50] = FxrPort.IdBase + 50, [51] = FxrPort.IdBase + 51, [300] = FxrPort.IdBase + 300 }, wetLook: true, falls: true)
+                  is ["souls\t900000050", "player light\t900000300", "wet\t30", "falls\t900210"]
+              && ProgramEffects.Wanted.Contains(300)
               && ProgramEffects.Lines(new Dictionary<int, int> { [50] = FxrPort.IdBase + 50 }, wetLook: false, falls: false).Count == 0,
-            "program effects: DS3's souls flying to the player are listed for the DLL when both their effects were converted");
+            "program effects: DS3's souls flying to the player are listed for the DLL when both their effects were converted, and DS3's light that goes along with the player");
         GroundMarksSelfTest.Run(Check);
         // Wet, muddy, frosted and iron bodies: DS3's rows beside Elden Ring's, and the effects that paint them.
         var ds3Wet = Param([.. new[] { "R1", "G1", "B1", "R2", "G2", "B2", "WetCorrection" }.Select(f => (f, U8)), .. new[] { "Alpha1", "Alpha2", "WetRate" }.Select(f => (f, F32))]);
@@ -656,6 +659,20 @@ public static class EffectSelfTest
         Check(torch is [{ } t] && Near(t.Shine / t.Strength, 3 * 0.25f), "lights: a highlight of its own strength (the torches': three times the light) keeps it");
         Check(asRead is [{ } r] && Near(r.Strength, 10) && Near(r.Adaptation, 0) && Near(r.Falloff, 0.01f) && Near(r.Volume, 0),
             $"lights: an effect not named in map.lights keeps the light as converted: {string.Join(" ", asRead.Select(x => x.ToString()))}");
+        // The light on the player (ProgramEffects): DS3's strength and highlight, hung where DS3's is from Elden Ring's dummy poly,
+        // 1.25 m high and 0.4 m in front; other effects stay where they are.
+        var moves = JsonSerializer.Serialize(ProgramEffects.Moves);
+        string withMoves = $"{portLights[..^1]},\"move\":{moves}}}";
+        var ds3PlayerLight = js.PlacedLightSample(300, [0, 0.75f, -0.1f]);
+        var playerLight = js.Convert(ds3PlayerLight, 900000300, withMoves);
+        static bool At(float[]? at, float x, float y, float z) => at is { Length: 3 } && Math.Abs(at[0] - x) < 1e-4f && Math.Abs(at[1] - y) < 1e-4f && Math.Abs(at[2] - z) < 1e-4f;
+        Check(At(js.PlaceOfConverted(playerLight), 0, 1.25f - 1.347f, 0.4f) && At(js.PlaceOfConverted(js.Convert(ds3PlayerLight, 900000301, portLights)), 0, 0.75f, -0.1f)
+              && At(js.PlaceOfConverted(js.Convert(js.PlacedLightSample(300, null), 900000300, withMoves)), 0, 0.5f - 1.347f, 0.5f)
+              && At(js.PlaceOfConverted(js.Convert(js.PlacedLightSample(301, [0, 0.75f, -0.1f]), 900000301, withMoves)), 0, 0.75f, -0.1f),
+            $"player light: hangs where DS3's does, 1.25 m high and 0.4 m in front ({string.Join(" ", js.PlaceOfConverted(playerLight) ?? [])})");
+        Check(js.LightsOfConverted(playerLight) is [{ } pl] && Near(pl.Strength * 3 / 255, 0.3f * EffectStrength.LightOf(null)) && Near(pl.Shine / pl.Strength, 0.25f / 3)
+              && Near(pl.Radius, 2.5f) && Near(pl.Adaptation, 0) && Near(pl.Volume, 0),
+            $"player light: 0.3 of a map lamp of strength 1, its highlight a third of that, reach 2.5 m ({string.Join(" ", js.LightsOfConverted(playerLight).Select(x => x.ToString()))})");
         var glowOnly = js.LightsOfConverted(js.Convert(js.FlameSample(839011, 5, 1, 0.6f, 0.3f, false), 900839011, $"{{{noSounds},\"lights\":{{\"all\":1}},\"strength\":{{\"all\":0.8715}}}}"));
         Check(glowOnly.Length == 0, "lights: an effect without a light gets none");
         // Spot lights (Friede's hall windows, f845210/f845211): the same strength, and a glow in the air that draws the

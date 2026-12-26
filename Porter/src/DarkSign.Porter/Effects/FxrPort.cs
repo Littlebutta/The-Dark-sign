@@ -248,6 +248,7 @@ public static partial class FxrPort
             ["lights"] = lightStrengths,
             ["strength"] = strengths,
             ["litModels"] = litModels,
+            ["move"] = ProgramEffects.Moves,
             ["held"] = stoppable,
             ["sfx"] = effects.Keys.ToDictionary(id => id.ToString(), id => IdBase + id),
             [((int)Kind.Texture).ToString()] = textures.ToDictionary(t => t.Key.ToString(), t => t.Value),
@@ -669,6 +670,14 @@ public static partial class FxrPort
         /// <summary>For the self-tests: a DS3 effect with a billboard in each blend mode, a heat shimmer, a blur and two models, all at strength 2.</summary>
         public byte[] StrengthSample(int id, int texture, int[] blendModes, int model, int model2) =>
             (byte[])_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("strengthSample"), id, texture, JsonSerializer.Serialize(blendModes), model, model2).ToObject()!;
+
+        /// <summary>For the self-tests: a DS3 effect as the program's light on the player, its node at this place, or without one.</summary>
+        public byte[] PlacedLightSample(int id, float[]? at) =>
+            (byte[])_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("placedLightSample"), id, at is null ? null : _engine.Evaluate(JsonSerializer.Serialize(at))).ToObject()!;
+
+        /// <summary>For the self-tests: where a converted (Elden Ring) effect's first node hangs, or null.</summary>
+        public float[]? PlaceOfConverted(byte[] bytes) =>
+            JsonSerializer.Deserialize<float[]>(_engine.Invoke(_engine.Modules.Import("./fxr-port.js").Get("placeOfConverted"), _engine.Intrinsics.Uint8Array.Construct(bytes)).AsString());
 
         /// <summary>For the self-tests: the strengths (rgbMultiplier) of a converted effect's actions, in order.</summary>
         public float[] StrengthsOfConverted(byte[] bytes) =>

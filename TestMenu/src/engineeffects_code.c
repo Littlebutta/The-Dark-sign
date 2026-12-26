@@ -19,6 +19,13 @@ void dks_souls_code(uint32_t effect, uint8_t code[DKS_SOULS_CODE_SIZE])
         code[4 + i] = (uint8_t)(effect >> (8 * i));
 }
 
+void dks_light_code(const uint8_t original[DKS_LIGHT_CODE_SIZE], uint32_t effect, uint8_t code[DKS_LIGHT_CODE_SIZE])
+{
+    memcpy(code, original, DKS_LIGHT_CODE_SIZE);
+    for (int i = 0; i < 4; i++)
+        code[2 + i] = (uint8_t)(effect >> (8 * i));
+}
+
 static const uint8_t wet_function[DKS_WET_CALL + 1] = {
     0x40, 0x53,                                     /* push rbx                  */
     0x48, 0x83, 0xEC, 0x20,                         /* sub rsp, 20h              */
@@ -105,4 +112,9 @@ uint8_t dks_wet_line(const char *line)
 uint32_t dks_souls_line(const char *line)
 {
     return number_of(line, "souls", 1000000000ul);
+}
+
+uint32_t dks_light_line(const char *line)
+{
+    return number_of(line, "player light", 1000000000ul);
 }

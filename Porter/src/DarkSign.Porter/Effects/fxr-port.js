@@ -1,5 +1,5 @@
 // DarkSign porter adapter for @cccode/fxr: reads a DS3 effect, renumbers it and its resources, writes it for Elden Ring.
-import { FXR, Game, ProxyNode, GenericNode, NodeType, Action, SFXReference, BasicNode, BillboardEx, NodeSound, BlendMode, PointLight, SpotLight, Distortion, RadialBlur, Model, anyValueMult } from './fxr.js';
+import { FXR, Game, ProxyNode, GenericNode, NodeType, Action, SFXReference, BasicNode, BillboardEx, NodeSound, BlendMode, PointLight, SpotLight, Distortion, RadialBlur, Model, StaticNodeTransform, RandomNodeTransform, anyValueMult } from './fxr.js';
 
 export function inspect(bytes) {
   const fxr = FXR.read(bytes, Game.DarkSouls3);
@@ -63,12 +63,15 @@ function audios(node) {
 //        "held": DS3 sounds that stay held although "once" is set,
 //        "strength": how bright an effect is drawn over DS3 { DS3 effect ID or "all": strength } (EffectStrength.cs),
 //        "lights": how strong the point lights it carries are over DS3's, the same way,
-//        "litModels": DS3 models with lit materials only }
+//        "litModels": DS3 models with lit materials only,
+//        "move": effects that hang elsewhere, for the ones the program plays on a dummy poly that isn't where DS3's is
+//                { DS3 effect ID: [x, y, z] in metres } (ProgramEffects.cs) }
 export function convert(bytes, newId, mapJson) {
   const map = JSON.parse(mapJson);
   const fxr = FXR.read(bytes, Game.DarkSouls3);
   const strength = map.strength?.[fxr.id] ?? map.strength?.all ?? 1;
   const lightStrength = map.lights?.[fxr.id] ?? map.lights?.all;
+  const id = fxr.id;
   fxr.id = newId;
   // A node's sound (action 75: sound, a number, a flag). With the flag set the sound runs for as long as the node
   // lives; Elden Ring ends it with the sound's Stop event when the node is gone (inferred: see FxrPort's
@@ -96,6 +99,7 @@ export function convert(bytes, newId, mapJson) {
     for (const action of fxr.root.walkActions())
       if (action instanceof PointLight) erLight(action, lightStrength);
       else if (action instanceof SpotLight) erSpot(action, lightStrength);
+  if (map.move?.[id]) for (const node of fxr.root.nodes) move(node, map.move[id]);
   // Before the models are renumbered: map.litModels has DS3's numbers.
   if (strength !== 1)
     for (const action of fxr.root.walkActions())
@@ -113,6 +117,21 @@ export function convert(bytes, newId, mapJson) {
     }
   }
   return new Uint8Array(fxr.toArrayBuffer(Game.EldenRing));
+}
+
+// Moves a node and all it holds: its own place where it has one, else (a node that only picks among its children by distance)
+// that of each of its children.
+function move(node, by) {
+  const configs = (node.configs ?? []).filter(c => 'nodeTransform' in c);
+  if (configs.length === 0) {
+    for (const child of node.nodes ?? []) move(child, by);
+    return;
+  }
+  for (const config of configs) {
+    const at = config.nodeTransform;
+    if (at instanceof StaticNodeTransform || at instanceof RandomNodeTransform) at.offset = at.offset.map((v, i) => v + by[i]);
+    else config.nodeTransform = new StaticNodeTransform({ offset: by });
+  }
 }
 
 // Whether an action draws in its own light and so takes the effects' strength (EffectStrength.cs says why). Every action DS3's
@@ -222,6 +241,22 @@ export function spotSample(id) {
     near: 0.48, far: 48, radiusX: 40, radiusY: 52,
   })]));
   return new Uint8Array(fxr.toArrayBuffer(Game.DarkSouls3));
+}
+
+// For the self-tests: a DS3 effect as the program's light on the player (f000000300): one point light, 0.3 strong with a
+// highlight of 0.1, in a node of its own at this place (none without one).
+export function placedLightSample(id, at) {
+  const fxr = new FXR(id);
+  const light = new PointLight({ radius: 2.5, unk_ds3_p2_0: 1, separateSpecular: true,
+    diffuseColor: [225 / 255, 1, 245 / 255, 3 / 255], specularColor: [225 / 255, 1, 245 / 255, 1 / 255] });
+  fxr.root.nodes.push(new BasicNode(at ? [new StaticNodeTransform({ offset: at }), light] : [light]));
+  return new Uint8Array(fxr.toArrayBuffer(Game.DarkSouls3));
+}
+
+// For the self-tests: where the first node of a converted (Elden Ring) effect hangs, or null.
+export function placeOfConverted(bytes) {
+  const at = FXR.read(bytes, Game.EldenRing).root.nodes[0].configs[0].nodeTransform;
+  return JSON.stringify(at.offset ?? null);
 }
 
 // For the self-tests: the point and spot lights of a converted (Elden Ring) effect, with each value at its largest.
