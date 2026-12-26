@@ -37,10 +37,10 @@ public static class PeoplePoses
     /// of the numbers the scripts use were laid over each other (26 Dec 2026, the average difference of all bones): 60060,
     /// 60070, 60080, 60210, 60230, 60231, 60380, 60800, 69001 and 69003 are the same motion (0 to 4 degrees) and keep
     /// Elden Ring's, but the player's pull at the sword in Gundyr (60750) is 31 degrees off, Elden Ring's 69002 plays 67100
-    /// (28 degrees off), and its 90300 and 90400 are states with no animation. 63010 (leaving a world, 26 degrees off) stays Elden Ring's: its
+    /// (28 degrees off), and its 60220 (a lever), 90300 and 90400 are states with no animation. 63010 (leaving a world, 26 degrees off) stays Elden Ring's: its
     /// own scripts and effects go with it. Neither game has anything from 94000 to 97999.
     /// </summary>
-    public static readonly IReadOnlyDictionary<int, int> OwnNumbers = new Dictionary<int, int> { [60750] = 95750, [69002] = 95002, [90300] = 95300, [90400] = 95400 };
+    public static readonly IReadOnlyDictionary<int, int> OwnNumbers = new Dictionary<int, int> { [60220] = 95220, [60750] = 95750, [69002] = 95002, [90300] = 95300, [90400] = 95400 };
 
     /// <summary>The number a DS3 animation of the human body has in the port.</summary>
     public static int Number(int ds3) => OwnNumbers.GetValueOrDefault(ds3, ds3);
