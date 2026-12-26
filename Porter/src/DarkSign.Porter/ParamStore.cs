@@ -7,6 +7,7 @@ namespace DarkSign.Porter;
 public sealed class ParamStore
 {
     private readonly Dictionary<string, PARAM> _params = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> _misplaced = new(StringComparer.OrdinalIgnoreCase); // rows out of order as read
     private readonly Dictionary<string, BinderFile> _files = new(StringComparer.OrdinalIgnoreCase);
     private readonly PorterGame _game;
     private readonly ExternalData _data;
@@ -163,6 +164,7 @@ public sealed class ParamStore
         var names = _data.ParamNames(_game, name);
         if (names is not null)
             ApplyNames(param, names);
+        _misplaced[name] = Misplaced(param, out int twice) + twice;
         _params[name] = param;
         return param;
     }
@@ -182,6 +184,7 @@ public sealed class ParamStore
         if (param.DetectedSize is <= 0 or > int.MaxValue)
             throw new InvalidDataException($"{_game.ShortName} {name}: the size of its rows can't be told ({param.Rows.Count} rows).");
         param.ApplyParamdef(PlainDef(param));
+        _misplaced[name] = Misplaced(param, out int twice) + twice;
         _params[name] = param;
         return param;
     }
@@ -204,6 +207,9 @@ public sealed class ParamStore
     {
         foreach (var (name, param) in _params)
             _files[name].Bytes = param.Write();
+        foreach (var (name, param) in _params)
+            if (Misplaced(param, out int twice) is var at && at + twice > _misplaced[name])
+                Console.WriteLine($"params: FAIL {name}: {at} row(s) stand before a lower ID and {twice} ID(s) stand twice; the game searches a table by halves, so some rows are never found. Sort the rows by ID after adding to them.");
         if (_params.TryGetValue("SpEffectParam", out var effects) && ParamDefaults.Blank(effects) is { Count: > 0 } blank)
             Console.WriteLine($"params: FAIL {blank.Count} SpEffects are blank rows, whoever wears one takes and deals no damage: {string.Join(" ", blank.Take(10))}. Start new rows with ParamDefaults.Fill");
         if (_game == PorterGame.EldenRing)
@@ -217,6 +223,23 @@ public sealed class ParamStore
             RegulationDecryptor.EncryptDS3Regulation(path, Regulation);
         else
             WriteErRegulation(path, Regulation.Write(new DCX.NoCompressionInfo()), Regulation.Compression);
+    }
+
+    /// <summary>
+    /// How many rows stand before a row with a lower ID, and how many repeat the ID before them. Elden Ring looks a row up
+    /// by halving the table, so it misses rows that are out of order. The game's own PhantomParam has one such row, so
+    /// <see cref="Save"/> only names tables with more of them than they were read with.
+    /// </summary>
+    internal static int Misplaced(PARAM param, out int twice)
+    {
+        int before = 0;
+        twice = 0;
+        for (int i = 1; i < param.Rows.Count; i++)
+            if (param.Rows[i].ID < param.Rows[i - 1].ID)
+                before++;
+            else if (param.Rows[i].ID == param.Rows[i - 1].ID)
+                twice++;
+        return before;
     }
 
     // SoulsFormats' own regulation encryption (AES with the game's key), without its compression: the regulation's DCX

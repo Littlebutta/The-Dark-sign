@@ -477,6 +477,7 @@ public static partial class MapPortChecks
         def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s16, "BgmPlaceInfo"));
         def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.s16, "EnvPlaceInfo"));
         def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, MapSight.Field));
+        def.Fields.Add(new PARAMDEF.Field(def, PARAMDEF.DefType.u8, MapSoundPlace.NoCliffWindField));
         var param = new PARAM { ParamType = def.ParamType, Rows = [] };
         param.ApplyParamdef(def);
         void Add(int id, uint travel, short bgm, short env)
@@ -518,6 +519,10 @@ public static partial class MapPortChecks
         Expect(new[] { 11700000, 19700000, 45000000, 45030000, 45040000 }.All(id => Convert.ToInt32(param[id]![MapSight.Field].Value) == MapSight.Always)
                && Convert.ToInt32(param[0]![MapSight.Field].Value) == 0 && param[38130000] is null, "enemies see as far at night as by day on every ported map, and nowhere else is changed");
         Expect(MapSight.Apply(param, slots).Contains("0 went by"), "a second run changes no sight");
+        param[45000000]![MapSoundPlace.NoCliffWindField].Value = (byte)1;
+        var wind = MapSoundPlace.NoCliffWind(param, slots);
+        Expect(wind.Contains("at the cliffs of 3 (m19_70_00_00 m11_70_00_00 m45_03_00_00)") && MapSoundPlace.NoCliffWind(param, slots).EndsWith("at the cliffs of 0")
+               && Convert.ToInt32(param[0]![MapSoundPlace.NoCliffWindField].Value) == 0, "no wind of Elden Ring's at a ported map's cliffs: " + wind);
         // The sizes the game reads survive a write.
         var back = PARAM.Read(param.Write());
         back.ApplyParamdef(def);
