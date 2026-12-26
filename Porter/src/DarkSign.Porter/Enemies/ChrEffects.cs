@@ -829,8 +829,9 @@ public sealed class ChrEffects
     /// <summary>
     /// The distance past which Elden Ring switches all of a character's sounds off (NpcParam enableSoundObjDist and 10 m
     /// more, +0x3f8f44; 0 and less: never). DS3 has no such thing: each sound is heard as far as its event says. Up to
-    /// PR #719 a ported row kept its template's, 50 m on three characters of four, while DS3's attacks and cries carry
-    /// 79 m and those of its largest (c5260, c6280) 160 to 300. The template's stays where it is farther.
+    /// PR #719 a ported row kept its template's, at most 50 m on 100 of 171 characters (the Ancient Wyvern, Corrupted
+    /// Gundyr, the Demon in Pain), while many of DS3's attacks and cries carry 79 m and those of its largest (c5260,
+    /// c6280) 160 to 300. The template's stays where it is farther.
     /// </summary>
     internal static float SoundReach(float template, float ds3) =>
         template <= 0 ? template : ds3 >= SoundPort.Everywhere ? -1 : Math.Max(template, ds3);
