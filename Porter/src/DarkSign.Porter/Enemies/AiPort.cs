@@ -170,7 +170,8 @@ public sealed class AiPort
     private readonly bool _pathActs;
 
     private const int BackToChest = 11710;
-    private readonly bool _mimicsReturn, _idles, _fights, _finds, _passed, _summonsStay;
+    private readonly bool _mimicsReturn, _idles, _fights, _finds, _passed, _summonsStay, _reacts;
+    private readonly List<string> _listedOnly = [];
 
     /// <param name="erCommon">Elden Ring's aicommon.luabnd.</param>
     /// <param name="erHas">Whether Elden Ring's archives hold this path (for free goal numbers).</param>
@@ -198,7 +199,14 @@ public sealed class AiPort
             if (erCommon.Files.FirstOrDefault(f => ItemText.Leaf(f.Name).Equals(leaf, StringComparison.OrdinalIgnoreCase)) is not { } file || !HksChunk.Is(file.Bytes))
                 return new bool[rules.Length];
             var script = HksChunk.Read(file.Bytes);
+            var before = LuaCheck.Refused(script).ToHashSet();
             var taught = rules.Select(rule => rule(script)).ToArray();
+            // A file the game would refuse stays as Elden Ring ships it: without it none of its enemies would do anything.
+            if (LuaCheck.Refused(script).FirstOrDefault(r => !before.Contains(r)) is { } refused)
+            {
+                _refused.Add($"{leaf}, left as it was: {refused}");
+                return new bool[rules.Length];
+            }
             if (taught.Contains(true))
                 file.Bytes = script.Write();
             return taught;
@@ -210,6 +218,7 @@ public sealed class AiPort
         // but its own row of that number is something else that nothing gives, so it is asked about the ported one.
         var idling = Teach(IdleActs.Leaf, idle => RenumberSpEffectIds(idle, id => id == BackToChest ? ChrEffects.SpEffectId(id) : null, null, out _) > 0, IdleActs.Patch);
         (_mimicsReturn, _idles) = (idling[0], idling[1]);
+        _reacts = Teach(Reactions.Leaf, Reactions.Patch)[0];
         foreach (var f in erCommon.Files)
         {
             _erLeaves.Add(ItemText.Leaf(f.Name));
@@ -607,7 +616,11 @@ public sealed class AiPort
     private (int? Er, string Note) PortLogicUncached(int ds3Logic)
     {
         var name = _ds3Logics.FirstOrDefault(l => (int)l.Value == ds3Logic).Key;
-        if (name is not null && _erLogics.TryGetValue(name, out var same) && (int)same == ds3Logic)
+        // Elden Ring's list still names logics it has no script for: DS3's Massive Giant Slaves (302100, the two in the
+        // Cathedral of the Deep) were left to one, had no logic at all and only stood there. Those are DS3's to bring.
+        bool listed = name is not null && _erLogics.TryGetValue(name, out var same) && (int)same == ds3Logic,
+            scripted = _erHas(LogicPath(ds3Logic)) || _erLeaves.Contains($"{ds3Logic:D6}_logic.lua");
+        if (listed && scripted)
             return (ds3Logic, "");
         var script = _ds3.FirstOrDefault(s => s.Leaf.Equals($"{ds3Logic:D6}_logic.lua", StringComparison.OrdinalIgnoreCase))
                      ?? _ds3.FirstOrDefault(s => s.Info.Any(g => g.ID == ds3Logic && g.LogicInterrupt));
@@ -615,13 +628,15 @@ public sealed class AiPort
             return (null, $"no DS3 script for logic {ds3Logic}");
         if (Clash(script) is { } clash)
             return (null, $"{script.Leaf} would replace Elden Ring's {clash}");
-        if (name is not null && _erLogics.ContainsKey(name))
+        if (name is not null && _erLogics.ContainsKey(name) && !listed)
             return (null, $"Elden Ring's {name} is another logic");
         int er = ds3Logic;
-        if (_takenLogics.Contains(er) || _erHas(LogicPath(er)))
+        if (listed)
+            _listedOnly.Add($"{name}={er}");
+        else if (_takenLogics.Contains(er) || _erHas(LogicPath(er)))
             er = Enumerable.Range(FirstRemapped, LastRemapped - FirstRemapped + 1).First(n => !_takenLogics.Contains(n) && !_erHas(LogicPath(n)));
         _takenLogics.Add(er);
-        if (name is not null)
+        if (name is not null && !listed)
             _newLogics[name] = er;
         Needs(script);
         if (script.Reads.Contains(OwnLogic.Shared) && OwnLogic.Calls.All(_erFunctions.ContainsKey))
@@ -700,6 +715,10 @@ public sealed class AiPort
                 && _ds3Goals.TryGetValue(g, out var named)
                 && _ds3.FirstOrDefault(d => !d.Common && d != self && d.Defines.Contains(g)) is { } definer)
                 ShareGoal(definer, (int)named, g, self.Leaf);
+            // ... or that one of DS3's common scripts defines (the bow goal of the knights of Lothric Castle). The number
+            // alone, which every script that names it can read, isn't the goal.
+            else if (self is not null && !_erGoals.ContainsKey(g) && _ds3Library.TryGetValue(g, out var common) && common != self && common.Defines.Contains(g) && !self.Defines.Contains(g))
+                AddLibrary(common);
             if (!own.Contains(g) && Differs(g) && LiftRenamed(g))
                 continue;
             if (own.Contains(g) || Defined(g))
@@ -966,7 +985,7 @@ public sealed class AiPort
         var map = ids.GroupBy(i => i.Ds3).ToDictionary(g => g.Key, g => g.First().Er);
         string dir = $@"N:\GR\data\INTERROOT_win64\script\ai\out\each\{stem}\{stem}";
         var bnd = NewBinder();
-        bnd.Files.Add(Flagged(path, bnd, new BinderFile(SoulsFormats.Binder.FileFlags.Flag1, 1000, dir + ".lua", Renumbered(s.File.Bytes, s.Leaf))));
+        bnd.Files.Add(Flagged(path, bnd, new BinderFile(SoulsFormats.Binder.FileFlags.Flag1, 1000, dir + ".lua", Checked(Renumbered(s.File.Bytes, s.Leaf), s.Leaf))));
         var gnl = new LUAGNL(false, true);
         gnl.Globals.AddRange(s.AssignOrder);
         bnd.Files.Add(new BinderFile(SoulsFormats.Binder.FileFlags.Flag1, 1000000, dir + ".luagnl", gnl.Write()));
@@ -1333,7 +1352,7 @@ public sealed class AiPort
             .OrderBy(s => _battleScripts[s].Path, StringComparer.Ordinal).ToList();
         var outputs = _outputs.Select(o => (o.Path, o.Bytes())).ToList();
         var orders = MarchingOrders();
-        if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0 && shared.Count == 0 && orders.Count == 0 && !_pathActs && !_mimicsReturn && !_fights && !_finds && !_passed)
+        if (_newGoals.Count == 0 && _newLogics.Count == 0 && _libraries.Count == 0 && _liftedNames.Count == 0 && shared.Count == 0 && orders.Count == 0 && !_pathActs && !_mimicsReturn && !_fights && !_finds && !_passed && !_idles && !_reacts)
             return outputs;
         var bnd = _erCommon;
         var goalFile = bnd.Files.First(f => ItemText.Leaf(f.Name).Equals("goal_list.lua", StringComparison.OrdinalIgnoreCase));
@@ -1423,6 +1442,8 @@ public sealed class AiPort
             }
             infoFile.Bytes = _erInfo.Write();
         }
+        foreach (var f in bnd.Files)
+            Checked(f.Bytes, ItemText.Leaf(f.Name));
         outputs.Add((CommonPath, Compress(bnd.Write())));
         return outputs;
     }
@@ -1450,6 +1471,16 @@ public sealed class AiPort
 
     private readonly List<string> _orderNotes = [];
 
+    /// <summary>Notes what the game would refuse of a script the port writes (<see cref="LuaCheck"/>); hands the script on as it is.</summary>
+    private byte[] Checked(byte[] script, string leaf)
+    {
+        if (HksChunk.Is(script) && LuaCheck.Refused(HksChunk.Read(script)).FirstOrDefault() is { } refused)
+            _refused.Add($"{leaf}: {refused}");
+        return script;
+    }
+
+    private readonly SortedSet<string> _refused = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Work\reports\enemy-ai.tsv: one line per ported NpcThinkParam row, then what was added and what is missing.</summary>
     public IEnumerable<string> ReportLines()
     {
@@ -1471,16 +1502,21 @@ public sealed class AiPort
                      (_leapsLeft > 0 ? $"; {_leapsLeft} of a shape the port can't replace (HksChunk.CallInstead): a strong attack where they stand" : "");
         yield return _pathActs ? "# DS3's acts for a way that ends short of the target (wait, walk about) added to Elden Ring's shared scripts"
             : $"# {PathActs.Leaf} doesn't hold the functions expected: enemies that can't reach their target carry on as if they could";
-        yield return _fights ? "# DS3's enemies turn back from a chase by their own row's distances, and its giant crabs leave you alone on dry land until they are hurt (added to Elden Ring's shared fight logic)"
+        yield return _fights ? "# DS3's enemies turn back from a chase by their own row's distances, and its giant crabs leave you alone on dry land until they are hurt, and without a target they look again after their row's time (mostly a second), not after thirty (added to Elden Ring's shared fight logic)"
             : $"# FAIL {PathActs.Leaf}: Elden Ring's shared fight logic isn't the one expected, DS3's enemies chase you as far as Elden Ring's do and its giant crabs come for you on dry land too";
-        yield return _finds ? "# DS3's enemies that see you from farther away than they fight walk up, run up, stare or back away (added to Elden Ring's shared fight logic)"
+        yield return _finds ? "# DS3's enemies that see you from farther away than they fight walk up, run up, stare or back away, and they do DS3's about a noise or a target they remember (added to Elden Ring's shared fight logic)"
             : $"# FAIL {PathActs.Leaf}: Elden Ring's shared fight logic isn't the one expected, DS3's enemies do nothing about you until you are near enough to fight";
         yield return _passed ? "# DS3's enemies below a ledge you stand on stay there instead of running for cover or charging when hit, and the map script's orders reach their own scripts, not Elden Ring's shared one"
             : $"# FAIL {PathActs.Leaf}, {OnlyEldenRing.TopLeaf} or {OnlyEldenRing.CommonLogicLeaf} isn't the one expected: DS3's enemies below a ledge run for cover or charge when hit, or walk home when their map's script gives them an order";
         yield return _mimicsReturn ? $"# mimics left alone go back into their chest: Elden Ring's shared idle script asks about the ported mark ({BackToChest})"
             : $"# FAIL {IdleActs.Leaf} doesn't ask about {BackToChest}: mimics left alone don't go back into their chest";
-        yield return _idles ? "# DS3's enemies without a fight keep close to their place in a marching group, leave it when their map's script tells them to and wander no farther than DS3's (added to Elden Ring's shared idle script)"
+        yield return _idles ? "# DS3's enemies without a fight keep close to their place in a marching group, leave it when their map's script tells them to and wander no farther than DS3's, and settle where a way home ends short (added to Elden Ring's shared idle script)"
             : $"# FAIL {IdleActs.Leaf} isn't the one expected: DS3's enemies march by fits and starts, stay in their group when their map's script sends them away and wander 12 m from their spot";
+        yield return _refused.Count == 0 ? "# Every script passes the check Elden Ring does when it loads it"
+            : $"# FAIL {_refused.Count} scripts Elden Ring refuses to load, their enemies stand still: {string.Join("; ", _refused)}";
+        yield return _reacts ? "# DS3's enemies that change their plan in answer to something begin the new one at once, also where their script calls it no answer (added to Elden Ring's shared goal script)"
+            : $"# FAIL {Reactions.Leaf} isn't the one expected: some of DS3's enemies finish what they were doing before they react";
+        yield return $"# {_listedOnly.Count} logics Elden Ring lists but has no script for, brought from DS3: {string.Join(", ", _listedOnly)}";
         yield return $"# {_orderNotes.Count} DS3 marching orders of groups added to aicommon: {string.Join(", ", _orderNotes)}";
         yield return $"# {_sharedNotes.Count} goals another script switches to, also loaded with aicommon: {string.Join(", ", _sharedNotes)}";
         yield return $"# {_newGoals.Count} goal numbers added to goal_list: {string.Join(", ", _newGoals.OrderBy(g => g.Value).Select(g => $"{g.Key}={g.Value}"))}";
@@ -1615,7 +1651,19 @@ public sealed class AiPort
             var to = row.Cells[at];
             if (cell.Value is byte[] || to.Value is byte[] || IsDecimal(cell.Value) != IsDecimal(to.Value))
                 continue;
-            try { to.Value = Convert.ChangeType(cell.Value, to.Value.GetType()); }
+            try
+            {
+                to.Value = (cell.Value, to.Value) switch
+                {
+                    // The same bytes where only the sign is another: DS3's -1 in a distance is Elden Ring's 65535, no limit
+                    // (Irithyll's Fire Witches never turn back from a chase). It didn't fit, so the template's stayed.
+                    (short v, ushort) => unchecked((ushort)v),
+                    (ushort v, short) => unchecked((short)v),
+                    (sbyte v, byte) => unchecked((byte)v),
+                    (byte v, sbyte) => unchecked((sbyte)v),
+                    _ => Convert.ChangeType(cell.Value, to.Value.GetType()),
+                };
+            }
             catch (Exception e) when (e is InvalidCastException or OverflowException or FormatException) { }
         }
     }
