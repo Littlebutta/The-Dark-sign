@@ -15,8 +15,9 @@ namespace DarkSign.Porter.Enemies;
 /// <item><b>Keeping its place in the group:</b> a DS3 member who has fallen a metre behind walks until he is within 0.1 m of his
 /// place, and faces it while he stands. Elden Ring's stop at 1 m, where they started from, so they walked and stood by turns.</item>
 /// <item><b>A place it can't get to:</b> when a way ends short (a place in the group beside a wall, a route's point off the
-/// floor), DS3's leader takes no notice and its members set out for their place again. Elden Ring's stand there from then
-/// on, or walk about, and with the leader the whole group.</item>
+/// floor), DS3's leader takes no notice and its members set out for their place again. Elden Ring's stand there for a while,
+/// or walk about, and with the leader the whole group. One without a group makes the place where the way ended its home in
+/// DS3 and stands or walks about there until it is loaded anew; Elden Ring's forgets it and tries the same way again.</item>
 /// <item><b>Wandering:</b> enemies that walk about near their spot (move type 6) turn back 5 m from it in DS3, 12 m in Elden
 /// Ring; and one that stands goes back to its spot from 5 m away, not 2 m.</item>
 /// </list>
@@ -27,14 +28,14 @@ public static class IdleActs
     private const int LeftGroup = 5002;
     private const double Place = 0.1, FromHome = 5, FromHomeEr = 2, WanderEr = 12;
     private const string Own = "Elden Ring's own";
-    private const uint OpMove = 0, OpLoadK = 1, OpSelf = 11, OpLe = 23;
+    private const uint OpMove = 0, OpLoadK = 1, OpSelf = 11, OpLe = 23, OpCall = 25;
 
     /// <summary>Whether every place was found; nothing is changed otherwise.</summary>
     public static bool Patch(HksChunk idle)
     {
         var functions = idle.GlobalFunctions();
         if (!functions.TryGetValue("NonBattleAct_Activate", out var starts) || !functions.TryGetValue("NonBattleAct_Common", out var alone)
-            || !functions.TryGetValue("NonBattleAct_Interupt", out var ends) || !LuaCode.Fits(starts, 8) || !LuaCode.Fits(alone, 5) || !LuaCode.Fits(ends, 5))
+            || !functions.TryGetValue("NonBattleAct_Interupt", out var ends) || !LuaCode.Fits(starts, 8) || !LuaCode.Fits(alone, 5) || !LuaCode.Fits(ends, 6))
             return false;
 
         // The first question about a group, and what is done without one.
@@ -49,11 +50,13 @@ public static class IdleActs
             distance = alone.Instructions.FindLastIndex(i => OnlyEldenRing.Method(alone, i) == "GetMovePointEffectRange"),
             stands = Next(alone, distance, i => HksChunk.Op(i) == OpLoadK && alone.Constants[HksChunk.Bx(i)].AsNumber == FromHomeEr);
         // if ai:IsInterupt(a way that ended short) then (stand or walk about from now on) goal:ClearSubGoal() ai:Replaning() return true end
+        // and where the first script forgets that it did: ai:SetStringIndexedNumber(that note, 0).
+        int forgets = Next(starts, 0, i => OnlyEldenRing.Method(starts, i) == "SetStringIndexedNumber");
         int ended = Next(ends, 0, i => OnlyEldenRing.Global(ends, i) == "INTERUPT_MovedEnd_OnFailedPath") + 3,
             again = Next(ends, Next(ends, ended, i => OnlyEldenRing.Method(ends, i) == "SetNonBattleWalkAroundMode"),
                 i => HksChunk.Op(i) == OpSelf && HksChunk.C(i) >= FirstConstant && ends.Constants[HksChunk.C(i) - FirstConstant].AsString == "ClearSubGoal");
         if (new[] { group, march, faces, near, wander, distance, stands }.Any(i => i < 0) || without < near || HksChunk.Op(alone.Instructions[wander + 1]) != OpJmp
-            || ended < 3 || again < 0 || HksChunk.Op(ends.Instructions[ended]) != OpJmp || OnlyEldenRing.Method(ends, ends.Instructions[ended + 1]) is null)
+            || ended < 3 || again < 0 || forgets < 0 || HksChunk.Op(starts.Instructions[forgets + 3]) != OpCall || HksChunk.Op(ends.Instructions[ended]) != OpJmp || OnlyEldenRing.Method(ends, ends.Instructions[ended + 1]) is null)
             return false;
 
         PassOver(starts, group, without, (lua, r) =>
@@ -70,11 +73,27 @@ public static class IdleActs
             lua.GoTo(again);
             lua.Mark("leads");
         });
-        Value(starts, faces, (lua, to) => lua.Global(to, "TARGET_TEAM_FORMATION"));
-        Value(starts, near, (lua, to) => lua.Number(to, Place));
+        PassOver(starts, forgets, forgets + 4, (_, _) => { });
+        Settles(ends, again);
+        FindStep.Value(starts, faces, (lua, to) => lua.Global(to, "TARGET_TEAM_FORMATION"));
+        FindStep.Value(starts, near, (lua, to) => lua.Number(to, Place));
         Wander(alone, wander);
-        Value(alone, stands, (lua, to) => lua.Number(to, FromHome));
+        FindStep.Value(alone, stands, (lua, to) => lua.Number(to, FromHome));
         return true;
+    }
+
+    /// <summary>Before it plans anew: where a ported enemy's way ended is its home from now on.</summary>
+    private static void Settles(HksChunk.Function f, int again)
+    {
+        uint clear = f.Instructions[again], r = (uint)HksChunk.A(clear);
+        var lua = new LuaCode(f);
+        f.Instructions[again] = JumpTo(again, lua.Start);
+        FindStep.IfPorted(lua, r, Own);
+        lua.Ask(r, "ResetInitialPosition", 0);
+        lua.Mark(Own);
+        lua.Raw(clear);
+        lua.GoTo(again + 1);
+        lua.Done(r + 4);
     }
 
     private static int Next(HksChunk.Function f, int from, Predicate<uint> what) => from < 0 ? -1 : f.Instructions.FindIndex(from, what);
@@ -92,21 +111,6 @@ public static class IdleActs
         lua.Raw(ask);
         lua.GoTo(from + 1);
         lua.Done(r + 4);
-    }
-
-    /// <summary>Another value for a ported enemy where an instruction loads one; the registers after it are free there.</summary>
-    private static void Value(HksChunk.Function f, int at, Action<LuaCode, uint> ported)
-    {
-        uint load = f.Instructions[at], to = (uint)HksChunk.A(load);
-        var lua = new LuaCode(f);
-        f.Instructions[at] = JumpTo(at, lua.Start);
-        FindStep.IfPorted(lua, to + 1, Own);
-        ported(lua, to);
-        lua.GoTo(at + 1);
-        lua.Mark(Own);
-        lua.Raw(load);
-        lua.GoTo(at + 1);
-        lua.Done(to + 5);
     }
 
     /// <summary><c>if 12 &lt;= distance then goes home else wanders</c>, which a ported enemy asks as <c>5 &lt; distance</c>.</summary>

@@ -13,6 +13,9 @@ namespace DarkSign.Porter.Enemies;
 /// second, then it looks again) past maxBackhomeDist, and past backhomeDist unless you are within backhomeBattleDist (6 m
 /// or 50 m on most rows). Elden Ring's goes on past backhomeDist as long as you are nearer to its home than it is, and once
 /// it does turn back it runs home for ten seconds.</item>
+/// <item>How long it does what it does without a target before it looks again: DS3's as long as its row says
+/// (mostly a second, people five), Elden Ring's thirty. Until then it doesn't notice that it stands too far from its place, or that a mark of the
+/// map's script is on it.</item>
 /// <item>An enemy out of a wave, of either game, goes for you however far that is (<see cref="Maps.WaveHunt"/>).</item>
 /// </list>
 /// </summary>
@@ -21,7 +24,7 @@ public static class FightRules
     private const int Mark = 12043, InWater = 4300, InPlace = 4310;
     private const double Healthy = 0.75;
     private const string Function = "_COMMON_SetBattleActLogic", Field = "AI_EXCEL_THINK_PARAM_TYPE__";
-    private const uint OpBool = 2, OpSelf = 11, OpEq = 21;
+    private const uint OpLoadK = 1, OpBool = 2, OpSelf = 11, OpEq = 21;
 
     /// <summary>
     /// Adds the rules where DS3 has them: before the function's first question about what an enemy with a target does.
@@ -29,8 +32,9 @@ public static class FightRules
     /// </summary>
     public static bool Patch(HksChunk logic)
     {
-        if (!logic.GlobalFunctions().TryGetValue(Function, out var f) || Ask(f) is not { } at)
+        if (!logic.GlobalFunctions().TryGetValue(Function, out var f) || Ask(f) is not { } at || Calm(f) is not { } life)
             return false;
+        FindStep.Value(f, life, (lua, to) => lua.Ask(to, "GetExcelParam", 1, lua.G(Field + "nonBattleActLife")));
         // The instruction that starts the question becomes a jump to the rules, which end with it and jump back.
         uint first = f.Instructions[at], r = (uint)HksChunk.A(first), hasTarget = (uint)HksChunk.B(f.Instructions[at + 1]);
         var lua = new LuaCode(f);
@@ -101,6 +105,18 @@ public static class FightRules
         lua.GoTo(at + 1);
         lua.Done(r + 6);
         return true;
+    }
+
+    /// <summary>Where the function loads how long an enemy without a target goes on as it does: <c>_COMMON_AddNonBattleGoal(ai, 30, -1, true)</c>.</summary>
+    private static int? Calm(HksChunk.Function f)
+    {
+        for (int i = 2; i + 2 < f.Instructions.Count; i++)
+            if (OnlyEldenRing.Global(f, f.Instructions[i - 2]) == "_COMMON_AddNonBattleGoal" && Load(i) == 30 && Load(i + 1) == -1
+                && HksChunk.Op(f.Instructions[i + 2]) == OpBool && HksChunk.B(f.Instructions[i + 2]) == 1)
+                return i;
+        return null;
+
+        double? Load(int i) => HksChunk.Op(f.Instructions[i]) == OpLoadK && HksChunk.Bx(f.Instructions[i]) < f.Constants.Count ? f.Constants[HksChunk.Bx(f.Instructions[i])].AsNumber : null;
     }
 
     /// <summary>Where the function asks "has it a target, or does it search for one": <c>if target == true or IsSearchLowState()</c>.</summary>

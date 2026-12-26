@@ -222,6 +222,7 @@ public static class AiSelfTest
             (1001, "logic_list.lua", List(("LOGIC_ID_Common10000", 10000))),
             (1002, "common_func.lua", Script([], ("Common_Func", Reads("A")))),
             (1003, "000100_platoon.lua", Script([], ("Platoon000100_Initialize", Reads()), ("Platoon000100_Activate", Places(1)), ("Platoon000100_Update", Reads("Platoon_Common_Act")))),
+            (1005, "010000_logic.lua", Script([], ("Common10000_Logic", Reads()))),
             (1000000, "aiCommon.luagnl", new LUAGNL(false, true) { Globals = ["GOAL_COMMON_Wait", "Common_Func"] }.Write()),
             (1000001, "aiCommon.luainfo", new LUAINFO(false, true) { Goals = [new LUAINFO.Goal(2000, "Wait", false, false)] }.Write()));
         // DS3: the Jailer's goal is 223000 too; its battle script needs DS3's enemy step goal (a function goal in its
@@ -313,6 +314,24 @@ public static class AiSelfTest
             && friedeOut.Any(o => o.Path == AiPort.BattlePath(602010)) && friedeOut.Any(o => o.Path == AiPort.BattlePath(602000))
             && friedeCommonBnd is not null && LUAGNL.Read(friedeCommonBnd.Files.First(f => f.ID == 1000000).Bytes).Globals.Contains("P1_Act01")
             && friedeAi.ReportLines().Any(l => l.Contains("GOAL_P1_602000_Battle (602000_battle.lua, named by 602010_logic.lua)")));
+        // The Cathedral's giants: Elden Ring's list still has their logic's name and number, but no script for it. And a goal
+        // of DS3's common scripts that the enemy's own script sets options for (the castle knights' bow).
+        var giantCommon = Binder(
+            (1000, "goal_list.lua", List(("GOAL_Giant_302100_Battle", 302100), ("GOAL_KnightBow", 2700))),
+            (1001, "logic_list.lua", List(("LOGIC_ID_Giant_302100", 302100), ("LOGIC_ID_Common10000", 10000))),
+            (1003, "knight_bow.lua", Script([], ("KnightBow_Activate", Reads("GOAL_COMMON_Wait")))));
+        var giantMap = Binder(
+            (1100, "302100_battle.lua", Script(["RegisterTableGoal", "GOAL_Giant_302100_Battle", "REGISTER_GOAL_NO_SUB_GOAL", "GOAL_KnightBow"], ("Giant_Act01", Reads("GOAL_KnightBow")))),
+            (1101, "302100_logic.lua", Script([], ("Giant_302100_Logic", Reads("GOAL_Giant_302100_Battle")))));
+        var listsGiant = Binder((1000, "goal_list.lua", List(("GOAL_COMMON_Wait", 2000))), (1001, "logic_list.lua", List(("LOGIC_ID_Common10000", 10000), ("LOGIC_ID_Giant_302100", 302100))));
+        var giantAi = new AiPort(listsGiant, new DCX.NoCompressionInfo(), _ => false, [("/script/aicommon.luabnd.dcx", giantCommon), ("/script/m35_00_00_00.luabnd.dcx", giantMap)]);
+        int? giantLogic = giantAi.PortLogic(302100).Er, giantBattle = giantAi.PortBattle(302100).Er;
+        Check("AI: a logic Elden Ring only lists by name is DS3's script under the same number, one it has a script for stays its own",
+            giantLogic == 302100 && giantBattle == 302100 && giantAi.Finish().Any(o => o.Path == AiPort.LogicPath(302100)) && giantAi.ReportLines().Any(l => l.Contains("LOGIC_ID_Giant_302100=302100"))
+            && new AiPort(listsGiant, new DCX.NoCompressionInfo(), path => path == AiPort.LogicPath(302100), [("/script/aicommon.luabnd.dcx", giantCommon), ("/script/m35_00_00_00.luabnd.dcx", giantMap)])
+                is var has && has.PortLogic(302100).Er == 302100 && !has.Finish().Any(o => o.Path == AiPort.LogicPath(302100)));
+        Check("AI: the DS3 common script of a goal comes along also when the enemy's script only sets that goal's options",
+            giantAi.Libraries.Select(l => l.Leaf).SequenceEqual(["knight_bow.lua"]) && giantAi.NewGoals.GetValueOrDefault("GOAL_KnightBow") == 2700);
         var jailerOnly = ai.ReportLines().FirstOrDefault(l => l.Contains("goals another script switches to")) ?? "";
         Check($"AI: a goal only its own row names stays out of aicommon ({jailerOnly})", jailerOnly.StartsWith("# 0 ", StringComparison.Ordinal));
 
@@ -502,17 +521,24 @@ public static class AiSelfTest
         HksChunk.Function FightLogic(string asks) => new()
         {
             Fixed = [.. new byte[7], 8, .. new byte[12]],
-            Constants = [HksChunk.Constant.Text("IsSearchTarget"), HksChunk.Constant.Text("TARGET_ENE_0"), HksChunk.Constant.Text(asks), HksChunk.Constant.Text("Fights")],
+            Constants = [HksChunk.Constant.Text("IsSearchTarget"), HksChunk.Constant.Text("TARGET_ENE_0"), HksChunk.Constant.Text(asks), HksChunk.Constant.Text("Fights"),
+                HksChunk.Constant.Text("_COMMON_AddNonBattleGoal"), HksChunk.Constant.Number(30), HksChunk.Constant.Number(-1)],
             Instructions = [Op(11, 1, 0, K), Get(1, 3), Op(25, 1, 2, 2), Op(2, 2, 1, 0), Op(21, 1, 1, 2), PathActs.JumpTo(5, 10), Op(11, 2, 0, K + 2), Op(25, 2, 2, 2), Op(24, 2, 2, 0),
-                PathActs.JumpTo(9, 12), Get(3, 2), Op(25, 2, 1, 1), HksChunk.Return],
+                PathActs.JumpTo(9, 13), Get(3, 2), Op(25, 2, 1, 1), HksChunk.Return,
+                Get(4, 2), Op(0, 3, 0, 0), LoadK(4, 5), LoadK(5, 6), Op(2, 6, 1, 0), Op(25, 2, 5, 1), HksChunk.Return],
         };
         // What it does for an enemy with a target or none, its own effects, its target's and its health: the last global it calls.
-        static string Does(HksChunk.Function f, bool target, int own, int targets, double health, int action = 0, int state = 0, double distance = 0, double level = 0, double range = 0)
+        static string Does(HksChunk.Function f, bool target, int own, int targets, double health, int action = 0, int state = 0, double distance = 0, double level = 0, double range = 0, List<string>? all = null)
         {
             var r = new object?[32];
             (r[0], r[1]) = ("ai", level);
             string does = "nothing";
             object? Value(int i) => i < K ? r[i] : (object?)f.Constants[i - K].AsString ?? f.Constants[i - K].AsNumber;
+            string Doing(string what)
+            {
+                all?.Add(what);
+                return does = what;
+            }
             for (int at = 0, steps = 0; steps < 200; at++, steps++)
             {
                 uint i = f.Instructions[at];
@@ -523,6 +549,7 @@ public static class AiSelfTest
                     case 1: r[a] = f.Constants[HksChunk.Bx(i)].AsNumber; break;
                     case 2: r[a] = b != 0; break;
                     case 5: r[a] = f.Constants[HksChunk.Bx(i)].AsString; break;
+                    case 6: r[a] = Value(c); break;
                     case 11: (r[a], r[a + 1]) = (Value(c), "ai"); break;
                     case 13: r[a] = (double)Value(b)! - (double)Value(c)!; break;
                     case 20: at += HksChunk.Bx(i) - 131071; break;
@@ -533,7 +560,9 @@ public static class AiSelfTest
                     case 25:
                         object? result = r[a] switch
                         {
-                            "IsSearchTarget" or "IsInterupt" => target,
+                            "IsSearchTarget" or "IsInterupt" or "Interrupt" => target,
+                            "IsInterruptSubGoalChanged" => own == 1,
+                            "GetLatestSoundTargetRank" => targets == 1 ? "AI_SOUND_RANK__IMPORTANT" : "another",
                             "IsSearchLowState" => false,
                             "IsValidPlatoon" => own == 1, "IsPlatoonLeader" => targets == 1,
                             "HasSpecialEffectId" => (double)r[a + 3]! == ((string)r[a + 2]! == "TARGET_SELF" ? own : targets),
@@ -545,13 +574,16 @@ public static class AiSelfTest
                                 "AI_EXCEL_THINK_PARAM_TYPE__backhomeDist" => 50,
                                 "AI_EXCEL_THINK_PARAM_TYPE__backhomeBattleDist" => 6,
                                 "AI_EXCEL_THINK_PARAM_TYPE__nonBattleActLife" => 5,
+                                "AI_EXCEL_THINK_PARAM_TYPE__goalAction_ToCaution" => 2,
+                                "AI_EXCEL_THINK_PARAM_TYPE__goalAction_ToCautionImportant" => 3,
+                                "AI_EXCEL_THINK_PARAM_TYPE__goalAction_ToDisappear" => 1,
                                 _ => action,
                             },
                             "GetMovePointEffectRange" => range,
                             "GetCurrTargetState" => state == 2 ? "AI_TARGET_STATE__AWARE" : "another",
                             "IsMemoryState" => state == 1,
                             "GetDist" => distance,
-                            var name => does = name + (b == 1 ? "" : " " + string.Join(" ", r[(a + 1)..(a + b)])),
+                            var name => Doing(name + (b == 1 ? "" : " " + string.Join(" ", r[(a + 1)..(a + b)]))),
                         };
                         if (c > 1)
                             r[a] = result;
@@ -569,7 +601,9 @@ public static class AiSelfTest
         Check("AI: DS3's giant crab leaves you alone on dry land while it has three quarters of its health; in the water, where the map's script says so, hurt or without the mark it fights",
             calm && Does(fight, true, Crab, 0, 1) == ignores && Does(fight, true, Crab, 0, 0.75) == ignores
             && new[] { Does(fight, true, Crab, 4190, 1), Does(fight, true, Crab, 700_004_310, 1), Does(fight, true, Crab, 0, 0.74), Does(fight, true, 0, 0, 1) }.All(d => d == "Fights")
-            && Does(fight, false, Crab, 0, 1) == "nothing");
+            && Does(fight, false, Crab, 0, 1) == "_COMMON_AddNonBattleGoal ai 30 -1 True");
+        Check("AI: a DS3 enemy without a target looks again after its own row's seconds, Elden Ring's own after thirty",
+            Does(fight, false, 0, 0, 1, 102) == "_COMMON_AddNonBattleGoal ai 5 -1 True" && Does(fight, false, 0, 0, 1, 2) == "_COMMON_AddNonBattleGoal ai 30 -1 True");
         string Chases(double range, double distance, int action = 101) => Does(fight, true, 0, 0, 1, action, distance: distance, range: range);
         const string chases = "_COMMON_AddBattleGoal ai, returns True";
         Check("AI: a DS3 enemy turns back from a chase by its own row's distances, Elden Ring's own by Elden Ring's rule",
@@ -577,7 +611,7 @@ public static class AiSelfTest
             && Chases(76, 1) == "_COMMON_AddNonBattleGoal ai 5 -1 False, returns True" && Chases(76, 1, 2) == "Fights");
         // A crab out of a wave too, on dry land and in full health; no one without a target.
         Check("AI: an enemy out of a wave comes for you however far from home it is, whichever game it is from",
-            new[] { 101, 2 }.All(a => Does(fight, true, Maps.WaveHunt.Effect, 0, 1, a, distance: 30, range: 900) == chases) && Does(fight, false, Maps.WaveHunt.Effect, 0, 1) == "nothing");
+            new[] { 101, 2 }.All(a => Does(fight, true, Maps.WaveHunt.Effect, 0, 1, a, distance: 30, range: 900) == chases) && Does(fight, false, Maps.WaveHunt.Effect, 0, 1) == "_COMMON_AddNonBattleGoal ai 30 -1 True");
         Check("AI: a fight logic of another shape is left alone", !FightRules.Patch(HksChunk.Read(Script([], ("_COMMON_SetBattleActLogic", FightLogic("IsBattleState"))))));
 
         // What an enemy does that sees you from farther away than it fights: Elden Ring's function in little (it asks for
@@ -613,8 +647,28 @@ public static class AiSelfTest
             && Does(findFunctions["_COMMON_AddBattleGoal"], true, Maps.WaveHunt.Effect, 0, 1, 102, 1, 20) == "Remembers" && Does(findFunctions["_COMMON_AddBattleGoal"], true, Maps.WaveHunt.Effect, 0, 1, 102, 0, 20) == carriesOn);
         Check("AI: Elden Ring's own enemies carry on there, a DS3 one does in any other state, and both search by the number they had",
             Sees(2) == carriesOn && Sees(16) == carriesOn && Sees(102, state: 0) == carriesOn && Sees(102, state: 1) == "Remembers"
-            && Does(findFunctions["_COMMON_AddCautionAndFindGoal"], true, 0, 0, 1, 103) == "Searches 3" && Does(findFunctions["_COMMON_AddCautionAndFindGoal"], true, 0, 0, 1, 16) == "Searches 16"
+            && Does(findFunctions["_COMMON_AddCautionAndFindGoal"], true, 0, 0, 1, 103, level: 4) == "Searches 3" && Does(findFunctions["_COMMON_AddCautionAndFindGoal"], true, 0, 0, 1, 16) == "Searches 16"
             && !FindStep.Patch(HksChunk.Read(Script([], ("_COMMON_AddBattleGoal", Carrying("IsBattleState")), ("_COMMON_AddCautionAndFindGoal", searching)))));
+
+        string Notices(int state, bool loud = false, double distance = 20, int action = 101) =>
+            Does(findFunctions["_COMMON_AddCautionAndFindGoal"], true, 0, loud ? 1 : 0, 1, action, distance: distance, level: state);
+        Check("AI: a DS3 enemy that hears something walks to within a metre and then looks at it, runs to a loud noise and stares where its target was, each by DS3's own numbers",
+            Notices(1) == "AddTopGoal ai GOAL_COMMON_MoveToSomewhere -1 TARGET_ENE_0 AI_DIR_TYPE_CENTER 1 TARGET_SELF True" && Notices(1, distance: 1.5) == stares
+            && Notices(1, loud: true) == "AddTopGoal ai GOAL_COMMON_MoveToSomewhere -1 TARGET_ENE_0 AI_DIR_TYPE_CENTER 1 TARGET_SELF False" && Notices(0) == stares
+            && Notices(1, action: 16) == "Searches 16" && Notices(0, action: 16) == "Searches 16");
+
+        // Elden Ring's InterruptTableGoal_Common: if table.Interrupt(table, ai, goal) then result = true end return result.
+        var reacts = HksChunk.Read(Script([], ("InterruptTableGoal_Common", new HksChunk.Function
+        {
+            Fixed = [.. new byte[7], 9, .. new byte[12]],
+            Constants = [HksChunk.Constant.Text("Interrupt")],
+            Instructions = [Op(2, 3, 0, 0), Op(6, 5, 4, K), Op(0, 6, 4, 0), Op(0, 7, 0, 0), Op(0, 8, 1, 0), Op(25, 5, 4, 2), Op(24, 5, 5, 0), PathActs.JumpTo(7, 9), Op(2, 3, 1, 0), Op(27, 3, 2, 0), HksChunk.Return],
+        })));
+        bool asksAgain = Reactions.Patch(reacts);
+        var reaction = HksChunk.Read(reacts.Write()).GlobalFunctions()["InterruptTableGoal_Common"];
+        bool Reacted(bool says, bool changed, int action = 102) => Does(reaction, says, changed ? 1 : 0, 0, 1, action) == "nothing, returns True";
+        Check("AI: a DS3 enemy that changed its plan has reacted, whatever its script says; Elden Ring's own only when it says so",
+            asksAgain && Reacted(true, false) && Reacted(false, true) && !Reacted(false, false) && !Reacted(false, true, 2) && Reacted(true, false, 2) && !Reactions.Patch(findLogic));
 
         // The two interruptions only Elden Ring raises: if ai:IsInterupt(that) then Answers() end; Asks the next.
         static HksChunk.Function Interrupted(string by) => new()
@@ -652,8 +706,9 @@ public static class AiSelfTest
         static uint Load(int constant, int to) => 1u | (uint)constant << 6 | (uint)to << 24;
         var idleScript = HksChunk.Read(Script([],
             ("NonBattleAct_Activate", Idle(["IsValidPlatoon", "PLAN_PLATOON_COMMAND__MOVE", "GetDist", "TARGET_TEAM_LEADER", "GOAL_COMMON_Stay", "TARGET_SELF",
-                    "GOAL_COMMON_MoveToSomewhere", "AI_DIR_TYPE_CENTER", "NonBattleAct_Common"], [1],
-                Op(11, 3, 0, K), Op(25, 3, 2, 2), Get(1, 5), Op(11, 6, 0, K + 2), Get(3, 8), Op(25, 6, 3, 2), Load(9, 7), Op(22, 0, 6, 7), PathActs.JumpTo(8, 13),
+                    "GOAL_COMMON_MoveToSomewhere", "AI_DIR_TYPE_CENTER", "NonBattleAct_Common", "SetStringIndexedNumber", "NonBattleAct_FailedPathMove"], [1, 0],
+                Op(11, 3, 0, K + 9), Get(10, 5), Load(12, 6), Op(25, 3, 4, 1),
+                Op(11, 3, 0, K), Op(25, 3, 2, 2), Get(1, 5), Op(11, 6, 0, K + 2), Get(3, 8), Op(25, 6, 3, 2), Load(11, 7), Op(22, 0, 6, 7), PathActs.JumpTo(12, 17),
                 Get(4, 8), Get(5, 9), Op(25, 8, 2, 1), HksChunk.Return,
                 Get(6, 8), Get(7, 9), Op(0, 10, 7, 0), Op(25, 8, 3, 1), HksChunk.Return,
                 Get(8, 8), Op(0, 9, 0, 0), Op(25, 8, 2, 1), HksChunk.Return)),
@@ -663,15 +718,27 @@ public static class AiSelfTest
                 Op(11, 2, 0, K), Op(25, 2, 2, 2), Load(6, 3), Op(22, 0, 3, 2), PathActs.JumpTo(16, 20),
                 Get(1, 4), Op(25, 4, 1, 1), HksChunk.Return, Get(3, 4), Op(25, 4, 1, 1), HksChunk.Return)),
             ("NonBattleAct_Interupt", Idle(["IsInterupt", "INTERUPT_MovedEnd_OnFailedPath", "SetNonBattleWalkAroundMode", "Gives up", "ClearSubGoal", "Goes on"], [],
-                Op(11, 3, 0, K), Get(1, 5), Op(25, 3, 3, 2), Op(24, 3, 3, 0), PathActs.JumpTo(4, 13), Op(11, 3, 0, K + 2), Op(25, 3, 2, 1), Get(3, 3), Op(25, 3, 1, 1), HksChunk.Return,
+                Op(11, 3, 0, K), Get(1, 5), Op(25, 3, 3, 2), Op(24, 3, 3, 0), PathActs.JumpTo(4, 12), Op(11, 3, 0, K + 2), Op(25, 3, 2, 1), Get(3, 3), Op(25, 3, 1, 1),
                 Op(11, 3, 1, K + 4), Op(25, 3, 2, 1), HksChunk.Return, Get(5, 3), Op(25, 3, 1, 1), HksChunk.Return))));
         bool idlesAsDs3 = IdleActs.Patch(idleScript);
         var idling = HksChunk.Read(idleScript.Write()).GlobalFunctions();
         string Marches(int own, double distance, int action = 102) => Does(idling["NonBattleAct_Activate"], true, own, 0, 1, action, 0, distance);
         string Alone(double type, double range, int action = 102) => Does(idling["NonBattleAct_Common"], true, 0, 0, 1, action, level: type, range: range);
-        string Ends(bool grouped, bool leads = false, int action = 102) => Does(idling["NonBattleAct_Interupt"], true, grouped ? 1 : 0, leads ? 1 : 0, 1, action);
-        Check("AI: where its way ends short a DS3 enemy in a marching group sets out again and its leader goes on, those without a group and Elden Ring's own give up",
-            Ends(true) == "ClearSubGoal ai" && Ends(true, true) == "Goes on" && Ends(false) == "Gives up" && Ends(true, action: 2) == "Gives up" && Ends(true, true, 2) == "Gives up");
+        string Ends(bool grouped, bool leads = false, int action = 102)
+        {
+            var all = new List<string>();
+            Does(idling["NonBattleAct_Interupt"], true, grouped ? 1 : 0, leads ? 1 : 0, 1, action, all: all);
+            return string.Join(", ", all);
+        }
+        const string givesUp = "SetNonBattleWalkAroundMode ai, Gives up", settles = "ResetInitialPosition ai, ClearSubGoal ai";
+        Check("AI: where its way ends short a DS3 enemy in a marching group sets out again and its leader goes on; one without a group gives up and makes that place its home, Elden Ring's own only give up",
+            Ends(true) == settles && Ends(true, true) == "Goes on" && Ends(false) == $"{givesUp}, {settles}"
+            && new[] { Ends(true, action: 2), Ends(true, true, 2), Ends(false, action: 2) }.All(e => e == $"{givesUp}, ClearSubGoal ai"));
+        List<string> stood = [], stoodEr = [];
+        Does(idling["NonBattleAct_Activate"], true, 0, 0, 1, 102, all: stood);
+        Does(idling["NonBattleAct_Activate"], true, 0, 0, 1, 2, all: stoodEr);
+        Check("AI: a DS3 enemy remembers that its way ended short, Elden Ring's own forgets it and tries again",
+            stoodEr.Contains("SetStringIndexedNumber ai NonBattleAct_FailedPathMove 0") && !stood.Any(w => w.StartsWith("SetStringIndexedNumber", StringComparison.Ordinal)) && stood.Count == stoodEr.Count - 1);
         Check("AI: a DS3 enemy its map's script takes out of a marching group (5002) goes its own way, the others and Elden Ring's own march on",
             idlesAsDs3 && Marches(5002, 8) == "NonBattleAct_Common ai" && Marches(5002, 8, 2) == "GOAL_COMMON_MoveToSomewhere AI_DIR_TYPE_CENTER 1" && !IdleActs.Patch(interrupts));
         Check("AI: a DS3 enemy in a marching group walks right up to its place and faces it there, Elden Ring's own stop a metre away",
@@ -679,6 +746,17 @@ public static class AiSelfTest
         Check("AI: a DS3 enemy wanders 5 m from its spot and goes back to it from 5 m, Elden Ring's own 12 m and 2 m",
             Alone(6, 4) == "Wanders" && Alone(6, 5) == "Wanders" && Alone(6, 6) == "Goes home" && Alone(6, 6, 2) == "Wanders" && Alone(6, 12, 2) == "Goes home"
             && Alone(0, 4) == "Stands" && Alone(0, 6) == "Goes home" && Alone(0, 4, 2) == "Goes home" && Alone(0, 1, 2) == "Stands");
+
+        // Every one of these is a function of a script Elden Ring loads for all its enemies; its loader refuses one that doesn't end with a return.
+        var written = new[] { pathLogic, fightLogic, findLogic, interrupts, top, orders, reacts, idleScript }.SelectMany(c => HksChunk.Read(c.Write()).GlobalFunctions()).ToList();
+        Check($"AI: the game's own check takes every shared function a rule was added to ({string.Join("; ", written.Select(w => LuaCheck.Refusal(w.Value) is { } why ? $"{w.Key}: {why}" : "").Where(w => w != ""))})",
+            written.Count == 12 && written.All(w => LuaCheck.Refusal(w.Value) is null));
+        HksChunk.Function Small(params uint[] code) => new() { Fixed = [.. new byte[7], 3, .. new byte[12]], Constants = [HksChunk.Constant.Number(1), HksChunk.Constant.Text("A")], Instructions = [.. code] };
+        Check("AI: ... and refuses a function that ends with a jump, jumps out, asks for registers or constants it doesn't have or doesn't follow a question with a jump",
+            LuaCheck.Refusal(Small(Get(1), LoadK(1, 0), Op(25, 0, 2, 1), HksChunk.Return)) is null
+            && new[] { Small(HksChunk.Return, PathActs.JumpTo(1, 0)), Small(PathActs.JumpTo(0, 2), HksChunk.Return), Small(Get(1, 3), HksChunk.Return), Small(LoadK(0, 2), HksChunk.Return),
+                Small(Get(0), HksChunk.Return), Small(Op(24, 0, 0, 0), HksChunk.Return, HksChunk.Return), Small(Get(1), Op(25, 0, 4, 1), HksChunk.Return), Small(Op(4, 0, 0), HksChunk.Return), Small() }
+                .All(f => LuaCheck.Refusal(f) is not null));
 
         // Regions of the Cathedral (3502310), Archdragon Peak (32043xx) and the Archives (3412870) and an animation as large as one
         // (3003000): asked about, listed, counted from, passed to a script's own function; flag 13500320 and a map the port leaves out.
@@ -772,7 +850,7 @@ public static class AiSelfTest
                      ("eye_BackOffsetDist", PARAMDEF.DefType.u16), ("eye_BeginDist", PARAMDEF.DefType.u16), ("actTypeOnFailedPath", PARAMDEF.DefType.u8), ("goalAction_ToCautionImportant", PARAMDEF.DefType.u8),
                      ("actTypeOnNonBtlFailedPath", PARAMDEF.DefType.u8), ("disableLocalSteering", PARAMDEF.DefType.u8), ("goalAction_ToDisappear", PARAMDEF.DefType.u8),
                      ("changeStateAction_ToNormal", PARAMDEF.DefType.u8), ("isGuard_Act", PARAMDEF.DefType.u8),
-                     ("useFall_onNormalCaution", PARAMDEF.DefType.u8), ("useFall_onSearchBattle", PARAMDEF.DefType.u8),
+                     ("useFall_onNormalCaution", PARAMDEF.DefType.u8), ("useFall_onSearchBattle", PARAMDEF.DefType.u8), ("maxBackhomeDist", PARAMDEF.DefType.u16),
                      ("enableWeaponOnOff", PARAMDEF.DefType.u8), ("weaponOffSpecialEffectId", PARAMDEF.DefType.s32), ("weaponOnSpecialEffectId", PARAMDEF.DefType.s32),
                      ("weaponOffAnimId", PARAMDEF.DefType.s32), ("weaponOnAnimId", PARAMDEF.DefType.s32), ("soundBehaviorId01", PARAMDEF.DefType.s32) })
             erDef.Fields.Add(new PARAMDEF.Field(erDef, type, name));
@@ -784,7 +862,7 @@ public static class AiSelfTest
                      ("eye_BackOffsetDist", PARAMDEF.DefType.s16), ("goalAction_ToDisappear", PARAMDEF.DefType.u8), ("actTypeOnFailedPath", PARAMDEF.DefType.u8), ("ear_angX", PARAMDEF.DefType.s16), ("ear_angY", PARAMDEF.DefType.s16),
                      ("changeStateAction_ToInterest", PARAMDEF.DefType.u8), ("changeStateAction_ToNormal", PARAMDEF.DefType.u8), ("Unk3", PARAMDEF.DefType.f32), ("Unk4", PARAMDEF.DefType.s16),
                      ("Unk5", PARAMDEF.DefType.u8), ("Unk6", PARAMDEF.DefType.u8), ("enableNaviFlg_Edge", PARAMDEF.DefType.u8), ("enableNaviFlg_EdgeOrdinary", PARAMDEF.DefType.u8),
-                     ("enableNaviFlg_reserve0", PARAMDEF.DefType.u8) })
+                     ("enableNaviFlg_reserve0", PARAMDEF.DefType.u8), ("maxBackhomeDist", PARAMDEF.DefType.s16) })
             ds3Def.Fields.Add(new PARAMDEF.Field(ds3Def, type, name));
         var erThink = new PARAM { Rows = [] };
         erThink.ApplyParamdef(erDef);
@@ -793,7 +871,7 @@ public static class AiSelfTest
         template["SightTargetForgetTime"]!.Value = 20f; template["SoundTargetForgetTime"]!.Value = 5f; template["MemoryTargetForgetTime"]!.Value = 7f;
         template["searchEye_dist"]!.Value = (ushort)35; template["searchEye_angY"]!.Value = (byte)20; template["isUpdateBattleSight"]!.Value = (byte)1;
         template["isGuard_Act"]!.Value = (byte)1; template["actTypeOnFailedPath"]!.Value = (byte)3; template["eye_BackOffsetDist"]!.Value = (ushort)9;
-        template["useFall_onNormalCaution"]!.Value = (byte)1;
+        template["useFall_onNormalCaution"]!.Value = (byte)1; template["maxBackhomeDist"]!.Value = (ushort)85;
         template["goalAction_ToSearchLv1"]!.Value = (byte)15; template["goalAction_ToSearchLv2"]!.Value = (byte)16;
         // The Soldier of Godrick's (c4311) sheathed weapon and sound reactions, as Crystal Sage's and the Abyss Watchers' rows had them in 1.0.640.
         template["enableWeaponOnOff"]!.Value = (byte)1; template["weaponOffSpecialEffectId"]!.Value = 13065; template["weaponOnSpecialEffectId"]!.Value = 13064;
@@ -808,7 +886,7 @@ public static class AiSelfTest
             r["goalID_ToCaution"]!.Value = 8f; r["goalID_toFind"]!.Value = 0.1f; r["SightTargetForgetTime"]!.Value = (short)0; r["SoundTargetForgetTime"]!.Value = (short)16448; r["Unk7"]!.Value = 2f; r["goalAction_ToCaution"]!.Value = (byte)1; r["goalAction_ToFind"]!.Value = (byte)3;
             r["ear_angX"]!.Value = (short)3; r["ear_angY"]!.Value = (short)2; r["changeStateAction_ToInterest"]!.Value = (byte)2; r["changeStateAction_ToNormal"]!.Value = (byte)4;
             r["Unk3"]!.Value = BitConverter.Int32BitsToSingle(1); r["Unk4"]!.Value = (short)256; r["Unk5"]!.Value = (byte)3; r["Unk6"]!.Value = (byte)0;
-            r["enableNaviFlg_Edge"]!.Value = (byte)1; r["enableNaviFlg_reserve0"]!.Value = (byte)(id == 223000 ? 1 : 0);
+            r["maxBackhomeDist"]!.Value = (short)-1; r["enableNaviFlg_Edge"]!.Value = (byte)1; r["enableNaviFlg_reserve0"]!.Value = (byte)(id == 223000 ? 1 : 0);
             ds3Think.Rows.Add(r);
         }
         var chrAi = ai.Port(2230, 7071, "Jailer", ds3Think, erThink.Rows.Select(r => r.ID).ToHashSet().Contains);
@@ -837,6 +915,7 @@ public static class AiSelfTest
             && (float)row["MemoryTargetForgetTime"]!.Value == 2f && Convert.ToInt32(row["searchEye_dist"]!.Value) == 0 && Convert.ToInt32(row["searchEye_angY"]!.Value) == 0
             && Convert.ToInt32(row["isUpdateBattleSight"]!.Value) == 0 && Convert.ToInt32(row["disableDark"]!.Value) == 1);
         int Think(string field) => Convert.ToInt32(row![field]!.Value);
+        Check($"AI: DS3's -1 for a distance without a limit is Elden Ring's 65535, not the template's distance ({(row is null ? -1 : Think("maxBackhomeDist"))})", row is not null && Think("maxBackhomeDist") == 65535);
         Check("AI: where sight starts and what an enemy does when it loses its target, hears something or can't get there come from DS3's places, not Paramdex's names",
             row is not null && Think("eye_BackOffsetDist") == 3 && Think("eye_BeginDist") == 2 && Think("goalAction_ToCautionImportant") == 4 && Think("goalAction_ToDisappear") == 3
             && Think("changeStateAction_ToNormal") == 0 && Think("actTypeOnNonBtlFailedPath") == 1 && Think("disableLocalSteering") == 1 && Think("isGuard_Act") == 0 && Think("actTypeOnFailedPath") == 0);

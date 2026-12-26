@@ -78,12 +78,16 @@ internal sealed class LuaCode(HksChunk.Function f, uint ai = 0)
 
     private uint Number(double value) => Rk(Constant(f, HksChunk.Constant.Number(value)));
 
-    /// <summary>Fills in the jumps and gives the function room for <paramref name="registers"/> registers.</summary>
+    /// <summary>Fills in the jumps, gives the function room for <paramref name="registers"/> registers and ends it as the loader wants.</summary>
     public void Done(uint registers)
     {
         foreach (var (at, label) in _jumps)
             f.Instructions[at] = JumpTo(at, _labels[label]);
         f.Fixed[7] = (byte)Math.Max(f.Fixed[7], registers); // maxstacksize
+        // Lua's loader refuses a function that doesn't end with a return, and with it the whole file, also where the end is
+        // never reached ("bad code in %s", luaG_checkcode; both games have it, see LuaCheck).
+        if (f.Instructions[^1] != HksChunk.Return)
+            Raw(HksChunk.Return);
     }
 
     /// <summary>Whether there is room for this many more constants: a question's constant has nine bits, 250 of them registers.</summary>
