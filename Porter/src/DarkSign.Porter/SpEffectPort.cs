@@ -201,6 +201,7 @@ public sealed class SpEffectPort
             ds3.Get("SpEffectParam") ?? throw new InvalidDataException("DS3 has no SpEffectParam"),
             er.Get("SpEffectVfxParam"), ds3.Get("SpEffectVfxParam"), er.Get("EquipParamWeapon")!, idOf, full)
     {
+        Noises = id => AttackNoise.Port(er.Get(AttackNoise.Param), ds3.Get(AttackNoise.Param), id);
         if (Visuals is not null)
         {
             Visuals.Ds3Phantoms = Enemies.ChrPhantoms.Share(er, ds3);
@@ -277,6 +278,8 @@ public sealed class SpEffectPort
         // How hard its hits knock back instead of the attacks' own level (0x167, the same byte in both): DS3's weapon arts
         // done without focus points hit weakly with it. Both games have these effects under the same numbers (120020: 3).
         ("DamageChangeState [ON_OFF]", "repAtkDmgLv", 0),
+        // How much faster the buffs marked "Unk25" (Qualifiers) on the same character run out: 60 times on whoever a Duel Charm hits.
+        ("Unk39", "contractLifeRate", 1),
         ("Unk16", "darkDiffence", 0), ("Unk17", "darkAttackRate", 1), ("Unk36", "defObjDmgCorrectRate", 1),
         ("UnkDamageRate0", "slashAttackRate", 1), ("UnkDamageRate1", "blowAttackRate", 1),
         ("UnkDamageRate2", "thrustAttackRate", 1), ("UnkDamageRate3", "neutralAttackRate", 1),
@@ -331,6 +334,8 @@ public sealed class SpEffectPort
     /// <item>How much: "bAdjustMagicAbility" and "bAdjustFaithAbility" by the caster's Intelligence and Faith (the healing miracles,
     /// Great Magic Weapon, Lightning Blade), "bGameClearBonus" more in each further playthrough.</item>
     /// <item>"Unk18" and "Unk19" how far and from which point it gives light to see by (Cast Light, torches).</item>
+    /// <item>"Unk25" it runs out faster on someone with a Duel Charm's effect: 159 buffs, those of the Cathedral Knights and of
+    /// people among them. The bit before "Unk26" and "Unk27" in both games, and Elden Ring still counts it (+0x501f9f).</item>
     /// </list>
     /// </summary>
     private static readonly (string Ds3, string Er)[] Qualifiers =
@@ -339,7 +344,7 @@ public sealed class SpEffectPort
         ("enableEquipSlotCheck", "throwAttackParamChange"),
         ("conditionMaxHp", "conditionHpRate"), ("ConditionHpChange0", "invocationConditionsStateChange1"),
         ("ConditionHpChange1", "invocationConditionsStateChange2"), ("ConditionHpChange2", "invocationConditionsStateChange3"),
-        ("Unk26", "isWaitModeDelete"), ("Unk27", "isIgnoreNoDamage"),
+        ("Unk25", "isContractSpEffectLife"), ("Unk26", "isWaitModeDelete"), ("Unk27", "isIgnoreNoDamage"),
         ("bAdjustMagicAbility", "bAdjustMagicAblity"), ("bAdjustFaithAbility", "bAdjustFaithAblity"), ("bGameClearBonus", "bGameClearBonus"),
         ("dispIconNonactive", "dispIconNonactive"), ("Unk8", "dmypolyId"),
         ("Unk18", "antiDarkSightRadius"), ("Unk19", "antiDarkSightDmypolyId"),
@@ -366,7 +371,7 @@ public sealed class SpEffectPort
         || Number(ds3, "sightSearchEnemyCut") > 0 || Slows(ds3)
         || FullRenamedFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
         || new[] { "disablePoison", "disableBlood", "disableCurse" }.Any(f => Number(ds3, f) != 0)
-        || AccumulatorFields.Any(f => Number(ds3, f.Ds3) > 0) || JudgeAdded(ds3) != 0
+        || AccumulatorFields.Any(f => Number(ds3, f.Ds3) > 0) || JudgeAdded(ds3) != 0 || ParamDefaults.Int(ds3, "Unk12") > 0
         || new[] { "changeMagicSlot", "changeMiracleSlot" }.Any(f => Number(ds3, f) != 0) || Number(ds3, "bowDistRate") is not (0 or 1)
         || !ForHollows(ds3) && WearerFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
         || EnemyFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && Math.Abs(Convert.ToDouble(v) - f.Neutral) > 1e-6);
@@ -399,6 +404,7 @@ public sealed class SpEffectPort
             ds3.Get("SpEffectParam") ?? throw new InvalidDataException("DS3 has no SpEffectParam"),
             er.Get("SpEffectVfxParam"), ds3.Get("SpEffectVfxParam"), er.Get("EquipParamWeapon")!)
     {
+        Noises = id => AttackNoise.Port(er.Get(AttackNoise.Param), ds3.Get(AttackNoise.Param), id);
         if (Visuals is not null)
         {
             Visuals.Ds3Phantoms = Enemies.ChrPhantoms.Share(er, ds3);
@@ -653,6 +659,16 @@ public sealed class SpEffectPort
         : _equip && _inProgress.Count <= 1 && State(ds3) is > 0 and var state && TalismanStates.TryGetValue(state, out var talisman) && _er[talisman] is not null ? talisman
         : -1;
 
+    /// <summary>
+    /// What ends an effect early (deleteCriteriaDamage) when that is a hit with fire. DS3 has a bit for it, on frostbite, the
+    /// Infested Corpses' maggots (5100, 5105) and one no spell uses (DS3 1.15.2 +0x9fe3a0); Elden Ring a number for each kind of
+    /// hit (2.7.2 +0x4f7670), 9 on its own frostbite. Up to PR 693 only frostbite had it, by Elden Ring's row.
+    /// </summary>
+    private const int EndsByFire = 9;
+
+    /// <summary>The Elden Ring row for a noise DS3's enemies hear (<see cref="AttackNoise"/>): what Aural Decoy hits makes one ("Unk12").</summary>
+    internal Func<int, int>? Noises { get; init; }
+
     /// <summary>Everything DS3's effect does beyond the fields every ported effect takes, as DS3 has it.</summary>
     private void CopyWhole(PARAM.Row ds3, PARAM.Row row)
     {
@@ -667,6 +683,9 @@ public sealed class SpEffectPort
         foreach (var (d, e, _) in EnemyFields)
             ParamDefaults.Copy(ds3, d, row, e);
         ParamDefaults.Set(row, "addBehaviorJudgeId_add", JudgeAdded(ds3));
+        ParamDefaults.Set(row, "deleteCriteriaDamage", ParamDefaults.Int(ds3, "isFireDamageCancel") != 0 ? EndsByFire : 0);
+        if (ParamDefaults.Int(ds3, "Unk12") is > 0 and var noise)
+            ParamDefaults.Set(row, "AppearAiSoundId", Noises?.Invoke(noise) ?? noise);
         ParamDefaults.Set(row, "neutralAttackPowerRate", StandardPower(ds3));
         ParamDefaults.Set(row, "throwCondition", ThrowCondition(ParamDefaults.Int(ds3, "throwCondition")));
         // DS3 names how much of the sight on it an effect takes away (Hidden Body 90), Elden Ring how much is left
