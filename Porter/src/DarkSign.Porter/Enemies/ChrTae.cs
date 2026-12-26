@@ -119,7 +119,8 @@ public static class ChrTae
     /// is set with its turn speed (<see cref="TurnSpeed"/>). Elden Ring's own code gives an event from a file older than
     /// the field these same values (it compares the file's version, word 0x1A of what an event handler is given, in the
     /// handlers of 193, 224 and 706, game 2.7.2): 706 ChrTurnSpeed_ForLock's byte 4 is 0xFF then. A camera shake of the
-    /// player's (145) has a 16-bit number after its own that is -1 in all of Elden Ring's.
+    /// player's (145) has a 16-bit number after its own that is -1 in all of Elden Ring's. And a shake's own number is
+    /// DS3's in a DS3 event: the port's comes in its place (<see cref="CameraShakes.Number"/>).
     /// </summary>
     public static void AddErArguments(int type, byte[] bytes)
     {
@@ -131,6 +132,7 @@ public static class ChrTae
             bytes[4] = 0xFF;
         else if (type == 145 && bytes.Length > 5 && bytes[4] == 0 && bytes[5] == 0)
             bytes[4] = bytes[5] = 0xFF;
+        CameraShakes.Rewrite(type, bytes);
     }
 
     /// <summary>

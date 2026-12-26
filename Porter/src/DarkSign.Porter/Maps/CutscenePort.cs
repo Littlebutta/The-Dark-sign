@@ -840,6 +840,8 @@ public static partial class CutscenePort
         /// <summary>Effect events pointed at a converted DS3 effect, and ones left out because theirs didn't convert.</summary>
         public int EffectsMapped, EffectsLeftOut;
         public SortedSet<int> EffectsMissing { get; } = [];
+        /// <summary>Events that shake the controller (<see cref="CameraShakes.MapCutscene"/>).</summary>
+        public int Vibrations;
     }
 
     /// <summary>The parameter of a timeline event that names the effect it plays (kind 103 "SFX" events in both games).</summary>
@@ -940,6 +942,7 @@ public static partial class CutscenePort
             if (effects is not null)
                 MapEffects(mqb, effects, stats);
             sound?.Invoke(mqb);
+            stats.Vibrations += CameraShakes.MapCutscene(mqb);
             // Before the cast drops DS3's other draw kinds: 199 and 215 become Elden Ring's 197.
             stats.Draw = CutsceneDrawParams.ConvertEvents(mqb, CutsceneDrawParams.ErFields(side.Catalog), CutsceneDrawParams.ErPartFields(side.Catalog));
             // Before the cast leaves DS3's collisions out: each cut's offset moves by where the map places the one it
@@ -1236,7 +1239,8 @@ public static partial class CutscenePort
                               + (stats.Hkx.TracksWithoutBone > 0 ? $" ({stats.Hkx.TracksWithoutBone} DS3 bone tracks the model has no bone for)" : "")
                               + (stats.Hkx.StandIns.Count > 0 ? $"; WARN not DS3's own model, placed but not animated: {string.Join(" ", stats.Hkx.StandIns)}" : "")
                               + $"; effects: {stats.EffectsMapped} events play a converted DS3 effect, {stats.EffectsLeftOut} left out"
-                              + (stats.EffectsMissing.Count > 0 ? $" (not converted: {string.Join(" ", stats.EffectsMissing.Take(12))})" : ""));
+                              + (stats.EffectsMissing.Count > 0 ? $" (not converted: {string.Join(" ", stats.EffectsMissing.Take(12))})" : "")
+                              + $"; {stats.Vibrations} controller vibrations");
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {

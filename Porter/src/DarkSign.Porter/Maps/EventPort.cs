@@ -28,7 +28,7 @@ public sealed class EventPort
     /// <remarks>MusicRegion: a value an event uses only as the region of DS3's music lines (the shared boss events'
     /// track regions). The lines that start the event pass the region's switch flag there instead
     /// (<see cref="MapMusic.Plan.SwitchFor"/>), and the event's music lines set that flag.</remarks>
-    public enum Kind { Other, Entity, Flag, FlagRangeStart, FlagRangeEnd, Event, Area, Block, PackedMap, Cutscene, SpEffect, WarpPoint, ActionButton, SignType, ObjAct, MusicRegion, Message, PlaceName, NpcName, ItemLot, Think, Behavior, Sfx, Camera, Sound, Banner, MapContact, Gesture }
+    public enum Kind { Other, Entity, Flag, FlagRangeStart, FlagRangeEnd, Event, Area, Block, PackedMap, Cutscene, SpEffect, WarpPoint, ActionButton, SignType, ObjAct, MusicRegion, Message, PlaceName, NpcName, ItemLot, Think, Behavior, Sfx, Camera, Sound, Banner, MapContact, Gesture, Shake }
 
     private readonly Emedf _ds3, _er;
     private readonly IReadOnlyList<(MapId Ds3, MapId Er)> _maps;
@@ -425,6 +425,9 @@ public sealed class EventPort
         // "Play SE": sounds the port numbers itself (ScriptSounds).
         if (n == "sound id")
             return Kind.Sound;
+        // "Set Camera Vibration": the shake's number (CameraShakes).
+        if (n == "vibration id")
+            return Kind.Shake;
         // "Award Gesture Item": which gesture, by DS3's number (Gestures).
         if (n == "gesture index")
             return Kind.Gesture;
@@ -952,6 +955,8 @@ public sealed class EventPort
                 return value;
             case Kind.Banner:
                 return Ds3Banners.Type(value);
+            case Kind.Shake:
+                return CameraShakes.Number((int)value);
             case Kind.Sound:
                 if ((Ids ?? Ds3Ids.Current)?.Sound(value, ScriptSlot) is { } sound)
                 {

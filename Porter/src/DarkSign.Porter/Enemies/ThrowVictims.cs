@@ -177,6 +177,9 @@ public static class ThrowVictims
         private static int First4(byte[] b) => b.Length >= 4 ? BitConverter.ToInt32(b, 0) : -1;
     }
 
+    /// <summary>The event that names the LockCamParam row the camera uses while the player is held (<see cref="LockCams"/>).</summary>
+    private const int CameraRow = 150;
+
     private const int SoundType = 129, DissolveType = 120, Voices = 100_008_000, FloorEffect = 112, FloorEffectAt = 792, LandingDust = 113, OneShotEffect = 96;
 
     /// <summary>
@@ -213,8 +216,9 @@ public static class ThrowVictims
 
     /// <summary>
     /// A DS3 victim entry's events for Elden Ring. The flags, the wait for a throw's end (307), the input check (320), the
-    /// weapon's and camera's (605, 710, 712, 151) and fades (193) are alike in both games' entries. <paramref name="dropped"/>
-    /// counts what is left out, by type.
+    /// weapon's and camera's (605, 710, 712, 151) and fades (193) are alike in both games' entries, and so are the camera's
+    /// shakes (<see cref="CameraShakes"/>) and the row it uses for a big grab (<see cref="CameraRow"/>), both left out up to
+    /// 26 Dec 2026: 110 shakes in 56 of DS3's 409 entries, a row in 5. <paramref name="dropped"/> counts what is left out, by type.
     /// </summary>
     /// <param name="effect">A one-shot effect's parameters with its converted effect, null when there is none.</param>
     /// <param name="sound">A DS3 sound as the ported one, null when it has none.</param>
@@ -250,7 +254,16 @@ public static class ThrowVictims
                     to.Bytes = bytes;
                     break;
                 case 151 or 605 or 710 or 712 when er.Lengths.ContainsKey(e.Type):
-                case 16 or 113 or 193 or 226 or 307 or 320 or 600:
+                case 16 or 113 or 193 or 226 or 307 or 320 or 401 or 600:
+                    to.Bytes = bytes;
+                    break;
+                // The camera the biggest grabs are seen with (DS3 1.15.2 +0x9ad2c0, Elden Ring 2.7.2 +0x427790): DS3's row.
+                case CameraRow when bytes.Length >= 4:
+                    BitConverter.GetBytes(LockCams.Id(first)).CopyTo(bytes, 0);
+                    to.Bytes = bytes;
+                    break;
+                // The jolts and the sway of the camera while the player is held (its number: AddErArguments, below).
+                case var shake when CameraShakes.IsShake(shake):
                     to.Bytes = bytes;
                     break;
                 case FloorEffect or FloorEffectAt when bytes.Length >= 8 && first > 0:
@@ -286,6 +299,10 @@ public static class ThrowVictims
                     }
                     else if (sound(e) is { } ported)
                         to = (ported.Type, ported.GetParameterBytes(false));
+                    break;
+                // The few others both programs read alike (a slower or faster stretch, 300; shortened steps, 236).
+                default:
+                    to.Bytes = ChrTae.Alike(e.Type, bytes, 0);
                     break;
             }
             if (to.Bytes is null)
@@ -368,7 +385,7 @@ public static class ThrowVictims
         var ds3Death = new TAE.Animation(70541, new TAE.Animation.AnimMiniHeader.Standard(), "")
         {
             Events = [Event(0, 7, 0, -1, 0x7F06), Event(0, 105, 0, -1, 6), Event(66, 90, 0, 0, 0), Event(67, 4800, 0, 0, 0), Event(67, 11909, 0, 0, 0), Event(130, 1, 44447, -1, -1), Event(128, 9, 100, -1, -1), Event(128, 5, 660540, -1, -1),
-                Event(FloorEffect, 110, 905, 0, 0), Event(DissolveType, 90, 30500, 30500, 30510), Event(145, 3, 0, 0, 0), new TAE.Event(1, 4, 0, 0, Event(0, 39, 0, -1, 6).GetParameterBytes(false), false)],
+                Event(FloorEffect, 110, 905, 0, 0), Event(DissolveType, 90, 30500, 30500, 30510), Event(145, 50, 0, 0, 0), Event(150, 5022, 0, 0, 0), Event(236, 0x3F800000, 0x3F800000, 1, 0), Event(110, 1, 0, 0, 0), new TAE.Event(1, 4, 0, 0, Event(0, 39, 0, -1, 6).GetParameterBytes(false), false)],
         };
         var dropped = new Dictionary<string, int>();
         var groups = new List<TAE.EventGroup>();
@@ -377,7 +394,10 @@ public static class ThrowVictims
         int[] Fields(TAE.Event e) => Enumerable.Range(0, e.GetParameterBytes(false).Length / 4).Select(i => BitConverter.ToInt32(e.GetParameterBytes(false), 4 * i)).ToArray();
         bool Has(int type, params int[] first) => events.Any(e => e.Type == type && Fields(e).AsSpan(0, first.Length).SequenceEqual(first));
         check("grabbed player: DS3's flags, its down effect and the marks the enemies' AI asks about (the Jailer's) stay, its other marks and flags Elden Ring lacks do not",
-            Has(0, 7, 0, -1, 6) && Has(66, 90) && Has(67, 700_011_909) && events.Count(e => e.Type is 0 or 66 or 67) == 3 && dropped.GetValueOrDefault("effect 4800") == 1 && dropped.GetValueOrDefault("type 145") == 1);
+            Has(0, 7, 0, -1, 6) && Has(66, 90) && Has(67, 700_011_909) && events.Count(e => e.Type is 0 or 66 or 67) == 3 && dropped.GetValueOrDefault("effect 4800") == 1 && dropped.Where(d => d.Key.StartsWith("type ", StringComparison.Ordinal)).Select(d => d.Key).SequenceEqual(["type 110"]));
+        check("grabbed player: the camera's shakes come along, by the port's number", Has(145, CameraShakes.Number(50), 0xFFFF));
+        check("grabbed player: a big grab is seen with DS3's camera row, and an event both programs read alike comes along",
+            Has(150, LockCams.Base + 5022) && Has(236, 0x3F800000, 0x3F800000, 1));
         check("grabbed player: the death cry, clothes and the enemy's sounds are Elden Ring's or the ported ones",
             Has(SoundType, 1, Voices + 100, 255) && Has(SoundType, 15, 100, -1) && Has(SoundType, 5, SoundPort.IdBase + 660540));
         check("grabbed player: a fall raises Elden Ring's dust and the body dissolves as in its deaths, to the clip's end",

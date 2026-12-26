@@ -875,6 +875,14 @@ public static partial class ChrPort
             notes.Add(line);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"marks on the ground: pictures FAILED ({Describe(ex)})"); }
+        try
+        {
+            var (shakes, line) = CameraShakes.Write(ctx, erArchives, ds3Archives);
+            if (shakes is not null)
+                written.Add(shakes);
+            notes.Add(line);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { notes.Add($"camera shakes: FAILED ({Describe(ex)}); Elden Ring's own file stays"); }
         if (fx is not null)
         {
             written.AddRange(fx.Written);
