@@ -850,7 +850,7 @@ public sealed class SpEffectPort
     /// both programs take a damage-level override of state 120 only while the character's poise holds (Elden Ring 2.7.2
     /// 0x4F9500, DS3 1.15.2 0x9FFF10). Up to 1.0.1110 only 143 was kept, so an effect that is only its state, a
     /// counter or a frost aura did nothing. The ones none of its rows has but its program still acts on are kept too
-    /// (<see cref="ProgramStates"/>). Left out: a state Elden Ring never uses (DS3's 65, 105...), and 5, toxic
+    /// (<see cref="ProgramStates"/>). Left out: a state Elden Ring never uses (DS3's 105...), and 5, toxic
     /// in DS3 and scarlet rot in Elden Ring (toxic is ported as poison).
     /// <para>Revival: Sister Friede's phase-2 row carries 13132 (state 143): when she falls, Father Ariandel raises her,
     /// until phase 3's script takes it off. Without the state (1.0.949, 6 Dec overnight test) she died for good in
@@ -878,9 +878,15 @@ public sealed class SpEffectPort
     /// <para>Not here, though Elden Ring asks for them: what signs a player up online (106, 107, 138-141, 196, 280, 295, 317)
     /// and 319, 320 and 327, whose use in DS3 isn't settled.</para>
     /// </summary>
-    private static readonly int[] ProgramStates = [24, 96, 102, 204, SystemRows.SavedState, SystemRows.CorpseState, SystemRows.CorpsesState, Unseeing, Unseen, SpellPort.ChimeState];
+    private static readonly int[] ProgramStates = [24, 96, 102, 204, SystemRows.SavedState, SystemRows.CorpseState, SystemRows.CorpsesState, Unseeing, Unseen, SpellPort.ChimeState, WingedState];
 
     private const int Unseeing = 331, Unseen = 332;
+
+    /// <summary>
+    /// The state of the Winged Knights of the Grand Archives (effect 12180). No program asks for it: a sound event of their
+    /// moves does, the only one of any DS3 enemy that waits for a state.
+    /// </summary>
+    internal const int WingedState = 65;
 
     private IReadOnlySet<int>? _characterStates;
     private const int ToxicState = 5;
@@ -916,7 +922,10 @@ public sealed class SpEffectPort
     /// them on Halflight: the great spears that come down 3.6 seconds after he does, and a volley of Holy Soulmass
     /// every 18 seconds. Elden Ring's 334 is no such thing, so up to PR 694 he fought with his sword and nothing else.</para>
     /// </summary>
-    private static int State(PARAM.Row ds3) => ParamDefaults.Int(ds3, "stateInfo") switch
+    private static int State(PARAM.Row ds3) => ErState(ParamDefaults.Int(ds3, "stateInfo"));
+
+    /// <summary>A DS3 state in Elden Ring's numbers (see <see cref="State"/>).</summary>
+    internal static int ErState(int ds3State) => ds3State switch
     {
         302 => 16, SpearFiresRow => FiresRow, 335 => Unseeing, 336 => Unseen, CriticalGuardDs3 => CriticalGuard, var state => state,
     };
