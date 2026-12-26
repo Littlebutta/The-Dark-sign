@@ -254,17 +254,22 @@ public static class ChrEffectsSelfTest
 
         // What an enemy's effect does beyond the shared fields: stagger rules, frost auras, counters, sword hits.
         (string, PARAMDEF.DefType)[] ds3More = [("iconId", S32), ("dmgLv_S", U8), ("dmgLv_M", U8), ("behaviorId", S32), ("stateSpEffect0", S32), ("stateSpEffect1", S32), ("stateSpEffect2", S32),
-            ("stabilityVal", S32), ("addBehaviorJudgeId_condition", S32), ("Unk40", U8), ("Unk8", S16), ("sightSearchEnemyCut", F32), ("Unk1", F32), ("DamageChangeState [ON_OFF]", U8), ("moveType", U8)];
+            ("stabilityVal", S32), ("addBehaviorJudgeId_condition", S32), ("Unk40", U8), ("Unk41", U8), ("Unk8", S16), ("sightSearchEnemyCut", F32), ("Unk1", F32), ("DamageChangeState [ON_OFF]", U8), ("moveType", U8), ("poisonAtkRate", F32), ("toxicAtkRate", F32), ("bleedAtkRate", F32), ("toxicAtkRate", F32)];
         (string, PARAMDEF.DefType)[] erMore = [("dmgLv_S", S8), ("dmgLv_M", S8), ("behaviorId", S32), ("accumuOverFireId", S32), ("accumuOverVal", S32), ("accumuUnderFireId", S32),
-            ("accumuVal", S32), ("addBehaviorJudgeId_condition", S32), ("addBehaviorJudgeId_add", S16), ("dmypolyId", S16), ("sightSearchEnemyRate", F32), ("sightSearchRate", F32), ("repAtkDmgLv", S8), ("moveType", U8)];
+            ("accumuVal", S32), ("addBehaviorJudgeId_condition", S32), ("addBehaviorJudgeId_add", S16), ("dmypolyId", S16), ("sightSearchEnemyRate", F32), ("sightSearchRate", F32), ("repAtkDmgLv", S8), ("moveType", U8),
+            ("slashAttackPowerRate", F32), ("blowAttackPowerRate", F32), ("thrustAttackPowerRate", F32), ("neutralAttackPowerRate", F32)];
         static PARAMDEF.DefType RowType(string f, bool er) => f == "categoryPriority" ? er ? U8 : S8 : TypeOf(f);
         var ds3Mech = Param([.. ds3Fields.Distinct().Select(f => (f, RowType(f, false))), .. ds3More]);
         var erMech = Param([.. erFields.Distinct().Select(f => (f, RowType(f, true))), ("iconId", S32), .. erMore]);
-        void Ds3(int id, string name, params (string, object)[] values) => Add(ds3Mech, id, name,
-            [("maxHpRate", 1f), ("physDefRate", 1f), ("Unk1", 1f), ("stateSpEffect1", -1), ("addBehaviorJudgeId_condition", -1), ("behaviorId", -1), ("Unk8", -1), .. values]);
+        // DS3's def names two fields "toxicAtkRate"; a row finds the first by name, so the last (standard hits) is set by its place.
+        void Ds3(int id, string name, params (string, object)[] values) => Ds3Row(id, name, values).Cells[^1].Value = 1f;
+        PARAM.Row Ds3Row(int id, string name, params (string, object)[] values) => Add(ds3Mech, id, name,
+            [("maxHpRate", 1f), ("physDefRate", 1f), ("Unk1", 1f), ("stateSpEffect1", -1), ("addBehaviorJudgeId_condition", -1), ("behaviorId", -1), ("Unk8", -1),
+             ("poisonAtkRate", 1f), ("toxicAtkRate", 1f), ("bleedAtkRate", 1f), .. values]);
         void Er(int id, params (string, object)[] values) => Add(erMech, id, "",
             [("maxHpRate", 1f), ("physicsDiffenceRate", 1f), ("sightSearchEnemyRate", 1f), ("sightSearchRate", 1f), ("accumuOverVal", -1), ("addBehaviorJudgeId_condition", -1),
-             ("behaviorId", -1), ("accumuOverFireId", -1), ("accumuUnderFireId", -1), ("dmypolyId", -1), .. values]);
+             ("behaviorId", -1), ("accumuOverFireId", -1), ("accumuUnderFireId", -1), ("dmypolyId", -1),
+             ("slashAttackPowerRate", 1f), ("blowAttackPowerRate", 1f), ("thrustAttackPowerRate", 1f), ("neutralAttackPowerRate", 1f), .. values]);
         for (int i = 0; i < 6; i++)
             Er(10 + i);
         Er(5360, ("stateInfo", 120), ("dmgLv_S", 1), ("spCategory", 1001));
@@ -277,7 +282,8 @@ public static class ChrEffectsSelfTest
         Ds3(11922, "Vordt - Frost Breath", ("stateInfo", 275), ("behaviorId", 1040), ("motionInterval", 1), ("Unk8", 90));
         Ds3(11550, "Deacons of the Deep", ("stateInfo", 303), ("stateSpEffect0", 11554), ("stateSpEffect1", 60), ("stabilityVal", 1));
         Ds3(11554, "Deacons of the Deep", ("changeHpPoint", 5));
-        Ds3(10642, "Pontiff Sulyvahn - Heat Up", ("addBehaviorJudgeId_condition", 2), ("Unk40", 44));
+        Ds3(10642, "Pontiff Sulyvahn - Heat Up", ("addBehaviorJudgeId_condition", 2), ("Unk40", 44), ("Unk41", 1));
+        Ds3Row(112054000, "Flynn's Ring", ("physAtkPowerRate", 1.15f), ("poisonAtkRate", 1.16f), ("toxicAtkRate", 1.17f), ("bleedAtkRate", 1.18f)).Cells[^1].Value = 1.19f;
         Ds3(4630, "Sneaking", ("sightSearchEnemyCut", 90f), ("Unk1", 0.25f));
         Ds3(5020, "General effect for logic judgment 1");
         Ds3(6100, "toxic", ("stateInfo", 5));
@@ -302,9 +308,13 @@ public static class ChrEffectsSelfTest
             && ParamDefaults.Int(Mech(12040), "stateInfo") == 0 && SpEffectPort.HasEnemyValues(ds3Mech[12040]!));
         var sword = Mech(10642);
         var sneak = Mech(4630);
-        Check("enemy SpEffects: Pontiff's sword effect moves his hits 44 judges on, and what is taken from the sight on a character is what is left of it",
-            ParamDefaults.Int(sword, "addBehaviorJudgeId_condition") == 2 && ParamDefaults.Int(sword, "addBehaviorJudgeId_add") == 44
+        Check("enemy SpEffects: Pontiff's sword effect moves his hits 300 judges on (two bytes in DS3's def: 44 and 1), and what is taken from the sight on a character is what is left of it",
+            ParamDefaults.Int(sword, "addBehaviorJudgeId_condition") == 2 && ParamDefaults.Int(sword, "addBehaviorJudgeId_add") == 300
             && Math.Abs(Convert.ToSingle(sneak["sightSearchEnemyRate"]!.Value) - 0.1f) < 1e-4f && Convert.ToSingle(sneak["sightSearchRate"]!.Value) == 0.25f);
+        var flynn = Mech(112054000);
+        Check("enemy SpEffects: the attack power of slashes, blows, thrusts and standard hits is DS3's, each its own (Flynn's Ring)",
+            Rate(flynn, "slashAttackPowerRate") == 1.16f && Rate(flynn, "blowAttackPowerRate") == 1.17f && Rate(flynn, "thrustAttackPowerRate") == 1.18f
+            && Rate(flynn, "neutralAttackPowerRate") == 1.19f && Rate(sword, "neutralAttackPowerRate") == 1f);
         Check("enemy SpEffects: a bare marker is ported too (the AI asks for it by ID) but does nothing; DS3's toxic state isn't Elden Ring's scarlet rot",
             mech.Port(5020) == 700_005_020 && !SpEffectPort.HasEnemyValues(ds3Mech[5020]!) && SpEffectPort.HasEnemyValues(ds3Mech[5362]!)
             && ParamDefaults.Int(Mech(6100), "stateInfo") == 0);

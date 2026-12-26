@@ -246,8 +246,8 @@ public sealed class SpEffectPort
     /// Distance Change" effects, "Unk8" at 0x16E the dummy poly. After that Elden Ring's fields come in DS3's order:
     /// "stateSpEffect0-3" and "stabilityVal" are the accumulator (an effect that counts up and starts another one),
     /// "Unk17" the dark attack next to dark defence, "UnkDamageRate0-3" the slash,
-    /// strike, thrust and standard attack, "Unk30" the stance damage taken, "Unk36" the damage to objects, "Unk40" the number added
-    /// to a hit's behaviour judge when its condition is met. Compared on both games' defs and rows, 2026-12-24.</para>
+    /// strike, thrust and standard attack, "poisonAtkRate" to "bleedAtkRate" the attack power of the same kinds, "Unk30" the stance
+    /// damage taken, "Unk36" the damage to objects. Compared on both games' defs and rows, 2026-12-24.</para>
     /// </summary>
     internal static readonly (string Ds3, string Er, double Neutral)[] EnemyFields =
     [
@@ -257,7 +257,7 @@ public sealed class SpEffectPort
         ("registPoisonChangeRate", "registPoizonChangeRate", 1), ("registBloodChangeRate", "registBloodChangeRate", 1),
         ("registCurseChangeRate", "registCurseChangeRate", 1), ("registFrostChangeRate", "registFreezeChangeRate", 1),
         ("bloodDamageRate", "bloodDamageRate", 100), ("addBehaviorJudgeId_add", "freezeDamageRate", 100),
-        ("addBehaviorJudgeId_condition", "addBehaviorJudgeId_condition", -1), ("Unk40", "addBehaviorJudgeId_add", 0),
+        ("addBehaviorJudgeId_condition", "addBehaviorJudgeId_condition", -1),
         ("fakeTargetIgnore", "fakeTargetIgnore", 0), ("fakeTargetIgnoreUndead", "fakeTargetIgnoreUndead", 0),
         ("fakeTargetIgnoreAnimal", "fakeTargetIgnoreAnimal", 0), ("enableCharm", "enableCharm", 0),
         // "Can't be frostbitten" is the bit Paramdex leaves open (DS3's 30040, on 212 rows of enemies). What it calls
@@ -280,6 +280,10 @@ public sealed class SpEffectPort
         ("Unk16", "darkDiffence", 0), ("Unk17", "darkAttackRate", 1), ("Unk36", "defObjDmgCorrectRate", 1),
         ("UnkDamageRate0", "slashAttackRate", 1), ("UnkDamageRate1", "blowAttackRate", 1),
         ("UnkDamageRate2", "thrustAttackRate", 1), ("UnkDamageRate3", "neutralAttackRate", 1),
+        // Beside the plain physical rate, one of these counts for each hit by its kind (the same list in both programs: DS3
+        // +0xa05ffb, Elden Ring +0xd532ba). Flynn's Ring (1.15), the Pontiff Knights' and the Demons' own buffs have them.
+        // The fourth, standard hits, has the second's name in DS3's def (StandardPower).
+        ("poisonAtkRate", "slashAttackPowerRate", 1), ("toxicAtkRate", "blowAttackPowerRate", 1), ("bleedAtkRate", "thrustAttackPowerRate", 1),
         ("stateSpEffect1", "accumuOverVal", -1), ("stateSpEffect3", "accumuUnderVal", -1), ("stabilityVal", "accumuVal", 0),
         .. new[] { "Phys", "Magic", "Fire", "Thunder", "Dark" }.SelectMany(kind => new (string, string, double)[]
         {
@@ -288,6 +292,19 @@ public sealed class SpEffectPort
             ($"{kind.ToLowerInvariant()}UnkRate", $"atkPlayerDmgCorrectRate_{ErKind(kind)}", 1),
         }),
     ];
+
+    /// <summary>
+    /// What an effect adds to the behaviour judge of its wearer's hits and casts while its condition is met: how a boss that has
+    /// powered up gets other attack rows for the same moves. A 16-bit number in both games (DS3 +0xa01aa5 reads 0x300, Elden
+    /// Ring +0x4fb2d6 reads 0x25A) that DS3's def shows as two bytes, "Unk40" and "Unk41". Up to PR 690 only the first was
+    /// taken: Pontiff Sulyvahn's second half asked for his rows 44 on instead of 300, the Crystal Sage's helper, the
+    /// Cathedral Knights and the Deacons for theirs 144 on instead of 400, and no such rows exist.
+    /// </summary>
+    internal static int JudgeAdded(PARAM.Row ds3) => ParamDefaults.Int(ds3, "Unk40") | ParamDefaults.Int(ds3, "Unk41") << 8;
+
+    /// <summary>The attack power of standard hits: the last of DS3's two fields called "toxicAtkRate" (0x234).</summary>
+    private static double StandardPower(PARAM.Row ds3) =>
+        ds3.Cells.LastOrDefault(c => c.Def.InternalName == "toxicAtkRate")?.Value is float rate ? rate : 1;
 
     /// <summary>
     /// DS3's throw condition in Elden Ring's numbers: the two games number them differently (1 can't be thrown in both; DS3 2
@@ -349,7 +366,7 @@ public sealed class SpEffectPort
         || Number(ds3, "sightSearchEnemyCut") > 0 || Slows(ds3)
         || FullRenamedFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
         || new[] { "disablePoison", "disableBlood", "disableCurse" }.Any(f => Number(ds3, f) != 0)
-        || AccumulatorFields.Any(f => Number(ds3, f.Ds3) > 0)
+        || AccumulatorFields.Any(f => Number(ds3, f.Ds3) > 0) || JudgeAdded(ds3) != 0
         || new[] { "changeMagicSlot", "changeMiracleSlot" }.Any(f => Number(ds3, f) != 0) || Number(ds3, "bowDistRate") is not (0 or 1)
         || !ForHollows(ds3) && WearerFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && IsSet(f.Ds3, Convert.ToDouble(v)))
         || EnemyFields.Any(f => ParamDefaults.Cell(ds3, f.Ds3)?.Value is { } v and not byte[] && Math.Abs(Convert.ToDouble(v) - f.Neutral) > 1e-6);
@@ -367,7 +384,7 @@ public sealed class SpEffectPort
             .Any(f => ParamDefaults.Cell(er, f)?.Value is { } v and not byte[] && IsSet(f, Convert.ToDouble(v)))
         || new[] { "disablePoison", "disableBlood", "disableCurse", "lookAtTargetPosOffset" }.Any(f => Number(er, f) != 0)
         || (ParamDefaults.Cell(er, "sightSearchEnemyRate")?.Value is { } sight and not byte[] && Convert.ToDouble(sight) != 1)
-        || EnemyFields.Where(f => !f.Er.StartsWith("accumu", StringComparison.Ordinal) && !f.Er.StartsWith("addBehaviorJudgeId", StringComparison.Ordinal))
+        || EnemyFields.Where(f => !f.Er.StartsWith("accumu", StringComparison.Ordinal) && f.Er != "addBehaviorJudgeId_condition")
             .Any(f => ParamDefaults.Cell(er, f.Er)?.Value is { } v and not byte[] && Math.Abs(Convert.ToDouble(v) - f.Neutral) > 1e-6);
 
     /// <summary>For the self-tests: every field the port reads on a DS3 row and writes on an Elden Ring one.</summary>
@@ -649,6 +666,8 @@ public sealed class SpEffectPort
                 CopyWearer(ds3, d, row, e);
         foreach (var (d, e, _) in EnemyFields)
             ParamDefaults.Copy(ds3, d, row, e);
+        ParamDefaults.Set(row, "addBehaviorJudgeId_add", JudgeAdded(ds3));
+        ParamDefaults.Set(row, "neutralAttackPowerRate", StandardPower(ds3));
         ParamDefaults.Set(row, "throwCondition", ThrowCondition(ParamDefaults.Int(ds3, "throwCondition")));
         // DS3 names how much of the sight on it an effect takes away (Hidden Body 90), Elden Ring how much is left
         // (Unseen Form 0.1): the same field at 0xFC.
