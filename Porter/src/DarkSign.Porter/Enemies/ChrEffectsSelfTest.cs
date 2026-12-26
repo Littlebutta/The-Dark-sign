@@ -647,15 +647,23 @@ public static class ChrEffectsSelfTest
         // The NpcParam row.
         Add(ds3Sp, 7400, "NG+ Scaling - High Wall", ("maxHpRate", 1.5f), ("physDefRate", 1f));
         var ds3Npc = Param([.. Enumerable.Range(0, 4).Select(k => ($"spEffectId{k}", S32)), ("GameClearSpEffectID", S32)]);
-        var erNpc = Param([.. Enumerable.Range(0, 4).Select(k => ($"spEffectID{k}", S32)), ("GameClearSpEffectID", S32), ("SfxResBankId", S32), ("SoundBankId", S32), ("SoundAddBankId", S32)]);
+        var erNpc = Param([.. Enumerable.Range(0, 4).Select(k => ($"spEffectID{k}", S32)), ("GameClearSpEffectID", S32), ("SfxResBankId", S32), ("SoundBankId", S32), ("SoundAddBankId", S32), ("enableSoundObjDist", F32)]);
         var ds3Row = Add(ds3Npc, 128000, "Jailer", ("spEffectId0", 11900), ("spEffectId1", 7000), ("spEffectId2", 5), ("spEffectId3", 11880), ("GameClearSpEffectID", 7400));
-        var row = Add(erNpc, 70050000, "Jailer", ("GameClearSpEffectID", 7140), ("spEffectID0", 1234), ("spEffectID1", -1), ("spEffectID2", -1), ("spEffectID3", -1), ("SfxResBankId", -1), ("SoundBankId", 4300), ("SoundAddBankId", -1));
+        var row = Add(erNpc, 70050000, "Jailer", ("GameClearSpEffectID", 7140), ("spEffectID0", 1234), ("spEffectID1", -1), ("spEffectID2", -1), ("spEffectID3", -1), ("SfxResBankId", -1), ("SoundBankId", 4300), ("SoundAddBankId", -1), ("enableSoundObjDist", 50f));
         fx.UseForTest(sp);
         fx.ApplyNpc(row, ds3Row, plan);
         Check("NpcParam: DS3's own effects fill the template's free slots (the lantern glow, its area scaling, the drain), a script marker is skipped, and the row names the character's effect binder and DS3's new game plus scaling",
             Enumerable.Range(0, 4).Select(k => ParamDefaults.Int(row, $"spEffectID{k}")).SequenceEqual([1234, 700_011_900, 700_007_000, 700_011_880])
             && ParamDefaults.Int(row, "SfxResBankId") == 7005 && ParamDefaults.Int(row, "GameClearSpEffectID") == 700_007_400 && session.Built is { NpcEffects: 3, NpcEffectsSkipped: 1 });
         Check("NpcParam: without a DS3 sound bank the template's bank stays", ParamDefaults.Int(row, "SoundBankId") == 4300 && ParamDefaults.Int(row, "SoundAddBankId") == -1);
+        float Heard() => Convert.ToSingle(row["enableSoundObjDist"]!.Value);
+        bool kept = Heard() == 50;
+        session.Built.Sounds = new ChrSounds.Result { BankFile = "cs_c7005.bnk", Reach = 79 };
+        fx.ApplyNpc(row, ds3Row, plan);
+        Check($"NpcParam: a character with DS3's sounds is heard as far as the farthest of them ({Heard()} m), never less far than its template, and everywhere where one of the two is",
+            kept && ParamDefaults.Int(row, "SoundBankId") == 7005 && Heard() == 79
+            && ChrEffects.SoundReach(200, 79) == 200 && ChrEffects.SoundReach(-1, 79) == -1 && ChrEffects.SoundReach(50, 10_000) == -1 && ChrEffects.SoundReach(50, 0) == 50);
+        session.Built.Sounds = null;
 
         // DS3's map scripts: Pontiff's sword auras are set by m37's script on his entity; the Jailer's script takes its
         // blue lights off (the entity comes from the event's parameters), and puts the orange eye glow back on.

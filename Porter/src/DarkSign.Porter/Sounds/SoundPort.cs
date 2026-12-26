@@ -50,7 +50,7 @@ public static class SoundPort
     }
 
     /// <summary>The farthest a ported sound is heard: DS3 gives "everywhere" as 10,000 m and more.</summary>
-    private const float Everywhere = 10_000;
+    internal const float Everywhere = 10_000;
 
     /// <summary>
     /// How a layer fades with distance, from DS3's event: its volume envelope up to the event's maximum distance (a

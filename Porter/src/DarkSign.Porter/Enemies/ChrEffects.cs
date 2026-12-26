@@ -821,8 +821,19 @@ public sealed class ChrEffects
                 // up to 1.0.326 the DS3 bank was left out here and Pontiff played no DS3 sound.
                 built.Note = $"NpcParam {row.ID}: the DS3 bank replaces the template's first sound bank {bank} (its second, {add}, stays)";
             ParamDefaults.Set(row, "SoundBankId", plan.NewChr);
+            if (ParamDefaults.Cell(row, "enableSoundObjDist")?.Value is float off)
+                ParamDefaults.Set(row, "enableSoundObjDist", SoundReach(off, built.Sounds.Reach));
         }
     }
+
+    /// <summary>
+    /// The distance past which Elden Ring switches all of a character's sounds off (NpcParam enableSoundObjDist and 10 m
+    /// more, +0x3f8f44; 0 and less: never). DS3 has no such thing: each sound is heard as far as its event says. Up to
+    /// PR #719 a ported row kept its template's, 50 m on three characters of four, while DS3's attacks and cries carry
+    /// 79 m and those of its largest (c5260, c6280) 160 to 300. The template's stays where it is farther.
+    /// </summary>
+    internal static float SoundReach(float template, float ds3) =>
+        template <= 0 ? template : ds3 >= SoundPort.Everywhere ? -1 : Math.Max(template, ds3);
 
     /// <summary>Once every row is in: lists the characters' sound banks in the game's index and puts their loose media in place.</summary>
     public string Finish(List<string> notes)

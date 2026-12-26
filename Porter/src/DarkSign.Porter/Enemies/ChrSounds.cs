@@ -61,6 +61,8 @@ public sealed class ChrSounds
         /// <summary>One line per ported sound for <see cref="ReportFile"/>: what it plays under and the DS3 samples of each layer.</summary>
         public List<string> Lines = [];
         public Dictionary<string, int> Reasons = [];
+        /// <summary>How far away the farthest of the ported sounds is heard in DS3, in metres (see <see cref="ChrEffects.SoundReach"/>).</summary>
+        public float Reach;
         /// <summary>Samples the bank has under another name than DS3's event, found by their place (<see cref="SampleNames"/>).</summary>
         public int ByPlace;
 
@@ -427,6 +429,7 @@ public sealed class ChrSounds
             if (stop is not null)
                 result.Events.Add(stop.EventId);
             result.Ported.Add((kind, id));
+            result.Reach = variants.Select(v => v.Event?.MaxDistance ?? 0).Append(result.Reach).Max();
             result.Lines.Add(string.Join('\t', result.BankName, name, $"{letter}{number:D9}", eventBank ?? "(name rule)",
                 floors + string.Join(" | ", built.SelectMany(v => v.Layers).Select(b => string.Join(", ", b.Media.Select(m => $"{m.Id}:{m.Bytes.Length}")))),
                 string.Join(" | ", variants.SelectMany(v => v.Layers).Select(l => string.Join(", ", l.Samples.Select(s => s.Name))))));
