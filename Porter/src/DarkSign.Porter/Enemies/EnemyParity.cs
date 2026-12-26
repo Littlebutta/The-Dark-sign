@@ -17,6 +17,7 @@ namespace DarkSign.Porter.Enemies;
 /// <list type="bullet">
 /// <item>the move is there, and has a state, when DS3's behaviour graph plays it or DS3's AI asks for it by number;</item>
 /// <item>hits, shots and other attacks (TAE types 1, 2 and 5): the same ones at the same moments, and none besides;</item>
+/// <item>the parts of a blow and the shots of a volley hurt once where they do in DS3 (<see cref="ChrTae.Blow"/>), and only there;</item>
 /// <item>each of them leads to a row that does something (BehaviorParam, then AtkParam_Npc, Bullet or SpEffectParam)
 /// exactly where DS3's does, for every NpcParam row of the character;</item>
 /// <item>engine flags (type 0) and the events both programs read alike (<see cref="ChrTae.ReadAlike"/>) are there;</item>
@@ -162,6 +163,7 @@ public static partial class EnemyParity
                          && !made.Events.Any(o => IsEffect(o.Type) && Near(o, e)))
                     Add("effects a move puts on its character lost", $"{name} SpEffect {id} at {Second(e.StartTime)}", false);
             }
+            Once(move, made, name);
             Sounds(move, made, name);
             // A template's own marks may have no row in Elden Ring either (34); the port's numbers must.
             foreach (var e in made.Events.Where(e => IsEffect(e.Type)))
@@ -183,6 +185,27 @@ public static partial class EnemyParity
         return (attacks, found.Select(f => new Finding(f.Key.What, f.Value.Count, string.Join("; ", f.Value.Take(6)), f.Key.Fail))
             .OrderByDescending(f => f.Fail).ThenByDescending(f => f.Count).ToList());
 
+        // What DS3 counts as one blow or volley sits in one of Elden Ring's one-hit windows, and nothing else does.
+        void Once(ChrPort.Ds3Move move, ChrPort.Ds3Move made, string name)
+        {
+            var windows = made.Events.Where(e => e.Type == ChrTae.OneHitType).ToList();
+            bool Together(IReadOnlyList<TAE.Event> parts) => windows.Any(w => parts.All(e => w.StartTime <= e.StartTime + Same && w.EndTime >= e.StartTime - Same));
+            var blow = made.Events.Where(e => ChrTae.Priority(e) >= 0).ToList();
+            foreach (var e in move.Events.Where(e => e.Type == 1 && !made.Events.Any(o => o.Type == 1 && Attack(o) == Attack(e) && Near(o, e) && ChrTae.Priority(o) == ChrTae.Priority(e))))
+                if (made.Events.Any(o => o.Type == 1 && Attack(o) == Attack(e) && Near(o, e)))
+                    Add("attacks that count for more or less in their blow", $"{name} attack {Attack(e)} at {Second(e.StartTime)}: DS3 {ChrTae.Priority(e)}");
+            if (ChrTae.Blow(move.Events) is not null)
+            {
+                if (blow.Count < 2 || !Together(blow))
+                    Add("blows that can hurt more than once", $"{name} attacks {string.Join(", ", blow.Select(e => $"{Attack(e)} at {Second(e.StartTime)}"))}");
+            }
+            else if (blow.Count > 1 && windows.Count > 0 && Together(blow))
+                Add("attacks that hurt once and not each time", $"{name} at {Second(windows[0].StartTime)}");
+            foreach (var (start, end) in ChrTae.Volleys(move.Events))
+                if (made.Events.Where(e => e.Type == ChrTae.ShotType && e.StartTime >= start && e.StartTime <= end).ToList() is { Count: > 1 } shots
+                    && (!Together(shots) || shots.Any(e => e.GetParameterBytes(false) is not { Length: > 18 } b || b[18] == 0xFF)))
+                    Add("volleys that can hurt more than once", $"{name} at {Second(start)}");
+        }
         // A ported sound is known by its number: DS3's last five digits after the character's own.
         void Sounds(ChrPort.Ds3Move move, ChrPort.Ds3Move made, string name)
         {

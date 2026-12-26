@@ -150,8 +150,8 @@ public static class ChrTae
 
     /// <summary>
     /// Elden Ring's own event for hits that count as one: what hits inside it shares one list of who was hit. s8 0 the list
-    /// (0 in all 244 of its own), read by its handler 0x429EB0; a melee attack joins by itself, a shot when its byte 0x12
-    /// isn't 0xFF (0x427440, 0x3C2D70, 0x49B370; game 2.7.2).
+    /// (0 in all 244 of its own), read by its handler 0x429EB0; a melee attack joins when its number (<see cref="Priority"/>)
+    /// isn't below 0, a shot when its byte 0x12 isn't 0xFF (0x427440, 0x3C2D70, 0x49B370; game 2.7.2).
     /// </summary>
     public const int OneHitType = 341;
 
@@ -403,10 +403,53 @@ public static class ChrTae
                 step.Group = stepGroup;
                 merged.Add(step);
             }
+        CountOnce(merged, ds3Events, Group);
+        return merged.OrderBy(e => e.StartTime).ToList();
+    }
+
+    /// <summary>How much a melee attack (type 1) counts against the others of its blow: s8 0xC, 0 the most, below 0 it stands alone.</summary>
+    public static int Priority(TAE.Event e) => e.Type == 1 && e.GetParameterBytes(false) is { Length: >= 13 } b ? (sbyte)b[12] : -1;
+
+    /// <summary>
+    /// DS3's blows: a swing is often several attacks at nearly the same moment (the weapon, the arm, the body behind it, the
+    /// shock on the ground), numbered by how much each counts (<see cref="Priority"/>). DS3 keeps, for each character and until
+    /// its next animation, whom it hit and with which number (CSDamagePriorityCtrl, 0x9B9E10 and 0x9B9FE0, emptied at 0x9A2670,
+    /// DS3 1.15.2): somebody already hit is only hit again by a lower one. Elden Ring reads the same number the same way (its
+    /// "damage priority", 0x51C2B0 and 0x51C910, game 2.7.2), but only inside one of its one-hit windows
+    /// (<see cref="OneHitType"/>, from the first attack to the last in its own moves); outside every attack hits by itself. Up
+    /// to PR #704 no ported melee move had such a window, so the Greatwood's hand and the ground it struck hurt one after
+    /// the other (c5180 3000: 1.87-2.23 s number 0, 2.23-2.30 s number 50).
+    /// </summary>
+    /// <returns>From a frame before the first numbered attack of the move to a frame after the last; null when there aren't two.</returns>
+    public static (float Start, float End)? Blow(IReadOnlyList<TAE.Event> ds3Events)
+    {
+        var parts = ds3Events.Where(e => Priority(e) >= 0).ToList();
+        return parts.Count < 2 ? null : (Math.Max(0, parts.Min(e => e.StartTime) - Frame), parts.Max(e => e.EndTime) + Frame);
+    }
+
+    private const float Frame = 1 / 30f;
+
+    /// <summary>
+    /// Puts the attacks and shots DS3 counts as one (<see cref="Blow"/>, <see cref="Volleys"/>) into one-hit windows of Elden
+    /// Ring's, for an enemy's move and for a player's.
+    /// </summary>
+    /// <param name="merged">The ported move's events; the windows are added to them.</param>
+    /// <param name="group">The move's event group of a type.</param>
+    /// <returns>How many windows were added.</returns>
+    public static int CountOnce(List<TAE.Event> merged, IReadOnlyList<TAE.Event> ds3Events, Func<int, TAE.EventGroup?> group)
+    {
+        int added = 0;
+        void Window(float start, float end)
+        {
+            merged.Add(new TAE.Event(start, end, OneHitType, 0, new byte[16], false) { Group = group(OneHitType)! });
+            added++;
+        }
+        if (Blow(ds3Events) is { } blow && merged.Count(e => Priority(e) >= 0) > 1 && group(OneHitType) is not null)
+            Window(blow.Start, blow.End);
         foreach (var (start, end) in Volleys(ds3Events))
         {
             var shots = merged.Where(e => e.Type == ShotType && e.StartTime >= start && e.StartTime <= end && e.GetParameterBytes(false).Length > 18).ToList();
-            if (shots.Count < 2 || Group(OneHitType) is not { } oneHit)
+            if (shots.Count < 2 || group(OneHitType) is null)
                 continue;
             foreach (var shot in shots)
             {
@@ -414,26 +457,27 @@ public static class ChrTae
                 bytes[18] = 0;
                 merged[merged.IndexOf(shot)] = new TAE.Event(shot.StartTime, shot.EndTime, ShotType, shot.Unk04, bytes, false) { Group = shot.Group };
             }
-            merged.Add(new TAE.Event(start, end, OneHitType, 0, new byte[16], false) { Group = oneHit });
+            Window(start, end);
         }
-        return merged.OrderBy(e => e.StartTime).ToList();
+        return added;
     }
 
     /// <summary>
     /// DS3's volleys: the shots of a move that carry the same number above 0 at 0x10 share one list of who was hit, so a
     /// volley hits somebody once (the Evangelist's ten flames; handler 0x9ACFC0, 0x5B98D0, 0x881970, DS3 1.15.2). Each as
-    /// the time from a frame before its first shot to a frame after its last. Not where a melee attack or another shot
-    /// falls into that time: Elden Ring would count those as part of the volley, DS3 doesn't.
+    /// the time from a frame before its first shot to a frame after its last. Not where the parts of a blow or another shot
+    /// fall into that time: Elden Ring would count those as part of the volley, DS3 doesn't. A melee attack that stands alone
+    /// (<see cref="Priority"/> below 0) joins no window.
     /// </summary>
     public static List<(float Start, float End)> Volleys(IReadOnlyList<TAE.Event> ds3Events)
     {
-        const float frame = 1 / 30f;
         static int Number(TAE.Event e) => e.GetParameterBytes(false) is { Length: >= 18 } b ? BitConverter.ToInt16(b, 16) : 0;
         var volleys = new List<(float, float)>();
+        var blow = Blow(ds3Events);
         foreach (var volley in ds3Events.Where(e => e.Type == ShotType && Number(e) > 0).GroupBy(Number).Where(g => g.Count() > 1))
         {
-            float start = Math.Max(0, volley.Min(e => e.StartTime) - frame), end = volley.Max(e => e.StartTime) + frame;
-            if (!ds3Events.Any(e => (e.Type == 1 && e.StartTime < end && e.EndTime > start)
+            float start = Math.Max(0, volley.Min(e => e.StartTime) - Frame), end = volley.Max(e => e.StartTime) + Frame;
+            if (!(blow is { } b && b.Start < end && b.End > start) && !ds3Events.Any(e => (Priority(e) >= 0 && e.StartTime < end && e.EndTime > start)
                                     || (e.Type == ShotType && Number(e) != volley.Key && e.StartTime >= start && e.StartTime <= end)))
                 volleys.Add((start, end));
         }

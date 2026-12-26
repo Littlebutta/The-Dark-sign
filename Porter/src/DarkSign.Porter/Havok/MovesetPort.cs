@@ -197,7 +197,7 @@ public static partial class MovesetPort
         return true;
     }
 
-    private static int _taeEffectEvents, _bulletEvents, _trailsOff, _poiseEvents, _stateFlags, _inputFlags, _alikeAdded, _movementScales, _plainTurns, _bodySounds, _floorEvents, _footfalls, _soundsDropped, _guardWindows, _guardMoves, _guardUnmapped, _templateReferences;
+    private static int _taeEffectEvents, _bulletEvents, _trailsOff, _poiseEvents, _stateFlags, _inputFlags, _alikeAdded, _movementScales, _plainTurns, _countedOnce, _bodySounds, _floorEvents, _footfalls, _soundsDropped, _guardWindows, _guardMoves, _guardUnmapped, _templateReferences;
 
     /// <summary>TAE JumpTable (type 0) ID both games open while a move guards; its argument (offset 8) is the guard's
     /// behaviour judge.</summary>
@@ -325,7 +325,7 @@ public static partial class MovesetPort
         Console.WriteLine($"moveset: DS3 parry judges {string.Join(" ", Ds3ParryJudges.Order())} -> Elden Ring {ErParryJudge}");
         TaeEffects = spEffects;
         EngineEffects = HksEffectIds(spEffects is null ? null : LoadHks(ctx));
-        _taeEffectEvents = _bulletEvents = _trailsOff = _poiseEvents = _stateFlags = _inputFlags = _alikeAdded = _movementScales = _plainTurns = _bodySounds = _floorEvents = _footfalls = _soundsDropped = _guardWindows = _guardMoves = _guardUnmapped = _templateReferences = 0;
+        _taeEffectEvents = _bulletEvents = _trailsOff = _poiseEvents = _stateFlags = _inputFlags = _alikeAdded = _movementScales = _plainTurns = _countedOnce = _bodySounds = _floorEvents = _footfalls = _soundsDropped = _guardWindows = _guardMoves = _guardUnmapped = _templateReferences = 0;
         _leftOut.Clear();
         ErBulletLengths = [];
         // Param changes wait until every file is written, so a failure leaves the weapons on their template moveset.
@@ -1089,7 +1089,7 @@ public static partial class MovesetPort
         Console.WriteLine($"moveset: {_templateReferences} moves built on an Elden Ring move that plays another one, with that one's events");
         if (_leftOut.Count > 0)
             Console.WriteLine($"moveset: DS3 events left out, by type: {string.Join(" ", _leftOut.Select(t => $"{t.Key}:{t.Value}"))}");
-        Console.WriteLine($"moveset: {portedGroups} movesets ported, {skippedGroups} skipped; attacks: {attackPort.Summary}; {_taeEffectEvents} DS3 SpEffect events with ported effects, {_trailsOff} that switch the weapon's streak off, {_poiseEvents} that carry a swing through a hit, {_stateFlags} for what the player can and can't do meanwhile, {_inputFlags} for when the next input is taken, {_movementScales} that scale how far a move carries the player, {_plainTurns} stretches at DS3's plain turn speed, {_alikeAdded} moves with an event type their template never uses; " +
+        Console.WriteLine($"moveset: {portedGroups} movesets ported, {skippedGroups} skipped; attacks: {attackPort.Summary}; {_taeEffectEvents} DS3 SpEffect events with ported effects, {_trailsOff} that switch the weapon's streak off, {_poiseEvents} that carry a swing through a hit, {_stateFlags} for what the player can and can't do meanwhile, {_inputFlags} for when the next input is taken, {_movementScales} that scale how far a move carries the player, {_plainTurns} stretches at DS3's plain turn speed, {_countedOnce} blows and volleys that hurt once, {_alikeAdded} moves with an event type their template never uses; " +
                           $"{wideCategories.Count} weapons on categories above 255 (mod DLL)");
         Console.WriteLine($"moveset: steps: {_footfalls} footfalls, {_floorEvents} other marks a move leaves on the floor and {_bodySounds} sounds of steps and clothes are DS3's, at its moments; {soundPort.Ground?.Summary}");
         Console.WriteLine($"sounds: {_soundsDropped} DS3 sound events left out of the moves (no ported sound for their ID)");
@@ -1578,6 +1578,8 @@ public static partial class MovesetPort
                 foreach (var e in kept.Where(e => SwingTypes.Contains(e.Type) && NearestHit(erHits, e.StartTime) == source))
                     merged.Add(Shifted(e, ds3Hits[d] - erHits[source]));
             }
+        // The parts of one blow hurt once, as an enemy's do.
+        _countedOnce += ChrTae.CountOnce(merged, ds3Events, GroupFor);
         if (ds3Inputs && ds3Hits.Count > 0)
             stretch.FirstExit = merged.Where(e => IsInputFlag(e) && e.StartTime >= ds3Hits[^1] - 0.001f).Select(e => (float?)e.StartTime).Min();
         return merged.OrderBy(e => e.StartTime).ToList();
