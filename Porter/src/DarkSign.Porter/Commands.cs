@@ -449,6 +449,7 @@ public static class Commands
           sfx\sfxbnd_commoneffects...       Elden Ring's common effects plus the ported DS3 ones (IDs 900000000+)
           sd\enus\cs_main.bnk, sd\wem\     Elden Ring's main sound bank plus events for the DS3 sounds, and their audio
           darksign_items.tsv                 every item the F1 test menu can give (not a game file)
+          darksign_run_rows.tsv              the camera, the bonfires' words and other rows a DS3 run has from DS3 (for the DLL)
           darksign_engine_effects.tsv        DS3's effects for the ones the game plays by itself (for the DLL, not a game file)
         """;
 
