@@ -644,14 +644,37 @@ public static class MapEvents
     public static SortedSet<int> ScriptSpEffects(PorterContext ctx, GameArchives ds3, IReadOnlyList<MapSlots.Slot> slots)
     {
         var ids = ScriptIds(ctx, ds3, slots, EventPort.Kind.SpEffect);
-        // And the ones DS3's scripted player animations cast (PlayerEventAnims): the level-up kneel's 150 and 155.
-        try { ids.UnionWith(PlayerEventAnims.ScriptedEffects(ctx, ds3, slots)); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { Console.WriteLine($"player event animations: their SpEffects were not read ({ex.Message})"); }
+        AddPlayerAnims(ids, ctx, ds3, slots);
         return ids;
     }
 
+    private static void AddPlayerAnims(SortedSet<int> ids, PorterContext ctx, GameArchives ds3, IReadOnlyList<MapSlots.Slot> slots)
+    {
+        // And the ones DS3's scripted player animations cast (PlayerEventAnims): the level-up kneel's 150 and 155.
+        try { ids.UnionWith(PlayerEventAnims.ScriptedEffects(ctx, ds3, slots)); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Console.WriteLine($"player event animations: their SpEffects were not read ({ex.Message})"); }
+    }
+
+    /// <summary>
+    /// The DS3 effects (FXR) the maps' scripts show: the ones they spawn by number, and the pictures of what they put on
+    /// somebody or fire themselves (the giant's great arrows, the traps' bolts, the spears that fall around Halflight). No
+    /// character's own effect file has them all, so port-weapons converts them into the common one.
+    /// </summary>
+    public static (SortedSet<int> Spawned, HashSet<int> Shown) ScriptPictures(PorterContext ctx, GameArchives archives, ParamStore ds3, IReadOnlyList<MapSlots.Slot> slots)
+    {
+        var ids = ScriptIds(ctx, archives, slots, [EventPort.Kind.Sfx, EventPort.Kind.SpEffect, EventPort.Kind.Behavior]);
+        AddPlayerAnims(ids[1], ctx, archives, slots);
+        if (ds3.Get(ObjectActs.Ds3ParamName) is { } objects)
+            ids[2].UnionWith(ObjectActs.WantedBehaviors(objects));
+        return (ids[0], Ds3EffectRefs.Scripted(ds3, ids[1], ids[2]));
+    }
+
     /// <summary>The DS3 values of one kind (SpEffects, item lots...) the ported maps' scripts, DS3's common events and the boss kits use.</summary>
-    public static SortedSet<int> ScriptIds(PorterContext ctx, GameArchives ds3, IReadOnlyList<MapSlots.Slot> slots, EventPort.Kind kind)
+    public static SortedSet<int> ScriptIds(PorterContext ctx, GameArchives ds3, IReadOnlyList<MapSlots.Slot> slots, EventPort.Kind kind) =>
+        ScriptIds(ctx, ds3, slots, [kind])[0];
+
+    /// <summary>The same for several kinds with one read of the scripts: one set per kind, in the order asked.</summary>
+    private static SortedSet<int>[] ScriptIds(PorterContext ctx, GameArchives ds3, IReadOnlyList<MapSlots.Slot> slots, IReadOnlyList<EventPort.Kind> kinds)
     {
         var defs = Emedf.Parse(File.ReadAllText(ctx.Data.Emedf("ds3-common")));
         var (scripts, common) = ReadDs3(ds3, slots, ctx);
@@ -660,18 +683,20 @@ public static class MapEvents
             port.Learn(common, common: true);
         foreach (var s in scripts.Values)
             port.Learn(s);
-        var ids = port.ScriptIds(common is null ? scripts.Values : scripts.Values.Append(common), kind);
+        var ids = kinds.Select(kind => port.ScriptIds(common is null ? scripts.Values : scripts.Values.Append(common), kind)).ToArray();
         // DS3's common.emevd runs in a DS3 run too (Ds3Common): the lots, effects and rows it names need theirs.
         if (ds3.Contains(Ds3Setup.Ds3Common))
         {
             var global = EMEVD.Read(ds3.Read(Ds3Setup.Ds3Common));
             port.Learn(global, common: true);
-            ids.UnionWith(port.ScriptIds([global], kind));
+            foreach (var (set, kind) in ids.Zip(kinds))
+                set.UnionWith(port.ScriptIds([global], kind));
         }
         // Boss kits run in every map, so their SpEffects (Pontiff's 10636 and 10637) need rows whichever maps ported.
         var kits = new EMEVD(EMEVD.Game.DarkSouls3);
         kits.Events.AddRange(Kits(ctx, ds3).SelectMany(k => k.Events));
-        ids.UnionWith(port.ScriptIds([kits], kind));
+        foreach (var (set, kind) in ids.Zip(kinds))
+            set.UnionWith(port.ScriptIds([kits], kind));
         return ids;
     }
 

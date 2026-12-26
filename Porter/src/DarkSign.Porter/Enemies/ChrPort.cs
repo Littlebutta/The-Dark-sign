@@ -911,7 +911,7 @@ public static partial class ChrPort
         // With the effect port, DS3's SpEffects and projectiles are ported along with the attacks (ChrEffects).
         var fx = result.Effects;
         if (fx is not null)
-            fx.AiSpEffectIds = result.AiSpEffects.ToHashSet();
+            (fx.AiSpEffectIds, fx.ScriptBehaviorIds) = (result.AiSpEffects.ToHashSet(), result.ScriptBehaviors);
         var attacks = fx?.Attacks(regulation, ds3, result.Notes) ?? new AttackParamPort(regulation, ds3, "BehaviorParam", "AtkParam_Npc");
         int rows = 0, failed = 0;
         // DS3's drops for every ported row (one port for all of them: rows that share DS3 lots share the new ones).

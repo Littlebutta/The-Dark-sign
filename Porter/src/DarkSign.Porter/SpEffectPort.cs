@@ -876,7 +876,7 @@ public sealed class SpEffectPort
     /// stand where you come in: region 5112830, by its own name "the last knight, off his nose").
     /// <para>283, 297 and 318 are Tears of Denial's and Dead Again's, which need rows of their own besides (<see cref="SystemRows"/>).</para>
     /// <para>Not here, though Elden Ring asks for them: what signs a player up online (106, 107, 138-141, 196, 280, 295, 317)
-    /// and 319, 320, 327 and 334, whose use in DS3 isn't settled.</para>
+    /// and 319, 320 and 327, whose use in DS3 isn't settled.</para>
     /// </summary>
     private static readonly int[] ProgramStates = [24, 96, 102, 204, SystemRows.SavedState, SystemRows.CorpseState, SystemRows.CorpsesState, Unseeing, Unseen, SpellPort.ChimeState];
 
@@ -911,13 +911,18 @@ public sealed class SpEffectPort
     /// step, with 335 (0x4f67ba, 0x4f6109), on a talisman with the same 0.7; its own 298 marks a player who sneaks and says
     /// nothing about damage. With the number kept as it was, the ring took 30% off everything, and off critical hits
     /// no more than off the rest.</para>
+    /// <para>DS3 has two numbers for "sets off its behaviour row at every interval": 275, and 334 for the Spear of the Church
+    /// alone, by the same code (0xa022e6 to 0xa023ce; 334 asks one more thing of its carrier first). The map's script puts
+    /// them on Halflight: the great spears that come down 3.6 seconds after he does, and a volley of Holy Soulmass
+    /// every 18 seconds. Elden Ring's 334 is no such thing, so up to PR 694 he fought with his sword and nothing else.</para>
     /// </summary>
     private static int State(PARAM.Row ds3) => ParamDefaults.Int(ds3, "stateInfo") switch
     {
-        302 => 16, 335 => Unseeing, 336 => Unseen, CriticalGuardDs3 => CriticalGuard, var state => state,
+        302 => 16, SpearFiresRow => FiresRow, 335 => Unseeing, 336 => Unseen, CriticalGuardDs3 => CriticalGuard, var state => state,
     };
 
     internal const int CriticalGuardDs3 = 298, CriticalGuard = 335;
+    private const int FiresRow = 275, SpearFiresRow = 334;
 
     /// <summary>
     /// States that sign a player up with the game's servers to be sent into other worlds (188 defender, 189 and 330 invader:

@@ -527,6 +527,9 @@ public sealed class ChrEffects
     /// </summary>
     public IReadOnlySet<int> AiSpEffectIds { get; set; } = new HashSet<int>();
 
+    /// <summary>The DS3 behaviour rows the maps' scripts and burning objects fire by themselves (<see cref="Maps.MapEvents.ScriptIds"/>).</summary>
+    public IReadOnlyCollection<int> ScriptBehaviorIds { get; set; } = [];
+
     private AttackParamPort? _attacks;
 
     /// <summary>
@@ -538,6 +541,7 @@ public sealed class ChrEffects
         var effects = new FxrPort.Result();
         foreach (var (ds3Id, newId) in _ported)
             effects.Effects[ds3Id] = newId;
+        notes.Add(ScriptedPictures(effects.Effects, Ds3EffectRefs.Scripted(ds3, ScriptSpEffectIds, ScriptBehaviorIds), Maps.MapSfx.ReadTable(_ctx)));
         try
         {
             _sp = new SpEffectPort(regulation, ds3, SpEffectId, full: true);
@@ -591,6 +595,22 @@ public sealed class ChrEffects
             notes.Add($"enemy effects: {ported} of {AiSpEffectIds.Count} SpEffects the AI scripts check ported");
         }
         return _attacks;
+    }
+
+    /// <summary>
+    /// What the maps' scripts put on somebody or fire themselves takes its pictures from the common effect file (port-weapons
+    /// converts them there, <see cref="Maps.MapEvents.ScriptPictures"/>), which is always loaded. A character's own file is
+    /// loaded only where that character is, and pictures no character has were in none: up to PR 694 the great arrows of the
+    /// Undead Settlement's giant (5310, 5430, 5530) and the Profaned Capital's fireballs (5900) flew unseen. <paramref name="effects"/>: DS3 effect ID -> the ported one.
+    /// </summary>
+    internal static string ScriptedPictures(Dictionary<int, int> effects, IReadOnlySet<int> scripted, IReadOnlyDictionary<int, int> common)
+    {
+        var shared = scripted.Where(common.ContainsKey).ToList();
+        foreach (var id in shared)
+            effects[id] = common[id];
+        var missing = scripted.Where(id => !effects.ContainsKey(id)).Order().ToList();
+        return $"enemy effects: {shared.Count} of the {scripted.Count} pictures of what scripts and traps do are in the common effect file" +
+               (missing.Count > 0 ? $"; not converted, so not seen: {string.Join(" ", missing)} (port-weapons converts them)" : "");
     }
 
     /// <summary>
