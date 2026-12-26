@@ -491,6 +491,13 @@ public static class ChrEffectsSelfTest
             && SwingTrails.Effects(SwingTrails.OfAttack(ds3Attack[1]!)).SequenceEqual([652705, 662020]));
         Check("enemy attacks: without ported effects the usual trail is Elden Ring's of the same number", Trail(3, null) == "1: 401000/320/321 -1/-1/-1 -1/-1/-1");
         Check("attacks: whether a parry turns one aside is DS3's setting", AttackParamPort.Aliases["IsChargeAtk3"] == "isDisableParry");
+        // DS3's def calls six bits in a row "0x18A"; the first is the one that takes the two-handed bonus away.
+        var bits = Param(("IsChargeAtk3", U8), ("0x18A", U8), ("0x18A", U8), ("0x18B", U8));
+        PARAM.Row anArt = Add(bits, 1, "an art", ("0x18A", 1)), aSwing = Add(bits, 2, "a swing", ("0x18B", 3));
+        aSwing.Cells[2].Value = (byte)1;
+        Check("attacks: whether two hands add to one, and how it staggers a player, are DS3's too",
+            AttackParamPort.NoBothHandsBonus(anArt) && !AttackParamPort.NoBothHandsBonus(aSwing)
+            && AttackParamPort.Aliases["0x18B"] == "dmgLevel_vsPlayer" && AttackParamPort.Aliases["0x195"] == "throwDamageAttribute");
 
         // One character's moves.
         var erEvents = new List<TAE.Event> { new(0, 1, 2, 0, new byte[32], false), new(0, 1, 96, 0, new byte[16], false) };
