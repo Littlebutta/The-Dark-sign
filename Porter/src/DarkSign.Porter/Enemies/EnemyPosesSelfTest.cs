@@ -41,8 +41,17 @@ public static class EnemyPosesSelfTest
             && Found(Swing(2, seconds: 0.6f)).What == "moves of another length" && Found(Swing(2, adds: true)).What.StartsWith("moves that are laid over")
             && Found(Swing(2, travel: [Vector4.Zero, new(0, 0, 1, 0)])).How == "DS3 goes (0.00, 0.00, 2.00) m, port goes (0.00, 0.00, 1.00) m"
             && Found(Swing(2, travel: [])).How.EndsWith("port stays"));
-        check("enemy bodies: a part DS3 itself has no number for is no difference, one only the port has none for is",
-            Found(Swing(2, y: float.NaN), Swing(1, y: float.NaN)) == ("", "") && Found(Swing(2, y: float.NaN)).What == "bodies in another place during a move");
+        check("enemy bodies: a part DS3 itself has no number for may be anywhere, but in the port every part has one",
+            Found(Swing(2), Swing(1, y: float.NaN)) == ("", "") && Found(Swing(2, y: float.NaN)).What == "bodies in another place during a move"
+            && Found(Swing(2, y: float.NaN), Swing(1, y: float.NaN)).What == "bodies in another place during a move");
+        // Two bounds of a curve without a number, one that never changes, and packed steps that only look like one.
+        static byte[] File(params uint[] words) => words.SelectMany(BitConverter.GetBytes).ToArray();
+        uint hidden = BitConverter.SingleToUInt32Bits(ClipNumbers.Hidden);
+        byte[] whole = File(1, 0xFFC00000, 2, 0x7F800000, 0x7F800000), broken = [.. File(5, 0xFFC00000, 0xFFC00000, 6, 0xFFC00000, 7, 0x7FC00000, 0xFFC00000, 0xFFC00000), 9, 9];
+        check("enemy bodies: DS3's invalid numbers for a hidden bone become a hundredth, a lone look-alike and a file without any stay",
+            ReferenceEquals(ClipNumbers.Mend(whole, out int none), whole) && none == 0
+            && ClipNumbers.Mend(broken, out int five).SequenceEqual((byte[])[.. File(5, hidden, hidden, 6, 0xFFC00000, 7, hidden, hidden, hidden), 9, 9]) && five == 5
+            && BitConverter.ToUInt32(broken, 4) == 0xFFC00000);
 
         var moves = Enumerable.Range(0, 100).ToList();
         var picked = EnemyPoses.Pick(moves, m => m >= 60, 12);

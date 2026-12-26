@@ -2108,6 +2108,16 @@ public static partial class ChrPort
         var ds3Skeleton = AnimPort.ReadDs3Skeleton(ds3SkeletonFile.Bytes);
         var ds3Hkx = ds3Files.Where(f => AnimLeaf().IsMatch(ItemText.Leaf(f.Name)))
             .GroupBy(f => ItemText.Leaf(f.Name).ToLowerInvariant()).ToDictionary(g => g.Key, g => g.First().Bytes);
+        // Numbers DS3 left invalid in a move, for bones it hides, before anything reads the moves.
+        var mendedMoves = new List<string>();
+        foreach (var name in ds3Hkx.Keys.ToList())
+        {
+            ds3Hkx[name] = ClipNumbers.Mend(ds3Hkx[name], out int mended);
+            if (mended > 0)
+                mendedMoves.Add(Path.GetFileNameWithoutExtension(name));
+        }
+        if (mendedMoves.Count > 0)
+            notes.Add($"moves with invalid numbers for hidden bones in DS3's file, mended: {string.Join(", ", mendedMoves.Order(StringComparer.Ordinal))}");
         (int, int) LeafKey(string leaf) => AnimLeaf().Match(leaf) is var lm ? (int.Parse(lm.Groups[1].Value), int.Parse(lm.Groups[2].Value)) : default;
         var ds3Taes = new List<(int, TAE)>();
         foreach (var file in ds3Files.Where(f => f.Name.EndsWith(".tae", StringComparison.OrdinalIgnoreCase)))

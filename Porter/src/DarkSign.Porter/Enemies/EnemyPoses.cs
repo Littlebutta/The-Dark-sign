@@ -123,8 +123,8 @@ public static class EnemyPoses
             foreach (var (d, p) in pairs)
             {
                 var (want, have) = (a[d.Bone].Place(d.Local), b[p.Bone].Place(p.Local));
-                // DS3's own clips have no number for some hidden parts (the Pus of Man inside Gundyr while it doesn't show).
-                if (float.IsNaN(want.Length()) && float.IsNaN(have.Length()))
+                // DS3's own clips have no number for some parts they hide (see ClipNumbers); the port always has one.
+                if (float.IsNaN(want.Length()) && !float.IsNaN(have.Length()))
                     continue;
                 float apart = Vector3.Distance(want, have);
                 if (apart > most || float.IsNaN(apart))
